@@ -1,3 +1,4 @@
 .git
 .git/**
 wrangler.jsonc
+scripts/stamp-preview.mjs
