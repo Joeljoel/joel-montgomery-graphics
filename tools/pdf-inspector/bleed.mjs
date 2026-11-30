@@ -26,6 +26,11 @@ export async function writeBleed(file, mm, marks, lib, recover = true, recreateO
       lib.rectangle(x - bleed, y - bleed, width + 2 * bleed, height + 2 * bleed),
       lib.clip(), lib.endPath()]);
     const restore = pdf.context.contentStream([lib.popGraphicsState()]);
+    // Recovery can replace the contents after pdf-lib has already normalised the page.
+    const contents = page.node.get(lib.PDFName.of('Contents'));
+    if (contents && !(pdf.context.lookup(contents) instanceof lib.PDFArray)) {
+      page.node.set(lib.PDFName.of('Contents'), pdf.context.obj([contents]));
+    }
     page.node.normalize();
     page.node.wrapContentStreams(pdf.context.register(clip), pdf.context.register(restore));
     drawCutMarks(page, lib, page.getTrimBox(), extent, userUnit, [x, x + width], [y, y + height]);
