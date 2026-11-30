@@ -12,13 +12,17 @@
         background: #182439; color: white; border-radius: 0 0 8px 8px;
         font: 12px/1.5 system-ui, sans-serif; pointer-events: auto }
       span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-      strong, time { white-space: nowrap }
+      strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+      time { white-space: nowrap }
       a { color: #a9d1ff; font-family: monospace }
       button { color: inherit; background: transparent; border: 0; cursor: pointer; font-size: 16px }
-      @media (max-width: 480px) { time { display: none } }
+      @media (max-width: 680px) {
+        div { flex-wrap: wrap; justify-content: center; row-gap: 0 }
+        strong { flex-basis: 100%; text-align: center }
+      }
       @media print { :host { display: none } }
     </style>
-    <div><strong>PR preview</strong><span></span><a></a><time></time>
+    <div><strong hidden></strong><span></span><a></a><time></time>
     <button type="button" aria-label="Hide preview banner">×</button></div>`;
   const label = root.querySelector('span');
   label.textContent = label.title = branch;
@@ -33,4 +37,17 @@
   });
   root.querySelector('button').onclick = () => host.remove();
   document.body.append(host);
+
+  async function showPullRequest() {
+    const params = new URLSearchParams({ state: 'open', head: 'Joeljoel:' + branch, base: 'master' });
+    const response = await fetch('https://api.github.com/repos/Joeljoel/joel-montgomery-graphics/pulls?' + params);
+    if (!response.ok) return;
+    const [pr] = await response.json();
+    if (!pr) return;
+    const heading = root.querySelector('strong');
+    heading.textContent = heading.title = 'PR ' + pr.number + ' ' + pr.title;
+    heading.hidden = false;
+  }
+  // Keep the deployed revision visible even when GitHub is unreachable.
+  showPullRequest().catch(() => {});
 })();
