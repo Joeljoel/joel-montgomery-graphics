@@ -14,7 +14,6 @@ const MAX_BYTES = 150 * 1024 * 1024;
 const reports = [];
 let mode = 'individual';
 let groupEditors = [];
-let inspecting = false;
 
 function element(tag, className, text) {
   const el = document.createElement(tag);
@@ -441,6 +440,7 @@ function renderReport(report) {
     element('p', 'file-meta', byteLabel(report.bytes) +
       (report.pages ? ' · ' + report.pages.length + ' page' + (report.pages.length === 1 ? '' : 's') : '')));
   const pills = element('div', 'pills');
+  if (mode === 'bulk') pills.append(removeButton([report], 'Remove ' + report.name));
   if (report.error) {
     pills.append(makePill('Could not inspect', 'warn'));
     append(head, identity, pills);
@@ -483,6 +483,25 @@ function renderReport(report) {
   return card;
 }
 
+function removeButton(members, label) {
+  const button = element('button', 'remove-group', '×');
+  button.type = 'button';
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.onclick = () => {
+    const removed = new Set(members);
+    for (let i = reports.length - 1; i >= 0; i--) {
+      if (removed.has(reports[i])) {
+        reports[i].dispose?.();
+        reports.splice(i, 1);
+      }
+    }
+    render();
+    if (!reports.some(report => report.error) && status.textContent.endsWith(' failed to load.')) status.textContent = '';
+  };
+  return button;
+}
+
 function renderGroup(group) {
   const card = element('article', 'file-card');
   const {members,size} = group;
@@ -490,6 +509,7 @@ function renderGroup(group) {
     hasRasterOutline:members.some(file=>file.hasRasterOutline)};
   const head = element('header','file-heading');
   head.append(element('h3','',size.key+' · '+members.length+(members.length===1?' file':' files')));
+  head.append(removeButton(members, 'Remove ' + size.key + ' group'));
   const files = element('div','group-files');
   for (const member of members) {
     const item=element('div','group-file');
@@ -519,7 +539,7 @@ function redraw() {
   resultList.replaceChildren();
   if (mode === 'individual') {
     for (const report of reports) resultList.append(renderReport(report));
-  } else if (!inspecting) {
+  } else {
     const {groups,separate}=groupReports(reports);
     for (const group of groups) resultList.append(renderGroup(group));
     for (const report of separate) resultList.append(renderReport(report));
@@ -546,8 +566,7 @@ let queue = Promise.resolve();
 let cancelActive;
 function inspectFiles(files) {
   if (!files.length) return;
-  inspecting = true;
-  clearReports();
+  if (mode === 'individual') clearReports();
   const current = generation;
   queue = queue.then(() => processFiles(files, current));
 }
@@ -592,7 +611,6 @@ async function processFiles(files, current) {
     reports.push(report);
     render(report);
   }
-  inspecting = false;
   if (mode === 'bulk') redraw();
   status.textContent = failures ? failures + ' failed to load.' : '';
 }
