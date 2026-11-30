@@ -1,3 +1,4 @@
+import { presets, orientation } from './layup-presets.mjs';
 import { analysePage, summarisePages, formatMm, sizeLabel, BOX_NAMES } from './core.mjs';
 
 const input = document.querySelector('#files');
@@ -180,6 +181,19 @@ function renderPageRow(page, index, single) {
   return details;
 }
 
+function downloadPdf(bytes, name) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+  const download = element('a');
+  download.href = url;
+  download.download = name;
+  download.target = '_self';
+  download.hidden = true;
+  document.body.append(download);
+  download.click();
+  download.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 function bleedEditor(report) {
   const editor = element('section', 'bleed-editor');
   const form = element('form', 'bleed-controls');
@@ -216,16 +230,7 @@ function bleedEditor(report) {
     worker.onmessage = ({ data }) => {
       reset();
       if (data.error) { message.textContent = data.error; return; }
-      const url = URL.createObjectURL(new Blob([data.bytes], { type: 'application/octet-stream' }));
-      const download = element('a');
-      download.href = url;
-      download.download = report.name.replace(/\.pdf$/i, '') + '-' + mm + 'mm.pdf';
-      download.target = '_self';
-      download.hidden = true;
-      document.body.append(download);
-      download.click();
-      download.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      downloadPdf(data.bytes, report.name.replace(/\.pdf$/i, '') + '-' + mm + 'mm.pdf');
     };
     worker.postMessage({ action: 'bleed', source: report.file, mm, marks: marks.checked,
       recreateOutline: report.hasRasterOutline });
@@ -258,10 +263,85 @@ function bleedEditor(report) {
   return editor;
 }
 
+function layupEditor(report) {
+  const panel = element('section', 'bleed-editor layup-editor');
+  const form = element('form', 'layup-form');
+  panel.append(element('h3', 'bleed-title', 'Lay up PDF'), form);
+  const toolbar = element('div', 'layup-toolbar');
+  const select = element('select');
+  const first = report.pages[0].sizes.trim;
+  presets.forEach((preset, i) => select.add(new Option(preset.name, i)));
+  select.add(new Option('Custom grid', -1));
+  select.value = String(presets.findIndex(preset => orientation(first, preset) !== null));
+  select.setAttribute('aria-label', 'Layup preset');
+  toolbar.append(select);
+  function number(label, initial, container, min, max, step = 'any') {
+    const input = element('input');
+    input.type = 'number';
+    Object.assign(input, { value: initial, required: true, step });
+    if (min !== undefined) input.min = min;
+    if (max !== undefined) input.max = max;
+    container.append(append(element('div', 'bleed-amount'), append(element('label', '', label), input)));
+    return input;
+  }
+  const grid = element('div', 'layup-fields');
+  const columns = number('Columns', 2, grid, 1, 32, 1);
+  const rows = number('Rows', 1, grid, 1, 32, 1);
+  const advanced = element('details');
+  const fields = element('div', 'layup-fields');
+  const width = number('Width (mm)', formatInput(first.width), fields, 0.001);
+  const height = number('Height (mm)', formatInput(first.height), fields, 0.001);
+  const bleed = number('Bleed (mm)', 3, fields, 0);
+  function formatInput(n) { return Number(n.toFixed(3)); }
+  advanced.append(element('summary', '', 'Advanced options'), fields);
+  const button = element('button', 'bleed-download', 'Download Layup');
+  const status = element('p', 'status');
+  status.setAttribute('role', 'status');
+  toolbar.append(grid, button);
+  form.append(toolbar, advanced, status);
+  let worker;
+  const disposeBleed = report.dispose;
+  function reset() {
+    worker?.terminate();
+    worker = null;
+    button.disabled = false;
+    status.textContent = '';
+  }
+  report.dispose = () => { reset(); disposeBleed?.(); };
+  function refresh() {
+    reset();
+    const preset = presets[Number(select.value)];
+    grid.hidden = Boolean(preset);
+    columns.disabled = rows.disabled = Boolean(preset);
+  }
+  form.addEventListener('input', refresh);
+  refresh();
+  form.onsubmit = event => {
+    event.preventDefault();
+    reset();
+    const presetIndex = Number(select.value);
+    const preset = presets[presetIndex];
+    const options = {presetIndex, manual:width.valueAsNumber !== formatInput(first.width) || height.valueAsNumber !== formatInput(first.height), width:width.valueAsNumber, height:height.valueAsNumber,
+      bleedMm:bleed.valueAsNumber, rows:preset?.rows ?? rows.valueAsNumber,
+      columns:preset?.columns ?? columns.valueAsNumber};
+    button.disabled = true;
+    status.textContent = 'Preparing layup…';
+    worker = new Worker(new URL('inspect-worker.mjs', import.meta.url), {type:'module'});
+    worker.onerror = () => { reset(); status.textContent = 'Could not prepare layup.'; };
+    worker.onmessage = ({data}) => {
+      reset();
+      if (data.error) { status.textContent = data.error; return; }
+      downloadPdf(data.bytes, report.name.replace(/\.pdf$/i, '') + '-' + options.rows * options.columns + 'up.pdf');
+    };
+    worker.postMessage({action:'layup', source:report.file, options});
+  };
+  return panel;
+}
+
 function renderReport(report) {
   const card = element('article', 'file-card');
   const head = element('header', 'file-heading');
-  const identity = element('div');
+  const identity = element('div', 'file-identity');
   append(identity, element('h3', '', report.name),
     element('p', 'file-meta', byteLabel(report.bytes) +
       (report.pages ? ' · ' + report.pages.length + ' page' + (report.pages.length === 1 ? '' : 's') : '')));
@@ -275,26 +355,33 @@ function renderReport(report) {
   const first = report.pages[0];
   if (report.summary.mixedSizes) pills.append(makePill('Mixed page sizes', 'warn'));
   if (report.summary.mixedBleed) pills.append(makePill('Mixed bleed', 'warn'));
-  if (!pills.children.length && report.summary.warningPages) pills.append(makePill('Review page notes', 'warn'));
   append(head, identity, pills);
   card.append(head);
   const scope = element('div', 'overview-scope');
   const mixed = report.summary.mixedSizes || report.summary.mixedBleed;
   // Only claim a document-wide measurement when definitions also agree.
   const sameTrimSource = report.pages.every(page => page.explicit.trim === first.explicit.trim);
-  scope.append(element('span', '', report.pages.length === 1 ? 'Page 1' :
-    mixed || !sameTrimSource ? 'Page 1 of ' + report.pages.length : 'All ' + report.pages.length + ' pages'));
-  if (mixed || !sameTrimSource) scope.append(element('span', 'scope-note', 'Values vary · compare pages below'));
-  if (report.pages.length > 1) card.append(scope);
+  if (mixed || !sameTrimSource) {
+    scope.textContent = 'Page 1 of ' + report.pages.length;
+    card.append(scope);
+  }
   const overview = element('div', 'overview');
   append(overview, trimMetric(first), bleedMetric(first));
   card.append(overview);
-  card.append(bleedEditor(report));
-  const pagesLabel = element('div', 'pages-heading', 'Page details');
-  const pages = element('div', 'page-rows');
-  report.pages.forEach((page, index) => pages.append(renderPageRow(page, index, report.pages.length === 1)));
-  if (report.pages.length > 1) card.append(pagesLabel);
-  card.append(pages);
+  card.append(bleedEditor(report), layupEditor(report));
+  if (report.pages.length === 1) {
+    card.append(renderPageRow(first, 0, true));
+  } else {
+    const section = element('details');
+    const rows = element('div', 'page-rows');
+    section.append(element('summary', 'pages-heading', 'Page details'), rows);
+    section.addEventListener('toggle', () => {
+      if (section.open && !rows.childElementCount) {
+        report.pages.forEach((page, index) => rows.append(renderPageRow(page, index, false)));
+      }
+    });
+    card.append(section);
+  }
   return card;
 }
 
@@ -389,3 +476,4 @@ function clearReports() {
   render();
   status.textContent = '';
 }
+

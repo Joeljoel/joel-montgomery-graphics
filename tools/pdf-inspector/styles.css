@@ -27,7 +27,8 @@ a { color: inherit; }
 .file-results { display: grid; gap: 20px; }
 .file-card { min-width: 0; border: 1px solid var(--utility-line, #e4e7eb); border-radius: 8px; overflow: hidden; background: var(--utility-surface, #fff); }
 .file-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 18px; align-items: center; border-bottom: 1px solid var(--utility-line, #e4e7eb); }
-.file-heading h3 { margin: 0 0 2px; font-size: 15px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.file-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
+.file-heading h3 { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
 .file-meta { margin: 0; color: var(--utility-muted, #656b73); font-size: 12px; }
 .pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .pill { display: inline-block; padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: 500; color: var(--utility-muted, #536878); background: var(--utility-raised, #f0f3f7); }
@@ -52,8 +53,7 @@ a { color: inherit; }
 .notice-list { padding: 0 22px 16px; }
 .notice { display: flex; gap: 8px; padding: 7px 0; margin: 0; color: var(--utility-warning, #916221); font-size: 12px; }
 .notice::before { content: '!'; font-weight: 700; color: var(--utility-warning, #916221); }
-.pages-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 12px 22px; background: var(--utility-raised, #f5f5f8); border-top: 1px solid var(--utility-line, #e4e7eb); font-size: 12px; font-weight: 500; color: var(--utility-muted, #505a65); }
-.pages-heading span:last-child { font-weight: 400; color: var(--utility-muted, #656b73); }
+.pages-heading { cursor: pointer; display: list-item; list-style-position: inside; padding: 12px 22px; background: var(--utility-raised, #f5f5f8); border-top: 1px solid var(--utility-line, #e4e7eb); font-size: 12px; font-weight: 500; color: var(--utility-muted, #505a65); }
 .page-row { border-top: 1px solid var(--utility-line, #e4e7eb); }
 .page-row summary { cursor: pointer; display: grid; grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1.2fr) 58px 12px; align-items: center; gap: 12px; list-style: none; padding: 16px 22px; font-size: 13px; }
 .page-row summary::-webkit-details-marker { display: none; }
@@ -63,7 +63,7 @@ a { color: inherit; }
 .page-number { min-width: 50px; font-weight: 500; }
 .page-size { color: var(--utility-text, #3d4651); font-variant-numeric: tabular-nums; }
 .page-bleed { color: var(--utility-text, #3d4651); font-variant-numeric: tabular-nums; }
-.row-label { display: block; color: var(--utility-muted, #656b73); font-size: 10px; font-weight: 400; margin-bottom: 3px; }
+.row-label { display: inline; color: var(--utility-muted, #656b73); font-size: 10px; font-weight: 400; margin-inline-end: 6px; }
 .page-size, .page-bleed { min-width: 0; overflow-wrap: anywhere; }
 .page-content { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 16px; padding: 5px 18px 20px; }
 .page-measurements { grid-column: 1 / -1; padding: 18px 0; }
@@ -142,3 +142,20 @@ a { color: inherit; }
 .single-page .page-number { white-space: nowrap; }
 .single-page .pill { justify-self: start; }
 .page-row summary.single-page::after { grid-column: 3; }
+
+
+.layup-form { display: grid; gap: 14px; }
+.layup-toolbar, .layup-fields { display: flex; align-items: center; gap: 8px; }
+.layup-toolbar select { flex: 1 1 0; min-width: 0; height: 40px; padding: 0 8px; border: 1px solid var(--utility-line, #bbc3cc); border-radius: 5px; background: var(--utility-surface, Canvas); color: inherit; font: inherit; }
+.layup-toolbar .bleed-download { flex: none; margin: 0; }
+.layup-toolbar .bleed-amount { width: 64px; }
+.layup-fields[hidden], .layup-form .status:empty { display: none; }
+.layup-fields label { padding-right: 8px; }
+.layup-form summary { cursor: pointer; font-weight: 500; }
+.layup-form details .layup-fields { margin-top: 10px; flex-wrap: wrap; }
+.layup-form .status { margin: 0; }
+@media (max-width: 550px) {
+  .layup-toolbar { flex-wrap: wrap; }
+  .layup-toolbar select { flex-basis: 110px; }
+  .layup-toolbar .bleed-download { padding-inline: 12px; margin-left: auto; }
+}
