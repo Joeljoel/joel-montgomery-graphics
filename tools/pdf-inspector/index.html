@@ -64,6 +64,10 @@
 
     <section class="card" aria-labelledby="title">
       <header class="heading"><img src="../assets/easilLogo.png" width="24" height="24" alt=""><h1 id="title">PDF Inspector</h1><button class="how-to-button guide-open" type="button" aria-haspopup="dialog" aria-controls="utility-guide">Info</button></header>
+      <div class="mode-switch" role="group" aria-label="Processing mode">
+        <button type="button" data-mode="individual" aria-pressed="true">Individual</button>
+        <button type="button" data-mode="bulk" aria-pressed="false">Bulk</button>
+      </div>
       <div id="drop-zone" class="drop-zone">
         <input id="files" type="file" accept=".pdf,application/pdf" multiple hidden>
         <strong>Drop PDFs here</strong>

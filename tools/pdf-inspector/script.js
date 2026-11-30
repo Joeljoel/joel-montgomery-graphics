@@ -1,3 +1,5 @@
+import {groupReports} from './bulk.mjs';
+import {thumbnail} from './thumb.mjs';
 import { presets, orientation } from './layup-presets.mjs';
 import { analysePage, summarisePages, formatMm, sizeLabel, BOX_NAMES } from './core.mjs';
 
@@ -10,6 +12,9 @@ const resultList = document.querySelector('#file-results');
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAX_BYTES = 150 * 1024 * 1024;
 const reports = [];
+let mode = 'individual';
+let groupEditors = [];
+let inspecting = false;
 
 function element(tag, className, text) {
   const el = document.createElement(tag);
@@ -194,6 +199,14 @@ function downloadPdf(bytes, name) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+function groupExport(report, suffix) {
+  if (!report.members) return {};
+  return {
+    members: report.members.map(({file,hasRasterOutline})=>({file,hasRasterOutline})),
+    groupTrim: report.readTrim(), suffix
+  };
+}
+
 function bleedEditor(report) {
   const editor = element('section', 'bleed-editor');
   const form = element('form', 'bleed-controls');
@@ -222,18 +235,20 @@ function bleedEditor(report) {
   form.onsubmit = event => {
     event.preventDefault();
     const mm = amount.valueAsNumber;
+    if (report.validateTrim && !report.validateTrim()) return;
     reset();
     prepare.disabled = true;
     message.textContent = 'Preparing PDF…';
     worker = new Worker(new URL('inspect-worker.mjs', import.meta.url), { type: 'module' });
     worker.onerror = () => { reset(); message.textContent = 'Could not prepare PDF.'; };
     worker.onmessage = ({ data }) => {
+      if (data.progress) { message.textContent=data.progress; return; }
       reset();
       if (data.error) { message.textContent = data.error; return; }
-      downloadPdf(data.bytes, report.name.replace(/\.pdf$/i, '') + '-' + mm + 'mm.pdf');
+      downloadPdf(data.bytes, report.name.replace(/\.pdf$/i, '') + '-' + mm + (report.members ? 'mm.zip' : 'mm.pdf'));
     };
     worker.postMessage({ action: 'bleed', source: report.file, mm, marks: marks.checked,
-      recreateOutline: report.hasRasterOutline });
+      recreateOutline: report.hasRasterOutline, ...groupExport(report, mm+'mm') });
   };
   const field = element('div', 'bleed-amount');
   const steppers = element('div', 'bleed-steppers');
@@ -269,7 +284,7 @@ function layupEditor(report) {
   panel.append(element('h3', 'bleed-title', 'Lay up PDF'), form);
   const toolbar = element('div', 'layup-toolbar');
   const select = element('select');
-  const first = report.pages[0].sizes.trim;
+  const first = report.size ?? report.pages[0].sizes.trim;
   presets.forEach((preset, i) => select.add(new Option(preset.name, i)));
   select.add(new Option('Custom grid', -1));
   select.value = String(presets.findIndex(preset => orientation(first, preset) !== null));
@@ -294,6 +309,23 @@ function layupEditor(report) {
   const bleed = number('Bleed (mm)', 3, fields, 0);
   function formatInput(n) { return Number(n.toFixed(3)); }
   advanced.append(element('summary', '', 'Advanced options'), fields);
+  if (report.members) {
+    report.readTrim = () => ({width:width.valueAsNumber, height:height.valueAsNumber});
+    report.validateTrim = () => {
+      if (width.validity.valid && height.validity.valid) return true;
+      advanced.open = true;
+      (width.validity.valid ? height : width).reportValidity();
+      return false;
+    };
+    if (report.adjusted) {
+      advanced.open = true;
+      const warning = element('span', 'sizing-warning', 'Non-standard sizing detected. Width & Height have been set to standard values.');
+      advanced.querySelector('summary').append(warning);
+      fields.addEventListener('input', () => {
+        warning.hidden = width.valueAsNumber !== first.width || height.valueAsNumber !== first.height;
+      });
+    }
+  }
   const button = element('button', 'bleed-download', 'Download Layup');
   const status = element('p', 'status');
   status.setAttribute('role', 'status');
@@ -329,11 +361,12 @@ function layupEditor(report) {
     worker = new Worker(new URL('inspect-worker.mjs', import.meta.url), {type:'module'});
     worker.onerror = () => { reset(); status.textContent = 'Could not prepare layup.'; };
     worker.onmessage = ({data}) => {
+      if (data.progress) { status.textContent=data.progress; return; }
       reset();
       if (data.error) { status.textContent = data.error; return; }
-      downloadPdf(data.bytes, report.name.replace(/\.pdf$/i, '') + '-' + options.rows * options.columns + 'up.pdf');
+      downloadPdf(data.bytes, report.name.replace(/\.pdf$/i, '') + '-' + options.rows * options.columns + (report.members ? 'up.zip' : 'up.pdf'));
     };
-    worker.postMessage({action:'layup', source:report.file, options});
+    worker.postMessage({action:'layup', source:report.file, options, ...groupExport(report,options.columns*options.rows+'up')});
   };
   return panel;
 }
@@ -352,6 +385,7 @@ function renderReport(report) {
     append(card, head, element('p', 'error-text', report.error));
     return card;
   }
+  identity.prepend(thumbnail(report.file));
   const first = report.pages[0];
   if (report.summary.mixedSizes) pills.append(makePill('Mixed page sizes', 'warn'));
   if (report.summary.mixedBleed) pills.append(makePill('Mixed bleed', 'warn'));
@@ -367,7 +401,9 @@ function renderReport(report) {
   }
   const overview = element('div', 'overview');
   append(overview, trimMetric(first), bleedMetric(first));
-  card.append(overview);
+  const compact = element('div', 'report-overview');
+  compact.append(head, overview);
+  card.prepend(compact);
   card.append(bleedEditor(report), layupEditor(report));
   if (report.pages.length === 1) {
     card.append(renderPageRow(first, 0, true));
@@ -385,11 +421,60 @@ function renderReport(report) {
   return card;
 }
 
+function renderGroup(group) {
+  const card = element('article', 'file-card');
+  const {members,size} = group;
+  const report = {...group, pages:members[0].pages, name:size.key,
+    hasRasterOutline:members.some(file=>file.hasRasterOutline)};
+  const head = element('header','file-heading');
+  head.append(element('h3','',size.key+' · '+members.length+(members.length===1?' file':' files')));
+  const files = element('div','group-files');
+  for (const member of members) {
+    const item=element('div','group-file');
+    item.append(thumbnail(member.file),element('span','',member.name));
+    files.append(item);
+  }
+  const overview=element('div','overview');
+  const trim=element('section','metric trim-metric');
+  trim.append(element('h4','metric-label','Trim size'),measurement(formatMm(size.width)+' × '+formatMm(size.height)));
+  const pages=members.flatMap(file=>file.pages);
+  if (pages.some(page=>!page.explicit.trim)) trim.append(element('p','metric-sub','Includes CropBox fallback'));
+  const first=pages[0];
+  const same=pages.every(page=>edgeSummary(page.bleed)===edgeSummary(first.bleed));
+  const bleed=same ? bleedMetric(first) : element('section','metric bleed-metric');
+  if (!same) bleed.append(element('h4','metric-label','Bleed'),element('p','metric-value','Varies'));
+  overview.append(trim,bleed);
+  card.append(head, files, overview, bleedEditor(report), layupEditor(report));
+  groupEditors.push(report);
+  return card;
+}
+
+function redraw() {
+  for (const report of [...reports,...groupEditors]) report.dispose?.();
+  groupEditors=[];
+  resultList.replaceChildren();
+  if (mode === 'individual') {
+    for (const report of reports) resultList.append(renderReport(report));
+  } else if (!inspecting) {
+    const {groups,separate}=groupReports(reports);
+    for (const group of groups) resultList.append(renderGroup(group));
+    for (const report of separate) resultList.append(renderReport(report));
+  }
+}
+
+for (const button of document.querySelectorAll('[data-mode]')) {
+  button.onclick=()=>{
+    mode=button.dataset.mode;
+    for (const choice of document.querySelectorAll('[data-mode]')) choice.setAttribute('aria-pressed',String(choice===button));
+    redraw();
+  };
+}
+
 function render(report) {
   resultSection.hidden = reports.length === 0;
   dropZone.classList.toggle('has-results', reports.length > 0);
-  if (report) resultList.append(renderReport(report));
-  else resultList.replaceChildren();
+  if (!report) redraw();
+  else if (mode === 'individual') resultList.append(renderReport(report));
 }
 
 let generation = 0;
@@ -397,6 +482,7 @@ let queue = Promise.resolve();
 let cancelActive;
 function inspectFiles(files) {
   if (!files.length) return;
+  inspecting = true;
   clearReports();
   const current = generation;
   queue = queue.then(() => processFiles(files, current));
@@ -442,6 +528,8 @@ async function processFiles(files, current) {
     reports.push(report);
     render(report);
   }
+  inspecting = false;
+  if (mode === 'bulk') redraw();
   status.textContent = failures ? failures + ' failed to load.' : '';
 }
 

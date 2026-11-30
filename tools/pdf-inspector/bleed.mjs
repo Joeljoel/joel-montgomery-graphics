@@ -1,13 +1,16 @@
+import { setGroupTrim } from './bulk.mjs';
 import { findRasterOutline, drawRasterOutline } from './raster-outline.mjs';
 import { revealTrimClips } from './trim-clips.mjs';
 import { revealIllustrator } from './illustrator-bleed.mjs';
 import { MM_PER_POINT, analysePage } from './core.mjs';
 
-export async function writeBleed(file, mm, marks, lib, recover = true, recreateOutline = false) {
+export async function writeBleed(file, mm, marks, lib, recover = true, recreateOutline = false, groupTrim) {
   if (!Number.isFinite(mm) || mm < 0) throw new Error('Enter a bleed of 0 mm or more.');
   const pdf = await lib.PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
   for (const page of pdf.getPages()) {
-    const { userUnit } = analysePage(page, lib);
+    const info = analysePage(page, lib);
+    if (groupTrim) setGroupTrim(page, info, groupTrim, MM_PER_POINT);
+    const { userUnit } = info;
     const scale = 1 / (MM_PER_POINT * userUnit);
     const { x, y, width, height } = page.getTrimBox();
     const bleed = mm * scale;
