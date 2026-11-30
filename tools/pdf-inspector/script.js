@@ -341,7 +341,7 @@ function layupEditor(report) {
 function renderReport(report) {
   const card = element('article', 'file-card');
   const head = element('header', 'file-heading');
-  const identity = element('div');
+  const identity = element('div', 'file-identity');
   append(identity, element('h3', '', report.name),
     element('p', 'file-meta', byteLabel(report.bytes) +
       (report.pages ? ' · ' + report.pages.length + ' page' + (report.pages.length === 1 ? '' : 's') : '')));
@@ -355,26 +355,33 @@ function renderReport(report) {
   const first = report.pages[0];
   if (report.summary.mixedSizes) pills.append(makePill('Mixed page sizes', 'warn'));
   if (report.summary.mixedBleed) pills.append(makePill('Mixed bleed', 'warn'));
-  if (!pills.children.length && report.summary.warningPages) pills.append(makePill('Review page notes', 'warn'));
   append(head, identity, pills);
   card.append(head);
   const scope = element('div', 'overview-scope');
   const mixed = report.summary.mixedSizes || report.summary.mixedBleed;
   // Only claim a document-wide measurement when definitions also agree.
   const sameTrimSource = report.pages.every(page => page.explicit.trim === first.explicit.trim);
-  scope.append(element('span', '', report.pages.length === 1 ? 'Page 1' :
-    mixed || !sameTrimSource ? 'Page 1 of ' + report.pages.length : 'All ' + report.pages.length + ' pages'));
-  if (mixed || !sameTrimSource) scope.append(element('span', 'scope-note', 'Values vary · compare pages below'));
-  if (report.pages.length > 1) card.append(scope);
+  if (mixed || !sameTrimSource) {
+    scope.textContent = 'Page 1 of ' + report.pages.length;
+    card.append(scope);
+  }
   const overview = element('div', 'overview');
   append(overview, trimMetric(first), bleedMetric(first));
   card.append(overview);
   card.append(bleedEditor(report), layupEditor(report));
-  const pagesLabel = element('div', 'pages-heading', 'Page details');
-  const pages = element('div', 'page-rows');
-  report.pages.forEach((page, index) => pages.append(renderPageRow(page, index, report.pages.length === 1)));
-  if (report.pages.length > 1) card.append(pagesLabel);
-  card.append(pages);
+  if (report.pages.length === 1) {
+    card.append(renderPageRow(first, 0, true));
+  } else {
+    const section = element('details');
+    const rows = element('div', 'page-rows');
+    section.append(element('summary', 'pages-heading', 'Page details'), rows);
+    section.addEventListener('toggle', () => {
+      if (section.open && !rows.childElementCount) {
+        report.pages.forEach((page, index) => rows.append(renderPageRow(page, index, false)));
+      }
+    });
+    card.append(section);
+  }
   return card;
 }
 
