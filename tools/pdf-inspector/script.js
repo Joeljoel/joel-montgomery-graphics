@@ -366,7 +366,7 @@ function layupEditor(report) {
   form.append(toolbar);
   const combine = element('input');
   combine.type = 'checkbox';
-  if (report.members) form.append(append(element('label', 'bleed-check'), combine, 'Layup all files in one document'));
+  if (report.members?.length > 1) form.append(append(element('label', 'bleed-check'), combine, 'Layup all files in one document'));
   form.append(status);
   let worker;
   const disposeBleed = report.dispose;
