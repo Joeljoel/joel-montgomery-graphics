@@ -180,7 +180,8 @@ a { color: inherit; }
 .trim-fields { flex-wrap:wrap; }
 .trim-fields .bleed-amount { width:92px; }
 .trim-metric .sizing-warning { margin:6px 0 0; }
-.layup-toolbar > .bleed-amount { width:80px; flex:none; }
+.layup-toolbar > .bleed-amount { width:104px; flex:none; }
+.layup-toolbar > .bleed-amount label { padding-inline-end:8px; white-space:nowrap; }
 .sizing-warning { display:inline-block; margin-left:12px; font-size:12px; color:var(--utility-warn-text,#986800); font-weight:400; }
 .sizing-warning[hidden] { display:none; }
 @media(max-width:760px) { .report-overview { grid-template-columns:1fr; } }

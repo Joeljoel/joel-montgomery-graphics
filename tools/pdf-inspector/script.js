@@ -1,4 +1,4 @@
-import {groupReports} from './bulk.mjs';
+import {groupReports, memberTrim} from './bulk.mjs';
 import {thumbnail} from './thumb.mjs';
 import { presets, orientation } from './layup-presets.mjs';
 import { analysePage, summarisePages, formatMm, sizeLabel, BOX_NAMES } from './core.mjs';
@@ -59,13 +59,14 @@ function number(label, initial, container, min, max, step = 'any') {
   return input;
 }
 
-const groupCorrections = new WeakMap();
+
 
 function trimMetric(report, pages = report.pages) {
   const section = element('section', 'metric trim-metric');
   const detected = report.size ?? pages[0].sizes.trim;
-  const owner = report.members?.[0];
-  const saved = owner ? groupCorrections.get(owner) : report.trimCorrection;
+  const bulk = Boolean(report.members);
+  const saved = bulk ? (report.members.some(member => member.bulkTrim) ? detected : undefined) : report.trimCorrection;
+  let draft = saved;
   const initial = saved ?? detected;
   const undefinedTrim = pages.every(page => !page.explicit.trim);
   const edit = element('button', 'trim-edit metric-value');
@@ -94,7 +95,7 @@ function trimMetric(report, pages = report.pages) {
   }
   show(saved);
   report.readTrim = () => {
-    const corrected = owner ? groupCorrections.get(owner) : report.trimCorrection;
+    const corrected = bulk ? draft : report.trimCorrection;
     const size = corrected ?? report.size;
     return size && {...size, referenceLandscape:detected.width>detected.height};
   };
@@ -107,7 +108,7 @@ function trimMetric(report, pages = report.pages) {
     report.dispose?.();
     if (!form.checkValidity()) return;
     const size = {width:width.valueAsNumber, height:height.valueAsNumber};
-    if (owner) groupCorrections.set(owner,size);
+    if (bulk) draft = size;
     else report.trimCorrection = size;
     show(size);
     report.onTrimChange?.(size);
@@ -115,7 +116,12 @@ function trimMetric(report, pages = report.pages) {
   form.onsubmit = event => {
     event.preventDefault();
     form.oninput();
-    form.hidden = true; edit.hidden = false; edit.focus();
+    if (bulk) {
+      for (const member of report.members) member.bulkTrim = memberTrim(member, detected, draft);
+      redraw();
+    } else {
+      form.hidden = true; edit.hidden = false; edit.focus();
+    }
   };
   return section;
 }
@@ -260,7 +266,8 @@ function downloadPdf(bytes, name) {
 function groupExport(report, suffix) {
   if (!report.members) return {groupTrim:report.readTrim()};
   return {
-    members: report.members.map(({file,hasRasterOutline})=>({file,hasRasterOutline})),
+    members: report.members.map(member => ({file:member.file, hasRasterOutline:member.hasRasterOutline,
+      trim:memberTrim(member, report.size, report.readTrim())})),
     groupTrim: report.readTrim(), suffix
   };
 }

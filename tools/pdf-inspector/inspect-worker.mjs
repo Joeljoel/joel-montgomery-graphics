@@ -15,8 +15,8 @@ self.onmessage = async ({data: file}) => {
         self.postMessage({progress: 'Processing '+(files.length+1)+' of '+file.members.length+'…'});
         try {
           const bytes=file.action==='bleed'
-            ? await writeBleed(member.file,file.mm,file.marks,library,true,member.hasRasterOutline,file.groupTrim)
-            : await writeLayup(member.file,{...file.options,manual:false,groupTrim:file.groupTrim},library);
+            ? await writeBleed(member.file,file.mm,file.marks,library,true,member.hasRasterOutline,member.trim)
+            : await writeLayup(member.file,{...file.options,manual:false,groupTrim:member.trim},library);
           files.push({name:member.file.name.replace(/\.pdf$/i,'')+'-'+file.suffix+'.pdf',bytes});
         } catch (error) { throw Error(member.file.name+' — '+error.message); }
       }

@@ -17,7 +17,7 @@ export function groupReports(reports) {
   const groups = new Map(), separate = [];
   for (const report of reports) {
     if (report.error) { separate.push(report); continue; }
-    const sizes = report.pages.map(p => classify(p.sizes.trim));
+    const sizes = report.bulkTrim ? [classify(report.bulkTrim)] : report.pages.map(p => classify(p.sizes.trim));
     const first = sizes[0];
     const similar = (a,b) => a.key===b.key || (!standards.some(([name])=>name===a.key || name===b.key) &&
       Math.abs(Math.min(a.width,a.height)-Math.min(b.width,b.height))<=0.5 &&
@@ -43,4 +43,12 @@ export function setGroupTrim(page, info, size, mmPerPoint) {
   const box = page.getTrimBox();
   const w = width/factor, h = height/factor;
   page.setTrimBox(box.x+(box.width-w)/2, box.y+(box.height-h)/2, w, h);
+}
+
+export function memberTrim(member, groupSize, target) {
+  const source = member.pages[0].sizes.trim;
+  const current = member.bulkTrim ?? source;
+  const swap = (current.width > current.height) !== (groupSize.width > groupSize.height);
+  return {width:swap ? target.height : target.width, height:swap ? target.width : target.height,
+    referenceLandscape:source.width > source.height};
 }
