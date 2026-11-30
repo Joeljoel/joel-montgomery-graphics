@@ -37,7 +37,7 @@ export function groupReports(reports) {
 // Centre on the existing trim, including PDFs with asymmetric printer margins.
 export function setGroupTrim(page, info, size, mmPerPoint) {
   let {width,height} = size;
-  if ((width>height) !== (info.sizes.trim.width>info.sizes.trim.height)) [width,height]=[height,width];
+  if ((size.referenceLandscape ?? (width>height)) !== (info.sizes.trim.width>info.sizes.trim.height)) [width,height]=[height,width];
   if (info.rotation%180) [width,height]=[height,width];
   const factor = mmPerPoint*info.userUnit;
   const box = page.getTrimBox();

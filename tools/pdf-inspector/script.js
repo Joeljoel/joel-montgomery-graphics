@@ -49,16 +49,74 @@ function measurement(value, unit = 'mm') {
   return node;
 }
 
-function trimMetric(page) {
+function number(label, initial, container, min, max, step = 'any') {
+  const input = element('input');
+  input.type = 'number';
+  Object.assign(input, { value: initial, required: true, step });
+  if (min !== undefined) input.min = min;
+  if (max !== undefined) input.max = max;
+  container.append(append(element('div', 'bleed-amount'), append(element('label', '', label), input)));
+  return input;
+}
+
+const groupCorrections = new WeakMap();
+
+function trimMetric(report, pages = report.pages) {
   const section = element('section', 'metric trim-metric');
-  section.append(element('h4', 'metric-label', 'Trim size'));
-  if (page.explicit.trim) {
-    const size = page.sizes.trim;
-    section.append(measurement(formatMm(size.width) + ' × ' + formatMm(size.height)));
-  } else {
-    section.append(element('p', 'metric-value metric-undefined', 'Not defined'));
-    section.append(element('p', 'metric-sub', 'CropBox fallback: ' + sizeLabel(page.sizes.trim)));
+  const detected = report.size ?? pages[0].sizes.trim;
+  const owner = report.members?.[0];
+  const saved = owner ? groupCorrections.get(owner) : report.trimCorrection;
+  const initial = saved ?? detected;
+  const undefinedTrim = pages.every(page => !page.explicit.trim);
+  const edit = element('button', 'trim-edit metric-value');
+  edit.type = 'button';
+  edit.setAttribute('aria-label', 'Edit trim size');
+  const value = element('span');
+  const pencil = svgNode('svg', {viewBox:'0 0 24 24', width:18, height:18, 'aria-hidden':'true'});
+  pencil.append(svgNode('path', {d:'M4 20l4-1 12-12-3-3L5 16z M15 6l3 3', fill:'none', stroke:'currentColor', 'stroke-width':2}));
+  edit.append(value,pencil);
+  const form = element('form','trim-fields layup-fields');
+  const width = number('Width (mm)', Number(initial.width.toFixed(3)), form, 0.001);
+  const height = number('Height (mm)', Number(initial.height.toFixed(3)), form, 0.001);
+  const done = element('button','trim-done','Done');
+  form.append(done);
+  form.hidden = true;
+  const note = element('p','metric-sub');
+  const warning = element('p','sizing-warning','Non-standard sizing detected. Width & Height have been set to standard values.');
+  section.append(element('h4','metric-label','Trim size'),edit,form,note,warning);
+  function show(correction) {
+    const missing = undefinedTrim && !correction && !report.adjusted;
+    value.textContent = missing ? 'Not defined' : sizeLabel(correction ?? detected);
+    edit.classList.toggle('metric-undefined', missing);
+    note.textContent = missing ? 'CropBox fallback: '+sizeLabel(detected) : '';
+    note.hidden = !note.textContent;
+    warning.hidden = !report.adjusted || Boolean(correction);
   }
+  show(saved);
+  report.readTrim = () => {
+    const corrected = owner ? groupCorrections.get(owner) : report.trimCorrection;
+    const size = corrected ?? report.size;
+    return size && {...size, referenceLandscape:detected.width>detected.height};
+  };
+  report.validateTrim = () => form.reportValidity();
+  edit.onclick = () => {
+    edit.hidden = true; form.hidden = false;
+    width.focus(); width.select();
+  };
+  form.oninput = () => {
+    report.dispose?.();
+    if (!form.checkValidity()) return;
+    const size = {width:width.valueAsNumber, height:height.valueAsNumber};
+    if (owner) groupCorrections.set(owner,size);
+    else report.trimCorrection = size;
+    show(size);
+    report.onTrimChange?.(size);
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    form.oninput();
+    form.hidden = true; edit.hidden = false; edit.focus();
+  };
   return section;
 }
 
@@ -200,7 +258,7 @@ function downloadPdf(bytes, name) {
 }
 
 function groupExport(report, suffix) {
-  if (!report.members) return {};
+  if (!report.members) return {groupTrim:report.readTrim()};
   return {
     members: report.members.map(({file,hasRasterOutline})=>({file,hasRasterOutline})),
     groupTrim: report.readTrim(), suffix
@@ -284,53 +342,21 @@ function layupEditor(report) {
   panel.append(element('h3', 'bleed-title', 'Lay up PDF'), form);
   const toolbar = element('div', 'layup-toolbar');
   const select = element('select');
-  const first = report.size ?? report.pages[0].sizes.trim;
+  const first = report.readTrim() ?? report.pages[0].sizes.trim;
   presets.forEach((preset, i) => select.add(new Option(preset.name, i)));
   select.add(new Option('Custom grid', -1));
   select.value = String(presets.findIndex(preset => orientation(first, preset) !== null));
   select.setAttribute('aria-label', 'Layup preset');
   toolbar.append(select);
-  function number(label, initial, container, min, max, step = 'any') {
-    const input = element('input');
-    input.type = 'number';
-    Object.assign(input, { value: initial, required: true, step });
-    if (min !== undefined) input.min = min;
-    if (max !== undefined) input.max = max;
-    container.append(append(element('div', 'bleed-amount'), append(element('label', '', label), input)));
-    return input;
-  }
   const grid = element('div', 'layup-fields');
   const columns = number('Columns', 2, grid, 1, 32, 1);
   const rows = number('Rows', 1, grid, 1, 32, 1);
-  const advanced = element('details');
-  const fields = element('div', 'layup-fields');
-  const width = number('Width (mm)', formatInput(first.width), fields, 0.001);
-  const height = number('Height (mm)', formatInput(first.height), fields, 0.001);
-  const bleed = number('Bleed (mm)', 3, fields, 0);
-  function formatInput(n) { return Number(n.toFixed(3)); }
-  advanced.append(element('summary', '', 'Advanced options'), fields);
-  if (report.members) {
-    report.readTrim = () => ({width:width.valueAsNumber, height:height.valueAsNumber});
-    report.validateTrim = () => {
-      if (width.validity.valid && height.validity.valid) return true;
-      advanced.open = true;
-      (width.validity.valid ? height : width).reportValidity();
-      return false;
-    };
-    if (report.adjusted) {
-      advanced.open = true;
-      const warning = element('span', 'sizing-warning', 'Non-standard sizing detected. Width & Height have been set to standard values.');
-      advanced.querySelector('summary').append(warning);
-      fields.addEventListener('input', () => {
-        warning.hidden = width.valueAsNumber !== first.width || height.valueAsNumber !== first.height;
-      });
-    }
-  }
+  const bleed = number('Bleed (mm)', 3, toolbar, 0);
   const button = element('button', 'bleed-download', 'Download Layup');
   const status = element('p', 'status');
   status.setAttribute('role', 'status');
   toolbar.append(grid, button);
-  form.append(toolbar, advanced, status);
+  form.append(toolbar, status);
   let worker;
   const disposeBleed = report.dispose;
   function reset() {
@@ -346,14 +372,21 @@ function layupEditor(report) {
     grid.hidden = Boolean(preset);
     columns.disabled = rows.disabled = Boolean(preset);
   }
+  report.onTrimChange = size => {
+    const current = presets[Number(select.value)];
+    if (!current || orientation(size,current) === null)
+      select.value = String(presets.findIndex(preset => orientation(size,preset) !== null));
+    refresh();
+  };
   form.addEventListener('input', refresh);
   refresh();
   form.onsubmit = event => {
     event.preventDefault();
     reset();
+    if (!report.validateTrim()) return;
     const presetIndex = Number(select.value);
     const preset = presets[presetIndex];
-    const options = {presetIndex, manual:width.valueAsNumber !== formatInput(first.width) || height.valueAsNumber !== formatInput(first.height), width:width.valueAsNumber, height:height.valueAsNumber,
+    const options = {presetIndex, groupTrim:report.readTrim(),
       bleedMm:bleed.valueAsNumber, rows:preset?.rows ?? rows.valueAsNumber,
       columns:preset?.columns ?? columns.valueAsNumber};
     button.disabled = true;
@@ -400,7 +433,7 @@ function renderReport(report) {
     card.append(scope);
   }
   const overview = element('div', 'overview');
-  append(overview, trimMetric(first), bleedMetric(first));
+  append(overview, trimMetric(report), bleedMetric(first));
   const compact = element('div', 'report-overview');
   compact.append(head, overview);
   card.prepend(compact);
@@ -431,14 +464,16 @@ function renderGroup(group) {
   const files = element('div','group-files');
   for (const member of members) {
     const item=element('div','group-file');
-    item.append(thumbnail(member.file),element('span','',member.name));
+    const title=element('span','group-filename',member.name);
+    title.title=member.name;
+    const count=member.pages.length;
+    const meta=element('span','file-meta',byteLabel(member.bytes)+' · '+count+(count===1?' page':' pages'));
+    item.append(thumbnail(member.file),append(element('div','group-file-info'),title,meta));
     files.append(item);
   }
   const overview=element('div','overview');
-  const trim=element('section','metric trim-metric');
-  trim.append(element('h4','metric-label','Trim size'),measurement(formatMm(size.width)+' × '+formatMm(size.height)));
   const pages=members.flatMap(file=>file.pages);
-  if (pages.some(page=>!page.explicit.trim)) trim.append(element('p','metric-sub','Includes CropBox fallback'));
+  const trim=trimMetric(report,pages);
   const first=pages[0];
   const same=pages.every(page=>edgeSummary(page.bleed)===edgeSummary(first.bleed));
   const bleed=same ? bleedMetric(first) : element('section','metric bleed-metric');

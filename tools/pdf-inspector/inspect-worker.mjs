@@ -30,7 +30,7 @@ self.onmessage = async ({data: file}) => {
       return;
     }
     if (file.action === 'bleed') {
-      const bytes = await writeBleed(file.source, file.mm, file.marks, library, file.recover, file.recreateOutline);
+      const bytes = await writeBleed(file.source, file.mm, file.marks, library, file.recover, file.recreateOutline, file.groupTrim);
       self.postMessage({ bytes }, [bytes.buffer]);
       return;
     }
