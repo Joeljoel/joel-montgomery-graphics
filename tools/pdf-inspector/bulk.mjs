@@ -13,6 +13,27 @@ export function classify({width, height}) {
     adjusted: Math.abs(short-w)>0.01 || Math.abs(long-h)>0.01};
 }
 
+// The existing Illustrator-style exporter reserves 33 pt (11.64 mm) per edge.
+// Round up to 12 mm for PDF page rounding. InDesign's default marks fit inside this.
+export function suggestTrim(pages) {
+  let candidate;
+  for (const page of pages) {
+    if (page.explicit.trim || page.bleed) return;
+    const {width,height} = page.sizes.trim;
+    const landscape = width > height;
+    const matches = standards.filter(([,w,h]) => {
+      const x = (Math.min(width,height)-w)/2;
+      const y = (Math.max(width,height)-h)/2;
+      return Math.min(x,y) >= -0.25 && Math.max(x,y) <= 12 && Math.abs(x-y) <= 0.5;
+    });
+    if (matches.length !== 1) return;
+    const [key,w,h] = matches[0];
+    if (candidate && candidate.key !== key) return;
+    candidate ??= {key, width:landscape?h:w, height:landscape?w:h};
+  }
+  return candidate;
+}
+
 export function groupReports(reports) {
   const groups = new Map(), separate = [];
   for (const report of reports) {

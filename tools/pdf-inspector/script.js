@@ -1,4 +1,4 @@
-import {groupReports, memberTrim} from './bulk.mjs';
+import {groupReports, memberTrim, suggestTrim} from './bulk.mjs';
 import {thumbnail} from './thumb.mjs';
 import { presets, orientation } from './layup-presets.mjs';
 import { analysePage, summarisePages, formatMm, sizeLabel, BOX_NAMES } from './core.mjs';
@@ -85,7 +85,21 @@ function trimMetric(report, pages = report.pages) {
   const note = element('p','metric-sub');
   const warning = element('p','sizing-warning','Non-standard sizing detected. Width & Height have been set to standard values.');
   section.append(element('h4','metric-label','Trim size'),edit,form,note,warning);
+  const suggested = suggestTrim(pages);
+  let accept;
+  if (suggested) {
+    accept = element('button','text-button','Set as '+suggested.key);
+    accept.type = 'button';
+    accept.title = sizeLabel(suggested);
+    accept.onclick = () => {
+      width.value = suggested.width;
+      height.value = suggested.height;
+      form.requestSubmit();
+    };
+    section.append(accept);
+  }
   function show(correction) {
+    if (accept) accept.hidden = Boolean(correction) || !form.hidden;
     const missing = undefinedTrim && !correction && !report.adjusted;
     value.textContent = missing ? 'Not defined' : sizeLabel(correction ?? detected);
     edit.classList.toggle('metric-undefined', missing);
@@ -102,6 +116,7 @@ function trimMetric(report, pages = report.pages) {
   report.validateTrim = () => form.reportValidity();
   edit.onclick = () => {
     edit.hidden = true; form.hidden = false;
+    if (accept) accept.hidden = true;
     width.focus(); width.select();
   };
   form.oninput = () => {
