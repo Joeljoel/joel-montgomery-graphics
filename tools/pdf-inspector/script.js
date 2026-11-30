@@ -364,10 +364,6 @@ function layupEditor(report) {
   panel.append(element('h3', 'bleed-title', 'Lay up PDF'), form);
   const toolbar = element('div', 'layup-toolbar');
   const select = element('select');
-  const first = report.readTrim() ?? report.pages[0].sizes.trim;
-  presets.forEach((preset, i) => select.add(new Option(preset.name, i)));
-  select.add(new Option('Custom grid', -1));
-  select.value = String(presets.findIndex(preset => orientation(first, preset) !== null));
   select.setAttribute('aria-label', 'Layup preset');
   toolbar.append(select);
   const grid = element('div', 'layup-fields');
@@ -392,29 +388,37 @@ function layupEditor(report) {
     status.textContent = '';
   }
   report.dispose = () => { reset(); disposeBleed?.(); };
-  function refresh() {
-    reset();
+  function applyPreset() {
     const preset = presets[Number(select.value)];
-    grid.hidden = Boolean(preset);
-    columns.disabled = rows.disabled = Boolean(preset);
+    if (preset) {
+      columns.value = preset.columns;
+      rows.value = preset.rows;
+    }
   }
-  report.onTrimChange = size => {
-    const current = presets[Number(select.value)];
-    if (!current || orientation(size,current) === null)
-      select.value = String(presets.findIndex(preset => orientation(size,preset) !== null));
-    refresh();
-  };
-  form.addEventListener('input', refresh);
-  refresh();
+  let layoutEdited = false;
+  select.addEventListener('change', () => { layoutEdited = true; applyPreset(); });
+  grid.addEventListener('input', () => { layoutEdited = true; select.value = '-1'; });
+  function updatePresets(sizes) {
+    const previous = select.value;
+    const options = presets.flatMap((preset, index) =>
+      sizes.every(size => orientation(size, preset) !== null) ? [new Option(preset.name, index)] : []);
+    options.push(new Option('Custom', -1));
+    select.replaceChildren(...options);
+    select.value = layoutEdited && options.some(option => option.value === previous)
+      ? previous : options[0].value;
+    applyPreset();
+  }
+  report.onTrimChange = size => { updatePresets([size]); reset(); };
+  form.addEventListener('input', reset);
+  const trim = report.readTrim();
+  updatePresets(trim ? [trim] : report.pages.map(page => page.sizes.trim));
   form.onsubmit = event => {
     event.preventDefault();
     reset();
     if (!report.validateTrim()) return;
-    const presetIndex = Number(select.value);
-    const preset = presets[presetIndex];
-    const options = {presetIndex, combine:combine.checked, groupTrim:report.readTrim(),
-      bleedMm:bleed.valueAsNumber, rows:preset?.rows ?? rows.valueAsNumber,
-      columns:preset?.columns ?? columns.valueAsNumber};
+    const options = { combine:combine.checked, groupTrim:report.readTrim(),
+      bleedMm:bleed.valueAsNumber, rows:rows.valueAsNumber,
+      columns:columns.valueAsNumber};
     button.disabled = true;
     status.textContent = 'Preparing layup…';
     worker = new Worker(new URL('inspect-worker.mjs', import.meta.url), {type:'module'});

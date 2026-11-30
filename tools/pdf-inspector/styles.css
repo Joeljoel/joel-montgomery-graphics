@@ -161,7 +161,7 @@ a { color: inherit; }
 }
 
 .heading-actions { display:flex; align-items:center; gap:8px; margin-inline-start:auto; }
-.mode-switch { display:inline-flex; padding:3px; gap:2px; background:var(--utility-raised,#edf0f4); border-radius:8px; }
+.mode-switch { display:inline-flex; padding:3px; gap:2px; background:var(--utility-raised,#edf0f4); border-radius:11px; }
 .mode-switch button { background:transparent; color:var(--utility-text,#343b44); padding:6px 14px; }
 .mode-switch button[aria-pressed=true] { background:var(--utility-action,#2184fc); color:white; }
 .pdf-thumb { flex:none; display:inline-grid; place-items:center; width:56px; height:65px; color:var(--utility-muted,#656b73); font-size:11px; }

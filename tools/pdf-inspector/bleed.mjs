@@ -54,7 +54,7 @@ export function recoverPageBleed(page, trim, bleed, lib, recover, recreateOutlin
   }
 }
 
-export function drawCutMarks(page, lib, { x, y, width, height }, extent, userUnit, xCuts, yCuts) {
+export function drawCutMarks(page, lib, { x, y, width, height }, extent, userUnit, xCuts, yCuts, internal) {
   const pdf = page.doc;
   const markStart = 6 / userUnit;
   const markEnd = 33 / userUnit;
@@ -74,6 +74,26 @@ export function drawCutMarks(page, lib, { x, y, width, height }, extent, userUni
       const edge = sign < 0 ? x : x + width;
       path.push(lib.moveTo(edge + sign * markStart, cut), lib.lineTo(edge + sign * markEnd, cut));
     }
+  }
+  // At internal corners, keep marks between trims. Overlapping opposing ticks
+  // become one segment in a narrow gutter; the finished artwork stays clear.
+  if (internal?.gutter > 0) {
+    const ticks = (ends, cuts, vertical) => {
+      for (const end of ends) {
+        const start = end - internal.gutter;
+        const inset = Math.min(markStart, internal.gutter/4);
+        const reach = Math.min(markEnd, internal.gutter/2);
+        const ranges = reach >= internal.gutter/2
+          ? [[start+inset,end-inset]]
+          : [[start+inset,start+reach],[end-reach,end-inset]];
+        for (const cut of cuts) for (const [a,b] of ranges) {
+          if (vertical) path.push(lib.moveTo(cut,a),lib.lineTo(cut,b));
+          else path.push(lib.moveTo(a,cut),lib.lineTo(b,cut));
+        }
+      }
+    };
+    ticks(internal.horizontal,xCuts,true);
+    ticks(internal.vertical,yCuts,false);
   }
   // Illustrator paints the same eight segments twice with flat ends.
   const lines = [
