@@ -6,14 +6,15 @@ import { presets, orientation } from './layup-presets.mjs';
 export async function writeLayup(file, options, lib) {
   const source = await lib.PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
   const output = await lib.PDFDocument.create();
-  const { presetIndex, manual, width, height, dx, dy, columns, rows } = options;
+  const { presetIndex, manual, width, height, bleedMm = 3, columns, rows } = options;
   const preset = presets[presetIndex];
   if (![rows, columns].every(n => Number.isInteger(n) && n >= 1 && n <= 32))
     throw Error('Enter 1–32 rows and columns.');
-  if (manual && (![width, height].every(n => Number.isFinite(n) && n > 0) || ![dx, dy].every(Number.isFinite)))
-    throw Error('Enter valid trim dimensions and offsets.');
-  const bleed = 3 / MM_PER_POINT;
-  const margin = 33;
+  if (manual && (![width, height].every(n => Number.isFinite(n) && n > 0)))
+    throw Error('Enter valid trim dimensions.');
+  if (!Number.isFinite(bleedMm) || bleedMm < 0) throw Error('Enter a bleed of 0 mm or more.');
+  const bleed = bleedMm / MM_PER_POINT;
+  const margin = Math.max(33, bleed);
   const intents = source.catalog.get(lib.PDFName.of('OutputIntents'));
   if (intents) output.catalog.set(lib.PDFName.of('OutputIntents'), lib.PDFObjectCopier.for(source.context, output.context).copy(intents));
   for (const [index, page] of source.getPages().entries()) {
@@ -28,8 +29,8 @@ export async function writeLayup(file, options, lib) {
       const media = page.getMediaBox();
       const w = (sideways ? height : width) / (MM_PER_POINT * unit);
       const h = (sideways ? width : height) / (MM_PER_POINT * unit);
-      Object.assign(trim, {width:w, height:h, x:media.x + (media.width-w)/2 + dx/(MM_PER_POINT*unit),
-        y:media.y + (media.height-h)/2 + dy/(MM_PER_POINT*unit)});
+      Object.assign(trim, {width:w, height:h, x:media.x + (media.width-w)/2,
+        y:media.y + (media.height-h)/2});
       page.setTrimBox(trim.x, trim.y, w, h);
     }
     const angle = (info.rotation + turn) % 360;
@@ -43,7 +44,7 @@ export async function writeLayup(file, options, lib) {
     const xCuts = Array.from({length: columns+1}, (_, i) => margin+i*cellW);
     const yCuts = Array.from({length: rows+1}, (_, i) => margin+i*cellH);
     if (page.node.Contents()) {
-      if (!info.bleed || manual || Object.values(info.bleed).some(n => n < 2.999))
+      if (!info.bleed || manual || Object.values(info.bleed).some(n => n < bleedMm - 0.001))
         recoverPageBleed(page, trim, bleed/unit, lib, true, true);
       const pad = bleed/unit;
       const embedded = await output.embedPage(page, {left:trim.x-pad, bottom:trim.y-pad,

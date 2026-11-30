@@ -264,44 +264,41 @@ function bleedEditor(report) {
 }
 
 function layupEditor(report) {
-  const panel = element('details', 'bleed-editor layup-editor');
+  const panel = element('section', 'bleed-editor layup-editor');
   const form = element('form', 'layup-form');
-  panel.append(element('summary', '', 'Lay up PDF'), form);
+  panel.append(element('h3', 'bleed-title', 'Lay up PDF'), form);
+  const toolbar = element('div', 'layup-toolbar');
   const select = element('select');
   const first = report.pages[0].sizes.trim;
   presets.forEach((preset, i) => select.add(new Option(preset.name, i)));
   select.add(new Option('Custom grid', -1));
   select.value = String(presets.findIndex(preset => orientation(first, preset) !== null));
-  form.append(append(element('label', '', 'Layout'), select));
+  select.setAttribute('aria-label', 'Layup preset');
+  toolbar.append(select);
   function number(label, initial, container, min, max, step = 'any') {
     const input = element('input');
     input.type = 'number';
     Object.assign(input, { value: initial, required: true, step });
     if (min !== undefined) input.min = min;
     if (max !== undefined) input.max = max;
-    container.append(append(element('label', '', label), input));
+    container.append(append(element('div', 'bleed-amount'), append(element('label', '', label), input)));
     return input;
   }
   const grid = element('div', 'layup-fields');
   const columns = number('Columns', 2, grid, 1, 32, 1);
   const rows = number('Rows', 1, grid, 1, 32, 1);
   const advanced = element('details');
-  const manual = element('input');
-  manual.type = 'checkbox';
   const fields = element('div', 'layup-fields');
-  const width = number('Trim width (mm)', formatInput(first.width), fields, 0.001);
-  const height = number('Trim height (mm)', formatInput(first.height), fields, 0.001);
-  const dx = number('Offset right (mm)', 0, fields);
-  const dy = number('Offset up (mm)', 0, fields);
+  const width = number('Width (mm)', formatInput(first.width), fields, 0.001);
+  const height = number('Height (mm)', formatInput(first.height), fields, 0.001);
+  const bleed = number('Bleed (mm)', 3, fields, 0);
   function formatInput(n) { return Number(n.toFixed(3)); }
-  advanced.append(element('summary', '', 'Advanced options'),
-    append(element('label', 'bleed-check'), manual, 'Override detected trim on all pages'), fields,
-    element('p', 'diagram-caption', 'Manual trim is centred on each media box. Offsets use the original PDF axes before rotation.'));
-  const summary = element('p', 'diagram-caption');
-  const button = element('button', 'bleed-download', 'Download layup');
+  advanced.append(element('summary', '', 'Advanced options'), fields);
+  const button = element('button', 'bleed-download', 'Download Layup');
   const status = element('p', 'status');
   status.setAttribute('role', 'status');
-  form.append(grid, advanced, summary, button, status);
+  toolbar.append(grid, button);
+  form.append(toolbar, advanced, status);
   let worker;
   const disposeBleed = report.dispose;
   function reset() {
@@ -316,12 +313,6 @@ function layupEditor(report) {
     const preset = presets[Number(select.value)];
     grid.hidden = Boolean(preset);
     columns.disabled = rows.disabled = Boolean(preset);
-    fields.hidden = !manual.checked;
-    for (const input of [width, height, dx, dy]) input.disabled = !manual.checked;
-    const size = manual.checked ? {width:width.valueAsNumber, height:height.valueAsNumber} : first;
-    const sheet = preset?.sheet || [size.width * columns.valueAsNumber, size.height * rows.valueAsNumber];
-    summary.textContent = sheet.every(Number.isFinite) ? sizeLabel({width:sheet[0], height:sheet[1]}) +
-      ' trim · 3 mm outer bleed · crop marks' : '';
   }
   form.addEventListener('input', refresh);
   refresh();
@@ -330,8 +321,8 @@ function layupEditor(report) {
     reset();
     const presetIndex = Number(select.value);
     const preset = presets[presetIndex];
-    const options = {presetIndex, manual:manual.checked, width:width.valueAsNumber, height:height.valueAsNumber,
-      dx:dx.valueAsNumber, dy:dy.valueAsNumber, rows:preset?.rows ?? rows.valueAsNumber,
+    const options = {presetIndex, manual:width.valueAsNumber !== formatInput(first.width) || height.valueAsNumber !== formatInput(first.height), width:width.valueAsNumber, height:height.valueAsNumber,
+      bleedMm:bleed.valueAsNumber, rows:preset?.rows ?? rows.valueAsNumber,
       columns:preset?.columns ?? columns.valueAsNumber};
     button.disabled = true;
     status.textContent = 'Preparing layup…';
