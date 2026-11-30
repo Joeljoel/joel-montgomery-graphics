@@ -363,7 +363,11 @@ function layupEditor(report) {
   const status = element('p', 'status');
   status.setAttribute('role', 'status');
   toolbar.append(grid, button);
-  form.append(toolbar, status);
+  form.append(toolbar);
+  const combine = element('input');
+  combine.type = 'checkbox';
+  if (report.members) form.append(append(element('label', 'bleed-check'), combine, 'Layup all files in one document'));
+  form.append(status);
   let worker;
   const disposeBleed = report.dispose;
   function reset() {
@@ -393,7 +397,7 @@ function layupEditor(report) {
     if (!report.validateTrim()) return;
     const presetIndex = Number(select.value);
     const preset = presets[presetIndex];
-    const options = {presetIndex, groupTrim:report.readTrim(),
+    const options = {presetIndex, combine:combine.checked, groupTrim:report.readTrim(),
       bleedMm:bleed.valueAsNumber, rows:preset?.rows ?? rows.valueAsNumber,
       columns:preset?.columns ?? columns.valueAsNumber};
     button.disabled = true;
@@ -404,7 +408,7 @@ function layupEditor(report) {
       if (data.progress) { status.textContent=data.progress; return; }
       reset();
       if (data.error) { status.textContent = data.error; return; }
-      downloadPdf(data.bytes, report.name.replace(/\.pdf$/i, '') + '-' + options.rows * options.columns + (report.members ? 'up.zip' : 'up.pdf'));
+      downloadPdf(data.bytes, report.name.replace(/\.pdf$/i, '') + '-' + options.rows * options.columns + (report.members && !options.combine ? 'up.zip' : 'up.pdf'));
     };
     worker.postMessage({action:'layup', source:report.file, options, ...groupExport(report,options.columns*options.rows+'up')});
   };

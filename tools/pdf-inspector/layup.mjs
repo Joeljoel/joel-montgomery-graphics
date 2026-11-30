@@ -5,8 +5,13 @@ import { drawCutMarks, recoverPageBleed } from './bleed.mjs';
 import { presets, orientation } from './layup-presets.mjs';
 
 export async function writeLayup(file, options, lib) {
-  const source = await lib.PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
   const output = await lib.PDFDocument.create();
+  await appendLayup(output, file, options, lib);
+  return output.save();
+}
+
+export async function appendLayup(output, file, options, lib) {
+  const source = await lib.PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
   const { presetIndex, manual, width, height, bleedMm = 3, columns, rows } = options;
   const preset = presets[presetIndex];
   if (![rows, columns].every(n => Number.isInteger(n) && n >= 1 && n <= 32))
@@ -17,7 +22,7 @@ export async function writeLayup(file, options, lib) {
   const bleed = bleedMm / MM_PER_POINT;
   const margin = Math.max(33, bleed);
   const intents = source.catalog.get(lib.PDFName.of('OutputIntents'));
-  if (intents) output.catalog.set(lib.PDFName.of('OutputIntents'), lib.PDFObjectCopier.for(source.context, output.context).copy(intents));
+  if (intents && !output.catalog.has(lib.PDFName.of('OutputIntents'))) output.catalog.set(lib.PDFName.of('OutputIntents'), lib.PDFObjectCopier.for(source.context, output.context).copy(intents));
   for (const [index, page] of source.getPages().entries()) {
     let info = analysePage(page, lib);
     if (options.groupTrim) {
@@ -73,5 +78,4 @@ export async function writeLayup(file, options, lib) {
     }
     drawCutMarks(target, lib, target.getTrimBox(), margin, 1, xCuts, yCuts);
   }
-  return output.save();
 }

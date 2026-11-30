@@ -9,18 +9,27 @@ self.onmessage = async ({data: file}) => {
     const library = self.PDFLib;
     if (file.members) {
       const {zipPdfs} = await import('./zip.mjs');
-      const {writeLayup} = await import('./layup.mjs');
+      const {writeLayup, appendLayup} = await import('./layup.mjs');
+      const combined = file.action === 'layup' && file.options.combine ? await library.PDFDocument.create() : null;
       const files=[];
-      for (const member of file.members) {
-        self.postMessage({progress: 'Processing '+(files.length+1)+' of '+file.members.length+'…'});
+      for (const [index, member] of file.members.entries()) {
+        self.postMessage({progress: 'Processing '+(index+1)+' of '+file.members.length+'…'});
         try {
+          const options = {...file.options, groupTrim:member.trim};
+          if (combined) {
+            await appendLayup(combined,member.file,options,library);
+            continue;
+          }
           const bytes=file.action==='bleed'
             ? await writeBleed(member.file,file.mm,file.marks,library,true,member.hasRasterOutline,member.trim)
-            : await writeLayup(member.file,{...file.options,manual:false,groupTrim:member.trim},library);
+            : await writeLayup(member.file,options,library);
           files.push({name:member.file.name.replace(/\.pdf$/i,'')+'-'+file.suffix+'.pdf',bytes});
         } catch (error) { throw Error(member.file.name+' — '+error.message); }
       }
-      self.postMessage({bytes:zipPdfs(files)});
+      if (combined) {
+        const bytes = await combined.save();
+        self.postMessage({bytes}, [bytes.buffer]);
+      } else self.postMessage({bytes:zipPdfs(files)});
       return;
     }
     if (file.action === 'layup') {
