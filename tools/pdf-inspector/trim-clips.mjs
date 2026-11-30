@@ -69,6 +69,74 @@ function canExpandBackground(match, page, trim, lib) {
   return true;
 }
 
+// Some flattened exports repeat the trim crop around a shaped image both in
+// the page stream and inside a transparency form. Only accept clip-only scopes
+// ending in one draw, so decorative rectangles and curved masks stay intact.
+const numberToken = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)';
+const rectangle = operands(4) + '\\s+re';
+const rectangleClip = new RegExp(rectangle + '(?=\\s+W\\*?\\s+n\\b)', 'g');
+const clipPath = '(?:' + numberToken + '|[mlch]|re|W\\*?|n)';
+const clippedDraw = new RegExp('^\\s*((?:' + clipPath + '\\s+)+)/([\\w-]+)\\s+Do\\s+Q\\b');
+const imageForm = new RegExp('^\\s*q\\s+((?:' + clipPath + '\\s+)+)q\\s+(?:' +
+  numberToken + '\\s+){6}cm\\s+/([\\w-]+)\\s+Do\\s+Q\\s+Q\\s*$');
+const solidFill = new RegExp('^\\s*' + rectangle + '\\s+W\\*?\\s+n\\s+(?:(?:' +
+  numberToken + '\\s+){1,4}(?:g|rg|k))\\s+' + rectangle + '\\s+f\\s+Q\\b');
+
+function recoverScaledScope(code, start, scale, trim, bleed, page, lib) {
+  const [sx,,,sy,tx,ty] = scale;
+  const bounds = [(trim.x-tx)/sx, (trim.y-ty)/sy,
+    (trim.x+trim.width-tx)/sx, (trim.y+trim.height-ty)/sy];
+  const scales = [sx,sy,sx,sy];
+  function near(value, i) { return Math.abs(value-bounds[i])*scales[i] <= 1; }
+  function extend(edges) {
+    return edges.map((v,i) => near(v,i) ? bounds[i] + (i<2 ? -bleed : bleed)/scales[i] : v);
+  }
+  function edges(x,y,w,h) { return [x,y,x+w,y+h]; }
+  function rect([l,b,r,t]) { return [l,b,r-l,t-b].map(v=>v.toFixed(6)).join(' ')+' re'; }
+  const scope = code.slice(start,start+8192);
+  const solid = solidFill.exec(scope);
+  if (solid) {
+    const clip = edges(...solid.slice(1,5).map(Number));
+    const fill = edges(...solid.slice(5,9).map(Number));
+    if (!clip.every(near) || !fill.every((v,i)=>i<2 ? v<bounds[i] : v>bounds[i])) return;
+    const expanded = extend(clip);
+    const paint = fill.map((v,i)=>i<2 ? Math.min(v,expanded[i]) : Math.max(v,expanded[i]));
+    const replacements = [rect(expanded),rect(paint)];
+    return [start,start+solid[0].length,solid[0].replace(new RegExp(rectangle,'g'),()=>replacements.shift())];
+  }
+  const draw = clippedDraw.exec(scope);
+  if (!draw || !/\bc\s/.test(draw[1])) return;
+  const name = lib.PDFName.of;
+  const form = page.node.Resources()?.lookup(name('XObject'))?.lookup(name(draw[2]));
+  if (form?.dict?.get(name('Subtype'))?.toString() !== '/Form') return;
+  const matrix = form.dict.lookup(name('Matrix'));
+  if (matrix && matrix.toString().trim().replace(/\s+/g,' ') !== '[ 1 0 0 1 0 0 ]') return;
+  const box = form.dict.lookup(name('BBox'))?.asRectangle();
+  if (!box) return;
+  const bbox = edges(box.x,box.y,box.width,box.height);
+  if (!bbox.some(near)) return;
+  let data;
+  try { data = lib.decodePDFRawStream(form).decode(); } catch { return; }
+  if (data.length > 8192) return;
+  const content = String.fromCharCode(...data);
+  const image = imageForm.exec(content);
+  if (!image || form.dict.lookup(name('Resources'))?.lookup(name('XObject'))?.lookup(name(image[2]))?.dict?.get(name('Subtype'))?.toString() !== '/Image') return;
+  function expandClips(path) {
+    return path.replace(rectangleClip, (original,x,y,w,h) => {
+      const sides = edges(+x,+y,+w,+h);
+      return sides.some(near) ? rect(extend(sides)) : original;
+    });
+  }
+  const ctx = page.doc.context;
+  const stream = ctx.flateStream(content.replace(image[1],()=>expandClips(image[1])));
+  for (const [key,value] of form.dict.entries()) {
+    if (!['/BBox','/Filter','/DecodeParms','/Length'].includes(key.toString())) stream.dict.set(key,value);
+  }
+  stream.dict.set(name('BBox'),ctx.obj(extend(bbox)));
+  const copy = page.node.newXObject('BleedImage',ctx.register(stream));
+  return [start,start+draw[0].length,draw[0].replace(draw[1],()=>expandClips(draw[1])).replace(/\/[\w-]+(?=\s+Do\b)/,()=>copy.toString())];
+}
+
 export function revealTrimClips(page, trim, bleed, lib) {
   const contents = page.node.Contents();
   const streams = contents instanceof lib.PDFArray
@@ -137,6 +205,10 @@ export function revealTrimClips(page, trim, bleed, lib) {
       (expandBackground || op.lastIndex >= (prefix?.[0].length ?? 0));
     if (transformed && !inPageSpace) continue;
     const start = op.lastIndex;
+    if (inPageSpace) {
+      const edit = recoverScaledScope(code, start, scale, trim, bleed, page, lib);
+      if (edit) { edits.push(edit); continue; }
+    }
     const path = /^\s*((?:[-+.\d]+[ \t]+){4}re|[-+.\d]+[ \t]+[-+.\d]+[ \t]+m(?:\s+[-+.\d]+[ \t]+[-+.\d]+[ \t]+l){2,12}(?:\s+h)?)\s+W\*?\s+n\b/.exec(code.slice(start,start+1200));
     if (!path || /^\s*Q\b/.test(code.slice(start + path[0].length, start + path[0].length + 32))) continue;
     const values = path[1].match(/[-+.\d]+/g).map(Number);
@@ -171,3 +243,4 @@ export function revealTrimClips(page, trim, bleed, lib) {
   const bytes = Uint8Array.from(parts.join(''), c => c.charCodeAt(0));
   page.node.set(lib.PDFName.of('Contents'),page.doc.context.register(page.doc.context.flateStream(bytes)));
 }
+
