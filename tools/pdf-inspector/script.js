@@ -364,10 +364,6 @@ function layupEditor(report) {
   panel.append(element('h3', 'bleed-title', 'Lay up PDF'), form);
   const toolbar = element('div', 'layup-toolbar');
   const select = element('select');
-  const first = report.readTrim() ?? report.pages[0].sizes.trim;
-  presets.forEach((preset, i) => select.add(new Option(preset.name, i)));
-  select.add(new Option('Custom', -1));
-  select.value = String(presets.findIndex(preset => orientation(first, preset) !== null));
   select.setAttribute('aria-label', 'Layup preset');
   toolbar.append(select);
   const grid = element('div', 'layup-fields');
@@ -402,15 +398,20 @@ function layupEditor(report) {
   let layoutEdited = false;
   select.addEventListener('change', () => { layoutEdited = true; applyPreset(); });
   grid.addEventListener('input', () => { layoutEdited = true; select.value = '-1'; });
-  report.onTrimChange = size => {
-    if (!layoutEdited) {
-      select.value = String(presets.findIndex(preset => orientation(size,preset) !== null));
-      applyPreset();
-    }
-    reset();
-  };
+  function updatePresets(sizes) {
+    const previous = select.value;
+    const options = presets.flatMap((preset, index) =>
+      sizes.every(size => orientation(size, preset) !== null) ? [new Option(preset.name, index)] : []);
+    options.push(new Option('Custom', -1));
+    select.replaceChildren(...options);
+    select.value = layoutEdited && options.some(option => option.value === previous)
+      ? previous : options[0].value;
+    applyPreset();
+  }
+  report.onTrimChange = size => { updatePresets([size]); reset(); };
   form.addEventListener('input', reset);
-  applyPreset();
+  const trim = report.readTrim();
+  updatePresets(trim ? [trim] : report.pages.map(page => page.sizes.trim));
   form.onsubmit = event => {
     event.preventDefault();
     reset();
