@@ -1,4 +1,4 @@
-import {classify, groupReports, memberTrim, suggestTrim} from './bulk.mjs';
+import {commonStandard, groupReports, memberTrim, suggestTrim} from './bulk.mjs';
 import {thumbnail} from './thumb.mjs';
 import { presets, orientation } from './layup-presets.mjs';
 import { analysePage, summarisePages, formatMm, sizeLabel, BOX_NAMES } from './core.mjs';
@@ -63,7 +63,8 @@ function number(label, initial, container, min, max, step = 'any') {
 
 function trimMetric(report, pages = report.pages) {
   const section = element('section', 'metric trim-metric');
-  const detected = report.size ?? pages[0].sizes.trim;
+  const standard = report.size?.standard ? report.size : commonStandard(pages);
+  const detected = report.size ?? standard ?? pages[0].sizes.trim;
   const bulk = Boolean(report.members);
   const saved = bulk ? (report.members.some(member => member.bulkTrim) ? detected : undefined) : report.trimCorrection;
   let draft = saved;
@@ -83,17 +84,7 @@ function trimMetric(report, pages = report.pages) {
   form.append(done);
   form.hidden = true;
   const note = element('p','metric-sub');
-  const warning = element('p','sizing-warning');
-  if (report.adjusted) {
-    const messages = new Set();
-    for (const page of pages) {
-      const original = page.sizes.trim;
-      const standard = classify(original);
-      if (standard.adjusted) messages.add(`Corrected ${sizeLabel(original)} sizing to standard ${sizeLabel(standard)}.`);
-    }
-    warning.textContent = [...messages].join(' ');
-  }
-  section.append(element('h4','metric-label','Trim size'),edit,form,note,warning);
+  section.append(element('h4','metric-label','Trim size'),edit,form,note);
   const suggested = suggestTrim(pages);
   let accept;
   if (suggested) {
@@ -109,17 +100,16 @@ function trimMetric(report, pages = report.pages) {
   }
   function show(correction) {
     if (accept) accept.hidden = Boolean(correction) || !form.hidden;
-    const missing = undefinedTrim && !correction && !report.adjusted;
+    const missing = undefinedTrim && !correction && !standard;
     value.textContent = missing ? 'Not defined' : sizeLabel(correction ?? detected);
     edit.classList.toggle('metric-undefined', missing);
     note.textContent = missing ? 'CropBox fallback: '+sizeLabel(detected) : '';
     note.hidden = !note.textContent;
-    warning.hidden = !report.adjusted || Boolean(correction);
   }
   show(saved);
   report.readTrim = () => {
     const corrected = bulk ? draft : report.trimCorrection;
-    const size = corrected ?? report.size;
+    const size = corrected ?? report.size ?? standard;
     return size && {...size, referenceLandscape:detected.width>detected.height};
   };
   report.validateTrim = () => form.reportValidity();
