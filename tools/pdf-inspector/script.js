@@ -366,7 +366,7 @@ function layupEditor(report) {
   const select = element('select');
   const first = report.readTrim() ?? report.pages[0].sizes.trim;
   presets.forEach((preset, i) => select.add(new Option(preset.name, i)));
-  select.add(new Option('Custom grid', -1));
+  select.add(new Option('Custom', -1));
   select.value = String(presets.findIndex(preset => orientation(first, preset) !== null));
   select.setAttribute('aria-label', 'Layup preset');
   toolbar.append(select);
@@ -392,29 +392,32 @@ function layupEditor(report) {
     status.textContent = '';
   }
   report.dispose = () => { reset(); disposeBleed?.(); };
-  function refresh() {
-    reset();
+  function applyPreset() {
     const preset = presets[Number(select.value)];
-    grid.hidden = Boolean(preset);
-    columns.disabled = rows.disabled = Boolean(preset);
+    if (preset) {
+      columns.value = preset.columns;
+      rows.value = preset.rows;
+    }
   }
+  let layoutEdited = false;
+  select.addEventListener('change', () => { layoutEdited = true; applyPreset(); });
+  grid.addEventListener('input', () => { layoutEdited = true; select.value = '-1'; });
   report.onTrimChange = size => {
-    const current = presets[Number(select.value)];
-    if (!current || orientation(size,current) === null)
+    if (!layoutEdited) {
       select.value = String(presets.findIndex(preset => orientation(size,preset) !== null));
-    refresh();
+      applyPreset();
+    }
+    reset();
   };
-  form.addEventListener('input', refresh);
-  refresh();
+  form.addEventListener('input', reset);
+  applyPreset();
   form.onsubmit = event => {
     event.preventDefault();
     reset();
     if (!report.validateTrim()) return;
-    const presetIndex = Number(select.value);
-    const preset = presets[presetIndex];
-    const options = {presetIndex, combine:combine.checked, groupTrim:report.readTrim(),
-      bleedMm:bleed.valueAsNumber, rows:preset?.rows ?? rows.valueAsNumber,
-      columns:preset?.columns ?? columns.valueAsNumber};
+    const options = { combine:combine.checked, groupTrim:report.readTrim(),
+      bleedMm:bleed.valueAsNumber, rows:rows.valueAsNumber,
+      columns:columns.valueAsNumber};
     button.disabled = true;
     status.textContent = 'Preparing layup…';
     worker = new Worker(new URL('inspect-worker.mjs', import.meta.url), {type:'module'});
