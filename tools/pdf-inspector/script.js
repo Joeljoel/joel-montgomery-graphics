@@ -1,4 +1,4 @@
-import {groupReports, memberTrim, suggestTrim} from './bulk.mjs';
+import {classify, groupReports, memberTrim, suggestTrim} from './bulk.mjs';
 import {thumbnail} from './thumb.mjs';
 import { presets, orientation } from './layup-presets.mjs';
 import { analysePage, summarisePages, formatMm, sizeLabel, BOX_NAMES } from './core.mjs';
@@ -83,7 +83,16 @@ function trimMetric(report, pages = report.pages) {
   form.append(done);
   form.hidden = true;
   const note = element('p','metric-sub');
-  const warning = element('p','sizing-warning','Non-standard sizing detected. Width & Height have been set to standard values.');
+  const warning = element('p','sizing-warning');
+  if (report.adjusted) {
+    const messages = new Set();
+    for (const page of pages) {
+      const original = page.sizes.trim;
+      const standard = classify(original);
+      if (standard.adjusted) messages.add(`Corrected ${sizeLabel(original)} sizing to standard ${sizeLabel(standard)}.`);
+    }
+    warning.textContent = [...messages].join(' ');
+  }
   section.append(element('h4','metric-label','Trim size'),edit,form,note,warning);
   const suggested = suggestTrim(pages);
   let accept;
