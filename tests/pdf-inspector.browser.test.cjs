@@ -59,7 +59,7 @@ function pdfWithBoxes(hasBoxes) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.setViewportSize({ width: 375, height: 850 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    const editor = cards.first().locator('.bleed-editor');
+    const editor = cards.first().locator('.bleed-editor').filter({ has: page.getByLabel('Include crop marks') });
     const amount = editor.getByRole('spinbutton');
     assert.equal(await amount.isVisible(), true);
     assert.equal(await amount.inputValue(), '3');
@@ -85,6 +85,17 @@ function pdfWithBoxes(hasBoxes) {
     await page.locator('#files').setInputFiles({ name: 'replacement.pdf', mimeType: 'application/pdf', buffer: pdfWithBoxes(true) });
     await page.getByRole('heading', { name: 'replacement.pdf' }).waitFor();
     assert.equal(await cards.count(), 1);
+    await page.getByRole('button', { name: 'Bulk', exact: true }).click();
+    await page.locator('#files').setInputFiles([
+      { name: 'another-a4.pdf', mimeType: 'application/pdf', buffer: pdfWithBoxes(true) },
+      { name: 'other-size.pdf', mimeType: 'application/pdf', buffer: pdfWithBoxes(false) }
+    ]);
+    const a4 = cards.filter({ has: page.getByRole('heading', { name: 'A4 · 2 files' }) });
+    await a4.getByRole('button', { name: 'Remove A4 group' }).click();
+    assert.equal(await cards.count(), 1);
+    assert.match(await cards.innerText(), /other-size\.pdf/);
+    await cards.getByRole('button', { name: /^Remove / }).click();
+    assert.equal(await page.locator('#results').isHidden(), true);
     assert.equal(popups.length, 0);
     assert.deepEqual(errors, []);
     console.log('PASS: PDF parser, defined / fallback boxes, page details, mobile layout.');
