@@ -10,7 +10,7 @@ export function classify({width, height}) {
   if (!match) return {key: short.toFixed(2)+'×'+long.toFixed(2), width, height};
   const [,w,h] = match;
   return {key: match[0], width: width>height?h:w, height:width>height?w:h,
-    adjusted: Math.abs(short-w)>0.01 || Math.abs(long-h)>0.01};
+    standard: true};
 }
 
 // The existing Illustrator-style exporter reserves 33 pt (11.64 mm) per edge.
@@ -20,11 +20,12 @@ export function suggestTrim(pages) {
   for (const page of pages) {
     if (page.explicit.trim || page.bleed) return;
     const {width,height} = page.sizes.trim;
+    if (classify(page.sizes.trim).standard) return;
     const landscape = width > height;
     const matches = standards.filter(([,w,h]) => {
       const x = (Math.min(width,height)-w)/2;
       const y = (Math.max(width,height)-h)/2;
-      return Math.min(x,y) >= -0.25 && Math.max(x,y) <= 12 && Math.abs(x-y) <= 0.5;
+      return Math.min(x,y) > 0 && Math.max(x,y) <= 12 && Math.abs(x-y) <= 0.5;
     });
     if (matches.length !== 1) return;
     const [key,w,h] = matches[0];
@@ -32,6 +33,12 @@ export function suggestTrim(pages) {
     candidate ??= {key, width:landscape?h:w, height:landscape?w:h};
   }
   return candidate;
+}
+
+export function commonStandard(pages) {
+  const first = classify(pages[0].sizes.trim);
+  return first.standard && pages.every(page => classify(page.sizes.trim).key === first.key)
+    ? first : undefined;
 }
 
 export function groupReports(reports) {
@@ -46,11 +53,10 @@ export function groupReports(reports) {
     if (sizes.some(s=>!similar(s,first))) { separate.push(report); continue; }
     let group = [...groups.values()].find(group=>similar(group.size,first));
     if (!group) {
-      group={size:first, members:[], adjusted:false};
+      group={size:first, members:[]};
       groups.set(first.key,group);
     }
     group.members.push(report);
-    group.adjusted ||= sizes.some(s=>s.adjusted);
   }
   return {groups:[...groups.values()], separate};
 }
