@@ -59,9 +59,9 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
   @keyframes chat-pulse { from { opacity: .45; } to { opacity: .9; } }
 }
 
-#branch { margin-inline-start: auto; max-width: 40%; color: inherit; background: var(--utility-raised); border: 0; border-radius: 6px; padding: 5px; }
+
 #messages p { position: relative; }
-#messages .assistant:not(:has(~ .assistant)) .turn-action { display: none; }
+#messages .assistant:not(:has(~ .assistant)) > .turn-action { display: none; }
 #messages .turn-action {
   position: absolute;
   top: calc(100% + 2px);
@@ -85,9 +85,20 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
     inset: 100% 0 auto;
     height: 30px;
   }
-  #messages p:not(:hover):not(:focus-within) .turn-action { opacity: 0; pointer-events: none; }
+  #messages p:not(:hover):not(:focus-within) > .turn-action { opacity: 0; pointer-events: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   #messages .turn-action { transition: opacity 100ms ease-out; }
 }
 #messages.waiting .turn-action { visibility: hidden; }
+
+#messages p:has(.fork-controls) { margin-bottom: 22px; }
+#messages p:last-child:has(.fork-controls) { margin-bottom: 30px; }
+.fork-controls, .branch-nav { display: inline-flex; align-items: center; }
+.fork-controls { position: absolute; top: calc(100% + 2px); left: 2px; z-index: 1; }
+.branch-nav { white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--utility-muted, #656b73); }
+.branch-nav button { width: 28px; height: 28px; padding: 0; font-size: 20px; line-height: 1; background: transparent; color: inherit; }
+.branch-nav button:enabled:hover { background: var(--utility-raised, #eceef1); }
+.branch-nav button:disabled { opacity: .35; cursor: default; }
+#messages .fork-controls .turn-action { position: static; }
+#messages.waiting .branch-nav { visibility: hidden; }
