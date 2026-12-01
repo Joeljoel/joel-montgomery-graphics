@@ -1,4 +1,5 @@
-import { commonStandard } from '../pdf-inspector/bulk.mjs';
+import { askLayout, chooseMaskShapes } from "./file-dialog.js";
+import { commonStandard, suggestTrim } from '../pdf-inspector/bulk.mjs';
 import { presets, orientation } from '../pdf-inspector/layup-presets.mjs';
 
 function pdfWorker(message) {
@@ -13,7 +14,8 @@ function pdfWorker(message) {
 export async function inspectPdf(source) {
   if (source.size > 150 * 1024 * 1024) throw Error('This PDF exceeds the 150 MB browser processing limit.');
   const report = await pdfWorker(source);
-  const {width, height} = report.pages[0].sizes.trim;
+  report.standard = commonStandard(report.pages) ?? suggestTrim(report.pages);
+  const {width, height} = report.standard ?? report.pages[0].sizes.trim;
   report.metadata = {pages:report.pages.length, trimMm:[width,height], mixedSizes:report.summary.mixedSizes};
   return report;
 }
@@ -35,22 +37,30 @@ async function exportPdf(source, plan, instruction, report) {
     const size = trimMm.map(n => Number(n.toFixed(2))).join(' × ');
     return pages + (pages === 1 ? ' page' : ' pages') + ' · ' + size + ' mm trim' + (mixedSizes ? ' on page 1 (mixed page sizes).' : '.');
   }
-  const groupTrim = commonStandard(report.pages);
+  const groupTrim = report.standard;
   if (groupTrim) groupTrim.referenceLandscape = groupTrim.width > groupTrim.height;
-  const mm = plan.bleedMm ?? 3;
+  let mm = plan.bleedMm ?? 3;
   let message, suffix;
   if (plan.action === 'bleed') {
     message = {action:'bleed', source, mm, groupTrim, marks:plan.marks ?? true, recreateOutline:report.hasRasterOutline};
     suffix = '-' + mm + 'mm.pdf';
   } else {
     const count = instruction.match(/\b(\d+)\s*[- ]?up\b/i);
-    const preset = presets.find(p => report.pages.every(page => orientation(page.sizes.trim, p) !== null) &&
+    const matches = presets.filter(p => report.pages.every(page => orientation(groupTrim ?? page.sizes.trim, p) !== null) &&
       (!count || p.rows * p.columns === Number(count[1])));
+    const preset = matches.length === 1 ? matches[0] : undefined;
     const explicitGrid = /\b\d+\s*[x×]\s*\d+\b|\b(?:rows?|columns?)\b/i.test(instruction);
     const usePreset = count && preset && !explicitGrid;
-    const rows = usePreset ? preset.rows : plan.rows ?? preset?.rows;
-    const columns = usePreset ? preset.columns : plan.columns ?? preset?.columns;
-    if (!rows || !columns) throw Error('Specify the layup grid, for example 3 × 2.');
+    let rows = usePreset ? preset.rows : plan.rows ?? preset?.rows;
+    let columns = usePreset ? preset.columns : plan.columns ?? preset?.columns;
+    const hasQuantity = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|dozen|double|triple)\b/i.test(instruction.replace(/\d+(?:\.\d+)?\s*mm|\bA[0-9]\b/gi, ''));
+    if (!preset && !hasQuantity) rows = columns = undefined;
+    if (!rows || !columns) {
+      const size = mixedSizes ? 'this mixed-size PDF' : trimMm.map(n => Number(n.toFixed(2))).join(' × ') + ' mm';
+      const settings = await askLayout(size, {rows, columns, bleedMm:mm});
+      if (!settings) return 'Layup cancelled.';
+      ({rows, columns, bleedMm:mm} = settings);
+    }
     message = {action:'layup', source, options:{rows, columns, bleedMm:mm, groupTrim}};
     suffix = '-' + rows * columns + 'up.pdf';
   }
@@ -75,6 +85,7 @@ async function runBrowserConverter(source, plan) {
   try {
     await loaded;
     const converted = await frame.contentWindow.exportAttachment(source, plan);
+    if (converted.needsShapeSelection) return converted;
     return converted.map(({suffix, blob}) => ({suffix, blob:new Blob([blob], {type:blob.type})}));
   } finally { frame.remove(); }
 }
@@ -115,6 +126,10 @@ export async function exportAttachment(source, plan, instruction, report) {
     outputs = [{suffix:'-grid.html', blob:new Blob(['<!DOCTYPE html>',doc.documentElement.outerHTML], {type:'text/html'})}];
   } else {
     outputs = await runBrowserConverter(source, plan);
+    if (outputs.needsShapeSelection) {
+      await chooseMaskShapes(source);
+      return 'Mask editor closed.';
+    }
   }
   if (outputs.length > 1) {
     const {Archive} = await import('../qr/core.mjs');

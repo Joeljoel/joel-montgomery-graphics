@@ -11,6 +11,7 @@ let extension;
 let workbookReader;
 let loading = false;
 let pdfInfo;
+let choice;
 
 async function readWorkbook(file, options) {
   workbookReader ??= import('./vendor/read-excel-file-5.8.8.min.js');
@@ -19,6 +20,8 @@ async function readWorkbook(file, options) {
 }
 
 export function clearAttachment() {
+  byId('file-choices').replaceChildren();
+  choice = undefined;
   file = null;
   pdfInfo = undefined;
   loading = false;
@@ -91,23 +94,43 @@ async function sheetAsCsv() {
 }
 
 export async function runAttachment(instruction, endpoint, live) {
+  const choices = byId('file-choices');
+  choices.replaceChildren();
   if (loading) throw Error('The workbook is still opening. Try again in a moment.');
   if (extension === 'pdf') pdfInfo ??= await inspectPdf(file);
   const allowed = formats[extension];
   let plan = localPlan(instruction, allowed);
-  if (action.value) {
-    plan = normalisePlan({...localPlan(instruction, [action.value]), action:action.value}, allowed);
-  } else if (live && instruction) {
+  const selected = choice ?? action.value;
+  choice = undefined;
+  if (selected) {
+    plan = normalisePlan({...localPlan(instruction, [selected]), action:selected}, allowed);
+  } else if (live && instruction && instruction.toLowerCase().replace(/\b(?:can|could|would|you|please|i|want|to|me|for|convert|converted|process|prepare|prep|this|the|my|an?|attached|file|svg|pdf|it)\b|[^a-z0-9]/g, '')) {
 
     try {
       const response = await fetch(endpoint.replace('/api/chat', '/api/plan'), {
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({format:extension, instruction, pdf:pdfInfo?.metadata}), signal:AbortSignal.timeout(15000)
       });
-      if (response.ok) plan = normalisePlan(await response.json(), allowed);
+      if (response.ok) {
+        const suggested = normalisePlan(await response.json(), allowed);
+        plan = plan.action ? {...(suggested.action === plan.action ? suggested : {}), ...plan} : suggested;
+      }
     } catch { /* The local planner and manual selection also work offline. */ }
   }
-  if (!plan.action) throw Error('Choose a utility for this file, then press Send.');
+  if (!plan.action) {
+    for (const key of allowed) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = labels[key];
+      button.onclick = () => {
+        choice = key;
+        byId('prompt').value = instruction;
+        composer.requestSubmit();
+      };
+      choices.append(button);
+    }
+    return 'Which utility would you like to use?';
+  }
   const source = extension === 'xlsx' ? await sheetAsCsv() : file;
   return exportAttachment(source, plan, instruction, pdfInfo);
 }

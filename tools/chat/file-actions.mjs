@@ -30,7 +30,7 @@ export function normalisePlan(plan, allowed) {
 // Previews and offline fallback can exercise the same local utilities.
 export function localPlan(text, allowed) {
   const rules = [
-    ['layup', /lay\s*-?\s*(?:up|out)|impos|\b\d+\s*-?\s*up\b|to an? a[0-6]/i],
+    ['layup', /\blay\b.*?\b(?:up|out)\b|layup|layout|impos|\b\d+\s*-?\s*up\b|to an? a[0-6]/i],
     ['bleed', /bleed|crop marks/i], ['inspect', /inspect|measure|trim size/i],
     ['stretch-repeat', /end\s*caps?|stretch.*repeat|repeat.*centre/i],
     ['shape-mask', /mask/i], ['repeat', /repeat|tile/i], ['stretchable', /stretch/i],
@@ -42,9 +42,11 @@ export function localPlan(text, allowed) {
   const bleed = text.match(/(\d+(?:\.\d+)?)\s*mm\s*(?:of\s+)?bleed|bleed\s*(?:to|of|at|=)?\s*(\d+(?:\.\d+)?)\s*mm/i);
   const grid = text.match(/\b(\d+)\s*[x×]\s*(\d+)\b/i);
   const up = text.match(/\b(\d+)\s*[- ]?up\b/i);
+  const columns = text.match(/\b(\d+)\s*columns?\b/i);
+  const rows = text.match(/\b(\d+)\s*rows?\b/i);
   return normalisePlan({action, bleedMm: bleed ? Number(bleed[1] ?? bleed[2]) : undefined,
-    columns: grid ? Number(grid[1]) : up ? Number(up[1]) : undefined,
-    rows: grid ? Number(grid[2]) : up ? 1 : undefined,
+    columns: grid ? Number(grid[1]) : columns ? Number(columns[1]) : up ? Number(up[1]) : undefined,
+    rows: grid ? Number(grid[2]) : rows ? Number(rows[1]) : up ? 1 : undefined,
     marks: /(?:no|without) crop marks/i.test(text) ? false : undefined,
     direction: text.match(/\b(horizontal|vertical|both)\b/i)?.[1].toLowerCase()
   }, allowed);

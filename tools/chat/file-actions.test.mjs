@@ -17,3 +17,11 @@ test('ambiguous and incompatible actions stay unselected', () => {
   assert.deepEqual(localPlan('repeat the middle with fixed endcaps', formats.svg), {action:'stretch-repeat'});
   assert.deepEqual(localPlan('stretch vertically in both directions', formats.svg), {action:'stretchable', direction:'both'});
 });
+
+test('file requests retain explicit grid and stretch direction', () => {
+  assert.deepEqual(localPlan('lay this file up in 3 columns and 2 rows', formats.pdf),
+    {action:'layup', columns:3, rows:2});
+  assert.deepEqual(localPlan('lay this file up', formats.pdf), {action:'layup'});
+  assert.deepEqual(localPlan('make this element stretchable both ways', formats.svg),
+    {action:'stretchable', direction:'both'});
+});

@@ -281,7 +281,7 @@
     window.exportAttachment = async (file, plan) => {
       if (file.size > 5 * 1024 * 1024) throw Error('Please use an SVG smaller than 5 MB.');
       const data = await inspect(await file.text());
-      if (data.shapes.length !== 1 || data.hasOtherArtwork) throw Error('Use Advanced Mode in Shape Mask Converter to choose the mask shapes.');
+      if (data.shapes.length !== 1 || data.hasOtherArtwork) return {needsShapeSelection:true};
       const choices = new Set([data.shapes[0].index]);
       return [
         {suffix:'-processed.svg', blob:new Blob([build(data, choices)], {type:'image/svg+xml'})},

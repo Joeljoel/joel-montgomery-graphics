@@ -23,3 +23,13 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 #composer footer { margin-top: 8px; }
 #composer footer #status { flex: 1; }
 .attachment-row:has(#detach[hidden]) { display: none; }
+
+#file-choices { display:flex; flex-wrap:wrap; gap:6px; }
+#file-choices:not(:empty) { margin-bottom:12px; }
+.job-dialog { border:1px solid var(--utility-line); border-radius:14px; padding:20px; max-width:92vw; color:var(--utility-text); background:var(--utility-surface,white); }
+.job-dialog::backdrop { background:#0007; }
+.job-dialog header, .job-dialog form { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+.job-dialog h2 { margin:0; font-size:20px; }
+.job-dialog input { display:block; width:6em; padding:6px; }
+.job-dialog button { padding:7px 12px; cursor:pointer; }
+.job-dialog iframe { margin-top:12px; width:min(780px,78vw); height:65vh; border:0; }
