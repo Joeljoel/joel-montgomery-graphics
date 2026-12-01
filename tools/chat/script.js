@@ -18,6 +18,7 @@ function appendMessage(role, content) {
   message.append(author, content);
   log.append(message);
   log.scrollTop = log.scrollHeight;
+  return message;
 }
 
 reset.onclick = () => {
@@ -31,6 +32,7 @@ reset.onclick = () => {
 
 async function getReply(messages) {
   if (!live) {
+    await new Promise(resolve => setTimeout(resolve, 950));
     return 'This is a preview reply from JoelGPT. Send another message to try the conversation layout.';
   }
   const response = await fetch(endpoint, {
@@ -58,8 +60,16 @@ form.onsubmit = async event => {
   const messages = [...history.slice(-6), { role: 'user', content }];
   send.disabled = reset.disabled = prompt.disabled = true;
   lockAttachment(true);
-  appendMessage('user', file ? [file.name, content].filter(Boolean).join('\n') : content);
-  status.textContent = 'Thinking…';
+  const outgoing = appendMessage('user', file ? [file.name, content].filter(Boolean).join('\n') : content);
+  status.textContent = '';
+  let pending;
+  const indicatorTimer = setTimeout(() => {
+    pending = document.createElement('p');
+    pending.className = 'assistant pending';
+    pending.textContent = file ? 'Processing file…' : 'Thinking…';
+    log.append(pending);
+    log.scrollTop = log.scrollHeight;
+  }, 220);
   try {
     const reply = file ? await runAttachment(content, endpoint, live) : await getReply(messages);
     appendMessage('assistant', reply);
@@ -68,9 +78,11 @@ form.onsubmit = async event => {
     reset.hidden = false;
     status.textContent = '';
   } catch (error) {
-    log.lastElementChild.remove();
+    outgoing.remove();
     status.textContent = error instanceof TypeError ? 'Could not connect to the chat service.' : error.message;
   } finally {
+    clearTimeout(indicatorTimer);
+    pending?.remove();
     lockAttachment(false);
     send.disabled = reset.disabled = prompt.disabled = false;
     prompt.focus();
