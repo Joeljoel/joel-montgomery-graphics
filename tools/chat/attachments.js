@@ -78,6 +78,23 @@ composer.ondrop = event => {
   else status.textContent = 'Choose one file at a time.';
 };
 
+export function captureAttachment() {
+  if (!file) return null;
+  return {file, action:action.value, sheet:sheet.value};
+}
+
+let restoreVersion = 0;
+export async function restoreAttachment(snapshot) {
+  const version = ++restoreVersion;
+  clearAttachment();
+  if (!snapshot) return;
+  await attach(snapshot.file);
+  if (version === restoreVersion && file === snapshot.file) {
+    action.value = snapshot.action;
+    sheet.value = snapshot.sheet;
+  }
+}
+
 export const attachedFile = () => file;
 export function lockAttachment(busy) {
   for (const element of [byId('attach'), byId('detach'), action, sheet]) element.disabled = busy;
