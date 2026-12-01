@@ -64,6 +64,8 @@ function addNavigator(parent, point) {
   for (const step of [-1, 1]) {
     const arrow = document.createElement('button');
     arrow.type = 'button';
+    const path = step < 0 ? 'M10 3 5 8l5 5' : 'm6 3 5 5-5 5';
+    arrow.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg>';
     arrow.setAttribute('aria-label', step < 0 ? 'Previous branch' : 'Next branch');
     arrow.disabled = !options[index + step];
     arrow.onclick = () => {
