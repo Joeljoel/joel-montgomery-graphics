@@ -1,0 +1,14 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility-text); background: var(--utility-canvas); }
+.container { min-height: 100vh; padding: 36px 20px; }
+.card { padding: clamp(18px, 4vw, 32px); background: var(--utility-surface, white); border-radius: 14px; }
+.card header, #composer footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.card h1 { font-size: 26px; margin: 0; }
+#messages { max-height: 48vh; overflow: auto; margin: 1rem 0; }
+#messages p { margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#messages strong { display: block; font-size: 13px; }
+#composer label { display: block; margin-bottom: 5px; }
+#prompt { width: 100%; resize: vertical; padding: 12px; font: inherit; color: inherit; background: var(--utility-raised); border: 1px solid var(--utility-line); border-radius: 8px; }
+.card button { cursor: pointer; border: 0; border-radius: 8px; padding: 8px 16px; font: inherit; }
+#send { background: #155ebc; color: white; }
+#status { font-size: 13px; }

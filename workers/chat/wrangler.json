@@ -1,0 +1,12 @@
+{
+  "name": "jm-chat",
+  "main": "index.mjs",
+  "compatibility_date": "2026-09-30",
+  "workers_dev": true,
+  "ai": { "binding": "AI" },
+  "ratelimits": [{
+    "name": "CHAT_LIMIT",
+    "namespace_id": "4162",
+    "simple": { "limit": 6, "period": 60 }
+  }]
+}
