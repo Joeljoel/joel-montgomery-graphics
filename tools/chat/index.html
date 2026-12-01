@@ -62,10 +62,21 @@
     <section class="card" aria-labelledby="title">
       <header><h1 id="title">JoelGPT</h1><button id="reset" type="button" hidden>New chat</button></header>
       <div id="messages" role="log" aria-label="Conversation"></div>
+      <div id="file-choices" aria-label="Choose a utility"></div>
       <form id="composer">
         <label for="prompt">Message</label>
         <textarea id="prompt" rows="3" maxlength="2000" placeholder="Ask a question…" required></textarea>
-        <footer><span id="status" role="status"></span><button id="send">Send</button></footer>
+        <div class="attachment-row">
+          <input id="attachment" type="file" accept=".pdf,.svg,.csv,.tsv,.txt,.xlsx,.html,.htm" hidden>
+          <span id="attachment-name"></span>
+          <button type="button" id="detach" hidden>Remove</button>
+        </div>
+        <div id="file-options" hidden>
+          <label>Utility <select id="file-action"></select></label>
+          <label id="sheet-label" hidden>Worksheet <select id="sheet"></select></label>
+          <small>Processed on this device. JoelGPT only receives your instruction, file type and basic PDF measurements.</small>
+        </div>
+        <footer><button type="button" id="attach">Attach file</button><span id="status" role="status"></span><button id="send">Send</button></footer>
       </form>
     </section>
     <nav aria-label="Design utilities"><a href="../">All utilities</a></nav>
