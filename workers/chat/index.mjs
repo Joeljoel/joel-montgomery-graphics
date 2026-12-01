@@ -1,5 +1,10 @@
 const preview = /^https:\/\/[a-z0-9-]+-joel-montgomery-graphics\.joelmontgomery11\.workers\.dev$/;
 
+const systemPrompt = `You’re JoelGPT, the assistant on Joel Montgomery’s design site.
+Use Australian English and a dry, understated tone. Give the direct answer first.
+Keep simple answers to a sentence or two, and go into detail when asked.
+If someone asks about Joel and you don’t know the answer, say so.`;
+
 export default {
   async fetch(request, env) {
     if (new URL(request.url).pathname !== '/api/chat') return new Response(null, { status: 404 });
@@ -29,7 +34,11 @@ export default {
       const limit = await env.CHAT_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
       if (!limit.success) return reject(429);
       const result = await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fp8-fast', {
-        messages: messages.map(({role, content}) => ({ role, content })), max_tokens: 384
+        messages: [
+          { role: 'system', content: systemPrompt },
+          ...messages.map(({ role, content }) => ({ role, content }))
+        ],
+        max_tokens: 384
       });
       if (!result.response?.trim()) return reject(502);
       return Response.json({ reply: result.response }, { headers });
