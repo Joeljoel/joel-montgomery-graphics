@@ -65,8 +65,20 @@
       <form id="composer">
         <label for="prompt">Message</label>
         <textarea id="prompt" rows="3" maxlength="2000" placeholder="Ask a question…" required></textarea>
+        <div class="attachment-row">
+          <button type="button" id="attach">Attach file</button>
+          <input id="attachment" type="file" accept=".pdf,.svg,.csv,.tsv,.txt,.xlsx,.html,.htm" hidden>
+          <span id="attachment-name"></span>
+          <button type="button" id="detach" hidden>Remove</button>
+        </div>
+        <div id="file-options" hidden>
+          <label>Utility <select id="file-action"></select></label>
+          <label id="sheet-label" hidden>Worksheet <select id="sheet"></select></label>
+          <small>Processed on this device. JoelGPT only receives your instruction, file type and basic PDF measurements.</small>
+        </div>
         <footer><span id="status" role="status"></span><button id="send">Send</button></footer>
       </form>
+      <div id="file-result"></div>
     </section>
     <nav aria-label="Design utilities"><a href="../">All utilities</a></nav>
     <span id="utilities-ready" hidden></span>

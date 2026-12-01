@@ -14,3 +14,10 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 .card button { cursor: pointer; border: 0; border-radius: 8px; padding: 8px 16px; font: inherit; }
 #send { background: var(--utility-action, #2184fc); color: white; }
 #status { font-size: 13px; }
+
+.attachment-row, #file-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+#file-options[hidden], #sheet-label[hidden] { display: none; }
+#attachment-name { overflow-wrap: anywhere; }
+#file-options small { flex-basis: 100%; color: var(--utility-muted); }
+#file-result iframe { width: 100%; height: min(70vh, 700px); border: 1px solid var(--utility-line, #ccd1d7); border-radius: 10px; }
+#composer.dragging { outline: 2px dashed var(--utility-action, #2184fc); outline-offset: 4px; }

@@ -294,10 +294,10 @@ function bleedEditor(report) {
   amount.min = '0';
   amount.step = 'any';
   amount.required = true;
-  amount.value = '3';
+  amount.value = report.job?.action === 'bleed' ? report.job.bleedMm ?? 3 : 3;
   const marks = element('input');
   marks.type = 'checkbox';
-  marks.checked = true;
+  marks.checked = report.job?.marks ?? true;
   const prepare = element('button', 'bleed-download', 'Download');
   const message = element('p', 'status');
   message.setAttribute('role', 'status');
@@ -410,6 +410,16 @@ function layupEditor(report) {
   form.addEventListener('input', reset);
   const trim = report.readTrim();
   updatePresets(trim ? [trim] : report.pages.map(page => page.sizes.trim));
+  if (report.job?.action === 'layup') {
+    const job = report.job;
+    if (job.columns || job.rows) {
+      select.value = '-1';
+      layoutEdited = true;
+      columns.value = job.columns ?? columns.value;
+      rows.value = job.rows ?? rows.value;
+    }
+    bleed.value = job.bleedMm ?? bleed.value;
+  }
   form.onsubmit = event => {
     event.preventDefault();
     reset();
@@ -466,7 +476,10 @@ function renderReport(report) {
   const compact = element('div', 'report-overview');
   compact.append(head, overview);
   card.prepend(compact);
-  card.append(bleedEditor(report), layupEditor(report));
+  const bleed = bleedEditor(report);
+  const layup = layupEditor(report);
+  if (report.job?.action === 'layup') card.append(layup, bleed);
+  else card.append(bleed, layup);
   if (report.pages.length === 1) {
     card.append(renderPageRow(first, 0, true));
   } else {
@@ -564,13 +577,13 @@ function render(report) {
 let generation = 0;
 let queue = Promise.resolve();
 let cancelActive;
-function inspectFiles(files) {
+function inspectFiles(files, job) {
   if (!files.length) return;
   if (mode === 'individual') clearReports();
   const current = generation;
-  queue = queue.then(() => processFiles(files, current));
+  queue = queue.then(() => processFiles(files, current, job));
 }
-async function processFiles(files, current) {
+async function processFiles(files, current, job) {
   if (!files.length) return;
 
   let failures = 0;
@@ -580,7 +593,7 @@ async function processFiles(files, current) {
     // Let the status paint before parsing large documents.
     await new Promise(resolve => setTimeout(resolve, 0));
     if (current !== generation) return;
-    const report = { file, name: file.name, bytes: file.size, pages: null, summary: null, error: null };
+    const report = { file, job, name: file.name, bytes: file.size, pages: null, summary: null, error: null };
     try {
       if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf')
         throw new Error('Please select PDF files only.');
@@ -616,8 +629,8 @@ async function processFiles(files, current) {
 }
 
 choose.addEventListener('click', () => input.click());
-input.addEventListener('change', () => {
-  inspectFiles(Array.from(input.files || []));
+input.addEventListener('change', event => {
+  inspectFiles(Array.from(input.files || []), event.detail);
   input.value = '';
 });
 dropZone.addEventListener('click', event => {

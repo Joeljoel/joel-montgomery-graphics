@@ -1,3 +1,5 @@
+import { attachedFile, clearAttachment, lockAttachment, runAttachment } from './attachments.js';
+
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
 const prompt = document.querySelector('#prompt');
@@ -5,6 +7,7 @@ const log = document.querySelector('#messages');
 const status = document.querySelector('#status');
 const reset = document.querySelector('#reset');
 const send = document.querySelector('#send');
+const live = ['joelmontgomery.graphics', 'www.joelmontgomery.graphics'].includes(location.hostname);
 let history = [];
 
 function appendMessage(role, content) {
@@ -18,6 +21,7 @@ function appendMessage(role, content) {
 }
 
 reset.onclick = () => {
+  clearAttachment();
   history = [];
   log.replaceChildren();
   status.textContent = '';
@@ -26,7 +30,7 @@ reset.onclick = () => {
 };
 
 async function getReply(messages) {
-  if (location.hostname !== 'joelmontgomery.graphics' && location.hostname !== 'www.joelmontgomery.graphics') {
+  if (!live) {
     return 'This is a preview reply from JoelGPT. Send another message to try the conversation layout.';
   }
   const response = await fetch(endpoint, {
@@ -49,15 +53,17 @@ prompt.addEventListener('keydown', event => {
 form.onsubmit = async event => {
   event.preventDefault();
   const content = prompt.value.trim();
-  if (!content || send.disabled) return;
+  const file = attachedFile();
+  if ((!file && !content) || send.disabled) return;
   const messages = [...history.slice(-6), { role: 'user', content }];
   send.disabled = reset.disabled = prompt.disabled = true;
-  appendMessage('user', content);
+  lockAttachment(true);
+  appendMessage('user', file ? [file.name, content].filter(Boolean).join('\n') : content);
   status.textContent = 'Thinking…';
   try {
-    const reply = await getReply(messages);
+    const reply = file ? await runAttachment(content, endpoint, live) : await getReply(messages);
     appendMessage('assistant', reply);
-    history = [...messages, { role: 'assistant', content: reply.slice(0, 2000) }];
+    if (!file) history = [...messages, { role: 'assistant', content: reply.slice(0, 2000) }];
     prompt.value = '';
     reset.hidden = false;
     status.textContent = '';
@@ -65,6 +71,7 @@ form.onsubmit = async event => {
     log.lastElementChild.remove();
     status.textContent = error instanceof TypeError ? 'Could not connect to the chat service.' : error.message;
   } finally {
+    lockAttachment(false);
     send.disabled = reset.disabled = prompt.disabled = false;
     prompt.focus();
   }

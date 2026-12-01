@@ -17,11 +17,19 @@ Utilities:
 • Bulk QR Code Generator (/tools/qr/): paste one value per line or load CSV/TSV. For tables, check the headings and select content and filename columns. Each data row becomes a code. Choose PNG or SVG and Download ZIP. Keep the clear margin and test at final print size.
 • Image Reference Grid (/tools/image-grid/): drag Copy image links to your bookmarks bar. In Easil, scroll to load the images and click the bookmark. Paste the links into the utility and choose Find Images. It also accepts copied or uploaded HTML. Set columns and background; Screenshot view hides controls. Click the grid or press Escape to return.
 • PDF Inspector (/tools/pdf-inspector/): drop a PDF to see finished trim size and bleed. Expand a page for its boxes. Adding bleed can reveal existing artwork outside trim; check the result for blank edges or old printer marks. For imposition, choose a layup preset suitable for the detected trim or set columns and rows. For example, for three DL copies on A4, use the 3-up DL preset. Bulk groups files by trim size. Correct a misdetected trim before downloading. For multiple files in a group, choose whether to lay them up in one document.
-• JoelGPT (/tools/chat/): Enter sends, Shift+Enter adds a line, New chat clears the conversation.`;
+• JoelGPT (/tools/chat/): attach a PDF, SVG, spreadsheet, text or HTML file to open a compatible utility locally. Enter sends, Shift+Enter adds a line, New chat clears the conversation.`;
+
+const planningPrompt = `Choose a local design utility for this instruction. Return only a JSON object.
+PDF actions: bleed, layup, inspect. SVG: shape-mask, stretch-repeat (fixed ends, repeating centre), repeat (seamless tile), stretchable, trim.
+CSV, TSV, XLSX and TXT: barcode or qr. HTML, HTM and lists of image links in TXT: image-grid.
+Return {"action":null} if ambiguous or unsupported. Only add requested settings: bleedMm (number in millimetres), marks (boolean for crop marks), columns and rows (integer grid), direction ("horizontal", "vertical" or "both" for stretchable).
+For three DLs on A4 use columns 3, rows 1. For six DLs use columns 3, rows 2. Leave unspecified settings out so the utility can use its own presets.`;
 
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname !== '/api/chat') return new Response(null, { status: 404 });
+    const path = new URL(request.url).pathname;
+    const planning = path === '/api/plan';
+    if (!planning && path !== '/api/chat') return new Response(null, { status: 404 });
     const origin = request.headers.get('Origin');
     if (origin !== 'https://joelmontgomery.graphics' && !preview.test(origin)) return new Response(null, { status: 403 });
     const headers = {
@@ -37,24 +45,37 @@ export default {
     if (!length || length > 64000) return reject(413);
     let messages;
     try {
-      ({ messages } = await request.json());
+      const body = await request.json();
+      if (planning) {
+        if (!['pdf','svg','csv','tsv','xlsx','txt','html','htm'].includes(body.format) ||
+            typeof body.instruction !== 'string' || !body.instruction.trim() || body.instruction.length > 2000) return reject(400);
+        const info = body.pdf;
+        const pdf = body.format === 'pdf' && Number.isInteger(info?.pages) && info.pages > 0 &&
+          Array.isArray(info.trimMm) && info.trimMm.length === 2 && info.trimMm.every(Number.isFinite)
+          ? {pages:info.pages, trimMm:info.trimMm, mixedSizes:info.mixedSizes === true} : undefined;
+        messages = [{role:'user', content: JSON.stringify({format:body.format, instruction:body.instruction, pdf})}];
+      } else messages = body.messages;
     } catch {
       return reject(400);
     }
     if (!Array.isArray(messages) || !messages.length || messages.length > 7 || messages.length % 2 === 0) return reject(400);
     if (!messages.every((m, i) => m?.role === (i % 2 ? 'assistant' : 'user') &&
-      typeof m.content === 'string' && m.content.trim() && m.content.length <= 2000)) return reject(400);
+      typeof m.content === 'string' && m.content.trim() && (planning || m.content.length <= 2000))) return reject(400);
     try {
       const limit = await env.CHAT_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
       if (!limit.success) return reject(429);
       const result = await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fp8-fast', {
         messages: [
-          { role: 'system', content: systemPrompt },
+          { role: 'system', content: planning ? planningPrompt : systemPrompt },
           ...messages.map(({ role, content }) => ({ role, content }))
         ],
-        max_tokens: 384
+        max_tokens: planning ? 100 : 384
       });
       if (!result.response?.trim()) return reject(502);
+      if (planning) {
+        const json = result.response.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '');
+        return Response.json(JSON.parse(json), { headers });
+      }
       return Response.json({ reply: result.response }, { headers });
     } catch {
       return reject(503);
