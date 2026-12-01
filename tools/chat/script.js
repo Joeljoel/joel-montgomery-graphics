@@ -42,7 +42,12 @@ function addAction(message, label, start) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'turn-action';
-  button.textContent = label;
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  const glyph = message.classList.contains('user')
+    ? '<path d="m4 16-1 5 5-1L20 8l-4-4zM14 6l4 4"/>'
+    : '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 7v10m0-3c7 0 12-1 12-6"/>';
+  button.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + glyph + '</svg>';
   button.onclick = () => {
     if (send.disabled) return;
     saveDraft();
@@ -155,6 +160,7 @@ form.onsubmit = async event => {
   } finally {
     clearTimeout(indicatorTimer);
     pending?.remove();
+    log.scrollTop = log.scrollHeight;
     picker.disabled = false;
     log.classList.remove('waiting');
     lockAttachment(false);
