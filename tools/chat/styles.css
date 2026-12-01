@@ -96,8 +96,17 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 #messages p:last-child:has(.fork-controls) { margin-bottom: 30px; }
 .fork-controls, .branch-nav { display: inline-flex; align-items: center; }
 .fork-controls { position: absolute; top: calc(100% + 2px); left: 2px; z-index: 1; }
-.branch-nav { white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--utility-muted, #656b73); }
-.branch-nav button { width: 28px; height: 28px; padding: 0; font-size: 20px; line-height: 1; background: transparent; color: inherit; }
+.branch-nav { line-height: 1; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--utility-muted, #656b73); }
+.branch-nav button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; font-size: 20px; line-height: 1; background: transparent; color: inherit; }
+.branch-nav button::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.branch-nav button:first-child::before { transform: rotate(135deg); }
 .branch-nav button:enabled:hover { background: var(--utility-raised, #eceef1); }
 .branch-nav button:disabled { opacity: .35; cursor: default; }
 #messages .fork-controls .turn-action { position: static; }
