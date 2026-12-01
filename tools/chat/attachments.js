@@ -4,29 +4,13 @@ const byId = id => document.getElementById(id);
 const input = byId('attachment');
 const action = byId('file-action');
 const sheet = byId('sheet');
-const result = byId('file-result');
+import { exportAttachment, inspectPdf } from './exports.js';
 const status = byId('status');
 let file;
 let extension;
 let workbookReader;
 let loading = false;
 let pdfInfo;
-
-async function describePdf(source) {
-  if (source.size > 150 * 1024 * 1024) throw Error('This PDF exceeds the 150 MB browser processing limit.');
-  const worker = new Worker(new URL('../pdf-inspector/inspect-worker.mjs', import.meta.url), {type:'module'});
-  try {
-    const report = await new Promise((resolve, reject) => {
-      worker.onerror = () => reject(Error('The PDF inspector could not load.'));
-      worker.onmessage = ({data}) => data.error ? reject(Error(data.error)) : resolve(data);
-      worker.postMessage(source);
-    });
-    const {width, height} = report.pages[0].sizes.trim;
-    return {pages:report.pages.length, trimMm:[width, height], mixedSizes:report.summary.mixedSizes};
-  } finally {
-    worker.terminate();
-  }
-}
 
 async function readWorkbook(file, options) {
   workbookReader ??= import('./vendor/read-excel-file-5.8.8.min.js');
@@ -43,7 +27,6 @@ export function clearAttachment() {
   byId('attachment-name').textContent = '';
   byId('detach').hidden = byId('file-options').hidden = byId('sheet-label').hidden = true;
   byId('prompt').required = true;
-  result.replaceChildren();
 }
 
 async function attach(selected) {
@@ -109,47 +92,22 @@ async function sheetAsCsv() {
 
 export async function runAttachment(instruction, endpoint, live) {
   if (loading) throw Error('The workbook is still opening. Try again in a moment.');
+  if (extension === 'pdf') pdfInfo ??= await inspectPdf(file);
   const allowed = formats[extension];
   let plan = localPlan(instruction, allowed);
   if (action.value) {
     plan = normalisePlan({...localPlan(instruction, [action.value]), action:action.value}, allowed);
   } else if (live && instruction) {
-    if (extension === 'pdf') pdfInfo ??= await describePdf(file);
+
     try {
       const response = await fetch(endpoint.replace('/api/chat', '/api/plan'), {
         method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({format:extension, instruction, pdf:pdfInfo}), signal:AbortSignal.timeout(15000)
+        body:JSON.stringify({format:extension, instruction, pdf:pdfInfo?.metadata}), signal:AbortSignal.timeout(15000)
       });
       if (response.ok) plan = normalisePlan(await response.json(), allowed);
     } catch { /* The local planner and manual selection also work offline. */ }
   }
   if (!plan.action) throw Error('Choose a utility for this file, then press Send.');
   const source = extension === 'xlsx' ? await sheetAsCsv() : file;
-  const pdf = extension === 'pdf';
-  const route = pdf ? 'pdf-inspector' : plan.action;
-  const url = new URL('../' + route + '/', import.meta.url);
-  url.searchParams.set('utilitiesFrame', '1');
-  const frame = document.createElement('iframe');
-  frame.title = labels[plan.action];
-  const ready = new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(Error('The utility took too long to open. Try again.')), 30000);
-    frame.onload = () => {
-      clearTimeout(timeout);
-      try {
-        const doc = frame.contentDocument;
-        const picker = doc?.querySelector('input[type=file]');
-        if (!picker) throw Error('Could not open the utility. Try again.');
-        if (plan.direction) doc.querySelector('input[name=direction][value="' + plan.direction + '"]')?.click();
-        const transfer = new DataTransfer();
-        transfer.items.add(source);
-        picker.files = transfer.files;
-        picker.dispatchEvent(new CustomEvent('change', { bubbles:true, detail:pdf ? plan : null }));
-        resolve();
-      } catch (error) { reject(error); }
-    };
-  });
-  frame.src = url.href;
-  result.replaceChildren(frame);
-  try { await ready; } catch (error) { frame.remove(); throw error; }
-  return labels[plan.action] + ' opened with your file.';
+  return exportAttachment(source, plan, instruction, pdfInfo);
 }

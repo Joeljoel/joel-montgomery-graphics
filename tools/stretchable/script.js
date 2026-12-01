@@ -175,6 +175,16 @@
       model=next;filename=file.name.replace(/\.svg$/i,'');convertDirection();
     }catch(error){if(token===generation)status(error.message,true);}
   }
+  if (new URLSearchParams(location.search).has('chatExport')) {
+    window.exportAttachment = async (file, plan) => {
+      if (plan.direction) document.querySelector('input[name=direction][value="' + plan.direction + '"]').click();
+      await upload([file]);
+      if ($('status').classList.contains('error')) throw Error($('status').textContent);
+      const svg = $('output').value;
+      if (!svg) throw Error('The SVG could not be converted.');
+      return [{suffix:'-stretchable-' + mode() + '.svg', blob:new Blob([svg], {type:'image/svg+xml'})}];
+    };
+  }
   $('drop-area').addEventListener('click',()=>$('file-input').click());
   $('file-input').addEventListener('change',event=>{if(event.target.files.length)upload([...event.target.files]);event.target.value='';});
   for(const event of ['dragenter','dragover','dragleave','drop'])document.addEventListener(event,e=>e.preventDefault());

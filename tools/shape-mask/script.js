@@ -277,6 +277,18 @@
     if(token===generation)status(messages.join('\n'),failed);
   }
   $('mode-switcher').addEventListener('click',()=>setMode(!advanced));
+  if (new URLSearchParams(location.search).has('chatExport')) {
+    window.exportAttachment = async (file, plan) => {
+      if (file.size > 5 * 1024 * 1024) throw Error('Please use an SVG smaller than 5 MB.');
+      const data = await inspect(await file.text());
+      if (data.shapes.length !== 1 || data.hasOtherArtwork) throw Error('Use Advanced Mode in Shape Mask Converter to choose the mask shapes.');
+      const choices = new Set([data.shapes[0].index]);
+      return [
+        {suffix:'-processed.svg', blob:new Blob([build(data, choices)], {type:'image/svg+xml'})},
+        {suffix:'-thumbnail.png', blob:await thumbnail(data, choices)}
+      ];
+    };
+  }
   $('drop-area').addEventListener('click',()=>$('file-input').click());
   $('file-input').addEventListener('change',event=>{upload([...event.target.files]);event.target.value='';});
   for(const event of ['dragenter','dragover','dragleave','drop'])document.addEventListener(event,e=>e.preventDefault());

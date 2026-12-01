@@ -143,6 +143,15 @@
     if(file.size>5*1024*1024){status('Please use an SVG smaller than 5 MB.',true);return;}
     try {await convert(await file.text(),file.name);} catch {status('Could not read this file. Please try again.',true);}
   }
+  if (new URLSearchParams(location.search).has('chatExport')) {
+    window.exportAttachment = async (file, plan) => {
+      await upload([file]);
+      if ($('status').classList.contains('error')) throw Error($('status').textContent);
+      const svg = $('output-code').value;
+      if (!svg) throw Error('The SVG could not be converted.');
+      return [{suffix:'-repeat.svg', blob:new Blob([svg], {type:'image/svg+xml'})}];
+    };
+  }
   $('drop-area').addEventListener('click',()=>$('file-input').click());
   $('file-input').addEventListener('change',event=>{if(event.target.files.length)upload([...event.target.files]);event.target.value='';});
   for(const event of ['dragenter','dragover']) $('drop-area').addEventListener(event,e=>{e.preventDefault();$('drop-area').classList.add('dragging');});

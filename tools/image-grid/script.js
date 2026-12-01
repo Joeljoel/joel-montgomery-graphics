@@ -1,7 +1,6 @@
 import {layout,pack} from './layout.mjs';
 const $=id=>document.getElementById(id);let items=[],generation=0;
-const valid=s=>{try{const u=new URL(s);return u.protocol==='https:'&&u.hostname==='s3.amazonaws.com'&&u.pathname.startsWith('/asset.easil.com/')&&/\.(jpg|jpeg|png|webp|gif)$/i.test(u.pathname)?u.href:null;}catch{return null;}};
-function extract(text){const urls=new Set();for(const m of text.replaceAll('\\/','/').matchAll(/https:\/\/s3\.amazonaws\.com\/asset\.easil\.com\/[^\s"'<>]+/g)){const u=valid(m[0].replaceAll('&amp;','&'));if(u)urls.add(u);}return [...urls];}
+import { extract } from './links.mjs';
 function collect(){const urls=[...new Set([...document.images].map(i=>i.currentSrc||i.src).filter(s=>{try{const u=new URL(s);return u.protocol==='https:'&&u.hostname==='s3.amazonaws.com'&&u.pathname.startsWith('/asset.easil.com/')&&/\.(jpg|jpeg|png|webp|gif)$/i.test(u.pathname);}catch{return false;}}))];if(!urls.length){alert('No Easil images found. Open the image list and wait for the images to load.');return;}const text=urls.join('\n');const fallback=()=>prompt('Copy these image links, then paste them into Image Reference Grid:',text);if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(()=>alert(urls.length+' image links copied. Paste them into Image Reference Grid.'),fallback);else fallback();}
 $('bookmark').href='javascript:('+collect.toString()+')()';$('bookmark').onclick=e=>{e.preventDefault();$('status').textContent='Drag this link onto your bookmarks bar, then click the saved bookmark while viewing your images in Easil.';};
 function arrange(){

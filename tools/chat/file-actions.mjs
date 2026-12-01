@@ -30,7 +30,7 @@ export function normalisePlan(plan, allowed) {
 // Previews and offline fallback can exercise the same local utilities.
 export function localPlan(text, allowed) {
   const rules = [
-    ['layup', /lay\s*-?\s*(?:up|out)|impos|\b\d+[- ]?up\b|to an? a[0-6]/i],
+    ['layup', /lay\s*-?\s*(?:up|out)|impos|\b\d+\s*-?\s*up\b|to an? a[0-6]/i],
     ['bleed', /bleed|crop marks/i], ['inspect', /inspect|measure|trim size/i],
     ['stretch-repeat', /end\s*caps?|stretch.*repeat|repeat.*centre/i],
     ['shape-mask', /mask/i], ['repeat', /repeat|tile/i], ['stretchable', /stretch/i],

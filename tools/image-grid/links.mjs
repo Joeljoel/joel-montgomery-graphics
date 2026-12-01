@@ -1,0 +1,2 @@
+const valid=s=>{try{const u=new URL(s);return u.protocol==='https:'&&u.hostname==='s3.amazonaws.com'&&u.pathname.startsWith('/asset.easil.com/')&&/\.(jpg|jpeg|png|webp|gif)$/i.test(u.pathname)?u.href:null;}catch{return null;}};
+export function extract(text){const urls=new Set();for(const m of text.replaceAll('\\/','/').matchAll(/https:\/\/s3\.amazonaws\.com\/asset\.easil\.com\/[^\s"'<>]+/g)){const u=valid(m[0].replaceAll('&amp;','&'));if(u)urls.add(u);}return [...urls];}
