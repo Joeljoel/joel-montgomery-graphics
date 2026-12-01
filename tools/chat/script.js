@@ -54,13 +54,15 @@ prompt.addEventListener('keydown', event => {
 
 form.onsubmit = async event => {
   event.preventDefault();
-  const content = prompt.value.trim();
+  const draft = prompt.value;
+  const content = draft.trim();
   const file = attachedFile();
   if ((!file && !content) || send.disabled) return;
   const messages = [...history.slice(-6), { role: 'user', content }];
   send.disabled = reset.disabled = prompt.disabled = true;
   lockAttachment(true);
   const outgoing = appendMessage('user', file ? [file.name, content].filter(Boolean).join('\n') : content);
+  prompt.value = '';
   status.textContent = '';
   let pending;
   const indicatorTimer = setTimeout(() => {
@@ -74,11 +76,11 @@ form.onsubmit = async event => {
     const reply = file ? await runAttachment(content, endpoint, live) : await getReply(messages);
     appendMessage('assistant', reply);
     if (!file) history = [...messages, { role: 'assistant', content: reply.slice(0, 2000) }];
-    prompt.value = '';
     reset.hidden = false;
     status.textContent = '';
   } catch (error) {
     outgoing.remove();
+    prompt.value = draft;
     status.textContent = error instanceof TypeError ? 'Could not connect to the chat service.' : error.message;
   } finally {
     clearTimeout(indicatorTimer);
