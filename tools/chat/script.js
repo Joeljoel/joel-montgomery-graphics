@@ -8,34 +8,74 @@ const status = document.querySelector('#status');
 const reset = document.querySelector('#reset');
 const send = document.querySelector('#send');
 const live = ['joelmontgomery.graphics', 'www.joelmontgomery.graphics'].includes(location.hostname);
-const picker = document.querySelector('#branch');
-const branches = [];
-let active;
-function createBranch(turns = [], draft = '', attachment = null) {
-  const name = branches.length ? 'Branch ' + branches.length : 'Original';
-  branches.push({turns, draft, attachment});
-  picker.add(new Option(name, branches.length - 1));
-  picker.hidden = branches.length === 1;
-  return branches.at(-1);
+const root = {};
+const forks = new Map();
+let active = {turns: [], choices: new Map(), draft: '', attachment: null};
+
+function forkAt(i, draft = '', attachment = null) {
+  const turns = active.turns.slice(0, i);
+  const point = turns.at(-1) || root;
+  const options = forks.get(point) || [active];
+  const choices = new Map();
+  for (const ancestor of [root, ...turns]) {
+    if (active.choices.has(ancestor)) choices.set(ancestor, active.choices.get(ancestor));
+  }
+  choices.set(point, options.length);
+  const branch = {turns, choices, draft, attachment};
+  options.push(branch);
+  forks.set(point, options);
+  return branch;
 }
-active = createBranch();
 
 function saveDraft() {
   active.draft = prompt.value;
   active.attachment = captureAttachment();
 }
 
-async function selectBranch(index) {
-  active = branches[index];
-  picker.value = String(index);
+async function selectBranch(branch, point) {
+  const oldAnchor = log.querySelector('[data-switching]');
+  const top = oldAnchor?.getBoundingClientRect().top;
+  saveDraft();
+  active = branch;
+  for (const ancestor of [root, ...active.turns]) {
+    const options = forks.get(ancestor);
+    if (options) options[active.choices.get(ancestor) || 0] = active;
+  }
   prompt.value = active.draft;
   status.textContent = '';
   log.replaceChildren();
-  active.turns.forEach((turn, i) => {
-    renderTurn(turn, i);
-  });
+  if (forks.has(root)) {
+    const row = document.createElement('div');
+    log.append(row);
+    addNavigator(row, root);
+  }
+  active.turns.forEach(renderTurn);
+  const anchor = log.querySelectorAll('.branch-nav')[[root, ...active.turns].filter(key => forks.has(key)).indexOf(point)];
+  if (anchor && top !== undefined) log.scrollTop += anchor.getBoundingClientRect().top - top;
   await restoreAttachment(active.attachment);
-  prompt.focus();
+  prompt.focus({preventScroll: true});
+}
+
+function addNavigator(parent, point) {
+  const options = forks.get(point);
+  const index = active.choices.get(point) || 0;
+  const nav = document.createElement('span');
+  nav.className = 'branch-nav';
+  for (const step of [-1, 1]) {
+    const arrow = document.createElement('button');
+    arrow.type = 'button';
+    arrow.textContent = step < 0 ? '‹' : '›';
+    arrow.setAttribute('aria-label', step < 0 ? 'Previous branch' : 'Next branch');
+    arrow.disabled = !options[index + step];
+    arrow.onclick = () => {
+      if (send.disabled) return;
+      nav.dataset.switching = '';
+      selectBranch(options[index + step], point);
+    };
+    nav.append(arrow);
+    if (step < 0) nav.append((index + 1) + '/' + options.length);
+  }
+  parent.prepend(nav);
 }
 
 function addAction(message, label, start) {
@@ -50,16 +90,23 @@ function addAction(message, label, start) {
   button.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + glyph + '</svg>';
   button.onclick = () => {
     if (send.disabled) return;
-    saveDraft();
-    start();
-    selectBranch(branches.length - 1);
+    button.dataset.switching = '';
+    const branch = start();
+    selectBranch(branch, branch.turns.at(-1) || root);
   };
   message.append(button);
 }
 
 function addTurnActions(user, assistant, turn, i) {
-  addAction(user, 'Edit', () => createBranch(active.turns.slice(0, i), turn.draft, turn.attachment));
-  addAction(assistant, 'Branch from here', () => createBranch(active.turns.slice(0, i + 1)));
+  addAction(user, 'Edit', () => forkAt(i, turn.draft, turn.attachment));
+  addAction(assistant, 'Branch from here', () => forkAt(i + 1));
+  if (forks.has(turn)) {
+    const controls = document.createElement('span');
+    controls.className = 'fork-controls';
+    controls.append(assistant.querySelector('.turn-action'));
+    addNavigator(controls, turn);
+    assistant.append(controls);
+  }
 }
 
 function renderTurn(turn, i) {
@@ -68,10 +115,6 @@ function renderTurn(turn, i) {
   addTurnActions(user, assistant, turn, i);
 }
 
-picker.onchange = () => {
-  saveDraft();
-  selectBranch(Number(picker.value));
-};
 
 function appendMessage(role, content) {
   const message = document.createElement('p');
@@ -86,9 +129,8 @@ function appendMessage(role, content) {
 
 reset.onclick = () => {
   clearAttachment();
-  branches.length = 0;
-  picker.replaceChildren();
-  active = createBranch();
+  forks.clear();
+  active = {turns: [], choices: new Map(), draft: '', attachment: null};
   log.replaceChildren();
   status.textContent = '';
   reset.hidden = true;
@@ -129,7 +171,6 @@ form.onsubmit = async event => {
     {role:'user', content:turn.draft.trim()}, {role:'assistant', content:turn.reply.slice(0, 2000)}
   ]);
   messages.push({role:'user', content});
-  picker.disabled = true;
   log.classList.add('waiting');
   send.disabled = reset.disabled = prompt.disabled = true;
   lockAttachment(true);
@@ -161,7 +202,6 @@ form.onsubmit = async event => {
     clearTimeout(indicatorTimer);
     pending?.remove();
     log.scrollTop = log.scrollHeight;
-    picker.disabled = false;
     log.classList.remove('waiting');
     lockAttachment(false);
     send.disabled = reset.disabled = prompt.disabled = false;
