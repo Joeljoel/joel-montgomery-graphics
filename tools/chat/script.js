@@ -64,7 +64,6 @@ function addNavigator(parent, point) {
   for (const step of [-1, 1]) {
     const arrow = document.createElement('button');
     arrow.type = 'button';
-    arrow.textContent = step < 0 ? '‹' : '›';
     arrow.setAttribute('aria-label', step < 0 ? 'Previous branch' : 'Next branch');
     arrow.disabled = !options[index + step];
     arrow.onclick = () => {
@@ -155,7 +154,7 @@ async function getReply(messages) {
 prompt.addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
     event.preventDefault();
-    if (!event.repeat) form.requestSubmit();
+    if (!event.repeat && !send.disabled) form.requestSubmit();
   }
 });
 
@@ -172,11 +171,12 @@ form.onsubmit = async event => {
   ]);
   messages.push({role:'user', content});
   log.classList.add('waiting');
-  send.disabled = reset.disabled = prompt.disabled = true;
+  send.disabled = reset.disabled = true;
   lockAttachment(true);
   const display = file ? [file.name, content].filter(Boolean).join('\n') : content;
   const outgoing = appendMessage('user', display);
   prompt.value = '';
+  prompt.focus({preventScroll: true});
   status.textContent = '';
   let pending;
   const indicatorTimer = setTimeout(() => {
@@ -196,7 +196,7 @@ form.onsubmit = async event => {
     status.textContent = '';
   } catch (error) {
     outgoing.remove();
-    prompt.value = draft;
+    if (!prompt.value) prompt.value = draft;
     status.textContent = error instanceof TypeError ? 'Could not connect to the chat service.' : error.message;
   } finally {
     clearTimeout(indicatorTimer);
@@ -204,7 +204,7 @@ form.onsubmit = async event => {
     log.scrollTop = log.scrollHeight;
     log.classList.remove('waiting');
     lockAttachment(false);
-    send.disabled = reset.disabled = prompt.disabled = false;
+    send.disabled = reset.disabled = false;
     prompt.focus();
   }
 };
