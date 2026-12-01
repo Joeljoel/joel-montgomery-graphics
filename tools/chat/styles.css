@@ -33,3 +33,28 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 .job-dialog input { display:block; width:6em; padding:6px; }
 .job-dialog button { padding:7px 12px; cursor:pointer; }
 .job-dialog iframe { margin-top:12px; width:min(780px,78vw); height:65vh; border:0; }
+
+#messages .pending {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--utility-muted, #656b73);
+  font-size: 13px;
+}
+#messages .pending::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#send:disabled { opacity: .65; cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  #messages p { animation: chat-appear 140ms ease-out; }
+  #messages .pending::before { animation: chat-pulse 1.6s ease-in-out infinite alternate; }
+  @keyframes chat-appear {
+    from { opacity: .65; transform: translateY(2px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes chat-pulse { from { opacity: .45; } to { opacity: .9; } }
+}
