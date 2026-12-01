@@ -826,3 +826,5 @@ body.utilities-shell .card > .info {
 .utilities-theme-toggle[aria-pressed="true"] .utilities-theme-moon {
   display: none;
 }
+
+[data-utility-theme="dark"] img[src$="/joelgpt.webp"] { filter: invert(1); }
