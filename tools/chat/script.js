@@ -1,4 +1,4 @@
-import { attachedFile, clearAttachment, lockAttachment, runAttachment } from './attachments.js';
+import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lockAttachment, runAttachment } from './attachments.js';
 
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
@@ -8,7 +8,65 @@ const status = document.querySelector('#status');
 const reset = document.querySelector('#reset');
 const send = document.querySelector('#send');
 const live = ['joelmontgomery.graphics', 'www.joelmontgomery.graphics'].includes(location.hostname);
-let history = [];
+const picker = document.querySelector('#branch');
+const branches = [];
+let active;
+function createBranch(turns = [], draft = '', attachment = null) {
+  const name = branches.length ? 'Branch ' + branches.length : 'Original';
+  branches.push({turns, draft, attachment});
+  picker.add(new Option(name, branches.length - 1));
+  picker.hidden = branches.length === 1;
+  return branches.at(-1);
+}
+active = createBranch();
+
+function saveDraft() {
+  active.draft = prompt.value;
+  active.attachment = captureAttachment();
+}
+
+async function selectBranch(index) {
+  active = branches[index];
+  picker.value = String(index);
+  prompt.value = active.draft;
+  status.textContent = '';
+  log.replaceChildren();
+  active.turns.forEach((turn, i) => {
+    renderTurn(turn, i);
+  });
+  await restoreAttachment(active.attachment);
+  prompt.focus();
+}
+
+function addAction(message, label, start) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'turn-action';
+  button.textContent = label;
+  button.onclick = () => {
+    if (send.disabled) return;
+    saveDraft();
+    start();
+    selectBranch(branches.length - 1);
+  };
+  message.append(button);
+}
+
+function addTurnActions(user, assistant, turn, i) {
+  addAction(user, 'Edit', () => createBranch(active.turns.slice(0, i), turn.draft, turn.attachment));
+  addAction(assistant, 'Branch from here', () => createBranch(active.turns.slice(0, i + 1)));
+}
+
+function renderTurn(turn, i) {
+  const user = appendMessage('user', turn.display);
+  const assistant = appendMessage('assistant', turn.reply);
+  addTurnActions(user, assistant, turn, i);
+}
+
+picker.onchange = () => {
+  saveDraft();
+  selectBranch(Number(picker.value));
+};
 
 function appendMessage(role, content) {
   const message = document.createElement('p');
@@ -23,7 +81,9 @@ function appendMessage(role, content) {
 
 reset.onclick = () => {
   clearAttachment();
-  history = [];
+  branches.length = 0;
+  picker.replaceChildren();
+  active = createBranch();
   log.replaceChildren();
   status.textContent = '';
   reset.hidden = true;
@@ -58,10 +118,18 @@ form.onsubmit = async event => {
   const content = draft.trim();
   const file = attachedFile();
   if ((!file && !content) || send.disabled) return;
-  const messages = [...history.slice(-6), { role: 'user', content }];
+  const attachment = captureAttachment();
+  const previous = active.turns.filter(turn => !turn.attachment).slice(-3);
+  const messages = previous.flatMap(turn => [
+    {role:'user', content:turn.draft.trim()}, {role:'assistant', content:turn.reply.slice(0, 2000)}
+  ]);
+  messages.push({role:'user', content});
+  picker.disabled = true;
+  log.classList.add('waiting');
   send.disabled = reset.disabled = prompt.disabled = true;
   lockAttachment(true);
-  const outgoing = appendMessage('user', file ? [file.name, content].filter(Boolean).join('\n') : content);
+  const display = file ? [file.name, content].filter(Boolean).join('\n') : content;
+  const outgoing = appendMessage('user', display);
   prompt.value = '';
   status.textContent = '';
   let pending;
@@ -74,8 +142,10 @@ form.onsubmit = async event => {
   }, 220);
   try {
     const reply = file ? await runAttachment(content, endpoint, live) : await getReply(messages);
-    appendMessage('assistant', reply);
-    if (!file) history = [...messages, { role: 'assistant', content: reply.slice(0, 2000) }];
+    const assistant = appendMessage('assistant', reply);
+    const turn = {draft, display, reply, attachment};
+    active.turns.push(turn);
+    addTurnActions(outgoing, assistant, turn, active.turns.length - 1);
     reset.hidden = false;
     status.textContent = '';
   } catch (error) {
@@ -85,6 +155,8 @@ form.onsubmit = async event => {
   } finally {
     clearTimeout(indicatorTimer);
     pending?.remove();
+    picker.disabled = false;
+    log.classList.remove('waiting');
     lockAttachment(false);
     send.disabled = reset.disabled = prompt.disabled = false;
     prompt.focus();
