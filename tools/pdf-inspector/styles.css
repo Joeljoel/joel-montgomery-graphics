@@ -206,3 +206,16 @@ a { color: inherit; }
   background: var(--utility-selected);
   border-color: var(--utility-link);
 }
+
+[data-utility-theme="light"] .mode-switch {
+  background: #e8edf3;
+  box-shadow: inset 0 1px 3px #263e5e29;
+}
+[data-utility-theme="light"] .mode-switch button[aria-pressed=true] {
+  background: linear-gradient(#fff, #f8fafc);
+  color: #224c78;
+  box-shadow: 0 1px 3px #263e5e38;
+}
+[data-utility-theme="light"] .drop-zone {
+  box-shadow: inset 0 2px 4px #263e5e0c;
+}
