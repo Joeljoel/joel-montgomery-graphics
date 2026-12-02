@@ -117,12 +117,38 @@ function renderTurn(turn, i) {
 }
 
 
+function appendReply(message, content) {
+  const links = /\[([^\]\n]+)\]\(((?:https?:\/\/|\/(?!\/))[^\s<>)]*)\)|(?:https?:\/\/|\/tools\/)[^\s<>"\x60)\]]*/gi;
+  let end = 0;
+  for (const match of content.matchAll(links)) {
+    const target = match[2] || match[0].replace(/[.,!?;:]+$/, '');
+    let url;
+    try {
+      url = new URL(target, location.origin);
+    } catch {
+      continue;
+    }
+    if (!['http:', 'https:'].includes(url.protocol) ||
+        (target.startsWith('/') && url.origin !== location.origin)) continue;
+    const link = document.createElement('a');
+    link.href = url.href;
+    link.textContent = match[1] || target;
+    link.target = url.origin === location.origin ? '_top' : '_blank';
+    link.rel = 'noopener noreferrer';
+    message.append(content.slice(end, match.index), link);
+    end = match.index + (match[2] ? match[0].length : target.length);
+  }
+  message.append(content.slice(end));
+}
+
 function appendMessage(role, content) {
   const message = document.createElement('p');
   const author = document.createElement('strong');
   message.className = role;
   author.textContent = role === 'user' ? 'You' : 'JoelGPT';
-  message.append(author, content);
+  message.append(author);
+  if (role === 'assistant') appendReply(message, content);
+  else message.append(content);
   log.append(message);
   log.scrollTop = log.scrollHeight;
   return message;
