@@ -859,3 +859,22 @@ body.utilities-shell .card > .info {
   background-color: var(--utility-raised);
   box-shadow: inset 0 0 0 1px #446481;
 }
+
+:root[data-utility-theme="light"]:not(.utilities-embedded) body {
+  background-image: radial-gradient(ellipse 950px 620px at 0 0, #ffffff26, transparent);
+  background-repeat: no-repeat;
+}
+[data-utility-theme="light"] body > main.card > .utilities-surface,
+[data-utility-theme="light"] body.utilities-shell main > .utilities-sidebar > .utilities-surface,
+[data-utility-theme="light"] body.utilities-shell main > .card {
+  background: linear-gradient(145deg, #fff 12%, #f7f9fc);
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #34496a26,
+    0 2px 3px #16366126, 0 8px 20px -8px #10396955;
+}
+[data-utility-theme="light"] body:not(.utilities-shell) > main.card nav a {
+  background-image: linear-gradient(155deg, #ffffff75, transparent 65%);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 #263e5e22, 0 1px 3px #20385014;
+}
+[data-utility-theme="light"] body:not(.utilities-shell) > main.card nav a:hover {
+  box-shadow: inset 0 0 0 1px #b8d5f4, 0 3px 7px #284c7020;
+}
