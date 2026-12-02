@@ -20,7 +20,7 @@ const fs = require('node:fs');
   const result=await page.evaluate(async source=>{
     const data=await StretchRepeat.inspect(source);
     const detectedDefaults={...data.defaults};
-    // Keep the original 80-unit fixture checks separate from the new default.
+    // Use a fixed 80-unit tile for the width-boundary checks.
     data.defaults.tile=80;
     const widths=[240,319,320,321,510.771448,560,561];
     const rows=[];

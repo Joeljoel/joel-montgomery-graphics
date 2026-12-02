@@ -503,7 +503,7 @@ html.utilities-inplace-navigation body.utilities-shell main > .utilities-sidebar
    selection background. The highlight stays beneath the tile's text/icon
    in both directions and travels with the tile instead of floating above. */
 
-/* Avoid the previous outgoing-then-delayed-incoming blank frames. */
+/* Overlap the fades so content stays visible during navigation. */
 @keyframes utilities-content-out {
   to { opacity: 0; }
 }
