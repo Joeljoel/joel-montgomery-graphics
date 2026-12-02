@@ -47,3 +47,10 @@ export async function chatErrorMessage(response) {
   }
   return 'Chat is unavailable. Try again later.';
 }
+
+export async function readChatReply(response) {
+  if (!response.ok) throw new Error(await chatErrorMessage(response));
+  const {reply} = (await response.json()) || {};
+  if (typeof reply !== 'string' || !reply.trim()) throw new Error('No reply received. Try again.');
+  return reply;
+}

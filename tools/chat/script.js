@@ -1,6 +1,7 @@
 import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lockAttachment, runAttachment } from './attachments.js';
 
-import { replyParts, chatErrorMessage } from './reply-format.mjs';
+import { replyParts, readChatReply } from './reply-format.mjs';
+import { previewResponse } from './preview-tests.mjs';
 
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
@@ -160,16 +161,15 @@ reset.onclick = () => {
 async function getReply(messages) {
   if (!live) {
     await new Promise(resolve => setTimeout(resolve, 950));
+    const simulated = previewResponse(location.hostname, messages.at(-1)?.content);
+    if (simulated) return readChatReply(simulated);
     return 'This is a preview reply from JoelGPT. Send another message to try the conversation layout.';
   }
   const response = await fetch(endpoint, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ messages }), signal: AbortSignal.timeout(60000)
   });
-  if (!response.ok) throw new Error(await chatErrorMessage(response));
-  const { reply } = await response.json();
-  if (typeof reply !== 'string' || !reply.trim()) throw new Error('No reply received. Try again.');
-  return reply;
+  return readChatReply(response);
 }
 
 prompt.addEventListener('keydown', event => {
