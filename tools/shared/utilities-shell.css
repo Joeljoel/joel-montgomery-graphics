@@ -756,16 +756,16 @@ body.utilities-shell .card > .info {
 }
 :root[data-utility-theme="dark"] {
   color-scheme: dark;
-  --utility-canvas: #10213a;
-  --utility-surface: #2d3643;
-  --utility-panel-edge: #889cb5;
-  --utility-raised: #374353;
-  --utility-selected: #284c74;
-  --utility-text: #fafbfd;
-  --utility-muted: #d6dfe9;
-  --utility-link: #abd3ff;
-  --utility-action: #2466ae;
-  --utility-line: #77889b;
+  --utility-canvas: #0b1320;
+  --utility-surface: #191d23;
+  --utility-panel-edge: #36404c;
+  --utility-raised: #252b33;
+  --utility-selected: #203951;
+  --utility-text: #f1f4f8;
+  --utility-muted: #b5beca;
+  --utility-link: #9dcaff;
+  --utility-action: #1969bd;
+  --utility-line: #46505d;
   --utility-danger: #ffaaa1;
   --utility-warning: #f5ca80;
   --utility-success: #9adcb3;
@@ -828,3 +828,29 @@ body.utilities-shell .card > .info {
 }
 
 [data-utility-theme="dark"] img[src$="/joelgpt.webp"] { filter: invert(1); }
+
+:root[data-utility-theme="dark"]:not(.utilities-embedded) body {
+  background-image: radial-gradient(ellipse 850px 540px at 0 0, #18335499, transparent);
+  background-repeat: no-repeat;
+}
+[data-utility-theme="dark"] body.utilities-shell main > .card {
+  background-image: radial-gradient(ellipse 390px 170px at top left, #335c7c30, transparent);
+}
+[data-utility-theme="dark"] body.utilities-shell main > .card::before {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0 auto auto 12px;
+  width: min(42%, 220px);
+  height: 1px;
+  background: linear-gradient(90deg, #618baa, transparent);
+  pointer-events: none;
+}
+[data-utility-theme="dark"] body.utilities-shell main > .card { position: relative; }
+[data-utility-theme="dark"] .utilities-sidebar .utilities-active-indicator {
+  box-shadow: inset 2px 0 #559ff6;
+}
+[data-utility-theme="dark"] body:not(.utilities-shell) > main.card nav a:hover {
+  background-color: var(--utility-raised);
+  box-shadow: inset 0 0 0 1px #446481;
+}
