@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../../workers/chat/index.mjs';
+import {replyParts, chatErrorMessage} from './reply-format.mjs';
+
+const origin = 'https://joelmontgomery.graphics';
+function call(run, {planning = false, limit = true} = {}) {
+  const body = JSON.stringify(planning ? {format:'pdf',instruction:'inspect'} :
+    {messages:[{role:'user',content:'Hello'}]});
+  const request = new Request('https://jm-chat.example/api/' + (planning ? 'plan' : 'chat'), {
+    method:'POST', headers:{Origin:origin,'Content-Type':'application/json','Content-Length':String(body.length)}, body
+  });
+  return worker.fetch(request, {CHAT_LIMIT:{limit:async () => ({success:limit})}, AI:{run}});
+}
+
+test('daily AI quota, short rate limit and temporary AI failures stay distinct', async () => {
+  for (const error of [Object.assign(new Error('Account limited'),{code:3036}),
+    new Error('AiError: 3036: Account limited'),
+    new Error('AiError: 4006: You have used up your daily free allocation of 10,000 neurons')]) {
+    const response = await call(async () => {throw error;});
+    assert.equal(response.status,429);
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'),origin);
+    assert.deepEqual(await response.clone().json(),{error:'daily_ai_limit'});
+    assert.match(await chatErrorMessage(response),/10 am AEST.*File conversions/);
+  }
+  const limit = await call(async () => assert.fail('AI should not run'),{limit:false});
+  assert.equal(await chatErrorMessage(limit),'Message limit reached. Try again in a minute.');
+  const outage = await call(async () => {throw new Error('AiError: 3040: Capacity temporarily exceeded');});
+  assert.equal(outage.status,503);
+  assert.equal(await chatErrorMessage(outage),'Chat is unavailable. Try again later.');
+});
+
+test('normal replies work; substantial verbatim or encoded internal passages are replaced', async () => {
+  const normal = 'Use the Shape Mask Converter to get a mask SVG and PNG thumbnail.';
+  assert.equal((await (await call(async () => ({response:normal}))).json()).reply,normal);
+  for (const encode of [text => text, text => Buffer.from(text).toString('base64')]) {
+    const result = await call(async (_model, {messages}) => ({
+      response:encode(messages[0].content.split('\n')[0])
+    }));
+    const {reply} = await result.json();
+    assert.match(reply,/can’t share internal instructions/);
+  }
+});
+
+test('planner returns only valid, typed settings even when model emits extra fields', async () => {
+  const response = await call(async () => ({response:JSON.stringify({
+    action:'layup',columns:3,rows:2,bleedMm:4,secret:'internal instructions',marks:'anything'
+  })}),{planning:true});
+  assert.deepEqual(await response.json(),{action:'layup',columns:3,rows:2,bleedMm:4});
+  const invalid = await call(async () => ({response:'{"action":"repeat","prompt":"secret"}'}),{planning:true});
+  assert.deepEqual(await invalid.json(),{action:null});
+});
+
+test('descriptive Markdown labels and friendly known bare paths preserve punctuation and destinations', () => {
+  const parts = replyParts('Open /tools/shape-mask/, then [PDF Inspector](/tools/pdf-inspector/). Also https://joelmontgomery.graphics/tools/qr?x=1.',origin);
+  assert.deepEqual(parts.filter(p => p.href).map(({text,href}) => [text,href]),[
+    ['Shape Mask Converter',origin+'/tools/shape-mask/'],
+    ['PDF Inspector',origin+'/tools/pdf-inspector/'],
+    ['Bulk QR Code Generator',origin+'/tools/qr?x=1']
+  ]);
+  assert.equal(parts.map(p => p.text).join(''),'Open Shape Mask Converter, then PDF Inspector. Also Bulk QR Code Generator.');
+  assert.equal(replyParts('[PDFの確認](/tools/pdf-inspector/)',origin)[0].text,'PDFの確認');
+  assert.equal(replyParts('[/tools/trim](/tools/trim)',origin)[0].text,'Trim SVG Contents');
+  assert.equal(replyParts('[Cloudflare Dashboard](https://dash.cloudflare.com/)',origin)[0].text,'Cloudflare Dashboard');
+  assert.equal(replyParts('https://www.example.com/docs.',origin)[0].text,'example.com');
+  assert.equal(replyParts('[Bad](javascript:alert(1))',origin).some(p => p.href),false);
+  assert.equal(replyParts('[Bad](//example.com)',origin).some(p => p.href),false);
+  assert.equal(replyParts('https://user@example.com/',origin).some(p => p.href),false);
+});

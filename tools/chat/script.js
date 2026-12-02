@@ -1,5 +1,7 @@
 import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lockAttachment, runAttachment } from './attachments.js';
 
+import { replyParts, chatErrorMessage } from './reply-format.mjs';
+
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
 const prompt = document.querySelector('#prompt');
@@ -118,27 +120,18 @@ function renderTurn(turn, i) {
 
 
 function appendReply(message, content) {
-  const links = /\[([^\]\n]+)\]\(((?:https?:\/\/|\/(?!\/))[^\s<>)]*)\)|(?:https?:\/\/|\/tools\/)[^\s<>"\x60)\]]*/gi;
-  let end = 0;
-  for (const match of content.matchAll(links)) {
-    const target = match[2] || match[0].replace(/[.,!?;:]+$/, '');
-    let url;
-    try {
-      url = new URL(target, location.origin);
-    } catch {
+  for (const part of replyParts(content, location.origin)) {
+    if (!part.href) {
+      message.append(part.text);
       continue;
     }
-    if (!['http:', 'https:'].includes(url.protocol) ||
-        (target.startsWith('/') && url.origin !== location.origin)) continue;
     const link = document.createElement('a');
-    link.href = url.href;
-    link.textContent = match[1] || target;
-    link.target = url.origin === location.origin ? '_top' : '_blank';
+    link.href = part.href;
+    link.textContent = part.text;
+    link.target = part.internal ? '_top' : '_blank';
     link.rel = 'noopener noreferrer';
-    message.append(content.slice(end, match.index), link);
-    end = match.index + (match[2] ? match[0].length : target.length);
+    message.append(link);
   }
-  message.append(content.slice(end));
 }
 
 function appendMessage(role, content) {
@@ -173,7 +166,7 @@ async function getReply(messages) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ messages }), signal: AbortSignal.timeout(60000)
   });
-  if (!response.ok) throw new Error(response.status === 429 ? 'Message limit reached. Try again in a minute.' : 'Chat is unavailable. Try again later.');
+  if (!response.ok) throw new Error(await chatErrorMessage(response));
   const { reply } = await response.json();
   if (typeof reply !== 'string' || !reply.trim()) throw new Error('No reply received. Try again.');
   return reply;
