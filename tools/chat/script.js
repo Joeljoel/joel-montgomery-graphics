@@ -1,5 +1,8 @@
 import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lockAttachment, runAttachment } from './attachments.js';
 
+import { replyParts, readChatReply } from './reply-format.mjs';
+import { previewResponse } from './preview-tests.mjs';
+
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
 const prompt = document.querySelector('#prompt');
@@ -118,27 +121,18 @@ function renderTurn(turn, i) {
 
 
 function appendReply(message, content) {
-  const links = /\[([^\]\n]+)\]\(((?:https?:\/\/|\/(?!\/))[^\s<>)]*)\)|(?:https?:\/\/|\/tools\/)[^\s<>"\x60)\]]*/gi;
-  let end = 0;
-  for (const match of content.matchAll(links)) {
-    const target = match[2] || match[0].replace(/[.,!?;:]+$/, '');
-    let url;
-    try {
-      url = new URL(target, location.origin);
-    } catch {
+  for (const part of replyParts(content, location.origin)) {
+    if (!part.href) {
+      message.append(part.text);
       continue;
     }
-    if (!['http:', 'https:'].includes(url.protocol) ||
-        (target.startsWith('/') && url.origin !== location.origin)) continue;
     const link = document.createElement('a');
-    link.href = url.href;
-    link.textContent = match[1] || target;
-    link.target = url.origin === location.origin ? '_top' : '_blank';
+    link.href = part.href;
+    link.textContent = part.text;
+    link.target = part.internal ? '_top' : '_blank';
     link.rel = 'noopener noreferrer';
-    message.append(content.slice(end, match.index), link);
-    end = match.index + (match[2] ? match[0].length : target.length);
+    message.append(link);
   }
-  message.append(content.slice(end));
 }
 
 function appendMessage(role, content) {
@@ -167,16 +161,15 @@ reset.onclick = () => {
 async function getReply(messages) {
   if (!live) {
     await new Promise(resolve => setTimeout(resolve, 950));
+    const simulated = previewResponse(location.hostname, messages.at(-1)?.content);
+    if (simulated) return readChatReply(simulated);
     return 'This is a preview reply from JoelGPT. Send another message to try the conversation layout.';
   }
   const response = await fetch(endpoint, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ messages }), signal: AbortSignal.timeout(60000)
   });
-  if (!response.ok) throw new Error(response.status === 429 ? 'Message limit reached. Try again in a minute.' : 'Chat is unavailable. Try again later.');
-  const { reply } = await response.json();
-  if (typeof reply !== 'string' || !reply.trim()) throw new Error('No reply received. Try again.');
-  return reply;
+  return readChatReply(response);
 }
 
 prompt.addEventListener('keydown', event => {
