@@ -58,10 +58,9 @@ test('name letters explore full axes while Joel varies up to Montgomery width', 
 
 
 test('Joel width stays natural until capped to the actual Montgomery limit', () => {
-  // Run the same helper used by ResizeObserver with two mock word runs;
-  // Montgomery's calibrated 8em width is the maximum, not Joel's old 4em.
+  // Montgomery’s calibrated 8em width caps both word runs.
   const start=animations.indexOf(' function scaleForWord(w,currentWidth){');
-  const end=animations.indexOf(' // ResizeObserver supplies',start);
+  const end=animations.indexOf(' const letterformsChanged=',start);
   assert.ok(start>0 && end>start);
   const runs=[
     {ratio:4,line:{fontSize:'20px'}},
@@ -128,9 +127,10 @@ test('featured title Echo effect samples past positions with no lead scaling', (
   assert.equal(385<470,true);
   assert.match(animations, /echo\.style\.display=smeared\?'block':'none'/);
   assert.doesNotMatch(animations, /echo\.style\.opacity/);
-  const echoStyle = styles.slice(styles.lastIndexOf('/* Solid-ink Echo trail'),styles.indexOf('/* Solid, same-ink temporal echoes'));
-  assert.doesNotMatch(echoStyle, /blur\(|opacity:/);
-  assert.match(echoStyle, /color:var\(--blue\);display:none;/);
+  const echoRules = new Map([...styles.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.work h3 \.title-(echoes|echo)\s*\{([^}]*)\}/g)].map(match => [match[1], match[2]]));
+  assert.ok(echoRules.has('echoes') && echoRules.has('echo'));
+  for (const rule of echoRules.values()) assert.doesNotMatch(rule, /blur\(|opacity\s*:/);
+  assert.match(echoRules.get('echo'), /color:var\(--blue\);display:none;/);
   assert.match(animations, /positionAt\(item,now-\(i\+1\)\*spacing\)/);
   assert.match(animations, /const entering=move\.to>move\.from/);
   assert.match(animations, /const ease=entering\?1-Math\.pow\(1-t,3\)/);
@@ -266,7 +266,7 @@ test('homepage favicon uses the JM squircle while legacy and tools retain theirs
 });
 
 test('header cursor warp is gentler without changing type or footer interactions', () => {
-  const footerStart = animations.indexOf("/* Echo the header's changing glyph field behind the footer links.");
+  const footerStart = animations.indexOf("const footer=document.querySelector('footer');");
   assert.ok(footerStart > 0);
   const headerAnimation = animations.slice(0, footerStart);
   const footerAnimation = animations.slice(footerStart);
@@ -291,7 +291,10 @@ test('scrub-mode letter inspector follows live glyph geometry and neighbours', (
   assert.match(animations, /w\.glyphs\.map\(g=>g\.getBoundingClientRect\(\)\)/);
   assert.match(animations, /\[nearest-1,nearest,nearest\+1\]\.filter/);
   assert.match(animations, /String\(row\+3\)\.padStart\(2,'0'\)/);
-  assert.match(animations, /renderGlyphInspector\(\);\n \/\/ Two first-order/);
+  const drawStart = animations.indexOf(' function draw(now){', animations.indexOf('const WARP_SWIRL='));
+  const drawEnd = animations.indexOf(' function sync(){', drawStart);
+  assert.ok(drawStart > 0 && drawEnd > drawStart);
+  assert.match(animations.slice(drawStart, drawEnd), /^\s*renderGlyphInspector\(\);/m);
   assert.match(animations, /nameHeading\.addEventListener\('pointermove'/);
   assert.match(animations, /nameHeading\.addEventListener\('pointerleave'/);
   assert.match(animations, /entry\.pin\.style\.left=\(p\.center-lefts\[i\]\)/);
