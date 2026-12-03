@@ -14,10 +14,11 @@ const make = (model,effort,search,query) => ({model,effort,easil:search,query:se
 
 export function baseRoute(messages) {
   const latest = messages.at(-1)?.content || '';
-  const previous = messages.slice(0,-1).filter(m=>m.role==='user').map(m=>m.content).join(' ');
+  const previous = messages.slice(0,-1).filter(m=>m.role==='user').at(-1)?.content || '';
+  const context = messages.slice(-3,-1).map(m=>m.content).join(' ');
   const explicitEasil = easil.test(latest);
   const explicitAdobe = adobe.test(latest);
-  const inherited = easil.test(previous) && followup.test(latest) && !explicitAdobe && !local.test(latest);
+  const inherited = easil.test(context) && (followup.test(latest) || latest.trim().split(/\s+/).length <= 8) && !explicitAdobe && !local.test(latest) && !adobe.test(previous);
   const search = explicitEasil || (!explicitAdobe && (inherited || (outputUse.test(latest) && !local.test(latest))));
   const query = inherited && !explicitEasil ? clean(previous.slice(-180)+' '+latest) : latest;
   if (complex.test(latest)) return {...make(ADVANCED_MODEL,'high',search,query),classify:search};
@@ -38,7 +39,7 @@ export async function chooseRoute(ai,messages,isQuota=()=>false) {
     });
     const value=JSON.parse(String(result?.response || '').trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,''));
     if (!['simple','normal','complex'].includes(value?.complexity) || typeof value.easil !== 'boolean') return base;
-    const search = base.easil || value.easil;
+    const search = base.easil || (value.easil && !adobe.test(messages.at(-1).content));
     const advanced = base.model===ADVANCED_MODEL || value.complexity==='complex';
     const query = typeof value.query==='string' && value.query.trim() ? value.query : base.query || messages.at(-1).content;
     return make(advanced?ADVANCED_MODEL:STANDARD_MODEL,advanced?'high':search||value.complexity==='normal'?'medium':'low',search,query);

@@ -103,13 +103,11 @@ async function fetchPage(url,fetcher) {
 
 let cachedIndex=null;
 let expires=0;
-let pendingIndex=null;
 async function getIndex(fetcher,cache,now) {
   // Only fixed public documentation URLs are used as cache keys; no conversation data.
   const key='https://jm-chat.joelmontgomery11.workers.dev/__internal-cache/easil-index-v1';
   if(cachedIndex&&expires>now&&fetcher===fetch)return cachedIndex;
   if(cache){try{const hit=await cache.match(key);if(hit){const data=await hit.json();if(Array.isArray(data)&&data.length){return data;}}}catch{}}
-  if(pendingIndex&&fetcher===fetch)return pendingIndex;
   const build=async()=>{
     const home=await fetchPage(ROOT,fetcher);
     if(!home)return [];
@@ -122,9 +120,7 @@ async function getIndex(fetcher,cache,now) {
     }
     return index;
   };
-  if(fetcher!==fetch)return build();
-  pendingIndex=build();
-  try{return await pendingIndex;}finally{pendingIndex=null;}
+  return build();
 }
 
 export async function retrieveSupport(query,{fetcher=fetch,cache=globalThis.caches?.default,now=Date.now()}={}) {
@@ -148,7 +144,7 @@ export function groundSupportLinks(reply,sources,requested) {
   const cleaned=reply.replace(/\[([^\]\n]+)\]\(https?:\/\/support\.easil\.com(?:[^\s)]*)\)/gi,'$1')
     .replace(/https?:\/\/support\.easil\.com(?:[^\s<>)\]]*)/gi,'Easil Support')
     .replace(/\b(?:www\.)?support\.easil\.com\/[^\s<>)\]]*/gi,'Easil Support');
-  if(!sources.length)return cleaned;
-  const links=sources.map(({title,url})=>'['+title.replace(/[\[\]\r\n]/g,' ').trim()+']('+url+')');
+  if(!sources.length)return requested ? cleaned.trimEnd()+'\n\nI couldn’t verify this against a relevant Easil support article. You can check [Easil Support]('+ROOT+').' : cleaned;
+  const links=sources.filter(({url})=>safeURL(url)===url).map(({title,url})=>'['+title.replace(/[\[\]\r\n]/g,' ').trim()+']('+url+')');
   return cleaned.trimEnd()+'\n\nEasil guides retrieved:\n'+links.join('\n');
 }
