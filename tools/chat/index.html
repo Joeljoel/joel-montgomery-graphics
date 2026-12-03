@@ -76,6 +76,7 @@
           <label id="sheet-label" hidden>Worksheet <select id="sheet"></select></label>
           <small>Processed on this device. JoelGPT only receives your instruction, file type and basic PDF measurements.</small>
         </div>
+        <div class="image-options"><button type="button" id="image-mode" aria-pressed="false">Create image</button><button type="button" id="image-reference">Reference image</button><input type="file" id="image-input" accept="image/png,image/jpeg,image/webp" hidden><span id="image-reference-name" hidden></span><button type="button" id="image-remove" hidden>Remove</button><small id="image-note" hidden>Reference images are resized and sent to the AI image model. Generated images stay in this conversation.</small></div>
         <footer><button type="button" id="attach">Attach file</button><span id="status" role="status"></span><button id="send">Send</button></footer>
       </form>
     </section>

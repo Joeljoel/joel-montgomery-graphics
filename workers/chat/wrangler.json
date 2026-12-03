@@ -3,10 +3,25 @@
   "main": "index.mjs",
   "compatibility_date": "2026-09-30",
   "workers_dev": true,
-  "ai": { "binding": "AI" },
-  "ratelimits": [{
-    "name": "CHAT_LIMIT",
-    "namespace_id": "4162",
-    "simple": { "limit": 20, "period": 60 }
-  }]
+  "ai": {
+    "binding": "AI"
+  },
+  "ratelimits": [
+    {
+      "name": "CHAT_LIMIT",
+      "namespace_id": "4162",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    },
+    {
+      "name": "IMAGE_LIMIT",
+      "namespace_id": "4163",
+      "simple": {
+        "limit": 3,
+        "period": 60
+      }
+    }
+  ]
 }
