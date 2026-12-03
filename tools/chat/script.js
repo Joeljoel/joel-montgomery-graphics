@@ -1,4 +1,4 @@
-import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lockAttachment, runAttachment } from './attachments.js';
+import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lockAttachment, runAttachment, takeAttachment, attachmentChoices } from './attachments.js';
 
 import { readChatReply } from './reply-format.mjs';
 import { renderMarkdown } from './markdown.mjs';
@@ -14,7 +14,7 @@ const send = document.querySelector('#send');
 const live = ['joelmontgomery.graphics', 'www.joelmontgomery.graphics'].includes(location.hostname);
 const root = {};
 const forks = new Map();
-let active = {turns: [], choices: new Map(), draft: '', attachment: null};
+let active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null};
 
 function forkAt(i, draft = '', attachment = null) {
   const turns = active.turns.slice(0, i);
@@ -25,7 +25,7 @@ function forkAt(i, draft = '', attachment = null) {
     if (active.choices.has(ancestor)) choices.set(ancestor, active.choices.get(ancestor));
   }
   choices.set(point, options.length);
-  const branch = {turns, choices, draft, attachment};
+  const branch = {turns, choices, draft, attachment, pendingFile: turns.at(-1)?.pendingFile ?? null};
   options.push(branch);
   forks.set(point, options);
   return branch;
@@ -57,6 +57,7 @@ async function selectBranch(branch, point) {
   const anchor = log.querySelectorAll('.branch-nav')[[root, ...active.turns].filter(key => forks.has(key)).indexOf(point)];
   if (anchor && top !== undefined) log.scrollTop += anchor.getBoundingClientRect().top - top;
   await restoreAttachment(active.attachment);
+  showFileChoices();
   prompt.focus({preventScroll: true});
 }
 
@@ -141,10 +142,11 @@ function appendMessage(role, content) {
 reset.onclick = () => {
   clearAttachment();
   forks.clear();
-  active = {turns: [], choices: new Map(), draft: '', attachment: null};
+  active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null};
   log.replaceChildren();
   status.textContent = '';
   reset.hidden = true;
+  showFileChoices();
   prompt.focus();
 };
 
@@ -169,14 +171,52 @@ prompt.addEventListener('keydown', event => {
   }
 });
 
+let selectedAction = '';
+
+function showFileChoices() {
+  const choices = document.querySelector('#file-choices');
+  choices.replaceChildren();
+  if (!active.pendingFile) return;
+  for (const {key,label} of attachmentChoices(active.pendingFile.attachment)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.onclick = () => {
+      if (send.disabled || attachedFile()) return;
+      selectedAction = key;
+      prompt.value = label;
+      form.requestSubmit();
+    };
+    choices.append(button);
+  }
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = 'Cancel file task';
+  cancel.onclick = () => {
+    if (send.disabled || attachedFile()) return;
+    prompt.value = 'Cancel file task';
+    form.requestSubmit();
+  };
+  choices.append(cancel);
+}
+
+const cancelFile = text => /^(?:cancel(?: (?:the )?file(?: task)?)?|forget (?:the |this )?file|never mind|nevermind)[.!]?$/i.test(text);
+const ordinaryQuestion = text => /^(?:what (?:is|are) (?!the (?:trim|bleed|page|size)|this\b)|how (?:do|can) i (?!.*\b(?:this|attached|file)\b)|tell me about|explain|who |when |where |hello\b|hi\b|thanks\b|initiate test\b)/i.test(text);
+
 form.onsubmit = async event => {
   event.preventDefault();
   const draft = prompt.value;
   const content = draft.trim();
   const file = attachedFile();
   if ((!file && !content) || send.disabled) return;
-  const attachment = captureAttachment();
-  const previous = active.turns.filter(turn => !turn.attachment).slice(-3);
+  let attachment;
+  try { attachment = file ? takeAttachment() : null; }
+  catch (error) { status.textContent = error.message; return; }
+  const chosen = selectedAction;
+  selectedAction = '';
+  const priorPending = active.pendingFile;
+  const task = attachment ? {attachment, instruction:content} : priorPending;
+  const previous = active.turns.filter(turn => !turn.fileTurn).slice(-3);
   const messages = previous.flatMap(turn => [
     {role:'user', content:turn.draft.trim()}, {role:'assistant', content:turn.reply.slice(0, 2000)}
   ]);
@@ -184,7 +224,7 @@ form.onsubmit = async event => {
   log.classList.add('waiting');
   send.disabled = reset.disabled = true;
   lockAttachment(true);
-  const display = file ? [file.name, content].filter(Boolean).join('\n') : content;
+  const display = attachment ? [attachment.file.name, content].filter(Boolean).join('\n') : content;
   const outgoing = appendMessage('user', display);
   prompt.value = '';
   prompt.focus({preventScroll: true});
@@ -193,15 +233,41 @@ form.onsubmit = async event => {
   const indicatorTimer = setTimeout(() => {
     pending = document.createElement('p');
     pending.className = 'assistant pending';
-    pending.textContent = file ? 'Processing file…' : 'Thinking…';
+    pending.textContent = task && (attachment || chosen || !ordinaryQuestion(content)) ? 'Processing file…' : 'Thinking…';
     log.append(pending);
     log.scrollTop = log.scrollHeight;
   }, 220);
   try {
-    const reply = file ? await runAttachment(content, endpoint, live) : await getReply(messages);
+    let reply, fileTurn = false;
+    let nextPending = priorPending;
+    if (!attachment && task && cancelFile(content)) {
+      reply = 'File task cancelled.';
+      nextPending = null;
+      fileTurn = true;
+    } else if (task && (attachment || chosen || !ordinaryQuestion(content))) {
+      const instruction = attachment ? content : [task.instruction, content].filter(Boolean).join('\n');
+      try {
+        const result = await runAttachment(task.attachment, instruction, endpoint, live, {
+          followup:!attachment, selectedAction:chosen
+        });
+        reply = result.reply;
+        nextPending = result.pending ? {...task, instruction:instruction.slice(-2000)} : null;
+        fileTurn = reply !== null;
+        if (!fileTurn) nextPending = task;
+      } catch (error) {
+        // A file submission is already in the conversation. Keep it there and
+        // retain its local snapshot for a retry, not in the next composer.
+        reply = 'Could not process the file: ' + (error.message || 'Unknown error') + '\nYou can retry or cancel the file task.';
+        nextPending = task;
+        fileTurn = true;
+      }
+    }
+    if (reply == null) reply = await getReply(messages);
     const assistant = appendMessage('assistant', reply);
-    const turn = {draft, display, reply, attachment};
+    active.pendingFile = nextPending;
+    const turn = {draft, display, reply, attachment, fileTurn, pendingFile:nextPending};
     active.turns.push(turn);
+    showFileChoices();
     addTurnActions(outgoing, assistant, turn, active.turns.length - 1);
     reset.hidden = false;
     status.textContent = '';

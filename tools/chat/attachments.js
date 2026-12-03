@@ -10,8 +10,6 @@ let file;
 let extension;
 let workbookReader;
 let loading = false;
-let pdfInfo;
-let choice;
 
 async function readWorkbook(file, options) {
   workbookReader ??= import('./vendor/read-excel-file-5.8.8.min.js');
@@ -20,11 +18,8 @@ async function readWorkbook(file, options) {
 }
 
 export function clearAttachment() {
-  byId('file-choices').replaceChildren();
-  choice = undefined;
   file = null;
   extension = undefined;
-  pdfInfo = undefined;
   loading = false;
   input.value = '';
   action.replaceChildren();
@@ -98,12 +93,20 @@ export async function restoreAttachment(snapshot) {
 }
 
 export const attachedFile = () => file;
+
+// Capture the submitted file independently of the composer, then clear the UI.
+export function takeAttachment() {
+  if (loading) throw Error('The workbook is still opening. Try again in a moment.');
+  const snapshot = captureAttachment();
+  if (snapshot) clearAttachment();
+  return snapshot;
+}
 export function lockAttachment(busy) {
   for (const element of [byId('attach'), byId('detach'), action, sheet]) element.disabled = busy;
 }
 
-async function sheetAsCsv() {
-  const rows = await readWorkbook(file, {sheet:sheet.value});
+async function sheetAsCsv(file, selectedSheet) {
+  const rows = await readWorkbook(file, {sheet:selectedSheet});
   if (!rows.length) throw Error('The selected worksheet is empty.');
   const csv = rows.map(row => Array.from(row, value => {
     const text = value instanceof Date ? value.toISOString() : String(value ?? '');
@@ -112,23 +115,26 @@ async function sheetAsCsv() {
   return new File([csv], file.name.replace(/\.xlsx$/i, '.csv'), {type:'text/csv'});
 }
 
-export async function runAttachment(instruction, endpoint, live) {
-  const choices = byId('file-choices');
-  choices.replaceChildren();
-  if (loading) throw Error('The workbook is still opening. Try again in a moment.');
-  if (extension === 'pdf') pdfInfo ??= await inspectPdf(file);
-  const allowed = formats[extension];
+export function attachmentChoices(snapshot) {
+  const type = snapshot?.file.name.split('.').pop().toLowerCase();
+  return (formats[type] || []).map(key => ({key, label:labels[key]}));
+}
+
+export async function runAttachment(snapshot, instruction, endpoint, live, {followup = false, selectedAction = ''} = {}) {
+  const sourceFile = snapshot.file;
+  const type = sourceFile.name.split('.').pop().toLowerCase();
+  const allowed = formats[type];
   let plan = localPlan(instruction, allowed);
-  const selected = choice ?? action.value;
-  choice = undefined;
+  const selected = selectedAction || snapshot.action;
+  let pdfInfo;
   if (selected) {
     plan = normalisePlan({...localPlan(instruction, [selected]), action:selected}, allowed);
   } else if (live && instruction && instruction.toLowerCase().replace(/\b(?:can|could|would|you|please|i|want|to|me|for|convert|converted|process|prepare|prep|this|the|my|an?|attached|file|svg|pdf|it)\b|[^a-z0-9]/g, '')) {
-
+    if (type === 'pdf') pdfInfo = await inspectPdf(sourceFile);
     try {
       const response = await fetch(endpoint.replace('/api/chat', '/api/plan'), {
         method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({format:extension, instruction, pdf:pdfInfo?.metadata}), signal:AbortSignal.timeout(15000)
+        body:JSON.stringify({format:type, instruction:instruction.slice(0,2000), pdf:pdfInfo?.metadata}), signal:AbortSignal.timeout(15000)
       });
       if (response.ok) {
         const suggested = normalisePlan(await response.json(), allowed);
@@ -136,25 +142,11 @@ export async function runAttachment(instruction, endpoint, live) {
       }
     } catch { /* The local planner and manual selection also work offline. */ }
   }
-  if (!plan.action) {
-    for (const key of allowed) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = labels[key];
-      button.onclick = () => {
-        choice = key;
-        byId('prompt').value = instruction;
-        composer.requestSubmit();
-      };
-      choices.append(button);
-    }
-    return 'Which utility would you like to use?';
-  }
-  const source = extension === 'xlsx' ? await sheetAsCsv() : file;
-  const reply = await exportAttachment(source, plan, instruction, pdfInfo);
-  // The submitted turn already holds its own snapshot for editing/branching.
-  // Only consume the composer attachment after the file workflow finishes.
-  // An exception or an unresolved utility choice leaves it available for retry.
-  clearAttachment();
-  return reply;
+  if (!plan.action) return {
+    reply:followup ? null : 'What would you like me to do with this file? Choose a utility below or tell me in your next message.',
+    pending:true
+  };
+  if (type === 'pdf') pdfInfo ??= await inspectPdf(sourceFile);
+  const source = type === 'xlsx' ? await sheetAsCsv(sourceFile, snapshot.sheet) : sourceFile;
+  return {reply:await exportAttachment(source, plan, instruction, pdfInfo), pending:false};
 }
