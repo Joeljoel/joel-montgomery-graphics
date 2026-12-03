@@ -159,7 +159,7 @@ async function getReply(messages) {
   }
   const response = await fetch(endpoint, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages }), signal: AbortSignal.timeout(60000)
+    body: JSON.stringify({ messages, identityPrompted: active.turns.some(turn => /\bis this kris\s*\?/i.test(turn.reply)) }), signal: AbortSignal.timeout(60000)
   });
   return readChatReply(response);
 }

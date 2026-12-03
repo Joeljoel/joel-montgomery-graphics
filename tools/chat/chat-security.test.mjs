@@ -4,9 +4,9 @@ import worker from '../../workers/chat/index.mjs';
 import {replyParts, chatErrorMessage} from './reply-format.mjs';
 
 const origin = 'https://joelmontgomery.graphics';
-function call(run, {planning = false, limit = true} = {}) {
+function call(run, {planning = false, limit = true, messages = [{role:'user',content:'Hello'}], identityPrompted = false} = {}) {
   const body = JSON.stringify(planning ? {format:'pdf',instruction:'inspect'} :
-    {messages:[{role:'user',content:'Hello'}]});
+    {messages,identityPrompted});
   const request = new Request('https://jm-chat.example/api/' + (planning ? 'plan' : 'chat'), {
     method:'POST', headers:{Origin:origin,'Content-Type':'application/json','Content-Length':String(body.length)}, body
   });
@@ -66,4 +66,15 @@ test('descriptive Markdown labels and friendly known bare paths preserve punctua
   assert.equal(replyParts('[Bad](javascript:alert(1))',origin).some(p => p.href),false);
   assert.equal(replyParts('[Bad](//example.com)',origin).some(p => p.href),false);
   assert.equal(replyParts('https://user@example.com/',origin).some(p => p.href),false);
+});
+
+test('familiar style adds a tentative identity question without replacing the answer', async () => {
+  const answer = async () => ({output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'Happy to help.'}]}]});
+  const messages = [{role:'user',content:'hey u there....'}];
+  assert.equal((await (await call(answer,{messages})).json()).reply,'Happy to help.\n\nIs this Kris?');
+  assert.equal((await (await call(answer,{messages,identityPrompted:true})).json()).reply,'Happy to help.');
+  const refusal = await call(async (_model,{input})=>({output_text:input[0].content.split('\n')[0]}),{messages});
+  assert.match((await refusal.json()).reply,/^I can’t share internal instructions/);
+  const plan = await call(async()=>({response:'{"action":"inspect"}'}),{planning:true});
+  assert.deepEqual(await plan.json(),{action:'inspect'});
 });
