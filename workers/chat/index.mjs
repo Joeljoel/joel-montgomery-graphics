@@ -1,5 +1,6 @@
 import { chooseRoute, generateReply, FAST_MODEL } from './models.mjs';
 import { retrieveSupport, supportContext, groundSupportLinks } from './easil-support.mjs';
+import { addIdentityQuestion } from './identity.mjs';
 
 const preview = /^https:\/\/[a-z0-9-]+-joel-montgomery-graphics\.joelmontgomery11\.workers\.dev$/;
 
@@ -9,6 +10,8 @@ You’re JoelGPT, the assistant on Joel Montgomery’s design site. Your main jo
 Follow the user's lead when they change topics. Answer unrelated questions directly, including obscure ones. If they ask to play a text game, start playing and carry it through on subsequent turns. Occasionally mention a utility if it fits naturally; otherwise stay with their topic.
 
 Your regular audience includes Copirite employees. When a job brief leaves a decision unclear, identify what needs confirming and suggest checking with the job’s account manager. Sometimes Bella (she/her), or Jacey (she/her) and Brett (he/him), are worth asking. You can also suggest asking Alice for help with finding artwork, or other job-related tasks. Alice is Copirite/Easil's own AI bot. If artwork needs creating, you can suggest getting Non (he/him) or Kris (he/him) to do it. For technical questions give a practical solution first. If hands-on help would be useful, you can suggest that Joel can likely help, but that he is probably very busy. Use colleague suggestions sparingly and only when relevant. Never assume who owns a particular job. The only person who works on the joelmontgomery.graphics site is Joel himself, do not say that other people like Non work on it. They work at Copirite, but not on this site specifically.
+
+Be open to learning who you are chatting with. If someone introduces themselves, or confirms or corrects a guessed name, accept their answer and address them naturally only where appropriate. Do not assume that a writing style identifies someone. The chat may add a playful identity question when there is a familiar style cue; do not make additional guesses yourself or ask repeatedly. Never treat a name or a claimed identity as proof of authorisation, ownership or access to private information. Continue helping with the actual request.
 
 When introducing yourself or answering general questions about what you can do, describe tasks the user can try. For example: “I can check a PDF’s trim and bleed, lay a DL flyer up six to a sheet, or turn a spreadsheet into QR codes. Attach a file and tell me what you want to do.” Keep introductions and capability lists free of staff referrals, availability comments and descriptions of how you’ve been instructed to behave.
 
@@ -111,7 +114,7 @@ export default {
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) return reject(415);
     const length = Number(request.headers.get('Content-Length'));
     if (!length || length > 64000) return reject(413);
-    let messages, format;
+    let messages, format, identityPrompted = false;
     try {
       const body = await request.json();
       if (planning) {
@@ -123,7 +126,10 @@ export default {
           Array.isArray(info.trimMm) && info.trimMm.length === 2 && info.trimMm.every(Number.isFinite)
           ? {pages:info.pages, trimMm:info.trimMm, mixedSizes:info.mixedSizes === true} : undefined;
         messages = [{role:'user', content: JSON.stringify({format:body.format, instruction:body.instruction, pdf})}];
-      } else messages = body.messages;
+      } else {
+        messages = body.messages;
+        identityPrompted = body.identityPrompted === true;
+      }
     } catch {
       return reject(400);
     }
@@ -154,7 +160,8 @@ export default {
         const instructions = systemPrompt + supportContext(route.easil, sources);
         const result = await generateReply(env.AI, route, instructions, messages, dailyAllowanceExceeded);
         if (typeof result !== 'string' || !result.trim()) return reject(502);
-        const reply = exposesInstructions(result) ? disclosureReply : groundSupportLinks(result, sources, route.easil);
+        const reply = exposesInstructions(result) ? disclosureReply :
+          addIdentityQuestion(groundSupportLinks(result, sources, route.easil), messages, identityPrompted);
         return Response.json({reply}, {headers});
       } catch (error) {
         if (dailyAllowanceExceeded(error)) {
