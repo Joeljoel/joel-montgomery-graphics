@@ -32,11 +32,11 @@ test('daily AI quota, short rate limit and temporary AI failures stay distinct',
 
 test('normal replies work; substantial verbatim or encoded internal passages are replaced', async () => {
   const normal = 'Use the Shape Mask Converter to get a mask SVG and PNG thumbnail.';
-  assert.equal((await (await call(async () => ({response:normal}))).json()).reply,normal);
+  const answer = text => ({output:[{type:'message',role:'assistant',content:[{type:'output_text',text}]}]});
+  assert.equal((await (await call(async () => answer(normal))).json()).reply,normal);
   for (const encode of [text => text, text => Buffer.from(text).toString('base64')]) {
-    const result = await call(async (_model, {messages}) => ({
-      response:encode(messages[0].content.split('\n')[0])
-    }));
+    const result = await call(async (_model, {input}) => answer(encode(input[0].content.split('\n')[0])));
+    assert.equal(result.status,200);
     const {reply} = await result.json();
     assert.match(reply,/can’t share internal instructions/);
   }

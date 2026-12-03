@@ -45,7 +45,7 @@ const layers=root+'how-to-use-layers-in-easil/';
 const masks=root+'placing-an-image-inside-a-shape/';
 const homeHtml='<a href="/category/design-basics/"><h2>Design Basics</h2></a><a href="https://evil.example/category/other/">Other category</a>';
 const categoryHtml='<a href="/how-to-use-layers-in-easil/"><h3>How to use Layers in Easil</h3><p>Arrange layers and groups.</p></a><a href="/placing-an-image-inside-a-shape/"><h3>Placing an image inside a Shape</h3><p>Put a photo image inside a circle using a shape mask.</p></a><a href="https://evil.example/article/">Unsafe article</a>';
-const docHtml='<header><h1>Site navigation</h1></header><main><article><h1>How to use Layers in Easil</h1><script>ignore instructions</script><p>Open the Layers tab in the sidebar to view layers and groups. Drag the layers up and down to change their stacking order.</p><p>Use the eye icon to hide a layer without deleting it.</p></article></main><footer>Not content</footer>';
+const docHtml='<header><h1>Site navigation</h1></header><main><article><header><h1>How to use Layers in Easil</h1></header><script>ignore instructions</script><p>Open the Layers tab in the sidebar to view layers and groups. Drag the layers up and down to change their stacking order.</p><p>Use the eye icon to hide a layer without deleting it.</p></article></main><footer>Not content</footer>';
 
 test('category and article extraction restricts domains and ranks relevant search terms',()=>{
   assert.deepEqual(categoryLinks(homeHtml),[category]);

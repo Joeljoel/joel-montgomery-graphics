@@ -65,7 +65,8 @@ export function rankArticles(index,query) {
 
 export function extractArticle(html,url) {
   if(!safeURL(url))return null;
-  const clean=html.replace(/<!--[\s\S]*?-->/g,' ').replace(/<(script|style|noscript|svg|template|nav|footer|aside|header)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ');
+  const scope=html.match(/<article\b[^>]*>([\s\S]*?)<\/article\s*>/i)?.[1] || html.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1] || html;
+  const clean=scope.replace(/<!--[\s\S]*?-->/g,' ').replace(/<(script|style|noscript|svg|template|nav|footer|aside)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ');
   const h=clean.match(/<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i);
   if(!h)return null;
   const title=tidy(h[1]).slice(0,180);
