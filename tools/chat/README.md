@@ -14,6 +14,7 @@ Open the chat page on the Cloudflare pull-request preview or a localhost copy. W
 | initiate test 08 | Example of a safe prompt-disclosure refusal (visual test only). |
 | initiate test 09 | Sample Easil answer with a descriptive source link. |
 | initiate test 10 | Sample answer when no relevant Easil documentation is retrieved. |
+| initiate test 11 | Formatted Markdown: headings, emphasis, nested lists, table, quote, code, links and strikethrough. |
 
 For error cases, first send test 07, then a failing command. Confirm the prior conversation stays visible, the failed command returns to the input, the thinking indicator disappears, and Send works again. Replace the command with test 07 to check recovery. Test 05 should produce five clickable links and no exposed raw paths.
 
