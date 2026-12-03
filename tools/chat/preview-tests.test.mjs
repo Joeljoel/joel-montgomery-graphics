@@ -10,9 +10,9 @@ test('preview test messages are disabled on production and unrelated hosts', () 
   for (const hostname of ['joelmontgomery.graphics','www.joelmontgomery.graphics',
     'joel-montgomery-graphics.joelmontgomery11.workers.dev','example.com',
     host + '.example.com']) {
-    for (let n=1;n<=8;n++) assert.equal(previewResponse(hostname, 'initiate test 0'+n),null);
+    for (let n=1;n<=10;n++) assert.equal(previewResponse(hostname, 'initiate test '+String(n).padStart(2,'0')),null);
   }
-  for (const text of ['initiate test 00','initiate test 09','please initiate test 01','initiate test 01 now','hello'])
+  for (const text of ['initiate test 00','initiate test 11','please initiate test 01','initiate test 01 now','hello'])
     assert.equal(previewResponse(host,text),null);
   assert.equal(previewResponse(host,' INITIATE TEST 01 ').status,429);
   assert.equal(previewResponse('localhost','initiate test 01').status,429);
@@ -37,4 +37,10 @@ test('preview link fixture exercises the actual link formatter', async () => {
   ]);
   assert.deepEqual(links.slice(0,3).map(part=>part.internal),[true,true,true]);
   assert.equal(links[4].internal,false);
+});
+
+test('Easil preview fixtures show source and no-documentation states', async () => {
+  const good = await readChatReply(run('09'));
+  assert.equal(replyParts(good,'https://'+host).find(p=>p.href).href,'https://support.easil.com/how-to-use-layers-in-easil/');
+  assert.match(await readChatReply(run('10')),/couldn’t verify/);
 });
