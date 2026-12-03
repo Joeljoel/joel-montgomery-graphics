@@ -1,6 +1,7 @@
 import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lockAttachment, runAttachment } from './attachments.js';
 
-import { replyParts, readChatReply } from './reply-format.mjs';
+import { readChatReply } from './reply-format.mjs';
+import { renderMarkdown } from './markdown.mjs';
 import { previewResponse } from './preview-tests.mjs';
 
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
@@ -120,29 +121,18 @@ function renderTurn(turn, i) {
 }
 
 
-function appendReply(message, content) {
-  for (const part of replyParts(content, location.origin)) {
-    if (!part.href) {
-      message.append(part.text);
-      continue;
-    }
-    const link = document.createElement('a');
-    link.href = part.href;
-    link.textContent = part.text;
-    link.target = part.internal ? '_top' : '_blank';
-    link.rel = 'noopener noreferrer';
-    message.append(link);
-  }
-}
-
 function appendMessage(role, content) {
-  const message = document.createElement('p');
+  const message = document.createElement('div');
   const author = document.createElement('strong');
   message.className = role;
+  author.className = 'message-author';
   author.textContent = role === 'user' ? 'You' : 'JoelGPT';
   message.append(author);
-  if (role === 'assistant') appendReply(message, content);
-  else message.append(content);
+  const body = document.createElement('div');
+  body.className = 'message-body';
+  if (role === 'assistant') renderMarkdown(body, content, location.origin);
+  else body.textContent = content;
+  message.append(body);
   log.append(message);
   log.scrollTop = log.scrollHeight;
   return message;

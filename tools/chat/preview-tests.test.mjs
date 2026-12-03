@@ -10,9 +10,9 @@ test('preview test messages are disabled on production and unrelated hosts', () 
   for (const hostname of ['joelmontgomery.graphics','www.joelmontgomery.graphics',
     'joel-montgomery-graphics.joelmontgomery11.workers.dev','example.com',
     host + '.example.com']) {
-    for (let n=1;n<=10;n++) assert.equal(previewResponse(hostname, 'initiate test '+String(n).padStart(2,'0')),null);
+    for (let n=1;n<=11;n++) assert.equal(previewResponse(hostname, 'initiate test '+String(n).padStart(2,'0')),null);
   }
-  for (const text of ['initiate test 00','initiate test 11','please initiate test 01','initiate test 01 now','hello'])
+  for (const text of ['initiate test 00','initiate test 12','please initiate test 01','initiate test 01 now','hello'])
     assert.equal(previewResponse(host,text),null);
   assert.equal(previewResponse(host,' INITIATE TEST 01 ').status,429);
   assert.equal(previewResponse('localhost','initiate test 01').status,429);
