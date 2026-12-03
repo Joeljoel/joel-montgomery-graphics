@@ -23,9 +23,11 @@ export function clearAttachment() {
   byId('file-choices').replaceChildren();
   choice = undefined;
   file = null;
+  extension = undefined;
   pdfInfo = undefined;
   loading = false;
   input.value = '';
+  action.replaceChildren();
   sheet.replaceChildren();
   byId('attachment-name').textContent = '';
   byId('detach').hidden = byId('file-options').hidden = byId('sheet-label').hidden = true;
@@ -149,5 +151,10 @@ export async function runAttachment(instruction, endpoint, live) {
     return 'Which utility would you like to use?';
   }
   const source = extension === 'xlsx' ? await sheetAsCsv() : file;
-  return exportAttachment(source, plan, instruction, pdfInfo);
+  const reply = await exportAttachment(source, plan, instruction, pdfInfo);
+  // The submitted turn already holds its own snapshot for editing/branching.
+  // Only consume the composer attachment after the file workflow finishes.
+  // An exception or an unresolved utility choice leaves it available for retry.
+  clearAttachment();
+  return reply;
 }
