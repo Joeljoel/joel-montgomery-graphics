@@ -963,3 +963,20 @@ body.utilities-shell .card > .info {
 [data-utility-theme="light"] body:not(.utilities-shell) > main.card nav a:hover {
   box-shadow: inset 0 0 0 1px #b8d5f4, 0 3px 7px #284c7020;
 }
+
+
+/* Safari on the iPhone Duo extends the page's solid background colour
+   into its system-owned side controls, but cannot extend a CSS gradient.
+   Keep a single opaque canvas on phone-sized viewports, including the
+   outer display in landscape, so the page and browser chrome meet cleanly.
+   Larger displays retain the existing atmospheric background. */
+@media (max-width: 620px) {
+  :root:not(.utilities-embedded),
+  :root:not(.utilities-embedded) body {
+    background-color: var(--utility-canvas, #2184fc);
+    background-image: none;
+  }
+  :root[data-utility-theme]:not(.utilities-embedded) body {
+    background-image: none;
+  }
+}
