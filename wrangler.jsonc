@@ -1,5 +1,6 @@
 {
   "name": "joel-montgomery-graphics",
+  "keep_vars": true,
   "compatibility_date": "2026-09-30",
   "build": {
     "command": "node scripts/stamp-preview.mjs"

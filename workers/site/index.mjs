@@ -7,11 +7,25 @@ const previewHost=/^[a-z0-9-]+-joel-montgomery-graphics\.joelmontgomery11\.worke
 const encode=new TextEncoder();
 const headers={'Cache-Control':'private, no-store','Vary':'Cookie','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'};
 const json=(value,status=200,extra={})=>Response.json(value,{status,headers:{...headers,...extra}});
+function bindingState(value,valid){
+  return value===undefined||value===null||value===''?'missing':valid(value)?'ok':'invalid';
+}
+function validAdminCode(value){return typeof value==='string'&&value.length>=12&&value.length<=256;}
+function validSessionSecret(value){return typeof value==='string'&&value.length>=32;}
+function diagnostics(env){
+  return {
+    ADMIN_CODE:bindingState(env.ADMIN_CODE,validAdminCode),
+    ADMIN_SESSION_SECRET:bindingState(env.ADMIN_SESSION_SECRET,validSessionSecret),
+    CF_ACCOUNT_ID:bindingState(env.CF_ACCOUNT_ID,value=>typeof value==='string'&&/^[a-f0-9]{32}$/i.test(value)),
+    CF_ANALYTICS_TOKEN:bindingState(env.CF_ANALYTICS_TOKEN,value=>typeof value==='string'&&value.trim().length>0),
+    ADMIN_LOGIN_LIMIT:typeof env.ADMIN_LOGIN_LIMIT?.limit==='function'?'ok':'missing'
+  };
+}
 function config(request,env){
   const host=new URL(request.url).hostname;
   if(previewHost.test(host))return {preview:true,code:'dashboard-demo',secret:'public-preview-only-dashboard-session-key'};
   if(!production.has(host))return null;
-  if(typeof env.ADMIN_CODE!=='string'||env.ADMIN_CODE.length<12||env.ADMIN_CODE.length>256||typeof env.ADMIN_SESSION_SECRET!=='string'||env.ADMIN_SESSION_SECRET.length<32)return null;
+  if(!validAdminCode(env.ADMIN_CODE)||!validSessionSecret(env.ADMIN_SESSION_SECRET))return null;
   return {preview:false,code:env.ADMIN_CODE,secret:env.ADMIN_SESSION_SECRET};
 }
 function b64(bytes){return btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');}
@@ -97,7 +111,16 @@ export default {
         if(!await authenticated(request,settings))return new Response(null,{status:303,headers:{...headers,Location:'/tools/?admin=unlock'}});
         return new Response(request.method==='HEAD'?null:dashboardPage(settings.preview),{headers:{...headers,'Content-Type':'text/html; charset=utf-8','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
       }
-      if(path==='/api/admin/status'&&request.method==='GET')return json({authenticated:await authenticated(request,settings),configured:!!settings,preview:!!settings?.preview});
+      if(path==='/api/admin/status'&&request.method==='GET'){
+        const result={authenticated:await authenticated(request,settings),configured:!!settings,preview:!!settings?.preview};
+        if(url.searchParams.get('diagnostic')==='1'){
+          // Preview requests must never reveal even the presence of real credentials.
+          result.diagnosticVersion=1;
+          result.environment=settings?.preview?'preview':production.has(url.hostname)?'production':'unsupported_host';
+          if(result.environment==='production'&&(!settings||result.authenticated))result.bindings=diagnostics(env);
+        }
+        return json(result);
+      }
       if(path==='/api/admin/login'&&request.method==='POST'){
         if(request.headers.get('Origin')!==url.origin)return json({error:'forbidden'},403);
         if(!settings)return json({error:'not_configured'},503);
