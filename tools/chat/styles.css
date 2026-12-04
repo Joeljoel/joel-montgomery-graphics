@@ -228,5 +228,17 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 #messages .image-version-nav, .image-lightbox .image-version-nav { flex:none; }
 .image-lightbox .lightbox-versions:not(:empty) { display:flex; justify-content:center; margin-top:8px; }
 .image-lightbox .image-version-nav { color:#f1f4f8; }
+/* The dialog is outside .card, so explicitly reset native button chrome. */
+:is(#messages,.image-lightbox) .image-version-nav button {
+  appearance:none; border:0; border-radius:6px; padding:0;
+  background:transparent; color:inherit; cursor:pointer; box-shadow:none;
+}
+:is(#messages,.image-lightbox) .image-version-nav button:disabled { cursor:default; }
+#messages .image-version-nav button:enabled:hover {
+  background:color-mix(in srgb, var(--utility-text, #2c2e2f) 12%, transparent);
+}
 .image-lightbox .image-version-nav button:enabled:hover { background:#404752; }
+:is(#messages,.image-lightbox) .image-version-nav button:focus-visible {
+  outline:2px solid var(--utility-action, #76b7ff); outline-offset:1px;
+}
 .image-lightbox:has(.lightbox-versions:not(:empty)) img { max-height:calc(94dvh - 125px); }
