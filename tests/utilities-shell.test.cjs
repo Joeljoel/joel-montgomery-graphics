@@ -35,7 +35,7 @@ const { chromium } = require('playwright');
     // must already be present in the HTML before the script runs.
     const slow = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     let releaseScript;
-    await slow.route('**/utilities-shell.js?v=10', async route => {
+    await slow.route('**/utilities-shell.js?v=11', async route => {
       await new Promise(resolve => { releaseScript = resolve; });
       await route.continue();
     });
@@ -124,17 +124,27 @@ const { chromium } = require('playwright');
     assert.ok(Number(indicatorStack.indicatorZ) < Number(indicatorStack.rowZ));
 
     await page.setViewportSize({ width: 375, height: 812 });
-    const toggle = page.locator('.utilities-toggle');
-    assert.equal(await toggle.isVisible(), true);
-    assert.equal(await links.first().isVisible(), false);
-    await toggle.click();
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(await page.locator('.utilities-toggle').isVisible(), false);
+    const mobileMenu = page.locator('.utilities-menu');
+    assert.equal(await mobileMenu.isVisible(), true);
     assert.equal(await links.first().isVisible(), true);
+    const geometry = await mobileMenu.evaluate(menu => {
+      const items = [...menu.querySelectorAll(':scope > a')];
+      const first = items[0].getBoundingClientRect();
+      const last = items.at(-1).getBoundingClientRect();
+      const selected = menu.querySelector('[aria-current="page"]').getBoundingClientRect();
+      const bounds = menu.getBoundingClientRect();
+      return {
+        horizontal: first.top === last.top && first.left < last.left,
+        scrollable: menu.scrollWidth > menu.clientWidth,
+        iconOnly: items.every(item => getComputedStyle(item.querySelector('.utilities-name')).clipPath === 'inset(50%)'),
+        selectionVisible: selected.left >= bounds.left && selected.right <= bounds.right
+      };
+    });
+    assert.deepEqual(geometry, { horizontal: true, scrollable: true, iconOnly: true, selectionVisible: true });
+    assert.equal(await page.getByRole('link', { name: 'Trim SVG Contents', exact: true }).count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
-    await page.keyboard.press('Escape');
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
 
-    await toggle.click();
     await page.locator('.utilities-menu a[href="../trim/"]').click();
     await page.waitForURL('**/tools/trim/');
     assert.equal(await page.frameLocator('main > .utilities-frame-slot > iframe').locator('#drop-area').count(), 1);
