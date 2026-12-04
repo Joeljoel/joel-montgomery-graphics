@@ -1,7 +1,10 @@
 const doc=document;
 const api='/api/admin/';
 let state={authenticated:false,configured:false};
-let dialog,toggle,code,status;
+let dialog,toggle,code,status,locking=false,authRevision=0;
+const dashboard=doc.body.classList.contains('admin-dashboard');
+const syncKey='jm-admin-session-changed';
+const notifyTabs=()=>{try{localStorage.setItem(syncKey,String(Date.now()));}catch{}};
 async function request(action,method='GET',body){
   const options={method,credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(16000)};
   if(body!==undefined){options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body);}
@@ -18,19 +21,23 @@ function entry(target,side){
   if(!target)return;
   let link=target.querySelector(':scope > .utilities-admin-entry');
   if(!state.authenticated){link?.remove();return;}
-  if(!link){link=doc.createElement('a');link.className='utilities-admin-entry';link.href='/tools/admin/';link.textContent='Admin Dashboard';if(side)target.insertBefore(link,target.querySelector(':scope > .utilities-overview'));else target.append(link);}
+  if(!link){link=doc.createElement('a');link.className='utilities-admin-entry';link.href='/tools/admin/';if(side){const img=doc.createElement('img');img.src='/tools/assets/icons/admin-dashboard.svg';img.alt='';img.width=img.height=42;const name=doc.createElement('span');name.className='utilities-name';name.textContent='Admin Dashboard';link.append(img,name);}else{link.textContent='Admin Dashboard';}target.append(link);}
 }
 function render(){
   if(!toggle)return;
-  toggle.setAttribute('aria-label',state.authenticated?'Open admin dashboard':'Unlock admin dashboard');
-  toggle.title=state.authenticated?'Admin Dashboard':'Unlock admin';
+  toggle.setAttribute('aria-label',state.authenticated?'Lock admin dashboard':'Unlock admin dashboard');
+  toggle.title=state.authenticated?'Lock dashboard':'Unlock admin';
+  toggle.setAttribute('aria-pressed',String(state.authenticated));
   toggle.dataset.unlocked=String(state.authenticated);
-  for(const sidebar of doc.querySelectorAll('.utilities-sidebar'))entry(sidebar,true);
+  for(const menu of doc.querySelectorAll('.utilities-sidebar .utilities-menu'))entry(menu,true);
   for(const header of doc.querySelectorAll('main.card > header'))if(!doc.body.classList.contains('admin-dashboard'))entry(header,false);
 }
 async function refreshState(){
-  try{state=await request('status');}catch{state={authenticated:false,configured:false};}
-  render();
+  const revision=++authRevision;
+  let next;try{next=await request('status');}catch{next={authenticated:false,configured:false};}
+  if(revision!==authRevision||locking)return;
+  state=next;render();
+  if(dashboard&&!state.authenticated){doc.getElementById('admin-usage').hidden=true;location.replace('/tools/');}
 }
 function makeDialog(){
   dialog=doc.createElement('dialog');dialog.className='utilities-admin-dialog';dialog.setAttribute('aria-labelledby','admin-unlock-title');
@@ -42,7 +49,7 @@ function makeDialog(){
     try{
       await request('login','POST',{code:code.value});code.value='';
       await refreshState();if(!state.authenticated)throw Error('unavailable');
-      dialog.close();
+      notifyTabs();dialog.close();
     }catch(error){status.textContent=error.message==='invalid_code'?'Incorrect code.':error.message==='rate_limited'?'Too many attempts. Try again later.':error.message==='not_configured'?'Admin access has not been configured.':'Could not unlock the dashboard.';}
     finally{submit.disabled=false;}
   };
@@ -50,18 +57,22 @@ function makeDialog(){
   doc.body.append(dialog);
 }
 async function lock(){
-  try{await request('logout','POST');state={...state,authenticated:false};render();location.replace('/tools/');}
-  catch{const s=doc.querySelector('#admin-status');if(s)s.textContent='Could not lock the dashboard. Try again.';}
+  if(locking)return;
+  locking=true;authRevision++;toggle.disabled=true;
+  try{await request('logout','POST');state={...state,authenticated:false};render();notifyTabs();if(dashboard){doc.getElementById('admin-usage').hidden=true;location.replace('/tools/');}}
+  catch{const s=doc.querySelector('#admin-status');if(s)s.textContent='Could not lock the dashboard. Try again.';else toggle.title='Could not lock dashboard. Try again.';}
+  finally{locking=false;toggle.disabled=false;}
 }
 function setup(){
   style();toggle=doc.createElement('button');toggle.type='button';toggle.className='utilities-theme-toggle utilities-admin-toggle';
-  toggle.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg>';
-  toggle.onclick=async()=>{await refreshState();if(state.authenticated){location.assign('/tools/admin/');return;}if(!dialog)makeDialog();status.textContent=state.configured?'':'Admin access has not been configured.';dialog.showModal();code.focus();};
+  toggle.innerHTML='<svg class="admin-locked-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg><svg class="admin-unlocked-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.8-1.2"/><path d="M12 14v3"/></svg>';
+  toggle.onclick=async()=>{await refreshState();if(state.authenticated){await lock();return;}if(!dialog)makeDialog();status.textContent=state.configured?'':'Admin access has not been configured.';dialog.showModal();code.focus();};
   doc.body.append(toggle);render();refreshState();
   // The persistent utilities shell can recreate its sidebar/overview.
   const observer=new MutationObserver(()=>render());
   observer.observe(doc.body,{childList:true,subtree:true});
   window.addEventListener('pageshow',refreshState);
+  window.addEventListener('storage',event=>{if(event.key===syncKey)refreshState();});
   doc.addEventListener('visibilitychange',()=>{if(doc.visibilityState==='visible')refreshState();});
   if(doc.body.classList.contains('admin-dashboard'))setupDashboard();
 }
@@ -94,7 +105,7 @@ function setupDashboard(){
   doc.getElementById('admin-lock').onclick=lock;
   async function load(){
     refresh.disabled=true;s.textContent='Loading usage…';
-    try{showUsage(await request('usage'));}
+    try{const data=await request('usage');if(!locking&&state.authenticated)showUsage(data);else if(!locking){await refreshState();if(state.authenticated)showUsage(data);}}
     catch(error){if(error.status===401){doc.getElementById('admin-usage').hidden=true;location.replace('/tools/?admin=unlock');return;}doc.getElementById('admin-usage').hidden=true;s.textContent=error.message==='analytics_not_configured'?'Cloudflare analytics credentials are not configured.':'Cloudflare analytics are temporarily unavailable. Try refreshing.';}
     finally{refresh.disabled=false;}
   }
@@ -102,4 +113,4 @@ function setupDashboard(){
   doc.addEventListener('visibilitychange',()=>{if(doc.visibilityState==='visible')load();});
 }
 setup();
-if(new URLSearchParams(location.search).has('admin'))toggle.click();
+if(!dashboard&&new URLSearchParams(location.search).has('admin'))refreshState().then(()=>{if(!state.authenticated)toggle.click();});

@@ -23,7 +23,8 @@ test('private admin routes require a signed cookie; code is never sent back',asy
   assert.match(raw,/__Host-jm-admin=/);assert.match(raw,/Secure; HttpOnly; SameSite=Strict; Max-Age=2592000/);
   const cookie=raw.split(';')[0];
   assert.equal((await (await call('/api/admin/status',{cookie})).json()).authenticated,true);
-  assert.equal((await call('/tools/admin/',{cookie})).status,200);
+  const page=await call('/tools/admin/',{cookie});assert.equal(page.status,200);
+  const html=await page.text();assert.match(html,/class="utilities-shell admin-dashboard"/);assert.match(html,/class="utilities-sidebar"/);assert.match(html,/class="card admin-panel"/);assert.match(html,/href="\/tools\/admin\/" aria-current="page"/);assert.match(html,/id="admin-lock"/);
   assert.equal((await call('/api/admin/usage',{cookie})).status,503);
   assert.equal((await call('/api/admin/status',{cookie:cookie.slice(0,-2)+'AA'}).then(r=>r.json())).authenticated,false);
   assert.equal(await authenticated(new Request(origin,{headers:{Cookie:cookie}}),{code,secret},Date.now()+31*86400000),false);
