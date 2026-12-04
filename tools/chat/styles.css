@@ -234,10 +234,8 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
   background:transparent; color:inherit; cursor:pointer; box-shadow:none;
 }
 :is(#messages,.image-lightbox) .image-version-nav button:disabled { cursor:default; }
-#messages .image-version-nav button:enabled:hover {
-  background:color-mix(in srgb, var(--utility-text, #2c2e2f) 12%, transparent);
-}
-.image-lightbox .image-version-nav button:enabled:hover { background:#404752; }
+:is(#messages,.image-lightbox) .image-version-nav button:enabled:hover { background:var(--image-nav-hover, color-mix(in srgb, var(--utility-text, #2c2e2f) 12%, transparent)); }
+.image-lightbox .image-version-nav { --image-nav-hover:#404752; }
 :is(#messages,.image-lightbox) .image-version-nav button:focus-visible {
   outline:2px solid var(--utility-action, #76b7ff); outline-offset:1px;
 }
