@@ -4,13 +4,14 @@ import worker from '../../workers/chat/index.mjs';
 import {replyParts, chatErrorMessage} from './reply-format.mjs';
 
 const origin = 'https://joelmontgomery.graphics';
-function call(run, {planning = false, limit = true, messages = [{role:'user',content:'Hello'}], identityPrompted = false} = {}) {
-  const body = JSON.stringify(planning ? {format:'pdf',instruction:'inspect'} :
+function call(run, {planning = false, limit = true, messages = [{role:'user',content:'Hello'}], identityPrompted = false, country = 'AU', imaging = false} = {}) {
+  const body = JSON.stringify(imaging ? {prompt:'a beaver',size:'1024x1024'} : planning ? {format:'pdf',instruction:'inspect'} :
     {messages,identityPrompted});
-  const request = new Request('https://jm-chat.example/api/' + (planning ? 'plan' : 'chat'), {
+  const request = new Request('https://jm-chat.example/api/' + (imaging ? 'image' : planning ? 'plan' : 'chat'), {
     method:'POST', headers:{Origin:origin,'Content-Type':'application/json','Content-Length':String(body.length)}, body
   });
-  return worker.fetch(request, {CHAT_LIMIT:{limit:async () => ({success:limit})}, AI:{run}});
+  Object.defineProperty(request,'cf',{value:country === null ? undefined : {country}});
+  return worker.fetch(request, {CHAT_LIMIT:{limit:async () => ({success:limit})}, OVERSEAS_CHAT_LIMIT:{limit:async () => ({success:limit})}, AI:{run}});
 }
 
 test('daily AI quota, short rate limit and temporary AI failures stay distinct', async () => {
@@ -77,4 +78,30 @@ test('familiar style adds a tentative identity question without replacing the an
   assert.match((await refusal.json()).reply,/^I can’t share internal instructions/);
   const plan = await call(async()=>({response:'{"action":"inspect"}'}),{planning:true});
   assert.deepEqual(await plan.json(),{action:'inspect'});
+});
+
+test('overseas and unknown countries can chat with a lower rate limit',async()=>{
+  for(const country of ['NZ','US','GB','XX',null]){
+    const response=await call(async()=>({output_text:'Hello'}),{country});
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).reply,'Hello');
+    const blocked=await call(async()=>assert.fail('AI must not run'),{country,limit:false});
+    assert.equal(blocked.status,429);
+    assert.equal(await chatErrorMessage(blocked),'Message limit reached. Try again later.');
+    const image=await call(async()=>assert.fail('AI must not run'),{country,imaging:true});
+    // No quota binding in this mock: fail closed, never invoke AI.
+    assert.equal(image.status,503);
+  }
+});
+test('policy endpoint returns country-derived capabilities without using AI',async()=>{
+  for(const country of ['AU','US',null]){
+    const request=new Request('https://jm-chat.example/api/policy',{headers:{Origin:origin,'CF-IPCountry':'AU'}});
+    Object.defineProperty(request,'cf',{value:country===null?undefined:{country}});
+    const response=await worker.fetch(request,{});
+    assert.equal(response.status,200);
+    const policy=await response.json();
+    assert.equal(policy.overseas,country!=='AU');
+    assert.equal(policy.defaultModel,country==='AU'?'klein-4b':'schnell');
+    assert.deepEqual(Object.keys(policy).sort(),['defaultModel','models','overseas']);
+  }
 });

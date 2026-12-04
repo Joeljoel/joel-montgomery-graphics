@@ -61,7 +61,7 @@ const { chromium } = require('playwright');
     });
     await page.goto('http://localhost:8765/tools/shape-mask/');
     const links = page.locator('.utilities-menu a');
-    assert.equal(await links.count(), 9);
+    assert.equal(await links.count(), 10);
     assert.equal(await page.locator('.utilities-menu a[href*="basketball"]').count(), 0);
     assert.equal(await page.locator('.utilities-menu a[aria-current="page"]').count(), 1);
     assert.equal(await page.locator('.utilities-menu a[aria-current="page"] .utilities-name').innerText(), 'Shape Mask Converter');
@@ -109,7 +109,7 @@ const { chromium } = require('playwright');
     assert.equal(await page.evaluate(() =>
       getComputedStyle(document.querySelector('.utilities-sidebar')).viewTransitionName
     ), 'none');
-    assert.equal(await page.locator('.utilities-menu img').count(), 9);
+    assert.equal(await page.locator('.utilities-menu img').count(), 10);
     const indicatorStack = await page.evaluate(() => {
       const menu = document.querySelector('.utilities-menu');
       const indicator = menu.querySelector('.utilities-active-indicator');
@@ -147,6 +147,7 @@ const { chromium } = require('playwright');
     await page.locator('.utilities-overview').click();
     await page.waitForURL('**/tools/');
     assert.equal(await page.locator('main.utilities-overview-card > nav > a').count(), 9);
+    assert.equal(await page.locator('main.utilities-overview-card .ask-joelgpt[href="/tools/chat/"]').count(), 1);
     assert.equal(await page.evaluate(() =>
       document.querySelector('.utilities-sidebar') === window.__sidebarIdentity &&
       document.querySelector('main.utilities-host') === window.__mainIdentity
@@ -160,7 +161,7 @@ const { chromium } = require('playwright');
       .evaluateAll(images => images.map(image => image.getAttribute('src').split('/').pop()));
     await page.locator('main.utilities-overview-card > nav > a[href="/tools/shape-mask/"]').click();
     await page.waitForURL('**/tools/shape-mask/');
-    const sidebarIcons = await page.locator('.utilities-menu a img')
+    const sidebarIcons = await page.locator('.utilities-menu a:not([href$="/chat/"]) img')
       .evaluateAll(images => images.map(image => image.getAttribute('src').split('/').pop()));
     assert.deepEqual(sidebarIcons, overviewIcons);
     assert.equal(await page.locator('.utilities-sidebar').isVisible(), true);
@@ -173,9 +174,10 @@ const { chromium } = require('playwright');
       element => getComputedStyle(element).viewTransitionName
     ), 'utilities-content');
 
-    // The same nine names exist in BOTH grid and sidebar. This is what
+    // The nine utility tiles exist in BOTH grid and sidebar. JoelGPT is a
+    // separate header link and sidebar entry. This is what
     // causes nine spatial moves, rather than one large grid snapshot fade.
-    const sidebarNames = await page.locator('.utilities-menu > a').evaluateAll(
+    const sidebarNames = await page.locator('.utilities-menu > a:not([href$="/chat/"])').evaluateAll(
       links => links.map(link => getComputedStyle(link).viewTransitionName)
     );
     assert.equal(new Set(sidebarNames).size, 9);

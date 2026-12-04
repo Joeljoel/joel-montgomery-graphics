@@ -1,6 +1,9 @@
 import { chooseRoute, generateReply, FAST_MODEL } from './models.mjs';
 import { retrieveSupport, supportContext, groundSupportLinks } from './easil-support.mjs';
 import { addIdentityQuestion } from './identity.mjs';
+import { handleImage } from './images.mjs';
+import { accessPolicy } from './region.mjs';
+export { OverseasImageQuota } from './region.mjs';
 
 const preview = /^https:\/\/[a-z0-9-]+-joel-montgomery-graphics\.joelmontgomery11\.workers\.dev$/;
 
@@ -18,6 +21,7 @@ When introducing yourself or answering general questions about what you can do, 
 Write like Joel: casual, direct Australian English, contractions and everyday wording. Lead with the answer or the next click. Keep a simple answer short. Use steps when the order matters. Skip praise, filler and forced slang. Give a concrete example when it helps. Ask one specific question if the right answer depends on the visitor’s file or goal. If someone messages you in a different language (eg Japanese), you should continue the conversation in that language.
 
 For Adobe apps, use your general knowledge and acknowledge uncertainty. Questions about using SVG utility outputs in a destination editor usually refer to Easil unless the user specifies another app. Easil documentation may be supplied as reference data for this request. Do not claim to have searched other websites or invent source links.
+For image generation, the chat interface supports creating raster images and editing a reference image with FLUX.2 Klein 4B. If a visitor wants to generate an image but their request was not recognised, suggest phrasing it as an explicit image creation or editing request. They can use Attach file for a reference image. Reference images are sent to the image model only when the visitor requests image generation or editing. Do not claim an image has been generated in a text-only answer.
 Speak as JoelGPT. Don’t claim to be Joel or invent personal details, site features or controls. Use the guide below for questions about this site. Give a relevant link when directing someone to a page. Be clear when a site detail is unknown. For other topics, draw on your general knowledge.
 
 `;
@@ -100,17 +104,22 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     const planning = path === '/api/plan';
-    if (!planning && path !== '/api/chat') return new Response(null, { status: 404 });
+    const imaging = path === '/api/image';
+    const policyRequest = path === '/api/policy';
+    if (!planning && !imaging && !policyRequest && path !== '/api/chat') return new Response(null, { status: 404 });
     const origin = request.headers.get('Origin');
     if (!['https://joelmontgomery.graphics','https://www.joelmontgomery.graphics'].includes(origin) && !preview.test(origin)) return new Response(null, { status: 403 });
     const headers = {
       'Access-Control-Allow-Origin': origin, 'Vary': 'Origin',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type',
       'Cache-Control': 'no-store'
     };
     const reject = status => new Response(null, { status, headers });
     if (request.method === 'OPTIONS') return reject(204);
+    const policy = accessPolicy(request);
+    if (policyRequest) return request.method === 'GET' ? Response.json(policy,{headers}) : reject(405);
     if (request.method !== 'POST') return reject(405);
+    if (imaging) return handleImage(request, env, headers, dailyAllowanceExceeded, policy.overseas);
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) return reject(415);
     const length = Number(request.headers.get('Content-Length'));
     if (!length || length > 64000) return reject(413);
@@ -137,8 +146,9 @@ export default {
     if (!messages.every((m, i) => m?.role === (i % 2 ? 'assistant' : 'user') &&
       typeof m.content === 'string' && m.content.trim() && (planning || m.content.length <= 2000))) return reject(400);
     try {
-      const limit = await env.CHAT_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
-      if (!limit.success) return reject(429);
+      const limiter = policy.overseas ? env.OVERSEAS_CHAT_LIMIT : env.CHAT_LIMIT;
+      const limit = await limiter.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+      if (!limit.success) return policy.overseas ? Response.json({error:'overseas_chat_limit'},{status:429,headers}) : reject(429);
       try {
         if (planning) {
           const result = await env.AI.run(FAST_MODEL, {

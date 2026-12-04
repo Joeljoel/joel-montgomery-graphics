@@ -55,6 +55,17 @@ test('submitted attachments clear immediately but remain available for local fol
     assert.equal(selected.pending,false);
     assert.equal(attachedFile(),null);
 
+    // Raster references share the same composer, with no conversion dropdown.
+    const raster = new File(['image'], 'reference.png', {type:'image/png'});
+    await restoreAttachment({file:raster,action:'',sheet:''});
+    assert.equal(attachedFile(),raster);
+    assert.equal(get('file-options').hidden,true);
+    assert.equal(get('detach').hidden,false);
+    const reference = takeAttachment();
+    assert.equal(reference.file,raster);
+    assert.equal(attachedFile(),null);
+    assert.deepEqual(attachmentChoices(reference),[]);
+
     // A failed file operation does not repopulate the composer; its snapshot can be retained for retry.
     const bad = new File(['Barcode\n"unclosed'], 'bad.csv', {type:'text/csv'});
     await restoreAttachment({file:bad,action:'barcode',sheet:''});

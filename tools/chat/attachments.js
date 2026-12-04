@@ -1,4 +1,5 @@
 import { formats, labels, localPlan, normalisePlan } from './file-actions.mjs';
+import { isRasterImage } from './images.mjs';
 
 const byId = id => document.getElementById(id);
 const input = byId('attachment');
@@ -35,8 +36,16 @@ async function attach(selected) {
   status.textContent = '';
   extension = selected.name.split('.').pop().toLowerCase();
   const allowed = formats[extension];
+  if (isRasterImage(selected)) {
+    if (selected.size > 20*1024*1024) { status.textContent = 'Choose an image under 20 MB.'; return; }
+    file = selected;
+    byId('prompt').required = false;
+    byId('attachment-name').textContent = file.name;
+    byId('detach').hidden = false;
+    return;
+  }
   if (!Array.isArray(allowed)) {
-    status.textContent = 'Choose a PDF, SVG, CSV, TSV, TXT, XLSX or HTML file.';
+    status.textContent = 'Choose a PDF, SVG, CSV, TSV, TXT, XLSX, HTML, JPG, PNG or WebP file.';
     return;
   }
   file = selected;

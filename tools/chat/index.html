@@ -6,7 +6,7 @@
   <title>JoelGPT</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" sizes="50x50" href="../assets/utilities-favicon.png">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="script.js"></script>
@@ -61,13 +61,14 @@
 
     <section class="card" aria-labelledby="title">
       <header><h1 id="title">JoelGPT</h1><button id="reset" type="button" hidden>New chat</button></header>
+      <p id="region-note" hidden></p>
       <div id="messages" role="log" aria-label="Conversation"></div>
       <div id="file-choices" aria-label="Choose a utility"></div>
       <form id="composer">
         <label for="prompt">Message</label>
         <textarea id="prompt" rows="3" maxlength="2000" placeholder="Ask a question…" required></textarea>
         <div class="attachment-row">
-          <input id="attachment" type="file" accept=".pdf,.svg,.csv,.tsv,.txt,.xlsx,.html,.htm" hidden>
+          <input id="attachment" type="file" accept=".pdf,.svg,.csv,.tsv,.txt,.xlsx,.html,.htm,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden>
           <span id="attachment-name"></span>
           <button type="button" id="detach" hidden>Remove</button>
         </div>

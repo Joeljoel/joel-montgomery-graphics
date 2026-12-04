@@ -3,6 +3,7 @@ import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lo
 import { readChatReply } from './reply-format.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import { previewResponse } from './preview-tests.mjs';
+import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, fetchAccessPolicy, overseasImageNote } from './images.mjs';
 
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
@@ -11,10 +12,21 @@ const log = document.querySelector('#messages');
 const status = document.querySelector('#status');
 const reset = document.querySelector('#reset');
 const send = document.querySelector('#send');
+const imageURLs = new Set();
 const live = ['joelmontgomery.graphics', 'www.joelmontgomery.graphics'].includes(location.hostname);
+const regionNote=document.querySelector('#region-note');
+let overseas=false, policyPromise=null, previewReservations=0;
+function showRegion(value){overseas=value;regionNote.hidden=!value;regionNote.textContent=value?overseasImageNote:'';}
+function accessPolicy(){
+  if(!live)return Promise.resolve({overseas,defaultModel:overseas?'schnell':'klein-4b'});
+  if(!policyPromise)policyPromise=fetchAccessPolicy(endpoint).then(result=>{showRegion(result.overseas);return result;}).catch(error=>{policyPromise=null;throw error;});
+  return policyPromise;
+}
+if(live)accessPolicy().catch(()=>{});
+function reservePreview(){if(overseas&&previewReservations>=4)throw Error('Image generation limit reached. Try again later.');if(overseas)previewReservations++;}
 const root = {};
 const forks = new Map();
-let active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null};
+let active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null, imageVariants:new Map()};
 
 function forkAt(i, draft = '', attachment = null) {
   const turns = active.turns.slice(0, i);
@@ -25,7 +37,7 @@ function forkAt(i, draft = '', attachment = null) {
     if (active.choices.has(ancestor)) choices.set(ancestor, active.choices.get(ancestor));
   }
   choices.set(point, options.length);
-  const branch = {turns, choices, draft, attachment, pendingFile: turns.at(-1)?.pendingFile ?? null};
+  const branch = {turns, choices, draft, attachment, pendingFile: turns.at(-1)?.pendingFile ?? null, imageVariants:new Map(turns.filter(turn=>active.imageVariants.has(turn)).map(turn=>[turn,active.imageVariants.get(turn)]))};
   options.push(branch);
   forks.set(point, options);
   return branch;
@@ -118,6 +130,7 @@ function addTurnActions(user, assistant, turn, i) {
 function renderTurn(turn, i) {
   const user = appendMessage('user', turn.display);
   const assistant = appendMessage('assistant', turn.reply);
+  if (turn.image) renderImage(assistant.querySelector('.message-body'),turn);
   addTurnActions(user, assistant, turn, i);
 }
 
@@ -141,14 +154,45 @@ function appendMessage(role, content) {
 
 reset.onclick = () => {
   clearAttachment();
+  for (const url of imageURLs) URL.revokeObjectURL(url);
+  imageURLs.clear();
   forks.clear();
-  active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null};
+  active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null, imageVariants:new Map()};
   log.replaceChildren();
   status.textContent = '';
   reset.hidden = true;
   showFileChoices();
   prompt.focus();
 };
+
+function renderImage(parent,turn) {
+  const image=active.imageVariants.get(turn)||turn.image;
+  appendGeneratedImage(parent,image,{
+    canRegenerate:()=>!send.disabled,
+    regenerate:async(model,confirmed)=>{
+      if(send.disabled)throw Error('Finish the current request first.');
+      const branch=active;
+      send.disabled=reset.disabled=true;lockAttachment(true);log.classList.add('waiting');
+      try {
+        const policy=await accessPolicy();
+        const reference=image.reference;
+        if(policy.overseas&&(model!=='schnell'||reference))throw Error(overseasImageNote);
+        const encoded=live&&reference?await prepareReference(reference):undefined;
+        if(!live)reservePreview();
+        const blob=live?await requestImage(endpoint,image.prompt,image.size,encoded,model,confirmed):await previewImage(model);
+        const url=URL.createObjectURL(blob);imageURLs.add(url);
+        const nextImage={...image,blob,url,model,overseas:policy.overseas};
+        branch.imageVariants.set(turn,nextImage);
+        parent.querySelector('.generated-image')?.remove();
+        renderImage(parent,turn);
+        if(!document.querySelector('.image-lightbox[open]'))parent.querySelector('.regenerate-main')?.focus({preventScroll:true});
+        return nextImage;
+      }finally{
+        log.classList.remove('waiting');lockAttachment(false);send.disabled=reset.disabled=false;
+      }
+    }
+  });
+}
 
 async function getReply(messages) {
   if (!live) {
@@ -216,6 +260,14 @@ form.onsubmit = async event => {
   selectedAction = '';
   const priorPending = active.pendingFile;
   const task = attachment ? {attachment, instruction:content} : priorPending;
+  const lastTurn=active.turns.at(-1);
+  const lastImage = active.imageVariants.get(lastTurn) || lastTurn?.image;
+  const demo = !live && /^initiate test (12|13)$/i.test(content);
+  if(demo){showRegion(/13$/i.test(content));previewReservations=0;}
+  const rasterTask = isRasterImage(task?.attachment.file);
+  const explicitNew = /\b(?:from scratch|without (?:the|this|a) reference|ignore (?:the|this) (?:image|reference))\b/i.test(content);
+  const referenceFile = rasterTask && !explicitNew ? task.attachment.file : null;
+  const imaging = (!attachment || rasterTask) && !chosen && (demo || imageIntent(content,{hasReference:!!referenceFile,previousImage:!!lastImage}));
   const previous = active.turns.filter(turn => !turn.fileTurn).slice(-3);
   const messages = previous.flatMap(turn => [
     {role:'user', content:turn.draft.trim()}, {role:'assistant', content:turn.reply.slice(0, 2000)}
@@ -233,17 +285,47 @@ form.onsubmit = async event => {
   const indicatorTimer = setTimeout(() => {
     pending = document.createElement('p');
     pending.className = 'assistant pending';
-    pending.textContent = task && (attachment || chosen || !ordinaryQuestion(content)) ? 'Processing file…' : 'Thinking…';
+    pending.textContent = imaging ? 'Generating image…' : task && (attachment || chosen || !ordinaryQuestion(content)) ? 'Processing file…' : 'Thinking…';
     log.append(pending);
     log.scrollTop = log.scrollHeight;
   }, 220);
   try {
-    let reply, fileTurn = false;
+    let reply, image, fileTurn = false;
     let nextPending = priorPending;
-    if (!attachment && task && cancelFile(content)) {
+    if (imaging) {
+      try {
+        const editing = !referenceFile && lastImage && isImageEdit(content);
+        const size = demo || !live ? '1024x1024' : imageSize(content, editing ? lastImage.size : undefined);
+        const policy=await accessPolicy();
+        const reference = referenceFile || (editing && lastImage.blob) || null;
+        if(policy.overseas&&reference)throw Error(overseasImageNote+' Reference-image editing is not available.');
+        const model=policy.defaultModel;
+        const encoded = live && reference ? await prepareReference(reference) : undefined;
+        if(!live)reservePreview();
+        const blob = live ? await requestImage(endpoint,content,size,encoded,model) : await previewImage(model);
+        const url = URL.createObjectURL(blob); imageURLs.add(url);
+        image = {blob,url,size,sample:!live,model,overseas:policy.overseas,prompt:demo?'a beaver building a dam':content,reference};
+        reply = live ? 'Here’s your generated image.' : 'Preview: a published sample, not a new generation.';
+        if (rasterTask) nextPending = null;
+      } catch (error) {
+        if (!rasterTask) throw error;
+        nextPending = task;
+        reply = (error.message || 'Could not generate an image.') + '\nYour reference is still available. Try your image request again or cancel the file task.';
+        fileTurn = true;
+      }
+    } else if (!attachment && task && cancelFile(content)) {
       reply = 'File task cancelled.';
       nextPending = null;
       fileTurn = true;
+    } else if (rasterTask) {
+      if (attachment) {
+        nextPending = task;
+        reply = 'What would you like me to create or change using this image?';
+        fileTurn = true;
+      } else if (!ordinaryQuestion(content) && /\b(?:image|photo|picture|reference|describe|analyse|analyze)\b/i.test(content)) {
+        reply = 'I can generate or edit images using your reference. Image analysis is not currently supported.';
+        fileTurn = true;
+      }
     } else if (task && (attachment || chosen || !ordinaryQuestion(content))) {
       const instruction = attachment ? content : [task.instruction, content].filter(Boolean).join('\n');
       try {
@@ -265,8 +347,9 @@ form.onsubmit = async event => {
     if (reply == null) reply = await getReply(messages);
     const assistant = appendMessage('assistant', reply);
     active.pendingFile = nextPending;
-    const turn = {draft, display, reply, attachment, fileTurn, pendingFile:nextPending};
+    const turn = {draft, display, reply, attachment, fileTurn: fileTurn || (rasterTask && !!attachment), image, pendingFile:nextPending};
     active.turns.push(turn);
+    if(image)renderImage(assistant.querySelector('.message-body'),turn);
     showFileChoices();
     addTurnActions(outgoing, assistant, turn, active.turns.length - 1);
     reset.hidden = false;
