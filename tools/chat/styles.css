@@ -151,7 +151,7 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 }
 @media (prefers-reduced-motion:no-preference) { #messages .image-overlay-controls { transition:opacity 120ms ease; } }
 #messages .generated-image figcaption { font-size:.8em; color:var(--utility-muted,#656b73); margin-top:6px; }
-.image-lightbox { box-sizing:border-box; max-width:96vw; max-height:94dvh; padding:12px; border:1px solid var(--utility-line,#d5d9df); border-radius:12px; background:var(--utility-surface,#fff); color:var(--utility-text,#25282c); overflow:auto; }
+.image-lightbox { color-scheme:dark; box-sizing:border-box; max-width:96vw; max-height:94dvh; padding:12px; border:1px solid #46505d; border-radius:12px; background:#191d23; color:#f1f4f8; overflow:auto; }
 .image-lightbox::backdrop { background:#000b; }
 .image-lightbox-controls { display:flex; justify-content:flex-end; gap:8px; margin:0 0 10px; }
 .image-lightbox img { display:block; max-width:calc(96vw - 28px); max-height:calc(94dvh - 85px); width:auto; height:auto; object-fit:contain; margin:auto; border-radius:8px; }
