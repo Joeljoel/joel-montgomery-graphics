@@ -3,7 +3,7 @@ import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lo
 import { readChatReply } from './reply-format.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import { previewResponse } from './preview-tests.mjs';
-import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage } from './images.mjs';
+import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, fetchAccessPolicy, overseasImageNote } from './images.mjs';
 
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
@@ -14,6 +14,16 @@ const reset = document.querySelector('#reset');
 const send = document.querySelector('#send');
 const imageURLs = new Set();
 const live = ['joelmontgomery.graphics', 'www.joelmontgomery.graphics'].includes(location.hostname);
+const regionNote=document.querySelector('#region-note');
+let overseas=false, policyPromise=null, previewReservations=0;
+function showRegion(value){overseas=value;regionNote.hidden=!value;regionNote.textContent=value?overseasImageNote:'';}
+function accessPolicy(){
+  if(!live)return Promise.resolve({overseas,defaultModel:overseas?'schnell':'klein-4b'});
+  if(!policyPromise)policyPromise=fetchAccessPolicy(endpoint).then(result=>{showRegion(result.overseas);return result;}).catch(error=>{policyPromise=null;throw error;});
+  return policyPromise;
+}
+if(live)accessPolicy().catch(()=>{});
+function reservePreview(){if(overseas&&previewReservations>=4)throw Error('Overseas image generation limit reached (4 per hour). Try again later.');if(overseas)previewReservations++;}
 const root = {};
 const forks = new Map();
 let active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null, imageVariants:new Map()};
@@ -164,11 +174,14 @@ function renderImage(parent,turn) {
       const branch=active;
       send.disabled=reset.disabled=true;lockAttachment(true);log.classList.add('waiting');
       try {
+        const policy=await accessPolicy();
         const reference=image.reference;
+        if(policy.overseas&&(model!=='schnell'||reference))throw Error(overseasImageNote);
         const encoded=live&&reference?await prepareReference(reference):undefined;
+        if(!live)reservePreview();
         const blob=live?await requestImage(endpoint,image.prompt,image.size,encoded,model,confirmed):await previewImage(model);
         const url=URL.createObjectURL(blob);imageURLs.add(url);
-        const nextImage={...image,blob,url,model};
+        const nextImage={...image,blob,url,model,overseas:policy.overseas};
         branch.imageVariants.set(turn,nextImage);
         parent.querySelector('.generated-image')?.remove();
         renderImage(parent,turn);
@@ -249,7 +262,8 @@ form.onsubmit = async event => {
   const task = attachment ? {attachment, instruction:content} : priorPending;
   const lastTurn=active.turns.at(-1);
   const lastImage = active.imageVariants.get(lastTurn) || lastTurn?.image;
-  const demo = !live && /^(?:initiate test 12)$/i.test(content);
+  const demo = !live && /^initiate test (12|13)$/i.test(content);
+  if(demo){showRegion(/13$/i.test(content));previewReservations=0;}
   const rasterTask = isRasterImage(task?.attachment.file);
   const explicitNew = /\b(?:from scratch|without (?:the|this|a) reference|ignore (?:the|this) (?:image|reference))\b/i.test(content);
   const referenceFile = rasterTask && !explicitNew ? task.attachment.file : null;
@@ -282,12 +296,16 @@ form.onsubmit = async event => {
       try {
         const editing = !referenceFile && lastImage && isImageEdit(content);
         const size = demo || !live ? '1024x1024' : imageSize(content, editing ? lastImage.size : undefined);
+        const policy=await accessPolicy();
         const reference = referenceFile || (editing && lastImage.blob) || null;
+        if(policy.overseas&&reference)throw Error(overseasImageNote+' Reference-image editing is not available.');
+        const model=policy.defaultModel;
         const encoded = live && reference ? await prepareReference(reference) : undefined;
-        const blob = live ? await requestImage(endpoint,content,size,encoded) : await previewImage();
+        if(!live)reservePreview();
+        const blob = live ? await requestImage(endpoint,content,size,encoded,model) : await previewImage(model);
         const url = URL.createObjectURL(blob); imageURLs.add(url);
-        image = {blob,url,size,sample:!live,model:'klein-4b',prompt:demo?'a beaver building a dam':content,reference};
-        reply = live ? 'Here’s your generated image.' : 'Preview: a beaver building a dam. This is a published sample, not a new generation.';
+        image = {blob,url,size,sample:!live,model,overseas:policy.overseas,prompt:demo?'a beaver building a dam':content,reference};
+        reply = live ? 'Here’s your generated image.' : 'Preview: a published sample, not a new generation.';
         if (rasterTask) nextPending = null;
       } catch (error) {
         if (!rasterTask) throw error;

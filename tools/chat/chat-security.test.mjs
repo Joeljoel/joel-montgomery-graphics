@@ -11,7 +11,7 @@ function call(run, {planning = false, limit = true, messages = [{role:'user',con
     method:'POST', headers:{Origin:origin,'Content-Type':'application/json','Content-Length':String(body.length)}, body
   });
   Object.defineProperty(request,'cf',{value:country === null ? undefined : {country}});
-  return worker.fetch(request, {CHAT_LIMIT:{limit:async () => ({success:limit})}, AI:{run}});
+  return worker.fetch(request, {CHAT_LIMIT:{limit:async () => ({success:limit})}, OVERSEAS_CHAT_LIMIT:{limit:async () => ({success:limit})}, AI:{run}});
 }
 
 test('daily AI quota, short rate limit and temporary AI failures stay distinct', async () => {
@@ -80,14 +80,28 @@ test('familiar style adds a tentative identity question without replacing the an
   assert.deepEqual(await plan.json(),{action:'inspect'});
 });
 
-test('all AI endpoints block non-Australian or unknown IP country before any AI or rate limit call',async()=>{
+test('overseas and unknown countries can chat with a lower rate limit',async()=>{
   for(const country of ['NZ','US','GB','XX',null]){
-    for(const options of [{},{planning:true},{imaging:true}]){
-      const response=await call(async()=>assert.fail('AI must not run'),{...options,country});
-      assert.equal(response.status,403);
-      assert.equal(response.headers.get('Access-Control-Allow-Origin'),origin);
-      assert.deepEqual(await response.clone().json(),{error:'region_unavailable'});
-      assert.equal(await chatErrorMessage(response),'JoelGPT is not available in your region');
-    }
+    const response=await call(async()=>({output_text:'Hello'}),{country});
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).reply,'Hello');
+    const blocked=await call(async()=>assert.fail('AI must not run'),{country,limit:false});
+    assert.equal(blocked.status,429);
+    assert.equal(await chatErrorMessage(blocked),'Overseas message limit reached (5 per minute). Try again in a minute.');
+    const image=await call(async()=>assert.fail('AI must not run'),{country,imaging:true});
+    // No quota binding in this mock: fail closed, never invoke AI.
+    assert.equal(image.status,503);
+  }
+});
+test('policy endpoint returns country-derived capabilities without using AI',async()=>{
+  for(const country of ['AU','US',null]){
+    const request=new Request('https://jm-chat.example/api/policy',{headers:{Origin:origin,'CF-IPCountry':'AU'}});
+    Object.defineProperty(request,'cf',{value:country===null?undefined:{country}});
+    const response=await worker.fetch(request,{});
+    assert.equal(response.status,200);
+    const policy=await response.json();
+    assert.equal(policy.overseas,country!=='AU');
+    assert.equal(policy.defaultModel,country==='AU'?'klein-4b':'schnell');
+    assert.equal(policy.chatPerMinute,country==='AU'?20:5);
   }
 });

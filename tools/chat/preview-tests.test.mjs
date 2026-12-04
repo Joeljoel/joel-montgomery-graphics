@@ -10,7 +10,7 @@ test('preview test messages are disabled on production and unrelated hosts', () 
   for (const hostname of ['joelmontgomery.graphics','www.joelmontgomery.graphics',
     'joel-montgomery-graphics.joelmontgomery11.workers.dev','example.com',
     host + '.example.com']) {
-    for (let n=1;n<=13;n++) assert.equal(previewResponse(hostname, 'initiate test '+String(n).padStart(2,'0')),null);
+    for (let n=1;n<=14;n++) assert.equal(previewResponse(hostname, 'initiate test '+String(n).padStart(2,'0')),null);
   }
   for (const text of ['initiate test 00','initiate test 12','please initiate test 01','initiate test 01 now','hello'])
     assert.equal(previewResponse(host,text),null);
@@ -19,7 +19,7 @@ test('preview test messages are disabled on production and unrelated hosts', () 
 });
 
 test('preview fixtures exercise the production chat response reader', async () => {
-  await assert.rejects(readChatReply(run('13')), /^Error: JoelGPT is not available in your region$/);
+  await assert.rejects(readChatReply(run('14')), /Overseas message limit reached/);
   await assert.rejects(readChatReply(run('01')), /daily AI usage limit.*10 am AEST.*File conversions/);
   await assert.rejects(readChatReply(run('02')), /Message limit reached/);
   await assert.rejects(readChatReply(run('03')), /Chat is unavailable/);

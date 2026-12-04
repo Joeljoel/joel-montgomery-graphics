@@ -22,6 +22,43 @@
         "limit": 3,
         "period": 60
       }
+    },
+    {
+      "name": "OVERSEAS_CHAT_LIMIT",
+      "namespace_id": "4164",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
     }
-  ]
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "OVERSEAS_IMAGE_QUOTA",
+        "class_name": "OverseasImageQuota"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "OverseasImageQuota"
+      ]
+    }
+  ],
+  "previews": {
+    "ai": {
+      "binding": "AI"
+    },
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "OVERSEAS_IMAGE_QUOTA",
+          "class_name": "OverseasImageQuota"
+        }
+      ]
+    }
+  }
 }

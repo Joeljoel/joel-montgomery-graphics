@@ -4,10 +4,10 @@ const previewHost = /^[a-z0-9-]+-joel-montgomery-graphics\.joelmontgomery11\.wor
 
 export function previewResponse(hostname, message) {
   if (!previewHost.test(hostname) && !['localhost','127.0.0.1','[::1]'].includes(hostname)) return null;
-  const command = /^initiate test (0[1-9]|1[013])$/i.exec(message?.trim() || '');
+  const command = /^initiate test (0[1-9]|1[014])$/i.exec(message?.trim() || '');
   if (!command) return null;
   switch (command[1]) {
-    case '13': return Response.json({error:'region_unavailable'}, {status:403});
+    case '14': return Response.json({error:'overseas_chat_limit'}, {status:429});
     case '01': return Response.json({error:'daily_ai_limit'}, {status:429});
     case '02': return new Response(null, {status:429});
     case '03': return new Response(null, {status:503});

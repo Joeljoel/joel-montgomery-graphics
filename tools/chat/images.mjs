@@ -41,7 +41,8 @@ export function generatedBlob(image) {
   return new Blob([bytes],{type:image.mime});
 }
 export function imageError(status,body) {
-  if(status===403&&body?.error==='region_unavailable')return 'JoelGPT is not available in your region';
+  if(body?.error==='overseas_image_model')return overseasImageNote;
+  if(body?.error==='overseas_image_limit')return 'Overseas image generation limit reached (4 per hour). Try again later.';
   if(body?.error==='daily_ai_limit')return 'JoelGPT has reached its daily AI usage limit. Try again after 10 am AEST (Queensland time). File conversions are still available.';
   if(status===429)return 'Image generation limit reached. Try again in a minute.';
   if(body?.error==='image_rejected')return 'The image provider rejected this request.';
@@ -69,7 +70,15 @@ const samples = Object.freeze({
   'klein-9b':{url:'https://raw.githubusercontent.com/VincentGourbin/flux-2-swift-mlx/c67e1e811187f50469aa8763d1406c51585b63c5/docs/examples/flux2-klein-9b/klein_9b/beaver_1024.png',source:'https://github.com/VincentGourbin/flux-2-swift-mlx/blob/c67e1e811187f50469aa8763d1406c51585b63c5/docs/examples/flux2-klein-9b/README.md',description:'a beaver building a dam · local MLX run'},
   schnell:{url:'https://raw.githubusercontent.com/comfyanonymous/ComfyUI_examples/f9431bb000ce792094ff345446e22cac1ea6cef3/flux/flux_schnell_example.png',source:'https://comfyanonymous.github.io/ComfyUI_examples/flux/#flux-schnell',description:'surreal still life · ComfyUI example (different prompt)'}
 });
-export function availableImageModels(reference) { return imageModels.map(model=>({...model,disabled:model.key==='schnell' && !!reference})); }
+export const overseasImageNote='Overseas visitors can only use FLUX.1 Schnell, the cheapest image generation model. Limited to 4 image generations per hour.';
+export function availableImageModels(reference,overseas=false) { return imageModels.map(model=>({...model,disabled:(overseas&&model.key!=='schnell')||(model.key==='schnell'&&!!reference),regional:overseas&&model.key!=='schnell'})); }
+export async function fetchAccessPolicy(endpoint) {
+  const response=await fetch(endpoint.replace('/api/chat','/api/policy'),{signal:AbortSignal.timeout(8000),cache:'no-store'});
+  if(!response.ok)throw Error('Could not check image generation availability. Try again.');
+  const data=await response.json();
+  if(typeof data?.overseas!=='boolean'||data.defaultModel!==(data.overseas?'schnell':'klein-4b'))throw Error('Could not check image generation availability. Try again.');
+  return data;
+}
 export async function previewImage(model='klein-4b') {
   const sample=samples[model]; if(!sample)throw Error('Unknown image model.');
   const response=await fetch(sample.url,{signal:AbortSignal.timeout(15000),credentials:'omit'});
@@ -177,13 +186,13 @@ function regenerateControl(doc,image,regenerate,canRegenerate) {
     toggle.setAttribute('aria-label','Choose regeneration model');toggle.setAttribute('aria-expanded',String(open));toggle.innerHTML='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 5 5 5-5"/></svg>';
     group.append(main,toggle);
     if(open){
-      for(const choice of availableImageModels(image.reference)){
+      for(const choice of availableImageModels(image.reference,image.overseas)){
         const row=button('',()=>{selected=choice.key;open=false;render(true);},'regenerate-option');
         row.disabled=choice.disabled;row.setAttribute('aria-pressed',String(selected===choice.key));
         const title=doc.createElement('span');title.className='regenerate-option-title';title.textContent=choice.name;
         if(selected===choice.key){const tick=doc.createElement('span');tick.className='regenerate-tick';tick.innerHTML='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none"><polyline stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="16 6 8.34519253 13.9252336 5 10.9626168"/></svg>';tick.setAttribute('aria-hidden','true');title.append(tick);}
         row.append(title);
-        const note=choice.disabled?'Text-to-image only; references are not supported.':choice.warning || (choice.key==='schnell'&&image.size!=='1024x1024'?'Uses the model’s default aspect ratio.':'');
+        const note=choice.regional?'Not available in your region.':choice.disabled?'Text-to-image only; references are not supported.':choice.warning || (choice.key==='schnell'&&image.size!=='1024x1024'?'Uses the model’s default aspect ratio.':'');
         if(note){const sub=doc.createElement('small');sub.textContent=note;row.append(sub);}
         menu.append(row);
       }

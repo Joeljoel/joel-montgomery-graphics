@@ -61,7 +61,7 @@ const { chromium } = require('playwright');
     });
     await page.goto('http://localhost:8765/tools/shape-mask/');
     const links = page.locator('.utilities-menu a');
-    assert.equal(await links.count(), 9);
+    assert.equal(await links.count(), 10);
     assert.equal(await page.locator('.utilities-menu a[href*="basketball"]').count(), 0);
     assert.equal(await page.locator('.utilities-menu a[aria-current="page"]').count(), 1);
     assert.equal(await page.locator('.utilities-menu a[aria-current="page"] .utilities-name').innerText(), 'Shape Mask Converter');
@@ -109,7 +109,7 @@ const { chromium } = require('playwright');
     assert.equal(await page.evaluate(() =>
       getComputedStyle(document.querySelector('.utilities-sidebar')).viewTransitionName
     ), 'none');
-    assert.equal(await page.locator('.utilities-menu img').count(), 9);
+    assert.equal(await page.locator('.utilities-menu img').count(), 10);
     const indicatorStack = await page.evaluate(() => {
       const menu = document.querySelector('.utilities-menu');
       const indicator = menu.querySelector('.utilities-active-indicator');
@@ -146,7 +146,7 @@ const { chromium } = require('playwright');
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.locator('.utilities-overview').click();
     await page.waitForURL('**/tools/');
-    assert.equal(await page.locator('main.utilities-overview-card > nav > a').count(), 9);
+    assert.equal(await page.locator('main.utilities-overview-card > nav > a').count(), 10);
     assert.equal(await page.evaluate(() =>
       document.querySelector('.utilities-sidebar') === window.__sidebarIdentity &&
       document.querySelector('main.utilities-host') === window.__mainIdentity
@@ -178,7 +178,7 @@ const { chromium } = require('playwright');
     const sidebarNames = await page.locator('.utilities-menu > a').evaluateAll(
       links => links.map(link => getComputedStyle(link).viewTransitionName)
     );
-    assert.equal(new Set(sidebarNames).size, 9);
+    assert.equal(new Set(sidebarNames).size, 10);
     assert.ok(sidebarNames.every(name => name.startsWith('utilities-tile-')));
     assert.equal(await page.locator('.utilities-frame-slot').count(), 0,
       'Returning to the original tool should reuse its original card');

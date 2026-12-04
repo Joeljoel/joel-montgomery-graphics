@@ -2,6 +2,8 @@ import { chooseRoute, generateReply, FAST_MODEL } from './models.mjs';
 import { retrieveSupport, supportContext, groundSupportLinks } from './easil-support.mjs';
 import { addIdentityQuestion } from './identity.mjs';
 import { handleImage } from './images.mjs';
+import { accessPolicy } from './region.mjs';
+export { OverseasImageQuota } from './region.mjs';
 
 const preview = /^https:\/\/[a-z0-9-]+-joel-montgomery-graphics\.joelmontgomery11\.workers\.dev$/;
 
@@ -103,19 +105,21 @@ export default {
     const path = new URL(request.url).pathname;
     const planning = path === '/api/plan';
     const imaging = path === '/api/image';
-    if (!planning && !imaging && path !== '/api/chat') return new Response(null, { status: 404 });
+    const policyRequest = path === '/api/policy';
+    if (!planning && !imaging && !policyRequest && path !== '/api/chat') return new Response(null, { status: 404 });
     const origin = request.headers.get('Origin');
     if (!['https://joelmontgomery.graphics','https://www.joelmontgomery.graphics'].includes(origin) && !preview.test(origin)) return new Response(null, { status: 403 });
     const headers = {
       'Access-Control-Allow-Origin': origin, 'Vary': 'Origin',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type',
       'Cache-Control': 'no-store'
     };
     const reject = status => new Response(null, { status, headers });
     if (request.method === 'OPTIONS') return reject(204);
+    const policy = accessPolicy(request);
+    if (policyRequest) return request.method === 'GET' ? Response.json(policy,{headers}) : reject(405);
     if (request.method !== 'POST') return reject(405);
-    if (request.cf?.country !== 'AU') return Response.json({error:'region_unavailable'}, {status:403,headers});
-    if (imaging) return handleImage(request, env, headers, dailyAllowanceExceeded);
+    if (imaging) return handleImage(request, env, headers, dailyAllowanceExceeded, policy.overseas);
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) return reject(415);
     const length = Number(request.headers.get('Content-Length'));
     if (!length || length > 64000) return reject(413);
@@ -142,8 +146,9 @@ export default {
     if (!messages.every((m, i) => m?.role === (i % 2 ? 'assistant' : 'user') &&
       typeof m.content === 'string' && m.content.trim() && (planning || m.content.length <= 2000))) return reject(400);
     try {
-      const limit = await env.CHAT_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
-      if (!limit.success) return reject(429);
+      const limiter = policy.overseas ? env.OVERSEAS_CHAT_LIMIT : env.CHAT_LIMIT;
+      const limit = await limiter.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+      if (!limit.success) return policy.overseas ? Response.json({error:'overseas_chat_limit'},{status:429,headers}) : reject(429);
       try {
         if (planning) {
           const result = await env.AI.run(FAST_MODEL, {

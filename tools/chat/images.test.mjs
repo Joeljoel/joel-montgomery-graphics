@@ -71,6 +71,8 @@ test('regeneration sends the correct request for each selected model',async()=>{
   assert.equal(form.get('prompt'),basic.prompt);assert.equal(form.get('width'),'1024');assert.equal(form.get('input_image_0').type,'image/png');
 });
 
-test('image region errors use the same wording as chat',()=>{
-  assert.equal(imageError(403,{error:'region_unavailable'}),'JoelGPT is not available in your region');
+test('overseas model and hourly quota errors are distinct',()=>{
+  assert.match(imageError(403,{error:'overseas_image_model'}),/FLUX.1 Schnell/);
+  assert.match(imageError(429,{error:'overseas_image_limit'}),/4 per hour/);
+  assert.equal(availableImageModels(null,true).filter(m=>!m.disabled).map(m=>m.key).join(','),'schnell');
 });

@@ -1,3 +1,4 @@
+import { reserveOverseasImage } from './region.mjs';
 export const IMAGE_MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
 export const IMAGE_MODELS = Object.freeze({'klein-4b':IMAGE_MODEL,'klein-9b':'@cf/black-forest-labs/flux-2-klein-9b',schnell:'@cf/black-forest-labs/flux-1-schnell'});
 const sizes = new Set(['1024x1024','1536x1024','1024x1536','1024x576','576x1024']);
@@ -49,16 +50,25 @@ async function readBody(request) {
     return JSON.parse(text+decoder.decode());
   }finally{reader.releaseLock();}
 }
-export async function handleImage(request,env,headers,isQuota) {
+export async function handleImage(request,env,headers,isQuota,overseas=false) {
   const json=(body,status)=>Response.json(body,{status,headers});
   if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'invalid_image_request'},415);
   let input;
-  try{input=imageInput(await readBody(request));}
+  try{
+    const body=await readBody(request);
+    if(overseas && ((body?.model!=null && body.model!=='schnell') || body?.reference!=null))return json({error:'overseas_image_model'},403);
+    input=imageInput(overseas&&body&&typeof body==='object'?{...body,model:'schnell'}:body);
+  }
   catch(error){return json({error:'invalid_image_request'},error instanceof RangeError?413:400);}
   if(!input)return json({error:'invalid_image_request'},400);
   try {
-    const limit=await env.IMAGE_LIMIT.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'});
-    if(!limit.success)return json({error:'image_rate_limit'},429);
+    if(overseas){
+      const quota=await reserveOverseasImage(request,env);
+      if(!quota.allowed)return Response.json({error:'overseas_image_limit'},{status:429,headers:{...headers,'Retry-After':String(quota.retryAfter||3600)}});
+    }else{
+      const limit=await env.IMAGE_LIMIT.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'});
+      if(!limit.success)return json({error:'image_rate_limit'},429);
+    }
     let result;
     if (input.model === 'schnell') {
       result = await env.AI.run(IMAGE_MODELS.schnell,{prompt:input.prompt,steps:4});

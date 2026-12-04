@@ -39,12 +39,9 @@ export function replyParts(content, origin) {
 }
 
 export async function chatErrorMessage(response) {
-  if (response.status === 403) {
-    const body = await response.json().catch(() => null);
-    if (body?.error === 'region_unavailable') return 'JoelGPT is not available in your region';
-  }
   if (response.status === 429) {
     const body = await response.json().catch(() => null);
+    if (body?.error === 'overseas_chat_limit') return 'Overseas message limit reached (5 per minute). Try again in a minute.';
     if (body?.error === 'daily_ai_limit')
       return 'JoelGPT has reached its daily AI usage limit. Try again after 10 am AEST (Queensland time). File conversions are still available.';
     return 'Message limit reached. Try again in a minute.';

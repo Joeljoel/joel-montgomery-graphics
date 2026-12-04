@@ -217,3 +217,6 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
   :is(#messages,.image-lightbox) .regenerate-group > span { font-size:12px; padding-left:8px; }
   :is(#messages,.image-lightbox) .regenerate-group .regenerate-yes, :is(#messages,.image-lightbox) .regenerate-group .regenerate-cancel { font-size:12px; padding-inline:5px; margin-right:3px; }
 }
+
+#region-note { margin:0 0 10px; font:400 13px/1.45 Roboto,Arial,sans-serif; color:var(--utility-muted,#656b73); }
+#region-note[hidden] { display:none; }
