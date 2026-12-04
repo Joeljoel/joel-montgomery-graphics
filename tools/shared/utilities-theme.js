@@ -55,5 +55,6 @@
     });
     applyTheme();
     document.body.append(toggle);
+    import('/tools/shared/utilities-admin.mjs').catch(() => {});
   });
 })();
