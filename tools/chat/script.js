@@ -3,7 +3,7 @@ import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lo
 import { readChatReply } from './reply-format.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import { previewResponse } from './preview-tests.mjs';
-import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, fetchAccessPolicy, overseasImageNote } from './images.mjs';
+import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, fetchAccessPolicy, overseasImageNote, imageError } from './images.mjs';
 
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
@@ -15,7 +15,7 @@ const send = document.querySelector('#send');
 const imageURLs = new Set();
 const live = ['joelmontgomery.graphics', 'www.joelmontgomery.graphics'].includes(location.hostname);
 const regionNote=document.querySelector('#region-note');
-let overseas=false, policyPromise=null, previewReservations=0;
+let overseas=false, policyPromise=null, previewReservations=0, preview9BTest=false, preview9BReservations=0;
 function showRegion(value){overseas=value;regionNote.hidden=!value;regionNote.textContent=value?overseasImageNote:'';}
 function accessPolicy(){
   if(!live)return Promise.resolve({overseas,defaultModel:overseas?'schnell':'klein-4b'});
@@ -23,7 +23,14 @@ function accessPolicy(){
   return policyPromise;
 }
 if(live)accessPolicy().catch(()=>{});
-function reservePreview(){if(overseas&&previewReservations>=4)throw Error('Image generation limit reached. Try again later.');if(overseas)previewReservations++;}
+function reservePreview(model){
+  if(overseas&&previewReservations>=4)throw Error('Image generation limit reached. Try again later.');
+  if(preview9BTest&&model==='klein-9b'){
+    if(preview9BReservations>=2)throw Error(imageError(429,{error:'klein_9b_limit'}));
+    preview9BReservations++;
+  }
+  if(overseas)previewReservations++;
+}
 const root = {};
 const forks = new Map();
 let active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null, imageVariants:new Map()};
@@ -178,7 +185,7 @@ function renderImage(parent,turn) {
         const reference=image.reference;
         if(policy.overseas&&(model!=='schnell'||reference))throw Error(overseasImageNote);
         const encoded=live&&reference?await prepareReference(reference):undefined;
-        if(!live)reservePreview();
+        if(!live)reservePreview(model);
         const blob=live?await requestImage(endpoint,image.prompt,image.size,encoded,model,confirmed):await previewImage(model);
         const url=URL.createObjectURL(blob);imageURLs.add(url);
         const nextImage={...image,blob,url,model,overseas:policy.overseas};
@@ -262,8 +269,8 @@ form.onsubmit = async event => {
   const task = attachment ? {attachment, instruction:content} : priorPending;
   const lastTurn=active.turns.at(-1);
   const lastImage = active.imageVariants.get(lastTurn) || lastTurn?.image;
-  const demo = !live && /^initiate test (12|13)$/i.test(content);
-  if(demo){showRegion(/13$/i.test(content));previewReservations=0;}
+  const demo = !live && /^initiate test (12|13|15)$/i.test(content);
+  if(demo){showRegion(/13$/i.test(content));previewReservations=0;preview9BTest=/15$/i.test(content);preview9BReservations=0;}
   const rasterTask = isRasterImage(task?.attachment.file);
   const explicitNew = /\b(?:from scratch|without (?:the|this|a) reference|ignore (?:the|this) (?:image|reference))\b/i.test(content);
   const referenceFile = rasterTask && !explicitNew ? task.attachment.file : null;
@@ -301,7 +308,7 @@ form.onsubmit = async event => {
         if(policy.overseas&&reference)throw Error(overseasImageNote+' Reference-image editing is not available.');
         const model=policy.defaultModel;
         const encoded = live && reference ? await prepareReference(reference) : undefined;
-        if(!live)reservePreview();
+        if(!live)reservePreview(model);
         const blob = live ? await requestImage(endpoint,content,size,encoded,model) : await previewImage(model);
         const url = URL.createObjectURL(blob); imageURLs.add(url);
         image = {blob,url,size,sample:!live,model,overseas:policy.overseas,prompt:demo?'a beaver building a dam':content,reference};

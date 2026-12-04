@@ -41,6 +41,7 @@ export function generatedBlob(image) {
   return new Blob([bytes],{type:image.mime});
 }
 export function imageError(status,body) {
+  if(body?.error==='klein_9b_limit')return 'Klein 9B is an expensive model and generations are limited. Switch to a cheaper model, or try again later';
   if(body?.error==='overseas_image_model')return overseasImageNote;
   if(body?.error==='overseas_image_limit')return 'Image generation limit reached. Try again later.';
   if(body?.error==='daily_ai_limit')return 'JoelGPT has reached its daily AI usage limit. Try again after 10 am AEST (Queensland time). File conversions are still available.';

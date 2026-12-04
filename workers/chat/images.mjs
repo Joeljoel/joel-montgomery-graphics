@@ -1,4 +1,4 @@
-import { reserveOverseasImage } from './region.mjs';
+import { reserveOverseasImage, reserveGlobalKlein9B } from './region.mjs';
 export const IMAGE_MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
 export const IMAGE_MODELS = Object.freeze({'klein-4b':IMAGE_MODEL,'klein-9b':'@cf/black-forest-labs/flux-2-klein-9b',schnell:'@cf/black-forest-labs/flux-1-schnell'});
 const sizes = new Set(['1024x1024','1536x1024','1024x1536','1024x576','576x1024']);
@@ -68,6 +68,10 @@ export async function handleImage(request,env,headers,isQuota,overseas=false) {
     }else{
       const limit=await env.IMAGE_LIMIT.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'});
       if(!limit.success)return json({error:'image_rate_limit'},429);
+    }
+    if(input.model==='klein-9b'){
+      const quota=await reserveGlobalKlein9B(env);
+      if(!quota.allowed)return Response.json({error:'klein_9b_limit'},{status:429,headers:{...headers,'Retry-After':String(quota.retryAfter||600)}});
     }
     let result;
     if (input.model === 'schnell') {
