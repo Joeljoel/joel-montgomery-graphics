@@ -16,7 +16,7 @@ const imageURLs = new Set();
 const live = ['joelmontgomery.graphics', 'www.joelmontgomery.graphics'].includes(location.hostname);
 const root = {};
 const forks = new Map();
-let active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null};
+let active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null, imageVariants:new Map()};
 
 function forkAt(i, draft = '', attachment = null) {
   const turns = active.turns.slice(0, i);
@@ -27,7 +27,7 @@ function forkAt(i, draft = '', attachment = null) {
     if (active.choices.has(ancestor)) choices.set(ancestor, active.choices.get(ancestor));
   }
   choices.set(point, options.length);
-  const branch = {turns, choices, draft, attachment, pendingFile: turns.at(-1)?.pendingFile ?? null};
+  const branch = {turns, choices, draft, attachment, pendingFile: turns.at(-1)?.pendingFile ?? null, imageVariants:new Map(turns.filter(turn=>active.imageVariants.has(turn)).map(turn=>[turn,active.imageVariants.get(turn)]))};
   options.push(branch);
   forks.set(point, options);
   return branch;
@@ -120,7 +120,7 @@ function addTurnActions(user, assistant, turn, i) {
 function renderTurn(turn, i) {
   const user = appendMessage('user', turn.display);
   const assistant = appendMessage('assistant', turn.reply);
-  if (turn.image) appendGeneratedImage(assistant.querySelector('.message-body'), turn.image);
+  if (turn.image) renderImage(assistant.querySelector('.message-body'),turn);
   addTurnActions(user, assistant, turn, i);
 }
 
@@ -147,13 +147,37 @@ reset.onclick = () => {
   for (const url of imageURLs) URL.revokeObjectURL(url);
   imageURLs.clear();
   forks.clear();
-  active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null};
+  active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null, imageVariants:new Map()};
   log.replaceChildren();
   status.textContent = '';
   reset.hidden = true;
   showFileChoices();
   prompt.focus();
 };
+
+function renderImage(parent,turn) {
+  const image=active.imageVariants.get(turn)||turn.image;
+  appendGeneratedImage(parent,image,{
+    canRegenerate:()=>!send.disabled,
+    regenerate:async(model,confirmed)=>{
+      if(send.disabled)throw Error('Finish the current request first.');
+      const branch=active;
+      send.disabled=reset.disabled=true;lockAttachment(true);log.classList.add('waiting');
+      try {
+        const reference=image.reference;
+        const encoded=live&&reference?await prepareReference(reference):undefined;
+        const blob=live?await requestImage(endpoint,image.prompt,image.size,encoded,model,confirmed):await previewImage(model);
+        const url=URL.createObjectURL(blob);imageURLs.add(url);
+        branch.imageVariants.set(turn,{...image,blob,url,model});
+        parent.querySelector('.generated-image')?.remove();
+        renderImage(parent,turn);
+        parent.querySelector('.regenerate-main')?.focus({preventScroll:true});
+      }finally{
+        log.classList.remove('waiting');lockAttachment(false);send.disabled=reset.disabled=false;
+      }
+    }
+  });
+}
 
 async function getReply(messages) {
   if (!live) {
@@ -221,7 +245,8 @@ form.onsubmit = async event => {
   selectedAction = '';
   const priorPending = active.pendingFile;
   const task = attachment ? {attachment, instruction:content} : priorPending;
-  const lastImage = active.turns.at(-1)?.image;
+  const lastTurn=active.turns.at(-1);
+  const lastImage = active.imageVariants.get(lastTurn) || lastTurn?.image;
   const demo = !live && /^(?:initiate test 12)$/i.test(content);
   const rasterTask = isRasterImage(task?.attachment.file);
   const explicitNew = /\b(?:from scratch|without (?:the|this|a) reference|ignore (?:the|this) (?:image|reference))\b/i.test(content);
@@ -255,11 +280,11 @@ form.onsubmit = async event => {
       try {
         const editing = !referenceFile && lastImage && isImageEdit(content);
         const size = demo || !live ? '1024x1024' : imageSize(content, editing ? lastImage.size : undefined);
-        const reference = live && (referenceFile || (editing && lastImage.blob));
-        const encoded = reference ? await prepareReference(reference) : undefined;
+        const reference = referenceFile || (editing && lastImage.blob) || null;
+        const encoded = live && reference ? await prepareReference(reference) : undefined;
         const blob = live ? await requestImage(endpoint,content,size,encoded) : await previewImage();
         const url = URL.createObjectURL(blob); imageURLs.add(url);
-        image = {blob,url,size,sample:!live};
+        image = {blob,url,size,sample:!live,model:'klein-4b',prompt:demo?'a beaver building a dam':content,reference};
         reply = live ? 'Here’s your generated image.' : 'Preview: a beaver building a dam. This is a published sample, not a new generation.';
         if (rasterTask) nextPending = null;
       } catch (error) {
@@ -301,10 +326,10 @@ form.onsubmit = async event => {
     }
     if (reply == null) reply = await getReply(messages);
     const assistant = appendMessage('assistant', reply);
-    if (image) appendGeneratedImage(assistant.querySelector('.message-body'), image);
     active.pendingFile = nextPending;
     const turn = {draft, display, reply, attachment, fileTurn: fileTurn || (rasterTask && !!attachment), image, pendingFile:nextPending};
     active.turns.push(turn);
+    if(image)renderImage(assistant.querySelector('.message-body'),turn);
     showFileChoices();
     addTurnActions(outgoing, assistant, turn, active.turns.length - 1);
     reset.hidden = false;

@@ -136,7 +136,7 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 #messages .image-stage { position:relative; isolation:isolate; }
 #messages .image-expand { display:block; width:100%; padding:0; border:0; background:none; cursor:zoom-in; border-radius:10px; overflow:hidden; }
 #messages .generated-image img { display:block; width:100%; height:auto; border-radius:10px; }
-#messages .image-overlay-controls { position:absolute; top:8px; right:8px; display:flex; gap:6px; z-index:1; }
+#messages .image-overlay-controls { position:absolute; top:8px; right:8px; left:8px; display:flex; justify-content:flex-end; align-items:flex-start; gap:6px; z-index:1; }
 #messages .image-icon-button, .image-lightbox .image-icon-button {
   display:grid; place-items:center; flex:none; width:36px; height:36px; padding:0;
   border:1px solid #ffffff40; border-radius:8px; background:#20242de6; color:#fff;
@@ -147,7 +147,8 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 @media (hover:hover) and (pointer:fine) {
   #messages .image-overlay-controls { opacity:0; pointer-events:none; }
   #messages .image-stage:hover .image-overlay-controls,
-  #messages .image-stage:has(:focus-visible) .image-overlay-controls { opacity:1; pointer-events:auto; }
+  #messages .image-stage:has(:focus-visible) .image-overlay-controls,
+  #messages .image-stage:has(.regenerate-active) .image-overlay-controls { opacity:1; pointer-events:auto; }
 }
 @media (prefers-reduced-motion:no-preference) { #messages .image-overlay-controls { transition:opacity 120ms ease; } }
 #messages .generated-image figcaption { font-size:.8em; color:var(--utility-muted,#656b73); margin-top:6px; }
@@ -155,3 +156,42 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 .image-lightbox::backdrop { background:#000b; }
 .image-lightbox-controls { display:flex; justify-content:flex-end; gap:8px; margin:0 0 10px; }
 .image-lightbox img { display:block; max-width:calc(96vw - 28px); max-height:calc(94dvh - 85px); width:auto; height:auto; object-fit:contain; margin:auto; border-radius:8px; }
+
+
+/* Dark image controls match the lightbox in both site themes. */
+#messages .image-regenerate { position:relative; min-width:0; flex:0 1 auto; color:#fff; color-scheme:dark; }
+#messages .regenerate-group {
+  display:flex; align-items:center; min-height:36px; box-sizing:border-box;
+  background:#292b2b; border:1px solid #57595b; border-radius:8px;
+  box-shadow:0 1px 4px #0003; overflow:hidden;
+}
+#messages .regenerate-group button, #messages .regenerate-menu button {
+  font:inherit; font-size:13px; line-height:1.35; color:#f8f8f8; background:transparent; border:0;
+  border-radius:0; padding:8px 10px; min-width:0; box-shadow:none; cursor:pointer;
+}
+#messages .regenerate-group .regenerate-main { font-weight:600; flex:1; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#messages .regenerate-group .regenerate-toggle { display:grid; place-items:center; width:36px; flex:none; position:relative; padding:0; align-self:stretch; }
+#messages .regenerate-toggle::before { content:''; position:absolute; left:0; top:8px; bottom:8px; width:1px; background:#ddd; }
+#messages .regenerate-group button:hover, #messages .regenerate-menu button:not(:disabled):hover { background:#484a4b; }
+#messages .regenerate-group button:focus-visible, #messages .regenerate-menu button:focus-visible { outline:2px solid #76b7ff; outline-offset:-2px; }
+#messages .regenerate-group > span { padding:7px 10px; font-size:13px; font-weight:600; }
+#messages .regenerate-group .regenerate-confirm-label { flex:1; white-space:nowrap; text-align:center; }
+#messages .regenerate-group .regenerate-yes { background:#e64724; border-radius:5px; margin:4px 5px 4px 0; padding:5px 8px; }
+#messages .regenerate-group .regenerate-yes:hover { background:#f15b38; }
+#messages .regenerate-group .regenerate-cancel { border:1px solid #c9c9c9; border-radius:5px; margin:4px 5px 4px 0; padding:4px 7px; }
+#messages .regenerate-menu { position:absolute; top:calc(100% + 5px); right:0; width:max(100%,240px); max-width:min(300px,calc(100vw - 48px)); background:#292b2b; border-radius:8px; padding:6px; box-sizing:border-box; box-shadow:0 4px 16px #0005; }
+#messages .regenerate-menu[hidden], #messages .regenerate-feedback[hidden] { display:none; }
+#messages .regenerate-menu button { display:block; width:100%; text-align:left; border-radius:5px; padding:9px 8px; }
+#messages .regenerate-menu button:disabled { cursor:not-allowed; opacity:.55; }
+#messages .regenerate-option-title { display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:600; }
+#messages .regenerate-tick { font-size:18px; line-height:1; }
+#messages .regenerate-option small { display:block; margin-top:4px; font-size:12px; line-height:1.45; color:#eee; font-weight:400; }
+#messages .regenerate-feedback { position:absolute; right:0; top:calc(100% + 5px); padding:8px; width:max(100%,210px); max-width:260px; font-size:12px; background:#292b2b; border-radius:6px; color:#fff; }
+@media(max-width:480px) {
+  #messages .regenerate-group .regenerate-main { font-size:11px; padding-inline:5px; }
+  #messages .regenerate-group .regenerate-toggle { width:27px; }
+  #messages .image-overlay-controls { gap:4px; left:5px; right:5px; top:5px; }
+  #messages .image-overlay-controls .image-icon-button { width:30px; height:36px; }
+  #messages .regenerate-group > span { font-size:11px; padding-inline:5px; }
+  #messages .regenerate-group .regenerate-yes, #messages .regenerate-group .regenerate-cancel { font-size:11px; padding-inline:5px; margin-right:3px; }
+}

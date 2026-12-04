@@ -1,4 +1,5 @@
 export const IMAGE_MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
+export const IMAGE_MODELS = Object.freeze({'klein-4b':IMAGE_MODEL,'klein-9b':'@cf/black-forest-labs/flux-2-klein-9b',schnell:'@cf/black-forest-labs/flux-1-schnell'});
 const sizes = new Set(['1024x1024','1536x1024','1024x1536','1024x576','576x1024']);
 const MAX_BODY = 1800000;
 const MAX_REFERENCE = 1100000;
@@ -23,6 +24,9 @@ function imageMime(bytes) {
 }
 export function imageInput(body) {
   if(typeof body?.prompt!=='string'||!body.prompt.trim()||body.prompt.length>2000||!sizes.has(body.size))return null;
+  const model = body.model ?? 'klein-4b';
+  if (!Object.hasOwn(IMAGE_MODELS,model) || (model === 'klein-9b' && body.confirmed !== true)) return null;
+  if (model === 'schnell' && body.reference != null) return null;
   let reference;
   if(body.reference!==undefined && body.reference!==null){
     reference=decodeBase64(body.reference,MAX_REFERENCE);
@@ -30,7 +34,7 @@ export function imageInput(body) {
     if(!dimensions||dimensions.some(n=>n<1||n>512))return null;
   }
   const [width,height]=body.size.split('x');
-  return {prompt:body.prompt.trim(),width,height,reference};
+  return {prompt:body.prompt.trim(),width,height,reference,model};
 }
 async function readBody(request) {
   const declared=Number(request.headers.get('Content-Length'));
@@ -55,13 +59,18 @@ export async function handleImage(request,env,headers,isQuota) {
   try {
     const limit=await env.IMAGE_LIMIT.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'});
     if(!limit.success)return json({error:'image_rate_limit'},429);
+    let result;
+    if (input.model === 'schnell') {
+      result = await env.AI.run(IMAGE_MODELS.schnell,{prompt:input.prompt,steps:4});
+    } else {
     const form=new FormData();
     form.append('prompt',input.prompt);
     form.append('width',input.width);
     form.append('height',input.height);
     if(input.reference)form.append('input_image_0',new Blob([input.reference],{type:'image/png'}),'reference.png');
     const serialized=new Response(form);
-    const result=await env.AI.run(IMAGE_MODEL,{multipart:{body:serialized.body,contentType:serialized.headers.get('Content-Type')}});
+    result=await env.AI.run(IMAGE_MODELS[input.model],{multipart:{body:serialized.body,contentType:serialized.headers.get('Content-Type')}});
+    }
     const image=result?.image;
     const mime=imageMime(decodeBase64(image,MAX_OUTPUT));
     if(!mime)return json({error:'image_not_generated'},502);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {imageInput,handleImage,IMAGE_MODEL} from '../../workers/chat/images.mjs';
-import {imageIntent,imageSize,isImageEdit,isRasterImage,generatedBlob,imageError,sampleURL} from './images.mjs';
+import {imageInput,handleImage,IMAGE_MODEL,IMAGE_MODELS} from '../../workers/chat/images.mjs';
+import {imageIntent,imageSize,isImageEdit,isRasterImage,generatedBlob,imageError,sampleURL,availableImageModels} from './images.mjs';
 const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=';
 const req=body=>new Request('https://example.com/api/image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 const basic={prompt:'a beaver building a dam',size:'1024x1024'};
@@ -49,4 +49,24 @@ test('image worker uses the documented multipart fields, preserves provider erro
   assert.equal((await handleImage(req(basic),env,headers,()=>false)).status,422);
   const quota=await handleImage(req(basic),env,headers,()=>true);assert.equal(quota.status,429);
   assert.match(imageError(429,await quota.json()),/10 am AEST/);
+});
+
+test('image models are allowlisted; 9B requires confirmation and Schnell cannot take references',()=>{
+  assert.equal(imageInput({...basic,model:'klein-9b'}),null);
+  assert.equal(imageInput({...basic,model:'klein-9b',confirmed:true}).model,'klein-9b');
+  assert.equal(imageInput({...basic,model:'other',confirmed:true}),null);
+  assert.equal(imageInput({...basic,model:'schnell',reference:png}),null);
+  assert.equal(availableImageModels({}).find(m=>m.key==='schnell').disabled,true);
+  assert.equal(availableImageModels(null).find(m=>m.key==='schnell').disabled,false);
+});
+test('regeneration sends the correct request for each selected model',async()=>{
+  let model,input;
+  const env={IMAGE_LIMIT:{limit:async()=>({success:true})},AI:{run:async(m,i)=>{model=m;input=i;return {image:png};}}};
+  const run=body=>handleImage(req(body),env,{},()=>false);
+  assert.equal((await run({...basic,model:'schnell'})).status,200);
+  assert.equal(model,IMAGE_MODELS.schnell);assert.deepEqual(input,{prompt:basic.prompt,steps:4});
+  assert.equal((await run({...basic,model:'klein-9b',confirmed:true,reference:png})).status,200);
+  assert.equal(model,IMAGE_MODELS['klein-9b']);
+  const form=await new Response(input.multipart.body,{headers:{'Content-Type':input.multipart.contentType}}).formData();
+  assert.equal(form.get('prompt'),basic.prompt);assert.equal(form.get('width'),'1024');assert.equal(form.get('input_image_0').type,'image/png');
 });
