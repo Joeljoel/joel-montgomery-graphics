@@ -412,9 +412,101 @@ body > main.card .secret-reveal { view-transition-name: utilities-secret; }
   .utilities-sidebar .utilities-overview { margin: 10px 7px 2px; }
 }
 
+/* Keep the document within the viewport; only the icon strip and explicit
+   content scrollers may scroll sideways. Clip paint without trapping vertical
+   scrolling or disabling pinch zoom. */
+@media (max-width: 960px) {
+  html:not(.utilities-embedded) {
+    overflow-x: hidden;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+  html:not(.utilities-embedded) body {
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+  body.utilities-shell > main,
+  body > main.utilities-host[hidden] {
+    box-sizing: border-box;
+    max-width: 100%;
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  }
+  body.utilities-shell > main > :is(.utilities-sidebar, .card, .info, .utilities-frame-slot) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .utilities-sidebar .utilities-menu {
+    min-width: 0;
+    width: 100%;
+  }
+  body.utilities-shell main > .card :is(input, select, textarea, fieldset) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  body.utilities-shell main > .card :is(input:not([type]), input[type="text"], input[type="number"], input[type="email"], input[type="search"], input[type="url"], textarea, select) {
+    font-size: max(16px, 1em);
+  }
+  body.utilities-shell main > .card > header {
+    flex-wrap: wrap;
+  }
+  body.utilities-shell main > .card > header > h1 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  /* The fixed theme/admin controls need clearance at the end of the page. */
+  html:not(.utilities-embedded) body.utilities-shell > main:not([hidden]) {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+
 @media (max-width: 620px) {
-  body.utilities-shell main { padding: 20px 12px; }
+  body.utilities-shell > main,
+  body > main.utilities-host[hidden] {
+    padding-top: 16px;
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  }
   body.utilities-shell main > .card { border-radius: 10px; }
+}
+
+/* Compact folded-phone layout: keep usable tap targets and give the tool
+   the maximum possible width without letting the page pan sideways. */
+@media (max-width: 480px) {
+  body.utilities-shell > main,
+  body > main.utilities-host[hidden] {
+    padding-top: 10px;
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+    gap: 10px;
+  }
+  body.utilities-shell main > .card {
+    padding: 16px 12px;
+  }
+  body.utilities-shell main > .card > header {
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .utilities-sidebar { padding: 6px; }
+  .utilities-sidebar .utilities-menu {
+    gap: 2px;
+    padding: 4px;
+    scrollbar-width: none;
+  }
+  .utilities-sidebar .utilities-menu::-webkit-scrollbar { display: none; }
+  .utilities-sidebar .utilities-menu > a {
+    flex-basis: 44px;
+    width: 44px;
+    min-height: 44px;
+    padding: 6px;
+  }
+  .utilities-sidebar .utilities-menu img {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+  }
+  .utilities-sidebar .utilities-overview { margin: 4px 8px 2px; }
+  body:not(.utilities-shell) > main.card { padding: 16px; }
+  body:not(.utilities-shell) > main.card header { flex-wrap: wrap; gap: 8px; }
+  body:not(.utilities-shell) > main.card header .ask-joelgpt { margin-inline-start: 0; }
 }
 
 
