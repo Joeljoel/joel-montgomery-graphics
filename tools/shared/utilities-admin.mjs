@@ -21,7 +21,7 @@ function entry(target,side){
   if(!target)return;
   let link=target.querySelector(':scope > .utilities-admin-entry');
   if(!state.authenticated){link?.remove();return;}
-  if(!link){link=doc.createElement('a');link.className='utilities-admin-entry';link.href='/tools/admin/';if(side){const img=doc.createElement('img');img.src='/tools/assets/icons/admin-dashboard.svg';img.alt='';img.width=img.height=42;const name=doc.createElement('span');name.className='utilities-name';name.textContent='Admin Dashboard';link.append(img,name);}else{link.textContent='Admin Dashboard';}target.append(link);}
+  if(!link){link=doc.createElement('a');link.className='utilities-admin-entry';link.href='/tools/admin/';if(side){const img=doc.createElement('img');img.src='/tools/assets/icons/admin-dashboard.webp';img.alt='';img.width=img.height=42;const name=doc.createElement('span');name.className='utilities-name';name.textContent='Admin Dashboard';link.append(img,name);}else{link.textContent='Admin Dashboard';}target.append(link);}
 }
 function render(){
   if(!toggle)return;
