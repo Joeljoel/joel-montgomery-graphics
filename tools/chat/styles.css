@@ -4,7 +4,7 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 .card { padding: clamp(18px, 4vw, 32px); background: var(--utility-surface, white); border-radius: 14px; }
 .card header, #composer footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .card h1 { font-size: 26px; margin: 0; }
-#messages { display: flex; flex-direction: column; gap: 10px; max-height: 48vh; overflow: auto; margin: 1rem 0; }
+#messages { display: flex; flex-direction: column; gap: 10px; max-height: var(--chat-available-height, 70dvh); overflow: auto; margin: 1rem 0; }
 #messages > :is(.user, .assistant) { flex: none; max-width: 84%; margin: 0; padding: 10px 14px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #messages .assistant { align-self: flex-start; background: var(--utility-raised, #eceef1); color: var(--utility-text); border-bottom-left-radius: 4px; }
 #messages .user { align-self: flex-end; background: #155ebc; color: white; border-bottom-right-radius: 4px; }
@@ -220,3 +220,13 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 
 #region-note { margin:0 0 10px; font:400 13px/1.45 Roboto,Arial,sans-serif; color:var(--utility-muted,#656b73); }
 #region-note[hidden] { display:none; }
+
+
+/* Image version navigation mirrors the conversation branch controls. */
+#messages .image-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:6px; }
+#messages .image-meta figcaption { flex:1 1 140px; margin:0; }
+#messages .image-version-nav, .image-lightbox .image-version-nav { flex:none; }
+.image-lightbox .lightbox-versions:not(:empty) { display:flex; justify-content:center; margin-top:8px; }
+.image-lightbox .image-version-nav { color:#f1f4f8; }
+.image-lightbox .image-version-nav button:enabled:hover { background:#404752; }
+.image-lightbox:has(.lightbox-versions:not(:empty)) img { max-height:calc(94dvh - 125px); }

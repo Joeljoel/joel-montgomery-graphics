@@ -1,3 +1,4 @@
+import { displayedVersion, defaultRegenerationModel } from './image-history.mjs';
 const mimeTypes=new Set(['image/png','image/jpeg','image/webp']);
 const createPattern=/^(?:(?:please|hey)[, ]+)*(?:(?:can|could|would|will)\s+(?:you|u)\s+|(?:i(?:'d| would) like|i want)\s+(?:you\s+to\s+)?)?(?:generate|create|make|draw|render|illustrate|design|produce)\s+(?:me\s+)?(?:an?\s+|some\s+|the\s+)?(?:[\w-]+\s+){0,5}(?:image|picture|photo|illustration|background|wallpaper|artwork|poster|icon|logo|graphic|texture|pattern|portrait|landscape)\b/i;
 const editPattern=/^(?:(?:please|can you|could you|can u)\s+)*(?:make (?:it|this|the image)|change (?:it|this|the|its)|remove (?:the|its)|add (?:a|an|some|more|the)|replace (?:the|its)|edit (?:it|this|the image)|regenerate|try again|another version|more (?:colourful|colorful|realistic|abstract)|less (?:colourful|colorful|realistic|abstract))\b/i;
@@ -104,7 +105,21 @@ function imageIconButton(doc,kind,label,action) {
   button.innerHTML='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+glyphs[kind]+'</svg>';
   button.onclick=action;return button;
 }
-export function appendGeneratedImage(parent,image,{regenerate,canRegenerate=()=>true}={}) {
+function versionNavigator(doc,history,selectVersion,canSelect) {
+  const nav=doc.createElement('span');nav.className='branch-nav image-version-nav';
+  nav.setAttribute('role','group');nav.setAttribute('aria-label','Image generations');
+  for(const step of [-1,1]){
+    const arrow=doc.createElement('button');arrow.type='button';
+    arrow.setAttribute('aria-label',step<0?'Previous generation':'Next generation');
+    arrow.innerHTML='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+(step<0?'M10 3 5 8l5 5':'m6 3 5 5-5 5')+'"/></svg>';
+    arrow.disabled=!history.versions[history.index+step];
+    arrow.onclick=()=>{if(canSelect()&&!arrow.disabled)selectVersion(step);};
+    nav.append(arrow);
+    if(step<0)nav.append((history.index+1)+'/'+history.versions.length);
+  }
+  return nav;
+}
+export function appendGeneratedImage(parent,image,{regenerate,canRegenerate=()=>true,history,selectVersion}={}) {
   const doc=parent.ownerDocument;
   const url=image.url;
   const model=imageModels.find(item=>item.key===(image.model||'klein-4b')) || imageModels[1];
@@ -123,11 +138,19 @@ export function appendGeneratedImage(parent,image,{regenerate,canRegenerate=()=>
     const full=doc.createElement('img');
     const controls=doc.createElement('div');controls.className='image-lightbox-controls';
     const close=imageIconButton(doc,'close','Close image',()=>dialog.close());
+    const versionRow=doc.createElement('div');versionRow.className='lightbox-versions';
     function refreshLightbox() {
       const shownModel=imageModels.find(item=>item.key===(displayed.model||'klein-4b')) || imageModels[1];
       full.src=displayed.url;
       full.alt=displayed.sample?shownModel.name+' sample: '+samples[shownModel.key].description:'AI-generated image';
       controls.replaceChildren();
+      versionRow.replaceChildren();
+      if(history&&selectVersion&&history().versions.length>1){
+        versionRow.append(versionNavigator(doc,history(),step=>{
+          displayed=displayedVersion(selectVersion(step));refreshLightbox();
+          versionRow.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+        },canRegenerate));
+      }
       if(regenerate) controls.append(regenerateControl(doc,displayed,async (key,confirmed)=>{
         displayed=await regenerate(key,confirmed);
         if(dialog.isConnected && dialog.open){
@@ -140,7 +163,7 @@ export function appendGeneratedImage(parent,image,{regenerate,canRegenerate=()=>
       }),close);
     }
     refreshLightbox();
-    dialog.append(controls,full);doc.body.append(dialog);
+    dialog.append(controls,full,versionRow);doc.body.append(dialog);
     dialog.addEventListener('close',()=>{dialog.remove();parent.querySelector('.image-expand')?.focus({preventScroll:true});},{once:true});
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
     dialog.showModal();close.focus();
@@ -151,12 +174,20 @@ export function appendGeneratedImage(parent,image,{regenerate,canRegenerate=()=>
   stage.append(expand,controls);
   const caption=doc.createElement('figcaption');caption.textContent=image.sample?'Published sample · '+model.name+' · '+sample.description:'AI-generated · '+model.name;
   if(image.sample){const source=doc.createElement('a');source.href=sample.source;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Source';caption.append(' · ',source);}
-  figure.append(stage,caption);parent.append(figure);
+  const meta=doc.createElement('div');meta.className='image-meta';
+  meta.append(caption);
+  if(history&&selectVersion&&history().versions.length>1){
+    meta.append(versionNavigator(doc,history(),step=>{
+      selectVersion(step);
+      parent.querySelector('.image-version-nav button:not(:disabled)')?.focus({preventScroll:true});
+    },canRegenerate));
+  }
+  figure.append(stage,meta);parent.append(figure);
 }
 
 function regenerateControl(doc,image,regenerate,canRegenerate) {
   const wrapper=doc.createElement('div');wrapper.className='image-regenerate';
-  let selected=image.model || 'klein-4b', open=false, confirm=false, busy=false;
+  let selected=defaultRegenerationModel(image), open=false, confirm=false, busy=false;
   const group=doc.createElement('div');group.className='regenerate-group';group.setAttribute('role','group');group.setAttribute('aria-label','Regenerate image');
   const menu=doc.createElement('div');menu.className='regenerate-menu';menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label','Image generation model');
   const feedback=doc.createElement('div');feedback.className='regenerate-feedback';feedback.hidden=true;feedback.setAttribute('role','status');

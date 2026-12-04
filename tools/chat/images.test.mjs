@@ -80,3 +80,27 @@ test('overseas model and hourly quota errors are distinct',()=>{
 test('Klein 9B limit uses the requested message without numerical allowances',()=>{
   assert.equal(imageError(429,{error:'klein_9b_limit'}),'Klein 9B is an expensive model and generations are limited. Switch to a cheaper model, or try again later');
 });
+
+import {imageHistory,appendVersion,stepVersion,displayedVersion,defaultRegenerationModel} from './image-history.mjs';
+test('regenerated versions are retained, selected and isolated across branches',()=>{
+  const original={model:'klein-4b',url:'first'}, second={model:'klein-9b',url:'second'}, third={model:'schnell',url:'third'};
+  const start=imageHistory(original);
+  const two=appendVersion(start,second);
+  const old=stepVersion(two,-1);
+  const three=appendVersion(old,third);
+  assert.equal(displayedVersion(two),second);
+  assert.equal(displayedVersion(old),original);
+  assert.deepEqual(three.versions,[original,second,third]);
+  assert.equal(displayedVersion(three),third);
+  assert.equal(displayedVersion(stepVersion(three,-1)),second);
+  assert.equal(stepVersion(start,-1),start);
+  assert.equal(stepVersion(three,1),three);
+  assert.equal(start.versions.length,1);
+  assert.equal(two.versions.length,2);
+});
+test('9B is never the default regeneration model even when viewing a 9B result',()=>{
+  assert.equal(defaultRegenerationModel({model:'klein-9b'}),'klein-4b');
+  assert.equal(defaultRegenerationModel({model:'klein-4b'}),'klein-4b');
+  assert.equal(defaultRegenerationModel({model:'schnell'}),'schnell');
+  assert.equal(defaultRegenerationModel({model:'klein-9b',overseas:true}),'schnell');
+});

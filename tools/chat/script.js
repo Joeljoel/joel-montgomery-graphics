@@ -1,5 +1,6 @@
 import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lockAttachment, runAttachment, takeAttachment, attachmentChoices } from './attachments.js';
 
+import { imageHistory, appendVersion, stepVersion, displayedVersion } from './image-history.mjs';
 import { readChatReply } from './reply-format.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import { previewResponse } from './preview-tests.mjs';
@@ -13,6 +14,34 @@ const status = document.querySelector('#status');
 const reset = document.querySelector('#reset');
 const send = document.querySelector('#send');
 const imageURLs = new Set();
+const chatCard=log.closest('.card');
+// The embedded frame grows with its contents. Its own viewport height is not
+// a stable budget; use the outer document's viewport instead.
+function resizeChat() {
+  let viewport=window.innerHeight, top=chatCard.getBoundingClientRect().top+window.scrollY;
+  try {
+    if(window.parent!==window){
+      viewport=window.parent.innerHeight;
+      const frame=window.frameElement;
+      const slot=frame?.closest('.utilities-frame-slot')||frame;
+      if(slot)top+=slot.getBoundingClientRect().top+window.parent.scrollY;
+    }
+  }catch{/* Use the local viewport when embedded across origins. */}
+  const overhead=chatCard.getBoundingClientRect().height-log.getBoundingClientRect().height;
+  const available=Math.max(160,Math.floor(viewport-top-overhead-24));
+  const value=available+'px';
+  if(log.style.getPropertyValue('--chat-available-height')!==value){
+    const atEnd=log.scrollHeight-log.scrollTop-log.clientHeight<24;
+    log.style.setProperty('--chat-available-height',value);
+    if(atEnd)log.scrollTop=log.scrollHeight;
+  }
+}
+const chatResizeObserver=new ResizeObserver(resizeChat);
+chatResizeObserver.observe(chatCard);
+chatResizeObserver.observe(form);
+window.addEventListener('resize',resizeChat);
+try{if(window.parent!==window)window.parent.addEventListener('resize',resizeChat);}catch{}
+resizeChat();
 const live = ['joelmontgomery.graphics', 'www.joelmontgomery.graphics'].includes(location.hostname);
 const regionNote=document.querySelector('#region-note');
 let overseas=false, policyPromise=null, previewReservations=0, preview9BTest=false, preview9BReservations=0;
@@ -172,13 +201,30 @@ reset.onclick = () => {
   prompt.focus();
 };
 
+function historyFor(turn,branch=active) {
+  return imageHistory(turn.image,branch.imageVariants.get(turn));
+}
 function renderImage(parent,turn) {
-  const image=active.imageVariants.get(turn)||turn.image;
+  const branch=active;
+  const current=()=>historyFor(turn,branch);
+  const image=displayedVersion(current());
+  function refreshInline() {
+    parent.querySelector('.generated-image')?.remove();
+    renderImage(parent,turn);
+  }
   appendGeneratedImage(parent,image,{
+    history:current,
+    selectVersion:step=>{
+      if(send.disabled||active!==branch)return current();
+      const next=stepVersion(current(),step);
+      branch.imageVariants.set(turn,next);
+      refreshInline();
+      return next;
+    },
     canRegenerate:()=>!send.disabled,
     regenerate:async(model,confirmed)=>{
       if(send.disabled)throw Error('Finish the current request first.');
-      const branch=active;
+      if(active!==branch)throw Error('Switch back to this conversation first.');
       send.disabled=reset.disabled=true;lockAttachment(true);log.classList.add('waiting');
       try {
         const policy=await accessPolicy();
@@ -189,9 +235,8 @@ function renderImage(parent,turn) {
         const blob=live?await requestImage(endpoint,image.prompt,image.size,encoded,model,confirmed):await previewImage(model);
         const url=URL.createObjectURL(blob);imageURLs.add(url);
         const nextImage={...image,blob,url,model,overseas:policy.overseas};
-        branch.imageVariants.set(turn,nextImage);
-        parent.querySelector('.generated-image')?.remove();
-        renderImage(parent,turn);
+        branch.imageVariants.set(turn,appendVersion(current(),nextImage));
+        refreshInline();
         if(!document.querySelector('.image-lightbox[open]'))parent.querySelector('.regenerate-main')?.focus({preventScroll:true});
         return nextImage;
       }finally{
@@ -268,7 +313,7 @@ form.onsubmit = async event => {
   const priorPending = active.pendingFile;
   const task = attachment ? {attachment, instruction:content} : priorPending;
   const lastTurn=active.turns.at(-1);
-  const lastImage = active.imageVariants.get(lastTurn) || lastTurn?.image;
+  const lastImage = lastTurn?.image ? displayedVersion(historyFor(lastTurn)) : null;
   const demo = !live && /^initiate test (12|13|15)$/i.test(content);
   if(demo){showRegion(/13$/i.test(content));previewReservations=0;preview9BTest=/15$/i.test(content);preview9BReservations=0;}
   const rasterTask = isRasterImage(task?.attachment.file);
