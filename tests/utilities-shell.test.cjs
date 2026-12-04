@@ -189,6 +189,28 @@ const { chromium } = require('playwright');
     }
     await mobileChat.goto('http://localhost:8765/tools/');
     await assertNoPageOverflow(mobileChat);
+    // The Duo's browser-owned controls extend the solid canvas colour,
+    // not the webpage's gradient. Test both outer-display orientations.
+    for (const viewport of [{ width: 382, height: 580 }, { width: 594, height: 368 }]) {
+      await mobileChat.setViewportSize(viewport);
+      await mobileChat.goto('http://localhost:8765/tools/chat/');
+      for (const theme of ['light', 'dark']) {
+        const canvas = await mobileChat.evaluate(theme => {
+          document.documentElement.dataset.utilityTheme = theme;
+          const root = getComputedStyle(document.documentElement);
+          const body = getComputedStyle(document.body);
+          return { rootColor: root.backgroundColor, bodyColor: body.backgroundColor,
+            rootImage: root.backgroundImage, bodyImage: body.backgroundImage };
+        }, theme);
+        assert.equal(canvas.rootColor, theme === 'light' ? 'rgb(33, 132, 252)' : 'rgb(6, 9, 14)');
+        assert.equal(canvas.bodyColor, canvas.rootColor);
+        assert.equal(canvas.rootImage, 'none');
+        assert.equal(canvas.bodyImage, 'none');
+      }
+      await assertNoPageOverflow(mobileChat);
+    }
+    await mobileChat.setViewportSize({ width: 1024, height: 768 });
+    assert.match(await mobileChat.evaluate(() => getComputedStyle(document.body).backgroundImage), /radial-gradient/);
     await mobileChat.close();
 
     assert.equal(await page.getByRole('link', { name: 'Trim SVG Contents', exact: true }).count(), 1);
