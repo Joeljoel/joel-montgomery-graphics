@@ -438,9 +438,11 @@
     slot.inert = true;
     // Load at the exact panel width without shifting the current page.
     const viewport = document.documentElement.clientWidth;
+    const mainStyle = getComputedStyle(main);
+    const horizontalPadding = parseFloat(mainStyle.paddingLeft) + parseFloat(mainStyle.paddingRight);
     const estimatedWidth = viewport > 960
       ? Math.min(1290, viewport) - 320
-      : Math.min(900, viewport) - (viewport <= 620 ? 24 : 32);
+      : Math.min(900, viewport) - horizontalPadding;
     const panelWidth = (!main.hidden && visiblePanel()?.getBoundingClientRect().width) || estimatedWidth;
     slot.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;' +
       'width:' + Math.max(200, panelWidth) + 'px;view-transition-name:none;';
