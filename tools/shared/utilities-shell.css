@@ -366,63 +366,44 @@ body > main.card .secret-reveal { view-transition-name: utilities-secret; }
   .utilities-sidebar { padding: 12px; }
   .utilities-sidebar .utilities-home { margin: 2px 4px 12px; font-size: 16px; }
   .utilities-sidebar .utilities-home img { width: 26px; height: 26px; }
-  html.utilities-has-js .utilities-sidebar .utilities-toggle {
-    display: flex;
-    width: 100%;
-    min-height: 66px;
-    align-items: center;
-    gap: 12px;
-    padding: 9px 12px;
-    border: 1px solid var(--utility-line, #e3e8ef);
-    border-radius: 9px;
-    background: var(--utility-raised, #f5f7fa);
-    color: var(--utility-text, #2c2e2f);
-    text-align: left;
-    cursor: pointer;
-    font: inherit;
-  }
-  .utilities-sidebar .utilities-toggle:hover { background: var(--utility-selected, #edf4ff); }
-  .utilities-sidebar .utilities-toggle img {
-    width: 42px;
-    height: 42px;
-    flex: 0 0 42px;
-    object-fit: contain;
-  }
-  .utilities-sidebar .utilities-toggle-copy { flex: 1; min-width: 0; }
-  .utilities-sidebar .utilities-toggle-copy small {
-    display: block;
-    color: var(--utility-muted, #6b7280);
-    font-size: 11px;
-    margin-bottom: 2px;
-  }
-  .utilities-sidebar .utilities-toggle-copy strong {
-    display: block;
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .utilities-sidebar .utilities-toggle-chevron {
-    flex: 0 0 9px;
-    width: 9px;
-    height: 9px;
-    border-right: 2px solid var(--utility-line, #5d6a79);
-    border-bottom: 2px solid var(--utility-line, #5d6a79);
-    transform: rotate(45deg);
-    transition: transform 180ms ease;
-    margin: -4px 5px 0;
-  }
-  .utilities-sidebar.is-open .utilities-toggle-chevron { transform: rotate(225deg); margin-top: 4px; }
-  /* The full menu remains accessible if JavaScript is disabled. */
+  /* Mobile utility navigation is always visible, including without JS.
+     Keep the desktop labels as accessible link names, not visible copy. */
   .utilities-sidebar .utilities-menu {
-    display: grid;
-    max-height: min(58vh, 470px);
-    overflow-y: auto;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    max-width: 100%;
+    padding: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
   }
-  html.utilities-has-js .utilities-sidebar .utilities-menu { display: none; }
-  html.utilities-has-js .utilities-sidebar.is-open .utilities-menu {
-    display: grid;
-    max-height: min(58vh, 470px);
-    overflow-y: auto;
-    padding-top: 10px;
+  .utilities-sidebar .utilities-menu > a {
+    flex: 0 0 48px;
+    width: 48px;
+    min-height: 48px;
+    justify-content: center;
+    padding: 6px;
+    gap: 0;
+  }
+  .utilities-sidebar .utilities-menu img {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+  }
+  .utilities-sidebar .utilities-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .utilities-sidebar .utilities-menu > a:focus-visible {
+    outline-offset: -2px;
   }
   .utilities-sidebar .utilities-overview { margin: 10px 7px 2px; }
 }
