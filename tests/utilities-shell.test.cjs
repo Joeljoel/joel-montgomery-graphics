@@ -142,6 +142,25 @@ const { chromium } = require('playwright');
       };
     });
     assert.deepEqual(geometry, { horizontal: true, scrollable: true, iconOnly: true, selectionVisible: true });
+    async function assertSeparateMobilePanels(targetPage, contentSelector) {
+      assert.equal(await targetPage.locator('.utilities-sidebar > .utilities-home').isVisible(), false);
+      assert.equal(await targetPage.locator('.utilities-sidebar > .utilities-overview').isVisible(), true);
+      const [panel, surface, content] = await Promise.all([
+        targetPage.locator('main > .utilities-sidebar').boundingBox(),
+        targetPage.locator('main > .utilities-sidebar > .utilities-surface').boundingBox(),
+        targetPage.locator(contentSelector).boundingBox()
+      ]);
+      assert.deepEqual(surface, panel, 'Navigation background must match its own panel');
+      assert.ok(content.y >= panel.y + panel.height + 15, 'Content must start below the navigation panel with a gap');
+      assert.ok(Math.abs(content.x - panel.x) < 1 && Math.abs(content.width - panel.width) < 1,
+        'Navigation and content panels must have aligned edges');
+    }
+    await assertSeparateMobilePanels(page, 'main > .utilities-frame-slot:not([aria-hidden])');
+    const mobileChat = await browser.newPage({ viewport: { width: 375, height: 812 }, colorScheme: 'dark' });
+    await mobileChat.goto('http://localhost:8765/tools/chat/');
+    await assertSeparateMobilePanels(mobileChat, 'main > .card');
+    await mobileChat.close();
+
     assert.equal(await page.getByRole('link', { name: 'Trim SVG Contents', exact: true }).count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
 
