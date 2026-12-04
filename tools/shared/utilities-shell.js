@@ -58,6 +58,20 @@
       }
     }, 10000);
   }
+  const mobileNav = matchMedia('(max-width: 960px)');
+  function revealCurrentUtility() {
+    if (!mobileNav.matches) return;
+    const menu = document.querySelector('.utilities-sidebar .utilities-menu');
+    const selected = menu?.querySelector('a[aria-current="page"]');
+    if (!selected || !menu.clientWidth) return;
+    const bounds = menu.getBoundingClientRect();
+    const item = selected.getBoundingClientRect();
+    if (item.left < bounds.left + 4) menu.scrollLeft += item.left - bounds.left - 4;
+    else if (item.right > bounds.right - 4) menu.scrollLeft += item.right - bounds.right + 4;
+  }
+  mobileNav.addEventListener('change', revealCurrentUtility);
+  revealCurrentUtility();
+
   if (!document.startViewTransition) {
     if (initialOverview) startBonus();
     const fallbackSidebar = document.querySelector('.utilities-sidebar');
@@ -175,6 +189,7 @@
     if (!next) return;
     current?.removeAttribute('aria-current');
     next.setAttribute('aria-current', 'page');
+    revealCurrentUtility();
 
     // Animate the blue background using its actual DOM box. During the
     // motion it is a direct child of the menu, underneath ALL nine rows.
