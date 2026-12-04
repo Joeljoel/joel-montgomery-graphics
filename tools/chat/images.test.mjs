@@ -61,7 +61,7 @@ test('image models are allowlisted; 9B requires confirmation and Schnell cannot 
 });
 test('regeneration sends the correct request for each selected model',async()=>{
   let model,input;
-  const env={IMAGE_LIMIT:{limit:async()=>({success:true})},AI:{run:async(m,i)=>{model=m;input=i;return {image:png};}}};
+  const env={IMAGE_LIMIT:{limit:async()=>({success:true})},OVERSEAS_IMAGE_QUOTA:{idFromName:key=>key,get:()=>({fetch:async()=>Response.json({allowed:true})})},AI:{run:async(m,i)=>{model=m;input=i;return {image:png};}}};
   const run=body=>handleImage(req(body),env,{},()=>false);
   assert.equal((await run({...basic,model:'schnell'})).status,200);
   assert.equal(model,IMAGE_MODELS.schnell);assert.deepEqual(input,{prompt:basic.prompt,steps:4});
@@ -75,4 +75,8 @@ test('overseas model and hourly quota errors are distinct',()=>{
   assert.match(imageError(403,{error:'overseas_image_model'}),/FLUX.1 Schnell/);
   assert.equal(imageError(429,{error:'overseas_image_limit'}),'Image generation limit reached. Try again later.');
   assert.equal(availableImageModels(null,true).filter(m=>!m.disabled).map(m=>m.key).join(','),'schnell');
+});
+
+test('Klein 9B limit uses the requested message without numerical allowances',()=>{
+  assert.equal(imageError(429,{error:'klein_9b_limit'}),'Klein 9B is an expensive model and generations are limited. Switch to a cheaper model, or try again later');
 });
