@@ -39,6 +39,10 @@ export function replyParts(content, origin) {
 }
 
 export async function chatErrorMessage(response) {
+  if (response.status === 403) {
+    const body = await response.json().catch(() => null);
+    if (body?.error === 'region_unavailable') return 'JoelGPT is not available in your region';
+  }
   if (response.status === 429) {
     const body = await response.json().catch(() => null);
     if (body?.error === 'daily_ai_limit')

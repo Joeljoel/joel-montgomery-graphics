@@ -135,7 +135,7 @@ export async function runAttachment(snapshot, instruction, endpoint, live, {foll
   const allowed = formats[type];
   let plan = localPlan(instruction, allowed);
   const selected = selectedAction || snapshot.action;
-  let pdfInfo;
+  let pdfInfo, regionBlocked = false;
   if (selected) {
     plan = normalisePlan({...localPlan(instruction, [selected]), action:selected}, allowed);
   } else if (live && instruction && instruction.toLowerCase().replace(/\b(?:can|could|would|you|please|i|want|to|me|for|convert|converted|process|prepare|prep|this|the|my|an?|attached|file|svg|pdf|it)\b|[^a-z0-9]/g, '')) {
@@ -145,6 +145,7 @@ export async function runAttachment(snapshot, instruction, endpoint, live, {foll
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({format:type, instruction:instruction.slice(0,2000), pdf:pdfInfo?.metadata}), signal:AbortSignal.timeout(15000)
       });
+      if (response.status === 403 && (await response.clone().json().catch(() => null))?.error === 'region_unavailable') regionBlocked = true;
       if (response.ok) {
         const suggested = normalisePlan(await response.json(), allowed);
         plan = plan.action ? {...(suggested.action === plan.action ? suggested : {}), ...plan} : suggested;
@@ -152,7 +153,7 @@ export async function runAttachment(snapshot, instruction, endpoint, live, {foll
     } catch { /* The local planner and manual selection also work offline. */ }
   }
   if (!plan.action) return {
-    reply:followup ? null : 'What would you like me to do with this file? Choose a utility below or tell me in your next message.',
+    reply:regionBlocked ? 'JoelGPT is not available in your region' : followup ? null : 'What would you like me to do with this file? Choose a utility below or tell me in your next message.',
     pending:true
   };
   if (type === 'pdf') pdfInfo ??= await inspectPdf(sourceFile);

@@ -114,6 +114,7 @@ export default {
     const reject = status => new Response(null, { status, headers });
     if (request.method === 'OPTIONS') return reject(204);
     if (request.method !== 'POST') return reject(405);
+    if (request.cf?.country !== 'AU') return Response.json({error:'region_unavailable'}, {status:403,headers});
     if (imaging) return handleImage(request, env, headers, dailyAllowanceExceeded);
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) return reject(415);
     const length = Number(request.headers.get('Content-Length'));

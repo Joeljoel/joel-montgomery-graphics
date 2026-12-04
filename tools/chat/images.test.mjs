@@ -70,3 +70,7 @@ test('regeneration sends the correct request for each selected model',async()=>{
   const form=await new Response(input.multipart.body,{headers:{'Content-Type':input.multipart.contentType}}).formData();
   assert.equal(form.get('prompt'),basic.prompt);assert.equal(form.get('width'),'1024');assert.equal(form.get('input_image_0').type,'image/png');
 });
+
+test('image region errors use the same wording as chat',()=>{
+  assert.equal(imageError(403,{error:'region_unavailable'}),'JoelGPT is not available in your region');
+});

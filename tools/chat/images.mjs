@@ -41,6 +41,7 @@ export function generatedBlob(image) {
   return new Blob([bytes],{type:image.mime});
 }
 export function imageError(status,body) {
+  if(status===403&&body?.error==='region_unavailable')return 'JoelGPT is not available in your region';
   if(body?.error==='daily_ai_limit')return 'JoelGPT has reached its daily AI usage limit. Try again after 10 am AEST (Queensland time). File conversions are still available.';
   if(status===429)return 'Image generation limit reached. Try again in a minute.';
   if(body?.error==='image_rejected')return 'The image provider rejected this request.';
@@ -169,6 +170,9 @@ function regenerateControl(doc,image,regenerate,canRegenerate) {
       feedback.hidden=true;open=false;
       if(selected==='klein-9b'){confirm=true;render(true);}else run(false);
     },'regenerate-main');
+    main.replaceChildren('Regenerate with ');
+    const name=doc.createElement('span');name.className='regenerate-model-name';name.textContent=model.short;
+    main.append(name);
     const toggle=button('',()=>{if(!canRegenerate())return;open=!open;feedback.hidden=true;render(true);},'regenerate-toggle');
     toggle.setAttribute('aria-label','Choose regeneration model');toggle.setAttribute('aria-expanded',String(open));toggle.innerHTML='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 5 5 5-5"/></svg>';
     group.append(main,toggle);

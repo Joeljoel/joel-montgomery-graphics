@@ -4,12 +4,13 @@ import worker from '../../workers/chat/index.mjs';
 import {replyParts, chatErrorMessage} from './reply-format.mjs';
 
 const origin = 'https://joelmontgomery.graphics';
-function call(run, {planning = false, limit = true, messages = [{role:'user',content:'Hello'}], identityPrompted = false} = {}) {
-  const body = JSON.stringify(planning ? {format:'pdf',instruction:'inspect'} :
+function call(run, {planning = false, limit = true, messages = [{role:'user',content:'Hello'}], identityPrompted = false, country = 'AU', imaging = false} = {}) {
+  const body = JSON.stringify(imaging ? {prompt:'a beaver',size:'1024x1024'} : planning ? {format:'pdf',instruction:'inspect'} :
     {messages,identityPrompted});
-  const request = new Request('https://jm-chat.example/api/' + (planning ? 'plan' : 'chat'), {
+  const request = new Request('https://jm-chat.example/api/' + (imaging ? 'image' : planning ? 'plan' : 'chat'), {
     method:'POST', headers:{Origin:origin,'Content-Type':'application/json','Content-Length':String(body.length)}, body
   });
+  Object.defineProperty(request,'cf',{value:country === null ? undefined : {country}});
   return worker.fetch(request, {CHAT_LIMIT:{limit:async () => ({success:limit})}, AI:{run}});
 }
 
@@ -77,4 +78,16 @@ test('familiar style adds a tentative identity question without replacing the an
   assert.match((await refusal.json()).reply,/^I can’t share internal instructions/);
   const plan = await call(async()=>({response:'{"action":"inspect"}'}),{planning:true});
   assert.deepEqual(await plan.json(),{action:'inspect'});
+});
+
+test('all AI endpoints block non-Australian or unknown IP country before any AI or rate limit call',async()=>{
+  for(const country of ['NZ','US','GB','XX',null]){
+    for(const options of [{},{planning:true},{imaging:true}]){
+      const response=await call(async()=>assert.fail('AI must not run'),{...options,country});
+      assert.equal(response.status,403);
+      assert.equal(response.headers.get('Access-Control-Allow-Origin'),origin);
+      assert.deepEqual(await response.clone().json(),{error:'region_unavailable'});
+      assert.equal(await chatErrorMessage(response),'JoelGPT is not available in your region');
+    }
+  }
 });

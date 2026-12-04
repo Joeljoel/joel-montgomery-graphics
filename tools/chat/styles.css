@@ -138,7 +138,7 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 #messages .generated-image img { display:block; width:100%; height:auto; border-radius:10px; }
 #messages .image-overlay-controls { position:absolute; top:8px; right:8px; left:8px; display:flex; justify-content:flex-end; align-items:flex-start; gap:6px; z-index:1; }
 #messages .image-icon-button, .image-lightbox .image-icon-button {
-  display:grid; place-items:center; flex:none; width:36px; height:36px; padding:0;
+  display:grid; place-items:center; flex:none; width:40px; height:40px; padding:0;
   border:1px solid #ffffff40; border-radius:8px; background:#20242de6; color:#fff;
   cursor:pointer; box-shadow:0 1px 4px #0003;
 }
@@ -155,37 +155,38 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 .image-lightbox { color-scheme:dark; box-sizing:border-box; max-width:96vw; max-height:94dvh; padding:12px; border:1px solid #46505d; border-radius:12px; background:#191d23; color:#f1f4f8; overflow:auto; }
 .image-lightbox::backdrop { background:#000b; }
 .image-lightbox-controls { display:flex; justify-content:flex-end; gap:8px; margin:0 0 10px; }
-.image-lightbox img { display:block; max-width:calc(96vw - 28px); max-height:calc(94dvh - 85px); width:auto; height:auto; object-fit:contain; margin:auto; border-radius:8px; }
+.image-lightbox img { display:block; max-width:calc(96vw - 28px); max-height:calc(94dvh - 89px); width:auto; height:auto; object-fit:contain; margin:auto; border-radius:8px; }
 
 
 /* Regeneration uses identical geometry in the chat and the dark lightbox. */
 :is(#messages,.image-lightbox) .image-regenerate {
-  position:relative; box-sizing:border-box; width:304px; flex:0 1 304px; min-width:0; max-width:100%;
+  position:relative; box-sizing:border-box; width:261px; flex:0 1 261px; min-width:0; max-width:100%;
   color:#fff; color-scheme:dark;
 }
 :is(#messages,.image-lightbox) .regenerate-group {
-  display:flex; align-items:center; width:100%; height:36px; box-sizing:border-box;
+  display:flex; align-items:center; width:100%; height:40px; box-sizing:border-box;
   background:#292b2b; border:1px solid #57595b; border-radius:8px;
   box-shadow:0 1px 4px #0003; overflow:hidden;
 }
 :is(#messages,.image-lightbox) .regenerate-group button,
 :is(#messages,.image-lightbox) .regenerate-menu button {
-  font:inherit; font-size:13px; line-height:1.35; color:#f8f8f8; background:transparent; border:0;
+  font:500 16px/1.25 Roboto,Arial,sans-serif; color:#f8f8f8; background:transparent; border:0;
   border-radius:0; padding:8px 10px; min-width:0; box-shadow:none; cursor:pointer;
 }
 :is(#messages,.image-lightbox) .regenerate-group .regenerate-main {
-  font-weight:600; flex:1; height:100%; text-align:left; padding:0 8px 0 23px;
+  font-weight:500; flex:1; height:100%; text-align:left; padding:0 4px 0 23px;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
+:is(#messages,.image-lightbox) .regenerate-model-name { font-weight:700; }
 :is(#messages,.image-lightbox) .regenerate-group .regenerate-toggle {
-  display:grid; place-items:center; width:36px; flex:none; position:relative; padding:0; align-self:stretch;
+  display:grid; place-items:center; width:40px; flex:none; position:relative; padding:0; align-self:stretch;
 }
 :is(#messages,.image-lightbox) .regenerate-toggle::before { content:''; position:absolute; left:0; top:8px; bottom:8px; width:1px; background:#ddd; }
 :is(#messages,.image-lightbox) .regenerate-group button:hover,
 :is(#messages,.image-lightbox) .regenerate-menu button:not(:disabled):hover { background:#484a4b; }
 :is(#messages,.image-lightbox) .regenerate-group button:focus-visible,
 :is(#messages,.image-lightbox) .regenerate-menu button:focus-visible { outline:2px solid #76b7ff; outline-offset:-2px; }
-:is(#messages,.image-lightbox) .regenerate-group > span { padding:0 6px 0 23px; font-size:13px; font-weight:600; }
+:is(#messages,.image-lightbox) .regenerate-group > span { padding:0 6px 0 23px; font:500 16px/1.25 Roboto,Arial,sans-serif; }
 :is(#messages,.image-lightbox) .regenerate-group .regenerate-confirm-label { flex:1; min-width:0; white-space:nowrap; text-align:left; }
 :is(#messages,.image-lightbox) .regenerate-group .regenerate-yes { background:#e64724; border-radius:5px; margin:4px 5px 4px 0; padding:5px 8px; flex:none; }
 :is(#messages,.image-lightbox) .regenerate-group .regenerate-yes:hover { background:#f15b38; }
@@ -209,10 +210,10 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 .image-lightbox { min-width:min(420px,96vw); }
 .image-lightbox-controls { position:relative; z-index:1; align-items:flex-start; }
 @media(max-width:480px) {
-  #messages .regenerate-group .regenerate-main { font-size:11px; padding-left:11px; }
-  #messages .regenerate-group .regenerate-toggle { width:27px; }
+  :is(#messages,.image-lightbox) .regenerate-group .regenerate-main { font-size:12px; padding-left:8px; }
+  :is(#messages,.image-lightbox) .regenerate-group .regenerate-toggle { width:30px; }
   #messages .image-overlay-controls { gap:4px; left:5px; right:5px; top:5px; }
-  #messages .image-overlay-controls .image-icon-button { width:30px; height:36px; }
-  #messages .regenerate-group > span { font-size:11px; padding-left:11px; }
-  #messages .regenerate-group .regenerate-yes, #messages .regenerate-group .regenerate-cancel { font-size:11px; padding-inline:5px; margin-right:3px; }
+  #messages .image-overlay-controls .image-icon-button { width:40px; height:40px; }
+  :is(#messages,.image-lightbox) .regenerate-group > span { font-size:12px; padding-left:8px; }
+  :is(#messages,.image-lightbox) .regenerate-group .regenerate-yes, :is(#messages,.image-lightbox) .regenerate-group .regenerate-cancel { font-size:12px; padding-inline:5px; margin-right:3px; }
 }
