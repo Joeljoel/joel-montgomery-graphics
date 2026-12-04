@@ -53,3 +53,20 @@ test('analytics query and seven-day aggregation use the UTC reset and account-wi
   assert.throws(()=>normalizeUsage({},now));
   await assert.rejects(fetchUsage({CF_ACCOUNT_ID:'a'.repeat(32),CF_ANALYTICS_TOKEN:'secret'},now,async()=>Response.json({errors:[{message:'bad query'}]})));
 });
+
+test('configuration diagnostics report only redacted binding states and never expose preview credentials',async()=>{
+  const result=await call('/api/admin/status?diagnostic=1',{bindings:{ADMIN_CODE:code,ADMIN_SESSION_SECRET:'short',CF_ACCOUNT_ID:'bad',CF_ANALYTICS_TOKEN:'private-token'}});
+  const body=await result.text();
+  assert.deepEqual(JSON.parse(body),{authenticated:false,configured:false,preview:false,diagnosticVersion:1,environment:'production',bindings:{ADMIN_CODE:'ok',ADMIN_SESSION_SECRET:'invalid',CF_ACCOUNT_ID:'invalid',CF_ANALYTICS_TOKEN:'ok',ADMIN_LOGIN_LIMIT:'missing'}});
+  assert.ok(!body.includes(code)&&!body.includes('short')&&!body.includes('private-token'));
+  const missing=await call('/api/admin/status?diagnostic=1',{bindings:{}}).then(r=>r.json());
+  assert.equal(missing.bindings.ADMIN_CODE,'missing');assert.equal(missing.bindings.ADMIN_SESSION_SECRET,'missing');
+  const preview=await call('/api/admin/status?diagnostic=1',{host:demo,bindings:env}).then(r=>r.json());
+  assert.equal(preview.environment,'preview');assert.equal(preview.bindings,undefined);
+  const normal=await call('/api/admin/status?diagnostic=1').then(r=>r.json());
+  assert.equal(normal.configured,true);assert.equal(normal.bindings,undefined);
+  const login=await call('/api/admin/login',{method:'POST',body:{code}});
+  const cookie=login.headers.get('Set-Cookie').split(';')[0];
+  const loggedIn=await call('/api/admin/status?diagnostic=1',{cookie}).then(r=>r.json());
+  assert.equal(loggedIn.bindings.ADMIN_CODE,'ok');assert.equal(loggedIn.bindings.ADMIN_SESSION_SECRET,'ok');
+});

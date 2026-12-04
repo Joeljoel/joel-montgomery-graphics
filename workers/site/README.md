@@ -22,3 +22,9 @@ The protected page and API check authentication on each request and return no-st
 On the branch-specific Cloudflare preview hostname, use the public demonstration code dashboard-demo. This is deliberately isolated from production, uses a separate public demo signing key, and returns invented sample data only, even if production secrets are present. It never calls the analytics API. Production does not accept that code unless someone explicitly chooses it as their secret (do not do this). No live data until the production secrets are configured and the GraphQL request is verified.
 
 The dashboard uses the normal utilities sidebar and content panel, with a responsive mobile sidebar toggle. The open lock icon in the bottom-right locks the current browser from any utilities page; the dashboard header also has a clearly labelled lock action. Locking on a regular utility leaves that page open; locking the dashboard returns to the overview. Other open tabs recheck authentication on a session-change notification. The protected dashboard is a standalone same-origin page rather than an embedded utility iframe; the normal sidebar links navigate to the regular tool pages.
+
+## Configuration troubleshooting
+
+Production remains on GitHub Pages; add the Cloudflare Worker routes `joelmontgomery.graphics/api/admin/*` and `joelmontgomery.graphics/tools/admin*` on the proxied domain to reach the site Worker. Wrangler's `keep_vars: true` preserves dashboard-configured runtime variables on code deployments. Configure secrets on the production site Worker, not its build environment or preview settings.
+
+If the lock reports unconfigured, visit https://joelmontgomery.graphics/api/admin/status?diagnostic=1 . This reports only missing/invalid/ok binding states when production is unconfigured or the caller is authenticated. It does not return any secret values, lengths, or analytics data. A preview never reports the production binding states.
