@@ -19,7 +19,7 @@ test('preview test messages are disabled on production and unrelated hosts', () 
 });
 
 test('preview fixtures exercise the production chat response reader', async () => {
-  await assert.rejects(readChatReply(run('14')), /Overseas message limit reached/);
+  await assert.rejects(readChatReply(run('14')), /Message limit reached/);
   await assert.rejects(readChatReply(run('01')), /daily AI usage limit.*10 am AEST.*File conversions/);
   await assert.rejects(readChatReply(run('02')), /Message limit reached/);
   await assert.rejects(readChatReply(run('03')), /Chat is unavailable/);

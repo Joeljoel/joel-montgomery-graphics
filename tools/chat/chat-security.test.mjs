@@ -87,7 +87,7 @@ test('overseas and unknown countries can chat with a lower rate limit',async()=>
     assert.equal((await response.json()).reply,'Hello');
     const blocked=await call(async()=>assert.fail('AI must not run'),{country,limit:false});
     assert.equal(blocked.status,429);
-    assert.equal(await chatErrorMessage(blocked),'Overseas message limit reached. Try again later.');
+    assert.equal(await chatErrorMessage(blocked),'Message limit reached. Try again later.');
     const image=await call(async()=>assert.fail('AI must not run'),{country,imaging:true});
     // No quota binding in this mock: fail closed, never invoke AI.
     assert.equal(image.status,503);
