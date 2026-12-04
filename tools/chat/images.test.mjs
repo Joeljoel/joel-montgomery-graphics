@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {imageInput,handleImage,IMAGE_MODEL} from '../../workers/chat/images.mjs';
-import {imageIntent,imageSize,isImageEdit,generatedBlob,imageError,sampleURL} from './images.mjs';
+import {imageIntent,imageSize,isImageEdit,isRasterImage,generatedBlob,imageError,sampleURL} from './images.mjs';
 const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=';
 const req=body=>new Request('https://example.com/api/image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 const basic={prompt:'a beaver building a dam',size:'1024x1024'};
@@ -12,7 +12,14 @@ test('image intent distinguishes common generation from utility and explanatory 
   assert.equal(imageIntent('Create a QR code'),false);
   assert.equal(imageIntent('Make it brighter',{previousImage:true}),true);
   assert.equal(imageIntent('Make it brighter'),false);
-  assert.equal(imageIntent('a beaver',{mode:true}),true);
+  assert.equal(imageIntent('Draw a beaver in a hat'),true);
+  assert.equal(imageIntent('Turn this into a watercolour',{hasReference:true}),true);
+  assert.equal(imageIntent('Remove the background',{hasReference:true}),true);
+  assert.equal(imageIntent('What is this?',{hasReference:true}),false);
+  assert.equal(imageIntent('Describe this image',{hasReference:true}),false);
+  assert.equal(imageIntent('',{hasReference:true}),false);
+  assert.equal(isRasterImage(new File(['x'],'test.png',{type:'image/png'})),true);
+  assert.equal(isRasterImage(new File(['x'],'test.pdf',{type:'application/pdf'})),false);
   assert.equal(isImageEdit('remove the text'),true);
   assert.equal(imageSize('16:9'), '1024x576');
   assert.equal(imageSize('portrait'), '1024x1536');

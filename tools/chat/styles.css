@@ -131,17 +131,27 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 #messages .message-body th { background: var(--utility-surface); font-weight: 600; }
 
 
-.image-options { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0; }
-.image-options [hidden] { display:none; }
-.image-options button[aria-pressed="true"] { background:var(--utility-action,#155ebc); color:white; }
-.image-options small { flex-basis:100%; color:var(--utility-muted); }
-#image-reference-name { overflow-wrap:anywhere; }
-#messages .generated-image { margin: .65em 0 0; max-width: min(420px,100%); }
-#messages .image-expand { display:block; width:100%; padding:0; border:0; background:none; cursor:zoom-in; }
+
+#messages .generated-image { margin:.65em 0 0; max-width:min(420px,100%); }
+#messages .image-stage { position:relative; isolation:isolate; }
+#messages .image-expand { display:block; width:100%; padding:0; border:0; background:none; cursor:zoom-in; border-radius:10px; overflow:hidden; }
 #messages .generated-image img { display:block; width:100%; height:auto; border-radius:10px; }
-.image-controls { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; margin-top:8px; }
-#messages .generated-image figcaption { font-size:.8em; color:var(--utility-muted); margin-top:6px; }
-.image-lightbox { box-sizing:border-box; max-width:96vw; max-height:94dvh; padding:12px; border:1px solid var(--utility-line); border-radius:12px; background:var(--utility-surface); color:var(--utility-text); overflow:auto; }
+#messages .image-overlay-controls { position:absolute; top:8px; right:8px; display:flex; gap:6px; z-index:1; }
+#messages .image-icon-button, .image-lightbox .image-icon-button {
+  display:grid; place-items:center; flex:none; width:36px; height:36px; padding:0;
+  border:1px solid #ffffff40; border-radius:8px; background:#20242de6; color:#fff;
+  cursor:pointer; box-shadow:0 1px 4px #0003;
+}
+#messages .image-icon-button:hover, .image-lightbox .image-icon-button:hover { background:#404752; color:#fff; }
+#messages .image-icon-button:focus-visible, .image-lightbox .image-icon-button:focus-visible { outline:2px solid #76b7ff; outline-offset:2px; }
+@media (hover:hover) and (pointer:fine) {
+  #messages .image-overlay-controls { opacity:0; pointer-events:none; }
+  #messages .image-stage:hover .image-overlay-controls,
+  #messages .image-stage:has(:focus-visible) .image-overlay-controls { opacity:1; pointer-events:auto; }
+}
+@media (prefers-reduced-motion:no-preference) { #messages .image-overlay-controls { transition:opacity 120ms ease; } }
+#messages .generated-image figcaption { font-size:.8em; color:var(--utility-muted,#656b73); margin-top:6px; }
+.image-lightbox { box-sizing:border-box; max-width:96vw; max-height:94dvh; padding:12px; border:1px solid var(--utility-line,#d5d9df); border-radius:12px; background:var(--utility-surface,#fff); color:var(--utility-text,#25282c); overflow:auto; }
 .image-lightbox::backdrop { background:#000b; }
-.image-lightbox img { display:block; max-width:calc(96vw - 28px); max-height:75dvh; width:auto; height:auto; object-fit:contain; margin:auto; }
-.image-lightbox button { border:1px solid var(--utility-line); border-radius:7px; background:var(--utility-raised); color:inherit; padding:9px 14px; font:inherit; cursor:pointer; }
+.image-lightbox-controls { display:flex; justify-content:flex-end; gap:8px; margin:0 0 10px; }
+.image-lightbox img { display:block; max-width:calc(96vw - 28px); max-height:calc(94dvh - 85px); width:auto; height:auto; object-fit:contain; margin:auto; border-radius:8px; }

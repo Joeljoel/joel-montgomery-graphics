@@ -3,7 +3,7 @@ import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lo
 import { readChatReply } from './reply-format.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import { previewResponse } from './preview-tests.mjs';
-import { imageIntent, imageSize, isImageEdit, prepareReference, requestImage, previewImage, appendGeneratedImage } from './images.mjs';
+import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage } from './images.mjs';
 
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
@@ -12,37 +12,13 @@ const log = document.querySelector('#messages');
 const status = document.querySelector('#status');
 const reset = document.querySelector('#reset');
 const send = document.querySelector('#send');
-const imageModeButton = document.querySelector('#image-mode');
-const referenceButton = document.querySelector('#image-reference');
-const referenceInput = document.querySelector('#image-input');
-const referenceName = document.querySelector('#image-reference-name');
-const referenceRemove = document.querySelector('#image-remove');
-const imageNote = document.querySelector('#image-note');
-let imageMode = false, referenceFile = null;
 const imageURLs = new Set();
-function updateImageOptions() {
-  imageModeButton.setAttribute('aria-pressed', String(imageMode));
-  referenceName.hidden = referenceRemove.hidden = !referenceFile;
-  referenceName.textContent = referenceFile?.name || '';
-  imageNote.hidden = !referenceFile && !imageMode;
-}
-function clearImageOptions() { imageMode = false; referenceFile = null; referenceInput.value = ''; updateImageOptions(); }
-imageModeButton.onclick = () => { if (send.disabled) return; imageMode = !imageMode; if (!imageMode) clearImageOptions(); else updateImageOptions(); prompt.focus(); };
-referenceButton.onclick = () => referenceInput.click();
-referenceInput.onchange = () => {
-  const selected = referenceInput.files[0]; if (!selected || send.disabled) return;
-  if (!['image/png','image/jpeg','image/webp'].includes(selected.type) || selected.size > 20*1024*1024) { status.textContent = 'Choose a JPG, PNG or WebP image under 20 MB.'; referenceInput.value=''; return; }
-  clearAttachment(); referenceFile = selected; imageMode = true; status.textContent=''; updateImageOptions(); prompt.focus();
-};
-referenceRemove.onclick = () => { referenceFile = null; referenceInput.value=''; updateImageOptions(); };
-// A local conversion attachment takes precedence over any image draft.
-document.querySelector('#attachment').addEventListener('change', () => { if (attachedFile()) clearImageOptions(); });
 const live = ['joelmontgomery.graphics', 'www.joelmontgomery.graphics'].includes(location.hostname);
 const root = {};
 const forks = new Map();
 let active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null};
 
-function forkAt(i, draft = '', attachment = null, imageDraft = null) {
+function forkAt(i, draft = '', attachment = null) {
   const turns = active.turns.slice(0, i);
   const point = turns.at(-1) || root;
   const options = forks.get(point) || [active];
@@ -51,7 +27,7 @@ function forkAt(i, draft = '', attachment = null, imageDraft = null) {
     if (active.choices.has(ancestor)) choices.set(ancestor, active.choices.get(ancestor));
   }
   choices.set(point, options.length);
-  const branch = {turns, choices, draft, attachment, imageDraft, pendingFile: turns.at(-1)?.pendingFile ?? null};
+  const branch = {turns, choices, draft, attachment, pendingFile: turns.at(-1)?.pendingFile ?? null};
   options.push(branch);
   forks.set(point, options);
   return branch;
@@ -60,7 +36,6 @@ function forkAt(i, draft = '', attachment = null, imageDraft = null) {
 function saveDraft() {
   active.draft = prompt.value;
   active.attachment = captureAttachment();
-  active.imageDraft = {mode:imageMode, reference:referenceFile};
 }
 
 async function selectBranch(branch, point) {
@@ -84,7 +59,6 @@ async function selectBranch(branch, point) {
   const anchor = log.querySelectorAll('.branch-nav')[[root, ...active.turns].filter(key => forks.has(key)).indexOf(point)];
   if (anchor && top !== undefined) log.scrollTop += anchor.getBoundingClientRect().top - top;
   await restoreAttachment(active.attachment);
-  clearImageOptions(); imageMode = active.imageDraft?.mode === true; referenceFile = active.imageDraft?.reference || null; updateImageOptions();
   showFileChoices();
   prompt.focus({preventScroll: true});
 }
@@ -132,7 +106,7 @@ function addAction(message, label, start) {
 }
 
 function addTurnActions(user, assistant, turn, i) {
-  addAction(user, 'Edit', () => forkAt(i, turn.draft, turn.attachment, turn.imageDraft));
+  addAction(user, 'Edit', () => forkAt(i, turn.draft, turn.attachment));
   addAction(assistant, 'Branch from here', () => forkAt(i + 1));
   if (forks.has(turn)) {
     const controls = document.createElement('span');
@@ -169,7 +143,7 @@ function appendMessage(role, content) {
 }
 
 reset.onclick = () => {
-  clearAttachment(); clearImageOptions();
+  clearAttachment();
   for (const url of imageURLs) URL.revokeObjectURL(url);
   imageURLs.clear();
   forks.clear();
@@ -249,9 +223,10 @@ form.onsubmit = async event => {
   const task = attachment ? {attachment, instruction:content} : priorPending;
   const lastImage = active.turns.at(-1)?.image;
   const demo = !live && /^(?:initiate test 12)$/i.test(content);
-  const imaging = !attachment && !chosen && (demo || imageIntent(content,{mode:imageMode,hasReference:!!referenceFile,previousImage:!!lastImage}));
-  const imageDraft = imaging ? {mode:imageMode,reference:referenceFile} : null;
-  if (attachment) clearImageOptions();
+  const rasterTask = isRasterImage(task?.attachment.file);
+  const explicitNew = /\b(?:from scratch|without (?:the|this|a) reference|ignore (?:the|this) (?:image|reference))\b/i.test(content);
+  const referenceFile = rasterTask && !explicitNew ? task.attachment.file : null;
+  const imaging = (!attachment || rasterTask) && !chosen && (demo || imageIntent(content,{hasReference:!!referenceFile,previousImage:!!lastImage}));
   const previous = active.turns.filter(turn => !turn.fileTurn).slice(-3);
   const messages = previous.flatMap(turn => [
     {role:'user', content:turn.draft.trim()}, {role:'assistant', content:turn.reply.slice(0, 2000)}
@@ -260,8 +235,7 @@ form.onsubmit = async event => {
   log.classList.add('waiting');
   send.disabled = reset.disabled = true;
   lockAttachment(true);
-  for (const button of [imageModeButton,referenceButton,referenceRemove,referenceInput]) button.disabled=true;
-  const display = attachment ? [attachment.file.name, content].filter(Boolean).join('\n') : imaging && referenceFile ? [referenceFile.name,content].join('\n') : content;
+  const display = attachment ? [attachment.file.name, content].filter(Boolean).join('\n') : content;
   const outgoing = appendMessage('user', display);
   prompt.value = '';
   prompt.focus({preventScroll: true});
@@ -278,19 +252,35 @@ form.onsubmit = async event => {
     let reply, image, fileTurn = false;
     let nextPending = priorPending;
     if (imaging) {
-      const editing = !imageDraft.reference && lastImage && isImageEdit(content);
-      const size = demo || !live ? '1024x1024' : imageSize(content, editing ? lastImage.size : undefined);
-      const reference = live && (imageDraft.reference || (editing && lastImage.blob));
-      const encoded = reference ? await prepareReference(reference) : undefined;
-      const blob = live ? await requestImage(endpoint,content,size,encoded) : await previewImage();
-      const url = URL.createObjectURL(blob); imageURLs.add(url);
-      image = {blob,url,size,sample:!live};
-      reply = live ? 'Here’s your generated image.' : 'Preview: a beaver building a dam. This is a published sample, not a new generation.';
-      clearImageOptions();
+      try {
+        const editing = !referenceFile && lastImage && isImageEdit(content);
+        const size = demo || !live ? '1024x1024' : imageSize(content, editing ? lastImage.size : undefined);
+        const reference = live && (referenceFile || (editing && lastImage.blob));
+        const encoded = reference ? await prepareReference(reference) : undefined;
+        const blob = live ? await requestImage(endpoint,content,size,encoded) : await previewImage();
+        const url = URL.createObjectURL(blob); imageURLs.add(url);
+        image = {blob,url,size,sample:!live};
+        reply = live ? 'Here’s your generated image.' : 'Preview: a beaver building a dam. This is a published sample, not a new generation.';
+        if (rasterTask) nextPending = null;
+      } catch (error) {
+        if (!rasterTask) throw error;
+        nextPending = task;
+        reply = (error.message || 'Could not generate an image.') + '\nYour reference is still available. Try your image request again or cancel the file task.';
+        fileTurn = true;
+      }
     } else if (!attachment && task && cancelFile(content)) {
       reply = 'File task cancelled.';
       nextPending = null;
       fileTurn = true;
+    } else if (rasterTask) {
+      if (attachment) {
+        nextPending = task;
+        reply = 'What would you like me to create or change using this image?';
+        fileTurn = true;
+      } else if (!ordinaryQuestion(content) && /\b(?:image|photo|picture|reference|describe|analyse|analyze)\b/i.test(content)) {
+        reply = 'I can generate or edit images using your reference. Image analysis is not currently supported.';
+        fileTurn = true;
+      }
     } else if (task && (attachment || chosen || !ordinaryQuestion(content))) {
       const instruction = attachment ? content : [task.instruction, content].filter(Boolean).join('\n');
       try {
@@ -313,7 +303,7 @@ form.onsubmit = async event => {
     const assistant = appendMessage('assistant', reply);
     if (image) appendGeneratedImage(assistant.querySelector('.message-body'), image);
     active.pendingFile = nextPending;
-    const turn = {draft, display, reply, attachment, fileTurn, image, imageDraft, pendingFile:nextPending};
+    const turn = {draft, display, reply, attachment, fileTurn: fileTurn || (rasterTask && !!attachment), image, pendingFile:nextPending};
     active.turns.push(turn);
     showFileChoices();
     addTurnActions(outgoing, assistant, turn, active.turns.length - 1);
@@ -329,7 +319,6 @@ form.onsubmit = async event => {
     log.scrollTop = log.scrollHeight;
     log.classList.remove('waiting');
     lockAttachment(false);
-    for (const button of [imageModeButton,referenceButton,referenceRemove,referenceInput]) button.disabled=false;
     send.disabled = reset.disabled = false;
     prompt.focus();
   }

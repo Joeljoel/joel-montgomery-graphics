@@ -1,12 +1,17 @@
 const mimeTypes=new Set(['image/png','image/jpeg','image/webp']);
 const createPattern=/^(?:(?:please|hey)[, ]+)*(?:(?:can|could|would|will)\s+(?:you|u)\s+|(?:i(?:'d| would) like|i want)\s+(?:you\s+to\s+)?)?(?:generate|create|make|draw|render|illustrate|design|produce)\s+(?:me\s+)?(?:an?\s+|some\s+|the\s+)?(?:[\w-]+\s+){0,5}(?:image|picture|photo|illustration|background|wallpaper|artwork|poster|icon|logo|graphic|texture|pattern|portrait|landscape)\b/i;
 const editPattern=/^(?:(?:please|can you|could you|can u)\s+)*(?:make (?:it|this|the image)|change (?:it|this|the|its)|remove (?:the|its)|add (?:a|an|some|more|the)|replace (?:the|its)|edit (?:it|this|the image)|regenerate|try again|another version|more (?:colourful|colorful|realistic|abstract)|less (?:colourful|colorful|realistic|abstract))\b/i;
-export function imageIntent(text,{mode=false,hasReference=false,previousImage=false}={}) {
+export function isRasterImage(file) { return !!file && mimeTypes.has(file.type); }
+export function imageIntent(text,{hasReference=false,previousImage=false}={}) {
   if(!text.trim())return false;
-  if(mode||hasReference)return true;
   if(/^(?:how|what|why|where|which|explain|tell me)\b/i.test(text))return false;
   if(/\b(?:svg|vector|script|code|html|css|qr code|barcode|pdf)\b/i.test(text)&&!/\b(?:image|photo|picture|illustration)\b/i.test(text))return false;
-  return createPattern.test(text)|| (previousImage&&editPattern.test(text));
+  const request = text.trim().replace(/^(?:(?:please|hey)[, ]+)*(?:(?:can|could|would|will)\s+(?:you|u)\s+|(?:i(?:'d| would) like|i want)\s+(?:you\s+to\s+)?)?/i,'');
+  const directDrawing = /^(?:draw|illustrate|paint|sketch|render)\s+(?:me\s+)?\S/i.test(request);
+  const referenceEdit = /^(?:edit|transform|stylise|stylize|recolour|recolor|enhance|retouch|restore|crop|convert|turn|make|change|remove|replace|add|use|recreate|give|put|apply|swap|brighten|darken|sharpen|upscale)\b/i.test(request);
+  return createPattern.test(text)||directDrawing||
+    ((hasReference||previousImage)&&editPattern.test(text))||
+    (hasReference&&referenceEdit);
 }
 export function imageSize(text,fallback='1024x1024') {
   if(/\b(?:16\s*:\s*9|widescreen)\b/i.test(text))return '1024x576';
@@ -63,30 +68,44 @@ export async function previewImage() {
 export function imageFilename(blob) {
   return 'joelgpt-image.'+({'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[blob.type]||'png');
 }
+const glyphs = {
+  expand: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>'
+};
+function imageIconButton(doc,kind,label,action) {
+  const button=doc.createElement('button');
+  button.type='button';button.className='image-icon-button';
+  button.title=label;button.setAttribute('aria-label',label);
+  // Static, trusted SVGs only.
+  button.innerHTML='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+glyphs[kind]+'</svg>';
+  button.onclick=action;return button;
+}
 export function appendGeneratedImage(parent,image) {
   const doc=parent.ownerDocument;
   const url=image.url;
   const figure=doc.createElement('figure');figure.className='generated-image';
+  const stage=doc.createElement('div');stage.className='image-stage';
   const expand=doc.createElement('button');expand.type='button';expand.className='image-expand';
   expand.setAttribute('aria-label','Expand generated image');
   const img=doc.createElement('img');img.src=url;img.alt=image.sample?'FLUX.2 Klein 4B sample: a beaver building a dam':'AI-generated image';
   expand.append(img);
   const download=()=>{const a=doc.createElement('a');a.href=url;a.download=imageFilename(image.blob);doc.body.append(a);a.click();a.remove();};
-  const button=()=>{const b=doc.createElement('button');b.type='button';b.textContent='Download image';b.onclick=download;return b;};
+  const downloadButton=()=>imageIconButton(doc,'download','Download image',download);
   expand.onclick=()=>{
     const dialog=doc.createElement('dialog');dialog.className='image-lightbox';dialog.setAttribute('aria-label','Generated image');
     const full=doc.createElement('img');full.src=url;full.alt=img.alt;
-    const controls=doc.createElement('div');controls.className='image-controls';
-    const close=doc.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
-    controls.append(button(),close);dialog.append(full,controls);doc.body.append(dialog);
+    const controls=doc.createElement('div');controls.className='image-lightbox-controls';
+    const close=imageIconButton(doc,'close','Close image',()=>dialog.close());
+    controls.append(downloadButton(),close);dialog.append(controls,full);doc.body.append(dialog);
     dialog.addEventListener('close',()=>{dialog.remove();expand.focus();},{once:true});
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
     dialog.showModal();close.focus();
   };
-  const controls=doc.createElement('div');controls.className='image-controls';
-  const view=doc.createElement('button');view.type='button';view.textContent='Expand';view.onclick=expand.onclick;
-  controls.append(view,button());
+  const controls=doc.createElement('div');controls.className='image-overlay-controls';
+  controls.append(imageIconButton(doc,'expand','Expand image',expand.onclick),downloadButton());
+  stage.append(expand,controls);
   const caption=doc.createElement('figcaption');caption.textContent=image.sample?'Published FLUX.2 Klein 4B sample · 1024 × 1024 · local MLX run':'AI-generated · FLUX.2 Klein 4B';
   if(image.sample){const source=doc.createElement('a');source.href=sampleSource;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Source';caption.append(' · ',source);}
-  figure.append(expand,controls,caption);parent.append(figure);
+  figure.append(stage,caption);parent.append(figure);
 }
