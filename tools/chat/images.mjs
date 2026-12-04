@@ -108,11 +108,29 @@ export function appendGeneratedImage(parent,image,{regenerate,canRegenerate=()=>
   const downloadButton=()=>imageIconButton(doc,'download','Download image',download);
   expand.onclick=()=>{
     const dialog=doc.createElement('dialog');dialog.className='image-lightbox';dialog.setAttribute('aria-label','Generated image');
-    const full=doc.createElement('img');full.src=url;full.alt=img.alt;
+    let displayed=image;
+    const full=doc.createElement('img');
     const controls=doc.createElement('div');controls.className='image-lightbox-controls';
     const close=imageIconButton(doc,'close','Close image',()=>dialog.close());
-    controls.append(downloadButton(),close);dialog.append(controls,full);doc.body.append(dialog);
-    dialog.addEventListener('close',()=>{dialog.remove();expand.focus();},{once:true});
+    function refreshLightbox() {
+      const shownModel=imageModels.find(item=>item.key===(displayed.model||'klein-4b')) || imageModels[1];
+      full.src=displayed.url;
+      full.alt=displayed.sample?shownModel.name+' sample: '+samples[shownModel.key].description:'AI-generated image';
+      controls.replaceChildren();
+      if(regenerate) controls.append(regenerateControl(doc,displayed,async (key,confirmed)=>{
+        displayed=await regenerate(key,confirmed);
+        if(dialog.isConnected && dialog.open){
+          refreshLightbox();
+          controls.querySelector('.regenerate-main')?.focus({preventScroll:true});
+        }
+      },canRegenerate));
+      controls.append(imageIconButton(doc,'download','Download image',()=>{
+        const a=doc.createElement('a');a.href=displayed.url;a.download=imageFilename(displayed.blob);doc.body.append(a);a.click();a.remove();
+      }),close);
+    }
+    refreshLightbox();
+    dialog.append(controls,full);doc.body.append(dialog);
+    dialog.addEventListener('close',()=>{dialog.remove();parent.querySelector('.image-expand')?.focus({preventScroll:true});},{once:true});
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
     dialog.showModal();close.focus();
   };
@@ -159,7 +177,7 @@ function regenerateControl(doc,image,regenerate,canRegenerate) {
         const row=button('',()=>{selected=choice.key;open=false;render(true);},'regenerate-option');
         row.disabled=choice.disabled;row.setAttribute('aria-pressed',String(selected===choice.key));
         const title=doc.createElement('span');title.className='regenerate-option-title';title.textContent=choice.name;
-        if(selected===choice.key){const tick=doc.createElement('span');tick.className='regenerate-tick';tick.textContent='✓';tick.setAttribute('aria-hidden','true');title.append(tick);}
+        if(selected===choice.key){const tick=doc.createElement('span');tick.className='regenerate-tick';tick.innerHTML='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none"><polyline stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="16 6 8.34519253 13.9252336 5 10.9626168"/></svg>';tick.setAttribute('aria-hidden','true');title.append(tick);}
         row.append(title);
         const note=choice.disabled?'Text-to-image only; references are not supported.':choice.warning || (choice.key==='schnell'&&image.size!=='1024x1024'?'Uses the model’s default aspect ratio.':'');
         if(note){const sub=doc.createElement('small');sub.textContent=note;row.append(sub);}

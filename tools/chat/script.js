@@ -168,10 +168,12 @@ function renderImage(parent,turn) {
         const encoded=live&&reference?await prepareReference(reference):undefined;
         const blob=live?await requestImage(endpoint,image.prompt,image.size,encoded,model,confirmed):await previewImage(model);
         const url=URL.createObjectURL(blob);imageURLs.add(url);
-        branch.imageVariants.set(turn,{...image,blob,url,model});
+        const nextImage={...image,blob,url,model};
+        branch.imageVariants.set(turn,nextImage);
         parent.querySelector('.generated-image')?.remove();
         renderImage(parent,turn);
-        parent.querySelector('.regenerate-main')?.focus({preventScroll:true});
+        if(!document.querySelector('.image-lightbox[open]'))parent.querySelector('.regenerate-main')?.focus({preventScroll:true});
+        return nextImage;
       }finally{
         log.classList.remove('waiting');lockAttachment(false);send.disabled=reset.disabled=false;
       }
