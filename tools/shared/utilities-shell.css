@@ -504,7 +504,15 @@ body > main.card .secret-reveal { view-transition-name: utilities-secret; }
     height: 32px;
   }
   .utilities-sidebar .utilities-overview { margin: 4px 8px 2px; }
+  body:not(.utilities-shell) {
+    padding: 10px max(8px, env(safe-area-inset-right)) calc(76px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
   body:not(.utilities-shell) > main.card { padding: 16px; }
+  #composer footer { flex-wrap: wrap; gap: 8px; }
+  #composer footer #status { min-width: 0; overflow-wrap: anywhere; }
+  #composer footer #status:not(:empty) { order: 1; flex-basis: 100%; }
+  #composer footer button { min-height: 44px; padding-inline: 12px; }
+  #composer #prompt { font-size: 16px; }
   body:not(.utilities-shell) > main.card header { flex-wrap: wrap; gap: 8px; }
   body:not(.utilities-shell) > main.card header .ask-joelgpt { margin-inline-start: 0; }
 }
