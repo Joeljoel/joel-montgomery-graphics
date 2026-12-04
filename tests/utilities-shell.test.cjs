@@ -146,7 +146,8 @@ const { chromium } = require('playwright');
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.locator('.utilities-overview').click();
     await page.waitForURL('**/tools/');
-    assert.equal(await page.locator('main.utilities-overview-card > nav > a').count(), 10);
+    assert.equal(await page.locator('main.utilities-overview-card > nav > a').count(), 9);
+    assert.equal(await page.locator('main.utilities-overview-card .ask-joelgpt[href="/tools/chat/"]').count(), 1);
     assert.equal(await page.evaluate(() =>
       document.querySelector('.utilities-sidebar') === window.__sidebarIdentity &&
       document.querySelector('main.utilities-host') === window.__mainIdentity
@@ -160,7 +161,7 @@ const { chromium } = require('playwright');
       .evaluateAll(images => images.map(image => image.getAttribute('src').split('/').pop()));
     await page.locator('main.utilities-overview-card > nav > a[href="/tools/shape-mask/"]').click();
     await page.waitForURL('**/tools/shape-mask/');
-    const sidebarIcons = await page.locator('.utilities-menu a img')
+    const sidebarIcons = await page.locator('.utilities-menu a:not([href$="/chat/"]) img')
       .evaluateAll(images => images.map(image => image.getAttribute('src').split('/').pop()));
     assert.deepEqual(sidebarIcons, overviewIcons);
     assert.equal(await page.locator('.utilities-sidebar').isVisible(), true);
@@ -173,12 +174,13 @@ const { chromium } = require('playwright');
       element => getComputedStyle(element).viewTransitionName
     ), 'utilities-content');
 
-    // The same nine names exist in BOTH grid and sidebar. This is what
+    // The nine utility tiles exist in BOTH grid and sidebar. JoelGPT is a
+    // separate header link and sidebar entry. This is what
     // causes nine spatial moves, rather than one large grid snapshot fade.
-    const sidebarNames = await page.locator('.utilities-menu > a').evaluateAll(
+    const sidebarNames = await page.locator('.utilities-menu > a:not([href$="/chat/"])').evaluateAll(
       links => links.map(link => getComputedStyle(link).viewTransitionName)
     );
-    assert.equal(new Set(sidebarNames).size, 10);
+    assert.equal(new Set(sidebarNames).size, 9);
     assert.ok(sidebarNames.every(name => name.startsWith('utilities-tile-')));
     assert.equal(await page.locator('.utilities-frame-slot').count(), 0,
       'Returning to the original tool should reuse its original card');

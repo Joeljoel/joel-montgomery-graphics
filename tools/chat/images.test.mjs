@@ -73,6 +73,6 @@ test('regeneration sends the correct request for each selected model',async()=>{
 
 test('overseas model and hourly quota errors are distinct',()=>{
   assert.match(imageError(403,{error:'overseas_image_model'}),/FLUX.1 Schnell/);
-  assert.match(imageError(429,{error:'overseas_image_limit'}),/4 per hour/);
+  assert.equal(imageError(429,{error:'overseas_image_limit'}),'Image generation limit reached. Try again later.');
   assert.equal(availableImageModels(null,true).filter(m=>!m.disabled).map(m=>m.key).join(','),'schnell');
 });

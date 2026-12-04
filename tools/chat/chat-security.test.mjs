@@ -87,7 +87,7 @@ test('overseas and unknown countries can chat with a lower rate limit',async()=>
     assert.equal((await response.json()).reply,'Hello');
     const blocked=await call(async()=>assert.fail('AI must not run'),{country,limit:false});
     assert.equal(blocked.status,429);
-    assert.equal(await chatErrorMessage(blocked),'Overseas message limit reached (5 per minute). Try again in a minute.');
+    assert.equal(await chatErrorMessage(blocked),'Overseas message limit reached. Try again later.');
     const image=await call(async()=>assert.fail('AI must not run'),{country,imaging:true});
     // No quota binding in this mock: fail closed, never invoke AI.
     assert.equal(image.status,503);
@@ -102,6 +102,6 @@ test('policy endpoint returns country-derived capabilities without using AI',asy
     const policy=await response.json();
     assert.equal(policy.overseas,country!=='AU');
     assert.equal(policy.defaultModel,country==='AU'?'klein-4b':'schnell');
-    assert.equal(policy.chatPerMinute,country==='AU'?20:5);
+    assert.deepEqual(Object.keys(policy).sort(),['defaultModel','models','overseas']);
   }
 });

@@ -23,7 +23,7 @@ function accessPolicy(){
   return policyPromise;
 }
 if(live)accessPolicy().catch(()=>{});
-function reservePreview(){if(overseas&&previewReservations>=4)throw Error('Overseas image generation limit reached (4 per hour). Try again later.');if(overseas)previewReservations++;}
+function reservePreview(){if(overseas&&previewReservations>=4)throw Error('Image generation limit reached. Try again later.');if(overseas)previewReservations++;}
 const root = {};
 const forks = new Map();
 let active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null, imageVariants:new Map()};

@@ -21,7 +21,7 @@ export class OverseasImageQuota {
 }
 export function accessPolicy(request) {
   const overseas=request.cf?.country!=='AU';
-  return {overseas,models:overseas?['schnell']:['klein-4b','klein-9b','schnell'],defaultModel:overseas?'schnell':'klein-4b',chatPerMinute:overseas?5:20,imageLimit:overseas?4:3,imageWindowSeconds:overseas?3600:60};
+  return {overseas,models:overseas?['schnell']:['klein-4b','klein-9b','schnell'],defaultModel:overseas?'schnell':'klein-4b'};
 }
 export async function reserveOverseasImage(request,env) {
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';

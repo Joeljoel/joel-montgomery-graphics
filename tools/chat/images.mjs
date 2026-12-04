@@ -42,7 +42,7 @@ export function generatedBlob(image) {
 }
 export function imageError(status,body) {
   if(body?.error==='overseas_image_model')return overseasImageNote;
-  if(body?.error==='overseas_image_limit')return 'Overseas image generation limit reached (4 per hour). Try again later.';
+  if(body?.error==='overseas_image_limit')return 'Image generation limit reached. Try again later.';
   if(body?.error==='daily_ai_limit')return 'JoelGPT has reached its daily AI usage limit. Try again after 10 am AEST (Queensland time). File conversions are still available.';
   if(status===429)return 'Image generation limit reached. Try again in a minute.';
   if(body?.error==='image_rejected')return 'The image provider rejected this request.';
@@ -70,7 +70,7 @@ const samples = Object.freeze({
   'klein-9b':{url:'https://raw.githubusercontent.com/VincentGourbin/flux-2-swift-mlx/c67e1e811187f50469aa8763d1406c51585b63c5/docs/examples/flux2-klein-9b/klein_9b/beaver_1024.png',source:'https://github.com/VincentGourbin/flux-2-swift-mlx/blob/c67e1e811187f50469aa8763d1406c51585b63c5/docs/examples/flux2-klein-9b/README.md',description:'a beaver building a dam · local MLX run'},
   schnell:{url:'https://raw.githubusercontent.com/comfyanonymous/ComfyUI_examples/f9431bb000ce792094ff345446e22cac1ea6cef3/flux/flux_schnell_example.png',source:'https://comfyanonymous.github.io/ComfyUI_examples/flux/#flux-schnell',description:'surreal still life · ComfyUI example (different prompt)'}
 });
-export const overseasImageNote='Overseas visitors can only use FLUX.1 Schnell, the cheapest image generation model. Limited to 4 image generations per hour.';
+export const overseasImageNote='Overseas visitors can only use FLUX.1 Schnell, the cheapest image generation model. Image generations are limited.';
 export function availableImageModels(reference,overseas=false) { return imageModels.map(model=>({...model,disabled:(overseas&&model.key!=='schnell')||(model.key==='schnell'&&!!reference),regional:overseas&&model.key!=='schnell'})); }
 export async function fetchAccessPolicy(endpoint) {
   const response=await fetch(endpoint.replace('/api/chat','/api/policy'),{signal:AbortSignal.timeout(8000),cache:'no-store'});
