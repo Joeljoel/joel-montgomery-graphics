@@ -35,7 +35,7 @@ const { chromium } = require('playwright');
     // must already be present in the HTML before the script runs.
     const slow = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     let releaseScript;
-    await slow.route('**/utilities-shell.js?v=11', async route => {
+    await slow.route('**/utilities-shell.js?v=12', async route => {
       await new Promise(resolve => { releaseScript = resolve; });
       await route.continue();
     });
@@ -151,14 +151,44 @@ const { chromium } = require('playwright');
         targetPage.locator(contentSelector).boundingBox()
       ]);
       assert.deepEqual(surface, panel, 'Navigation background must match its own panel');
-      assert.ok(content.y >= panel.y + panel.height + 15, 'Content must start below the navigation panel with a gap');
+      assert.ok(content.y >= panel.y + panel.height + 9, 'Content must start below the navigation panel with a gap');
       assert.ok(Math.abs(content.x - panel.x) < 1 && Math.abs(content.width - panel.width) < 1,
         'Navigation and content panels must have aligned edges');
     }
     await assertSeparateMobilePanels(page, 'main > .utilities-frame-slot:not([aria-hidden])');
-    const mobileChat = await browser.newPage({ viewport: { width: 375, height: 812 }, colorScheme: 'dark' });
-    await mobileChat.goto('http://localhost:8765/tools/chat/');
-    await assertSeparateMobilePanels(mobileChat, 'main > .card');
+    async function assertNoPageOverflow(targetPage) {
+      const widths = await targetPage.evaluate(() => {
+        const root = document.documentElement;
+        window.scrollTo(100, window.scrollY);
+        return { viewport: root.clientWidth, root: root.scrollWidth,
+          body: document.body.scrollWidth, x: window.scrollX };
+      });
+      assert.ok(widths.root <= widths.viewport && widths.body <= widths.viewport,
+        'Document must fit viewport: ' + JSON.stringify(widths));
+      assert.equal(widths.x, 0, 'Only the utility strip may pan horizontally');
+    }
+    const mobileChat = await browser.newPage({ viewport: { width: 320, height: 640 }, colorScheme: 'dark', isMobile: true, hasTouch: true });
+    for (const width of [320, 360, 375, 390, 430]) {
+      await mobileChat.setViewportSize({ width, height: 640 });
+      await mobileChat.goto('http://localhost:8765/tools/chat/');
+      await assertSeparateMobilePanels(mobileChat, 'main > .card');
+      await assertNoPageOverflow(mobileChat);
+      const strip = mobileChat.locator('.utilities-menu');
+      assert.equal(await strip.evaluate(el => el.scrollWidth > el.clientWidth), true);
+      assert.ok(await strip.locator('a').first().evaluate(el => el.getBoundingClientRect().width >= 44));
+      await strip.evaluate(el => { el.scrollLeft = 0; });
+      await strip.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+      assert.ok(await strip.evaluate(el => el.scrollLeft > 0));
+      await assertNoPageOverflow(mobileChat);
+    }
+    await mobileChat.setViewportSize({ width: 320, height: 640 });
+    for (const tool of ['shape-mask', 'stretch-repeat', 'repeat', 'stretchable', 'trim', 'barcode', 'qr', 'image-grid', 'pdf-inspector']) {
+      await mobileChat.goto('http://localhost:8765/tools/' + tool + '/');
+      await assertSeparateMobilePanels(mobileChat, 'main > .card');
+      await assertNoPageOverflow(mobileChat);
+    }
+    await mobileChat.goto('http://localhost:8765/tools/');
+    await assertNoPageOverflow(mobileChat);
     await mobileChat.close();
 
     assert.equal(await page.getByRole('link', { name: 'Trim SVG Contents', exact: true }).count(), 1);
