@@ -58,6 +58,20 @@
       }
     }, 10000);
   }
+  const mobileNav = matchMedia('(max-width: 960px)');
+  function revealCurrentUtility() {
+    if (!mobileNav.matches) return;
+    const menu = document.querySelector('.utilities-sidebar .utilities-menu');
+    const selected = menu?.querySelector('a[aria-current="page"]');
+    if (!selected || !menu.clientWidth) return;
+    const bounds = menu.getBoundingClientRect();
+    const item = selected.getBoundingClientRect();
+    if (item.left < bounds.left + 4) menu.scrollLeft += item.left - bounds.left - 4;
+    else if (item.right > bounds.right - 4) menu.scrollLeft += item.right - bounds.right + 4;
+  }
+  mobileNav.addEventListener('change', revealCurrentUtility);
+  revealCurrentUtility();
+
   if (!document.startViewTransition) {
     if (initialOverview) startBonus();
     const fallbackSidebar = document.querySelector('.utilities-sidebar');
@@ -175,6 +189,7 @@
     if (!next) return;
     current?.removeAttribute('aria-current');
     next.setAttribute('aria-current', 'page');
+    revealCurrentUtility();
 
     // Animate the blue background using its actual DOM box. During the
     // motion it is a direct child of the menu, underneath ALL nine rows.
@@ -423,9 +438,11 @@
     slot.inert = true;
     // Load at the exact panel width without shifting the current page.
     const viewport = document.documentElement.clientWidth;
+    const mainStyle = getComputedStyle(main);
+    const horizontalPadding = parseFloat(mainStyle.paddingLeft) + parseFloat(mainStyle.paddingRight);
     const estimatedWidth = viewport > 960
       ? Math.min(1290, viewport) - 320
-      : Math.min(900, viewport) - (viewport <= 620 ? 24 : 32);
+      : Math.min(900, viewport) - horizontalPadding;
     const panelWidth = (!main.hidden && visiblePanel()?.getBoundingClientRect().width) || estimatedWidth;
     slot.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;' +
       'width:' + Math.max(200, panelWidth) + 'px;view-transition-name:none;';

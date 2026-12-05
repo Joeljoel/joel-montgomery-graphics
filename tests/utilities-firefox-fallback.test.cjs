@@ -53,7 +53,8 @@ const { chromium } = require('playwright');
     assert.equal(await page.locator('main > .card h1').innerText(), 'Shape Mask Converter');
 
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.locator('.utilities-toggle').click();
+    assert.equal(await page.locator('.utilities-toggle').isVisible(), false);
+    assert.equal(await page.locator('.utilities-menu').isVisible(), true);
     await page.locator('.utilities-menu a[href="../trim/"]').click();
     await page.waitForURL('**/tools/trim/');
     assert.equal(await page.locator('main > .utilities-frame-slot iframe').count(), 1);

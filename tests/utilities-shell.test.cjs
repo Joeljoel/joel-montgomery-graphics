@@ -35,7 +35,7 @@ const { chromium } = require('playwright');
     // must already be present in the HTML before the script runs.
     const slow = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     let releaseScript;
-    await slow.route('**/utilities-shell.js?v=10', async route => {
+    await slow.route('**/utilities-shell.js?v=12', async route => {
       await new Promise(resolve => { releaseScript = resolve; });
       await route.continue();
     });
@@ -124,17 +124,98 @@ const { chromium } = require('playwright');
     assert.ok(Number(indicatorStack.indicatorZ) < Number(indicatorStack.rowZ));
 
     await page.setViewportSize({ width: 375, height: 812 });
-    const toggle = page.locator('.utilities-toggle');
-    assert.equal(await toggle.isVisible(), true);
-    assert.equal(await links.first().isVisible(), false);
-    await toggle.click();
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(await page.locator('.utilities-toggle').isVisible(), false);
+    const mobileMenu = page.locator('.utilities-menu');
+    assert.equal(await mobileMenu.isVisible(), true);
     assert.equal(await links.first().isVisible(), true);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
-    await page.keyboard.press('Escape');
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    const geometry = await mobileMenu.evaluate(menu => {
+      const items = [...menu.querySelectorAll(':scope > a')];
+      const first = items[0].getBoundingClientRect();
+      const last = items.at(-1).getBoundingClientRect();
+      const selected = menu.querySelector('[aria-current="page"]').getBoundingClientRect();
+      const bounds = menu.getBoundingClientRect();
+      return {
+        horizontal: first.top === last.top && first.left < last.left,
+        scrollable: menu.scrollWidth > menu.clientWidth,
+        iconOnly: items.every(item => getComputedStyle(item.querySelector('.utilities-name')).clipPath === 'inset(50%)'),
+        selectionVisible: selected.left >= bounds.left && selected.right <= bounds.right
+      };
+    });
+    assert.deepEqual(geometry, { horizontal: true, scrollable: true, iconOnly: true, selectionVisible: true });
+    async function assertSeparateMobilePanels(targetPage, contentSelector) {
+      assert.equal(await targetPage.locator('.utilities-sidebar > .utilities-home').isVisible(), false);
+      assert.equal(await targetPage.locator('.utilities-sidebar > .utilities-overview').isVisible(), true);
+      const [panel, surface, content] = await Promise.all([
+        targetPage.locator('main > .utilities-sidebar').boundingBox(),
+        targetPage.locator('main > .utilities-sidebar > .utilities-surface').boundingBox(),
+        targetPage.locator(contentSelector).boundingBox()
+      ]);
+      assert.deepEqual(surface, panel, 'Navigation background must match its own panel');
+      assert.ok(content.y >= panel.y + panel.height + 9, 'Content must start below the navigation panel with a gap');
+      assert.ok(Math.abs(content.x - panel.x) < 1 && Math.abs(content.width - panel.width) < 1,
+        'Navigation and content panels must have aligned edges');
+    }
+    await assertSeparateMobilePanels(page, 'main > .utilities-frame-slot:not([aria-hidden])');
+    async function assertNoPageOverflow(targetPage) {
+      const widths = await targetPage.evaluate(() => {
+        const root = document.documentElement;
+        window.scrollTo(100, window.scrollY);
+        return { viewport: root.clientWidth, root: root.scrollWidth,
+          body: document.body.scrollWidth, x: window.scrollX };
+      });
+      assert.ok(widths.root <= widths.viewport && widths.body <= widths.viewport,
+        'Document must fit viewport: ' + JSON.stringify(widths));
+      assert.equal(widths.x, 0, 'Only the utility strip may pan horizontally');
+    }
+    const mobileChat = await browser.newPage({ viewport: { width: 320, height: 640 }, colorScheme: 'dark', isMobile: true, hasTouch: true });
+    for (const width of [320, 360, 375, 390, 430]) {
+      await mobileChat.setViewportSize({ width, height: 640 });
+      await mobileChat.goto('http://localhost:8765/tools/chat/');
+      await assertSeparateMobilePanels(mobileChat, 'main > .card');
+      await assertNoPageOverflow(mobileChat);
+      const strip = mobileChat.locator('.utilities-menu');
+      assert.equal(await strip.evaluate(el => el.scrollWidth > el.clientWidth), true);
+      assert.ok(await strip.locator('a').first().evaluate(el => el.getBoundingClientRect().width >= 44));
+      await strip.evaluate(el => { el.scrollLeft = 0; });
+      await strip.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+      assert.ok(await strip.evaluate(el => el.scrollLeft > 0));
+      await assertNoPageOverflow(mobileChat);
+    }
+    await mobileChat.setViewportSize({ width: 320, height: 640 });
+    for (const tool of ['shape-mask', 'stretch-repeat', 'repeat', 'stretchable', 'trim', 'barcode', 'qr', 'image-grid', 'pdf-inspector']) {
+      await mobileChat.goto('http://localhost:8765/tools/' + tool + '/');
+      await assertSeparateMobilePanels(mobileChat, 'main > .card');
+      await assertNoPageOverflow(mobileChat);
+    }
+    await mobileChat.goto('http://localhost:8765/tools/');
+    await assertNoPageOverflow(mobileChat);
+    // The Duo's browser-owned controls extend the solid canvas colour,
+    // not the webpage's gradient. Test both outer-display orientations.
+    for (const viewport of [{ width: 382, height: 580 }, { width: 594, height: 368 }]) {
+      await mobileChat.setViewportSize(viewport);
+      await mobileChat.goto('http://localhost:8765/tools/chat/');
+      for (const theme of ['light', 'dark']) {
+        const canvas = await mobileChat.evaluate(theme => {
+          document.documentElement.dataset.utilityTheme = theme;
+          const root = getComputedStyle(document.documentElement);
+          const body = getComputedStyle(document.body);
+          return { rootColor: root.backgroundColor, bodyColor: body.backgroundColor,
+            rootImage: root.backgroundImage, bodyImage: body.backgroundImage };
+        }, theme);
+        assert.equal(canvas.rootColor, theme === 'light' ? 'rgb(33, 132, 252)' : 'rgb(6, 9, 14)');
+        assert.equal(canvas.bodyColor, canvas.rootColor);
+        assert.equal(canvas.rootImage, 'none');
+        assert.equal(canvas.bodyImage, 'none');
+      }
+      await assertNoPageOverflow(mobileChat);
+    }
+    await mobileChat.setViewportSize({ width: 1024, height: 768 });
+    assert.match(await mobileChat.evaluate(() => getComputedStyle(document.body).backgroundImage), /radial-gradient/);
+    await mobileChat.close();
 
-    await toggle.click();
+    assert.equal(await page.getByRole('link', { name: 'Trim SVG Contents', exact: true }).count(), 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+
     await page.locator('.utilities-menu a[href="../trim/"]').click();
     await page.waitForURL('**/tools/trim/');
     assert.equal(await page.frameLocator('main > .utilities-frame-slot > iframe').locator('#drop-area').count(), 1);
