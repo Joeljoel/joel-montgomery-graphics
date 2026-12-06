@@ -1,10 +1,12 @@
 import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lockAttachment, runAttachment, takeAttachment, attachmentChoices } from './attachments.js';
 
-import { imageHistory, appendVersion, stepVersion, displayedVersion } from './image-history.mjs';
+import { createAttachmentRenderer } from './message-attachments.mjs?v=thread-gallery-1';
+
+import { imageHistory, appendVersion, stepVersion, displayedVersion } from './image-history.mjs?v=thread-gallery-1';
 import { readChatReply } from './reply-format.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import { previewResponse } from './preview-tests.mjs';
-import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, fetchAccessPolicy, overseasImageNote, imageError } from './images.mjs';
+import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, registerAttachmentLightbox, fetchAccessPolicy, overseasImageNote, imageError } from './images.mjs?v=thread-gallery-2';
 
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
@@ -14,6 +16,8 @@ const status = document.querySelector('#status');
 const reset = document.querySelector('#reset');
 const send = document.querySelector('#send');
 const imageURLs = new Set();
+const attachmentRenderer = createAttachmentRenderer(document, URL, (card,file,url)=>
+  registerAttachmentLightbox(card,file,url,()=>!send.disabled));
 const chatCard=log.closest('.card');
 // The embedded frame grows with its contents. Its own viewport height is not
 // a stable budget; use the outer document's viewport instead.
@@ -164,20 +168,23 @@ function addTurnActions(user, assistant, turn, i) {
 }
 
 function renderTurn(turn, i) {
-  const user = appendMessage('user', turn.display);
+  const user = appendMessage('user', turn.display, turn.attachment);
   const assistant = appendMessage('assistant', turn.reply);
   if (turn.image) renderImage(assistant.querySelector('.message-body'),turn);
   addTurnActions(user, assistant, turn, i);
 }
 
 
-function appendMessage(role, content) {
+function appendMessage(role, content, attachment = null) {
   const message = document.createElement('div');
   const author = document.createElement('strong');
   message.className = role;
   author.className = 'message-author';
   author.textContent = role === 'user' ? 'You' : 'JoelGPT';
   message.append(author);
+  if (role === 'user' && attachment?.file) {
+    message.append(attachmentRenderer.render(attachment.file));
+  }
   const body = document.createElement('div');
   body.className = 'message-body';
   if (role === 'assistant') renderMarkdown(body, content, location.origin);
@@ -192,6 +199,7 @@ reset.onclick = () => {
   clearAttachment();
   for (const url of imageURLs) URL.revokeObjectURL(url);
   imageURLs.clear();
+  attachmentRenderer.clear();
   forks.clear();
   active = {turns: [], choices: new Map(), draft: '', attachment: null, pendingFile: null, imageVariants:new Map()};
   log.replaceChildren();
@@ -328,8 +336,8 @@ form.onsubmit = async event => {
   log.classList.add('waiting');
   send.disabled = reset.disabled = true;
   lockAttachment(true);
-  const display = attachment ? [attachment.file.name, content].filter(Boolean).join('\n') : content;
-  const outgoing = appendMessage('user', display);
+  const display = content;
+  const outgoing = appendMessage('user', display, attachment);
   prompt.value = '';
   prompt.focus({preventScroll: true});
   status.textContent = '';
