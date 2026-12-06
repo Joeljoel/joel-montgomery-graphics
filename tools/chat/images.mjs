@@ -210,7 +210,7 @@ function openThreadLightbox(source) {
     if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
     if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
     if(event.target.closest?.('input,textarea,select,[contenteditable="true"],.regenerate-menu'))return;
-    event.preventDefault();navigate(event.key==='ArrowLeft'?-1:1);
+    event.preventDefault();navigate(event.key==='ArrowLeft'?-1:1,true);
   });
   dialog.addEventListener('close',()=>{dialog.remove();current()?.focus();},{once:true});
   dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
