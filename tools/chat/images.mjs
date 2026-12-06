@@ -1,4 +1,4 @@
-import { displayedVersion, defaultRegenerationModel } from './image-history.mjs';
+import { displayedVersion, defaultRegenerationModel, stepThreadImage } from './image-history.mjs';
 const mimeTypes=new Set(['image/png','image/jpeg','image/webp']);
 const createPattern=/^(?:(?:please|hey)[, ]+)*(?:(?:can|could|would|will)\s+(?:you|u)\s+|(?:i(?:'d| would) like|i want)\s+(?:you\s+to\s+)?)?(?:generate|create|make|draw|render|illustrate|design|produce)\s+(?:me\s+)?(?:an?\s+|some\s+|the\s+)?(?:[\w-]+\s+){0,5}(?:image|picture|photo|illustration|background|wallpaper|artwork|poster|icon|logo|graphic|texture|pattern|portrait|landscape)\b/i;
 const editPattern=/^(?:(?:please|can you|could you|can u)\s+)*(?:make (?:it|this|the image)|change (?:it|this|the|its)|remove (?:the|its)|add (?:a|an|some|more|the)|replace (?:the|its)|edit (?:it|this|the image)|regenerate|try again|another version|more (?:colourful|colorful|realistic|abstract)|less (?:colourful|colorful|realistic|abstract))\b/i;
@@ -119,6 +119,104 @@ function versionNavigator(doc,history,selectVersion,canSelect) {
   }
   return nav;
 }
+// The visible thread DOM defines the gallery order; discarded branches
+// are never included, and a regenerated figure retains its message key.
+const lightboxEntries = new WeakMap();
+function registerLightboxEntry(node,entry) { lightboxEntries.set(node,entry); }
+
+export function registerAttachmentLightbox(card,file,url,canNavigate=()=>true) {
+  registerLightboxEntry(card,{
+    key:card,
+    history:()=>({versions:[{url,blob:file,filename:file.name,alt:file.name}],index:0}),
+    canNavigate,
+    focus:()=>card.focus({preventScroll:true})
+  });
+  card.onclick=()=>openThreadLightbox(card);
+}
+
+function openThreadLightbox(source) {
+  const doc=source.ownerDocument;
+  if(doc.querySelector('.image-lightbox[open]'))return;
+  const log=source.closest('#messages');
+  const entries=()=>log
+    ? [...log.querySelectorAll('.message-attachment,.generated-image')].map(node=>lightboxEntries.get(node)).filter(Boolean)
+    : [lightboxEntries.get(source)].filter(Boolean);
+  const initial=lightboxEntries.get(source);
+  if(!initial)return;
+  let key=initial.key;
+  const dialog=doc.createElement('dialog');dialog.className='image-lightbox';dialog.setAttribute('aria-label','Conversation image viewer');
+  const full=doc.createElement('img');
+  const controls=doc.createElement('div');controls.className='image-lightbox-controls';
+  const close=imageIconButton(doc,'close','Close image',()=>dialog.close());
+  const versionRow=doc.createElement('div');versionRow.className='lightbox-versions';
+  const current=()=>entries().find(entry=>entry.key===key);
+  function destination(direction) {
+    const groups=entries();
+    const groupIndex=groups.findIndex(entry=>entry.key===key);
+    if(groupIndex<0)return null;
+    const target=stepThreadImage(groups.map(entry=>entry.history().versions.length),groupIndex,groups[groupIndex].history().index,direction);
+    return target ? {...target,entry:groups[target.groupIndex]} : null;
+  }
+  function navigate(direction,focus=false) {
+    if(!current()?.canNavigate())return;
+    const next=destination(direction);
+    if(!next||!next.entry.canNavigate())return;
+    const delta=next.versionIndex-next.entry.history().index;
+    if(delta)next.entry.selectVersion?.(delta);
+    key=next.entry.key;
+    refresh();
+    if(focus)(versionRow.querySelector(direction<0?'[data-gallery-step="-1"]:not(:disabled)':'[data-gallery-step="1"]:not(:disabled)') || close).focus({preventScroll:true});
+  }
+  function refresh() {
+    const entry=current();
+    if(!entry)return;
+    const groups=entries(),h=entry.history(),displayed=displayedVersion(h);
+    const model=imageModels.find(item=>item.key===(displayed.model||'klein-4b')) || imageModels[1];
+    full.src=displayed.url;
+    full.alt=displayed.alt || (displayed.sample?model.name+' sample: '+samples[model.key].description:'AI-generated image');
+    controls.replaceChildren();versionRow.replaceChildren();
+    if(entry.regenerate)controls.append(regenerateControl(doc,displayed,async(key,confirmed)=>{
+      await entry.regenerate(key,confirmed);
+      if(dialog.isConnected&&dialog.open){
+        refresh();controls.querySelector('.regenerate-main')?.focus({preventScroll:true});
+      }
+    },entry.canNavigate));
+    controls.append(imageIconButton(doc,'download','Download image',()=>{
+      const a=doc.createElement('a');a.href=displayed.url;a.download=displayed.filename||imageFilename(displayed.blob);doc.body.append(a);a.click();a.remove();
+    }),close);
+    if(groups.length>1||h.versions.length>1){
+      const nav=doc.createElement('span');nav.className='branch-nav image-version-nav gallery-nav';
+      nav.setAttribute('role','group');nav.setAttribute('aria-label','Conversation images and generations');
+      for(const direction of [-1,1]){
+        const arrow=doc.createElement('button');arrow.type='button';arrow.dataset.galleryStep=String(direction);
+        const next=destination(direction);
+        arrow.disabled=!next;
+        arrow.setAttribute('aria-label',direction<0?'Previous image or generation':'Next image or generation');
+        arrow.innerHTML='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+(direction<0?'M10 3 5 8l5 5':'m6 3 5 5-5 5')+'"/></svg>';
+        arrow.onclick=()=>navigate(direction,true);
+        nav.append(arrow);
+        if(direction<0){
+          const count=doc.createElement('span');count.className='gallery-position';count.setAttribute('aria-live','polite');
+          count.textContent='Image '+(groups.indexOf(entry)+1)+'/'+groups.length+(h.versions.length>1?' · '+(h.index+1)+'/'+h.versions.length:'');
+          nav.append(count);
+        }
+      }
+      versionRow.append(nav);
+    }
+  }
+  refresh();
+  dialog.append(controls,full,versionRow);doc.body.append(dialog);
+  dialog.addEventListener('keydown',event=>{
+    if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+    if(event.target.closest?.('input,textarea,select,[contenteditable="true"],.regenerate-menu'))return;
+    event.preventDefault();navigate(event.key==='ArrowLeft'?-1:1);
+  });
+  dialog.addEventListener('close',()=>{dialog.remove();current()?.focus();},{once:true});
+  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
+  dialog.showModal();close.focus();
+}
+
 export function appendGeneratedImage(parent,image,{regenerate,canRegenerate=()=>true,history,selectVersion}={}) {
   const doc=parent.ownerDocument;
   const url=image.url;
@@ -132,42 +230,15 @@ export function appendGeneratedImage(parent,image,{regenerate,canRegenerate=()=>
   expand.append(img);
   const download=()=>{const a=doc.createElement('a');a.href=url;a.download=imageFilename(image.blob);doc.body.append(a);a.click();a.remove();};
   const downloadButton=()=>imageIconButton(doc,'download','Download image',download);
-  expand.onclick=()=>{
-    const dialog=doc.createElement('dialog');dialog.className='image-lightbox';dialog.setAttribute('aria-label','Generated image');
-    let displayed=image;
-    const full=doc.createElement('img');
-    const controls=doc.createElement('div');controls.className='image-lightbox-controls';
-    const close=imageIconButton(doc,'close','Close image',()=>dialog.close());
-    const versionRow=doc.createElement('div');versionRow.className='lightbox-versions';
-    function refreshLightbox() {
-      const shownModel=imageModels.find(item=>item.key===(displayed.model||'klein-4b')) || imageModels[1];
-      full.src=displayed.url;
-      full.alt=displayed.sample?shownModel.name+' sample: '+samples[shownModel.key].description:'AI-generated image';
-      controls.replaceChildren();
-      versionRow.replaceChildren();
-      if(history&&selectVersion&&history().versions.length>1){
-        versionRow.append(versionNavigator(doc,history(),step=>{
-          displayed=displayedVersion(selectVersion(step));refreshLightbox();
-          versionRow.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
-        },canRegenerate));
-      }
-      if(regenerate) controls.append(regenerateControl(doc,displayed,async (key,confirmed)=>{
-        displayed=await regenerate(key,confirmed);
-        if(dialog.isConnected && dialog.open){
-          refreshLightbox();
-          controls.querySelector('.regenerate-main')?.focus({preventScroll:true});
-        }
-      },canRegenerate));
-      controls.append(imageIconButton(doc,'download','Download image',()=>{
-        const a=doc.createElement('a');a.href=displayed.url;a.download=imageFilename(displayed.blob);doc.body.append(a);a.click();a.remove();
-      }),close);
-    }
-    refreshLightbox();
-    dialog.append(controls,full,versionRow);doc.body.append(dialog);
-    dialog.addEventListener('close',()=>{dialog.remove();parent.querySelector('.image-expand')?.focus({preventScroll:true});},{once:true});
-    dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
-    dialog.showModal();close.focus();
-  };
+  registerLightboxEntry(figure,{
+    key:parent,
+    history:history || (()=>({versions:[image],index:0})),
+    selectVersion,
+    regenerate,
+    canNavigate:canRegenerate,
+    focus:()=>parent.querySelector('.image-expand')?.focus({preventScroll:true})
+  });
+  expand.onclick=()=>openThreadLightbox(figure);
   const controls=doc.createElement('div');controls.className='image-overlay-controls';
   if(regenerate) controls.append(regenerateControl(doc,image,regenerate,canRegenerate));
   controls.append(imageIconButton(doc,'expand','Expand image',expand.onclick),downloadButton());
