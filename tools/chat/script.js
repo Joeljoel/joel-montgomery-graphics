@@ -6,7 +6,7 @@ import { imageHistory, appendVersion, stepVersion, displayedVersion } from './im
 import { readChatReply } from './reply-format.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import { previewResponse } from './preview-tests.mjs';
-import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, fetchAccessPolicy, overseasImageNote, imageError } from './images.mjs';
+import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, registerAttachmentLightbox, fetchAccessPolicy, overseasImageNote, imageError } from './images.mjs';
 
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
@@ -16,7 +16,8 @@ const status = document.querySelector('#status');
 const reset = document.querySelector('#reset');
 const send = document.querySelector('#send');
 const imageURLs = new Set();
-const attachmentRenderer = createAttachmentRenderer(document);
+const attachmentRenderer = createAttachmentRenderer(document, URL, (card,file,url)=>
+  registerAttachmentLightbox(card,file,url,()=>!send.disabled));
 const chatCard=log.closest('.card');
 // The embedded frame grows with its contents. Its own viewport height is not
 // a stable budget; use the outer document's viewport instead.
