@@ -1,4 +1,4 @@
-import { displayedVersion, defaultRegenerationModel, stepThreadImage } from './image-history.mjs';
+import { displayedVersion, defaultRegenerationModel, stepThreadImage } from './image-history.mjs?v=thread-gallery-1';
 const mimeTypes=new Set(['image/png','image/jpeg','image/webp']);
 const createPattern=/^(?:(?:please|hey)[, ]+)*(?:(?:can|could|would|will)\s+(?:you|u)\s+|(?:i(?:'d| would) like|i want)\s+(?:you\s+to\s+)?)?(?:generate|create|make|draw|render|illustrate|design|produce)\s+(?:me\s+)?(?:an?\s+|some\s+|the\s+)?(?:[\w-]+\s+){0,5}(?:image|picture|photo|illustration|background|wallpaper|artwork|poster|icon|logo|graphic|texture|pattern|portrait|landscape)\b/i;
 const editPattern=/^(?:(?:please|can you|could you|can u)\s+)*(?:make (?:it|this|the image)|change (?:it|this|the|its)|remove (?:the|its)|add (?:a|an|some|more|the)|replace (?:the|its)|edit (?:it|this|the image)|regenerate|try again|another version|more (?:colourful|colorful|realistic|abstract)|less (?:colourful|colorful|realistic|abstract))\b/i;
