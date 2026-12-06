@@ -195,9 +195,9 @@ function openThreadLightbox(source) {
         arrow.innerHTML='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+(direction<0?'M10 3 5 8l5 5':'m6 3 5 5-5 5')+'"/></svg>';
         arrow.onclick=()=>navigate(direction,true);
         nav.append(arrow);
-        if(direction<0){
+        if(direction<0&&h.versions.length>1){
           const count=doc.createElement('span');count.className='gallery-position';count.setAttribute('aria-live','polite');
-          count.textContent='Image '+(groups.indexOf(entry)+1)+'/'+groups.length+(h.versions.length>1?' · '+(h.index+1)+'/'+h.versions.length:'');
+          count.textContent=(h.index+1)+'/'+h.versions.length;
           nav.append(count);
         }
       }
