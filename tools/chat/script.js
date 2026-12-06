@@ -6,7 +6,7 @@ import { imageHistory, appendVersion, stepVersion, displayedVersion } from './im
 import { readChatReply } from './reply-format.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import { previewResponse } from './preview-tests.mjs';
-import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, registerAttachmentLightbox, fetchAccessPolicy, overseasImageNote, imageError } from './images.mjs?v=thread-gallery-1';
+import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, registerAttachmentLightbox, fetchAccessPolicy, overseasImageNote, imageError } from './images.mjs?v=thread-gallery-2';
 
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
