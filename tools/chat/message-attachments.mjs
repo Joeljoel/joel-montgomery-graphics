@@ -16,7 +16,7 @@ export function attachmentSize(bytes) {
 
 // Reuse one object URL per File, including when a branch is rendered again.
 // Reset releases all previews without touching the generated-image URLs.
-export function createAttachmentRenderer(doc, urls = URL) {
+export function createAttachmentRenderer(doc, urls = URL, onPreview = null) {
   const previews = new Map();
   function clear() {
     for (const url of previews.values()) urls.revokeObjectURL(url);
@@ -24,7 +24,13 @@ export function createAttachmentRenderer(doc, urls = URL) {
   }
   function render(file) {
     const extension = attachmentExtension(file.name);
-    const card = doc.createElement('div');
+    const interactive = !!onPreview && previewTypes.has(file.type);
+    const card = doc.createElement(interactive ? 'button' : 'div');
+    if (interactive) {
+      card.type = 'button';
+      card.disabled = true;
+      card.setAttribute('aria-label', 'Open attachment: ' + file.name);
+    }
     card.className = 'message-attachment';
     card.title = file.name;
     const visual = doc.createElement('span');
@@ -42,7 +48,13 @@ export function createAttachmentRenderer(doc, urls = URL) {
         img.alt = '';
         img.decoding = 'async';
         img.hidden = true;
-        img.addEventListener('load', () => { badge.hidden = true; img.hidden = false; }, { once: true });
+        img.addEventListener('load', () => {
+          badge.hidden = true; img.hidden = false;
+          if (interactive) {
+            onPreview(card, file, previews.get(file));
+            card.disabled = false;
+          }
+        }, { once: true });
         img.addEventListener('error', () => { img.remove(); badge.hidden = false; }, { once: true });
         visual.append(img);
         img.src = previews.get(file);
