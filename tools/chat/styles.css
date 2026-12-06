@@ -8,7 +8,12 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 #messages > :is(.user, .assistant) { flex: none; max-width: 84%; margin: 0; padding: 10px 14px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #messages .assistant { align-self: flex-start; background: var(--utility-raised, #eceef1); color: var(--utility-text); border-bottom-left-radius: 4px; }
 #messages .user { align-self: flex-end; background: #155ebc; color: white; border-bottom-right-radius: 4px; }
-#messages .message-author { display: block; font-size: 13px; margin-bottom: 3px; }
+/* Author identity remains available to assistive technology, without
+   taking space in the conversation or adding a repeated visible heading. */
+#messages .message-author {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 #composer label { display: block; margin-bottom: 5px; }
 #prompt { width: 100%; resize: vertical; padding: 12px; font: inherit; color: inherit; background: var(--utility-raised); border: 1px solid var(--utility-line); border-radius: 8px; }
 .card button { cursor: pointer; border: 0; border-radius: 8px; padding: 8px 16px; font: inherit; }
@@ -251,7 +256,7 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
   min-width: 0;
   max-width: 100%;
   padding: 8px;
-  margin-top: 6px;
+  margin-top: 0;
   border-radius: 9px;
   border: 1px solid rgb(255 255 255 / 18%);
   background: rgb(255 255 255 / 12%);
@@ -310,3 +315,26 @@ body { margin: 0; font: 15px/1.5 Roboto, Arial, sans-serif; color: var(--utility
 @media (max-width: 480px) {
   #messages .user:has(.message-attachment) { max-width: 94%; min-width: 0; }
 }
+
+
+/* Image attachments act as full-card buttons, without changing their layout. */
+#messages .user button.message-attachment {
+  width: 100%; color: inherit; text-align: left; font: inherit;
+  padding: 8px; border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 9px;
+}
+#messages .user button.message-attachment:enabled { cursor: zoom-in; }
+#messages .user button.message-attachment:enabled:hover { background: rgb(255 255 255 / 20%); }
+#messages .user button.message-attachment:disabled { cursor: default; }
+#messages .user button.message-attachment:focus-visible {
+  outline: 2px solid white; outline-offset: 2px;
+}
+.image-lightbox .gallery-nav {
+  align-items: center; gap: 8px;
+  color: #f1f4f8;
+}
+.image-lightbox .gallery-nav button {
+  width: 44px; height: 44px;
+}
+.image-lightbox .gallery-position { font-size: 13px; }
+.image-lightbox:has(.lightbox-versions:not(:empty)) img { max-height: calc(94dvh - 145px); }
