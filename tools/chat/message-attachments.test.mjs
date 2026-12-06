@@ -80,3 +80,21 @@ test('failed image decoding falls back to the extension badge', () => {
   assert.equal(badge.hidden, false);
   assert.equal(badge.textContent, 'WEBP');
 });
+
+test('only successfully decoded images become interactive gallery entries', () => {
+  const registered=[];
+  const renderer=createAttachmentRenderer(document,{createObjectURL:()=> 'blob:preview',revokeObjectURL(){}},(...args)=>registered.push(args));
+  const file={name:'photo.png',type:'image/png',size:100};
+  const card=renderer.render(file);
+  assert.equal(card.tag,'button');
+  assert.equal(card.disabled,true);
+  assert.equal(registered.length,0);
+  card.children[0].children[1].handlers.load();
+  assert.equal(card.disabled,false);
+  assert.deepEqual(registered,[[card,file,'blob:preview']]);
+  const broken=renderer.render({name:'broken.png',type:'image/png',size:100});
+  broken.children[0].children[1].handlers.error();
+  assert.equal(broken.disabled,true);
+  assert.equal(registered.length,1);
+  assert.equal(renderer.render({name:'document.pdf',type:'application/pdf',size:100}).tag,'div');
+});
