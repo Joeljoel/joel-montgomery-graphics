@@ -1,12 +1,12 @@
 import { captureAttachment, restoreAttachment, attachedFile, clearAttachment, lockAttachment, runAttachment, takeAttachment, attachmentChoices } from './attachments.js';
 
-import { createAttachmentRenderer } from './message-attachments.mjs';
+import { createAttachmentRenderer } from './message-attachments.mjs?v=thread-gallery-1';
 
-import { imageHistory, appendVersion, stepVersion, displayedVersion } from './image-history.mjs';
+import { imageHistory, appendVersion, stepVersion, displayedVersion } from './image-history.mjs?v=thread-gallery-1';
 import { readChatReply } from './reply-format.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import { previewResponse } from './preview-tests.mjs';
-import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, registerAttachmentLightbox, fetchAccessPolicy, overseasImageNote, imageError } from './images.mjs';
+import { imageIntent, imageSize, isImageEdit, isRasterImage, prepareReference, requestImage, previewImage, appendGeneratedImage, registerAttachmentLightbox, fetchAccessPolicy, overseasImageNote, imageError } from './images.mjs?v=thread-gallery-1';
 
 const endpoint = 'https://jm-chat.joelmontgomery11.workers.dev/api/chat';
 const form = document.querySelector('#composer');
