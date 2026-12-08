@@ -4,7 +4,7 @@
 
 ## Design utilities
 
-The [Design Utilities page](https://joelmontgomery.graphics/tools/) brings together SVG converters, generators and image-reference tools for design work, including Easil.
+[Design Utilities](https://joelmontgomery.graphics/tools/) is a collection of tools for design and print production, including Easil and InDesign workflows.
 
 | Tool | What it does |
 | --- | --- |
@@ -15,38 +15,26 @@ The [Design Utilities page](https://joelmontgomery.graphics/tools/) brings toget
 | [Trim SVG Contents](https://joelmontgomery.graphics/tools/trim/) | Removes transparent space around artwork, including clipped and masked shapes. Drop multiple SVGs to trim and download them automatically. |
 | [Barcode Data Merge](https://joelmontgomery.graphics/tools/barcode/) | Prepares Code 128B barcodes for InDesign Data Merge, retaining the original columns and adding a formatted barcode column. |
 | [Bulk QR Code Generator](https://joelmontgomery.graphics/tools/qr/) | Creates PNG or SVG QR codes in bulk from pasted lists or spreadsheets, with custom filenames and a ZIP download. |
-| [Image Reference Grid](https://joelmontgomery.graphics/tools/image-grid/) | Collects Easil image links and arranges them in a balanced, compact masonry layout for screenshots. |
+| [Image Reference Grid](https://joelmontgomery.graphics/tools/image-grid/) | Collects Easil image links and arranges them in a compact grid for screenshots. |
+| [PDF Inspector](https://joelmontgomery.graphics/tools/pdf-inspector/) | Checks PDF page dimensions, trim and bleed. |
+| [Ask JoelGPT](https://joelmontgomery.graphics/tools/chat/) | Chat and file-based design assistance. |
 
 Each tool includes its own usage instructions.
 
-### Utility navigation
+## Local development
 
-The nine utility pages include the sidebar HTML before rendering to avoid
-layout shifts. Shared behaviour and styling live in
-`tools/shared/utilities-shell.js` and `utilities-shell.css`. The sidebar
-reuses the existing /tools card artwork, highlights the active utility and
-collapses into a mobile selector. The basketball Easter egg stays on the /tools overview
-and is deliberately omitted from the sidebar.
+The frontend uses HTML, CSS and JavaScript without a build step. From the repository root, run:
 
-Each utility remains a standalone HTML document with its original script and
-URL. Internal navigation retains both the overview grid and utility shell in
-one top-level document, using the History API for normal URLs and Back/Forward.
-Opening a new tool loads it in an independent same-origin iframe; the original
-tool or the currently active frame can be reused. The blue indicator slides
-behind the live sidebar rows, and hover/focus warms at most one next tool.
+```sh
+python3 -m http.server 8765
+```
 
-The 400ms overview-to-sidebar morph and reverse use same-document View
-Transitions, so there is no cross-document handoff or loading-frame flash.
-The white rectangle interpolates its geometry and corner radius, the nine
-matched tiles move independently, and the All utilities link fades in after
-the morph or fades out within the first 75ms of the reverse. The other layout
-remains hidden and inert until needed. The overview retains its original
-responsive layout and ten-second basketball reveal.
+Open [localhost:8765/tools/](http://localhost:8765/tools/) to use the client-side utilities. Server-backed features require the Cloudflare Worker; see [the worker documentation](workers/site/README.md) and [JoelGPT documentation](tools/chat/README.md).
 
-Older browsers without same-document View Transitions use ordinary links.
-Reduced-motion preferences disable animations, and direct URLs and reloads
-still render their corresponding standalone HTML pages.
+Each utility has its own directory under `tools/`. Shared navigation and styling live in `tools/shared/`.
+
+For regression tests and browser test setup, see [tests/README.md](tests/README.md).
 
 ## Other projects
 
-The site also includes [Joeldle](https://joelmontgomery.graphics/joeldle/), [Joelculator](https://joelmontgomery.graphics/calculator/) and a few hidden extras.
+The site also includes [Joeldle](https://joelmontgomery.graphics/joeldle/), [Joelculator](https://joelmontgomery.graphics/calculator/) and [Joelport Lab](https://joelmontgomery.graphics/iphone-duo/), a window diagnostic tool for the iPhone Duo.
