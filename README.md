@@ -21,20 +21,6 @@
 
 Each tool includes its own usage instructions.
 
-## Local development
-
-The frontend uses HTML, CSS and JavaScript without a build step. From the repository root, run:
-
-```sh
-python3 -m http.server 8765
-```
-
-Open [localhost:8765/tools/](http://localhost:8765/tools/) to use the client-side utilities. Server-backed features require the Cloudflare Worker; see [the worker documentation](workers/site/README.md) and [JoelGPT documentation](tools/chat/README.md).
-
-Each utility has its own directory under `tools/`. Shared navigation and styling live in `tools/shared/`.
-
-For regression tests and browser test setup, see [tests/README.md](tests/README.md).
-
 ## Other projects
 
 The site also includes [Joeldle](https://joelmontgomery.graphics/joeldle/), [Joelculator](https://joelmontgomery.graphics/calculator/) and [Joelport Lab](https://joelmontgomery.graphics/iphone-duo/), a window diagnostic tool for the iPhone Duo.
