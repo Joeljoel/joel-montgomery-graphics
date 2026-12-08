@@ -45,7 +45,7 @@
     const css = m.cssPosture === "folded" || m.cssPosture === "continuous" ? m.cssPosture : null;
     const type = js || css;
     const label = type === "folded" ? "Partially folded" : type === "continuous" ? "Continuous" : "Unavailable";
-    const source = js ? "JAVASCRIPT API" : css ? "CSS FALLBACK" : "UNAVAILABLE";
+    const source = js ? "JavaScript API" : css ? "CSS fallback" : "Unavailable";
     const description = type === "folded"
       ? "Safari reports a partially folded book or laptop posture."
       : type === "continuous"
@@ -146,16 +146,16 @@
     const format = classify(m);
     const side = inferSide(m,format);
     const posture = describePosture(m);
-    last = {time:new Date().toISOString(),format:format.label,confidence:format.confidence,sideHint:side.label,actualSide,detectedPosture:posture.label,postureSource:posture.source,measurements:m};
+    last = {time:new Date().toISOString(),format:format.label,confidence:format.confidence,sideHint:side.label,actualSide,detectedPosture:posture.label,postureSource:posture.source.toUpperCase(),measurements:m};
     const rail=$("demoRail");
     // Manual selection previews a side only if auto-detection is unknown.
     const railSide=side.side||(format.half?actualSide:null);
     rail.hidden=!railSide;
     if(railSide){
       rail.dataset.side=railSide;
-      $("railTag").textContent=(side.side?"Auto":"Manual preview")+" · "+railSide.toUpperCase();
+      $("railTag").textContent=(side.side?"Auto":"Manual")+" · "+railSide;
     }
-    $("sensorUpdate").textContent="Live scan · every 400 ms · "+rounded(m.safeLeft)+" / "+rounded(m.safeRight)+"px";
+    $("sensorUpdate").textContent="Sampling interval: 400 ms";
     $("postureSource").textContent = posture.source;
     if ($("postureValue").textContent !== posture.label) $("postureValue").textContent = posture.label;
     $("postureDetail").textContent = posture.detail;
@@ -167,9 +167,9 @@
     $("confidence").textContent = format.confidence;
     $("side").textContent = side.label;
     $("sideReason").textContent = side.reason;
-    $("quickSize").textContent = dimension(m.width,m.height);
-    $("quickX").textContent = rounded(m.screenX);
-    $("quickSafe").textContent = rounded(m.safeLeft)+" / "+rounded(m.safeRight);
+    $("quickSize").textContent = dimension(m.width,m.height)+" px";
+    $("quickX").textContent = m.screenX === null ? "Unavailable" : rounded(m.screenX)+" px";
+    $("quickSafe").textContent = rounded(m.safeLeft)+" / "+rounded(m.safeRight)+" px";
     $("measurements").replaceChildren(...signalRows.map(([label,read])=>{
       const row=document.createElement("div");
       const dt=document.createElement("dt");
@@ -219,7 +219,7 @@
   setInterval(()=>{if(!document.hidden)schedule();},400);
   $("demoRail").addEventListener("click",event=>{
     const btn=event.target.closest("[data-demo]");
-    if(btn)$("copyStatus").textContent=btn.dataset.demo+" is a visual preview only.";
+    if(btn)$("railFeedback").textContent=btn.dataset.demo+" preview";
   });
   update();
 })();

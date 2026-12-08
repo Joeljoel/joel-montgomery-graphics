@@ -3,72 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#09131d">
-  <title>iPhone Duo · Window Test</title>
-  <link rel="stylesheet" href="lab.css?v=4">
-  <script src="lab.js?v=4" defer></script>
+  <meta name="theme-color" content="#16191d">
+  <title>Joelport Lab — iPhone Duo</title>
+  <link rel="stylesheet" href="lab.css?v=5">
+  <script src="lab.js?v=5" defer></script>
 </head>
 <body>
   <header class="site-header">
-    <div class="brand"><span class="mark" aria-hidden="true">◧</span><span>DUO <strong>WINDOW TEST</strong></span></div>
-    <span class="live"><span aria-hidden="true"></span> Live</span>
+    <a class="home-link" href="../" aria-label="Joel Montgomery home">JM</a>
+    <div>
+      <h1>Joelport Lab</h1>
+      <p>iPhone Duo window diagnostics</p>
+    </div>
+    <button type="button" id="copy" class="copy">Copy report</button>
   </header>
+
   <main>
-    <section class="hero" aria-labelledby="heading">
-      <p class="eyebrow" id="heading">Detected window format</p>
-      <h1 id="display">Measuring…</h1>
-      <p class="description" id="displayDetail">Checking the available browser signals.</p>
-      <div class="chips"><span class="chip" id="orientation">Orientation…</span><span class="chip muted" id="confidence">Estimating…</span></div>
+    <section class="window-section" aria-labelledby="heading">
+      <h2 id="heading">Window format</h2>
+      <p class="window-value" id="display">Measuring…</p>
+      <p class="window-meta"><span id="orientation">Orientation…</span><span id="confidence">Estimating…</span></p>
+      <p class="description" id="displayDetail">Checking browser signals.</p>
+      <dl class="key-readings">
+        <div><dt>Viewport</dt><dd id="quickSize">—</dd></div>
+        <div><dt>Window X</dt><dd id="quickX">—</dd></div>
+        <div><dt>Safe area (L / R)</dt><dd id="quickSafe">—</dd></div>
+      </dl>
     </section>
 
-    <section class="panel posture-panel" aria-labelledby="posture-heading">
-      <div class="section-head"><h2 id="posture-heading">Device posture</h2><span class="small-tag" id="postureSource">CHECKING</span></div>
-      <p class="side-value" id="postureValue" role="status">Checking…</p>
-      <p class="explain" id="postureDetail">Reading the Device Posture API and CSS media query.</p>
-      <div class="key-readings posture-readings">
-        <div><span>JavaScript API</span><strong id="postureJS">—</strong></div>
-        <div><span>CSS media query</span><strong id="postureCSS">—</strong></div>
-      </div>
+    <section class="posture-panel" aria-labelledby="posture-heading">
+      <h2 id="posture-heading">Device posture</h2>
+      <div class="value-row"><p class="side-value" id="postureValue" role="status">Checking…</p><span id="postureSource">Checking…</span></div>
+      <p class="description" id="postureDetail">Reading the Device Posture API and CSS media query.</p>
+      <dl class="key-readings">
+        <div><dt>JavaScript API</dt><dd id="postureJS">—</dd></div>
+        <div><dt>CSS media query</dt><dd id="postureCSS">—</dd></div>
+      </dl>
     </section>
 
-    <section class="panel side-panel" aria-labelledby="side-heading">
-      <div class="section-head"><h2 id="side-heading">Split View side</h2><span class="small-tag">AUTO TEST</span></div>
+    <section class="side-panel" aria-labelledby="side-heading">
+      <h2 id="side-heading">Split View position</h2>
       <p class="side-value" id="side">Checking…</p>
-      <p class="explain" id="sideReason">Looking for a difference between the two window positions.</p>
-      <p class="sensor-update" id="sensorUpdate">Rechecking every 400 ms…</p>
-
-      <div class="divider"></div>
-      <p class="field-label">Which side is this window actually on?</p>
-      <div class="choices" role="group" aria-label="Confirm Split View side">
-        <button type="button" id="markLeft" aria-pressed="false">Left</button>
-        <button type="button" id="markRight" aria-pressed="false">Right</button>
-        <button type="button" id="markNone" class="clear" aria-label="Clear selection">Clear</button>
-      </div>
-      <p class="feedback" id="feedback">Mark the actual side to compare it with automatic detection.</p>
+      <p class="description" id="sideReason">Checking horizontal safe-area insets.</p>
+      <fieldset>
+        <legend>Actual window position</legend>
+        <div class="choices" role="group" aria-label="Confirm Split View side">
+          <button type="button" id="markLeft" aria-pressed="false">Left</button>
+          <button type="button" id="markRight" aria-pressed="false">Right</button>
+          <button type="button" id="markNone" class="clear">Clear</button>
+        </div>
+        <p class="feedback" id="feedback">Choose a side to compare with automatic detection.</p>
+      </fieldset>
     </section>
 
-    <section class="panel readings" aria-labelledby="signals-heading">
-      <div class="section-head"><h2 id="signals-heading">Browser signals</h2><span class="small-tag">CSS PIXELS</span></div>
-      <div class="key-readings">
-        <div><span>Viewport</span><strong id="quickSize">—</strong></div>
-        <div><span>Window X</span><strong id="quickX">—</strong></div>
-        <div><span>Safe area L / R</span><strong id="quickSafe">—</strong></div>
-      </div>
+    <section class="readings" aria-labelledby="signals-heading">
+      <h2 id="signals-heading">Browser signals</h2>
       <details>
-        <summary>All measurements <span aria-hidden="true">⌄</span></summary>
+        <summary>All measurements</summary>
+        <p class="measurement-note">Dimensions and offsets are in CSS pixels. Scale and orientation are reported separately.</p>
+        <p class="measurement-note" id="sensorUpdate">Sampling every 400 ms…</p>
         <dl id="measurements"></dl>
       </details>
-      <button type="button" id="copy" class="copy">Copy diagnostic report</button>
+      <details class="method">
+        <summary>Detection method</summary>
+        <p class="description">On the observed iPhone Duo, inner Split View reports horizontal safe-area insets of 0 / 0 px on the left and approximately 0 / 84 px on the right. These are device observations, not a guaranteed browser API. Device posture and window format are detected separately.</p>
+      </details>
       <p class="copy-status" id="copyStatus" role="status"></p>
     </section>
-
-    <p class="footnote">This test combines the device’s reported orientation with the horizontal safe-area insets: <strong>0 / 0 → left</strong> and <strong>0 / ~84 → right</strong> when inner Split View is detected. These are device observations, not a guaranteed browser API.</p>
   </main>
+
   <aside class="demo-rail" id="demoRail" hidden aria-label="Example floating controls">
     <span class="demo-rail-tag" id="railTag">Preview controls</span>
     <button type="button" class="demo-control" data-demo="Add" aria-label="Example Add button"><span aria-hidden="true">+</span></button>
     <button type="button" class="demo-control" data-demo="Refresh" aria-label="Example Refresh button"><span aria-hidden="true">↻</span></button>
     <button type="button" class="demo-control" data-demo="Search" aria-label="Example Search button"><span aria-hidden="true">⌕</span></button>
+    <p id="railFeedback" role="status"></p>
   </aside>
   <div id="safeProbe" aria-hidden="true"></div>
 </body>
