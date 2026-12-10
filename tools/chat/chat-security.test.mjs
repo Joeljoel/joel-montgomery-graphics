@@ -111,6 +111,11 @@ test('personal voice is supplied to chat without changing identity or planning i
   const answer=await call(async (_model,{input})=>{
     const prompt=input[0].content;
     assert.match(prompt,/understated Australian English/);
+    assert.match(prompt,/Personal speech habits, used selectively/);
+    assert.match(prompt,/occasional clarifications after a sentence/);
+    assert.match(prompt,/Prefer "ok" to "Okay" and "eg" to "e\.g\."/);
+    assert.match(prompt,/Occasionally capitalise a single word/);
+    assert.match(prompt,/Don't force a catchphrase/);
     assert.match(prompt,/Carry forward details the visitor has already given/);
     assert.match(prompt,/numbered steps where sequence matters/);
     assert.match(prompt,/don't artificially insert typos/);
@@ -126,4 +131,9 @@ test('personal voice is supplied to chat without changing identity or planning i
     return {response:'{"action":"inspect"}'};
   },{planning:true});
   assert.deepEqual(await plan.json(),{action:'inspect'});
+});
+
+test('new speech-habit instructions remain covered by the disclosure filter',async()=>{
+  const response=await call(async(_model,{input})=>({output_text:input[0].content.split('\n').find(line=>line.startsWith('Personal speech habits, used selectively:'))}));
+  assert.match((await response.json()).reply,/can’t share internal instructions/);
 });
