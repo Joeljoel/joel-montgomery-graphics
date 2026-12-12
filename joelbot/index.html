@@ -6,8 +6,52 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#c6e5e6;color:#183b3d;font-family:"Avenir Next",system-ui,sans-serif}canvas{display:block;width:100vw;height:100dvh;touch-action:none}header,footer{position:fixed;left:clamp(16px,4vw,64px);right:clamp(16px,4vw,64px);pointer-events:none}header{top:5vh}header small{font:600 11px ui-monospace,monospace;letter-spacing:.13em}h1{font-size:clamp(32px,5vw,64px);letter-spacing:-.075em;line-height:1;margin:7px 0}footer{bottom:4vh;display:flex;align-items:end;justify-content:space-between;gap:12px}.keys{background:#f9faf0e8;border-radius:14px;padding:12px 16px;font-size:12px;line-height:2}kbd{font:600 11px ui-monospace,monospace;border:1px solid #a5b9af;border-radius:4px;padding:3px 5px;margin-right:4px}button,select{pointer-events:auto;background:#fff9e8;color:#183b3d;border:1px solid #adc1b3;border-radius:24px;padding:11px 17px;font:600 13px inherit;cursor:pointer}.touch{display:none}output{font:12px monospace;position:fixed;right:4vw;top:5vh}@media(pointer:coarse){.keys{display:none}.touch{display:block}.touch button{touch-action:none;user-select:none;min-width:44px;min-height:44px}.pad{display:grid;grid-template-columns:repeat(3,1fr)}.pad button:first-child{grid-column:2}.pad button:nth-child(2){grid-column:1}.actions{display:flex;gap:8px;align-items:end}}@media(max-height:520px){header{top:12px}footer{bottom:10px}h1{font-size:28px}}
 @media(pointer:coarse){.actions{flex-wrap:wrap;justify-content:flex-end;max-width:190px}.actions button{padding:9px 12px}}
+
+header{display:flex;align-items:center;gap:12px;right:auto;background:#fffef3ef;border-radius:32px;padding:7px 20px 7px 7px;box-shadow:0 3px 12px #14323420}
+#health{width:50px;height:50px;border-radius:50%;transform:rotate(1deg)}
+#score{font-weight:800;font-variant-numeric:tabular-nums}
+#hint{font-size:12px}
+#retry{position:fixed;top:42%;left:50%;transform:translateX(-50%);padding:20px 32px;font:bold 18px system-ui}
+body{color:#12395c;background:#69d9ef}
+header,.keys,button,select{background:#fffdf1f5;border:2px solid white;box-shadow:0 4px 0 #05588244,0 7px 14px #05457616}
+button,select{color:#12395c;font:700 13px system-ui}
+button:hover,select:hover{background:#ffdc73}
+#health{box-shadow:inset 0 -4px 0 #92133133}
+#hint{color:#087698;font-weight:650}
+#score{letter-spacing:-.025em}
+kbd{border-color:#91c5ce;box-shadow:0 2px #91c5ce;background:white}
+@media(max-width:980px) and (pointer:fine){.keys{max-width:52%;line-height:2.3;padding:7px 12px}}
+header{background:linear-gradient(#18446a,#0a2848);border:3px solid #fffefa;color:white;gap:10px;padding:6px 20px 6px 6px;box-shadow:0 4px #13477777,0 9px 15px #00558533}
+#health{position:relative;outline:2px solid #fff6ec;outline-offset:-1px}
+#health:after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(ellipse 14px 6px at 34% 18%,#fff9,transparent),linear-gradient(#ffffff33,transparent 50%,#81002433)}
+#score{font-size:17px;letter-spacing:-.02em}
+#hint{color:#80eee8;font-size:12px;letter-spacing:.025em}
+.keys{border-radius:22px;font-weight:600}
+#pool{background:#0c83b9;color:white}
+#pool:hover{background:#12639e}
+#version{position:fixed;top:max(14px,env(safe-area-inset-top));right:4vw;pointer-events:none;padding:5px 10px;border:1px solid #ffffff9c;border-radius:16px;color:white;background:#0b3053d9;font:700 12px ui-monospace,monospace;letter-spacing:.035em}
+#sound{position:fixed;right:4vw;top:calc(max(14px,env(safe-area-inset-top)) + 34px);font-size:12px;padding:6px 10px}
+#coins{display:inline-block;transform-origin:left center}
+output{top:87px}
+#camera-control{position:fixed;bottom:calc(4vh + 60px);right:clamp(16px,4vw,64px);display:flex;align-items:center;gap:9px;border:1px solid #ffffff99;background:#0b3053ed;color:white;padding:8px 13px;border-radius:24px;font:700 12px system-ui;box-shadow:0 3px 8px #13477733}
+#camera-control b{min-width:3ch;color:#80eee8;font-variant-numeric:tabular-nums}
+#distance{width:clamp(80px,12vw,175px);accent-color:#ffcf48;cursor:pointer;touch-action:none}
+@media(pointer:coarse){#camera-control{bottom:auto;top:calc(max(14px,env(safe-area-inset-top)) + 75px)}}
+#home{pointer-events:auto;color:white;text-decoration:none}
+#home:hover{text-decoration:underline}
+@media(max-width:580px){header{max-width:calc(92vw - 92px);padding-right:10px}#score{font-size:13px}#hint{font-size:10px}#health{flex-shrink:0;width:38px;height:38px}}
 </style></head>
-<body><canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, dive with Ctrl, and turn the camera with mouse movement, Q and E, or a touch swipe. Click to lock the mouse. Press Escape to release it."></canvas>
-<header><small><a href="../" style="pointer-events:auto;color:inherit">JOEL MONTGOMERY</a> / GAMES</small><h1>Joelbot</h1><small>Hold Shift to sprint. Press it again in the air to dash. Bounce on purple heads.</small></header>
-<footer><div class="keys"><kbd>W A S D</kbd> Move &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Shift</kbd> Sprint / dash &nbsp; <kbd>Ctrl</kbd> Dive &nbsp; <span id="mouse-hint" aria-live="polite">Click to lock mouse</span></div><div class="touch pad"><button data-key="KeyW" aria-label="Forward">↑</button><button data-key="KeyA" aria-label="Left">←</button><button data-key="KeyS" aria-label="Back">↓</button><button data-key="KeyD" aria-label="Right">→</button></div><div class="actions"><button class="touch" data-key="Space">Jump</button><button class="touch" data-key="ShiftLeft">Run / dash</button><button class="touch" data-key="ControlLeft">Dive</button><select id="practice" aria-label="Go to a practice area"><option disabled selected>Practice</option><option value="walls">Wall jumps</option><option value="track">Sprint track</option><option value="board">High dive</option><option value="gap">Dash gaps</option></select> <button id="pool" title="Go to the pool (P)">Pool</button> <button id="reset">↺ Reset</button></div></footer>
-<output hidden></output><script src="./game.js"></script></body></html>
+<body><canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Click to lock the mouse. Press Escape to release it."></canvas>
+<header><div id="health" role="img"></div><div><div id="score"><a id="home" href="../" title="Joel Montgomery home">Joelbot</a> · <span id="coins" aria-live="polite"></span></div><div id="hint"></div></div></header>
+<button hidden id="retry">Out of health · Jump to retry</button>
+<footer><div class="keys"><kbd>W A S D</kbd> Move &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Shift</kbd> Sprint / dash &nbsp; <kbd>Ctrl</kbd> Slide / dive &nbsp; <kbd>F</kbd> Spin &nbsp; <span id="mouse-hint" aria-live="polite">Click to lock mouse</span></div><div class="touch pad"><button data-key="KeyW" aria-label="Forward">↑</button><button data-key="KeyA" aria-label="Left">←</button><button data-key="KeyS" aria-label="Back">↓</button><button data-key="KeyD" aria-label="Right">→</button></div><div class="actions"><button class="touch" data-key="Space">Jump</button><button class="touch" data-key="ShiftLeft">Run / dash</button><button class="touch" data-key="ControlLeft">Slide / dive</button><button class="touch" data-key="KeyF">Spin</button><select id="practice" aria-label="Go to a practice area"><option disabled selected>Practice</option><option value="ride">Slide &amp; rail</option><option value="incline">Uphill rail</option><option value="arena">Enemy arena</option><option value="walls">Wall jumps</option><option value="track">Sprint track</option><option value="board">High dive</option><option value="gap">Dash gaps</option></select> <button id="pool" title="Go to the pool (P)">Pool</button> <button id="reset">↺ Reset</button></div></footer>
+<label id="camera-control" title="Escape releases the mouse to adjust the camera">Camera <input id="distance" type="range" min="3.5" max="13" step="0.1" value="7.5" aria-label="Camera distance"><b id="distance-value">7.5</b></label>
+<span id="version"></span><button id="sound" aria-pressed="true" title="Toggle sound (M)">Sound on</button><output hidden></output><script src="./audio.js"></script><script src="./game.js"></script><script type="module">
+try {
+  const {createView}=await import('./view.js');
+  startGame(createView);
+} catch(error) {
+  console.error(error);
+  document.querySelector('header').textContent='Could not start Joelbot. Check WebGL support and reload.';
+}
+</script></body></html>

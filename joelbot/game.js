@@ -1,6 +1,8 @@
 'use strict';
+function sound(name){globalThis.joelAudio?.play(name)}
+const buildVersion='0.3.5';
+document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
-let ctx = canvas.getContext('2d', {alpha:false});
 const keys = new Set();
 const dock={x:0,z:-23,w:9,d:6,h:.35,runway:true};
 const pool={x:0,z:-33,w:10,d:14,h:0};
@@ -8,8 +10,6 @@ const wall={x:0,z:pool.z,w:12,d:1.2,h:4.4};
 const floatY=-.58;
 let waterClock=0, plunge=null;
 const drops=[], ripples=[];
-const waterSprite=document.createElement('canvas');
-const spriteContext=waterSprite.getContext('2d');
 const platforms = [
   {x:0,z:1,w:7,d:7,h:0,runway:true}, {x:-1.6,z:-7,w:4,d:5,h:0,turf:"#81c6b4"},
   {x:2.7,z:-6.7,w:4,d:4.8,h:2,turf:"#f1c074"}, {x:6.25,z:1,w:5.5,d:4,h:0},
@@ -33,40 +33,228 @@ const platforms = [
   {x:-5.5,z:-15.5,w:3.5,d:3,h:2.1},
   {x:-7.25,z:5.5,w:7.5,d:3,h:0}
 ];
+// The second stretch starts flush with the last deck of the dash course.
+const launchDeck={x:0,z:-107,w:8,d:7,h:3.15,runway:true};
+const lagoon={x:0,z:-143.5,w:10,d:15,h:0};
+const jet={x:0,z:-148,r:1.64};
+const cracked={x:0,z:-159,w:6,d:5,h:3.35,thickness:.42,fragile:true};
+const arena={x:0,z:-167,w:12,d:21,h:.2,turf:'#81c6b4'};
+const ramp={from:-110.5,to:-122,top:3.15,bottom:.35,width:6};
+// Grade is height gained per unit of +Z travel. Speed on the rail is signed.
+const rail={x:0,from:ramp.to,to:-136,h:ramp.bottom,grade:0};
+const incline={x:6,from:ramp.from,to:-130,h:ramp.top};
+incline.grade=(incline.h-ramp.bottom)/(incline.from-incline.to);
+const rails=[rail,incline];
+const ride={ramp,rails,lagoon,jet,cracked};
+function railHeight(r,z){return r.h+(z-r.from)*r.grade}
+const upperStop={x:6,z:-108,w:4,d:5,h:ramp.top};
+const lowerStop={x:6,z:-133,w:4,d:6,h:ramp.bottom};
+platforms.push(launchDeck,{x:0,z:-153.75,w:8,d:5.5,h:3.35},cracked,arena,upperStop,lowerStop);
 const player = {};
 const enemies=[
   {home:platforms[5],range:1.65,phase:0},
-  {home:platforms[8],range:2.5,phase:2}
+  {home:platforms[8],range:2.5,phase:0},
+  {home:platforms[10],range:1.34,phase:1,kind:'spring'},
+  {home:arena,range:2.5,phase:1,kind:'spring',lane:3},
+  {home:arena,range:3.55,phase:2,kind:'flyer',lane:-1},
+  {home:arena,range:2.24,phase:0,lane:-6}
 ];
+const maxHealth=3;
+let health=maxHealth, protection=0, collected=0, checkpoint=false;
+const pickups=[];
+function trail(home,points){
+  for(const [x,y,z,move] of points)pickups.push({home,x,y,z,move,taken:false});
+}
+trail(platforms[0],[[-.85,.7,-1],[-.8,2.2,-3.6]]);
+trail(platforms[1],[[-1.6,.7,-7]]);
+trail(platforms[2],[[2,2.45,-4.55,'Vault'],[2.7,2.7,-6.7],[2.7,4.9,-8,'Double jump']]);
+trail(platforms[5],[[0,1.4,-12],[0,4,-13,'Stomp']]);
+trail(platforms[6],[[-1,2.25,-17.5]]);
+trail(platforms[18],[[-9.1,1.9,1],[-9.1,4,1,'Wall kick'],[-9.1,6.4,1,'Wall kick']]);
+trail(platforms[17],[[-12,9.7,1]]);
+trail(platforms[4],[[12,.7,0],[12,2.25,-4],[12,2.9,-11.5],[12,3.6,-21,'Triple jump'],
+  [12,.7,-30,'Sprint'],[12,3.8,-37,'Mega jump'],[12,3.8,-47,'Mega jump']]);
+trail(platforms[21],[[-5.5,2.8,-15.5]]);
+trail(platforms[20],[[-6.5,4.9,-20]]);
+trail(platforms[19],[[-3.6,8.7,-26.2]]);
+trail(pool,[[-3.6,-4.1,-31,'High dive'],[0,-2.25,-33,'Dive'],[0,.1,-38]]);
+trail(platforms[8],[[0,1,-44]]);
+for(const b of platforms.slice(9,14))trail(b,[[b.x,b.h+.7,b.z]]);
+trail(platforms[13],[[0,6.4,-79.5,'Dash']]);
+trail(platforms[15],[[-1,4.2,-86.5],[0,6.8,-93,'Dash']]);
+trail(platforms[16],[[0,3.85,-100]]);
+trail(launchDeck,[[0,2.65,-116,'Slide'],[0,1.1,-125,'Grind'],[0,1.1,-132,'Grind']]);
+trail(lagoon,[[0,.74,-140,'Skim'],[0,.74,-145,'Skim'],[0,4.8,-151,'Jet']]);
+trail(arena,[[0,1,-159],[0,1,-165],[0,2.3,-169],[0,1,-175]]);
+const total=pickups.length;
+for(const [home,x,z] of [[platforms[6],.6,-17.5],[dock,2,-24],[platforms[8],3,-44]]){
+  pickups.push({home,x,y:home.h+.8,z,heart:true,taken:false});
+}
+const healthMeter=document.querySelector('#health'), score=document.querySelector('#coins');
+const hint=document.querySelector('#hint'), retry=document.querySelector('#retry');
+retry.onclick=()=>{reset(checkpoint);retry.blur()};
+function updateHud(){
+  const arc=360/maxHealth;
+  const segments=Array.from({length:maxHealth},(_,i)=>
+    (i<health?'#fc4561':'#c8d4d4')+' '+(i*arc)+'deg '+((i+1)*arc-4)+'deg, transparent '+((i+1)*arc-4)+'deg '+((i+1)*arc)+'deg');
+  healthMeter.style.background='conic-gradient('+segments.join(',')+')';
+  healthMeter.setAttribute('aria-label',health+' of '+maxHealth+' health');
+  score.textContent=collected+' / '+total+' coins';
+  retry.hidden=health>0;
+}
+// Remember moves through their follow-through, even after landing.
+const recentMoves=new Map();
+function mark(move){recentMoves.set(move,waterClock+1.4)}
+function trackMoves(){
+  if(slide>0)mark('Slide');
+  if(grinding)mark('Grind');
+  if(skim>0)mark('Skim');
+  if(sprinting&&!airborne&&Math.hypot(player.vx,player.vz)>6)mark('Sprint');
+  if(vault)mark('Vault');
+  if(flight==='kick')mark('Wall kick');
+  if(flight==='double')mark('Double jump');
+  if(flight==='dash')mark('Dash');
+  if(combo===3&&airborne)mark('Triple jump');
+  if(mega&&flight==='rebound')mark('Mega jump');
+  if(plunge){
+    mark('Dive');
+    if(plunge.depth>5)mark('High dive');
+  }
+}
+function collect(dt){
+  trackMoves();
+  let nearest=Infinity, next;
+  for(const item of pickups){
+    if(item.taken){
+      if(item.heart&&(item.cooldown-=dt)<=0)item.taken=false;
+      continue;
+    }
+    const distance=Math.hypot(player.x-item.x,player.y+.68-item.y,player.z-item.z);
+    const ready=!item.move||recentMoves.get(item.move)>=waterClock;
+    // A vertical capsule covers glancing contact with the boots or helmet.
+    const dy=item.y-player.y;
+    const gap=Math.hypot(item.x-player.x,Math.max(0,.32-dy,dy-1.24),item.z-player.z);
+    const inReach=item.heart?distance<1:gap<(item.move||item.home===pool?1.49:1.19);
+    if(ready&&inReach){
+      if(item.heart){
+        if(health===maxHealth)continue;
+        health++;sound('heart');
+        item.cooldown=15;
+      }else{
+        collected++;sound('coin');
+        score.animate?.([{transform:'scale(1.14)',color:'#ffda45'},{transform:'scale(1)',color:'#fff'}],
+          {duration:205,easing:'ease-out'});
+      }
+      item.pickedAt=waterClock;
+      item.taken=true;
+      updateHud();
+    }else if(!item.heart&&distance<nearest){
+      nearest=distance;
+      next=item;
+    }
+  }
+  const tip=grinding===incline?'Momentum carries you uphill · Space to jump':
+    grinding===rail?'Hold back to reverse · Space to jump':
+    player.x>4&&player.z<=-130&&player.z>=-136?'Sprint or dash onto the uphill rail':
+    player.z< -161?'F spin · Stomp the green springs':
+    player.z< -155?'Jump then Ctrl on cracked tiles':
+    player.z< -150?'Aim for the cracked tiles':
+    player.z< -135?'Shift to skim · Aim for the jet':
+    player.z< -121?'Space jumps off the rail':
+    player.z< -103?'Ctrl to slide · Hold forward':null;
+  const message=tip&&next?tip:!next?'All coins collected!':(next.move||'Next coin')+' · '+Math.ceil(nearest)+' m';
+  if(hint.textContent!==message)hint.textContent=message;
+}
+// Each patrol follows a rounded loop. Distance along it is also the
+// animation clock so changing speed or getting stunned cannot slide the feet.
 function updateEnemies(dt){
-  for(const enemy of enemies){
-    enemy.x=enemy.home.x+Math.sin(waterClock*1.45+enemy.phase)*enemy.range;
-    enemy.z=enemy.home.z;
-    enemy.stun=Math.max(0,(enemy.stun||0)-dt);
+  for(const e of enemies){
+    const away=Math.hypot(player.x-e.home.x,player.z-e.home.z)>24;
+    if(e.dead&&!away)continue;
+    if(e.dead){e.dead=false;e.generation++;e.travel=0;e.stun=0}
+    if(!dt){
+      e.path=e.phase;
+      e.travel=0;
+      e.generation=resetId;
+    }
+    e.stun=Math.max(0,(e.stun||0)-dt);
+    const radius=e.range*.39;
+    const straight=2*(e.range-radius);
+    const bend=Math.PI*radius,half=straight+bend;
+    const local=e.path%half;
+    const toEnd=local<straight?Math.min(local,straight-local):0;
+    const speed=(1.32+.97*smooth(toEnd/.68))*(e.kind==='flyer'?1.32:1);
+    const distance=e.stun?0:dt*speed;
+    const oldX=e.x,oldZ=e.z;
+    e.path=(e.path+distance)%(2*half);
+    const u=e.path%half,sign=e.path<half?1:-1;
+    const angle=Math.max(0,u-straight)/radius;
+    e.x=e.home.x+sign*(Math.min(u,straight)-straight/2+radius*Math.sin(angle));
+    e.z=e.home.z+(e.lane||0)-sign*radius*Math.cos(angle);
+    e.y=e.home.h+(e.kind==='flyer'?1.04+.32*Math.sin(waterClock*3.6):0);
+    e.heading=Math.atan2(sign*Math.cos(angle),sign*Math.sin(angle));
+    if(dt)e.travel+=Math.hypot(e.x-oldX,e.z-oldZ);
+  }
+}
+let attack=0,slide=0,skim=0,grinding=false,jetDelay=0;
+const spinDuration=.33;
+function spinAttack(){
+  if(!health||attack>0||grip||vault||flight==='submerged')return;
+  attack=spinDuration;sound('spin');
+}
+function defeat(e,spun=false){
+  const angle=Math.atan2(e.x-player.x,e.z-player.z);
+  e.launchX=spun?Math.sin(angle):0;
+  e.launchZ=spun?Math.cos(angle):0;
+  sound('pop');e.dead=true;e.defeatedAt=waterClock;
+  // A spin can clear the patrol before the player gets its stomp coin.
+  for(const item of pickups){
+    if(item.home===e.home&&item.move==='Stomp'&&!item.taken){
+      item.y=e.home.h+.86;item.move=null;
+    }
+  }
+}
+function spinHits(){
+  if(attack<.045)return;
+  for(const e of enemies){
+    if(!e.dead&&Math.abs(player.y+.63-e.y-.46)<1.08&&Math.hypot(player.x-e.x,player.z-e.z)<1.93){
+      defeat(e,true);
+      if(e.kind==='flyer')refreshMoves();
+    }
   }
 }
 function touchEnemy(oldY){
   const p=player;
   for(const e of enemies){
-    if(e.stun>0)continue;
+    if(e.dead||e.stun>0)continue;
     const distance=Math.hypot(p.x-e.x,p.z-e.z);
-    const top=e.home.h+.87;
-    if(distance>.74||p.y>top||p.y<e.home.h-.1)continue;
-    if(oldY>=top-.04&&p.vy<0){
-      e.stun=1.45;
+    const top=e.y+.87;
+    if(distance>.82||p.y>top||p.y<e.y-.1)continue;
+    if(oldY>=top-.2&&p.vy<0){
+      mark('Stomp');
+      defeat(e);
       contact(.85);
       p.y=top;
       if(flight==='dive')mega=true;
       refreshMoves();
       grip=null;
-      launch(mega?11.7:10.4,'rebound');
+      launch(e.kind==='spring'?(mega?16.5:14.3):mega?11.7:10.4,'rebound');
       puff();
       return true;
     }
-    if(distance<.6&&oldY<top-.04){
+    if(distance<.65&&oldY<top-.2&&protection<=0){
+      health--;sound('hurt');
+      protection=1.5;
+      updateHud();
+      resetMoves();
+      impact=null;
+      launch(4.2,'hurt');
+      puff();
       e.stun=.4;
-      p.vx=(p.x-e.x)*8;
-      p.vz=(p.z-e.z)*8;
+      const push=5/Math.max(.01,distance);
+      p.vx=(p.x-e.x)*push;
+      p.vz=distance<.01?5:(p.z-e.z)*push;
+      return true;
     }
   }
   return false;
@@ -75,7 +263,7 @@ let mega=false,sprinting=false;
 function runSpeed(){
   return (sprinting?8.3:5.7)+Math.max(0,combo-1)*.7;
 }
-let angle, targetAngle, cx, cy, cz, width, height, focal, sin, cos, sky;
+let angle, targetAngle, cx, cy, cz, width, height;
 let jumpBuffer=0, grace=0, airborne=false, gait=0, clock=0;
 let flight="ordinary", diveTime=0, impact=null;
 const reboundWindow=.24;
@@ -115,8 +303,10 @@ function puff(){
   }
 }
 function launch(speed,kind){
+  grinding=false;slide=skim=0;
   player.vy=speed;
   flight=kind;
+  sound(kind==='ordinary'?'jump':kind);
   airborne=true;
   grace=jumpBuffer=flipTime=0;
 }
@@ -131,7 +321,7 @@ function wallJump(){
   launch(9.8,'kick');
 }
 function nearLanding(){
-  return player.vy<0&&platforms.some(b=>inBounds(b,player.x,player.z)&&
+  return player.vy<0&&platforms.some(b=>!b.broken&&inBounds(b,player.x,player.z)&&
     player.y>=b.h&&player.y-b.h<.6);
 }
 function jumpInput(){
@@ -147,7 +337,16 @@ function jumpInput(){
     launch(8.6,'double');
   }else jumpBuffer=.21;
 }
+function beginSkim(){
+  resetMoves();
+  skim=1.18;sound('skim');
+  flight='skim';airborne=false;grace=.12;
+  player.y=.05;player.vy=0;
+  player.vx=Math.sin(player.face)*11.5;player.vz=Math.cos(player.face)*11.5;
+  splash(.55);
+}
 function startDash(){
+  if(flight==='float'){beginSkim();return}
   if(!airborne||!canDash||grip||vault||flight==='dive')return;
   canDash=false;
   canDouble=true;
@@ -158,13 +357,20 @@ function startDash(){
   player.vz=Math.cos(player.face)*13;
 }
 function startDive(){
+  if(!airborne&&flight==='ordinary'&&!grinding&&slide<=0){
+    slide=.83;sound('skim');
+    const speed=Math.max(9,Math.hypot(player.vx,player.vz)+1.3);
+    player.vx=Math.sin(player.face)*speed;player.vz=Math.cos(player.face)*speed;
+    puff();return;
+  }
+  if(skim>0){skim=0;flight='float'}
   if(vault||flight==='dive'||(!airborne&&flight!=='float'))return;
   const surface=flight==='float';
   grip=null;
   dashTime=kickTime=flipTime=0;
   boostQueued=jumpBuffer>0;
   diveTime=surface?hangDuration:0;
-  flight='dive';
+  flight='dive';sound('dive');
   grace=jumpBuffer=0;
   player.vy=Math.min(player.vy,-10);
 }
@@ -174,39 +380,55 @@ function highRebound(){
   // Late taps reach the same apex as a held jump.
   const rise=player.y-impact.y;
   player.vy=Math.sqrt(Math.max(0,11.7**2-2*gravity*rise));
-  flight='rebound';
+  flight='rebound';sound('rebound');
   jumpBuffer=0;
 }
-const cameraDistance=5.9, near=.18;
-let pitch, targetPitch, tiltSin, tiltCos, eyeX, eyeY, eyeZ;
+let cameraDistance=7.5;
+const distanceSlider=document.querySelector('#distance');
+distanceSlider.oninput=()=>{
+  cameraDistance=Number(distanceSlider.value);
+  document.querySelector('#distance-value').textContent=cameraDistance.toFixed(1);
+};
+distanceSlider.onchange=()=>distanceSlider.blur();
+let pitch, targetPitch;
 let lookPointer=null, lastX=0, lastY=0, edgeTurn=0;
+let resetId=0;
 function reset(area=false){
+  resetId++;railHit=null;
+  attack=slide=skim=jetDelay=0;grinding=false;
+  recentMoves.clear();
+  checkpoint=area;
+  if(!health)health=maxHealth;
+  protection=0;
+  updateHud();
   Object.assign(player,{x:0,y:0,z:1.5,vx:0,vy:0,vz:0,face:Math.PI});
   if(area===true){player.y=dock.h;player.z=dock.z}
   if(area==='walls')Object.assign(player,{x:-9.1,z:1});
   if(area==='track')Object.assign(player,{x:12,z:2});
   if(area==='board')Object.assign(player,{x:-3.6,y:8,z:-25});
   if(area==='gap')Object.assign(player,{x:0,y:3.15,z:-73});
+  if(area==='ride')Object.assign(player,{x:0,y:3.15,z:-106});
+  if(area==='incline')Object.assign(player,{x:6,y:ramp.bottom,z:-135,face:0});
+  if(area==='arena')Object.assign(player,{x:0,y:.2,z:-162});
+  if(Math.abs(player.z-cracked.z)>26)cracked.broken=false;
   for(const e of enemies)e.stun=0;
   updateEnemies(0);
   resetMoves();dust.length=0;
   plunge=null;drops.length=0;ripples.length=0;
-  cx=player.x; cy=player.y+.85; cz=player.z; angle=targetAngle=0;
+  cx=player.x; cy=player.y+.85; cz=player.z; angle=targetAngle=area==='incline'?Math.PI:0;
   pitch=targetPitch=area==='board'?.78:.36; edgeTurn=0;
   grace=.11; jumpBuffer=0; airborne=false; gait=0; flight="ordinary"; impact=null; diveTime=0;
 }
+let view;
 function resize(){
   width=canvas.clientWidth; height=canvas.clientHeight;
-  const ratio=Math.min(devicePixelRatio,1.5);
-  canvas.width=Math.round(width*ratio); canvas.height=Math.round(height*ratio);
-  ctx.setTransform(ratio,0,0,ratio,0,0);
-  focal=Math.min(height*.94,width*1.14);
-  sky=ctx.createLinearGradient(0,0,0,height);
-  sky.addColorStop(0,'#b4dcdf');sky.addColorStop(.57,'#dfede4');sky.addColorStop(1,'#b2d5ca');
+  view?.resize(width,height);
 }
 function press(key){
+  if(!health){if(key==='Space')reset(checkpoint);return}
   if(keys.has(key))return;
   if(key==='KeyP'){reset(true);return}
+  if(key==='KeyF')spinAttack();
   if(key==='Space')jumpInput();
   if(key==='ControlLeft'||key==='ControlRight')startDive();
   if(key==='ShiftLeft'||key==='ShiftRight')startDash();
@@ -216,8 +438,8 @@ function release(key){
   keys.delete(key);
   if(key==='Space'&&flight==='ordinary'&&combo<=1&&player.vy>6.7)player.vy=6.7;
 }
-const allowed=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyP','KeyQ','KeyE']);
-onkeydown=e=>{if(!allowed.has(e.code)||e.target.tagName==='BUTTON'&&e.code==='Space')return;e.preventDefault();if(!e.repeat)press(e.code)};
+const allowed=new Set(['KeyF','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyP','KeyQ','KeyE']);
+onkeydown=e=>{if(e.target===distanceSlider&&e.code.startsWith('Arrow'))return;if(!allowed.has(e.code)||e.target.tagName==='BUTTON'&&e.code==='Space')return;e.preventDefault();if(!e.repeat)press(e.code)};
 onkeyup=e=>release(e.code);
 document.querySelectorAll('[data-key]').forEach(b=>{
   b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(b.dataset.key)};
@@ -243,6 +465,7 @@ document.addEventListener('mousemove',e=>{
 });
 let lastPointerType;
 canvas.onpointerdown=e=>{
+  if(e.button===0&&document.pointerLockElement===canvas)spinAttack();
   lastPointerType=e.pointerType;
   beginLook(e);
   if(e.pointerType!=='mouse')canvas.setPointerCapture(e.pointerId);
@@ -271,7 +494,15 @@ document.querySelector('#practice').onchange=e=>{
   e.target.blur();
 };
 document.querySelector('#pool').onclick=e=>{reset(true);e.currentTarget.blur()};
-document.querySelector('#reset').onclick=e=>{reset();e.currentTarget.blur()};
+document.querySelector('#reset').onclick=e=>{health=maxHealth;
+  collected=0;
+  for(const e of enemies)e.dead=false;
+  cracked.broken=false;
+  for(const item of pickups){
+    item.taken=false;
+    if(item.home===platforms[5]&&item.z===-13){item.y=4;item.move='Stomp'}
+  }
+  reset();e.currentTarget.blur()};
 function inBounds(p,x,z,r=.16){return Math.abs(x-p.x)<p.w/2+r&&Math.abs(z-p.z)<p.d/2+r}
 function splash(strength){
   const {x,z,vx,vz}=player;
@@ -296,10 +527,14 @@ function updateSplashes(dt){
   }
 }
 function enterWater(){
+  if(flight!=='float')sound('splash');
   const p=player;
   airborne=false;
   jumpBuffer=0;
   p.y=floatY;
+  if(flight!=='float'&&flight!=='dive'&&Math.hypot(p.vx,p.vz)>7.5){
+    beginSkim();return;
+  }
   if(flight!=='float')resetMoves();
   if(flight==='dive'){
     const speed=Math.abs(p.vy);
@@ -333,7 +568,7 @@ function advancePlunge(dt){
   if(t<1)return;
   p.y=floatY;
   p.vy=Math.sqrt(2*gravity*plunge.deepest*.9);
-  flight='rebound';
+  flight='rebound';sound('rebound');
   airborne=true;
   splash(Math.min(1.7,.76+plunge.deepest*.12));
   plunge=null;
@@ -370,6 +605,7 @@ function climb(dt){
 }
 function land(){
   if(airborne){
+    if(player.vy< -5&&flight!=='dive')sound('land');
     chainTime=.48;
     contact(Math.max(.22,-player.vy/16));
     if(player.vy< -13)puff();
@@ -382,11 +618,60 @@ function land(){
   airborne=false;
   grace=.13;
 }
+function basin(){return player.z< -100?lagoon:pool}
+function rampHeight(z){
+  return ramp.top+(ramp.bottom-ramp.top)*(z-ramp.from)/(ramp.to-ramp.from);
+}
+let reverseTime=0,railHit=null;
+function catchRail(r,inputZ,pound=false){
+  const p=player;
+  const direction=Math.sign(Math.abs(p.vz)>.3?p.vz:inputZ||Math.cos(p.face))||-1;
+  const speed=Math.hypot(p.vx,p.vz);
+  const entry=r.grade?speed/Math.hypot(1,r.grade):Math.max(8.3,speed);
+  // The full catch width is forgiving. The inner band converts fall speed
+  // into grind speed, even for a stationary pound aimed up the slope.
+  const precision=1-smooth((Math.abs(p.x-r.x)-.24)/.98);
+  const boost=pound?precision*Math.min(9,4-p.vy*.19):0;
+  p.y=railHeight(r,p.z);
+  land();slide=0;reverseTime=0;grinding=r;
+  p.vx=0;
+  p.vz=direction*(pound?Math.min(21,Math.max(7,entry)+boost):entry);
+  p.face=direction<0?Math.PI:0;
+  if(pound){
+    boostQueued=false;jumpBuffer=0;impact=null;
+    contact(.95);
+    railHit={x:r.x,y:p.y,z:p.z,time:waterClock,boost};
+  }
+  sound(boost>3?'boost':'rail');
+}
+function rideRail(p,inputZ,dt){
+  const r=grinding;
+  p.vx=0;
+  if(r.grade){
+    // Project gravity onto the rail. The speed passes through zero naturally.
+    p.vz-=gravity*r.grade/(1+r.grade*r.grade)*dt;
+  }else{
+    reverseTime=inputZ*p.vz< -2?reverseTime+dt:0;
+    if(reverseTime>=.16){p.vz=-p.vz;reverseTime=0}
+  }
+  if(Math.abs(p.vz)>.06)p.face=p.vz<0?Math.PI:0;
+}
 function step(dt){
+  if(!health)return;
+  protection=Math.max(0,protection-dt);
+  attack=Math.max(0,attack-dt);
+  slide=Math.max(0,slide-dt);
+  jetDelay=Math.max(0,jetDelay-dt);
+  if(Math.abs(player.z-cracked.z)>26)cracked.broken=false;
+  if(skim>0){
+    skim=Math.max(0,skim-dt);
+    if(!skim){flight='float';enterWater()}
+  }
+  collect(dt);
   waterClock+=dt;
   landingAge+=dt;
   brakeTime=Math.max(0,brakeTime-dt);
-  updateEnemies(dt);
+  updateEnemies(dt);spinHits();
   if(!airborne)sprinting=flight==='ordinary'&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
   updateSplashes(dt);
   for(let i=dust.length-1;i>=0;i--){
@@ -432,7 +717,7 @@ function step(dt){
   const reversing=p.vx*inputX+p.vz*inputZ< -2;
   let response=x||z?14:21;
   if(airborne)response=x||z?(reversing?9:6.7):.4;
-  else if(reversing&&flight==='ordinary'){
+  else if(reversing&&!grinding&&flight==='ordinary'){
     response=23;
     brakeTime=.14;
   }
@@ -446,25 +731,42 @@ function step(dt){
     impact.age+=dt;
     if(impact.age>.32)impact=null;
   }
+  const downhill=p.z<=ramp.from&&p.z>=ramp.to&&Math.abs(p.x)<=3&&!airborne&&p.vz<0;
+  if(downhill&&slide>0)slide=Math.max(slide,.18);
+  if(slide>0||skim>0){
+    response=0;
+    const steer=x||z?1-Math.exp(-dt*5):0;
+    const goal=Math.atan2(inputX,inputZ);
+    p.face+=Math.atan2(Math.sin(goal-p.face),Math.cos(goal-p.face))*steer;
+    const pace=skim>0?11.5:downhill?Math.min(15,Math.hypot(p.vx,p.vz)+10*dt):6+4*slide;
+    p.vx=Math.sin(p.face)*pace;p.vz=Math.cos(p.face)*pace;
+  }
+  if(grinding){
+    response=0;rideRail(p,inputZ,dt);
+  }
   const accel=1-Math.exp(-response*dt);
   p.vx+=(inputX*speed-p.vx)*accel;
   p.vz+=(inputZ*speed-p.vz)*accel;
   if((x||z)&&response>0)p.face=Math.atan2(p.vx,p.vz);
   if(jumpBuffer>0&&grace>0){
-    if(flight==='float')splash(.78);
+    if(flight==='float'||skim>0)splash(.78);
+    const boosted=grinding||slide>0||skim>0;
+    grinding=false;slide=skim=0;
+    if(boosted)kickTime=.26;
     combo=chainTime>0?Math.min(3,combo+1):1;
     const power=combo===1&&!keys.has('Space')?6.7:[0,8.4,9.65,11.1][combo];
     if(mega){launch(11.7,'rebound');puff()}
-    else launch(power,'ordinary');
+    else launch(boosted?9.9:power,'ordinary');
     if(combo===3)flipTime=.72;
   }
   jumpBuffer-=dt;grace-=dt;
   function barrier(x,z){
     if(inBounds(wall,x,z)&&p.y> -1.55&&p.y<wall.h)return wall;
-    if((flight==='float'||flight==='submerged')&&!inBounds(pool,x,z,0))return pool;
-    if(flight==='submerged'&&Math.abs(z-pool.z)>pool.d/2-.18)return pool;
-    return platforms.find(b=>p.y<b.h-.001&&p.y+1>b.h-(b.thickness||1.6)&&inBounds(b,x,z));
+    if((flight==='float'||flight==='submerged'||skim>0)&&!inBounds(basin(),x,z,0))return basin();
+    if(flight==='submerged'&&Math.abs(z-basin().z)>basin().d/2-.18)return basin();
+    return platforms.find(b=>!(b===upperStop&&grinding===incline)&&!(b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from)&&!b.broken&&p.y<b.h-.001&&p.y+1>b.h-(b.thickness||1.6)&&inBounds(b,x,z));
   }
+  const startX=p.x,startZ=p.z;
   const hanging=flight==='dive'&&diveTime<hangDuration;
   const compressing=impact&&impact.age<.042&&(flight==='skip'||flight==='rebound');
   if(!vault&&!grip&&!hanging){
@@ -476,19 +778,63 @@ function step(dt){
     if(!front)p.z=nz;
     else if(p.vz){const normal=-Math.sign(p.vz);p.vz=0;handleFace(front,0,normal)}
   }
-  if(vault)climb(dt);
+  const onRail=rails.find(r=>p.z<=r.from&&p.z>=r.to&&Math.abs(p.x-r.x)<1.32&&
+    p.y>=railHeight(r,p.z)-.23&&p.y<=railHeight(r,p.z)+.15&&p.vy<=0);
+  const onRamp=p.z<=ramp.from&&p.z>ramp.to&&Math.abs(p.x)<=3&&p.y>=rampHeight(p.z)-.19&&p.y<=rampHeight(p.z)+.19&&p.vy<=0;
+  if(!jetDelay&&p.y<.6&&p.y> -1.6&&Math.hypot(p.x-jet.x,p.z-jet.z)<jet.r){
+    plunge=null;resetMoves();splash(1.4);mark('Jet');jetDelay=1.4;
+    p.vz=-6.8;p.vx*=.25;p.face=Math.PI;kickTime=.4;launch(14.8,'jet');
+  }else if(grinding&&!onRail){
+    const r=grinding;
+    grinding=false;
+    if(r===rail&&p.z<r.to)beginSkim();
+    else{
+      p.y=r===rail?rampHeight(p.z):p.z>r.from?upperStop.h:lowerStop.h;
+      land();
+    }
+  }else if(onRail&&!vault&&!grip&&flight!=='dive'){
+    if(!grinding)catchRail(onRail,inputZ);
+    p.x+=(onRail.x-p.x)*(1-Math.exp(-26*dt));
+    p.y=railHeight(onRail,p.z);p.vy=0;grace=.13;
+  }else if(onRamp&&!vault&&!grip&&flight!=='dive'){
+    p.y=rampHeight(p.z);land();
+  }else if(skim>0){
+    grace=.13;
+    if(Math.floor(waterClock*13)!==Math.floor((waterClock-dt)*13))splash(.24);
+  }else if(vault)climb(dt);
   else if(flight==='submerged')advancePlunge(dt);
-  else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt);
-  if(p.y< -5&&flight!=='submerged'){reset(p.z< -20);return}
+  else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ);
+  if(p.y< -5&&flight!=='submerged'){reset(p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
 
-  if(!airborne)gait+=Math.hypot(p.vx,p.vz)*dt*2;
+  if(airborne)slide=0;
+  if(!airborne)gait+=Math.hypot(p.x-startX,p.z-startZ);
   const follow=1-Math.exp(-4*dt);
   cx+=(p.x+p.vx*.19-cx)*follow;cz+=(p.z+p.vz*.19-cz)*follow;
   const targetY=flight==='submerged'?p.y+.95:p.y+.85-.095*landingForce*(1-smooth(landingAge/.16));
   const tracking=flight==='submerged'?12:airborne?5:8;
   cy+=(targetY-cy)*(1-Math.exp(-tracking*dt));
 }
-function moveVertically(dt){
+function groundImpact(wasAirborne){
+  const p=player;
+  if(flight==='dive'){
+    contact(1);
+    sound('slam');
+    impact={x:p.x,y:p.y,z:p.z,age:0};
+    mega=true;
+    flight='skip';
+    p.vy=6.8;
+    refreshMoves();
+    puff();
+    const low=keys.has('ControlLeft')||keys.has('ControlRight');
+    if(!low||boostQueued||keys.has('Space'))highRebound();
+    boostQueued=false;
+    jumpBuffer=0;
+  }else{
+    airborne=wasAirborne;
+    land();
+  }
+}
+function moveVertically(dt,inputZ,startX,startZ){
   const p=player,oldY=p.y;
   if(grip)p.vy=-.72*smooth((1-grip.time)/.16);
   else if(flight==='dive'){
@@ -502,341 +848,44 @@ function moveVertically(dt){
   p.y+=p.vy*dt;
   const wasAirborne=airborne;
   airborne=true;
-  if(touchEnemy(oldY))return;
+  spinHits();
+  if(touchEnemy(oldY)){slide=0;return}
+  if(flight==='dive'){
+    // Test the whole descent step against the rail plane to catch fast falls.
+    for(const r of rails){
+      const before=oldY-railHeight(r,startZ),after=p.y-railHeight(r,p.z);
+      if(before<0||after>0||before<=after)continue;
+      const u=before/(before-after);
+      const x=startX+(p.x-startX)*u,z=startZ+(p.z-startZ)*u;
+      if(z>r.from||z<r.to||Math.abs(x-r.x)>=1.32)continue;
+      p.x=x;p.z=z;
+      catchRail(r,inputZ,true);
+      return;
+    }
+  }
+  if(p.z<=ramp.from&&p.z>ramp.to&&Math.abs(p.x)<=3){
+    const h=rampHeight(p.z);
+    if(oldY>=h-.19&&p.y<=h&&p.vy<=0){
+      p.y=h;
+      groundImpact(wasAirborne);
+      return;
+    }
+  }
   for(const b of platforms){
+    if(b.broken)continue;
     if(oldY>=b.h-.001&&p.y<=b.h&&inBounds(b,p.x,p.z)){
-      p.y=b.h;
-      if(flight==='dive'){
-        contact(1);
-        impact={x:p.x,y:p.y,z:p.z,age:0};
-        mega=true;
-        flight='skip';
-        p.vy=6.8;
-        refreshMoves();
-        puff();
-        const low=keys.has('ControlLeft')||keys.has('ControlRight');
-        if(!low||boostQueued||keys.has('Space'))highRebound();
-        boostQueued=false;
-        jumpBuffer=0;
-      }else{
-        airborne=wasAirborne;
-        land();
+      if(b.fragile&&flight==='dive'){
+        sound('slam');b.broken=true;b.brokeAt=waterClock;puff();continue;
       }
+      p.y=b.h;
+      groundImpact(wasAirborne);
       break;
     }
   }
-  if(inBounds(pool,p.x,p.z,0)&&p.y<=floatY){
+  if(inBounds(basin(),p.x,p.z,0)&&p.y<=floatY){
     enterWater();
   }
 }
-function cameraPoint(x,y,z){
-  x-=cx;y-=cy;z-=cz;
-  const back=x*sin+z*cos;
-  return [x*cos-z*sin,y*tiltCos-back*tiltSin,cameraDistance-back*tiltCos-y*tiltSin];
-}
-function screen([x,y,depth]){
-  const size=focal/depth;
-  return [width*.5+x*size,height*.57-y*size,size];
-}
-function project(x,y,z){
-  const point=cameraPoint(x,y,z);
-  return point[2]>=near?screen(point):null;
-}
-// Clip faces that cross the eye plane before the perspective divide.
-function poly(points,color){
-  ctx.fillStyle=color;ctx.beginPath();
-  let prev=points[points.length-1],count=0;
-  function vertex(point){
-    const [x,y]=screen(point);
-    if(count++)ctx.lineTo(x,y);else ctx.moveTo(x,y);
-  }
-  for(const next of points){
-    if((prev[2]>=near)!==(next[2]>=near)){
-      const t=(near-prev[2])/(next[2]-prev[2]);
-      vertex([prev[0]+t*(next[0]-prev[0]),prev[1]+t*(next[1]-prev[1]),near]);
-    }
-    if(next[2]>=near)vertex(next);
-    prev=next;
-  }
-  if(count>=3){ctx.closePath();ctx.fill()}
-}
-function disc(x,y,z,r,col,flat=1){
-  const point=project(x,y,z);if(!point)return;
-  const [a,b,size]=point;ctx.beginPath();ctx.ellipse(a,b,r*size,r*size*flat,0,0,Math.PI*2);ctx.fillStyle=col;ctx.fill();
-}
-function box(x,y,z,w,h,d,top,a,b,trim=false){
-  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
-  const layer=alt=>corners.map(([i,j])=>cameraPoint(x+i*w/2,alt,z+j*d/2));
-  const low=layer(y),high=layer(y+h);
-  const face=(i,j,col)=>poly([low[i],low[j],high[j],high[i]],col);
-  if(eyeX>x+w/2)face(1,2,a);else if(eyeX<x-w/2)face(3,0,a);
-  if(eyeZ>z+d/2)face(2,3,b);else if(eyeZ<z-d/2)face(0,1,b);
-  // The turf is a rim on a solid island. Only its outer sides face the camera.
-  if(!trim){
-    if(eyeY>y+h)poly(high,top);
-    else if(eyeY<y)poly(low,a);
-  }
-}
-function island(p){
-  const thickness=p.thickness||1.6;
-  box(p.x,p.h-thickness,p.z,p.w,thickness,p.d,p.turf||'#a6ce8a','#b29479','#d7ba9a');
-  box(p.x,p.h-.26,p.z,p.w,.26,p.d,null,'#77a774','#89b67d',true);
-  if(eyeY<=p.h)return;
-  if(p.track){
-    for(const x of [9.35,14.65]){
-      poly([[x,4.5],[x+.07,4.5],[x+.07,-112.5],[x,-112.5]].map(([x,z])=>cameraPoint(x,.01,z)),'#fff0cc');
-    }
-    for(let z=0;z>=-110;z-=5){
-      poly([[9.4,z],[10.2,z],[10.2,z-.1],[9.4,z-.1]].map(([x,z])=>cameraPoint(x,.012,z)),'#fff0cc');
-    }
-    return;
-  }
-  if(p.runway){
-    for(const offset of [1.25,.82,.39]){
-      const z=p.z-p.d/2+offset;
-      poly([[-2,z],[2,z],[2,z-.12],[-2,z-.12]].map(([x,z])=>cameraPoint(x,p.h+.008,z)),'#f7edbd');
-    }
-  }
-  for(let i=0;i<9;i++){
-    const x=p.x+((i*.381)%1-.5)*(p.w-.5),z=p.z+((i*.617)%1-.5)*(p.d-.5);
-    disc(x,p.h+.002,z,.055,i%2?'#cde2a2':'#86b579',.48);
-  }
-}
-function shadow(x,y,z,r,color){
-  if(eyeY<=y)return;
-  const points=[];
-  for(let i=0;i<24;i++){
-    const angle=i*Math.PI/12;
-    points.push(cameraPoint(x+r*Math.cos(angle),y+.006,z+r*Math.sin(angle)));
-  }
-  poly(points,color);
-}
-function drawEnemy(e){
-  const {x,z,home}=e;
-  const y=home.h;
-  const flat=e.stun>0?Math.min(1,e.stun*6):0;
-  const bob=.04*Math.sin(waterClock*9+e.phase);
-  shadow(x,y,z,.52,'#23435255');
-  for(const side of [-1,1]){
-    disc(x+side*.22,y+.12+side*bob,z,.17,'#402e58',.69);
-  }
-  const middle=y+.47-.31*flat+bob;
-  disc(x,middle,z,.48+.06*flat,'#8253aa',.87-.61*flat);
-  if(flat<.5){
-    for(const side of [-1,1]){
-      const ex=x+side*.17*cos+.34*sin,ez=z-side*.17*sin+.34*cos;
-      disc(ex,middle+.12,ez,.115,'#fff9d9',1.18);
-      disc(ex,middle+.1,ez,.062,'#352740',1.24);
-    }
-  }
-}
-function dashStreaks(p,s,c,amount){
-  for(const side of [-1,1]){
-    for(let i=0;i<3;i++){
-      const lateral=side*(.34+i*.095),alt=.51+i*.16;
-      const length=amount*(1.95-i*.39);
-      const points=[[0,0],[-length*.3,.035],[-length,0],[-length*.25,-.035]];
-      poly(points.map(([back,lift])=>cameraPoint(p.x+c*lateral+s*back,
-        p.y+alt+lift,p.z-s*lateral+c*back)),i===1?'#fff4b5df':'#fffc');
-    }
-  }
-}
-function avatar(){
-  const p=player,ground=platforms.find(b=>b.h<=p.y+.01&&inBounds(b,p.x,p.z,0));
-  if(ground)shadow(p.x,ground.h,p.z,.38,'#638c7688');
-  const s=Math.sin(p.face),c=Math.cos(p.face);
-  const diving=flight==='dive'||flight==='submerged';
-  const slam=flight==='dive'?smooth((diveTime-hangDuration+.04)/.085):0;
-  const tuck=plunge?Math.max(0,1-plunge.age/plunge.duration*1.6):
-    diving?smooth(diveTime/.095)*(1-slam):0;
-  const speed=Math.hypot(p.vx,p.vz);
-  const lean=tuck*Math.min(1,speed/5);
-  const squash=landingForce*(1-smooth(landingAge/.115));
-  const recovery=landingForce*Math.max(0,1-Math.abs(landingAge-.155)/.09);
-  const extension=airborne&&!grip&&!vault&&!diving?smooth(Math.abs(p.vy)/10):0;
-  const stretch=.14*recovery+.15*extension+.19*slam;
-  const stridePhase=Math.sin(gait);
-  const run=airborne||flight!=='ordinary'?0:Math.min(1,speed/7);
-  const brake=Math.sin(Math.PI*brakeTime/.14);
-  const pose=1-.36*tuck-.39*squash+stretch-.16*brake-(vault?.15:0);
-  const dash=smooth(dashTime/.085)*smooth((dashDuration-dashTime)/.045);
-  if(dash>0)dashStreaks(p,s,c,dash);
-  const tilt=run*(sprinting?.29:.15)-brake*.24;
-  const turn=flipTime>0?2*Math.PI*(1-flipTime/.72):1.29*dash+tilt;
-  const spin=Math.sin(turn),upright=Math.cos(turn);
-  function bodyPoint(side,up,forward){
-    const offset=forward*upright+(up-.62)*spin;
-    return [p.x+c*side+s*offset,p.y+.62+(up-.62)*upright-forward*spin,p.z-s*side+c*offset];
-  }
-  const stride=airborne?.08:stridePhase*.21*run;
-  if(impact&&eyeY>impact.y){
-    const ring=project(impact.x,impact.y+.025,impact.z);
-    if(ring){
-      const [u,v,size]=ring;
-      const radius=size*(.34+impact.age*3.7);
-      ctx.save();
-      ctx.globalAlpha=1-impact.age/.32;
-      ctx.strokeStyle='#fffbd6';
-      ctx.lineWidth=Math.max(1,size*.045);
-      ctx.beginPath();
-      ctx.ellipse(u,v,radius,radius*Math.max(.035,Math.abs(tiltSin)),0,0,Math.PI*2);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-  for(const side of [-1,1]){
-    const back=side*stride-.32*lean+side*.14*dash;
-    const lift=Math.max(0,side*Math.cos(gait))*.17*run;
-    disc(...bodyPoint(side*.17,.12+.28*lean+lift,back),.16,'#253f45',.76);
-  }
-  const bob=.065*run*Math.abs(stridePhase);
-  const breadth=1+.21*squash+.12*tuck-.35*stretch;
-  disc(...bodyPoint(0,.47*pose+bob,0),.32*breadth,'#eb6548',1.1*pose);
-  for(const side of [-1,1]){
-    const reach=side*(.33+.34*stretch+.09*tuck+.12*dash);
-    const handHeight=grip||vault?(side>0?1.14:.78):.45*pose+.29*tuck+.54*stretch+bob;
-    disc(...bodyPoint(reach,handHeight-.24*dash,grip?.23:-side*stride),.115,'#ffad79');
-  }
-  const [headX,headY,headZ]=bodyPoint(0,.91*pose+bob,.4*lean);
-  disc(headX,headY,headZ,.39*breadth,'#ff8056',.5+.5*pose);
-  const front=s*sin+c*cos;
-  if(front*upright*tiltCos-spin*tiltSin>-.45){
-    const point=project(headX+s*.25,headY+.02,headZ+c*.25);if(!point)return;
-    const [u,v,scale]=point;
-    ctx.fillStyle='#263e43';ctx.beginPath();ctx.roundRect(u-scale*.26,v-scale*.12,scale*.52,scale*.23,scale*.11);ctx.fill();
-    ctx.fillStyle='#e2ffea';for(const off of [-.1,.1])ctx.fillRect(u+off*scale,v-.047*scale,.042*scale,.085*scale);
-  }
-}
-function tree(x,y,z,size){
-  box(x,y,z,.15,size*.9,.15,'#99795d','#927759','#ab8666');
-  disc(x,y+size,z,size*.42,'#588e74',1.4);
-  disc(x-.09,y+size*1.16,z-.04,size*.31,'#73a487',1.35);
-}
-const trees=[[2.7,0,2.6,1.45],[-2.8,0,-.8,1.1],[8.9,1.95,-2.2,1.55]];
-function drawPool(){
-  const underwater=eyeY<pool.h;
-  const floor=-15;
-  box(0,floor,pool.z,10,15,14,'#53b9cd55','#147c9c99','#248da499');
-  // Undulating seams refract the submerged tiles as the surface moves.
-  function tilePoint(x,z){
-    const wave=Math.sin(z*2.7+waterClock*2.8+x)*.072;
-    return cameraPoint(x+wave,-2.1+wave,z+.07*Math.cos(x*3+waterClock*2));
-  }
-  if(!underwater){
-    ctx.save();
-    poly([[-5,-26],[5,-26],[5,-40],[-5,-40]].map(([x,z])=>cameraPoint(x,0,z)),'#2586a8');
-    ctx.clip();
-    for(let x=-5;x<5;x++){
-      for(let z=-40;z<-26;z++){
-        const blue=154+Math.round(12*Math.sin(x*2+z+waterClock));
-        poly([tilePoint(x,z),tilePoint(x+1,z),tilePoint(x+1,z+1),tilePoint(x,z+1)],
-          'rgb(42,'+blue+',181)');
-      }
-    }
-    const sheen=ctx.createLinearGradient(0,0,0,height);
-    sheen.addColorStop(0,'#e2fffaa8');
-    sheen.addColorStop(.65,'#54e5dd73');
-    sheen.addColorStop(1,'#078fb43d');
-    ctx.fillStyle=sheen;ctx.fillRect(0,0,width,height);
-    ctx.restore();
-  }
-  for(let i=0;i<84;i++){
-    const x=(i*3.73%9.2)-4.6;
-    const z=-26.4-(i*2.37%13.2)+.12*Math.sin(i+waterClock*2);
-    disc(x,.015,z,.18+.12*Math.sin(i+waterClock),'#d5fffc88',.08);
-  }
-  for(const z of [wall.z+2.8,wall.z-2.8]){
-    for(let x=-4;x<=4;x++)disc(x,.04,z,.13,'#fff3b5',.5);
-  }
-}
-function drawSwimmer(){
-  const center=project(player.x,player.y+.65,player.z);
-  if(!center)return;
-  const [x,y,size]=center;
-  const line=project(player.x,pool.h,player.z);
-  const waterline=eyeY<=0||!line?0:line[1];
-  const side=Math.min(1536,Math.ceil(size*2.6));
-  if(waterSprite.width<side){
-    waterSprite.width=waterSprite.height=Math.ceil(side/128)*128;
-  }
-  const left=Math.round(x-side/2),top=Math.round(y-side/2);
-  const main=ctx;
-  ctx=spriteContext;
-  ctx.setTransform(1,0,0,1,-left,-top);
-  ctx.clearRect(left,top,side,side);
-  avatar();
-  ctx=main;
-  const split=Math.max(0,Math.min(side,Math.round(waterline-top)));
-  if(split)ctx.drawImage(waterSprite,0,0,side,split,left,top,side,split);
-  ctx.save();
-  ctx.globalAlpha=.78;
-  for(let row=split;row<side;row+=3){
-    const shift=size*(.018*Math.sin(row*.13+waterClock*6)+.011*Math.cos(row*.29-waterClock*4));
-    ctx.drawImage(waterSprite,0,row,side,3,left+shift,top+row,side,3);
-  }
-  ctx.restore();
-}
-function drawSplashes(){
-  for(const r of ripples){
-    const point=project(r.x,0,r.z);
-    if(!point)continue;
-    const [x,y,size]=point;
-    ctx.save();
-    ctx.globalAlpha=1-r.age/.8;
-    ctx.strokeStyle='#dfffff';ctx.lineWidth=Math.max(1,size*.026);
-    for(const factor of [.7,1]){
-      const radius=size*(.3+r.age*2.5*r.strength)*factor;
-      ctx.beginPath();ctx.ellipse(x,y,radius,radius*Math.max(.035,Math.abs(tiltSin)),0,0,Math.PI*2);ctx.stroke();
-    }
-    ctx.restore();
-  }
-  for(const d of drops)disc(d.x,d.y,d.z,d.radius,'#e1ffffdf',1.35);
-}
-function drawWall(opacity){
-  ctx.save();
-  ctx.globalAlpha=opacity;
-  box(0,-.25,wall.z,wall.w,wall.h+.25,wall.d,'#a5c1c1','#43677c','#50768b');
-  box(0,.06,wall.z,wall.w+.05,.18,wall.d+.05,'#ffe5a1','#d99152','#ffc86c');
-  const side=Math.sign(eyeZ-wall.z);
-  if(Math.abs(eyeZ-wall.z)>wall.d/2){
-    for(const y of [1.55,2.25]){
-      const z=wall.z+side*(wall.d/2+.01);
-      const arrow=[[-.72,0],[0,-.41],[.72,0],[.72,.23],[0,-.18],[-.72,.23]];
-      poly(arrow.map(([x,dy])=>cameraPoint(x,y+dy,z)),'#fff2c8');
-    }
-  }
-  ctx.restore();
-}
-// Partition the static course at empty planes. A ray from the camera always
-// meets the near half first, even when a long platform spans most of the view.
-function partition(nodes){
-  if(nodes.length===1)return nodes[0];
-  let best=null;
-  for(const axis of ['z','x','y']){
-    const ordered=nodes.slice().sort((a,b)=>a.min[axis]-b.min[axis]);
-    let end=ordered[0].max[axis];
-    for(let i=1;i<ordered.length;i++){
-      const start=ordered[i].min[axis];
-      const imbalance=Math.abs(nodes.length-2*i);
-      if(end<=start+.0001&&(!best||imbalance<best.imbalance)){
-        best={axis,plane:(end+start)/2,imbalance,left:ordered.slice(0,i),right:ordered.slice(i)};
-      }
-      end=Math.max(end,ordered[i].max[axis]);
-    }
-  }
-  if(!best)throw new Error('Overlapping course geometry: '+nodes.map(n=>n.platform?.z));
-  return {axis:best.axis,plane:best.plane,left:partition(best.left),right:partition(best.right)};
-}
-const course=partition([...platforms,pool].map(b=>{
-  const halfWidth=b===pool?wall.w/2:b.w/2;
-  return {
-    platform:b,opacity:1,
-    min:{x:b.x-halfWidth,y:b===pool?-15:b.h-(b.thickness||1.6),z:b.z-b.d/2},
-    max:{x:b.x+halfWidth,y:b===pool?wall.h:b.h,z:b.z+b.d/2},
-    trees:trees.filter(([x,y,z])=>y===b.h&&inBounds(b,x,z,0)),
-    enemies:enemies.filter(e=>e.home===b)
-  };
-}));
 function blocksCamera(node,eye){
   let enter=0,exit=1;
   const target={x:player.x,y:player.y+.65,z:player.z};
@@ -853,68 +902,27 @@ function blocksCamera(node,eye){
   }
   return true;
 }
-function drawCourse(node,eye,fade){
-  if(node.axis){
-    const onLeft=eye[node.axis]<node.plane;
-    drawCourse(onLeft?node.right:node.left,eye,fade);
-    drawCourse(onLeft?node.left:node.right,eye,fade);
-    return;
+const surfaces=[...platforms,wall];
+function approachingWall(){
+  if(grip||vault||flight==='submerged')return null;
+  const p=player;
+  for(const b of surfaces){
+    if(b.broken||p.y>=b.h-.01||p.y+1<b.h-(b.thickness||1.6))continue;
+    const x=p.x-b.x,z=p.z-b.z;
+    const dx=Math.abs(x)-b.w/2,dz=Math.abs(z)-b.d/2;
+    const catchable=airborne&&flight!=='dive'&&p.vy<=3&&b.h-p.y>1.12&&b!==lastWall;
+    if(dz<=.16&&dx>=.15&&dx<.91)return {b,nx:Math.sign(x),nz:0,catchable:catchable&&p.vx*x<=0};
+    if(dx<=.16&&dz>=.15&&dz<.91)return {b,nx:0,nz:Math.sign(z),catchable:catchable&&p.vz*z<=0};
   }
-  const b=node.platform;
-  if(b===pool){
-    drawPool();
-    const obstructed=(eyeZ-wall.z)*(player.z-wall.z)<=0&&Math.abs(player.x)<wall.w/2;
-    const target=(flight==='submerged'||obstructed) ? .18 : 1;
-    node.opacity+=(target-node.opacity)*fade;
-    drawWall(node.opacity);
-    return;
-  }
-  const opacity=blocksCamera(node,eye) ? .14 : 1;
-  node.opacity+=(opacity-node.opacity)*fade;
-  ctx.save();
-  ctx.globalAlpha=node.opacity;
-  // From below, the slab occludes objects standing on it.
-  if(eyeY>b.h)island(b);
-  for(const treeData of node.trees)tree(...treeData);
-  for(const enemy of node.enemies)drawEnemy(enemy);
-  if(eyeY<=b.h)island(b);
-  ctx.restore();
+  return null;
 }
 function render(elapsed){
-
-  sin=Math.sin(angle);cos=Math.cos(angle);
-  tiltSin=Math.sin(pitch);tiltCos=Math.cos(pitch);
-  eyeX=cx+sin*tiltCos*cameraDistance;eyeZ=cz+cos*tiltCos*cameraDistance;eyeY=cy+tiltSin*cameraDistance;
-  ctx.fillStyle=sky;ctx.fillRect(0,0,width,height);
-  // Distant cloud banks give the orbit a stable horizon.
-  for(let i=0;i<12;i++){
-    const u=((i*.349-angle*.035)%1+1)%1*width,v=height*(.18+(i%4)*.09);
-    ctx.fillStyle='#f4f7e95c';ctx.beginPath();ctx.ellipse(u,v,width*(.055+i%3*.018),height*.013,0,0,Math.PI*2);ctx.fill();
-  }
-  drawCourse(course,{x:eyeX,y:eyeY,z:eyeZ},1-Math.exp(-18*elapsed));
-  if(flight==='submerged'||flight==='float'){
-    if(flight==='submerged'){
-      ctx.fillStyle=eyeY<0?'#006f94ae':'#007fa344';
-      ctx.fillRect(0,0,width,height);
-      for(let i=0;i<9;i++){
-        const trail=(i+waterClock*5)%9;
-        disc(player.x-player.vx*trail*.035+.23*Math.sin(i*4),player.y+.4+trail*.18,
-          player.z-player.vz*trail*.035,.045+(i%3)*.018,'#c5ffffbb');
-      }
-    }
-    drawSwimmer();
-  }else if(inBounds(pool,player.x,player.z,0)&&player.y<0){
-    drawSwimmer();
-  }else{
-    avatar();
-  }
-  ctx.save();
-  for(const d of dust){
-    ctx.globalAlpha=.75*(1-d.age/.42);
-    disc(d.x,d.y,d.z,.075+d.age*.46,'#fff1d9',.83);
-  }
-  ctx.restore();
-  drawSplashes();
+  view.draw({
+    approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
+    flight,grip,vault,airborne,plunge,impact,protection,landingForce,landingAge,
+    combo,mega,canDash,sprinting,gait,brakeTime,flipTime,dashTime,dashDuration,
+    attack,spinDuration,slide,skim,grinding,railHit,diveTime,hangDuration
+  });
 }
 const meter=document.querySelector('output'), samples=[];
 meter.hidden=!new URLSearchParams(location.search).has('perf');
@@ -923,6 +931,7 @@ function frame(now){
   const elapsed=previous?(now-previous)/1000:0;previous=now;
   accumulator+=Math.min(elapsed,.08);
   while(accumulator>=1/120){step(1/120);accumulator-=1/120}
+  globalThis.joelAudio?.grind(health&&grinding&&!document.hidden?Math.abs(player.vz):0);
   render(elapsed);
   if(!meter.hidden&&elapsed){
     samples.push(elapsed*1000);if(samples.length>240)samples.shift();
@@ -931,5 +940,11 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 onblur=()=>{keys.clear();jumpBuffer=0;endLook()};
-document.addEventListener('visibilitychange',()=>{previous=0;accumulator=0;samples.length=0});
-reset();resize();addEventListener('resize',resize);requestAnimationFrame(frame);
+document.addEventListener('visibilitychange',()=>{previous=0;accumulator=0;samples.length=0;globalThis.joelAudio?.grind(0)});
+reset();
+function startGame(createView){
+  view=createView({ride,canvas,platforms,pool,wall,player,enemies,pickups,drops,ripples,dust,blocksCamera,smooth});
+  resize();
+  addEventListener('resize',resize);
+  requestAnimationFrame(frame);
+}
