@@ -1,0 +1,333 @@
+import * as T from './vendor/three.module.min.js';
+import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.7.0';
+
+const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
+  coral=0xf93b35,lime=0x57ed84;
+const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.PI/2;return m};
+
+// Sweep both the shell and the moving water along the same line as the ride.
+function flume(root,d){
+  const fixed=group(root),wet=group(root);
+  function sweep(parent,color,profile){
+    const points=[],indices=[],stride=profile.length;
+    for(let i=0;i<d.track.length;i++){
+      const p=d.track[i];
+      for(const [x,y] of profile){
+        points.push(p.x+x*Math.cos(p.face),p.y+y+x*.26*p.bank,p.z-x*Math.sin(p.face));
+      }
+      if(i&&(i<=140||i>164))for(let j=1;j<stride;j++){
+        const b=i*stride+j;
+        indices.push(b-stride-1,b-stride,b,b-stride-1,b,b-1);
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    part(parent,geo,new T.MeshPhongMaterial({color,side:T.DoubleSide,shininess:68}));
+  }
+  sweep(fixed,navy,[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]]);
+  sweep(fixed,coral,[[-1.96,1.13],[-1.42,.25],[-1,-.09],[1,-.09],[1.42,.25],[1.96,1.13]]);
+  sweep(wet,aqua,[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]]);
+  const frame=group(root);
+  for(const side of [-1,1]){
+    const rail=d.track.map(p=>[p.x+side*1.92*Math.cos(p.face),p.y+1.13+side*.5*p.bank,p.z-side*1.92*Math.sin(p.face)]);
+    for(const section of [rail.slice(0,141),rail.slice(164)]){
+      tube(frame,coral,section,.235);
+      tube(frame,cream,section.map(([x,y,z])=>[x,y+.225,z]),.089);
+    }
+    // Contrasting lane stripes carry the eye over the crest and around the bend.
+    const x1=side*.81,x2=side*.986;
+    sweep(fixed,cream,[[x1,-.065],[x2,-.065]]);
+    for(const i of [3,16,29,42,55,68,81,94,107,120,133,140,164,177,190,199]){
+      const [x,y,z]=rail[i];
+      ball(frame,yellow,x,y,z,.275);
+    }
+    const x=d.lift.x+side*2;
+    rod(frame,navy,x,12.8,-51.5,.29,25.6);
+    rod(frame,yellow,x,26.83,-51.5,.068,3.3);
+    ball(frame,cream,x,28.48,-51.5,.134);
+    box(frame,side>0?coral:aqua,x+side*.78,27.79,-51.5,1.54,.86,.095,.044);
+    tube(frame,blue,[[x,.15,-36],[x,12,-40],[x,24.65,-50]],.36);
+    for(let i=0;i<6;i++){
+      box(frame,i%2?yellow:cream,x,1+i*4.3,-51.5,.77,.32,.77,.1);
+    }
+  }
+  for(let i=0;i<6;i++){
+    const p=d.path(i*.05);
+    if(p.y>1)box(frame,blue,p.x,p.y-.96,p.z,3.95,.39,.34,.12);
+  }
+  const beam=d.track.slice(139,166).map(p=>[p.x,p.y-.13,p.z]);
+  tube(frame,navy,beam,.16);
+  tube(frame,yellow,beam.map(([x,y,z])=>[x,y+.08,z]),.104);
+  for(let i=68;i<=200;i+=8){
+    if(i>140&&i<164)continue;
+    const p=d.track[i];
+    rod(frame,navy,p.x,(p.y-.33)/2,p.z,.37,p.y-.33);
+  }
+  box(frame,blue,d.lift.x,25,-53,4.56,.65,.44,.18);
+  bake(frame);
+  const foam=Array.from({length:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
+  const spray=Array.from({length:24},()=>ball(wet,0xbfffff,0,0,0,.065));
+  return t=>{
+    wet.visible=d.ready();
+    if(!wet.visible)return;
+    foam.forEach((m,i)=>{
+      const u=(i*.127+t*.66)%1,p=d.path(u);
+      m.visible=u<d.gapStart||u>d.gapEnd;
+      const x=Math.sin(i*13)*.94;
+      m.position.set(p.x+x*Math.cos(p.face),p.y+.074+x*.26*p.bank,p.z-x*Math.sin(p.face));
+      m.rotation.set(0,p.face,0);
+    });
+    spray.forEach((m,i)=>{
+      m.visible=!!d.ride&&!d.onRail&&!d.hop;
+      if(!m.visible)return;
+      const a=(i*.146+t*2.7)%1,p=d.path(Math.max(0,d.ride-a*.13));
+      const x=(i%2?1:-1)*(.29+a*.88);
+      m.position.set(p.x+x*Math.cos(p.face),p.y+.14+3.9*a*(1-a)+x*.26*p.bank,p.z-x*Math.sin(p.face));
+      m.scale.setScalar(.085*(1-a));
+    });
+  };
+}
+
+function wire(root,d){
+  const mesh=new T.InstancedMesh(new T.CylinderGeometry(.085,.085,1,10),paint(0xff6722),40);
+  mesh.frustumCulled=false;mesh.castShadow=true;root.add(mesh);
+  const node=new T.Object3D(),delta=new T.Vector3(),up=new T.Vector3(0,1,0);
+  const a=new T.Vector3(),b=new T.Vector3();
+  const tip=new T.Vector3(),socket=new T.Vector3(d.bank.x,.78,d.bank.z+.72);
+  return plug=>{
+    mesh.visible=!!d.rope.length;
+    tip.copy(plug.position);tip.y-=.17;
+    a.copy(socket);
+    for(let i=1;i<d.rope.length;i++){
+      // Bend the last few links to meet the moving hand and the bank face.
+      const remaining=d.rope.length-1-i;
+      b.copy(d.rope[i]);
+      if(i<4)b.lerp(socket,1-i/4);
+      if(remaining<4)b.lerp(tip,1-remaining/4);
+      delta.subVectors(b,a);
+      node.position.copy(a).addScaledVector(delta,.5);
+      node.scale.y=delta.length()+.043;
+      node.quaternion.setFromUnitVectors(up,delta.normalize());
+      node.updateMatrix();mesh.setMatrixAt(i-1,node.matrix);a.copy(b);
+    }
+    mesh.instanceMatrix.needsUpdate=true;
+  };
+}
+
+function bridge(root,d){
+  const span=group(root,70,0,d.fence),fixed=group(span),gate=group(span,d.gateX-70);
+  function panel(parent,x,width){
+    for(let i=0;i<=width*2;i++)box(parent,blue,x-width/2+i*.5,3,0,.045,6,.055);
+    for(let i=0;i<12;i++)box(parent,aqua,x,.25+i*.5,0,width,.055,.05);
+    for(let i=0;i<=width;i+=4)rod(parent,navy,x-width/2+i,3,0,.12,6);
+    for(const y of [.2,5.8])box(parent,cream,x,y,0,width,.2,.21);
+  }
+  panel(fixed,-12.5,7);panel(fixed,5.5,21);panel(gate,0,4);
+  for(const x of [-9,-5])rod(fixed,yellow,x,3,0,.22,6.5);
+  box(fixed,blue,0,6,0,33,.66,3,.25);
+  for(const side of [-1,1]){
+    for(let x=-16;x<=16;x+=2)rod(fixed,cream,x,6.8,side*1.35,.06,1.05);
+    box(fixed,coral,0,7.31,side*1.35,33,.15,.15);
+  }
+  for(const side of [-1,1])box(gate,yellow,side*.46,1.7,0,.94,.26,.19).rotation.z=-side*.55;
+
+  bake(fixed);bake(gate);
+  return (camera,p,dt)=>{
+    gate.position.y=d.opened?gate.position.y+(6-gate.position.y)*(1-Math.exp(-8*dt)):0;
+
+    span.visible=(camera.position.z-d.fence)*(p.z-d.fence)>0||p.y>7;
+  };
+}
+
+// Chunky recessed rocker with a hinged, ribbed lens and illuminated I/O marks.
+function rocker(parent,point,back){
+  const housing=group(parent,point.x,0,point.z);
+  housing.rotation.y=back?Math.PI:0;
+  box(housing,navy,0,.15,0,2.02,.3,1.23,.13);
+  box(housing,yellow,0,1.21,0,1.79,2.35,.79,.15);
+  box(housing,0x172740,0,1.24,.17,1.58,2.21,.76,.17);
+  box(housing,0x071123,0,1.24,.54,1.26,1.94,.17,.08);
+  for(const x of [-.69,.69])for(const y of [.34,2.14])ball(housing,cream,x,y,.55,.048);
+  bake(housing);
+  const lever=group(housing,0,1.24,.74);
+  const lens=new T.MeshPhongMaterial({shininess:105,specular:0xffffff});
+  box(lever,lens,0,0,0,1.13,1.81,.39,.095);
+  for(let i=-6;i<=6;i++)box(lever,lens,i*.078,0,.196,.027,1.62,.016);
+  const marks=new T.MeshBasicMaterial({color:0xfffbea});
+  box(lever,marks,0,.46,.222,.085,.41,.032);
+  ring(lever,marks,0,-.42,.23,.203,.042);
+  let value=0;
+  return (enabled,on,dt)=>{
+    value+=((on?1:0)-value)*(1-Math.exp(-16*dt));
+    lever.rotation.x=.29-.58*value;
+    lens.color.set(on?0x00d682:enabled?0xff3a18:0xd51f30);
+    lens.emissive.copy(lens.color).multiplyScalar(enabled?.38:.06);
+  };
+}
+
+export function slideParkView(scene,d,p,blocksCamera){
+  const root=group(scene),g=group(root);
+  box(g,blue,70,-3.3,-34,32,6.5,80,.55);
+  box(g,0x82e1da,70,-.11,-34,32,.22,80);
+  for(let x=54;x<=86;x+=2)box(g,0xa9eee5,x,.002,-34,.034,.004,80);
+  for(let z=-74;z<=6;z+=2)box(g,0xa9eee5,70,.003,z,32,.004,.035);
+  for(const x of [54,86]){
+    for(let i=0;i<40;i++)box(g,i%2?yellow:cream,x,.12,5-i*2,.55,.29,2);
+    for(let z=4;z>=-74;z-=6){
+      rod(g,cream,x,1,z,.1,2);
+      ball(g,coral,x,2,z,.19);
+      box(g,z%4?blue:yellow,x,1.67,z-.62,.06,.55,1.2);
+    }
+  }
+  // Target on the far deck.
+  for(let i=0;i<5;i++)rod(g,[cream,coral,cream,coral,yellow][i],73.4,.01+.006*i,-70,4-i*.78,.016);
+  const pumps=d.posts.map(b=>{
+    const shell=group(root);
+    rod(shell,navy,b.x,1.65,b.z,b.r,3.3);
+    rod(shell,blue,b.x,1.52,b.z,b.r+.015,2.46);
+    for(const y of [.2,2.72,3.3])flatRing(shell,yellow,b.x,y,b.z,b.r,.09);
+    rod(shell,aqua,b.x,3.34,b.z,b.r*.8,.12);
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;
+      box(shell,cream,b.x+b.r*Math.sin(a),1.98,b.z+b.r*Math.cos(a),.31,.78,.09,.04).rotation.y=a;
+    }
+    const mesh=bake(shell);
+    mesh.material.transparent=true;
+    return {mesh,bounds:{min:{x:b.x-b.r,y:0,z:b.z-b.r},max:{x:b.x+b.r,y:3.5,z:b.z+b.r}}};
+  });
+  for(let x=63;x<=74;x++)rod(g,cream,x,.014,-15-3.2*Math.sin(Math.PI*(x-62)/13),.102,.024);
+  const caps=d.buttons.map(b=>{
+    rod(g,navy,b.x,.069,b.z,1.44,.14);
+    flatRing(g,yellow,b.x,.145,b.z,1.27,.106);
+    const cap=group(root,b.x,0,b.z);
+    const pad=rod(cap,coral,0,.18,0,1.09,.28,1.18);
+    for(const s of [-1,1])for(const z of [-.3,.24])
+      box(cap,cream,s*.31,.33,z,.78,.034,.18).rotation.y=s*.53;
+    return {cap,pad};
+  });
+  rod(g,blue,59,2.75,-7,.44,5.5);
+  rod(g,yellow,59,.39,-7,.78,.78);
+  const arm=group(root,59,5.3,-7);
+  box(arm,yellow,1.1,0,0,4.8,.48,.58,.12);
+  box(arm,navy,-1.1,0,0,1,1,.9,.14);
+  const line=box(arm,navy,3,0,0,.078,1,.078);
+  const hook=box(arm,coral,3,0,0,.73,.28,.56,.085);
+  const cell=group(root);
+  rod(cell,yellow,0,0,0,.32,.86);
+  for(const y of [-.43,.43])rod(cell,navy,0,y,0,.335,.105);
+  rod(cell,lime,0,.53,0,.16,.1);
+  for(const a of [0,Math.PI/2,Math.PI,-Math.PI/2]){
+    const side=group(cell,.322*Math.sin(a),0,.322*Math.cos(a));side.rotation.y=a;
+    for(const s of [-1,1])box(side,navy,0,s*.098,0,.102,.265,.035).rotation.z=-.52;
+    box(side,navy,0,0,0,.196,.07,.032);
+  }
+  const plug=group(root);
+  box(plug,coral,0,0,0,.58,.48,.47,.08);
+  for(const x of [-.14,.14])rod(plug,cream,x,.32,0,.05,.22);
+  const lamps=[d.bank,d.outlet].map((b,i)=>{
+    box(g,navy,b.x,.59,b.z,1.54,1.18,1.32,.16);
+    box(g,i?yellow:cream,b.x,.7,b.z,1.56,.79,1.36,.11);
+    rod(g,navy,b.x,1.22,b.z,.42,.13);
+    const light=group(root,b.x,.72,b.z);
+    for(const side of [-1,1])ring(light,lime,0,0,side*.695,.27,.063);
+    return light;
+  });
+  const steps=[d.stair,d.lift].map(b=>{
+    const obj=group(root,b.x,0,b.z);
+    box(obj,blue,0,-1.38,0,b.w,2.74,b.d,.13);
+    box(obj,yellow,0,-.125,0,b.w+.01,.25,b.d+.01,.08);
+    for(const side of [-1,1])box(obj,cream,side*.37,.01,0,.89,.025,.2).rotation.y=-side*.5;
+    return obj;
+  });
+  const deck=steps[1],switchBase=group(deck,-1.28,0,-.95);
+  switchBase.scale.setScalar(.62);
+  switchBase.rotation.y=.42;
+  const ignition=rocker(switchBase,{x:0,z:0},false);
+  const jets=[];
+  for(const x of [-1.15,1.15])for(const z of [-.9,.9]){
+    rod(deck,navy,x,-2.74,z,.39,.53,.47);
+    rod(deck,aqua,x,-3.02,z,.43,.1);
+    const plume=group(deck,x,-3.07,z);
+    rod(plume,new T.MeshBasicMaterial({color:0x20cbff}),0,-.47,0,.39,.96,.018);
+    rod(plume,new T.MeshBasicMaterial({color:0xfaffff}),0,-.295,.02,.41,.59,.045);
+    jets.push(plume);
+  }
+  const tokens=d.coins.map(c=>{
+    const m=group(root,c.x,c.y,c.z);
+    rod(m,yellow,0,0,0,.29,.09).rotation.x=Math.PI/2;
+    ring(m,c.high?aqua:0xfff484,0,0,0,.284,.04);
+    box(m,cream,0,0,0,.088,.32,.116,.02);
+    bake(m);
+    return m;
+  });
+  bake(g);
+  const pumpSwitch=rocker(root,d.power,false),gateSwitch=rocker(root,d.gate,true);
+  const fence=bridge(root,d),cable=wire(root,d),water=flume(root,d);
+  const left=scene.getObjectByName('LeftElbow'),right=scene.getObjectByName('RightElbow');
+  const other=new T.Vector3(),hand=new T.Vector3(),arrow=group(root);
+  rod(arrow,yellow,0,0,0,.01,.58,.43).rotation.x=Math.PI;
+  rod(arrow,yellow,0,.42,0,.21,.28);
+  bake(arrow);
+  return (s,camera)=>{
+    root.visible=d.active;if(!d.active)return;
+    const t=s.time,a=d.progress[0];
+    for(const {mesh,bounds} of pumps){
+      const blocked=blocksCamera(bounds,camera.position);
+      mesh.material.opacity=blocked?.16:1;
+      mesh.material.depthWrite=!blocked;
+    }
+    ignition(d.ready(),!!d.ascent||d.lift.h===d.height,s.elapsed);
+    jets.forEach((m,i)=>{
+      m.visible=d.lift.h>3.12;
+      m.scale.y=Math.min(d.lift.h-3.08,(d.ascent?2.1+2.7*Math.sin(d.ascent*Math.PI):.62)*(1+.13*Math.sin(t*43+i)));
+    });
+    tokens.forEach((m,i)=>{
+      const c=d.coins[i];
+      m.visible=d.ready()&&(!c.taken||c.flash>0);
+      m.rotation.y=2.7*t+i;
+      m.scale.setScalar(c.taken?c.flash/.27:c.high?1.45:1);
+      m.position.y=c.y+(c.taken?1-c.flash/.27:.065*Math.sin(t*4+i));
+    });
+    pumpSwitch(d.connected,d.powered,s.elapsed);
+    gateSwitch(d.across,d.opened,s.elapsed);
+    caps.forEach(({cap,pad},i)=>{
+      cap.scale.y=d.buttons[i].h/.347;
+      pad.material=paint(d.pressed[i]?lime:coral);
+    });
+    arm.rotation.y=(1-a)*1.2;
+    const length=1+a*3.06*(1-d.winch);
+    line.scale.y=length;line.position.y=-length/2;hook.position.y=-length;
+    const tr=d.transfer,place=tr?.kind==='place';
+    const u=tr?tr.u*tr.u*(3-2*tr.u):0;
+    const held=tr?(tr.kind==='grab'?u:1-u):Number(d.carrying==='battery');
+    const dx=Math.sin(p.face),dz=Math.cos(p.face);
+    if(left&&right){
+      left.localToWorld(hand.set(0,-.143,.027));
+      right.localToWorld(other.set(0,-.143,.027));
+      hand.lerp(other,.5);
+      hand.x+=.13*dx;hand.z+=.13*dz;hand.y+=.028;
+    }else hand.set(p.x+.49*dx,p.y+.73,p.z+.49*dz);
+    if(d.installed)cell.position.set(d.bank.x,1.67,d.bank.z);
+    else if(a<1)cell.position.set(59+3*Math.cos(arm.rotation.y),4.62-length,-7-3*Math.sin(arm.rotation.y));
+    else cell.position.set(d.battery.x,.56,d.battery.z);
+    if(held){
+      const arc=4*held*(1-held);
+      cell.position.lerp(hand,held);
+      cell.position.y+=arc*(place?.37:.12);
+    }
+    cell.rotation.z=tr?.kind==='place'?.22*Math.sin(2*Math.PI*u):0;
+    cell.scale.setScalar(1-.22*held);
+    plug.visible=d.installed&&!place;
+    const socket=d.connected?d.outlet:d.bank;
+    plug.position.set(socket.x,.78,socket.z+.86);
+    if(d.carrying==='plug')plug.position.copy(hand);
+    plug.scale.setScalar(d.carrying==='plug'?.78:1);
+    lamps[0].visible=d.installed&&!place;lamps[1].visible=d.connected;
+    steps[0].position.y=d.stair.h;steps[1].position.y=d.lift.h;
+    const target=d.objective(p)[1];
+    arrow.visible=!!target;
+    if(target)arrow.position.set(target.x,2.52+(target.y??target.h)+(target===d.gate||target===d.power?.7:0)+.17*Math.sin(t*4),target.z);
+    fence(camera,p,s.elapsed);cable(plug);water(t);
+  };
+}

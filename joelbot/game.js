@@ -1,12 +1,12 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.3.5';
+const buildVersion='0.7.0';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
 const dock={x:0,z:-23,w:9,d:6,h:.35,runway:true};
 const pool={x:0,z:-33,w:10,d:14,h:0};
-const wall={x:0,z:pool.z,w:12,d:1.2,h:4.4};
+const wall={noClimb:true,x:0,z:pool.z,w:12,d:1.2,h:4.4};
 const floatY=-.58;
 let waterClock=0, plunge=null;
 const drops=[], ripples=[];
@@ -38,6 +38,22 @@ const launchDeck={x:0,z:-107,w:8,d:7,h:3.15,runway:true};
 const lagoon={x:0,z:-143.5,w:10,d:15,h:0};
 const jet={x:0,z:-148,r:1.64};
 const cracked={x:0,z:-159,w:6,d:5,h:3.35,thickness:.42,fragile:true};
+cracked.tiles=Array.from({length:20},(_,i)=>({
+  x:(i%5-2)*1.2,z:cracked.z+(Math.floor(i/5)-1.5)*1.25,
+  w:1.2,d:1.25,h:cracked.h,thickness:.42,fragile:true,noClimb:true,broken:false
+}));
+function restoreFloor(){
+  if(!cracked.broken)return;
+  cracked.broken=false;
+  for(const tile of cracked.tiles)tile.broken=false;
+}
+function fracture(x,z){
+  cracked.broken=true;
+  for(const tile of cracked.tiles){
+    if(tile.broken||Math.hypot(tile.x-x,tile.z-z)>(corkscrew?2.36:1.46))continue;
+    tile.broken=true;tile.brokeAt=waterClock;tile.dx=tile.x-x;tile.dz=tile.z-z;
+  }
+}
 const arena={x:0,z:-167,w:12,d:21,h:.2,turf:'#81c6b4'};
 const ramp={from:-110.5,to:-122,top:3.15,bottom:.35,width:6};
 // Grade is height gained per unit of +Z travel. Speed on the rail is signed.
@@ -49,15 +65,19 @@ const ride={ramp,rails,lagoon,jet,cracked};
 function railHeight(r,z){return r.h+(z-r.from)*r.grade}
 const upperStop={x:6,z:-108,w:4,d:5,h:ramp.top};
 const lowerStop={x:6,z:-133,w:4,d:6,h:ramp.bottom};
-platforms.push(launchDeck,{x:0,z:-153.75,w:8,d:5.5,h:3.35},cracked,arena,upperStop,lowerStop);
+platforms.push(launchDeck,{x:0,z:-153.75,w:8,d:5.5,h:3.35},...cracked.tiles,arena,upperStop,lowerStop);
 const player = {};
+const demo=globalThis.createSlidePark?.();
+if(demo)platforms.push(...demo.buttons,demo.lift,demo.stair,demo.deck);
 const enemies=[
   {home:platforms[5],range:1.65,phase:0},
   {home:platforms[8],range:2.5,phase:0},
   {home:platforms[10],range:1.34,phase:1,kind:'spring'},
   {home:arena,range:2.5,phase:1,kind:'spring',lane:3},
   {home:arena,range:3.55,phase:2,kind:'flyer',lane:-1},
-  {home:arena,range:2.24,phase:0,lane:-6}
+  {home:arena,range:2.24,phase:0,hunts:true,lane:-6},
+  {home:arena,range:1.45,phase:.25,kind:'helmet',dx:-3.6,lane:-4},
+  {home:arena,range:1.45,phase:2,kind:'armour',hunts:true,dx:3.6,lane:-4}
 ];
 const maxHealth=3;
 let health=maxHealth, protection=0, collected=0, checkpoint=false;
@@ -122,6 +142,20 @@ function trackMoves(){
   }
 }
 function collect(dt){
+  if(demo?.active){
+    const title='Slide repair · '+demo.count+' / '+demo.coins.length;
+    if(score.textContent!==title)score.textContent=title;
+    const [task,target]=demo.objective(player);
+    let message=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)').matches?
+      task.replace('Ctrl','Dive').replace(/\bE\b/g,'Use'):task;
+    if(target){
+      const dx=target.x-player.x,dz=target.z-player.z,d=Math.hypot(dx,dz);
+      const index=Math.round((Math.atan2(dx,-dz)+angle)*4/Math.PI);
+      if(d>1.45)message+='  '+ '↑↗→↘↓↙←↖'[(index%8+8)%8]+' '+Math.ceil(d)+' m';
+    }
+    if(hint.textContent!==message)hint.textContent=message;
+    return;
+  }
   trackMoves();
   let nearest=Infinity, next;
   for(const item of pickups){
@@ -156,10 +190,10 @@ function collect(dt){
   const tip=grinding===incline?'Momentum carries you uphill · Space to jump':
     grinding===rail?'Hold back to reverse · Space to jump':
     player.x>4&&player.z<=-130&&player.z>=-136?'Sprint or dash onto the uphill rail':
-    player.z< -161?'F spin · Stomp the green springs':
+    player.z< -161?'Spin helmets · Stomp armoured bots':
     player.z< -155?'Jump then Ctrl on cracked tiles':
     player.z< -150?'Aim for the cracked tiles':
-    player.z< -135?'Shift to skim · Aim for the jet':
+    player.z< -135?'Shift to thrust · Aim for the jet':
     player.z< -121?'Space jumps off the rail':
     player.z< -103?'Ctrl to slide · Hold forward':null;
   const message=tip&&next?tip:!next?'All coins collected!':(next.move||'Next coin')+' · '+Math.ceil(nearest)+' m';
@@ -173,11 +207,40 @@ function updateEnemies(dt){
     if(e.dead&&!away)continue;
     if(e.dead){e.dead=false;e.generation++;e.travel=0;e.stun=0}
     if(!dt){
+      e.brace=e.laugh=e.alert=0;e.hunting=e.returning=false;
       e.path=e.phase;
       e.travel=0;
       e.generation=resetId;
     }
     e.stun=Math.max(0,(e.stun||0)-dt);
+    e.brace=Math.max(0,e.brace-dt);e.laugh=Math.max(0,e.laugh-dt);
+    if(dt&&e.laugh){
+      const delta=Math.atan2(player.x-e.x,player.z-e.z)-e.heading;
+      e.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-9*dt));
+    }
+    if(dt&&(e.brace||e.laugh||e.stun))continue;
+    if(dt&&e.hunts){
+      const d=Math.hypot(player.x-e.x,player.z-e.z);
+      const nearby=inBounds(e.home,player.x,player.z,-.1)&&Math.abs(player.y-e.y)<2.7;
+      if(!e.hunting&&nearby&&d<5.6){
+        if(!e.returning)e.returnPoint={x:e.x,z:e.z};
+        e.hunting=true;e.returning=false;e.alert=.32;
+      }
+      if(e.hunting&&(!nearby||d>8)){e.hunting=false;e.returning=true}
+      if(e.hunting||e.returning){
+        const target=e.hunting?player:e.returnPoint;
+        const dx=target.x-e.x,dz=target.z-e.z,length=Math.hypot(dx,dz);
+        e.heading=Math.atan2(dx,dz);
+        e.alert=Math.max(0,e.alert-dt);
+        const stride=e.alert?0:Math.min(length,dt*(e.hunting?3.15:2));
+        const clamp=(v,c,size)=>Math.max(c-size/2+.56,Math.min(c+size/2-.56,v));
+        const x=clamp(e.x+dx*stride/Math.max(.001,length),e.home.x,e.home.w);
+        const z=clamp(e.z+dz*stride/Math.max(.001,length),e.home.z,e.home.d);
+        e.travel+=Math.hypot(x-e.x,z-e.z);e.x=x;e.z=z;
+        if(e.returning&&length<.03)e.returning=false;
+        continue;
+      }
+    }
     const radius=e.range*.39;
     const straight=2*(e.range-radius);
     const bend=Math.PI*radius,half=straight+bend;
@@ -189,7 +252,7 @@ function updateEnemies(dt){
     e.path=(e.path+distance)%(2*half);
     const u=e.path%half,sign=e.path<half?1:-1;
     const angle=Math.max(0,u-straight)/radius;
-    e.x=e.home.x+sign*(Math.min(u,straight)-straight/2+radius*Math.sin(angle));
+    e.x=e.home.x+(e.dx||0)+sign*(Math.min(u,straight)-straight/2+radius*Math.sin(angle));
     e.z=e.home.z+(e.lane||0)-sign*radius*Math.cos(angle);
     e.y=e.home.h+(e.kind==='flyer'?1.04+.32*Math.sin(waterClock*3.6):0);
     e.heading=Math.atan2(sign*Math.cos(angle),sign*Math.sin(angle));
@@ -197,12 +260,58 @@ function updateEnemies(dt){
   }
 }
 let attack=0,slide=0,skim=0,grinding=false,jetDelay=0;
-const spinDuration=.33;
+const spinDuration=.33,tumbleDuration=.82;
+let rotorTime=0,overheated=false,tumble=false,tumbleSpeed=0;
+let mouseSpin=false,spinHeld=0,extraTurns=0,dazed=0,corkscrew=false,hero=0;
+let saveJump=false;
+function daze(duration=.55){
+  tumble=duration===tumbleDuration;
+  tumbleSpeed=tumble?Math.hypot(player.vx,player.vz):0;
+  if(tumbleSpeed>.3)player.face=Math.atan2(player.vx,player.vz);
+  overheated=false;saveJump=false;dazed=duration;attack=spinHeld=extraTurns=hero=slide=jumpBuffer=0;
+  corkscrew=false;mouseSpin=false;
+}
+function updateAttack(dt){
+  dazed=Math.max(0,dazed-dt);hero=Math.max(0,hero-dt);
+  if(!attack)return;
+  if(corkscrew){attack=.16;extraTurns+=dt*10;return}
+  const held=(mouseSpin||keys.has('KeyF'))&&!grinding;
+  if(airborne)rotorTime+=dt;
+  else spinHeld+=dt;
+  if(held&&!airborne&&spinHeld>=1.5)overheated=true;
+  // Finish the spin's usual deceleration before tipping over.
+  if(held&&!overheated&&(!airborne||rotorTime<2.2)&&attack<=.17&&attack>.15){
+    extraTurns+=dt*(airborne?6:8);
+    return;
+  }
+  attack=Math.max(0,attack-dt);
+  if(attack===0){
+    extraTurns=0;
+    if(overheated&&!airborne)daze(tumbleDuration);
+    overheated=false;
+  }
+}
 function spinAttack(){
+  if(demo?.transfer||demo?.carrying||demo?.ascent||demo?.ride||demo?.launch)return;
+  if(dazed||hero||flight==='dive')return;
   if(!health||attack>0||grip||vault||flight==='submerged')return;
-  attack=spinDuration;sound('spin');
+  rotorTime=spinHeld=extraTurns=0;overheated=false;attack=spinDuration;sound('spin');
+}
+let hitPulse=0;
+function strike(force){
+  hitPulse=force;contact(force);
+}
+function damage(x,z){
+  if(protection>0||!health)return;
+  health--;sound('hurt');protection=1.5;
+  updateHud();resetMoves();daze(.145);impact=null;plunge=null;
+  launch(4.2,'hurt');puff();strike(.7);
+  const dx=player.x-x,dz=player.z-z,d=Math.hypot(dx,dz);
+  player.vx=5*dx/Math.max(.01,d);
+  player.vz=d<.01?5:5*dz/d;
 }
 function defeat(e,spun=false){
+  strike(.62);
   const angle=Math.atan2(e.x-player.x,e.z-player.z);
   e.launchX=spun?Math.sin(angle):0;
   e.launchZ=spun?Math.cos(angle):0;
@@ -216,8 +325,13 @@ function defeat(e,spun=false){
 }
 function spinHits(){
   if(attack<.045)return;
+  if(demo?.active&&attack<spinDuration-.045)demo.spin(player);
   for(const e of enemies){
     if(!e.dead&&Math.abs(player.y+.63-e.y-.46)<1.08&&Math.hypot(player.x-e.x,player.z-e.z)<1.93){
+      if(e.kind==='armour'){
+        if(!e.brace){e.brace=.84;e.heading=Math.atan2(player.x-e.x,player.z-e.z);sound('rail')}
+        continue;
+      }
       defeat(e,true);
       if(e.kind==='flyer')refreshMoves();
     }
@@ -231,10 +345,16 @@ function touchEnemy(oldY){
     const top=e.y+.87;
     if(distance>.82||p.y>top||p.y<e.y-.1)continue;
     if(oldY>=top-.2&&p.vy<0){
+      if(e.kind==='helmet'){
+        if(protection<=0){damage(e.x,e.z);e.laugh=1;e.heading=Math.atan2(p.x-e.x,p.z-e.z);return true}
+        continue;
+      }
       mark('Stomp');
-      defeat(e);
+      if(e.kind==='spring'){e.stun=.19;strike(.62)}
+      else defeat(e);
       contact(.85);
       p.y=top;
+      if(e.kind!=='spring'&&(corkscrew||flight==='dive'&&ctrlHeld()))continue;
       if(flight==='dive')mega=true;
       refreshMoves();
       grip=null;
@@ -242,31 +362,20 @@ function touchEnemy(oldY){
       puff();
       return true;
     }
-    if(distance<.65&&oldY<top-.2&&protection<=0){
-      health--;sound('hurt');
-      protection=1.5;
-      updateHud();
-      resetMoves();
-      impact=null;
-      launch(4.2,'hurt');
-      puff();
-      e.stun=.4;
-      const push=5/Math.max(.01,distance);
-      p.vx=(p.x-e.x)*push;
-      p.vz=distance<.01?5:(p.z-e.z)*push;
+    if(!e.brace&&distance<.65&&oldY<top-.2&&protection<=0){
+      damage(e.x,e.z);e.stun=.4;
       return true;
     }
   }
   return false;
 }
-let mega=false,sprinting=false;
+let mega=false,sprinting=false,chargedLaunch=false;
 function runSpeed(){
   return (sprinting?8.3:5.7)+Math.max(0,combo-1)*.7;
 }
 let angle, targetAngle, cx, cy, cz, width, height;
 let jumpBuffer=0, grace=0, airborne=false, gait=0, clock=0;
-let flight="ordinary", diveTime=0, impact=null;
-const reboundWindow=.24;
+let moveAge=0,flight="ordinary", diveTime=0, impact=null;
 const hangDuration=.18;
 const dashDuration=.21;
 let landingAge=1,landingForce=0,brakeTime=0;
@@ -279,7 +388,7 @@ function smooth(t){
   return t*t*(3-2*t);
 }
 let combo=0, chainTime=0, flipTime=0, dashTime=0, kickTime=0;
-let canDouble=true, canDash=true, boostQueued=false;
+let canDouble=true, canDash=true;
 let grip=null, lastWall=null, vault=null;
 const dust=[];
 function refreshMoves(){
@@ -289,11 +398,10 @@ function refreshMoves(){
 }
 function resetMoves(){
   refreshMoves();
-  mega=sprinting=false;
+  chargedLaunch=mega=sprinting=false;
   landingAge=1;landingForce=brakeTime=0;
   combo=chainTime=flipTime=dashTime=kickTime=0;
   grip=vault=null;
-  boostQueued=false;
 }
 function puff(){
   for(let i=0;i<18;i++){
@@ -302,10 +410,23 @@ function puff(){
       vx:Math.sin(angle)*speed,vz:Math.cos(angle)*speed,vy:.5+Math.random()*1.2});
   }
 }
+// World-space exhaust lingers behind the launch, even as the robot turns.
+function exhaust(direction,force=1){
+  const {x,y,z,face}=player,back=direction==='back',radial=direction==='ground';
+  const dx=-Math.sin(face),dz=-Math.cos(face);
+  for(let i=0;i<(radial?24:13);i++){
+    const a=i*2.4,r=(radial?2.7:1.25)*(.65+.55*Math.random())*force;
+    const v=back?(3+Math.random()*3)*force:0;
+    dust.push({x:x+.21*Math.cos(a),y:y+(back?.55:direction==='up'?1.1:.11),z:z+.21*Math.sin(a),
+      age:0,smoke:force*(.7+Math.random()*.5),vx:Math.cos(a)*r+dx*v,vz:Math.sin(a)*r+dz*v,
+      vy:back?Math.sin(i)*1.6:radial?.15+Math.random():direction==='up'?4:-4});
+  }
+}
 function launch(speed,kind){
+  if(kind==='double'||kind==='dash')exhaust(kind==='dash'?'back':'down');
   grinding=false;slide=skim=0;
-  player.vy=speed;
-  flight=kind;
+  chargedLaunch=false;player.vy=speed;
+  moveAge=0;flight=kind;
   sound(kind==='ordinary'?'jump':kind);
   airborne=true;
   grace=jumpBuffer=flipTime=0;
@@ -325,18 +446,31 @@ function nearLanding(){
     player.y>=b.h&&player.y-b.h<.6);
 }
 function jumpInput(){
-  if(flight==='submerged')return;
+  if(flight==='submerged'){
+    if(!plunge.lift){
+      // Preserve the depth already earned, with a bonus for timing the ascent.
+      const rising=smooth((plunge.age/plunge.duration-.48)/.24);
+      plunge.lift=9+Math.sqrt(plunge.deepest)*2.2+4*rising;
+      plunge.bonus=3.1+1.85*rising;
+      plunge.liftAge=0;
+      sound('boost');exhaust('down',1.35);
+    }
+    return;
+  }
   if(grip){wallJump();return}
-  if(flight==='dive'){boostQueued=true;return}
-  if(flight==='skip'&&impact&&impact.age<=reboundWindow){highRebound();return}
-  if(vault||grace>0||!airborne||nearLanding()){
+  if(flight==='dive')return;
+  const interrupt=attack>0;
+  if(interrupt)finishTwist();
+  if(vault||grace>0||!airborne||(!interrupt&&flight!=='hurt'&&nearLanding())){
+    if(crouching())mega=true;
     jumpBuffer=.21;
   }else if(canDouble){
     canDouble=false;
     dashTime=0;
-    launch(8.6,'double');
+    launch(demo?.carrying?6.4:8.6,'double');
   }else jumpBuffer=.21;
 }
+let sprintKick=0,sprintLock=0,running=false,waterBurst=0,waterHeading=0;
 function beginSkim(){
   resetMoves();
   skim=1.18;sound('skim');
@@ -346,8 +480,18 @@ function beginSkim(){
   splash(.55);
 }
 function startDash(){
-  if(flight==='float'){beginSkim();return}
+  if(demo?.carrying)return;
+  if(flight==='submerged'||flight==='float'){
+    if(waterBurst>0||plunge?.used)return;
+    if(plunge){plunge.used=true;plunge.burst=.115}
+    else waterBurst=.24;
+    const x=horizontal();
+    const z=vertical();
+    waterHeading=x||z?angle+Math.atan2(x,z):player.face;
+    player.face=waterHeading;sound('skim');splash(.45);return;
+  }
   if(!airborne||!canDash||grip||vault||flight==='dive')return;
+  if(attack)finishTwist();
   canDash=false;
   canDouble=true;
   dashTime=dashDuration;
@@ -356,8 +500,15 @@ function startDash(){
   player.vx=Math.sin(player.face)*13;
   player.vz=Math.cos(player.face)*13;
 }
+function ctrlHeld(){return keys.has('ControlLeft')||keys.has('ControlRight')}
+function crouching(){
+  return !demo?.carrying&&ctrlHeld()&&!airborne&&!grinding&&!slide&&flight==='ordinary'&&Math.hypot(player.vx,player.vz)<.65;
+}
 function startDive(){
+  if(demo?.carrying)return;
   if(!airborne&&flight==='ordinary'&&!grinding&&slide<=0){
+    if(Math.hypot(player.vx,player.vz)<.65&&!stick.x&&!stick.z&&
+      !['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].some(k=>keys.has(k)))return;
     slide=.83;sound('skim');
     const speed=Math.max(9,Math.hypot(player.vx,player.vz)+1.3);
     player.vx=Math.sin(player.face)*speed;player.vz=Math.cos(player.face)*speed;
@@ -366,24 +517,16 @@ function startDive(){
   if(skim>0){skim=0;flight='float'}
   if(vault||flight==='dive'||(!airborne&&flight!=='float'))return;
   const surface=flight==='float';
+  corkscrew=airborne&&attack>0;
   grip=null;
   dashTime=kickTime=flipTime=0;
-  boostQueued=jumpBuffer>0;
   diveTime=surface?hangDuration:0;
   flight='dive';sound('dive');
   grace=jumpBuffer=0;
   player.vy=Math.min(player.vy,-10);
 }
 const gravity=21;
-function highRebound(){
-  mega=true;
-  // Late taps reach the same apex as a held jump.
-  const rise=player.y-impact.y;
-  player.vy=Math.sqrt(Math.max(0,11.7**2-2*gravity*rise));
-  flight='rebound';sound('rebound');
-  jumpBuffer=0;
-}
-let cameraDistance=7.5;
+let cameraDistance=9;
 const distanceSlider=document.querySelector('#distance');
 distanceSlider.oninput=()=>{
   cameraDistance=Number(distanceSlider.value);
@@ -391,10 +534,36 @@ distanceSlider.oninput=()=>{
 };
 distanceSlider.onchange=()=>distanceSlider.blur();
 let pitch, targetPitch;
+let manualLook=0;
+const stick={id:null,x:0,z:0},pad=document.querySelector('#stick');
+function horizontal(){return stick.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))}
+function vertical(){return stick.z+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))}
+function releaseStick(){
+  stick.x=stick.z=0;stick.id=null;
+  if(pad?.firstElementChild)pad.firstElementChild.style.transform='';
+}
+function steer(e){
+  if(stick.id!==e.pointerId)return;
+  const r=pad.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dz=e.clientY-r.top-r.height/2;
+  const len=Math.hypot(dx,dz),radius=.34*r.width,scale=Math.min(1,radius/Math.max(len,.01));
+  const strength=Math.max(0,Math.min(1,(len/radius-.12)/.88))/Math.max(.01,len);
+  stick.x=dx*strength;stick.z=dz*strength;
+  pad.firstElementChild.style.transform='translate('+dx*scale+'px,'+dz*scale+'px)';
+}
+if(pad){
+  pad.onpointerdown=e=>{
+    if(stick.id!==null)return;
+    e.preventDefault();stick.id=e.pointerId;pad.setPointerCapture(e.pointerId);steer(e);
+  };
+  pad.onpointermove=steer;
+  pad.onlostpointercapture=pad.onpointercancel=releaseStick;
+}
 let lookPointer=null, lastX=0, lastY=0, edgeTurn=0;
 let resetId=0;
 function reset(area=false){
-  resetId++;railHit=null;
+  tumble=overheated=false;rotorTime=0;
+  waterBurst=sprintKick=sprintLock=0;running=saveJump=false;
+  resetId++;railHit=null;hitPulse=0;mouseSpin=corkscrew=false;spinHeld=extraTurns=dazed=hero=0;
   attack=slide=skim=jetDelay=0;grinding=false;
   recentMoves.clear();
   checkpoint=area;
@@ -402,6 +571,8 @@ function reset(area=false){
   protection=0;
   updateHud();
   Object.assign(player,{x:0,y:0,z:1.5,vx:0,vy:0,vz:0,face:Math.PI});
+  demo?.reset(player,area==='demo');
+  if(demo?.active)score.textContent='Slide repair';
   if(area===true){player.y=dock.h;player.z=dock.z}
   if(area==='walls')Object.assign(player,{x:-9.1,z:1});
   if(area==='track')Object.assign(player,{x:12,z:2});
@@ -410,13 +581,13 @@ function reset(area=false){
   if(area==='ride')Object.assign(player,{x:0,y:3.15,z:-106});
   if(area==='incline')Object.assign(player,{x:6,y:ramp.bottom,z:-135,face:0});
   if(area==='arena')Object.assign(player,{x:0,y:.2,z:-162});
-  if(Math.abs(player.z-cracked.z)>26)cracked.broken=false;
+  if(Math.abs(player.z-cracked.z)>26)restoreFloor();
   for(const e of enemies)e.stun=0;
   updateEnemies(0);
   resetMoves();dust.length=0;
   plunge=null;drops.length=0;ripples.length=0;
   cx=player.x; cy=player.y+.85; cz=player.z; angle=targetAngle=area==='incline'?Math.PI:0;
-  pitch=targetPitch=area==='board'?.78:.36; edgeTurn=0;
+  pitch=targetPitch=area==='board'?.78:area==='demo'?.13:.36; edgeTurn=0;
   grace=.11; jumpBuffer=0; airborne=false; gait=0; flight="ordinary"; impact=null; diveTime=0;
 }
 let view;
@@ -426,8 +597,20 @@ function resize(){
 }
 function press(key){
   if(!health){if(key==='Space')reset(checkpoint);return}
-  if(keys.has(key))return;
+  if(dazed&&flight==='hurt'&&key==='Space'){saveJump=true;return}
+  if(keys.has(key)||((dazed||hero)&&['KeyF','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(key)))return;
   if(key==='KeyP'){reset(true);return}
+  if(demo?.ride&&key==='Space'){demo.jumpGap();return}
+  if((demo?.ride||demo?.launch)&&!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(key))return;
+  if(demo?.active&&key==='KeyE'){
+    if(!airborne&&!attack&&!slide&&!hero&&!dazed)demo.interact(player);
+    return;
+  }
+  if(demo?.transfer){
+    // Preserve directional holds begun during the reach animation.
+    if(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key))keys.add(key);
+    return;
+  }
   if(key==='KeyF')spinAttack();
   if(key==='Space')jumpInput();
   if(key==='ControlLeft'||key==='ControlRight')startDive();
@@ -453,7 +636,7 @@ const mouseHint=document.querySelector('#mouse-hint');
 function lockFailed(){mouseHint.textContent='Mouse lock unavailable · Move mouse to look'}
 document.addEventListener('pointerlockerror',lockFailed);
 document.addEventListener('pointerlockchange',()=>{
-  endLook();
+  endLook();mouseSpin=false;
   mouseHint.textContent=document.pointerLockElement===canvas?'Esc to release mouse':'Click to lock mouse';
 });
 function rotateView(dx,dy){
@@ -463,9 +646,11 @@ function rotateView(dx,dy){
 document.addEventListener('mousemove',e=>{
   if(document.pointerLockElement===canvas)rotateView(e.movementX,e.movementY);
 });
+document.addEventListener('pointerup',e=>{if(e.button===0)mouseSpin=false});
+document.addEventListener('pointercancel',()=>{mouseSpin=false});
 let lastPointerType;
 canvas.onpointerdown=e=>{
-  if(e.button===0&&document.pointerLockElement===canvas)spinAttack();
+  if(e.button===0&&document.pointerLockElement===canvas){mouseSpin=true;spinAttack()}
   lastPointerType=e.pointerType;
   beginLook(e);
   if(e.pointerType!=='mouse')canvas.setPointerCapture(e.pointerId);
@@ -480,6 +665,7 @@ canvas.onpointermove=e=>{
     if(e.pointerType==='mouse')beginLook(e);
     return;
   }
+  if(e.pointerType!=='mouse')manualLook=1.8;
   rotateView(e.clientX-lastX,e.clientY-lastY);
   lastX=e.clientX;lastY=e.clientY;
   // Continue a turn at the edge of the window without capturing the mouse.
@@ -489,7 +675,7 @@ canvas.onpointermove=e=>{
 function endLook(){lookPointer=null;edgeTurn=0}
 canvas.onpointerleave=canvas.onlostpointercapture=endLook;
 document.querySelector('#practice').onchange=e=>{
-  reset(e.target.value);
+  reset(e.target.value==='pool'?true:e.target.value);
   e.target.selectedIndex=0;
   e.target.blur();
 };
@@ -497,13 +683,14 @@ document.querySelector('#pool').onclick=e=>{reset(true);e.currentTarget.blur()};
 document.querySelector('#reset').onclick=e=>{health=maxHealth;
   collected=0;
   for(const e of enemies)e.dead=false;
-  cracked.broken=false;
+  restoreFloor();
   for(const item of pickups){
     item.taken=false;
     if(item.home===platforms[5]&&item.z===-13){item.y=4;item.move='Stomp'}
   }
-  reset();e.currentTarget.blur()};
-function inBounds(p,x,z,r=.16){return Math.abs(x-p.x)<p.w/2+r&&Math.abs(z-p.z)<p.d/2+r}
+  if(demo?.active){demo.clear();reset('demo')}else reset();
+  e.currentTarget.blur()};
+function inBounds(p,x,z,r=.16){return p.radius?Math.hypot(x-p.x,z-p.z)<p.radius+r:Math.abs(x-p.x)<p.w/2+r&&Math.abs(z-p.z)<p.d/2+r}
 function splash(strength){
   const {x,z,vx,vz}=player;
   ripples.push({x,z,age:0,strength});
@@ -526,21 +713,23 @@ function updateSplashes(dt){
     if(ripples[i].age>.8)ripples.splice(i,1);
   }
 }
+function finishTwist(){
+  overheated=corkscrew=false;rotorTime=attack=extraTurns=spinHeld=0;
+}
 function enterWater(){
+  finishTwist();
   if(flight!=='float')sound('splash');
   const p=player;
   airborne=false;
   jumpBuffer=0;
   p.y=floatY;
-  if(flight!=='float'&&flight!=='dive'&&Math.hypot(p.vx,p.vz)>7.5){
-    beginSkim();return;
-  }
+
   if(flight!=='float')resetMoves();
   if(flight==='dive'){
     const speed=Math.abs(p.vy);
     // Compress the extra depth of very long falls while preserving their energy.
     const depth=2.35+12*(1-Math.exp(-Math.max(0,speed*speed-100)/1220));
-    plunge={depth,duration:1.25+.09*(depth-2.35),age:0,deepest:0};
+    plunge={depth,duration:1.03+.065*(depth-2.35),burst:0,age:0,deepest:0};
     flight='submerged';
     grace=0;
     impact=null;
@@ -550,30 +739,42 @@ function enterWater(){
     flight='float';
     grace=.11;
   }
-  p.vy=0;
+  // Preserve entry momentum. A damped heave settles at the waterline.
+  p.vy=plunge?0:Math.max(-6.8,Math.min(0,p.vy*.58));
+}
+function floatAtSurface(dt){
+  const p=player;
+  p.vy+=((floatY-p.y)*66-p.vy*9)*dt;
+  p.y+=p.vy*dt;
+  grace=.11;
 }
 function advancePlunge(dt){
   const p=player;
   plunge.age+=dt;
   const t=Math.min(1,plunge.age/plunge.duration);
-  const depth=4*plunge.depth*t*(1-t);
-  plunge.deepest=Math.max(plunge.deepest,depth);
-  p.y=floatY-depth;
+  const u=t<.12?t*smooth(t/.12):t;
+  const depth=4*plunge.depth*u*(1-u);
+  if(!plunge.lift)plunge.deepest=Math.max(plunge.deepest,depth);
+  if(plunge.lift){
+    plunge.liftAge+=dt;
+    p.y=Math.min(floatY,p.y+dt*plunge.lift*(.6+.4*smooth(plunge.liftAge/.055)));
+  }else p.y=floatY-depth;
   if(inBounds(wall,p.x,p.z)&&p.y> -1.55){
     // Slide to the nearest opening when buoyancy pushes against the underside.
     p.y=-1.55;
     p.vz=p.z>=wall.z?3:-3;
     return;
   }
-  if(t<1)return;
+  if(plunge.lift?p.y<floatY:t<1)return;
   p.y=floatY;
-  p.vy=Math.sqrt(2*gravity*plunge.deepest*.9);
+  p.vy=Math.sqrt(2*gravity*plunge.deepest*.9)+(plunge.bonus||0);
   flight='rebound';sound('rebound');
   airborne=true;
   splash(Math.min(1.7,.76+plunge.deepest*.12));
   plunge=null;
 }
 function handleFace(b,nx,nz){
+  if(b.noClimb||demo?.carrying)return;
   if(!airborne||flight==='dive'||flight==='submerged'||grip||vault||kickTime>0)return;
   const gap=b.h-player.y;
   if(gap<=1.12&&b!==wall&&player.vy<=3){
@@ -604,6 +805,10 @@ function climb(dt){
   }
 }
 function land(){
+  if(demo?.launch){
+    demo.launch=0;demo.across=player.z<demo.fence;
+    if(demo.across){targetAngle=Math.PI;sound('heart')}
+  }
   if(airborne){
     if(player.vy< -5&&flight!=='dive')sound('land');
     chainTime=.48;
@@ -638,7 +843,8 @@ function catchRail(r,inputZ,pound=false){
   p.vz=direction*(pound?Math.min(21,Math.max(7,entry)+boost):entry);
   p.face=direction<0?Math.PI:0;
   if(pound){
-    boostQueued=false;jumpBuffer=0;impact=null;
+    finishTwist();
+    jumpBuffer=0;impact=null;
     contact(.95);
     railHit={x:r.x,y:p.y,z:p.z,time:waterClock,boost};
   }
@@ -659,16 +865,41 @@ function rideRail(p,inputZ,dt){
 function step(dt){
   if(!health)return;
   protection=Math.max(0,protection-dt);
-  attack=Math.max(0,attack-dt);
+  updateAttack(dt);
+  if(saveJump&&!dazed){
+    saveJump=false;
+    if(flight==='hurt'&&airborne&&canDouble){canDouble=false;launch(8.6,'double')}
+  }
+  hitPulse=Math.max(0,hitPulse-dt*6.8);
   slide=Math.max(0,slide-dt);
   jetDelay=Math.max(0,jetDelay-dt);
-  if(Math.abs(player.z-cracked.z)>26)cracked.broken=false;
+  if(Math.abs(player.z-cracked.z)>26)restoreFloor();
   if(skim>0){
     skim=Math.max(0,skim-dt);
     if(!skim){flight='float';enterWater()}
   }
   collect(dt);
-  waterClock+=dt;
+  moveAge+=dt;waterClock+=dt;
+  if(demo?.active){
+    const before=demo.transfer?.approach||0;
+    const mode=demo.advance(player,dt,Math.max(-1,Math.min(1,horizontal())));
+    gait+=before-(demo.transfer?.approach||0);
+    if(mode==='brake'){
+      finishTwist();refreshMoves();launch(5.8,'jet');hitPulse=.48;
+    }
+    if(mode==='slide'){
+      const u=demo.ride;
+      const yaw=Math.PI+Math.PI*smooth((u-.36)/.25);
+      const incline=.35+.57*Math.sin(Math.PI*Math.min(1,u/.49));
+      const follow=1-Math.exp(-17*dt);
+      cx+=(player.x-cx)*follow;cy+=(player.y+.8-cy)*follow;cz+=(player.z-cz)*follow;
+      targetAngle=angle+=Math.atan2(Math.sin(yaw-angle),Math.cos(yaw-angle))*follow;
+      targetPitch=pitch+=(incline-pitch)*follow;
+      updateSplashes(dt);
+      return;
+    }
+    if(mode==='launch'){angle=targetAngle=0;launch(19.5,'jet');kickTime=2.5}
+  }
   landingAge+=dt;
   brakeTime=Math.max(0,brakeTime-dt);
   updateEnemies(dt);spinHits();
@@ -684,22 +915,33 @@ function step(dt){
   if(dashTime>0){
     dashTime=Math.max(0,dashTime-dt);
     // A quick burst eases into running pace without a hard stop at the end.
-    const dashSpeed=runSpeed()+(15-runSpeed())*smooth(dashTime/.11);
+    const dashSpeed=runSpeed()+(14-runSpeed())*smooth(dashTime/.12)+4.4*smooth((dashTime-.12)/.09);
     const scale=dashSpeed/Math.max(.01,Math.hypot(player.vx,player.vz));
     player.vx*=scale;
     player.vz*=scale;
   }
   if(!airborne){
     chainTime-=dt;
-    if(chainTime<=0){combo=0;mega=false}
+    if(chainTime<=0){combo=0;if(jumpBuffer<=0)mega=false}
   }
   const p=player;
   targetAngle+=(Number(keys.has('KeyQ'))-Number(keys.has('KeyE'))+edgeTurn)*2*dt;
+  manualLook=Math.max(0,manualLook-dt);
+  if(demo?.ascent&&demo.aboard(p)){
+    targetAngle+=Math.atan2(Math.sin(Math.PI-targetAngle),Math.cos(Math.PI-targetAngle))*(1-Math.exp(-4*dt));
+    targetPitch+= (.46-targetPitch)*(1-Math.exp(-4*dt));
+  }else if(stick.id!==null&&!manualLook&&lookPointer===null&&stick.z<-.15&&!grip&&!vault&&!demo?.launch){
+    // Follow forward arcs gently. Reversing and strafing keep their bearings.
+    targetAngle-=stick.x*Math.min(1,-stick.z*2)*dt*1.65;
+    targetPitch+=(.34-targetPitch)*(1-Math.exp(-1.5*dt));
+  }
   pitch+=(targetPitch-pitch)*(1-Math.exp(-14*dt));
   angle+=(targetAngle-angle)*(1-Math.exp(-14*dt));
   const s=Math.sin(angle),c=Math.cos(angle);
-  let x=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-  let z=Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
+  let x=horizontal();
+  let z=vertical();
+  if(dazed||hero||demo?.launch||demo?.transfer)x=z=0;
+  if(demo?.transfer)p.vx=p.vz=0;
   if(grip){
     grip.time-=dt;
     const away=(x*c+z*s)*grip.nx+(z*c-x*s)*grip.nz;
@@ -711,21 +953,32 @@ function step(dt){
     grip.away=away>.5?grip.away+dt:0;
     if(grip.time<=0||grip.away>=.2)grip=null;
   }
-  const runningSpeed=flight==='float'?4.5:runSpeed();
+  const startRun=!!(sprinting&&(x||z)&&!slide&&!grinding&&!skim);
+  sprintLock=Math.max(0,sprintLock-dt);
+  if(startRun&&!airborne&&!running&&!sprintLock){
+    sprintKick=.30;sprintLock=.85;sound('sprint');exhaust('back',.86);
+  }
+  running=startRun;
+  sprintKick=running&&!airborne?Math.max(0,sprintKick-dt):0;
+  const runningSpeed=flight==='float'?4.5:runSpeed()+3.65*smooth(sprintKick/.30);
   const speed=runningSpeed/Math.max(1,Math.hypot(x,z));
   const inputX=x*c+z*s,inputZ=-x*s+z*c;
   const reversing=p.vx*inputX+p.vz*inputZ< -2;
-  let response=x||z?14:21;
+  let response=sprintKick>.20?31:x||z?14:21;
   if(airborne)response=x||z?(reversing?9:6.7):.4;
   else if(reversing&&!grinding&&flight==='ordinary'){
     response=23;
     brakeTime=.14;
   }
+  if(flight==='float')response=x||z?(reversing?9:4.6):2.8;
   if(flight==='submerged')response=x||z?2.3:.16;
   if(flight==='dive'){
+    if(diveTime<hangDuration&&diveTime+dt>=hangDuration)exhaust('up');
     diveTime+=dt;
     response=0;
   }
+  if(overheated&&!airborne)response=1.25;
+  if(tumble&&dazed)response=1.7+12*smooth((tumbleDuration-dazed-.26)/.32);
   if(grip||vault||kickTime>0||dashTime>0)response=0;
   if(impact){
     impact.age+=dt;
@@ -741,6 +994,16 @@ function step(dt){
     const pace=skim>0?11.5:downhill?Math.min(15,Math.hypot(p.vx,p.vz)+10*dt):6+4*slide;
     p.vx=Math.sin(p.face)*pace;p.vz=Math.cos(p.face)*pace;
   }
+  let jetSpeed=0;
+  if(flight!=='float')waterBurst=0;
+  if(waterBurst){
+    waterBurst=Math.max(0,waterBurst-dt);
+    jetSpeed=12*smooth((.24-waterBurst)/.034)*smooth(waterBurst/.19);
+  }
+  if(plunge?.burst>0){
+    plunge.burst=Math.max(0,plunge.burst-dt);
+    jetSpeed=10*smooth((.115-plunge.burst)/.026)*smooth(plunge.burst/.089);
+  }
   if(grinding){
     response=0;rideRail(p,inputZ,dt);
   }
@@ -750,27 +1013,34 @@ function step(dt){
   if((x||z)&&response>0)p.face=Math.atan2(p.vx,p.vz);
   if(jumpBuffer>0&&grace>0){
     if(flight==='float'||skim>0)splash(.78);
+    if(crouching())mega=true;
     const boosted=grinding||slide>0||skim>0;
     grinding=false;slide=skim=0;
     if(boosted)kickTime=.26;
-    combo=chainTime>0?Math.min(3,combo+1):1;
-    const power=combo===1&&!keys.has('Space')?6.7:[0,8.4,9.65,11.1][combo];
-    if(mega){launch(11.7,'rebound');puff()}
-    else launch(boosted?9.9:power,'ordinary');
-    if(combo===3)flipTime=.72;
+    combo=chainTime>0?Math.min(5,combo+1):1;
+    const power=combo===1&&!keys.has('Space')?6.7:[0,8.4,9.65,11.1,12,13][combo];
+    if(demo?.carrying){combo=1;mega=false;launch(6.4,'ordinary')}
+    else if(mega){
+      const charged=crouching();
+      launch((charged?16.4:11.7)+.52*(combo-1),'rebound');
+      if(charged){chargedLaunch=true;exhaust('ground',1.38);sound('boost');hitPulse=.68}
+      else puff();
+    }
+    else launch(boosted?Math.max(9.9,power):power,'ordinary');
+    if(combo>=3)flipTime=.72;
   }
   jumpBuffer-=dt;grace-=dt;
   function barrier(x,z){
     if(inBounds(wall,x,z)&&p.y> -1.55&&p.y<wall.h)return wall;
     if((flight==='float'||flight==='submerged'||skim>0)&&!inBounds(basin(),x,z,0))return basin();
     if(flight==='submerged'&&Math.abs(z-basin().z)>basin().d/2-.18)return basin();
-    return platforms.find(b=>!(b===upperStop&&grinding===incline)&&!(b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from)&&!b.broken&&p.y<b.h-.001&&p.y+1>b.h-(b.thickness||1.6)&&inBounds(b,x,z));
+    return platforms.find(b=>!b.radius&&!(b===upperStop&&grinding===incline)&&!(b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from)&&!b.broken&&p.y<b.h-.001&&p.y+1>b.h-(b.thickness||1.6)&&inBounds(b,x,z));
   }
   const startX=p.x,startZ=p.z;
   const hanging=flight==='dive'&&diveTime<hangDuration;
-  const compressing=impact&&impact.age<.042&&(flight==='skip'||flight==='rebound');
+  const compressing=impact&&impact.age<.042&&flight==='rebound';
   if(!vault&&!grip&&!hanging){
-    const nx=p.x+p.vx*dt,nz=p.z+p.vz*dt;
+    const nx=p.x+(p.vx+Math.sin(waterHeading)*jetSpeed)*dt,nz=p.z+(p.vz+Math.cos(waterHeading)*jetSpeed)*dt;
     const side=barrier(nx,p.z);
     if(!side)p.x=nx;
     else if(p.vx){const normal=-Math.sign(p.vx);p.vx=0;handleFace(side,normal,0)}
@@ -778,12 +1048,18 @@ function step(dt){
     if(!front)p.z=nz;
     else if(p.vz){const normal=-Math.sign(p.vz);p.vz=0;handleFace(front,0,normal)}
   }
+  if(demo?.active&&demo.constrain(p,startZ,dt)){
+    resetMoves();finishTwist();jumpBuffer=slide=0;airborne=true;
+    p.vx=p.vz=p.vy=0;flight='flume';angle=targetAngle=Math.atan2(Math.sin(angle),Math.cos(angle));
+    return;
+  }
   const onRail=rails.find(r=>p.z<=r.from&&p.z>=r.to&&Math.abs(p.x-r.x)<1.32&&
     p.y>=railHeight(r,p.z)-.23&&p.y<=railHeight(r,p.z)+.15&&p.vy<=0);
   const onRamp=p.z<=ramp.from&&p.z>ramp.to&&Math.abs(p.x)<=3&&p.y>=rampHeight(p.z)-.19&&p.y<=rampHeight(p.z)+.19&&p.vy<=0;
   if(!jetDelay&&p.y<.6&&p.y> -1.6&&Math.hypot(p.x-jet.x,p.z-jet.z)<jet.r){
     plunge=null;resetMoves();splash(1.4);mark('Jet');jetDelay=1.4;
-    p.vz=-6.8;p.vx*=.25;p.face=Math.PI;kickTime=.4;launch(14.8,'jet');
+    const carry=Math.min(8.1,Math.max(4.8,Math.hypot(p.vx,p.vz)*.59));
+    p.vx=carry*Math.sin(p.face);p.vz=carry*Math.cos(p.face);kickTime=.4;launch(14.8,'jet');
   }else if(grinding&&!onRail){
     const r=grinding;
     grinding=false;
@@ -802,33 +1078,43 @@ function step(dt){
     grace=.13;
     if(Math.floor(waterClock*13)!==Math.floor((waterClock-dt)*13))splash(.24);
   }else if(vault)climb(dt);
+  else if(flight==='float')floatAtSurface(dt);
   else if(flight==='submerged')advancePlunge(dt);
   else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ);
   if(p.y< -5&&flight!=='submerged'){reset(p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
 
   if(airborne)slide=0;
-  if(!airborne)gait+=Math.hypot(p.x-startX,p.z-startZ);
+  if(!airborne&&!dazed)gait+=Math.hypot(p.x-startX,p.z-startZ);
   const follow=1-Math.exp(-4*dt);
   cx+=(p.x+p.vx*.19-cx)*follow;cz+=(p.z+p.vz*.19-cz)*follow;
   const targetY=flight==='submerged'?p.y+.95:p.y+.85-.095*landingForce*(1-smooth(landingAge/.16));
-  const tracking=flight==='submerged'?12:airborne?5:8;
+  const tracking=demo?.ascent?24:flight==='submerged'?12:airborne?5:8;
   cy+=(targetY-cy)*(1-Math.exp(-tracking*dt));
 }
 function groundImpact(wasAirborne){
   const p=player;
+  chargedLaunch=false;
   if(flight==='dive'){
+    if(demo?.active)demo.press(p);
     contact(1);
-    sound('slam');
+    strike(corkscrew?1.45:1);sound('slam');
     impact={x:p.x,y:p.y,z:p.z,age:0};
+    if(corkscrew){
+      finishTwist();land();contact(1);hero=.39;
+      p.vx=p.vz=jumpBuffer=0;mega=false;
+      puff();puff();return;
+    }
+    if(ctrlHeld()){
+      land();contact(1);puff();jumpBuffer=0;
+      if(p.z<=ramp.from&&p.z>ramp.to&&Math.abs(p.x)<=3&&Math.abs(p.y-rampHeight(p.z))<.01){
+        slide=.83;p.face=Math.PI;p.vx=0;p.vz=-9;
+      }else p.vx=p.vz=0;
+      return;
+    }
     mega=true;
-    flight='skip';
-    p.vy=6.8;
     refreshMoves();
     puff();
-    const low=keys.has('ControlLeft')||keys.has('ControlRight');
-    if(!low||boostQueued||keys.has('Space'))highRebound();
-    boostQueued=false;
-    jumpBuffer=0;
+    launch(11.7,'rebound');
   }else{
     airborne=wasAirborne;
     land();
@@ -840,10 +1126,15 @@ function moveVertically(dt,inputZ,startX,startZ){
   else if(flight==='dive'){
     p.vy-=gravity*dt*(1+1.35*smooth((diveTime-hangDuration)/.1));
   }else{
+    // A squat launch spends its extra impulse in the first tenth of a second.
+    if(chargedLaunch&&flight==='rebound'&&moveAge<.115)p.vy-=dt*31;
     // Soften the apex for steering, then accelerate into a decisive landing.
     const apex=1-smooth(Math.abs(p.vy)/2.3);
     const falling=smooth(-p.vy/6);
-    p.vy-=gravity*(1-.34*apex+.28*falling)*dt;
+    // A rotor only affects the descending half of the arc.
+    if(attack>0&&p.vy<=0&&airborne&&flight!=="hurt"){
+      p.vy=Math.max(-2.45,p.vy-gravity*.21*dt);
+    }else p.vy-=gravity*(1-.34*apex+.28*falling)*dt;
   }
   p.y+=p.vy*dt;
   const wasAirborne=airborne;
@@ -873,16 +1164,16 @@ function moveVertically(dt,inputZ,startX,startZ){
   }
   for(const b of platforms){
     if(b.broken)continue;
-    if(oldY>=b.h-.001&&p.y<=b.h&&inBounds(b,p.x,p.z)){
+    if((oldY>=b.h-.001||b.radius&&!wasAirborne)&&p.y<=b.h&&inBounds(b,p.x,p.z)){
       if(b.fragile&&flight==='dive'){
-        sound('slam');b.broken=true;b.brokeAt=waterClock;puff();continue;
+        strike(corkscrew?1.45:1);sound('slam');fracture(p.x,p.z);puff();continue;
       }
       p.y=b.h;
       groundImpact(wasAirborne);
       break;
     }
   }
-  if(inBounds(basin(),p.x,p.z,0)&&p.y<=floatY){
+  if(inBounds(basin(),p.x,p.z,0)&&p.y<=floatY&&p.vy<=0){
     enterWater();
   }
 }
@@ -907,7 +1198,7 @@ function approachingWall(){
   if(grip||vault||flight==='submerged')return null;
   const p=player;
   for(const b of surfaces){
-    if(b.broken||p.y>=b.h-.01||p.y+1<b.h-(b.thickness||1.6))continue;
+    if(b.noClimb||b.broken||p.y>=b.h-.01||p.y+1<b.h-(b.thickness||1.6))continue;
     const x=p.x-b.x,z=p.z-b.z;
     const dx=Math.abs(x)-b.w/2,dz=Math.abs(z)-b.d/2;
     const catchable=airborne&&flight!=='dive'&&p.vy<=3&&b.h-p.y>1.12&&b!==lastWall;
@@ -918,10 +1209,15 @@ function approachingWall(){
 }
 function render(elapsed){
   view.draw({
+    rideLean:demo?.lean||0,rideHop:demo?.hop||0,
+    transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.onRail||demo?.hop?0:demo?.ride,bankAngle:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
-    flight,grip,vault,airborne,plunge,impact,protection,landingForce,landingAge,
-    combo,mega,canDash,sprinting,gait,brakeTime,flipTime,dashTime,dashDuration,
-    attack,spinDuration,slide,skim,grinding,railHit,diveTime,hangDuration
+    flight,moveAge,grip,vault,airborne,plunge,impact,protection,landingForce,landingAge,
+    crouch:crouching(),combo,mega,canDash,canDouble,sprintKick,sprinting,gait,brakeTime,flipTime,dashTime,dashDuration,
+    tumbleAge:tumble&&dazed?tumbleDuration-dazed:0,
+    tumbleSpeed:tumble&&dazed?tumbleSpeed:0,
+    tumble:tumble&&dazed?smooth((tumbleDuration-dazed)/.37)*smooth(dazed/.28):0,
+    health,hitPulse,dazed,hero,corkscrew,extraTurns,attack,spinDuration,slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration
   });
 }
 const meter=document.querySelector('output'), samples=[];
@@ -931,7 +1227,10 @@ function frame(now){
   const elapsed=previous?(now-previous)/1000:0;previous=now;
   accumulator+=Math.min(elapsed,.08);
   while(accumulator>=1/120){step(1/120);accumulator-=1/120}
-  globalThis.joelAudio?.grind(health&&grinding&&!document.hidden?Math.abs(player.vz):0);
+  globalThis.joelAudio?.grind(!document.hidden&&demo?.onRail?14:health&&grinding&&!document.hidden?Math.abs(player.vz):0);
+  const danger=enemies.some(e=>!e.dead&&(e.hunting||Math.hypot(e.x-player.x,e.y-player.y,e.z-player.z)<5.2));
+  const pace=demo?.ride?14:Math.hypot(player.vx,player.vz,player.vy*.46)+(waterBurst||plunge?.burst?7:0);
+  globalThis.joelAudio?.score?.(pace,danger,elapsed);
   render(elapsed);
   if(!meter.hidden&&elapsed){
     samples.push(elapsed*1000);if(samples.length>240)samples.shift();
@@ -939,11 +1238,11 @@ function frame(now){
   }
   requestAnimationFrame(frame);
 }
-onblur=()=>{keys.clear();jumpBuffer=0;endLook()};
+onblur=()=>{releaseStick();mouseSpin=false;keys.clear();jumpBuffer=0;endLook()};
 document.addEventListener('visibilitychange',()=>{previous=0;accumulator=0;samples.length=0;globalThis.joelAudio?.grind(0)});
-reset();
+reset(new URLSearchParams(location.search).has('demo')?'demo':false);
 function startGame(createView){
-  view=createView({ride,canvas,platforms,pool,wall,player,enemies,pickups,drops,ripples,dust,blocksCamera,smooth});
+  view=createView({demo,ride,canvas,platforms,pool,wall,player,enemies,pickups,drops,ripples,dust,blocksCamera,smooth});
   resize();
   addEventListener('resize',resize);
   requestAnimationFrame(frame);

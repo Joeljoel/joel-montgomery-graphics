@@ -1,8 +1,9 @@
-import {rideCourse,spinTrail} from './ride.js';
+import {propulsion} from './thrust.js?v=0.7.0';
+import {rideCourse,spinTrail} from './ride.js?v=0.7.0';
 import {finish,lightPark,contact,lagoon} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
-import {robot,patrol,part,ring,rod,bake} from './models.js';
-import {park} from './park.js';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.7.0';
+import {park} from './park.js?v=0.7.0';
 
 function createToken(heart,special){
   const g=new T.Group(),c=heart?0xff2452:0xffb009;
@@ -75,6 +76,12 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride}){
         m.scale.setScalar(j?.22+.72*Math.sqrt(age):.68*(1-age));
       }
     }
+    if(s.dazed)for(let i=0;i<5;i++){
+      const a=s.time*6+i*Math.PI*.4;
+      const shift=(s.tumble||0)*.88;
+      const dir=player.face-Math.PI/2*(1-Math.min(1,(s.tumbleSpeed||0)/1.7));
+      dot(player.x+shift*Math.sin(dir)+.46*Math.cos(a),player.y+1.68-shift*.79+.065*Math.sin(a*2),player.z+shift*Math.cos(dir)+.46*Math.sin(a),.067,i%2?0xfff8be:0xffc20e);
+    }
     if(s.railHit){
       const hit=s.railHit;
       flash(hit.x,hit.y+.09,hit.z,(s.time-hit.time)/.2,hit.boost>3?0x55ffff:0xffc511);
@@ -108,12 +115,12 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride}){
       dot(player.x+Math.sin(i*11)*(.16+.27*t)-player.vx*t*.12,player.y+.24*Math.sin(t*3.14),
         player.z-player.vz*t*.12,.056*(1-t),s.grinding?0xffed74:0xfff8e5);
     }
-    if(Math.abs(player.z-ride.jet.z)<28)for(let i=0;i<44;i++){
-      const t=(s.time*1.15+i*.372)%1,r=.31+1.12*t;
-      dot(ride.jet.x+r*Math.cos(i*5),4*t*(1-t)*(2.25+i%5*.26),ride.jet.z+r*Math.sin(i*5),.046+i%4*.014,i%2?0x96fffa:0xffffff);
-    }
     for(const d of drops)dot(d.x,d.y,d.z,d.radius,0xbdffff);
-    for(const d of dust)dot(d.x,d.y,d.z,.13*(1-d.age/.42),0xfff2d9);
+    for(const d of dust){
+      const t=d.age/.42;
+      if(d.smoke)dot(d.x,d.y,d.z,d.smoke*(.055+.31*Math.sqrt(t))*(1-t),t<.19?0xadfaff:0xf5ffff);
+      else dot(d.x,d.y,d.z,.13*(1-t),0xfff2d9);
+    }
     for(const o of pickups){
       const a=(s.time-o.pickedAt)/.29;
       if(!o.taken||!(a<1))continue;
@@ -134,7 +141,7 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride}){
       const o=i?ripples[i-1]:s.impact;
       m.visible=!!o;if(!o)return;
       m.position.set(o.x,i?.046:o.y+.03,o.z);
-      m.scale.setScalar(.32+o.age*(i?2.45:3.7));
+      m.scale.setScalar(.32+o.age*(i?2.45:s.hero?10:6));
       m.material.opacity=Math.max(0,1-o.age/(i?.8:.32));
     });
   };
@@ -160,6 +167,7 @@ function water(scene,pool){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
+import {slideParkView} from './demo.js?v=0.7.0';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
@@ -204,8 +212,12 @@ export function createView(game){
     camera.setViewOffset(w,h,0,-.07*h,w,h);
     camera.updateProjectionMatrix();
   }
+  const thrust=propulsion(scene);
   let diveBlend=0;
+  let repair;
   function draw(s){
+    if(game.demo?.active&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
+
     const {cx,cy,cz,angle,cameraDistance:r}=s;
     // Dip the camera with the swimmer while keeping the user's orbit setting.
     const diving=s.flight==='submerged'?smooth((-player.y-.55)/1.52):0;
@@ -213,12 +225,18 @@ export function createView(game){
     const pitch=s.pitch+(Math.min(.055,s.pitch)-s.pitch)*diveBlend;
     camera.position.set(cx+r*Math.sin(angle)*Math.cos(pitch),cy+r*Math.sin(pitch),cz+r*Math.cos(angle)*Math.cos(pitch));
     camera.lookAt(cx,cy,cz);
+    const poseFrame=pose(player,s,smooth);
+    repair?.(s,camera);
+    camera.translateZ(thrust(s,player));
+    if(s.hitPulse){
+      camera.translateY(.067*s.hitPulse*Math.cos(64*s.time));
+      camera.translateZ(-.18*s.hitPulse);
+    }
     sky.position.copy(camera.position);
     const deep=s.flight==='submerged'&&camera.position.y<0;
     scene.fog=deep?submerged:air;sky.visible=!deep;
     scene.background.set(deep?0x0884b0:0x72cfff);
     daylight(player);tide.value=s.time;
-    const poseFrame=pose(player,s,smooth);
     if(poseFrame.foot)globalThis.joelAudio?.step(poseFrame.foot,Math.hypot(player.vx,player.vz));
     attack(player,poseFrame);
     ride(s,camera.position,game.blocksCamera);wavePool(s,camera);

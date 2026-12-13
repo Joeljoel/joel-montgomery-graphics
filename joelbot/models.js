@@ -1,4 +1,4 @@
-import {animateRobot} from './animation.js';
+import {animateRobot} from './animation.js?v=0.7.0';
 import {finish} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
@@ -62,6 +62,71 @@ export function bake(g){
 }
 
 const orange=0xff700b, gold=0xffb526, shell=0xfff2d1, boot=0x172a49, rubber=0x283754;
+// A tiny playable-looking diorama projected above the controller.
+function pocketGame(root){
+  const pad=group(root),screen=group(root);
+  pad.name='Controller';screen.name='Hologram';
+  box(pad,boot,0,0,0,.41,.11,.21,.046);
+  for(const side of [-1,1]){
+    ball(pad,side>0?0xff3981:0x37e5ff,.19*side,-.01,.02,.093,.077,.14);
+    rod(pad,shell,.115*side,.062,0,.048,.036);
+  }
+  const panel=new T.MeshBasicMaterial({color:0x0455b3,transparent:true,opacity:.63,depthWrite:false});
+  box(screen,panel,0,0,0,1.39,.82,.018,.07);
+  const neon=new T.MeshBasicMaterial({color:0x74ffff});
+  const sky=new T.MeshBasicMaterial({color:0x21caff});
+  const sun=new T.MeshBasicMaterial({color:0xffdc4a});
+  for(const side of [-1,1]){
+    box(screen,neon,0,side*.409,0,1.4,.021,.025);
+    box(screen,neon,side*.691,0,0,.021,.82,.025);
+    box(screen,sky,0,side*.355,0,1.34,.008,.03);
+  }
+  const runner=group(screen),coin=group(screen);
+  box(runner,orange,0,.115,0,.196,.14,.1,.05);
+  box(runner,boot,0,.12,0,.158,.084,.118,.032);
+  ball(runner,orange,0,0,0,.07,.065,.053);
+  const feet=[];
+  for(const side of [-1,1]){
+    box(runner,neon,.034*side,.12,0,.019,.047,.13);
+    feet.push(box(runner,shell,side*.04,-.067,0,.07,.049,.065,.019));
+  }
+  rod(coin,sun,0,0,0,.071,.043).rotation.x=Math.PI/2;
+  const blocks=Array.from({length:3},()=>box(screen,neon,0,-.259,0,.38,.067,.06,.018));
+  for(const obj of [screen,pad])obj.traverse(m=>{m.castShadow=false;m.receiveShadow=false});
+  const beams=[];
+  for(const side of [-1,1]){
+    const beam=rod(root,sky,0,0,0,.004,1,.009);
+    beam.castShadow=false;beams.push(beam);
+  }
+  return (sit,age,time)=>{
+    const show=Math.min(1,Math.max(0,(age-8.5)*3));
+    pad.visible=sit>.25;screen.visible=show>0;
+    pad.position.set(0,.37+.018*Math.sin(time*15),.39);
+    pad.rotation.set(.28,.065*Math.sin(time*7),.07*Math.cos(time*8));
+    pad.scale.setScalar(sit);
+    screen.position.set(0,1.14+.025*Math.sin(time*4),1.18);
+    screen.rotation.x=.12;
+    screen.scale.set(show,show*show,show);
+    const cycle=(age*1.23)%1;
+    for(let i=0;i<2;i++){
+      const beam=beams[i],dx=(i?1:-1)*.4;
+      beam.visible=screen.visible;
+      if(!beam.visible)continue;
+      const dy=screen.position.y-.41-pad.position.y;
+      beam.position.set(dx/2,pad.position.y+dy/2,.76);
+      beam.scale.y=Math.hypot(dx,dy,.74);
+      beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(dx,dy,.74).normalize());
+    }
+    if(!screen.visible)return;
+    runner.position.set(-.1,-.13+.258*Math.sin(Math.PI*cycle),0);
+    runner.rotation.z=.12*Math.sin(time*13);
+    for(let i=0;i<2;i++)feet[i].position.y=-.077+.032*Math.sin(time*19+i*Math.PI);
+    coin.position.set(.21-cycle*.62,.14,0);
+    coin.visible=cycle<.45;coin.rotation.y=time*5;
+    blocks.forEach((b,i)=>{b.position.x=(i-cycle)*.62-.1;b.visible=Math.abs(b.position.x)<.54});
+  };
+}
+
 export function robot(scene){
   const root=group(scene),pivot=group(root,0,.65,0),body=group(pivot,0,-.65,0);
   const head=group(body,0,1.025,0);
@@ -112,7 +177,10 @@ export function robot(scene){
   ball(body,boot,0,.494,.314,.056,.056,.012);
   ring(body,shell,0,.49,-.272,.121,.032);
   rod(body,boot,0,.49,-.274,.117,.044).rotation.x=Math.PI/2;
-  const lamp=ball(body,led.clone(),0,.49,-.299,.079,.079,.022);
+  // Recess the middle of the illuminated lens as thrust is spent.
+  const lamp=ball(body,led.clone(),0,.49,-.303,.094,.094,.012);
+  const iris=part(body,new T.CircleGeometry(1,36),new T.MeshBasicMaterial({color:boot}),0,.49,-.316);
+  iris.rotation.y=Math.PI;iris.name='Thrust inset';
   const limbs=[];
   for(const side of [-1,1]){
     const arm=group(body,.308*side,.567,0),leg=group(body,.127*side,.443,0);
@@ -160,12 +228,7 @@ export function robot(scene){
     if(o.isMesh&&o.material.vertexColors)finish(o.material,'lacquer');
   });
   visor.name='Glass';lamp.name='Charge';
-  const dashJets=[];
-  for(const side of [-1,1]){
-    const jet=rod(body,new T.MeshBasicMaterial({color:0x9dfff6}),side*.17,.22,-.56,.058,1.1,0);
-    jet.position.y-=.33;jet.rotation.x=Math.PI/2;dashJets.push(jet);
-  }
-  return animateRobot({root,pivot,body,head,eyes,limbs,lamp,chassis,dashJets});
+  return animateRobot({pocket:pocketGame(root),root,pivot,body,head,eyes,limbs,lamp,iris,chassis});
 }
 export function patrol(scene,kind){
   const root=group(scene);root.name="Patrol";
@@ -187,11 +250,31 @@ export function patrol(scene,kind){
   // The patrols wear swimming goggles, with a continuous strap.
   ring(torso,boot,0,.5,0,.451,.04).rotation.x=Math.PI/2;
   box(torso,boot,0,.502,.427,.143,.052,.043,.02);
+  if(kind==='helmet'){
+    ball(torso,0x243356,0,.77,0,.52,.29,.49);
+    rod(torso,gold,0,.755,0,.54,.084);
+    for(const x of [-.29,0,.29])rod(torso,shell,x,.995+(x?0:.09),0,0,.27,.106);
+  }
+  const plates=[];
+  const grin=kind==='helmet'?ball(torso,boot,0,.327,.428,.102,.057,.025):null;
+  if(kind==='armour'){
+    for(const side of [-1,1]){
+      for(const end of [-1,1]){
+        const shield=group(torso);
+        box(shield,0x36497c,0,0,0,.18,.53,.37,.074);
+        box(shield,0x47e7ed,side*.092,0,0,.044,.106,.32,.02);
+        bake(shield);plates.push({shield,side,end});
+      }
+    }
+    rod(torso,0x162e50,0,.3,0,.49,.14);
+    rod(torso,0x65fffc,0,.31,0,.5,.04);
+  }
   ball(torso,kind==='spring'?0x10c282:kind==='flyer'?0xfa4771:0x993ae5,0,.46,0,.484,.415,.44);
   for(const side of [-1,1]){
     const foot=group(root,.22*side,.11,.06),ear=group(torso,side*.2,.75,0);
     feet.push(foot);ears.push(ear);
     ball(foot,0x482765,0,0,0,.187,.11,.21);
+    if(kind==='helmet')ear.visible=false;
     ball(ear,kind==='flyer'?0xffb513:kind==='spring'?0x069364:0xd055fd,0,.07,0,.097,.178,.094);
     for(const joint of [foot,ear])finish(bake(joint).material,'lacquer');
 
@@ -231,6 +314,21 @@ export function patrol(scene,kind){
     torso.position.y=kind==='flyer'?0:.062*step*step;
     const stretch=1-.72*flat-.06*Math.cos(phase*2)*(1-flat)+.18*spring;
     torso.scale.set(1+.21*flat-.08*spring,stretch,1+.19*flat-.08*spring);
+    const brace=Math.min(1,(e.brace||0)*5,Math.max(0,(.84-e.brace)*10)||0);
+    for(const {shield,side,end} of plates){
+      const a=.32+.54*brace;
+      shield.position.set(side*.51*Math.cos(a),.44-.04*brace,end*.51*Math.sin(a));
+      shield.rotation.y=-side*end*a*brace;
+      shield.scale.set(1,1+.36*brace,1+1.22*brace);
+    }
+    if(grin){
+      const ha=e.laugh?Math.sin(e.laugh*26):0;
+      grin.scale.y=e.laugh?.075+.035*ha:.016;
+      torso.rotation.x-=e.laugh?.26+.18*ha:0;
+      torso.rotation.z+=ha*.15;torso.position.y+=Math.abs(ha)*.1;
+    }
+    if(e.brace)torso.scale.y*=1-.24*brace;
+    if(e.alert)torso.position.y+=.19*Math.sin(e.alert*Math.PI/.32);
     const c=Math.cos(e.heading),s=Math.sin(e.heading);
     for(let i=0;i<2;i++){
       const side=i*2-1,foot=feet[i],a=anchors[i];

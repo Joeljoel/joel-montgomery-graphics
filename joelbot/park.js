@@ -1,6 +1,6 @@
 import {poolLight} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,ball,ring,tube,rod,bake} from './models.js';
+import {group,part,box,ball,ring,tube,rod,bake} from './models.js?v=0.7.0';
 
 const cream=0xfff9e6,red=0xff4135,teal=0x008eaf;
 const tileMaps=new Map();
@@ -77,14 +77,15 @@ function palm(g,x,y,z,size){
 function platform(scene,b){
   const {w,d,h,x,z}=b,g=group(scene,x,h,z),depth=b.thickness||1.6;
   g.name=b.track?'Sprint track':'Tiled deck';
-  slab(g,w,depth-.22,d,-(depth+.22)/2,'#009ec8',.5);
+  const band=b.track?'#913dee':b.turf?'#007bcf':'#14b4ca';
+  slab(g,w,depth-.22,d,-(depth+.22)/2,band,.5);
   const color=b.track?'#ff834f':b.turf==='#f1c074'?'#ffc342':b.turf?'#2bd4c1':'#93e7ef';
   slab(g,w,.22,d,-.11,color,.76);
   box(g,0x037eac,0,-.269,0,w+.024,.098,d+.024);
   for(const sign of [-1,1]){
     const n=Math.ceil(w/.68);
     for(let i=0;i<n;i++){
-      box(g,i%2?cream:red,-w/2+(i+.5)*w/n,-.11,sign*(d/2-.074),w/n,.242,.19,.037);
+      box(g,i%2?cream:b.track?0xff3686:red,-w/2+(i+.5)*w/n,-.11,sign*(d/2-.074),w/n,.242,.19,.037);
     }
     box(g,cream,sign*(w/2-.055),-.11,0,.135,.235,d-.33,.03);
     if(b.track)box(g,cream,sign*2,.009,0,.08,.012,d);
@@ -162,6 +163,7 @@ function resort(scene){
   for(let i=0;i<24;i++){
     const x=Math.sin(i*2.4)*73,z=-53+Math.cos(i*2.4)*104,y=10+Math.sin(i*4)*7;
     if(z< -100&&Math.abs(x)<24)continue;
+    if(x>40&&z> -68&&z<25)continue;
     for(let j=-2;j<=2;j++)part(clouds,puff,0xffffff,x+j*3,y-.48*j*j,z).scale.set(5,3-.38*j*j,3.8);
   }
   const bank=bake(clouds);bank.castShadow=false;
@@ -175,12 +177,25 @@ export function park(scene,{platforms,wall,blocksCamera},tide){
     g.traverse(m=>{if(m.isMesh)mats.push(m.material)});
     obstacles.push({bounds,mats,fade:1});
   }
-  for(const b of platforms)if(!b.fragile)register(platform(scene,b),b,b.h-(b.thickness||1.6));
+  for(const b of platforms)if(!b.fragile&&!b.demo)register(platform(scene,b),b,b.h-(b.thickness||1.6));
   for(const [x,y,z,h] of [[-2.98,0,-1.58,2.15],[3.03,0,2.8,2.5],[3.94,.35,-21,2.6],[-4.48,.24,-44,2.4],[-3.4,3.15,-102,2.7]]){
     register(palm(scene,x,y,z,h),{x,z,h:y+h*1.28,w:h*.72,d:h*.72},y);
   }
   const g=group(scene,0,0,wall.z);
-  poolLight(slab(g,12,4.65,1.2,2.075,'#028fbe',.56).material,tide);
+  // A see-through diamond fence marks surfaces that reject wall kicks.
+  for(let x=-6;x<=6;x+=3){
+    box(g,0x124674,x,2.16,0,.144,4.51,1.12,.048);
+    box(g,0xffbf14,x,4.41,0,.25,.21,1.29,.05);
+  }
+  for(const sign of [-1,1])for(let k=-23;k<=23;k++){
+    const base=k*.45;
+    const low=Math.max(.16,2.25-6-base),high=Math.min(4.36,2.25+6-base);
+    if(high<=low)continue;
+    const y=(low+high)/2;
+    const strand=box(g,0x215a80,sign*(base+y-2.25),y,sign*.025,.037,(high-low)*Math.SQRT2,.044);
+    strand.rotation.z=-sign*Math.PI/4;
+  }
+  for(const side of [-1,1])box(g,0xff9d14,0,2,side*.53,1.88,1.76,.082,.04);
   // Lane flags sag between the posts above the dive gate.
   for(const sign of [-1,1]){
     rod(g,cream,sign*5.77,5.08,0,.052,1.37);

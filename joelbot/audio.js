@@ -2,7 +2,7 @@
 (() => {
   const button=document.querySelector('#sound');
   const Context=window.AudioContext||window.webkitAudioContext;
-  if(!Context){button.hidden=true;return}
+  if(!Context){button.hidden=document.querySelector('#music').hidden=true;return}
   let ctx,bus,noise,muted=false,lastCoin=-10,note=0;
   const last=new Map();
   function unlock(){
@@ -71,6 +71,7 @@
         air(860,2800,.125,.075);break;
       }
       case 'dive':voice(570,125,.235,.135);air(2600,380,.29,.2);break;
+      case 'sprint':air(420,3400,.245,.21);voice(95,266,.17,.095);break;
       case 'dash':air(700,5600,.23,.33);voice(430,125,.13,.085);break;
       case 'spin':for(let i=0;i<3;i++)air(2900,540,.135,.25,.044+i*.062);break;
       case 'pop':voice(450,98,.145,.31);voice(710,1260,.12,.11,.043);break;
@@ -124,5 +125,87 @@
     rail.ring.frequency.setTargetAtTime(182+637*f,t,.045);
     rail.gain.gain.setTargetAtTime(.21*Math.sqrt(f),t,.023);
   }
-  window.joelAudio={play,step,grind};
+  // Sixteenth-note transport. Layers share one clock, so a chase can start
+  // halfway through a phrase without restarting it or pitching the tune up.
+  const music=document.querySelector('#music');
+  const chords=[[0,4,7,11],[7,11,14,16],[9,12,16,19],[5,9,12,16],
+    [2,5,9,12],[4,7,11,14],[5,9,12,14],[7,11,14,17]];
+  const hooks=[
+    [7,9,,12,,11,9,7], [,4,7,,11,,9,7],
+    [12,,9,7,4,,7,9], [5,,9,12,,9,7,],
+    [,5,9,12,,14,12,9], [11,7,,4,7,,9,11],
+    [12,,14,16,,14,12,9], [7,,11,14,,9,11,]
+  ];
+  const hz=n=>146.8324*2**(n/12);
+  let musicOn=false,nextBeat=0,beat=0,timer,drive=0,danger=0,bpm=112;
+  let coast=0,alertHold=0;
+  function score(speed,enemy,dt){
+    if(!musicOn)return;
+    const target=Math.min(1,Math.max(0,(speed-1)/10));
+    // Hold the current arrangement through a jump, slam or brief stop.
+    dt=Math.min(.1,dt);
+    coast=target>=drive?1.65:Math.max(0,coast-dt);
+    alertHold=enemy?2:Math.max(0,alertHold-dt);
+    const follow=(n,x)=>n+(x-n)*(1-Math.exp(-dt*(x>n?1.18:.48)));
+    if(target>=drive||!coast)drive=follow(drive,target);
+    if(enemy||!alertHold)danger=follow(danger,enemy?1:0);
+  }
+  function sequence(){
+    if(!musicOn||muted||document.hidden||ctx.state!=='running')return;
+    if(nextBeat<ctx.currentTime)nextBeat=ctx.currentTime+.018;
+    while(nextBeat<ctx.currentTime+.12){
+      const slot=beat%16,bar=Math.floor(beat/16),chord=chords[bar%8];
+      const energy=Math.min(1,drive+.7*danger);
+      bpm+=(112+30*energy+8*danger-bpm)*.082;
+      const tick=15/bpm,delay=nextBeat-ctx.currentTime+(slot%2?.105*tick:0);
+      // Rubber kick, claps and shuffled hats. The half-time groove fills in at speed.
+      if(slot%8===0||slot%4===0&&energy>.32){
+        voice(162,43,.21,.19,delay);voice(1020,68,.049,.063,delay);
+      }
+      if(slot%8===4){
+        air(2600,1350,.146,.108,delay);air(4600,1860,.1,.07,delay+.014);
+        voice(215,146,.088,.062,delay);
+      }
+      if(slot%4===2)air(8400,4700,.07+energy*.055,.056+.041*energy,delay);
+      if(slot%2&&energy>.35)air(7300,5800,.052,.051*energy,delay);
+      if([0,6,10,13].includes(slot)||energy>.55&&[3,8,15].includes(slot)){
+        const root=chord[0],f=hz(root-12+(slot===13?7:slot===6||slot===15?12:0));
+        voice(f*1.065,f,2.7*tick,.17,delay,'triangle');
+        voice(f*2.01,f*2,.12,.049,delay);
+      }
+      if(slot===2||slot===10||slot===14&&energy>.35){
+        for(const n of chord.slice(1)){
+          const f=hz(n+12);
+          voice(f*.992,f,tick*2.15,.033,delay,'triangle');
+        }
+      }
+      // A bouncing call and response. The second half answers in a higher register.
+      const note=hooks[bar%8][slot>>1];
+      if(slot%2===0&&note!=null){
+        const f=hz(note+12+(bar>=8&&slot>=8?12:0));
+        voice(f*.94,f,tick*2.35,.086,delay,'triangle');
+        voice(f*2.016,f*2,tick*1.6,.032,delay);
+        voice(f,f,tick*1.8,.022,delay+3*tick);
+      }
+      if(energy>.32&&[3,7,11,15].includes(slot)){
+        const f=hz(chord[(slot>>2)%4]+24);
+        voice(f,f,.106,.063*energy,delay);
+      }
+      if(danger>.08&&[3,6,11,14,15].includes(slot)){
+        const f=hz(chord[0]+(slot===15?12:7));
+        voice(f*1.45,f,.132,.14*danger,delay,'triangle');
+        air(1700,510,.073,.084*danger,delay);
+      }
+      beat=(beat+1)%256;nextBeat+=tick;
+    }
+  }
+  music.onclick=()=>{
+    musicOn=!musicOn;
+    if(musicOn&&muted)toggle();
+    unlock();clearInterval(timer);
+    if(musicOn){nextBeat=0;beat=0;timer=setInterval(sequence,49);sequence()}
+    music.textContent=musicOn?'Music on':'Music off';
+    music.setAttribute('aria-pressed',String(musicOn));music.blur();
+  };
+  window.joelAudio={play,step,grind,score};
 })();
