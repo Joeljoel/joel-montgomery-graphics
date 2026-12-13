@@ -21,6 +21,10 @@
       const data=noise.getChannelData(0);
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
     }
+    if(musicOn&&timer==null){
+      timer=setInterval(sequence,49);
+      sequence();
+    }
     if(!paused&&ctx.state==='suspended')ctx.resume().catch(()=>{});
   }
   function toggle(){
@@ -157,7 +161,7 @@
     [12,,14,16,,14,12,9], [7,,11,14,,9,11,]
   ];
   const hz=n=>146.8324*2**(n/12);
-  let musicOn=false,nextBeat=0,beat=0,timer,drive=0,danger=0,bpm=112;
+  let musicOn=true,nextBeat=0,beat=0,timer,drive=0,danger=0,bpm=112;
   let coast=0,alertHold=0;
   let western=false;
   // Plucked strings use a short, bright attack and a darker resonant tail.
@@ -314,9 +318,12 @@
   }
   music.onclick=()=>{
     musicOn=!musicOn;
-    if(musicOn&&muted)toggle();
-    unlock();clearInterval(timer);
-    if(musicOn){nextBeat=0;beat=0;timer=setInterval(sequence,49);sequence()}
+    if(musicOn){
+      nextBeat=beat=0;
+      if(muted)toggle();else unlock();
+    }else{
+      clearInterval(timer);timer=null;
+    }
     music.textContent=musicOn?'Music on':'Music off';
     music.setAttribute('aria-pressed',String(musicOn));music.blur();
   };

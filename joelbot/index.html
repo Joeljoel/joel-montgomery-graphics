@@ -114,7 +114,7 @@ output{top:121px}
     <small>JOELBOT</small>
     <h2 id="menu-title">Paused</h2>
     <button id="resume" autofocus>Resume</button>
-    <div id="pause-audio"><button id="sound" aria-pressed="true" title="Toggle sound (M)">Sound on</button><button id="music" aria-pressed="false">Music off</button></div>
+    <div id="pause-audio"><button id="sound" aria-pressed="true" title="Toggle sound (M)">Sound on</button><button id="music" aria-pressed="true">Music on</button></div>
     <label id="camera-control" title="Camera distance">Camera <input id="distance" type="range" min="3.5" max="13" step="0.1" value="9.0" aria-label="Camera distance"><b id="distance-value">9.0</b></label>
     <div class="actions"><select id="practice" aria-label="Go to a practice area"><option disabled selected>Practice</option><option value="pool">Pool</option><option value="park">Splash Heights</option><option value="demo">Slide repair</option><option value="">Playground</option><option value="ride">Slide &amp; rail</option><option value="incline">Uphill rail</option><option value="arena">Enemy arena</option><option value="walls">Wall jumps</option><option value="track">Sprint track</option><option value="board">High dive</option><option value="gap">Dash gaps</option></select> <button id="pool" title="Go to the pool (P)">Pool</button> <button id="reset">↺ Reset</button></div>
     <button id="credits">Credits</button>
@@ -131,7 +131,7 @@ output{top:121px}
     <button id="credits-back">Back</button>
   </section>
 </dialog>
-<output hidden></output><script src="./audio.js?v=0.10.0"></script><script src="./slide-park.js?v=0.10.0"></script><script src="./lands.js?v=0.10.0"></script><script src="./game.js?v=0.10.0"></script><script type="module">
+<output hidden></output><script src="./audio.js?v=0.10.1"></script><script src="./slide-park.js?v=0.10.0"></script><script src="./lands.js?v=0.10.0"></script><script src="./game.js?v=0.10.1"></script><script type="module">
 try {
   const {createView}=await import('./view.js?v=0.10.0');
   startGame(createView);

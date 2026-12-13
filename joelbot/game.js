@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.10.0';
+const buildVersion='0.10.1';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -1360,7 +1360,7 @@ function frame(now){
 onblur=()=>{releaseStick();mouseSpin=false;keys.clear();jumpBuffer=0;endLook()};
 document.addEventListener('visibilitychange',()=>{previous=0;accumulator=0;samples.length=0;globalThis.joelAudio?.grind(0)});
 const params=new URLSearchParams(location.search);
-reset(params.has('park')?'park':params.has('demo')?'demo':false);
+reset(params.has('demo')?'demo':params.has('practice')?false:'park');
 function startGame(createView){
   view=createView({get demo(){return demo},ride,canvas,platforms,pool,wall,player,enemies,pickups,drops,ripples,dust,blocksCamera,smooth});
   resize();
