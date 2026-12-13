@@ -300,15 +300,17 @@ function attachSupply(park){
     park.transfer={kind,u:0,duration:kind==='place'?.42:.34,approach:distance};
   }
   park.interact=p=>{
-    if(park.ride||park.ascent||park.launch||Math.abs(p.y)>.65||park.wing?.ride)return;
+    if(park.ride||park.ascent||park.launch||park.wing?.ride)return;
     if(park.transfer){
       if(park.transfer.kind==='place')park.queuePlug=true;
       return;
     }
+    const low=Math.abs(p.y)<.65;
     if(park.carrying==='battery'){
-      if(near(p,bank)<2.6){transfer(p,'place',bank);park.installed=true}
+      if(low&&near(p,bank)<2.6){transfer(p,'place',bank);park.installed=true}
       else {
-        battery.x=p.x+.65*Math.sin(p.face);battery.z=p.z+.65*Math.cos(p.face);
+        if(park.district)Object.assign(battery,park.district.drop(p));
+        else {battery.x=p.x+.65*Math.sin(p.face);battery.z=p.z+.65*Math.cos(p.face)}
         transfer(p,'drop',battery);
       }
       park.carrying=null;return;
@@ -322,13 +324,17 @@ function attachSupply(park){
       }else{park.rope=[];sound('rail')}
       park.carrying=null;return;
     }
-    if(!park.installed&&(park.land||park.progress[0]===1)&&near(p,battery)<1.96){
+    if(!park.installed&&(park.land?Math.abs(p.y-battery.y)<.55:low&&park.progress[0]===1)&&near(p,battery)<1.96){
       park.carrying='battery';transfer(p,'grab',battery);
-    }else if(park.installed&&!park.connected&&near(p,bank)<2.75){
+    }else if(low&&park.installed&&!park.connected&&near(p,bank)<2.75){
       park.carrying='plug';coil(p);sound('coin');
     }
   };
 
+  park.restoreCable=()=>{
+    coil(outlet);
+    for(let i=0;i<24;i++)solveCable(outlet,1/120);
+  };
   park.updateSupply=(p,dt)=>{
     if(park.transfer){
       const tr=park.transfer;

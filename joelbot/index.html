@@ -99,6 +99,7 @@ output{top:121px}
 #pause-menu #practice{flex:1.6}
 </style></head>
 <body><div id="loading" style="position:fixed;z-index:10;inset:0;background:linear-gradient(150deg,#164581,#13b6ca);color:white;text-align:center;padding-top:38vh;font-weight:800"><strong style="font-size:52px;letter-spacing:-3px">Joelbot</strong><br>Opening the park…</div><canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Press Escape to pause."></canvas>
+<div id="basin-fade" style="position:fixed;inset:0;background:#12395c;opacity:0;pointer-events:none;z-index:1"></div>
 <div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden>Canyon<br>Passage</div><header><div id="health" role="img"></div><div><div id="score"><a id="home" href="../" title="Joel Montgomery home">Joelbot</a> · <span id="coins" aria-live="polite"></span></div><div id="hint"></div></div></header>
 <button hidden id="retry">Out of health · Jump to retry</button>
 <footer><div class="keys"><kbd>W A S D</kbd> Move &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Shift</kbd> Sprint / dash &nbsp; <kbd>Ctrl</kbd> Crouch / slide / dive &nbsp; <kbd>F</kbd> Spin &nbsp; <kbd>E</kbd> Use &nbsp; <span id="mouse-hint" aria-live="polite">Esc to pause</span></div><div class="touch" id="stick" role="group" aria-label="Movement joystick"><span></span></div>
@@ -113,10 +114,12 @@ output{top:121px}
   <section id="pause-main">
     <small>JOELBOT</small>
     <h2 id="menu-title">Paused</h2>
+    <p id="checkpoint-name" hidden></p>
     <button id="resume" autofocus>Resume</button>
     <div id="pause-audio"><button id="sound" aria-pressed="true" title="Toggle sound (M)">Sound on</button><button id="music" aria-pressed="true">Music on</button></div>
     <label id="camera-control" title="Camera distance">Camera <input id="distance" type="range" min="3.5" max="13" step="0.1" value="9.0" aria-label="Camera distance"><b id="distance-value">9.0</b></label>
     <div class="actions"><select id="practice" aria-label="Go to a practice area"><option disabled selected>Practice</option><option value="pool">Pool</option><option value="park">Splash Heights</option><option value="demo">Slide repair</option><option value="">Playground</option><option value="ride">Slide &amp; rail</option><option value="incline">Uphill rail</option><option value="arena">Enemy arena</option><option value="walls">Wall jumps</option><option value="track">Sprint track</option><option value="board">High dive</option><option value="gap">Dash gaps</option></select> <button id="pool" title="Go to the pool (P)">Pool</button> <button id="reset">↺ Reset</button></div>
+    <button id="recover" style="margin-bottom:12px" hidden>Return to checkpoint</button>
     <button id="credits">Credits</button>
   </section>
   <section id="credit-page" hidden>
@@ -131,9 +134,9 @@ output{top:121px}
     <button id="credits-back">Back</button>
   </section>
 </dialog>
-<output hidden></output><script src="./audio.js?v=0.10.1"></script><script src="./slide-park.js?v=0.10.0"></script><script src="./lands.js?v=0.10.0"></script><script src="./game.js?v=0.10.1"></script><script type="module">
+<output hidden></output><script src="./audio.js?v=0.10.1"></script><script src="./progress.js?v=0.20.0-dev"></script><script src="./slide-park.js?v=0.20.0-dev"></script><script src="./arrival.js?v=0.20.0-dev"></script><script src="./lands.js?v=0.20.0-dev"></script><script src="./game.js?v=0.20.0-dev"></script><script type="module">
 try {
-  const {createView}=await import('./view.js?v=0.10.0');
+  const {createView}=await import('./view.js?v=0.20.0-dev');
   startGame(createView);
 } catch(error) {
   document.querySelector('#loading').hidden=true;console.error(error);

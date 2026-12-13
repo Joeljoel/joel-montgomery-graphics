@@ -32,9 +32,9 @@ function collectibles(scene,items){
     const m=templates[item.heart?2:item.move?1:0].clone();
     scene.add(m);return m;
   });
-  return (t,eye)=>items.forEach((o,i)=>{
+  return (t,eye,park)=>items.forEach((o,i)=>{
     const m=tokens[i];
-    m.visible=!o.taken;
+    m.visible=!o.taken&&!!o.park===park;
     if(!m.visible)return;
     m.position.set(o.x,o.y+.067*Math.sin(3*t+o.z),o.z);
     m.visible=m.position.distanceToSquared(eye)>.64;
@@ -176,10 +176,11 @@ function water(scene,pool,loop){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {landView} from './world.js?v=0.10.0';
-import {slideParkView} from './demo.js?v=0.10.0';
+import {landView} from './world.js?v=0.20.0-dev';
+import {slideParkView} from './demo.js?v=0.20.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
+  const basinFade=document.querySelector('#basin-fade');
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -239,7 +240,7 @@ export function createView(game){
     const r=s.cameraDistance+reveal*6;
     air.far=game.demo?.land?164:100;
     // Dip the camera with the swimmer while keeping the user's orbit setting.
-    const level=game.demo?.land?(game.demo.wing.riverZone(player.x,player.z)?game.demo.wing.river:game.demo.baths[player.z< -64?1:0]).surface:0;
+    const level=game.demo?.waterAt?.(player)?.surface??0;
     const diving=s.flight==='submerged'?smooth((level-player.y-.55)/1.52):0;
     diveBlend+=(diving-diveBlend)*(1-Math.exp(-13*s.elapsed));
     const pitch=s.pitch+(Math.min(.055,s.pitch)-s.pitch)*diveBlend;
@@ -255,7 +256,7 @@ export function createView(game){
     if(riding){
       // Move inside the safety tunnel and track its centreline, even at full lean.
       const d=riding,u=d.ride,here=d.path(u);
-      const back=d.short?.043:d.land?.018:.052;
+      const back=d.short?.029:d.land?.018:.052;
       const past=d.path(Math.max(0,u-back)),lead=d.path(Math.min(1,u+.008));
       const extra=Math.max(0,1-u/back)*3.5;
       const rise=Math.max(0,player.y-here.y);
@@ -269,14 +270,20 @@ export function createView(game){
         // Shorten the boom in front of raised decks and inside the bathing pools.
         const aim=new T.Vector3(player.x,player.y+.88,player.z);
         const eye=camera.position.clone();
+        // The moving spokes extend above the boardwalk. Keep a reverse
+        // view on the rider's side of the rim instead of clipping through it.
+        const sun=game.demo.sun;
+        const rimZ=sun.z-3;
+        const hit=(rimZ-aim.z)/(eye.z-aim.z);
+        if(hit>0&&hit<1&&Math.hypot(aim.x+(eye.x-aim.x)*hit-sun.x,aim.y+(eye.y-aim.y)*hit-sun.y)<sun.r+.48){
+          eye.lerpVectors(aim,camera.position,Math.max(.12,hit-.86/Math.abs(eye.z-aim.z)));
+          camera.position.copy(eye);
+        }
         for(let i=1;i<=24;i++){
           const t=i/24,x=aim.x+(eye.x-aim.x)*t,z=aim.z+(eye.z-aim.z)*t,y=aim.y+(eye.y-aim.y)*t;
           const blocked=game.demo.posts.some(b=>y<b.h&&Math.hypot(x-b.x,z-b.z)<b.r+.15);
-          const west=game.demo.wing;
-          const outside=west.riverZone(x,z)?west.nearest(x,z).dist>8.4:
-            x< -180?x< -233||z< -58:x< -100?z< -30||z>(x< -112?-5:-18.2):
-            z>7?Math.abs(x+80)>11.8||z>47:x> -60.5;
-          if(blocked||outside||game.demo.platforms.some(b=>!b.contains&&y<b.h+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
+          const outside=z< -18&&x> -60.5&&!game.demo.entry.inTrail({x,z});
+          if(blocked||outside||game.demo.platforms.some(b=>!b.broken&&!b.contains&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
             camera.position.lerpVectors(aim,eye,Math.max(.16,t-.06));break;
           }
         }
@@ -294,6 +301,27 @@ export function createView(game){
       camera.quaternion.slerp(fromRotation,remaining);
       camera.position.applyQuaternion(camera.quaternion).add(player);
     }
+    // Show the outflow first, then widen along the chain. Keep the follow
+    // camera updating underneath so skipping never changes the player's yaw.
+    const shot=game.demo?.basinShot;
+    // The button and pool are a hundred metres apart. Fade across the cut
+    // instead of flying the camera through the buildings between them.
+    if(game.demo?.wheelShot){
+      const left=game.demo.wheelShot,age=3.4-left,t=smooth(age/3);
+      const edge=Math.min(age,left);
+      basinFade.style.opacity=String(smooth(1-Math.abs(edge-.19)/.19));
+      if(edge>=.19){
+        camera.position.set(-85+6*t,17+3*t,-38);
+        camera.lookAt(-78.5,21+2*t,-62);
+      }
+    }else if(shot>0){
+      const age=4.45-shot,t=smooth(age/3.9),edge=Math.min(age,shot);
+      basinFade.style.opacity=String(smooth(1-Math.abs(edge-.19)/.19));
+      if(edge>=.19){
+        camera.position.set(-86+7*t,14+8*t,-29+3*t);
+        camera.lookAt(-94+14*t,6.2+2*t,-36-5*t);
+      }
+    }else if(basinFade.style.opacity!=='0')basinFade.style.opacity='0';
     const poseFrame=pose(player,s,smooth);
     repair?.(s,camera);world?.(s,camera);
     camera.translateZ(thrust(s,player));
@@ -310,12 +338,14 @@ export function createView(game){
     attack(player,poseFrame);
     ride(s,camera.position,game.blocksCamera);wavePool(s,camera);
     patrols.forEach((animate,i)=>animate(enemies[i],s.time));
-    course(s,camera.position);animateTokens(s.time,camera.position);pool(s,camera);particles(s,camera);
+    course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);
     enemies.forEach((e,i)=>enemyShades[i](e.x,e.y,e.z,e.dead?null:e.home));
     let deck=null;
     for(const b of game.platforms){
       if(b.broken||b.contains&&!b.contains(player.x,player.z))continue;
-      if((!deck||b.h>deck.h)&&b.h<=player.y&&Math.abs(player.x-b.x)<b.w/2&&Math.abs(player.z-b.z)<b.d/2)deck=b;
+      const h=b.topAt?b.topAt(player.x,player.z):b.h;
+      if((!deck||h>deck.h)&&h<=player.y&&Math.abs(player.x-b.x)<b.w/2&&Math.abs(player.z-b.z)<b.d/2)
+        deck=b.topAt?{...b,h}:b;
     }
     shade(player.x,player.y,player.z,deck);
     marker.visible=!!deck&&player.y-deck.h>.21;

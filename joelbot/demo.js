@@ -327,7 +327,7 @@ export function supplyView(root,g,d,scene,p){
     }else hand.set(p.x+.49*dx,p.y+.73,p.z+.49*dz);
     if(d.installed)cell.position.set(d.bank.x,1.67,d.bank.z);
     else if(a<1)cell.position.set(59+3*Math.cos(arm.rotation.y),4.62-length,-7-3*Math.sin(arm.rotation.y));
-    else cell.position.set(d.battery.x,.56,d.battery.z);
+    else cell.position.set(d.battery.x,.56+(d.land?d.battery.y:0),d.battery.z);
     if(held){
       const arc=4*held*(1-held);
       cell.position.lerp(hand,held);
