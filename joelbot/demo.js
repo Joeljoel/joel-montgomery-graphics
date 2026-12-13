@@ -1,12 +1,12 @@
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.7.0';
+import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
 
 const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
   coral=0xf93b35,lime=0x57ed84;
 const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.PI/2;return m};
 
 // Sweep both the shell and the moving water along the same line as the ride.
-function flume(root,d){
+export function flume(root,d){
   const fixed=group(root),wet=group(root);
   function sweep(parent,color,profile){
     const points=[],indices=[],stride=profile.length;
@@ -15,7 +15,7 @@ function flume(root,d){
       for(const [x,y] of profile){
         points.push(p.x+x*Math.cos(p.face),p.y+y+x*.26*p.bank,p.z-x*Math.sin(p.face));
       }
-      if(i&&(i<=140||i>164))for(let j=1;j<stride;j++){
+      if(i&&(d.short||i<=140||i>164))for(let j=1;j<stride;j++){
         const b=i*stride+j;
         indices.push(b-stride-1,b-stride,b,b-stride-1,b,b-1);
       }
@@ -31,7 +31,7 @@ function flume(root,d){
   const frame=group(root);
   for(const side of [-1,1]){
     const rail=d.track.map(p=>[p.x+side*1.92*Math.cos(p.face),p.y+1.13+side*.5*p.bank,p.z-side*1.92*Math.sin(p.face)]);
-    for(const section of [rail.slice(0,141),rail.slice(164)]){
+    for(const section of d.short?[rail]:[rail.slice(0,141),rail.slice(164)]){
       tube(frame,coral,section,.235);
       tube(frame,cream,section.map(([x,y,z])=>[x,y+.225,z]),.089);
     }
@@ -42,6 +42,7 @@ function flume(root,d){
       const [x,y,z]=rail[i];
       ball(frame,yellow,x,y,z,.275);
     }
+    if(d.land||d.short)continue;
     const x=d.lift.x+side*2;
     rod(frame,navy,x,12.8,-51.5,.29,25.6);
     rod(frame,yellow,x,26.83,-51.5,.068,3.3);
@@ -52,19 +53,19 @@ function flume(root,d){
       box(frame,i%2?yellow:cream,x,1+i*4.3,-51.5,.77,.32,.77,.1);
     }
   }
-  for(let i=0;i<6;i++){
+  if(!d.land&&!d.short)for(let i=0;i<6;i++){
     const p=d.path(i*.05);
     if(p.y>1)box(frame,blue,p.x,p.y-.96,p.z,3.95,.39,.34,.12);
   }
   const beam=d.track.slice(139,166).map(p=>[p.x,p.y-.13,p.z]);
-  tube(frame,navy,beam,.16);
-  tube(frame,yellow,beam.map(([x,y,z])=>[x,y+.08,z]),.104);
-  for(let i=68;i<=200;i+=8){
+  if(!d.short)tube(frame,navy,beam,.16);
+  if(!d.short)tube(frame,yellow,beam.map(([x,y,z])=>[x,y+.08,z]),.104);
+  if(!d.land&&!d.short)for(let i=68;i<=200;i+=8){
     if(i>140&&i<164)continue;
     const p=d.track[i];
     rod(frame,navy,p.x,(p.y-.33)/2,p.z,.37,p.y-.33);
   }
-  box(frame,blue,d.lift.x,25,-53,4.56,.65,.44,.18);
+  if(!d.land&&!d.short)box(frame,blue,d.lift.x,25,-53,4.56,.65,.44,.18);
   bake(frame);
   const foam=Array.from({length:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
   const spray=Array.from({length:24},()=>ball(wet,0xbfffff,0,0,0,.065));
@@ -73,7 +74,7 @@ function flume(root,d){
     if(!wet.visible)return;
     foam.forEach((m,i)=>{
       const u=(i*.127+t*.66)%1,p=d.path(u);
-      m.visible=u<d.gapStart||u>d.gapEnd;
+      m.visible=d.short||u<d.gapStart||u>d.gapEnd;
       const x=Math.sin(i*13)*.94;
       m.position.set(p.x+x*Math.cos(p.face),p.y+.074+x*.26*p.bank,p.z-x*Math.sin(p.face));
       m.rotation.set(0,p.face,0);
@@ -141,7 +142,7 @@ function bridge(root,d){
 }
 
 // Chunky recessed rocker with a hinged, ribbed lens and illuminated I/O marks.
-function rocker(parent,point,back){
+export function rocker(parent,point,back){
   const housing=group(parent,point.x,0,point.z);
   housing.rotation.y=back?Math.PI:0;
   box(housing,navy,0,.15,0,2.02,.3,1.23,.13);
@@ -160,8 +161,10 @@ function rocker(parent,point,back){
   let value=0;
   return (enabled,on,dt)=>{
     value+=((on?1:0)-value)*(1-Math.exp(-16*dt));
-    lever.rotation.x=.29-.58*value;
-    lens.color.set(on?0x00d682:enabled?0xff3a18:0xd51f30);
+    const rejected=point.reject?Math.sin(Math.PI*point.reject/.46):0;
+    lever.rotation.x=.29-.58*value-.42*rejected;
+    housing.rotation.z=.06*rejected*Math.sin((point.reject||0)*55);
+    lens.color.set(rejected?yellow:on?0x00d682:enabled?0xff3a18:0xd51f30);
     lens.emissive.copy(lens.color).multiplyScalar(enabled?.38:.06);
   };
 }
@@ -213,26 +216,7 @@ export function slideParkView(scene,d,p,blocksCamera){
   box(arm,navy,-1.1,0,0,1,1,.9,.14);
   const line=box(arm,navy,3,0,0,.078,1,.078);
   const hook=box(arm,coral,3,0,0,.73,.28,.56,.085);
-  const cell=group(root);
-  rod(cell,yellow,0,0,0,.32,.86);
-  for(const y of [-.43,.43])rod(cell,navy,0,y,0,.335,.105);
-  rod(cell,lime,0,.53,0,.16,.1);
-  for(const a of [0,Math.PI/2,Math.PI,-Math.PI/2]){
-    const side=group(cell,.322*Math.sin(a),0,.322*Math.cos(a));side.rotation.y=a;
-    for(const s of [-1,1])box(side,navy,0,s*.098,0,.102,.265,.035).rotation.z=-.52;
-    box(side,navy,0,0,0,.196,.07,.032);
-  }
-  const plug=group(root);
-  box(plug,coral,0,0,0,.58,.48,.47,.08);
-  for(const x of [-.14,.14])rod(plug,cream,x,.32,0,.05,.22);
-  const lamps=[d.bank,d.outlet].map((b,i)=>{
-    box(g,navy,b.x,.59,b.z,1.54,1.18,1.32,.16);
-    box(g,i?yellow:cream,b.x,.7,b.z,1.56,.79,1.36,.11);
-    rod(g,navy,b.x,1.22,b.z,.42,.13);
-    const light=group(root,b.x,.72,b.z);
-    for(const side of [-1,1])ring(light,lime,0,0,side*.695,.27,.063);
-    return light;
-  });
+  const supplies=supplyView(root,g,d,scene,p);
   const steps=[d.stair,d.lift].map(b=>{
     const obj=group(root,b.x,0,b.z);
     box(obj,blue,0,-1.38,0,b.w,2.74,b.d,.13);
@@ -263,9 +247,8 @@ export function slideParkView(scene,d,p,blocksCamera){
   });
   bake(g);
   const pumpSwitch=rocker(root,d.power,false),gateSwitch=rocker(root,d.gate,true);
-  const fence=bridge(root,d),cable=wire(root,d),water=flume(root,d);
-  const left=scene.getObjectByName('LeftElbow'),right=scene.getObjectByName('RightElbow');
-  const other=new T.Vector3(),hand=new T.Vector3(),arrow=group(root);
+  const fence=bridge(root,d),water=flume(root,d);
+  const arrow=group(root);
   rod(arrow,yellow,0,0,0,.01,.58,.43).rotation.x=Math.PI;
   rod(arrow,yellow,0,.42,0,.21,.28);
   bake(arrow);
@@ -298,6 +281,40 @@ export function slideParkView(scene,d,p,blocksCamera){
     arm.rotation.y=(1-a)*1.2;
     const length=1+a*3.06*(1-d.winch);
     line.scale.y=length;line.position.y=-length/2;hook.position.y=-length;
+    supplies(a,arm,length);
+    steps[0].position.y=d.stair.h;steps[1].position.y=d.lift.h;
+    const target=d.objective(p)[1];
+    arrow.visible=!!target;
+    if(target)arrow.position.set(target.x,2.52+(target.y??target.h)+(target===d.gate||target===d.power?.7:0)+.17*Math.sin(t*4),target.z);
+    fence(camera,p,s.elapsed);water(t);
+  };
+}
+
+export function supplyView(root,g,d,scene,p){
+  const cable=wire(root,d);
+  const left=scene.getObjectByName('LeftElbow'),right=scene.getObjectByName('RightElbow');
+  const other=new T.Vector3(),hand=new T.Vector3();
+  const cell=group(root);
+  rod(cell,yellow,0,0,0,.32,.86);
+  for(const y of [-.43,.43])rod(cell,navy,0,y,0,.335,.105);
+  rod(cell,lime,0,.53,0,.16,.1);
+  for(const a of [0,Math.PI/2,Math.PI,-Math.PI/2]){
+    const side=group(cell,.322*Math.sin(a),0,.322*Math.cos(a));side.rotation.y=a;
+    for(const s of [-1,1])box(side,navy,0,s*.098,0,.102,.265,.035).rotation.z=-.52;
+    box(side,navy,0,0,0,.196,.07,.032);
+  }
+  const plug=group(root);
+  box(plug,coral,0,0,0,.58,.48,.47,.08);
+  for(const x of [-.14,.14])rod(plug,cream,x,.32,0,.05,.22);
+  const lamps=[d.bank,d.outlet].map((b,i)=>{
+    box(g,navy,b.x,.59,b.z,1.54,1.18,1.32,.16);
+    box(g,i?yellow:cream,b.x,.7,b.z,1.56,.79,1.36,.11);
+    rod(g,navy,b.x,1.22,b.z,.42,.13);
+    const light=group(root,b.x,.72,b.z);
+    for(const side of [-1,1])ring(light,lime,0,0,side*.695,.27,.063);
+    return light;
+  });
+  return (a=1,arm,length)=>{
     const tr=d.transfer,place=tr?.kind==='place';
     const u=tr?tr.u*tr.u*(3-2*tr.u):0;
     const held=tr?(tr.kind==='grab'?u:1-u):Number(d.carrying==='battery');
@@ -324,10 +341,6 @@ export function slideParkView(scene,d,p,blocksCamera){
     if(d.carrying==='plug')plug.position.copy(hand);
     plug.scale.setScalar(d.carrying==='plug'?.78:1);
     lamps[0].visible=d.installed&&!place;lamps[1].visible=d.connected;
-    steps[0].position.y=d.stair.h;steps[1].position.y=d.lift.h;
-    const target=d.objective(p)[1];
-    arrow.visible=!!target;
-    if(target)arrow.position.set(target.x,2.52+(target.y??target.h)+(target===d.gate||target===d.power?.7:0)+.17*Math.sin(t*4),target.z);
-    fence(camera,p,s.elapsed);cable(plug);water(t);
+    cable(plug);
   };
 }

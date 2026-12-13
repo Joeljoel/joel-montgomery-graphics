@@ -173,6 +173,15 @@ export function animateRobot(rig){
       pivot.rotation.set(2.87*barrel,roll,.24*barrel);
       pivot.scale.set(1-.13*barrel,1+.18*barrel,1-.13*barrel);
     }
+    if(swim&&s.plunge.rollTime!=null&&s.plunge.age<.36){
+      const u=s.plunge.age/.36,t=s.plunge.rollTime;
+      const initial=tau*(1.4*t+4.1*Math.max(0,t-.1));
+      const end=tau*(Math.ceil(initial/tau)+1);
+      pivot.rotation.set(mix(2.87,diveAngle,smooth(u)),mix(initial,end,u*(2-u)),.24*(1-u));
+    }
+    const waterKick=blend('waterKick',s.waterJet?Math.sin(Math.PI*Math.sqrt(s.waterJet)):0,42);
+    pivot.rotation.x+=.81*waterKick;
+    pivot.scale.z*=1+.22*waterKick;
     pivot.position.y=.65+bounce+.155*diveCurl+.09*burst+float*.045*Math.sin(time*5.4)+.12*curl+.035*wall-.048*catchPose;
     // Rotate the upper body about the waist so the planted boot stays put.
     body.position.set(.007*pass,.435-.65-.18*squat-.22*slide-.085*surf+bob+.012*breath-.035*catchPose,0);

@@ -1,6 +1,6 @@
 'use strict';
 // Coordinates are shared by the simulation, objective compass and scenery.
-function createSlidePark(){
+function createSlidePark(customPath){
   const point=(x,z,y=0)=>({x:70+x,z,y});
   const deck={x:70,z:-34,w:32,d:80,h:0};
   const lift={x:80.6,z:-51.5,w:3.6,d:3,h:0,thickness:2.6};
@@ -39,6 +39,9 @@ function createSlidePark(){
       park.ascent=.001;p.vx=p.vz=0;sound('boost');return;
     }
     if(p.y>1.75||park.carrying||park.ride||park.launch)return;
+    if(!park.connected&&near(p,power)<2.35&&!power.reject){
+      power.reject=.46;park.missing=2;sound('rail');
+    }
     if(park.connected&&!park.powered&&near(p,power)<2.35){
       park.powered=true;sound('boost');
     }
@@ -62,6 +65,173 @@ function createSlidePark(){
       }
     });
   };
+  attachSupply(park);
+  // Arc length on the deck, with a rounded crest, half circle and launch lip.
+  const straight=29,turn=3.6*Math.PI,length=straight*2+turn;
+  park.gapStart=.70;park.gapEnd=.82;
+  park.path=u=>{
+    const s=u*length;
+    if(s<straight){
+      const t=s/straight;
+      return {...point(10.6,-50+s,height-(height-3.2)*t*t*(3-2*t)),face:0,bank:0};
+    }
+    if(s<straight+turn){
+      const a=(s-straight)/3.6;
+      return {...point(7+3.6*Math.cos(a),-21+3.6*Math.sin(a),3.2),face:-a,bank:Math.sin(a)};
+    }
+    const t=(s-straight-turn)/straight;
+    return {...point(3.4,-21-straight*t,3.2-2.2*t+2.55*Math.max(0,(t-.74)/.26)**3),face:-Math.PI,bank:0};
+  };
+  if(customPath)park.path=customPath;
+  park.track=Array.from({length:201},(_,i)=>park.path(i/200));
+  function lane(u,offset,up){
+    const {x,y,z,face,bank}=park.path(u);
+    return {x:x-offset*Math.cos(face),y:y+up-offset*.26*bank,z:z+offset*Math.sin(face),face};
+  }
+  park.coins=[];
+  for(const [start,side] of [[.08,-1],[.27,1],[.51,-1],[.9,1]]){
+    for(let i=0;i<3;i++){
+      const u=start+i*.029;
+      park.coins.push({...lane(u,side*1.17,.86),u,side});
+    }
+  }
+  park.coins.push({...lane(.76,0,3.06),u:.76,high:true});
+  park.jumpGap=()=>{
+    if(park.ride<(customPath?.64:.585)||park.ride>=.77||park.hop)return;
+    // Buffer an early press up to the lip, keeping the apex over the token.
+    if(customPath&&park.ride<.686){park.queuedHop=true;return}
+    park.hop=.001;sound('jump');
+  };
+  function rideStep(p,dt,steer){
+    const u=Math.min(1,park.ride);
+    const gap=u>=park.gapStart&&u<=park.gapEnd;
+    if(u<.6)park.queuedHop=false;
+    if(park.queuedHop&&u>=.686){park.queuedHop=false;park.jumpGap()}
+    if(park.hop){
+      park.hop=Math.min(1,park.hop+dt/(customPath?.86:.73));
+      if(park.hop===1)park.hop=0;
+    }
+    const rise=9.8*park.hop*(1-park.hop);
+    const rail=gap&&!park.hop;
+    if(rail&&!park.onRail)sound('rail');
+    park.onRail=rail;
+    const centering=Math.min(1,Math.max(0,Math.abs(u-.76)-.06)*17);
+    park.lean+=(steer*centering-park.lean)*(1-Math.exp(-12*dt));
+    Object.assign(p,lane(u,park.lean*1.16,rise));
+    for(const coin of park.coins){
+      if(!coin.taken&&Math.abs(coin.u-u)<.014&&
+        (coin.high?rise>1.48:coin.side*park.lean>.45)){
+        coin.taken=true;coin.flash=.27;park.count++;sound('coin');
+      }
+    }
+    park.ride+=dt*(customPath?.052+.06*Math.min(1,u/.38):.086+.121*Math.min(1,u/.38));
+    if(u===1){
+      park.ride=park.lean=park.hop=0;park.launch=1;p.face=Math.PI;
+      p.vx=0;p.vz=-10.6;return 'launch';
+    }
+    return 'slide';
+  }
+  park.rideStep=rideStep;
+  park.advance=(p,dt,steer=0)=>{
+    for(const c of park.coins)if(c.flash)c.flash=Math.max(0,c.flash-dt);
+    park.updateSupply(p,dt);
+    power.reject=Math.max(0,(power.reject||0)-dt);park.missing=Math.max(0,(park.missing||0)-dt);
+    park.notice=Math.max(0,park.notice-dt);
+    for(let i=0;i<2;i++)if(park.pressed[i])park.progress[i]=Math.min(1,park.progress[i]+dt*.92);
+    if(park.progress[0]===1)park.winch=Math.min(1,park.winch+dt*1.5);
+    const dockHeight=2.5*park.progress[1];
+    stair.h=dockHeight/2;
+    buttons.forEach((b,i)=>{b.h=.48-.28*Math.min(1,park.progress[i]*8)});
+    const aboard=park.aboard(p);
+    if(park.ascent){
+      park.ascent=Math.min(1,park.ascent+dt/1.28);
+      const t=park.ascent;
+      lift.h=2.5+(height-2.5)*t*t*(2.55-1.55*t);
+      if(aboard)p.y=lift.h;
+      if(t===1){
+        lift.h=height;park.ascent=park.away=0;
+        if(aboard)return 'brake';
+      }
+    }else if(lift.h===height||park.lowering){
+      park.away=aboard?0:park.away+dt;
+      if(park.away>2)park.lowering=true;
+      if(park.lowering){
+        lift.h=Math.max(dockHeight,lift.h-dt*9);
+        if(aboard)p.y=lift.h;
+        if(lift.h===dockHeight)park.lowering=false;
+      }
+    }else lift.h=dockHeight;
+    if(park.ride)return rideStep(p,dt,steer);
+  };
+  const bases=[bank,outlet,{x:59,z:-7},gate,power];
+  park.constrain=(p,oldZ,dt)=>{
+    if(park.launch)return;
+    p.x=Math.max(54.5,Math.min(85.5,p.x));p.z=Math.max(-73.5,Math.min(5.5,p.z));
+    if(!park.opened||Math.abs(p.x-gateX)>1.58){
+      if(oldZ>fence)p.z=Math.max(fence+.53,p.z);
+      else p.z=Math.min(fence-.53,p.z);
+    }
+    for(const b of posts){
+      const dx=p.x-b.x,dz=p.z-b.z,d=Math.hypot(dx,dz);
+      if(d<b.r+.34&&d>0){p.x=b.x+dx*(b.r+.34)/d;p.z=b.z+dz*(b.r+.34)/d}
+    }
+    // Give each machine a solid base. The delivery radius extends past it.
+    for(const b of bases){
+      const dx=p.x-b.x,dz=p.z-b.z,dist=Math.hypot(dx,dz);
+      const rocker=b===gate||b===power;
+      const radius=rocker?.97:1.06;
+      if(dist<radius&&dist>.00001&&p.y<(rocker?2.42:1.25)){
+        p.x=b.x+dx*radius/dist;p.z=b.z+dz*radius/dist;
+      }
+    }
+    // Keep the service aisle alongside the tower open.
+    if(p.z< -15.3&&p.z> -49.8){
+      let closest,dist=2;
+      for(const b of park.track){
+        const r=near(p,b);
+        if(r<dist){dist=r;closest=b}
+      }
+      if(closest&&p.y<closest.y+1.2&&dist>.001&&!(p.y>=height-.3&&p.z< -45)){
+        p.x=closest.x+2*(p.x-closest.x)/dist;
+        p.z=closest.z+2*(p.z-closest.z)/dist;
+      }
+    }
+    park.limitCable(p,dt);
+    if(!park.carrying&&park.ready()&&Math.abs(p.x-mouth.x)<1.83&&p.z> -49.96&&p.z< -45.5&&
+       p.y>=height-.3&&p.y<=height+.35&&p.vy<0){
+      park.ride=.001;park.hop=park.lean=0;sound('skim');return true;
+    }
+  };
+  park.objective=p=>{
+    if(park.missing)return ['Connect the power cable first',outlet];
+    if(park.ascent)return ['Thrust lift · Going up!',null];
+    if(park.ride)return [park.ride>.56&&park.ride<park.gapEnd?
+      'Jump for the high coin or ride the rail':'Lean left or right for coins',null];
+    if(park.launch)return ['Ride the wave',null];
+    if(park.opened)return ['Slide online · Gate unlocked',null];
+    if(park.across)return ['Spin · Open the return gate',gate];
+    if(!park.pressed[0])return ['Jump + Ctrl · Slam the red switch',buttons[0]];
+    if(park.progress[0]<1)return ['Lowering battery…',battery];
+    if(park.transfer)return [park.transfer.kind==='place'?'Installing · E to take cable':park.transfer.kind==='grab'?'Picking up…':'Setting down…',null];
+    if(!park.installed)return park.carrying?[near(p,bank)<2.6?'E · Install battery':'Carry battery to bank · E to drop',bank]:['E · Pick up battery',battery];
+    if(!park.connected)return park.carrying==='plug'?
+      [park.notice?'Too short · Route behind the pumps':park.taut&&near(p,outlet)>=1.85?'Cable taut · E to reel in':(near(p,outlet)<1.85?'E · Plug in':'E · Reel in')+' · '+Math.max(0,park.slack).toFixed(1)+' m spare',outlet]:
+      [near(p,bank)<2.75?'E · Take cable':'Return to power bank for cable',bank];
+    if(!park.powered)return ['Spin · Switch on the slide',power];
+    if(!park.pressed[1])return ['Jump + Ctrl · Slam the lift switch',buttons[1]];
+    if(p.y>height-1)return ['Jump into the slide',mouth];
+    if(park.lowering||lift.h>=height)return ['Lift returning',stair];
+    if(park.aboard(p))return ['Spin to fire the thrusters',null];
+    return near(p,stair)>2.1?['Follow the right aisle to the lift',stair]:['Jump onto the lift',entrance];
+  };
+  return park;
+}
+
+// Shared by the repair practice area and the park entrance.
+function attachSupply(park){
+  const {bank,battery,outlet,cableLength}=park;
+  const posts=park.cablePosts||park.posts;
+  const near=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   function coil(p){
     park.slack=cableLength;park.taut=false;
     park.rope=Array.from({length:41},(_,i)=>{
@@ -130,7 +300,7 @@ function createSlidePark(){
     park.transfer={kind,u:0,duration:kind==='place'?.42:.34,approach:distance};
   }
   park.interact=p=>{
-    if(park.ride||park.ascent||park.launch||p.y>.65)return;
+    if(park.ride||park.ascent||park.launch||Math.abs(p.y)>.65||park.wing?.ride)return;
     if(park.transfer){
       if(park.transfer.kind==='place')park.queuePlug=true;
       return;
@@ -146,81 +316,20 @@ function createSlidePark(){
     if(park.carrying==='plug'){
       if(near(p,outlet)<1.85){
         if(!park.reaches){
-          park.notice=1.6;return;
+          park.notice=1.6;park.message='Cable snagged · Try a shorter route';return;
         }
         park.connected=true;sound('heart');
       }else{park.rope=[];sound('rail')}
       park.carrying=null;return;
     }
-    if(!park.installed&&park.progress[0]===1&&near(p,battery)<1.96){
+    if(!park.installed&&(park.land||park.progress[0]===1)&&near(p,battery)<1.96){
       park.carrying='battery';transfer(p,'grab',battery);
     }else if(park.installed&&!park.connected&&near(p,bank)<2.75){
       park.carrying='plug';coil(p);sound('coin');
     }
   };
-  // Arc length on the deck, with a rounded crest, half circle and launch lip.
-  const straight=29,turn=3.6*Math.PI,length=straight*2+turn;
-  park.gapStart=.70;park.gapEnd=.82;
-  park.path=u=>{
-    const s=u*length;
-    if(s<straight){
-      const t=s/straight;
-      return {...point(10.6,-50+s,height-(height-3.2)*t*t*(3-2*t)),face:0,bank:0};
-    }
-    if(s<straight+turn){
-      const a=(s-straight)/3.6;
-      return {...point(7+3.6*Math.cos(a),-21+3.6*Math.sin(a),3.2),face:-a,bank:Math.sin(a)};
-    }
-    const t=(s-straight-turn)/straight;
-    return {...point(3.4,-21-straight*t,3.2-2.2*t+2.55*Math.max(0,(t-.74)/.26)**3),face:-Math.PI,bank:0};
-  };
-  park.track=Array.from({length:201},(_,i)=>park.path(i/200));
-  function lane(u,offset,up){
-    const {x,y,z,face,bank}=park.path(u);
-    return {x:x-offset*Math.cos(face),y:y+up-offset*.26*bank,z:z+offset*Math.sin(face),face};
-  }
-  park.coins=[];
-  for(const [start,side] of [[.08,-1],[.27,1],[.51,-1],[.9,1]]){
-    for(let i=0;i<3;i++){
-      const u=start+i*.029;
-      park.coins.push({...lane(u,side*1.17,.86),u,side});
-    }
-  }
-  park.coins.push({...lane(.76,0,3.06),u:.76,high:true});
-  park.jumpGap=()=>{
-    if(park.ride>=.585&&park.ride<.77&&!park.hop){
-      park.hop=.001;sound('jump');
-    }
-  };
-  function rideStep(p,dt,steer){
-    const u=Math.min(1,park.ride);
-    const gap=u>=park.gapStart&&u<=park.gapEnd;
-    if(park.hop){
-      park.hop=Math.min(1,park.hop+dt/.93);
-      if(park.hop===1)park.hop=0;
-    }
-    const rise=9.8*park.hop*(1-park.hop);
-    const rail=gap&&!park.hop;
-    if(rail&&!park.onRail)sound('rail');
-    park.onRail=rail;
-    const centering=Math.min(1,Math.max(0,Math.abs(u-.76)-.06)*17);
-    park.lean+=(steer*centering-park.lean)*(1-Math.exp(-12*dt));
-    Object.assign(p,lane(u,park.lean*1.16,rise));
-    for(const coin of park.coins){
-      if(!coin.taken&&Math.abs(coin.u-u)<.014&&
-        (coin.high?rise>1.48:coin.side*park.lean>.45)){
-        coin.taken=true;coin.flash=.27;park.count++;sound('coin');
-      }
-    }
-    park.ride+=dt*(.086+.121*Math.min(1,u/.38));
-    if(u===1){
-      park.ride=park.lean=park.hop=0;park.launch=1;p.face=Math.PI;
-      p.vx=0;p.vz=-10.6;return 'launch';
-    }
-    return 'slide';
-  }
-  park.advance=(p,dt,steer=0)=>{
-    for(const c of park.coins)if(c.flash)c.flash=Math.max(0,c.flash-dt);
+
+  park.updateSupply=(p,dt)=>{
     if(park.transfer){
       const tr=park.transfer;
       if(tr.approach>0){
@@ -234,97 +343,13 @@ function createSlidePark(){
         if(park.queuePlug){park.queuePlug=false;park.interact(p)}
       }
     }
-    park.notice=Math.max(0,park.notice-dt);
-    for(let i=0;i<2;i++)if(park.pressed[i])park.progress[i]=Math.min(1,park.progress[i]+dt*.92);
-    if(park.progress[0]===1)park.winch=Math.min(1,park.winch+dt*1.5);
-    const dockHeight=2.5*park.progress[1];
-    stair.h=dockHeight/2;
-    buttons.forEach((b,i)=>{b.h=.48-.28*Math.min(1,park.progress[i]*8)});
     if(park.connected)solveCable(outlet,dt);
-    const aboard=park.aboard(p);
-    if(park.ascent){
-      park.ascent=Math.min(1,park.ascent+dt/1.28);
-      const t=park.ascent;
-      lift.h=2.5+(height-2.5)*t*t*(2.55-1.55*t);
-      if(aboard)p.y=lift.h;
-      if(t===1){
-        lift.h=height;park.ascent=park.away=0;
-        if(aboard)return 'brake';
-      }
-    }else if(lift.h===height||park.lowering){
-      park.away=aboard?0:park.away+dt;
-      if(park.away>2)park.lowering=true;
-      if(park.lowering){
-        lift.h=Math.max(dockHeight,lift.h-dt*9);
-        if(aboard)p.y=lift.h;
-        if(lift.h===dockHeight)park.lowering=false;
-      }
-    }else lift.h=dockHeight;
-    if(park.ride)return rideStep(p,dt,steer);
   };
-  const bases=[bank,outlet,{x:59,z:-7},gate,power];
-  park.constrain=(p,oldZ,dt)=>{
-    if(park.launch)return;
-    p.x=Math.max(54.5,Math.min(85.5,p.x));p.z=Math.max(-73.5,Math.min(5.5,p.z));
-    if(!park.opened||Math.abs(p.x-gateX)>1.58){
-      if(oldZ>fence)p.z=Math.max(fence+.53,p.z);
-      else p.z=Math.min(fence-.53,p.z);
-    }
-    for(const b of posts){
-      const dx=p.x-b.x,dz=p.z-b.z,d=Math.hypot(dx,dz);
-      if(d<b.r+.34&&d>0){p.x=b.x+dx*(b.r+.34)/d;p.z=b.z+dz*(b.r+.34)/d}
-    }
-    // Give each machine a solid base. The delivery radius extends past it.
-    for(const b of bases){
-      const dx=p.x-b.x,dz=p.z-b.z,dist=Math.hypot(dx,dz);
-      const rocker=b===gate||b===power;
-      const radius=rocker?.97:1.06;
-      if(dist<radius&&dist>.00001&&p.y<(rocker?2.42:1.25)){
-        p.x=b.x+dx*radius/dist;p.z=b.z+dz*radius/dist;
-      }
-    }
-    // Keep the service aisle alongside the tower open.
-    if(p.z< -15.3&&p.z> -49.8){
-      let closest,dist=2;
-      for(const b of park.track){
-        const r=near(p,b);
-        if(r<dist){dist=r;closest=b}
-      }
-      if(closest&&p.y<closest.y+1.2&&dist>.001&&!(p.y>=height-.3&&p.z< -45)){
-        p.x=closest.x+2*(p.x-closest.x)/dist;
-        p.z=closest.z+2*(p.z-closest.z)/dist;
-      }
-    }
+  park.limitCable=(p,dt)=>{
     if(park.carrying==='plug'){
       const hand={x:p.x,y:p.y+.8,z:p.z};
       solveCable(hand,dt);
       p.x=hand.x;p.z=hand.z;
     }
-    if(!park.carrying&&park.ready()&&Math.abs(p.x-mouth.x)<1.83&&p.z> -49.96&&p.z< -45.5&&
-       p.y>=height-.3&&p.y<=height+.35&&p.vy<0){
-      park.ride=.001;park.hop=park.lean=0;sound('skim');return true;
-    }
   };
-  park.objective=p=>{
-    if(park.ascent)return ['Thrust lift · Going up!',null];
-    if(park.ride)return [park.ride>.56&&park.ride<park.gapEnd?
-      'Jump for the high coin or ride the rail':'Lean left or right for coins',null];
-    if(park.launch)return ['Ride the wave',null];
-    if(park.opened)return ['Slide online · Gate unlocked',null];
-    if(park.across)return ['Spin · Open the return gate',gate];
-    if(!park.pressed[0])return ['Jump + Ctrl · Slam the red switch',buttons[0]];
-    if(park.progress[0]<1)return ['Lowering battery…',battery];
-    if(park.transfer)return [park.transfer.kind==='place'?'Installing · E to take cable':park.transfer.kind==='grab'?'Picking up…':'Setting down…',null];
-    if(!park.installed)return park.carrying?[near(p,bank)<2.6?'E · Install battery':'Carry battery to bank · E to drop',bank]:['E · Pick up battery',battery];
-    if(!park.connected)return park.carrying==='plug'?
-      [park.notice?'Too short · Route behind the pumps':park.taut&&near(p,outlet)>=1.85?'Cable taut · E to reel in':(near(p,outlet)<1.85?'E · Plug in':'E · Reel in')+' · '+Math.max(0,park.slack).toFixed(1)+' m spare',outlet]:
-      [near(p,bank)<2.75?'E · Take cable':'Return to power bank for cable',bank];
-    if(!park.powered)return ['Spin · Switch on the slide',power];
-    if(!park.pressed[1])return ['Jump + Ctrl · Slam the lift switch',buttons[1]];
-    if(p.y>height-1)return ['Jump into the slide',mouth];
-    if(park.lowering||lift.h>=height)return ['Lift returning',stair];
-    if(park.aboard(p))return ['Spin to fire the thrusters',null];
-    return near(p,stair)>2.1?['Follow the right aisle to the lift',stair]:['Jump onto the lift',entrance];
-  };
-  return park;
 }

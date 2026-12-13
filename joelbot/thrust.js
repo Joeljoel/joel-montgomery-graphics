@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.7.0';
+import {group,part} from './models.js?v=0.10.0';
 
 function flame(){
   // Rounded ignition cap, narrow neck, then a tapered stream with a blue tip.
@@ -41,7 +41,9 @@ export function propulsion(scene){
     const pulse=t=>t<0||t>1?0:Math.sin(Math.PI*Math.sqrt(t));
     const mega=s.mega&&s.flight==='rebound';
     let power=0,angle=0,feet=false;
-    if(s.plunge?.lift){
+    if(s.waterJet){
+      power=1.94*pulse(1-s.waterJet);angle=Math.PI/2;
+    }else if(s.plunge?.lift){
       power=1.52*pulse(s.plunge.liftAge/.31);feet=true;
     }else if(s.flight==='dive'){
       power=1.21*pulse((s.diveTime-s.hangDuration+.055)/.245);angle=Math.PI;feet=s.corkscrew;

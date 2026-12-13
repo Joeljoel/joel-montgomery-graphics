@@ -1,6 +1,6 @@
 import {poolLight} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,ball,ring,tube,rod,bake} from './models.js?v=0.7.0';
+import {group,part,box,ball,ring,tube,rod,bake} from './models.js?v=0.10.0';
 
 const cream=0xfff9e6,red=0xff4135,teal=0x008eaf;
 const tileMaps=new Map();
@@ -163,7 +163,7 @@ function resort(scene){
   for(let i=0;i<24;i++){
     const x=Math.sin(i*2.4)*73,z=-53+Math.cos(i*2.4)*104,y=10+Math.sin(i*4)*7;
     if(z< -100&&Math.abs(x)<24)continue;
-    if(x>40&&z> -68&&z<25)continue;
+    if(x>40&&z> -68&&z<25||x< -40)continue;
     for(let j=-2;j<=2;j++)part(clouds,puff,0xffffff,x+j*3,y-.48*j*j,z).scale.set(5,3-.38*j*j,3.8);
   }
   const bank=bake(clouds);bank.castShadow=false;

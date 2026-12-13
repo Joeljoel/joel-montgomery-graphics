@@ -1,9 +1,9 @@
-import {propulsion} from './thrust.js?v=0.7.0';
-import {rideCourse,spinTrail} from './ride.js?v=0.7.0';
+import {propulsion} from './thrust.js?v=0.10.0';
+import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,contact,lagoon} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.7.0';
-import {park} from './park.js?v=0.7.0';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.10.0';
+import {park} from './park.js?v=0.10.0';
 
 function createToken(heart,special){
   const g=new T.Group(),c=heart?0xff2452:0xffb009;
@@ -140,25 +140,34 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride}){
     circles.forEach((m,i)=>{
       const o=i?ripples[i-1]:s.impact;
       m.visible=!!o;if(!o)return;
-      m.position.set(o.x,i?.046:o.y+.03,o.z);
+      m.position.set(o.x,i?(o.y||0)+.046:o.y+.03,o.z);
       m.scale.setScalar(.32+o.age*(i?2.45:s.hero?10:6));
       m.material.opacity=Math.max(0,1-o.age/(i?.8:.32));
     });
   };
 }
-function water(scene,pool){
+function water(scene,pool,loop){
   const water=new T.MeshPhysicalMaterial({
     color:0x79f1ff,roughness:.095,transmission:.81,thickness:.12,
     ior:1.18,side:T.DoubleSide
   });
-  const surface=part(scene,new T.PlaneGeometry(pool.w,pool.d,40,56),water,0,0,pool.z);
+  const geometry=new T.PlaneGeometry(pool.w,pool.d,loop?loop.length-1:40,loop?10:56);
+  if(loop){
+    const pos=geometry.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const q=loop[i%loop.length],r=Math.floor(i/loop.length)-5;
+      pos.setXYZ(i,q.x-pool.x-r*q.dz,pool.z-q.z-r*q.dx,0);
+    }
+    geometry.computeVertexNormals();
+  }
+  const surface=part(scene,geometry,water,pool.x||0,0,pool.z);
   surface.rotation.x=-Math.PI/2;surface.castShadow=false;
+  const distant=water.clone();distant.transmission=0;
   const pos=surface.geometry.attributes.position;
   return (s,cam)=>{
-    const close=cam.position.distanceToSquared(surface.position)<27**2;
-    if(close!==(water.transmission>0)){
-      water.transmission=close?.81:0;water.needsUpdate=true;
-    }
+    surface.position.y=pool.surface||0;
+    const close=loop?cam.position.x< -105&&cam.position.z> -15:cam.position.distanceToSquared(surface.position)<27**2;
+    surface.material=close?water:distant;
     if(!close)return;
     for(let i=0;i<pos.count;i++){
       const x=pos.getX(i),z=pos.getY(i);
@@ -167,7 +176,8 @@ function water(scene,pool){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {slideParkView} from './demo.js?v=0.7.0';
+import {landView} from './world.js?v=0.10.0';
+import {slideParkView} from './demo.js?v=0.10.0';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
@@ -175,7 +185,7 @@ export function createView(game){
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.06,235);
   scene.background=new T.Color(0x72cfff);
-  const air=new T.Fog(0x9ee4ff,16,100),submerged=new T.FogExp2(0x0884b0,.117);
+  const air=new T.Fog(0x9ee4ff,16,100),submerged=new T.Fog(0x0884b0,.2,15.2);
   const sky=part(scene,new T.SphereGeometry(180,32,16),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -214,26 +224,85 @@ export function createView(game){
   }
   const thrust=propulsion(scene);
   let diveBlend=0;
-  let repair;
+  let repair,world;
+  let rideCamera=null;
+  const lastRider=new T.Vector3();
+  const fromEye=new T.Vector3(),fromRotation=new T.Quaternion();
+  let zoomAge=1;
   function draw(s){
-    if(game.demo?.active&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
+    if(game.demo?.land&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
+    if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
 
-    const {cx,cy,cz,angle,cameraDistance:r}=s;
+    const {cx,cy,cz,angle}=s;
+    const arrival=game.demo?.arrival||0;
+    const reveal=Math.min(1,(4-arrival)*1.65,arrival*.95);
+    const r=s.cameraDistance+reveal*6;
+    air.far=game.demo?.land?164:100;
     // Dip the camera with the swimmer while keeping the user's orbit setting.
-    const diving=s.flight==='submerged'?smooth((-player.y-.55)/1.52):0;
+    const level=game.demo?.land?(game.demo.wing.riverZone(player.x,player.z)?game.demo.wing.river:game.demo.baths[player.z< -64?1:0]).surface:0;
+    const diving=s.flight==='submerged'?smooth((level-player.y-.55)/1.52):0;
     diveBlend+=(diving-diveBlend)*(1-Math.exp(-13*s.elapsed));
     const pitch=s.pitch+(Math.min(.055,s.pitch)-s.pitch)*diveBlend;
+    const riding=game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
+    if(riding!==rideCamera){
+      // Capture the live orbit, including the player's chosen zoom and yaw.
+      fromEye.copy(camera.position).sub(lastRider).applyQuaternion(camera.quaternion.clone().invert());
+      fromRotation.copy(camera.quaternion);
+      zoomAge=0;rideCamera=riding;
+    }
+    lastRider.copy(player);
     camera.position.set(cx+r*Math.sin(angle)*Math.cos(pitch),cy+r*Math.sin(pitch),cz+r*Math.cos(angle)*Math.cos(pitch));
-    camera.lookAt(cx,cy,cz);
+    if(riding){
+      // Move inside the safety tunnel and track its centreline, even at full lean.
+      const d=riding,u=d.ride,here=d.path(u);
+      const back=d.short?.043:d.land?.018:.052;
+      const past=d.path(Math.max(0,u-back)),lead=d.path(Math.min(1,u+.008));
+      const extra=Math.max(0,1-u/back)*3.5;
+      const rise=Math.max(0,player.y-here.y);
+      camera.position.set(past.x-extra*Math.sin(here.face),past.y+2.26+rise*.58,past.z-extra*Math.cos(here.face));
+      const portrait=camera.aspect<.8;
+      const aim=portrait?here:lead;
+      const follow=portrait?.66:.24;
+      camera.lookAt(aim.x+(player.x-here.x)*follow,aim.y+(portrait?.46:.78)+rise*.7,aim.z+(player.z-here.z)*follow);
+    }else{
+      if(game.demo?.land){
+        // Shorten the boom in front of raised decks and inside the bathing pools.
+        const aim=new T.Vector3(player.x,player.y+.88,player.z);
+        const eye=camera.position.clone();
+        for(let i=1;i<=24;i++){
+          const t=i/24,x=aim.x+(eye.x-aim.x)*t,z=aim.z+(eye.z-aim.z)*t,y=aim.y+(eye.y-aim.y)*t;
+          const blocked=game.demo.posts.some(b=>y<b.h&&Math.hypot(x-b.x,z-b.z)<b.r+.15);
+          const west=game.demo.wing;
+          const outside=west.riverZone(x,z)?west.nearest(x,z).dist>8.4:
+            x< -180?x< -233||z< -58:x< -100?z< -30||z>(x< -112?-5:-18.2):
+            z>7?Math.abs(x+80)>11.8||z>47:x> -60.5;
+          if(blocked||outside||game.demo.platforms.some(b=>!b.contains&&y<b.h+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
+            camera.position.lerpVectors(aim,eye,Math.max(.16,t-.06));break;
+          }
+        }
+      }
+      if(game.demo?.land&&camera.position.distanceToSquared(player)<20)camera.lookAt(player.x,player.y+.8,player.z);
+      else camera.lookAt(cx,cy,cz);
+    }
+    const duration=riding?.49:.36;
+    if(zoomAge<duration){
+      zoomAge+=Math.min(.05,s.elapsed);
+      const remaining=1-smooth(zoomAge/duration);
+      // Blend in camera space so an entry from the side or behind orbits
+      // around the robot instead of crossing through its head.
+      camera.position.sub(player).applyQuaternion(camera.quaternion.clone().invert()).lerp(fromEye,remaining);
+      camera.quaternion.slerp(fromRotation,remaining);
+      camera.position.applyQuaternion(camera.quaternion).add(player);
+    }
     const poseFrame=pose(player,s,smooth);
-    repair?.(s,camera);
+    repair?.(s,camera);world?.(s,camera);
     camera.translateZ(thrust(s,player));
     if(s.hitPulse){
       camera.translateY(.067*s.hitPulse*Math.cos(64*s.time));
       camera.translateZ(-.18*s.hitPulse);
     }
     sky.position.copy(camera.position);
-    const deep=s.flight==='submerged'&&camera.position.y<0;
+    const deep=s.flight==='submerged'&&camera.position.y<level;
     scene.fog=deep?submerged:air;sky.visible=!deep;
     scene.background.set(deep?0x0884b0:0x72cfff);
     daylight(player);tide.value=s.time;
@@ -245,7 +314,7 @@ export function createView(game){
     enemies.forEach((e,i)=>enemyShades[i](e.x,e.y,e.z,e.dead?null:e.home));
     let deck=null;
     for(const b of game.platforms){
-      if(b.broken)continue;
+      if(b.broken||b.contains&&!b.contains(player.x,player.z))continue;
       if((!deck||b.h>deck.h)&&b.h<=player.y&&Math.abs(player.x-b.x)<b.w/2&&Math.abs(player.z-b.z)<b.d/2)deck=b;
     }
     shade(player.x,player.y,player.z,deck);
@@ -253,5 +322,5 @@ export function createView(game){
     if(marker.visible)marker.position.set(player.x,deck.h+.031,player.z);
     renderer.render(scene,camera);
   }
-  return {resize,draw};
+  return {resize,draw,warmPool:true};
 }
