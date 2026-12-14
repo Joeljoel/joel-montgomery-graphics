@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
-import {flume,rocker,supplyView} from './demo.js?v=0.20.0-dev';
+import {flume,rocker,supplyView} from './demo.js?v=0.22.0-dev';
 
 const navy=0x103866,blue=0x117ddb,mint=0x10d8bf,cream=0xfff3d8,amber=0xffbd22,
   tomato=0xff5625,clay=0xc65931,red=0x9e3222,wood=0x632e22,iron=0x292f46;
@@ -423,7 +423,7 @@ export function landView(scene,d,p,blocksCamera,water){
     rod(root,navy,-73.75,7,z,.1,7.2).rotation.z=Math.PI/2;
     for(const x of [-77.35,-70.15])rod(root,amber,x,4,z,.16,6.3);
   }
-  const pools=d.baths.map(b=>water(root,b));
+  const bathPools=d.baths.map(b=>water(root,b,null,true));
   const mechanism=group(root);
   const turbine=group(mechanism,-87.8,9.7,-28);
   ring(turbine,navy,0,0,0,2,.18);
@@ -472,6 +472,7 @@ export function landView(scene,d,p,blocksCamera,water){
     });
     mechanism.visible=!blocksCamera({min:{x:-90.4,y:7,z:-28.6},max:{x:-85.5,y:12,z:-27.7}},camera.position);
     stream.visible=d.water;stream.scale.y=7.3-d.baths[0].surface+.06*Math.sin(t*8);
+    for(const update of bathPools)update(s,camera);
     updateWorks();updateSky();updateFlow();
     if(d.water)turbine.rotation.z+=s.elapsed*4;
     lamps.forEach((m,i)=>m.material=paint(d.power&&((i-t*9)%14+14)%14<10?0xeaff67:navy));
@@ -1447,6 +1448,7 @@ function aqueductView(root,d){
 function hillsideView(root,d,water){
   const e=d.entry,g=group(root),stone=0xd6a271,sand=0xf9d799,jade=0x008779;
   const pools=[e.dive,e.wave].map(b=>water(root,b));
+  pools.push(water(root,e.canopyPool,null,true));
   const shutters=[],lamps=[];
   for(const b of e.blocks){
     const {x,z,w,d:depth,h,base,kind}=b;
@@ -1479,6 +1481,12 @@ function hillsideView(root,d,water){
       for(const side of [-1,1])tube(g,amber,[[x+side*4,1,z+3],[x+side*4,1,z-5],[x+side*4,3,z-11]],.1);
       continue;
     }
+    if(kind==='deck'){
+      // Timber deck on posts standing in the pool.
+      box(g,wood,x,h-.2,z,w,.4,depth);
+      for(const sx of [-1,1])for(const sz of [-1,1])rod(g,0x7a5230,x+sx*(w/2-.3),(h+base)/2,z+sz*(depth/2-.3),.22,h-base);
+      continue;
+    }
     const hill=kind==='ridge';
     box(g,hill?stone:kind==='panel'?navy:kind==='roof'?jade:kind==='pool'?0x20adbd:0xd88d50,x,(h+base)/2-.08,z,w,h-base-.16,depth);
     box(g,hill?0x449655:kind==='panel'?amber:kind==='roof'?tomato:kind==='pool'?mint:sand,x,h-.08,z,w,.16,depth);
@@ -1504,6 +1512,7 @@ function hillsideView(root,d,water){
     box(frame,cream,0,2.25,0,5.8,1.55,.26);
     label(frame,text,0,2.25,.15,5.52,1.27,'#006864');
     bake(frame);
+    return frame;
   }
   sign(-75,0,221,'JUMP ↑');sign(-86,2,204,'SPIN • ATTACK');
   sign(-59,2,200,'JUMP TWICE',-Math.PI/2);
@@ -1567,29 +1576,37 @@ function hillsideView(root,d,water){
   for(const [x,y,z] of curve.slice(1,-1)){
     rod(g,navy,x,y/2,z,.4,y-1);rod(g,amber,x,y-2,z,.85,.52);
   }
+  // Gate 3 cues, Canopy Court shade and the one-way ledge.
+  sign(-15,0,70,'SUN WHEEL ←',-Math.PI/2);sign(-24,0,36,'BASIN PLAZA ↑',Math.PI);
+  sign(-53.5,22.6,-62.5,'CANOPY ↓ JUMP',-Math.PI/2);sign(-17,7.6,-60.5,'PLAZA ↑ DROP',Math.PI);
+  {
+    const b=e.courtDeck;
+    for(const sx of [-1,1])for(const sz of [-1,1])rod(g,cream,b.x+sx*(b.w/2-.5),b.h+2.1,b.z+sz*(b.d/2-.5),.14,4.2);
+    box(g,tomato,b.x,b.h+4.3,b.z,b.w+.6,.18,b.d+.6);
+  }
   // Gate 2 trail cues, staff gate and one-way flap.
   sign(-57,0,40,'FILTER WORKS ↑');sign(-57,0,22,'FILTER WORKS →');
   sign(-16,0,24,'FILTER WORKS ↑',-Math.PI/2);sign(e.trunk,0,-54.6,'FILTER WORKS ←');
-  sign(e.trunk,0,31,'STAFF EXIT ↓',Math.PI);
-  const staffMesh=group(root,e.trunk,0,e.staff.z);
-  for(let j=-5;j<=5;j++)box(staffMesh,j%2?amber:tomato,j*.89,4.36,0,.65,8.72,.8);
-  for(const y of [1,7.7])box(staffMesh,navy,0,y,0,10,.4,1);
-  for(const side of [-1,1])label(staffMesh,'STAFF EXIT',0,4.4,side*.52,7.4,1.4).rotation.y=side<0?Math.PI:0;
-  bake(staffMesh);
-  const flapMesh=group(root,e.flap.x,0,e.flap.z);
-  for(let j=-3;j<=3;j++)box(flapMesh,j%2?amber:tomato,0,4.2,j*1.12,.22,8.4,.95);
-  box(flapMesh,navy,0,8.6,0,.5,.4,8);
-  bake(flapMesh);
-  label(g,'STAFF EXIT ONLY',-47.03,20,80,7.2,1.4,'#bc5a05').rotation.y=-Math.PI/2;
-  label(g,'PLAZA ←',-40.97,20,80,7.2,1.4).rotation.y=Math.PI/2;
+  // The way back is the staff bridge, signed once it opens.
+  const exitSign=sign(-67,12,-52.5,'STAFF EXIT ↓',-Math.PI/2);
+  // Floor chevrons lead from the wave pool toward Gate 2 until Filter Works is done.
+  const chevrons=[];
+  for(let i=0;i<7;i++){
+    const t=i/6,x=-80+22*t,z=78-26*t,c=group(root,x,.06,z);
+    c.rotation.y=Math.atan2(22,-26);
+    for(const side of [-1,1])box(c,i%2?amber:tomato,side*1.15,0,-.8,3.4,.1,.8).rotation.y=side*.7;
+    bake(c);chevrons.push(c);
+  }
   bake(g);
   return (s,cam)=>{
-    staffMesh.position.y=9*e.staffT;staffMesh.visible=e.staffT<1;
+    exitSign.visible=d.staffOpen;
+    const guide=d.wing.returned&&!(d.fuse&&d.pressure);
+    chevrons.forEach((c,i)=>c.visible=guide&&Math.sin(s.time*5-i*.9)>-.3);
     for(const update of pools)update(s,cam);
     hub.material=paint(d.ready()?mint:amber);
     for(const [i,m] of shutters.entries()){
       m.position.y=9*e.open[i];m.visible=e.open[i]<1;
-      const state=[d.wing.returned,d.fuse&&d.pressure,d.skyDone,d.ready()][i]?2:e.open[i]>0?1:0;
+      const state=[d.wing.returned,d.fuse&&d.pressure,d.court,d.ready()][i]?2:e.open[i]>0?1:0;
       lamps[i].faces.forEach((face,j)=>face.visible=j===state);
       lamps[i].beacon.material=paint([navy,amber,mint][state]);
     }

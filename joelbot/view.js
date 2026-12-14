@@ -146,7 +146,7 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride}){
     });
   };
 }
-function water(scene,pool,loop){
+function water(scene,pool,loop,calm){
   const water=new T.MeshPhysicalMaterial({
     color:0x79f1ff,roughness:.095,transmission:.81,thickness:.12,
     ior:1.18,side:T.DoubleSide
@@ -165,6 +165,9 @@ function water(scene,pool,loop){
   const distant=water.clone();distant.transmission=0;
   const pos=surface.geometry.attributes.position;
   return (s,cam)=>{
+    // Calm pools keep their static surface; they only drop the costly transmission
+    // material when the camera is far away, like the other pools do.
+    if(calm){surface.material=cam.position.distanceToSquared(surface.position)<27**2?water:distant;return}
     surface.position.y=pool.surface||0;
     const close=loop?cam.position.x< -105&&cam.position.z> -15:cam.position.distanceToSquared(surface.position)<27**2;
     surface.material=close?water:distant;
@@ -176,8 +179,8 @@ function water(scene,pool,loop){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {landView} from './world.js?v=0.20.0-dev';
-import {slideParkView} from './demo.js?v=0.20.0-dev';
+import {landView} from './world.js?v=0.22.0-dev';
+import {slideParkView} from './demo.js?v=0.22.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
@@ -230,6 +233,8 @@ export function createView(game){
   const lastRider=new T.Vector3();
   const fromEye=new T.Vector3(),fromRotation=new T.Quaternion();
   let zoomAge=1;
+  // Fraction of the full camera boom in use while roaming a land, and where the aim was last frame.
+  let boom=1;const lastAim=new T.Vector3();
   function draw(s){
     if(game.demo?.land&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
     if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
@@ -270,6 +275,7 @@ export function createView(game){
         // Shorten the boom in front of raised decks and inside the bathing pools.
         const aim=new T.Vector3(player.x,player.y+.88,player.z);
         const eye=camera.position.clone();
+        const full=eye.clone();
         // The moving spokes extend above the boardwalk. Keep a reverse
         // view on the rider's side of the rim instead of clipping through it.
         const sun=game.demo.sun;
@@ -279,14 +285,22 @@ export function createView(game){
           eye.lerpVectors(aim,camera.position,Math.max(.12,hit-.86/Math.abs(eye.z-aim.z)));
           camera.position.copy(eye);
         }
-        for(let i=1;i<=24;i++){
-          const t=i/24,x=aim.x+(eye.x-aim.x)*t,z=aim.z+(eye.z-aim.z)*t,y=aim.y+(eye.y-aim.y)*t;
+        for(let i=1;i<=48;i++){
+          const t=i/48,x=aim.x+(eye.x-aim.x)*t,z=aim.z+(eye.z-aim.z)*t,y=aim.y+(eye.y-aim.y)*t;
           const blocked=game.demo.posts.some(b=>y<b.h&&Math.hypot(x-b.x,z-b.z)<b.r+.15);
           const outside=z< -18&&x> -60.5&&!game.demo.entry.inTrail({x,z});
           if(blocked||outside||game.demo.platforms.some(b=>!b.broken&&!b.contains&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
             camera.position.lerpVectors(aim,eye,Math.max(.16,t-.06));break;
           }
         }
+        // Shorten at once when something is in the way, but let the boom grow back
+        // gradually so a wall edge or rail cannot make the view pop in and out.
+        // A teleport (respawn, ride landing) starts from the full boom.
+        if(aim.distanceToSquared(lastAim)>9)boom=1;
+        lastAim.copy(aim);
+        const span=full.distanceTo(aim),target=span>.001?Math.min(1,camera.position.distanceTo(aim)/span):1;
+        boom=target<boom?target:boom+(target-boom)*(1-Math.exp(-Math.min(.05,s.elapsed)/.2));
+        camera.position.lerpVectors(aim,full,boom);
       }
       if(game.demo?.land&&camera.position.distanceToSquared(player)<20)camera.lookAt(player.x,player.y+.8,player.z);
       else camera.lookAt(cx,cy,cz);

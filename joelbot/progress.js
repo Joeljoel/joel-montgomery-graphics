@@ -3,7 +3,7 @@
 // Save solved mechanisms and safe decks, never a live ride, camera or physics frame.
 function parkProgress(d,stops,seen){
   const key='joelbot.splash.v1';
-  const flags=['installed','connected','power','water','fuse','pressure','combined','opened','visitedCanyon','sluice','catwalk','skyValve','staffOpen','canopy','downhill','skyDone','ferryFlow','liftFlow','pierOpen'];
+  const flags=['installed','connected','power','water','fuse','pressure','combined','opened','visitedCanyon','sluice','catwalk','skyValve','staffOpen','canopy','downhill','skyDone','ferryFlow','liftFlow','pierOpen','court'];
   const items=[...d.coins,...d.tokens];
   let current=stops[0],last='',elapsed=0,available=true;
   function snapshot(){
@@ -33,7 +33,7 @@ function parkProgress(d,stops,seen){
     if(restored.combined&&(stop.id==='summit'||restored.visitedCanyon))
       restored.canopy=restored.downhill=restored.skyDone=restored.ferryFlow=restored.liftFlow=true;
     if(restored.pierOpen&&!restored.liftFlow||restored.liftFlow&&!restored.ferryFlow||
-       restored.ferryFlow&&!restored.skyDone||restored.canopy&&!restored.combined||restored.downhill&&!restored.canopy||
+       restored.ferryFlow&&!restored.skyDone||restored.canopy&&!restored.combined||restored.court&&!restored.combined||restored.downhill&&!restored.canopy||
        restored.skyDone&&!restored.downhill||restored.connected&&!restored.installed||restored.power&&!restored.connected||
        restored.staffOpen&&!restored.water||restored.water&&!restored.power||restored.fuse&&state.circuit!==3||
        restored.combined&&!(restored.pressure&&restored.fuse)||

@@ -14,7 +14,7 @@ function walk(axis,to){
  const key=axis==='x'?(sign>0?'KeyD':'KeyA'):(sign>0?'KeyS':'KeyW');
  press(key);until(()=>(to-p[axis])*sign<.24);release(key);ticks(37)
 }
-const d=demo,e=d.entry;
+const d=demo,e=d.entry;let stepCount=0;const stepOrig=step;step=dt=>{stepCount++;return stepOrig(dt)};
 function from(x,z,y=0){keys.clear();reset('park');Object.assign(p,{x,z,y,vx:0,vz:0,vy:0});angle=targetAngle=0;airborne=false;ticks(2)}
 // Hold a direction with every movement trick for a while. Nothing may carry the player out of bounds.
 function thrash(keysDown,n=360){
@@ -51,7 +51,7 @@ assert.match(d.objective(p)[0],/Gate 1/);
 
 // 2. After Palm Plunge a fresh player walks straight to the relay court. No lift, no Central Basin.
 setup();
-assert(e.gates[1].broken&&!d.entry.staff.broken&&!e.flap.broken);
+assert(e.gates[1].broken&&!d.staffOpen);
 from(-57,70);
 walk('z',24);assert(e.inTrail(p)&&p.y===0);
 assert.match(d.objective(p)[0],/Follow the trail to Filter Works/);
@@ -64,7 +64,7 @@ assert.equal(d.parkSave.label,'Pump Deck');
 press('ShiftLeft');walk('x',-24);keys.clear();ticks(60);assert.equal(p.y,0);assert(e.inTrail(p));
 
 // 3. The lanes are walled in. Dash, jump and spin into every wall and the player never leaves.
-for(const [x,z,k] of [[-57,36,['KeyA']],[-57,36,['KeyD']],[-40,24,['KeyW']],[-40,24,['KeyS']],[-20,-10,['KeyA']],[-20,-10,['KeyD']],[-20,-30,['KeyW','KeyD']],[-20,50,['KeyA']],[-36,-52,['KeyW']],[-36,-52,['KeyS']]]){
+for(const [x,z,k] of [[-57,36,['KeyA']],[-57,36,['KeyD']],[-40,24,['KeyW']],[-40,24,['KeyS']],[-20,-10,['KeyA']],[-20,-10,['KeyD']],[-20,-30,['KeyW','KeyD']],[-20,26,['KeyS']],[-36,-52,['KeyW']],[-36,-52,['KeyS']]]){
   from(x,z,x===-36?2.57:0);thrash(k,240);
   assert(e.inTrail(p),JSON.stringify([x,z,k,p]));
 }
@@ -72,55 +72,47 @@ for(const [x,z,k] of [[-57,36,['KeyA']],[-57,36,['KeyD']],[-40,24,['KeyW']],[-40
 from(-56,-52,12);airborne=true;p.vy=9;press('KeyD');ticks(240);keys.clear();ticks(60);
 assert(e.inTrail(p)&&p.y>=0,JSON.stringify(p));
 
-// 4. The staff lane stays shut until both repairs, whichever repair comes last.
-setup();
-from(-20,27);press('KeyS');ticks(600);keys.clear();assert(p.z<32.3,'staff gate '+p.z);
-assert(!e.flap.broken);
+// 4. The staff bridge opens by itself once both repairs are done, whichever comes last.
 for(const order of ['fuse','pressure']){
   setup({fuse:order==='pressure',pressure:order==='fuse'});
-  assert(!d.entry.staff.broken&&e.open[2]===0,order);
-  from(-20,27);press('KeyS');ticks(400);keys.clear();assert(p.z<32.3,order+' still shut');
+  from(-70,-52,12);ticks(200);
+  assert(!d.staffOpen&&d.deployed===0&&e.open[2]===0,order);
   if(order==='fuse'){d.fuse=true;d.circuit=3}else d.pressure=true;
   d.works.finish();
-  assert(d.message.includes('staff exit'),d.message);
-  ticks(150);
-  assert(d.entry.staff.broken&&e.open[2]===1&&d.entry.open[1]===1,order);
-  d.wheelShot=d.notice=0;from(-20,27);
-  assert.match(d.objective(p)[0],/Staff exit/);
+  assert(d.message.includes('staff bridge'),d.message);
+  ticks(400);
+  assert(d.staffOpen&&d.deployed===1&&e.open[2]===1,order);
 }
 
-// 5. Gate 3's open state and the staff exit survive a reload and an old-style save.
+// 5. Gate 3's open state and the open bridge survive a reload and an old-style save.
 const first=reloaded().copy;
-assert(first.fuse&&first.pressure&&first.entry.staff.broken&&first.entry.open[2]===1&&first.entry.gates[2].broken);
+assert(first.fuse&&first.pressure&&first.staffOpen&&first.deployed===1&&first.entry.open[2]===1&&first.entry.gates[2].broken);
 localStorage.setItem('joelbot.splash.v1',JSON.stringify({stop:'wheel',flags:['installed','connected','power','water','fuse','pressure'],circuit:3,returned:true,seen:['splash','spray'],taken:[]}));
 const old=createLands();old.parkSave.load();
 assert.equal(old.parkSave.label,'Pump Deck');
-assert(old.entry.staff.broken&&old.entry.open[2]===1&&old.entry.gates[1].broken);
+assert(old.entry.open[2]===1&&old.entry.gates[1].broken&&!old.staffOpen);
 const early={x:0,z:0,y:0,vy:0};old.reset(early,true);assert(old.platforms.some(b=>old.aboard(early,b)));
+old.entry.tick({x:-70,y:12,z:-52},1/120);assert(old.staffOpen,'an old live save opens the bridge');
 localStorage.setItem('joelbot.splash.v1',JSON.stringify({stop:'hill4',flags:['installed','connected','power','water'],circuit:0,returned:true,seen:['splash'],taken:[]}));
 const mid=createLands();mid.parkSave.load();
-assert.equal(mid.parkSave.label,'Basin Plaza');assert(mid.entry.gates[1].broken&&!mid.entry.staff.broken&&mid.entry.open[2]===0);
+assert.equal(mid.parkSave.label,'Basin Plaza');assert(mid.entry.gates[1].broken&&!mid.staffOpen&&mid.entry.open[2]===0);
 
-// 6. Staff exit: from the lane into the east wall, landing between Gates 3 and 4.
+// 6. The way back: staff bridge, drop into Power Plaza, then on to the plaza. Far shorter than the way in.
+function timed(f){const s0=stepCount;f();return (stepCount-s0)/120}
+setup();from(-57,60);
+const inTime=timed(()=>{walk('z',24);walk('x',-20);walk('z',-52);walk('x',-62)});
 setup({fuse:true,pressure:true});
-from(-62,-52,12);
-walk('x',-20);walk('z',24);walk('z',80);
-assert.match(d.objective(p)[0],/Staff exit/);
-walk('x',-42.5);
-assert.equal(e.flap.broken,true);
-walk('x',-48.5);ticks(30);
-assert(p.y===0&&p.z>=75&&p.z<=85&&!e.inTrail(p),JSON.stringify(p));
-assert(d.notice>0&&d.message==='Staff exit · Gate 3 open',d.message);
-// It is not Palm Plunge's landing, and Gate 3 is right beside it.
-const wave=e.wave;
-assert(Math.hypot(p.x-wave.x,p.z-wave.z)>35);
-assert(Math.abs(e.gates[2].z-p.z)<15);
-// One way only. Walking, jumping, dashing or spinning from the plaza cannot get back in.
-assert.equal(e.flap.broken,false);
-for(const k of [['KeyD'],['KeyD','KeyW'],['KeyD','KeyS']]){
-  from(-48,80);thrash(k,300);assert(p.x<-44.4&&!e.inTrail(p),JSON.stringify([k,p]));
-}
-from(-48,80);airborne=true;p.vy=14;press('KeyD');tap('ShiftLeft');ticks(200);keys.clear();assert(p.x<-44.4&&!e.inTrail(p),JSON.stringify(p));
+from(-70,-52,12);ticks(400);assert(d.staffOpen&&d.deployed===1);
+const outTime=timed(()=>{
+  walk('x',-62.5);walk('z',-14);ticks(200);
+  assert(p.y===0&&health===3,JSON.stringify(p));
+  walk('x',-80);walk('z',3);
+});
+console.log('entry',inTime.toFixed(1),'s, exit to Power Plaza',outTime.toFixed(1),'s');
+assert(outTime<inTime*.6,'exit '+outTime+' vs entry '+inTime);
+assert(!e.inTrail(p)&&p.y===0);
+assert.match(d.objective(p)[0],/Basin Plaza/);
+from(-62,-9,0);d.notice=0;assert.match(d.objective(p)[0],/Back through the arch · Basin Plaza/);
 
 // 7. Gate 2 cannot be entered from the plaza even by someone who can leave through it.
 setup({returned:false});

@@ -164,9 +164,10 @@ function createLands(){
   const buttons=[turbine,pressure].map(b=>({...block(b.x+80,b.z,2.5,2.5,b.y+.46,'Pad'),radius:1.25}));
   const wing=westLoop(d);
   const entry=d.entry=hillside(d);
-  d.waters=[...baths,wing.river,wing.pool,entry.dive,entry.wave];
+  d.waters=[...baths,wing.river,wing.pool,entry.dive,entry.wave,entry.canopyPool];
   d.waterAt=p=>waterAt(d.waters,p);
   const seen=new Set();
+  const hubDeck=entry.stops.find(b=>b[0]==='hill4')[2];
   function welcome(land){
     if(seen.has(land))return;
     seen.add(land);d.arrival=4;d.banner=land;
@@ -219,7 +220,7 @@ function createLands(){
     works.clear();wing.clear();d.staffOpen=false;d.basinShot=0;deploy(0);
     Object.assign(d.battery,cellSpawn);
     Object.assign(d,{installed:false,connected:false,rope:[],carrying:null,transfer:null,queuePlug:false,taut:false});
-    Object.assign(d,{power:false,water:false,pressure:false,fuse:false,combined:false,opened:false,
+    Object.assign(d,{power:false,water:false,pressure:false,fuse:false,combined:false,court:false,opened:false,
       visitedCanyon:false,boarded:null,circuit:0,clock:0,across:false,count:0,ascent:0,away:0,returning:false,fill:0,notice:0,arrival:0,banner:null,ride:0,launch:0,lean:0,hop:0,onRail:false});
     for(const c of [...d.coins,...d.tokens]){c.taken=false;c.flash=0;c.pickedAt=undefined}
     d.ferryFlow=d.liftFlow=d.pierOpen=false;entry.reset();sky.clear();routeWater(null,0);
@@ -264,6 +265,7 @@ function createLands(){
     ['basin','Central Basin',null,point(-5,-27,7),wet],
     ['wheel','Pump Deck',relay,point(-6,-50,12),wet],
     ['sky','Upper boardwalk',terrace,point(-6,-68,terrace.h),upper],
+    ['court','Canopy Court',entry.courtDeck,{x:-26,y:7.6,z:-71},s=>s.combined&&s.court],
     ...sky.stops,
     ['island','Aqueduct',steps[2],point(8,-86,20.65),s=>s.ferryFlow],
     ['summit','Summit',plaza,point(10,-97,22),s=>s.liftFlow],
@@ -323,7 +325,8 @@ function createLands(){
       const b=buttons[i];
       if(near(p,b)<1.42&&Math.abs(p.y-b.h)<.01&&!d[key]){
         if(i===0&&wing.pressure()<2)return reject(turbine,'Close both Spray Bay valves');
-        if(i===1&&(!d.water||!works.crossed))return reject(pressure,'Ride the rotor to the striped ledge');
+        // Standing on the pump pad is the approach; however the player got there, the pound counts.
+        if(i===1&&!d.water)return reject(pressure,'Restore the water supply first');
         d[key]=true;b.h-=.26;sound('boost');
         if(i===1)works.finish();
         if(i===0){
@@ -349,7 +352,9 @@ function createLands(){
     d.notice=Math.max(0,d.notice-dt);
     if(d.opened&&!d.launch&&!d.ride)d.across=p.z<d.fence;
     if(d.across){d.visitedCanyon=true;welcome('canyon')}
-    else if(p.z<229&&p.z>222&&p.x> -100)welcome('splash');
+    // The Splash Heights title belongs to the Basin Plaza reveal, not the ticket path.
+    // It plays once (the seen set is saved), so hub returns and reloads stay quiet.
+    else if(!d.ride&&!d.launch&&d.aboard(p,hubDeck))welcome('splash');
     d.arrival=Math.max(0,d.arrival-dt);
     d.clock+=dt;
     entry.tick(p,dt);works.tick(p,dt);
@@ -467,6 +472,7 @@ function createLands(){
     if(!d.connected)return d.carrying==='plug'?[d.taut?'Cable taut · Go around the pump':'E · Plug into the outlet',d.outlet]:['E · Take the cable',d.bank];
     if(!d.power)return ['Start the power station',breaker];
     if(!wing.returned&&p.x> -100&&p.z> -18)return ['Back through the arch · Gate 1',{x:-80,z:47}];
+    if(d.fuse&&d.pressure&&p.x> -100&&p.z> -18&&p.y<6.98)return ['Back through the arch · Basin Plaza',{x:-80,z:47}];
     if(p.x> -100&&p.z> -18&&p.y<6.98)return ['Board the striped lift',lower];
     if(!d.water)return wing.objective(p);
     if(d.staffOpen&&d.aboard(p,bridge))return ['Drop into Power Plaza',point(17.5,-13)];
@@ -860,13 +866,16 @@ function filterWorks(d){
     door.broken=d.fuse;
     d.notice=2;d.message=d.fuse?'Power online · Return hatch open':'Pressure online · Find the relay';
     if(d.fuse&&d.pressure){
-      d.message='Both lines live · Sun Wheel and staff exit open';
+      d.message='Both lines live · Sun Wheel and staff bridge open';
       if(!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)d.wheelShot=3.4;
     }
     d.parkSave.save();
   };
   f.tick=(p,dt)=>{
     d.wheelShot=Math.max(0,d.wheelShot-dt);
+    // Reaching the catwalk by any route releases the latch, so the hatch no longer
+    // depends on having stomped the spring first (a spin can also remove the spring).
+    if(inside(p)&&p.x< -120&&p.y>=19.4)f.bounced=true;
     if(!d.water)return;
     const aboard=d.aboard(p,rotor);
     f.angle+=dt*.84;
@@ -949,7 +958,7 @@ function skywalk(d,terrace){
     enemies:[{home:court,dx:3,lane:5,phase:1,range:4},{home:court,kind:'flyer',dx:-8,lane:-3,phase:.1,range:3}],
     stops:[
       ['skywalk','Skywalk',start,{x:-92,y:50,z:-73},a=>a.combined],
-      ['canopy','Canopy Court',court,{x:-140,y:50,z:3},a=>a.canopy],
+      ['canopy','Skywalk court',court,{x:-140,y:50,z:3},a=>a.canopy],
       ['runout','Dash course',runout,{x:-168,y:44,z:-30},a=>a.downhill],
       ['return','East overlook',turn,{x:-168,y:44,z:-93},a=>a.skyDone]
     ]};
@@ -1075,8 +1084,11 @@ function hillside(d){
   const wave=bed('pool',-94,80,20,12,-3.5);wave.surface=-.16;
   path(-111,75,14,58,0);
   ridge(-120,61,4,32,25);ridge(-120,93,4,22,25);bed('roof',-120,79.5,4,5,25,15);
-  // East wall: one covered gap between Gates 3 and 4 for the staff exit.
-  ridge(-44,60,6,32,25);ridge(-44,95,6,22,25);bed('roof',-44,80,6,8,25,15);
+  // Gate 3's mouth (z 65..75) is cut through the east wall.
+  ridge(-44,54.5,6,21,25);ridge(-44,90.5,6,31,25);
+  path(-44,70,6,10,0);
+  // Door-frame flanks, as at Gate 2, so nobody slips round the shutter's ends.
+  ridge(-48,64,2,2,16);ridge(-48,76,2,2,16);
   ridge(-94,105,48,2,21);ridge(-52,105,12,2);
   // The north wall now leaves a 10-wide mouth at x -62..-52 for Gate 2.
   ridge(-65,44,6,4,20);ridge(-49.5,44,5,4,20);
@@ -1093,34 +1105,46 @@ function hillside(d){
   ridge(-96,44,12,4,22);
   // Gate 2 trail. Ground-level lanes on the empty east side of the park lead
   // from the north wall around the Power Plaza wing, then climb a long ramp onto
-  // the existing relay court. One shared trunk serves both directions; the staff
-  // lane leaves it south of the fork and ends in the east wall.
+  // the existing relay court. The way back is the existing staff bridge, which
+  // now opens by itself after both repairs.
   const trunk=-20;
-  path(-57,37.5,10,17,0);path(-38.5,24,47,10,0);path(trunk,18,10,132,0);
-  path(-22.5,-52,15,8,0);path(-33,80,16,8,0);path(-44,80,6,8,0);
+  path(-57,37.5,10,17,0);path(-38.5,24,47,10,0);path(trunk,-9.5,10,77,0);
+  path(-22.5,-52,15,8,0);
   const rise=bed('ramp',-45,-52,30,8,12);
   rise.topAt=x=>12*Math.max(0,Math.min(1,(-30-x)/28));
-  ridge(-36.5,-57,47,2,15);ridge(-44.5,-47,31,2,15);
-  ridge(-27,-33,4,30,9);ridge(-27,52.5,4,47,9);ridge(-27.5,18.5,5,1,15);
-  ridge(-14,14,2,144,9);ridge(-51,36,2,14,9);ridge(-40.5,30,23,2,9);
-  ridge(-28,85,26,2,9);ridge(-33,75,16,2,9);
-  // Staff gate across the exit lane, and a one-way flap in the east wall.
-  const staffGate=bed('shutter',trunk,33,10,1.2,9,0);
-  const flap=bed('flap',-44,80,.6,8,9,0);
+  ridge(-42,-57,36,2,20);ridge(-14.5,-57,3,2,15);ridge(-44.5,-47,31,2,15);
+  ridge(-27,-33,4,30,9);ridge(-27.5,18.5,5,1,15);
+  ridge(-14,-13.5,2,89,9);ridge(-51,36,2,14,9);ridge(-38.5,30,27,2,9);
+  // Gate 3. A short dog-leg behind two rock shoulders joins the trail at its top,
+  // then the trail and the relay court lead to Sun Wheel.
+  path(-27,53,28,44,0);path(-20,30,10,2,0);
+  ridge(-27,77,36,4,12);ridge(-11,53,4,52,12);ridge(-44,37.5,6,13,12);
+  ridge(-31.5,57.5,19,5,9);ridge(-16,43,6,6,9);
+  // Canopy Court: low timber decks on posts over a shallow pool below the
+  // Sun Wheel landing. Enter by jumping from the overlook into the water;
+  // leave by the signed ledge, a one-way drop onto the trail. Nothing climbs back.
+  const overlook=path(-56,-61,8,6,22.6);
+  const canopyPool=bed('pool',-35,-78,46,40,3.5);canopyPool.surface=7.5;
+  path(-26,-60,28,4,7.6);
+  const ledge=path(-20,-57,8,2,7.6);
+  ridge(-59.25,-81,2.5,34,24);ridge(-35,-100,54,4,14);ridge(-10,-78,4,48,14);
+  const deck=(x,z,w,depth)=>bed('deck',x,z,w,depth,7.6,3.5);
+  const courtDecks=[deck(-44,-71,8,8),deck(-36,-70,8,2),deck(-26,-71,12,14),deck(-26,-63,2,2)];
   // x0,x1,z0,z1 footprints of the lanes. Everything inside skips the old Power Plaza clamps.
-  const lanes=[[-62,-52,19,46],[-62,-15,19,29],[-25,-15,-56,84],[-61.5,-15,-56,-48],[-43.5,-25,76,84]];
+  const lanes=[[-62,-52,19,46],[-62,-15,19,29],[-25,-15,-56,29],[-61.5,-15,-56,-48],
+    [-46.5,-13,29,76],[-61.2,-8,-64,-55.9],[-60,-8,-102,-64]];
   const markers=[bend,lip,beach,run,plaza];
   const names=['Garden bend','Dive school','Fern walk','Long jump','Basin Plaza'];
   const stops=markers.map((b,i)=>['hill'+i,names[i],b,{x:b.x,y:b.h,z:b.z+(i===4?13:0)},()=>true]);
   blocks.sort((a,b)=>b.h-a.h);
-  const e={blocks,riverTop,dive,wave,fence,gates,stops,gap,landing,
+  const e={blocks,riverTop,dive,wave,fence,gates,stops,gap,landing,overlook,canopyPool,ledge,courtDecks,courtDeck:courtDecks[2],
     enemies:[{home:bend,phase:1,range:2.4,lane:1},{home:lane,phase:.3,range:1.7,kind:'spring'}]};
   const live=()=>!!(d.fuse&&d.pressure);
   e.inTrail=p=>lanes.some(([a,b,c,f])=>p.x>=a&&p.x<=b&&p.z>=c&&p.z<=f);
-  e.staff=staffGate;e.flap=flap;e.rise=rise;e.trunk=trunk;
+  e.rise=rise;e.trunk=trunk;
   e.reset=()=>{
     e.open=[d.power,d.wing.returned,live(),d.skyDone].map(Number);gates.forEach((g,i)=>g.broken=!!e.open[i]);
-    e.staffT=Number(live());staffGate.broken=live();flap.broken=false;e.inside=false;
+    e.inside=false;
   };
   e.tick=(p,dt)=>{
     const states=[d.power,d.wing.returned,live(),d.skyDone];
@@ -1128,26 +1152,31 @@ function hillside(d){
       if(states[i])e.open[i]=Math.min(1,e.open[i]+dt);
       g.broken=e.open[i]===1;
     });
-    if(live())e.staffT=Math.min(1,e.staffT+dt);
-    staffGate.broken=e.staffT===1;
-    // One-way doors: remember which side the player entered from. The mouth is only
-    // passable to someone already inside the trail, and the flap only to someone on
-    // the lane side once the staff gate is open. Neither can be entered from the plaza.
-    const was=e.inside;
-    // The tunnel through the east wall keeps whichever side the player came from.
-    const tunnel=p.x>-47.2&&p.x<-40.8&&p.z>75.8&&p.z<84.2;
+    // The staff bridge is the way back, so it opens itself once both repairs are done.
+    if(live()&&d.water&&!d.staffOpen){d.staffOpen=true;d.parkSave.save()}
+    // Gate 3's loop is done on reaching the decks after riding the wheel.
+    if(d.combined&&!d.court&&courtDecks.some(b=>d.aboard(p,b))){
+      d.court=true;d.notice=3;d.message='Canopy Court · Gate 3 done · Ledge drop to the plaza';
+      sound('heart');d.parkSave.mark('court');
+    }
+    // Gate 2's mouth is only passable to someone already inside the trail.
     if(e.inTrail(p))e.inside=true;
-    else if(p.z>=50.16&&p.x>=-122&&!tunnel)e.inside=false;
+    else if(p.z>=50.16&&p.x>=-122)e.inside=false;
     gates[1].broken=e.open[1]===1||e.inside;
-    flap.broken=e.staffT===1&&e.inside;
-    if(was&&!e.inside&&p.z>60&&e.staffT===1){d.notice=2.4;d.message='Staff exit · Gate 3 open';sound('heart')}
   };
   e.trails=trail=>{
     trail('hillside',[[-80,1.8,214],[-80,2.8,206],[-65,2.8,195],[-57,4,195],[-51,5.45,195],[-37,5.45,184],[-37,5.45,171],[-37,2.6,157],[-37,2.6,155],[-37,5.45,139],[-62,5.45,136],[-80,5.45,128],[-80,7,122],[-80,7,119],[-80,4,113],[-65,4,112],[-64,2,102]]);
   };
   e.hint=p=>{
     if(e.inTrail(p)){
-      if(live())return p.z>29&&p.x>-47?['Staff exit · Follow the lane to the plaza',{x:-44,z:80}]:['Staff exit open · Follow the trail south',{x:trunk,z:40}];
+      if(p.z< -55.9&&p.x> -61.3){
+        if(p.y>15)return ['Jump into Canopy Court',{x:-46,z:-68}];
+        if(!d.court)return ['Canopy Court · Climb onto the decks',courtDecks[2]];
+        return ['Ledge drop · Back to the trail',{x:-20,z:-57}];
+      }
+      if(d.court&&p.z>-56&&p.x>-31)return ['Basin Plaza · Gate 3',p.z<30?{x:trunk,z:31}:{x:-44,z:70}];
+      if(live()&&!d.court&&p.z>29)return ['Gate 3 · Sun Wheel',{x:trunk,z:31}];
+      if(live()&&!d.court&&p.z> -47)return ['Follow the trail to Sun Wheel',{x:trunk,z:-52}];
       if(p.z<-47)return ['Climb to the relay court',{x:-62,z:-52}];
       return ['Follow the trail to Filter Works',p.z>29&&p.x<-52?{x:-57,z:24}:p.z>19&&p.x<-25?{x:trunk,z:24}:{x:trunk,z:-52}];
     }
@@ -1164,7 +1193,8 @@ function hillside(d){
     if(!d.power)return ['Power Plaza · Restore the battery circuit',{x:-80,z:25}];
     if(!d.wing.returned)return ['Gate 1 · Palm River',gates[0]];
     if(!live())return ['Gate 2 · Follow the trail to Filter Works',gates[1]];
-    return ['Gate 3 open · Sun Wheel is via Gate 2',gates[1]];
+    if(!d.court)return ['Gate 3 · Sun Wheel and Canopy Court',gates[2]];
+    return ['Next · Aqueduct via the Sun Wheel terrace',gates[2]];
   };
   return e;
 }

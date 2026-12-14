@@ -52,16 +52,24 @@ assert(!d.arrival);
 function hopStep(z){
   press('KeyW');press('Space');until(()=>p.z<z);keys.clear();until(()=>!airborne);ticks(36);
 }
-walk('z',223);assert(d.arrival>0&&d.banner==='splash');
-assert.equal(cues.filter(c=>c==='welcome').length,1);
+walk('z',223);assert(!d.arrival&&!cues.includes('welcome'));
 walk('z',220);hopStep(216);walk('z',212);hopStep(208);
 walk('z',202);spin();walk('z',195);walk('x',-56);jump(-49,195);
 walk('x',-37);walk('z',160);until(()=>flight==='float');ticks(60);
 press('KeyW');ticks(30);press('Space');ticks(20);press('ControlLeft');until(()=>flight==='submerged');until(()=>p.z<153);keys.clear();ticks(180);
 walk('z',146);hopStep(142);walk('z',136);walk('x',-55.7);spin();walk('x',-80);walk('z',130);
 press('KeyW');until(()=>p.z<125);press('Space');ticks(42);release('Space');press('Space');ticks(32);tap('ShiftLeft');until(()=>p.z<116);keys.clear();until(()=>!airborne);ticks(60);
-walk('z',112);walk('x',-64);walk('z',95);
-assert.equal(p.y,0);reloadAt('Basin Plaza');
+walk('z',112);assert(!d.arrival,'no title before the plaza deck');walk('x',-64);walk('z',95);
+assert.equal(p.y,0);assert(d.arrival>0&&d.banner==='splash');
+assert.equal(cues.filter(c=>c==='welcome').length,1);
+{
+  // A reload, a respawn at the plaza and ordinary hub visits never repeat the title.
+  const again=reloadAt('Basin Plaza');again.parkSave.load();
+  again.arrival=0;again.advance({x:-64,y:0,z:95,vy:0,vx:0,vz:0},1/120,{});
+  assert(!again.arrival,'no repeat after reload');
+}
+walk('x',-80);walk('z',60);ticks(30);walk('z',95);d.arrival=0;ticks(40);
+assert(!d.arrival&&cues.filter(c=>c==='welcome').length===1,'no repeat on a hub return');
 walk('x',-78);walk('z',26);walk('x',-80);walk('z',23);
 hopStep(20);assert.equal(p.y,.88);
 walk('z',17);hopStep(14);assert.equal(p.y,1.76);
@@ -142,7 +150,7 @@ walk('z',60);assert.match(d.objective(p)[0],/Gate 2 · Follow the trail to Filte
 walk('x',-57);walk('z',24);assert(d.entry.inTrail(p)&&p.y===0);assert.match(d.objective(p)[0],/Filter Works/);
 walk('x',-20);walk('z',-40);assert.match(d.objective(p)[0],/Filter Works/);walk('z',-52);
 walk('x',-62);ticks(40);
-assert.equal(p.y,12,JSON.stringify(p));assert(!d.lower.up&&d.lower.h===0&&!d.staffOpen&&!d.entry.staff.broken);
+assert.equal(p.y,12,JSON.stringify(p));assert(!d.lower.up&&d.lower.h===0&&!d.staffOpen);
 reloadAt('Pump Deck');
 assert(!d.combined);
 const f=d.works;
@@ -177,7 +185,7 @@ walk('x',-84);walk('z',-73);until(()=>p.y>=50);walk('x',-93);reloadAt('Skywalk')
 walk('z',-75);walk('x',-97);
 for(const b of sky.shades){jump(b.x,-75);assert(d.aboard(p,b))}
 jump(-132,-75);assert(d.aboard(p,sky.bend));
-walk('x',-140);walk('z',3);assert(d.canopy);reloadAt('Canopy Court');
+walk('x',-140);walk('z',3);assert(d.canopy);reloadAt('Skywalk court');
 walk('x',-168);walk('z',0);
 press('Space');ticks(18);press('ControlLeft');until(()=>slide>0);
 until(()=>p.z<=-24);assert(p.vz< -12);keys.clear();ticks(85);
@@ -219,8 +227,10 @@ walk('x',-80);walk('z',-110);assert(!d.across);assert(reloadAt('Summit').opened)
 Object.assign(p,{x:net.x,y:net.y+3.2,z:net.z,vy:-12});
 d.constrain(p,p.z,1/120);
 assert(!d.ride&&p.y>=net.y+3.45&&p.vy===0);
-d.clear();reset('park');assert.equal(p.z,237);assert.equal(reloadAt('Ticket gates').count,0);walk('z',224);
-assert.equal(cues.filter(c=>c==='welcome').length,2);assert(d.arrival);
+d.clear();reset('park');assert.equal(p.z,237);assert.equal(reloadAt('Ticket gates').count,0);walk('z',224);assert(!d.arrival&&cues.filter(c=>c==='welcome').length===1,'no title at the ticket gate on a restart');
+{const keep={...p};Object.assign(p,{x:-64,y:0,z:95,vx:0,vz:0,vy:0});ticks(3);
+assert(cues.filter(c=>c==='welcome').length===2&&d.arrival>0&&d.banner==='splash','a fresh start shows the title on the plaza');
+d.arrival=0;Object.assign(p,keep);ticks(3);}
 d.spin(d.controls[3]);assert(d.notice&&d.controls[3].reject&&!d.fuse);
 ticks(120);assert(!d.controls[3].reject&&d.angle===0);
 for(const [i,b] of d.baths.entries()){

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.20.0-dev';
+const buildVersion='0.22.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -1447,6 +1447,14 @@ function startGame(createView){
     reset(true);player.z=cz=-29;player.y=floatY;flight='float';
     splash(.5);render(0);
     reset(area);
+  }
+  if(demo?.land){
+    // Basin Plaza is first seen after the entry path. Render it once under the
+    // loading card so its shaders link now, not as a long frame on first arrival.
+    const keep={x:player.x,y:player.y,z:player.z,cx,cy,cz,angle};
+    player.x=cx=-80;player.y=0;cy=.85;player.z=cz=60;angle=0;
+    render(0);
+    Object.assign(player,{x:keep.x,y:keep.y,z:keep.z});cx=keep.cx;cy=keep.cy;cz=keep.cz;angle=keep.angle;
   }
   requestAnimationFrame(now=>{
     frame(now);
