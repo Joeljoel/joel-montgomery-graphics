@@ -146,6 +146,7 @@ body.pad footer .keys,body.pad .touch{display:none!important}
       </optgroup>
       <optgroup label="Basin Plaza · Return">
         <option value="skip:powered">Elevator powered</option>
+        <option value="skip:canopy">Canopy Court</option>
         <option value="skip:floats">Float crossing</option>
         <option value="skip:bank">Far shore</option>
       </optgroup>
@@ -173,9 +174,9 @@ body.pad footer .keys,body.pad .touch{display:none!important}
     <button id="credits-back">Back</button>
   </section>
 </dialog>
-<output hidden></output><script src="./audio.js?v=0.55.0-dev"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.35.0-dev"></script><script src="./greybox.js?v=0.55.0-dev"></script><script src="./game.js?v=0.55.0-dev"></script><script type="module">
+<output hidden></output><script src="./audio.js?v=0.61.0-dev"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.35.0-dev"></script><script src="./greybox.js?v=0.61.0-dev"></script><script src="./game.js?v=0.61.0-dev"></script><script type="module">
 try {
-  const {createView}=await import('./view.js?v=0.55.0-dev');
+  const {createView}=await import('./view.js?v=0.61.0-dev');
   startGame(createView);
 } catch(error) {
   document.querySelector('#loading').hidden=true;console.error(error);

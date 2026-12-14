@@ -19,7 +19,7 @@ function ticks(n){while(n-->0)step(1/120)}
 const g=greybox,p=player,key='joelbot.greybox-v2.splash.v1';
 change('greybox');g.parkSave.mark('hub');
 const normal=saves.get(key);
-const starts=['entrance','plaza','staff','rafts','lift','pond','gondola','pump','slide','works','climb','gallery','guard','control','powered','floats','bank'];
+const starts=['entrance','plaza','staff','rafts','lift','pond','gondola','pump','slide','works','climb','gallery','guard','control','powered','canopy','floats','bank'];
 assert.equal(JSON.stringify(locations),JSON.stringify(['greybox',...starts.map(id=>'skip:'+id),'','park']));
 for(const id of starts){
  change('skip:'+id);

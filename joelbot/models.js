@@ -1,4 +1,4 @@
-import {animateRobot} from './animation.js?v=0.55.0-dev';
+import {animateRobot} from './animation.js?v=0.61.0-dev';
 import {finish} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
@@ -250,14 +250,16 @@ export function patrol(scene,kind){
   // The patrols wear swimming goggles, with a continuous strap.
   ring(torso,boot,0,.5,0,.451,.04).rotation.x=Math.PI/2;
   box(torso,boot,0,.502,.427,.143,.052,.043,.02);
-  if(kind==='helmet'){
+  // The COMBAT-02 bulwark wears both the helmet's spikes and the armour's shield plates.
+  const spiked=kind==='helmet'||kind==='bulwark',shielded=kind==='armour'||kind==='bulwark';
+  if(spiked){
     ball(torso,0x243356,0,.77,0,.52,.29,.49);
     rod(torso,gold,0,.755,0,.54,.084);
     for(const x of [-.29,0,.29])rod(torso,shell,x,.995+(x?0:.09),0,0,.27,.106);
   }
   const plates=[];
-  const grin=kind==='helmet'?ball(torso,boot,0,.327,.428,.102,.057,.025):null;
-  if(kind==='armour'){
+  const grin=spiked?ball(torso,boot,0,.327,.428,.102,.057,.025):null;
+  if(shielded){
     for(const side of [-1,1]){
       for(const end of [-1,1]){
         const shield=group(torso);
@@ -274,7 +276,7 @@ export function patrol(scene,kind){
     const foot=group(root,.22*side,.11,.06),ear=group(torso,side*.2,.75,0);
     feet.push(foot);ears.push(ear);
     ball(foot,0x482765,0,0,0,.187,.11,.21);
-    if(kind==='helmet')ear.visible=false;
+    if(spiked)ear.visible=false;
     ball(ear,kind==='flyer'?0xffb513:kind==='spring'?0x069364:0xd055fd,0,.07,0,.097,.178,.094);
     for(const joint of [foot,ear])finish(bake(joint).material,'lacquer');
 

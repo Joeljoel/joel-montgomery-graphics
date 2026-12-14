@@ -69,6 +69,11 @@ export function animateRobot(rig){
     const grade=blend('grade',(s.grinding?.grade||0)*Math.cos(yaw),28);
     const run=blend('run',grounded&&!s.dazed&&!s.slide&&!s.grinding?Math.min(1,speed/4.5):0,grounded?19:26);
     const sprint=blend('sprint',grounded&&!s.slide&&!s.grinding&&s.sprinting?smooth(speed/8):0);
+    // SPRINT-02: a slight backward torso lean at full sprint, as if barely keeping up with his own
+    // speed. It follows the sprint weight more slowly (about half a second in and out); the head
+    // takes the exact opposite turn, so it keeps looking along the run. The sprint's own forward tilt
+    // (+.16) rides the same slow weight, so the whole torso change eases together. Pose only.
+    const lean=blend('sprintLean',sprint,4);
     const water=blend('water',swim||floating?1:0,14);
     const wall=blend('wall',contact?1:0,contact?24:19);
     const brace=s.grip?smooth((1-s.grip.time)/.14):0;
@@ -188,9 +193,9 @@ export function animateRobot(rig){
     pivot.position.y=.65+bounce+.155*diveCurl+.09*burst+float*.045*Math.sin(time*5.4)+.12*curl+.035*wall-.048*catchPose;
     // Rotate the upper body about the waist so the planted boot stays put.
     body.position.set(.007*pass,.435-.65-.18*squat-.22*slide-.085*surf+bob+.012*breath-.035*catchPose,0);
-    body.rotation.set(.26*run+.16*sprint+.03*absorb-.024*drive+.48*squat-.37*slide+.09*surf-.28*brake+.22*load+.35*vault-.105*wall-.13*reach,
+    body.rotation.set(.26*run-.36*lean+.03*absorb-.024*drive+.48*squat-.37*slide+.09*surf-.28*brake+.22*load+.35*vault-.105*wall-.13*reach,
       .183*step+.31*lead*bound+.35*look,-.019*pass-.2*bank+.021*breath+.073*wall);
-    head.rotation.set(-.32*squat-1.16*burst-.185*run-.13*sprint-.026*absorb+.018*drive-.18*reach+.16*fall+.24*compression+.065*breath+.3*curl,
+    head.rotation.set(-.32*squat-1.16*burst-.185*run-.13*sprint+.52*lean-.026*absorb+.018*drive-.18*reach+.16*fall+.24*compression+.065*breath+.3*curl,
       -.164*step+.24*wind+.45*look+.33*bank-.62*surf,-body.rotation.z*.49+.011*Math.sin(phase-.6)*run-.12*look);
     head.position.y=.739-.015*run+.007*run*Math.cos(2*phase-1.88)-.04*push-.065*diveCurl-.048*load+.022*rebound+.01*breath;
     body.position.y-=.282*sit;

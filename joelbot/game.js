@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.55.0-dev';
+const buildVersion='0.61.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -81,7 +81,9 @@ const enemies=[
   {home:arena,range:3.55,phase:2,kind:'flyer',lane:-1},
   {home:arena,range:2.24,phase:0,hunts:true,lane:-6},
   {home:arena,range:1.45,phase:.25,kind:'helmet',dx:-3.6,lane:-4},
-  {home:arena,range:1.45,phase:2,kind:'armour',hunts:true,dx:3.6,lane:-4}
+  {home:arena,range:1.45,phase:2,kind:'armour',hunts:true,dx:3.6,lane:-4},
+  // COMBAT-02 prototype: shielded and head-spiked. Spin and stomp fail; slide and a corkscrew dive work.
+  {home:arena,range:1.6,phase:.6,kind:'bulwark',lane:-9}
 ];
 if(lands)enemies.push(...lands.sentries);
 // The greybox meadow patrol idles far from the other maps when they are selected.
@@ -211,7 +213,7 @@ function collect(dt){
   const tip=grinding===incline?'Momentum carries you uphill · Space to jump':
     grinding===rail?'Hold back to reverse · Space to jump':
     player.x>4&&player.z<=-130&&player.z>=-136?'Sprint or dash onto the uphill rail':
-    player.z< -161?'Spin helmets · Stomp armoured bots':
+    player.z< -161?'Spin helmets · Stomp armoured bots · Slide or corkscrew the spiked shield bot':
     player.z< -155?'Jump then Ctrl on cracked tiles':
     player.z< -150?'Aim for the cracked tiles':
     player.z< -135?'Shift to thrust · Aim for the jet':
@@ -362,7 +364,8 @@ function spinHits(){
   if(demo?.active&&attack<spinDuration-.045)demo.spin(player);
   for(const e of enemies){
     if(!e.dead&&!e.entering&&Math.abs(player.y+.63-e.y-.46)<1.08&&Math.hypot(player.x-e.x,player.z-e.z)<1.93){
-      if(e.kind==='armour'){
+      // Shields (armour, and the shielded-and-spiked bulwark) brace against a spin.
+      if(e.kind==='armour'||e.kind==='bulwark'){
         if(!e.brace){e.brace=.84;e.heading=Math.atan2(player.x-e.x,player.z-e.z);sound('rail')}
         continue;
       }
@@ -370,6 +373,28 @@ function spinHits(){
       if(e.kind==='flyer')refreshMoves();
     }
   }
+}
+// COMBAT-03: hopping onto a bounce (spring) enemy is a little forgiving. While Joelbot is already
+// descending from above its head and only just outside the bounce radius (.82 to 1.3), a tiny nudge
+// toward the head (at most 1.2 u/s, .35 in total per descent) goes through the normal movement step,
+// so walls still stop it. Never when steering away (a deliberate miss), never from the side or below,
+// never toward other enemy kinds (spiked helmets included), and the bounce itself is unchanged.
+let bounceAssistUsed=0;
+function bounceAssist(dt){
+  const p=player;
+  if(!airborne||p.vy>0){bounceAssistUsed=0;return null}
+  if(p.vy===0||bounceAssistUsed>=.35||grip||vault||flight==='dive'||flight==='float'||flight==='submerged'||!dt)return null;
+  const mx=horizontal(),mz=vertical(),s=Math.sin(angle),c=Math.cos(angle),wx=mx*c+mz*s,wz=mz*c-mx*s;
+  for(const e of enemies){
+    if(e.kind!=='spring'||e.dead||e.entering||e.stun>0)continue;
+    const above=p.y-(e.y+.87),dx=e.x-p.x,dz=e.z-p.z,dist=Math.hypot(dx,dz);
+    if(above<=.05||above>1.6||dist<=.8||dist>1.3)continue;
+    if(wx*dx+wz*dz<0)continue;
+    const step=Math.min(1.2*dt,dist-.8,.35-bounceAssistUsed);
+    bounceAssistUsed+=step;
+    return {x:dx/dist*step/dt,z:dz/dist*step/dt};
+  }
+  return null;
 }
 function touchEnemy(oldY){
   const p=player;
@@ -385,7 +410,8 @@ function touchEnemy(oldY){
     const top=e.y+.87;
     if(distance>.82||p.y>top||p.y<e.y-.1)continue;
     if(oldY>=top-.2&&p.vy<0){
-      if(e.kind==='helmet'){
+      // Spiked heads hurt a stomp. The bulwark's spikes give way only to a corkscrew dive.
+      if(e.kind==='helmet'||e.kind==='bulwark'&&!corkscrew){
         if(protection<=0){damage(e.x,e.z);e.laugh=1;e.heading=Math.atan2(p.x-e.x,p.z-e.z);return true}
         continue;
       }
@@ -431,6 +457,43 @@ function smooth(t){
 let combo=0, chainTime=0, flipTime=0, dashTime=0, kickTime=0;
 let canDouble=true, canDash=true;
 let grip=null, lastWall=null, vault=null;
+// Ladders (v0.57): a map lists demo.ladders = [{x,z,nx,nz,half,y0,y1}] in world space, where (nx,nz)
+// points out from the rungs toward the climber. Push toward the rungs to grab on, forward climbs
+// and back descends, the top steps off onto the platform behind, and a jump lets go backwards.
+let onLadder=null;
+function ladderStep(p,mx,mz,dt){
+  const into=l=>-(mx*l.nx+mz*l.nz);
+  if(onLadder&&jumpBuffer>0){
+    // A jump on the rungs: let go, push away from them, and let this step's normal jump launch.
+    const l=onLadder;onLadder=null;p.vx=l.nx*3.6;p.vz=l.nz*3.6;grace=.12;airborne=false;return false;
+  }
+  if(onLadder&&(p.vy>.01||flight!=='ordinary'||demo.carrying)){
+    // A jump (or anything else) took over: push away from the rungs and let physics run.
+    const l=onLadder;onLadder=null;p.vx=l.nx*3.6;p.vz=l.nz*3.6;airborne=true;return false;
+  }
+  if(!onLadder){
+    // Walkers and swimmers (a ladder out of the water) can grab on.
+    if(flight!=='ordinary'&&flight!=='float'||demo.carrying||p.vy>0)return false;
+    const found=demo.ladders.find(l=>{
+      const dx=p.x-l.x,dz=p.z-l.z,out=dx*l.nx+dz*l.nz,side=Math.abs(-dx*l.nz+dz*l.nx);
+      return out>-.05&&out<.8&&side<l.half&&p.y>=l.y0-.15&&p.y<l.y1-.3&&into(l)>.5;
+    });
+    if(!found)return false;
+    resetMoves();onLadder=found;flight='ordinary';sound('step');
+  }
+  const l=onLadder,side=-(p.x-l.x)*l.nz+(p.z-l.z)*l.nx,climb=Math.max(-1,Math.min(1,into(l)*1.4));
+  p.vx=p.vy=p.vz=0;airborne=false;grace=.12;
+  p.face=Math.atan2(-l.nx,-l.nz);
+  p.x=l.x+l.nx*.38-l.nz*side;p.z=l.z+l.nz*.38+l.nx*side;
+  const before=p.y;p.y=Math.max(l.y0,p.y+climb*3.2*dt);gait+=Math.abs(p.y-before)*1.6;
+  if(p.y>=l.y1){
+    // Over the top: step onto the platform behind the rungs.
+    p.y=l.y1;p.x-=l.nx*1;p.z-=l.nz*1;onLadder=null;land();
+  }else if(p.y<=l.y0&&climb<0){onLadder=null;land()}
+  const follow=1-Math.exp(-4*dt);
+  cx+=(p.x-cx)*follow;cz+=(p.z-cz)*follow;cy+=(p.y+.85-cy)*(1-Math.exp(-8*dt));
+  return true;
+}
 const dust=[];
 function refreshMoves(){
   canDouble=true;
@@ -442,7 +505,7 @@ function resetMoves(){
   chargedLaunch=mega=sprinting=false;
   landingAge=1;landingForce=brakeTime=0;
   combo=chainTime=flipTime=dashTime=kickTime=0;
-  grip=vault=null;
+  grip=vault=null;onLadder=null;
 }
 function puff(){
   for(let i=0;i<18;i++){
@@ -1168,9 +1231,14 @@ function step(dt){
     const p=player;
     resetMoves();finishTwist();airborne=false;flight='ordinary';
     p.vx=p.vy=p.vz=jumpBuffer=slide=skim=0;
-    if(conduit==='pipe'||conduit==='eject'){
+    if(conduit==='pipe'||conduit==='eject'||conduit==='pour'){
       attack=spinHeld=extraTurns=0;waterClock+=dt;
       cx=p.x;cy=p.y+.8;cz=p.z;
+      // Out of a down-facing nozzle: fall with the water onto whatever is below, steering as normal.
+      if(conduit==='pour'){
+        airborne=true;grace=0;p.vy=-3.2;canDouble=false;splash(.6);
+        angle=targetAngle=Math.PI/2;pitch=targetPitch=.42;
+      }
       if(conduit==='eject'){
         angle=targetAngle=0;pitch=targetPitch=.29;
         launch(11.8,'jet');p.vz=-12.6;kickTime=1.02;exhaust('down',1.25);
@@ -1241,9 +1309,10 @@ function step(dt){
     }
     gait+=before-(demo.transfer?.approach||0);
     if(mode==='crush'){
-      const deck=demo.works.runway;
-      damage(deck.x,14);strike(1);sound('slam');
-      Object.assign(player,{x:deck.x,y:deck.h,z:19.8,vx:0,vy:0,vz:0});
+      // Released just behind whatever closed on Joelbot (the jaws' or a ram's own release point).
+      const deck=demo.works.runway,at=demo.works.crushAt||{x:deck.x,y:deck.h,z:19.8};demo.works.crushAt=null;
+      damage(at.x,at.z);strike(1);sound('slam');
+      Object.assign(player,{x:at.x,y:at.y,z:at.z,vx:0,vy:0,vz:0});
       resetMoves();land();jumpBuffer=0;
       return;
     }
@@ -1310,6 +1379,7 @@ function step(dt){
   let z=vertical();
   if(dazed||hero||demo?.launch||demo?.transfer)x=z=0;
   if(demo?.transfer)p.vx=p.vz=0;
+  if(demo?.ladders&&ladderStep(p,x*c+z*s,z*c-x*s,dt))return;
   if(grip){
     grip.time-=dt;
     const away=(x*c+z*s)*grip.nx+(z*c-x*s)*grip.nz;
@@ -1436,7 +1506,8 @@ function step(dt){
         targetAngle+=Math.atan2(Math.sin(yaw-targetAngle),Math.cos(yaw-targetAngle))*(1-Math.exp(-3*dt));
       }
     }
-    const nx=p.x+(p.vx+Math.sin(waterHeading)*jetSpeed)*dt,nz=p.z+(p.vz+Math.cos(waterHeading)*jetSpeed)*dt;
+    const assist=bounceAssist(dt);
+    const nx=p.x+(p.vx+Math.sin(waterHeading)*jetSpeed+(assist?.x||0))*dt,nz=p.z+(p.vz+Math.cos(waterHeading)*jetSpeed+(assist?.z||0))*dt;
     const side=barrier(nx,p.z);
     if(!side)p.x=nx;
     else if(p.vx){const normal=-Math.sign(p.vx);p.vx=0;handleFace(side,normal,0)}

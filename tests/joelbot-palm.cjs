@@ -26,8 +26,9 @@ const original=saves.get('joelbot.splash.v1');
 // Arrive by keys and save the plaza.
 press('KeyW');ticks(480);keys.clear();ticks(45);assert.equal(g.parkSave.stop,'hub');
 assert.match(g.objective(p)[0],/Pump 1 is west at Palm River/);
-// Wrong order, all by keys: test pump 2 refused, Filter Works shut, slide pad caged.
-at(-16,8,-15);walk('z',-17);tap('KeyE');ticks(2);assert(g.pumps===0&&g.reject>0);assert.match(g.objective(p)[0],/Pump 1 at Palm River first/);
+// Wrong order, all by keys: pump 2 refused, Filter Works shut, slide pad caged.
+// v0.58: pump 2 lives in Canopy Court (the plaza test valve is gone); it still refuses before pump 1.
+at(137,10,-74.6);tap('KeyE');ticks(2);assert(g.pumps===0&&g.reject>0);assert.match(g.objective(p)[0],/Pump 1 at Palm River first/);
 at(42,8,9);press('KeyD');ticks(240);keys.clear();ticks(5);assert(p.x-O<50.2&&!g.works.shutter.broken,'dry shutter '+JSON.stringify(p));
 at(g.palm.pad.x-O,22,g.palm.pad.z-6);press('KeyS');ticks(240);keys.clear();ticks(5);assert(p.z<g.palm.pad.z-1.5&&!g.sliding&&g.palm.gate.broken!==true,'dry gate '+JSON.stringify(p));
 log.push('wrong order: test pump 2 refused, Filter Works shut, dry slide caged');
@@ -66,8 +67,8 @@ log.push('turbine at stage one opens only the Filter Works entrance');
 at(-66,12,-20);ticks(5);assert.equal(g.parkSave.stop,'palm');
 at(-60,8,-1);press('KeyW');until(()=>p.y===12&&!airborne&&Math.abs(p.z+24)<.5,1200);keys.clear();
 assert(g.aboard(p,g.palm.deck),'fall reset '+JSON.stringify(p));log.push('fall from the path: back to Palm River');
-// The test pump 2 still works for the sandbox after pump 1.
-at(-16,8,-15);walk('z',-17);tap('KeyE');ticks(2);assert.equal(g.pumps,2);
+// Pump 2 (Canopy Court since v0.58) runs after pump 1 once its basin is primed (greybox-canopy.cjs plays that).
+g.canopy.open=true;g.canopy.fill=1;at(137,10,-74.6);tap('KeyE');ticks(2);assert.equal(g.pumps,2);
 // Erase the greybox only: everything closes again; original save untouched.
 pauseGame();{const b=document.querySelector('#reset');b.onclick({currentTarget:b});b.onclick({currentTarget:b});}
 assert(g.pumps===0&&g.level===0&&g.palm.gate.broken!==true&&g.works.shutter.broken!==true&&!g.turbineOn&&p.z===74);
