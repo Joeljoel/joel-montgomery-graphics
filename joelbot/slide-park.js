@@ -232,10 +232,12 @@ function attachSupply(park){
   const {bank,battery,outlet,cableLength}=park;
   const posts=park.cablePosts||park.posts;
   const near=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  // Ground height the cable lies on; 0 everywhere except raised greybox maps.
+  const floor=park.cableFloor||0;
   function coil(p){
     park.slack=cableLength;park.taut=false;
     park.rope=Array.from({length:41},(_,i)=>{
-      const u=i/40,x=bank.x+(p.x-bank.x)*u,y=.82,z=bank.z+(p.z-bank.z)*u;
+      const u=i/40,x=bank.x+(p.x-bank.x)*u,y=floor+.82,z=bank.z+(p.z-bank.z)*u;
       return {x,y,z,px:x,py:y,pz:z};
     });
   }
@@ -246,7 +248,7 @@ function attachSupply(park){
     if(last<1)return;
     const tip=nodes[last];
     for(let i=1;i<last;i++){
-      const n=nodes[i],damp=n.y<.11?.85:.987;
+      const n=nodes[i],damp=n.y<floor+.11?.85:.987;
       const {x,y,z}=n;
       n.x+=(x-n.px)*damp;n.z+=(z-n.pz)*damp;n.y+=(y-n.py)*.975-18*dt*dt;
       n.px=x;n.py=y;n.pz=z;
@@ -263,7 +265,7 @@ function attachSupply(park){
         if(i<last-1){b.x-=x*scale;b.y-=y*scale;b.z-=z*scale}
       }
       for(let i=1;i<last;i++){
-        const n=nodes[i];n.y=Math.max(.075,n.y);
+        const n=nodes[i];n.y=Math.max(floor+.075,n.y);
         for(const b of posts){
           const dx=n.x-b.x,dz=n.z-b.z,d2=dx*dx+dz*dz;
           if(d2<(b.r+.09)**2){
@@ -282,7 +284,7 @@ function attachSupply(park){
         used+=near(prev,n);prev=n;
       }
     }
-    const tail=Math.hypot(end.x-prev.x,end.z-prev.z,end.y-.82);
+    const tail=Math.hypot(end.x-prev.x,end.z-prev.z,end.y-floor-.82);
     park.reaches=used+near(prev,outlet)<=cableLength+.025;
     park.slack=cableLength-used-tail;
     park.taut=park.slack<.16;
@@ -305,7 +307,7 @@ function attachSupply(park){
       if(park.transfer.kind==='place')park.queuePlug=true;
       return;
     }
-    const low=Math.abs(p.y)<.65;
+    const low=Math.abs(p.y-floor)<.65;
     if(park.carrying==='battery'){
       if(low&&near(p,bank)<2.6){transfer(p,'place',bank);park.installed=true}
       else {

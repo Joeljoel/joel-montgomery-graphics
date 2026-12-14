@@ -2,7 +2,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const canvas={clientWidth:1000,clientHeight:700,getContext:()=>({setTransform(){},createLinearGradient:()=>({addColorStop(){}})})};
 const saves=new Map();
 const localStorage={getItem:k=>saves.get(k),setItem:(k,v)=>saves.set(k,v)};
-const sandbox={saves,localStorage,assert,console,document:{createElement:()=>canvas,querySelector:s=>s==='canvas'?canvas:{style:{},setAttribute(){}},querySelectorAll:()=>[],addEventListener(){}},URLSearchParams,location:{search:''},devicePixelRatio:1,addEventListener(){},requestAnimationFrame(){},onkeydown:null,onkeyup:null,onblur:null};
+const sandbox={saves,localStorage,assert,console,document:{createElement:()=>canvas,querySelector:s=>s==='canvas'?canvas:{style:{},setAttribute(){}},querySelectorAll:()=>[],addEventListener(){}},URLSearchParams,location:{search:'?map=park'},devicePixelRatio:1,addEventListener(){},requestAnimationFrame(){},onkeydown:null,onkeyup:null,onblur:null};
 const controls=new Map(),fallback=sandbox.document.querySelector;
 sandbox.document.querySelector=q=>{
   if(!controls.has(q))controls.set(q,Object.assign(fallback(q),{blur(){},showModal(){},close(){}}));
@@ -67,8 +67,8 @@ assert(g.floats.every(b=>b.h===g.heights.float)&&!g.waterAt({x:O,y:1,z:-39}));
 attempts('dry');log.push('dry: no chain crosses');
 // Pump 2 out of order is refused.
 assert(!g.pump(2)&&g.pumps===0);assert.match(g.objective(p)[0],/Pump 1 at Palm River first/);ticks(260);
-// 2. Pump 1 by a real spin at its valve. The gap visibly part-fills; floats stay low.
-at(-24,8,-15);walk('z',-17);tap('KeyF');ticks(60);assert.equal(g.pumps,1);
+// 2. Pump 1 by a real spin at Palm River (teleport there; palm.cjs walks the true route). The gap visibly part-fills; floats stay low.
+at(-64,12,-29);walk('z',-30.6);tap('KeyF');ticks(60);assert.equal(g.pumps,1);at(0,8,-14);
 until(()=>g.level===g.levels[1]);ticks(10);
 assert(g.floats.every(b=>Math.abs(b.h-3)<1e-9)&&g.waterAt({x:O,y:1,z:-39})===g.water);
 until(()=>!g.notice);assert.match(g.objective(p)[0],/Part full · Floats too low/);
@@ -105,7 +105,7 @@ assert(g.aboard(p,g.floats[1]),'full hop out '+JSON.stringify([p,flight]));log.p
 pauseGame();document.querySelector('#recover').onclick();assert(g.aboard({...p,vy:0},g.bank));
 // 4. Independent resets: erase the greybox, original untouched; dry recovery up the ramp.
 pauseGame();{const b=document.querySelector('#reset');b.onclick({currentTarget:b});b.onclick({currentTarget:b});}
-assert(g.pumps===0&&g.level===0&&g.floats[0].h===1.2&&p.z===38);assert.equal(saves.get('joelbot.splash.v1'),original);
+assert(g.pumps===0&&g.level===0&&g.floats[0].h===1.2&&p.z===74);assert.equal(saves.get('joelbot.splash.v1'),original);
 at(12,0,-30);ticks(30);walk('z',-24);climbSteps();assert(p.y===8&&p.z> -22,'dry steps '+JSON.stringify(p));log.push('dry: step recovery; erase resets only the greybox');
 // A bank save without both pumps is refused; old string saves still load.
 saves.set('joelbot.greybox-v2.splash.v1',JSON.stringify({stop:'bank',pumps:1}));

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.25.0-dev';
+const buildVersion='0.31.3-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -84,6 +84,8 @@ const enemies=[
   {home:arena,range:1.45,phase:2,kind:'armour',hunts:true,dx:3.6,lane:-4}
 ];
 if(lands)enemies.push(...lands.sentries);
+// The greybox meadow patrol idles far from the other maps when they are selected.
+if(greybox?.sentries)enemies.push(...greybox.sentries);
 const maxHealth=3;
 let health=maxHealth, protection=0, collected=0, checkpoint=false;
 const pickups=[];
@@ -500,10 +502,11 @@ function jumpInput(){
   if(vault||grace>0||!airborne||(!interrupt&&flight!=='hurt'&&nearLanding())){
     if(crouching())mega=true;
     jumpBuffer=.21;
-  }else if(canDouble){
+  // Holding the battery or cable allows one jump from the ground per airtime: no air jump.
+  }else if(canDouble&&!demo?.carrying){
     canDouble=false;
     dashTime=0;
-    launch(demo?.carrying?6.4:8.6,'double');
+    launch(8.6,'double');
   }else jumpBuffer=.21;
 }
 let sprintKick=0,sprintLock=0,running=false,waterBurst=0,waterHeading=0;
@@ -699,7 +702,7 @@ function pauseGame(){
 }
 function resumeGame(){
   if(!paused)return;
-  pauseMenu.close();paused=false;previous=0;
+  if(pauseMenu.open!==false)pauseMenu.close();paused=false;previous=0;
   globalThis.joelAudio?.pause?.(false);
   captureMouse();
   document.querySelector('#pause').blur();
@@ -712,11 +715,22 @@ pauseMenu.oncancel=e=>{
   e.preventDefault();
   if(!creditPage.hidden)showCredits(false);else resumeGame();
 };
+// If the browser closes the menu itself, the game follows instead of staying paused.
+pauseMenu.onclose=()=>resumeGame();
+// When a pointer-locked Esc pauses through the unlock, that same press may still arrive as
+// a keydown; it must not also resume.
+let lockPauseAt=-1e9;
 onkeydown=e=>{
-  if(paused)return;
-  if(e.code==='Escape'&&!e.repeat){
-    e.preventDefault();pauseGame();return;
+  // Esc toggles pause once per press and ignores key repeat. Its default (the browser's
+  // own dialog close) is suppressed so a press can't toggle twice.
+  if(e.code==='Escape'){
+    e.preventDefault();
+    if(e.repeat)return;
+    if(!paused)pauseGame();
+    else if(!(e.timeStamp-lockPauseAt<350)){if(!creditPage.hidden)showCredits(false);else resumeGame()}
+    return;
   }
+  if(paused)return;
   if(e.target===distanceSlider&&e.code.startsWith('Arrow'))return;
   if(!allowed.has(e.code)||e.target.tagName==='BUTTON'&&e.code==='Space')return;
   e.preventDefault();if(!e.repeat){captureMouse();press(e.code)}
@@ -742,13 +756,13 @@ function captureMouse(){
   try{canvas.requestPointerLock()?.catch(lockFailed)}catch{lockFailed()}
 }
 document.addEventListener('pointerlockerror',lockFailed);
-document.addEventListener('pointerlockchange',()=>{
+document.addEventListener('pointerlockchange',ev=>{
   const hadLock=locked;
   locked=document.pointerLockElement===canvas;requesting=false;
   endLook();mouseSpin=false;
   // Some browsers consume Escape themselves and only deliver the unlock.
   if(locked&&paused){document.exitPointerLock();return}
-  if(hadLock&&!locked&&!paused&&!document.hidden&&document.hasFocus?.()!==false)pauseGame();
+  if(hadLock&&!locked&&!paused&&!document.hidden&&document.hasFocus?.()!==false){pauseGame();lockPauseAt=ev?.timeStamp??-1e9}
   mouseHint.textContent=locked?'Esc to pause':'Click to capture · Esc to pause';
 });
 addEventListener('focus',captureMouse);
@@ -1037,7 +1051,7 @@ function step(dt){
   updateAttack(dt);
   if(saveJump&&!dazed){
     saveJump=false;
-    if(flight==='hurt'&&airborne&&canDouble){canDouble=false;launch(8.6,'double')}
+    if(flight==='hurt'&&airborne&&canDouble&&!demo?.carrying){canDouble=false;launch(8.6,'double')}
   }
   hitPulse=Math.max(0,hitPulse-dt*6.8);
   slide=Math.max(0,slide-dt);
@@ -1463,7 +1477,10 @@ lands?.parkSave.load();greybox?.parkSave.load();
 addEventListener('pagehide',()=>{if(demo?.land)demo.parkSave.save()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&demo?.land)demo.parkSave.save()});
 const params=new URLSearchParams(location.search);
-reset(params.has('demo')?'demo':params.has('practice')?false:'park');
+// Splash Heights (Greybox) is the default. An explicit choice wins: ?map=park, greybox or
+// playground, or the older ?demo and ?practice. Each map keeps its own save.
+const maps={park:'park',greybox:'greybox',playground:false};
+reset(params.has('demo')?'demo':params.has('practice')?false:Object.hasOwn(maps,params.get('map')??'')?maps[params.get('map')]:'greybox');
 function startGame(createView){
   view=createView({get demo(){return demo},ride,canvas,platforms,pool,wall,player,enemies,pickups:[...pickups,...(lands?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
   resize();

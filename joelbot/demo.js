@@ -95,7 +95,7 @@ function wire(root,d){
   mesh.frustumCulled=false;mesh.castShadow=true;root.add(mesh);
   const node=new T.Object3D(),delta=new T.Vector3(),up=new T.Vector3(0,1,0);
   const a=new T.Vector3(),b=new T.Vector3();
-  const tip=new T.Vector3(),socket=new T.Vector3(d.bank.x,.78,d.bank.z+.72);
+  const tip=new T.Vector3(),socket=new T.Vector3(d.bank.x,(d.cableFloor||0)+.78,d.bank.z+.72);
   return plug=>{
     mesh.visible=!!d.rope.length;
     tip.copy(plug.position);tip.y-=.17;
@@ -291,7 +291,7 @@ export function slideParkView(scene,d,p,blocksCamera){
 }
 
 export function supplyView(root,g,d,scene,p){
-  const cable=wire(root,d);
+  const cable=wire(root,d),y0=d.cableFloor||0;
   const left=scene.getObjectByName('LeftElbow'),right=scene.getObjectByName('RightElbow');
   const other=new T.Vector3(),hand=new T.Vector3();
   const cell=group(root);
@@ -307,10 +307,10 @@ export function supplyView(root,g,d,scene,p){
   box(plug,coral,0,0,0,.58,.48,.47,.08);
   for(const x of [-.14,.14])rod(plug,cream,x,.32,0,.05,.22);
   const lamps=[d.bank,d.outlet].map((b,i)=>{
-    box(g,navy,b.x,.59,b.z,1.54,1.18,1.32,.16);
-    box(g,i?yellow:cream,b.x,.7,b.z,1.56,.79,1.36,.11);
-    rod(g,navy,b.x,1.22,b.z,.42,.13);
-    const light=group(root,b.x,.72,b.z);
+    box(g,navy,b.x,y0+.59,b.z,1.54,1.18,1.32,.16);
+    box(g,i?yellow:cream,b.x,y0+.7,b.z,1.56,.79,1.36,.11);
+    rod(g,navy,b.x,y0+1.22,b.z,.42,.13);
+    const light=group(root,b.x,y0+.72,b.z);
     for(const side of [-1,1])ring(light,lime,0,0,side*.695,.27,.063);
     return light;
   });
@@ -325,7 +325,7 @@ export function supplyView(root,g,d,scene,p){
       hand.lerp(other,.5);
       hand.x+=.13*dx;hand.z+=.13*dz;hand.y+=.028;
     }else hand.set(p.x+.49*dx,p.y+.73,p.z+.49*dz);
-    if(d.installed)cell.position.set(d.bank.x,1.67,d.bank.z);
+    if(d.installed)cell.position.set(d.bank.x,y0+1.67,d.bank.z);
     else if(a<1)cell.position.set(59+3*Math.cos(arm.rotation.y),4.62-length,-7-3*Math.sin(arm.rotation.y));
     else cell.position.set(d.battery.x,.56+(d.land?d.battery.y:0),d.battery.z);
     if(held){
@@ -337,7 +337,7 @@ export function supplyView(root,g,d,scene,p){
     cell.scale.setScalar(1-.22*held);
     plug.visible=d.installed&&!place;
     const socket=d.connected?d.outlet:d.bank;
-    plug.position.set(socket.x,.78,socket.z+.86);
+    plug.position.set(socket.x,y0+.78,socket.z+.86);
     if(d.carrying==='plug')plug.position.copy(hand);
     plug.scale.setScalar(d.carrying==='plug'?.78:1);
     lamps[0].visible=d.installed&&!place;lamps[1].visible=d.connected;

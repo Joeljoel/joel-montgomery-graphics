@@ -179,9 +179,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=greybox-02';
-import {landView} from './world.js?v=0.25.0-dev';
-import {slideParkView} from './demo.js?v=0.25.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.31.0-dev';
+import {landView} from './world.js?v=0.29.0-dev';
+import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
@@ -237,7 +237,7 @@ export function createView(game){
   // Fraction of the full camera boom in use while roaming a land, and where the aim was last frame.
   let boom=1;const lastAim=new T.Vector3();
   function draw(s){
-    if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo);
+    if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player);
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
     if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
 
