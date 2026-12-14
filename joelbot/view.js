@@ -2,7 +2,7 @@ import {propulsion} from './thrust.js?v=0.10.0';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,contact,lagoon} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.10.0';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.36.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -115,6 +115,17 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride}){
       dot(player.x+Math.sin(i*11)*(.16+.27*t)-player.vx*t*.12,player.y+.24*Math.sin(t*3.14),
         player.z-player.vz*t*.12,.056*(1-t),s.grinding?0xffed74:0xfff8e5);
     }
+    if(s.wake){
+      // A short V of whitewater fans out from the boots, thinning with speed.
+      const strength=Math.min(1,s.skim/.9);
+      for(const side of [-1,1])for(let i=0;i<22;i++){
+        const t=(i/22+s.time*3.8)%1,spread=side*(.17+.92*t);
+        const x=player.x-player.vx*t*.2+spread*Math.cos(player.face);
+        const z=player.z-player.vz*t*.2-spread*Math.sin(player.face);
+        const y=s.wake.surface+.05+.18*strength*Math.sin(Math.PI*t+i*.4);
+        if(s.wake.contains(x,z))dot(x,y,z,.105*strength*(1-t*t),i%3?0xf5ffff:0x9bffff);
+      }
+    }
     for(const d of drops)dot(d.x,d.y,d.z,d.radius,0xbdffff);
     for(const d of dust){
       const t=d.age/.42;
@@ -179,7 +190,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.31.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.40.0-dev';
 import {landView} from './world.js?v=0.29.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
@@ -237,7 +248,7 @@ export function createView(game){
   // Fraction of the full camera boom in use while roaming a land, and where the aim was last frame.
   let boom=1;const lastAim=new T.Vector3();
   function draw(s){
-    if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player);
+    if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water);
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
     if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
 
@@ -251,7 +262,7 @@ export function createView(game){
     const diving=s.flight==='submerged'?smooth((level-player.y-.55)/1.52):0;
     diveBlend+=(diving-diveBlend)*(1-Math.exp(-13*s.elapsed));
     const pitch=s.pitch+(Math.min(.055,s.pitch)-s.pitch)*diveBlend;
-    const riding=game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
+    const riding=game.demo?.sliding?game.demo.slide:game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
     if(riding!==rideCamera){
       // Capture the live orbit, including the player's chosen zoom and yaw.
       fromEye.copy(camera.position).sub(lastRider).applyQuaternion(camera.quaternion.clone().invert());
@@ -360,7 +371,7 @@ export function createView(game){
     ride(s,camera.position,game.blocksCamera);wavePool(s,camera);
     patrols.forEach((animate,i)=>animate(enemies[i],s.time));
     course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);
-    enemies.forEach((e,i)=>enemyShades[i](e.x,e.y,e.z,e.dead?null:e.home));
+    enemies.forEach((e,i)=>enemyShades[i](e.x,e.y,e.z,e.dead||e.entering?null:e.home));
     let deck=null;
     for(const b of game.platforms){
       if(b.broken||b.contains&&!b.contains(player.x,player.z))continue;

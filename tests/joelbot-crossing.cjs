@@ -67,8 +67,8 @@ assert(g.floats.every(b=>b.h===g.heights.float)&&!g.waterAt({x:O,y:1,z:-39}));
 attempts('dry');log.push('dry: no chain crosses');
 // Pump 2 out of order is refused.
 assert(!g.pump(2)&&g.pumps===0);assert.match(g.objective(p)[0],/Pump 1 at Palm River first/);ticks(260);
-// 2. Pump 1 by a real spin at Palm River (teleport there; palm.cjs walks the true route). The gap visibly part-fills; floats stay low.
-at(-64,12,-29);walk('z',-30.6);tap('KeyF');ticks(60);assert.equal(g.pumps,1);at(0,8,-14);
+// 2. Pump 1 by a real spin at Palm River (teleport there; ascent.cjs covers the true route). The gap visibly part-fills; floats stay low.
+g.connected=g.cell.installed=true;g.restoreCable();at(g.valves[0].x-O,22,g.valves[0].z-3);walk('z',g.valves[0].z-1);tap('KeyF');ticks(60);assert.equal(g.pumps,1);at(0,8,-14);
 until(()=>g.level===g.levels[1]);ticks(10);
 assert(g.floats.every(b=>Math.abs(b.h-3)<1e-9)&&g.waterAt({x:O,y:1,z:-39})===g.water);
 until(()=>!g.notice);assert.match(g.objective(p)[0],/Part full · Floats too low/);

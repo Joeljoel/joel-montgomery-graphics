@@ -85,7 +85,11 @@ for(const r of g.reserves){
   assert(Math.hypot(r.x-C.x,r.z-C.z)+r.r<R-2,'inside '+r.kind);
   assert(Math.abs(r.x)>7+r.r||r.z>56,'clear of arrival line '+r.kind);
   assert(!(Math.abs(r.z-5)<4+r.r&&Math.abs(r.x)<48),'clear of west-east line '+r.kind);
-  for(const o of Object.values(g.pools))assert(clear(r,o.cx,o.cz,o.r+2),'pool '+r.kind);
+  for(const o of Object.values(g.pools)){
+    const distance=o.r?Math.hypot(r.x-o.cx,r.z-o.cz)-o.r:
+      Math.hypot(Math.max(0,Math.abs(r.x-o.cx)-o.w/2),Math.max(0,Math.abs(r.z-o.cz)-o.d/2));
+    assert(distance>r.r+2,'pool '+r.kind);
+  }
   assert(clear(r,g.kids.pad.cx,g.kids.pad.cz,8),'kids '+r.kind);
   for(const q of g.reserves)if(q!==r)assert(clear(r,q.x,q.z,q.r+2),r.kind+'/'+q.kind);
 }

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.31.3-dev';
+const buildVersion='0.40.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -224,6 +224,7 @@ function collect(dt){
 // animation clock so changing speed or getting stunned cannot slide the feet.
 function updateEnemies(dt){
   for(const e of enemies){
+    if(e.entrance&&e.dead)continue;
     const away=Math.hypot(player.x-e.home.x,player.z-e.home.z)>24;
     if(e.respawn){
       const x=e.home.x+e.dx,z=e.home.z+e.lane;
@@ -278,7 +279,7 @@ function updateEnemies(dt){
     const local=e.path%half;
     const toEnd=local<straight?Math.min(local,straight-local):0;
     const speed=(1.32+.97*smooth(toEnd/.68))*(e.kind==='flyer'?1.32:1);
-    const distance=e.stun?0:dt*speed;
+    const distance=e.stun||e.entering?0:dt*speed;
     const oldX=e.x,oldZ=e.z;
     e.path=(e.path+distance)%(2*half);
     const u=e.path%half,sign=e.path<half?1:-1;
@@ -287,7 +288,9 @@ function updateEnemies(dt){
     e.z=e.home.z+(e.lane||0)-sign*radius*Math.cos(angle);
     e.y=e.home.h+(e.kind==='flyer'?1.04+.32*Math.sin(waterClock*3.6):0);
     e.heading=Math.atan2(sign*Math.cos(angle),sign*Math.sin(angle));
-    if(dt)e.travel+=Math.hypot(e.x-oldX,e.z-oldZ);
+    if(e.entering){
+      if(e.entrance.launch(e))e.safeUntil=waterClock+.85;
+    }else if(dt)e.travel+=Math.hypot(e.x-oldX,e.z-oldZ);
   }
 }
 let attack=0,slide=0,skim=0,grinding=false,jetDelay=0;
@@ -346,7 +349,7 @@ function defeat(e,spun=false){
   const angle=Math.atan2(e.x-player.x,e.z-player.z);
   e.launchX=spun?Math.sin(angle):0;
   e.launchZ=spun?Math.cos(angle):0;
-  sound('pop');e.dead=true;e.defeatedAt=waterClock;
+  sound('pop');e.dead=true;e.defeatedAt=waterClock;e.onDefeat?.();
   // A spin can clear the patrol before the player gets its stomp coin.
   for(const item of pickups){
     if(item.home===e.home&&item.move==='Stomp'&&!item.taken){
@@ -358,7 +361,7 @@ function spinHits(){
   if(attack<.045)return;
   if(demo?.active&&attack<spinDuration-.045)demo.spin(player);
   for(const e of enemies){
-    if(!e.dead&&Math.abs(player.y+.63-e.y-.46)<1.08&&Math.hypot(player.x-e.x,player.z-e.z)<1.93){
+    if(!e.dead&&!e.entering&&Math.abs(player.y+.63-e.y-.46)<1.08&&Math.hypot(player.x-e.x,player.z-e.z)<1.93){
       if(e.kind==='armour'){
         if(!e.brace){e.brace=.84;e.heading=Math.atan2(player.x-e.x,player.z-e.z);sound('rail')}
         continue;
@@ -371,7 +374,7 @@ function spinHits(){
 function touchEnemy(oldY){
   const p=player;
   for(const e of enemies){
-    if(e.dead||e.stun>0)continue;
+    if(e.dead||e.entering||e.stun>0)continue;
     const distance=Math.hypot(p.x-e.x,p.z-e.z);
     // A low sweeping hit reaches the feet before body contact.
     if(slide>0&&e.kind!=='flyer'&&Math.abs(p.y-e.y)<.52&&distance<1.23){
@@ -510,13 +513,15 @@ function jumpInput(){
   }else jumpBuffer=.21;
 }
 let sprintKick=0,sprintLock=0,running=false,waterBurst=0,waterHeading=0;
-function beginSkim(){
+function beginSkim(runout){
   resetMoves();
-  skim=1.18;sound('skim');
+  skim=runout?.skimTime??1.18;sound('skim');
   flight='skim';airborne=false;grace=.12;
-  player.y=.05;player.vy=0;
-  player.vx=Math.sin(player.face)*11.5;player.vz=Math.cos(player.face)*11.5;
-  splash(.55);
+  if(runout)floatY=basin().surface-.58;
+  player.y=runout?floatY+.63:.05;player.vy=0;
+  const pace=runout?.speed??11.5;
+  player.vx=Math.sin(player.face)*pace;player.vz=Math.cos(player.face)*pace;
+  splash(runout?1.35:.55);
 }
 function startDash(){
   if(demo?.carrying)return;
@@ -644,7 +649,11 @@ function resize(){
   view?.resize(width,height);
 }
 function press(key){
-  if(demo?.transit?.finale)return;
+  if(demo?.transit?.finale||demo?.sliding)return;
+  if(demo?.washing||demo?.zapping){
+    if(key==='KeyQ'||key==='KeyE')keys.add(key);
+    return;
+  }
   if(!health){if(key==='Space')reset(checkpoint);return}
   if(dazed&&flight==='hurt'&&key==='Space'){saveJump=true;return}
   if(keys.has(key)||((dazed||hero)&&['KeyF','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(key)))return;
@@ -821,7 +830,7 @@ document.querySelector('#reset').onclick=e=>{
   health=maxHealth;
   if(demo?.greybox){demo.clear();reset('greybox');resumeGame();e.currentTarget.blur();return}
   collected=0;
-  for(const e of enemies)e.dead=false;
+  for(const e of enemies)if(!e.entrance)e.dead=false;
   restoreFloor();
   for(const item of pickups){
     item.taken=false;
@@ -1026,11 +1035,29 @@ function rideRail(p,inputZ,dt){
 function step(dt){
   if(!health)return;
   const express=demo?.transit?.finale;
-  if(demo?.land&&demo.conduit(player,dt)){
+  const conduit=demo?.land&&demo.conduit(player,dt);
+  if(conduit){
     const p=player;
     resetMoves();finishTwist();airborne=false;flight='ordinary';
     p.vx=p.vy=p.vz=jumpBuffer=slide=skim=0;
-    if(express){
+    if(conduit==='rescue'){
+      // Recover position only. Keep mouse, touch and keyboard camera input live.
+      const recovering=demo.washing||demo.zapping;
+      airborne=!!recovering;grace=recovering?0:.12;
+      if(demo.washing&&!demo.washing.kick&&demo.washing.t<=dt){
+        floatY=demo.hillside.chute.surface-.58;splash(.8);
+      }
+      waterClock+=dt;updateSplashes(dt);
+      targetAngle+=(Number(keys.has('KeyQ'))-Number(keys.has('KeyE'))+edgeTurn)*2*dt;
+      const follow=1-Math.exp(-14*dt);
+      angle+=(targetAngle-angle)*follow;pitch+=(targetPitch-pitch)*follow;
+      cx+=(p.x-cx)*follow;cy+=(p.y+.85-cy)*follow;cz+=(p.z-cz)*follow;
+    }else if(demo.sliding||conduit==='skim'){
+      cx=p.x;cy=p.y+.85;cz=p.z;
+      angle=targetAngle=p.face+Math.PI;pitch=targetPitch=.29;
+      waterClock+=dt;updateSplashes(dt);
+      if(conduit==='skim')beginSkim(demo.slide);
+    }else if(express){
       cx=p.x;cy=p.y+.85;cz=p.z;
       if(!demo.transit||demo.transit.arrived){
         angle=targetAngle=Math.PI;pitch=targetPitch=.28;p.face=0;
@@ -1185,10 +1212,23 @@ function step(dt){
   if(downhill&&slide>0)slide=Math.max(slide,.18);
   if(slide>0||skim>0){
     response=0;
-    const steer=x||z?1-Math.exp(-dt*5):0;
-    const goal=Math.atan2(inputX,inputZ);
-    p.face+=Math.atan2(Math.sin(goal-p.face),Math.cos(goal-p.face))*steer;
-    const pace=skim>0?11.5:downhill?Math.min(15,Math.hypot(p.vx,p.vz)+10*dt):6+4*slide;
+    let pace;
+    if(skim>0&&demo?.greybox){
+      const runout=demo.slide,remaining=skim/runout.skimTime;
+      // Allow a shallow carve across the lane without letting a held approach
+      // direction turn the rider around at the lip. Swim steering returns below.
+      const heading=runout.track.at(-1).face;
+      const lateral=inputX*Math.cos(heading)-inputZ*Math.sin(heading);
+      const arc=.22*Math.max(-1,Math.min(1,lateral))*smooth((1-remaining)*2);
+      p.face+=(heading+arc-p.face)*(1-Math.exp(-dt*6));
+      p.y=floatY+.63*smooth(remaining/.65);
+      pace=2.8+(runout.speed-2.8)*smooth(remaining);
+    }else{
+      const steer=x||z?1-Math.exp(-dt*5):0;
+      const goal=Math.atan2(inputX,inputZ);
+      p.face+=Math.atan2(Math.sin(goal-p.face),Math.cos(goal-p.face))*steer;
+      pace=skim>0?11.5:downhill?Math.min(15,Math.hypot(p.vx,p.vz)+10*dt):6+4*slide;
+    }
     p.vx=Math.sin(p.face)*pace;p.vz=Math.cos(p.face)*pace;
   }
   let jetSpeed=0;
@@ -1441,9 +1481,10 @@ function approachingWall(){
 function render(elapsed){
   view.draw({
     rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
-    transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
+    transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.sliding?demo.slide.ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?demo.slide.path(demo.slide.ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
+    wake:skim>0&&demo?.greybox?demo.runout:null,
     flight,moveAge,grip,vault,airborne,plunge,impact,protection,landingForce,landingAge,
     crouch:crouching(),combo,mega,canDash,canDouble,sprintKick,sprinting,gait,brakeTime,flipTime,dashTime,dashDuration,
     tumbleAge:tumble&&dazed?tumbleDuration-dazed:0,

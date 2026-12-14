@@ -16,7 +16,7 @@ function createGreybox(){
   const PLAZA=8,BANK=9,FLOAT=1.2;
   const LEVELS=[0,2.9,7.9]; // dry, pump 1, pump 2 water surface over the gap floor (0)
   // Round helpers. game.js's inBounds honours b.contains(x,z) for any platform, so the
-  // plaza, berm and pools are true circles rather than box staircases.
+  // plaza paving and pool edges follow their rendered footprints.
   const hyp=Math.hypot;
   function shaped(x,z,w,d,h,kind,contains,thickness){
     const b=bed(x,z,w,d,h,kind,thickness);b.contains=(X,Z)=>contains(X-origin,Z);return b;
@@ -27,11 +27,13 @@ function createGreybox(){
   const circle=(x,z,cx,cz,r)=>hyp(x-cx,z-cz)<r;
   const pools={
     // West: Palm River runout, against the berm where the short slide comes through.
-    runout:{cx:-38,cz:14,r:8}, // wholly inside the paving so its hole renders
+    runout:{cx:-30,cz:14,w:30,d:10},
     // East: walk-in wave pool with a beach on its south-east side.
     wave:{cx:28,cz:22,r:10,beach:[.6,.8]}
   };
-  const inPool=(x,z)=>Object.values(pools).some(o=>circle(x,z,o.cx,o.cz,o.r));
+  const poolContains=(o,x,z)=>o.r?circle(x,z,o.cx,o.cz,o.r):
+    Math.abs(x-o.cx)<o.w/2&&Math.abs(z-o.cz)<o.d/2;
+  const inPool=(x,z)=>Object.values(pools).some(o=>poolContains(o,x,z));
   const inCircle=(x,z)=>circle(x,z,CX,CZ,R)&&z>SEAM;
   const plaza=shaped(CX,CZ,2*R,2*R,PLAZA,'hub',(x,z)=>inCircle(x,z)&&!inPool(x,z));
   // Berm: a grassy ring wall (12 above the paving) with openings for the arrival (south),
@@ -42,7 +44,7 @@ function createGreybox(){
     return r>=R&&r<R+4&&!(z<SEAM&&Math.abs(x)<39)&&!Object.values(openings).some(f=>f(x,z));
   });
   // Pool floors. The runout is flat; the wave pool shelves up to a walk-in beach.
-  const pool=(o,kind)=>shaped(o.cx,o.cz,2*o.r,2*o.r,PLAZA,kind,(x,z)=>circle(x,z,o.cx,o.cz,o.r),PLAZA+8);
+  const pool=(o,kind)=>shaped(o.cx,o.cz,o.w??2*o.r,o.d??2*o.r,PLAZA,kind,(x,z)=>poolContains(o,x,z),PLAZA+8);
   const runoutFloor=pool(pools.runout,'runoutFloor');runoutFloor.h=4;runoutFloor.thickness=12;
   const waveFloor=pool(pools.wave,'waveFloor');
   {
@@ -52,7 +54,7 @@ function createGreybox(){
     waveFloor.topAt=(X,Z)=>o.depth(X-origin,Z);
   }
   // Surfaces 0.1 below the paving: the same hop-out as full gap water onto the floats.
-  const water2=(o,kind)=>({x:origin+o.cx,z:o.cz,w:2*o.r,d:2*o.r,h:4,surface:PLAZA-.1,kind,contains:(X,Z)=>circle(X-origin,Z,o.cx,o.cz,o.r)});
+  const water2=(o,kind)=>({x:origin+o.cx,z:o.cz,w:o.w??2*o.r,d:o.d??2*o.r,h:4,surface:PLAZA-.1,kind,contains:(X,Z)=>poolContains(o,X-origin,Z)});
   const runout=water2(pools.runout,'runout'),wave=water2(pools.wave,'wave');
   // Open central fountain: a low round rim the controller steps onto, so the direct
   // route across the plaza is a straight line.
@@ -99,28 +101,29 @@ function createGreybox(){
   const shutters=[bed(50.5,9,1,10,PLAZA+8,'shutter')];
   // Palm River route (topology from the redrawn hub map, not its scale): west under the
   // flume, north up a slope, onto the Palm River deck. A hill holds the flume tunnel.
+  // The southern dock is beyond a full chained sprint/hover from either
+  // parked car. Keep the checkpoint, gate and slide attached to the dock.
+  const dockZ=0,dockX=-140;
   const palm={
     path:bed(-56,1,18,8,PLAZA,'path'),
     ramp:bed(-69,-6,8,22,12,'path'),
     deck:bed(-70,-27,20,20,12,'palm'),
     hill:bed(-54.5,-26,11,36,24,'hill'),
-    pad:bed(-77,-15.5,4,3,12,'slidepad')
+    pad:bed(dockX+4,dockZ+11,3.8,3,22,'slidepad',1)
   };
   palm.ramp.topAt=(x,z)=>PLAZA+4*clamp((-3-z)/12);
   // While the slide is dry a frame covers its start pad.
-  palm.gate=bed(-77,-15.5,4.6,3.6,18,'gate',6.5);
-  // Lower Palm River ascent. v0.28 scaffolding: trail under the Palm slide, a switchback
-  // slope, a lift to the upper terrace (future gondola station) and one-way drops to the
-  // existing pump deck. v0.29: the lift is powered by carrying the reel's cable across the
-  // fast service chute on rafts and plugging it in on the far bank. The short path stays
-  // until Joel has verified this replacement.
+  palm.gate=bed(dockX+4,dockZ+11,4,3,25.5,'gate',3.5);
+  // The old lower deck remains safe for older checkpoints. The pump is upstairs.
+  // Extend the west bank and move the entire feed upstream together.
+  const intake=-130,flatStart=intake+6.5,east=-100,span=east-intake,mid=(intake+east)/2;
   const hillside={
     trail:bed(-86.5,1,27,8,PLAZA,'trail'),
     slope:bed(-104,-8,8,26,12,'trail'),
     // Start side: a broad meadow wing with the patrol and the cable reel, and the near bank.
     meadow:bed(-116,-16,16,10,12,'meadow'),
-    near:bed(-112,-24,24,6,12,'meadow'),
-    far:bed(-112,-40.5,24,9,12,'meadow'),
+    near:bed(mid,-24,span,6,12,'meadow'),
+    far:bed(mid,-40.5,span,9,12,'meadow'),
     terrace:bed(-112,-57,24,16,22,'terrace'),
     rock:bed(-90,-27,14,36,20,'rock'),
     landing:bed(-70.1,-50,20.2,26,12,'palm'),
@@ -131,19 +134,19 @@ function createGreybox(){
     // Service chute bed (v0.31: deeper under the flat crossing) and the grates at each end:
     // the intake the rafts rise from and the run-off they leave by. The grates stand 6
     // above the rafts, past the 5.04 jump chain, so nobody walks along them to skip it.
-    chuteBed:bed(-112,-31.5,24,9,6.5,'chuteBed'),
-    grates:[bed(-125.7,-31.5,3.4,9,18,'grate'),bed(-98.3,-31.5,3.4,9,18,'grate')],
+    chuteBed:bed(mid,-31.5,span,9,6.5,'chuteBed'),
+    grates:[bed(intake-1.7,-31.5,3.4,9,18,'grate'),bed(-98.3,-31.5,3.4,9,18,'grate')],
     // v0.31 raft-only outlet: a heavy housing over the chute's east end whose underside
     // sits 0.35 above the rafts. Joelbot's body is 1 tall walking, sliding or diving, so
     // its face stops him while the raft slips through beneath.
     housing:bed(-102,-31.5,4,9,18,'housing',18-12.35),
     // Railings along both banks beside the roller feed and the outlet, low enough to hop.
-    railings:[[-120.75,6.5],[-102,4]].flatMap(([x,w])=>[-26.85,-36.15].map(z=>bed(x,z,w,.3,13,'railing',1)))
+    railings:[[(intake+flatStart)/2,6.5],[-102,4]].flatMap(([x,w])=>[-26.85,-36.15].map(z=>bed(x,z,w,.3,13,'railing',1)))
   };
   hillside.slope.topAt=(x,z)=>PLAZA+4*clamp((-3-z)/14);
   // Invisible ceiling where the trail passes under the slide, so a jump can't reach it.
   hillside.underSlide=bed(-77,1,4,8,12.6,'ceiling',2.2);hillside.underSlide.riverPart=true;hillside.underSlide.base=10.4;
-  // One-way drops from the terrace to the pump deck's landing: 5.6 then 4.4. The first is
+  // One-way drops from the terrace to the old deck's landing: 5.6 then 4.4. The first is
   // past the 5.04 jump chain, so the lift stays the only way up.
   hillside.ledge=bed(-90.1,-59.5,19.8,9,16.4,'ledge');
   // The lift rises from the far bank's south edge to the terrace once the cable is plugged in.
@@ -153,66 +156,82 @@ function createGreybox(){
   // of big metal rollers, float east through a flat, deeper transfer section (the only
   // crossing, bank to bank) and slip out under the low outlet housing. Three lanes run at
   // different speeds; the water itself runs faster. Rafts are only platforms on the flat.
-  const chute={x0:-124,x1:-100,z0:-36,z1:-27,top:12,surface:10.8,span:27.2,
-    feed:{x0:-124,x1:-117.5,low:7,high:10.6},flat:{x0:-117.5,x1:-104},outlet:{x0:-104,x1:-100,clear:12.35},
+  const chute={x0:intake,x1:east,z0:-36,z1:-27,top:12,surface:10.8,span:span+3,
+    feed:{x0:intake,x1:flatStart,low:7,high:10.6},flat:{x0:flatStart,x1:-104},outlet:{x0:-104,x1:-100,clear:12.35},
     lanes:[{z:-28.5,v:1.6,flow:4.4},{z:-31.5,v:1.1,flow:3.6},{z:-34.5,v:1.8,flow:4.8}],rafts:[],clock:0};
   // Height of a raft's underside on the incline (the roller line).
   chute.ramp=x=>{const f=chute.feed;return f.low+(f.high-f.low)*clamp((x-f.x0)/(f.x1-f.x0))};
   chute.tilt=Math.atan2(chute.feed.high-chute.feed.low,chute.feed.x1-chute.feed.x0);
   chute.lanes.forEach((lane,i)=>{
-    // Three rafts a lane: the flat is short, so there is always a raft to wait for.
-    for(const phase of [0,1/3,2/3]){
-      const raft=bed(0,lane.z,3.2,2.4,chute.top,'raft',1.4);
+    // Keep the wait between rafts short even on the wider transfer stretch.
+    for(const phase of [0,.25,.5,.75]){
+      const raft=bed(0,lane.z,2.8,2.8,chute.top,'raft',1.4);
+      raft.radius=raft.w/2;
       raft.lane=lane;raft.phase=(phase+i*.31)%1;chute.rafts.push(raft);
     }
   });
   chute.place=()=>chute.rafts.forEach(r=>{
-    const u=(r.phase*chute.span+r.lane.v*chute.clock)%chute.span,local=chute.x0-1.6+u,f=chute.feed;
+    const u=(r.phase*chute.span+r.lane.v*chute.clock)%chute.span,local=chute.x0-1.5+u,f=chute.feed;
     r.x=origin+local;
     // On the incline a raft climbs the rollers, tilted; on the flat and under the housing
     // it floats level with the banks.
     const climbing=local<f.x1;
     r.top=climbing?chute.ramp(local)+r.thickness:chute.top;r.tilt=climbing&&local>f.x0?chute.tilt:0;
     // Standable only once it is wholly off the rollers, and until it is under the housing.
-    r.broken=local<chute.flat.x0+1.3||local>chute.outlet.x0+r.w/2+.16;
+    r.broken=local<chute.flat.x0+r.radius||local>chute.outlet.x0+r.w/2+.16;
   });
   chute.place();
   hillside.chute=chute;
-  // Upper level (v0.30): south of the terrace, a reed-lined pool. Stones zig-zag to a
-  // pedestal island with the gondola battery. Swimming is fine without it; carried into
-  // the water, the battery zaps Joelbot back to the terrace and flies home. Tall reed
-  // banks close the pool's sides, past the jump chain, so the stones are the dry way back.
-  // Carried running jumps reach about 3.7; stones are 2.8 across with 0.7-1.4 gaps, so a
-  // hop is needed but landings are roomy.
+  // Upper pond. Keep the clear water lane along the west wall for swimming
+  // out, and a dry line of short jumps home with the battery.
+  const pondStart=-65,depth=49,center=pondStart-depth/2;
+  const dry=[
+    [-110.5,-67.8],[-112.5,-70.4],[-114,-73],
+    [-114,-78.3,3.5],
+    [-113.5,-83.6],[-111,-86],[-109,-88.7],
+    [-109,-94.2,3.8],
+    [-110.5,-99.55],[-112.5,-102.3],
+    [-113,-107.8,3.7]
+  ].map(([x,z,radius=1.08])=>{
+    const island=radius>2;
+    return {x:origin+x,z,radius,w:2*radius,d:2*radius,h:22,thickness:island?3.5:1.6,
+      kind:island?'isle':'stone',noClimb:true,demo:true};
+  });
   const reeds={
-    floor:bed(-112,-75.5,24,21,18.5,'poolFloor'),
-    walls:[bed(-124.6,-75.5,1.2,21,28,'reeds'),bed(-99.4,-75.5,1.2,21,28,'reeds'),bed(-112,-86.6,26.4,1.2,28,'reeds')],
-    stones:[[-110.5,-67.8],[-114,-69.9],[-110.6,-72.3],[-114.2,-74.4],[-110.8,-76.8]],
-    island:{x:origin-112,z:-81.2,r:2.2}
+    floor:bed(-112,center,24,depth,18.5,'poolFloor'),
+    walls:[bed(-124.6,center-5,1.2,depth-10,28,'reeds'),
+      bed(-124.6,pondStart-5,1.2,10,25.5,'reeds'),bed(-99.4,center,1.2,depth,28,'reeds'),
+      bed(-112,pondStart-depth-.6,26.4,1.2,28,'reeds')],
+    route:dry,stones:dry.filter(s=>s.kind==='stone'),islands:dry.filter(s=>s.kind==='isle'),isle:dry.at(-1)
   };
-  reeds.stones=reeds.stones.map(([x,z])=>({x:origin+x,z,w:2.8,d:2.8,h:22,radius:1.4,thickness:1.6,kind:'stone',noClimb:true,demo:true}));
-  reeds.isle={...reeds.island,w:4.4,d:4.4,h:22,radius:2.2,thickness:3.5,kind:'isle',noClimb:true,demo:true};
-  // Round step-up pieces go first so game.js lands on them, not the pool floor.
-  platforms.unshift(...reeds.stones,reeds.isle);
-  const dry=[...reeds.stones,reeds.isle];
-  reeds.water={x:origin-112,z:-75.5,w:24,d:21,surface:21.9,h:18.5,
-    contains:(x,z)=>Math.abs(x-(origin-112))<=12&&Math.abs(z+75.5)<=10.5&&!dry.some(s=>Math.hypot(x-s.x,z-s.z)<s.radius)};
-  reeds.pedestal={x:origin-112,y:22,z:-81.6};
+  platforms.unshift(...dry);
+  reeds.water={x:origin-112,z:center,w:24,d:depth,surface:21.9,h:18.5,
+    contains:(x,z)=>Math.abs(x-(origin-112))<=12&&Math.abs(z-center)<=depth/2&&!dry.some(s=>Math.hypot(x-s.x,z-s.z)<s.radius)};
+  reeds.pedestal={x:reeds.isle.x,y:22,z:reeds.isle.z-.4};
+  // The first guard patrols the approach. Two reinforcements land on the
+  // other islands. Both leave a walkable line on the west side of the pad.
+  const chuteWave=reeds.encounter=patrolEntrance(
+    {x:origin-108,y:23.5,z:pondStart-depth+1.5},
+    [{home:reeds.islands[0],range:1.7,dx:-1.25,phase:0},
+     {home:reeds.isle,range:1.05,dx:1.96,phase:.5,delay:.55,duration:.85},
+     {home:reeds.islands[1],range:1.7,dx:1.14,phase:1,delay:1.22,duration:1.4}],
+    ()=>parkSave.save()
+  );
   hillside.reeds=reeds;
-  // Gondola station on the terrace's north-east corner: the battery seat beside a boarding
-  // pad. The cabin runs down a cable over the rock to the pump deck's landing.
-  const station={seat:{x:origin-106.6,y:22,z:-51.5},pad:{x:origin-103,z:-51.5,w:4,d:4,h:22},speed:7};
-  station.points=[[-103,22.4,-51.5],[-99,25,-50],[-90,23,-46.5],[-80,17.5,-41.5],[-72,13.6,-39],[-70,12.7,-38.2]].map(([x,y,z])=>[origin+x,y,z]);
-  {
-    const pts=station.points,len=[0];
-    for(let i=1;i<pts.length;i++)len.push(len[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]));
-    station.length=len.at(-1);
-    station.at=s=>{
-      let i=1;while(i<pts.length-1&&len[i]<s)i++;
-      const a=pts[i-1],b=pts[i],f=Math.max(0,Math.min(1,(s-len[i-1])/(len[i]-len[i-1])));
-      return {x:a[0]+(b[0]-a[0])*f,y:a[1]+(b[1]-a[1])*f,z:a[2]+(b[2]-a[2])*f,face:Math.atan2(b[0]-a[0],b[2]-a[2])};
-    };
-  }
+  // A platform over the meadow, tied into a solid hillside at its south end.
+  // Leave the reel at the open west edge and the patrol and trail clear below.
+  // Low ground under the extended span leads back to the meadow. No
+  // intermediate rooftops between the chute and the pump.
+  hillside.grove=bed((dockX-10-110)/2,(dockZ+17-11)/2,-110-dockX+10,dockZ+28,12,'meadow');
+  bed((dockX-10-124)/2,-16,-124-dockX+10,10,12,'meadow');
+  const overlook=bed(dockX,dockZ+6.5,12,13,22,'terrace',1);
+  Object.assign(overlook,{riverPart:true,base:21});
+  bed(dockX,dockZ+15,12,4,22,'rock');
+  const car=bed(-117.5,-46,5,6,22,'gondola',.5);
+  Object.assign(car,{oneWay:true,goal:car.z,dwell:0,idle:0,armed:true});
+  const station={seat:{x:origin-121.5,y:22,z:-53},pad:{x:car.x,z:-51,w:5,d:4,h:22},
+    car,overlook,start:car.z,end:overlook.z-overlook.d/2-car.d/2,
+    startX:car.x,endX:overlook.x+3.5,duration:4.5,rampTime:1.15};
   hillside.station=station;
   // A forgiving patrol on the broad meadow wing: no hunting. After a defeat it is back once
   // the player has left the area (game.js revives patrols more than 24 away).
@@ -227,24 +246,21 @@ function createGreybox(){
   });
   const water={x:origin,z:floor.z,w:floor.w,d:floor.d,h:0,surface:0,kind:'gapWater'};
   // Pump 1 is the real Palm River pump; pump 2 stays a plaza test valve until Canopy is built.
-  const valves=[{x:origin-64,y:12,z:-31,n:1,name:'Pump 1 · Palm River'},{x:origin-16,y:PLAZA,z:-17,n:2,name:'Pump 2 · Canopy (test valve)'}];
+  const valves=[{x:origin+dockX-3,y:22,z:dockZ+7,n:1,name:'Pump 1 · Palm River'},{x:origin-16,y:PLAZA,z:-17,n:2,name:'Pump 2 · Canopy (test valve)'}];
   // Pump 1's feed: over the hill, down the gap's west wall, out of a spout.
   const feed={spout:{x:-32.4,y:6,z:-31}};
   // Turbine on the gap's east wall. Stage-one water turns it; it lifts the Filter Works shutter.
   const turbine={x:30.8,y:5,z:-33,r:4,spin:0}; // top above the plaza lip; stage-one water wets the lower paddles
-  // Short Palm River return slide: deck pad, south past the slope, through the berm into the runout.
-  const slide={points:[[-77,12.4,-15],[-77.5,11.8,-6],[-77,11.2,4],[-73,10.8,10.5],[-64,10.5,13],[-54,10.2,13.5],[-48,9.8,13.2],[-44.5,9.4,13]],speed:11};
-  slide.lengths=[0];
-  for(let i=1;i<slide.points.length;i++){
-    const [a,b]=[slide.points[i-1],slide.points[i]];
-    slide.lengths.push(slide.lengths[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]));
-  }
-  slide.length=slide.lengths[slide.lengths.length-1];
-  slide.at=s=>{
-    const L=slide.lengths;let i=1;while(i<L.length-1&&L[i]<s)i++;
-    const [a,b]=[slide.points[i-1],slide.points[i]],t=clamp((s-L[i-1])/(L[i]-L[i-1]));
-    return {x:a[0]+(b[0]-a[0])*t+origin,y:a[1]+(b[1]-a[1])*t,z:a[2]+(b[2]-a[2])*t,face:Math.atan2(b[0]-a[0],b[2]-a[2])};
-  };
+  // Keep the last span tangent to the long axis of the splashdown pool.
+  const route=[[dockX+4,palm.pad.z,22.12],[dockX+9,dockZ+16,21.6],[-126,dockZ+24,20.8],
+    [-121,31,20],[-105,34,19],[-94,25,17.8],
+    [-90,10,16.7],[-93,-2,16],[-85,-6,15.1],
+    [-79,-5,12.8],[-77,1,11.95],[-75,8,11.1],[-69,12.6,10.8],
+    [-60,14,10.4],[-51,14,9.55],[-46,14,8.65],[-43,14,8.04],[-41,14,runout.surface+.05]];
+  const slide={...shortFlumePath(route.map(([x,z,y])=>[x+origin,z,y])),
+    short:true,widthScale:.72,shellColor:0x009688,waterColor:0x42e2e3,
+    speed:15,skimTime:1.95,ready:()=>d.pumps>=1,
+    get ride(){return d.sliding?d.sliding.s/this.length:0}};
   // Flume corridor reserved in the blockout (no ride yet). Local points, tube radius 1.75.
   // Lit tunnel → under the Palm River path → over the Palm slide → round outside the berm
   // → alongside the arrival path. The over-crossing toward Canopy stays reserved.
@@ -266,14 +282,16 @@ function createGreybox(){
 
   const d={greybox:true,land:true,origin,platforms,floats,water,runout,wave,pools,berm,fountain,kids,reserves,bridge,npcLoop,openings,
     round:{x:CX,z:CZ,r:R,seam:SEAM},valves,flume,steps,bank,plaza,floor,mouths,shutters,
-    palm,works,feed,turbine,slide,transit:null,sliding:null,washing:null,zapping:null,riding:null,zap:0,hillside,sentries:[hillside.sentry],
+    palm,works,feed,turbine,slide,transit:null,sliding:null,washing:null,zapping:null,zap:0,hillside,sentries:[hillside.sentry,...chuteWave.guards],
     levels:LEVELS,heights:{plaza:PLAZA,bank:BANK,float:FLOAT},posts:[],tokens:[],count:0,total:0,
     pumps:0,level:0,notice:0,message:'',reject:0};
   // The cable reel, outlet and rope reuse slide-park.js's attachSupply: the reel is its
   // powered bank (installed from the start), so E takes the cable straight away.
   // attachSupply reads park.bank once; d.bank stays the gap's far-bank platform.
   const reel={x:origin-121,y:12,z:-13};
-  Object.assign(d,{cableFloor:12,cableLength:36,cablePosts:[],reel,bank:reel,outlet:{x:origin-116.5,y:12,z:-43.4},
+  const outlet={x:origin-116.5,y:12,z:-43.4};
+  const cableLength=Math.hypot(outlet.x-reel.x,outlet.z-reel.z)+.65;
+  Object.assign(d,{cableFloor:12,cableLength,cablePosts:[],reel,bank:reel,outlet,
     installed:true,connected:false,rope:[],carrying:null,transfer:null,queuePlug:false,taut:false});
   d.battery={x:reel.x,y:12,z:reel.z};
   attachSupply(d);
@@ -297,7 +315,7 @@ function createGreybox(){
   attachSupply(cell);
   function batteryHome(){Object.assign(cell.battery,reeds.pedestal);d.toss=null}
   let stop='entry',available=true;
-  const spawns={entry:{x:origin,y:PLAZA,z:74},hub:{x:origin,y:PLAZA,z:20},palm:{x:origin-70,y:12,z:-24},meadow:{x:origin-106,y:12,z:-25},outlet:{x:origin-108,y:12,z:-40},terrace:{x:origin-112,y:22,z:-60},bank:{x:origin,y:BANK,z:-60}};
+  const spawns={entry:{x:origin,y:PLAZA,z:74},hub:{x:origin,y:PLAZA,z:20},palm:{x:origin-70,y:12,z:-24},meadow:{x:origin-106,y:12,z:-25},outlet:{x:origin-108,y:12,z:-40},overlook:{x:station.endX,y:22,z:dockZ+3},terrace:{x:origin-112,y:22,z:-60},bank:{x:origin,y:BANK,z:-60}};
   d.inPlaza=p=>inCircle(p.x-origin,p.z);
   d.aboard=(p,b)=>(b.contains?b.contains(p.x,p.z):b.radius?Math.hypot(p.x-b.x,p.z-b.z)<b.radius+.16:Math.abs(p.x-b.x)<b.w/2+.16&&Math.abs(p.z-b.z)<b.d/2+.16)&&
     Math.abs(p.y-(b.topAt?b.topAt(p.x,p.z):b.h))<.012&&p.vy===0;
@@ -310,11 +328,12 @@ function createGreybox(){
     works.shutter.broken=d.turbineOn?true:undefined;
   }
   d.target=()=>LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,pumps:d.pumps,cable:d.connected,gondola:cell.installed})}
+  function snapshot(){return JSON.stringify({stop,pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot()})}
   const parkSave=d.parkSave={
     load(){
       let raw;
       try{raw=localStorage.getItem(key)}catch{available=false;return}
+      chuteWave.restore();
       stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();
       // Earlier selector checkpoints stored a bare string.
       if(raw==='hub'||raw==='entry')stop=raw;
@@ -326,7 +345,9 @@ function createGreybox(){
           if(s.cable===true||s.battery===true){d.connected=true;d.restoreCable()}
           // The gondola battery sits above the cable-powered lift, so it needs the cable too.
           if(d.connected&&s.gondola===true)cell.installed=true;
+          chuteWave.restore(s.pond,cell.installed);
           // The terrace and the outlet bank are only reachable by the powered route.
+          if(stop==='overlook'&&!cell.installed)stop=d.connected?'terrace':'meadow';
           if((stop==='terrace'||stop==='outlet')&&!d.connected)stop='meadow';
         }
       }
@@ -341,10 +362,11 @@ function createGreybox(){
       if(d.aboard(p,hillside.meadow)||d.aboard(p,hillside.near))this.mark('meadow');
       if(d.connected&&d.aboard(p,hillside.far))this.mark('outlet');
       if(d.connected&&d.aboard(p,hillside.terrace))this.mark('terrace');
+      if(cell.installed&&d.aboard(p,overlook))this.mark('overlook');
       if(d.aboard(p,bank))this.mark('bank');
     },
     get stop(){return stop},
-    get label(){return {entry:'Greybox entrance',hub:'Greybox plaza',palm:'Greybox Palm River',meadow:'Greybox chute meadow',outlet:'Greybox chute far bank',terrace:'Greybox upper terrace',bank:'Greybox far bank'}[stop]+(available?'':' · Session only')}
+    get label(){return {entry:'Greybox entrance',hub:'Greybox plaza',palm:'Greybox Palm River',meadow:'Greybox chute meadow',outlet:'Greybox chute far bank',overlook:'Greybox pump deck',terrace:'Greybox upper terrace',bank:'Greybox far bank'}[stop]+(available?'':' · Session only')}
   };
   // A cable in hand is never saved: a reset or reload reels it back in. A plugged-in
   // cable stays plugged.
@@ -353,15 +375,23 @@ function createGreybox(){
     if(d.carrying==='battery'||d.toss)batteryHome();
     if(!d.connected)unplug();else{d.carrying=d.transfer=null}
   }
-  function parkLift(){lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true}
-  d.clear=()=>{stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.riding=d.transit=null;settle(0);parkLift();parkSave.save()};
+  function parkLift(){
+    car.x=stop==='overlook'?station.endX:station.startX;
+    car.z=car.goal=stop==='overlook'?station.end:station.start;
+    car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
+    lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true}
+  d.clear=()=>{chuteWave.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
   d.reset=function(p,active){
-    this.active=active;d.pumps=Math.min(d.pumps,2);settle(d.target());d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.riding=d.transit=null;reelIn();parkLift();
+    chuteWave.settle();
+    this.active=active;d.pumps=Math.min(d.pumps,2);settle(d.target());d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;reelIn();parkLift();
     if(active)Object.assign(p,spawns[stop]);
   };
   // Pumps fill in order. Pump 2 before pump 1 is refused with a readable message.
   d.pump=n=>{
     if(n<=d.pumps)return false;
+    if(n===1&&(!d.connected||!cell.installed)){
+      d.notice=2;d.message=d.connected?'Power the gondola with the reed battery':'Connect the lift cable first';return false;
+    }
     if(n===2&&d.pumps<1){d.reject=1.2;d.notice=2;d.message='Pump 1 at Palm River first';return false}
     d.pumps=n;d.notice=3;
     d.message=n===1?'Pump 1 on · Slide running · Gap part-filling':'Pump 2 on · Floats rising · Cross the gap';
@@ -376,9 +406,11 @@ function createGreybox(){
   // E: the shared supply first (take the cable, plug it in, or let it reel back), then
   // the pump valves.
   d.interact=p=>{
+    if(d.toss)return;
     // The gondola battery first: seat or set it down while held, or pick it up.
     if(d.carrying==='battery'||!cell.installed&&!d.carrying&&Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55){
       const seated=cell.installed;cell.interact(p);
+      if(d.carrying==='battery'&&chuteWave.release())globalThis.sound?.('rail');
       if(cell.installed&&!seated){d.notice=3;d.message='Battery seated · Gondola powered';parkSave.save()}
       return;
     }
@@ -392,11 +424,9 @@ function createGreybox(){
   d.spin=useValve;
   const inside=(w,p)=>(w.contains?w.contains(p.x,p.z):Math.abs(p.x-w.x)<=w.w/2&&Math.abs(p.z-w.z)<=w.d/2)&&p.y>=w.h-.001;
   d.waterAt=p=>water.surface>.05&&inside(water,p)?water:inside(runout,p)?runout:inside(wave,p)?wave:inside(reeds.water,p)?reeds.water:null;
-  // The return slide carries the player from its pad to the runout pool. While riding,
-  // game.js holds the controller still. On the last frame transit clears and game.js
-  // hops the player off the lip into the pool.
-  // A fall into the chute: the fast water carries Joelbot back to the start side and
-  // game.js's conduit exit hops him (+z) onto the near bank. A cable in hand comes too.
+  // Let the current carry the player downstream before the reel takes up slack.
+  const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
+  const mix=(a,b,t)=>a+(b-a)*t;
   const ch=hillside.chute;
   function inChute(p){const x=p.x-origin;return x>ch.flat.x0&&x<ch.x1&&p.z>ch.z0&&p.z<ch.z1&&p.y<ch.top-.5}
   // The roller incline is raft-only: touching the rollers, or a raft still on them, kicks
@@ -405,67 +435,155 @@ function createGreybox(){
   function wash(p,dt){
     if(!d.washing){
       const x=p.x-origin,kick=onRollers(p),lane=ch.lanes.reduce((a,l)=>Math.abs(l.z-p.z)<Math.abs(a.z-p.z)?l:a);
-      const land=kick?ch.flat.x0+2:Math.max(ch.flat.x0+2,Math.min(ch.flat.x1-2,x+lane.flow*.35));
-      const points=(kick
-        ?[[x,p.y,p.z],[x+.8,Math.max(p.y,ch.top)+2.4,(p.z+ch.z1)/2],[land,ch.top+1.4,ch.z1-1.2],[land,ch.top+.6,ch.z1-.4]]
-        :[[x,p.y,p.z],[Math.min(x+lane.flow*.2,Math.max(x,ch.outlet.x0-.6)),ch.surface,p.z],[land,ch.surface+.2,ch.z1-1.2],[land,ch.top+.6,ch.z1-.4]])
-        .map(([x,y,z])=>({x:origin+x,y,z}));
-      d.washing={points,t:0,duration:kick?.9:1.1,kick};d.transit={slide:true,arrived:true,spill:true,age:5};
+      const tether=d.carrying==='plug';
+      const drift=kick?0:.68;
+      const downstream=Math.min(ch.outlet.x0-.55,x+lane.flow*drift);
+      const shore=ch.z1+1.9;
+      const towardReel=(shore-p.z)/(reel.z-p.z);
+      const land=kick?ch.flat.x0+2:tether?mix(downstream,reel.x-origin,towardReel):downstream;
+      d.washing={x:p.x,y:p.y,z:p.z,t:0,kick,tether,drift,duration:drift+(kick?.86:.64),
+        downstream:origin+downstream,land:origin+Math.min(ch.flat.x1-1.5,land),shore};
       if(kick){d.notice=2.4;d.message='Rollers are raft-only · Cross on the flat'}
       globalThis.sound?.(kick?'slam':'splash');
     }
-    const w=d.washing;w.t=Math.min(w.duration,w.t+dt);
-    const u=w.t/w.duration*(w.points.length-1),i=Math.min(w.points.length-2,Math.floor(u)),f=u-i;
-    const a=w.points[i],b=w.points[i+1];
-    p.x=a.x+(b.x-a.x)*f;p.y=a.y+(b.y-a.y)*f;p.z=a.z+(b.z-a.z)*f;p.face=0;
-    if(w.t>=w.duration){d.washing=d.transit=null}
-    return true;
+    const w=d.washing;
+    w.t=Math.min(w.duration,w.t+dt);
+    ch.clock+=dt;ch.place();
+    if(w.t<w.drift){
+      p.x=mix(w.x,w.downstream,w.t/w.drift);
+      p.y=mix(w.y,ch.surface-.32,ease(w.t/.2));
+    }else{
+      if(w.t-dt<w.drift&&w.tether)globalThis.sound?.('rail');
+      const t=(w.t-w.drift)/(w.duration-w.drift);
+      const pull=w.tether&&!w.kick?1-(1-t)**3:ease(t);
+      p.x=mix(w.kick?w.x:w.downstream,w.land,pull);
+      p.z=mix(w.z,w.shore,pull);
+      p.y=mix(w.kick?w.y:ch.surface-.32,ch.top,pull)+4*(w.kick?3.6:2.55)*t*(1-t);
+      p.face=Math.atan2(w.land-(w.kick?w.x:w.downstream),w.shore-w.z);
+    }
+    if(w.tether){
+      d.limitCable(p,dt);
+      // Reel in the loose loops for the tug, then pay them out again on shore.
+      const tension=ease((w.t-.38)/.3)*ease((w.duration-w.t)/.22);
+      if(tension)for(let i=1;i<d.rope.length-1;i++){
+        const n=d.rope[i],u=i/(d.rope.length-1);
+        n.px=n.x=mix(n.x,mix(reel.x,p.x,u),tension);
+        n.py=n.y=mix(n.y,mix(reel.y+.82,p.y+.8,u),tension);
+        n.pz=n.z=mix(n.z,mix(reel.z,p.z,u),tension);
+      }
+    }
+    if(w.t>=w.duration)d.washing=null;
+    return 'rescue';
   }
-  // Into the reed pool with the battery: a zap lifts Joelbot back to the terrace edge
-  // (game.js's conduit exit hops him +z onto it) while the battery arcs home to the
-  // pedestal. Nothing is lost and no health is taken; he can go again at once.
+  // Measure distance to the edge, then aim far enough inside to land safely.
   const inReeds=p=>reeds.water.contains(p.x,p.z)&&p.y<reeds.water.surface+.05;
+  function closestDry(p){
+    const terrace=hillside.terrace,edge=terrace.z-terrace.d/2;
+    const x=Math.max(terrace.x-terrace.w/2+1,Math.min(terrace.x+terrace.w/2-1,p.x));
+    let best={x,z:edge+1.15},gap=Math.hypot(x-p.x,edge-p.z);
+    for(const s of dry){
+      const dx=p.x-s.x,dz=p.z-s.z,dist=Math.hypot(dx,dz);
+      if(dist-s.radius>=gap)continue;
+      const k=(s.radius-1)/Math.max(.01,dist);
+      best={x:s.x+k*dx,z:s.z+k*dz};gap=dist-s.radius;
+    }
+    return best;
+  }
+  function tossBattery(dt){
+    const t=d.toss;if(!t)return;
+    t.age+=dt;
+    const b=cell.battery,h=reeds.pedestal,low=reeds.water.surface-.77;
+    if(t.age<.18){
+      b.y=mix(t.y,low,ease(t.age/.18));b.x=t.x;b.z=t.z;
+    }else if(t.age<.52){
+      b.x=t.x+.105*Math.sin(t.age*104);b.z=t.z+.08*Math.sin(t.age*86);
+      b.y=low+.07*Math.sin(t.age*96);
+    }else{
+      const u=clamp((t.age-.52)/.82);
+      b.x=mix(t.x,h.x,ease(u));b.z=mix(t.z,h.z,ease(u));
+      b.y=mix(low,h.y,u)+4.7*4*u*(1-u);
+      if(u===1)batteryHome();
+    }
+    d.zap=ease((t.age-.1)/.1)*ease((.82-t.age)/.36);
+  }
   function zap(p,dt){
     if(!d.zapping){
-      const x=Math.max(-122,Math.min(-102,p.x-origin));
-      const from={x:p.x,y:p.y+1.1,z:p.z};
-      d.zapping={t:0,duration:1,points:[[p.x,p.y,p.z],[p.x,p.y+2.6,(p.z-65)/2],[origin+x,22.8,-64.6]].map(([x,y,z])=>({x,y,z}))};
-      d.toss={from,t:0};d.carrying=d.transfer=null;d.zap=.8;
-      d.transit={arrived:true,age:5};d.notice=2.6;d.message='Zap! Keep the battery dry · Use the stones';
-      globalThis.sound?.('slam');
+      d.zapping={t:0,x:p.x,y:p.y,z:p.z,to:closestDry(p)};
+      d.toss={x:p.x,y:p.y+.32,z:p.z,age:0};
+      d.carrying=d.transfer=null;d.notice=2.3;d.message='Zap! Battery returning · Keep it dry';
+      globalThis.sound?.('splash');
     }
-    const z=d.zapping;z.t=Math.min(z.duration,z.t+dt);d.zap=Math.max(0,d.zap-dt);
-    const u=z.t/z.duration*(z.points.length-1),i=Math.min(z.points.length-2,Math.floor(u)),f=u-i,a=z.points[i],b=z.points[i+1];
-    p.x=a.x+(b.x-a.x)*f;p.y=a.y+(b.y-a.y)*f;p.z=a.z+(b.z-a.z)*f;p.face=0;
-    // The battery's arc back to its pedestal, drawn by the shared supply view.
-    const k=z.t/z.duration,h=reeds.pedestal,from=d.toss.from;
-    Object.assign(cell.battery,{x:from.x+(h.x-from.x)*k,y:from.y+(h.y-from.y)*k+5*k*(1-k),z:from.z+(h.z-from.z)*k});
-    if(z.t>=z.duration){batteryHome();d.zapping=d.transit=null}
-    return true;
+    const z=d.zapping;
+    if(z.t<.18&&z.t+dt>=.18)globalThis.sound?.('slam');
+    z.t+=dt;tossBattery(dt);
+    const u=clamp((z.t-.18)/.72);
+    p.x=mix(z.x,z.to.x,ease(u));p.z=mix(z.z,z.to.z,ease(u));
+    p.y=mix(z.y,hillside.terrace.h,u)+2.55*4*u*(1-u);
+    if(u===1)d.zapping=null;
+    return 'rescue';
   }
-  // The gondola: stepping onto the powered pad rides the cabin down to the pump landing.
-  function gondola(p,dt){
-    if(!d.riding){d.riding={s:0};d.transit={arrived:true,age:5};globalThis.sound?.('rail')}
-    d.riding.s=Math.min(station.length,d.riding.s+station.speed*dt);
-    const at=station.at(d.riding.s);p.x=at.x;p.y=at.y;p.z=at.z;p.face=at.face;
-    if(d.riding.s>=station.length){d.riding=d.transit=null}
-    return true;
+  // Horizontal lift. Board from a grounded stance. The cabin stays
+  // at arrival until the passenger leaves. An empty cabin can be called from either bank.
+  // Integrate near-constant acceleration, rounding off the first and
+  // last 20% so there is no sudden kick at departure or cruise speed.
+  // Units are seconds at cruise speed. Mirror the ramp for braking.
+  function cabinDistance(t,ramp){
+    if(t>=ramp)return t-ramp/2;
+    const edge=.20*ramp,accel=1/(ramp-edge);
+    const u=Math.min(t,ramp-t);
+    const d=u<edge?accel*u*u*u/(6*edge):accel*(u*(u-edge)/2+edge*edge/6);
+    return t<=ramp/2?d:t-ramp/2+d;
+  }
+  function moveCabin(p,dt){
+    if(!cell.installed||!d.connected)return;
+    const {start,end,duration,rampTime}=station;
+    const far=d.aboard(p,hillside.terrace),home=d.aboard(p,overlook);
+    const aboard=d.aboard(p,car)&&!far&&!home;
+    if(aboard){car.idle=0;car.dwell+=dt}
+    else{car.dwell=0;car.idle+=dt;if(car.idle>.25&&car.z===car.goal)car.armed=true}
+    if(car.z===car.goal){
+      car.elapsed=0;
+      if(aboard&&car.armed&&car.dwell>.65){
+        car.goal=car.z===start?end:start;car.armed=false;globalThis.sound?.('rail');
+      }else if(!aboard&&car.idle>2){
+        if(far)car.goal=start;
+        if(home)car.goal=end;
+      }
+    }
+    const before=car.z,beforeX=car.x;
+    if(before!==car.goal){
+      car.elapsed=Math.min(duration,car.elapsed+dt);
+      const t=Math.min(car.elapsed,duration-car.elapsed);
+      const fraction=cabinDistance(t,rampTime)/(duration-rampTime);
+      const from=car.goal===end?start:end;
+      car.z=car.elapsed<=duration/2?from+(car.goal-from)*fraction:car.goal+(from-car.goal)*fraction;
+      car.x=station.startX+(station.endX-station.startX)*(car.z-start)/(end-start);
+    }
+    // Preserve takeoff momentum over the car, never steer a fall back onto it.
+    car.passenger=aboard||(car.passenger&&p.y>car.h&&Math.abs(p.x-beforeX)<car.w/2&&Math.abs(p.z-before)<car.d/2);
+    if(car.passenger){p.x+=car.x-beforeX;p.z+=car.z-before}
   }
   d.conduit=(p,dt)=>{
-    if(d.zapping||!d.sliding&&!d.washing&&!d.riding&&d.active&&d.carrying==='battery'&&inReeds(p))return zap(p,dt);
-    if(d.riding||!d.sliding&&!d.washing&&d.active&&cell.installed&&!d.carrying&&d.aboard(p,station.pad))return gondola(p,dt);
+    if(d.zapping||!d.sliding&&!d.washing&&d.active&&d.carrying==='battery'&&inReeds(p))return zap(p,dt);
+
     if(d.washing||!d.sliding&&d.active&&(inChute(p)||onRollers(p)))return wash(p,dt);
     if(!d.sliding){
       if(!(d.active&&d.pumps>=1&&d.aboard(p,palm.pad)))return false;
-      // Not 'ride': game.js reserves demo.ride/demo.path for the original plunge.
-      // arrived+spill makes game.js follow the rider with the camera and use the flume
-      // pose; a settled age keeps view.js's cut fade at zero.
-      d.sliding={s:0};d.transit={slide:true,arrived:true,spill:true,age:5};
+      // The original plunge owns demo.ride. Palm exposes its own ride to the same camera.
+      globalThis.sound?.('skim');
+      d.sliding={s:0,x:p.x,y:p.y,z:p.z};d.transit={slide:true,arrived:true,spill:true,age:5};
     }
-    d.sliding.s=Math.min(slide.length,d.sliding.s+slide.speed*dt);
-    const at=slide.at(d.sliding.s);
-    p.x=at.x;p.y=at.y;p.z=at.z;p.face=at.face;
-    if(d.sliding.s>=slide.length){d.sliding=d.transit=null}
+    const r=d.sliding;
+    const speed=slide.speed*(.42+.58*clamp(r.s/22));
+    r.s=Math.min(slide.length,r.s+speed*dt);
+    const at=slide.path(slide.ride);
+    // Ease from the actual point of contact to the middle of the trough.
+    const blend=clamp(r.s/3);
+    const entry=1-blend*blend*(3-2*blend);
+    const start=slide.track[0];
+    p.x=at.x+(r.x-start.x)*entry;p.y=at.y+(r.y-start.y)*entry;p.z=at.z+(r.z-start.z)*entry;
+    p.face=at.face;
+    if(r.s>=slide.length){d.sliding=d.transit=null;return 'skim'}
     return true;
   };
   d.liftLock=()=>true;
@@ -482,6 +600,8 @@ function createGreybox(){
       d.notice=3;d.message='Turbine spinning · Filter Works open (east)';globalThis.sound?.('heart');
     }
     if(d.turbineOn)turbine.spin+=dt*1.8;
+    chuteWave.tick(dt);
+    tossBattery(dt);
     d.updateSupply(p,dt);
     // Rafts drift in their lanes; a rider moves with the raft under them.
     const raft=ch.rafts.find(r=>!r.broken&&d.aboard(p,r)),before=raft?.x;
@@ -492,6 +612,7 @@ function createGreybox(){
       const step=raft.x-before,next=p.x+step-origin;
       if(Math.abs(step)<1&&next>ch.flat.x0+.4&&next<ch.outlet.x0-.5)p.x+=step;
     }
+    moveCabin(p,dt);
     // Lift: powered, it travels to the other end half a second after someone steps on.
     // A rider must step off before it will travel again; left at the top for two seconds,
     // it comes home to the meadow. Riders are carried.
@@ -510,7 +631,7 @@ function createGreybox(){
   };
   d.objective=p=>{
     if(d.notice)return [d.message,null];
-    if(d.sliding)return ['Palm slide',null];
+    if(d.sliding)return ['Palm River · Splashdown ahead',null];
     const inGap=p.y<PLAZA-.5&&p.z< -22&&p.z> -50.5&&Math.abs(p.x-origin)<40;
     if(inGap){
       if(d.pumps===2)return ['Hop onto a float',floats[0]];
@@ -525,8 +646,13 @@ function createGreybox(){
     if(inside(wave,p)&&p.y<PLAZA-.2)return ['Wave pool · Swim to the beach or hop out',null];
     // Lower Palm River ascent, west of the short path.
     const H=hillside,onRaft=ch.rafts.some(r=>!r.broken&&d.aboard(p,r));
-    if(d.washing)return [d.washing.kick?'Rollers are raft-only · Cross on the flat':'Washed back to the start bank',null];
-    if(d.riding)return ['Gondola · Down to the pump',null];
+    if(d.washing)return [d.washing.kick?'Rollers are raft-only · Cross on the flat':d.washing.tether?'Cable reeling in · Hold on!':'Washed back to the start bank',null];
+    if(d.aboard(p,car)&&!d.aboard(p,overlook)&&!d.aboard(p,H.terrace)){
+      if(!cell.installed)return ['Gondola needs a battery · Return to the terrace',station.pad];
+      if(car.z!==car.goal)return ['Gondola · Cross above the rafts',null];
+      if(!car.armed)return car.z===station.end?['Step off toward Pump 1',valves[0]]:['Step off onto the terrace',station.pad];
+      return ['Gondola · Stand to ride',null];
+    }
     if(onRaft&&p.x-origin>ch.flat.x1-3.5)return ['Low clearance ahead · Hop off the raft',null];
     if(d.carrying==='battery'){
       if(Math.hypot(p.x-station.seat.x,p.z-station.seat.z)<2.6&&p.y>21.5)return ['E · Seat the battery',station.seat];
@@ -543,11 +669,15 @@ function createGreybox(){
       return [(onRaft?'Raft to raft · Lift outlet on the far bank':'Carry the cable across the flat section')+' · Single jump while carrying',d.outlet];
     }
     if(d.aboard(p,lift))return d.connected?['Lift · Hold still to ride',null]:['Lift needs power · Bring the cable across',d.reel];
+    if(d.aboard(p,overlook)||local< -108&&p.y>=22&&p.z>dockZ-1){
+      return d.pumps?['Slide running · Ride back to the plaza',palm.pad]:['Palm River · Spin the pump',valves[0]];
+    }
     if(local< -96&&p.y>21.5){
-      if(cell.installed)return ['Gondola powered · Step on to ride down',station.pad];
+      if(cell.installed)return car.z===station.start?['Gondola powered · Step aboard',car]:['Gondola returning · Wait at the edge',station.pad];
       if(Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96)return ['E · Pick up the battery',cell.battery];
       return [cell.battery.z< -64?'Gondola needs a battery · Reed pool to the south':'Gondola needs a battery · Bring it back',cell.battery];
     }
+    if(d.aboard(p,H.grove))return ['Back to the rafts · Return to checkpoint to retry',H.meadow];
     if(local< -98&&p.y>11.9&&p.y<12.5&&p.z< -10){
       if(d.connected)return [p.z< -36?'Lift powered · Ride up':'Lift powered · Cross the chute to the lift',lift];
       if(Math.hypot(p.x-d.reel.x,p.z-d.reel.z)<2.75)return ['E · Take the cable',d.reel];
@@ -555,10 +685,9 @@ function createGreybox(){
     }
     if(local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z< -36))return ['Palm River trail · Follow the hillside',p.z>-3?H.slope:H.meadow];
     if(local< -50&&p.y>11.9){
-      if(d.pumps===0)return ['Palm River · Spin the pump',valves[0]];
-      return ['Slide running · Ride back to the plaza',palm.pad];
+      return ['Back down the slope · Follow the trail west',{x:origin-69,z:1}];
     }
-    if(d.pumps===0)return ['Dry gap · Pump 1 is west at Palm River',local< -50?palm.ramp:{x:origin-48,z:1}];
+    if(d.pumps===0)return ['Dry gap · Pump 1 is west at Palm River',local< -50?H.slope:{x:origin-48,z:1}];
     if(d.pumps===1){
       if(!d.turbineOn)return ['Gap filling…',null];
       return ['Part full · Floats too low · Filter Works open (east)',{x:origin+48,z:9}];
@@ -570,4 +699,58 @@ function createGreybox(){
   d.constrain=(p,startZ,dt)=>{if(d.active)d.limitCable(p,dt)};
   settle(0);
   return d;
+}
+
+// The level supplies the mouth, patrol routes and entrance timings. Allocate
+// each enemy once so reloads and retries cannot add a second wave.
+function patrolEntrance(mouth,guards,save){
+  let released=false,clock=0;
+  const entrance={mouth,guards,
+    get released(){return released},
+    get age(){return clock},
+    snapshot(){return {released,cleared:guards.map(e=>!!e.cleared)}},
+    restore(state,complete=false){
+      released=complete||state?.released===true;
+      guards.forEach((e,i)=>{e.cleared=state?.cleared?.[i]===true||(!state&&complete)});
+      this.settle();
+    },
+    settle(){
+      clock=released?Infinity:0;
+      for(const e of guards){
+        e.dead=e.cleared||!!e.delay&&!released;
+        e.defeatedAt=-Infinity;e.entering=false;e.safeUntil=0;
+        e.launchX=e.launchZ=0;
+      }
+    },
+    release(){
+      if(released)return false;
+      released=true;clock=0;save();return true;
+    },
+    tick(dt){
+      if(!released||!Number.isFinite(clock))return;
+      clock+=dt;
+      for(const e of guards){
+        if(!e.delay||e.cleared||!e.dead||clock<e.delay)continue;
+        e.dead=false;e.entering=true;e.path=e.phase;e.travel=0;e.generation=(e.generation||0)+1;
+        globalThis.sound?.('jet');
+      }
+    },
+    // The patrol is already posed at its first step. Blend it out of the
+    // chute to that exact spot, then let normal movement take over.
+    launch(e){
+      const u=Math.min(1,(clock-e.delay)/e.duration);
+      e.x=mouth.x+(e.x-mouth.x)*u;
+      e.z=mouth.z+(e.z-mouth.z)*u;
+      e.y=mouth.y+(e.y-mouth.y)*u+12*u*(1-u);
+      e.heading=Math.atan2(e.home.x-mouth.x,e.home.z-mouth.z);
+      if(u===1){e.entering=false;e.generation++;return true}
+      return false;
+    }
+  };
+  for(const e of guards){
+    e.entrance=entrance;
+    e.onDefeat=()=>{e.cleared=true;save()};
+  }
+  entrance.restore();
+  return entrance;
 }

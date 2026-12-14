@@ -673,30 +673,7 @@ function westLoop(park){
   // Sample a smooth centreline by distance so bends don't change ride speed.
   const route=[[-180,-46],[-169,-46],[-161,-55],[-149,-51],[-149,-36],[-161,-30],
     [-166,-14],[-150,6],[-151,36],[-144,60],[-124,79],[-100,80]];
-  function sample(f){
-    const i=Math.min(route.length-2,Math.floor(f)),t=f-i;
-    return [0,1].map(k=>{
-      const a=route[Math.max(0,i-1)][k],b=route[i][k],c=route[i+1][k],e=route[Math.min(route.length-1,i+2)][k];
-      return b+.5*t*(c-a+t*(2*a-5*b+4*c-e+t*(3*(b-c)+e-a)));
-    });
-  }
-  const arc=[{s:0,x:-180,z:-46}];
-  for(let i=1;i<=440;i++){
-    const [x,z]=sample(i*(route.length-1)/440),prev=arc[i-1];
-    arc.push({x,z,s:prev.s+Math.hypot(x-prev.x,z-prev.z)});
-  }
-  function path(u){
-    const s=u*arc.at(-1).s;
-    let lo=0,hi=arc.length-1;
-    while(hi-lo>1){const m=(hi+lo)>>1;if(arc[m].s<s)lo=m;else hi=m}
-    const a=arc[lo],b=arc[hi],t=(s-a.s)/(b.s-a.s);
-    const left=arc[Math.max(0,lo-3)],right=arc[Math.min(hi+3,arc.length-1)];
-    const face=Math.atan2(right.x-left.x,right.z-left.z);
-    const bend=Math.sin(Math.atan2(right.x-b.x,right.z-b.z)-Math.atan2(a.x-left.x,a.z-left.z));
-    return {x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z),y:34.5-34.1*u**3,
-      face,bank:lo<3||hi>arc.length-4?0:Math.max(-.8,Math.min(.8,bend*2))};
-  }
-  const track=Array.from({length:201},(_,i)=>path(i/200));
+  const {path,track}=shortFlumePath(route,u=>34.5-34.1*u**3);
   const wing={shore,inlet,platforms,court,towers,walls,jets,river,bank,loop,course,lap,nearest,riverZone,path,track,short:true,ready:()=>park.water};
   riverDistrict(park,wing);
   wing.clear=()=>{wing.resetDistrict();wing.ride=wing.lean=0;wing.awaitingLanding=wing.returned=wing.beached=false;for(const j of jets)j.pulse=0};
@@ -1322,4 +1299,35 @@ function hillside(d){
     return ['Gate 4 · Aqueduct via Skywalk',gates[3]];
   };
   return e;
+}
+
+
+// Shared distance sampling for fixed and steerable short rides.
+// Route points are [x,z] with a height function, or [x,z,y] for surveyed drops.
+function shortFlumePath(route,height){
+  function sample(f){
+    const i=Math.min(route.length-2,Math.floor(f)),t=f-i;
+    return route[i].map((_,k)=>{
+      const a=route[Math.max(0,i-1)][k],b=route[i][k],c=route[i+1][k],e=route[Math.min(route.length-1,i+2)][k];
+      return b+.5*t*(c-a+t*(2*a-5*b+4*c-e+t*(3*(b-c)+e-a)));
+    });
+  }
+  const arc=[{s:0,x:route[0][0],z:route[0][1],y:route[0][2]??0}];
+  for(let i=1;i<=440;i++){
+    const [x,z,y=0]=sample(i*(route.length-1)/440),prev=arc[i-1];
+    arc.push({x,z,y,s:prev.s+Math.hypot(x-prev.x,z-prev.z,y-prev.y)});
+  }
+  function path(u){
+    const s=u*arc.at(-1).s;
+    let lo=0,hi=arc.length-1;
+    while(hi-lo>1){const m=(hi+lo)>>1;if(arc[m].s<s)lo=m;else hi=m}
+    const a=arc[lo],b=arc[hi],t=(s-a.s)/(b.s-a.s);
+    const left=arc[Math.max(0,lo-3)],right=arc[Math.min(hi+3,arc.length-1)];
+    const face=Math.atan2(right.x-left.x,right.z-left.z);
+    const bend=Math.sin(Math.atan2(right.x-b.x,right.z-b.z)-Math.atan2(a.x-left.x,a.z-left.z));
+    return {x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z),y:height?height(u):a.y+t*(b.y-a.y),
+      face,bank:lo<3||hi>arc.length-4?0:Math.max(-.8,Math.min(.8,bend*2))};
+  }
+  const track=Array.from({length:201},(_,i)=>path(i/200));
+  return {path,track,length:arc.at(-1).s};
 }

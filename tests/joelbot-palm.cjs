@@ -29,26 +29,29 @@ assert.match(g.objective(p)[0],/Pump 1 is west at Palm River/);
 // Wrong order, all by keys: test pump 2 refused, Filter Works shut, slide pad caged.
 at(-16,8,-15);walk('z',-17);tap('KeyE');ticks(2);assert(g.pumps===0&&g.reject>0);assert.match(g.objective(p)[0],/Pump 1 at Palm River first/);
 at(42,8,9);press('KeyD');ticks(240);keys.clear();ticks(5);assert(p.x-O<50.2&&!g.works.shutter.broken,'dry shutter '+JSON.stringify(p));
-at(-77,12,-21);press('KeyS');ticks(240);keys.clear();ticks(5);assert(p.z< -17.4&&!g.sliding&&g.palm.gate.broken!==true,'dry gate '+JSON.stringify(p));
+at(g.palm.pad.x-O,22,g.palm.pad.z-6);press('KeyS');ticks(240);keys.clear();ticks(5);assert(p.z<g.palm.pad.z-1.5&&!g.sliding&&g.palm.gate.broken!==true,'dry gate '+JSON.stringify(p));
 log.push('wrong order: test pump 2 refused, Filter Works shut, dry slide caged');
 // True launch route by keys: plaza → west mouth → under the flume → up the slope → Palm River.
 at(-26,8,1);let under=null;
 {const key='KeyA';press(key);until(()=>{if(Math.abs(p.x-O+55)<.4)under={y:p.y,tube:g.flume.samples.under.find(s=>s[2]>=0)};return p.x-O< -69},2400);release(key);ticks(30);}
 assert(under&&under.y===8&&under.tube[1]-g.flume.radius-(under.y+1.12)>3,'underpass '+JSON.stringify(under));
 walk('z',-24);assert(p.y===12&&g.aboard(p,g.palm.deck),'deck '+JSON.stringify(p));
-ticks(5);assert.equal(g.parkSave.stop,'palm');assert.match(g.objective(p)[0],/Spin the pump/);
-walk('x',O-64);walk('z',-30.6);tap('KeyF');until(()=>g.pumps===1,120);assert.equal(g.pumps,1);
+ticks(5);assert.equal(g.parkSave.stop,'palm');assert.match(g.objective(p)[0],/Follow the trail/);
+walk('x',O-64);walk('z',-30.6);tap('KeyF');ticks(100);assert.equal(g.pumps,0);
+at(g.valves[0].x-O,22,g.valves[0].z-1);tap('KeyF');ticks(100);assert.equal(g.pumps,0);
+g.connected=true;g.restoreCable();assert(!g.pump(1));g.cell.installed=true;ticks(10);
+tap('KeyF');until(()=>g.pumps===1,120);assert.equal(g.pumps,1);
 // The pump feeds the gap, but the turbine waits for stage-one water.
 assert(g.palm.gate.broken===true&&g.level<g.levels[1]-.5&&!g.turbineOn&&!g.works.shutter.broken);
-log.push('route by keys: west mouth, under the flume ('+(under.tube[1]-g.flume.radius-under.y-1.12).toFixed(1)+' headroom), slope, Palm River pump by spin');
+log.push('route by keys: west mouth, under the flume ('+(under.tube[1]-g.flume.radius-under.y-1.12).toFixed(1)+' headroom), slope, then scripted upper start and spin');
 // Reload at Palm River keeps the pump and the open slide, separately from the original save.
-{const c=createGreybox();c.parkSave.load();assert(c.parkSave.stop==='palm'&&c.pumps===1&&c.palm.gate.broken===true&&c.turbineOn&&c.works.shutter.broken===true);}
+{const c=createGreybox();c.parkSave.load();assert(c.parkSave.stop==='overlook'&&c.pumps===1&&c.palm.gate.broken===true&&c.turbineOn&&c.works.shutter.broken===true);}
 assert.equal(saves.get('joelbot.splash.v1'),original);
 // Ride the return slide by walking onto its pad.
-walk('x',O-77);walk('z',-20);press('KeyS');until(()=>g.sliding,600);keys.clear();
+walk('x',g.palm.pad.x);press('KeyS');until(()=>g.sliding,600);keys.clear();
 let rode=0,peak=0;const startedAt=g.sliding.s;
-{const c=createGreybox();c.parkSave.load();c.reset({},true);assert(c.parkSave.stop==='palm'&&!c.sliding);} // reload mid-ride returns to Palm River
-until(()=>{if(g.sliding){rode++;peak=Math.max(peak,p.y);assert(!demo.ride&&demo.transit.arrived&&Math.hypot(cx-p.x,cz-p.z)<.01,'camera follows rider')}return !g.sliding&&(flight==='float'||!airborne)},1600);
+{const c=createGreybox();c.parkSave.load();c.reset({},true);assert(c.parkSave.stop==='overlook'&&!c.sliding);} // reload mid-ride returns to Palm River
+until(()=>{if(g.sliding){rode++;peak=Math.max(peak,p.y);assert(!demo.ride&&demo.transit.arrived&&Math.hypot(cx-p.x,cz-p.z)<.01,'camera follows rider')}return !g.sliding&&flight==='float'},2000);
 assert(rode>500&&g.waterAt(p)===g.runout&&flight==='float','runout '+JSON.stringify([p,flight,rode]));
 log.push('slide: '+(rode/120).toFixed(1)+' s ride into the runout pool');
 until(()=>g.turbineOn);assert.match(g.objective(p)[0],/Turbine spinning|Hop out/);

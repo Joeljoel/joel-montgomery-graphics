@@ -76,6 +76,10 @@ log.push('a fall into the chute washes back to the start bank in '+washTime.toFi
 // housing. All lanes flow east. A rider is stopped at the housing face; the raft slips on
 // beneath it and the fall washes him back. Nobody rides, walks, slides or dives through.
 const F=C.feed,FL=C.flat,OUT=C.outlet,healthy=()=>health===maxHealth;
+assert(FL.x1-FL.x0>=19&&F.x1-F.x0===6.5);
+for(const r of C.rafts){
+  assert(r.radius&&inBounds(r,r.x+1,r.z)&&!inBounds(r,r.x+1.3,r.z+1.3),'round footprint');
+}
 for(const L of C.lanes){
   const r=C.rafts.find(q=>q.lane===L),x0=r.x;ticks(30);assert(r.x>x0,'lane flows east');
   until(()=>Math.abs(r.x-O+112)<.05,4000);at(r.x-O,12,L.z);let lo=1e9,hi=-1e9;
@@ -89,12 +93,12 @@ log.push('rafts climb the rollers and flow east in all lanes; riders stop at the
 const outletTries={walk:[],slide:['ControlLeft'],dive:null,chain:'chain'};
 for(const [name,how] of Object.entries(outletTries)){
   const r=C.rafts.find(q=>q.lane===C.lanes[1]);until(()=>Math.abs(r.x-O+108.5)<.05,4000);at(r.x-O,12,r.z);
-  let hi=-1e9;const tk=ticks;ticks=m=>{while(m-->0){tk(1);if(!g.washing)hi=Math.max(hi,p.x-O)}};
+  let washed=false,hi=-1e9;const tk=ticks;ticks=m=>{while(m-->0){tk(1);if(g.washing)washed=true;else hi=Math.max(hi,p.x-O)}};
   head(1,0);press('KeyW');
   if(how==='chain')chain(['KeyW']);
   else if(how===null){ticks(20);tap('Space');ticks(12);tap('ControlLeft')}
   else for(const k of how)press(k);
-  until(()=>g.washing,1500);ticks=tk;keys.clear();
+  until(()=>washed,1500);ticks=tk;keys.clear();
   assert(hi<OUT.x0+.05,name+' reached under the housing '+hi);
   until(()=>!g.washing,400);until(()=>!airborne,300);ticks(10);assert(g.aboard(p,H.near),name+' ends on the near bank');
 }
@@ -127,14 +131,14 @@ function kicked(label,carry='plug'){
 // v0.31.2: carrying allows one ground jump (0.96 high), so with the cable in hand the 1.0
 // railing stops a walk, a jump and a jump with a second Space: the rollers are out of
 // reach while carrying. Empty-handed, a double jump clears it and is kicked back.
-goTo(-119.6,-25.4,.3);head(0,-1);press('KeyW');ticks(40);assert(p.z> -26.9&&!g.washing,'railing stops a walk');
+goTo(F.x0+4.4,-25.4,.3);head(0,-1);press('KeyW');ticks(40);assert(p.z> -26.9&&!g.washing,'railing stops a walk');
 press('Space');ticks(30);release('Space');until(()=>!airborne,300);ticks(20);assert(p.z> -26.9&&!g.washing&&p.y===12,'railing stops a single carried jump');
 tap('Space');ticks(14);tap('Space');until(()=>!airborne,300);ticks(20);assert(p.z> -26.9&&!g.washing&&p.y===12&&g.carrying==='plug','railing stops a carried jump plus air Space');
 keys.clear();tap('KeyE');ticks(5);assert(g.carrying===null,'cable reeled home');
-goTo(-119.6,-25.4,.3);head(0,-1);press('KeyW');ticks(20);tap('Space');ticks(14);tap('Space');const rollerTime=kicked('empty-handed double jump over the railing',null);
+goTo(F.x0+4.4,-25.4,.3);head(0,-1);press('KeyW');ticks(20);tap('Space');ticks(14);tap('Space');const rollerTime=kicked('empty-handed double jump over the railing',null);
 goTo(-121,-14.6,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
-{const r=C.rafts.find(q=>q.lane===C.lanes[0]);until(()=>Math.abs(r.x-O+121)<.05,4000);at(r.x-O,13.2,r.z)}kicked('climbing raft');
-keys.clear();tap('KeyE');ticks(5);at(-121,12,-37.4);head(0,1);press('KeyW');ticks(30);tap('Space');ticks(14);tap('Space');kicked('from the far bank (empty-handed)',null);
+{const r=C.rafts.find(q=>q.lane===C.lanes[0]);until(()=>Math.abs(r.x-O-F.x0-3)<.05,4000);at(r.x-O,13.2,r.z)}kicked('climbing raft');
+keys.clear();tap('KeyE');ticks(5);at(F.x0+3,12,-37.4);head(0,1);press('KeyW');ticks(30);tap('Space');ticks(14);tap('Space');kicked('from the far bank (empty-handed)',null);
 goTo(-112,-24,.5);goTo(-121,-14.6,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
 log.push('rollers: with the cable (one ground jump) the 1.0 bank railing stops a walk, a jump and a jump plus air Space; an empty-handed double jump over it, dropping onto a climbing raft with the cable and coming in empty-handed from the far bank all kick back to the near bank at the crossing in '+rollerTime.toFixed(2)+' s, cable kept when carried, no damage');
 // The carrying chain can't jump the whole chute in one go.
@@ -182,7 +186,7 @@ assert(g.connected&&!g.carrying&&JSON.parse(saves.get(key)).cable===true);
 until(()=>!g.notice,600);ticks(5);assert.equal(g.parkSave.stop,'outlet');assert.match(g.objective(p)[0],/Lift powered/);
 log.push('cable plugged in on the far bank: saved, lift powered, far bank checkpoint');
 // The grates at each end stand past every chain: nothing walks along them to skip the chute.
-for(const [x,z,dx,dz] of [[-101.2,-26.4,1,-1],[-101.2,-36.6,1,1],[-122.8,-26.4,-1,-1],[-122.8,-36.6,-1,1],[-104.6,-26.4,1,-1]]){
+for(const [x,z,dx,dz] of [[-101.2,-26.4,1,-1],[-101.2,-36.6,1,1],[F.x0+1.2,-26.4,-1,-1],[F.x0+1.2,-36.6,-1,1],[-104.6,-26.4,1,-1]]){
   at(x,12,z);head(dx,dz);press('KeyW');ticks(4);let topGround=0;const tk=ticks;
   ticks=m=>{while(m-->0){tk(1);if(!airborne&&p.vy===0)topGround=Math.max(topGround,p.y)}};chain(['KeyW']);ticks=tk;
   assert(topGround<17,'stood on a grate '+topGround);until(()=>!g.washing,600);ticks(20);
@@ -204,24 +208,27 @@ steer(-130,-57,()=>p.y<15,900);until(()=>g.aboard(p,H.terrace)&&p.vy===0,900);ke
 log.push('terrace: checkpoint, reload and fall recovery');
 // 10. Reed pool and gondola. Wrong order first: the pad does nothing without the battery.
 const R=H.reeds,ST=H.station,cell=g.cell;
-goTo(-103,-51.5,.4);ticks(120);assert(!g.riding&&g.aboard(p,{...ST.pad}));assert.match(g.objective(p)[0],/Gondola needs a battery/);
+goTo(-117.5,-51,.4);ticks(120);assert(ST.car.z===ST.start&&g.aboard(p,ST.pad));assert.match(g.objective(p)[0],/Gondola needs a battery/);
 // Swimming in is fine without the battery: no zap, hop out onto the island.
 // Swim round the stones' west side; their sides stop a swimmer.
-goTo(-120,-64);steer(-120,-79.5,()=>(flight==='float'||flight==='submerged')&&Math.hypot(O-120-p.x,-79.5-p.z)<.8,1500);assert(!g.zapping,'no zap without the battery');
+goTo(-120,-64);steer(-120,R.isle.z,()=>(flight==='float'||flight==='submerged')&&Math.hypot(O-120-p.x,R.isle.z-p.z)<.8,2200);assert(!g.zapping,'no zap without the battery');
 press('KeyW');until(()=>{head(R.isle.x-p.x,R.isle.z-p.z);if((flight==='float')&&!airborne)tap('Space');return g.aboard(p,R.isle)},1200);keys.clear();ticks(20);
 assert(g.aboard(p,R.isle),'swam out to the island');
 log.push('reed pool: swim in without the battery, hop out onto the pedestal island');
-// Pick up the battery; carried into the water it zaps Joelbot back to the terrace.
+// Pick up the battery; a nearby fall returns Joelbot to the island.
 goTo(R.pedestal.x-O,R.pedestal.z+.9,.3);assert.match(g.objective(p)[0],/E · Pick up the battery/);tap('KeyE');ticks(60);
 assert.equal(g.carrying,'battery');const hearts=health;
 head(1,0);press('KeyW');until(()=>g.zapping,300);keys.clear();n=0;
 until(()=>{n++;return !g.zapping},300);const zapTime=n/120;until(()=>!airborne&&p.vy===0,300);ticks(10);
-assert(g.aboard(p,H.terrace)&&g.carrying===null&&health===hearts,'zap lands on the terrace '+JSON.stringify(p));
-assert(cell.battery.x===R.pedestal.x&&cell.battery.z===R.pedestal.z&&!cell.installed,'battery tossed home');
+assert(g.aboard(p,R.isle)&&g.carrying===null&&health===hearts,'zap lands on the nearest island '+JSON.stringify(p));
+until(()=>!g.toss,120);assert(cell.battery.x===R.pedestal.x&&cell.battery.z===R.pedestal.z&&!cell.installed,'battery tossed home');
 assert.match(g.objective(p)[0],/Zap/);
-log.push('battery into the water: zapped back to the terrace in '+zapTime.toFixed(2)+' s, battery home, no health lost');
+log.push('battery into the water: zapped back to the island in '+zapTime.toFixed(2)+' s, battery home, no health lost');
 // Hop the stones out (no battery: a quick check of the dry route), pick up, hop back.
 function hopTo(cur,nxt){
+  // Use the unguarded side of each island instead of walking through the patrol.
+  if(cur===R.islands[0])goTo(cur.x-O+1.45,cur.z,.25);
+  if(cur===R.islands[1])goTo(cur.x-O-1.45,cur.z,.25);
   const dx=nxt.x-cur.x,dz=nxt.z-cur.z,L=Math.hypot(dx,dz),r=cur.radius||0;
   goTo(cur.x-O+dx/L*Math.max(0,r-.75),cur.z+dz/L*Math.max(0,r-.75),.2);
   press('KeyW');head(dx,dz);ticks(3);tap('Space');let k=0;
@@ -230,8 +237,10 @@ function hopTo(cur,nxt){
     if(near<1.3){release('KeyW');if(fast)press('KeyS');else release('KeyS')}
     return g.zapping||k>20&&!airborne&&p.vy===0},600);
   keys.clear();ticks(60);
+  if(nxt.h)assert(g.aboard(p,nxt),'missed jump '+JSON.stringify([cur,nxt,p]));
 }
-const route=[{x:O-110.5,z:-64.4},...R.stones,R.isle];
+pauseGame();document.querySelector('#recover').onclick();ticks(20);assert(g.aboard(p,H.terrace));
+const route=[{x:O-110.5,z:-64.4},...R.route];
 for(let i=0;i<route.length-1;i++){hopTo(route[i],route[i+1]);assert(g.aboard(p,route[i+1]===route[0]?H.terrace:route[i+1]),'stone out '+i+' '+JSON.stringify(p))}
 goTo(R.pedestal.x-O,R.pedestal.z+.9,.3);tap('KeyE');ticks(60);assert.equal(g.carrying,'battery');
 for(let i=route.length-1;i>1;i--){hopTo(route[i],route[i-1]);assert(!g.zapping&&g.aboard(p,route[i-1]),'stone back '+i+' '+JSON.stringify(p))}
@@ -245,12 +254,16 @@ at(R.pedestal.x-O,22,R.pedestal.z+.9);tap('KeyE');ticks(60);assert.equal(g.carry
 at(-104,22,-57);goTo(ST.seat.x-O,ST.seat.z-1.6,.4);assert.match(g.objective(p)[0],/E · Seat the battery/);tap('KeyE');ticks(80);
 assert(cell.installed&&g.carrying===null&&JSON.parse(saves.get(key)).gondola===true,'battery seated and saved');
 until(()=>!g.notice,600);assert.match(g.objective(p)[0],/Gondola powered/);
-// Ride the gondola down to the pump landing.
-goTo(-103,-56,.3);head(0,1);press('KeyW');until(()=>g.riding,300);keys.clear();n=0;
-until(()=>{n++;return !g.riding},1200);const rideTime=n/120;until(()=>!airborne&&p.vy===0,300);ticks(10);
-assert((g.aboard(p,H.landing)||g.aboard(p,g.palm.deck))&&p.y===12,'gondola lands at the pump '+JSON.stringify(p));
-log.push('battery seated (saved), gondola ride to the pump landing in '+rideTime.toFixed(1)+' s');
-{const c=createGreybox();c.parkSave.load();assert(c.cell.installed&&c.connected,'reload keeps the gondola powered');}
+// Board under normal control and walk off toward the pump.
+goTo(-117.5,-46,.3);until(()=>ST.car.z===ST.end,1800);
+assert(g.aboard(p,ST.car)&&p.y===22&&!g.transit);
+goTo(ST.endX-O,ST.end+6,.4);assert(g.aboard(p,ST.overlook)&&g.parkSave.stop==='overlook');
+{const c=createGreybox();c.parkSave.load();const q={};c.reset(q,true);assert(c.cell.installed&&c.connected&&q.z===ST.end+6&&c.hillside.station.car.z===ST.end)}
+goTo(g.valves[0].x-O,g.valves[0].z-1,.4);tap('KeyF');until(()=>g.pumps===1,120);
+goTo(g.palm.pad.x-O,g.palm.pad.z-5,.4);angle=targetAngle=0;press('KeyS');until(()=>g.sliding,600);keys.clear();
+until(()=>!g.sliding&&flight==='float',2000);assert(g.waterAt(p)===g.runout);
+angle=targetAngle=0;press('KeyW');until(()=>{if(flight==='float'&&!airborne)tap('Space');return p.y===8&&!airborne&&flight!=='float'},900);keys.clear();ticks(30);
+assert.equal(g.parkSave.stop,'hub');log.push('full flow: level gondola to the pump, spin, slide to the runout, hop out to the hub');
 // 7. One-way drops to the pump deck: no chain climbs from the ledge back to the terrace,
 // so the terrace stays out of reach without the powered lift.
 at(-104,22,-60);goTo(-100,-60,.6);steer(-92,-60,()=>p.y===16.4&&!airborne);assert(g.aboard(p,H.ledge));
@@ -266,11 +279,6 @@ for(const dz of [-62,-60,-58]){
 at(-82,12,-58);head(-1,0);press('KeyW');ticks(6);chain(['KeyW']);
 log.push('drops: terrace to ledge 5.6, ledge to landing 4.4; 3 chains from the ledge never reach the terrace ('+fell+' overshot and recovered)');
 at(-92,16.4,-60);steer(-68,-60,()=>p.x-O> -75&&p.y===12);
-goTo(-64,-30.6,.4);tap('KeyF');until(()=>g.pumps===1,120);
-goTo(-77,-20,.5);head(0,1);press('KeyS');angle=targetAngle=0;until(()=>g.sliding,600);keys.clear();
-until(()=>!g.sliding&&flight==='float',1600);assert(g.waterAt(p)===g.runout);
-angle=targetAngle=0;press('KeyW');until(()=>{if(flight==='float'&&!airborne)tap('Space');return p.y===8&&!airborne&&flight!=='float'},900);keys.clear();ticks(30);
-assert.equal(g.parkSave.stop,'hub');log.push('full flow: drops down to the pump, spin, slide to the runout, hop out to the hub');
 // 9. Saves: v0.27 and v0.28 saves migrate, the powered stops need the cable, erase clears it.
 for(const [raw,stop,cable,gondola=false] of [[{stop:'palm',pumps:1},'palm',false],[{stop:'terrace',pumps:0},'meadow',false],
   [{stop:'terrace',pumps:0,battery:true},'terrace',true],[{stop:'meadow',pumps:0,battery:true},'meadow',true],

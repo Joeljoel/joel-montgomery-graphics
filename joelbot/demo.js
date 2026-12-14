@@ -8,11 +8,13 @@ const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.P
 // Sweep both the shell and the moving water along the same line as the ride.
 export function flume(root,d){
   const fixed=group(root),wet=group(root);
+  const width=d.widthScale??1,shell=d.shellColor??coral;
   function sweep(parent,color,profile){
     const points=[],indices=[],stride=profile.length;
     for(let i=0;i<d.track.length;i++){
       const p=d.track[i];
-      for(const [x,y] of profile){
+      for(const [offset,y] of profile){
+        const x=offset*width;
         points.push(p.x+x*Math.cos(p.face),p.y+y+x*.26*p.bank,p.z-x*Math.sin(p.face));
       }
       if(i&&(d.short||i<=140||i>164))for(let j=1;j<stride;j++){
@@ -26,21 +28,21 @@ export function flume(root,d){
     part(parent,geo,new T.MeshPhongMaterial({color,side:T.DoubleSide,shininess:68}));
   }
   sweep(fixed,navy,[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]]);
-  sweep(fixed,coral,[[-1.96,1.13],[-1.42,.25],[-1,-.09],[1,-.09],[1.42,.25],[1.96,1.13]]);
-  sweep(wet,aqua,[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]]);
+  sweep(fixed,shell,[[-1.96,1.13],[-1.42,.25],[-1,-.09],[1,-.09],[1.42,.25],[1.96,1.13]]);
+  sweep(wet,d.waterColor??aqua,[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]]);
   const frame=group(root);
   for(const side of [-1,1]){
-    const rail=d.track.map(p=>[p.x+side*1.92*Math.cos(p.face),p.y+1.13+side*.5*p.bank,p.z-side*1.92*Math.sin(p.face)]);
+    const rail=d.track.map(p=>[p.x+side*1.92*width*Math.cos(p.face),p.y+1.13+side*.5*width*p.bank,p.z-side*1.92*width*Math.sin(p.face)]);
     for(const section of d.short?[rail]:[rail.slice(0,141),rail.slice(164)]){
-      tube(frame,coral,section,.235);
-      tube(frame,cream,section.map(([x,y,z])=>[x,y+.225,z]),.089);
+      tube(frame,shell,section,.235*width);
+      tube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
     }
     // Contrasting lane stripes carry the eye over the crest and around the bend.
     const x1=side*.81,x2=side*.986;
     sweep(fixed,cream,[[x1,-.065],[x2,-.065]]);
     for(const i of [3,16,29,42,55,68,81,94,107,120,133,140,164,177,190,199]){
       const [x,y,z]=rail[i];
-      ball(frame,yellow,x,y,z,.275);
+      ball(frame,yellow,x,y,z,.275*width);
     }
     if(d.land||d.short)continue;
     const x=d.lift.x+side*2;
@@ -75,7 +77,7 @@ export function flume(root,d){
     foam.forEach((m,i)=>{
       const u=(i*.127+t*.66)%1,p=d.path(u);
       m.visible=d.short||u<d.gapStart||u>d.gapEnd;
-      const x=Math.sin(i*13)*.94;
+      const x=Math.sin(i*13)*.94*width;
       m.position.set(p.x+x*Math.cos(p.face),p.y+.074+x*.26*p.bank,p.z-x*Math.sin(p.face));
       m.rotation.set(0,p.face,0);
     });
@@ -83,7 +85,7 @@ export function flume(root,d){
       m.visible=!!d.ride&&!d.onRail&&!d.hop;
       if(!m.visible)return;
       const a=(i*.146+t*2.7)%1,p=d.path(Math.max(0,d.ride-a*.13));
-      const x=(i%2?1:-1)*(.29+a*.88);
+      const x=(i%2?1:-1)*(.29+a*.88)*width;
       m.position.set(p.x+x*Math.cos(p.face),p.y+.14+3.9*a*(1-a)+x*.26*p.bank,p.z-x*Math.sin(p.face));
       m.scale.setScalar(.085*(1-a));
     });

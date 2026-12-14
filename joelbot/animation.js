@@ -116,21 +116,24 @@ export function animateRobot(rig){
     const compression=load-.34*rebound+.11*settle;
     // One cycle covers both steps. Stance lasts until the boot reaches the
     // back of its planted travel. The remainder includes a real flight phase.
-    const cycle=1.98+.61*sprint;
+    // Add distance mostly in flight. Keeping plant travel separate keeps
+    // the sole moving at ground speed without overextending the legs.
+    const cycle=mix(1.98,3.38,sprint);
+    const plantDistance=mix(1.98*.274,.64,sprint);
     // The boots plant at phase 0 and pi. Detect crossings even on slow frames.
     const nextPhase=phase+travel*tau/cycle;
     const foot=grounded&&run>.24&&!s.grinding&&!s.slide&&s.landingAge>.085&&
       Math.floor(nextPhase/Math.PI)!==Math.floor(phase/Math.PI);
     phase=nextPhase%tau;
     const stride=phase/tau;
-    const stance=.274-.041*sprint;
+    const stance=plantDistance/cycle;
     const beat=(stride%.5)*2;
     const absorb=run*pulse(beat,0,stance*2);
     const flightArc=run*pulse(beat,stance*2,1);
     const drive=run*pulse(beat,stance,.76);
     const strideWeight=run*(1-sweepOut);
     const step=Math.cos(phase+.21)*strideWeight,pass=Math.sin(phase)*strideWeight;
-    const bounce=(.026+.013*sprint)*flightArc;
+    const bounce=(.026+.046*sprint)*flightArc;
     const bob=-.019*absorb+.003*drive;
     const stroke=Math.sin(time*8.6)*water;
     // Keep the shell rigid through the stride. Let the knees and ankles
@@ -283,12 +286,12 @@ export function animateRobot(rig){
       const reachFoot=pulse(swing,.57,1);
       const lift=run*smooth(swing/.33)*(1-smooth((swing-.50)/.5));
       const sweep=f<stance?.5-f/stance:smooth((swing-.22)/.58)-.5;
-      const footZ=run*(cycle*stance*sweep-.085*heel+.052*reachFoot);
+      const footZ=run*(plantDistance*sweep-(.085+.045*sprint)*heel+(.052+.043*sprint)*reachFoot);
       const kneeUp=-.08*rocket+.155*fold+.068*water+.071*stroke*side;
       const airborneZ=.16*side*barrel+.21*fold-.194*bound*(1-high)-.083*fall-.11*burst;
       const plant=wall*(1-vault);
       const length=.153;
-      const down=mix(Math.max(.034,.269-lift*(.148+.026*sprint)-kneeUp-.036*jump
+      const down=mix(Math.max(.034,.269-lift*(.148+.052*sprint)-kneeUp-.036*jump
         -.18*squat-.13*slide-.068*surf+.052*pound-.022*absorb+.19*side*grade),side>0?.111:.202,plant);
       // Advance the hip opposite the shoulder without dragging a planted foot.
       const hipZ=.044*side*Math.cos(phase-.32)*strideWeight;

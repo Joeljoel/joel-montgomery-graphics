@@ -1,4 +1,4 @@
-import {animateRobot} from './animation.js?v=0.10.0';
+import {animateRobot} from './animation.js?v=0.36.0-dev';
 import {finish} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
@@ -310,6 +310,10 @@ export function patrol(scene,kind){
     root.scale.setScalar(1-death*death);
     for(const {side,wing} of wings)wing.rotation.z=side*Math.sin(t*23)*.78;
     root.rotation.set(fling*death*10,e.heading+death*8,fling*death*4);
+    if(e.entering){
+      const u=(e.entrance.age-e.delay)/e.duration;
+      root.rotation.x=-Math.PI*2*u;
+    }
     torso.rotation.set(.085*(1-flat),.14*step,.105*step);
     torso.position.y=kind==='flyer'?0:.062*step*step;
     const stretch=1-.72*flat-.06*Math.cos(phase*2)*(1-flat)+.18*spring;
@@ -354,7 +358,7 @@ export function patrol(scene,kind){
         foot.position.set(localX+(side*.204-localX)*u,.11+.136*lift,
           localZ+(.235+.47*(1-swing)-localZ)*u);
       }
-      if(kind==='flyer')foot.position.set(side*.19,.1,-.1);
+      if(kind==='flyer'||e.entering)foot.position.set(side*.19,.1,-.1);
       foot.position.lerp(recoveryPose.set(side*.22,.081,.04),flat);
       foot.rotation.x=.42*lift*(1-flat);
       ears[i].rotation.z=-side*(.33+.78*flat+.45*spring)+.27*Math.sin(phase-.64)*(1-flat);
