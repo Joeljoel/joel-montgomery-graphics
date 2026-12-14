@@ -44,7 +44,7 @@ function orbit(){
   rotateView(-90,45);ticks(32);
   assert(angle>1.08&&pitch>.39&&Math.abs(targetAngle-1.15)<.001);
 }
-for(const z of [-28.5,-31.5,-34.5]){
+for(const {z} of C.lanes){
   at(-116,11.3,z);assert(g.washing?.tether&&!g.transit);
   orbit();
   press('KeyQ');ticks(8);release('KeyQ');assert(targetAngle>1.27);

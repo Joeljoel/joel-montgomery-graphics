@@ -2,6 +2,8 @@ import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
 import {flume,supplyView,rocker} from './demo.js?v=0.33.0-dev';
 
+
+
 function label(parent,text,x,y,z,w,h,bg='#134375',color='#fff6d9'){
   const image=document.createElement('canvas');image.width=512;image.height=112;
   const ctx=image.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,512,112);
@@ -15,13 +17,13 @@ function label(parent,text,x,y,z,w,h,bg='#134375',color='#fff6d9'){
 export function greyboxView(scene,d,player,waterSurface){
   const O=d.origin,g=group(scene,O,0,0),live=group(scene,O,0,0);
   const white=0xfff5dc,blue=0x136480,navy=0x1d2b4f,amber=0xffac18,mint=0x2fd49c,tomato=0xf16d45;
-  const palette={entry:0xf1ba76,hub:0xffdfa6,fountain:0x19bcbf,gap:0x487c90,bank:0xa8c979,wall:0xc79064,
+  const palette={pumpWall:0x587287,pumpDeck:0x587d89,pumpWalk:0x25778f,entry:0xf1ba76,hub:0xffdfa6,fountain:0x19bcbf,gap:0x487c90,bank:0xa8c979,wall:0xc79064,
     step:0xffc93c,mouth:0xffdfa6,shutter:navy,parapet:0xe8c38f,channel:0x9c7b5c,
     path:0xf3d29a,palm:0xe7c98e,hill:0x8fa86a,slidepad:0x3fa9f5,works:0xd9d2c3,runoutFloor:0x2f8fb0,
     trail:0xe9cf96,meadow:0x9cc07a,terrace:0xd8c08c,rock:0x8a9a6a,ledge:0xf0d6a0,chuteBed:0x3d6f7c,grate:0x56606e,reeds:0x5f8f3e,poolFloor:0x3b6a55};
   const round=['hub','berm','runoutFloor','waveFloor','fountain','stone','kidsTower'];
   for(const b of d.platforms){
-    if(['gondola','float','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing','fence','wireFence','stairGate','staffGate','stairs','guestSteps','rocker',...round].includes(b.kind)||b.topAt)continue;
+    if(['piston','press','intake','pressBase','motor','feedTube','cooler','tank','terminal','pumpGate','pumpGlass','gondola','float','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing','fence','wireFence','stairGate','staffGate','stairs','guestSteps','rocker',...round].includes(b.kind)||b.topAt)continue;
     box(g,palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
   }
   // The Palm River slope: flat at 8 by the path, a 4-unit climb, flat at 12 by the deck.
@@ -85,17 +87,24 @@ export function greyboxView(scene,d,player,waterSurface){
     box(g,wall,mid,(F.low+CH.top)/2-.6,z,F.x1-F.x0,CH.top-F.low+.8,.3);
     box(g,navy,mid,CH.top+.05,z,F.x1-F.x0,.18,.4);
   }
+  // Open steel grating, with the long bars running downhill and dark
+  // cross-bearers. The high end ties into the intake wall.
+  const cover=group(g,mid,CH.coverAt(mid),cz);
+  cover.rotation.z=Math.atan2(CH.coverAt(F.x1)-CH.coverAt(F.x0),F.x1-F.x0);
+  const length=(F.x1-F.x0)/Math.cos(cover.rotation.z);
+  for(let i=0;i<=30;i++)box(cover,i%10?0xb7c4ca:steel,0,-.055,cd*(i/30-.5),length,.075,i%10?.045:.095);
+  for(let i=0;i<=10;i++)box(cover,i%5?0x738999:0x4a6074,length*(i/10-.5),-.04,0,i%5?.055:.12,.08,cd);
   const rollers=[];
   for(let s=.55;s<run-.2;s+=1.05){
     const x=F.x0+s*Math.cos(CH.tilt),y=F.low+s*Math.sin(CH.tilt)-.42;
     const roller=group(live,x,y,cz);
     rod(roller,steel,0,0,0,.42,cd-.7).rotation.x=Math.PI/2;
-    for(const dz of [-1.5,1.5])box(roller,navy,0,.42,dz*2,.12,.1,.5);
+    for(const dz of [-CH.pitch,CH.pitch])box(roller,navy,0,.42,dz,.12,.1,.5);
     for(const dz of [-1,1])rod(roller,0x3b4250,0,0,dz*(cd/2-.3),.18,.3).rotation.x=Math.PI/2;
     rollers.push(roller);
   }
-  label(g,'ROLLERS · RAFTS ONLY',mid,CH.top+2.6,CH.z1+.4,4.6,.8,'#7a2418');
-  for(const dx of [-2,2])rod(g,navy,mid+dx,CH.top+1.1,CH.z1+.4,.08,2.4);
+  label(g,'ROLLER INTAKE',mid,CH.top+3.15,CH.z1+.4,4.6,.8,'#7a2418');
+  for(const dx of [-2,2])rod(g,navy,mid+dx,CH.top+1.45,CH.z1+.4,.08,2.9);
   // Flow stripes over the flat section only.
   const stripeMat=new T.MeshBasicMaterial({color:0xd8fbff,transparent:true,opacity:.7});
   const flows=CH.lanes.map(lane=>{
@@ -108,16 +117,24 @@ export function greyboxView(scene,d,player,waterSurface){
   box(g,0x2e3d55,OUT.x0+(OUT.x1-OUT.x0)/2,(hz.h+hb)/2,cz,OUT.x1-OUT.x0,hz.thickness,cd);
   for(const z of [CH.z0+.2,CH.z1-.2])box(g,hazard,OUT.x0-.05,(hz.h+hb)/2,z,.1,hz.thickness,.3);
   for(let i=0;i<18;i++)box(g,i%2?navy:hazard,OUT.x0-.03,hb+.3,CH.z0+(i+.5)*cd/18,.06,.6,cd/18);
-  for(const L of CH.lanes)for(const dz of [-1.5,1.5]){
+  for(const L of CH.lanes)for(const dz of [-CH.pitch/2,CH.pitch/2]){
     // Pillars between the slots, down into the water.
     box(g,0x2e3d55,OUT.x0+.6,(hb+6.5)/2,L.z+dz,1.2,hb-6.5,.32);
   }
   for(const L of CH.lanes)box(g,0x10161f,OUT.x0+1.6,(hb+CH.surface)/2,L.z,.1,hb-CH.surface,2.6);
   label(g,'LOW CLEARANCE · RAFTS ONLY',OUT.x0-.08,hb+2.4,cz,7.4,1,'#7a2418').rotation.y=-Math.PI/2;
   // Bank railings beside the rollers and the outlet: yellow posts and a top rail.
-  for(const r of H.railings){
-    box(g,hazard,r.x-O,r.h-.06,r.z,r.w,.12,.16);
-    for(let x=-r.w/2+.15;x<=r.w/2;x+=1.2)box(g,navy,r.x-O+x,r.h-.5,r.z,.1,1,.1);
+  for(const r of [...H.railings,...CH.dividers]){
+    const top=x=>r.topAt?r.topAt(r.x+x):r.h;
+    const angle=Math.atan2(top(r.w/2)-top(-r.w/2),r.w),base=r.h-r.thickness;
+    const rail=y=>box(g,hazard,r.x-O,y-.06,r.z,r.w/Math.cos(angle),.12,.16).rotation.z=angle;
+    rail(top(0));
+    if(r.extraRail)rail(top(0)-r.extraRail);
+    const posts=Math.ceil(r.w/1.2);
+    for(let j=0;j<=posts;j++){
+      const x=(j/posts-.5)*(r.w-.14),h=top(x)-base;
+      box(g,navy,r.x-O+x,base+h/2,r.z,.1,h,.1);
+    }
   }
   // Shared inflatable hulls. The recessed riding surface sits just below the
   // padded rim, with four webbing straps and grab handles on each boat.
@@ -152,7 +169,7 @@ export function greyboxView(scene,d,player,waterSurface){
   // d.bank stays the gap platform, so the view sees the reel as its bank.
   // The reel's view only ever shows the cable in hand; the gondola battery has its own.
   const supply=group(scene,0,0,0),cable=Object.create(d,{
-    bank:{value:d.reel},carrying:{get:()=>d.carrying==='plug'&&d.plugFrom!=='staff'?'plug':null},transfer:{get:()=>null}});
+    bank:{value:d.reel},carrying:{get:()=>d.carrying==='plug'&&!d.plugFrom?'plug':null},transfer:{get:()=>null}});
   const supplies=supplyView(supply,supply,cable,scene,player);
   // Reed pool: water that flashes when it zaps, round stones, the pedestal island, reeds.
   const R=H.reeds,rw=R.water;
@@ -520,7 +537,8 @@ export function greyboxView(scene,d,player,waterSurface){
   for(const r of d.reserves){
     ring(g,tint[r.kind],r.x,P+.06,r.z,r.r,.12).rotation.x=Math.PI/2;
     if(r.kind==='elevator')box(g,navy,r.x,P+.6,r.z,3,1.2,3);
-    const text=r.label+(r.kind==='elevator'?' · RESERVED':'');
+    if(r.kind==='elevator')continue;
+    const text=r.label;
     label(g,text,r.x,P+1.4,r.z,Math.max(3.4,text.length*.42),.7,'#3d4a6b');
   }
   for(let i=0;i<d.bridge.length-1;i++){
@@ -539,7 +557,12 @@ export function greyboxView(scene,d,player,waterSurface){
   for(const s of d.shutters)for(let j=-4;j<=4;j+=2)box(shutter,j%4?amber:tomato,s.x-O,12,s.z+j,.4,8,.5);
   const dry=label(live,'TURBINE DRY · SHUT',47.3,13.6,9,6,1,'#7a2418'),open=label(live,'TURBINE ON · OPEN',47.3,13.6,9,6,1,'#1f6b46');
   dry.rotation.y=open.rotation.y=-Math.PI/2;
-  label(g,'FILTER WORKS · NEXT SLICE',64.9,11,9,8,1.2).rotation.y=-Math.PI/2;
+  const works=d.works,updateGallery=pumpGalleryView(g,live,supply,d,player,scene);
+  const green=group(live);
+  label(g,'HUB ELEVATOR',12,11.5,46,5,1).rotation.y=Math.PI;
+  const liftBeacon=ball(live,tomato,12,10,46,.44);
+  const status=label(green,'POWER ONLINE',12,9.5,45,4,.8,'#00835e');status.rotation.y=Math.PI;
+
   // Level gauge on the west gap wall: stage marks at each water height.
   box(g,white,-32.9,4.5,-36,.1,9,2);
   for(const [i,y] of d.levels.entries())if(i){
@@ -637,6 +660,8 @@ export function greyboxView(scene,d,player,waterSurface){
       lamp.material=paint(d.reject&&i===1&&!on?tomato:on?mint:navy);
       if(on)wheel.rotation.z+=.05;
     });
+    updateGallery(s);green.visible=!!works.exit.broken;
+    liftBeacon.material=paint(works.online?mint:tomato);
     const running=d.pumps>=1,opened=!!d.works.shutter.broken;
     splashdown(s,camera);
     animateSlide(s.time);slideOn.visible=running;cage.visible=slideDry.visible=!running;
@@ -654,11 +679,201 @@ export function greyboxView(scene,d,player,waterSurface){
     reedMat.emissive.setRGB(.38*d.zap,.26*d.zap,.015*d.zap);
     gondolaOn.visible=d.cell.installed;gondolaDead.visible=!d.cell.installed;
     cabin.position.set(G.x-O,gy,G.z);
-    for(const [r,f] of rafts){f.position.set(r.x-O,r.top,r.z);f.rotation.z=r.tilt;f.visible=r.x-O>F.x0-.4&&r.x-O<CH.x1-.2}
+    for(const [r,f] of rafts){f.position.set(r.x-O,r.h,r.z);f.rotation.z=r.tilt;f.visible=r.x-O>F.x0-.4&&r.x-O<CH.x1-.2}
     const time=s?.time||0,fl=OUT.x0-FL.x0;
     for(const {lane,marks} of flows)marks.forEach((m,i)=>{
       const u=((i/marks.length*fl+lane.flow*time)%fl+fl)%fl;m.position.x=FL.x0+u;
     });
     for(const roller of rollers)roller.rotation.z=-1.7*time/.42;
+  };
+}
+
+// Pump gallery. Fixed steelwork shares one bake with the park. Only the
+// shafts, indicator lamps, water columns and moving gates update each frame.
+function pumpGalleryView(g,live,supply,d,player,scene){
+  const w=d.works,O=d.origin;
+  const steel=0xa4b8c8,ink=0x193754,teal=0x2499af,yellow=0xffbc20,
+    ice=0xc7fcff,orange=0xf56432,green=0x3bff9e;
+  const transparent=new T.MeshPhongMaterial({color:0x8adbe1,transparent:true,opacity:.16,depthWrite:false});
+  const gates=[];
+  for(const b of d.platforms){
+    const x=b.x-O,z=b.z;
+    if(b.kind==='pumpGlass'){
+      part(live,new T.BoxGeometry(b.w,11,b.d),transparent,x,25.5,z);
+      for(const y of [20.18,25.8,30.8])box(g,ink,x,y,z,b.w,.26,b.d);
+      for(const a of [-.48,.48])box(g,steel,x+a*(b.w-1),25.5,z+a*(b.d-1),.25,11,.25);
+    }
+    if(b.kind==='pumpGate'){
+      const gate=group(live,x,20,z);
+      box(gate,ink,0,5.5,0,b.w,11,b.d);
+      for(let i=0;i<10;i++)box(gate,i%3?steel:yellow,0,.45+i,0,b.w+.04,.62,b.d+.04);
+      bake(gate);gates.push([gate,b]);
+    }
+  }
+  const updateLine=pressureLineView(g,live,d);
+  // Steel roof trusses above the maintenance aisles. Leave skylights between bays.
+  for(let x=68;x<=152;x+=12){
+    for(const y of [30,32])box(g,ink,x,y,4,.32,.32,52);
+    for(let j=0;j<13;j++)box(g,steel,x,31,-20+4*j,.16,.2,4.47).rotation.x=(j%2?1:-1)*.464;
+    for(const z of [-21.8,29.7])box(g,steel,x,26,z,.55,12,.55);
+    for(const z of [-9,8,22])box(g,ice,x,29.7,z,.84,.18,6);
+  }
+  for(const z of [-21,3,28])box(g,ink,104,32,z,78,.35,.52);
+  for(let x=83;x<135;x+=8){
+    box(g,steel,x,14,-5.94,.35,12,.15);
+    box(g,ink,x,19.7,-5.8,.52,.62,.4);
+  }
+  label(g,'FILTER WORKS',87,18,-5.76,13,2);
+
+  label(g,'GUARD ROOM',74.6,26,-11,6,1.2).rotation.y=Math.PI/2;
+  label(g,'CONTROL',61.75,26,-6.55,5.3,1.1).rotation.y=Math.PI;
+  label(g,'PUMP HALL',64.5,15,9,8,1.3).rotation.y=-Math.PI/2;
+  label(g,'RESTART COOLANT',70,24.4,-2,6.5,1);
+  label(g,'COOLANT',80,25,-13.85,6,1.2);
+  const doorSign=label(live,'PLAZA ↓',60.5,25,3.42,6,1.3,'#00835e');
+  doorSign.rotation.y=Math.PI;
+  const leverBase=group(live,70,20,-2);leverBase.scale.setScalar(1.48);
+  const lever=rocker(leverBase,{x:0,z:0,get reject(){return w.switch.reject}},false);
+  // Broad vessel and common header behind the six cooling modules.
+  rod(g,teal,80,24,-17.5,3.55,8);
+  for(const y of [20.4,23,27.7])rod(g,steel,80,y,-17.5,3.64,.36);
+  rod(g,ink,80,28.25,-17.5,2.6,.5);
+  rod(g,steel,103.5,26,-18,.48,47).rotation.z=Math.PI/2;
+  for(const x of [82,98,114,126])rod(g,ink,x,26,-18,.66,.22).rotation.z=Math.PI/2;
+  for(let x=77;x<144;x+=8){
+    box(g,ink,x,18,29.7,.38,20,.45);
+    box(g,steel,x,25.5,29.35,7.6,.4,.45);
+  }
+  for(const z of [7.5,12.5])box(g,yellow,104,8.018,z,77,.03,.12);
+  const pumps=w.units.map(u=>{
+    const x=u.x;
+    const drawCable=supplyView(supply,supply,u,scene,player);
+    // Skid, finned motor, coupling, impeller and bolted elbow.
+    box(g,0x8997a0,x,8.28,0,4.6,.56,7);
+    box(g,ink,x,8.68,0,3.5,.24,6.5);
+    const axial=(color,z,r,len)=>{rod(g,color,x,9.72,z,r,len).rotation.x=Math.PI/2};
+    axial(teal,1.66,1.04,2.8);axial(steel,3.09,.94,.17);axial(ink,3.2,.8,.1);
+    axial(yellow,-.16,.45,.96);axial(teal,-1.57,1.26,1.98);
+    for(let j=0;j<14;j++){
+      const a=j*Math.PI/7;
+      box(g,0x52bfd0,x+1.03*Math.cos(a),9.72+1.03*Math.sin(a),1.63,.18,.09,2.35).rotation.z=a;
+    }
+    const rotor=group(live,x,9.72,3.29);
+    for(let i=0;i<3;i++)box(rotor,steel,0,0,0,.13,1.44,.08).rotation.z=i*Math.PI/3;
+    ball(rotor,yellow,0,0,.05,.2);
+    tube(g,steel,[[x,9.74,-1.7],[x,9.74,-3],[x,10.2,-3.5],[x,12,-3.5]],.69);
+    for(const y of [11.4,12,17.6,19.8]){
+      rod(g,steel,x,y,-3.5,1,.26);
+      for(let j=0;j<6;j++)rod(g,ink,x+.84*Math.cos(j*Math.PI/3),y,-3.5+.84*Math.sin(j*Math.PI/3),.07,.39);
+    }
+    rod(g,steel,x,18.7,-3.5,.7,2.2);
+    // Sight glass with a dark backing and a moving liquid front.
+    part(live,new T.CylinderGeometry(.76,.76,5.5,16),transparent,x,14.8,-3.5);
+    box(g,ink,x,14.8,-4.08,1,5.5,.22);
+    for(const side of [-1,1])box(g,steel,x+side*.68,14.8,-3.5,.14,5.5,.22);
+    const column=rod(live,0x19f7ff,x,14.8,-3.5,.6,1);
+    tube(g,steel,[[x,19.8,-3.5],[x,20.3,-4],[x,20.3,-5.4],[x,19.5,-6.4]],.48);
+    // Flush inspection strip follows the buried pipe beneath the walkway.
+    box(g,ink,x,20.025,-10.6,.87,.05,8.8);
+    const strip=box(live,ice,x,20.066,-10.6,.48,.05,8.8);
+    box(g,teal,x,21.45,-18,5,2.9,6);
+    rod(g,ink,x,23.44,-18,2,1.1);
+    rod(g,steel,x,25,-18,.48,2);
+    for(let i=0;i<6;i++)box(g,ink,x,20.55+i*.32,-14.98,3,.14,.09);
+    label(g,'COOLANT  0'+u.id,x,23.32,-14.92,4.6,1);
+    label(g,'0'+u.id,x,11.85,-1.5,2.6,1.28);
+    label(g,'0'+u.id,x,8.08,16.65,2,1).rotation.x=-Math.PI/2;
+    const lamp=ball(live,yellow,x,10.94,2,.3);
+    const bolts=group(live,x,8,5.4);
+    for(const s of [-1,1])tube(bolts,ice,[[0,1,0],[s*.9,2,-.6],[s*.44,2.2,-.6],[s*1.6,3,-1],[s*.7,3.1,-1],[s*2.1,4.5,-1.3]],.077);
+    return t=>{
+      drawCable();
+      lamp.material=paint(u.running?green:w.tripped?orange:yellow);
+      if(u.running)rotor.rotation.z=t*8;
+      bolts.visible=w.fault>0;bolts.scale.y=.75+.23*Math.sin(28*t+u.id);
+      strip.material=paint(w.fill?0x19f7ff:steel);
+      column.visible=w.fill>0;column.scale.y=5.5*w.fill;column.position.y=17.55-2.75*w.fill;
+    };
+  });
+  return s=>{
+    updateLine();
+    for(const [gate,b] of gates)gate.visible=!b.broken;
+    doorSign.visible=w.exit.broken;
+    lever(w.cleared,w.online,Math.min(.05,s.elapsed||.016));
+    for(const update of pumps)update(s.time);
+  };
+}
+
+function pressureLineView(g,live,d){
+  const w=d.works,O=d.origin;
+  const steel=0xa4bacb,ink=0x153650,teal=0x168298,safety=0xffc322;
+  const heads=w.pistons.map((b,i)=>{
+    const x=b.x-O;
+    rod(g,ink,x,8.16,b.z,2.64,.32);
+    const shaft=rod(live,steel,x,8,b.z,1.48,1);
+    const guides=group(live,x,8,b.z);
+    for(const dx of [-2.48,2.48])for(const dz of [-2.48,2.48])
+      rod(guides,ink,dx,.5,dz,.16,1);
+    bake(guides);
+    const cap=group(live,x,0,b.z);
+    box(cap,teal,0,-.55,0,b.w,.7,b.d);
+    box(cap,safety,0,-.1,0,b.w+.02,.2,b.d+.02);
+    for(const z of [-1,1])for(let j=-3;j<=3;j++)
+      box(cap,ink,j*.73,-.47,z*2.81,.38,.67,.04).rotation.z=.4;
+    const rim=ring(cap,safety,0,.035,0,2.15,.085);rim.rotation.x=Math.PI/2;
+    bake(cap);
+    const lamp=rod(cap,0x34ffbe,0,.02,0,1.94,.04);
+    label(cap,String(i+1),0,.066,0,2,1.4).rotation.x=-Math.PI/2;
+    return ()=>{
+      const height=Math.max(.1,b.h-8.86);
+      guides.scale.y=shaft.scale.y=height;shaft.position.y=8+height/2;
+      cap.position.y=b.h;lamp.material=paint(b.warn?0xff4422:0x30d8ad);
+    };
+  });
+  const presses=w.jaws.map(b=>{
+    const ram=group(live,0,16.6,b.z);
+    box(ram,ink,0,0,0,6,4,3.8);
+    box(ram,0xff642d,-b.side*2.69,0,0,.61,4.01,3.81);
+    for(const z of [-1,1])for(let j=-2;j<=2;j++)
+      box(ram,safety,j*.93,0,z*1.91,.46,3.74,.04).rotation.z=.26;
+    rod(ram,steel,b.side*4.7,0,0,.82,3.4).rotation.z=Math.PI/2;
+    bake(ram);
+    box(g,teal,150+b.side*11,13.4,b.z,3.9,10.8,4.8);
+    const lamp=box(ram,safety,0,1.8,0,5.98,.39,3.92);
+    return ()=>{ram.position.x=b.x-O;lamp.material=paint(w.warning?0xff3024:safety)};
+  });
+  for(const z of [11.65,16.35])box(g,safety,150,14.63,z,6,.055,.24);
+  label(g,'WAIT FOR GREEN',150,14.65,18.5,5,1.2).rotation.x=-Math.PI/2;
+  const signal=box(live,teal,150,14.65,17,5,.07,.38);
+  // Open rims and glass inspection sleeves. Clear centers expose the actual player.
+  const glass=new T.MeshPhongMaterial({color:0x7ae8fa,opacity:.2,transparent:true,depthWrite:false,side:T.DoubleSide});
+  function sleeve(x,y,h,across=false){
+    const cylinder=part(live,new T.CylinderGeometry(1.3,1.3,h,28,1,true),glass,x,y,3);
+    if(across)cylinder.rotation.z=Math.PI/2;
+  }
+  sleeve(138.5,14,6,true);
+  for(const x of [136,141])ring(g,steel,x,14,3,1.31,.09).rotation.y=Math.PI/2;
+  for(const [x,top,dir] of [[143,19.4,-1],[134,20.4,1]]){
+    rod(g,ink,x,10.4,3,.74,4.8);
+    tube(g,teal,Array.from({length:9},(_,i)=>{
+      const a=i*Math.PI/16;
+      return [x+dir*1.5*(1-Math.sin(a)),15.5-1.5*Math.cos(a),3];
+    }),1.3);
+    sleeve(x,(top+14.4)/2,top-16.6);
+    for(const dx of [-1.28,1.28])rod(g,ink,x+dx,(top+14.4)/2,3,.072,top-16.6);
+    for(const y of [15.5,top-1.1])ring(g,steel,x,y,3,1.34,.14).rotation.x=Math.PI/2;
+    const intake=dir<0;
+    const lip=part(g,new T.CylinderGeometry(intake?2.18:1.32,1.3,1.1,32,1,true),paint(teal),x,top-.55,3);
+    const inside=part(g,lip.geometry.clone(),paint(ink),x,top-.55,3);
+    inside.scale.x=-.985;inside.scale.z=.985;
+    ring(g,intake?safety:steel,x,top-.13,3,intake?2.18:1.34,.18).rotation.x=Math.PI/2;
+  }
+  label(g,'INLET ↓',143,18.7,4.92,3.3,.84);
+  label(g,'COOLANT ACCESS',136,21,-5.94,11,1.6);
+  label(g,'↑  START',134,8.08,24,4,1.4).rotation.x=-Math.PI/2;
+  return ()=>{
+    for(const update of heads)update();
+    for(const update of presses)update();
+    signal.material=paint(w.warning||w.jaws[1].x-O<155.9?0xff3024:0x39f596);
   };
 }

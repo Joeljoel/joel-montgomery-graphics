@@ -2,7 +2,7 @@ import {propulsion} from './thrust.js?v=0.10.0';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,contact,lagoon} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.36.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.55.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -190,7 +190,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.47.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.55.0-dev';
 import {landView} from './world.js?v=0.29.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
@@ -337,6 +337,20 @@ export function createView(game){
       const t=game.demo.transit.age;
       const fade=game.demo.transit.finale?Math.min((t-.97)/.25,(1.63-t)/.25):Math.min(t/.26,(.7-t)/.3);
       basinFade.style.opacity=String(smooth(fade));
+    }else if(game.demo?.greybox&&game.demo.works.shot>0){
+      const left=game.demo.works.shot,age=5.6-left,O=game.demo.origin;
+      const edge=Math.min(age,left,Math.abs(age-2.15)+.19);
+      basinFade.style.opacity=String(smooth(1-Math.abs(edge-.19)/.19));
+      if(edge>=.19){
+        if(age<2.15){
+          camera.position.set(O+83+age*3,18,26);
+          camera.lookAt(O+101,15,0);
+        }else{
+          const t=smooth((age-2.15)/3.3);
+          camera.position.set(O+10-5*t,12+3*t,-19);
+          camera.lookAt(O,3.5,-36);
+        }
+      }
     }else if(game.demo?.wheelShot){
       const left=game.demo.wheelShot,age=3.4-left,t=smooth(age/3);
       const edge=Math.min(age,left);
@@ -354,6 +368,18 @@ export function createView(game){
         camera.lookAt(-94+14*t,6.2+2*t,-36-5*t);
       }
     }else if(basinFade.style.opacity!=='0')basinFade.style.opacity='0';
+    if(s.pipeAge){
+      const t=s.pipeAge,O=game.demo.origin;
+      const side=smooth(t/.37)*smooth((1.95-t)/.4);
+      const eye=new T.Vector3(player.x,player.y+3.4,player.z+8);
+      const track=new T.Vector3(player.x,player.y+.72,player.z);
+      eye.lerp(new T.Vector3(O+138.5+(player.x-O-138.5)*.54,15.8,11),side);
+      track.y+=(14.3-track.y)*side*.35;
+      const enter=smooth(t/.32);
+      camera.position.lerp(eye,enter);
+      const look=camera.getWorldDirection(new T.Vector3()).multiplyScalar(7).add(camera.position);
+      camera.lookAt(look.lerp(track,enter));
+    }
     const poseFrame=pose(player,s,smooth);
     repair?.(s,camera);world?.(s,camera);shell?.(s,camera);
     camera.translateZ(thrust(s,player));

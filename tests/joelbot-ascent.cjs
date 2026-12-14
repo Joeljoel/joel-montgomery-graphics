@@ -113,7 +113,7 @@ for(const [name,how] of Object.entries(outletTries)){
   until(()=>!g.washing,400);until(()=>!airborne,300);ticks(10);assert(g.aboard(p,H.near),name+' ends on the near bank');
 }
 // Swimming in front of the slots is the chute water: washed back at once.
-at(-104.6,10.6,-31.5);until(()=>g.washing,60);assert(g.washing&&!g.washing.kick);until(()=>!g.washing,400);until(()=>!airborne,300);ticks(10);
+at(-104.6,10.6,-31.5);until(()=>g.washing,60);assert(g.washing);until(()=>!g.washing,400);until(()=>!airborne,300);ticks(10);
 assert(g.aboard(p,H.near)&&healthy(),'swim wash');
 log.push('outlet: walking, sliding, diving and a full chain off a raft all stop at the housing face (clearance '+(H.housing.h-H.housing.thickness-C.top).toFixed(2)+' over the rafts), and a swimmer washes back');
 // 6. Take the cable from the reel. Its length holds Joelbot back gently: no snap, no wander.
@@ -128,29 +128,34 @@ tap('KeyE');ticks(5);assert(g.carrying===null&&g.rope.length===0);
 goTo(-104,0);goTo(-104,-20);goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
 pauseGame();document.querySelector('#recover').onclick();ticks(30);assert(g.carrying===null&&g.rope.length===0&&!g.connected);
 goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
-// The rollers are raft-only. Walking off the near bank onto them, dropping onto a raft
-// still climbing, stepping in from the far bank and hopping the railing all kick
-// Joelbot back to the near bank at the crossing, cable in hand, no damage.
-function kicked(label,carry='plug'){
-  const hp=health;until(()=>g.washing,900);assert(g.washing?.kick,label+' not kicked '+JSON.stringify(p));
-  assert.match(g.objective(p)[0],/Rollers are raft-only/);n=0;
-  until(()=>{n++;return !g.washing},400);keys.clear();until(()=>!airborne&&p.vy===0,300);ticks(10);
-  assert(g.aboard(p,H.near)&&Math.abs(p.x-O-FL.x0-2)<1.2&&health===hp&&g.carrying===carry,label+' landing '+JSON.stringify({p,health,maxHealth,c:g.carrying,near:g.aboard(p,H.near)}));
-  return n/120;
-}
-// v0.31.2: carrying allows one ground jump (0.96 high), so with the cable in hand the 1.0
-// railing stops a walk, a jump and a jump with a second Space: the rollers are out of
-// reach while carrying. Empty-handed, a double jump clears it and is kicked back.
+// Higher water, same support heights. The side rails follow the slope.
+assert.equal(C.surface,11.55);assert.equal(C.top,12);
+assert(C.dividers.every(r=>r.h===12.22));
+assert.equal(H.railings.filter(r=>r.extraRail===.85).length,2);
 goTo(F.x0+4.4,-25.4,.3);head(0,-1);press('KeyW');ticks(40);assert(p.z> -26.9&&!g.washing,'railing stops a walk');
 press('Space');ticks(30);release('Space');until(()=>!airborne,300);ticks(20);assert(p.z> -26.9&&!g.washing&&p.y===12,'railing stops a single carried jump');
 tap('Space');ticks(14);tap('Space');until(()=>!airborne,300);ticks(20);assert(p.z> -26.9&&!g.washing&&p.y===12&&g.carrying==='plug','railing stops a carried jump plus air Space');
-keys.clear();tap('KeyE');ticks(5);assert(g.carrying===null,'cable reeled home');
-goTo(F.x0+4.4,-25.4,.3);head(0,-1);press('KeyW');ticks(20);tap('Space');ticks(14);tap('Space');const rollerTime=kicked('empty-handed double jump over the railing',null);
-goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
-{const r=C.rafts.find(q=>q.lane===C.lanes[0]);until(()=>Math.abs(r.x-O-F.x0-3)<.05,4000);at(r.x-O,13.2,r.z)}kicked('climbing raft');
-keys.clear();tap('KeyE');ticks(5);at(F.x0+3,12,-37.4);head(0,1);press('KeyW');ticks(30);tap('Space');ticks(14);tap('Space');kicked('from the far bank (empty-handed)',null);
-goTo(-112,-24,.5);goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
-log.push('rollers: with the cable (one ground jump) the 1.0 bank railing stops a walk, a jump and a jump plus air Space; an empty-handed double jump over it, dropping onto a climbing raft with the cable and coming in empty-handed from the far bank all kick back to the near bank at the crossing in '+rollerTime.toFixed(2)+' s, cable kept when carried, no damage');
+// A precise carried jump off a divider can reach the open front lip.
+const divider=C.dividers[1];
+at(F.x1+1.35,divider.h,divider.z);head(-1,0);press('KeyW');ticks(10);tap('Space');
+until(()=>airborne,30);until(()=>!airborne,180);keys.clear();ticks(25);
+assert(g.aboard(p,C.cover)&&!g.washing&&g.carrying==='plug',JSON.stringify(p));
+tap('KeyE');ticks(5);assert.equal(g.carrying,null);
+for(const [bank,dir] of [[C.z1,-1],[C.z0,1]]){
+  // Place the battery at each bank near the low end, then use real inputs.
+  at(F.x1-.6,12,bank-dir*1.4);g.carrying='battery';head(0,dir);
+  press('KeyW');ticks(25);press('Space');ticks(35);release('Space');tap('Space');
+  until(()=>!airborne,300);ticks(25);keys.clear();
+  assert((p.z-bank)*dir<0&&p.y===12&&!g.washing&&g.carrying==='battery',JSON.stringify(p));
+  g.carrying=null;
+  at(F.x1-1,12,bank-dir*1.4);head(0,dir);press('KeyW');ticks(20);
+  press('Space');ticks(36);release('Space');tap('Space');
+  until(()=>(p.z-bank)*dir>2,240);keys.clear();until(()=>!airborne,300);ticks(20);
+  assert(g.aboard(p,C.cover)&&!g.washing&&healthy(),JSON.stringify(p));
+  angle=targetAngle=0;walk('x',O+F.x0+2);assert(g.aboard(p,C.cover));
+}
+at(-112,12,-24);goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
+log.push('rollers: carried side jump blocked, carried front jump and both empty-handed double jumps land and stay on the grate');
 // The carrying chain can't jump the whole chute in one go.
 at(-112,12,-26.6);g.carrying='plug';tap('KeyE');ticks(3);
 goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);goTo(-112,-26.4,.4);head(0,-1);press('KeyW');ticks(4);chain(['KeyW']);
@@ -196,7 +201,7 @@ assert(g.connected&&!g.carrying&&JSON.parse(saves.get(key)).cable===true);
 until(()=>!g.notice,600);ticks(5);assert.equal(g.parkSave.stop,'outlet');assert.match(g.objective(p)[0],/Lift powered/);
 log.push('cable plugged in on the far bank: saved, lift powered, far bank checkpoint');
 // The grates at each end stand past every chain: nothing walks along them to skip the chute.
-for(const [x,z,dx,dz] of [[-101.2,-26.4,1,-1],[-101.2,-36.6,1,1],[F.x0+1.2,-26.4,-1,-1],[F.x0+1.2,-36.6,-1,1],[-104.6,-26.4,1,-1]]){
+for(const [x,z,dx,dz] of [[-101.2,-26.4,1,-1],[-101.2,C.z0-.6,1,1],[F.x0+1.2,-26.4,-1,-1],[F.x0+1.2,C.z0-.6,-1,1],[-104.6,-26.4,1,-1]]){
   at(x,12,z);head(dx,dz);press('KeyW');ticks(4);let topGround=0;const tk=ticks;
   ticks=m=>{while(m-->0){tk(1);if(!airborne&&p.vy===0)topGround=Math.max(topGround,p.y)}};chain(['KeyW']);ticks=tk;
   assert(topGround<17,'stood on a grate '+topGround);until(()=>!g.washing,600);ticks(20);

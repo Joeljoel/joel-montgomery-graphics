@@ -27,8 +27,6 @@ header{background:linear-gradient(#18446a,#0a2848);border:3px solid #fffefa;colo
 #score{font-size:17px;letter-spacing:-.02em}
 #hint{color:#80eee8;font-size:12px;letter-spacing:.025em}
 .keys{border-radius:22px;font-weight:600}
-#pool{background:#0c83b9;color:white}
-#pool:hover{background:#12639e}
 #version{position:fixed;top:max(14px,env(safe-area-inset-top));right:4vw;pointer-events:none;padding:5px 10px;border:1px solid #ffffff9c;border-radius:16px;color:white;background:#0b3053d9;font:700 12px ui-monospace,monospace;letter-spacing:.035em}
 #coins{display:inline-block;transform-origin:left center}
 output{top:121px}
@@ -59,7 +57,6 @@ output{top:121px}
   [data-key=KeyE]{left:-5%;bottom:68%}
   .actions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 2.85 * var(--b));display:flex;gap:5px;white-space:nowrap}
   .actions>*{font-size:12px;padding:7px 11px}
-  #pool{display:none}
 }
 @media(orientation:landscape) and (pointer:coarse),(max-height:500px) and (max-width:720px){
   footer{--b:clamp(52px,15vh,65px)}.actions{bottom:max(10px,env(safe-area-inset-bottom))}
@@ -99,7 +96,9 @@ body.pad footer .keys,body.pad .touch{display:none!important}
 #pause-menu #distance{width:46%}
 #pause-menu .actions{position:static;transform:none;display:flex;gap:8px;margin:12px 0}
 #pause-menu .actions>*{flex:1;min-width:0;width:auto}
-#pause-menu #practice{flex:1.6}
+#location-title{display:block;margin:12px 0 5px;color:#77f6f0;font:800 13px system-ui}
+#pause-menu #practice{box-sizing:border-box;width:100%;min-height:44px;padding:8px 12px;border-radius:16px;font-size:16px}
+#pause-menu #skip-note{font-size:12px;color:#cdeefa}
 </style></head>
 <body><div id="loading" style="position:fixed;z-index:10;inset:0;background:linear-gradient(150deg,#164581,#13b6ca);color:white;text-align:center;padding-top:38vh;font-weight:800"><strong style="font-size:52px;letter-spacing:-3px">Joelbot</strong><br>Opening the park…</div><canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Press Escape to pause."></canvas>
 <div id="basin-fade" style="position:fixed;inset:0;background:#12395c;opacity:0;pointer-events:none;z-index:1"></div>
@@ -122,7 +121,41 @@ body.pad footer .keys,body.pad .touch{display:none!important}
     <button id="resume" autofocus>Resume</button>
     <div id="pause-audio"><button id="sound" aria-pressed="true" title="Toggle sound (M)">Sound on</button><button id="music" aria-pressed="true">Music on</button></div>
     <label id="camera-control" title="Camera distance">Camera <input id="distance" type="range" min="3.5" max="13" step="0.1" value="9.0" aria-label="Camera distance"><b id="distance-value">9.0</b></label>
-    <div class="actions"><select id="practice" aria-label="Map or practice area"><option value="">Playground</option><option value="park">Splash Heights</option><option value="greybox" selected>Splash Heights (Greybox)</option><option value="pool">Pool</option><option value="demo">Slide repair</option><option value="ride">Slide &amp; rail</option><option value="incline">Uphill rail</option><option value="arena">Enemy arena</option><option value="walls">Wall jumps</option><option value="track">Sprint track</option><option value="board">High dive</option><option value="gap">Dash gaps</option></select> <button id="pool" title="Go to the pool (P)">Pool</button> <button id="reset">↺ Reset</button></div>
+    <label for="practice" id="location-title">Jump to</label>
+    <select id="practice">
+      <option value="greybox" selected>Continue greybox save</option>
+      <optgroup label="Splash Heights · Greybox">
+        <option value="skip:entrance">Park entrance</option>
+        <option value="skip:plaza">Basin Plaza</option>
+      </optgroup>
+      <optgroup label="Palm River">
+        <option value="skip:staff">Staff gate puzzle</option>
+        <option value="skip:rafts">Raft crossing</option>
+        <option value="skip:lift">Far bank lift</option>
+        <option value="skip:pond">Battery pond</option>
+        <option value="skip:gondola">Gondola</option>
+        <option value="skip:pump">Pump 1</option>
+        <option value="skip:slide">Palm River slide</option>
+      </optgroup>
+      <optgroup label="Filter Works">
+        <option value="skip:works">Pump hall</option>
+        <option value="skip:climb">Climb after overload</option>
+        <option value="skip:gallery">Coolant gallery</option>
+        <option value="skip:guard">Guard room</option>
+        <option value="skip:control">Control room</option>
+      </optgroup>
+      <optgroup label="Basin Plaza · Return">
+        <option value="skip:powered">Elevator powered</option>
+        <option value="skip:floats">Float crossing</option>
+        <option value="skip:bank">Far shore</option>
+      </optgroup>
+      <optgroup label="Other maps">
+        <option value="">Playground</option>
+        <option value="park">Splash Heights Demo</option>
+      </optgroup>
+    </select>
+    <p id="skip-note">Checkpoint skips leave your save untouched.</p>
+    <div class="actions"><button id="reset">↺ Reset</button></div>
     <button id="recover" style="margin-bottom:12px" hidden>Return to checkpoint</button>
     <button id="credits">Credits</button>
     <p id="pad-menu" hidden><small>CONTROLLER</small><br>Left stick move · Right stick camera · ✕ jump / double · □ or R2 spin (hold) · ○ crouch / slide / ground pound · △ use / cable · L2 or L3: hold to sprint, press to dash in air or water<br>Menu: D-pad or stick to choose, ← → to change, ✕ select, ○ or Options to resume</p>
@@ -140,9 +173,9 @@ body.pad footer .keys,body.pad .touch{display:none!important}
     <button id="credits-back">Back</button>
   </section>
 </dialog>
-<output hidden></output><script src="./audio.js?v=0.10.1"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.35.0-dev"></script><script src="./greybox.js?v=0.47.0-dev"></script><script src="./game.js?v=0.47.0-dev"></script><script type="module">
+<output hidden></output><script src="./audio.js?v=0.55.0-dev"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.35.0-dev"></script><script src="./greybox.js?v=0.55.0-dev"></script><script src="./game.js?v=0.55.0-dev"></script><script type="module">
 try {
-  const {createView}=await import('./view.js?v=0.47.0-dev');
+  const {createView}=await import('./view.js?v=0.55.0-dev');
   startGame(createView);
 } catch(error) {
   document.querySelector('#loading').hidden=true;console.error(error);

@@ -58,9 +58,9 @@ until(()=>g.turbineOn);assert.match(g.objective(p)[0],/Turbine spinning|Hop out/
 // Hop out north onto the plaza.
 angle=targetAngle=0;press('KeyW');until(()=>{if((flight==='float'||g.waterAt(p)===g.runout)&&!airborne)tap('Space');return p.y===8&&!airborne&&flight!=='float'},900);keys.clear();ticks(30);
 assert(g.parkSave.stop==='hub'&&!g.waterAt(p)&&g.inPlaza(p),'hop out '+JSON.stringify(p));log.push('runout: hop out onto the plaza saves the hub');
-// The turbine has opened Filter Works; walk in by keys to the stub.
+// The turbine has opened Filter Works; walk in by keys to the hall.
 until(()=>!g.notice);assert(g.works.shutter.broken===true);assert.match(g.objective(p)[0],/Filter Works open/);
-at(42,8,9);walk('x',O+58);assert(p.x-O>57&&p.y===8);assert.match(g.objective(p)[0],/Filter Works · Next slice/);
+at(42,8,9);walk('x',O+58);assert(p.x-O>57&&p.y===8);assert.match(g.objective(p)[0],/Filter Works · 3/);
 log.push('turbine at stage one opens only the Filter Works entrance');
 // Falls on the Palm River route return to the last checkpoint.
 at(-66,12,-20);ticks(5);assert.equal(g.parkSave.stop,'palm');

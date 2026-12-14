@@ -340,6 +340,14 @@ export function animateRobot(rig){
       knee.rotation.x=mix(knee.rotation.x,.22,riding);
       ankle.rotation.x=mix(ankle.rotation.x,.8,riding);
     }
+    if(s.pipeAge){
+      const u=s.pipeAge/1.95,tuck=smooth(u*6)*smooth((1-u)*6);
+      pivot.rotation.set(tau*3*u,.23*tuck,.32*tuck);
+      for(const {leg,knee,arm,elbow} of limbs){
+        leg.rotation.x=mix(leg.rotation.x,-1.45,tuck);knee.rotation.x=mix(knee.rotation.x,1.95,tuck);
+        arm.rotation.x=mix(arm.rotation.x,-.84,tuck);elbow.rotation.x=mix(elbow.rotation.x,-1.5,tuck);
+      }
+    }
     return {barrel,roll,heading:root.rotation.y,sweepOut,flare,foot:foot?(phase<Math.PI?1:-1):0};
   };
 }

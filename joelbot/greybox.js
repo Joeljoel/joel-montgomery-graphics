@@ -176,13 +176,16 @@ function createGreybox(){
   // The old lower deck remains safe for older checkpoints. The pump is upstairs.
   // Extend the west bank and move the entire feed upstream together.
   const intake=-130,flatStart=intake+6.5,east=-100,span=east-intake,mid=(intake+east)/2;
+  // Keep the approach and both cable terminals fixed. Take the extra
+  // width from the far apron so the raft lanes have room for guard rails.
+  const pitch=3.4,nearZ=-27,farZ=nearZ-3*pitch,centerZ=(nearZ+farZ)/2;
   const hillside={
     trail:bed(-86.5,1,27,8,PLAZA,'trail'),
     slope:bed(-104,-8,8,26,12,'trail'),
     // Start side: a broad meadow wing with the patrol and the cable reel, and the near bank.
     meadow:bed(-116,-16,16,10,12,'meadow'),
     near:bed(mid,-24,span,6,12,'meadow'),
-    far:bed(mid,-40.5,span,9,12,'meadow'),
+    far:bed(mid,(farZ-45)/2,span,45+farZ,12,'meadow'),
     terrace:bed(-112,-57,24,16,22,'terrace'),
     // v0.46: the rock's southern end (x -95..-84, z -18..-9) is lowered to trail grade as the
     // service nook (the gully is its floor). A 2-wide west wall stays and returns south to the
@@ -200,14 +203,14 @@ function createGreybox(){
     // Service chute bed (v0.31: deeper under the flat crossing) and the grates at each end:
     // the intake the rafts rise from and the run-off they leave by. The grates stand 6
     // above the rafts, past the 5.04 jump chain, so nobody walks along them to skip it.
-    chuteBed:bed(mid,-31.5,span,9,6.5,'chuteBed'),
-    grates:[bed(intake-1.7,-31.5,3.4,9,18,'grate'),bed(-98.3,-31.5,3.4,9,18,'grate')],
+    chuteBed:bed(mid,centerZ,span,3*pitch,6.5,'chuteBed'),
+    grates:[bed(intake-1.7,centerZ,3.4,3*pitch,18,'grate'),bed(-98.3,centerZ,3.4,3*pitch,18,'grate')],
     // v0.31 raft-only outlet: a heavy housing over the chute's east end whose underside
     // sits 0.35 above the rafts. Joelbot's body is 1 tall walking, sliding or diving, so
     // its face stops him while the raft slips through beneath.
-    housing:bed(-102,-31.5,4,9,18,'housing',18-12.35),
+    housing:bed(-102,centerZ,4,3*pitch,18,'housing',18-12.35),
     // Railings along both banks beside the roller feed and the outlet, low enough to hop.
-    railings:[[(intake+flatStart)/2,6.5],[-102,4]].flatMap(([x,w])=>[-26.85,-36.15].map(z=>bed(x,z,w,.3,13,'railing',1)))
+    railings:[[(intake+flatStart)/2,6.5],[-102,4]].flatMap(([x,w])=>[nearZ+.15,farZ-.15].map(z=>bed(x,z,w,.3,13,'railing',1)))
   };
   hillside.slope.topAt=(x,z)=>PLAZA+4*clamp((-3-z)/14);
   // Invisible ceiling where the trail passes under the slide, so a jump can't reach it.
@@ -281,27 +284,76 @@ function createGreybox(){
   // of big metal rollers, float east through a flat, deeper transfer section (the only
   // crossing, bank to bank) and slip out under the low outlet housing. Three lanes run at
   // different speeds; the water itself runs faster. Rafts are only platforms on the flat.
-  const chute={x0:intake,x1:east,z0:-36,z1:-27,top:12,surface:10.8,span:span+3,
+  const chute={x0:intake,x1:east,z0:farZ,z1:nearZ,pitch,top:12,surface:11.55,span:span+3,
     feed:{x0:intake,x1:flatStart,low:7,high:10.6},flat:{x0:flatStart,x1:-104},outlet:{x0:-104,x1:-100,clear:12.35},
-    lanes:[{z:-28.5,v:1.6,flow:4.4},{z:-31.5,v:1.1,flow:3.6},{z:-34.5,v:1.8,flow:4.8}],rafts:[],clock:0};
+    lanes:[{z:centerZ+pitch,v:1.6,flow:4.4},{z:centerZ,v:1.1,flow:3.6},{z:centerZ-pitch,v:1.8,flow:4.8}],rafts:[],clock:0};
+  // The cover slopes down towards the water, opposite the roller bed.
+  // The metal deck is walkable from the open end. Only the bank sides have rails.
+  chute.coverAt=x=>13.05+1.15*clamp((flatStart-x)/(flatStart-intake));
+  const cover=chute.cover=bed((intake+flatStart)/2,centerZ,flatStart-intake,
+    nearZ-farZ,chute.coverAt(intake),'rollerCover',chute.coverAt(intake)-chute.surface);
+  cover.topAt=X=>chute.coverAt(X-origin);
+  for(const r of hillside.railings)if(r.x-origin<flatStart){
+    r.extraRail=.85;
+    r.topAt=X=>cover.topAt(X)+r.extraRail;
+    r.h=r.topAt(origin+intake);r.thickness=r.h-chute.top;
+  }
+  chute.dividers=[-1,1].map(side=>bed((flatStart+chute.outlet.x0)/2,
+    centerZ+side*pitch/2,chute.outlet.x0-flatStart,.15,12.22,'railing',1.55));
   // Height of a raft's underside on the incline (the roller line).
   chute.ramp=x=>{const f=chute.feed;return f.low+(f.high-f.low)*clamp((x-f.x0)/(f.x1-f.x0))};
   chute.tilt=Math.atan2(chute.feed.high-chute.feed.low,chute.feed.x1-chute.feed.x0);
+  const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
+  // The mesh pivots at deck height. Offset the sloping deck so its
+  // underside stays tangent to the rollers, then round both ends of the
+  // path. Integrating the eased slope keeps pitch and rise in sync.
+  const slope=Math.tan(chute.tilt),rollerRadius=.42;
+  const roundedRamp=(x,width)=>{
+    const t=clamp(x/width+.5);
+    return x>=width/2?x:width*t*t*t*(1-t/2);
+  };
   chute.lanes.forEach((lane,i)=>{
     // Keep the wait between rafts short even on the wider transfer stretch.
     for(const phase of [0,.25,.5,.75]){
       const raft=bed(0,lane.z,2.8,2.8,chute.top,'raft',1.4);
       raft.radius=raft.w/2;
+      raft.lead=(raft.thickness+rollerRadius)*Math.tan(chute.tilt/2);
+      raft.heave=raft.heaveSpeed=0;raft.loaded=false;
+      // Apply the impact immediately, even if a rebound leaves the raft
+      // before the next support tick. Avoid a second ordinary landing kick.
+      raft.pound=()=>{raft.heaveSpeed=-6.6;raft.loaded=true};
       raft.lane=lane;raft.phase=(phase+i*.31)%1;chute.rafts.push(raft);
     }
   });
-  chute.place=()=>chute.rafts.forEach(r=>{
+  chute.place=(dt=0,rider=null)=>chute.rafts.forEach(r=>{
     const u=(r.phase*chute.span+r.lane.v*chute.clock)%chute.span,local=chute.x0-1.5+u,f=chute.feed;
     r.x=origin+local;
-    // On the incline a raft climbs the rollers, tilted; on the flat and under the housing
-    // it floats level with the banks.
-    const climbing=local<f.x1;
-    r.top=climbing?chute.ramp(local)+r.thickness:chute.top;r.tilt=climbing&&local>f.x0?chute.tilt:0;
+    // Fade out vertical motion over the hull radius where the rollers
+    // or outlet constrain the raft. The horizontal lane clock never changes.
+    const width=1.2*r.radius,foot=local+r.lead-f.x0,crest=local+r.lead-f.x1;
+    const afloat=crest-width/2;
+    // Start damping early enough for the leading handles to clear the lintel.
+    const free=ease(Math.min(afloat/(r.radius+r.lead-width/2),(chute.outlet.x0-local)/(r.radius+.5)));
+    const load=r===rider;
+    if(!free)r.heave=r.heaveSpeed=0;
+    else{
+      // One downward impulse at touchdown. Removing the weight lets
+      // the same damped spring overshoot and settle back at water level.
+      if(load&&!r.loaded)r.heaveSpeed-=1.5;
+      const rest=load?-.15:0;
+      r.heaveSpeed+=((rest-r.heave)*135-10*r.heaveSpeed)*dt;
+      r.heave+=r.heaveSpeed*dt;
+    }
+    r.loaded=load;
+    const wave=.175*Math.sin(chute.clock*3.2+r.phase*2*Math.PI);
+    r.previousH=r.h;
+    if(afloat<0){
+      r.h=f.low+r.thickness+slope*(roundedRamp(foot,width)-roundedRamp(crest,width));
+      r.tilt=Math.atan(slope*(ease(foot/width+.5)-ease(crest/width+.5)));
+    }else{
+      r.h=chute.top+free*(wave+r.heave);
+      r.tilt=0;
+    }
     // Standable only once it is wholly off the rollers, and until it is under the housing.
     r.broken=local<chute.flat.x0+r.radius||local>chute.outlet.x0+r.w/2+.16;
   });
@@ -363,9 +415,7 @@ function createGreybox(){
   // A forgiving patrol on the broad meadow wing: no hunting. After a defeat it is back once
   // the player has left the area (game.js revives patrols more than 24 away).
   hillside.sentry={home:hillside.meadow,range:3.2,phase:.4,dx:2,lane:0};
-  // Filter Works entrance stub only: the phase itself is the next chunk.
   const works={hall:bed(58,9,14,10,PLAZA,'works'),shutter:shutters[0]};
-  bed(58,2,14,4,20,'wall');bed(58,16,14,4,20,'wall');bed(67,9,4,18,20,'wall');
   bed(0,-89,78,6,28,'wall');
   // Floats: zig-zag pontoons, 3 apart (an ordinary single jump), level with the plaza at full water.
   const floats=[[-2,-28],[2,-37],[-2,-46]].map(([x,z])=>{
@@ -497,10 +547,32 @@ function createGreybox(){
     return false;
   }
   let stop='entry',available=true;
-  const spawns={entry:{x:origin,y:PLAZA,z:74},hub:{x:origin,y:PLAZA,z:20},palm:{x:origin-70,y:12,z:-24},meadow:{x:origin-106,y:12,z:-25},outlet:{x:origin-108,y:12,z:-40},overlook:{x:station.endX,y:22,z:dockZ+3},terrace:{x:origin-112,y:22,z:-60},bank:{x:origin,y:BANK,z:-60}};
+  const spawns={coolant:{x:origin+133,y:20,z:-10},works:{x:origin+58,y:8,z:9},entry:{x:origin,y:PLAZA,z:74},hub:{x:origin,y:PLAZA,z:20},palm:{x:origin-70,y:12,z:-24},meadow:{x:origin-106,y:12,z:-25},outlet:{x:origin-108,y:12,z:-40},overlook:{x:station.endX,y:22,z:dockZ+3},terrace:{x:origin-112,y:22,z:-60},bank:{x:origin,y:BANK,z:-60}};
+  // Test starts seed the same state as a played checkpoint. Keep the real
+  // checkpoint in memory as well, including when browser storage is disabled.
+  let savedRun=null,testing=null;
+  const connected={cable:true},seated={...connected,gondola:true};
+  const pumped={...seated,pumps:1},trip={...pumped,repairs:{mask:63}};
+  const restored={...pumped,repairs:{mask:63,cleared:true,online:true}};
+  // [recovery stop, progress, optional local position, camera yaw]
+  const starts={
+    entrance:['entry',{}],plaza:['hub',{}],
+    staff:['hub',{},[-87,8,1]],rafts:['meadow',{},[-116.5,12,-21.6]],
+    lift:['outlet',connected,null,.52],pond:['terrace',connected],
+    gondola:['terrace',seated,[-117.5,22,-52],Math.PI],
+    pump:['overlook',seated,null,2.14],
+    slide:['overlook',pumped,[-136,22,7],Math.PI],
+    works:['works',pumped,null,-Math.PI/2],
+    climb:['works',trip,[134,8,26]],gallery:['coolant',trip,[133,20,-10],Math.PI/2],
+    guard:['coolant',trip,[77,20,-11],Math.PI/2],
+    control:['coolant',{...pumped,repairs:{mask:63,cleared:true}},[62,20,0],-Math.PI/2],
+    powered:['hub',restored,[12,8,39],Math.PI],
+    floats:['hub',{...restored,pumps:2},[0,8,-17]],bank:['bank',{...restored,pumps:2}]
+  };
   d.inPlaza=p=>inHub(p.x-origin,p.z);
   d.aboard=(p,b)=>(b.contains?b.contains(p.x,p.z):b.radius?Math.hypot(p.x-b.x,p.z-b.z)<b.radius+.16:Math.abs(p.x-b.x)<b.w/2+.16&&Math.abs(p.z-b.z)<b.d/2+.16)&&
     Math.abs(p.y-(b.topAt?b.topAt(p.x,p.z):b.h))<.012&&p.vy===0;
+  pumpGallery(d,bed);
   // The turbine turns only once stage-one water has actually reached it.
   Object.defineProperty(d,'turbineOn',{get:()=>d.pumps>=1&&d.level>=LEVELS[1]-.01});
   function settle(level){
@@ -510,20 +582,36 @@ function createGreybox(){
     if(staff.stairGate)staff.stairGate.broken=palm.gate.broken;
     works.shutter.broken=d.turbineOn?true:undefined;
   }
-  d.target=()=>LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open})}
+  // Preserve the final Canopy crossing. The intermediate lip still
+  // stands above the best unassisted jump chain from the pontoons.
+  d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
+  function snapshot(){return JSON.stringify({stop,repairs:works.snapshot(),pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open})}
   const parkSave=d.parkSave={
-    load(){
-      let raw;
-      try{raw=localStorage.getItem(key)}catch{available=false;return}
+    get testing(){return testing},
+    skip(id){
+      if(!Object.hasOwn(starts,id))return;
+      if(!testing)savedRun=snapshot();
+      testing=id;
+      const [stop,state]=starts[id];
+      this.load(JSON.stringify({stop,pumps:0,...state}));
+    },
+    resumeSave(){
+      if(!testing)return;
+      testing=null;this.load(savedRun);savedRun=null;
+    },
+    load(raw){
+      if(raw===undefined)try{raw=localStorage.getItem(key)}catch{available=false;return}
       chuteWave.restore();
-      stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();
+      works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();
       // Earlier selector checkpoints stored a bare string.
       if(raw==='hub'||raw==='entry')stop=raw;
       else{
         let s;try{s=JSON.parse(raw)}catch{s=null}
         if(s&&spawns[s.stop]&&[0,1,2].includes(s.pumps)&&!(s.stop==='bank'&&s.pumps<2)){
           stop=s.stop;d.pumps=s.pumps;
+          if(d.pumps)works.restore(s.repairs);
+          else if(stop==='works')stop='hub';
+          if(stop==='coolant'&&!works.tripped)stop=d.pumps?'works':'hub';
           // v0.28 saves stored a fitted battery; it powered the same lift the cable powers now.
           if(s.cable===true||s.battery===true){d.connected=true;d.restoreCable()}
           // The gondola battery sits above the cable-powered lift, so it needs the cable too.
@@ -542,7 +630,7 @@ function createGreybox(){
       }
       settle(d.target());
     },
-    save(){try{localStorage.setItem(key,snapshot())}catch{available=false}},
+    save(){if(testing)return;try{localStorage.setItem(key,snapshot())}catch{available=false}},
     mark(id){if(stop!==id){stop=id;this.save()}},
     tick(p){
       if(p.vy!==0)return;
@@ -552,10 +640,12 @@ function createGreybox(){
       if(d.connected&&d.aboard(p,hillside.far))this.mark('outlet');
       if(d.connected&&d.aboard(p,hillside.terrace))this.mark('terrace');
       if(cell.installed&&d.aboard(p,overlook))this.mark('overlook');
+      if(works.tripped&&d.aboard(p,works.deck))this.mark('coolant');
+      if(d.turbineOn&&d.aboard(p,works.hall))this.mark('works');
       if(d.aboard(p,bank))this.mark('bank');
     },
     get stop(){return stop},
-    get label(){return {entry:'Greybox entrance',hub:'Greybox plaza',palm:'Greybox Palm River',meadow:'Greybox chute meadow',outlet:'Greybox chute far bank',overlook:'Greybox pump deck',terrace:'Greybox upper terrace',bank:'Greybox far bank'}[stop]+(available?'':' · Session only')}
+    get label(){return {coolant:'Coolant gallery',works:'Filter Works',entry:'Greybox entrance',hub:'Greybox plaza',palm:'Greybox Palm River',meadow:'Greybox chute meadow',outlet:'Greybox chute far bank',overlook:'Greybox pump deck',terrace:'Greybox upper terrace',bank:'Greybox far bank'}[stop]+(available?'':' · Session only')}
   };
   // A cable in hand is never saved: a reset or reload reels it back in. A plugged-in
   // cable stays plugged.
@@ -570,9 +660,14 @@ function createGreybox(){
     car.z=car.goal=stop==='overlook'?station.end:station.start;
     car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
     lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true}
-  d.clear=()=>{chuteWave.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
+  d.clear=()=>{chuteWave.restore();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
+  d.placeTestStart=p=>{
+    const [,,position,yaw=0]=starts[testing];
+    if(position){const [x,y,z]=position;Object.assign(p,{x:origin+x,y,z})}
+    return yaw;
+  };
   d.reset=function(p,active){
-    chuteWave.settle();
+    works.release();chuteWave.settle();
     this.active=active;d.pumps=Math.min(d.pumps,2);settle(d.target());d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;reelIn();parkLift();
     if(active)Object.assign(p,spawns[stop]);
   };
@@ -596,8 +691,8 @@ function createGreybox(){
   // E: the shared supply first (take the cable, plug it in, or let it reel back), then
   // the pump valves.
   d.interact=p=>{
-    if(d.toss)return;
-    if(serviceInteract(p))return;
+    if(d.toss||works.shot)return;
+    if(works.interact(p)||serviceInteract(p))return;
     // The gondola battery first: seat or set it down while held, or pick it up.
     if(d.carrying==='battery'||!cell.installed&&!d.carrying&&Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55){
       const seated=cell.installed;cell.interact(p);
@@ -612,49 +707,45 @@ function createGreybox(){
     }
     if(d.carrying===was[0]&&d.connected===was[1]&&d.notice===was[2])useValve(p);
   };
-  d.spin=p=>{if(!spinSwitch(p))useValve(p)};
+  d.spin=p=>{if(!works.spin(p)&&!spinSwitch(p))useValve(p)};
   {
     const raftLimit=d.limitCable;
-    d.limitCable=(p,dt)=>d.plugFrom==='staff'?service.limitCable(p,dt):raftLimit(p,dt);
+    d.limitCable=(p,dt)=>works.held?works.held.limitCable(p,dt):d.plugFrom==='staff'?service.limitCable(p,dt):raftLimit(p,dt);
   }
   const inside=(w,p)=>(w.contains?w.contains(p.x,p.z):Math.abs(p.x-w.x)<=w.w/2&&Math.abs(p.z-w.z)<=w.d/2)&&p.y>=w.h-.001;
   d.waterAt=p=>water.surface>.05&&inside(water,p)?water:inside(runout,p)?runout:inside(wave,p)?wave:inside(reeds.water,p)?reeds.water:null;
   // Let the current carry the player downstream before the reel takes up slack.
-  const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
   const mix=(a,b,t)=>a+(b-a)*t;
   const ch=hillside.chute;
-  function inChute(p){const x=p.x-origin;return x>ch.flat.x0&&x<ch.x1&&p.z>ch.z0&&p.z<ch.z1&&p.y<ch.top-.5}
-  // The roller incline is raft-only: touching the rollers, or a raft still on them, kicks
-  // Joelbot back up and over to the near bank by the same path as the wash-back.
-  function onRollers(p){const x=p.x-origin;return x>ch.x0&&x<=ch.flat.x0&&p.z>ch.z0&&p.z<ch.z1&&p.y<ch.ramp(x)+1.65}
+  function inChute(p){const x=p.x-origin;return x>ch.flat.x0&&x<ch.x1&&p.z>ch.z0&&p.z<ch.z1&&p.y<ch.top-.5&&
+    !ch.rafts.some(r=>r.loaded&&!r.broken&&d.aboard(p,r))}
   function wash(p,dt){
     if(!d.washing){
-      const x=p.x-origin,kick=onRollers(p),lane=ch.lanes.reduce((a,l)=>Math.abs(l.z-p.z)<Math.abs(a.z-p.z)?l:a);
+      const x=p.x-origin,lane=ch.lanes.reduce((a,l)=>Math.abs(l.z-p.z)<Math.abs(a.z-p.z)?l:a);
       const tether=d.carrying==='plug';
-      const drift=kick?0:.68;
+      const drift=.68;
       const downstream=Math.min(ch.outlet.x0-.55,x+lane.flow*drift);
       const shore=ch.z1+1.9;
       const towardReel=(shore-p.z)/(reel.z-p.z);
-      const land=kick?ch.flat.x0+2:tether?mix(downstream,reel.x-origin,towardReel):downstream;
-      d.washing={x:p.x,y:p.y,z:p.z,t:0,kick,tether,drift,duration:drift+(kick?.86:.64),
+      const land=tether?mix(downstream,reel.x-origin,towardReel):downstream;
+      d.washing={x:p.x,y:p.y,z:p.z,t:0,tether,drift,duration:drift+.64,
         downstream:origin+downstream,land:origin+Math.min(ch.flat.x1-1.5,land),shore};
-      if(kick){d.notice=2.4;d.message='Rollers are raft-only · Cross on the flat'}
-      globalThis.sound?.(kick?'slam':'splash');
+      globalThis.sound?.('splash');
     }
     const w=d.washing;
     w.t=Math.min(w.duration,w.t+dt);
-    ch.clock+=dt;ch.place();
+    ch.clock+=dt;ch.place(dt);
     if(w.t<w.drift){
       p.x=mix(w.x,w.downstream,w.t/w.drift);
       p.y=mix(w.y,ch.surface-.32,ease(w.t/.2));
     }else{
       if(w.t-dt<w.drift&&w.tether)globalThis.sound?.('rail');
       const t=(w.t-w.drift)/(w.duration-w.drift);
-      const pull=w.tether&&!w.kick?1-(1-t)**3:ease(t);
-      p.x=mix(w.kick?w.x:w.downstream,w.land,pull);
+      const pull=w.tether?1-(1-t)**3:ease(t);
+      p.x=mix(w.downstream,w.land,pull);
       p.z=mix(w.z,w.shore,pull);
-      p.y=mix(w.kick?w.y:ch.surface-.32,ch.top,pull)+4*(w.kick?3.6:2.55)*t*(1-t);
-      p.face=Math.atan2(w.land-(w.kick?w.x:w.downstream),w.shore-w.z);
+      p.y=mix(ch.surface-.32,ch.top,pull)+4*2.55*t*(1-t);
+      p.face=Math.atan2(w.land-(w.downstream),w.shore-w.z);
     }
     if(w.tether){
       d.limitCable(p,dt);
@@ -759,9 +850,11 @@ function createGreybox(){
     if(car.passenger){p.x+=car.x-beforeX;p.z+=car.z-before}
   }
   d.conduit=(p,dt)=>{
+    const transport=works.transport(p,dt);
+    if(transport)return transport;
     if(d.zapping||!d.sliding&&!d.washing&&d.active&&d.carrying==='battery'&&inReeds(p))return zap(p,dt);
 
-    if(d.washing||!d.sliding&&d.active&&(inChute(p)||onRollers(p)))return wash(p,dt);
+    if(d.washing||!d.sliding&&d.active&&inChute(p))return wash(p,dt);
     if(!d.sliding){
       if(!(d.active&&d.pumps>=1&&d.aboard(p,palm.pad)))return false;
       // The original plunge owns demo.ride. Palm exposes its own ride to the same camera.
@@ -786,7 +879,7 @@ function createGreybox(){
     d.notice=Math.max(0,d.notice-dt);d.reject=Math.max(0,d.reject-dt);
     const goal=d.target(),wasOn=d.turbineOn;
     if(d.level!==goal){
-      const next=d.level<goal?Math.min(goal,d.level+dt*1.6):Math.max(goal,d.level-dt*1.6);
+      const next=d.level<goal?Math.min(goal,d.level+dt*(works.shot ? .38 : 1.6)):Math.max(goal,d.level-dt*1.6);
       const carried=floats.filter(b=>d.aboard(p,b));
       settle(next);
       for(const b of carried)p.y=b.h;
@@ -795,6 +888,10 @@ function createGreybox(){
       d.notice=3;d.message='Turbine spinning · Filter Works open (east)';globalThis.sound?.('heart');
     }
     if(d.turbineOn)turbine.spin+=dt*1.8;
+    if(d.turbineOn){
+      works.advance(p,dt);
+      if(works.moveLine(p,dt)==='crush')return 'crush';
+    }
     chuteWave.tick(dt);
     tossBattery(dt);
     d.updateSupply(p,dt);
@@ -802,11 +899,12 @@ function createGreybox(){
     staff.switch.reject=Math.max(0,staff.switch.reject-dt);
     // Rafts drift in their lanes; a rider moves with the raft under them.
     const raft=ch.rafts.find(r=>!r.broken&&d.aboard(p,r)),before=raft?.x;
-    ch.clock+=dt;ch.place();
+    ch.clock+=dt;ch.place(dt,raft);
     // The outlet housing stops a rider at its face: the raft slips on beneath it and out
     // from under him, and the fall washes him back. A raft that just wrapped carries no one.
     if(raft){
       const step=raft.x-before,next=p.x+step-origin;
+      if(!raft.broken)p.y=raft.h;
       if(Math.abs(step)<1&&next>ch.flat.x0+.4&&next<ch.outlet.x0-.5)p.x+=step;
     }
     moveCabin(p,dt);
@@ -838,12 +936,12 @@ function createGreybox(){
     }
     if(d.aboard(p,bank)||p.z< -50.5&&Math.abs(p.x-origin)<40)return ['Far bank · Aqueduct path is the next slice',null];
     const local=p.x-origin;
-    if(local>50)return ['Filter Works · Next slice',null];
+    if(local>50)return works.hint(p);
     if(inside(runout,p)&&p.y<PLAZA-.2)return [p.y>6.5?'Wade up the shallows to the plaza':'Swim to the shallows · Wade out or hop out',null];
     if(inside(wave,p)&&p.y<PLAZA-.2)return ['Wave pool · Swim to the beach or hop out',null];
     // Lower Palm River ascent, west of the short path.
     const H=hillside,onRaft=ch.rafts.some(r=>!r.broken&&d.aboard(p,r));
-    if(d.washing)return [d.washing.kick?'Rollers are raft-only · Cross on the flat':d.washing.tether?'Cable reeling in · Hold on!':'Washed back to the start bank',null];
+    if(d.washing)return [d.washing.tether?'Cable reeling in · Hold on!':'Washed back to the start bank',null];
     if(d.aboard(p,car)&&!d.aboard(p,overlook)&&!d.aboard(p,H.terrace)){
       if(!cell.installed)return ['Gondola needs a battery · Return to the terrace',station.pad];
       if(car.z!==car.goal)return ['Gondola · Cross above the rafts',null];
@@ -881,27 +979,28 @@ function createGreybox(){
     }
     if(d.aboard(p,H.grove))return ['Back to the rafts · Return to checkpoint to retry',H.meadow];
     if(local< -98&&p.y>11.9&&p.y<12.5&&p.z< -10){
-      if(d.connected)return [p.z< -36?'Lift powered · Ride up':'Lift powered · Cross the chute to the lift',lift];
+      if(d.connected)return [p.z<ch.z0?'Lift powered · Ride up':'Lift powered · Cross the chute to the lift',lift];
       if(Math.hypot(p.x-d.reel.x,p.z-d.reel.z)<2.75)return ['E · Take the cable',d.reel];
-      return [onRaft||p.z< -27?'Bring the cable from the reel':'Service chute · Take the cable from the reel',d.reel];
+      return [onRaft||p.z<ch.z1?'Bring the cable from the reel':'Service chute · Take the cable from the reel',d.reel];
     }
     if(d.carrying==='plug'&&d.plugFrom==='staff'){
       if(Math.hypot(p.x-staff.socket.x,p.z-staff.socket.z)<1.85)return ['E · Plug in the short cable',staff.socket];
       return [(service.taut?'Short cable taut · ':'')+'Plug it into the switch socket',staff.socket];
     }
-    if(!staff.open&&local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z< -36)){
+    if(!staff.open&&local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z<ch.z0)){
       if(Math.hypot(p.x-staff.switch.x,p.z-staff.switch.z)<2.35)return service.connected?['Spin · Switch on the staff gate',staff.switch]:['Switch is dead · Power it from the reel',staff.reel];
       if(service.connected)return ['Switch powered · Spin it to open the staff gate',staff.switch];
       if(local< -84&&local> -96&&p.z< -8.5)return Math.hypot(p.x-staff.reel.x,p.z-staff.reel.z)<2.75?['E · Take the short cable',staff.reel]:['Service nook · Take the short cable',staff.reel];
       return ['Staff Only · Power the gate from the service nook',staff.nook];
     }
-    if(local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z< -36))return ['Palm River trail · Follow the hillside',p.z>-3?H.slope:H.meadow];
+    if(local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z<ch.z0))return ['Palm River trail · Follow the hillside',p.z>-3?H.slope:H.meadow];
     if(local< -50&&p.y>11.9){
       return ['Back down the slope · Follow the trail west',{x:origin-69,z:1}];
     }
     if(d.pumps===0)return ['Dry gap · Pump 1 is west at Palm River',local< -50?H.slope:{x:origin-48,z:1}];
     if(d.pumps===1){
       if(!d.turbineOn)return ['Gap filling…',null];
+      if(works.online)return ['Elevator powered · Canopy link under construction',{x:origin+12,z:46}];
       return ['Part full · Floats too low · Filter Works open (east)',{x:origin+48,z:9}];
     }
     return ['Floats up · Cross the gap',floats[0]];
@@ -965,4 +1064,219 @@ function patrolEntrance(mouth,guards,save){
   }
   entrance.restore();
   return entrance;
+}
+
+
+// Pump gallery. Coordinates here are relative to the plaza, except for supply
+// anchors and enemies, which use the controller's world coordinates.
+function pumpGallery(d,bed){
+  const w=d.works,O=d.origin;
+  const block=(x,z,width,depth,h,kind='pumpWall',base=0)=>bed(x,z,width,depth,h,kind,h-base);
+  const notice=(message,sfx='heart')=>{
+    d.message=message;d.notice=2.6;globalThis.sound?.(sfx);
+  };
+  const glass=(...args)=>block(...args,31,'pumpGlass',20);
+  const gate=(...args)=>block(...args,31,'pumpGate',20);
+  // Hall, pump floor, retaining plinth and upper maintenance gallery.
+  block(58,1,14,6,19.5);block(58,17,14,6,25);
+  block(104,9,78,10,8,'works');
+  block(104,22,78,16,8,'works');block(104,-1,78,10,8,'works');
+  block(104,31,82,2,33);
+  block(104,-23,82,2,33);block(59,-23,12,2,33);
+  block(54,-9,2,26,32);block(64,22,2,16,29);block(64,1,2,6,19.5);
+  w.deck=block(99,-14,88,16,20,'pumpDeck');
+  block(69.5,-1,9,10,20,'pumpDeck');
+  block(60,-1,10,10,20,'pumpDeck');
+  // A glass-walled control cabin looks down the line. Its south door
+  // opens over the original entry hall for a short one-way drop.
+  glass(74,-1,1,10);glass(69,4,10,1);glass(56,4,2,1);
+  w.exit=gate(60.5,4,7,1);
+  block(69.5,-6,10,1,31);block(57,-6,4,1,31);
+  w.control=gate(61.75,-6,5.5,1);
+  block(74,-18,1,8,31);block(74,-7,1,2,31);
+  w.arena=gate(74,-11,1,6);
+  w.tank=block(80,-17.5,7,7,28,'tank');
+  w.switch=block(70,-2,2.6,1.65,23.5,'rocker',20);
+  w.switch.reject=0;
+  pressureLine(w,d,block);
+  w.guard={home:{x:O+64,z:-15,h:20,w:12,d:10},phase:.4,range:3,hunts:true};
+  d.sentries.push(w.guard);
+  w.units=Array.from({length:6},(_,i)=>{
+    const x=87+8*i;
+    block(x,0,4.6,7,10.75,'motor',8);
+    block(x,-3.5,2,2,19.9,'feedTube',8);
+    block(x,-18,5,6,24,'cooler',20);
+    const bank={x:O+x,y:8,z:15},outlet={x:O+x,y:8,z:5.4};
+    for(const a of [bank,outlet])block(x,a.z,1.54,1.32,9.18,'terminal',8);
+    const unit={x,id:i+1,bank,outlet,cableLength:11,cableFloor:8,cablePosts:[],
+      battery:{...bank},installed:true,land:true,rope:[],transfer:null,
+      get carrying(){return w.held===unit?d.carrying:null},
+      set carrying(value){w.held=value?unit:null;d.carrying=value;d.plugFrom=value?'pump':null},
+      set message(value){d.message=value},set notice(value){d.notice=value}};
+    attachSupply(unit);
+    return unit;
+  });
+  const count=()=>w.units.filter(u=>u.connected).length;
+  function sync(){
+    w.arena.broken=w.tripped;
+    w.control.broken=w.cleared;w.exit.broken=w.online&&!w.shot;
+    w.guard.cleared=w.cleared;
+    for(const u of w.units)u.running=u.connected&&(!w.tripped||w.online);
+  }
+  w.release=()=>{
+    if(w.held){w.held.rope=[];w.held.carrying=null}
+    w.resetLine();w.shot=w.fault=0;w.fill=w.online?1:0;sync();
+  };
+  w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online});
+  w.restore=save=>{
+    const legacy=save?.pressure&&save.fuse;
+    const mask=legacy?63:Number.isInteger(save?.mask)?save.mask:0;
+    for(const [i,u] of w.units.entries()){
+      u.connected=i%2===0||!!(mask&(1<<i));u.rope=[];u.taut=false;
+      if(u.connected)u.restoreCable();
+    }
+    w.tripped=count()===6;
+    w.cleared=w.tripped&&(!!legacy||save?.cleared===true);
+    w.online=w.cleared&&(!!legacy||save?.online===true);
+    w.guard.dead=w.cleared;w.switch.reject=0;w.release();
+  };
+  w.restore();
+  w.interact=p=>{
+    if(!d.turbineOn||w.tripped||d.carrying&&!w.held)return false;
+    if(w.held&&Math.abs(p.y-8)>.65){
+      w.held.rope=[];w.held.carrying=null;return true;
+    }
+    const u=w.held||w.units.find(a=>!a.connected&&Math.hypot(p.x-a.bank.x,p.z-a.bank.z)<2.75);
+    if(!u)return false;
+    u.interact(p);
+    if(u.connected){
+      if(count()===6){
+        w.tripped=true;w.fault=1.45;
+        notice('Overload! Coolant empty · Ride the pistons','overload');
+      }else notice('Pump '+u.id+' online · '+count()+' / 6');
+      sync();d.parkSave.save();
+    }
+    return true;
+  };
+  w.guard.onDefeat=()=>{
+    if(!w.tripped||!d.turbineOn)return;
+    w.cleared=true;sync();d.parkSave.save();notice('Control room unlocked');
+  };
+  w.spin=p=>{
+    if(Math.abs(p.y-20)>1.5||Math.hypot(p.x-w.switch.x,p.z-w.switch.z)>3.1)return false;
+    if(!w.cleared||!d.turbineOn){w.switch.reject=.46;return true}
+    if(!w.online){
+      w.online=true;w.shot=5.6;w.fill=0;
+      d.notice=0;d.parkSave.save();globalThis.sound?.('boost');
+    }
+    return true;
+  };
+  w.advance=(p,dt)=>{
+    w.fault=Math.max(0,w.fault-dt);w.switch.reject=Math.max(0,w.switch.reject-dt);
+    if(w.shot>0){
+      w.shot=Math.max(0,w.shot-dt);w.fill=Math.min(1,(5.6-w.shot)/1.65);
+      if(w.fill===1&&!w.units[0].running){sync();globalThis.sound?.('boost')}
+      if(!w.shot){sync();notice('Pumps running · Take the green exit to Basin Plaza')}
+    }
+  };
+  w.hint=p=>{
+    if(!d.turbineOn)return ['Restore Palm River first',w.shutter];
+    if(w.online)return [p.y>17?'Pumps running · Green exit':'Return to Basin Plaza',p.y>17?w.exit:w.hall];
+    if(w.held)return ['E · Connect pump '+w.held.id,w.held.outlet];
+    if(!w.tripped){
+      const nearest=w.units.filter(u=>!u.connected).sort((a,b)=>Math.abs(p.x-a.bank.x)-Math.abs(p.x-b.bank.x))[0];
+      return ['Filter Works · '+count()+' / 6 · E to take cable '+nearest.id,nearest.bank];
+    }
+    if(w.pipe)return ['Transfer pipe · Coolant gallery',w.deck];
+    if(p.z> -6&&p.x>O+130){
+      if(!d.aboard(p,w.mouth)&&p.y<8.2)return ['Board piston 1 when it lowers',w.pistons[0]];
+      if(p.y<10)return ['Ride the first piston up',w.pistons[0]];
+      if(p.x<O+145&&p.z>16)return ['Jump across the piston heads',w.runway];
+      if(p.z>=11.8)return [w.warning?'Press closing · Stand clear':'Cross on green',w.runway];
+      return ['Ride up and jump into the yellow inlet',w.mouth];
+    }
+    if(p.y<19)return ['Coolant offline · Ride the pistons',w.pistons[0]];
+    if(p.x>O+74)return ['Follow the coolant line to the tank',w.arena];
+    return w.cleared?['Spin the coolant switch',w.switch]:['Clear the guard to unlock control',w.guard.home];
+  };
+}
+
+// Maintenance line. The low and high dwells leave time to board and
+// dismount. The striped heads close quickly after a lit warning.
+function pressureLine(w,d,block){
+  const O=d.origin;
+  block(153,12,20,36,8,'works');
+  block(153,31,20,2,33);block(164,12,2,40,33);
+  block(153,-7,20,2,33);block(144,-15,2,14,33);
+  const piston=(x,z,lo,hi,delay)=>{
+    const b=block(x,z,5.6,5.6,lo,'piston',8);
+    return Object.assign(b,{lo,hi,delay,previousH:lo});
+  };
+  w.pistons=[piston(134,20,8.65,11.8,0),piston(141,20,11.4,14.6,2.5),piston(150,3,14.55,18.5,1)];
+  const runway=w.runway=block(150,14.5,6,16,14.6,'pumpWalk',8);
+  for(const x of [139,161])block(x,14,3.9,4.8,18.8,'pressBase',8);
+  w.jaws=[-1,1].map(side=>Object.assign(block(150+side*6,14,6,3.8,18.6,'press',14.6),{side}));
+  w.mouth=block(143,3,4.8,4.8,19.4,'intake',12.6);
+  w.outlet=block(134,3,3,3,20.4,'intake',12.6);
+  for(const b of [w.mouth,w.outlet]){
+    const radius=b.w/2;
+    // Keep the round sides solid while allowing a landing on the rim.
+    b.contains=(x,z)=>Math.hypot(x-b.x,z-b.z)<radius+.15;
+  }
+  block(138.5,3,6,2.6,15.3,'intake',12.7);
+  const ease=t=>t*t*(3-2*t);
+  const stroke=t=>t<1.1?0:t<3.1?ease((t-1.1)/2):t<4.65?1:t<5?1-((t-4.65)/.35)**2:0;
+  w.resetLine=()=>{
+    w.clock=0;w.pipe=null;w.warning=false;
+    for(const b of w.pistons){b.h=b.previousH=b.lo;b.thickness=b.h-8;b.warn=false}
+    for(const b of w.jaws)b.x=runway.x+b.side*6;
+  };
+  w.moveLine=(p,dt)=>{
+    if(!w.tripped)return;
+    w.clock+=dt;
+    for(const b of w.pistons){
+      const rider=d.aboard(p,b),t=(w.clock+5-b.delay)%5;
+      b.previousH=b.h;b.warn=t>=4&&t<4.65;
+      b.h=b.lo+(b.hi-b.lo)*stroke(t);b.thickness=b.h-8;
+      if(rider)p.y=b.h;
+      if(b.h===b.lo&&b.previousH>b.lo&&Math.hypot(p.x-b.x,p.z-b.z)<10)globalThis.sound?.('slam');
+    }
+    const t=w.clock%4,old=w.jaws[1].x-runway.x-3;
+    w.warning=t>=2.35&&t<3.05;
+    const gap=t<3.05?3:t<3.35?3*(1-((t-3.05)/.3)**2):t<3.6?0:3*ease((t-3.6)/.4);
+    const x=p.x-runway.x,z=p.z-14;
+    if(old>0&&!gap&&Math.hypot(x,z)<14)globalThis.sound?.('slam');
+    for(const b of w.jaws){
+      const riding=d.aboard(p,b),next=runway.x+b.side*(gap+3);
+      if(riding)p.x+=next-b.x;
+      b.x=next;
+    }
+    if(Math.abs(z)<2.06&&p.y>=runway.h-.01&&p.y<18.6&&Math.abs(x)<=old+.17&&gap<old){
+      if(gap<.32)return 'crush';
+      p.x=runway.x+Math.sign(x)*Math.min(Math.abs(x),gap-.17);
+    }
+  };
+  // Follow the inside of the U-bend. The last frame hands off to a
+  // normal jet launch, so the player can steer again in the air.
+  w.transport=(p,dt)=>{
+    const m=w.mouth;
+    if(!w.pipe){
+      if(!w.tripped||d.carrying||p.vy>0||p.y<m.h-.01||p.y>m.h+.1||Math.hypot(p.x-m.x,p.z-m.z)>1.9)return false;
+      w.pipe={age:0,x:p.x,z:p.z};globalThis.sound?.('splash');
+    }
+    const r=w.pipe,t=r.age=Math.min(1.95,r.age+dt);
+    // Round both elbows so the roll follows the tube center through the bends.
+    const a=ease(Math.min(1,t/.27)),turn=Math.PI/2;
+    const enter=turn*Math.max(0,Math.min(1,(t-.36)/.25));
+    const leave=turn*Math.max(0,Math.min(1,(t-1.34)/.25));
+    const straight=Math.max(0,Math.min(1,(t-.61)/.73));
+    p.x=r.x+(m.x-r.x)*a-1.5*(1-Math.cos(enter))-6*straight-1.5*Math.sin(leave);
+    p.z=r.z+(m.z-r.z)*a;
+    p.y=14.86-1.5*Math.sin(enter)+1.5*(1-Math.cos(leave));
+    if(t<.36)p.y+=4.54*(1-(t/.36)**1.25);
+    if(t>1.59)p.y+=5.7*((t-1.59)/.36)**1.25;
+    p.face=-Math.PI/2-Math.PI/2*ease(Math.max(0,(t-1.52)/.43));
+    if(t>=1.95){w.pipe=null;return 'eject'}
+    return 'pipe';
+  };
 }

@@ -99,6 +99,12 @@
       case 'dash':air(700,5600,.23,.33);voice(430,125,.13,.085);break;
       case 'spin':for(let i=0;i<3;i++)air(2900,540,.135,.25,.044+i*.062);break;
       case 'pop':voice(450,98,.145,.31);voice(710,1260,.12,.11,.043);break;
+      case 'overload':
+        for(let i=0;i<5;i++){
+          air(7600,1050,.11,.26,i*.065);
+          voice(1540-i*170,125,.105,.095,i*.065,'sawtooth');
+        }
+        voice(180,38,.66,.22,.18,'triangle');break;
       case 'hurt':voice(245,62,.34,.24,0,'triangle');voice(155,75,.21,.16,.063);break;
       case 'rail':case 'boost':
         air(4600,1260,.2,.25);voice(960,740,.135,.1);

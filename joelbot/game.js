@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.47.0-dev';
+const buildVersion='0.55.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -159,7 +159,7 @@ function collect(dt){
         token.taken=true;token.pickedAt=waterClock;demo.count++;sound('coin');
       }
     }
-    const title=demo.greybox?'Splash Heights (Greybox)':(demo.land?(demo.across?'Canyon Passage':'Splash Heights'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
+    const title=demo.greybox?'Splash Heights (Greybox)':(demo.land?(demo.across?'Canyon Passage':'Splash Heights Demo'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
     if(score.textContent!==title)score.textContent=title;
     const [task,target]=demo.objective(player);
     if(demo.land){
@@ -224,7 +224,7 @@ function collect(dt){
 // animation clock so changing speed or getting stunned cannot slide the feet.
 function updateEnemies(dt){
   for(const e of enemies){
-    if(e.entrance&&e.dead)continue;
+    if(e.cleared||e.entrance&&e.dead)continue;
     const away=Math.hypot(player.x-e.home.x,player.z-e.home.z)>24;
     if(e.respawn){
       const x=e.home.x+e.dx,z=e.home.z+e.lane;
@@ -619,13 +619,15 @@ function reset(area=false){
     const card=document.querySelector(id);if(card)card.hidden=true;
   }
   if(demo?.land&&area!== (demo.greybox?'greybox':'park'))demo.parkSave.save();
-  selector.value=area===true?'pool':area||'';
+  if(area!=='greybox')greybox?.parkSave.resumeSave();
+  selector.value=area==='greybox'&&greybox.parkSave.testing?'skip:'+greybox.parkSave.testing:
+    area==='park'||area==='greybox'?area:'';
   if(greybox&&demo===greybox)platforms.splice(platforms.length-greybox.platforms.length);
   if(area==='greybox')platforms.push(...greybox.platforms);
   if(demo)demo.active=false;
   demo=area==='greybox'?greybox:area==='park'?lands:practicePark;
   demo?.reset(player,area==='demo'||area==='park'||area==='greybox');
-  if(demo?.active)score.textContent=demo.greybox?'Splash Heights (Greybox)':demo.land?'Splash Heights':'Slide repair';
+  if(demo?.active)score.textContent=demo.greybox?'Splash Heights (Greybox)':demo.land?'Splash Heights Demo':'Slide repair';
   if(area===true){player.y=dock.h;player.z=dock.z}
   if(area==='walls')Object.assign(player,{x:-9.1,z:1});
   if(area==='track')Object.assign(player,{x:12,z:2});
@@ -649,7 +651,7 @@ function resize(){
   view?.resize(width,height);
 }
 function press(key){
-  if(demo?.transit?.finale||demo?.sliding)return;
+  if(demo?.transit?.finale||demo?.sliding||demo?.works?.pipe)return;
   if(demo?.washing||demo?.zapping){
     if(key==='KeyQ'||key==='KeyE')keys.add(key);
     return;
@@ -705,7 +707,10 @@ function pauseGame(){
     demo.parkSave.save();
     label.textContent='Checkpoint · '+demo.parkSave.label;
   }
-  document.querySelector('#reset').textContent='↺ Reset';
+  const testing=demo?.greybox&&demo.parkSave.testing;
+  if(testing)label.textContent='Testing · Progress won’t be saved';
+  selector.value=testing?'skip:'+testing:demo?.greybox?'greybox':demo?.land?'park':'';
+  document.querySelector('#reset').textContent=testing?'Restart test':'↺ Reset';
   confirmingReset=false;
   pauseMenu.showModal();
 }
@@ -775,7 +780,7 @@ function menuAdjust(step){
   const e=document.activeElement;
   if(e?.tagName==='SELECT'){
     const i=Math.max(0,Math.min(e.options.length-1,e.selectedIndex+step));
-    if(i!==e.selectedIndex){e.selectedIndex=i;e.onchange?.({target:e})}
+    if(i!==e.selectedIndex)e.selectedIndex=i;
   }else if(e?.tagName==='INPUT'&&e.type==='range'){
     e.value=String(Math.max(+e.min,Math.min(+e.max,+e.value+step*(+e.step||1)*5)));e.oninput?.({target:e});
   }
@@ -801,7 +806,7 @@ function pollGamepads(dt){
     if(sv||sh)gamepad.repeat=.28;else if(!sy&&!sx)gamepad.repeat=0;
     if(v||sv)menuMove(v||sv);
     if(h||sh)menuAdjust(h||sh);
-    if(went(PAD.cross)){const e=document.activeElement;if(e?.tagName==='BUTTON'&&pauseMenu.contains(e))e.click()}
+    if(went(PAD.cross)){const e=document.activeElement;if(e===selector)selector.onchange({target:e});else if(e?.tagName==='BUTTON'&&pauseMenu.contains(e))e.click()}
     if(went(PAD.circle)||went(PAD.options)){if(!creditPage.hidden)showCredits(false);else resumeGame()}
   }else{
     if(went(PAD.options)){padReleaseAll();gamepad.down=now;pauseGame();return}
@@ -904,17 +909,33 @@ canvas.onpointermove=e=>{
 };
 function endLook(){lookPointer=null;edgeTurn=0}
 canvas.onpointerleave=canvas.onlostpointercapture=endLook;
-document.querySelector('#practice').onchange=e=>{
-  reset(e.target.value==='pool'?true:e.target.value);
+function startTest(id){
+  greybox.parkSave.skip(id);
+  health=maxHealth;
+  reset('greybox');
+  angle=targetAngle=greybox.placeTestStart(player);
+  cx=player.x;cy=player.y+.85;cz=player.z;
+  player.face=angle+Math.PI;
+}
+selector.onchange=e=>{
+  const value=e.target.value;
+  if(value.startsWith('skip:'))startTest(value.slice(5));
+  else{
+    if(value==='greybox')greybox.parkSave.resumeSave();
+    reset(value==='pool'?true:value);
+  }
   resumeGame();
   e.target.blur();
 };
-document.querySelector('#pool').onclick=e=>{reset(true);resumeGame();e.currentTarget.blur()};
+
 document.querySelector('#recover').onclick=()=>{
   if(!demo?.land)return;
   reset(checkpoint);resumeGame();
 };
 document.querySelector('#reset').onclick=e=>{
+  if(demo?.greybox&&demo.parkSave.testing){
+    startTest(demo.parkSave.testing);resumeGame();e.currentTarget.blur();return;
+  }
   if(demo?.land&&!confirmingReset){
     confirmingReset=true;
     e.currentTarget.textContent='Erase save?';return;
@@ -931,6 +952,17 @@ document.querySelector('#reset').onclick=e=>{
   if(demo?.active){demo.clear();reset(demo.land?'park':'demo')}else reset();
   resumeGame();e.currentTarget.blur()};
 function inBounds(p,x,z,r=.16){return p.contains?p.contains(x,z):p.radius?Math.hypot(x-p.x,z-p.z)<p.radius+r:Math.abs(x-p.x)<p.w/2+r&&Math.abs(z-p.z)<p.d/2+r}
+// A ring of droplets around the inflatable rim, using the water particle pool.
+function raftSplash(r){
+  const surface=demo.hillside.chute.surface;
+  ripples.push({x:r.x,z:r.z,y:surface,age:0,strength:1});
+  for(let i=0;i<32;i++){
+    const a=i*2.4,c=Math.cos(a),s=Math.sin(a),v=.55+Math.random()*1.4;
+    drops.push({x:r.x+c*r.radius,z:r.z+s*r.radius,surface,y:surface+.06,
+      vx:r.lane.v+c*v,vz:s*v,vy:6+Math.random()*3.5,radius:.045+Math.random()*.055});
+  }
+  sound('splash');
+}
 function splash(strength){
   const {x,z,vx,vz}=player;
   const surface=floatY+.58;
@@ -1126,17 +1158,30 @@ function rideRail(p,inputZ,dt){
 }
 function step(dt){
   if(!health)return;
+  if(demo?.greybox&&demo.works.shot>0){
+    demo.advance(player,dt);waterClock+=dt;
+    return;
+  }
   const express=demo?.transit?.finale;
   const conduit=demo?.land&&demo.conduit(player,dt);
   if(conduit){
     const p=player;
     resetMoves();finishTwist();airborne=false;flight='ordinary';
     p.vx=p.vy=p.vz=jumpBuffer=slide=skim=0;
+    if(conduit==='pipe'||conduit==='eject'){
+      attack=spinHeld=extraTurns=0;waterClock+=dt;
+      cx=p.x;cy=p.y+.8;cz=p.z;
+      if(conduit==='eject'){
+        angle=targetAngle=0;pitch=targetPitch=.29;
+        launch(11.8,'jet');p.vz=-12.6;kickTime=1.02;exhaust('down',1.25);
+      }
+      return;
+    }
     if(conduit==='rescue'){
       // Recover position only. Keep mouse, touch and keyboard camera input live.
       const recovering=demo.washing||demo.zapping;
       airborne=!!recovering;grace=recovering?0:.12;
-      if(demo.washing&&!demo.washing.kick&&demo.washing.t<=dt){
+      if(demo.washing&&demo.washing.t<=dt){
         floatY=demo.hillside.chute.surface-.58;splash(.8);
       }
       waterClock+=dt;updateSplashes(dt);
@@ -1195,6 +1240,13 @@ function step(dt){
       if(water)floatY=water.surface-.58;
     }
     gait+=before-(demo.transfer?.approach||0);
+    if(mode==='crush'){
+      const deck=demo.works.runway;
+      damage(deck.x,14);strike(1);sound('slam');
+      Object.assign(player,{x:deck.x,y:deck.h,z:19.8,vx:0,vy:0,vz:0});
+      resetMoves();land();jumpBuffer=0;
+      return;
+    }
     if(mode==='brake'){
       finishTwist();refreshMoves();launch(5.8,'jet');hitPulse=.48;
     }
@@ -1526,8 +1578,12 @@ function moveVertically(dt,inputZ,startX,startZ){
       p.y=b.base-1.12;p.vy=0;return;
     }
     const top=b.topAt?b.topAt(p.x,p.z):b.h;
-    const followSlope=b.topAt&&!wasAirborne&&Math.abs(oldY-top)<.05;
-    if((followSlope||(oldY>=top-.001||b.radius&&!wasAirborne)&&p.y<=top)&&inBounds(b,p.x,p.z)){
+    // The roller lip admits a boot within the same .05 slope tolerance
+    // as barrier(). Catch it as the grate rises under a descending jump.
+    const followSlope=b.topAt&&(!wasAirborne||b.kind==='rollerCover'&&p.vy<=0)&&Math.abs(oldY-top)<.05;
+    // A rising raft can meet a descending boot between simulation ticks.
+    const oldTop=wasAirborne&&b.previousH!==undefined?b.previousH:top;
+    if((followSlope||(oldY>=oldTop-.001||b.radius&&!wasAirborne)&&p.y<=top)&&inBounds(b,p.x,p.z)){
       if(b===demo?.works?.hatch&&flight==='dive'&&demo.works.crack()){
         strike(1);sound('slam');puff();continue;
       }
@@ -1535,6 +1591,7 @@ function moveVertically(dt,inputZ,startX,startZ){
         strike(corkscrew?1.45:1);sound('slam');fracture(p.x,p.z);puff();continue;
       }
       p.y=top;
+      if(flight==='dive'&&b.pound){b.pound();raftSplash(b)}
       groundImpact(wasAirborne);
       break;
     }
@@ -1577,7 +1634,7 @@ function approachingWall(){
 }
 function render(elapsed){
   view.draw({
-    rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
+    pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.sliding?demo.slide.ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?demo.slide.path(demo.slide.ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
