@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.45.0-dev';
+const buildVersion='0.47.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -751,7 +751,10 @@ function padReleaseAll(){
   gamepad.keys.clear();gamepad.down.clear();padMove.x=padMove.z=0;gamepad.repeat=0;
 }
 function padShow(on){
-  // While a pad is connected its hint replaces the keyboard legend (the keyboard itself still works).
+  // While a pad is connected its hint replaces the keyboard legend and the on-screen touch controls
+  // (keyboard and touch input still work; the touch controls return when the pad disconnects).
+  // A touch-stick hold in progress is let go so it can't stay pushed while hidden.
+  if(on)releaseStick();
   document.body?.classList?.toggle('pad',on);
   if(padHint)padHint.hidden=!on;
   if(padMenu)padMenu.hidden=!on;

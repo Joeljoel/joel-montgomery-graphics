@@ -11,8 +11,9 @@ const localStorage={getItem:k=>saves.get(k),setItem:(k,v)=>saves.set(k,v)};
 const pads=[];let padsThrow=false;
 const navigator={getGamepads(){if(padsThrow)throw Error('SecurityError');return pads}};
 const windowListeners={};
-const sandbox={saves,localStorage,assert,console,navigator,pads,setThrow:v=>{padsThrow=v},
-  document:{createElement:()=>canvas,querySelector:s=>s==='canvas'?canvas:{style:{},setAttribute(){}},querySelectorAll:()=>[],addEventListener(){},activeElement:null,pointerLockElement:null,hasFocus:()=>true,exitPointerLock(){}},
+const bodyClasses=new Set();
+const sandbox={saves,localStorage,assert,console,navigator,pads,bodyClasses,setThrow:v=>{padsThrow=v},
+  document:{body:{classList:{toggle:(c,on)=>on?bodyClasses.add(c):bodyClasses.delete(c),contains:c=>bodyClasses.has(c)}},createElement:()=>canvas,querySelector:s=>s==='canvas'?canvas:{style:{},setAttribute(){}},querySelectorAll:()=>[],addEventListener(){},activeElement:null,pointerLockElement:null,hasFocus:()=>true,exitPointerLock(){}},
   URLSearchParams,location:{search:'?map=greybox'},devicePixelRatio:1,addEventListener(t,f){(windowListeners[t]??=[]).push(f)},windowListeners,
   requestAnimationFrame(){},onkeydown:null,onkeyup:null,onblur:null,isSecureContext:true};
 const controls=new Map(),fallback=sandbox.document.querySelector;
@@ -37,7 +38,9 @@ assert.equal(demo,g);
 // 0. No pad: polling is a no-op and the hint stays hidden.
 at(0,8,20);frames(10);assert(padHintEl.hidden&&gamepad.index===null&&!sent.length);
 // 1. Connect: hint shown, wording switches to the controller.
+stick.id=7;stick.x=.4;stick.z=-.6;
 const fpad=makePad();pads.push(fpad);frames(1);
+assert(bodyClasses.has('pad')&&stick.id===null&&stick.x===0&&stick.z===0,'connect hides touch controls (body.pad) and lets go of the touch stick');
 assert(gamepad.index===0&&!padHintEl.hidden&&!menuNote.hidden,'hint on connect');
 assert.equal(padWords('WASD · Space · F · Spin · Hold Shift · Ctrl · E'),'Left stick · Cross · Square · Spin · Hold L2 · Circle · Triangle');
 log.push('connect shows the controller hint');
@@ -103,6 +106,7 @@ log.push('Options pause/resume, D-pad + Cross menu, Circle back/resume, no leake
 at(0,8,20);fpad.axes[1]=-1;btn(fpad,6,true);btn(fpad,2,true);frames(10);assert(keys.has('ShiftLeft')&&keys.has('KeyF')&&padMove.z<0);
 pads.length=0;frames(1);
 assert(!keys.has('ShiftLeft')&&!keys.has('KeyF')&&padMove.z===0&&gamepad.index===null&&padHintEl.hidden,'released on disconnect');
+assert(!bodyClasses.has('pad'),'touch controls come back on disconnect');
 frames(30);assert(!sprinting&&Math.hypot(p.vx,p.vz)<.5,'no stuck movement '+Math.hypot(p.vx,p.vz));
 const again=makePad(1);btn(again,6,true);btn(again,2,true);pads.push(again);sent.length=0;frames(5);
 assert(gamepad.index===1&&!sent.some(s=>s[0]==='+'),'reconnect with held buttons sends nothing');

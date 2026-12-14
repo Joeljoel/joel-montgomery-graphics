@@ -56,7 +56,7 @@ at(-112,12,-22);results.empty=attempt('empty');
 assert(results.empty.double&&results.empty.rise>2,'empty-handed double jump '+JSON.stringify(results.empty));
 assert(hurtSave(),'empty-handed hurt save-jump');
 // The cable, taken from its reel.
-at(-121,12,-14.6);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
+at(g.reel.x-O,12,g.reel.z+1.2);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
 {const [text,target]=g.objective(p);assert.equal(text,'Carry the cable across the flat section · Single jump while carrying');assert(target===g.outlet,'cable cue target')}
 results.cable=attempt('cable');
 assert(!results.cable.double&&results.cable.rise<1.1,'carried air jump with the cable '+JSON.stringify(results.cable));

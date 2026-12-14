@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,supplyView} from './demo.js?v=0.33.0-dev';
+import {flume,supplyView,rocker} from './demo.js?v=0.33.0-dev';
 
 function label(parent,text,x,y,z,w,h,bg='#134375',color='#fff6d9'){
   const image=document.createElement('canvas');image.width=512;image.height=112;
@@ -21,7 +21,7 @@ export function greyboxView(scene,d,player,waterSurface){
     trail:0xe9cf96,meadow:0x9cc07a,terrace:0xd8c08c,rock:0x8a9a6a,ledge:0xf0d6a0,chuteBed:0x3d6f7c,grate:0x56606e,reeds:0x5f8f3e,poolFloor:0x3b6a55};
   const round=['hub','berm','runoutFloor','waveFloor','fountain','stone','kidsTower'];
   for(const b of d.platforms){
-    if(['gondola','float','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing',...round].includes(b.kind)||b.topAt)continue;
+    if(['gondola','float','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing','fence','wireFence','stairGate','staffGate','stairs','guestSteps','rocker',...round].includes(b.kind)||b.topAt)continue;
     box(g,palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
   }
   // The Palm River slope: flat at 8 by the path, a 4-unit climb, flat at 12 by the deck.
@@ -48,7 +48,10 @@ export function greyboxView(scene,d,player,waterSurface){
   // Trail markers, palms on the gully and the meadow, a cliff face under the terrace.
   // Signs face the walker: at the fork (looking north, west is right) and at the slope foot.
   label(g,'PALM RIVER TRAIL · LIFT →',-72,10.4,5,5.6,.9,'#2c6a3c').rotation.y=Math.PI;
-  label(g,'SERVICE CHUTE →',-108.4,10.4,1,4.6,.8,'#2c6a3c').rotation.y=Math.PI/2;
+  // v0.47: the guest steps lead to the slide stairs; the service chute is through the staff gate.
+  for(const z of [-4.6,3.6])rod(g,navy,-107.8,11.2,z,.08,6.4);
+  label(g,'PALM SLIDE STAIRS ↑',-107.75,14,-.5,5.6,.8,'#0b7a6e').rotation.y=Math.PI/2;
+  label(g,'SERVICE CHUTE · STAFF ONLY ↑',-99.6,10.6,-5.95,5.2,.7,'#2c6a3c');
   for(const [x,z,y] of [[-92,-12,8],[-86,-34,8],[-102,-38,12],[-118,-62,22],[-104,-52,22],[-60,-60,12]]){
     rod(g,0x8a6a3e,x,y+2,z,.25,4);ball(g,0x4f9d49,x,y+4.4,z,1.6,.8,1.6);
   }
@@ -149,7 +152,7 @@ export function greyboxView(scene,d,player,waterSurface){
   // d.bank stays the gap platform, so the view sees the reel as its bank.
   // The reel's view only ever shows the cable in hand; the gondola battery has its own.
   const supply=group(scene,0,0,0),cable=Object.create(d,{
-    bank:{value:d.reel},carrying:{get:()=>d.carrying==='plug'?'plug':null},transfer:{get:()=>null}});
+    bank:{value:d.reel},carrying:{get:()=>d.carrying==='plug'&&d.plugFrom!=='staff'?'plug':null},transfer:{get:()=>null}});
   const supplies=supplyView(supply,supply,cable,scene,player);
   // Reed pool: water that flashes when it zaps, round stones, the pedestal island, reeds.
   const R=H.reeds,rw=R.water;
@@ -228,6 +231,105 @@ export function greyboxView(scene,d,player,waterSurface){
   // The gondola battery: slide-park.js's supply view again, seated at the station.
   const gondolaCell=Object.create(d.cell,{carrying:{get:()=>d.carrying==='battery'?'battery':null},transfer:{get:()=>d.transfer}});
   const cellView=supplyView(supply,supply,gondolaCell,scene,player);
+  // v0.47 Palm River guest area and Staff Only route.
+  const SF=d.staff,skyBlue=0x8fd3f4,steelWhite=0xf4f7fa,wire=new T.MeshPhongMaterial({color:0xc9d3db,transparent:true,opacity:.42,side:T.DoubleSide});
+  // Staff-area walls: green hedging (the dividing wall stays under the gondola's path).
+  for(const b of SF.walls){const lo=b.h>20?6:12;box(g,0x6f9f55,b.x-O,(b.h+lo)/2,b.z,b.w,b.h-lo,b.d);box(g,0x5c8a46,b.x-O,b.h-.15,b.z,b.w+.12,.3,b.d+.12)}
+  label(g,'STAFF ONLY',-122,15.4,-5.95,3.6,.8,'#1d3f8f');
+  // Guest steps up from the trail: treads over a solid flight.
+  {
+    const st=SF.steps,x0=-114,x1=-108,n=10;
+    for(let i=0;i<n;i++){
+      const xa=x0+i*(x1-x0)/n,xb=xa+(x1-x0)/n,top=st.topAt(O+(xa+xb)/2,0);
+      box(g,0xf3d29a,(xa+xb)/2,(top+4)/2,st.z,xb-xa,top-4,st.d);
+      box(g,white,xb-.06,top+.01,st.z,.12,.03,st.d-.4);
+    }
+    for(const z of [st.z-st.d/2+.15,st.z+st.d/2-.15]){
+      const len=Math.hypot(6,4),rail=box(g,skyBlue,-111,11.05,z,len,.12,.12);rail.rotation.z=-Math.atan2(4,6);
+      for(const x of [-113.6,-111,-108.4])rod(g,skyBlue,x,st.topAt(O+x,0)+.55,z,.06,1.1);
+    }
+  }
+  // A wide guest path that bends across the meadow from the steps to the stair gate.
+  {
+    const curve=new T.QuadraticBezierCurve3(new T.Vector3(-114,12.03,-.5),new T.Vector3(-121,12.03,7.5),new T.Vector3(-127.4,12.03,-1));
+    const pts=curve.getPoints(30);
+    for(let i=0;i<pts.length-1;i++){
+      const a=pts[i],b=pts[i+1],len=a.distanceTo(b);
+      const seg=box(g,0xf6dcae,(a.x+b.x)/2,12.03,(a.z+b.z)/2,len+.3,.06,6.2);seg.rotation.y=-Math.atan2(b.z-a.z,b.x-a.x);
+      if(i%4===0){const edge=box(g,white,(a.x+b.x)/2,12.065,(a.z+b.z)/2,len*.8,.03,.14);edge.rotation.y=seg.rotation.y;edge.position.z+=0}
+    }
+    label(g,'PALM SLIDE STAIRS →',-117,13.6,-5.75,4.4,.7,'#0b7a6e');
+  }
+  // Stair tower (reference: open switchback flights, small landings, light-blue stringers and
+  // guardrails, visible treads, white columns and cross-bracing), wire-fenced to the bottom gate.
+  {
+    const tower=group(g,0,0,0);
+    for(const b of SF.stairs){
+      const x=b.x-O;
+      if(b.flight){
+        const z0=b.z-b.d/2,z1=b.z+b.d/2,n=12;
+        for(let i=0;i<n;i++){
+          const zt=z0+(i+.5)/n*b.d,y=b.topAt(b.x,zt);
+          box(tower,0xd9dee3,x,y-.08,zt,b.w-.3,.16,b.d/n-.06);
+          box(tower,white,x,y+.005,zt-b.d/n/2+.08,b.w-.3,.03,.12);
+        }
+        for(const side of [-1,1]){
+          const sx=x+side*(b.w/2-.08),ya=b.topAt(b.x,z0),yb=b.topAt(b.x,z1),len=Math.hypot(b.d,yb-ya),tilt=Math.atan2(yb-ya,b.d);
+          const st=box(tower,skyBlue,sx,(ya+yb)/2-.25,b.z,.16,.42,len);st.rotation.x=-tilt;
+          const rail=box(tower,skyBlue,sx,(ya+yb)/2+1.05,b.z,.1,.1,len);rail.rotation.x=-tilt;
+          for(const zz of [z0+.3,b.z,z1-.3])rod(tower,skyBlue,sx,b.topAt(b.x,zz)+.55,zz,.05,1.1);
+        }
+      }else{
+        box(tower,0xd9dee3,x,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+        box(tower,skyBlue,x,b.h-.45,b.z,b.w+.06,.2,b.d+.06);
+      }
+    }
+    for(const [x,z] of [[-133.8,-3],[-128.8,-3],[-133.8,12.2],[-128.8,12.2],[-128.8,1.2],[-133.8,5.2]])rod(tower,steelWhite,x,17,z,.16,10);
+    for(const [ya,yb] of [[12.5,17.2],[17.2,12.5]]){
+      const len=Math.hypot(11,yb-ya),br=box(tower,steelWhite,-128.7,(ya+yb)/2,6.7,.08,.08,len);br.rotation.x=-Math.atan2(yb-ya,11);
+    }
+    // Wire fencing up the sides: posts, top and bottom rails, see-through mesh panels.
+    for(const b of SF.tower){
+      const x=b.x-O,long=b.w>b.d,len=long?b.w:b.d,mid=(12+b.h)/2;
+      part(tower,new T.BoxGeometry(long?len:.04,b.h-12.3,long?.04:len),wire,x,mid+.15,b.z).castShadow=false;
+      for(const y of [12.3,b.h-.05])box(tower,skyBlue,x,y,b.z,long?len:.1,.1,long?.1:len);
+      for(let u=-len/2;u<=len/2+1e-6;u+=2)rod(tower,skyBlue,long?x+u:x,mid,long?b.z:b.z+u,.06,b.h-12);
+    }
+    const sign=label(g,'PALM SLIDE ↑',-128.15,19.2,6.9,3.2,.7,'#1f6b46');sign.rotation.y=Math.PI/2;
+    for(const z of [7,11.8])rod(tower,skyBlue,-128.9,25.5,z,.1,7);
+    const banner=label(g,'PALM SLIDE',-128.75,28.2,9.4,4.8,1.3,'#0b7a6e');banner.rotation.y=Math.PI/2;
+    const bannerBack=label(g,'PALM SLIDE',-129.05,28.2,9.4,4.8,1.3,'#0b7a6e');bannerBack.rotation.y=-Math.PI/2;
+  }
+  // The stair gate: wire-and-rail gate with a CLOSED sign; both go when the slide runs.
+  const stairGate=group(live,0,0,0);
+  {
+    const b=SF.stairGate,x=b.x-O;
+    part(stairGate,new T.BoxGeometry(.05,b.h-12.3,b.d),wire,x,(12+b.h)/2+.15,b.z).castShadow=false;
+    for(const y of [12.4,15,b.h-.1])box(stairGate,skyBlue,x,y,b.z,.12,.12,b.d);
+    for(const z of [b.z-b.d/2,b.z+b.d/2])rod(stairGate,navy,x,(12+b.h)/2,z,.1,b.h-12);
+    const closed=label(stairGate,'CLOSED',x+.12,14.2,b.z,2.6,.8,'#7a2418');closed.rotation.y=Math.PI/2;
+  }
+  // Staff gate: blue bars between posts with a STAFF ONLY plate; it slides away into the
+  // rock's west wall once opened.
+  const staffGate=group(live,0,0,0);
+  {
+    const b=SF.gate,x=b.x-O;
+    for(let u=-b.w/2+.4;u<b.w/2;u+=.6)rod(staffGate,0x1d5fbf,x+u,(8+b.h)/2,b.z,.07,b.h-7.6);
+    for(const y of [9,12.5,15.8])box(staffGate,0x1d5fbf,x,y,b.z,b.w,.18,.18);
+    const plate=label(staffGate,'STAFF ONLY',-102,12.6,b.z+.12,4.2,1,'#1d3f8f');
+    const back=label(staffGate,'STAFF ONLY',-102,12.6,b.z-.12,4.2,1,'#1d3f8f');back.rotation.y=Math.PI;
+  }
+  for(const xx of [-111,-95])rod(g,navy,xx,12,-6.2,.22,8.2);
+  // Service nook: the short cable's reel and socket (slide-park.js supply view again), the switch
+  // panel with a status lamp, and a SERVICE sign at the mouth.
+  const serviceCable=Object.create(d.service,{carrying:{get:()=>d.carrying==='plug'&&d.plugFrom==='staff'?'plug':null},transfer:{get:()=>null}});
+  const serviceView=supplyView(supply,supply,serviceCable,scene,player);
+  // The gate switch is demo.js's rocker (the slide-repair park's power switch), set on the nook floor.
+  const swBase=group(scene,0,d.heights.plaza,0),gateRocker=rocker(swBase,SF.switch,false);
+  label(g,'GATE SWITCH · SPIN',SF.switch.x-O,11.1,SF.switch.z-.2,2.6,.42,'#134375');
+  label(g,'SERVICE',-90,13.2,-8.95,2.8,.6,'#134375');
+  for(const xx of [-92.6,-87.4])rod(g,navy,xx,9.6,-6.75,.08,3.2);
+  label(g,'STAFF ONLY · SERVICE NOOK',-90,10.85,-6.7,5.2,.6,'#1d3f8f');
   // Open sides and twin overhead cables leave the chute visible over the low deck edges.
   const ST=H.station,G=ST.car,gx=ST.startX-O,ex=ST.endX-O,gy=G.h;
   const docks=[[gx,ST.start-3],[ex,ST.end+3]];
@@ -545,7 +647,9 @@ export function greyboxView(scene,d,player,waterSurface){
     pour.visible=running;pour.scale.y=Math.max(.1,f.y-base);pour.position.y=(f.y+base)/2;
     car.position.y=L.h;
     liftOn.visible=d.connected;liftDead.visible=!d.connected;
-    supply.visible=true;supplies(1);cellView(1);
+    supply.visible=true;supplies(1);cellView(1);serviceView(1);
+    staffGate.visible=!d.staff.open;stairGate.visible=!d.staff.stairGate.broken;
+    gateRocker(d.service.connected,d.staff.open,Math.min(.05,s?.elapsed||.016));
     updateHatch();electricity();
     reedMat.emissive.setRGB(.38*d.zap,.26*d.zap,.015*d.zap);
     gondolaOn.visible=d.cell.installed;gondolaDead.visible=!d.cell.installed;

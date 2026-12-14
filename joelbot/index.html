@@ -86,7 +86,7 @@ output{top:121px}
 #pause-audio{display:flex;gap:10px;margin:15px 0}
 #pause-menu button[aria-pressed=true]{background:#72efdd}
 #pause-menu p{margin:7px 0;font-size:15px}
-body.pad footer .keys{display:none}
+body.pad footer .keys,body.pad .touch{display:none!important}
 #pad-hint{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,calc(env(safe-area-inset-bottom) + 18px));z-index:2;max-width:min(94vw,760px);padding:6px 14px;border-radius:16px;background:#0c2c52e0;color:#fff;font:700 12.5px/1.45 system-ui;text-align:center;pointer-events:none}
 #pause-menu #pad-menu,#pause-menu #pad-insecure{font-size:12.5px;line-height:1.45;color:#cdeefa}
 .credit-card{user-select:text;-webkit-user-select:text;margin:17px 0;padding:16px 9px;background:#032848;border-radius:17px}
@@ -140,9 +140,9 @@ body.pad footer .keys{display:none}
     <button id="credits-back">Back</button>
   </section>
 </dialog>
-<output hidden></output><script src="./audio.js?v=0.10.1"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.35.0-dev"></script><script src="./greybox.js?v=0.45.0-dev"></script><script src="./game.js?v=0.45.0-dev"></script><script type="module">
+<output hidden></output><script src="./audio.js?v=0.10.1"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.35.0-dev"></script><script src="./greybox.js?v=0.47.0-dev"></script><script src="./game.js?v=0.47.0-dev"></script><script type="module">
 try {
-  const {createView}=await import('./view.js?v=0.45.0-dev');
+  const {createView}=await import('./view.js?v=0.47.0-dev');
   startGame(createView);
 } catch(error) {
   document.querySelector('#loading').hidden=true;console.error(error);

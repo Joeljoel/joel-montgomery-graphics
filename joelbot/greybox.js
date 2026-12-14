@@ -184,7 +184,14 @@ function createGreybox(){
     near:bed(mid,-24,span,6,12,'meadow'),
     far:bed(mid,-40.5,span,9,12,'meadow'),
     terrace:bed(-112,-57,24,16,22,'terrace'),
-    rock:bed(-90,-27,14,36,20,'rock'),
+    // v0.46: the rock's southern end (x -95..-84, z -18..-9) is lowered to trail grade as the
+    // service nook (the gully is its floor). A 2-wide west wall stays and returns south to the
+    // staff gate, and a 1-wide east lip stays, so the nook opens only south onto the approach.
+    // Its remaining north part stands 22.5: from the ledge (16.4, a 4.4 climb from the landing) a
+    // chain peaks near 21.4, which cleared the old 20 into the meadow once the gate made it backstage.
+    rock:bed(-90,-31.5,14,27,22.5,'rock'),
+    rockWest:bed(-96,-12.2,2,11.6,20,'rock'),
+    rockEast:bed(-83.5,-13.5,1,9,20,'rock'),
     landing:bed(-70.1,-50,20.2,26,12,'palm'),
     // Low gully at trail height inside the switchback: a slip off the slope, rock or deck
     // lands back on walkable ground, not in the void. It stops short of the slide line.
@@ -211,6 +218,65 @@ function createGreybox(){
   // The lift rises from the far bank's south edge to the terrace once the cable is plugged in.
   const lift=bed(-112,-47,4,4,12,'lift',1);Object.assign(lift,{low:12,high:22,goal:12,dwell:0,idle:0,armed:true});
   hillside.lift=lift;
+  // v0.47 Palm River guest area and Staff Only route (Joel's revision of the v0.46 layout).
+  // The meadow is split by a wall in line with the staff gate (z -6.2): south is the guest area
+  // (steps up from the trail, a wide winding path, the slide stairs), north is staff only (the
+  // raft-cable reel by the chute). Approach side: trail, slope foot, gully, nook, Palm deck and
+  // the guest meadow. Every edge where a jump chain (5.04 up, ~35 across) from there could reach
+  // staff ground is a no-climb wall above the chain; 18 also passes under the gondola (cabin ~21.5).
+  const staff={open:false};
+  // Blue: the staff gate across the slope's throat, the same height as the dividing wall it lines up with.
+  staff.gate=bed(-103,-6.2,16,.4,18,'staffGate');
+  staff.walls=[
+    bed(-130.7,-6.2,39.4,.4,18,'fence'),    // dividing wall: guest meadow | staff meadow, in line with the gate
+    bed(-150.2,-13.7,.4,15.4,18,'fence'),   // staff meadow's open west edge
+    bed(-140.2,-21.2,20.4,.4,18,'fence'),   // and its open north edge to the near bank
+    bed(-130.2,-24,.4,6,18,'fence'),        // near bank's west end, to the intake grate
+    bed(-100.2,-47,.4,4,22.5,'fence'),      // far terrace corner to the rock's line (above a ledge chain)
+    bed(-98.7,-45.2,3.4,.4,22.5,'fence')    // to the rock's north-west corner
+  ];
+  // Guest steps up from the trail where the v0.46 hoarding stood (8 to 12 over 6, z -6..5).
+  staff.steps=bed(-111,-.5,6,11,12,'guestSteps');
+  // Level for 0.3 at each end so it meets the trail and the meadow flush (collision edges reach
+  // 0.16 past a footprint; a ramp starting right at the edge would read as a wall).
+  staff.steps.topAt=(X,Z)=>PLAZA+4*clamp((-108.3-(X-origin))/5.4);
+  // Red: switchback stair tower up to the slide entrance beside the pad. Thin flights and landings
+  // (walkable, with headroom under each), wire-fenced all round to 18, entered by a gate at the
+  // bottom that stays shut (CLOSED) until the slide is running.
+  {
+    const E=[-131.4,-128.6],W=[-134,-131.4],th=.4;
+    // Each flight has a 0.3 level step at both ends, flush with the ground or landing it meets: an
+    // edge reaches 0.16 past its footprint in collision, so a slope starting right at it reads as a
+    // wall going up and drops Joelbot through the flight going down.
+    const flight=(xs,z0,z1,y0,y1)=>{
+      const b=bed((xs[0]+xs[1])/2,(z0+z1)/2,xs[1]-xs[0],z1-z0,Math.max(y0,y1),'stairs',th);
+      b.topAt=(X,Z)=>y0+(y1-y0)*clamp((Z-z0-.3)/(z1-z0-.6));b.flight=true;return b;
+    };
+    staff.stairs=[
+      flight(E,1,6.5,12,15.33),
+      bed(-131.3,7.75,5.4,2.5,15.33,'stairs',th),
+      flight(W,1,6.5,18.67,15.33),
+      bed(-131.3,-.3,5.4,2.6,18.67,'stairs',th),
+      flight(E,1,6.5,18.67,22),
+      bed(-131.3,9.45,5.4,5.9,22,'stairs',th)
+    ];
+    staff.top=staff.stairs[5];
+    staff.tower=[
+      bed(-131.3,-3.2,6.2,.4,18,'wireFence'),   // north
+      bed(-128.4,6.9,.4,11.8,18,'wireFence'),   // east, beside flight A and the landings
+      bed(-131.1,12.6,6.2,.4,18,'wireFence'),   // south
+      bed(-134.2,4.6,.4,16,18,'wireFence')      // west, under the pump deck's edge
+    ];
+    staff.stairGate=bed(-128.4,-1,.4,4,18,'stairGate');
+  }
+  // Purple: the service nook's short cable (its own supply, separate from the raft cable) and the
+  // switch it powers. Plugging in only powers the switch; using the powered switch opens the gate.
+  staff.reel={x:origin-86.4,y:PLAZA,z:-10.8};
+  staff.socket={x:origin-93.6,y:PLAZA,z:-16.6};
+  staff.switch={x:origin-90.2,y:PLAZA,z:-16.9,reject:0};
+  // A solid base for the rocker housing, as slide-park.js gives its rockers.
+  {const b=bed(-90.2,-16.9,1.94,1.94,PLAZA+2.42,'rocker',2.42);b.radius=.97;staff.rocker=b}
+  staff.nook={x:origin-90,z:-12};
   // Chute (v0.31, ride-maintenance layout): rafts rise out of the west intake up an incline
   // of big metal rollers, float east through a flat, deeper transfer section (the only
   // crossing, bank to bank) and slip out under the low outlet housing. Three lanes run at
@@ -281,7 +347,9 @@ function createGreybox(){
   // Leave the reel at the open west edge and the patrol and trail clear below.
   // Low ground under the extended span leads back to the meadow. No
   // intermediate rooftops between the chute and the pump.
-  hillside.grove=bed((dockX-10-110)/2,(dockZ+17-11)/2,-110-dockX+10,dockZ+28,12,'meadow');
+  hillside.grove=bed((dockX-10-114)/2,(dockZ+17-11)/2,-114-dockX+10,dockZ+28,12,'meadow');
+  // v0.47: the 4-wide strip beside the guest steps, either side of them.
+  bed(-112,-8.5,4,5,12,'meadow');bed(-112,11,4,12,12,'meadow');
   bed((dockX-10-124)/2,-16,-124-dockX+10,10,12,'meadow');
   const overlook=bed(dockX,dockZ+6.5,12,13,22,'terrace',1);
   Object.assign(overlook,{riverPart:true,base:21});
@@ -344,7 +412,7 @@ function createGreybox(){
   flume.samples={under:curve(flume.under),alongside:curve(flume.alongside)};
   for(const [x,y,z] of flume.samples.alongside)if(z>53&&z<80)bed(x,z,3.4,2.2,y+flume.radius,'flume',3.4);
 
-  const d={greybox:true,land:true,origin,bay,bayPaving,stubs,platforms,floats,water,runout,wave,pools,berm,fountain,kids,reserves,bridge,npcLoop,openings,
+  const d={greybox:true,land:true,origin,bay,bayPaving,stubs,staff,platforms,floats,water,runout,wave,pools,berm,fountain,kids,reserves,bridge,npcLoop,openings,
     round:{x:CX,z:CZ,r:R,seam:SEAM},valves,flume,steps,bank,plaza,floor,mouths,shutters,
     palm,works,feed,turbine,slide,transit:null,sliding:null,washing:null,zapping:null,zap:0,hillside,sentries:[hillside.sentry,...chuteWave.guards],
     levels:LEVELS,heights:{plaza:PLAZA,bank:BANK,float:FLOAT},posts:[],tokens:[],count:0,total:0,
@@ -352,7 +420,8 @@ function createGreybox(){
   // The cable reel, outlet and rope reuse slide-park.js's attachSupply: the reel is its
   // powered bank (installed from the start), so E takes the cable straight away.
   // attachSupply reads park.bank once; d.bank stays the gap's far-bank platform.
-  const reel={x:origin-121,y:12,z:-13};
+  // v0.47: beside the chute, straight across the flat crossing from the lift outlet (same 0.65 slack).
+  const reel={x:origin-116.5,y:12,z:-23.4};
   const outlet={x:origin-116.5,y:12,z:-43.4};
   const cableLength=Math.hypot(outlet.x-reel.x,outlet.z-reel.z)+.65;
   Object.assign(d,{cableFloor:12,cableLength,cablePosts:[],reel,bank:reel,outlet,
@@ -378,6 +447,55 @@ function createGreybox(){
     district:{drop:p=>({x:p.x,y:p.y,z:p.z})}});
   attachSupply(cell);
   function batteryHome(){Object.assign(cell.battery,reeds.pedestal);d.toss=null}
+  // The service nook's short cable reuses attachSupply a third time with its own reel, socket,
+  // length, rope and plugged-in state. Only the hands (what Joelbot carries) and the on-screen
+  // message are shared with d; d.plugFrom says which cable a held plug belongs to.
+  const service=d.service=Object.create(d,{
+    carrying:{get:()=>d.plugFrom==='staff'?d.carrying:null,set:v=>{d.carrying=v;d.plugFrom=v==='plug'?'staff':null}},
+    notice:{get:()=>d.notice,set:v=>{d.notice=v}},
+    message:{get:()=>d.message,set:v=>{d.message=v}}
+  });
+  Object.assign(service,{cableFloor:PLAZA,cableLength:Math.hypot(staff.socket.x-staff.reel.x,staff.socket.z-staff.reel.z)+1.4,cablePosts:[],
+    bank:staff.reel,outlet:staff.socket,battery:{...staff.reel},installed:true,connected:false,rope:[],slack:0,taut:false,transfer:null,queuePlug:false,
+    land:true,progress:[1]});
+  attachSupply(service);
+  d.plugFrom=null;
+  function staffOpen(announce){
+    staff.open=true;staff.gate.broken=true;
+    if(announce){d.notice=3;d.message='Staff gate open · Backstage route to the meadow';globalThis.sound?.('heart');parkSave.save()}
+  }
+  function staffReset(){
+    staff.open=false;staff.gate.broken=undefined;
+    Object.assign(service,{connected:false,rope:[],taut:false});
+    if(d.plugFrom==='staff'){d.carrying=null;d.plugFrom=null}
+  }
+  // The switch is slide-park.js's power rocker: spin into it. Dead (no short cable plugged in) it
+  // shakes yellow and says why; powered, the spin switches it on and opens the gate.
+  function spinSwitch(p){
+    const sw=staff.switch;
+    if(Math.hypot(p.x-sw.x,p.z-sw.z)>2.35||Math.abs(p.y-sw.y)>1.2||d.carrying)return false;
+    if(staff.open)return true;
+    if(!service.connected){
+      if(!sw.reject){sw.reject=.46;d.notice=2.5;d.message='Switch is dead · Plug the short cable into its socket';globalThis.sound?.('rail')}
+      return true;
+    }
+    staffOpen(true);return true;
+  }
+  // E in the nook: the switch, the held short-cable plug, or taking the plug from its reel.
+  function serviceInteract(p){
+    if(d.carrying==='plug'&&d.plugFrom==='staff'){
+      const was=service.connected;service.interact(p);
+      if(service.connected&&!was){d.notice=3;d.message='Switch powered · Spin it to open the staff gate';parkSave.save()}
+      return true;
+    }
+    if(d.carrying)return false;
+    if(!service.connected&&Math.abs(p.y-PLAZA)<.65&&Math.hypot(p.x-staff.reel.x,p.z-staff.reel.z)<2.75){
+      service.interact(p);
+      if(d.carrying==='plug'){d.notice=2.2;d.message='Short cable · Plug it into the switch socket'}
+      return true;
+    }
+    return false;
+  }
   let stop='entry',available=true;
   const spawns={entry:{x:origin,y:PLAZA,z:74},hub:{x:origin,y:PLAZA,z:20},palm:{x:origin-70,y:12,z:-24},meadow:{x:origin-106,y:12,z:-25},outlet:{x:origin-108,y:12,z:-40},overlook:{x:station.endX,y:22,z:dockZ+3},terrace:{x:origin-112,y:22,z:-60},bank:{x:origin,y:BANK,z:-60}};
   d.inPlaza=p=>inHub(p.x-origin,p.z);
@@ -389,16 +507,17 @@ function createGreybox(){
     d.level=level;water.surface=level;
     for(const b of floats)b.h=Math.max(b.rest,level+.1);
     palm.gate.broken=d.pumps<1?undefined:true;
+    if(staff.stairGate)staff.stairGate.broken=palm.gate.broken;
     works.shutter.broken=d.turbineOn?true:undefined;
   }
   d.target=()=>LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot()})}
+  function snapshot(){return JSON.stringify({stop,pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open})}
   const parkSave=d.parkSave={
     load(){
       let raw;
       try{raw=localStorage.getItem(key)}catch{available=false;return}
       chuteWave.restore();
-      stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();
+      stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();
       // Earlier selector checkpoints stored a bare string.
       if(raw==='hub'||raw==='entry')stop=raw;
       else{
@@ -413,6 +532,12 @@ function createGreybox(){
           // The terrace and the outlet bank are only reachable by the powered route.
           if(stop==='overlook'&&!cell.installed)stop=d.connected?'terrace':'meadow';
           if((stop==='terrace'||stop==='outlet')&&!d.connected)stop='meadow';
+          // v0.46 staff gate. Saves from before it that are already backstage or further (a
+          // backstage checkpoint, a pump, the lift cable or the battery) get it open, so nobody is
+          // locked out of progress they made; earlier saves meet the service-nook puzzle.
+          const beyond=['meadow','outlet','terrace','overlook','bank'].includes(stop)||d.pumps>0||d.connected||cell.installed;
+          if(s.staffCable===true||beyond)service.connected=true;
+          if(s.staffGate===true||beyond)staffOpen(false);
         }
       }
       settle(d.target());
@@ -436,6 +561,7 @@ function createGreybox(){
   // cable stays plugged.
   function unplug(){Object.assign(d,{connected:false,rope:[],carrying:null,transfer:null,queuePlug:false,taut:false})}
   function reelIn(){
+    if(d.plugFrom==='staff'){d.carrying=null;d.plugFrom=null;if(!service.connected)service.rope=[]}
     if(d.carrying==='battery'||d.toss)batteryHome();
     if(!d.connected)unplug();else{d.carrying=d.transfer=null}
   }
@@ -444,7 +570,7 @@ function createGreybox(){
     car.z=car.goal=stop==='overlook'?station.end:station.start;
     car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
     lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true}
-  d.clear=()=>{chuteWave.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
+  d.clear=()=>{chuteWave.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
   d.reset=function(p,active){
     chuteWave.settle();
     this.active=active;d.pumps=Math.min(d.pumps,2);settle(d.target());d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;reelIn();parkLift();
@@ -459,7 +585,7 @@ function createGreybox(){
     if(n===2&&d.pumps<1){d.reject=1.2;d.notice=2;d.message='Pump 1 at Palm River first';return false}
     d.pumps=n;d.notice=3;
     d.message=n===1?'Pump 1 on · Slide running · Gap part-filling':'Pump 2 on · Floats rising · Cross the gap';
-    palm.gate.broken=true;
+    palm.gate.broken=true;staff.stairGate.broken=true;
     globalThis.sound?.('heart');parkSave.save();return true;
   };
   function useValve(p){
@@ -471,6 +597,7 @@ function createGreybox(){
   // the pump valves.
   d.interact=p=>{
     if(d.toss)return;
+    if(serviceInteract(p))return;
     // The gondola battery first: seat or set it down while held, or pick it up.
     if(d.carrying==='battery'||!cell.installed&&!d.carrying&&Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55){
       const seated=cell.installed;cell.interact(p);
@@ -485,7 +612,11 @@ function createGreybox(){
     }
     if(d.carrying===was[0]&&d.connected===was[1]&&d.notice===was[2])useValve(p);
   };
-  d.spin=useValve;
+  d.spin=p=>{if(!spinSwitch(p))useValve(p)};
+  {
+    const raftLimit=d.limitCable;
+    d.limitCable=(p,dt)=>d.plugFrom==='staff'?service.limitCable(p,dt):raftLimit(p,dt);
+  }
   const inside=(w,p)=>(w.contains?w.contains(p.x,p.z):Math.abs(p.x-w.x)<=w.w/2&&Math.abs(p.z-w.z)<=w.d/2)&&p.y>=w.h-.001;
   d.waterAt=p=>water.surface>.05&&inside(water,p)?water:inside(runout,p)?runout:inside(wave,p)?wave:inside(reeds.water,p)?reeds.water:null;
   // Let the current carry the player downstream before the reel takes up slack.
@@ -667,6 +798,8 @@ function createGreybox(){
     chuteWave.tick(dt);
     tossBattery(dt);
     d.updateSupply(p,dt);
+    if(service.connected)service.updateSupply(p,dt);
+    staff.switch.reject=Math.max(0,staff.switch.reject-dt);
     // Rafts drift in their lanes; a rider moves with the raft under them.
     const raft=ch.rafts.find(r=>!r.broken&&d.aboard(p,r)),before=raft?.x;
     ch.clock+=dt;ch.place();
@@ -727,7 +860,7 @@ function createGreybox(){
       if(Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55)return ['E · Pick up the battery',cell.battery];
       return [p.y<21.9?'Reed pool · Swim or hop to the battery':'Reed pool · Hop the stones to the battery',cell.battery];
     }
-    if(d.carrying==='plug'){
+    if(d.carrying==='plug'&&d.plugFrom!=='staff'){
       if(Math.hypot(p.x-d.outlet.x,p.z-d.outlet.z)<1.85)return ['E · Plug in the cable',d.outlet];
       if(d.taut)return ['Cable taut · Not that way',d.outlet];
       return [(onRaft?'Raft to raft · Lift outlet on the far bank':'Carry the cable across the flat section')+' · Single jump while carrying',d.outlet];
@@ -741,11 +874,26 @@ function createGreybox(){
       if(Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96)return ['E · Pick up the battery',cell.battery];
       return [cell.battery.z< -64?'Gondola needs a battery · Reed pool to the south':'Gondola needs a battery · Bring it back',cell.battery];
     }
+    // Guest meadow (south of the dividing wall): the slide stairs and, before them, the staff route.
+    if(local< -108&&p.z>-6&&p.y>11.9&&p.y<18){
+      if(d.pumps>=1)return ['Palm Slide stairs open · Up to the slide',staff.stairGate];
+      return staff.open?['Slide stairs closed · Staff route up the slope',H.slope]:['Slide stairs closed · Staff Only route via the service nook',staff.nook];
+    }
     if(d.aboard(p,H.grove))return ['Back to the rafts · Return to checkpoint to retry',H.meadow];
     if(local< -98&&p.y>11.9&&p.y<12.5&&p.z< -10){
       if(d.connected)return [p.z< -36?'Lift powered · Ride up':'Lift powered · Cross the chute to the lift',lift];
       if(Math.hypot(p.x-d.reel.x,p.z-d.reel.z)<2.75)return ['E · Take the cable',d.reel];
       return [onRaft||p.z< -27?'Bring the cable from the reel':'Service chute · Take the cable from the reel',d.reel];
+    }
+    if(d.carrying==='plug'&&d.plugFrom==='staff'){
+      if(Math.hypot(p.x-staff.socket.x,p.z-staff.socket.z)<1.85)return ['E · Plug in the short cable',staff.socket];
+      return [(service.taut?'Short cable taut · ':'')+'Plug it into the switch socket',staff.socket];
+    }
+    if(!staff.open&&local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z< -36)){
+      if(Math.hypot(p.x-staff.switch.x,p.z-staff.switch.z)<2.35)return service.connected?['Spin · Switch on the staff gate',staff.switch]:['Switch is dead · Power it from the reel',staff.reel];
+      if(service.connected)return ['Switch powered · Spin it to open the staff gate',staff.switch];
+      if(local< -84&&local> -96&&p.z< -8.5)return Math.hypot(p.x-staff.reel.x,p.z-staff.reel.z)<2.75?['E · Take the short cable',staff.reel]:['Service nook · Take the short cable',staff.reel];
+      return ['Staff Only · Power the gate from the service nook',staff.nook];
     }
     if(local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z< -36))return ['Palm River trail · Follow the hillside',p.z>-3?H.slope:H.meadow];
     if(local< -50&&p.y>11.9){

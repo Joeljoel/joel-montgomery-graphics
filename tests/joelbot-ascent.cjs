@@ -44,12 +44,22 @@ assert(top+1.12<=H.underSlide.base+.01&&p.y===8,'under-slide ceiling '+top);
 // 2. Route by keys: west mouth, under the flume and the slide, up the switchback slope.
 at(-44,8,1);let n=0,low=99;head(-1,0);press('KeyW');
 until(()=>{n++;low=Math.min(low,p.y);return p.x-O< -103.6},3000);keys.clear();ticks(20);
+// v0.46: the staff gate is closed, so the slope is blocked until the service nook's switch is used.
+{
+  const S=g.staff;assert(!S.open&&!S.gate.broken);
+  head(0,-1);press('KeyW');ticks(240);keys.clear();ticks(20);assert(p.z>-6.1,'gate blocks the slope '+p.z);
+  assert.match(g.objective(p)[0],/Staff Only/);
+  // The walked nook puzzle (take the short cable, plug in, use the switch) is in tests/staff.cjs.
+  // Opening by state here keeps this flow's later timing unchanged: its scripted reed-pool hops
+  // are timed against the pond guards, and the extra walk shifts that timing into a guard hit.
+  S.open=true;S.gate.broken=true;
+}
 goTo(-104,-24);assert(g.aboard(p,H.near)&&low>=8,'meadow '+JSON.stringify(p));ticks(5);
 assert.equal(g.parkSave.stop,'meadow');assert.match(g.objective(p)[0],/Service chute · Take the cable/);
 log.push('trail by keys: mouth to slope foot '+(n/120).toFixed(1)+' s, ceiling under the slide holds a double jump ('+(H.underSlide.base-top-1.12).toFixed(2)+' spare)');
 // A slip off the switchback's inner side lands in the gully at trail height, not a reset.
 at(-104,12,-17.5);ticks(5);assert(Math.abs(p.y-12)<.05,'slope top '+p.y);steer(-92,-17.5,()=>p.vy===0&&p.y===8&&!airborne,600);
-assert(g.aboard(p,H.gully)&&p.x-O> -100,'slip lands in the gully');steer(-90,1,()=>g.aboard(p,H.trail),900);
+assert(g.aboard(p,H.gully)&&p.x-O> -100,'slip lands in the gully');goTo(-98.5,-4);steer(-90,1,()=>g.aboard(p,H.trail),900);
 log.push('a slip off the slope lands in the gully and walks back to the trail');
 // 3. Forgiving patrol on the meadow wing: a hit costs one heart and leaves you there.
 goTo(-104,0);goTo(-104,-24);assert(!e.dead&&e.y===12);
@@ -107,17 +117,17 @@ at(-104.6,10.6,-31.5);until(()=>g.washing,60);assert(g.washing&&!g.washing.kick)
 assert(g.aboard(p,H.near)&&healthy(),'swim wash');
 log.push('outlet: walking, sliding, diving and a full chain off a raft all stop at the housing face (clearance '+(H.housing.h-H.housing.thickness-C.top).toFixed(2)+' over the rafts), and a swimmer washes back');
 // 6. Take the cable from the reel. Its length holds Joelbot back gently: no snap, no wander.
-goTo(-121,-14.6,.5);assert.match(g.objective(p)[0],/E · Take the cable/);tap('KeyE');ticks(5);
+goTo(g.reel.x-O,g.reel.z+1.2,.5);assert.match(g.objective(p)[0],/E · Take the cable/);tap('KeyE');ticks(5);
 assert(g.carrying==='plug'&&g.rope.length===41);
-steer(-75,1,()=>g.taut&&p.x-O> -96,2400);
+steer(-75,1,()=>g.taut,2400);
 let far=0;press('KeyW');for(let i=0;i<240;i++){head(O-75-p.x,1-p.z);ticks(1);far=Math.max(far,Math.hypot(p.x-g.reel.x,p.z-g.reel.z,p.y+.8-12.82))}keys.clear();ticks(10);
 assert(far<=g.cableLength+.05&&g.carrying==='plug','cable length '+far);assert.match(g.objective(p)[0],/Cable taut/);
 log.push('cable: taken from the reel, held to its '+g.cableLength+' length on the trail ('+far.toFixed(2)+')');
 // E away from the outlet lets go: the cable reels home. A recover does the same.
 tap('KeyE');ticks(5);assert(g.carrying===null&&g.rope.length===0);
-goTo(-104,0);goTo(-104,-20);goTo(-121,-14.6,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
+goTo(-104,0);goTo(-104,-20);goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
 pauseGame();document.querySelector('#recover').onclick();ticks(30);assert(g.carrying===null&&g.rope.length===0&&!g.connected);
-goTo(-121,-14.6,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
+goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
 // The rollers are raft-only. Walking off the near bank onto them, dropping onto a raft
 // still climbing, stepping in from the far bank and hopping the railing all kick
 // Joelbot back to the near bank at the crossing, cable in hand, no damage.
@@ -136,14 +146,14 @@ press('Space');ticks(30);release('Space');until(()=>!airborne,300);ticks(20);ass
 tap('Space');ticks(14);tap('Space');until(()=>!airborne,300);ticks(20);assert(p.z> -26.9&&!g.washing&&p.y===12&&g.carrying==='plug','railing stops a carried jump plus air Space');
 keys.clear();tap('KeyE');ticks(5);assert(g.carrying===null,'cable reeled home');
 goTo(F.x0+4.4,-25.4,.3);head(0,-1);press('KeyW');ticks(20);tap('Space');ticks(14);tap('Space');const rollerTime=kicked('empty-handed double jump over the railing',null);
-goTo(-121,-14.6,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
+goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
 {const r=C.rafts.find(q=>q.lane===C.lanes[0]);until(()=>Math.abs(r.x-O-F.x0-3)<.05,4000);at(r.x-O,13.2,r.z)}kicked('climbing raft');
 keys.clear();tap('KeyE');ticks(5);at(F.x0+3,12,-37.4);head(0,1);press('KeyW');ticks(30);tap('Space');ticks(14);tap('Space');kicked('from the far bank (empty-handed)',null);
-goTo(-112,-24,.5);goTo(-121,-14.6,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
+goTo(-112,-24,.5);goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
 log.push('rollers: with the cable (one ground jump) the 1.0 bank railing stops a walk, a jump and a jump plus air Space; an empty-handed double jump over it, dropping onto a climbing raft with the cable and coming in empty-handed from the far bank all kick back to the near bank at the crossing in '+rollerTime.toFixed(2)+' s, cable kept when carried, no damage');
 // The carrying chain can't jump the whole chute in one go.
 at(-112,12,-26.6);g.carrying='plug';tap('KeyE');ticks(3);
-goTo(-121,-14.6,.5);tap('KeyE');ticks(5);goTo(-112,-26.4,.4);head(0,-1);press('KeyW');ticks(4);chain(['KeyW']);
+goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);goTo(-112,-26.4,.4);head(0,-1);press('KeyW');ticks(4);chain(['KeyW']);
 assert(!g.aboard(p,H.far),'one chain carried the cable over the whole chute');until(()=>!g.washing,600);ticks(30);
 // 7. Raft to raft with the cable: wait for each lane's raft to line up, then hop.
 const inside=r=>{const x=r.x-O;return !r.broken&&x>FL.x0+1.6&&x<FL.x1-2.5};
@@ -172,7 +182,7 @@ function hop(i){
 let tries=0,crossTime=0;
 for(;;tries++){
   assert(tries<6,'no crossing in 6 tries');
-  if(g.carrying!=='plug'){goTo(-121,-14.6,.5);tap('KeyE');ticks(5)}
+  if(g.carrying!=='plug'){goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5)}
   goTo(-112,-26.3,.4);const t0=n=0;const tk=ticks;ticks=m=>{n+=m;tk(m)};
   const ok=hop(0)&&hop(1)&&hop(2)&&hop(3);ticks=tk;
   if(ok){crossTime=n/120;break}

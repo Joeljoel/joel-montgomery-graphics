@@ -35,7 +35,7 @@ function chain(keysDown){
 function goTo(x,z,tol=.5,max=2400){press('KeyW');until(()=>{const dx=O+x-p.x,dz=z-p.z;head(dx,dz);return Math.hypot(dx,dz)<tol},max);keys.clear();ticks(20)}
 change('greybox');assert(demo===g);
 const H=g.hillside,C=H.chute,R=H.reeds,hp=health;
-at(-121,12,-14.6);tap('KeyE');ticks(5);
+at(g.reel.x-O,12,g.reel.z+1.2);tap('KeyE');ticks(5);
 assert(g.carrying==='plug');
 const slack=g.cableLength-Math.hypot(g.reel.x-g.outlet.x,g.reel.z-g.outlet.z);
 assert(slack>.3&&slack<1);
