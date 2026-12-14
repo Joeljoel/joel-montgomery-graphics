@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.22.0-dev';
+const buildVersion='0.25.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -636,6 +636,7 @@ function resize(){
   view?.resize(width,height);
 }
 function press(key){
+  if(demo?.transit?.finale)return;
   if(!health){if(key==='Space')reset(checkpoint);return}
   if(dazed&&flight==='hurt'&&key==='Space'){saveJump=true;return}
   if(keys.has(key)||((dazed||hero)&&['KeyF','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(key)))return;
@@ -1004,6 +1005,28 @@ function rideRail(p,inputZ,dt){
 }
 function step(dt){
   if(!health)return;
+  const express=demo?.transit?.finale;
+  if(demo?.land&&demo.conduit(player,dt)){
+    const p=player;
+    resetMoves();finishTwist();airborne=false;flight='ordinary';
+    p.vx=p.vy=p.vz=jumpBuffer=slide=skim=0;
+    if(express){
+      cx=p.x;cy=p.y+.85;cz=p.z;
+      if(!demo.transit||demo.transit.arrived){
+        angle=targetAngle=Math.PI;pitch=targetPitch=.28;p.face=0;
+      }
+      if(!demo.transit){launch(5.8,'jet');hitPulse=.48}
+    }else if(demo.transit?.arrived){
+      const spilling=demo.transit.spill;
+      cx=p.x;cy=p.y+.85;cz=p.z;angle=targetAngle=spilling?Math.PI:0;
+      pitch=targetPitch=spilling?.52:.13;
+    }else if(!demo.transit){
+      // Clear the lip and let normal pool entry take over.
+      p.vz=5;airborne=true;targetPitch=.18;
+      if(!demo.liftLock())targetAngle=Math.PI*1.74;
+    }
+    return;
+  }
   protection=Math.max(0,protection-dt);
   updateAttack(dt);
   if(saveJump&&!dazed){
@@ -1398,7 +1421,7 @@ function approachingWall(){
 function render(elapsed){
   view.draw({
     rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
-    transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
+    transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     flight,moveAge,grip,vault,airborne,plunge,impact,protection,landingForce,landingAge,

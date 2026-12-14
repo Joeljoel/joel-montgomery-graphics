@@ -3,7 +3,7 @@ import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,contact,lagoon} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.10.0';
-import {park} from './park.js?v=0.10.0';
+import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
   const g=new T.Group(),c=heart?0xff2452:0xffb009;
@@ -179,8 +179,8 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {landView} from './world.js?v=0.22.0-dev';
-import {slideParkView} from './demo.js?v=0.22.0-dev';
+import {landView} from './world.js?v=0.25.0-dev';
+import {slideParkView} from './demo.js?v=0.25.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
@@ -320,13 +320,18 @@ export function createView(game){
     const shot=game.demo?.basinShot;
     // The button and pool are a hundred metres apart. Fade across the cut
     // instead of flying the camera through the buildings between them.
-    if(game.demo?.wheelShot){
+    if(game.demo?.transit){
+      const t=game.demo.transit.age;
+      const fade=game.demo.transit.finale?Math.min((t-.97)/.25,(1.63-t)/.25):Math.min(t/.26,(.7-t)/.3);
+      basinFade.style.opacity=String(smooth(fade));
+    }else if(game.demo?.wheelShot){
       const left=game.demo.wheelShot,age=3.4-left,t=smooth(age/3);
       const edge=Math.min(age,left);
       basinFade.style.opacity=String(smooth(1-Math.abs(edge-.19)/.19));
       if(edge>=.19){
-        camera.position.set(-85+6*t,17+3*t,-38);
-        camera.lookAt(-78.5,21+2*t,-62);
+        const {x,y,z,r}=game.demo.sun;
+        camera.position.set(x-6+6*t,y-1+2*t,z+2.43*r);
+        camera.lookAt(x,y,z-1.5);
       }
     }else if(shot>0){
       const age=4.45-shot,t=smooth(age/3.9),edge=Math.min(age,shot);

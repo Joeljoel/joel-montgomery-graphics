@@ -3,7 +3,7 @@ const canvas={clientWidth:1000,clientHeight:700,getContext:()=>({setTransform(){
 const saves=new Map();
 const localStorage={getItem:k=>saves.get(k),setItem:(k,v)=>saves.set(k,v)};
 const sandbox={localStorage,assert,console,document:{createElement:()=>canvas,querySelector:s=>s==='canvas'?canvas:{style:{},setAttribute(){}},querySelectorAll:()=>[],addEventListener(){}},URLSearchParams,location:{search:''},devicePixelRatio:1,addEventListener(){},requestAnimationFrame(){},onkeydown:null,onkeyup:null,onblur:null};
-for(const roofRoute of [true,false]){
+for(const [roofRoute,plazaRoute] of [[true,false],[false,true],[false,false]]){
 saves.clear();
 vm.runInNewContext(['progress','slide-park','arrival','lands','game'].map(f=>fs.readFileSync('joelbot/'+f+'.js','utf8')).join('\n')+`
 function play(){
@@ -175,10 +175,28 @@ jump(-105,-84);jump(-109,-89);slam();
 assert(d.pressure&&d.wheelShot&&!d.combined);
 tap('Space');assert(!d.wheelShot&&!airborne);
 walk('x',-117);walk('z',-51);walk('x',-96);
-walk('x',-78.5);walk('z',-60.6);assert(!d.combined);
-until(()=>d.boarded&&p.y>=22.6);assert(!d.combined);
-walk('x',-63);assert(d.combined&&d.aboard(p,d.sun.exit));
-walk('z',-76);reloadAt('Upper boardwalk');
+// The staff bridge returns to the hub. Gate 3 has its own approach.
+walk('x',-62.5);walk('z',-14);ticks(200);walk('x',-80);walk('z',5);jump(-80,12);walk('z',58);
+walk('x',-56);walk('z',70);
+walk('x',-32);walk('z',80);walk('x',d.sun.x);assert.equal(p.y,d.sun.floor);
+walk('z',d.sun.z);assert(!d.combined);
+until(()=>d.boarded&&d.sun.aligned(d.boarded));walk('x',d.sun.exit.x);
+assert(d.combined&&d.aboard(p,d.sun.exit));
+walk('z',55);assert(d.aboard(p,d.entry.overlook));
+const hp=health;
+press('KeyW');until(()=>flight==='float'||flight==='submerged');keys.clear();
+until(()=>flight==='float');assert.equal(d.waterAt(p),d.entry.canopyPool);assert.equal(health,hp);
+walk('z',45);press('KeyW');press('Space');until(()=>p.z<42);keys.clear();until(()=>!airborne);ticks(36);
+assert(d.aboard(p,d.entry.courtDecks[0])&&d.court,JSON.stringify(p));
+walk('z',40);walk('x',0);walk('z',46);walk('x',-15);
+assert(d.aboard(p,d.entry.ledge));
+walk('x',-32);assert.equal(p.y,0);walk('z',70);walk('x',-56);
+assert.equal(health,hp);assert.match(d.objective(p)[0],/Gate 4/);
+reloadAt('Basin Plaza');
+// From the plaza use Gate 4, then the existing Skywalk circuit.
+walk('z',90);walk('x',-35);walk('z',108);walk('x',-4);assert.equal(p.y,6);
+press('KeyD');until(()=>d.transit);keys.clear();until(()=>!d.transit);
+assert(d.aboard(p,d.sun.terrace));reloadAt('Upper boardwalk');
 const sky=d.sky;
 assert(d.steps[1].broken);
 walk('x',-84);walk('z',-73);until(()=>p.y>=50);walk('x',-93);reloadAt('Skywalk');
@@ -202,13 +220,25 @@ walk('z',-96);walk('x',-80);walk('z',-76);until(()=>!airborne);ticks(45);
 assert(d.aboard(p,d.sun.terrace));reloadAt('Upper boardwalk');
 walk('z',-76);walk('x',-87);walk('z',-81);until(()=>!airborne);assert(d.aboard(p,d.steps[0]));
 spin();assert(d.ferryFlow&&!d.ready());until(()=>d.steps[1].x< -82.9);jump(-82,-85,2.6);
-until(()=>p.x> -78);jump(-72,-86);assert(d.aboard(p,d.steps[2]));reloadAt('Aqueduct');
-spin();until(()=>d.ready());jump(-66,-85);assert(d.aboard(p,d.steps[3]));until(()=>p.z< -86.8);jump(-64.5,-92);assert(d.aboard(p,d.exitLane.retry),JSON.stringify(p));
+// Arrival time varies with the wheel. Wait on the ferry itself, even if Joelbot landed left of centre.
+assert(d.aboard(p,d.steps[1]));until(()=>d.steps[1].x> -77);assert(d.aboard(p,d.steps[1]));
+jump(-72,-86);assert(d.aboard(p,d.steps[2]));reloadAt('Aqueduct');
+spin();until(()=>d.ready());jump(-66,-85);assert(d.aboard(p,d.steps[3]));until(()=>d.steps[3].z< -87.3);assert(d.aboard(p,d.steps[3]));jump(-64.5,-92);assert(d.aboard(p,d.exitLane.retry),JSON.stringify(p));
+if(plazaRoute){
+ walk('z',-98);walk('x',-80);tap('KeyF');until(()=>d.transit?.spill);
+ until(()=>flight==='float');ticks(100);assert(d.waterAt(p)===d.entry.wave);
+ assert(!reloadAt('Basin Plaza').liftLock());
+ angle=targetAngle=0;walk('x',-86);press('KeyD');press('Space');until(()=>p.x>-81);keys.clear();
+ until(()=>!airborne);ticks(45);walk('x',d.finale.x);walk('z',d.finale.z);
+ assert(d.aboard(p,d.finale));tap('KeyF');until(()=>d.transit?.finale);
+ until(()=>!d.transit);until(()=>!airborne);assert(d.aboard(p,d.lift));
+}else{
 walk('z',-92);walk('x',-64.6);
 press('KeyD');press('Space');until(()=>grip);assert(grip.b===d.exitLane.kickWall);
 keys.clear();press('KeyA');press('Space');until(()=>p.x< -67);
 keys.clear();until(()=>!airborne);ticks(35);assert(d.aboard(p),JSON.stringify(p));
 spin();until(()=>p.y>51.9);until(()=>!airborne);assert(d.aboard(p));
+}
 press('Space');press('KeyW');until(()=>p.z> -89.4);keys.clear();until(()=>d.ride);
 reloadAt('Summit');
 let left=false,right=false;
@@ -268,5 +298,5 @@ privatePark.reset(blocked,true);assert.equal(blocked.z,4);
 console.log('Full park, bends, canyon and return passed');
 }
 play();
-`,{...sandbox,roofRoute});
+`,{...sandbox,localStorage:{...localStorage},roofRoute,plazaRoute});
 }

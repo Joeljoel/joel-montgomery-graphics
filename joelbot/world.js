@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
-import {flume,rocker,supplyView} from './demo.js?v=0.22.0-dev';
+import {flume,rocker,supplyView} from './demo.js?v=0.25.0-dev';
 
 const navy=0x103866,blue=0x117ddb,mint=0x10d8bf,cream=0xfff3d8,amber=0xffbd22,
   tomato=0xff5625,clay=0xc65931,red=0x9e3222,wood=0x632e22,iron=0x292f46;
@@ -232,12 +232,12 @@ function canyon(root){
 }
 
 function ferris(root,d){
-  const {x,y,z,r,boarding,queue,exit}=d.sun;
+  const {x,y,z,r,floor,low,rise,run,boarding,queue,exit,apron,service,terrace}=d.sun;
   const stand=group(root),rim=group(root,x,y,z-3.02);
   const lamps=[];
   // The open wheel turns behind the platforms. All supports are stationary.
   for(const side of [-1,1]){
-    tube(stand,navy,[[x+side*7,12,z-3.1],[x,y,z-3.1]],.29);
+    tube(stand,navy,[[x+side*7,floor,z-3.1],[x,y,z-3.1]],.29);
     ring(rim,side===1?tomato:amber,0,0,side*.17,r,.155);
     ring(rim,cream,0,0,side*.17,r-.67,.068);
   }
@@ -257,27 +257,28 @@ function ferris(root,d){
   ring(rim,amber,0,0,.45,1.97,.18);
   label(stand,'SUN WHEEL',x,y,z-2.33,4.65,1.24);
   // A painted circular forecourt around the shallow boarding slope.
-  rod(stand,0x36bdd0,x,12.02,-56,7.45,.04);
-  for(const radius of [5.4,6.95,7.36])ring(stand,cream,x,12.045,-56,radius,.055).rotation.x=Math.PI/2;
+  const centre=z+4.6;
+  rod(stand,0x36bdd0,x,floor+.02,centre,7.45,.04);
+  for(const radius of [5.4,6.95,7.36])ring(stand,cream,x,floor+.045,centre,radius,.055).rotation.x=Math.PI/2;
   for(let j=0;j<24;j++){
     const a=j*Math.PI/12;
-    box(stand,j%2?amber:cream,x+6.16*Math.sin(a),12.054,-56+6.16*Math.cos(a),.45,.035,1.08).rotation.y=a;
+    box(stand,j%2?amber:cream,x+6.16*Math.sin(a),floor+.054,centre+6.16*Math.cos(a),.45,.035,1.08).rotation.y=a;
   }
-  const slope=group(stand,x,12.45,-54.85);
-  slope.rotation.x=Math.atan2(.9,5.1);
-  const pitch=Math.hypot(.9,5.1)/12;
+  const slope=group(stand,x,floor+rise/2,boarding.z+2.9-run/2);
+  slope.rotation.x=Math.atan2(rise,run);
+  const pitch=Math.hypot(rise,run)/12;
   for(let i=0;i<12;i++)box(slope,i%2?amber:cream,0,-.04,(i-5.5)*pitch,boarding.w,.13,pitch);
   bake(slope);
-  box(stand,navy,x,12.45,-57.8,boarding.w,.9,.8);
-  box(stand,navy,x,12.39,z,6,.78,4.8);
-  box(stand,amber,x,12.81,z,6,.08,4.8);
-  for(let i=-3;i<=3;i++)box(stand,cream,x+i*.8,12.852,z,.36,.014,3.6);
+  box(stand,navy,x,floor+rise/2,z+2.8,boarding.w,rise,.8);
+  box(stand,navy,x,floor+.39,z,apron.w,.78,apron.d);
+  box(stand,amber,x,apron.h-.04,z,apron.w,.08,apron.d);
+  for(let i=-3;i<=3;i++)box(stand,cream,x+i*.8,apron.h+.002,z,.36,.014,3.6);
   for(const b of queue){
-    for(let i=-2;i<=2;i++)rod(stand,navy,b.x,12.78,b.z+i*1.32,.108,1.52);
-    for(const height of [13.1,13.5])box(stand,cream,b.x,height,b.z,.24,.12,b.d);
-    lamps.push(ball(root,amber,b.x,13.6,b.z+2.64,.21));
+    for(let i=-2;i<=2;i++)rod(stand,navy,b.x,b.h-.77,b.z+i*1.32,.108,1.52);
+    for(const height of [b.h-.45,b.h-.05])box(stand,cream,b.x,height,b.z,.24,.12,b.d);
+    lamps.push(ball(root,amber,b.x,b.h+.05,b.z+2.64,.21));
   }
-  label(stand,'BOARD HERE',x,12.94,-57.8,4,.74).rotation.x=-Math.PI/2;
+  label(stand,'BOARD HERE',x,low+.04,z+2.8,4,.74).rotation.x=-Math.PI/2;
   // Frame the raised timber boardwalk with a row of shaded service bays.
   for(let i=0;i<8;i++){
     const bx=-97.5+5*i;
@@ -286,11 +287,18 @@ function ferris(root,d){
     box(stand,cream,bx,21,-63.94,4.7,.65,.16);
     box(stand,i%2?mint:amber,bx,20.6,-63.91,4.7,.19,.18);
   }
-  label(stand,'BOARDWALK',exit.x,exit.h-1,-55.96,5.16,1.04);
+  label(stand,'CANOPY ↑',exit.x,exit.h-1,exit.z+exit.d/2+.04,5.16,1.04);
   for(let i=0;i<3;i++)for(const side of [-1,1]){
-    box(stand,navy,exit.x+side*.43,exit.h+.04,-60-1.34*i,1.21,.04,.29).rotation.y=-side*.56;
+    box(stand,navy,exit.x+side*.43,exit.h+.04,exit.z-1.34*i,1.21,.04,.29).rotation.y=-side*.56;
   }
-  for(const zz of [-62.8,-58.4])lamps.push(ball(root,amber,-65.6,exit.h+.06,zz,.21));
+  for(const dz of [-2.2,2.2])lamps.push(ball(root,amber,exit.x-exit.w/2,exit.h+.06,z+dz,.21));
+  // Only the temporary lift remains at the old station.
+  const face=service.z-service.d/2+.25;
+  for(const side of [-1,1])rod(stand,navy,service.x+side*3.15,17.3,face,.18,10.6);
+  box(stand,navy,service.x,18.5,face,8.6,3.4,.26);
+  label(stand,'SKYWALK',service.x,19.14,face+.16,7.4,1.58);
+  label(stand,'SERVICE LIFT',service.x,17.75,face+.16,7.4,1.12);
+  const ready=ball(root,tomato,service.x,terrace.h-1.38,face,.46);
   bake(rim);bake(stand);
   const contacts=d.contacts.map((b,i)=>{
     const pad=box(root,amber,b.x,b.h+.025,b.z,b.w-.42,.06,b.d-.42);
@@ -299,8 +307,9 @@ function ferris(root,d){
   });
   return t=>{
     const live=d.fuse&&d.pressure;
+    ready.material=paint(live&&d.court?mint:tomato);
     lamps.forEach((m,i)=>{
-      const aligned=d.cars.some(b=>i<2?b.h<13.08:d.sun.aligned(b));
+      const aligned=d.cars.some(b=>i<2?b.h<low+.18:d.sun.aligned(b));
       m.material=paint(!live?tomato:aligned?mint:amber);
     });
     rim.rotation.z=d.angle;
@@ -329,7 +338,7 @@ export function landView(scene,d,p,blocksCamera,water){
     if(b.arrival||b.riverPart)return null;
     if(b===d.wing.bank)return group(root);
     const g=group(root,b.x,b.h,b.z),pad=b.radius,raft=d.floats.includes(b)||d.steps.includes(b);
-    const elevator=b===d.lift||b===d.lower||b.car!==undefined;
+    const elevator=b===d.finale||b===d.lift||b===d.lower||b===d.sun.service||b.car!==undefined;
     if(pad){
       rod(g,navy,0,-.35,0,1.35,.28);
       rod(g,amber,0,-.24,0,1.28,.13);
@@ -434,7 +443,7 @@ export function landView(scene,d,p,blocksCamera,water){
   const stream=group(root,-94,7.13,-36);
   for(let i=-3;i<=3;i++)tube(stream,i%2?0x37dcf9:0x91ffff,[[0,0,i*.34],[.65,-.08,i*.34],[1.32,-1,i*.36]],.205);
   bake(stream);
-  // The two lower terraces have shutters. Sun Wheel has an open landing.
+  // The two lower terraces have shutters.
   const barriers=[['power',-18,7],['water',-48,12]].map(([key,z,y])=>{
     const gate=group(root,-80,y,z-.1);
     for(let i=-19;i<=19;i++)box(gate,i%2?amber:cream,i,2,0,.29,4,.34);
@@ -458,6 +467,7 @@ export function landView(scene,d,p,blocksCamera,water){
     moving.forEach((m,i)=>{
       const b=d.platforms[i];
       m?.position.set(b.x,b.h,b.z);
+      if(b===d.sun.service||b===d.finale)m.position.y+=.05;
       if(d.steps.includes(b))m.visible=!b.broken;
       if(b.car!==undefined){
         // Stowed platforms cannot form a staircase before both repairs.
@@ -1226,7 +1236,7 @@ function filterView(root,d){
   label(g,'FILTER WORKS',-99.84,18,-56,8,1.64).rotation.y=Math.PI/2;
   for(const z of [-60.1,-51.9])box(g,navy,-100.18,18,z,.38,2.25,.32);
   box(g,blue,-100.27,18.98,-56,.73,.29,8.8);
-  label(g,'SUN WHEEL  ➜',-100.36,17.4,-56,7.8,1.45).rotation.y=-Math.PI/2;
+  label(g,'STAFF EXIT ➜',-100.36,17.4,-56,7.8,1.45).rotation.y=-Math.PI/2;
   label(g,'RIDE  ➜',-110,12.04,-63,4,1.3).rotation.x=-Math.PI/2;
   for(const x of [-138,-134,-130,-126,-122,-118,-114,-110,-106,-102]){
     box(g,navy,x,21,-94.92,.26,18,.26);
@@ -1409,6 +1419,16 @@ function skywalkView(root,d){
 
 function aqueductView(root,d){
   const fixed=group(root);
+  const outlet=d.spillSwitch;
+  const pad=group(root,outlet.x,outlet.y,outlet.z);
+  rod(pad,navy,0,.04,0,2,.08);
+  ring(pad,mint,0,.13,0,1.65,.11).rotation.x=Math.PI/2;
+  label(pad,'SPIN · PLAZA',0,.15,0,3,.86).rotation.x=-Math.PI/2;
+  for(const side of [-1,1]){
+    rod(pad,side<0?blue:amber,0,1.7,side*2,.12,3.4);
+    label(pad,'PLAZA SPILLWAY',side*.02,3.7,0,5,1).rotation.y=side*Math.PI/2;
+  }
+  bake(pad);
   const routes=[
     [[-88.65,19.7,-81],[-88.65,18.9,-84],[-87,18.88,-88.6],[-80,18.88,-88.6],[-80,18.7,-86]],
     [[-73.7,20.7,-86],[-73.7,19,-89.45],[-70,18.9,-89.45],[-66,18.9,-89.45],[-66,18.7,-87]]
@@ -1441,18 +1461,74 @@ function aqueductView(root,d){
     };
   });
   bake(fixed);bake(sign);
-  return ()=>branches.forEach(update=>update());
+  return ()=>{pad.visible=d.ready()&&d.pierOpen;branches.forEach(update=>update())};
 }
 
 // South approach greybox. All park geometry is procedural.
 function hillsideView(root,d,water){
   const e=d.entry,g=group(root),stone=0xd6a271,sand=0xf9d799,jade=0x008779;
-  const pools=[e.dive,e.wave].map(b=>water(root,b));
-  pools.push(water(root,e.canopyPool,null,true));
+  const pools=[e.dive,e.wave,e.canopyPool].map(b=>water(root,b));
+  // The same sign reads from the entrance and from the spillway pool.
+  const pad=d.finale;
+  const tower=group(g,pad.x,0,pad.z-3.7);
+  for(const side of [-1,1]){
+    rod(tower,navy,side*3.6,4,0,.24,8);
+    for(let i=0;i<5;i++)rod(tower,i%2?cream:amber,side*3.6,1.4+i,0,.27,.5);
+  }
+  box(tower,navy,0,6.6,0,8.3,3.3,.45);
+  label(tower,'FINALE LIFT',0,7.28,.25,7.7,1.42);
+  label(tower,'FINALE LIFT',0,7.28,-.25,7.7,1.42).rotation.y=Math.PI;
+  const poolSign=group(tower,-3.6,3.8,1.95);
+  poolSign.rotation.y=-Math.PI/2;
+  box(poolSign,navy,0,0,0,4.4,1.72,.23);
+  label(poolSign,'SPIN HERE',0,0,.14,4.18,1.4);
+  const beacon=ball(root,amber,pad.x,8.65,pad.z-3.7,.58);
+  let previous=null,status;
+  const halo=ring(root,amber,pad.x,.14,pad.z,2.27,.12);
+  halo.rotation.x=Math.PI/2;
+  for(let j=0;j<3;j++)for(const side of [-1,1])
+    box(g,navy,pad.x-5.5+j*.82,.04,pad.z+side*.32,.94,.07,.23).rotation.y=side*.7;
   const shutters=[],lamps=[];
+  const lock=label(root,'NEEDS CANOPY',-51.18,3.2,90,7,1.48,'#992823');
+  lock.rotation.y=-Math.PI/2;
   for(const b of e.blocks){
     const {x,z,w,d:depth,h,base,kind}=b;
     if(kind==='gate'||kind==='shutter'||kind==='flap')continue;
+    if(kind==='spillway'){
+      const angle=Math.atan(.5),len=Math.hypot(depth,depth*.5);
+      for(let j=0;j<12;j++){
+        const top=b.topAt(x,z-5.5+j);
+        box(g,stone,x,top/2-.24,z-5.5+j,w,top,1);
+      }
+      box(g,0x31ceef,x,h-3-.12,z,w,.28,len).rotation.x=angle;
+      for(const side of [-1,1])box(g,cream,x+side*2.4,h-3+.14,z,.28,.52,len).rotation.x=angle;
+      continue;
+    }
+    if(kind==='returnSpan'){
+      const high=b.topAt(x-w/2),low=b.topAt(x+w/2);
+      const len=Math.hypot(b.run,high-low),theta=Math.atan2(high-low,b.run);
+      box(g,wood,x,(low+high)/2-.19,z,len,.38,depth).rotation.z=-theta;
+      for(const side of [-1,1]){
+        const px=x+side*(w/2-.25);
+        box(g,wood,px,b.topAt(px)-.19,z,.56,.38,depth);
+        box(g,amber,x,(low+high)/2+.04,z+side*2.32,len,.1,.26).rotation.z=-theta;
+        for(const dx of [-4,0,4]){
+          const top=b.topAt(x+dx);
+          rod(g,wood,x+dx,(top+base)/2-.12,z+side*2,.22,top-base);
+        }
+      }
+      continue;
+    }
+    if(kind==='wheelBank'){
+      const len=Math.hypot(b.run,h),angle=Math.atan2(h,b.run);
+      box(g,stone,x,h/2-2,z,len,4,depth).rotation.z=angle;
+      box(g,sand,x,h/2-.09,z,len,.18,depth).rotation.z=angle;
+      for(const side of [-1,1]){
+        box(g,amber,x,h/2+.09,z+side*(depth/2-.24),len,.22,.3).rotation.z=angle;
+        box(g,sand,x+side*(w/2-.25),side>0?h-.1:-.1,z,.55,.2,depth);
+      }
+      continue;
+    }
     if(kind==='ramp'){
       // Long trail ramp onto the relay court: flat top at the west end, then a steady fall east.
       const run=28,rise=h,theta=Math.atan2(rise,run);
@@ -1576,9 +1652,27 @@ function hillsideView(root,d,water){
   for(const [x,y,z] of curve.slice(1,-1)){
     rod(g,navy,x,y/2,z,.4,y-1);rod(g,amber,x,y-2,z,.85,.52);
   }
+  // Gate 4 intake. Keep the blue feed visible around both turns.
+  const pipe=[[-48,1,86],[-31,1,86],[-31,1,104],[-29.5,1,104],[-10.5,7,104],[3,7,104]];
+  tube(g,blue,pipe,.35);
+  for(const [x,y,z] of pipe)ball(g,amber,x,y,z,.46);
+  label(g,'AQUEDUCT →',-30.1,3,90,7,1.5).rotation.y=-Math.PI/2;
+  label(g,'← WATER PORTAL',-35,3,112.92,8,1.5).rotation.y=Math.PI;
+  label(g,'SKYWALK EXPRESS',3.6,11.8,108,8,1.24).rotation.y=-Math.PI/2;
+  for(let i=-9;i<=9;i++)rod(g,i%3?0x31cce8:0xb3faff,2.9,8.46,108+i*.52,.3,5);
+  for(let i=0;i<3;i++)ring(g,i===1?cream:blue,2-i*.6,7.1,108,3.55,.2).rotation.y=Math.PI/2;
+  for(let i=0;i<3;i++)for(const side of [-1,1])
+    box(g,blue,-7+i*2,6.04,108+side*.5,1.6,.05,.3).rotation.y=side*.68;
   // Gate 3 cues, Canopy Court shade and the one-way ledge.
-  sign(-15,0,70,'SUN WHEEL ←',-Math.PI/2);sign(-24,0,36,'BASIN PLAZA ↑',Math.PI);
-  sign(-53.5,22.6,-62.5,'CANOPY ↓ JUMP',-Math.PI/2);sign(-17,7.6,-60.5,'PLAZA ↑ DROP',Math.PI);
+  sign(-28,0,70,'SUN WHEEL →',-Math.PI/2);
+  sign(-32,0,84,'WHEEL ←',Math.PI);
+  sign(d.sun.x+6,d.sun.floor,d.sun.z+11,'BOARD ←',-Math.PI/2);
+  label(g,'CANOPY ↓',e.overlook.x,e.overlook.h-1,51.94,4.4,1.2).rotation.y=Math.PI;
+  label(g,'CANOPY COURT ↓',e.overlook.x,13.4,36.08,9.4,1.9);
+  label(g,'← PLAZA',e.courtDeck.x,e.courtDeck.h+2.1,36.08,6.2,1.45);
+  sign(e.ledge.x,e.ledge.h,49.8,'PLAZA ↓',Math.PI/2);
+  sign(-35,0,46,'PLAZA ←',Math.PI/2);
+  label(g,'PLAZA →',-35.93,2.6,60,4.8,1.18).rotation.y=Math.PI/2;
   {
     const b=e.courtDeck;
     for(const sx of [-1,1])for(const sz of [-1,1])rod(g,cream,b.x+sx*(b.w/2-.5),b.h+2.1,b.z+sz*(b.d/2-.5),.14,4.2);
@@ -1586,6 +1680,7 @@ function hillsideView(root,d,water){
   }
   // Gate 2 trail cues, staff gate and one-way flap.
   sign(-57,0,40,'FILTER WORKS ↑');sign(-57,0,22,'FILTER WORKS →');
+  label(g,'← SKYWALK LIFT',-55,14.5,-55.9,8,1.6);
   sign(-16,0,24,'FILTER WORKS ↑',-Math.PI/2);sign(e.trunk,0,-54.6,'FILTER WORKS ←');
   // The way back is the staff bridge, signed once it opens.
   const exitSign=sign(-67,12,-52.5,'STAFF EXIT ↓',-Math.PI/2);
@@ -1603,7 +1698,17 @@ function hillsideView(root,d,water){
     const guide=d.wing.returned&&!(d.fuse&&d.pressure);
     chevrons.forEach((c,i)=>c.visible=guide&&Math.sin(s.time*5-i*.9)>-.3);
     for(const update of pools)update(s,cam);
-    hub.material=paint(d.ready()?mint:amber);
+    lock.visible=!d.court;
+    const missing=d.liftLock();
+    if(previous!==missing){
+      previous=missing;
+      if(status){root.remove(status);status.material.map.dispose();status.material.dispose();status.geometry.dispose()}
+      status=label(root,missing?'LOCKED · '+missing:'READY · SPIN',pad.x,5.82,pad.z-3.42,7.65,1.21,missing?'#952b25':'#007455');
+      beacon.material=hub.material=halo.material=paint(missing?amber:mint);
+    }
+    poolSign.visible=!missing;
+    halo.position.y=pad.h+.14;
+    beacon.scale.setScalar(missing ? .46 : .65+.1*Math.sin(s.time*6));
     for(const [i,m] of shutters.entries()){
       m.position.y=9*e.open[i];m.visible=e.open[i]<1;
       const state=[d.wing.returned,d.fuse&&d.pressure,d.court,d.ready()][i]?2:e.open[i]>0?1:0;

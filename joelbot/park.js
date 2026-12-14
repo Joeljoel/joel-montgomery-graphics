@@ -162,6 +162,8 @@ function resort(scene){
   const clouds=group(scene),puff=new T.SphereGeometry(1,10,7);
   for(let i=0;i<24;i++){
     const x=Math.sin(i*2.4)*73,z=-53+Math.cos(i*2.4)*104,y=10+Math.sin(i*4)*7;
+    // Keep the low backdrop clear of the relocated Canopy bridges.
+    if(z>32&&x>-28&&x<32)continue;
     if(z< -100&&Math.abs(x)<24)continue;
     if(x>40&&z> -68&&z<25||x< -40)continue;
     for(let j=-2;j<=2;j++)part(clouds,puff,0xffffff,x+j*3,y-.48*j*j,z).scale.set(5,3-.38*j*j,3.8);
