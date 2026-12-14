@@ -272,14 +272,31 @@ export function greyboxView(scene,d,player,waterSurface){
   label(g,'CABLE REEL · E',d.reel.x-O,CH.top+2.4,d.reel.z-1.2,3.4,.7,'#134375');
   label(g,'LIFT OUTLET',d.outlet.x-O,CH.top+2.4,d.outlet.z+1.2,3,.7,'#134375');
   // Round plaza paving: a circle cut by the seam chord, with the two pools as holes.
-  const C=d.round,P=d.heights.plaza,waterMat=new T.MeshPhongMaterial({color:0x2fb7d6,transparent:true,opacity:.72,shininess:80});
+  const C=d.round;
+  // Hub outline by angle round the plaza centre (the circle-plus-bay shape is star-shaped from there).
+  const outline=[];
+  for(let i=0;i<=360;i++){
+    const a=i/360*Math.PI*2,c=Math.cos(a),sn=Math.sin(a);let r=C.r-6;
+    while(r<C.r+12&&d.bay.sdf(C.x+(r+.02)*c,C.z+(r+.02)*sn)<0)r+=.02;
+    outline.push([C.x+r*c,Math.max(C.seam,C.z+r*sn)]);
+  }
+  const P=d.heights.plaza,waterMat=new T.MeshPhongMaterial({color:0x2fb7d6,transparent:true,opacity:.72,shininess:80});
   {
     const shape=new T.Shape();
-    for(let i=0;i<=128;i++){
-      const a=i/128*Math.PI*2,x=C.x+C.r*Math.cos(a),z=Math.max(C.seam,C.z+C.r*Math.sin(a));
-      i?shape.lineTo(x,-z):shape.moveTo(x,-z);
+    // Outline of the hub: the circle, bent outward west by the bay (the shared greybox.js shape), with
+    // the runout pool and its back wall as one notch open to the west.
+    const RO=d.pools.runout,nz0=RO.cz-RO.d/2,nz1=RO.cz+RO.d/2,edgeX=z=>{let x=-40;while(d.bay.sdf(x-.05,z)<0)x-=.05;return x};
+    const notch=[[edgeX(nz1),nz1],[RO.cx+RO.w/2,nz1],[RO.cx+RO.w/2,nz0],[edgeX(nz0),nz0]];
+    let first=true,skipped=false;
+    for(const [x,z] of outline){
+      if(x<C.x-30&&z>=nz0&&z<=nz1){
+        if(!skipped){skipped=true;for(const [nx,nz] of notch)shape.lineTo(nx,-nz)}
+        continue;
+      }
+      first?shape.moveTo(x,-z):shape.lineTo(x,-z);first=false;
     }
     for(const o of Object.values(d.pools)){
+      if(o===RO)continue;
       const h=new T.Path();
       if(o.r)h.absarc(o.cx,-o.cz,o.r,0,Math.PI*2,true);
       else{
@@ -292,20 +309,63 @@ export function greyboxView(scene,d,player,waterSurface){
     paving.rotation.x=-Math.PI/2;
   }
   for(const radius of [12,13])ring(g,blue,C.x,P+.05,C.z,radius,.15).rotation.x=Math.PI/2;
-  ring(g,white,C.x,P+.04,C.z,C.r-1.2,.12).rotation.x=Math.PI/2;
+  // The white inner rim line: the original circle, except across the bay, where it follows the bay
+  // outline 1.2 inside (only over paving, so it skips the pool notch) instead of cutting the aprons.
+  {
+    const span=outline.map(([x,z],i)=>[i/360*Math.PI*2,Math.hypot(x-C.x,z-C.z)>C.r+.01]).filter(e=>e[1]).map(e=>e[0]);
+    const a0=Math.min(...span)-.02,a1=Math.max(...span)+.02,geo=new T.TorusGeometry(C.r-1.2,.12,8,160,Math.PI*2-(a1-a0));
+    geo.rotateZ(a1);part(g,geo,white,C.x,P+.04,C.z).rotation.x=Math.PI/2;
+    const B=d.bay,inner=[];
+    for(let a=a0;a<=a1+1e-9;a+=(a1-a0)/120){
+      let r=C.r-6;const c=Math.cos(a),sn=Math.sin(a);while(B.sdf(C.x+(r+.02)*c,C.z+(r+.02)*sn)<0)r+=.02;
+      const x=C.x+r*c,z=C.z+r*sn,e=.05,gx=B.sdf(x+e,z)-B.sdf(x-e,z),gz=B.sdf(x,z+e)-B.sdf(x,z-e),l=Math.hypot(gx,gz);
+      inner.push([x-gx/l*1.2,z-gz/l*1.2]);
+    }
+    for(let i=0;i<inner.length-1;i++){
+      const [x0,z0]=inner[i],[x1,z1]=inner[i+1],x=(x0+x1)/2,z=(z0+z1)/2;
+      if(!(d.plaza.contains(x+O,z)||d.bayPaving.contains(x+O,z)))continue;
+      box(g,white,x,P+.04,z,.24,.1,Math.hypot(x1-x0,z1-z0)+.05).rotation.y=Math.atan2(x1-x0,z1-z0);
+    }
+  }
   for(let x=-32;x<=32;x+=2)box(g,white,x,8.04,-21.8,1,.08,.4);
   // Berm: grassy ring with the arrival, Palm River and Filter Works openings.
-  for(let i=0;i<90;i++){
-    const a=(i+.5)/90*Math.PI*2,x=C.x+(C.r+2)*Math.cos(a),z=C.z+(C.r+2)*Math.sin(a);
-    if(!d.berm.contains(x+O,z))continue;
-    // Cut a lintel into the berm so the trough and its chase camera pass under it.
-    if(x< -42&&Math.abs(z-d.runout.z)<5){
-      box(g,navy,x,17.5,z,4,5,3.65).rotation.y=-a;
-      box(g,0x009688,x,14.95,z,4.2,.25,3.65).rotation.y=-a;
-      box(g,blue,x,4,z,4,8,3.65).rotation.y=-a;
-      continue;
+  // Each segment sits outside the hub outline along the shape's normal, 4 thick, thinned at the bay's
+  // back so it stays clear of the reserved flume corridor.
+  {
+    const B=d.bay,normal=(x,z)=>{const e=.05,gx=B.sdf(x+e,z)-B.sdf(x-e,z),gz=B.sdf(x,z+e)-B.sdf(x,z-e),l=Math.hypot(gx,gz);return [gx/l,gz/l]};
+    const mids=outline.map(([x,z])=>{
+      const [nx,nz]=normal(x,z);let t=4;if(x+nx*t<B.back)t=Math.max(.5,(x-B.back)/-nx);
+      return [x+nx*t/2,z+nz*t/2,t];
+    });
+    for(let i=0;i<mids.length-1;i++){
+      const [x0,z0,t0]=mids[i],[x1,z1,t1]=mids[i+1],x=(x0+x1)/2,z=(z0+z1)/2,len=Math.hypot(x1-x0,z1-z0);
+      if(len<.01||!d.berm.contains(x+O,z)||B.inWall(x,z))continue;
+      const seg=box(g,i%4<2?0x8fb86a:0x84ad60,x,P+6,z,(t0+t1)/2,12,len+.2);seg.rotation.y=Math.atan2(x1-x0,z1-z0);
     }
-    const seg=box(g,i%2?0x8fb86a:0x84ad60,x,P+6,z,4,12,(C.r+2)*Math.PI*2/90+.15);seg.rotation.y=-a;
+  }
+  // Back wall behind the pool, with three flume mouths in its three lanes: the live teal slide in the
+  // middle (tall opening, teal trim) and two lower, capped, dry stubs either side.
+  {
+    const RO=d.pools.runout,B=d.bay,green=0x84ad60,x0=B.wall-B.depth,x1=B.wall,cx=(x0+x1)/2,w=x1-x0,z0=RO.cz-RO.d/2,z1=RO.cz+RO.d/2;
+    box(g,blue,cx,4,RO.cz,w,8,RO.d);
+    const mouths=B.lanes.map((z,i)=>({z,half:i===1?1.65:1.3,top:i===1?15:11.5,live:i===1}));
+    let z=z0;
+    for(const m of mouths){
+      if(m.z-m.half-z>.01)box(g,navy,cx,14,(z+m.z-m.half)/2,w,12,m.z-m.half-z);
+      box(g,green,cx,(m.top+20)/2,m.z,w,20-m.top,2*m.half);
+      box(g,m.live?0x009688:0xa9b0b5,x1+.05,m.top+.12,m.z,.2,.25,2*m.half+.2);
+      z=m.z+m.half;
+    }
+    if(z1-z>.01)box(g,navy,cx,14,(z+z1)/2,w,12,z1-z);
+    for(const m of mouths){
+      if(m.live)continue;
+      // Capped mouth: a navy gate across the dry stub, and a CLOSED plate above it.
+      box(g,navy,x1-.35,9.75,m.z,.2,2,2*m.half-.1);
+      for(const dz of [-.6,0,.6])box(g,white,x1-.23,9.75,m.z+dz,.05,1.7,.12);
+      label(g,'CLOSED',x1+.08,12.6,m.z,2.2,.55,'#3a4656').rotation.y=Math.PI/2;
+    }
+    // Lane lines on the deep floor in front of the three mouths.
+    for(const lz of [(B.lanes[0]+B.lanes[1])/2,(B.lanes[1]+B.lanes[2])/2])box(g,white,(x1+RO.lip)/2,RO.deep+.03,lz,RO.lip-x1,.04,.18);
   }
   // Open central fountain (low rim you step over).
   const f0=d.fountain;
@@ -314,16 +374,22 @@ export function greyboxView(scene,d,player,waterSurface){
   const splashdown=waterSurface(group(live,-O,0,0),d.runout);
   {
     const o=d.pools.runout,w=d.runout;
-    box(g,palette.runoutFloor,o.cx,w.h-.5,o.cz,o.w,1,o.d);
+    // The floor is drawn straight from greybox.js floorAt (the profile collision and wading use):
+    // a side profile sampled every 0.25 and extruded across the pool's width.
+    const west=o.cx-o.w/2,east=o.cx+o.w/2,F=o.profile,at=u=>o.floorAt(o.lip+u);
+    const shape=new T.Shape();shape.moveTo(west,o.deep-1);
+    for(let x=west;x<east;x+=.25)shape.lineTo(x,o.floorAt(x));
+    shape.lineTo(east,P);shape.lineTo(east,o.deep-1);shape.closePath();
+    const floor=part(g,new T.ExtrudeGeometry(shape,{depth:o.d,bevelEnabled:false,curveSegments:1}),palette.runoutFloor,0,0,o.cz-o.d/2);
+    floor.receiveShadow=true;
+    // Marks: the ramp foot, the shelf edge (where the ramp meets the waist-deep shelf) and the skim end.
+    for(const [u,c] of [[F.basin,white],[F.ramp,0x57b9d0],[F.settle,amber]])box(g,c,o.lip+u,at(u)+.03,o.cz,.3,.05,o.d-.6);
     for(const side of [-1,1]){
       const edge=o.cz+side*o.d/2;
       box(g,white,o.cx,P+.02,edge+side*.25,o.w+.96,.06,.5);
-      box(g,blue,o.cx,w.h+.02,o.cz+side*1.75,o.w,.05,.15);
-      for(let i=0;i<15;i++)box(g,i%3?0x008986:amber,o.cx-o.w/2+1+i*2,P+.06,edge+side*.26,1.7,.04,.25);
+      for(let i=0;i<Math.floor(o.w/2);i++)box(g,i%3?0x008986:amber,west+1+i*2,P+.06,edge+side*.26,1.7,.04,.25);
       box(g,white,o.cx+side*(o.w/2+.25),P+.02,o.cz,.5,.06,o.d);
     }
-    // Finish marks make the glide distance readable from the chase camera.
-    for(let i=-3;i<=3;i++)box(g,white,o.cx+o.w/2-1,w.h+.05,o.cz+i,.3,.05,.62);
   }
   {
     const o=d.pools.wave,w=d.wave;
@@ -415,6 +481,8 @@ export function greyboxView(scene,d,player,waterSurface){
   // The shared ride path is in world coordinates. Keep the static supports
   // local to the greybox, clear of the trail and its underpass.
   const chuteRoot=group(live,-O,0,0),animateSlide=flume(chuteRoot,d.slide);
+  // Inactive flume-end stubs: the same mesh, dry (ready() is false), never animated.
+  for(const stub of d.stubs)flume(group(g,-O,0,0),stub);
   for(const i of [30,55,103,132,155]){
     const p=d.slide.track[i];
     rod(g,navy,p.x-O,(p.y-.39)/2,p.z,.24,p.y-.39);

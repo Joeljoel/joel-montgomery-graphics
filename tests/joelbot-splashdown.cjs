@@ -26,11 +26,67 @@ const original=saves.get('joelbot.splash.v1');
 // Scripted powered stop. ascent.cjs covers the approach, socket, ride and pump.
 g.connected=g.cell.installed=true;g.restoreCable();assert(g.pump(1));
 const w=g.runout,slidePath=g.slide;
-assert(w.w===30&&w.d===10&&slidePath.short&&slidePath.widthScale<1);
+const PO=g.pools.runout;
+// v0.44: shortened lengthwise only. West end -49, lip -46, z 9.5..18.5 and the three mouths are as v0.43;
+// the hub-facing end moved from -19 to -24.5 (30 -> 24.5 long).
+assert(w.w===24.5&&w.d===9&&PO.cx-PO.w/2===-49&&PO.cx+PO.w/2===-24.5&&PO.cz-PO.d/2===9.5&&PO.cz+PO.d/2===18.5&&PO.lip===-46&&slidePath.short&&slidePath.widthScale<1);
+assert(Math.abs(w.x-O-PO.cx)<1e-9&&w.contains(O-24.6,14)&&!w.contains(O-24.4,14)&&!w.contains(O-22,14),'measured bounds');
+for(const x of [-24.2,-22,-20,-19.2])assert(g.plaza.contains(O+x,14)&&!g.waterAt({x:O+x,y:8,z:14})&&g.inPlaza({x:O+x,z:14}),'trimmed end is dry paving '+x);
+// One floor profile: deepest and flat at the lip, then rising monotonically to the paving.
+{
+  assert.equal(w.floorAt(O+PO.lip),4);assert.equal(w.floorAt(O+PO.lip-3),4);
+  let last=4,steepest=0;for(let x=PO.lip;x<=PO.rim;x+=.05){const t=w.floorAt(O+x);assert(t>=last-1e-9&&t-last<.05*.7,'continuous, monotone '+x);steepest=Math.max(steepest,(t-last)/.05);last=t}
+  assert.equal(w.floorAt(O+PO.rim),8);
+  // Side profile (Joel's sketch, bottom panel): deep flat basin for the first third, a distinct steeper
+  // ramp, a near-level waist-deep shelf for most of the last third, then a short eased rise to the rim.
+  const F=PO.profile,u=x=>w.floorAt(O+PO.lip+x),floatY=w.surface-.58,len=PO.w;
+  for(let x=-3;x<=F.basin;x+=.25)assert.equal(u(x),4,'deep basin');
+  assert((F.basin+3)/len>.3,'basin is the first third');
+  assert(steepest>.45&&steepest<.65,'distinct ramp '+steepest);
+  for(let x=F.ramp;x<=F.shelf-.25;x+=.25){assert(Math.abs(u(x)-floatY)<.2,'waist-deep shelf '+x);assert(u(x+.25)-u(x)<.01,'shelf near level '+x)}
+  assert((F.rim-F.ramp)/len>.28&&F.shelf-F.ramp>=5,'shelf about the last third');
+  assert(F.rim-F.shelf<=2.5&&u(F.rim-.05)-u(F.rim-.1)<.01&&u(F.shelf+.05)-u(F.shelf)<.01,'eased rise into the rim');
+  const floor=g.platforms.find(b=>b.kind==='runoutFloor');
+  for(let x=-49;x<=-24.5;x+=.5)assert.equal(floor.topAt(O+x,14),w.floorAt(O+x),'collision follows the shared floor');
+  const end=slidePath.track.at(-1);assert(Math.abs(end.x-O-PO.lip)<.2&&Math.abs(end.y-w.surface-.05)<.001,'slide exit meets the lip');
+}
+const hub=(x,z)=>g.plaza.contains(x,z)||g.bayPaving.contains(x,z);
 for(const sign of [-1,1]){
-  const x=w.x+sign*(w.w/2-.1),z=w.z+sign*(w.d/2-.1);
-  assert(w.contains(x,z)&&!g.plaza.contains(x,z));
-  assert(!w.contains(x+sign*.2,z)&&g.plaza.contains(x+sign*.2,z));
+  const z=PO.cz+sign*(PO.d/2-.1);
+  for(const x of [PO.cx-PO.w/2+.5,PO.cx,PO.cx+PO.w/2-.5]){
+    assert(w.contains(O+x,z)&&!hub(O+x,z));
+    assert(!w.contains(O+x,z+sign*.2)&&hub(O+x,z+sign*.2),'paved edge both sides at '+x);
+    assert(g.inPlaza({x:O+x,z:z+sign*.2}));
+  }
+}
+assert(w.contains(O+PO.rim-.1,PO.cz)&&!w.contains(O+PO.rim+.2,PO.cz)&&g.plaza.contains(O+PO.rim+.2,PO.cz),'east edge meets the plaza');
+{
+  // West end: the pool butts the bay's back wall. v0.43 bay: the rim bends outward west beyond the old
+  // circle (r 48) with dry aprons either side of the unchanged pool, blended into the circle.
+  const x=PO.cx-PO.w/2,B=g.bay,dry=(X,Z)=>hub(O+X,Z)&&!g.berm.contains(O+X,Z)&&!g.waterAt({x:O+X,y:8,z:Z})&&g.inPlaza({x:O+X,z:Z});
+  assert(w.contains(O+x+.1,PO.cz)&&!w.contains(O+x-.2,PO.cz)&&!g.inPlaza({x:O+x-.2,z:PO.cz})&&g.berm.contains(O+x-.2,PO.cz),'back wall');
+  for(const z of [PO.cz-PO.d/2+.1,PO.cz,PO.cz+PO.d/2-.1])assert(g.berm.contains(O+x-B.depth+.1,z)&&g.berm.contains(O+x-.1,z)&&!g.berm.contains(O+x-B.depth-.3,z),'back wall solid, v0.42 depth, tunnel open behind '+z);
+  assert(PO.cz-PO.d/2-B.z0>=5&&B.z1-(PO.cz+PO.d/2)>=7,'generous aprons both sides');
+  for(const X of [B.x0+.4,-49,-46,-42])for(const Z of [B.z0+1.2,7,9.2,18.8,22,B.z1-1])if(X>B.x0+B.corner||Z>B.z0+B.corner&&Z<B.z1-B.corner)assert(dry(X,Z),'dry apron '+[X,Z]);
+  for(const [X,Z] of [[B.x0+.4,6],[B.x0+.4,9.2],[B.x0+.4,18.8],[B.x0+.4,24]])assert(Math.hypot(X,Z-8)>51,'bay bends outward beyond the old circle '+[X,Z]);
+  assert(g.berm.contains(O+B.x0-.4,22)&&g.berm.contains(O+B.x0-.4,7)&&!g.berm.contains(O+B.back-.4,22),'bay wall, thinned at the back for the flume corridor');
+  // Shoulders: the bay's south edge blends into the circle (paved fillet just outside both shapes).
+  {let fillet=0;for(let X=-47;X<=-42;X+=.25)for(let Z=B.z1;Z<B.z1+3;Z+=.25)if(dry(X,Z)&&Math.hypot(X,Z-8)>48)fillet++;assert(fillet>4,'blended south shoulder '+fillet)}
+  // The ring is untouched away from the bay; the west opening still opens onto the Palm path.
+  for(const a of [100,120,135,145,205,215,340,20,60])assert(g.berm.contains(O+50*Math.cos(a*Math.PI/180),8+50*Math.sin(a*Math.PI/180)),'ring intact '+a);
+  assert(!g.berm.contains(O-50,1)&&!g.berm.contains(O-46,1),'west opening clear');
+  assert(!g.plaza.contains(O-44,30)||Math.hypot(-44,22)<48);
+  // Three lanes: teal in the middle, two inactive stubs in the outer lanes, all inside the pool width.
+  assert.equal(g.stubs.length,2);
+  assert(Math.abs(B.lanes[1]-PO.cz)<1e-9&&Math.abs(slidePath.track.at(-1).z-B.lanes[1])<.01,'teal arrives in the middle lane');
+  for(const [i,stub] of g.stubs.entries()){
+    const end=stub.track.at(-1),half=1.96*stub.widthScale+.235*stub.widthScale;
+    assert(stub.stub&&!stub.ready()&&stub.speed===undefined&&stub.skimTime===undefined&&stub!==slidePath,'stub has no ride');
+    assert(Math.abs(end.z-B.lanes[[0,2][i]])<1e-6&&end.x-O>x+.8&&end.x-O<PO.lip-1&&end.y>w.surface+.4,'stub ends over its lane at the wall');
+    assert(Math.abs(end.z-PO.cz)+half<PO.d/2&&Math.abs(end.z-B.lanes[1])-half>1.96*slidePath.widthScale+.235*slidePath.widthScale,'separate lane '+i);
+    assert(stub.track.every(q=>q.x-O>=x-B.depth-.3),'stub starts inside the wall');
+  }
+  assert(!g.platforms.some(b=>b.kind==='slidepad'&&Math.abs(b.x-O-x)<10),'no ride pad at the bay');
 }
 function ridePalm(input){
   g.parkSave.mark('overlook');reset('greybox');
@@ -59,11 +115,10 @@ for(const input of ['KeyA','KeyD',null]){
     assert(p.x>x&&p.vx<=vx+.0001&&p.vx>2.5&&p.vx>vx-.12,'continuous forward motion');
     assert(Math.abs(p.y-y)<.01&&p.y<=y+.0001&&w.contains(p.x,p.z),'smooth immersion');
   }
-  assert(flight==='float'&&Math.abs(p.y-(w.surface-.58))<.001);
-  assert(p.x-start>16&&p.x-start<19&&p.x<w.x+w.w/2-6);
+  assert((flight==='float'||flight==='ordinary')&&Math.abs(p.y-(w.surface-.58))<.02,'settled after the skim '+[flight,p.y]);
+  assert(p.x-start>16&&p.x-start<19&&p.x<w.x+w.w/2-2.5&&p.x-O<PO.lip+20);
   log.push([(steps/120).toFixed(2),(p.x-start).toFixed(2)]);
-  const z=p.z;press('KeyD');ticks(42);keys.clear();assert(p.z>z+.4,'swim steering');
-  tap('ShiftLeft');ticks(3);assert(waterBurst>0,'swim dash');
+  const z=p.z;press('KeyD');ticks(42);keys.clear();assert(p.z>z+.4,'steering after the skim');
 }
 for(const key of ['KeyS','KeyA','KeyD']){
   ridePalm(null);press(key);const start=p.x;
@@ -76,5 +131,133 @@ ridePalm(null);ticks(40);tap('Space');ticks(8);assert(airborne&&!skim,'jump out 
 ridePalm(null);ticks(50);pauseGame();document.querySelector('#recover').onclick();
 assert(!skim&&!g.sliding&&flight==='ordinary'&&g.parkSave.stop==='overlook');
 change('park');assert(demo===lands&&!skim);change('');assert(!demo.active&&!skim);
+// v0.44 skim against the shorter floor: the skim never meets the floor, and it is slow by the time
+// the water is shallow (floor at or above 7, the top of the ramp) and slower again on the shelf.
+{
+  ridePalm(null);let clear=9,atShallow=null,atShelf=null;
+  while(flight==='skim'){
+    const top=w.floorAt(p.x),sp=Math.hypot(p.vx,p.vz);clear=Math.min(clear,p.y-top);
+    if(atShallow===null&&top>=7)atShallow=sp;if(atShelf===null&&p.x-O>=PO.lip+PO.profile.ramp)atShelf=sp;ticks(1);
+  }
+  assert(clear>=-1e-6,'skim touches the floor '+clear);assert(atShallow<8.5&&atShelf<7.5,'fast over the shallows '+[atShallow,atShelf]);
+  log.push(['skim clearance',+clear.toFixed(3),'speed at ramp top',+atShallow.toFixed(2),'at shelf',+atShelf.toFixed(2)]);
+}
+// Real inputs: skim, swim, wade and walk out by held forward only. No jump, dash or placed y.
+ridePalm(null);
+{
+  const tops=[],events=[];let swimStart=null,wadeAt=null,maxDy=0,last=p.y,lastFlight=flight,minClear=9;
+  while(skim>0)ticks(1);
+  until(()=>flight==='float',20);lastFlight=flight;last=p.y;
+  swimStart=p.x-O;press('KeyW');
+  for(let i=0;i<120*40&&!(g.aboard(p,g.plaza)&&!g.waterAt(p));i++){
+    ticks(1);
+    const top=w.floorAt(p.x);minClear=Math.min(minClear,p.y-top);
+    maxDy=Math.max(maxDy,Math.abs(p.y-last));last=p.y;
+    if(flight!==lastFlight){events.push([lastFlight,flight,+(p.x-O).toFixed(2)]);lastFlight=flight}
+    if(flight==='ordinary'&&wadeAt===null)wadeAt=p.x-O;
+    assert(!(i>10&&p.vy<-.01&&flight==='ordinary'&&p.y>top+.2),'no drop into the wade');
+  }
+  keys.clear();
+  assert(g.aboard(p,g.plaza)&&!g.waterAt(p)&&flight==='ordinary'&&!airborne,'walked out onto the paving '+JSON.stringify([p,flight]));
+  assert.deepEqual(events.map(e=>e[1]),['ordinary'],JSON.stringify(events));
+  assert(wadeAt-swimStart>=0&&wadeAt-swimStart<1.5,'stands on the shelf just after the skim settles '+[swimStart,wadeAt]);
+  assert(Math.abs(w.floorAt(O+wadeAt)-(w.surface-.58))<.12,'wade starts at float depth');
+  assert(maxDy<.045,'no step walking out '+maxDy);assert(minClear>-.02,'never below the shared floor '+minClear);
+  log.push(['swim then wade', +(wadeAt-swimStart).toFixed(1),+wadeAt.toFixed(1),'max y step',+maxDy.toFixed(3)]);
+}
+// Wade back down the shelf: held back returns to swimming once, with no flicker.
+{
+  at(PO.rim-3,w.floorAt(O+PO.rim-3),14);angle=targetAngle=-Math.PI/2;
+  press('KeyS');const seen=[];let lf=flight;
+  for(let i=0;i<120*12&&p.x-O>PO.lip+3;i++){ticks(1);if(flight!==lf){seen.push([lf,flight]);lf=flight}}
+  keys.clear();assert.deepEqual(seen.map(e=>e[1]),['float'],JSON.stringify(seen));
+}
+// v0.44 reverse: from the reclaimed paving, walk west down the eased rise and shelf (no step), into
+// one swim over the ramp to the deep basin, then back east: wade up the shelf and out onto the paving.
+{
+  stand(-21,8,14);angle=targetAngle=0;press('KeyA');const seen=[];let lf=flight,last=p.y,maxDy=0,minClear=9;
+  for(let i=0;i<120*12&&p.x-O>PO.lip+2;i++){ticks(1);maxDy=Math.max(maxDy,Math.abs(p.y-last));last=p.y;minClear=Math.min(minClear,p.y-w.floorAt(p.x));if(flight!==lf){seen.push([lf,flight,+(p.x-O).toFixed(2)]);lf=flight}}
+  keys.clear();
+  assert.deepEqual(seen.map(e=>e[1]),['float'],JSON.stringify(seen));
+  assert(seen[0][2]<PO.lip+PO.profile.shelf&&seen[0][2]>PO.lip+PO.profile.ramp-1,'re-enters the swim on the shelf '+seen[0][2]);
+  assert(p.x-O<=PO.lip+2&&flight==='float'&&maxDy<.045&&minClear>-.02,'down to the deep basin '+[p.x-O,flight,maxDy,minClear]);
+  press('KeyD');const back=[];lf=flight;last=p.y;maxDy=0;
+  for(let i=0;i<120*14&&!(g.aboard(p,g.plaza)&&!g.waterAt(p));i++){ticks(1);if(flight!==lf){back.push([lf,flight,+(p.x-O).toFixed(2)]);lf=flight}if(flight==='ordinary'){maxDy=Math.max(maxDy,Math.abs(p.y-last))}last=p.y}
+  keys.clear();
+  assert(g.aboard(p,g.plaza)&&!g.waterAt(p)&&p.y===8,'back out onto the paving '+JSON.stringify(p));
+  assert.deepEqual(back.map(e=>e[1]),['ordinary'],JSON.stringify(back));assert(maxDy<.045,'no step '+maxDy);
+  log.push(['reverse: swim from',seen[0][2],'wade from',back[0][2]]);
+}
+// From the waist-deep shelf, one ordinary jump hops onto the side paving (the side lip is 0.6-0.8 high).
+for(const [z,key] of [[PO.cz-2,'KeyW'],[PO.cz+2,'KeyS']]){
+  stand(PO.lip+PO.profile.shelf-1,w.floorAt(O+PO.lip+PO.profile.shelf-1),z);ticks(5);assert(flight==='ordinary'&&!g.aboard(p,g.plaza));
+  angle=targetAngle=0;press(key);until(()=>Math.abs(p.z-z)>1.6,300);tap('Space');until(()=>!airborne&&p.y===8,300);keys.clear();
+  assert(g.inPlaza(p)&&!g.waterAt(p),'shelf hop-out '+JSON.stringify(p));
+}
+log.push('shelf: one jump onto either side');
+// A dive into the shallows cannot sink below the shelf.
+{
+  at(PO.lip+10,7.9,14);ticks(2);until(()=>flight==='float'||flight==='ordinary',600);
+  if(flight==='float'){tap('ControlLeft');let low=99;for(let i=0;i<360;i++){ticks(1);low=Math.min(low,p.y-w.floorAt(p.x))}assert(low>-.02,'dive stays above shelf '+low)}
+}
+function stand(x,y,z){flight='ordinary';skim=0;plunge=null;at(x,y,z)}
+// On foot: along both aprons out to the bay's west edge (beside the back wall), no snag, step or fall.
+for(const z of [g.bay.z0+2.5,7,PO.cz-PO.d/2-.6,PO.cz+PO.d/2+.6,22,g.bay.z1-2.5]){
+  stand(-40,8,z);angle=targetAngle=0;press('KeyA');let lastX=p.x,stuck=0,minY=9,maxY=0;
+  for(let i=0;i<120*8;i++){ticks(1);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);stuck=Math.abs(p.x-lastX)<1e-4?stuck+1:0;lastX=p.x;if(stuck>30)break}
+  keys.clear();
+  const wallX=Math.abs(z-PO.cz)<PO.d/2+.2?PO.cx-PO.w/2:g.bay.x0;assert(p.x-O<wallX+.5&&p.x-O>wallX-.3&&p.x-O<-48.5,'reaches the bay wall '+[z,p.x-O]);
+  assert(minY===8&&maxY===8&&!airborne&&g.inPlaza(p),'level paving all the way '+[minY,maxY]);
+  assert(Math.abs(p.z-z)<.05);
+  press('KeyD');ticks(120*3);keys.clear();assert(p.x-O>-40&&p.y===8,'and back out '+[z,p.x-O,p.y]);
+}
+// Hop out of the deep end onto the bay strip, and swim from the lip to the east end with held forward.
+{
+  at(PO.cx-PO.w/2+4,7.9,PO.cz-3);angle=targetAngle=0;until(()=>flight==='float',300);
+  press('KeyW');until(()=>g.inPlaza(p)&&!g.waterAt(p)||(flight==='float'&&!airborne&&tap('Space')),600);keys.clear();
+  ticks(30);assert(g.inPlaza(p)&&!g.waterAt(p)&&p.y===8,'hop out onto the strip '+JSON.stringify(p));
+}
+// v0.43: the stub mouths never start a ride. Swim hard into each stub lane at the back wall (held
+// west, jumps, dashes), and jump at each mouth from the apron beside it.
+{
+  const B=g.bay,x=PO.cx-PO.w/2,noRide=()=>assert(!g.sliding&&!g.transit&&flight!=='skim'&&!skim,'a stub started something '+flight);
+  for(const lane of [B.lanes[0],B.lanes[2]]){
+    at(x+5,7.9,lane);until(()=>flight==='float',300);angle=targetAngle=0;
+    press('KeyA');for(let i=0;i<120*4;i++){ticks(1);noRide();if(i%90===30)tap('Space');if(i%120===60)tap('ShiftLeft')}
+    keys.clear();ticks(60);noRide();
+    assert(!B.inWall(p.x-O,p.z)&&(g.waterAt(p)?p.x-O>x-.2:p.y===8&&g.inPlaza(p)),'held at the wall or hopped onto an apron '+[p.x-O,p.z]);
+  }
+  for(const [z,key] of [[B.lanes[0]-2.6,'KeyS'],[B.lanes[2]+2.6,'KeyW']]){
+    stand(x-1.5,8,z);angle=targetAngle=0;press(key);
+    for(let i=0;i<120*3;i++){ticks(1);noRide();if(i%60===10)tap('Space')}
+    keys.clear();until(()=>!airborne,600);ticks(30);noRide();assert(!B.inWall(p.x-O,p.z),'kept out of the back wall');
+  }
+  log.push('stub lanes: swim, jump and dash into both mouths, no ride');
+}
+// The tunnel notch behind the back wall is unreachable from either apron corner (walk, jump, dash).
+{
+  const B=g.bay,x=PO.cx-PO.w/2,behind=()=>p.x-O<x-B.depth&&Math.abs(p.z-PO.cz)<PO.d/2+.3;
+  for(const [z,keys2] of [[PO.cz-PO.d/2-.3,['KeyA','KeyS']],[PO.cz+PO.d/2+.3,['KeyA','KeyW']]]){
+    for(const k of [[keys2[0]],keys2]){
+      stand(B.x0+.4,8,z);angle=targetAngle=0;for(const q of k)press(q);
+      for(let i=0;i<120*3;i++){ticks(1);assert(!behind(),'into the tunnel notch '+JSON.stringify(p));if(i%70===20)tap('Space');if(i%100===50)tap('ShiftLeft')}
+      keys.clear();until(()=>!airborne,600);assert(!behind());
+    }
+  }
+  log.push('tunnel notch sealed from both apron corners');
+}
+// The Palm path mouth flows into the north apron on the level, and both aprons re-enter the pool.
+{
+  stand(-50,8,1);angle=targetAngle=0;press('KeyS');let minY=9;
+  until(()=>{minY=Math.min(minY,p.y);return p.z>7},600);keys.clear();ticks(20);
+  assert(minY===8&&p.y===8&&g.inPlaza(p)&&g.bayPaving.contains(p.x,p.z),'path to apron on the level');
+  for(const [z,key] of [[6,'KeyS'],[23,'KeyW']]){
+    stand(-40,8,z);angle=targetAngle=0;press(key);until(()=>flight==='float',600);keys.clear();
+    assert(g.waterAt(p)===w,'re-entered from the apron');
+  }
+  // Re-ride after all of the above: the teal slide still works.
+  ridePalm(null);assert(flight==='skim');
+  log.push('path to apron, re-entry from both aprons, teal re-ride');
+}
 console.log('Fixed line, both bends, forward skim [seconds, distance], swim, jump and recovery',log);
 `,sandbox)

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.40.0-dev';
+const buildVersion='0.45.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -168,7 +168,7 @@ function collect(dt){
       if(titleCard)titleCard.hidden=!(demo.arrival>0&&demo.banner==='canyon');
       if(splashCard)splashCard.hidden=!(demo.arrival>0&&demo.banner==='splash');
     }
-    let message=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)').matches?
+    let message=gamepad.index!==null?padWords(task):globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)').matches?
       task.replace('WASD','Stick').replaceAll('Ctrl','Dive').replaceAll('Space','Jump').replace('F · Spin','Spin').replace('Hold Shift','Hold Dash').replace('Shift','Dash').replace(/\bE\b/g,'Use'):task;
     if(target){
       const dx=target.x-player.x,dz=target.z-player.z,d=Math.hypot(dx,dz);
@@ -579,9 +579,9 @@ distanceSlider.oninput=()=>{
 distanceSlider.onchange=()=>distanceSlider.blur();
 let pitch, targetPitch;
 let manualLook=0;
-const stick={id:null,x:0,z:0},pad=document.querySelector('#stick');
-function horizontal(){return stick.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))}
-function vertical(){return stick.z+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))}
+const stick={id:null,x:0,z:0},pad=document.querySelector('#stick'),padMove={x:0,z:0};
+function horizontal(){return stick.x+padMove.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))}
+function vertical(){return stick.z+padMove.z+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))}
 function releaseStick(){
   stick.x=stick.z=0;stick.id=null;
   if(pad?.firstElementChild)pad.firstElementChild.style.transform='';
@@ -726,6 +726,95 @@ pauseMenu.oncancel=e=>{
 };
 // If the browser closes the menu itself, the game follows instead of staying paused.
 pauseMenu.onclose=()=>resumeGame();
+// Controller (DualSense or any pad the browser reports with the standard mapping), Joel's mapping:
+// left stick move, right stick camera, Cross jump, Square or R2 spin, Circle crouch/slide/ground
+// pound (Ctrl), Triangle use, L2 or L3 sprint/dash (Shift: hold on the ground to sprint, a fresh
+// press dashes in the air or water), Options pause/resume. It feeds the same press/release virtual
+// keys as the keyboard, the touch stick's analogue move and the mouse's rotateView, so every action
+// keeps its keyboard semantics. A key with two buttons (Square/R2, L2/L3) is pressed when the first
+// goes down and released only when the last comes up, so overlapping holds never drop or repeat.
+// Polled every animation frame, paused or not. Losing the pad releases everything it held.
+const PAD={cross:0,circle:1,square:2,triangle:3,l2:6,r2:7,options:9,l3:10,up:12,down:13,left:14,right:15};
+const padKeys=new Map([['Space',[PAD.cross]],['KeyF',[PAD.square,PAD.r2]],['ControlLeft',[PAD.circle]],['KeyE',[PAD.triangle]],['ShiftLeft',[PAD.l2,PAD.l3]]]);
+const gamepad={index:null,down:new Set(),keys:new Set(),blocked:false,last:0,repeat:0};
+const padHint=document.querySelector('#pad-hint'),padMenu=document.querySelector('#pad-menu');
+function padWords(t){
+  return t.replace('WASD','Left stick').replaceAll('Ctrl','Circle').replace('F · Spin','Square · Spin').replace('Hold Shift','Hold L2')
+    .replace('Shift','L2').replaceAll('Space','Cross').replace(/\bE\b/g,'Triangle');
+}
+function deadzone(x,y,dz=.18){
+  const m=Math.hypot(x,y);if(m<dz)return [0,0];
+  const s=Math.min(1,(m-dz)/(1-dz))/m;return [x*s,y*s];
+}
+function padReleaseAll(){
+  for(const k of gamepad.keys)release(k);
+  gamepad.keys.clear();gamepad.down.clear();padMove.x=padMove.z=0;gamepad.repeat=0;
+}
+function padShow(on){
+  // While a pad is connected its hint replaces the keyboard legend (the keyboard itself still works).
+  document.body?.classList?.toggle('pad',on);
+  if(padHint)padHint.hidden=!on;
+  if(padMenu)padMenu.hidden=!on;
+}
+function readPads(){
+  try{return [...(navigator.getGamepads?.()||[])].filter(g=>g&&g.connected!==false)}
+  catch{gamepad.blocked=true;return []}
+}
+function menuItems(){
+  return [...pauseMenu.querySelectorAll('button,select,input')].filter(e=>!e.disabled&&!e.hidden&&!e.closest('[hidden]'));
+}
+function menuMove(step){
+  const items=menuItems();if(!items.length)return;
+  const i=items.indexOf(document.activeElement);
+  items[((i<0?(step>0?-1:0):i)+step+items.length)%items.length].focus();
+}
+function menuAdjust(step){
+  const e=document.activeElement;
+  if(e?.tagName==='SELECT'){
+    const i=Math.max(0,Math.min(e.options.length-1,e.selectedIndex+step));
+    if(i!==e.selectedIndex){e.selectedIndex=i;e.onchange?.({target:e})}
+  }else if(e?.tagName==='INPUT'&&e.type==='range'){
+    e.value=String(Math.max(+e.min,Math.min(+e.max,+e.value+step*(+e.step||1)*5)));e.oninput?.({target:e});
+  }
+}
+function pollGamepads(dt){
+  const pads=readPads();
+  const gp=pads.find(g=>g.index===gamepad.index)||pads.find(g=>g.mapping==='standard')||pads[0]||null;
+  if(!gp){if(gamepad.index!==null){padReleaseAll();gamepad.index=null;padShow(false)}return}
+  // Triggers (L2, R2) count from a light pull; other buttons when the browser reports them pressed.
+  const held=i=>{const b=gp.buttons[i];return !!b&&(b.pressed||b.value>(i===PAD.l2||i===PAD.r2?.3:.5))};
+  const now=new Set();for(let i=0;i<gp.buttons.length;i++)if(held(i))now.add(i);
+  // A newly connected (or reconnected) pad: buttons already held are the baseline and need a fresh press.
+  if(gp.index!==gamepad.index){padReleaseAll();gamepad.index=gp.index;padShow(true);gamepad.down=now;return}
+  const went=i=>now.has(i)&&!gamepad.down.has(i),left=i=>!now.has(i)&&gamepad.down.has(i);
+  const ax=i=>Number(gp.axes[i])||0;
+  if(paused){
+    padMove.x=padMove.z=0;
+    // Menu: D-pad or left stick moves, Cross selects, Circle backs out, Options resumes.
+    const [,sy]=deadzone(ax(0),ax(1),.5),[sx]=deadzone(ax(0),ax(1),.5);
+    const v=went(PAD.down)?1:went(PAD.up)?-1:0,h=went(PAD.right)?1:went(PAD.left)?-1:0;
+    gamepad.repeat=Math.max(0,gamepad.repeat-dt);
+    const sv=!gamepad.repeat&&Math.abs(sy)>Math.abs(sx)?Math.sign(sy):0,sh=!gamepad.repeat&&Math.abs(sx)>Math.abs(sy)?Math.sign(sx):0;
+    if(sv||sh)gamepad.repeat=.28;else if(!sy&&!sx)gamepad.repeat=0;
+    if(v||sv)menuMove(v||sv);
+    if(h||sh)menuAdjust(h||sh);
+    if(went(PAD.cross)){const e=document.activeElement;if(e?.tagName==='BUTTON'&&pauseMenu.contains(e))e.click()}
+    if(went(PAD.circle)||went(PAD.options)){if(!creditPage.hidden)showCredits(false);else resumeGame()}
+  }else{
+    if(went(PAD.options)){padReleaseAll();gamepad.down=now;pauseGame();return}
+    const [mx,mz]=deadzone(ax(0),ax(1));padMove.x=mx;padMove.z=mz;
+    const [lx,ly]=deadzone(ax(2),ax(3));
+    if(lx||ly){rotateView(lx*430*dt,ly*300*dt);manualLook=Math.max(manualLook,.5)}
+    for(const [k,sources] of padKeys){
+      const on=sources.some(i=>now.has(i)),was=gamepad.keys.has(k),fresh=sources.some(i=>went(i));
+      if(on&&!was&&fresh){gamepad.keys.add(k);press(k)}
+      else if(!on&&was){gamepad.keys.delete(k);release(k)}
+    }
+  }
+  gamepad.down=now;
+}
+{const note=document.querySelector('#pad-insecure');if(note&&globalThis.isSecureContext===false)note.hidden=false}
+addEventListener('gamepaddisconnected',e=>{if(e.gamepad?.index===gamepad.index){padReleaseAll();gamepad.index=null;padShow(false)}});
 // When a pointer-locked Esc pauses through the unlock, that same press may still arrive as
 // a keydown; it must not also resume.
 let lockPauseAt=-1e9;
@@ -880,7 +969,7 @@ function enterWater(){
     const speed=Math.abs(p.vy);
     // Compress the extra depth of very long falls while preserving their energy.
     const energyDepth=2.35+12*(1-Math.exp(-Math.max(0,speed*speed-100)/1220));
-    const depth=demo?.land?Math.min(energyDepth,floatY-basin().h-.18):energyDepth;
+    const depth=demo?.land?Math.min(energyDepth,floatY-(basin().floorAt?.(p.x,p.z)??basin().h)-.18):energyDepth;
     plunge={depth,duration:1.03+.065*(depth-2.35),burst:0,age:0,deepest:0};
     if(drilling){
       plunge.rollTime=diveTime;
@@ -1300,6 +1389,11 @@ function step(dt){
     if(!front)p.z=nz;
     else if(p.vz){const normal=-Math.sign(p.vz);p.vz=0;handleFace(front,0,normal)}
   }
+  // A shelving floor (Palm runout): the swimmer stands once it reaches float depth, no step.
+  const shelf=flight==='float'&&currentPool?.floorAt?.(p.x,p.z);
+  if(shelf!==undefined&&shelf!==false&&shelf>=floatY+.01){
+    flight='ordinary';airborne=false;p.y=shelf;p.vy=0;grace=.11;resetMoves();
+  }
   if(demo?.active&&demo.constrain(p,startZ,dt,startX)){
     resetMoves();finishTwist();jumpBuffer=slide=0;airborne=true;
     p.vx=p.vz=p.vy=0;flight='flume';angle=targetAngle=Math.atan2(Math.sin(angle),Math.cos(angle));
@@ -1497,6 +1591,7 @@ const meter=document.querySelector('output'), samples=[];
 meter.hidden=!new URLSearchParams(location.search).has('perf');
 let previous=0,accumulator=0;
 function frame(now){
+  pollGamepads(Math.min(.05,Math.max(0,(now-(gamepad.last||now))/1000)));gamepad.last=now;
   if(paused){requestAnimationFrame(frame);return}
   const elapsed=previous?(now-previous)/1000:0;previous=now;
   accumulator+=Math.min(elapsed,.08);
@@ -1512,7 +1607,7 @@ function frame(now){
   }
   requestAnimationFrame(frame);
 }
-onblur=()=>{releaseStick();mouseSpin=false;keys.clear();jumpBuffer=0;endLook()};
+onblur=()=>{releaseStick();mouseSpin=false;keys.clear();jumpBuffer=0;endLook();padMove.x=padMove.z=0};
 document.addEventListener('visibilitychange',()=>{previous=0;accumulator=0;samples.length=0;globalThis.joelAudio?.grind(0)});
 lands?.parkSave.load();greybox?.parkSave.load();
 addEventListener('pagehide',()=>{if(demo?.land)demo.parkSave.save()});

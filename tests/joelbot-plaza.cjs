@@ -31,7 +31,7 @@ const rOf=q=>Math.hypot(q.x-O-C.x,q.z-C.z);
 function head(dx,dz){angle=targetAngle=Math.atan2(-dx,-dz)}
 at(0,8,20);head(1,0);press('KeyW');ticks(60);keys.clear();ticks(30);assert(p.x-O>2&&Math.abs(p.z-20)<.3,'forward mapping '+JSON.stringify(p));
 // 1. Round edge: run outward with sprint in 24 directions from the middle ring.
-const outcome={berm:0,opening:0,gap:0,pool:0,kids:0};let worst=0;
+const outcome={berm:0,opening:0,gap:0,pool:0,kids:0,bay:0};let worst=0;
 for(let i=0;i<24;i++){
   const a=i*Math.PI/12,dx=Math.cos(a),dz=Math.sin(a);
   at(C.x+dx*14,8,C.z+dz*14);head(dx,dz);press('KeyW');press('ShiftLeft');
@@ -43,11 +43,12 @@ for(let i=0;i<24;i++){
   if(g.waterAt(p)===g.runout||g.waterAt(p)===g.wave)kind='pool';
   else if(local.z<C.seam-.2)kind='gap';
   else if(opening)kind='opening';
+  else if(local.z>=g.bay.z0-.2&&local.z<=g.bay.z1+2&&local.x<-44){kind='bay';assert(p.y===8&&low>=8-1e-9&&local.x>=g.bay.x0-.3&&g.inPlaza(p)&&!g.bay.inWall(local.x,local.z),'bay rim, stopped by the bay wall '+JSON.stringify(p))}
   else if(p.y>8.1)kind='kids';
   else{kind='berm';assert(r<=R+.2&&r>R-1.2&&p.y===8&&low>=8-1e-9,'berm '+i+' '+JSON.stringify([p,r,low]));worst=Math.max(worst,r-R)}
   outcome[kind]++;
 }
-assert(outcome.berm>=8&&outcome.berm+outcome.opening+outcome.gap+outcome.pool+outcome.kids===24,'berm hits '+JSON.stringify(outcome));
+assert(outcome.berm>=8&&outcome.berm+outcome.opening+outcome.gap+outcome.pool+outcome.kids+outcome.bay===24,'berm hits '+JSON.stringify(outcome));
 log.push('round edge, 24 sprints: '+JSON.stringify(outcome)+', furthest '+worst.toFixed(2)+' past radius');
 // Strong chains into the berm at four points stay inside.
 for(const a of [.3,1.9,2.6,3.5]){
@@ -57,6 +58,15 @@ for(const a of [.3,1.9,2.6,3.5]){
   assert(rOf(p)<=R+.2&&p.y>=8,'berm chain '+a+' '+JSON.stringify(p));
 }
 log.push('jump/dash chains at the berm stay on the plaza');
+// v0.43 bay: the same chains into its thinner west wall and its blended shoulders stay in the bay.
+for(const [x,z,dx,dz] of [[-46,6,-1,0],[-46,23,-1,0],[-44,24,-.6,.8],[-47,5.5,-.7,-.7],[-45,16,-1,0]]){
+  at(x,8,z);head(dx,dz);
+  press('KeyW');tap('Space');ticks(14);tap('Space');ticks(14);tap('ShiftLeft');ticks(8);tap('Space');ticks(10);tap('KeyF');ticks(60);
+  keys.clear();until(()=>!airborne||flight==='float',1200);ticks(10);
+  const local={x:p.x-O,z:p.z},ok=g.inPlaza(p)||g.waterAt(p)===g.runout||Object.values(g.openings).some(f=>f(local.x,local.z)),onPath=Math.abs(p.x-g.palm.path.x)<g.palm.path.w/2&&Math.abs(p.z-g.palm.path.z)<g.palm.path.d/2;
+  assert((ok||onPath)&&(g.waterAt(p)||p.y>=8)&&(onPath||local.x>g.bay.back)&&!g.bay.inWall(local.x,local.z),'bay chain '+[x,z]+' '+JSON.stringify(p));
+}
+
 // 2. Direct routes and lengths (held key only, fountain rim is stepped over).
 function timed(from,dx,dz,done){at(from[0],8,from[1]);head(dx,dz);press('KeyW');let n=0;until(()=>{n++;return done()},3000);keys.clear();ticks(20);return n/120}
 const across=timed([0,74],0,-1,()=>p.z< -20);

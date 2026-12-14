@@ -27,25 +27,83 @@ function createGreybox(){
   const circle=(x,z,cx,cz,r)=>hyp(x-cx,z-cz)<r;
   const pools={
     // West: Palm River runout, against the berm where the short slide comes through.
-    runout:{cx:-30,cz:14,w:30,d:10},
+    // v0.42: moved OUT to the west of v0.40 (x -45..-15, lip -41): x -49..-19, lip -46, 30 x 9. The
+    // west end butts the bay's back wall (v0.43 bay). Floor shelves from the lip (deepest) to the paving.
+    // v0.44: shortened lengthwise only. West end, lip, width and mouths fixed; the hub-facing end moves
+    // from -19 to -24.5 (24.5 long) and the trimmed strip is plaza paving again.
+    runout:{cx:-36.75,cz:14,w:24.5,d:9,lip:-46,deep:4},
     // East: walk-in wave pool with a beach on its south-east side.
     wave:{cx:28,cz:22,r:10,beach:[.6,.8]}
   };
   const poolContains=(o,x,z)=>o.r?circle(x,z,o.cx,o.cz,o.r):
     Math.abs(x-o.cx)<o.w/2&&Math.abs(z-o.cz)<o.d/2;
   const inPool=(x,z)=>Object.values(pools).some(o=>poolContains(o,x,z));
+  // Bay (v0.43): the round rim bends outward WEST into a broad slide-exit bay. The pool itself is
+  // unchanged; the bay adds a dry apron either side (north flows into the Palm River path mouth) for
+  // later scenery, and its shoulders blend into the circle with a smooth union of the two shapes.
+  // Behind the pool a back wall (x back..wall) carries three flume mouths: the teal ride in the
+  // middle lane and two inactive stubs (visual only). x0 = apron west edge.
+  const RO=pools.runout;
+  const bay={x0:-52,z0:4,z1:26,corner:3,blend:6,back:-54.3,wall:RO.cx-RO.w/2,depth:3.2,
+    lanes:[RO.cz-3.1,RO.cz,RO.cz+3.1]};
+  const circleSdf=(x,z)=>hyp(x-CX,z-CZ)-R;
+  const rectSdf=(x,z)=>{
+    // Rounded box from the apron west edge to well inside the circle.
+    const cx=(bay.x0+(-20))/2,hw=(-20-bay.x0)/2,cz=(bay.z0+bay.z1)/2,hd=(bay.z1-bay.z0)/2,r=bay.corner;
+    const qx=Math.abs(x-cx)-hw+r,qz=Math.abs(z-cz)-hd+r;
+    return hyp(Math.max(qx,0),Math.max(qz,0))+Math.min(Math.max(qx,qz),0)-r;
+  };
+  // Smooth union: identical to the circle away from the bay, a fillet of radius ~blend at the shoulders.
+  const hubSdf=(x,z)=>{
+    const a=circleSdf(x,z),b=rectSdf(x,z),k=bay.blend,h=Math.max(k-Math.abs(a-b),0)/k;
+    return Math.min(a,b)-h*h*k/4;
+  };
+  // The back wall keeps v0.42's 3.2 depth, so the chase camera behind the rider stays outside it.
+  const inWall=(x,z)=>x<bay.wall&&x>=bay.wall-bay.depth-.01&&Math.abs(z-RO.cz)<RO.d/2;
+  const inTunnel=(x,z)=>x<bay.wall-bay.depth&&Math.abs(z-RO.cz)<RO.d/2;
   const inCircle=(x,z)=>circle(x,z,CX,CZ,R)&&z>SEAM;
+  const inBay=(x,z)=>hubSdf(x,z)<0&&!inCircle(x,z)&&z>SEAM&&!inWall(x,z);
+  const inHub=(x,z)=>(inCircle(x,z)||inBay(x,z))&&!inWall(x,z);
+  Object.assign(bay,{sdf:hubSdf,inBay,inWall});
   const plaza=shaped(CX,CZ,2*R,2*R,PLAZA,'hub',(x,z)=>inCircle(x,z)&&!inPool(x,z));
+  // The bay paving: only what lies outside the circle (the rest is the plaza platform).
+  const bayPaving=shaped((bay.x0-40)/2,(bay.z0+bay.z1)/2+1,-40-bay.x0+6,bay.z1-bay.z0+12,PLAZA,'hub',(x,z)=>inBay(x,z)&&!inPool(x,z));
   // Berm: a grassy ring wall (12 above the paving) with openings for the arrival (south),
-  // Palm River (west) and Filter Works (east). The gap edge is the north opening.
+  // Palm River (west) and Filter Works (east). The gap edge is the north opening. Round the bay it
+  // follows the bay outline, thinned at the back so it stays clear of the reserved flume corridor,
+  // and it includes the back wall behind the pool (open behind that wall where the slide comes in, as in v0.42).
   const openings={south:(x,z)=>Math.abs(x)<7&&z>40,west:(x,z)=>x< -40&&Math.abs(z-1)<4,east:(x,z)=>x>40&&Math.abs(z-9)<5};
-  const berm=shaped(CX,CZ,2*R+8,2*R+8,20,'berm',(x,z)=>{
-    const r=hyp(x-CX,z-CZ);
-    return r>=R&&r<R+4&&!(z<SEAM&&Math.abs(x)<39)&&!Object.values(openings).some(f=>f(x,z));
+  const berm=shaped(CX,CZ,2*R+12,2*R+12,20,'berm',(x,z)=>{
+    if(inWall(x,z))return true;
+    const s=hubSdf(x,z);
+    return s>=0&&s<4&&x>=bay.back&&!inTunnel(x,z)&&!(z<SEAM&&Math.abs(x)<39)&&!Object.values(openings).some(f=>f(x,z));
   });
   // Pool floors. The runout is flat; the wave pool shelves up to a walk-in beach.
   const pool=(o,kind)=>shaped(o.cx,o.cz,o.w??2*o.r,o.d??2*o.r,PLAZA,kind,(x,z)=>poolContains(o,x,z),PLAZA+8);
   const runoutFloor=pool(pools.runout,'runoutFloor');runoutFloor.h=4;runoutFloor.thickness=12;
+  {
+    // One shared floor profile for collision, swimming/wading and the view (v0.44, Joel's side sketch):
+    // a flat deep basin under the exit (first third), a distinct smooth ramp, a near-level waist-deep
+    // wading shelf, then a short eased rise to the dry rim. Tuned against the measured skim (17.33 units
+    // past the lip in 1.96 s; feet ease from the surface to float depth 7.32 and never go lower): the
+    // shelf starts 14.5 past the lip, once the skim is below about 7 u/s with 0.5 clearance, and stays at
+    // or under float depth until the skim has settled, so the skim never touches the floor and the
+    // rider stands up on the shelf a step after it ends. Distances are measured from the lip.
+    const o=pools.runout,rim=o.cx+o.w/2,float=PLAZA-.1-.58;
+    const P={basin:5.5,ramp:14.5,shelf:rim-2-o.lip,rim:rim-o.lip,shelfStart:float-.1,settle:17.4};
+    P.shelfSlope=(float-P.shelfStart)/(P.settle-P.ramp);P.shelfEnd=P.shelfStart+P.shelfSlope*(P.shelf-P.ramp);
+    const smooth=t=>t*t*(3-2*t);
+    o.rim=rim;o.profile=P;
+    o.floorAt=x=>{
+      const u=x-o.lip;
+      if(u<=P.basin)return o.deep;
+      if(u<=P.ramp)return o.deep+(P.shelfStart-o.deep)*smooth((u-P.basin)/(P.ramp-P.basin));
+      if(u<=P.shelf)return P.shelfStart+P.shelfSlope*(u-P.ramp);
+      if(u<P.rim)return P.shelfEnd+(PLAZA-P.shelfEnd)*(1-Math.cos(Math.PI*(u-P.shelf)/(P.rim-P.shelf)))/2;
+      return PLAZA;
+    };
+    runoutFloor.topAt=(X,Z)=>o.floorAt(X-origin);
+  }
   const waveFloor=pool(pools.wave,'waveFloor');
   {
     const o=pools.wave,[bx,bz]=o.beach;
@@ -56,6 +114,7 @@ function createGreybox(){
   // Surfaces 0.1 below the paving: the same hop-out as full gap water onto the floats.
   const water2=(o,kind)=>({x:origin+o.cx,z:o.cz,w:o.w??2*o.r,d:o.d??2*o.r,h:4,surface:PLAZA-.1,kind,contains:(X,Z)=>poolContains(o,X-origin,Z)});
   const runout=water2(pools.runout,'runout'),wave=water2(pools.wave,'wave');
+  runout.floorAt=(X,Z)=>pools.runout.floorAt(X-origin);
   // Open central fountain: a low round rim the controller steps onto, so the direct
   // route across the plaza is a straight line.
   const fountain=bed(CX,CZ,7,7,PLAZA+.8,'fountain',1.2);fountain.radius=3.5;
@@ -256,11 +315,16 @@ function createGreybox(){
     [-121,31,20],[-105,34,19],[-94,25,17.8],
     [-90,10,16.7],[-93,-2,16],[-85,-6,15.1],
     [-79,-5,12.8],[-77,1,11.95],[-75,8,11.1],[-69,12.6,10.8],
-    [-60,14,10.4],[-51,14,9.55],[-46,14,8.65],[-43,14,8.04],[-41,14,runout.surface+.05]];
+    [-60,14,10.4],[-56,14,9.55],[-51,14,8.65],[-48,14,8.04],[-46,14,runout.surface+.05]];
   const slide={...shortFlumePath(route.map(([x,z,y])=>[x+origin,z,y])),
     short:true,widthScale:.72,shellColor:0x009688,waterColor:0x42e2e3,
     speed:15,skimTime:1.95,ready:()=>d.pumps>=1,
     get ride(){return d.sliding?d.sliding.s/this.length:0}};
+  // Two inactive flume-end stubs (v0.43) in the outer lanes of the same pool: the shared short-flume
+  // sampler and mesh only, dry and capped. They carry no ride: no speed, pad or conduit, and ready()
+  // is always false, so only the teal slide (palm.pad) can start a ride.
+  const stubs=[bay.lanes[0],bay.lanes[2]].map(z=>({...shortFlumePath([[-52.4,z,9.1],[-51,z,8.9],[-49.5,z,8.7],[-47.8,z,8.5]].map(([x,zz,y])=>[x+origin,zz,y])),
+    short:true,stub:true,widthScale:.55,shellColor:0xa9b0b5,ready:()=>false,lane:z}));
   // Flume corridor reserved in the blockout (no ride yet). Local points, tube radius 1.75.
   // Lit tunnel → under the Palm River path → over the Palm slide → round outside the berm
   // → alongside the arrival path. The over-crossing toward Canopy stays reserved.
@@ -280,7 +344,7 @@ function createGreybox(){
   flume.samples={under:curve(flume.under),alongside:curve(flume.alongside)};
   for(const [x,y,z] of flume.samples.alongside)if(z>53&&z<80)bed(x,z,3.4,2.2,y+flume.radius,'flume',3.4);
 
-  const d={greybox:true,land:true,origin,platforms,floats,water,runout,wave,pools,berm,fountain,kids,reserves,bridge,npcLoop,openings,
+  const d={greybox:true,land:true,origin,bay,bayPaving,stubs,platforms,floats,water,runout,wave,pools,berm,fountain,kids,reserves,bridge,npcLoop,openings,
     round:{x:CX,z:CZ,r:R,seam:SEAM},valves,flume,steps,bank,plaza,floor,mouths,shutters,
     palm,works,feed,turbine,slide,transit:null,sliding:null,washing:null,zapping:null,zap:0,hillside,sentries:[hillside.sentry,...chuteWave.guards],
     levels:LEVELS,heights:{plaza:PLAZA,bank:BANK,float:FLOAT},posts:[],tokens:[],count:0,total:0,
@@ -316,7 +380,7 @@ function createGreybox(){
   function batteryHome(){Object.assign(cell.battery,reeds.pedestal);d.toss=null}
   let stop='entry',available=true;
   const spawns={entry:{x:origin,y:PLAZA,z:74},hub:{x:origin,y:PLAZA,z:20},palm:{x:origin-70,y:12,z:-24},meadow:{x:origin-106,y:12,z:-25},outlet:{x:origin-108,y:12,z:-40},overlook:{x:station.endX,y:22,z:dockZ+3},terrace:{x:origin-112,y:22,z:-60},bank:{x:origin,y:BANK,z:-60}};
-  d.inPlaza=p=>inCircle(p.x-origin,p.z);
+  d.inPlaza=p=>inHub(p.x-origin,p.z);
   d.aboard=(p,b)=>(b.contains?b.contains(p.x,p.z):b.radius?Math.hypot(p.x-b.x,p.z-b.z)<b.radius+.16:Math.abs(p.x-b.x)<b.w/2+.16&&Math.abs(p.z-b.z)<b.d/2+.16)&&
     Math.abs(p.y-(b.topAt?b.topAt(p.x,p.z):b.h))<.012&&p.vy===0;
   // The turbine turns only once stage-one water has actually reached it.
@@ -642,7 +706,7 @@ function createGreybox(){
     if(d.aboard(p,bank)||p.z< -50.5&&Math.abs(p.x-origin)<40)return ['Far bank · Aqueduct path is the next slice',null];
     const local=p.x-origin;
     if(local>50)return ['Filter Works · Next slice',null];
-    if(inside(runout,p)&&p.y<PLAZA-.2)return ['Hop out onto the plaza',null];
+    if(inside(runout,p)&&p.y<PLAZA-.2)return [p.y>6.5?'Wade up the shallows to the plaza':'Swim to the shallows · Wade out or hop out',null];
     if(inside(wave,p)&&p.y<PLAZA-.2)return ['Wave pool · Swim to the beach or hop out',null];
     // Lower Palm River ascent, west of the short path.
     const H=hillside,onRaft=ch.rafts.some(r=>!r.broken&&d.aboard(p,r));

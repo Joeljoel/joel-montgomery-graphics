@@ -262,7 +262,7 @@ goTo(ST.endX-O,ST.end+6,.4);assert(g.aboard(p,ST.overlook)&&g.parkSave.stop==='o
 goTo(g.valves[0].x-O,g.valves[0].z-1,.4);tap('KeyF');until(()=>g.pumps===1,120);
 goTo(g.palm.pad.x-O,g.palm.pad.z-5,.4);angle=targetAngle=0;press('KeyS');until(()=>g.sliding,600);keys.clear();
 until(()=>!g.sliding&&flight==='float',2000);assert(g.waterAt(p)===g.runout);
-angle=targetAngle=0;press('KeyW');until(()=>{if(flight==='float'&&!airborne)tap('Space');return p.y===8&&!airborne&&flight!=='float'},900);keys.clear();ticks(30);
+angle=targetAngle=0;press('KeyW');until(()=>{if((flight==='float'||g.waterAt(p)===g.runout)&&!airborne)tap('Space');return p.y===8&&!airborne&&flight!=='float'},900);keys.clear();ticks(30);
 assert.equal(g.parkSave.stop,'hub');log.push('full flow: level gondola to the pump, spin, slide to the runout, hop out to the hub');
 // 7. One-way drops to the pump deck: no chain climbs from the ledge back to the terrace,
 // so the terrace stays out of reach without the powered lift.
