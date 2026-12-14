@@ -179,6 +179,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
+import {greyboxView} from './greybox-view.js?v=greybox-02';
 import {landView} from './world.js?v=0.25.0-dev';
 import {slideParkView} from './demo.js?v=0.25.0-dev';
 export function createView(game){
@@ -228,7 +229,7 @@ export function createView(game){
   }
   const thrust=propulsion(scene);
   let diveBlend=0;
-  let repair,world;
+  let repair,world,shell;
   let rideCamera=null;
   const lastRider=new T.Vector3();
   const fromEye=new T.Vector3(),fromRotation=new T.Quaternion();
@@ -236,7 +237,8 @@ export function createView(game){
   // Fraction of the full camera boom in use while roaming a land, and where the aim was last frame.
   let boom=1;const lastAim=new T.Vector3();
   function draw(s){
-    if(game.demo?.land&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
+    if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo);
+    if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
     if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
 
     const {cx,cy,cz,angle}=s;
@@ -279,7 +281,7 @@ export function createView(game){
         // The moving spokes extend above the boardwalk. Keep a reverse
         // view on the rider's side of the rim instead of clipping through it.
         const sun=game.demo.sun;
-        const rimZ=sun.z-3;
+        const rimZ=sun?sun.z-3:Infinity;
         const hit=(rimZ-aim.z)/(eye.z-aim.z);
         if(hit>0&&hit<1&&Math.hypot(aim.x+(eye.x-aim.x)*hit-sun.x,aim.y+(eye.y-aim.y)*hit-sun.y)<sun.r+.48){
           eye.lerpVectors(aim,camera.position,Math.max(.12,hit-.86/Math.abs(eye.z-aim.z)));
@@ -288,7 +290,7 @@ export function createView(game){
         for(let i=1;i<=48;i++){
           const t=i/48,x=aim.x+(eye.x-aim.x)*t,z=aim.z+(eye.z-aim.z)*t,y=aim.y+(eye.y-aim.y)*t;
           const blocked=game.demo.posts.some(b=>y<b.h&&Math.hypot(x-b.x,z-b.z)<b.r+.15);
-          const outside=z< -18&&x> -60.5&&!game.demo.entry.inTrail({x,z});
+          const outside=!game.demo.greybox&&z< -18&&x> -60.5&&!game.demo.entry.inTrail({x,z});
           if(blocked||outside||game.demo.platforms.some(b=>!b.broken&&!b.contains&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
             camera.position.lerpVectors(aim,eye,Math.max(.16,t-.06));break;
           }
@@ -342,7 +344,7 @@ export function createView(game){
       }
     }else if(basinFade.style.opacity!=='0')basinFade.style.opacity='0';
     const poseFrame=pose(player,s,smooth);
-    repair?.(s,camera);world?.(s,camera);
+    repair?.(s,camera);world?.(s,camera);shell?.(s,camera);
     camera.translateZ(thrust(s,player));
     if(s.hitPulse){
       camera.translateY(.067*s.hitPulse*Math.cos(64*s.time));

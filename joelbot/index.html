@@ -118,7 +118,7 @@ output{top:121px}
     <button id="resume" autofocus>Resume</button>
     <div id="pause-audio"><button id="sound" aria-pressed="true" title="Toggle sound (M)">Sound on</button><button id="music" aria-pressed="true">Music on</button></div>
     <label id="camera-control" title="Camera distance">Camera <input id="distance" type="range" min="3.5" max="13" step="0.1" value="9.0" aria-label="Camera distance"><b id="distance-value">9.0</b></label>
-    <div class="actions"><select id="practice" aria-label="Go to a practice area"><option disabled selected>Practice</option><option value="pool">Pool</option><option value="park">Splash Heights</option><option value="demo">Slide repair</option><option value="">Playground</option><option value="ride">Slide &amp; rail</option><option value="incline">Uphill rail</option><option value="arena">Enemy arena</option><option value="walls">Wall jumps</option><option value="track">Sprint track</option><option value="board">High dive</option><option value="gap">Dash gaps</option></select> <button id="pool" title="Go to the pool (P)">Pool</button> <button id="reset">↺ Reset</button></div>
+    <div class="actions"><select id="practice" aria-label="Map or practice area"><option value="">Playground</option><option value="park" selected>Splash Heights</option><option value="greybox">Splash Heights (Greybox)</option><option value="pool">Pool</option><option value="demo">Slide repair</option><option value="ride">Slide &amp; rail</option><option value="incline">Uphill rail</option><option value="arena">Enemy arena</option><option value="walls">Wall jumps</option><option value="track">Sprint track</option><option value="board">High dive</option><option value="gap">Dash gaps</option></select> <button id="pool" title="Go to the pool (P)">Pool</button> <button id="reset">↺ Reset</button></div>
     <button id="recover" style="margin-bottom:12px" hidden>Return to checkpoint</button>
     <button id="credits">Credits</button>
   </section>
@@ -134,9 +134,9 @@ output{top:121px}
     <button id="credits-back">Back</button>
   </section>
 </dialog>
-<output hidden></output><script src="./audio.js?v=0.10.1"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.25.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.25.0-dev"></script><script src="./game.js?v=0.25.0-dev"></script><script type="module">
+<output hidden></output><script src="./audio.js?v=0.10.1"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.25.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.25.0-dev"></script><script src="./greybox.js?v=greybox-02"></script><script src="./game.js?v=greybox-02"></script><script type="module">
 try {
-  const {createView}=await import('./view.js?v=0.25.0-dev');
+  const {createView}=await import('./view.js?v=greybox-02');
   startGame(createView);
 } catch(error) {
   document.querySelector('#loading').hidden=true;console.error(error);

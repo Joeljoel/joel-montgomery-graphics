@@ -68,6 +68,8 @@ const lowerStop={x:6,z:-133,w:4,d:6,h:ramp.bottom};
 platforms.push(launchDeck,{x:0,z:-153.75,w:8,d:5.5,h:3.35},...cracked.tiles,arena,upperStop,lowerStop);
 const player = {};
 const practicePark=globalThis.createSlidePark?.(),lands=globalThis.createLands?.();
+const greybox=globalThis.createGreybox?.();
+const selector=document.querySelector('#practice');
 let demo=practicePark;
 if(lands)platforms.push(...lands.platforms);
 if(demo)platforms.push(...demo.buttons,demo.lift,demo.stair,demo.deck);
@@ -155,7 +157,7 @@ function collect(dt){
         token.taken=true;token.pickedAt=waterClock;demo.count++;sound('coin');
       }
     }
-    const title=(demo.land?(demo.across?'Canyon Passage':'Splash Heights'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
+    const title=demo.greybox?'Splash Heights (Greybox)':(demo.land?(demo.across?'Canyon Passage':'Splash Heights'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
     if(score.textContent!==title)score.textContent=title;
     const [task,target]=demo.objective(player);
     if(demo.land){
@@ -608,11 +610,14 @@ function reset(area=false){
   for(const id of ['#land-title','#splash-title']){
     const card=document.querySelector(id);if(card)card.hidden=true;
   }
-  if(demo?.land&&area!=='park')demo.parkSave.save();
+  if(demo?.land&&area!== (demo.greybox?'greybox':'park'))demo.parkSave.save();
+  selector.value=area===true?'pool':area||'';
+  if(greybox&&demo===greybox)platforms.splice(platforms.length-greybox.platforms.length);
+  if(area==='greybox')platforms.push(...greybox.platforms);
   if(demo)demo.active=false;
-  demo=area==='park'?lands:practicePark;
-  demo?.reset(player,area==='demo'||area==='park');
-  if(demo?.active)score.textContent=demo.land?'Splash Heights':'Slide repair';
+  demo=area==='greybox'?greybox:area==='park'?lands:practicePark;
+  demo?.reset(player,area==='demo'||area==='park'||area==='greybox');
+  if(demo?.active)score.textContent=demo.greybox?'Splash Heights (Greybox)':demo.land?'Splash Heights':'Slide repair';
   if(area===true){player.y=dock.h;player.z=dock.z}
   if(area==='walls')Object.assign(player,{x:-9.1,z:1});
   if(area==='track')Object.assign(player,{x:12,z:2});
@@ -627,7 +632,7 @@ function reset(area=false){
   resetMoves();dust.length=0;
   plunge=null;drops.length=0;ripples.length=0;
   cx=player.x; cy=player.y+.85; cz=player.z; angle=targetAngle=area==='incline'?Math.PI:0;
-  pitch=targetPitch=area==='board'?.78:area==='demo'||area==='park'?.13:.36; edgeTurn=0;
+  pitch=targetPitch=area==='board'?.78:area==='demo'||area==='park'||area==='greybox'?.13:.36; edgeTurn=0;
   grace=.11; jumpBuffer=0; airborne=false; gait=0; flight="ordinary"; impact=null; diveTime=0;
 }
 let view;
@@ -786,13 +791,13 @@ function endLook(){lookPointer=null;edgeTurn=0}
 canvas.onpointerleave=canvas.onlostpointercapture=endLook;
 document.querySelector('#practice').onchange=e=>{
   reset(e.target.value==='pool'?true:e.target.value);
-  e.target.selectedIndex=0;resumeGame();
+  resumeGame();
   e.target.blur();
 };
 document.querySelector('#pool').onclick=e=>{reset(true);resumeGame();e.currentTarget.blur()};
 document.querySelector('#recover').onclick=()=>{
   if(!demo?.land)return;
-  reset('park');resumeGame();
+  reset(checkpoint);resumeGame();
 };
 document.querySelector('#reset').onclick=e=>{
   if(demo?.land&&!confirmingReset){
@@ -800,6 +805,7 @@ document.querySelector('#reset').onclick=e=>{
     e.currentTarget.textContent='Erase save?';return;
   }
   health=maxHealth;
+  if(demo?.greybox){demo.clear();reset('greybox');resumeGame();e.currentTarget.blur();return}
   collected=0;
   for(const e of enemies)e.dead=false;
   restoreFloor();
@@ -1280,7 +1286,7 @@ function step(dt){
   else if(flight==='float')floatAtSurface(dt);
   else if(flight==='submerged')advancePlunge(dt);
   else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ);
-  if(p.y< -5&&flight!=='submerged'){reset(demo?.land?'park':p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
+  if(p.y< -5&&flight!=='submerged'){reset(demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
 
   if(demo?.land)demo.parkSave.tick(p,dt);
   if(airborne)slide=0;
@@ -1453,7 +1459,7 @@ function frame(now){
 }
 onblur=()=>{releaseStick();mouseSpin=false;keys.clear();jumpBuffer=0;endLook()};
 document.addEventListener('visibilitychange',()=>{previous=0;accumulator=0;samples.length=0;globalThis.joelAudio?.grind(0)});
-lands?.parkSave.load();
+lands?.parkSave.load();greybox?.parkSave.load();
 addEventListener('pagehide',()=>{if(demo?.land)demo.parkSave.save()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&demo?.land)demo.parkSave.save()});
 const params=new URLSearchParams(location.search);
