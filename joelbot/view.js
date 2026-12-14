@@ -41,7 +41,7 @@ function collectibles(scene,items){
     m.rotation.y=o.heart?.38*Math.sin(t*2):2.1*t+o.z;
   });
 }
-function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride}){
+function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyParents){
   const dots=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial(),300);
   dots.frustumCulled=false;
   const tmp=new T.Object3D(),color=new T.Color();
@@ -91,7 +91,9 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride}){
       tmp.position.set(x,y,z);tmp.scale.setScalar(r);tmp.updateMatrix();
       dots.setMatrixAt(n,tmp.matrix);dots.setColorAt(n++,color.set(c));
     }
-    for(const e of enemies){
+    for(let i=0;i<enemies.length;i++){
+      if(!enemyParents[i].visible)continue;
+      const e=enemies[i];
       const t=(s.time-e.defeatedAt)/.47;
       if(!e.dead||t>=1)continue;
       if((e.launchX||e.launchZ)&&t<.34){
@@ -190,7 +192,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.61.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.62.0-dev';
 import {landView} from './world.js?v=0.29.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
@@ -223,9 +225,16 @@ export function createView(game){
   sea.rotation.x=-Math.PI/2;sea.castShadow=false;
   const daylight=lightPark(scene),tide={value:0};
   lagoon(sea.material,tide);
-  const shade=contact(scene),enemyShades=enemies.map(()=>contact(scene));
-  const pose=robot(scene),patrols=enemies.map(e=>patrol(scene,e.kind)),course=park(scene,game,tide);
-  const animateTokens=collectibles(scene,game.pickups),pool=water(scene,game.pool),particles=effects(scene,game);
+  // Match each patrol to its terrain. Practice decks stay in the base scene.
+  const layers=game.sentryMaps.map(map=>{
+    const group=new T.Group();
+    scene.add(group);
+    return {map,group};
+  });
+  const enemyParents=enemies.map(e=>layers.find(l=>l.map.sentries.includes(e))?.group??scene);
+  const shade=contact(scene),enemyShades=enemyParents.map(parent=>contact(parent));
+  const pose=robot(scene),patrols=enemies.map((e,i)=>patrol(enemyParents[i],e.kind)),course=park(scene,game,tide);
+  const animateTokens=collectibles(scene,game.pickups),pool=water(scene,game.pool),particles=effects(scene,game,enemyParents);
   const ride=rideCourse(scene,game.ride),wavePool=water(scene,game.ride.lagoon),attack=spinTrail(scene);
   const marker=part(scene,new T.RingGeometry(.19,.244,32),
     new T.MeshBasicMaterial({color:0x025578,transparent:true,opacity:.57,depthWrite:false}));
@@ -284,6 +293,7 @@ export function createView(game){
       const follow=portrait?.66:.24;
       camera.lookAt(aim.x+(player.x-here.x)*follow,aim.y+(portrait?.46:.78)+rise*.7,aim.z+(player.z-here.z)*follow);
     }else{
+      let ramp=null;
       if(game.demo?.land){
         // Shorten the boom in front of raised decks and inside the bathing pools.
         const aim=new T.Vector3(player.x,player.y+.88,player.z);
@@ -298,8 +308,25 @@ export function createView(game){
           eye.lerpVectors(aim,camera.position,Math.max(.12,hit-.86/Math.abs(eye.z-aim.z)));
           camera.position.copy(eye);
         }
+        // The two Palm approach ramps rise along Z. When strafing across their
+        // sides, ease in ahead of the edge. The live collision always wins.
+        if(game.demo.greybox&&!s.pipeAge&&!game.demo.transit&&!game.demo.works.shot&&!s.flume&&zoomAge>=.36){
+          ramp=[game.demo.palm.ramp,game.demo.hillside.slope].find(b=>!b.broken&&
+            Math.abs(aim.x-b.x)<b.w/2+r+2&&Math.abs(aim.z-b.z)<b.d/2+r+2);
+        }
+        const leadX=ramp&&!s.airborne?player.vx*.22:0;
+        const edge=leadX?ramp.x-Math.sign(leadX)*(ramp.w/2+.12):0;
+        let rampLimit=1;
         for(let i=1;i<=48;i++){
           const t=i/48,x=aim.x+(eye.x-aim.x)*t,z=aim.z+(eye.z-aim.z)*t,y=aim.y+(eye.y-aim.y)*t;
+          if(leadX){
+            const eta=(edge-x)/leadX;
+            if(eta>=0&&eta<1&&Math.abs(z-ramp.z)<ramp.d/2+.12&&
+               y<ramp.topAt(edge,z)+.14&&y>ramp.h-ramp.thickness){
+              const close=Math.max(.16,t-.06);
+              rampLimit=Math.min(rampLimit,close+(1-close)*smooth(eta));
+            }
+          }
           const blocked=game.demo.posts.some(b=>y<b.h&&Math.hypot(x-b.x,z-b.z)<b.r+.15);
           const outside=!game.demo.greybox&&z< -18&&x> -60.5&&!game.demo.entry.inTrail({x,z});
           if(blocked||outside||game.demo.platforms.some(b=>!b.broken&&!b.contains&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
@@ -311,11 +338,15 @@ export function createView(game){
         // A teleport (respawn, ride landing) starts from the full boom.
         if(aim.distanceToSquared(lastAim)>9)boom=1;
         lastAim.copy(aim);
-        const span=full.distanceTo(aim),target=span>.001?Math.min(1,camera.position.distanceTo(aim)/span):1;
+        const span=full.distanceTo(aim),target=span>.001?Math.min(rampLimit,camera.position.distanceTo(aim)/span):1;
         boom=target<boom?target:boom+(target-boom)*(1-Math.exp(-Math.min(.05,s.elapsed)/.2));
         camera.position.lerpVectors(aim,full,boom);
       }
-      if(game.demo?.land&&camera.position.distanceToSquared(player)<20)camera.lookAt(player.x,player.y+.8,player.z);
+      if(ramp){
+        // Blend the close framing across the pull-in instead of snapping aim mid-zoom.
+        const far=smooth((camera.position.distanceTo(player)-3)/3);
+        camera.lookAt(player.x+(cx-player.x)*far,player.y+.8+(cy-player.y-.8)*far,player.z+(cz-player.z)*far);
+      }else if(game.demo?.land&&camera.position.distanceToSquared(player)<20)camera.lookAt(player.x,player.y+.8,player.z);
       else camera.lookAt(cx,cy,cz);
     }
     const duration=riding?.49:.36;
@@ -395,9 +426,14 @@ export function createView(game){
     if(poseFrame.foot)globalThis.joelAudio?.step(poseFrame.foot,Math.hypot(player.vx,player.vz));
     attack(player,poseFrame);
     ride(s,camera.position,game.blocksCamera);wavePool(s,camera);
-    patrols.forEach((animate,i)=>animate(enemies[i],s.time));
+    for(const {map,group} of layers)group.visible=!!map.active;
+    patrols.forEach((animate,i)=>{
+      if(!enemyParents[i].visible)return;
+      const e=enemies[i];
+      animate(e,s.time);
+      enemyShades[i](e.x,e.y,e.z,e.dead||e.entering?null:e.home);
+    });
     course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);
-    enemies.forEach((e,i)=>enemyShades[i](e.x,e.y,e.z,e.dead||e.entering?null:e.home));
     let deck=null;
     for(const b of game.platforms){
       if(b.broken||b.contains&&!b.contains(player.x,player.z))continue;

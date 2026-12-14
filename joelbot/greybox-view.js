@@ -1,3 +1,4 @@
+import {plazaGuests} from './plaza-guests.js?v=0.62.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
 import {flume,supplyView,rocker} from './demo.js?v=0.33.0-dev';
@@ -706,9 +707,11 @@ export function greyboxView(scene,d,player,waterSurface){
     box(f,white,0,.02,0,b.w-.6,.04,b.d-.6);
     return f;
   });
+  const guests=plazaGuests(live,P);
   return (s,camera)=>{
     g.visible=live.visible=supply.visible=!!d.active;
     if(!d.active)return;
+    guests(s.time,camera);
     const level=d.water.surface;
     water.visible=level>.05;water.scale.y=Math.max(.01,level);water.position.y=level/2;
     d.floats.forEach((b,i)=>floats[i].position.y=b.h);

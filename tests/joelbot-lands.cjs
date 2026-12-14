@@ -201,7 +201,11 @@ const sky=d.sky;
 assert(d.steps[1].broken);
 walk('x',-84);walk('z',-73);until(()=>p.y>=50);walk('x',-93);reloadAt('Skywalk');
 walk('z',-75);walk('x',-97);
-for(const b of sky.shades){jump(b.x,-75);assert(d.aboard(p,b))}
+for(const b of sky.shades){
+  jump(b.x,-75);
+  assert(d.aboard(p,b),JSON.stringify([p,b]));
+  walk('x',b.x); // Centre the next takeoff as in skywalk.cjs, independent of chain timing.
+}
 jump(-132,-75);assert(d.aboard(p,sky.bend));
 walk('x',-140);walk('z',3);assert(d.canopy);reloadAt('Skywalk court');
 walk('x',-168);walk('z',0);

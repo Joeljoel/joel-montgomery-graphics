@@ -1,0 +1,70 @@
+import * as T from './vendor/three.module.min.js';
+import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+import {group,part,bake} from './models.js?v=0.10.0';
+
+// Simplified Joelbot proportions. Bake by joint rather than animating a
+// second player rig. Nothing here registers as a platform, actor or pickup.
+function guest(parent,accent,seated){
+  const root=group(parent),body=group(root),head=group(body,0,seated ? .64 : .96,0);
+  const shell=0xfff2d1,boot=0x172a49;
+  function mould(g,c,x,y,z,w,h,d,r){
+    return part(g,new RoundedBoxGeometry(w,h,d,1,r),c,x,y,z);
+  }
+  mould(head,accent,0,0,0,.69,.6,.61,.235);
+  mould(head,shell,0,0,.175,.63,.45,.34,.15);
+  mould(head,0x06182d,0,0,.215,.575,.39,.315,.138);
+  mould(body,accent,0,seated ? .26 : .52,0,.44,.43,.38,.16);
+  mould(body,shell,0,seated ? .25 : .51,.12,.36,.29,.19,.09);
+  mould(body,boot,0,seated ? .14 : .36,0,.33,.17,.32,.065);
+  const legs=[];
+  for(const side of [-1,1]){
+    mould(head,0x67fff0,side*.112,.01,.375,.058,.157,.025,.012);
+    part(head,new T.CylinderGeometry(.105,.105,.07,10),shell,side*.34,0,0).rotation.z=Math.PI/2;
+    part(head,new T.CylinderGeometry(.067,.067,.08,10),accent,side*.35,0,0).rotation.z=Math.PI/2;
+    const arm=mould(body,boot,side*.25,seated ? .18 : .49,0,.105,.28,.13,.05);
+    arm.rotation.z=side*.32;
+    mould(body,shell,side*.294,seated ? .085 : .365,seated ? -.04 : .075,.15,.16,.17,.07);
+    const leg=seated?body:group(root,side*.107,.37,0);
+    const x=seated?side*.116:0;
+    mould(leg,shell,x,seated ? .12 : -.14,seated ? .21 : 0,.14,.27,.145,.06).rotation.x=seated?Math.PI/2:0;
+    mould(leg,boot,x,seated ? .12 : -.305,seated ? .38 : .04,.18,.13,.25,.056).rotation.x=seated ? -1.28 : 0;
+    if(!seated){bake(leg);legs.push(leg)}
+  }
+  const shadow=part(root,new T.CircleGeometry(.33,14),0xc8a96e,0,.012,.03);
+  shadow.rotation.x=-Math.PI/2;shadow.scale.y=.7;
+  bake(head);bake(body);
+  root.traverse(m=>{m.castShadow=m.receiveShadow=false});
+  return {root,body,head,legs};
+}
+
+export function plazaGuests(parent,height){
+  const patch=group(parent,-7.3,height,11.4);
+  const walker=guest(patch,0x147fae,false),child=guest(patch,0xb464cf,true);
+  child.root.position.set(-1.35,0,2.1);child.root.scale.setScalar(.83);
+  child.root.rotation.y=1.08;
+  return (time,camera)=>{
+    const dx=camera.position.x-parent.position.x-patch.position.x;
+    const dz=camera.position.z-patch.position.z,dy=camera.position.y-height;
+    patch.visible=dx*dx+dy*dy+dz*dz<32*32;
+    if(!patch.visible)return;
+    // Four metres inside the plaza rings. Ease into a pause and turn
+    // at each end. Foot phase follows distance, including deceleration.
+    const t=time%14,u=t%7,sign=t<7?1:-1;
+    const travel=u<1?.5*u*u:u<4?u-.5:u<5?4-.5*(5-u)**2:4;
+    const speed=Math.max(0,Math.min(1,u,5-u));
+    const turn=Math.max(0,Math.min(1,u-5.8));
+    const step=Math.sin(travel*Math.PI*2.5)*speed;
+    walker.root.position.z=sign*(travel-2);
+    walker.root.rotation.y=(t<7?0:Math.PI)-Math.PI*turn*turn*(3-2*turn);
+    walker.body.position.y=.024*step*step;
+    walker.body.rotation.y=-.12*step;
+    walker.head.rotation.y=-.46*(1-speed)*Math.cos(Math.PI*time/7);
+    for(let i=0;i<2;i++){
+      const leg=walker.legs[i],dir=i?1:-1;
+      leg.rotation.x=dir*.52*step;
+      leg.position.y=.37-.04*step*step+.058*Math.max(0,dir*Math.cos(travel*Math.PI*2.5))*speed;
+    }
+    child.head.rotation.y=.24*Math.sin(time*.86);
+    child.head.rotation.x=-.17+.085*Math.cos(time*1.68);
+  };
+}

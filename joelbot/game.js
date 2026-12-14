@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.61.0-dev';
+const buildVersion='0.68.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -123,10 +123,12 @@ const healthMeter=document.querySelector('#health'), score=document.querySelecto
 const hint=document.querySelector('#hint'), retry=document.querySelector('#retry');
 retry.onclick=()=>{reset(checkpoint);retry.blur()};
 function updateHud(){
-  const arc=360/maxHealth;
-  const segments=Array.from({length:maxHealth},(_,i)=>
-    (i<health?'#fc4561':'#c8d4d4')+' '+(i*arc)+'deg '+((i+1)*arc-4)+'deg, transparent '+((i+1)*arc-4)+'deg '+((i+1)*arc)+'deg');
-  healthMeter.style.background='conic-gradient('+segments.join(',')+')';
+  const arc=360/maxHealth,gap=10;
+  const segments=Array.from({length:maxHealth},(_,i)=>{
+    const end=(i+1)*arc;
+    return (i<health?'#fc4561':'#8199ae')+' '+i*arc+'deg '+(end-gap)+'deg, transparent '+(end-gap)+'deg '+end+'deg';
+  });
+  healthMeter.style.background='conic-gradient(from '+gap/2+'deg, '+segments.join(',')+')';
   healthMeter.setAttribute('aria-label',health+' of '+maxHealth+' health');
   score.textContent=collected+' / '+total+' coins';
   retry.hidden=health>0;
@@ -1165,7 +1167,7 @@ function land(){
   }
   if(airborne){
     if(player.vy< -5&&flight!=='dive')sound('land');
-    chainTime=.48;
+    chainTime=.36;
     contact(Math.max(.22,-player.vy/16));
     if(player.vy< -13)puff();
   }
@@ -1351,8 +1353,10 @@ function step(dt){
   kickTime=Math.max(0,kickTime-dt);
   if(dashTime>0){
     dashTime=Math.max(0,dashTime-dt);
-    // A quick burst eases into running pace without a hard stop at the end.
-    const dashSpeed=runSpeed()+(14-runSpeed())*smooth(dashTime/.12)+4.4*smooth((dashTime-.12)/.09);
+    // Front-load the same travel, easing into the current run pace with zero end slope.
+    // The burst scales down for faster approaches to preserve sprint and chain reach.
+    const pace=runSpeed(),remaining=dashTime/dashDuration;
+    const dashSpeed=pace+(15.5-pace)*1.7*remaining**1.4;
     const scale=dashSpeed/Math.max(.01,Math.hypot(player.vx,player.vz));
     player.vx*=scale;
     player.vz*=scale;
@@ -1749,7 +1753,7 @@ const params=new URLSearchParams(location.search);
 const maps={park:'park',greybox:'greybox',playground:false};
 reset(params.has('demo')?'demo':params.has('practice')?false:Object.hasOwn(maps,params.get('map')??'')?maps[params.get('map')]:'greybox');
 function startGame(createView){
-  view=createView({get demo(){return demo},ride,canvas,platforms,pool,wall,player,enemies,pickups:[...pickups,...(lands?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
+  view=createView({get demo(){return demo},ride,canvas,platforms,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
   resize();
   addEventListener('resize',resize);
   const loading=document.querySelector('#loading');
