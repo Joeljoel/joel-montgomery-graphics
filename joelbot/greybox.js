@@ -159,6 +159,23 @@ function createGreybox(){
     store(-42.85,-11+side*3.56,.5,2.88,13);
   }
   store(-45.8,-11,6.4,10,17,13);
+  // Counter fronts follow the rim. The flume post over Souvenirs lands on
+  // its roof via the normal ground query. The outer guest walk is at r=43.
+  shop.neighbours=[38.35,51.65].map((deg,i)=>{
+    const a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a),r=45,w=9.65;
+    const x=-r*c,z=CZ-r*s,height=i?9.45:8.95;
+    const b=shaped(x-1.5*c,z-1.5*s,12,12,PLAZA+height,'swimSupplies',(X,Z)=>{
+      const dx=X-x,dz=Z-z,depth=-dx*c-dz*s;
+      return depth>=0&&depth<3.6&&Math.abs(dx*s-dz*c)<w/2;
+    });
+    b.camera=true;
+    return {x,z,w,height,angle:Math.PI/2-a};
+  });
+  shop.shoulders=[[-47,-5.25,2.16,1.45],[-40.93,-15.98,1.66,1.37],[-33.3,-25.37,1.13,1.13],[-24.88,-32.26,1.57,1.6]];
+  for(const [x,z,w,d] of shop.shoulders){
+    const b=shaped(x,z,2*w,2*d,PLAZA+12,'swimSupplies',(X,Z)=>((X-x)/w)**2+((Z-z)/d)**2<1);
+    b.camera=true;
+  }
   const openings={boutique:(x,z)=>x< -39&&z> -16&&z< -6,south:(x,z)=>Math.abs(x)<7&&z>40,west:(x,z)=>x< -40&&Math.abs(z-1)<4,
     east:(x,z)=>x>40&&z>20&&z<30,
     wave:(x,z)=>x>0&&Math.atan2(z-CZ,x)>=angles[0]&&Math.atan2(z-CZ,x)<=angles.at(-1)};

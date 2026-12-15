@@ -42,6 +42,13 @@ for(let i=0;i<24;i++){
   let kind;
   if(g.waterAt(p)===g.runout||g.waterAt(p)===g.wave)kind='pool';
   else if(g.water.contains(p.x,p.z))kind='gap';
+  else if(i===15){
+    // Straight northwest now ends at the planted stone between the two counters.
+    const [x,z,w,d]=g.shop.shoulders[2];
+    const edge=Math.hypot((local.x-x)/w,(local.z-z)/d);
+    assert(edge>=1&&edge<1.06&&low>=8&&p.y===8,'shop shoulder '+JSON.stringify([local,edge]));
+    kind='berm';
+  }
   else if(opening)kind='opening';
   else if(local.z>=g.bay.z0-.2&&local.z<=g.bay.z1+2&&local.x<-44){kind='bay';assert(p.y===8&&low>=8-1e-9&&local.x>=g.bay.x0-.3&&g.inPlaza(p)&&!g.bay.inWall(local.x,local.z),'bay rim, stopped by the bay wall '+JSON.stringify(p))}
   else if(local.x< -11&&local.z< -24&&p.y===8&&r>=R-1)kind='berm';else if(p.y>8.1)kind='kids';
@@ -50,6 +57,15 @@ for(let i=0;i<24;i++){
 }
 assert(outcome.berm>=8&&outcome.berm+outcome.opening+outcome.gap+outcome.pool+outcome.kids+outcome.bay===24,'berm hits '+JSON.stringify(outcome));
 log.push('round edge, 24 sprints: '+JSON.stringify(outcome)+', furthest '+worst.toFixed(2)+' past radius');
+// Approach each shop on foot, meet the real counter, and retreat to the guest path.
+for(const b of g.shop.neighbours){
+  const dx=Math.sin(b.angle),dz=Math.cos(b.angle);
+  at(b.x+dx*5,8,b.z+dz*5);head(-dx,-dz);
+  press('KeyW');ticks(160);keys.clear();ticks(24);
+  assert(p.y===8&&Math.hypot(p.x-O-b.x,p.z-b.z)<.65&&rOf(p)<=R,'shop counter '+JSON.stringify(p));
+  press('KeyS');ticks(75);keys.clear();ticks(24);
+  assert(p.y===8&&rOf(p)<43,'step away from shop');
+}
 // Four closed berm samples plus the new shop recess.
 for(const a of [.12,1.9,2.6,3.5,3.69]){ // east test now meets the new recess
   const dx=Math.cos(a),dz=Math.sin(a);at(C.x+dx*(R-3),8,C.z+dz*(R-3));head(dx,dz);

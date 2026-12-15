@@ -1,10 +1,12 @@
-import {plazaGuests} from './plaza-guests.js?v=0.133.0-dev';
-import {staffCrew} from './staff-crew.js?v=0.133.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.133.0-dev';
+import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
+import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
+import {plazaGuests} from './plaza-guests.js?v=0.134.0-dev';
+import {staffCrew} from './staff-crew.js?v=0.134.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.134.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
 import {flume,supplyView,rocker} from './demo.js?v=0.33.0-dev';
-import {palm,pontoonFrame,pontoonTop,deckMarks,sunWheelFrame} from './world.js?v=0.133.0-dev';
+import {palm,pontoonFrame,pontoonTop,deckMarks,sunWheelFrame} from './world.js?v=0.134.0-dev';
 
 
 
@@ -72,6 +74,188 @@ function swimSupplies(parent,shop,y){
   box(g,sun,.98,7.91,.25,.15,.89,.16);
   box(g,red,.98,8.33,.25,.2,.22,.2);
   bake(g);
+}
+
+// The two counter windows share Swim Supplies' curved cornice and timber
+// trim. Their recessed displays sit behind the solid shop fronts.
+function resortRow(parent,shop,y){
+  const vanilla=0xffefc8,oak=0xc58146,wood=0x844628,sun=0xffbb23,ink=0x123b52,
+    coral=0xed5433,aqua=0x0fb5b1,leaf=0x77be3f;
+  const scoop=new T.SphereGeometry(1,10,7);
+  function round(g,c,x,y,z,w,h=w,d=w){part(g,scoop,c,x,y,z).scale.set(w,h,d)}
+  for(const [i,{x,z,w,height,angle}] of shop.neighbours.entries()){
+    const g=group(parent,x,y,z),a=i?aqua:coral,b=i?0x11758a:0xb44522;
+    g.rotation.y=angle;
+    box(g,i?0x15465b:0x81452c,0,2.6,-2.45,w,5.2,1.55);
+    box(g,wood,0,.24,-1,w,.48,2);
+    for(const s of [-1,1]){
+      box(g,oak,s*4.41,2.67,-1.53,.84,5.34,3.06);
+      box(g,wood,s*4.13,2.45,-.07,.31,4.9,.32);
+      box(g,vanilla,s*4.34,.43,-.06,1,.86,.42);
+      for(const h of [1,4.31])box(g,sun,4.14*s,h,.18,.4,.11,.22);
+      box(g,wood,s*4.38,4.62,-.24,1.08,.4,1.12);
+      rod(g,sun,s*4.4,3.18,.19,.18,.52);
+      for(const h of [2.89,3.48])rod(g,ink,s*4.4,h,.19,.24,.12);
+    }
+    // Sloping stripes with scalloped ends, below a two-tone wave roof.
+    for(let j=-10;j<=10;j++){
+      const dx=w/21,u=j*dx,h=height-.68+.68*Math.cos(j*Math.PI/10);
+      box(g,b,u,(4.6+h)/2,-1.52,dx+.002,h-4.6,3.12);
+      for(const [dy,c,d] of [[-.32,vanilla,.47],[-.08,a,3.62]]){
+        box(g,c,u,h+dy,d>1?-1.44:.19,dx+.04,.26,d).rotation.z=-.43*Math.sin(j*Math.PI/10);
+      }
+      const stripe=j%2?vanilla:a;
+      box(g,stripe,u,4.76,.77,dx+.004,.14,1.85).rotation.x=.26;
+      box(g,stripe,u,4.36,1.64,dx,.32,.14);
+      rod(g,stripe,u,4.23,1.64,dx/2,.14).rotation.x=Math.PI/2;
+    }
+    label(g,i?'SOUVENIRS':'SNACK BAR',0,6.09,.09,7.62,1.58,i?'#11758a':'#b44522');
+    if(i){
+      // Seat the high traverse column on the curved roof.
+      rod(g,ink,-2.72,height-.97,-.29,.48,1.95);
+      rod(g,sun,-2.72,height-.06,-.29,.5,.16);
+      box(g,0x0c5964,0,7.64,.3,1.49,1.05,.49);
+      box(g,sun,0,7.64,.56,.22,1.05,.12);
+      box(g,sun,0,8.07,.34,1.63,.19,.59);
+      for(const s of [-1,1])ring(g,sun,.25*s,8.32,.41,.215,.068).scale.x=1.26;
+      // A glazed centre door flanked by shelves of miniature park gifts.
+      for(const s of [-1,1]){
+        box(g,0x225769,s*.7,2.26,-.55,1.34,4.3,.14);
+        box(g,0x417e85,s*.7,2.83,-.46,1.12,2.41,.08);
+        box(g,0x78b9ae,s*.7,3.05,-.41,.13,1.19,.025).rotation.z=-.48;
+        box(g,sun,s*.19,1.83,-.32,.09,.63,.12);
+        box(g,wood,s*1.46,2.36,-.27,.2,4.72,.49);
+        for(let j=0;j<3;j++){
+          const h=.64+j*1.1;
+          box(g,oak,s*2.8,h,-.67,2.53,.16,1.21);
+          for(let k=-1;k<=1;k++){
+            const u=s*2.78+k*.76,col=[coral,sun,aqua][(j+k+1)%3];
+            if(j===1){
+              round(g,col,u,h+.41,-.6,.323,.32,.3);
+              box(g,ink,u,h+.42,-.35,.45,.21,.12);
+              for(const t of [-1,1])box(g,vanilla,u+.093*t,h+.43,-.28,.046,.105,.04);
+            }else{
+              box(g,col,u,h+.37,-.64,.56,.56,.54);
+              box(g,vanilla,u,h+.38,-.35,.088,.56,.06);
+              box(g,vanilla,u,h+.58,-.64,.62,.093,.61);
+            }
+          }
+        }
+      }
+    }else{
+      for(const [h,c,r,t] of [[7.13,oak,.84,.17],[7.32,wood,.9,.21],[7.51,leaf,.96,.13],[7.66,coral,.86,.15]])
+        rod(g,c,0,h,.33,r,t).scale.z=.56;
+      round(g,sun,0,7.76,.33,.92,.51,.54);
+      for(let k=-2;k<=2;k++)round(g,vanilla,k*.26,7.98+.08*(k%2),.79-.04*k*k,.066,.04,.047);
+      for(let j=-11;j<=11;j++)box(g,j%2?oak:0xd69851,j*.345,.87,-.26,.33,1.36,.48);
+      box(g,vanilla,0,1.6,-.48,8.15,.19,1.48);
+      box(g,wood,0,.23,-.12,8.16,.35,.34);
+      for(let j=-1;j<=1;j++){
+        const u=j*2.36;
+        box(g,sun,u,3.36,-1.53,2.24,1.41,.11);
+        box(g,ink,u,3.36,-1.45,2.12,1.29,.1);
+        for(let k=-1;k<=1;k++){
+          box(g,vanilla,u-.24,3.34+k*.32,-1.38,1.14,.075,.04);
+          box(g,sun,u+.65,3.34+k*.32,-1.38,.3,.095,.04);
+        }
+        rod(g,[coral,sun,aqua][j+1],-2.55+j*.52,2.06,-.63,.2,.74,.168);
+        rod(g,vanilla,-2.55+j*.52,2.45,-.63,.224,.076);
+        rod(g,coral,-2.55+j*.52,2.58,-.63,.026,.3).rotation.z=.17;
+        rod(g,oak,1.82+j*.72,1.99,-.48,.22,.52,.06);
+        round(g,[aqua,0xff8a9c,vanilla][j+1],1.82+j*.72,2.29,-.48,.254);
+      }
+    }
+    bake(g).castShadow=false;
+  }
+}
+
+// Broken sandstone shelves following the northwest arc. All foliage stays
+// in the static batch, with no extra leaf materials or shadow casters.
+function shopGarden(parent,shop,y){
+  const g=group(parent,0,y,0);
+  let seed=134;
+  const random=()=>((seed=seed*16807%2147483647)/2147483647);
+  const stone=[0xb58564,0xc09170,0xd1a67c,0xa67b5e,0xe0ba8e];
+  const green=[0x177251,0x469937,0x8bc439,0x639f24,0x216c38];
+  function shelf(x,h,z,w,r,d,c){
+    const geo=new T.CylinderGeometry(1,1,1,9,4),p=geo.attributes.position;
+    const skew=random()*.19-.09;
+    for(let i=0;i<p.count;i++){
+      const a=p.getX(i),b=p.getY(i),f=p.getZ(i);
+      const bevel=Math.abs(b)>.4?.83:1;
+      p.setXYZ(i,a*w*bevel+b*skew,r*(Math.sign(b)*(Math.abs(b)>.4?.5:Math.abs(b)*1.51)+skew*a+.036*f),d*f*bevel);
+    }
+    geo.computeVertexNormals();
+    part(g,geo,c,x,h,z).rotation.y=random()*.63;
+  }
+  function clump(x,h,z,s,n,flower=false){
+    for(let k=0;k<n;k++){
+      const a=2.4*k,r=s*(.13+.54*random()),b=s*(.37+random()*.26);
+      const m=part(g,new T.IcosahedronGeometry(1,0),green[(k+1)%5],x+Math.cos(a)*r,h+s*random()*.32,z+Math.sin(a)*r);
+      m.scale.set(b,b*.84,b);m.rotation.y=a;
+    }
+    if(flower)for(let j=-1;j<=1;j++){
+      const u=x+j*s*.46,v=h+s*(.6+.2*random()),t=z+s*.4;
+      for(let k=0;k<5;k++){
+        const a=k*1.257;
+        part(g,new T.IcosahedronGeometry(.158*s,0),j?0xff5942:0xffb821,u+.14*s*Math.cos(a),v+.14*s*Math.sin(a),t);
+      }
+      part(g,new T.IcosahedronGeometry(.105*s,0),0xffe168,u,v,t+.12*s);
+    }
+  }
+  function vine(x,h,z,len){
+    for(let k=0;k<len;k++){
+      const m=part(g,new T.IcosahedronGeometry(.25-.009*k,0),green[(k+1)%4],x+.12*(k%2),h-k*.24,z+.1*Math.sin(k));
+      m.scale.y=1.42;m.rotation.z=k%2?.53:-.53;
+    }
+  }
+  // Crown behind the three roofs. Taller palms stay below the orange ride.
+  for(let k=0;k<14;k++){
+    const a=(18+k*3.34)*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const top=12.4+random()*2.5,x=-49.7*c,z=8-49.7*s;
+    shelf(x,10.98,z,3.43,3.5,3.52,stone[k%4]);
+    shelf(x,top-1.64,z,3.28,3.54,3.29,stone[(k+2)%5]);
+    clump(x,top+.26,z,2.2,8);
+    const lip=10.25+.48*Math.cos(k*1.6);
+    clump(x+c*3.32,lip,z+s*3.32,1.5,9,k%2===0);
+    for(let n=-1;n<=1;n++){
+      const u=x+c*3.56+n*s*.34,v=z+s*3.56-n*c*.34;
+      if(k%3!==1&&k!==2)vine(u,lip,v,3+Math.floor(random()*4));
+    }
+    clump(x+c*2.28,top-.38,z+s*2.28,1.55,7,k%3===1);
+    if(k%2===0)vine(x+c*3.12,top-.54,z+s*3.12,7+k%6);
+    if([1,4,8,12].includes(k)){
+      const h=top+2.55+random()*1.3;
+      rod(g,0x99603d,x,h-1.88,z,.135,4.1,.28);
+      for(let j=0;j<9;j++){
+        const turn=j*2.4,frond=part(g,new T.SphereGeometry(1,7,4),green[(j+1)%4],x+1.17*Math.cos(turn),h+.33*Math.sin(j*2),z+1.17*Math.sin(turn));
+        frond.rotation.order='YXZ';frond.rotation.y=-turn;frond.rotation.z=.45*Math.sin(j*2);
+        frond.scale.set(1.84,.21,.62);
+      }
+    }
+  }
+  // Narrow shoulders at each shop join, outside the r=43 guest circuit.
+  for(const [x,z,w,d] of shop.shoulders){
+    for(let k=0;k<5;k++){
+      const h=1.4+k*2.36;
+      shelf(x,h,z,w,2.86,d,stone[(k+2)%5]);
+      if(k===1||k===3){
+        clump(x+w*.57,h+1.25,z+d*.63,.96,9,true);
+        vine(x+w*.73,h+1.2,z+d*.76,8);
+      }
+    }
+    clump(x,11.87,z,1.4,7);
+    for(let j=0;j<3;j++){
+      const a=j*.64;
+      clump(x+w*Math.cos(a),.34,z+d*Math.sin(a),.72,6,j===0);
+    }
+    clump(x+w*.57,.68,z+d*.58,1.05,9,true);
+    for(let j=0;j<8;j++){
+      const m=part(g,new T.SphereGeometry(1,5,4),green[j%5],x+w*.73,.55,z+d*.7);
+      m.scale.set(.16,.82+random()*.58,.08);m.rotation.set(.66+random()*.53,j*2.4,0,'YXZ');
+    }
+  }
+  bake(g).castShadow=false;
 }
 
 // The maintenance court uses the original solid faces. All the trim joins the
@@ -476,6 +660,7 @@ export function greyboxView(scene,d,player,waterSurface){
   for(const [x,z,y] of [[-92,-12,8],[-86,-34,8],[-102,-38,12],[-118,-62,22],[-104,-52,22],[-60,-60,12]]){
     rod(g,0x8a6a3e,x,y+2,z,.25,4);ball(g,0x4f9d49,x,y+4.4,z,1.6,.8,1.6);
   }
+  palmRidge(g);
   serviceBanks(g,H,O);
   // Powered lift: a mast and rails on the terrace face, rising from the far bank.
   const L=H.lift,lx=L.x-O;
@@ -1837,7 +2022,9 @@ export function greyboxView(scene,d,player,waterSurface){
       const seg=box(g,i%4<2?0x8fb86a:0x84ad60,x,P+6,z,(t0+t1)/2,12,len+.2);seg.rotation.y=Math.atan2(x1-x0,z1-z0);
     }
   }
+  shopGarden(g,d.shop,P);
   swimSupplies(g,d.shop,P);
+  resortRow(g,d.shop,P);
   // Back wall behind the pool, with three flume mouths in its three lanes: the live teal slide in the
   // middle (tall opening, teal trim) and two lower, capped, dry stubs either side.
   {
@@ -2301,6 +2488,7 @@ export function greyboxView(scene,d,player,waterSurface){
   // Cables use world positions. Only the fixtures and moving assemblies use room coordinates.
   const updateGallery=pumpGalleryView(room,group(live,dx,0,dz),supply,d,player,scene);
   bake(room);
+  worksDaylight(g,d);
   const green=group(live);
   // v0.73: the elevator sign, beacon and power label sit on the rim wall behind the tucked lift.
   const LS=d.canopy.lift,lsX=LS.x-O,lsZ=LS.z,lsA=Math.atan2(-lsX,8-lsZ),lsU=[Math.sin(lsA),Math.cos(lsA)],onWall=(k)=>[lsX-lsU[0]*k,lsZ-lsU[1]*k];
