@@ -258,6 +258,130 @@ function shopGarden(parent,shop,y){
   bake(g).castShadow=false;
 }
 
+// Shallow planted rock faces follow the plaza retaining wall. Each run
+// bakes separately so a camera facing one side can discard the others.
+function plazaBluffs(parent,outline,y,rim){
+  let seed=140;
+  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+  const sand=[0xb9815b,0xca976c,0xd7a97d,0xb78766,0xe0b485];
+  const greens=[0x135e48,0x208555,0x51a441,0x88bd33,0xbbd943];
+  const leaf=new T.OctahedronGeometry(1),pebble=new T.IcosahedronGeometry(1),crown=new T.SphereGeometry(1,7,5);
+  // The terrace has a low ceiling. Keep clear of its lift notch, both
+  // gate jambs, the food counter and the open water at the flume mouths.
+  const cap=r=>[r*Math.cos(66*Math.PI/180),8+r*Math.sin(66*Math.PI/180)];
+  for(const [start,end,count,covered,line,base=0,profile] of [[28,60,6,true],[74,80,1,false],
+      [100,125,5,false],[148,161,4,false],[162,167,2,false],[180,183,1,false],[242,249,2,false],
+      // Forward edges of the two square ticket walls and the lintel over
+      // the hub pool. The lowest lintel rock stays above the full opening.
+      [0,1,1,false,[[13,51],[7.45,51]]],
+      [0,1,1,false,[[-14.1,51],[-18.2,51]]],
+      [0,1,3,false,[[-49,18.5],[-49,9.5]],7.65],
+      [14,15.5,1,true],
+      // Beach shoulders only. Leave the active waterfall and its lip exposed.
+      [0,1,3,true,[rim[0],rim[1]],0,'shore'],
+      [0,1,2,true,[rim[14],rim[15]],0,'shore'],
+      [0,1,2,true,[rim[15],rim[16]],0,'shore'],
+      // Shallow relief against the radial wall above the lift stop.
+      [0,1,4,true,[cap(70.8),cap(50.2)],0,'lift']]){
+    const lift=profile==='lift',shore=profile==='shore';
+    const batch=group(parent,0,lift?20:y,0);
+    const point=t=>{
+      if(line)return line[0].map((v,k)=>v+t*(line[1][k]-v));
+      const i=Math.floor(t),a=outline[i],b=outline[i+1];
+      return [a[0]+(b[0]-a[0])*(t-i),a[1]+(b[1]-a[1])*(t-i)];
+    };
+    for(let i=0;i<count;i++){
+      const delta=(end-start)/count;
+      const [ax,az]=point(start+i*delta),[bx,bz]=point(start+(i+1)*delta);
+      const len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len;
+      const yaw=Math.atan2(-tz,tx);
+      // Local +Z faces into the plaza.
+      function piece(geo,col,u,h,v,w,r,d){
+        if(profile){
+          // Keep even the tallest leaves below the catwalk soffit.
+          if(shore){h=h*.8+.4;r*=.8;}
+          const relief=lift?.28:(h<1.2?.2:.49);
+          v=(shore?.57:0)+v*relief;
+          d*=relief;
+          if(lift){h*=.74;r*=.74;}
+        }
+        const m=part(batch,geo,col,(ax+bx)/2+tx*u-tz*v,h,(az+bz)/2+tz*u+tx*v);
+        m.rotation.order='YXZ';m.rotation.y=yaw;m.scale.set(w,r,d);return m;
+      }
+      function bed(u,h,v,size,bloom){
+        for(let k=0;k<7;k++){
+          const t=k*2.4,f=size*(.28+.21*rand());
+          piece(pebble,greens[1+k%3],u+size*.62*Math.cos(t),h+size*rand()*.28,v+.26*size*Math.sin(t),f,f*.84,f);
+        }
+        for(let k=-2;k<=2;k++){
+          const m=piece(leaf,greens[2+(k+2)%3],u+.22*k*size,h+.36*size,v+.18,.12*size,.64*size,.12*size);
+          m.rotation.z=-k*.52;m.rotation.x=.38;
+        }
+        if(bloom)for(let j=-1;j<=1;j++){
+          const a=u+.44*j*size,b=h+size*(.38+rand()*.25);
+          for(let k=0;k<5;k++)piece(pebble,j?0xff5742:0xffb315,a+.13*Math.cos(k*1.257),b+.13*Math.sin(k*1.257),v+.39,.115,.115,.084);
+          piece(pebble,0xffec7b,a,b,v+.49,.083,.083,.064);
+        }
+      }
+      const top=shore?11.65+rand()*.33:covered?10.45+rand()*.34:12.1+rand()*2.05;
+      const cuts=base?[base,10.2,top]:[-.35,1.6+rand()*2,4.4+rand()*2.1,top-1.65-rand()*1.78,top];
+      for(let j=0;j<cuts.length-1;j++){
+        const lo=cuts[j],hi=cuts[j+1],depth=1.22+rand()*(j?.88:.28);
+        const geo=new T.CylinderGeometry(1,1,1,9,3),pos=geo.attributes.position;
+        const lean=rand()*.29-.145;
+        for(let k=0;k<pos.count;k++){
+          const x=pos.getX(k),h=pos.getY(k),z=pos.getZ(k);
+          const bevel=Math.abs(h)>.4?.73:1;
+          pos.setXYZ(k,x*bevel+lean*h,Math.sign(h)*(Math.abs(h)>.4?.5:.295)+lean*x+.025*z,z*bevel);
+        }
+        geo.computeVertexNormals();
+        piece(geo,sand[(j+i+Math.floor(rand()*3))%5],(rand()-.5)*len*.24,(hi+lo)/2,-.93,len*(.63+rand()*.22),hi-lo+.51,depth);
+        if(j>0){
+          const u=(rand()-.5)*len*.7;
+          piece(pebble,sand[(i+j+1)%5],u,lo,.34,len*.42,.48+rand()*.42,.72);
+          for(let k=0;k<4;k++){
+            const r=.42+.47*rand();
+            piece(pebble,greens[k],u+(k-1.5)*.46,lo+.42+rand()*.3,.73,r,r*.72,r*.68);
+          }
+        }
+      }
+      if(!base){
+        bed(-.12*len,.22,.33,.76+rand()*.48,i%2===0);
+        for(let k=0;k<4;k++){
+          const r=.5+rand()*.72;
+          piece(pebble,k===1?0x277447:sand[k],len*(k-1.5)*.235,.43,.17,r,r*(.76+rand()),r*.73);
+        }
+      }
+      const ledge=cuts[base?1:i%2+1],side=(i%2?.24:-.24)*len;
+      bed(side,ledge+.48,.96,1.23,i%3!==1);
+      for(let j=0;j<3;j++){
+        const n=4+Math.floor(rand()*9),h=j===2?ledge:top-.14;
+        for(let k=0;k<n;k++){
+          const r=.255*(1-.6*k/n);
+          piece(leaf,greens[1+(k+j)%3],(j===2?side:.3*j)+.095*Math.sin(k*2),h-k*.235,1.02,r,r*1.45,r*.74).rotation.z=k%2?.48:-.54;
+        }
+      }
+      bed(0,top-.29,.28,covered?.76:1.36,false);
+      if(!covered){
+        for(let k=0;k<5;k++){
+          const r=.86+rand()*.81;
+          piece(crown,greens[k%4],(k-2)*len*.18,top+.3+rand(),-1.36+rand(),r,r*.78,r);
+        }
+        if(i%3===0&&start!==180&&!base){
+          const h=top+3.35+rand()*1.4;
+          piece(new T.CylinderGeometry(.14,.26,1,7),0x98623d,0,(top+h)/2,-1,1,h-top+.35,1);
+          for(let k=0;k<10;k++){
+            const a=k*2.4;
+            const frond=piece(crown,greens[1+k%4],1.23*Math.cos(a),h+.36*Math.sin(k*2),-1+1.23*Math.sin(a),1.84,.24,.63);
+            frond.rotation.y-=a;frond.rotation.z=.46*Math.sin(k*2);
+          }
+        }
+      }
+    }
+    bake(batch).castShadow=false;
+  }
+}
+
 // The maintenance court uses the original solid faces. All the trim joins the
 // static colour batch. Keep the lift throat and the three moving lanes open.
 function serviceBanks(g,H,O){
@@ -1118,7 +1242,18 @@ export function greyboxView(scene,d,player,waterSurface){
         if(pts.length>1)tube(g,amber,pts,.18)}
     }
     sectorMesh(TR.r0,TR.r0+.35,TR.a0,Math.min(TR.a1,shaftA-.3),18.6,19,amber);
-    for(const wall of CN.wallsAbove)sectorMesh(wall.r0,wall.r1,wall.a0,wall.a1,wall.base,wall.h,wall===CN.endCap?0xcfc6b0:0xc78f60);
+    for(const wall of CN.wallsAbove)sectorMesh(wall.r0,wall.r1,wall.a0,wall.a1,wall.base,wall.h,wall===CN.endCap?0xb78257:0xc78f60);
+    // Glazed wave tile flush with the short end facing the lift.
+    const tile=group(g,48*Math.cos(68*deg),24.2,8+48*Math.sin(68*deg));
+    tile.rotation.y=-Math.PI/2-68*deg;
+    box(tile,0xeda848,0,0,.12,2.55,5.5,.14);
+    box(tile,0x016586,0,0,.21,2.32,5.26,.06);
+    part(tile,new T.CircleGeometry(.67,20),0xffce54,.28,.79,.26);
+    for(let j=0;j<4;j++){
+      const pts=Array.from({length:13},(_,i)=>[(i-6)*.18,.06-j*.52+.18*Math.sin(i*.52+j*.5),.28]);
+      tube(tile,j%2?0x47dad1:0xfff3d0,pts,.076);
+    }
+    bake(tile).castShadow=false;
     const span=CN.span,rail=arc(TR.r1-.12,span.start,span.end,16);
     sectorMesh(TR.r1-.35,TR.r1,span.start,span.end,18.6,19,amber);
     for(const y of [20.55,21.2])tube(g,amber,rail.map(([x,z])=>[x,y,z]),.07);
@@ -1330,11 +1465,17 @@ export function greyboxView(scene,d,player,waterSurface){
   // the existing static Canopy batch, with no changes to the span profile.
   const boards=[0xdf9a59,0xd48b50,0xe1a460,0xcf824a,0xd99354,0xe0a062,0xc98048];
   const capBlue=0x14686b,brass=0xffbe50;
-  // West span only. Sweep the boards and edge beams on the collider's
+  // West and lagoon spans. Sweep the boards and edge beams on the collider's
   // arch, including the short flat landings at either end.
   const honey=[0xe4a760,0xd89551,0xe0a05c,0xe8ad68,0xd99755];
   const pin=(x,y,z,r,h,c,n=10)=>part(dec,new T.CylinderGeometry(r,r,h,n),c,x,y,z);
-  function westTimber(sp){
+  // Flush hardware on the lagoon boards only needs a visible top face.
+  const screwFace=new T.CircleGeometry(1,6),cutFace=new T.PlaneGeometry(1,1);
+  function inlay(geo,col,x,y,z,w,d){
+    const m=part(dec,geo,col,x,y,z);m.rotation.x=-Math.PI/2;m.scale.set(w,d,1);
+  }
+  function archedTimber(sp){
+    const small=sp===CN.spans.outlet;
     const s=sp.segs[0],half=sp.half;
     const point=(u,v,h)=>[s.a[0]+s.ux*u-s.uz*v,s.profile(u)+h,s.a[1]+s.uz*u+s.ux*v];
     // Chamfered board edges, shallow joints and a darker structural underside.
@@ -1358,26 +1499,31 @@ export function greyboxView(scene,d,player,waterSurface){
       for(const [piece,c] of [[face,tone],[edges,0xa16035]]){
         const flat=piece.toNonIndexed();flat.computeVertexNormals();part(dec,flat,c);
       }
-      for(const side of [-1,1])pin(...point((a+b)/2,side*(half-.24),.001),.042,.009,0x795039,6);
+      for(const side of [-1,1]){
+        const at=point((a+b)/2,side*(half-.24),.001);
+        if(small)inlay(screwFace,0x795039,...at,.042,.042);
+        else pin(...at,.042,.009,0x795039,6);
+      }
     }
     for(const side of [-1,1]){
       const v=side*(half+.12);
       const beam=(a,b,h,r,c,offset=v)=>{
         const path=Array.from({length:33},(_,j)=>new T.Vector3(...point(a+(b-a)*j/32,offset,h)));
-        part(dec,new T.TubeGeometry(new T.CatmullRomCurve3(path),36,r,8,false),c);
+        part(dec,new T.TubeGeometry(new T.CatmullRomCurve3(path),small?22:36,r,small?6:8,false),c);
       };
       beam(0,s.L,-.42,.16,0x874526,side*(half-.1));
       beam(s.r0,s.r1,-.17,.13,0xad6134);
       beam(s.r0,s.r1,1.115,.108,0xb9612d);
       beam(s.r0,s.r1,.43,.048,0xd28b45);
-      for(let i=0;i<=12;i++){
-        const u=s.r0+(s.r1-s.r0)*i/12,end=i===0||i===12;
+      const posts=small?10:12;
+      for(let i=0;i<=posts;i++){
+        const u=s.r0+(s.r1-s.r0)*i/posts,end=i===0||i===posts;
         const [x,y,z]=point(u,v,0),r=end?.14:.089;
         pin(x,y+.5,z,r,1.46,0x96512a);
         pin(x,y+.025,z,r+.025,.18,capBlue);
         pin(x,y+1.035,z,r+.02,.09,brass);
         pin(x,y+1.18,z,r+.029,.12,capBlue);
-        const cap=part(dec,new T.SphereGeometry(r+.027,10,5),0xffc55c,x,y+1.245,z);
+        const cap=part(dec,new T.SphereGeometry(r+.027,small?7:10,small?3:5),0xffc55c,x,y+1.245,z);
         cap.scale.y=.56;
         if(end){
           pin(x,y+1.44,z,.139,.32,i?0x248683:0xffed95);
@@ -1427,13 +1573,13 @@ export function greyboxView(scene,d,player,waterSurface){
     }
     for(const p of sp.pts.slice(1,-1)){box(dec,wood,p[0],p[2]-.16,p[1],half*2+.3,.32,half*2+.3);rod(dec,post,p[0],(gAt(p[0],p[1])+p[2])/2,p[1],.18,p[2]-gAt(p[0],p[1]))}
   };
-  for(const [k,sp] of Object.entries(CN.spans))k==='west'?westTimber(sp):walkView(sp,sp.bump>.3);
+  for(const [k,sp] of Object.entries(CN.spans))k==='west'||k==='outlet'?archedTimber(sp):walkView(sp,sp.bump>.3);
   // Exit approach: the low west walk (y 20) runs straight to the locked door; a short plank apron marks it.
   // Entry deck (checkpoint, flush with the tower top) with a shade sail; island pavilion with two arched canopies (Pump 2).
   {
     // The west bridge terminates on the raised pier. Other pads are walkable timber decks baked into the landform (collision is the ground beneath).
     for(const p of [...GM.pads,{...CN.pier,x0:72,x1:91}]){if(p.id==='entry')continue;const cx=(p.x0+p.x1)/2,cz=(p.z0+p.z1)/2,w=p.x1-p.x0,dd=p.z1-p.z0;if(p.id==='pavilion')continue;
-      if(p.outline&&!p.id){
+      if(p.outline){
         // Cut each plank to the actual curved pier. A recessed fascia
         // carries the joints without a second overlapping top surface.
         const clip=(poly,x,dir)=>{
@@ -1448,39 +1594,60 @@ export function greyboxView(scene,d,player,waterSurface){
         const plank=(poly,c,bottom,depth)=>{
           if(poly.length<3)return;
           const shape=new T.Shape(poly.map(([x,z])=>new T.Vector2(x,-z)));
-          const slab=part(dec,new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false}),c,0,bottom,0);
+          const topOnly=p.id==='plaza'&&depth<.04;
+          const geo=topOnly?new T.ShapeGeometry(shape):new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});
+          const slab=part(dec,geo,c,0,topOnly?bottom+depth:bottom,0);
           slab.rotation.x=-Math.PI/2;
         };
-        plank(p.outline,0x91532f,p.h-.4,.34);
-        for(let i=0;i<32;i++){
-          const x=p.x0+i*.61;
-          plank(clip(clip(p.outline,x+.009,1),x+.601,-1),honey[(3*i+Math.floor(i/5))%5],p.h-.06,.1);
-        }
-        for(const [i,[x,z]] of p.outline.entries()){
-          const [u,v]=p.outline[(i+1)%p.outline.length];
-          box(dec,0xbb703b,(x+u)/2,p.h-.14,(z+v)/2,.078,.12,Math.hypot(u-x,v-z)+.01).rotation.y=Math.atan2(u-x,v-z);
-        }
-        continue;
-      }
-      if(p.outline){
-        const edge=new T.Shape();
-        p.outline.forEach(([x,z],i)=>i?edge.lineTo(x,-z):edge.moveTo(x,-z));
-        edge.closePath();
-        const slab=part(g,new T.ExtrudeGeometry(edge,{depth:p.id ? .25 : .44,bevelEnabled:false}),p.id?0xe3c46a:0xc78c51,0,p.h-(p.id ? .21 : .4),0);
-        slab.rotation.x=-Math.PI/2;
-        // Trim the plank seams to the same rounded outline as the deck.
-        for(let x=p.x0;x<p.x1;x+=.8){
-          const cuts=[];
-          p.outline.forEach(([a,b],i)=>{
+        const lagoon=p.id==='plaza';
+        if(lagoon){
+          // Keep the old slab footprint and top (+.04). Inset the bed of
+          // the joints just above the terrain, trimming each tread to shore.
+          plank(p.outline,0x96512e,p.h-.21,.222);
+          const xs=p.outline.map(q=>q[0]),start=Math.min(...xs),end=Math.max(...xs);
+          const count=Math.ceil((end-start)/.56),pitch=(end-start)/count;
+          for(let i=0;i<count;i++){
+            const x=start+pitch*i,mid=x+pitch/2;
+            const poly=clip(clip(p.outline,x+.012,1),x+pitch-.012,-1);
+            if(poly.length<3)continue;
+            const tone=honey[(i*3+Math.floor(i/4))%honey.length];
+            plank(poly,tone,p.h+.012,.028);
+            // Fit the butt joints, brass screws and saw cuts inside
+            // both edges, including the short boards near the tips.
+            const ends=[];
+            poly.forEach(([a,b],k)=>{
+              const [u,v]=poly[(k+1)%poly.length];
+              if((a>mid)!==(u>mid))ends.push(b+(v-b)*(mid-a)/(u-a));
+            });
+            if(ends.length!==2)continue;
+            const lo=Math.min(...ends),hi=Math.max(...ends);
+            if(hi-lo<2)continue;
+            for(const side of [-1,1]){
+              const z=side<0?lo:hi;
+              inlay(screwFace,0x69432f,mid,p.h+.045,z-side*.38,.042,.042);
+              inlay(cutFace,0xb46c39,mid,p.h+.044,z-side*.22,pitch*.55,.022);
+            }
+            if(hi-lo>6){
+              const joint=lo+(hi-lo)*(.36+.13*(i%3));
+              inlay(cutFace,0x98572f,mid,p.h+.044,joint,pitch-.022,.038);
+              for(const side of [-1,1])inlay(screwFace,0x845432,mid,p.h+.045,joint+side*.15,.036,.036);
+              inlay(cutFace,0xc9854a,mid+.1,p.h+.044,joint+1.07,.024,1.23);
+            }
+          }
+        }else{
+          plank(p.outline,0x91532f,p.h-.4,.34);
+          for(let i=0;i<32;i++){
+            const x=p.x0+i*.61;
+            plank(clip(clip(p.outline,x+.009,1),x+.601,-1),honey[(3*i+Math.floor(i/5))%5],p.h-.06,.1);
+          }
+          for(const [i,[x,z]] of p.outline.entries()){
             const [u,v]=p.outline[(i+1)%p.outline.length];
-            if((a>x)!==(u>x))cuts.push(b+(v-b)*(x-a)/(u-a));
-          });
-          cuts.sort((a,b)=>a-b);
-          for(let j=1;j<cuts.length;j+=2)box(dec,0xb88a3a,x,p.h+.042,(cuts[j]+cuts[j-1])/2,.036,.008,cuts[j]-cuts[j-1]);
+            box(dec,0xbb703b,(x+u)/2,p.h-.14,(z+v)/2,.078,.12,Math.hypot(u-x,v-z)+.01).rotation.y=Math.atan2(u-x,v-z);
+          }
         }
         continue;
       }
-      box(dec,p.id==='plaza'?0xe3c46a:0xd9a84a,cx,p.h-.1,cz,w,.24,dd);for(let x=p.x0+1;x<p.x1;x+=1.2)box(dec,0xb88a3a,x,p.h+.025,cz,.06,.01,dd-.2);
+      box(dec,0xd9a84a,cx,p.h-.1,cz,w,.24,dd);for(let x=p.x0+1;x<p.x1;x+=1.2)box(dec,0xb88a3a,x,p.h+.025,cz,.06,.01,dd-.2);
       for(const [px,pz] of [[p.x0+.4,p.z0+.4],[p.x1-.4,p.z0+.4],[p.x0+.4,p.z1-.4],[p.x1-.4,p.z1-.4]])rod(dec,post,px,p.h-.5,pz,.16,1)}
     const pier=CN.pier;
     for(const [i,[x,z]] of pier.outline.entries()){
@@ -1509,9 +1676,26 @@ export function greyboxView(scene,d,player,waterSurface){
       const sheet=cloth.toNonIndexed();sheet.computeVertexNormals();
       part(dec,sheet,x===79?0xffb345:0xffcb64,x,pier.h,z);
     }
-    // Plaza (10) seating blocks and shade, and pad labels.
-    {const P=GM.pads.find(p=>p.id==='plaza');for(const [x,z] of P.chairs){box(dec,0xc98b4a,x,P.h+.25,z,3,.5,1.2);rod(dec,post,x,P.h+1.6,z-1.4,.1,3.2)}
-     label(g,'LAGOON PLAZA',(P.x0+P.x1)/2,P.h+3.5,-38.4,4.6,.8,'#0b7a6e')}
+    // Retain seat positions and the guest animation anchor at h + .5.
+    const plazaPad=GM.pads.find(p=>p.id==='plaza');
+    for(const [x,z] of plazaPad.chairs){
+      const y=plazaPad.h;
+      for(const side of [-1,1]){
+        box(dec,capBlue,x+side*1.16,y+.23,z,.16,.38,1.1);
+        box(dec,0x8f502c,x,y+.32,z+side*.45,2.94,.17,.12);
+      }
+      for(let j=0;j<5;j++)box(dec,boards[j],x,y+.446,z+(j-2)*.24,3,.108,.218);
+      const pole=z-1.4;
+      pin(x,y+1.4,pole,.09,2.8,post);
+      pin(x,y+.18,pole,.137,.29,capBlue);
+      pin(x,y+2.7,pole,.154,.09,brass);
+      pin(x,y+2.91,pole,.142,.34,0xffedb0,8);
+      for(const dx of [-.14,.14])box(dec,capBlue,x+dx,y+2.91,pole,.03,.36,.05);
+      part(dec,new T.CylinderGeometry(.05,.23,.12,8),capBlue,x,y+3.14,pole);
+    }
+    const plaque=label(g,'LAGOON PLAZA',(plazaPad.x0+plazaPad.x1)/2,plazaPad.h+3.5,-38.4,4.6,.8,'#0b7a6e');
+    plaque.material.side=T.FrontSide;
+    const reverse=plaque.clone();reverse.rotation.y=Math.PI;g.add(reverse);
     {const J=CN.junction;label(g,'NORTH JUNCTION · CULVERT',J[0],LVv.ground+4,J[1]+4,6,.8,'#134375')}
     const PV=CN.pavilion,px=PV.x-O,pz=PV.z,py=PV.h;box(dec,timber,px,py-.12,pz,PV.w+.6,.24,PV.d+.6);
     for(const side of [-1,1]){const cx=px+side*2.6;
@@ -2082,22 +2266,24 @@ export function greyboxView(scene,d,player,waterSurface){
     for(let i=0;i<mids.length-1;i++){
       const [x0,z0,t0]=mids[i],[x1,z1,t1]=mids[i+1],x=(x0+x1)/2,z=(z0+z1)/2,len=Math.hypot(x1-x0,z1-z0);
       if(len<.01||!d.berm.contains(x+O,z)||B.inWall(x,z))continue;
-      const seg=box(g,i%4<2?0x8fb86a:0x84ad60,x,P+6,z,(t0+t1)/2,12,len+.2);seg.rotation.y=Math.atan2(x1-x0,z1-z0);
+      const rock=i>=13&&i<20||i>=28&&i<61||i>=70&&i<81||i>=99&&i<127||i>=146&&i<168||i>=179&&i<184||i>=241&&i<250;
+      const seg=box(g,rock?0x91694e:i%4<2?0x8fb86a:0x84ad60,x,P+6,z,(t0+t1)/2,12,len+.2);seg.rotation.y=Math.atan2(x1-x0,z1-z0);
     }
   }
+  plazaBluffs(g,outline,P,d.recess.rim);
   shopGarden(g,d.shop,P);
   swimSupplies(g,d.shop,P);
   resortRow(g,d.shop,P);
   // Back wall behind the pool, with three flume mouths in its three lanes: the live teal slide in the
   // middle (tall opening, teal trim) and two lower, capped, dry stubs either side.
   {
-    const RO=d.pools.runout,B=d.bay,green=0x84ad60,x0=B.wall-B.depth,x1=B.wall,cx=(x0+x1)/2,w=x1-x0,z0=RO.cz-RO.d/2,z1=RO.cz+RO.d/2;
+    const RO=d.pools.runout,B=d.bay,lintel=0x966844,x0=B.wall-B.depth,x1=B.wall,cx=(x0+x1)/2,w=x1-x0,z0=RO.cz-RO.d/2,z1=RO.cz+RO.d/2;
     box(g,blue,cx,4,RO.cz,w,8,RO.d);
     const mouths=B.lanes.map((z,i)=>({z,half:i===1?1.65:1.3,top:i===1?15:11.5,live:i===1}));
     let z=z0;
     for(const m of mouths){
       if(m.z-m.half-z>.01)box(g,navy,cx,14,(z+m.z-m.half)/2,w,12,m.z-m.half-z);
-      box(g,green,cx,(m.top+20)/2,m.z,w,20-m.top,2*m.half);
+      box(g,lintel,cx,(m.top+20)/2,m.z,w,20-m.top,2*m.half);
       box(g,m.live?0x009688:0xa9b0b5,x1+.05,m.top+.12,m.z,.2,.25,2*m.half+.2);
       z=m.z+m.half;
     }
