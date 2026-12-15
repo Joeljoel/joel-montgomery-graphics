@@ -83,7 +83,7 @@ const washStart=n=0;until(()=>{n++;return !g.washing},400);const washTime=n/120;
 assert(g.aboard(p,H.near)&&p.y===12,'washed onto the near bank '+JSON.stringify(p));
 log.push('a fall into the chute washes back to the start bank in '+washTime.toFixed(2)+' s, no reset');
 // v0.31 chute: rafts climb the roller feed, cross the flat and leave under the outlet
-// housing. All lanes flow east. A rider is stopped at the housing face; the raft slips on
+// housing. All lanes flow west. A rider is stopped at the housing face; the raft slips on
 // beneath it and the fall washes him back. Nobody rides, walks, slides or dives through.
 const F=C.feed,FL=C.flat,OUT=C.outlet,healthy=()=>health===maxHealth;
 assert(FL.x1-FL.x0>=19&&F.x1-F.x0===6.5);
@@ -91,29 +91,29 @@ for(const r of C.rafts){
   assert(r.radius&&inBounds(r,r.x+1,r.z)&&!inBounds(r,r.x+1.3,r.z+1.3),'round footprint');
 }
 for(const L of C.lanes){
-  const r=C.rafts.find(q=>q.lane===L),x0=r.x;ticks(30);assert(r.x>x0,'lane flows east');
-  until(()=>Math.abs(r.x-O+112)<.05,4000);at(r.x-O,12,L.z);let lo=1e9,hi=-1e9;
+  const r=C.rafts.find(q=>q.lane===L),x0=r.x;ticks(30);assert(r.x<x0&&L.v<0&&L.flow<0,'lane flows west');
+  until(()=>Math.abs(r.x-O+118)<.05,4000);at(r.x-O,12,L.z);let lo=1e9,hi=-1e9;
   until(()=>{lo=Math.min(lo,p.x-O);hi=Math.max(hi,p.x-O);return g.washing},1500);
-  assert(lo>FL.x0&&hi<OUT.x0&&r.x-O>OUT.x0,'rode under the housing '+lo+' '+hi);
+  assert(hi<FL.x1&&lo>OUT.x1&&r.x-O<OUT.x1,'rode under the housing '+lo+' '+hi);
   until(()=>!g.washing,400);until(()=>!airborne,300);ticks(10);assert(g.aboard(p,H.near),'outlet wash ends on the near bank');
 }
-log.push('rafts climb the rollers and flow east in all lanes; riders stop at the outlet housing and wash back to the near bank');
-// Walking, sliding (Ctrl held while running) and diving (Ctrl in the air) east off a raft
+log.push('rafts climb the rollers and flow west in all lanes; riders stop at the outlet housing and wash back to the near bank');
+// Walking, sliding (Ctrl held while running) and diving (Ctrl in the air) west off a raft
 // all meet the housing face: never past it, and the fall washes back.
 const outletTries={walk:[],slide:['ControlLeft'],dive:null,chain:'chain'};
 for(const [name,how] of Object.entries(outletTries)){
-  const r=C.rafts.find(q=>q.lane===C.lanes[1]);until(()=>Math.abs(r.x-O+108.5)<.05,4000);at(r.x-O,12,r.z);
-  let washed=false,hi=-1e9;const tk=ticks;ticks=m=>{while(m-->0){tk(1);if(g.washing)washed=true;else hi=Math.max(hi,p.x-O)}};
-  head(1,0);press('KeyW');
+  const r=C.rafts.find(q=>q.lane===C.lanes[1]);until(()=>Math.abs(r.x-O+121.5)<.05,4000);at(r.x-O,12,r.z);
+  let washed=false,lo=1e9;const tk=ticks;ticks=m=>{while(m-->0){tk(1);if(g.washing)washed=true;else lo=Math.min(lo,p.x-O)}};
+  head(-1,0);press('KeyW');
   if(how==='chain')chain(['KeyW']);
   else if(how===null){ticks(20);tap('Space');ticks(12);tap('ControlLeft')}
   else for(const k of how)press(k);
   until(()=>washed,1500);ticks=tk;keys.clear();
-  assert(hi<OUT.x0+.05,name+' reached under the housing '+hi);
+  assert(lo>OUT.x1-.05,name+' reached under the housing '+lo);
   until(()=>!g.washing,400);until(()=>!airborne,300);ticks(10);assert(g.aboard(p,H.near),name+' ends on the near bank');
 }
 // Swimming in front of the slots is the chute water: washed back at once.
-at(-104.6,10.6,-31.5);until(()=>g.washing,60);assert(g.washing);until(()=>!g.washing,400);until(()=>!airborne,300);ticks(10);
+at(-125.4,10.6,-31.5);until(()=>g.washing,60);assert(g.washing);until(()=>!g.washing,400);until(()=>!airborne,300);ticks(10);
 assert(g.aboard(p,H.near)&&healthy(),'swim wash');
 log.push('outlet: walking, sliding, diving and a full chain off a raft all stop at the housing face (clearance '+(H.housing.h-H.housing.thickness-C.top).toFixed(2)+' over the rafts), and a swimmer washes back');
 // 6. Take the cable from the reel. Its length holds Joelbot back gently: no snap, no wander.
@@ -132,27 +132,27 @@ goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'p
 assert.equal(C.surface,11.55);assert.equal(C.top,12);
 assert(C.dividers.every(r=>r.h===12.22));
 assert.equal(H.railings.filter(r=>r.extraRail===.85).length,2);
-goTo(F.x0+4.4,-25.4,.3);head(0,-1);press('KeyW');ticks(40);assert(p.z> -26.9&&!g.washing,'railing stops a walk');
+goTo(F.x1-4.4,-25.4,.3);head(0,-1);press('KeyW');ticks(40);assert(p.z> -26.9&&!g.washing,'railing stops a walk');
 press('Space');ticks(30);release('Space');until(()=>!airborne,300);ticks(20);assert(p.z> -26.9&&!g.washing&&p.y===12,'railing stops a single carried jump');
 tap('Space');ticks(14);tap('Space');until(()=>!airborne,300);ticks(20);assert(p.z> -26.9&&!g.washing&&p.y===12&&g.carrying==='plug','railing stops a carried jump plus air Space');
 // A precise carried jump off a divider can reach the open front lip.
 const divider=C.dividers[1];
-at(F.x1+1.35,divider.h,divider.z);head(-1,0);press('KeyW');ticks(10);tap('Space');
+at(F.x0-1.35,divider.h,divider.z);head(1,0);press('KeyW');ticks(10);tap('Space');
 until(()=>airborne,30);until(()=>!airborne,180);keys.clear();ticks(25);
 assert(g.aboard(p,C.cover)&&!g.washing&&g.carrying==='plug',JSON.stringify(p));
 tap('KeyE');ticks(5);assert.equal(g.carrying,null);
 for(const [bank,dir] of [[C.z1,-1],[C.z0,1]]){
   // Place the battery at each bank near the low end, then use real inputs.
-  at(F.x1-.6,12,bank-dir*1.4);g.carrying='battery';head(0,dir);
+  at(F.x0+.6,12,bank-dir*1.4);g.carrying='battery';head(0,dir);
   press('KeyW');ticks(25);press('Space');ticks(35);release('Space');tap('Space');
   until(()=>!airborne,300);ticks(25);keys.clear();
   assert((p.z-bank)*dir<0&&p.y===12&&!g.washing&&g.carrying==='battery',JSON.stringify(p));
   g.carrying=null;
-  at(F.x1-1,12,bank-dir*1.4);head(0,dir);press('KeyW');ticks(20);
+  at(F.x0+1,12,bank-dir*1.4);head(0,dir);press('KeyW');ticks(20);
   press('Space');ticks(36);release('Space');tap('Space');
   until(()=>(p.z-bank)*dir>2,240);keys.clear();until(()=>!airborne,300);ticks(20);
   assert(g.aboard(p,C.cover)&&!g.washing&&healthy(),JSON.stringify(p));
-  angle=targetAngle=0;walk('x',O+F.x0+2);assert(g.aboard(p,C.cover));
+  angle=targetAngle=0;walk('x',O+F.x1-2);assert(g.aboard(p,C.cover));
 }
 at(-112,12,-24);goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
 log.push('rollers: carried side jump blocked, carried front jump and both empty-handed double jumps land and stay on the grate');
@@ -161,7 +161,7 @@ at(-112,12,-26.6);g.carrying='plug';tap('KeyE');ticks(3);
 goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);goTo(-112,-26.4,.4);head(0,-1);press('KeyW');ticks(4);chain(['KeyW']);
 assert(!g.aboard(p,H.far),'one chain carried the cable over the whole chute');until(()=>!g.washing,600);ticks(30);
 // 7. Raft to raft with the cable: wait for each lane's raft to line up, then hop.
-const inside=r=>{const x=r.x-O;return !r.broken&&x>FL.x0+1.6&&x<FL.x1-2.5};
+const inside=r=>{const x=r.x-O;return !r.broken&&x>FL.x0+2.5&&x<FL.x1-1.6};
 function hop(i){
   const lane=C.lanes[i];let r=null;
   // Like a player: walk along the raft underfoot toward the next lane's nearest raft, and
@@ -188,7 +188,7 @@ let tries=0,crossTime=0;
 for(;;tries++){
   assert(tries<6,'no crossing in 6 tries');
   if(g.carrying!=='plug'){goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5)}
-  goTo(-112,-26.3,.4);const t0=n=0;const tk=ticks;ticks=m=>{n+=m;tk(m)};
+  goTo(-118,-26.3,.4);const t0=n=0;const tk=ticks;ticks=m=>{n+=m;tk(m)};
   const ok=hop(0)&&hop(1)&&hop(2)&&hop(3);ticks=tk;
   if(ok){crossTime=n/120;break}
   until(()=>!g.washing,600);until(()=>!airborne,300);ticks(30);
@@ -201,7 +201,7 @@ assert(g.connected&&!g.carrying&&JSON.parse(saves.get(key)).cable===true);
 until(()=>!g.notice,600);ticks(5);assert.equal(g.parkSave.stop,'outlet');assert.match(g.objective(p)[0],/Lift powered/);
 log.push('cable plugged in on the far bank: saved, lift powered, far bank checkpoint');
 // The grates at each end stand past every chain: nothing walks along them to skip the chute.
-for(const [x,z,dx,dz] of [[-101.2,-26.4,1,-1],[-101.2,C.z0-.6,1,1],[F.x0+1.2,-26.4,-1,-1],[F.x0+1.2,C.z0-.6,-1,1],[-104.6,-26.4,1,-1]]){
+for(const [x,z,dx,dz] of [[-128.8,-26.4,-1,-1],[-128.8,C.z0-.6,-1,1],[F.x1-1.2,-26.4,1,-1],[F.x1-1.2,C.z0-.6,1,1],[-125.4,-26.4,-1,-1]]){
   at(x,12,z);head(dx,dz);press('KeyW');ticks(4);let topGround=0;const tk=ticks;
   ticks=m=>{while(m-->0){tk(1);if(!airborne&&p.vy===0)topGround=Math.max(topGround,p.y)}};chain(['KeyW']);ticks=tk;
   assert(topGround<17,'stood on a grate '+topGround);until(()=>!g.washing,600);ticks(20);

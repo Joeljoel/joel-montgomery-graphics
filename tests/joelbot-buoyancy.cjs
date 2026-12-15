@@ -19,7 +19,7 @@ const H=g.hillside,C=H.chute;
 for(const lane of C.lanes){
  reset('greybox');
  const r=C.rafts.find(q=>q.lane===lane);
- until(()=>Math.abs(r.x-O+121)<.02,4200);
+ until(()=>Math.abs(r.x-O+109)<.02,4200);
  let low=Infinity,high=-Infinity;
  for(let i=0;i<240;i++){
    const x=r.x;ticks(1);
@@ -57,8 +57,8 @@ for(const b of C.dividers){
 for(const held of [false,true]){
  reset('greybox');
  const r=C.rafts[0];
- until(()=>Math.abs(r.x-O+120)<.02,4200);
- Object.assign(p,{x:r.x+.5,y:15,z:r.z,vx:0,vy:0,vz:0});airborne=true;
+ until(()=>Math.abs(r.x-O+110)<.02,4200);
+ Object.assign(p,{x:r.x-.5,y:15,z:r.z,vx:0,vy:0,vz:0});airborne=true;
  press('ControlLeft');if(!held)release('ControlLeft');
  until(()=>r.heaveSpeed< -5,90);
  assert(drops.length>=32&&drops.slice(-32).every(d=>Math.abs(Math.hypot(d.x-r.x,d.z-r.z)-r.radius)<.08));
@@ -81,29 +81,29 @@ for(let i=0;i<3800;i++){
  C.clock+=1/120;C.place(1/120);
  C.rafts.forEach((r,j)=>{
    const x=r.x-O,old=prev[j];
-   if(r.x>=old.x){
+   if(r.x<=old.x){
      assert(Math.abs(r.tilt-old.tilt)<.009,'pitch snap');
      assert(Math.abs(r.h-old.h)<.012,'height snap');
    }
-   if(x<C.feed.x1+r.radius){
+   if(x>C.feed.x0-r.radius){
      assert(r.broken);
      // Conservative envelope of the raised rim and grab handles.
-     const nose=x+1.4*Math.cos(r.tilt);
-     const peak=r.h+1.4*Math.sin(r.tilt)+.2;
+     const nose=x-1.4*Math.cos(r.tilt);
+     const peak=r.h-1.4*Math.sin(r.tilt)+.2;
      assert(peak<C.coverAt(nose)-.17,'roller cover clips raft');
    }
-   if(x>C.feed.x0+1&&x<C.feed.x1-1.5){
+   if(x<C.feed.x1-1&&x>C.feed.x0+1.5){
      assert(Math.abs(r.tilt-C.tilt)<1e-8);
      const normalGap=(r.h-C.ramp(x)+.42)*Math.cos(r.tilt)-r.thickness-.42;
      assert(Math.abs(normalGap)<1e-8,'hull misses rollers');
    }
-   if(x>C.feed.x1-1.5&&x<C.feed.x1+r.radius){
-     assert(r.tilt<=old.tilt+1e-8);
-     if(r.tilt>C.tilt*.4&&r.tilt<C.tilt*.6)crests.add(r);
+   if(x<C.feed.x0+1.5&&x>C.feed.x0-r.radius){
+     assert(r.tilt>=old.tilt-1e-8);
+     if(r.tilt<C.tilt*.4&&r.tilt>C.tilt*.6)crests.add(r);
    }
    if(!r.broken)assert.equal(r.tilt,0);
-   if(x+1.06>=C.outlet.x0)assert(r.h+.19<C.outlet.clear);
-   if(x>=C.outlet.x0)assert(r.h===C.top&&r.h+.2<C.outlet.clear);
+   if(x-1.06<=C.outlet.x1)assert(r.h+.19<C.outlet.clear);
+   if(x<=C.outlet.x1)assert(r.h===C.top&&r.h+.2<C.outlet.clear);
  });
 }
 assert.equal(crests.size,C.rafts.length);

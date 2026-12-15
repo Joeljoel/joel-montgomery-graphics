@@ -44,21 +44,21 @@ function orbit(){
   rotateView(-90,45);ticks(32);
   assert(angle>1.08&&pitch>.39&&Math.abs(targetAngle-1.15)<.001);
 }
-for(const {z} of C.lanes){
-  at(-116,11.3,z);assert(g.washing?.tether&&!g.transit);
+for(const {z} of C.lanes)for(const start of [-116,-110]){
+  at(start,11.3,z);assert(g.washing?.tether&&!g.transit);
   orbit();
   press('KeyQ');ticks(8);release('KeyQ');assert(targetAngle>1.27);
   press('KeyE');ticks(8);release('KeyE');assert(Math.abs(targetAngle-1.15)<.001);
-  assert(p.x>O-115&&p.y<C.surface);
+  assert(p.x<O+start-1&&p.y<C.surface);
   const drift=p.x;
   tap('KeyE');assert(g.carrying==='plug','no dropping a plug during recovery');
   let peak=0;
   while(g.washing){
     ticks(1);peak=Math.max(peak,p.y);
-    assert(p.x<O+C.outlet.x0);
+    assert(p.x>O+C.outlet.x1);
     assert(Math.hypot(p.x-g.reel.x,p.z-g.reel.z,p.y-g.reel.y)<g.cableLength+.05);
   }
-  assert(p.x<drift&&peak>13&&g.aboard(p,H.near));
+  assert(Math.abs(p.x-g.reel.x)<Math.abs(drift-g.reel.x)&&peak>13&&g.aboard(p,H.near));
   assert(Math.abs(angle-1.15)<.001&&g.carrying==='plug'&&health===hp);
   const tip=g.rope.at(-1);assert(Math.hypot(tip.x-p.x,tip.z-p.z)<.01);
 }

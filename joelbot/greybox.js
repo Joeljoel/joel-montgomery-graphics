@@ -408,8 +408,8 @@ function createGreybox(){
   // While the slide is dry a frame covers its start pad.
   palm.gate=bed(dockX+4,dockZ+11,4,3,25.5,'gate',3.5);
   // The old lower deck remains safe for older checkpoints. The pump is upstairs.
-  // Extend the west bank and move the entire feed upstream together.
-  const intake=-130,flatStart=intake+6.5,east=-100,span=east-intake,mid=(intake+east)/2;
+  // Bounds stay ordered west to east. Flow runs from the high-X intake toward the west.
+  const west=-130,intake=-100,flatStart=intake-6.5,lip=west+4,span=intake-west,mid=(west+intake)/2;
   // Keep the approach and both cable terminals fixed. Take the extra
   // width from the far apron so the raft lanes have room for guard rails.
   const pitch=3.4,nearZ=-27,farZ=nearZ-3*pitch,centerZ=(nearZ+farZ)/2;
@@ -438,13 +438,13 @@ function createGreybox(){
     // the intake the rafts rise from and the run-off they leave by. The grates stand 6
     // above the rafts, past the 5.04 jump chain, so nobody walks along them to skip it.
     chuteBed:bed(mid,centerZ,span,3*pitch,6.5,'chuteBed'),
-    grates:[bed(intake-1.7,centerZ,3.4,3*pitch,18,'grate'),bed(-98.3,centerZ,3.4,3*pitch,18,'grate')],
-    // v0.31 raft-only outlet: a heavy housing over the chute's east end whose underside
+    grates:[bed(intake+1.7,centerZ,3.4,3*pitch,18,'grate'),bed(west-1.7,centerZ,3.4,3*pitch,18,'grate')],
+    // v0.31 raft-only outlet: a heavy housing over the chute's west end whose underside
     // sits 0.35 above the rafts. Joelbot's body is 1 tall walking, sliding or diving, so
     // its face stops him while the raft slips through beneath.
-    housing:bed(-102,centerZ,4,3*pitch,18,'housing',18-12.35),
+    housing:bed(west+2,centerZ,4,3*pitch,18,'housing',18-12.35),
     // Railings along both banks beside the roller feed and the outlet, low enough to hop.
-    railings:[[(intake+flatStart)/2,6.5],[-102,4]].flatMap(([x,w])=>[nearZ+.15,farZ-.15].map(z=>bed(x,z,w,.3,13,'railing',1)))
+    railings:[[(intake+flatStart)/2,6.5],[west+2,4]].flatMap(([x,w])=>[nearZ+.15,farZ-.15].map(z=>bed(x,z,w,.3,13,'railing',1)))
   };
   hillside.slope.topAt=(x,z)=>PLAZA+4*clamp((-3-z)/14);
   // Invisible ceiling where the trail passes under the slide, so a jump can't reach it.
@@ -468,7 +468,7 @@ function createGreybox(){
     bed(-130.7,-6.2,39.4,.4,18,'fence'),    // dividing wall: guest meadow | staff meadow, in line with the gate
     bed(-150.2,-13.7,.4,15.4,18,'fence'),   // staff meadow's open west edge
     bed(-140.2,-21.2,20.4,.4,18,'fence'),   // and its open north edge to the near bank
-    bed(-130.2,-24,.4,6,18,'fence'),        // near bank's west end, to the intake grate
+    bed(-130.2,-24,.4,6,18,'fence'),        // near bank's west end, to the outlet grate
     bed(-100.2,-47,.4,4,22.5,'fence'),      // far terrace corner to the rock's line (above a ledge chain)
     bed(-98.7,-45.2,3.4,.4,22.5,'fence')    // to the rock's north-west corner
   ];
@@ -514,34 +514,34 @@ function createGreybox(){
   // A solid base for the rocker housing, as slide-park.js gives its rockers.
   {const b=bed(-90.2,-16.9,1.94,1.94,PLAZA+2.42,'rocker',2.42);b.radius=.97;staff.rocker=b}
   staff.nook={x:origin-90,z:-12};
-  // Chute (v0.31, ride-maintenance layout): rafts rise out of the west intake up an incline
-  // of big metal rollers, float east through a flat, deeper transfer section (the only
+  // Chute (v0.31, ride-maintenance layout): rafts rise out of the east intake up an incline
+  // of big metal rollers, float west through a flat, deeper transfer section (the only
   // crossing, bank to bank) and slip out under the low outlet housing. Three lanes run at
   // different speeds; the water itself runs faster. Rafts are only platforms on the flat.
-  const chute={x0:intake,x1:east,z0:farZ,z1:nearZ,pitch,top:12,surface:11.55,span:span+3,
-    feed:{x0:intake,x1:flatStart,low:7,high:10.6},flat:{x0:flatStart,x1:-104},outlet:{x0:-104,x1:-100,clear:12.35},
-    lanes:[{z:centerZ+pitch,v:1.6,flow:4.4},{z:centerZ,v:1.1,flow:3.6},{z:centerZ-pitch,v:1.8,flow:4.8}],rafts:[],clock:0};
+  const chute={x0:west,x1:intake,z0:farZ,z1:nearZ,pitch,top:12,surface:11.55,span:span+3,
+    feed:{x0:flatStart,x1:intake,low:7,high:10.6},flat:{x0:lip,x1:flatStart},outlet:{x0:west,x1:lip,clear:12.35},
+    lanes:[{z:centerZ+pitch,v:-1.6,flow:-4.4},{z:centerZ,v:-1.1,flow:-3.6},{z:centerZ-pitch,v:-1.8,flow:-4.8}],rafts:[],clock:0};
   // The cover slopes down towards the water, opposite the roller bed.
   // The metal deck is walkable from the open end. Only the bank sides have rails.
-  chute.coverAt=x=>13.05+1.15*clamp((flatStart-x)/(flatStart-intake));
-  const cover=chute.cover=bed((intake+flatStart)/2,centerZ,flatStart-intake,
+  chute.coverAt=x=>13.05+1.15*clamp((x-flatStart)/(intake-flatStart));
+  const cover=chute.cover=bed((intake+flatStart)/2,centerZ,intake-flatStart,
     nearZ-farZ,chute.coverAt(intake),'rollerCover',chute.coverAt(intake)-chute.surface);
   cover.topAt=X=>chute.coverAt(X-origin);
-  for(const r of hillside.railings)if(r.x-origin<flatStart){
+  for(const r of hillside.railings)if(r.x-origin>flatStart){
     r.extraRail=.85;
     r.topAt=X=>cover.topAt(X)+r.extraRail;
     r.h=r.topAt(origin+intake);r.thickness=r.h-chute.top;
   }
-  chute.dividers=[-1,1].map(side=>bed((flatStart+chute.outlet.x0)/2,
-    centerZ+side*pitch/2,chute.outlet.x0-flatStart,.15,12.22,'railing',1.55));
+  chute.dividers=[-1,1].map(side=>bed((flatStart+lip)/2,
+    centerZ+side*pitch/2,flatStart-lip,.15,12.22,'railing',1.55));
   // Height of a raft's underside on the incline (the roller line).
-  chute.ramp=x=>{const f=chute.feed;return f.low+(f.high-f.low)*clamp((x-f.x0)/(f.x1-f.x0))};
-  chute.tilt=Math.atan2(chute.feed.high-chute.feed.low,chute.feed.x1-chute.feed.x0);
+  chute.ramp=x=>{const f=chute.feed;return f.low+(f.high-f.low)*clamp((f.x1-x)/(f.x1-f.x0))};
+  chute.tilt=-Math.atan2(chute.feed.high-chute.feed.low,chute.feed.x1-chute.feed.x0);
   const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
   // The mesh pivots at deck height. Offset the sloping deck so its
   // underside stays tangent to the rollers, then round both ends of the
   // path. Integrating the eased slope keeps pitch and rise in sync.
-  const slope=Math.tan(chute.tilt),rollerRadius=.42;
+  const slope=-Math.tan(chute.tilt),rollerRadius=.42;
   const roundedRamp=(x,width)=>{
     const t=clamp(x/width+.5);
     return x>=width/2?x:width*t*t*t*(1-t/2);
@@ -551,7 +551,7 @@ function createGreybox(){
     for(const phase of [0,.25,.5,.75]){
       const raft=bed(0,lane.z,2.8,2.8,chute.top,'raft',1.4);
       raft.radius=raft.w/2;
-      raft.lead=(raft.thickness+rollerRadius)*Math.tan(chute.tilt/2);
+      raft.lead=(raft.thickness+rollerRadius)*Math.tan(-chute.tilt/2);
       raft.heave=raft.heaveSpeed=0;raft.loaded=false;
       // Apply the impact immediately, even if a rebound leaves the raft
       // before the next support tick. Avoid a second ordinary landing kick.
@@ -560,14 +560,14 @@ function createGreybox(){
     }
   });
   chute.place=(dt=0,rider=null)=>chute.rafts.forEach(r=>{
-    const u=(r.phase*chute.span+r.lane.v*chute.clock)%chute.span,local=chute.x0-1.5+u,f=chute.feed;
+    const u=(r.phase*chute.span-r.lane.v*chute.clock)%chute.span,local=chute.x1+1.5-u,f=chute.feed;
     r.x=origin+local;
     // Fade out vertical motion over the hull radius where the rollers
     // or outlet constrain the raft. The horizontal lane clock never changes.
-    const width=1.2*r.radius,foot=local+r.lead-f.x0,crest=local+r.lead-f.x1;
+    const width=1.2*r.radius,foot=f.x1-local+r.lead,crest=f.x0-local+r.lead;
     const afloat=crest-width/2;
     // Start damping early enough for the leading handles to clear the lintel.
-    const free=ease(Math.min(afloat/(r.radius+r.lead-width/2),(chute.outlet.x0-local)/(r.radius+.5)));
+    const free=ease(Math.min(afloat/(r.radius+r.lead-width/2),(local-lip)/(r.radius+.5)));
     const load=r===rider;
     if(!free)r.heave=r.heaveSpeed=0;
     else{
@@ -583,13 +583,13 @@ function createGreybox(){
     r.previousH=r.h;
     if(afloat<0){
       r.h=f.low+r.thickness+slope*(roundedRamp(foot,width)-roundedRamp(crest,width));
-      r.tilt=Math.atan(slope*(ease(foot/width+.5)-ease(crest/width+.5)));
+      r.tilt=-Math.atan(slope*(ease(foot/width+.5)-ease(crest/width+.5)));
     }else{
       r.h=chute.top+free*(wave+r.heave);
       r.tilt=0;
     }
     // Standable only once it is wholly off the rollers, and until it is under the housing.
-    r.broken=local<chute.flat.x0+r.radius||local>chute.outlet.x0+r.w/2+.16;
+    r.broken=local>flatStart-r.radius||local<lip-r.w/2-.16;
   });
   chute.place();
   hillside.chute=chute;
@@ -974,19 +974,19 @@ function createGreybox(){
   // Let the current carry the player downstream before the reel takes up slack.
   const mix=(a,b,t)=>a+(b-a)*t;
   const ch=hillside.chute;
-  function inChute(p){const x=p.x-origin;return x>ch.flat.x0&&x<ch.x1&&p.z>ch.z0&&p.z<ch.z1&&p.y<ch.top-.5&&
+  function inChute(p){const x=p.x-origin;return x>ch.x0&&x<ch.flat.x1&&p.z>ch.z0&&p.z<ch.z1&&p.y<ch.top-.5&&
     !ch.rafts.some(r=>r.loaded&&!r.broken&&d.aboard(p,r))}
   function wash(p,dt){
     if(!d.washing){
       const x=p.x-origin,lane=ch.lanes.reduce((a,l)=>Math.abs(l.z-p.z)<Math.abs(a.z-p.z)?l:a);
       const tether=d.carrying==='plug';
       const drift=.68;
-      const downstream=Math.min(ch.outlet.x0-.55,x+lane.flow*drift);
+      const downstream=Math.max(ch.outlet.x1+.55,x+lane.flow*drift);
       const shore=ch.z1+1.9;
       const towardReel=(shore-p.z)/(reel.z-p.z);
       const land=tether?mix(downstream,reel.x-origin,towardReel):downstream;
       d.washing={x:p.x,y:p.y,z:p.z,t:0,tether,drift,duration:drift+.64,
-        downstream:origin+downstream,land:origin+Math.min(ch.flat.x1-1.5,land),shore};
+        downstream:origin+downstream,land:origin+Math.max(ch.flat.x0+1.5,land),shore};
       globalThis.sound?.('splash');
     }
     const w=d.washing;
@@ -1323,7 +1323,7 @@ function createGreybox(){
     if(raft){
       const step=raft.x-before,next=p.x+step-origin;
       if(!raft.broken)p.y=raft.h;
-      if(Math.abs(step)<1&&next>ch.flat.x0+.4&&next<ch.outlet.x0-.5)p.x+=step;
+      if(Math.abs(step)<1&&next<ch.flat.x1-.4&&next>ch.outlet.x1+.5)p.x+=step;
     }
     moveCabin(p,dt);
     // Lift: powered, it travels to the other end half a second after someone steps on.
@@ -1353,6 +1353,9 @@ function createGreybox(){
     if(next!==L.h){L.h=next;if(riding)p.y=L.h}
   }
   d.objective=p=>{
+    const ladder=works.ladder;
+    if(ladder.enabled&&Math.abs(p.z-ladder.z)<1.5&&p.x>ladder.x-3&&p.x<ladder.x+5&&p.y<=20.1)
+      return [p.y>=20?'West ladder · Walk out to descend':'Ladder · Push toward wall to climb · Jump to release',ladder];
     if(shop.near(p))return ['E · Change outfit',null];
     if(p.x-origin<shop.front&&p.x-origin>shop.back&&Math.abs(p.z-shop.z)<4.6&&p.y<13)
       return ['Swim Supplies · Changing room',{x:origin-47,z:shop.z}];
@@ -1415,7 +1418,7 @@ function createGreybox(){
       if(!car.armed)return car.z===station.end?['Step off toward Pump 1',valves[0]]:['Step off onto the terrace',station.pad];
       return ['Gondola · Stand to ride',null];
     }
-    if(onRaft&&p.x-origin>ch.flat.x1-3.5)return ['Low clearance ahead · Hop off the raft',null];
+    if(onRaft&&p.x-origin<ch.flat.x0+3.5)return ['Low clearance ahead · Hop off the raft',null];
     if(d.carrying==='battery'){
       if(Math.hypot(p.x-station.seat.x,p.z-station.seat.z)<2.6&&p.y>21.5)return ['E · Seat the battery',station.seat];
       return [(reeds.water.contains(p.x,p.z)||p.z< -65?'Keep it dry · Stones back to the terrace':'Carry the battery to the gondola')+' · Single jump while carrying',station.seat];
@@ -2329,7 +2332,15 @@ function pumpGallery(d,bed){
   block(104,22,78,16,8,'works');block(104,-1,78,10,8,'works');
   block(104,31,82,2,33);
   block(104,-23,82,2,33);block(59,-23,12,2,33);
-  block(54,-9,2,26,32);block(64,22,2,16,29);block(64,1,2,6,19.5);
+  // West faces -X into the dry entrance leg. Keep the wall below the sill.
+  block(54,-9,2,26,20);
+  block(54,-12,2,20,32,'pumpWall',20);
+  block(54,3.5,2,1,32,'pumpWall',20);
+  block(54,.5,2,5,32,'pumpWall',25);
+  block(51.75,.5,2.5,5,20,'pumpDeck',19.5);
+  w.window=block(54,.5,2,5,25,'serviceGlass',20);
+  Object.assign(block(64.6,-1,20.5,11.7,31.23,'ceiling',30.77),{base:30.77,riverPart:true});
+  block(64,22,2,16,29);block(64,1,2,6,19.5);
   w.deck=block(99,-14,88,16,20,'pumpDeck');
   // A low continuous handrail on the pump side only. Neither the guard
   // doorway nor the clear run from the transfer drain crosses this lip.
@@ -2339,7 +2350,12 @@ function pumpGallery(d,bed){
   // A glass-walled control cabin looks down the line. Its south door
   // opens over the original entry hall for a short one-way drop.
   glass(74,-1,1,10);glass(69,4,10,1);glass(56,4,2,1);
-  w.exit=gate(60.5,4,7,1);
+  // Retain the original return unlock. Its glazed door opens only on approach
+  // from the control room and stays clear until the player leaves the sill.
+  glass(62.75,4,2.5,1);
+  w.exit={x:O+59.25,z:dz+4,h:20};
+  w.door=block(59.25,4,4.5,1,25,'serviceGlass',20);
+  block(59.25,4,4.5,1,31,'serviceGlass',25);
   block(69.5,-6,10,1,31);block(57,-6,4,1,31);
   w.control=gate(61.75,-6,5.5,1);
   block(74,-18,1,8,31);block(74,-7,1,2,31);
@@ -2348,6 +2364,17 @@ function pumpGallery(d,bed){
   w.switch=block(70,-2,2.6,1.65,23.5,'rocker',20);
   w.switch.reject=0;
   pressureLine(w,d,block);
+  const ladder=w.ladder={x:O+50.5,z:dz+.5,nx:-1,nz:0,half:.85,y0:8,y1:20,lip:1.35,enabled:false};
+  d.ladders.push(ladder);
+  const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+  let deployment=0;
+  function deploy(t){
+    deployment=t;
+    w.panel=smooth(t/.72);
+    w.drop=smooth((t-.5)/1.55);
+    w.window.broken=w.panel===1;
+    ladder.enabled=w.drop===1;
+  }
   w.guard={home:{x:O+64,z:dz-15,h:20,w:12,d:10},phase:.4,range:3,hunts:true};
   d.sentries.push(w.guard);
   w.units=Array.from({length:6},(_,i)=>{
@@ -2374,6 +2401,7 @@ function pumpGallery(d,bed){
   }
   w.release=()=>{
     if(w.held){w.held.rope=[];w.held.carrying=null}
+    deploy(w.online?3:0);w.door.open=0;w.door.broken=false;
     w.resetLine();w.shot=w.fault=0;w.fill=w.online?1:0;sync();
   };
   w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online});
@@ -2421,11 +2449,18 @@ function pumpGallery(d,bed){
     return true;
   };
   w.advance=(p,dt)=>{
+    if(w.online){
+      // Reveal the west sash as control returns from the basin shot.
+      if(!ladder.enabled&&w.shot<.12)deploy(deployment+dt);
+      const near=w.exit.broken&&Math.abs(p.x-w.exit.x)<3.2&&p.y>18&&Math.abs(p.z-w.exit.z)<3.5&&(p.z<w.exit.z||w.door.open>0);
+      w.door.open=Math.max(0,Math.min(1,w.door.open+dt*(near?4:-2)));
+      w.door.broken=w.door.open===1;
+    }
     w.fault=Math.max(0,w.fault-dt);w.switch.reject=Math.max(0,w.switch.reject-dt);
     if(w.shot>0){
       w.shot=Math.max(0,w.shot-dt);w.fill=Math.min(1,(5.6-w.shot)/1.65);
       if(w.fill===1&&!w.units[0].running){sync();globalThis.sound?.('boost')}
-      if(!w.shot){sync();notice('Pumps running · Take the green exit to Basin Plaza')}
+      if(!w.shot){sync();notice('West ladder deployed · Green exit to Basin Plaza')}
     }
   };
   w.hint=p=>{

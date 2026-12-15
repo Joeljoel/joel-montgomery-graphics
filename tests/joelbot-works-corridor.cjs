@@ -45,5 +45,30 @@ for(const [stop,mask,x,z] of [['works',23,72,43],['coolant',63,147,24]]){
 }
 startTest('works');assert(g.aboard(p,h));
 log.push('return, old stops, partial repairs and skip:works');
+g.parkSave.resumeSave();g.pumps=1;reset("greybox");assert(!g.parkSave.testing);
+// The west sill is an optional return. Try reaching it before restart
+// from the corridor, then from the top of the existing retaining wall.
+w.restore({mask:63,cleared:true});
+const L=w.ladder;
+assert(!L.enabled&&!w.window.broken&&!w.door.broken);
+for(const z of [33,34.5,36]){
+ at(59,8,z);chain(1,0);assert(!onLadder&&p.x<O+67);
+ at(65.5,20,z);chain(1,0);assert(p.x<O+67);
+}
+at(73,20,34);head(0,1);press('KeyW');ticks(135);keys.clear();assert(p.z<37.5&&p.y===20);
+at(84,20,34);tap('KeyF');until(()=>w.shot>0);until(()=>!w.shot);
+assert(!L.enabled);ticks(35);assert(w.panel>0&&w.panel<1);
+ticks(90);assert(w.window.broken&&w.drop>0&&w.drop<1&&!L.enabled);
+ticks(140);assert(L.enabled&&reload()[0].works.ladder.enabled);
+head(-1,0);press('KeyW');until(()=>onLadder&&p.y<16);keys.clear();
+const y=p.y;ticks(30);assert.equal(p.y,y);
+press('KeyS');ticks(24);keys.clear();assert(p.y>y);
+press('KeyW');until(()=>!onLadder);keys.clear();assert(p.y===8&&p.x<O+64.5);
+head(1,0);press('KeyW');until(()=>onLadder&&p.y>13);keys.clear();tap('Space');ticks(5);
+assert(!onLadder&&airborne);until(()=>!airborne);assert(p.y===8);
+press('KeyW');until(()=>p.x>O+70);keys.clear();assert(!onLadder&&p.y===20);
+w.restore({pressure:true,fuse:true});assert(L.enabled&&w.window.broken);
+g.clear();assert(!L.enabled&&!w.window.broken&&!w.door.broken);
+log.push('west and south glass, latch, deployment, both directions, interruption, legacy and reset');
 console.log('Works corridor passed: '+log.join('; '));
 `,sandbox);

@@ -3,7 +3,7 @@ import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,contact,lagoon} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {outfitModel} from './outfits.js?v=0.133.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.133.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.137.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -193,7 +193,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.136.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.139.0-dev';
 import {landView} from './world.js?v=0.134.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
@@ -256,7 +256,7 @@ export function createView(game){
   const fromEye=new T.Vector3(),fromRotation=new T.Quaternion();
   const model=scene.getObjectByName('Joelbot'),dress=outfitModel(model);
   let lastOutfit;
-  let zoomAge=1;
+  let zoomAge=1,ladderOrbit=0;
   // Fraction of the full camera boom in use while roaming a land, and where the aim was last frame.
   let boom=1,restoreSpeed=0;const lastAim=new T.Vector3();
   function draw(s){
@@ -282,7 +282,17 @@ export function createView(game){
       zoomAge=0;rideCamera=riding;
     }
     lastRider.copy(player);
-    camera.position.set(cx+r*Math.sin(angle)*Math.cos(pitch),cy+r*Math.sin(pitch),cz+r*Math.cos(angle)*Math.cos(pitch));
+    // On the west descent the usual boom points directly into the rungs.
+    // Arc toward the open corridor, leaving the input bearing untouched.
+    const ladder=game.demo?.works?.ladder;
+    // Hold the side view at the foot until the camera can pass the rails.
+    const nearFoot=ladderOrbit&&ladder?.enabled&&player.y<10&&
+      Math.hypot(player.x-ladder.x,player.z-ladder.z)<3.6;
+    const side=s.ladderY!=null||nearFoot?-1.93*smooth((Math.sin(angle)+.12)/1.12):0;
+    ladderOrbit+=(side-ladderOrbit)*(1-Math.exp(-(side?9:3.6)*Math.min(.05,s.elapsed)));
+    if(!side&&Math.abs(ladderOrbit)<.001)ladderOrbit=0;
+    const orbit=angle+ladderOrbit;
+    camera.position.set(cx+r*Math.sin(orbit)*Math.cos(pitch),cy+r*Math.sin(pitch),cz+r*Math.cos(orbit)*Math.cos(pitch));
     const own=riding?.view?.();
     if(own){
       // v0.106 bowl: the ride computes its own smoothed travel camera (behind, inside the rim, above the dish).

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.136.0-dev';
+const buildVersion='0.139.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -478,20 +478,38 @@ function ladderStep(p,mx,mz,dt){
     if(flight!=='ordinary'&&flight!=='float'||demo.carrying||p.vy>0)return false;
     const found=demo.ladders.find(l=>{
       const dx=p.x-l.x,dz=p.z-l.z,out=dx*l.nx+dz*l.nz,side=Math.abs(-dx*l.nz+dz*l.nx);
+      if(l.enabled===false)return false;
+      if(l.lip&&side<l.half&&Math.abs(p.y-l.y1)<.01&&out>=-.55&&out<=.16&&into(l)<-.5)return true;
       return out>-.05&&out<.8&&side<l.half&&p.y>=l.y0-.15&&p.y<l.y1-.3&&into(l)>.5;
     });
     if(!found)return false;
+    if(found.lip){
+      const out=(p.x-found.x)*found.nx+(p.z-found.z)*found.nz;
+      found.travel=p.y>=found.y1-.01?found.y1+.64-out:p.y;
+    }
     resetMoves();onLadder=found;flight='ordinary';sound('step');
   }
   const l=onLadder,side=-(p.x-l.x)*l.nz+(p.z-l.z)*l.nx,climb=Math.max(-1,Math.min(1,into(l)*1.4));
   p.vx=p.vy=p.vz=0;airborne=false;grace=.12;
   p.face=Math.atan2(-l.nx,-l.nz);
-  p.x=l.x+l.nx*.38-l.nz*side;p.z=l.z+l.nz*.38+l.nx*side;
-  const before=p.y;p.y=Math.max(l.y0,p.y+climb*3.2*dt);gait+=Math.abs(p.y-before)*1.6;
-  if(p.y>=l.y1){
-    // Over the top: step onto the platform behind the rungs.
-    p.y=l.y1;p.x-=l.nx*1;p.z-=l.nz*1;onLadder=null;land();
-  }else if(p.y<=l.y0&&climb<0){onLadder=null;land()}
+  if(l.lip){
+    // Trace the lip at walking speed in either direction. Reversing never
+    // snaps the rider onto the floor or through the retaining wall.
+    l.travel=Math.max(l.y0,Math.min(l.y1+l.lip,l.travel+climb*dt*4.4));
+    const out=.64-Math.max(0,l.travel-l.y1);
+    const normal=(p.x-l.x)*l.nx+(p.z-l.z)*l.nz;
+    const offset=normal+Math.max(-dt*6,Math.min(dt*6,out-normal));
+    p.x=l.x+l.nx*offset-l.nz*side;p.z=l.z+l.nz*offset+l.nx*side;
+    p.y=Math.min(l.y1,l.travel);gait+=Math.abs(climb)*dt*7;
+    if(l.travel===l.y1+l.lip||l.travel===l.y0&&climb<0){onLadder=null;land()}
+  }else{
+    p.x=l.x+l.nx*.38-l.nz*side;p.z=l.z+l.nz*.38+l.nx*side;
+    const before=p.y;p.y=Math.max(l.y0,p.y+climb*3.2*dt);gait+=Math.abs(p.y-before)*1.6;
+    if(p.y>=l.y1){
+      // Over the top: step onto the platform behind the rungs.
+      p.y=l.y1;p.x-=l.nx*1;p.z-=l.nz*1;onLadder=null;land();
+    }else if(p.y<=l.y0&&climb<0){onLadder=null;land()}
+  }
   const follow=1-Math.exp(-4*dt);
   cx+=(p.x-cx)*follow;cz+=(p.z-cz)*follow;cy+=(p.y+.85-cy)*(1-Math.exp(-8*dt));
   return true;
@@ -1816,7 +1834,7 @@ function approachingWall(){
 }
 function render(elapsed){
   view.draw({outfit,fitAmount,
-    pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
+    ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?demo.slide.ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?demo.slide.path(demo.slide.ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     free:scout,approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
