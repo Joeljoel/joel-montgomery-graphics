@@ -1,12 +1,15 @@
 import * as T from './vendor/three.module.min.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.77.0-dev';
+import {guest} from './plaza-guests.js?v=1.04.0-dev';
+import {NEAR} from './crowd.js?v=1.04.0-dev';
 
 // v0.77 returning staff. Visual only: no platforms, triggers, dialogue or save state. Each crew member
 // reuses the plaza guests' baked Joelbot-like robot with a costume, shows only when the zone's real
 // completion flag is set, and is culled beyond 34 units. Tiny idle turns or a short paced loop.
 const red=0xe8332a,yellow=0xffd21a,white=0xfff6e8,teal=0x1f9e7a,orange=0xff7a1a,navy=0x2b4a7a,hivis=0xdde62a,silver=0xd0d6de;
-const dressers={
+export const dressers={
+  // v0.98: a readable clipboard (the helper's), carried by some engineers on their rounds.
+  clipboard({body,mould}){mould(body,0xb98a52,.2,.42,.26,.22,.28,.03,.02);mould(body,0xfff6e8,.2,.44,.28,.17,.2,.01,.005);mould(body,0x2b4a7a,.2,.5,.29,.12,.02,.005,.002)},
   // Lifeguard: red body, yellow sun hat, white cross, red rescue tube across the chest.
   lifeguard({head,body,mould}){
     part(head,new T.CylinderGeometry(.5,.5,.05,18),yellow,0,.3,0);part(head,new T.CylinderGeometry(.3,.34,.2,16),yellow,0,.4,0);
@@ -50,10 +53,10 @@ export function staffCrew(parent,d){
   }
   // Read-only handle for cost checks (not saved, not enumerable).
   if(!('crewSpots' in d))Object.defineProperty(d,'crewSpots',{value:crew.map(c=>c.spot)});
-  return (time,camera)=>{
+  const step=(time,camera)=>{
     for(const c of crew){
       const dx=camera.position.x-parent.position.x-c.spot.position.x,dz=camera.position.z-c.spot.position.z,dy=camera.position.y-c.spot.position.y;
-      c.spot.visible=c.shown()&&dx*dx+dy*dy+dz*dz<34*34;
+      c.spot.visible=c.shown()&&dx*dx+dy*dy+dz*dz<NEAR*NEAR;  // v0.98: beyond NEAR the crowd's far tier draws them
       if(!c.spot.visible)continue;
       const t=time+c.seed,b=c.bot;
       if(c.pace){
@@ -69,4 +72,8 @@ export function staffCrew(parent,d){
       b.head.rotation.x=-.05+.05*Math.sin(t*.9);
     }
   };
+  // v0.98 far-tier entries (static spot positions; the short paced checks stay within a metre of them).
+  step.far=crew.map(c=>({accent:costume[c.role],shown:c.shown,zone:c.role==='engineer'||c.role==='maintenance'?'works':'palm',
+    pose:()=>({x:c.spot.position.x,y:c.spot.position.y,z:c.spot.position.z,h:c.face,v:0,s:0})}));
+  return step;
 }

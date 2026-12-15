@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.90.0-dev';
+const buildVersion='0.133.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -702,6 +702,7 @@ function scoutStep(dt){
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
 function reset(area=false){
+  fitAmount=0;
   setScout(false);
   tumble=overheated=false;rotorTime=0;
   waterBurst=sprintKick=sprintLock=0;running=saveJump=false;
@@ -748,8 +749,44 @@ function resize(){
   width=canvas.clientWidth; height=canvas.clientHeight;
   view?.resize(width,height);
 }
+// Cosmetics are profile-wide. Checkpoint skips, map changes and level resets
+// should never overwrite them. A blocked store still permits session play.
+const outfitKey='joelbot.outfit.v1';
+function loadOutfit(){
+  const value={head:0,torso:0,feet:0};
+  try{
+    const raw=JSON.parse(localStorage.getItem(outfitKey));
+    for(const k of Object.keys(value))if([1,2].includes(raw?.[k]))value[k]=raw[k];
+  }catch{}
+  return value;
+}
+let equipped=loadOutfit(),outfit=equipped,fitting=false,wardrobe,fitAmount=0;
+function releaseWardrobeInputs(){
+  keys.clear();padReleaseAll();releaseStick();endLook();
+  mouseSpin=false;jumpBuffer=0;
+}
+function openWardrobe(){
+  wardrobe??=wardrobeUI(value=>{outfit=value},value=>{
+    if(value){
+      equipped=value;
+      try{localStorage.setItem(outfitKey,JSON.stringify(value))}catch{}
+    }
+    outfit=equipped;
+    const down=new Set(gamepad.down);
+    releaseWardrobeInputs();gamepad.down=down;
+    fitting=false;document.body.classList.remove('fitting');
+    captureMouse();
+  });
+  fitting=true;releaseWardrobeInputs();
+  player.vx=player.vz=0;sprinting=false;
+  if(document.pointerLockElement===canvas)document.exitPointerLock();
+  document.body.classList.add('fitting');
+  wardrobe.open(equipped);
+}
 function press(key){
+  if(fitting)return;
   if(scout){if(key==='KeyH'&&!scoutKeys.has(key))document.body.classList.toggle('scout-clean');scoutKeys.add(key);return}
+  if(demo?.sliding?.orange&&['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)){keys.add(key);return}
   if(demo?.transit?.finale||demo?.sliding||demo?.works?.pipe)return;
   if(demo?.washing||demo?.zapping){
     if(key==='KeyQ'||key==='KeyE')keys.add(key);
@@ -767,7 +804,10 @@ function press(key){
   if(demo?.ride&&key==='Space'){demo.jumpGap();return}
   if((demo?.wing?.ride||demo?.ride||demo?.launch)&&!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(key))return;
   if(demo?.active&&key==='KeyE'){
-    if(!airborne&&!attack&&!slide&&!hero&&!dazed)demo.interact(player);
+    if(!airborne&&!attack&&!slide&&!hero&&!dazed){
+      if(demo.shop?.near(player)&&!demo.carrying&&!demo.transfer&&flight==='ordinary')openWardrobe();
+      else demo.interact(player);
+    }
     return;
   }
   if(demo?.transfer){
@@ -897,7 +937,7 @@ function pollGamepads(dt){
   if(gp.index!==gamepad.index){padReleaseAll();gamepad.index=gp.index;padShow(true);gamepad.down=now;return}
   const went=i=>now.has(i)&&!gamepad.down.has(i),left=i=>!now.has(i)&&gamepad.down.has(i);
   const ax=i=>Number(gp.axes[i])||0;
-  if(paused){
+  if(paused||fitting){
     padMove.x=padMove.z=0;
     // Menu: D-pad or left stick moves, Cross selects, Circle backs out, Options resumes.
     const [,sy]=deadzone(ax(0),ax(1),.5),[sx]=deadzone(ax(0),ax(1),.5);
@@ -905,6 +945,12 @@ function pollGamepads(dt){
     gamepad.repeat=Math.max(0,gamepad.repeat-dt);
     const sv=!gamepad.repeat&&Math.abs(sy)>Math.abs(sx)?Math.sign(sy):0,sh=!gamepad.repeat&&Math.abs(sx)>Math.abs(sy)?Math.sign(sx):0;
     if(sv||sh)gamepad.repeat=.28;else if(!sy&&!sx)gamepad.repeat=0;
+    if(fitting){
+      if(v||sv||h||sh)wardrobe.move(h||sh,v||sv);
+      if(went(PAD.cross))wardrobe.apply();
+      else if(went(PAD.circle)||went(PAD.options))wardrobe.cancel();
+      gamepad.down=now;return;
+    }
     if(v||sv)menuMove(v||sv);
     if(h||sh)menuAdjust(h||sh);
     if(went(PAD.cross)){const e=document.activeElement;if(e===selector)selector.onchange({target:e});else if(e?.tagName==='BUTTON'&&pauseMenu.contains(e))e.click()}
@@ -928,6 +974,19 @@ addEventListener('gamepaddisconnected',e=>{if(e.gamepad?.index===gamepad.index){
 // a keydown; it must not also resume.
 let lockPauseAt=-1e9;
 onkeydown=e=>{
+  if(fitting){
+    if(e.code==='Tab')return;
+    e.preventDefault();
+    if(e.repeat)return;
+    if(e.code==='Escape')wardrobe.cancel();
+    else if(e.code==='Enter'||e.code==='Space'){
+      if(e.target?.tagName==='BUTTON')e.target.click();else wardrobe.apply();
+    }else if(['KeyW','ArrowUp'].includes(e.code))wardrobe.move(0,-1);
+    else if(['KeyS','ArrowDown'].includes(e.code))wardrobe.move(0,1);
+    else if(['KeyA','ArrowLeft'].includes(e.code))wardrobe.move(-1,0);
+    else if(['KeyD','ArrowRight'].includes(e.code))wardrobe.move(1,0);
+    return;
+  }
   // Esc toggles pause once per press and ignores key repeat. Its default (the browser's
   // own dialog close) is suppressed so a press can't toggle twice.
   if(e.code==='Escape'){
@@ -957,7 +1016,7 @@ function lockFailed(){
   if(!locked)mouseHint.textContent='Click to capture · Esc to pause';
 }
 function captureMouse(){
-  if(paused||locked||requesting||!canvas.requestPointerLock||document.hidden||
+  if(fitting||paused||locked||requesting||!canvas.requestPointerLock||document.hidden||
      document.hasFocus?.()===false||globalThis.matchMedia?.('(pointer:coarse)').matches)return;
   requesting=true;
   try{canvas.requestPointerLock()?.catch(lockFailed)}catch{lockFailed()}
@@ -968,13 +1027,13 @@ document.addEventListener('pointerlockchange',ev=>{
   locked=document.pointerLockElement===canvas;requesting=false;
   endLook();mouseSpin=false;
   // Some browsers consume Escape themselves and only deliver the unlock.
-  if(locked&&paused){document.exitPointerLock();return}
-  if(hadLock&&!locked&&!paused&&!document.hidden&&document.hasFocus?.()!==false){pauseGame();lockPauseAt=ev?.timeStamp??-1e9}
+  if(locked&&(paused||fitting)){document.exitPointerLock();return}
+  if(hadLock&&!locked&&!fitting&&!paused&&!document.hidden&&document.hasFocus?.()!==false){pauseGame();lockPauseAt=ev?.timeStamp??-1e9}
   mouseHint.textContent=locked?'Esc to pause':'Click to capture · Esc to pause';
 });
 addEventListener('focus',captureMouse);
 function rotateView(dx,dy){
-  if(paused)return;
+  if(fitting||paused)return;
   if(scout){scout.yaw-=dx*.006;scout.pitch=Math.max(-1.5,Math.min(1.5,scout.pitch-dy*.004));return}
   targetAngle-=dx*.006;
   targetPitch=Math.max(-.105,Math.min(.87,targetPitch+dy*.004));
@@ -1265,11 +1324,16 @@ function step(dt){
     return;
   }
   const express=demo?.transit?.finale;
-  const conduit=demo?.land&&demo.conduit(player,dt);
+  const conduit=demo?.land&&demo.conduit(player,dt,horizontal(),-vertical());
   if(conduit){
     const p=player;
     resetMoves();finishTwist();airborne=false;flight='ordinary';
     p.vx=p.vy=p.vz=jumpBuffer=slide=skim=0;
+    if(conduit==='orangeLaunch'){
+      angle=targetAngle=p.face+Math.PI;pitch=targetPitch=.26;
+      // v0.106: the lip's jets fire a fixed south-west arc onto the Canyon pad (solved in greybox.js).
+      const L=demo.orange.launch;launch(L.vy,'jet');p.vx=L.vx;p.vz=L.vz;kickTime=L.t+.1;return;
+    }
     if(conduit==='pipe'||conduit==='eject'||conduit==='pour'){
       attack=spinHeld=extraTurns=0;waterClock+=dt;
       cx=p.x;cy=p.y+.8;cz=p.z;
@@ -1751,9 +1815,9 @@ function approachingWall(){
   return null;
 }
 function render(elapsed){
-  view.draw({
+  view.draw({outfit,fitAmount,
     pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
-    transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.sliding?demo.slide.ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?demo.slide.path(demo.slide.ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
+    transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?demo.slide.ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?demo.slide.path(demo.slide.ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     free:scout,approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,
@@ -1773,7 +1837,9 @@ function frame(now){
   if(paused){requestAnimationFrame(frame);return}
   const elapsed=previous?(now-previous)/1000:0;previous=now;
   accumulator+=Math.min(elapsed,.08);
-  if(scout){scoutStep(Math.min(elapsed,.05));accumulator=0}
+  fitAmount=Math.max(0,Math.min(1,fitAmount+Math.min(elapsed,.06)*(fitting?2.1:-3.6)));
+  if(fitting){waterClock+=Math.min(elapsed,.05);accumulator=0}
+  else if(scout){scoutStep(Math.min(elapsed,.05));accumulator=0}
   else while(accumulator>=1/120){step(1/120);accumulator-=1/120}
   globalThis.joelAudio?.grind(!document.hidden&&demo?.onRail?14:health&&grinding&&!document.hidden?Math.abs(player.vz):0);
   const danger=enemies.some(e=>!e.dead&&(e.hunting||Math.hypot(e.x-player.x,e.y-player.y,e.z-player.z)<5.2));

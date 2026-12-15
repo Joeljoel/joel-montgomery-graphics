@@ -75,6 +75,13 @@ function rideLine(){
  angle=targetAngle=0;walk('x',O+128);assert(g.aboard(p,w.deck)&&p.y===20&&health===3&&Math.abs(p.z-w.drain.z)<.5,'walks off the grate onto the catwalk');
 }
 rideLine();assert.equal(reload().parkSave.stop,'coolant');
+// Approach the handrail where a pipe passes through and in a plain bay.
+// Check the lane back past the coolers stays clear after a stop at the lip.
+for(const x of [127,116]){
+ walk('x',O+x);press('KeyS');ticks(150);release('KeyS');ticks(10);
+ assert(p.y===20&&p.z-Z< -6.29&&p.z-Z> -7&&health===3,'handrail holds '+[p.x-O,p.y,p.z-Z]);
+ walk('z',-11);
+}
 walk('z',-11);walk("x",O+67);
 assert(!w.control.broken&&!w.exit.broken);
 walk("x",O+64);

@@ -1,11 +1,12 @@
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part,bake} from './models.js?v=0.10.0';
+import {NEAR} from './crowd.js?v=1.04.0-dev';
 
 // Simplified Joelbot proportions. Bake by joint rather than animating a
 // second player rig. Nothing here registers as a platform, actor or pickup.
 // v0.77: exported for the returning staff (staff-crew.js); dress(parts) adds a costume before baking.
-export function guest(parent,accent,seated,dress){
+export function guest(parent,accent,seated,dress,articulate=false){
   const root=group(parent),body=group(root),head=group(body,0,seated ? .64 : .96,0);
   const shell=0xfff2d1,boot=0x172a49;
   function mould(g,c,x,y,z,w,h,d,r){
@@ -17,14 +18,16 @@ export function guest(parent,accent,seated,dress){
   mould(body,accent,0,seated ? .26 : .52,0,.44,.43,.38,.16);
   mould(body,shell,0,seated ? .25 : .51,.12,.36,.29,.19,.09);
   mould(body,boot,0,seated ? .14 : .36,0,.33,.17,.32,.065);
-  const legs=[];
+  const legs=[],arms=[];
   for(const side of [-1,1]){
     mould(head,0x67fff0,side*.112,.01,.375,.058,.157,.025,.012);
     part(head,new T.CylinderGeometry(.105,.105,.07,10),shell,side*.34,0,0).rotation.z=Math.PI/2;
     part(head,new T.CylinderGeometry(.067,.067,.08,10),accent,side*.35,0,0).rotation.z=Math.PI/2;
-    const arm=mould(body,boot,side*.25,seated ? .18 : .49,0,.105,.28,.13,.05);
+    const shoulder=articulate?group(body,side*.25,.62,0):body;
+    const arm=mould(shoulder,boot,articulate?0:side*.25,articulate?-.13:seated?.18:.49,0,.105,.28,.13,.05);
     arm.rotation.z=side*.32;
-    mould(body,shell,side*.294,seated ? .085 : .365,seated ? -.04 : .075,.15,.16,.17,.07);
+    mould(shoulder,shell,side*(articulate?.044:.294),articulate?-.255:seated?.085:.365,seated?-.04:.075,.15,.16,.17,.07);
+    if(articulate){bake(shoulder);arms.push(shoulder)}
     const leg=seated?body:group(root,side*.107,.37,0);
     const x=seated?side*.116:0;
     mould(leg,shell,x,seated ? .12 : -.14,seated ? .21 : 0,.14,.27,.145,.06).rotation.x=seated?Math.PI/2:0;
@@ -36,7 +39,7 @@ export function guest(parent,accent,seated,dress){
   dress?.({head,body,mould,shell,boot});
   bake(head);bake(body);
   root.traverse(m=>{m.castShadow=m.receiveShadow=false});
-  return {root,body,head,legs};
+  return {root,body,head,legs,arms,shadow};
 }
 
 export function plazaGuests(parent,height){
@@ -44,15 +47,15 @@ export function plazaGuests(parent,height){
   const walker=guest(patch,0x147fae,false),child=guest(patch,0xb464cf,true);
   child.root.position.set(-1.35,0,2.1);child.root.scale.setScalar(.83);
   child.root.rotation.y=1.08;
-  return (time,camera)=>{
+  // Four metres inside the plaza rings. Ease into a pause and turn
+  // at each end. Foot phase follows distance, including deceleration.
+  const walk=time=>{const t=time%14,u=t%7,sign=t<7?1:-1,travel=u<1?.5*u*u:u<4?u-.5:u<5?4-.5*(5-u)**2:4;return {t,u,sign,travel}};
+  const step=(time,camera)=>{
     const dx=camera.position.x-parent.position.x-patch.position.x;
     const dz=camera.position.z-patch.position.z,dy=camera.position.y-height;
-    patch.visible=dx*dx+dy*dy+dz*dz<32*32;
+    patch.visible=dx*dx+dy*dy+dz*dz<NEAR*NEAR;  // v0.98: beyond NEAR the crowd's far tier draws them
     if(!patch.visible)return;
-    // Four metres inside the plaza rings. Ease into a pause and turn
-    // at each end. Foot phase follows distance, including deceleration.
-    const t=time%14,u=t%7,sign=t<7?1:-1;
-    const travel=u<1?.5*u*u:u<4?u-.5:u<5?4-.5*(5-u)**2:4;
+    const {t,u,sign,travel}=walk(time);
     const speed=Math.max(0,Math.min(1,u,5-u));
     const turn=Math.max(0,Math.min(1,u-5.8));
     const step=Math.sin(travel*Math.PI*2.5)*speed;
@@ -69,4 +72,8 @@ export function plazaGuests(parent,height){
     child.head.rotation.y=.24*Math.sin(time*.86);
     child.head.rotation.x=-.17+.085*Math.cos(time*1.68);
   };
+  step.far=[
+    {accent:0x147fae,shown:()=>true,zone:'hub',pose:time=>{const w=walk(time);return {x:patch.position.x,y:height,z:patch.position.z+w.sign*(w.travel-2),h:w.t<7?0:Math.PI,v:1,s:w.travel}}},
+    {accent:0xb464cf,shown:()=>true,zone:'hub',seated:true,pose:()=>({x:patch.position.x-1.35*.83,y:height,z:patch.position.z+2.1,h:1.08,v:0,s:0})}];
+  return step;
 }

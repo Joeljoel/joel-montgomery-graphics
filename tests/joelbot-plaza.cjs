@@ -41,20 +41,24 @@ for(let i=0;i<24;i++){
   const opening=Object.values(g.openings).some(f=>f(local.x,local.z))||local.x< -46&&Math.abs(local.z-1)<4.2||local.x>46&&Math.abs(local.z-9)<5.2||local.z>54;
   let kind;
   if(g.waterAt(p)===g.runout||g.waterAt(p)===g.wave)kind='pool';
-  else if(local.z<C.seam-.2)kind='gap';
+  else if(g.water.contains(p.x,p.z))kind='gap';
   else if(opening)kind='opening';
   else if(local.z>=g.bay.z0-.2&&local.z<=g.bay.z1+2&&local.x<-44){kind='bay';assert(p.y===8&&low>=8-1e-9&&local.x>=g.bay.x0-.3&&g.inPlaza(p)&&!g.bay.inWall(local.x,local.z),'bay rim, stopped by the bay wall '+JSON.stringify(p))}
-  else if(p.y>8.1)kind='kids';
+  else if(local.x< -11&&local.z< -24&&p.y===8&&r>=R-1)kind='berm';else if(p.y>8.1)kind='kids';
   else{kind='berm';assert(r<=R+.2&&r>R-1.2&&p.y===8&&low>=8-1e-9,'berm '+i+' '+JSON.stringify([p,r,low]));worst=Math.max(worst,r-R)}
   outcome[kind]++;
 }
 assert(outcome.berm>=8&&outcome.berm+outcome.opening+outcome.gap+outcome.pool+outcome.kids+outcome.bay===24,'berm hits '+JSON.stringify(outcome));
 log.push('round edge, 24 sprints: '+JSON.stringify(outcome)+', furthest '+worst.toFixed(2)+' past radius');
-// Strong chains into the berm at four points stay inside.
-for(const a of [.12,1.9,2.6,3.5]){ // east test now meets the new recess
+// Four closed berm samples plus the new shop recess.
+for(const a of [.12,1.9,2.6,3.5,3.69]){ // east test now meets the new recess
   const dx=Math.cos(a),dz=Math.sin(a);at(C.x+dx*(R-3),8,C.z+dz*(R-3));head(dx,dz);
   press('KeyW');tap('Space');ticks(14);tap('Space');ticks(14);tap('ShiftLeft');ticks(8);tap('Space');ticks(10);tap('KeyF');ticks(60);
   keys.clear();until(()=>!airborne,1200);ticks(10);
+  if(a===3.5){
+    assert(p.x-O>=g.shop.back+.6&&p.x-O<g.shop.front&&Math.abs(p.z-g.shop.z)<4.5&&p.y===8,'shop contains chain '+JSON.stringify(p));
+    continue;
+  }
   assert((rOf(p)<=R+.2||g.recess.path.contains(p.x,p.z))&&p.y>=8,'berm chain '+a+' '+JSON.stringify(p));
 }
 log.push('jump/dash chains at the berm stay on the plaza');
@@ -69,7 +73,7 @@ for(const [x,z,dx,dz] of [[-46,6,-1,0],[-46,23,-1,0],[-44,24,-.6,.8],[-47,5.5,-.
 
 // 2. Direct routes and lengths (held key only, fountain rim is stepped over).
 function timed(from,dx,dz,done){at(from[0],8,from[1]);head(dx,dz);press('KeyW');let n=0;until(()=>{n++;return done()},3000);keys.clear();ticks(20);return n/120}
-const across=timed([0,74],0,-1,()=>p.z< -20);
+const across=timed([0,74],0,-1,()=>p.z<C.seam+.2);
 // v0.74: west mouth to the south-corridor Filter Works mouth, one straight leg (the old round pool is paved).
 const westEast=timed([-56,1],100/Math.hypot(100,24),24/Math.hypot(100,24),()=>p.x-O>43.5);
 const walk1=timed([0,20],0,-1,()=>p.z<10);const speed=10/walk1;

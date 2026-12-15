@@ -7,7 +7,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const src=['progress','slide-park','arrival','lands','greybox','game'].map(f=>fs.readFileSync('joelbot/'+f+'.js','utf8')).join('\n');
 // v0.83: no hostname or port gate; the control is offered on every host.
 assert(!/scoutAllowed/.test(src),'origin gate removed');
-const hosts=[['127.0.0.1','8787'],['192.168.68.75','8787'],['joelmontgomery.graphics',''],['example.com','443']];
+const hosts=[['127.0.0.1','8787'],['192.0.2.75','8787'],['joelmontgomery.graphics',''],['example.com','443']];
 function run(hostname,port){
 const canvas={clientWidth:1000,clientHeight:700,getContext:()=>({setTransform(){},createLinearGradient:()=>({addColorStop(){}})})};
 const saves=new Map();

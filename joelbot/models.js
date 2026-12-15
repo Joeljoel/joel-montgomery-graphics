@@ -1,4 +1,4 @@
-import {animateRobot} from './animation.js?v=0.61.0-dev';
+import {animateRobot} from './animation.js?v=0.133.0-dev';
 import {finish} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';

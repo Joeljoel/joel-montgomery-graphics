@@ -2,7 +2,8 @@ import {propulsion} from './thrust.js?v=0.10.0';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,contact,lagoon} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.61.0-dev';
+import {outfitModel} from './outfits.js?v=0.133.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.133.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -192,8 +193,8 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.90.0-dev';
-import {landView} from './world.js?v=0.69.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.133.0-dev';
+import {landView} from './world.js?v=0.133.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
@@ -203,7 +204,7 @@ export function createView(game){
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.06,235);
   scene.background=new T.Color(0x72cfff);
-  const air=new T.Fog(0x9ee4ff,16,100),submerged=new T.Fog(0x0884b0,.2,15.2);
+  const parkAir=new T.Fog(0x9ee4ff,54,156),air=new T.Fog(0x9ee4ff,16,100),submerged=new T.Fog(0x0884b0,.2,15.2);
   const sky=part(scene,new T.SphereGeometry(180,32,16),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -253,9 +254,11 @@ export function createView(game){
   let rideCamera=null;
   const lastRider=new T.Vector3();
   const fromEye=new T.Vector3(),fromRotation=new T.Quaternion();
+  const model=scene.getObjectByName('Joelbot'),dress=outfitModel(model);
+  let lastOutfit;
   let zoomAge=1;
   // Fraction of the full camera boom in use while roaming a land, and where the aim was last frame.
-  let boom=1;const lastAim=new T.Vector3();
+  let boom=1,restoreSpeed=0;const lastAim=new T.Vector3();
   function draw(s){
     if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water);
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
@@ -271,7 +274,7 @@ export function createView(game){
     const diving=s.flight==='submerged'?smooth((level-player.y-.55)/1.52):0;
     diveBlend+=(diving-diveBlend)*(1-Math.exp(-13*s.elapsed));
     const pitch=s.pitch+(Math.min(.055,s.pitch)-s.pitch)*diveBlend;
-    const riding=game.demo?.sliding?game.demo.slide:game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
+    const riding=game.demo?.sliding?.orange?game.demo.orange.current():game.demo?.sliding?game.demo.slide:game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
     if(riding!==rideCamera){
       // Capture the live orbit, including the player's chosen zoom and yaw.
       fromEye.copy(camera.position).sub(lastRider).applyQuaternion(camera.quaternion.clone().invert());
@@ -280,20 +283,26 @@ export function createView(game){
     }
     lastRider.copy(player);
     camera.position.set(cx+r*Math.sin(angle)*Math.cos(pitch),cy+r*Math.sin(pitch),cz+r*Math.cos(angle)*Math.cos(pitch));
-    if(riding){
+    const own=riding?.view?.();
+    if(own){
+      // v0.106 bowl: the ride computes its own smoothed travel camera (behind, inside the rim, above the dish).
+      camera.position.set(own.ex,own.ey,own.ez);camera.lookAt(own.lx,own.ly,own.lz);
+    }else if(riding&&!riding.view){
       // Move inside the safety tunnel and track its centreline, even at full lean.
       const d=riding,u=d.ride,here=d.path(u);
-      const back=d.short?.029:d.land?.018:.052;
-      const past=d.path(Math.max(0,u-back)),lead=d.path(Math.min(1,u+.008));
-      const extra=Math.max(0,1-u/back)*3.5;
+      const cam=d.camAt?d.camAt(u):null,back=cam?cam.back/d.length:d.orange?4/d.length:d.short?.029:d.land?.018:.052;
+      const past=d.path(Math.max(0,u-back)),lead=d.path(Math.min(1,u+(d.orange?1.4/d.length:.008)));
+      const extra=d.leg==='b'?0:Math.max(0,1-u/back)*3.5;
       const rise=Math.max(0,player.y-here.y);
-      camera.position.set(past.x-extra*Math.sin(here.face),past.y+2.26+rise*.58,past.z-extra*Math.cos(here.face));
+      camera.position.set(past.x-extra*Math.sin(here.face),past.y+(cam?cam.up:2.26)+rise*.58,past.z-extra*Math.cos(here.face));  // v1.05: lower and shorter inside tubes
       const portrait=camera.aspect<.8;
       const aim=portrait?here:lead;
       const follow=portrait?.66:.24;
       camera.lookAt(aim.x+(player.x-here.x)*follow,aim.y+(portrait?.46:.78)+rise*.7,aim.z+(player.z-here.z)*follow);
     }else{
       let ramp=null;
+      const roaming=game.demo?.greybox&&!s.free&&!s.pipeAge&&!s.flume&&!riding&&!s.soaring&&
+        !game.demo.transit&&!game.demo.works.shot&&!game.demo.wheelShot&&!game.demo.basinShot&&zoomAge>=.36;
       if(game.demo?.land){
         // Shorten the boom in front of raised decks and inside the bathing pools.
         const aim=new T.Vector3(player.x,player.y+.88,player.z);
@@ -316,7 +325,13 @@ export function createView(game){
         }
         const leadX=ramp&&!s.airborne?player.vx*.22:0;
         const edge=leadX?ramp.x-Math.sign(leadX)*(ramp.w/2+.12):0;
-        let rampLimit=1;
+        // At the Works elbow the boom sweeps sideways into the exposed end
+        // of the wall. Forecast only a grounded pass around its open side.
+        const wall=roaming&&!ramp&&!s.airborne&&s.flight==='ordinary'&&player.vz>0&&game.demo.corridor?.south;
+        const front=wall&&wall.z-wall.d/2-.12;
+        const leadZ=wall&&!wall.broken&&aim.x>wall.x+wall.w/2&&
+          Math.abs(aim.z-front)<r+player.vz*.2?player.vz*.2:0;
+        let approachLimit=1;
         for(let i=1;i<=48;i++){
           const t=i/48,x=aim.x+(eye.x-aim.x)*t,z=aim.z+(eye.z-aim.z)*t,y=aim.y+(eye.y-aim.y)*t;
           if(leadX){
@@ -324,7 +339,14 @@ export function createView(game){
             if(eta>=0&&eta<1&&Math.abs(z-ramp.z)<ramp.d/2+.12&&
                y<ramp.topAt(edge,z)+.14&&y>ramp.h-ramp.thickness){
               const close=Math.max(.16,t-.06);
-              rampLimit=Math.min(rampLimit,close+(1-close)*smooth(eta));
+              approachLimit=Math.min(approachLimit,close+(1-close)*smooth(eta));
+            }
+          }
+          if(leadZ&&z<front&&front-z<leadZ&&y<wall.h+.14&&y>wall.h-wall.thickness){
+            const eta=(front-z)/leadZ,dx=player.vx*.2*eta;
+            if(aim.x+dx>wall.x+wall.w/2&&Math.abs(x+dx-wall.x)<wall.w/2+.12){
+              const close=Math.max(.16,t-.06);
+              approachLimit=Math.min(approachLimit,close+(1-close)*smooth(eta));
             }
           }
           const blocked=game.demo.posts.some(b=>y<b.h&&Math.hypot(x-b.x,z-b.z)<b.r+.15);
@@ -336,15 +358,30 @@ export function createView(game){
         // Shorten at once when something is in the way, but let the boom grow back
         // gradually so a wall edge or rail cannot make the view pop in and out.
         // A teleport (respawn, ride landing) starts from the full boom.
-        if(aim.distanceToSquared(lastAim)>9)boom=1;
+        if(aim.distanceToSquared(lastAim)>9){boom=1;restoreSpeed=0}
         lastAim.copy(aim);
-        const span=full.distanceTo(aim),target=span>.001?Math.min(rampLimit,camera.position.distanceTo(aim)/span):1;
-        boom=target<boom?target:boom+(target-boom)*(1-Math.exp(-Math.min(.05,s.elapsed)/.2));
+        const span=full.distanceTo(aim),target=span>.001?Math.min(approachLimit,camera.position.distanceTo(aim)/span):1;
+        const dt=Math.min(.05,s.elapsed);
+        if(target<=boom){
+          boom=target;restoreSpeed=0;
+        }else if(roaming&&!ramp&&span>.001){
+          // A cleared corner can reveal the whole boom in a single frame.
+          // Critically damp only outward travel, capped in world units per second.
+          const gap=target-boom,omega=9,decay=Math.exp(-omega*dt);
+          const slope=omega*gap-restoreSpeed,limit=18/span;
+          const advance=gap-(gap+slope*dt)*decay;
+          boom+=Math.min(gap,limit*dt,Math.max(0,advance));
+          restoreSpeed=boom>=target?0:Math.min(limit,(restoreSpeed+omega*slope*dt)*decay);
+        }else{
+          restoreSpeed=0;boom+=(target-boom)*(1-Math.exp(-dt/.2));
+        }
         camera.position.lerpVectors(aim,full,boom);
       }
-      if(ramp){
-        // Blend the close framing across the pull-in instead of snapping aim mid-zoom.
-        const far=smooth((camera.position.distanceTo(player)-3)/3);
+      if(ramp||roaming){
+        // Keep the Palm ramp blend. Elsewhere blend across the previous hard
+        // switch at sqrt(20), so clearing a corner cannot snap the aim sideways.
+        const distance=camera.position.distanceTo(player);
+        const far=ramp?smooth((distance-3)/3):smooth((distance-3.8)/2.4);
         camera.lookAt(player.x+(cx-player.x)*far,player.y+.8+(cy-player.y-.8)*far,player.z+(cz-player.z)*far);
       }else if(game.demo?.land&&camera.position.distanceToSquared(player)<20)camera.lookAt(player.x,player.y+.8,player.z);
       else camera.lookAt(cx,cy,cz);
@@ -411,6 +448,7 @@ export function createView(game){
       const look=camera.getWorldDirection(new T.Vector3()).multiplyScalar(7).add(camera.position);
       camera.lookAt(look.lerp(track,enter));
     }
+    if(lastOutfit!==s.outfit){dress(s.outfit);lastOutfit=s.outfit}
     const poseFrame=pose(player,s,smooth);
     repair?.(s,camera);world?.(s,camera);shell?.(s,camera);
     camera.translateZ(thrust(s,player));
@@ -420,9 +458,33 @@ export function createView(game){
     }
     // Photo flight (local dev): the free camera replaces the follow camera for this frame.
     if(s.free){camera.position.set(s.free.x,s.free.y,s.free.z);camera.rotation.set(s.free.pitch,s.free.yaw,0,'YXZ')}
+    if(s.fitAmount){
+      const t=smooth(s.fitAmount),portrait=matchMedia('(orientation:portrait), (max-width:520px)').matches;
+      // Ease around the live avatar. Hold the feet on the floor and shift
+      // the projection so the character stays clear of the dialog.
+      const a=1.32,range=portrait?Math.max(2.36,1.7/(1-300/Math.max(420,innerHeight))):2.15;
+      const yaw=1.63-model.rotation.y;
+      model.rotation.y+=t*Math.atan2(Math.sin(yaw),Math.cos(yaw));
+      const dx=camera.position.x-player.x,dz=camera.position.z-player.z;
+      const start=Math.atan2(dx,dz),turn=Math.atan2(Math.sin(a-start),Math.cos(a-start));
+      const orbit=start+t*turn;
+      // During a reverse approach, pass close to the player before
+      // swinging away from the curtain. Stay inside the display racks.
+      const shop=game.demo.shop;
+      const rear=player.x-game.demo.origin-shop.back-1.22;
+      const side=shop.w/2-1.26-Math.sign(Math.cos(orbit))*(player.z-shop.z);
+      const r=Math.min(Math.hypot(dx,dz)*(1-t)+range*t,
+        Math.max(.2,rear)/Math.max(.001,-Math.sin(orbit)),
+        Math.max(.2,side)/Math.max(.001,Math.abs(Math.cos(orbit))));
+      camera.position.set(player.x+Math.sin(orbit)*r,camera.position.y*(1-t)+(player.y+.94)*t,player.z+Math.cos(orbit)*r);
+      const from=camera.quaternion.clone();
+      camera.lookAt(player.x,player.y+.74,player.z);
+      camera.quaternion.slerp(from,1-t);
+      camera.setViewOffset(innerWidth,innerHeight,portrait?0:innerWidth*.206*t,portrait?Math.min(innerHeight*.25,152)*t:0,innerWidth,innerHeight);
+    }else if(camera.view?.enabled)camera.clearViewOffset();
     sky.position.copy(camera.position);
     const deep=s.flight==='submerged'&&camera.position.y<level;
-    scene.fog=deep?submerged:globalThis.captureNoFog?null:air;sky.visible=!deep;
+    scene.fog=deep?submerged:globalThis.captureNoFog?null:game.demo?.greybox?parkAir:air;sky.visible=!deep;
     scene.background.set(deep?0x0884b0:0x72cfff);
     daylight(player);tide.value=s.time;
     if(poseFrame.foot)globalThis.joelAudio?.step(poseFrame.foot,Math.hypot(player.vx,player.vz));

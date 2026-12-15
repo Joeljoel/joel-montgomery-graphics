@@ -108,6 +108,7 @@ body.pad footer .keys,body.pad .touch{display:none!important}
 #pause-menu #practice{box-sizing:border-box;width:100%;min-height:44px;padding:8px 12px;border-radius:16px;font-size:16px}
 #pause-menu #skip-note{font-size:12px;color:#cdeefa}
 @media(max-width:420px){#version{padding-inline:4px;letter-spacing:normal}}
+body.fitting :is(header,footer,#pad-hint,#pause,#version,#camera-control,#camera,#splash-title,#land-title,#scout-hint){display:none!important}
 </style></head>
 <body><div id="loading" style="position:fixed;z-index:10;inset:0;background:linear-gradient(150deg,#164581,#13b6ca);color:white;text-align:center;padding-top:38vh;font-weight:800"><strong style="font-size:52px;letter-spacing:-3px">Joelbot</strong><br>Opening the park…</div><canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Press Escape to pause."></canvas>
 <div id="basin-fade" style="position:fixed;inset:0;background:#12395c;opacity:0;pointer-events:none;z-index:1"></div>
@@ -157,6 +158,7 @@ body.pad footer .keys,body.pad .touch{display:none!important}
       <optgroup label="Basin Plaza · Return">
         <option value="skip:powered">Elevator powered</option>
         <option value="skip:canopy">Canopy Court</option>
+        <option value="skip:orange">Orange slide</option>
         <option value="skip:floats">Float crossing</option>
         <option value="skip:bank">Far shore</option>
       </optgroup>
@@ -171,7 +173,7 @@ body.pad footer .keys,body.pad .touch{display:none!important}
     <button id="scout" aria-pressed="false" hidden title="Free camera for screenshots">Photo flight off</button>
     <button id="credits">Credits</button>
     <p id="pad-menu" hidden><small>CONTROLLER</small><br>Left stick move · Right stick camera · ✕ jump / double · □ or R2 spin (hold) · ○ crouch / slide / ground pound · △ use / cable · L2 or L3: hold to sprint, press to dash in air or water<br>Menu: D-pad or stick to choose, ← → to change, ✕ select, ○ or Options to resume</p>
-    <p id="pad-insecure" hidden>Some browsers only allow controllers on a secure page. On this Mac use http://127.0.0.1:8787/playground/</p>
+    <p id="pad-insecure" hidden>Some browsers only allow controllers on a secure page. Open the HTTPS version of Joelbot to use your controller.</p>
   </section>
   <section id="credit-page" hidden>
     <small>JOELBOT</small>
@@ -185,9 +187,9 @@ body.pad footer .keys,body.pad .touch{display:none!important}
     <button id="credits-back">Back</button>
   </section>
 </dialog>
-<output hidden></output><script src="./audio.js?v=0.62.0-dev"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.35.0-dev"></script><script src="./greybox.js?v=0.90.0-dev"></script><script src="./game.js?v=0.90.0-dev"></script><script type="module">
+<output hidden></output><script src="./audio.js?v=0.62.0-dev"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.133.0-dev"></script><script src="./greybox.js?v=0.133.0-dev"></script><script src="./wardrobe-ui.js?v=0.133.0-dev"></script><script src="./game.js?v=0.133.0-dev"></script><script type="module">
 try {
-  const {createView}=await import('./view.js?v=0.90.0-dev');
+  const {createView}=await import('./view.js?v=0.133.0-dev');
   startGame(createView);
 } catch(error) {
   document.querySelector('#loading').hidden=true;console.error(error);

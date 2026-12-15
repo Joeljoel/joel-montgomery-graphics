@@ -41,7 +41,7 @@ for(const [dx,dz] of [[-1,0],[-1,1],[-1,-1]]){at(...g.works.site.point(58,20,-1)
 log.push('unpowered: '+n+' chains from the plaza under the lip, the lift, the Filter Works mouth and corridor, the sealed rim and the interior deck never reach the terrace or ramp');
 // A charged leap could formerly land on the retaining wall and skip Pump 2.
 for(const [x,z] of [[38,-20],[40,-21],[42,-23],[43,-24],[46,-26.6],[49,-29.4],[52,-32.2],[55,-35],[58,-37.8]]){
- load(restored);at(x,x>44||z<-25?C.terrainAt(O+x,z):20,z); // v0.87: the ramp is now the court's graded apron
+ load(restored);at(x,C.geom.onPlateau(x,z)?C.terrainAt(O+x,z):20,z); // v0.87 graded apron; v0.95 fan stairs at the catwalk mouth
  assert(up(),'unsupported landing or ramp '+[x,z]);head(-.3,-1);
  press('ControlLeft');ticks(12);press('Space');ticks(4);release('ControlLeft');press('KeyW');ticks(48);
  release('Space');tap('Space');ticks(30);head(-1,-.3);tap('ShiftLeft');ticks(9);tap('Space');ticks(33);keys.clear();
@@ -65,7 +65,7 @@ for(const [x,z,delay] of [[35.8,-21.35,75],[35.55,-21.69,95]])for(const aim of [
  const fly=n=>{while(n--){head(aim-(p.x-O),-51-p.z);if(p.x-O>32.4)head(-1,0);ticks(1)}};
  fly(delay);release('Space');press('Space');fly(delay);release('Space');press('ShiftLeft');fly(22);press('Space');fly(delay);press('KeyF');
  for(let i=0;i<700&&airborne;i++)fly(1);
- assert(p.y<8&&!g.aboard(p,g.bank),'reverse exit skip '+JSON.stringify(p));
+ assert(g.pumps===1&&!g.aboard(p,g.bank)&&p.z>g.bankEdge&&!g.canopy.exit.door.broken===!g.canopy.open,'Pump 1 only: no far-bank access from the wall corner, shortcut follows the court clear '+JSON.stringify(p));
 }
 // 2. Powered: ride and walk to the tower; never airborne, never below 19.9 from the lift top to the tower.
 load(restored);assert(g.works.online);
@@ -89,21 +89,40 @@ for(let z=-21.8;z<=-13;z+=.2){
  assert(closed,'old overlook opening at '+z);
 }
 for(const a of [34,48,60]){
- for(const r of [51,53,57,63]){const [x,z]=rim(r,a);assert(TR.contains(x+O,z))}
- const [x,z]=rim(64.5,a);assert(C.wallsAbove.some(w=>w.contains(O+x,z)));
+ for(const r of [51,53,57,63,69,70.9]){const [x,z]=rim(r,a);assert(TR.contains(x+O,z))}
+ const [x,z]=rim(71.5,a);assert(C.wallsAbove.some(w=>w.contains(O+x,z)));
 }
-for(const r of [54,60,63]){const [x,z]=rim(r,28);assert(C.wallsAbove.some(w=>w.contains(O+x,z)))}
+for(const r of [54,60,63]){const [x,z]=rim(r,28);assert(TR.contains(O+x,z))}
+for(const [r,a] of [[58,14.5],[64.5,28],[68,29.5]]){
+ const [x,z]=rim(r,a);assert(C.wallsAbove.some(w=>w.contains(O+x,z)),'market retaining wall '+[r,a]);
+}
 
 // The flat span meets the actual corner, with no rail across either connection.
-for(const [x,z] of [[36,-21.7],[38,-21.7],[39.3,-23],[40,-21],[42,-17]]){
+for(const [x,z] of [[36,-21.7],[38,-21.7],[39.3,-21.9],[40,-21],[42,-17]]){  // v0.95: the fan stairs start just north of (39.3,-21.9)
  assert(g.aboard({x:O+x,y:20,z,vy:0},C.bridges[0]),'missing flat landing '+[x,z]);
 }
 const onT=(x,z)=>{at(x,20,z);assert(g.aboard(p,TR))};
-for(const a of [45,20,0,-15]){const [x,z]=rim(50,a),[ox,oz]=[Math.cos(a*Math.PI/180),Math.sin(a*Math.PI/180)];onT(x,z);head(ox,oz);press('KeyW');ticks(240);keys.clear();ticks(5);assert(polar()[0]<(a===45?64.3:52.3)&&p.y===20,'upper wall '+a+' '+JSON.stringify(p))}
+for(const a of [45,20,0,-15]){const [x,z]=rim(50,a),[ox,oz]=[Math.cos(a*Math.PI/180),Math.sin(a*Math.PI/180)];onT(x,z);head(ox,oz);press('KeyW');ticks(240);keys.clear();ticks(5);assert(polar()[0]<(a===45?71.3:a===20?64.3:52.3)&&p.y===20,'upper wall '+a+' '+JSON.stringify(p))}
 {const [x,z]=rim(50,55);onT(x,z);const a=55*Math.PI/180;head(-Math.sin(a),Math.cos(a));press('KeyW');ticks(360);keys.clear();ticks(5);assert(polar()[1]<66.6&&p.y===20,'end cap '+JSON.stringify([p,polar()]))}
 for(const a of [45,10,-15]){const [x,z]=rim(46,a),[ox,oz]=[Math.cos(a*Math.PI/180),Math.sin(a*Math.PI/180)];onT(x,z);head(-ox,-oz);press('KeyW');ticks(240);keys.clear();ticks(5);assert(polar()[0]>44.3&&p.y===20,'lip rail '+a+' '+JSON.stringify(p))}
 {const [x,z]=rim(45.6,30),a=30*Math.PI/180;onT(x,z); /* v0.74: 50° is now the round landing; 30° is paving (old pool) */head(-Math.cos(a),-Math.sin(a));press('KeyW');tap('Space');ticks(10);tap('Space');ticks(30);until(()=>!airborne,900);keys.clear();ticks(20);assert(g.inPlaza(p)&&p.y===8&&health===3,'hop over the rail lands on the plaza '+JSON.stringify(p))}
 log.push('upper wall, end cap past the lift and lip rail hold; a hop over the rail lands safely on the plaza');
+// From the lift to the towel shelves and back to the bridge via the café.
+onT(...rim(47,57));
+{
+  const t=step;let air=0;
+  step=dt=>{t(dt);if(airborne||Math.abs(p.y-20)>.01)air++};
+  try{
+    for(const [r,a] of [[55,54.6],[68.4,54.6],[55,54.6],[55,46],[55,37.6],[64.6,37.6],[55,37.6],[55,21.6],[59.2,21.6],[49,19],[49,9]])goTo(...rim(r,a));
+  }finally{step=t}
+  assert.equal(air,0,'level path through shop, counter, seats and bridge');
+}
+for(const [a,limit] of [[37.6,65.4],[54.6,70.1],[50.7,65.9]]){
+  onT(...rim(55,a));head(Math.cos(a*Math.PI/180),Math.sin(a*Math.PI/180));
+  press('KeyW');ticks(310);keys.clear();ticks(15);
+  assert(polar()[0]<=limit&&p.y===20,'shop fixture holds '+[a,...polar(),p.y]);
+}
+log.push('market reached on foot, counter, window and back shelf hold');
 // 4. The 'powered' checkpoint start faces the moved lift and walks straight onto it.
 startTest('powered');press('KeyW');until(()=>g.aboard(p,C.lift),600);keys.clear();assert(p.y===8);
 log.push('skip:powered starts facing the lift');

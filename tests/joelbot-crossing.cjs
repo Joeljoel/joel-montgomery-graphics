@@ -18,42 +18,26 @@ function walk(axis,to){
  const key=axis==='x'?(sign>0?'KeyD':'KeyA'):(sign>0?'KeyS':'KeyW');
  press(key);until(()=>(to-p[axis])*sign<.24);release(key);ticks(37)
 }
-function at(x,y,z){keys.clear();Object.assign(p,{x:O+x,y,z,vx:0,vy:0,vz:0});angle=targetAngle=0;airborne=false;ticks(3)}
-// Every strong chain the controller has: jump, double jump, dash, jump again, spin, held forward.
-function chain(keysDown){
-  for(const k of keysDown)press(k);
-  tap('Space');ticks(14);tap('Space');ticks(14);tap('ShiftLeft');ticks(8);tap('Space');ticks(10);tap('KeyF');ticks(60);
-  keys.clear();until(()=>!airborne,1200);ticks(20);
-}
-// Climb the recovery steps eastward with ordinary single jumps, from the water or the floor.
+function at(x,y,z){flight='ordinary';keys.clear();Object.assign(p,{x:O+x,y,z,vx:0,vy:0,vz:0});angle=targetAngle=0;airborne=false;ticks(3)}
+// Face the shore from the water or the channel floor.
 function climbSteps(){
-  angle=targetAngle=0;
-  for(const b of g.steps){
-    if(p.y>=b.h-.01)continue;
-    until(()=>{
-      if(p.x<b.x-.4)press('KeyD');else release('KeyD');
-      const up=!airborne&&flight!=='float'&&p.y>=b.h-.01;
-      if(!airborne&&!up)tap('Space');
-      return up;
-    },900);keys.clear();ticks(10);
-  }
-  walk('z',-20);
+ angle=targetAngle=0;press('KeyS');
+ until(()=>{
+   if(!airborne&&p.y<8)tap('Space');
+   return p.z> -36&&p.y===8&&!airborne;
+ },1800);keys.clear();ticks(10);
+ assert(g.inPlaza(p)&&health===3,'safe recovery');
 }
-function onBank(){return g.aboard(p,g.bank)||p.z< -50.5&&p.y>=g.heights.bank-.1}
-let peak=-1;
 function attempts(label){
-  const st=step;step=dt=>{const r=st(dt);peak=Math.max(peak,p.y);return r};
-  // A sprint run-up along the third float before the chain.
-  at(-2,g.floats[2].h,-43.5);peak=-1;press('KeyW');press('ShiftLeft');ticks(30);release('ShiftLeft');chain(['KeyW']);
-  assert(!onBank(),label+' run-up chain reached the bank');
-  log.push(label+' peak from float 3 '+(peak-g.floats[2].h).toFixed(2)+' above it');
-  for(const [x,y,z] of [[0,8,-21.5],[-2,null,-48.5],[2,null,-39.5]]){
-    for(const ks of [['KeyW'],['KeyW','KeyA'],['KeyW','KeyD']]){
-      at(x,y??g.floats[0].h,z);if(y===null){p.x=O+(z<-45?-2:2);p.y=(z<-45?g.floats[2]:g.floats[1]).h;ticks(2)}
-      chain(ks);assert(!onBank(),label+' chain reached the bank '+JSON.stringify([x,z,ks,p]));
-    }
-  }
-  step=st;
+ const W=g.canopy.hydro.wheel;
+ const last=g.spur.at(-2);at(last.x-O,last.h,last.z);
+ press('ControlLeft');ticks(14);press('Space');ticks(5);release('ControlLeft');press('KeyW');
+ ticks(44);release('Space');tap('Space');ticks(40);tap('ShiftLeft');ticks(22);tap('Space');ticks(45);press('KeyF');
+ until(()=>!airborne,900);keys.clear();assert(g.aboard(p,g.bank),'charged early landing');
+ assert(W.speed===0&&W.decks.every(b=>b.broken)&&g.parkSave.stop!=='bank');
+ walk('x',O+13);assert(g.aboard(p,g.bank));climbSteps();
+ assert(g.inPlaza(p)&&health===3,label+' return '+JSON.stringify(p));
+ log.push(label+' early return, wheel off');
 }
 const log=[];
 function change(value){pauseGame();selector.value=value;selector.onchange({target:selector});assert(!paused)}
@@ -62,52 +46,77 @@ const original=saves.get('joelbot.splash.v1');
 // Arrive by keys and save the plaza.
 press('KeyW');ticks(480);keys.clear();ticks(45);assert.equal(g.parkSave.stop,'hub');
 assert.match(g.objective(p)[0],/Dry gap/);
-// 1. Dry: floats sit on the floor and nothing crosses.
-assert(g.floats.every(b=>b.h===g.heights.float)&&!g.waterAt({x:O,y:1,z:-39}));
-attempts('dry');log.push('dry: no chain crosses');
+// 1. Dry: deployed posts stay low.
+assert.equal(g.floats.length,5);
+assert(Math.abs(g.bankEdge+77.25-3.5*g.floats[0].d)<1e-6);
+assert(g.bank.h===9.5&&g.westWall.h===13.5&&g.westWall.w===2&&g.westWall.x===O-17&&!g.water.contains(O-20,-52));
+assert(g.water.contains(O-10,-52)&&!g.lookout&&!g.shoulder);
+assert(g.floats.every((b,i)=>b.baseY===.43&&Math.abs(b.h-1.5-b.rise*.5)<.001)&&!g.waterAt({x:O+10,y:1,z:-49}));
+for(let x=-31;x<=31;x++){
+ const z=8-Math.sqrt(48**2-x*x);
+ assert(g.plaza.contains(O+x,z+.05)&&!g.water.contains(O+x,z+.05));
+ assert(!g.plaza.contains(O+x,z-.05)&&(g.water.contains(O+x,z-.05)||g.berm.contains(O+x,z-.05)||x===-16));
+}
+attempts('dry');log.push('dry recovery');
 // Pump 2 out of order is refused.
 assert(!g.pump(2)&&g.pumps===0);assert.match(g.objective(p)[0],/Pump 1 at Palm River first/);ticks(260);
 // 2. Pump 1 by a real spin at Palm River (teleport there; ascent.cjs covers the true route). The gap visibly part-fills; floats stay low.
 g.connected=g.cell.installed=true;g.restoreCable();at(g.valves[0].x-O,22,g.valves[0].z-3);walk('z',g.valves[0].z-1);tap('KeyF');ticks(60);assert.equal(g.pumps,1);at(0,8,-14);
 until(()=>g.level===g.levels[1]);ticks(10);
-assert(g.floats.every(b=>Math.abs(b.h-3)<1e-9)&&g.waterAt({x:O,y:1,z:-39})===g.water);
+assert(g.floats.every(b=>Math.abs(b.baseY-2.9)<.04)&&g.waterAt({x:O+10,y:1,z:-49})===g.water);
 until(()=>!g.notice);assert.match(g.objective(p)[0],/Part full · Floats too low/);
-attempts('part full');log.push('part full: floats at 3, no chain reaches the 9 bank');
+attempts('part full');
 // Reload keeps the part-full state instantly and separately from the original save.
 g.parkSave.save();
-{const c=createGreybox();c.parkSave.load();assert(c.pumps===1&&c.level===2.9&&c.floats[0].h===3&&c.parkSave.stop==='hub');}
+{const c=createGreybox();c.parkSave.load();assert(c.pumps===1&&c.level===2.9&&Math.abs(c.floats[0].h-3.97)<.04&&c.parkSave.stop==='hub');}
 assert.equal(saves.get('joelbot.splash.v1'),original);
 // Part-full recovery: fall in, swim to the ramp, walk out to the plaza.
-at(14,3,-30);until(()=>flight==='float');walk('z',-24);climbSteps();
-assert(p.y===8&&p.z> -22,'part-full steps '+JSON.stringify(p));log.push('part full: swim, hop onto the steps and climb out');
+at(13,3,-60);until(()=>flight==='float');climbSteps();
+assert(p.y===8&&p.z> -36,'part-full steps '+JSON.stringify(p));log.push('part full: swim, hop onto the steps and climb out');
 // 3. Pump 2 by E at its valve, now in Canopy Court (v0.58), once its basin is primed (greybox-canopy.cjs
 // plays the sluice and floats). A rider on a float is carried up.
 g.canopy.open=true;g.canopy.fill=1;at(g.valves[1].x-O,g.valves[1].y,g.valves[1].z+1.4);tap('KeyE');ticks(2);assert.equal(g.pumps,2);
-// Teleport onto the first float while the water is still rising.
-at(-2,g.floats[0].h,-28);assert(g.aboard(p,g.floats[0])&&g.level<5,JSON.stringify([p,g.level]));
-until(()=>g.level===g.levels[2]);ticks(5);
-assert(g.aboard(p,g.floats[0])&&p.y===8,'carried '+JSON.stringify(p));log.push('full: floats rise to 8 and carry a rider');
-// Ordinary crossing by keys: hold forward, one single jump at each edge. No double jump or dash.
-at(0,8,-14);press('KeyW');const landed=[];
-for(const edge of [-21.7,-30.7,-39.7,-48.7]){
-  until(()=>p.z<edge&&!airborne,900);tap('Space');until(()=>airborne,60);until(()=>!airborne,600);
-  landed.push(g.floats.findIndex(b=>g.aboard(p,b)));
+// The controller carries a passenger through the final rise and bob.
+const high=g.floats.at(-1);
+at(high.x-O,high.h,high.z);assert(g.aboard(p,high)&&g.level<5);
+let lo=99,hi=0;
+for(let i=0;i<850;i++){
+ ticks(1);assert(g.aboard(p,high)&&!airborne,'lost passenger '+JSON.stringify(p));
+ if(g.level>=7.9){lo=Math.min(lo,p.y);hi=Math.max(hi,p.y)}
 }
-keys.clear();ticks(20);
-assert.deepEqual(landed,[0,1,2,-1],'single jumps landed on '+JSON.stringify([landed,p]));
-ticks(30);assert(g.aboard(p,g.bank)&&g.parkSave.stop==='bank','bank '+JSON.stringify(p));
-until(()=>!g.notice);assert.match(g.objective(p)[0],/Far bank/);log.push('full: ordinary single jumps cross to the bank');
-{const c=createGreybox();c.parkSave.load();const s={};c.reset(s,true);assert(c.pumps===2&&c.floats[2].h===8&&c.aboard({...s,vy:0},c.bank));}
-// Full-water recovery: fall in, hop onto a float.
-at(8,4,-37);until(()=>flight==='float');at(5.7,p.y,-37);angle=targetAngle=0;
-press('KeyA');until(()=>{if(!airborne&&flight==='float')tap('Space');return g.aboard(p,g.floats[1])},600);keys.clear();ticks(30);
-assert(g.aboard(p,g.floats[1]),'full hop out '+JSON.stringify([p,flight]));log.push('full: swim and hop onto a float');
+assert(hi-lo>.06&&lo>9.4&&hi<9.6&&g.dock===undefined);
+log.push('passenger carried, bob '+(hi-lo).toFixed(3));
+// The west door meets the high branch. Walk through the actual sill, then hop north.
+at(42,g.canopy.exit.floor.h,-44);assert(Math.abs(g.spur[0].h-g.canopy.exit.floor.h)<.001);walk('x',O+30);
+assert(g.aboard(p,g.spur[0]),'shortcut '+JSON.stringify(p));
+for(const b of [...g.spur.slice(1),g.bank]){
+ const z=b===g.bank?g.bankEdge-1.4:b.z,x=b===g.bank?O+22:b.x;
+ const face=()=>angle=targetAngle=Math.atan2(p.x-x,p.z-z);
+ face();press('KeyW');until(()=>{face();return p.z-z<3.1},300);
+ tap('Space');ticks(4);until(()=>!airborne||p.z-z<.85,300);keys.clear();until(()=>!airborne,300);ticks(50);
+ assert(g.aboard(p,b),'shortcut miss '+b.z+' '+JSON.stringify(p));
+}
+log.push('Canopy door to far shore');
+// Single jumps with directional input, no double, sprint, dash or spin.
+at(5,8,-37);
+for(const b of [...g.floats,g.bank]){
+ const z=b===g.bank?g.bankEdge-1.3:b.z;
+ const face=()=>angle=targetAngle=Math.atan2(p.x-(b===g.bank?O+8:b.x),p.z-z);
+ face();press('KeyW');until(()=>{face();return p.z-z<3},300);
+ press('Space');ticks(12);release("Space");until(()=>!airborne||p.z-z<.85,300);keys.clear();until(()=>!airborne,300);ticks(50);
+ assert(g.aboard(p,b),'miss '+b.z+' '+JSON.stringify(p));
+}
+assert.equal(g.parkSave.stop,'bank');assert.match(g.objective(p)[0],/Far bank/);
+log.push('5 elevated pontoons to y9.5 by single jumps');
+{const c=createGreybox();c.parkSave.load();const s={};c.reset(s,true);assert(c.pumps===2&&c.aboard({...s,vy:0},c.bank));}
+at(13,8,-60);until(()=>flight==='float');climbSteps();log.push('full swim back to steps');
+at(0,g.bank.h,g.bankEdge-3);ticks(5);
 // Recover from pause returns to the bank checkpoint.
 pauseGame();document.querySelector('#recover').onclick();assert(g.aboard({...p,vy:0},g.bank));
 // 4. Independent resets: erase the greybox, original untouched; dry recovery up the ramp.
 pauseGame();{const b=document.querySelector('#reset');b.onclick({currentTarget:b});b.onclick({currentTarget:b});}
-assert(g.pumps===0&&g.level===0&&g.floats[0].h===1.2&&p.z===74);assert.equal(saves.get('joelbot.splash.v1'),original);
-at(12,0,-30);ticks(30);walk('z',-24);climbSteps();assert(p.y===8&&p.z> -22,'dry steps '+JSON.stringify(p));log.push('dry: step recovery; erase resets only the greybox');
+assert(g.pumps===0&&g.level===0&&g.floats[0].h===1.5&&p.z===74);assert.equal(saves.get('joelbot.splash.v1'),original);
+at(13,0,-59);ticks(30);climbSteps();assert(p.y===8&&p.z> -36,'dry steps '+JSON.stringify(p));log.push('dry: step recovery; erase resets only the greybox');
 // A bank save without both pumps is refused; old string saves still load.
 saves.set('joelbot.greybox-v2.splash.v1',JSON.stringify({stop:'bank',pumps:1}));
 {const c=createGreybox();c.parkSave.load();assert(c.parkSave.stop==='entry'&&c.pumps===0);}

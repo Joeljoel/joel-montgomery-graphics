@@ -13,6 +13,25 @@ function label(parent,text,x,y,z,w,h,bg='#134375',color='#fff6d9'){
   const panel=part(parent,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}),x,y,z);
   panel.castShadow=false;return panel;
 }
+// Shared Splash Heights raft hardware. The greybox operates the post
+// extension independently of the floating cylinders.
+export function pontoonFrame(g,b,extension){
+  for(const x of [-1.72,1.72]){
+    rod(g,amber,x,-.74-extension,0,.42,b.d-.3).rotation.x=Math.PI/2;
+    if(extension)for(const z of [-1,1])rod(g,cream,x,-.65-extension/2,z,.18,extension+.3);
+  }
+}
+export function pontoonTop(g,b,color){
+  box(g,blue,0,-.52,0,b.w-.02,.7,b.d-.02);
+  box(g,color,0,-.14,0,b.w,.28,b.d,.09);
+}
+export function deckMarks(g,b){
+  for(const side of [-1,1]){
+    if(b.car!==undefined)box(g,cream,0,.024,side*.5,1.22,.046,.25).rotation.y=-Math.PI/2-side*.5;
+    else box(g,cream,side*.5,.024,0,1.22,.046,.25).rotation.y=-side*.5;
+  }
+  for(let i=-2;i<=2;i++)box(g,navy,i*.8,.016,b.d/2-.23,.36,.035,.4).rotation.y=.42;
+}
 export function palm(g,x,y,z,h){
   rod(g,0xa45d38,x,y+h/2,z,.16,h,.34);
   for(let j=0;j<7;j++){
@@ -231,10 +250,10 @@ function canyon(root){
   };
 }
 
-function ferris(root,d){
-  const {x,y,z,r,floor,low,rise,run,boarding,queue,exit,apron,service,terrace}=d.sun;
+// The Sun Wheel's stand, rotor and name board (v0.97: shared with the greybox Canopy installation; ferris()
+// builds exactly what it did before through this).
+export function sunWheelFrame(root,{x,y,z,r,floor}){
   const stand=group(root),rim=group(root,x,y,z-3.02);
-  const lamps=[];
   // The open wheel turns behind the platforms. All supports are stationary.
   for(const side of [-1,1]){
     tube(stand,navy,[[x+side*7,floor,z-3.1],[x,y,z-3.1]],.29);
@@ -256,6 +275,12 @@ function ferris(root,d){
   rod(rim,tomato,0,0,.14,2.18,.51).rotation.x=Math.PI/2;
   ring(rim,amber,0,0,.45,1.97,.18);
   label(stand,'SUN WHEEL',x,y,z-2.33,4.65,1.24);
+  return {stand,rim};
+}
+function ferris(root,d){
+  const {x,y,z,r,floor,low,rise,run,boarding,queue,exit,apron,service,terrace}=d.sun;
+  const {stand,rim}=sunWheelFrame(root,d.sun);
+  const lamps=[];
   // A painted circular forecourt around the shallow boarding slope.
   const centre=z+4.6;
   rod(stand,0x36bdd0,x,floor+.02,centre,7.45,.04);
@@ -355,8 +380,11 @@ export function landView(scene,d,p,blocksCamera,water){
         box(g,c,0,.52,-2.28,4.93,.46,.16,.07);
         box(g,cream,0,.8,-2.28,5.08,.1,.19);
       }
-      box(g,d.wing.towers.includes(b)?[0x2db9ce,0x7651bf,0xe35838,0x159486][d.wing.towers.indexOf(b)]:raft?blue:elevator?navy:0x287fa9,0,-h/2-.17,0,b.w-.02,h,b.d-.02);
-      box(g,c,0,-.14,0,b.w,.28,b.d,.09);
+      if(raft)pontoonTop(g,b,c);
+      else{
+        box(g,d.wing.towers.includes(b)?[0x2db9ce,0x7651bf,0xe35838,0x159486][d.wing.towers.indexOf(b)]:elevator?navy:0x287fa9,0,-h/2-.17,0,b.w-.02,h,b.d-.02);
+        box(g,c,0,-.14,0,b.w,.28,b.d,.09);
+      }
       if(b===d.exitLane.kickWall){
         for(let j=0;j<6;j++)box(g,j%2?cream:amber,-b.w/2-.03,-.55-j,0,.06,.85,b.d-.12);
         label(g,'← KICK',0,-1.4,b.d/2+.05,1.55,.7);
@@ -375,10 +403,7 @@ export function landView(scene,d,p,blocksCamera,water){
       }
       if(raft){
         const extension=d.floats.includes(b)?d.floats.indexOf(b)*1.4:d.steps.indexOf(b)*.7;
-        for(const x of [-1.72,1.72]){
-          rod(g,amber,x,-.74-extension,0,.42,b.d-.3).rotation.x=Math.PI/2;
-          if(extension)for(const z of [-1,1])rod(g,cream,x,-.65-extension/2,z,.18,extension+.3);
-        }
+        pontoonFrame(g,b,extension);
       }
       if(elevator){
         for(const side of [-1,1]){
@@ -387,11 +412,7 @@ export function landView(scene,d,p,blocksCamera,water){
         }
       }
       if(raft||elevator){
-        for(const side of [-1,1]){
-          if(b.car!==undefined)box(g,cream,0,.024,side*.5,1.22,.046,.25).rotation.y=-Math.PI/2-side*.5;
-          else box(g,cream,side*.5,.024,0,1.22,.046,.25).rotation.y=-side*.5;
-        }
-        for(let i=-2;i<=2;i++)box(g,navy,i*.8,.016,b.d/2-.23,.36,.035,.4).rotation.y=.42;
+        deckMarks(g,b);
       }else if(b!==d.platforms.at(-1)){
         const wood=b.name==='Splash terrace';
         if(wood)for(let i=1;i<b.d;i++)box(g,0xb47045,0,.003,i-b.d/2,b.w,.012,.026);

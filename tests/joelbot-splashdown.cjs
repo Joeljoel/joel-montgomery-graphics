@@ -73,7 +73,10 @@ assert(w.contains(O+PO.rim-.1,PO.cz)&&!w.contains(O+PO.rim+.2,PO.cz)&&g.plaza.co
   // Shoulders: the bay's south edge blends into the circle (paved fillet just outside both shapes).
   {let fillet=0;for(let X=-47;X<=-42;X+=.25)for(let Z=B.z1;Z<B.z1+3;Z+=.25)if(dry(X,Z)&&Math.hypot(X,Z-8)>48)fillet++;assert(fillet>4,'blended south shoulder '+fillet)}
   // The ring is untouched away from the bay; the west opening still opens onto the Palm path.
-  for(const a of [100,120,135,145,205,215,32,60])assert( /* v0.72: 20° is the Filter Works mouth; v0.80: 340° and 355° are the wave-pool recess */g.berm.contains(O+50*Math.cos(a*Math.PI/180),8+50*Math.sin(a*Math.PI/180)),'ring intact '+a);
+  // At 135° the timber doors now close the opening. Keep checking both intact flanks.
+  const mouthX=O-50/Math.SQRT2,mouthZ=8+50/Math.SQRT2;
+  assert(!g.berm.contains(mouthX,mouthZ)&&g.canyon.path.contains(mouthX,mouthZ),'Canyon ramp replaces the berm inside the gateway');
+  for(const a of [100,120,127,145,205,215,32,60])assert( /* v0.72: 20° is the Filter Works mouth; v0.80: 340° and 355° are the wave-pool recess */g.berm.contains(O+50*Math.cos(a*Math.PI/180),8+50*Math.sin(a*Math.PI/180)),'ring intact '+a);
   for(const a of [340,355]){
     const t=a*Math.PI/180;
     assert(!g.berm.contains(O+50*Math.cos(t),8+50*Math.sin(t)));

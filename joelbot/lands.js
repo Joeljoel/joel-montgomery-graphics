@@ -1304,7 +1304,10 @@ function hillside(d){
 
 // Shared distance sampling for fixed and steerable short rides.
 // Route points are [x,z] with a height function, or [x,z,y] for surveyed drops.
-function shortFlumePath(route,height){
+// v1.05: optional opts {arc, track} raise the sample counts (default 440/200, unchanged for existing flumes) and expose
+// the arc so a course can tag spans by control index.
+function shortFlumePath(route,height,opts={}){
+  const AN=opts.arc||440,TN=opts.track||200;
   function sample(f){
     const i=Math.min(route.length-2,Math.floor(f)),t=f-i;
     return route[i].map((_,k)=>{
@@ -1313,8 +1316,8 @@ function shortFlumePath(route,height){
     });
   }
   const arc=[{s:0,x:route[0][0],z:route[0][1],y:route[0][2]??0}];
-  for(let i=1;i<=440;i++){
-    const [x,z,y=0]=sample(i*(route.length-1)/440),prev=arc[i-1];
+  for(let i=1;i<=AN;i++){
+    const [x,z,y=0]=sample(i*(route.length-1)/AN),prev=arc[i-1];
     arc.push({x,z,y,s:prev.s+Math.hypot(x-prev.x,z-prev.z,y-prev.y)});
   }
   function path(u){
@@ -1328,6 +1331,6 @@ function shortFlumePath(route,height){
     return {x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z),y:height?height(u):a.y+t*(b.y-a.y),
       face,bank:lo<3||hi>arc.length-4?0:Math.max(-.8,Math.min(.8,bend*2))};
   }
-  const track=Array.from({length:201},(_,i)=>path(i/200));
-  return {path,track,length:arc.at(-1).s};
+  const track=Array.from({length:TN+1},(_,i)=>path(i/TN));
+  return {path,track,length:arc.at(-1).s,sAtControl:k=>arc[Math.round(k*AN/(route.length-1))].s};
 }

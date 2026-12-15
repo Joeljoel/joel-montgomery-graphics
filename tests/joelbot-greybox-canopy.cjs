@@ -80,9 +80,45 @@ log.push('lift, terrace, flat, broad apron (20→'+L.deck+') onto the entry deck
 assert(!C.open&&!W.on()&&C.fill===0,'hub flat before the clear');
 for(let k=0;k<GM.loop.length;k+=7){const q=GM.loop[k];assert(g.waterAt({x:O+q[0],y:L.bed+.3,z:q[1]})!==C.river,'no hidden swim water on the dry bed')}
 assert(C.guards.length===3&&C.guards.every(e=>!e.cleared&&!e.dead),'three guards');
-walk('to the exit',[[46,-44]],'dry');press('KeyW');for(let i=0;i<120*4;i++){head(-1,(-44-p.z)*.5);ticks(1)}keys.clear();assert(p.x-O>39&&p.x-O<40&&Math.abs(p.y-20)<.01&&!C.exit.door.broken,'locked door '+JSON.stringify(p));
+walk('to the exit',[[46,-44]],'dry');press('KeyW');for(let i=0;i<120*4;i++){head(-1,(-44-p.z)*.5);ticks(1)}keys.clear();assert(p.x-O>39&&p.x-O<40&&Math.abs(p.y-L.deck)<.01&&!C.exit.door.broken,'locked door '+JSON.stringify(p));
+// v0.95 landing (Joel's 16:00 same-camera top-down trace): fan stairs at the catwalk mouth -> flat plaza (south pocket to the
+// hedge and bank, broad north landing) -> trail A / bridge entrance / locked gate, ordinary walking both ways, no jumps.
+{const LD=C.landing2;assert(Math.abs(gr(44,-38)-L.deck)<.001&&Math.abs(gr(41,-44)-L.deck)<.001,'landing flat at the deck height '+[gr(44,-38),gr(41,-44)]);
+ assert(C.exit.floor.h===L.deck&&C.exit.door.h-C.exit.door.thickness===L.deck&&Math.abs(gr(39.5,-44)-L.deck)<.001,'sill, passage floor, door and landing agree on '+L.deck);
+ // Riser anchors against the traced strokes: wall ends z -22.6..-26.6 beside the wall foot, hedge ends x 44.1..48.1 on z -20.
+ const ends=[0,1,2,3,4].map(i=>{const r=LD.riser(i);return [r[0][1],r.at(-1)[0]]}),wall=[-22.63,-23.51,-24.38,-25.67,-26.6],hedge=[44.1,45.18,46.32,46.98,48.05];
+ ends.forEach(([wz,hx],i)=>assert(Math.abs(wz-wall[i])<.35&&Math.abs(hx-hedge[i])<.35,'riser '+i+' ends '+[wz,hx]));
+ for(let i=0;i<5;i++){const r=LD.riser(i),a=r[1],b=r[3],y=r.at(-3),q=r.at(-1);
+   assert(Math.abs(b[1]-a[1])<Math.abs(b[0]-a[0])*.35,'riser '+i+' leaves the wall nearly level');assert(Math.abs(q[0]-y[0])<Math.abs(q[1]-y[1]),'riser '+i+' sweeps down to the hedge')}
+ assert(LD.riser(0)[0][1]>-23&&Math.abs(ends[0][1]-44.1)<.3,'bottom tread at the catwalk mouth, ending at the hedge/catwalk corner');
+ let rise=0,prev=gr(41.2,-20.8);for(let t=0;t<=1;t+=.02){const x=41.2+t,z=-20.8-8*t,h=gr(x,z);assert(h>=prev-1e-9,'monotone stairs');rise=Math.max(rise,h-prev);prev=h}assert(rise<.14,'gentle stairs '+rise);
+ for(const [x,z] of [[41,-50],[44,-55],[48,-58],[53,-50],[55,-31],[42,-64],[46,-67],[51,-66],[55.3,-31],[55.3,-29.8],[55.3,-32.2],[50,-21.5],[53,-24],[55,-27.5],[49.5,-26]])assert(Math.abs(gr(x,z)-L.deck)<.001,'plaza flat at '+[x,z,gr(x,z)]);
+ assert(LD.inPlaza(50,-21.5)&&LD.inPlaza(54,-25)&&LD.inPlaza(49,-27),'south pocket between the treads and the bridge approach is plaza');
+ assert(Math.min(...LD.outline.map(q=>q[1]))<-70&&LD.inPlaza(44,-56)&&!LD.inPlaza(60,-40),'rear extends north past the door (z -44)');
+ {let w=0;for(let x=39;x<56;x+=.25)if(LD.inPlaza(x,-64))w+=.25;assert(w>=12,'broad landing well north of the sign (z -64): '+w)}
+ assert(Math.max(...LD.outline.filter(q=>q[1]>-36).map(q=>q[0]))<56,'south contour stays on the bank short of the bridge');
+ for(const [x,z] of LD.outline)assert(!GM.channelAt(x,z)&&!GM.wet(x,z),'no paving over water '+[x,z]);
+ for(let z=-33.2;z<=-28.8;z+=.4){let prev=gr(54,z);for(let x=54;x<=57;x+=.25){const h=gr(x,z);assert(Math.abs(h-prev)<.06&&h>21.38&&h<=L.deck+1e-4,'continuous terrain join to the bridge entrance '+[x,z,h]);prev=h}}
+ assert(LD.join.z1-LD.join.z0>=2*C.spans.west.half+.2,'join spans the full bridge width');
+ assert(Math.abs(C.spans.west.pts[0][2]-21.4)<.01,'timber bridge foot unchanged '+C.spans.west.pts[0][2]);
+ at(41.5,20,-20.3);
+ walk('catwalk up the fan stairs, plaza rear past the door, into trail A',[[41.8,-23],[42.5,-27.5],[44,-31],[44,-40],[43,-50],[44,-62],[49,-69],[50.4,-75]],'dry');
+ walk('trail A back through the plaza to the threshold',[[49,-69],[44,-62],[43,-48],[41,-44]],'dry');assert(Math.abs(p.y-L.deck)<.01,'at the threshold');
+ walk('plaza through the south pocket to the timber bridge approach',[[48,-30],[51,-23],[54,-26],[55.5,-31]],'dry');
+ walk('bridge approach back down the fan stairs',[[50,-23],[46.5,-21.6],[43.6,-20.6],[41.5,-20.3],[41.5,-17]],'dry');assert(Math.abs(p.y-20)<.01,'back on the catwalk '+p.y);
+ walk('up the stairs beside the wall and back',[[40,-21],[40.2,-28],[40.2,-21],[41.5,-18]],'dry');
+ // v0.96 wall cutback (Joel's blue line): wedge open and floored, wall solid behind the curve, portal untouched.
+ {const W=g.eastWall,U=g.platforms.find(b=>b.kind==='wall'&&b.cut&&b!==W),X=W.cut;assert(U&&U.camera,'upper wall cut and still a camera occluder');
+  for(const [x,z] of [[35.6,-23],[36.4,-26],[37.6,-29.5],[38.95,-32.2]]){assert(!W.contains(O+x,z)&&!U.contains(O+x,z),'wedge open '+[x,z]);assert(GM.onPlateau(x,z),'wedge floored '+[x,z])}
+  for(const [x,z] of [[34.6,-23],[35.6,-27],[37,-31],[38.5,-34.5],[36,-44.1+3]])assert(W.contains(O+x,z),'wall solid behind the cut '+[x,z]);
+  assert(!W.contains(O+38.8,-44)&&W.contains(O+36,-46)&&W.contains(O+36,-42),'portal slot unchanged');
+  for(const [x,z] of [[36.2,-23.5],[36.5,-25.2],[37,-27.5],[38,-30.5]]){const s=LD.stairS(x,z),h=gr(x,z);assert(Math.abs(h-(s<4.5?Math.min(L.deck,20+1.5*Math.max(0,(s+.1)/4.6)):L.deck))<.06,'wedge floor matches the treads/plaza '+[x,z,h])}
+  at(36,20,-21.2);walk('brush the new left edge up the stairs',[[35.6,-22.4],[35.7,-24.2],[36.3,-25.9],[37.2,-28],[38.3,-30.4],[39.3,-32.6],[39.8,-35.5],[40.5,-38]],'dry');
+  walk('and back down along it',[[39.3,-32.6],[38.3,-30.4],[37.2,-28],[36.3,-25.9],[35.7,-24.2],[35.6,-22.4],[36.5,-20.5]],'dry');assert(Math.abs(p.y-20)<.01,'back on the catwalk');
+  at(35.4,20,-22.4);press('KeyW');for(let i=0;i<360;i++){head(-.6,1);ticks(1)}keys.clear();ticks(30);assert(p.y>19.9&&!(p.x-O<35&&p.z>-21.9),'no slip past the rail end '+JSON.stringify([p.x-O,p.y,p.z]))}
+ log.push('catwalk <-> fan stairs <-> plaza (south pocket, rear north of the door) <-> trail A / bridge entrance / threshold by walking, no jumps; landing, sill and door at '+L.deck)}
 walk('exit back',[[46,-44],R.A[0]],'dry');
-log.push('dry: hub flat, no swim volume on the bed, three guards, exit door locked (low west walk at 20)');
+log.push('dry: hub flat, no swim volume on the bed, three guards, exit door locked (landing and sill at the deck height 21.5)');
 // 4. Routes A and B both ways, dry, from the real entry deck. C and the plaza branch.
 const routes=state=>{at(R.A[0][0],L.deck,R.A[0][1]);walk('bank return',rev(C.approach),state);walk('bank entry',C.approach,state);walk('A',R.A,state);walk('A back',rev(R.A),state);walk('B',R.B,state);walk('B back',rev(R.B),state);
   walk('B→C',R.B.slice(0,9),state);walk('C',R.C,state);walk('C back',rev(R.C),state);
@@ -98,10 +134,11 @@ assert(C.fill===1&&W.on()&&C.debris.every(b=>b.broken),'full: fall and waves on'
 log.push('shared clear: jam bursts, river fills over ~'+tFull.toFixed(1)+' s, waves/fall only once full');
 // 6. Filled: the same routes on foot.
 routes('filled');
-assert(C.exit.door.broken&&!C.returnGate.broken&&C.exit.stub.broken,'Pump 2 still holds the gap end');
-at(42,20,-44);head(-1,0);press('KeyW');ticks(240);keys.clear();
-assert(p.x-O>33&&p.x-O<34&&p.y===20,'gap shutter '+JSON.stringify(p));
-walk('leave closed passage',[[42,-44]],'filled');
+assert(C.exit.door.broken&&g.dock===undefined&&!g.platforms.some(b=>b.kind==='gapDock'||b.kind==='returnGate'&&b.x===O+33.2),'gate open on clear, no Pump 2, no side dock or second shutter');
+at(42,L.deck,-44);head(-1,0);press('KeyW');ticks(240);keys.clear();
+assert(p.x-O<38.2&&!g.aboard(p,g.bank)&&p.z>g.bankEdge&&p.y<=L.deck,'through the open gate above the lowered spur, no far bank '+JSON.stringify(p));
+ticks(120);assert(g.aboard(p,g.spur[0])&&p.y<L.deck-8,'lowered pontoon catches early visitor');
+head(-1,0);press('KeyW');ticks(120);keys.clear();ticks(120);assert(g.waterAt(p)&&p.y<8,'off the low pontoon into the gap water '+JSON.stringify(p));at(42,L.deck,-44);
 log.push('filled: A, B, C, plaza both ways again, still dry-shod');
 // 7. Water behaviour: current, grate, lagoon fork and rejoin, safe walk-out.
 const float=(x,z)=>{at(x,L.water-.58,z);flight='float';ticks(2)};
@@ -118,9 +155,8 @@ const float=(x,z)=>{at(x,L.water-.58,z);flight='float';ticks(2)};
 {const q=GM.outlet[4];float(q[0],q[1]);let back=false;for(let i=0;i<120*40&&!back;i++){ticks(1);back=GM.channelAt(p.x-O,p.z)===1}assert(back,'outlet rejoins the loop '+JSON.stringify(p));log.push('outlet drifts back into the loop')}
 {at(GM.lagoon.x,L.lagoonBed+.05,GM.lagoon.z);const P=GM.pads.find(q=>q.id==='plaza');goTo((P.x0+P.x1)/2,(P.z0+P.z1)/2,.8);assert(Math.abs(p.y-L.deck)<.02&&!(g.waterAt(p)&&p.y<g.waterAt(p).surface),'walk out of the lagoon to the plaza');log.push('lagoon: wade from the middle straight out onto the plaza')}
 // 8. Pump 2 on the island pavilion; back by B and the apron to the hub lift.
-{const V=g.valves[1];at(V.x-O,V.y,V.z+1.4);head(0,-1);spin();assert.equal(g.pumps,2);assert(C.returnGate.broken,'legacy completion set')}
-assert(!C.exit.stub.broken,'Pump 2 deploys landing');
-at(42,20,-44);walk('gate through and back',[[31,-44],[42,-44]],'filled');
+{const V=g.valves[1];at(V.x-O,V.y,V.z+1.4);head(0,-1);spin();assert.equal(g.pumps,2);assert(C.exit.door.broken,'gate stays open with Pump 2')}
+at(42,L.deck,-44);walk('court side of the shortcut',[[42,-44]],'filled');
 at(103,C.pavilion.h,-72);
 walk('pavilion to entry',rev(R.B.slice(0,9)),'filled');
 walk('apron to lift',[...rev(C.approach),rim(48.5,35),rim(49,50),rim(49,60)],'filled');
@@ -129,7 +165,7 @@ assert(g.inPlaza(p)&&p.y===8&&g.parkSave.stop==='hub','back in the plaza');
 until(()=>g.level===7.9,120*20);log.push('Pump 2 at the pavilion; B, apron, terrace, lift back to the plaza; hub gap '+g.level);
 // 9. Reloads, checkpoints and old saves (schema unchanged: canopy.open).
 {
-  const c=createGreybox();c.parkSave.load();assert(c.pumps===2&&c.canopy.open&&c.canopy.fill===1&&c.canopy.returnGate.broken&&c.canopy.guards.every(e=>e.cleared)&&c.pools.wave.waves.on());
+  const c=createGreybox();c.parkSave.load();assert(c.pumps===2&&c.canopy.open&&c.canopy.fill===1&&c.canopy.guards.every(e=>e.cleared)&&c.pools.wave.waves.on());
   saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,repairs:{mask:63,cleared:true,online:true}}));
   const d=createGreybox();d.parkSave.load();assert.equal(d.parkSave.stop,'canopy');
   const q={};d.reset(q,true);assert(Math.abs(q.y-L.deck)<.01&&d.aboard({...q,vy:0},d.canopy.deck),'canopy spawn on the entry deck '+JSON.stringify(q));
@@ -137,13 +173,13 @@ until(()=>g.level===7.9,120*20);log.push('Pump 2 at the pavilion; B, apron, terr
   saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,repairs:{mask:63}}));
   const e=createGreybox();e.parkSave.load();assert.equal(e.parkSave.stop,'hub','canopy save without power falls back to the plaza');
   saves.set(key,JSON.stringify({stop:'hub',pumps:2,cable:true,gondola:true,repairs:{mask:63,cleared:true,online:true}}));
-  const f=createGreybox();f.parkSave.load();assert(f.canopy.open&&f.canopy.fill===1&&f.canopy.returnGate.broken&&f.pools.wave.waves.on(),'old Pump 2 saves have Canopy done');
+  const f=createGreybox();f.parkSave.load();assert(f.canopy.open&&f.canopy.fill===1&&f.pools.wave.waves.on(),'old Pump 2 saves have Canopy done');
   saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,repairs:{mask:63,cleared:true,online:true},canopy:{open:true}}));
-  const h=createGreybox();h.parkSave.load();assert(h.canopy.open&&h.canopy.fill===1&&h.pumps===1&&!h.canopy.returnGate.broken&&h.canopy.river.surface===h.canopy.levels.water&&!h.canopy.exit.door.broken===false,'v0.86 cleared save: full, exit open, pump not yet');
+  const h=createGreybox();h.parkSave.load();assert(h.canopy.open&&h.canopy.fill===1&&h.pumps===1&&h.canopy.river.surface===h.canopy.levels.water&&!h.canopy.exit.door.broken===false,'v0.86 cleared save: full, exit open, pump not yet');
   const q2={};h.reset(q2,true);assert(Math.abs(q2.y-L.deck)<.01&&!(h.waterAt(q2)&&q2.y<h.waterAt(q2).surface),'cleared save respawns dry on the deck')}
 log.push('reloads: deck spawn at '+L.deck+' dry and filled; v0.86 canopy.open and old Pump 2 saves load full with waves on; unpowered canopy saves fall back');
 // 10. No early way in from the plaza lift.
 load(pumped);for(const [dx,dz] of [[0,-1],[1,-1],[-1,-1],[.44,.9]]){at(LX,8,LZ);head(dx,dz);press('KeyW');tap('Space');ticks(14);tap('Space');ticks(14);tap('ShiftLeft');ticks(8);tap('Space');ticks(10);tap('KeyF');ticks(60);keys.clear();until(()=>!airborne,600);assert(p.y<9,'reached the terrace early '+JSON.stringify(p))}
 log.push('no early way onto the terrace from the lift');
-console.log('Canopy Court v0.90 passed: '+log.join('; '));
+console.log('Canopy Court v0.91 passed: '+log.join('; '));
 `,sandbox);
