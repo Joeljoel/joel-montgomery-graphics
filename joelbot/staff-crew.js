@@ -1,0 +1,72 @@
+import * as T from './vendor/three.module.min.js';
+import {group,part} from './models.js?v=0.10.0';
+import {guest} from './plaza-guests.js?v=0.77.0-dev';
+
+// v0.77 returning staff. Visual only: no platforms, triggers, dialogue or save state. Each crew member
+// reuses the plaza guests' baked Joelbot-like robot with a costume, shows only when the zone's real
+// completion flag is set, and is culled beyond 34 units. Tiny idle turns or a short paced loop.
+const red=0xe8332a,yellow=0xffd21a,white=0xfff6e8,teal=0x1f9e7a,orange=0xff7a1a,navy=0x2b4a7a,hivis=0xdde62a,silver=0xd0d6de;
+const dressers={
+  // Lifeguard: red body, yellow sun hat, white cross, red rescue tube across the chest.
+  lifeguard({head,body,mould}){
+    part(head,new T.CylinderGeometry(.5,.5,.05,18),yellow,0,.3,0);part(head,new T.CylinderGeometry(.3,.34,.2,16),yellow,0,.4,0);
+    mould(body,white,0,.58,.205,.2,.06,.02,.01);mould(body,white,0,.58,.205,.06,.2,.02,.01);
+    const tube=mould(body,red,.02,.5,.24,.16,.62,.12,.06);tube.rotation.z=.85;
+    mould(body,yellow,.02,.5,.305,.05,.5,.02,.01).rotation.z=.85;
+  },
+  // Ride helper: teal polo, orange vest panels, teal cap with a brim, a clipboard.
+  helper({head,body,mould}){
+    part(head,new T.SphereGeometry(.36,14,8,0,Math.PI*2,0,Math.PI/2),teal,0,.2,0);mould(head,teal,0,.21,.3,.5,.05,.26,.02);
+    for(const s of [-1,1])mould(body,orange,s*.15,.53,.2,.09,.36,.03,.02);
+    mould(body,0xb98a52,.2,.42,.26,.22,.28,.03,.02);mould(body,white,.2,.44,.28,.17,.2,.01,.005);
+  },
+  // Engineers: hi-vis yellow (not Joelbot's orange) with an orange hard hat, silver stripes and a tool.
+  engineer({head,body,mould}){
+    part(head,new T.SphereGeometry(.4,16,8,0,Math.PI*2,0,Math.PI/2),orange,0,.16,0);part(head,new T.CylinderGeometry(.46,.46,.04,18),orange,0,.17,0);
+    for(const y of [.44,.6])mould(body,silver,0,y,.2,.42,.05,.02,.01);
+    mould(body,0x8b98a8,.27,.3,.12,.05,.34,.05,.02).rotation.z=.25;
+  },
+  maintenance({head,body,mould}){
+    part(head,new T.SphereGeometry(.4,16,8,0,Math.PI*2,0,Math.PI/2),white,0,.16,0);part(head,new T.CylinderGeometry(.46,.46,.04,18),white,0,.17,0);
+    for(const s of [-1,1])mould(body,yellow,s*.13,.53,.2,.07,.38,.03,.02);
+    mould(body,0x2c3442,-.24,.34,.16,.22,.3,.04,.03);mould(body,0x67fff0,-.24,.35,.185,.16,.2,.01,.01);
+  }
+};
+const costume={lifeguard:red,helper:teal,engineer:hivis,maintenance:navy};
+
+export function staffCrew(parent,d){
+  const {dx,dz}=d.works.site,crew=[];
+  // [role, local x, floor y, z, facing, pace (units, along facing's side), shown when]
+  const palmOn=()=>d.pumps>=1,worksOn=()=>!!d.works.online;
+  const spots=[
+    ['lifeguard',-144.5,22,11.5,Math.PI/2,0,palmOn],   // slide top, west of the pad and Pump 1, watching the launch
+    ['helper',-127,12,-15,Math.PI*.8,1.4,palmOn],       // staff meadow by the raft reel, off the service path
+    ['engineer',123+dx,20,dz-16.3,0,0,worksOn],              // mouth of a cooler nook, beside the coolant catwalk
+    ['maintenance',99+dx,20,dz-16.3,0,1.6,worksOn]           // another nook mouth west, a short paced check
+  ];
+  for(const [role,x,y,z,face,pace,shown] of spots){
+    const spot=group(parent,x,y,z),bot=guest(spot,costume[role],false,dressers[role]);
+    bot.root.rotation.y=face;crew.push({role,spot,bot,face,pace,shown,seed:crew.length*1.9});
+  }
+  // Read-only handle for cost checks (not saved, not enumerable).
+  if(!('crewSpots' in d))Object.defineProperty(d,'crewSpots',{value:crew.map(c=>c.spot)});
+  return (time,camera)=>{
+    for(const c of crew){
+      const dx=camera.position.x-parent.position.x-c.spot.position.x,dz=camera.position.z-c.spot.position.z,dy=camera.position.y-c.spot.position.y;
+      c.spot.visible=c.shown()&&dx*dx+dy*dy+dz*dz<34*34;
+      if(!c.spot.visible)continue;
+      const t=time+c.seed,b=c.bot;
+      if(c.pace){
+        // A slow out-and-back of `pace` units across the facing, pausing and turning at each end.
+        const cyc=t%12,u=cyc%6,there=cyc<6,go=Math.max(0,Math.min(1,(u-.5)/4)),ease=go*go*(3-2*go);
+        const off=(there?ease:1-ease)*c.pace-c.pace/2,moving=u>.5&&u<4.5,step=moving?Math.sin(u*Math.PI*2):0;
+        b.root.position.x=Math.cos(c.face)*off;b.root.position.z=-Math.sin(c.face)*off;
+        b.root.rotation.y=c.face+(moving?(there?-Math.PI/2:Math.PI/2):0);
+        b.body.position.y=.02*step*step;
+        for(let i=0;i<2;i++)b.legs[i].rotation.x=(i?1:-1)*.45*step;
+      }
+      b.head.rotation.y=.42*Math.sin(t*.45);
+      b.head.rotation.x=-.05+.05*Math.sin(t*.9);
+    }
+  };
+}

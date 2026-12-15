@@ -51,11 +51,11 @@ for(let i=0;i<24;i++){
 assert(outcome.berm>=8&&outcome.berm+outcome.opening+outcome.gap+outcome.pool+outcome.kids+outcome.bay===24,'berm hits '+JSON.stringify(outcome));
 log.push('round edge, 24 sprints: '+JSON.stringify(outcome)+', furthest '+worst.toFixed(2)+' past radius');
 // Strong chains into the berm at four points stay inside.
-for(const a of [.3,1.9,2.6,3.5]){
+for(const a of [.12,1.9,2.6,3.5]){ // east test now meets the new recess
   const dx=Math.cos(a),dz=Math.sin(a);at(C.x+dx*(R-3),8,C.z+dz*(R-3));head(dx,dz);
   press('KeyW');tap('Space');ticks(14);tap('Space');ticks(14);tap('ShiftLeft');ticks(8);tap('Space');ticks(10);tap('KeyF');ticks(60);
   keys.clear();until(()=>!airborne,1200);ticks(10);
-  assert(rOf(p)<=R+.2&&p.y>=8,'berm chain '+a+' '+JSON.stringify(p));
+  assert((rOf(p)<=R+.2||g.recess.path.contains(p.x,p.z))&&p.y>=8,'berm chain '+a+' '+JSON.stringify(p));
 }
 log.push('jump/dash chains at the berm stay on the plaza');
 // v0.43 bay: the same chains into its thinner west wall and its blended shoulders stay in the bay.
@@ -70,18 +70,37 @@ for(const [x,z,dx,dz] of [[-46,6,-1,0],[-46,23,-1,0],[-44,24,-.6,.8],[-47,5.5,-.
 // 2. Direct routes and lengths (held key only, fountain rim is stepped over).
 function timed(from,dx,dz,done){at(from[0],8,from[1]);head(dx,dz);press('KeyW');let n=0;until(()=>{n++;return done()},3000);keys.clear();ticks(20);return n/120}
 const across=timed([0,74],0,-1,()=>p.z< -20);
-const westEast=timed([-56,1],104.5/Math.hypot(104.5,8),8/Math.hypot(104.5,8),()=>p.x-O>48.5);
+// v0.74: west mouth to the south-corridor Filter Works mouth, one straight leg (the old round pool is paved).
+const westEast=timed([-56,1],100/Math.hypot(100,24),24/Math.hypot(100,24),()=>p.x-O>43.5);
 const walk1=timed([0,20],0,-1,()=>p.z<10);const speed=10/walk1;
 log.push('arrival to seam '+across.toFixed(1)+' s, west mouth to east mouth '+westEast.toFixed(1)+' s, perimeter loop ~'+(2*Math.PI*g.npcLoop.r/speed).toFixed(0)+' s at '+speed.toFixed(1)+' u/s');
-// 3. Wave pool: walk in down the beach, swim, out by the beach, and hop out at a paved edge.
-const w=g.pools.wave,[bx,bz]=w.beach;
-at(w.cx+bx*(w.r+2),8,w.cz+bz*(w.r+2));head(-bx,-bz);press('KeyW');until(()=>flight==='float',900);ticks(120);keys.clear();
+// 3. Wave pool (v0.74, recessed and flared): walk in from the zero-entry beach, swim to the deep head
+// under the terrace, hop out onto the side path or the north paving, walk back out up the beach, and a
+// fall from the terrace into the recess swims out safely. No old round pool collider remains.
+const w=g.pools.wave;
+assert(!g.waterAt({x:O+28,y:7.5,z:22})&&g.aboard({x:O+28,y:8,z:22,vy:0},g.plaza),'old round pool paved');
+assert(!g.reserves.some(r=>r.kind==='fountains'));
+assert(g.wave.contains(O+22,-6)&&w.w>47&&w.d>=34);
+at(13,8,-3);head(1,0);press('KeyW');until(()=>flight==='float',900);ticks(240);keys.clear();
 assert(g.waterAt(p)===g.wave,'walked into the wave pool');
-head(bx,bz);press('KeyW');until(()=>{if(flight==='float'&&!airborne)tap('Space');return flight!=='float'&&!airborne&&!g.waterAt(p)},1200);keys.clear();ticks(20);
-assert(rOf({x:p.x,z:p.z})<R&&p.y>=7.4,'beach exit '+JSON.stringify(p));
-at(w.cx,7.4,w.cz);until(()=>flight==='float',300);head(0,-1);press('KeyW');until(()=>{if(flight==='float'&&!airborne)tap('Space');return p.y===8&&!airborne&&flight!=='float'},1200);keys.clear();
-assert(g.aboard(p,g.plaza),'paved hop-out');
-log.push('wave pool: walk in by the beach, out by the beach or a paved hop');
+const hopOut=(dz)=>{head(0,dz);press('KeyW');until(()=>{if(!airborne&&++swn%45===0)tap('Space');return flight!=='float'&&!airborne&&!g.waterAt(p)&&p.y>=8},1500);keys.clear();ticks(20)};
+let swn=0;const swimTo=(x,z)=>{press('KeyW');until(()=>{head(O+x-p.x,z-p.z);if(!airborne&&Math.hypot(O+x-p.x,z-p.z)<3.2&&++swn%40===0)tap("Space");return flight!=='float'&&!airborne&&!g.waterAt(p)},2400);keys.clear();ticks(20)};
+head(1,0);press('KeyW');until(()=>p.x-O>58,2400);keys.clear();assert(g.waterAt(p)===g.wave&&w.depth(p.x-O,p.z)===w.deepFloor,'deep head under the terrace');
+at(40,7.4,10);until(()=>flight==='float',300);hopOut(1);assert(p.y===8&&g.inPlaza(p),'hop out onto the south paving '+JSON.stringify(p));
+at(36,7.4,-4);until(()=>flight==='float',300);head(-1,0);press('KeyW');let hops=0;until(()=>{if(airborne)hops++;return flight!=='float'&&!airborne&&!g.waterAt(p)},2400);keys.clear();ticks(20);assert(hops===0,'walked out without a hop');
+assert(rOf({x:p.x,z:p.z})<R&&p.y>=7.9&&health===3,'beach exit '+JSON.stringify(p));
+at(51,16,-7);until(()=>!airborne,600);assert(g.waterAt(p)===g.wave&&health===3,'fall into the recess lands in water');
+// Walk both banks continuously, around the deep end and out to the fixed gate.
+// v0.82: the water reaches the rear wall, so the dry passing route is the plaza round the beach: north paving,
+// west of the shore, south paving and on to the Filter Works mouth.
+at(36,8,-20.5);
+for(const [x,z] of [[22,-20.5],[11,-17],[8,-3],[11,12],[20,19],[30,19.5],[40,24]]){
+ head(x+O-p.x,z-p.z);press('KeyW');
+ until(()=>{assert(!g.waterAt(p)&&p.y===8&&g.inPlaza(p),'dry circuit '+JSON.stringify(p));return Math.hypot(p.x-O-x,p.z-z)<.4},720);
+ keys.clear();ticks(24);
+}
+log.push('dry route round the beach, north paving to Filter Works');
+log.push('wave pool: zero-entry beach in and out, deep head, side-path and paving hop-outs, fall into the recess swims out');
 // Runout stays a separate pool west of the arrival.
 assert(g.pools.runout.cx<0&&w.cx>0&&g.waterAt({x:O+g.pools.runout.cx,y:6,z:g.pools.runout.cz})===g.runout);
 // 4. Kids' corner: stones step up from the paving, the tower steps up, the slide runs back down.

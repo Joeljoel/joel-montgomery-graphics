@@ -73,7 +73,14 @@ assert(w.contains(O+PO.rim-.1,PO.cz)&&!w.contains(O+PO.rim+.2,PO.cz)&&g.plaza.co
   // Shoulders: the bay's south edge blends into the circle (paved fillet just outside both shapes).
   {let fillet=0;for(let X=-47;X<=-42;X+=.25)for(let Z=B.z1;Z<B.z1+3;Z+=.25)if(dry(X,Z)&&Math.hypot(X,Z-8)>48)fillet++;assert(fillet>4,'blended south shoulder '+fillet)}
   // The ring is untouched away from the bay; the west opening still opens onto the Palm path.
-  for(const a of [100,120,135,145,205,215,340,20,60])assert(g.berm.contains(O+50*Math.cos(a*Math.PI/180),8+50*Math.sin(a*Math.PI/180)),'ring intact '+a);
+  for(const a of [100,120,135,145,205,215,32,60])assert( /* v0.72: 20° is the Filter Works mouth; v0.80: 340° and 355° are the wave-pool recess */g.berm.contains(O+50*Math.cos(a*Math.PI/180),8+50*Math.sin(a*Math.PI/180)),'ring intact '+a);
+  for(const a of [340,355]){
+    const t=a*Math.PI/180;
+    assert(!g.berm.contains(O+50*Math.cos(t),8+50*Math.sin(t)));
+    let closed=false;
+    for(let r=51;r<70;r+=.2)closed||=g.recess.walls.some(b=>b.contains(O+r*Math.cos(t),8+r*Math.sin(t)));
+    assert(closed,'outer wall around wave pool '+a);
+  }
   assert(!g.berm.contains(O-50,1)&&!g.berm.contains(O-46,1),'west opening clear');
   assert(!g.plaza.contains(O-44,30)||Math.hypot(-44,22)<48);
   // Three lanes: teal in the middle, two inactive stubs in the outer lanes, all inside the pool width.

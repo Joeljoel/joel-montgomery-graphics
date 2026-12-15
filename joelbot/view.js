@@ -192,8 +192,8 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.62.0-dev';
-import {landView} from './world.js?v=0.29.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.90.0-dev';
+import {landView} from './world.js?v=0.69.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
@@ -329,7 +329,7 @@ export function createView(game){
           }
           const blocked=game.demo.posts.some(b=>y<b.h&&Math.hypot(x-b.x,z-b.z)<b.r+.15);
           const outside=!game.demo.greybox&&z< -18&&x> -60.5&&!game.demo.entry.inTrail({x,z});
-          if(blocked||outside||game.demo.platforms.some(b=>!b.broken&&!b.contains&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
+          if(blocked||outside||game.demo.platforms.some(b=>!b.broken&&(!b.contains||b.camera&&b.contains(x,z))&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
             camera.position.lerpVectors(aim,eye,Math.max(.16,t-.06));break;
           }
         }
@@ -369,13 +369,13 @@ export function createView(game){
       const fade=game.demo.transit.finale?Math.min((t-.97)/.25,(1.63-t)/.25):Math.min(t/.26,(.7-t)/.3);
       basinFade.style.opacity=String(smooth(fade));
     }else if(game.demo?.greybox&&game.demo.works.shot>0){
-      const left=game.demo.works.shot,age=5.6-left,O=game.demo.origin;
+      const left=game.demo.works.shot,age=5.6-left,O=game.demo.origin,{dx,dz}=game.demo.works.site;
       const edge=Math.min(age,left,Math.abs(age-2.15)+.19);
       basinFade.style.opacity=String(smooth(1-Math.abs(edge-.19)/.19));
       if(edge>=.19){
         if(age<2.15){
-          camera.position.set(O+83+age*3,18,26);
-          camera.lookAt(O+101,15,0);
+          camera.position.set(O+dx+83+age*3,18,dz+26);
+          camera.lookAt(O+dx+101,15,dz);
         }else{
           const t=smooth((age-2.15)/3.3);
           camera.position.set(O+10-5*t,12+3*t,-19);
@@ -400,11 +400,11 @@ export function createView(game){
       }
     }else if(basinFade.style.opacity!=='0')basinFade.style.opacity='0';
     if(s.pipeAge){
-      const t=s.pipeAge,O=game.demo.origin;
+      const t=s.pipeAge,{dx,dz}=game.demo.works.site,O=game.demo.origin+dx;
       const side=smooth(t/.37)*smooth((1.95-t)/.4);
       const eye=new T.Vector3(player.x,player.y+3.4,player.z+8);
       const track=new T.Vector3(player.x,player.y+.72,player.z);
-      eye.lerp(new T.Vector3(O+138.5+(player.x-O-138.5)*.54,15.8,11),side);
+      eye.lerp(new T.Vector3(O+138.5+(player.x-O-138.5)*.54,15.8,dz+11),side);
       track.y+=(14.3-track.y)*side*.35;
       const enter=smooth(t/.32);
       camera.position.lerp(eye,enter);
@@ -418,11 +418,11 @@ export function createView(game){
       camera.translateY(.067*s.hitPulse*Math.cos(64*s.time));
       camera.translateZ(-.18*s.hitPulse);
     }
-    // Photo flight: the free camera replaces the follow camera for this frame.
+    // Photo flight (local dev): the free camera replaces the follow camera for this frame.
     if(s.free){camera.position.set(s.free.x,s.free.y,s.free.z);camera.rotation.set(s.free.pitch,s.free.yaw,0,'YXZ')}
     sky.position.copy(camera.position);
     const deep=s.flight==='submerged'&&camera.position.y<level;
-    scene.fog=deep?submerged:air;sky.visible=!deep;
+    scene.fog=deep?submerged:globalThis.captureNoFog?null:air;sky.visible=!deep;
     scene.background.set(deep?0x0884b0:0x72cfff);
     daylight(player);tide.value=s.time;
     if(poseFrame.foot)globalThis.joelAudio?.step(poseFrame.foot,Math.hypot(player.vx,player.vz));

@@ -39,7 +39,7 @@ for(const id of starts){
 }
 change('skip:control');press('KeyD');ticks(25);pauseGame();
 const b=document.querySelector('#reset');b.onclick({currentTarget:b});
-assert.equal(p.x,g.origin+62);assert.equal(saves.get(key),normal);
+assert.equal(p.x,g.origin+62+g.works.site.dx);assert.equal(p.z,g.works.site.dz);assert.equal(saves.get(key),normal);
 change('greybox');assert(!g.parkSave.testing&&p.z===20&&g.pumps===0);
 change('skip:works');change('park');change('');change('greybox');
 assert(!g.parkSave.testing&&p.z===20&&g.pumps===0&&saves.get(key)===normal);

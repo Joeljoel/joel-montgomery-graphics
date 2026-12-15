@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.68.1-dev';
+const buildVersion='0.90.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -669,7 +669,8 @@ if(pad){
 }
 let lookPointer=null, lastX=0, lastY=0, edgeTurn=0;
 let resetId=0;
-// Photo flight: a free camera for screenshots. While it is on, step() never runs, so the player, enemies,
+// Photo flight (v0.71; v0.83: offered on every build and host): a free camera for scouting screenshots.
+// Client-side only. While it is on, step() never runs, so the player, enemies,
 // water, triggers, saves and progression are frozen; inputs move only this camera. Turning it off,
 // a map change or a reload returns the ordinary follow camera exactly as it was.
 let scout=null;const scoutKeys=new Set();
@@ -821,7 +822,7 @@ function resumeGame(){
   document.querySelector('#pause').blur();
 }
 document.querySelector('#pause').onclick=pauseGame;
-{const b=document.querySelector('#scout');b.onclick=()=>{setScout(!scout);resumeGame()}}
+{const b=document.querySelector('#scout');b.hidden=false;b.onclick=()=>{setScout(!scout);resumeGame()}}
 document.querySelector('#resume').onclick=resumeGame;
 creditsButton.onclick=()=>showCredits(true);
 document.querySelector('#credits-back').onclick=()=>showCredits(false);
@@ -1348,7 +1349,7 @@ function step(dt){
     gait+=before-(demo.transfer?.approach||0);
     if(mode==='crush'){
       // Released just behind whatever closed on Joelbot (the jaws' or a ram's own release point).
-      const deck=demo.works.runway,at=demo.works.crushAt||{x:deck.x,y:deck.h,z:19.8};demo.works.crushAt=null;
+      const deck=demo.works.runway,at=demo.works.crushAt||{x:deck.x,y:deck.h,z:deck.z+5.3};demo.works.crushAt=null;
       damage(at.x,at.z);strike(1);sound('slam');
       Object.assign(player,{x:at.x,y:at.y,z:at.z,vx:0,vy:0,vz:0});
       resetMoves();land();jumpBuffer=0;
@@ -1547,7 +1548,13 @@ function step(dt){
       }
     }
     const assist=bounceAssist(dt);
-    const nx=p.x+(p.vx+Math.sin(waterHeading)*jetSpeed+(assist?.x||0))*dt,nz=p.z+(p.vz+Math.cos(waterHeading)*jetSpeed+(assist?.z||0))*dt;
+    // v0.75: a capped, mild shoreward wave drift, only while floating in the greybox wave pool.
+    const surf=flight==='float'&&currentPool&&currentPool===demo?.wave&&demo.wave.drift?demo.wave.drift(p.x,p.z,waterClock):
+      // v0.83: a gentle up-and-back push for a grounded wader standing in the beach wash (never the paving).
+      flight==='ordinary'&&!airborne&&demo?.wave?.wash&&p.y<demo.wave.surface+1.7?demo.wave.wash(p.x,p.z,waterClock):null;
+    // v0.86: the Canopy current carries swimmers as well as waders round the loop (capped well under swim speed).
+    const flow=!surf&&!airborne&&demo?.canopy?.flow&&(flight==='ordinary'||flight==='float'&&currentPool===demo.canopy.river)?demo.canopy.flow(p.x,p.z,p.y):null;
+    const nx=p.x+(p.vx+Math.sin(waterHeading)*jetSpeed+(assist?.x||0)+(surf?.x||flow?.x||0))*dt,nz=p.z+(p.vz+Math.cos(waterHeading)*jetSpeed+(assist?.z||0)+(surf?.z||flow?.z||0))*dt;
     const side=barrier(nx,p.z);
     if(!side)p.x=nx;
     else if(p.vx){const normal=-Math.sign(p.vx);p.vx=0;handleFace(side,normal,0)}

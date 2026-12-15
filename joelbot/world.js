@@ -13,7 +13,7 @@ function label(parent,text,x,y,z,w,h,bg='#134375',color='#fff6d9'){
   const panel=part(parent,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}),x,y,z);
   panel.castShadow=false;return panel;
 }
-function palm(g,x,y,z,h){
+export function palm(g,x,y,z,h){
   rod(g,0xa45d38,x,y+h/2,z,.16,h,.34);
   for(let j=0;j<7;j++){
     const a=j*2.4,r=1.33;

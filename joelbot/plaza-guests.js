@@ -4,7 +4,8 @@ import {group,part,bake} from './models.js?v=0.10.0';
 
 // Simplified Joelbot proportions. Bake by joint rather than animating a
 // second player rig. Nothing here registers as a platform, actor or pickup.
-function guest(parent,accent,seated){
+// v0.77: exported for the returning staff (staff-crew.js); dress(parts) adds a costume before baking.
+export function guest(parent,accent,seated,dress){
   const root=group(parent),body=group(root),head=group(body,0,seated ? .64 : .96,0);
   const shell=0xfff2d1,boot=0x172a49;
   function mould(g,c,x,y,z,w,h,d,r){
@@ -32,6 +33,7 @@ function guest(parent,accent,seated){
   }
   const shadow=part(root,new T.CircleGeometry(.33,14),0xc8a96e,0,.012,.03);
   shadow.rotation.x=-Math.PI/2;shadow.scale.y=.7;
+  dress?.({head,body,mould,shell,boot});
   bake(head);bake(body);
   root.traverse(m=>{m.castShadow=m.receiveShadow=false});
   return {root,body,head,legs};

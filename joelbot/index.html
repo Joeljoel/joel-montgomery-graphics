@@ -168,7 +168,7 @@ body.pad footer .keys,body.pad .touch{display:none!important}
     <p id="skip-note">Checkpoint skips leave your save untouched.</p>
     <div class="actions"><button id="reset">↺ Reset</button></div>
     <button id="recover" style="margin-bottom:12px" hidden>Return to checkpoint</button>
-    <button id="scout" aria-pressed="false" title="Free camera for screenshots">Photo flight off</button>
+    <button id="scout" aria-pressed="false" hidden title="Free camera for screenshots">Photo flight off</button>
     <button id="credits">Credits</button>
     <p id="pad-menu" hidden><small>CONTROLLER</small><br>Left stick move · Right stick camera · ✕ jump / double · □ or R2 spin (hold) · ○ crouch / slide / ground pound · △ use / cable · L2 or L3: hold to sprint, press to dash in air or water<br>Menu: D-pad or stick to choose, ← → to change, ✕ select, ○ or Options to resume</p>
     <p id="pad-insecure" hidden>Some browsers only allow controllers on a secure page. On this Mac use http://127.0.0.1:8787/playground/</p>
@@ -185,9 +185,9 @@ body.pad footer .keys,body.pad .touch{display:none!important}
     <button id="credits-back">Back</button>
   </section>
 </dialog>
-<output hidden></output><script src="./audio.js?v=0.62.0-dev"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.35.0-dev"></script><script src="./greybox.js?v=0.62.0-dev"></script><script src="./game.js?v=0.68.1-dev"></script><script type="module">
+<output hidden></output><script src="./audio.js?v=0.62.0-dev"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.35.0-dev"></script><script src="./greybox.js?v=0.90.0-dev"></script><script src="./game.js?v=0.90.0-dev"></script><script type="module">
 try {
-  const {createView}=await import('./view.js?v=0.68.1-dev');
+  const {createView}=await import('./view.js?v=0.90.0-dev');
   startGame(createView);
 } catch(error) {
   document.querySelector('#loading').hidden=true;console.error(error);

@@ -28,8 +28,8 @@ press('KeyW');ticks(480);keys.clear();ticks(45);assert.equal(g.parkSave.stop,'hu
 assert.match(g.objective(p)[0],/Pump 1 is west at Palm River/);
 // Wrong order, all by keys: pump 2 refused, Filter Works shut, slide pad caged.
 // v0.58: pump 2 lives in Canopy Court (the plaza test valve is gone); it still refuses before pump 1.
-at(137,10,-74.6);tap('KeyE');ticks(2);assert(g.pumps===0&&g.reject>0);assert.match(g.objective(p)[0],/Pump 1 at Palm River first/);
-at(42,8,9);press('KeyD');ticks(240);keys.clear();ticks(5);assert(p.x-O<50.2&&!g.works.shutter.broken,'dry shutter '+JSON.stringify(p));
+at(g.valves[1].x-O,g.valves[1].y,g.valves[1].z+1.4);tap('KeyE');ticks(2);assert(g.pumps===0&&g.reject>0);assert.match(g.objective(p)[0],/Pump 1 at Palm River first/);
+at(42,8,25);press('KeyD');ticks(240);keys.clear();ticks(5);assert(p.x-O<46.4&&!g.works.shutter.broken,'dry shutter '+JSON.stringify(p)); // v0.72 south-corridor mouth
 at(g.palm.pad.x-O,22,g.palm.pad.z-6);press('KeyS');ticks(240);keys.clear();ticks(5);assert(p.z<g.palm.pad.z-1.5&&!g.sliding&&g.palm.gate.broken!==true,'dry gate '+JSON.stringify(p));
 log.push('wrong order: test pump 2 refused, Filter Works shut, dry slide caged');
 // True launch route by keys: plaza → west mouth → under the flume → up the slope → Palm River.
@@ -61,14 +61,14 @@ angle=targetAngle=0;press('KeyW');until(()=>{if((flight==='float'||g.waterAt(p)=
 assert(g.parkSave.stop==='hub'&&!g.waterAt(p)&&g.inPlaza(p),'hop out '+JSON.stringify(p));log.push('runout: hop out onto the plaza saves the hub');
 // The turbine has opened Filter Works; walk in by keys to the hall.
 until(()=>!g.notice);assert(g.works.shutter.broken===true);assert.match(g.objective(p)[0],/Filter Works open/);
-at(42,8,9);walk('x',O+58);assert(p.x-O>57&&p.y===8);assert.match(g.objective(p)[0],/Filter Works · 3/);
+at(44,8,25);walk('x',g.origin+59);at(59,8,g.works.hall.z);walk('x',g.works.hall.x);/* v0.87: real walk to the L bend, placed at the turn (works-corridor walks the whole L) */assert(g.aboard(p,g.works.hall)&&p.y===8);assert.match(g.objective(p)[0],/Filter Works · 3/);
 log.push('turbine at stage one opens only the Filter Works entrance');
 // Falls on the Palm River route return to the last checkpoint.
 at(-66,12,-20);ticks(5);assert.equal(g.parkSave.stop,'palm');
 at(-60,8,-1);press('KeyW');until(()=>p.y===12&&!airborne&&Math.abs(p.z+24)<.5,1200);keys.clear();
 assert(g.aboard(p,g.palm.deck),'fall reset '+JSON.stringify(p));log.push('fall from the path: back to Palm River');
 // Pump 2 (Canopy Court since v0.58) runs after pump 1 once its basin is primed (greybox-canopy.cjs plays that).
-g.canopy.open=true;g.canopy.fill=1;at(137,10,-74.6);tap('KeyE');ticks(2);assert.equal(g.pumps,2);
+g.canopy.open=true;g.canopy.fill=1;at(g.valves[1].x-O,g.valves[1].y,g.valves[1].z+1.4);tap('KeyE');ticks(2);assert.equal(g.pumps,2);
 // Erase the greybox only: everything closes again; original save untouched.
 pauseGame();{const b=document.querySelector('#reset');b.onclick({currentTarget:b});b.onclick({currentTarget:b});}
 assert(g.pumps===0&&g.level===0&&g.palm.gate.broken!==true&&g.works.shutter.broken!==true&&!g.turbineOn&&p.z===74);

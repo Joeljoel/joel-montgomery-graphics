@@ -82,7 +82,7 @@ at(14,3,-30);until(()=>flight==='float');walk('z',-24);climbSteps();
 assert(p.y===8&&p.z> -22,'part-full steps '+JSON.stringify(p));log.push('part full: swim, hop onto the steps and climb out');
 // 3. Pump 2 by E at its valve, now in Canopy Court (v0.58), once its basin is primed (greybox-canopy.cjs
 // plays the sluice and floats). A rider on a float is carried up.
-g.canopy.open=true;g.canopy.fill=1;at(137,10,-74.6);tap('KeyE');ticks(2);assert.equal(g.pumps,2);
+g.canopy.open=true;g.canopy.fill=1;at(g.valves[1].x-O,g.valves[1].y,g.valves[1].z+1.4);tap('KeyE');ticks(2);assert.equal(g.pumps,2);
 // Teleport onto the first float while the water is still rising.
 at(-2,g.floats[0].h,-28);assert(g.aboard(p,g.floats[0])&&g.level<5,JSON.stringify([p,g.level]));
 until(()=>g.level===g.levels[2]);ticks(5);
