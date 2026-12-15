@@ -418,6 +418,8 @@ export function createView(game){
       camera.translateY(.067*s.hitPulse*Math.cos(64*s.time));
       camera.translateZ(-.18*s.hitPulse);
     }
+    // Photo flight: the free camera replaces the follow camera for this frame.
+    if(s.free){camera.position.set(s.free.x,s.free.y,s.free.z);camera.rotation.set(s.free.pitch,s.free.yaw,0,'YXZ')}
     sky.position.copy(camera.position);
     const deep=s.flight==='submerged'&&camera.position.y<level;
     scene.fog=deep?submerged:air;sky.visible=!deep;

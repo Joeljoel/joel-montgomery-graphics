@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.68.0-dev';
+const buildVersion='0.68.1-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -669,7 +669,39 @@ if(pad){
 }
 let lookPointer=null, lastX=0, lastY=0, edgeTurn=0;
 let resetId=0;
+// Photo flight: a free camera for screenshots. While it is on, step() never runs, so the player, enemies,
+// water, triggers, saves and progression are frozen; inputs move only this camera. Turning it off,
+// a map change or a reload returns the ordinary follow camera exactly as it was.
+let scout=null;const scoutKeys=new Set();
+function setScout(on){
+  if(!!on===!!scout)return;
+  scoutKeys.clear();keys.clear();jumpBuffer=0;mouseSpin=false;
+  if(on){
+    const r=cameraDistance;
+    scout={x:cx+r*Math.sin(angle)*Math.cos(pitch),y:cy+r*Math.sin(pitch),z:cz+r*Math.cos(angle)*Math.cos(pitch),yaw:angle,pitch:-pitch,
+      keep:{cx,cy,cz,angle,targetAngle,pitch,targetPitch}};
+  }else{
+    ({cx,cy,cz,angle,targetAngle,pitch,targetPitch}=scout.keep);scout=null;
+  }
+  previous=0;accumulator=0;
+  document.body.classList.toggle('scouting',!!scout);
+  if(!scout)document.body.classList.remove('scout-clean');
+  const b=document.querySelector('#scout');
+  if(b){b.setAttribute('aria-pressed',String(!!scout));b.textContent=scout?'Photo flight on':'Photo flight off'}
+  document.querySelector('#scout-hint').hidden=!scout;
+}
+function scoutStep(dt){
+  const k=c=>scoutKeys.has(c);
+  const mx=padMove.x+stick.x+(k('KeyD')||k('ArrowRight'))-(k('KeyA')||k('ArrowLeft'));
+  const mz=padMove.z+stick.z+(k('KeyS')||k('ArrowDown'))-(k('KeyW')||k('ArrowUp'));
+  const up=(k('Space'))-(k('ControlLeft')||k('ControlRight')||k('KeyC'));
+  const speed=(k('ShiftLeft')||k('ShiftRight'))?24:8,s=scout,cp=Math.cos(s.pitch);
+  // Forward follows the view (including pitch); strafe stays level; Space and Ctrl/C are world up and down.
+  const fx=-Math.sin(s.yaw)*cp,fy=Math.sin(s.pitch),fz=-Math.cos(s.yaw)*cp,rx=Math.cos(s.yaw),rz=-Math.sin(s.yaw);
+  s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
+}
 function reset(area=false){
+  setScout(false);
   tumble=overheated=false;rotorTime=0;
   waterBurst=sprintKick=sprintLock=0;running=saveJump=false;
   resetId++;railHit=null;hitPulse=0;mouseSpin=corkscrew=false;spinHeld=extraTurns=dazed=hero=0;
@@ -716,6 +748,7 @@ function resize(){
   view?.resize(width,height);
 }
 function press(key){
+  if(scout){if(key==='KeyH'&&!scoutKeys.has(key))document.body.classList.toggle('scout-clean');scoutKeys.add(key);return}
   if(demo?.transit?.finale||demo?.sliding||demo?.works?.pipe)return;
   if(demo?.washing||demo?.zapping){
     if(key==='KeyQ'||key==='KeyE')keys.add(key);
@@ -748,6 +781,7 @@ function press(key){
   keys.add(key);
 }
 function release(key){
+  if(scout){scoutKeys.delete(key);return}
   keys.delete(key);
   if(key==='Space'&&flight==='ordinary'&&combo<=1&&player.vy>6.7)player.vy=6.7;
 }
@@ -764,7 +798,7 @@ function pauseGame(){
   if(paused)return;
   paused=true;
   if(document.pointerLockElement===canvas)document.exitPointerLock();
-  releaseStick();endLook();mouseSpin=false;keys.clear();jumpBuffer=0;
+  releaseStick();endLook();mouseSpin=false;keys.clear();scoutKeys.clear();jumpBuffer=0;
   globalThis.joelAudio?.pause?.(true);
   const label=document.querySelector('#checkpoint-name');
   label.hidden=document.querySelector('#recover').hidden=!demo?.land;
@@ -787,6 +821,7 @@ function resumeGame(){
   document.querySelector('#pause').blur();
 }
 document.querySelector('#pause').onclick=pauseGame;
+{const b=document.querySelector('#scout');b.onclick=()=>{setScout(!scout);resumeGame()}}
 document.querySelector('#resume').onclick=resumeGame;
 creditsButton.onclick=()=>showCredits(true);
 document.querySelector('#credits-back').onclick=()=>showCredits(false);
@@ -903,7 +938,7 @@ onkeydown=e=>{
   }
   if(paused)return;
   if(e.target===distanceSlider&&e.code.startsWith('Arrow'))return;
-  if(!allowed.has(e.code)||e.target.tagName==='BUTTON'&&e.code==='Space')return;
+  if(!(allowed.has(e.code)||scout&&(e.code==='KeyC'||e.code==='KeyH'))||e.target.tagName==='BUTTON'&&e.code==='Space')return;
   e.preventDefault();if(!e.repeat){captureMouse();press(e.code)}
 };
 onkeyup=e=>release(e.code);
@@ -939,6 +974,7 @@ document.addEventListener('pointerlockchange',ev=>{
 addEventListener('focus',captureMouse);
 function rotateView(dx,dy){
   if(paused)return;
+  if(scout){scout.yaw-=dx*.006;scout.pitch=Math.max(-1.5,Math.min(1.5,scout.pitch-dy*.004));return}
   targetAngle-=dx*.006;
   targetPitch=Math.max(-.105,Math.min(.87,targetPitch+dy*.004));
 }
@@ -949,7 +985,7 @@ document.addEventListener('pointerup',e=>{if(e.button===0)mouseSpin=false});
 document.addEventListener('pointercancel',()=>{mouseSpin=false});
 let lastPointerType;
 canvas.onpointerdown=e=>{
-  if(e.button===0&&document.pointerLockElement===canvas){mouseSpin=true;spinAttack()}
+  if(e.button===0&&document.pointerLockElement===canvas&&!scout){mouseSpin=true;spinAttack()}
   lastPointerType=e.pointerType;
   beginLook(e);
   if(e.pointerType!=='mouse')canvas.setPointerCapture(e.pointerId);
@@ -1711,7 +1747,7 @@ function render(elapsed){
   view.draw({
     pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.sliding?demo.slide.ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?demo.slide.path(demo.slide.ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
-    approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
+    free:scout,approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,
     flight,moveAge,grip,vault,airborne,plunge,impact,protection,landingForce,landingAge,
@@ -1730,7 +1766,8 @@ function frame(now){
   if(paused){requestAnimationFrame(frame);return}
   const elapsed=previous?(now-previous)/1000:0;previous=now;
   accumulator+=Math.min(elapsed,.08);
-  while(accumulator>=1/120){step(1/120);accumulator-=1/120}
+  if(scout){scoutStep(Math.min(elapsed,.05));accumulator=0}
+  else while(accumulator>=1/120){step(1/120);accumulator-=1/120}
   globalThis.joelAudio?.grind(!document.hidden&&demo?.onRail?14:health&&grinding&&!document.hidden?Math.abs(player.vz):0);
   const danger=enemies.some(e=>!e.dead&&(e.hunting||Math.hypot(e.x-player.x,e.y-player.y,e.z-player.z)<5.2));
   const pace=demo?.ride||demo?.wing?.ride?14:Math.hypot(player.vx,player.vz,player.vy*.46)+(waterBurst||plunge?.burst?7:0);
@@ -1742,7 +1779,7 @@ function frame(now){
   }
   requestAnimationFrame(frame);
 }
-onblur=()=>{releaseStick();mouseSpin=false;keys.clear();jumpBuffer=0;endLook();padMove.x=padMove.z=0};
+onblur=()=>{releaseStick();mouseSpin=false;keys.clear();scoutKeys.clear();jumpBuffer=0;endLook();padMove.x=padMove.z=0};
 document.addEventListener('visibilitychange',()=>{previous=0;accumulator=0;samples.length=0;globalThis.joelAudio?.grind(0)});
 lands?.parkSave.load();greybox?.parkSave.load();
 addEventListener('pagehide',()=>{if(demo?.land)demo.parkSave.save()});
