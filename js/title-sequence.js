@@ -141,7 +141,7 @@
  mark.addEventListener('touchcancel',releaseMark,{passive:true});
  function draw(f){
  frame=clamp(f/72)*72;
- const rest=document.body.dataset.look==='tools'?46:document.body.dataset.look==='lab'?15:24;
+ const rest=document.body.dataset.look==='tools'?46:document.body.dataset.look==='lab'?15:document.body.dataset.look==='joelbot'?35:24;
  const weights=[0,11].map(delay=>{const t=clamp((frame-delay)/42);return 5+(rest-5)*burst(t)+17*Math.sin(Math.PI*t)**2});
  // Centre the full mark while leaving 13 units between the two ink edges.
  const advance=(weights[0]+weights[1])/2+13-(151-114);
@@ -218,7 +218,7 @@
  q('.transport').hidden=false;draw(72);stop();if(!rm.matches)play();rm.onchange=()=>{draw(72);stop();document.body.classList.remove('editing')};
 })();
 (() => {
- const cards=[...document.querySelectorAll('.work > a')], looks=['tools','lab','basketball'],touch=matchMedia('(hover:none)');
+ const cards=[...document.querySelectorAll('.work > a')], looks=['tools','lab','basketball','joelbot'],touch=matchMedia('(hover:none)');
  let hover='',focus='',scroll='',raf=0;
  function paint(){const look=hover||focus||scroll;if(look)document.body.dataset.look=look;else delete document.body.dataset.look}
  function scan(){raf=0;scroll='';if(touch.matches){const y=(window.visualViewport?.height||innerHeight)*.5;cards.forEach((c,i)=>{const r=c.getBoundingClientRect();if(r.top<=y && r.bottom>=y)scroll=looks[i]})}paint()}
@@ -389,6 +389,14 @@
    const gap=cols>=14?1:0;
    width=5*cell+4*gap;height=cell;
    for(let i=0;i<5;i++)rect(i*(cell+gap),0,cell,cell);
+  }else if(look==='joelbot'){
+   // A helmet and visor drawn on the same integer lattice as the other tiles.
+   width=16;height=11;
+   add([[2,4],[2,3],[4,1],[6,0],[10,0],[12,1],[14,3],[14,4],[16,5],[16,8],[14,9],[13,10],[11,11],[5,11],[3,10],[2,9],[0,8],[0,5],[2,4]]);
+   add([[3,5],[4,4],[12,4],[13,5],[13,8],[12,9],[4,9],[3,8],[3,5]]);
+   add([[5,7],[6,6],[7,7]]);add([[9,7],[10,6],[11,7]]);
+   add([[6,2],[10,2]]);
+   unit=Math.max(1,Math.floor(Math.min(cols*.84/width,rows*.82/height)));
   }else if(look==='basketball'){
    // Built on whole grid cells: identical targets and mirrored rim/net geometry.
    width=16;height=10;
@@ -681,7 +689,7 @@
    Echo elements are decorative and never contribute to the word's layout. */
 (() => {
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const looks=['tools','lab','basketball'];
+ const looks=['tools','lab','basketball','joelbot'];
  // Subpixel-spaced, opaque previous frames overlap into a single solid silhouette.
  const enterDuration=385,exitDuration=470,spacing=7,echoCount=40,trailTime=spacing*echoCount;
  const cards=[...document.querySelectorAll('.work h3')].map((heading,i)=>{
