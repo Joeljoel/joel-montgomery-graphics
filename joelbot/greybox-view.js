@@ -1,3 +1,5 @@
+import {palmStationView} from './palm-feed.js?v=0.151.0-dev';
+import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.148.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.149.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
@@ -1169,7 +1171,7 @@ export function greyboxView(scene,d,player,waterSurface){
     for(const b of SF.tower){
       const x=b.x-O,long=b.w>b.d,len=long?b.w:b.d,mid=(12+b.h)/2;
       part(gateMesh,new T.BoxGeometry(long?len:.04,b.h-12.3,long?.04:len),wire,x,mid+.15,b.z).castShadow=false;
-      for(const y of [12.3,b.h-.05])box(tower,skyBlue,x,y,b.z,long?len:.1,.1,long?.1:len);
+      for(const y of [12.3,18,b.h-.05])box(tower,skyBlue,x,y,b.z,long?len:.1,.1,long?.1:len);
       for(let u=-len/2;u<=len/2+1e-6;u+=2)rod(tower,skyBlue,long?x+u:x,mid,long?b.z:b.z+u,.06,b.h-12);
     }
     bake(tower).castShadow=false;
@@ -1180,7 +1182,7 @@ export function greyboxView(scene,d,player,waterSurface){
   {
     const b=SF.stairGate,x=b.x-O;
     part(stairGate,new T.BoxGeometry(.05,b.h-12.3,b.d),wire,x,(12+b.h)/2+.15,b.z).castShadow=false;
-    for(const y of [12.4,15,b.h-.1])box(stairGate,skyBlue,x,y,b.z,.12,.12,b.d);
+    for(const y of [12.4,15,18,b.h-.1])box(stairGate,skyBlue,x,y,b.z,.12,.12,b.d);
     for(const z of [b.z-b.d/2,b.z+b.d/2])rod(stairGate,navy,x,(12+b.h)/2,z,.1,b.h-12);
     const closed=label(stairGate,'CLOSED',x+.12,14.2,b.z,2.6,.8,'#7a2418');closed.rotation.y=Math.PI/2;
   }
@@ -1415,6 +1417,7 @@ export function greyboxView(scene,d,player,waterSurface){
   // v0.86 Canopy Court rebuild: one grounded landform keyed to the hub fall lip (y 20). Terrain mesh from the
   // same height grid the game collides with, lazy-river water, fenced side spillway and rock flume to the fall,
   // arched footbridges and low boardwalks on posts, entry deck, island pavilion, planting, choked culvert.
+  canopyBrick(live,CN);
   const dryReach=dryCanopy(live,CN,d.pools.wave.waterfall,d.wave.surface);
   const GM=CN.geom,LVv=GM.levels,gAt=GM.groundAt;
   const cv0=new T.Color(),cBed=new T.Color(0x8a7a55),cWet=new T.Color(0x6b6f4e),cGrass=new T.Color(0x4f8a33),cLush=new T.Color(0x356f2a),cCut=new T.Color(0x77756c),cPath=new T.Color(0xe0b648),cWalk=new T.Color(0xcdb88a);
@@ -2624,14 +2627,49 @@ export function greyboxView(scene,d,player,waterSurface){
   {
     // Trace the flared beach exactly. Each cross-section has one north and one
     // south bank. Include the floor slope changes so the sand meets the paving.
-    const o=d.pools.wave,w=d.wave,pos=[],col=[],deep=new T.Color(palette.runoutFloor),sand=new T.Color(0xe6c98c),c=new T.Color();
-    for(let i=1;i<o.sections.length;i++){
-      const [u,a,b]=o.sections[i-1],[next,c0,c1]=o.sections[i];
-      const q=[o.point(u,a),o.point(next,c0),o.point(next,c1),o.point(u,b)].map(([x,z])=>[x,o.depth(x,z),z]);
-      for(const j of [0,2,1,0,3,2]){pos.push(...q[j]);c.copy(deep).lerp(sand,Math.min(1,Math.max(0,(q[j][1]-(w.surface-1.6))/1.8)));col.push(c.r,c.g,c.b)}
+    const o=d.pools.wave,w=d.wave,pos=[],col=[],uv=[],c=new T.Color();
+    // World-scale joints continue down the ramp, independent of the changing
+    // span of each row. One mipmapped repeat, no moving decal above the floor.
+    const tile=document.createElement('canvas');tile.width=tile.height=512;
+    const ctx=tile.getContext('2d');
+    ctx.fillStyle='#abaeac';ctx.fillRect(0,0,512,512);
+    for(let row=0;row<8;row++)for(let j=-1;j<8;j++){
+      const x=j*64+(row%2)*32,y=row*64;
+      const v=231+((j+8)*13+row*19)%8*3;
+      ctx.fillStyle='rgb('+v+','+v+','+v+')';ctx.fillRect(x+1,y+1,62,62);
+      ctx.fillStyle='rgba(255,255,255,.65)';ctx.fillRect(x+1,y+1,62,2);
+      ctx.fillStyle='rgba(82,74,61,.13)';ctx.fillRect(x+1,y+61,62,2);
     }
-    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3));geo.computeVertexNormals();
-    const floor=part(g,geo,new T.MeshPhongMaterial({vertexColors:true,shininess:30}));floor.castShadow=false;
+    const lining=new T.CanvasTexture(tile);lining.colorSpace=T.SRGBColorSpace;
+    lining.wrapS=lining.wrapT=T.RepeatWrapping;lining.anisotropy=4;
+    const finish=[[o.shore,0xeacb99],[o.waterU-3,0xffe3ae],[o.waterU,0xdfb97e],
+      [o.waterU+2.8,0xb5e5cf],[o.waterU+9,0x69d4ce],[o.deepTo,0x3797a5]]
+      .map(([u,hex])=>[u,new T.Color(hex)]);
+    const stations=[...new Set([...o.sections.map(q=>q[0]),...finish.map(q=>q[0])])].sort((a,b)=>a-b);
+    function rowAt(u){
+      let k=1;
+      while(k<finish.length-1&&u>finish[k][0])k++;
+      const [a,start]=finish[k-1],[b,end]=finish[k];
+      const tint=start.clone().lerp(end,Math.max(0,Math.min(1,(u-a)/(b-a))));
+      return [1,2].map(side=>{
+        const v=o.edge(u,side),[x,z]=o.point(u,v);
+        return {x,y:o.depth(x,z),z,u,v,tint};
+      });
+    }
+    let prev=rowAt(stations[0]);
+    for(const u of stations.slice(1)){
+      const next=rowAt(u);
+      for(const q of [prev[0],next[1],next[0],prev[0],prev[1],next[1]]){
+        pos.push(q.x,q.y,q.z);uv.push(q.u/10,q.v/10);col.push(q.tint.r,q.tint.g,q.tint.b);
+      }
+      prev=next;
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
+    geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
+    // Keep vertex colours out of the solid-colour scenery bake.
+    const floor=part(live,geo,new T.MeshLambertMaterial({vertexColors:true,map:lining}));floor.castShadow=false;
     label(g,'WAVE POOL',Math.max(...d.recess.rim.map(([x])=>x))-.65,15.2,-1.9,3.4,.7).rotation.y=-Math.PI/2;
     // One indexed skin. The same phase drives the water, riders and beach.
     const W=o.waves,surface0=w.surface,rows=[],index=[],positions=[],shades=[];
@@ -3013,6 +3051,7 @@ export function greyboxView(scene,d,player,waterSurface){
     }
     return t=>{for(let i=0;i<jets.length;i++){const k=.85+.15*Math.sin(t*9+i*.7);jets[i].scale.set(1,k,1)}};
   })();
+  const stationView=palmStationView(live,d,player);
   const testLeads=d.palm.leads.map(course=>flume(chuteRoot,course));
   // Inactive flume-end stubs: the same mesh, dry (ready() is false), never animated.
   for(const stub of d.stubs)flume(group(g,-O,0,0),stub);
@@ -3171,6 +3210,7 @@ export function greyboxView(scene,d,player,waterSurface){
     liftBeacon.material=paint(works.online?mint:tomato);
     const running=d.pumps>=1,opened=!!d.works.shutter.broken;
     splashdown(s,camera);
+    stationView(s.time);
     animateOrange(s.time);animateOrangeB(s.time);animateOrangeKit(s.time);animateSlide(s.time);for(const animate of testLeads)animate(s.time);slideOn.visible=running;cage.visible=slideDry.visible=!running;
     shutter.visible=dry.visible=!opened;open.visible=opened;
     turbine.rotation.x=-d.turbine.spin;

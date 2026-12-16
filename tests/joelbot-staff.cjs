@@ -31,6 +31,24 @@ at(-100,8,0);goTo(-112,0,.5);let maxDy=0,last=p.y;goTo(-117,0,.5);
 assert(Math.abs(p.y-12)<.01&&g.aboard(p,H.grove),'up the guest steps onto the guest meadow '+JSON.stringify(p));
 assert.match(g.objective(p)[0],/Slide stairs closed · Staff Only route via the service nook/);
 goTo(-127.4,-1,.4);hold(-1,0,240);assert(p.x-O>-128.65&&Math.abs(p.y-12)<.01,'stair gate shut '+(p.x-O));
+// Real input from rest on the lawn. A charged takeoff, double, dash
+// reset, second double and hover must not catch even the narrow screen top.
+for(const b of [...S.tower,S.stairGate])assert(Math.abs(b.h-21.33)<.001);
+for(const [x,z] of [[-120,-1],[-126,-1],[-125,4],[-122,.96],[-122,-2.96]]){
+  reset('greybox');at(x,12,z);head(-1,0);
+  press('ControlLeft');ticks(12);press('Space');ticks(2);release('ControlLeft');press('KeyW');
+  let peak=12;
+  for(let i=0;i<660;i++){
+    if(i===85||i===164){release('Space');press('Space')}
+    if(i===143)press('ShiftLeft');if(i===221)press('KeyF');
+    ticks(1);peak=Math.max(peak,p.y);
+    assert(airborne||p.y<12.1,'perched above closed stairs '+[x,z,p.x-O,p.y,p.z]);
+    assert(!(p.x-O< -128.3&&p.x-O> -134.3&&p.z>-3.2&&p.z<12.6),'entered closed tower '+[x,z,p.y,p.z]);
+    if(!airborne)break;
+  }
+  keys.clear();ticks(120);assert(peak>18&&p.y===12,'strong jump and safe return '+[x,z,peak,p.y]);
+}
+log.push('five charged chains from the lawn, gate seams and rail held');
 // Under the pump deck and round the tower: the wire fence holds, walking and chaining.
 at(-138,12,5);hold(1,0,300);assert(p.x-O<-134.15,'west wire fence under the deck '+(p.x-O));
 for(const [x,z,dx,dz] of [[-125,4,-1,0],[-125,10,-1,0],[-131,15,0,-1],[-138,9,1,0],[-131,-5,0,1]]){

@@ -517,13 +517,16 @@ function createGreybox(){
     staff.trays=[-144,-140,-136].map(x=>bed(x,11,4,3.6,dryY,'stairs',th));
     staff.stairs.push(flight(E,1,6.5,staff.turn.h,dryY),
       bed(-131.3,7.85,5.4,2.7,dryY,'stairs',th),staff.stationDeck,...staff.trays);
+    // One extra stair flight of screen. The top remains below the
+    // gondola dismount so walking across the third turn stays flush.
+    const screenTop=18+(staff.stairs[1].h-12);
     staff.tower=[
-      bed(-131.3,-3.2,6.2,.4,18,'wireFence'),   // north
-      bed(-128.4,6.9,.4,11.8,18,'wireFence'),   // east, beside flight A and the landings
-      bed(-131.1,12.6,6.2,.4,18,'wireFence'),   // south
-      bed(-134.2,4.6,.4,16,18,'wireFence')      // west, under the pump deck's edge
+      bed(-131.3,-3.2,6.2,.4,screenTop,'wireFence'),   // north
+      bed(-128.4,6.9,.4,11.8,screenTop,'wireFence'),   // east, beside flight A and the landings
+      bed(-131.1,12.6,6.2,.4,screenTop,'wireFence'),   // south
+      bed(-134.2,4.6,.4,16,screenTop,'wireFence')      // west, under the pump deck's edge
     ];
-    staff.stairGate=bed(-128.4,-1,.4,4,18,'stairGate');
+    staff.stairGate=bed(-128.4,-1,.4,4,screenTop,'stairGate');
   }
   // Purple: the service nook's short cable (its own supply, separate from the raft cable) and the
   // switch it powers. Plugging in only powers the switch; using the powered switch opens the gate.
