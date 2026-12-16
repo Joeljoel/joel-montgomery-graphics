@@ -274,6 +274,8 @@ goTo(-117.5,-46,.3);until(()=>ST.car.z===ST.end,1800);
 assert(g.aboard(p,ST.car)&&p.y===22&&!g.transit);
 goTo(ST.endX-O,ST.end+6,.4);assert(g.aboard(p,ST.overlook)&&g.parkSave.stop==='overlook');
 {const c=createGreybox();c.parkSave.load();const q={};c.reset(q,true);assert(c.cell.installed&&c.connected&&q.z===ST.end+6&&c.hillside.station.car.z===ST.end)}
+for(const [x,z] of [[-136.5,7.7],[-132.7,7.7],[-132.7,0],[-130,0],[-130,7.7],[-144,7.7]])goTo(x,z,.25);
+assert(g.aboard(p,g.staff.stationDeck)&&!airborne);
 goTo(g.valves[0].x-O,g.valves[0].z-1,.4);tap('KeyF');until(()=>g.pumps===1,120);
 goTo(g.palm.pad.x-O,g.palm.pad.z-5,.4);angle=targetAngle=0;press('KeyS');until(()=>g.sliding,600);keys.clear();
 until(()=>!g.sliding&&flight==='float',2000);assert(g.waterAt(p)===g.runout);

@@ -1,3 +1,7 @@
+import {dryCanopy} from './dry-canopy.js?v=0.148.0-dev';
+import {palmTower,gardenWall} from './palm-tower.js?v=0.149.0-dev';
+import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
+import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
 import {plazaGuests} from './plaza-guests.js?v=0.134.0-dev';
@@ -5,7 +9,7 @@ import {staffCrew} from './staff-crew.js?v=0.134.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.134.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,supplyView,rocker} from './demo.js?v=0.33.0-dev';
+import {flume,supplyView,rocker} from './demo.js?v=0.149.0-dev';
 import {palm,pontoonFrame,pontoonTop,deckMarks,sunWheelFrame} from './world.js?v=0.134.0-dev';
 
 
@@ -22,8 +26,8 @@ function label(parent,text,x,y,z,w,h,bg='#134375',color='#fff6d9'){
 
 // Local +Z faces the fountain. Leave a four-unit entrance between the displays.
 function swimSupplies(parent,shop,y){
-  const g=group(parent,shop.front,y,shop.z);
-  g.rotation.y=Math.PI/2;
+  const g=group(parent,shop.x,y,shop.z);
+  g.rotation.y=shop.angle;
   const blue=0x104660,deep=0x14314b,aqua=0x0fb5b1,honey=0xd79046,wood=0x9f562e,
     light=0xfff0cf,sun=0xffbf32,red=0xf46244;
   box(g,blue,0,6.98,-3.77,10,4,5.26);
@@ -794,7 +798,8 @@ export function greyboxView(scene,d,player,waterSurface){
   for(const b of d.platforms){
     // v0.78: skip only the Canopy terrace object (custom mesh below); Palm River's rectangular
     // 'terrace' platforms (upper dock, slide-top deck, overlook) use this generic loop again.
-    if(b===d.canopy?.terrace)continue;
+    // The tube already has a swept mesh. Its broad-phase rectangle is never scenery.
+    if(b.orangeShell||b===d.canopy?.terrace)continue;
     if(b.kind==='canyon'||b.kind==='riverStone'||b.hydro)continue;  // v0.97 Sun Wheel intake pieces: drawn with the installation
     if(b===d.bank&&d.canopy?.hydro){  // v0.97: the bank keeps its collision; its drawn block leaves the turbine pit open
       const P=d.canopy.hydro.pit,x0=b.x-O-b.w/2,x1=b.x-O+b.w/2,z0=b.z-b.d/2,z1=b.z+b.d/2,y0=b.h-b.thickness,c=palette[b.kind]??white;
@@ -1049,9 +1054,54 @@ export function greyboxView(scene,d,player,waterSurface){
   const cellView=supplyView(supply,supply,gondolaCell,scene,player);
   // v0.47 Palm River guest area and Staff Only route.
   const SF=d.staff,skyBlue=0x8fd3f4,steelWhite=0xf4f7fa,wire=new T.MeshPhongMaterial({color:0xc9d3db,transparent:true,opacity:.42,side:T.DoubleSide});
+  // Behind the discharge housing, climb against the far rock. The
+  // high return comes through the north eave above both gondola wires.
+  {
+    const rack=group(g),drum=new T.CylinderGeometry(.245,.245,2.86,8);
+    const joints=[[-133.3,12.2,cz],[-149,22.4,cz],[-149,24,-14],
+      [-145.8,34.2,-4.5],[-138.5,34.2,2.9]];
+    for(let i=1;i<joints.length;i++){
+      const [x,y,z]=joints[i-1],[X,Y,Z]=joints[i],dx=X-x,dz=Z-z;
+      const flat=Math.hypot(dx,dz),len=Math.hypot(flat,Y-y),yaw=Math.atan2(dx,dz);
+      const slope=-Math.atan2(Y-y,flat),ux=dz/flat,uz=-dx/flat;
+      const bend=i>1;
+      const start=bend?1.54:0,end=i<joints.length-1?1.54:0;
+      if(bend){
+        box(rack,navy,x,y-.27,z,3.16,.5,3.16);
+        box(rack,hazard,x,y+.02,z,3.22,.13,3.22);
+        part(rack,new T.CylinderGeometry(1.44,1.44,.15,16),steel,x,y+.13,z);
+      }
+      const run=len-start-end;
+      for(const side of [-1,1]){
+        const t=(start+.5*run)/len;
+        for(const [col,h,w,r] of [[navy,-.2,.21,.58],[hazard,.14,.22,.12]]){
+          const rail=box(rack,col,x+t*dx+side*ux*1.48,y+t*(Y-y)+h,z+t*dz+side*uz*1.48,w,r,run+.12);
+          rail.rotation.set(slope,yaw,0,'YXZ');
+        }
+      }
+      const count=Math.max(1,Math.floor(run/.6));
+      for(let j=0;j<count;j++){
+        const t=(start+run*(j+.5)/count)/len;
+        part(rack,drum,j%4?steel:0x617e99,x+t*dx,y+t*(Y-y),z+t*dz).rotation.set(0,yaw,Math.PI/2,'YXZ');
+      }
+    }
+    // Braced piers face across each belt. The final overhang hangs
+    // from the roof so the stair and the cabin approach remain clear.
+    for(const [x,y,z,base,angle] of [[-141.15,17.3,cz,2,Math.PI/2],[-149,22.4,cz,2,0],
+        [-149,23.4,-21.2,12,0],[-149,24,-14,12,0],[-145.8,34.2,-4.5,12,.76]]){
+      const pier=group(rack,x,y,z);pier.rotation.y=angle;
+      box(pier,navy,0,(base-y-.58)/2,0,.34,y-base-.58,.36);
+      box(pier,steel,0,-.62,0,3.04,.25,.38);
+      for(const side of [-1,1])box(pier,skyBlue,side*.6,-1.24,0,.15,1.7,.19).rotation.z=-side*.78;
+      bake(pier).castShadow=false;
+    }
+    for(const side of [-1,1])box(rack,steel,-138.5+side*1.05,35.25,2.9-side*1.04,.13,2.5,.13);
+    bake(rack).castShadow=false;
+  }
   // Staff-area walls: green hedging (the dividing wall stays under the gondola's path).
-  for(const b of SF.walls){const lo=b.h>20?6:12;box(g,0x6f9f55,b.x-O,(b.h+lo)/2,b.z,b.w,b.h-lo,b.d);box(g,0x5c8a46,b.x-O,b.h-.15,b.z,b.w+.12,.3,b.d+.12)}
-  label(g,'STAFF ONLY',-122,15.4,-5.95,3.6,.8,'#1d3f8f');
+  gardenWall(g,SF,O);
+  for(const b of SF.walls.slice(2)){const lo=b.h>20?6:12;box(g,0x6f9f55,b.x-O,(b.h+lo)/2,b.z,b.w,b.h-lo,b.d);box(g,0x5c8a46,b.x-O,b.h-.15,b.z,b.w+.12,.3,b.d+.12)}
+  label(g,'STAFF ONLY',-119,15.4,SF.bankZ+.35,3.6,.8,'#1d3f8f');
   // Guest steps up from the trail: treads over a solid flight.
   {
     const st=SF.steps,x0=-114,x1=-108,n=10;
@@ -1074,7 +1124,7 @@ export function greyboxView(scene,d,player,waterSurface){
       const seg=box(g,0xf6dcae,(a.x+b.x)/2,12.03,(a.z+b.z)/2,len+.3,.06,6.2);seg.rotation.y=-Math.atan2(b.z-a.z,b.x-a.x);
       if(i%4===0){const edge=box(g,white,(a.x+b.x)/2,12.065,(a.z+b.z)/2,len*.8,.03,.14);edge.rotation.y=seg.rotation.y;edge.position.z+=0}
     }
-    label(g,'PALM SLIDE STAIRS →',-117,13.6,-5.75,4.4,.7,'#0b7a6e');
+    label(g,'← PALM SLIDE STAIRS',SF.returnX-.25,14,-10,4.4,.7,'#0b7a6e').rotation.y=-Math.PI/2;
   }
   // Stair tower (reference: open switchback flights, small landings, light-blue stringers and
   // guardrails, visible treads, white columns and cross-bracing), wire-fenced to the bottom gate.
@@ -1100,21 +1150,30 @@ export function greyboxView(scene,d,player,waterSurface){
         box(tower,skyBlue,x,b.h-.45,b.z,b.w+.06,.2,b.d+.06);
       }
     }
-    for(const [x,z] of [[-133.8,-3],[-128.8,-3],[-133.8,12.2],[-128.8,12.2],[-128.8,1.2],[-133.8,5.2]])rod(tower,steelWhite,x,17,z,.16,10);
+    for(const x of [-133.8,-128.8])rod(tower,steelWhite,x,(12+SF.turn.h)/2,-1.24,.16,SF.turn.h-12);
+    for(const [x,z] of [[-128.8,1.2],[-133.8,5.2]])rod(tower,steelWhite,x,17,z,.16,10);
     for(const [ya,yb] of [[12.5,17.2],[17.2,12.5]]){
-      const len=Math.hypot(11,yb-ya),br=box(tower,steelWhite,-128.7,(ya+yb)/2,6.7,.08,.08,len);br.rotation.x=-Math.atan2(yb-ya,11);
+      const len=Math.hypot(7.8,yb-ya),br=box(tower,steelWhite,-128.7,(ya+yb)/2,5.1,.08,.08,len);br.rotation.x=-Math.atan2(yb-ya,7.8);
     }
+    const h=SF.turn.h;
+    const edge=(x,z,X,Z)=>{
+      const len=Math.hypot(X-x,Z-z);
+      for(const dy of [.55,1.05])box(tower,skyBlue,(x+X)/2,h+dy,(z+Z)/2,.09,.09,len).rotation.y=Math.atan2(X-x,Z-z);
+      const n=Math.ceil(len/1.85);
+      for(let j=0;j<=n;j++)rod(tower,skyBlue,x+(X-x)*j/n,h+.54,z+(Z-z)*j/n,.05,1.08);
+    };
+    palmTower(g,SF,O,label);
+    edge(-133.9,1,-133.9,-1.3);edge(-133.9,-1.3,-128.7,-1.3);edge(-128.7,-1.3,-128.7,1);
     // Wire fencing up the sides: posts, top and bottom rails, see-through mesh panels.
+    const gateMesh=group(g,0,0,0);
     for(const b of SF.tower){
       const x=b.x-O,long=b.w>b.d,len=long?b.w:b.d,mid=(12+b.h)/2;
-      part(tower,new T.BoxGeometry(long?len:.04,b.h-12.3,long?.04:len),wire,x,mid+.15,b.z).castShadow=false;
+      part(gateMesh,new T.BoxGeometry(long?len:.04,b.h-12.3,long?.04:len),wire,x,mid+.15,b.z).castShadow=false;
       for(const y of [12.3,b.h-.05])box(tower,skyBlue,x,y,b.z,long?len:.1,.1,long?.1:len);
       for(let u=-len/2;u<=len/2+1e-6;u+=2)rod(tower,skyBlue,long?x+u:x,mid,long?b.z:b.z+u,.06,b.h-12);
     }
+    bake(tower).castShadow=false;
     const sign=label(g,'PALM SLIDE ↑',-128.15,19.2,6.9,3.2,.7,'#1f6b46');sign.rotation.y=Math.PI/2;
-    for(const z of [7,11.8])rod(tower,skyBlue,-128.9,25.5,z,.1,7);
-    const banner=label(g,'PALM SLIDE',-128.75,28.2,9.4,4.8,1.3,'#0b7a6e');banner.rotation.y=Math.PI/2;
-    const bannerBack=label(g,'PALM SLIDE',-129.05,28.2,9.4,4.8,1.3,'#0b7a6e');bannerBack.rotation.y=-Math.PI/2;
   }
   // The stair gate: wire-and-rail gate with a CLOSED sign; both go when the slide runs.
   const stairGate=group(live,0,0,0);
@@ -1164,10 +1223,10 @@ export function greyboxView(scene,d,player,waterSurface){
     box(g,navy,x,gy+5,z,G.w+.4,.3,.38);
     box(g,amber,x,gy+.02,z,G.w,.04,.3);
   }
-  for(const x of [ST.overlook.x-O-5.6,ST.overlook.x-O+5.6])rod(g,steel,x,16.5,ST.end+G.d/2+.4,.32,9);
+  for(const x of [ex-2.25,ex+2.25])rod(g,steel,x,16.5,ST.end+G.d/2+.4,.32,9);
   const grove=H.grove;
   for(let z=grove.z-grove.d/2+5;z<ST.end;z+=9){
-    for(const x of [ST.overlook.x-O-6,-134,-112]){
+    for(const x of [-146,-134,-112]){
       const h=3.2+Math.sin(z+x);
       rod(g,0x8a6a3e,x,grove.h+h/2,z,.24,h);
       ball(g,0x4f9d49,x,grove.h+h,z,2,1.25,2);
@@ -1296,6 +1355,38 @@ export function greyboxView(scene,d,player,waterSurface){
     bake(fit);
     tube(g,amber,arc(TR.r0+.12,TR.a0+.3,liftArc[0],70).filter(([x,z])=>!inLD(x,z)).map(([x,z])=>[x,21.2,z]),.07);
   }
+  // Timber garden screens on the exposed sections of the market back wall.
+  // Follow the two wall radii so the lower trim stays flush behind the seats.
+  const screen=group(g,0,20,0);
+  const leaves=new T.IcosahedronGeometry(1);
+  for(const [radius,start,end,n] of [[64,15.2,28.8,17],[71,29.9,31.8,3],[71,43.4,48.8,8],[71,60.4,65.8,8]]){
+    const step=(end-start)*Math.PI/180/n,w=radius*step;
+    for(let i=0;i<n;i++){
+      const a=start*Math.PI/180+(i+.5)*step,c=Math.cos(a),s=Math.sin(a);
+      const slat=(col,h,r,width,height,d)=>{
+        box(screen,col,c*r,h,8+s*r,width,height,d).rotation.y=Math.PI/2-a;
+      };
+      slat([0xa7582b,0xb36331,0xc5743b,0xad6031][i%4],3.9,radius-.056,w-.045,7.8,.078);
+      for(const h of [.28,1.04,6.66,7.61])slat(h<1?0x6c3727:0xf3ab55,h,radius-.13,w+.012,.18,.12);
+      if(i%4===0)slat(0x743921,3.91,radius-.16,.135,7.78,.12);
+      const sprig=(u,h,v,col,size)=>{
+        const m=part(screen,leaves,col,c*(radius-v)-s*u,h,8+s*(radius-v)+c*u);
+        m.rotation.y=Math.PI/2-a;m.scale.set(size,size*.78,size*.64);
+      };
+      const base=7.55+.32*Math.cos(i*2);
+      sprig(0,base,.23,0x23673a,.88);
+      sprig(.24,base+.25,.4,i%2?0x80bc34:0x47a541,.68);
+      if(i%3!==1){
+        const length=4+(i*7+n)%8;
+        for(let k=0;k<length;k++){
+          const u=(k%2?.105:-.105)+.13*Math.sin(.61*k);
+          sprig(u,base-k*.235,.39,k%3?0x50982b:0x9bcb36,.34-k*.017);
+        }
+        for(let j=0;j<3;j++)sprig(j*.21-.35,base-.15+.19*(j%2),.77,j===1?0xffb22e:0xff6040,.18);
+      }
+    }
+  }
+  bake(screen).castShadow=false;
   for(const site of CN.market||[])marketFront(g,site);
   // Bridge decks and rails, drawn along each strip's own slope.
   function stripView(b,deckColor,railColor){
@@ -1324,6 +1415,7 @@ export function greyboxView(scene,d,player,waterSurface){
   // v0.86 Canopy Court rebuild: one grounded landform keyed to the hub fall lip (y 20). Terrain mesh from the
   // same height grid the game collides with, lazy-river water, fenced side spillway and rock flume to the fall,
   // arched footbridges and low boardwalks on posts, entry deck, island pavilion, planting, choked culvert.
+  const dryReach=dryCanopy(live,CN,d.pools.wave.waterfall,d.wave.surface);
   const GM=CN.geom,LVv=GM.levels,gAt=GM.groundAt;
   const cv0=new T.Color(),cBed=new T.Color(0x8a7a55),cWet=new T.Color(0x6b6f4e),cGrass=new T.Color(0x4f8a33),cLush=new T.Color(0x356f2a),cCut=new T.Color(0x77756c),cPath=new T.Color(0xe0b648),cWalk=new T.Color(0xcdb88a);
   // v0.87: route lines (A/B/C and the plaza link) are drawn into the ground as paths; they are real floor (the landform).
@@ -1372,6 +1464,7 @@ export function greyboxView(scene,d,player,waterSurface){
       const a=id[j*nx+i],b=id[j*nx+i+1],c=id[(j+1)*nx+i],e=id[(j+1)*nx+i+1];idx.push(a,c,b,b,c,e);
     }
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3));geo.setIndex(idx);geo.computeVertexNormals();
+    dryReach.prepare(geo);
     const land=new T.Mesh(geo,new T.MeshPhongMaterial({vertexColors:true,shininess:6}));land.receiveShadow=true;live.add(land);  // live: bake(g) would overwrite the vertex colours
     // Shortcut landing: four fan treads at the catwalk mouth (v0.95), and one continuous pale plaza slab on the collision outline. The slab's sides reach down to 19.6 so
     // any lower ground beside it shows a paved edge, never a gap; elsewhere they are buried in the flush landform.
@@ -1456,9 +1549,6 @@ export function greyboxView(scene,d,player,waterSurface){
     const grp=group(live);const m=new T.Mesh(geo,new T.MeshPhongMaterial({color:0x3fc8e2,transparent:true,opacity:.8,shininess:90,depthWrite:false,side:T.DoubleSide}));m.castShadow=false;grp.add(m);
     const s2=new T.Mesh(geo,new T.MeshBasicMaterial({map:spillTex,transparent:true,opacity:.7,depthWrite:false,side:T.DoubleSide}));s2.castShadow=false;s2.position.y=.03;grp.add(s2);return grp;
   })();
-  // Pre-clear: only a few separated puddles in low spots of the exposed bed (no sheet, no current).
-  const puddles=group(live);
-  for(const q of CN.puddles){const m=part(puddles,new T.CircleGeometry(q.r,18),0x5fb7c8,q.x,gAt(q.x,q.z)+.04,q.z);m.rotation.x=-Math.PI/2;m.scale.set(1,.65,1);m.material=m.material.clone();m.material.transparent=true;m.material.opacity=.7}
   // Walkways: planks follow the real collision profile; posts to the ground wherever the deck is over the
   // channel; arched spans get curved stringers and timber rails with taller newel posts (Japanese footbridge feel).
   // Recessed dark joints beneath the tread faces. All details go into
@@ -1536,6 +1626,7 @@ export function greyboxView(scene,d,player,waterSurface){
         const u=i*1.5;
         if(u>=2.2&&u<=s.L-2.7)continue;
         const [x,y,z]=point(u+.25,side*(half-.25),0),floor=gAt(x,z);
+        if(y-floor>.5)dryReach.footing(x,z);
         if(y-floor>.5)pin(x,(floor+y-.3)/2,z,.15,y-.3-floor+.2,post);
       }
     }
@@ -1653,8 +1744,10 @@ export function greyboxView(scene,d,player,waterSurface){
     for(const [i,[x,z]] of pier.outline.entries()){
       if(i%3)continue;
       const fx=x+(81-x)*.05,fz=z+(-25-z)*.05,floor=gAt(fx,fz);
+      if(floor<pier.h-.35)dryReach.footing(fx,fz);
       if(floor<pier.h-.35)rod(dec,post,fx,(floor+pier.h-.3)/2,fz,.23,pier.h-.3-floor);
     }
+    dryReach.finish();
     for(const [x,z] of [[79,-26],[86,-21]]){
       // Pull the front pair clear of the bridge exit. Opposite corners carry the
       // tension, with a shallow inward bow along the free edges.
@@ -1781,7 +1874,8 @@ export function greyboxView(scene,d,player,waterSurface){
       [149,-91,5.5,4.5,5.5,3],[155,-93,5.3,4,4.1,3],[160,-96,3.7,3.6,3.4,3],
       [162,-92,3,3.4,2.1,2],[158,-88,4,3.3,1.7,2],[155,-84,2.7,2.4,1,1]
     ];
-    const rockTones=[0xb5977a,0xc3a382,0xae927a,0xd3b18a,0xa28b78];
+    canopyGarden(g,d,O,bluffs);
+    const rockTones=[0xbd8057,0xda9865,0xb97c5d,0xe6ab70,0xc6885e];
     for(const stacks of [bluffs,banks])stacks.forEach(([x,z,w,d,h,n],i)=>{
       const skyline=stacks===bluffs,seed=x*.73+z;
       const base=skyline?17:20.1,step=(h+21.4-base)/n;
@@ -2302,6 +2396,7 @@ export function greyboxView(scene,d,player,waterSurface){
   // walkable top at f0.h, so the direct route still steps over it. The basin wall keeps its old
   // silhouette; the tiers start above Joelbot's head, and the paving and planting are flush.
   let waveView=null,waterfallView=null;
+  hubGarden(g,d,O);
   const f0=d.fountain,FX=f0.x-O,FY=f0.h,FZ=f0.z,FR=f0.radius,sand=0xf3dca6,tile=0x008986,spray=0xbff3ff;
   const flat=(parent,geo,c,y)=>{const m=part(parent,geo,c,0,y,0);m.rotation.x=-Math.PI/2;return m};
   const fountainView={ripples:[],jets:[]};
@@ -2559,6 +2654,7 @@ export function greyboxView(scene,d,player,waterSurface){
     skin.setIndex(index);skin.setAttribute('position',xyz);skin.setAttribute('color',rgb);
     waterMat.color.setHex(0xffffff);waterMat.vertexColors=true;waterMat.opacity=.76;
     const surface=part(live,skin,waterMat);surface.castShadow=false;
+    const quietDeep=new T.Color(0x006577),quietShore=new T.Color(0x60e6df);
     const blueWater=new T.Color(0x099ac5),shallows=new T.Color(0x48dddb),foam=new T.Color(0xe1ffff);
     let wasActive;
     function surfaceTick(t){
@@ -2587,6 +2683,12 @@ export function greyboxView(scene,d,player,waterSurface){
           const fleck=.5+.5*Math.sin(2.4*v+t*3+u);
           const froth=Math.max(peak**7*strength*(.16+.79*fleck)*amp, wash*Math.max(0,1-Math.abs(wet-.3)*2)*.55);
           c.copy(shallows).lerp(blueWater,Math.min(1,amp*1.3)).lerp(foam,froth);
+          if(!on){
+            // Only light varies on the dormant pool. Keep its surface perfectly level.
+            const depth=Math.min(1,Math.max(0,(u-o.waterU)/(o.head-o.waterU)));
+            const glint=Math.sin(u*3.1+1.8*Math.cos(v*.94))*Math.cos(v*1.5+u*.94);
+            c.copy(quietShore).lerp(quietDeep,Math.sqrt(depth)).multiplyScalar(.96+.11*glint+.28*Math.max(0,glint)**5);
+          }
           rgb.setXYZ(k,c.r,c.g,c.b);
         }
       }
@@ -2601,7 +2703,8 @@ export function greyboxView(scene,d,player,waterSurface){
     const heading=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),o.angle);
     waveView=t=>{
       surfaceTick(t);
-      W.rings.forEach((r,i)=>{const a=W.ringAt(i,t);Q.setFromEuler(E.set(Math.PI/2,a.tilt,0)).premultiply(heading);M.compose(V.set(a.x,a.y,a.z),Q,S.set(1,1,1));rings.setMatrixAt(i,M)});
+      rings.visible=W.on();
+      if(rings.visible)W.rings.forEach((r,i)=>{const a=W.ringAt(i,t);Q.setFromEuler(E.set(Math.PI/2,a.tilt,0)).premultiply(heading);M.compose(V.set(a.x,a.y,a.z),Q,S.set(1,1,1));rings.setMatrixAt(i,M)});
       rings.instanceMatrix.needsUpdate=true;
       fallTick?.(t);
     };
@@ -2806,7 +2909,7 @@ export function greyboxView(scene,d,player,waterSurface){
     const x=v.x-O,y=v.y;
     if(v.n===1){
       box(g,navy,x+1.6,y+1.4,v.z,2.2,2.8,3.2);
-      label(g,'PUMP 1 · SPIN',x-.35,y+3.4,v.z-1.62,3.6,.7).rotation.y=Math.PI;
+      label(g,'PUMP 1 · SPIN',x-.35,y+3.4,v.z+1.62,3.6,.7);
     }else{
       // Pump 2 in Canopy Court: a housing on the island behind the wheel.
       box(g,navy,x,y+1.4,v.z-1.9,3.4,2.8,2.2);box(g,mint,x,y+2.9,v.z-1.9,3.6,.25,2.4);
@@ -2819,9 +2922,9 @@ export function greyboxView(scene,d,player,waterSurface){
   // Palm River pool on the deck (visual), palms by the slope.
   box(g,0x40c9e0,-74,12.04,-31,9,.06,8);
   for(const [x,z] of [[-79,-36],[-62,-19],[-68,-35]]){rod(g,0x8a6a3e,x,14,z,.25,4);ball(g,0x4f9d49,x,16.4,z,1.6,.8,1.6);}
-  // Pump 1's feed: over the hill and down the gap's west wall to a spout. Water pours while on.
+  // Keep only the hub-side spout and the working pour.
   const f=d.feed.spout;
-  tube(g,amber,[[d.valves[0].x-O+1.6,23,d.valves[0].z],[d.valves[0].x-O+1.6,25.6,d.valves[0].z],[-88,25.6,d.valves[0].z],[-82,25.6,-31.6],[-39,25.6,-31.6],[-36,9,-37],[-36,6,f.z],[f.x-.95,6,f.z],[f.x-.95,f.y,f.z],[f.x,f.y,f.z],[f.x+.8,f.y,f.z]],.45);
+  tube(g,amber,[[-36,6,f.z],[f.x-.95,6,f.z],[f.x-.95,f.y,f.z],[f.x,f.y,f.z],[f.x+.8,f.y,f.z]],.45);
   const pour=part(live,new T.BoxGeometry(1.6,1,.5),new T.MeshPhongMaterial({color:0x8fe3f0,transparent:true,opacity:.8}),f.x+1.1,0,f.z);
   pour.castShadow=false;
   // Turbine on the east gap wall, shafted up to the Filter Works shutter.
@@ -2910,6 +3013,7 @@ export function greyboxView(scene,d,player,waterSurface){
     }
     return t=>{for(let i=0;i<jets.length;i++){const k=.85+.15*Math.sin(t*9+i*.7);jets[i].scale.set(1,k,1)}};
   })();
+  const testLeads=d.palm.leads.map(course=>flume(chuteRoot,course));
   // Inactive flume-end stubs: the same mesh, dry (ready() is false), never animated.
   for(const stub of d.stubs)flume(group(g,-O,0,0),stub);
   for(const i of [30,55,103,132,155]){
@@ -2917,11 +3021,16 @@ export function greyboxView(scene,d,player,waterSurface){
     rod(g,navy,p.x-O,(p.y-.39)/2,p.z,.24,p.y-.39);
   }
   const cage=group(live,0,0,0),pad=d.palm.pad;
-  for(let j=-2;j<=2;j++)box(cage,navy,pad.x-O+j,pad.h+1.75,pad.z-pad.d/2-.2,.2,3.5,.2);
-  box(cage,navy,pad.x-O,pad.h+3.5,pad.z-pad.d/2-.2,4.6,.3,.3);
+  // One lintel carries the three bay signs, including the live/dry indicator.
+  box(g,navy,d.palm.gate.x-O,pad.h+2.42,9.11,12.06,.15,.12);
+  for(const dx of [-5.94,-2,2,5.94])box(g,skyBlue,d.palm.gate.x-O+dx,pad.h+1.24,9.11,.1,2.48,.1);
+  for(let j=-6;j<=6;j++)box(cage,navy,d.palm.gate.x-O+j,pad.h+1.75,pad.z-pad.d/2-.2,.2,3.5,.2);
+  box(cage,navy,d.palm.gate.x-O,pad.h+3.5,pad.z-pad.d/2-.2,12.2,.3,.3);
   const slideDry=label(live,'SLIDE DRY · PUMP 1',pad.x-O,pad.h+2.4,pad.z-pad.d/2-.5,4.4,.8,'#7a2418');
-  const slideOn=label(live,'PALM SLIDE ↓',pad.x-O,pad.h+2.4,pad.z-pad.d/2-.5,4.4,.8,'#1f6b46');
+  const slideOn=label(live,'PALM SLIDE ↓',pad.x-O,pad.h+2.4,pad.z-pad.d/2-.5,3.75,.8,'#1f6b46');
   slideDry.rotation.y=slideOn.rotation.y=Math.PI;
+  for(const {tray} of d.palm.leads)
+    label(g,'TEST DROP',tray.x-O,tray.h+2.4,tray.z-2,3.15,.64,'#983813').rotation.y=Math.PI;
   // Flume corridor (no ride yet): lit tunnel portal, underpass beyond Palm River's mouth,
   // and the alongside run in the entry channel.
   const t=d.flume.tunnel;
@@ -3062,7 +3171,7 @@ export function greyboxView(scene,d,player,waterSurface){
     liftBeacon.material=paint(works.online?mint:tomato);
     const running=d.pumps>=1,opened=!!d.works.shutter.broken;
     splashdown(s,camera);
-    animateOrange(s.time);animateOrangeB(s.time);animateOrangeKit(s.time);animateSlide(s.time);slideOn.visible=running;cage.visible=slideDry.visible=!running;
+    animateOrange(s.time);animateOrangeB(s.time);animateOrangeKit(s.time);animateSlide(s.time);for(const animate of testLeads)animate(s.time);slideOn.visible=running;cage.visible=slideDry.visible=!running;
     shutter.visible=dry.visible=!opened;open.visible=opened;
     turbine.rotation.x=-d.turbine.spin;
     hydro(s.time);
@@ -3081,10 +3190,10 @@ export function greyboxView(scene,d,player,waterSurface){
     liftOn.visible=d.connected;liftDead.visible=!d.connected;
     supply.visible=true;supplies(1);cellView(1);
     liftPad.position.y=CN.lift.h;hubOn.visible=!!d.works.online;hubOff.visible=!d.works.online;
-    // v0.86: the sheet is a wet sheen on the dry bed until the clear, then rises with the fill; the spill,
+    // The dry bed gives way to the rising water only when the fill starts. The spill,
     // the pipe's gush and the drifting rings follow the restored flow.
     archSpring(s.time);
-    riverWater.position.y=CN.river.surface;riverWater.visible=CN.fill>0;puddles.visible=CN.fill<.15;riverMat.opacity=.3+.36*CN.fill;riverGlint.opacity=.15+.35*CN.fill;
+    riverWater.position.y=CN.river.surface;riverWater.visible=CN.fill>0;dryReach.update();riverMat.opacity=.3+.36*CN.fill;riverGlint.opacity=.15+.35*CN.fill;
     {const t=s?.time||0,full=CN.fill>=1,G=CN.geom,Lp=G.loop;
      flowTex.offset.set(-t*.012,t*.02);spillTex.offset.y=-t*.9;gushTex.offset.y=-t*1.6;
      spillWater.visible=full;gush.visible=CN.open&&CV.jam>=.5;foam.visible=gush.visible;foam.scale.set(3.4+.4*Math.sin(t*6),.5,2.6+.3*Math.sin(t*5));foam.position.y=CN.river.surface+.05;
@@ -3358,6 +3467,59 @@ function controlCabin(g,live){
   for(const [x,z,w,d] of [[72.92,-.92,.095,7.96],[68.72,3.02,8.5,.095]]){
     box(frame,amber,x,20.018,z,w,.025,d);
   }
+  // Flush upper service bays, seen in sequence through the guard doorway
+  // and on the turn into Control. +Z in each bay faces the walkway.
+  function serviceBay(x,z,yaw,width,title){
+    const c=Math.cos(yaw),s=Math.sin(yaw),end=width/2;
+    const plate=(col,u,h,w,t,depth=.04,v=.03)=>{
+      const m=box(frame,col,x+c*u+s*v,20+h,z-s*u+c*v,w,t,depth);
+      m.rotation.y=yaw;
+    };
+    for(let u=-end+.85;u<end;u+=.85)plate(0x37566e,u,5.31,.036,10.6);
+    plate(ink,0,.21,width,.4,.09);
+    plate(0x07acb3,0,1.24,width,.66,.04,.07);
+    plate(0xffeaca,0,1.86,width,.49,.04,.07);
+    for(const u of [-end+.27,end-.27]){
+      plate(ink,u,5.43,.44,10.86,.12,.09);
+      plate(steel,u,5.43,.23,10.86,.06,.17);
+      for(const h of [.5,6.24,9.5]){
+        plate(blue,u,h,.51,.65,.08,.22);
+        for(const dy of [-.18,.18])plate(edge,u,h+dy,.09,.09,.05,.29);
+      }
+      plate(amber,u,.17,.54,.31,.1,.25);
+    }
+    if(title){
+      // Paired cable trays descend to a shallow louvred junction cabinet.
+      const feed=-end*.52;
+      for(const [i,col] of [0xf98018,amber].entries()){
+        const u=feed+i*.23,h=7.05-i*.23;
+        plate(col,(end+u)/2,h,end-u,.115,.1,.23);
+        plate(col,u,(h+4.3)/2,.115,h-4.3,.1,.23);
+      }
+      plate(ink,end-.28,6.935,.55,.86,.18,.26);
+      plate(steel,end-.28,6.935,.35,.64,.06,.39);
+      for(let u=feed+.81;u<end-.6;u+=2.1){
+        plate(ink,u,6.935,.27,.71,.1,.13);
+        plate(steel,u,6.935,.13,.62,.07,.32);
+      }
+      for(const h of [5.05,6.27])plate(steel,feed+.115,h,.56,.13,.07,.32);
+      plate(ink,feed,3.47,1.97,2.24,.14,.15);
+      plate(steel,feed,3.47,1.76,2.06,.08,.26);
+      for(let k=0;k<5;k++)plate(blue,feed,3.1+.18*k,1.34,.094,.045,.32);
+      plate(amber,feed,4.18,1.36,.14,.05,.32);
+      const u=end*.35;
+      plate(ink,u,3.72,3.68,1.21,.1,.13);
+      const tag=label(g,title,x+c*u+s*.2,23.72,z-s*u+c*.2,3.48,.98,'#193d58');
+      tag.rotation.y=yaw;tag.material.side=T.FrontSide;
+      // Caged amber fitting, colour only.
+      plate(ink,u,5.35,1.42,.81,.12,.12);
+      plate(0xffda87,u,5.35,1.19,.55,.1,.22);
+      for(const du of [-.4,0,.4])plate(blue,u+du,5.35,.052,.64,.05,.29);
+    }
+  }
+  serviceBay(55,-14.25,Math.PI/2,15.5,'AUX  02');
+  serviceBay(69,-6.5,Math.PI,9,'PANEL  C1');
+  serviceBay(57,-6.5,Math.PI,4);
   // Bake after all the pane runs have contributed their steelwork.
   return {pane,glass,finish(){bake(frame).castShadow=false}};
 }
@@ -3968,7 +4130,13 @@ function marketFront(parent,site){
       for(let i=-8;i<=8;i++){
         const c=i%2?cream:trim,x=i*w/17;
         beam(c,x,4.98,v,w/17+.004,.14,2.4).rotation.x=.32;
-        beam(c,x,4.46,2.18,w/17,.43,.17);
+        // Scalloped canvas hem with a darker stitched edge.
+        const shade=i%2?0xe1b982:swim?0xb73425:0x097771;
+        beam(c,x,4.5,2.18,w/17,.34,.17);
+        for(const [z,col,r] of [[2.25,shade,.495],[2.27,c,.457]]){
+          const hem=part(g,new T.CircleGeometry(r,10,Math.PI,Math.PI),col,x,4.39,z);
+          hem.scale.set(w/17,.39,1);
+        }
       }
       beam(bark,0,5.4,.02,14.34,.24,.34);
     }else if(type==='counter'){
@@ -4029,7 +4197,22 @@ function marketFront(parent,site){
       }
     }
     beam(bark,0,6.49,1.15,11.83,1.95,.3);
-    label(g,swim?'SWIM SHOP':'TERRACE TREATS',0,6.49,1.32,10.78,1.61,'#104958','#fff3c3');
+    const sign=label(g,swim?'SWIM SHOP':'TERRACE TREATS',0,6.49,1.32,9.15,1.6,swim?'#105474':'#09594e','#fff3c3');
+    const ctx=sign.material.map.image.getContext('2d');
+    ctx.strokeStyle='#ffce72';ctx.lineWidth=3;ctx.strokeRect(4,4,504,104);
+    for(const y of [5.62,7.36])beam(honey,0,y,1.32,11.86,.12,.14);
+    for(const side of [-1,1]){
+      const x=side*5.19;
+      part(g,new T.CircleGeometry(.68,16),honey,x,6.49,1.38);
+      part(g,new T.CircleGeometry(.59,16),ink,x,6.49,1.395);
+      if(swim){
+        for(let j=0;j<8;j++)part(g,new T.RingGeometry(.24,.448,5,1,j*Math.PI/4,Math.PI/4),j%2?red:cream,x,6.49,1.42);
+      }else{
+        const cone=new T.ConeGeometry(.21,.53,7);
+        part(g,cone,lemon,x,6.29,1.44).rotation.z=Math.PI;
+        for(let j=0;j<3;j++)part(g,new T.CircleGeometry(.185,10),[red,cream,0xff9f9a][j],x+(j-1)*.16,6.59+(j%2)*.18,1.46+j*.01);
+      }
+    }
     for(const x of [-5.65,5.65]){
       beam(bark,x,4.03,.59,.12,1.25,.12);
       beam(lemon,x,3.38,.59,.56,.87,.55);

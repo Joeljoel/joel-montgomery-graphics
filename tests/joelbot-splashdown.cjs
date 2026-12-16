@@ -76,7 +76,11 @@ assert(w.contains(O+PO.rim-.1,PO.cz)&&!w.contains(O+PO.rim+.2,PO.cz)&&g.plaza.co
   // At 135° the timber doors now close the opening. Keep checking both intact flanks.
   const mouthX=O-50/Math.SQRT2,mouthZ=8+50/Math.SQRT2;
   assert(!g.berm.contains(mouthX,mouthZ)&&g.canyon.path.contains(mouthX,mouthZ),'Canyon ramp replaces the berm inside the gateway');
-  for(const a of [100,120,127,145,205,215,32,60])assert( /* v0.72: 20° is the Filter Works mouth; v0.80: 340° and 355° are the wave-pool recess */g.berm.contains(O+50*Math.cos(a*Math.PI/180),8+50*Math.sin(a*Math.PI/180)),'ring intact '+a);
+  // 205 degrees runs into Swim Supplies since the shop alignment pass.
+  // Check the real floor and backstop on that radius as well as both flanks.
+  const shopRay=r=>[O+r*Math.cos(205*Math.PI/180),8+r*Math.sin(205*Math.PI/180)];
+  for(const [r,h] of [[50,8],[51.1,17]])assert(g.platforms.some(b=>b.kind==='swimSupplies'&&b.h===h&&b.contains(...shopRay(r))),'shop closes west rim at '+r);
+  for(const a of [100,120,127,145,197,215,32,60])assert( /* v0.72: 20° is the Filter Works mouth; v0.80: 340° and 355° are the wave-pool recess */g.berm.contains(O+50*Math.cos(a*Math.PI/180),8+50*Math.sin(a*Math.PI/180)),'ring intact '+a);
   for(const a of [340,355]){
     const t=a*Math.PI/180;
     assert(!g.berm.contains(O+50*Math.cos(t),8+50*Math.sin(t)));
@@ -98,9 +102,22 @@ assert(w.contains(O+PO.rim-.1,PO.cz)&&!w.contains(O+PO.rim+.2,PO.cz)&&g.plaza.co
   }
   assert(!g.platforms.some(b=>b.kind==='slidepad'&&Math.abs(b.x-O-x)<10),'no ride pad at the bay');
 }
+// The two temporary launches share only the renderer and controller.
+assert.equal(g.palm.leads.length,2);
+for(const lane of g.palm.leads){
+  g.parkSave.mark('overlook');reset('greybox');
+  at(lane.tray.x-O,lane.tray.h,6);
+  press('KeyS');until(()=>g.sliding);keys.clear();assert.equal(g.sliding.course,lane);
+  until(()=>!g.sliding);
+  assert(airborne&&flight==='ordinary'&&!skim&&!g.transit&&p.z>30);
+  const before=resetId;
+  until(()=>resetId!==before,600);ticks(30);
+  assert(g.aboard(p,g.hillside.station.overlook)&&g.pumps===1&&!airborne);
+}
+log.push('both short leads drop to void, reset to powered dismount');
 function ridePalm(input){
   g.parkSave.mark('overlook');reset('greybox');
-  at(g.palm.pad.x-O,22,g.palm.pad.z-5);press('KeyS');until(()=>g.sliding);keys.clear();
+  at(g.palm.pad.x-O,g.palm.pad.h,g.palm.pad.z-5);press('KeyS');until(()=>g.sliding);keys.clear();
   if(input)press(input);
   let left=false,right=false;
   while(g.sliding){

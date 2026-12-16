@@ -105,7 +105,7 @@ function tryChain(x,y,z,reverse,kind,wait){
 }
 function tryChain0(x,y,z,reverse,kind,wait){
  g.parkSave.mark(reverse?'overlook':'terrace');reset('greybox');if(z===-45.1)H.lift.h=H.lift.goal=H.lift.high;at(x,y,z);
- const targetX=reverse?Math.max(-124,Math.min(-100,x)):Math.max(S.overlook.x-O-6,Math.min(S.overlook.x-O+6,x)),targetZ=reverse?S.start-C.d/2:edge;
+ const targetX=reverse?Math.max(-124,Math.min(-100,x)):Math.max(S.overlook.x-O-S.overlook.w/2,Math.min(S.overlook.x-O+S.overlook.w/2,x)),targetZ=reverse?S.start-C.d/2:edge;
  const dir=Math.atan2(x-targetX,z-targetZ);
  angle=targetAngle=dir;
  press('KeyW');keys.add('ShiftLeft');sprinting=true;
@@ -155,7 +155,7 @@ for(const wait of [0,25,60,90,135]){
  longest=Math.max(longest,tryChain(-120.14,22,lip+.14,false,2,wait));
  tryChain(S.endX-O+2.64,22,edge-C.d-.14,true,2,wait);
 }
-for(const [x,y,z] of [[S.endX-O+2.64,22,edge-C.d-.14],[S.overlook.x-O+5.9,22,edge+.1],[g.palm.pad.x-O+1.99,g.palm.gate.h,g.palm.pad.z-1.49]])
+for(const [x,y,z] of [[S.endX-O+2.64,22,edge-C.d-.14],[S.overlook.x-O+S.overlook.w/2-.1,22,edge+.1],[g.palm.pad.x-O+1.99,g.palm.gate.h,g.palm.pad.z-1.49]])
  tryChain(x,y,z,true,2,45);
 console.log('Known synthetic bypasses (seeded combo/mega, not gating):',synthetic.length,JSON.stringify(synthetic));
 console.log('Known 4-unit margin shortfalls (not gating):',margins.length,JSON.stringify(margins));

@@ -193,7 +193,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.142.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.149.0-dev';
 import {landView} from './world.js?v=0.134.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
@@ -274,7 +274,7 @@ export function createView(game){
     const diving=s.flight==='submerged'?smooth((level-player.y-.55)/1.52):0;
     diveBlend+=(diving-diveBlend)*(1-Math.exp(-13*s.elapsed));
     const pitch=s.pitch+(Math.min(.055,s.pitch)-s.pitch)*diveBlend;
-    const riding=game.demo?.sliding?.orange?game.demo.orange.current():game.demo?.sliding?game.demo.slide:game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
+    const riding=game.demo?.sliding?.orange?game.demo.orange.current():game.demo?.sliding?(game.demo.sliding.course??game.demo.slide):game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
     if(riding!==rideCamera){
       // Capture the live orbit, including the player's chosen zoom and yaw.
       fromEye.copy(camera.position).sub(lastRider).applyQuaternion(camera.quaternion.clone().invert());
@@ -472,20 +472,21 @@ export function createView(game){
       const t=smooth(s.fitAmount),portrait=matchMedia('(orientation:portrait), (max-width:520px)').matches;
       // Ease around the live avatar. Hold the feet on the floor and shift
       // the projection so the character stays clear of the dialog.
-      const a=1.32,range=portrait?Math.max(2.36,1.7/(1-300/Math.max(420,innerHeight))):2.15;
-      const yaw=1.63-model.rotation.y;
+      const shop=game.demo.shop,rotation=shop.angle-Math.PI/2;
+      const a=1.32+rotation,range=portrait?Math.max(2.36,1.7/(1-300/Math.max(420,innerHeight))):2.15;
+      const yaw=1.63+rotation-model.rotation.y;
       model.rotation.y+=t*Math.atan2(Math.sin(yaw),Math.cos(yaw));
       const dx=camera.position.x-player.x,dz=camera.position.z-player.z;
       const start=Math.atan2(dx,dz),turn=Math.atan2(Math.sin(a-start),Math.cos(a-start));
       const orbit=start+t*turn;
       // During a reverse approach, pass close to the player before
       // swinging away from the curtain. Stay inside the display racks.
-      const shop=game.demo.shop;
-      const rear=player.x-game.demo.origin-shop.back-1.22;
-      const side=shop.w/2-1.26-Math.sign(Math.cos(orbit))*(player.z-shop.z);
+      const localOrbit=orbit-rotation,x=player.x-game.demo.origin;
+      const rear=shop.v(x,player.z)+shop.depth-1.22;
+      const side=shop.w/2-1.26+Math.sign(Math.cos(localOrbit))*shop.u(x,player.z);
       const r=Math.min(Math.hypot(dx,dz)*(1-t)+range*t,
-        Math.max(.2,rear)/Math.max(.001,-Math.sin(orbit)),
-        Math.max(.2,side)/Math.max(.001,Math.abs(Math.cos(orbit))));
+        Math.max(.2,rear)/Math.max(.001,-Math.sin(localOrbit)),
+        Math.max(.2,side)/Math.max(.001,Math.abs(Math.cos(localOrbit))));
       camera.position.set(player.x+Math.sin(orbit)*r,camera.position.y*(1-t)+(player.y+.94)*t,player.z+Math.cos(orbit)*r);
       const from=camera.quaternion.clone();
       camera.lookAt(player.x,player.y+.74,player.z);

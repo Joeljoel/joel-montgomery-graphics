@@ -30,7 +30,7 @@ assert.match(g.objective(p)[0],/Pump 1 is west at Palm River/);
 // v0.58: pump 2 lives in Canopy Court (the plaza test valve is gone); it still refuses before pump 1.
 at(g.valves[1].x-O,g.valves[1].y,g.valves[1].z+1.4);tap('KeyE');ticks(2);assert(g.pumps===0&&g.reject>0);assert.match(g.objective(p)[0],/Pump 1 at Palm River first/);
 at(42,8,25);press('KeyD');ticks(240);keys.clear();ticks(5);assert(p.x-O<46.4&&!g.works.shutter.broken,'dry shutter '+JSON.stringify(p)); // v0.72 south-corridor mouth
-at(g.palm.pad.x-O,22,g.palm.pad.z-6);press('KeyS');ticks(240);keys.clear();ticks(5);assert(p.z<g.palm.pad.z-1.5&&!g.sliding&&g.palm.gate.broken!==true,'dry gate '+JSON.stringify(p));
+at(g.palm.pad.x-O,g.palm.pad.h,g.palm.pad.z-6);press('KeyS');ticks(240);keys.clear();ticks(5);assert(p.z<g.palm.pad.z-1.5&&!g.sliding&&g.palm.gate.broken!==true,'dry gate '+JSON.stringify(p));
 log.push('wrong order: test pump 2 refused, Filter Works shut, dry slide caged');
 // True launch route by keys: plaza → west mouth → under the flume → up the slope → Palm River.
 at(-26,8,1);let under=null;
@@ -39,7 +39,7 @@ assert(under&&under.y===8&&under.tube[1]-g.flume.radius-(under.y+1.12)>3,'underp
 walk('z',-24);assert(p.y===12&&g.aboard(p,g.palm.deck),'deck '+JSON.stringify(p));
 ticks(5);assert.equal(g.parkSave.stop,'palm');assert.match(g.objective(p)[0],/Follow the trail/);
 walk('x',O-64);walk('z',-30.6);tap('KeyF');ticks(100);assert.equal(g.pumps,0);
-at(g.valves[0].x-O,22,g.valves[0].z-1);tap('KeyF');ticks(100);assert.equal(g.pumps,0);
+at(g.valves[0].x-O,g.valves[0].y,g.valves[0].z-1);tap('KeyF');ticks(100);assert.equal(g.pumps,0);
 g.connected=true;g.restoreCable();assert(!g.pump(1));g.cell.installed=true;ticks(10);
 tap('KeyF');until(()=>g.pumps===1,120);assert.equal(g.pumps,1);
 // The pump feeds the gap, but the turbine waits for stage-one water.
@@ -55,7 +55,7 @@ let rode=0,peak=0;const startedAt=g.sliding.s;
 until(()=>{if(g.sliding){rode++;peak=Math.max(peak,p.y);assert(!demo.ride&&demo.transit.arrived&&Math.hypot(cx-p.x,cz-p.z)<.01,'camera follows rider')}return !g.sliding&&flight==='float'},2000);
 assert(rode>500&&g.waterAt(p)===g.runout&&flight==='float','runout '+JSON.stringify([p,flight,rode]));
 log.push('slide: '+(rode/120).toFixed(1)+' s ride into the runout pool');
-until(()=>g.turbineOn);assert.match(g.objective(p)[0],/Turbine spinning|Hop out/);
+until(()=>g.turbineOn);assert.match(g.objective(p)[0],/Turbine spinning|Hop out|Wade up the shallows/);
 // Hop out north onto the plaza.
 angle=targetAngle=0;press('KeyW');until(()=>{if((flight==='float'||g.waterAt(p)===g.runout)&&!airborne)tap('Space');return p.y===8&&!airborne&&flight!=='float'},900);keys.clear();ticks(30);
 assert(g.parkSave.stop==='hub'&&!g.waterAt(p)&&g.inPlaza(p),'hop out '+JSON.stringify(p));log.push('runout: hop out onto the plaza saves the hub');

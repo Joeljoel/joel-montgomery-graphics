@@ -144,21 +144,34 @@ function createGreybox(){
   const angles=rim.map(([x,z])=>Math.atan2(z-CZ,x));
   const inRecess=(x,z)=>x>38&&inPoly(annex,x,z);
   // A shallow storefront cut into the west berm, just north of Palm River.
-  const shop={front:-42.6,back:-49,z:-11,w:10};
-  shop.near=p=>Math.abs(p.z-shop.z)<1.65&&p.x-origin< -45.15&&p.x-origin> -49&&Math.abs(p.y-PLAZA)<.12;
-  const store=(x,z,w,d,h,base=0)=>{
-    const b=bed(x,z,w,d,h,'swimSupplies',h-base);
+  // Align the booth and both counters on one radius. u runs across the
+  // shop, v points out through its doorway. Positions here are hub-local.
+  const shopArc=24.6*Math.PI/180,sc=Math.cos(shopArc),ss=Math.sin(shopArc);
+  const shop={x:-45*sc,z:CZ-45*ss,angle:Math.PI/2-shopArc,w:10,depth:6.4};
+  shop.point=(u,v)=>[shop.x+ss*u+sc*v,shop.z-sc*u+ss*v];
+  shop.u=(x,z)=>ss*(x-shop.x)-sc*(z-shop.z);
+  shop.v=(x,z)=>sc*(x-shop.x)+ss*(z-shop.z);
+  shop.inside=(p,w,limit)=>Math.abs(shop.u(p.x-origin,p.z))<w&&
+    shop.v(p.x-origin,p.z)<limit&&shop.v(p.x-origin,p.z)>-shop.depth;
+  shop.near=p=>shop.inside(p,1.65,-2.55)&&Math.abs(p.y-PLAZA)<.12;
+  const [matX,matZ]=shop.point(0,-4);
+  shop.target={x:origin+matX,z:matZ};
+  const store=(u,v,w,d,h,base=0)=>{
+    const [x,z]=shop.point(u,v);
+    const b=shaped(x,z,ss*w+sc*d,sc*w+ss*d,h,'swimSupplies',(X,Z)=>
+      Math.abs(shop.u(X,Z)-u)<=w/2&&Math.abs(shop.v(X,Z)-v)<=d/2,h-base);
+    b.camera=true;
     if(base){b.base=base;b.riverPart=true}
   };
-  store(-45,-11,8,10,PLAZA);
-  store(-48.7,-11,.6,10,17);
-  store(-48.14,-11,.52,4.18,12); // curtain and changing-room surround
+  store(0,-2.4,10,8,PLAZA);
+  store(0,-6.1,10,.6,17);
+  store(0,-5.54,4.18,.52,12);
   for(const side of [-1,1]){
-    store(-45.9,-11+side*4.24,3.8,.55,11); // towel rack
-    store(-45.8,-11+side*4.75,6.4,.5,17);
-    store(-42.85,-11+side*3.56,.5,2.88,13);
+    store(side*4.24,-3.3,.55,3.8,11);
+    store(side*4.75,-3.2,.5,6.4,17);
+    store(side*3.56,-.25,2.88,.5,13);
   }
-  store(-45.8,-11,6.4,10,17,13);
+  store(0,-3.2,10,6.4,17,13);
   // Counter fronts follow the rim. The flume post over Souvenirs lands on
   // its roof via the normal ground query. The outer guest walk is at r=43.
   shop.neighbours=[38.35,51.65].map((deg,i)=>{
@@ -171,12 +184,12 @@ function createGreybox(){
     b.camera=true;
     return {x,z,w,height,angle:Math.PI/2-a};
   });
-  shop.shoulders=[[-47,-5.25,2.16,1.45],[-40.93,-15.98,1.66,1.37],[-33.3,-25.37,1.13,1.13],[-24.88,-32.26,1.57,1.6]];
+  shop.shoulders=[[-47,-5.25,2.16,1.45],[-39.7,-16.2,1.45,1.26],[-33.3,-25.37,1.13,1.13],[-24.88,-32.26,1.57,1.6]];
   for(const [x,z,w,d] of shop.shoulders){
     const b=shaped(x,z,2*w,2*d,PLAZA+12,'swimSupplies',(X,Z)=>((X-x)/w)**2+((Z-z)/d)**2<1);
     b.camera=true;
   }
-  const openings={boutique:(x,z)=>x< -39&&z> -16&&z< -6,south:(x,z)=>Math.abs(x)<7&&z>40,west:(x,z)=>x< -40&&Math.abs(z-1)<4,
+  const openings={boutique:(x,z)=>shop.v(x,z)<1.65&&Math.abs(shop.u(x,z))<4.96,south:(x,z)=>Math.abs(x)<7&&z>40,west:(x,z)=>x< -40&&Math.abs(z-1)<4,
     east:(x,z)=>x>40&&z>20&&z<30,
     wave:(x,z)=>x>0&&Math.atan2(z-CZ,x)>=angles[0]&&Math.atan2(z-CZ,x)<=angles.at(-1)};
   let bermYields=null;  // v0.95: set once the Canopy fan stairs exist; the plateau floor takes over there
@@ -395,18 +408,18 @@ function createGreybox(){
   // Palm River route (topology from the redrawn hub map, not its scale): west under the
   // flume, north up a slope, onto the Palm River deck. A hill holds the flume tunnel.
   // The southern dock is beyond a full chained sprint/hover from either
-  // parked car. Keep the checkpoint, gate and slide attached to the dock.
-  const dockZ=0,dockX=-140;
+  // parked car. The save still lands on the dismount, below the launches.
+  const dockZ=0,dockX=-140,launchY=28.66;
   const palm={
     path:bed(-56,1,18,8,PLAZA,'path'),
     ramp:bed(-69,-6,8,22,12,'path'),
     deck:bed(-70,-27,20,20,12,'palm'),
     hill:bed(-54.5,-26,11,36,24,'hill'),
-    pad:bed(dockX+4,dockZ+11,3.8,3,22,'slidepad',1)
+    pad:bed(dockX+4,dockZ+11,3.8,3,launchY,'slidepad',.4)
   };
   palm.ramp.topAt=(x,z)=>PLAZA+4*clamp((-3-z)/12);
   // While the slide is dry a frame covers its start pad.
-  palm.gate=bed(dockX+4,dockZ+11,4,3,25.5,'gate',3.5);
+  palm.gate=bed(dockX,dockZ+11,12,3,launchY+3.5,'gate',3.5);
   // The old lower deck remains safe for older checkpoints. The pump is upstairs.
   // Bounds stay ordered west to east. Flow runs from the high-X intake toward the west.
   const west=-130,intake=-100,flatStart=intake-6.5,lip=west+4,span=intake-west,mid=(west+intake)/2;
@@ -455,17 +468,15 @@ function createGreybox(){
   // The lift rises from the far bank's south edge to the terrace once the cable is plugged in.
   const lift=bed(-112,-47,4,4,12,'lift',1);Object.assign(lift,{low:12,high:22,goal:12,dwell:0,idle:0,armed:true});
   hillside.lift=lift;
-  // v0.47 Palm River guest area and Staff Only route (Joel's revision of the v0.46 layout).
-  // The meadow is split by a wall in line with the staff gate (z -6.2): south is the guest area
-  // (steps up from the trail, a wide winding path, the slide stairs), north is staff only (the
-  // raft-cable reel by the chute). Approach side: trail, slope foot, gully, nook, Palm deck and
-  // the guest meadow. Every edge where a jump chain (5.04 up, ~35 across) from there could reach
-  // staff ground is a no-climb wall above the chain; 18 also passes under the gondola (cabin ~21.5).
-  const staff={open:false};
-  // Blue: the staff gate across the slope's throat, the same height as the dividing wall it lines up with.
+  // Guest meadow now extends to the bank. The L returns to the closed
+  // staff gate, leaving the reel and its entire approach on the dry side.
+  const staff={open:false,returnX:-111,bankZ:-13.6};
+  const guestWing=(x,z)=>x<staff.returnX&&z>staff.bankZ;
   staff.gate=bed(-103,-6.2,16,.4,18,'staffGate');
   staff.walls=[
-    bed(-130.7,-6.2,39.4,.4,18,'fence'),    // dividing wall: guest meadow | staff meadow, in line with the gate
+    bed((staff.returnX-130.4)/2,staff.bankZ,staff.returnX+130.4,.4,19,'fence'),
+    bed(staff.returnX,(staff.bankZ-6.2)/2,.4,-6-staff.bankZ,19,'fence'),
+    bed(-130.2,(staff.bankZ-21.2)/2,.4,21.6+staff.bankZ,18,'fence'),
     bed(-150.2,-13.7,.4,15.4,18,'fence'),   // staff meadow's open west edge
     bed(-140.2,-21.2,20.4,.4,18,'fence'),   // and its open north edge to the near bank
     bed(-130.2,-24,.4,6,18,'fence'),        // near bank's west end, to the outlet grate
@@ -495,9 +506,17 @@ function createGreybox(){
       flight(W,1,6.5,18.67,15.33),
       bed(-131.3,-.3,5.4,2.6,18.67,'stairs',th),
       flight(E,1,6.5,18.67,22),
-      bed(-131.3,9.45,5.4,5.9,22,'stairs',th)
+      bed(-131.3,7.75,5.4,2.5,22,'stairs',th)
     ];
-    staff.top=staff.stairs[5];
+    // The gondola joins this turn. No guest decks below the launches.
+    staff.dockTurn=staff.stairs[5];
+    staff.turn=bed(-131.3,-.2,5.4,2.4,25.33,'stairs',th);
+    staff.stairs.push(flight(W,1,6.5,staff.turn.h,22),staff.turn);
+    const dryY=launchY;
+    staff.stationDeck=bed(-140,5.1,12,8.2,dryY,'stairs',th);
+    staff.trays=[-144,-140,-136].map(x=>bed(x,11,4,3.6,dryY,'stairs',th));
+    staff.stairs.push(flight(E,1,6.5,staff.turn.h,dryY),
+      bed(-131.3,7.85,5.4,2.7,dryY,'stairs',th),staff.stationDeck,...staff.trays);
     staff.tower=[
       bed(-131.3,-3.2,6.2,.4,18,'wireFence'),   // north
       bed(-128.4,6.9,.4,11.8,18,'wireFence'),   // east, beside flight A and the landings
@@ -629,7 +648,7 @@ function createGreybox(){
     ()=>parkSave.save()
   );
   hillside.reeds=reeds;
-  // A platform over the meadow, tied into a solid hillside at its south end.
+  // A short gondola dismount over the meadow joins the third turn.
   // Leave the reel at the open west edge and the patrol and trail clear below.
   // Low ground under the extended span leads back to the meadow. No
   // intermediate rooftops between the chute and the pump.
@@ -637,14 +656,15 @@ function createGreybox(){
   // v0.47: the 4-wide strip beside the guest steps, either side of them.
   bed(-112,-8.5,4,5,12,'meadow');bed(-112,11,4,12,12,'meadow');
   bed((dockX-10-124)/2,-16,-124-dockX+10,10,12,'meadow');
-  const overlook=bed(dockX,dockZ+6.5,12,13,22,'terrace',1);
+  const overlook=bed(-136.5,4.5,5,9,22,'stairs',.4);
+  staff.stairs.push(overlook);
   Object.assign(overlook,{riverPart:true,base:21});
-  bed(dockX,dockZ+15,12,4,22,'rock');
+
   const car=bed(-117.5,-46,5,6,22,'gondola',.5);
   Object.assign(car,{oneWay:true,goal:car.z,dwell:0,idle:0,armed:true});
   const station={seat:{x:origin-121.5,y:22,z:-53},pad:{x:car.x,z:-51,w:5,d:4,h:22},
     car,overlook,start:car.z,end:overlook.z-overlook.d/2-car.d/2,
-    startX:car.x,endX:overlook.x+3.5,duration:4.5,rampTime:1.15};
+    startX:car.x,endX:overlook.x,duration:4.5,rampTime:1.15};
   hillside.station=station;
   // A forgiving patrol on the broad meadow wing: no hunting. After a defeat it is back once
   // the player has left the area (game.js revives patrols more than 24 away).
@@ -672,13 +692,13 @@ function createGreybox(){
     }
   }
   // Pump 1 is the real Palm River pump; pump 2 (v0.58) is in Canopy Court and must be primed first.
-  const valves=[{x:origin+dockX-3,y:22,z:dockZ+7,n:1,name:'Pump 1 · Palm River'},{x:origin+137,y:8,z:-76,n:2,name:'Pump 2 · Canopy Court'}];
+  const valves=[{x:origin+dockX-4,y:launchY,z:dockZ+4,n:1,name:'Pump 1 · Palm River'},{x:origin+137,y:8,z:-76,n:2,name:'Pump 2 · Canopy Court'}];
   // Pump 1's feed: over the hill, down the gap's west wall, out of a spout.
   const feed={spout:{x:wallX+.1,y:9,z:-57}};
   // Turbine on the gap's east wall. Stage-one water turns it; it lifts the Filter Works shutter.
   const turbine={x:30.8,y:5,z:-33,r:4,spin:0}; // top above the plaza lip; stage-one water wets the lower paddles
   // Keep the last span tangent to the long axis of the splashdown pool.
-  const route=[[dockX+4,palm.pad.z,22.12],[dockX+9,dockZ+16,21.6],[-126,dockZ+24,20.8],
+  const route=[[dockX+4,palm.pad.z,launchY+.12],[-136,13.5,28.38],[-134,16,26.3],[-130,19,23.25],[-126,dockZ+24,20.8],
     [-121,31,20],[-105,34,19],[-94,25,17.8],
     [-90,10,16.7],[-93,-2,16],[-85,-6,15.1],
     [-79,-5,12.8],[-77,1,11.95],[-75,8,11.1],[-69,12.6,10.8],
@@ -686,10 +706,17 @@ function createGreybox(){
   const slide={...shortFlumePath(route.map(([x,z,y])=>[x+origin,z,y])),
     short:true,widthScale:.72,shellColor:0x009688,waterColor:0x42e2e3,
     speed:15,skimTime:1.95,ready:()=>d.pumps>=1,
-    get ride(){return d.sliding&&!d.sliding.orange?d.sliding.s/this.length:0}};
-  // Two inactive flume-end stubs (v0.43) in the outer lanes of the same pool: the shared short-flume
-  // sampler and mesh only, dry and capped. They carry no ride: no speed, pad or conduit, and ready()
-  // is always false, so only the teal slide (palm.pad) can start a ride.
+    get ride(){return d.sliding?.course===this?d.sliding.s/this.length:0}};
+  // Short outer lanes end beyond the low orange tube. Exit into ordinary
+  // free fall there so the standard void recovery owns retry and saves.
+  palm.leads=staff.trays.slice(0,2).map((tray,i)=>{
+    const x=tray.x,shift=i?0:-2;
+    const points=[[x,11,launchY+.12],[x,14,28.4],[x+shift,21,25],[x+shift,28,21.5],[x+shift,31,20]];
+    return {...shortFlumePath(points,undefined,{track:32}),short:true,widthScale:slide.widthScale,waterColor:slide.waterColor,
+      shellColor:i?0x57d8af:0x267de2,speed:slide.speed,ready:slide.ready,tray,
+      get ride(){return d.sliding?.course===this?d.sliding.s/this.length:0}};
+  });
+  // The two dry outlet stubs are still disconnected from the test drops.
   const stubs=[bay.lanes[0],bay.lanes[2]].map(z=>({...shortFlumePath([[-52.4,z,9.1],[-51,z,8.9],[-49.5,z,8.7],[-47.8,z,8.5]].map(([x,zz,y])=>[x+origin,zz,y])),
     short:true,stub:true,widthScale:.55,shellColor:0xa9b0b5,ready:()=>false,lane:z}));
   // Flume corridor reserved in the blockout (no ride yet). Local points, tube radius 1.75.
@@ -809,8 +836,8 @@ function createGreybox(){
     staff:['hub',{},[-87,8,1]],rafts:['meadow',{},[-116.5,12,-21.6]],
     lift:['outlet',connected,null,.52],pond:['terrace',connected],
     gondola:['terrace',seated,[-117.5,22,-52],Math.PI],
-    pump:['overlook',seated,null,2.14],
-    slide:['overlook',pumped,[-136,22,7],Math.PI],
+    pump:['overlook',seated,[-144,launchY,6.5],0],
+    slide:['overlook',pumped,[-136,launchY,6],Math.PI],
     works:['works',pumped,null,-Math.PI/2],
     climb:['works',trip,site.point(134,8,15)],gallery:['coolant',trip,site.point(133,20,-10),Math.PI/2],
     guard:['coolant',trip,site.point(77,20,-11),Math.PI/2],
@@ -891,10 +918,10 @@ function createGreybox(){
       if(p.vy!==0)return;
       if(stop!=='hub'&&p.y===PLAZA&&d.inPlaza(p))this.mark('hub');
       if(d.aboard(p,palm.deck))this.mark('palm');
-      if(d.aboard(p,hillside.meadow)||d.aboard(p,hillside.near))this.mark('meadow');
+      if(staff.open&&((d.aboard(p,hillside.meadow)&&!guestWing(p.x-origin,p.z))||d.aboard(p,hillside.near)))this.mark('meadow');
       if(d.connected&&d.aboard(p,hillside.far))this.mark('outlet');
       if(d.connected&&d.aboard(p,hillside.terrace))this.mark('terrace');
-      if(cell.installed&&d.aboard(p,overlook))this.mark('overlook');
+      if(cell.installed&&(d.aboard(p,overlook)||d.aboard(p,staff.stationDeck)))this.mark('overlook');
       if(works.tripped&&d.aboard(p,works.deck))this.mark('coolant');
       if(d.turbineOn&&d.aboard(p,works.hall))this.mark('works');
       if(d.pumps===2&&d.aboard(p,bank))this.mark('bank');
@@ -1202,12 +1229,17 @@ function createGreybox(){
     if(d.washing||!d.sliding&&d.active&&inChute(p))return wash(p,dt);
     if(!d.sliding){
       const S0=orange.summit.start,summit=d.active&&d.aboard(p,orange.summit.deck)&&Math.hypot(p.x-origin-S0[0],p.z-S0[1])<2;
-      if(!summit&&!(d.active&&d.pumps>=1&&d.aboard(p,palm.pad)))return false;
+      let course;
+      if(!summit){
+        if(!d.active||!slide.ready())return false;
+        course=d.aboard(p,palm.pad)?slide:palm.leads.find(l=>d.aboard(p,l.tray)&&p.z>=l.tray.z-1.5);
+        if(!course)return false;
+      }
       // The original plunge owns demo.ride. Palm exposes its own ride to the same camera.
       globalThis.sound?.('skim');
-      d.sliding={orange:summit,leg:summit?"a":null,v:6,lane:0,s:0,x:p.x,y:p.y,z:p.z};d.transit={slide:true,arrived:true,spill:true,age:5};
+      d.sliding={course,orange:summit,leg:summit?"a":null,v:6,lane:0,s:0,x:p.x,y:p.y,z:p.z};d.transit={slide:true,arrived:true,spill:true,age:5};
     }
-    const r=d.sliding,course=r.orange?(r.leg==='b'?orange.next:orange):slide;
+    const r=d.sliding,course=r.orange?(r.leg==='b'?orange.next:orange):r.course;
     if(r.orange&&(r.leg==='bowl'||r.leg==='throat')){if(orangeBowl(p,dt,r,axis,push))return true;}
     else if(r.orange){
       const v=orange.clampV(r.v+orange.accel(course,r.s,r.v,Math.max(-1,Math.min(1,push)))*dt);r.v=v;
@@ -1226,7 +1258,7 @@ function createGreybox(){
     }
     p.face=at.face;
     if(r.orange&&r.leg==='a'&&r.s>=course.length){orangeEnter(p,r);return true}
-    if(r.s>=course.length){d.sliding=d.transit=null;return r.orange?'orangeLaunch':'skim'}
+    if(r.s>=course.length){d.sliding=d.transit=null;return r.orange?'orangeLaunch':course===slide?'skim':'palmDrop'}
     return true;
   };
   // The bowl ride. Free 2D sliding on the dish (horizontal position relative to the centre, height from the surface):
@@ -1357,8 +1389,8 @@ function createGreybox(){
     if(ladder.enabled&&Math.abs(p.z-ladder.z)<1.5&&p.x>ladder.x-3&&p.x<ladder.x+5&&p.y<=20.1)
       return [p.y>=20?'West ladder · Walk out to descend':'Ladder · Push toward wall to climb · Jump to release',ladder];
     if(shop.near(p))return ['E · Change outfit',null];
-    if(p.x-origin<shop.front&&p.x-origin>shop.back&&Math.abs(p.z-shop.z)<4.6&&p.y<13)
-      return ['Swim Supplies · Changing room',{x:origin-47,z:shop.z}];
+    if(shop.inside(p,4.6,0)&&p.y<13)
+      return ['Swim Supplies · Changing room',shop.target];
     if(d.notice)return [d.message,null];
     {
       // v0.58 Canopy Court and its lift and bridge.
@@ -1385,7 +1417,7 @@ function createGreybox(){
     }
     if(d.sliding?.orange)return [d.sliding.leg==='bowl'||d.sliding.leg==='throat'?'The Bowl · Hold W to carry more laps':'Summit Slide · A/D steer · W/S lean',null];
     const gateway=d.canyon.objective(p);if(gateway)return gateway;
-    if(d.sliding)return ['Palm River · Splashdown ahead',null];
+    if(d.sliding)return [d.sliding.course===slide?'Palm River · Splashdown ahead':'Test chute · Open drop',null];
     const W=canopy.hydro.wheel;
     if(d.aboard(p,d.orange.summit.deck))return ['Summit · Walk into the orange slide',null];
     if(d.aboard(p,W.launch))return ['Summit stairs · Climb to the slide',d.orange.summit.f1];
@@ -1434,6 +1466,7 @@ function createGreybox(){
       return [(onRaft?'Raft to raft · Lift outlet on the far bank':'Carry the cable across the flat section')+' · Single jump while carrying',d.outlet];
     }
     if(d.aboard(p,lift))return d.connected?['Lift · Hold still to ride',null]:['Lift needs power · Bring the cable across',d.reel];
+    if(d.aboard(p,staff.turn)||d.aboard(p,staff.dockTurn)||d.aboard(p,overlook))return ['Palm River · Up the stairs to the launch deck',staff.stationDeck];
     if(d.aboard(p,overlook)||local< -108&&p.y>=22&&p.z>dockZ-1){
       return d.pumps?['Slide running · Ride back to the plaza',palm.pad]:['Palm River · Spin the pump',valves[0]];
     }
@@ -1443,7 +1476,7 @@ function createGreybox(){
       return [cell.battery.z< -64?'Gondola needs a battery · Reed pool to the south':'Gondola needs a battery · Bring it back',cell.battery];
     }
     // Guest meadow (south of the dividing wall): the slide stairs and, before them, the staff route.
-    if(local< -108&&p.z>-6&&p.y>11.9&&p.y<18){
+    if(local< -108&&(p.z>-6||guestWing(local,p.z))&&p.y>11.9&&p.y<18){
       if(d.pumps>=1)return ['Palm Slide stairs open · Up to the slide',staff.stairGate];
       return staff.open?['Slide stairs closed · Staff route up the slope',H.slope]:['Slide stairs closed · Staff Only route via the service nook',staff.nook];
     }
@@ -2162,7 +2195,7 @@ function createGreybox(){
     // Palm River slide loop: queue on the top landing -> pad -> the real teal slide -> splash and float across the
     // runout -> out onto the shore -> west mouth, trail, guest steps, meadow, stair gate, three flights -> back of the line.
     {
-      const N=12,slots=[[-129.4,10.9],[-130.6,10.9],[-131.8,10.9]],top=22,pad=[-135.6,11];
+      const N=12,slots=[[-136,6.2],[-136,7.5],[-136,8.8]],top=launchY,pad=[-136,11];
       // Ease off the pad, then follow the same arc and terminal speed as the player.
       const ease=u=>smoothT(clamp(u)),ride=[];
       let rideT=0;
@@ -2196,13 +2229,15 @@ function createGreybox(){
       };
       const back=[[-24.3,14,PLAZA],[-23.6,14,PLAZA],[-22,7,PLAZA],[-30,5.5,PLAZA],[-42,2,PLAZA],[-50,1,PLAZA],[-72,1,PLAZA],[-99,1,PLAZA],[-107.6,0,PLAZA],[-108.3,0,PLAZA],
         [-113.7,0,PLAZA+4],[-115,0,PLAZA+4],[-126,-1,PLAZA+4],[-130,-1,PLAZA+4],[-130,1.3,PLAZA+4],[-130,6.2,15.33],[-130.4,7.6,15.33],[-132.7,7.6,15.33],
-        [-132.7,6.2,15.33],[-132.7,1.3,18.67],[-132.4,-.3,18.67],[-130,-.3,18.67],[-130,1.3,18.67],[-130,6.2,top],[-129.4,8.4,top],[slots[0][0],slots[0][1],top]];
+        [-132.7,6.2,15.33],[-132.7,1.3,18.67],[-132.4,-.3,18.67],[-130,-.3,18.67],[-130,1.3,18.67],[-130,6.2,22],[-130,7.7,22],[-132.7,7.7,22],[-132.7,6.2,22],
+        [-132.7,1.3,25.33],[-132.7,-.3,25.33],[-130,-.3,25.33],[-130,1.3,25.33],[-130,6.2,top],[-130,7.7,top],
+        [-135,7.7,top],[-135,5.2,top],[-136,5.2,top],[...slots[0],top]];
       // Each slot holds one dispatch interval (its step forward included), so the line advances one place per
       // departure. The period is linear in that interval; solve interval = period / N so the guests stay in step.
       const build=gap=>{const ph=[{walk:back,speed:1.3}];
         for(let k=0;k<slots.length;k++){const next=k+1<slots.length?slots[k+1]:pad,step=hyp2(next[0]-slots[k][0],next[1]-slots[k][1])/1.3;
-          ph.push({wait:Math.max(.2,gap-step),at:[slots[k][0],slots[k][1],top],face:-Math.PI/2},{walk:[[slots[k][0],slots[k][1],top],[next[0],next[1],top]],speed:1.3})}
-        ph.push({timed:f=>{const p=slide.path(0),k=ease(f);return {x:pad[0]+(p.x-origin-pad[0])*k,z:pad[1],y:top+(p.y+.12-top)*k,h:-Math.PI/2+(p.face+Math.PI/2)*k,v:0,s:0,seat:k,cheer:0}},d:1.2},{timed:rideAt,d:rideT,seated:true},{timed:splashdown,d:poolT});return sequence(ph)};
+          ph.push({wait:Math.max(.2,gap-step),at:[slots[k][0],slots[k][1],top],face:0},{walk:[[slots[k][0],slots[k][1],top],[next[0],next[1],top]],speed:1.3})}
+        ph.push({timed:f=>{const p=slide.path(0),k=ease(f);return {x:pad[0]+(p.x-origin-pad[0])*k,z:pad[1],y:top+(p.y+.12-top)*k,h:p.face*k,v:0,s:0,seat:k,cheer:0}},d:1.2},{timed:rideAt,d:rideT,seated:true},{timed:splashdown,d:poolT});return sequence(ph)};
       const a0=build(10).T,a1=build(20).T,slope=(a1-a0)/10,base=a0-10*slope,gap=base/(N-slope);
       const SQ=build(gap),palmOpen=()=>slide.ready()&&!!staff.stairGate?.broken;
       for(let i=0;i<N;i++)agents.push(seqAgent({seq:SQ,zone:'palm',accent:pick(agents.length+7),shown:palmOpen,offset:i/N}));

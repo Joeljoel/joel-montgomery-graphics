@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.142.0-dev';
+const buildVersion='0.149.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -1347,6 +1347,10 @@ function step(dt){
     const p=player;
     resetMoves();finishTwist();airborne=false;flight='ordinary';
     p.vx=p.vy=p.vz=jumpBuffer=slide=skim=0;
+    if(conduit==='palmDrop'){
+      airborne=true;grace=0;p.vy=-5;p.vx=10*Math.sin(p.face);p.vz=10*Math.cos(p.face);
+      return;
+    }
     if(conduit==='orangeLaunch'){
       angle=targetAngle=p.face+Math.PI;pitch=targetPitch=.26;
       // v0.106: the lip's jets fire a fixed south-west arc onto the Canyon pad (solved in greybox.js).
@@ -1835,7 +1839,7 @@ function approachingWall(){
 function render(elapsed){
   view.draw({outfit,fitAmount,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
-    transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?demo.slide.ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?demo.slide.path(demo.slide.ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
+    transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     free:scout,approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,

@@ -66,13 +66,29 @@ for(const b of g.shop.neighbours){
   press('KeyS');ticks(75);keys.clear();ticks(24);
   assert(p.y===8&&rOf(p)<43,'step away from shop');
 }
+// Swim Supplies shares the plaza radius. Walk the centreline from the
+// promenade, hit the curtain, then back out through the same doorway.
+{
+  const s=g.shop,[x,z]=s.point(0,8);
+  assert(Math.abs(Math.hypot(s.x,s.z-C.z)-45)<.01);
+  at(x,8,z);head(s.x-x,s.z-z);
+  press('KeyW');ticks(380);keys.clear();ticks(15);
+  assert(s.near(p)&&p.y===8&&g.objective(p)[0].includes('Change outfit'));
+  assert(s.v(p.x-O,p.z)>=-5.3&&Math.abs(s.u(p.x-O,p.z))<.05);
+  press('KeyS');ticks(220);keys.clear();ticks(20);
+  assert(!s.near(p)&&p.y===8&&s.v(p.x-O,p.z)>2);
+}
 // Four closed berm samples plus the new shop recess.
-for(const a of [.12,1.9,2.6,3.5,3.69]){ // east test now meets the new recess
+for(const a of [.12,1.9,2.6,3.5,3.69,Math.PI*1.5-g.shop.angle]){ // east test now meets the new recess
   const dx=Math.cos(a),dz=Math.sin(a);at(C.x+dx*(R-3),8,C.z+dz*(R-3));head(dx,dz);
   press('KeyW');tap('Space');ticks(14);tap('Space');ticks(14);tap('ShiftLeft');ticks(8);tap('Space');ticks(10);tap('KeyF');ticks(60);
   keys.clear();until(()=>!airborne,1200);ticks(10);
   if(a===3.5){
-    assert(p.x-O>=g.shop.back+.6&&p.x-O<g.shop.front&&Math.abs(p.z-g.shop.z)<4.5&&p.y===8,'shop contains chain '+JSON.stringify(p));
+    assert(g.shop.v(p.x-O,p.z)>=-.1&&rOf(p)<=R&&p.y===8,'shop jamb stops off-axis chain');
+    continue;
+  }
+  if(a===Math.PI*1.5-g.shop.angle){
+    assert(g.shop.inside(p,4.5,0)&&g.shop.v(p.x-O,p.z)>=-5.8&&p.y===8,'shop contains chain '+JSON.stringify(p));
     continue;
   }
   assert((rOf(p)<=R+.2||g.recess.path.contains(p.x,p.z))&&p.y>=8,'berm chain '+a+' '+JSON.stringify(p));

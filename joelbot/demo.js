@@ -40,7 +40,7 @@ export function flume(root,d){
     // Contrasting lane stripes carry the eye over the crest and around the bend.
     const x1=side*.81,x2=side*.986;
     sweep(fixed,cream,[[x1,-.065],[x2,-.065]]);
-    for(const i of [3,16,29,42,55,68,81,94,107,120,133,140,164,177,190,199]){
+    for(const i of (rail.length<200?[2,Math.floor(rail.length/2),rail.length-2]:[3,16,29,42,55,68,81,94,107,120,133,140,164,177,190,199])){
       const [x,y,z]=rail[i];
       ball(frame,yellow,x,y,z,.275*width);
     }
@@ -69,8 +69,8 @@ export function flume(root,d){
   }
   if(!d.land&&!d.short)box(frame,blue,d.lift.x,25,-53,4.56,.65,.44,.18);
   bake(frame);
-  const foam=Array.from({length:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
-  const spray=Array.from({length:24},()=>ball(wet,0xbfffff,0,0,0,.065));
+  const foam=Array.from({length:d.track.length<200?6:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
+  const spray=Array.from({length:d.track.length<200?8:24},()=>ball(wet,0xbfffff,0,0,0,.065));
   return t=>{
     wet.visible=d.ready();
     if(!wet.visible)return;

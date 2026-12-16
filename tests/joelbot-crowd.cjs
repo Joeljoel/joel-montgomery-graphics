@@ -59,8 +59,9 @@ log.push(riders.length+' river riders/loungers only after the refill; '+sliders.
 // One complete slide loop for one guest: continuous (no teleport), queue -> pad -> slide start -> runout -> shore -> stairs -> queue.
 {const a=sliders[0],L=g.canopy.slideLoop,dt=1/30;let prev=a.pose(0),maxJump=0,seen={queue:0,ride:0,float:0,shore:0,steps:0,flights:0};
  for(let t=dt;t<=a.period+dt;t+=dt){const q=a.pose(t),j=Math.hypot(q.x-prev.x,q.z-prev.z,q.y-prev.y);maxJump=Math.max(maxJump,j);
-   if(!q.seated&&Math.abs(q.y-22)<.01&&q.x>-132.5)seen.queue++;if(q.seated&&q.y>8.5)seen.ride++;if(q.seated&&q.y<8)seen.float++;
-   if(!q.seated&&Math.abs(q.x+23.6)<.5&&Math.abs(q.z-14)<.5)seen.shore++;if(q.x<-108&&q.x>-114&&q.y>8&&q.y<12)seen.steps++;if(q.y>15&&q.y<22&&!q.seated)seen.flights++;prev=q}
+   if(q.y>18&&q.z>9.3)assert(q.x>-138,'Palm guest missed the live lane');
+   if(!q.seated&&Math.abs(q.y-L.top)<.01&&L.slots.some(([x,z])=>Math.hypot(q.x-x,q.z-z)<.15))seen.queue++;if(q.seated&&q.y>8.5)seen.ride++;if(q.seated&&q.y<8)seen.float++;
+   if(!q.seated&&Math.abs(q.x+23.6)<.5&&Math.abs(q.z-14)<.5)seen.shore++;if(q.x<-108&&q.x>-114&&q.y>8&&q.y<12)seen.steps++;if(q.y>25.5&&q.y<L.top&&!q.seated)seen.flights++;prev=q}
  assert(maxJump<15*dt*1.6,'continuous loop, largest step '+maxJump.toFixed(3));
  for(const [k,v] of Object.entries(seen))assert(v>0,'loop visits '+k);
  const entry=L.period-L.poolT,at=t=>a.pose(entry+t),speed=t=>(at(t+.005).x-at(t-.005).x)/.01;

@@ -38,11 +38,18 @@ for(const [x,z,dx,dz] of [[-125,4,-1,0],[-125,10,-1,0],[-131,15,0,-1],[-138,9,1,
   assert(!inside&&!(p.y>12.6&&p.y<21.9),'chain into the closed stair tower '+JSON.stringify(p));
 }
 log.push('guest side: steps up from the trail, wide path to the stair gate; gate and wire fence hold while the slide is off');
-// 2. Staff side shut: the gate on the slope and the dividing wall in line with it.
+// 2. Staff side shut: the gate on the slope and both legs of the bank wall.
 at(-104,8,0);hold(0,-1,360);assert(p.z>-6.1,'gate stops a walk up the slope');
 for(const x of [-107,-104,-101,-98.5]){at(x,8,-1);chain(0,-1);assert(p.z>-6.1,'gate stops a chain '+JSON.stringify(p))}
-for(const x of [-146,-138,-130,-122,-113]){at(x,12,-3);chain(0,-1);assert(p.z>-6.1,'dividing wall stops a chain '+JSON.stringify(p))}
-at(-120,12,-3);hold(0,-1,240);assert(p.z>-6.1,'dividing wall stops a walk');
+for(const x of [-146,-138,-131,-129,-122,-113]){
+  at(x,12,-10.5);chain(0,-1);
+  assert(p.z>(x<-130.4?-21.1:-13.5),'bank wall stops a chain '+JSON.stringify(p));
+}
+at(-120,12,-3);hold(0,-1,600);assert(p.z<-12&&p.z>-13.6,'old wall removed, new bank wall stops a walk');
+assert.equal(g.parkSave.stop,'palm','the new guest wing must not unlock staff on reload');
+for(const z of [-8,-10,-12]){
+  at(-115,12,z);chain(1,0);assert(p.x-O<S.returnX,'return wall stops chain');
+}
 log.push('staff side shut: gate and dividing wall stop walks and chains');
 // 3. The nook by keys. The rocker is dead until the short cable is plugged in.
 at(-100,8,1);goTo(-90,-4);assert.match(g.objective(p)[0],/Service nook|Staff Only/);
@@ -92,11 +99,19 @@ log.push('old saves: backstage or later progress opens it, earlier saves keep th
 saves.set(key,JSON.stringify({stop:'overlook',pumps:0,cable:true,gondola:true}));g.parkSave.load();reset('greybox');
 assert(!S.stairGate.broken);assert(g.pump(1));assert(S.stairGate.broken,'slide on opens the stair gate');
 g.parkSave.mark('palm');reset('greybox');at(-120,12,0);assert.match(g.objective(p)[0],/Palm Slide stairs open/);
-const up=[[-127.4,-1],[-130,-1.5],[-130,1.2],[-130,6.2],[-130,7.8],[-132.7,7.8],[-132.7,6.2],[-132.7,1.2],[-132.7,-.5],[-130,-.5],[-130,1.2],[-130,6.2],[-130,9]];
+const up=[[-127.4,-1],[-130,-1.5],[-130,1.2],[-130,6.2],[-130,7.8],[-132.7,7.8],[-132.7,6.2],[-132.7,1.2],[-132.7,-.5],[-130,-.5],[-130,1.2],[-130,6.2],[-130,7.8]];
 for(const [x,z] of up)goTo(x,z,.45);
-assert(Math.abs(p.y-22)<.05&&g.aboard(p,S.top),'up every flight to the top landing '+JSON.stringify(p));
-goTo(-133,9.4,.4);assert(Math.abs(p.y-22)<.05,'onto the pump deck beside the pad');
-log.push('slide on: stair gate opens, three flights and two landings up to the pump deck by keys');
+assert(Math.abs(p.y-22)<.05&&g.aboard(p,S.dockTurn),'third turn '+JSON.stringify(p));
+for(const [x,z] of [[-130,7.7],[-132.7,7.7],[-132.7,.1]])goTo(x,z,.22);
+assert(g.aboard(p,S.turn),'compact fourth turn');
+for(const [x,z] of [[-130,.1],[-130,7.7],[-136,7.7]])goTo(x,z,.22);
+assert(g.aboard(p,S.stationDeck),'fifth flight to single launch deck');
+for(const tray of S.trays){
+  goTo(tray.x-O,7.7,.22);assert(g.aboard(p,S.stationDeck)&&!g.sliding,'safe approach');
+}
+for(const [x,z] of [[-130,7.7],[-130,.1],[-132.7,.1],[-132.7,7.8],[-136,7.8]])goTo(x,z,.22);
+assert(g.aboard(p,H.station.overlook),'back to the gondola dock');
+log.push('slide on: guest stairs, five flights, top station, three approaches and return to the gondola deck');
 // 8. Bypass sweep while shut (Dot's realistic chain: sprint, jump, double, dash, double, spin),
 // from approach and guest-meadow edges facing staff ground. No run may end on staff ground or in
 // the closed stair tower.
@@ -106,7 +121,7 @@ const inRect=(x,z,x0,x1,z0,z1)=>x>=x0&&x<=x1&&z>=z0&&z<=z1;
 function backstage(){
   const x=p.x-O,z=p.z,y=p.y;
   return y>21.5&&inRect(x,z,-146.5,-127,-4,17.5)||y>21.5&&inRect(x,z,-125,-99,-66,-48)||y>11.5&&inRect(x,z,-131,-99.5,-46,-35)||
-    y>11.5&&(inRect(x,z,-151,-109.6,-27.5,-6.5)||inRect(x,z,-131,-99.5,-27.5,-20.5))||inRect(x,z,-108.2,-99.8,-21.5,-6.5)&&y>8.5||
+    y>11.5&&(inRect(x,z,-110.7,-109.6,-13.6,-6.5)||inRect(x,z,-130,-99.5,-27.5,-13.9))||inRect(x,z,-108.2,-99.8,-21.5,-6.5)&&y>8.5||
     inRect(x,z,-100.5,-96.5,-45,-6.5)&&y<9||inRect(x,z,-131,-99,-37,-26)&&y<12||inRect(x,z,-134,-128.6,-3,12.4)&&y>11.5;
 }
 function run(x,y,z,deg){
@@ -129,6 +144,8 @@ for(const z of [-62,-57,-50,-44,-38,-30,-20])starts.push([-79.6,12,z]);
 for(const x of [-148,-140,-132,-124,-116])starts.push([x,12,-5.6]);
 for(const z of [-5,3,11,16.5])starts.push([-149.6,12,z]);
 for(const [x,z] of [[-127.8,2],[-127.8,10],[-131,13.2],[-136,12],[-136,2]])starts.push([x,12,z]);
+for(const x of [-148,-133,-131,-128,-120,-112])starts.push([x,12,-12.7]);
+for(const z of [-12,-10,-9])starts.push([-112.2,12,z]);
 const bad=[];let runs=0;
 for(const s of starts)for(let deg=0;deg<360;deg+=22.5){runs++;const r=run(...s,deg);if(r)bad.push(r)}
 assert.equal(bad.length,0,'staff ground or closed tower reached: '+JSON.stringify(bad.slice(0,8)));
