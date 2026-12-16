@@ -26,10 +26,11 @@ export function flume(root,d){
     geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
     geo.setIndex(indices);geo.computeVertexNormals();
     part(parent,geo,new T.MeshPhongMaterial({color,side:T.DoubleSide,shininess:68}));
+    return geo;
   }
   sweep(fixed,navy,[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]]);
   sweep(fixed,shell,[[-1.96,1.13],[-1.42,.25],[-1,-.09],[1,-.09],[1.42,.25],[1.96,1.13]]);
-  sweep(wet,d.waterColor??aqua,[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]]);
+  const film=sweep(wet,d.waterColor??aqua,[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]]);
   if(d.cover){
     // Complete the trough at the two banked lips. Keep its water, rails and
     // lower hull continuous through the portals. Opaque with a lit inside.
@@ -102,12 +103,18 @@ export function flume(root,d){
   bake(frame);
   const foam=Array.from({length:d.track.length<200?6:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
   const spray=Array.from({length:d.track.length<200?8:24},()=>ball(wet,0xbfffff,0,0,0,.065));
-  return t=>{
-    wet.visible=d.ready();
+  // Optional presentation-only drain. A four-point water profile has
+  // three quads per track interval. Leave the shell and ride path intact.
+  return (t,showWater=d.ready(),dryUntil=0)=>{
+    if(dryUntil||film.drawRange.start){
+      const first=18*Math.floor((d.track.length-1)*dryUntil);
+      film.setDrawRange(first,Math.max(0,film.index.count-first));
+    }
+    wet.visible=showWater;
     if(!wet.visible)return;
     foam.forEach((m,i)=>{
       const u=(i*.127+t*.66)%1,p=d.path(u);
-      m.visible=d.short||u<d.gapStart||u>d.gapEnd;
+      m.visible=u>=dryUntil&&(d.short||u<d.gapStart||u>d.gapEnd);
       const x=Math.sin(i*13)*.94*width;
       m.position.set(p.x+x*Math.cos(p.face),p.y+.074+x*.26*p.bank,p.z-x*Math.sin(p.face));
       m.rotation.set(0,p.face,0);

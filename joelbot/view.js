@@ -1,9 +1,10 @@
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.167.0-dev';
 import {propulsion} from './thrust.js?v=0.10.0';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,contact,lagoon} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {outfitModel} from './outfits.js?v=0.133.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.158.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.165.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -193,7 +194,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.160.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.167.0-dev';
 import {landView} from './world.js?v=0.134.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
@@ -234,17 +235,18 @@ export function createView(game){
   });
   const enemyParents=enemies.map(e=>layers.find(l=>l.map.sentries.includes(e))?.group??scene);
   const shade=contact(scene),enemyShades=enemyParents.map(parent=>contact(parent));
-  const pose=robot(scene),patrols=enemies.map((e,i)=>patrol(enemyParents[i],e.kind)),course=park(scene,game,tide);
+  const pose=robot(scene),patrols=enemies.map((e,i)=>patrol(enemyParents[i],e.kind,e.starter)),course=park(scene,game,tide);
   const animateTokens=collectibles(scene,game.pickups),pool=water(scene,game.pool),particles=effects(scene,game,enemyParents);
   const ride=rideCourse(scene,game.ride),wavePool=water(scene,game.ride.lagoon),attack=spinTrail(scene);
   const marker=part(scene,new T.RingGeometry(.19,.244,32),
     new T.MeshBasicMaterial({color:0x025578,transparent:true,opacity:.57,depthWrite:false}));
   marker.rotation.x=-Math.PI/2;marker.castShadow=false;
+  let normalFov=camera.fov;
   function resize(w,h){
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
     renderer.setSize(w,h,false);
     camera.aspect=w/h;
-    camera.fov=2*Math.atan(.5*h/Math.min(h*.94,w*1.14))*180/Math.PI;
+    normalFov=camera.fov=2*Math.atan(.5*h/Math.min(h*.94,w*1.14))*180/Math.PI;
     camera.setViewOffset(w,h,0,-.07*h,w,h);
     camera.updateProjectionMatrix();
   }
@@ -459,6 +461,8 @@ export function createView(game){
       camera.lookAt(look.lerp(track,enter));
     }
     if(lastOutfit!==s.outfit){dress(s.outfit);lastOutfit=s.outfit}
+    s.openingAge=game.demo?.opening?.playing?game.demo.opening.age:0;
+    s.cut=cutaway(s.openingAge);
     const poseFrame=pose(player,s,smooth);
     repair?.(s,camera);world?.(s,camera);shell?.(s,camera);
     camera.translateZ(thrust(s,player));
@@ -466,6 +470,65 @@ export function createView(game){
       camera.translateY(.067*s.hitPulse*Math.cos(64*s.time));
       camera.translateZ(-.18*s.hitPulse);
     }
+    // Ease down to the follow height once. The lens and upward tilt
+    // overlap the walk through the arch, independent of the flyby guest.
+    const intro=game.demo?.opening;
+    let lens=normalFov;
+    if(intro?.assembled&&!s.free){
+      // Orbit inside the ring, then pull back between the two rear guards.
+      // Blend to this frame's obstruction-tested camera, including user zoom.
+      const follow=camera.position.clone(),rotation=camera.quaternion.clone();
+      const t=intro.age-31.8,turn=smooth((t-.77)/1.64),back=smooth((t-2.18)/1.17);
+      const bearing=3.1*(1-turn),radius=2.66+.08*turn;
+      camera.position.set(player.x+radius*Math.sin(bearing),player.y+.93+.36*turn,player.z+radius*Math.cos(bearing));
+      camera.lookAt(player.x,player.y+.74+.10*turn,player.z);
+      camera.position.lerp(follow,back);
+      camera.quaternion.slerp(rotation,back);
+      const close=Math.min(78,(48+6*turn)/Math.min(1,camera.aspect));
+      lens=close+(normalFov-close)*back;
+    }else if(intro?.weight&&!s.free){
+      const w=intro.weight,a=intro.age,O=game.demo.origin,narrow=Math.min(1,camera.aspect);
+      const dx=camera.position.x-player.x,dz=camera.position.z-player.z;
+      const yaw=Math.atan2(dx,dz)*(1-w),opening=a<6.6;
+      const reveal=opening?smooth((a-1.55)/4.2):0;
+      // Keep gliding after Joelbot plants his feet. The lens and
+      // tilt overlap the walk, independent of the flyby's position.
+      const advance=opening?smooth((a-1.65)/5):0;
+      const distance=Math.hypot(dx,dz)*(1-w)+(2.85-2.44*advance)*w;
+      const from=camera.quaternion.clone();
+      camera.position.set(player.x+Math.sin(yaw)*distance,
+        camera.position.y*(1-w)+(player.y+1.61)*w,
+        player.z+Math.cos(yaw)*distance);
+      camera.rotation.set(.022+.196*reveal,0,0,'YXZ');
+      camera.quaternion.slerp(from,1-w);
+      if(opening){
+        lens+=(23/narrow-normalFov)*smooth((a-1.82)/3.56)*w;
+      }else{
+        // Cut back to a close follow shot, then let the normal boom and
+        // projection settle together. Never interpolate through the actor.
+        if(intro.playing){
+          const x=player.x,y=player.y,z=player.z;
+          if(a<8.65){
+            camera.position.set(x,y+1.01,z-1.85);
+            camera.lookAt(x,y+.94,z);
+            lens=31/Math.max(.62,narrow);
+          }else if(a<11.4){
+            const t=a-8.65,k=.066*(1-smooth(t/.55));
+            camera.position.set(x+k*Math.sin(t*52),y+1.01+k*Math.sin(t*71),z-3.45-.46*t);
+            camera.lookAt(x,y+1.38,z);
+            lens=Math.min(89,51/narrow);
+          }else if(s.cut)lens=frameCut(camera,game.demo,s.cut);
+          else{
+            const l=plazaLens;
+            camera.position.set(O+l.x,8.85,l.z);
+            camera.lookAt(O+l.x+l.dx*17,9.62,l.z+l.dz*17);
+            lens=Math.min(92,55/narrow);
+          }
+          intro.lastLens=lens;
+        }else lens+=((intro.lastLens??normalFov)-normalFov)*w;
+      }
+    }
+    if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix()}
     // Photo flight (local dev): the free camera replaces the follow camera for this frame.
     if(s.free){camera.position.set(s.free.x,s.free.y,s.free.z);camera.rotation.set(s.free.pitch,s.free.yaw,0,'YXZ')}
     if(s.fitAmount){

@@ -278,7 +278,7 @@ export function palmStationView(live,d,player){
     m.position.set(x,y-.08,z);
     m.rotation.y=heading;
   };
-  return time=>{
+  return (time,shutdownAge)=>{
     const dt=clock===null?0:Math.min(.1,Math.max(0,time-clock));clock=time;
     const running=d.slide.ready(),ride=running&&d.sliding?.course?d.sliding:null;
     const lane=ride?(ride.course===d.slide?2:palm.leads.indexOf(ride.course)):-1;
@@ -364,6 +364,12 @@ export function palmStationView(live,d,player){
       }
       stock[i].visible=l.stock;
       stock[i].position.set(t.x-O,t.h+.12,t.z);
+      // Cinematic only. Let the waiting rings coast to a stop in the trays.
+      if(shutdownAge!=null){
+        const travel=1-Math.max(0,1-shutdownAge/1.45)**2;
+        stock[i].position.z+=1.78*travel-.85;
+        stock[i].position.y+=.067*Math.sin(8*shutdownAge+i)*(1-travel);
+      }
       showFork(i,l.drop*l.drop,l.held);
       supply[i].visible=l.age>=0;
       if(supply[i].visible)poses[i](supply[i],l.age);

@@ -44,7 +44,14 @@ function change(value){pauseGame();selector.value=value;selector.onchange({targe
 change('greybox');assert(demo===g&&g.pumps===0&&g.level===0);
 const original=saves.get('joelbot.splash.v1');
 // Arrive by keys and save the plaza.
-press('KeyW');ticks(480);keys.clear();ticks(45);assert.equal(g.parkSave.stop,'hub');
+press('KeyW');ticks(960);keys.clear();ticks(45);assert.equal(g.parkSave.stop,'hub');
+if(g.opening?.playing){press('Space');release('Space');ticks(90)}
+assert(!g.opening,'control returned before route checks');
+assert.match(g.objective(p)[0],/Protect the guests/);
+for(let i=0;i<40&&g.evac.pending;i++){
+  press('KeyF');ticks(30);release('KeyF');ticks(24);
+}
+assert.equal(g.evac.mask,63);ticks(480);
 assert.match(g.objective(p)[0],/Dry gap/);
 // 1. Dry: deployed posts stay low.
 assert.equal(g.floats.length,5);
@@ -115,7 +122,7 @@ at(0,g.bank.h,g.bankEdge-3);ticks(5);
 pauseGame();document.querySelector('#recover').onclick();assert(g.aboard({...p,vy:0},g.bank));
 // 4. Independent resets: erase the greybox, original untouched; dry recovery up the ramp.
 pauseGame();{const b=document.querySelector('#reset');b.onclick({currentTarget:b});b.onclick({currentTarget:b});}
-assert(g.pumps===0&&g.level===0&&g.floats[0].h===1.5&&p.z===74);assert.equal(saves.get('joelbot.splash.v1'),original);
+assert(g.pumps===0&&g.level===0&&g.floats[0].h===1.5&&p.z===86);assert.equal(saves.get('joelbot.splash.v1'),original);
 at(13,0,-59);ticks(30);climbSteps();assert(p.y===8&&p.z> -36,'dry steps '+JSON.stringify(p));log.push('dry: step recovery; erase resets only the greybox');
 // A bank save without both pumps is refused; old string saves still load.
 saves.set('joelbot.greybox-v2.splash.v1',JSON.stringify({stop:'bank',pumps:1}));

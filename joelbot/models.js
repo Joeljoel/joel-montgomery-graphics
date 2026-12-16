@@ -1,4 +1,4 @@
-import {animateRobot} from './animation.js?v=0.155.0-dev';
+import {animateRobot} from './animation.js?v=0.165.0-dev';
 import {finish} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
@@ -230,7 +230,7 @@ export function robot(scene){
   visor.name='Glass';lamp.name='Charge';
   return animateRobot({pocket:pocketGame(root),root,pivot,body,head,eyes,limbs,lamp,iris,chassis});
 }
-export function patrol(scene,kind){
+export function patrol(scene,kind,starter=false){
   const root=group(scene);root.name="Patrol";
   const torso=group(root);
   const wings=[];
@@ -287,6 +287,15 @@ export function patrol(scene,kind){
     ball(torso,0xffffff,.157*side-.017,.528,.463,.018);
   }
   finish(bake(torso).material,'lacquer');
+  const warning=starter?group(root):null;
+  if(warning){
+    const gold=new T.MeshBasicMaterial({color:0xffba16});
+    ring(warning,gold,0,.045,0,.72,.044).rotation.x=Math.PI/2;
+    const hot=new T.MeshBasicMaterial({color:0xff4319});
+    part(warning,new T.CylinderGeometry(.109,.065,.44,8),hot,0,1.77,0);
+    ball(warning,gold,0,1.36,0,.096);
+    warning.traverse(m=>{m.castShadow=false});
+  }
   let recovery=-1,stunned=false,generation=null;
   const anchors=feet.map(()=>new T.Vector3());
   const recoveryPose=new T.Vector3();
@@ -334,7 +343,16 @@ export function patrol(scene,kind){
       torso.rotation.z+=ha*.15;torso.position.y+=Math.abs(ha)*.1;
     }
     if(e.brace)torso.scale.y*=1-.24*brace;
-    if(e.alert)torso.position.y+=.19*Math.sin(e.alert*Math.PI/.32);
+    if(warning){
+      warning.visible=e.alert>0&&!e.dead;
+      if(warning.visible){
+        const charge=Math.sin(Math.PI*(1-e.alert/.76));
+        warning.scale.setScalar(1+.14*charge);
+        torso.position.y+=.15*Math.sin(Math.min(1,(.76-e.alert)/.28)*Math.PI);
+        torso.rotation.x-=.38*charge;
+        torso.scale.y*=1-.23*charge;
+      }
+    }else if(e.alert)torso.position.y+=.19*Math.sin(e.alert*Math.PI/.32);
     const c=Math.cos(e.heading),s=Math.sin(e.heading);
     for(let i=0;i<2;i++){
       const side=i*2-1,foot=feet[i],a=anchors[i];

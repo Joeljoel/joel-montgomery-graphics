@@ -13,7 +13,7 @@ const navigator={getGamepads(){if(padsThrow)throw Error('SecurityError');return 
 const windowListeners={};
 const bodyClasses=new Set();
 const sandbox={saves,localStorage,assert,console,navigator,pads,bodyClasses,setThrow:v=>{padsThrow=v},
-  document:{body:{classList:{toggle:(c,on)=>on?bodyClasses.add(c):bodyClasses.delete(c),contains:c=>bodyClasses.has(c)}},createElement:()=>canvas,querySelector:s=>s==='canvas'?canvas:{style:{},setAttribute(){}},querySelectorAll:()=>[],addEventListener(){},activeElement:null,pointerLockElement:null,hasFocus:()=>true,exitPointerLock(){}},
+  document:{body:{classList:{remove:c=>bodyClasses.delete(c),toggle:(c,on)=>on?bodyClasses.add(c):bodyClasses.delete(c),contains:c=>bodyClasses.has(c)}},createElement:()=>canvas,querySelector:s=>s==='canvas'?canvas:{style:{},setAttribute(){}},querySelectorAll:()=>[],addEventListener(){},activeElement:null,pointerLockElement:null,hasFocus:()=>true,exitPointerLock(){}},
   URLSearchParams,location:{search:'?map=greybox'},devicePixelRatio:1,addEventListener(t,f){(windowListeners[t]??=[]).push(f)},windowListeners,
   requestAnimationFrame(){},onkeydown:null,onkeyup:null,onblur:null,isSecureContext:true};
 const controls=new Map(),fallback=sandbox.document.querySelector;
@@ -44,6 +44,77 @@ assert(bodyClasses.has('pad')&&stick.id===null&&stick.x===0&&stick.z===0,'connec
 assert(gamepad.index===0&&!padHintEl.hidden&&!menuNote.hidden,'hint on connect');
 assert.equal(padWords('WASD · Space · F · Spin · Hold Shift · Ctrl · E'),'Left stick · Cross · Square · Spin · Hold L2 · Circle · Triangle');
 log.push('connect shows the controller hint');
+// A new greybox start gets the rehearsal once. No positioned starts in this walk.
+{
+  const key='joelbot.greybox-v2.splash.v1';
+  g.clear();reset('greybox');assert(p.z===86&&g.opening.armed);
+  fpad.axes[1]=-1;frames(225);fpad.axes[1]=0;
+  assert(g.opening.playing&&g.opening.weight>0);
+  btn(fpad,PAD.cross,true);frames(1);btn(fpad,PAD.cross,false);frames(46);
+  assert(!g.opening&&!airborne&&p.y===8&&g.pumps===0);
+  const liveRing=()=>g.starters.filter(e=>!e.dead);
+  assert.equal(liveRing().length,6);assert.equal(p.z,46.71);
+  const roaming=()=>g.crowd.agents.filter(a=>a.zone==='hub'&&a.shown()).length;
+  assert(g.evac.pending&&!roaming()&&!g.orange.ready()&&!g.canopy.open&&!g.works.online);
+  assert.deepEqual(liveRing().map(e=>e.kind),['basic','spring','basic','helmet','spring','basic']);
+  const marks=liveRing().map(e=>[e.x,e.z]);
+  assert(liveRing().every(e=>g.inPlaza(e)&&e.safeUntil>waterClock));
+  frames(38);assert(liveRing().every(e=>!e.alert&&!e.travel));
+  frames(16);assert(g.starters[0].alert>.45&&liveRing().every(e=>!e.travel));
+  frames(67);assert(health===3&&g.starters[0].travel>0);
+  btn(fpad,PAD.square,true);frames(12);btn(fpad,PAD.square,false);frames(12);
+  assert.equal(liveRing().length,5);assert.equal(health,3);
+  fpad.axes[1]=-1;frames(210);fpad.axes[1]=0;frames(20);
+  assert.equal(liveRing().length,0);
+  assert(g.parkSave.stop==='hub'&&!g.opening);
+  assert.equal(JSON.parse(saves.get(key)).openingComplete,true);
+  assert(g.evac.mask===1&&!roaming()&&JSON.parse(saves.get(key)).plazaDefeats===1);
+  g.parkSave.load();reset('greybox');assert(g.evac.pending&&!roaming()&&!g.opening);
+  fpad.axes[1]=1;frames(175);fpad.axes[1]=0;
+  assert.equal(liveRing().length,5);assert(g.starters[0].dead);
+  assert(!roaming()&&g.evac.mask===1);
+  reset('greybox');
+  fpad.axes[1]=1;frames(560);assert(p.z>69);fpad.axes[1]=-1;frames(200);
+  assert(!g.opening);fpad.axes[1]=0;
+  reset('greybox');assert(!g.opening&&p.z===20);
+  g.parkSave.load('entry');reset('greybox');assert(p.z===74&&!g.opening);
+  g.clear();reset('greybox');setScout(true);setScout(false);assert(!g.opening);
+  startTest('entrance');assert(!g.opening);g.parkSave.resumeSave();
+  g.clear();reset('greybox');fpad.axes[1]=-1;frames(204);fpad.axes[1]=0;
+  assert(g.opening.playing);frames(315);
+  assert(g.opening.playing&&p.z>45&&p.z<48);frames(600);
+  assert(g.opening.playing&&g.pumps===0&&!g.works.online);frames(800);
+  assert(g.opening.playing&&g.pumps===0);frames(210);
+  assert(g.opening.assembled&&health===3&&liveRing().length===6);
+  for(const [i,e] of liveRing().entries()){
+    assert(Math.hypot(e.x-marks[i][0],e.z-marks[i][1])<.01);
+    assert(e.safeUntil===Infinity&&!e.travel);
+  }
+  btn(fpad,PAD.square,true);frames(4);btn(fpad,PAD.square,false);frames(180);
+  assert(!attack&&health===3&&liveRing().every(e=>!e.travel&&!e.alert));
+  assert(!g.opening&&g.parkSave.stop==='hub'&&p.z>45&&p.z<48&&g.pumps===0);
+  btn(fpad,PAD.cross,true);frames(4);assert(airborne);
+  btn(fpad,PAD.cross,false);frames(70);
+  health=0;reset('greybox');assert(!g.opening&&p.z===20&&!liveRing().length);
+  g.parkSave.load();reset('greybox');assert(!g.opening&&!liveRing().length);
+  assert(g.evac.pending&&!roaming());
+  // Return by ordinary stick input, then use real spins to clear all six.
+  fpad.axes[1]=1;frames(278);fpad.axes[1]=0;
+  assert(liveRing().length===6&&g.evac.pending);
+  for(let i=0;i<40&&g.evac.pending;i++){
+    assert(!roaming());
+    btn(fpad,PAD.square,true);frames(15);btn(fpad,PAD.square,false);frames(12);
+  }
+  assert(g.evac.mask===63&&!liveRing().length&&health>0);
+  frames(240);assert(roaming()>0&&!g.orange.ready()&&!g.pumps);
+  g.parkSave.load();reset('greybox');
+  assert(g.evac.mask===63&&roaming()>0&&!g.orange.ready()&&!g.opening);
+  startTest('orange');assert(g.orange.ready()&&!g.evac.offline);
+  g.parkSave.resumeSave();assert(g.evac.mask===63&&!g.orange.ready());
+  g.parkSave.load('hub');reset('greybox');sent.length=0;
+  assert(!g.evac.offline&&g.orange.ready()&&roaming()>0);
+  log.push('fresh entry, Cross skip, return walk, recovery, old save, scout, debug start and complete shot');
+}
 // 2. Left stick: deadzone, analogue speed, forward is camera-forward (-z at angle 0).
 at(0,8,20);fpad.axes[1]=-.12;frames(30);assert(Math.abs(p.z-20)<1e-9&&Math.abs(p.x-O)<1e-9,'deadzone');
 const run=v=>{at(0,8,20);fpad.axes[1]=v;frames(60);fpad.axes[1]=0;const d=20-p.z;frames(30);return d};

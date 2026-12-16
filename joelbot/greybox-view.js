@@ -1,4 +1,5 @@
-import {palmStationView,returnBelt} from './palm-feed.js?v=0.160.0-dev';
+import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.167.0-dev';
+import {palmStationView,returnBelt} from './palm-feed.js?v=0.163.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.148.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.149.0-dev';
@@ -6,12 +7,12 @@ import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
-import {plazaGuests} from './plaza-guests.js?v=0.134.0-dev';
+import {guest,plazaGuests} from './plaza-guests.js?v=0.167.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.158.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.159.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,supplyView,rocker} from './demo.js?v=0.158.0-dev';
+import {patrol,group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
+import {flume,supplyView,rocker} from './demo.js?v=0.164.0-dev';
 import {palm,pontoonFrame,pontoonTop,deckMarks,sunWheelFrame} from './world.js?v=0.134.0-dev';
 
 
@@ -2357,6 +2358,24 @@ export function greyboxView(scene,d,player,waterSurface){
     box(g,white,x,P+.04,C.z-C.r*Math.cos(a)+.36,1,.08,.4).rotation.y=-a;
   }
   entranceRidge(live,g);
+  // Face the south approach. Keep both feet outside the playable lane.
+  {
+    const z=54.5;
+    for(const side of [-1,1]){
+      const x=side*7.35;
+      rod(g,blue,x,P+3.3,z,.34,6.6);
+      for(const h of [.45,4.5,6.15])rod(g,amber,x,P+h,z,.39,.19);
+      box(g,mint,side*5.85,P+5.65,z,3.3,.56,.54,.12);
+      ring(g,amber,side*5.89,P+5.65,z+.32,.62,.16);
+      for(const a of [-1,1])for(const b of [-1,1])
+        box(g,white,side*5.89+a*.44,P+5.65+b*.44,z+.32,.31,.36,.33,.06).rotation.z=-a*b*.785;
+    }
+    box(g,amber,0,P+5.65,z,10.4,2.28,.65,.26);
+    box(g,blue,0,P+5.65,z+.2,10.13,2.06,.48,.21);
+    const front=label(g,'SPLASH HEIGHTS',0,P+5.65,z+.45,9.67,1.73,'#136480');
+    front.material.side=T.FrontSide;
+    const back=front.clone();back.position.z=z-.34;back.rotation.y=Math.PI;g.add(back);
+  }
   const gateView=d.canyon&&canyonGateView(live,d);
   const tram=canyonTram(live),spillTick=ridgeSpill(live);
   // Berm: grassy ring with the arrival, Palm River and Filter Works openings.
@@ -2432,6 +2451,7 @@ export function greyboxView(scene,d,player,waterSurface){
     const water=group(live,FX,0,FZ),wet=(geo,y)=>{const m=part(water,geo,sheet,0,y,0);m.castShadow=false;return m};
     fountainView.sheets=[wet(new T.CylinderGeometry(1.43,1.62,2.33,32,1,true),FY+1.215),wet(new T.CylinderGeometry(.76,.86,.87,24,1,true),FY+2.815)];
     fountainView.spout=wet(new T.CylinderGeometry(.05,.09,1,10),FY+3.88);
+    fountainView.spout.name="Fountain spout";
     fountainView.crown=wet(new T.SphereGeometry(.17,10,6),FY+4.38);
     for(let set=0;set<2;set++){
       const arcs=group(water,0,FY,0);
@@ -2706,17 +2726,17 @@ export function greyboxView(scene,d,player,waterSurface){
     const quietDeep=new T.Color(0x006577),quietShore=new T.Color(0x60e6df);
     const blueWater=new T.Color(0x099ac5),shallows=new T.Color(0x48dddb),foam=new T.Color(0xe1ffff);
     let wasActive;
-    function surfaceTick(t){
-      const on=W.on();
+    function surfaceTick(t,amount){
+      const on=amount>0;
       if(!on&&wasActive===false)return;
       wasActive=on;
-      const edge=on?W.edge(t):o.waterU,travel=(W.speed*t)%W.spacing;
+      const edge=on?o.waterU+(W.edge(t)-o.waterU)*amount:o.waterU,travel=(W.speed*t)%W.spacing;
       for(const {u,amp,base,floorY} of rows){
         // Nearest wave centre, equivalent to W.crest modulo one spacing.
         const delta=u-W.start+travel,dist=delta-W.spacing*Math.round(delta/W.spacing);
         const centre=u-dist;
         const strength=on?Math.max(0,Math.min(1,(W.start-centre)/2.2,(centre-W.end)/3)):0;
-        const lift=(.2+1.8*amp)*strength;
+        const lift=(.2+1.8*amp)*strength*amount;
         const wash=Math.min(1,(o.waterU-edge)/1.2)*Math.max(0,Math.min(1,(o.waterU+1.6-u)/1.6));
         for(let j=0;j<=cols;j++){
           const k=base+j,v=xyz.getZ(k),ripple=on?Math.sin(v*.75+t*1.7+u*.23):0;
@@ -2730,7 +2750,7 @@ export function greyboxView(scene,d,player,waterSurface){
           const y=surface0+swell+wash*(Math.max(0,floorY-surface0)+Math.min(.12,wet*.22));
           xyz.setY(k,y);
           const fleck=.5+.5*Math.sin(2.4*v+t*3+u);
-          const froth=Math.max(peak**7*strength*(.16+.79*fleck)*amp, wash*Math.max(0,1-Math.abs(wet-.3)*2)*.55);
+          const froth=Math.max(peak**7*strength*amount*(.16+.79*fleck)*amp, wash*Math.max(0,1-Math.abs(wet-.3)*2)*.55);
           c.copy(shallows).lerp(blueWater,Math.min(1,amp*1.3)).lerp(foam,froth);
           if(!on){
             // Only light varies on the dormant pool. Keep its surface perfectly level.
@@ -2750,12 +2770,12 @@ export function greyboxView(scene,d,player,waterSurface){
     W.meshes=[surface,rings];
     const M=new T.Matrix4(),V=new T.Vector3(),S=new T.Vector3(),Q=new T.Quaternion(),E=new T.Euler();
     const heading=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),o.angle);
-    waveView=t=>{
-      surfaceTick(t);
+    waveView=(t,cut)=>{
+      surfaceTick(t,cut?.swell??Number(W.on()));
       rings.visible=W.on();
       if(rings.visible)W.rings.forEach((r,i)=>{const a=W.ringAt(i,t);Q.setFromEuler(E.set(Math.PI/2,a.tilt,0)).premultiply(heading);M.compose(V.set(a.x,a.y,a.z),Q,S.set(1,1,1));rings.setMatrixAt(i,M)});
       rings.instanceMatrix.needsUpdate=true;
-      fallTick?.(t);
+      fallTick?.(t,cut?.spill??Number(W.on()));
     };
     // Sample the actual spill lip and its normals. Equal time steps fall
     // farther apart under gravity, stretching the highlights near impact.
@@ -2820,15 +2840,20 @@ export function greyboxView(scene,d,player,waterSurface){
       spray.instanceMatrix.setUsage(T.DynamicDrawUsage);
       spray.boundingSphere=new T.Sphere(new T.Vector3(F.x,base,F.z),F.w+3);
       live.add(spray);
-      fallTick=t=>{
-        curtain.visible=spray.visible=W.on();
+      fallTick=(t,amount)=>{
+        curtain.visible=amount>0;spray.visible=amount>.25;
+        // The last water falls away from the lip, with the foot pinned.
+        const shutdown=1-amount;
+        sheet.opacity=.91*Math.min(1,amount*2);
         if(!curtain.visible)return;
         flow.offset.y=t*1.27%1;
         // Corrugations travel with the flow. Keep the lip and foot pinned.
         for(let i=0;i<columns.length;i++){
           const {dx,dz}=columns[i];
-          for(let j=1;j<rows;j++){
+          for(let j=0;j<rows;j++){
             const n=i*(rows+1)+j,v=j/rows;
+            const tail=Math.min(1,shutdown*(1+.09*Math.sin(i*.25)));
+            curtainPos.setY(n,verts[3*n+1]-hgt*tail*tail*(1-v*v));
             const ripple=.76*v*(1-v)*Math.sin(i*.73+v*10.996-t*7.98);
             curtainPos.setX(n,verts[3*n]+dx*ripple);
             curtainPos.setZ(n,verts[3*n+2]+dz*ripple);
@@ -2889,7 +2914,7 @@ export function greyboxView(scene,d,player,waterSurface){
       const t=k*2.4+i;
       part(jet,new T.IcosahedronGeometry(.052),white,.175*Math.cos(t),.91+.08*k,.175*Math.sin(t));
     }
-    bake(jet).castShadow=false;jets.push(jet);
+    jet.name='Splash pad jet';bake(jet).castShadow=false;jets.push(jet);
   }
   k.stones.forEach((s,i)=>{
     const x=s.x-O;
@@ -3062,7 +3087,10 @@ export function greyboxView(scene,d,player,waterSurface){
       const geo=new T.CylinderGeometry(.22,.3,1,10),im=new T.InstancedMesh(geo,new T.MeshPhongMaterial({color:0x2b3f66,shininess:40}),spots.length),M=new T.Matrix4();
       spots.forEach(([x,y,z,h],i)=>{M.makeScale(1,h,1).setPosition(x,y+h/2,z);im.setMatrixAt(i,M)});im.castShadow=false;g2.add(im);
     }
-    return t=>{for(let i=0;i<jets.length;i++){const k=.85+.15*Math.sin(t*9+i*.7);jets[i].scale.set(1,k,1)}};
+    return (t,flow)=>{for(let i=0;i<jets.length;i++){
+      const k=.85+.15*Math.sin(t*9+i*.7);
+      jets[i].visible=flow>0;jets[i].scale.set(1,k*flow,1);
+    }};
   })();
   const stationView=palmStationView(live,d,player);
   const sideFlumes=d.palm.leads.map(course=>flume(chuteRoot,course));
@@ -3183,7 +3211,8 @@ export function greyboxView(scene,d,player,waterSurface){
       box(c,carCol[i%3],0,.52,-2.28,4.93,.46,.16,.07);box(c,white,0,.8,-2.28,5.08,.1,.19);deckMarks(c,k);return c});
     label(live,'INTAKE · SUN WHEEL',H.bank-1.2,23.4,hz+1.6,4.4,.8,'#1d4f6b').rotation.y=Math.PI/2;
     rod(live,collar,H.bank-1.2,22.4,hz+1.6,.12,1.6);
-    return t=>{
+    rim.name='Sun Wheel rim';
+    return (t,filmAge)=>{
       const q=H.q,w=Math.min(1,q*1.6);
       fall.visible=fallGlint.visible=splash.visible=q>.01;fallMat.opacity=.82*w;fallGlint.material.opacity=.6*w;fall.scale.z=1;
       fallTex.offset.y-=.05*q;inTex.offset.y+=.04*q;tongue.material.opacity=.75*w;tongue.visible=q>.01;
@@ -3191,8 +3220,11 @@ export function greyboxView(scene,d,player,waterSurface){
       splash.rotation.y=t*4;splash.scale.setScalar(.4+.6*w);
       pool.visible=q>.01;pool.material.opacity=.3+.45*w;
       turb.rotation.x=-H.turbine.spin;spin.rotation.z=H.turbine.spin;gearDisc.rotation.y=H.turbine.spin*.5;
-      rim.rotation.z=W.angle;const pitch=2*Math.PI/W.cars;
-      cars.forEach((c,i)=>{const ang=W.angle+i*pitch;c.position.set(W.r*Math.sin(ang),W.y-W.r*Math.cos(ang),3.02)});
+      // Coast to the true parked angle during the existing shutdown.
+      const left=Math.max(0,29.3-filmAge);
+      const angle=filmAge?-.31*(left<2?left*left/4:left-1):W.angle;
+      rim.rotation.z=angle;const pitch=2*Math.PI/W.cars;
+      cars.forEach((c,i)=>{const ang=angle+i*pitch;c.position.set(W.r*Math.sin(ang),W.y-W.r*Math.cos(ang),3.02)});
     };
   })();
   bake(g);
@@ -3208,12 +3240,118 @@ export function greyboxView(scene,d,player,waterSurface){
     bake(deck);bake(posts);bake(base);
     return ()=>{deck.position.y=b.h;base.position.y=b.baseY+.74;posts.position.y=b.baseY;posts.scale.y=b.h-b.baseY-.65};
   });
-  const guests=plazaGuests(live,P),crew=staffCrew(live,d),crowd=crowdView(live,d,[...guests.far,...crew.far]);
+  // Only swap the visible background cast during the evacuation cut.
+  const ambient=group(scene,O,0,0);
+  const guests=plazaGuests(ambient,P,d.evac),crew=staffCrew(live,d),crowd=crowdView(ambient,d,[...guests.far,...crew.far]);
+  // Opening flyby. This guest is a visual extra, never an occupant of
+  // the playable ride. Follow its actual final bend and launch vector.
+  const extra=guest(live,0xffcc18,true,undefined,true);
+  extra.shadow.visible=false;
+  extra.root.visible=false;
+  const lip=d.orange.next.path(1);
+  // Cinematic extras never join the playable patrols or the guest simulation.
+  const rush=group(live),escape=group(live);
+  // Reverse-angle set dressing, clear of both files of runners.
+  const pass=group(live),facet=new T.DodecahedronGeometry(1);
+  for(const side of [-1,1])for(let i=0;i<7;i++){
+    const z=51+5*i,x=side*(7.35+.22*Math.sin(i));
+    for(let j=0;j<4;j++){
+      const rock=part(pass,facet,[0xbd8660,0xdca374,0xb77b55,0xd49a66][(i+j)%4],x,P+1+j*2.6,z);
+      rock.scale.set(1.65+.35*Math.cos(i+j),2.23,4.3);
+      rock.rotation.y=.14*Math.sin(j+i);
+    }
+    for(let j=0;j<3;j++){
+      const leaves=part(pass,facet,[0x397c46,0x74a832,0x96c842][j],x-side*1.47,P+6.8+j*.56,z+j);
+      leaves.scale.set(1.24,1.57,2.2);
+    }
+  }
+  bake(pass);
+  let runners,panic,pursuit,storeCast,hallCast;
+  // Local plaza positions and reaction delays. Curve around the fountain
+  // before heading for the counters. Only Swim Supplies has a walk-in door.
+  function scatter(){
+    const colors=[...masks,0x68c550,0xed5873,0x4283da];
+    return [[-18,23,.24],[-14.6,21.6,.43],[-8,18,.13],[-21,15,.54],[-18,13,.16],[-15.6,10.4,.37]]
+      .map(([x,z,wait],i)=>{
+        const b=guest(escape,colors[i],false,undefined,true);
+        b.root.name='Evacuation guest '+i;
+        const shop=i<3?d.shop:d.shop.neighbours[i===3?0:1];
+        const mark=i<3?doorMark(i):{u:i===3?0:i===4?-1.6:1.6,v:2,h:Math.PI};
+        const h=shop.angle+mark.h,cs=Math.cos(shop.angle),sn=Math.sin(shop.angle);
+        const endX=shop.x+cs*mark.u+sn*mark.v,endZ=shop.z-sn*mark.u+cs*mark.v;
+        const lead=i<3?7:12;
+        return {...b,x,z,wait,endX,endZ,mx:endX-lead*Math.sin(h),mz:endZ-lead*Math.cos(h)};
+      });
+  }
+  function openingCrowd(shot){
+    const a=shot?.playing?shot.age:0;
+    pass.visible=a>=6.6&&a<11.4;
+    rush.visible=a>=8.65&&a<11.4;
+    escape.visible=a>=11.4&&a<14.8;
+    ambient.visible=a<11.4;
+    if(rush.visible){
+      runners??=Array.from({length:8},()=>patrol(rush,'basic'));
+      runners.forEach((pose,i)=>{
+        const side=i%2?1:-1,row=i>>1,travel=(a-8.65)*10;
+        const dz=13+row*3.4-travel,spread=Math.max(0,8-dz);
+        const x=side*(1.45+row%2*1.85+spread*.19);
+        pose({x,y:P,z:player.z+dz,heading:Math.PI-side*(spread ? .19 : 0),travel,stun:0,generation:1},a);
+      });
+    }
+    if(escape.visible){
+      panic??=scatter();
+      const t=a-11.4,{x,z,dx,dz}=plazaLens;
+      const heading=Math.atan2(-dz,dx);
+      // The patrol follows the same escape corridor, several strides behind.
+      pursuit??=[patrol(escape,'basic'),patrol(escape,'basic')];
+      pursuit.forEach((pose,i)=>{
+        const travel=6.8*t,depth=6.1+i*.61,u=travel-23-i*1.8;
+        pose({x:x+dx*depth-dz*u,y:P,z:z+dz*depth+dx*u,heading,travel,stun:0,generation:1},a);
+      });
+      panic.forEach(({root,head,legs,arms,x,z,wait,endX,endZ,mx,mz},i)=>{
+        const dt=Math.max(0,t-wait),speed=Math.min(1,dt/.32);
+        const u=(dt<.32?dt*speed*.5:dt-.16)/(3.4-wait-.16),v=1-u;
+        const phase=dt*(17+i*.58)+i,shock=Math.max(0,Math.min(1,(t-wait+.1)*7));
+        const facing=Math.atan2(v*(mx-x)+u*(endX-mx),v*(mz-z)+u*(endZ-mz));
+        const idle=2.55+i*.19;
+        root.position.set(v*v*x+2*v*u*mx+u*u*endX,P+.095*Math.abs(Math.sin(phase))*speed,
+          v*v*z+2*v*u*mz+u*u*endZ);
+        root.rotation.y=idle+Math.atan2(Math.sin(facing-idle),Math.cos(facing-idle))*speed;
+        head.rotation.y=-.69*(1-speed);head.rotation.x=-.31*shock+.19*speed;
+        for(let j=0;j<2;j++){
+          legs[j].rotation.x=(j?1:-1)*Math.sin(phase)*speed;
+          arms[j].rotation.z=(j?1:-1)*(.19+shock*1.98-speed*1.46);
+          arms[j].rotation.x=-legs[j].rotation.x;
+        }
+      });
+    }
+  }
+  function openingRider(){
+    openingCrowd(d.opening);
+    const shot=d.opening,t=(shot?.age??0)-5.56;
+    extra.root.visible=!!shot?.playing&&t<.5;
+    if(!extra.root.visible)return;
+    const leg=d.orange.next,L=d.orange.launch;
+    const pos=t<0?leg.path(1+t*15.6/leg.length):lip;
+    const air=Math.max(0,t);
+    extra.root.position.set(pos.x-O+air*L.vx,pos.y+.13+air*(L.vy-10.5*air),pos.z+air*L.vz);
+    extra.root.rotation.set(-.16-air*.52,pos.face,-.3*pos.bank,'YXZ');
+    for(let i=0;i<2;i++)extra.arms[i].rotation.z=(i?1:-1)*(2.28+.2*Math.sin(t*10));
+  }
   return (s,camera)=>{
     g.visible=live.visible=supply.visible=!!d.active;
-    if(!d.active)return;
-    stationView(s.time);
-    for(let i=0;i<3;i++)signals[i].material=paint(d.slide.ready()&&d.palm.queue.available(i)?mint:tomato);
+    if(!d.active){ambient.visible=false;return}
+    openingRider();
+    const cut=s.cut,age=d.opening?.playing?d.opening.age:0;
+    const {pending,exit,offline}=d.evac;
+    const staged=age>0&&age<21.6;
+    const shelter=pending||exit>0;
+    if(cut?.shop!=null||shelter)storeCast??=refuge(live,d);
+    if(cut?.hall!=null)hallCast??=shutdown(live,d);
+    storeCast?.(cut?.shop,shelter,pending?0:3.8-exit);hallCast?.(cut);
+    stationView(s.time,cut?.deck);
+    const wetDeck=staged||(cut?.deck!=null?cut.deck<1.32:d.slide.ready());
+    for(let i=0;i<3;i++)signals[i].material=paint(wetDeck&&(staged||cut?.deck!=null||d.palm.queue.available(i))?mint:tomato);
     {const eye=viewCamera(camera,s.free);guests(s.time,eye);crew(s.time,eye);crowd(s.time,eye)}
     gateView?.(s.elapsed);tram(s.time);spillTick(s.time);
     const level=d.water.surface;
@@ -3226,24 +3364,59 @@ export function greyboxView(scene,d,player,waterSurface){
     });
     updateGallery(s);green.visible=!!works.exit.broken;
     liftBeacon.material=paint(works.online?mint:tomato);
-    const running=d.pumps>=1,opened=!!d.works.shutter.broken;
+    const opened=!!d.works.shutter.broken;
     splashdown(s,camera);
 
-    animateOrange(s.time);animateOrangeB(s.time);animateOrangeKit(s.time);animateSlide(s.time);for(const animate of sideFlumes)animate(s.time);slideOn.visible=running;cage.visible=slideDry.visible=!running;
+    const drain=cut?.drain??(age||d.orange.ready()?0:1);
+    animateOrange(s.time,!drain);
+    // Last 60 metres of the plunge empty downhill toward the launch.
+    animateOrangeB(s.time,drain<1,drain?Math.max(0,1-60*(1-drain)/d.orange.next.length):0);
+    animateOrangeKit(s.time,1-drain);
+    const flowTime=cut?.deck==null?s.time:Math.min(1.32,cut.deck)*(1-Math.min(1.32,cut.deck)/2.64);
+    animateSlide(flowTime,wetDeck);for(const animate of sideFlumes)animate(flowTime,wetDeck);
+    slideOn.visible=wetDeck;cage.visible=slideDry.visible=!wetDeck;
     shutter.visible=dry.visible=!opened;open.visible=opened;
     turbine.rotation.x=-d.turbine.spin;
-    hydro(s.time);
+    hydro(s.time,age);
     const f=d.feed.spout,base=Math.max(level,0);
-    jets.forEach((j,i)=>{j.scale.y=.4+.6*Math.abs(Math.sin((s?.time||0)*2+i))});
-    waveView?.(s?.time||0);
+    jets.forEach((j,i)=>{j.visible=!offline&&(!age||age<23.9);j.scale.y=.4+.6*Math.abs(Math.sin((s?.time||0)*2+i))});
+    waveView?.(s?.time||0,age&&age<23.9?{swell:1,spill:1}:cut);
     {
       const t=s?.time||0,F=fountainView;
-      F.jets.forEach((j,i)=>{j.scale.y=.72+.3*Math.abs(Math.sin(t*1.6+i*Math.PI/2))});
-      F.ripples.forEach((m,i)=>{const u=(t*.45+i*.5)%1;m.scale.setScalar(.7+2.1*u);m.material.opacity=.55*(1-u)});
-      F.sheets.forEach((m,i)=>{const w=1+.025*Math.sin(t*9+i*2);m.scale.set(w,1,w)});
-      const h=.8+.35*Math.abs(Math.sin(t*2.2));F.spout.scale.y=h;F.spout.position.y=f0.h+3.38+h/2;F.crown.position.y=f0.h+3.4+h;
+      const age=cut?.fountain??(offline?4:0);
+      const pressure=start=>{
+        const u=Math.max(0,Math.min(1,(age-start)/.84));
+        return 1-u*u*(3-2*u);
+      };
+      F.jets.forEach((j,i)=>{
+        const flow=pressure(.24+i*.12);
+        j.visible=flow>0;j.scale.y=flow*(.72+.3*Math.abs(Math.sin(t*1.6+i*Math.PI/2)));
+      });
+      F.ripples.forEach((m,i)=>{const u=(t*.45+i*.5)%1;m.scale.setScalar(.7+2.1*u);m.material.opacity=.55*(1-u)*pressure(1.32)});
+      F.sheets.forEach((m,i)=>{
+        const w=1+.025*Math.sin(t*9+i*2),flow=pressure(.72-i*.25);
+        m.visible=flow>0;m.scale.set(w,flow,w);
+        m.position.y=FY+(i?2.38+.435*flow:.05+1.165*flow);
+      });
+      const h=(.8+.35*Math.abs(Math.sin(t*2.2)))*pressure(.1);
+      F.spout.visible=F.crown.visible=h>0;
+      F.spout.scale.y=h;F.spout.position.y=f0.h+3.38+h/2;F.crown.position.y=f0.h+3.4+h;
+      if(age&&!F.drops){
+        F.drops=new T.InstancedMesh(new T.SphereGeometry(.064,6,4),new T.MeshBasicMaterial({color:0xbffaff}),32);
+        F.drops.position.set(FX,FY,FZ);F.drops.frustumCulled=false;
+        F.matrix=new T.Matrix4();live.add(F.drops);
+      }
+      if(F.drops){
+        let n=0;
+        if(age)for(let i=0;i<32;i++){
+          const a=i*2.4,r=1.52+.1*(i%4),dt=age-.74-(i%9)*.081;
+          const y=2.34-6*dt*dt;
+          if(dt>=0&&y>.06)F.drops.setMatrixAt(n++,F.matrix.makeScale(1,1+dt,1).setPosition(r*Math.sin(a),y,r*Math.cos(a)));
+        }
+        F.drops.visible=!!n;F.drops.count=n;if(n)F.drops.instanceMatrix.needsUpdate=true;
+      }
     }
-    pour.visible=running;pour.scale.y=Math.max(.1,f.y-base);pour.position.y=(f.y+base)/2;
+    pour.visible=d.pumps>=1;pour.scale.y=Math.max(.1,f.y-base);pour.position.y=(f.y+base)/2;
     car.position.y=L.h;
     liftOn.visible=d.connected;liftDead.visible=!d.connected;
     supply.visible=true;supplies(1);cellView(1);
@@ -3421,9 +3594,9 @@ function southCompressors(g,live,w){
     axis.position.set(x,y,z);axis.rotation.z=a;axis.updateMatrix();mesh.setMatrixAt(i,axis.matrix);
   };
   let last;
-  return t=>{
-    if(!w.online&&last===false)return;
-    last=w.online;
+  return (t,running=w.online)=>{
+    if(!running&&last===false)return;
+    last=running;
     for(let i=0;i<bays.length;i++){
       const x=bays[i],phase=i*Math.PI*2/3+(last?t*3.2:0);
       set(i,rotor,x-1.5,16.35,27.94,phase);
@@ -3871,21 +4044,29 @@ function pumpGalleryView(g,live,supply,d,player,scene){
     const lamp=ball(live,yellow,x,10.94,2,.3);
     const bolts=group(live,x,8,5.4);
     for(const s of [-1,1])tube(bolts,ice,[[0,1,0],[s*.9,2,-.6],[s*.44,2.2,-.6],[s*1.6,3,-1],[s*.7,3.1,-1],[s*2.1,4.5,-1.3]],.077);
-    return t=>{
+    let staged=false;
+    return (t,cut)=>{
       drawCable();
-      lamp.material=paint(u.running?green:w.tripped?orange:yellow);
-      if(u.running)rotor.rotation.z=t*8;
+      const on=cut?.hall!=null?cut.power>.5:u.running;
+      lamp.material=paint(on?green:w.tripped?orange:yellow);
+      if(cut?.hall!=null||on)rotor.rotation.z=t*8;
+      else if(staged)rotor.rotation.z=0;
+      staged=cut?.hall!=null;
       bolts.visible=w.fault>0;bolts.scale.y=.75+.23*Math.sin(28*t+u.id);
       strip.material=paint(w.fill?0x19f7ff:steel);
     };
   });
   return s=>{
-    sightGlass(s.time);compressors(s.time);
+    const cut=s.cut,elapsed=cut?.hall;
+    // Integral of the coast-down speed, so rotors never reverse.
+    const u=Math.max(0,Math.min(1,((elapsed??0)-1.35)/1.44));
+    const clock=elapsed==null?s.time:Math.min(elapsed,1.35)+1.44*(u-u**3+.5*u**4);
+    sightGlass(s.time);compressors(clock,elapsed==null?w.online:true);
     updateLine();
     for(const [gate,b] of gates)gate.visible=!b.broken;
     serviceDoors();doorSign.visible=w.exit.broken;
     lever(w.cleared,w.online,Math.min(.05,s.elapsed||.016));
-    for(const update of pumps)update(s.time);
+    for(const update of pumps)update(clock,cut);
   };
 }
 

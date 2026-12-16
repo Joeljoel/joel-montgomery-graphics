@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.160.0-dev';
+const buildVersion='0.167.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -165,7 +165,7 @@ function collect(dt){
     }
     const title=demo.greybox?'Splash Heights (Greybox)':(demo.land?(demo.across?'Canyon Passage':'Splash Heights Demo'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
     if(score.textContent!==title)score.textContent=title;
-    const [task,target]=demo.objective(player);
+    const [task,target]=demo.opening?.playing?['Space · Skip',null]:demo.objective(player);
     if(demo.land){
       const titleCard=document.querySelector('#land-title');
       const splashCard=document.querySelector('#splash-title');
@@ -228,6 +228,20 @@ function collect(dt){
 // animation clock so changing speed or getting stunned cannot slide the feet.
 function updateEnemies(dt){
   for(const e of enemies){
+    if(e.starter){
+      if(!dt){retireStarter(e);continue}
+      if(demo?.opening?.playing)continue;
+      if(e.dead){
+        if(!demo?.evac?.pending||(demo.evac.mask&e.bit)||
+           Math.hypot(player.x-demo.origin,player.z-46.71)>14)continue;
+        placeStarter(e,demo.origin,46.71);
+        e.wakeAt=e.safeUntil=waterClock+.85+e.delay;
+      }
+      if(Math.hypot(player.x-e.home.x,player.z-e.home.z)>17){retireStarter(e);continue}
+      if(waterClock<e.wakeAt)continue;
+      // Return to the original mark instead of starting an unrelated patrol.
+      if(!e.hunting&&!e.returning&&Math.hypot(player.x-e.x,player.z-e.z)>=5.6)continue;
+    }
     if(e.cleared||e.entrance&&e.dead)continue;
     const away=Math.hypot(player.x-e.home.x,player.z-e.home.z)>24;
     if(e.respawn){
@@ -259,8 +273,15 @@ function updateEnemies(dt){
       const d=Math.hypot(player.x-e.x,player.z-e.z);
       const nearby=inBounds(e.home,player.x,player.z,-.1)&&Math.abs(player.y-e.y)<2.7;
       if(!e.hunting&&nearby&&d<5.6){
+        // On a return walk the individual wake delays can already have
+        // elapsed. Keep the warnings distinct even on a slow approach.
+        if(e.starter){
+          if(waterClock<e.home.nextAlert)continue;
+          e.home.nextAlert=waterClock+1.55;
+        }
         if(!e.returning)e.returnPoint={x:e.x,z:e.z};
-        e.hunting=true;e.returning=false;e.alert=.32;
+        e.hunting=true;e.returning=false;e.alert=e.starter ? .76 : .32;
+        if(e.starter)e.safeUntil=waterClock+e.alert;
       }
       if(e.hunting&&(!nearby||d>8)){e.hunting=false;e.returning=true}
       if(e.hunting||e.returning){
@@ -330,6 +351,7 @@ function updateAttack(dt){
   }
 }
 function spinAttack(){
+  if(demo?.opening?.playing)return;
   if(demo?.wing?.ride||demo?.transfer||demo?.carrying||demo?.ascent||demo?.ride||demo?.launch)return;
   if(dazed||hero||flight==='dive')return;
   if(!health||attack>0||grip||vault||flight==='submerged')return;
@@ -701,6 +723,10 @@ function setScout(on){
   if(!!on===!!scout)return;
   scoutKeys.clear();keys.clear();jumpBuffer=0;mouseSpin=false;
   if(on){
+    if(demo?.greybox&&demo.opening){
+      demo.opening=null;
+      demo.starters.forEach(retireStarter);
+    }
     const r=cameraDistance;
     scout={x:cx+r*Math.sin(angle)*Math.cos(pitch),y:cy+r*Math.sin(pitch),z:cz+r*Math.cos(angle)*Math.cos(pitch),yaw:angle,pitch:-pitch,
       keep:{cx,cy,cz,angle,targetAngle,pitch,targetPitch}};
@@ -818,6 +844,20 @@ function press(key){
   if(!health){if(key==='Space')reset(checkpoint);return}
   if(dazed&&flight==='hurt'&&key==='Space'){saveJump=true;return}
   if(keys.has(key)||((dazed||hero)&&['KeyF','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(key)))return;
+  if(demo?.opening?.playing&&key==='Space'){
+    const shot=demo.opening;
+    if(shot.age<31.8){
+      // Skip the walk as a cut to the same supported mark, never across
+      // an on-screen blend. The normal playthrough never repositions.
+      if(shot.age<4.5){
+        Object.assign(player,{x:demo.origin,z:46.71,y:8,vx:0,vz:0,vy:0,face:Math.PI});
+        cx=player.x;cy=8.85;cz=player.z;angle=targetAngle=0;pitch=targetPitch=.13;
+      }
+      shot.age=34.52;
+    }else shot.fast=true;
+    return;
+  }
+  if(demo?.opening?.playing&&key!=='KeyP')return;
   if(demo?.wheelShot){demo.wheelShot=0;if(key==='Space')return}
   if(demo?.basinShot){
     demo.basinShot=0;
@@ -1068,7 +1108,7 @@ document.addEventListener('pointerup',e=>{if(e.button===0)mouseSpin=false});
 document.addEventListener('pointercancel',()=>{mouseSpin=false});
 let lastPointerType;
 canvas.onpointerdown=e=>{
-  if(e.button===0&&document.pointerLockElement===canvas&&!scout){mouseSpin=true;spinAttack()}
+  if(e.button===0&&document.pointerLockElement===canvas&&!scout&&!demo?.opening?.playing){mouseSpin=true;spinAttack()}
   lastPointerType=e.pointerType;
   beginLook(e);
   if(e.pointerType!=='mouse')canvas.setPointerCapture(e.pointerId);
@@ -1340,6 +1380,44 @@ function rideRail(p,inputZ,dt){
   }
   if(Math.abs(p.vz)>.06)p.face=p.vz<0?Math.PI:0;
 }
+function retireStarter(e){
+  Object.assign(e,{dead:true,defeatedAt:-100,hunting:false,returning:false,alert:0,stun:0});
+}
+function assembleRing(shot){
+  shot.assembled=true;
+  for(const e of demo.starters)placeStarter(e,player.x,player.z);
+}
+function placeStarter(e,cx,cz){
+    e.home.x=cx;e.home.z=cz;e.home.nextAlert=0;
+    const x=cx+e.dx,z=cz+e.lane;
+    Object.assign(e,{x,y:8,z,heading:Math.atan2(-e.dx,-e.lane),dead:false,generation:resetId,
+      travel:0,path:0,stun:0,brace:0,laugh:0,alert:0,safeUntil:Infinity,wakeAt:Infinity});
+}
+function walkIn(dt){
+  const shot=demo?.opening;
+  if(!shot)return false;
+  const x=player.x-demo.origin,z=player.z;
+  if(shot.armed){
+    if(z<61||demo.parkSave.testing||demo.parkSave.stop!=='entry'){
+      demo.opening=null;return false;
+    }
+    if(z>69||airborne||flight!=='ordinary'||slide||attack||grip||vault||jumpBuffer>0||
+       player.vz>=-.5||Math.abs(x)>6.85||player.y!==8)return false;
+    keys.clear();mouseSpin=false;
+    shot.armed=false;shot.playing=true;
+  }
+  shot.age+=dt*(shot.fast?5:1);
+  shot.weight=smooth(shot.age/1.65);
+  if(shot.age>=31.8&&!shot.assembled)assembleRing(shot);
+  if(shot.age<35.15)return true;
+  // Damage and pursuit stay disabled until well after camera and input
+  // ownership return. Existing hunter alerts, stomps and spins take over.
+  for(const e of demo.starters)e.safeUntil=e.wakeAt=waterClock+.85+e.delay;
+  demo.parkSave.finishOpening();
+  demo.opening=null;
+  mouseSpin=false;jumpBuffer=0;keys.clear();
+  return false;
+}
 function step(dt){
   if(!health)return;
   if(demo?.greybox&&demo.works.shot>0){
@@ -1466,7 +1544,8 @@ function step(dt){
   landingAge+=dt;
   brakeTime=Math.max(0,brakeTime-dt);
   updateEnemies(dt);spinHits();
-  if(!airborne)sprinting=flight==='ordinary'&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
+  const entering=walkIn(dt);
+  if(!airborne)sprinting=!entering&&flight==='ordinary'&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
   updateSplashes(dt);
   for(let i=dust.length-1;i>=0;i--){
     const d=dust[i];
@@ -1492,7 +1571,10 @@ function step(dt){
   const p=player;
   targetAngle+=(Number(keys.has('KeyQ'))-Number(keys.has('KeyE'))+edgeTurn)*2*dt;
   manualLook=Math.max(0,manualLook-dt);
-  if(demo?.ascent&&demo.aboard(p)){
+  if(entering){
+    targetAngle=angle-Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-2.7*dt));
+    targetPitch=pitch+(.13-pitch)*(1-Math.exp(-3*dt));
+  }else if(demo?.ascent&&demo.aboard(p)){
     targetAngle+=Math.atan2(Math.sin(Math.PI-targetAngle),Math.cos(Math.PI-targetAngle))*(1-Math.exp(-4*dt));
     targetPitch+= (.46-targetPitch)*(1-Math.exp(-4*dt));
   }else if(stick.id!==null&&!manualLook&&lookPointer===null&&stick.z<-.15&&!grip&&!vault&&!demo?.launch){
@@ -1505,6 +1587,11 @@ function step(dt){
   const s=Math.sin(angle),c=Math.cos(angle);
   let x=horizontal();
   let z=vertical();
+  if(entering){
+    const side=Math.max(-.55,Math.min(.55,(demo.origin-p.x)*.42));
+    x=side*c+s;z=side*s-c;
+    if(p.z<=47||demo.opening.age>4.2)x=z=0;
+  }
   if(dazed||hero||demo?.launch||demo?.transfer)x=z=0;
   if(demo?.transfer)p.vx=p.vz=0;
   if(demo?.ladders&&ladderStep(p,x*c+z*s,z*c-x*s,dt))return;

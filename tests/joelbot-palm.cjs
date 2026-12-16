@@ -24,7 +24,14 @@ const log=[];
 change('greybox');assert(demo===g&&g.pumps===0&&g.level===0);
 const original=saves.get('joelbot.splash.v1');
 // Arrive by keys and save the plaza.
-press('KeyW');ticks(480);keys.clear();ticks(45);assert.equal(g.parkSave.stop,'hub');
+press('KeyW');ticks(960);keys.clear();ticks(45);assert.equal(g.parkSave.stop,'hub');
+if(g.opening?.playing){press('Space');release('Space');ticks(90)}
+assert(!g.opening,'control returned before route checks');
+assert.match(g.objective(p)[0],/Protect the guests/);
+for(let i=0;i<40&&g.evac.pending;i++){
+  press('KeyF');ticks(30);release('KeyF');ticks(24);
+}
+assert.equal(g.evac.mask,63);ticks(480);
 assert.match(g.objective(p)[0],/Pump 1 is west at Palm River/);
 // Wrong order, all by keys: pump 2 refused, Filter Works shut, slide pad caged.
 // v0.58: pump 2 lives in Canopy Court (the plaza test valve is gone); it still refuses before pump 1.
@@ -71,7 +78,7 @@ assert(g.aboard(p,g.palm.deck),'fall reset '+JSON.stringify(p));log.push('fall f
 g.canopy.open=true;g.canopy.fill=1;at(g.valves[1].x-O,g.valves[1].y,g.valves[1].z+1.4);tap('KeyE');ticks(2);assert.equal(g.pumps,2);
 // Erase the greybox only: everything closes again; original save untouched.
 pauseGame();{const b=document.querySelector('#reset');b.onclick({currentTarget:b});b.onclick({currentTarget:b});}
-assert(g.pumps===0&&g.level===0&&g.palm.gate.broken!==true&&g.works.shutter.broken!==true&&!g.turbineOn&&p.z===74);
+assert(g.pumps===0&&g.level===0&&g.palm.gate.broken!==true&&g.works.shutter.broken!==true&&!g.turbineOn&&p.z===86);
 assert.equal(saves.get('joelbot.splash.v1'),original);
 // Original maps still switch in and back.
 change('park');assert(demo!==g&&!g.active);change('');change('greybox');assert(demo===g&&g.pumps===0);

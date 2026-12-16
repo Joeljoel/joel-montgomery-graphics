@@ -87,7 +87,7 @@ export function animateRobot(rig){
     const ease=blend('idle',grounded&&speed<.35?1:0,9);
     const recoil=blend('hurt',hurt?1:0,24);
     const kick=blend('kick',s.flight==='kick'?1-smooth(launchAge/.35):0,32);
-    if(!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
+    if(!s.openingAge&&!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
     else idle=0;
     const sit=blend('sit',smooth((idle-7.65)/.62),26);
     rig.pocket(sit,idle,time);
@@ -224,7 +224,14 @@ export function animateRobot(rig){
     head.rotation.y-=.56*sweepOut-.28*snap;
     head.scale.set(1+.16*flare,.83*(1-.13*flare-.09*wind),.95+.16*flare);
     const blink=pulse(time%4.7,1.7,1.87)+pulse(time%4.7,3.92,4.04);
-    for(const eye of eyes)eye.scale.y=Math.max(.11,1-.98*blink-.88*load-.6*burst);
+    const reaction=(s.openingAge||0)-6.6;
+    const shock=smooth((reaction-1.34)/.21)*(1-smooth((reaction-4.5)/.3));
+    if(reaction>=0&&reaction<4.8){
+      head.rotation.y+=.48*smooth(reaction/.31)-.95*smooth((reaction-.6)/.35)+.47*smooth((reaction-1.2)/.29);
+      head.rotation.x-=.13*shock;
+      head.rotation.z+=.075*Math.sin(4*reaction)*(1-shock);
+    }
+    for(const eye of eyes)eye.scale.set(1+.65*shock,Math.max(.11,1-.98*blink*(1-shock)-.88*load-.6*burst+.32*shock),1);
     if(s.protection>1&&Math.cos(s.protection*33)>-.35)lamp.material.color.set(0xff1200);
     else if(s.health===1)lamp.material.color.set(0xff7800).multiplyScalar(.61+.39*Math.sin(time*7));
     else lamp.material.color.set(0x50edff);
@@ -368,6 +375,20 @@ export function animateRobot(rig){
       for(const {leg,knee,arm,elbow} of limbs){
         leg.rotation.x=mix(leg.rotation.x,-1.45,tuck);knee.rotation.x=mix(knee.rotation.x,1.95,tuck);
         arm.rotation.x=mix(arm.rotation.x,-.84,tuck);elbow.rotation.x=mix(elbow.rotation.x,-1.5,tuck);
+      }
+    }
+    // Plant wide and bring both gloves up. Release the pose before input.
+    if(s.openingAge>=31.8){
+      const ready=smooth((s.openingAge-31.8)/.32)*(1-smooth((s.openingAge-34.68)/.47));
+      pivot.position.y-=.079*ready;
+      body.rotation.y+=.29*ready;head.rotation.y-=.29*ready;
+      head.rotation.x+=.09*ready;
+      for(const {arm,elbow,leg,knee,ankle,side} of limbs){
+        arm.rotation.z+=side*.51*ready;arm.rotation.x-=(.86+side*.23)*ready;
+        elbow.rotation.x-=1.14*ready;
+        leg.rotation.z+=side*.29*ready;ankle.rotation.z-=side*.29*ready;
+        leg.rotation.x+=(-.38+side*.34)*ready;knee.rotation.x+=.68*ready;
+        ankle.rotation.x-=(.30+side*.34)*ready;
       }
     }
     return {barrel,roll,heading:root.rotation.y,sweepOut,flare,foot:foot?(phase<Math.PI?1:-1):0};

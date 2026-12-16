@@ -42,7 +42,8 @@ export function guest(parent,accent,seated,dress,articulate=false){
   return {root,body,head,legs,arms,shadow};
 }
 
-export function plazaGuests(parent,height){
+export function plazaGuests(parent,height,evac){
+  const visible=()=>!evac?.pending&&!evac?.exit;
   const patch=group(parent,-7.3,height,11.4);
   const walker=guest(patch,0x147fae,false),child=guest(patch,0xb464cf,true);
   child.root.position.set(-1.35,0,2.1);child.root.scale.setScalar(.83);
@@ -53,7 +54,7 @@ export function plazaGuests(parent,height){
   const step=(time,camera)=>{
     const dx=camera.position.x-parent.position.x-patch.position.x;
     const dz=camera.position.z-patch.position.z,dy=camera.position.y-height;
-    patch.visible=dx*dx+dy*dy+dz*dz<NEAR*NEAR;  // v0.98: beyond NEAR the crowd's far tier draws them
+    patch.visible=visible()&&dx*dx+dy*dy+dz*dz<NEAR*NEAR;  // v0.98: beyond NEAR the crowd's far tier draws them
     if(!patch.visible)return;
     const {t,u,sign,travel}=walk(time);
     const speed=Math.max(0,Math.min(1,u,5-u));
@@ -73,7 +74,7 @@ export function plazaGuests(parent,height){
     child.head.rotation.x=-.17+.085*Math.cos(time*1.68);
   };
   step.far=[
-    {accent:0x147fae,shown:()=>true,zone:'hub',pose:time=>{const w=walk(time);return {x:patch.position.x,y:height,z:patch.position.z+w.sign*(w.travel-2),h:w.t<7?0:Math.PI,v:1,s:w.travel}}},
-    {accent:0xb464cf,shown:()=>true,zone:'hub',seated:true,pose:()=>({x:patch.position.x-1.35*.83,y:height,z:patch.position.z+2.1,h:1.08,v:0,s:0})}];
+    {accent:0x147fae,shown:visible,zone:'hub',pose:time=>{const w=walk(time);return {x:patch.position.x,y:height,z:patch.position.z+w.sign*(w.travel-2),h:w.t<7?0:Math.PI,v:1,s:w.travel}}},
+    {accent:0xb464cf,shown:visible,zone:'hub',seated:true,pose:()=>({x:patch.position.x-1.35*.83,y:height,z:patch.position.z+2.1,h:1.08,v:0,s:0})}];
   return step;
 }

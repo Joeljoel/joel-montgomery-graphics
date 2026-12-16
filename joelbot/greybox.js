@@ -164,6 +164,10 @@ function createGreybox(){
     if(base){b.base=base;b.riverPart=true}
   };
   store(0,-2.4,10,8,PLAZA);
+  // The entry glass uses the same oriented collision as the jambs.
+  store(0,.28,4.28,.44,13);
+  const shutterGlass=platforms.at(-1);
+  shutterGlass.broken=true;
   store(0,-6.1,10,.6,17);
   store(0,-5.54,4.18,.52,12);
   for(const side of [-1,1]){
@@ -327,9 +331,11 @@ function createGreybox(){
   // route across the plaza is a straight line.
   const fountain=bed(CX,CZ,7,7,PLAZA+.8,'fountain',1.2);fountain.radius=3.5;
   // Arrival from the south, with the flume channel alongside behind a low parapet.
-  const arrival=bed(0,66,14,28,PLAZA,'entry');
+  const arrival=bed(0,74,14,44,PLAZA,'entry');
   bed(-7.6,66,1.2,28,9.2,'parapet');bed(-11,66,5.6,28,PLAZA,'channel');
-  bed(-16,66,4.4,30,21,'wall');bed(10,66,6,30,21,'wall');bed(0,82,36,4,23,'wall');
+  bed(-16,66,4.4,30,21,'wall');bed(10,74,6,46,21,'wall');
+  // Continue only the guest lane. The flume channel still terminates here.
+  bed(-12.5,82,11,4,23,'wall');bed(-10,90,6,12,21,'wall');bed(0,98,26,4,23,'wall');
   // Kids' movement corner near the arrival, off the direct route: low stepping stones
   // (round, so walking onto them steps up), a tiny slide into a splash pad. No gate.
   const kids={pad:{cx:-17,cz:38,r:4}};
@@ -907,9 +913,43 @@ function createGreybox(){
   // Preserve the final Canopy crossing. The intermediate lip still
   // stands above the best unassisted jump chain from the pontoons.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,canyonGate:d.canyon.open,repairs:works.snapshot(),pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open}})}
+  function snapshot(){return JSON.stringify({stop,openingComplete:openingComplete||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),canyonGate:d.canyon.open,repairs:works.snapshot(),pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open}})}
+  // Allocate once, alongside the map's other real combat actors. The home
+  // rectangle bounds pursuit only. It is not another floor or collider.
+  // Absence of a mask means legacy progress or a practice start. A zero
+  // mask is the interrupted opening, never an automatic crowd unlock.
+  const evac=d.evac={
+    mask:null,exit:0,
+    get pending(){return this.mask!=null&&this.mask!==63},
+    get offline(){return this.mask!=null},
+    restore(mask){
+      this.mask=Number.isInteger(mask)&&mask>=0&&mask<=63?mask:null;
+      this.exit=0;shutterGlass.broken=!this.pending;
+    },
+    defeated(bit){
+      if(!this.pending||(this.mask&bit))return;
+      this.mask|=bit;
+      if(!this.pending){
+        this.exit=3.8;d.message='Plaza clear · Guests are coming back';d.notice=3;
+      }
+      parkSave.save();
+    }
+  };
+  const homeRing={x:origin,y:8,h:8,z:46.71,w:12,d:13};
+  d.starters=[[-1.95,-3.38],[1.95,-3.38],[-4,0],[4,0],[-2.68,3.12],[2.68,3.12]].map(([dx,lane],i)=>({
+    home:homeRing,dx,lane,kind:['basic','spring','basic','helmet','spring','basic'][i],bit:1<<i,onDefeat:()=>evac.defeated(1<<i),starter:true,hunts:true,range:.35,phase:0,
+    dead:true,defeatedAt:-100,delay:[0,1.6,3.3,5,6.7,8.4][i]
+  }));
+  d.sentries.push(...d.starters);
+  let freshEntry=false,openingComplete=false;
   const parkSave=d.parkSave={
     get testing(){return testing},
+    finishOpening(){
+      if(testing||openingComplete)return;
+      openingComplete=true;evac.restore(0);
+      if(stop==='entry')stop='hub';
+      this.save();
+    },
     skip(id){
       if(!Object.hasOwn(starts,id))return;
       if(!testing)savedRun=snapshot();
@@ -924,6 +964,7 @@ function createGreybox(){
     },
     load(raw){
       if(raw===undefined)try{raw=localStorage.getItem(key)}catch{available=false;return}
+      freshEntry=raw==null&&!testing;openingComplete=false;evac.restore(null);
       chuteWave.restore();
       d.canyon.restore(false);works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();canopyReset();
       // Earlier selector checkpoints stored a bare string.
@@ -931,7 +972,7 @@ function createGreybox(){
       else{
         let s;try{s=JSON.parse(raw)}catch{s=null}
         if(s&&spawns[s.stop]&&[0,1,2].includes(s.pumps)&&!(s.stop==='bank'&&s.pumps<2)){
-          stop=s.stop;d.pumps=s.pumps;d.canyon.restore(s.canyonGate);
+          evac.restore(s.plazaDefeats);openingComplete=s.openingComplete===true||evac.offline;stop=s.stop;d.pumps=s.pumps;d.canyon.restore(s.canyonGate);
           if(d.pumps)works.restore(s.repairs);
           else if(stop==='works')stop='hub';
           if(stop==='coolant'&&!works.tripped)stop=d.pumps?'works':'hub';
@@ -988,16 +1029,25 @@ function createGreybox(){
     car.z=car.goal=stop==='overlook'?station.end:station.start;
     car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
     lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true}
-  d.clear=()=>{palm.raft=null;d.canyon.restore(false);canopyReset();chuteWave.restore();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
+  d.clear=()=>{evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;d.canyon.restore(false);canopyReset();chuteWave.restore();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
   d.placeTestStart=p=>{
     const [,,position,yaw=0]=starts[testing];
     if(position){const [x,y,z]=position;Object.assign(p,{x:origin+x,y,z})}
     return yaw;
   };
   d.reset=function(p,active){
+    evac.restore(evac.mask);
     palm.raft=null;palm.queue.reset();palm.dispatch?.reset();works.release();chuteWave.settle();
     this.active=active;d.pumps=Math.min(d.pumps,2);settle(d.target());d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;reelIn();parkLift();
-    if(active)Object.assign(p,spawns[stop]);
+    d.opening=null;
+    if(active){
+      Object.assign(p,spawns[stop]);
+      if(freshEntry&&!openingComplete&&!testing&&stop==='entry'){
+        p.z=86;
+        d.opening={armed:true,age:0,weight:0};
+      }
+      freshEntry=false;
+    }
   };
   // Pumps fill in order. Pump 2 before pump 1 is refused with a readable message.
   d.pump=n=>{
@@ -1213,7 +1263,7 @@ function createGreybox(){
   const orangeLeg=(CP,leg)=>{
     let len=0;for(let i=1;i<CP.length;i++)len+=Math.hypot(CP[i][0]-CP[i-1][0],CP[i][1]-CP[i-1][1],CP[i][2]-CP[i-1][2]);
     const n=CP.length-1,o={...shortFlumePath(CP.map(([x,z,y])=>[origin+x,z,y]),undefined,{arc:n*Math.ceil(len*4/n),track:Math.ceil(len*1.5)}),
-      short:true,orange:true,shellColor:0xff7919,ready:()=>true,leg,get ride(){return d.sliding?.orange&&d.sliding.leg===leg?d.sliding.s/this.length:0}};
+      short:true,orange:true,shellColor:0xff7919,ready:()=>!evac.offline||canopy.hydro.wheel.speed>.002,leg,get ride(){return d.sliding?.orange&&d.sliding.leg===leg?d.sliding.s/this.length:0}};
     // Spans [s0,s1,tag] from the control tags.
     const spans=[];for(let i=0;i<n;){let j=i;while(j<n&&CP[j][3]===CP[i][3])j++;spans.push([o.sAtControl(i),o.sAtControl(j),CP[i][3]]);i=j}
     o.spans=spans;o.tagAt=s=>{for(const [a,b,t] of spans)if(s>=a&&s<=b)return t;return 'o'};
@@ -1273,7 +1323,7 @@ function createGreybox(){
 
     if(d.washing||!d.sliding&&d.active&&inChute(p))return wash(p,dt);
     if(!d.sliding){
-      const S0=orange.summit.start,summit=d.active&&d.aboard(p,orange.summit.deck)&&Math.hypot(p.x-origin-S0[0],p.z-S0[1])<2;
+      const S0=orange.summit.start,summit=d.active&&orange.ready()&&d.aboard(p,orange.summit.deck)&&Math.hypot(p.x-origin-S0[0],p.z-S0[1])<2;
       let course;
       if(!summit){
         if(!d.active||!slide.ready())return false;
@@ -1384,6 +1434,10 @@ function createGreybox(){
   }
   d.liftLock=()=>true;
   d.advance=(p,dt)=>{
+    if(evac.exit>0){
+      evac.exit=Math.max(0,evac.exit-dt);
+      if(evac.exit<3.35)shutterGlass.broken=true;
+    }
     d.canyon.advance(dt);
     d.notice=Math.max(0,d.notice-dt);d.reject=Math.max(0,d.reject-dt);
     const goal=d.target(),wasOn=d.turbineOn;
@@ -1445,6 +1499,10 @@ function createGreybox(){
     if(next!==L.h){L.h=next;if(riding)p.y=L.h}
   }
   d.objective=p=>{
+    if(evac.pending&&d.inPlaza(p)&&Math.hypot(p.x-origin,p.z-46.71)<30){
+      const left=d.starters.filter(e=>!(evac.mask&e.bit));
+      return ['Protect the guests · '+left.length+(left.length===1?' robot':' robots')+' left by the entrance',homeRing];
+    }
     const ladder=works.ladder;
     if(ladder.enabled&&Math.abs(p.z-ladder.z)<1.5&&p.x>ladder.x-3&&p.x<ladder.x+5&&p.y<=20.1)
       return [p.y>=20?'West ladder · Walk out to descend':'Ladder · Push toward wall to climb · Jump to release',ladder];
@@ -2472,6 +2530,13 @@ function createGreybox(){
       });
       canopy.wavePool={tracker:WT,count:group.length};
     }
+    // Use the same population in both rendering tiers and preserve each
+    // guest's original attraction-specific visibility conditions.
+    agents.forEach((a,i)=>{
+      if(a.zone!=='hub')return;
+      const normal=a.shown;
+      a.shown=()=>!evac.pending&&evac.exit<=2.9-(i%17)*.16&&normal();
+    });
     d.crowd={agents,route,agent,zones:{works:{x0:68,x1:180,z0:10,z1:66,roof:34}},staffCount:()=>agents.filter(a=>a.role==='engineer'&&a.shown()).length+(works.online?2:0)};
   }
   settle(0);canopySettle();
