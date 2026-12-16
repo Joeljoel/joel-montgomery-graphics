@@ -43,7 +43,7 @@ export function guest(parent,accent,seated,dress,articulate=false){
 }
 
 export function plazaGuests(parent,height,evac){
-  const visible=()=>!evac?.pending&&!evac?.exit;
+  const visible=()=>true;
   const patch=group(parent,-7.3,height,11.4);
   const walker=guest(patch,0x147fae,false),child=guest(patch,0xb464cf,true);
   child.root.position.set(-1.35,0,2.1);child.root.scale.setScalar(.83);
@@ -52,6 +52,20 @@ export function plazaGuests(parent,height,evac){
   // at each end. Foot phase follows distance, including deceleration.
   const walk=time=>{const t=time%14,u=t%7,sign=t<7?1:-1,travel=u<1?.5*u*u:u<4?u-.5:u<5?4-.5*(5-u)**2:4;return {t,u,sign,travel}};
   const step=(time,camera)=>{
+    if(evac?.pending||evac?.age!=null){
+      patch.visible=true;
+      for(const [i,b] of [walker,child].entries()){
+        const q=step.far[i].pose(time),p=b.root;
+        p.visible=Math.hypot(camera.position.x-parent.position.x-q.x,camera.position.z-q.z,camera.position.y-q.y-.6)<NEAR;
+        p.position.set(q.x-patch.position.x,.045*q.v*Math.abs(Math.sin(q.s*4)),q.z-patch.position.z);
+        p.rotation.y=q.h;
+        if(!i)b.legs.forEach((leg,j)=>leg.rotation.x=(j?1:-1)*.52*q.v*Math.sin(q.s*4));
+      }
+      return;
+    }
+    walker.root.visible=child.root.visible=true;
+    walker.root.position.x=0;walker.root.position.y=0;
+    child.root.position.set(-1.35,0,2.1);child.root.rotation.y=1.08;
     const dx=camera.position.x-parent.position.x-patch.position.x;
     const dz=camera.position.z-patch.position.z,dy=camera.position.y-height;
     patch.visible=visible()&&dx*dx+dy*dy+dz*dz<NEAR*NEAR;  // v0.98: beyond NEAR the crowd's far tier draws them
@@ -59,16 +73,16 @@ export function plazaGuests(parent,height,evac){
     const {t,u,sign,travel}=walk(time);
     const speed=Math.max(0,Math.min(1,u,5-u));
     const turn=Math.max(0,Math.min(1,u-5.8));
-    const step=Math.sin(travel*Math.PI*2.5)*speed;
+    const stride=Math.sin(travel*Math.PI*2.5)*speed;
     walker.root.position.z=sign*(travel-2);
     walker.root.rotation.y=(t<7?0:Math.PI)-Math.PI*turn*turn*(3-2*turn);
-    walker.body.position.y=.024*step*step;
-    walker.body.rotation.y=-.12*step;
+    walker.body.position.y=.024*stride*stride;
+    walker.body.rotation.y=-.12*stride;
     walker.head.rotation.y=-.46*(1-speed)*Math.cos(Math.PI*time/7);
     for(let i=0;i<2;i++){
       const leg=walker.legs[i],dir=i?1:-1;
-      leg.rotation.x=dir*.52*step;
-      leg.position.y=.37-.04*step*step+.058*Math.max(0,dir*Math.cos(travel*Math.PI*2.5))*speed;
+      leg.rotation.x=dir*.52*stride;
+      leg.position.y=.37-.04*stride*stride+.058*Math.max(0,dir*Math.cos(travel*Math.PI*2.5))*speed;
     }
     child.head.rotation.y=.24*Math.sin(time*.86);
     child.head.rotation.x=-.17+.085*Math.cos(time*1.68);
@@ -76,5 +90,6 @@ export function plazaGuests(parent,height,evac){
   step.far=[
     {accent:0x147fae,shown:visible,zone:'hub',pose:time=>{const w=walk(time);return {x:patch.position.x,y:height,z:patch.position.z+w.sign*(w.travel-2),h:w.t<7?0:Math.PI,v:1,s:w.travel}}},
     {accent:0xb464cf,shown:visible,zone:'hub',seated:true,pose:()=>({x:patch.position.x-1.35*.83,y:height,z:patch.position.z+2.1,h:1.08,v:0,s:0})}];
+  step.far.forEach((a,i)=>evac?.bindGuest?.(a,34+i));
   return step;
 }

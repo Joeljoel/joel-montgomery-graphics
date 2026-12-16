@@ -29,8 +29,9 @@ export function frameCut(camera,d,c){
     return Math.min(96,fov/Math.max(.62,n));
   }
   if(c.shop!=null){
-    const [x,z]=d.shop.point(6,11),[u,v]=d.shop.point(0,0);
-    return aim(x,9.47,z,u,10.83,v,41);
+    const row=d.shop.neighbours[0];
+    const [x,z]=row.point(-.7,11.1),[u,v]=row.point(-.5,0);
+    return aim(x,10.06,z,u,10.76,v,Math.max(63,113/Math.max(1,camera.aspect)));
   }
   if(c.hall!=null)return aim(86.9,21.55,35.75,110,11.4,47,50);
   if(c.deck!=null)return aim(-140,31.5,21,-140,30.45,11,56);
@@ -53,17 +54,23 @@ function run(b,x,y,z,h,t,speed){
 
 // Shared marks at the edit. The three runners crossing the open doorway
 // keep their colours, spacing and heading on the reverse side of the cut.
-export const masks=[0xbd60db,0x139dbe,0xf19736];
+export const masks=[0xbd60db,0x139dbe,0xf19736,0x68c550,0xed5873,0x4283da];
 export function doorMark(i){
-  const distance=6+i*1.31;
-  return {u:(i-1)*2.7,v:distance-1.32,distance,h:Math.PI+Math.atan2(1.65*(i-1),distance)};
+  const shop=i<3?0:i===3?1:2;
+  const target=[-1.05,0,1.05,0,-1.05,1.05][i];
+  const u=i<3?(i-1)*2.7:target*1.45,v=i<3?4.68+i*1.31:2;
+  return {shop,target,u,v,h:Math.PI+Math.atan2(u-target,v+.85)};
 }
 export function refuge(parent,d){
-  const g=group(parent,d.shop.x,8,d.shop.z);g.rotation.y=d.shop.angle;
-  g.name="Swim Supplies shelter";
+  const rooms=d.shop.row.map((site,i)=>{
+    const g=group(parent,site.x,8,site.z);g.rotation.y=site.angle;
+    g.name=['Swim Supplies','Snack Bar','Souvenirs'][i]+' shelter';
+    return g;
+  });
+  const g=rooms[1];
   const glass=new T.MeshBasicMaterial({color:0x5ac2de,transparent:true,opacity:.27,depthWrite:false});
-  const doors=[-1,1].map(side=>{
-    const door=group(g);
+  const doors=rooms.map(room=>[-1,1].map(side=>{
+    const door=group(room);
     part(door,new T.PlaneGeometry(2.07,4.32),glass,0,2.16,0);
     for(const j of [-1,1]){
       box(door,0x134967,j*1.02,2.16,.04,.09,4.32,.12);
@@ -71,31 +78,42 @@ export function refuge(parent,d){
     }
     box(door,0xffb822,-side*.84,1.2,.13,.09,.67,.12);
     return door;
+  }));
+  const guests=masks.map((color,i)=>guest(rooms[doorMark(i).shop],color,false,null,true));
+  const pursuit=group(g);
+  pursuit.name='Door chasers';
+  const patrols=[-1,1].map(side=>{
+    const rig=group(pursuit);
+    return {side,rig,pose:patrol(rig,'basic')};
   });
-  const guests=masks.map(color=>guest(g,color,false,null,true));
-  const pursuit=group(g),patrols=[patrol(pursuit,'basic'),patrol(pursuit,'basic')];
   return (t,shelter,elapsed)=>{
-    g.visible=t!=null||shelter;if(!g.visible)return;
+    for(const room of rooms)room.visible=t!=null||shelter;
+    if(!g.visible)return;
     pursuit.visible=!shelter;
-    const close=shelter?Math.cbrt(1-smooth(elapsed/.45)):clamp((t-1.43)/.19);
-    doors.forEach((door,i)=>door.position.set((i?1:-1)*(3.07-2.03*close**3),0,.38));
+    doors.forEach((pair,k)=>{
+      const closed=shelter?1-smooth(elapsed/.45):clamp((t-[1.43,.79,1.02][k])/.19)**3;
+      pair.forEach((door,i)=>door.position.set((i?1:-1)*(3.07-2.03*closed),0,.38));
+    });
     guests.forEach((b,i)=>{
-      if(shelter){
-        const walk=Math.max(0,elapsed-.5-i*.39),out=smooth(walk/.26);
-        run(b,(i-1)*(1.05+.23*walk*walk),.03,-1.32+3.65*walk,(i-1)*.32*out,walk,out);
-        b.head.rotation.y=.14*Math.sin(i+walk*5);
-        return;
-      }
-      const {distance,h}=doorMark(i),u=clamp(t/(.91+.25*i));
-      run(b,(i-1)*(2.7-1.65*u),.03,distance*(1-u)-1.32,h,t,1-smooth((u-.85)/.15));
-      b.root.rotation.y=h*(1-smooth((t-1.44)/.39));
+      // At handoff the actual crowd occupies the same six marks.
+      b.root.visible=!shelter;
+      if(shelter)return;
+      const mark=doorMark(i),end=[.91,1.16,1.41,.69,.74,.95][i],u=clamp(t/end);
+      run(b,mark.u+(mark.target-mark.u)*u,.04,mark.v-(mark.v+.85)*u,mark.h,t,1-smooth((u-.85)/.15));
+      b.root.rotation.y=mark.h*(1-smooth((t-end)/.39));
       b.head.rotation.y=.2*Math.sin(t*6+i);
     });
     if(shelter)return;
-    patrols.forEach((pose,i)=>{
-      const side=i?1:-1,u=clamp((t-1.06-i*.24)/1.06),peek=smooth((t-2.43)/.33);
-      pose({x:side*(1.06+.78*(1-u)),y:0,z:1.23+8*(1-u)-.16*peek,
-        heading:Math.PI+side*(.13+.21*peek),travel:8*u,stun:0,generation:1},t);
+    patrols.forEach(({side,rig,pose},i)=>{
+      // Start behind the lens, even with an ultrawide projection. Keep
+      // the entire rig (including its shadow) out until it is running.
+      const elapsed=t-.56-i*.24;
+      rig.visible=elapsed>0;
+      if(!rig.visible)return;
+      const u=clamp(elapsed/1.56),peek=smooth((t-2.43)/.33);
+      rig.position.set(side*(1.06+3.6*(1-u)),0,1.23+16*(1-u)-.16*peek);
+      pose({x:0,y:0,z:0,heading:Math.PI+side*(.046+.29*peek),
+        travel:16*u,stun:0,generation:1},t);
     });
   };
 }

@@ -61,9 +61,9 @@ log.push('round edge, 24 sprints: '+JSON.stringify(outcome)+', furthest '+worst.
 for(const b of g.shop.neighbours){
   const dx=Math.sin(b.angle),dz=Math.cos(b.angle);
   at(b.x+dx*5,8,b.z+dz*5);head(-dx,-dz);
-  press('KeyW');ticks(160);keys.clear();ticks(24);
-  assert(p.y===8&&Math.hypot(p.x-O-b.x,p.z-b.z)<.65&&rOf(p)<=R,'shop counter '+JSON.stringify(p));
-  press('KeyS');ticks(75);keys.clear();ticks(24);
+  press('KeyW');ticks(260);keys.clear();ticks(24);
+  assert(p.y===8&&b.v(p.x-O,p.z)<-3.7&&b.v(p.x-O,p.z)>=-5.71&&Math.abs(b.u(p.x-O,p.z))<.1,'shop counter '+JSON.stringify(p));
+  press('KeyS');ticks(220);keys.clear();ticks(24);
   assert(p.y===8&&rOf(p)<43,'step away from shop');
 }
 // Swim Supplies shares the plaza radius. Walk the centreline from the

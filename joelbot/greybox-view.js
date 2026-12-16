@@ -1,4 +1,4 @@
-import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.167.0-dev';
+import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.170.0-dev';
 import {palmStationView,returnBelt} from './palm-feed.js?v=0.163.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.148.0-dev';
@@ -7,9 +7,9 @@ import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
-import {guest,plazaGuests} from './plaza-guests.js?v=0.167.0-dev';
+import {guest,plazaGuests} from './plaza-guests.js?v=0.170.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.158.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.159.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.170.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol,group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
 import {flume,supplyView,rocker} from './demo.js?v=0.164.0-dev';
@@ -84,7 +84,7 @@ function swimSupplies(parent,shop,y){
 }
 
 // The two counter windows share Swim Supplies' curved cornice and timber
-// trim. Their recessed displays sit behind the solid shop fronts.
+// trim. The central aisles remain open to the promenade.
 function resortRow(parent,shop,y){
   const vanilla=0xffefc8,oak=0xc58146,wood=0x844628,sun=0xffbb23,ink=0x123b52,
     coral=0xed5433,aqua=0x0fb5b1,leaf=0x77be3f;
@@ -93,8 +93,21 @@ function resortRow(parent,shop,y){
   for(const [i,{x,z,w,height,angle}] of shop.neighbours.entries()){
     const g=group(parent,x,y,z),a=i?aqua:coral,b=i?0x11758a:0xb44522;
     g.rotation.y=angle;
-    box(g,i?0x15465b:0x81452c,0,2.6,-2.45,w,5.2,1.55);
-    box(g,wood,0,.24,-1,w,.48,2);
+    // Keep the retail fronts on the original arc. Floors overlap the
+    // promenade slightly so there is no lip at the sliding doors.
+    box(g,b,0,6.14,-3.12,w,3.18,6.16);
+    box(g,i?0x187685:0xb34733,0,2.28,-5.95,w,4.56,.5);
+    box(g,vanilla,0,4.53,-3,w,.08,6.08);
+    for(let n=-8;n<=8;n++)box(g,n%2?0xf6d6a5:0xe9c58c,n*.552,.023,-2.88,.547,.04,6.14);
+    for(const side of [-1,1]){
+      box(g,vanilla,side*4.54,2.27,-3,.57,4.55,6.1);
+      box(g,a,side*3.42,2.26,-.23,2.7,4.52,.46);
+      box(g,wood,side*2.17,2.24,.01,.19,4.48,.24);
+      for(let k=0;k<5;k++)box(g,k%2?oak:wood,side*(2.45+k*.34),2.18,.02,.33,4.29,.12);
+      box(g,ink,side*1.9,4.42,-2.96,.45,.14,3.45);
+      box(g,0xffef99,side*1.9,4.325,-2.96,.34,.06,3.27);
+      box(g,sun,side*4.22,1.18,-3,.09,.18,5.48);
+    }
     for(const s of [-1,1]){
       box(g,oak,s*4.41,2.67,-1.53,.84,5.34,3.06);
       box(g,wood,s*4.13,2.45,-.07,.31,4.9,.32);
@@ -125,51 +138,50 @@ function resortRow(parent,shop,y){
       box(g,sun,0,7.64,.56,.22,1.05,.12);
       box(g,sun,0,8.07,.34,1.63,.19,.59);
       for(const s of [-1,1])ring(g,sun,.25*s,8.32,.41,.215,.068).scale.x=1.26;
-      // A glazed centre door flanked by shelves of miniature park gifts.
-      for(const s of [-1,1]){
-        box(g,0x225769,s*.7,2.26,-.55,1.34,4.3,.14);
-        box(g,0x417e85,s*.7,2.83,-.46,1.12,2.41,.08);
-        box(g,0x78b9ae,s*.7,3.05,-.41,.13,1.19,.025).rotation.z=-.48;
-        box(g,sun,s*.19,1.83,-.32,.09,.63,.12);
-        box(g,wood,s*1.46,2.36,-.27,.2,4.72,.49);
+      label(g,'PARK GIFTS',0,3.36,-5.66,4.9,1.05,'#12516a');
+      for(const side of [-1,1]){
+        const rack=group(g,side*4.22,0,-3.02);rack.rotation.y=-side*Math.PI/2;
+        box(rack,wood,0,1.85,0,4.6,3.7,.12);
         for(let j=0;j<3;j++){
-          const h=.64+j*1.1;
-          box(g,oak,s*2.8,h,-.67,2.53,.16,1.21);
-          for(let k=-1;k<=1;k++){
-            const u=s*2.78+k*.76,col=[coral,sun,aqua][(j+k+1)%3];
+          const h=.43+j*1.1;
+          box(rack,oak,0,h,.37,4.67,.16,.76);
+          for(let k=-2;k<=2;k++){
+            const u=k*.83,col=[coral,sun,aqua][(j+k+3)%3];
             if(j===1){
-              round(g,col,u,h+.41,-.6,.323,.32,.3);
-              box(g,ink,u,h+.42,-.35,.45,.21,.12);
-              for(const t of [-1,1])box(g,vanilla,u+.093*t,h+.43,-.28,.046,.105,.04);
+              round(rack,col,u,h+.41,.38,.323,.32,.3);
+              box(rack,ink,u,h+.42,.67,.45,.21,.12);
+              for(const t of [-1,1])box(rack,vanilla,u+.093*t,h+.43,.74,.046,.105,.04);
             }else{
-              box(g,col,u,h+.37,-.64,.56,.56,.54);
-              box(g,vanilla,u,h+.38,-.35,.088,.56,.06);
-              box(g,vanilla,u,h+.58,-.64,.62,.093,.61);
+              box(rack,col,u,h+.37,.38,.56,.56,.54);
+              box(rack,vanilla,u,h+.38,.66,.088,.56,.06);
+              box(rack,vanilla,u,h+.58,.38,.62,.093,.61);
             }
           }
         }
+        ring(g,sun,side*1.36,1.73,-5.57,.66,.17);
       }
     }else{
       for(const [h,c,r,t] of [[7.13,oak,.84,.17],[7.32,wood,.9,.21],[7.51,leaf,.96,.13],[7.66,coral,.86,.15]])
         rod(g,c,0,h,.33,r,t).scale.z=.56;
       round(g,sun,0,7.76,.33,.92,.51,.54);
       for(let k=-2;k<=2;k++)round(g,vanilla,k*.26,7.98+.08*(k%2),.79-.04*k*k,.066,.04,.047);
-      for(let j=-11;j<=11;j++)box(g,j%2?oak:0xd69851,j*.345,.87,-.26,.33,1.36,.48);
-      box(g,vanilla,0,1.6,-.48,8.15,.19,1.48);
-      box(g,wood,0,.23,-.12,8.16,.35,.34);
+      const bar=group(g,0,0,-4.1);
+      for(let j=-11;j<=11;j++)box(bar,j%2?oak:0xd69851,j*.345,.87,-.26,.33,1.36,.48);
+      box(bar,vanilla,0,1.6,-.48,8.15,.19,1.48);
+      box(bar,wood,0,.23,-.12,8.16,.35,.34);
       for(let j=-1;j<=1;j++){
         const u=j*2.36;
-        box(g,sun,u,3.36,-1.53,2.24,1.41,.11);
-        box(g,ink,u,3.36,-1.45,2.12,1.29,.1);
+        box(bar,sun,u,3.36,-1.53,2.24,1.41,.11);
+        box(bar,ink,u,3.36,-1.45,2.12,1.29,.1);
         for(let k=-1;k<=1;k++){
-          box(g,vanilla,u-.24,3.34+k*.32,-1.38,1.14,.075,.04);
-          box(g,sun,u+.65,3.34+k*.32,-1.38,.3,.095,.04);
+          box(bar,vanilla,u-.24,3.34+k*.32,-1.38,1.14,.075,.04);
+          box(bar,sun,u+.65,3.34+k*.32,-1.38,.3,.095,.04);
         }
-        rod(g,[coral,sun,aqua][j+1],-2.55+j*.52,2.06,-.63,.2,.74,.168);
-        rod(g,vanilla,-2.55+j*.52,2.45,-.63,.224,.076);
-        rod(g,coral,-2.55+j*.52,2.58,-.63,.026,.3).rotation.z=.17;
-        rod(g,oak,1.82+j*.72,1.99,-.48,.22,.52,.06);
-        round(g,[aqua,0xff8a9c,vanilla][j+1],1.82+j*.72,2.29,-.48,.254);
+        rod(bar,[coral,sun,aqua][j+1],-2.55+j*.52,2.06,-.63,.2,.74,.168);
+        rod(bar,vanilla,-2.55+j*.52,2.45,-.63,.224,.076);
+        rod(bar,coral,-2.55+j*.52,2.58,-.63,.026,.3).rotation.z=.17;
+        rod(bar,oak,1.82+j*.72,1.99,-.48,.22,.52,.06);
+        round(bar,[aqua,0xff8a9c,vanilla][j+1],1.82+j*.72,2.29,-.48,.254);
       }
     }
     bake(g).castShadow=false;
@@ -3246,6 +3258,7 @@ export function greyboxView(scene,d,player,waterSurface){
   // Opening flyby. This guest is a visual extra, never an occupant of
   // the playable ride. Follow its actual final bend and launch vector.
   const extra=guest(live,0xffcc18,true,undefined,true);
+  extra.root.name="Opening rider";
   extra.shadow.visible=false;
   extra.root.visible=false;
   const lip=d.orange.next.path(1);
@@ -3270,13 +3283,12 @@ export function greyboxView(scene,d,player,waterSurface){
   // Local plaza positions and reaction delays. Curve around the fountain
   // before heading for the counters. Only Swim Supplies has a walk-in door.
   function scatter(){
-    const colors=[...masks,0x68c550,0xed5873,0x4283da];
+    const colors=masks;
     return [[-18,23,.24],[-14.6,21.6,.43],[-8,18,.13],[-21,15,.54],[-18,13,.16],[-15.6,10.4,.37]]
       .map(([x,z,wait],i)=>{
         const b=guest(escape,colors[i],false,undefined,true);
         b.root.name='Evacuation guest '+i;
-        const shop=i<3?d.shop:d.shop.neighbours[i===3?0:1];
-        const mark=i<3?doorMark(i):{u:i===3?0:i===4?-1.6:1.6,v:2,h:Math.PI};
+        const mark=doorMark(i),shop=d.shop.row[mark.shop];
         const h=shop.angle+mark.h,cs=Math.cos(shop.angle),sn=Math.sin(shop.angle);
         const endX=shop.x+cs*mark.u+sn*mark.v,endZ=shop.z-sn*mark.u+cs*mark.v;
         const lead=i<3?7:12;
@@ -3328,11 +3340,11 @@ export function greyboxView(scene,d,player,waterSurface){
   }
   function openingRider(){
     openingCrowd(d.opening);
-    const shot=d.opening,t=(shot?.age??0)-5.56;
-    extra.root.visible=!!shot?.playing&&t<.5;
+    const shot=d.opening,t=(shot?.age??0)-2.7;
+    extra.root.visible=!!shot?.playing&&shot.age<6.6;
     if(!extra.root.visible)return;
     const leg=d.orange.next,L=d.orange.launch;
-    const pos=t<0?leg.path(1+t*15.6/leg.length):lip;
+    const pos=t<0?leg.path(1+t*18.4/leg.length):lip;
     const air=Math.max(0,t);
     extra.root.position.set(pos.x-O+air*L.vx,pos.y+.13+air*(L.vy-10.5*air),pos.z+air*L.vz);
     extra.root.rotation.set(-.16-air*.52,pos.face,-.3*pos.bank,'YXZ');

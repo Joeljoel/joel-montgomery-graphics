@@ -1,4 +1,4 @@
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.167.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.170.0-dev';
 import {propulsion} from './thrust.js?v=0.10.0';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,contact,lagoon} from './lighting.js';
@@ -194,7 +194,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.167.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.170.0-dev';
 import {landView} from './world.js?v=0.134.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
@@ -475,26 +475,28 @@ export function createView(game){
     const intro=game.demo?.opening;
     let lens=normalFov;
     if(intro?.assembled&&!s.free){
-      // Orbit inside the ring, then pull back between the two rear guards.
-      // Blend to this frame's obstruction-tested camera, including user zoom.
-      const follow=camera.position.clone(),rotation=camera.quaternion.clone();
-      const t=intro.age-31.8,turn=smooth((t-.77)/1.64),back=smooth((t-2.18)/1.17);
-      const bearing=3.1*(1-turn),radius=2.66+.08*turn;
-      camera.position.set(player.x+radius*Math.sin(bearing),player.y+.93+.36*turn,player.z+radius*Math.cos(bearing));
-      camera.lookAt(player.x,player.y+.74+.10*turn,player.z);
-      camera.position.lerp(follow,back);
-      camera.quaternion.slerp(rotation,back);
-      const close=Math.min(78,(48+6*turn)/Math.min(1,camera.aspect));
-      lens=close+(normalFov-close)*back;
+      // Unwind toward the real follow bearing while opening the lens.
+      // Keep most of the boom inside the guards until it clears their gap.
+      const follow=camera.position.clone().sub(player),rotation=camera.quaternion.clone();
+      const blend=smooth((intro.age-32.57)/2.58);
+      const yaw=Math.atan2(follow.x,follow.z);
+      const bearing=yaw+(3.1-yaw)*(1-blend)**2;
+      const radius=2.66+.3*blend+(Math.hypot(follow.x,follow.z)-2.96)*blend**6;
+      camera.position.set(player.x+radius*Math.sin(bearing),
+        player.y+.93+(follow.y-.93)*blend,player.z+radius*Math.cos(bearing));
+      camera.lookAt(player.x,player.y+.74+.1*blend,player.z);
+      camera.quaternion.slerp(rotation,blend**6);
+      const close=Math.min(78,48/Math.min(1,camera.aspect));
+      lens=close+(normalFov-close)*blend;
     }else if(intro?.weight&&!s.free){
       const w=intro.weight,a=intro.age,O=game.demo.origin,narrow=Math.min(1,camera.aspect);
       const dx=camera.position.x-player.x,dz=camera.position.z-player.z;
       const yaw=Math.atan2(dx,dz)*(1-w),opening=a<6.6;
-      const reveal=opening?smooth((a-1.55)/4.2):0;
+      const reveal=opening?smooth(a/3.03):0;
       // Keep gliding after Joelbot plants his feet. The lens and
       // tilt overlap the walk, independent of the flyby's position.
-      const advance=opening?smooth((a-1.65)/5):0;
-      const distance=Math.hypot(dx,dz)*(1-w)+(2.85-2.44*advance)*w;
+      const advance=opening?smooth(a/3.67):0;
+      const distance=Math.hypot(dx,dz)*(1-w)+(3.35-1.88*advance)*w;
       const from=camera.quaternion.clone();
       camera.position.set(player.x+Math.sin(yaw)*distance,
         camera.position.y*(1-w)+(player.y+1.61)*w,
@@ -502,7 +504,7 @@ export function createView(game){
       camera.rotation.set(.022+.196*reveal,0,0,'YXZ');
       camera.quaternion.slerp(from,1-w);
       if(opening){
-        lens+=(23/narrow-normalFov)*smooth((a-1.82)/3.56)*w;
+        lens+=(23/narrow-normalFov)*smooth(a/3.05);
       }else{
         // Cut back to a close follow shot, then let the normal boom and
         // projection settle together. Never interpolate through the actor.

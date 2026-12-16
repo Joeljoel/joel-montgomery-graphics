@@ -83,8 +83,8 @@ log.push('connect shows the controller hint');
   g.clear();reset('greybox');fpad.axes[1]=-1;frames(204);fpad.axes[1]=0;
   assert(g.opening.playing);frames(315);
   assert(g.opening.playing&&p.z>45&&p.z<48);frames(600);
-  assert(g.opening.playing&&g.pumps===0&&!g.works.online);frames(800);
-  assert(g.opening.playing&&g.pumps===0);frames(210);
+  assert(g.opening.playing&&g.pumps===0&&!g.works.online);frames(749); // Reveal trimmed by 51 frames at 60 Hz.
+  assert(g.opening.playing&&g.pumps===0);frames(63);
   assert(g.opening.assembled&&health===3&&liveRing().length===6);
   for(const [i,e] of liveRing().entries()){
     assert(Math.hypot(e.x-marks[i][0],e.z-marks[i][1])<.01);

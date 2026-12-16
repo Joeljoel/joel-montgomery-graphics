@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.167.0-dev';
+const buildVersion='0.170.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -1406,7 +1406,12 @@ function walkIn(dt){
     keys.clear();mouseSpin=false;
     shot.armed=false;shot.playing=true;
   }
+  // Preserve the edit points for shots 02–12. Cut straight from the
+  // flyout to the reverse at 6.6 on the original storyboard clock.
+  const previous=shot.age;
   shot.age+=dt*(shot.fast?5:1);
+  const flyoutCut=3.30;
+  if(previous<flyoutCut&&shot.age>=flyoutCut)shot.age+=6.6-flyoutCut;
   shot.weight=smooth(shot.age/1.65);
   if(shot.age>=31.8&&!shot.assembled)assembleRing(shot);
   if(shot.age<35.15)return true;
@@ -1613,7 +1618,10 @@ function step(dt){
   }
   running=startRun;
   sprintKick=running&&!airborne?Math.max(0,sprintKick-dt):0;
-  const runningSpeed=flight==='float'?4.5:runSpeed()+3.65*smooth(sprintKick/.30);
+  // Briefly pick up pace under the sign, easing back to normal before
+  // braking at the same plaza mark. This only runs in the scripted walk.
+  const openingPace=entering?2.025*smooth(demo.opening.age/1.4)*smooth((3.16-demo.opening.age)/.65):0;
+  const runningSpeed=flight==='float'?4.5:runSpeed()+openingPace+3.65*smooth(sprintKick/.30);
   const speed=runningSpeed/Math.max(1,Math.hypot(x,z));
   const inputX=x*c+z*s,inputZ=-x*s+z*c;
   const reversing=p.vx*inputX+p.vz*inputZ< -2;

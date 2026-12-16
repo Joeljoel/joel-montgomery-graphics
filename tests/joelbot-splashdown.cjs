@@ -80,7 +80,10 @@ assert(w.contains(O+PO.rim-.1,PO.cz)&&!w.contains(O+PO.rim+.2,PO.cz)&&g.plaza.co
   // Check the real floor and backstop on that radius as well as both flanks.
   const shopRay=r=>[O+r*Math.cos(205*Math.PI/180),8+r*Math.sin(205*Math.PI/180)];
   for(const [r,h] of [[50,8],[51.1,17]])assert(g.platforms.some(b=>b.kind==='swimSupplies'&&b.h===h&&b.contains(...shopRay(r))),'shop closes west rim at '+r);
-  for(const a of [100,120,127,145,197,215,32,60])assert( /* v0.72: 20° is the Filter Works mouth; v0.80: 340° and 355° are the wave-pool recess */g.berm.contains(O+50*Math.cos(a*Math.PI/180),8+50*Math.sin(a*Math.PI/180)),'ring intact '+a);
+  // 215 degrees now passes through the Snack Bar. Check the floor
+  // inside the old berm and the new solid backstop on the same ray.
+  for(const [r,h] of [[50,8],[51,12.55]])assert(g.platforms.some(b=>b.kind==='swimSupplies'&&b.h===h&&b.contains(O+r*Math.cos(215*Math.PI/180),8+r*Math.sin(215*Math.PI/180))),'snack bar closes west rim at '+r);
+  for(const a of [100,120,127,145,197,32,60])assert( /* v0.72: 20° is the Filter Works mouth; v0.80: 340° and 355° are the wave-pool recess */g.berm.contains(O+50*Math.cos(a*Math.PI/180),8+50*Math.sin(a*Math.PI/180)),'ring intact '+a);
   for(const a of [340,355]){
     const t=a*Math.PI/180;
     assert(!g.berm.contains(O+50*Math.cos(t),8+50*Math.sin(t)));

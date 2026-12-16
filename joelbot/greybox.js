@@ -176,24 +176,44 @@ function createGreybox(){
     store(side*3.56,-.25,2.88,.5,13);
   }
   store(0,-3.2,10,6.4,17,13);
-  // Counter fronts follow the rim. The flume post over Souvenirs lands on
+  shop.glass=shutterGlass;
+  // Shop fronts follow the rim. The flume post over Souvenirs lands on
   // its roof via the normal ground query. The outer guest walk is at r=43.
   shop.neighbours=[38.35,51.65].map((deg,i)=>{
     const a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a),r=45,w=9.65;
     const x=-r*c,z=CZ-r*s,height=i?9.45:8.95;
-    const b=shaped(x-1.5*c,z-1.5*s,12,12,PLAZA+height,'swimSupplies',(X,Z)=>{
-      const dx=X-x,dz=Z-z,depth=-dx*c-dz*s;
-      return depth>=0&&depth<3.6&&Math.abs(dx*s-dz*c)<w/2;
-    });
-    b.camera=true;
-    return {x,z,w,height,angle:Math.PI/2-a};
+    const room={x,z,w,height,angle:Math.PI/2-a,
+      point:(u,v)=>[x+s*u+c*v,z-c*u+s*v],
+      u:(X,Z)=>(X-x)*s-(Z-z)*c,v:(X,Z)=>(X-x)*c+(Z-z)*s};
+    function block(u,v,width,depth,base,top){
+      const [X,Z]=room.point(u,v);
+      const b=shaped(X,Z,s*width+c*depth,c*width+s*depth,PLAZA+top,'swimSupplies',
+        (px,pz)=>Math.abs(room.u(px,pz)-u)<=width/2&&Math.abs(room.v(px,pz)-v)<=depth/2,top-base);
+      b.camera=top>0;
+      if(base>0){b.base=PLAZA+base;b.riverPart=true}
+      return b;
+    }
+    block(0,-3,w,6.4,-8,0);
+    block(0,-3,w,6.4,4.55,height);
+    block(0,-5.95,w,.5,0,4.55);
+    for(const side of [-1,1]){
+      block(side*4.54,-3,.57,6.1,0,4.55);
+      block(side*3.42,-.23,2.7,.46,0,4.55);
+      if(i)block(side*3.84,-3,.84,4.8,0,4.4);
+    }
+    if(!i)block(0,-4.57,8.65,1.46,0,1.66);
+    room.glass=block(0,.28,4.28,.44,0,4.55);
+    room.glass.broken=true;
+    return room;
   });
+  shop.row=[shop,...shop.neighbours];
+  function doors(open){for(const room of shop.row)room.glass.broken=open}
   shop.shoulders=[[-47,-5.25,2.16,1.45],[-39.7,-16.2,1.45,1.26],[-33.3,-25.37,1.13,1.13],[-24.88,-32.26,1.57,1.6]];
   for(const [x,z,w,d] of shop.shoulders){
     const b=shaped(x,z,2*w,2*d,PLAZA+12,'swimSupplies',(X,Z)=>((X-x)/w)**2+((Z-z)/d)**2<1);
     b.camera=true;
   }
-  const openings={boutique:(x,z)=>shop.v(x,z)<1.65&&Math.abs(shop.u(x,z))<4.96,south:(x,z)=>Math.abs(x)<7&&z>40,west:(x,z)=>x< -40&&Math.abs(z-1)<4,
+  const openings={boutique:(x,z)=>shop.row.some(r=>r.v(x,z)<1.65&&Math.abs(r.u(x,z))<r.w/2-.04),south:(x,z)=>Math.abs(x)<7&&z>40,west:(x,z)=>x< -40&&Math.abs(z-1)<4,
     east:(x,z)=>x>40&&z>20&&z<30,
     wave:(x,z)=>x>0&&Math.atan2(z-CZ,x)>=angles[0]&&Math.atan2(z-CZ,x)<=angles.at(-1)};
   let bermYields=null;  // v0.95: set once the Canopy fan stairs exist; the plateau floor takes over there
@@ -919,18 +939,18 @@ function createGreybox(){
   // Absence of a mask means legacy progress or a practice start. A zero
   // mask is the interrupted opening, never an automatic crowd unlock.
   const evac=d.evac={
-    mask:null,exit:0,
+    mask:null,exit:0,age:null,
     get pending(){return this.mask!=null&&this.mask!==63},
     get offline(){return this.mask!=null},
     restore(mask){
       this.mask=Number.isInteger(mask)&&mask>=0&&mask<=63?mask:null;
-      this.exit=0;shutterGlass.broken=!this.pending;
+      this.age=null;this.exit=0;doors(!this.pending);
     },
     defeated(bit){
       if(!this.pending||(this.mask&bit))return;
       this.mask|=bit;
       if(!this.pending){
-        this.exit=3.8;d.message='Plaza clear · Guests are coming back';d.notice=3;
+        this.age=0;this.exit=3.8;d.message='Plaza clear · Guests are coming back';d.notice=3;
       }
       parkSave.save();
     }
@@ -1434,9 +1454,10 @@ function createGreybox(){
   }
   d.liftLock=()=>true;
   d.advance=(p,dt)=>{
+    if(evac.age!=null)evac.age+=dt;
     if(evac.exit>0){
       evac.exit=Math.max(0,evac.exit-dt);
-      if(evac.exit<3.35)shutterGlass.broken=true;
+      if(evac.exit<3.35)doors(true);
     }
     d.canyon.advance(dt);
     d.notice=Math.max(0,d.notice-dt);d.reject=Math.max(0,d.reject-dt);
@@ -2530,13 +2551,79 @@ function createGreybox(){
       });
       canopy.wavePool={tracker:WT,count:group.length};
     }
-    // Use the same population in both rendering tiers and preserve each
-    // guest's original attraction-specific visibility conditions.
-    agents.forEach((a,i)=>{
-      if(a.zone!=='hub')return;
-      const normal=a.shown;
-      a.shown=()=>!evac.pending&&evac.exit<=2.9-(i%17)*.16&&normal();
-    });
+    // Rejoin at each guest's existing route origin. Each circuit resumes
+    // on a common clock to retain the spacing of its regular walkers.
+    const rows=[
+      [5,6,7,8,4,18,19,20,21,24,11,1],
+      [2,3,12,0,34,35,15,16,17,25,26,10],
+      [9,27,13,14,22,23,28,29,30,31,32,33]
+    ];
+    const front=[[0xbd60db,0x139dbe,0xf19736],[null,0x68c550,null],[0xed5873,null,0x4283da]];
+    const south=[[-29,2],[-22,7],[-21,21]],aisle=[[-26,-15],[-18,-14]],beach=[...aisle,[-18,6],[-11.8,12],[1,14.8],[13,16],[17,17]];
+    const north=[[-20,-21],[-10,-19],[9,-18]];
+    const waypoints=[
+      [...aisle,[-7,-5],[8,0]], [[-24,3],[-17,12],[-9,14]], [...aisle,[-18,4]], [...aisle,[-14,-7]],
+      [...south,[-20,22],[-8,24]], south, south, [...south,[-28,34]], [...south,[-28,34],[-24,42]],
+      [[-21,-25]], [], [], aisle, [[-15,-22]], [...north,[9,-3]],
+      beach, [...beach,[18,25]], [...aisle,[-4,-6],[7,0],[7,9]], [...south,[-28,34]],
+      [...south,[-20,22],[-8,24],[-6,40]], [...south,[-20,22],[-8,24],[7,41]],
+      [...south,[-20,22],[-8,24],[-6,40]], north,north,south,beach,beach,[...north,[10,9],[17,17]],
+      [...north,[10,-6],[12,10],[17,17]], north,north,north,north,north,
+      [...aisle,[-19,3],[-7,4]], [...aisle,[-18,5]]
+    ];
+    evac.bindGuest=(a,index)=>{
+      const k=rows.findIndex(row=>row.includes(index)),slot=rows[k].indexOf(index);
+      const room=shop.row[k],col=slot%3-1,row=Math.floor(slot/3);
+      const normal=a.pose,shown=a.shown;
+      if(front[k][slot])a.accent=front[k][slot];
+      const start=room.point(col*1.05,-.85-row*.81);
+      // Three independent release rhythms. A head start for the next
+      // group in a neighbouring doorway keeps the plaza from marching in rows.
+      const leave=[
+        [2.52, 0.93, 1.91, 4.52, 3.44, 4.12, 5.68, 5.82, 6.99, 7.02, 7.46, 8.41],
+        [1.28, 0.65, 2.32, 3.04, 4.49, 6.11, 5.15, 5.34, 6.67, 7.44, 8.38, 8.66],
+        [1.53, 2.11, 0.88, 2.82, 3.65, 4.43, 5.23, 6.14, 6.75, 7.71, 8.22, 8.86]
+      ][k][slot];
+      const rhythm=(index*17+7)%29/29;
+      a.gait={phase:index*2.4,stride:.87+.26*rhythm,look:.67+.21*(index%5)};
+      // Small periodic pace changes keep each walker's original circuit
+      // time and spacing, without accumulating long-term phase drift.
+      const stroll=!a.wavePool&&a.period>1?t=>normal(t+.17*Math.sin(6*Math.PI*t/a.period)*Math.cos(a.gait.phase+t*.39)):normal;
+      const join=index===34?28:index<4?24:index<9?29:index<13?18:index<18?34:index<22?36:34;
+      const target=normal(0);
+      const points=[start,room.point(col*1.05,2.35),room.point(col*(2.25+.85*rhythm)+.36*Math.sin(index),3.7+1.15*rhythm),
+        ...waypoints[index].map(([x,z],j)=>[x+(j?.44:.97)*Math.cos(index*2.4),z+(j?.33:.7)*Math.sin(index*2.4)]),[target.x,target.z]];
+      let length=0;
+      const legs=points.slice(1).map(([x,z],j)=>{
+        const [u,v]=points[j],dx=x-u,dz=z-v,l=Math.hypot(dx,dz);
+        length+=l;
+        return {u,v,dx,dz,l,end:length,h:Math.atan2(dx,dz)};
+      });
+      const pause=index%3===0?.23+rhythm*.41:0;
+      // Matched to each path so faster groups clear the shared turns.
+      const pace=[2.55, 3.45, 3.09, 3.81, 3.27, 2.73, 3.63, 3.09, 3.09, 3.45, 2.91, 3.81, 3.27, 2.73, 3.63, 3.45, 2.55, 3.45, 2.91, 2.91, 3.45, 3.09, 3.63, 3.09, 2.55, 3.45, 2.91, 3.81, 3.27, 2.73, 2.55, 3.09, 2.55, 2.55, 3.63, 3.27][index];
+      const speed=Math.max(pace,length/(join-leave-pause));
+      const glance=legs[1].end/speed;
+      a.shelter={room:k,slot,leave,join};
+      a.shown=()=>!evac.pending&&shown();
+      a.pose=t=>{
+        if(!evac.pending&&evac.age==null)return stroll(t);
+        const elapsed=evac.age??0;
+        if(elapsed>=join)return stroll(a.wavePool?t:elapsed-join);
+        // Wave guests return to dry seats first, then sync with the real ring clock.
+        if(a.wavePool&&evac.age!=null){
+          const tracker=canopy.wavePool.tracker;
+          tracker.epoch=canopy.waveEpoch;tracker.seenOff=true;tracker.onAt=null;
+        }
+        const age=elapsed-leave,wait=Math.max(0,Math.min(pause,age-glance));
+        const travel=Math.max(0,age-wait)*speed;
+        const turn=wait>0&&wait<pause?Math.sin(Math.PI*wait/pause)*(col||1):0;
+        if(travel>=length)return target.v?{...target,v:0}:target;
+        const l=legs.find(q=>q.end>travel),u=1-(l.end-travel)/l.l;
+        return {x:l.u+u*l.dx,z:l.v+u*l.dz,y:PLAZA,h:l.h+.38*turn,v:travel&&!turn?1:0,s:travel,look:.48*turn};
+      };
+    };
+    agents.filter(a=>a.zone==='hub').forEach(evac.bindGuest);
     d.crowd={agents,route,agent,zones:{works:{x0:68,x1:180,z0:10,z1:66,roof:34}},staffCount:()=>agents.filter(a=>a.role==='engineer'&&a.shown()).length+(works.online?2:0)};
   }
   settle(0);canopySettle();

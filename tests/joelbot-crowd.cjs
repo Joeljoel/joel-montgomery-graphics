@@ -143,5 +143,21 @@ log.push(riders.length+' river riders/loungers only after the refill; '+sliders.
  const live=check80('live');
  load(cleared);t+=5;const est=check80('reload');
  log.push(WG.length+' wave-pool guests: flat 20 s on dry deck spots; live start departures at +'+starts.map(v=>v.toFixed(1)).join('/')+' s, nobody in the water at activation, dry paths clear of rails, wading on the ramp floor, '+live.join('/')+' ring/swim/deck after 80 s; reload with waves running shows '+est.join('/')+' at once')}
+{
+ load(JSON.stringify({stop:'hub',pumps:0,openingComplete:true,plazaDefeats:63}));
+ const returning=C.agents.filter(a=>a.zone==='hub'),prev=[];
+ assert.deepEqual([...new Set(returning.map(a=>a.shelter.room))].sort(),[0,1,2]);
+ for(let n=0;n<=370;n++){
+   g.evac.age=n/10;
+   returning.forEach((a,i)=>{
+     const q=a.pose(n/10);
+     assert(!check(q.x,q.z,q.y),'shelter exit off path '+i+' at '+n);
+     if(n)assert(Math.hypot(q.x-prev[i].x,q.z-prev[i].z)<.55,'shelter exit jump '+i+' at '+n);
+     for(let j=0;j<i;j++)assert(Math.hypot(q.x-prev[j].x,q.z-prev[j].z)>.7,'shelter walkers overlap '+i+' / '+j+' at '+n);
+     prev[i]=q;
+   });
+ }
+ log.push(returning.length+' guests walk from three shelters onto dry routes');
+}
 console.log('Crowd passed: '+log.join('; '));
 `,sandbox);

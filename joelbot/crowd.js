@@ -78,6 +78,8 @@ export function crowdView(parent,d,extra=[]){
     for(let i=0;i<far.length;i++){
       const f=far[i];let q,x=null,shown,zone,seated=false;
       if(f.src){x=f.src;shown=x.a.shown();zone=x.a.zone;seated=x.a.seated}else{shown=f.extra.shown();zone=f.extra.zone;seated=!!f.extra.seated}
+      // Sheltered hub poses are inside the glass, never on the walking circuit.
+      if(zone==='hub'&&d.evac?.pending)shown=true;
       if(!shown||!zoneOk[zone](cx,cy,cz)){if(x?.rig)x.rig.spot.visible=false;if(x)x.near=false;continue}
       q=x?x.a.pose(time):f.extra.pose(time);if(q.seated)seated=true;
       const dx=q.x-cx,dy=q.y+.6-cy,dz=q.z-cz,dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
@@ -92,7 +94,8 @@ export function crowdView(parent,d,extra=[]){
         if(q.bank!==undefined||q.splash!==undefined)x.h=q.h;
         if(x.near){
           const r=x.rig,b=r.bot,t=time+r.seed;r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);b.root.rotation.y=x.h;
-          const step=q.v?Math.sin(q.s*Math.PI*1.25)*q.v:0;
+          const gait=x.a.gait;
+          const step=q.v?Math.sin(q.s*Math.PI*1.25*(gait?.stride??1)+(gait?.phase??0))*q.v:0;
           b.body.position.y=.024*step*step;b.body.rotation.y=-.1*step;
           if(zone==='palm'){
             // Pitch in local space so the swimmer stays aligned with the channel.
@@ -125,7 +128,7 @@ export function crowdView(parent,d,extra=[]){
           // v1.00 swim: tipped forward onto the front, low in the water, flutter kick.
           b.root.rotation.x=q.swim?1.3:0;if(q.swim)b.root.position.y=-.1;
           for(let j=0;j<b.legs.length;j++){const dir=j?1:-1;b.legs[j].rotation.x=q.swim?dir*.35*Math.sin(t*7):sit?-1.35:dir*.5*step}
-          b.head.rotation.y=(q.v?.12:.42)*Math.sin(t*.45);b.head.rotation.x=-.05+.05*Math.sin(t*.9);
+          b.head.rotation.y=(q.look||0)+(q.v?.12:.42)*Math.sin(t*.45*(gait?.look??1)+(gait?.phase??0));b.head.rotation.x=-.05+.05*Math.sin(t*.9);
           continue;
         }
         if(x.rig)x.rig.spot.visible=false;
