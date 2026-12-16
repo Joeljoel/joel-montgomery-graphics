@@ -90,31 +90,37 @@ assert(w.contains(O+PO.rim-.1,PO.cz)&&!w.contains(O+PO.rim+.2,PO.cz)&&g.plaza.co
   }
   assert(!g.berm.contains(O-50,1)&&!g.berm.contains(O-46,1),'west opening clear');
   assert(!g.plaza.contains(O-44,30)||Math.hypot(-44,22)<48);
-  // Three lanes: teal in the middle, two inactive stubs in the outer lanes, all inside the pool width.
-  assert.equal(g.stubs.length,2);
-  assert(Math.abs(B.lanes[1]-PO.cz)<1e-9&&Math.abs(slidePath.track.at(-1).z-B.lanes[1])<.01,'teal arrives in the middle lane');
-  for(const [i,stub] of g.stubs.entries()){
-    const end=stub.track.at(-1),half=1.96*stub.widthScale+.235*stub.widthScale;
-    assert(stub.stub&&!stub.ready()&&stub.speed===undefined&&stub.skimTime===undefined&&stub!==slidePath,'stub has no ride');
-    assert(Math.abs(end.z-B.lanes[[0,2][i]])<1e-6&&end.x-O>x+.8&&end.x-O<PO.lip-1&&end.y>w.surface+.4,'stub ends over its lane at the wall');
-    assert(Math.abs(end.z-PO.cz)+half<PO.d/2&&Math.abs(end.z-B.lanes[1])-half>1.96*slidePath.widthScale+.235*slidePath.widthScale,'separate lane '+i);
-    assert(stub.track.every(q=>q.x-O>=x-B.depth-.3),'stub starts inside the wall');
+  assert.equal(g.palm.courses.length,3);
+  assert.equal(slidePath.track.at(-1).z,PO.cz);
+  for(const [i,lane] of g.palm.leads.entries()){
+    const end=lane.track.at(-1),half=2.195*lane.widthScale;
+    assert(lane.ready()&&lane!==slidePath&&lane.length>100);
+    assert(Math.abs(end.z-B.lanes[i*2])<1e-6&&Math.abs(end.x-O-PO.lip)<.01&&Math.abs(end.y-w.surface-.05)<.01);
+    assert(Math.abs(end.z-PO.cz)+half<PO.d/2);
+    for(let k=1;k<=600;k++){
+      const q=lane.path(k/600),prev=lane.path((k-1)/600);
+      assert(q.y<=prev.y+.0001&&Math.abs(Math.sin(q.face-prev.face))<.1);
+      for(const other of [slidePath,...g.palm.leads,g.orange,g.orange.next]){
+        if(other===lane)continue;
+        const clearance=other.orange?4:half+2.195*other.widthScale;
+        for(const pt of other.track)assert((pt.x-q.x)**2+(pt.z-q.z)**2+(pt.y-q.y)**2>clearance**2);
+      }
+    }
   }
   assert(!g.platforms.some(b=>b.kind==='slidepad'&&Math.abs(b.x-O-x)<10),'no ride pad at the bay');
 }
-// The two temporary launches share only the renderer and controller.
-assert.equal(g.palm.leads.length,2);
 for(const lane of g.palm.leads){
   g.parkSave.mark('overlook');reset('greybox');
   at(lane.tray.x-O,lane.tray.h,6);
   press('KeyS');until(()=>g.sliding);keys.clear();assert.equal(g.sliding.course,lane);
   until(()=>!g.sliding);
-  assert(airborne&&flight==='ordinary'&&!skim&&!g.transit&&p.z>30);
-  const before=resetId;
-  until(()=>resetId!==before,600);ticks(30);
-  assert(g.aboard(p,g.hillside.station.overlook)&&g.pumps===1&&!airborne);
+  assert(skim&&flight==='skim'&&w.contains(p.x,p.z)&&g.palm.raft.mounted);
+  assert(Math.abs(p.z-lane.track.at(-1).z)<.01&&p.vx>14.9);
+  press('KeyW');until(()=>g.aboard(p,g.plaza)&&!g.waterAt(p));keys.clear();
+  assert(g.palm.raft.mounted&&g.pumps===1);
+  tap('Space');ticks(5);assert(!g.palm.raft.mounted);
 }
-log.push('both short leads drop to void, reset to powered dismount');
+log.push('both outer courses to pool, walk and dismount');
 function ridePalm(input){
   g.parkSave.mark('overlook');reset('greybox');
   at(g.palm.pad.x-O,g.palm.pad.h,g.palm.pad.z-5);press('KeyS');until(()=>g.sliding);keys.clear();
@@ -128,6 +134,7 @@ function ridePalm(input){
     assert(Math.abs(Math.sin(last-p.face))<.13,'abrupt yaw');
   }
   keys.clear();
+  assert(g.palm.raft?.mounted&&g.palm.raft.seat===1,'seat survived splashdown');
   assert(left&&right&&!g.transit&&flight==='skim'&&g.waterAt(p)===w);
   assert(Math.abs(p.vx-slidePath.speed)<.01&&Math.abs(p.vz)<.01);
   assert(Math.abs(p.y-w.surface-.05)<.001);
@@ -158,6 +165,21 @@ ridePalm(null);ticks(40);tap('Space');ticks(8);assert(airborne&&!skim,'jump out 
 ridePalm(null);ticks(50);pauseGame();document.querySelector('#recover').onclick();
 assert(!skim&&!g.sliding&&flight==='ordinary'&&g.parkSave.stop==='overlook');
 change('park');assert(demo===lands&&!skim);change('');assert(!demo.active&&!skim);
+// No camera or elapsed-time eviction. Keep the actual hull at the
+// resolved dismount position until the player leaves the local area.
+ridePalm(null);
+{
+  const r=g.palm.raft;
+  until(()=>flight==='float');press('KeyS');ticks(106);release('KeyS');
+  const x=p.x,z=p.z;
+  assert(g.palm.raft===r&&r.mounted&&p.x<O-30,'seated reverse');
+  tap('ControlLeft');ticks(18);
+  assert(!r.mounted&&r.afloat&&r.x===x&&r.z===z&&flight==='submerged');
+  g.palm.updateRaft(p,900,false);
+  assert(g.palm.raft===r&&r.x===x&&r.z===z);
+  g.palm.updateRaft({x:x+35,z},.01,false);assert(g.palm.raft===r);
+  g.palm.updateRaft({x:x+38,z},.01,false);assert(!g.palm.raft);
+}
 // v0.44 skim against the shorter floor: the skim never meets the floor, and it is slow by the time
 // the water is shallow (floor at or above 7, the top of the ramp) and slower again on the shelf.
 {
@@ -190,6 +212,12 @@ ridePalm(null);
   assert(wadeAt-swimStart>=0&&wadeAt-swimStart<1.5,'stands on the shelf just after the skim settles '+[swimStart,wadeAt]);
   assert(Math.abs(w.floorAt(O+wadeAt)-(w.surface-.58))<.12,'wade starts at float depth');
   assert(maxDy<.045,'no step walking out '+maxDy);assert(minClear>-.02,'never below the shared floor '+minClear);
+  const r=g.palm.raft;
+  assert(r.mounted&&r.seat<.05,'standing in raft');
+  const x=p.x,z=p.z;tap('Space');ticks(13);
+  assert(airborne&&!r.mounted&&!r.afloat&&r.x===x&&r.z===z);
+  ticks(144);assert(r.x===x&&r.z===z&&g.palm.raft===r);
+  reset('greybox');assert(!g.palm.raft);
   log.push(['swim then wade', +(wadeAt-swimStart).toFixed(1),+wadeAt.toFixed(1),'max y step',+maxDy.toFixed(3)]);
 }
 // Wade back down the shelf: held back returns to swimming once, with no flicker.
@@ -244,10 +272,10 @@ for(const z of [g.bay.z0+2.5,7,PO.cz-PO.d/2-.6,PO.cz+PO.d/2+.6,22,g.bay.z1-2.5])
   press('KeyW');until(()=>g.inPlaza(p)&&!g.waterAt(p)||(flight==='float'&&!airborne&&tap('Space')),600);keys.clear();
   ticks(30);assert(g.inPlaza(p)&&!g.waterAt(p)&&p.y===8,'hop out onto the strip '+JSON.stringify(p));
 }
-// v0.43: the stub mouths never start a ride. Swim hard into each stub lane at the back wall (held
+// v0.43: the outlet mouths never start a ride. Swim hard into each outer lane at the back wall (held
 // west, jumps, dashes), and jump at each mouth from the apron beside it.
 {
-  const B=g.bay,x=PO.cx-PO.w/2,noRide=()=>assert(!g.sliding&&!g.transit&&flight!=='skim'&&!skim,'a stub started something '+flight);
+  const B=g.bay,x=PO.cx-PO.w/2,noRide=()=>assert(!g.sliding&&!g.transit&&flight!=='skim'&&!skim,'an outlet started something '+flight);
   for(const lane of [B.lanes[0],B.lanes[2]]){
     at(x+5,7.9,lane);until(()=>flight==='float',300);angle=targetAngle=0;
     press('KeyA');for(let i=0;i<120*4;i++){ticks(1);noRide();if(i%90===30)tap('Space');if(i%120===60)tap('ShiftLeft')}
@@ -259,7 +287,7 @@ for(const z of [g.bay.z0+2.5,7,PO.cz-PO.d/2-.6,PO.cz+PO.d/2+.6,22,g.bay.z1-2.5])
     for(let i=0;i<120*3;i++){ticks(1);noRide();if(i%60===10)tap('Space')}
     keys.clear();until(()=>!airborne,600);ticks(30);noRide();assert(!B.inWall(p.x-O,p.z),'kept out of the back wall');
   }
-  log.push('stub lanes: swim, jump and dash into both mouths, no ride');
+  log.push('outer lanes: swim, jump and dash into both mouths, no ride');
 }
 // The tunnel notch behind the back wall is unreachable from either apron corner (walk, jump, dash).
 {

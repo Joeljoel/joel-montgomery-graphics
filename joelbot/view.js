@@ -3,7 +3,7 @@ import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,contact,lagoon} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {outfitModel} from './outfits.js?v=0.133.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.137.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.157.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -193,7 +193,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.153.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.157.0-dev';
 import {landView} from './world.js?v=0.134.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){

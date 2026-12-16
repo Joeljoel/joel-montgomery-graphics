@@ -1,4 +1,4 @@
-import {palmStationView} from './palm-feed.js?v=0.151.0-dev';
+import {palmStationView,returnBelt} from './palm-feed.js?v=0.157.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.148.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.149.0-dev';
@@ -1060,22 +1060,21 @@ export function greyboxView(scene,d,player,waterSurface){
   // high return comes through the north eave above both gondola wires.
   {
     const rack=group(g),drum=new T.CylinderGeometry(.245,.245,2.86,8);
-    const joints=[[-133.3,12.2,cz],[-149,22.4,cz],[-149,24,-14],
-      [-145.8,34.2,-4.5],[-138.5,34.2,2.9]];
+    const {joints,runs}=returnBelt(cz);
     for(let i=1;i<joints.length;i++){
-      const [x,y,z]=joints[i-1],[X,Y,Z]=joints[i],dx=X-x,dz=Z-z;
+      const [[x,y,z],[X,Y,Z]]=runs[i-1],dx=X-x,dz=Z-z;
       const flat=Math.hypot(dx,dz),len=Math.hypot(flat,Y-y),yaw=Math.atan2(dx,dz);
       const slope=-Math.atan2(Y-y,flat),ux=dz/flat,uz=-dx/flat;
       const bend=i>1;
-      const start=bend?1.54:0,end=i<joints.length-1?1.54:0;
       if(bend){
+        const [x,y,z]=joints[i-1];
         box(rack,navy,x,y-.27,z,3.16,.5,3.16);
         box(rack,hazard,x,y+.02,z,3.22,.13,3.22);
         part(rack,new T.CylinderGeometry(1.44,1.44,.15,16),steel,x,y+.13,z);
       }
-      const run=len-start-end;
+      const run=len;
       for(const side of [-1,1]){
-        const t=(start+.5*run)/len;
+        const t=.5;
         for(const [col,h,w,r] of [[navy,-.2,.21,.58],[hazard,.14,.22,.12]]){
           const rail=box(rack,col,x+t*dx+side*ux*1.48,y+t*(Y-y)+h,z+t*dz+side*uz*1.48,w,r,run+.12);
           rail.rotation.set(slope,yaw,0,'YXZ');
@@ -1083,7 +1082,7 @@ export function greyboxView(scene,d,player,waterSurface){
       }
       const count=Math.max(1,Math.floor(run/.6));
       for(let j=0;j<count;j++){
-        const t=(start+run*(j+.5)/count)/len;
+        const t=(j+.5)/count;
         part(rack,drum,j%4?steel:0x617e99,x+t*dx,y+t*(Y-y),z+t*dz).rotation.set(0,yaw,Math.PI/2,'YXZ');
       }
     }
@@ -1097,7 +1096,16 @@ export function greyboxView(scene,d,player,waterSurface){
       for(const side of [-1,1])box(pier,skyBlue,side*.6,-1.24,0,.15,1.7,.19).rotation.z=-side*.78;
       bake(pier).castShadow=false;
     }
-    for(const side of [-1,1])box(rack,steel,-138.5+side*1.05,35.25,2.9-side*1.04,.13,2.5,.13);
+    // Suspend the inlet upstream of the cross-table, out of the transfer lane.
+    for(const side of [-1,1])box(rack,steel,-139.8+side*1.05,35.25,1.58-side*1.04,.13,2.5,.13);
+    // Enclose the unseen return hand-off at the back of the outlet.
+    const hood=group(rack,joints[0][0],joints[0][1],cz);
+    hood.rotation.z=-Math.atan2(10.2,15.7-1.54);
+    for(const side of [-1,1])box(hood,navy,0,.4,side*1.64,4,1.98,.2);
+    box(hood,steel,0,1.42,0,4.1,.2,3.48);
+    box(hood,navy,1.91,.38,0,.2,2.05,3.32);
+    box(hood,hazard,-2,1.29,0,.12,.19,3.46);
+    bake(hood).castShadow=false;
     bake(rack).castShadow=false;
   }
   // Staff-area walls: green hedging (the dividing wall stays under the gondola's path).
@@ -2372,26 +2380,19 @@ export function greyboxView(scene,d,player,waterSurface){
   swimSupplies(g,d.shop,P);
   resortRow(g,d.shop,P);
   // Back wall behind the pool, with three flume mouths in its three lanes: the live teal slide in the
-  // middle (tall opening, teal trim) and two lower, capped, dry stubs either side.
+  // middle and a colour-matched opening on either side.
   {
     const RO=d.pools.runout,B=d.bay,lintel=0x966844,x0=B.wall-B.depth,x1=B.wall,cx=(x0+x1)/2,w=x1-x0,z0=RO.cz-RO.d/2,z1=RO.cz+RO.d/2;
     box(g,blue,cx,4,RO.cz,w,8,RO.d);
-    const mouths=B.lanes.map((z,i)=>({z,half:i===1?1.65:1.3,top:i===1?15:11.5,live:i===1}));
+    const mouths=B.lanes.map((z,i)=>({z,half:i===1?1.6:1.37,top:15,color:[d.palm.leads[0],d.slide,d.palm.leads[1]][i].shellColor}));
     let z=z0;
     for(const m of mouths){
       if(m.z-m.half-z>.01)box(g,navy,cx,14,(z+m.z-m.half)/2,w,12,m.z-m.half-z);
       box(g,lintel,cx,(m.top+20)/2,m.z,w,20-m.top,2*m.half);
-      box(g,m.live?0x009688:0xa9b0b5,x1+.05,m.top+.12,m.z,.2,.25,2*m.half+.2);
+      box(g,m.color,x1+.05,m.top+.12,m.z,.2,.25,2*m.half+.2);
       z=m.z+m.half;
     }
     if(z1-z>.01)box(g,navy,cx,14,(z+z1)/2,w,12,z1-z);
-    for(const m of mouths){
-      if(m.live)continue;
-      // Capped mouth: a navy gate across the dry stub, and a CLOSED plate above it.
-      box(g,navy,x1-.35,9.75,m.z,.2,2,2*m.half-.1);
-      for(const dz of [-.6,0,.6])box(g,white,x1-.23,9.75,m.z+dz,.05,1.7,.12);
-      label(g,'CLOSED',x1+.08,12.6,m.z,2.2,.55,'#3a4656').rotation.y=Math.PI/2;
-    }
     // Lane lines on the deep floor in front of the three mouths.
     for(const lz of [(B.lanes[0]+B.lanes[1])/2,(B.lanes[1]+B.lanes[2])/2])box(g,white,(x1+RO.lip)/2,RO.deep+.03,lz,RO.lip-x1,.04,.18);
   }
@@ -3052,12 +3053,14 @@ export function greyboxView(scene,d,player,waterSurface){
     return t=>{for(let i=0;i<jets.length;i++){const k=.85+.15*Math.sin(t*9+i*.7);jets[i].scale.set(1,k,1)}};
   })();
   const stationView=palmStationView(live,d,player);
-  const testLeads=d.palm.leads.map(course=>flume(chuteRoot,course));
-  // Inactive flume-end stubs: the same mesh, dry (ready() is false), never animated.
-  for(const stub of d.stubs)flume(group(g,-O,0,0),stub);
-  for(const i of [30,55,103,132,155]){
-    const p=d.slide.track[i];
-    rod(g,navy,p.x-O,(p.y-.39)/2,p.z,.24,p.y-.39);
+  const sideFlumes=d.palm.leads.map(course=>flume(chuteRoot,course));
+  // Clear spans at the high crossovers. No support through a lower ride.
+  for(const [course,posts] of [[d.slide,[30,55,103,132,155]],
+    [d.palm.leads[0],[28,48,68,104,120]],[d.palm.leads[1],[36,56,76,96,116,136,152]]]){
+    for(const i of posts){
+      const p=course.track[i];
+      rod(g,navy,p.x-O,(p.y-.39)/2,p.z,.24,p.y-.39);
+    }
   }
   const cage=group(live,0,0,0),pad=d.palm.pad;
   // One lintel carries the three bay signs, including the live/dry indicator.
@@ -3066,10 +3069,11 @@ export function greyboxView(scene,d,player,waterSurface){
   for(let j=-6;j<=6;j++)box(cage,navy,d.palm.gate.x-O+j,pad.h+1.75,pad.z-pad.d/2-.2,.2,3.5,.2);
   box(cage,navy,d.palm.gate.x-O,pad.h+3.5,pad.z-pad.d/2-.2,12.2,.3,.3);
   const slideDry=label(live,'SLIDE DRY · PUMP 1',pad.x-O,pad.h+2.4,pad.z-pad.d/2-.5,4.4,.8,'#7a2418');
+  const signals=SF.trays.map(t=>box(live,tomato,t.x-O,pad.h+1.94,8.98,1.04,.14,.16));
   const slideOn=label(live,'PALM SLIDE ↓',pad.x-O,pad.h+2.4,pad.z-pad.d/2-.5,3.75,.8,'#1f6b46');
   slideDry.rotation.y=slideOn.rotation.y=Math.PI;
-  for(const {tray} of d.palm.leads)
-    label(g,'TEST DROP',tray.x-O,tray.h+2.4,tray.z-2,3.15,.64,'#983813').rotation.y=Math.PI;
+  for(const [i,{tray}] of d.palm.leads.entries())
+    label(g,i?'SEAFOAM ↓':'BLUE RUSH ↓',tray.x-O,tray.h+2.4,tray.z-2,3.15,.64,i?'#127357':'#215ead').rotation.y=Math.PI;
   // Flume corridor (no ride yet): lit tunnel portal, underpass beyond Palm River's mouth,
   // and the alongside run in the entry channel.
   const t=d.flume.tunnel;
@@ -3196,6 +3200,8 @@ export function greyboxView(scene,d,player,waterSurface){
   return (s,camera)=>{
     g.visible=live.visible=supply.visible=!!d.active;
     if(!d.active)return;
+    stationView(s.time);
+    for(let i=0;i<3;i++)signals[i].material=paint(d.slide.ready()&&d.palm.queue.available(i)?mint:tomato);
     {const eye=viewCamera(camera,s.free);guests(s.time,eye);crew(s.time,eye);crowd(s.time,eye)}
     gateView?.(s.elapsed);tram(s.time);spillTick(s.time);
     const level=d.water.surface;
@@ -3210,8 +3216,8 @@ export function greyboxView(scene,d,player,waterSurface){
     liftBeacon.material=paint(works.online?mint:tomato);
     const running=d.pumps>=1,opened=!!d.works.shutter.broken;
     splashdown(s,camera);
-    stationView(s.time);
-    animateOrange(s.time);animateOrangeB(s.time);animateOrangeKit(s.time);animateSlide(s.time);for(const animate of testLeads)animate(s.time);slideOn.visible=running;cage.visible=slideDry.visible=!running;
+
+    animateOrange(s.time);animateOrangeB(s.time);animateOrangeKit(s.time);animateSlide(s.time);for(const animate of sideFlumes)animate(s.time);slideOn.visible=running;cage.visible=slideDry.visible=!running;
     shutter.visible=dry.visible=!opened;open.visible=opened;
     turbine.rotation.x=-d.turbine.spin;
     hydro(s.time);

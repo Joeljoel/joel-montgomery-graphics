@@ -15,7 +15,7 @@ export function animateRobot(rig){
     const speed=s.transfer?.approach>0?6:Math.hypot(p.vx,p.vz);
     const contact=s.grip||s.vault;
     const grounded=!s.airborne&&s.flight==='ordinary';
-    const swim=s.flight==='submerged',floating=s.flight==='float';
+    const swim=s.flight==='submerged',floating=s.flight==='float'&&!s.raft;
     const dive=s.flight==='dive',hurt=s.flight==='hurt';
     const air=s.airborne&&!contact&&!dive;
     if(fresh){
@@ -57,12 +57,14 @@ export function animateRobot(rig){
     const dizzy=blend('dizzy',s.dazed?1:0,14);
     const pose=blend('hero',s.hero?1:0,36);
     const squat=blend('squat',s.crouch||s.hero?1:0,25);
-    const slide=blend('slide',s.slide>0||s.flume?1:0,24);
-    const riding=blend('riding',s.flume?1:0,18),flying=blend('flying',s.soaring?1:0,13);
+    const seat=s.raft?.seat||0;
+    const ringCarry=blend('ringCarry',s.raft&&!s.attack?1-seat:0,20);
+    const slide=blend('slide',s.slide>0||s.flume||seat>.5?1:0,24);
+    const riding=blend('riding',s.flume?1:seat,18),flying=blend('flying',s.soaring?1:0,13);
     const tr=s.transfer,place=tr?.kind==='place';
     const handling=tr?Math.sin(Math.PI*tr.u):0;
     const cargo=blend('cargo',tr?.kind==='grab'?smooth(tr.u/.38):s.carrying||tr?1:0,26);
-    const surf=blend('surf',s.skim>0||s.grinding?1:0,21);
+    const surf=blend('surf',s.skim>0&&!s.raft||s.grinding?1:0,21);
     // The stance turns sideways. Put the boots along the rail, one ahead
     // of the other, and adjust their height when reversing on an incline.
     const grind=blend('grind',s.grinding?1:0,29);
@@ -85,7 +87,7 @@ export function animateRobot(rig){
     const ease=blend('idle',grounded&&speed<.35?1:0,9);
     const recoil=blend('hurt',hurt?1:0,24);
     const kick=blend('kick',s.flight==='kick'?1-smooth(launchAge/.35):0,32);
-    if(!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
+    if(!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
     else idle=0;
     const sit=blend('sit',smooth((idle-7.65)/.62),26);
     rig.pocket(sit,idle,time);
@@ -162,7 +164,7 @@ export function animateRobot(rig){
     offsetX=mix(offsetX,dx,attach);
     offsetZ=mix(offsetZ,dz,attach);
     const hands=blend('hands',Math.max(reachWall,wall),30);
-    root.position.set(p.x+offsetX,p.y,p.z+offsetZ);
+    root.position.set(p.x+offsetX,p.y+(s.raft?.lift||0),p.z+offsetZ);
     const extra=drill?0:s.extraTurns||0;
     const unwind=(Math.round(extra)-extra)*smooth((spinAge-.5)/.5);
     root.rotation.y=2.17*sit+tau*(extra+unwind)+yaw-.77*wind+tau*turns+.32*snap+.81*surf;
@@ -344,6 +346,10 @@ export function animateRobot(rig){
       leg.rotation.x=mix(leg.rotation.x,-1.52+side*.12,riding);
       knee.rotation.x=mix(knee.rotation.x,.22,riding);
       ankle.rotation.x=mix(ankle.rotation.x,.8,riding);
+      // Keep the hands out over the side handles as the boots take over.
+      arm.rotation.x=mix(arm.rotation.x,-.22,ringCarry);
+      arm.rotation.z=mix(arm.rotation.z,side*1.24,ringCarry);
+      elbow.rotation.x=mix(elbow.rotation.x,-.43,ringCarry);
     }
     if(s.ladderY!=null){
       const reach=Math.sin(s.ladderY*Math.PI/.68),weight=smooth((s.ladderY-8)*3)*smooth((20.65-s.ladderY)*2);

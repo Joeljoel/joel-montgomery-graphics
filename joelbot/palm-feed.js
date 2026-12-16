@@ -37,20 +37,21 @@ export function palmFeed(live,SF,O){
     m.rotation.set(-Math.atan2(b,Math.hypot(a,e)),Math.atan2(a,e),0,'YXZ');
   }
   box(rack,navy,(left+right)/2,y-.26,cross,right-left,.42,2.9);
-  for(const side of [-1,1]){
-    const x=-138.5+side*1.05,z=2.9-side*1.04;
+  {
+    // Keep the table side open for boats travelling to the two west forks.
+    const x=-138.5+1.05,z=2.9-1.04;
     beam(x,y-.08,z,x+1.3,y-.08,z+1.32,navy,.19,.38);
     beam(x,y+.14,z,x+1.3,y+.14,z+1.32,amber,.2,.1);
   }
   for(let j=1;j<=3;j++)
-    part(rack,roller,steel,-138.5+j*.33,y,2.9+j*.335).rotation.y=-Math.PI/4;
+    part(rack,roller,steel,-138.5+j*.33,y,2.9+j*.335).rotation.set(0,Math.PI/4,Math.PI/2,'YXZ');
   for(let x=left+.2;x<right;x+=.42)
     part(rack,roller,steel,x,y,cross).rotation.x=Math.PI/2;
   for(const end of [left,right]){
     box(rack,navy,end,y,cross,.15,.6,2.95);
     box(rack,amber,end,y+.3,cross,.16,.1,2.95);
   }
-  for(const z of [cross,10.9]){
+  for(const z of [cross+1.57,10.9]){
     box(rack,navy,-140,36.05,z,11.65,.25,.26);
     for(const x of [-145.8,-134.2])box(rack,steel,x,36.03,z,.38,.39,.37);
   }
@@ -79,7 +80,7 @@ export function palmFeed(live,SF,O){
       const sx=x+side*1.32;
       beam(sx,y-.1,start,sx,hold-.2,end,navy,.18,.46);
       beam(sx,y+.16,start,sx,hold+.06,end,amber,.17,.085);
-      for(const [Z,H] of [[cross,y],[z,hold]]){
+      for(const [Z,H] of [[start+.32,y-.1],[z,hold]]){
         box(rack,steel,sx,(36+H)/2,Z,.14,36-H,.16);
         box(rack,navy,sx,H+.31,Z,.31,.55,.35);
         box(rack,amber,sx,H+.31,Z,.33,.18,.37);
@@ -115,20 +116,76 @@ export function palmFeed(live,SF,O){
   }
   for(let i=0;i<3;i++)update(i,0,true);
   clamps.computeBoundingSphere();clamps.boundingSphere.radius+=.7;
+  update.boats=boats;
   return update;
 }
 
-// Only stock the empty cradles. The shared transfer table moves one
-// replacement at a time; the three catch forks can drop independently.
+// Turntable centres are also the joints used by the static roller rack.
+export function returnBelt(cz){
+  const joints=[[-133.3,12.2,cz],[-149,22.4,cz],[-149,24,-14],
+    [-145.8,34.2,-4.5],[-138.5,34.2,2.9]];
+  // Rollers meet the level edge of each table, not the centre beneath it.
+  const runs=joints.slice(1).map(([X,Y,Z],i)=>{
+    const [x,y,z]=joints[i],len=Math.hypot(X-x,Z-z),dx=(X-x)/len,dz=(Z-z)/len;
+    const start=i?1.54:0,end=i===joints.length-2?0:1.54;
+    return [[x+dx*start,y,z+dz*start],[X-dx*end,Y,Z-dz*end]];
+  });
+  return {joints,runs};
+}
+
+const climbTime=8,sortTime=3,journey=climbTime+sortTime;
+const up=new T.Vector3(0,1,0);
+export function returnPose(belt,trayX){
+  const points=[];
+  for(const [i,[a,b]] of belt.runs.entries()){
+    if(i)points.push(belt.joints[i]);
+    points.push(a,b);
+  }
+  const path=new T.CurvePath();
+  for(let i=1;i<points.length;i++)path.add(new T.LineCurve3(new T.Vector3(...points[i-1]),new T.Vector3(...points[i])));
+  const length=path.getLength(),before=new T.Vector3(),after=new T.Vector3(),normal=new T.Vector3();
+  const ease=t=>t*t*(3-2*t);
+  return (boat,age)=>{
+    if(age<climbTime){
+      const t=age/climbTime;
+      path.getPoint(Math.max(0,t-.75/length),before);
+      path.getPoint(Math.min(1,t+.75/length),after);
+      path.getPoint(t,boat.position);
+      // Span the pitch transition with the hull so its bow clears the rollers.
+      const dx=after.x-before.x,dz=after.z-before.z,grade=(after.y-before.y)/(dx*dx+dz*dz);
+      normal.set(-grade*dx,1,-grade*dz).normalize();
+      boat.quaternion.setFromUnitVectors(up,normal);
+      boat.position.y=(t<.75/length?boat.position.y:Math.max(boat.position.y,(before.y+after.y)*.5))+.17/normal.y;
+      return;
+    }
+    const u=(age-climbTime)/sortTime;
+    boat.quaternion.identity();
+    if(u<.2){
+      const t=u/.2;
+      boat.position.set(-138.5+1.5*t,34.37+.02*t,2.9+1.75*t);
+    }else if(u<.58){
+      boat.position.set(-137+(trayX+137)*ease((u-.2)/.38),34.39,4.65);
+    }else{
+      const t=ease((u-.58)/.42);
+      const f=Math.max(0,Math.min(1,(t*6.35-1.25)/3.9));
+      boat.position.set(trayX,34.39-1.46*f,4.65+6.35*t);
+      boat.rotation.x=.365*Math.min(1,f*6,(1-f)*6);
+    }
+  };
+}
+
+// Reserve one return per empty fork. Stagger the uphill loads so only
+// one boat can occupy the transfer table, even after three quick launches.
 export function palmDispatch(){
-  const lanes=Array.from({length:3},()=>({stock:true,held:true,drop:0,clear:0,deliveries:0}));
-  let transfer=-1,progress=0;
+  const lanes=Array.from({length:3},()=>({stock:true,held:true,drop:0,clear:0,deliveries:0,age:-1}));
+  let spacing=0;
   function tick(dt,running,occupied,depart){
     for(let i=0;i<3;i++){
       const l=lanes[i];
+      l.arrived=l.landed=false;
       if(!running){
         l.stock=l.held=true;l.clear=l.drop=l.deliveries=0;
-        transfer=-1;progress=0;continue;
+        spacing=0;l.age=-1;continue;
       }
       if(depart[i]&&l.stock){l.stock=false;l.clear=0}
       if(l.stock||!l.held)continue;
@@ -141,16 +198,21 @@ export function palmDispatch(){
       if(l.clear<.24)continue;
       l.drop=Math.min(1,l.drop+dt/.72);
       if(l.drop===1){
-        l.stock=true;l.held=false;l.clear=l.drop=0;l.deliveries++;
+        l.landed=true;l.stock=true;l.held=false;l.clear=l.drop=0;l.deliveries++;
       }
     }
-    if(transfer<0)transfer=lanes.findIndex(l=>!l.held);
-    if(transfer>=0){
-      progress+=dt/3;
-      if(progress>=1){lanes[transfer].held=true;transfer=-1;progress=0}
+    spacing=Math.max(0,spacing-dt);
+    for(const l of lanes){
+      if(l.held)continue;
+      if(l.age<0){
+        if(spacing>0)continue;
+        l.age=0;spacing=sortTime+.15;
+      }else if((l.age+=dt)>=journey){
+        l.arrived=true;l.held=true;l.age=-1;
+      }
     }
   }
-  return {lanes,tick,get transfer(){return transfer},get progress(){return progress}};
+  return {lanes,tick,reset(){tick(0,false,null,null)},get transfer(){return lanes.findIndex(l=>l.age>=climbTime)}};
 }
 
 export function palmStationView(live,d,player){
@@ -158,12 +220,14 @@ export function palmStationView(live,d,player){
   const flow=palmDispatch(),stock=staff.trays.map(()=>palmRaft(live));
   // Transient presentation state, never part of the saved pump flags.
   palm.dispatch=flow;
-  const supply=palmRaft(live),hero=palmRaft(live),guest=palmRaft(live);
+  const belt=returnBelt((d.hillside.chute.z0+d.hillside.chute.z1)/2);
+  const supply=staff.trays.map(()=>palmRaft(live)),poses=staff.trays.map(t=>returnPose(belt,t.x-O));
+  for(let i=0;i<3;i++)supply[i].name='Palm return '+i;
+  let hero=palmRaft(live);
+  const guests=staff.trays.map(()=>palmRaft(live));
   const occupied=[false,false,false],depart=[false,false,false];
-  const visitors=d.crowd.agents.filter(a=>a.zone==='palm');
-  const loop=d.canopy.slideLoop,start=loop.period-loop.poolT-loop.rideT;
-  let clock=null,lastRide=null,lastGuest=null,heroLoaded=false,guestLoaded=false;
-  const ease=t=>t*t*(3-2*t);
+  const queue=palm.queue,lastGuest=[null,null,null];
+  let clock=null,lastRide=null,heroLoaded=false;
   const follow=(m,x,y,z,heading,f)=>{
     m.visible=true;
     // Submerge at the pool lip; the rider carries on into the skim.
@@ -174,51 +238,67 @@ export function palmStationView(live,d,player){
     const dt=clock===null?0:Math.min(.1,Math.max(0,time-clock));clock=time;
     const running=d.slide.ready(),ride=running&&d.sliding?.course?d.sliding:null;
     const lane=ride?(ride.course===d.slide?2:palm.leads.indexOf(ride.course)):-1;
-    const cycle=time-start,k=Math.floor(cycle/loop.dispatch),age=cycle-k*loop.dispatch;
-    // The same dispatch clock and pose as the crowd, independent of its LOD.
-    const visitor=running&&age<loop.rideT?visitors[((-k%loop.n)+loop.n)%loop.n]:null;
-    const pose=visitor?.pose(time);
-    hero.visible=guest.visible=false;
+    queue.tick(dt,player);
+    hero.visible=false;
     for(let i=0;i<3;i++){
-      const t=staff.trays[i];
-      occupied[i]=Math.abs(player.x-t.x)<1.65&&Math.abs(player.z-t.z)<2.1&&Math.abs(player.y-t.h)<4;
+      const t=staff.trays[i],a=queue.riders[i];
+      occupied[i]=Math.abs(player.x-t.x)<1.65&&Math.abs(player.z-t.z)<1.44&&Math.abs(player.y-t.h)<4;
       depart[i]=false;
+      if(a&&a!==lastGuest[i]){
+        depart[i]=true;
+        const tmp=guests[i];guests[i]=stock[i];stock[i]=tmp;
+      }
+      lastGuest[i]=a;
+      guests[i].visible=!!a;
+      if(a){
+        const pose=a.pose();
+        if(pose.z<13.2&&pose.y>27)occupied[i]=true;
+        follow(guests[i],pose.x,pose.y-.12,pose.z,pose.h,a.age/queue.rides[i].duration);
+      }
     }
-    // A guest stepping into the launch is already underneath the forks.
-    if(running&&age>loop.dispatch-2.2)occupied[2]=true;
     if(ride&&ride!==lastRide){
       heroLoaded=flow.lanes[lane].stock;depart[lane]=true;
+      if(heroLoaded){
+        const spare=hero;hero=stock[lane];stock[lane]=spare;
+        hero.quaternion.identity();
+      }
     }
     lastRide=ride;
-    if(pose){
-      if(lastGuest!==k){
-        guestLoaded=flow.lanes[2].stock&&!depart[2];depart[2]=true;lastGuest=k;
-      }
-      if(pose.z<13.2&&pose.y>27)occupied[2]=true;
-      if(guestLoaded)follow(guest,pose.x,pose.y-.12,pose.z,pose.h,age/loop.rideT);
-    }else lastGuest=null;
     if(ride&&heroLoaded){
-      follow(hero,player.x-O,player.y,player.z,player.face,ride.course.ride);
+      follow(hero,player.x-O,player.y,player.z,player.face,0);
+    }else if(palm.raft){
+      const r=palm.raft;
+      hero.visible=true;
+      if(r.mounted){
+        const floatY=Math.max(player.y-.08,d.runout.surface-.16);
+        hero.position.set(player.x-O,floatY*r.seat+(player.y+.28)*(1-r.seat),player.z);
+        hero.rotation.y=player.face;
+      }else{
+        hero.position.set(r.x-O,r.y+r.settle+(r.afloat ? .025*Math.sin(time*3) : 0),r.z);
+        hero.rotation.y=r.face;
+      }
     }
     flow.tick(dt,running,occupied,depart);
+    const lanes=flow.lanes;
     for(let i=0;i<3;i++){
-      const l=flow.lanes[i],t=staff.trays[i];
+      const l=lanes[i];
+      // Exchange references, not poses. The very same mesh goes uphill,
+      // waits on the forks and lands on the water in the vacated tray.
+      if(l.arrived){
+        const old=showFork.boats[i];
+        showFork.boats[i]=supply[i];supply[i]=old;
+        const boat=showFork.boats[i];
+        boat.quaternion.identity();boat.position.set(staff.trays[i].x-O,32.93,staff.trays[i].z);
+      }
+      const t=staff.trays[i];
+      if(l.landed){
+        const old=stock[i];stock[i]=showFork.boats[i];showFork.boats[i]=old;
+      }
       stock[i].visible=l.stock;
       stock[i].position.set(t.x-O,t.h+.12,t.z);
       showFork(i,l.drop*l.drop,l.held);
-    }
-    supply.visible=flow.transfer>=0;
-    if(supply.visible){
-      const x=staff.trays[flow.transfer].x-O,u=flow.progress;
-      if(u<.2){
-        const t=u/.2;
-        supply.position.set(-138.5+1.5*t,34.48,2.9+1.75*t);
-      }else if(u<.56){
-        supply.position.set(-137+(x+137)*ease((u-.2)/.36),34.48,4.65);
-      }else{
-        const t=ease((u-.56)/.44);
-        supply.position.set(x,34.48-1.55*t,4.65+6.35*t);
-      }
+      supply[i].visible=l.age>=0;
+      if(supply[i].visible)poses[i](supply[i],l.age);
     }
   };
 }

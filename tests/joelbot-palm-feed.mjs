@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {palmDispatch,palmFeed} from '../joelbot/palm-feed.js';
+import {palmDispatch,palmFeed,returnBelt,returnPose} from '../joelbot/palm-feed.js';
 import {Group} from '../joelbot/vendor/three.module.min.js';
 
 const f=palmDispatch(), rack=new Group();
@@ -11,6 +11,7 @@ const occupied=[false,false,false],depart=[false,false,false];
 function advance(n){
   while(n--){
     f.tick(1/60,true,occupied,depart);
+    assert(f.lanes.filter(l=>l.age>=8).length<=1);
     depart.fill(false);
     f.lanes.forEach(({held,stock,drop},i)=>{
       assert(!drop||(!stock&&held),'only release into vacancy');
@@ -35,7 +36,7 @@ for(let round=0;round<2;round++){
   assert(a.drop>0&&c.drop>0);
   occupied[2]=true;advance(40);
   assert(a.stock&&!c.stock&&c.drop===0);
-  occupied[2]=false;advance(620);
+  occupied[2]=false;advance(1080);
   for(const lane of f.lanes){
     assert(lane.stock&&lane.held);
     assert.equal(lane.deliveries,round+1);
@@ -45,3 +46,18 @@ for(let round=0;round<2;round++){
 f.tick(.05,false,occupied,depart);
 assert(f.lanes.every(l=>l.held&&l.stock&&!l.deliveries));
 console.log('Three independent bays, two deliveries each, interrupted release, occupied hold, shared reload and reset passed.');
+
+const belt=returnBelt(-32.1);
+for(const [i,t] of trays.entries()){
+  const boat=new Group(),pose=returnPose(belt,t.x-320),prev=boat.position.clone();
+  const nearest=belt.joints.map(()=>Infinity);
+  for(let frame=0;frame<=660;frame++){
+    pose(boat,frame/60);
+    if(frame)assert(boat.position.distanceTo(prev)<.16,'continuous at bends and fork');
+    prev.copy(boat.position);
+    belt.joints.forEach(([x,y,z],k)=>nearest[k]=Math.min(nearest[k],Math.hypot(prev.x-x,prev.z-z,prev.y-y-.17)));
+  }
+  assert(nearest.every(d=>d<.08));
+  assert.deepEqual(boat.position.toArray().map(x=>+x.toFixed(2)),[t.x-320,32.93,t.z]);
+}
+console.log('All return joints and three fork approaches continuous at 60 Hz.');

@@ -56,24 +56,62 @@ load(cleared);ticks(4);assert(riders.length>=14&&riders.every(a=>a.shown()),'rid
 load(pumped);ticks(2);for(const e of g.canopy.guards){e.dead=true;e.onDefeat&&e.onDefeat()}ticks(120*3);assert(g.canopy.open&&g.canopy.fill<.98&&riders.every(a=>!a.shown()),'still hidden mid-fill');
 ticks(120*8);assert(riders.every(a=>a.shown()),'shown once full');
 log.push(riders.length+' river riders/loungers only after the refill; '+sliders.length+' slide guests only with Palm open');
-// One complete slide loop for one guest: continuous (no teleport), queue -> pad -> slide start -> runout -> shore -> stairs -> queue.
-{const a=sliders[0],L=g.canopy.slideLoop,dt=1/30;let prev=a.pose(0),maxJump=0,seen={queue:0,ride:0,float:0,shore:0,steps:0,flights:0};
- for(let t=dt;t<=a.period+dt;t+=dt){const q=a.pose(t),j=Math.hypot(q.x-prev.x,q.z-prev.z,q.y-prev.y);maxJump=Math.max(maxJump,j);
-   if(q.y>18&&q.z>9.3)assert(q.x>-138,'Palm guest missed the live lane');
-   if(!q.seated&&Math.abs(q.y-L.top)<.01&&L.slots.some(([x,z])=>Math.hypot(q.x-x,q.z-z)<.15))seen.queue++;if(q.seated&&q.y>8.5)seen.ride++;if(q.seated&&q.y<8)seen.float++;
-   if(!q.seated&&Math.abs(q.x+23.6)<.5&&Math.abs(q.z-14)<.5)seen.shore++;if(q.x<-108&&q.x>-114&&q.y>8&&q.y<12)seen.steps++;if(q.y>25.5&&q.y<L.top&&!q.seated)seen.flights++;prev=q}
- assert(maxJump<15*dt*1.6,'continuous loop, largest step '+maxJump.toFixed(3));
- for(const [k,v] of Object.entries(seen))assert(v>0,'loop visits '+k);
- const entry=L.period-L.poolT,at=t=>a.pose(entry+t),speed=t=>(at(t+.005).x-at(t-.005).x)/.01;
- assert(Math.abs(speed(-.01)-speed(.01))<.3&&speed(.01)>14.6,'carry speed across the lip');
- assert(at(.25).seat>.9&&at(2).stroke===1&&at(3.8).stroke===1,'skim then swim');
- assert(at(L.poolT-.1).v===1&&Math.abs(speed(-.01+L.poolT)-1.3)<.02,'walk out');
- assert(L.poolT<L.dispatch,'clear before next guest');
- for(let i=1;i<L.poolT*120;i++){const q=at(i/120),b=at((i-1)/120);
-   assert(q.x>b.x&&q.y>=g.pools.runout.floorAt(q.x)-.01&&Math.abs(q.y-b.y)<.025,'continuous runout above floor')}
- const s0=g.slide.path(0);let r0=null;for(let t=0;t<a.period;t+=.05){const q=a.pose(t);if(q.seated&&q.y>8.5){r0=q;break}}assert(Math.hypot(r0.x-(s0.x-O),r0.z-s0.z)<.6,'ride starts at the slide top');
- assert(Math.abs(L.period/L.n-L.dispatch)<.01,'queue advances one place per departure');
- log.push('slide loop '+L.period.toFixed(0)+' s for '+L.n+' guests, a ride every '+L.dispatch.toFixed(1)+' s ('+L.rideT.toFixed(1)+' s on the slide); one full loop continuous (max step '+maxJump.toFixed(2)+' in 1/30 s), visits '+Object.keys(seen).join(', '))}
+// Stateful FIFO. Advance the same queue clock as the station, including
+// dry resets, all bays occupied and a single newly available raft.
+{
+ const Q=g.palm.queue,dt=1/120,p={x:O,y:8,z:0},stock=g.palm.dispatch={lanes:[0,1,2].map(()=>({stock:false}))};
+ Q.reset();for(let j=0;j<960;j++)Q.tick(dt,p);
+ assert.equal(Q.line[0].id,0);assert(!Q.boarding);
+ stock.lanes[1].stock=true;Q.tick(dt,p);
+ assert.equal(Q.boarding.id,0);assert.equal(Q.boarding.lane,1);assert(!Q.available(1));
+ Q.reset();stock.lanes.forEach(l=>l.stock=true);
+ const logins=[],seen=new Set(),prev=sliders.map(a=>a.pose()),atLip=[],returns=[];
+ let maxJump=0,last=0;
+ for(let j=0;j<120*405;j++){
+   const head=Q.line[0],was=Q.boarding;
+   Q.tick(dt,p);
+   if(Q.boarding&&!was)assert.equal(Q.boarding,head,'queue head reserves');
+   for(const a of sliders){
+     const q=a.pose(),r=prev[a.id];prev[a.id]=q;
+     const delta=Math.hypot(q.x-r.x,q.z-r.z,q.y-r.y);
+     maxJump=Math.max(maxJump,delta);
+     assert(delta<15*dt*1.6,'continuous guest '+JSON.stringify([a.phase,q,r]));
+     if(a.phase==='walk'){
+       if(j%36===0)assert(!check(q.x,q.z,q.y),'real return floor '+JSON.stringify(q));
+       if(q.y>25.5&&q.y<Q.top)seen.add('flights');
+       if(q.x<-108&&q.x>-114&&q.y>8&&q.y<12)seen.add('steps');
+       if(!a.moving)seen.add('queue');
+       if(r.splash!==undefined)returns.push(a.id);
+     }else if(a.phase==='ride'){
+       if(a.ticket>last){
+         last=a.ticket;logins.push([a.launch,a.id,a.lane]);
+         const t=g.staff.trays[a.lane];assert(Math.hypot(q.x+O-t.x,q.z-t.z)<.2);
+       }
+       if(q.y>8.5)seen.add('ride');
+     }else if(a.phase==='pool'){
+       assert(q.x>r.x&&q.y>=g.pools.runout.floorAt(q.x)-.011);
+       if(r.splash===undefined){
+         assert(Math.abs(q.x-r.x-15*dt)<.018,'carry through lip');
+         assert(Math.abs(q.z-g.palm.courses[a.lane].track.at(-1).z)<.01);
+         atLip.push(Q.time);
+       }else assert(Math.abs(q.y-r.y)<.025);
+       if(a.age<.25)assert(q.seat>.9);
+       if(a.age>2&&a.age<3.8)assert.equal(q.stroke,1);
+       if(a.age>Q.poolT-.1)assert(q.v===1&&Math.abs((q.x-r.x)/dt-1.3)<.03);
+       if(q.seated&&q.y<8)seen.add('float');
+       if(q.x>-24.5)seen.add('shore');
+     }
+   }
+ }
+ assert.equal(seen.size,6,[...seen].join(','));
+ assert(logins.length>=24&&new Set(logins.map(e=>e[2])).size===3);
+ assert.deepEqual(logins.slice(0,6).map(e=>e[2]),[0,1,2,0,1,2],'fair ties');
+ for(let i=1;i<logins.length;i++)assert(logins[i][0]-logins[i-1][0]>=Q.minGap-.001);
+ for(let i=1;i<atLip.length;i++)assert(atLip[i]-atLip[i-1]>=Q.poolT);
+ assert.equal(new Set(returns).size,12);
+ log.push('FIFO launches '+logins.length+' first six (time,guest,bay) '+JSON.stringify(logins.slice(0,6))+' max step '+maxJump);
+ delete g.palm.dispatch;
+}
 // v1.00 wave-pool guests: flat -> live activation -> established reload. Poses are driven every tick on one clock, as the view does.
 {const WG=C.agents.filter(a=>a.wavePool),WV=g.pools.wave.waves,o=g.pools.wave,inPool=(x,z)=>g.wave.contains(O+x,z);
  assert(WG.length>=8&&WG.length<=10,'wave-pool batch '+WG.length);

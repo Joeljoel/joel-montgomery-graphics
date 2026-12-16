@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.153.0-dev';
+const buildVersion='0.157.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -633,6 +633,11 @@ function crouching(){
 }
 function startDive(){
   if(demo?.carrying)return;
+  if(demo?.palm?.raft?.mounted){
+    const wet=flight==='float'||skim>0;
+    demo.palm.leaveRaft(player,wet);
+    if(!wet&&!airborne)return;
+  }
   if(!airborne&&flight==='ordinary'&&!grinding&&slide<=0){
     if(Math.hypot(player.vx,player.vz)<.65&&!stick.x&&!stick.z&&
       !['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].some(k=>keys.has(k)))return;
@@ -1347,10 +1352,6 @@ function step(dt){
     const p=player;
     resetMoves();finishTwist();airborne=false;flight='ordinary';
     p.vx=p.vy=p.vz=jumpBuffer=slide=skim=0;
-    if(conduit==='palmDrop'){
-      airborne=true;grace=0;p.vy=-5;p.vx=10*Math.sin(p.face);p.vz=10*Math.cos(p.face);
-      return;
-    }
     if(conduit==='orangeLaunch'){
       angle=targetAngle=p.face+Math.PI;pitch=targetPitch=.26;
       // v0.106: the lip's jets fire a fixed south-west arc onto the Canyon pad (solved in greybox.js).
@@ -1386,7 +1387,7 @@ function step(dt){
       cx=p.x;cy=p.y+.85;cz=p.z;
       angle=targetAngle=p.face+Math.PI;pitch=targetPitch=.29;
       waterClock+=dt;updateSplashes(dt);
-      if(conduit==='skim')beginSkim(demo.slide);
+      if(conduit==='skim')beginSkim(demo.palm?.run??demo.slide);
     }else if(express){
       cx=p.x;cy=p.y+.85;cz=p.z;
       if(!demo.transit||demo.transit.arrived){
@@ -1555,12 +1556,14 @@ function step(dt){
     response=0;
     let pace;
     if(skim>0&&demo?.greybox){
-      const runout=demo.slide,remaining=skim/runout.skimTime;
+      const runout=demo.palm.run??demo.slide,remaining=skim/runout.skimTime;
       // Allow a shallow carve across the lane without letting a held approach
       // direction turn the rider around at the lip. Swim steering returns below.
       const heading=runout.track.at(-1).face;
       const lateral=inputX*Math.cos(heading)-inputZ*Math.sin(heading);
-      const arc=.22*Math.max(-1,Math.min(1,lateral))*smooth((1-remaining)*2);
+      const margin=demo.runout.d/2-1.02;
+      const room=margin-(p.z-demo.runout.z)*Math.sign(-lateral);
+      const arc=.22*Math.max(-1,Math.min(1,lateral))*smooth((1-remaining)*2)*smooth(Math.max(0,Math.min(1,room/1.35)));
       p.face+=(heading+arc-p.face)*(1-Math.exp(-dt*6));
       p.y=floatY+.63*smooth(remaining/.65);
       pace=2.8+(runout.speed-2.8)*smooth(remaining);
@@ -1590,6 +1593,7 @@ function step(dt){
   p.vz+=(inputZ*speed-p.vz)*accel;
   if((x||z)&&response>0)p.face=Math.atan2(p.vx,p.vz);
   if(jumpBuffer>0&&grace>0){
+    demo?.palm?.leaveRaft?.(p,flight==='float'||skim>0);
     if(flight==='float'||skim>0)splash(.78);
     if(crouching())mega=true;
     const boosted=grinding||slide>0||skim>0;
@@ -1695,6 +1699,7 @@ function step(dt){
   else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ);
   if(p.y< -5&&flight!=='submerged'){reset(demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
 
+  if(demo?.greybox)demo.palm.updateRaft(p,dt,flight==='float'||skim>0);
   if(demo?.land)demo.parkSave.tick(p,dt);
   if(airborne)slide=0;
   if(!airborne&&!dazed)gait+=Math.hypot(p.x-startX,p.z-startZ);
@@ -1837,7 +1842,9 @@ function approachingWall(){
   return null;
 }
 function render(elapsed){
-  view.draw({outfit,fitAmount,
+  const raft=demo?.palm?.raft?.mounted?demo.palm.raft:null;
+  if(raft)raft.lift=raft.seat*(.22+(demo.sliding?0:Math.max(0,demo.runout.surface-player.y-.08)));
+  view.draw({outfit,fitAmount,raft,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     free:scout,approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
