@@ -1335,7 +1335,7 @@ function createGreybox(){
     for(const b of [deck,f2,land,f1]){platforms.splice(platforms.indexOf(b),1);platforms.unshift(b)}
   }
   orange.pad=bed(-58,63,25,25,9.5,'landing');
-  canyonGateway(d,bed,shaped,CZ);
+  canyonGateway(d,bed,shaped,CZ,inPoly);
   d.conduit=(p,dt,axis=0,push=0)=>{
     const transport=works.transport(p,dt);
     if(transport)return transport;
@@ -2150,6 +2150,10 @@ function createGreybox(){
   PLY.forEach((q,i)=>{const r=PLY[(i+1)%PLY.length],a=[q[0],q[1]],b=[r[0],r[1]],kind=q[2];if(kind==='lip'||kind==='open')return;
     if(Math.abs(a[1]+128)<.1&&Math.abs(b[1]+128)<.1)return; // culvert headwall (drawn and solid in the view's wall below)
     const cx=(a[0]+b[0])/2,cz=(a[1]+b[1])/2,w=Math.abs(b[0]-a[0])+.6,dd=Math.abs(b[1]-a[1])+.6;
+    // The low timber railing remains visible in front of the planted cliffs.
+    // Give those rocks a continuous no-climb face up to their crown.
+    const bluff=Math.min(a[0],b[0])>=(kind==='rim'?188:69);
+    if(bluff)shaped(cx,cz,w+.6,dd+.6,31,'canopyRim',(x,z)=>edgeNear(a,b,x,z)<.55,15);
     if(kind==='rim'){const piece=shaped(cx,cz,w,dd,RIM,'canopyRim',(x,z)=>edgeNear(a,b,x,z)<.3,RIM-10);Object.assign(piece,{a,b});canopy.rim.push(piece);return}
     let lo=1e9,hi=-1e9;for(let t=0;t<=1;t+=.05){const g=groundAt(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);lo=Math.min(lo,g);hi=Math.max(hi,g)}
     const piece=shaped(cx,cz,w,dd,hi+1.3,'bridgeRail',(x,z)=>edgeNear(a,b,x,z)<.22,hi+1.3-lo+2);
@@ -2961,7 +2965,7 @@ function pressureLine(w,d,block){
 
 // Canyon Passage landing. u runs from the plaza centre out to the pad,
 // v across the opening. The renderer uses the same frame and hinge angle.
-function canyonGateway(d,bed,shaped,hubZ){
+function canyonGateway(d,bed,shaped,hubZ,inPoly){
   const O=d.origin,pad=d.orange.pad,D=Math.hypot(pad.x-O,pad.z-hubZ);
   const nx=(pad.x-O)/D,nz=(pad.z-hubZ)/D;
   const along=(x,z)=>x*nx+(z-hubZ)*nz,across=(x,z)=>x*nz-(z-hubZ)*nx;
@@ -2978,25 +2982,39 @@ function canyonGateway(d,bed,shaped,hubZ){
   };
   const path=gate.path=block(58,0,13,26,pad.h,(u,v)=>u>=45&&u<=71&&Math.abs(v)<6.4);
   path.topAt=(X,z)=>height(along(X-O,z));gate.height=height;
-  // Close the two shoulders all the way to the square landing, including
-  // the diagonal seams where the approach meets its north and east edges.
-  const north=pad.z-pad.d/2,east=pad.x-O+pad.w/2;
-  const low=(north-hubZ-nx*half)/nz,high=(east-nz*half)/nx;
+  // Retain only the gate jambs and the incline to the 9.5 m contour.
+  // The fan starts where that incline levels out, with no inner pad walls.
   for(const side of [-1,1]){
-    const end=(side<0?low:high)+.7,start=46.5;
-    const v=side*(half+1.8);
+    const start=46.5,end=61.35,v=side*(half+1.8);
     gate.walls.push({side,start,end,v});
     block((start+end)/2,v,3.6,end-start,roof,(u,w)=>u>=start&&u<=end&&Math.abs(w-v)<1.88);
   }
-  function edge(x,z,w,l,h){
-    gate.rails.push(bed(x,z,w,l,h,'canyon'));
+  const north=gate.north=[
+    [-165,38,19],[-155,46,17],[-144,54,18],[-127,57,21],[-116,54,20],
+    [-107,49,23],[-99,46,22],[-88,40,21],[-79,33,24],[-66,30,22],
+    [-57,28,20],[-49,30,21],[-43,34,21],[...point(53,-7.8),20]
+  ];
+  // The southern return dies into the ticket mountain. Only the collision
+  // follows its existing mine face; no second wall in front of the tram.
+  const outer=gate.outer=[[-39,88,22],[-47,93,20],[-59,92,19],[-74,84,21],
+    [-88,71,20],[-99,60,23],[-102,52,22],north[6]];
+  const toe=[[...point(61,7.3),20],[-34,60,22],[-37,66,28],[-42,73,30],[-43,81,30],outer[0]];
+  const fan=gate.fan=[...north.slice(6),point(61,-7.3),...toe,...outer.slice(1,-1)];
+  // The original pad remains the launch and save target. A shaped slab
+  // extends its support without changing the pad's centre or dimensions.
+  gate.ground=shaped(-68,60,76,72,pad.h,'canyon',(x,z)=>inPoly(fan,x,z));
+  function border(line,r){
+    for(let i=1;i<line.length;i++){
+      const [x,z,h]=line[i-1],[X,Z,H]=line[i],dx=X-x,dz=Z-z,l=dx*dx+dz*dz;
+      const b=shaped((x+X)/2,(z+Z)/2,Math.abs(dx)+2*r,Math.abs(dz)+2*r,Math.max(h,H),'canyon',(a,c)=>{
+        if(a<Math.min(x,X)-r||a>Math.max(x,X)+r||c<Math.min(z,Z)-r||c>Math.max(z,Z)+r)return false;
+        const f=Math.max(0,Math.min(1,((a-x)*dx+(c-z)*dz)/l));
+        return (a-x-f*dx)**2+(c-z-f*dz)**2<=r*r;
+      });
+      b.camera=true;
+    }
   }
-  const west=east-pad.w,south=north+pad.d;
-  const left=point(low,-half)[0],right=point(high,half)[1];
-  edge((west+left)/2,north,left-west+1.2,2,21);
-  edge(east,(right+south)/2,2,south-right+1.2,21);
-  edge(west,pad.z,1,pad.d,12);
-  edge(pad.x-O,south,pad.w,1,12);
+  border(north,1.94);border(outer,1.94);border(toe,1);
   const header=block(hinge,0,13,2,roof,(u,v)=>Math.abs(u-hinge)<1&&Math.abs(v)<6.5,4);
   header.base=16;header.riverPart=true;
   // Thin moving slabs, not a second static blocker. Door leaves swing
@@ -3025,7 +3043,7 @@ function canyonGateway(d,bed,shaped,hubZ){
   };
   gate.objective=p=>{
     const u=along(p.x-O,p.z),v=across(p.x-O,p.z);
-    if(d.aboard(p,pad)||u>49&&u<71&&Math.abs(v)<half&&p.y<15)
+    if(d.aboard(p,pad)||d.aboard(p,gate.ground)||u>49&&u<71&&Math.abs(v)<half&&p.y<15)
       return gate.open?['Canyon Passage · Return to Basin Plaza',{x:O+nx*39,z:hubZ+nz*39}]:
         ['Canyon Passage · Spin the red switch to open the gate',sw];
     if(!gate.open&&u>35&&u<49&&Math.abs(v)<8&&p.y<15)

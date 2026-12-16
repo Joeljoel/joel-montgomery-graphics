@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.170.0-dev';
+const buildVersion='0.176.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -69,6 +69,7 @@ platforms.push(launchDeck,{x:0,z:-153.75,w:8,d:5.5,h:3.35},...cracked.tiles,aren
 const player = {};
 const practicePark=globalThis.createSlidePark?.(),lands=globalThis.createLands?.();
 const greybox=globalThis.createGreybox?.();
+if(greybox&&typeof spareFleet==='function')greybox.spares=spareFleet(greybox);
 const selector=document.querySelector('#practice');
 let demo=practicePark;
 if(lands)platforms.push(...lands.platforms);
@@ -165,7 +166,10 @@ function collect(dt){
     }
     const title=demo.greybox?'Splash Heights (Greybox)':(demo.land?(demo.across?'Canyon Passage':'Splash Heights Demo'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
     if(score.textContent!==title)score.textContent=title;
-    const [task,target]=demo.opening?.playing?['Space · Skip',null]:demo.objective(player);
+    const fleet=demo.spares;
+    const ringHelp=fleet&&(flight==='ordinary'||flight==='float')&&!airborne&&!scout&&!demo.opening?.playing&&(
+      fleet.rider?'Space or Ctrl · Leave raft':fleet.nearest(player,waterClock)?'E · Board raft':null);
+    const [task,target]=ringHelp?[ringHelp,null]:demo.opening?.playing?['Space · Skip',null]:demo.objective(player);
     if(demo.land){
       const titleCard=document.querySelector('#land-title');
       const splashCard=document.querySelector('#splash-title');
@@ -655,6 +659,10 @@ function crouching(){
 }
 function startDive(){
   if(demo?.carrying)return;
+  if(demo?.spares?.rider){
+    demo.spares.leave(player,flight==='float');
+    if(flight!=='float'&&!airborne)return;
+  }
   if(demo?.palm?.raft?.mounted){
     const wet=flight==='float'||skim>0;
     demo.palm.leaveRaft(player,wet);
@@ -751,6 +759,7 @@ function scoutStep(dt){
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
 function reset(area=false){
+  greybox?.spares?.reset();
   fitAmount=0;
   setScout(false);
   tumble=overheated=false;rotorTime=0;
@@ -868,6 +877,7 @@ function press(key){
   if((demo?.wing?.ride||demo?.ride||demo?.launch)&&!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(key))return;
   if(demo?.active&&key==='KeyE'){
     if(!airborne&&!attack&&!slide&&!hero&&!dazed){
+      if((flight==='ordinary'||flight==='float')&&demo.spares?.board(player,waterClock,flight==='float'))return;
       if(demo.shop?.near(player)&&!demo.carrying&&!demo.transfer&&flight==='ordinary')openWardrobe();
       else demo.interact(player);
     }
@@ -1688,6 +1698,7 @@ function step(dt){
   p.vz+=(inputZ*speed-p.vz)*accel;
   if((x||z)&&response>0)p.face=Math.atan2(p.vx,p.vz);
   if(jumpBuffer>0&&grace>0){
+    demo?.spares?.leave(p,flight==='float');
     demo?.palm?.leaveRaft?.(p,flight==='float'||skim>0);
     if(flight==='float'||skim>0)splash(.78);
     if(crouching())mega=true;
@@ -1794,6 +1805,7 @@ function step(dt){
   else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ);
   if(p.y< -5&&flight!=='submerged'){reset(demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
 
+  demo?.spares?.tick(p,dt,flight==='float');
   if(demo?.greybox)demo.palm.updateRaft(p,dt,flight==='float'||skim>0);
   if(demo?.land)demo.parkSave.tick(p,dt);
   if(airborne)slide=0;
@@ -1937,8 +1949,10 @@ function approachingWall(){
   return null;
 }
 function render(elapsed){
-  const raft=demo?.palm?.raft?.mounted?demo.palm.raft:null;
-  if(raft)raft.lift=raft.seat*(.22+(demo.sliding?0:Math.max(0,demo.runout.surface-player.y-.08)));
+  const spare=demo?.spares?.rider;
+  const raft=spare||(demo?.palm?.raft?.mounted?demo.palm.raft:null);
+  if(spare)raft.lift=raft.seat*(demo.spares.position(raft,waterClock).y-player.y+.30);
+  else if(raft)raft.lift=raft.seat*(.22+(demo.sliding?0:Math.max(0,demo.runout.surface-player.y-.08)));
   view.draw({outfit,fitAmount,raft,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,

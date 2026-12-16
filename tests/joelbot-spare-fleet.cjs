@@ -1,0 +1,49 @@
+// Real greybox input with positioned starts at the five unoccupied hulls.
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const canvas={clientWidth:1000,clientHeight:700,getContext:()=>({setTransform(){},createLinearGradient:()=>({addColorStop(){}})})};
+const saves=new Map();
+const localStorage={getItem:k=>saves.get(k),setItem:(k,v)=>saves.set(k,v)};
+const sandbox={saves,localStorage,assert,console,document:{body:{classList:{toggle(){},remove(){},contains:()=>false}},createElement:()=>canvas,querySelector:s=>s==='canvas'?canvas:{style:{},setAttribute(){}},querySelectorAll:()=>[],addEventListener(){}},URLSearchParams,location:{search:'?map=greybox',port:'8787',hostname:'127.0.0.1'},devicePixelRatio:1,addEventListener(){},requestAnimationFrame(){},onkeydown:null,onkeyup:null,onblur:null,navigator:{}};
+const controls=new Map(),fallback=sandbox.document.querySelector;
+sandbox.document.querySelector=q=>{if(!controls.has(q))controls.set(q,Object.assign(fallback(q),{blur(){},showModal(){},close(){},hidden:true}));return controls.get(q)};
+vm.runInNewContext(['progress','slide-park','arrival','lands','greybox','wave-spares','lazy-spares','spare-fleet','game'].map(f=>fs.readFileSync('joelbot/'+f+'.js','utf8')).join('\n')+`
+const g=greybox,F=g.spares,O=g.origin,p=player;
+function ticks(n){while(n-->0)step(1/120)}
+function tap(k){press(k);release(k)}
+function load(){saves.set('joelbot.greybox-v2.splash.v1',JSON.stringify({stop:'hub',pumps:2,cable:true,gondola:true,repairs:{mask:63,cleared:true,online:true}}));g.parkSave.load();reset('greybox')}
+function at(x,y,z){keys.clear();flight='ordinary';Object.assign(p,{x:O+x,y,z,vx:0,vy:0,vz:0});angle=targetAngle=0;airborne=false;ticks(6)}
+assert.equal(F.boats.length,5);
+assert(F.boats.every(b=>!b.zone.active()));
+for(let i=0;i<5;i++){
+  load();
+  const b=F.boats[i],q=F.position(b,waterClock),w=i<2?g.wave:g.canopy.river;
+  const npc=i<2?g.pools.wave.waves.ringAt(0,waterClock):g.canopy.ringAt(0,waterClock);
+  assert(!F.nearest({x:O+npc.x,y:w.surface,z:npc.z},waterClock));
+  at(q.x,w.surface-.55,q.z);ticks(8);
+  assert.equal(flight,'float');assert(!F.rider);
+  tap('KeyE');assert.equal(F.rider,b);const x=p.x;
+  press('KeyD');ticks(45);release('KeyD');assert(p.x>x+.25);
+  tap('ControlLeft');ticks(3);assert(b.parked&&!F.rider&&flight==='submerged');
+  const parked=[b.x,b.z];
+  F.tick(p,200,false);assert.deepEqual([b.x,b.z],parked);assert(b.parked);
+  at(b.x,w.surface-.55,b.z);ticks(10);tap('KeyE');assert.equal(F.rider,b);
+  tap('Space');ticks(5);assert(!F.rider&&b.parked);
+  at(0,8,20);assert(!b.parked&&!F.rider);
+  const back=F.position(b,waterClock);
+  at(back.x,w.surface-.55,back.z);ticks(10);tap('KeyE');assert.equal(F.rider,b);
+  reset('greybox');assert(!F.rider&&F.boats.every(a=>!a.parked&&!a.mounted));
+}
+// Follow the beach slope and the outer river bank without jumping.
+for(const i of [0,2]){
+  load();waterClock=i?10:0; // River exit past the bridge, clear of the abutment.
+  const b=F.boats[i],q=F.position(b,waterClock),w=i?g.canopy.river:g.wave;
+  at(q.x,w.surface-.55,q.z);ticks(8);tap('KeyE');
+  const h=g.canopy.ringAt(.5,waterClock).h;
+  const [dx,dz]=i?[Math.cos(h),-Math.sin(h)]:g.pools.wave.waveDir;
+  angle=targetAngle=Math.atan2(-dx,-dz);press('KeyW');ticks(i?270:365);release('KeyW');ticks(40);
+  assert(flight==='ordinary'&&p.y>w.surface&&F.rider===b);
+  tap('ControlLeft');ticks(3);assert(b.parked&&!F.rider&&!b.afloat);
+  tap('KeyE');assert(F.rider===b);
+}
+console.log('Five spares: gating, NPC exclusion, steering, dive, reboard, jump, area exit, return and reset passed');
+`,sandbox);

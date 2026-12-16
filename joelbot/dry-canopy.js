@@ -1,3 +1,4 @@
+import {bedMarks} from './bed-marks.js?v=0.173.0-dev';
 // Pre-refill finishes only. The river bed and the spillway share the playable
 // contours. Switching the colour buffer does not displace any vertices.
 import * as T from './vendor/three.module.min.js';
@@ -6,6 +7,7 @@ import {box,group,bake,part} from './models.js?v=0.10.0';
 export function dryCanopy(live,cn,fall,poolY){
   const {groundAt,channelAt,levels}=cn.geom;
   const details=group(live);
+  bedMarks(details,cn);
   const hollows=[...cn.puddles,{x:73,z:-13,r:2.05},{x:84,z:-7,r:1.45},
     {x:204,z:-70,r:2.45},{x:213,z:-54,r:1.95}];
   // Uneven wet margins and a narrow sky reflection around the far lip.

@@ -1,7 +1,18 @@
+import {canopyRim} from './canopy-rim.js?v=0.176.0-dev';
+import {canyonFloor} from './canyon-ridge.js?v=0.175.0-dev';
+import {rimPlant} from './rim-plant.js?v=0.174.0-dev';
+import {lagoonTrim} from './lagoon-trim.js?v=0.174.0-dev';
+import {bayDetail} from './bay-detail.js?v=0.173.0-dev';
+import {terraceBloom} from './terrace-bloom.js?v=0.173.0-dev';
+import {palmHorizon} from './palm-horizon.js?v=0.173.0-dev';
+import {beachStone} from './beach-stone.js?v=0.172.0-dev';
+import {trailStone} from './trail-stone.js?v=0.172.0-dev';
+import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
 import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.170.0-dev';
-import {palmStationView,returnBelt} from './palm-feed.js?v=0.163.0-dev';
+import {hubCliffs} from './hub-cliffs.js?v=0.171.0-dev';
+import {palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.163.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=0.148.0-dev';
+import {dryCanopy} from './dry-canopy.js?v=0.173.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.149.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
@@ -815,7 +826,7 @@ export function greyboxView(scene,d,player,waterSurface){
     // 'terrace' platforms (upper dock, slide-top deck, overlook) use this generic loop again.
     // The tube already has a swept mesh. Its broad-phase rectangle is never scenery.
     if(b.orangeShell||b===d.canopy?.terrace)continue;
-    if(b.kind==='canyon'||b.kind==='riverStone'||b.hydro)continue;  // v0.97 Sun Wheel intake pieces: drawn with the installation
+    if(b===d.orange.pad||b.kind==='canyon'||b.kind==='riverStone'||b.hydro)continue;  // v0.97 Sun Wheel intake pieces: drawn with the installation
     if(b===d.bank&&d.canopy?.hydro){  // v0.97: the bank keeps its collision; its drawn block leaves the turbine pit open
       const P=d.canopy.hydro.pit,x0=b.x-O-b.w/2,x1=b.x-O+b.w/2,z0=b.z-b.d/2,z1=b.z+b.d/2,y0=b.h-b.thickness,c=palette[b.kind]??white;
       const slab=(ax,bx,az,bz,top)=>box(g,c,(ax+bx)/2,(y0+top)/2,(az+bz)/2,bx-ax,top-y0,bz-az);
@@ -866,6 +877,7 @@ export function greyboxView(scene,d,player,waterSurface){
     rod(g,0x8a6a3e,x,y+2,z,.25,4);ball(g,0x4f9d49,x,y+4.4,z,1.6,.8,1.6);
   }
   palmRidge(g);
+  palmHorizon(g,d);
   serviceBanks(g,H,O);
   // Powered lift: a mast and rails on the terrace face, rising from the far bank.
   const L=H.lift,lx=L.x-O;
@@ -1411,6 +1423,7 @@ export function greyboxView(scene,d,player,waterSurface){
   }
   bake(screen).castShadow=false;
   for(const site of CN.market||[])marketFront(g,site);
+  terraceBloom(g,d);
   // Bridge decks and rails, drawn along each strip's own slope.
   function stripView(b,deckColor,railColor){
     const [ax,az]=b.a,[bx,bz]=b.b,len=b.L,yaw=Math.atan2(bx-ax,bz-az),tilt=Math.atan2(b.h0-b.h1,len);
@@ -1526,7 +1539,7 @@ export function greyboxView(scene,d,player,waterSurface){
   // Rims: rock below the bank, clipped planting above (the old flat green slabs are skipped in the box loop).
   // Edges: tall planted rims on the back edges; low railed hedges facing the hub and Works (follow the ground).
   for(const r of CN.rim){const [a,b]=[r.a,r.b],len=Math.hypot(b[0]-a[0],b[1]-a[1]),yaw=Math.atan2(b[0]-a[0],b[1]-a[1]),mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,base=gAt(mx,mz);
-    box(dec,0x8f8a6e,mx,base-.6,mz,.7,1.6,len+.4).rotation.y=yaw;box(dec,mx>128&&mx<196&&mz< -102?0x897862:0x4f8f45,mx,(base+r.h)/2+.2,mz,1,r.h-base-.4,len+.8,.25).rotation.y=yaw}
+    box(dec,0x8f8a6e,mx,base-.6,mz,.7,1.6,len+.4).rotation.y=yaw;box(dec,Math.max(a[0],b[0])<=108?0x856850:mx>128&&mx<196&&mz< -102?0x897862:0x4f8f45,mx,(base+r.h)/2+.2,mz,1,r.h-base-.4,len+.8,.25).rotation.y=yaw}
   for(const r of CN.edgeRails){const [a,b]=[r.a,r.b],len=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(len/2)),pts=[];
     for(let i=0;i<=n;i++){const x=a[0]+(b[0]-a[0])*i/n,z=a[1]+(b[1]-a[1])*i/n,y=gAt(x,z);rod(dec,0xd7a25a,x,y+.65,z,.06,1.3);pts.push([x,y+1.3,z]);
       if(i<n){const x1=a[0]+(b[0]-a[0])*(i+1)/n,z1=a[1]+(b[1]-a[1])*(i+1)/n;box(dec,0x4b8a42,(x+x1)/2,y+.4,(z+z1)/2,.9,.8,Math.hypot(x1-x,z1-z),.3).rotation.y=Math.atan2(x1-x,z1-z)}}
@@ -1898,7 +1911,10 @@ export function greyboxView(scene,d,player,waterSurface){
       [149,-91,5.5,4.5,5.5,3],[155,-93,5.3,4,4.1,3],[160,-96,3.7,3.6,3.4,3],
       [162,-92,3,3.4,2.1,2],[158,-88,4,3.3,1.7,2],[155,-84,2.7,2.4,1,1]
     ];
-    canopyGarden(g,d,O,bluffs);
+    canopyGarden(g,d,O,bluffs);canopyDepth(g,d);
+    trailStone(g,d);
+    canopyRim(g,d);
+    lagoonTrim(g,d);
     const rockTones=[0xbd8057,0xda9865,0xb97c5d,0xe6ab70,0xc6885e];
     for(const stacks of [bluffs,banks])stacks.forEach(([x,z,w,d,h,n],i)=>{
       const skyline=stacks===bluffs,seed=x*.73+z;
@@ -2280,6 +2296,11 @@ export function greyboxView(scene,d,player,waterSurface){
   // Log jam in the dry bed (beat 2); washed out by the flood.
   const debrisLogs=CN.debris.map(b=>{const m=part(live,new T.CylinderGeometry(.55,.6,Math.max(b.w,b.d)+.4,10),0x7b5434,b.x-O,b.h-.55,b.z);m.rotation.z=b.w>b.d?Math.PI/2:0;m.rotation.x=b.w>b.d?0:Math.PI/2;return m});
   // A few rubber rings drift round the full river with the current.
+  const spareHulls=d.spares?.boats.map(b=>{
+    const hull=palmRaft(live);
+    hull.name=(b.zone===d.spares.boats[0].zone?'Wave':'River')+' spare '+b.i;
+    return hull;
+  });
   const ringCols=[0xff7aa8,0xffd84a,0x2fd49c,0xf16d45,0x3fa9f5,0xffd84a,0xff7aa8,0x2fd49c,0x3fa9f5,0xf16d45].slice(0,CN.ringCount),rvRings=ringCols.map((c,i)=>{const r=ring(live,c,0,0,0,.75,.28);r.rotation.x=Math.PI/2;return r});  // v0.99: riders sit in them (crowd)
   // Locked exit door on the brown wall's east face and the dark doorway on its gap face. FUTURE EXIT: no route yet.
   const exitDoor=part(live,new T.BoxGeometry(.5,4.6,3),new T.MeshPhongMaterial({color:0xb5482a}),38.75,23.8,-44);
@@ -2388,6 +2409,7 @@ export function greyboxView(scene,d,player,waterSurface){
     front.material.side=T.FrontSide;
     const back=front.clone();back.position.z=z-.34;back.rotation.y=Math.PI;g.add(back);
   }
+  if(d.canyon.fan)canyonFloor(live,d);
   const gateView=d.canyon&&canyonGateView(live,d);
   const tram=canyonTram(live),spillTick=ridgeSpill(live);
   // Berm: grassy ring with the arrival, Palm River and Filter Works openings.
@@ -2442,6 +2464,9 @@ export function greyboxView(scene,d,player,waterSurface){
   // silhouette; the tiers start above Joelbot's head, and the paving and planting are flush.
   let waveView=null,waterfallView=null;
   hubGarden(g,d,O);
+  hubCliffs(g,d);
+  rimPlant(g,d);
+  beachStone(g,d);
   const f0=d.fountain,FX=f0.x-O,FY=f0.h,FZ=f0.z,FR=f0.radius,sand=0xf3dca6,tile=0x008986,spray=0xbff3ff;
   const flat=(parent,geo,c,y)=>{const m=part(parent,geo,c,0,y,0);m.rotation.x=-Math.PI/2;return m};
   const fountainView={ripples:[],jets:[]};
@@ -2776,6 +2801,7 @@ export function greyboxView(scene,d,player,waterSurface){
       xyz.needsUpdate=rgb.needsUpdate=true;skin.computeVertexNormals();
     }
     const rings=new T.InstancedMesh(new T.TorusGeometry(W.ringR-.16,.16,8,22),new T.MeshPhongMaterial({shininess:70}),W.rings.length);
+    if(spareHulls)rings.count=4; // the last two are now independent rideable hulls
     W.rings.forEach((r,i)=>rings.setColorAt(i,new T.Color(r.color)));
     // Culled as a whole against a sphere round the basin; exposed on the wave model for cost checks.
     for(const m of [surface,rings]){m.castShadow=false;m.boundingSphere=new T.Sphere(new T.Vector3(o.cx,8,o.cz),Math.hypot(o.w,o.d)/2+1);live.add(m)} // live: the static group g is baked later
@@ -3441,6 +3467,14 @@ export function greyboxView(scene,d,player,waterSurface){
      flowTex.offset.set(-t*.012,t*.02);spillTex.offset.y=-t*.9;gushTex.offset.y=-t*1.6;
      spillWater.visible=full;gush.visible=CN.open&&CV.jam>=.5;foam.visible=gush.visible;foam.scale.set(3.4+.4*Math.sin(t*6),.5,2.6+.3*Math.sin(t*5));foam.position.y=CN.river.surface+.05;
      debrisLogs.forEach((m,i)=>m.visible=!CN.debris[i].broken);
+     spareHulls?.forEach((m,i)=>{
+       const b=d.spares.boats[i];
+       m.visible=b.zone.active();
+       if(!m.visible)return;
+       const q=d.spares.position(b,t);
+       m.position.set(q.x,q.y,q.z);
+       m.rotation.y=q.face;
+     });
      rvRings.forEach((r,i)=>{r.visible=CN.fill>.98;if(!r.visible)return;const q=CN.ringAt(i,t);r.position.set(q.x,q.y+.08,q.z)})}
     {const j=CV.jam,t=s?.time||0;rvJam.visible=j<1;
      rvLogs.forEach((lg,i)=>{const u=lg.userData,sg=i%2?1:-1;lg.position.set(u.x+sg*j*9,u.y+j*7-j*j*12+4*j*(i%3),j*(4+i%3*2));lg.rotation.z=u.r+j*sg*5;lg.rotation.x=j*3});
@@ -3557,6 +3591,7 @@ function southCompressors(g,live,w){
   const ink=0x193754,steel=0xa4b8c8,teal=0x2499af,brass=0xffbc20,white=0xe4f7f4;
   const bays=[86,98,110],axis=new T.Object3D();
   hallFinishes(g,bays);
+  bayDetail(g);
   function moving(build){
     const parts=new T.Group();
     build(parts);
@@ -4237,7 +4272,7 @@ function canyonGateView(live,d){
     m.scale.set(w,h,l);m.rotation.y=turn;
   }
   // Grounded ramp under the gates, flush with the whole diagonal seam.
-  for(const [a,b] of [[45,53],[53,61],[61,71]]){
+  for(const [a,b] of [[45,53],[53,61]]){
     const h=C.height(a),k=C.height(b),rise=k-h;
     const path=box(fixed,0xe1ad6a,0,(h+k)/2-.51,(a+b)/2,12,1,Math.hypot(b-a,rise)+.03);
     path.rotation.x=-Math.atan2(rise,b-a);
@@ -4264,21 +4299,6 @@ function canyonGateView(live,d){
       }
     }
   }
-  const padWall=group(live);
-  for(const b of C.rails){
-    const x=b.x-d.origin;
-    box(padWall,b.h>15?rock[0]:oak,x,b.h/2,b.z,b.w,b.h,b.d);
-    if(b.h>15){
-      for(let i=0;i<6;i++){
-        const f=(i+.5)/6-.5;
-        stone(padWall,x+b.w*f,20,b.z+b.d*f,b.w>3?3.1:1.38,2.4+Math.sin(i*3.8),b.d>3?3.1:1.38,rock[1+i%3],.05);
-      }
-    }else{
-      box(padWall,pine,x,b.h,b.z,b.w+.1,.26,b.d+.1);
-      for(let i=-3;i<=3;i++)box(padWall,bark,x+(b.w>2?4*i:0),10.85,b.z+(b.d>2?4*i:0),1.1,2.9,1.1);
-    }
-  }
-  bake(padWall);
   const leaves=[];
   for(const side of [-1,1]){
     const leaf=group(root,side*half,base,hinge);

@@ -1,7 +1,4 @@
-// v0.106 Summit Slide (orange): test start, walk-in, steerable leg A (double helix, tunnel under Battery Pond, under then
-// over the teal slide, jet climbs, high hub traverse), the free-sliding bowl (slow and fast entries), the outlet throat,
-// leg B (round Canopy Court, jet climb, plunge) and the lip launch onto the Canyon pad; retry; the summit flights.
-// No progress flags change.
+// Canyon gateway, extended landing and adjacent park boundaries.
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const canvas={clientWidth:1000,clientHeight:700,getContext:()=>({setTransform(){},createLinearGradient:()=>({addColorStop(){}})})};
 const saves=new Map();
@@ -38,5 +35,15 @@ stand(40);assert.equal(walk([line(54),line(66),line(80)]),0);
 g.clear();assert(!C.open);
 startTest('orange');at(-62.2,9.5,64);spin();assert(C.open);
 startTest('orange');assert(C.open);save.resumeSave();assert(!C.open);
+// Walk beyond the old landing on three sides, then sprint into each boundary.
+save.load('hub');reset('greybox');at(-58,9.5,63);
+assert.equal(walk([[-77,60],[-88,57],[-70,74],[-55,83],[-58,63]]),0);
+for(const [x,z,dx,dz] of [[-80,55,0,-1],[-90,58,-1,0],[-56,80,0,1],[-53,74,1,0],[164,-17,0,1],[220,-48,1,0]]){
+  at(x,x<0?9.5:21.4,z);head(dx,dz);press('KeyW');press('ShiftLeft');ticks(290);keys.clear();
+  const dist=(p.x-O-x)*dx+(p.z-z)*dz;
+  assert(dist>5&&dist<21,'unexpected boundary at '+[p.x-O,p.z]);
+  if(x<0)assert.equal(p.y,9.5);
+  else assert(p.y>18 && p.z<-8 && p.x-O<229);
+}
 console.log('Canyon gate passed: closed approaches, switch, both ramp directions, reload, clear, retry isolation');
 `,sandbox);
