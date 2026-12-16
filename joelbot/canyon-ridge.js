@@ -35,11 +35,25 @@ export function canyonRidge(parent,d){
       lump(rock,[0xb9663c,0xc8844d,0xa85635][n%3],.86,top*seam*.5,.7*w,top*seam*.74+.6,1.53);
       lump(rock,0xe2ac73,1,top*seam,.61*w,.31+.04*top,1.48);
       lump(rock,[0xd2925c,0xcc7845,0xe4a166][n%3],.55,top*(1+seam)*.5,.67*w,top*(1-seam)*.57,1.26);
-      if(wet){
-      lump(rock,[0x82785b,0x78694f,0x74745a][n%3],-.85,top*.4,.7*w,top*.65,1.64);
-      lump(rock,0x587337,-.87,top*.86,.64*w,top*.15,1.27);
-      lump(leaf,[0x549636,0x328449,0x7db636][n%3],-1.41,top*.87,.55*w,Math.min(2,top*.22),1.14);
-      lump(leaf,0x388548,-1.77,top*seam,.36*w,1.05,.81);
+      // Bed broken sandstone into the fan's floor, inside the existing toe.
+      if(!wet || (i>=7 && i<=11)){
+        const rise=.74+.46*Math.cos(n*2.3);
+        lump(rock,n%2?0xb46840:0xc17b4a,1.48,9.52,.61*w,rise+.46,.96);
+        lump(rock,0xe1a566,1.61,9.56+rise,.48*w,.23,.75);
+        if(n%3!==0)lump(rock,0xd28b51,1.92,9.55,.28*w,.45,.58);
+      }
+        if(wet){
+        lump(rock,[0x82785b,0x78694f,0x74745a][n%3],-.85,top*.4,.7*w,top*.65,1.64);
+        lump(rock,0x587337,-.87,top*.86,.64*w,top*.15,1.27);
+        lump(leaf,[0x549636,0x328449,0x7db636][n%3],-1.41,top*.87,.55*w,Math.min(2,top*.22),1.14);
+        lump(leaf,0x388548,-1.77,top*seam,.36*w,1.05,.81);
+        // Join the speckled moss below the guest-side slide span.
+        if(i>=6 && i<=10){
+          const y=12.2+1.12*Math.sin(n*1.7);
+          lump(rock,0x526b3c,-1.87,y,.66*w,1.24,.72);
+          lump(leaf,n%2?0x448e43:0x629e36,-2.13,y+.63,.54*w,1.17,.72);
+          lump(leaf,0x307840,-2.32,y-.56,.25*w,1.73,.48);
+        }
       }
       if(n%4===1)lump(leaf,0x93933f,1.89,top*seam+.26,.94,.61,.66);
     }

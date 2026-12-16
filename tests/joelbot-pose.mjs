@@ -54,9 +54,17 @@ sandbox.checkSteps=()=>{
  }
  sprintFrames=null;
 };
+const strokes=[];
 sandbox.start=({player,enemies,smooth})=>({resize(){},draw(s){
  const frame=pose(player,s,smooth); if(frame.foot)steps.push(frame.foot); if(frame.foot)assert(!s.airborne&&!s.grinding&&!s.slide);enemy(enemies[0],s.time);scene.updateMatrixWorld(true);
  scene.traverse(m=>assert(m.matrixWorld.elements.every(Number.isFinite),m.name+' '+s.flight));
+ if(s.flight==='float'){
+   const angle=(side,joint,axis)=>scene.getObjectByName(side+joint).rotation[axis];
+   strokes.push({speed:Math.hypot(player.vx,player.vz),lean:pitch('Chassis'),
+     arms:angle('Left','Arm','z')+angle('Right','Arm','z'),
+     feet:angle('Left','Leg','x')-angle('Right','Leg','x'),
+     scull:angle('Left','Arm','z')});
+ }
  if(sandbox.leanTrace)sandbox.leanTrace.push({body:pitch('Chassis'),head:pitch('Helmet')});
  if(sprintFrames){
    const leftY=boot('LeftBoot')-player.y;
@@ -89,5 +97,15 @@ for(let i=0;i<3;i++){press('Space');tick(42);release('Space');if(i==2)tap('Contr
 tap('Space');tick(26);tap('Space');tick(18);tap('ShiftLeft');tick(8);tap('Space');tick(31);tap('ControlLeft');tick(154);
 reset('board');press('KeyW');tick(50);tap('ControlLeft');tick(420);release('KeyW');
 reset('walls');press('KeyA');press('Space');tick(60);release('Space');release('KeyA');tap('Space');tick(90);reset();tick(500);
+reset(true);player.x=-3.6;angle=targetAngle=-Math.PI/2;player.z=cz=-29;player.y=floatY;flight='float';
+tick(200);press('KeyW');tick(180);release('KeyW');
 `,sandbox);
+const tread=strokes.filter(f=>f.speed<.1),crawl=strokes.filter(f=>f.speed>3.8);
+assert(tread.length>65&&crawl.length>45,'idle and travelling swimming frames');
+assert(Math.max(...tread.map(f=>f.scull))-Math.min(...tread.map(f=>f.scull))>.65,'sculling while treading');
+for(const key of ['arms','feet']){
+ const values=crawl.map(f=>f[key]);
+ assert(Math.min(...values)<-.5&&Math.max(...values)>.5,key+' alternate during crawl');
+}
+assert(crawl.at(-1).lean>.8&&tread.at(-1).lean<.3,'swim leans forward');
 console.log({range:Math.max(...heights)-Math.min(...heights),count,low,high});

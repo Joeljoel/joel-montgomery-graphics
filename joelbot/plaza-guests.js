@@ -6,7 +6,7 @@ import {NEAR} from './crowd.js?v=1.04.0-dev';
 // Simplified Joelbot proportions. Bake by joint rather than animating a
 // second player rig. Nothing here registers as a platform, actor or pickup.
 // v0.77: exported for the returning staff (staff-crew.js); dress(parts) adds a costume before baking.
-export function guest(parent,accent,seated,dress,articulate=false){
+export function guest(parent,accent,seated,dress,articulate=false,{freeLegs=false}={}){
   const root=group(parent),body=group(root),head=group(body,0,seated ? .64 : .96,0);
   const shell=0xfff2d1,boot=0x172a49;
   function mould(g,c,x,y,z,w,h,d,r){
@@ -28,11 +28,20 @@ export function guest(parent,accent,seated,dress,articulate=false){
     arm.rotation.z=side*.32;
     mould(shoulder,shell,side*(articulate?.044:.294),articulate?-.255:seated?.085:.365,seated?-.04:.075,.15,.16,.17,.07);
     if(articulate){bake(shoulder);arms.push(shoulder)}
-    const leg=seated?body:group(root,side*.107,.37,0);
-    const x=seated?side*.116:0;
-    mould(leg,shell,x,seated ? .12 : -.14,seated ? .21 : 0,.14,.27,.145,.06).rotation.x=seated?Math.PI/2:0;
-    mould(leg,boot,x,seated ? .12 : -.305,seated ? .38 : .04,.18,.13,.25,.056).rotation.x=seated ? -1.28 : 0;
-    if(!seated){bake(leg);legs.push(leg)}
+    // The opening rider can unfold the same seated geometry at takeoff.
+    // Other seated guests keep their legs batched into the body.
+    if(seated){
+      const hip=freeLegs?group(body,side*.116,.12,.075):body;
+      const x=freeLegs?0:side*.116,y=freeLegs?0:.12,z=freeLegs?0:.075;
+      mould(hip,shell,x,y,z+.135,.14,.27,.145,.06).rotation.x=Math.PI/2;
+      mould(hip,boot,x,y,z+.305,.18,.13,.25,.056).rotation.x=-1.28;
+      if(freeLegs){bake(hip);legs.push(hip)}
+    }else{
+      const leg=group(root,side*.107,.37,0);
+      mould(leg,shell,0,-.14,0,.14,.27,.145,.06);
+      mould(leg,boot,0,-.305,.04,.18,.13,.25,.056);
+      bake(leg);legs.push(leg);
+    }
   }
   const shadow=part(root,new T.CircleGeometry(.33,14),0xc8a96e,0,.012,.03);
   shadow.rotation.x=-Math.PI/2;shadow.scale.y=.7;

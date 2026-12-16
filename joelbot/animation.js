@@ -7,7 +7,7 @@ const pulse=(t,start,end)=>t<=start||t>=end?0:Math.sin(Math.PI*(t-start)/(end-st
 export function animateRobot(rig){
   const {root,pivot,body,head,eyes,limbs,lamp,chassis}=rig;
   const weights={};
-  let yaw,previous,phase=0,idle=0,lead=1,launchAge=1,spin=0;
+  let yaw,previous,swimPhase=0,phase=0,idle=0,lead=1,launchAge=1,spin=0;
   let offsetX=0,offsetZ=0,previousSpeed=0,braking=0;
   return (p,s,smooth)=>{
     const time=s.time,dt=Math.min(.08,Math.max(0,time-(previous?.time??time)));
@@ -19,7 +19,7 @@ export function animateRobot(rig){
     const dive=s.flight==='dive',hurt=s.flight==='hurt';
     const air=s.airborne&&!contact&&!dive;
     if(fresh){
-      yaw=p.face;offsetX=offsetZ=phase=idle=braking=spin=0;
+      yaw=p.face;offsetX=offsetZ=swimPhase=phase=idle=braking=spin=0;
       launchAge=1;previousSpeed=speed;lead=1;
     }
     // Frame-rate independent blends allow a new action to interrupt any pose.
@@ -142,7 +142,15 @@ export function animateRobot(rig){
     const step=Math.cos(phase+.21)*strideWeight,pass=Math.sin(phase)*strideWeight;
     const bounce=(.026+.046*sprint)*flightArc;
     const bob=-.019*absorb+.003*drive;
-    const stroke=Math.sin(time*8.6)*water;
+    // A continuous cycle carries the idle scull into a travelling crawl.
+    // Let the existing skim, jet, attack and seated poses take priority.
+    const paddling=floating&&!s.skim&&!s.attack&&!s.waterJet;
+    const paddle=blend('paddle',paddling?1:0,18);
+    const effort=smooth(Math.min(1,Math.max(0,(speed-.35)/3.55)));
+    const crawl=blend('crawl',paddling?effort:0,9)*paddle;
+    const tread=paddle-crawl;
+    if(paddle>.001)swimPhase=(swimPhase+dt*tau*(.65+.42*effort))%tau;
+    const stroke=Math.sin(time*8.6)*water*(1-paddle);
     // Keep the shell rigid through the stride. Let the knees and ankles
     // absorb contact, reserving large shape changes for attacks and impact.
     const stretch=1-.235*compression-.105*diveCurl+.115*pound*(1-load)
@@ -199,6 +207,12 @@ export function animateRobot(rig){
       .183*step+.31*lead*bound+.35*look,-.019*pass-.2*bank+.021*breath+.073*wall);
     head.rotation.set(-.32*squat-1.16*burst-.185*run-.13*sprint+.52*lean-.026*absorb+.018*drive-.18*reach+.16*fall+.24*compression+.065*breath+.3*curl,
       -.164*step+.24*wind+.45*look+.33*bank-.62*surf,-body.rotation.z*.49+.011*Math.sin(phase-.6)*run-.12*look);
+    const rollStroke=Math.sin(swimPhase);
+    pivot.rotation.x+=1.04*crawl+.12*tread;
+    pivot.position.y+=crawl*(.16+.035*Math.cos(2*swimPhase));
+    body.rotation.y-=.26*rollStroke*crawl;
+    head.rotation.x-=.82*crawl+.09*tread;
+    head.rotation.y-=.18*rollStroke*crawl;
     head.position.y=.739-.015*run+.007*run*Math.cos(2*phase-1.88)-.04*push-.065*diveCurl-.048*load+.022*rebound+.01*breath;
     body.position.y-=.282*sit;
     body.rotation.x=mix(body.rotation.x,-.045,sit);
@@ -239,6 +253,7 @@ export function animateRobot(rig){
     rig.iris.visible=spent>0;
     rig.iris.scale.setScalar(spent===2?.076:.052);
     chassis.material.emissive.set(s.protection>0&&Math.sin(time*22)>0?0xff4b26:0);
+    const strokePose=(base,idle,fast)=>base*(1-paddle)+idle*tread+fast*crawl;
     for(const {side,arm,elbow,leg,knee,ankle} of limbs){
 
       const high=side===lead?1:0;
@@ -327,6 +342,20 @@ export function animateRobot(rig){
       ankle.rotation.x=toe-thigh-2*bend-.69*grade;
       ankle.rotation.x=mix(ankle.rotation.x,.64,sit);
       ankle.rotation.z=-leg.rotation.z-.72*grade;
+      if(paddle>.001){
+        // Opposite hands reach and pull. Bend the recovering elbow clear
+        // of the surface, with two flutter kicks per full arm cycle.
+        const reach=side*Math.cos(swimPhase),pull=side*rollStroke;
+        const recover=Math.max(0,-pull),kick=side*Math.sin(2*swimPhase+.45);
+        arm.scale.y+=.22*crawl;
+        arm.rotation.x=strokePose(arm.rotation.x,-.42+.36*rollStroke,-.86*pull);
+        arm.rotation.y=strokePose(arm.rotation.y,side*.27,side*(.18+.54*recover));
+        arm.rotation.z=strokePose(arm.rotation.z,side*(.98+.42*Math.cos(swimPhase)),side*(1.48+1.06*reach));
+        elbow.rotation.x=strokePose(elbow.rotation.x,-.73-.25*rollStroke,-.12-.64*recover-.44*Math.max(0,pull));
+        leg.rotation.x=strokePose(leg.rotation.x,-.4+.33*reach,-.13+.37*kick);
+        knee.rotation.x=strokePose(knee.rotation.x,.84-.43*pull,.32-.24*side*Math.cos(2*swimPhase));
+        ankle.rotation.x=strokePose(ankle.rotation.x,.35,.83-.18*kick);
+      }
     }
     body.rotation.x+=handling*(place?-.15:.62);
     body.position.y-=handling*(place?.025:.16);

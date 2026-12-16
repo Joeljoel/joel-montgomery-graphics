@@ -5,7 +5,7 @@ import {lagoonTrim} from './lagoon-trim.js?v=0.174.0-dev';
 import {bayDetail} from './bay-detail.js?v=0.173.0-dev';
 import {terraceBloom} from './terrace-bloom.js?v=0.173.0-dev';
 import {palmHorizon} from './palm-horizon.js?v=0.173.0-dev';
-import {beachStone} from './beach-stone.js?v=0.172.0-dev';
+import {beachStone} from './beach-stone.js?v=0.182.0-dev';
 import {trailStone} from './trail-stone.js?v=0.172.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
 import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.170.0-dev';
@@ -18,7 +18,7 @@ import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
-import {guest,plazaGuests} from './plaza-guests.js?v=0.170.0-dev';
+import {guest,plazaGuests} from './plaza-guests.js?v=0.185.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.158.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.170.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -101,6 +101,12 @@ function resortRow(parent,shop,y){
     coral=0xed5433,aqua=0x0fb5b1,leaf=0x77be3f;
   const scoop=new T.SphereGeometry(1,10,7);
   function round(g,c,x,y,z,w,h=w,d=w){part(g,scoop,c,x,y,z).scale.set(w,h,d)}
+  // Keep the counter and each shelving unit independently culled.
+  function packFixture(fixture){
+    const mesh=bake(fixture);
+    mesh.material.shininess=48;
+    mesh.material.specular.setHex(0x474747);
+  }
   for(const [i,{x,z,w,height,angle}] of shop.neighbours.entries()){
     const g=group(parent,x,y,z),a=i?aqua:coral,b=i?0x11758a:0xb44522;
     g.rotation.y=angle;
@@ -149,6 +155,15 @@ function resortRow(parent,shop,y){
       box(g,sun,0,7.64,.56,.22,1.05,.12);
       box(g,sun,0,8.07,.34,1.63,.19,.59);
       for(const s of [-1,1])ring(g,sun,.25*s,8.32,.41,.215,.068).scale.x=1.26;
+      // Striped mini longboards on the back wall beside the gift rack.
+      for(const [x,color,h] of [[2.61,coral,1.36],[3.12,sun,1.17]]){
+        round(g,color,x,1.91,-5.635,.243,h,.065);
+        box(g,vanilla,x,1.91,-5.568,.05,1.68*h,.018);
+        for(const j of [-1,1]){
+          box(g,aqua,x,1.91+j*.43*h,-5.562,.408,.116,.022).rotation.z=.24;
+          box(g,vanilla,x,1.91+j*.43*h+.1,-5.562,.37,.035,.022).rotation.z=.24;
+        }
+      }
       label(g,'PARK GIFTS',0,3.36,-5.66,4.9,1.05,'#12516a');
       for(const side of [-1,1]){
         const rack=group(g,side*4.22,0,-3.02);rack.rotation.y=-side*Math.PI/2;
@@ -169,6 +184,7 @@ function resortRow(parent,shop,y){
             }
           }
         }
+        packFixture(rack);
         ring(g,sun,side*1.36,1.73,-5.57,.66,.17);
       }
     }else{
@@ -194,6 +210,14 @@ function resortRow(parent,shop,y){
         rod(bar,oak,1.82+j*.72,1.99,-.48,.22,.52,.06);
         round(bar,[aqua,0xff8a9c,vanilla][j+1],1.82+j*.72,2.29,-.48,.254);
       }
+      // Repeat the roof emblem at serving size, inside the counter footprint.
+      rod(bar,aqua,0,1.736,-.59,.56,.08);
+      rod(bar,vanilla,0,1.78,-.59,.505,.028);
+      for(const [h,c,r,t] of [[1.86,oak,.38,.14],[1.99,0x633628,.4,.12],[2.09,leaf,.43,.08],[2.16,coral,.373,.072]])
+        rod(bar,c,0,h,-.59,r,t);
+      round(bar,sun,0,2.21,-.59,.398,.208,.398);
+      for(const k of [-1,0,1])round(bar,vanilla,k*.14,2.375-.016*Math.abs(k),-.36,.019,.029);
+      packFixture(bar);
     }
     bake(g).castShadow=false;
   }
@@ -312,7 +336,10 @@ function plazaBluffs(parent,outline,y,rim){
       [0,1,2,true,[rim[14],rim[15]],0,'shore'],
       [0,1,2,true,[rim[15],rim[16]],0,'shore'],
       // Shallow relief against the radial wall above the lift stop.
-      [0,1,4,true,[cap(70.8),cap(50.2)],0,'lift']]){
+      [0,1,4,true,[cap(70.8),cap(50.2)],0,'lift'],
+      // Inside the east ticket wall. Start beyond the sign post and run
+      // back past the spawn camera. Keep this last to preserve earlier seeds.
+      [0,1,5,false,[[7,56.8],[7,82]],0,'ticket']]){
     const lift=profile==='lift',shore=profile==='shore';
     const batch=group(parent,0,lift?20:y,0);
     const point=t=>{
@@ -330,7 +357,8 @@ function plazaBluffs(parent,outline,y,rim){
         if(profile){
           // Keep even the tallest leaves below the catwalk soffit.
           if(shore){h=h*.8+.4;r*=.8;}
-          const relief=lift?.28:(h<1.2?.2:.49);
+          const relief=profile==='ticket' ? (h<3.6 ? .10 : .33)
+            : lift ? .28 : (h<1.2 ? .2 : .49);
           v=(shore?.57:0)+v*relief;
           d*=relief;
           if(lift){h*=.74;r*=.74;}
@@ -397,7 +425,7 @@ function plazaBluffs(parent,outline,y,rim){
           const r=.86+rand()*.81;
           piece(crown,greens[k%4],(k-2)*len*.18,top+.3+rand(),-1.36+rand(),r,r*.78,r);
         }
-        if(i%3===0&&start!==180&&!base){
+        if(i%3===0&&start!==180&&!base&&profile!=='ticket'){
           const h=top+3.35+rand()*1.4;
           piece(new T.CylinderGeometry(.14,.26,1,7),0x98623d,0,(top+h)/2,-1,1,h-top+.35,1);
           for(let k=0;k<10;k++){
@@ -843,7 +871,7 @@ export function greyboxView(scene,d,player,waterSurface){
       continue;
     }
     if(['coolantRail','market','recessWall','terraceWall','hubLift','hubBridge','bridgeRail','canopyFloat','returnGate','canopyIsland','canopyBasinFloor','canopyRim','canopyHedge','canopyRock','canopyRack','canopyGrate','canopyLog','canopyFloor','canopyPlank','canopyStairs','piston','press','intake','pressBase','pipeRun','crank','ram','motor','feedTube','cooler','tank','terminal','serviceGlass','pumpGate','pumpGlass','gondola','float','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing','fence','wireFence','stairGate','staffGate','stairs','guestSteps','rocker',...round].includes(b.kind)||b.topAt)continue;
-    box(g,palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+    box(g,b===d.corridor.north?0x91694e:palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
   }
   // The Palm River slope: flat at 8 by the path, a 4-unit climb, flat at 12 by the deck.
   {
@@ -1303,6 +1331,20 @@ export function greyboxView(scene,d,player,waterSurface){
       if(hole){const h=new T.Path(),[x0,z0,x1,z1]=hole;h.moveTo(x0,-z0);h.lineTo(x1,-z0);h.lineTo(x1,-z1);h.lineTo(x0,-z1);h.closePath();shape.holes.push(h)}
       const m=part(g,new T.ExtrudeGeometry(shape,{depth:y1-y0,bevelEnabled:false,curveSegments:1}),color,0,y0,0);m.rotation.x=-Math.PI/2;return m;
     };
+    // Close the daylight below the fan stairs. Follow the outside of the
+    // circular paving from the cut-back buttress into the wave recess.
+    sectorMesh(48.45,51.7,-46.4,-34.45,1.9,19.16,0x976e54);
+    // Stagger the blocks with the slope of the natural bank, behind the rail.
+    for(let j=0;j<4;j++){
+      const a=(-41.25+j*.64)*deg;
+      for(const side of [-1,1]){
+        const theta=a+side*.046;
+        box(g,[0xb98761,0xd2a478,0xbf905f,0xc49468][(j+(side+1))%4],
+          48.82*Math.cos(theta),9.4+j*2.74,8+48.82*Math.sin(theta),4.47,2.78,1.28,.17).rotation.y=-Math.PI/2-theta;
+      }
+    }
+    // Solid return behind the terrace end wall, above the service corridor.
+    sectorMesh(54,62,8.5,TR.marketStart+.25,19.85,28.15,0xa87957);
     const L=CN.lift,LD=CN.landing;
     // v0.76: the lift shaft crosses the slab's inner (lip) edge and its end, so a square hole was an invalid
     // outline that triangulated solid over the shaft (the lift and rider rose through the slab). Trace one
@@ -2193,6 +2235,10 @@ export function greyboxView(scene,d,player,waterSurface){
       [61,54,27.2,6,6.7,32,0],[57,65,21,5.5,7.8,32,1.08],
       [48,73,13,6.4,6.7,32,0],[38,80,13,7,6.4,34,1.06]
     ];
+    // A buttress returning into the radial market wall. Its foot sits on
+    // the raised Works reveal, away from both the walk and the portal.
+    stratum(54.6,20.15,17.8,2.88,5.1,2.42,0xa97955,.56);
+    stratum(54.6,24.45,17.8,3.04,3.74,2.52,0xce9265,1.47);
     shoulder.forEach(([x,z,y,w,d,top,size],i)=>{
       const mid=Math.max(y+1.5,top-4.4),a=i*2.37;
       stratum(x,y,z,w,mid-y+.6,d,i%2?0x986745:0xa87957,a);
@@ -2424,7 +2470,7 @@ export function greyboxView(scene,d,player,waterSurface){
     for(let i=0;i<mids.length-1;i++){
       const [x0,z0,t0]=mids[i],[x1,z1,t1]=mids[i+1],x=(x0+x1)/2,z=(z0+z1)/2,len=Math.hypot(x1-x0,z1-z0);
       if(len<.01||!d.berm.contains(x+O,z)||B.inWall(x,z))continue;
-      const rock=i>=13&&i<20||i>=28&&i<61||i>=70&&i<81||i>=99&&i<127||i>=146&&i<168||i>=179&&i<184||i>=241&&i<250;
+      const rock=i>=12&&i<20||i>=26&&i<81||i>=99&&i<127||i>=146&&i<168||i>=179&&i<184||i>=241&&i<250;
       // The berm is segmented by polar angle. Clip the ends of the two
       // vertical jamb segments to the real opening rather than rounding
       // to the nearest segment centre and poking into an outside rail.
@@ -2435,8 +2481,20 @@ export function greyboxView(scene,d,player,waterSurface){
         if(far>near)box(g,rock?0x91694e:0x8fb86a,x,P+6,edge+side*(near+far)/2,(t0+t1)/2,12,far-near);
         continue;
       }
-      const seg=box(g,rock?0x91694e:i%4<2?0x8fb86a:0x84ad60,x,P+6,z,(t0+t1)/2,12,len+.2);seg.rotation.y=Math.atan2(x1-x0,z1-z0);
+      // Seat the shaft masonry inside the berm, behind the platform's
+      // swept corner. Preserve the outer radius and close the joints.
+      const inset=i>=60&&i<65 ? .34 : 0;
+      const normalYaw=Math.atan2(x1-x0,z1-z0);
+      const seg=box(g,rock?0x91694e:i%4<2?0x8fb86a:0x84ad60,
+        x+Math.cos(normalYaw)*inset/2,P+6,z-Math.sin(normalYaw)*inset/2,
+        (t0+t1)/2-inset,12,len+.2);
+      seg.rotation.y=normalYaw;
     }
+  }
+  // The two door reveals sit on the corridor side walls, outside z20..30.
+  for(const [x,z] of [[46.26,19.51],[42.8,30.52]]){
+    for(let j=0;j<6;j++)
+      box(g,j%2?0xc18c65:0xd5a47a,x,9+j*1.97,z,1.05,2,.95,.09);
   }
   plazaBluffs(g,outline,P,d.recess.rim);
   shopGarden(g,d.shop,P);
@@ -2815,6 +2873,27 @@ export function greyboxView(scene,d,player,waterSurface){
       rings.instanceMatrix.needsUpdate=true;
       fallTick?.(t,cut?.spill??Number(W.on()));
     };
+    // Follow the exact two triangles in the rendered cell. At fixed u,
+    // world Z increases uniformly across each row, even on the curved banks.
+    function foamHeight(x,z){
+      const u=o.along(x,z);
+      let low=0,high=rows.length-1;
+      while(high-low>1){
+        const mid=(low+high)>>1;
+        if(rows[mid].u<=u)low=mid;else high=mid;
+      }
+      const a=rows[low],b=rows[high];
+      const t=Math.max(0,Math.min(1,(u-a.u)/(b.u-a.u)));
+      const za=xyz.getZ(a.base),zb=xyz.getZ(b.base);
+      const da=(xyz.getZ(a.base+cols)-za)/cols,db=(xyz.getZ(b.base+cols)-zb)/cols;
+      const offset=z-(za+(zb-za)*t);
+      const col=Math.max(0,Math.min(cols-1,Math.floor(offset/(da+(db-da)*t))));
+      const i=a.base+col,j=b.base+col;
+      const d=z-(xyz.getZ(i)*(1-t)+xyz.getZ(j)*t);
+      const diagonal=t*db,lo=xyz.getY(i),hi=xyz.getY(j+1);
+      if(d<diagonal)return lo*(1-t)+hi*t+(xyz.getY(j)-hi)*Math.min(t,(diagonal-d)/db);
+      return lo*(1-t)+hi*t+(xyz.getY(i+1)-lo)*Math.min(1-t,(d-diagonal)/da);
+    }
     // Sample the actual spill lip and its normals. Equal time steps fall
     // farther apart under gravity, stretching the highlights near impact.
     let fallTick=null;
@@ -2913,7 +2992,8 @@ export function greyboxView(scene,d,player,waterSurface){
               h=4*age*(1-age)*(.66+.19*(id%5));r=.105*(1-age*.67);
               M.makeScale(r,r*(1+Math.abs(2*age-1)),r);
             }
-            M.setPosition(x+dx*out-dz*side,y+h,z+dz*out+dx*side);spray.setMatrixAt(id,M);
+            const px=x+dx*out-dz*side,pz=z+dz*out+dx*side;
+            M.setPosition(px,(j<3?foamHeight(px,pz):y)+h,pz);spray.setMatrixAt(id,M);
           }
         }
         spray.instanceMatrix.needsUpdate=true;
@@ -2930,7 +3010,16 @@ export function greyboxView(scene,d,player,waterSurface){
   }
   // Carry the planted rim around the new deep end.
   d.recess.walls.forEach((b,i)=>{
-    box(g,i%2?0x8fb86a:0x84ad60,b.x-O,11,b.z,1.1,18,b.len+.35).rotation.y=b.angle;
+    box(g,i%2?0xa17959:0x926c52,b.x-O,11,b.z,1.1,18,b.len+.35).rotation.y=b.angle;
+    // Dry returns only. The curved spill and its impact remain exposed.
+    if(i===1||i===12||i===13){
+      for(let k=0;k<4;k++){
+        const depth=.73+.06*Math.sin(i+k);
+        box(g,[0xbf8966,0xddaf82,0xb6815e,0xc49572][(k+i)%4],
+          b.x-O-.33*Math.cos(b.angle),8.16+3.08*k,b.z+.33*Math.sin(b.angle),
+          depth,3.14,b.len+.09,.12).rotation.y=b.angle;
+      }
+    }
   });
   const signX=d.pools.runout.cx+4,signZ=d.pools.runout.cz+6.2;
   for(const dx of [-2,2])rod(g,navy,signX+dx,P+.65,signZ,.07,1.3);
@@ -3246,7 +3335,14 @@ export function greyboxView(scene,d,player,waterSurface){
       const c=group(wg),k={car:i,d:4.8};
       box(c,navy,0,-.35-.17,0,5.38,.7,4.78);box(c,carCol[i%3],0,-.14,0,5.4,.28,4.8,.09);
       box(c,navy,0,-.23,-2.66,1.05,.39,.86);for(const side of [-1,1])rod(c,navy,side*2.38,.4,-2.28,.106,.83);
-      box(c,carCol[i%3],0,.52,-2.28,4.93,.46,.16,.07);box(c,white,0,.8,-2.28,5.08,.1,.19);deckMarks(c,k);return c});
+      box(c,carCol[i%3],0,.52,-2.28,4.93,.46,.16,.07);box(c,white,0,.8,-2.28,5.08,.1,.19);deckMarks(c,k);
+      // Only the carriage group moves. Keep each car independently culled
+      // and match the original painted parts' gloss after vertex colouring.
+      const car=bake(c);
+      car.material.shininess=48;
+      car.material.specular.setHex(0x474747);
+      return c;
+    });
     label(live,'INTAKE · SUN WHEEL',H.bank-1.2,23.4,hz+1.6,4.4,.8,'#1d4f6b').rotation.y=Math.PI/2;
     rod(live,collar,H.bank-1.2,22.4,hz+1.6,.12,1.6);
     rim.name='Sun Wheel rim';
@@ -3283,7 +3379,7 @@ export function greyboxView(scene,d,player,waterSurface){
   const guests=plazaGuests(ambient,P,d.evac),crew=staffCrew(live,d),crowd=crowdView(ambient,d,[...guests.far,...crew.far]);
   // Opening flyby. This guest is a visual extra, never an occupant of
   // the playable ride. Follow its actual final bend and launch vector.
-  const extra=guest(live,0xffcc18,true,undefined,true);
+  const extra=guest(live,0xffcc18,true,undefined,true,{freeLegs:true});
   extra.root.name="Opening rider";
   extra.shadow.visible=false;
   extra.root.visible=false;
@@ -3366,15 +3462,39 @@ export function greyboxView(scene,d,player,waterSurface){
   }
   function openingRider(){
     openingCrowd(d.opening);
-    const shot=d.opening,t=(shot?.age??0)-2.7;
+    const shot=d.opening;
     extra.root.visible=!!shot?.playing&&shot.age<6.6;
     if(!extra.root.visible)return;
+    // The wall masks this rider from 1.50 s until the lip comes into view.
+    // Blend the two clocks entirely behind it, leaving the first glimpse
+    // and camera untouched. The slower clock carries through the whole arc.
+    const age=shot.age,launch=2.31;
+    const t=T.MathUtils.lerp(age-2.7,(age-launch)*.59,T.MathUtils.smoothstep(age,1.54,2.12));
     const leg=d.orange.next,L=d.orange.launch;
     const pos=t<0?leg.path(1+t*18.4/leg.length):lip;
     const air=Math.max(0,t);
     extra.root.position.set(pos.x-O+air*L.vx,pos.y+.13+air*(L.vy-10.5*air),pos.z+air*L.vz);
     extra.root.rotation.set(-.16-air*.52,pos.face,-.3*pos.bank,'YXZ');
-    for(let i=0;i<2;i++)extra.arms[i].rotation.z=(i?1:-1)*(2.28+.2*Math.sin(t*10));
+    // Turn back to the entrance and wave one glove against the sky.
+    const beat=age-launch;
+    // Clear the lip before the boots swing down. Offset the kicks and
+    // splay the legs so the alternating silhouettes read head-on.
+    const loose=T.MathUtils.smoothstep(beat,.015,.15);
+    const kick=beat*5.5*Math.PI;
+    for(let i=0;i<2;i++){
+      const side=i?1:-1,hip=extra.legs[i];
+      hip.rotation.set(loose*(1.38+side*.91*Math.sin(kick)),0,
+        loose*(side*.46+.27*Math.cos(kick)), 'ZXY');
+      hip.scale.z=1+.29*loose;
+    }
+    const greet=T.MathUtils.smoothstep(beat,-.055,.09);
+    const lift=2.28+.2*Math.sin(t*10);
+    extra.head.rotation.y=.54*greet;
+    extra.body.rotation.y=.34*greet;
+    extra.arms[0].rotation.z=-lift+1.42*greet;
+    const hand=extra.arms[1];
+    hand.rotation.z=T.MathUtils.lerp(lift,2.37+.51*Math.sin((beat-.065)*Math.PI*7),greet);
+    hand.scale.set(1+.18*greet,1+.62*greet,1+.18*greet);
   }
   return (s,camera)=>{
     g.visible=live.visible=supply.visible=!!d.active;

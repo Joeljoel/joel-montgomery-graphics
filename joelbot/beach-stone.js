@@ -8,12 +8,14 @@ export function beachStone(parent,d){
   const rock=new T.SphereGeometry(1,8,5),leaf=new T.IcosahedronGeometry(1);
   const buff=[0xc69570,0xd6af86,0xbf9068,0xd3a57e,0xb48663];
   const green=[0x176a4b,0x348943,0x80af38,0x9ac43e];
-  for(let i=0;i<5;i++){
+  for(let i=-2;i<5;i++){
     const a=(64.25+2.15*i)*Math.PI/180;
     const cell=group(bank,r*Math.cos(a),0,r*Math.sin(a));
     cell.rotation.y=-Math.PI/2-a;
     const edge=i===4;
-    box(cell,0x956d51,0,5.93,0,1.83,11.86,.062);
+    // The moving deck's far corner reaches radius 47.97 near 62.6°.
+    // Keep that course flush. Step out only beyond the guide rail.
+    const projection=i<0?0:i===0?.09:.22;
     const heights=[0,2.55+.31*Math.cos(2*i),5.8+.45*Math.sin(i),9+.4*Math.cos(i),11.68];
     function shape(geo,col,x,y,z,w,h,depth){
       const m=part(cell,geo,col,x,y,z);
@@ -22,7 +24,8 @@ export function beachStone(parent,d){
     }
     for(let j=0;j<4;j++){
       const bottom=heights[j],h=heights[j+1]-bottom;
-      shape(rock,buff[(i*3+j)%5],0,bottom+h*.5,0,1.04,h*.56,edge?.29:.14).rotation.z=.13*Math.cos(i-j);
+      const face=projection-.02*(1+Math.sin(i*3+j));
+      box(cell,buff[(i*3+j+10)%5],0,bottom+h*.5,face-.39,1.81,h-.025,.78,.09);
     }
     if(edge){
       const y=6;

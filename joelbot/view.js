@@ -4,7 +4,7 @@ import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,contact,lagoon} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {outfitModel} from './outfits.js?v=0.133.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.165.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.183.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -194,7 +194,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.176.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.185.0-dev';
 import {landView} from './world.js?v=0.134.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
@@ -318,6 +318,16 @@ export function createView(game){
       if(game.demo?.land){
         // Shorten the boom in front of raised decks and inside the bathing pools.
         const aim=new T.Vector3(player.x,player.y+.88,player.z);
+        // The zero-entry beach is a slope, not a solid box. Lift the end of
+        // the boom above its actual floor before testing the sightline. This
+        // keeps the long view when wading, and still allows underwater orbits.
+        const basin=game.demo.greybox&&game.demo.wave;
+        const inBasin=basin&&basin.contains(player.x,player.z);
+        const rim=inBasin?basin.surface+game.demo.pools.wave.drop:0;
+        if(inBasin){
+          const eye=camera.position;
+          eye.y=Math.max(eye.y,basin.floorAt(eye.x,eye.z)+.24);
+        }
         const eye=camera.position.clone();
         const full=eye.clone();
         // The moving spokes extend above the boardwalk. Keep a reverse
@@ -363,7 +373,9 @@ export function createView(game){
           }
           const blocked=game.demo.posts.some(b=>y<b.h&&Math.hypot(x-b.x,z-b.z)<b.r+.15);
           const outside=!game.demo.greybox&&z< -18&&x> -60.5&&!game.demo.entry.inTrail({x,z});
-          if(blocked||outside||game.demo.platforms.some(b=>!b.broken&&(!b.contains||b.camera&&b.contains(x,z))&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
+          // At the steep sides stop inside the rim instead of seeing under the deck.
+          const bank=inBasin&&y<rim+.14&&!basin.contains(x,z);
+          if(bank||blocked||outside||game.demo.platforms.some(b=>!b.broken&&(!b.contains||b.camera&&b.contains(x,z))&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
             camera.position.lerpVectors(aim,eye,Math.max(.16,t-.06));break;
           }
         }
