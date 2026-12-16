@@ -9,10 +9,10 @@ const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.P
 export function flume(root,d){
   const fixed=group(root),wet=group(root);
   const width=d.widthScale??1,shell=d.shellColor??coral;
-  function sweep(parent,color,profile){
+  function sweep(parent,color,profile,section=d.track){
     const points=[],indices=[],stride=profile.length;
-    for(let i=0;i<d.track.length;i++){
-      const p=d.track[i];
+    for(let i=0;i<section.length;i++){
+      const p=section[i];
       for(const [offset,y] of profile){
         const x=offset*width;
         points.push(p.x+x*Math.cos(p.face),p.y+y+x*.26*p.bank,p.z-x*Math.sin(p.face));
@@ -30,6 +30,37 @@ export function flume(root,d){
   sweep(fixed,navy,[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]]);
   sweep(fixed,shell,[[-1.96,1.13],[-1.42,.25],[-1,-.09],[1,-.09],[1.42,.25],[1.96,1.13]]);
   sweep(wet,d.waterColor??aqua,[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]]);
+  if(d.cover){
+    // Complete the trough at the two banked lips. Keep its water, rails and
+    // lower hull continuous through the portals. Opaque with a lit inside.
+    const {start,end}=d.cover;
+    const hood=Array.from({length:17},(_,i)=>{
+      const a=i*Math.PI/16;
+      return [1.96*Math.cos(a),1.13+1.36*Math.sin(a)];
+    });
+    const section=[d.path(start),...d.track.filter((_,i)=>{
+      const u=i/(d.track.length-1);return u>start&&u<end;
+    }),d.path(end)];
+    sweep(fixed,shell,hood,section);
+    // Small raised couplings outline the openings and show speed inside.
+    const span=(end-start)*d.length,n=Math.ceil(span/7),collars=[];
+    for(let i=0;i<=n;i++){
+      const s=start*d.length+.12+(span-.24)*i/n;
+      collars.push([-.12,-.075,.075,.12].map(ds=>d.path((s+ds)/d.length)));
+    }
+    const geo=new T.BufferGeometry(),points=[],indices=[];
+    for(const band of collars)for(const [j,p] of band.entries()){
+      const k=j===0||j===3?.965:1.055;
+      for(const [m,[offset,y]] of hood.entries()){
+        const x=offset*width*k,b=points.length/3;
+        points.push(p.x+x*Math.cos(p.face),p.y+1.13+(y-1.13)*k+x*.26*p.bank,p.z-x*Math.sin(p.face));
+        if(j&&m)indices.push(b-18,b-17,b,b-18,b,b-1);
+      }
+    }
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    part(fixed,geo,new T.MeshPhongMaterial({color:cream,side:T.DoubleSide,shininess:50}));
+  }
   const frame=group(root);
   for(const side of [-1,1]){
     const rail=d.track.map(p=>[p.x+side*1.92*width*Math.cos(p.face),p.y+1.13+side*.5*width*p.bank,p.z-side*1.92*width*Math.sin(p.face)]);

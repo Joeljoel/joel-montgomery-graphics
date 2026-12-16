@@ -92,6 +92,15 @@ assert(w.contains(O+PO.rim-.1,PO.cz)&&!w.contains(O+PO.rim+.2,PO.cz)&&g.plaza.co
   assert(!g.plaza.contains(O-44,30)||Math.hypot(-44,22)<48);
   assert.equal(g.palm.courses.length,3);
   assert.equal(slidePath.track.at(-1).z,PO.cz);
+  for(const lane of g.palm.courses){
+    const {start,end}=lane.cover,exit=lane.path(end);
+    assert(end-start>.65&&Math.abs(exit.x-O+60)<.1&&Math.abs(exit.y-10.4)<.05);
+    assert(Math.abs(exit.z-lane.track.at(-1).z)<.03&&Math.sin(exit.face)>.99);
+    for(let k=0;k<=200;k++){
+      const u=k/200,cam=lane.camAt(u),eye=u-cam.back/lane.length;
+      if(eye>=start&&eye<=end)assert(cam.up<1.8&&cam.back<3.1,'inside chase camera');
+    }
+  }
   for(const [i,lane] of g.palm.leads.entries()){
     const end=lane.track.at(-1),half=2.195*lane.widthScale;
     assert(lane.ready()&&lane!==slidePath&&lane.length>100);
@@ -121,6 +130,29 @@ for(const lane of g.palm.leads){
   tap('Space');ticks(5);assert(!g.palm.raft.mounted);
 }
 log.push('both outer courses to pool, walk and dismount');
+// A walk waits for the loader, but a jump into the empty tray goes
+// straight down without consuming a replacement or spawning a pool raft.
+for(const [i,t] of g.staff.trays.entries()){
+  reset('greybox');
+  g.palm.dispatch={reset(){},lanes:g.staff.trays.map(()=>({stock:false}))};
+  at(t.x-O,t.h,6.4);press('KeyS');ticks(95);keys.clear();
+  assert(!g.sliding&&p.z<t.z-1.4);
+  for(const z of [6.4,9.5]){
+    reset('greybox');at(t.x-O,t.h,z);
+    press('KeyS');press('Space');until(()=>g.sliding,140);keys.clear();
+    assert.equal(g.sliding.course,g.palm.courses[i]);assert(!g.palm.raft);
+    g.palm.dispatch.lanes[i].stock=true;
+    while(g.sliding){
+      const before=p.z,early=g.sliding.s<5;ticks(1);
+      if(early)assert(p.z>=before-.001,'no backwards pull on entry');
+    }
+    assert(!g.palm.raft&&flight==='skim'&&w.contains(p.x,p.z));
+    ticks(280);assert(!g.palm.raft&&g.palm.dispatch.lanes[i].stock);
+    g.palm.dispatch.lanes[i].stock=false;
+  }
+  delete g.palm.dispatch;
+}
+log.push('empty bays: waiting on foot, jumping from deck and lip, bare skim on all three');
 function ridePalm(input){
   g.parkSave.mark('overlook');reset('greybox');
   at(g.palm.pad.x-O,g.palm.pad.h,g.palm.pad.z-5);press('KeyS');until(()=>g.sliding);keys.clear();

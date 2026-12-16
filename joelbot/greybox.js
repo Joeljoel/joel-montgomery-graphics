@@ -740,10 +740,10 @@ function createGreybox(){
   const lines=[
     [[-144,11,28.78],[-144,16,28.3],[-146,26,27.5],[-146,39,26.8],[-137,48,26.2],
      [-122,49,25.7],[-112,42,25.25],[-109,31,24.8],[-106,22,24.2],[-99,16,23],
-     [-90,12,22],[-84,7,20],[-78,6,18],[-72,8,15],[-65,10.5,12.6],[-60,10.9,11.1]],
+     [-90,12,22],[-84,7,20],[-78,6,18],[-72,8,15],[-66,9.8,11.55],[-63,10.45,10.73],[-60,10.9,10.4]],
     [[-140,11,28.78],[-140,16,27.2],[-138,25,23.4],[-131,34,19.8],[-119,40,17.8],
      [-107,41,16.3],[-97,36,15.2],[-93,28,14.3],[-85,22,13.3],[-77,23,12.3],
-     [-69,21,11.5],[-64,17.7,10.9],[-60,17.25,10.4]]
+     [-69,21,11.5],[-66,18.2,11.02],[-63,17.2,10.71],[-60,17.1,10.4]]
   ];
   palm.leads=staff.trays.slice(0,2).map((tray,i)=>{
     const z=bay.lanes[i*2],points=lines[i].concat([[-56,z,9.55],[-51,z,8.65],[-48,z,8.04],[-46,z,runout.surface+.05]]);
@@ -753,6 +753,17 @@ function createGreybox(){
       get ride(){return d.sliding?.course===this?d.sliding.s/this.length:0}};
   });
   palm.courses=[...palm.leads,slide];
+  for(const c of palm.courses){
+    // The last 14 metres run side by side. Ease the chase camera into
+    // the bore before entry and wait for the eye to clear the far lip.
+    const start=17/c.length,end=1-14.22/c.length;
+    c.cover={start,end};
+    c.camAt=u=>{
+      const blend=ease(clamp(Math.min((u-start)*c.length+8,(end-u)*c.length+9)/5));
+      const back=.029*c.length;
+      return {back:back+(2.85-back)*blend,up:2.26-.79*blend};
+    };
+  }
   // Flume corridor reserved in the blockout (no ride yet). Local points, tube radius 1.75.
   // Lit tunnel → under the Palm River path → over the Palm slide → round outside the berm
   // → alongside the arrival path. The over-crossing toward Canopy stays reserved.
@@ -1266,19 +1277,23 @@ function createGreybox(){
       let course;
       if(!summit){
         if(!d.active||!slide.ready())return false;
-        const lane=staff.trays.findIndex(t=>Math.abs(p.x-t.x)<1.86&&p.z>=t.z-1.5&&d.aboard(p,t));
+        // Walking still waits for a boat. Catch a descending jump just
+        // above the tray, before ground resolution zeroes vertical speed.
+        const landing=p.vy<0&&p.y>=launchY&&p.y<=launchY+.55;
+        const lane=staff.trays.findIndex(t=>Math.abs(p.x-t.x)<1.86&&
+          (landing?p.z>=t.z-t.d/2&&p.z<=t.z+3:p.z>=t.z-1.5&&d.aboard(p,t)));
         if(lane<0)return false;
-        if(!palm.queue.available(lane)){
+        const bare=landing&&palm.queue.canJumpIn(lane,p.z);
+        if(landing&&!bare)return false;
+        if(!bare&&!palm.queue.available(lane)){
           p.z=staff.trays[lane].z-1.5;p.vz=Math.min(0,p.vz);return false;
         }
         course=palm.courses[lane];palm.queue.playerLaunch(lane);
+        palm.raft=bare?null:{mounted:true,seat:1};
       }
       // The original plunge owns demo.ride. Palm exposes its own ride to the same camera.
       globalThis.sound?.('skim');
-      if(course){
-        palm.run=course;
-        palm.raft={mounted:true,seat:1};
-      }
+      if(course)palm.run=course;
       d.sliding={course,orange:summit,leg:summit?"a":null,v:6,lane:0,s:0,x:p.x,y:p.y,z:p.z};d.transit={slide:true,arrived:true,spill:true,age:5};
     }
     const r=d.sliding,course=r.orange?(r.leg==='b'?orange.next:orange):r.course;
@@ -1289,7 +1304,10 @@ function createGreybox(){
     }else r.s=Math.min(course.length,r.s+course.speed*(.42+.58*clamp(r.s/22))*dt);
     const at=course.path(r.s/course.length);
     // Ease from the actual point of contact to the middle of the trough (the leg-B start is the throat, already there).
-    const blend=r.leg==='b'?1:clamp(r.s/3);
+    // A jump from the waiting line can land past the centre of the
+    // launch tray. Ease out the extra offset without moving backwards.
+    const entryLength=r.course&&!palm.raft?Math.max(3,2*(r.z-course.track[0].z)):3;
+    const blend=r.leg==='b'?1:clamp(r.s/entryLength);
     const entry=1-blend*blend*(3-2*blend);
     const start=course.track[0];
     p.x=at.x+(r.x-start.x)*entry;p.y=at.y+(r.y-start.y)*entry;p.z=at.z+(r.z-start.z)*entry;
@@ -1462,6 +1480,7 @@ function createGreybox(){
     if(d.sliding)return ['Palm River · Splashdown ahead',null];
     if(d.pumps&&Math.abs(p.y-launchY)<.6&&p.z>8&&p.z<13){
       const i=staff.trays.findIndex(t=>Math.abs(p.x-t.x)<1.95);
+      if(i>=0&&palm.queue.canJumpIn(i))return ['Jump in without a raft or wait for green',null];
       if(i>=0&&!palm.queue.available(i))return ['Please wait for green or choose another slide',null];
     }
     const W=canopy.hydro.wheel;
@@ -2180,7 +2199,7 @@ function createGreybox(){
     const hub=[
       // [route, guests, speed] (local x, z on the plaza at PLAZA)
       [route([[8.5,8],[6,14],[0,16.5],[-6,14],[-8.5,8],[-6,2],[0,-.5],[6,2]],{pause:[[2,[4,Math.PI]],[6,[3,0]]]}),4,1.05],
-      [route([[-6,30],[-14,24],[-22,21.5],[-34,21],[-44,22],[-45,27],[-38,32],[-30,41],[-18,45],[-8,41]],{pause:[[8,[5,Math.PI]],[3,[4,Math.PI]]]}),5,1.2],
+      [route([[-6,30],[-14,24],[-22,24.5],[-34,24.6],[-44,24.4],[-45,27],[-38,32],[-30,41],[-18,45],[-8,41]],{pause:[[8,[5,Math.PI]],[3,[4,Math.PI]]]}),5,1.2],
       [route([[-10,-30],[-26,-25],[-38,-14],[-44,-2],[-36,3],[-22,-4],[-10,-12],[-4,-22]],{pause:[[3,[4,-Math.PI/2]]]}),4,1.15],
       [route([[10,-24],[9,-10],[9,2],[12,18],[22,23],[36,24],[41,28],[36,38],[24,36],[12,30]],{pause:[[2,[5,Math.PI/2]],[5,[3,Math.PI/2]]]}),5,1.25],
       [route([[-25,45],[-14,47.5],[0,43],[14,47.5],[25,45]],{loop:false,pause:[[0,[3,0]],[4,[3,0]]]}),4,1.1]
@@ -2276,12 +2295,39 @@ function createGreybox(){
         return {x,y:y+(pool.floorAt(x)-y)*rise,z,h:Math.PI/2,v:rise,s:(t-poolT)*walk,
           seated:roll<.5,seat:1-roll,cheer:1-ease(u*1.65),stroke:roll*(1-rise),splash:t};
       };
-      const back=[[-24.3,14,PLAZA],[-23.6,14,PLAZA],[-22,7,PLAZA],[-30,5.5,PLAZA],[-42,2,PLAZA],[-50,1,PLAZA],[-72,1,PLAZA],[-99,1,PLAZA],[-107.6,0,PLAZA],[-108.3,0,PLAZA],
+      // Dry return on the south apron. Pass behind the sign, then
+      // turn onto the rollers. Leave by the outside of the carrying lane.
+      const belt={z:20.2,start:-38,end:-51.8,hood:-49,height:PLAZA+.14};
+      const pickup=[-23,14,PLAZA],unload=[belt.start+.5,belt.z,PLAZA];
+      const carryPath=[pickup,[-23,19,PLAZA],[-25,21.65,PLAZA],[-35.65,21.65,PLAZA],[-36.35,belt.z,PLAZA],unload];
+      const back=[unload,[-37.5,23,PLAZA],[-22,23,PLAZA],[-20.7,20,PLAZA],[-22,7,PLAZA],[-30,5.5,PLAZA],[-42,2,PLAZA],[-50,1,PLAZA],[-72,1,PLAZA],[-99,1,PLAZA],[-107.6,0,PLAZA],[-108.3,0,PLAZA],
         [-113.7,0,PLAZA+4],[-115,0,PLAZA+4],[-126,-1,PLAZA+4],[-130,-1,PLAZA+4],[-130,1.3,PLAZA+4],[-130,6.2,15.33],[-130.4,7.6,15.33],[-132.7,7.6,15.33],
         [-132.7,6.2,15.33],[-132.7,1.3,18.67],[-132.4,-.3,18.67],[-130,-.3,18.67],[-130,1.3,18.67],[-130,6.2,22],[-130,7.7,22],[-132.7,7.7,22],[-132.7,6.2,22],
         [-132.7,1.3,25.33],[-132.7,-.3,25.33],[-130,-.3,25.33],[-130,1.3,25.33],[-130,6.2,top],[-130,7.7,top],
         [-135,7.7,top],[-135,5,top],...slots.map(([x,z])=>[x,z,top])];
-      const route=sequence([{walk:back,speed:walk}]),walker=seqAgent({seq:route});
+      const delivery=sequence([{walk:[[-24.3,14,PLAZA],pickup],speed:walk},
+        {wait:.95,at:pickup,face:0},{walk:carryPath,speed:1.75}]);
+      const dropAt=delivery.T,rollAt=dropAt+.72,land=belt.start-1.1;
+      const hiddenAt=rollAt+(land-(belt.hood-1.18))/3.3,returnEnd=hiddenAt+.48;
+      const route=sequence([{walk:back,speed:walk}]);
+      for(const ev of route.ev)ev.t+=dropAt+1;
+      route.ev.unshift(...delivery.ev,{t:dropAt,d:1,x:unload[0],z:belt.z,y:PLAZA,h:-Math.PI/2});
+      route.T+=dropAt+1;
+      const walker=seqAgent({seq:route});
+      // Boat origin is just below the seat. One pose shared by guest
+      // animation and the mesh passed from dispatch to the pool.
+      function raftAt(a,q){
+        if(a.phase==='ride')return [q.x,q.y-.2,q.z,q.h];
+        if(a.phase==='pool')return [q.x,Math.max(surf-.16,q.y-.25+.52*q.v),q.z,q.h];
+        if(a.phase!=='walk'||!a.ticket||a.walk>=returnEnd)return null;
+        const t=a.walk;
+        if(t<dropAt)return [q.x,PLAZA+.27+1.14*q.carry,q.z,Math.PI/2*(1-q.carry)];
+        if(t<rollAt){
+          const u=(t-dropAt)/(rollAt-dropAt),f=ease(u);
+          return [unload[0]+(land-unload[0])*f,PLAZA+1.41-1.35*u*u+.18*Math.sin(Math.PI*u),belt.z,0];
+        }
+        return [land-3.3*(Math.min(t,hiddenAt)-rollAt),belt.height-.08,belt.z,0];
+      }
       const open=()=>slide.ready()&&!!staff.stairGate?.broken;
       const guests=[],line=[],riders=[null,null,null],freeAt=[0,0,0];
       // Leave enough time for even the fastest bay to follow the slowest
@@ -2293,7 +2339,7 @@ function createGreybox(){
         now=turn=next=nextExit=serial=0;boarding=null;
         riders.fill(null);freeAt.fill(0);line.length=0;
         guests.forEach((a,i)=>{
-          a.phase='walk';a.lane=-1;a.age=0;a.moving=false;
+          a.phase='walk';a.lane=-1;a.age=0;a.ticket=0;a.moving=false;
           a.walk=route.T-(i<3?i:(2+(i-2)*(route.T-2)/10));
           line.push(a);
         });
@@ -2302,6 +2348,11 @@ function createGreybox(){
         if(a.phase==='walk'){
           const q=walker.pose(Math.min(a.walk,route.T-.00001));
           if(!a.moving)q.v=0;
+          if(a.ticket&&a.walk<rollAt){
+            q.carry=ease((a.walk-1.14)/.75);
+            q.reach=ease((a.walk-.8)/.33)*(1-ease((a.walk-dropAt)/.6));
+            q.toss=ease((a.walk-dropAt)/.3)*(1-ease((a.walk-dropAt-.3)/.42));
+          }
           return q;
         }
         const i=a.lane,t=a.age;
@@ -2317,6 +2368,11 @@ function createGreybox(){
       function available(i){
         const state=palm.dispatch?.lanes[i];
         return (!state||state.stock)&&freeAt[i]<=now&&boarding?.lane!==i;
+      }
+      // Guards use dispatch headway, not the player's more permissive
+      // launch check. The guest currently being invited through gets a go.
+      function guestClear(i){
+        return !riders[i]&&available(i)&&now+boardTime+rides[i].duration>=nextExit&&d.sliding?.course!==palm.courses[i];
       }
       function tick(dt,p){
         if(!open()||dt<=0)return;
@@ -2343,7 +2399,7 @@ function createGreybox(){
         if(boarding||now<next||!line.length||line[0].walk<route.T-.00001)return;
         for(let k=0;k<3;k++){
           const i=(turn+k)%3,t=staff.trays[i],course=palm.courses[i];
-          if(riders[i]||!available(i)||now+boardTime+rides[i].duration<nextExit||d.sliding?.course===course)continue;
+          if(!guestClear(i))continue;
           if(Math.abs(p.x-t.x)<2.25&&p.z>4.5&&p.z<14&&Math.abs(p.y-top)<3)continue;
           if(Math.abs(p.x-origin-pool.lip)<5&&Math.abs(p.z-course.track.at(-1).z)<2)continue;
           boarding=line.shift();boarding.phase='board';boarding.age=0;boarding.lane=i;turn=(i+1)%3;
@@ -2355,8 +2411,17 @@ function createGreybox(){
           pose(){return pose(a)}};
         agents.push(a);guests.push(a);
       }
-      canopy.slideLoop=palm.queue={guests,line,slots,top,rides,poolT,minGap,riders,tick,reset:resetQueue,
+      canopy.slideLoop=palm.queue={guests,line,slots,top,belt,raftAt,dropAt,rollAt,hiddenAt,returnEnd,rides,poolT,minGap,riders,tick,reset:resetQueue,
         get boarding(){return boarding},get time(){return now},available,
+        canJumpIn(i,z=staff.trays[i].z){
+          // A guest can still be riding further down the flume. Wait only
+          // for their hull to clear the launch, not for the replacement.
+          if(palm.dispatch?.lanes[i]?.stock!==false||boarding?.lane===i)return false;
+          if(!riders[i])return true;
+          const rider=riders[i].pose(),tray=staff.trays[i];
+          return rider.z>Math.max(z,tray.z)+2.2||Math.abs(rider.x+origin-tray.x)>3||rider.y<tray.h-3;
+        },
+        signal(i){return open()&&(boarding?boarding.lane===i:now>=next&&guestClear(i))},
         playerLaunch(i){freeAt[i]=now+4;next=Math.max(next,now+minGap);nextExit=Math.max(nextExit,now+rides[i].duration+poolT)}};
       resetQueue();
     }

@@ -42,14 +42,15 @@ export function staffCrew(parent,d){
   // [role, local x, floor y, z, facing, pace (units, along facing's side), shown when]
   const palmOn=()=>d.pumps>=1,worksOn=()=>!!d.works.online;
   const spots=[
-    ['lifeguard',-144.5,22,11.5,Math.PI/2,0,palmOn],   // slide top, west of the pad and Pump 1, watching the launch
+    // Just in front of the lintel uprights, behind the lateral queue path.
+    ...[0,1].map(i=>['lifeguard',-142+i*4,d.palm.queue.top,8.64,Math.PI,0,palmOn]),
     ['helper',-127,12,-15,Math.PI*.8,1.4,palmOn],       // staff meadow by the raft reel, off the service path
     ['engineer',123+dx,20,dz-16.3,0,0,worksOn],              // mouth of a cooler nook, beside the coolant catwalk
     ['maintenance',99+dx,20,dz-16.3,0,1.6,worksOn]           // another nook mouth west, a short paced check
   ];
   for(const [role,x,y,z,face,pace,shown] of spots){
-    const spot=group(parent,x,y,z),bot=guest(spot,costume[role],false,dressers[role]);
-    bot.root.rotation.y=face;crew.push({role,spot,bot,face,pace,shown,seed:crew.length*1.9});
+    const spot=group(parent,x,y,z),bot=guest(spot,costume[role],false,dressers[role],role==='lifeguard');
+    bot.root.rotation.y=face;crew.push({lane:crew.length,role,spot,bot,face,pace,shown,seed:crew.length*1.9});
   }
   // Read-only handle for cost checks (not saved, not enumerable).
   if(!('crewSpots' in d))Object.defineProperty(d,'crewSpots',{value:crew.map(c=>c.spot)});
@@ -59,6 +60,17 @@ export function staffCrew(parent,d){
       c.spot.visible=c.shown()&&dx*dx+dy*dy+dz*dz<NEAR*NEAR;  // v0.98: beyond NEAR the crowd's far tier draws them
       if(!c.spot.visible)continue;
       const t=time+c.seed,b=c.bot;
+      if(c.role==='lifeguard'){
+        // Facing -Z, local +X points to the lower numbered lane. Both
+        // inside hands agree on Seafoam. No collision or input ownership.
+        const q=d.palm.queue,blend=1-Math.exp(-12*Math.max(0,time-(c.last??time-1)));
+        c.last=time;
+        for(let i=0;i<2;i++){
+          const arm=b.arms[i],stop=!q.signal(c.lane+1-i);
+          arm.rotation.x+=((stop?-2.04:-.16)-arm.rotation.x)*blend;
+          arm.rotation.z+=((i?1:-1)*(stop?.88:.1)-arm.rotation.z)*blend;
+        }
+      }
       if(c.pace){
         // A slow out-and-back of `pace` units across the facing, pausing and turning at each end.
         const cyc=t%12,u=cyc%6,there=cyc<6,go=Math.max(0,Math.min(1,(u-.5)/4)),ease=go*go*(3-2*go);

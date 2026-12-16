@@ -97,16 +97,25 @@ export function crowdView(parent,d,extra=[]){
           if(zone==='palm'){
             // Pitch in local space so the swimmer stays aligned with the channel.
             const seat=q.seat||0,stroke=q.stroke||0,cheer=q.cheer||0,phase=time*5.5+x.a.offset*12;
-            b.root.rotation.set(1.02*stroke-.14*seat,x.h,-.48*(q.bank||0)+.11*stroke*Math.sin(phase),'YXZ');
+            b.root.rotation.set(.38*stroke-.14*seat,x.h,-.48*(q.bank||0)+.11*stroke*Math.sin(phase),'YXZ');
             b.root.position.y=-.36*seat;
             b.shadow.visible=q.seat===undefined;
-            b.head.rotation.x=-.65*stroke-.09*cheer;
+            b.head.rotation.x=-.27*stroke-.09*cheer+(q.reach||0)*(.35-.51*(q.carry||0));
             b.head.rotation.y=.14*Math.sin(t*1.7)+.27*stroke*Math.sin(phase);
             for(let j=0;j<2;j++){
               const dir=j?1:-1,arm=b.arms[j],lift=(Math.round(x.a.offset*12)%3===j?.48:1)*cheer;
               arm.scale.y=1+.65*lift+.48*stroke;
               arm.rotation.z=dir*(lift*(2.09+.13*Math.sin(t*6))+stroke*(.53+dir*.26*Math.cos(phase)));
               arm.rotation.x=-.34*dir*step+stroke*(Math.PI+dir*1.65*Math.sin(phase));
+              if(q.reach||q.toss){
+                const grip=q.reach,up=q.carry;
+                // Track the underside from waist height to overhead,
+                // then follow through toward the first roller.
+                const high=1.14*up-.24;
+                arm.scale.y=1+grip*(Math.hypot(.42,high)/.255-1);
+                arm.rotation.z=dir*grip*Math.atan2(.42,-high);
+                arm.rotation.x=arm.rotation.x*(1-grip)+q.toss*.93;
+              }
               b.legs[j].rotation.x=-1.32*seat+dir*(.5*step+.12*cheer*Math.sin(t*8)+.36*stroke*Math.sin(phase*2));
             }
             continue;
@@ -128,7 +137,7 @@ export function crowdView(parent,d,extra=[]){
       if(q.seat!==undefined||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.fresh!==true){
         const bob=q.v?.03*Math.abs(Math.sin(q.s*Math.PI*1.25)):0;
         Q.setFromAxisAngle(Y,x?x.h:q.h);if(q.swim)Q.multiply(QX);
-        if(q.seat!==undefined)Q.multiply(tilt.setFromAxisAngle(axis,1.02*(q.stroke||0)));
+        if(q.seat!==undefined)Q.multiply(tilt.setFromAxisAngle(axis,.38*(q.stroke||0)));
         M.compose(P.set(q.x,q.y+bob,q.z),Q,q.seat!==undefined?size.set(1,1-.28*q.seat,1):seated?SEAT:ONE);hold.fresh=true;
       }
       accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);accentMesh.setColorAt(k,slotColor[i]);k++;

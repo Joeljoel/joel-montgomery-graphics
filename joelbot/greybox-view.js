@@ -1,4 +1,4 @@
-import {palmStationView,returnBelt} from './palm-feed.js?v=0.157.0-dev';
+import {palmStationView,returnBelt} from './palm-feed.js?v=0.160.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.148.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.149.0-dev';
@@ -7,11 +7,11 @@ import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
 import {plazaGuests} from './plaza-guests.js?v=0.134.0-dev';
-import {staffCrew} from './staff-crew.js?v=0.134.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.134.0-dev';
+import {staffCrew} from './staff-crew.js?v=0.158.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.159.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,supplyView,rocker} from './demo.js?v=0.149.0-dev';
+import {flume,supplyView,rocker} from './demo.js?v=0.158.0-dev';
 import {palm,pontoonFrame,pontoonTop,deckMarks,sunWheelFrame} from './world.js?v=0.134.0-dev';
 
 
@@ -2372,6 +2372,16 @@ export function greyboxView(scene,d,player,waterSurface){
       const [x0,z0,t0]=mids[i],[x1,z1,t1]=mids[i+1],x=(x0+x1)/2,z=(z0+z1)/2,len=Math.hypot(x1-x0,z1-z0);
       if(len<.01||!d.berm.contains(x+O,z)||B.inWall(x,z))continue;
       const rock=i>=13&&i<20||i>=28&&i<61||i>=70&&i<81||i>=99&&i<127||i>=146&&i<168||i>=179&&i<184||i>=241&&i<250;
+      // The berm is segmented by polar angle. Clip the ends of the two
+      // vertical jamb segments to the real opening rather than rounding
+      // to the nearest segment centre and poking into an outside rail.
+      const ro=d.pools.runout;
+      if(x<B.wall&&Math.abs(z-ro.cz)<ro.d/2+2&&Math.abs(x1-x0)<.01){
+        const side=Math.sign(z-ro.cz),edge=ro.cz+side*ro.d/2;
+        const near=Math.max(0,side*(z-edge)-len/2-.1),far=side*(z-edge)+len/2+.1;
+        if(far>near)box(g,rock?0x91694e:0x8fb86a,x,P+6,edge+side*(near+far)/2,(t0+t1)/2,12,far-near);
+        continue;
+      }
       const seg=box(g,rock?0x91694e:i%4<2?0x8fb86a:0x84ad60,x,P+6,z,(t0+t1)/2,12,len+.2);seg.rotation.y=Math.atan2(x1-x0,z1-z0);
     }
   }
@@ -2861,6 +2871,8 @@ export function greyboxView(scene,d,player,waterSurface){
   });
   const signX=d.pools.runout.cx+4,signZ=d.pools.runout.cz+6.2;
   for(const dx of [-2,2])rod(g,navy,signX+dx,P+.65,signZ,.07,1.3);
+  const returns=d.palm.queue.belt;
+  label(g,'RAFT RETURN',returns.hood+.14,returns.height+1.12,returns.z,2.12,.3,'#184668').rotation.y=Math.PI/2;
   label(g,'PALM RUNOUT',signX,P+1.6,signZ,4.6,.9).rotation.y=Math.PI;
   // Kids' corner: splash pad, low stepping stones, a tower and a tiny slide.
   const k=d.kids,kp=k.pad;

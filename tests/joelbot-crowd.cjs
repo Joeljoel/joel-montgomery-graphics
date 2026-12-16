@@ -62,9 +62,14 @@ log.push(riders.length+' river riders/loungers only after the refill; '+sliders.
  const Q=g.palm.queue,dt=1/120,p={x:O,y:8,z:0},stock=g.palm.dispatch={lanes:[0,1,2].map(()=>({stock:false}))};
  Q.reset();for(let j=0;j<960;j++)Q.tick(dt,p);
  assert.equal(Q.line[0].id,0);assert(!Q.boarding);
+ assert(![0,1,2].some(Q.signal),'guards hold when all trays empty');
  stock.lanes[1].stock=true;Q.tick(dt,p);
  assert.equal(Q.boarding.id,0);assert.equal(Q.boarding.lane,1);assert(!Q.available(1));
+ assert.deepEqual([0,1,2].map(Q.signal),[false,true,false],'only the reserved guest is waved through');
  Q.reset();stock.lanes.forEach(l=>l.stock=true);
+ Q.playerLaunch(0);
+ assert(!Q.signal(2)&&Q.available(2),'shared hold does not lock the player out');
+ Q.reset();
  const logins=[],seen=new Set(),prev=sliders.map(a=>a.pose()),atLip=[],returns=[];
  let maxJump=0,last=0;
  for(let j=0;j<120*405;j++){

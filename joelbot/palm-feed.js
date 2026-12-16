@@ -6,12 +6,11 @@ const navy=0x183953, steel=0x93b5c5, amber=0xffb827, cream=0xffefc8;
 
 // Shorter than the flat crossing rafts to fit the swept trough. Pivot is
 // the course centreline, so held and riding copies share their handoff.
-let template;
+let template,openRing;
 export function palmRaft(parent){
   if(template){const m=template.clone();parent.add(m);return m}
   const g=group(parent);
-  part(g,new T.CylinderGeometry(.74,.65,.14,18),navy,0,.145,0);
-  part(g,new T.CylinderGeometry(.61,.61,.05,18),cream,0,.22,0);
+
   for(const [y,c,r,t] of [[.29,navy,.73,.2],[.36,0xffc21a,.75,.23],[.31,cream,.97,.018]])
     part(g,new T.TorusGeometry(r,t,t<.03?4:8,24),c,0,y,0).rotation.x=Math.PI/2;
   for(const sign of [-1,1]){
@@ -19,7 +18,15 @@ export function palmRaft(parent){
     for(const z of [-.17,.17])box(g,navy,sign*.75,.59,z,.09,.17,.085);
     box(g,cream,0,.58,sign*.75,.21,.045,.27);
   }
+  // Keep an open centre for the guest swim and overhead lift. The
+  // removable seat is underwater when the guest begins to swim.
+  const ringParts=[...g.children];
+  part(g,new T.CylinderGeometry(.74,.65,.14,18),navy,0,.145,0);
+  part(g,new T.CylinderGeometry(.61,.61,.05,18),cream,0,.22,0);
   const mesh=bake(g);
+  const hollow=new T.Group();
+  hollow.add(...ringParts);
+  openRing=bake(hollow).geometry;
   mesh.castShadow=false;
   parent.add(mesh);parent.remove(g);template=mesh.clone();
   return mesh;
@@ -215,6 +222,39 @@ export function palmDispatch(){
   return {lanes,tick,reset(){tick(0,false,null,null)},get transfer(){return lanes.findIndex(l=>l.age>=climbTime)}};
 }
 
+// Flush return rollers, with the final raft length completely inside a
+// hood. This is a local visual return, not an underground inventory.
+function runoutReturn(parent,b){
+  const g=group(parent,0,b.height,b.z),length=b.start-b.end,mid=(b.start+b.end)/2;
+  const drum=new T.CylinderGeometry(.084,.084,2.04,10);
+  box(g,navy,mid,-.12,0,length,.08,2.27);
+  for(let i=0;i<length/.24;i++)
+    part(g,drum,i%4?steel:0x51728a,b.start-.12-i*.24,-.085,0).rotation.x=Math.PI/2;
+  for(const side of [-1,1]){
+    box(g,navy,mid,-.035,side*1.085,length,.19,.12);
+    box(g,amber,mid,.068,side*1.085,length,.022,.125);
+    for(let j=0;j<5;j++)
+      box(g,cream,b.start-.5-j*2,.083,side*1.085,.34,.015,.13);
+    box(g,navy,(b.hood+b.end)/2,.55,side*1.16,b.hood-b.end,1.35,.24);
+    box(g,steel,b.hood,.51,side*1.17,.18,1.27,.23);
+    box(g,amber,b.hood+.1,.54,side*1.17,.04,.8,.09);
+    for(let j=0;j<3;j++)
+      box(g,amber,b.start-.48-j*2.8,.008,side*.24,.11,.018,.66).rotation.y=side*.63;
+  }
+  box(g,0x081b2d,b.end,.51,0,.12,1.32,2.5);
+  box(g,navy,(b.hood+b.end)/2,1.12,0,b.hood-b.end,.33,2.62);
+  box(g,amber,b.hood,1.28,0,.26,.085,2.68);
+  bake(g).castShadow=false;
+  // One sliding shutter. It rises before the bow reaches the opening,
+  // closes behind the stern and only then releases the pooled mesh.
+  const shutter=group(g,b.hood-.04,.95,0);
+  box(shutter,0x152d45,0,-.48,0,.065,.98,2.14);
+  for(let i=1;i<=5;i++)box(shutter,0x33546b,.035,-i*.16,0,.02,.035,2.14);
+  box(shutter,amber,.04,-.91,0,.02,.05,2.14);
+  bake(shutter).castShadow=false;
+  return open=>{shutter.scale.y=Math.max(.015,1-open)};
+}
+
 export function palmStationView(live,d,player){
   const {staff,palm,origin:O}=d,showFork=palmFeed(live,staff,O);
   const flow=palmDispatch(),stock=staff.trays.map(()=>palmRaft(live));
@@ -227,11 +267,15 @@ export function palmStationView(live,d,player){
   const guests=staff.trays.map(()=>palmRaft(live));
   const occupied=[false,false,false],depart=[false,false,false];
   const queue=palm.queue,lastGuest=[null,null,null];
+  const shutter=runoutReturn(live,queue.belt);
+  // Each boat stays with its rider even when another dispatch uses the
+  // same lane. Recycle only after the boat has rolled under the hood.
+  const returning=new Map(),spares=[];
+  for(const m of guests)m.visible=false;
   let clock=null,lastRide=null,heroLoaded=false;
-  const follow=(m,x,y,z,heading,f)=>{
+  const follow=(m,x,y,z,heading)=>{
     m.visible=true;
-    // Submerge at the pool lip; the rider carries on into the skim.
-    m.position.set(x,y-.08-1.3*Math.max(0,(f-.965)/.035)**2,z);
+    m.position.set(x,y-.08,z);
     m.rotation.y=heading;
   };
   return time=>{
@@ -240,10 +284,32 @@ export function palmStationView(live,d,player){
     const lane=ride?(ride.course===d.slide?2:palm.leads.indexOf(ride.course)):-1;
     queue.tick(dt,player);
     hero.visible=false;
+    let opening=0;
+    for(const [a,m] of returning){
+      const at=running&&(a.phase==='pool'||a.phase==='walk')&&queue.raftAt(a,a.pose());
+      if(!at){
+        m.visible=false;m.geometry=template.geometry;
+        spares.push(m);returning.delete(a);continue;
+      }
+      if(a.phase==='pool'&&a.age>1.25)m.geometry=openRing;
+      m.position.set(at[0],at[1],at[2]);m.rotation.y=at[3];
+      if(a.phase==='walk'&&a.walk>=queue.rollAt){
+        const u=Math.max(0,Math.min(1,(queue.belt.hood+2.65-at[0])/1.5,1-(a.walk-queue.hiddenAt)/.34));
+        opening=Math.max(opening,u*u*(3-2*u));
+      }
+    }
+    shutter(opening);
     for(let i=0;i<3;i++){
       const t=staff.trays[i],a=queue.riders[i];
       occupied[i]=Math.abs(player.x-t.x)<1.65&&Math.abs(player.z-t.z)<1.44&&Math.abs(player.y-t.h)<4;
       depart[i]=false;
+      const rider=lastGuest[i];
+      if(rider?.phase==='pool'&&running){
+        const boat=guests[i],at=queue.raftAt(rider,rider.pose());
+        returning.set(rider,boat);
+        boat.position.set(at[0],at[1],at[2]);boat.rotation.y=at[3];
+        guests[i]=spares.pop()||palmRaft(live);
+      }
       if(a&&a!==lastGuest[i]){
         depart[i]=true;
         const tmp=guests[i];guests[i]=stock[i];stock[i]=tmp;
@@ -253,11 +319,13 @@ export function palmStationView(live,d,player){
       if(a){
         const pose=a.pose();
         if(pose.z<13.2&&pose.y>27)occupied[i]=true;
-        follow(guests[i],pose.x,pose.y-.12,pose.z,pose.h,a.age/queue.rides[i].duration);
+        follow(guests[i],pose.x,pose.y-.12,pose.z,pose.h);
       }
     }
     if(ride&&ride!==lastRide){
-      heroLoaded=flow.lanes[lane].stock;depart[lane]=true;
+      // A bare jump neither consumes nor restarts a pending delivery.
+      heroLoaded=!!palm.raft?.mounted&&flow.lanes[lane].stock;
+      depart[lane]=heroLoaded;
       if(heroLoaded){
         const spare=hero;hero=stock[lane];stock[lane]=spare;
         hero.quaternion.identity();
@@ -265,7 +333,7 @@ export function palmStationView(live,d,player){
     }
     lastRide=ride;
     if(ride&&heroLoaded){
-      follow(hero,player.x-O,player.y,player.z,player.face,0);
+      follow(hero,player.x-O,player.y,player.z,player.face);
     }else if(palm.raft){
       const r=palm.raft;
       hero.visible=true;
