@@ -1,4 +1,6 @@
-import {dressSummit} from './summit-footings.js?v=0.285.0-dev';
+import {cabinetArt} from './control-kit.js?v=0.293.0-dev';
+import {pressureKit} from './pressure-kit.js?v=0.292.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.288.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.278.0-dev';
@@ -3986,7 +3988,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   })();
   const works=d.works,{dx,dz}=works.site,room=group(g,dx,0,dz);
   // Cables use world positions. Only the fixtures and moving assemblies use room coordinates.
-  const updateGallery=pumpGalleryView(room,group(live,dx,0,dz),supply,d,player,scene);
+  const updateGallery=pumpGalleryView(room,group(live,dx,0,dz),supply,d,player,scene,finishAsset);
   bake(room);
   worksDaylight(g,d);
   const green=group(live);
@@ -4038,8 +4040,15 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   label(g,'TURBINE',32.8,9.6,tb.z,3,.7).rotation.y=-Math.PI/2;
   // The shared ride path is in world coordinates. Keep the static supports
   // local to the greybox, clear of the trail and its underpass.
-  const chuteRoot=group(live,-O,0,0),animateSlide=flume(chuteRoot,d.slide),animateOrange=flume(chuteRoot,d.orange),animateOrangeB=flume(chuteRoot,d.orange.next);
-  // v1.05 Summit Slide dressing, all from the course's own spans (greybox: no art pass).
+  const chuteRoot=group(live,-O,0,0),animateSlide=flume(chuteRoot,d.slide);
+  const orangeSections=[];
+  function summitLeg(leg){
+    const i=chuteRoot.children.length,animate=flume(chuteRoot,leg);
+    orangeSections.push(chuteRoot.children[i]);
+    return animate;
+  }
+  const animateOrange=summitLeg(d.orange),animateOrangeB=summitLeg(d.orange.next);
+  // Summit Slide dressing follows the same spans as the ride.
   const animateOrangeKit=(()=>{
     const tubeMat=new T.MeshPhongMaterial({color:0x0d2a5c,shininess:95,specular:0x6688cc,side:T.DoubleSide});
     const guardMat=new T.MeshPhongMaterial({color:0xff8a3a,transparent:true,opacity:.42,shininess:80,side:T.DoubleSide,depthWrite:false});
@@ -4078,7 +4087,39 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     }
     if(inserts.length){const im=new T.InstancedMesh(new T.CapsuleGeometry(.11,1,3,8),new T.MeshBasicMaterial({color:0xffffff}),inserts.length);const M=new T.Matrix4(),Q=new T.Quaternion(),c=new T.Color();
       inserts.forEach((k,i)=>{Q.setFromUnitVectors(new T.Vector3(0,1,0),k.t);M.compose(k.p,Q,new T.Vector3(1,k.len,1));im.setMatrixAt(i,M);im.setColorAt(i,c.set(k.c))});im.castShadow=false;g2.add(im)}
+    const bowlStart=g2.children.length;
     const animateBowl=summitModel(g2,d.orange,flumeFilmProfile);
+    const shell=[];
+    for(const obj of g2.children.slice(bowlStart))obj.traverse(o=>{
+      if(o.isMesh&&!o.material.transparent)shell.push(o);
+    });
+    // Keep the procedural surfaces for the saddle fit and as a load fallback.
+    parkAsset('SummitFlume',art=>{
+      const pieces=['Dish','Inlet','Outlet','Approach','Return','Couplers'];
+      // Validate the four source grids before retiring their draw calls.
+      const grids=[[0,17157],[4,2401],[9,7987],[13,1078]];
+      if(shell.length!==22||grids.some(([i,n])=>shell[i].geometry.attributes.position.count!==n))return;
+      if(pieces.some(key=>!art.getObjectByName(key)?.isMesh))return;
+      if(orangeSections.some(g=>g.children[0]?.material.color?.getHex()!==0x174078))return;
+      const satin=new T.MeshStandardMaterial({vertexColors:true,roughness:.43,side:T.DoubleSide});
+      art.traverse(o=>{if(o.isMesh)o.material=satin});
+      chuteRoot.add(art);
+      for(const [i] of grids)shell[i].visible=false;
+      for(const o of shell)if(o.visible)o.material=satin;
+      const enamel=new T.MeshStandardMaterial({color:0xff7919,roughness:.4,side:T.DoubleSide});
+      const blue=new T.MeshStandardMaterial({color:0x143564,roughness:.49,side:T.DoubleSide});
+      const casing=new T.MeshStandardMaterial({vertexColors:true,roughness:.59,side:T.DoubleSide});
+      for(const [i,group] of orangeSections.entries()){
+        const [lower,upper]=group.children;
+        const replacement=art.getObjectByName(i?'Return':'Approach');
+        replacement.castShadow=lower.castShadow;
+        replacement.material=casing;
+        lower.visible=false;
+        upper.material=enamel;
+      }
+      for(const o of g2.children)if(o.material===tubeMat)o.material=blue;
+    },'0.291.0-dev');
+    if(B.guard)summitGuard(chuteRoot,B);
     const kitPosts=[];
     // Anchor only on dry ground clear of the folded return tube.
     for(const a of [.2,1.2,2.45,3.2,4.4,5.3]){
@@ -4773,7 +4814,7 @@ function southCompressors(g,live,w){
 // Two full-height sightlines meeting at one post. The same solid glass
 // footprints still protect the drop and locate the frames. Use one thin,
 // two-sided pane per run, with highlights concentrated above eye level.
-function controlCabin(g,live){
+function controlCabin(g,live,legacy){
   const ink=0x112f4c,steel=0x87a8ba,edge=0xc2d5da,blue=0x355e77,amber=0xffb825;
   const tex=document.createElement('canvas');tex.width=tex.height=256;
   const ctx=tex.getContext('2d'),wash=ctx.createLinearGradient(0,0,0,256);
@@ -4823,7 +4864,7 @@ function controlCabin(g,live){
   box(frame,ink,64.6,31,-1,20.5,.46,11.7);
   for(const x of [57,61,65,69,73]){
     box(frame,blue,x,30.71,-1,3.91,.14,9.72);
-    box(frame,0xfff7cf,x,30.61,-.48,.55,.09,5.7);
+    box(legacy,0xfff7cf,x,30.61,-.48,.55,.09,5.7);
   }
   for(const y of [19.42,19.83]){
     box(frame,y<19.7?ink:steel,69,y,4.12,10.7,.36,.34);
@@ -4843,18 +4884,18 @@ function controlCabin(g,live){
   // Readouts set into the back wall, away from the switch and both doors.
   box(frame,ink,69.3,23.92,-5.43,9.12,7.72,.19);
   box(frame,blue,69.3,23.98,-5.28,8.78,7.38,.14);
-  box(frame,ink,69.3,22.72,-5.15,8.22,4.19,.16);
+  box(legacy,ink,69.3,22.72,-5.15,8.22,4.19,.16);
   for(let j=0;j<3;j++){
     const x=66.72+j*2.57;
-    rod(frame,steel,x,23.52,-5.02,1,.17).rotation.x=Math.PI/2;
-    rod(frame,0xecfaff,x,23.52,-4.91,.82,.12).rotation.x=Math.PI/2;
-    for(let i=-2;i<=2;i++)box(frame,i===2?0xe84d25:ink,x+.61*Math.sin(i*.79),23.52+.61*Math.cos(i*.79),-4.82,.075,.17,.04).rotation.z=-i*.79;
-    box(frame,ink,x,23.52,-4.77,.07,.97,.06).rotation.z=.85-j*.69;
+    rod(legacy,steel,x,23.52,-5.02,1,.17).rotation.x=Math.PI/2;
+    rod(legacy,0xecfaff,x,23.52,-4.91,.82,.12).rotation.x=Math.PI/2;
+    for(let i=-2;i<=2;i++)box(legacy,i===2?0xe84d25:ink,x+.61*Math.sin(i*.79),23.52+.61*Math.cos(i*.79),-4.82,.075,.17,.04).rotation.z=-i*.79;
+    box(legacy,ink,x,23.52,-4.77,.07,.97,.06).rotation.z=.85-j*.69;
     // Rake the existing readouts within the gauge panel's depth.
     // Keep every face a direct child for the existing cabin bake.
     const tilt=-.14,c=Math.cos(tilt),s=Math.sin(tilt);
     const display=(color,u,v,z,w,h,d)=>{
-      box(frame,color,x+u,21.75+v*c-z*s,-5.01+v*s+z*c,w,h,d).rotation.x=tilt;
+      box(legacy,color,x+u,21.75+v*c-z*s,-5.01+v*s+z*c,w,h,d).rotation.x=tilt;
     };
     display(steel,0,0,-.03,2.28,1.16,.15);
     display(ink,0,0,.048,2.13,1.01,.055);
@@ -4865,8 +4906,8 @@ function controlCabin(g,live){
     }
   }
   for(const x of [65.47,73.16]){
-    box(frame,ink,x,26.19,-5.09,.48,1.09,.33);
-    box(frame,amber,x,26.19,-4.89,.31,.84,.16);
+    box(legacy,ink,x,26.19,-5.09,.48,1.09,.33);
+    box(legacy,amber,x,26.19,-4.89,.31,.84,.16);
   }
   // A narrow service stripe leads around the switch to the viewing corner.
   for(const [x,z,w,d] of [[72.92,-.92,.095,7.96],[68.72,3.02,8.5,.095]]){
@@ -4876,8 +4917,8 @@ function controlCabin(g,live){
   // and on the turn into Control. +Z in each bay faces the walkway.
   function serviceBay(x,z,yaw,width,title){
     const c=Math.cos(yaw),s=Math.sin(yaw),end=width/2;
-    const plate=(col,u,h,w,t,depth=.04,v=.03)=>{
-      const m=box(frame,col,x+c*u+s*v,20+h,z-s*u+c*v,w,t,depth);
+    const plate=(col,u,h,w,t,depth=.04,v=.03,parent=frame)=>{
+      const m=box(parent,col,x+c*u+s*v,20+h,z-s*u+c*v,w,t,depth);
       m.rotation.y=yaw;
     };
     for(let u=-end+.85;u<end;u+=.85)plate(0x37566e,u,5.31,.036,10.6);
@@ -4908,18 +4949,18 @@ function controlCabin(g,live){
         plate(steel,u,6.935,.13,.62,.07,.32);
       }
       for(const h of [5.05,6.27])plate(steel,feed+.115,h,.56,.13,.07,.32);
-      plate(ink,feed,3.47,1.97,2.24,.14,.15);
-      plate(steel,feed,3.47,1.76,2.06,.08,.26);
-      for(let k=0;k<5;k++)plate(blue,feed,3.1+.18*k,1.34,.094,.045,.32);
-      plate(amber,feed,4.18,1.36,.14,.05,.32);
+      plate(ink,feed,3.47,1.97,2.24,.14,.15,legacy);
+      plate(steel,feed,3.47,1.76,2.06,.08,.26,legacy);
+      for(let k=0;k<5;k++)plate(blue,feed,3.1+.18*k,1.34,.094,.045,.32,legacy);
+      plate(amber,feed,4.18,1.36,.14,.05,.32,legacy);
       const u=end*.35;
       plate(ink,u,3.72,3.68,1.21,.1,.13);
       const tag=label(g,title,x+c*u+s*.2,23.72,z-s*u+c*.2,3.48,.98,'#193d58');
       tag.rotation.y=yaw;tag.material.side=T.FrontSide;
       // Caged amber fitting, colour only.
-      plate(ink,u,5.35,1.42,.81,.12,.12);
-      plate(0xffda87,u,5.35,1.19,.55,.1,.22);
-      for(const du of [-.4,0,.4])plate(blue,u+du,5.35,.052,.64,.05,.29);
+      plate(ink,u,5.35,1.42,.81,.12,.12,legacy);
+      plate(0xffda87,u,5.35,1.19,.55,.1,.22,legacy);
+      for(const du of [-.4,0,.4])plate(blue,u+du,5.35,.052,.64,.05,.29,legacy);
     }
   }
   serviceBay(55,-14.25,Math.PI/2,15.5,'AUX  02');
@@ -4931,20 +4972,21 @@ function controlCabin(g,live){
 
 // The header and its six tees are fixed. Leave the middle of the gallery
 // unobstructed, with a flush inspection panel tracing each buried line.
-function coolantGallery(g,w,O){
+function coolantGallery(g,w,O,plant,hardware){
   const kit=group(g),navy=0x193958,deep=0x102c48,steel=0xb8cbd3,
     silver=0xe3eeec,teal=0x12b5bf,petrol=0x057584,amber=0xffbc03;
-  const collar=(x,y,z,r,h,c,across=false)=>{
-    const m=part(kit,new T.CylinderGeometry(r,r,h,16),c,x,y,z);
+  const collar=(x,y,z,r,h,c,across=false,parent=kit)=>{
+    const m=part(parent,new T.CylinderGeometry(r,r,h,16),c,x,y,z);
     if(across)m.rotation.z=Math.PI/2;
     return m;
   };
-  const rail=w.coolantRail;
+  const rail=w.coolantRail,trim=group(g);
+  hardware.add('Handrail',trim,trim);
   if(rail){
     const a=rail.x-O-rail.w/2,b=a+rail.w,z=rail.z-w.site.dz;
     const y=rail.h-.096;
-    box(kit,navy,(a+b)/2,19.74,-5.92,b-a,.44,.28);
-    box(kit,amber,(a+b)/2,20.02,-5.86,b-a,.19,.38);
+    box(trim,navy,(a+b)/2,19.74,-5.92,b-a,.44,.28);
+    box(trim,amber,(a+b)/2,20.02,-5.86,b-a,.19,.38);
     box(kit,amber,(a+b)/2,20.018,-6.92,b-a,.03,.11);
     // Each inverted U has formed corners and steel foot plates. One top
     // rail runs above each pipe bend without passing through its crown.
@@ -4959,54 +5001,55 @@ function coolantGallery(g,w,O){
       line(l+.3,y,r-.3,y);
       path.add(new T.QuadraticBezierCurve3(v(r-.3,y),v(r,y),v(r,y-.3)));
       line(r,y-.3,r,20.06);
-      part(kit,new T.TubeGeometry(path,40,.096,7,false),amber);
+      part(trim,new T.TubeGeometry(path,40,.096,7,false),amber);
       const pipe=w.units.find(u=>u.x>l&&u.x<r);
       if(pipe){
         for(const x of [l,r]){
           const end=pipe.x+Math.sign(x-pipe.x)*.8;
-          collar((x+end)/2,20.64,z,.065,Math.abs(end-x),amber,true);
-          collar(end,(y+20.64)/2,z,.065,y-20.64,amber);
+          collar((x+end)/2,20.64,z,.065,Math.abs(end-x),amber,true,trim);
+          collar(end,(y+20.64)/2,z,.065,y-20.64,amber,false,trim);
         }
-      }else collar(m,20.64,z,.065,r-l,amber,true);
+      }else collar(m,20.64,z,.065,r-l,amber,true,trim);
       for(const x of [l,r]){
-        box(kit,steel,x,20.13,z,.36,.25,.45);
-        box(kit,deep,x,20.22,z+.24,.11,.11,.045);
+        box(trim,steel,x,20.13,z,.36,.25,.45);
+        box(trim,deep,x,20.22,z+.24,.11,.11,.045);
       }
     }
   }
   // Tank shell, compressed cap and rolled steel bands.
-  collar(80,24,-17.5,3.5,7.8,teal);
+  collar(80,24,-17.5,3.5,7.8,teal,false,plant);
   for(const y of [20.38,23.25,27.52]){
-    collar(80,y,-17.5,3.57,.34,steel);
-    collar(80,y+.14,-17.5,3.6,.063,silver);
-    collar(80,y-.21,-17.5,3.54,.08,petrol);
+    collar(80,y,-17.5,3.57,.34,steel,false,plant);
+    collar(80,y+.14,-17.5,3.6,.063,silver,false,plant);
+    collar(80,y-.21,-17.5,3.54,.08,petrol,false,plant);
   }
-  collar(80,27.91,-17.5,3.46,.47,petrol);
-  collar(80,28.19,-17.5,2.91,.14,teal);
+  collar(80,27.91,-17.5,3.46,.47,petrol,false,plant);
+  collar(80,28.19,-17.5,2.91,.14,teal,false,plant);
   box(kit,navy,80,25.31,-14.05,5.72,1.34,.42);
   label(g,'COOLANT',80,25.31,-13.82,5.58,1.18,'#173756').material.side=T.FrontSide;
   const last=w.units.at(-1).x;
-  collar((83+last)/2,26.32,-18,.57,last-83,steel,true);
-  collar(83.65,26.32,-18,.84,.41,petrol,true);
+  collar((83+last)/2,26.32,-18,.57,last-83,steel,true,plant);
+  collar(83.65,26.32,-18,.84,.41,petrol,true,plant);
   for(const u of w.units){
     const x=u.x;
     if(x===last){
       // Turn the common header down into the last module.
-      ball(kit,steel,x,26.32,-18,.58);
+      ball(plant,steel,x,26.32,-18,.58);
     }else{
-      collar(x,26.32,-18,.61,1.2,steel,true);
-      for(const side of [-1,1])collar(x+.65*side,26.32,-18,.649,.09,silver,true);
+      collar(x,26.32,-18,.61,1.2,steel,true,plant);
+      for(const side of [-1,1])collar(x+.65*side,26.32,-18,.649,.09,silver,true,plant);
     }
-    collar(x,25.04,-18,.51,2.57,steel);
-    collar(x,24.32,-18,.74,.28,petrol);
-    collar(x,24.52,-18,.76,.15,steel);
-    collar(x,25.74,-18,.57,.12,silver);
+    collar(x,25.04,-18,.51,2.57,steel,false,plant);
+    collar(x,24.32,-18,.74,.28,petrol,false,plant);
+    collar(x,24.52,-18,.76,.15,steel,false,plant);
+    collar(x,25.74,-18,.57,.12,silver,false,plant);
     // Flush dark louvres with slanted blades, raised sign band and side seams.
     box(kit,teal,x,21.54,-18,4.98,2.99,5.96,.15);
     box(kit,petrol,x,20.18,-18,5,.34,6);
-    box(kit,deep,x,21.58,-15.013,3.54,1.98,.095);
+    hardware.add('Intake',group(g,x,21.58,-15.013),trim);
+    box(trim,deep,x,21.58,-15.013,3.54,1.98,.095);
     for(let j=0;j<6;j++)
-      box(kit,teal,x,20.75+j*.32,-14.95,3.62,.135,.19).rotation.x=-.29;
+      box(trim,teal,x,20.75+j*.32,-14.95,3.62,.135,.19).rotation.x=-.29;
     for(const side of [-1,1]){
       box(kit,petrol,x+side*2.1,21.56,-15.013,.078,2.36,.1);
       for(const y of [20.64,22.57])box(kit,silver,x+side*2.29,y,-15,.09,.09,.09);
@@ -5033,6 +5076,7 @@ function coolantGallery(g,w,O){
   }
   for(const y of [28.98,29.23])box(kit,0xef8224,107,y,-21.24,51,.145,.19);
   for(let x=82;x<133;x+=4)box(kit,steel,x,29.1,-21.09,.21,.63,.21);
+  bake(trim).castShadow=false;
   bake(kit).castShadow=false;
 }
 
@@ -5096,12 +5140,12 @@ function coolantSightGlass(live,w){
   };
 }
 
-function pumpGalleryView(g,live,supply,d,player,scene){
+function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
   const w=d.works,O=d.origin+w.site.dx,offsetZ=w.site.dz;
   const steel=0xa4b8c8,ink=0x193754,teal=0x2499af,yellow=0xffbc20,
     ice=0xc7fcff,orange=0xf56432,green=0x3bff9e;
   const sightGlass=coolantSightGlass(live,w);
-  const gates=[],cabin=controlCabin(g,live);
+  const gates=[],legacy=group(live),cabin=controlCabin(g,live,legacy);
   for(const b of d.platforms){
     const x=b.x-O,z=(b.z-offsetZ);
     if(b.kind==='pumpGlass')cabin.pane(b,x,z);
@@ -5165,13 +5209,14 @@ function pumpGalleryView(g,live,supply,d,player,scene){
     kit.position.set(74,8,30);
     live.add(kit);
   },'0.273.0-dev');
-  const updateLine=pressureLineView(g,live,d);
+  const hardware=pressureKit(live,finishAsset);
+  const updateLine=pressureLineView(g,live,d,hardware);
   // Steel roof trusses above the maintenance aisles. Leave skylights between bays.
   for(let x=68;x<=152;x+=12){
     for(const y of [30,32])box(g,ink,x,y,4,.32,.32,52);
     for(let j=0;j<13;j++)box(g,steel,x,31,-20+4*j,.16,.2,4.47).rotation.x=(j%2?1:-1)*.464;
     for(const z of [-21.8,29.7])box(g,steel,x,26,z,.55,12,.55);
-    for(const z of [-9,8,22])box(g,ice,x,29.7,z,.84,.18,6);
+    for(const z of [-9,8,22])box(legacy,ice,x,29.7,z,.84,.18,6);
   }
   for(const z of [-21,3,28])box(g,ink,104,32,z,78,.35,.52);
   for(let x=83;x<135;x+=8){
@@ -5190,30 +5235,35 @@ function pumpGalleryView(g,live,supply,d,player,scene){
   doorSign.rotation.y=Math.PI;doorSign.material.side=T.FrontSide;
   const leverBase=group(live,70,20,-2);leverBase.scale.setScalar(1.48);
   const lever=rocker(leverBase,{x:0,z:0,get reject(){return w.switch.reject}},false);
-  coolantGallery(g,w,O);
+  bake(legacy).castShadow=false;
+  const panel=cabinetArt(live,legacy,leverBase,finishAsset);
+  // Keep the procedural plant separate from moving fixtures and wall surfaces.
+  const plant=group(live);
+  coolantGallery(g,w,O,plant,hardware);
+  hardware.install();
   for(const z of [7.5,12.5])box(g,yellow,104,8.018,z,77,.03,.12);
   const pumps=w.units.map(u=>{
     const x=u.x;
     const drawCable=supplyView(supply,supply,u,scene,player);
     // Skid, finned motor, coupling, impeller and bolted elbow.
-    box(g,0x8997a0,x,8.28,0,4.6,.56,7);
-    box(g,ink,x,8.68,0,3.5,.24,6.5);
-    const axial=(color,z,r,len)=>{rod(g,color,x,9.72,z,r,len).rotation.x=Math.PI/2};
+    box(plant,0x8997a0,x,8.28,0,4.6,.56,7);
+    box(plant,ink,x,8.68,0,3.5,.24,6.5);
+    const axial=(color,z,r,len)=>{rod(plant,color,x,9.72,z,r,len).rotation.x=Math.PI/2};
     axial(teal,1.66,1.04,2.8);axial(steel,3.09,.94,.17);axial(ink,3.2,.8,.1);
     axial(yellow,-.16,.45,.96);axial(teal,-1.57,1.26,1.98);
     for(let j=0;j<14;j++){
       const a=j*Math.PI/7;
-      box(g,0x52bfd0,x+1.03*Math.cos(a),9.72+1.03*Math.sin(a),1.63,.18,.09,2.35).rotation.z=a;
+      box(plant,0x52bfd0,x+1.03*Math.cos(a),9.72+1.03*Math.sin(a),1.63,.18,.09,2.35).rotation.z=a;
     }
     const rotor=group(live,x,9.72,3.29);
     for(let i=0;i<3;i++)box(rotor,steel,0,0,0,.13,1.44,.08).rotation.z=i*Math.PI/3;
     ball(rotor,yellow,0,0,.05,.2);
-    tube(g,steel,[[x,9.74,-1.7],[x,9.74,-3],[x,10.2,-3.5],[x,12,-3.5]],.69);
+    tube(plant,steel,[[x,9.74,-1.7],[x,9.74,-3],[x,10.2,-3.5],[x,12,-3.5]],.69);
     for(const y of [11.4,12,17.6,19.8]){
-      rod(g,steel,x,y,-3.5,1,.26);
-      for(let j=0;j<6;j++)rod(g,ink,x+.84*Math.cos(j*Math.PI/3),y,-3.5+.84*Math.sin(j*Math.PI/3),.07,.39);
+      rod(plant,steel,x,y,-3.5,1,.26);
+      for(let j=0;j<6;j++)rod(plant,ink,x+.84*Math.cos(j*Math.PI/3),y,-3.5+.84*Math.sin(j*Math.PI/3),.07,.39);
     }
-    rod(g,steel,x,18.7,-3.5,.7,2.2);
+    rod(plant,steel,x,18.7,-3.5,.7,2.2);
     // Sight glass with a dark backing and a moving liquid front.
     for(const side of [-1,1]){
       box(g,0xaffbff,x+side*.56,14.8,-3.02,.028,5.38,.032);
@@ -5222,7 +5272,7 @@ function pumpGalleryView(g,live,supply,d,player,scene){
     box(g,ink,x,14.8,-4.08,1,5.5,.22);
     for(const side of [-1,1])box(g,steel,x+side*.68,14.8,-3.5,.14,5.5,.22);
 
-    tube(g,steel,[[x,19.8,-3.5],[x,20.3,-4],[x,20.3,-5.4],[x,19.5,-6.4]],.48);
+    tube(plant,steel,[[x,19.8,-3.5],[x,20.3,-4],[x,20.3,-5.4],[x,19.5,-6.4]],.48);
     // Flush inspection strip follows the buried pipe beneath the walkway.
     box(g,ink,x,20.025,-10.6,.87,.05,8.8);
     const strip=box(live,ice,x,20.066,-10.6,.48,.05,8.8);
@@ -5242,6 +5292,26 @@ function pumpGalleryView(g,live,supply,d,player,scene){
       strip.material=paint(w.fill?0x19f7ff:steel);
     };
   });
+  bake(plant);
+  parkAsset('HallPlant',asset=>{
+    const skid=asset.getObjectByName('Skid'),tank=asset.getObjectByName('Reservoir');
+    if(!skid||!tank||w.units.length!==6)return;
+    finishAsset?.(asset);
+    // All six pump axes are defined by the existing cable and fan stations.
+    const bank=new T.Group(),matrix=new T.Matrix4();
+    bank.name='Filter Works plant';
+    skid.updateWorldMatrix(true,true);
+    skid.traverse(part=>{
+      if(!part.isMesh)return;
+      const batch=new T.InstancedMesh(part.geometry,part.material,w.units.length);
+      w.units.forEach(({x},i)=>batch.setMatrixAt(i,matrix.makeTranslation(x,0,0).multiply(part.matrixWorld)));
+      batch.receiveShadow=true;bank.add(batch);
+    });
+    if(!bank.children.length)return;
+    bank.add(tank);
+    live.add(bank);
+    plant.visible=false;
+  },'0.290.0-dev');
   return s=>{
     const cut=s.cut,elapsed=cut?.hall;
     // Integral of the coast-down speed, so rotors never reverse.
@@ -5251,34 +5321,38 @@ function pumpGalleryView(g,live,supply,d,player,scene){
     updateLine();
     for(const [gate,b] of gates)gate.visible=!b.broken;
     serviceDoors();doorSign.visible=w.exit.broken;
+    panel(elapsed==null?(w.online?1:0):1-u);
     lever(w.cleared,w.online,Math.min(.05,s.elapsed||.016));
     for(const update of pumps)update(clock,cut);
   };
 }
 
-function pressureLineView(g,live,d){
+function pressureLineView(g,live,d,hardware){
   const w=d.works,O=d.origin+w.site.dx,offsetZ=w.site.dz;
   const steel=0xa4bacb,ink=0x153650,teal=0x168298,safety=0xffc322;
   const heads=w.pistons.map((b,i)=>{
     const x=b.x-O;
-    rod(g,ink,x,8.16,(b.z-offsetZ),2.64,.32);
+    const foot=rod(live,ink,x,8.16,(b.z-offsetZ),2.64,.32);
+    hardware.add('Foot',group(live,x,8,b.z-offsetZ),foot);
     const shaft=rod(live,steel,x,8,(b.z-offsetZ),1.48,1);
     const guides=group(live,x,8,(b.z-offsetZ));
     for(const dx of [-2.48,2.48])for(const dz of [-2.48,2.48])
       rod(guides,ink,dx,.5,dz,.16,1);
     bake(guides);
+    hardware.add('Column',guides,guides);
+    guides.add(shaft);shaft.position.set(0,.5,0);
     const cap=group(live,x,0,(b.z-offsetZ));
     box(cap,teal,0,-.55,0,b.w,.7,b.d);
     box(cap,safety,0,-.1,0,b.w+.02,.2,b.d+.02);
     for(const z of [-1,1])for(let j=-3;j<=3;j++)
       box(cap,ink,j*.73,-.47,z*2.81,.38,.67,.04).rotation.z=.4;
     const rim=ring(cap,safety,0,.035,0,2.15,.085);rim.rotation.x=Math.PI/2;
-    bake(cap);
+    hardware.add('Table',cap,bake(cap));
     const lamp=rod(cap,0x34ffbe,0,.02,0,1.94,.04);
     label(cap,String(i+1),0,.066,0,2,1.4).rotation.x=-Math.PI/2;
     return ()=>{
       const height=Math.max(.1,b.h-8.86);
-      guides.scale.y=shaft.scale.y=height;shaft.position.y=8+height/2;
+      guides.scale.y=height;
       cap.position.y=b.h;lamp.material=paint(b.warn?0xff4422:0x30d8ad);
     };
   });
@@ -5289,8 +5363,9 @@ function pressureLineView(g,live,d){
     for(const z of [-1,1])for(let j=-2;j<=2;j++)
       box(ram,safety,j*.93,0,z*1.91,.46,3.74,.04).rotation.z=.26;
     rod(ram,steel,b.side*4.7,0,0,.82,3.4).rotation.z=Math.PI/2;
-    bake(ram);
-    box(g,teal,150+b.side*11,13.4,(b.z-offsetZ),3.9,10.8,4.8);
+    hardware.add('Press',ram,bake(ram),b.side<0);
+    const tower=box(live,teal,150+b.side*11,13.4,b.z-offsetZ,3.9,10.8,4.8);
+    hardware.add('Tower',group(live,150+b.side*11,8,b.z-offsetZ),tower,b.side<0);
     const lamp=box(ram,safety,0,1.8,0,5.98,.39,3.92);
     return ()=>{ram.position.x=b.x-O;lamp.material=paint(w.warning?0xff3024:safety)};
   });
@@ -5340,8 +5415,9 @@ function pressureLineView(g,live,d){
   {
     const dr=d.works.drain,x=dr.x-O;
     box(g,0x0b1d2c,x,20.012,(dr.z-offsetZ),dr.w-.2,.02,dr.d-.2);
-    const cover=group(g,x,20.11,(dr.z-offsetZ));grating(cover,dr.w-.3,dr.d-.3,steel);
-    for(const [dx,dz,w2,d2] of [[0,-dr.d/2,dr.w,.22],[0,dr.d/2,dr.w,.22],[-dr.w/2,0,.22,dr.d],[dr.w/2,0,.22,dr.d]])box(g,safety,x+dx,20.06,(dr.z-offsetZ)+dz,w2,.08,d2);
+    const grate=group(g,x,20,dr.z-offsetZ),cover=group(grate,0,.11,0);grating(cover,dr.w-.3,dr.d-.3,steel);
+    for(const [dx,dz,w2,d2] of [[0,-dr.d/2,dr.w,.22],[0,dr.d/2,dr.w,.22],[-dr.w/2,0,.22,dr.d],[dr.w/2,0,.22,dr.d]])box(grate,safety,dx,.06,dz,w2,.08,d2);
+    hardware.add('Drain',grate,grate);
     label(g,'DRAIN',x,20.14,(dr.z-offsetZ)+dr.d/2+.7,2.6,.7).rotation.x=-Math.PI/2;
   }
   // Grounded crank under piston 4: housings, a big flywheel in a recessed trench, orange
@@ -5354,6 +5430,7 @@ function pressureLineView(g,live,d){
   rod(wheel,ink,0,0,0,.45,3.4).rotation.z=Math.PI/2;
   box(wheel,0xff7a1a,0,-1.45,0,.7,1.4,2.6);
   const pin=rod(wheel,steel,.45,1.9,0,.2,.5);pin.rotation.z=Math.PI/2;
+  hardware.add('Drive',wheel,bake(wheel));
   const conrod=part(live,new T.BoxGeometry(.28,.28,1),paint(steel),0,0,0);
   const crossY=()=>d.works.pistons[3].h-1.2;
   label(g,'COOLANT ACCESS',136,21,-5.94,11,1.6);
@@ -5376,6 +5453,7 @@ function pressureLineView(g,live,d){
     for(let j=-2;j<=2;j++)box(ram,safety,j*.66,.4,b.d/2+.02,.32,.8,.04).rotation.z=.4;
     box(ram,0xff642d,0,.05,0,b.w-.1,.1,b.d-.1);
     rod(ram,steel,0,4,0,.45,6);
+    hardware.add('Ram',ram,bake(ram));
     const lamp=rod(ram,0xffb020,0,2.2,b.d/2+.1,.24,.2);lamp.rotation.x=Math.PI/2;
     return ()=>{ram.position.y=b.h-b.thickness;lamp.material=paint(b.warn?0xff3024:0xffb020)};
   });
@@ -5394,6 +5472,7 @@ function pressureLineView(g,live,d){
     for(const update of heads)update();
     for(const update of presses)update();
     for(const update of rams)update();
+    hardware.update();
     signal.material=paint(w.warning||w.jaws[1].x-O<155.9?0xff3024:0x39f596);
   };
 }
@@ -5690,4 +5769,48 @@ function marketFront(parent,site){
     }
   }
   bake(g);
+}
+
+// A single mipmapped diamond weave for the tensioned sheet and its skirt.
+// Keep it outside the mount traversal used to fit the support saddles.
+function summitGuard(parent,bowl){
+  const {contour,height,roof}=bowl.guard,c=bowl.course;
+  const base=contour.map(([u,v,h])=>bowl.world(c.point(u,v,h)));
+  const tile=document.createElement('canvas');tile.width=tile.height=128;
+  const ctx=tile.getContext('2d');
+  ctx.strokeStyle='#10284b';ctx.lineWidth=3.5;ctx.beginPath();
+  ctx.moveTo(0,0);ctx.lineTo(128,128);ctx.moveTo(128,0);ctx.lineTo(0,128);ctx.stroke();
+  const mesh=new T.CanvasTexture(tile);
+  mesh.wrapS=mesh.wrapT=T.RepeatWrapping;mesh.colorSpace=T.SRGBColorSpace;
+  const pos=[],uv=[],idx=T.ShapeUtils.triangulateShape(contour.map(([u,v])=>new T.Vector2(u,v)),[]).flat();
+  const put=(p,u,v)=>{pos.push(p.x,p.y,p.z);uv.push(u/.87,v/.87)};
+  roof.forEach((p,i)=>put(p,contour[i][0],contour[i][1]));
+  let distance=0;
+  for(let i=0;i<=roof.length;i++){
+    const j=i%roof.length,[u,v,h]=contour[j],n=pos.length/3;
+    if(i){
+      distance+=Math.hypot(u-contour[i-1][0],v-contour[i-1][1]);
+      idx.push(n-2,n-1,n,n,n-1,n+1);
+    }
+    put(roof[j],distance,height);put(base[j],distance,h);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);
+  const fabric=new T.MeshBasicMaterial({map:mesh,transparent:true,opacity:.75,depthWrite:false,side:T.DoubleSide});
+  fabric.forceSinglePass=true;
+  const cover=new T.Mesh(geo,fabric);cover.name='Summit safety net';parent.add(cover);
+  const frame=group(parent);
+  const line=(a,b,r)=>{
+    const axis=new T.Vector3().subVectors(b,a);
+    const bar=part(frame,new T.CylinderGeometry(r,r,axis.length()+.015,6,1,true),0x25446c,
+      (a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);
+    bar.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());
+  };
+  const guide=[0,24,48,49,63,77,91,105,119,133,147,161];
+  for(const i of guide)line(base[i],roof[i],.048);
+  for(const i of [49,63,77])line(roof[i],roof[i+69],.027);
+  // Straight segments keep the tension cable on the polygon at the throat.
+  for(let i=0;i<roof.length;i++)line(roof[i],roof[(i+1)%roof.length],.045);
+  bake(frame).castShadow=false;
 }

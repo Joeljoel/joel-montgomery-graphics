@@ -5,7 +5,7 @@ import {propulsion} from './thrust.js?v=0.267.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.281.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {parkFinishes} from './park-finishes.js?v=0.265.0-dev';
+import {parkFinishes} from './park-finishes.js?v=0.293.0-dev';
 import {playerArt} from './player-art.js?v=0.272.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.274.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.261.0-dev';
@@ -200,7 +200,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.287.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.293.0-dev';
 import {landView} from './world.js?v=0.239.0-dev';
 import {slideParkView} from './demo.js?v=0.260.0-dev';
 export function createView(game){

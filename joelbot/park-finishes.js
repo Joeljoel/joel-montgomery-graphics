@@ -51,6 +51,28 @@ function finishShader(shader){
 export function parkFinishes(renderer){
   let probe;
   return root=>{
+    if(root.name==='Pressure machinery'||root.name==='Operator hardware'){
+      for(const {material:m} of root.children){
+        if(m.name!=='Alloy'&&m.name!=='Coating')continue;
+        m.onBeforeCompile=finishShader;
+        m.customProgramCacheKey=()=>'park-mr-1';
+        if(m.name==='Alloy'){
+          probe??=reflections(renderer);
+          m.envMap=probe.texture;m.envMapIntensity=1.16;
+        }
+      }
+      return;
+    }
+    if(root.name==='HallPlant asset'){
+      // The same filtered reflection cards, local to unpainted fittings only.
+      root.traverse(o=>{
+        if(!o.isMesh||!['BrushedSteel','Copper','Brass'].includes(o.material.name))return;
+        probe??=reflections(renderer);
+        o.material.envMap=probe.texture;
+        o.material.envMapIntensity=1.16;
+      });
+      return;
+    }
     const hero=root.name==='Joelbot asset';
     if(!hero&&root.name!=='Terrace asset')return;
     root.updateMatrixWorld(true);

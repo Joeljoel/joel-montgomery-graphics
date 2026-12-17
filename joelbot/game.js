@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.287.0-dev';
+const buildVersion='0.293.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -1972,9 +1972,9 @@ function moveVertically(dt,inputZ,startX,startZ){
     const top=b.topAt?b.topAt(p.x,p.z):b.h;
     // The roller lip admits a boot within the same .05 slope tolerance
     // as barrier(). Catch it as the grate rises under a descending jump.
-    const followSlope=b.topAt&&(!wasAirborne||b.kind==='rollerCover'&&p.vy<=0)&&Math.abs(oldY-top)<.05;
+    const followSlope=b.kind==='bowlGuard'? !wasAirborne&&Math.abs(oldY-b.topAt(startX,startZ))<.05 : b.topAt&&(!wasAirborne||b.kind==='rollerCover'&&p.vy<=0)&&Math.abs(oldY-top)<.05;
     // A rising raft can meet a descending boot between simulation ticks.
-    const oldTop=wasAirborne&&b.previousH!==undefined?b.previousH:top;
+    const oldTop=b.kind==='bowlGuard'?b.topAt(startX,startZ):wasAirborne&&b.previousH!==undefined?b.previousH:top;
     if((followSlope||(oldY>=oldTop-.001||b.radius&&!wasAirborne)&&p.y<=top)&&inBounds(b,p.x,p.z)){
       if(b===demo?.works?.hatch&&flight==='dive'&&demo.works.crack()){
         strike(1);sound('slam');puff();continue;

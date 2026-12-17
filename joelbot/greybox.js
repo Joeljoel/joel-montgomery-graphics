@@ -1398,6 +1398,40 @@ function createGreybox(){
   };
   const orange=d.orange=orangeLeg(LA,'a');orange.next=orangeLeg(LB,'b');
   {
+    // The roof and its one-way landing share the exact pitched plan, including
+    // the small round return and the scalloped edge of the opening sleeve.
+    const c=bowl.course,contour=[],height=c.base+5.58;
+    const append=(u,v,y=c.floor(u,v)-.10)=>contour.push([u,v,y]);
+    const end=c.cu-.18;
+    for(let i=0;i<=48;i++){
+      const a=i*Math.PI/48,v=c.tangentRadius-(c.rim-c.tangentRadius)*Math.cos(a);
+      append(end-1.45*Math.sin(a)**2,v,c.floor(end,c.inner)-.10+2.05*Math.sin(a));
+    }
+    append(0,c.rim);
+    for(let i=1;i<=112;i++){
+      const a=(2*Math.PI+c.cut)*i/112;
+      append(c.rim*Math.sin(a),c.rim*Math.cos(a));
+    }
+    const start=Math.atan2(c.rim*Math.cos(c.cut)-c.cv,c.rim*Math.sin(c.cut)-c.cu);
+    for(let i=1;i<=12;i++){
+      const a=start+(Math.PI/2-start)*i/12;
+      append(c.cu+c.turn*Math.cos(a),c.cv+c.turn*Math.sin(a));
+    }
+    const roof=contour.map(([u,v])=>bowl.world(c.point(u,v,height)));
+    const level=(x,z)=>roof[0].y-(z-roof[0].z)*Math.tan(bowl.pitch);
+    const guard=bed(bowl.x-origin,bowl.z,32,32,Math.max(...roof.map(p=>p.y)),'bowlGuard',.08);
+    Object.assign(guard,{oneWay:true,orangeShell:true,topAt:level,contains(x,z){
+      if(Math.abs(x-bowl.x)>14||Math.abs(z-bowl.z)>14)return false;
+      let hit=false;
+      for(let i=0,j=roof.length-1;i<roof.length;j=i++){
+        const a=roof[i],b=roof[j];
+        if((a.z>z)!==(b.z>z)&&x<a.x+(z-a.z)*(b.x-a.x)/(b.z-a.z))hit=!hit;
+      }
+      return hit;
+    }});
+    bowl.guard={contour,height,roof,guard};
+  }
+  {
     // Speed along a leg (u/s) follows the slope, drag and boost jets.
     const G=14,MU=.8,K=.0035,JET=9,VMIN=9,VMAX=32;
     orange.tune={G,MU,K,JET,VMIN,VMAX};
