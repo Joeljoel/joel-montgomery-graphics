@@ -1,10 +1,11 @@
+import {bowlLabView} from './bowl-lab-view.js?v=0.235.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.170.0-dev';
 import {propulsion} from './thrust.js?v=0.10.0';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
-import {finish,lightPark,contact,lagoon} from './lighting.js';
+import {finish,lightPark,contact,lagoon} from './lighting.js?v=0.188.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {outfitModel} from './outfits.js?v=0.133.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.183.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.213.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -36,7 +37,7 @@ function collectibles(scene,items){
   });
   return (t,eye,park)=>items.forEach((o,i)=>{
     const m=tokens[i];
-    m.visible=!o.taken&&!!o.park===park;
+    m.visible=!o.taken&&!!o.park===park&&(!o.tutorial||eye.z>60&&eye.x>300);
     if(!m.visible)return;
     m.position.set(o.x,o.y+.067*Math.sin(3*t+o.z),o.z);
     m.visible=m.position.distanceToSquared(eye)>.64;
@@ -194,7 +195,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.185.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.235.0-dev';
 import {landView} from './world.js?v=0.134.0-dev';
 import {slideParkView} from './demo.js?v=0.29.0-dev';
 export function createView(game){
@@ -235,7 +236,23 @@ export function createView(game){
   });
   const enemyParents=enemies.map(e=>layers.find(l=>l.map.sentries.includes(e))?.group??scene);
   const shade=contact(scene),enemyShades=enemyParents.map(parent=>contact(parent));
-  const pose=robot(scene),patrols=enemies.map((e,i)=>patrol(enemyParents[i],e.kind,e.starter)),course=park(scene,game,tide);
+  const openingPatrols=layers.find(({map})=>map.greybox)?.map.starters??[];
+  const costumedPatrols=new Set(['basic','spring','helmet'].map(kind=>openingPatrols.find(e=>e.kind===kind)));
+  const splashDemo=layers.find(({map})=>map.sky&&map.sun?.terrace)?.map;
+  if(splashDemo){
+    costumedPatrols.add(splashDemo.sentries.find(e=>e.kind==='armour'&&e.home===splashDemo.sun.terrace));
+    costumedPatrols.add(splashDemo.sentries.find(e=>e.kind==='flyer'&&e.home===splashDemo.sky.court));
+  }
+  // Opt-in costumes target existing practice actors only.
+  const preview=new URLSearchParams(location.search).get('patrolPreview');
+  const canyonPreview=preview==='canyon-basic'
+    ?enemies.find((e,i)=>enemyParents[i]===scene&&!e.kind&&e.hunts&&e.lane===-6):null;
+  if(preview==='splash-bulwark'){
+    costumedPatrols.add(enemies.find((e,i)=>enemyParents[i]===scene&&e.kind==='bulwark'));
+  }
+  const patrols=enemies.map((e,i)=>patrol(enemyParents[i],e.kind,e.starter,
+    e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined));
+  const pose=robot(scene),course=park(scene,game,tide);
   const animateTokens=collectibles(scene,game.pickups),pool=water(scene,game.pool),particles=effects(scene,game,enemyParents);
   const ride=rideCourse(scene,game.ride),wavePool=water(scene,game.ride.lagoon),attack=spinTrail(scene);
   const marker=part(scene,new T.RingGeometry(.19,.244,32),
@@ -261,7 +278,10 @@ export function createView(game){
   let zoomAge=1,ladderOrbit=0;
   // Fraction of the full camera boom in use while roaming a land, and where the aim was last frame.
   let boom=1,restoreSpeed=0;const lastAim=new T.Vector3();
+  let updateBowlLab;
   function draw(s){
+    if(game.bowlLab?.active)updateBowlLab??=bowlLabView(scene,game.bowlLab);
+    updateBowlLab?.(s.elapsed);
     if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water);
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
     if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
@@ -276,7 +296,7 @@ export function createView(game){
     const diving=s.flight==='submerged'?smooth((level-player.y-.55)/1.52):0;
     diveBlend+=(diving-diveBlend)*(1-Math.exp(-13*s.elapsed));
     const pitch=s.pitch+(Math.min(.055,s.pitch)-s.pitch)*diveBlend;
-    const riding=game.demo?.sliding?.orange?game.demo.orange.current():game.demo?.sliding?(game.demo.sliding.course??game.demo.slide):game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
+    const riding=game.bowlLab?.ride?game.bowlLab.ride.course:game.demo?.sliding?.orange?game.demo.orange.current():game.demo?.sliding?(game.demo.sliding.course??game.demo.slide):game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
     if(riding!==rideCamera){
       // Capture the live orbit, including the player's chosen zoom and yaw.
       fromEye.copy(camera.position).sub(lastRider).applyQuaternion(camera.quaternion.clone().invert());
@@ -297,7 +317,7 @@ export function createView(game){
     camera.position.set(cx+r*Math.sin(orbit)*Math.cos(pitch),cy+r*Math.sin(pitch),cz+r*Math.cos(orbit)*Math.cos(pitch));
     const own=riding?.view?.();
     if(own){
-      // v0.106 bowl: the ride computes its own smoothed travel camera (behind, inside the rim, above the dish).
+      // The mounted bowl supplies a follow camera in its own frame.
       camera.position.set(own.ex,own.ey,own.ez);camera.lookAt(own.lx,own.ly,own.lz);
     }else if(riding&&!riding.view){
       // Move inside the safety tunnel and track its centreline, even at full lean.
@@ -310,7 +330,12 @@ export function createView(game){
       const portrait=camera.aspect<.8;
       const aim=portrait?here:lead;
       const follow=portrait?.66:.24;
-      camera.lookAt(aim.x+(player.x-here.x)*follow,aim.y+(portrait?.46:.78)+rise*.7,aim.z+(player.z-here.z)*follow);
+      const outlet=d.bowlFloor&&u*d.length<6?d.outletCamera():null;
+      const outletBlend=outlet?1-smooth((u*d.length-3)/3):0;
+      if(outletBlend)camera.position.lerp(new T.Vector3(outlet.ex,outlet.ey,outlet.ez),outletBlend);
+      const look=new T.Vector3(aim.x+(player.x-here.x)*follow,aim.y+(portrait?.46:.78)+rise*.7,aim.z+(player.z-here.z)*follow);
+      if(outletBlend)look.lerp(new T.Vector3(outlet.lx,outlet.ly,outlet.lz),outletBlend);
+      camera.lookAt(look);
     }else{
       let ramp=null;
       const roaming=game.demo?.greybox&&!s.free&&!s.pipeAge&&!s.flume&&!riding&&!s.soaring&&
@@ -400,6 +425,22 @@ export function createView(game){
           restoreSpeed=0;boom+=(target-boom)*(1-Math.exp(-dt/.2));
         }
         camera.position.lerpVectors(aim,full,boom);
+        // At the Works elbow the minimum boom can put the lens behind the
+        // west wall. Slide the blocked part along the corridor toward the
+        // entrance and slightly up, leaving the input bearing untouched.
+        const west=roaming&&!inBasin&&game.demo.corridor?.west;
+        if(west&&!west.broken&&aim.y<west.h&&aim.y>west.h-west.thickness){
+          const edge=west.x+west.w/2+.12;
+          const south=game.demo.corridor.south;
+          const opening=south.z-south.d/2-.12;
+          // Leave the boom alone when it can already see past the open end.
+          const overlap=Math.min(edge-camera.position.x,camera.position.z-opening);
+          if(overlap>0&&aim.x>=edge&&aim.z>=opening&&aim.z<west.z+west.d/2){
+            camera.position.x+=overlap+Math.min(.62,overlap*.5);
+            camera.position.z-=overlap*1.15;
+            camera.position.y+=overlap*.58;
+          }
+        }
       }
       if(ramp||roaming){
         // Keep the Palm ramp blend. Elsewhere blend across the previous hard
@@ -410,7 +451,9 @@ export function createView(game){
       }else if(game.demo?.land&&camera.position.distanceToSquared(player)<20)camera.lookAt(player.x,player.y+.8,player.z);
       else camera.lookAt(cx,cy,cz);
     }
-    const duration=riding?.49:.36;
+    const onBowl=riding?.leg==='bowl'||(riding?.bowlFloor&&riding.ride*riding.length<13);
+    const duration=onBowl||game.bowlLab?.active?0:riding?.49:.36;
+    if(onBowl)zoomAge=1;
     if(zoomAge<duration){
       zoomAge+=Math.min(.05,s.elapsed);
       const remaining=1-smooth(zoomAge/duration);

@@ -1,4 +1,4 @@
-import {animateRobot} from './animation.js?v=0.183.0-dev';
+import {animateRobot} from './animation.js?v=0.186.0-dev';
 import {finish} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
@@ -62,6 +62,93 @@ export function bake(g){
 }
 
 const orange=0xff700b, gold=0xffb526, shell=0xfff2d1, boot=0x172a49, rubber=0x283754;
+// Only allocate the two-sided pixel display on a costumed idle.
+function hatArcade(screen){
+  const canvas=document.createElement('canvas');
+  canvas.width=256;canvas.height=144;
+  const c=canvas.getContext('2d',{alpha:false});
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  map.generateMipmaps=false;map.minFilter=T.LinearFilter;
+  const display=part(screen,new T.PlaneGeometry(1.34,.69),
+    new T.MeshBasicMaterial({map,side:T.DoubleSide,transparent:true,opacity:.93,depthWrite:false}));
+  display.material.forceSinglePass=true;
+  display.name='Hat arcade';
+  display.castShadow=display.receiveShadow=false;
+  const ink='#102344',gold='#ffdf44',aqua='#81ffff',suit='#ff8721',red='#ff525f';
+  function rect(color,x,y,w,h){
+    c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h);
+  }
+  function disc(color,x,y,r){
+    c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+  }
+  function helmet(x,y){
+    rect(suit,x-19,y-12,38,24);rect('#fff3ce',x-15,y-10,34,21);
+    rect(ink,x-12,y-8,30,17);
+    for(let i=0;i<2;i++)rect(aqua,x-5+12*i,y-5,5,11);
+  }
+  function reef(t){
+    rect('#087baa',0,0,256,144);rect('#13abc3',0,0,256,14);
+    rect('#095386',0,107,256,37);
+    // Alternate overhead and seabed obstacles with the swimmer's path.
+    const phase=t*.47;
+    for(let i=0;i<4;i++){
+      const x=67+((i+5-phase%4)%4-1)*130;
+      if(x< -30||x>286)continue;
+      const top=i%2,y=top?0:144,d=top?1:-1;
+      rect('#16375f',x-18,y,36,d*32);rect('#28537a',x-13,y,24,d*39);
+      rect('#ff7775',x-4,y+d*31,8,d*28);
+      rect('#ff7775',x-17,y+d*45,34,d*6);
+      for(let j=-1;j<=1;j+=2)rect('#ffa074',x+14*j-3,y+d*48,6,d*(9+j*4));
+    }
+    const y=72-28*Math.cos(Math.PI*phase);
+    for(let i=0;i<5;i++){
+      const f=(t*1.24+i/5)%1,x=85+21*f+4*Math.sin(i+t*8),v=y-4-68*f;
+      disc(aqua,x,v,3+2*f);disc('#148db8',x,v,1+2*f);
+    }
+    for(let i=-1;i<=1;i+=2)rect(gold,11,y-4+i*(6+6*Math.sin(t*15)),26,9);
+    rect(suit,31,y-9,29,20);rect('#fff9db',34,y-4+8*Math.sin(t*10),18,8);
+    helmet(67,y);
+    rect(gold,44,y-24,5,26);rect(red,43,y-27,8,8);
+  }
+  function canyon(t){
+    rect('#704481',0,0,256,144);disc('#ffbd68',194,34,22);
+    for(let i=0;i<5;i++){
+      const x=i*72-t*16%72;
+      rect('#ae5261',x,85,58,44);rect('#ae5261',x+8,52+(i+Math.floor(t*16/72))%3*12,32,52);
+    }
+    rect('#ffa446',0,118,256,26);
+    for(let i=0;i<7;i++)rect('#be5327',i*48-t*84%48,126+(i+Math.floor(t*84/48))%2*8,25,5);
+    const cycle=t*.83,f=cycle%1,x=263-84*f,y=65+13*Math.sin(cycle*Math.PI);
+    if(f<.8){
+      disc(ink,x,y,23);disc(red,x,y,20);disc('#fff6bd',x,y,14);disc(red,x,y,7);
+      if(f>.19)rect(gold,83+(x-83)*(f-.19)/.61,y-3,16,6);
+    }else{
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,r=17+140*(f-.8);
+        rect(gold,x+r*Math.cos(a)-4,y+r*Math.sin(a)-4,8,8);
+      }
+    }
+    const step=Math.sin(t*13);
+    for(let i=-1;i<=1;i+=2)rect(ink,44+i*step*12,108-Math.max(0,i*step*7),16,10);
+    rect(suit,41,76,24,33);rect(red,36,77,33,8);
+    rect('#fff3ce',67,y-4,14,10);
+    helmet(53,65+2*step);
+    rect('#723115',35,31,34,23);rect(gold,35,44,34,5);
+    rect('#ec9237',21,49,65,7);
+  }
+  let last=-1,mode=0;
+  return (hat,age)=>{
+    display.visible=!!hat;
+    const frame=Math.floor(age*30);
+    if(!hat||(mode===hat&&frame===last))return;
+    last=frame;mode=hat;
+    display.userData.scene=hat===1?'reef':'canyon';
+    if(hat===1)reef(age);else canyon(age);
+    map.needsUpdate=true;
+  };
+}
+
 // A tiny playable-looking diorama projected above the controller.
 function pocketGame(root){
   const pad=group(root),screen=group(root);
@@ -72,7 +159,7 @@ function pocketGame(root){
     rod(pad,shell,.115*side,.062,0,.048,.036);
   }
   const panel=new T.MeshBasicMaterial({color:0x0455b3,transparent:true,opacity:.63,depthWrite:false});
-  box(screen,panel,0,0,0,1.39,.82,.018,.07);
+  const backdrop=box(screen,panel,0,0,0,1.39,.82,.018,.07);
   const neon=new T.MeshBasicMaterial({color:0x74ffff});
   const sky=new T.MeshBasicMaterial({color:0x21caff});
   const sun=new T.MeshBasicMaterial({color:0xffdc4a});
@@ -98,7 +185,8 @@ function pocketGame(root){
     const beam=rod(root,sky,0,0,0,.004,1,.009);
     beam.castShadow=false;beams.push(beam);
   }
-  return (sit,age,time)=>{
+  let arcade;
+  return (sit,age,time,head)=>{
     const show=Math.min(1,Math.max(0,(age-8.5)*3));
     pad.visible=sit>.25;screen.visible=show>0;
     pad.position.set(0,.37+.018*Math.sin(time*15),.39);
@@ -118,6 +206,17 @@ function pocketGame(root){
       beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(dx,dy,.74).normalize());
     }
     if(!screen.visible)return;
+    const hat=head===1||head===2?head:0;
+    if(hat&&!arcade&&typeof document!=='undefined')arcade=hatArcade(screen);
+    if(arcade){
+      arcade(hat,age-8.5);
+      runner.visible=backdrop.visible=!hat;
+      if(hat){
+        coin.visible=false;
+        for(const block of blocks)block.visible=false;
+        return;
+      }
+    }
     runner.position.set(-.1,-.13+.258*Math.sin(Math.PI*cycle),0);
     runner.rotation.z=.12*Math.sin(time*13);
     for(let i=0;i<2;i++)feet[i].position.y=-.077+.032*Math.sin(time*19+i*Math.PI);
@@ -230,63 +329,286 @@ export function robot(scene){
   visor.name='Glass';lamp.name='Charge';
   return animateRobot({pocket:pocketGame(root),root,pivot,body,head,eyes,limbs,lamp,iris,chassis});
 }
-export function patrol(scene,kind,starter=false){
-  const root=group(scene);root.name="Patrol";
-  const torso=group(root);
-  const wings=[];
-  if(kind==='spring'){
-    for(let j=0;j<3;j++)ring(torso,0xffbd17,0,.72+j*.077,0,.26-j*.02,.03).rotation.x=Math.PI/2;
-    rod(torso,0x1ed690,0,.953,0,.37,.091);
-    ring(torso,shell,0,1,0,.27,.026).rotation.x=Math.PI/2;
-    rod(torso,0xffcd29,0,1,0,.135,.027);
+// Neutral patrol kit. Bake once per silhouette, then share the buffers across
+// gameplay and cinematic actors. The head and tracks follow the existing pose.
+const chassisCache=new Map();
+function patrolChassis(kind){
+  if(chassisCache.has(kind))return chassisCache.get(kind);
+  const combined=kind==='bulwark',flyer=kind==='flyer';
+  const bounce=kind==='spring',spike=kind==='helmet'||combined,guard=kind==='armour'||combined;
+  const body=new T.Group(),track=new T.Group();
+  const plum=0x642d52,lid=0x453354,cream=0xffe6bc,ink=0x211d32,teal=0x16c6c4;
+  const top=flyer?.68:bounce?.59:spike?.735:.78;
+  const block=(g,c,x,y,z,w,h,d,r)=>part(g,new RoundedBoxGeometry(w,h,d,1,r),c,x,y,z);
+  const bottom=guard?.235:.105,slope=spike?.72:.37;
+  const eye=top-.152,tilt=-Math.atan(.355*slope);
+  if(flyer){
+    // Round pressure shell and a stepped underside without ground-contact feet.
+    const shell=part(body,new T.SphereGeometry(.397,20,12),plum,0,.438,0);
+    shell.scale.y=.86;
+    rod(body,cream,0,.283,0,.409,.19,.306);
+    rod(body,teal,0,.37,0,.399,.055);
+    rod(body,lid,0,.168,0,.275,.095,.209);
+    rod(body,gold,0,.104,0,.142,.045,.107);
+    rod(body,ink,0,.795,0,.075,.16);
+    rod(body,cream,0,.713,0,.203,.068,.255);
+  }else{
+    const hull=block(body,plum,0,(top+bottom)/2,0,.79,top-bottom,.71,.085);
+    const geo=hull.geometry,pos=geo.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const f=1-slope*pos.getY(i);
+      pos.setXYZ(i,pos.getX(i)*f,pos.getY(i),pos.getZ(i)*f);
+    }
+    // Sloped inspection plate and diagonal safety bars, tucked below the visor.
+    const front=(y)=>.355*(1-slope*(y-hull.position.y));
+    const low=guard?.26:.16,panelY=(eye-.12+low)/2;
+    block(body,cream,0,panelY,front(panelY),.49,eye-.10-low,.047,.02).rotation.x=tilt;
+    for(const x of [-.125,0,.125]){
+      const bar=box(body,gold,x,panelY,front(panelY)+.025,.065,bounce?.095:.137,.012);
+      bar.rotation.set(tilt,0,-.54);
+    }
+    block(body,gold,0,eye,0,.77,.087,.706,.04);
   }
-  if(kind==='flyer')for(const side of [-1,1]){
-    const wing=group(torso,.38*side,.58,0);
-    ball(wing,shell,.22*side,0,0,.31,.076,.185);
-    ball(wing,0xffdf80,.19*side,-.014,-.135,.24,.063,.136);
-    finish(bake(wing).material,'lacquer');wings.push({side,wing});
+  // Compress the visor in depth after rounding so its ends stay pill-shaped.
+  const lens=(c,x,z,w,h,d)=>{
+    const m=part(body,new RoundedBoxGeometry(w,h,h,2,Math.min(w,h)*.49),c,x,eye,z);
+    m.scale.z=d/h;
+  };
+  lens(teal,0,.36,.573,.255,.142);
+  lens(ink,0,.408,.515,.2,.097);
+  for(const side of [-1,1]){
+    lens(0xffedbb,side*.103,.456,.069,.14,.04);
+    if(flyer){
+      rod(body,gold,side*.385,.5,0,.088,.055).rotation.z=Math.PI/2;
+      continue;
+    }
+    block(body,cream,side*.389,eye-.089,0,.056,.202,.385,.027).rotation.z=side*.145;
+    rod(body,gold,side*.425,eye-.089,0,.056,.034).rotation.z=Math.PI/2;
+    for(const end of [-1,1])rod(body,0xb6a9ad,side*.243,top+.052,end*.207,.024,.014);
   }
-  const feet=[],ears=[];
-  // The patrols wear swimming goggles, with a continuous strap.
-  ring(torso,boot,0,.5,0,.451,.04).rotation.x=Math.PI/2;
-  box(torso,boot,0,.502,.427,.143,.052,.043,.02);
-  // The COMBAT-02 bulwark wears both the helmet's spikes and the armour's shield plates.
-  const spiked=kind==='helmet'||kind==='bulwark',shielded=kind==='armour'||kind==='bulwark';
-  if(spiked){
-    ball(torso,0x243356,0,.77,0,.52,.29,.49);
-    rod(torso,gold,0,.755,0,.54,.084);
-    for(const x of [-.29,0,.29])rod(torso,shell,x,.995+(x?0:.09),0,0,.27,.106);
+  if(!flyer)block(body,guard?cream:lid,0,top,0,spike?.79:.65,.101,.59,.048);
+  if(spike){
+    for(const i of [-1,0,1]){
+      const height=i?.325:.46,x=i*.259;
+      rod(body,ink,x,top+.058,0,.119,.024);
+      rod(body,0xff6814,x,top+.066+height/2,0,.012,height,.115);
+    }
   }
-  const plates=[];
-  const grin=spiked?ball(torso,boot,0,.327,.428,.102,.057,.025):null;
-  if(shielded){
+  if(spike&&!guard){
+    // Flared plough lip below the sloping service panel.
+    block(body,cream,0,.177,.423,.76,.098,.072,.028).rotation.x=tilt;
+    for(let i=-4;i<=4;i++)box(body,gold,i*.077,.106,.447,.064,.102,.075).rotation.x=-.31;
+  }
+  if(bounce){
+    rod(body,ink,0,.773,0,.081,.273);
+    const helix=Array.from({length:37},(_,i)=>{
+      const a=i*Math.PI/8;
+      return new T.Vector3(.158*Math.cos(a),.655+i*.0068,.158*Math.sin(a));
+    });
+    part(body,new T.TubeGeometry(new T.CatmullRomCurve3(helix),48,.034,7,false),gold);
+    rod(body,lid,0,.906,0,.299,.044);
+    rod(body,teal,0,.951,0,.38,.082);
+    for(const side of [-1,1])for(const z of [-.08,.079]){
+      box(body,cream,side*.087,.995,z,.223,.009,.058).rotation.y=-side*.57;
+    }
+  }
+  const kit=[bake(body)];
+  if(guard){
+    const boot=new T.Group(),leaf=new T.Group();
+    block(body,lid,0,.236,0,.658,.108,.549,.042);
     for(const side of [-1,1]){
-      for(const end of [-1,1]){
-        const shield=group(torso);
-        box(shield,0x36497c,0,0,0,.18,.53,.37,.074);
-        box(shield,0x47e7ed,side*.092,0,0,.044,.106,.32,.02);
-        bake(shield);plates.push({shield,side,end});
+      block(body,lid,side*.415,.46,.304,.175,.148,.445,.041);
+      block(body,gold,side*.416,.46,.39,.181,.15,.05,.018);
+    }
+    block(boot,lid,0,.116,-.038,.19,.23,.195,.042);
+    block(boot,gold,0,-.035,.035,.249,.146,.329,.042);
+    // One hinged leaf, mirrored about the centre line when mounted.
+    block(leaf,ink,0,0,.23,.116,.654,.46,.05);
+    for(const face of [-1,1]){
+      block(leaf,0x217896,face*.059,0,.23,.044,.597,.414,.022);
+      for(const y of [-.237,.237]){
+        box(leaf,0xe4b857,face*.083,y,.23,.012,.032,.34);
+        for(const z of [.074,.386])rod(leaf,cream,face*.093,y,z,.018,.018).rotation.z=Math.PI/2;
       }
     }
-    rod(torso,0x162e50,0,.3,0,.49,.14);
-    rod(torso,0x65fffc,0,.31,0,.5,.04);
+    rod(leaf,lid,0,0,0,.055,.535);
+    for(const y of [-.18,.18])rod(leaf,gold,0,y,0,.059,.079);
+    kit.push(bake(boot),bake(leaf));
+  }else if(flyer){
+    const rotor=new T.Group();
+    rod(rotor,lid,0,0,0,.131,.092);
+    rod(rotor,gold,0,.058,0,.091,.047);
+    for(const side of [-1,1]){
+      block(rotor,ink,side*.174,0,0,.235,.052,.07,.019);
+      block(rotor,gold,side*.464,0,0,.46,.072,.181,.035).rotation.x=side*.17;
+      block(rotor,cream,side*.59,0,0,.054,.076,.186,.01).rotation.x=side*.17;
+    }
+    kit.push(bake(rotor));
+  }else{
+    // Ribbed crawler shoes with inset hubs.
+    block(track,ink,0,0,0,.206,.236,.728,.097);
+    for(const z of [-.223,.223]){
+      rod(track,0x493c50,0,0,z,.135,.214).rotation.z=Math.PI/2;
+      rod(track,gold,0,0,z,.078,.223).rotation.z=Math.PI/2;
+      rod(track,ink,0,0,z,.033,.231).rotation.z=Math.PI/2;
+    }
+    for(const end of [-1,1])for(let i=-2;i<=2;i++){
+      const a=i*.66;
+      box(track,0x3c3244,0,.119*Math.sin(a),end*(.223+.13*Math.cos(a)),.211,.061,.03).rotation.x=-end*a;
+    }
+    kit.push(bake(track));
   }
-  ball(torso,kind==='spring'?0x10c282:kind==='flyer'?0xfa4771:0x993ae5,0,.46,0,.484,.415,.44);
-  for(const side of [-1,1]){
-    const foot=group(root,.22*side,.11,.06),ear=group(torso,side*.2,.75,0);
-    feet.push(foot);ears.push(ear);
-    ball(foot,0x482765,0,0,0,.187,.11,.21);
-    if(spiked)ear.visible=false;
-    ball(ear,kind==='flyer'?0xffb513:kind==='spring'?0x069364:0xd055fd,0,.07,0,.097,.178,.094);
-    for(const joint of [foot,ear])finish(bake(joint).material,'lacquer');
+  for(const m of kit)finish(m.material,'lacquer');
+  chassisCache.set(kind,kit);
+  return kit;
+}
 
-    const trim=ring(torso,0x21e7d9,.157*side,.5,.407,.123,.022);
-    trim.scale.y=1.15;
-    ball(torso,shell,.157*side,.5,.393,.108,.138,.054);
-    ball(torso,boot,.157*side,.5,.435,.055,.09,.031);
-    ball(torso,0xffffff,.157*side-.017,.528,.463,.018);
+const splashTrim=new Map();
+function splashSpecialistCostume(kind){
+  if(splashTrim.has(kind))return splashTrim.get(kind).clone();
+  const kit=new T.Group(),red=0xd92d38;
+  const bounce=kind==='spring';
+  for(const side of [-1,1]){
+    const patch=group(kit,side*.324,bounce?.349:.452,.39);
+    patch.rotation.set(-.20,side*.48,side*.19);
+    box(patch,shell,0,0,0,.174,.248,.044,.022);
+    box(patch,red,0,0,.024,.146,.218,.029,.014);
+    if(bounce){
+      for(const x of [-.039,.039])box(patch,shell,x,0,.04,.024,.192,.008,.003);
+    }else{
+      box(patch,shell,0,0,.041,.096,.031,.008,.003);
+      box(patch,shell,0,0,.041,.031,.096,.008,.003);
+    }
   }
-  finish(bake(torso).material,'lacquer');
+  if(bounce){
+    box(kit,red,0,.169,.4,.466,.122,.105,.03);
+    box(kit,shell,0,.213,.453,.425,.027,.014,.007);
+    for(const side of [-1,1]){
+      box(kit,shell,side*.171,.162,.455,.028,.082,.016,.005);
+      tube(kit,shell,[[0,.205,.463],[side*.047,.208,.467],
+        [side*.046,.18,.467],[0,.205,.463],[side*.021,.156,.469]],.009);
+    }
+  }
+  // Flatten the angled patch groups before baking the costume as one mesh.
+  kit.updateMatrixWorld(true);
+  for(const patch of [...kit.children])if(patch.isGroup){
+    for(const piece of [...patch.children])kit.attach(piece);
+    kit.remove(patch);
+  }
+  const mesh=bake(kit);
+  finish(mesh.material,'lacquer');
+  splashTrim.set(kind,mesh);
+  return mesh.clone();
+}
+
+let splashBasic;
+function splashPatrolCostume(){
+  if(splashBasic)return splashBasic.clone();
+  const kit=new T.Group();
+  const float=ring(kit,0x11bbb7,0,.302,0,.467,.088);
+  float.rotation.x=-Math.PI/2;
+  for(const angle of [.64,2.5,3.79,5.65]){
+    const strap=part(kit,new T.TorusGeometry(.469,.093,8,4,.162),0xffcd35,0,.302,0);
+    strap.rotation.set(-Math.PI/2,0,angle);
+  }
+  tube(kit,orange,[[.295,.603,.387],[.401,.603,.377],[.452,.652,.349],
+    [.467,.787,.331],[.492,.868,.319]],.043);
+  const clip=rod(kit,gold,.461,.714,.34,.051,.049);
+  clip.rotation.z=-.16;
+  const tip=rod(kit,0xff8e24,.492,.868,.319,.055,.045);
+  tip.rotation.z=-.32;
+  const opening=rod(kit,0x422c3f,.5,.89,.319,.033,.007);
+  opening.rotation.z=-.32;
+  tube(kit,shell,[[-.094,.319,.548],[-.044,.335,.551],[0,.311,.558],
+    [.046,.324,.553],[.092,.319,.548]],.012);
+  splashBasic=bake(kit);
+  finish(splashBasic.material,'lacquer');
+  return splashBasic.clone();
+}
+
+let splashShield,splashFlyer;
+function waveShieldTrim(){
+  if(!splashShield){
+    const kit=new T.Group();
+    for(const face of [-1,1]){
+      for(const y of [-.12,.015,.15]){
+        const wave=[.067,.13,.195,.266,.332,.393].map((z,i)=>
+          [face*.085,y+[0,.023,0,-.021,0,.018][i],z]);
+        tube(kit,shell,wave,y===.15?.021:.013);
+      }
+    }
+    splashShield=bake(kit);
+    finish(splashShield.material,'lacquer');
+  }
+  return splashShield.clone();
+}
+function flyerFloatTrim(){
+  if(!splashFlyer){
+    const kit=new T.Group();
+    for(let i=0;i<8;i++){
+      const band=part(kit,new T.TorusGeometry(.375,.067,9,8,Math.PI/4+.006),
+        i%2?shell:orange,0,.335,0);
+      band.rotation.set(-Math.PI/2,0,(i+.5)*Math.PI/4);
+    }
+    splashFlyer=bake(kit);
+    finish(splashFlyer.material,'lacquer');
+  }
+  return splashFlyer.clone();
+}
+
+let canyonBasic;
+function canyonPatrolCostume(){
+  if(canyonBasic)return canyonBasic.clone();
+  const kit=new T.Group(),red=0xad3129,leather=0x79452f;
+  const scarf=new T.Shape();
+  scarf.moveTo(-.36,.49);
+  scarf.quadraticCurveTo(0,.41,.36,.49);
+  scarf.quadraticCurveTo(.23,.36,0,.222);
+  scarf.quadraticCurveTo(-.23,.35,-.36,.49);
+  part(kit,new T.ExtrudeGeometry(scarf,{depth:.022,bevelEnabled:true,
+    bevelSegments:1,steps:1,bevelSize:.012,bevelThickness:.01}),red,0,0,.388);
+  tube(kit,shell,[[-.22,.408,.423],[0,.259,.423],[.22,.408,.423]],.008);
+  box(kit,red,.37,.467,.37,.112,.081,.084,.027);
+  for(const side of [-1,1]){
+    box(kit,red,.423,.469+side*.026,.353,.15,.052,.058,.023).rotation.z=side*.46;
+    const x=side*.245;
+    box(kit,leather,x,.245,.373,.173,.214,.082,.025);
+    box(kit,0xa66543,x,.287,.422,.155,.075,.026,.014);
+    rod(kit,gold,x,.278,.445,.018,.017).rotation.x=Math.PI/2;
+  }
+  canyonBasic=bake(kit);
+  finish(canyonBasic.material,'lacquer');
+  return canyonBasic.clone();
+}
+
+export function patrol(scene,kind,starter=false,costume){
+  const root=group(scene);root.name="Patrol";
+  const torso=group(root);
+  const guard=kind==='armour'||kind==='bulwark',flyer=kind==='flyer';
+  const feet=[],plates=[];
+  const [body,joint,leaf]=patrolChassis(kind||'basic');
+  torso.add(body.clone());
+  if(costume==='canyon'&&(!kind||kind==='basic'))torso.add(canyonPatrolCostume());
+  if(costume==='splash'){
+    if(!kind||kind==='basic')torso.add(splashPatrolCostume());
+    else if(kind==='spring'||kind==='helmet')torso.add(splashSpecialistCostume(kind));
+    else if(flyer)torso.add(flyerFloatTrim());
+  }
+  const rotor=flyer?joint.clone():null;
+  if(rotor){
+    rotor.position.y=.872;
+    torso.add(rotor);
+  }else for(const side of [-1,1]){
+    if(guard){
+      const shield=group(torso,side*.473,.513,.517);
+      shield.scale.x=side;
+      shield.add(leaf.clone());
+      if(costume==='splash')shield.add(waveShieldTrim());
+      plates.push({shield,side});
+    }
+    const shoe=group(root,side*.368,.14,0);
+    shoe.add(joint.clone());feet.push(shoe);
+  }
   const warning=starter?group(root):null;
   if(warning){
     const gold=new T.MeshBasicMaterial({color:0xffba16});
@@ -319,10 +641,10 @@ export function patrol(scene,kind,starter=false){
     root.position.set(e.x+(e.launchX||0)*travel,e.y+Math.sin(death*Math.PI)*(.82+fling),
       e.z+(e.launchZ||0)*travel);
     root.scale.setScalar(1-death*death);
-    for(const {side,wing} of wings)wing.rotation.z=side*Math.sin(t*23)*.78;
+    if(rotor)rotor.rotation.y=t*14;
     root.rotation.set(fling*death*10,e.heading+death*8,fling*death*4);
     if(e.entering){
-      const u=(e.entrance.age-e.delay)/e.duration;
+      const u=e.entrance.progress(e);
       root.rotation.x=-Math.PI*2*u;
     }
     torso.rotation.set(.085*(1-flat),.14*step,.105*step);
@@ -330,15 +652,13 @@ export function patrol(scene,kind,starter=false){
     const stretch=1-.72*flat-.06*Math.cos(phase*2)*(1-flat)+.18*spring;
     torso.scale.set(1+.21*flat-.08*spring,stretch,1+.19*flat-.08*spring);
     const brace=Math.min(1,(e.brace||0)*5,Math.max(0,(.84-e.brace)*10)||0);
-    for(const {shield,side,end} of plates){
-      const a=.32+.54*brace;
-      shield.position.set(side*.51*Math.cos(a),.44-.04*brace,end*.51*Math.sin(a));
-      shield.rotation.y=-side*end*a*brace;
-      shield.scale.set(1,1+.36*brace,1+1.22*brace);
+    for(const {shield,side} of plates){
+      // Leave the crown exposed as the two leaves close across the visor.
+      shield.rotation.y=side*(.81-2.36*brace);
+      shield.scale.y=1+.14*brace;
     }
-    if(grin){
+    if(kind==='bulwark'||kind==='helmet'){
       const ha=e.laugh?Math.sin(e.laugh*26):0;
-      grin.scale.y=e.laugh?.075+.035*ha:.016;
       torso.rotation.x-=e.laugh?.26+.18*ha:0;
       torso.rotation.z+=ha*.15;torso.position.y+=Math.abs(ha)*.1;
     }
@@ -353,6 +673,16 @@ export function patrol(scene,kind,starter=false){
         torso.scale.y*=1-.23*charge;
       }
     }else if(e.alert)torso.position.y+=.19*Math.sin(e.alert*Math.PI/.32);
+    if(flyer)return;
+    if(!guard){
+      for(let i=0;i<2;i++){
+        const side=i*2-1;
+        feet[i].position.z=side*.034*step;
+        feet[i].rotation.x=side*.04*step;
+        feet[i].position.y=.14+.014*Math.abs(step)-.036*flat;
+      }
+      return;
+    }
     const c=Math.cos(e.heading),s=Math.sin(e.heading);
     for(let i=0;i<2;i++){
       const side=i*2-1,foot=feet[i],a=anchors[i];
@@ -378,10 +708,9 @@ export function patrol(scene,kind,starter=false){
         foot.position.set(localX+(side*.204-localX)*u,.11+.136*lift,
           localZ+(.235+.47*(1-swing)-localZ)*u);
       }
-      if(kind==='flyer'||e.entering)foot.position.set(side*.19,.1,-.1);
+      if(e.entering)foot.position.set(side*.19,.1,-.1);
       foot.position.lerp(recoveryPose.set(side*.22,.081,.04),flat);
       foot.rotation.x=.42*lift*(1-flat);
-      ears[i].rotation.z=-side*(.33+.78*flat+.45*spring)+.27*Math.sin(phase-.64)*(1-flat);
     }
   };
 }

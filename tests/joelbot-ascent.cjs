@@ -77,45 +77,36 @@ health=maxHealth;
 // 4. Wrong order: without the cable the lift stays down and the outlet does nothing.
 at(-108,12,-40);goTo(-112,-47,.4);ticks(240);assert(lift.h===12&&g.aboard(p,lift));assert.match(g.objective(p)[0],/Lift needs power/);
 goTo(-116.5,-42.4,.5);tap('KeyE');ticks(5);assert(!g.connected&&!g.carrying);
-// 5. A fall into the chute: the water carries Joelbot back to the start bank, no reset.
-at(-112,12,-38);const stopBefore=g.parkSave.stop;head(0,1);press('KeyW');until(()=>g.washing,600);keys.clear();
-const washStart=n=0;until(()=>{n++;return !g.washing},400);const washTime=n/120;until(()=>!airborne&&p.vy===0,300);ticks(10);
-assert(g.aboard(p,H.near)&&p.y===12,'washed onto the near bank '+JSON.stringify(p));
-log.push('a fall into the chute washes back to the start bank in '+washTime.toFixed(2)+' s, no reset');
-// v0.31 chute: rafts climb the roller feed, cross the flat and leave under the outlet
-// housing. All lanes flow west. A rider is stopped at the housing face; the raft slips on
-// beneath it and the fall washes him back. Nobody rides, walks, slides or dives through.
+// Empty-handed Joelbot can swim at the crossing, but the lift remains cold.
+at(-112,12,-38);head(0,1);press('KeyW');until(()=>flight==='float',600);keys.clear();
+assert(!g.washing&&!g.connected&&lift.h===12);
 const F=C.feed,FL=C.flat,OUT=C.outlet,healthy=()=>health===maxHealth;
 assert(FL.x1-FL.x0>=19&&F.x1-F.x0===6.5);
 for(const r of C.rafts){
   assert(r.radius&&inBounds(r,r.x+1,r.z)&&!inBounds(r,r.x+1.3,r.z+1.3),'round footprint');
 }
+// Rafts still run west. The housing stops an empty-handed rider at its face.
 for(const L of C.lanes){
   const r=C.rafts.find(q=>q.lane===L),x0=r.x;ticks(30);assert(r.x<x0&&L.v<0&&L.flow<0,'lane flows west');
-  until(()=>Math.abs(r.x-O+118)<.05,4000);at(r.x-O,12,L.z);let lo=1e9,hi=-1e9;
-  until(()=>{lo=Math.min(lo,p.x-O);hi=Math.max(hi,p.x-O);return g.washing},1500);
-  assert(hi<FL.x1&&lo>OUT.x1&&r.x-O<OUT.x1,'rode under the housing '+lo+' '+hi);
-  until(()=>!g.washing,400);until(()=>!airborne,300);ticks(10);assert(g.aboard(p,H.near),'outlet wash ends on the near bank');
+  until(()=>Math.abs(r.x-O+118)<.05,4000);at(r.x-O,12,L.z);
+  let lo=1e9,hi=-1e9;
+  until(()=>{lo=Math.min(lo,p.x-O);hi=Math.max(hi,p.x-O);return flight==='float'},1500);
+  assert(hi<FL.x1&&lo>OUT.x1-.05&&r.x-O<OUT.x1+.1,'rode under the housing '+lo+' '+hi);
+  assert(!g.washing);
 }
-log.push('rafts climb the rollers and flow west in all lanes; riders stop at the outlet housing and wash back to the near bank');
-// Walking, sliding (Ctrl held while running) and diving (Ctrl in the air) west off a raft
-// all meet the housing face: never past it, and the fall washes back.
 const outletTries={walk:[],slide:['ControlLeft'],dive:null,chain:'chain'};
 for(const [name,how] of Object.entries(outletTries)){
   const r=C.rafts.find(q=>q.lane===C.lanes[1]);until(()=>Math.abs(r.x-O+121.5)<.05,4000);at(r.x-O,12,r.z);
-  let washed=false,lo=1e9;const tk=ticks;ticks=m=>{while(m-->0){tk(1);if(g.washing)washed=true;else lo=Math.min(lo,p.x-O)}};
+  let wet=false,lo=1e9;const tk=ticks;ticks=m=>{while(m-->0){tk(1);wet||=flight==='float'||flight==='submerged';lo=Math.min(lo,p.x-O)}};
   head(-1,0);press('KeyW');
   if(how==='chain')chain(['KeyW']);
   else if(how===null){ticks(20);tap('Space');ticks(12);tap('ControlLeft')}
   else for(const k of how)press(k);
-  until(()=>washed,1500);ticks=tk;keys.clear();
-  assert(lo>OUT.x1-.05,name+' reached under the housing '+lo);
-  until(()=>!g.washing,400);until(()=>!airborne,300);ticks(10);assert(g.aboard(p,H.near),name+' ends on the near bank');
+  until(()=>wet,1500);ticks(30);ticks=tk;keys.clear();
+  assert(lo>OUT.x1-.05&&!g.washing,name+' reached under the housing '+lo);
 }
-// Swimming in front of the slots is the chute water: washed back at once.
-at(-125.4,10.6,-31.5);until(()=>g.washing,60);assert(g.washing);until(()=>!g.washing,400);until(()=>!airborne,300);ticks(10);
-assert(g.aboard(p,H.near)&&healthy(),'swim wash');
-log.push('outlet: walking, sliding, diving and a full chain off a raft all stop at the housing face (clearance '+(H.housing.h-H.housing.thickness-C.top).toFixed(2)+' over the rafts), and a swimmer washes back');
+log.push('all lanes flow west and the housing stops riders, walkers, slides, dives and chains');
+at(-112,12,-24);
 // 6. Take the cable from the reel. Its length holds Joelbot back gently: no snap, no wander.
 goTo(g.reel.x-O,g.reel.z+1.2,.5);assert.match(g.objective(p)[0],/E · Take the cable/);tap('KeyE');ticks(5);
 assert(g.carrying==='plug'&&g.rope.length===41);
@@ -194,7 +185,7 @@ for(;;tries++){
   until(()=>!g.washing,600);until(()=>!airborne,300);ticks(30);
 }
 assert(g.carrying==='plug'&&g.aboard(p,H.far),'crossed with the cable');
-log.push('chute crossed raft to raft with the cable in '+crossTime.toFixed(1)+' s ('+tries+' wash-backs first)');
+log.push('chute crossed raft to raft with the cable in '+crossTime.toFixed(1)+' s ('+tries+' cable recoveries first)');
 // 8. Plug in on the far bank: the lift is powered, the far bank becomes a checkpoint.
 goTo(-116.5,-42.4,.5);assert.match(g.objective(p)[0],/E · Plug in/);tap('KeyE');ticks(5);
 assert(g.connected&&!g.carrying&&JSON.parse(saves.get(key)).cable===true);

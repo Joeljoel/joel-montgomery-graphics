@@ -6,18 +6,33 @@ const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
 const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.PI/2;return m};
 
 // Sweep both the shell and the moving water along the same line as the ride.
+export const flumeFilmProfile=[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]];
 export function flume(root,d){
   const fixed=group(root),wet=group(root);
   const width=d.widthScale??1,shell=d.shellColor??coral;
+  // The custom bowl owns the connection between these exact track rings.
+  const first=d.bowlFloor?d.bowlCut:0,last=d.bowlInlet?d.bowlCut:d.track.length-1;
+  const waterTint=d.nearMouthWater?new T.Color(0xffb86d):null;
+  const ordinaryWater=new T.Color(d.waterColor??aqua);
+  const paintColor=new T.Color();
   function sweep(parent,color,profile,section=d.track){
-    const points=[],indices=[],stride=profile.length;
+    const points=[],indices=[],tints=[],stride=profile.length;
+    const tint=parent===wet&&waterTint;
     for(let i=0;i<section.length;i++){
       const p=section[i];
       for(const [offset,y] of profile){
         const x=offset*width;
-        points.push(p.x+x*Math.cos(p.face),p.y+y+x*.26*p.bank,p.z-x*Math.sin(p.face));
+        const px=p.x+x*Math.cos(p.face),pz=p.z-x*Math.sin(p.face);
+        const level=p.y+y+x*.26*p.bank;
+        points.push(px,level,pz);
+        if(tint){
+          const u=i/(section.length-1),distance=(d.nearMouthWater<0?1-u:u)*d.length;
+          const fraction=T.MathUtils.smoothstep(distance,0,Math.abs(d.nearMouthWater));
+          paintColor.copy(tint).lerp(ordinaryWater,fraction);
+          tints.push(paintColor.r,paintColor.g,paintColor.b);
+        }
       }
-      if(i&&(d.short||i<=140||i>164))for(let j=1;j<stride;j++){
+      if(i&&(section!==d.track||(i>first&&i<=last))&&(d.short||i<=140||i>164))for(let j=1;j<stride;j++){
         const b=i*stride+j;
         indices.push(b-stride-1,b-stride,b,b-stride-1,b,b-1);
       }
@@ -25,12 +40,13 @@ export function flume(root,d){
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
     geo.setIndex(indices);geo.computeVertexNormals();
-    part(parent,geo,new T.MeshPhongMaterial({color,side:T.DoubleSide,shininess:68}));
+    if(tint)geo.setAttribute('color',new T.Float32BufferAttribute(tints,3));
+    part(parent,geo,new T.MeshPhongMaterial({color:tint?0xffffff:color,vertexColors:!!tint,side:T.DoubleSide,shininess:68}));
     return geo;
   }
   sweep(fixed,navy,[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]]);
   sweep(fixed,shell,[[-1.96,1.13],[-1.42,.25],[-1,-.09],[1,-.09],[1.42,.25],[1.96,1.13]]);
-  const film=sweep(wet,d.waterColor??aqua,[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]]);
+  const film=sweep(wet,d.waterColor??aqua,flumeFilmProfile);
   if(d.cover){
     // Complete the trough at the two banked lips. Keep its water, rails and
     // lower hull continuous through the portals. Opaque with a lit inside.
@@ -64,8 +80,12 @@ export function flume(root,d){
   }
   const frame=group(root);
   for(const side of [-1,1]){
-    const rail=d.track.map(p=>[p.x+side*1.92*width*Math.cos(p.face),p.y+1.13+side*.5*width*p.bank,p.z-side*1.92*width*Math.sin(p.face)]);
-    for(const section of d.short?[rail]:[rail.slice(0,141),rail.slice(164)]){
+    const rail=d.track.map((p,i)=>{
+      const offset=side*1.92*width;
+      return [p.x+offset*Math.cos(p.face),p.y+1.13+side*.5*width*p.bank,p.z-offset*Math.sin(p.face)];
+    });
+    const railSections=d.short?[rail.slice(first,last+1)]:[rail.slice(0,141),rail.slice(164)];
+    for(const section of railSections){
       tube(frame,shell,section,.235*width);
       tube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
     }
@@ -73,6 +93,7 @@ export function flume(root,d){
     const x1=side*.81,x2=side*.986;
     sweep(fixed,cream,[[x1,-.065],[x2,-.065]]);
     for(const i of (rail.length<200?[2,Math.floor(rail.length/2),rail.length-2]:[3,16,29,42,55,68,81,94,107,120,133,140,164,177,190,199])){
+      if(i<first+(d.bowlFloor?4:0)||i>last)continue;
       const [x,y,z]=rail[i];
       ball(frame,yellow,x,y,z,.275*width);
     }
@@ -107,7 +128,7 @@ export function flume(root,d){
   // three quads per track interval. Leave the shell and ride path intact.
   return (t,showWater=d.ready(),dryUntil=0)=>{
     if(dryUntil||film.drawRange.start){
-      const first=18*Math.floor((d.track.length-1)*dryUntil);
+      const first=18*Math.max(0,Math.floor((d.track.length-1)*dryUntil)-(d.bowlFloor?d.bowlCut:0));
       film.setDrawRange(first,Math.max(0,film.index.count-first));
     }
     wet.visible=showWater;

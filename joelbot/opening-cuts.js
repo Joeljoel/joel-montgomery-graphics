@@ -1,7 +1,7 @@
 // View-only doubles. Coordinates below are in the same local frames as
 // Swim Supplies and the pump hall. No door, dispatch or save state here.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,patrol} from './models.js?v=0.162.0-dev';
+import {group,part,box,patrol} from './models.js?v=0.213.0-dev';
 import {guest} from './plaza-guests.js?v=0.134.0-dev';
 import {dressers} from './staff-crew.js?v=0.158.0-dev';
 

@@ -90,7 +90,7 @@ export function animateRobot(rig){
     if(!s.openingAge&&!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
     else idle=0;
     const sit=blend('sit',smooth((idle-7.65)/.62),26);
-    rig.pocket(sit,idle,time);
+    rig.pocket(sit,idle,time,s.equippedHead);
     const look=ease*(pulse(idle%8,1.6,3.5)-.73*pulse(idle%8,3.6,5.3));
     const breath=Math.sin(time*3.45)*ease;
     braking=Math.max(braking*Math.exp(-dt*10),grounded?(previousSpeed-speed)/Math.max(dt,.008)/140:0);

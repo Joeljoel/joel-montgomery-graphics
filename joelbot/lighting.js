@@ -46,23 +46,43 @@ export function finish(material,kind){
       .replace('#include <opaque_fragment>',code+'\n#include <opaque_fragment>');
   };
 }
+// Three r160 has no built-in edge fade. Feather the last 12% of the
+// tracking sun map on receivers, without changing point/spot light code.
+// Match its exact directional lookup once and leave other revisions alone.
+function featherSun(){
+  const chunks=T.ShaderChunk;
+  const lookup='getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )';
+  const direct='? '+lookup;
+  if(!chunks.lights_fragment_begin.includes(direct))return;
+  chunks.lights_fragment_begin=chunks.lights_fragment_begin.replace(direct,
+    `? mix( ${lookup}, 1.0,
+      smoothstep(0.44, 0.5, max(abs(vDirectionalShadowCoord[ i ].x - 0.5), abs(vDirectionalShadowCoord[ i ].y - 0.5))) )`);
+}
 export function lightPark(scene){
+  featherSun();
   const sun=new T.DirectionalLight(0xffeac5,2.28);
   const fill=new T.HemisphereLight(0xe4f5ff,0xb5d6ff,1.83);
   const bounce=new T.DirectionalLight(0x93eaff,.48);
   bounce.position.set(5,2,-6);
   scene.add(fill,sun,sun.target,bounce);
   sun.castShadow=true;
-  const span=22;
-  Object.assign(sun.shadow.camera,{left:-11,right:11,top:11,bottom:-11,near:.5,far:64});
+  // One PCF map on both profiles. Keep a smaller caster footprint on touch.
+  const half=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)').matches?16.5:18;
+  // A 27-unit-high flume sits ~33 units up the sun ray from its
+  // shadow. Include the whole overhead park even at the edge of the
+  // map. Only extend towards the sun, keeping 34 units below the target.
+  const upstream=72,near=.5,far=upstream+34;
+  Object.assign(sun.shadow.camera,{left:-half,right:half,top:half,bottom:-half,near,far});
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.mapSize.set(1536,1536);
-  sun.shadow.normalBias=.012;sun.shadow.bias=-.00019;
+  // Depth bias is normalized. Preserve the previous world-space offset.
+  sun.shadow.normalBias=.012;
+  sun.shadow.bias=-.00019*63.5/(far-near);
   // Anchor the shadow map to whole texels as the camera tracks the player.
-  const direction=new T.Vector3(-10,17,6);
+  const direction=new T.Vector3(-10,17,6).setLength(upstream);
   const right=new T.Vector3().crossVectors(sun.up,direction).normalize();
   const up=new T.Vector3().crossVectors(direction,right).normalize();
-  const unit=span/sun.shadow.mapSize.x;
+  const unit=2*half/sun.shadow.mapSize.x;
   return player=>{
     const center=sun.target.position.copy(player);
     for(const axis of [right,up]){

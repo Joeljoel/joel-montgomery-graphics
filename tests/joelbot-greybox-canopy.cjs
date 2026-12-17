@@ -108,8 +108,8 @@ walk('to the exit',[[46,-44]],'dry');press('KeyW');for(let i=0;i<120*4;i++){head
  walk('bridge approach back down the fan stairs',[[50,-23],[46.5,-21.6],[43.6,-20.6],[41.5,-20.3],[41.5,-17]],'dry');assert(Math.abs(p.y-20)<.01,'back on the catwalk '+p.y);
  walk('up the stairs beside the wall and back',[[40,-21],[40.2,-28],[40.2,-21],[41.5,-18]],'dry');
  // v0.96 wall cutback (Joel's blue line): wedge open and floored, wall solid behind the curve, portal untouched.
- {const W=g.eastWall,U=g.platforms.find(b=>b.kind==='wall'&&b.cut&&b!==W),X=W.cut;assert(U&&U.camera,'upper wall cut and still a camera occluder');
-  for(const [x,z] of [[35.6,-23],[36.4,-26],[37.6,-29.5],[38.95,-32.2]]){assert(!W.contains(O+x,z)&&!U.contains(O+x,z),'wedge open '+[x,z]);assert(GM.onPlateau(x,z),'wedge floored '+[x,z])}
+ {const W=g.eastWall;assert(W.h<23&&!g.platforms.some(b=>b.kind==='wall'&&b.cut&&b!==W),'upper bowl-side wall removed');
+  for(const [x,z] of [[35.6,-23],[36.4,-26],[37.6,-29.5],[38.95,-32.2]]){assert(!W.contains(O+x,z),'wedge open '+[x,z]);assert(GM.onPlateau(x,z),'wedge floored '+[x,z])}
   for(const [x,z] of [[34.6,-23],[35.6,-27],[37,-31],[38.5,-34.5],[36,-44.1+3]])assert(W.contains(O+x,z),'wall solid behind the cut '+[x,z]);
   assert(!W.contains(O+38.8,-44)&&W.contains(O+36,-46)&&W.contains(O+36,-42),'portal slot unchanged');
   for(const [x,z] of [[36.2,-23.5],[36.5,-25.2],[37,-27.5],[38,-30.5]]){const s=LD.stairS(x,z),h=gr(x,z);assert(Math.abs(h-(s<4.5?Math.min(L.deck,20+1.5*Math.max(0,(s+.1)/4.6)):L.deck))<.06,'wedge floor matches the treads/plaza '+[x,z,h])}
@@ -177,7 +177,40 @@ until(()=>g.level===7.9,120*20);log.push('Pump 2 at the pavilion; B, apron, terr
   saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,repairs:{mask:63,cleared:true,online:true},canopy:{open:true}}));
   const h=createGreybox();h.parkSave.load();assert(h.canopy.open&&h.canopy.fill===1&&h.pumps===1&&h.canopy.river.surface===h.canopy.levels.water&&!h.canopy.exit.door.broken===false,'v0.86 cleared save: full, exit open, pump not yet');
   const q2={};h.reset(q2,true);assert(Math.abs(q2.y-L.deck)<.01&&!(h.waterAt(q2)&&q2.y<h.waterAt(q2).surface),'cleared save respawns dry on the deck')}
+// Charged jumps from both existing piles could clear the old north rim.
+for(const x of [66,140]){
+  load(restored);at(x,26,-128);ticks(66);
+  assert(p.y>24,'standing on the pile');
+  press('ControlLeft');ticks(3);press('Space');ticks(5);release('Space');release('ControlLeft');
+  press('KeyW');ticks(74);tap('ShiftLeft');ticks(18);press('Space');
+  assert(p.y>28.4,'exercise the previous escape height');
+  for(let i=0;i<220;i++){ticks(1);assert(GM.onPlateau(p.x-O,p.z),'escaped north at '+x)}
+  keys.clear();assert(!airborne&&p.y>21&&p.z< -132,'supported inside the rim');
+}
+log.push('north piles hold charged jump, dash and double');
 log.push('reloads: deck spawn at '+L.deck+' dry and filled; v0.86 canopy.open and old Pump 2 saves load full with waves on; unpowered canopy saves fall back');
+// The optional ridge rejoins route C at both ends. A raised start must
+// still stay inside the outer bluff when the player chains jumps.
+load(restored);
+{
+  const upper=C.ridge.walk.pts;
+  at(144,gr(144,-123),-123);
+  walk('entry to ridge stair',upper.slice(0,3),'dry');
+  assert(p.y>27.6,'reach the upper timber level');
+  walk('ridge to east bank',[...upper.slice(3),[180.2,-114.5],[176,-122],[150,-124]],'dry');
+  assert(p.y<23,'return through the dry lower arch');
+  for(const [x,z,dx] of [[160,-127.85,.3],[166,-126.85,0],[175,-126,-.4]]){
+    at(x,C.ridge.walk.topAt(O+x,z),z);head(dx,-1);
+    press('KeyW');tap('Space');ticks(24);tap('Space');ticks(14);
+    tap('ShiftLeft');ticks(8);tap('Space');ticks(10);tap('KeyF');
+    for(let i=0;i<140;i++){
+      head(dx,-1);ticks(1);
+      assert(GM.onPlateau(p.x-O,p.z),'escaped above the ridge at '+x);
+    }
+    keys.clear();
+  }
+  log.push('ridge and dry arch reconnect to route C; ridge chains stay inside the cliff');
+}
 // 10. No early way in from the plaza lift.
 load(pumped);for(const [dx,dz] of [[0,-1],[1,-1],[-1,-1],[.44,.9]]){at(LX,8,LZ);head(dx,dz);press('KeyW');tap('Space');ticks(14);tap('Space');ticks(14);tap('ShiftLeft');ticks(8);tap('Space');ticks(10);tap('KeyF');ticks(60);keys.clear();until(()=>!airborne,600);assert(p.y<9,'reached the terrace early '+JSON.stringify(p))}
 log.push('no early way onto the terrace from the lift');

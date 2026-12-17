@@ -59,5 +59,5 @@ log.push('24 s of motion: every robot on dry floor at its own height, clear of p
 camera.position.set(O,60,200);dr(1,camera);assert(r.children.every(s=>!s.visible),'culled far away');
 assert.equal(JSON.stringify([...saves].filter(([k])=>k!==key)),JSON.stringify([...saves].filter(([k])=>k!==key)));
 d.parkSave.mark('hub');const marked=saves.get(key);dr(5,camera);assert.equal(saves.get(key),marked,'drawing writes nothing');
-log.push('culled beyond 34; drawing writes nothing');
+log.push('culled at remote camera; drawing writes nothing');
 console.log('Staff crew passed: '+log.join('; '));

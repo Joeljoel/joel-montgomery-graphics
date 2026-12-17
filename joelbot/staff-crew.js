@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=1.04.0-dev';
-import {NEAR} from './crowd.js?v=1.04.0-dev';
+import {guest} from './plaza-guests.js?v=0.187.0-dev';
+import {detailed} from './crowd.js?v=0.187.0-dev';
 
 // v0.77 returning staff. Visual only: no platforms, triggers, dialogue or save state. Each crew member
 // reuses the plaza guests' baked Joelbot-like robot with a costume, shows only when the zone's real
@@ -50,14 +50,14 @@ export function staffCrew(parent,d){
   ];
   for(const [role,x,y,z,face,pace,shown] of spots){
     const spot=group(parent,x,y,z),bot=guest(spot,costume[role],false,dressers[role],role==='lifeguard');
-    bot.root.rotation.y=face;crew.push({lane:crew.length,role,spot,bot,face,pace,shown,seed:crew.length*1.9});
+    bot.root.rotation.y=face;crew.push({near:false,lane:crew.length,role,spot,bot,face,pace,shown,seed:crew.length*1.9});
   }
   // Read-only handle for cost checks (not saved, not enumerable).
   if(!('crewSpots' in d))Object.defineProperty(d,'crewSpots',{value:crew.map(c=>c.spot)});
   const step=(time,camera)=>{
     for(const c of crew){
       const dx=camera.position.x-parent.position.x-c.spot.position.x,dz=camera.position.z-c.spot.position.z,dy=camera.position.y-c.spot.position.y;
-      c.spot.visible=c.shown()&&dx*dx+dy*dy+dz*dz<NEAR*NEAR;  // v0.98: beyond NEAR the crowd's far tier draws them
+      c.spot.visible=c.near=c.shown()&&detailed(Math.hypot(dx,dy-.6,dz),c.near);
       if(!c.spot.visible)continue;
       const t=time+c.seed,b=c.bot;
       if(c.role==='lifeguard'){
@@ -85,7 +85,7 @@ export function staffCrew(parent,d){
     }
   };
   // v0.98 far-tier entries (static spot positions; the short paced checks stay within a metre of them).
-  step.far=crew.map(c=>({accent:costume[c.role],shown:c.shown,zone:c.role==='engineer'||c.role==='maintenance'?'works':'palm',
+  step.far=crew.map(c=>({hasDetail:()=>c.spot.visible,accent:costume[c.role],shown:c.shown,zone:c.role==='engineer'||c.role==='maintenance'?'works':'palm',
     pose:()=>({x:c.spot.position.x,y:c.spot.position.y,z:c.spot.position.z,h:c.face,v:0,s:0})}));
   return step;
 }

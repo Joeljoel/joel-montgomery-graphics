@@ -68,19 +68,35 @@ export function palmTower(root,s,O,label){
 export function gardenWall(root,s,O){
   const g=group(root,0,0,0);
   const leaf=new T.OctahedronGeometry(1);
-  for(const b of s.walls.slice(0,2)){
-    const along=b.w>b.d,n=along?9:4,len=Math.max(b.w,b.d);
+  // The two short west fence colliders overlap at the paving seam.
+  // Dress their union once so there is no doubled face at the join.
+  const west=s.walls[2],outlet=s.walls[5];
+  const near=west.z+west.d/2,far=outlet.z-outlet.d/2;
+  const cheek={...west,d:near-far,z:(near+far)/2};
+  for(const b of [s.walls[0],s.walls[1],cheek]){
+    const along=b.w>b.d,returning=b===cheek,len=Math.max(b.w,b.d);
+    const n=returning?6:along?9:4,course=(b.h-12)/4;
     const put=(u,v,h,w,d,H,c)=>box(g,c,b.x-O+(along?u:-v),h,b.z+(along?v:u),along?w:d,H,along?d:w);
     put(0,0,(12+b.h)/2,len,.4,b.h-12,0xaf6849);
-    for(let j=0;j<4;j++)for(let i=0;i<n;i++){
-      const k=i*7+j*11,w=len/n;
-      put((i+.5)*w-len/2,.012,b.h-(j+.5)*1.75,w-.024,.42+.025*(k%4),1.72,[0xd99059,0xe8a569,0xe39b5f,0xd68a54,0xeaa86e][k%5]);
+    for(let j=0;j<4;j++){
+      const stagger=returning && j%2 ? .5 : 0;
+      for(let i=0;i<n+stagger;i++){
+        const k=i*7+j*11,w=len/n;
+        const left=Math.max(0,i-stagger),right=Math.min(n,i+1-stagger);
+        put((left+right)*w/2-len/2,returning ? -.035 : .012,b.h-(j+.5)*course,(right-left)*w-.024,
+          .42+.025*(k%4),course-.03,[0xd99059,0xe8a569,0xe39b5f,0xd68a54,0xeaa86e][k%5]);
+      }
     }
     put(0,0,b.h-.08,len+.06,.58,.19,0xefbc79);
     for(let i=0;i<n;i++){
       const u=(i+.5)*len/n-len/2;
       for(const side of [-1,1])for(let j=-2;j<=2;j++){
         const count=2+Math.floor((3-Math.abs(j))*(1+.53*Math.sin(i*14+j)));
+        if(returning&&side===1)continue; // keep vines on the crossing face
+        if(returning&&j===0&&i%2===0){
+          for(const sign of [-1,1])
+            part(g,leaf,sign<0?0xff7435:0xffbf31,b.x-O+.52,b.h-.22,b.z+u+.16*sign).scale.set(.16,.19,.19);
+        }
         for(let k=0;k<count;k++){
           const U=u+j*.29+.07*Math.sin(k*3+i),V=side*(k ? .32 : .17),h=b.h+.06-k*.39;
           const l=part(g,leaf,[0x608d23,0x3a742d,0x91b52c,0x759f28][(i+j+k+4)%4],

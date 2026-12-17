@@ -35,36 +35,40 @@ function chain(keysDown){
 function goTo(x,z,tol=.5,max=2400){press('KeyW');until(()=>{const dx=O+x-p.x,dz=z-p.z;head(dx,dz);return Math.hypot(dx,dz)<tol},max);keys.clear();ticks(20)}
 change('greybox');assert(demo===g);
 const H=g.hillside,C=H.chute,R=H.reeds,hp=health;
-at(g.reel.x-O,12,g.reel.z+1.2);tap('KeyE');ticks(5);
-assert(g.carrying==='plug');
-const slack=g.cableLength-Math.hypot(g.reel.x-g.outlet.x,g.reel.z-g.outlet.z);
-assert(slack>.3&&slack<1);
 function orbit(){
   angle=targetAngle=.61;pitch=targetPitch=.24;
   rotateView(-90,45);ticks(32);
   assert(angle>1.08&&pitch>.39&&Math.abs(targetAngle-1.15)<.001);
 }
-for(const {z} of C.lanes)for(const start of [-116,-110]){
-  at(start,11.3,z);assert(g.washing?.tether&&!g.transit);
+function takeCable(){
+  at(g.reel.x-O,12,g.reel.z+1.2);tap('KeyE');ticks(5);
+  assert.equal(g.carrying,'plug');
+}
+const slack=g.cableLength-Math.hypot(g.reel.x-g.outlet.x,g.reel.z-g.outlet.z);
+assert(slack>.3&&slack<1);
+for(const [z,direction] of [[C.z1-.55,1],[C.z0+.55,-1]]){
+  at(-120,11.3,z);
+  until(()=>flight==='float');assert(!g.washing&&!g.connected);
+  head(direction,0);press('KeyW');const start=p.x;ticks(25);release('KeyW');
+  assert(Math.abs(p.x-start)>.25&&flight==='float'&&!g.washing);
+  head(0,direction);press('KeyW');ticks(16);press('Space');ticks(20);release('Space');
+  until(()=>g.aboard(p,direction===1?H.near:H.far));keys.clear();
+  assert(!g.connected&&H.lift.h===12);
+  takeCable();
+  at(-119,12,direction===1?C.z1+.5:C.z0-.5);
+  assert(g.carrying==='plug'&&!g.washing,'dry bank');
+  at(-119,11.3,z);
+  assert(g.washing&&!g.carrying&&!g.connected&&!g.rope.length);
   orbit();
   press('KeyQ');ticks(8);release('KeyQ');assert(targetAngle>1.27);
   press('KeyE');ticks(8);release('KeyE');assert(Math.abs(targetAngle-1.15)<.001);
-  assert(p.x<O+start-1&&p.y<C.surface);
-  const drift=p.x;
-  tap('KeyE');assert(g.carrying==='plug','no dropping a plug during recovery');
-  let peak=0;
-  while(g.washing){
-    ticks(1);peak=Math.max(peak,p.y);
-    assert(p.x>O+C.outlet.x1);
-    assert(Math.hypot(p.x-g.reel.x,p.z-g.reel.z,p.y-g.reel.y)<g.cableLength+.05);
-  }
-  assert(Math.abs(p.x-g.reel.x)<Math.abs(drift-g.reel.x)&&peak>13&&g.aboard(p,H.near));
-  assert(Math.abs(angle-1.15)<.001&&g.carrying==='plug'&&health===hp);
-  const tip=g.rope.at(-1);assert(Math.hypot(tip.x-p.x,tip.z-p.z)<.01);
+  until(()=>!g.washing);
+  assert(g.aboard(p,H.near)&&!g.carrying&&health===hp&&Math.abs(angle-1.15)<.01);
 }
+takeCable();
 at(-116.5,12,-43.4);tap('KeyE');ticks(30);
-assert(g.connected&&Math.abs(g.slack-slack)<.02,'only a little slack at outlet');
-console.log('All lanes, downstream drift, camera, pullback, retry, socket slack',g.slack);
+assert(g.connected&&Math.abs(g.slack-slack)<.02,'retry plugs in with normal socket slack');
+console.log('Swim, jump out, cable-only recovery from both banks, camera, retry and socket passed');
 for(const [x,z,target] of [[-107,-65.4,H.terrace],[-108.8,-67.8,R.stones[0]],[-112.6,-73,R.stones[2]],[-110,-78.3,R.islands[0]],[-108.8,-107.8,R.isle]]){
   at(R.pedestal.x-O,22,R.pedestal.z+.9);tap('KeyE');ticks(60);assert.equal(g.carrying,'battery');
   at(x,21.7,z);assert(g.zapping&&!g.transit);orbit();

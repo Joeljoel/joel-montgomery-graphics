@@ -59,10 +59,36 @@ assert(Math.abs(g.bankEdge+77.25-3.5*g.floats[0].d)<1e-6);
 assert(g.bank.h===9.5&&g.westWall.h===13.5&&g.westWall.w===2&&g.westWall.x===O-17&&!g.water.contains(O-20,-52));
 assert(g.water.contains(O-10,-52)&&!g.lookout&&!g.shoulder);
 assert(g.floats.every((b,i)=>b.baseY===.43&&Math.abs(b.h-1.5-b.rise*.5)<.001)&&!g.waterAt({x:O+10,y:1,z:-49}));
+// Souvenirs extends through the northwest berm. All three shops (including
+// their walls and roofs) share the swimSupplies tag, so identify its floor.
+const souvenirs=g.shop.neighbours[1];
+const floor=g.platforms.find(b=>b.kind==='swimSupplies'&&b.h===8&&b.contains(O+souvenirs.x,souvenirs.z));
+assert(floor&&!floor.broken,'Souvenirs floor at plaza height');
 for(let x=-31;x<=31;x++){
  const z=8-Math.sqrt(48**2-x*x);
  assert(g.plaza.contains(O+x,z+.05)&&!g.water.contains(O+x,z+.05));
- assert(!g.plaza.contains(O+x,z-.05)&&(g.water.contains(O+x,z-.05)||g.berm.contains(O+x,z-.05)||x===-16));
+ const outside=z-.05;
+ assert(!g.plaza.contains(O+x,outside),'plaza rim at '+x);
+ if(x<=-26){
+   assert(floor.contains(O+x,outside)&&!g.berm.contains(O+x,outside)&&!g.water.contains(O+x,outside),'Souvenirs rim at '+x);
+ }else assert(g.water.contains(O+x,outside)||g.berm.contains(O+x,outside)||x===-16,'outer rim at '+x);
+}
+// Cross the rim through the open doorway and return without jumping.
+{
+ const [x,z]=souvenirs.point(0,5);
+ at(x,8,z);angle=targetAngle=souvenirs.angle;
+ for(const key of ['KeyW','KeyS']){
+   press(key);
+   const inward=key==='KeyW';
+   until(()=>{
+     assert(!airborne&&p.y===8,'Souvenirs threshold '+key);
+     const v=souvenirs.v(p.x-O,p.z);
+     return inward?v< -4:v>3;
+   },360);
+   release(key);ticks(24);
+   assert(inward?floor.contains(p.x,p.z)&&!g.plaza.contains(p.x,p.z):g.plaza.contains(p.x,p.z));
+ }
+ log.push('Souvenirs: six rim samples and grounded round trip');
 }
 attempts('dry');log.push('dry recovery');
 // Pump 2 out of order is refused.

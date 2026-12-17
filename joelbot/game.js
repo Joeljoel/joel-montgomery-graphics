@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.185.0-dev';
+const buildVersion='0.236.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -70,6 +70,7 @@ const player = {};
 const practicePark=globalThis.createSlidePark?.(),lands=globalThis.createLands?.();
 const greybox=globalThis.createGreybox?.();
 if(greybox&&typeof spareFleet==='function')greybox.spares=spareFleet(greybox);
+const bowlLab=globalThis.createBowlLab?.();
 const selector=document.querySelector('#practice');
 let demo=practicePark;
 if(lands)platforms.push(...lands.platforms);
@@ -158,6 +159,11 @@ function pickupGap(item){
   return Math.hypot(item.x-player.x,Math.max(0,.32-dy,dy-1.24),item.z-player.z);
 }
 function collect(dt){
+  if(bowlLab?.active){
+    const message=bowlLab.ride?'Steer left or right':'Walk or hop into the flume · Pause to switch bowls';
+    if(hint.textContent!==message)hint.textContent=message;
+    return;
+  }
   if(demo?.active){
     if(demo.land)for(const token of demo.tokens){
       if(!token.taken&&pickupGap(token)<1.19){
@@ -779,6 +785,12 @@ function reset(area=false){
   if(area!=='greybox')greybox?.parkSave.resumeSave();
   selector.value=area==='greybox'&&greybox.parkSave.testing?'skip:'+greybox.parkSave.testing:
     area==='park'||area==='greybox'?area:'';
+  const labIndex=['bowl-lab-a','bowl-lab-b','bowl-lab-c'].indexOf(area);
+  if(bowlLab?.active){
+    platforms.splice(platforms.length-bowlLab.deck.length);
+    bowlLab.ride=null;
+    bowlLab.active=false;
+  }
   if(greybox&&demo===greybox)platforms.splice(platforms.length-greybox.platforms.length);
   if(area==='greybox')platforms.push(...greybox.platforms);
   if(demo)demo.active=false;
@@ -799,6 +811,17 @@ function reset(area=false){
   resetMoves();dust.length=0;
   plunge=null;drops.length=0;ripples.length=0;
   cx=player.x; cy=player.y+.85; cz=player.z; angle=targetAngle=area==='incline'?Math.PI:0;
+  if(demo?.active&&demo.tutorial?.arenaControl.active&&player.z>=98){
+    angle=targetAngle=Math.PI/2;player.face=-Math.PI/2;
+  }
+  if(labIndex>=0&&bowlLab){
+    bowlLab.active=true;
+    platforms.push(...bowlLab.deck);
+    angle=targetAngle=bowlLab.place(player,labIndex);
+    cx=player.x;cy=player.y+.85;cz=player.z;
+    score.textContent='Bowl Lab';
+    selector.value=area;
+  }
   pitch=targetPitch=area==='board'?.78:area==='demo'||area==='park'||area==='greybox'?.13:.36; edgeTurn=0;
   grace=.11; jumpBuffer=0; airborne=false; gait=0; flight="ordinary"; impact=null; diveTime=0;
 }
@@ -844,6 +867,7 @@ function openWardrobe(){
 function press(key){
   if(fitting)return;
   if(scout){if(key==='KeyH'&&!scoutKeys.has(key))document.body.classList.toggle('scout-clean');scoutKeys.add(key);return}
+  if(bowlLab?.ride&&!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(key))return;
   if(demo?.sliding?.orange&&['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)){keys.add(key);return}
   if(demo?.transit?.finale||demo?.sliding||demo?.works?.pipe)return;
   if(demo?.washing||demo?.zapping){
@@ -922,7 +946,7 @@ function pauseGame(){
   }
   const testing=demo?.greybox&&demo.parkSave.testing;
   if(testing)label.textContent='Testing · Progress won’t be saved';
-  selector.value=testing?'skip:'+testing:demo?.greybox?'greybox':demo?.land?'park':'';
+  selector.value=bowlLab?.active?checkpoint:testing?'skip:'+testing:demo?.greybox?'greybox':demo?.land?'park':'';
   document.querySelector('#reset').textContent=testing?'Restart test':'↺ Reset';
   confirmingReset=false;
   pauseMenu.showModal();
@@ -1167,6 +1191,7 @@ document.querySelector('#recover').onclick=()=>{
   reset(checkpoint);resumeGame();
 };
 document.querySelector('#reset').onclick=e=>{
+  if(bowlLab?.active){reset(checkpoint);resumeGame();e.currentTarget.blur();return}
   if(demo?.greybox&&demo.parkSave.testing){
     startTest(demo.parkSave.testing);resumeGame();e.currentTarget.blur();return;
   }
@@ -1274,7 +1299,7 @@ function advancePlunge(dt){
     plunge.liftAge+=dt;
     p.y=Math.min(floatY,p.y+dt*plunge.lift*(.6+.4*smooth(plunge.liftAge/.055)));
   }else p.y=floatY-depth;
-  const panel=demo?.entry&&p.z>100?demo.entry.fence:demo?.wing?.partition;
+  const panel=demo?.tutorial?.fence??(demo?.entry&&p.z>100?demo.entry.fence:demo?.wing?.partition);
   if(panel&&inBounds(panel,p.x,p.z)&&p.y>panel.base-1.13){
     p.y=panel.base-1.13;p.vz=p.z>=panel.z?4:-4;
     return;
@@ -1435,12 +1460,19 @@ function walkIn(dt){
 }
 function step(dt){
   if(!health)return;
+  if(bowlLab?.active&&bowlLab.advance(player,dt,horizontal())){
+    resetMoves();finishTwist();airborne=false;flight='ordinary';
+    jumpBuffer=slide=skim=0;waterClock+=dt;
+    cx=player.x;cy=player.y+.85;cz=player.z;
+    angle=targetAngle=player.face+Math.PI;pitch=targetPitch=.29;
+    return;
+  }
   if(demo?.greybox&&demo.works.shot>0){
     demo.advance(player,dt);waterClock+=dt;
     return;
   }
   const express=demo?.transit?.finale;
-  const conduit=demo?.land&&demo.conduit(player,dt,horizontal(),-vertical());
+  const conduit=demo?.land&&demo.conduit(player,dt,horizontal());
   if(conduit){
     const p=player;
     resetMoves();finishTwist();airborne=false;flight='ordinary';
@@ -1521,7 +1553,11 @@ function step(dt){
       if(horizontal()||vertical()||attack||Math.hypot(player.x-button.x,player.z-button.z)>2)demo.basinShot=0;
     }
     const before=demo.transfer?.approach||0;
-    const mode=demo.advance(player,dt,Math.max(-1,Math.min(1,horizontal())));
+    if(demo.tutorial?.arenaControl.tick(player,dt)){
+      health=maxHealth;updateHud();
+      demo.opening={armed:true,age:0,weight:0};
+    }
+    const mode=demo.advance(player,dt,Math.max(-1,Math.min(1,horizontal())),!airborne&&flight==='ordinary');
     if(demo.land){
       const water=basin();
       if(water)floatY=water.surface-.58;
@@ -1803,7 +1839,7 @@ function step(dt){
   else if(flight==='float')floatAtSurface(dt);
   else if(flight==='submerged')advancePlunge(dt);
   else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ);
-  if(p.y< -5&&flight!=='submerged'){reset(demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
+  if(p.y< -5&&flight!=='submerged'){reset(bowlLab?.active?checkpoint:demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
 
   demo?.spares?.tick(p,dt,flight==='float');
   if(demo?.greybox)demo.palm.updateRaft(p,dt,flight==='float'||skim>0);
@@ -1953,9 +1989,9 @@ function render(elapsed){
   const raft=spare||(demo?.palm?.raft?.mounted?demo.palm.raft:null);
   if(spare)raft.lift=raft.seat*(demo.spares.position(raft,waterClock).y-player.y+.30);
   else if(raft)raft.lift=raft.seat*(.22+(demo.sliding?0:Math.max(0,demo.runout.surface-player.y-.08)));
-  view.draw({outfit,fitAmount,raft,
+  view.draw({outfit,equippedHead:equipped.head,fitAmount,raft,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
-    transfer:demo?.transfer,carrying:demo?.carrying,flume:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
+    transfer:demo?.transfer,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     free:scout,approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,
@@ -1964,7 +2000,8 @@ function render(elapsed){
     tumbleAge:tumble&&dazed?tumbleDuration-dazed:0,
     tumbleSpeed:tumble&&dazed?tumbleSpeed:0,
     tumble:tumble&&dazed?smooth((tumbleDuration-dazed)/.37)*smooth(dazed/.28):0,
-    health,hitPulse,dazed,hero,corkscrew,extraTurns,attack,spinDuration,slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration
+    health,hitPulse,dazed,hero,corkscrew,extraTurns,attack,spinDuration,
+    slide:bowlLab?.ride?1:demo?.sliding?.orange?Math.max(.01,slide):slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration
   });
 }
 const meter=document.querySelector('output'), samples=[];
@@ -2001,7 +2038,7 @@ const params=new URLSearchParams(location.search);
 const maps={park:'park',greybox:'greybox',playground:false};
 reset(params.has('demo')?'demo':params.has('practice')?false:Object.hasOwn(maps,params.get('map')??'')?maps[params.get('map')]:'greybox');
 function startGame(createView){
-  view=createView({get demo(){return demo},ride,canvas,platforms,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
+  view=createView({get demo(){return demo},bowlLab,ride,canvas,platforms,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[]),...(greybox?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
   resize();
   addEventListener('resize',resize);
   const loading=document.querySelector('#loading');

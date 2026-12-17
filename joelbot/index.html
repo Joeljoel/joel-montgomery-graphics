@@ -135,6 +135,11 @@ body.fitting :is(header,footer,#pad-hint,#pause,#version,#camera-control,#camera
     <label for="practice" id="location-title">Jump to</label>
     <select id="practice">
       <option value="greybox" selected>Continue greybox save</option>
+      <optgroup label="Bowl Lab">
+        <option value="bowl-lab-a">Bowl Lab · A Shallow bank</option>
+        <option value="bowl-lab-b">Bowl Lab · B Deeper bank</option>
+        <option value="bowl-lab-c">Bowl Lab · C Spiral intake</option>
+      </optgroup>
       <optgroup label="Splash Heights · Greybox">
         <option value="skip:entrance">Park entrance</option>
         <option value="skip:plaza">Basin Plaza</option>
@@ -173,7 +178,7 @@ body.fitting :is(header,footer,#pad-hint,#pause,#version,#camera-control,#camera
     <button id="scout" aria-pressed="false" hidden title="Free camera for screenshots">Photo flight off</button>
     <button id="credits">Credits</button>
     <p id="pad-menu" hidden><small>CONTROLLER</small><br>Left stick move · Right stick camera · ✕ jump / double · □ or R2 spin (hold) · ○ crouch / slide / ground pound · △ use / cable · L2 or L3: hold to sprint, press to dash in air or water<br>Menu: D-pad or stick to choose, ← → to change, ✕ select, ○ or Options to resume</p>
-    <p id="pad-insecure" hidden>Some browsers only allow controllers on a secure page. Open the HTTPS version of Joelbot to use your controller.</p>
+    <p id="pad-insecure" hidden>Some browsers only allow controllers on a secure page. On this Mac use http://127.0.0.1:8787/playground/</p>
   </section>
   <section id="credit-page" hidden>
     <small>JOELBOT</small>
@@ -187,9 +192,9 @@ body.fitting :is(header,footer,#pad-hint,#pause,#version,#camera-control,#camera
     <button id="credits-back">Back</button>
   </section>
 </dialog>
-<output hidden></output><script src="./audio.js?v=0.62.0-dev"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.134.0-dev"></script><script src="./greybox.js?v=0.175.0-dev"></script><script src="./wardrobe-ui.js?v=0.134.0-dev"></script><script src="./wave-spares.js?v=0.171.0-dev"></script><script src="./lazy-spares.js?v=0.171.0-dev"></script><script src="./spare-fleet.js?v=0.171.0-dev"></script><script src="./game.js?v=0.185.0-dev"></script><script type="module">
+<output hidden></output><script src="./audio.js?v=0.62.0-dev"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.236.0-dev"></script><script src="./tutorial-terrain.js?v=0.190.0-dev"></script><script src="./tutorial-arena.js?v=0.190.0-dev"></script><script src="./greybox.js?v=0.236.0-dev"></script><script src="./wardrobe-ui.js?v=0.134.0-dev"></script><script src="./wave-spares.js?v=0.171.0-dev"></script><script src="./lazy-spares.js?v=0.171.0-dev"></script><script src="./spare-fleet.js?v=0.171.0-dev"></script><script src="./bowl-lab.js?v=0.234.0-dev"></script><script src="./game.js?v=0.236.0-dev"></script><script type="module">
 try {
-  const {createView}=await import('./view.js?v=0.185.0-dev');
+  const {createView}=await import('./view.js?v=0.235.0-dev');
   startGame(createView);
 } catch(error) {
   document.querySelector('#loading').hidden=true;console.error(error);

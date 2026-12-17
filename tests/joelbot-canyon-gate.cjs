@@ -6,7 +6,7 @@ const localStorage={getItem:k=>saves.get(k),setItem:(k,v)=>saves.set(k,v)};
 const sandbox={saves,localStorage,assert,console,document:{createElement:()=>canvas,querySelector:s=>s==='canvas'?canvas:{style:{},setAttribute(){}},querySelectorAll:()=>[],addEventListener(){}},URLSearchParams,location:{search:'?map=greybox'},devicePixelRatio:1,addEventListener(){},requestAnimationFrame(){},onkeydown:null,onkeyup:null,onblur:null};
 const controls=new Map(),fallback=sandbox.document.querySelector;
 sandbox.document.querySelector=q=>{if(!controls.has(q))controls.set(q,Object.assign(fallback(q),{blur(){},showModal(){},close(){}}));return controls.get(q)};
-const dir=process.env.PLAYGROUND||'playground';
+const dir=process.env.PLAYGROUND||'joelbot';
 vm.runInNewContext(['progress','slide-park','arrival','lands','greybox','game'].map(f=>fs.readFileSync(dir+'/'+f+'.js','utf8')).join('\n')+`
 function ticks(n){while(n-->0)step(1/120)}
 const p=player,g=greybox,O=g.origin,P=g.orange,BW=P.bowl,log=[];

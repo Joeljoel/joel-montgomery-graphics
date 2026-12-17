@@ -1,0 +1,201 @@
+import {bowlLabView} from './bowl-lab-view.js?v=0.235.0-dev';
+import * as T from './vendor/three.module.min.js';
+
+// The same machined lip, riding surface, tube and moving water as C.
+// Everything on the mount uses the rider's local-to-world basis.
+export function summitModel(root,approach,filmProfile){
+  const bowl=approach.bowl;
+  const mount=new T.Group(),sections={};
+  const origin=new T.Vector3().copy(bowl.world({x:0,y:0,z:0}));
+  const axis=(x,y,z)=>new T.Vector3().copy(bowl.world({x,y,z})).sub(origin);
+  mount.matrix.makeBasis(axis(1,0,0),axis(0,1,0),axis(0,0,1)).setPosition(origin);
+  mount.matrixAutoUpdate=false;
+  mount.name='Summit bowl';
+  root.add(mount);
+  const mix=T.MathUtils.lerp,smooth=T.MathUtils.smoothstep;
+  const navy=new T.Color(0x174078),sun=new T.Color(0xff7919);
+  const blue=new T.Color(0x29536a),gold=new T.Color(0xffbc39);
+  // From the exact lip, round out the bore under the dish. Rotate the
+  // whole cross-section back to upright during the bend, so both spring
+  // lines are at flume height when the cover rolls away.
+  sections.section=(q,t,roof,c,length)=>{
+    const side=-Math.cos(Math.PI*t),arc=Math.sin(Math.PI*t);
+    const round=smooth(q.d,0,6),out=smooth(q.d,8,18);
+    const wide=smooth(q.d,length-8,length);
+    const reach=mix(c.opening,1.58,wide),h=mix(c.mouth.side,1.23,round);
+    const top=mix(c.mouth.h,2.46,round)+.16*wide;
+    const rise=roof?h+(top-h)*arc:h*mix(side*side,1-arc,round);
+    const p={x:q.x+reach*side*q.nx,y:q.y-.10+rise,z:q.z+reach*side*q.nz};
+    if(out>0){
+      const point=d=>bowl.world(c.path(Math.min(1,(c.throat+d)/c.route.length)));
+      const a=point(q.d-.12),b=point(q.d+.12),centre=bowl.world(q);
+      const face=Math.atan2(b.x-a.x,b.z-a.z);
+      const upright=bowl.local({x:centre.x+reach*side*Math.cos(face),
+        y:centre.y-.10+rise,z:centre.z-reach*side*Math.sin(face)});
+      for(const key of ['x','y','z'])p[key]=mix(p[key],upright[key],out);
+    }
+    p.color=gold.clone().lerp(blue,smooth(q.d,0,1.9))
+      .lerp(roof?sun:navy,smooth(q.d,6,15));
+    return p;
+  };
+  bowlLabView(mount,bowl.rig,sections);
+  const water=sections.water;
+  const wetPosition=water.geometry.attributes.position;
+  const joinFilms=[];
+  function sectionY(profile,x){
+    for(let i=1;i<profile.length;i++){
+      const [a,y]=profile[i-1],[b,z]=profile[i];
+      if(x<=b)return mix(y,z,(x-a)/(b-a));
+    }
+    return profile.at(-1)[1];
+  }
+  const bed=[[-1.96,1.13],[-1.42,.25],[-1,-.09],[1,-.09],[1.42,.25],[1.96,1.13]];
+  const hull=[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]];
+  // Include the corners of the park profiles in the transverse samples.
+  // Interpolate on the straight mesh edges so both seams close exactly.
+  function subdivide(ring,profiles){
+    const result=ring.slice();
+    for(const profile of profiles){
+      const width=profile.at(-1)[0];
+      for(const [x] of profile){
+        const fraction=x/width;
+        if(result.some(p=>Math.abs(p.fraction-fraction)<1e-6))continue;
+        const j=result.findIndex(p=>p.fraction>fraction);
+        const a=result[j-1],b=result[j];
+        const t=(fraction-a.fraction)/(b.fraction-a.fraction);
+        const point=new T.Vector3().copy(a.point).lerp(b.point,t);
+        result.splice(j,0,{point,fraction});
+      }
+    }
+    return result;
+  }
+  function connector(leg,section,incoming){
+    const cut=leg.bowlCut*leg.length/(leg.track.length-1);
+    const end=incoming?leg.length:0;
+    const finalRing=section.map(({point,fraction})=>({point:bowl.world(point),fraction}));
+    const waterRing=Array.from({length:17},(_,j)=>{
+      const i=(incoming?0:wetPosition.count-17)+j;
+      return {point:bowl.world(new T.Vector3().fromBufferAttribute(wetPosition,i)),fraction:j/8-1};
+    });
+    const rails=[[],[]];
+    const skin=subdivide(finalRing,[bed,hull]);
+    function edgeAt(f){
+      const j=Math.max(1,skin.findIndex(p=>p.fraction>=f));
+      const a=skin[j-1],b=skin[j];
+      return new T.Vector3().copy(a.point).lerp(b.point,(f-a.fraction)/(b.fraction-a.fraction));
+    }
+    // The film narrows more than the channel does. Sample the current
+    // cross-section underneath it instead of cutting through its sides.
+    function waterPoint(q,w,point,offset){
+      const open=offset/1.96;
+      const a=finalRing[0].point,b=finalRing.at(-1).point;
+      const axis=new T.Vector3().subVectors(b,a);
+      const closed=2*new T.Vector3().subVectors(point,a).dot(axis)/axis.lengthSq()-1;
+      const f=mix(open,closed,w);
+      const at=bowl.station(leg.leg,q,edgeAt(f),f*1.96,w);
+      const gap=sectionY(filmProfile,offset)-sectionY(bed,offset);
+      at.y+=(sectionY(bed,f*1.96)+gap)*(1-w);
+      return new T.Vector3().copy(at).addScaledVector(new T.Vector3().subVectors(point,edgeAt(closed)),w);
+    }
+    function sheet(profile,color,last,film){
+      const start=new T.Color(color);
+      const finish=new T.Color(film?0x8deaff:incoming?0xd74631:0x174078);
+      const pos=[],colors=[],index=[],stride=last.length,steps=32;
+      for(let i=0;i<=steps;i++){
+        const t=i/steps,w=t*t*(3-2*t);
+        const q=leg.path(mix(cut,end,t)/leg.length);
+        const tint=start.clone().lerp(finish,w);
+        for(let j=0;j<stride;j++){
+          const {point,fraction}=last[j],offset=fraction*profile.at(-1)[0];
+          const p=film?waterPoint(q,w,point,offset):bowl.station(leg.leg,q,point,offset,w);
+          pos.push(p.x,film?p.y:p.y+(1-w)*sectionY(profile,offset),p.z);
+          if(profile===bed&&(j===0||j===stride-1)){
+            const sign=j===0?-1:1;
+            const edge=new T.Vector3(p.x,p.y+(1-w)*1.13,p.z);
+            edge.x-=sign*(1-w)*.04*Math.cos(q.face);
+            edge.z+=sign*(1-w)*.04*Math.sin(q.face);
+            rails[sign<0?0:1].push([edge,w]);
+          }
+          colors.push(tint.r,tint.g,tint.b);
+          if(film)colors.push(1-w);
+          const k=pos.length/3-1;
+          if(i&&j)index.push(k-stride-1,k-1,k,k-stride-1,k,k-stride);
+        }
+      }
+      const geometry=new T.BufferGeometry();
+      geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      geometry.setAttribute('color',new T.Float32BufferAttribute(colors,film?4:3));
+      geometry.setIndex(index);
+      geometry.computeVertexNormals();
+      const m=new T.Mesh(geometry,new T.MeshPhongMaterial({vertexColors:true,
+        side:T.DoubleSide,shininess:68,transparent:film,depthWrite:!film}));
+      root.add(m);
+      if(film)joinFilms.push(m);
+    }
+    sheet(bed,leg.shellColor,skin,false);
+    sheet(hull,0x174078,skin,false);
+    sheet(filmProfile,0x19d9df,subdivide(waterRing,[filmProfile]),true);
+
+    // One continuous rolled edge: the two rail ends are also the
+    // two spring points of the arch. No terminal caps on the walls.
+    const toWorld=p=>new T.Vector3().copy(bowl.world(p));
+    if(incoming)for(let side=0;side<2;side++){
+      for(const p of sections.sidesIn[side].slice(1))rails[side].push([toWorld(p),1]);
+    }
+    const arch=incoming?sections.archIn:sections.archOut;
+    const roll=[...rails[0],...arch.slice(1,-1).map(p=>[toWorld(p),1]),...rails[1].slice().reverse()];
+    // A short fillet around each corner avoids folding the
+    // radius of the sweep against the upright arch tangent.
+    const line=[];
+    for(let i=0;i<roll.length;i++){
+      const [p,w]=roll[i];
+      if(i===rails[0].length-1||i===roll.length-rails[1].length){
+        const a=p.clone().lerp(roll[i-1][0],.9),b=p.clone().lerp(roll[i+1][0],.9);
+        const fillet=new T.QuadraticBezierCurve3(a,p,b);
+        for(let n=0;n<=5;n++)line.push([fillet.getPoint(n/5),1]);
+      }else line.push([p,w]);
+    }
+    function cap(points,stripe){
+      const pos=[],col=[],idx=[],sides=10;
+      const path=new T.CatmullRomCurve3(points.map(([p])=>p));
+      const up=new T.Vector3(0,1,0),normal=new T.Vector3(),across=new T.Vector3();
+      for(let i=0;i<points.length;i++){
+        const [p,w]=points[i],tangent=path.getTangent(i/(points.length-1));
+        if(i===0)normal.copy(up);
+        across.crossVectors(tangent,normal).normalize();
+        normal.crossVectors(across,tangent).normalize();
+        const r=stripe ? .089*(1-w) : mix(.235,.115,w);
+        const tint=stripe?new T.Color(0xfff7df):sun.clone().lerp(gold,w);
+        for(let j=0;j<sides;j++){
+          const a=j*2*Math.PI/sides;
+          const pt=p.clone().addScaledVector(up,stripe ? .225*(1-w) : 0)
+            .addScaledVector(normal,r*Math.sin(a)).addScaledVector(across,r*Math.cos(a));
+          pos.push(pt.x,pt.y,pt.z);
+          col.push(tint.r,tint.g,tint.b);
+          if(i){
+            const k=i*sides+j,l=i*sides+(j+1)%sides;
+            idx.push(k-sides,k,l,k-sides,l,l-sides);
+          }
+        }
+      }
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
+      geo.setIndex(idx);geo.computeVertexNormals();
+      root.add(new T.Mesh(geo,new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide})));
+    }
+    cap(line,false);
+    for(const rail of rails)cap(rail,true);
+  }
+  connector(approach,sections.inlet,true);
+  connector(approach.next,sections.exit,false);
+  return (t,flow)=>{
+    water.visible=flow>0;
+    water.material.opacity=.81*flow;
+    water.material.map.offset.y=-t*.5%1;
+    for(const film of joinFilms){
+      film.visible=flow>0;
+      film.material.opacity=flow;
+    }
+  };
+}

@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part,bake} from './models.js?v=0.10.0';
-import {NEAR} from './crowd.js?v=1.04.0-dev';
+import {detailed} from './crowd.js?v=0.187.0-dev';
 
 // Simplified Joelbot proportions. Bake by joint rather than animating a
 // second player rig. Nothing here registers as a platform, actor or pickup.
@@ -60,12 +60,13 @@ export function plazaGuests(parent,height,evac){
   // Four metres inside the plaza rings. Ease into a pause and turn
   // at each end. Foot phase follows distance, including deceleration.
   const walk=time=>{const t=time%14,u=t%7,sign=t<7?1:-1,travel=u<1?.5*u*u:u<4?u-.5:u<5?4-.5*(5-u)**2:4;return {t,u,sign,travel}};
+  const near=[false,false];
   const step=(time,camera)=>{
     if(evac?.pending||evac?.age!=null){
       patch.visible=true;
       for(const [i,b] of [walker,child].entries()){
         const q=step.far[i].pose(time),p=b.root;
-        p.visible=Math.hypot(camera.position.x-parent.position.x-q.x,camera.position.z-q.z,camera.position.y-q.y-.6)<NEAR;
+        p.visible=near[i]=detailed(Math.hypot(camera.position.x-parent.position.x-q.x,camera.position.z-q.z,camera.position.y-q.y-.6),near[i]);
         p.position.set(q.x-patch.position.x,.045*q.v*Math.abs(Math.sin(q.s*4)),q.z-patch.position.z);
         p.rotation.y=q.h;
         if(!i)b.legs.forEach((leg,j)=>leg.rotation.x=(j?1:-1)*.52*q.v*Math.sin(q.s*4));
@@ -77,7 +78,7 @@ export function plazaGuests(parent,height,evac){
     child.root.position.set(-1.35,0,2.1);child.root.rotation.y=1.08;
     const dx=camera.position.x-parent.position.x-patch.position.x;
     const dz=camera.position.z-patch.position.z,dy=camera.position.y-height;
-    patch.visible=visible()&&dx*dx+dy*dy+dz*dz<NEAR*NEAR;  // v0.98: beyond NEAR the crowd's far tier draws them
+    patch.visible=near[0]=near[1]=visible()&&detailed(Math.hypot(dx,dy-.6,dz),near[0]);
     if(!patch.visible)return;
     const {t,u,sign,travel}=walk(time);
     const speed=Math.max(0,Math.min(1,u,5-u));
@@ -99,6 +100,6 @@ export function plazaGuests(parent,height,evac){
   step.far=[
     {accent:0x147fae,shown:visible,zone:'hub',pose:time=>{const w=walk(time);return {x:patch.position.x,y:height,z:patch.position.z+w.sign*(w.travel-2),h:w.t<7?0:Math.PI,v:1,s:w.travel}}},
     {accent:0xb464cf,shown:visible,zone:'hub',seated:true,pose:()=>({x:patch.position.x-1.35*.83,y:height,z:patch.position.z+2.1,h:1.08,v:0,s:0})}];
-  step.far.forEach((a,i)=>evac?.bindGuest?.(a,34+i));
+  step.far.forEach((a,i)=>{a.hasDetail=()=>near[i];evac?.bindGuest?.(a,34+i)});
   return step;
 }

@@ -2,8 +2,8 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.134.0-dev';
-import {dressers} from './staff-crew.js?v=1.04.0-dev';
+import {guest} from './plaza-guests.js?v=0.187.0-dev';
+import {dressers} from './staff-crew.js?v=0.187.0-dev';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -12,7 +12,13 @@ import {dressers} from './staff-crew.js?v=1.04.0-dev';
 //    the whole crowd), frustum-culled per instance and updated less often at long range.
 // Zone gating: Filter Works staff draw only with the camera in (or above) the works; hub people hide while the camera
 // is inside the works below its walls. Extra far entries let the older plaza guests and staff share the far tier.
-export const NEAR=28,FAR=100;
+// Full rigs remain animated farther out. Keep the outer population and long-range cadence fixed.
+export const NEAR=42,FAR=100;
+const compact=globalThis.matchMedia?.('(max-width: 720px), (pointer: coarse)');
+export function detailRadius(){return compact?.matches?36:NEAR}
+export function detailed(dist,wasNear,radius=detailRadius()){
+  return dist<radius+(wasNear?HYST:-HYST);
+}
 // The camera this frame will actually render from. view.js applies Photo Flight's free camera after the world updates,
 // so culling would otherwise follow the hidden chase camera; the follow camera's matrices are refreshed for this frame.
 const scratch=new T.PerspectiveCamera();
@@ -21,7 +27,7 @@ export function viewCamera(camera,free){
   scratch.projectionMatrix.copy(camera.projectionMatrix);scratch.position.set(free.x,free.y,free.z);
   scratch.rotation.set(free.pitch,free.yaw,0,'YXZ');scratch.updateMatrixWorld(true);return scratch;
 }
-const PRE=40,HYST=1.5,SLOW=60;
+const PRE_MARGIN=10,HYST=3,SLOW=60;
 
 function farParts(){
   // Same proportions as guest(): rounded accent shell and body; a cream face plate, dark visor, cyan eyes, boots.
@@ -74,6 +80,7 @@ export function crowdView(parent,d,extra=[]){
     const dt=last===null?0:Math.min(.1,Math.max(0,time-last));last=time;
     const ox=parent.position.x,cx=camera.position.x-ox,cy=camera.position.y,cz=camera.position.z;
     PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);fr.setFromProjectionMatrix(PM);
+    const radius=detailRadius();
     let builds=0,k=0;
     for(let i=0;i<far.length;i++){
       const f=far[i];let q,x=null,shown,zone,seated=false;
@@ -85,8 +92,8 @@ export function crowdView(parent,d,extra=[]){
       const dx=q.x-cx,dy=q.y+.6-cy,dz=q.z-cz,dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
       if(q.splash<1.4&&dist<45)wake(q);
       if(x){
-        if(!x.rig&&dist<PRE&&builds<2){rigFor(x);builds++}
-        x.near=!!x.rig&&(x.near?dist<NEAR+HYST:dist<NEAR-HYST);
+        if(!x.rig&&dist<radius+PRE_MARGIN&&builds<2){rigFor(x);builds++}
+        x.near=!!x.rig&&detailed(dist,x.near,radius);
         if(x.h===null)x.h=q.h;
         // Turn toward the walking heading at a human pace (no snapping at corners or pauses).
         let dh=((q.h-x.h+Math.PI*3)%(Math.PI*2))-Math.PI;x.h+=dh*Math.min(1,dt*5);
@@ -133,7 +140,9 @@ export function crowdView(parent,d,extra=[]){
         }
         if(x.rig)x.rig.spot.visible=false;
       }
-      if(dist>FAR||!x&&dist<NEAR)continue;  // older NPCs draw their own rig inside NEAR
+      // Legacy rigs update first. Use their actual decision, including the plaza pair's
+      // group anchor, so an individual cannot appear twice or lose both representations.
+      if(dist>FAR||!x&&(f.extra.hasDetail?.()??(dist<radius)))continue;
       S.center.set(q.x+ox,q.y+.7,q.z);if(!fr.intersectsSphere(S))continue;
       const M=x?x.M:f.M,hold=x||f;
       // Throttle: beyond SLOW the far matrix refreshes every third frame (positions are time-derived, so nothing drifts).

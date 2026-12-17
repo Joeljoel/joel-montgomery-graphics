@@ -1334,3 +1334,234 @@ function shortFlumePath(route,height,opts={}){
   const track=Array.from({length:TN+1},(_,i)=>path(i/TN));
   return {path,track,length:arc.at(-1).s,sAtControl:k=>arc[Math.round(k*AN/(route.length-1))].s};
 }
+
+// The Summit Slide and the comparison deck use the same local sections,
+// arc-length ride samples, high-line decision and follow camera.
+function createBowlRide(installation){
+  const rim=11, tangentRadius=8.2;
+  const bearing=-2.03, outX=Math.cos(bearing),outZ=Math.sin(bearing);
+  const flowX=-outZ,flowZ=outX;
+  const clampLab=t=>Math.max(0,Math.min(1,t));
+  const smoothLab=t=>{t=clampLab(t);return t*t*(3-2*t)};
+  const lerpLab=(a,b,t)=>a+(b-a)*t;
+  const lab={active:false,ride:null,deck:[],courses:[]};
+
+  const prototypes=[
+    [0,'A · Shallow bank',1.8,1.62],
+    [1,'B · Deeper bank',3.05,1.95],
+    [2,'C · Spiral intake',2.96,1.26]
+  ];
+  for(const [index,name,bank,opening] of prototypes){
+    const spiral=index===2;
+    if(installation&&!spiral)continue;
+    const x=installation?0:900+54*index,z=0;
+    const point=(u,v,y)=>({x:x+u*flowX+v*outX,z:z+u*flowZ+v*outZ,y});
+    const coordinates=(px,pz)=>[(px-x)*flowX+(pz-z)*flowZ,(px-x)*outX+(pz-z)*outZ];
+    const polar=(a,r,y)=>point(Math.sin(a)*r,Math.cos(a)*r,y);
+    // In plan the straight outer wall is tangent at u=0. The opposite
+    // wall returns into the circle on a small common-tangent fillet.
+    const half=rim-tangentRadius,inner=tangentRadius-half,turn=1.15;
+    const cv=inner-turn,cu=-Math.sqrt((rim+turn)**2-cv**2);
+    const cut=Math.atan2(cu,cv);
+    const radius=index===1?5.55:4.95,base=7.24;
+    const mouth=spiral
+      ? {x:x-2.42,z:0,h:2.00,drop:.76,side:.88}
+      : {x:x-(index?2.06:1.82),z:1.65,h:index?2.25:2.12,drop:0};
+    // C's wet channel winds around the mound and meets the northbound
+    // outlet on its west side. Angle is measured back from that chord.
+    const channelRadius=angle=>x-mouth.x+.61*(1-Math.cos(angle));
+    function intakeHeight(r,angle){
+      const centre=channelRadius(angle);
+      const side=(r-centre)/opening;
+      const depth=mouth.drop*(1-smoothLab(angle/1.95));
+      const edge=mouth.side-mouth.drop;
+      let elevation;
+      if(side < -1){
+        elevation=lerpLab(1.50,edge,smoothLab(r/(centre-opening)));
+      }else if(side<=1){
+        elevation=-depth+(depth+edge)*side*side;
+      }else{
+        // A diminishing outer curl bounds just the collector, inside
+        // the shallow annulus. It disappears as it reaches the main bed.
+        const t=clampLab((r-centre-opening)/Math.max(.01,radius-centre-opening));
+        const lip=4*t*(1-t)**2;
+        elevation=edge*(1-smoothLab(t))+.67*lip;
+      }
+      const plain=1.50*(1-smoothLab(r/radius));
+      return base+lerpLab(elevation,plain,smoothLab((angle-1.06)/1.2));
+    }
+    const floor=(u,v)=>{
+      const r=Math.hypot(u,v);
+      if(spiral&&r<radius){
+        const dx=u*flowX+v*outX,dz=u*flowZ+v*outZ;
+        return intakeHeight(r,Math.atan2(Math.abs(dz),-dx));
+      }
+      const bed=base+(7.72-base)*smoothLab((r-radius)/(tangentRadius-radius));
+      // Distance to the boundary, never a second trough interpolated
+      // across the dish. At either fillet tangent the gradients agree.
+      let wall=rim-r;
+      if(u<cu||(u<0&&Math.atan2(u,v)>cut)){
+        const near=u<cu?v-inner:Math.hypot(u-cu,v-cv)-turn;
+        wall=Math.min(near,rim-v);
+      }
+      const t=clampLab((cu-u)/(cu+22)),approach=smoothLab(t);
+      // On Summit the approach is already descending at the seam.
+      // Ease that grade to zero only where the tube opens onto the bank.
+      const rise=installation
+        ? installation.feedRise*approach+installation.feedSlope*(cu+22)*t*t*(t-1)
+        : 1.58*approach;
+      const surface=bed+rise+(bank+(.95-bank)*approach)*clampLab(1-wall/half)**2.35;
+      if(installation&&u<cu-.18){
+        // The bottom of the round sleeve IS the ride surface. Open it
+        // into the bank with the same peel as the top of the tube.
+        const r=clampLab((u+19.8)/(cu-.18+19.8));
+        const open=smoothLab((r-.49)/.51);
+        const dx=v-tangentRadius;
+        const round=bed+rise+half-Math.sqrt(Math.max(0,half*half-dx*dx));
+        return lerpLab(round,surface,open);
+      }
+      return surface;
+    };
+    const height=p=>floor(...coordinates(p.x,p.z));
+    const pathPoints=[];
+    const push=p=>pathPoints.push([p.x,p.z,p.y]);
+    for(let u=-22;u<=0;u+=.5)push(point(u,tangentRadius,floor(u,tangentRadius)));
+    // Coil toward the left-hand mouth. The flat inside landing and
+    // the tunnel share one chord, with the rider headed straight across it.
+    const orbitStart=pathPoints.length-1;
+    const circleSteps=128;
+    if(spiral){
+      const finish=Math.PI-bearing;
+      for(let i=1;i<=108;i++){
+        const angle=Math.min(i*Math.PI*2/circleSteps,finish);
+        const remaining=finish-angle;
+        const curl=smoothLab((angle-1.36)/(finish-1.06-1.36));
+        const p=polar(angle,lerpLab(tangentRadius,channelRadius(remaining),curl),0);
+        p.y=height(p);
+        push(p);
+        if(angle===finish)break;
+      }
+    }else{
+      const lead=1.42,south=index?6.98:6.56;
+      const end=Math.atan2(south,lead)-bearing;
+      const target=Math.hypot(lead,south);
+      for(let i=1;i<=60;i++){
+        const a=end*i/60,r=lerpLab(tangentRadius,target,smoothLab((a-2.0)/(end-2.0)));
+        const p=polar(a,r,0);
+        p.y=height(p);push(p);
+      }
+      for(let i=1;i<=16;i++){
+        const t=i/16,w=1-t;
+        const px=lead*w**3+3*w*w*t*(lead-2.42)+t*t*(3-2*t)*(mouth.x-x);
+        const p={x:x+px,z:south*w**3+3*w*w*t*(south+.52)+3*w*t*t*(mouth.z+2.38)+mouth.z*t**3};
+        p.y=height(p);push(p);
+      }
+    }
+    const mouthIndex=pathPoints.length-1;
+    if(installation){
+      for(const p of installation.outlet(mouth,base))push(p);
+    }else for(let i=1;i<=36;i++){
+      const d=i*.45,turnIn=clampLab((d-1)/8);
+      const east=turnIn**2*2.4+.60*Math.max(0,d-9);
+      const bed=lerpLab(base-mouth.drop,3.13,smoothLab(d/(spiral?7.65:8.45)));
+      push({x:mouth.x+east,z:mouth.z-d,y:bed});
+    }
+    // An integer number of samples per span puts the chord exactly
+    // on the first tunnel cross-section, even in a short prototype.
+    const route=shortFlumePath(pathPoints,null,{arc:16*(pathPoints.length-1),track:220});
+    const throat=route.sAtControl(mouthIndex);
+    let highLine;
+    if(spiral){
+      // Both lines have identical samples through the decision point.
+      // Insert one closed orbit where the path is still exactly circular.
+      const splice=orbitStart+24;
+      const extra=[];
+      for(let i=1;i<=circleSteps;i++){
+        const angle=(24+i)*Math.PI*2/circleSteps;
+        const wider=.47*Math.sin(Math.PI*i/circleSteps)**2;
+        const q=polar(angle,tangentRadius+wider,0);
+        extra.push([q.x,q.z,height(q)]);
+      }
+      const longer=[...pathPoints.slice(0,splice+1),...extra,...pathPoints.slice(splice+1)];
+      const outer=shortFlumePath(longer,null,{arc:16*(longer.length-1),track:348});
+      highLine={route:outer,throat:outer.sAtControl(mouthIndex+circleSteps),
+        start:route.sAtControl(orbitStart),decision:route.sAtControl(splice-6)};
+    }
+    const start=point(-25,tangentRadius,9.3);
+    const pad={x:x-6,z:0,w:54,d:64,h:3.05,thickness:1.1};
+    const platform={x:start.x-flowX*2,z:start.z-flowZ*2,w:9,d:9,h:9.3,thickness:.42};
+    const rampStart=platform.z+3.4,slopeStart=platform.z+5.7,rampEnd=slopeStart+16.5;
+    const ramp={x:platform.x-1,z:(rampStart+rampEnd)/2,w:4,d:rampEnd-rampStart,h:platform.h,
+      bottom:pad.h,thickness:.38,topAt:(_x,pz)=>lerpLab(platform.h,pad.h,clampLab((pz-slopeStart)/(rampEnd-slopeStart)))};
+    const roofEnd=installation?route.length-1.85:throat+.75*(route.length-throat);
+    const course={name,index,spiral,highLine,intakeHeight,x,z,rim,tangentRadius,bank,opening,roofEnd,inner,turn,cu,cv,cut,radius,base,mouth,point,polar,coordinates,height,
+      floor,route,throat,start,pad,platform,ramp,face:Math.atan2(flowX,flowZ),
+      view:null,ride:0,path:route.path};
+    course.view=()=>{
+      if(lab.ride?.course!==course)return null;
+      const r=lab.ride,s=r.distance;
+      const line=r.line||course;
+      const track=line.route;
+      const follow=smoothLab((s-line.throat+5)/5);
+      const eyeDistance=Math.max(0,s-lerpLab(4,2.55,follow));
+      const behind=track.path(eyeDistance/track.length);
+      const ahead=track.path(Math.min(1,(s+1.6)/track.length));
+      const inside=follow*(1-smoothLab((eyeDistance-(roofEnd+line.throat-throat))/2.15));
+      const [eyeU]=coordinates(behind.x,behind.z);
+      const entrance=1-smoothLab((eyeU-cu+.7)/2.6);
+      const lift=lerpLab(2.5,1.22,Math.max(inside,entrance*.88));
+      return {ex:behind.x,ey:behind.y+lift,ez:behind.z,lx:ahead.x,ly:ahead.y+.58,lz:ahead.z};
+    };
+    lab.courses.push(course);
+    if(!installation)lab.deck.push(platform,ramp,pad);
+  }
+  lab.place=(player,index)=>{
+    const c=lab.courses[index];
+    lab.ride=null;lab.index=index;
+    lab.reboardDelay=0;
+    Object.assign(player,c.start,{vx:0,vy:0,vz:0,face:c.face});
+    return c.face+Math.PI;
+  };
+  lab.advance=(player,dt,input)=>{
+    lab.reboardDelay=Math.max(0,lab.reboardDelay-dt);
+    if(!lab.ride){
+      if(lab.reboardDelay>0)return false;
+      for(const course of lab.courses){
+        const [u,v]=course.coordinates(player.x,player.z);
+        if(u>=-22.10&&u<=-20.15&&Math.abs(v-course.tangentRadius)<1.45&&
+          player.y>course.floor(u,v)-.95&&player.y<course.floor(u,v)+1.25&&player.vy<=.3){
+          lab.index=course.index;
+          lab.ride={course,distance:Math.max(.01,u+22),offset:0};
+          break;
+        }
+      }
+      if(!lab.ride)return false;
+    }
+    const r=lab.ride,c=r.course,s=r.distance;
+    const outer=c.highLine;
+    if(outer&&s>=outer.start&&!r.line){
+      const distance=Math.min(12*dt,outer.decision-s);
+      r.highDistance=(r.highDistance||0)+Math.max(0,distance)*clampLab((r.offset-.32)/.45);
+      if(s+12*dt>=outer.decision){
+        const heldOutside=r.highDistance>.60*(outer.decision-outer.start)&&r.offset>.55;
+        r.line=heldOutside?outer:c;
+      }
+    }
+    const line=r.line||c,L=line.route.length;
+    const slowing=smoothLab((s-line.throat)/8);
+    const cruise=installation?9:4;
+    r.distance=Math.min(L,s+lerpLab(12,cruise,slowing)*dt);
+    const controlFade=outer?smoothLab((s-line.throat+14)/8):smoothLab((s-line.throat+8)/6);
+    const steering=(installation?1:smoothLab((s-4)/5))*(1-controlFade)*(outer?-1:1);
+    r.offset+=(Math.max(-1,Math.min(1,input))*steering*.84-r.offset)*(1-Math.exp(-6*dt));
+    c.ride=r.distance/L;
+    const p=line.route.path(c.ride);
+    const px=p.x+Math.cos(p.face)*r.offset,pz=p.z-Math.sin(p.face)*r.offset;
+    const [u,v]=c.coordinates(px,pz);
+    const y=r.distance<line.throat?c.floor(u,v):p.y;
+    Object.assign(player,{x:px,y,z:pz,face:p.face,vx:0,vz:0,vy:0});
+    if(r.distance===L){lab.ride=null;lab.reboardDelay=.6;}
+    return true;
+  };
+  return lab;
+}
