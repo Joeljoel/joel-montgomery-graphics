@@ -182,10 +182,9 @@ assert(releasedRide.laps<outward.laps,'releasing the outside line returns inward
 log.push('outward '+outward.laps+', inward '+inward.laps+', release '+releasedRide.laps);
 // 3. Retry from Pause.
 const r=rideOrange(0,false);assert(r.landed,'retry lands too');log.push('retry from Pause rides and lands again');
-// 4. Summit flights from the wheel terrace, no jumps; the original hill stairs still reach the terrace.
-at(-20.7,33.9,-94.6);const a1=walk([[-20.7,-101.0],[-21.6,-103.6],[-29.8,-103.6],[-33,-102.25]]);
-assert(!a1&&Math.abs(p.y-40.56)<.06,'up both flights to the summit deck without jumping '+[a1,p.y]);
-at(-25,25.9,-75.5);const a2=walk([[-25,-90],[-25,-96]]);assert(!a2&&Math.abs(p.y-33.9)<.06,'original stairs still arrive on the terrace '+p.y);
-log.push('summit flights walked without jumping; original stairs unchanged');
+// Switchback from the wheel-only terrace.
+at(-31.4,25.9,-92);const a1=walk([[-19,-92],[-19,-98],[-32,-98],[-33,-102.25]]);
+assert(!a1&&Math.abs(p.y-40.56)<.06,'both steel flights '+[a1,p.y]);
+log.push('steel switchback climbed without jumping');
 console.log('Orange slide passed: '+log.join('; '));
 `,sandbox);

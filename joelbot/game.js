@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.293.0-dev';
+const buildVersion='0.300.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -530,7 +530,10 @@ function ladderStep(p,mx,mz,dt){
   }
   if(!onLadder){
     // Walkers and swimmers (a ladder out of the water) can grab on.
-    if(flight!=='ordinary'&&flight!=='float'||demo.carrying||p.vy>0)return false;
+    // The gap's surface spring may settle with a tiny positive residual.
+    // Accept a settled swimmer at either wall without grabbing during a jump.
+    const settled=flight==='float'&&demo.greybox&&basin()===demo.water&&p.vy<.001;
+    if(flight!=='ordinary'&&flight!=='float'||demo.carrying||p.vy>0&&!settled)return false;
     const found=demo.ladders.find(l=>{
       const dx=p.x-l.x,dz=p.z-l.z,out=dx*l.nx+dz*l.nz,side=Math.abs(-dx*l.nz+dz*l.nx);
       if(l.enabled===false)return false;
@@ -1805,7 +1808,7 @@ function step(dt){
     if(inBounds(wall,x,z)&&p.y> -1.55&&p.y<wall.h)return wall;
     if(currentPool&&!inBounds(currentPool,x,z,0))return currentPool;
     if(currentPool&&flight==='submerged'&&Math.abs(z-currentPool.z)>currentPool.d/2-.18)return currentPool;
-    return platforms.find(b=>!b.oneWay&&!b.radius&&b.car===undefined&&!(b===upperStop&&grinding===incline)&&!(b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from)&&!b.broken&&p.y<(b.topAt?b.topAt(x,z)-.05:b.h-.001)&&p.y+(b.arrival||b.riverPart?1.12:1)>b.h-(b.thickness||1.6)&&inBounds(b,x,z));
+    return platforms.find(b=>!b.oneWay&&!b.radius&&b.car===undefined&&!(b===upperStop&&grinding===incline)&&!(b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from)&&!b.broken&&p.y<(b.topAt?b.topAt(x,z)-(b.summitFlight&&!airborne?.14:.05):b.h-.001)&&p.y+(b.arrival||b.riverPart?1.12:1)>b.h-(b.thickness||1.6)&&inBounds(b,x,z));
   }
   const startX=p.x,startZ=p.z;
   const hanging=flight==='dive'&&diveTime<hangDuration;
@@ -1972,7 +1975,7 @@ function moveVertically(dt,inputZ,startX,startZ){
     const top=b.topAt?b.topAt(p.x,p.z):b.h;
     // The roller lip admits a boot within the same .05 slope tolerance
     // as barrier(). Catch it as the grate rises under a descending jump.
-    const followSlope=b.kind==='bowlGuard'? !wasAirborne&&Math.abs(oldY-b.topAt(startX,startZ))<.05 : b.topAt&&(!wasAirborne||b.kind==='rollerCover'&&p.vy<=0)&&Math.abs(oldY-top)<.05;
+    const followSlope=b.kind==='bowlGuard'? !wasAirborne&&Math.abs(oldY-b.topAt(startX,startZ))<.05 : b.topAt&&(!wasAirborne||b.kind==='rollerCover'&&p.vy<=0)&&Math.abs(oldY-top)<(b.summitFlight?.14:.05);
     // A rising raft can meet a descending boot between simulation ticks.
     const oldTop=b.kind==='bowlGuard'?b.topAt(startX,startZ):wasAirborne&&b.previousH!==undefined?b.previousH:top;
     if((followSlope||(oldY>=oldTop-.001||b.radius&&!wasAirborne)&&p.y<=top)&&inBounds(b,p.x,p.z)){

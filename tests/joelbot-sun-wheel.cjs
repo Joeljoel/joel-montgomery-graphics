@@ -60,9 +60,20 @@ function walk(x,z){
    head(dx,dz);ticks(1);
  }
  keys.clear();ticks(28);
- assert(Math.hypot(p.x-O-x,p.z-z)<1.2,'walking to '+[x,z]);
+ assert(Math.hypot(p.x-O-x,p.z-z)<1.2,'walking to '+[x,z]+' from '+[p.x-O,p.y,p.z]);
 }
 load(pumped);at(W.board.x-O,g.bank.h,W.board.z);ticks(700);assert(p.y===g.bank.h&&still()&&W.decks.every(b=>b.broken));
+for(const [x,y,z] of [[-14,9.5,-87],[-13,9.5,-76],[-24,9.5,-66],[0,9.5,-113],[-17,13.5,-62]]){
+ at(x,y,z);head(z<-70&&z>-100?-1:0,z<-70&&z>-100?0:-1);
+ let peak=p.y;
+ for(let j=0;j<5;j++){
+ press('ControlLeft');press('Space');ticks(1);release('ControlLeft');release('Space');press('KeyW');
+ for(let i=0;i<340;i++){ticks(1);peak=Math.max(peak,p.y);if(!airborne)break;if(i>10&&p.vy<.4&&canDouble){press('Space');ticks(2);release('Space')}}
+ keys.clear();ticks(4);
+ assert(!g.aboard(p,W.ridge)&&p.y<25.9,'climbed');
+ }
+ assert(peak<W.ridge.h,'charged jumps remain below the terrace');
+}
 for(const delay of [0,125,325]){
  load(JSON.stringify({stop:'bank',pumps:2,cable:true,gondola:true,repairs:{mask:63,cleared:true,online:true}}));
  ticks(delay);walk(W.board.x-O,W.board.z);
@@ -71,8 +82,10 @@ for(const delay of [0,125,325]){
  assert(p.y>=25.14&&W.decks.some(b=>g.aboard(p,b)),'ride');
  head(-1,0);press('KeyW');press('Space');ticks(40);release('Space');ticks(73);keys.clear();ticks(50);
 
- assert(g.aboard(p,W.ridge),'dismount');
- walk(-25,W.land.z);walk(-25,W.launch.z);assert(g.aboard(p,W.launch),'launch');
+ assert(g.aboard(p,W.ridge),'dismount '+[delay,p.x-O,p.y,p.z,flight]);
+ walk(-31.4,W.land.z);walk(-31.4,-92);
+ walk(-19,-92);assert(g.aboard(p,g.orange.summit.land),'turn '+[p.x-O,p.y,p.z]);
+ walk(-19,-98);walk(-32,-98);assert(g.aboard(p,g.orange.summit.deck),'launch');
 }
 log.push('unpowered station idle, three arrivals via bank to ridge and stairs to launch');
 console.log('Sun Wheel intake passed: '+log.join('; '));

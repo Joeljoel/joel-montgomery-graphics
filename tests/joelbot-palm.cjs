@@ -62,7 +62,7 @@ let rode=0,peak=0;const startedAt=g.sliding.s;
 until(()=>{if(g.sliding){rode++;peak=Math.max(peak,p.y);assert(!demo.ride&&demo.transit.arrived&&Math.hypot(cx-p.x,cz-p.z)<.01,'camera follows rider')}return !g.sliding&&flight==='float'},2000);
 assert(rode>500&&g.waterAt(p)===g.runout&&flight==='float','runout '+JSON.stringify([p,flight,rode]));
 log.push('slide: '+(rode/120).toFixed(1)+' s ride into the runout pool');
-until(()=>g.turbineOn);assert.match(g.objective(p)[0],/Turbine spinning|Hop out|Wade up the shallows/);
+until(()=>g.turbineOn);assert.match(g.objective(p)[0],/Gap filled to mark|Hop out|Wade up the shallows/);
 // Hop out north onto the plaza.
 angle=targetAngle=0;press('KeyW');until(()=>{if((flight==='float'||g.waterAt(p)===g.runout)&&!airborne)tap('Space');return p.y===8&&!airborne&&flight!=='float'},900);keys.clear();ticks(30);
 assert(g.parkSave.stop==='hub'&&!g.waterAt(p)&&g.inPlaza(p),'hop out '+JSON.stringify(p));log.push('runout: hop out onto the plaza saves the hub');

@@ -200,7 +200,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.293.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.300.0-dev';
 import {landView} from './world.js?v=0.239.0-dev';
 import {slideParkView} from './demo.js?v=0.260.0-dev';
 export function createView(game){

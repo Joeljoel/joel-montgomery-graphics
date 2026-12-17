@@ -1,7 +1,7 @@
 'use strict';
 // Splash Heights (Greybox) v2 · Basin Plaza crossing and Palm River slice.
 // Seed coordinates are local (north is -z). The shell sits clear of both existing maps.
-// Two pumps fill the gap in two stages. Floats ride the water. Stage one is visibly
+// Two pumps fill the gap in two stages. Stage one is visibly
 // part-full. Skilled early visitors can return, but only the river drives the wheel.
 function createGreybox(){
   const key='joelbot.greybox-v2.splash.v1',origin=320;
@@ -12,7 +12,7 @@ function createGreybox(){
     platforms.push(b);return b;
   }
   // The high shortcut descends from the Canopy sill to the far deck.
-  const PLAZA=8,BANK=PLAZA+1.5,FLOAT=1.2;
+  const PLAZA=8,BANK=PLAZA+1.5;
   const LEVELS=[0,2.9,7.9]; // dry, pump 1, pump 2 water surface over the gap floor (0)
   // Round helpers. game.js's inBounds honours b.contains(x,z) for any platform, so the
   // plaza paving and pool edges follow their rendered footprints.
@@ -22,7 +22,7 @@ function createGreybox(){
   }
   // Basin Plaza: a ground-supported circle. Radius is a greybox hypothesis (90–100 across).
   const R=48,CX=0,CZ=8,SEAM=CZ-R;
-  const deckDepth=3.7,bankEdge=-77.25+3.5*deckDepth,backEdge=-119;
+  const bankEdge=-64.3,backEdge=-119;
   const circle=(x,z,cx,cz,r)=>hyp(x-cx,z-cz)<r;
   const pools={
     // West: Palm River runout, against the berm where the short slide comes through.
@@ -261,17 +261,11 @@ function createGreybox(){
     o.waterU=o.deepTo-(o.deepTo-o.shore)*(o.surface-o.deepFloor)/(PLAZA-o.deepFloor);
     waveFloor.topAt=(X,Z)=>o.depth(X-origin,Z);
   }
-  // v0.82: the drop-in is 1.6, more than one jump from the water. Two stepped exits (6.7 then 7.4, each an
-  // ordinary jump, then up to the paving) keep every swimmer able to climb out; the beach is always open too.
-  const poolSteps=[];
+  // The walk-in beach is the continuous exit from the wave pool.
   {
-    const o=pools.wave,edge=(x,from,to)=>{let z=from;while(Math.abs(z-to)>.02&&o.contains(x,z))z+=Math.sign(to-from)*.02;return z-Math.sign(to-from)*.02};
-    // v0.84: the north (left) stairs are removed; the south (right) stairs and the beach remain.
-    const zs=edge(40,10,20);
-    o.steps=[[40,zs-1.5,4,3],[40,zs-.75,4,1.5]];
-    o.steps.forEach(([x,z,w,d],i)=>poolSteps.push(bed(x,z,w,d,i%2?7.4:6.7,'poolStep',2)));
+    const o=pools.wave;
     // v0.84 safety rails along the poolside lip of the deep sections: north bank x 26..41 and south bank from
-    // just past the stairs (x 43) to where the water meets the rear wall. Solid (1.5 high, no climb) on the
+    // x 43 to where the water meets the rear wall. Solid (1.5 high, no climb) on the
     // paving side, offset .35 from the water edge; both ends open so nothing behind them is fenced off.
     o.rails=[];
     const run=(keep)=>{
@@ -286,13 +280,12 @@ function createGreybox(){
     };
     run((x,z)=>z<-17&&x>=26&&x<=41);
     run((x,z)=>z>6&&x>=43&&x<=50);
-    poolSteps.reverse().forEach(b=>{platforms.splice(platforms.indexOf(b),1);platforms.unshift(b)});
   }
   const path=crest.map(at=>at(-.36)),[fx,fz]=path[6];
   const waterfall={x:fx,z:fz,w:path.slice(1).reduce((l,[x,z],i)=>l+hyp(x-path[i][0],z-path[i][1]),0),
     top:20,anchor:{x:wallLine[6][0],y:20,z:wallLine[6][1]},lip:20.4,path,wall:wallLine,impact:crest.map(at=>at(-1.5))};
   pools.wave.waterfall=waterfall;
-  // Surfaces 0.1 below the paving: the same hop-out as full gap water onto the floats.
+  // Surfaces 0.1 below the paving: the same hop-out as full gap water onto the plaza.
   const water2=(o,kind)=>({x:origin+o.cx,z:o.cz,w:o.w??2*o.r,d:o.d??2*o.r,h:4,surface:o.surface??PLAZA-.1,kind,contains:(X,Z)=>poolContains(o,X-origin,Z)});
   const runout=water2(pools.runout,'runout'),wave=water2(pools.wave,'wave');
   runout.floorAt=(X,Z)=>pools.runout.floorAt(X-origin);
@@ -396,8 +389,6 @@ function createGreybox(){
   const bank=bed(0,(bankEdge+backEdge)/2,66,bankEdge-backEdge,BANK,'bank');
   // The plaza berm runs to the channel. Only the exposed water edge needs a retaining wall.
   const westWall=bed(wallX-1,(joinZ+bankEdge)/2,2,joinZ-bankEdge,13.5,'wall');
-  // Swim or walk to the foot of the yellow flight, then face back toward the plaza.
-  const steps=[1.2,2.1,3,4.25,5.5,6.75,PLAZA].map((h,i)=>bed(13,-55+2.65*i,5,2.65,h,'step'));
   const wallZ=(backEdge-22)/2,wallDepth=-22-backEdge;
   bed(-36,(bankEdge+backEdge)/2,6,bankEdge-backEdge,30,'wall');
   // v0.85: the east wall (x 33..39) carries the future gated exit passage at z -44 (y 20 floor): the wall is
@@ -774,32 +765,12 @@ function createGreybox(){
   hillside.sentry={home:hillside.meadow,range:3.2,phase:.4,dx:2,lane:0};
   const works={site,hall:bed(58+site.dx,hallZ,14,10,PLAZA,'works'),shutter:shutters[0],entrance:corridor.entrance};
   bed(0,backEdge-3,78,6,32,'wall');
-  // Low-to-high main line, plus a descending spur from the west shortcut.
-  function pontoon(x,z,rise){
-    const b=bed(x,z,6,deckDepth,FLOAT,'float',.87);
-    b.rise=rise;b.phase=rise*.51;return b;
-  }
-  const floats=[5,5.5,6.5,7.5,8].map((x,i)=>pontoon(x,-43.8-i*4.3,i*.13));
-  // The first deck meets the fixed Canopy threshold without bobbing.
-  const spur=[30,28,26,24,22].map((x,i)=>pontoon(x,-44-i*4.15,12.53-i*2.4));
-  const pontoons=[...floats,...spur];
   const water={x:floor.x,z:floor.z,w:floor.w,d:floor.d,h:0,surface:0,kind:'gapWater',
     contains:(X,z)=>X-origin>wallX&&X-origin<=33&&z>=bankEdge&&z< -22&&!inCircle(X-origin,z)};
-  let bobTime=0;
-  function raiseCrossing(level){
-    const u=clamp((level-3.75)/(LEVELS[2]-3.75)),stroke=u*u*(3-2*u);
-    for(const b of pontoons){
-      b.baseY=Math.max(.43,level)+Math.min(1,level)*.036*Math.sin(bobTime*1.85+b.phase);
-      if(b===spur[0])b.baseY=Math.max(.43,level);
-      b.h=b.baseY+1.07+b.rise*(.5+.5*stroke);
-    }
-  }
   // Pump 1 is the real Palm River pump; pump 2 (v0.58) is in Canopy Court and must be primed first.
   const valves=[{x:origin+dockX-4,y:launchY,z:dockZ+4,n:1,name:'Pump 1 · Palm River'},{x:origin+137,y:8,z:-76,n:2,name:'Pump 2 · Canopy Court'}];
   // Pump 1's feed: over the hill, down the gap's west wall, out of a spout.
   const feed={spout:{x:wallX+.1,y:9,z:-57}};
-  // Turbine on the gap's east wall. Stage-one water turns it; it lifts the Filter Works shutter.
-  const turbine={x:30.8,y:5,z:-33,r:4,spin:0}; // top above the plaza lip; stage-one water wets the lower paddles
   // Keep the last span tangent to the long axis of the splashdown pool.
   const route=[[dockX+4,palm.pad.z,launchY+.12],[-136,13.5,28.38],[-134,16,26.3],[-130,19,23.25],[-126,dockZ+24,20.8],
     [-121,31,20],[-105,34,19],[-94,25,17.8],
@@ -858,10 +829,10 @@ function createGreybox(){
   flume.samples={under:curve(flume.under),alongside:curve(flume.alongside)};
   for(const [x,y,z] of flume.samples.alongside)if(z>53&&z<80)bed(x,z,3.4,2.2,y+flume.radius,'flume',3.4);
 
-  const d={shop,greybox:true,land:true,origin,bay,bayPaving,staff,platforms,floats,pontoons,spur,westWall,eastWall,bankEdge,water,runout,wave,pools,berm,fountain,kids,reserves,bridge,npcLoop,openings,
-    round:{x:CX,z:CZ,r:R,seam:SEAM},valves,flume,steps,bank,plaza,floor,mouths,shutters,corridor,recess,
-    palm,works,feed,turbine,slide,transit:null,sliding:null,washing:null,zapping:null,zap:0,hillside,sentries:[hillside.sentry,...chuteWave.guards],
-    levels:LEVELS,heights:{plaza:PLAZA,bank:BANK,float:FLOAT},posts:[],tokens:[],count:0,total:0,
+  const d={shop,greybox:true,land:true,origin,bay,bayPaving,staff,platforms,westWall,eastWall,bankEdge,water,runout,wave,pools,berm,fountain,kids,reserves,bridge,npcLoop,openings,
+    round:{x:CX,z:CZ,r:R,seam:SEAM},valves,flume,bank,plaza,floor,mouths,shutters,corridor,recess,
+    palm,works,feed,slide,transit:null,sliding:null,washing:null,zapping:null,zap:0,hillside,sentries:[hillside.sentry,...chuteWave.guards],
+    levels:LEVELS,heights:{plaza:PLAZA,bank:BANK},posts:[],tokens:[],count:0,total:0,
     pumps:0,level:0,notice:0,message:'',reject:0};
   // The cable reel, outlet and rope reuse slide-park.js's attachSupply: the reel is its
   // powered bank (installed from the start), so E takes the cable straight away.
@@ -971,17 +942,20 @@ function createGreybox(){
   d.aboard=(p,b)=>(b.contains?b.contains(p.x,p.z):b.radius?Math.hypot(p.x-b.x,p.z-b.z)<b.radius+.16:Math.abs(p.x-b.x)<b.w/2+.16&&Math.abs(p.z-b.z)<b.d/2+.16)&&
     Math.abs(p.y-(b.topAt?b.topAt(p.x,p.z):b.h))<.012&&p.vy===0;
   pumpGallery(d,bed);
-  // The turbine turns only once stage-one water has actually reached it.
+  // Flush wall exits use the same ladder movement as Works. A swim jump
+  // peaks below the bank lip. Only the plaza rungs reach the dry floor.
+  d.plazaReturn={x:origin,z:SEAM,rungOffset:-.12,nx:0,nz:-1,half:1,y0:0,y1:PLAZA};
+  d.bankClimb={x:origin+8,z:bankEdge+.14,rungOffset:.26,nx:0,nz:1,half:1,y0:6.85,y1:BANK};
+  d.ladders.push(d.plazaReturn,d.bankClimb);
+  // The shutter still requires stage-one water to reach its threshold.
   Object.defineProperty(d,'turbineOn',{get:()=>d.pumps>=1&&d.level>=LEVELS[1]-.01});
   function settle(level){
     d.level=level;water.surface=level;
-    raiseCrossing(level);
     palm.gate.broken=d.pumps<1?undefined:true;
     if(staff.stairGate)staff.stairGate.broken=palm.gate.broken;
     works.shutter.broken=d.turbineOn?true:undefined;
   }
-  // Preserve the final Canopy crossing. The intermediate lip still
-  // stands above the best unassisted jump chain from the pontoons.
+  // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
   function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),canyonGate:d.canyon.open,repairs:works.snapshot(),pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask}})}
   // Allocate once, alongside the map's other real combat actors. The home
@@ -1143,7 +1117,7 @@ function createGreybox(){
     if(n===2&&d.pumps<1){d.reject=1.2;d.notice=2;d.message='Pump 1 at Palm River first';return false}
     if(n===2&&canopy.fill<1){d.reject=1.2;d.notice=2.4;d.message=canopy.open?'Pump 2 priming · Wait for the river to fill':'Pump 2 dry · Clear the culvert jam in Canopy Court';return false}
     d.pumps=n;d.notice=3;
-    d.message=n===1?'Pump 1 on · Slide running · Gap part-filling':'Pump 2 on · Floats rising · Return via the tower';
+    d.message=n===1?'Pump 1 on · Slide running · Gap part-filling':'Pump 2 on · Gap filling · West shortcut to the water';
     palm.gate.broken=true;staff.stairGate.broken=true;
     globalThis.sound?.('heart');parkSave.save();return true;
   };
@@ -1398,16 +1372,14 @@ function createGreybox(){
   };
   const orange=d.orange=orangeLeg(LA,'a');orange.next=orangeLeg(LB,'b');
   {
-    // The roof and its one-way landing share the exact pitched plan, including
-    // the small round return and the scalloped edge of the opening sleeve.
-    const c=bowl.course,contour=[],height=c.base+5.58;
-    const append=(u,v,y=c.floor(u,v)-.10)=>contour.push([u,v,y]);
+    const c=bowl.course,contour=[],height=c.base+6.76;
+    const append=(u,v,y=c.floor(u,v)-.10,a=Math.atan2(u,v))=>contour.push([u,v,y,a]);
     const end=c.cu-.18;
     for(let i=0;i<=48;i++){
       const a=i*Math.PI/48,v=c.tangentRadius-(c.rim-c.tangentRadius)*Math.cos(a);
-      append(end-1.45*Math.sin(a)**2,v,c.floor(end,c.inner)-.10+2.05*Math.sin(a));
+      append(end-1.45*Math.sin(a)**2,v,c.floor(end,c.inner)-.10+2.05*Math.sin(a),-.762+.23*i/48);
     }
-    append(0,c.rim);
+    for(let i=1;i<=22;i++)append(end*(1-i/22),c.rim,c.base+3.34,-.532*(1-i/22));
     for(let i=1;i<=112;i++){
       const a=(2*Math.PI+c.cut)*i/112;
       append(c.rim*Math.sin(a),c.rim*Math.cos(a));
@@ -1415,21 +1387,63 @@ function createGreybox(){
     const start=Math.atan2(c.rim*Math.cos(c.cut)-c.cv,c.rim*Math.sin(c.cut)-c.cu);
     for(let i=1;i<=12;i++){
       const a=start+(Math.PI/2-start)*i/12;
-      append(c.cu+c.turn*Math.cos(a),c.cv+c.turn*Math.sin(a));
+      append(c.cu+c.turn*Math.cos(a),c.cv+c.turn*Math.sin(a),undefined,c.cut+(-.78-c.cut)*i/12);
     }
-    const roof=contour.map(([u,v])=>bowl.world(c.point(u,v,height)));
-    const level=(x,z)=>roof[0].y-(z-roof[0].z)*Math.tan(bowl.pitch);
-    const guard=bed(bowl.x-origin,bowl.z,32,32,Math.max(...roof.map(p=>p.y)),'bowlGuard',.08);
-    Object.assign(guard,{oneWay:true,orangeShell:true,topAt:level,contains(x,z){
-      if(Math.abs(x-bowl.x)>14||Math.abs(z-bowl.z)>14)return false;
-      let hit=false;
-      for(let i=0,j=roof.length-1;i<roof.length;j=i++){
-        const a=roof[i],b=roof[j];
-        if((a.z>z)!==(b.z>z)&&x<a.x+(z-a.z)*(b.x-a.x)/(b.z-a.z))hit=!hit;
+    // Net from the actual return, sleeve and circular lip to one curved crown.
+    // The non-circular inlet fans into its own sector before meeting the cap.
+    const roof=[],uv=[],faces=[],rings=16,n=contour.length;
+    const add=(u,v,h,e)=>{
+      roof.push(bowl.world(c.point(u,v,h)));
+      uv.push(u*e,v*e);
+    };
+    for(let j=0;j<rings;j++){
+      const t=j*Math.PI/(2*rings),r=c.rim*Math.cos(t);
+      const f=Math.min(1,(c.rim-r)/3.2),blend=f*(2-f);
+      for(let i=0;i<n;i++){
+        const [x,z,h,a]=contour[i];
+        const u=r*Math.sin(a),v=r*Math.cos(a);
+        // Pull the extra fabric back into the circle at the shoulder.
+        const du=(x-c.rim*Math.sin(a))*(1-blend),dv=(z-c.rim*Math.cos(a))*(1-blend);
+        const rise=Math.sin(t)*Math.sqrt(1+Math.cos(t)**2*.71);
+        add(u+du,v+dv,height-(height-h)*(1-rise),1+.15*(1-Math.sin(t))**2);
+        const k=j*n+i,l=j*n+(i+1)%n;
+        if(j<rings-1)faces.push(k,l,k+n,l,l+n,k+n);
+        else faces.push(k,l,n*rings);
       }
-      return hit;
-    }});
-    bowl.guard={contour,height,roof,guard};
+    }
+    add(0,0,height,1);
+    // Index projected triangles once. A tilted shoulder can overhang its
+    // attachment, so a falling player meets the uppermost intersection.
+    const bins=new Map(),cell=(x,z)=>Math.floor(x)*128+Math.floor(z);
+    let peak=-Infinity;
+    for(let i=0;i<faces.length;i+=3){
+      const a=roof[faces[i]],b=roof[faces[i+1]],p=roof[faces[i+2]];
+      peak=Math.max(peak,a.y,b.y,p.y);
+      const det=(b.x-a.x)*(p.z-a.z)-(b.z-a.z)*(p.x-a.x);
+      if(Math.abs(det)<1e-9)continue;
+      for(let x=Math.floor(Math.min(a.x,b.x,p.x));x<=Math.max(a.x,b.x,p.x);x++)
+        for(let z=Math.floor(Math.min(a.z,b.z,p.z));z<=Math.max(a.z,b.z,p.z);z++){
+          const key=cell(x,z);
+          if(!bins.has(key))bins.set(key,[]);
+          bins.get(key).push(i);
+        }
+    }
+    const level=(x,z)=>{
+      if(Math.abs(x-bowl.x)>15||Math.abs(z-bowl.z)>15)return -Infinity;
+      const list=bins.get(cell(x,z));
+      let y=-Infinity;
+      if(list)for(const i of list){
+        const a=roof[faces[i]],b=roof[faces[i+1]],p=roof[faces[i+2]];
+        const dx=x-a.x,dz=z-a.z,bx=b.x-a.x,bz=b.z-a.z,px=p.x-a.x,pz=p.z-a.z;
+        const det=bx*pz-bz*px,s=(dx*pz-dz*px)/det,t=(dz*bx-dx*bz)/det;
+        if(s>=-1e-7&&t>=-1e-7&&s+t<=1.0000001)y=Math.max(y,a.y+s*(b.y-a.y)+t*(p.y-a.y));
+      }
+      return y;
+    };
+    const guard=bed(bowl.x-origin,bowl.z,32,32,peak,'bowlGuard',.08);
+    Object.assign(guard,{oneWay:true,orangeShell:true,topAt:level,contains:(x,z)=>Number.isFinite(level(x,z))});
+    bowl.guard={contour,height,roof,guard,faces,uv,rings};
+
   }
   {
     // Speed along a leg (u/s) follows the slope, drag and boost jets.
@@ -1455,14 +1469,16 @@ function createGreybox(){
     orange.launch={vx:v*Math.cos(el)*dx,vy:v*Math.sin(el),vz:v*Math.cos(el)*dz,t:fly(v).t,aim:Math.acos(Math.max(-1,Math.min(1,(hx*dx+hz*dz)/hl)))};
     orange.current=()=>{const r=d.sliding;return !r?.orange?null:r.leg==='a'?orange:r.leg==='b'?orange.next:bowl};
   }
-  // Two new flights from the wheel terrace (33.9) up to the summit deck (40.56); the old terrace pad is the stair base.
+  // Sun Wheel upper station. Two open steel flights, with one shared
+  // turning platform. The final landing meets the original flume invert.
   {
-    // Flight 1 north up the terrace's east strip (its foot faces the open terrace by the old stairs), a landing in the
-    // north-east corner, flight 2 west along the north strip, the deck in the north-west corner over the west wall.
-    const f1=bed(-20.7,-98.75,2.4,5.5,37.23,'stairs',.4);f1.topAt=(X,Z)=>33.9+3.33*clamp((-96.3-Z)/4.9);f1.flight=true;
-    const land=bed(-22.25,-103.15,5.5,3.3,37.23,'terrace',3.33);
-    const f2=bed(-27.75,-103.6,5.5,2.4,40.56,'stairs',.4);f2.topAt=(X,Z)=>37.23+3.33*clamp((-25.3-(X-origin))/4.9);f2.flight=true;
-    const deck=bed(-34.25,-102.25,7.5,5.5,40.56,'terrace',10.6);
+    const flight=(z,y,dir)=>{
+      const b=bed(-25.75,z,9.5,3.2,y+7.33,'stairs',.4);
+      b.topAt=X=>y+7.33*clamp(.5+dir*(X-origin+25.75)/9.06);
+      b.flight=true;b.summitFlight=true;b.dir=dir;return b;
+    };
+    const f1=flight(-92,25.9,1),land=bed(-19.1,-95,3.8,9.2,f1.h,'terrace',.42);
+    const f2=flight(-98,land.h,-1),deck=bed(-34.25,-100.7,7.5,8.6,40.56,'terrace',.48);
     orange.summit={f1,land,f2,deck,start:[-36.5,-102.25]};
     // Tested before the terrace under them, so the flights (not the terrace) carry a climbing walker.
     for(const b of [deck,f2,land,f1]){platforms.splice(platforms.indexOf(b),1);platforms.unshift(b)}
@@ -1567,18 +1583,14 @@ function createGreybox(){
     d.canyon.advance(dt);
     d.notice=Math.max(0,d.notice-dt);d.reject=Math.max(0,d.reject-dt);d.shutterFlash=Math.max(0,(d.shutterFlash||0)-dt);
     const goal=d.target(),wasOn=d.turbineOn;
-    const rider=pontoons.find(b=>d.aboard(p,b));
-    bobTime+=dt;
     if(d.level!==goal){
       const rate=dt*(works.shot ? .38 : 1.6);
       settle(d.level<goal?Math.min(goal,d.level+rate):Math.max(goal,d.level-rate));
-    }else if(d.level>0)raiseCrossing(d.level);
-    if(rider)p.y=rider.h;
+    }
     if(!wasOn&&d.turbineOn){
-      d.notice=3;d.message='Turbine spinning · Filter Works open (east)';globalThis.sound?.('heart');
+      d.notice=3;d.message='Gap filled to mark · Filter Works open (east)';globalThis.sound?.('heart');
       d.shutterFlash=3.2;  // v0.249: one-shot beacon flash for the live unlock only; restores never set it
     }
-    if(d.turbineOn)turbine.spin+=dt*1.8;
     if(d.turbineOn){
       works.advance(p,dt);
       if(works.moveLine(p,dt)==='crush')return 'crush';
@@ -1664,7 +1676,7 @@ function createGreybox(){
         ['Follow the terrace to the hub lift',C.lift]:['Canopy terrace · Up the broad apron to Canopy Court',C.deck];
       if(C.geom.onPlateau(lx,p.z)&&p.y>18){
         const entry=C.deck,junction={x:origin+C.junction[0],z:C.junction[1]};
-        if(d.pumps>=2)return ['Pump 2 on · West shortcut to the pontoons',C.exit.door];
+        if(d.pumps>=2)return ['Pump 2 on · West shortcut to the water',C.exit.door];
         if(C.fill>=1)return [Math.hypot(p.x-valves[1].x,p.z-valves[1].z)<2.4?'Spin · Pump 2':'River full · Cross the west arch to the island pavilion and spin Pump 2',valves[1]];
         if(C.open)return ['Culvert cleared · The river is filling…',C.culvert];
         if(C.outlets){
@@ -1691,20 +1703,18 @@ function createGreybox(){
     }
     const W=canopy.hydro.wheel;
     if(d.aboard(p,d.orange.summit.deck))return ['Summit · Walk into the orange slide',null];
-    if(d.aboard(p,W.launch))return ['Summit stairs · Climb to the slide',d.orange.summit.f1];
-    if(d.aboard(p,W.ridge)||d.aboard(p,W.stair))return ['Ridge · Take the stairs to the launch',W.launch];
-    if(W.decks.some(b=>!b.broken&&d.aboard(p,b)))return ['Sun Wheel · Jump left to the striped ridge',W.land];
+    const S=d.orange.summit;
+    if(d.aboard(p,S.f1))return ['Summit · Continue to the landing',S.land];
+    if(d.aboard(p,S.land)||d.aboard(p,S.f2))return ['Summit · Turn back up the second flight',S.deck];
+    if(d.aboard(p,W.ridge))return ['Summit · Take the steel stairs',{x:origin-31,y:W.ridge.h,z:S.f1.z}];
+    if(W.decks.some(b=>!b.broken&&d.aboard(p,b)))return p.y>W.land.y-.7&&p.y<W.land.y+3&&p.x<origin-9?
+      ['Jump left onto the striped terrace',W.land]:['Sun Wheel · Ride up to the striped terrace',W.land];
     if(d.aboard(p,bank))return canopy.fill>=1?['Far bank · Board the Sun Wheel at the arrow',W.board]:
-      ['Far bank · Wheel needs Canopy water · Return via the yellow steps',steps[0]];
-    const j=spur.findIndex(b=>d.aboard(p,b));
-    if(j>=0&&d.pumps===2)return ['Shortcut · Follow the pontoons north',spur[j+1]||bank];
+      ['Wheel needs Canopy water · Return to the plaza ladder',d.plazaReturn];
     if(water.contains(p.x,p.z)&&p.y<=BANK+.5){
-      const i=floats.findIndex(b=>d.aboard(p,b));
-      if(i>=0&&d.pumps===2)return ['Follow the pontoons to the far bank',floats[i+1]||bank];
-      if(i<0&&p.y<PLAZA+.1||i>=0){
-        const text=i>=0?'Floats too low · Back via the yellow steps':d.level>.05?'Swim to the yellow steps · Hop out':'Climb the yellow steps';
-        return [text,steps.find(b=>b.h>p.y+.1)||steps.at(-1)];
-      }
+      if(d.level>=LEVELS[2]-.01&&p.z<SEAM-2)
+        return ['Swim to the far bank ladder · Push toward the rungs',d.bankClimb];
+      return [d.level>.05?'Return to the plaza ladder · Swim toward the rungs':'Walk to the plaza ladder · Push toward the rungs',d.plazaReturn];
     }
     const local=p.x-origin;
     // The new dry path reaches past the hall's west edge, still on the plaza side.
@@ -1774,10 +1784,10 @@ function createGreybox(){
     if(d.pumps===0)return ['Dry gap · Pump 1 is west at Palm River',local< -50?H.slope:{x:origin-48,z:1}];
     if(d.pumps===1){
       if(!d.turbineOn)return ['Gap filling…',null];
-      if(works.online)return d.pumps>=2?['Hub gap full · Cross on the floats',floats[0]]:['Hub lift powered · Ride up to Canopy Court',canopy.lift];
-      return ['Part full · Floats too low · Filter Works open (east)',corridor.entrance]; // v0.72: the south-corridor mouth
+      if(works.online)return ['Hub lift powered · Ride up to Canopy Court',canopy.lift];
+      return ['Part full · Filter Works open (east)',corridor.entrance];
     }
-    return ['Floats up · Cross the gap',floats[0]];
+    return ['Swim across the gap to the Sun Wheel ladder',d.bankClimb];
   };
   function idle(){}
   Object.assign(d,{press:idle,landedInWater:idle});
@@ -2225,7 +2235,7 @@ function createGreybox(){
       pit:{x0:27.6,x1:33,z0:-107.8,z1:-102.2,floor:BANK-4.2},
       house:{x0:26.6,x1:33,z0:-108.6,z1:-101.4,top:23.4},
       turbine:{x:30.4,y:BANK-2.4,r:1.5,spin:0,speed:0},
-      wheel:{x:-1.3,z:bankEdge-19.75,y:BANK+15.58,r:15.5,yaw:.39,period:2.3,cars:12,turn:0,angle:0,speed:0}};
+      wheel:{x:.8,z:bankEdge-31.9,y:BANK+15.58,r:15.5,yaw:.39,period:2.3,cars:12,turn:0,angle:0,speed:0}};
     const W=H.wheel,toW=(lx,lz)=>[W.x+lx*Math.cos(W.yaw)+lz*Math.sin(W.yaw),W.z-lx*Math.sin(W.yaw)+lz*Math.cos(W.yaw)];
     // The station sits 0.08 above grade so a waiting passenger can step on.
     // Level car decks share the wheel's coordinate frame. The bottom
@@ -2241,21 +2251,37 @@ function createGreybox(){
       };
       return b;
     });
-    W.ridge=bed(-25.5,W.z-1.75,15,43, BANK+16.4,'hill');
-    W.land={x:origin-20,z:W.z+8.6,y:W.ridge.h};
-    W.stair=bed(-25,W.z-2,6,16,W.ridge.h+8,'stairs',9);
-    W.stair.flight=true;
-    W.stair.topAt=(x,z)=>W.ridge.h+8*clamp((W.stair.z+7.7-z)/15.4);
-    W.launch=bed(-25.5,W.z-15.5,13,11,W.stair.h,'terrace');
+    W.ridge=bed(-24.85,-93.5,16.3,51,BANK+16.4,'hill');
+    W.land={x:origin-18.5,z:toW(-W.r,3.02)[1],y:W.ridge.h};
     W.rails=[];
     function rail(x,z,w,depth,y){
       const b=bed(x,z,w,depth,y+1.08,'ridgeRail',1.08);b.hydro=true;W.rails.push(b);
     }
-    rail(-32.8,W.ridge.z,.12,W.ridge.d-.2,W.ridge.h);
-    rail(-25.5,W.launch.z-5.5,13,.12,W.launch.h);
-    for(const x of [-31.9,-19.1])rail(x,W.launch.z,.12,11,W.launch.h);
-    // Prioritise the slope at its foot over the coplanar terrace.
-    platforms.splice(platforms.indexOf(W.stair),1);platforms.unshift(W.stair);
+    // Leave the striped dismount zone clear of fencing.
+    // Protect the short west return where the channel floor ends.
+    rail(-24.6,-64.5,16.8,.15,BANK);
+    rail(-24.85,-68.2,16.3,.14,W.ridge.h);
+    for(const [a,b] of [[-119,W.land.z-5],[W.land.z+5,-68.2]])
+      rail(-16.88,(a+b)/2,.14,b-a,W.ridge.h);
+    const S=orange.summit;
+    for(const f of [S.f1,S.f2])for(const side of [-1,1]){
+      // Short sloped guard spans use the same grade as the walking surface.
+      for(let j=0;j<10;j++){
+        const x=-30.5+.95*(j+.5);
+        rail(x,f.z+side*1.58,.95,.1,f.topAt(origin+x));
+        const r=W.rails.at(-1);r.thickness=1.5;r.h+=.37;r.topAt=X=>f.topAt(X)+1.08;
+      }
+    }
+    rail(-17.27,-95,.14,9.2,S.land.h);
+    rail(-20.94,-95,.12,2.8,S.land.h);
+    for(const z of [-90.46,-99.54])rail(-19.1,z,3.8,.12,S.land.h);
+    for(const z of [-96.46,-104.94])rail(-34.25,z,7.5,.12,S.deck.h);
+    rail(-30.56,-102.3,.12,5.4,S.deck.h);
+    rail(-37.94,-97.97,.12,3.14,S.deck.h);
+    W.gardens=[[-10,-74],[16,-77]].map(([x,z])=>{
+      const b=bed(x,z,5.56,2.56,BANK+.91,'wheelPlanter',.91);
+      b.hydro=true;return b;
+    });
     W.feet=[toW(-7,-.08),toW(7,-.08)];W.gear=toW(0,-1.3);H.shaft=[[30.4,H.house.z0],W.gear];
     const solid=b=>Object.assign(b,{hydro:true,noClimb:true});
     H.stub=solid(bed((H.bank+H.intake.x)/2,H.z,H.intake.x-H.bank+.4,2.2,H.intake.y+1,'canopyPipe',2.6));
@@ -2372,12 +2398,8 @@ function createGreybox(){
     door:bed(38.6,-44,.8,3,LV.deck+4.6,'returnGate',4.6),
     label:'WEST SHORTCUT'};
   canopy.exit.door.exitDoor=true;
-  spur[0].rise=canopy.exit.floor.h-LEVELS[2]-1.07;
   canopy.rails.forEach(r=>r.noClimb=true);
-  // The shortcut door opens on the durable Canopy clear and meets the raised spur at full pressure.
-  // Return the existing solid passage wall above the recovery stairs. A
-  // late second jump can otherwise clear the entire gap around its corner.
-  bed(30,-22.6,6,1.2,20,'wall',2);
+  // The shortcut door opens on the durable Canopy clear above the gap water.
 
   // Pump 2 stands on the island pavilion pad (4).
   {const [px,pz]=padC('pavilion');Object.assign(valves[1],{x:origin+px,y:groundAt(px,pz),z:pz});canopy.pavilion={x:origin+px,z:pz,w:10,d:8,h:valves[1].y}}
@@ -2414,7 +2436,15 @@ function createGreybox(){
       const scoop=live&&!carried&&h<BANK+.21&&d.aboard(p,bank)&&b.contains(p.x,p.z)&&
         Math.hypot(p.x-W.board.x,p.z-W.board.z)<1.9&&Math.abs(b.x-W.board.x)<.38;
       if(riding||scoop){
-        if(riding){p.x+=dx;p.z+=dz}
+        if(riding){
+          p.x+=dx;p.z+=dz;
+          // During the first quarter-turn, settle a stationary passenger
+          // toward the open left edge. Walking or jumping always overrides.
+          if(h> BANK+1 && h<W.land.y-2 && x<W.x && Math.hypot(p.vx,p.vz)<.15){
+            const [tx,tz]=W.toWorld(W.r*Math.sin(a)-1.86,3.02);
+            p.x+=(origin+tx-p.x)*.024;p.z+=(tz-p.z)*.024;
+          }
+        }
         p.y=h;carried=true;
       }
     }

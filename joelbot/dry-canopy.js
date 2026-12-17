@@ -4,7 +4,7 @@ import {bedMarks} from './bed-marks.js?v=0.173.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {box,group,bake,part} from './models.js?v=0.10.0';
 
-export function dryCanopy(live,cn,fall,poolY){
+export function dryCanopy(live,cn,fall,poolY,rim,pool){
   const {groundAt,channelAt,levels}=cn.geom;
   const details=group(live);
   bedMarks(details,cn);
@@ -74,53 +74,96 @@ export function dryCanopy(live,cn,fall,poolY){
     geo.setAttribute('wetTint',wet);
     geo.setAttribute('color',dry);
   }
-  // One curved stone lining, UVs follow the same wall stations as the grate.
-  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
-  const ctx=canvas.getContext('2d');
+  // Trace both returns around the existing spill stations. Restrict the
+  // relief under the running sheet, then build up the dry shoulders.
+  const verts=[],uv=[],idx=[],rockTint=[],stations=[];
+  let length=0;
+  for(let i=0;i<=14;i++){
+    const [x,z]=rim[i],[a,b]=rim[i+1],l=Math.hypot(a-x,b-z);
+    const start=i===0?.64:0,end=i===14?.645:1,n=Math.ceil(l*(end-start)*4);
+    const normal=k=>{
+      const [u,v]=rim[k],[s,t]=rim[k+1],r=Math.hypot(t-v,s-u);
+      return [(v-t)/r,(s-u)/r];
+    };
+    const axis=k=>{
+      if(k>=2&&k<=11){
+        const [X,Z]=fall.path[k-2];return [(X-rim[k][0])/1.02,(Z-rim[k][1])/1.02];
+      }
+      const A=normal(Math.max(0,k-1)),B=normal(Math.min(15,k));
+      const d=1+A[0]*B[0]+A[1]*B[1];
+      return [(A[0]+B[0])/d,(A[1]+B[1])/d];
+    };
+    const A=axis(i),B=axis(i+1);
+    for(let j=0;j<=n;j++){
+      if(i&&j===0)continue;
+      const t=start+(end-start)*j/n;
+      stations.push([x+(a-x)*t,z+(b-z)*t,A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,length+l*(t-start),i+t]);
+    }
+    length+=l*(end-start);
+  }
+  const sat=x=>Math.max(0,Math.min(1,x)),soft=x=>sat(x)**2*(3-2*sat(x));
+  const beds=[0,.095,.21,.285,.45,.555,.69,.77,.89,1];
+  const rows=(beds.length-1)*6+1;
+  for(const [x,z,nx,nz,s,k] of stations){
+    // Seat the bottom two courses against the liner even where the
+    // coarse retaining segments cut across the finer curved pool outline.
+    let lo=0,hi=2;
+    for(let i=0;i<10;i++){
+      const h=(lo+hi)*.5;
+      if(pool.contains(x+nx*h,z+nz*h))hi=h;else lo=h;
+    }
+    const center=soft((k-1.92)*.72)*soft((11.1-k)*.72);
+    const dry=soft(Math.max(2-k,k-11)*1.4);
+    const end=soft(Math.min(s,length-s)/.7);
+    for(let r=0;r<rows;r++){
+      const j=Math.min(beds.length-2,Math.floor(r/6)),q=r-j*6;
+      const f=beds[j]+(beds[j+1]-beds[j])*[0,.09,.22,.66,.87,.96,1][q];
+      const roll=.14*Math.sin(.81*s+f*8)+.26*Math.sin(.42*s-f*7)+.095*Math.cos(1.6*s+f*3)+.19*Math.sin(17*f+s*.35);
+      const y=poolY-.08+(fall.top-poolY+.08)*f+roll*Math.sin(Math.PI*f);
+      const joint=Math.abs(Math.sin(.68*s+3.6*j+.42*Math.sin(s)+f*3));
+      const strata=[0,.25,.83,1,.82,.4,0][q]*soft(joint*3);
+      const ledge=(.69+.17*Math.sin(s*1.8+j)+.14*Math.cos(.83*s-j))*strata;
+      const relief=(.23*(1-center)+.045+.63*dry)*ledge;
+      // Upper lip stays behind the spill edge. Recess the bottom into
+      // the tiled reveal. Tuck both end cuts back inside the old wall.
+      const toe=(hi+.072)*Math.max(0,Math.min(1,(.16-f)*20));
+      const offset=.42+end*(Math.max(toe,.66+(.11+relief)*soft((1-f)*6)*soft(f*9))-.42);
+      const n=verts.length/3;
+      verts.push(x+nx*offset,y,z+nz*offset);
+      uv.push(s/length,f);
+      const shade=(.74+.22*strata+.065*Math.cos(j*7.32+s*.7)+
+        .08*Math.sin(Math.floor((s+.35*Math.sin(s*1.7)+j*2)/3.3)*45+j*23))*(1-center*.12);
+      rockTint.push(shade,shade,shade);
+      if(r&&n>=rows)idx.push(n-rows-1,n-rows,n,n-rows-1,n,n-1);
+    }
+  }
+  // Weathering crosses the ledges. Vertical salts concentrate beneath
+  // the spillway, while the bedding follows each undulating course.
+  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=384;
+  const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(1024,384);
   let seed=71;
-  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
-  const grad=ctx.createLinearGradient(0,0,0,256);
-  for(const [p,c] of [[0,'#655545'],[.1,'#ab946f'],[.64,'#998663'],[.91,'#627059'],[1,'#3d5145']])grad.addColorStop(p,c);
-  ctx.fillStyle=grad;ctx.fillRect(0,0,512,256);
-  // Mottled mineral blooms break up the vertical drip lines.
-  for(let i=0;i<2700;i++){
-    const x=rand()*512,y=rand()*256;
-    ctx.fillStyle=i%3?'rgba(48,42,30,.046)':'rgba(250,229,190,.078)';
-    ctx.beginPath();ctx.ellipse(x,y,2+rand()*9,2+rand()*14,rand(),0,Math.PI*2);ctx.fill();
+  const grain=Float32Array.from({length:65536},()=>((seed=seed*16807%2147483647)/2147483647)-.5);
+  const noise=(x,y)=>{
+    const i=Math.floor(x),j=Math.floor(y),a=soft(x-i),b=soft(y-j),k=i+j*256;
+    return (1-b)*((1-a)*grain[k&65535]+a*grain[(k+1)&65535])+b*((1-a)*grain[(k+256)&65535]+a*grain[(k+257)&65535]);
+  };
+  for(let i=0;i<1024;i++)for(let j=0;j<384;j++){
+    const f=1-j/384,x=i/32,y=j/32+.13*noise(x*.7,j/85);
+    const run=soft((.29-Math.abs(i/1024-.46)+.09*noise(x*.7,y*.5))*5);
+    const salt=run*(noise(i*.34,y*.64)*.52+noise(i*.089,y*.21)+noise(x*1.1,y*.16));
+    const wet=soft(.92-f)*run+.72*soft((.22-f)*5);
+    const light=26*noise(x*.47,y*1.8)+14*noise(x*1.9,y*6)+13*noise(x*.84,y*21)+grain[(i+1021*j)&65535]*15+salt*43;
+    const p=4*(i+1024*j),data=pixels.data;
+    data[p]=221+light-wet*61;data[p+1]=160+light-wet*39;data[p+2]=110+light-wet*21;data[p+3]=255;
   }
-  for(let i=0;i<740;i++){
-    const x=rand()*512,h=rand()**2*225+15;
-    ctx.fillStyle=i%3?'rgba(49,48,39,.045)':'rgba(255,221,170,.09)';
-    ctx.fillRect(x,rand()*70,rand()*4,h);
-  }
-  for(let j=0;j<13;j++){
-    const x=j*42;
-    ctx.fillStyle='#44352866';ctx.fillRect(x,0,1,256);
-    ctx.fillStyle='#fff6cb44';ctx.fillRect(x+1,0,1,256);
-    for(let i=0;i<75;i++){
-      const u=rand()*2-1;
-      ctx.fillStyle=i%2?'#40532388':'#78823399';
-      ctx.fillRect(x+u*11,rand()**2*(1-Math.abs(u))*(70+50*Math.sin(j)),1+rand()*4,3+rand()*12);
-    }
-  }
-  const verts=[],uv=[],idx=[];
-  fall.wall.forEach(([x,z],i)=>{
-    const [a,b]=fall.path[i],n=i*3;
-    for(const f of [0,.18,1]){
-      // The coping projects farther than the wall. Splay out the stone toe
-      // to meet the curved waterline between the lower-resolution rim points.
-      const offset=f===1 ? .62 : .82;
-      verts.push(x+offset*(a-x),poolY-.15+f*(fall.top-poolY+.15),z+offset*(b-z));
-      uv.push(i/(fall.wall.length-1),f);
-    }
-    if(i)for(const k of [n,n+1])idx.push(k-3,k-2,k,k,k-2,k+1);
-  });
+  ctx.putImageData(pixels,0,0);
   const face=new T.BufferGeometry();face.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   face.setAttribute('uv',new T.Float32BufferAttribute(uv,2));face.setIndex(idx);face.computeVertexNormals();
+  face.setAttribute('color',new T.Float32BufferAttribute(rockTint,3));
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
-  const lining=part(live,face,new T.MeshBasicMaterial({map,side:T.DoubleSide}));lining.castShadow=false;
+  const lining=part(live,face,new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide}));
+  lining.castShadow=false;lining.receiveShadow=true;
   return {footing,prepare,shoreline,finish(){bake(feet).castShadow=false},update(){
-    lining.visible=cn.fill<1;
     details.visible=cn.fill===0;
     waterline.value=cn.fill>0?cn.river.surface:-100;
   }};

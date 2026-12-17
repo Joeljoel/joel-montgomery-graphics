@@ -136,9 +136,9 @@ log.push('shared clear: jam bursts, river fills over ~'+tFull.toFixed(1)+' s, wa
 routes('filled');
 assert(C.exit.door.broken&&g.dock===undefined&&!g.platforms.some(b=>b.kind==='gapDock'||b.kind==='returnGate'&&b.x===O+33.2),'gate open on clear, no Pump 2, no side dock or second shutter');
 at(42,L.deck,-44);head(-1,0);press('KeyW');ticks(240);keys.clear();
-assert(p.x-O<38.2&&!g.aboard(p,g.bank)&&p.z>g.bankEdge&&p.y<=L.deck,'through the open gate above the lowered spur, no far bank '+JSON.stringify(p));
-ticks(120);assert(g.aboard(p,g.spur[0])&&p.y<L.deck-8,'lowered pontoon catches early visitor');
-head(-1,0);press('KeyW');ticks(120);keys.clear();ticks(120);assert(g.waterAt(p)&&p.y<8,'off the low pontoon into the gap water '+JSON.stringify(p));at(42,L.deck,-44);
+assert(p.x-O<38.2&&!g.aboard(p,g.bank)&&p.z>g.bankEdge&&p.y<=L.deck,'through the open gate above the water, no far bank '+JSON.stringify(p));
+ticks(120);assert(g.waterAt(p)===g.water&&flight==='float'&&p.y<8,'early visitor lands in gap water');
+head(-1,0);press('KeyW');ticks(120);keys.clear();ticks(120);assert(g.waterAt(p)&&p.y<8,'swimming clear of the shortcut '+JSON.stringify(p));at(42,L.deck,-44);
 log.push('filled: A, B, C, plaza both ways again, still dry-shod');
 // 7. Water behaviour: current, grate, lagoon fork and rejoin, safe walk-out.
 const float=(x,z)=>{at(x,L.water-.58,z);flight='float';ticks(2)};

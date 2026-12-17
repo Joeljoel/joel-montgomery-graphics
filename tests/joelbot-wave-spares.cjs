@@ -19,7 +19,7 @@ for(let t=0;t<300;t+=.05){
     assert(zone.contains(q.x,q.z));
     assert(q.y-o.depth(q.x,q.z)>.42);
     for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])assert(o.contains(q.x+dx,q.z+dz));
-    assert(q.z+1<o.steps[0][1]-1.5);
+    assert(o.contains(q.x,q.z+4), "spare clear of south wall");
     for(const p of ps)min=Math.min(min,Math.hypot(q.x-p.x,q.z-p.z));
     lift[i]=Math.max(lift[i],q.y-o.surface);
   }
