@@ -33,6 +33,17 @@ const before=snap(),cam={cx,cy,cz,angle,pitch};
 pauseGame();assert(paused);scoutButton.onclick();assert(scout&&!paused,'flight on, resumed');
 assert.equal(scoutButton.textContent,'Photo flight on');assert(!document.querySelector('#scout-hint').hidden);
 frames(5);assert(view.last.free===scout,'view gets the free camera');
+const slides=document.querySelector('#hide-slides');
+assert.equal(view.last.hideSlides,false,'start with visible slides');
+for(const hidden of [true,false]){
+  pauseGame();slides.onclick();
+  assert(paused&&scout,'toggle preserves menu and current camera');
+  assert.equal(slides.attrs['aria-pressed'],String(hidden));
+  assert.equal(slides.textContent,hidden?'Show slides':'Hide slides');
+  resumeGame();frames(2);
+  assert.equal(view.last.hideSlides,hidden,'slide visibility reaches renderer');
+  assert.equal(snap(),before,'visibility is not saved or simulated');
+}
 // 2. Fly through the arrival's west wall (local x -18.2..-13.8, 21 high) at head height.
 Object.assign(scout,{x:O-10,y:12,z:66,yaw:Math.PI/2,pitch:0});
 press('KeyW');frames(120);release('KeyW');

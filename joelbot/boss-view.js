@@ -1,0 +1,216 @@
+// COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages, hit pips and bombs.
+// Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
+import * as T from './vendor/three.module.min.js';
+import {group,part,box,rod,ball,ring} from './models.js?v=0.213.0-dev';
+
+const smooth=u=>u*u*(3-2*u),clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const dark=0x1b1626,purple=0x5c2a4a,yellow=0xf6c21a,cream=0xf1e3c6,copper=0xb8683c;
+const VARIANTS={
+  timber:{name:'Timber',shell:0x9a6a3a,shell2:0x7a4f2a,trim:0xe3c991,accent:0x4a9a3a,scoop:0xb8843f,lining:0x6e4a28,emblem:'fern',moss:true,wave:false},
+  tidal:{name:'Tidal',shell:0x2aa7a6,shell2:0x1c7f88,trim:0xf2e8cb,accent:0x2d86c4,scoop:0x2aa7a6,lining:0x14566c,emblem:'drop',moss:false,wave:true},
+  stone:{name:'Stone',shell:0x7f838c,shell2:0x636770,trim:0xc98860,accent:0x5aa047,scoop:0x80848d,lining:0x4c4f57,emblem:'clover',moss:true,wave:false}
+};
+function starShape(r=1,ri=.45){
+  const s=new T.Shape();
+  for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,k=i%2?ri:1,x=Math.cos(a)*r*k,y=Math.sin(a)*r*k;i?s.lineTo(x,y):s.moveTo(x,y)}
+  s.closePath();return s;
+}
+const starGeo=new T.ShapeGeometry(starShape());
+function starBall(parent,r=.5,col=purple){
+  const g=group(parent);ball(g,col,0,0,0,r,r,r);
+  const mat=new T.MeshBasicMaterial({color:0xffd23a,side:T.DoubleSide});
+  for(const [x,y,z,ry] of [[0,0,r,0],[0,0,-r,Math.PI],[r,0,0,Math.PI/2],[-r,0,0,-Math.PI/2]]){
+    const m=new T.Mesh(starGeo,mat);m.position.set(x*1.03,y,z*1.03);m.rotation.y=ry;m.scale.setScalar(r*.62);g.add(m);m.castShadow=false;
+  }
+  return g;
+}
+const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),gr=x.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(255,200,90,1)');gr.addColorStop(.4,'rgba(255,120,40,.45)');gr.addColorStop(1,'rgba(255,80,20,0)');x.fillStyle=gr;x.fillRect(0,0,64,64);return new T.CanvasTexture(c)})();
+const puffTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),gr=x.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(255,255,255,.9)');gr.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=gr;x.fillRect(0,0,64,64);return new T.CanvasTexture(c)})();
+
+function buildBoss(scene,v){
+  const root=group(scene);root.name='Canopy boss '+v.name;
+  const body=group(root);
+  const legs=[];
+  for(const [x,z] of [[-1.9,-1.1],[1.9,-1.1],[-1.9,1.2],[1.9,1.2]]){
+    const leg=group(body,x,0,z);
+    box(leg,v.shell2,0,.55,0,.95,1.0,1.0,.2);box(leg,yellow,0,.12,.1,1.15,.26,1.25,.1);legs.push(leg);
+  }
+  const hull=group(body,0,0,0);
+  box(hull,v.shell,0,1.55,0,5.0,1.4,4.0,.35);
+  box(hull,v.trim,0,2.25,0,5.1,.2,4.1,.08);
+  box(hull,v.shell2,0,1.0,0,5.1,.34,4.1,.1);
+  const dome=group(hull,0,2.2,0);
+  ball(dome,v.shell,0,.55,0,2.35,1.45,1.95);
+  for(const s of [-1,1])box(dome,v.shell2,s*1.9,.75,.1,.35,.9,1.5,.1);   // shoulder plates
+  // Head: visor dome on top of the shell.
+  const head=group(dome,0,1.55,.1);
+  ball(head,cream,0,.1,0,1.05,.82,.95);
+  box(head,dark,0,.15,.8,1.35,.62,.45,.16);
+  const eyeMat=new T.MeshBasicMaterial({color:0xfff0a8});
+  const eyes=[-1,1].map(s=>{const m=ball(head,eyeMat,s*.32,.17,1.04,.12,.2,.05);m.material=eyeMat;return m});
+  rod(head,v.trim,0,.9,0,.06,.3);ball(head,yellow,0,1.08,0,.09);
+  // Carrier bay: arch frame, warm strips, recessed dark opening and a ramp (kept visible in every pose).
+  const bay=group(hull,0,0,0);
+  box(bay,dark,0,1.45,1.95,2.0,1.6,.2);
+  box(bay,v.trim,0,2.38,2.05,2.6,.32,.5,.08);
+  for(const s of [-1,1])box(bay,v.trim,s*1.2,1.6,2.05,.3,1.7,.5,.08);
+  const stripMat=new T.MeshBasicMaterial({color:0xffe6a0});
+  for(const s of [-1,1]){const m=box(bay,stripMat,s*.55,2.1,2.12,.6,.1,.12);m.material=stripMat;m.castShadow=false}
+  if(v.emblem==='fern'||v.emblem==='clover'){for(let i=-2;i<=2;i++)box(bay,0x6e4a28,i*.33,1.35,2.07,.08,1.3,.08)}
+  const ramp=box(bay,v.shell2,0,.38,2.75,1.9,.14,1.3,.05);ramp.rotation.x=.3;
+  for(const s of [-1,1])box(bay,yellow,s*.98,.4,2.75,.1,.16,1.3).rotation.x=.3;
+  // Emblem plate above the bay.
+  box(hull,v.trim,0,3.05,1.55,1.1,1.0,.14,.07);
+  if(v.emblem==='fern'){for(let i=0;i<4;i++){const l=ball(hull,v.accent,(i%2?.26:-.26),2.85+i*.14,1.66,.1,.22,.03);l.rotation.z=(i%2?-.9:.9)}}
+  else if(v.emblem==='drop'){ball(hull,v.accent,0,3.0,1.66,.22,.3,.05);ball(hull,v.accent,0,3.25,1.66,.12,.18,.05)}
+  else{for(const [x,y] of [[-.18,3.12],[.18,3.12],[0,2.86]])ball(hull,v.accent,x,y,1.66,.18,.18,.05)}
+  // Variant dressing: moss, wave stripes.
+  if(v.moss)for(const [x,y,z,s] of [[-1.5,3.3,.4,.6],[1.3,3.2,-.5,.5],[-.2,3.55,-.9,.5],[1.95,2.55,.9,.4]])ball(hull,v.accent,x,y,z,s,s*.35,s);
+  if(v.wave)for(const y of [1.5,1.82])for(let i=-4;i<=4;i++)box(hull,v.trim,i*.55,y+(i%2)*.05,2.03,.5,.12,.05,.02);
+  // Scoop arm (left): shoulder > upper arm > elbow > forearm > wide open palm bowl.
+  const shoulder=group(body,-2.45,3.0,.2);
+  ball(shoulder,yellow,0,0,0,.42);
+  rod(shoulder,v.shell2,0,.7,0,.27,1.4);
+  const elbow=group(shoulder,0,1.4,0);
+  ball(elbow,yellow,0,0,0,.33);
+  rod(elbow,v.shell2,0,.55,0,.24,1.1);
+  const wrist=group(elbow,0,1.15,0);
+  const cupMat=new T.MeshPhongMaterial({color:v.scoop,shininess:30,side:T.DoubleSide});
+  const palm=group(wrist,0,.05,0);
+  const cup=new T.Mesh(new T.SphereGeometry(1.0,22,14,0,Math.PI*2,0,Math.PI*.62),cupMat);cup.rotation.x=Math.PI;cup.castShadow=true;palm.add(cup);
+  const lining=new T.Mesh(new T.SphereGeometry(.86,18,12,0,Math.PI*2,0,Math.PI*.6),new T.MeshPhongMaterial({color:v.lining,side:T.DoubleSide}));
+  lining.rotation.x=Math.PI;lining.position.y=.05;palm.add(lining);
+  const rim=ring(palm,v.trim,0,.53,0,.78,.1);rim.rotation.x=Math.PI/2;
+  for(let i=0;i<8;i++){const a=i/8*Math.PI*2;box(palm,yellow,Math.cos(a)*.82,.4,Math.sin(a)*.82,.16,.34,.16)}   // bands
+  const held=starBall(wrist,.5);held.position.set(0,.52,0);
+  const glow=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));
+  glow.scale.set(2.6,2.6,1);glow.position.set(0,.55,0);wrist.add(glow);
+  // Claw arm (right): hangs low at the side.
+  const claw=group(body,2.5,2.5,.3);
+  ball(claw,yellow,0,0,0,.4);rod(claw,v.shell2,.15,-.8,.2,.26,1.6).rotation.z=.15;
+  const hand=group(claw,.3,-1.6,.5);
+  ball(hand,v.shell2,0,0,0,.4);
+  for(const s of [-1,1]){const g=new T.Mesh(new T.TorusGeometry(.62,.17,8,16,Math.PI*1.1),new T.MeshPhongMaterial({color:v.trim}));g.rotation.set(0,0,s>0?Math.PI*.1:Math.PI*.9);g.position.set(s*.35,-.5,0);hand.add(g)}
+  // Damage stages.
+  const crack=new T.MeshBasicMaterial({color:0x2a1a14});
+  const cracks1=group(hull),cracks2=group(hull);
+  for(const [g,list] of [[cracks1,[[-1.2,3.05,1.62,.5],[.9,2.7,1.7,-.4],[-.4,3.5,1.1,.2]]],[cracks2,[[1.5,2.95,1.3,.7],[-1.7,2.6,1.2,-.6],[.4,3.8,.7,-.3],[-.9,2.2,1.85,.9]]]])
+    for(const [x,y,z,r] of list){const m=box(g,crack,x,y,z,.15,1.1,.06);m.material=crack;m.rotation.z=r;m.castShadow=false;const b=box(g,crack,x+.2,y-.5,z,.12,.7,.06);b.material=crack;b.rotation.z=-r;b.castShadow=false;const sc=ball(g,0x3a2820,x,y-.1,z-.02,.55,.45,.04);sc.castShadow=false}
+  cracks1.visible=cracks2.visible=false;
+  const hanging=box(hull,v.shell2,-2.55,1.7,.7,.2,1.1,1.5,.05);hanging.visible=false;   // plate knocked loose after hit one
+  const hole=box(hull,dark,2.52,2.4,.4,.12,1.0,1.3);hole.visible=false;                  // missing plate after hit two
+  const fx=group(root);
+  const puff=(col,op)=>{const s=new T.Sprite(new T.SpriteMaterial({map:puffTex,color:col,transparent:true,opacity:op,depthWrite:false}));fx.add(s);return s};
+  const steam=Array.from({length:4},()=>puff(0xffffff,.55)),smoke=Array.from({length:5},()=>puff(0x2a2a2e,.6));
+  const sparks=Array.from({length:4},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0xffe14a,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.22);fx.add(m);return m});
+  const flash=new T.Sprite(new T.SpriteMaterial({map:puffTex,color:0xffffff,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));flash.scale.set(7,6,1);flash.position.set(0,2.6,1.2);root.add(flash);
+  // Hit pips above the head.
+  const pips=group(root,0,5.3,0),pipOn=[],pipOff=[];
+  for(let i=0;i<3;i++){
+    const x=(i-1)*.9,on=ball(pips,0xff7a30,x,0,0,.3);const g=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,opacity:.8,depthWrite:false,blending:T.AdditiveBlending}));g.scale.set(1.2,1.2,1);g.position.set(x,0,0);pips.add(g);
+    const off=ring(pips,0x6a5a70,x,0,0,.34,.06);pipOn.push({on,g});pipOff.push(off);
+  }
+  root.traverse(m=>{if(m.isSprite||m.material===crack||m.material===stripMat)m.castShadow=false});
+  return {root,body,hull,head,eyes,eyeMat,shoulder,elbow,wrist,held,glow,claw,hand,legs,cracks1,cracks2,hanging,hole,steam,smoke,sparks,flash,pips,pipOn,pipOff,dome};
+}
+
+export function bossEffects(scene,station){
+  if(!station)return ()=>{};
+  const models={};
+  for(const k of Object.keys(VARIANTS)){models[k]=buildBoss(scene,VARIANTS[k]);models[k].root.visible=false}
+  // Telegraph reticle: blast radius outline plus a filling disc.
+  const ret=group(scene),R=station.t.BLAST_R;
+  const retMat=new T.MeshBasicMaterial({color:0xff5a2a,transparent:true,opacity:.85,depthWrite:false});
+  const retOuter=ring(ret,retMat,0,0,0,R,.09);retOuter.rotation.x=-Math.PI/2;
+  const retFillMat=new T.MeshBasicMaterial({color:0xff8a3a,transparent:true,opacity:.2,depthWrite:false});
+  const retFill=part(ret,new T.CircleGeometry(R,32),retFillMat,0,0,0);retFill.rotation.x=-Math.PI/2;
+  ret.traverse(m=>{m.castShadow=false});ret.visible=false;
+  const pool=Array.from({length:3},()=>{
+    const g=group(scene);
+    const b=starBall(g,station.t.BOMB_R);
+    const fuse=ball(b,0xffb347,0,station.t.BOMB_R+.12,0,.1);
+    const hot=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));hot.scale.set(2.2,2.2,1);g.add(hot);
+    const blast=ring(g,new T.MeshBasicMaterial({color:0xff4a2a,transparent:true,opacity:.7,depthWrite:false}),0,.05,0,R,.07);blast.rotation.x=-Math.PI/2;
+    const fill=part(g,new T.CircleGeometry(R,32),new T.MeshBasicMaterial({color:0xff6a2a,transparent:true,opacity:.18,depthWrite:false}),0,.045,0);fill.rotation.x=-Math.PI/2;
+    const cue=ring(g,new T.MeshBasicMaterial({color:0x6af0ff,transparent:true,opacity:.9,depthWrite:false}),0,.07,0,.9,.06);cue.rotation.x=-Math.PI/2;
+    const shadow=part(g,new T.CircleGeometry(.6,16),new T.MeshBasicMaterial({color:0x2a1a30,transparent:true,opacity:.3,depthWrite:false}),0,.05,0);shadow.rotation.x=-Math.PI/2;
+    const bits=Array.from({length:8},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0xffd23a,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.3);g.add(m);return m});
+    const trail=Array.from({length:3},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0x6af0ff,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.24);g.add(m);return m});
+    const burst=ring(g,new T.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:.8,depthWrite:false}),0,.1,0,.5,.1);burst.rotation.x=-Math.PI/2;
+    g.traverse(m=>{m.castShadow=false});g.visible=false;
+    return {g,b,fuse,hot,blast,fill,cue,shadow,bits,trail,burst};
+  });
+  const tmp=new T.Vector3();
+  return t=>{
+    const bo=station.boss,pad=station.pad,vkey=station.variant;
+    for(const k of Object.keys(models))models[k].root.visible=station.active&&k===vkey;
+    if(!station.active){ret.visible=false;pool.forEach(p=>p.g.visible=false);return}
+    const m=models[vkey];
+    const st=bo.state,u=bo.stateT,hits=bo.hits;
+    const dead=st==='dead',deadK=dead?smooth(clamp((t-bo.defeatedAt)/1.2)):0;
+    // Pose.
+    let a1=.15,a2=.35,sz=.2,tilt=0,glow=0,showBall=false,eyeK=1;
+    if(st==='idle'||st==='recover'||st==='wait'){a1=.2+.03*Math.sin(t*1.6);a2=.4;sz=.15}
+    if(st==='aim'){const k=smooth(clamp(u/.7));a1=.2-.45*k;a2=.4+.9*k;sz=.15-.45*k;tilt=-.1*k;showBall=true;glow=.5+.5*Math.sin(u*24)*clamp(u/.3);eyeK=1.25}
+    else if(st==='lob'){const k=smooth(clamp(u/.35));a1=-.25+1.6*k;a2=1.3-1.0*k;sz=-.3+.4*k;tilt=-.1+.28*k;showBall=!bo.released;glow=.3}
+    else if(st==='wait'||st==='recover'){tilt=.05}
+    if(st==='hurt'){const k=clamp(u/.35);tilt=-.22*Math.sin(Math.min(1,k)*Math.PI)+.05*Math.sin(u*34)*(1-k);a1=.5;a2=.2;eyeK=.45}
+    if(hits>=2&&!dead){a1+=.35;a2-=.2;tilt+=.05}
+    if(dead){a1=.9*deadK+.2*(1-deadK);a2=.1;sz=.3;eyeK=0}
+    m.root.position.set(bo.x,bo.y-.45*deadK,bo.z);m.root.rotation.set(0,bo.heading,0);
+    m.body.rotation.x=tilt;m.body.scale.set(1+.05*deadK,1-.14*deadK,1+.05*deadK);
+    m.shoulder.rotation.x=a1;m.shoulder.rotation.z=sz;m.elbow.rotation.x=a2;
+    m.held.visible=showBall;m.held.rotation.y=t*3;m.held.scale.setScalar(1+.12*glow);m.glow.material.opacity=showBall?.25+.45*glow:0;
+    m.claw.rotation.x=-.12*Math.sin(t*1.8)+(st==='hurt'?.5:0);m.hand.rotation.z=.15*Math.sin(t*2.2);
+    m.head.rotation.z=hits>=2?.18:hits>=1?.07:0;m.head.rotation.x=dead?.35*deadK:0;
+    m.eyeMat.color.setHex(hits>=2&&!dead&&Math.sin(t*30)>.6?0xff8a6a:0xfff0a8);
+    for(const e of m.eyes)e.scale.set(.12,.2*eyeK,.05);
+    // Damage stages: 1 cracks + loose plate + steam; 2 more cracks, missing plate, sparks and smoke; defeat sinks and smokes.
+    m.cracks1.visible=hits>=1;m.cracks2.visible=hits>=2;m.hanging.visible=hits>=1;m.hole.visible=hits>=2;
+    m.hanging.rotation.z=hits>=1?-.42:0;m.hanging.position.set(-2.55-(hits>=1?.28:0),1.7-(hits>=1?.3:0),.7);
+    m.steam.forEach((s,i)=>{s.visible=hits>=1&&!dead;const k=((t*.6+i/4)%1);s.position.set(-1.6,3.9+k*2.4,-.3);s.scale.setScalar(.7+k*1.5);s.material.opacity=.5*(1-k)});
+    m.smoke.forEach((s,i)=>{s.visible=hits>=2;const k=((t*.5+i/5)%1);s.position.set(1.4+Math.sin(i)*.4,3.6+k*3,0);s.scale.setScalar(.9+k*2);s.material.opacity=(dead?.8:.55)*(1-k)});
+    m.sparks.forEach((s,i)=>{s.visible=hits>=2&&!dead&&Math.sin(t*22+i*2.1)>.1;s.position.set(2.5+Math.sin(t*9+i)*.5,3.3+Math.cos(t*7+i*2)*.5,.7);s.rotation.z=t*8+i});
+    // Hit flash and star pop.
+    const since=t-bo.lastHitAt;m.flash.material.opacity=since>=0&&since<.28?.9*(1-since/.28):0;
+    for(let i=0;i<3;i++){const on=hits>i;m.pipOn[i].on.visible=on;m.pipOn[i].g.visible=on;m.pipOff[i].visible=!on;
+      if(on)m.pipOn[i].on.scale.setScalar(.3*(1+.1*Math.sin(t*6+i)))}
+    m.pips.position.y=5.3-.5*deadK;m.pips.children.forEach(c=>{if(c.isSprite||c.isMesh)c.quaternion.identity()});
+    // Telegraph reticle.
+    const aiming=st==='aim';ret.visible=aiming;
+    if(aiming){const k=clamp(bo.stateT/station.t.WINDUP);ret.position.set(bo.aimX,pad.h+.04,bo.aimZ);
+      retMat.opacity=.5+.4*Math.abs(Math.sin(t*(6+10*k)));retFillMat.opacity=.1+.25*k;retFill.scale.setScalar(.15+.85*k)}
+    // Bombs.
+    pool.forEach((p,i)=>{
+      const b=station.bombs[i];p.g.visible=!!b;if(!b)return;
+      const R2=station.t.BLAST_R,F=station.t.FUSE;
+      const ground=b.state==='ground',boom=b.state==='boom',burst=b.state==='burst',ret2=b.state==='return',fl=b.state==='flight';
+      p.g.position.set(0,0,0);
+      p.b.visible=!boom&&!burst;
+      const hop=ground?Math.max(0,.35*Math.sin(clamp(b.hop/.35)*Math.PI)):0;
+      p.b.position.set(b.x,b.y+hop,b.z);p.b.rotation.set(b.spin*.5,b.spin,0);
+      p.b.scale.setScalar(ground?1+.06*Math.sin(t*(8+14*b.fuse/F)):1);
+      const k=ground?b.fuse/F:0;
+      p.hot.visible=ground;p.hot.position.set(b.x,b.y+.1,b.z);p.hot.material.opacity=ground?.25+.6*(.5+.5*Math.sin(t*(7+20*k)))*(.4+.6*k):0;p.hot.scale.setScalar(1.6+1.2*k);
+      p.fuse.visible=ground||fl;
+      p.blast.visible=ground;p.fill.visible=ground;p.cue.visible=ground;
+      if(ground){
+        p.blast.position.set(b.x,pad.h+.05,b.z);p.fill.position.set(b.x,pad.h+.045,b.z);p.fill.scale.setScalar(Math.max(.05,k));p.fill.material.opacity=.16+.2*k;
+        p.blast.material.opacity=.45+.4*Math.abs(Math.sin(t*(6+14*k)));
+        p.cue.position.set(b.x,pad.h+.07,b.z);p.cue.scale.setScalar(1+.12*Math.sin(t*10));
+      }
+      p.shadow.visible=fl||ret2;p.shadow.position.set(b.x,pad.h+.05,b.z);p.shadow.scale.setScalar(.7+.5*clamp(1-(b.y-pad.h)/6));
+      p.trail.forEach((s,j)=>{s.visible=ret2;if(ret2){const d=(j+1)*.09;s.position.set(b.x-b.vx*d,b.y-b.vy*d,b.z-b.vz*d);s.rotation.set(0,0,t*10+j);s.material.opacity=1-j*.28}});
+      p.burst.visible=boom||burst;p.bits.forEach(s=>s.visible=boom||burst);
+      if(boom||burst){
+        const uu=clamp(b.boomT/(boom?station.t.BOOM:station.t.BURST)),rr=(boom?R2:1.4)*(.2+.8*smooth(uu));
+        p.burst.position.set(b.x,pad.h+.1,b.z);p.burst.scale.setScalar(rr/.5);p.burst.material.opacity=.8*(1-uu);
+        p.bits.forEach((s,j)=>{const a=j/8*Math.PI*2,rad=rr*(.55+.3*(j%2)),h=boom?.4+1.6*uu*(1-uu)*3:b.y+.4+1.5*uu;
+          s.position.set(b.x+Math.cos(a)*rad,boom?pad.h+h:h,b.z+Math.sin(a)*rad);s.rotation.set(0,a,uu*7);s.material.opacity=1-uu*uu;s.scale.setScalar(boom?.38:.3)});
+      }
+    });
+  };
+}
+export const bossVariants=VARIANTS;

@@ -73,7 +73,7 @@ export function crowdView(parent,d,extra=[]){
     const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,a.zone==='palm');
     spot.visible=false;x.rig={spot,bot,seed:(built*1.7)%6.3};built++;
   }
-  return (time,camera)=>{
+  return (time,camera,hideSlides=false)=>{
     // Debug-only cost sampling: globalThis.crowdOff hides the whole crowd (tiers and rigs) for an A/B frame time.
     spray.visible=false;
     if(globalThis.crowdOff){accentMesh.count=darkMesh.count=0;for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
@@ -87,6 +87,7 @@ export function crowdView(parent,d,extra=[]){
       if(f.src){x=f.src;shown=x.a.shown();zone=x.a.zone;seated=x.a.seated}else{shown=f.extra.shown();zone=f.extra.zone;seated=!!f.extra.seated}
       // Sheltered hub poses are inside the glass, never on the walking circuit.
       if(zone==='hub'&&d.evac?.pending)shown=true;
+      if(hideSlides&&zone==='palm'&&x?.a.phase==='ride')shown=false;
       if(!shown||!zoneOk[zone](cx,cy,cz)){if(x?.rig)x.rig.spot.visible=false;if(x)x.near=false;continue}
       q=x?x.a.pose(time):f.extra.pose(time);if(q.seated)seated=true;
       const dx=q.x-cx,dy=q.y+.6-cy,dz=q.z-cz,dist=Math.sqrt(dx*dx+dy*dy+dz*dz);

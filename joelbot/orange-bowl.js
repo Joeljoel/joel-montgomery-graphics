@@ -77,7 +77,8 @@ export function summitModel(root,approach,filmProfile){
       const i=(incoming?0:wetPosition.count-17)+j;
       return {point:bowl.world(new T.Vector3().fromBufferAttribute(wetPosition,i)),fraction:j/8-1};
     });
-    const rails=[[],[]];
+    const steps=32,coverStart=steps-12;
+    const rails=[[],[]],springs=[[],[]];
     const skin=subdivide(finalRing,[bed,hull]);
     function edgeAt(f){
       const j=Math.max(1,skin.findIndex(p=>p.fraction>=f));
@@ -100,7 +101,7 @@ export function summitModel(root,approach,filmProfile){
     function sheet(profile,color,last,film){
       const start=new T.Color(color);
       const finish=new T.Color(film?0x8deaff:incoming?0xd74631:0x174078);
-      const pos=[],colors=[],index=[],stride=last.length,steps=32;
+      const pos=[],colors=[],index=[],stride=last.length;
       for(let i=0;i<=steps;i++){
         const t=i/steps,w=t*t*(3-2*t);
         const q=leg.path(mix(cut,end,t)/leg.length);
@@ -112,6 +113,7 @@ export function summitModel(root,approach,filmProfile){
           if(profile===bed&&(j===0||j===stride-1)){
             const sign=j===0?-1:1;
             const edge=new T.Vector3(p.x,p.y+(1-w)*1.13,p.z);
+            if(incoming&&i>=coverStart)springs[sign<0?0:1].push(edge.clone());
             edge.x-=sign*(1-w)*.04*Math.cos(q.face);
             edge.z+=sign*(1-w)*.04*Math.sin(q.face);
             rails[sign<0?0:1].push([edge,w]);
@@ -139,11 +141,43 @@ export function summitModel(root,approach,filmProfile){
     // One continuous rolled edge: the two rail ends are also the
     // two spring points of the arch. No terminal caps on the walls.
     const toWorld=p=>new T.Vector3().copy(bowl.world(p));
-    if(incoming)for(let side=0;side<2;side++){
-      for(const p of sections.sidesIn[side].slice(1))rails[side].push([toWorld(p),1]);
+    let arch=(incoming?sections.archIn:sections.archOut).map(toWorld);
+    if(incoming){
+      // Carry the existing round arch back over the last five units of
+      // the loft and the open lead on the mount. The two spring lines
+      // follow the actual edges of the bed, including the pitch change.
+      const cols=arch.length,positions=[],indices=[],portal=[];
+      const sides=springs.map((line,side)=>line.concat(sections.sidesIn[side].slice(1).map(toWorld)));
+      const offsets=arch.map((p,j)=>{
+        const angle=Math.PI*j/(cols-1),f=(1-Math.cos(angle))/2;
+        const rise=p.clone().sub(arch[0].clone().lerp(arch.at(-1),f));
+        return {f,rise,h:.5*Math.sin(angle)};
+      });
+      for(let i=0;i<sides[0].length;i++){
+        const a=sides[0][i],b=sides[1][i];
+        const blend=smooth(i,0,sides[0].length-1);
+        for(let j=0;j<cols;j++){
+          const {f,rise,h}=offsets[j];
+          const crown=new T.Vector3(0,h*a.distanceTo(b),0).lerp(rise,blend);
+          const q=a.clone().lerp(b,f).add(crown);
+          if(!i)portal.push(q);
+          positions.push(q.x,q.y,q.z);
+          const k=i*cols+j;
+          if(i&&j)indices.push(k-cols-1,k-1,k,k-cols-1,k,k-cols);
+        }
+      }
+      const roof=new T.BufferGeometry();
+      roof.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+      roof.setIndex(indices);
+      roof.computeVertexNormals();
+      root.add(new T.Mesh(roof,new T.MeshPhongMaterial({color:0xd74631,side:T.DoubleSide,shininess:46})));
+      arch=portal;
+      for(const rail of rails){
+        rail.length=coverStart+1;
+        for(let i=0;i<=coverStart;i++)rail[i][1]=smooth(i,0,coverStart);
+      }
     }
-    const arch=incoming?sections.archIn:sections.archOut;
-    const roll=[...rails[0],...arch.slice(1,-1).map(p=>[toWorld(p),1]),...rails[1].slice().reverse()];
+    const roll=[...rails[0],...arch.slice(1,-1).map(p=>[p,1]),...rails[1].slice().reverse()];
     // A short fillet around each corner avoids folding the
     // radius of the sweep against the upright arch tangent.
     const line=[];

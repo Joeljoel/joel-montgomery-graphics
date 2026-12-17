@@ -26,7 +26,7 @@ function pitch(name){
 sandbox.checkLean=(runAt,sprintFrom,sprintTo)=>{
  const t=sandbox.leanTrace,run=t[runAt],sprint=t.slice(sprintFrom,sprintTo),last=t.at(-1);
  const body=sprint.reduce((a,f)=>a+f.body,0)/sprint.length,head=sprint.reduce((a,f)=>a+f.head,0)/sprint.length;
- assert(body<-.03&&body>-.2,'slight backward lean at full sprint '+body.toFixed(3));
+ assert(body>run.body+.13&&body<.53,'forward lean at full sprint '+body.toFixed(3));
  assert(run.body>.15,'normal forward run lean '+run.body.toFixed(3));
  assert(Math.abs(head-run.head)<.05,'head keeps looking along the run '+[head,run.head].map(v=>v.toFixed(3)));
  let jump=0;for(let i=1;i<t.length;i++)jump=Math.max(jump,Math.abs(t[i].body-t[i-1].body));

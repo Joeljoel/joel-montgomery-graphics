@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.10.0';
+import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {bake,part} from './models.js?v=0.10.0';
 
 // A rounded sandstone reveal around the existing dry passage. The inner
 // outline follows the soffit and only flares outward toward daylight.
@@ -48,6 +49,9 @@ export function canopyPortal(parent,r){
     geo.setIndex(indices);geo.computeVertexNormals();
     part(parent,geo,0xc48858);
 
+    // Swap only the west shoulders once the complete kit is available.
+    const trim=sign<0?new T.Group():parent;
+    if(sign<0)parent.add(trim);
     // Horizontally bedded shoulders interrupt the curved lip at the sides.
     // Their inside edges sit beyond the 5.3-unit opening.
     const profileRings=[[0,.78],[.15,.94],[.38,1],[.73,.97],[.91,.87],[1,.65]];
@@ -77,7 +81,7 @@ export function canopyPortal(parent,r){
         const bed=new T.BufferGeometry();
         bed.setAttribute('position',new T.Float32BufferAttribute(pt,3));
         bed.setIndex(faces);bed.computeVertexNormals();
-        part(parent,bed,shades[(row+(side>0?1:0))%shades.length]);
+        part(trim,bed,shades[(row+(side>0?1:0))%shades.length]);
       }
     }
     // Spill down the shoulders and stop above the crown of the usable
@@ -86,11 +90,12 @@ export function canopyPortal(parent,r){
       [[-3.44,26.82,9],[-.78,27.29,2],[3.45,26.78,6]];
     for(const [v,y,length] of plants){
       const x=mouth+sign*.23,z=center+v;
-      const moss=part(parent,tuft,0x73883b,x,y,z);
+      const bedParent=sign<0&&Math.abs(v)>3?trim:parent;
+      const moss=part(bedParent,tuft,0x73883b,x,y,z);
       moss.scale.set(.37,.135,.51);
       for(let i=0;i<7;i++){
         const a=i*2.4;
-        const frond=part(parent,leaf,greens[i%4],x+.25*Math.cos(a),y+.16,z+.33*Math.sin(a));
+        const frond=part(bedParent,leaf,greens[i%4],x+.25*Math.cos(a),y+.16,z+.33*Math.sin(a));
         frond.scale.set(.55,.09,.21);
         frond.rotation.set(.16,a,.38,'YXZ');
       }
@@ -98,11 +103,24 @@ export function canopyPortal(parent,r){
         const t=k/length,side=v<0?-1:1;
         const reach=.22+.30*Math.sin(t*Math.PI*.84);
         const trail=z+(strand-1)*.20+.14*Math.sin(7*t+strand)+side*t*.3;
-        const offshoot=part(parent,leaf,greens[(k+strand)%4],x+sign*reach,y-k*.225,trail);
+        const offshoot=part(bedParent,leaf,greens[(k+strand)%4],x+sign*reach,y-k*.225,trail);
         offshoot.scale.set(.105,.245*(1-t*.42),.24*(1-t*.4));
         offshoot.rotation.x=(k%2?1:-1)*.48;
         offshoot.rotation.y=.19*Math.sin(k);
       }
+    }
+    if(sign<0){
+      bake(trim);
+      parkAsset('Shelves',model=>{
+        const stone=new T.MeshPhongMaterial({vertexColors:true,shininess:5,specular:0x14100c});
+        const leaves=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:10,specular:0x151909});
+        model.traverse(o=>{
+          if(o.isMesh)o.material=o.name.startsWith('Cascade')?leaves:stone;
+        });
+        model.position.set(mouth,21.5,center);
+        parent.add(model);
+        parent.remove(trim);
+      },'0.268.0-dev.2');
     }
   }
   // Continue the two rounded mouths through the passage as one lining,

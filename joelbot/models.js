@@ -1,4 +1,5 @@
-import {animateRobot} from './animation.js?v=0.186.0-dev';
+import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {animateRobot} from './animation.js?v=0.267.0-dev';
 import {finish} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
@@ -226,7 +227,7 @@ function pocketGame(root){
   };
 }
 
-export function robot(scene){
+export function robot(scene,skin){
   const root=group(scene),pivot=group(root,0,.65,0),body=group(pivot,0,-.65,0);
   const head=group(body,0,1.025,0);
   // A smaller helmet, a tapered waist, longer articulated legs.
@@ -327,7 +328,9 @@ export function robot(scene){
     if(o.isMesh&&o.material.vertexColors)finish(o.material,'lacquer');
   });
   visor.name='Glass';lamp.name='Charge';
-  return animateRobot({pocket:pocketGame(root),root,pivot,body,head,eyes,limbs,lamp,iris,chassis});
+  const rig={pocket:pocketGame(root),root,pivot,body,head,eyes,limbs,lamp,iris,chassis};
+  const animate=animateRobot(rig);
+  return skin?skin(rig,animate):animate;
 }
 // Neutral patrol kit. Bake once per silhouette, then share the buffers across
 // gameplay and cinematic actors. The head and tracks follow the existing pose.
@@ -581,7 +584,7 @@ function canyonPatrolCostume(){
   return canyonBasic.clone();
 }
 
-export function patrol(scene,kind,starter=false,costume){
+export function patrol(scene,kind,starter=false,costume,previewShell=false){
   const root=group(scene);root.name="Patrol";
   const torso=group(root);
   const guard=kind==='armour'||kind==='bulwark',flyer=kind==='flyer';
@@ -608,6 +611,29 @@ export function patrol(scene,kind,starter=false,costume){
     }
     const shoe=group(root,side*.368,.14,0);
     shoe.add(joint.clone());feet.push(shoe);
+  }
+  // Only the opted-in practice actor uses the new shell. The three
+  // authoring origins match the procedural torso and independent shoe pivots.
+  if(previewShell&&(!kind||kind==='spring')&&!costume&&!starter){
+    parkAsset(kind==='spring'?'Bounce':'Basic',model=>{
+      const parts=['Hull','Port','Starboard'].map(n=>model.getObjectByName(n));
+      if(!parts.every(Boolean))return;
+      // Match the arena kit's diffuse response on the vertex-painted hull.
+      // Retain the authored visor and emissive pilot lights.
+      const paint=new T.MeshPhongMaterial({vertexColors:true,specular:0x373044,shininess:28});
+      finish(paint,'lacquer');
+      parts.forEach((part,i)=>{
+        const anchor=i?feet[i-1]:torso;
+        part.position.set(0,0,0);
+        part.traverse(m=>{
+          if(!m.isMesh)return;
+          m.castShadow=true;
+          if(m.material.name==='Enamel')m.material=paint;
+        });
+        anchor.clear();
+        anchor.add(part);
+      });
+    },kind==='spring'?'0.274.0-dev':'0.269.0-dev');
   }
   const warning=starter?group(root):null;
   if(warning){

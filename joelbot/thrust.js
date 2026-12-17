@@ -1,3 +1,4 @@
+import {turbineJet} from './turbine-jet.js?v=0.266.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part} from './models.js?v=0.10.0';
 
@@ -16,7 +17,7 @@ function flame(){
 }
 
 export function propulsion(scene){
-  const root=group(scene),shell=flame();
+  const root=group(scene),shell=flame(),jet=turbineJet(scene);
   const blue=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.82,depthWrite:false});
   const white=new T.MeshBasicMaterial({color:0xf6fffc});
   const cyan=new T.MeshBasicMaterial({color:0x2eefff});
@@ -32,7 +33,9 @@ export function propulsion(scene){
   });
   const anchor=new T.Vector3();
   let since=0,lastReset=-1;
-  return (s,p)=>{
+  let kind,length;
+  function thrust(s,p){
+    kind=null;
     const sprint=s.sprinting&&!s.airborne&&!s.slide&&!s.grinding&&Math.hypot(p.vx,p.vz)>2;
     if(!sprint||s.resetId!==lastReset)since=0;
     lastReset=s.resetId;
@@ -45,17 +48,18 @@ export function propulsion(scene){
       power=1.94*pulse(1-s.waterJet);angle=Math.PI/2;
     }else if(s.plunge?.lift){
       power=1.52*pulse(s.plunge.liftAge/.31);feet=true;
-    }else if(s.flight==='dive'){
-      power=1.21*pulse((s.diveTime-s.hangDuration+.055)/.245);angle=Math.PI;feet=s.corkscrew;
     }else if(s.flight==='double'||mega){
+      kind=mega?(s.chargedLaunch?'charged':null):'double';
       power=(mega?2.15:1.43)*pulse(s.moveAge/(mega?.29:.22));feet=true;
     }else if(s.dashTime>0){
-      power=1.6*pulse(1-s.dashTime/s.dashDuration);angle=Math.PI/2;feet=true;
+      kind='dash';power=1.6*pulse(1-s.dashTime/s.dashDuration);
     }else if(sprint){
-      power=.39+1.3*kick;angle=Math.PI/2;
+      kind='sprint';power=.39+1.3*kick;
     }
-    root.visible=power>.01;
-    if(!root.visible)return 0;
+    length=kind==='sprint'?.51+.88*kick:kind==='dash'?power*1.18:power*.92;
+    const pullback=sprint?.4*kick:mega?.19*power:0;
+    root.visible=!kind&&power>.01;
+    if(!root.visible)return pullback;
     root.position.set(p.x,p.y,p.z);root.rotation.y=p.face;
     for(const {plume,side,flecks,boot} of pair){
       // Track the animated sockets while the exhaust direction stays in world space.
@@ -74,6 +78,9 @@ export function propulsion(scene){
         flecks[i].scale.set(r,r*2,r);
       }
     }
-    return sprint?.4*kick:mega?.19*power:0;
-  };
+    return pullback;
+  }
+  // Limit the plume against the final camera, including Photo Flight.
+  thrust.drawJet=(s,camera)=>jet(s,length,kind,camera);
+  return thrust;
 }

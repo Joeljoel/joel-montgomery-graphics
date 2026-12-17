@@ -1,11 +1,16 @@
-import {bowlLabView} from './bowl-lab-view.js?v=0.235.0-dev';
+import {moveTrails} from './motion.js?v=0.267.0-dev';
+import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.170.0-dev';
-import {propulsion} from './thrust.js?v=0.10.0';
+import {propulsion} from './thrust.js?v=0.267.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
-import {finish,lightPark,contact,lagoon} from './lighting.js?v=0.188.0-dev';
+import {finish,lightPark,contact,lagoon} from './lighting.js?v=0.265.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {outfitModel} from './outfits.js?v=0.133.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.213.0-dev';
+import {parkFinishes} from './park-finishes.js?v=0.265.0-dev';
+import {playerArt} from './player-art.js?v=0.272.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.274.0-dev';
+import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.261.0-dev';
+import {bossEffects} from './boss-view.js?v=0.260.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.260.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -195,9 +200,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.235.0-dev';
-import {landView} from './world.js?v=0.134.0-dev';
-import {slideParkView} from './demo.js?v=0.29.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.278.0-dev';
+import {landView} from './world.js?v=0.239.0-dev';
+import {slideParkView} from './demo.js?v=0.260.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
@@ -250,11 +255,18 @@ export function createView(game){
   if(preview==='splash-bulwark'){
     costumedPatrols.add(enemies.find((e,i)=>enemyParents[i]===scene&&e.kind==='bulwark'));
   }
-  const patrols=enemies.map((e,i)=>patrol(enemyParents[i],e.kind,e.starter,
-    e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined));
-  const pose=robot(scene),course=park(scene,game,tide);
+  const patrols=enemies.map((e,i)=>e.kind==='thrower'?throwerPatrol(enemyParents[i]):patrol(enemyParents[i],e.kind,e.starter,
+    e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined,
+    enemyParents[i]===scene&&(
+      (preview==='basic-art'&&e.hunts&&e.lane===-6)||
+      (preview==='bounce-art'&&e.kind==='spring'&&e.lane===3))));
+  const throwerFx=throwerEffects(scene,game.throwerStation);
+  const bossFx=bossEffects(scene,game.bossStation);
+  const chaseFx=chaseEffects(scene,game.chaseStation);
+  const finishAsset=parkFinishes(renderer);
+  const pose=robot(scene,(rig,animate)=>playerArt(rig,animate,finishAsset)),course=park(scene,game,tide);
   const animateTokens=collectibles(scene,game.pickups),pool=water(scene,game.pool),particles=effects(scene,game,enemyParents);
-  const ride=rideCourse(scene,game.ride),wavePool=water(scene,game.ride.lagoon),attack=spinTrail(scene);
+  const ride=rideCourse(scene,game.ride),wavePool=water(scene,game.ride.lagoon),attack=moveTrails(scene,spinTrail);
   const marker=part(scene,new T.RingGeometry(.19,.244,32),
     new T.MeshBasicMaterial({color:0x025578,transparent:true,opacity:.57,depthWrite:false}));
   marker.rotation.x=-Math.PI/2;marker.castShadow=false;
@@ -273,16 +285,15 @@ export function createView(game){
   let rideCamera=null;
   const lastRider=new T.Vector3();
   const fromEye=new T.Vector3(),fromRotation=new T.Quaternion();
-  const model=scene.getObjectByName('Joelbot'),dress=outfitModel(model);
-  let lastOutfit;
+  const model=scene.getObjectByName('Joelbot');
   let zoomAge=1,ladderOrbit=0;
   // Fraction of the full camera boom in use while roaming a land, and where the aim was last frame.
   let boom=1,restoreSpeed=0;const lastAim=new T.Vector3();
   let updateBowlLab;
   function draw(s){
     if(game.bowlLab?.active)updateBowlLab??=bowlLabView(scene,game.bowlLab);
-    updateBowlLab?.(s.elapsed);
-    if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water);
+    updateBowlLab?.(s.elapsed,s.hideSlides);
+    if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water,finishAsset);
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
     if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
 
@@ -515,7 +526,6 @@ export function createView(game){
       const look=camera.getWorldDirection(new T.Vector3()).multiplyScalar(7).add(camera.position);
       camera.lookAt(look.lerp(track,enter));
     }
-    if(lastOutfit!==s.outfit){dress(s.outfit);lastOutfit=s.outfit}
     s.openingAge=game.demo?.opening?.playing?game.demo.opening.age:0;
     s.cut=cutaway(s.openingAge);
     const poseFrame=pose(player,s,smooth);
@@ -619,7 +629,7 @@ export function createView(game){
     scene.background.set(deep?0x0884b0:0x72cfff);
     daylight(player);tide.value=s.time;
     if(poseFrame.foot)globalThis.joelAudio?.step(poseFrame.foot,Math.hypot(player.vx,player.vz));
-    attack(player,poseFrame);
+    attack(player,poseFrame,s);
     ride(s,camera.position,game.blocksCamera);wavePool(s,camera);
     for(const {map,group} of layers)group.visible=!!map.active;
     patrols.forEach((animate,i)=>{
@@ -628,7 +638,7 @@ export function createView(game){
       animate(e,s.time);
       enemyShades[i](e.x,e.y,e.z,e.dead||e.entering?null:e.home);
     });
-    course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);
+    course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);throwerFx(s.time);bossFx(s.time);chaseFx(s.time);
     let deck=null;
     for(const b of game.platforms){
       if(b.broken||b.contains&&!b.contains(player.x,player.z))continue;
@@ -639,6 +649,7 @@ export function createView(game){
     shade(player.x,player.y,player.z,deck);
     marker.visible=!!deck&&player.y-deck.h>.21;
     if(marker.visible)marker.position.set(player.x,deck.h+.031,player.z);
+    thrust.drawJet(s,camera);
     renderer.render(scene,camera);
   }
   return {resize,draw,warmPool:true};

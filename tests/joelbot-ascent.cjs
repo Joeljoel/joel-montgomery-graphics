@@ -57,10 +57,16 @@ until(()=>{n++;low=Math.min(low,p.y);return p.x-O< -103.6},3000);keys.clear();ti
 goTo(-104,-24);assert(g.aboard(p,H.near)&&low>=8,'meadow '+JSON.stringify(p));ticks(5);
 assert.equal(g.parkSave.stop,'meadow');assert.match(g.objective(p)[0],/Service chute · Take the cable/);
 log.push('trail by keys: mouth to slope foot '+(n/120).toFixed(1)+' s, ceiling under the slide holds a double jump ('+(H.underSlide.base-top-1.12).toFixed(2)+' spare)');
-// A slip off the switchback's inner side lands in the gully at trail height, not a reset.
-at(-104,12,-17.5);ticks(5);assert(Math.abs(p.y-12)<.05,'slope top '+p.y);steer(-92,-17.5,()=>p.vy===0&&p.y===8&&!airborne,600);
-assert(g.aboard(p,H.gully)&&p.x-O> -100,'slip lands in the gully');goTo(-98.5,-4);steer(-90,1,()=>g.aboard(p,H.trail),900);
-log.push('a slip off the slope lands in the gully and walks back to the trail');
+// The nook now abuts the stairs. Its wall protects the former drop,
+// and the back of the nook meets the bank without a trapped pocket.
+at(-104,12,-20.6);ticks(5);assert(Math.abs(p.y-12)<.05,'step top '+p.y);
+head(1,0);press('KeyW');ticks(90);keys.clear();ticks(10);
+assert(p.x-O<=-100&&p.y===12,'nook wall stops a fall');
+goTo(-102,-23);goTo(-98.5,-23);assert(g.aboard(p,H.nookApron),'level rear apron');
+goTo(-104,-23);goTo(-104,-1);
+at(-82,8,-17.5);ticks(5);assert(g.aboard(p,H.gully),'east gully still walkable');
+goTo(-82,-4);steer(-90,1,()=>g.aboard(p,H.trail),900);
+log.push('staff stair wall, rear apron and gully return');
 // 3. Forgiving patrol on the meadow wing: a hit costs one heart and leaves you there.
 goTo(-104,0);goTo(-104,-24);assert(!e.dead&&e.y===12);
 let span=[1e9,-1e9];for(let i=0;i<600;i++){ticks(1);span=[Math.min(span[0],e.x),Math.max(span[1],e.x)]}

@@ -1,3 +1,6 @@
+import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {finish} from './lighting.js';
+import {fitPoncho} from './poncho.js?v=0.270.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,bake} from './models.js?v=0.133.0-dev';
 
@@ -102,21 +105,84 @@ function boot(g,side){
 
 // Build only selected pieces, once per joint. Preview swaps never reparent
 // the rig, replace its pose function, or affect simulation bounds.
-export function outfitModel(root){
+export function outfitModel(root,tailored=false){
   const pieces=[];
+  let hem,swim,western;
+  // Fetch once on first use. Each piece retains its own wardrobe visibility
+  // and the existing procedural gear stays in place until the kit is ready.
+  function swimPiece(piece,joint){
+    if(!swim)swim=new Promise(resolve=>{
+      parkAsset('Swim',model=>{
+        const rubber=new T.MeshPhongMaterial({vertexColors:true,shininess:38,specular:0x333333});
+        const fabric=new T.MeshPhongMaterial({vertexColors:true,shininess:6,specular:0x101010});
+        finish(rubber,'lacquer');
+        resolve({model,rubber,fabric});
+      },'0.271.0-dev.2');
+    });
+    swim.then(({model,rubber,fabric})=>{
+      const name=joint==='Helmet'?'Mask':joint==='Chassis'?'Waist':joint;
+      const item=model.getObjectByName(name);
+      if(!item)return;
+      item.name='Swim '+name;
+      item.position.setScalar(0);
+      item.traverse(m=>{
+        if(!m.isMesh)return;
+        m.material=name==='Waist'||name.endsWith('Leg')?fabric:rubber;
+        m.castShadow=false;
+      });
+      piece.clear();
+      piece.scale.setScalar(1);
+      piece.add(item);
+    });
+  }
+  // The hat and boots share a file, but each attaches independently.
+  function westernPiece(piece,joint){
+    if(!western)western=new Promise(resolve=>{
+      parkAsset('Western',model=>{
+        const felt=new T.MeshPhongMaterial({vertexColors:true,shininess:7,specular:0x1d1510});
+        const hide=new T.MeshPhongMaterial({vertexColors:true,shininess:30,specular:0x382420});
+        resolve({model,felt,hide});
+      },'0.272.0-dev.2');
+    });
+    western.then(({model,felt,hide})=>{
+      const hat=joint==='Helmet';
+      const item=model.getObjectByName(hat?'Stetson':joint);
+      if(!item)return;
+      item.name='Western '+joint;
+      item.position.setScalar(0);
+      item.traverse(m=>{
+        if(!m.isMesh)return;
+        m.material=hat?felt:hide;
+        m.castShadow=false;
+      });
+      piece.clear();
+      piece.scale.setScalar(1);
+      piece.add(item);
+    });
+  }
   function attach(slot,id,joint,build,side){
     const parent=root.getObjectByName(joint);
-    const shoe=build===boot?parent.children.find(o=>o.isMesh):null;
+    const shoe=build===boot?parent.children.find(o=>o.isMesh||o.userData.name===joint+' shell'):null;
     let piece;
     pieces.push(selection=>{
       const active=selection[slot]===id;
       if(active&&!piece){
         piece=group(parent);
         piece.name='Outfit '+joint+' '+id;
+        if(tailored){
+          if(build===mask)piece.scale.set(.79,.8,.8);
+          if(build===stetson)piece.scale.set(.75,.78,.75);
+          if(build===trunks||build===poncho)piece.scale.set(.75,.9,.77);
+          if(build===boot)piece.scale.set(.735,.67,.81);
+          if(build===fin)piece.scale.set(.75,.69,.86);
+        }
         build(piece,side);
         const mesh=bake(piece);
         mesh.material.shininess=20;
         mesh.castShadow=false;
+        if(tailored&&(build===stetson||build===boot))westernPiece(piece,joint);
+        if(tailored&&id===1)swimPiece(piece,joint);
+        if(tailored&&build===poncho)hem=fitPoncho(piece,mesh);
       }
       if(piece)piece.visible=active;
       if(shoe)shoe.visible=!active;
@@ -135,5 +201,7 @@ export function outfitModel(root){
     attach('feet',1,name+'Boot',fin);
     attach('feet',2,name+'Boot',boot,side);
   }
-  return selection=>{for(const update of pieces)update(selection);};
+  const dress=selection=>{for(const update of pieces)update(selection)};
+  dress.tick=(p,s)=>hem?.(p,s);
+  return dress;
 }

@@ -26,7 +26,7 @@ function chain(dx,dz){head(dx,dz);press('KeyW');press('ShiftLeft');ticks(30);tap
 const log=[];
 g.parkSave.mark('palm');reset('greybox');assert(demo===g);
 // 1. Guest side by keys: trail, up the guest steps, across the meadow to the stair gate (shut).
-assert(!S.open&&!S.gate.broken&&!g.service.connected&&!S.stairGate.broken);
+assert(!S.open&&S.gate.base===8&&!g.service.connected&&!S.stairGate.broken);
 at(-100,8,0);goTo(-112,0,.5);let maxDy=0,last=p.y;goTo(-117,0,.5);
 assert(Math.abs(p.y-12)<.01&&g.aboard(p,H.grove),'up the guest steps onto the guest meadow '+JSON.stringify(p));
 assert.match(g.objective(p)[0],/Slide stairs closed · Staff Only route via the service nook/);
@@ -57,8 +57,11 @@ for(const [x,z,dx,dz] of [[-125,4,-1,0],[-125,10,-1,0],[-131,15,0,-1],[-138,9,1,
 }
 log.push('guest side: steps up from the trail, wide path to the stair gate; gate and wire fence hold while the slide is off');
 // 2. Staff side shut: the gate on the slope and both legs of the bank wall.
+assert.equal(H.slope.topAt(S.gate.x,S.gate.z),8);
+assert.equal(H.slope.topAt(S.gate.x,-9.5),8);
+assert.equal(H.slope.topAt(S.gate.x,-20.6),12);
 at(-104,8,0);hold(0,-1,360);assert(p.z>-6.1,'gate stops a walk up the slope');
-for(const x of [-107,-104,-101,-98.5]){at(x,8,-1);chain(0,-1);assert(p.z>-6.1,'gate stops a chain '+JSON.stringify(p))}
+for(const x of [-107,-104,-101,-99.5]){at(x,8,-1);chain(0,-1);assert(p.z>-6.1,'gate stops a chain '+JSON.stringify(p))}
 for(const x of [-146,-138,-131,-129,-122,-113]){
   at(x,12,-10.5);chain(0,-1);
   assert(p.z>(x<-130.4?-21.1:-13.5),'bank wall stops a chain '+JSON.stringify(p));
@@ -70,24 +73,26 @@ for(const z of [-8,-10,-12]){
 }
 log.push('staff side shut: gate and dividing wall stop walks and chains');
 // 3. The nook by keys. The rocker is dead until the short cable is plugged in.
-at(-100,8,1);goTo(-90,-4);assert.match(g.objective(p)[0],/Service nook|Staff Only/);
+at(-100,8,1);goTo(S.nook.x-O,-4);assert.match(g.objective(p)[0],/Service nook|Staff Only/);
 goTo(S.switch.x-O,S.switch.z+1.6,.4);tap('KeyF');ticks(6);
-assert.match(g.objective(p)[0],/Switch is dead/);assert(!S.open&&!S.gate.broken&&S.switch.reject>0,'dead rocker shakes');
+assert.match(g.objective(p)[0],/Switch is dead/);assert(!S.open&&S.gate.base===8&&S.switch.reject>0,'dead rocker shakes');
 until(()=>!g.notice&&!attack,600);
 goTo(S.reel.x-O-.4,S.reel.z-.6,.5);assert.match(g.objective(p)[0],/E · Take the short cable/);tap('KeyE');ticks(5);
 assert(g.carrying==='plug'&&g.plugFrom==='staff'&&!g.connected&&g.rope.length===0,'short cable in hand; the raft cable is untouched');
 hold(0,1,300);const pulled=Math.hypot(p.x-S.reel.x,p.z-S.reel.z);assert(pulled>g.service.cableLength-1.5&&pulled<g.service.cableLength+.3,'short cable holds at its length '+pulled);
 goTo(S.socket.x-O+.6,S.socket.z+.6,.4);assert.match(g.objective(p)[0],/Plug in the short cable/);tap('KeyE');ticks(5);
 assert(g.service.connected&&!g.carrying&&g.plugFrom===null,'plugged in');
-assert(!S.open&&!S.gate.broken,'plugging in alone does not open the gate');assert(!g.connected,'the raft lift is not powered by it');
+assert(!S.open&&S.gate.base===8,'plugging in alone does not open the gate');assert(!g.connected,'the raft lift is not powered by it');
 at(-104,8,0);hold(0,-1,240);assert(p.z>-6.1,'still shut after plugging in');
 until(()=>!g.notice,600);assert.match(g.objective(p)[0],/Switch powered · Spin it/);
-goTo(-90,-4);goTo(S.switch.x-O,S.switch.z+1.6,.4);assert.match(g.objective(p)[0],/Spin · Switch on the staff gate/);tap('KeyF');ticks(6);
-assert(S.open&&S.gate.broken,'spinning the powered rocker opens the gate');assert.match(g.objective(p)[0],/Staff gate open/);
+goTo(S.nook.x-O,-4);goTo(S.switch.x-O,S.switch.z+1.6,.4);assert.match(g.objective(p)[0],/Spin · Switch on the staff gate/);tap('KeyF');ticks(6);
+assert(S.open&&S.gate.base>=8&&S.gate.base<9&&!S.gate.broken,'powered rocker starts the lift');
+ticks(105);assert(S.gate.base>10&&S.gate.base<12&&S.gate.h===S.gate.base+6.4,'solid panel midway through travel');
+ticks(120);assert.equal(S.gate.base,13.75);assert.match(g.objective(p)[0],/Staff gate open/);
 {const s=JSON.parse(saves.get(key));assert(s.staffGate===true&&s.staffCable===true&&s.cable===false,'saved '+saves.get(key))}
 log.push('nook by keys: dead rocker shakes and says why, short cable, plug in (gate still shut), spin opens it');
 // 4. Downstream by keys: up the slope to the staff meadow and the raft cable on its reel by the chute.
-until(()=>!g.notice&&!attack,600);goTo(-90,-4);goTo(-104,0);goTo(-104,-24);
+until(()=>!g.notice&&!attack,600);goTo(S.nook.x-O,-4);goTo(-104,0);goTo(-104,-24);
 assert(g.aboard(p,H.near)&&g.parkSave.stop==='meadow','meadow by the slope');
 goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);
 assert(g.carrying==='plug'&&g.plugFrom===null&&g.service.connected,'raft cable in hand, short cable still plugged');
@@ -95,9 +100,9 @@ assert(Math.hypot(g.reel.x-g.outlet.x,g.reel.z-g.outlet.z)<21&&Math.abs(g.reel.x
 tap('KeyE');ticks(5);assert(!g.carrying&&!g.connected,'raft cable set down');
 log.push('downstream: slope, staff meadow, raft reel by the chute');
 // 5. Permanent for the run: respawn and reload keep it; a new game closes it again.
-reset('greybox');assert(S.open&&S.gate.broken&&g.service.connected,'respawn keeps it open');
-{const c=createGreybox();c.parkSave.load();assert(c.staff.open&&c.staff.gate.broken&&c.service.connected,'reload keeps it open')}
-g.clear();assert(!S.open&&!S.gate.broken&&!g.service.connected,'a new game closes it');
+reset('greybox');assert(S.open&&S.gate.base===13.75&&g.service.connected,'respawn keeps it open');
+{const c=createGreybox();c.parkSave.load();assert(c.staff.open&&c.staff.gate.base===13.75&&c.service.connected,'reload keeps it open')}
+g.clear();assert(!S.open&&S.gate.base===8&&!g.service.connected,'a new game closes it');
 log.push('open for the run: respawn and reload keep it, a new game resets it');
 // 6. Old saves: anything already backstage or further opens it; earlier ones meet the puzzle.
 for(const [raw,open] of [
@@ -108,7 +113,7 @@ for(const [raw,open] of [
   [JSON.stringify({stop:'palm',pumps:0,battery:true}),true],[JSON.stringify({stop:'palm',pumps:0,staffCable:true,staffGate:false}),false],
   [JSON.stringify({stop:'palm',pumps:0,staffCable:true,staffGate:true}),true]]){
   saves.set(key,raw);const c=createGreybox();c.parkSave.load();
-  assert.equal(c.staff.open,open,'save '+raw);assert.equal(!!c.staff.gate.broken,open);
+  assert.equal(c.staff.open,open,'save '+raw);assert.equal(c.staff.gate.base,open?13.75:8);
   assert.equal(!!c.staff.stairGate.broken,c.pumps>=1,'stair gate follows the slide '+raw);
   if(raw.includes('staffCable":true'))assert(c.service.connected,'cable restored '+raw);
 }
@@ -140,7 +145,7 @@ function backstage(){
   const x=p.x-O,z=p.z,y=p.y;
   return y>21.5&&inRect(x,z,-146.5,-127,-4,17.5)||y>21.5&&inRect(x,z,-125,-99,-66,-48)||y>11.5&&inRect(x,z,-131,-99.5,-46,-35)||
     y>11.5&&(inRect(x,z,-110.7,-109.6,-13.6,-6.5)||inRect(x,z,-130,-99.5,-27.5,-13.9))||inRect(x,z,-108.2,-99.8,-21.5,-6.5)&&y>8.5||
-    inRect(x,z,-100.5,-96.5,-45,-6.5)&&y<9||inRect(x,z,-131,-99,-37,-26)&&y<12||inRect(x,z,-134,-128.6,-3,12.4)&&y>11.5;
+    inRect(x,z,-100,-97,-27,-21)&&y>11.5||inRect(x,z,-131,-99,-37,-26)&&y<12||inRect(x,z,-134,-128.6,-3,12.4)&&y>11.5;
 }
 function run(x,y,z,deg){
   reset('greybox');keys.clear();const rid=resetId,a=deg*Math.PI/180;
@@ -155,8 +160,8 @@ function run(x,y,z,deg){
 }
 const starts=[];
 for(const x of [-107.6,-104,-100.4])starts.push([x,H.slope.topAt(O+x,-5.6),-5.6]);
-for(const x of [-99.6,-96,-90,-84])starts.push([x,8,-5.6]);
-for(const [x,z] of [[-94.5,-17.5],[-85,-17.5],[-94.5,-9.5]])starts.push([x,8,z]);
+for(const x of [-99.6,-98,-96,-90,-84])starts.push([x,8,-5.6]);
+for(const [x,z] of [[-94.5,-17.5],[-88.6,-17.5],[-94.5,-9.5]])starts.push([x,8,z]);
 for(const z of [-36,-26,-16])starts.push([-82.8,8,z]);
 for(const z of [-62,-57,-50,-44,-38,-30,-20])starts.push([-79.6,12,z]);
 for(const x of [-148,-140,-132,-124,-116])starts.push([x,12,-5.6]);

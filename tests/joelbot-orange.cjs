@@ -77,10 +77,26 @@ for(let s=0;s<70;s+=.25){
     const x=q.x+lateral*Math.cos(q.face),z=q.z-lateral*Math.sin(q.face);
     if(![g.canopy.terrace,...g.canopy.bridges].some(b=>b.contains(x,z)))continue;
     if(!lateral)underpass++;
-    assert(q.y+2.5<18.34,'rider must pass below the promenade beams at '+[x-O,q.y,z]);
+    assert(q.y+.26*q.bank*lateral+2.5<18.34,'rider must pass below the promenade beams at '+[x-O,q.y,z]);
   }
 }
 assert(underpass>=24,'at least six units of the return leg pass beneath the bridge');
+// Both directions lean toward the turn. Check the same crossfall the
+// renderer uses at the rail stations against the rider's interpolant.
+for(const leg of [P,P.next]){
+  let left=false,right=false;
+  for(let i=0;i<leg.track.length;i++){
+    const u=i/(leg.track.length-1),q=leg.track[i];
+    assert(Math.abs(q.bank-leg.path(u).bank)<1e-6,'rail and rider bank match');
+    if(Math.abs(q.bank)<.4)continue;
+    const a=leg.path(Math.max(0,u-3/leg.length)),b=leg.path(Math.min(1,u+3/leg.length));
+    const turn=Math.sin(b.face-a.face);
+    assert(q.bank*turn<0,'outside rail should be higher at '+[leg.leg,i]);
+    if(turn>0)left=true;else right=true;
+  }
+  assert(left&&right,'visible banking in both directions on leg '+leg.leg);
+  assert(!leg.path(0).bank&&!leg.path(1).bank,'level terminal stations');
+}
 const rimY=side=>BW.world(C.point(0,side*C.rim,C.base)).y;
 assert(rimY(1)-rimY(-1)>6,'the near rim opens toward the ticket corridor');
 for(const [leg,incoming] of [[P,true],[P.next,false]]){
@@ -109,6 +125,20 @@ for(let s=1;s<20;s+=.5){
   assert(!(grade>0&&next<0),'no second dip before the jets');
 }
 assert(valleys===1&&away(20)>away(10)+.75,'broad low point and climb under the bridge');
+// From the bridge, climb without a shelf all the way around Canopy.
+// The only reversals after the first valley are the crest and launch kick.
+const turns=[];
+for(let s=20;s<P.next.length-.5;s+=.5){
+  if(s>=40&&s<=76)assert(away(s+4)-away(s)>1,'climb continues around the bridge turn at '+s);
+  const here=away(s);
+  if(here>away(s-.5)&&here>=away(s+.5))turns.push('crest');
+  if(here<away(s-.5)&&here<=away(s+.5))turns.push('kick');
+}
+assert.deepEqual(turns,['crest','kick'],'one crest followed by the uninterrupted dive');
+// No rightward jog on the final dive before the launch turn.
+for(let s=P.next.length-85;s<P.next.length-12;s+=.5){
+  assert(P.next.path((s+.5)/P.next.length).x<P.next.path(s/P.next.length).x,'continuous westward descent');
+}
 // Check the entire receiving strip and both steering limits in C's tilted frame.
 for(const lateral of [-.9,0,.9]){
   let first,prev;

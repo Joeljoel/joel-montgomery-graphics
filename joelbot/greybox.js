@@ -496,19 +496,18 @@ function createGreybox(){
     near:bed(mid,-24,span,6,12,'meadow'),
     far:bed(mid,(farZ-45)/2,span,45+farZ,12,'meadow'),
     terrace:bed(-112,-57,24,16,22,'terrace'),
-    // v0.46: the rock's southern end (x -95..-84, z -18..-9) is lowered to trail grade as the
-    // service nook (the gully is its floor). A 2-wide west wall stays and returns south to the
-    // staff gate, and a 1-wide east lip stays, so the nook opens only south onto the approach.
-    // Its remaining north part stands 22.5: from the ledge (16.4, a 4.4 climb from the landing) a
-    // chain peaks near 21.4, which cleared the old 20 into the meadow once the gate made it backstage.
+    // The short-cable bay shares its west jamb with the staff grille.
+    // Close the rear return against the high intake wall, clear of the crossing.
     rock:bed(-90,-31.5,14,27,22.5,'rock'),
-    rockWest:bed(-96,-12.2,2,11.6,20,'rock'),
-    rockEast:bed(-83.5,-13.5,1,9,20,'rock'),
+    nookBack:bed(-98.5,-19.5,3,3,22.5,'rock'),
+    // Cap the former gully pocket behind the nook at bank height.
+    nookApron:bed(-98.5,-24,3,6,12,'trail'),
+    rockWest:bed(-99.5,-12,1,12,20,'rock'),
+    rockEast:bed(-85.5,-12.5,5,11,20,'rock'),
     landing:bed(-70.1,-50,20.2,26,12,'palm'),
     // Low gully at trail height inside the switchback: a slip off the slope, rock or deck
     // lands back on walkable ground, not in the void. It stops short of the slide line.
     gully:bed(-89.75,-20,20.5,34,PLAZA,'trail'),
-    parapet:bed(-86.5,5.4,27,.8,PLAZA+1.1,'parapet'),
     // Service chute bed (v0.31: deeper under the flat crossing) and the grates at each end:
     // the intake the rafts rise from and the run-off they leave by. The grates stand 6
     // above the rafts, past the 5.04 jump chain, so nobody walks along them to skip it.
@@ -521,7 +520,10 @@ function createGreybox(){
     // Railings along both banks beside the roller feed and the outlet, low enough to hop.
     railings:[[(intake+flatStart)/2,6.5],[west+2,4]].flatMap(([x,w])=>[nearZ+.15,farZ-.15].map(z=>bed(x,z,w,.3,13,'railing',1)))
   };
-  hillside.slope.topAt=(x,z)=>PLAZA+4*clamp((-3-z)/14);
+  // Level threshold behind the descending grille, then sixteen treads.
+  const flight=hillside.slope;
+  flight.footZ=-10;flight.headZ=-20.4;
+  flight.topAt=(x,z)=>PLAZA+4*clamp((flight.footZ-z)/(flight.footZ-flight.headZ));
   // Invisible ceiling where the trail passes under the slide, so a jump can't reach it.
   hillside.underSlide=bed(-77,1,4,8,12.6,'ceiling',2.2);hillside.underSlide.riverPart=true;hillside.underSlide.base=10.4;
   // One-way drops from the terrace to the old deck's landing: 5.6 then 4.4. The first is
@@ -534,7 +536,29 @@ function createGreybox(){
   // staff gate, leaving the reel and its entire approach on the dry side.
   const staff={open:false,returnX:-111,bankZ:-13.6};
   const guestWing=(x,z)=>x<staff.returnX&&z>staff.bankZ;
-  staff.gate=bed(-103,-6.2,16,.4,18,'staffGate');
+  // The moving leaf covers only the stair. The guest-side return and
+  // the service wall close off the sides even when the leaf is raised.
+  const stair=hillside.slope,gateZ=-6.2;
+  staff.shoulder=bed(-109.5,gateZ-.65,3,1.7,19,'fence');
+  // Fill the exposed corner between the divider and the new flat landing.
+  hillside.stairCheek=bed(-109,-9.35,2,3.3,12,'meadow');
+  // The raised grille remains a solid ceiling. Only the unlock bit is saved.
+  const panelHeight=6.4;
+  staff.gate=bed(stair.x-origin,gateZ,stair.w,.4,PLAZA+panelHeight,'staffGate',panelHeight);
+  staff.gate.riverPart=true;
+  staff.liftDistance=5.75;
+  // A fixed cable guard behind the upper guides closes the jump route
+  // from the higher public landing without extending the moving grille.
+  const header=PLAZA+panelHeight+staff.liftDistance+.6;
+  staff.guard=bed(stair.x-origin,gateZ-.24,stair.w,.08,header,'fence',header-staff.gate.h);
+  Object.assign(staff.guard,{riverPart:true,base:staff.gate.h});
+  function positionGrille(t){
+    staff.travel=t;
+    const b=staff.gate;
+    b.base=PLAZA+staff.liftDistance*t*t*(3-2*t);
+    b.h=b.base+b.thickness;
+  }
+  positionGrille(0);
   staff.walls=[
     bed((staff.returnX-130.4)/2,staff.bankZ,staff.returnX+130.4,.4,19,'fence'),
     bed(staff.returnX,(staff.bankZ-6.2)/2,.4,-6-staff.bankZ,19,'fence'),
@@ -590,14 +614,28 @@ function createGreybox(){
     ];
     staff.stairGate=bed(-128.4,-1,.4,4,screenTop,'stairGate');
   }
+  // One footprint for the pickets and their solid spans. The upper return
+  // ends in the tower screen. The teal flume rides over the full-height line (v0.247).
+  const spanFence=(x,z,X,Z,base,height)=>{
+    const b=bed((x+X)/2,(z+Z)/2,Math.abs(X-x)+.18,Math.abs(Z-z)+.18,
+      base+height,'fence',height);
+    return {x,z,X,Z,base,top:b.h};
+  };
+  hillside.lawnFence=[
+    spanFence(-128.4,7.36,-110.28,7.36,12,2.62),
+    spanFence(-110.28,7.36,-110.28,5.14,12,2.62),
+    spanFence(-110.28,5.14,-53,5.14,8,3.55),
+    spanFence(-53,5.14,-53,7.2,8,3.55)
+  ];
   // Purple: the service nook's short cable (its own supply, separate from the raft cable) and the
   // switch it powers. Plugging in only powers the switch; using the powered switch opens the gate.
-  staff.reel={x:origin-86.4,y:PLAZA,z:-10.8};
-  staff.socket={x:origin-93.6,y:PLAZA,z:-16.6};
-  staff.switch={x:origin-90.2,y:PLAZA,z:-16.9,reject:0};
+  const nookX=-93.5;
+  staff.reel={x:origin+nookX+3.6,y:PLAZA,z:-10.8};
+  staff.socket={x:origin+nookX-3.6,y:PLAZA,z:-16.6};
+  staff.switch={x:origin+nookX-.2,y:PLAZA,z:-16.9,reject:0};
   // A solid base for the rocker housing, as slide-park.js gives its rockers.
-  {const b=bed(-90.2,-16.9,1.94,1.94,PLAZA+2.42,'rocker',2.42);b.radius=.97;staff.rocker=b}
-  staff.nook={x:origin-90,z:-12};
+  {const b=bed(staff.switch.x-origin,staff.switch.z,1.94,1.94,PLAZA+2.42,'rocker',2.42);b.radius=.97;staff.rocker=b}
+  staff.nook={x:origin+nookX,z:-12};
   // Chute (v0.31, ride-maintenance layout): rafts rise out of the east intake up an incline
   // of big metal rollers, float west through a flat, deeper transfer section (the only
   // crossing, bank to bank) and slip out under the low outlet housing. Three lanes run at
@@ -719,7 +757,7 @@ function createGreybox(){
   // intermediate rooftops between the chute and the pump.
   hillside.grove=bed((dockX-10-114)/2,(dockZ+17-11)/2,-114-dockX+10,dockZ+28,12,'meadow');
   // v0.47: the 4-wide strip beside the guest steps, either side of them.
-  bed(-112,-8.5,4,5,12,'meadow');bed(-112,11,4,12,12,'meadow');
+  hillside.guestReturns=[bed(-112,-8.5,4,5,12,'meadow'),bed(-112,11,4,12,12,'meadow')];
   bed((dockX-10-124)/2,-16,-124-dockX+10,10,12,'meadow');
   const overlook=bed(-136.5,4.5,5,9,22,'stairs',.4);
   staff.stairs.push(overlook);
@@ -765,8 +803,8 @@ function createGreybox(){
   // Keep the last span tangent to the long axis of the splashdown pool.
   const route=[[dockX+4,palm.pad.z,launchY+.12],[-136,13.5,28.38],[-134,16,26.3],[-130,19,23.25],[-126,dockZ+24,20.8],
     [-121,31,20],[-105,34,19],[-94,25,17.8],
-    [-90,10,16.7],[-93,-2,16],[-85,-6,15.1],
-    [-79,-5,12.8],[-77,1,11.95],[-75,8,11.1],[-69,12.6,10.8],
+    [-90,10,16.7],[-93,-2,16.1],[-85,-6,16],
+    [-79,-5,14.35],[-77,1,13.1],[-75,8,12.5],[-69,12.6,11.4],
     [-60,14,10.4],[-56,14,9.55],[-51,14,8.65],[-48,14,8.04],[-46,14,runout.surface+.05]];
   const slide={...shortFlumePath(route.map(([x,z,y])=>[x+origin,z,y])),
     short:true,widthScale:.72,shellColor:0x009688,waterColor:0x42e2e3,
@@ -870,11 +908,11 @@ function createGreybox(){
   attachSupply(service);
   d.plugFrom=null;
   function staffOpen(announce){
-    staff.open=true;staff.gate.broken=true;
+    staff.open=true;positionGrille(announce?0:1);
     if(announce){d.notice=3;d.message='Staff gate open · Backstage route to the meadow';globalThis.sound?.('heart');parkSave.save()}
   }
   function staffReset(){
-    staff.open=false;staff.gate.broken=undefined;
+    staff.open=false;positionGrille(0);
     Object.assign(service,{connected:false,rope:[],taut:false});
     if(d.plugFrom==='staff'){d.carrying=null;d.plugFrom=null}
   }
@@ -1081,7 +1119,7 @@ function createGreybox(){
     evac.restore(evac.mask);
     lastBatteryIsland=null;
     palm.raft=null;palm.queue.reset();palm.dispatch?.reset();works.release();chuteWave.settle();
-    this.active=active;d.pumps=Math.min(d.pumps,2);settle(d.target());d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;reelIn();parkLift();
+    this.active=active;d.pumps=Math.min(d.pumps,2);settle(d.target());d.notice=d.zap=d.shutterFlash=0;d.sliding=d.washing=d.zapping=d.transit=null;reelIn();parkLift();
     d.opening=null;
     if(active){
       Object.assign(p,spawns[stop]);
@@ -1304,15 +1342,20 @@ function createGreybox(){
       valley(exit.x-origin+step*Math.sin(bowl.exitFace),exit.z+step*Math.cos(bowl.exitFace));
     }
     valley(28.58,-19.1);valley(29.84,-17.11);valley(31.6,-15.2);
-    valley(34.0,-13.5);valley(36.7,-12.1);valley(39.4,-11.08);
-    valley(42,-10.4,'b');valley(44.9,-9.78,'b');valley(47.5,-9.3,'b');
-    B(51.5,-8.65,16.1,'b');
-    B(55.8,-10.3,21.65,'b');B(59,-14.5,25.6,'b');B(61.5,-19.5,26.9,'o');
-    B(63,-25,27.25,'o');B(63.5,-31,27.6,'o');B(63,-38,28,'o');
-    // Sharp jet climb round the north of the court and back west over the Canopy wall.
-    B(60.5,-45,28.8,'b');B(56,-51,30.6,'b');B(49,-56,33.6,'b');B(41,-58,37.4,'b');B(33.5,-56.5,40.4,'b');B(27.5,-52.5,41.6,'o');
-    // Plunge past the bowl, under the high traverse, down to a valley and up to the launch lip over Basin Plaza's centre.
-    B(21,-47.5,40.6,'o');B(15,-42,37,'o');B(10,-35,32,'o');B(7,-27,26.8,'o');B(7,-18,21.4,'o');B(8.5,-9,16.8,'o');B(8,-2,15,'o');
+    valley(34,-13.5);valley(36.7,-12.1);valley(39.4,-11.08);
+    // Start turning under the bridge. Carry the climb around the bend
+    // and move the second jet run up the rising side of the new crest.
+    valley(42,-10.4,'b');valley(44.9,-9.93,'b');valley(47.5,-9.94,'b');
+    B(50.7,-10.52,16.12,'b');B(54.5,-12.05,20.12,'b');
+    B(58,-14.9,25.55,'b');B(60.85,-19.5,31.55,'o');
+    B(62.7,-25,37.35,'o');B(63.5,-31,42.95,'b');B(63,-38,48.45,'b');
+    B(60.5,-45,53.15,'b');B(56,-51,56.05,'b');B(49,-56,57,'o');
+    // Sweep continuously from the crest to the launch. Allow the
+    // descent to unwind before the kick without a sideways dogleg.
+    B(41,-57.6,55.35,'o');B(33.5,-55.95,51.72,'o');B(26.7,-52.35,47.12,'o');
+    B(20.7,-47.45,41.5,'o');B(15.8,-41.6,35.18,'o');B(12.35,-34.7,28.84,'o');
+    B(10.65,-26.75,23.35,'o');B(10.15,-18,19.25,'o');B(9.6,-9,16.4,'o');
+    B(8,-2,15,'o');
     B(5,3.4,15.4,'b');B(2.8,5.7,16.2,'b');B(.5,7.6,17.4,'b');
   }
   const orangeLeg=(CP,leg)=>{
@@ -1324,6 +1367,26 @@ function createGreybox(){
     o.spans=spans;o.tagAt=s=>{for(const [a,b,t] of spans)if(s>=a&&s<=b)return t;return 'o'};
     // Camera inside tubes: a shorter, lower boom so it stays in the bore (eased over 4 units at the ends).
     const enclosed=spans.filter(([,,t])=>t==='t'||t==='u');
+    // Positive yaw bends toward the positive profile offset, so lift
+    // the opposite rail. Average over several metres to ease into turns.
+    // Keep the round bores, the two bowl seams and the launch tip level.
+    const {track,length}=o,step=length/(track.length-1),sample=o.path;
+    const ease=x=>{const t=clamp(x);return t*t*(3-2*t)};
+    const banks=track.map((q,i)=>{
+      const s=i*step;
+      let weight=ease((s-(leg==='b'?9.5:1))/6)*ease((length-s-(leg==='a'?13.5:3))/6);
+      for(const [a,b] of enclosed)weight*=ease(Math.max(a-s,s-b)/5);
+      const a=track[Math.max(0,i-9)],b=track[Math.min(track.length-1,i+9)];
+      const turn=Math.atan2(b.x-q.x,b.z-q.z)-Math.atan2(q.x-a.x,q.z-a.z);
+      return -.86*weight*Math.tanh(3.5*Math.sin(turn));
+    });
+    // Use the same interpolated crossfall for the mesh, seat and water.
+    for(let i=0;i<track.length;i++)track[i].bank=banks[i];
+    o.path=u=>{
+      const q=sample(u),k=clamp(u)*(track.length-1),i=Math.min(track.length-2,Math.floor(k));
+      q.bank=banks[i]+(banks[i+1]-banks[i])*(k-i);
+      return q;
+    };
     o.camAt=u=>{const s=u*o.length;let w=0;for(const [a,b] of enclosed)w=Math.max(w,Math.min(1,(s-a+4)/4,(b-s+4)/4));w=Math.max(0,w);return {back:4-1.4*w,up:2.26-1.2*w}};
     // Low tube spans beside paths are solid outside, so nobody walks into the trough (the top is the tube's crown).
     o.shells=enclosed.filter(([a,b,t])=>t==='u').map(([a,b])=>{const pts=[];for(let s=a;s<=b;s+=1)pts.push(o.path(s/o.length));
@@ -1371,6 +1434,11 @@ function createGreybox(){
   }
   orange.pad=bed(-58,63,25,25,9.5,'landing');
   canyonGateway(d,bed,shaped,CZ,inPoly);
+  // Trail-level turf meets the upper meadow toe and stops inside the Canyon ridge.
+  const lawnEdge=[[-164,12],[-150,12],[-150,17],[-110,17],[-110,5],[-52,5],[-52,26],[-49,26],
+    ...d.canyon.north.slice(0,12).reverse().map(([x,z])=>[x,z])];
+  hillside.lawn=shaped(-107,31,116,52,PLAZA,'meadow',(x,z)=>inPoly(lawnEdge,x,z),10);
+  hillside.lawn.outline=lawnEdge;
   d.conduit=(p,dt,axis=0)=>{
     const transport=works.transport(p,dt);
     if(transport)return transport;
@@ -1462,7 +1530,7 @@ function createGreybox(){
       if(evac.exit<3.35)doors(true);
     }
     d.canyon.advance(dt);
-    d.notice=Math.max(0,d.notice-dt);d.reject=Math.max(0,d.reject-dt);
+    d.notice=Math.max(0,d.notice-dt);d.reject=Math.max(0,d.reject-dt);d.shutterFlash=Math.max(0,(d.shutterFlash||0)-dt);
     const goal=d.target(),wasOn=d.turbineOn;
     const rider=pontoons.find(b=>d.aboard(p,b));
     bobTime+=dt;
@@ -1473,6 +1541,7 @@ function createGreybox(){
     if(rider)p.y=rider.h;
     if(!wasOn&&d.turbineOn){
       d.notice=3;d.message='Turbine spinning · Filter Works open (east)';globalThis.sound?.('heart');
+      d.shutterFlash=3.2;  // v0.249: one-shot beacon flash for the live unlock only; restores never set it
     }
     if(d.turbineOn)turbine.spin+=dt*1.8;
     if(d.turbineOn){
@@ -1483,6 +1552,7 @@ function createGreybox(){
     tossBattery(dt);
     d.updateSupply(p,dt);
     if(service.connected)service.updateSupply(p,dt);
+    if(staff.open&&staff.travel<1)positionGrille(Math.min(1,staff.travel+dt/1.85));
     staff.switch.reject=Math.max(0,staff.switch.reject-dt);
     // Rafts drift in their lanes; a rider moves with the raft under them.
     const raft=ch.rafts.find(r=>!r.broken&&d.aboard(p,r)),before=raft?.x;
@@ -1638,7 +1708,7 @@ function createGreybox(){
     // Guest meadow (south of the dividing wall): the slide stairs and, before them, the staff route.
     if(local< -108&&(p.z>-6||guestWing(local,p.z))&&p.y>11.9&&p.y<18){
       if(d.pumps>=1)return ['Palm Slide stairs open · Up to the slide',staff.stairGate];
-      return staff.open?['Slide stairs closed · Staff route up the slope',H.slope]:['Slide stairs closed · Staff Only route via the service nook',staff.nook];
+      return staff.open?['Slide stairs closed · Staff route up the steps',H.slope]:['Slide stairs closed · Staff Only route via the service nook',staff.nook];
     }
     if(d.aboard(p,H.grove))return ['Back to the rafts · Return to checkpoint to retry',H.meadow];
     if(local< -98&&p.y>11.9&&p.y<12.5&&p.z< -10){
@@ -1653,7 +1723,7 @@ function createGreybox(){
     if(!staff.open&&local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z<ch.z0)){
       if(Math.hypot(p.x-staff.switch.x,p.z-staff.switch.z)<2.35)return service.connected?['Spin · Switch on the staff gate',staff.switch]:['Switch is dead · Power it from the reel',staff.reel];
       if(service.connected)return ['Switch powered · Spin it to open the staff gate',staff.switch];
-      if(local< -84&&local> -96&&p.z< -8.5)return Math.hypot(p.x-staff.reel.x,p.z-staff.reel.z)<2.75?['E · Take the short cable',staff.reel]:['Service nook · Take the short cable',staff.reel];
+      if(Math.abs(local-nookX)<5.5&&p.z< -8.5)return Math.hypot(p.x-staff.reel.x,p.z-staff.reel.z)<2.75?['E · Take the short cable',staff.reel]:['Service nook · Take the short cable',staff.reel];
       return ['Staff Only · Power the gate from the service nook',staff.nook];
     }
     if(local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z<ch.z0))return ['Palm River trail · Follow the hillside',p.z>-3?H.slope:H.meadow];

@@ -60,10 +60,10 @@ function featherSun(){
 }
 export function lightPark(scene){
   featherSun();
-  const sun=new T.DirectionalLight(0xffeac5,2.28);
-  const fill=new T.HemisphereLight(0xe4f5ff,0xb5d6ff,1.83);
-  const bounce=new T.DirectionalLight(0x93eaff,.48);
-  bounce.position.set(5,2,-6);
+  const sun=new T.DirectionalLight(0xffd09a,3.22);
+  const fill=new T.HemisphereLight(0xb1d8ff,0x8faded,1.27);
+  const bounce=new T.DirectionalLight(0xffebcc,.5);
+  bounce.position.set(4,1,-5);
   scene.add(fill,sun,sun.target,bounce);
   sun.castShadow=true;
   // One PCF map on both profiles. Keep a smaller caster footprint on touch.

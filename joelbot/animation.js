@@ -71,10 +71,7 @@ export function animateRobot(rig){
     const grade=blend('grade',(s.grinding?.grade||0)*Math.cos(yaw),28);
     const run=blend('run',grounded&&!s.dazed&&!s.slide&&!s.grinding?Math.min(1,speed/4.5):0,grounded?19:26);
     const sprint=blend('sprint',grounded&&!s.slide&&!s.grinding&&s.sprinting?smooth(speed/8):0);
-    // SPRINT-02: a slight backward torso lean at full sprint, as if barely keeping up with his own
-    // speed. It follows the sprint weight more slowly (about half a second in and out); the head
-    // takes the exact opposite turn, so it keeps looking along the run. The sprint's own forward tilt
-    // (+.16) rides the same slow weight, so the whole torso change eases together. Pose only.
+    // Ease into a forward sprint with the head counter-rotated for a steady gaze.
     const lean=blend('sprintLean',sprint,4);
     const water=blend('water',swim||floating?1:0,14);
     const wall=blend('wall',contact?1:0,contact?24:19);
@@ -177,8 +174,8 @@ export function animateRobot(rig){
     const unwind=(Math.round(extra)-extra)*smooth((spinAge-.5)/.5);
     root.rotation.y=2.17*sit+tau*(extra+unwind)+yaw-.77*wind+tau*turns+.32*snap+.81*surf;
     root.scale.set(1/Math.sqrt(stretch),stretch,1/Math.sqrt(stretch));
-    root.scale.y*=1-.24*flare+.115*snap;
-    root.scale.x*=1+.19*flare-.06*snap;
+    root.scale.y*=1-.12*flare+.068*snap;
+    root.scale.x*=1+.095*flare-.04*snap;
     root.scale.z=root.scale.x;
     pivot.scale.set(1-.10*burst,1+jetStretch,1-.13*burst);
     pivot.rotation.x=spin+diveAngle+1.49*burst+.83*diveCurl+.38*double-.29*recoil-.13*wind;
@@ -203,9 +200,9 @@ export function animateRobot(rig){
     pivot.position.y=.65+bounce+.155*diveCurl+.09*burst+float*.045*Math.sin(time*5.4)+.12*curl+.035*wall-.048*catchPose;
     // Rotate the upper body about the waist so the planted boot stays put.
     body.position.set(.007*pass,.435-.65-.18*squat-.22*slide-.085*surf+bob+.012*breath-.035*catchPose,0);
-    body.rotation.set(.26*run-.36*lean+.03*absorb-.024*drive+.48*squat-.37*slide+.09*surf-.28*brake+.22*load+.35*vault-.105*wall-.13*reach,
+    body.rotation.set(.26*run+.20*lean+.03*absorb-.024*drive+.48*squat-.37*slide+.09*surf-.28*brake+.22*load+.35*vault-.105*wall-.13*reach,
       .183*step+.31*lead*bound+.35*look,-.019*pass-.2*bank+.021*breath+.073*wall);
-    head.rotation.set(-.32*squat-1.16*burst-.185*run-.13*sprint+.52*lean-.026*absorb+.018*drive-.18*reach+.16*fall+.24*compression+.065*breath+.3*curl,
+    head.rotation.set(-.32*squat-1.16*burst-.185*run-.13*sprint-.07*lean-.026*absorb+.018*drive-.18*reach+.16*fall+.24*compression+.065*breath+.3*curl,
       -.164*step+.24*wind+.45*look+.33*bank-.62*surf,-body.rotation.z*.49+.011*Math.sin(phase-.6)*run-.12*look);
     const rollStroke=Math.sin(swimPhase);
     pivot.rotation.x+=1.04*crawl+.12*tread;
@@ -234,9 +231,9 @@ export function animateRobot(rig){
     body.rotation.x=mix(body.rotation.x,.06,barrel)-.18*rocket;
     head.rotation.x+=.4*barrel-.22*rocket;
     body.rotation.x*=1-sweepOut;
-    body.rotation.z*=1-sweepOut;
-    head.rotation.y-=.56*sweepOut-.28*snap;
-    head.scale.set(1+.16*flare,.83*(1-.13*flare-.09*wind),.95+.16*flare);
+    body.rotation.z=mix(body.rotation.z,.095,sweepOut)-.19*wind+.13*snap;
+    head.rotation.y+=.36*wind-.44*sweepOut+.33*snap;
+    head.scale.set(1+.06*flare,.83*(1-.05*flare-.09*wind),.95+.06*flare);
     const blink=pulse(time%4.7,1.7,1.87)+pulse(time%4.7,3.92,4.04);
     const reaction=(s.openingAge||0)-6.6;
     const shock=smooth((reaction-1.34)/.21)*(1-smooth((reaction-4.5)/.3));
@@ -283,10 +280,11 @@ export function animateRobot(rig){
       arm.rotation.z=mix(arm.rotation.z,side*.18,burst);
       arm.rotation.x=mix(arm.rotation.x,.15+side*.19,burst);
       elbow.rotation.x*=1-.93*burst;
-      arm.rotation.z=mix(arm.rotation.z,side*1.53,sweepOut);
+      arm.rotation.z=mix(arm.rotation.z,side*1.46+.095,sweepOut);
       if(s.combo===4||s.combo===5)arm.rotation.z=mix(arm.rotation.z,side*(s.combo===4?2.43:1.45),curl);
-      arm.rotation.x*=1-sweepOut;
-      elbow.rotation.x*=1-.9*sweepOut;
+      arm.rotation.x=mix(arm.rotation.x,side*.22,sweepOut)+side*.39*snap;
+      elbow.rotation.x=mix(elbow.rotation.x,-1.16,wind);
+      elbow.rotation.x=mix(elbow.rotation.x,side>0?-.08:-.48,sweepOut)-.48*snap;
       arm.rotation.x=mix(arm.rotation.x,side>0?-1.15:1.32,pose);
       arm.rotation.z=mix(arm.rotation.z,side>0?.18:-.71,pose);
       elbow.rotation.x*=1-pose;
@@ -301,8 +299,8 @@ export function animateRobot(rig){
       elbow.rotation.x*=1-.82*Math.max(barrel,rocket);
       arm.scale.y=.24*pose+mix(1.2,side>0?1.33:1.18,hands);
       // Pull out the gloves and smear them along the tangent of the swing.
-      arm.scale.y+=.87*flare+.055*drive+.12*push+.19*punch+.14*pound;
-      arm.scale.z=.82+1.28*flare;
+      arm.scale.y+=.55*flare+.055*drive+.12*push+.19*punch+.14*pound;
+      arm.scale.z=.82+.48*flare;
       arm.position.x=side*(.308+.047*run+.045*push+.045*punch);
       arm.position.z=-.045*shoulder+(side>0?.031:.001)*hands+.012*brace+(side>0?.059:.012)*catchPose;
       // One stance interval per stride. The shoe moves back at ground speed

@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
-import {flume,rocker,supplyView} from './demo.js?v=0.29.0-dev';
+import {flume,rocker,supplyView} from './demo.js?v=0.260.0-dev';
 
 const navy=0x103866,blue=0x117ddb,mint=0x10d8bf,cream=0xfff3d8,amber=0xffbd22,
   tomato=0xff5625,clay=0xc65931,red=0x9e3222,wood=0x632e22,iron=0x292f46;
@@ -149,7 +149,7 @@ function resort(root,d){
 }
 
 function chute(root,d){
-  const g=group(root),water=flume(root,d),net=group(root),wire=[];
+  const body=group(root),g=group(body),water=flume(body,d),net=group(body),wire=[];
   for(const b of d.posts.slice(1+d.seating.length,-d.cablePosts.length))rod(g,navy,b.x,b.h/2,b.z,b.r,b.h);
   const position=(p,a)=>[p.x+1.93*Math.cos(a)*Math.cos(p.face),p.y+1.14+1.94*Math.sin(a)+.5*p.bank*Math.cos(a),p.z-1.93*Math.cos(a)*Math.sin(p.face)];
   for(let i=0;i<=200;i++){
@@ -179,13 +179,14 @@ function chute(root,d){
   }
   bake(g);
   const coins=d.coins.map(c=>{
-    const token=group(root,c.x,c.y,c.z);
+    const token=group(body,c.x,c.y,c.z);
     rod(token,amber,0,0,0,.34,.12).rotation.x=Math.PI/2;
     ring(token,c.high?mint:0xffed6b,0,0,0,.33,.048);
     box(token,cream,0,0,0,.116,.39,.137);
     bake(token);return token;
   });
-  return t=>{
+  return (t,hideSlides)=>{
+    body.visible=!hideSlides;
     water(t);lines.material.opacity=d.ride?.24:.47;
     coins.forEach((m,i)=>{
       const c=d.coins[i];m.visible=d.ready()&&(!c.taken||c.flash>0);
@@ -480,7 +481,7 @@ export function landView(scene,d,p,blocksCamera,water){
     root.visible=d.active;if(!d.active)return;
     const t=s.time;
     if(!west&&(d.combined||p.z< -74&&p.x> -100))west=canyon(root);
-    approach(s,camera);updateBasin(s);arrival(p);supplies();loop(s,camera);west?.(t);doors(s.elapsed);slide(t);
+    approach(s,camera);updateBasin(s);arrival(p);supplies();loop(s,camera);west?.(t);doors(s.elapsed);slide(t,s.hideSlides);
     barriers.forEach(update=>update(s.elapsed));
     switches.forEach(fn=>fn(s.elapsed,camera.position));
     ignition(d.ready(),!!d.ascent||d.lift.h===d.height,s.elapsed);
@@ -892,7 +893,7 @@ function palmRun(root,d,p,water,blocksCamera){
     bake(fan);return fan;
   });
   bake(fort);
-  const slide=flume(run,w);
+  const flumeBody=group(run),slide=flume(flumeBody,w),posts=group(flumeBody);
   // The ride curls around a water tower. A striped canopy follows the actual
   // bank angle rather than cutting a straight tunnel through the bend.
   rod(run,navy,-158,14,-43,3.25,28);
@@ -900,7 +901,7 @@ function palmRun(root,d,p,water,blocksCamera){
   for(const y of [27,30,33])rod(run,cream,-158,y,-43,5.1,.36);
   rod(run,amber,-158,35,-43,.35,3,5.4);
   label(run,'PALM PLUNGE',-163.1,31,-43,7,1.4).rotation.y=-Math.PI/2;
-  const canopy=group(run);
+  const canopy=group(flumeBody);
   for(let i=148;i<=170;i++){
     const a=w.track[i],b=w.track[i+1];
     const hood=group(canopy,a.x,a.y,a.z);
@@ -929,8 +930,8 @@ function palmRun(root,d,p,water,blocksCamera){
   for(let i=12;i<192;i+=16){
     const q=w.track[i];
     if(q.z> -5&&q.z<40)continue;
-    rod(run,navy,q.x,q.y*.5-.27,q.z,.44,q.y-.34);
-    rod(run,amber,q.x,q.y-1,q.z,.68,.56);
+    rod(posts,navy,q.x,q.y*.5-.27,q.z,.44,q.y-.34);
+    rod(posts,amber,q.x,q.y-1,q.z,.68,.56);
     if(i<65){
       box(run,0xe2ae66,q.x,4,q.z,14,6,12);
       if(i<72)grove(run,q.x,7,q.z-9,i);
@@ -947,7 +948,7 @@ function palmRun(root,d,p,water,blocksCamera){
     }
 
   }
-  bake(run);
+  bake(posts);bake(run);
   return (s,camera)=>{
     tickets(s.elapsed,camera.position);
     shutter.position.y+=((d.power?12:7)-shutter.position.y)*(1-Math.exp(-5*s.elapsed));
@@ -959,6 +960,7 @@ function palmRun(root,d,p,water,blocksCamera){
         m.position.set(q.x-q.dz*offset,6.74+.07*Math.sin(s.time*3+i),q.z+q.dx*offset);
       });
     }
+    flumeBody.visible=!s.hideSlides;
     if(run.visible)slide(s.time);
     if(fort.visible)sprays.forEach((m,i)=>{
       const j=w.jets[i]||w.pulses[i-w.jets.length];

@@ -4,6 +4,8 @@ import {box} from './models.js?v=0.213.0-dev';
 export function bowlLabView(scene,lab,installation=null){
   const group=new T.Group();
   scene.add(group);
+  const slides=installation?group:new T.Group();
+  if(!installation)group.add(slides);
   const red=new T.Color(0xd74631),gold=new T.Color(0xffb44d);
   const blend=(a,b,t)=>a.clone().lerp(b,t);
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -29,7 +31,7 @@ export function bowlLabView(scene,lab,installation=null){
     geometry.computeVertexNormals();
     if(uv)geometry.setAttribute('uv',new T.Float32BufferAttribute(texcoords,2));
     const surface=new T.Mesh(geometry,finish);
-    group.add(surface);
+    slides.add(surface);
     return surface;
   }
   const waterCanvas=document.createElement('canvas');
@@ -71,10 +73,10 @@ export function bowlLabView(scene,lab,installation=null){
     const deepBlue=new T.Color(0x2456b5),purple=new T.Color(0xb44793);
     const base=c.index===1?purple:red;
     const spring=c.ramp;
-    if(!installation)mesh(10,4,(s,t)=>{
+    if(!installation)group.add(mesh(10,4,(s,t)=>{
       const x=spring.x+(t-.5)*spring.w,z=spring.z+(s-.5)*spring.d;
       return {x,z,y:spring.topAt(x,z),color:new T.Color(0x8dafb5)};
-    });
+    }));
     const lane=c.tangentRadius;
     const shell=c.index===1?new T.Color(0xda4998):new T.Color(0xffbc39);
     const {radius,cu,cv,inner,turn,mouth}=c;
@@ -324,7 +326,7 @@ export function bowlLabView(scene,lab,installation=null){
       landing.setAttribute('color',new T.Float32BufferAttribute(apron.flatMap(()=>base.toArray()),3));
       landing.setIndex(T.ShapeUtils.triangulateShape(contour,[]).flat());
       landing.computeVertexNormals();
-      group.add(new T.Mesh(landing,material));
+      slides.add(new T.Mesh(landing,material));
 
     }
 
@@ -415,7 +417,7 @@ export function bowlLabView(scene,lab,installation=null){
     for(const [u,v] of [[-15,lane],[-7,-5],[5,-7],[5,6]]){
       const p=c.point(u,v,0),h=c.floor(u,v)-3.50;
       const obstructsExit=c.route.track.some(q=>q.y<=3.26+h&&Math.hypot(q.x-p.x,q.z-p.z)<c.opening+.65);
-      if(!obstructsExit)box(group,0x385665,p.x,3.05+h*.5,p.z,.57,h,.57);
+      if(!obstructsExit)box(slides,0x385665,p.x,3.05+h*.5,p.z,.57,h,.57);
     }
     const sign=document.createElement('canvas');
     sign.width=512;sign.height=168;
@@ -431,8 +433,9 @@ export function bowlLabView(scene,lab,installation=null){
     placard.rotation.y=c.face+Math.PI+.37;
     group.add(placard);
   }
-  return elapsed=>{
+  return (elapsed,hideSlides=false)=>{
     group.visible=lab.active;
+    if(!installation)slides.visible=!hideSlides;
     if(lab.active)flowTexture.offset.y=(flowTexture.offset.y-Math.min(.05,elapsed)*.5)%1;
   };
 }

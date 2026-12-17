@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.236.0-dev';
+const buildVersion='0.278.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -90,6 +90,23 @@ const enemies=[
 if(lands)enemies.push(...lands.sentries);
 // The greybox meadow patrol idles far from the other maps when they are selected.
 if(greybox?.sentries)enemies.push(...greybox.sentries);
+// COMBAT-TEST 01 (thrower.js): one opt-in test pad and its stationary thrower, east of the Playground course.
+// Inert and invisible unless Jump to > Playground · Thrower test is chosen; it touches no other map or enemy.
+const throwPad={x:30,z:-30,w:12,d:16,h:.24,turf:'#f1c074'};
+const throwerStation=globalThis.createThrower?.(throwPad);
+if(throwerStation){platforms.push(throwPad);enemies.push(throwerStation.enemy)}
+const throwerEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health};
+// COMBAT-TEST 02 (boss.js): the Canopy boss prototype arena, another opt-in pad east of the thrower pad. Inert unless chosen.
+const bossPad={x:70,z:-30,w:22,d:24,h:.24,turf:'#a6d59a'};
+const bossStation=globalThis.createBoss?.(bossPad);
+if(bossStation)platforms.push(bossPad);
+const bossEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health,
+  attacking:()=>attack>=.045,sliding:()=>slide>0,diving:()=>flight==='dive'};
+// COMBAT-TEST 03 (chase.js): a long straight corridor pad for the Filter Works chase prototype, east of the boss pad. Opt-in only.
+const chasePad={x:110,z:-70,w:9,d:130,h:.24,turf:'#c9b99a'};
+const chaseStation=globalThis.createChase?.(chasePad);
+if(chaseStation)platforms.push(chasePad);
+const chaseEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health};
 const maxHealth=3;
 let health=maxHealth, protection=0, collected=0, checkpoint=false;
 const pickups=[];
@@ -238,6 +255,7 @@ function collect(dt){
 // animation clock so changing speed or getting stunned cannot slide the feet.
 function updateEnemies(dt){
   for(const e of enemies){
+    if(e.kind==='thrower'){throwerStation.update(e,dt,throwerEnv);continue}
     if(e.starter){
       if(!dt){retireStarter(e);continue}
       if(demo?.opening?.playing)continue;
@@ -327,6 +345,9 @@ function updateEnemies(dt){
       if(e.entrance.launch(e))e.safeUntil=waterClock+.85;
     }else if(dt)e.travel+=Math.hypot(e.x-oldX,e.z-oldZ);
   }
+  if(throwerStation?.active)throwerStation.stepProjectiles(dt,throwerEnv);
+  if(bossStation?.active)bossStation.update(dt,bossEnv);
+  if(chaseStation?.active)chaseStation.update(dt,chaseEnv);
 }
 let attack=0,slide=0,skim=0,grinding=false,jetDelay=0;
 const spinDuration=.33,tumbleDuration=.82;
@@ -407,6 +428,7 @@ function spinHits(){
       if(e.kind==='flyer')refreshMoves();
     }
   }
+  if(throwerStation?.active)throwerStation.spin(player);
 }
 // COMBAT-03: hopping onto a bounce (spring) enemy is a little forgiving. While Joelbot is already
 // descending from above its head and only just outside the bounce radius (.82 to 1.3), a tiny nudge
@@ -441,7 +463,7 @@ function touchEnemy(oldY){
       e.brace=.84;e.heading=Math.atan2(p.x-e.x,p.z-e.z);
       slide=0;p.vx*=-.45;p.vz*=-.45;sound('rail');return false;
     }
-    const top=e.y+.87;
+    const top=e.y+(e.height||.87);
     if(distance>.82||p.y>top||p.y<e.y-.1)continue;
     if(oldY>=top-.2&&p.vy<0){
       // Spiked heads hurt a stomp. The bulwark's spikes give way only to a corkscrew dive.
@@ -732,6 +754,7 @@ let resetId=0;
 // Client-side only. While it is on, step() never runs, so the player, enemies,
 // water, triggers, saves and progression are frozen; inputs move only this camera. Turning it off,
 // a map change or a reload returns the ordinary follow camera exactly as it was.
+let hideSlides=false; // Session-only photo setting. No save or physics changes.
 let scout=null;const scoutKeys=new Set();
 function setScout(on){
   if(!!on===!!scout)return;
@@ -784,7 +807,7 @@ function reset(area=false){
   if(demo?.land&&area!== (demo.greybox?'greybox':'park'))demo.parkSave.save();
   if(area!=='greybox')greybox?.parkSave.resumeSave();
   selector.value=area==='greybox'&&greybox.parkSave.testing?'skip:'+greybox.parkSave.testing:
-    area==='park'||area==='greybox'?area:'';
+    area==='park'||area==='greybox'||area==='thrower'||area==='chase'||(typeof area==='string'&&area.startsWith('boss-'))?area:'';
   const labIndex=['bowl-lab-a','bowl-lab-b','bowl-lab-c'].indexOf(area);
   if(bowlLab?.active){
     platforms.splice(platforms.length-bowlLab.deck.length);
@@ -805,6 +828,10 @@ function reset(area=false){
   if(area==='ride')Object.assign(player,{x:0,y:3.15,z:-106});
   if(area==='incline')Object.assign(player,{x:6,y:ramp.bottom,z:-135,face:0});
   if(area==='arena')Object.assign(player,{x:0,y:.2,z:-162});
+  throwerStation?.stop();bossStation?.stop();chaseStation?.stop();
+  if(typeof area==='string'&&area.startsWith('boss-')&&bossStation){bossStation.start(area.slice(5));Object.assign(player,{x:bossStation.spawn.x,y:bossPad.h,z:bossStation.spawn.z,face:Math.PI})}
+  if(area==='chase'&&chaseStation){chaseStation.start();Object.assign(player,{x:chasePad.x,y:chasePad.h,z:chaseStation.startZ,face:0})}
+  if(area==='thrower'&&throwerStation){throwerStation.start();Object.assign(player,{x:throwerStation.spawn.x,y:throwPad.h,z:throwerStation.spawn.z,face:Math.PI})}
   if(Math.abs(player.z-cracked.z)>26)restoreFloor();
   for(const e of enemies)e.stun=0;
   updateEnemies(0);
@@ -959,6 +986,14 @@ function resumeGame(){
   document.querySelector('#pause').blur();
 }
 document.querySelector('#pause').onclick=pauseGame;
+{
+  const toggle=document.querySelector('#hide-slides');
+  toggle.onclick=()=>{
+    hideSlides=!hideSlides;
+    toggle.setAttribute('aria-pressed',String(hideSlides));
+    toggle.textContent=hideSlides?'Show slides':'Hide slides';
+  };
+}
 {const b=document.querySelector('#scout');b.hidden=false;b.onclick=()=>{setScout(!scout);resumeGame()}}
 document.querySelector('#resume').onclick=resumeGame;
 creditsButton.onclick=()=>showCredits(true);
@@ -1191,6 +1226,9 @@ document.querySelector('#recover').onclick=()=>{
   reset(checkpoint);resumeGame();
 };
 document.querySelector('#reset').onclick=e=>{
+  if(checkpoint==='chase'&&chaseStation?.active){health=maxHealth;reset('chase');resumeGame();e.currentTarget.blur();return}
+  if(typeof checkpoint==='string'&&checkpoint.startsWith('boss-')&&bossStation?.active){health=maxHealth;reset(checkpoint);resumeGame();e.currentTarget.blur();return}
+  if(checkpoint==='thrower'&&throwerStation?.active){health=maxHealth;reset('thrower');resumeGame();e.currentTarget.blur();return}
   if(bowlLab?.active){reset(checkpoint);resumeGame();e.currentTarget.blur();return}
   if(demo?.greybox&&demo.parkSave.testing){
     startTest(demo.parkSave.testing);resumeGame();e.currentTarget.blur();return;
@@ -1992,11 +2030,11 @@ function render(elapsed){
   view.draw({outfit,equippedHead:equipped.head,fitAmount,raft,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
-    free:scout,approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
+    free:scout,hideSlides,approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,
     flight,moveAge,grip,vault,airborne,plunge,impact,protection,landingForce,landingAge,
-    crouch:crouching(),combo,mega,canDash,canDouble,sprintKick,sprinting,gait,brakeTime,flipTime,dashTime,dashDuration,
+    crouch:crouching(),combo,mega,chargedLaunch,canDash,canDouble,sprintKick,sprinting,gait,brakeTime,flipTime,dashTime,dashDuration,
     tumbleAge:tumble&&dazed?tumbleDuration-dazed:0,
     tumbleSpeed:tumble&&dazed?tumbleSpeed:0,
     tumble:tumble&&dazed?smooth((tumbleDuration-dazed)/.37)*smooth(dazed/.28):0,
@@ -2035,10 +2073,10 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&demo?.land
 const params=new URLSearchParams(location.search);
 // Splash Heights (Greybox) is the default. An explicit choice wins: ?map=park, greybox or
 // playground, or the older ?demo and ?practice. Each map keeps its own save.
-const maps={park:'park',greybox:'greybox',playground:false};
+const maps={park:'park',greybox:'greybox',playground:['basic-art','bounce-art'].includes(params.get('patrolPreview'))?'arena':false};
 reset(params.has('demo')?'demo':params.has('practice')?false:Object.hasOwn(maps,params.get('map')??'')?maps[params.get('map')]:'greybox');
 function startGame(createView){
-  view=createView({get demo(){return demo},bowlLab,ride,canvas,platforms,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[]),...(greybox?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
+  view=createView({get demo(){return demo},throwerStation,bossStation,chaseStation,bowlLab,ride,canvas,platforms,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[]),...(greybox?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
   resize();
   addEventListener('resize',resize);
   const loading=document.querySelector('#loading');

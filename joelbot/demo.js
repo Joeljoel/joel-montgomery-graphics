@@ -308,7 +308,7 @@ export function slideParkView(scene,d,p,blocksCamera){
   });
   bake(g);
   const pumpSwitch=rocker(root,d.power,false),gateSwitch=rocker(root,d.gate,true);
-  const fence=bridge(root,d),water=flume(root,d);
+  const fence=bridge(root,d),slide=group(root),water=flume(slide,d);
   const arrow=group(root);
   rod(arrow,yellow,0,0,0,.01,.58,.43).rotation.x=Math.PI;
   rod(arrow,yellow,0,.42,0,.21,.28);
@@ -347,12 +347,23 @@ export function slideParkView(scene,d,p,blocksCamera){
     const target=d.objective(p)[1];
     arrow.visible=!!target;
     if(target)arrow.position.set(target.x,2.52+(target.y??target.h)+(target===d.gate||target===d.power?.7:0)+.17*Math.sin(t*4),target.z);
+    slide.visible=!s.hideSlides;
     fence(camera,p,s.elapsed);water(t);
   };
 }
 
-export function supplyView(root,g,d,scene,p){
-  const cable=wire(root,d),y0=d.cableFloor||0;
+// rest (optional, service nook only): {x,z,yaw}. Before pickup the plug lies on the floor there and the same cable
+// mesh runs to it from the socket face; the raft and lift cables pass no rest and are unchanged.
+export function supplyView(root,g,d,scene,p,rest){
+  const restRope=rest?(()=>{
+    // Off the socket face, down to the floor, then a long relaxed S lying flat out to the plug.
+    const sx=d.bank.x,sz=d.bank.z+.72,fy=(d.cableFloor||0)+.1,px=rest.x,pz=rest.z;
+    const c=new T.CatmullRomCurve3([[sx,fy+.68,sz],[sx-.03,fy+.38,sz+.26],[sx-.15,fy,sz+.7],[sx-.6,fy,sz+1.0],[sx-1.05,fy,sz+.6],
+      [sx-1.5,fy,sz+.95],[px+.3,fy,pz+.12],[px+.12,fy,pz]].map(p=>new T.Vector3(...p)));
+    return c.getPoints(29)})():null;
+  const resting=()=>!!rest&&!d.connected&&d.carrying!=='plug'&&!d.rope.length;
+  const wd=rest?Object.create(d,{rope:{get:()=>resting()?restRope:d.rope}}):d;
+  const cable=wire(root,wd),y0=d.cableFloor||0;
   const left=scene.getObjectByName('LeftElbow'),right=scene.getObjectByName('RightElbow');
   const other=new T.Vector3(),hand=new T.Vector3();
   const cell=group(root);
@@ -401,6 +412,8 @@ export function supplyView(root,g,d,scene,p){
     plug.position.set(socket.x,y0+.78,socket.z+.86);
     if(d.carrying==='plug')plug.position.copy(hand);
     plug.scale.setScalar(d.carrying==='plug'?.78:1);
+    plug.rotation.set(0,0,0);
+    if(resting()){plug.position.set(rest.x,y0+.3,rest.z);plug.rotation.set(0,rest.yaw||0,Math.PI/2)}
     lamps[0].visible=d.installed&&!place;lamps[1].visible=d.connected;
     cable(plug);
   };

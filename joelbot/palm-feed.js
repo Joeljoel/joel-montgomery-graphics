@@ -278,7 +278,7 @@ export function palmStationView(live,d,player){
     m.position.set(x,y-.08,z);
     m.rotation.y=heading;
   };
-  return (time,shutdownAge)=>{
+  return (time,shutdownAge,hideSlides=false)=>{
     const dt=clock===null?0:Math.min(.1,Math.max(0,time-clock));clock=time;
     const running=d.slide.ready(),ride=running&&d.sliding?.course?d.sliding:null;
     const lane=ride?(ride.course===d.slide?2:palm.leads.indexOf(ride.course)):-1;
@@ -307,6 +307,7 @@ export function palmStationView(live,d,player){
       if(rider?.phase==='pool'&&running){
         const boat=guests[i],at=queue.raftAt(rider,rider.pose());
         returning.set(rider,boat);
+        boat.visible=true;
         boat.position.set(at[0],at[1],at[2]);boat.rotation.y=at[3];
         guests[i]=spares.pop()||palmRaft(live);
       }
@@ -320,6 +321,7 @@ export function palmStationView(live,d,player){
         const pose=a.pose();
         if(pose.z<13.2&&pose.y>27)occupied[i]=true;
         follow(guests[i],pose.x,pose.y-.12,pose.z,pose.h);
+        guests[i].visible=!hideSlides;
       }
     }
     if(ride&&ride!==lastRide){
