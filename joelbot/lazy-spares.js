@@ -5,7 +5,7 @@ function lazySpares(d){
   const C=d.canopy,G=C.geom,P=G.plateau,slots=[.5,3.5,7.5];
   return {
     count:slots.length,
-    active:()=>C.fill>.98,
+    active:()=>C.fill>=1,
     at(i,t){
       const q=C.ringAt(slots[i],t);
       return {x:q.x,y:q.y+.08,z:q.z};

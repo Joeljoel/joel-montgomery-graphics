@@ -41,6 +41,18 @@ export function dryCanopy(live,cn,fall,poolY){
     box(feet,0xe6cfa5,x,h+.34,z,.74,.09,.74);
     box(feet,0x514942,x,h+.43,z,.53,.11,.53);
   }
+  const waterline={value:-100};
+  function shoreline(material){
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.courtSurface=waterline;
+      const vary='varying vec3 submerged; varying float bankHeight;\n';
+      shader.vertexShader=vary+'attribute vec3 wetTint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nsubmerged=wetTint;bankHeight=position.y;');
+      shader.fragmentShader=vary+'uniform float courtSurface;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\nfloat immersed=1.-smoothstep(courtSurface-.055,courtSurface,bankHeight);diffuseColor.rgb=mix(diffuseColor.rgb,submerged*.78,immersed);')
+        .replace('#include <specularmap_fragment>','#include <specularmap_fragment>\nspecularStrength*=1.+immersed*.6;');
+    };
+  }
   let terrain,wet,dry;
   function prepare(geo){
 
@@ -59,6 +71,8 @@ export function dryCanopy(live,cn,fall,poolY){
       tint.copy(sand).lerp(damp,Math.min(1,stain));
       dry.setXYZ(i,tint.r,tint.g,tint.b);
     }
+    geo.setAttribute('wetTint',wet);
+    geo.setAttribute('color',dry);
   }
   // One curved stone lining, UVs follow the same wall stations as the grate.
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
@@ -105,10 +119,9 @@ export function dryCanopy(live,cn,fall,poolY){
   face.setAttribute('uv',new T.Float32BufferAttribute(uv,2));face.setIndex(idx);face.computeVertexNormals();
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
   const lining=part(live,face,new T.MeshBasicMaterial({map,side:T.DoubleSide}));lining.castShadow=false;
-  return {footing,prepare,finish(){bake(feet).castShadow=false},update(){
+  return {footing,prepare,shoreline,finish(){bake(feet).castShadow=false},update(){
     lining.visible=cn.fill<1;
     details.visible=cn.fill===0;
-    const color=details.visible?dry:wet;
-    if(terrain.attributes.color!==color)terrain.setAttribute('color',color);
+    waterline.value=cn.fill>0?cn.river.surface:-100;
   }};
 }

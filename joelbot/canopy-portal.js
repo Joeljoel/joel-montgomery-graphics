@@ -115,12 +115,12 @@ export function canopyPortal(parent,r){
         const stone=new T.MeshPhongMaterial({vertexColors:true,shininess:5,specular:0x14100c});
         const leaves=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:10,specular:0x151909});
         model.traverse(o=>{
-          if(o.isMesh)o.material=o.name.startsWith('Cascade')?leaves:stone;
+          if(o.isMesh&&!o.material.map)o.material=o.name.startsWith('Cascade')?leaves:stone;
         });
         model.position.set(mouth,21.5,center);
         parent.add(model);
         parent.remove(trim);
-      },'0.268.0-dev.2');
+      },'0.282.0-dev');
     }
   }
   // Continue the two rounded mouths through the passage as one lining,

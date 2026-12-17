@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.278.0-dev';
+const buildVersion='0.287.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -98,7 +98,7 @@ if(throwerStation){platforms.push(throwPad);enemies.push(throwerStation.enemy)}
 const throwerEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health};
 // COMBAT-TEST 02 (boss.js): the Canopy boss prototype arena, another opt-in pad east of the thrower pad. Inert unless chosen.
 const bossPad={x:70,z:-30,w:22,d:24,h:.24,turf:'#a6d59a'};
-const bossStation=globalThis.createBoss?.(bossPad);
+const bossStation=globalThis.createBoss?.(bossPad,enemies);
 if(bossStation)platforms.push(bossPad);
 const bossEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health,
   attacking:()=>attack>=.045,sliding:()=>slide>0,diving:()=>flight==='dive'};
@@ -339,7 +339,7 @@ function updateEnemies(dt){
     const angle=Math.max(0,u-straight)/radius;
     e.x=e.home.x+(e.dx||0)+sign*(Math.min(u,straight)-straight/2+radius*Math.sin(angle));
     e.z=e.home.z+(e.lane||0)-sign*radius*Math.cos(angle);
-    e.y=e.home.h+(e.kind==='flyer'?1.04+.32*Math.sin(waterClock*3.6):0);
+    e.y=e.floorAt?e.floorAt(e.x,e.z):e.home.h+(e.kind==='flyer'?1.04+.32*Math.sin(waterClock*3.6):0);
     e.heading=Math.atan2(sign*Math.cos(angle),sign*Math.sin(angle));
     if(e.entering){
       if(e.entrance.launch(e))e.safeUntil=waterClock+.85;
@@ -347,6 +347,7 @@ function updateEnemies(dt){
   }
   if(throwerStation?.active)throwerStation.stepProjectiles(dt,throwerEnv);
   if(bossStation?.active)bossStation.update(dt,bossEnv);
+  if(demo?.greybox&&demo.active)demo.canopy.fight?.(dt,bossEnv);
   if(chaseStation?.active)chaseStation.update(dt,chaseEnv);
 }
 let attack=0,slide=0,skim=0,grinding=false,jetDelay=0;
@@ -789,6 +790,7 @@ function scoutStep(dt){
 }
 function reset(area=false){
   greybox?.spares?.reset();
+  if(demo?.greybox&&area!=="greybox")for(const o of demo.canopy.outlets||[])o.station.stop();
   fitAmount=0;
   setScout(false);
   tumble=overheated=false;rotorTime=0;

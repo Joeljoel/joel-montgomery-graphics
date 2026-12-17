@@ -1,8 +1,9 @@
+import {dressSummit} from './summit-footings.js?v=0.285.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.278.0-dev';
 import {summitModel} from './orange-bowl.js?v=0.238.0-dev';
-import {canopyPortal} from './canopy-portal.js?v=0.268.0-dev';
+import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.216.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.175.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.174.0-dev';
@@ -16,7 +17,7 @@ import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
 import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.213.0-dev';
 import {palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.239.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=0.173.0-dev';
+import {dryCanopy} from './dry-canopy.js?v=0.286.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.193.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
@@ -899,6 +900,17 @@ function plazaStone(geometry,waveRim){
     ctx.fillRect(x,z,1.8,1.12);
     ctx.strokeStyle='rgba(129,74,37,.16)';ctx.lineWidth=.045;ctx.strokeRect(x,z,1.8,1.12);
   }
+  // A little sun-baked colour variation on the outer north promenade.
+  ctx.save();
+  for(let j=-36;j<-11;j++)for(let i=-13;i<=15;i++){
+    const x=i*1.8+(j&1)*.9,z=j*1.12;
+    const f=Math.min(1,(j+36)/4,(-11-j)/6,(i+13)/4,(15-i)/5);
+    if(Math.hypot(x,z-8)<18)continue;
+    ctx.globalAlpha=f*.27;
+    ctx.fillStyle=['#df905b','#f4bc85','#c67746','#ffe1ad','#e29e64'][Math.abs(31*i+7*j+i*j)%5];
+    ctx.fillRect(x,z,1.8,1.12);ctx.strokeStyle='#995431';ctx.lineWidth=.048;ctx.strokeRect(x,z,1.8,1.12);
+  }
+  ctx.restore();
   // Only the paving between the fountain surround and the inner teal inlay.
   // Snap the existing courses to texels so each joint occupies one clean row.
   ctx.save();
@@ -1029,7 +1041,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       if(top>26.1)box(g,col,b.x-O,(top+26.1)/2,-44,b.w,top-26.1,3);
       continue;
     }
-    if(['coolantRail','market','recessWall','terraceWall','hubLift','hubBridge','bridgeRail','canopyFloat','returnGate','canopyIsland','canopyBasinFloor','canopyRim','canopyHedge','canopyRock','canopyRack','canopyGrate','canopyLog','canopyFloor','canopyPlank','canopyStairs','piston','press','intake','pressBase','pipeRun','crank','ram','motor','feedTube','cooler','tank','terminal','serviceGlass','pumpGate','pumpGlass','gondola','float','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing','fence','wireFence','stairGate','staffGate','stairs','guestSteps','rocker',...round].includes(b.kind)||b.topAt)continue;
+    if(['coolantRail','market','recessWall','terraceWall','hubLift','hubBridge','bridgeRail','canopyFloat','returnGate','canopyIsland','canopyBasinFloor','canopyRim','canopyHedge','canopyRock','canopyRack','canopyGrate','canopyLog','culvertHeadwall','canopyFloor','canopyPlank','canopyStairs','piston','press','intake','pressBase','pipeRun','crank','ram','motor','feedTube','cooler','tank','terminal','serviceGlass','pumpGate','pumpGlass','gondola','float','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing','fence','wireFence','stairGate','staffGate','stairs','guestSteps','rocker',...round].includes(b.kind)||b.topAt)continue;
     if(b===d.hillside.grove||b===d.hillside.stairCheek||d.hillside.guestReturns.includes(b)){
       // Retain the lawn on top only. The exposed foundation is stone
       // even below the lower ledges, as seen from the approach.
@@ -1977,7 +1989,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     }
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3));geo.setIndex(idx);geo.computeVertexNormals();
     dryReach.prepare(geo);
-    const land=new T.Mesh(geo,new T.MeshPhongMaterial({vertexColors:true,shininess:6}));land.receiveShadow=true;live.add(land);  // live: bake(g) would overwrite the vertex colours
+    const land=new T.Mesh(geo,new T.MeshPhongMaterial({vertexColors:true,shininess:6}));dryReach.shoreline(land.material);land.receiveShadow=true;live.add(land);  // live: bake(g) would overwrite the vertex colours
     // Shortcut landing: four fan treads at the catwalk mouth (v0.95), and one continuous pale plaza slab on the collision outline. The slab's sides reach down to 19.6 so
     // any lower ground beside it shows a paved edge, never a gap; elsewhere they are buried in the flush landform.
     {
@@ -2702,14 +2714,28 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       fallback.add(...dec.children.slice(firstPart));
       const original=bake(fallback);
       parkAsset('RainTree',tree=>{
-        const paint=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-        tree.traverse(m=>{if(m.isMesh){m.material=paint;m.castShadow=true}});
+        tree.traverse(m=>{
+          if(!m.isMesh)return;
+          m.castShadow=true;
+          if(m.material.name!=='Rain tree | folded sprays')return;
+          // Warm transmission on thin leaves only. Use the actual sun in
+          // view space, retaining dark creases.
+          m.material.customProgramCacheKey=()=>'pier-leaf';
+          m.material.onBeforeCompile=shader=>{
+            shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+              #if NUM_DIR_LIGHTS > 0
+                float through=max(0.0,-dot(normal,directionalLights[0].direction));
+                outgoingLight+=diffuseColor.rgb*vec3(.36,.27,.075)*through;
+              #endif
+              #include <opaque_fragment>`);
+          };
+        });
         tree.position.set(90.5,gAt(90.5,-30.5)-.32,-30.5);
         tree.scale.setScalar(scale);
         live.add(tree);
         fallback.removeFromParent();
         original.geometry.dispose();original.material.dispose();
-      },'0.277.0-dev');
+      },'0.282.0-dev');
     }
     plantBed(90,-29.2,1);
     plantBed(88.5,-36,1.13);
@@ -2892,20 +2918,108 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // Culvert: concrete headwall in the north rim, one big pipe at bed level, log-and-foliage jam that bursts on the
   // clear, then a gush that keeps feeding the river.
   const CV=CN.culvert,cvx=CV.x-O,cvy=CV.y+CV.r;
-  box(g,0xaaa79a,cvx,(LVv.bed+LVv.ground+7)/2,-127.4,16.2,LVv.ground+7-LVv.bed,1.2);
-  part(g,new T.TorusGeometry(CV.r,.45,10,28),0xc3c0b3,cvx,cvy,-126.7);
-  part(g,new T.CircleGeometry(CV.r-.1,28),0x1b2a2c,cvx,cvy,-126.75);
-  for(const s of [-1,1])box(g,0xaaa79a,cvx+s*6.5,(LVv.bed+LVv.ground+1)/2,-124.5,1,LVv.ground+1-LVv.bed,5);
+  // Recess the mortar behind staggered stone courses. Everything stays in
+  // outlet coordinates, with the existing log plane in front of the collar.
+  function headwall(o,h){
+    const wall=group(g,o.x-O,0,o.z),north=o===CV;
+    wall.rotation.y=o.yaw||0;
+    const base=o.y-.62,top=north?26.48:27.86,half=north?8.1:4.32;
+    const stone=[0x786553,0x89745f,0x716052,0x907962,0x806a56];
+    const rows=Math.ceil((top-base)/.93),rise=(top-base)/rows;
+    box(wall,0x453d35,0,(top+base)/2,-1.24,2*half,top-base,1.94);
+    for(let r=0;r<rows;r++){
+      const n=(north?7:4)+(r%2),w=2*half/n,y=base+(r+.5)*rise;
+      for(let k=0;k<n;k++){
+        const x=(k+.5)*w-half;
+        if(Math.hypot(Math.abs(x)+w/2,Math.abs(y-h)+rise/2)<3)continue;
+        box(wall,stone[(r*3+k*2)%5],x,y,-.23-.025*((r+k)%3),w-.032,rise-.033,.33);
+      }
+    }
+    if(north){
+      // Return the upper two courses to the original high bank behind the pipe.
+      for(let r=0;r<2;r++)for(let i=0;i<8;i++)
+        box(wall,stone[(3*i+r)%5],(i-3.5)*2.02,top+.78+.87*r,-1.43,2,.85,1.36);
+      box(wall,0xa48b70,0,28.51,-1.43,16.4,.25,1.62);
+    }
+    box(wall,0xa48b70,0,top+.17,-1,2*half+.3,.35,2.44,.055);
+    for(const side of [-1,1]){
+      const x=side*(north?6.58:3.97),count=north?5:8;
+      for(let i=0;i<count;i++){
+        const reach=north?4.65-i*.67:1.04-i*.075;
+        box(wall,stone[(i+2)%5],x,base+(i+.5)*rise,(reach-1.85)/2,
+          (north?1.48:1.04)-i*.05,rise-.025,reach+1.85);
+      }
+    }
+    part(wall,new T.CircleGeometry(3.25,40),0x142125,0,h,.01);
+    // Individual radial voussoirs leave a thin recessed joint at each edge.
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI/12+.006,b=a+Math.PI/12-.012;
+      const shape=new T.Shape(),R=i===6?3.88:3.66;
+      shape.absarc(0,0,R,a,b,false);
+      shape.absarc(0,0,3.04,b,a,true);shape.closePath();
+      part(wall,new T.ExtrudeGeometry(shape,{depth:.52,curveSegments:3,bevelSegments:1,bevelSize:.016,bevelThickness:.028}),
+        [0xbba384,0xc6ab87,0xad9478][i%3],0,h,-.15);
+    }
+    bake(wall);
+  }
   const rvJam=group(live,cvx,cvy,-125.9),rvPuffs=[];
   const rvLogs=[[-1.8,-1.6,1.3],[1.7,-1.8,-.9],[0,-.7,.3],[-1.9,.5,-.4],[2,.9,.8],[-.6,1.6,-1.1],[.9,2.2,.5],[-1.5,2.4,1.4],[1.6,-2.5,.2],[0,0,1.57]].map(([x,y,r])=>{
     const lg=part(rvJam,new T.CylinderGeometry(.5,.5,6.2,10),0x7b5434,x,y,0);lg.rotation.z=r;lg.userData={x,y,r};return lg});
   const rvLeaves=[[-1.2,.4],[1.1,1.4],[-.3,2],[1.8,-.6],[-1.9,1.7],[.4,-1.4]].map(([x,y])=>{const b=ball(rvJam,0x4f9d49,x,y,.4,1.3,1.1,1);b.userData={x,y};return b});
   for(let i=0;i<9;i++){const pf=ball(live,0xffffff,cvx,cvy,-124,1,1,1);pf.material=pf.material.clone();pf.material.transparent=true;pf.visible=false;rvPuffs.push(pf)}
-  const gushTex=new T.CanvasTexture(flowCanvas);gushTex.wrapS=gushTex.wrapT=T.RepeatWrapping;gushTex.repeat.set(1,3);
-  const gush=group(live,cvx,0,-126.2);
-  {const m=new T.Mesh(new T.CylinderGeometry(CV.r*.85,CV.r*1.2,6,20,1,true),new T.MeshBasicMaterial({map:gushTex,color:0xbdf3ff,transparent:true,opacity:.8,depthWrite:false,side:T.DoubleSide}));m.rotation.x=Math.PI/2;m.position.set(0,cvy-.5,2.6);m.scale.set(1,1,.6);gush.add(m)}
-  const foam=ball(live,0xffffff,cvx,LVv.bed+.4,-122,3.4,.5,2.6);foam.material=foam.material.clone();foam.material.transparent=true;foam.material.opacity=.7;
-  label(g,'PLACEHOLDER ENCOUNTER · CHOKED CULVERT',cvx,LVv.ground+8.4,-127.2,10,.9,'#7a2418');
+  const jetCanvas=document.createElement('canvas');jetCanvas.width=128;jetCanvas.height=128;
+  const jetPaint=jetCanvas.getContext('2d');
+  jetPaint.fillStyle='#309eb2';jetPaint.fillRect(0,0,128,128);
+  for(let i=0;i<95;i++){
+    jetPaint.fillStyle=i%4?'rgba(220,255,255,.35)':'rgba(255,255,255,.82)';
+    for(const offset of [-128,0])jetPaint.fillRect(i*47%128,i*71%128+offset,1+i%3,6+i%24);
+  }
+  const gushTex=new T.CanvasTexture(jetCanvas);gushTex.wrapS=gushTex.wrapT=T.RepeatWrapping;gushTex.repeat.set(1,3);
+  // The three chutes follow the same local +Z as each patrol ramp.
+  const sources=(CN.outlets||[CV]).map(o=>{
+    const frame=group(live,o.x-O,0,o.z);frame.rotation.y=o.yaw||0;
+    const h=o===CV?cvy:24.05,length=o.name==="Stone"?8.4:5.9;
+    headwall(o,h);
+    let logs=rvJam;
+    if(o!==CV){
+      logs=rvJam.clone();frame.add(logs);logs.position.set(0,h,.65);
+    }
+    // Shaded water in the bore meets the sheet across its complete upstream edge.
+    const lip=new T.Shape();
+    lip.moveTo(-1.77,-.3);lip.lineTo(1.77,-.3);
+    lip.quadraticCurveTo(2.55,-2.7,0,-3.04);lip.quadraticCurveTo(-2.55,-2.7,-1.77,-.3);
+    const feed=part(frame,new T.ShapeGeometry(lip,12),0x236272,0,h,.022);
+    feed.castShadow=false;
+    const stream=group(frame,0,h-.3,.025),verts=[],uv=[],idx=[];
+    for(let k=0;k<=16;k++){
+      const u=k/16;
+      for(let j=0;j<=8;j++){
+        const f=j/4-1,a=verts.length/3;
+        verts.push(f*(1.77-.16*u+.07*Math.sin(f*7+u*8)),-1.055*u*u-.065*f*f,length*u);
+        uv.push(j/8,u);if(j&&k)idx.push(a-10,a-9,a,a-10,a,a-1);
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);
+    stream.add(new T.Mesh(geo,new T.MeshBasicMaterial({map:gushTex,color:0xffffff,transparent:true,opacity:.63,side:T.DoubleSide,depthWrite:false,forceSinglePass:true})));
+    // Clustered whitewater straddles the impact line, fading into the channel.
+    const foam=group(frame,0,0,length*.966);
+    for(let k=0;k<18;k++){
+      const row=k<8,phase=k*2.39;
+      ball(foam,row?0xe0ffff:0xb5e9e5,(k%8-3.5)*.46,.02+.055*Math.cos(phase),
+        (row?0:.56)+.27*Math.sin(phase),.44+.09*Math.sin(phase),row?.21:.095,.46+.12*Math.cos(phase));
+    }
+    const froth=bake(foam);froth.material.transparent=true;froth.material.opacity=.62;froth.material.depthWrite=false;
+    froth.castShadow=false;froth.renderOrder=2;
+    return t=>{
+      if(o!==CV){logs.visible=o.jam<1;logs.position.set(0,h-4*o.jam*o.jam,.65+3*o.jam);logs.rotation.z=o.jam*1.5;logs.scale.setScalar(1-o.jam*.8)}
+      feed.visible=stream.visible=foam.visible=o.jam>=.5;
+      if(!stream.visible)return;
+      const base=Math.max(o.y,CN.river.surface);
+      stream.scale.y=h-.3-base;foam.position.y=base+.05;
+      foam.scale.set(1+.04*Math.sin(t*6),1+.25*Math.sin(t*7),1+.13*Math.sin(t*5));
+    };
+  });
   // Log jam in the dry bed (beat 2); washed out by the flood.
   const debrisLogs=CN.debris.map(b=>{const m=part(live,new T.CylinderGeometry(.55,.6,Math.max(b.w,b.d)+.4,10),0x7b5434,b.x-O,b.h-.55,b.z);m.rotation.z=b.w>b.d?Math.PI/2:0;m.rotation.x=b.w>b.d?0:Math.PI/2;return m});
   // A few rubber rings drift round the full river with the current.
@@ -3965,6 +4079,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     if(inserts.length){const im=new T.InstancedMesh(new T.CapsuleGeometry(.11,1,3,8),new T.MeshBasicMaterial({color:0xffffff}),inserts.length);const M=new T.Matrix4(),Q=new T.Quaternion(),c=new T.Color();
       inserts.forEach((k,i)=>{Q.setFromUnitVectors(new T.Vector3(0,1,0),k.t);M.compose(k.p,Q,new T.Vector3(1,k.len,1));im.setMatrixAt(i,M);im.setColorAt(i,c.set(k.c))});im.castShadow=false;g2.add(im)}
     const animateBowl=summitModel(g2,d.orange,flumeFilmProfile);
+    const kitPosts=[];
     // Anchor only on dry ground clear of the folded return tube.
     for(const a of [.2,1.2,2.45,3.2,4.4,5.3]){
       const p=B.course.polar(a,B.course.tangentRadius,0);
@@ -3977,8 +4092,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       }))continue;
       // Saddle follows the pitched underside, keeping the vertical
       // post clear of the riding surface even at its downhill edge.
-      rod(g2,0x2b3f66,q.x,(q.y+foot)/2,q.z,.26,q.y-foot);
-      rod(g2,0x2b3f66,q.x,q.y,q.z,.39,.268,.30).rotation.x=B.pitch;
+      const shaft=rod(g2,0x2b3f66,q.x,(q.y+foot)/2,q.z,.26,q.y-foot);
+      const pad=rod(g2,0x2b3f66,q.x,q.y,q.z,.39,.268,.30);pad.rotation.x=B.pitch;
+      kitPosts.push({...q,foot,dish:true,face:Math.atan2(B.z-q.z,q.x-B.x),retire(){shaft.visible=pad.visible=false}});
     }
     // Supports from the hub (sketch1): slim columns on firm ground under the open, raised spans; none through another
     // trough, the teal slide or the bowl.
@@ -4007,10 +4123,17 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         if(others.some(o=>o.y<y0-1&&o.y>gy&&Math.hypot(o.x-q.x,o.z-q.z)<2.6))continue;
         // v0.247: no column stands on the public Palm River path (paving x -112..-50, z -10.5..5.3).
         if(q.x-O>-112&&q.x-O<-50&&q.z>-10.5&&q.z<5.3)continue;
-        spots.push([q.x,gy,q.z,y0-gy])}}
+        spots.push([q.x,gy,q.z,y0-gy,q.face])}}
       if(hangers.children.length)bake(hangers).castShadow=false;
       const geo=new T.CylinderGeometry(.22,.3,1,10),im=new T.InstancedMesh(geo,new T.MeshPhongMaterial({color:0x2b3f66,shininess:40}),spots.length),M=new T.Matrix4();
       spots.forEach(([x,y,z,h],i)=>{M.makeScale(1,h,1).setPosition(x,y+h/2,z);im.setMatrixAt(i,M)});im.castShadow=false;g2.add(im);
+      spots.forEach(([x,foot,z,h,face],i)=>{
+        if(x-O< -18||x-O>25||z< -40||z> -5||foot!==8)return;
+        kitPosts.push({x,z,y:foot+h,foot,face,retire(){
+          im.setMatrixAt(i,new T.Matrix4().makeScale(0,0,0).setPosition(x,foot,z));im.instanceMatrix.needsUpdate=true;
+        }});
+      });
+      dressSummit(live,g2,kitPosts,d);
     }
     return (t,flow)=>{
       animateBowl(t,flow);
@@ -4023,7 +4146,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const sideFlumes=d.palm.leads.map(course=>flume(chuteRoot,course));
   // Clear spans at the high crossovers. No support through a lower ride.
   for(const [course,posts] of [[d.slide,[30,55,103,156]], // v0.247: none stands on the public path; the last two sit behind the fence
-
+    
     [d.palm.leads[0],[28,48,68,104,120]],[d.palm.leads[1],[36,56,76,96,116,136,152]]]){
     for(const i of posts){
       const p=course.track[i];
@@ -4434,7 +4557,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     riverWater.position.y=CN.river.surface;riverWater.visible=CN.fill>0;dryReach.update();riverMat.opacity=.3+.36*CN.fill;riverGlint.opacity=.15+.35*CN.fill;
     {const t=s?.time||0,full=CN.fill>=1,G=CN.geom,Lp=G.loop;
      flowTex.offset.set(-t*.012,t*.02);spillTex.offset.y=-t*.9;gushTex.offset.y=-t*1.6;
-     spillWater.visible=full;gush.visible=CN.open&&CV.jam>=.5;foam.visible=gush.visible;foam.scale.set(3.4+.4*Math.sin(t*6),.5,2.6+.3*Math.sin(t*5));foam.position.y=CN.river.surface+.05;
+     spillWater.visible=full;for(const updateSource of sources)updateSource(t);
      debrisLogs.forEach((m,i)=>m.visible=!CN.debris[i].broken);
      spareHulls?.forEach((m,i)=>{
        const b=d.spares.boats[i];
@@ -4444,13 +4567,13 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
        m.position.set(q.x,q.y,q.z);
        m.rotation.y=q.face;
      });
-     rvRings.forEach((r,i)=>{r.visible=CN.fill>.98;if(!r.visible)return;const q=CN.ringAt(i,t);r.position.set(q.x,q.y+.08,q.z)})}
+     rvRings.forEach((r,i)=>{r.visible=CN.fill>=1;if(!r.visible)return;const q=CN.ringAt(i,t);r.position.set(q.x,q.y+.08,q.z)})}
     {const j=CV.jam,t=s?.time||0;rvJam.visible=j<1;
      rvLogs.forEach((lg,i)=>{const u=lg.userData,sg=i%2?1:-1;lg.position.set(u.x+sg*j*9,u.y+j*7-j*j*12+4*j*(i%3),j*(4+i%3*2));lg.rotation.z=u.r+j*sg*5;lg.rotation.x=j*3});
      rvLeaves.forEach((b,i)=>{const u=b.userData;b.position.set(u.x*(1+j*5),u.y+j*6,j*6);b.scale.setScalar(1-j*.9)});
      rvPuffs.forEach((pf,i)=>{const on=j>0&&j<1;pf.visible=on;if(on){const a=i/9*Math.PI*2;pf.position.set(cvx+Math.cos(a)*j*6,cvy+Math.sin(a)*j*4+1,-124+j*6);pf.scale.setScalar(.8+j*2.4);pf.material.opacity=.8*(1-j)}})}
-    exitDoor.visible=exitLock.visible=!CN.open;
-    lockSign.visible=!CN.open;openSign.visible=!!CN.open;
+    exitDoor.visible=exitLock.visible=CN.fill<1;
+    lockSign.visible=CN.fill<1;openSign.visible=CN.fill>=1;
     serviceView(1);
     nookUpdate(s.time,d.service.connected,d.staff.open);
     staffGate.position.y=SF.gate.base;

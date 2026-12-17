@@ -46,28 +46,51 @@ export function finish(material,kind){
       .replace('#include <opaque_fragment>',code+'\n#include <opaque_fragment>');
   };
 }
-// Three r160 has no built-in edge fade. Feather the last 12% of the
-// tracking sun map on receivers, without changing point/spot light code.
-// Match its exact directional lookup once and leave other revisions alone.
-function featherSun(){
+// r160 unrolls directional lights in shadow-first order. The second
+// shadow camera supplies depth only. Sample either range alone outside
+// the overlap, blending visibility (never multiplying two shadows).
+function featherSun(half){
   const chunks=T.ShaderChunk;
   const lookup='getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )';
-  const direct='? '+lookup;
-  if(!chunks.lights_fragment_begin.includes(direct))return;
-  chunks.lights_fragment_begin=chunks.lights_fragment_begin.replace(direct,
-    `? mix( ${lookup}, 1.0,
-      smoothstep(0.44, 0.5, max(abs(vDirectionalShadowCoord[ i ].x - 0.5), abs(vDirectionalShadowCoord[ i ].y - 0.5))) )`);
+  const line='directLight.color *= ( directLight.visible && receiveShadow ) ? '+lookup+' : 1.0;';
+  if(chunks.lights_fragment_begin.includes('parkNearEdge'))return true;
+  if(!chunks.lights_fragment_begin.includes(line))return false;
+  chunks.lights_fragment_begin=chunks.lights_fragment_begin.replace(line,`
+    #if UNROLLED_LOOP_INDEX == 0
+      if (directLight.visible && receiveShadow) {
+        vec2 parkNearEdge=abs(vDirectionalShadowCoord[0].xy-0.5);
+        float weight=smoothstep(0.44,0.50,max(parkNearEdge.x,parkNearEdge.y));
+        float closeSun=1.0, wideSun=1.0;
+        if(weight<1.0) closeSun=${lookup};
+        #if NUM_DIR_LIGHT_SHADOWS == 2
+          if(weight>0.0){
+            // Fade relative to the moving near map, independent of cache snaps.
+            vec2 edgeFar=parkNearEdge*${(2*half/108).toFixed(8)};
+            float fade=smoothstep(0.34,0.45,max(edgeFar.x,edgeFar.y));
+            if(fade<1.0){
+              DirectionalLightShadow farSun=directionalLightShadows[1];
+              wideSun=mix(getShadow(directionalShadowMap[1],farSun.shadowMapSize,
+                farSun.shadowBias,farSun.shadowRadius,vDirectionalShadowCoord[1]),1.0,fade);
+            }
+          }
+        #endif
+        directLight.color*=mix(closeSun,wideSun,weight);
+      }
+    #endif`);
+  return true;
 }
+// World-space unit vector from the receiver towards the sun.
+export const sunDirection=new T.Vector3(-10,17,6).normalize();
 export function lightPark(scene){
-  featherSun();
   const sun=new T.DirectionalLight(0xffd09a,3.22);
   const fill=new T.HemisphereLight(0xb1d8ff,0x8faded,1.27);
   const bounce=new T.DirectionalLight(0xffebcc,.5);
   bounce.position.set(4,1,-5);
   scene.add(fill,sun,sun.target,bounce);
   sun.castShadow=true;
-  // One PCF map on both profiles. Keep a smaller caster footprint on touch.
-  const half=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)').matches?16.5:18;
+  const compact=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)').matches;
+  const half=compact?16.5:18;
+  const supported=featherSun(half);
   // A 27-unit-high flume sits ~33 units up the sun ray from its
   // shadow. Include the whole overhead park even at the edge of the
   // map. Only extend towards the sun, keeping 34 units below the target.
@@ -79,17 +102,61 @@ export function lightPark(scene){
   sun.shadow.normalBias=.012;
   sun.shadow.bias=-.00019*63.5/(far-near);
   // Anchor the shadow map to whole texels as the camera tracks the player.
-  const direction=new T.Vector3(-10,17,6).setLength(upstream);
+  const direction=sunDirection;
   const right=new T.Vector3().crossVectors(sun.up,direction).normalize();
   const up=new T.Vector3().crossVectors(direction,right).normalize();
   const unit=2*half/sun.shadow.mapSize.x;
-  return player=>{
+  const mode=new URLSearchParams(globalThis.location?.search).get('shadows');
+  let wide;
+  const span=108,size=1280;
+  if(supported && mode!=='near' && (!compact||mode==='dual')){
+    wide=new T.DirectionalLight(0xffffff,0);
+    wide.name='Scenery depth';
+    wide.castShadow=true;
+    const sh=wide.shadow;
+    Object.assign(sh.camera,{left:-span/2,right:span/2,top:span/2,bottom:-span/2,near,far:162});
+    sh.camera.updateProjectionMatrix();
+    sh.mapSize.set(size,size);
+    sh.autoUpdate=false;
+    sh.normalBias=.045;
+    sh.bias=-.026/(162-near);
+    // Filter only this frustum, after projection into the sun's view.
+    const frustum=sh.getFrustum(),inside=frustum.intersectsObject.bind(frustum);
+    frustum.intersectsObject=m=>{
+      if(m.isSkinnedMesh||!inside(m))return false;
+      const bounds=m.boundingSphere||m.geometry.boundingSphere;
+      return bounds && bounds.radius*m.matrixWorld.getMaxScaleOnAxis()>=2.5;
+    };
+    scene.add(wide,wide.target);
+  }
+  // Keep the outer map fixed between updates. The overlap is entirely
+  // inside its full-strength region even at the maximum tracking offset.
+  let lastReset,lastHidden,settle=0;
+  return (player,state={})=>{
     const center=sun.target.position.copy(player);
     for(const axis of [right,up]){
       const d=center.dot(axis);
       center.addScaledVector(axis,Math.round(d/unit)*unit-d);
     }
-    sun.position.copy(center).add(direction);
+    sun.position.copy(center).addScaledVector(direction,upstream);
+    if(wide){
+      const reset=state.resetId!==lastReset;
+      lastReset=state.resetId;
+      const visibility=state.hideSlides!==lastHidden;
+      lastHidden=state.hideSlides;
+      if(reset)settle=1.5;
+      const loading=settle>0;
+      settle=Math.max(0,settle-(state.elapsed||0));
+      if(wide.shadow.map&&!reset&&!visibility&&!(loading&&!settle)&&
+        wide.target.position.distanceToSquared(player)<25)return;
+      wide.shadow.needsUpdate=true;
+      const target=wide.target.position.copy(player),step=span/size;
+      for(const axis of [right,up]){
+        const d=target.dot(axis);
+        target.addScaledVector(axis,Math.round(d/step)*step-d);
+      }
+      wide.position.copy(target).addScaledVector(direction,100);
+    }
   };
 }
 

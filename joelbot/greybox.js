@@ -983,7 +983,7 @@ function createGreybox(){
   // Preserve the final Canopy crossing. The intermediate lip still
   // stands above the best unassisted jump chain from the pontoons.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),canyonGate:d.canyon.open,repairs:works.snapshot(),pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open}})}
+  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),canyonGate:d.canyon.open,repairs:works.snapshot(),pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -1073,7 +1073,8 @@ function createGreybox(){
           // v0.58 Canopy Court: only reachable once Filter Works is restored. A Pump 2 save (the old
           // plaza test valve, or the real one) has Canopy done: sluice open, basin full.
           if(stop==='canopy'&&!works.online)stop='hub';
-          if(d.pumps>=2||s.canopy?.open===true){canopy.open=true;canopy.fill=1;canopy.culvert.jam=1}
+          const saved=s.canopy?.mask;
+          restoreOutlets(d.pumps>=2||s.canopy?.open===true?7:Number.isInteger(saved)&&saved>=0&&saved<=7?saved:0);
         }
       }
       settle(d.target());canopySettle();
@@ -1632,6 +1633,12 @@ function createGreybox(){
         if(d.pumps>=2)return ['Pump 2 on · West shortcut to the pontoons',C.exit.door];
         if(C.fill>=1)return [Math.hypot(p.x-valves[1].x,p.z-valves[1].z)<2.4?'Spin · Pump 2':'River full · Cross the west arch to the island pavilion and spin Pump 2',valves[1]];
         if(C.open)return ['Culvert cleared · The river is filling…',C.culvert];
+        if(C.outlets){
+          const left=C.outlets.filter(o=>!(o.bit&C.mask));
+          const dist=o=>Math.hypot(p.x-o.x,p.z-o.z);
+          const next=left.sort((a,b)=>dist(a)-dist(b))[0];
+          return ['Culverts '+(3-left.length)+'/3 · '+next.name+' · Spin the landed bombs back',next.station.boss];
+        }
         // v0.87: both walking routes (A outer bank, B island) meet at the north junction; the guards hold the culvert.
         const left=C.guards.filter(e=>!e.cleared);
         if(!left.length)return ['Culvert clearing…',C.culvert];
@@ -1653,7 +1660,7 @@ function createGreybox(){
     if(d.aboard(p,W.launch))return ['Summit stairs · Climb to the slide',d.orange.summit.f1];
     if(d.aboard(p,W.ridge)||d.aboard(p,W.stair))return ['Ridge · Take the stairs to the launch',W.launch];
     if(W.decks.some(b=>!b.broken&&d.aboard(p,b)))return ['Sun Wheel · Jump left to the striped ridge',W.land];
-    if(d.aboard(p,bank))return canopy.open?['Far bank · Board the Sun Wheel at the arrow',W.board]:
+    if(d.aboard(p,bank))return canopy.fill>=1?['Far bank · Board the Sun Wheel at the arrow',W.board]:
       ['Far bank · Wheel needs Canopy water · Return via the yellow steps',steps[0]];
     const j=spur.findIndex(b=>d.aboard(p,b));
     if(j>=0&&d.pumps===2)return ['Shortcut · Follow the pontoons north',spur[j+1]||bank];
@@ -2170,8 +2177,7 @@ function createGreybox(){
     },4);
     canopy.rails.push(end);
   }
-  // ---- Culvert and the shared placeholder encounter. All three guards hold the culvert approach (the one place A
-  // and B both lead), so either route reaches the same clear; nothing waits on a route the player skipped.
+  // North source and the two downstream encounters.
   canopy.culvert={x:origin+118,z:-126.6,y:LV.bed,r:3.2,jam:0};
   // v0.97 Sun Wheel intake (local coords). A small pipe (r 1.0, about a third of the culvert's 3.2) takes lazy-river water
   // at the west bank of the north-west reach (z -105), runs buried under the knoll, crosses the closed slot behind the
@@ -2229,11 +2235,53 @@ function createGreybox(){
   const home=(x,z,w,dd)=>({x:origin+x,z,w,d:dd,h:LV.bed});
   canopy.beats=[{x:origin+LOOP[15][0],z:LOOP[15][1],name:'west reach'},{x:origin+canopy.junction[0],z:canopy.junction[1],name:'north junction'},
     {x:origin+canopy.culvertApproach[0],z:canopy.culvertApproach[1],name:'culvert approach'},{x:origin+118,z:-119,name:'culvert'}];
+  // World positions at the three bank faces. Forward points into the open river.
+  if(globalThis.createBoss){
+    canopy.outlets=[
+      Object.assign(canopy.culvert,{name:'Timber',yaw:0,setback:5.6,reach:8.6}),
+      {name:'Tidal',x:origin+219,z:-80,y:LV.lagoonBed,yaw:-.96,setback:4.8,reach:11},
+      {name:'Stone',x:origin+164,z:-19,y:LV.bed,yaw:2.45,setback:8.3,reach:7.5}
+    ];
+    for(const [i,o] of canopy.outlets.entries()){
+      o.bit=1<<i;o.jam=0;
+      const sn=Math.sin(o.yaw),cs=Math.cos(o.yaw),x=o.x+sn*o.setback,z=o.z+cs*o.setback;
+      const point=(u,v)=>({x:x+u*cs+v*sn,z:z-u*sn+v*cs});
+      const side=p=>(p.x-x)*cs-(p.z-z)*sn,forward=p=>(p.x-x)*sn+(p.z-z)*cs;
+      const bed=(a,b)=>groundAt(a-origin,b);
+      if(i){
+        // Match only the headwall behind the mouth. Leave both playable banks intact.
+        shaped(o.x-origin,o.z,10,10,28,'culvertHeadwall',(a,b)=>{
+          const u=a+origin-o.x,v=b-o.z,f=u*sn+v*cs;
+          return Math.abs(u*cs-v*sn)<4.35&&f> -2.65&&f<.65;
+        },9);
+      }
+      const site={point,yaw:o.yaw,bed,floor:(a,b)=>canopy.fill?Math.max(bed(a,b),canopy.river.surface):bed(a,b),
+        near:p=>forward(p)>1&&forward(p)<o.reach+3&&Math.abs(side(p))<6&&p.y<LV.ground+.35,
+        aim:(p,dir)=>point(Math.max(-2.6,Math.min(2.6,side(p)+dir*2.8)),Math.max(5.5,Math.min(o.reach,forward(p))))};
+      o.station=createBoss({x,z,h:bed(x,z),d:9.2,w:12},[],site);
+      d.sentries.push(o.station.unit);
+    }
+    canopy.fight=(dt,env)=>{
+      if(!works.online||!dt)return;
+      for(const o of canopy.outlets){
+        const st=o.station,b=st.boss;
+        if(!st.active)continue;
+        if(b.state==='idle'&&Math.hypot(env.player.x-b.x,env.player.z-b.z)>22&&!st.unit.entering)continue;
+        st.update(dt,env);
+        if(b.stage==='wreck'&&!(canopy.mask&o.bit)){
+          st.stop();o.jam=.001;canopy.mask|=o.bit;canopy.open=canopy.mask===7;
+          d.notice=3;d.message=o.name+' outlet flowing · '+clears()+'/3';parkSave.save();
+        }
+      }
+    };
+  }else{
+  // Legacy stripped builds without the combat script.
   canopy.guards=[{home:home(115.5,-117,3,4),range:1.6,phase:0,dx:0,lane:0},{home:home(120.5,-115.5,3,3),range:1.4,phase:1,kind:'spring',dx:0,lane:0},
     {home:home(118,-121.5,7,6),range:1.8,phase:.5,hunts:true,dx:0,lane:0}];
   canopy.encounter=patrolEntrance({x:origin+118,y:LV.bed,z:-126},canopy.guards,()=>parkSave.save());
   canopy.encounter.shared='All three culvert guards (shared by routes A and B) must be down for the clear';
   d.sentries.push(...canopy.guards);
+  }
   // Log jam in the source bed below the culvert (visible with the pipe's jam); the flood washes it out.
   canopy.debris=[bed(118,-104.5,5.4,1.3,LV.bed+1.05,'canopyLog',1.5),bed(116.5,-102.6,3,1.2,LV.bed+.7,'canopyLog',1.2)];
   // A few separated low puddles on the exposed bed before the clear (view only: no water object, no current).
@@ -2243,7 +2291,7 @@ function createGreybox(){
   // Current: the loop and source for swimmers and waders; a gentle .35 into the inlet, .6 down the outlet back to the
   // loop (nothing gets stranded); the lagoon and apron are calm.
   canopy.flow=(X,Z,y)=>{
-    if(canopy.fill<=0)return null;const x=X-origin;if(!wet(x,Z)||y>canopy.river.surface+.05)return null;
+    if(canopy.fill<=0)return null;const x=X-origin;if(!wet(x,Z)||y>canopy.river.surface+.05||canopy.fill<1&&groundAt(x,Z)>=canopy.river.surface)return null;
     const k=cellOf(x,Z),ch=GR.c[k];if(ch===4||ch===5)return null;
     const v=(ch===6?.35:ch===7?.6:y<canopy.river.surface-.5?.9:.7)*canopy.fill;return {x:GR.tx[k]*v,z:GR.tz[k]*v};
   };
@@ -2301,7 +2349,22 @@ function createGreybox(){
   {const [px,pz]=padC('pavilion');Object.assign(valves[1],{x:origin+px,y:groundAt(px,pz),z:pz});canopy.pavilion={x:origin+px,z:pz,w:10,d:8,h:valves[1].y}}
   // First-match order: spans, grate, debris and screens are tested before the landform beneath them.
   for(const b of [...canopy.outcrop,...ridge.shell,...canopy.hedges,canopy.grate,...canopy.debris,...allPieces,pier].reverse()){platforms.splice(platforms.indexOf(b),1);platforms.unshift(b)}
-  function canopyReset(){canopy.waveEpoch=(canopy.waveEpoch||0)+1;canopy.open=false;canopy.fill=0;canopy.culvert.jam=0;canopy.encounter.restore();hydroReset();canopySettle()}
+  const stages=[0,.10,.27,1]; // first two below swim depth even on the lowest bed
+  function clears(){return (canopy.mask&1)+((canopy.mask>>1)&1)+((canopy.mask>>2)&1)}
+  function resetFights(active){
+    for(const o of canopy.outlets||[]){
+      if(active&&!(canopy.mask&o.bit))o.station.start(o.name.toLowerCase());
+      else o.station.stop();
+    }
+  }
+  function restoreOutlets(mask){
+    canopy.mask=mask;canopy.open=mask===7;canopy.fill=stages[clears()];
+    if(canopy.outlets){
+      for(const o of canopy.outlets)o.jam=mask&o.bit?1:0;
+      resetFights(d.active);
+    }else{canopy.culvert.jam=+canopy.open;canopy.encounter.restore(null,canopy.open)}
+  }
+  function canopyReset(){canopy.waveEpoch=(canopy.waveEpoch||0)+1;restoreOutlets(0);hydroReset();canopySettle()}
   function hydroReset(){const H=canopy.hydro;H.q=0;for(const b of H.wheel.decks)b.broken=true;Object.assign(H.turbine,{spin:0,speed:0});Object.assign(H.wheel,{turn:0,angle:0,speed:0})}
   // River surface over the intake lip -> pipe flow -> turbine (eases up) -> wheel (starts once the turbine is going).
   function rideWheel(W,p){
@@ -2323,7 +2386,7 @@ function createGreybox(){
     }
   }
   function hydroTick(p,dt){
-    const H=canopy.hydro,Tb=H.turbine,W=H.wheel;H.q=clamp((canopy.river.surface-H.lip)/.6);
+    const H=canopy.hydro,Tb=H.turbine,W=H.wheel;H.q=canopy.fill>=1?clamp((canopy.river.surface-H.lip)/.6):0;
     Tb.speed+=(H.q-Tb.speed)*Math.min(1,dt/1.4);if(Tb.speed<.002&&!H.q)Tb.speed=0;Tb.spin+=dt*Tb.speed*3.2;
     const drive=Tb.speed>.8?Tb.speed:0;W.speed+=(drive-W.speed)*Math.min(1,dt/2.6);if(W.speed<.002&&!drive)W.speed=0;
     // The original Sun Wheel motion (lands.js): slow through each car position, never stopping while driven.
@@ -2332,32 +2395,34 @@ function createGreybox(){
   }
   function canopySettle(){
     const B=canopy.river;B.surface=LV.sheen+(LV.water-LV.sheen)*canopy.fill;
-    if(canopy.open&&canopy.guards.some(e=>!e.cleared))canopy.encounter.restore(null,true);
-    for(const b of canopy.debris)b.broken=canopy.open?true:undefined;
-    canopy.exit.door.broken=canopy.open?true:undefined;
-  }
-  // Provisional victory: the guards are down, the jam bursts, the river fills, then spills to the hub fall.
-  function canopyClear(){
-    canopy.open=true;canopy.culvert.jam=.001;d.notice=3.4;d.message='PLACEHOLDER clear · The jam bursts · The river is filling';globalThis.sound?.('heart');parkSave.save();
+    if(canopy.open&&canopy.guards?.some(e=>!e.cleared))canopy.encounter.restore(null,true);
+    for(const b of canopy.debris)b.broken=(canopy.mask&1)?true:undefined;
+    canopy.exit.door.broken=canopy.fill===1?true:undefined;
   }
   function canopyTick(p,dt){
-    canopy.encounter.tick(dt);
-    if(!canopy.open&&canopy.guards.every(e=>e.cleared))canopyClear();
-    if(canopy.culvert.jam>0&&canopy.culvert.jam<1)canopy.culvert.jam=Math.min(1,canopy.culvert.jam+dt/1.6);
-    if(canopy.open&&canopy.fill<1){
-      // The fill starts once the logs are out of the pipe.
-      if(canopy.culvert.jam>=.6)canopy.fill=Math.min(1,canopy.fill+dt/7);canopySettle();
+    if(canopy.encounter){
+      canopy.encounter.tick(dt);
+      if(!canopy.open&&canopy.guards.every(e=>e.cleared)){
+        canopy.mask=7;canopy.open=true;canopy.culvert.jam=.001;parkSave.save();
+      }
+    }
+    const outlets=canopy.outlets||[canopy.culvert];
+    for(const o of outlets)if(o.jam>0&&o.jam<1)o.jam=Math.min(1,o.jam+dt/1.6);
+    const target=stages[clears()];
+    if(canopy.fill<target&&!outlets.some(o=>o.jam>0&&o.jam<.6)){
+      canopy.fill=Math.min(target,canopy.fill+dt/(target===1?7:15));
       if(canopy.fill===1){d.notice=3.2;d.message='River full · It spills to the hub waterfall · Pump 2 is ready';globalThis.sound?.('heart');parkSave.save()}
-    }else canopySettle();
+    }
+    canopySettle();
     hydroTick(p,dt);
   }
   {
-    const baseWater=d.waterAt,inBasin=p=>canopy.fill>0&&canopy.river.contains(p.x,p.z)&&p.y>=canopy.river.h-.001;
+    const baseWater=d.waterAt,inBasin=p=>canopy.fill>0&&(canopy.fill===1||groundAt(p.x-origin,p.z)<canopy.river.surface)&&canopy.river.contains(p.x,p.z)&&p.y>=canopy.river.h-.001;
     d.waterAt=p=>inBasin(p)?canopy.river:baseWater(p);
   }
   {
     const baseReset=d.reset;
-    d.reset=function(p,active){baseReset.call(this,p,active);canopySettle();lift2.h=lift2.goal=lift2.low;lift2.dwell=lift2.idle=0;lift2.armed=true};
+    d.reset=function(p,active){baseReset.call(this,p,active);resetFights(active);canopySettle();lift2.h=lift2.goal=lift2.low;lift2.dwell=lift2.idle=0;lift2.armed=true};
   }
   // v0.98 crowd: visual-only NPCs (no platforms, triggers, pickups or saves). Every agent follows a fixed route as a
   // function of time, so its position is continuous at any update rate or detail level; crowd.js draws near rigs and far
@@ -2453,7 +2518,7 @@ function createGreybox(){
       canopy.ringAt=(i,t)=>{const u=((i/N+t*.6/Ln)%1+1)%1,k=u*L.length,i0=Math.floor(k)%L.length,i1=(i0+1)%L.length,f=k-Math.floor(k);
         const x=L[i0][0]+(L[i1][0]-L[i0][0])*f+Math.sin(t*.4+i)*.8,z=L[i0][1]+(L[i1][1]-L[i0][1])*f+Math.cos(t*.3+i)*.8;
         return {x,z,y:canopy.river.surface,h:Math.atan2(L[i1][0]-L[i0][0],L[i1][1]-L[i0][1])}};
-      canopy.ringCount=N;const full=()=>canopy.fill>.98;
+      canopy.ringCount=N;const full=()=>canopy.fill>=1;
       for(let i=0;i<N;i++)agents.push(Object.assign(agent({at:[0,0],accent:pick(agents.length+3)}),{zone:'canopy',seated:true,shown:full,period:Ln/.6,
         pose(t){const r=canopy.ringAt(i,t);return {x:r.x,y:r.y-.06,z:r.z,h:r.h,v:0,s:0,seated:true}}}));
       // Lagoon plaza loungers (existing boardwalk spots), seated facing the lagoon.
@@ -2751,7 +2816,7 @@ function createGreybox(){
     agents.filter(a=>a.zone==='hub').forEach(evac.bindGuest);
     d.crowd={agents,route,agent,zones:{works:{x0:68,x1:180,z0:10,z1:66,roof:34}},staffCount:()=>agents.filter(a=>a.role==='engineer'&&a.shown()).length+(works.online?2:0)};
   }
-  settle(0);canopySettle();
+  restoreOutlets(0);settle(0);canopySettle();
   return d;
 }
 

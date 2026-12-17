@@ -10,7 +10,7 @@ const files=withBoss=>['progress','slide-park','arrival','lands','greybox','thro
 const common=`
 function ticks(n){while(n-->0)step(1/120)}
 function tap(k){press(k);release(k)}
-const rec=()=>JSON.stringify({p:[player.x,player.y,player.z].map(v=>+v.toFixed(4)),h:health,e:enemies.filter(e=>e.kind!=='thrower').map(e=>[+(e.x||0).toFixed(4),+(e.z||0).toFixed(4),!!e.dead,e.kind||''])});
+const rec=()=>JSON.stringify({p:[player.x,player.y,player.z].map(v=>+v.toFixed(4)),h:health,e:enemies.filter(e=>e.kind!=='thrower'&&!greybox.canopy.guards?.includes(e)&&!greybox.canopy.outlets?.some(o=>o.station.unit===e)).map(e=>[+(e.x||0).toFixed(4),+(e.z||0).toFixed(4),!!e.dead,e.kind||''])});
 `;
 function run(withBoss,script){
   const sb=Object.assign({},sandbox,{saves:new Map()});
@@ -19,6 +19,7 @@ function run(withBoss,script){
   vm.runInNewContext(files(withBoss)+common+script,sb);
   return out;
 }
+// Compare unrelated patrols. The three old north guards are replaced by three independent bay patrols when installed.
 // 1. Invariance with and without boss.js across Playground, Splash Heights Demo and Greybox.
 const inv=`
 out.push(rec());ticks(400);out.push(rec());

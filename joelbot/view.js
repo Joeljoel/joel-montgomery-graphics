@@ -3,13 +3,13 @@ import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.170.0-dev';
 import {propulsion} from './thrust.js?v=0.267.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
-import {finish,lightPark,contact,lagoon} from './lighting.js?v=0.265.0-dev';
+import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.281.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.265.0-dev';
 import {playerArt} from './player-art.js?v=0.272.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.274.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.261.0-dev';
-import {bossEffects} from './boss-view.js?v=0.260.0-dev';
+import {bossEffects} from './boss-view.js?v=0.286.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.260.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -200,7 +200,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.278.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.287.0-dev';
 import {landView} from './world.js?v=0.239.0-dev';
 import {slideParkView} from './demo.js?v=0.260.0-dev';
 export function createView(game){
@@ -213,12 +213,13 @@ export function createView(game){
   scene.background=new T.Color(0x72cfff);
   const parkAir=new T.Fog(0x9ee4ff,54,156),air=new T.Fog(0x9ee4ff,16,100),submerged=new T.Fog(0x0884b0,.2,15.2);
   const sky=part(scene,new T.SphereGeometry(180,32,16),new T.ShaderMaterial({
+    uniforms:{sunDirection:{value:sunDirection}},
     side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec3 dir;
+    fragmentShader:`uniform vec3 sunDirection; varying vec3 dir;
     void main(){vec3 d=normalize(dir);
       vec3 c=mix(vec3(.76,.95,1.),vec3(.045,.49,.98),smoothstep(-.085,.35,d.y));
-      float a=max(0.,dot(d,normalize(vec3(-.6,.32,-1.))));
+      float a=max(0.,dot(d,sunDirection));
       gl_FragColor=vec4(c+vec3(.48,.25,.08)*pow(a,34.)+smoothstep(.998,.9985,a),1.);
     }`
   }));
@@ -239,7 +240,9 @@ export function createView(game){
     scene.add(group);
     return {map,group};
   });
-  const enemyParents=enemies.map(e=>layers.find(l=>l.map.sentries.includes(e))?.group??scene);
+  const actors=enemies.filter(e=>e!==game.bossStation?.unit);
+  if(game.bossStation)actors.push(game.bossStation.unit);
+  const enemyParents=actors.map(e=>layers.find(l=>l.map.sentries.includes(e))?.group??scene);
   const shade=contact(scene),enemyShades=enemyParents.map(parent=>contact(parent));
   const openingPatrols=layers.find(({map})=>map.greybox)?.map.starters??[];
   const costumedPatrols=new Set(['basic','spring','helmet'].map(kind=>openingPatrols.find(e=>e.kind===kind)));
@@ -255,13 +258,24 @@ export function createView(game){
   if(preview==='splash-bulwark'){
     costumedPatrols.add(enemies.find((e,i)=>enemyParents[i]===scene&&e.kind==='bulwark'));
   }
-  const patrols=enemies.map((e,i)=>e.kind==='thrower'?throwerPatrol(enemyParents[i]):patrol(enemyParents[i],e.kind,e.starter,
+  const patrols=actors.map((e,i)=>e.kind==='thrower'?throwerPatrol(enemyParents[i]):patrol(enemyParents[i],e.kind,e.starter,
     e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined,
     enemyParents[i]===scene&&(
       (preview==='basic-art'&&e.hunts&&e.lane===-6)||
       (preview==='bounce-art'&&e.kind==='spring'&&e.lane===3))));
   const throwerFx=throwerEffects(scene,game.throwerStation);
   const bossFx=bossEffects(scene,game.bossStation);
+  const court=layers.find(l=>l.map.greybox);
+  const carriers=(court?.map.canopy.outlets||[]).map(o=>({o}));
+  function courtBosses(t){
+    if(!court||game.demo!==court.map)return;
+    for(const c of carriers){
+      const st=c.o.station;
+      if(!c.fx&&st.active&&Math.hypot(camera.position.x-st.boss.x,camera.position.z-st.boss.z)<95)
+        c.fx=bossEffects(court.group,st);
+      c.fx?.(t);
+    }
+  }
   const chaseFx=chaseEffects(scene,game.chaseStation);
   const finishAsset=parkFinishes(renderer);
   const pose=robot(scene,(rig,animate)=>playerArt(rig,animate,finishAsset)),course=park(scene,game,tide);
@@ -627,18 +641,18 @@ export function createView(game){
     const deep=s.flight==='submerged'&&camera.position.y<level;
     scene.fog=deep?submerged:globalThis.captureNoFog?null:game.demo?.greybox?parkAir:air;sky.visible=!deep;
     scene.background.set(deep?0x0884b0:0x72cfff);
-    daylight(player);tide.value=s.time;
+    daylight(player,s);tide.value=s.time;
     if(poseFrame.foot)globalThis.joelAudio?.step(poseFrame.foot,Math.hypot(player.vx,player.vz));
     attack(player,poseFrame,s);
     ride(s,camera.position,game.blocksCamera);wavePool(s,camera);
     for(const {map,group} of layers)group.visible=!!map.active;
     patrols.forEach((animate,i)=>{
       if(!enemyParents[i].visible)return;
-      const e=enemies[i];
+      const e=actors[i];
       animate(e,s.time);
       enemyShades[i](e.x,e.y,e.z,e.dead||e.entering?null:e.home);
     });
-    course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);throwerFx(s.time);bossFx(s.time);chaseFx(s.time);
+    course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);throwerFx(s.time);bossFx(s.time);courtBosses(s.time);chaseFx(s.time);
     let deck=null;
     for(const b of game.platforms){
       if(b.broken||b.contains&&!b.contains(player.x,player.z))continue;

@@ -1,3 +1,4 @@
+import {loadCarrier} from './canopy-boss-art.js?v=0.284.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages, hit pips and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
 import * as T from './vendor/three.module.min.js';
@@ -58,17 +59,8 @@ function buildBoss(scene,v){
   for(const s of [-1,1])box(bay,v.trim,s*1.2,1.6,2.05,.3,1.7,.5,.08);
   const stripMat=new T.MeshBasicMaterial({color:0xffe6a0});
   for(const s of [-1,1]){const m=box(bay,stripMat,s*.55,2.1,2.12,.6,.1,.12);m.material=stripMat;m.castShadow=false}
-  if(v.emblem==='fern'||v.emblem==='clover'){for(let i=-2;i<=2;i++)box(bay,0x6e4a28,i*.33,1.35,2.07,.08,1.3,.08)}
   const ramp=box(bay,v.shell2,0,.38,2.75,1.9,.14,1.3,.05);ramp.rotation.x=.3;
   for(const s of [-1,1])box(bay,yellow,s*.98,.4,2.75,.1,.16,1.3).rotation.x=.3;
-  // Emblem plate above the bay.
-  box(hull,v.trim,0,3.05,1.55,1.1,1.0,.14,.07);
-  if(v.emblem==='fern'){for(let i=0;i<4;i++){const l=ball(hull,v.accent,(i%2?.26:-.26),2.85+i*.14,1.66,.1,.22,.03);l.rotation.z=(i%2?-.9:.9)}}
-  else if(v.emblem==='drop'){ball(hull,v.accent,0,3.0,1.66,.22,.3,.05);ball(hull,v.accent,0,3.25,1.66,.12,.18,.05)}
-  else{for(const [x,y] of [[-.18,3.12],[.18,3.12],[0,2.86]])ball(hull,v.accent,x,y,1.66,.18,.18,.05)}
-  // Variant dressing: moss, wave stripes.
-  if(v.moss)for(const [x,y,z,s] of [[-1.5,3.3,.4,.6],[1.3,3.2,-.5,.5],[-.2,3.55,-.9,.5],[1.95,2.55,.9,.4]])ball(hull,v.accent,x,y,z,s,s*.35,s);
-  if(v.wave)for(const y of [1.5,1.82])for(let i=-4;i<=4;i++)box(hull,v.trim,i*.55,y+(i%2)*.05,2.03,.5,.12,.05,.02);
   // Scoop arm (left): shoulder > upper arm > elbow > forearm > wide open palm bowl.
   const shoulder=group(body,-2.45,3.0,.2);
   ball(shoulder,yellow,0,0,0,.42);
@@ -119,7 +111,7 @@ function buildBoss(scene,v){
 export function bossEffects(scene,station){
   if(!station)return ()=>{};
   const models={};
-  for(const k of Object.keys(VARIANTS)){models[k]=buildBoss(scene,VARIANTS[k]);models[k].root.visible=false}
+  for(const k of station.site?[station.variant]:Object.keys(VARIANTS)){models[k]=buildBoss(scene,VARIANTS[k]);models[k].root.visible=false}
   // Telegraph reticle: blast radius outline plus a filling disc.
   const ret=group(scene),R=station.t.BLAST_R;
   const retMat=new T.MeshBasicMaterial({color:0xff5a2a,transparent:true,opacity:.85,depthWrite:false});
@@ -148,6 +140,7 @@ export function bossEffects(scene,station){
     for(const k of Object.keys(models))models[k].root.visible=station.active&&k===vkey;
     if(!station.active){ret.visible=false;pool.forEach(p=>p.g.visible=false);return}
     const m=models[vkey];
+    if(!m.requested)loadCarrier(m,VARIANTS[vkey].name);
     const st=bo.state,u=bo.stateT,hits=bo.hits;
     const dead=st==='dead',deadK=dead?smooth(clamp((t-bo.defeatedAt)/1.2)):0;
     // Pose.
@@ -167,20 +160,32 @@ export function bossEffects(scene,station){
     m.head.rotation.z=hits>=2?.18:hits>=1?.07:0;m.head.rotation.x=dead?.35*deadK:0;
     m.eyeMat.color.setHex(hits>=2&&!dead&&Math.sin(t*30)>.6?0xff8a6a:0xfff0a8);
     for(const e of m.eyes)e.scale.set(.12,.2*eyeK,.05);
+    m.poseCarrier?.(st,u,hits,deadK,tilt,eyeK,t,station.t,bo.stage);
     // Damage stages: 1 cracks + loose plate + steam; 2 more cracks, missing plate, sparks and smoke; defeat sinks and smokes.
     m.cracks1.visible=hits>=1;m.cracks2.visible=hits>=2;m.hanging.visible=hits>=1;m.hole.visible=hits>=2;
     m.hanging.rotation.z=hits>=1?-.42:0;m.hanging.position.set(-2.55-(hits>=1?.28:0),1.7-(hits>=1?.3:0),.7);
     m.steam.forEach((s,i)=>{s.visible=hits>=1&&!dead;const k=((t*.6+i/4)%1);s.position.set(-1.6,3.9+k*2.4,-.3);s.scale.setScalar(.7+k*1.5);s.material.opacity=.5*(1-k)});
-    m.smoke.forEach((s,i)=>{s.visible=hits>=2;const k=((t*.5+i/5)%1);s.position.set(1.4+Math.sin(i)*.4,3.6+k*3,0);s.scale.setScalar(.9+k*2);s.material.opacity=(dead?.8:.55)*(1-k)});
-    m.sparks.forEach((s,i)=>{s.visible=hits>=2&&!dead&&Math.sin(t*22+i*2.1)>.1;s.position.set(2.5+Math.sin(t*9+i)*.5,3.3+Math.cos(t*7+i*2)*.5,.7);s.rotation.z=t*8+i});
+    m.smoke.forEach((s,i)=>{s.visible=hits>=2;const k=((t*.5+i/5)%1);s.position.set(-1.6+Math.sin(i)*.4,(bo.stage==="wreck"?1:3.3)+k*3,1.3);s.scale.setScalar(.9+k*2);s.material.opacity=(dead?.8:.55)*(1-k)});
+    m.sparks.forEach((s,i)=>{s.visible=hits>=2&&(!dead||bo.stage==="recoil")&&Math.sin(t*22+i*2.1)>.1;s.position.set(-2.5+Math.sin(t*9+i)*.5,3.3+Math.cos(t*7+i*2)*.5,.7);s.rotation.z=t*8+i});
     // Hit flash and star pop.
     const since=t-bo.lastHitAt;m.flash.material.opacity=since>=0&&since<.28?.9*(1-since/.28):0;
+    const blast=bo.stage==='explosion',b=clamp((u-2.4)/.6);
+    m.flash.scale.set(7,6,1);
+    if(blast){
+      m.flash.scale.setScalar(6+10*b);m.flash.material.opacity=1-b;
+    }
+    m.sparks.forEach((s,i)=>{
+      s.scale.setScalar(blast?.65*(1-b):.22);
+      if(!blast)return;
+      const a=i*1.57+.44+b*.42;
+      s.visible=true;s.position.set(Math.cos(a)*(1+5*b),2.1+Math.sin(a)*(1+2*b)+b,2.6);
+    });
     for(let i=0;i<3;i++){const on=hits>i;m.pipOn[i].on.visible=on;m.pipOn[i].g.visible=on;m.pipOff[i].visible=!on;
       if(on)m.pipOn[i].on.scale.setScalar(.3*(1+.1*Math.sin(t*6+i)))}
     m.pips.position.y=5.3-.5*deadK;m.pips.children.forEach(c=>{if(c.isSprite||c.isMesh)c.quaternion.identity()});
     // Telegraph reticle.
     const aiming=st==='aim';ret.visible=aiming;
-    if(aiming){const k=clamp(bo.stateT/station.t.WINDUP);ret.position.set(bo.aimX,pad.h+.04,bo.aimZ);
+    if(aiming){const k=clamp(bo.stateT/station.t.WINDUP);ret.position.set(bo.aimX,(bo.aimFloor??pad.h)+.04,bo.aimZ);
       retMat.opacity=.5+.4*Math.abs(Math.sin(t*(6+10*k)));retFillMat.opacity=.1+.25*k;retFill.scale.setScalar(.15+.85*k)}
     // Bombs.
     pool.forEach((p,i)=>{
@@ -197,18 +202,18 @@ export function bossEffects(scene,station){
       p.fuse.visible=ground||fl;
       p.blast.visible=ground;p.fill.visible=ground;p.cue.visible=ground;
       if(ground){
-        p.blast.position.set(b.x,pad.h+.05,b.z);p.fill.position.set(b.x,pad.h+.045,b.z);p.fill.scale.setScalar(Math.max(.05,k));p.fill.material.opacity=.16+.2*k;
+        p.blast.position.set(b.x,b.ground+.05,b.z);p.fill.position.set(b.x,b.ground+.045,b.z);p.fill.scale.setScalar(Math.max(.05,k));p.fill.material.opacity=.16+.2*k;
         p.blast.material.opacity=.45+.4*Math.abs(Math.sin(t*(6+14*k)));
-        p.cue.position.set(b.x,pad.h+.07,b.z);p.cue.scale.setScalar(1+.12*Math.sin(t*10));
+        p.cue.position.set(b.x,b.ground+.07,b.z);p.cue.scale.setScalar(1+.12*Math.sin(t*10));
       }
-      p.shadow.visible=fl||ret2;p.shadow.position.set(b.x,pad.h+.05,b.z);p.shadow.scale.setScalar(.7+.5*clamp(1-(b.y-pad.h)/6));
+      p.shadow.visible=fl||ret2;p.shadow.position.set(b.x,b.ground+.05,b.z);p.shadow.scale.setScalar(.7+.5*clamp(1-(b.y-b.ground)/6));
       p.trail.forEach((s,j)=>{s.visible=ret2;if(ret2){const d=(j+1)*.09;s.position.set(b.x-b.vx*d,b.y-b.vy*d,b.z-b.vz*d);s.rotation.set(0,0,t*10+j);s.material.opacity=1-j*.28}});
       p.burst.visible=boom||burst;p.bits.forEach(s=>s.visible=boom||burst);
       if(boom||burst){
         const uu=clamp(b.boomT/(boom?station.t.BOOM:station.t.BURST)),rr=(boom?R2:1.4)*(.2+.8*smooth(uu));
-        p.burst.position.set(b.x,pad.h+.1,b.z);p.burst.scale.setScalar(rr/.5);p.burst.material.opacity=.8*(1-uu);
+        p.burst.position.set(b.x,b.ground+.1,b.z);p.burst.scale.setScalar(rr/.5);p.burst.material.opacity=.8*(1-uu);
         p.bits.forEach((s,j)=>{const a=j/8*Math.PI*2,rad=rr*(.55+.3*(j%2)),h=boom?.4+1.6*uu*(1-uu)*3:b.y+.4+1.5*uu;
-          s.position.set(b.x+Math.cos(a)*rad,boom?pad.h+h:h,b.z+Math.sin(a)*rad);s.rotation.set(0,a,uu*7);s.material.opacity=1-uu*uu;s.scale.setScalar(boom?.38:.3)});
+          s.position.set(b.x+Math.cos(a)*rad,boom?b.ground+h:h,b.z+Math.sin(a)*rad);s.rotation.set(0,a,uu*7);s.material.opacity=1-uu*uu;s.scale.setScalar(boom?.38:.3)});
       }
     });
   };
