@@ -2,9 +2,9 @@
 function wardrobeUI(onPreview, onClose) {
   const slots = ['head', 'torso', 'feet'];
   const names = [
-    ['Default', 'Snorkel & mask', 'Cowboy hat'],
-    ['Default', 'Red swim trunks', 'Western poncho'],
-    ['Default', 'Swim flippers', 'Cowboy boots']
+    ['Default', 'Snorkel & mask', 'Cowboy hat', 'Roningasa', 'Ivory head drape'],
+    ['Default', 'Red swim trunks', 'Western poncho', 'Kimono & hakama', 'Desert robe'],
+    ['Default', 'Swim flippers', 'Cowboy boots', 'Wooden geta']
   ];
   const panel = document.createElement('dialog');
   panel.id = 'wardrobe';

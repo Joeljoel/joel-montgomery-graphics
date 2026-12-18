@@ -5,8 +5,8 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.352.0-dev';
-import {dressers} from './staff-crew.js?v=0.352.0-dev';
+import {guest} from './plaza-guests.js?v=0.356.0-dev';
+import {dressers} from './staff-crew.js?v=0.356.0-dev';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -165,7 +165,7 @@ export function crowdView(parent,d,extra=[],shadowCamera){
   Object.defineProperty(crowdStats,'agents',{value:agents,configurable:true});
   function rigFor(x){
     const a=x.a,dress=a.dress?dressers[a.dress]:null,clip=a.clip?dressers.clipboard:null;
-    const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,a.zone==='palm',
+    const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,a.zone==='palm'||a.wavePool&&a.fate==='swim',
       {kid:x.kid,wardrobe:(a.dress||'')+(clip?'+clipboard':'')});
     spot.visible=false;x.rig={spot,bot,seed:(built*1.7)%6.3};built++;
   }
@@ -244,6 +244,23 @@ export function crowdView(parent,d,extra=[],shadowCamera){
             }
             continue;
           }
+          if(x.a.wavePool&&x.a.fate==='swim'){
+            // Pitch about local X after heading. Counter-rotate the helmet
+            // to keep the eyes above water as the shoulders alternate.
+            const wet=q.paddle??(q.swim?1:0),surf=q.ride||0,jump=q.leap||0;
+            const phase=time*(x.kid?7.4:6.6)+x.a.offset*12;
+            const roll=Math.sin(phase),pitch=.75*wet+.16*surf+.16*jump;
+            b.root.rotation.set(pitch,x.h,.075*wet*roll,'YXZ');
+            b.root.position.y=wet*(.025+.018*Math.cos(2*phase));
+            b.head.rotation.set(-.05-.86*pitch,glance*.38,0);
+            for(let j=0;j<2;j++){
+              const dir=j?1:-1,stroke=dir*roll;
+              b.arms[j].rotation.set(-.49*dir*step-2.08*wet+.68*wet*stroke-.47*surf-1.9*jump,
+                dir*.26*wet*Math.cos(phase),dir*(wet*(.84+.23*stroke)+.8*jump));
+              b.legs[j].rotation.x=-.38*wet+dir*(.53*step+.43*wet*Math.sin(phase*1.96)+.69*jump);
+            }
+            continue;
+          }
           // Riding or floating on a standing rig: legs forward, sitting lower.
           const sit=q.seated&&!x.a.seated;b.root.position.y=sit?-.28:0;
           // v1.00 swim: tipped forward onto the front, low in the water, flutter kick.
@@ -272,7 +289,10 @@ export function crowdView(parent,d,extra=[],shadowCamera){
         const bob=x?.a.roaming&&x.cycle!==undefined
           ? .022*x.weight*Math.sin(2*Math.PI*x.cycle)**2
           : q.v ? .03*Math.abs(Math.sin(q.s*Math.PI*1.25)) : 0;
-        Q.setFromAxisAngle(Y,x?x.h:q.h);if(q.swim)Q.multiply(QX);
+        Q.setFromAxisAngle(Y,x?x.h:q.h);if(x?.a.wavePool&&x.a.fate==='swim'){
+          const wet=q.paddle??(q.swim?1:0);
+          Q.multiply(tilt.setFromAxisAngle(axis,.75*wet+.16*(q.ride||0)+.16*(q.leap||0)));
+        }else if(q.swim)Q.multiply(QX);
         if(q.seat!==undefined){
           Q.multiply(tilt.setFromAxisAngle(axis,.38*(q.stroke||0)-.14*q.seat));
           if(q.bank)Q.multiply(tilt.setFromAxisAngle(forward,-.48*q.bank));
@@ -285,7 +305,8 @@ export function crowdView(parent,d,extra=[],shadowCamera){
       }
       const seat=q.seat??(seated?1:0);
       const stride=x?.a.roaming&&x.cycle!==undefined?x.weight*Math.sin(2*Math.PI*x.cycle):
-        q.v?Math.sin(q.s*Math.PI*1.25)*q.v:0;
+        q.v?Math.sin(q.s*Math.PI*1.25)*q.v:
+        (x?.a.wavePool&&x.a.fate==='swim'&&q.swim) ? .8*Math.sin(time*13) : 0;
       pose.setXYZW(k,(x?x.kid:f.extra.kid)?1:0,seat,stride,x&&zone!=='palm'?glance:0);
       accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);accentMesh.setColorAt(k,slotColor[i]);k++;
     }

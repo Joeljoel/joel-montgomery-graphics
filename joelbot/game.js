@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.354.0-dev';
+const buildVersion='0.361.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -265,6 +265,41 @@ function collect(dt){
   const message=tip&&next?tip:!next?'All coins collected!':(next.move||'Next coin')+' · '+Math.ceil(nearest)+' m';
   if(hint.textContent!==message)hint.textContent=message;
 }
+// Only ordinary pursuers use this leash. Escorts and stationary throwers
+// have their own targeting and firing rules.
+const noticeRange=12,releaseRange=16;
+const sightRooms=new WeakMap();
+function clearPursuit(e,d){
+  const h=e.home,eye=e.y+.55;
+  let room=sightRooms.get(h);
+  // The opening ring can be assembled around a new centre on a replay.
+  // Cache local solids, but always read door state and shape live.
+  if(!room||room.x!==h.x||room.z!==h.z||room.count!==platforms.length){
+    const blocks=platforms.filter(b=>!b.oneWay&&!b.radius&&b.car===undefined&&
+      Math.abs(b.x-h.x)<=(h.w+b.w)/2+.2&&Math.abs(b.z-h.z)<=(h.d+b.d)/2+.2&&
+      (b.topAt||b.h>eye)&&b.h-(b.thickness||1.6)<eye);
+    room={x:h.x,z:h.z,count:platforms.length,blocks};
+    sightRooms.set(h,room);
+  }
+  const dx=player.x-e.x,dz=player.z-e.z;
+  for(const b of room.blocks){
+    if(b.broken||eye<=b.h-(b.thickness||1.6)||(!b.topAt&&eye>=b.h))continue;
+    // Intersect the whole pursuit segment, including thin shutters.
+    const x=b.x-e.x,z=b.z-e.z,w=b.w/2+.16,l=b.d/2+.16;
+    if((!dx&&Math.abs(x)>w)||(!dz&&Math.abs(z)>l))continue;
+    const lo=Math.max(0,dx?x/dx-w/Math.abs(dx):0,dz?z/dz-l/Math.abs(dz):0);
+    const hi=Math.min(1,dx?x/dx+w/Math.abs(dx):1,dz?z/dz+l/Math.abs(dz):1);
+    if(lo>hi)continue;
+    if(!b.contains&&!b.topAt)return false;
+    const steps=Math.max(1,Math.ceil((hi-lo)*d/.14));
+    for(let i=0;i<=steps;i++){
+      const t=lo+(hi-lo)*i/steps,X=e.x+dx*t,Z=e.z+dz*t;
+      if(inBounds(b,X,Z)&&(!b.topAt||b.topAt(X,Z)>eye))return false;
+    }
+  }
+  return true;
+}
+
 // Each patrol follows a rounded loop. Distance along it is also the
 // animation clock so changing speed or getting stunned cannot slide the feet.
 function updateEnemies(dt){
@@ -286,7 +321,7 @@ function updateEnemies(dt){
       if(Math.hypot(player.x-e.home.x,player.z-e.home.z)>17){retireStarter(e);continue}
       if(waterClock<e.wakeAt)continue;
       // Return to the original mark instead of starting an unrelated patrol.
-      if(!e.hunting&&!e.returning&&Math.hypot(player.x-e.x,player.z-e.z)>=5.6)continue;
+      if(!e.hunting&&!e.returning&&Math.hypot(player.x-e.x,player.z-e.z)>=noticeRange)continue;
     }
     if(e.cleared||e.entrance&&e.dead)continue;
     const away=Math.hypot(player.x-e.home.x,player.z-e.home.z)>24;
@@ -318,8 +353,11 @@ function updateEnemies(dt){
     if(dt&&e.escort&&!e.entering){e.escort(e,dt,throwerEnv);continue}
     if(dt&&e.hunts&&!(e.escort&&e.entering)){
       const d=Math.hypot(player.x-e.x,player.z-e.z);
-      const nearby=inBounds(e.home,player.x,player.z,-.1)&&Math.abs(player.y-e.y)<2.7;
-      if(!e.hunting&&nearby&&d<5.6){
+      const dy=player.y-e.y;
+      const nearby=(e.hunting?d<=releaseRange:d<noticeRange)&&
+        inBounds(e.home,player.x,player.z,-.1)&&
+        (Math.abs(dy)<.4||(airborne&&dy>0&&dy<2.7))&&clearPursuit(e,d);
+      if(!e.hunting&&nearby){
         // On a return walk the individual wake delays can already have
         // elapsed. Keep the warnings distinct even on a slow approach.
         if(e.starter){
@@ -330,7 +368,7 @@ function updateEnemies(dt){
         e.hunting=true;e.returning=false;e.alert=e.starter ? .76 : .32;
         if(e.starter)e.safeUntil=waterClock+e.alert;
       }
-      if(e.hunting&&(!nearby||d>8)){e.hunting=false;e.returning=true}
+      if(e.hunting&&!nearby){e.hunting=false;e.returning=true}
       if(e.hunting||e.returning){
         const target=e.hunting?player:e.returnPoint;
         const dx=target.x-e.x,dz=target.z-e.z,length=Math.hypot(dx,dz);
@@ -893,7 +931,7 @@ function loadOutfit(){
   const value={head:0,torso:0,feet:0};
   try{
     const raw=JSON.parse(localStorage.getItem(outfitKey));
-    for(const k of Object.keys(value))if([1,2].includes(raw?.[k]))value[k]=raw[k];
+    for(const k of Object.keys(value))if(Number.isInteger(raw?.[k])&&raw[k]>=1&&raw[k]<=(k==='feet'?3:4))value[k]=raw[k];
   }catch{}
   return value;
 }

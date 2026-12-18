@@ -1,5 +1,5 @@
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {outfitModel} from './outfits.js?v=0.272.0-dev';
+import {outfitModel} from './outfits.js?v=0.361.0-dev';
 
 // Keep the original pose solver, effect sockets and hologram. The GLB already
 // incorporates the rest scales of the old helmet, torso and hands.
@@ -20,7 +20,7 @@ export function playerArt(rig,animate,finish){
     const frame=animate(p,s,smooth);
     update?.(p,s);
     display?.();
-    dress.tick(p,s);
+    dress.tick(p,s,frame);
     return frame;
   };
 }

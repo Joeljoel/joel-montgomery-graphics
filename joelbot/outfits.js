@@ -1,3 +1,4 @@
+import {journeys} from './journeys.js?v=0.361.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {finish} from './lighting.js';
 import {fitPoncho} from './poncho.js?v=0.270.0-dev';
@@ -103,11 +104,69 @@ function boot(g,side){
   box(g,yellow,side*.157,-.01,0,.016,.067,.067).rotation.x=Math.PI/4;
 }
 
+// The belt is fixed to the pelvis, not the spinning chest. Split the load
+// smoothly across the shared seat, then drive each cuff from its own thigh.
+function fitBoardshorts(root,piece,item){
+  const hips=root.getObjectByName('Chassis');
+  const legs=['LeftLeg','RightLeg'].map(n=>root.getObjectByName(n));
+  const knees=['LeftKnee','RightKnee'].map(n=>root.getObjectByName(n));
+  const joint=new T.Vector3(),hinge=new T.Quaternion();
+  const mesh=item.getObjectByProperty('isMesh',true);
+  const a=mesh.geometry.attributes.position,rest=a.array.slice();
+  const q=new T.Quaternion(),v=new T.Vector3(),axis=new T.Vector3();
+  const cloth=[];
+  for(let i=0;i<a.count;i++){
+    const x=a.getX(i),y=a.getY(i),z=a.getZ(i);
+    if(y>=-.023||z>.206)continue;
+    const w=T.MathUtils.smoothstep(-y,.023,.155);
+    // The centre seam is shared through the seat. Below the gusset,
+    // even the inner edges belong completely to the individual cuffs.
+    const split=Math.max(T.MathUtils.smoothstep(Math.abs(x),0,.065),T.MathUtils.smoothstep(-y,.125,.154));
+    cloth.push({i,w,side:x>0?0:1,split,front:T.MathUtils.smoothstep(z,-.04,.095)});
+  }
+  a.setUsage(T.DynamicDrawUsage);
+  mesh.frustumCulled=false;
+  hips.parent.add(piece);
+  return ()=>{
+    if(!piece.visible)return;
+    piece.position.copy(hips.position);
+    for(const {i,w,side,split,front} of cloth){
+      const leg=legs[side],x=rest[3*i],y=rest[3*i+1],z=rest[3*i+2];
+      const t=w*split;
+      // Rotate the free cloth around the hinge. Soften the deepest folds
+      // where raised knees would otherwise turn the front inside out.
+      q.identity().slerp(leg.quaternion,t*.91);
+      v.set(x-leg.position.x,y-.008,z).applyQuaternion(q);
+      axis.copy(leg.position).sub(hips.position);
+      // Pull the fold clear of the hip when the knee rises past the belt.
+      const fold=T.MathUtils.smoothstep(-leg.rotation.x,.65,1.9);
+      const forward=fold*front*split;
+      v.x+=leg.position.x;
+      v.y+=.008+t*(axis.y-.008);
+      v.z+=t*axis.z+forward*(.096*w+.038*w*(1-w));
+      // At a high tuck the foot folds back below the thigh. Carry the
+      // opening around the knee instead of projecting past the hinge.
+      const knee=knees[side];
+      const bend=fold*T.MathUtils.smoothstep(knee.rotation.x,.38,1.43);
+      if(bend>0){
+        hinge.identity().slerp(knee.quaternion,.77);
+        joint.set(x-leg.position.x,y+.145+.022*(1-front),z*.87).applyQuaternion(hinge)
+          .add(knee.position).applyQuaternion(leg.quaternion).add(axis);
+        v.lerp(joint,t*t*bend);
+      }
+      a.setXYZ(i,v.x,v.y,v.z);
+    }
+    a.needsUpdate=true;
+    mesh.geometry.computeVertexNormals();
+  };
+}
+
 // Build only selected pieces, once per joint. Preview swaps never reparent
 // the rig, replace its pose function, or affect simulation bounds.
 export function outfitModel(root,tailored=false){
   const pieces=[];
-  let hem,swim,western;
+  const travel=tailored?journeys(root):null;
+  let hem,swim,western,shorts;
   // Fetch once on first use. Each piece retains its own wardrobe visibility
   // and the existing procedural gear stays in place until the kit is ready.
   function swimPiece(piece,joint){
@@ -117,22 +176,29 @@ export function outfitModel(root,tailored=false){
         const fabric=new T.MeshPhongMaterial({vertexColors:true,shininess:6,specular:0x101010});
         finish(rubber,'lacquer');
         resolve({model,rubber,fabric});
-      },'0.271.0-dev.2');
+      },'0.360.0-dev');
     });
     swim.then(({model,rubber,fabric})=>{
       const name=joint==='Helmet'?'Mask':joint==='Chassis'?'Waist':joint;
       const item=model.getObjectByName(name);
-      if(!item)return;
+      if(!item){
+        if(name.endsWith('Leg')&&shorts)piece.clear();
+        return;
+      }
       item.name='Swim '+name;
       item.position.setScalar(0);
       item.traverse(m=>{
         if(!m.isMesh)return;
-        m.material=name==='Waist'||name.endsWith('Leg')?fabric:rubber;
+        m.material=name==='Waist'?fabric:rubber;
         m.castShadow=false;
       });
       piece.clear();
       piece.scale.setScalar(1);
       piece.add(item);
+      if(name==='Waist'){
+        fabric.side=T.DoubleSide;
+        shorts=fitBoardshorts(root,piece,item);
+      }
     });
   }
   // The hat and boots share a file, but each attaches independently.
@@ -201,7 +267,7 @@ export function outfitModel(root,tailored=false){
     attach('feet',1,name+'Boot',fin);
     attach('feet',2,name+'Boot',boot,side);
   }
-  const dress=selection=>{for(const update of pieces)update(selection)};
-  dress.tick=(p,s)=>hem?.(p,s);
+  const dress=selection=>{for(const update of pieces)update(selection);travel?.(selection)};
+  dress.tick=(p,s,pose)=>{hem?.(p,s);shorts?.();travel?.tick(p,s,pose)};
   return dress;
 }

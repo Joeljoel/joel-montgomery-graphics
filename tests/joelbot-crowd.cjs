@@ -130,6 +130,11 @@ log.push(riders.length+' river riders/loungers only after the refill; '+sliders.
    P.forEach((q,k)=>{const step=Math.hypot(q.x-prev[k].x,q.z-prev[k].z,q.y-prev[k].y);if(step>.1&&step>maxStep)console.log('JUMP',k,WG[k].fate,(t-(onT??t)).toFixed(2),JSON.stringify(prev[k]).slice(0,90),JSON.stringify(q).slice(0,90));maxStep=Math.max(maxStep,step);
      if(!left.has(k)&&Math.hypot(q.x-spots[k].x,q.z-spots[k].z)>.05)left.set(k,t);
      if(i%12)return;
+     if(q.stage==='jump'){
+       assert(WG[k].fate==='swim'&&q.x>=37.7&&q.x<=40&&q.z<=16.25&&q.z>=11.6);
+       assert(q.y>=o.depth(q.x,q.z)&&q.y<10&&!o.rails.some(r=>r.rail.contains(O+q.x,q.z)));
+       return;
+     }
      if(inPool(q.x,q.z)){const fl=o.depth(q.x,q.z),sf=o.surface;assert(q.y>=fl-.05&&q.y<=sf+2.2,'in the pool at a real height '+[q.x,q.y,q.z,fl]);
        if(onT!==null)assert(t-onT>.5,'nobody in the water at activation')}
      else assert(!check(q.x,q.z,8)&&Math.abs(q.y-8)<1e-6,'dry walk off the paving or through a rail '+[q.x,q.z,check(q.x,q.z,8)])});prev=P}
@@ -142,6 +147,27 @@ log.push(riders.length+' river riders/loungers only after the refill; '+sliders.
    else{assert(Math.hypot(q.x-spots[k].x,q.z-spots[k].z)<1e-6,label+': deck guest stays');deck++}});return [rings,swim,deck]};
  const live=check80('live');
  load(cleared);t+=5;const est=check80('reload');
+ const circuits=new Map(),restored=t;
+ for(let n=0;n<208*20;n++){
+   const clock=restored+n/20;
+   let out=0;
+   for(const a of WG){
+     const q=a.pose(clock);if(!q.stage)continue;
+     assert(a.fate==='swim'&&++out===1);
+     if(!circuits.has(a))circuits.set(a,new Set());
+     circuits.get(a).add(q.stage);
+     if(q.swim)assert(inPool(q.x,q.z)&&q.y>=o.depth(q.x,q.z));
+     if(q.stage==='surf'&&q.ride===1){
+       const u=o.along(q.x,q.z),v=WV.cross(u,q.z);
+       const phase=(u-WV.start+WV.speed*clock+WV.bend(v,clock))/WV.spacing;
+       assert(Math.abs(phase-Math.round(phase))<.001);
+     }
+     if(q.stage==='run'&&!inPool(q.x,q.z))assert(!check(q.x,q.z,q.y));
+     if(q.stage==='jump')assert(!o.rails.some(r=>r.rail.contains(O+q.x,q.z)));
+   }
+ }
+ assert.equal(circuits.size,4);
+ for(const visited of circuits.values())assert.equal(visited.size,6);
  log.push(WG.length+' wave-pool guests: flat 20 s on dry deck spots; live start departures at +'+starts.map(v=>v.toFixed(1)).join('/')+' s, nobody in the water at activation, dry paths clear of rails, wading on the ramp floor, '+live.join('/')+' ring/swim/deck after 80 s; reload with waves running shows '+est.join('/')+' at once')}
 {
  load(JSON.stringify({stop:'hub',pumps:0,openingComplete:true,plazaDefeats:63}));

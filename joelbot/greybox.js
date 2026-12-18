@@ -2975,6 +2975,80 @@ function createGreybox(){
         [[27,-22.5],0,true,6.8,north,{ring:3}],[[31,-21.5],0,false,3.8,north,{loop:[42,4,3,.4]}],
         [[14.5,-3],Math.PI/2,false,.8,(x,z,k)=>[[x,z],beach(k)],{loop:[31.5,-6,2.5,-.55]}]];
       const lane=[1,-1,0,2,-2,-1,-3,1,0];  // beach entry lane per guest (spread across the ramp)
+      // One excursion slot at a time. Solve against the same bent crest as
+      // W.sample, so pausing, camera culling and frame skips cannot desync it.
+      const swimmers=group.filter(row=>row[5]?.loop);
+      const easePool=f=>{f=clamp(f);return f*f*(3-2*f)};
+      function shoreCircuit(row,target){
+        const index=swimmers.indexOf(row),v=-1.4+index*.45;
+        const facing=Math.atan2(...o.waveDir);
+        const startU=37.5,landU=28,lip=o.point(19,v);
+        // The south rail starts at x=43. Stay on the 8 m apron and
+        // launch from the open coping, with room for the seated guests.
+        const way=[o.point(landU,v),lip,[20.6,13],[21.4,16.4],[23,17.55],[38,17.55],[39.5,17.15],[40,16.25]];
+        let length=0,slotStart,catchAt,landAt,from;
+        const path=way.slice(1).map(([x,z],i)=>{
+          const [a,b]=way[i],dx=x-a,dz=z-b,l=hyp2(dx,dz);
+          length+=l;return {a,b,dx,dz,l,end:length,h:Math.atan2(dx,dz)};
+        });
+        const lane=[[37.9,9.65],[39.6,8.35],[39.6,5.5]];
+        const speed=2.65,air=.94,water=[37.7,11.6];
+        const solve=(t,u)=>{for(let i=0;i<5;i++)t+=(W.start-W.speed*t-W.bend(v,t)-u)/W.speed;return t};
+        const swim=(t,x,z,h,stage)=>({x,z,y:swimY(x,z,t),h,stage,swim:true,v:0,s:0});
+        return t=>{
+          const epoch=WT.onAt<0?8:WT.onAt+64,slot=Math.floor((t-epoch)/52);
+          if(slot<0||slot%swimmers.length!==index)return;
+          const start=epoch+slot*52;
+          if(slotStart!==start){
+            slotStart=start;from=target(start);
+            const ready=start+6;
+            const offset=W.spacing*Math.ceil((startU-W.start+W.speed*ready+W.bend(v,ready))/W.spacing);
+            catchAt=solve(ready,startU-offset);
+            landAt=solve(catchAt,landU-offset);
+          }
+          if(t<catchAt){
+            // The inner swimmer rounds the shore side of the pink ring.
+            const f=(t-start)/(catchAt-start),g=1-f,[a,b]=o.point(startU,v);
+            const X=index===3?29.6:a+1.8,Z=index===3?1.8:b-.7;
+            const h=Math.atan2(g*(X-from.x)+f*(a-X),g*(Z-from.z)+f*(b-Z));
+            return swim(t,g*g*from.x+2*g*f*X+f*f*a,g*g*from.z+2*g*f*Z+f*f*b,h,'turn');
+          }
+          if(t<landAt){
+            const u=startU-W.speed*(t-catchAt)+W.bend(v,catchAt)-W.bend(v,t);
+            const [x,z]=o.point(u,v),floor=o.depth(x,z),p=swim(t,x,z,facing,'surf');
+            p.paddle=easePool((u-landU)/3.2);p.ride=p.paddle*easePool((t-catchAt)*2);
+            p.y=floor+(p.y-floor)*p.paddle;p.v=1-p.paddle;p.s=u*-1;p.wade=true;
+            return p;
+          }
+          const s=(t-landAt)*speed;
+          if(s<length){
+            const l=path.find(l=>l.end>s),f=1-(l.end-s)/l.l,x=l.a+f*l.dx,z=l.b+f*l.dz;
+            return {x,z,y:s<path[0].end?o.depth(x,z):PLAZA,s,v:1,h:l.h,wade:s<path[0].end,stage:s<path[0].end?'wade':'run'};
+          }
+          const j=(s-length)/speed,fly=j/air;
+          if(j<air){
+            const [a,b]=way.at(-1),x=a+(water[0]-a)*fly,z=b+(water[1]-b)*fly;
+            const end=swimY(...water,t+air-j);
+            return {x,z,y:PLAZA+3.9*fly+(end-PLAZA-3.9)*fly*fly,h:Math.atan2(water[0]-a,water[1]-b),
+              leap:Math.sin(Math.PI*fly),paddle:easePool((fly-.64)/.36),stage:'jump',s,v:0};
+          }
+          const duration=[9,13,9,12][index],f=(j-air)/duration;
+          if(f>=1)return;
+          // Cut between the spare at (41,11) and the occupied ring at
+          // (37,8), then intercept this guest’s own orbit at its future phase.
+          const goal=target(t+duration-(j-air));
+          const phase=Math.min(3,Math.floor((j-air)/1.25));
+          const [x,z]=phase?lane[phase-1]:water;
+          const [a,b]=phase===3?[goal.x,goal.z]:lane[phase];
+          const u=(j-air-phase*1.25)/(phase===3?duration-3.75:1.25);
+          if(index===3&&phase===3){
+            const g=1-u;
+            return swim(t,g*g*x+2*g*u*29+u*u*a,g*g*z+2*g*u*2+u*u*b,
+              Math.atan2(g*(29-x)+u*(a-29),g*(2-z)+u*(b-2)),'return');
+          }
+          return swim(t,x+(a-x)*u,z+(b-z)*u,Math.atan2(a-x,b-z),'return');
+        };
+      }
       group.forEach(([spot,face,seated,delay,path,fate],gi)=>{
         const walkPts=path(spot[0],spot[1],lane[gi]),E=walkPts.at(-1),wadeL=33-o.along(E[0],E[1]),R=[E[0]+deeper[0]*wadeL,E[1]+deeper[1]*wadeL];  // ramp down to u 33 (~.4 deep)
         const legs=[];let T=delay+(seated?.8:0);
@@ -2982,6 +3056,7 @@ function createGreybox(){
         legs.push({t:T,d:wadeL/1.05,a:E,b:R,wade:true});T+=wadeL/1.05;
         const target=t=>fate.ring!==undefined?(r=>({x:r.x,y:r.y-.06,z:r.z,ring:true}))(W.ringAt(fate.ring,t)):
           (([cx,cz,rr,w])=>{const a=w*t+gi,x=cx+rr*Math.cos(a),z=cz+rr*Math.sin(a);return {x,y:swimY(x,z,t),z,h:Math.atan2(-Math.sin(a)*w,Math.cos(a)*w)}})(fate.loop);
+        const circuit=fate?.loop&&shoreCircuit(group[gi],target);
         const atSpot={x:spot[0],y:PLAZA,z:spot[1],h:face,v:0,s:0,seated};
         agents.push(Object.assign(agent({at:spot,face,accent:pick(agents.length+9-(palm.queue.guests.length-12))}),{zone:'hub',wavePool:true,fate:fate?(fate.ring!==undefined?'ring':'swim'):'deck',seatedAtStart:seated,
           pose(t){
@@ -2992,6 +3067,10 @@ function createGreybox(){
               return {x,z,y:L.wade&&poolContains(o,x,z)?Math.min(PLAZA,o.depth(x,z)):PLAZA,h:Math.atan2(L.b[0]-L.a[0],L.b[1]-L.a[1]),v:1,s:(L.t+f*L.d)*1.2,wade:L.wade}}
             // Swim from the end of the ramp (from the wading feet, easing up to the surface) onto the moving target, then stay with it.
             const end={x:R[0],y:Math.min(PLAZA,o.depth(R[0],R[1])),z:R[1]},q=target(t),dd=hyp2(q.x-end.x,q.z-end.z),Ts=Math.max(2,dd/1.5),f=Math.min(1,(e-T)/Ts);
+            if(circuit&&f===1){
+              const excursion=circuit(t);
+              if(excursion)return excursion;
+            }
             const p=lerpPose(end,q,f*f*(3-2*f));
             return {x:p.x,y:p.y,z:p.z,h:f<1?Math.atan2(q.x-end.x,q.z-end.z):(q.h??Math.atan2(-o.waveDir[0],-o.waveDir[1])),v:0,s:0,seated:!!q.ring&&f>=1,swim:!q.ring||f<1};
           }}));
