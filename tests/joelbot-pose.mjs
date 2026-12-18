@@ -84,8 +84,14 @@ sandbox.start=({player,enemies,smooth})=>({resize(){},draw(s){
  }
  count++;
 }});
-vm.runInNewContext(fs.readFileSync('joelbot/game.js','utf8')+`
-startGame(start);
+// Paint both startup frames, then let the deterministic ticks below own the clock.
+let paints=0,ready=0;
+Object.assign(sandbox,{setTimeout,clearTimeout,sceneReady(){ready++},requestAnimationFrame(fn){
+ if(++paints<=2)queueMicrotask(()=>fn(paints*16));
+}});
+await vm.runInNewContext(fs.readFileSync('joelbot/game.js','utf8')+`
+(async()=>{
+await startGame(start,sceneReady);
 function tick(n){for(let i=0;i<n;i++){step(1/120);if(i%2===0)render(1/60)}}
 function tap(k){press(k);release(k)}
 reset();health=1;tick(30);health=3;damage(0,0);tick(30);reset();press('KeyF');tick(300);release('KeyF');tick(90);press('Space');tick(46);release('Space');tap('KeyF');tick(10);tap('ControlLeft');tick(160);
@@ -99,7 +105,10 @@ reset('board');press('KeyW');tick(50);tap('ControlLeft');tick(420);release('KeyW
 reset('walls');press('KeyA');press('Space');tick(60);release('Space');release('KeyA');tap('Space');tick(90);reset();tick(500);
 reset(true);player.x=-3.6;angle=targetAngle=-Math.PI/2;player.z=cz=-29;player.y=floatY;flight='float';
 tick(200);press('KeyW');tick(180);release('KeyW');
+})();
 `,sandbox);
+assert.equal(ready,1);
+assert.equal(paints,3);
 const tread=strokes.filter(f=>f.speed<.1),crawl=strokes.filter(f=>f.speed>3.8);
 assert(tread.length>65&&crawl.length>45,'idle and travelling swimming frames');
 assert(Math.max(...tread.map(f=>f.scull))-Math.min(...tread.map(f=>f.scull))>.65,'sculling while treading');

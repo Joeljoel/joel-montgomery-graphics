@@ -1,4 +1,4 @@
-import {turbineJet} from './turbine-jet.js?v=0.266.0-dev';
+import {turbineJet} from './turbine-jet.js?v=0.302.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part} from './models.js?v=0.10.0';
 
@@ -18,6 +18,7 @@ function flame(){
 
 export function propulsion(scene){
   const root=group(scene),shell=flame(),jet=turbineJet(scene);
+  root.name='Boot jets';
   const blue=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.82,depthWrite:false});
   const white=new T.MeshBasicMaterial({color:0xf6fffc});
   const cyan=new T.MeshBasicMaterial({color:0x2eefff});
@@ -36,7 +37,7 @@ export function propulsion(scene){
   let kind,length;
   function thrust(s,p){
     kind=null;
-    const sprint=s.sprinting&&!s.airborne&&!s.slide&&!s.grinding&&Math.hypot(p.vx,p.vz)>2;
+    const sprint=s.running&&s.sprinting&&!s.airborne&&!s.slide&&!s.grinding&&Math.hypot(p.vx,p.vz)>2;
     if(!sprint||s.resetId!==lastReset)since=0;
     lastReset=s.resetId;
     if(sprint)since+=s.elapsed;
@@ -49,7 +50,7 @@ export function propulsion(scene){
     }else if(s.plunge?.lift){
       power=1.52*pulse(s.plunge.liftAge/.31);feet=true;
     }else if(s.flight==='double'||mega){
-      kind=mega?(s.chargedLaunch?'charged':null):'double';
+      if(s.combinedBoost&&(!mega||s.chargedLaunch)&&p.vy>0)kind='combined';
       power=(mega?2.15:1.43)*pulse(s.moveAge/(mega?.29:.22));feet=true;
     }else if(s.dashTime>0){
       kind='dash';power=1.6*pulse(1-s.dashTime/s.dashDuration);
@@ -58,13 +59,17 @@ export function propulsion(scene){
     }
     length=kind==='sprint'?.51+.88*kick:kind==='dash'?power*1.18:power*.92;
     const pullback=sprint?.4*kick:mega?.19*power:0;
-    root.visible=!kind&&power>.01;
+    root.visible=(feet||!kind)&&power>.01;
     if(!root.visible)return pullback;
     root.position.set(p.x,p.y,p.z);root.rotation.y=p.face;
-    for(const {plume,side,flecks,boot} of pair){
+    for(const emitter of pair){
+      const {plume,side,flecks,boot}=emitter;
       // Track the animated sockets while the exhaust direction stays in world space.
       if(boot&&chassis){
-        if(feet)boot.localToWorld(anchor.set(0,-.18,0));
+        if(feet){
+          emitter.socket??=scene.getObjectByName('Joelbot asset')?.getObjectByName(boot.name);
+          (emitter.socket||boot).localToWorld(anchor.set(0,emitter.socket?-.128:-.18,0));
+        }
         else chassis.localToWorld(anchor.set(side*.218,.125,-.17));
         plume.position.copy(root.worldToLocal(anchor));
       }else plume.position.set(side*.19,.67,0);

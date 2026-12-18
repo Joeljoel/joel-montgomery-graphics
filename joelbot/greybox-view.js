@@ -31,7 +31,7 @@ import {crowdView,viewCamera} from './crowd.js?v=0.239.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.213.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.260.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.304.0-dev';
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.239.0-dev';
 
 
@@ -3335,7 +3335,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const paved=bake(pave);paved.castShadow=false;
   }
   // Small rest stops in the gaps between the fountain circuit and outer guest paths.
-  // Static decoration only. Bake each nook together, including the striped canopy.
+  const restStops=[];
   for(const [x,z,colour] of [[-14,-2,tile],[-12.7,17.8,tomato],[7.5,21,0x169ad1]]){
     const nook=group(g,x,P,z);
     nook.rotation.y=Math.atan2(FX-x,FZ-z);
@@ -3344,8 +3344,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // Warm timber slats and a small contact shade inside the existing pad.
     const shadow=flat(nook,new T.CircleGeometry(1,20),0xc4a06d,.034);
     shadow.scale.set(1.45,.61,1);
-    const custom=x===-12.7;
-    const furnishings=custom?group(nook):nook;
+    const furnishings=group(nook);
     const wood=[0xbb6534,0xd48743,0xe39c56];
     for(const side of [-1,1]){
       box(furnishings,white,side*.93,.27,0,.15,.54,.74);
@@ -3375,23 +3374,43 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       }
       for(let j=-1;j<=1;j++)part(furnishings,new T.IcosahedronGeometry(.127),j?amber:tomato,px+j*.16,1.15-.1*Math.abs(j),.16+j*.1);
     }
-    if(custom){
-      bake(furnishings).castShadow=false;
-      parkAsset('RestStop',model=>{
-        const finish=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,
-          shininess:14,specular:0x201a13});
-        model.traverse(m=>{
-          if(!m.isMesh)return;
-          if(!['Sailcloth','Fittings'].includes(m.material.name))m.material=finish;
-          m.material.side=T.DoubleSide;
-          m.castShadow=false;
-        });
-        nook.add(model);
-        nook.remove(furnishings);
-      },'0.276.0-dev');
-    }
+    bake(furnishings).castShadow=false;
     bake(nook).castShadow=false;
+    restStops.push({nook,furnishings,colour});
   }
+  // One load for all three pads. Keep the fallback sets until every copy
+  // is ready, including its own accent stripe on the matte canvas.
+  parkAsset('RestStop',model=>{
+    const finish=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,
+      shininess:14,specular:0x201a13});
+    model.traverse(m=>{
+      if(!m.isMesh)return;
+      if(!['Sailcloth','Fittings'].includes(m.material.name))m.material=finish;
+      m.material.side=T.DoubleSide;
+      m.castShadow=false;
+    });
+    const sets=restStops.map(({colour})=>{
+      if(colour===tomato)return model;
+      const copy=model.clone(),paint=new T.Color(colour);
+      copy.traverse(m=>{
+        if(m.material?.name!=='Sailcloth')return;
+        const src=m.geometry,geo=new T.BufferGeometry();
+        geo.setIndex(src.index);
+        for(const [key,attr] of Object.entries(src.attributes))
+          geo.setAttribute(key,key==='color'?attr.clone():attr);
+        const fabric=geo.attributes.color;
+        for(let i=0;i<fabric.count;i++){
+          // Papaya panels have low green. Leave the ivory gores untouched.
+          if(fabric.getY(i)<.3)fabric.setXYZ(i,paint.r,paint.g,paint.b);
+        }
+        m.geometry=geo;
+      });
+      return copy;
+    });
+    restStops.forEach(({nook,furnishings},i)=>{
+      nook.add(sets[i]);nook.remove(furnishings);
+    });
+  },'0.276.0-dev');
   // A shallow drinks window against the northwest berm, between the flume
   // columns. One baked fixture and a single sign, no actor or collision.
   {
@@ -4126,7 +4145,25 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const legs=[d.orange,d.orange.next],B=d.orange.bowl;
     for(const P of legs){
       const L=P.length,at=s=>P.path(Math.max(0,Math.min(1,s/L))),pts=(a,b,step=1)=>{const o=[];for(let s=a;s<=b+1e-6;s+=step)o.push(at(s));return o};
-      const bore=(a,b,mat)=>{const P2=pts(a,b,1);if(P2.length<2)return;const curve=new T.CatmullRomCurve3(P2.map(q=>V(q,C)));const m=new T.Mesh(new T.TubeGeometry(curve,Math.max(4,P2.length*2),R,18,false),mat);m.castShadow=false;g2.add(m)};
+      const bore=(a,b,mat)=>{
+        const rings=pts(a,b,1);
+        if(rings.length<2)return;
+        const curve=new T.CatmullRomCurve3(rings.map(q=>q.roll?new T.Vector3(...P.section(q,0,C)):V(q,C)));
+        const n=rings.length*2,geo=new T.TubeGeometry(curve,n,R,18,false);
+        if(mat===guardMat&&rings.some(q=>q.roll)){
+          // Keep the transparent sleeve and its rings. Reduce the amber
+          // overlay only where the run rolls up to face the guest stairs.
+          const tint=[];
+          for(let i=0;i<=n;i++){
+            const s=a+curve.getUtoTmapping(i/n)*(rings.length-1);
+            const alpha=1-.74*T.MathUtils.smoothstep(Math.abs(at(s).roll||0),0,.48);
+            for(let j=0;j<=18;j++)tint.push(1,1,1,alpha);
+          }
+          geo.setAttribute('color',new T.Float32BufferAttribute(tint,4));
+          mat.vertexColors=true;
+        }
+        const m=new T.Mesh(geo,mat);m.castShadow=false;g2.add(m);
+      };
       for(const [a,b,t] of P.spans){
         if(t==='t'||t==='u')bore(a,b,t==='t'?tubeMat:guardMat);
         if(t==='t')for(let s=a+1.5,k=0;s<b-1;s+=2.2,k++){const q=at(s),f=frame(q,at(s+.5)),ang=(k*2.39)%(Math.PI*2);
@@ -4157,6 +4194,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     });
     // Keep the procedural surfaces for the saddle fit and as a load fallback.
     parkAsset('SummitFlume',art=>{
+      if(art.getObjectByName('Approach')?.userData.palmBank!==306)return;
       const pieces=['Dish','Inlet','Outlet','Approach','Return','Couplers'];
       // Validate the four source grids before retiring their draw calls.
       const grids=[[0,17157],[4,2401],[9,7987],[13,1078]];
@@ -4180,7 +4218,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         upper.material=enamel;
       }
       for(const o of g2.children)if(o.material===tubeMat)o.material=blue;
-    },'0.291.0-dev');
+    },'0.306.0-dev');
     // Cosmetic underside only. The inner bowl, saddle ray targets and ride
     // stay on the original mount even if this separate skin cannot load.
     parkAsset('SummitFairing',fairing=>{
@@ -4229,7 +4267,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         }
         const span=P.bowlCut*L/(P.track.length-1);
         const w=P===d.orange?T.MathUtils.smoothstep(s,span,L):1-T.MathUtils.smoothstep(s,0,span);
-        const y0=q.y-(w>0?.35-.235*w:.55),gy=ground(q.x,q.z,y0-.5);if(gy===null||y0-gy<2.5)continue;
+        // End the existing upright just inside the rotated underside.
+        const y0=q.y-(q.roll ? .39/Math.cos(q.roll)-.075 : w>0?.35-.235*w:.55),gy=ground(q.x,q.z,y0-.5);if(gy===null||y0-gy<2.5)continue;
         if(others.some(o=>o.y<y0-1&&o.y>gy&&Math.hypot(o.x-q.x,o.z-q.z)<2.6))continue;
         // v0.247: no column stands on the public Palm River path (paving x -112..-50, z -10.5..5.3).
         if(q.x-O>-112&&q.x-O<-50&&q.z>-10.5&&q.z<5.3)continue;

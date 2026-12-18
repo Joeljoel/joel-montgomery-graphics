@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.300.0-dev';
+const buildVersion='0.309.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -604,7 +604,11 @@ function exhaust(direction,force=1){
       vy:back?Math.sin(i)*1.6:radial?.15+Math.random():direction==='up'?4:-4});
   }
 }
+// Visual only. Sample jump intent at ignition so inertia and
+// Photo Flight's key release cannot change the kind of exhaust.
+let combinedBoost=false;
 function launch(speed,kind){
+  combinedBoost=(kind==='double'||kind==='rebound')&&Math.hypot(horizontal(),vertical())>.15;
   if(kind==='double'||kind==='dash')exhaust(kind==='dash'?'back':'down');
   grinding=false;slide=skim=0;
   chargedLaunch=false;player.vy=speed;
@@ -2032,7 +2036,7 @@ function render(elapsed){
   const raft=spare||(demo?.palm?.raft?.mounted?demo.palm.raft:null);
   if(spare)raft.lift=raft.seat*(demo.spares.position(raft,waterClock).y-player.y+.30);
   else if(raft)raft.lift=raft.seat*(.22+(demo.sliding?0:Math.max(0,demo.runout.surface-player.y-.08)));
-  view.draw({outfit,equippedHead:equipped.head,fitAmount,raft,
+  view.draw({running,combinedBoost,outfit,equippedHead:equipped.head,fitAmount,raft,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     free:scout,hideSlides,approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
@@ -2080,11 +2084,20 @@ const params=new URLSearchParams(location.search);
 // playground, or the older ?demo and ?practice. Each map keeps its own save.
 const maps={park:'park',greybox:'greybox',playground:['basic-art','bounce-art'].includes(params.get('patrolPreview'))?'arena':false};
 reset(params.has('demo')?'demo':params.has('practice')?false:Object.hasOwn(maps,params.get('map')??'')?maps[params.get('map')]:'greybox');
-function startGame(createView){
+// Embedded or occluded WebKit views can suspend animation frames. Yield to
+// paint when possible, but never depend on a paint to build the scene.
+function startupFrame(){
+  return new Promise(resolve=>{
+    const id=requestAnimationFrame(now=>{clearTimeout(timer);resolve(now)});
+    const timer=setTimeout(()=>{cancelAnimationFrame(id);resolve(performance.now())},100);
+  });
+}
+async function startGame(createView,sceneReady){
   view=createView({get demo(){return demo},throwerStation,bossStation,chaseStation,bowlLab,ride,canvas,platforms,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[]),...(greybox?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
   resize();
   addEventListener('resize',resize);
-  const loading=document.querySelector('#loading');
+  sceneReady();
+  await startupFrame();
   if(view.warmPool&&!demo?.active){
     // Run the complete pool render path while the loading card covers the
     // canvas. This includes the splash instances and transmission pass.
@@ -2101,9 +2114,7 @@ function startGame(createView){
     render(0);
     Object.assign(player,{x:keep.x,y:keep.y,z:keep.z});cx=keep.cx;cy=keep.cy;cz=keep.cz;angle=keep.angle;
   }
-  requestAnimationFrame(now=>{
-    frame(now);
-    if(loading)loading.hidden=true;
-    captureMouse();
-  });
+  const now=await startupFrame();
+  frame(now);
+  captureMouse();
 }

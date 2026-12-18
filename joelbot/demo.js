@@ -24,7 +24,8 @@ export function flume(root,d){
         const x=offset*width;
         const px=p.x+x*Math.cos(p.face),pz=p.z-x*Math.sin(p.face);
         const level=p.y+y+x*.26*p.bank;
-        points.push(px,level,pz);
+        if(p.roll)points.push(...d.section(p,x,y));
+        else points.push(px,level,pz);
         if(tint){
           const u=i/(section.length-1),distance=(d.nearMouthWater<0?1-u:u)*d.length;
           const fraction=T.MathUtils.smoothstep(distance,0,Math.abs(d.nearMouthWater));
@@ -82,6 +83,7 @@ export function flume(root,d){
   for(const side of [-1,1]){
     const rail=d.track.map((p,i)=>{
       const offset=side*1.92*width;
+      if(p.roll)return d.section(p,offset,1.13);
       return [p.x+offset*Math.cos(p.face),p.y+1.13+side*.5*width*p.bank,p.z-offset*Math.sin(p.face)];
     });
     const railSections=d.short?[rail.slice(first,last+1)]:[rail.slice(0,141),rail.slice(164)];
@@ -137,7 +139,8 @@ export function flume(root,d){
       const u=(i*.127+t*.66)%1,p=d.path(u);
       m.visible=u>=dryUntil&&(d.short||u<d.gapStart||u>d.gapEnd);
       const x=Math.sin(i*13)*.94*width;
-      m.position.set(p.x+x*Math.cos(p.face),p.y+.074+x*.26*p.bank,p.z-x*Math.sin(p.face));
+      if(p.roll)m.position.set(...d.section(p,x,.074));
+      else m.position.set(p.x+x*Math.cos(p.face),p.y+.074+x*.26*p.bank,p.z-x*Math.sin(p.face));
       m.rotation.set(0,p.face,0);
     });
     spray.forEach((m,i)=>{
@@ -145,7 +148,8 @@ export function flume(root,d){
       if(!m.visible)return;
       const a=(i*.146+t*2.7)%1,p=d.path(Math.max(0,d.ride-a*.13));
       const x=(i%2?1:-1)*(.29+a*.88)*width;
-      m.position.set(p.x+x*Math.cos(p.face),p.y+.14+3.9*a*(1-a)+x*.26*p.bank,p.z-x*Math.sin(p.face));
+      if(p.roll){m.position.set(...d.section(p,x,.14));m.position.y+=3.9*a*(1-a)}
+      else m.position.set(p.x+x*Math.cos(p.face),p.y+.14+3.9*a*(1-a)+x*.26*p.bank,p.z-x*Math.sin(p.face));
       m.scale.setScalar(.085*(1-a));
     });
   };

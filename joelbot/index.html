@@ -113,7 +113,25 @@ body.pad footer .keys,body.pad .touch{display:none!important}
 @media(max-width:420px){#version{padding-inline:4px;letter-spacing:normal}}
 body.fitting :is(header,footer,#pad-hint,#pause,#version,#camera-control,#camera,#splash-title,#land-title,#scout-hint){display:none!important}
 </style></head>
-<body><div id="loading" style="position:fixed;z-index:10;inset:0;background:linear-gradient(150deg,#164581,#13b6ca);color:white;text-align:center;padding-top:38vh;font-weight:800"><strong style="font-size:52px;letter-spacing:-3px">Joelbot</strong><br>Opening the park…</div><canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Press Escape to pause."></canvas>
+<style>
+#loading{position:fixed;z-index:10;inset:0;overflow:auto;background:linear-gradient(150deg,#164581,#13b6ca);color:white;text-align:center;padding:clamp(16px,38vh,max(16px,100dvh - 200px)) 16px 16px;font-weight:800}
+#loading strong{display:block;font-size:52px;letter-spacing:-3px}
+#park-track{width:min(260px,78vw);height:10px;margin:20px auto 10px;background:#083f69aa;border-radius:10px;overflow:hidden}
+#park-track span{display:block;background:#ffdf77;border-radius:inherit;height:100%;width:var(--done,32%)}
+#park-track:not([aria-valuenow]) span{animation:search-park 1.1s ease-in-out infinite alternate}
+@keyframes search-park{from{transform:translateX(0)}to{transform:translateX(213%)}}
+@media(prefers-reduced-motion:reduce){#park-track:not([aria-valuenow]) span{animation:none;width:100%;background:repeating-linear-gradient(120deg,#ffdf77 0 6px,transparent 6px 12px)}}
+#park-phase{font-size:14px;font-weight:600;text-shadow:0 1px 3px #164581}
+#park-retry{margin-top:14px}
+</style>
+<body>
+<div id="loading">
+  <strong>Joelbot</strong>Opening the park…
+  <div id="park-track" role="progressbar" aria-label="Park startup" aria-valuemin="0" aria-valuemax="4" aria-describedby="park-phase"><span></span></div>
+  <div id="park-phase" role="status">Loading game files…</div>
+  <button type="button" id="park-retry" hidden>Try again</button>
+</div>
+<canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Press Escape to pause."></canvas>
 <div id="basin-fade" style="position:fixed;inset:0;background:#12395c;opacity:0;pointer-events:none;z-index:1"></div>
 <div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden>Canyon<br>Passage</div><header><div id="health" role="img"></div><div><div id="score"><a id="home" href="../" title="Joel Montgomery home">Joelbot</a> · <span id="coins" aria-live="polite"></span></div><div id="hint"></div></div></header>
 <button hidden id="retry">Out of health · Jump to retry</button>
@@ -204,12 +222,53 @@ body.fitting :is(header,footer,#pad-hint,#pause,#version,#camera-control,#camera
     <button id="credits-back">Back</button>
   </section>
 </dialog>
-<output hidden></output><script src="./audio.js?v=0.62.0-dev"></script><script src="./progress.js?v=0.25.0-dev"></script><script src="./slide-park.js?v=0.29.0-dev"></script><script src="./arrival.js?v=0.25.0-dev"></script><script src="./lands.js?v=0.236.0-dev"></script><script src="./tutorial-terrain.js?v=0.190.0-dev"></script><script src="./tutorial-arena.js?v=0.190.0-dev"></script><script src="./greybox.js?v=0.300.0-dev"></script><script src="./wardrobe-ui.js?v=0.134.0-dev"></script><script src="./wave-spares.js?v=0.171.0-dev"></script><script src="./lazy-spares.js?v=0.286.0-dev"></script><script src="./spare-fleet.js?v=0.171.0-dev"></script><script src="./bowl-lab.js?v=0.234.0-dev"></script><script src="./thrower.js?v=0.260.0-dev"></script><script src="./boss.js?v=0.286.0-dev"></script><script src="./chase.js?v=0.260.0-dev"></script><script src="./game.js?v=0.300.0-dev"></script><script type="module">
-try {
-  const {createView}=await import('./view.js?v=0.300.0-dev');
-  startGame(createView);
-} catch(error) {
-  document.querySelector('#loading').hidden=true;console.error(error);
-  document.querySelector('header').textContent='Could not start Joelbot. Check WebGL support and reload.';
-}
+<output hidden></output>
+<script>
+const parkStartup=(()=>{
+  const screen=document.querySelector('#loading'),track=document.querySelector('#park-track');
+  const label=document.querySelector('#park-phase'),retry=document.querySelector('#park-retry');
+  let failed=false;
+  // Keep menu shortcuts out of startup, including keyboard activation of Retry.
+  const blockKeys=e=>e.stopImmediatePropagation();
+  window.addEventListener('keydown',blockKeys,true);
+  retry.onclick=()=>location.reload();
+  function fail(error){
+    if(failed)return;
+    failed=true;
+    console.error(error);
+    track.hidden=true;
+    label.textContent='Couldn’t open the park. Check your connection and WebGL support.';
+    retry.hidden=false;
+    retry.focus();
+  }
+  function scriptError(e){
+    if(e.target instanceof HTMLScriptElement||e.target===window)fail(e.error||e.target.src||e.message);
+  }
+  window.addEventListener('error',scriptError,true);
+  function stage(done,message){
+    track.setAttribute('aria-valuenow',done);
+    track.style.setProperty('--done',done*25+'%');
+    label.textContent=message;
+  }
+  return async load=>{
+    window.removeEventListener('error',scriptError,true);
+    if(failed)return;
+    try{
+      stage(1,'Loading the 3D engine…');
+      const {createView}=await load();
+      stage(2,'Building the scene…');
+      // Yield a paint before synchronous scene construction, even on a cache hit.
+      await startupFrame();
+      await startupFrame();
+      await startGame(createView,()=>stage(3,'Drawing the first view…'));
+      stage(4,'Ready');
+      screen.hidden=true;
+      window.removeEventListener('keydown',blockKeys,true);
+    }catch(error){fail(error)}
+  };
+})();
+</script>
+<script defer src="./audio.js?v=0.62.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.29.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.236.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./greybox.js?v=0.306.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.134.0-dev"></script><script defer src="./wave-spares.js?v=0.171.0-dev"></script><script defer src="./lazy-spares.js?v=0.286.0-dev"></script><script defer src="./spare-fleet.js?v=0.171.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.260.0-dev"></script><script defer src="./boss.js?v=0.286.0-dev"></script><script defer src="./chase.js?v=0.260.0-dev"></script><script defer src="./game.js?v=0.309.0-dev"></script>
+<script type="module">
+parkStartup(()=>import('./view.js?v=0.309.0-dev'));
 </script></body></html>

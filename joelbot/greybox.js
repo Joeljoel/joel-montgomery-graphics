@@ -1355,16 +1355,50 @@ function createGreybox(){
       const turn=Math.atan2(b.x-q.x,b.z-q.z)-Math.atan2(q.x-a.x,q.z-a.z);
       return -.86*weight*Math.tanh(3.5*Math.sin(turn));
     });
+    // Roll only the glazed Palm bend about the ride invert. Keep the
+    // approach, open jet climb and both portal rings in their original pose.
+    const palm=spans.find(([,,tag])=>tag==='u');
+    if(palm){
+      const [start,end]=palm;
+      const ramp=x=>{const t=clamp(x);return t*t*t*(10+t*(6*t-15))};
+      // Integrate a smoothstep roll rate. The first and last third
+      // ease into the steady middle rate with zero acceleration at joins.
+      const shoulder=x=>{
+        const t=clamp(x),u=3*Math.min(t,1-t);
+        const f=u<1 ? .5*u*u*u*(1-.5*u) : 1.5*t-.25;
+        return u<1&&t>.5 ? 1-f : f;
+      };
+      const begin=start+10,finish=end-1;
+      o.rollAt=s=>-40*Math.PI/180*shoulder((s-begin)/18)*shoulder((finish-s)/16);
+      for(let i=0;i<track.length;i++){
+        const roll=o.rollAt(i*step);
+        if(roll)track[i].roll=roll;
+      }
+      // Settle the rider before the bank and release at the level portal.
+      o.brace=s=>ramp((s-begin+5)/5)*ramp((end-s)/2.5);
+      // Rigid rotation keeps the floor, water and rim spacing constant.
+      o.section=(p,x,h)=>{
+        const c=Math.cos(p.roll),sn=Math.sin(p.roll),side=x*c-h*sn;
+        return [p.x+side*Math.cos(p.face),p.y+x*sn+h*c,p.z-side*Math.sin(p.face)];
+      };
+    }
     // Use the same interpolated crossfall for the mesh, seat and water.
     for(let i=0;i<track.length;i++)track[i].bank=banks[i];
     o.path=u=>{
       const q=sample(u),k=clamp(u)*(track.length-1),i=Math.min(track.length-2,Math.floor(k));
+      if(o.rollAt)q.roll=o.rollAt(k*step);
       q.bank=banks[i]+(banks[i+1]-banks[i])*(k-i);
       return q;
     };
     o.camAt=u=>{const s=u*o.length;let w=0;for(const [a,b] of enclosed)w=Math.max(w,Math.min(1,(s-a+4)/4,(b-s+4)/4));w=Math.max(0,w);return {back:4-1.4*w,up:2.26-1.2*w}};
     // Low tube spans beside paths are solid outside, so nobody walks into the trough (the top is the tube's crown).
-    o.shells=enclosed.filter(([a,b,t])=>t==='u').map(([a,b])=>{const pts=[];for(let s=a;s<=b;s+=1)pts.push(o.path(s/o.length));
+    o.shells=enclosed.filter(([a,b,t])=>t==='u').map(([a,b])=>{
+      const pts=[];
+      for(let s=a;s<=b;s+=1){
+        const q=o.path(s/o.length);
+        if(q.roll){const [x,,z]=o.section(q,0,.8);q.x=x;q.z=z}
+        pts.push(q);
+      }
       let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,hi=-1e9,lo=1e9;for(const q of pts){x0=Math.min(x0,q.x-origin);x1=Math.max(x1,q.x-origin);z0=Math.min(z0,q.z);z1=Math.max(z1,q.z);hi=Math.max(hi,q.y);lo=Math.min(lo,q.y)}
       const sh=shaped((x0+x1)/2,(z0+z1)/2,x1-x0+6,z1-z0+6,hi+3.4,'orangeShell',(x,z)=>pts.some(q=>Math.hypot(q.x-origin-x,q.z-z)<2.5),hi+3.4-lo+2);
       sh.orangeShell=true;return sh});
@@ -1555,6 +1589,8 @@ function createGreybox(){
       const offset=-r.lane*blend*1.1;
       if(inlet&&weight>0){
         Object.assign(p,bowl.entrySeat(at,-r.lane,weight));
+      }else if(at.roll){
+        [p.x,p.y,p.z]=course.section(at,offset,0);
       }else{
         const steer=offset*(1-weight);
         p.x+=Math.cos(at.face)*steer;p.z-=Math.sin(at.face)*steer;

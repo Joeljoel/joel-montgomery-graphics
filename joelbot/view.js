@@ -1,13 +1,13 @@
-import {moveTrails} from './motion.js?v=0.267.0-dev';
+import {moveTrails} from './motion.js?v=0.307.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.170.0-dev';
-import {propulsion} from './thrust.js?v=0.267.0-dev';
+import {propulsion} from './thrust.js?v=0.302.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.281.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.293.0-dev';
 import {playerArt} from './player-art.js?v=0.272.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.274.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.304.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.261.0-dev';
 import {bossEffects} from './boss-view.js?v=0.286.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.260.0-dev';
@@ -167,7 +167,36 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyPar
     });
   };
 }
+// Palm splashdown stays in the same transparent pass at every distance.
+// Transmission would redraw the entire opaque park on the first close frame.
+function splashdownWater(scene,pool){
+  const material=new T.MeshPhongMaterial({
+    color:0x49cde0,specular:0xbdefff,shininess:80,transparent:true,
+    opacity:.52,depthWrite:false,side:T.DoubleSide,forceSinglePass:true
+  });
+  const geometry=new T.PlaneGeometry(pool.w,pool.d,40,56);
+  const surface=part(scene,geometry,material,pool.x,pool.surface,pool.z);
+  surface.rotation.x=-Math.PI/2;
+  surface.castShadow=false;
+  const pos=geometry.attributes.position;
+  let flat=true;
+  return (s,cam)=>{
+    surface.position.y=pool.surface;
+    const distance=surface.position.distanceTo(s.free||cam.position);
+    const detail=1-T.MathUtils.smoothstep(distance,17,38);
+    if(!detail&&flat)return;
+    flat=!detail;
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),z=pos.getY(i);
+      pos.setZ(i,detail*(.029*Math.sin(x*3+s.time*2.6+z)*Math.sin(z*3.57-s.time*2.1)+.011*Math.sin(z*5+x)));
+    }
+    pos.needsUpdate=true;
+    geometry.computeVertexNormals();
+  };
+}
+
 function water(scene,pool,loop,calm){
+  if(pool.kind==='runout')return splashdownWater(scene,pool);
   const water=new T.MeshPhysicalMaterial({
     color:0x79f1ff,roughness:.095,transmission:.81,thickness:.12,
     ior:1.18,side:T.DoubleSide
@@ -200,9 +229,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.300.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.306.0-dev';
 import {landView} from './world.js?v=0.239.0-dev';
-import {slideParkView} from './demo.js?v=0.260.0-dev';
+import {slideParkView} from './demo.js?v=0.304.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
@@ -340,6 +369,7 @@ export function createView(game){
     if(!side&&Math.abs(ladderOrbit)<.001)ladderOrbit=0;
     const orbit=angle+ladderOrbit;
     camera.position.set(cx+r*Math.sin(orbit)*Math.cos(pitch),cy+r*Math.sin(pitch),cz+r*Math.cos(orbit)*Math.cos(pitch));
+    s.seatRoll=s.seatLift=s.guardSide=0;
     const own=riding?.view?.();
     if(own){
       // The mounted bowl supplies a follow camera in its own frame.
@@ -359,6 +389,24 @@ export function createView(game){
       const outletBlend=outlet?1-smooth((u*d.length-3)/3):0;
       if(outletBlend)camera.position.lerp(new T.Vector3(outlet.ex,outlet.ey,outlet.ez),outletBlend);
       const look=new T.Vector3(aim.x+(player.x-here.x)*follow,aim.y+(portrait?.46:.78)+rise*.7,aim.z+(player.z-here.z)*follow);
+      const brace=d.brace?.(u*d.length)||0;
+      if(brace){
+        // Follow the same banked seat, keeping the horizon upright. Lift
+        // the boots onto the sloped wall at the limits of lateral travel.
+        s.seatRoll=here.roll||0;
+        const w=smooth(Math.min(1,Math.abs(s.seatRoll)/.42));
+        const edge=Math.hypot(player.x-here.x,player.z-here.z);
+        const wall=T.MathUtils.smoothstep(edge,.56,1.04);
+        s.guardSide=-Math.sign(game.demo.sliding.lane)*wall*brace;
+        s.seatLift=w*.035+.28*Math.abs(s.guardSide);
+        const bias=.48*w;
+        camera.position.x+=bias*(player.x-here.x);
+        camera.position.z+=bias*(player.z-here.z);
+        camera.position.y+=w*(.29+.52*Math.min(0,player.y-here.y));
+        look.x+=bias*(player.x-here.x);
+        look.z+=bias*(player.z-here.z);
+        look.y+=w*(-.51+.72*Math.min(0,player.y-here.y)+s.seatLift*.6);
+      }
       if(outletBlend)look.lerp(new T.Vector3(outlet.lx,outlet.ly,outlet.lz),outletBlend);
       camera.lookAt(look);
     }else{
