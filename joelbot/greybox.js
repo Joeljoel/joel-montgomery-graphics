@@ -689,6 +689,9 @@ function createGreybox(){
     staff.trays=[-144,-140,-136].map(x=>bed(x,11,4,3.6,dryY,'stairs',th));
     staff.stairs.push(flight(E,1,6.5,staff.turn.h,dryY),
       bed(-131.3,7.85,5.4,2.7,dryY,'stairs',th),staff.stationDeck,...staff.trays);
+    // Only neighbouring switchback flights can overlap at a player's shoulder.
+    const flights=staff.stairs.filter(b=>b.flight);
+    for(let i=1;i<flights.length;i++)flights[i-1].nextFlight=flights[i];
     // One extra stair flight of screen. The top remains below the
     // gondola dismount so walking across the third turn stays flush.
     const screenTop=18+(staff.stairs[1].h-12);

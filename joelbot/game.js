@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.372.0-dev';
+const buildVersion='0.373.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -1318,6 +1318,22 @@ document.querySelector('#reset').onclick=e=>{
   if(demo?.active){demo.clear();reset(demo.land?'park':'demo')}else reset();
   resumeGame();e.currentTarget.blur()};
 function inBounds(p,x,z,r=.16){return p.contains?p.contains(x,z):p.radius?Math.hypot(x-p.x,z-p.z)<p.radius+r:Math.abs(x-p.x)<p.w/2+r&&Math.abs(z-p.z)<p.d/2+r}
+// v0.373 solid-surface semantics, shared by barrier() (sides) and moveVertically() (floors):
+// - Slack: how far below the local top a body may be admitted sideways. The floor search
+//   lands a descending body anywhere in that same band, so an admitted position can't sink.
+//   Flat tops keep .001. Slopes allow .05. Thin stair flights give grounded walkers a .14 step.
+// - Underside: a thin flight (b.flight, a 0.4 slab) has an underside that follows its own
+//   surface, so its sides stay solid at the low end. Other sloped terrain keeps a solid base at
+//   h - thickness. oneWay pieces never block sideways, and none of this applies to them.
+function surfaceSlack(b,air,x,z){
+  if(!b.topAt)return .001;
+  // At the inner switchback edge, never step up into the flight overhead.
+  // Without room for the full body, keep the lower flight's side solid.
+  const above=b.nextFlight;
+  if(above&&inBounds(above,x,z)&&b.topAt(x,z)+1>undersideAt(above,x,z))return 0;
+  return b.flight&&!air ? .14 : .05;
+}
+function undersideAt(b,x,z){return b.flight&&b.topAt?b.topAt(x,z)-b.thickness:b.h-(b.thickness||1.6)}
 // A ring of droplets around the inflatable rim, using the water particle pool.
 function raftSplash(r){
   const surface=demo.hillside.chute.surface;
@@ -1936,7 +1952,7 @@ function step(dt){
     if(inBounds(wall,x,z)&&p.y> -1.55&&p.y<wall.h)return wall;
     if(currentPool&&!inBounds(currentPool,x,z,0))return currentPool;
     if(currentPool&&flight==='submerged'&&Math.abs(z-currentPool.z)>currentPool.d/2-.18)return currentPool;
-    return platforms.find(b=>!b.oneWay&&!b.radius&&b.car===undefined&&!(b===upperStop&&grinding===incline)&&!(b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from)&&!b.broken&&p.y<(b.topAt?b.topAt(x,z)-(b.summitFlight&&!airborne?.14:.05):b.h-.001)&&p.y+(b.arrival||b.riverPart?1.12:1)>b.h-(b.thickness||1.6)&&inBounds(b,x,z));
+    return platforms.find(b=>!b.oneWay&&!b.radius&&b.car===undefined&&!(b===upperStop&&grinding===incline)&&!(b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from)&&!b.broken&&p.y<(b.topAt?b.topAt(x,z):b.h)-surfaceSlack(b,airborne,x,z)&&p.y+(b.arrival||b.riverPart?1.12:1)>undersideAt(b,x,z)&&inBounds(b,x,z));
   }
   const startX=p.x,startZ=p.z;
   const hanging=flight==='dive'&&diveTime<hangDuration;
@@ -2127,13 +2143,20 @@ function moveVertically(dt,inputZ,startX,startZ){
     if(!b.oneWay&&(b.arrival||b.riverPart)&&b.base>0&&p.vy>0&&oldY+1.12<=b.base&&p.y+1.12>b.base&&inBounds(b,p.x,p.z)){
       p.y=b.base-1.12;p.vy=0;return;
     }
+    // A thin stair flight is a closed slab: a head rising from beneath stops at its local underside.
+    if(b.flight&&p.vy>0&&inBounds(b,p.x,p.z)){
+      const under=undersideAt(b,p.x,p.z);
+      if(oldY+1<=under+.001&&p.y+1>under){p.y=under-1;p.vy=0;return}
+    }
     const top=b.topAt?b.topAt(p.x,p.z):b.h;
     // The roller lip admits a boot within the same .05 slope tolerance
     // as barrier(). Catch it as the grate rises under a descending jump.
-    const followSlope=b.kind==='bowlGuard'? !wasAirborne&&Math.abs(oldY-b.topAt(startX,startZ))<.05 : b.topAt&&(!wasAirborne||b.kind==='rollerCover'&&p.vy<=0)&&Math.abs(oldY-top)<(b.summitFlight?.14:.05);
+    const followSlope=b.kind==='bowlGuard'? !wasAirborne&&Math.abs(oldY-b.topAt(startX,startZ))<.05 : b.topAt&&(!wasAirborne||b.kind==='rollerCover'&&p.vy<=0)&&Math.abs(oldY-top)<(b.flight?.14:.05);
     // A rising raft can meet a descending boot between simulation ticks.
     const oldTop=b.kind==='bowlGuard'?b.topAt(startX,startZ):wasAirborne&&b.previousH!==undefined?b.previousH:top;
-    if((followSlope||(oldY>=oldTop-.001||b.radius&&!wasAirborne)&&p.y<=top)&&inBounds(b,p.x,p.z)){
+    // v0.373: catch every descending body that barrier() admitted beside a slope, so it can't sink through.
+    const admitted=b.topAt&&!b.oneWay&&p.vy<=0&&oldY>=top-surfaceSlack(b,wasAirborne,p.x,p.z);
+    if((followSlope||(admitted||oldY>=oldTop-.001||b.radius&&!wasAirborne)&&p.y<=top)&&inBounds(b,p.x,p.z)){
       if(b===demo?.works?.hatch&&flight==='dive'&&demo.works.crack()){
         strike(1);sound('slam');puff();continue;
       }
