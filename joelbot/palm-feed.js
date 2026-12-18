@@ -292,7 +292,7 @@ export function palmStationView(live,d,player){
         spares.push(m);returning.delete(a);continue;
       }
       if(a.phase==='pool'&&a.age>1.25)m.geometry=openRing;
-      m.position.set(at[0],at[1],at[2]);m.rotation.y=at[3];
+      m.position.set(at[0],at[1],at[2]);m.rotation.set(at[4]||0,at[3],at[5]||0,'YXZ');
       if(a.phase==='walk'&&a.walk>=queue.rollAt){
         const u=Math.max(0,Math.min(1,(queue.belt.hood+2.65-at[0])/1.5,1-(a.walk-queue.hiddenAt)/.34));
         opening=Math.max(opening,u*u*(3-2*u));

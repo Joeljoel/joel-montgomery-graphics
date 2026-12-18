@@ -49,6 +49,7 @@ export function wreckFx(parent,groundAt,colors){
   }
   // Re-home a carrier mesh (and its children) as a free piece with the same world transform.
   function detach(mesh,v,w,dim=.82){
+    if(big.length>=12)return; // Five removable panels and seven burst assemblies per carrier.
     mesh.updateWorldMatrix(true,true);group.updateWorldMatrix(true,false);
     const c=mesh.clone(true);
     c.traverse(o=>{if(o.isSprite)o.visible=false;if(o.isMesh){o.material=o.material.clone();if(o.material.color)o.material.color.multiplyScalar(dim);if(o.material.emissive)o.material.emissiveIntensity=0;o.castShadow=true}});
@@ -109,7 +110,8 @@ export function wreckFx(parent,groundAt,colors){
     }
   }
   function clear(){
-    for(const c of big)group.remove(c);big.length=0;dyn.length=0;
+    for(const c of big){group.remove(c);c.traverse(o=>{if(o.isMesh)o.material.dispose()})}
+    big.length=0;dyn.length=0;
     for(const f of pool){f.o.visible=false;f.d=null;f.used=-1}
     fireT=-1;fire.visible=false;
   }

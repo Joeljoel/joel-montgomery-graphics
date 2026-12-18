@@ -11,7 +11,7 @@ const d=vm.runInNewContext(['progress','slide-park','arrival','lands','greybox']
   {localStorage:{getItem:()=>saved,setItem(){}}});
 d.parkSave.load();
 const root=new Group(),player={x:d.origin,y:8,z:0},step=palmStationView(root,d,player);
-const Q=d.palm.queue,B=Q.belt,active=new Map(),finished=[0,0,0],guests=new Set();
+const Q=d.palm.queue,B=Q.belt,active=new Map(),finished=[0,0,0],guests=new Set(),styles=new Set();
 const shutter=root.children.find(m=>m.position.z===B.z).children.find(m=>m.position.x===B.hood-.04);
 const initial=root.children.length;
 let launches=0,last=-Infinity,peak=0;
@@ -39,7 +39,13 @@ for(let frame=0;frame<480*30;frame++){
     if(a.phase==='pool')trip.pool=true;
     if(a.phase!=='walk')continue;
     if(q.carry>0&&q.carry<1)trip.lift=true;
-    if(q.carry===1&&q.v&&at[1]>q.y+1.3)trip.carry=true;
+    if(q.carry===1&&a.walk>3&&a.walk<Q.dropAt-3){
+      const y=at[1]+.36-q.y,offset=Math.hypot(at[0]-q.x,at[2]-q.z)+.36*Math.sin(at[5]);
+      assert(q.style==='hat'?y>.94&&offset<.01:
+        q.style==='drag'?y>.3&&y<.4&&offset>1.2:y>.43&&y<.6&&offset>1.2);
+      assert.equal(q.style,trip.style??q.style);
+      trip.style=q.style;styles.add(q.style);trip.carry=true;
+    }
     if(a.walk>=Q.rollAt){
       onBelt++;assert.equal(at[2],B.z);
       assert(at[0]<=B.start-1&&at[0]>=B.end+1);
@@ -50,7 +56,7 @@ for(let frame=0;frame<480*30;frame++){
   }
   assert(onBelt<=1);peak=Math.max(peak,active.size);
 }
-assert(finished.every(n=>n>=2)&&guests.size===12);
+assert(finished.every(n=>n>=2)&&guests.size===Q.guests.length&&styles.size===3);
 assert(root.children.length-initial<=5,'bounded mesh recycling');
 Q.reset();step(481);
 for(const trip of active.values())assert(!trip.mesh.visible);

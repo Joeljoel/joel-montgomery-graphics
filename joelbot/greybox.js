@@ -2446,9 +2446,10 @@ function createGreybox(){
   canopy.rim.push(Object.assign(bed(39.4,-67,.4,38,RIM,'canopyRim',RIM-14),{a:[39.2,-86],b:[39.2,-48]}));
   canopy.southRail=canopy.edgeRails[0];
   // The fixed west passage meets the descending branch only at full pressure.
+  const westLeafHeight=4.64;
   canopy.exit={trail:{a:[44,-44],b:[39.5,-44],half:1.5,h0:LV.deck,h1:LV.deck,L:4.5,topAt:()=>LV.deck},
     floor:bed(36,-44,6,3,LV.deck,'landing',28),
-    door:bed(34.32,-44,.22,3,LV.deck+2.65,'returnGate',2.65),
+    door:bed(34.32,-44,.22,3,LV.deck+westLeafHeight,'returnGate',westLeafHeight),
     label:'WEST SHORTCUT'};
   canopy.exit.door.exitDoor=true;
   // Follow the cliff coping, independent of the stair cut on the other side of the ledge.
@@ -2675,7 +2676,8 @@ function createGreybox(){
     }
     // One return walk and FIFO, with a separate travel profile per lane.
     {
-      const N=12,top=launchY,slots=[[-140,5],[-140,6.3],[-140,7.6]],ease=u=>smoothT(clamp(u));
+      // A round trip takes up to 203.4 seconds. Keep a full circuit at 9.3 s per start.
+      const N=22,top=launchY,slots=[[-140,5],[-140,6.3],[-140,7.6]],ease=u=>smoothT(clamp(u));
       const rides=palm.courses.map(course=>{
         // Ease off the pad, then follow the same arc and terminal speed as the player.
         const ride=[];
@@ -2737,26 +2739,42 @@ function createGreybox(){
         if(a.phase==='pool')return [q.x,Math.max(surf-.16,q.y-.25+.52*q.v),q.z,q.h];
         if(a.phase!=='walk'||!a.ticket||a.walk>=returnEnd)return null;
         const t=a.walk;
-        if(t<dropAt)return [q.x,PLAZA+.27+1.14*q.carry,q.z,Math.PI/2*(1-q.carry)];
         if(t<rollAt){
-          const u=(t-dropAt)/(rollAt-dropAt),f=ease(u);
-          return [unload[0]+(land-unload[0])*f,PLAZA+1.41-1.35*u*u+.18*Math.sin(Math.PI*u),belt.z,0];
+          // Move the hollow ring clear of the helmet before shifting it.
+          // Work from its tube centre (.36 above pivot), in the same
+          // eased heading as the carrier, even on the last two corners.
+          const size=a.kid?.83:1,drag=q.style==='drag',hat=q.style==='hat';
+          const up=ease((t-.86)/.56),out=ease((t-1.32)/.6),down=ease((t-1.67)/.63);
+          const u=clamp((t-dropAt)/(rollAt-dropAt)),send=ease(u);
+          const sweep=drag?ease((t-dropAt+2.4)/1.42):1;
+          const angle=-1.94*(1-sweep)*out;
+          const radius=hat?0:(1.17+.06*size)*out;
+          const h=q.h+angle,dx=Math.sin(h),dz=Math.cos(h);
+          const lift=1.32*size+.26;
+          const rest=hat?1.34*size:drag?.36+(.55*size-.36)*sweep:.55*size;
+          const y=.63+(lift-.63)*up+(rest-lift)*down;
+          const pitch=drag? .14*down*(1-sweep)*(1-send):0;
+          const arc=hat?.78*Math.sin(Math.PI*u):.14*Math.sin(Math.PI*u);
+          const r=radius-.36*Math.sin(pitch),forward=hat?ease((u-.1)/.69):send;
+          return [q.x+dx*r+(land-q.x-dx*r)*forward,
+            PLAZA+y+(belt.height-.08+.36-PLAZA-y)*send+arc-.36*Math.cos(pitch),
+            q.z+dz*r+(belt.z-q.z-dz*r)*forward,h+Math.PI/2,0,pitch];
         }
         return [land-3.3*(Math.min(t,hiddenAt)-rollAt),belt.height-.08,belt.z,0];
       }
       const open=()=>slide.ready()&&!!staff.stairGate?.broken;
       const guests=[],line=[],riders=[null,null,null],freeAt=[0,0,0];
-      // Leave enough time for even the fastest bay to follow the slowest
-      // without catching its swimmer. A clear tie rotates by tray order.
-      const boardTime=3,durations=rides.map(r=>r.duration);
-      const minGap=poolT+.5+Math.max(...durations)-Math.min(...durations)-boardTime;
+      // Stagger launch AND splashdown. The last swimmer can be on the
+      // shallow shelf while the next is at the lip. Reserve a full runout
+      // for a player, whose route after landing is not predictable.
+      const boardTime=3,minGap=6.3,exitGap=6;
       let now=0,turn=0,boarding=null,next=0,nextExit=0,serial=0;
       function resetQueue(){
         now=turn=next=nextExit=serial=0;boarding=null;
         riders.fill(null);freeAt.fill(0);line.length=0;
         guests.forEach((a,i)=>{
           a.phase='walk';a.lane=-1;a.age=0;a.ticket=0;a.moving=false;
-          a.walk=route.T-(i<3?i:(2+(i-2)*(route.T-2)/10));
+          a.walk=route.T-(i<3?i:(2+(i-2)*(route.T-2)/(N-2)));
           line.push(a);
         });
       }
@@ -2765,7 +2783,18 @@ function createGreybox(){
           const q=walker.pose(Math.min(a.walk,route.T-.00001));
           if(!a.moving)q.v=0;
           if(a.ticket&&a.walk<rollAt){
-            q.carry=ease((a.walk-1.14)/.75);
+            // Stable for one lease, rotating across trips and ages.
+            const style=(a.ticket*5+3)%13;
+            q.style=style===0?'hat':style<6?'drag':'front';
+            q.carry=ease((a.walk-1.32)/.85);
+            q.h=Math.PI/2*(1-ease((a.walk-.76)/.59));
+            for(const e of delivery.ev){
+              if(e.t<=1.95||e.t>a.walk+.39)continue;
+              q.h+=(e.h-q.h)*ease((a.walk-e.t+.39)/.78);
+            }
+            q.hoist=ease((a.walk-.82)/.49)*(1-ease((a.walk-1.35)/.58));
+            q.pull=q.style==='drag'?q.carry*(1-ease((a.walk-dropAt+2.4)/1.42)):0;
+            q.hat=q.style==='hat'?q.carry:0;
             q.reach=ease((a.walk-.8)/.33)*(1-ease((a.walk-dropAt)/.6));
             q.toss=ease((a.walk-dropAt)/.3)*(1-ease((a.walk-dropAt-.3)/.42));
           }
@@ -2800,7 +2829,7 @@ function createGreybox(){
           if(a.phase==='board'&&a.age>=boardTime){
             a.age-=boardTime;a.phase='ride';a.ticket=++serial;a.launch=now;freeAt[i]=now+4;
             riders[i]=a;boarding=null;next=now+minGap;
-            nextExit=now+rides[i].duration+poolT+.35;
+            nextExit=now+rides[i].duration+exitGap;
           }else if(a.phase==='ride'&&a.age>=rides[i].duration){
             a.age-=rides[i].duration;a.phase='pool';riders[i]=null;
           }else if(a.phase==='pool'&&a.age>=poolT){
@@ -2823,11 +2852,11 @@ function createGreybox(){
         }
       }
       for(let i=0;i<N;i++){
-        const a={id:i,role:'guest',zone:'palm',accent:pick(agents.length+7),offset:i/N,shown:open,
+        const a={id:i,role:'guest',zone:'palm',kid:i%4===2,accent:pick(agents.length+7),offset:(i%12)/12,shown:open,
           pose(){return pose(a)}};
         agents.push(a);guests.push(a);
       }
-      canopy.slideLoop=palm.queue={guests,line,slots,top,belt,raftAt,dropAt,rollAt,hiddenAt,returnEnd,rides,poolT,minGap,riders,tick,reset:resetQueue,
+      canopy.slideLoop=palm.queue={guests,line,slots,top,belt,raftAt,dropAt,rollAt,hiddenAt,returnEnd,rides,poolT,minGap,exitGap,riders,tick,reset:resetQueue,
         get boarding(){return boarding},get time(){return now},available,
         canJumpIn(i,z=staff.trays[i].z){
           // A guest can still be riding further down the flume. Wait only
@@ -2873,7 +2902,7 @@ function createGreybox(){
         const target=t=>fate.ring!==undefined?(r=>({x:r.x,y:r.y-.06,z:r.z,ring:true}))(W.ringAt(fate.ring,t)):
           (([cx,cz,rr,w])=>{const a=w*t+gi,x=cx+rr*Math.cos(a),z=cz+rr*Math.sin(a);return {x,y:swimY(x,z,t),z,h:Math.atan2(-Math.sin(a)*w,Math.cos(a)*w)}})(fate.loop);
         const atSpot={x:spot[0],y:PLAZA,z:spot[1],h:face,v:0,s:0,seated};
-        agents.push(Object.assign(agent({at:spot,face,accent:pick(agents.length+9)}),{zone:'hub',wavePool:true,fate:fate?(fate.ring!==undefined?'ring':'swim'):'deck',seatedAtStart:seated,
+        agents.push(Object.assign(agent({at:spot,face,accent:pick(agents.length+9-(palm.queue.guests.length-12))}),{zone:'hub',wavePool:true,fate:fate?(fate.ring!==undefined?'ring':'swim'):'deck',seatedAtStart:seated,
           pose(t){
             const e=fate?wave(t):null;if(e===null||!fate)return atSpot;
             if(e<delay)return atSpot;                                    // notices the waves

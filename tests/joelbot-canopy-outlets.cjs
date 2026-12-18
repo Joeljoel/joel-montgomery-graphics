@@ -5,7 +5,7 @@ const localStorage={getItem:k=>saves.get(k),setItem:(k,v)=>saves.set(k,v)};
 const sandbox={saves,localStorage,assert,console,document:{createElement:()=>canvas,querySelector:s=>s==='canvas'?canvas:{style:{},setAttribute(){}},querySelectorAll:()=>[],addEventListener(){}},URLSearchParams,location:{search:'?map=greybox'},devicePixelRatio:1,addEventListener(){},requestAnimationFrame(){},onkeydown:null,onkeyup:null,onblur:null};
 const controls=new Map(),fallback=sandbox.document.querySelector;
 sandbox.document.querySelector=q=>{if(!controls.has(q))controls.set(q,Object.assign(fallback(q),{blur(){},showModal(){},close(){}}));return controls.get(q)};
-vm.runInNewContext(['progress','slide-park','arrival','lands','greybox','boss','game'].map(f=>fs.readFileSync('joelbot/'+f+'.js','utf8')).join('\n')+`
+vm.runInNewContext(['progress','slide-park','arrival','lands','greybox','thrower','boss','game'].map(f=>fs.readFileSync('joelbot/'+f+'.js','utf8')).join('\n')+`
 function ticks(n){while(n-->0)step(1/120)}
 function until(f,max=2400){for(let i=0;i<max&&!f();i++)ticks(1);assert(f(),JSON.stringify([player,demo.objective(player),airborne,flight,demo.level]))}
 function tap(k){press(k);release(k)}
@@ -14,7 +14,7 @@ saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,repa
 function pos(o,r=7){const {x,z}=o.station.site.point(0,r);Object.assign(p,{x,z,y:o.station.site.bed(x,z),vx:0,vy:0,vz:0});airborne=false}
 
 function win(o){
- const st=o.station; pos(o);
+ const st=o.station; pos(o);protection=99; // progression fixture; contact tested separately in boss-bay
  for(let i=1;i<=3;i++){
    until(()=>st.bombs.some(b=>b.state==='ground'),1200);
    assert(!st.unit.dead||st.unit.generation>0);assert.equal(flight,'ordinary');const b=st.bombs.find(b=>b.state==='ground');

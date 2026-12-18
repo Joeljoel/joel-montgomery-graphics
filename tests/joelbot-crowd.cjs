@@ -112,8 +112,8 @@ log.push(riders.length+' river riders/loungers only after the refill; '+sliders.
  assert(logins.length>=24&&new Set(logins.map(e=>e[2])).size===3);
  assert.deepEqual(logins.slice(0,6).map(e=>e[2]),[0,1,2,0,1,2],'fair ties');
  for(let i=1;i<logins.length;i++)assert(logins[i][0]-logins[i-1][0]>=Q.minGap-.001);
- for(let i=1;i<atLip.length;i++)assert(atLip[i]-atLip[i-1]>=Q.poolT);
- assert.equal(new Set(returns).size,12);
+ for(let i=1;i<atLip.length;i++)assert(atLip[i]-atLip[i-1]>=Q.exitGap-.001);
+ assert.equal(new Set(returns).size,sliders.length);
  log.push('FIFO launches '+logins.length+' first six (time,guest,bay) '+JSON.stringify(logins.slice(0,6))+' max step '+maxJump);
  delete g.palm.dispatch;
 }

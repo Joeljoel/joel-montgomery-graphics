@@ -10,7 +10,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     // range), reach, half-arc and the height a jump must clear.
     SWEEP_WIND:.72,SWEEP_HIT:.22,SWEEP_SETTLE:.5,SWEEP_CD:2.6,SWEEP_NEAR:4.5,SWEEP_R:5.1,SWEEP_ARC:1.75,SWEEP_H:.72};
   const boss={x:pad.x,y:pad.h,z:pad.z-pad.d/2+4.6,r:2.7,height:4.6,heading:0,state:'idle',stateT:0,hits:0,invuln:0,
-    variant:'timber',aimX:0,aimZ:0,released:false,lastHitAt:-99,pingAt:-99,flip:1,generation:0,defeatedAt:-99,
+    variant:'timber',aimX:0,aimZ:0,released:false,lastHitAt:-99,pingAt:-99,generation:0,defeatedAt:-99,
     gate:0,sweepCool:0,sweepHit:false,sweepFrom:'idle'};
   const bombs=[];let nextId=1,pingCool=0;
   const z0=boss.z;
@@ -56,19 +56,70 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     if(k>=1){Object.assign(e,{x:e.home.x,z:e.home.z,y:yAt(e.home.x,e.home.z),heading:Math.PI/2,entering:false,route:null});return true}
     return false;
   }
+  // One existing small-thrower controller per bay. Its firing pad tracks the locked
+  // target's floor, never the standalone Playground station or its respawn loop.
+  const gun=globalThis.createThrower?.({x:pad.x,z:z0,w:32,d:32,h:pad.h});
+  const lineups=[['basic','helmet','spring'],['armour','bulwark','thrower'],
+    ['helmet','armour','thrower'],['bulwark','spring','basic'],
+    ['bulwark','basic','thrower'],['armour','helmet','spring']];
+  let waveIndex=0;
+  function pursue(e,dt,env){
+    const p=env.player,F=e.kind==='thrower';
+    e.y=yAt(e.x,e.z);
+    const target=st.onPad(p)&&Math.abs(p.y-e.y)<3.5;
+    if(target&&!e.hunting){e.alert=.32;e.hunting=true}
+    if(!target)e.hunting=false;
+    e.alert=Math.max(0,e.alert-dt);
+    const dx=(target?p:e.home).x-e.x,dz=(target?p:e.home).z-e.z,d=Math.hypot(dx,dz);
+    if(F){
+      if(e.state==='idle'&&!gun.projectiles.length){
+        gun.pad.x=p.x;gun.pad.z=p.z;gun.pad.h=site?site.floor(p.x,p.z):pad.h;
+      }
+      gun.update(e,dt,env);
+      if(e.state!=='idle')return;
+    }
+    if(d<.01)return;
+    const turn=Math.atan2(dx,dz)-e.heading;
+    e.heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-10*dt));
+    if(e.alert||F&&target&&d>3&&d<=6)return;
+    // Too close to lob: peel back towards one side of the bay, without
+    // crossing the hull, the arena edge or an escort already in that lane.
+    if(F&&target&&d<=3){
+      const step=dt*3.15;
+      for(const a of [0,.65,-.65,1.25,-1.25]){
+        const x=e.x-step*Math.sin(e.heading+a),z=e.z-step*Math.cos(e.heading+a);
+        if(!st.onPad({x,z,y:e.y})||Math.hypot(x-boss.x,z-boss.z)<boss.r+.6||
+           units.some(v=>v!==e&&!v.dead&&Math.hypot(x-v.x,z-v.z)<1.04))continue;
+        e.x=x;e.z=z;e.y=yAt(x,z);e.travel+=step;break;
+      }
+      return;
+    }
+    const stride=Math.min(d,dt*(target?3.15:2));
+    const x=e.x+dx*stride/d,z=e.z+dz*stride/d;
+    if(Math.hypot(x-boss.x,z-boss.z)<boss.r+.54)return;
+    if(units.some(a=>a!==e&&!a.dead&&Math.hypot(x-a.x,z-a.z)<1.04&&
+        Math.hypot(x-a.x,z-a.z)<Math.hypot(e.x-a.x,e.z-a.z)))return;
+    e.travel+=stride;e.x=x;e.z=z;e.y=yAt(x,z);
+  }
   const units=BAY.map((b,slot)=>{
     const [u,v]=HOMES[slot],{x,z}=point(u,v);
-    return {slot,home:{x,z,h:floorAt(x,z),w:4,d:3},range:RANGE,lane:RADIUS,phase:RANGE-RADIUS,dx:0,generation:0,
+    return Object.assign(slot===2&&gun?gun.enemy:{},{escort:pursue,slot,home:{x,z,h:floorAt(x,z),w:4,d:3},range:RANGE,lane:RADIUS,phase:RANGE-RADIUS,dx:0,generation:0,
       dead:true,entering:false,defeatedAt:-99,elapsed:0,route:null,travel:0,heading:0,x,y:floorAt(x,z),z,
       floorAt:(a,c)=>yAt(a,c),
       entrance:{progress:()=>0,launch:e=>{
         if(e.elapsed>=0&&!e.route)e.route=routeOf(e);
         return place(e);
-      }}};
+      }}});
   });
+  if(gun){
+    units[2].escortGun=gun;
+    gun.onPad=p=>gun.enemy.hunting&&!gun.enemy.alert&&st.onPad(p)&&
+      Math.hypot(p.x-gun.enemy.x,p.z-gun.enemy.z)<=6;
+  }
   // Persistent slots from construction: the view snapshots the roster once.
   for(const u of units)if(!roster.includes(u))roster.push(u);
   function clearUnits(){
+    gun?.stop();waveIndex=0;
     for(const u of units)Object.assign(u,{dead:true,entering:false,defeatedAt:-99,route:null,elapsed:0});
     Object.assign(wave,{on:false,inside:false,t:0,out:0});boss.gate=0;
   }
@@ -76,8 +127,13 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     // One wave of three, only once the last wave is all down.
     if(wave.on||units.some(u=>!u.dead))return;
     Object.assign(wave,{on:true,inside:true,t:0,out:0});
+    const start=({timber:0,tidal:2,stone:4})[boss.variant]??0;
+    const roles=lineups[(start+waveIndex++)%lineups.length];
+    if(gun)gun.active=roles[2]==='thrower'||gun.projectiles.length>0;
     for(const u of units){
-      Object.assign(u,{elapsed:-(T.GATE+.08+u.slot*T.GAP),entering:true,dead:false,generation:u.generation+1,
+      const kind=roles[u.slot]==='thrower'&&!gun?'basic':roles[u.slot];
+      Object.assign(u,{kind,hunts:true,hunting:false,returning:false,station:kind==='thrower',
+        height:kind==='thrower'?1.35:.87,state:'idle',stateT:0,released:false,elapsed:-(T.GATE+.08+u.slot*T.GAP),entering:true,dead:false,generation:u.generation+1,
         stun:0,brace:0,laugh:0,alert:0,launchX:0,launchZ:0,path:u.phase,route:null});
       place(u);
     }
@@ -103,7 +159,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     tickUnits,
     reset(){clearUnits();boss.stage="normal";
       bombs.length=0;pingCool=0;
-      Object.assign(boss,{x:pad.x,y:pad.h,z:z0,state:'idle',stateT:0,hits:0,invuln:0,released:false,flip:1,
+      Object.assign(boss,{x:pad.x,y:pad.h,z:z0,state:'idle',stateT:0,hits:0,invuln:0,released:false,
         lastHitAt:-99,pingAt:-99,defeatedAt:-99,generation:boss.generation+1,heading:site?.yaw||0,gate:0,sweepCool:0,sweepHit:false});
     },
     onPad(p){if(site)return site.near(p);return Math.abs(p.x-pad.x)<pad.w/2+.4&&Math.abs(p.z-pad.z)<pad.d/2+.4},
@@ -118,7 +174,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       return Math.abs(rel)<=T.SWEEP_ARC&&p.y<(site?site.floor(p.x,p.z):pad.h)+T.SWEEP_H;
     },
     launch(tx,tz){
-      const o=this.scoop(),F=T.FLIGHT,ground=site?site.floor(tx,tz):pad.h,floor=ground+T.BOMB_R;
+      const o=this.scoop(),F=T.FLIGHT,ground=boss.aimFloor??pad.h,floor=ground+T.BOMB_R;
       bombs.push({ground,id:nextId++,x:o.x,y:o.y,z:o.z,vx:(tx-o.x)/F,vz:(tz-o.z)/F,vy:((floor-o.y)+.5*T.GRAV*F*F)/F,
         state:'flight',age:0,fuse:0,tx,tz,returned:false,counted:false,boomT:0,spin:0,hop:0});
     },
@@ -159,14 +215,9 @@ globalThis.createBoss=function(pad,roster=[],site=null){
         case 'idle':
           if(boss.stateT>=T.IDLE&&this.onPad(p)&&dist>4.5){
             boss.state='aim';boss.stateT=0;boss.released=false;
-            // Land a few units to one side of the player (alternating), so they have to run to the bomb.
-            const side=boss.flip;boss.flip=-boss.flip;
-            boss.aimX=Math.max(pad.x-pad.w/2+1.2,Math.min(pad.x+pad.w/2-1.2,p.x+side*2.8));
-            boss.aimZ=Math.max(pad.z-pad.d/2+boss.r+2.2,Math.min(pad.z+pad.d/2-1.2,p.z+(side>0?.4:-.4)));
-            if(site){
-              const {x,z}=site.aim(p,side);
-              boss.aimX=x;boss.aimZ=z;boss.aimFloor=site.floor(x,z);
-            }
+            // Snapshot the player's feet once, including the local bed/water level.
+            boss.aimX=p.x;boss.aimZ=p.z;
+            boss.aimFloor=site?site.floor(p.x,p.z):pad.h;
             boss.heading=Math.atan2(boss.aimX-boss.x,boss.aimZ-boss.z);
             env.sound('rail');
           }
@@ -209,7 +260,13 @@ globalThis.createBoss=function(pad,roster=[],site=null){
         b.age+=dt;
         if(b.state==='flight'){
           b.vy-=T.GRAV*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.spin+=dt*6;
-          if(b.y<=b.ground+T.BOMB_R&&b.vy<0){b.y=b.ground+T.BOMB_R;b.state='ground';b.fuse=0;b.hop=0;env.sound('pop')}
+          if(b.y<=b.ground+T.BOMB_R&&b.vy<0){
+            b.x=b.tx;b.z=b.tz;b.y=b.ground+T.BOMB_R;b.state='ground';b.fuse=0;b.hop=0;env.sound('pop');
+            // Strike once at touchdown. Use the painted aim center, independent
+            // of flight integration error. The normal live fuse starts here.
+            if(env.grounded&&env.health()&&Math.abs(p.y-b.ground)<.6&&
+               Math.hypot(p.x-b.tx,p.z-b.tz)<=T.BLAST_R)env.damage(b.tx,b.tz);
+          }
         }else if(b.state==='ground'){
           b.fuse+=dt;b.hop+=dt;
           // Any intended attack in the grounded window sends it back to the boss.
@@ -225,6 +282,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
             env.sound('spin');
           }else if(b.fuse>=T.FUSE){
             b.state='boom';b.boomT=0;
+            env.blastEnemies(b.x,b.ground,b.z,T.BLAST_R);
             if(env.health()&&Math.hypot(p.x-b.x,p.z-b.z)<T.BLAST_R&&p.y<b.ground+1.4)env.damage(b.x,b.z);
             env.sound('pop');
           }

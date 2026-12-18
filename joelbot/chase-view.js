@@ -1,3 +1,4 @@
+import {bossFace} from './boss-face.js?v=0.337.0-dev';
 // COMBAT-TEST 03 view: the lumbering Filter Works claw-arm robot, corridor dressing (start line, distance chevrons, exit arch)
 // and the claw-swing warning zone. Reads chase.js state only. Local +z is the direction the robot drags itself (toward the exit).
 import * as T from './vendor/three.module.min.js';
@@ -61,9 +62,9 @@ export function chaseEffects(scene,station){
   rod(tank,cream,0,.5,0,.95,1.5);for(const y of [.2,.6,1.0])rod(tank,teal,0,y,0,.97,.18);
   for(const s of [-1,1]){const p=new T.Mesh(new T.TorusGeometry(.9,.15,8,16,Math.PI),new T.MeshPhongMaterial({color:dark}));p.position.set(s*.7,1.2,0);p.rotation.set(0,Math.PI/2,0);tank.add(p)}
   const head=group(dome,0,1.0,1.0);
-  ball(head,dark,0,0,0,1.15,.8,.9);
-  const eyeMat=new T.MeshBasicMaterial({color:0xffd23a});
-  const eyes=[-1,1].map(s=>{const m=ball(head,eyeMat,s*.38,.05,.82,.17,.28,.06);m.material=eyeMat;return m});
+  const glass=part(head,new T.SphereGeometry(1,24,16).scale(1.15,.8,.9),dark,0,0,0);
+  glass.name='Boss chase visor';
+  const display=bossFace(glass,'chase',.225,.38);
   // Open service bay on the front hull: dark opening with warm strips.
   box(hull,dark,0,.95,2.46,1.8,.8,.12);
   const L=arm(body,-1),R=arm(body,1);
@@ -103,8 +104,8 @@ export function chaseEffects(scene,station){
     setArm(L,aL,zL,openL);setArm(R,aR,zR,openR);
     legs.forEach((l,i)=>{l.position.y=.18*Math.max(0,Math.sin(t*5+i*1.6))*(mode==='drag'?1:0);l.rotation.x=.12*Math.sin(t*5+i*1.6)*(mode==='drag'?1:.2)});
     // Eyes: dim while dormant, amber when hunting, red during the swing warning.
-    eyeMat.color.setHex(asleep&&waking<1?0x7a6a30:mode==='tele'||mode==='swing'?0xff4a2a:0xffd23a);
-    for(const e of eyes)e.scale.y=.28*(asleep?.4+.6*waking:1);
+    display.faceColor.value.setHex(asleep&&waking<1?0x7a6a30:mode==='tele'||mode==='swing'?0xff4a2a:0xffd23a);
+    display.faceOpen.value=asleep?.4+.6*waking:1;
     // Claw swing warning zone (world-fixed rectangle across the corridor).
     const z=b.zone;zone.visible=zoneEdge.visible=!!z&&(mode==='tele'||mode==='swing');
     if(zone.visible){

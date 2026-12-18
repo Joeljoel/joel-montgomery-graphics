@@ -1,5 +1,6 @@
-import {loadCarrier} from './canopy-boss-art.js?v=0.328.0-dev';
-import {wreckFx} from './canopy-boss-wreck.js?v=0.328.0-dev';
+import {bossFace} from './boss-face.js?v=0.337.0-dev';
+import {loadCarrier} from './canopy-boss-art.js?v=0.339.0-dev';
+import {wreckFx} from './canopy-boss-wreck.js?v=0.338.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages, hit pips and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
 import * as T from './vendor/three.module.min.js';
@@ -49,9 +50,9 @@ function buildBoss(scene,v){
   // Head: visor dome on top of the shell.
   const head=group(dome,0,1.55,.1);
   ball(head,cream,0,.1,0,1.05,.82,.95);
-  box(head,dark,0,.15,.8,1.35,.62,.45,.16);
-  const eyeMat=new T.MeshBasicMaterial({color:0xfff0a8});
-  const eyes=[-1,1].map(s=>{const m=ball(head,eyeMat,s*.32,.17,1.04,.12,.2,.05);m.material=eyeMat;return m});
+  const glass=box(head,dark,0,.39,.8,1.35,.62,.45,.16);
+  glass.name='Boss backup visor';
+  const display=bossFace(glass,'carrierBackup',.02,.32);
   rod(head,v.trim,0,.9,0,.06,.3);ball(head,yellow,0,1.08,0,.09);
   // Carrier bay: arch frame, warm strips, recessed dark opening and a ramp (kept visible in every pose).
   const bay=group(hull,0,0,0);
@@ -108,7 +109,7 @@ function buildBoss(scene,v){
     const off=ring(pips,0x6a5a70,x,0,0,.34,.06);pipOn.push({on,g});pipOff.push(off);
   }
   root.traverse(m=>{if(m.isSprite||m.material===crack||m.material===stripMat)m.castShadow=false});
-  return {root,body,hull,head,eyes,eyeMat,shoulder,elbow,wrist,held,glow,claw,hand,legs,cracks1,cracks2,hanging,hole,steam,smoke,sparks,flash,pips,pipOn,pipOff,dome,gate};
+  return {root,body,hull,head,display,shoulder,elbow,wrist,held,glow,claw,hand,legs,cracks1,cracks2,hanging,hole,steam,smoke,sparks,flash,pips,pipOn,pipOff,dome,gate};
 }
 
 export function bossEffects(scene,station){
@@ -179,7 +180,7 @@ export function bossEffects(scene,station){
     m.claw.rotation.x=-.12*Math.sin(t*1.8)+(st==='hurt'?.5:0);m.hand.rotation.z=.15*Math.sin(t*2.2);
     m.head.rotation.z=hits>=2?.18:hits>=1?.07:0;m.head.rotation.x=dead?.35*deadK:0;
     const sweeping=st==='sweep',sw=sweeping?u-station.t.SWEEP_WIND:0;
-    m.eyeMat.color.setHex(sweeping&&sw<station.t.SWEEP_HIT?0xff4a3a:hits>=2&&!dead&&Math.sin(t*30)>.6?0xff8a6a:0xfff0a8);
+    m.display.faceColor.value.setHex(sweeping&&sw<station.t.SWEEP_HIT?0xff4a3a:hits>=2&&!dead&&Math.sin(t*30)>.6?0xff8a6a:0xfff0a8);
     if(m.gate)m.gate.rotation.x=.3-1.87*(1-smooth(clamp(bo.gate)));
     // Fallback claw follows the same sweep beats (the GLB rig is posed in poseCarrier).
     if(sweeping){const W=station.t.SWEEP_WIND,k=sw<0?smooth(clamp(u/W)):sw<station.t.SWEEP_HIT?1-2.4*smooth(clamp(sw/station.t.SWEEP_HIT)):-1.4*(1-smooth(clamp((sw-station.t.SWEEP_HIT)/station.t.SWEEP_SETTLE)));
@@ -192,9 +193,9 @@ export function bossEffects(scene,station){
       sweepEdge.opacity=sw<0?.5+.45*Math.abs(Math.sin(t*(8+16*k))):.9;
       sector.scale.setScalar(sw<0?.985+.015*k:1);
     }
-    for(const e of m.eyes)e.scale.set(.12,.2*eyeK,.05);
+    m.display.faceOpen.value=dead?(bo.stage==='recoil'?.124:-1):eyeK;
     m.poseCarrier?.(st,u,hits,deadK,tilt,eyeK,t,station.t,bo.stage,bo.gate);
-    // Hand damage to the wreck: hit 1 and 2 shed a panel each, the third hit sprays fragments, the
+    // Hand damage to the wreck: the first two hits shed opposite panels, the third frees the vent, the
     // end of the powerless hold bursts and breaks the carrier up. Replays if the art loads late.
     {
       const W=wreckOf(vkey);m.seenHits??=0;

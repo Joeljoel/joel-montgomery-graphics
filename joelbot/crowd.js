@@ -3,8 +3,8 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.333.0-dev';
-import {dressers} from './staff-crew.js?v=0.333.0-dev';
+import {guest} from './plaza-guests.js?v=0.342.0-dev';
+import {dressers} from './staff-crew.js?v=0.342.0-dev';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -111,7 +111,7 @@ export function crowdView(parent,d,extra=[]){
         // Turn toward the walking heading at a human pace (no snapping at corners or pauses).
         let dh=((q.h-x.h+Math.PI*3)%(Math.PI*2))-Math.PI;x.h+=dh*(roaming?1-Math.exp(-dt*9):Math.min(1,dt*5));
         // Follow the actual flume tangent. Keep the normal turn blend on the pad.
-        if(q.bank!==undefined||q.splash!==undefined)x.h=q.h;
+        if(q.bank!==undefined||q.splash!==undefined||q.style)x.h=q.h;
         if(x.near){
           const r=x.rig,b=r.bot,t=time+r.seed;r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);b.root.rotation.y=x.h;
           const gait=x.a.gait;
@@ -131,13 +131,12 @@ export function crowdView(parent,d,extra=[]){
               arm.rotation.z=dir*(lift*(2.09+.13*Math.sin(t*6))+stroke*(.53+dir*.26*Math.cos(phase)));
               arm.rotation.x=-.34*dir*step+stroke*(Math.PI+dir*1.65*Math.sin(phase));
               if(q.reach||q.toss){
-                const grip=q.reach,up=q.carry;
-                // Track the underside from waist height to overhead,
-                // then follow through toward the first roller.
-                const high=1.14*up-.24;
-                arm.scale.y=1+grip*(Math.hypot(.42,high)/.255-1);
-                arm.rotation.z=dir*grip*Math.atan2(.42,-high);
-                arm.rotation.x=arm.rotation.x*(1-grip)+q.toss*.93;
+                // Rotate rigid arms. Hook both hands over the near edge,
+                // leave one behind for a tow, or balance hands-free.
+                const tow=q.pull,free=q.hat+(j?tow:0),grip=q.reach*(1-free);
+                const lift=q.hoist,reach=-1.28+(j?0:2.05*tow);
+                arm.rotation.x=arm.rotation.x*(1-grip)+grip*(reach*(1-lift)-2.7*lift)-q.toss*1.02;
+                arm.rotation.z=dir*grip*(.18+.47*lift+(j?0:.83*tow));
               }
               b.legs[j].rotation.x=-1.32*seat+dir*(.5*step+.12*cheer*Math.sin(t*8)+.36*stroke*Math.sin(phase*2));
             }

@@ -41,6 +41,44 @@ for(const v of ['timber','tidal','stone']){
   assert(Math.abs(player.x-BS.spawn.x)<.01&&player.y===P.h,'spawn');
 }
 log.push('three variants enter one at a time');
+// Only the first contact with a marked landing hurts. A live pod remains counterable.
+for(const v of ['timber','tidal','stone']){
+  for(const mode of ['inside','outside','jump','higher','counter']){
+    reset('boss-'+v);health=maxHealth;protection=0;
+    until(()=>bomb()?.state==='flight'&&bomb().vy<0&&bomb().y+bomb().vy/120-TT.GRAV/14400<=P.h+TT.BOMB_R);
+    const b=bomb(),x=b.tx+(mode==='outside'?TT.BLAST_R+.02:mode==='inside'?TT.BLAST_R-.02:0);
+    Object.assign(player,{x,z:b.tz,y:P.h+(mode==='jump'?.2:mode==='higher'?2:0),vx:0,vy:0,vz:0});
+    airborne=mode==='jump';ticks(1);
+    const hit=mode==='inside'||mode==='counter';
+    assert.equal(health,maxHealth-Number(hit),v+' '+mode);
+    assert.equal(b.state,'ground');assert.equal(b.fuse,0);
+    if(!hit)continue;
+    assert(airborne&&dazed>0&&flight==='hurt'&&player.vy>0);
+    ticks(78);assert.equal(health,maxHealth-1);assert(!dazed&&b.state==='ground');
+    if(mode==='counter'){
+      Object.assign(player,{x:b.x-1,z:b.z,y:P.h,vx:0,vy:0,vz:0});tap('KeyF');ticks(3);
+      assert.equal(b.state,'return');until(()=>B.hits===1);continue;
+    }
+    Object.assign(player,{x:b.tx,z:b.tz,y:P.h,vx:0,vy:0,vz:0});airborne=false;protection=0;
+    until(()=>b.state==='boom');assert(Math.abs(b.fuse-TT.FUSE)<.01);assert.equal(health,maxHealth-2);
+  }
+}
+log.push('all three landing circles: inside, outside, jump, elevation, hurt recovery, full fuse and return');
+// Aim locks on frame one. Test real deployed slots crossing the blast boundary
+// after landing, with a survivor just outside and a second enemy on the other side.
+for(const v of ['timber','tidal','stone']){
+  reset('boss-'+v);protection=99;until(()=>B.state==='aim');
+  const x=player.x,z=player.z;assert.equal(B.aimX,x);assert.equal(B.aimZ,z);
+  player.x-=4;until(()=>bomb()?.state==='ground');
+  const b=bomb();assert.equal(b.x,x);assert.equal(b.z,z);assert.equal(b.ground,P.h);
+  until(()=>b.fuse+1/120>=TT.FUSE);
+  const U=BS.units;assert(U.every(u=>!u.dead));
+  U.forEach((e,i)=>Object.assign(e,{x:x+[TT.BLAST_R-.01,TT.BLAST_R+.01,-1][i],z,y:P.h,stun:.1}));
+  ticks(1);assert.equal(b.state,'boom');assert.deepEqual(U.map(e=>e.dead),[true,false,true]);
+  assert.equal(B.hits,0);assert(U[0].defeatedAt>0);
+  ticks(90);assert(!U[1].dead&&!BS.wave.on);
+}
+log.push('exact lock, move-away, live escort blast boundary and no boss splash');
 // telegraph then lob, lands at the marked spot, settles
 reset('boss-timber');until(()=>B.state==='aim');const aim=[B.aimX,B.aimZ];ticks(60);assert.deepEqual([B.aimX,B.aimZ],aim,'target fixed during wind-up');
 until(()=>B.state==='lob');until(()=>BS.bombs.length===1);const b0=bomb();until(()=>b0.state==='ground');
@@ -50,13 +88,14 @@ const t0=waterClock;until(()=>b0.state==='boom');assert(Math.abs(waterClock-t0-T
 assert.equal(B.hits,0,'blast does not hurt the boss');
 log.push('telegraph, fixed mark, landing, 2s fuse, blast');
 // standing in the blast hurts once; standing clear does not
-health=maxHealth;protection=0;reset('boss-timber');until(()=>B.state==='aim');until(()=>BS.bombs.length===1&&bomb().state==='ground');
+health=maxHealth;protection=0;reset('boss-timber');until(()=>B.state==='aim');player.x-=4;until(()=>BS.bombs.length===1&&bomb().state==='ground');
 const bb=bomb();Object.assign(player,{x:bb.x+.8,z:bb.z,y:P.h,vx:0,vz:0});let h0=health;until(()=>bb.state==='boom');assert.equal(health,h0-1,'blast damages a player standing in it');
-health=maxHealth;protection=0;reset('boss-timber');until(()=>B.state==='aim');until(()=>BS.bombs.length===1&&bomb().state==='ground');
+health=maxHealth;protection=0;reset('boss-timber');until(()=>B.state==='aim');player.x-=4;until(()=>BS.bombs.length===1&&bomb().state==='ground');
 const bc=bomb();Object.assign(player,{x:bc.x+TT.BLAST_R+1.5,z:bc.z,y:P.h,vx:0,vz:0});until(()=>bc.state==='boom');assert.equal(health,maxHealth,'clear of the blast is safe');
 log.push('blast damage only inside the radius');
 // redirect, count once, invulnerability, stages
-reset('boss-timber');const stage=[];
+reset('boss-timber');protection=99; // isolate bomb counters from the pursuing escorts
+const stage=[];
 function redirectOne(kind){
   until(()=>B.state==='aim'&&true);until(()=>BS.bombs.length===1&&bomb().state==='ground');
   const b=bomb();
@@ -94,7 +133,7 @@ for(const how of ['spin','slide','stomp']){
 reset('boss-timber');Object.assign(player,{x:B.x,z:B.z+.5,y:P.h,vx:0,vz:0});ticks(2);assert(Math.hypot(player.x-B.x,player.z-B.z)>=B.r+.3,'solid body pushes out');
 log.push('direct attacks on the body do nothing; body is solid');
 // returned bomb has no expiry: delay does not explode it
-reset('boss-timber');until(()=>B.state==='aim');until(()=>BS.bombs.length===1&&bomb().state==='ground');
+reset('boss-timber');until(()=>B.state==='aim');player.x-=4;until(()=>BS.bombs.length===1&&bomb().state==='ground');
 const rb=bomb();Object.assign(player,{x:rb.x-1.2,z:rb.z,y:P.h,vx:0,vz:0});tap('KeyF');ticks(3);assert.equal(rb.state,'return');
 let sawBoom=false;for(let i=0;i<150&&BS.bombs.includes(rb);i++){ticks(1);if(rb.state==='boom')sawBoom=true}
 assert(!sawBoom&&B.hits===1,'returned bomb never expires');

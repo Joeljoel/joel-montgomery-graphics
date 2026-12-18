@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.335.0-dev';
+const buildVersion='0.342.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -100,7 +100,17 @@ const throwerEnv={get player(){return player},get time(){return waterClock},dama
 const bossPad={x:70,z:-30,w:22,d:24,h:.24,turf:'#a6d59a'};
 const bossStation=globalThis.createBoss?.(bossPad,enemies);
 if(bossStation)platforms.push(bossPad);
-const bossEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health,
+const bossEnv={
+  blastEnemies(x,y,z,r){
+    // Only ordinary actors are registered in enemies. Carriers take reflected hits only.
+    for(const e of enemies){
+      if(e.dead||Math.abs(e.y-y)>1.4||Math.hypot(e.x-x,e.z-z)>r)continue;
+      // A bot caught on the deploy ramp must also release its bay slot.
+      if(e.escort&&e.entering){e.entering=false;e.route=null}
+      defeat(e);
+    }
+  },
+  get grounded(){return !airborne},get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health,
   attacking:()=>attack>=.045,sliding:()=>slide>0,diving:()=>flight==='dive'};
 // COMBAT-TEST 03 (chase.js): a long straight corridor pad for the Filter Works chase prototype, east of the boss pad. Opt-in only.
 const chasePad={x:110,z:-70,w:9,d:130,h:.24,turf:'#c9b99a'};
@@ -255,7 +265,11 @@ function collect(dt){
 // animation clock so changing speed or getting stunned cannot slide the feet.
 function updateEnemies(dt){
   for(const e of enemies){
-    if(e.kind==='thrower'){throwerStation.update(e,dt,throwerEnv);continue}
+    if(e.escortGun?.active){
+      e.escortGun.stepProjectiles(dt,throwerEnv);
+      if((e.dead||!e.station)&&!e.escortGun.projectiles.length)e.escortGun.active=false;
+    }
+    if(!e.escort&&e.kind==='thrower'){throwerStation.update(e,dt,throwerEnv);continue}
     if(e.starter){
       if(!dt){retireStarter(e);continue}
       if(demo?.opening?.playing)continue;
@@ -297,7 +311,8 @@ function updateEnemies(dt){
       e.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-9*dt));
     }
     if(dt&&(e.brace||e.laugh||e.stun))continue;
-    if(dt&&e.hunts){
+    if(dt&&e.escort&&!e.entering){e.escort(e,dt,throwerEnv);continue}
+    if(dt&&e.hunts&&!(e.escort&&e.entering)){
       const d=Math.hypot(player.x-e.x,player.z-e.z);
       const nearby=inBounds(e.home,player.x,player.z,-.1)&&Math.abs(player.y-e.y)<2.7;
       if(!e.hunting&&nearby&&d<5.6){
@@ -419,6 +434,7 @@ function spinHits(){
   if(attack<.045)return;
   if(demo?.active&&attack<spinDuration-.045)demo.spin(player);
   for(const e of enemies){
+    if(e.escortGun?.active)e.escortGun.spin(player);
     if(!e.dead&&!e.entering&&Math.abs(player.y+.63-e.y-.46)<1.08&&Math.hypot(player.x-e.x,player.z-e.z)<1.93){
       // Shields (armour, and the shielded-and-spiked bulwark) brace against a spin.
       if(e.kind==='armour'||e.kind==='bulwark'){

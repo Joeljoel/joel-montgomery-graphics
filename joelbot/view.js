@@ -2,7 +2,7 @@ import {guestLighting} from './guest-art.js?v=0.331.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.325.0-dev';
 import {moveTrails} from './motion.js?v=0.316.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.333.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.342.0-dev';
 import {propulsion} from './thrust.js?v=0.302.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.281.0-dev';
@@ -12,8 +12,8 @@ import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.313.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.324.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.323.0-dev';
-import {bossEffects} from './boss-view.js?v=0.328.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.260.0-dev';
+import {bossEffects} from './boss-view.js?v=0.339.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.337.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -235,7 +235,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.335.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.342.0-dev';
 import {landView} from './world.js?v=0.239.0-dev';
 import {slideParkView} from './demo.js?v=0.325.0-dev';
 export function createView(game){
@@ -293,7 +293,27 @@ export function createView(game){
   if(preview==='splash-bulwark'){
     costumedPatrols.add(enemies.find((e,i)=>enemyParents[i]===scene&&e.kind==='bulwark'));
   }
-  const patrols=actors.map((e,i)=>e.kind==='thrower'?throwerPatrol(enemyParents[i]):patrol(enemyParents[i],e.kind,e.starter,
+  // Persistent bay slots change model only when a new crew actually deploys.
+  function bayRig(parent){
+    const rigs=new Map();let current,fx;
+    return (e,t)=>{
+      if(e.escortGun?.active&&!fx)fx=throwerEffects(parent,e.escortGun);
+      fx?.(t);
+      if(!e.kind)return;
+      if(current?.kind!==e.kind){
+        if(current)current.group.visible=false;
+        current=rigs.get(e.kind);
+        if(!current){
+          const group=new T.Group();parent.add(group);
+          current={kind:e.kind,group,animate:e.kind==='thrower'?throwerPatrol(group):patrol(group,e.kind,true)};
+          rigs.set(e.kind,current);
+        }
+        current.group.visible=true;
+      }
+      current.animate(e,t);
+    };
+  }
+  const patrols=actors.map((e,i)=>e.escort?bayRig(enemyParents[i]):e.kind==='thrower'?throwerPatrol(enemyParents[i]):patrol(enemyParents[i],e.kind,e.starter,
     e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined));
   const throwerFx=throwerEffects(scene,game.throwerStation);
   const bossFx=bossEffects(scene,game.bossStation);

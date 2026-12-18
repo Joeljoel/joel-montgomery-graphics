@@ -44,13 +44,15 @@ function ironwork(parent,exit,label){
   const [x,y,z]=exit.pivot;
   bay(fixed,[x,z,y+leafH],[x,z+L,y+leafH],false,H-leafH);
   box(fixed,post,x,y+leafH+.095,z+L/2,.24,.19,L+.06);
-  for(const h of [.49,leafH-.46]){
+  // Three straps carry the taller leaf. Keep the latch within reach.
+  for(const h of [.49,leafH/2,leafH-.46]){
     rod(fixed,cap,exit.pivot[0]+.105,exit.pivot[1]+h,exit.pivot[2],.085,.43);
     for(const s of [-1,1]){
       box(hinge,0x595451,s*.097,h,.285,.05,.24,.57);
       for(const u of [.11,.46])box(hinge,0xaf9467,s*.13,h,u,.032,.066,.066);
     }
   }
+  box(hinge,post,0,1.49,L/2,.096,.12,L-.16);
   for(const s of [-1,1]){
     box(hinge,cap,s*.108,1.52,L-.161,.085,.56,.31);
     box(hinge,0xbf9359,s*.18,1.61,L-.305,.09,.11,.47);
@@ -59,7 +61,7 @@ function ironwork(parent,exit,label){
   const bolt=box(parent,0xb78d52,exit.pivot[0],exit.pivot[1]+1.49,exit.pivot[2]+L,.09,.09,.35);
   // Keep the original status readable from the park, above the latch opening.
   const plates=['LOCKED','OPEN'].map((s,i)=>{
-    const sign=label(parent,'WEST SHORTCUT · '+s,x+.135,y+leafH+.35,z+L/2,2.65,.49,i?'#11634f':'#78382a');
+    const sign=label(parent,'WEST SHORTCUT · '+s,x+.135,y+leafH+.44,z+L/2,2.65,.49,i?'#11634f':'#78382a');
     sign.rotation.y=Math.PI/2;return sign;
   });
 
