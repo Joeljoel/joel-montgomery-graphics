@@ -1,7 +1,8 @@
+import {backupFinish,coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
 // COMBAT-TEST 01 view: the neutral little thrower bot (scoop arm, tracked base), its telegraph and the cartoon star ball.
 // Reads state from thrower.js only (enemy fields state/stateT/aimX/aimZ and the projectile list); it owns no game logic.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ball,ring} from './models.js?v=0.213.0-dev';
+import {group,part,box,rod,ball,ring} from './models.js?v=0.386.0-dev';
 
 import {parkAsset} from './park-assets.js?v=0.261.0-dev';
 import {glbFace,pixelVisor} from './enemy-face.js?v=0.323.0-dev';
@@ -21,6 +22,10 @@ function rigThrower(model,root,body,ticks){
   const shoulder=joint('Throw shoulder'),elbow=joint('Throw elbow'),cup=joint('Scoop pitch'),
     star=joint('Star ball release'),head=joint('Head yaw'),lean=joint('Suspension'),
     utility=joint('Utility shoulder'),left=joint('Track.L'),right=joint('Track.R');
+  const paint=finishBatch();
+  model.traverse(o=>{
+    if(o.isMesh&&o.material.name==='Enamel'&&!star.getObjectById(o.id))coat(o,paint);
+  });
   // Same shared fixed-pixel visor as the other regular enemies.
   glbFace(head,'thrower');
   root.add(model);body.visible=false;
@@ -117,6 +122,7 @@ export function throwerPatrol(scene){
   lining.rotation.x=Math.PI;lining.position.y=.02;palm.add(lining);
   const rim=ring(palm,0xffe27a,0,.155,0,.23,.036);rim.rotation.x=Math.PI/2;
   rod(wrist,0xc99a10,0,-.04,0,.08,.16);
+  backupFinish(body);
   const held=starBall(wrist,.2);held.position.set(0,.17,0);
   // Tick marks that flicker around the loaded scoop (the telegraph's "about to throw" cue).
   const ticks=group(wrist,0,.22,0),tickMat=new T.MeshBasicMaterial({color:0xffd23a});

@@ -1,3 +1,4 @@
+import {coat,finishBatch,polished} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
@@ -10,8 +11,13 @@ export function loadCarrier(m,name){
     const {Cowl,Skirt,Vent,Chamber,Strut,Drive,Ram,Hull,Inner,Bay,Lights,Ramp,Port,Flap,Scuff,Gear,Head,Glass,Eyes,Boom,Forearm,Cup,CupFront,Claw,PincerL,PincerR,Feed,Pod,Cog,RodA,RodB,SleeveA,SleeveB}=parts;
     if(![Cowl,Skirt,Vent,Chamber,Strut,Drive,Ram,Hull,Inner,Bay,Lights,Ramp,Port,Flap,Scuff,Gear,Head,Glass,Eyes,Boom,Forearm,Cup,CupFront,Claw,PincerL,PincerR].every(o=>o?.isMesh))return;
     const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:name==='Tidal'?.39:name==='Stone'?.94:.79,side:T.DoubleSide});
-    const metal=paint.clone();metal.metalness=.38;metal.roughness=.42;
-    for(const o of rig.children){o.material=[Chamber,Strut,Drive,Ram,Gear,Boom,Forearm,Claw].includes(o)?metal:paint;o.castShadow=true}
+    const coating=finishBatch(T.DoubleSide);
+    const metal=polished(new T.MeshStandardMaterial({color:0x746761,metalness:.7,roughness:.31,side:T.DoubleSide}));
+    for(const o of rig.children){
+      o.castShadow=true;
+      if([Glass,Eyes,Head,Feed,Pod,Bay,Lights,Scuff].includes(o))o.material=paint;
+      else coat(o,coating,name);
+    }
     Head.material=paint.clone();Head.material.roughness=.56;
     const display=bossFace(Glass,'carrier',.53,.25);
     Eyes.removeFromParent();
@@ -41,7 +47,7 @@ export function loadCarrier(m,name){
     // v0.328 revealed machinery (optional nodes): a cog and piston behind the upper panel, the big
     // gear and a second piston behind the lower one. They run while powered and wind down when not.
     const machine=[Cog,RodA,RodB,SleeveA,SleeveB].filter(o=>o?.isMesh);
-    for(const o of machine){o.material=metal;o.visible=false}
+    for(const o of machine)o.visible=false;
     const rodA=RodA?.position.clone(),rodB=RodB?.position.clone();
     let runT=0,lastT=null,previousState='',following=false;
     const shaft=new T.Vector3(Math.sin(.62),0,Math.cos(.62)),ramHome=Ram.position.y;

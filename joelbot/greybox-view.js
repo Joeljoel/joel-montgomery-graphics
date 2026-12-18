@@ -1,3 +1,4 @@
+import {canopyGrove} from './canopy-grove.js?v=0.387.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.384.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.380.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.336.0-dev';
@@ -12,7 +13,7 @@ import {palmGarden} from './palm-garden.js?v=0.370.0-dev';
 import {summitModel,bowlJets} from './orange-bowl.js?v=0.378.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.332.0-dev';
-import {canyonFloor} from './canyon-ridge.js?v=0.175.0-dev';
+import {canyonFloor} from './canyon-ridge.js?v=0.388.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.174.0-dev';
 import {lagoonTrim} from './lagoon-trim.js?v=0.174.0-dev';
 import {bayDetail} from './bay-detail.js?v=0.173.0-dev';
@@ -21,7 +22,7 @@ import {palmHorizon} from './palm-horizon.js?v=0.173.0-dev';
 import {beachStone} from './beach-stone.js?v=0.182.0-dev';
 import {trailStone} from './trail-stone.js?v=0.172.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
-import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.380.0-dev';
+import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.386.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.380.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.363.0-dev';
@@ -34,7 +35,7 @@ import {guest,plazaGuests} from './plaza-guests.js?v=0.380.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.380.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.380.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.323.0-dev';
+import {patrol} from './models.js?v=0.386.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
 import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.378.0-dev';
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.378.0-dev';
@@ -2763,6 +2764,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       spray.instanceMatrix.needsUpdate=true;
     };
   })();
+  const westGrove=canopyGrove(live,dec);
   // Planting: trees, palms, flowering shrubs and bank boulders scattered on dry land, clear of walkways, pads,
   // the culvert boss clearance and the spillway banks. Deterministic so every host renders the same court.
   {
@@ -2814,6 +2816,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       if(!inWall(x,z))treeAt(x,y,z,palm,s,a);
     }
     function treeAt(x,y,z,palm,s,a){
+      const start=dec.children.length;
+      treeShape(x,y,z,palm,s,a);
+      westGrove.tree(start,x,y,z,palm,s,a);
+    }
+    function treeShape(x,y,z,palm,s,a){
       const dx=Math.cos(a)*s,dz=Math.sin(a)*s;
       if(palm){
         const h=7.4*s;
@@ -2849,6 +2856,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       garden(x,y,z,approach?s*.27:s);
     }
     function garden(x,y,z,s,blossom){
+      const start=dec.children.length;
+      gardenShape(x,y,z,s,blossom);
+      westGrove.bed(start,x,y,z,s);
+    }
+    function gardenShape(x,y,z,s,blossom){
       const a=rnd()*6.28;
       const lush=Math.cos(x*.41+z*.39)>.05;
       if(!lush)for(let j=0;j<5;j++){
@@ -2901,6 +2913,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         tree.position.set(90.5,gAt(90.5,-30.5)-.32,-30.5);
         tree.scale.setScalar(scale);
         live.add(tree);
+        westGrove.extendRain(tree);
         fallback.removeFromParent();
         original.geometry.dispose();original.material.dispose();
       },'0.282.0-dev');
@@ -3036,6 +3049,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       const x=P.x0+2+rnd()*(P.x1-P.x0-4),z=P.z0+2+rnd()*(P.z1-P.z0-4),h=gAt(x,z);
       if(!GM.onPlateau(x,z)||h<LVv.ground+.05||!clear(x,z,2.8))continue;
       count++;
+      const start=dec.children.length;
       if(rnd()<.3){
         if(!retain(x,z)||inWall(x,z))continue;
         rod(dec,0x9c7a4c,x,h+3,z,.22,6,.3);
@@ -3043,6 +3057,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
           const m=part(dec,crown,0x4fa046,x+Math.cos(a)*1.3,h+6,z+Math.sin(a)*1.3);
           m.scale.set(1.9,.3,.7);m.rotation.y=-a;
         }
+        westGrove.tree(start,x,h-.16,z,true,.77,x+z);
       }else{
         const s=.8+rnd()*.7,c=rnd()<.5?0x4f9d49:0x3f8f43,pink=rnd()<.3;
         if(!retain(x,z)||inWall(x,z))continue;
@@ -3050,6 +3065,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         puff(x,h+4.6*s,z,2.4*s,1.6*s,2.4*s,c);
         puff(x+.6,h+5.5*s,z-.4,1.6*s,1.1*s,1.6*s,0x5fae52);
         if(pink)puff(x+1.2,h+4.4*s,z+.6,.6,.45,.6,0xf26f8a);
+        westGrove.tree(start,x,h-.16,z,false,.81*s,x+z);
       }
     }
     for(let k=0;k<700;k++){
@@ -3058,14 +3074,21 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       if(h>LVv.water+.1&&h<LVv.ground-.05&&rnd()<.25&&clear(x,z,1.8)){
         const s=.5+rnd()*.7;puff(x,h,z,1.4*s,.8*s,1.1*s,0x8f927a);
       }else if(h>=LVv.ground+.1&&rnd()<.12&&clear(x,z,1.6)&&retain(x,z)){
+        const start=dec.children.length;
         puff(x,h+.4,z,1.2,.7,1.2,[0x58ad4c,0x4f9d49,0x6abf5a][k%3]);
         if(k%4===0)for(let f=0;f<3;f++)puff(x+Math.cos(f*2)*.7,h+.9,z+Math.sin(f*2)*.7,.25,.25,.25,[0xf26f8a,0xffb03a,0xe8414f][f]);
+        westGrove.bed(start,x,h,z,.94);
       }
     }
   }
   // Hedge and rock screens (solid beds) drawn as planting / boulder piles.
-  for(const h of CN.hedges){const x=h.x-O,base=h.ground-.3;if(h.kind==='canopyRock'){for(let i=0;i<4;i++)ball(dec,0x8f927a,x+(i-1.5)*h.w/4.5,base+1.2+(i%2)*.5,h.z+(i-1.5)*h.d/4.5,Math.max(h.w,h.d)/3,1.8+(i%2)*.6,Math.min(h.w,h.d)*.6)}
+  for(const h of CN.hedges){const x=h.x-O,base=h.ground-.3;if(h.kind==='canopyRock'){
+      const start=dec.children.length;
+      for(let i=0;i<4;i++)ball(dec,0x8f927a,x+(i-1.5)*h.w/4.5,base+1.2+(i%2)*.5,h.z+(i-1.5)*h.d/4.5,Math.max(h.w,h.d)/3,1.8+(i%2)*.6,Math.min(h.w,h.d)*.6);
+      westGrove.rock(start,h,x);
+    }
     else{box(dec,0x4b8a42,x,(base+h.h)/2,h.z,h.w,h.h-base,h.d,.6);for(let i=0;i<3;i++)ball(dec,0x5aa04d,x+(i-1)*h.w/3.5,h.h-.1,h.z+(i-1)*h.d/3.5,Math.max(1.2,h.w/2.6),.9,Math.max(1.2,h.d/2.6))}}
+  westGrove.install();
   // Keep static Canopy detail local so the main and shadow cameras can
   // frustum-cull it independently. Some tubes use absolute vertex coordinates,
   // so bucket by transformed geometry centre, not object position. Whole

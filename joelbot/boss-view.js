@@ -1,10 +1,11 @@
+import {backupFinish} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
-import {loadCarrier} from './canopy-boss-art.js?v=0.384.0-dev';
+import {loadCarrier} from './canopy-boss-art.js?v=0.386.0-dev';
 import {wreckFx} from './canopy-boss-wreck.js?v=0.338.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages, hit pips and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ball,ring} from './models.js?v=0.213.0-dev';
+import {group,part,box,rod,ball,ring} from './models.js?v=0.386.0-dev';
 
 const smooth=u=>u*u*(3-2*u),clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const dark=0x1b1626,purple=0x5c2a4a,yellow=0xf6c21a,cream=0xf1e3c6,copper=0xb8683c;
@@ -108,6 +109,7 @@ function buildBoss(scene,v){
     const x=(i-1)*.9,on=ball(pips,0xff7a30,x,0,0,.3);const g=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,opacity:.8,depthWrite:false,blending:T.AdditiveBlending}));g.scale.set(1.2,1.2,1);g.position.set(x,0,0);pips.add(g);
     const off=ring(pips,0x6a5a70,x,0,0,.34,.06);pipOn.push({on,g});pipOff.push(off);
   }
+  backupFinish(body,v);
   root.traverse(m=>{if(m.isSprite||m.material===crack||m.material===stripMat)m.castShadow=false});
   return {root,body,hull,head,display,shoulder,elbow,wrist,held,glow,claw,hand,legs,cracks1,cracks2,hanging,hole,steam,smoke,sparks,flash,pips,pipOn,pipOff,dome,gate};
 }

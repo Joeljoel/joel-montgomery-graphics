@@ -1,3 +1,4 @@
+import {coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {animateRobot} from './animation.js?v=0.380.0-dev';
 import {finish} from './lighting.js';
@@ -412,7 +413,7 @@ function patrolChassis(kind){
       box(body,cream,side*.087,.995,z,.223,.009,.058).rotation.y=-side*.57;
     }
   }
-  const kit=[bake(body)];
+  const kit=[];
   kit.face={geometry:face,y:eye};
   if(guard){
     const boot=new T.Group(),leaf=new T.Group();
@@ -459,7 +460,9 @@ function patrolChassis(kind){
     }
     kit.push(bake(track));
   }
-  for(const m of kit)finish(m.material,'lacquer');
+  kit.unshift(bake(body)); // Include the fallback guard's shoulder yoke before merging.
+  const coating=finishBatch();
+  for(const m of kit)coat(m,coating,'Backup');
   chassisCache.set(kind,kit);
   return kit;
 }
@@ -592,7 +595,7 @@ function patrolTemplate(name){
       if(name==='GuardKit')names.push('Crown','Plough','SafeTop','Carriers','Boot','ShieldLeaf');
       const nodes=Object.fromEntries(names.map(n=>[n,model.getObjectByName(n)]));
       if(names.every(n=>nodes[n]))parts=nodes;
-    },name==='Flyer'?'0.321.0-dev':name==='GuardKit'?'0.318.0-dev':name==='Bounce'?'0.274.0-dev':'0.269.0-dev');
+    },name==='Flyer'?'0.321.0-dev':name==='GuardKit'?'0.386.0-dev':name==='Bounce'?'0.274.0-dev':'0.269.0-dev');
     patrolTemplates.set(name,task.then(()=>parts));
   }
   return patrolTemplates.get(name);
@@ -607,12 +610,11 @@ function patrolShell(source){
       const original=m.material;
       if(!materials.has(original)){
         if(original.name==='Enamel'){
-          const paint=new T.MeshPhongMaterial({vertexColors:true,specular:0x373044,shininess:28});
-          finish(paint,'lacquer');
-          materials.set(original,paint);
+          materials.set(original,finishBatch());
         }else materials.set(original,original.clone());
       }
-      m.material=materials.get(original);
+      if(original.name==='Enamel')coat(m,materials.get(original));
+      else m.material=materials.get(original);
       m.castShadow=true;
     });
     // Shared fixed-pixel eyes on the glTF visor; no-op for parts without one.

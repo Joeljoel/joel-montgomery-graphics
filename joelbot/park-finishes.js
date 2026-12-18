@@ -68,7 +68,7 @@ function heroFinish(o,texture){
   }
   o.material=m;
 }
-function finishShader(shader){
+export function finishShader(shader){
   shader.vertexShader='attribute vec2 parkMR; varying vec2 vParkMR;\n'+shader.vertexShader
     .replace('#include <begin_vertex>','#include <begin_vertex>\n vParkMR=parkMR;');
   shader.fragmentShader='varying vec2 vParkMR;\n'+shader.fragmentShader

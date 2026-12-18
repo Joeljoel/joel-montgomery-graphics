@@ -1,19 +1,20 @@
+import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.350.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.378.0-dev';
 import {moveTrails} from './motion.js?v=0.316.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.380.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.386.0-dev';
 import {propulsion} from './thrust.js?v=0.302.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.364.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {parkFinishes} from './park-finishes.js?v=0.323.0-dev';
+import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.368.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.380.0-dev';
-import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.323.0-dev';
-import {bossEffects} from './boss-view.js?v=0.384.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.337.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.386.0-dev';
+import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.386.0-dev';
+import {bossEffects} from './boss-view.js?v=0.386.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.385.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -244,7 +245,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.384.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.388.0-dev';
 import {landView} from './world.js?v=0.378.0-dev';
 import {slideParkView} from './demo.js?v=0.378.0-dev';
 export function createView(game){
@@ -338,8 +339,9 @@ export function createView(game){
       c.fx?.(t,cut?.o===c.o?cut:null);
     }
   }
-  const chaseFx=chaseEffects(scene,game.chaseStation);
   const finishAsset=parkFinishes(renderer);
+  const chaseFx=chaseEffects(scene,game.chaseStation,finishAsset.visor);
+  setEnemyLight(finishAsset.visor);
   setFaceGloss(finishAsset.visor);
   guestLighting(finishAsset.visor);
   const pose=robot(scene,(rig,animate)=>playerArt(rig,animate,finishAsset)),course=park(scene,game,tide);

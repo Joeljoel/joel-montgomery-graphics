@@ -1,3 +1,4 @@
+import {loadCrawler} from './crawler-art.js?v=0.385.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 // COMBAT-TEST 03 view: the lumbering Filter Works claw-arm robot, corridor dressing (start line, distance chevrons, exit arch)
 // and the claw-swing warning zone. Reads chase.js state only. Local +z is the direction the robot drags itself (toward the exit).
@@ -27,7 +28,7 @@ function arm(parent,s){
   for(let i=0;i<3;i++)box(wrist,dark,0,.1-i*.2,.4,.7,.1,.05).rotation.z=.5;
   return {shoulder,elbow,wrist,pincers};
 }
-export function chaseEffects(scene,station){
+export function chaseEffects(scene,station,finish){
   if(!station)return ()=>{};
   const pad=station.pad,top=station.topZ,bot=station.botZ,h=pad.h;
   // Corridor dressing (visual only): start line, chevrons every 12 units, edge curbs, exit arch.
@@ -64,7 +65,7 @@ export function chaseEffects(scene,station){
   const head=group(dome,0,1.0,1.0);
   const glass=part(head,new T.SphereGeometry(1,24,16).scale(1.15,.8,.9),dark,0,0,0);
   glass.name='Boss chase visor';
-  const display=bossFace(glass,'chase',.225,.38);
+  let display=bossFace(glass,'chase',.225,.38);
   // Open service bay on the front hull: dark opening with warm strips.
   box(hull,dark,0,.95,2.46,1.8,.8,.12);
   const L=arm(body,-1),R=arm(body,1);
@@ -73,13 +74,8 @@ export function chaseEffects(scene,station){
   const zoneEdge=part(scene,new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({color:0xffe14a,transparent:true,opacity:.0,depthWrite:false}),0,0,0);
   zoneEdge.rotation.x=-Math.PI/2;zoneEdge.castShadow=false;zoneEdge.visible=false;
   root.traverse(m=>{if(m.isSprite)m.castShadow=false});
-  return t=>{
-    dress.visible=root.visible=station.active;
-    if(!station.active){zone.visible=zoneEdge.visible=false;return}
-    const b=station.boss,mode=b.mode,gait=b.gait,cyc=station.t.PULL+station.t.REST,g=(gait%cyc)/cyc;
-    const pull=clamp((gait%cyc)/station.t.PULL),asleep=station.state==='countdown';
-    const waking=station.state==='countdown'?clamp(station.stateT/station.t.COUNT):1;
-    root.position.set(b.x,b.y,b.z);
+  let requested=false,crawler=null;
+  function poseBackup(t,b,mode,g,pull,asleep,waking){
     // Gait: alternate which claw is planted. During a pull the planted arm drags the body, the other reaches ahead.
     const phase=Math.floor(b.planted)%2?1:-1;
     let aL=0,aR=0,zL=-.15,zR=.15,openL=.3,openR=.3,bob=0,lean=0,sink=0;
@@ -103,6 +99,20 @@ export function chaseEffects(scene,station){
       for(const {g:pg,k} of A.pincers){pg.rotation.set(0,0,k>0?Math.PI*.5-open*.8:Math.PI*1.45+open*.8);pg.position.set(k*.2,-.5,.1)}};
     setArm(L,aL,zL,openL);setArm(R,aR,zR,openR);
     legs.forEach((l,i)=>{l.position.y=.18*Math.max(0,Math.sin(t*5+i*1.6))*(mode==='drag'?1:0);l.rotation.x=.12*Math.sin(t*5+i*1.6)*(mode==='drag'?1:.2)});
+  }
+  return t=>{
+    dress.visible=root.visible=station.active;
+    if(!station.active){zone.visible=zoneEdge.visible=false;return}
+    const b=station.boss,mode=b.mode,gait=b.gait,cyc=station.t.PULL+station.t.REST,g=(gait%cyc)/cyc;
+    const pull=clamp((gait%cyc)/station.t.PULL),asleep=station.state==='countdown';
+    const waking=station.state==='countdown'?clamp(station.stateT/station.t.COUNT):1;
+    root.position.set(b.x,b.y,b.z);
+    if(!requested){
+      requested=true;
+      loadCrawler(root,body,station,finish,art=>{crawler=art;display=art.display});
+    }
+    if(crawler)crawler.update(t);
+    else poseBackup(t,b,mode,g,pull,asleep,waking);
     // Eyes: dim while dormant, amber when hunting, red during the swing warning.
     display.faceColor.value.setHex(asleep&&waking<1?0x7a6a30:mode==='tele'||mode==='swing'?0xff4a2a:0xffd23a);
     display.faceOpen.value=asleep?.4+.6*waking:1;

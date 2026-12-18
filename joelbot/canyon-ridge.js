@@ -1,9 +1,11 @@
+import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,bake} from './models.js?v=0.10.0';
 
 // Local x follows the boundary and local +z faces Canyon Passage.
 export function canyonRidge(parent,d){
-  const g=group(parent);
+  const g=group(parent),backup=group(parent);
+  backup.name='Ridge backup';
   const leaf=new T.IcosahedronGeometry(1),rock=new T.DodecahedronGeometry(1);
   const p=rock.attributes.position;
   for(let j=0;j<p.count;j++){
@@ -19,16 +21,19 @@ export function canyonRidge(parent,d){
     const [x,z,h]=line[i-1],[X,Z,H]=line[i];
     const dx=X-x,dz=Z-z,len=Math.hypot(dx,dz),a=-Math.atan2(dz,dx);
     if(!len)continue;
+    // Only the Palm-facing bend and the landing fan beside the tram.
+    // Keep the remaining cliffs in the same procedural sequence.
+    const target=(!wet || i>=7) ? backup : g;
     const core=new T.BoxGeometry(len+.12,1,1.6),v=core.attributes.position;
     for(let j=0;j<v.count;j++)
       v.setY(j,v.getY(j)<0?-1:v.getX(j)<0?h:H);
     core.computeVertexNormals();
-    part(g,core,0x955434,x+dx/2,0,z+dz/2).rotation.y=a;
+    part(target,core,0x955434,x+dx/2,0,z+dz/2).rotation.y=a;
     const count=Math.ceil(len/5.8),w=len/count;
     for(let j=0;j<count;j++,n++){
       const t=(j+.5)/count,top=h+(H-h)*t;
       function lump(shape,c,offset,y,width,height,depth){
-        const m=part(g,shape,c,x+dx*t-dz*offset/len,y,z+dz*t+dx*offset/len);
+        const m=part(target,shape,c,x+dx*t-dz*offset/len,y,z+dz*t+dx*offset/len);
         m.rotation.y=a;m.scale.set(width,height,depth);
       }
       const seam=.38+.09*Math.sin(1.7*n);
@@ -59,11 +64,22 @@ export function canyonRidge(parent,d){
     }
   }
   }
-  const mesh=bake(g);
-  if(mesh){
+  for(const batch of [g,backup]){
+    const mesh=bake(batch);
+    if(!mesh)continue;
     mesh.castShadow=mesh.receiveShadow=false;
     mesh.material.shininess=5;mesh.material.specular.setHex(0x101010);
   }
+  // The entrance ridge, moving tram, spill and gates own their own geometry.
+  parkAsset('Wings',asset=>{
+    for(const name of ['Strata','Foliage']){
+      const piece=asset.getObjectByName(name);
+      if(!piece?.isMesh||!piece.geometry.attributes.color)throw Error('Incomplete ridge section: '+name);
+      piece.castShadow=false;
+    }
+    parent.add(asset);
+    backup.visible=false;
+  },'0.388.0-dev');
 }
 
 // Same footprint as the playable floor. Sink its sides below the ledges.
