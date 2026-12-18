@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.406.0-dev';
+const buildVersion='0.410.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -488,6 +488,7 @@ function spinHits(){
     }
   }
   if(throwerStation?.active)throwerStation.spin(player);
+  if(chaseStation?.active&&attack<spinDuration-.045)chaseStation.spin(player,chaseEnv);
 }
 // COMBAT-03: hopping onto a bounce (spring) enemy is a little forgiving. While Joelbot is already
 // descending from above its head and only just outside the bounce radius (.82 to 1.3), a tiny nudge
@@ -904,7 +905,9 @@ function reset(area=false){
   if(area==='arena')Object.assign(player,{x:0,y:.2,z:-162});
   throwerStation?.stop();bossStation?.stop();chaseStation?.stop();
   if(typeof area==='string'&&area.startsWith('boss-')&&bossStation){bossStation.start(area.slice(5));Object.assign(player,{x:bossStation.spawn.x,y:bossPad.h,z:bossStation.spawn.z,face:Math.PI})}
-  if(area==='chase'&&chaseStation){chaseStation.start();Object.assign(player,{x:chasePad.x,y:chasePad.h,z:chaseStation.startZ,face:0})}
+  if(area==='chase'&&chaseStation){chaseStation.start();
+    const done=chaseStation.state==='frozen';
+    Object.assign(player,{x:chasePad.x,y:chasePad.h,z:done?chaseStation.exitZ+3:chaseStation.startZ,face:done?Math.PI:0})}
   if(area==='thrower'&&throwerStation){throwerStation.start();Object.assign(player,{x:throwerStation.spawn.x,y:throwPad.h,z:throwerStation.spawn.z,face:Math.PI})}
   if(Math.abs(player.z-cracked.z)>26)restoreFloor();
   for(const e of enemies)e.stun=0;
@@ -923,7 +926,7 @@ function reset(area=false){
     score.textContent='Bowl Lab';
     selector.value=area;
   }
-  pitch=targetPitch=area==='board'?.78:area==='demo'||area==='park'||area==='greybox'?.13:.36; edgeTurn=0;
+  pitch=targetPitch=area==='board'?.78:area==='chase'?.215:area==='demo'||area==='park'||area==='greybox'?.13:.36; edgeTurn=0;
   grace=.11; jumpBuffer=0; airborne=false; gait=0; flight="ordinary"; impact=null; diveTime=0;
 }
 let view;
@@ -966,6 +969,7 @@ function openWardrobe(){
   wardrobe.open(equipped);
 }
 function press(key){
+  if(chaseStation?.state==='freeze'&&key!=='KeyP')return;
   if(fitting)return;
   if(scout){if(key==='KeyH'&&!scoutKeys.has(key))document.body.classList.toggle('scout-clean');scoutKeys.add(key);return}
   if(demo?.canopy?.intro&&key!=='KeyP'&&!['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key))return;
@@ -1304,7 +1308,7 @@ document.querySelector('#recover').onclick=()=>{
   reset(checkpoint);resumeGame();
 };
 document.querySelector('#reset').onclick=e=>{
-  if(checkpoint==='chase'&&chaseStation?.active){health=maxHealth;reset('chase');resumeGame();e.currentTarget.blur();return}
+  if(checkpoint==='chase'&&chaseStation?.active){chaseStation.replay();health=maxHealth;reset('chase');resumeGame();e.currentTarget.blur();return}
   if(typeof checkpoint==='string'&&checkpoint.startsWith('boss-')&&bossStation?.active){health=maxHealth;reset(checkpoint);resumeGame();e.currentTarget.blur();return}
   if(checkpoint==='thrower'&&throwerStation?.active){health=maxHealth;reset('thrower');resumeGame();e.currentTarget.blur();return}
   if(bowlLab?.active){reset(checkpoint);resumeGame();e.currentTarget.blur();return}
@@ -1682,6 +1686,12 @@ function walkIn(dt){
   return false;
 }
 function step(dt){
+  if(chaseStation?.state==='freeze'){
+    waterClock+=dt;chaseStation.update(dt,chaseEnv);
+    cx=player.x;cy=player.y+.85;cz=player.z;
+    if(chaseStation.state==='frozen'){airborne=false;grace=.11;landingAge=1}
+    return;
+  }
   if(!health)return;
   // Freeze the simulation (including bombs, timers and other enemies)
   // while the entrance owns the camera. Only its own shot clock runs.
@@ -1829,7 +1839,15 @@ function step(dt){
   }
   landingAge+=dt;
   brakeTime=Math.max(0,brakeTime-dt);
-  updateEnemies(dt);spinHits();
+  updateEnemies(dt);
+  if(chaseStation?.state==='freeze'){
+    resetMoves();finishTwist();keys.clear();mouseSpin=false;running=false;
+    attack=spinHeld=extraTurns=jumpBuffer=slide=skim=dazed=protection=hitPulse=0;
+    flight='ordinary';airborne=false;plunge=impact=null;
+    player.vx=player.vy=player.vz=0;
+    return;
+  }
+  spinHits();
   const entering=walkIn(dt);
   if(!airborne)sprinting=!entering&&flight==='ordinary'&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
   updateSplashes(dt);
@@ -2027,14 +2045,16 @@ function step(dt){
     const carry=belt&&!airborne&&flight==='ordinary'&&Math.abs(p.y-belt.height)<.001&&
       belt.onDrums(p.x,p.z)&&demo.slide.ready()?belt.speed:0;
     const nx=p.x+(p.vx-carry+Math.sin(waterHeading)*jetSpeed+(assist?.x||0)+(surf?.x||flow?.x||0))*dt,nz=p.z+(p.vz+Math.cos(waterHeading)*jetSpeed+(assist?.z||0)+(surf?.z||flow?.z||0))*dt;
-    const side=barrier(nx,p.z);
+    const frozen=chaseStation?.state==='frozen'&&chaseStation;
+    const side=frozen&&frozen.frozenTop(nx,p.z)>Math.max(0,p.y+.08)?frozen.end:barrier(nx,p.z);
     if(!side)p.x=nx;
     // At the hood, let counterwalking build up against the belt.
     else if(p.vx&&!(carry>p.vx&&p.vx>0)){const normal=-Math.sign(p.vx);p.vx=0;handleFace(side,normal,0,-normal*inputX)}
-    const front=barrier(p.x,nz);
+    const front=frozen&&frozen.frozenTop(p.x,nz)>Math.max(0,p.y+.08)?frozen.end:barrier(p.x,nz);
     if(!front)p.z=nz;
     else if(p.vz){const normal=-Math.sign(p.vz);p.vz=0;handleFace(front,0,normal,-normal*inputZ)}
   }
+  if(chaseStation?.active)chaseStation.contain(p);
   // A shelving floor (Palm runout): the swimmer stands once it reaches float depth, no step.
   const shelf=flight==='float'&&currentPool?.floorAt?.(p.x,p.z);
   if(planing&&!bodySurf.skid&&shelf>=demo.wave.surface){
@@ -2179,6 +2199,10 @@ function moveVertically(dt,inputZ,startX,startZ){
       return;
     }
   }
+  if(chaseStation?.state==='frozen'&&p.vy<=0){
+    const top=chaseStation.frozenTop(p.x,p.z);
+    if(top&&oldY>=top-.08&&p.y<=top){p.y=top;groundImpact(wasAirborne);return}
+  }
   // The continuous plaza below the return wins the normal first-floor
   // search. Resolve this low walk-on surface first, even without power.
   const belt=demo?.palm?.queue?.belt;
@@ -2322,7 +2346,7 @@ function updateScore(elapsed){
   let scene='park',phase=0;
   if(!play)scene='quiet';
   else if(!west){
-    if(chaseStation?.active&&(chaseStation.state==='countdown'||chaseStation.state==='chasing')){
+    if(chaseStation?.active&&(['countdown','chasing','closing','slam'].includes(chaseStation.state))){
       scene='chase';
       phase=chaseStation.state==='countdown'?0:chaseStation.gap(player)<10?2:1;
     }else if(riding)scene='ride';

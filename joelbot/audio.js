@@ -116,6 +116,10 @@
         air(4600,1260,.2,.25);voice(960,740,.135,.1);
         if(name==='boost'){voice(145,55,.18,.34);voice(330,1360,.26,.17,.032,'triangle')}
         break;
+      case 'iceCrack':
+        air(8200,1270,.088,.28);voice(1540,370,.078,.11,0,'triangle');
+        voice(2310,1460,.124,.07,.038);break;
+      case 'iceTap':voice(1050,946,.15,.13);voice(2110,1940,.072,.085);break;
       case 'slam':voice(183,44,.28,.39);air(1350,135,.22,.42);break;
       case 'land':voice(140,66,.11,.135);air(1600,350,.084,.12);break;
       case 'skim':air(630,2250,.35,.19);break;

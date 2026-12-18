@@ -1,3 +1,4 @@
+import {bayCamera} from './chase-bay.js?v=0.410.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.350.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.399.0-dev';
@@ -11,10 +12,10 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.394.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.393.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.410.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.386.0-dev';
 import {bossEffects} from './boss-view.js?v=0.404.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.385.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.410.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -637,6 +638,11 @@ export function createView(game){
     }
     s.openingAge=game.demo?.opening?.playing?game.demo.opening.age:0;
     s.cut=cutaway(s.openingAge);
+    const chase=game.chaseStation;
+    if(chase?.state==='freeze'){
+      const t=chase.end.time;
+      s.iceGuard=smooth((t-.9)/.61)*(1-smooth((t-5.61)/1.22));
+    }
     const poseFrame=pose(player,s,smooth);
     repair?.(s,camera);world?.(s,camera);shell?.(s,camera);
     camera.translateZ(thrust(s,player));
@@ -748,6 +754,7 @@ export function createView(game){
       camera.quaternion.slerp(from,1-t);
       camera.setViewOffset(innerWidth,innerHeight,portrait?0:innerWidth*.206*t,portrait?Math.min(innerHeight*.25,152)*t:0,innerWidth,innerHeight);
     }else if(camera.view?.enabled)camera.clearViewOffset();
+    if(chase?.active&&!s.free)bayCamera(camera,chase,player);
     sky.position.copy(camera.position);
     const deep=s.flight==='submerged'&&camera.position.y<level;
     scene.fog=deep?submerged:globalThis.captureNoFog?null:game.demo?.greybox?parkAir:air;sky.visible=!deep;

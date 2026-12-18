@@ -536,8 +536,8 @@ export function animateRobot(rig){
       }
     }
     // Plant wide and bring both gloves up. Release the pose before input.
-    if(s.openingAge>=31.8){
-      const ready=smooth((s.openingAge-31.8)/.32)*(1-smooth((s.openingAge-34.68)/.47));
+    if(s.openingAge>=31.8||s.iceGuard){
+      const ready=s.iceGuard||smooth((s.openingAge-31.8)/.32)*(1-smooth((s.openingAge-34.68)/.47));
       pivot.position.y-=.079*ready;
       body.rotation.y+=.29*ready;head.rotation.y-=.29*ready;
       head.rotation.x+=.09*ready;
