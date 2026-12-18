@@ -4,11 +4,12 @@ function wardrobeUI(onPreview, onClose) {
   const names = [
     ['Default', 'Snorkel & mask', 'Cowboy hat', 'Roningasa', 'Ivory head drape', 'Clip shades'],
     ['Default', 'Red swim trunks', 'Western poncho', 'Kimono & hakama', 'Desert robe', 'Nightshift coat'],
-    ['Default', 'Swim flippers', 'Cowboy boots', 'Wooden geta', 'Arc boots']
+    ['Default', 'Swim flippers', 'Cowboy boots', 'Wooden geta', 'Arc boots', 'Leather sandals']
   ];
   const presets = [
     ['Default', {head:0,torso:0,feet:0}],
-    ['Nightshift', {head:5,torso:5,feet:4}]
+    ['Nightshift', {head:5,torso:5,feet:4}],
+    ['Arabian', {head:4,torso:4,feet:5}]
   ];
   const preset = () => presets.findIndex(([, set]) =>
     Object.keys(set).every(k => outfit[k] === set[k]));
@@ -88,7 +89,7 @@ function wardrobeUI(onPreview, onClose) {
     if (dx) {
       if (key === 'set') {
         const current = preset();
-        const next = current < 0 ? (dx > 0 ? 1 : 0) : 1 - current;
+        const next = current < 0 ? (dx > 0 ? 1 : 0) : (current + Math.sign(dx) + presets.length) % presets.length;
         outfit = {...presets[next][1]};
       } else outfit[key] = (outfit[key] + Math.sign(dx) + names[row].length) % names[row].length;
       onPreview({...outfit});

@@ -250,13 +250,35 @@ export function journeys(root){
     for(const item of fitted){item.parent.add(item.mesh);pieces.push(item)}
     show();
   }
+  // Adopt both sandals together. A late response must honor the current
+  // preview or saved choice, including a cancel while the pair loads.
+  let sandalsRequested=false;
+  function installSandals(model){
+    const pair=['LeftBoot','RightBoot'].map(joint=>{
+      const parent=root.getObjectByName(joint),mesh=model.getObjectByName('S'+joint);
+      const shoe=parent?.children.find(o=>o.userData.name===joint+' shell'||o.isMesh);
+      const leather=mesh?.getObjectByProperty('isMesh',true);
+      if(!shoe||!leather?.geometry.attributes.color)throw Error('Missing sandal '+joint);
+      mesh.position.setScalar(0);
+      leather.castShadow=true;
+      return {slot:'feet',id:5,parent,mesh,shoe};
+    });
+    for(const item of pair){item.parent.add(item.mesh);pieces.push(item)}
+    show();
+  }
   function select(value){
     if(value.head!==4)draped=false;
     selection=value;
+    if(!sandalsRequested&&value.feet===5){
+      sandalsRequested=true;
+      parkAsset('Sandals',installSandals,'0.394.0-dev').then(()=>{
+        if(!pieces.some(item=>item.slot==='feet'&&item.id===5))sandalsRequested=false;
+      });
+    }
     if(!nightRequested&&(value.head===5||value.torso===5||value.feet===4)){
       nightRequested=true;
       parkAsset('Nightshift',installNight,'0.390.0-dev').then(()=>{
-        if(!pieces.some(item=>item.id===5))nightRequested=false;
+        if(!pieces.some(item=>item.slot==='head'&&item.id===5))nightRequested=false;
       });
     }
     if(!requested&&([3,4].includes(value.head)||[3,4].includes(value.torso)||value.feet===3)){

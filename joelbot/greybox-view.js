@@ -28,7 +28,8 @@ import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.363.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.193.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
-import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
+import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
+import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.392.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.380.0-dev';
@@ -3522,14 +3523,15 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // walkable top at f0.h, so the direct route still steps over it. The basin wall keeps its old
   // silhouette; the tiers start above Joelbot's head, and the paving and planting are flush.
   let wakes,waveView=null,waterfallView=null;
-  hubGarden(g,d,O);
+  const gardenTrim=hubGarden(g,d,O);
   // v0.250: hubCliffs (sandstone on the inside of the corridor's north wall) is retired; that face is now the
   // concrete lining of the Filter Works staff tunnel behind the shutter.
   rimPlant(g,d);
   beachStone(oldBay,d);
   const f0=d.fountain,FX=f0.x-O,FY=f0.h,FZ=f0.z,FR=f0.radius,sand=0xf3dca6,tile=0x008986,spray=0xbff3ff;
   const flat=(parent,geo,c,y)=>{const m=part(parent,geo,c,0,y,0);m.rotation.x=-Math.PI/2;return m};
-  const fountainView={ripples:[],jets:[]};
+  // clear water and the Fountain.glb swap live in fountain-kit.js.
+  const fountainView=fountainWaterView(live,FX,FY,FZ,finishAsset);
   {
     // Stone: basin wall, tile band, coping lip, pedestal, two playful bowls, nozzles. One baked mesh.
     const stone=group(g,FX,0,FZ);
@@ -3551,57 +3553,42 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     part(stone,new T.CylinderGeometry(.78,.3,.3,24),tomato,0,FY+3.1,0);ring(stone,white,0,FY+3.25,0,.76,.05).rotation.x=Math.PI/2;
     ball(stone,amber,0,FY+3.38,0,.2);
     for(let i=0;i<8;i++){const a=i*Math.PI/4;ball(stone,amber,3.02*Math.cos(a),FY+.08,3.02*Math.sin(a),.13,.09,.13)}
-    rod(stone,0x40d9ee,0,FY+.02,0,FR-.3,.06);rod(stone,0x40d9ee,0,FY+2.38,0,1.36,.04);rod(stone,0x40d9ee,0,FY+3.23,0,.7,.03);
+    // The opaque water discs are gone: the clear pool in fountain-kit.js covers both versions.
     bake(stone);
-    // Water: two falling sheets, a top spout, eight arcing rim jets in two alternating sets, ripples.
-    const sheet=new T.MeshPhongMaterial({color:spray,transparent:true,opacity:.5,shininess:90,side:T.DoubleSide,depthWrite:false});
-    const water=group(live,FX,0,FZ),wet=(geo,y)=>{const m=part(water,geo,sheet,0,y,0);m.castShadow=false;return m};
-    fountainView.sheets=[wet(new T.CylinderGeometry(1.43,1.62,2.33,32,1,true),FY+1.215),wet(new T.CylinderGeometry(.76,.86,.87,24,1,true),FY+2.815)];
-    fountainView.spout=wet(new T.CylinderGeometry(.05,.09,1,10),FY+3.88);
-    fountainView.spout.name="Fountain spout";
-    fountainView.crown=wet(new T.SphereGeometry(.17,10,6),FY+4.38);
-    for(let set=0;set<2;set++){
-      const arcs=group(water,0,FY,0);
-      for(let i=set;i<8;i+=2){
-        const a=i*Math.PI/4,c=Math.cos(a),n=Math.sin(a);
-        tube(arcs,spray,[[3,.1],[2.75,1.15],[2.35,1.6],[1.95,1.15],[1.7,.04]].map(([r,y])=>[r*c,y,r*n]),.06);
-      }
-      bake(arcs).castShadow=false;fountainView.jets.push(arcs);
-    }
-    for(let i=0;i<2;i++){
-      const m=flat(water,new T.RingGeometry(.9,1.05,40),new T.MeshPhongMaterial({color:0xe6fbff,transparent:true,depthWrite:false}),FY+.06);
-      m.castShadow=false;fountainView.ripples.push(m);
-    }
     // Paving: a two-tone rosette with teal and cream borders, and four curved grass beds on the
     // diagonals that leave the north, south, east and west approaches open. Flush; one baked mesh.
-    const pave=group(g,FX,P,FZ);
+    // the beds bake separately so the kit can replace them and keep the paving.
+    const pave=group(g,FX,P,FZ),beds=group(g,FX,P,FZ);
     for(let i=0;i<16;i++)flat(pave,new T.RingGeometry(FR+.3,6.4,6,1,i*Math.PI/8,Math.PI/8),i%2?sand:0xe9bf8f,.02);
     flat(pave,new T.RingGeometry(FR,FR+.3,48),tile,.022);flat(pave,new T.RingGeometry(6.4,6.65,64),white,.022);
     for(let b=0;b<4;b++){
       const mid=Math.PI/4+b*Math.PI/2;
-      flat(pave,new T.RingGeometry(4.36,6.05,14,1,mid-.46,.92),0xffe7ad,.036);
-      flat(pave,new T.RingGeometry(4.51,5.91,14,1,mid-.44,.88),0x376840,.045);
+      flat(beds,new T.RingGeometry(4.36,6.05,14,1,mid-.46,.92),0xffe7ad,.036);
+      flat(beds,new T.RingGeometry(4.51,5.91,14,1,mid-.44,.88),0x376840,.045);
       for(let k=0;k<11;k++){
         const a=mid-.38+.076*k,r=4.93+.53*(k%2),x=r*Math.cos(a),z=-r*Math.sin(a);
-        const shrub=part(pave,new T.IcosahedronGeometry(1),k%2?0x228555:0x529639,x,.2,z);
+        const shrub=part(beds,new T.IcosahedronGeometry(1),k%2?0x228555:0x529639,x,.2,z);
         shrub.scale.set(.52,.29,.51);
         for(let j=0;j<5;j++){
           const yaw=j*1.257+k*2.4;
-          const leaf=part(pave,new T.OctahedronGeometry(1),[0x16734d,0x49973d,0x8ec749][(k+j)%3],
+          const leaf=part(beds,new T.OctahedronGeometry(1),[0x16734d,0x49973d,0x8ec749][(k+j)%3],
             x+.22*Math.sin(yaw),.36+.05*(k%3),z+.22*Math.cos(yaw));
           leaf.scale.set(.145,.39,.088);leaf.rotation.set(.88,yaw,.14,'YXZ');
         }
         if(k%2===0){
           for(let j=0;j<5;j++){
             const t=j*1.257;
-            const petal=part(pave,new T.IcosahedronGeometry(1),k%4?0xff6450:0xffac10,x+.135*Math.cos(t),.66+.07*Math.sin(t),z+.135*Math.sin(t));
+            const petal=part(beds,new T.IcosahedronGeometry(1),k%4?0xff6450:0xffac10,x+.135*Math.cos(t),.66+.07*Math.sin(t),z+.135*Math.sin(t));
             petal.scale.set(.117,.09,.12);
           }
-          part(pave,new T.IcosahedronGeometry(.099),0xfff6b9,x,.715,z);
+          part(beds,new T.IcosahedronGeometry(.099),0xfff6b9,x,.715,z);
         }
       }
     }
     const paved=bake(pave);paved.castShadow=false;
+    bake(beds).castShadow=false;
+    // Fountain.glb replaces the tiers, glazed trim and bed planting after it validates.
+    fountainArt(g,FX,P,FZ,[stone,beds,gardenTrim],finishAsset);
   }
   // Small rest stops in the gaps between the fountain circuit and outer guest paths.
   const restStops=[];
@@ -5099,23 +5086,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     {
       const t=s?.time||0,F=fountainView;
       const age=cut?.fountain??(offline?4:0);
-      const pressure=start=>{
-        const u=Math.max(0,Math.min(1,(age-start)/.84));
-        return 1-u*u*(3-2*u);
-      };
-      F.jets.forEach((j,i)=>{
-        const flow=pressure(.24+i*.12);
-        j.visible=flow>0;j.scale.y=flow*(.72+.3*Math.abs(Math.sin(t*1.6+i*Math.PI/2)));
-      });
-      F.ripples.forEach((m,i)=>{const u=(t*.45+i*.5)%1;m.scale.setScalar(.7+2.1*u);m.material.opacity=.55*(1-u)*pressure(1.32)});
-      F.sheets.forEach((m,i)=>{
-        const w=1+.025*Math.sin(t*9+i*2),flow=pressure(.72-i*.25);
-        m.visible=flow>0;m.scale.set(w,flow,w);
-        m.position.y=FY+(i?2.38+.435*flow:.05+1.165*flow);
-      });
-      const h=(.8+.35*Math.abs(Math.sin(t*2.2)))*pressure(.1);
-      F.spout.visible=F.crown.visible=h>0;
-      F.spout.scale.y=h;F.spout.position.y=f0.h+3.38+h/2;F.crown.position.y=f0.h+3.4+h;
+      // Same state source and pressure curve as v0.391; fountain-kit.js applies it.
+      F.update(t,age);
       if(age&&!F.drops){
         F.drops=new T.InstancedMesh(new T.SphereGeometry(.064,6,4),new T.MeshBasicMaterial({color:0xbffaff}),32);
         F.drops.position.set(FX,FY,FZ);F.drops.frustumCulled=false;

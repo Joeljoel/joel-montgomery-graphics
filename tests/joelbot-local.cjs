@@ -29,7 +29,7 @@ Object.assign(player,{z:-30,y:-.58});flight='dive';enterWater();tap('ShiftLeft')
 assert(plunge.burst>0&&Math.abs(player.vz)<1);ticks(20);assert.equal(plunge.burst,0);
 console.log('2 passed')
 fresh();tap('KeyF');ticks(43);assert.equal(attack,0);
-mouseSpin=true;spinAttack();ticks(172);assert(attack>0&&extraTurns>2);ticks(32);assert(dazed>0&&!attack);
+mouseSpin=true;spinAttack();ticks(292);assert(attack>0&&extraTurns>2);ticks(32);assert(dazed>0&&!attack);
 tap('Space');ticks(5);assert(!airborne);ticks(120);assert(!dazed);
 fresh();player.y=4;player.vy=0;airborne=true;tap('KeyF');ticks(23);assert(player.y<=4&&player.y>3.8);
 tap('ControlLeft');assert(corkscrew);until(()=>hero>0);assert(!airborne&&!attack&&!corkscrew);ticks(60);assert(!hero&&!airborne);

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.391.0-dev';
+const buildVersion='0.394.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -408,7 +408,7 @@ function updateEnemies(dt){
   if(chaseStation?.active)chaseStation.update(dt,chaseEnv);
 }
 let attack=0,slide=0,skim=0,grinding=false,jetDelay=0;
-const spinDuration=.33,tumbleDuration=.82;
+const spinDuration=.33,tumbleDuration=.82,spinHoldLimit=2.5;
 let rotorTime=0,overheated=false,tumble=false,tumbleSpeed=0;
 let mouseSpin=false,spinHeld=0,extraTurns=0,dazed=0,corkscrew=false,hero=0;
 let saveJump=false;
@@ -426,7 +426,7 @@ function updateAttack(dt){
   const held=(mouseSpin||keys.has('KeyF'))&&!grinding;
   if(airborne)rotorTime+=dt;
   else spinHeld+=dt;
-  if(held&&!airborne&&spinHeld>=1.5)overheated=true;
+  if(held&&!airborne&&spinHeld>=spinHoldLimit)overheated=true;
   // Finish the spin's usual deceleration before tipping over.
   if(held&&!overheated&&(!airborne||rotorTime<2.2)&&attack<=.17&&attack>.15){
     extraTurns+=dt*(airborne?6:8);
@@ -933,7 +933,7 @@ function loadOutfit(){
   const value={head:0,torso:0,feet:0};
   try{
     const raw=JSON.parse(localStorage.getItem(outfitKey));
-    for(const k of Object.keys(value))if(Number.isInteger(raw?.[k])&&raw[k]>=1&&raw[k]<=(k==='feet'?4:5))value[k]=raw[k];
+    for(const k of Object.keys(value))if(Number.isInteger(raw?.[k])&&raw[k]>=1&&raw[k]<=5)value[k]=raw[k];
   }catch{}
   return value;
 }
@@ -2246,7 +2246,7 @@ function render(elapsed){
     tumbleAge:tumble&&dazed?tumbleDuration-dazed:0,
     tumbleSpeed:tumble&&dazed?tumbleSpeed:0,
     tumble:tumble&&dazed?smooth((tumbleDuration-dazed)/.37)*smooth(dazed/.28):0,
-    health,hitPulse,dazed,hero,corkscrew,extraTurns,attack,spinDuration,
+    health,hitPulse,dazed,hero,corkscrew,extraTurns,attack,spinDuration,overheated:overheated&&!airborne,
     slide:bowlLab?.ride?1:demo?.sliding?.orange?Math.max(.01,slide):slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration
   });
 }

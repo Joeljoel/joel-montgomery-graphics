@@ -63,4 +63,6 @@ export function hubGarden(parent,d,O){
     }
   }
   bake(g).castShadow=false;
+  // returned so the Blender fountain kit can retire it once loaded.
+  return g;
 }

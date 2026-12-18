@@ -9,6 +9,7 @@ export function animateRobot(rig){
   const weights={};
   const tilt=body.quaternion.clone(),axis=body.position.clone();
   let yaw,previous,swimPhase=0,phase=0,idle=0,lead=1,launchAge=1,spin=0;
+  let coast=null,spinTrace=null;
   let offsetX=0,offsetZ=0,previousSpeed=0,braking=0,crankAngle=0;
   return (p,s,smooth)=>{
     const time=s.time,dt=Math.min(.08,Math.max(0,time-(previous?.time??time)));
@@ -21,7 +22,7 @@ export function animateRobot(rig){
     const air=s.airborne&&!contact&&!dive;
     if(fresh){
       yaw=p.face;offsetX=offsetZ=swimPhase=phase=idle=braking=spin=0;
-      launchAge=1;previousSpeed=speed;lead=1;
+      launchAge=1;previousSpeed=speed;lead=1;coast=spinTrace=null;
     }
     // Frame-rate independent blends allow a new action to interrupt any pose.
     function blend(name,target,rate=18){
@@ -50,7 +51,31 @@ export function animateRobot(rig){
     const extra=spinAge>0?s.extraTurns||0:0;
     const spinPhase=smooth((spinAge-.10)/.88);
     const tail=smooth((spinAge-.55)/.43);
-    const turns=spinPhase+extra+(Math.floor(extra+.78)-extra)*tail;
+    let turns=spinPhase+extra+(Math.floor(extra+.78)-extra)*tail;
+    // Dizzy limit: the controller stops advancing extraTurns at once. Carry
+    // the measured yaw rate on, decaying into a whole turn, so the body winds
+    // down out of the spin instead of stopping dead before the tumble.
+    if(spinAge>0&&!s.overheated&&!coast){
+      const rate=spinTrace&&dt>0?(turns-spinTrace.turns)/dt:0;
+      spinTrace={turns,rate:mix(spinTrace?.rate||0,rate,.35)};
+    }
+    let stag=0,coastAge=0;
+    // The dizzy fall inherits the spin. A jump, hit or water entry cancels it.
+    if(coast&&!s.overheated&&(!s.dazed||s.flight==='hurt'))coast=spinTrace=null;
+    if(coast)coast.age+=dt;
+    if(!coast&&s.overheated&&spinTrace&&spinTrace.rate>1.2){
+      // Continue from the last held frame so the first wound-down step matches.
+      const from=spinTrace.turns,D=Math.ceil(from+spinTrace.rate*.55/3)-from;
+      coast={from,D,m:spinTrace.rate*.55,age:dt};
+    }
+    if(coast){
+      coastAge=coast.age;
+      // Hermite: leave at the measured rate, land on a whole turn at rest.
+      const u=Math.min(1,coastAge/.55);
+      turns=coast.from+coast.m*(u*(1-u)*(1-u))+coast.D*u*u*(3-2*u);
+      stag=smooth(coastAge/.1)*(1-smooth((coastAge-.3)/.25));
+      if(u>=1)coast=spinTrace=null;
+    }else if(!s.attack&&!s.dazed)spinTrace=null;
     const wind=pulse(spinAge,0,.26);
     const sweepOut=smooth((spinAge-.1)/.21)*smooth((.97-spinAge)/.21);
     const snap=pulse(spinAge,.8,1);
@@ -230,14 +255,20 @@ export function animateRobot(rig){
     // The roll axis follows the final velocity. Curl in flight and settle
     // onto the leading shoulder, keeping a side flop for a stationary spin.
     pivot.rotation.x+=tau*smooth(rollPhase)+1.29*forward*tip;
-    pivot.rotation.z+=1.42*sideFall+.42*tip*forward;
+    // Keep the visor and headwear up as the low arm takes the weight.
+    const sideBrace=sideFall*smooth((age-.14)/.23);
+    pivot.rotation.z+=1.42*sideFall-.17*sideBrace+.42*tip*forward;
     pivot.position.x=-.43*sideFall;
     pivot.position.z=.31*forward*tip;
     pivot.position.y+=tuckRoll*(.25+.036*Math.min(9,s.tumbleSpeed||0))-.19*tip;
+    // Follow the soles up as the lower leg uncurls from the dizzy roll.
+    // This is the pose pivot only. Feet and ground contact in game space stay fixed.
+    if(age>.54)pivot.position.y+=.49*tip*(1-tip)*smooth((1-tip)/.48);
+    pivot.position.y+=.022*sideBrace;
     body.rotation.x+=.45*tuckRoll;
     head.rotation.x+=.57*tuckRoll;
     body.rotation.x+=.58*pose+.17*dizzy;
-    body.rotation.z+=.24*dizzy*Math.sin(time*9)-.21*pose;
+    body.rotation.z+=.24*dizzy*(1-.78*sideBrace)*Math.sin(time*9)-.21*pose;
     head.rotation.z+=.36*dizzy*Math.sin(time*9-1);
     head.rotation.y+=.43*dizzy*Math.sin(time*7);
     body.rotation.x=mix(body.rotation.x,.06,barrel)-.18*rocket;
@@ -246,6 +277,8 @@ export function animateRobot(rig){
     body.rotation.x*=1-sweepOut;
     body.rotation.z*=1-sweepOut;
     body.rotation.y=body.rotation.y*(1-sweepOut)-tau*turns;
+    body.rotation.z+=.22*stag*Math.sin(coastAge*8);
+    body.rotation.x-=.14*stag;
     head.rotation.y+=.14*wind+.12*sweepOut-.1*snap;
     head.scale.set(1,.83,.95);
     const blink=pulse(time%4.7,1.7,1.87)+pulse(time%4.7,3.92,4.04);
@@ -314,6 +347,9 @@ export function animateRobot(rig){
       arm.rotation.x=mix(arm.rotation.x,side>0?-1.15:1.32,pose);
       arm.rotation.z=mix(arm.rotation.z,side>0?.18:-.71,pose);
       elbow.rotation.x*=1-pose;
+      // Flail both arms to catch the balance as the dizzy spin winds down.
+      arm.rotation.z=mix(arm.rotation.z,side*(1+.4*Math.sin(coastAge*13+side)),.7*stag);
+      arm.rotation.x+=.5*stag*Math.sin(coastAge*13+2*side);
       arm.rotation.x=mix(arm.rotation.x,-.82+.065*side*Math.sin(time*15),sit);
       arm.rotation.z=mix(arm.rotation.z,-side*.24,sit);
       elbow.rotation.x=mix(elbow.rotation.x,-1.24,sit);
@@ -429,6 +465,13 @@ export function animateRobot(rig){
       arm.rotation.z=mix(arm.rotation.z,-side*.13,cargo);
       elbow.rotation.x=mix(elbow.rotation.x,-.48,cargo);
       arm.rotation.z=mix(arm.rotation.z,side*(side<0?1.39:.23),tip);
+      // In the stationary side fall the low claw braces in front of the
+      // shoulder. Extending sideways would put it through the paving.
+      if(side<0&&sideBrace){
+        arm.rotation.z=mix(arm.rotation.z,-.08,sideBrace);
+        arm.rotation.x=mix(arm.rotation.x,-1.12,sideBrace);
+        elbow.rotation.x=mix(elbow.rotation.x,-.65,sideBrace);
+      }
       leg.rotation.x-=1.1*tuckRoll+tip*(side>0?.51:.19);
       knee.rotation.x+=1.4*tuckRoll+tip*.48;
       arm.scale.y+=.48*handling+.2*cargo;
