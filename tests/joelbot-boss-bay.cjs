@@ -138,7 +138,7 @@ for(const o of C.outlets){
   for(let i=1;i<=3;i++){pos(o,9);protection=99;returnOne(BS,place,()=>pos(o,13));pos(o,9)}
   protection=0;const S=BS.aliveAtReturn;assert(S.length>=2,o.name+': bots out at the third hit ('+S.length+')');
   assert(B.state==='dead'&&S.every(u=>!u.dead),o.name+': bots out survive the third hit');pos(o,14);
-  until(()=>C.mask&o.bit,1200);assert(!BS.active&&S.every(u=>!u.dead),o.name+': survive the culvert opening');
+  assert(!(C.mask&o.bit)&&B.stage!=='wreck','culvert still shut before the burst');until(()=>C.mask&o.bit,1200);assert(!BS.active&&BS.retired&&B.stage==='wreck'&&S.every(u=>!u.dead),o.name+': survive the culvert opening (retired, wreck kept for the view)');
   const before=S.map(u=>u.path);ticks(240);assert(S.every((u,i)=>u.path!==before[i]),o.name+': still patrolling after the wreck');
   for(const u of S){const y=u.y,w=C.river.surface;assert(y>=Math.min(w-.43,99)-1e-6||C.fill===0||!C.river.contains(u.x,u.z),o.name+': wading, not submerged')}
   // Defeatable after the wreck.
@@ -150,7 +150,7 @@ for(const o of C.outlets){
 // Reset and reload: survivors cleared, cleared outlets stay quiet, no duplicate slots.
 for(const o of C.outlets)for(const u of o.station.units)u.dead=false;
 g.parkSave.load();reset('greybox');ticks(5);
-assert(C.outlets.every(o=>o.station.units.every(u=>u.dead)&&!o.station.active),'reload clears the bays');
+assert(C.outlets.every(o=>o.station.units.every(u=>u.dead)&&!o.station.active&&!o.station.retired),'reload clears the bays and wrecks');
 assert.equal(enemies.length,n0);
 saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,repairs:{mask:63,cleared:true,online:true}}));g.parkSave.load();reset('greybox');ticks(10);
 assert(C.outlets.every(o=>o.station.active&&o.station.boss.gate===0&&o.station.units.every(u=>u.dead)));

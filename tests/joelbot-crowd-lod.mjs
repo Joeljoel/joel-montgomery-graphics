@@ -30,5 +30,28 @@ for(const mobile of [false,true]){
     guests(0,camera);extras(0,camera);
     assert.equal((group.children[0].visible?2:0)+crowdStats.far,2);
   }
+  // A seated adult and a walking junior, then the opposite. Neither the
+  // transient pose nor dropping out of the near tier changes cast identity.
+  const parent=new T.Group();
+  let seated=false;
+  const pair=[false,true].map(kid=>({kid,role:'guest',zone:'hub',accent:0x8756de,shown:()=>true,
+    pose:()=>({x:0,y:0,z:0,v:0,h:0,s:0,seated:kid===seated})}));
+  const show=crowdView(parent,{crowd:{agents:pair,zones}});
+  for(const z of [enter-1,exit+1,enter-1,exit+1]){
+    camera.position.set(0,.6,z);camera.updateMatrixWorld();show(0,camera);
+    assert.deepEqual(crowdStats.agents.map(a=>a.rig.bot.root.scale.x),[1,.83]);
+    if(z>exit){
+      const batches=parent.children.filter(m=>m.isInstancedMesh&&m.visible&&m.count);
+      assert.equal(batches.length,2);
+      for(const mesh of batches){
+        const matrix=new T.Matrix4();
+        for(let i=0;i<2;i++){
+          mesh.getMatrixAt(i,matrix);
+          assert(Math.abs(matrix.elements[5]-(i?.83:1)*(pair[i].pose().seated?.72:1))<1e-5);
+        }
+      }
+      seated=!seated;
+    }
+  }
 }
 console.log('Crowd desktop/compact LOD, build limits, hysteresis, outer cutoff and plaza pair handoff passed');

@@ -1,7 +1,8 @@
+import {guestLighting} from './guest-art.js?v=0.331.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.325.0-dev';
 import {moveTrails} from './motion.js?v=0.316.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.318.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.331.0-dev';
 import {propulsion} from './thrust.js?v=0.302.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.281.0-dev';
@@ -11,7 +12,7 @@ import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.313.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.324.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.323.0-dev';
-import {bossEffects} from './boss-view.js?v=0.326.0-dev';
+import {bossEffects} from './boss-view.js?v=0.328.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.260.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -234,7 +235,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.325.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.331.0-dev';
 import {landView} from './world.js?v=0.239.0-dev';
 import {slideParkView} from './demo.js?v=0.325.0-dev';
 export function createView(game){
@@ -310,6 +311,7 @@ export function createView(game){
   const chaseFx=chaseEffects(scene,game.chaseStation);
   const finishAsset=parkFinishes(renderer);
   setFaceGloss(finishAsset.visor);
+  guestLighting(finishAsset.visor);
   const pose=robot(scene,(rig,animate)=>playerArt(rig,animate,finishAsset)),course=park(scene,game,tide);
   const animateTokens=collectibles(scene,game.pickups),pool=water(scene,game.pool),particles=effects(scene,game,enemyParents);
   const ride=rideCourse(scene,game.ride),wavePool=water(scene,game.ride.lagoon),attack=moveTrails(scene,spinTrail);

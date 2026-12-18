@@ -1,61 +1,79 @@
+import {visitorArt} from './guest-art.js?v=0.331.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part,bake} from './models.js?v=0.10.0';
-import {detailed} from './crowd.js?v=0.187.0-dev';
+import {detailed} from './crowd.js?v=0.331.0-dev';
 
 // Simplified Joelbot proportions. Bake by joint rather than animating a
 // second player rig. Nothing here registers as a platform, actor or pickup.
 // v0.77: exported for the returning staff (staff-crew.js); dress(parts) adds a costume before baking.
-export function guest(parent,accent,seated,dress,articulate=false,{freeLegs=false}={}){
+export function guest(parent,accent,seated,dress,articulate=false,{freeLegs=false,kid=false,cast,wardrobe=dress?.name}={}){
   const root=group(parent),body=group(root),head=group(body,0,seated ? .64 : .96,0);
   const shell=0xfff2d1,boot=0x172a49;
   function mould(g,c,x,y,z,w,h,d,r){
     return part(g,new RoundedBoxGeometry(w,h,d,1,r),c,x,y,z);
   }
+  const legs=[],arms=[];
+  for(const side of [-1,1]){
+    if(articulate)arms.push(group(body,side*.25,.62,0));
+    if(!seated)legs.push(group(root,side*.107,.37,0));
+    else if(freeLegs)legs.push(group(body,side*.116,.12,.075));
+  }
+  const shadow=part(root,new T.CircleGeometry(.33,14),0xc8a96e,0,.012,.03);
+  shadow.rotation.x=-Math.PI/2;shadow.scale.y=.7;
+  shadow.castShadow=shadow.receiveShadow=false;
+  if(kid)root.scale.setScalar(.83);
+  const rig={root,body,head,legs,arms,shadow};
+  // Only bake accessories on the first installation of each dressed layout.
+  const extras=dress?()=>{
+    const head=new T.Group(),body=new T.Group();
+    dress({head,body,mould,shell,boot});
+    return {head:bake(head)?.geometry,body:bake(body)?.geometry};
+  }:null;
+  if(visitorArt(rig,accent,{kid,seated,freeLegs,articulate,cast,wardrobe,extras}))return rig;
+
+  // Synchronous meshes until the optional template is ready, also used offline.
   mould(head,accent,0,0,0,.69,.6,.61,.235);
   mould(head,shell,0,0,.175,.63,.45,.34,.15);
   mould(head,0x06182d,0,0,.215,.575,.39,.315,.138);
   mould(body,accent,0,seated ? .26 : .52,0,.44,.43,.38,.16);
   mould(body,shell,0,seated ? .25 : .51,.12,.36,.29,.19,.09);
   mould(body,boot,0,seated ? .14 : .36,0,.33,.17,.32,.065);
-  const legs=[],arms=[];
   for(const side of [-1,1]){
     mould(head,0x67fff0,side*.112,.01,.375,.058,.157,.025,.012);
     part(head,new T.CylinderGeometry(.105,.105,.07,10),shell,side*.34,0,0).rotation.z=Math.PI/2;
     part(head,new T.CylinderGeometry(.067,.067,.08,10),accent,side*.35,0,0).rotation.z=Math.PI/2;
-    const shoulder=articulate?group(body,side*.25,.62,0):body;
+    const shoulder=articulate?arms[side>0?1:0]:body;
     const arm=mould(shoulder,boot,articulate?0:side*.25,articulate?-.13:seated?.18:.49,0,.105,.28,.13,.05);
     arm.rotation.z=side*.32;
     mould(shoulder,shell,side*(articulate?.044:.294),articulate?-.255:seated?.085:.365,seated?-.04:.075,.15,.16,.17,.07);
-    if(articulate){bake(shoulder);arms.push(shoulder)}
+    if(articulate)bake(shoulder);
     // The opening rider can unfold the same seated geometry at takeoff.
     // Other seated guests keep their legs batched into the body.
     if(seated){
-      const hip=freeLegs?group(body,side*.116,.12,.075):body;
+      const hip=freeLegs?legs[side>0?1:0]:body;
       const x=freeLegs?0:side*.116,y=freeLegs?0:.12,z=freeLegs?0:.075;
       mould(hip,shell,x,y,z+.135,.14,.27,.145,.06).rotation.x=Math.PI/2;
       mould(hip,boot,x,y,z+.305,.18,.13,.25,.056).rotation.x=-1.28;
-      if(freeLegs){bake(hip);legs.push(hip)}
+      if(freeLegs)bake(hip);
     }else{
-      const leg=group(root,side*.107,.37,0);
+      const leg=legs[side>0?1:0];
       mould(leg,shell,0,-.14,0,.14,.27,.145,.06);
       mould(leg,boot,0,-.305,.04,.18,.13,.25,.056);
-      bake(leg);legs.push(leg);
+      bake(leg);
     }
   }
-  const shadow=part(root,new T.CircleGeometry(.33,14),0xc8a96e,0,.012,.03);
-  shadow.rotation.x=-Math.PI/2;shadow.scale.y=.7;
   dress?.({head,body,mould,shell,boot});
   bake(head);bake(body);
   root.traverse(m=>{m.castShadow=m.receiveShadow=false});
-  return {root,body,head,legs,arms,shadow};
+  return rig;
 }
 
 export function plazaGuests(parent,height,evac){
   const visible=()=>true;
   const patch=group(parent,-7.3,height,11.4);
-  const walker=guest(patch,0x147fae,false),child=guest(patch,0xb464cf,true);
-  child.root.position.set(-1.35,0,2.1);child.root.scale.setScalar(.83);
+  const walker=guest(patch,0x147fae,false),child=guest(patch,0xb464cf,true,null,false,{kid:true});
+  child.root.position.set(-1.35,0,2.1);
   child.root.rotation.y=1.08;
   // Four metres inside the plaza rings. Ease into a pause and turn
   // at each end. Foot phase follows distance, including deceleration.
@@ -99,7 +117,7 @@ export function plazaGuests(parent,height,evac){
   };
   step.far=[
     {accent:0x147fae,shown:visible,zone:'hub',pose:time=>{const w=walk(time);return {x:patch.position.x,y:height,z:patch.position.z+w.sign*(w.travel-2),h:w.t<7?0:Math.PI,v:1,s:w.travel}}},
-    {accent:0xb464cf,shown:visible,zone:'hub',seated:true,pose:()=>({x:patch.position.x-1.35*.83,y:height,z:patch.position.z+2.1,h:1.08,v:0,s:0})}];
+    {accent:0xb464cf,shown:visible,zone:'hub',kid:true,seated:true,pose:()=>({x:patch.position.x-1.35,y:height,z:patch.position.z+2.1,h:1.08,v:0,s:0})}];
   step.far.forEach((a,i)=>{a.hasDetail=()=>near[i];evac?.bindGuest?.(a,34+i)});
   return step;
 }

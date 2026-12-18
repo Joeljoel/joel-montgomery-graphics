@@ -6,7 +6,7 @@ export function loadCarrier(m,name){
   m.requested=true;
   parkAsset(name,rig=>{
     const parts=Object.fromEntries(rig.children.map(o=>[o.name,o]));
-    const {Hull,Inner,Bay,Lights,Ramp,Port,Flap,Scuff,Gear,Head,Glass,Eyes,Boom,Forearm,Cup,CupFront,Claw,PincerL,PincerR,Feed,Pod}=parts;
+    const {Hull,Inner,Bay,Lights,Ramp,Port,Flap,Scuff,Gear,Head,Glass,Eyes,Boom,Forearm,Cup,CupFront,Claw,PincerL,PincerR,Feed,Pod,Cog,RodA,RodB,SleeveA,SleeveB}=parts;
     if(![Hull,Inner,Bay,Lights,Ramp,Port,Flap,Scuff,Gear,Head,Glass,Eyes,Boom,Forearm,Cup,CupFront,Claw,PincerL,PincerR].every(o=>o?.isMesh))return;
     const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:name==='Tidal'?.39:name==='Stone'?.94:.79,side:T.DoubleSide});
     const metal=paint.clone();metal.metalness=.38;metal.roughness=.42;
@@ -20,8 +20,7 @@ export function loadCarrier(m,name){
     Head.attach(Glass);Head.attach(Eyes);Claw.attach(PincerL);Claw.attach(PincerR);
     Cup.attach(CupFront);Flap.attach(Scuff);
     const shoulder=Boom.position.clone(),elbow=Forearm.position.clone(),tip=Cup.position.clone();
-    const port=Port.position.clone(),head=Head.position.clone(),flap=Flap.position.clone();
-    const localMatrix=new T.Matrix4();
+    const head=Head.position.clone(),Seat=parts.Seat;
     const axis=new T.Vector3(),joint=new T.Vector3();
     function link(mesh,start,end){
       axis.subVectors(end,start);mesh.position.copy(start);
@@ -38,18 +37,50 @@ export function loadCarrier(m,name){
       for(const c of m.held.children)c.visible=false;
       const held=Pod.clone();held.position.y=-.12;m.held.add(held);m.held.userData.pod=held;
     }
-    // Solve the resting height of each loose curved panel after the parent
-    // rolls, so the debris no longer follows the carrier up during recoil.
-    function groundPanel(mesh,k,fallOffset){
-      if(!k)return;
-      mesh.updateMatrix();rig.updateMatrix();
-      const mat=localMatrix.multiplyMatrices(rig.matrix,mesh.matrix).elements;
-      const verts=mesh.geometry.attributes.position;
-      let low=Infinity;
-      for(let i=0;i<verts.count;i++)low=Math.min(low,mat[1]*verts.getX(i)+mat[5]*verts.getY(i)+mat[9]*verts.getZ(i)+mat[13]);
-      mesh.position.y+=k*(.015+.45*fallOffset-low)/rig.matrix.elements[5];
+    // v0.328 revealed machinery (optional nodes): a cog and piston behind the upper panel, the big
+    // gear and a second piston behind the lower one. They run while powered and wind down when not.
+    const machine=[Cog,RodA,RodB,SleeveA,SleeveB].filter(o=>o?.isMesh);
+    for(const o of machine){o.material=metal;o.visible=false}
+    const rodA=RodA?.position.clone(),rodB=RodB?.position.clone();
+    let runT=0,lastT=null;
+    // Warning beacon: a cartoon red lamp on a stalk that pops out of the crown once the carrier is
+    // powerless, then pulses softly (about once a second, never a strobe).
+    const beacon=new T.Group();beacon.visible=false;Head.add(beacon);
+    {
+      const stalk=new T.Mesh(new T.CylinderGeometry(.07,.09,.5,10),new T.MeshStandardMaterial({color:0xf2c21b,roughness:.5}));stalk.position.y=.25;beacon.add(stalk);
+      const rim=new T.Mesh(new T.TorusGeometry(.2,.055,8,18),new T.MeshStandardMaterial({color:0xf2c21b,roughness:.4}));rim.rotation.x=Math.PI/2;rim.position.y=.52;beacon.add(rim);
+      const lamp=new T.Mesh(new T.SphereGeometry(.22,18,12,0,Math.PI*2,0,Math.PI*.62),new T.MeshStandardMaterial({color:0xff2b22,emissive:0xff1a10,emissiveIntensity:.8,roughness:.25}));lamp.position.y=.5;beacon.add(lamp);
+      const cap=new T.Mesh(new T.SphereGeometry(.06,10,8),new T.MeshStandardMaterial({color:0xfff0e0,emissive:0xffffff,emissiveIntensity:.4}));cap.position.set(-.07,.68,.07);beacon.add(cap);
+      const halo=new T.Sprite(new T.SpriteMaterial({map:m.glow.material.map,color:0xff3a2a,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));halo.scale.set(1.6,1.6,1);halo.position.y=.6;beacon.add(halo);
+      beacon.userData={lamp,halo};beacon.traverse(o=>{if(o.isMesh)o.castShadow=false});
     }
+    beacon.position.set(0,1.0,-.05);
+    m.beacon=beacon;
+    // Wreck hooks for boss-view: panels leave as free world-space debris; the burst breaks the rest up.
+    m.off={flap:false,port:false,broken:false};
+    const wq=new T.Quaternion(),wp=new T.Vector3();
+    const world=(x,y,z)=>{m.root.getWorldQuaternion(wq);return new T.Vector3(x,y,z).applyQuaternion(wq)};
+    const spin=k=>new T.Vector3((Math.random()-.5)*k,(Math.random()-.5)*k,(Math.random()-.5)*k);
+    m.wreck=(kind,W)=>{
+      rig.updateWorldMatrix(true,true);
+      const at=o=>o.getWorldPosition(new T.Vector3());
+      if((kind==='hit1'||kind==='burst')&&!m.off.flap){m.off.flap=true;W.detach(Flap,world(-2.6,3.6,2.1),world(-2.5,1.2,3.5));W.spray(5,at(Flap),.8,world(-.6,0,.6))}
+      if((kind==='hit2'||kind==='burst')&&!m.off.port){m.off.port=true;W.detach(Port,world(-2.2,2.6,2.6),world(1.8,-.8,-3));W.spray(5,at(Port),.8,world(-.6,0,.6))}
+      if(kind==='hit3')W.spray(10,at(Head).add(wp.set(0,-.8,0)),1.1);
+      if(kind==='burst'&&!m.off.broken){
+        m.off.broken=true;
+        W.burst(m.root.getWorldPosition(new T.Vector3()));
+        const throwOut=[[Head,0,8.5,1.2,6],[Cup,-3.2,5,1.6,7],[Claw,3.4,4.5,1.2,7],[Boom,-2,6,-1.5,9],[Forearm,-2.8,4.8,1,9],[Ramp,.3,3.4,3.6,5],[Seat,0,7,-1.8,5]];
+        for(const [o,x,y,z,w] of throwOut)if(o?.isMesh)W.detach(o,world(x+(Math.random()-.5),y,z+(Math.random()-.5)),spin(w),.6);
+        W.spray(22,at(Hull).add(wp.set(0,1.6,0)),1.35);
+        rig.visible=false;
+      }
+    };
+    m.restoreWreck=()=>{m.off.flap=m.off.port=m.off.broken=false;rig.visible=true;runT=0};
     const clawHome=Claw.position.clone();
+    // Telescoping shoulder sleeve, shown only while the socket is slid out for the sweep.
+    const sleeve=new T.Mesh(new T.CylinderGeometry(.34,.38,1,14,1,true),metal);sleeve.visible=false;sleeve.castShadow=true;rig.add(sleeve);
+    const collar=new T.Mesh(new T.TorusGeometry(.37,.07,8,16),new T.MeshStandardMaterial({color:0xf2b72a,roughness:.45}));sleeve.add(collar);collar.rotation.x=Math.PI/2;collar.position.y=.5;
     m.poseCarrier=(state,u,hits,fall,tilt,eye,t,durations,stage,gate=1)=>{
       const aiming=state==='aim',lob=state==='lob',dead=hits===3,sweep=state==='sweep';
       // Healthy: anticipation, overshoot and a springy follow-through. Each hit takes amplitude out
@@ -76,14 +107,14 @@ export function loadCarrier(m,name){
       const idle=dead?0:Math.sin(tq*1.8)*(.4+.6*S);
       // Claw sweep: wind back and up with pincers open, a fast low swing across the front that
       // stretches toward the player, then a follow-through that settles (springy when healthy).
-      let cy=0,cz=0,cs=1,open=0,lean=0;
+      let cy=0,cz=0,cs=1,open=0,lean=0,reach=0;
       if(sweep){
         const W=durations.SWEEP_WIND,Hh=durations.SWEEP_HIT,w=uq;
         if(w<W){const k=ease(w/W),a=w<W*.2?Math.sin(Math.PI*w/(W*.2)):0;
           cy=.75*k-.12*S*a;cz=.5*k;open=k;lean=.3*k-.06*S*a}
-        else if(w<W+Hh){const k=ease((w-W)/Hh);cy=.75-2.6*k;cz=.5-.72*k;cs=1+.62*Math.sin(Math.PI*Math.min(1,k*1.15));open=1-.6*k;lean=.3-.78*k}
+        else if(w<W+Hh){const k=ease((w-W)/Hh);cy=.75-2.6*k;cz=.5-.72*k;cs=1+.62*Math.sin(Math.PI*Math.min(1,k*1.15));open=1-.6*k;lean=.3-.78*k;reach=k}
         else{const k=w-W-Hh,f=Math.exp(-5*k),r=ease(k/durations.SWEEP_SETTLE);
-          cy=(-1.85-.35*S*Math.sin(k*12)*f)*(1-r);cz=-.22*(1-r);cs=1+.08*S*f*Math.sin(k*15);lean=(-.48-.12*S*Math.sin(k*11)*f)*(1-r)}
+          cy=(-1.85-.35*S*Math.sin(k*12)*f)*(1-r);cz=-.22*(1-r);cs=1+.08*S*f*Math.sin(k*15);lean=(-.48-.12*S*Math.sin(k*11)*f)*(1-r);reach=1-r}
       }
       rig.rotation.set(tilt*.25*(1-cast)+slump*.04,lean,-.23*recoil-.07*slump);
       rig.position.y=.45*fall+.55*recoil+.139*slump;
@@ -114,7 +145,12 @@ export function loadCarrier(m,name){
       CupFront.rotation.x=hits===1&&name==='Timber'?-.15:0;
       joint.set(0,-.83,0).applyQuaternion(Cup.quaternion).add(tip);
       link(Boom,shoulder,elbow);link(Forearm,elbow,joint);
-      Claw.position.copy(clawHome);
+      // The shoulder socket slides out and forward as the arm swings across, so the upper arm
+      // passes in front of the shoulder armour instead of through it (tell and timing unchanged).
+      Claw.position.copy(clawHome);Claw.position.x+=.95*reach;Claw.position.z+=.85*reach;Claw.position.y+=.1*reach;
+      sleeve.visible=reach>.04&&!m.off.broken;
+      if(sleeve.visible){axis.subVectors(Claw.position,clawHome);const L=axis.length();sleeve.position.copy(clawHome).addScaledVector(axis,.5);
+        sleeve.scale.set(1,Math.max(.01,L+.25),1);sleeve.quaternion.setFromUnitVectors(up,axis.normalize());collar.scale.set(1,1/Math.max(.01,L+.25),1)}
       Claw.rotation.x=sweep?0:-.1*idle+.29*recoil+.12*slump;
       Claw.rotation.y=cy;
       Claw.rotation.z=sweep?cz:.12*wind+.11*slump;
@@ -128,21 +164,30 @@ export function loadCarrier(m,name){
       Head.rotation.x=.22*slump;
       Eyes.scale.y=dead?.124:Math.max(.01,eye);Eyes.visible=Lights.visible;
       Eyes.material.color.copy(m.eyeMat.color);
+      // Panels are either on the carrier or already free debris (boss-view owns the hand-off).
+      Flap.visible=!m.off.flap;Port.visible=!m.off.port;
       Inner.visible=hits>0;Gear.visible=hits>=2;Scuff.visible=hits>0;
-      Flap.position.copy(flap);Flap.rotation.z=hits>=2?-.49:hits?-.295:0;
-      if(hits){Flap.position.z+=.107;Flap.position.x-=.081}
-      Port.position.copy(port);Port.rotation.set(0,0,0);
-      if(hits>=2){
-        const k=state==='hurt'&&hits===2?ease(u/.54):1;
-        Port.position.addScaledVector(axis.set(-1.03,-2.15,1.03),k);
-        Port.rotation.x=-1.49*k;Port.rotation.z=-.21*k;groundPanel(Port,k,fall);
-      }
-      if(dead){
-        const k=ease(u/.86);
-        Flap.position.addScaledVector(axis.set(-2.57,-3.41,.99),k);
-        Flap.position.y+=Math.sin(k*Math.PI)*1.72;
-        Flap.rotation.x=-k*1.43;groundPanel(Flap,ease((k-.65)/.35),fall);
+      // Machinery: runs with the carrier's (choppier when hurt) clock, then winds down to a stop over
+      // the powerless hold. Revealed piece by piece as the panels come off.
+      const power=dead?Math.max(0,1-ease((u-.35)/1.5)):1;
+      const dtp=lastT==null?0:Math.max(0,Math.min(.1,t-lastT));lastT=t;
+      runT+=dtp*power*(state==='hurt'?2.2:1);
+      const rt=dead?runT:q(runT);
+      Gear.rotation.z=-1.8*rt;
+      if(Cog){Cog.visible=hits>=1;Cog.rotation.z=2.9*rt}
+      if(SleeveA)SleeveA.visible=hits>=1;if(SleeveB)SleeveB.visible=hits>=2;
+      if(RodA){RodA.visible=hits>=1;RodA.position.copy(rodA);RodA.position.y-=.2*(.5+.5*Math.sin(rt*6.2))}
+      if(RodB){RodB.visible=hits>=2;RodB.position.copy(rodB);RodB.position.y-=.2*(.5+.5*Math.sin(rt*6.2+2.1))}
+      // Beacon: pops up with an overshoot after the third-hit recoil, holds and pulses softly.
+      const pop=dead&&!m.off.broken?back((u-.42)/.28,1.6):0;
+      beacon.visible=pop>.01;
+      if(beacon.visible){
+        beacon.scale.setScalar(1.45*Math.max(.01,pop));
+        const pulse=.5+.5*Math.sin(2*Math.PI*1.05*(u-.7));
+        beacon.userData.lamp.material.emissiveIntensity=.55+1.1*pulse;
+        beacon.userData.halo.material.opacity=.18+.42*pulse;
+        beacon.userData.halo.scale.setScalar(1.4+.5*pulse);
       }
     };
-  },'0.326.0-dev');
+  },'0.328.0-dev');
 }

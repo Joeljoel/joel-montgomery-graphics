@@ -2,8 +2,8 @@
 // Swim Supplies and the pump hall. No door, dispatch or save state here.
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,patrol} from './models.js?v=0.323.0-dev';
-import {guest} from './plaza-guests.js?v=0.134.0-dev';
-import {dressers} from './staff-crew.js?v=0.158.0-dev';
+import {guest} from './plaza-guests.js?v=0.331.0-dev';
+import {dressers} from './staff-crew.js?v=0.331.0-dev';
 
 const clamp=x=>Math.min(1,Math.max(0,x));
 const smooth=x=>clamp(x)**2*(3-2*clamp(x));
@@ -61,7 +61,7 @@ export function doorMark(i){
   const u=i<3?(i-1)*2.7:target*1.45,v=i<3?4.68+i*1.31:2;
   return {shop,target,u,v,h:Math.PI+Math.atan2(u-target,v+.85)};
 }
-export function refuge(parent,d){
+export function refuge(parent,d,cast){
   const rooms=d.shop.row.map((site,i)=>{
     const g=group(parent,site.x,8,site.z);g.rotation.y=site.angle;
     g.name=['Swim Supplies','Snack Bar','Souvenirs'][i]+' shelter';
@@ -79,7 +79,7 @@ export function refuge(parent,d){
     box(door,0xffb822,-side*.84,1.2,.13,.09,.67,.12);
     return door;
   }));
-  const guests=masks.map((color,i)=>guest(rooms[doorMark(i).shop],color,false,null,true));
+  const guests=masks.map((color,i)=>guest(rooms[doorMark(i).shop],color,false,null,true,{cast}));
   const pursuit=group(g);
   pursuit.name='Door chasers';
   const patrols=[-1,1].map(side=>{
@@ -118,9 +118,9 @@ export function refuge(parent,d){
   };
 }
 
-export function shutdown(parent,d){
+export function shutdown(parent,d,cast){
   const {dx,dz}=d.works.site,g=group(parent,dx,0,dz);
-  const staff=Array.from({length:4},()=>guest(g,0xffcc24,false,dressers.engineer,true));
+  const staff=Array.from({length:4},()=>guest(g,0xffcc24,false,dressers.engineer,true,{cast}));
   const bots=Array.from({length:7},()=>patrol(g,'basic'));
   // Insert console at the inside window sill, below the camera's sightline.
   const panel=group(g,74.08,20.45,2.24);panel.rotation.y=1.165;

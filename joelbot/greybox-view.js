@@ -1,3 +1,4 @@
+import {openingCast} from './guest-art.js?v=0.331.0-dev';
 import {pressureJets,summitRunoff} from './slide-flow.js?v=0.325.0-dev';
 import {cabinetArt} from './control-kit.js?v=0.293.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.292.0-dev';
@@ -5,7 +6,7 @@ import {dressSummit} from './summit-footings.js?v=0.288.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.311.0-dev';
-import {summitModel} from './orange-bowl.js?v=0.325.0-dev';
+import {summitModel,bowlJets} from './orange-bowl.js?v=0.329.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.216.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.175.0-dev';
@@ -17,7 +18,7 @@ import {palmHorizon} from './palm-horizon.js?v=0.173.0-dev';
 import {beachStone} from './beach-stone.js?v=0.182.0-dev';
 import {trailStone} from './trail-stone.js?v=0.172.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
-import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.318.0-dev';
+import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.331.0-dev';
 import {palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.239.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.299.0-dev';
@@ -26,9 +27,9 @@ import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
-import {guest,plazaGuests} from './plaza-guests.js?v=0.187.0-dev';
-import {staffCrew} from './staff-crew.js?v=0.187.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.239.0-dev';
+import {guest,plazaGuests} from './plaza-guests.js?v=0.331.0-dev';
+import {staffCrew} from './staff-crew.js?v=0.331.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.331.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.323.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
@@ -4281,10 +4282,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       dressSummit(live,g2,kitPosts,d);
     }
     const pump=pressureJets(g2,summitPorts);
+    const swirl=bowlJets(g2);
     const spill=summitRunoff(g2,d.orange.next,d.fountain,flumeFilmProfile);
     return (t,flow)=>{
       animateBowl(t,flow);
       pump(t,flow);
+      swirl(flow);
       spill(t,flow);
     };
   })();
@@ -4502,7 +4505,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const guests=plazaGuests(ambient,P,d.evac),crew=staffCrew(live,d),crowd=crowdView(ambient,d,[...guests.far,...crew.far]);
   // Opening flyby. This guest is a visual extra, never an occupant of
   // the playable ride. Follow its actual final bend and launch vector.
-  const extra=guest(live,0xffcc18,true,undefined,true,{freeLegs:true});
+  const cast=openingCast();
+  const extra=guest(live,0xffcc18,true,undefined,true,{freeLegs:true,cast});
   extra.root.name="Opening rider";
   extra.shadow.visible=false;
   extra.root.visible=false;
@@ -4531,7 +4535,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const colors=masks;
     return [[-18,23,.24],[-14.6,21.6,.43],[-8,18,.13],[-21,15,.54],[-18,13,.16],[-15.6,10.4,.37]]
       .map(([x,z,wait],i)=>{
-        const b=guest(escape,colors[i],false,undefined,true);
+        const b=guest(escape,colors[i],false,undefined,true,{cast});
         b.root.name='Evacuation guest '+i;
         const mark=doorMark(i),shop=d.shop.row[mark.shop];
         const h=shop.angle+mark.h,cs=Math.cos(shop.angle),sn=Math.sin(shop.angle);
@@ -4620,6 +4624,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     hand.scale.set(1+.18*greet,1+.62*greet,1+.18*greet);
   }
   return (s,camera)=>{
+    cast.sync(!!(d.active&&d.opening?.playing));
     g.visible=live.visible=supply.visible=!!d.active;
     if(!d.active){ambient.visible=false;return}
     yardGate.visible=!!d.tutorial&&!d.tutorial.gate.broken;
@@ -4630,8 +4635,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const {pending,exit,offline}=d.evac;
     const staged=age>0&&age<21.6;
     const shelter=pending||exit>0;
-    if(cut?.shop!=null||shelter)storeCast??=refuge(live,d);
-    if(cut?.hall!=null)hallCast??=shutdown(live,d);
+    if(cut?.shop!=null||shelter)storeCast??=refuge(live,d,cast);
+    if(cut?.hall!=null)hallCast??=shutdown(live,d,cast);
     storeCast?.(cut?.shop,shelter,pending?0:3.8-exit);hallCast?.(cut);
     stationView(s.time,cut?.deck,s.hideSlides);
     const wetDeck=staged||(cut?.deck!=null?cut.deck<1.32:d.slide.ready());

@@ -1,4 +1,5 @@
-import {loadCarrier} from './canopy-boss-art.js?v=0.326.0-dev';
+import {loadCarrier} from './canopy-boss-art.js?v=0.328.0-dev';
+import {wreckFx} from './canopy-boss-wreck.js?v=0.328.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages, hit pips and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
 import * as T from './vendor/three.module.min.js';
@@ -144,8 +145,18 @@ export function bossEffects(scene,station){
     return {g,b,fuse,hot,blast,fill,cue,shadow,bits,trail,burst};
   });
   const tmp=new T.Vector3();
+  // v0.328 wreck: free debris, fragments and the burst, one set per skin. It keeps running after the
+  // boss retires (culvert open) and is cleared on reset, exit or a new encounter.
+  const wrecks={},groundAt=station.site?(x,z)=>station.site.bed(x,z)
+    :(x,z)=>Math.abs(x-station.pad.x)<station.pad.w/2+.2&&Math.abs(z-station.pad.z)<station.pad.d/2+.2?station.pad.h:-60;
+  let seenGen=null,lastT=null,clean=true;
+  function wreckOf(k){const v=VARIANTS[k];return wrecks[k]??=wreckFx(scene,groundAt,[v.shell,v.shell2,v.trim,yellow,v.accent,0x3a3440])}
+  function clearWreck(){for(const k of Object.keys(wrecks))wrecks[k].clear();for(const k of Object.keys(models)){const mm=models[k];mm.seenHits=0;mm.burstDone=false;mm.restoreWreck?.();mm.body.visible=!mm.poseCarrier}clean=true}
   return t=>{
     const bo=station.boss,pad=station.pad,vkey=station.variant;
+    const dt=lastT==null?0:clamp(t-lastT,0,.1);lastT=t;
+    if(bo.generation!==seenGen||(!station.active&&!station.retired)){if(!clean||bo.generation!==seenGen)clearWreck();seenGen=bo.generation}
+    for(const k of Object.keys(wrecks)){if(k!==vkey&&wrecks[k].pieces+wrecks[k].fragments)wrecks[k].clear();wrecks[k].step(dt)}
     for(const k of Object.keys(models))models[k].root.visible=station.active&&k===vkey;
     if(!station.active){ret.visible=false;sweepG.visible=false;pool.forEach(p=>p.g.visible=false);return}
     const m=models[vkey];
@@ -183,6 +194,16 @@ export function bossEffects(scene,station){
     }
     for(const e of m.eyes)e.scale.set(.12,.2*eyeK,.05);
     m.poseCarrier?.(st,u,hits,deadK,tilt,eyeK,t,station.t,bo.stage,bo.gate);
+    // Hand damage to the wreck: hit 1 and 2 shed a panel each, the third hit sprays fragments, the
+    // end of the powerless hold bursts and breaks the carrier up. Replays if the art loads late.
+    {
+      const W=wreckOf(vkey);m.seenHits??=0;
+      while(m.seenHits<hits){m.seenHits++;clean=false;
+        if(m.wreck)m.wreck('hit'+m.seenHits,W);else W.spray(6,tmp.set(bo.x,bo.y+3,bo.z),1)}
+      if(bo.stage==='explosion'||bo.stage==='wreck'){if(!m.burstDone){m.burstDone=true;clean=false;
+        if(m.wreck)m.wreck('burst',W);else{W.burst(tmp.set(bo.x,bo.y,bo.z));W.spray(20,tmp.set(bo.x,bo.y+2,bo.z),1.3);m.body.visible=false}}}
+      m.pips.visible=!m.burstDone;
+    }
     // Damage stages: 1 cracks + loose plate + steam; 2 more cracks, missing plate, sparks and smoke; defeat sinks and smokes.
     m.cracks1.visible=hits>=1;m.cracks2.visible=hits>=2;m.hanging.visible=hits>=1;m.hole.visible=hits>=2;
     m.hanging.rotation.z=hits>=1?-.42:0;m.hanging.position.set(-2.55-(hits>=1?.28:0),1.7-(hits>=1?.3:0),.7);
@@ -192,9 +213,9 @@ export function bossEffects(scene,station){
     // Hit flash and star pop.
     const since=t-bo.lastHitAt;m.flash.material.opacity=since>=0&&since<.28?.9*(1-since/.28):0;
     const blast=bo.stage==='explosion',b=clamp((u-2.4)/.6);
-    m.flash.scale.set(7,6,1);
+    m.flash.scale.set(7,6,1);m.flash.material.color.setHex(blast?0xffa040:0xffffff);
     if(blast){
-      m.flash.scale.setScalar(6+10*b);m.flash.material.opacity=1-b;
+      m.flash.scale.setScalar(6+10*b);m.flash.material.opacity=.7*(1-b);
     }
     m.sparks.forEach((s,i)=>{
       s.scale.setScalar(blast?.65*(1-b):.22);

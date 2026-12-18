@@ -93,13 +93,13 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     else{wave.out+=dt;boss.gate=Math.max(0,1-wave.out/T.GATE)}
     if(!boss.gate&&!wave.inside&&!units.some(u=>u.entering))wave.on=false;
   }
-  const st={site,boss,units,unit:units[0],bombs,pad,t:T,wave,active:false,armed:false,variant:'timber',
+  const st={site,boss,units,unit:units[0],bombs,pad,t:T,wave,active:false,retired:false,armed:false,variant:'timber',
     spawn:{x:pad.x,z:pad.z+pad.d/2-2.6},
-    start(variant){this.active=true;this.variant=boss.variant=variant||'timber';this.reset()},
+    start(variant){this.active=true;this.retired=false;this.variant=boss.variant=variant||'timber';this.reset()},
     // Encounter exit or reset: everything, bots included.
-    stop(){clearUnits();this.active=false;bombs.length=0;boss.state='idle'},
+    stop(){clearUnits();this.active=false;this.retired=false;bombs.length=0;boss.state='idle'},
     // Boss cleanup only (culvert opened): bots already out keep patrolling and can still be defeated.
-    retire(){this.active=false;bombs.length=0;boss.sweepHit=true},
+    retire(){this.active=false;this.retired=true;bombs.length=0;boss.sweepHit=true},
     tickUnits,
     reset(){clearUnits();boss.stage="normal";
       bombs.length=0;pingCool=0;

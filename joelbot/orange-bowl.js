@@ -98,11 +98,14 @@ export function summitModel(root,approach,filmProfile){
   for(let i=0;i<=sectors;i++){
     const turn=i/sectors,angle=turn*2*Math.PI;
     for(let j=0;j<=bands;j++){
-      const r=mix(c.radius,9.98,j/bands);
+      const r=mix(c.radius,10.60,j/bands);
       const at=c.polar(angle,r,0),[u,v]=c.coordinates(at.x,at.z);
       const inlet=smooth(-u,0,3)*smooth(v,5.8,6.9)*(1-smooth(v,9.45,10));
       const shore=9.67+.12*Math.sin(5*angle)+.1*Math.sin(9*angle);
-      const outer=mix(shore,9.92,inlet);
+      // The low (hub-facing) side carries a slightly wider wash. Keep
+      // the outboard jet seats clear of the fully steered second lap.
+      const low=1-smooth(Math.abs(angle-Math.PI),1.08,1.57);
+      const outer=mix(mix(shore,9.92,inlet),10.44,low);
       const wet=smooth(r,c.radius,c.radius+.85)*(1-smooth(r,outer-.84,outer));
       pos.push(at.x,c.height(at)-.10+.066*wet,at.z);
       // Five repeats span 28 and 40 exact cycles in the two normal
@@ -117,6 +120,7 @@ export function summitModel(root,approach,filmProfile){
   orbit.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   orbit.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   orbit.setAttribute('color',new T.Float32BufferAttribute(colors,4));
+  orbit.userData.stride=bands+1;
   orbit.setIndex(faces);orbit.computeVertexNormals();
   const normals=orbit.attributes.normal;
   for(let j=0;j<=bands;j++){
@@ -340,4 +344,89 @@ export function summitModel(root,approach,filmProfile){
     map.userData.flowTime.value=t;
     for(const film of joinFilms)film.visible=flow>0;
   };
+}
+
+// Called after the shell inventory is complete. Use the installed film's
+// local frame, triangle diagonals and feathered outer edge for every port.
+export function bowlJets(root){
+  const film=root.getObjectByName('Summit circulating film');
+  const {position,color}=film.geometry.attributes;
+  const stride=film.geometry.userData.stride;
+  const rows=position.count/stride-1;
+  const {lerp,smoothstep}=T.MathUtils;
+  const vertex=i=>new T.Vector3().fromBufferAttribute(position,i);
+  const rowAt=a=>a*rows/(Math.PI*2);
+  const radius=i=>Math.hypot(position.getX(i),position.getZ(i));
+  function edge(row){
+    let i=(row+1)*stride-1;
+    while(i>row*stride&&color.getW(i)<.14)i--;
+    return lerp(radius(i),radius(i+1),(.14-color.getW(i))/(color.getW(i+1)-color.getW(i)));
+  }
+  function sample(a,r,h){
+    const v=rowAt(a),u=(stride-1)*(r-radius(0))/(radius(stride-1)-radius(0));
+    const i=Math.floor(v),j=Math.floor(u),f=v-i,g=u-j,k=i*stride+j;
+    const p=vertex(k).multiplyScalar(1-Math.max(f,g))
+      .addScaledVector(vertex(k+stride+1),Math.min(f,g))
+      .addScaledVector(vertex(k+(f>g?stride:1)),Math.abs(f-g));
+    p.y+=h;
+    return p;
+  }
+  const ports=[],paint=[],faces=[],wash=[],rgba=[],uv=[],tri=[];
+  // pi is the physically low point of the installed, pitched dish.
+  const angles=[-54,-27,0,27,54].map(deg=>Math.PI+deg*Math.PI/180);
+  for(const [id,a] of angles.entries()){
+    const row=Math.floor(rowAt(a)),r=lerp(edge(row),edge(row+1),rowAt(a)-row);
+    // Dark inset bore, brushed inner bevel and a swept outer flange
+    // pressed back into the bank. All radii are measured across the film.
+    const rings=[[0,0,.014,0x091932],[.108,.068,.021,0x10243a],
+      [.127,.084,.087,0x243e54],[.144,.097,.101,0xe4e8dc],
+      [.166,.115,.081,0x708997],[.20,.15,.04,0x29485e],[.24,.19,-.04,0x152d47]];
+    for(const [j,[length,width,height,tint]] of rings.entries()){
+      const c=new T.Color(tint);
+      for(let i=0;i<20;i++){
+        const theta=i*Math.PI/10,x=Math.cos(theta),z=Math.sin(theta);
+        const back=Math.max(0,-x);
+        const p=sample(a+(length*x-.12*back**2*smoothstep(j,2,6))/r,
+          r+width*z*.64,height*.57*(1-.53*x));
+        const k=ports.length/3,next=k+(i===19?-19:1);
+        ports.push(p.x,p.y,p.z);paint.push(c.r,c.g,c.b);
+        if(j)faces.push(k-20,k,next,...(j>1?[k-20,next,next-20]:[]));
+      }
+    }
+    // Increasing polar angle follows the clockwise orbit. Fan the stream
+    // slightly inward and feather both sides on the existing wet surface.
+    for(let j=0;j<=24;j++){
+      const t=j/24,angle=a+t*(.34+.014*Math.sin(id*4));
+      const spread=.064+.39*(1-Math.exp(-4*t));
+      for(let i=0;i<=8;i++){
+        const side=i/4-1;
+        const cross=r-1.34*t+spread*side+.04*Math.sin(23*t+id)*t;
+        const h=.022+.044*Math.exp(-10*t)+.022*(1-side*side)*(1-t);
+        const p=sample(angle,cross,h),k=wash.length/3;
+        wash.push(p.x,p.y,p.z);
+        uv.push(i/8,t*1.4+.07*side*Math.sin(14*t+id)+id*.38);
+        rgba.push(1,1,1,(1-side*side)*(1-smoothstep(t,.07,1))*(1-.53*t));
+        if(j&&i)tri.push(k-10,k-1,k,k-10,k,k-9);
+      }
+    }
+  }
+  function attach(name,points,indices,tints,finish){
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(tints,finish.transparent?4:3));
+    geo.setIndex(indices);
+    if(finish.transparent)geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    else geo.computeVertexNormals();
+    const mesh=new T.Mesh(geo,finish);
+    mesh.name=name;film.parent.add(mesh);
+    return mesh;
+  }
+  attach('Bowl pressure ports',ports,faces,paint,new T.MeshStandardMaterial({
+    vertexColors:true,metalness:.32,roughness:.37,side:T.DoubleSide}));
+  // Share the flume ports' already animated foam texture and clock.
+  const plume=attach('Bowl jet wash',wash,tri,rgba,new T.MeshBasicMaterial({
+    map:filmMap('spray'),transparent:true,vertexColors:true,depthWrite:false,
+    side:T.DoubleSide,forceSinglePass:true}));
+  plume.renderOrder=2;
+  return flow=>{plume.visible=flow>0;plume.material.opacity=flow};
 }

@@ -2,8 +2,8 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.187.0-dev';
-import {dressers} from './staff-crew.js?v=0.187.0-dev';
+import {guest} from './plaza-guests.js?v=0.331.0-dev';
+import {dressers} from './staff-crew.js?v=0.331.0-dev';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -43,7 +43,15 @@ export function crowdView(parent,d,extra=[]){
   const C=d.crowd;if(!C)return ()=>{};
   const Z=C.zones.works,inWorks=(x,y,z,m=0)=>x>Z.x0-m&&x<Z.x1+m&&z>Z.z0-m&&z<Z.z1+m&&y<Z.roof;
   const zoneOk={hub:(cx,cy,cz)=>!inWorks(cx,cy,cz,-1),works:(cx,cy,cz)=>inWorks(cx,cy,cz,2)||cy>=Z.roof,palm:()=>true,canopy:()=>true};
-  const agents=C.agents.map(a=>({a,rig:null,near:false,h:null,M:new T.Matrix4(),tick:0,shown:false}));
+  // Fixed cast slots within each zone. Never derive age from seating, a
+  // transient swimming pose, accent colour, camera distance or build order.
+  const children={hub:[1,4,10,15,19,22,26,29,32],canopy:[1,5,9,12],palm:[2,6,10]};
+  const slots={};
+  const agents=C.agents.map(a=>{
+    const slot=slots[a.zone]??0;slots[a.zone]=slot+1;
+    const kid=a.role==='guest'&&Boolean(a.kid??children[a.zone]?.includes(slot));
+    return {a,kid,rig:null,near:false,h:null,M:new T.Matrix4(),tick:0,shown:false};
+  });
   const far=[...agents.map(x=>({src:x})),...extra.map(e=>({extra:e,M:new T.Matrix4(),tick:0}))];
   const {accent,dark}=farParts(),n=far.length;
   const accentMesh=new T.InstancedMesh(accent,new T.MeshLambertMaterial({color:0xffffff}),n),darkMesh=new T.InstancedMesh(dark,new T.MeshLambertMaterial({color:0xffffff,vertexColors:true}),n);
@@ -70,7 +78,8 @@ export function crowdView(parent,d,extra=[]){
   Object.defineProperty(crowdStats,'agents',{value:agents,configurable:true});
   function rigFor(x){
     const a=x.a,dress=a.dress?dressers[a.dress]:null,clip=a.clip?dressers.clipboard:null;
-    const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,a.zone==='palm');
+    const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,a.zone==='palm',
+      {kid:x.kid,wardrobe:(a.dress||'')+(clip?'+clipboard':'')});
     spot.visible=false;x.rig={spot,bot,seed:(built*1.7)%6.3};built++;
   }
   return (time,camera,hideSlides=false)=>{
@@ -151,7 +160,11 @@ export function crowdView(parent,d,extra=[]){
         const bob=q.v?.03*Math.abs(Math.sin(q.s*Math.PI*1.25)):0;
         Q.setFromAxisAngle(Y,x?x.h:q.h);if(q.swim)Q.multiply(QX);
         if(q.seat!==undefined)Q.multiply(tilt.setFromAxisAngle(axis,.38*(q.stroke||0)));
-        M.compose(P.set(q.x,q.y+bob,q.z),Q,q.seat!==undefined?size.set(1,1-.28*q.seat,1):seated?SEAT:ONE);hold.fresh=true;
+        const scale=q.seat!==undefined?size.set(1,1-.28*q.seat,1):seated?SEAT:ONE;
+        // Retain the junior's wider head-to-height ratio in the two shared batches.
+        const junior=x?x.kid:f.extra.kid;
+        if(junior)size.set(.915,scale.y*.83,.875);
+        M.compose(P.set(q.x,q.y+bob,q.z),Q,junior?size:scale);hold.fresh=true;
       }
       accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);accentMesh.setColorAt(k,slotColor[i]);k++;
     }
