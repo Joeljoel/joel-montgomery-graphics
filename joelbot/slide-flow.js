@@ -1,6 +1,10 @@
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
+// Extra metres per second in the downstream texture coordinate only.
+// Keep the original clocks for hull contact, spray, jet pulses and shutdown.
+const surfaceDrift=4.5;
+
 // Share the ripple field. Palm coasts to a stop on its own clock.
 // One tile in metres, sampled along the track rather than in world space.
 const films=new Map();
@@ -162,7 +166,7 @@ function palmSpills(root,lanes,height){
         // Match the last film ripple phase at the lip, then stretch it
         // in the direction of travel and break it up again at impact.
         float d=.58*s+.52*max(0.,s-1.);
-        vec2 stream=vec2(vLip.x*1.64,(vLip.y+d)*(.6222222));
+        vec2 stream=vec2(vLip.x*1.64,(vLip.y+d-${surfaceDrift.toFixed(2)}*t)*(5.6/9.));
         vec2 thread=texture2D(field,stream-vec2(.054,1.68)*t).rg-.5;
         vec2 eddy=texture2D(field,vec2(d*1.67-2.49*t,x*1.23)+thread*.25).rg-.5;
         vec2 bubbles=texture2D(field,vec2(x*2.6,d*3.6-t*4.)+.33*eddy).rg-.5;
@@ -269,7 +273,7 @@ export function flowingSurface(map,feather=false,palm=null){
       mat.userData.palmFilm=palm;
     }
     if(!feather)mat.defines={...mat.defines,CHANNEL_WASH:1};
-    mat.customProgramCacheKey=()=>palm?'palm-film-2':feather?'bowl-film-2':'summit-film-3';
+    mat.customProgramCacheKey=()=>palm?'palm-film-3':feather?'bowl-film-3':'summit-film-4';
     mat.onBeforeCompile=shader=>{
       shader.uniforms.uFlow=palm?.flowTime??map.userData.flowTime;
       if(palm){
@@ -310,7 +314,10 @@ export function flowingSurface(map,feather=false,palm=null){
         #endif
       `+shader.fragmentShader
         .replace('#include <normal_fragment_maps>',`
-          vec2 st=vNormalMapUv*vec2(1.64,5.6);
+          // One moving distance for both ripple layers and the wet rims.
+          // Leave the hull sample below in the original lane coordinates.
+          float downstream=vNormalMapUv.y*9.-${surfaceDrift.toFixed(2)}*uFlow;
+          vec2 st=vec2(vNormalMapUv.x*1.64,downstream*(5.6/9.));
           #ifdef PALM_FILM
           st.x*=uWidth;
           #endif
@@ -352,7 +359,7 @@ export function flowingSurface(map,feather=false,palm=null){
           // Already transparent beyond the run-up, fully joined at the toe.
           float across=2.*vNormalMapUv.x-1.;
           float bank=abs(across);
-          float run=vNormalMapUv.y*9.-uFlow*2.65;
+          float run=downstream-uFlow*2.65;
           float ripple=sin(1.73*run+across*3.8-.77*uFlow);
           float surge=.64*sin(run*3.26+across*4.1+1.7*ripple)+.36*ripple;
           float reach=1.078+.058*surge+.046*wave.y+.033*chop.x;

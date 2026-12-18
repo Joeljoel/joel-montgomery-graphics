@@ -1,5 +1,5 @@
 import {guestLighting} from './guest-art.js?v=0.350.0-dev';
-import {disturbFilm} from './slide-flow.js?v=0.369.0-dev';
+import {disturbFilm} from './slide-flow.js?v=0.378.0-dev';
 import {moveTrails} from './motion.js?v=0.316.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.356.0-dev';
@@ -244,9 +244,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.375.0-dev';
-import {landView} from './world.js?v=0.374.0-dev';
-import {slideParkView} from './demo.js?v=0.374.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.379.0-dev';
+import {landView} from './world.js?v=0.378.0-dev';
+import {slideParkView} from './demo.js?v=0.378.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');

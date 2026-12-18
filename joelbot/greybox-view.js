@@ -1,14 +1,14 @@
 import {raftWakes} from './raft-wakes.js?v=0.367.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.336.0-dev';
 import {openingCast} from './guest-art.js?v=0.350.0-dev';
-import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.369.0-dev';
+import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.378.0-dev';
 import {cabinetArt} from './control-kit.js?v=0.293.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.292.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.344.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.370.0-dev';
-import {summitModel,bowlJets} from './orange-bowl.js?v=0.369.0-dev';
+import {summitModel,bowlJets} from './orange-bowl.js?v=0.378.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.332.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.175.0-dev';
@@ -35,8 +35,8 @@ import {crowdView,viewCamera} from './crowd.js?v=0.356.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.323.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.374.0-dev';
-import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.374.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.378.0-dev';
+import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.378.0-dev';
 
 
 
@@ -1021,7 +1021,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     return new T.MeshPhongMaterial({map,shininess:50,specular:0x444444});
   })();
   for(const b of d.platforms){
-    if(b.nookCourse||b===d.palm.queue.belt.housing||b===d.palm.court.floor)continue;
+    if(b.courtFixture||b.nookCourse||b===d.palm.queue.belt.housing||b===d.palm.court.floor)continue;
     if(b===d.hillside.rockEast){
       const face=new T.Shape();
       face.moveTo(18,-8);face.lineTo(7,-8);
@@ -1103,24 +1103,50 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     shape.closePath();
     const y=court.floor.h;
     part(g,new T.ExtrudeGeometry(shape,{depth:y+8,bevelEnabled:false}),0xc99a70,0,-8,0).rotation.x=-Math.PI/2;
-    // A clear screen above the handrail keeps jump chains on the guest side.
-    const glass=new T.MeshPhongMaterial({color:0x94e1e9,transparent:true,opacity:.115,depthWrite:false,side:T.DoubleSide});
+    // One inexpensive stand-in for a delayed or missing local kit. Keep the
+    // same silhouettes and all walk clearances until the complete set loads.
+    const spare=group(live,0,y,0);
+    spare.name='Courtyard fallback';
     for(const b of court.guards){
-      const edge=group(g,b.x-O,y,b.z);
-      edge.rotation.y=b.angle;
-      const n=Math.ceil(b.len/3.2),h=b.h-y;
-      box(edge,0xffda9d,0,.095,0,.48,.19,b.len+.02);
-      for(const yy of [.34,1.34])box(edge,0x235462,0,yy,0,.08,.085,b.len);
-      box(edge,0xf4b13d,0,1.415,0,.128,.074,b.len+.02);
-      box(edge,0x7ba9ae,0,h,0,.045,.048,b.len);
-      for(let i=0;i<=n;i++){
-        const z=b.len*(i/n-.5);
-        box(edge,0x235462,0,.8,z,.115,1.27,.115);
-        box(edge,0x588990,0,(h+1.4)/2,z,.042,h-1.4,.042);
-      }
-      const pane=part(live,new T.PlaneGeometry(b.len,h-.2),glass,b.x-O,y+(h+.2)/2,b.z);
-      pane.rotation.y=b.angle-Math.PI/2;pane.castShadow=false;
+      box(spare,0xca8452,b.x-O,(b.h-y)/2,b.z,.8,b.h-y,b.len+.22).rotation.y=b.angle;
     }
+    const row=court.shops;
+    box(spare,0xc77b49,row.x-O,6.8,row.z,row.w,13.6,row.d);
+    court.tables.forEach(([x,z,color],i)=>{
+      const u=row.x-O+(i-1)*14.46;
+      box(spare,0x613b26,u,4.7,-62.29,11.6,5,.18);
+      box(spare,0xb36d39,u,1.2,-62.16,11.6,2.4,.48);
+      for(let k=-4;k<=4;k++)box(spare,k%2?0xffefc4:court.tables[2-i][2],
+        u+k*1.36,7.38,-61.24,1.36,.33,2.65).rotation.x=.25;
+      rod(spare,0xb96e36,x,.86,z,1.71,1.72);
+      rod(spare,0x784528,x,3.55,z,.12,3.9);
+      rod(spare,color,x,5,z,.12,1.32,3.22);
+      for(const sign of [-1,1]){
+        box(spare,0xa66536,x+sign*2.45,.47,z,.86,.94,3.85);
+        box(spare,0xa66536,x,.47,z+sign*2.45,3.85,.94,.86);
+      }
+    });
+    for(const x of [-92.6,-50.96])rod(spare,0xb46638,x,1,-61.26,1.21,2,.95);
+    box(spare,0xdab77b,-71.5,2,-62.39,6.19,4,.4);
+    bake(spare);
+    parkAsset('Courtyard',model=>{
+      if(!model.getObjectByName('Burgers')||!model.getObjectByName('Sandstone'))return;
+      model.position.y=y;
+      const lamps=model.getObjectByName('Lanterns');
+      if(lamps)lamps.material=new T.MeshBasicMaterial({vertexColors:true});
+      model.traverse(m=>{
+        if(!m.isMesh||m===lamps)return;
+        m.castShadow=true;
+        m.material.shadowSide=T.BackSide;
+        if(['Burgers','Treats','Drinks'].includes(m.name)){
+          m.material=m.material.clone();
+          m.material.color.setRGB(1.32,1.2,1.07);
+        }
+      });
+      live.add(model);
+      live.remove(spare);
+      for(const m of spare.children){m.geometry.dispose();m.material.dispose()}
+    },'0.379.0-dev');
   }
   // Both landings, tread centres and handrails use the authored walk profile.
   const H=d.hillside,skyBlue=0x8fd3f4;
@@ -3266,7 +3292,20 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const a=Math.asin(x/C.r);
     box(g,white,x,P+.04,C.z-C.r*Math.cos(a)+.36,1,.08,.4).rotation.y=-a;
   }
-  entranceRidge(live,g);
+  // The animated spill, tram and both entrances stay independent of the optional ridge.
+  // Isolate even the old plunge shelves from the park bake so the swap is all-or-nothing.
+  const original=group(live),shelves=group(original);
+  original.name='Old ridge';
+  entranceRidge(original,shelves);
+  bake(shelves);
+  parkAsset('Divide',asset=>{
+    for(const name of ['Layered_rock','Pools','Foliage']){
+      if(!asset.getObjectByName(name)?.geometry?.attributes.color)throw Error('Incomplete divide: '+name);
+    }
+    asset.traverse(o=>{if(o.isMesh)o.castShadow=false});
+    live.add(asset);
+    original.visible=false;
+  },'0.376.0-dev');
   // Face the south approach. Keep both feet outside the playable lane.
   {
     const z=54.5;
@@ -4372,7 +4411,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     if(inserts.length){const im=new T.InstancedMesh(new T.CapsuleGeometry(.11,1,3,8),new T.MeshBasicMaterial({color:0xffffff}),inserts.length);const M=new T.Matrix4(),Q=new T.Quaternion(),c=new T.Color();
       inserts.forEach((k,i)=>{Q.setFromUnitVectors(new T.Vector3(0,1,0),k.t);M.compose(k.p,Q,new T.Vector3(1,k.len,1));im.setMatrixAt(i,M);im.setColorAt(i,c.set(k.c))});im.castShadow=false;g2.add(im)}
     const bowlStart=g2.children.length;
-    const animateBowl=summitModel(g2,d.orange,flumeFilmProfile);
+    const outletRim={};
+    const animateBowl=summitModel(g2,d.orange,flumeFilmProfile,outletRim);
     const shell=[];
     for(const obj of g2.children.slice(bowlStart))obj.traverse(o=>{
       if(o.isMesh&&!o.material.transparent)shell.push(o);
@@ -4411,7 +4451,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       fairing.traverse(o=>{if(o.isMesh)o.material=enamel});
       chuteRoot.add(fairing);
     },'0.296.0-dev');
-    if(B.guard)summitGuard(chuteRoot,B);
+    if(B.guard){
+      const weave=summitGuard(chuteRoot,B);
+      // Inside the existing slide group for atlas visibility, after the saddle scan.
+      summitReturnNet(g2,d.orange.next,outletRim,weave);
+    }
     kitShells.push(...shell);
     g2.add(summitMounts);
     // Anchor only on dry ground clear of the folded return tube.
@@ -4435,7 +4479,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     {
       const others=[];for(const P of [...legs,d.slide])for(let i=0;i<=600;i++)others.push(P.path(i/600));
       const spots=[],hangers=group(g2);
-      for(const P of legs){for(let s=4;s<P.length-2;s+=7.5){const tag=P.tagAt(s);if(tag==='t')continue;const q=P.path(s/P.length);
+      for(const P of legs){for(let s=4;s<P.length-2;s+=7.5){const tag=P.tagAt(s);if(tag==='t')continue;
+        // Cull before either support feed. Move the last foot to the
+        // centre of the outboard rock return (x -49.4, top 24).
+        const overCourt=P===d.orange&&s>=379&&s<=409;
+        if(overCourt&&s!==409)continue;
+        const q=P.path((overCourt?412.08:s)/P.length);
         if(Math.hypot(q.x-B.x,q.z-B.z)<B.R+3)continue;
         if(d.wave.contains(q.x,q.z)){
           const frame=at=>{
@@ -6152,6 +6201,57 @@ function summitGuard(parent,bowl){
     const points=Array.from({length:rings},(_,j)=>roof[j*n+i]);
     points.push(roof.at(-1));cable(points,.036);
   }
+  bake(frame).castShadow=false;
+  return fabric;
+}
+
+// Separate from the ride tags. The low trough changes from open to boost
+// beneath the bridge, and neither the seat nor the follow camera changes.
+function summitReturnNet(parent,leg,{arch,sides},fabric){
+  const pitch=leg.length/(leg.track.length-1),cut=leg.bowlCut;
+  const last=85; // 56.79 m from the outlet, above the first jet climb.
+  const cols=16,pos=[],uv=[],idx=[],frame=group(parent);
+  const cord=points=>{
+    const curve=new T.CatmullRomCurve3(points);
+    part(frame,new T.TubeGeometry(curve,cols,.037,6),0x253f60);
+  };
+  function row(s,left,right,hoop){
+    const base=pos.length/3,points=[];
+    const w=T.MathUtils.smoothstep(s,0,pitch*cut);
+    for(let j=0;j<=cols;j++){
+      const angle=j*Math.PI/cols,f=(1-Math.cos(angle))*.5;
+      const p=left.clone().lerp(right,f);
+      // Carry the cutaway of the round outlet right up to its gold rim.
+      const k=j*(arch.length-1)/cols;
+      const rise=arch[k].clone().sub(arch[0].clone().lerp(arch.at(-1),f));
+      p.addScaledVector(rise,1-w);
+      p.y+=1.94*Math.sin(angle)*w;
+      points.push(p);
+      pos.push(p.x,p.y,p.z);
+      uv.push(s/.87,angle*1.92/.87);
+      if(base&&j){
+        const a=base+j,b=a-cols-1;
+        idx.push(b-1,b,a,b-1,a,a-1);
+      }
+    }
+    if(hoop)cord(points);
+  }
+  const [a,b]=sides;
+  for(let i=0;i<a.length;i++)row(pitch*cut*i/(a.length-1),a[i],b[i],i>0&&i%8===0);
+  // Use the same banked rail centres as flume(), including the slope
+  // under the terrace. Finish on a full rib at the marked station.
+  for(let i=cut+1;i<=last;i++){
+    const q=leg.track[i],rim=side=>new T.Vector3(q.x+side*1.92*Math.cos(q.face),
+      q.y+1.13+side*.5*q.bank,q.z-side*1.92*Math.sin(q.face));
+    row(i*pitch,rim(-1),rim(1),(i-cut)%4===0);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(idx);
+  const net=new T.Mesh(geo,fabric);
+  net.name='Return safety net';
+  parent.add(net);
   bake(frame).castShadow=false;
 }
 

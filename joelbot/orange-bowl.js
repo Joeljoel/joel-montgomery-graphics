@@ -1,10 +1,10 @@
-import {filmMap,flowingSurface} from './slide-flow.js?v=0.369.0-dev';
+import {filmMap,flowingSurface} from './slide-flow.js?v=0.378.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.235.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // The same machined lip, riding surface, tube and moving water as C.
 // Everything on the mount uses the rider's local-to-world basis.
-export function summitModel(root,approach,filmProfile){
+export function summitModel(root,approach,filmProfile,outletRim){
   const bowl=approach.bowl;
   const mount=new T.Group(),sections={};
   const origin=new T.Vector3().copy(bowl.world({x:0,y:0,z:0}));
@@ -289,6 +289,12 @@ export function summitModel(root,approach,filmProfile){
         rail.length=coverStart+1;
         for(let i=0;i<=coverStart;i++)rail[i][1]=smooth(i,0,coverStart);
       }
+    }
+    // The crown rolls back into the tube. Hand the net the actual portal
+    // and both spring lines in travel order before rounding the trim.
+    if(!incoming&&outletRim){
+      outletRim.arch=arch;
+      outletRim.sides=rails.map(line=>line.map(([p])=>p).reverse());
     }
     const roll=[...rails[0],...arch.slice(1,-1).map(p=>[p,1]),...rails[1].slice().reverse()];
     // A short fillet around each corner avoids folding the
