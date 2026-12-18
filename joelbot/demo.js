@@ -452,7 +452,8 @@ export function supplyView(root,g,d,scene,p){
   function pose(pos,yaw,roll=0){plug.position.copy(pos);plug.rotation.set(0,yaw,roll)}
   const draw=(a=1,arm,length)=>{
     const owned=d.transfer?.owner&&d.transfer.owner!==d.self?null:d.transfer;
-    const tr=owned?.kind==='insert'?null:owned,inserting=owned?.kind==='insert'?owned:null;
+    // A plug-in or a reel never moves the battery cell (v0.374 reel is the plug's own run).
+    const tr=owned?.kind==='insert'||owned?.kind==='reel'?null:owned,inserting=owned?.kind==='insert'?owned:null;
     const place=tr?.kind==='place';
     const u=tr?tr.u*tr.u*(3-2*tr.u):0;
     const held=tr?(tr.kind==='grab'?u:1-u):Number(d.carrying==='battery');

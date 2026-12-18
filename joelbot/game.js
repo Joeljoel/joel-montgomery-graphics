@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.373.0-dev';
+const buildVersion='0.375.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -2164,6 +2164,14 @@ function moveVertically(dt,inputZ,startX,startZ){
         strike(corkscrew?1.45:1);sound('slam');fracture(p.x,p.z);puff();continue;
       }
       p.y=top;
+      if(b.kind==='cablePillar'){
+        // Slide off the rounded service post without a landing or a fresh jump.
+        const dx=p.x-b.x,dz=p.z-b.z,r=Math.hypot(dx,dz);
+        const nx=r>.001?dx/r:Math.sin(p.face),nz=r>.001?dz/r:Math.cos(p.face);
+        const out=Math.max(0,3.5-p.vx*nx-p.vz*nz);
+        p.vx+=out*nx;p.vz+=out*nz;p.vy=0;
+        return;
+      }
       if(flight==='dive'&&b.pound){b.pound();raftSplash(b)}
       groundImpact(wasAirborne);
       break;

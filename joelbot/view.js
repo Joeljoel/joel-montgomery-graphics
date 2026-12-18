@@ -10,7 +10,7 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.323.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.368.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.372.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.374.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.323.0-dev';
 import {bossEffects} from './boss-view.js?v=0.343.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.337.0-dev';
@@ -244,9 +244,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.372.0-dev';
-import {landView} from './world.js?v=0.372.0-dev';
-import {slideParkView} from './demo.js?v=0.372.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.375.0-dev';
+import {landView} from './world.js?v=0.374.0-dev';
+import {slideParkView} from './demo.js?v=0.374.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');

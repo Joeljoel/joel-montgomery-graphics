@@ -35,8 +35,8 @@ import {crowdView,viewCamera} from './crowd.js?v=0.356.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.323.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.372.0-dev';
-import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.372.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.374.0-dev';
+import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.374.0-dev';
 
 
 
@@ -985,7 +985,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     mouth:0xffdfa6,shutter:navy,parapet:0xe8c38f,channel:0x9c7b5c,
     path:0xf3d29a,palm:0xe7c98e,hill:0x8fa86a,slidepad:0x3fa9f5,works:0xd9d2c3,runoutFloor:0x2f8fb0,
     landing:0xe6dcc6,trail:0xe9cf96,meadow:0x9cc07a,terrace:0xd8c08c,rock:0x8a9a6a,ledge:0xf0d6a0,chuteBed:0x3d6f7c,grate:0x56606e,reeds:0x5f8f3e,poolFloor:0x3b6a55,bermWall:0x8fb86a};
-  const round=['swimSupplies','hub','berm','runoutFloor','waveFloor','fountain','stone','kidsTower'];
+  const round=['swimSupplies','hub','berm','runoutFloor','waveFloor','fountain','stone','kidsTower','cablePillar'];
   // Paddle turbine (axle along x): Sun Wheel turbine (v0.97).
   function turbineLook(t,r,k=1){
     ring(t,amber,0,0,0,r,.25*k).rotation.y=Math.PI/2;
@@ -1064,6 +1064,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       continue;
     }
     if(['coolantRail','market','recessWall','terraceWall','hubLift','hubBridge','bridgeRail','canopyFloat','returnGate','canopyIsland','canopyBasinFloor','canopyRim','canopyHedge','canopyRock','canopyRack','canopyGrate','canopyLog','culvertHeadwall','canopyFloor','canopyPlank','canopyStairs','piston','press','intake','pressBase','pipeRun','crank','ram','motor','feedTube','cooler','tank','terminal','serviceGlass','pumpGate','pumpGlass','gondola','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing','fence','wireFence','stairGate','staffGate','stairs','guestSteps','rocker',...round].includes(b.kind)||b.topAt)continue;
+    // Recess the bed under the drums. Their crowns sit at the real diving limit.
+    if(b===d.hillside.chuteBed){
+      box(g,0x244658,b.x-O,b.h-(b.thickness+.55)/2,b.z,b.w,b.thickness-.55,b.d);
+      continue;
+    }
     if(b===d.hillside.grove||b===d.hillside.stairCheek||d.hillside.guestReturns.includes(b)){
       // Retain the lawn on top only. The exposed foundation is stone
       // even below the lower ledges, as seen from the approach.
@@ -1162,12 +1167,76 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   for(const [dx,dz] of [[-1.8,-1.8],[1.8,-1.8],[-1.8,1.8],[1.8,1.8]])rod(car,navy,dx,.6,dz,.08,1.2);
   // Service chute (v0.31): ride-maintenance infrastructure. Rafts climb an incline of big
   // metal rollers out of the east intake, float across the flat, deeper transfer section
-  // (flow stripes), and slip out under the low outlet housing with its hazard stripes.
+  // (moving glints), and slip out under the low outlet housing with its hazard stripes.
   const CH=H.chute,F=CH.feed,FL=CH.flat,OUT=CH.outlet,cz=(CH.z0+CH.z1)/2,cd=CH.z1-CH.z0;
   const steel=0x9aa4b0,hazard=0xffc21a,wall=0x6c7684;
   const chuteMat=new T.MeshPhongMaterial({color:0x27a9cf,transparent:true,opacity:.78,shininess:90});
   const fw=FL.x1-CH.x0;
-  part(g,new T.BoxGeometry(fw,CH.surface-6.5,cd),chuteMat,(FL.x1+CH.x0)/2,(CH.surface+6.5)/2,cz).castShadow=false;
+  // v0.375 visual-only pass: the crossing water is a translucent sheet (the park's ripple-glint
+  // look, bank-matched colours) over a submerged roller floor. It adds no collision, support or
+  // hazard: the rafts, banks, reel, cable and fall recovery read only the unchanged beds.
+  // A mapped material is skipped by bake(), so the sheet keeps its transparency.
+  const floorTop=H.chuteBed.h,sheetMid=(FL.x1+CH.x0)/2,sheetW=cd-.58;
+  const glints=(()=>{
+    const n=128,px=new Uint8Array(n*n*4),w=2*Math.PI/n;
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      // Tileable crests: two crossing integer-frequency waves, thresholded into short streaks.
+      const a=Math.sin(w*(3*x+2*y)+1.7*Math.sin(w*(x-2*y))),b=Math.sin(w*(2*x-5*y)+1.2*Math.cos(w*(4*x+y)));
+      const crest=Math.max(0,a+b-1.15)/.85,trough=Math.max(0,-a-b-1.3)/.7;
+      const k=(y*n+x)*4,tone=Math.round(222+33*crest-34*trough);
+      px[k]=Math.min(255,tone-6*trough);px[k+1]=Math.min(255,tone+4);px[k+2]=Math.min(255,tone+3);px[k+3]=Math.round(255*crest);
+    }
+    const tex=new T.DataTexture(px,n,n,T.RGBAFormat);
+    tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
+    tex.generateMipmaps=true;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+    tex.repeat.set(fw/7,sheetW/7);tex.needsUpdate=true;return tex;
+  })();
+  // One two-sided surface. Sample the crest mask again at each lane's actual flow
+  // speed, feather across dividers, and break up the wash against the coping.
+  const sheetMat=new T.MeshPhongMaterial({color:0x38c1da,map:glints,transparent:true,opacity:.57,
+    side:T.DoubleSide,shininess:72,specular:0x669aaa});
+  sheetMat.forceSinglePass=true;sheetMat.defines={USE_UV:1};
+  const currents={value:new T.Vector3()},extent={value:new T.Vector2(fw,sheetW)};
+  sheetMat.customProgramCacheKey=()=>'raft-crossing-current';
+  sheetMat.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{currents,extent});
+    shader.fragmentShader='uniform vec3 currents; uniform vec2 extent;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      vec2 p=vUv*extent;
+      vec4 ripple=texture2D(map,vMapUv);
+      float lane=vUv.y*3.;
+      float shift=mix(mix(currents.x,currents.y,smoothstep(.93,1.07,lane)),
+                      currents.z,smoothstep(1.93,2.07,lane));
+      float flecks=texture2D(map,vec2(p.x*.14+shift,p.y*.65+.09*ripple.a)).a;
+      float edge=min(p.y,extent.y-p.y);
+      float wash=(1.-smoothstep(.015,.18,edge))*(.12+.45*ripple.a+.3*flecks);
+      float foam=(wash+.28*flecks*smoothstep(.0,.6,ripple.r))*smoothstep(.0,.6,min(p.x,extent.x-p.x));
+      diffuseColor.rgb=mix(diffuseColor.rgb*ripple.rgb,vec3(.76,.975,1.),foam);
+      diffuseColor.a+=foam*.25;
+    `);
+  };
+  const chuteSheet=part(g,new T.PlaneGeometry(fw,sheetW),sheetMat,sheetMid,CH.surface,cz);
+  chuteSheet.rotation.x=-Math.PI/2;chuteSheet.castShadow=false;
+  chuteSheet.name='Raft crossing water';
+  const baseY=floorTop-.55;
+  for(const z of [CH.z0+.15,CH.z1-.15]){
+    box(g,0x4f6a74,sheetMid,(baseY+CH.top-.1)/2,z,fw,CH.top-.1-baseY,.3);
+    box(g,navy,sheetMid,floorTop-.26,z+Math.sign(cz-z)*.21,fw,.55,.25);
+  }
+  box(g,0x173343,CH.x0+.05,(baseY+CH.surface)/2,cz,.1,CH.surface-baseY,cd-.6);
+  box(g,0x324a60,FL.x1-.05,(baseY+F.high-.45)/2,cz,.1,F.high-.45-baseY,cd-.6);
+  {
+    const step=1.05,count=Math.floor((fw-1.2)/step)+1,rollerY=floorTop-.38;
+    const drum=new T.CylinderGeometry(.38,.38,sheetW-.18,16).rotateX(Math.PI/2);
+    const bed=new T.InstancedMesh(drum,new T.MeshPhongMaterial({color:0xffffff,shininess:28,specular:0x2a414e}),count);
+    const m=new T.Matrix4(),c=new T.Color();
+    for(let i=0;i<count;i++){
+      m.makeTranslation(CH.x0+.7+i*step,rollerY,cz);bed.setMatrixAt(i,m);
+      bed.setColorAt(i,c.setHex(i%4===0?0xe0ad44:i%2?0x849ca8:0x9aadb6));
+    }
+    bed.instanceMatrix.needsUpdate=bed.instanceColor.needsUpdate=true;
+    bed.castShadow=false;bed.receiveShadow=true;bed.name='Raft crossing floor rollers';
+    live.add(bed);
+  }
   // Intake pool at the foot of the incline, below bank level.
   part(g,new T.BoxGeometry(2.6,8.2-6.5,cd),chuteMat,F.x1-1.3,(8.2+6.5)/2,cz).castShadow=false;
   for(const z of [CH.z0,CH.z1])box(g,0xd9d2c3,(FL.x1+CH.x0)/2,CH.top-.1,z,fw,.2,.3);
@@ -1203,13 +1272,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   }
   label(g,'ROLLER INTAKE',mid,CH.top+3.15,CH.z1+.4,4.6,.8,'#7a2418');
   for(const dx of [-2,2])rod(g,navy,mid+dx,CH.top+1.45,CH.z1+.4,.08,2.9);
-  // Flow stripes over the flat section only.
-  const stripeMat=new T.MeshBasicMaterial({color:0xd8fbff,transparent:true,opacity:.7});
-  const flows=CH.lanes.map(lane=>{
-    const strip=group(live,0,0,0),marks=[];
-    for(let i=0;i<8;i++)marks.push(part(strip,new T.BoxGeometry(1.4,.03,.18),stripeMat,0,CH.surface+.03,lane.z+(i%3-1)*.7));
-    return {lane,marks};
-  });
   // Outlet housing: a heavy lintel down to just above raft height over three narrow slots.
   const hz=H.housing,hb=hz.h-hz.thickness;
   box(g,0x2e3d55,OUT.x0+(OUT.x1-OUT.x0)/2,(hz.h+hb)/2,cz,OUT.x1-OUT.x0,hz.thickness,cd);
@@ -1228,6 +1290,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const rail=y=>box(g,hazard,r.x-O,y-.06,r.z,r.w/Math.cos(angle),.12,.16).rotation.z=angle;
     rail(top(0));
     if(r.extraRail)rail(top(0)-r.extraRail);
+    // A lower runner joins the divider posts above the drums.
+    if(CH.dividers.includes(r))box(g,navy,r.x-O,base,r.z,r.w,.16,.14);
     const posts=Math.ceil(r.w/1.2);
     for(let j=0;j<=posts;j++){
       const x=(j/posts-.5)*(r.w-.14),h=top(x)-base;
@@ -1274,6 +1338,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const supply=group(scene,0,0,0),cable=Object.create(d,{
     bank:{value:d.reel},carrying:{get:()=>d.carrying==='plug'&&!d.plugFrom?'plug':null},transfer:{get:()=>d.transfer}});
   const supplies=supplyView(supply,supply,cable,scene,player);
+  // v0.374 meadow cable pillar (the raft cable's rounded blocker): a rendered radius equal to the
+  // cable's contact radius, a plinth and navy guard bands where the lead rubs.
+  if(d.cablePillar){
+    const P=d.cablePillar,px=P.x-O;
+    rod(g,0xe4c99a,px,P.base+P.height/2,P.z,P.r,P.height);
+    // Leave the bottom 0.17 clear for the orange lead round the shaft.
+    rod(g,0xc9ab7c,px,P.base+.24,P.z,P.r+.075,.14);
+    rod(g,0xc9ab7c,px,P.base+P.height+.09,P.z,.26,.18,P.r+.1);
+    for(const y of [.32,.62])ring(g,navy,px,P.base+y,P.z,P.r+.015,.045).rotation.x=Math.PI/2;
+  }
   // Reed pool: water that flashes when it zaps, round stones, the pedestal island, reeds.
   const R=H.reeds,rw=R.water;
   const reedMat=new T.MeshPhongMaterial({color:0x2a9fb8,transparent:true,opacity:.74,shininess:70,emissive:0x000000});
@@ -1286,7 +1360,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   function electricity(){
     const cable=d.washing;
     const charge=cable?Math.min(1,Math.max(0,(cable.t-.08)/.1),Math.max(0,(.78-cable.t)/.31)):0;
-    chuteMat.emissive.setRGB(.38*charge,.26*charge,.015*charge);
+    sheetMat.emissive.setRGB(.38*charge,.26*charge,.015*charge);
     const intensity=charge||d.zap;
     flash.visible=!!intensity;
     if(!flash.visible)return;
@@ -4908,11 +4982,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     gondolaOn.visible=d.cell.installed;gondolaDead.visible=!d.cell.installed;
     cabin.position.set(G.x-O,gy,G.z);
     for(const [r,f] of rafts){f.position.set(r.x-O,r.h,r.z);f.rotation.z=r.tilt;f.visible=r.x-O<F.x1+.4&&r.x-O>CH.x0+.2}
-    const time=s?.time||0,fl=FL.x1-FL.x0;
-    for(const {lane,marks} of flows)marks.forEach((m,i)=>{
-      const u=((i/marks.length*fl+lane.flow*time)%fl+fl)%fl;m.position.x=FL.x0+u;
-    });
+    const time=s?.time||0;
+    for(let i=0;i<3;i++)currents.value.setComponent(i,-CH.lanes[i].flow*time*.14);
     for(const roller of rollers)roller.rotation.z=1.7*time/.42;
+    // Slow drift of the ripple glints with the raft flow (west), plus a faint cross-chute sway.
+    glints.offset.set(time*.038,.004*Math.sin(time*.5));
   };
 }
 

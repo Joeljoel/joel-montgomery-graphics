@@ -212,7 +212,7 @@ function createSlidePark(customPath){
     if(park.across)return ['Spin · Open the return gate',gate];
     if(!park.pressed[0])return ['Jump + Ctrl · Slam the red switch',buttons[0]];
     if(park.progress[0]<1)return ['Lowering battery…',battery];
-    if(park.transfer)return [park.transfer.kind==='insert'?'Plugging in…':park.transfer.kind==='place'?'Installing · E to take cable':park.transfer.kind==='grab'?'Picking up…':'Setting down…',null];
+    if(park.transfer)return [park.transfer.kind==='insert'?'Plugging in…':park.transfer.kind==='place'?'Installing · E to take cable':park.transfer.kind==='grab'?'Picking up…':park.transfer.kind==='reel'?'Reeling in…':'Setting down…',null];
     if(!park.installed)return park.carrying?[near(p,bank)<2.6?'E · Install battery':'Carry battery to bank · E to drop',bank]:['E · Pick up battery',battery];
     if(!park.connected)return park.carrying==='plug'?
       [park.notice?'Too short · Route behind the pumps':park.taut&&near(p,outlet)>=1.85?'Cable taut · E to set it down':(near(p,outlet)<1.85?'E · Plug in':'E · Set it down')+' · '+Math.max(0,park.slack).toFixed(1)+' m spare',outlet]:
@@ -276,6 +276,112 @@ function attachSupply(park){
   const restAt=park.restAt?{y:floor,...park.restAt}:
     (()=>{const q=source.at(CABLE.half+1.55,.55);return {x:q.x,y:floor,z:q.z,yaw:source.yaw+Math.PI+.55}})();
   restAt.rest=true;
+  // v0.374 wrapping. Explicit rounded blockers {x,z,r} (substantial pillars only; legacy posts
+  // above keep their old behaviour). The route from the reel keeps ordered contacts, each with
+  // the angle the cable turns round its blocker, so a genuine loop keeps its length until the
+  // tail retraces it. A contact starts only when the free leg cuts well into a blocker, and
+  // ends only once the cable has swung clearly back past the tangent.
+  const blockers=park.cableBlockers||[];
+  const WRAP={release:.1,reach:1.3,reelSpeed:15,bank:2.75};
+  const enterDepth=b=>b.enter??Math.max(.14,.22*b.r);
+  const TAU=Math.PI*2,mod=a=>(a%TAU+TAU)%TAU,signed=a=>mod(a+Math.PI)-Math.PI;
+  park.wraps=[];
+  let wrapRope=null;
+  // Tangent between two circles given signed radii (dir*r; 0 for a point). The cable leaves `a`
+  // and meets `b` with each centre on its turning side. Returns the two touch points.
+  function tangent(a,sa,b,sb){
+    const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
+    if(d<1e-6)return null;
+    const ux=dx/d,uz=dz/d,k=(sb-sa)/d;
+    if(Math.abs(k)>=1)return null;
+    const m=Math.sqrt(1-k*k),nx=k*ux-m*uz,nz=k*uz+m*ux;
+    return [{x:a.x-sa*nx,z:a.z-sa*nz},{x:b.x-sb*nx,z:b.z-sb*nz}];
+  }
+  // A point Joelbot or the plug can be at, kept just outside every blocker for routing.
+  function outside(q){
+    for(const b of blockers){
+      const dx=q.x-b.x,dz=q.z-b.z,d=Math.hypot(dx,dz);
+      if(d<b.r+.02){const s=(b.r+.02)/(d||1);return {x:b.x+(d?dx:b.r)*s,z:b.z+(d?dz:0)*s}}
+    }
+    return q;
+  }
+  // The taut legs from the reel through each contact to `end`.
+  function route(end){
+    const e=outside(end);
+    const pts=[{x:reelCentre.x,z:reelCentre.z,s:0},...park.wraps.map(w=>({x:w.b.x,z:w.b.z,s:w.dir*w.b.r})),{x:e.x,z:e.z,s:0}];
+    const legs=[];
+    for(let i=0;i<pts.length-1;i++){
+      const t=tangent(pts[i],pts[i].s,pts[i+1],pts[i+1].s);
+      if(!t)return null;
+      legs.push(t);
+    }
+    return legs;
+  }
+  const arc=(w,into,out)=>mod(w.dir*(Math.atan2(out.z-w.b.z,out.x-w.b.x)-Math.atan2(into.z-w.b.z,into.x-w.b.x)));
+  function updateWraps(end){
+    if(!blockers.length)return null;
+    if(wrapRope!==park.rope){park.wraps=[];wrapRope=park.rope}
+    for(let guard=0;guard<8;guard++){
+      const legs=route(end);
+      if(!legs)return null;
+      // Track each turn continuously, so more than a full loop is remembered.
+      park.wraps.forEach((w,j)=>{
+        const r=arc(w,legs[j][1],legs[j+1][0]);
+        w.turn=w.fresh?signed(r):w.turn+signed(r-mod(w.turn));w.fresh=false;
+      });
+      const top=park.wraps.at(-1);
+      if(top&&top.turn< -(top.b.release??WRAP.release)){park.wraps.pop();continue}
+      const from=legs.at(-1)[0],e=outside(end),dx=e.x-from.x,dz=e.z-from.z,l2=dx*dx+dz*dz;
+      let hit=null,first=1;
+      if(l2>1e-6)for(const b of blockers){
+        if(b===top?.b)continue;
+        const t=((b.x-from.x)*dx+(b.z-from.z)*dz)/l2;
+        if(t<=0||t>=first)continue;
+        const depth=b.r-Math.hypot(from.x+dx*t-b.x,from.z+dz*t-b.z);
+        if(depth>enterDepth(b)){first=t;hit={b,dir:dx*(b.z-from.z)-dz*(b.x-from.x)>0?1:-1}}
+      }
+      if(!hit)return legs;
+      park.wraps.push({...hit,turn:0,fresh:true});
+    }
+    return route(end);
+  }
+  // Length of the route up to where it leaves the last contact.
+  function wrapUsed(legs){
+    let used=0;
+    park.wraps.forEach((w,j)=>{used+=Math.hypot(legs[j][1].x-legs[j][0].x,legs[j][1].z-legs[j][0].z)+w.b.r*Math.max(0,w.turn)});
+    return used;
+  }
+  // Upstream of the last contact the cable lies on its route: positions for those nodes by length.
+  function wrapPins(legs,link){
+    if(!park.wraps.length)return [];
+    const path=[{x:reelCentre.x,z:reelCentre.z}];
+    park.wraps.forEach((w,j)=>{
+      const a=legs[j][1],r=w.b.r+.09,a0=Math.atan2(a.z-w.b.z,a.x-w.b.x),turn=Math.max(0,w.turn),n=Math.max(1,Math.ceil(turn/.25));
+      for(let k=0;k<=n;k++){const t=a0+w.dir*turn*k/n;path.push({x:w.b.x+r*Math.cos(t),z:w.b.z+r*Math.sin(t)})}
+    });
+    const pins=[];
+    let j=0,at=0;
+    for(let i=1;;i++){
+      const s=i*link;
+      while(j<path.length-1&&at+near(path[j],path[j+1])<s){at+=near(path[j],path[j+1]);j++}
+      if(j>=path.length-1)break;
+      const a=path[j],b=path[j+1],f=(s-at)/(near(a,b)||1);
+      pins.push({x:a.x+(b.x-a.x)*f,y:floor+.075+(reelCentre.y-floor-.075)*(1-smooth(s/(cableLength*.14))),z:a.z+(b.z-a.z)*f});
+    }
+    return pins;
+  }
+  // Walk the plug's end back along `nodes` from its tail to index k (then `to`), so contacts
+  // the tail passes back over unwind and earlier ones stay.
+  function retrace(nodes,k,to){
+    if(!blockers.length||!park.wraps.length)return;
+    const steps=[];
+    for(let i=nodes.length-1;i>=k;i--)steps.push(nodes[i]);
+    if(to)steps.push(to);
+    for(let i=1;i<steps.length;i++){
+      const a=steps[i-1],b=steps[i],n=Math.ceil(near(a,b)/.2);
+      for(let m=1;m<=n;m++)updateWraps({x:a.x+(b.x-a.x)*m/n,z:a.z+(b.z-a.z)*m/n});
+    }
+  }
   const tailOf=(end,lift=CABLE.lie)=>({x:end.x+Math.sin(end.yaw)*CABLE.body/2,y:end.y+lift,z:end.z+Math.cos(end.yaw)*CABLE.body/2});
   const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
   // A relaxed S on the floor from the source exit to a plug lying at `end`.
@@ -302,16 +408,51 @@ function attachSupply(park){
     if(park.noCable||!park.installed||park.connected||park.ownsPlug())return null;
     return park.rope.length&&park.loose?park.loose:restAt;
   };
+  // v0.374: the nearest reachable point along a dropped lead (not its end, not at the reel).
+  // The rope must lie on this floor within reach, in clear line from Joelbot (no blocker, and
+  // nothing the map's cableReach rejects, so no grabbing through walls).
+  function handoff(p){
+    const end=park.plugAt();
+    if(!end||end.rest||park.rope.length<3||Math.abs(p.y-floor)>=.65||near(p,end)<CABLE.pick||near(p,bank)<WRAP.bank)return null;
+    const nodes=park.rope,last=nodes.length-1,at=[0];
+    for(let i=1;i<=last;i++)at.push(at[i-1]+near(nodes[i-1],nodes[i]));
+    const found=[];
+    for(let i=1;i<last;i++){
+      const a=nodes[i],b=nodes[i+1];
+      if(Math.max(a.y,b.y)>floor+.5)continue;
+      const dx=b.x-a.x,dz=b.z-a.z,l2=dx*dx+dz*dz;
+      const t=l2>1e-9?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/l2)):0;
+      const q={x:a.x+dx*t,y:floor+.075,z:a.z+dz*t},r=near(p,q),s=at[i]+t*(at[i+1]-at[i]);
+      if(r<WRAP.reach&&at[last]-s>.35)found.push({i,t,q,r,s,at});
+    }
+    found.sort((a,b)=>a.r-b.r);
+    const clear=q=>blockers.every(b=>{
+      const dx=q.x-p.x,dz=q.z-p.z,l2=dx*dx+dz*dz||1e-9,t=Math.max(0,Math.min(1,((b.x-p.x)*dx+(b.z-p.z)*dz)/l2));
+      return Math.hypot(p.x+dx*t-b.x,p.z+dz*t-b.z)>b.r;
+    })&&park.cableReach?.(p,q)!==false;
+    return found.find(h=>clear(h.q))||null;
+  }
   park.canTake=p=>{
     const end=park.plugAt();
     if(!end||Math.abs(p.y-floor)>=.65)return false;
-    return near(p,end)<CABLE.pick||near(p,bank)<2.75;
+    return near(p,end)<CABLE.pick||near(p,bank)<WRAP.bank||!!handoff(p);
+  };
+  // Ranking between several leads (Filter Works): an end or a reel always beats a point
+  // partway along another lead, so a crossing lead never steals the pickup.
+  park.grabGap=p=>{
+    const end=park.plugAt();
+    if(!end)return Infinity;
+    const r=near(p,end);
+    if(r<CABLE.pick||end.rest||near(p,bank)<WRAP.bank)return r;
+    const h=handoff(p);
+    return h?100+h.r:r;
   };
   // Prompt for a plug lying away from its reel; null at rest keeps each map's own wording.
   park.cableCue=p=>{
     const end=park.plugAt();
     if(!end||end.rest)return null;
-    return [near(p,end)<CABLE.pick&&Math.abs(p.y-end.y)<.65?'E · Pick up the cable':'Pick up the dropped cable',end];
+    if(near(p,end)<CABLE.pick&&Math.abs(p.y-end.y)<.65)return ['E · Pick up the cable',end];
+    return [handoff(p)?'E · Reel in the cable':'Pick up the dropped cable',end];
   };
   // The solver's fixed node stays at the reel's centre, exactly as before, so how the
   // cable wraps posts, its reach and its range are unchanged. The view draws it leaving
@@ -330,7 +471,13 @@ function attachSupply(park){
     const nodes=park.rope;
     let k=nodes.findIndex(n=>near(n,to)<.6);
     if(k<0){let best=Infinity;nodes.forEach((n,i)=>{const r=near(n,to);if(r<best){best=r;k=i}})}
+    retrace(nodes,Math.max(1,k),to);
     const line=[...nodes.slice(0,Math.max(1,k)),{x:to.x,y:floor+.075,z:to.z}];
+    resample(line);
+  }
+  // Lay 41 nodes evenly along `line` as the new rope. Contacts carry over (see retrace).
+  function resample(line){
+    const keep=wrapRope===park.rope;
     const at=[0];
     for(let i=1;i<line.length;i++)at.push(at[i-1]+Math.hypot(line[i].x-line[i-1].x,line[i].y-line[i-1].y,line[i].z-line[i-1].z));
     const total=at.at(-1)||1;
@@ -342,6 +489,7 @@ function attachSupply(park){
       const x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f,z=a.z+(b.z-a.z)*f;
       return {x,y,z,px:x,py:y,pz:z};
     });
+    if(keep)wrapRope=park.rope;
   }
   // Let go of a held plug. On dry cable floor it stays where it is dropped, keeping the
   // laid route. Over water or off the cable floor it pulls back only as far as the last
@@ -350,8 +498,9 @@ function attachSupply(park){
     const forward={x:p.x+.42*Math.sin(p.face),z:p.z+.42*Math.cos(p.face)};
     // The same height band pickup uses: within .65 of the cable floor counts as on it.
     const dry=!wet&&Math.abs(p.y-floor)<.65&&park.cableDry(p);
+    const free=forward===outside(forward)&&blockers.every(b=>near(forward,b)>b.r+.2);
     let end;
-    if(dry)end={...(park.cableDry(forward)?forward:{x:p.x,z:p.z}),yaw:p.face+Math.PI};
+    if(dry)end={...(park.cableDry(forward)&&free?forward:{x:p.x,z:p.z}),yaw:p.face+Math.PI};
     else{
       const to=park.lastDry||{x:restAt.x,z:restAt.z};
       if(park.rope.length)retract(to);
@@ -375,6 +524,10 @@ function attachSupply(park){
     const nodes=park.rope,last=nodes.length-1,link=cableLength/last;
     if(last<1)return;
     const tip=nodes[last];
+    // Contacts first, from where the end is now; the nodes they cover are laid on the route.
+    const legs=updateWraps(end);
+    const pins=legs?wrapPins(legs,link).slice(0,last-1):[];
+    const pin=()=>pins.forEach((q,i)=>{const n=nodes[i+1];n.x=n.px=q.x;n.z=n.pz=q.z;n.y=n.py=q.y});
     for(let i=1;i<last;i++){
       const n=nodes[i],damp=n.y<floor+.11?.85:.987;
       const {x,y,z}=n;
@@ -382,6 +535,7 @@ function attachSupply(park){
       n.px=x;n.py=y;n.pz=z;
     }
     Object.assign(tip,{x:end.x,y:end.y,z:end.z});
+    pin();
     for(let k=0;k<20;k++){
       for(let j=0;j<last;j++){
         const i=k%2?last-1-j:j,a=nodes[i],b=nodes[i+1];
@@ -401,13 +555,22 @@ function attachSupply(park){
             n.x=b.x+dx*s;n.z=b.z+dz*s;
           }
         }
+        for(const b of blockers){
+          const dx=n.x-b.x,dz=n.z-b.z,d2=dx*dx+dz*dz;
+          if(d2<(b.r+.09)**2){const s=(b.r+.09)/Math.sqrt(d2||.0001);n.x=b.x+dx*s;n.z=b.z+dz*s}
+        }
       }
+      pin();
     }
     // Measure the route at contact points rather than charging for loose
     // coils on the ground. Keep bends in the order the cable wraps them.
     // Measured from the reel's centre as before, so reach and range are unchanged.
     let prev=reelCentre,used=0;
-    for(let i=1;i<last;i++){
+    if(legs){
+      // Explicit blockers: the taut route through the ordered contacts, arcs included.
+      used=wrapUsed(legs);
+      const o=legs[park.wraps.length][0];prev={x:o.x,y:reelCentre.y,z:o.z};
+    }else for(let i=1;i<last;i++){
       const n=nodes[i];
       if(posts.some(b=>near(n,b)<b.r+.14)){
         used+=near(prev,n);prev=n;
@@ -439,10 +602,43 @@ function attachSupply(park){
   }
   function take(p){
     const end=park.plugAt();
+    // Partway along a dropped lead (away from its end and the reel): reel the plug back to here.
+    const h=handoff(p);
+    if(h){startReel(p,h);return}
     // Away from a dropped plug, E at the reel winds the cable in and hands over a fresh end.
     if(!park.rope.length||!end||end.rest||near(p,end)>=CABLE.pick)coil(p);
     park.loose=null;park.carrying='plug';park.lastDry=park.cableDry(p)?{x:p.x,z:p.z}:{x:restAt.x,z:restAt.z};
     sound('coin');
+  }
+  // The quick reel: the plug runs back along the lead's own path (the laid nodes) to the
+  // handoff point, unwinding only the contacts it passes back over. An arm-only crank plays
+  // meanwhile (transfer kind 'reel': no movement, jump or spin, and no combat state).
+  function startReel(p,h){
+    const path=park.rope.map(n=>({x:n.x,y:n.y,z:n.z})),from=h.at.at(-1),to=h.s,length=from-to;
+    const dx=h.q.x-p.x,dz=h.q.z-p.z;
+    if(Math.hypot(dx,dz)>.05)p.face=Math.atan2(dx,dz);
+    const duration=Math.max(.36,Math.min(1.05,.16+length/WRAP.reelSpeed));
+    park.transfer=owned({kind:'reel',u:0,duration,approach:0,turns:Math.max(1.5,Math.min(5,duration*4.6)),
+      path,at:h.at,from,to,stand:{x:p.x,y:p.y,z:p.z}});
+    sound('rail');
+  }
+  // Lay the rope along the snapshot path up to arc length s; the plug lies at s facing back up it.
+  function reelTo(tr,s){
+    const {path,at}=tr;
+    let j=0;
+    while(j<path.length-2&&at[j+1]<s)j++;
+    const a=path[j],b=path[j+1],f=Math.max(0,Math.min(1,(s-at[j])/((at[j+1]-at[j])||1)));
+    const q={x:a.x+(b.x-a.x)*f,y:floor+.075,z:a.z+(b.z-a.z)*f};
+    // Retrace from where the plug was to here, in short steps.
+    const was=tr.last||path.at(-1),n=Math.ceil(near(was,q)/.2);
+    if(blockers.length&&park.wraps.length)for(let m=1;m<=n;m++)updateWraps({x:was.x+(q.x-was.x)*m/n,z:was.z+(q.z-was.z)*m/n});
+    tr.last=q;
+    const keep=wrapRope===park.rope;
+    resample([...path.slice(0,j+1),q]);
+    if(keep)wrapRope=park.rope;
+    const back=near(a,q)>.05?a:path[Math.max(0,j-1)];
+    const yaw=Math.atan2(back.x-q.x,back.z-q.z);
+    park.loose={x:q.x-Math.sin(yaw)*CABLE.body/2,y:floor,z:q.z-Math.cos(yaw)*CABLE.body/2,yaw};
   }
   park.interact=p=>{
     if(park.ride||park.ascent||park.launch||park.wing?.ride)return;
@@ -486,6 +682,19 @@ function attachSupply(park){
   // Steps the one transfer in Joelbot's hands, whichever supply started it.
   park.stepTransfer=(p,dt)=>{
     const tr=park.transfer;
+    if(tr.kind==='reel'){
+      // Cancel safely if anything moved Joelbot (a knock, a rescue) or reset the lead: the
+      // plug stays wherever it had reeled to, still a dropped lead that can be picked up.
+      if(park.ownsPlug()||park.connected||park.rope.length<2||Math.abs(p.y-tr.stand.y)>.3||near(p,tr.stand)>.35){park.transfer=null;return}
+      tr.u=Math.min(1,tr.u+dt/tr.duration);
+      reelTo(tr,tr.from+(tr.to-tr.from)*smooth(tr.u));
+      if(tr.u===1){
+        park.transfer=null;park.loose=null;park.carrying='plug';
+        park.lastDry=park.cableDry(p)?{x:p.x,z:p.z}:{x:restAt.x,z:restAt.z};
+        sound('coin');
+      }
+      return;
+    }
     if(tr.kind==='insert'){
       // Cancel cleanly if the plug left the hands or Joelbot was moved off the socket.
       if(!park.ownsPlug()||Math.abs(p.y-floor)>.65||near(p,outlet)>2.8){park.transfer=null;return}

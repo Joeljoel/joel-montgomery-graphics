@@ -939,7 +939,13 @@ function createGreybox(){
   const reel={x:origin-116.5,y:12,z:-23.4};
   const outlet={x:origin-116.5,y:12,z:-43.4};
   const cableLength=Math.hypot(outlet.x-reel.x,outlet.z-reel.z)+.65;
-  Object.assign(d,{cableFloor:12,cableLength,cablePosts:[],reel,bank:reel,outlet,
+  // v0.374: one substantial rounded service pillar on the meadow wing is the representative
+  // cable blocker. It stands off the reel-to-outlet line, the crossing and the patrol's lane,
+  // so the crossing's range is unchanged; looping the cable round it costs real length.
+  // A charged chain can reach the six-metre post. Its cap sheds the player without renewing jumps.
+  const pillar=d.cablePillar={x:origin-121.5,y:12,z:-17.5,r:.9,base:12,height:6};
+  shaped(-121.5,-17.5,2,2,pillar.base+pillar.height,'cablePillar',(X,Z)=>Math.hypot(X+121.5,Z+17.5)<pillar.r+.16,pillar.height+8);
+  Object.assign(d,{cableFloor:12,cableLength,cablePosts:[],cableBlockers:[{x:pillar.x,z:pillar.z,r:pillar.r}],reel,bank:reel,outlet,
     installed:true,connected:false,rope:[],carrying:null,transfer:null,queuePlug:false,taut:false});
   d.battery={x:reel.x,y:12,z:reel.z};
   // The raft cable's plug is d's only while no other supply has lent Joelbot's hands.
@@ -963,7 +969,7 @@ function createGreybox(){
   });
   // The gondola battery has no lead of its own.
   Object.assign(cell,{noCable:true,sharedHands:true,ownsPlug:()=>false});
-  Object.assign(cell,{cableFloor:22,cableLength:4,cablePosts:[],bank:station.seat,outlet:station.seat,
+  Object.assign(cell,{cableFloor:22,cableLength:4,cablePosts:[],cableBlockers:[],bank:station.seat,outlet:station.seat,
     battery:{...reeds.pedestal},installed:false,connected:false,rope:[],slack:4,taut:false,
     // A dropped battery stays where Joelbot stands; game.js only allows E on the ground.
     district:{drop:p=>({x:p.x,y:p.y,z:p.z})}});
@@ -982,7 +988,7 @@ function createGreybox(){
   });
   // Both terminals face out of the nook's back wall (+z), as the v0.252 floor pose drew them;
   // the plug rests on the floor where that pose put it, now as the cable's real end.
-  Object.assign(service,{cableFloor:PLAZA,cableLength:Math.hypot(staff.socket.x-staff.reel.x,staff.socket.z-staff.reel.z)+1.4,cablePosts:[],
+  Object.assign(service,{cableFloor:PLAZA,cableLength:Math.hypot(staff.socket.x-staff.reel.x,staff.socket.z-staff.reel.z)+1.4,cablePosts:[],cableBlockers:[],
     bank:staff.reel,outlet:staff.socket,battery:{...staff.reel},installed:true,connected:false,rope:[],slack:0,taut:false,queuePlug:false,
     land:true,progress:[1],sharedHands:true,bankYaw:0,outletYaw:0,ownsPlug:()=>d.carrying==='plug'&&d.plugFrom==='staff',
     restAt:{x:staff.reel.x-1.9,z:staff.reel.z+1.2,yaw:Math.PI/2+.25},
@@ -1188,7 +1194,11 @@ function createGreybox(){
   };
   // A cable in hand or lying loose is never saved: a reset or reload reels it back to its
   // resting plug, and a half-finished plug-in is cancelled. A seated cable stays plugged.
-  function unplug(){Object.assign(d,{connected:false,rope:[],carrying:null,transfer:null,queuePlug:false,taut:false})}
+  function unplug(){
+    // A checkpoint can put a wrapped lead away without another solver tick.
+    Object.assign(d,{connected:false,rope:[],wraps:[],loose:null,lastDry:null,slack:cableLength,
+      carrying:null,transfer:null,queuePlug:false,taut:false});
+  }
   function reelIn(){
     if(d.plugFrom==='staff'){d.carrying=null;d.plugFrom=null}
     if(!service.connected)service.rope=[];
@@ -1275,6 +1285,18 @@ function createGreybox(){
     w:ch.flat.x1-ch.flat.x0,d:ch.z1-ch.z0,h:hillside.chuteBed.h,surface:ch.surface
   };
   d.waterAt=p=>tutorial?.pools.find(b=>b.contains(p.x,p.z))??(water.surface>.05&&inside(water,p)?water:inside(runout,p)?runout:inside(wave,p)?wave:inside(reeds.water,p)?reeds.water:inside(crossingWater,p)?crossingWater:null);
+  // v0.374: reeling a dropped lead from partway along it needs a clear reach at hand height,
+  // so nothing solid (a wall, a fence, a terminal) stands between Joelbot and that point.
+  d.cableReach=(p,q)=>{
+    const y=p.y+.5,pad=Math.hypot(q.x-p.x,q.z-p.z)+.5;
+    const near=platforms.filter(b=>!b.broken&&b.h>y&&b.h-b.thickness<y&&
+      Math.abs(b.x-p.x)<(b.w||0)/2+pad&&Math.abs(b.z-p.z)<(b.d||0)/2+pad);
+    for(let i=1;i<=8;i++){
+      const x=p.x+(q.x-p.x)*i/8,z=p.z+(q.z-p.z)*i/8;
+      if(near.some(b=>b.contains?b.contains(x,z):b.radius?Math.hypot(x-b.x,z-b.z)<b.radius:Math.abs(x-b.x)<b.w/2&&Math.abs(z-b.z)<b.d/2))return false;
+    }
+    return true;
+  };
   // The raft cable can only lie on the banks: never on the crossing water or a raft over it.
   d.cableDry=q=>!(Math.abs(q.x-crossingWater.x)<=crossingWater.w/2+.35&&Math.abs(q.z-crossingWater.z)<=crossingWater.d/2+.35);
   function cableInWater(p){
@@ -1910,6 +1932,7 @@ function createGreybox(){
       return [p.y<21.9?'Reed pool · Swim or hop to the battery':'Reed pool · Hop the stones to the battery',cell.battery];
     }
     if(d.transfer?.kind==='insert'&&d.plugFrom!=='pump')return [d.plugFrom==='staff'?'Plugging in the short cable…':'Plugging in…',null];
+    if(d.transfer?.kind==='reel')return ['Reeling in the cable…',null];
     // A plug set down away from its reel: point back to where it lies.
     for(const [s,short] of [[d,false],[service,true]]){
       const cue=!d.carrying&&s.cableCue(p);
@@ -1917,7 +1940,7 @@ function createGreybox(){
     }
     if(d.carrying==='plug'&&d.plugFrom!=='staff'){
       if(Math.hypot(p.x-d.outlet.x,p.z-d.outlet.z)<1.85)return ['E · Plug in the cable',d.outlet];
-      if(d.taut)return ['Cable taut · Not that way',d.outlet];
+      if(d.taut)return d.wraps.length?['Cable caught round the pillar · Go back round it',pillar]:['Cable taut · Not that way',d.outlet];
       return [(onRaft?'Raft to raft · Lift outlet on the far bank':'Carry the cable across the flat section')+' · Single jump while carrying',d.outlet];
     }
     if(d.aboard(p,lift))return d.connected?['Lift · Hold still to ride',null]:['Lift needs power · Bring the cable across',d.reel];
@@ -3350,7 +3373,7 @@ function pumpGallery(d,bed){
     const bank={x:O+x,y:8,z:dz+15},outlet={x:O+x,y:8,z:dz+5.4};
     for(const a of [bank,outlet])block(x,a.z-dz,1.54,1.32,9.18,'terminal',8);
     // The reel faces down the bay to its outlet; the outlet faces back up it.
-    const unit={x,id:i+1,bank,outlet,cableLength:11,cableFloor:8,cablePosts:[],
+    const unit={x,id:i+1,bank,outlet,cableLength:11,cableFloor:8,cablePosts:[],cableBlockers:[],cableReach:(p,q)=>d.cableReach(p,q),
       battery:{...bank},installed:true,land:true,rope:[],sharedHands:true,stillCable:true,
       get carrying(){return w.held===unit?d.carrying:null},
       set carrying(value){w.held=value?unit:null;d.carrying=value;d.plugFrom=value?'pump':null},
@@ -3405,8 +3428,8 @@ function pumpGallery(d,bed){
   w.interact=p=>{
     if(!d.turbineOn||w.tripped||d.carrying&&!w.held)return false;
     if(d.transfer?.kind==='insert'&&w.units.includes(d.transfer.owner))return true;
-    const plugGap=a=>{const e=a.plugAt();return e?Math.hypot(p.x-e.x,p.z-e.z):Infinity};
-    const u=w.held||w.units.filter(a=>!a.connected&&a.canTake(p)).sort((a,b)=>plugGap(a)-plugGap(b))[0];
+    // An end or reel beats a point partway along another lead (grabGap), so no stealing.
+    const u=w.held||w.units.filter(a=>!a.connected&&a.canTake(p)).sort((a,b)=>a.grabGap(p)-b.grabGap(p))[0];
     if(!u)return false;
     u.interact(p);
     return true;
@@ -3443,6 +3466,7 @@ function pumpGallery(d,bed){
     if(!d.turbineOn)return ['Restore Palm River first',w.shutter];
     if(w.online)return [p.y>17?'Pumps running · Green exit':'Return to Basin Plaza',p.y>17?w.exit:p.x>w.hall.x+7?w.hall:w.entrance];
     if(d.transfer?.kind==='insert'&&w.units.includes(d.transfer.owner))return ['Plugging in pump '+d.transfer.owner.id+'…',null];
+    if(d.transfer?.kind==='reel'&&w.units.includes(d.transfer.owner))return ['Reeling in cable '+d.transfer.owner.id+'…',null];
     if(w.held)return ['E · Connect pump '+w.held.id,w.held.outlet];
     if(!w.tripped){
       // A lead set down away from its reel: point back to where it lies.

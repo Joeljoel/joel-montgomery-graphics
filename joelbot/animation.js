@@ -9,7 +9,7 @@ export function animateRobot(rig){
   const weights={};
   const tilt=body.quaternion.clone(),axis=body.position.clone();
   let yaw,previous,swimPhase=0,phase=0,idle=0,lead=1,launchAge=1,spin=0;
-  let offsetX=0,offsetZ=0,previousSpeed=0,braking=0;
+  let offsetX=0,offsetZ=0,previousSpeed=0,braking=0,crankAngle=0;
   return (p,s,smooth)=>{
     const time=s.time,dt=Math.min(.08,Math.max(0,time-(previous?.time??time)));
     const fresh=!previous||previous.resetId!==s.resetId;
@@ -69,9 +69,14 @@ export function animateRobot(rig){
     const slide=blend('slide',s.slide>0||s.flume||seat>.5?1:0,24);
     const riding=blend('riding',s.flume?1:seat,18),flying=blend('flying',s.soaring?1:0,13);
     // A plug-in lifts and pushes with the same forward reach as setting a battery in place.
-    const tr=s.transfer,place=tr?.kind==='place'||tr?.kind==='insert';
+    // v0.374 cable reel: arms only, a big circular crank in the spirit of the spin's sweep. The
+    // body, head and facing stay put, and the hands are not carrying while it winds.
+    const reeling=s.transfer?.kind==='reel';
+    const tr=reeling?null:s.transfer,place=tr?.kind==='place'||tr?.kind==='insert';
     const handling=tr?Math.sin(Math.PI*tr.u):0;
     const cargo=blend('cargo',tr?.kind==='grab'?smooth(tr.u/.38):s.carrying||tr?1:0,26);
+    const crank=blend('crank',reeling?1:0,reeling?30:16);
+    if(reeling)crankAngle=tau*s.transfer.turns*s.transfer.u;
     const surf=blend('surf',s.skim>0&&!s.raft||s.grinding?1:0,21);
     // The stance turns sideways. Put the boots along the rail, one ahead
     // of the other, and adjust their height when reversing on an incline.
@@ -452,6 +457,21 @@ export function animateRobot(rig){
       arm.rotation.x=mix(arm.rotation.x,-.22,ringCarry);
       arm.rotation.z=mix(arm.rotation.z,side*1.24,ringCarry);
       elbow.rotation.x=mix(elbow.rotation.x,-.43,ringCarry);
+      if(crank>.001){
+        // One arm swings a wide forward circle at the side, like the spin's outstretched sweep;
+        // the other reaches ahead, guiding the lead in.
+        const a=crankAngle;
+        if(side>0){
+          arm.rotation.x=mix(arm.rotation.x,-.95+.85*Math.cos(a),crank);
+          arm.rotation.z=mix(arm.rotation.z,side*(.95+.5*Math.sin(a)),crank);
+          elbow.rotation.x=mix(elbow.rotation.x,-.18,crank);
+          arm.scale.y+=.16*crank;
+        }else{
+          arm.rotation.x=mix(arm.rotation.x,-1.22+.06*Math.sin(2*a),crank);
+          arm.rotation.z=mix(arm.rotation.z,side*.18,crank);
+          elbow.rotation.x=mix(elbow.rotation.x,-.55,crank);
+        }
+      }
     }
     if(s.ladderY!=null){
       const reach=Math.sin(s.ladderY*Math.PI/.68),weight=smooth((s.ladderY-8)*3)*smooth((20.65-s.ladderY)*2);
