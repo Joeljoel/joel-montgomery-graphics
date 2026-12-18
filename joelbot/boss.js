@@ -1,46 +1,122 @@
 // Shared reflected-bomb encounter. Optional sites supply bank-relative patrol, aim and terrain.
+// v0.326: one bay wave of three regular patrol bots (persistent slots registered at construction),
+// a gate that stays shut between waves, and a short telegraphed close claw sweep.
 globalThis.createBoss=function(pad,roster=[],site=null){
   const T={WINDUP:1.0,LOB:.35,FLIGHT:1.3,FUSE:2.0,RETURN:.85,HURT:1.7,RECOVER:1.2,IDLE:.9,BOOM:.55,BURST:.5,
-    BLAST_R:2.5,SPIN_R:1.93,SLIDE_R:1.23,GRAV:17,HITS:3,BOMB_R:.5};
+    BLAST_R:2.5,SPIN_R:1.93,SLIDE_R:1.23,GRAV:17,HITS:3,BOMB_R:.5,
+    // Bay wave: gate swing, stagger between bots, roll-out speed.
+    GATE:.45,GAP:.34,ROLL:2.7,
+    // Close claw sweep: windup, strike window, settle, cooldown; trigger range (inside the old no-lob
+    // range), reach, half-arc and the height a jump must clear.
+    SWEEP_WIND:.72,SWEEP_HIT:.22,SWEEP_SETTLE:.5,SWEEP_CD:2.6,SWEEP_NEAR:4.5,SWEEP_R:5.1,SWEEP_ARC:1.75,SWEEP_H:.72};
   const boss={x:pad.x,y:pad.h,z:pad.z-pad.d/2+4.6,r:2.7,height:4.6,heading:0,state:'idle',stateT:0,hits:0,invuln:0,
-    variant:'timber',aimX:0,aimZ:0,released:false,lastHitAt:-99,pingAt:-99,flip:1,generation:0,defeatedAt:-99};
+    variant:'timber',aimX:0,aimZ:0,released:false,lastHitAt:-99,pingAt:-99,flip:1,generation:0,defeatedAt:-99,
+    gate:0,sweepCool:0,sweepHit:false,sweepFrom:'idle'};
   const bombs=[];let nextId=1,pingCool=0;
-  // Only enrolled while Jump to is on this pad. The normal patrol owns
-  // locomotion, combat and death after the short trip down the ramp.
-  const unit={home:pad,range:3,phase:1.83,lane:-1.2,generation:0,dead:true,defeatedAt:-99,
-    entrance:{
-      progress:()=>0, // walk out upright rather than tumbling like chute guards
-      launch(e){
-        const k=Math.min(1,e.elapsed/1.55),d=.75+4.28*k;
-        const u=Math.max(0,(k-.74)/.26),w=u*u*(3-2*u);
-        const a=boss.heading*(1-w)+(site?.yaw||0)*w;
-        e.x=boss.x+Math.sin(a)*d;e.z=boss.z+Math.cos(a)*d;
-        e.y=(site?site.bed(e.x,e.z):pad.h)+.55*Math.max(0,Math.min(1,(3.83-d)/1.93));
-        e.travel=d-.75;e.heading=site?a*(1-w)+w*Math.PI/2:a+w*Math.PI/2;
-        if(k===1){e.entering=false;return true}
-      }
-    }};
-  function clearUnit(){Object.assign(unit,{dead:true,entering:false,defeatedAt:-99})}
-  function deploy(){
-    if(!unit.dead)return;
-    Object.assign(unit,{elapsed:0,entering:true,dead:false,generation:unit.generation+1,
-      stun:0,brace:0,laugh:0,launchX:0,launchZ:0,path:unit.phase});
-    unit.entrance.launch(unit);
+  const z0=boss.z;
+  // Bank-relative frame: u across the mouth, v out of it. Playground pad: fixed +z.
+  const point=site?site.point:(u,v)=>({x:pad.x+u,z:z0+v});
+  const floorAt=site?site.bed:()=>pad.h;
+  // Boss-local (lx across, lz forward) to world, matching scoop().
+  const local=(lx,lz,a=boss.heading)=>({x:boss.x+Math.cos(a)*lx+Math.sin(a)*lz,z:boss.z-Math.sin(a)*lx+Math.cos(a)*lz});
+  // Three bay places (front pair, one behind) on the bay floor, and each bot's patrol home. Front bots
+  // leave first so nobody passes through anyone else; homes are spread so the loops never meet.
+  const BAY=[{lx:-.6,lz:1.32},{lx:.6,lz:1.32},{lx:0,lz:.5}],BAY_FLOOR=.4,LIP=1.95,RAMP_END=3.95;
+  const HOMES=[[-3.1,7.2],[3.1,7.2],[0,5.2]],RANGE=1.1,RADIUS=.39*RANGE;
+  const wave={on:false,inside:false,t:0,out:0};
+  function yAt(x,z){
+    // Surviving bots wade rather than vanish under the refilled river.
+    const g=floorAt(x,z),w=site?.water?.(x,z);
+    return w!=null?Math.max(g,w-.42):g;
   }
-  if(site)Object.assign(unit,{home:{...site.point(0,5.03),h:pad.h,w:4,d:3},range:1.6,lane:.624,phase:.976,floorAt:site.bed});
-  const st={site,boss,unit,bombs,pad,t:T,active:false,armed:false,variant:'timber',
+  function routeOf(e){
+    const b=BAY[e.slot],s=b.lx*.85,h=e.home;
+    const pts=[{...local(b.lx,b.lz),y:boss.y+BAY_FLOOR,ramp:0},{...local(s,LIP),y:boss.y+.62,ramp:1},
+      {...local(s,RAMP_END),y:null,ramp:1},{x:h.x-.9,z:h.z,y:null},{x:h.x,z:h.z,y:null}];
+    let len=0;pts[0].s=0;
+    for(let i=1;i<pts.length;i++){len+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z);pts[i].s=len}
+    return {pts,len,clear:pts[2].s+1.0};
+  }
+  function place(e){
+    const b=BAY[e.slot];
+    if(e.elapsed<0||!e.route){
+      Object.assign(e,local(b.lx,b.lz));e.y=boss.y+BAY_FLOOR;e.heading=boss.heading;e.travel=0;return false;
+    }
+    const R=e.route,k=Math.min(1,e.elapsed*T.ROLL/R.len);
+    // Ease in from rest, otherwise a steady roll; the last stretch is along +x, the patrol's start heading.
+    const s=R.len*(k<.12?k*k/.24:k-.06)/.94;
+    let i=1;while(i<R.pts.length-1&&R.pts[i].s<s)i++;
+    const a=R.pts[i-1],c=R.pts[i],f=Math.max(0,Math.min(1,(s-a.s)/Math.max(.001,c.s-a.s)));
+    e.x=a.x+(c.x-a.x)*f;e.z=a.z+(c.z-a.z)*f;
+    const ya=a.y??yAt(a.x,a.z),yc=c.y??yAt(c.x,c.z);
+    e.y=c.ramp?ya+(yc-ya)*f:yAt(e.x,e.z);
+    const want=Math.atan2(c.x-a.x,c.z-a.z),d=Math.atan2(Math.sin(want-e.heading),Math.cos(want-e.heading));
+    e.heading+=d*Math.min(1,.22+.8*f);
+    e.travel=s;
+    if(k>=1){Object.assign(e,{x:e.home.x,z:e.home.z,y:yAt(e.home.x,e.home.z),heading:Math.PI/2,entering:false,route:null});return true}
+    return false;
+  }
+  const units=BAY.map((b,slot)=>{
+    const [u,v]=HOMES[slot],{x,z}=point(u,v);
+    return {slot,home:{x,z,h:floorAt(x,z),w:4,d:3},range:RANGE,lane:RADIUS,phase:RANGE-RADIUS,dx:0,generation:0,
+      dead:true,entering:false,defeatedAt:-99,elapsed:0,route:null,travel:0,heading:0,x,y:floorAt(x,z),z,
+      floorAt:(a,c)=>yAt(a,c),
+      entrance:{progress:()=>0,launch:e=>{
+        if(e.elapsed>=0&&!e.route)e.route=routeOf(e);
+        return place(e);
+      }}};
+  });
+  // Persistent slots from construction: the view snapshots the roster once.
+  for(const u of units)if(!roster.includes(u))roster.push(u);
+  function clearUnits(){
+    for(const u of units)Object.assign(u,{dead:true,entering:false,defeatedAt:-99,route:null,elapsed:0});
+    Object.assign(wave,{on:false,inside:false,t:0,out:0});boss.gate=0;
+  }
+  function deploy(){
+    // One wave of three, only once the last wave is all down.
+    if(wave.on||units.some(u=>!u.dead))return;
+    Object.assign(wave,{on:true,inside:true,t:0,out:0});
+    for(const u of units){
+      Object.assign(u,{elapsed:-(T.GATE+.08+u.slot*T.GAP),entering:true,dead:false,generation:u.generation+1,
+        stun:0,brace:0,laugh:0,alert:0,launchX:0,launchZ:0,path:u.phase,route:null});
+      place(u);
+    }
+  }
+  // Runs even after the boss retires so a committed wave always finishes its roll-out.
+  function tickUnits(dt){
+    if(!wave.on)return;
+    wave.t+=dt;
+    for(const u of units)if(u.entering)u.elapsed+=dt;
+    // The bay is busy (gate open, boss holds still) until the last bot is down the ramp.
+    wave.inside=units.some(u=>u.entering&&(!u.route||u.elapsed*T.ROLL<u.route.clear));
+    if(wave.inside){boss.gate=Math.min(1,wave.t/T.GATE);wave.out=0}
+    else{wave.out+=dt;boss.gate=Math.max(0,1-wave.out/T.GATE)}
+    if(!boss.gate&&!wave.inside&&!units.some(u=>u.entering))wave.on=false;
+  }
+  const st={site,boss,units,unit:units[0],bombs,pad,t:T,wave,active:false,armed:false,variant:'timber',
     spawn:{x:pad.x,z:pad.z+pad.d/2-2.6},
-    start(variant){if(!roster.includes(unit))roster.push(unit);this.active=true;this.variant=boss.variant=variant||'timber';this.reset()},
-    stop(){clearUnit();const i=roster.indexOf(unit);if(i>=0)roster.splice(i,1);this.active=false;bombs.length=0},
-    reset(){clearUnit();boss.stage="normal";
+    start(variant){this.active=true;this.variant=boss.variant=variant||'timber';this.reset()},
+    // Encounter exit or reset: everything, bots included.
+    stop(){clearUnits();this.active=false;bombs.length=0;boss.state='idle'},
+    // Boss cleanup only (culvert opened): bots already out keep patrolling and can still be defeated.
+    retire(){this.active=false;bombs.length=0;boss.sweepHit=true},
+    tickUnits,
+    reset(){clearUnits();boss.stage="normal";
       bombs.length=0;pingCool=0;
-      Object.assign(boss,{x:pad.x,y:pad.h,z:pad.z-pad.d/2+4.6,state:'idle',stateT:0,hits:0,invuln:0,released:false,flip:1,
-        lastHitAt:-99,pingAt:-99,defeatedAt:-99,generation:boss.generation+1,heading:site?.yaw||0});
+      Object.assign(boss,{x:pad.x,y:pad.h,z:z0,state:'idle',stateT:0,hits:0,invuln:0,released:false,flip:1,
+        lastHitAt:-99,pingAt:-99,defeatedAt:-99,generation:boss.generation+1,heading:site?.yaw||0,gate:0,sweepCool:0,sweepHit:false});
     },
     onPad(p){if(site)return site.near(p);return Math.abs(p.x-pad.x)<pad.w/2+.4&&Math.abs(p.z-pad.z)<pad.d/2+.4},
     scoop(){const s=Math.sin(boss.heading),c=Math.cos(boss.heading),lx=-2.5,lz=.9;
       return {x:boss.x+c*lx+s*lz,y:boss.y+4.7,z:boss.z-s*lx+c*lz}},
     live(){return bombs.some(b=>b.state==='flight'||b.state==='ground'||b.state==='return')},
+    // Is the player inside the claw's swept volume right now (front arc, short reach, low)?
+    inSweep(p){
+      const dx=p.x-boss.x,dz=p.z-boss.z,d=Math.hypot(dx,dz);
+      if(d>T.SWEEP_R)return false;
+      const rel=Math.atan2(Math.sin(Math.atan2(dx,dz)-boss.heading),Math.cos(Math.atan2(dx,dz)-boss.heading));
+      return Math.abs(rel)<=T.SWEEP_ARC&&p.y<(site?site.floor(p.x,p.z):pad.h)+T.SWEEP_H;
+    },
     launch(tx,tz){
       const o=this.scoop(),F=T.FLIGHT,ground=site?site.floor(tx,tz):pad.h,floor=ground+T.BOMB_R;
       bombs.push({ground,id:nextId++,x:o.x,y:o.y,z:o.z,vx:(tx-o.x)/F,vz:(tz-o.z)/F,vy:((floor-o.y)+.5*T.GRAV*F*F)/F,
@@ -48,16 +124,18 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     },
     hit(env){
       boss.hits++;boss.lastHitAt=env.time;boss.invuln=T.HURT;boss.stateT=0;
-      if(boss.hits>=T.HITS){clearUnit();boss.stage='recoil';boss.state='dead';boss.defeatedAt=env.time;bombs.length=0;env.sound('pop')}
+      // Bots already committed to the bay wave are not touched by the boss's defeat.
+      if(boss.hits>=T.HITS){boss.stage='recoil';boss.state='dead';boss.defeatedAt=env.time;bombs.length=0;env.sound('pop')}
       else{boss.stage=boss.hits===1?'scuffed':'exposed';boss.state='hurt';env.sound('pop')}
     },
     // One frame. env: player, time, damage, sound, health, attacking() (spin active), sliding(), diving().
     update(dt,env){
-      if(!this.active||!dt)return;
+      if(!dt)return;
+      tickUnits(dt);
+      if(!this.active)return;
       const p=env.player;
-      boss.invuln=Math.max(0,boss.invuln-dt);pingCool=Math.max(0,pingCool-dt);
+      boss.invuln=Math.max(0,boss.invuln-dt);pingCool=Math.max(0,pingCool-dt);boss.sweepCool=Math.max(0,boss.sweepCool-dt);
       boss.stateT+=dt;
-      if(unit.entering)unit.elapsed+=dt;
       // Solid body: push the player out of the boss's footprint (no damage either way).
       {
         const dx=p.x-boss.x,dz=p.z-boss.z,d=Math.hypot(dx,dz);
@@ -65,14 +143,21 @@ globalThis.createBoss=function(pad,roster=[],site=null){
         // Direct attacks on the body only ping: no damage.
         if(env.attacking()&&d<boss.r+T.SPIN_R&&pingCool<=0){pingCool=.5;boss.pingAt=env.time;env.sound('rail')}
       }
-      const dx=p.x-boss.x,dz=p.z-boss.z;
-      if(boss.state!=='dead'&&boss.state!=='hurt'){
+      const dx=p.x-boss.x,dz=p.z-boss.z,dist=Math.hypot(dx,dz);
+      if(boss.state!=='dead'&&boss.state!=='hurt'&&!wave.inside&&!boss.gate){
         const want=site&&!site.near(p)?site.yaw:Math.atan2(dx,dz),delta=Math.atan2(Math.sin(want-boss.heading),Math.cos(want-boss.heading));
         if(boss.state==='idle'||boss.state==='wait'||boss.state==='recover')boss.heading+=Math.max(-.6,Math.min(.6,delta))*(1-Math.exp(-3*dt));
+        // The windup keeps tracking, more slowly, so a sidestep early in the tell still matters.
+        else if(boss.state==='sweep'&&boss.stateT<T.SWEEP_WIND*.6)boss.heading+=Math.max(-.4,Math.min(.4,delta))*(1-Math.exp(-2*dt));
+      }
+      // Close claw sweep. Only inside the range where the boss never lobbed, so longer-range play is unchanged.
+      if((boss.state==='idle'||boss.state==='wait'||boss.state==='recover')&&!boss.gate&&!wave.inside&&boss.sweepCool<=0&&
+         dist<=T.SWEEP_NEAR&&this.onPad(p)&&Math.abs(Math.atan2(Math.sin(Math.atan2(dx,dz)-boss.heading),Math.cos(Math.atan2(dx,dz)-boss.heading)))<T.SWEEP_ARC){
+        boss.sweepFrom=boss.state;boss.state='sweep';boss.stateT=0;boss.sweepHit=false;env.sound('rail');
       }
       switch(boss.state){
         case 'idle':
-          if(boss.stateT>=T.IDLE&&this.onPad(p)&&Math.hypot(dx,dz)>4.5){
+          if(boss.stateT>=T.IDLE&&this.onPad(p)&&dist>4.5){
             boss.state='aim';boss.stateT=0;boss.released=false;
             // Land a few units to one side of the player (alternating), so they have to run to the bomb.
             const side=boss.flip;boss.flip=-boss.flip;
@@ -99,6 +184,18 @@ globalThis.createBoss=function(pad,roster=[],site=null){
         case 'recover':
           if(boss.stateT>=T.RECOVER){boss.state='idle';boss.stateT=0}
           break;
+        case 'sweep':{
+          const u=boss.stateT-T.SWEEP_WIND;
+          if(u>=0&&u<T.SWEEP_HIT){
+            if(u-dt<0)env.sound('spin');
+            if(!boss.sweepHit&&env.health()&&this.inSweep(p)){boss.sweepHit=true;env.damage(boss.x,boss.z)}
+          }
+          if(u>=T.SWEEP_HIT+T.SWEEP_SETTLE){
+            boss.sweepCool=T.SWEEP_CD;boss.stateT=0;
+            boss.state=this.live()?'wait':boss.sweepFrom==='recover'?'recover':'idle';
+          }
+          break;
+        }
         case 'hurt':
           if(boss.stateT>=T.HURT){boss.state='idle';boss.stateT=0}
           break;

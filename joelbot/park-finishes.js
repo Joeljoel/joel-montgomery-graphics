@@ -77,7 +77,7 @@ function finishShader(shader){
 
 export function parkFinishes(renderer){
   let probe;
-  return root=>{
+  const run=root=>{
     if(root.name==='Pressure machinery'||root.name==='Operator hardware'){
       for(const {material:m} of root.children){
         if(m.name!=='Alloy'&&m.name!=='Coating')continue;
@@ -132,4 +132,7 @@ export function parkFinishes(renderer){
       o.material=m;
     });
   };
+  // Regular enemy visors: the hero glass settings, one shared reflection probe.
+  run.visor=m=>{probe??=reflections(renderer);m.envMap=probe.texture;m.envMapIntensity=.65};
+  return run;
 }

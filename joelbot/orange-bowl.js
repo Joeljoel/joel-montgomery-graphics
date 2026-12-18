@@ -1,4 +1,4 @@
-import {filmMap,flowingSurface} from './slide-flow.js?v=0.322.0-dev';
+import {filmMap,flowingSurface} from './slide-flow.js?v=0.325.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.235.0-dev';
 import * as T from './vendor/three.module.min.js';
 
@@ -50,7 +50,10 @@ export function summitModel(root,approach,filmProfile){
   const phase=approach.length+length;
   water.material.map.dispose();
   water.material.dispose();
-  water.material=filmFinish;
+  // The feed and spiral have soft shores. Keep both connecting rings
+  // fully wet so the profile matches the adjacent flume exactly.
+  water.material=flowingSurface(map,true);
+  const coverage=water.geometry.attributes.color;
   water.receiveShadow=true;
   water.name='Summit bowl flow';
   const wetUV=water.geometry.attributes.uv;
@@ -65,15 +68,65 @@ export function summitModel(root,approach,filmProfile){
       const index=i*17+j,u=j/8-1;
       wetUV.setXY(index,j/16,(approach.length+distance)/9);
       const depth=.086*(1-u**4);
+      const feather=smooth(distance,0,6)*smooth(length-distance,0,6);
+      let strength=1-feather*smooth(Math.abs(u),.62,1);
       if(distance<c.throat){
         const x=q.x+Math.cos(q.face)*half*u,z=q.z-Math.sin(q.face)*half*u;
         wetPosition.setXYZ(index,x,c.height({x,z})-.10+depth,z);
+        const radius=Math.hypot(x,z);
+        // Hand the tangent stream over to the circumferential flow,
+        // then pick it up again where it curls down into the collector.
+        strength*=smooth(radius,9.05,9.92)+1-smooth(radius,c.radius,c.radius+1.02);
       }else{
         // The outlet sampler already follows the rolled tube floor.
         wetPosition.setY(index,wetPosition.getY(index)-.033+depth);
       }
+      coverage.setW(index,strength);
     }
   }
+  const active=[],triangles=water.geometry.index.array;
+  for(let k=0;k<triangles.length;k+=3){
+    const a=triangles[k],b=triangles[k+1],d=triangles[k+2];
+    if(coverage.getW(a)||coverage.getW(b)||coverage.getW(d))active.push(a,b,d);
+  }
+  water.geometry.setIndex(active);
+
+  // Conform to the tilted dish in its own coordinates. Stop at the
+  // collector's foot so the raised shell never gets a sheet across it.
+  const orbit=new T.BufferGeometry(),pos=[],uv=[],colors=[],faces=[];
+  const sectors=180,bands=28;
+  for(let i=0;i<=sectors;i++){
+    const turn=i/sectors,angle=turn*2*Math.PI;
+    for(let j=0;j<=bands;j++){
+      const r=mix(c.radius,9.98,j/bands);
+      const at=c.polar(angle,r,0),[u,v]=c.coordinates(at.x,at.z);
+      const inlet=smooth(-u,0,3)*smooth(v,5.8,6.9)*(1-smooth(v,9.45,10));
+      const shore=9.67+.12*Math.sin(5*angle)+.1*Math.sin(9*angle);
+      const outer=mix(shore,9.92,inlet);
+      const wet=smooth(r,c.radius,c.radius+.85)*(1-smooth(r,outer-.84,outer));
+      pos.push(at.x,c.height(at)-.10+.066*wet,at.z);
+      // Five repeats span 28 and 40 exact cycles in the two normal
+      // samplers. Curve the wave fronts inward as the water slows.
+      uv.push(.5+(r-c.tangentRadius)/2.84,
+        (approach.length+22)/9+5*turn+.095*(c.tangentRadius-r));
+      colors.push(1,1,1,wet);
+      const k=pos.length/3-1;
+      if(i&&j)faces.push(k-bands-2,k-1,k,k-bands-2,k,k-bands-1);
+    }
+  }
+  orbit.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  orbit.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  orbit.setAttribute('color',new T.Float32BufferAttribute(colors,4));
+  orbit.setIndex(faces);orbit.computeVertexNormals();
+  const normals=orbit.attributes.normal;
+  for(let j=0;j<=bands;j++){
+    const k=sectors*(bands+1)+j;
+    const n=new T.Vector3().fromBufferAttribute(normals,j).add(new T.Vector3().fromBufferAttribute(normals,k)).normalize();
+    normals.setXYZ(j,n.x,n.y,n.z);normals.setXYZ(k,n.x,n.y,n.z);
+  }
+  const wash=new T.Mesh(orbit,water.material);
+  wash.name='Summit circulating film';wash.receiveShadow=true;wash.renderOrder=1;
+  water.parent.add(wash);
   const joinFilms=[];
   function sectionY(profile,x){
     for(let i=1;i<profile.length;i++){
@@ -281,9 +334,10 @@ export function summitModel(root,approach,filmProfile){
   connector(approach.next,sections.exit,false);
   water.geometry.computeVertexNormals();
   return (t,flow)=>{
-    water.visible=flow>0;
+    wash.visible=water.visible=flow>0;
+    water.material.opacity=flow;
     filmFinish.opacity=flow;
-    map.offset.y=-t*.65%1;
+    map.userData.flowTime.value=t;
     for(const film of joinFilms)film.visible=flow>0;
   };
 }

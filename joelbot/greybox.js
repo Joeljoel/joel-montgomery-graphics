@@ -2365,20 +2365,24 @@ function createGreybox(){
         },9);
       }
       const site={point,yaw:o.yaw,bed,floor:(a,b)=>canopy.fill?Math.max(bed(a,b),canopy.river.surface):bed(a,b),
+        // Surviving bay bots wade once the river refills (boss.js keeps them above it).
+        water:(a,b)=>canopy.fill>0&&canopy.river?.contains(a,b)?canopy.river.surface:null,
         near:p=>forward(p)>1&&forward(p)<o.reach+3&&Math.abs(side(p))<6&&p.y<LV.ground+.35,
         aim:(p,dir)=>point(Math.max(-2.6,Math.min(2.6,side(p)+dir*2.8)),Math.max(5.5,Math.min(o.reach,forward(p))))};
       o.station=createBoss({x,z,h:bed(x,z),d:9.2,w:12},[],site);
-      d.sentries.push(o.station.unit);
+      d.sentries.push(...o.station.units);  // three persistent bay slots per outlet, registered once
     }
     canopy.fight=(dt,env)=>{
       if(!works.online||!dt)return;
       for(const o of canopy.outlets){
         const st=o.station,b=st.boss;
-        if(!st.active)continue;
-        if(b.state==='idle'&&Math.hypot(env.player.x-b.x,env.player.z-b.z)>22&&!st.unit.entering)continue;
+        // A committed bay wave finishes rolling out even after the boss is retired.
+        if(!st.active){st.tickUnits(dt);continue}
+        if(b.state==='idle'&&Math.hypot(env.player.x-b.x,env.player.z-b.z)>22&&!st.wave.on)continue;
         st.update(dt,env);
         if(b.stage==='wreck'&&!(canopy.mask&o.bit)){
-          st.stop();o.jam=.001;canopy.mask|=o.bit;canopy.open=canopy.mask===7;
+          // Boss cleanup only: bots already out survive the culvert opening (reset/exit still clears them).
+          st.retire();o.jam=.001;canopy.mask|=o.bit;canopy.open=canopy.mask===7;
           d.notice=3;d.message=o.name+' outlet flowing · '+clears()+'/3';parkSave.save();
         }
       }

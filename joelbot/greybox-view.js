@@ -1,11 +1,11 @@
-import {pressureJets} from './slide-flow.js?v=0.322.0-dev';
+import {pressureJets,summitRunoff} from './slide-flow.js?v=0.325.0-dev';
 import {cabinetArt} from './control-kit.js?v=0.293.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.292.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.288.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.311.0-dev';
-import {summitModel} from './orange-bowl.js?v=0.322.0-dev';
+import {summitModel} from './orange-bowl.js?v=0.325.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.216.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.175.0-dev';
@@ -30,9 +30,9 @@ import {guest,plazaGuests} from './plaza-guests.js?v=0.187.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.187.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.239.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.318.0-dev';
+import {patrol} from './models.js?v=0.323.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.322.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.325.0-dev';
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.239.0-dev';
 
 
@@ -4281,9 +4281,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       dressSummit(live,g2,kitPosts,d);
     }
     const pump=pressureJets(g2,summitPorts);
+    const spill=summitRunoff(g2,d.orange.next,d.fountain,flumeFilmProfile);
     return (t,flow)=>{
       animateBowl(t,flow);
       pump(t,flow);
+      spill(t,flow);
     };
   })();
   const stationView=palmStationView(live,d,player);

@@ -385,8 +385,15 @@ export function animateRobot(rig){
     // Keep the seat inside the shoulder of the trough while banking the
     // upper body into the turn. The roll frame already follows the steep bank.
     body.rotation.z+=summit*(.22*line-.31*bankAngle-.54*(s.guardSide||0));
+    // Lift the wall hand before the first port, relax after the last.
+    // Keep the regular steering pose through all other stretches.
+    let guard=0;
     if(s.chute){
-      const tuck=(s.chute.leg==='b'?.33:.18)*line*line*line;
+      for(const [a,b,tag] of s.chute.spans)if(tag==='b'){
+        const outside=Math.max(a-s.summit.s,s.summit.s-b);
+        guard=Math.max(guard,smooth(Math.max(0,Math.min(1,(7-outside)/6))));
+      }
+      const tuck=(s.chute.leg==='b'?.33+.03*guard:.18+.065*guard)*line*line*line;
       s.seatTuck=tuck;
       root.translateX(tuck);
       root.position.y+=.26*tuck*bankAngle;
@@ -402,10 +409,10 @@ export function animateRobot(rig){
       arm.rotation.z=mix(arm.rotation.z,side*(1.54+.37*side*bankAngle),riding);
       if(summit){
         const outer=Math.max(0,-side*line),inner=Math.max(0,side*line);
-        const reach=.98+.13*side*bankAngle-.15*ready+.15*jetForce+1.24*outer-.64*inner;
+        const reach=.98+.13*side*bankAngle-.15*ready+.15*jetForce+(1.24+.58*guard)*outer-.64*inner;
         arm.rotation.z=mix(arm.rotation.z,side*reach,summit);
-        arm.rotation.x=mix(arm.rotation.x,-.72-.19*ready+.24*jetForce+.47*outer-.38*inner,summit);
-        elbow.rotation.x=mix(elbow.rotation.x,-.71-.22*ready+.25*jetForce-.52*outer,summit);
+        arm.rotation.x=mix(arm.rotation.x,-.72-.19*ready+.24*jetForce+(.47+.07*guard)*outer-.38*inner,summit);
+        elbow.rotation.x=mix(elbow.rotation.x,-.71-.22*ready+.25*jetForce-(.52-.23*guard)*outer,summit);
       }
       // Lift just the rail-side hand as the rider steers up the wall.
       if(!summit&&side*s.guardSide>0){

@@ -1,4 +1,4 @@
-import {loadCarrier} from './canopy-boss-art.js?v=0.284.0-dev';
+import {loadCarrier} from './canopy-boss-art.js?v=0.326.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages, hit pips and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
 import * as T from './vendor/three.module.min.js';
@@ -59,8 +59,10 @@ function buildBoss(scene,v){
   for(const s of [-1,1])box(bay,v.trim,s*1.2,1.6,2.05,.3,1.7,.5,.08);
   const stripMat=new T.MeshBasicMaterial({color:0xffe6a0});
   for(const s of [-1,1]){const m=box(bay,stripMat,s*.55,2.1,2.12,.6,.1,.12);m.material=stripMat;m.castShadow=false}
-  const ramp=box(bay,v.shell2,0,.38,2.75,1.9,.14,1.3,.05);ramp.rotation.x=.3;
-  for(const s of [-1,1])box(bay,yellow,s*.98,.4,2.75,.1,.16,1.3).rotation.x=.3;
+  // Gate hinged at the bay sill: upright (shut) between waves, down as a ramp while a wave rolls out.
+  const gate=group(bay,0,.55,2.1);
+  box(gate,v.shell2,0,0,.65,1.9,.14,1.3,.05);
+  for(const s of [-1,1])box(gate,yellow,s*.98,.02,.65,.1,.16,1.3);
   // Scoop arm (left): shoulder > upper arm > elbow > forearm > wide open palm bowl.
   const shoulder=group(body,-2.45,3.0,.2);
   ball(shoulder,yellow,0,0,0,.42);
@@ -105,7 +107,7 @@ function buildBoss(scene,v){
     const off=ring(pips,0x6a5a70,x,0,0,.34,.06);pipOn.push({on,g});pipOff.push(off);
   }
   root.traverse(m=>{if(m.isSprite||m.material===crack||m.material===stripMat)m.castShadow=false});
-  return {root,body,hull,head,eyes,eyeMat,shoulder,elbow,wrist,held,glow,claw,hand,legs,cracks1,cracks2,hanging,hole,steam,smoke,sparks,flash,pips,pipOn,pipOff,dome};
+  return {root,body,hull,head,eyes,eyeMat,shoulder,elbow,wrist,held,glow,claw,hand,legs,cracks1,cracks2,hanging,hole,steam,smoke,sparks,flash,pips,pipOn,pipOff,dome,gate};
 }
 
 export function bossEffects(scene,station){
@@ -119,6 +121,13 @@ export function bossEffects(scene,station){
   const retFillMat=new T.MeshBasicMaterial({color:0xff8a3a,transparent:true,opacity:.2,depthWrite:false});
   const retFill=part(ret,new T.CircleGeometry(R,32),retFillMat,0,0,0);retFill.rotation.x=-Math.PI/2;
   ret.traverse(m=>{m.castShadow=false});ret.visible=false;
+  // Claw-sweep telegraph: the swept sector on the floor (fills through the windup, flashes on the strike).
+  const T0=station.t,sweepG=group(scene);
+  const sweepMat=new T.MeshBasicMaterial({color:0xff3a2a,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
+  const sweepEdge=new T.MeshBasicMaterial({color:0xffe14a,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
+  const sector=part(sweepG,new T.RingGeometry(2.4,T0.SWEEP_R,40,1,-Math.PI/2-T0.SWEEP_ARC,2*T0.SWEEP_ARC),sweepMat,0,0,0);sector.rotation.x=-Math.PI/2;
+  const rim2=part(sweepG,new T.RingGeometry(T0.SWEEP_R-.12,T0.SWEEP_R,40,1,-Math.PI/2-T0.SWEEP_ARC,2*T0.SWEEP_ARC),sweepEdge,0,.01,0);rim2.rotation.x=-Math.PI/2;
+  sweepG.traverse(m=>{m.castShadow=false});sweepG.visible=false;
   const pool=Array.from({length:3},()=>{
     const g=group(scene);
     const b=starBall(g,station.t.BOMB_R);
@@ -138,7 +147,7 @@ export function bossEffects(scene,station){
   return t=>{
     const bo=station.boss,pad=station.pad,vkey=station.variant;
     for(const k of Object.keys(models))models[k].root.visible=station.active&&k===vkey;
-    if(!station.active){ret.visible=false;pool.forEach(p=>p.g.visible=false);return}
+    if(!station.active){ret.visible=false;sweepG.visible=false;pool.forEach(p=>p.g.visible=false);return}
     const m=models[vkey];
     if(!m.requested)loadCarrier(m,VARIANTS[vkey].name);
     const st=bo.state,u=bo.stateT,hits=bo.hits;
@@ -158,9 +167,22 @@ export function bossEffects(scene,station){
     m.held.visible=showBall;m.held.rotation.y=t*3;m.held.scale.setScalar(1+.12*glow);m.glow.material.opacity=showBall?.25+.45*glow:0;
     m.claw.rotation.x=-.12*Math.sin(t*1.8)+(st==='hurt'?.5:0);m.hand.rotation.z=.15*Math.sin(t*2.2);
     m.head.rotation.z=hits>=2?.18:hits>=1?.07:0;m.head.rotation.x=dead?.35*deadK:0;
-    m.eyeMat.color.setHex(hits>=2&&!dead&&Math.sin(t*30)>.6?0xff8a6a:0xfff0a8);
+    const sweeping=st==='sweep',sw=sweeping?u-station.t.SWEEP_WIND:0;
+    m.eyeMat.color.setHex(sweeping&&sw<station.t.SWEEP_HIT?0xff4a3a:hits>=2&&!dead&&Math.sin(t*30)>.6?0xff8a6a:0xfff0a8);
+    if(m.gate)m.gate.rotation.x=.3-1.87*(1-smooth(clamp(bo.gate)));
+    // Fallback claw follows the same sweep beats (the GLB rig is posed in poseCarrier).
+    if(sweeping){const W=station.t.SWEEP_WIND,k=sw<0?smooth(clamp(u/W)):sw<station.t.SWEEP_HIT?1-2.4*smooth(clamp(sw/station.t.SWEEP_HIT)):-1.4*(1-smooth(clamp((sw-station.t.SWEEP_HIT)/station.t.SWEEP_SETTLE)));
+      m.claw.rotation.y=.75*k;m.claw.rotation.z=sw<0?.5*k:0}else m.claw.rotation.y=0;
+    sweepG.visible=sweeping&&sw<station.t.SWEEP_HIT+.08;
+    if(sweepG.visible){
+      sweepG.position.set(bo.x,(station.site?station.site.bed(bo.x,bo.z):pad.h)+.05,bo.z);sweepG.rotation.y=bo.heading;
+      const k=clamp(u/station.t.SWEEP_WIND);
+      sweepMat.opacity=sw<0?.12+.3*k+.12*Math.max(0,Math.sin(t*(10+18*k))):.75*(1-clamp(sw/(station.t.SWEEP_HIT+.08)));
+      sweepEdge.opacity=sw<0?.5+.45*Math.abs(Math.sin(t*(8+16*k))):.9;
+      sector.scale.setScalar(sw<0?.985+.015*k:1);
+    }
     for(const e of m.eyes)e.scale.set(.12,.2*eyeK,.05);
-    m.poseCarrier?.(st,u,hits,deadK,tilt,eyeK,t,station.t,bo.stage);
+    m.poseCarrier?.(st,u,hits,deadK,tilt,eyeK,t,station.t,bo.stage,bo.gate);
     // Damage stages: 1 cracks + loose plate + steam; 2 more cracks, missing plate, sparks and smoke; defeat sinks and smokes.
     m.cracks1.visible=hits>=1;m.cracks2.visible=hits>=2;m.hanging.visible=hits>=1;m.hole.visible=hits>=2;
     m.hanging.rotation.z=hits>=1?-.42:0;m.hanging.position.set(-2.55-(hits>=1?.28:0),1.7-(hits>=1?.3:0),.7);
@@ -195,7 +217,9 @@ export function bossEffects(scene,station){
       p.g.position.set(0,0,0);
       p.b.visible=!boom&&!burst;
       const hop=ground?Math.max(0,.35*Math.sin(clamp(b.hop/.35)*Math.PI)):0;
-      p.b.position.set(b.x,b.y+hop,b.z);p.b.rotation.set(b.spin*.5,b.spin,0);
+      // Use the carrier's cartoon pod once its art has loaded (the star ball is the fallback).
+      if(m.pod&&!p.pod){p.pod=m.pod.clone();p.pod.position.y=-.05;p.b.children.forEach(c=>{if(c!==p.fuse)c.visible=false});p.b.add(p.pod);p.fuse.position.y=.73}
+      p.b.position.set(b.x,b.y+hop,b.z);p.b.rotation.set(ground&&p.pod?0:b.spin*.5,b.spin,0);
       p.b.scale.setScalar(ground?1+.06*Math.sin(t*(8+14*b.fuse/F)):1);
       const k=ground?b.fuse/F:0;
       p.hot.visible=ground;p.hot.position.set(b.x,b.y+.1,b.z);p.hot.material.opacity=ground?.25+.6*(.5+.5*Math.sin(t*(7+20*k)))*(.4+.6*k):0;p.hot.scale.setScalar(1.6+1.2*k);

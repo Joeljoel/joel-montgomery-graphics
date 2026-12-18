@@ -1,6 +1,7 @@
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {animateRobot} from './animation.js?v=0.322.0-dev';
+import {animateRobot} from './animation.js?v=0.324.0-dev';
 import {finish} from './lighting.js';
+import {glbFace,proceduralVisor} from './enemy-face.js?v=0.323.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
@@ -366,14 +367,17 @@ function patrolChassis(kind){
     block(body,gold,0,eye,0,.77,.087,.706,.04);
   }
   // Compress the visor in depth after rounding so its ends stay pill-shaped.
-  const lens=(c,x,z,w,h,d)=>{
-    const m=part(body,new RoundedBoxGeometry(w,h,h,2,Math.min(w,h)*.49),c,x,eye,z);
+  const lens=(c,x,z,w,h,d,g=body)=>{
+    const m=part(g,new RoundedBoxGeometry(w,h,h,2,Math.min(w,h)*.49),c,x,eye,z);
     m.scale.z=d/h;
+    return m;
   };
   lens(teal,0,.36,.573,.255,.142);
-  lens(ink,0,.408,.515,.2,.097);
+  // The ink lens stays out of the bake: it carries the shared fixed-pixel eyes.
+  const visor=lens(ink,0,.408,.515,.2,.097,new T.Group());
+  visor.updateMatrix();
+  const face=visor.geometry.clone().applyMatrix4(visor.matrix);
   for(const side of [-1,1]){
-    lens(0xffedbb,side*.103,.456,.069,.14,.04);
     if(flyer){
       rod(body,gold,side*.385,.5,0,.088,.055).rotation.z=Math.PI/2;
       continue;
@@ -409,6 +413,7 @@ function patrolChassis(kind){
     }
   }
   const kit=[bake(body)];
+  kit.face={geometry:face,y:eye};
   if(guard){
     const boot=new T.Group(),leaf=new T.Group();
     block(body,lid,0,.236,0,.658,.108,.549,.042);
@@ -610,6 +615,8 @@ function patrolShell(source){
       m.material=materials.get(original);
       m.castShadow=true;
     });
+    // Shared fixed-pixel eyes on the glTF visor; no-op for parts without one.
+    try{glbFace(part,'patrol')}catch(error){console.warn('Keeping glTF eyes',error)}
     return part;
   });
 }
@@ -619,8 +626,12 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
   const torso=group(root);
   const guard=kind==='armour'||kind==='bulwark',flyer=kind==='flyer';
   const feet=[],plates=[];
-  const [body,joint,leaf]=patrolChassis(kind||'basic');
+  const chassis=patrolChassis(kind||'basic'),[body,joint,leaf]=chassis;
   torso.add(body.clone());
+  // Procedural fallback face: the same shared fixed-pixel visor. It leaves when
+  // the authored hull (with its own visor) takes over.
+  const fallbackFace=proceduralVisor(chassis.face.geometry,'patrol',{y:chassis.face.y,eyeX:.103,color:0xffedbb});
+  torso.add(fallbackFace);
   if(costume==='canyon'&&(!kind||kind==='basic'))torso.add(canyonPatrolCostume());
   if(costume==='splash'){
     if(!kind||kind==='basic')torso.add(splashPatrolCostume());
@@ -649,7 +660,7 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
     patrolTemplate('Flyer').then(source=>{
       if(!source)return;
       const [hull,blade]=patrolShell([source.Hull,source.Rotor]);
-      torso.remove(shell,rotor);
+      torso.remove(shell,rotor,fallbackFace);
       torso.add(hull,blade);
       rotor=blade;
       rotor.position.y=.872;
@@ -669,6 +680,7 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
       if(spike&&!guard)parts.push(source.Crown,source.Plough);
       patrolShell(parts).forEach((part,i)=>{
         if(fallback[i])pivots[i].remove(fallback[i]);
+        if(i===0)torso.remove(fallbackFace);
         (pivots[i]??torso).add(part);
       });
     });

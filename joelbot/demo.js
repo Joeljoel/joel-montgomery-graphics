@@ -1,4 +1,4 @@
-import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.322.0-dev';
+import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.325.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
 
@@ -137,7 +137,7 @@ export function flume(root,d,waterKey,jets,phase=0){
   if(!d.land&&!d.short)box(frame,blue,d.lift.x,25,-53,4.56,.65,.44,.18);
   bake(frame);
   const foam=Array.from({length:map?0:d.track.length<200?6:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
-  const spray=Array.from({length:d.track.length<200?8:24},()=>ball(wet,0xbfffff,0,0,0,.065));
+  const spray=Array.from({length:jets?0:d.track.length<200?8:24},()=>ball(wet,0xbfffff,0,0,0,.065));
   // Optional presentation-only drain. A four-point water profile has
   // three quads per track interval. Leave the shell and ride path intact.
   return (t,showWater=d.ready(),dryUntil=0)=>{
@@ -148,7 +148,8 @@ export function flume(root,d,waterKey,jets,phase=0){
     if(jets)d.wakeFilm=showWater?film:null;
     wet.visible=showWater;
     if(!wet.visible)return;
-    if(map)map.offset.y=-t*.65%1;
+    if(map?.userData.flowTime)map.userData.flowTime.value=t;
+    else if(map)map.offset.y=-t*.65%1;
     foam.forEach((m,i)=>{
       const u=(i*.127+t*.66)%1,p=d.path(u);
       m.visible=u>=dryUntil&&(d.short||u<d.gapStart||u>d.gapEnd);

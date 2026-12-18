@@ -4,6 +4,7 @@ import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ball,ring} from './models.js?v=0.213.0-dev';
 
 import {parkAsset} from './park-assets.js?v=0.261.0-dev';
+import {glbFace,pixelVisor} from './enemy-face.js?v=0.323.0-dev';
 
 // Local +Z faces the target. The authored bind rotations lower the scoop to idle.
 // At release the three pivots put its socket at station.scoop() in the .78 root.
@@ -20,6 +21,8 @@ function rigThrower(model,root,body,ticks){
   const shoulder=joint('Throw shoulder'),elbow=joint('Throw elbow'),cup=joint('Scoop pitch'),
     star=joint('Star ball release'),head=joint('Head yaw'),lean=joint('Suspension'),
     utility=joint('Utility shoulder'),left=joint('Track.L'),right=joint('Track.R');
+  // Same shared fixed-pixel visor as the other regular enemies.
+  glbFace(head,'thrower');
   root.add(model);body.visible=false;
   cup.add(ticks);ticks.position.copy(star.position);ticks.scale.setScalar(1.12);
   let previous=null;
@@ -89,9 +92,10 @@ export function throwerPatrol(scene){
   rod(lean,purple,0,.84,0,.2,.14);rod(lean,yellow,0,.77,0,.24,.05);     // neck pivot and collar
   const head=group(lean,0,.8,.02);
   ball(head,cream,0,.26,0,.37,.29,.31);
-  box(head,dark,0,.28,.3,.54,.28,.2,.08);
-  const eyeMat=new T.MeshBasicMaterial({color:0xfff2b0});
-  const eyes=[-1,1].map(s=>{const m=ball(head,eyeMat,s*.13,.29,.41,.05,.07,.03);m.material=eyeMat;return m});
+  // Procedural fallback: the same pixel visor, squinting (whole rows) when sleepy.
+  const visorBox=box(head,dark,0,.28,.3,.54,.28,.2,.08);
+  visorBox.material=new T.MeshStandardMaterial();
+  const eyes=pixelVisor(visorBox.material,{family:'thrower',x:0,y:0,eyeX:.13,eyeY:.01,color:0xfff2b0});
   rod(head,purple,0,.55,0,.04,.14);ball(head,yellow,0,.64,0,.05);
   // Idle arm stub on the left.
   const lArm=group(lean,-.5,.7,0);
@@ -160,7 +164,7 @@ export function throwerPatrol(scene){
     animateModel?.(e,t,flat,ballShown,glow);
     zz.visible=sleepy>0;zz.position.y=2.45+.15*Math.sin(t*2);zz.children.forEach((m,i)=>{m.material.opacity=sleepy*(.6+.4*Math.sin(t*3+i))});
     const eyeOn=sleepy>.5?.25:1;
-    for(const m of eyes)m.scale.y=.14*eyeOn;
+    eyes.faceOpen.value=eyeOn;
   };
 }
 

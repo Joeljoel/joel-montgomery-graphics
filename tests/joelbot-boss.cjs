@@ -10,7 +10,7 @@ const files=withBoss=>['progress','slide-park','arrival','lands','greybox','thro
 const common=`
 function ticks(n){while(n-->0)step(1/120)}
 function tap(k){press(k);release(k)}
-const rec=()=>JSON.stringify({p:[player.x,player.y,player.z].map(v=>+v.toFixed(4)),h:health,e:enemies.filter(e=>e.kind!=='thrower'&&!greybox.canopy.guards?.includes(e)&&!greybox.canopy.outlets?.some(o=>o.station.unit===e)).map(e=>[+(e.x||0).toFixed(4),+(e.z||0).toFixed(4),!!e.dead,e.kind||''])});
+const rec=()=>JSON.stringify({p:[player.x,player.y,player.z].map(v=>+v.toFixed(4)),h:health,e:enemies.filter(e=>e.kind!=='thrower'&&!greybox.canopy.guards?.includes(e)&&!greybox.canopy.outlets?.some(o=>o.station.units.includes(e))&&!(typeof bossStation!=='undefined'&&bossStation?.units.includes(e))).map(e=>[+(e.x||0).toFixed(4),+(e.z||0).toFixed(4),!!e.dead,e.kind||''])});
 `;
 function run(withBoss,script){
   const sb=Object.assign({},sandbox,{saves:new Map()});
