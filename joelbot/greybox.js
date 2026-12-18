@@ -400,7 +400,7 @@ function createGreybox(){
       return v?{x:o.waveDir[0]*v,z:o.waveDir[1]*v}:null};
     wave.drift=(X,Z,t)=>{const x=X-origin;if(!W.on()||!poolContains(o,x,Z))return null;const u=o.along(x,Z),v=Math.min(W.cap,.35+.9*W.influence(u,t)*(.4+.6*W.amp(u)));return {x:o.waveDir[0]*v,z:o.waveDir[1]*v}};
     // Inflatable rings: anchors inside the basin; each surges a little with the passing wave and
-    // wanders slowly, and its whole ring (radius .62) always stays inside the pool.
+    // wanders slowly. Keep the original .62 navigation probe independent of shell width.
     W.rings=[[34,-4,0xff7aa8],[37,8,0xffd84a],[35,-13,0x2fd49c],[45,-3,0xf16d45],[53,-8,0x3fa9f5],[60,-5,0xffd84a]].map(([x,z,c],i)=>({x,z,color:c,seed:i*1.7}));
     W.ringR=.62;
     W.ringAt=(i,t)=>{const r=W.rings[i],sway=Math.sin(t*.37+r.seed),ru=o.along(r.x,r.z),surge=W.influence(ru,t)*(.4+.6*W.amp(ru));
@@ -517,6 +517,9 @@ function createGreybox(){
   };
   // A ride owns one hull. Dropped hulls belong to the local scene, not
   // saved progression. Keep them across the entire pool and both aprons.
+  // Visual tube radii relative to the original 1.976-wide dispatch shell.
+  // The route and boarding envelopes are independent of these dimensions.
+  palm.ringScale=kid=>kid?.70:.83;
   palm.raft=null;
   palm.waveHull=(p,t)=>wave.contains(p.x,p.z)?pools.wave.waves.hullY(p.x-origin,p.z,t):null;
   palm.leaveRaft=(p,wet)=>{
@@ -1096,7 +1099,7 @@ function createGreybox(){
   }
   // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask}})}
+  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,intros:canopy.intros||undefined}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -1192,7 +1195,7 @@ function createGreybox(){
           // plaza test valve, or the real one) has Canopy done: sluice open, basin full.
           if(stop==='canopy'&&!works.online)stop='hub';
           const saved=s.canopy?.mask;
-          restoreOutlets(d.pumps>=2||s.canopy?.open===true?7:Number.isInteger(saved)&&saved>=0&&saved<=7?saved:0);
+          restoreOutlets(d.pumps>=2||s.canopy?.open===true?7:Number.isInteger(saved)&&saved>=0&&saved<=7?saved:0,s.canopy?.intros);
         }
       }
       settle(d.target());canopySettle();
@@ -2150,7 +2153,7 @@ function createGreybox(){
   // north arch meet at the north junction before the shared culvert approach; C is the long east return past the
   // optional lagoon (9) and its plaza (10). Filter Works and its reserve moved south (site.dz) to make room.
   const FALL=pools.wave.waterfall;
-  const LV=canopy.levels={lip:FALL.top,ground:21.4,bed:18.9,water:20.7,sheen:18.98,apron:19.9,deck:21.5,lagoonBed:19.7,shelf:5.5};
+  const LV=canopy.levels={lip:FALL.top,ground:21.4,bed:18.9,water:20.7,sheen:18.98,apron:19.9,deck:21.5,lagoonBed:18.9,shelf:5.5};
   const smoothT=t=>t*t*(3-2*t);
   // v0.93 shortcut landing (approved 15:25 north-landing image). Stairs: six arc-shaped treads about catwalk width
   // (x 39..44.8) rising 1.5 from the catwalk end (z -25). Each riser is the same quarter-ellipse, swept north
@@ -2268,8 +2271,13 @@ function createGreybox(){
     const dist=Math.min(6,shoreDistance(c).d);
     return inPoly(LAG.shore,x,z)?-dist:dist;
   }
-  // Lagoon: calm and shallow (about 1 deep at the middle), shelving gently all round so anyone can walk out.
-  const lagProf=q=>q<.45?LV.lagoonBed:q<1?LV.lagoonBed+(LV.ground-LV.lagoonBed)*smoothT((q-.45)/.55):LV.ground;
+  // Keep the original 19.7 shelf and full-water contour, including the
+  // gridded bank samples. Ease down to river depth only inside that shelf.
+  function lagProf(inset){
+    const shelf=19.7;
+    return LV.ground+(shelf-LV.ground)*smoothT(clamp(inset/3.3))
+      +(LV.lagoonBed-shelf)*smoothT(clamp((inset-2.8)/3.2));
+  }
   // South-west entry zone: the terrace flat (20) rises east to the entry deck (21.6), blended into the bank.
   const entryH=x=>20+(LV.deck-20)*smoothT(clamp((x-44)/7));
   function terrainExact(x,z,c){
@@ -2278,7 +2286,7 @@ function createGreybox(){
     const e=Math.min(eL,eS,eI,eQ,eG);
     let h,chan=0,flow=L;
     if(e<0){
-      h=Math.min(prof(L.d,L.f),prof(S.d,S.f),prof(I.d,I.f),prof(Q.d,Q.f),lagProf(1+eG/6));
+      h=Math.min(prof(L.d,L.f),prof(S.d,S.f),prof(I.d,I.f),prof(Q.d,Q.f),lagProf(-eG));
       if(e===eL)chan=1;else if(e===eS){chan=2;flow=S}else if(e===eG)chan=5;else if(e===eI){chan=6;flow=I}else{chan=7;flow=Q}
     }else{const island=inPoly(LOOP,x,z);h=LV.ground+(island?2.6*smoothT(clamp((e-1)/10)):1.1*smoothT(clamp((e-1)/9)))}
     if(e>=0&&x<58&&z>-58){const w=clamp((z+58)/8)*clamp((58-x)/6);if(w>0)h+=(entryH(x)-h)*w}
@@ -2517,10 +2525,14 @@ function createGreybox(){
     {x:origin+canopy.culvertApproach[0],z:canopy.culvertApproach[1],name:'culvert approach'},{x:origin+118,z:-119,name:'culvert'}];
   // World positions at the three bank faces. Forward points into the open river.
   if(globalThis.createBoss){
+    // Extend from the mouth back into the solid rim. Keep the attacks,
+    // clearance checks, colliders and the built shell in one local frame.
+    const tidalYaw=-.96;
     canopy.outlets=[
       Object.assign(canopy.culvert,{name:'Timber',yaw:0,setback:5.6,reach:8.6}),
-      {name:'Tidal',x:origin+219,z:-80,y:LV.lagoonBed,yaw:-.96,setback:4.8,reach:11},
-      {name:'Stone',x:origin+164,z:-19,y:LV.bed,yaw:2.45,setback:8.3,reach:7.5}
+      {name:'Tidal',x:origin+219+2.4*Math.sin(tidalYaw),z:-80+2.4*Math.cos(tidalYaw),y:LV.lagoonBed,
+        yaw:tidalYaw,setback:4.8,reach:11,depth:10,half:4.32},
+      {name:'Stone',x:origin+161.75,z:-19.1,y:LV.bed,yaw:Math.PI-.16,setback:7.5,reach:7.5,depth:11,half:3.94}
     ];
     for(const [i,o] of canopy.outlets.entries()){
       o.bit=1<<i;o.jam=0;
@@ -2529,11 +2541,14 @@ function createGreybox(){
       const side=p=>(p.x-x)*cs-(p.z-z)*sn,forward=p=>(p.x-x)*sn+(p.z-z)*cs;
       const bed=(a,b)=>groundAt(a-origin,b);
       if(i){
-        // Match only the headwall behind the mouth. Leave both playable banks intact.
-        shaped(o.x-origin,o.z,10,10,28,'culvertHeadwall',(a,b)=>{
+        const {depth,half}=o,mid=(.65-depth)/2,len=depth+.65,w=2*half;
+        const contains=(a,b)=>{
           const u=a+origin-o.x,v=b-o.z,f=u*sn+v*cs;
-          return Math.abs(u*cs-v*sn)<4.35&&f> -2.65&&f<.65;
-        },9);
+          return Math.abs(u*cs-v*sn)<half&&f> -depth&&f<.65;
+        };
+        o.headwall=shaped(o.x-origin+sn*mid,o.z+cs*mid,
+          w*Math.abs(cs)+len*Math.abs(sn),w*Math.abs(sn)+len*Math.abs(cs),
+          28.205,'culvertHeadwall',contains,10);
       }
       const site={point,yaw:o.yaw,bed,floor:(a,b)=>canopy.fill?Math.max(bed(a,b),canopy.river.surface):bed(a,b),
         // Surviving bay bots wade once the river refills (boss.js keeps them above it).
@@ -2543,6 +2558,39 @@ function createGreybox(){
       o.station=createBoss({x,z,h:bed(x,z),d:9.2,w:12},[],site);
       d.sentries.push(...o.station.units);  // three persistent bay slots per outlet, registered once
     }
+    // A seen bit belongs to the strike, not to a clear. Legacy cleared
+    // saves keep their intact crossing. Neither clip is a combat state.
+    canopy.entrance=(p,dt,moving)=>{
+      if(!canopy.intro){
+        if(!moving||!works.online||p.y>LV.deck+2.2||((canopy.mask|canopy.intros)&3)===3)return false;
+        for(let i=0;i<2;i++){
+          const o=canopy.outlets[i],st=o.station,b=st.boss;
+          if((canopy.intros|canopy.mask)&o.bit||!st.active||b.hits||b.released||b.sweepCool>0||b.state!=='idle'||st.wave.on||st.bombs.length)continue;
+          const dx=p.x-b.x,dz=p.z-b.z,bridge=i===0;
+          const ahead=dx*Math.sin(o.yaw)+dz*Math.cos(o.yaw);
+          if(ahead<0||Math.hypot(dx,dz)>(bridge?16.3:17))continue;
+          // A jumping arrival can already be standing on the bridge.
+          // Never take a supporting deck away during a camera lock.
+          if(bridge&&canopy.spans.source.pieces.some(q=>q.contains(p.x,p.z)))continue;
+          canopy.intro={o,bridge,t:0,hit:bridge?1.48:1.6,end:bridge?3.18:3.78};
+          break;
+        }
+        if(!canopy.intro)return false;
+      }
+      const cut=canopy.intro,{o,hit,bridge}=cut;
+      cut.t+=dt;
+      if(cut.t>=hit&&cut.t-dt<hit){
+        markEntrances(canopy.intros|o.bit);
+        parkSave.save();
+        globalThis.sound?.('slam');
+      }
+      if(!bridge&&cut.t>=2.32&&cut.t-dt<2.32)globalThis.sound?.('spin');
+      if(cut.t>=cut.end){
+        o.station.boss.stateT=0;
+        canopy.intro=null;
+      }
+      return true;
+    };
     canopy.fight=(dt,env)=>{
       if(!works.online||!dt)return;
       for(const o of canopy.outlets){
@@ -2655,12 +2703,18 @@ function createGreybox(){
   const stages=[0,.10,.27,1]; // first two below swim depth even on the lowest bed
   function clears(){return (canopy.mask&1)+((canopy.mask>>1)&1)+((canopy.mask>>2)&1)}
   function resetFights(active){
+    canopy.intro=null;
     for(const o of canopy.outlets||[]){
       if(active&&!(canopy.mask&o.bit))o.station.start(o.name.toLowerCase());
       else o.station.stop();
     }
   }
-  function restoreOutlets(mask){
+  function markEntrances(bits){
+    canopy.intros=Number.isInteger(bits)&&bits>=0&&bits<=3?bits:0;
+    for(const b of canopy.spans.source.pieces)b.broken=!!(canopy.intros&1);
+  }
+  function restoreOutlets(mask,bits){
+    markEntrances(bits);
     canopy.mask=mask;canopy.open=mask===7;canopy.fill=stages[clears()];
     if(canopy.outlets){
       for(const o of canopy.outlets)o.jam=mask&o.bit?1:0;
@@ -2838,7 +2892,7 @@ function createGreybox(){
         const x=L[i0][0]+(L[i1][0]-L[i0][0])*f+Math.sin(t*.4+i)*.8,z=L[i0][1]+(L[i1][1]-L[i0][1])*f+Math.cos(t*.3+i)*.8;
         return {x,z,y:canopy.river.surface,h:Math.atan2(L[i1][0]-L[i0][0],L[i1][1]-L[i0][1])}};
       canopy.ringCount=N;const full=()=>canopy.fill>=1;
-      for(let i=0;i<N;i++)agents.push(Object.assign(agent({at:[0,0],accent:pick(agents.length+3)}),{zone:'canopy',seated:true,shown:full,period:Ln/.6,
+      for(let i=0;i<N;i++)agents.push(Object.assign(agent({at:[0,0],accent:pick(agents.length+3)}),{zone:'canopy',ringIndex:i,seated:true,shown:full,period:Ln/.6,
         pose(t){const r=canopy.ringAt(i,t);return {x:r.x,y:r.y-.06,z:r.z,h:r.h,v:0,s:0,seated:true}}}));
       // Lagoon plaza loungers (existing boardwalk spots), seated facing the lagoon.
       const P=PADS.find(p=>p.id==='plaza');
@@ -2930,7 +2984,8 @@ function createGreybox(){
           const u=clamp((t-dropAt)/(rollAt-dropAt)),send=ease(u);
           const sweep=drag?ease((t-dropAt+2.4)/1.42):1;
           const angle=-1.94*(1-sweep)*out;
-          const radius=hat?0:(1.17+.06*size)*out;
+          // Keep the handle at the hand as the outer diameter changes.
+          const radius=hat?0:(.25*size+.98*palm.ringScale(a.kid))*out;
           const h=q.h+angle,dx=Math.sin(h),dz=Math.cos(h);
           const lift=1.32*size+.26;
           const rest=hat?1.34*size:drag?.36+(.55*size-.36)*sweep:.55*size;
@@ -3159,7 +3214,7 @@ function createGreybox(){
           (([cx,cz,rr,w])=>{const a=w*t+gi,x=cx+rr*Math.cos(a),z=cz+rr*Math.sin(a);return {x,y:swimY(x,z,t),z,h:Math.atan2(-Math.sin(a)*w,Math.cos(a)*w)}})(fate.loop);
         const circuit=fate?.loop&&shoreCircuit(group[gi],target);
         const atSpot={x:spot[0],y:PLAZA,z:spot[1],h:face,v:0,s:0,seated};
-        agents.push(Object.assign(agent({at:spot,face,accent:pick(agents.length+9-(palm.queue.guests.length-12))}),{zone:'hub',wavePool:true,fate:fate?(fate.ring!==undefined?'ring':'swim'):'deck',seatedAtStart:seated,
+        agents.push(Object.assign(agent({at:spot,face,accent:pick(agents.length+9-(palm.queue.guests.length-12))}),{zone:'hub',wavePool:true,ringIndex:fate?.ring,fate:fate?(fate.ring!==undefined?'ring':'swim'):'deck',seatedAtStart:seated,
           pose(t){
             const e=fate?wave(t):null;if(e===null||!fate)return atSpot;
             if(e<delay)return atSpot;                                    // notices the waves

@@ -2,7 +2,7 @@ import {guestLighting} from './guest-art.js?v=0.350.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.378.0-dev';
 import {moveTrails} from './motion.js?v=0.316.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.356.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.380.0-dev';
 import {propulsion} from './thrust.js?v=0.302.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.364.0-dev';
@@ -10,9 +10,9 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.323.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.368.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.374.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.380.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.323.0-dev';
-import {bossEffects} from './boss-view.js?v=0.343.0-dev';
+import {bossEffects} from './boss-view.js?v=0.384.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.337.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -244,7 +244,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.379.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.384.0-dev';
 import {landView} from './world.js?v=0.378.0-dev';
 import {slideParkView} from './demo.js?v=0.378.0-dev';
 export function createView(game){
@@ -334,7 +334,8 @@ export function createView(game){
       const st=c.o.station;
       if(!c.fx&&st.active&&Math.hypot(camera.position.x-st.boss.x,camera.position.z-st.boss.z)<95)
         c.fx=bossEffects(court.group,st);
-      c.fx?.(t);
+      const cut=court.map.canopy.intro;
+      c.fx?.(t,cut?.o===c.o?cut:null);
     }
   }
   const chaseFx=chaseEffects(scene,game.chaseStation);
@@ -700,6 +701,22 @@ export function createView(game){
           intro.lastLens=lens;
         }else lens+=((intro.lastLens??normalFov)-normalFov)*w;
       }
+    }
+    const entrance=game.demo?.canopy?.intro;
+    if(entrance&&!s.free){
+      const {o,t,hit,end,bridge}=entrance;
+      const travel=smooth(t/end),after=t-hit;
+      const blend=smooth((end-t)/.44);
+      const shock=after<0?0:.16*Math.exp(-after*10)*Math.sin(45*after);
+      const eye=o.station.site.point(bridge?10-3*travel:2.4-3.3*travel,bridge?16.9-travel:14.1-1.5*travel);
+      const aim=o.station.site.point(bridge?1:1.65+1.26*smooth((t-2.05)/.68),bridge?5:1.75);
+      const from=camera.quaternion.clone(),home=camera.position.clone(),y=o.station.boss.y;
+      camera.position.set(eye.x,y+(bridge?8.8-1.3*travel:3.4+1.58*travel)+shock,eye.z);
+      camera.lookAt(aim.x,y+(bridge?3.3:2.31)+shock*.35,aim.z);
+      camera.position.lerp(home,1-blend);
+      camera.position.y+=5*blend*(1-blend);
+      camera.quaternion.slerp(from,1-blend);
+      lens+=(Math.min(88,(bridge?44:39)/Math.min(1,camera.aspect))-normalFov)*blend;
     }
     if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix()}
     // Photo flight (local dev): the free camera replaces the follow camera for this frame.

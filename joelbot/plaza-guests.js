@@ -3,7 +3,7 @@ import {visitorArt} from './guest-art.js?v=0.350.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part,bake} from './models.js?v=0.10.0';
-import {detailed} from './crowd.js?v=0.356.0-dev';
+import {detailed} from './crowd.js?v=0.380.0-dev';
 
 // Simplified Joelbot proportions. Bake by joint rather than animating a
 // second player rig. Nothing here registers as a platform, actor or pickup.

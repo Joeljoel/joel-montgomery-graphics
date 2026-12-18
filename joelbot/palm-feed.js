@@ -6,16 +6,25 @@ const navy=0x183953, steel=0x93b5c5, amber=0xffb827, cream=0xffefc8;
 
 // Shorter than the flat crossing rafts to fit the swept trough. Pivot is
 // the course centreline, so held and riding copies share their handoff.
-let template,openRing;
-export function palmRaft(parent){
-  if(template){const m=template.clone();parent.add(m);return m}
+let template,openRing,guestGeometry,guestFinish;
+function width(mesh,s){
+  mesh.scale.set(s,1,s);
+}
+
+export function palmRaft(parent,scale=.83){
+  if(template){const m=template.clone();width(m,scale);parent.add(m);return m}
   const g=group(parent);
 
   for(const [y,c,r,t] of [[.29,navy,.73,.2],[.36,0xffc21a,.75,.23],[.31,cream,.97,.018]])
     part(g,new T.TorusGeometry(r,t,t<.03?4:8,24),c,0,y,0).rotation.x=Math.PI/2;
   for(const sign of [-1,1]){
-    box(g,navy,sign*.75,.66,0,.09,.085,.43);
-    for(const z of [-.17,.17])box(g,navy,sign*.75,.59,z,.09,.17,.085);
+    // Rear quarters leave both lateral arm rests clear during the stroke.
+    const a=sign*.64,c=Math.cos(a),s=Math.sin(a);
+    function grip(z,y,h,d){
+      box(g,navy,sign*.75*c+z*s,y,-sign*.75*s+z*c,.09,h,d).rotation.y=a;
+    }
+    grip(0,.66,.085,.43);
+    for(const z of [-.17,.17])grip(z,.59,.17,.085);
     box(g,cream,0,.58,sign*.75,.21,.045,.27);
   }
   // Keep an open centre for the guest swim and overhead lift. The
@@ -27,24 +36,46 @@ export function palmRaft(parent){
   const hollow=new T.Group();
   hollow.add(...ringParts);
   openRing=bake(hollow).geometry;
+  // Keep the .36 grip axis fixed, including on tilted drag poses. Preserve
+  // the tray seat and lower contact patch so rollers don't need new offsets.
   mesh.userData.raftHull=true;
+  width(mesh,scale);
   mesh.castShadow=false;
   parent.add(mesh);parent.remove(g);template=mesh.clone();
   return mesh;
 }
 
-// Resize the individual shell only. Keep the tube centre at the same
-// world-space draft and use the open underside for feet and shadows.
-export function fitSwimRing(mesh,r){
-  const fit=r.ringFit;
-  mesh.geometry=openRing;
-  mesh.scale.set(1-.34*fit,1-.22*fit,1-.34*fit);
-  const dry=r.mounted?1-r.seat:Number(!r.afloat&&(!r.zone||r.parked));
-  const dryOffset=r.mounted?-.24:-.09;
-  mesh.position.y+=.36*(1-mesh.scale.y)+fit*dry*dryOffset;
+// One instanced draw per basin. Use the actual open dispatch shell, centred
+// on its tube axis. Tint only the yellow vinyl, keeping grips and piping.
+export function guestRings(parent,palette){
+  if(!guestGeometry){
+    if(!openRing)palmRaft(new T.Group());
+    guestGeometry=openRing.clone().translate(0,-.36,0);
+    const colors=guestGeometry.getAttribute('color'),vinyl=new Float32Array(colors.count);
+    for(let i=0;i<colors.count;i++)vinyl[i]=Number(colors.getX(i)>.99&&colors.getZ(i)<.1);
+    guestGeometry.setAttribute('vinyl',new T.BufferAttribute(vinyl,1));
+    guestFinish=template.material.clone();
+    guestFinish.onBeforeCompile=shader=>{
+      shader.vertexShader='attribute float vinyl;\n'+shader.vertexShader.replace('#include <color_vertex>',
+        'vColor = mix(color, instanceColor, vinyl);');
+    };
+    guestFinish.customProgramCacheKey=()=>'guest-vinyl-1';
+  }
+  const mesh=new T.InstancedMesh(guestGeometry,guestFinish,palette.length);
+  palette.forEach((c,i)=>mesh.setColorAt(i,new T.Color(c)));
+  mesh.castShadow=mesh.receiveShadow=mesh.userData.dynamicRafts=true;
+  parent.add(mesh);
+  return mesh;
 }
 
-export function palmFeed(live,SF,O){
+// The lift animation changes posture and the seat, never the boat diameter.
+export function fitSwimRing(mesh,r){
+  mesh.geometry=openRing;
+  const dry=r.mounted?1-r.seat:Number(!r.afloat&&(!r.zone||r.parked));
+  mesh.position.y+=r.ringFit*dry*(r.mounted?-.24:-.03);
+}
+
+export function palmFeed(live,SF,O,adult=.83){
   const rack=group(live), trays=SF.trays;
   const X=trays.map(b=>b.x-O), left=X[0]-1.37,right=X[2]+1.37;
   // Extend the last tangent of the existing return to a cross-transfer
@@ -111,7 +142,7 @@ export function palmFeed(live,SF,O){
     box(rack,c,x,hold+.24,z+1.3,1.65,.18,.055);
     box(rack,navy,x,hold+.2,z-1.22,2.65,.26,.16);
     for(let k=-2;k<=2;k++)box(rack,amber,x+k*.38,hold+.2,z-1.32,.18,.21,.08).rotation.z=-.4;
-    const boat=palmRaft(live);
+    const boat=palmRaft(live,adult);
     boats.push(boat);
     boat.position.set(x,hold,z);
     return {x,z,target:tray.h+.12,open:-1};
@@ -311,15 +342,15 @@ function runoutReturn(parent,b){
 }
 
 export function palmStationView(live,d,player){
-  const {staff,palm,origin:O}=d,showFork=palmFeed(live,staff,O);
-  const flow=palmDispatch(),stock=staff.trays.map(()=>palmRaft(live));
+  const {staff,palm,origin:O}=d,adult=palm.ringScale(false),showFork=palmFeed(live,staff,O,adult);
+  const flow=palmDispatch(),stock=staff.trays.map(()=>palmRaft(live,adult));
   // Transient presentation state, never part of the saved pump flags.
   palm.dispatch=flow;
   const belt=returnBelt((d.hillside.chute.z0+d.hillside.chute.z1)/2);
-  const supply=staff.trays.map(()=>palmRaft(live)),poses=staff.trays.map(t=>returnPose(belt,t.x-O));
+  const supply=staff.trays.map(()=>palmRaft(live,adult)),poses=staff.trays.map(t=>returnPose(belt,t.x-O));
   for(let i=0;i<3;i++)supply[i].name='Palm return '+i;
-  let hero=palmRaft(live);
-  const guests=staff.trays.map(()=>palmRaft(live));
+  let hero=palmRaft(live,adult);
+  const guests=staff.trays.map(()=>palmRaft(live,adult));
   const occupied=[false,false,false],depart=[false,false,false];
   const queue=palm.queue,lastGuest=[null,null,null];
   const shutter=runoutReturn(live,queue.belt);
@@ -342,14 +373,14 @@ export function palmStationView(live,d,player){
     // The actor can become tray stock again, including after a map reset.
     if(!palm.raft?.ringFit&&hero.geometry===openRing){
       hero.geometry=template.geometry;
-      hero.scale.setScalar(1);
+      width(hero,adult);
     }
     let opening=0;
     for(const [a,m] of returning){
       const at=running&&(a.phase==='pool'||a.phase==='walk')&&queue.raftAt(a,a.pose());
       if(!at){
         m.visible=m.castShadow=false;m.geometry=template.geometry;
-        spares.push(m);returning.delete(a);continue;
+        width(m,adult);spares.push(m);returning.delete(a);continue;
       }
       if(a.phase==='pool'&&a.age>1.25)m.geometry=openRing;
       m.position.set(at[0],at[1],at[2]);m.rotation.set(at[4]||0,at[3],at[5]||0,'YXZ');
@@ -369,7 +400,7 @@ export function palmStationView(live,d,player){
         returning.set(rider,boat);
         boat.visible=boat.castShadow=true;
         boat.position.set(at[0],at[1],at[2]);boat.rotation.y=at[3];
-        guests[i]=spares.pop()||palmRaft(live);
+        guests[i]=spares.pop()||palmRaft(live,adult);
       }
       if(a&&a!==lastGuest[i]){
         depart[i]=true;
@@ -378,6 +409,7 @@ export function palmStationView(live,d,player){
       lastGuest[i]=a;
       guests[i].visible=!!a;
       if(a){
+        width(guests[i],palm.ringScale(a.kid));
         const pose=a.pose();
         if(pose.z<13.2&&pose.y>27)occupied[i]=true;
         follow(guests[i],pose.x,pose.y-.12,pose.z,pose.h);
@@ -390,7 +422,7 @@ export function palmStationView(live,d,player){
       depart[lane]=heroLoaded;
       if(heroLoaded){
         const spare=hero;hero=stock[lane];stock[lane]=spare;
-        hero.quaternion.identity();
+        width(hero,adult);hero.quaternion.identity();
       }
     }
     lastRide=ride;
@@ -432,6 +464,11 @@ export function palmStationView(live,d,player){
       if(l.landed){
         const old=stock[i];stock[i]=showFork.boats[i];showFork.boats[i]=old;
       }
+      // Fit a junior tray during the approach. Keep that hull through
+      // launch, pool, carrying and rollers, until hidden under the hood.
+      const boarder=queue.boarding;
+      const junior=boarder?.lane===i&&boarder.kid?Math.min(1,boarder.age*1.65):0;
+      width(stock[i],adult+(palm.ringScale(true)-adult)*junior);
       stock[i].castShadow=false;
       stock[i].visible=l.stock;
       stock[i].position.set(t.x-O,t.h+.12,t.z);

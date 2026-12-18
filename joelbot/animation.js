@@ -511,12 +511,14 @@ export function animateRobot(rig){
       arm.rotation.x+=side*.98*wind;
     }
     // Feet thread through the open tube. Lift before folding the knees,
-    // then settle back against the rear curve. Reverse on the first stroke.
+    // then sink the hips into the opening. Reverse on the first stroke.
     const tube=fit*waterSeat;
     if(fit>0&&!s.attack){
-      const carry=fit*(1-waterSeat);
+      // Blend from the rim carry into the stroke only once. Mixing both
+      // weights independently lets the walking arm swing through the tube.
+      const carry=fit;
       for(const {side,arm,elbow} of limbs){
-        arm.rotation.z=mix(arm.rotation.z,side*1.48,carry);
+        arm.rotation.z=mix(arm.rotation.z,side*(1.89+.27*Math.min(1,speed/2)),carry);
         arm.rotation.x=mix(arm.rotation.x,-.21,carry);
         elbow.rotation.x=mix(elbow.rotation.x,-.24,carry);
       }
@@ -527,19 +529,19 @@ export function animateRobot(rig){
       const sleep=smooth((u-.68)/.32);
       rig.lounge=s.raft.rest>2.25?sleep*tube:0;
       const kick=Math.sin(time*8.5)*effort*(1-rest);
-      root.position.y+=tube*(-.248+.15*rest+.35*hop);
-      root.translateZ(-.105*rest*tube);
+      root.position.y+=tube*(-.248-.032*rest+.43*hop);
+      root.translateZ(-.13*rest*tube);
       body.rotation.x=mix(body.rotation.x,.10*effort-.105*rest+.06*breath,tube);
       head.rotation.x=mix(head.rotation.x,.38*sleep+.035*breath,tube);
       head.rotation.z-=.13*tube*sleep;
       for(const eye of eyes)eye.scale.y=mix(eye.scale.y,.11,sleep*tube);
       for(const {side,leg,knee,ankle,arm,elbow} of limbs){
         const beat=side*kick;
-        leg.rotation.x=mix(leg.rotation.x,-.14+.5*beat-1.57*rest-.52*hop,tube);
-        knee.rotation.x=mix(knee.rotation.x,.31+.18*beat+.65*hop-.18*rest,tube);
-        ankle.rotation.x=mix(ankle.rotation.x,.13+.2*beat+.48*rest,tube);
+        leg.rotation.x=mix(leg.rotation.x,-.14+.5*beat-1.873*rest-.52*hop,tube);
+        knee.rotation.x=mix(knee.rotation.x,.31+.18*beat+.65*hop-.19*rest,tube);
+        ankle.rotation.x=mix(ankle.rotation.x,.13+.2*beat+.18*rest,tube);
         leg.rotation.z=mix(leg.rotation.z,side*(.015+.23*rest),tube);
-        arm.rotation.z=mix(arm.rotation.z,side*(1.36-(side>0?.27:.45)*rest+.45*hop+.07*beat),tube);
+        arm.rotation.z=mix(arm.rotation.z,side*(1.68-(side>0?.24:.114)*rest+.34*hop+.05*beat),tube);
         arm.rotation.x=mix(arm.rotation.x,-.28-.32*beat-(side>0?.22:.12)*rest,tube);
         elbow.rotation.x=mix(elbow.rotation.x,-.35+.17*beat-(side>0?.73:0)*rest,tube);
       }

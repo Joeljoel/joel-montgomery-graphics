@@ -1,5 +1,5 @@
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
-import {loadCarrier} from './canopy-boss-art.js?v=0.339.0-dev';
+import {loadCarrier} from './canopy-boss-art.js?v=0.384.0-dev';
 import {wreckFx} from './canopy-boss-wreck.js?v=0.338.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages, hit pips and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
@@ -159,7 +159,7 @@ export function bossEffects(scene,station){
   let seenGen=null,lastT=null,clean=true;
   function wreckOf(k){const v=VARIANTS[k];return wrecks[k]??=wreckFx(scene,groundAt,[v.shell,v.shell2,v.trim,yellow,v.accent,0x3a3440])}
   function clearWreck(){for(const k of Object.keys(wrecks))wrecks[k].clear();for(const k of Object.keys(models)){const mm=models[k];mm.seenHits=0;mm.burstDone=false;mm.restoreWreck?.();mm.body.visible=!mm.poseCarrier}clean=true}
-  return t=>{
+  return (t,cut)=>{
     const bo=station.boss,pad=station.pad,vkey=station.variant;
     const dt=lastT==null?0:clamp(t-lastT,0,.1);lastT=t;
     if(bo.generation!==seenGen||(!station.active&&!station.retired)){if(!clean||bo.generation!==seenGen)clearWreck();seenGen=bo.generation}
@@ -183,6 +183,7 @@ export function bossEffects(scene,station){
     m.body.rotation.x=tilt;m.body.scale.set(1+.05*deadK,1-.14*deadK,1+.05*deadK);
     m.shoulder.rotation.x=a1;m.shoulder.rotation.z=sz;m.elbow.rotation.x=a2;
     m.held.visible=showBall;m.held.rotation.y=t*3;m.held.scale.setScalar(1+.12*glow);m.glow.material.opacity=showBall?.25+.45*glow:0;
+    m.claw.position.set(2.5,2.5,.3);m.claw.rotation.z=0;
     m.claw.rotation.x=-.12*Math.sin(t*1.8)+(st==='hurt'?.5:0);m.hand.rotation.z=.15*Math.sin(t*2.2);
     m.head.rotation.z=hits>=2?.18:hits>=1?.07:0;m.head.rotation.x=dead?.35*deadK:0;
     const sweeping=st==='sweep',sw=sweeping?u-station.t.SWEEP_WIND:0;
@@ -201,6 +202,36 @@ export function bossEffects(scene,station){
     }
     m.display.faceOpen.value=dead?(bo.stage==='recoil'?.124:-1):eyeK;
     m.poseCarrier?.(st,u,hits,deadK,tilt,eyeK,t,station.t,bo.stage,bo.gate);
+    if(cut){
+      const {bridge,t:age,hit,end}=cut,a=age-hit;
+      const ease=(start,d)=>smooth(clamp((age-start)/d));
+      const ready=ease(.2,.9),drop=ease(hit-.245,.245),rest=1-ease(end-1.28,.86);
+      const wind=ready*(1-drop),press=drop*rest;
+      const sweep=bridge?0:ease(2.06,.43)*rest;
+      const lifted=bridge?ease(1.63,.44)*rest:0;
+      const hop=bridge?ease(.57,.79)-ease(1.84,.82):0;
+      m.root.rotation.y=cut.o.yaw;
+      if(bridge){
+        m.root.position.z+=3.77*hop;
+        m.root.position.y+=.83*Math.sin(Math.PI*hop);
+      }
+      const move={
+        x:.34*wind+.22*press+.82*sweep,
+        y:.5*wind+(bridge?1.47:.095)*press+.29*lifted,
+        z:(bridge?2.28:1.11)*press-.46*wind+.75*sweep,
+        yaw:.25*wind-(bridge?1.12:.83)*press+1.07*sweep,
+        roll:1.75*wind+(bridge?.69:-.032)*press+.21*lifted+.15*sweep,
+        spread:.49*wind-.15*press,
+        nod:-.11*wind+(a>0?.105*Math.sin(16*a)*Math.exp(-5*a):0)
+      };
+      if(m.introPose)m.introPose(move);
+      else{
+        // Procedural fallback uses a shorter, downward-facing arm.
+        m.claw.position.set(2.5+move.x,2.5+move.y+(bridge?1.55:.08)*press,.3+move.z+1.62*press);
+        m.claw.rotation.set(-.26*press,move.yaw,move.roll);
+        m.body.rotation.x=move.nod;
+      }
+    }
     // Hand damage to the wreck: the first two hits shed opposite panels, the third frees the vent, the
     // end of the powerless hold bursts and breaks the carrier up. Replays if the art loads late.
     {

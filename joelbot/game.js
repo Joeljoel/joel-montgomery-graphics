@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.379.0-dev';
+const buildVersion='0.384.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -440,7 +440,7 @@ function updateAttack(dt){
   }
 }
 function spinAttack(){
-  if(demo?.opening?.playing)return;
+  if(demo?.opening?.playing||demo?.canopy?.intro)return;
   if(demo?.wing?.ride||demo?.transfer||demo?.carrying||demo?.ascent||demo?.ride||demo?.launch)return;
   if(dazed||hero||flight==='dive')return;
   if(!health||attack>0||grip||vault||flight==='submerged')return;
@@ -854,6 +854,7 @@ function scoutStep(dt){
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
 function reset(area=false){
+  globalThis.joelAudio?.resetScore?.();
   clearSurf();
   greybox?.spares?.reset();
   if(demo?.greybox&&area!=="greybox")for(const o of demo.canopy.outlets||[])o.station.stop();
@@ -962,6 +963,7 @@ function openWardrobe(){
 function press(key){
   if(fitting)return;
   if(scout){if(key==='KeyH'&&!scoutKeys.has(key))document.body.classList.toggle('scout-clean');scoutKeys.add(key);return}
+  if(demo?.canopy?.intro&&key!=='KeyP'&&!['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key))return;
   if(bowlLab?.ride&&!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(key))return;
   if(demo?.sliding?.orange&&['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)){keys.add(key);return}
   if(demo?.transit?.finale||demo?.sliding||demo?.works?.pipe)return;
@@ -1645,6 +1647,16 @@ function walkIn(dt){
 }
 function step(dt){
   if(!health)return;
+  // Freeze the simulation (including bombs, timers and other enemies)
+  // while the entrance owns the camera. Only its own shot clock runs.
+  if(demo?.greybox&&demo.active&&demo.canopy.entrance?.(player,dt,
+      flight==='ordinary'&&!attack&&!dazed&&!slide&&!dashTime&&
+      !grip&&!vault&&!fitting&&!scout&&Math.hypot(player.vx,player.vz)>.1)){
+    // A normal running jump can cross the trigger. Resume its trajectory.
+    if(!airborne){player.vx=player.vz=0;running=false}
+    jumpBuffer=0;mouseSpin=false;
+    return;
+  }
   if(demo?.greybox&&demo.arrival>0)demo.arrival=Math.max(0,demo.arrival-dt);
   if(bowlLab?.active&&bowlLab.advance(player,dt,horizontal())){
     resetMoves();finishTwist();airborne=false;flight='ordinary';
@@ -1664,6 +1676,7 @@ function step(dt){
     resetMoves();finishTwist();airborne=false;flight='ordinary';
     p.vx=p.vy=p.vz=jumpBuffer=slide=skim=0;
     if(conduit==='orangeLaunch'){
+      globalThis.joelAudio?.launch?.();
       angle=targetAngle=p.face+Math.PI;pitch=targetPitch=.26;
       // v0.106: the lip's jets fire a fixed south-west arc onto the Canyon pad (solved in greybox.js).
       const L=demo.orange.launch;launch(L.vy,'jet');p.vx=L.vx;p.vz=L.vz;kickTime=L.t+.1;return;
@@ -1776,7 +1789,7 @@ function step(dt){
       updateSplashes(dt);
       return;
     }
-    if(mode==='launch'){angle=targetAngle=0;launch(19.5,'jet');kickTime=2.5}
+    if(mode==='launch'){if(demo.land)globalThis.joelAudio?.launch?.();angle=targetAngle=0;launch(19.5,'jet');kickTime=2.5}
   }
   landingAge+=dt;
   brakeTime=Math.max(0,brakeTime-dt);
@@ -2254,6 +2267,44 @@ function fpsTick(now){
     fpsFrames=fpsSpan=0;if(fpsEl)fpsEl.textContent=Math.round(fpsShown)+' fps';
   }
 }
+// Read the same encounter and ride state as the controller. No music
+// trigger volumes, saved flags or extra timers on the simulation clock.
+function updateScore(elapsed){
+  const audio=globalThis.joelAudio;
+  if(!audio?.score)return;
+  const west=demo?.greybox?demo.canyon.inside:!!(demo?.land&&player.z<demo.fence);
+  const play=health&&!demo?.opening?.playing&&!scout;
+  const riding=demo?.sliding||demo?.ride||demo?.wing?.ride||bowlLab?.ride;
+  let scene='park',phase=0;
+  if(!play)scene='quiet';
+  else if(!west){
+    if(chaseStation?.active&&(chaseStation.state==='countdown'||chaseStation.state==='chasing')){
+      scene='chase';
+      phase=chaseStation.state==='countdown'?0:chaseStation.gap(player)<10?2:1;
+    }else if(riding)scene='ride';
+    else if(flight==='skim')scene='splash';
+    else{
+      let st=bossStation?.active?bossStation:null;
+      if(demo?.greybox){
+        if(demo.works.online)for(const o of demo.canopy.outlets||[]){
+          const b=o.station;
+          if(!b.active||b.boss.state==='dead')continue;
+          // Keep a committed throw audible through a dodge above the bank.
+          if(b.onPad(player)||(b.boss.state!=='idle'&&
+              Math.hypot(player.x-b.boss.x,player.z-b.boss.z)<14)){st=b;break}
+        }
+        const x=player.x-demo.origin,{dx,dz}=demo.works.site;
+        if(x>=dx+51&&x<=dx+145&&player.z>=dz-22&&player.z<=dz+30&&player.y<31)scene='works';
+        else if(x< -50||demo.runout.contains(player.x,player.z))scene='palm';
+      }
+      if(st&&st.boss.state!=='dead'){scene='canopy';phase=st.boss.hits}
+    }
+  }
+  const danger=play&&enemies.some(e=>!e.dead&&!e.cleared&&!e.entering&&
+    (!e.starter||waterClock>=e.wakeAt)&&(e.hunting||Math.hypot(e.x-player.x,e.y-player.y,e.z-player.z)<5.2));
+  const pace=riding?14:Math.hypot(player.vx,player.vz,player.vy*.46)+(waterBurst||plunge?.burst?7:0);
+  audio.score(pace,danger,elapsed,west,scene,phase);
+}
 function frame(now){
   pollGamepads(Math.min(.05,Math.max(0,(now-(gamepad.last||now))/1000)));gamepad.last=now;
   if(paused){fpsReset();requestAnimationFrame(frame);return}
@@ -2265,9 +2316,7 @@ function frame(now){
   else if(scout){scoutStep(Math.min(elapsed,.05));accumulator=0}
   else while(accumulator>=1/120){step(1/120);accumulator-=1/120}
   globalThis.joelAudio?.grind(!document.hidden&&demo?.onRail?14:health&&grinding&&!document.hidden?Math.abs(player.vz):0);
-  const danger=enemies.some(e=>!e.dead&&(e.hunting||Math.hypot(e.x-player.x,e.y-player.y,e.z-player.z)<5.2));
-  const pace=demo?.ride||demo?.wing?.ride?14:Math.hypot(player.vx,player.vz,player.vy*.46)+(waterBurst||plunge?.burst?7:0);
-  globalThis.joelAudio?.score?.(pace,danger,elapsed,demo?.greybox?demo.canyon.inside:!!(demo?.land&&player.z<demo.fence));
+  updateScore(elapsed);
   render(elapsed);
   if(!meter.hidden&&elapsed){
     samples.push(elapsed*1000);if(samples.length>240)samples.shift();

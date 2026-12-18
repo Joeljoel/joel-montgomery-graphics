@@ -101,6 +101,19 @@ export function loadCarrier(m,name){
     // Telescoping shoulder sleeve, shown only while the socket is slid out for the sweep.
     const sleeve=new T.Mesh(new T.CylinderGeometry(.34,.38,1,14,1,true),metal);sleeve.visible=false;sleeve.castShadow=true;rig.add(sleeve);
     const collar=new T.Mesh(new T.TorusGeometry(.37,.07,8,16),new T.MeshStandardMaterial({color:0xf2b72a,roughness:.45}));sleeve.add(collar);collar.rotation.x=Math.PI/2;collar.position.y=.5;
+    function extend(out){
+      sleeve.visible=out&&!m.off.broken;
+      if(sleeve.visible){axis.subVectors(Claw.position,clawHome);const L=axis.length();sleeve.position.copy(clawHome).addScaledVector(axis,.5);
+        sleeve.scale.set(1,Math.max(.01,L+.25),1);sleeve.quaternion.setFromUnitVectors(up,axis.normalize());collar.scale.set(1,1/Math.max(.01,L+.25),1)}
+    }
+    // Lift and drive the existing claw from its telescoping socket.
+    m.introPose=p=>{
+      rig.rotation.x=p.nod;
+      Claw.position.set(clawHome.x+p.x,clawHome.y+p.y,clawHome.z+p.z);
+      Claw.rotation.set(0,p.yaw,p.roll);
+      PincerL.rotation.z=-p.spread;PincerR.rotation.z=p.spread;
+      extend(Claw.position.distanceToSquared(clawHome)>.002);
+    };
     m.poseCarrier=(state,u,hits,fall,tilt,eye,t,durations,stage,gate=1)=>{
       const aiming=state==='aim',lob=state==='lob',dead=hits===3,sweep=state==='sweep';
       // Damage changes the springs and throw-arm load, never the sample clock.
@@ -179,9 +192,7 @@ export function loadCarrier(m,name){
       // The shoulder socket slides out and forward as the arm swings across, so the upper arm
       // passes in front of the shoulder armour instead of through it (tell and timing unchanged).
       Claw.position.copy(clawHome);Claw.position.x+=.95*reach;Claw.position.z+=.85*reach;Claw.position.y+=.1*reach;
-      sleeve.visible=reach>.04&&!m.off.broken;
-      if(sleeve.visible){axis.subVectors(Claw.position,clawHome);const L=axis.length();sleeve.position.copy(clawHome).addScaledVector(axis,.5);
-        sleeve.scale.set(1,Math.max(.01,L+.25),1);sleeve.quaternion.setFromUnitVectors(up,axis.normalize());collar.scale.set(1,1/Math.max(.01,L+.25),1)}
+      extend(reach>.04);
       Claw.rotation.x=-.1*idle*(1-sway)+.29*recoil+.12*slump;
       Claw.rotation.y=cy;
       Claw.rotation.z=cz+.12*wind+.11*slump-.028*damage*(1-sway)*(1-slump);

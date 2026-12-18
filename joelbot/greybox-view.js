@@ -1,4 +1,5 @@
-import {raftWakes} from './raft-wakes.js?v=0.367.0-dev';
+import {bankEntrance} from './bank-entrance.js?v=0.384.0-dev';
+import {raftWakes} from './raft-wakes.js?v=0.380.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.336.0-dev';
 import {openingCast} from './guest-art.js?v=0.350.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.378.0-dev';
@@ -20,8 +21,8 @@ import {palmHorizon} from './palm-horizon.js?v=0.173.0-dev';
 import {beachStone} from './beach-stone.js?v=0.182.0-dev';
 import {trailStone} from './trail-stone.js?v=0.172.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
-import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.356.0-dev';
-import {fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.367.0-dev';
+import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.380.0-dev';
+import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.380.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.363.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.193.0-dev';
@@ -29,9 +30,9 @@ import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
-import {guest,plazaGuests} from './plaza-guests.js?v=0.356.0-dev';
-import {staffCrew} from './staff-crew.js?v=0.356.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.356.0-dev';
+import {guest,plazaGuests} from './plaza-guests.js?v=0.380.0-dev';
+import {staffCrew} from './staff-crew.js?v=0.380.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.380.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.323.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
@@ -2310,7 +2311,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       }
     }
   }
-  const walkView=(sp,arched,ridge=false)=>{
+  const walkView=(sp,arched,ridge=false,parent=dec)=>{
+    const dec=parent;
     const wood=arched?0xb36a3c:timber,railC=arched?0xa35331:0xd7a25a,half=sp.half;
     for(const s of sp.segs){const yaw=Math.atan2(s.ux,s.uz);
       for(let u=0;u<s.L;u+=.5){const x=s.a[0]+s.ux*(u+.25),z=s.a[1]+s.uz*(u+.25),y=s.profile(u+.25);
@@ -2348,7 +2350,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     }
     for(const p of sp.pts.slice(1,-1)){box(dec,wood,p[0],p[2]-.16,p[1],half*2+.3,.32,half*2+.3);if(!ridge)rod(dec,post,p[0],(gAt(p[0],p[1])+p[2])/2,p[1],.18,p[2]-gAt(p[0],p[1]))}
   };
-  for(const [k,sp] of Object.entries(CN.spans))k==='west'||k==='outlet'?archedTimber(sp):walkView(sp,sp.bump>.3,k==='ridge');
+  // Keep the original source planks, posts and rails together, outside
+  // the permanent terrain bake. All other spans retain their old batches.
+  const sourceDeck=group(live);
+  for(const [k,sp] of Object.entries(CN.spans))k==='west'||k==='outlet'?archedTimber(sp):walkView(sp,sp.bump>.3,k==='ridge',k==='source'?sourceDeck:dec);
+  bake(sourceDeck);
+  const entranceView=bankEntrance(live,sourceDeck,d);
   // Exit approach: the low west walk (y 20) runs straight to the locked door; a short plank apron marks it.
   // Entry deck (checkpoint, flush with the tower top) with a shade sail; island pavilion with two arched canopies (Pump 2).
   {
@@ -2795,12 +2802,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       part(dec,flat,c,x,y,z).rotation.y=-a;
     }
     const greens=[0x126947,0x248842,0x53aa35,0x94c938];
+    // Cull only roots inside a new culvert. Still consume their spacing
+    // and random samples so the rest of the seeded forest stays put.
+    const inWall=(x,z)=>CN.outlets?.some(o=>o.headwall?.contains(O+x,z));
     function plantTree(x,z,palm,s){
       if(!space(x,z,2.55)||trees.some(([u,v])=>Math.hypot(u-x,v-z)<4.6)||
         flight.some(p=>Math.hypot(p.x-O-x,p.z-z)<8))return;
       const y=gAt(x,z)-.32;if(y<LVv.ground-.4)return;
       trees.push([x,z]);
-      treeAt(x,y,z,palm,s,rnd()*6.28);
+      const a=rnd()*6.28;
+      if(!inWall(x,z))treeAt(x,y,z,palm,s,a);
     }
     function treeAt(x,y,z,palm,s,a){
       const dx=Math.cos(a)*s,dz=Math.sin(a)*s;
@@ -2832,7 +2843,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       if(!space(x,z,1.45)||beds.some(([u,v])=>Math.hypot(u-x,v-z)<2.7))return;
       const y=gAt(x,z);if(y<LVv.water+.22)return;
       beds.push([x,z]);
-      garden(x,y,z,s);
+      // On the opposite bank keep the new Stone approach visible from
+      // the chase camera. Retain the seeded bed and its neighbours.
+      const approach=x>160&&x<168&&z< -34&&z> -39;
+      garden(x,y,z,approach?s*.27:s);
     }
     function garden(x,y,z,s,blossom){
       const a=rnd()*6.28;
@@ -3023,7 +3037,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       if(!GM.onPlateau(x,z)||h<LVv.ground+.05||!clear(x,z,2.8))continue;
       count++;
       if(rnd()<.3){
-        if(!retain(x,z))continue;
+        if(!retain(x,z)||inWall(x,z))continue;
         rod(dec,0x9c7a4c,x,h+3,z,.22,6,.3);
         for(let a=0;a<6;a++){
           const m=part(dec,crown,0x4fa046,x+Math.cos(a)*1.3,h+6,z+Math.sin(a)*1.3);
@@ -3031,7 +3045,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         }
       }else{
         const s=.8+rnd()*.7,c=rnd()<.5?0x4f9d49:0x3f8f43,pink=rnd()<.3;
-        if(!retain(x,z))continue;
+        if(!retain(x,z)||inWall(x,z))continue;
         rod(dec,0x8a6a3e,x,h+1.8*s,z,.28*s,3.6*s);
         puff(x,h+4.6*s,z,2.4*s,1.6*s,2.4*s,c);
         puff(x+.6,h+5.5*s,z-.4,1.6*s,1.1*s,1.6*s,0x5fae52);
@@ -3077,10 +3091,27 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   function headwall(o,h){
     const wall=group(g,o.x-O,0,o.z),north=o===CV;
     wall.rotation.y=o.yaw||0;
-    const base=o.y-.62,top=north?26.48:27.86,half=north?8.1:4.32;
+    const base=o.y-.62,top=north?26.48:27.86,half=north?8.1:o.half;
     const stone=[0x786553,0x89745f,0x716052,0x907962,0x806a56];
     const rows=Math.ceil((top-base)/.93),rise=(top-base)/rows;
-    box(wall,0x453d35,0,(top+base)/2,-1.24,2*half,top-base,1.94);
+    const depth=north?2.21:o.depth;
+    box(wall,0x453d35,0,(top+base)/2,-(depth+.27)/2,2*half,top-base,depth-.27);
+    if(!north){
+      // Bond the exposed returns into the arch courses and bury the rear
+      // ends in the bluff. Three low coping strips frame the roof slabs.
+      for(const side of [-1,1]){
+        for(let r=0;r<rows;r++){
+          const n=5+r%2,d=(depth-.4)/n;
+          for(let k=0;k<n;k++)box(wall,stone[(r*2+k*3)%5],side*half,base+(r+.5)*rise,
+            -.4-(k+.5)*d,.16,rise-.033,d-.036);
+        }
+        box(wall,0xb59a78,side*(half-.1),top+.17,-(depth+.16)/2,.46,.35,depth-.16);
+      }
+      const n=Math.ceil(depth/2),d=depth/n;
+      for(let i=0;i<n;i++)for(const side of [-1,1])
+        box(wall,[0x998269,0xa08b71,0x99846c][(i+side+1)%3],side*(half-.33)/2,top+.1,-(i+.5)*d,
+          half-.35,.23,d-.033);
+    }
     for(let r=0;r<rows;r++){
       const n=(north?7:4)+(r%2),w=2*half/n,y=base+(r+.5)*rise;
       for(let k=0;k<n;k++){
@@ -3095,9 +3126,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         box(wall,stone[(3*i+r)%5],(i-3.5)*2.02,top+.78+.87*r,-1.43,2,.85,1.36);
       box(wall,0xa48b70,0,28.51,-1.43,16.4,.25,1.62);
     }
-    box(wall,0xa48b70,0,top+.17,-1,2*half+.3,.35,2.44,.055);
+    if(north)box(wall,0xa48b70,0,top+.17,-1,2*half+.3,.35,2.44,.055);
+    else box(wall,0xb59a78,0,top+.17,.08,2*half+.28,.35,.48,.045);
     for(const side of [-1,1]){
-      const x=side*(north?6.58:3.97),count=north?5:8;
+      const x=side*(north?6.58:half-.35),count=north?5:8;
       for(let i=0;i<count;i++){
         const reach=north?4.65-i*.67:1.04-i*.075;
         box(wall,stone[(i+2)%5],x,base+(i+.5)*rise,(reach-1.85)/2,
@@ -3149,7 +3181,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       const u=k/16;
       for(let j=0;j<=8;j++){
         const f=j/4-1,a=verts.length/3;
-        verts.push(f*(1.77-.16*u+.07*Math.sin(f*7+u*8)),-1.055*u*u-.065*f*f,length*u);
+        // Meet the receiver inside the froth. The deeper east pool
+        // otherwise reveals a square submerged end under the impact.
+        const drop=o===CV?1.055*u*u+.065*f*f:1.006*u*u+.065*f*f*(1-u*u);
+        verts.push(f*(1.77-.16*u+.07*Math.sin(f*7+u*8)),-drop,length*u*(o===CV?1:.97));
         uv.push(j/8,u);if(j&&k)idx.push(a-10,a-9,a,a-10,a,a-1);
       }
     }
@@ -3178,11 +3213,21 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const debrisLogs=CN.debris.map(b=>{const m=part(live,new T.CylinderGeometry(.55,.6,Math.max(b.w,b.d)+.4,10),0x7b5434,b.x-O,b.h-.55,b.z);m.rotation.z=b.w>b.d?Math.PI/2:0;m.rotation.x=b.w>b.d?0:Math.PI/2;return m});
   // A few rubber rings drift round the full river with the current.
   const spareHulls=d.spares?.boats.map(b=>{
-    const hull=palmRaft(live);
+    const hull=palmRaft(live,d.palm.ringScale(false));
     hull.name=(b.zone===d.spares.boats[0].zone?'Wave':'River')+' spare '+b.i;
     return hull;
   });
-  const ringCols=[0xff7aa8,0xffd84a,0x2fd49c,0xf16d45,0x3fa9f5,0xffd84a,0xff7aa8,0x2fd49c,0x3fa9f5,0xf16d45].slice(0,CN.ringCount),rvRings=ringCols.map((c,i)=>{const r=ring(live,c,0,0,0,.75,.28);r.rotation.x=Math.PI/2;return r});  // v0.99: riders sit in them (crowd)
+  const ringCols=[0xff7aa8,0xffd84a,0x2fd49c,0xf16d45,0x3fa9f5,0xffd84a,0xff7aa8,0x2fd49c,0x3fa9f5,0xf16d45].slice(0,CN.ringCount);
+  const rvRings=guestRings(live,ringCols),ringPose=new T.Matrix4(),ringAxis=new T.Vector3();
+  rvRings.name='River guest tubes';
+  // Keep the shared geometry bounds local. The instances drift around the whole loop.
+  rvRings.boundingSphere=new T.Sphere(new T.Vector3(CN.geom.loop[0][0],CN.river.surface,CN.geom.loop[0][1]),1);
+  for(const [x,z] of CN.geom.loop)rvRings.boundingSphere.expandByPoint(new T.Vector3(x,CN.river.surface,z));
+  rvRings.boundingSphere.radius+=6;
+  const riverSizes=ringCols.map(()=>d.palm.ringScale(false)),waveSizes=d.pools.wave.waves.rings.map(()=>d.palm.ringScale(false));
+  function setRingSize(a,kid){
+    (a.zone==='canopy'?riverSizes:waveSizes)[a.ringIndex]=d.palm.ringScale(kid);
+  }
   const westGate=westTerrace(live,d,label);
   label(g,'CANOPY COURT',48,24,-42,6,1.2,'#0b7a6e');
   label(g,'PUMP 2 IS DRY · CLEAR THE CULVERT JAM',48,LVv.deck+1.7,-42,7.6,.8,'#134375');
@@ -3817,7 +3862,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // mipmapped turbulence tile breaks the edge into lacy pools of bubbles.
     const density=new T.BufferAttribute(new Float32Array(xyz.count),1).setUsage(T.DynamicDrawUsage);
     skin.setAttribute('aeration',density);
-    const grain=new Uint8Array(128*128),clock={value:0};
+    const grain=new Uint8Array(128*128),clock={value:0},quietTime={value:0};
+    // Signed distance up the real ramp, measured in the same frame as W.edge.
+    const beachLine={value:new T.Vector3(-o.waveDir[0],-o.waveDir[1],o.along(0,0)-o.waterU)};
     for(let j=0;j<128;j++)for(let i=0;i<128;i++){
       let n=0;
       for(const size of [16,8,4,2,1]){
@@ -3831,11 +3878,25 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     bubbles.wrapS=bubbles.wrapT=T.RepeatWrapping;bubbles.magFilter=T.LinearFilter;
     bubbles.generateMipmaps=true;bubbles.minFilter=T.LinearMipMapLinearFilter;bubbles.needsUpdate=true;
     waterMat.onBeforeCompile=s=>{
+      s.uniforms.quietTime=quietTime;s.uniforms.beachLine=beachLine;
       s.uniforms.rollerTime=clock;s.uniforms.cells={value:bubbles};
       s.vertexShader='attribute float aeration; varying vec3 breaker;\n'+s.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n breaker=vec3(position.xz,aeration);');
-      s.fragmentShader='varying vec3 breaker; uniform sampler2D cells; uniform float rollerTime;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
-        if(breaker.z>0.01){
+      s.fragmentShader='varying vec3 breaker; uniform float quietTime; uniform vec3 beachLine; uniform sampler2D cells; uniform float rollerTime;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+        float beach=dot(vec3(breaker.xy,1.),beachLine);
+        float aa=min(.18,fwidth(beach)*.7);
+        if(quietTime>=0. && beach<1.8){
+          float v=breaker.y, t=quietTime;
+          float shore=beach+.43*sin(.87*v+.37)+.19*cos(1.33*v)+.26*sin(.44*v+2.);
+          float drift=.105*sin(1.28*t+v*.76)+.047*sin(2.41*v-t*1.51);
+          float d=shore+drift+.04*sin(5.7*v+.8*t);
+          float cover=smoothstep(-.062-aa,.062+aa,d);
+          float wet=smoothstep(-.47,-.09,shore);
+          float shine=1.-smoothstep(.015,.115+aa,abs(d-.075));
+          outgoingLight=mix(vec3(.21,.106,.045),outgoingLight,cover);
+          outgoingLight+=shine*vec3(.07,.11,.1)*(.72+.28*sin(1.56*v-t));
+          diffuseColor.a=mix(.235*wet,diffuseColor.a,cover);
+        }else if(breaker.z>0.01){
           vec2 uvw=breaker.xy+rollerTime*vec2(.936,-.352);
           float a=texture2D(cells,uvw*.22).r;
           float b=texture2D(cells,uvw.yx*.65+vec2(.07*rollerTime,a*.21)).r;
@@ -3849,6 +3910,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     let wasActive;
     function surfaceTick(t,amount){
       const on=amount>0;
+      // Only the shader clock changes while calm. Leave the level mesh cached.
+      quietTime.value=on?-1:t;
       if(!on&&wasActive===false)return;
       wasActive=on;clock.value=t*W.speed;
       const edge=on?o.waterU+(W.edge(t)-o.waterU)*amount:o.waterU;
@@ -3860,7 +3923,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
           const swell=on?W.sample(u,cross,t,amount,Math.min(cross-lo,hi-cross),sample):0;
           const scallop=.61*Math.sin(v*.87+.37)+.29*Math.cos(v*1.33)+.34*Math.sin(v*.44+2);
           const wet=u-edge+scallop*(1-.58*amount)+(on?W.bend(cross,t)*wash:0);
-          const toe=fade((wet+.69)*2.15),depth=fade(wet/6.4);
+          const toe=on?fade((wet+.69)*2.15):1,depth=fade(wet/6.4);
           const film=wash*fade(wet+.2)*(.053+.11*(1-back)*Math.max(0,1-Math.abs(wet-.6)/1.5));
           xyz.setY(k,Math.max(surface0+swell,floorY+.015+film));
           const fleck=.5+.5*Math.sin(2.4*v+t*3+u);
@@ -3883,9 +3946,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
             const glint=Math.sin(u*3.1+1.8*Math.cos(v*.94))*Math.cos(v*1.5+u*.94);
             c.copy(quietShore).lerp(quietDeep,Math.sqrt(depth)).multiplyScalar(.96+.11*glint+.28*Math.max(0,glint)**5);
           }
-          if(wet<6.4)c.lerp(aqua,.65*(1-depth)).lerp(wetStone,1-fade((wet+.20)*2.9));
+          if(wet<6.4)c.lerp(aqua,.65*(1-depth));
+          if(on)c.lerp(wetStone,1-fade((wet+.20)*2.9));
           const meniscus=Math.max(0,1-Math.abs(wet-.22)*2.35);
-          c.lerp(foam,meniscus*(.32+.27*fleck));
+          if(on)c.lerp(foam,meniscus*(.32+.27*fleck));
           const sheen=.5+.5*Math.sin(v*2.19+1.5*Math.sin(u*2.4)+u*4.3);
           c.multiplyScalar(.966+.096*sheen**4);
           rgb.setXYZW(k,c.r,c.g,c.b,toe*(.48+.52*depth));
@@ -3893,18 +3957,17 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       }
       density.needsUpdate=xyz.needsUpdate=rgb.needsUpdate=true;skin.computeVertexNormals();
     }
-    const rings=new T.InstancedMesh(new T.TorusGeometry(W.ringR-.16,.16,8,22),new T.MeshPhongMaterial({shininess:70}),W.rings.length);
-    if(spareHulls)rings.count=4; // the last two are now independent rideable hulls
-    W.rings.forEach((r,i)=>rings.setColorAt(i,new T.Color(r.color)));
+    const rings=guestRings(live,W.rings.slice(0,spareHulls?4:W.rings.length).map(r=>r.color));
+    rings.name='Wave guest tubes';
     // Culled as a whole against a sphere round the basin; exposed on the wave model for cost checks.
-    for(const m of [surface,rings]){m.castShadow=false;m.boundingSphere=new T.Sphere(new T.Vector3(o.cx,8,o.cz),Math.hypot(o.w,o.d)/2+1);live.add(m)} // live: the static group g is baked later
-    // One depth draw for the four tilted guest tubes. Their collective
-    // bounds span the pool, but they move and cannot enter the static map.
-    rings.castShadow=true;
-    rings.userData.dynamicRafts=true;
+    const bounds=new T.Sphere(new T.Vector3(o.cx,8,o.cz),Math.hypot(o.w,o.d)/2+1);
+    surface.castShadow=false;
+    surface.boundingSphere=rings.boundingSphere=bounds;
+    live.add(surface);
     W.meshes=[surface,rings];
     const M=new T.Matrix4(),V=new T.Vector3(),S=new T.Vector3(),Q=new T.Quaternion(),E=new T.Euler();
     const heading=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),o.angle);
+    const seatHeading=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI/2);
     // One small batch of spray, confined to the overturning edge. Each
     // tuft starts on the moving front, loses height and meets the bore.
     const dots=document.createElement('canvas');dots.width=dots.height=64;
@@ -3943,7 +4006,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       surfaceTick(t,cut?.swell??Number(W.on()));
       spill(t,cut?.swell??Number(W.on()));
       rings.visible=W.on();
-      if(rings.visible)W.rings.forEach((r,i)=>{const a=W.ringAt(i,t);Q.setFromEuler(E.set(Math.PI/2,a.tilt,0)).premultiply(heading);M.compose(V.set(a.x,a.y,a.z),Q,S.set(1,1,1));rings.setMatrixAt(i,M)});
+      if(rings.visible)for(let i=0;i<rings.count;i++){
+        const a=W.ringAt(i,t),size=waveSizes[i];
+        Q.setFromEuler(E.set(0,0,a.tilt)).premultiply(heading).multiply(seatHeading);
+        M.compose(V.set(a.x,a.y,a.z),Q,S.set(size,1,size));
+        rings.setMatrixAt(i,M);
+      }
       rings.instanceMatrix.needsUpdate=true;
       fallTick?.(t,cut?.spill??Number(W.on()));
     };
@@ -4787,7 +4855,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   water.scale.set(d.water.w-.04,1,d.water.d-.04);water.castShadow=false;
   // Only swap the visible background cast during the evacuation cut.
   const ambient=group(scene,O,0,0);
-  const guests=plazaGuests(ambient,P,d.evac),crew=staffCrew(live,d),crowd=crowdView(ambient,d,[...guests.far,...crew.far],scene.children.find(o=>o.isDirectionalLight&&o.castShadow)?.shadow.camera);
+  const guests=plazaGuests(ambient,P,d.evac),crew=staffCrew(live,d),crowd=crowdView(ambient,d,[...guests.far,...crew.far],scene.children.find(o=>o.isDirectionalLight&&o.castShadow)?.shadow.camera,setRingSize);
   // Opening flyby. This guest is a visual extra, never an occupant of
   // the playable ride. Follow its actual final bend and launch vector.
   const cast=openingCast();
@@ -4911,6 +4979,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     cast.sync(!!(d.active&&d.opening?.playing));
     g.visible=live.visible=supply.visible=!!d.active;
     if(!d.active){ambient.visible=false;return}
+    entranceView(s.time,camera);
     yardGate.visible=!!d.tutorial&&!d.tutorial.gate.broken;
     chuteRoot.visible=slideDetails.visible=!s.hideSlides;
     openingRider();
@@ -5004,14 +5073,24 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
      debrisLogs.forEach((m,i)=>m.visible=!CN.debris[i].broken);
      spareHulls?.forEach((m,i)=>{
        const b=d.spares.boats[i];
-       m.castShadow=m.visible=b.zone.active();
+       // Moor the same five hulls before restoration. The fleet alone
+       // decides boarding eligibility. Keep the scripted opening clear.
+       m.castShadow=m.visible=b.zone.active()||!d.opening?.playing;
        if(!m.visible)return;
        const q=d.spares.position(b,t);
        m.position.set(q.x,q.y,q.z);
        fitSwimRing(m,b);
        m.rotation.y=q.face;
      });
-     rvRings.forEach((r,i)=>{r.visible=CN.fill>=1;if(!r.visible)return;const q=CN.ringAt(i,t);r.position.set(q.x,q.y+.08,q.z)})}
+     rvRings.visible=full;
+     if(full){
+       for(let i=0;i<rvRings.count;i++){
+         const q=CN.ringAt(i,t),size=riverSizes[i];
+         ringPose.makeRotationY(q.h).scale(ringAxis.set(size,1,size)).setPosition(q.x,q.y+.08,q.z);
+         rvRings.setMatrixAt(i,ringPose);
+       }
+       rvRings.instanceMatrix.needsUpdate=true;
+     }}
     {const j=CV.jam,t=s?.time||0;rvJam.visible=j<1;
      rvLogs.forEach((lg,i)=>{const u=lg.userData,sg=i%2?1:-1;lg.position.set(u.x+sg*j*9,u.y+j*7-j*j*12+4*j*(i%3),j*(4+i%3*2));lg.rotation.z=u.r+j*sg*5;lg.rotation.x=j*3});
      rvLeaves.forEach((b,i)=>{const u=b.userData;b.position.set(u.x*(1+j*5),u.y+j*6,j*6);b.scale.setScalar(1-j*.9)});

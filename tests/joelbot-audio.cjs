@@ -64,3 +64,54 @@ assert.equal(nodes.length,beforePause);
 scoreOutput.pause(false);assert.equal(clock.state,'running');
 assert(phrase(6,false,true)>0);
 console.log('String synthesis, audio pause and resume passed');
+
+// Inspect transport state only in this test. Advance time on a mock graph
+// independently of the renderer. A committed change must land on a beat.
+const debug=instrumented.replace('({drive,danger,bpm})','({drive,danger,bpm,request,part,beat,partStart,phase,launchEnd,scoreGain:scoreBus.gain.value,master:bus.gain.value})');
+window.AudioContext=class extends Context{constructor(){super();clock=this}};
+const master={blur(){},setAttribute(){}};
+document.querySelector=s=>s==='#music'?music:master;
+vm.runInNewContext(debug,{window,document,setInterval:fn=>{sequence=fn;return 1},clearInterval(){}});
+events.pointerdown();
+const graph=window.joelAudio,read=window.readScore;
+function run(n,scene='park',threat=false,phase=0,west=false){
+ for(let i=0;i<n;i++){
+   const old=read();clock.currentTime+=.05;graph.score(5,threat,.05,west,scene,phase);sequence();
+   const s=read();if(s.part!==old.part)assert.equal(s.partStart%4,0);
+ }
+ return read();
+}
+assert.equal(run(3,'park',true).request,'park');
+assert.equal(run(15,'park',true).part,'combat');
+assert.equal(run(23).part,'combat');
+assert.equal(run(21).part,'park');
+assert.equal(run(5,'palm').request,'park');
+assert.equal(run(20,'palm').part,'palm');
+assert.equal(run(12,'ride',true).part,'ride');
+assert.equal(run(12,'splash',true).part,'splash');
+assert.equal(run(24,'works').part,'works');
+for(const cue of ['canopy','chase']){
+ const a=run(14,cue,true);
+ assert.equal(a.part,cue);
+ const b=run(14,cue,true,2);
+ assert.equal(b.phase,2);assert.equal(a.partStart,b.partStart);
+ assert.equal(run(13,'quiet').part,'park');
+}
+run(12,'ride');graph.launch();
+const end=read().launchEnd,countCue=nodes.length;
+assert(end>clock.currentTime+1);graph.launch();run(8,'park',true);
+assert.equal(nodes.length,countCue);
+assert.equal(read().launchEnd,end);
+run(24,'park',false,0,true);assert.equal(read().part,'west');assert(nodes.length>countCue);
+run(16);assert.equal(read().part,'park');
+music.onclick();const off=nodes.length;
+assert.equal(read().scoreGain,0);assert.equal(read().master,.45);
+graph.launch();run(25,'chase');assert.equal(nodes.length,off);
+graph.play('coin');assert(nodes.length>off);
+music.onclick();assert.equal(read().scoreGain,1);
+master.onclick();assert.equal(read().master,0);
+master.onclick();assert.equal(read().master,.45);
+graph.resetScore();assert.equal(read().launchEnd,0);assert.equal(read().request,'park');
+const absent={window:{},document:{querySelector:()=>({})}};
+vm.runInNewContext(debug,absent);assert(!absent.window.joelAudio);
+console.log('Beat lock, threat and area holds, boss phases, launch priority, mixer and fallback passed');

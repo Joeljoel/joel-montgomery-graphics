@@ -87,12 +87,13 @@ export function raftWakes(root,d,player,palmHeight,waveHeight){
     rightX=eye.matrixWorld.elements[0];rightZ=eye.matrixWorld.elements[2];
     if(!s.raft?.mounted||d.sliding||s.airborne||(!s.skim&&s.flight!=='float'))return;
     const w=d.waterAt(player);
-    if(w===palm||w===wave||w===river)track(s.raft,w,player.x-O,player.z,.91*(1-.34*(s.raft.ringFit||0)),s.skim?(d.palm.run??d.slide).skimTime-s.skim:-1);
+    if(w===palm||w===wave||w===river)track(s.raft,w,player.x-O,player.z,.91*d.palm.ringScale(false),s.skim?(d.palm.run??d.slide).skimTime-s.skim:-1);
   }
-  function guest(a,q){
-    if(a.phase==='pool'&&q.v<.72&&q.y<palm.surface+.2)track(a,palm,q.x,q.z,.91,q.splash);
-    else if(a.fate==='ring'&&q.seated)track(a,wave,q.x,q.z,.57);
-    else if(a.zone==='canopy'&&q.seated&&q.y<river.surface+.01)track(a,river,q.x,q.z,.91);
+  function guest(a,q,kid){
+    const r=.91*d.palm.ringScale(kid);
+    if(a.phase==='pool'&&q.v<.72&&q.y<palm.surface+.2)track(a,palm,q.x,q.z,r,q.splash);
+    else if(a.fate==='ring'&&q.seated)track(a,wave,q.x,q.z,r);
+    else if(a.zone==='canopy'&&q.seated&&q.y<river.surface+.01)track(a,river,q.x,q.z,r);
   }
   function draw(){
     let n=0;

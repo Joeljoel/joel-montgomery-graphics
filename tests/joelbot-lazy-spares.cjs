@@ -26,3 +26,34 @@ for(let t=0;t<=C.geom.loopLen/.6;t+=.25){
 assert(min>3);assert(step<.6&&step>.1);
 C.fill=0;assert(!R.active());
 console.log('Lazy River complete orbit, min centre separation',min,'max quarter-second displacement',step);
+
+// Dry hulls sit on the sand. Their fleet reference is .30 above the
+// model pivot, and its underside is .09 above that pivot.
+for(const t0 of [0,32,113,402]){
+  C.waveEpoch=(C.waveEpoch||0)+1;C.open=false;C.fill=0;C.river.surface=C.levels.sheen;
+  const last=Array.from({length:R.count},(_,i)=>{
+    const q=R.at(i,t0);
+    assert.deepEqual(q,R.at(i,t0+20));
+    assert(Math.abs(q.y-.21-C.geom.groundAt(q.x,q.z))<1e-5);
+    return q;
+  });
+  C.fill=.1;C.river.surface=C.levels.sheen+(C.levels.water-C.levels.sheen)*C.fill;
+  assert(!R.active());
+  for(let i=0;i<R.count;i++)assert.equal(R.at(i,t0).y,C.river.surface+.08);
+  C.open=true;
+  for(let j=0;j<=110;j++){
+    const t=t0+j/20;
+    C.fill=Math.min(1,.27+j/140);
+    C.river.surface=C.levels.sheen+(C.levels.water-C.levels.sheen)*C.fill;
+    for(let i=0;i<R.count;i++){
+      const q=R.at(i,t);
+      assert(C.geom.wet(q.x,q.z)&&Math.hypot(q.x-last[i].x,q.z-last[i].z)<.18);
+      assert.equal(q.y,C.river.surface+.08);
+      if(R.active())for(let k=0;k<C.ringCount;k++){
+        const g=C.ringAt(k,t);assert(Math.hypot(g.x-q.x,g.z-q.z)>1.65);
+      }
+      last[i]=q;
+    }
+  }
+}
+console.log('Lazy River dry rest, partial draft and continuous relaunch passed');

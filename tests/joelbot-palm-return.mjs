@@ -36,13 +36,16 @@ for(let frame=0;frame<480*30;frame++){
       active.set(a,{mesh:boats[0]});continue;
     }
     assert.equal(boats[0].uuid,trip.mesh.uuid);
+    assert.equal(trip.mesh.scale.x,a.kid?.70:.83,'correct lease size');
+    assert.equal(trip.mesh.scale.x,trip.mesh.scale.z);
     if(a.phase==='pool')trip.pool=true;
     if(a.phase!=='walk')continue;
     if(q.carry>0&&q.carry<1)trip.lift=true;
     if(q.carry===1&&a.walk>3&&a.walk<Q.dropAt-3){
       const y=at[1]+.36-q.y,offset=Math.hypot(at[0]-q.x,at[2]-q.z)+.36*Math.sin(at[5]);
+      const gap=offset-.98*trip.mesh.scale.x;
       assert(q.style==='hat'?y>.94&&offset<.01:
-        q.style==='drag'?y>.3&&y<.4&&offset>1.2:y>.43&&y<.6&&offset>1.2);
+        Math.abs(gap-(a.kid?.2075:.25))<.001&&(q.style==='drag'?y>.3&&y<.4:y>.43&&y<.6));
       assert.equal(q.style,trip.style??q.style);
       trip.style=q.style;styles.add(q.style);trip.carry=true;
     }

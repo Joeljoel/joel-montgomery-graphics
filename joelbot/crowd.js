@@ -5,8 +5,8 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.356.0-dev';
-import {dressers} from './staff-crew.js?v=0.356.0-dev';
+import {guest} from './plaza-guests.js?v=0.380.0-dev';
+import {dressers} from './staff-crew.js?v=0.380.0-dev';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -118,7 +118,7 @@ function farParts(n,pose){
   });
 }
 
-export function crowdView(parent,d,extra=[],shadowCamera){
+export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   const C=d.crowd;if(!C)return ()=>{};
   const Z=C.zones.works,inWorks=(x,y,z,m=0)=>x>Z.x0-m&&x<Z.x1+m&&z>Z.z0-m&&z<Z.z1+m&&y<Z.roof;
   const zoneOk={hub:(cx,cy,cz)=>!inWorks(cx,cy,cz,-1),works:(cx,cy,cz)=>inWorks(cx,cy,cz,2)||cy>=Z.roof,palm:()=>true,canopy:()=>true};
@@ -129,6 +129,7 @@ export function crowdView(parent,d,extra=[],shadowCamera){
   const agents=C.agents.map(a=>{
     const slot=slots[a.zone]??0;slots[a.zone]=slot+1;
     const kid=a.role==='guest'&&Boolean(a.kid??children[a.zone]?.includes(slot));
+    if(a.ringIndex!==undefined)ringSize?.(a,kid);
     return {a,kid,rig:null,near:false,h:null,M:new T.Matrix4(),tick:0,shown:false};
   });
   const far=[...agents.map(x=>({src:x})),...extra.map(e=>({extra:e,M:new T.Matrix4(),tick:0}))];
@@ -201,7 +202,7 @@ export function crowdView(parent,d,extra=[],shadowCamera){
           candidates.push(f);
         }
       }
-      if(x&&dist<46)raftGuest?.(x.a,q);
+      if(x&&dist<46)raftGuest?.(x.a,q,x.kid);
       const gait=x?.a.gait;
       const glance=(q.look||0)+(q.v?.12:.42)*Math.sin((time+(x?.rig?.seed||0))*.45*(gait?.look??1)+(gait?.phase??0));
       if(x){
