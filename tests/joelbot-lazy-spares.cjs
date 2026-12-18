@@ -4,7 +4,7 @@ const src=['progress','slide-park','arrival','lands','greybox','lazy-spares'].ma
 const d=vm.runInNewContext(src+';createGreybox()'),C=d.canopy,R=vm.runInNewContext(src+';lazySpares(d)',{d});
 assert.equal(R.count,3);
 assert.equal(R.active(),false);
-C.fill=.95;assert.equal(R.active(),false);
+C.fill=.95;assert.equal(R.active(),true);
 C.fill=1;C.river.surface=C.geom.levels.water;assert(R.active());
 assert(!R.contains(0,0,10));
 assert(R.contains(118,-126));
@@ -38,7 +38,7 @@ for(const t0 of [0,32,113,402]){
     return q;
   });
   C.fill=.1;C.river.surface=C.levels.sheen+(C.levels.water-C.levels.sheen)*C.fill;
-  assert(!R.active());
+  assert(R.active());
   for(let i=0;i<R.count;i++)assert.equal(R.at(i,t0).y,C.river.surface+.08);
   C.open=true;
   for(let j=0;j<=110;j++){
@@ -49,7 +49,7 @@ for(const t0 of [0,32,113,402]){
       const q=R.at(i,t);
       assert(C.geom.wet(q.x,q.z)&&Math.hypot(q.x-last[i].x,q.z-last[i].z)<.18);
       assert.equal(q.y,C.river.surface+.08);
-      if(R.active())for(let k=0;k<C.ringCount;k++){
+      if(C.fill===1)for(let k=0;k<C.ringCount;k++){
         const g=C.ringAt(k,t);assert(Math.hypot(g.x-q.x,g.z-q.z)>1.65);
       }
       last[i]=q;

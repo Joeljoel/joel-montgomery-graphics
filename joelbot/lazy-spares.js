@@ -10,7 +10,9 @@ function lazySpares(d){
   let epoch,shift=0,releasing=false;
   return {
     count:slots.length,
-    active:()=>C.fill>=1,
+    // The parked tubes already float during partial restoration.
+    active:()=>C.fill>0,
+    color:i=>[0xffad16,0x21b891,0xf04b69][i],
     at(i,t){
       if(epoch!==C.waveEpoch){epoch=C.waveEpoch;shift=0;releasing=false}
       const b=beds[i],y=C.river.surface+.08;

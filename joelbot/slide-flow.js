@@ -5,6 +5,31 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 // Keep the original clocks for hull contact, spray, jet pulses and shutdown.
 const surfaceDrift=4.5;
 
+// Station of the last water released in the opening. Start upstream of
+// the sill and accelerate down the first drop, then limit the speed.
+// Derive it from shot age so a pause, skip or reset needs no saved state.
+function palmTail(age){
+  const t=age-21.6;
+  if(t<0)return -10;
+  // The tail reaches station zero as the latch seats 1.32 s into
+  // the shot. Limit acceleration after the plunge into the tubes.
+  const a=Math.min(t,5.4);
+  return -3.4+a*(.6+1.5*a)+16.8*(t-a);
+}
+
+// Shared by the swept lining, the wetted boarding shoe and the lip wash.
+// Leave slower threads down the middle after the thin edges have run off.
+const recedingFilm=`
+  uniform float uTailMetres;
+  float remaining(float distanceAlong,float across,vec2 wave,vec2 chop){
+    float ahead=distanceAlong-uTailMetres;
+    if(ahead>2.5)return 1.;
+    float fringe=.46*sin(13.*across+2.2*wave.y)+.35*wave.x+.21*chop.y;
+    float depth=ahead+.89-1.54*abs(across)+fringe;
+    return smoothstep(-1.43,1.03,depth);
+  }
+`;
+
 // Share the ripple field. Palm coasts to a stop on its own clock.
 // One tile in metres, sampled along the track rather than in world space.
 const films=new Map();
@@ -116,7 +141,7 @@ export function disturbFilm(s,player){
 // Each lip is only a handspan above the runout. Match the terminal
 // cross-section exactly, then carry the sheet onto the live pool triangles.
 // All three fans share one small, indexed draw and the flume ripple field.
-function palmSpills(root,lanes,height){
+function palmSpills(root,lanes,height,tailMetres){
   const points=[],uv=[],station=[],index=[],samples=[];
   const edge=[-1.42,-1.21,-1,...Array.from({length:11},(_,i)=>(i-5)/6),1,1.21,1.42];
   const stride=edge.length;
@@ -145,7 +170,7 @@ function palmSpills(root,lanes,height){
   geo.setAttribute('spill',new T.Float32BufferAttribute(uv,3));
   geo.setIndex(index);
   const material=new T.ShaderMaterial({
-    uniforms:{field:{value:filmMap('summit')},clock:lanes.values().next().value.flowTime},
+    uniforms:{field:{value:filmMap('summit')},clock:lanes.values().next().value.flowTime,uTailMetres:tailMetres},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`
       attribute vec3 spill;
@@ -160,6 +185,7 @@ function palmSpills(root,lanes,height){
       varying vec2 vLip;
       uniform sampler2D field;
       uniform float clock;
+      ${recedingFilm}
       void main(){
         float t=clock+vSpill.z,x=vSpill.x,s=vSpill.y;
 
@@ -181,7 +207,9 @@ function palmSpills(root,lanes,height){
         float fade=1.-smoothstep(1.18,1.98,s+.29*n);
         float body=mix(.51+.17*thread.y,.08+.43*lace,smoothstep(0.,.88,s));
         vec3 water=mix(vec3(.062,.55,.76),vec3(.88,1.,1.),white);
-        gl_FragColor=vec4(water,rim*fade*min(.92,body+.52*white));
+        // Keep the last foam in the pool a little longer than the lip.
+        float flow=remaining(vLip.y+d*3.,x,thread,eddy);
+        gl_FragColor=vec4(water,flow*rim*fade*min(.92,body+.52*white));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -201,10 +229,17 @@ function palmSpills(root,lanes,height){
 // The film uses the sweep's own station UV, including inside the covered
 // bends. Keep player and guest independent even during a shared launch.
 export function palmFlow(root,d,height){
+  const tailMetres={value:-10};
   const lanes=new Map(d.palm.courses.map((c,id)=>[c,{
+    tailMetres,
     id,width:c.widthScale,length:c.length,flowTime:{value:0},contact:new T.Vector4(0,0,0,0)
   }]));
-  const spills=palmSpills(root,lanes,height);
+  const spills=palmSpills(root,lanes,height,tailMetres);
+  const lastWash=Math.max(...d.palm.courses.map(c=>c.length))+9;
+  function draining(age){
+    tailMetres.value=palmTail(age);
+    return tailMetres.value>-10&&tailMetres.value<lastWash;
+  }
   const drops=20,pose=new T.Object3D();
   const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),
     new T.MeshBasicMaterial({color:0xdcfbff,transparent:true,opacity:.73,depthWrite:false}),
@@ -259,7 +294,7 @@ export function palmFlow(root,d,height){
       spray.computeBoundingSphere();
     }
   }
-  return {lanes,tick};
+  return {lanes,tick,draining};
 }
 
 export function flowingSurface(map,feather=false,palm=null){
@@ -273,10 +308,11 @@ export function flowingSurface(map,feather=false,palm=null){
       mat.userData.palmFilm=palm;
     }
     if(!feather)mat.defines={...mat.defines,CHANNEL_WASH:1};
-    mat.customProgramCacheKey=()=>palm?'palm-film-3':feather?'bowl-film-3':'summit-film-4';
+    mat.customProgramCacheKey=()=>palm?'palm-film-4':feather?'bowl-film-3':'summit-film-4';
     mat.onBeforeCompile=shader=>{
       shader.uniforms.uFlow=palm?.flowTime??map.userData.flowTime;
       if(palm){
+        shader.uniforms.uTailMetres=palm.tailMetres;
         shader.uniforms.uContact={value:palm.contact};
         shader.uniforms.uLip={value:palm.length};
         shader.uniforms.uWidth={value:palm.width};
@@ -284,13 +320,21 @@ export function flowingSurface(map,feather=false,palm=null){
       shader.uniforms.uSeat={value:seat};
       shader.uniforms.uBend={value:bend};
       shader.uniforms.uTail={value:tail};
-      shader.vertexShader='varying vec3 vWet;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      shader.vertexShader='varying vec3 vWet;\nuniform float uTailMetres;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
+        #ifdef PALM_FILM
+        // Lose depth against the actual invert. At the front edge of
+        // the launch shoe there is almost no depth to lose.
+        float station=uv.y*9.;
+        float empty=1.-smoothstep(-2.2,1.65,station-uTailMetres);
+        transformed.y-=.128*empty*smoothstep(-1.8,0.,station);
+        #endif
         vWet=(modelMatrix*vec4(transformed,1.)).xyz;
       `);
       shader.fragmentShader=`
         uniform float uFlow;
         #ifdef PALM_FILM
+        ${recedingFilm}
         uniform vec4 uContact; // (metres along channel, intensity) for player and guest
         uniform float uWidth,uLip;
         float churnAt(vec2 hull,vec2 film,vec2 wave,vec2 chop){
@@ -329,11 +373,14 @@ export function flowingSurface(map,feather=false,palm=null){
           vec2 film=vec2((vNormalMapUv.x-.5)*2.84*uWidth,vNormalMapUv.y*9.);
           float churn=max(churnAt(uContact.xy,film,wave,chop),churnAt(uContact.zw,film,wave,chop));
           float edgeU=abs(2.*vNormalMapUv.x-1.);
+          float flow=remaining(film.y,2.*vNormalMapUv.x-1.,wave,chop);
+          diffuseColor.a*=flow;
           float streak=1.-smoothstep(.012,.13,abs(edgeU-.89+.16*wave.x+.09*chop.y));
           float bubbles=smoothstep(-.22,.36,chop.x+wave.y+.38*chop.y);
           slopes+=churn*(chop*1.3-wave.yx*.68);
           float lace=smoothstep(-.04,.44,wave.x+chop.y);
           froth=max(.54*streak*bubbles*lace,churn*(.23+.65*bubbles));
+          froth=max(froth,flow*(1.-flow)*1.6*bubbles);
           // Carry the same rippling threads across the open end.
           float bead=smoothstep(-.21,.29,wave.x+.55*wave.y);
           float lip=1.-smoothstep(.0,.76,uLip-film.y);

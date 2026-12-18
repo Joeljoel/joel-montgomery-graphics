@@ -568,24 +568,31 @@ function createGreybox(){
   // in front of the counters open. Fixtures don't participate in ride routing.
   const fixture=b=>Object.assign(b,{courtFixture:true});
   court.shops=fixture(bed(-71.5,-63.93,43.6,3.14,PLAZA+13.6,'rock'));
-  // Outer planters and the ice-cream case project beyond the sill.
-  for(const x of [-92.6,-50.96])fixture(shaped(x,-61.26,2.42,2.42,PLAZA+2,'picnic',
-    (u,v)=>hyp(u-x,v+61.26)<1.21));
-  fixture(bed(-71.5,-62.39,6.19,.4,PLAZA+4.18,'picnic'));
+  // Courtyard kit dimensions above paving, also used by the fallback.
+  // Only the two pots and the projecting display case step out of the row.
+  const kit=court.kit={pots:[-86.2,-56.8],potZ:-61.65,potR:.546,potH:.89,
+    caseW:2.85,caseZ:-62.25,caseD:.22,caseH:1.88,
+    seat:1.372,seatH:.532,seatL:2.18,seatD:.482,tableR:.98,tableH:.84,
+    shadeR:1.803,shadeH:3.19};
+  for(const x of kit.pots)fixture(shaped(x,kit.potZ,2*kit.potR,2*kit.potR,PLAZA+kit.potH,'picnic',
+    (u,v)=>hyp(u-x,v-kit.potZ)<kit.potR));
+  fixture(bed(-71.5,kit.caseZ,kit.caseW,kit.caseD,PLAZA+kit.caseH,'picnic'));
   court.tables=[[-80,-34,0xffb318],[-59,-34,0x14bab8],[-62.7,-20,0xf65737]];
   for(const [x,z] of court.tables){
     const disc=(r,y,t)=>fixture(shaped(x,z,r*2,r*2,PLAZA+y,'picnic',
       (u,v)=>hyp(u-x,v-z)<r,t));
-    disc(1.74,1.72,1.72);
-    disc(.19,5.6,4);
-    // Four individual bench seats, with open corners.
+    disc(kit.tableR,kit.tableH,kit.tableH);
+    disc(.11,kit.shadeH,kit.shadeH-kit.tableH);
     for(const sign of [-1,1]){
-      fixture(bed(x+sign*2.45,z,.86,3.85,PLAZA+.94,'picnic'));
-      fixture(bed(x,z+sign*2.45,3.85,.86,PLAZA+.94,'picnic'));
+      fixture(bed(x+sign*kit.seat,z,kit.seatD,kit.seatL,PLAZA+kit.seatH,'picnic'));
+      fixture(bed(x,z+sign*kit.seat,kit.seatL,kit.seatD,PLAZA+kit.seatH,'picnic'));
     }
-    const shade=disc(3.22,5.66,.35);
-    shade.flight=true; // thin underside follows the canvas slope
-    shade.topAt=(u,v)=>shade.h-.40*hyp(u-origin-x,v-z);
+    const shade=disc(kit.shadeR,kit.shadeH,.15);
+    shade.flight=true;
+    shade.topAt=(u,v)=>{
+      const r=hyp(u-origin-x,v-z);
+      return shade.h-r*(.18+.145*r);
+    };
   }
   // While the slide is dry a frame covers its start pad.
   palm.gate=bed(dockX,dockZ+11,12,3,launchY+3.5,'gate',3.5);
@@ -953,7 +960,7 @@ function createGreybox(){
   flume.samples={under:curve(flume.under),alongside:curve(flume.alongside)};
   for(const [x,y,z] of flume.samples.alongside)if(z>53&&z<80)bed(x,z,3.4,2.2,y+flume.radius,'flume',3.4);
 
-  const d={shop,greybox:true,land:true,origin,bay,bayPaving,staff,platforms,westWall,eastWall,bankEdge,water,runout,wave,pools,berm,fountain,kids,reserves,bridge,npcLoop,openings,
+  const d={shop,greybox:true,land:true,origin,entryLane:arrival,bay,bayPaving,staff,platforms,westWall,eastWall,bankEdge,water,runout,wave,pools,berm,fountain,kids,reserves,bridge,npcLoop,openings,
     round:{x:CX,z:CZ,r:R,seam:SEAM},valves,flume,bank,plaza,floor,mouths,shutters,corridor,recess,
     palm,works,feed,slide,transit:null,sliding:null,washing:null,zapping:null,zap:0,hillside,sentries:[hillside.sentry,...chuteWave.guards],
     levels:LEVELS,heights:{plaza:PLAZA,bank:BANK},posts:[],tokens:[],count:0,total:0,

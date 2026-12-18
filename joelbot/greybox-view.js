@@ -5,7 +5,7 @@ import {bankEntrance} from './bank-entrance.js?v=0.384.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.380.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.396.0-dev';
 import {openingCast} from './guest-art.js?v=0.350.0-dev';
-import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.378.0-dev';
+import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.399.0-dev';
 import {cabinetArt} from './control-kit.js?v=0.395.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.395.0-dev';
@@ -13,7 +13,7 @@ import {dressSummit} from './summit-footings.js?v=0.344.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.370.0-dev';
-import {summitModel,bowlJets} from './orange-bowl.js?v=0.378.0-dev';
+import {summitModel,bowlJets} from './orange-bowl.js?v=0.399.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.332.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.388.0-dev';
@@ -26,7 +26,7 @@ import {beachStone} from './beach-stone.js?v=0.182.0-dev';
 import {trailStone} from './trail-stone.js?v=0.172.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
 import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.386.0-dev';
-import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.398.0-dev';
+import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.403.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.363.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.398.0-dev';
@@ -41,8 +41,8 @@ import {crowdView,viewCamera} from './crowd.js?v=0.380.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.386.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.378.0-dev';
-import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.378.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.399.0-dev';
+import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.399.0-dev';
 
 
 
@@ -1105,7 +1105,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       continue;
     }
     if(['coolantRail','market','recessWall','terraceWall','hubLift','hubBridge','bridgeRail','canopyFloat','returnGate','canopyIsland','canopyBasinFloor','canopyRim','canopyHedge','canopyRock','canopyRack','canopyGrate','canopyLog','culvertHeadwall','canopyFloor','canopyPlank','canopyStairs','piston','press','intake','pressBase','pipeRun','crank','ram','motor','feedTube','cooler','tank','terminal','serviceGlass','pumpGate','pumpGlass','gondola','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing','fence','wireFence','stairGate','staffGate','stairs','guestSteps','rocker',...round].includes(b.kind)||b.topAt)continue;
-    // Recess the bed under the drums. Their crowns sit at the real diving limit.
+    // Keep the dive bed independent of the raised roller rack.
     if(b===d.hillside.chuteBed){
       box(g,0x244658,b.x-O,b.h-(b.thickness+.55)/2,b.z,b.w,b.thickness-.55,b.d);
       continue;
@@ -1153,24 +1153,29 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     for(const b of court.guards){
       box(spare,0xca8452,b.x-O,(b.h-y)/2,b.z,.8,b.h-y,b.len+.22).rotation.y=b.angle;
     }
-    const row=court.shops;
+    const row=court.shops,k=court.kit;
     box(spare,0xc77b49,row.x-O,6.8,row.z,row.w,13.6,row.d);
     court.tables.forEach(([x,z,color],i)=>{
-      const u=row.x-O+(i-1)*14.46;
-      box(spare,0x613b26,u,4.7,-62.29,11.6,5,.18);
-      box(spare,0xb36d39,u,1.2,-62.16,11.6,2.4,.48);
-      for(let k=-4;k<=4;k++)box(spare,k%2?0xffefc4:court.tables[2-i][2],
-        u+k*1.36,7.38,-61.24,1.36,.33,2.65).rotation.x=.25;
-      rod(spare,0xb96e36,x,.86,z,1.71,1.72);
-      rod(spare,0x784528,x,3.55,z,.12,3.9);
-      rod(spare,color,x,5,z,.12,1.32,3.22);
-      for(const sign of [-1,1]){
-        box(spare,0xa66536,x+sign*2.45,.47,z,.86,.94,3.85);
-        box(spare,0xa66536,x,.47,z+sign*2.45,3.85,.94,.86);
+      const u=row.x-O+(i-1)*10.36,accent=court.tables[2-i][2];
+      box(spare,0x613b26,u,2.16,-62.31,5.37,2.25,.16);
+      box(spare,0xb36d39,u,.586,-62.32,5.52,1.172,.18);
+      box(spare,accent,u,4.6,-62.24,5.24,1.85,.27);
+      for(let j=-4;j<=4;j++)box(spare,j%2?0xffefc4:accent,
+        u+j*.625,3.32,-61.77,.625,.15,1.67).rotation.x=.34;
+      rod(spare,0xb96e36,x,k.tableH-.06,z,k.tableR,.12);
+      rod(spare,0x784528,x,k.shadeH/2,z,.08,k.shadeH);
+      rod(spare,color,x,k.shadeH-.47,z,.067,.94,k.shadeR);
+      for(const side of [-1,1]){
+        for(const swap of [false,true]){
+          const slat=(along,h,w,d,height)=>box(spare,0xa66536,
+            x+(swap?along:side*k.seat),h,z+(swap?side*k.seat:along),swap?w:d,height,swap?d:w);
+          slat(0,k.seatH-.05,k.seatL,k.seatD,.1);
+          for(const end of [-.72,.72])slat(end,.22,.15,.19,.44);
+        }
       }
     });
-    for(const x of [-92.6,-50.96])rod(spare,0xb46638,x,1,-61.26,1.21,2,.95);
-    box(spare,0xdab77b,-71.5,2,-62.39,6.19,4,.4);
+    for(const x of k.pots)rod(spare,0xb46638,x,k.potH/2,k.potZ,k.potR,k.potH,.4);
+    box(spare,0xdab77b,-71.5,k.caseH/2,k.caseZ,k.caseW,k.caseH,k.caseD);
     bake(spare);
     parkAsset('Courtyard',model=>{
       if(!model.getObjectByName('Burgers')||!model.getObjectByName('Sandstone'))return;
@@ -1189,7 +1194,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       live.add(model);
       live.remove(spare);
       for(const m of spare.children){m.geometry.dispose();m.material.dispose()}
-    },'0.379.0-dev');
+    },'0.400.0-dev');
   }
   // Both landings, tread centres and handrails use the authored walk profile.
   const H=d.hillside,skyBlue=0x8fd3f4;
@@ -1287,16 +1292,18 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const chuteSheet=part(g,new T.PlaneGeometry(fw,sheetW),sheetMat,sheetMid,CH.surface,cz);
   chuteSheet.rotation.x=-Math.PI/2;chuteSheet.castShadow=false;
   chuteSheet.name='Raft crossing water';
-  const baseY=floorTop-.55;
+  // The flat hull rides at feed.high before bob and load. Allow for the
+  // trough of the wave plus a loaded ground pound. Keep the real bed below.
+  const baseY=floorTop-.55,rollerRadius=.38,rollerY=F.high-.75-rollerRadius;
   for(const z of [CH.z0+.15,CH.z1-.15]){
     box(g,0x4f6a74,sheetMid,(baseY+CH.top-.1)/2,z,fw,CH.top-.1-baseY,.3);
-    box(g,navy,sheetMid,floorTop-.26,z+Math.sign(cz-z)*.21,fw,.55,.25);
+    box(g,navy,sheetMid,rollerY,z+Math.sign(cz-z)*.21,fw,.55,.25);
   }
   box(g,0x173343,CH.x0+.05,(baseY+CH.surface)/2,cz,.1,CH.surface-baseY,cd-.6);
   box(g,0x324a60,FL.x1-.05,(baseY+F.high-.45)/2,cz,.1,F.high-.45-baseY,cd-.6);
   {
-    const step=1.05,count=Math.floor((fw-1.2)/step)+1,rollerY=floorTop-.38;
-    const drum=new T.CylinderGeometry(.38,.38,sheetW-.18,16).rotateX(Math.PI/2);
+    const step=1.05,count=Math.floor((fw-1.2)/step)+1;
+    const drum=new T.CylinderGeometry(rollerRadius,rollerRadius,sheetW-.18,16).rotateX(Math.PI/2);
     const bed=new T.InstancedMesh(drum,new T.MeshPhongMaterial({color:0xffffff,shininess:28,specular:0x2a414e}),count);
     const m=new T.Matrix4(),c=new T.Color();
     for(let i=0;i<count;i++){
@@ -4000,6 +4007,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     }
     const rings=guestRings(live,W.rings.slice(0,spareHulls?4:W.rings.length).map(r=>r.color));
     rings.name='Wave guest tubes';
+    const guestsByRing=[];
+    for(const a of d.crowd.agents)if(a.wavePool&&a.ringIndex!==undefined)guestsByRing[a.ringIndex]=a;
     // Culled as a whole against a sphere round the basin; exposed on the wave model for cost checks.
     const bounds=new T.Sphere(new T.Vector3(o.cx,8,o.cz),Math.hypot(o.w,o.d)/2+1);
     surface.castShadow=false;
@@ -4049,6 +4058,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       rings.visible=W.on();
       if(rings.visible)for(let i=0;i<rings.count;i++){
         const a=W.ringAt(i,t),size=waveSizes[i];
+        // Reserved seats travel with their riders. During the walk-in,
+        // do not show seemingly available tubes out in the open water.
+        const guest=guestsByRing[i]?.pose(t);
+        if(guest&&(!guest.seated||Math.hypot(guest.x-a.x,guest.z-a.z)>.1)){
+          rings.setMatrixAt(i,M.makeTranslation(a.x,-100,a.z));continue;
+        }
         Q.setFromEuler(E.set(0,0,a.tilt)).premultiply(heading).multiply(seatHeading);
         M.compose(V.set(a.x,a.y,a.z),Q,S.set(size,1,size));
         rings.setMatrixAt(i,M);
@@ -5044,9 +5059,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // Last 60 metres of the plunge empty downhill toward the launch.
     animateOrangeB(s.time,drain<1,drain?Math.max(0,1-60*(1-drain)/d.orange.next.length):0);
     animateOrangeKit(s.time,1-drain);
-    const flowTime=cut?.deck==null?s.time:Math.min(1.32,cut.deck)*(1-Math.min(1.32,cut.deck)/2.64);
-    animateSlide(flowTime,wetDeck);for(const animate of sideFlumes)animate(flowTime,wetDeck);
-    palmWater.tick(wetDeck&&!s.hideSlides);
+    // Supply stops at the gates. The remaining film keeps flowing
+    // past the camera cut until the last splash has cleared the pool.
+    const palmWet=palmWater.draining(age)||wetDeck;
+    animateSlide(s.time,palmWet);for(const animate of sideFlumes)animate(s.time,palmWet);
+    palmWater.tick(palmWet&&!s.hideSlides);
     fwShut(s.time,opened,d.shutterFlash||0);
     hydro(s.time,age);
     const f=d.feed.spout,base=Math.max(level,0);
@@ -5088,9 +5105,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
      debrisLogs.forEach((m,i)=>m.visible=!CN.debris[i].broken);
      spareHulls?.forEach((m,i)=>{
        const b=d.spares.boats[i];
-       // Moor the same five hulls before restoration. The fleet alone
-       // decides boarding eligibility. Keep the scripted opening clear.
-       m.castShadow=m.visible=b.zone.active()||!d.opening?.playing;
+       // Spare tubes are independent of passenger rings and the opening shot.
+       m.castShadow=m.visible=!d.opening?.playing;
        if(!m.visible)return;
        const q=d.spares.position(b,t);
        m.position.set(q.x,q.y,q.z);

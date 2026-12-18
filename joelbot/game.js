@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.398.0-dev';
+const buildVersion='0.403.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -201,7 +201,7 @@ function collect(dt){
     if(score.textContent!==title)score.textContent=title;
     const fleet=demo.spares;
     const ringHelp=fleet&&(flight==='ordinary'||flight==='float')&&!airborne&&!scout&&!demo.opening?.playing&&(
-      fleet.rider?'Space or Ctrl · Leave raft':fleet.nearest(player,waterClock)?'E · Board raft':null);
+      fleet.rider?'Space or Ctrl · Leave raft':fleet.nearest(player,waterClock,flight==='float')?'E · Board raft':null);
     const [task,target]=ringHelp?[ringHelp,null]:demo.opening?.playing?['Space · Skip',null]:demo.objective(player);
     if(demo.land){
       const titleCard=document.querySelector('#land-title');
@@ -980,6 +980,8 @@ function press(key){
   if(dazed&&flight==='hurt'&&key==='Space'){saveJump=true;return}
   if(keys.has(key)||((dazed||hero)&&['KeyF','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(key)))return;
   if(demo?.opening?.playing&&key==='Space'){
+    // A second jump in the same airborne approach isn't a request to skip.
+    if(airborne)return;
     const shot=demo.opening;
     if(shot.age<31.8){
       // Skip the walk as a cut to the same supported mark, never across
@@ -1637,19 +1639,31 @@ function placeStarter(e,cx,cz){
     Object.assign(e,{x,y:8,z,heading:Math.atan2(-e.dx,-e.lane),dead:false,generation:resetId,
       travel:0,path:0,stun:0,brace:0,laugh:0,alert:0,safeUntil:Infinity,wakeAt:Infinity});
 }
+// Clip the resolved fixed-step segment to the entrance strip. Use the
+// paved lane's actual width, excluding the channel and the east wall.
+function crossesEntry(lane,x0,z0,x1,z1){
+  if(z1>=z0||z0<61||z1>69)return false;
+  const dx=x1-x0,dz=z0-z1;
+  const a=x0+dx*Math.max(0,(z0-69)/dz);
+  const b=x0+dx*Math.min(1,(z0-61)/dz);
+  return Math.min(a,b)<lane.x+lane.w/2&&Math.max(a,b)>lane.x-lane.w/2;
+}
+function beginWalkIn(x,z){
+  const lane=demo.entryLane,p=player;
+  if(scout||demo.parkSave.testing||demo.parkSave.stop!=='entry'||p.y<lane.h-.01||
+      !crossesEntry(lane,x,z,p.x,p.z))return;
+  // Take over steering without snapping an airborne entrant to the floor.
+  // Release special moves so a pound can't rebound or a dash cross the parapet.
+  keys.clear();mouseSpin=false;
+  resetMoves();finishTwist();
+  dazed=hero=slide=jumpBuffer=0;saveJump=false;impact=null;
+  flight='ordinary';
+  if((p.x-lane.x)*p.vx>0)p.vx=0;
+  demo.opening.armed=false;demo.opening.playing=true;
+}
 function walkIn(dt){
   const shot=demo?.opening;
-  if(!shot)return false;
-  const x=player.x-demo.origin,z=player.z;
-  if(shot.armed){
-    if(z<61||demo.parkSave.testing||demo.parkSave.stop!=='entry'){
-      demo.opening=null;return false;
-    }
-    if(z>69||airborne||flight!=='ordinary'||slide||attack||grip||vault||jumpBuffer>0||
-       player.vz>=-.5||Math.abs(x)>6.85||player.y!==8)return false;
-    keys.clear();mouseSpin=false;
-    shot.armed=false;shot.playing=true;
-  }
+  if(!shot||shot.armed)return false;
   // Preserve the edit points for shots 02–12. Cut straight from the
   // flyout to the reverse at 6.6 on the original storyboard clock.
   const previous=shot.age;
@@ -2072,7 +2086,7 @@ function step(dt){
   else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ);
   if(p.y< -5&&flight!=='submerged'){reset(bowlLab?.active?checkpoint:demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
 
-  demo?.spares?.tick(p,dt,flight==='float');
+  demo?.spares?.tick(p,dt,flight==='float',airborne);
   if(demo?.greybox)demo.palm.updateRaft(p,dt,flight==='float'||skim>0);
   const tube=demo?.spares?.rider||(demo?.palm?.raft?.mounted?demo.palm.raft:null);
   if(tube&&!demo.sliding&&!skim){
@@ -2084,6 +2098,7 @@ function step(dt){
     tube.doze=Math.max(0,Math.min(1,(tube.doze||0)+dt*(tube.rest>2.25?1/.48:-1/.25)));
   }
   if(demo?.greybox&&!airborne&&flight==='ordinary'&&!scout)demo.canyon.locate(p);
+  if(demo?.greybox&&demo.opening?.armed)beginWalkIn(startX,startZ);
   if(demo?.land)demo.parkSave.tick(p,dt);
   if(airborne)slide=0;
   if(!airborne&&!dazed)gait+=Math.hypot(p.x-startX,p.z-startZ);
@@ -2214,6 +2229,13 @@ function moveVertically(dt,inputZ,startX,startZ){
   }
   const water=basin();
   if(water&&demo?.land)floatY=water.surface-.58;
+  // A descending boot can meet a floating tube before it reaches the
+  // still-water swim datum. Keep the usual water entry and fitted rider.
+  if(wasAirborne&&airborne&&water&&flight!=='dive'&&flight!=='hurt'&&
+     demo?.spares&&(water===demo.wave||water===demo.canopy.river)&&
+     demo.spares.catchLanding(p,waterClock,dt,oldY,(water.floorAt?.(p.x,p.z)??water.h)<floatY)){
+    if(demo.spares.rider.seat){enterWater();p.vy=0;return}
+  }
   if(water&&inBounds(water,p.x,p.z,0)&&p.y<=floatY&&p.vy<=0){
     enterWater();
   }

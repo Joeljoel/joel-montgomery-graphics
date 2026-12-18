@@ -40,12 +40,11 @@ assert.equal(m.side,T.DoubleSide,'surface also visible from below');
 assert.equal(floor.length,1,'one instanced roller floor');
 const fb=new T.Box3().setFromObject(floor[0]);
 const rollerTop=fb.max.y;
-assert(rollerTop<CH.top-1.2&&rollerTop<CH.surface-1,'floor visibly below the surface');
-assert(Math.abs(rollerTop-d.hillside.chuteBed.h)<1e-5,'roller crowns at the real dive floor');
+assert(rollerTop<CH.surface-1,'always submerged');
+assert(fb.min.y>d.hillside.chuteBed.h,'rack clear of the unchanged dive bed');
+assert(Math.abs(CH.feed.high-rollerTop-.75)<1e-5,'crown below neutral hull');
 assert(fb.min.x>=box.min.x&&fb.max.x<=box.max.x&&fb.min.z>=box.min.z&&fb.max.z<=box.max.z,'drums stay within water');
 assert(floor[0].count===22,'rollers fill the crossing: '+floor[0].count);
-// Raft hulls (underside about 1.4 below the deck, 0.33 bob) clear the rollers.
-for(const r of CH.rafts)assert(CH.top-r.thickness-.4>rollerTop,'loaded raft clears the rollers');
 // The floor adds no beds, supports or platforms.
 assert.equal(snapshot(),before,'still unchanged after drawing');
 const camera=new T.PerspectiveCamera(60,1.5,.1,500);camera.position.set(0,20,0);camera.updateMatrixWorld(true);
@@ -53,5 +52,25 @@ const before0=m.map.offset.x;
 draw({time:3,elapsed:3,hideSlides:false,free:false},camera);
 assert(m.map.offset.x>before0,'glints travel west along the chute');
 assert.equal(snapshot(),before,'still unchanged after a draw');
+// Exercise the real spring at different points in each lane's bob cycle.
+// Include settled load, a fresh landing, and a hard press while already low.
+let closest=Infinity;
+for(const r of CH.rafts){
+  const dt=1/120,travel=(CH.flat.x1-CH.flat.x0)/2;
+  const start=((1-r.phase)*CH.span+CH.x1+1.5-CH.flat.x1+travel)/-r.lane.v;
+  for(let i=0;i<24;i++){
+    CH.clock=start+i*2*Math.PI/(24*3.2);
+    r.loaded=false;r.heave=r.heaveSpeed=0;
+    for(let j=0;j<144;j++){
+      CH.clock+=dt;
+      if(j===100)r.pound();
+      CH.place(dt,j<10?null:r);
+      assert(!r.broken&&r.tilt===0);
+      closest=Math.min(closest,r.h-r.thickness-rollerTop);
+    }
+  }
+}
+assert(closest>.08&&closest<.24,'loaded pound clearance '+closest);
+console.log('Closest hull gap',closest);
 console.log('chute-water passed: translucent sheet (opacity',m.opacity+'), ripple map drifting,',floor[0].count,'instanced rollers, roller top y',rollerTop.toFixed(2),'vs surface',CH.surface,'; chute beds, rafts and rails unchanged');
 process.exit(0);

@@ -69,8 +69,21 @@ export function guestRings(parent,palette){
 }
 
 // The lift animation changes posture and the seat, never the boat diameter.
+// Each free-tube colour shares the shell, normals, piping and material.
+const spareColors=new Map();
+function tintedShell(color){
+  if(!spareColors.has(color)){
+    const geo=new T.BufferGeometry(),paint=new T.Color(color);
+    for(const [key,attr] of Object.entries(openRing.attributes))geo.setAttribute(key,attr);
+    geo.setIndex(openRing.index);
+    const c=geo.attributes.color.clone();
+    for(let i=0;i<c.count;i++)if(c.getX(i)>.99&&c.getZ(i)<.1)c.setXYZ(i,paint.r,paint.g,paint.b);
+    geo.setAttribute('color',c);spareColors.set(color,geo);
+  }
+  return spareColors.get(color);
+}
 export function fitSwimRing(mesh,r){
-  mesh.geometry=openRing;
+  mesh.geometry=r.zone&&r.color?tintedShell(r.color):openRing;
   const dry=r.mounted?1-r.seat:Number(!r.afloat&&(!r.zone||r.parked));
   mesh.position.y+=r.ringFit*dry*(r.mounted?-.24:-.03);
 }

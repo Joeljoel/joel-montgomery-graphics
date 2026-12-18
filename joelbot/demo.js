@@ -1,4 +1,4 @@
-import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.378.0-dev';
+import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.399.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
 
