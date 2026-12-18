@@ -31,8 +31,11 @@ export function canopyRim(parent,d){
         // Long buried toes overlap neighbouring columns, even on the bends.
         // Keep the cross-wall turbine pipe clear, including tilted block corners.
         const foot=nw&&x===47&&Math.abs(z+105)<7.2?22.5:step-20;
-        layer(stone,shale[i%3],0,back,(step+foot)/2,4.95,(step-foot)/2,3.14);
-        layer(stone,sand[(i+1)%3],0,back,(step+top)/2-.4,4.7,(top-step)/2+.4,3.08);
+        // The west terrace has its own fitted strata beneath this same crown.
+        if(!shortcut){
+          layer(stone,shale[i%3],0,back,(step+foot)/2,4.95,(step-foot)/2,3.14);
+          layer(stone,sand[(i+1)%3],0,back,(step+top)/2-.4,4.7,(top-step)/2+.4,3.08);
+        }
         layer(mass,0x527d36,0,back,top-.18,4.8,1.05,3.16);
         layer(mass,green[i%3],.6,back+.1,top+1.1,3.45,shortcut?1.7+.45*wobble:2.3+wobble,2.9);
         layer(leaf,green[1+i%3],-1.5,back-1.32,top+.35,2.4,1.66,1.6);

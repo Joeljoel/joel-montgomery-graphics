@@ -2448,9 +2448,31 @@ function createGreybox(){
   // The fixed west passage meets the descending branch only at full pressure.
   canopy.exit={trail:{a:[44,-44],b:[39.5,-44],half:1.5,h0:LV.deck,h1:LV.deck,L:4.5,topAt:()=>LV.deck},
     floor:bed(36,-44,6,3,LV.deck,'landing',28),
-    door:bed(38.6,-44,.8,3,LV.deck+4.6,'returnGate',4.6),
+    door:bed(34.32,-44,.22,3,LV.deck+2.65,'returnGate',2.65),
     label:'WEST SHORTCUT'};
   canopy.exit.door.exitDoor=true;
+  // Follow the cliff coping, independent of the stair cut on the other side of the ledge.
+  {
+    const west=canopy.exit, jamb=west.door, face=jamb.x-origin;
+    west.height=7.85;
+    const post=z=>[face+.62*clamp((z+36)/14)**2,z,LV.deck];
+    west.pickets=[[-48.3,-45.67].map(post),[-42.33,-39.45,-36.6,-33.7,-30.8,-27.9,-25,-22].map(post)];
+    // Close the return inside the sandstone. Only the short pedestrian leaf moves.
+    bed((face+39.4)/2,-48.22,39.4-face,.44,LV.deck+west.height,'canopyRim',west.height);
+    west.header=bed(face,jamb.z,jamb.w,jamb.d,LV.deck+west.height,'fence',west.height-jamb.thickness);
+    Object.assign(west.header,{base:jamb.h,riverPart:true});
+    for(const run of west.pickets)for(let i=1;i<run.length;i++){
+      const a=run[i-1],b=run[i],dx=b[0]-a[0],dz=b[1]-a[1],len2=dx*dx+dz*dz;
+      const panel=shaped((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(dx)+.6,dz+.6,a[2]+west.height,'fence',
+        (x,z)=>{if(z<a[1]-.3||z>b[1]+.3)return false;
+          const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/len2);
+          return (x-a[0]-dx*t)**2+(z-a[1]-dz*t)**2<.29**2},a[2]-b[2]+west.height+.2);
+      panel.topAt=(_,z)=>panel.h+(b[2]-a[2])*clamp((z-a[1])/dz);
+    }
+    west.pivot=[face,LV.deck,jamb.z-jamb.d/2];
+    west.parked=bed(face+jamb.d/2,west.pivot[2],jamb.d,.18,jamb.h,'fence',jamb.thickness);
+    west.parked.broken=true;
+  }
   canopy.rails.forEach(r=>r.noClimb=true);
   // The shortcut door opens on the durable Canopy clear above the gap water.
 
@@ -2515,6 +2537,7 @@ function createGreybox(){
     if(canopy.open&&canopy.guards?.some(e=>!e.cleared))canopy.encounter.restore(null,true);
     for(const b of canopy.debris)b.broken=(canopy.mask&1)?true:undefined;
     canopy.exit.door.broken=canopy.fill===1?true:undefined;
+    canopy.exit.parked.broken=!canopy.exit.door.broken;
   }
   function canopyTick(p,dt){
     if(canopy.encounter){
@@ -2563,20 +2586,27 @@ function createGreybox(){
     }
     let dist=0;
     function agent(o){
-      const R=o.route,TL=R?timeline(R,o.speed||1.2):null,y=o.y??R?.y??PLAZA;
+      const R=o.route,TL=R?timeline(R,(o.speed||1.2)*1.12):null,y=o.y??R?.y??PLAZA;
       const A={role:o.role||'guest',zone:o.zone||'hub',accent:o.accent,dress:o.dress||null,clip:!!o.clip,seated:!!o.seated,shown:o.shown||(()=>true),y,
-        period:TL?TL.T:1,offset:o.offset||0,
+        roaming:!!TL,period:TL?TL.T:1,offset:o.offset||0,
         pose(t){
           if(!TL)return {x:o.at[0],y,z:o.at[1],h:o.face||0,v:0,s:0};
           let u=((t+A.offset*TL.T)%TL.T+TL.T)%TL.T,lo=0,hi=TL.ev.length-1;
           while(lo<hi){const m=(lo+hi+1)>>1;if(TL.ev[m].t<=u)lo=m;else hi=m-1}
           const e=TL.ev[lo],f=(u-e.t)/e.d;
           if(!e.a){const prev=TL.ev[(lo-1+TL.ev.length)%TL.ev.length];return {x:e.x,y,z:e.z,h:e.h??prev.h,v:0,s:0}}
-          // ease in/out over the first/last metre of a leg that starts or ends at a pause
-          const x=e.a[0]+(e.b[0]-e.a[0])*f,z=e.a[1]+(e.b[1]-e.a[1])*f;
-          // Out-and-back routes keep right, so walkers passing each other use two lanes.
-          const side=R.loop?0:.45,l=e.l||1;
-          return {x:x+side*(e.b[1]-e.a[1])/l,y,z:z-side*(e.b[0]-e.a[0])/l,h:e.h,v:1,s:(e.t+f*e.d)*(o.speed||1.2)};
+          // Integrate a short linear acceleration at stops, preserving exact
+          // leg endpoints and a common circuit period for each group.
+          const ramp=Math.min(.22,.26/e.d);
+          const start=TL.ev[(lo+TL.ev.length-1)%TL.ev.length].a?0:ramp;
+          const end=TL.ev[(lo+1)%TL.ev.length].a?0:ramp;
+          const norm=1-(start+end)/2;
+          const u0=f<start?f*f/(2*start):f>1-end?norm-(1-f)**2/(2*end):f-start/2;
+          const progress=u0/norm,l=e.l;
+          const x=e.a[0]+(e.b[0]-e.a[0])*progress,z=e.a[1]+(e.b[1]-e.a[1])*progress;
+          // Return to the shared waiting point before changing lanes.
+          const side=R.loop?0:.45*smoothT(clamp(Math.min(start?progress*l:2,end?(1-progress)*l:2)/1.4));
+          return {x:x+side*(e.b[1]-e.a[1])/l,y,z:z-side*(e.b[0]-e.a[0])/l,h:e.h,v:1,s:progress*l};
         }};
       return A;
     }

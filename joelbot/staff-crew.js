@@ -1,7 +1,8 @@
+import {advanceWalk,plantSteps} from './guest-walk.js?v=0.333.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.331.0-dev';
-import {detailed} from './crowd.js?v=0.331.0-dev';
+import {guest} from './plaza-guests.js?v=0.333.0-dev';
+import {detailed} from './crowd.js?v=0.333.0-dev';
 
 // v0.77 returning staff. Visual only: no platforms, triggers, dialogue or save state. Each crew member
 // reuses the plaza guests' baked Joelbot-like robot with a costume, shows only when the zone's real
@@ -54,6 +55,15 @@ export function staffCrew(parent,d){
   }
   // Read-only handle for cost checks (not saved, not enumerable).
   if(!('crewSpots' in d))Object.defineProperty(d,'crewSpots',{value:crew.map(c=>c.spot)});
+  // Both detail levels follow the same short inspection route. The staff
+  // member turns while stopped, facing the actual tangent on both legs.
+  function patrol(c,time){
+    const t=((time+c.seed)*1.12)%12,u=t%6,dir=t<6?1:-1;
+    const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+    const off=dir*(ease((u-.5)/4)-.5)*c.pace;
+    c.x=Math.cos(c.face)*off;c.z=-Math.sin(c.face)*off;
+    c.heading=c.face+dir*Math.PI/2*(ease(u*2)-ease((u-4.5)/.7));
+  }
   const step=(time,camera)=>{
     for(const c of crew){
       const dx=camera.position.x-parent.position.x-c.spot.position.x,dz=camera.position.z-c.spot.position.z,dy=camera.position.y-c.spot.position.y;
@@ -72,20 +82,21 @@ export function staffCrew(parent,d){
         }
       }
       if(c.pace){
-        // A slow out-and-back of `pace` units across the facing, pausing and turning at each end.
-        const cyc=t%12,u=cyc%6,there=cyc<6,go=Math.max(0,Math.min(1,(u-.5)/4)),ease=go*go*(3-2*go);
-        const off=(there?ease:1-ease)*c.pace-c.pace/2,moving=u>.5&&u<4.5,step=moving?Math.sin(u*Math.PI*2):0;
-        b.root.position.x=Math.cos(c.face)*off;b.root.position.z=-Math.sin(c.face)*off;
-        b.root.rotation.y=c.face+(moving?(there?-Math.PI/2:Math.PI/2):0);
-        b.body.position.y=.02*step*step;
-        for(let i=0;i<2;i++)b.legs[i].rotation.x=(i?1:-1)*.45*step;
+        patrol(c,time);
+        b.root.position.x=c.x;b.root.position.z=c.z;
+        b.root.rotation.y=c.heading;
+        advanceWalk(c,c.x,c.z,time,false);
+        plantSteps(b,c);
       }
       b.head.rotation.y=.42*Math.sin(t*.45);
       b.head.rotation.x=-.05+.05*Math.sin(t*.9);
     }
   };
-  // v0.98 far-tier entries (static spot positions; the short paced checks stay within a metre of them).
+  // v0.98 far-tier entries (same offsets and headings as the detailed patrols).
   step.far=crew.map(c=>({hasDetail:()=>c.spot.visible,accent:costume[c.role],shown:c.shown,zone:c.role==='engineer'||c.role==='maintenance'?'works':'palm',
-    pose:()=>({x:c.spot.position.x,y:c.spot.position.y,z:c.spot.position.z,h:c.face,v:0,s:0})}));
+    pose:time=>{
+      if(c.pace)patrol(c,time);
+      return {x:c.spot.position.x+(c.x||0),y:c.spot.position.y,z:c.spot.position.z+(c.z||0),h:c.heading??c.face,v:0,s:0};
+    }}));
   return step;
 }

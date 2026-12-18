@@ -1,8 +1,9 @@
+import {advanceWalk,plantSteps} from './guest-walk.js?v=0.333.0-dev';
 import {visitorArt} from './guest-art.js?v=0.331.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part,bake} from './models.js?v=0.10.0';
-import {detailed} from './crowd.js?v=0.331.0-dev';
+import {detailed} from './crowd.js?v=0.333.0-dev';
 
 // Simplified Joelbot proportions. Bake by joint rather than animating a
 // second player rig. Nothing here registers as a platform, actor or pickup.
@@ -77,7 +78,12 @@ export function plazaGuests(parent,height,evac){
   child.root.rotation.y=1.08;
   // Four metres inside the plaza rings. Ease into a pause and turn
   // at each end. Foot phase follows distance, including deceleration.
-  const walk=time=>{const t=time%14,u=t%7,sign=t<7?1:-1,travel=u<1?.5*u*u:u<4?u-.5:u<5?4-.5*(5-u)**2:4;return {t,u,sign,travel}};
+  const walk=time=>{
+    const t=time%14,u=(t%7)*1.12,sign=t<7?1:-1;
+    const travel=u<1?.5*u*u:u<4?u-.5:u<5?4-.5*(5-u)**2:4;
+    const turn=Math.max(0,Math.min(1,u-5.8));
+    return {u,sign,travel,h:(t<7?0:Math.PI)-Math.PI*turn*turn*(3-2*turn)};
+  };
   const near=[false,false];
   const step=(time,camera)=>{
     if(evac?.pending||evac?.age!=null){
@@ -87,7 +93,11 @@ export function plazaGuests(parent,height,evac){
         p.visible=near[i]=detailed(Math.hypot(camera.position.x-parent.position.x-q.x,camera.position.z-q.z,camera.position.y-q.y-.6),near[i]);
         p.position.set(q.x-patch.position.x,.045*q.v*Math.abs(Math.sin(q.s*4)),q.z-patch.position.z);
         p.rotation.y=q.h;
-        if(!i)b.legs.forEach((leg,j)=>leg.rotation.x=(j?1:-1)*.52*q.v*Math.sin(q.s*4));
+        if(!i){
+          p.position.y=0;
+          advanceWalk(b,p.position.x,p.position.z,time,false);
+          plantSteps(b,b);
+        }
       }
       return;
     }
@@ -98,25 +108,18 @@ export function plazaGuests(parent,height,evac){
     const dz=camera.position.z-patch.position.z,dy=camera.position.y-height;
     patch.visible=near[0]=near[1]=visible()&&detailed(Math.hypot(dx,dy-.6,dz),near[0]);
     if(!patch.visible)return;
-    const {t,u,sign,travel}=walk(time);
+    const {h,u,sign,travel}=walk(time);
     const speed=Math.max(0,Math.min(1,u,5-u));
-    const turn=Math.max(0,Math.min(1,u-5.8));
-    const stride=Math.sin(travel*Math.PI*2.5)*speed;
     walker.root.position.z=sign*(travel-2);
-    walker.root.rotation.y=(t<7?0:Math.PI)-Math.PI*turn*turn*(3-2*turn);
-    walker.body.position.y=.024*stride*stride;
-    walker.body.rotation.y=-.12*stride;
+    walker.root.rotation.y=h;
+    advanceWalk(walker,0,walker.root.position.z,time,false);
+    plantSteps(walker,walker);
     walker.head.rotation.y=-.46*(1-speed)*Math.cos(Math.PI*time/7);
-    for(let i=0;i<2;i++){
-      const leg=walker.legs[i],dir=i?1:-1;
-      leg.rotation.x=dir*.52*stride;
-      leg.position.y=.37-.04*stride*stride+.058*Math.max(0,dir*Math.cos(travel*Math.PI*2.5))*speed;
-    }
     child.head.rotation.y=.24*Math.sin(time*.86);
     child.head.rotation.x=-.17+.085*Math.cos(time*1.68);
   };
   step.far=[
-    {accent:0x147fae,shown:visible,zone:'hub',pose:time=>{const w=walk(time);return {x:patch.position.x,y:height,z:patch.position.z+w.sign*(w.travel-2),h:w.t<7?0:Math.PI,v:1,s:w.travel}}},
+    {accent:0x147fae,shown:visible,zone:'hub',pose:time=>{const w=walk(time);return {x:patch.position.x,y:height,z:patch.position.z+w.sign*(w.travel-2),h:w.h,v:w.u<5?1:0,s:w.travel}}},
     {accent:0xb464cf,shown:visible,zone:'hub',kid:true,seated:true,pose:()=>({x:patch.position.x-1.35,y:height,z:patch.position.z+2.1,h:1.08,v:0,s:0})}];
   step.far.forEach((a,i)=>{a.hasDetail=()=>near[i];evac?.bindGuest?.(a,34+i)});
   return step;

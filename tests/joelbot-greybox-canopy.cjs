@@ -80,7 +80,7 @@ log.push('lift, terrace, flat, broad apron (20→'+L.deck+') onto the entry deck
 assert(!C.open&&!W.on()&&C.fill===0,'hub flat before the clear');
 for(let k=0;k<GM.loop.length;k+=7){const q=GM.loop[k];assert(g.waterAt({x:O+q[0],y:L.bed+.3,z:q[1]})!==C.river,'no hidden swim water on the dry bed')}
 assert(C.guards.length===3&&C.guards.every(e=>!e.cleared&&!e.dead),'three guards');
-walk('to the exit',[[46,-44]],'dry');press('KeyW');for(let i=0;i<120*4;i++){head(-1,(-44-p.z)*.5);ticks(1)}keys.clear();assert(p.x-O>39&&p.x-O<40&&Math.abs(p.y-L.deck)<.01&&!C.exit.door.broken,'locked door '+JSON.stringify(p));
+walk('to the exit',[[46,-44]],'dry');press('KeyW');for(let i=0;i<120*4;i++){head(-1,(-44-p.z)*.5);ticks(1)}keys.clear();assert(p.x-O>34.45&&p.x-O<34.7&&Math.abs(p.y-L.deck)<.01&&!C.exit.door.broken,'locked door '+JSON.stringify(p));
 // v0.95 landing (Joel's 16:00 same-camera top-down trace): fan stairs at the catwalk mouth -> flat plaza (south pocket to the
 // hedge and bank, broad north landing) -> trail A / bridge entrance / locked gate, ordinary walking both ways, no jumps.
 {const LD=C.landing2;assert(Math.abs(gr(44,-38)-L.deck)<.001&&Math.abs(gr(41,-44)-L.deck)<.001,'landing flat at the deck height '+[gr(44,-38),gr(41,-44)]);
@@ -136,7 +136,7 @@ log.push('shared clear: jam bursts, river fills over ~'+tFull.toFixed(1)+' s, wa
 routes('filled');
 assert(C.exit.door.broken&&g.dock===undefined&&!g.platforms.some(b=>b.kind==='gapDock'||b.kind==='returnGate'&&b.x===O+33.2),'gate open on clear, no Pump 2, no side dock or second shutter');
 at(42,L.deck,-44);head(-1,0);press('KeyW');ticks(240);keys.clear();
-assert(p.x-O<38.2&&!g.aboard(p,g.bank)&&p.z>g.bankEdge&&p.y<=L.deck,'through the open gate above the water, no far bank '+JSON.stringify(p));
+assert(p.x<C.exit.door.x-.3&&!g.aboard(p,g.bank)&&p.z>g.bankEdge&&p.y<=L.deck,'through the open gate above the water, no far bank '+JSON.stringify(p));
 ticks(120);assert(g.waterAt(p)===g.water&&flight==='float'&&p.y<8,'early visitor lands in gap water');
 head(-1,0);press('KeyW');ticks(120);keys.clear();ticks(120);assert(g.waterAt(p)&&p.y<8,'swimming clear of the shortcut '+JSON.stringify(p));at(42,L.deck,-44);
 log.push('filled: A, B, C, plaza both ways again, still dry-shod');

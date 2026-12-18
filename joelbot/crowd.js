@@ -1,9 +1,10 @@
+import {advanceWalk,plantSteps} from './guest-walk.js?v=0.333.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.331.0-dev';
-import {dressers} from './staff-crew.js?v=0.331.0-dev';
+import {guest} from './plaza-guests.js?v=0.333.0-dev';
+import {dressers} from './staff-crew.js?v=0.333.0-dev';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -104,9 +105,11 @@ export function crowdView(parent,d,extra=[]){
       if(x){
         if(!x.rig&&dist<radius+PRE_MARGIN&&builds<2){rigFor(x);builds++}
         x.near=!!x.rig&&detailed(dist,x.near,radius);
+        const roaming=x.a.roaming&&!(zone==='hub'&&(d.evac.pending||d.evac.age!=null&&d.evac.age<x.a.shelter.join));
+        if(roaming)advanceWalk(x,q.x,q.z,time,x.kid,x.a.gait?.stride,x.a.offset+.11);
         if(x.h===null)x.h=q.h;
         // Turn toward the walking heading at a human pace (no snapping at corners or pauses).
-        let dh=((q.h-x.h+Math.PI*3)%(Math.PI*2))-Math.PI;x.h+=dh*Math.min(1,dt*5);
+        let dh=((q.h-x.h+Math.PI*3)%(Math.PI*2))-Math.PI;x.h+=dh*(roaming?1-Math.exp(-dt*9):Math.min(1,dt*5));
         // Follow the actual flume tangent. Keep the normal turn blend on the pad.
         if(q.bank!==undefined||q.splash!==undefined)x.h=q.h;
         if(x.near){
@@ -145,6 +148,11 @@ export function crowdView(parent,d,extra=[]){
           // v1.00 swim: tipped forward onto the front, low in the water, flutter kick.
           b.root.rotation.x=q.swim?1.3:0;if(q.swim)b.root.position.y=-.1;
           for(let j=0;j<b.legs.length;j++){const dir=j?1:-1;b.legs[j].rotation.x=q.swim?dir*.35*Math.sin(t*7):sit?-1.35:dir*.5*step}
+          if(roaming)plantSteps(b,x);
+          else if(x.a.roaming){
+            for(const leg of b.legs){leg.position.z=0;leg.position.y=.37}
+            b.body.rotation.z=0;
+          }
           b.head.rotation.y=(q.look||0)+(q.v?.12:.42)*Math.sin(t*.45*(gait?.look??1)+(gait?.phase??0));b.head.rotation.x=-.05+.05*Math.sin(t*.9);
           continue;
         }
@@ -157,7 +165,9 @@ export function crowdView(parent,d,extra=[]){
       const M=x?x.M:f.M,hold=x||f;
       // Throttle: beyond SLOW the far matrix refreshes every third frame (positions are time-derived, so nothing drifts).
       if(q.seat!==undefined||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.fresh!==true){
-        const bob=q.v?.03*Math.abs(Math.sin(q.s*Math.PI*1.25)):0;
+        const bob=x?.a.roaming&&x.cycle!==undefined
+          ? .022*x.weight*Math.sin(2*Math.PI*x.cycle)**2
+          : q.v ? .03*Math.abs(Math.sin(q.s*Math.PI*1.25)) : 0;
         Q.setFromAxisAngle(Y,x?x.h:q.h);if(q.swim)Q.multiply(QX);
         if(q.seat!==undefined)Q.multiply(tilt.setFromAxisAngle(axis,.38*(q.stroke||0)));
         const scale=q.seat!==undefined?size.set(1,1-.28*q.seat,1):seated?SEAT:ONE;
