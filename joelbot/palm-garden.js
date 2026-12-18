@@ -36,6 +36,12 @@ export function palmGarden(root,tufts=[],gate=null){
     }
   }
   function bush(o,s,flowers){
+    // The last two Palm slide hoops roll the low lip towards the meadow.
+    // Shorten just the crowns under that lip, keeping the same seed and roots.
+    if(o.y>12&&o.y<12.2&&o.z>15&&o.x>-123&&o.x<-113){
+      const edge=Math.max(0,Math.abs(o.x+118)-3.3);
+      s=Math.min(s,.38+.57*edge);
+    }
     for(let j=0;j<11;j++){
       const r=s*(.6+rand()*.64),high=j>=7;
       leaf(o,j*2.4+rand()*.55,high?r*.62:r,r*(high?.66:.36),r*(high?.95:rand()*.4-.3),r*.22,greens[(j+Math.floor(rand()*3))%6]);

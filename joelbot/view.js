@@ -1,13 +1,13 @@
-import {moveTrails} from './motion.js?v=0.307.0-dev';
+import {moveTrails} from './motion.js?v=0.316.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.170.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.317.0-dev';
 import {propulsion} from './thrust.js?v=0.302.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.281.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {parkFinishes} from './park-finishes.js?v=0.293.0-dev';
-import {playerArt} from './player-art.js?v=0.272.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.304.0-dev';
+import {parkFinishes} from './park-finishes.js?v=0.312.0-dev';
+import {playerArt} from './player-art.js?v=0.313.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.317.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.261.0-dev';
 import {bossEffects} from './boss-view.js?v=0.286.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.260.0-dev';
@@ -229,9 +229,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.306.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.317.0-dev';
 import {landView} from './world.js?v=0.239.0-dev';
-import {slideParkView} from './demo.js?v=0.304.0-dev';
+import {slideParkView} from './demo.js?v=0.315.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
@@ -289,9 +289,7 @@ export function createView(game){
   }
   const patrols=actors.map((e,i)=>e.kind==='thrower'?throwerPatrol(enemyParents[i]):patrol(enemyParents[i],e.kind,e.starter,
     e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined,
-    enemyParents[i]===scene&&(
-      (preview==='basic-art'&&e.hunts&&e.lane===-6)||
-      (preview==='bounce-art'&&e.kind==='spring'&&e.lane===3))));
+    e!==game.bossStation?.unit));
   const throwerFx=throwerEffects(scene,game.throwerStation);
   const bossFx=bossEffects(scene,game.bossStation);
   const court=layers.find(l=>l.map.greybox);

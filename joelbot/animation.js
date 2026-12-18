@@ -7,6 +7,7 @@ const pulse=(t,start,end)=>t<=start||t>=end?0:Math.sin(Math.PI*(t-start)/(end-st
 export function animateRobot(rig){
   const {root,pivot,body,head,eyes,limbs,lamp,chassis}=rig;
   const weights={};
+  const tilt=body.quaternion.clone(),axis=body.position.clone();
   let yaw,previous,swimPhase=0,phase=0,idle=0,lead=1,launchAge=1,spin=0;
   let offsetX=0,offsetZ=0,previousSpeed=0,braking=0;
   return (p,s,smooth)=>{
@@ -43,13 +44,17 @@ export function animateRobot(rig){
     const roll=drill?tau*(1.4*s.diveTime+4.1*Math.max(0,s.diveTime-.1)):0;
     const rocket=s.mega&&s.flight==='rebound'?pulse(s.moveAge,0,.34):0;
     const spinAge=!drill&&s.attack>0?1-s.attack/s.spinDuration:0;
-    // One readable strike on the existing attack clock. Held turns
-    // still accumulate through extraTurns, including the airborne rotor.
-    const wind=smooth(spinAge/.19)*(1-smooth((spinAge-.19)/.18));
-    const turns=smooth((spinAge-.19)/.61);
-    const sweepOut=smooth((spinAge-.19)/.14)*smooth((.83-spinAge)/.2);
-    const snap=pulse(spinAge,.69,1);
-    const flare=sweepOut*(.8+.22*pulse(spinAge,.22,.62));
+    // Negative local Y turns clockwise from overhead. Holds stop the
+    // attack clock near .5 and advance extraTurns instead. Finish at a
+    // whole turn, consuming any fractional remainder only after release.
+    const extra=spinAge>0?s.extraTurns||0:0;
+    const spinPhase=smooth((spinAge-.10)/.88);
+    const tail=smooth((spinAge-.55)/.43);
+    const turns=spinPhase+extra+(Math.floor(extra+.78)-extra)*tail;
+    const wind=pulse(spinAge,0,.26);
+    const sweepOut=smooth((spinAge-.1)/.21)*smooth((.97-spinAge)/.21);
+    const snap=pulse(spinAge,.8,1);
+    const flare=smooth((spinAge-.18)/.23)*smooth((.89-spinAge)/.24);
     const tip=s.tumble||0,age=s.tumbleAge||0;
     const forward=smooth(((s.tumbleSpeed||0)-.3)/1.4);
     const rollPhase=Math.min(1,age/.4),tuckRoll=Math.sin(Math.PI*rollPhase);
@@ -135,7 +140,7 @@ export function animateRobot(rig){
     const absorb=run*pulse(beat,0,stance*2);
     const flightArc=run*pulse(beat,stance*2,1);
     const drive=run*pulse(beat,stance,.76);
-    const strideWeight=run*(1-sweepOut);
+    const strideWeight=run;
     const step=Math.cos(phase+.21)*strideWeight,pass=Math.sin(phase)*strideWeight;
     const bounce=(.026+.046*sprint)*flightArc;
     const bob=-.019*absorb+.003*drive;
@@ -151,7 +156,7 @@ export function animateRobot(rig){
     // Keep the shell rigid through the stride. Let the knees and ankles
     // absorb contact, reserving large shape changes for attacks and impact.
     const stretch=1-.235*compression-.105*diveCurl+.115*pound*(1-load)
-      -.045*takeoff+.066*push-.045*curl-.03*brake-.15*wind-.08*sweepOut-.06*dashLoad;
+      -.045*takeoff+.066*push-.045*curl-.03*brake-.06*dashLoad;
     const vault=blend('vault',s.vault?smooth(s.vault.age/.18):0,29);
     // Start the reach on approach, before the collision capsule hits the wall.
     // Measure from the actual plane, since the simulation can stop short by a step.
@@ -170,19 +175,14 @@ export function animateRobot(rig){
     offsetZ=mix(offsetZ,dz,attach);
     const hands=blend('hands',Math.max(reachWall,wall),30);
     root.position.set(p.x+offsetX,p.y+(s.raft?.lift||0),p.z+offsetZ);
-    const extra=drill?0:s.extraTurns||0;
-    const unwind=(Math.round(extra)-extra)*smooth((spinAge-.5)/.5);
-    root.rotation.y=2.17*sit+tau*(extra+unwind)+yaw-.91*wind+tau*turns+.39*snap+.81*surf;
+    root.rotation.y=2.17*sit+yaw+.81*surf;
     // The glazed Palm bend rolls the full seat around the slide floor.
     root.rotation.z=s.seatRoll||0;
     if(s.seatLift)root.translateY(s.seatLift);
     root.scale.set(1/Math.sqrt(stretch),stretch,1/Math.sqrt(stretch));
-    root.scale.y*=1-.12*flare+.068*snap;
-    root.scale.x*=1+.095*flare-.04*snap;
-    root.scale.z=root.scale.x;
     pivot.scale.set(1-.10*burst,1+jetStretch,1-.13*burst);
-    pivot.rotation.x=spin+diveAngle+1.49*burst+.83*diveCurl+.38*double-.29*recoil-.13*wind;
-    pivot.rotation.y=-.44*wind+.15*snap;
+    pivot.rotation.x=spin+diveAngle+1.49*burst+.83*diveCurl+.38*double-.29*recoil;
+    pivot.rotation.y=0;
     // Third is a front tuck, fourth a cartwheel, fifth a twisting somersault.
     const trick=s.flipTime>0?tau*smooth(flip):0;
     if(s.combo===5)pivot.rotation.y+=trick;
@@ -233,10 +233,12 @@ export function animateRobot(rig){
     head.rotation.y+=.43*dizzy*Math.sin(time*7);
     body.rotation.x=mix(body.rotation.x,.06,barrel)-.18*rocket;
     head.rotation.x+=.4*barrel-.22*rocket;
+    // Keep the waist seated on the pelvis and the display rigid.
     body.rotation.x*=1-sweepOut;
-    body.rotation.z=mix(body.rotation.z,.23,sweepOut)-.24*wind+.19*snap;
-    head.rotation.y+=.68*wind+.32*sweepOut-.29*snap;
-    head.scale.set(1+.06*flare,.83*(1-.05*flare-.09*wind),.95+.06*flare);
+    body.rotation.z*=1-sweepOut;
+    body.rotation.y=body.rotation.y*(1-sweepOut)-tau*turns;
+    head.rotation.y+=.14*wind+.12*sweepOut-.1*snap;
+    head.scale.set(1,.83,.95);
     const blink=pulse(time%4.7,1.7,1.87)+pulse(time%4.7,3.92,4.04);
     const reaction=(s.openingAge||0)-6.6;
     const shock=smooth((reaction-1.34)/.21)*(1-smooth((reaction-4.5)/.3));
@@ -283,11 +285,15 @@ export function animateRobot(rig){
       arm.rotation.z=mix(arm.rotation.z,side*.18,burst);
       arm.rotation.x=mix(arm.rotation.x,.15+side*.19,burst);
       elbow.rotation.x*=1-.93*burst;
-      arm.rotation.z=mix(arm.rotation.z,side>0?1.43:-.75,sweepOut);
+      // Counter the running shoulder pump while the hands are extended.
+      arm.position.y=mix(arm.position.y,.237,sweepOut);
+      arm.rotation.y*=1-sweepOut;
+      elbow.rotation.z*=1-sweepOut;
+      arm.rotation.z=mix(arm.rotation.z,side>0?1.73:-1.66,sweepOut);
       if(s.combo===4||s.combo===5)arm.rotation.z=mix(arm.rotation.z,side*(s.combo===4?2.43:1.45),curl);
-      arm.rotation.x=mix(arm.rotation.x,side>0?-.14:.78,sweepOut)+side*.39*snap;
+      arm.rotation.x=mix(arm.rotation.x,side>0?-.12:.15,sweepOut)+side*.39*snap;
       elbow.rotation.x=mix(elbow.rotation.x,-1.16,wind);
-      elbow.rotation.x=mix(elbow.rotation.x,side>0?-.09:-1.38,sweepOut)-.48*snap;
+      elbow.rotation.x=mix(elbow.rotation.x,side>0?-.11:-.26,sweepOut)-.48*snap;
       arm.rotation.x=mix(arm.rotation.x,side>0?-1.15:1.32,pose);
       arm.rotation.z=mix(arm.rotation.z,side>0?.18:-.71,pose);
       elbow.rotation.x*=1-pose;
@@ -428,15 +434,24 @@ export function animateRobot(rig){
         ankle.rotation.x-=(.30+side*.34)*ready;
       }
     }
-    if(wind||sweepOut||snap){
-      for(const {side,leg,knee,arm,ankle} of limbs){
-        arm.rotation.z+=side*.48*wind;
-        arm.rotation.x+=side*.98*wind;
-        const tuck=(side<0?.66:.14)*sweepOut+.31*wind+.14*snap;
-        leg.rotation.x-=tuck;
-        knee.rotation.x+=1.53*tuck;
-        ankle.rotation.x-=.48*tuck;
-        leg.rotation.z+=side*(.28*wind+.17*sweepOut+.26*snap);
+    if(wind)for(const {side,arm} of limbs){
+      arm.rotation.z+=side*.48*wind;
+      arm.rotation.x+=side*.98*wind;
+    }
+    // Travel stays in world space while the waist turns underneath.
+    // Transform the horizontal tilt axis back through Flip, never Chassis.
+    const vx=blend('spinX',p.vx,23),vz=blend('spinZ',p.vz,23);
+    if(sweepOut){
+      const pace=Math.hypot(vx,vz);
+      const drift=1-smooth(pace/2);
+      const gain=.225/Math.max(10,pace);
+      const x=gain*vz+.044*drift*Math.sin(4.7*time);
+      const z=-gain*vx+.052*drift*Math.cos(3.8*time);
+      const amount=Math.hypot(x,z);
+      if(amount>1e-6){
+        tilt.copy(root.quaternion).multiply(pivot.quaternion).invert();
+        axis.set(x/amount,0,z/amount).applyQuaternion(tilt);
+        body.quaternion.premultiply(tilt.setFromAxisAngle(axis,amount*sweepOut));
       }
     }
     return {barrel,roll,heading:root.rotation.y,sweepOut,flare,foot:foot?(phase<Math.PI?1:-1):0};

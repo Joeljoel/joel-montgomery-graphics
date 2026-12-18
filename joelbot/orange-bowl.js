@@ -1,3 +1,4 @@
+import {filmMap} from './slide-flow.js?v=0.315.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.235.0-dev';
 import * as T from './vendor/three.module.min.js';
 
@@ -101,7 +102,7 @@ export function summitModel(root,approach,filmProfile){
     function sheet(profile,color,last,film){
       const start=new T.Color(color);
       const finish=new T.Color(film?0x8deaff:incoming?0xd74631:0x174078);
-      const pos=[],colors=[],index=[],stride=last.length;
+      const pos=[],colors=[],index=[],uv=[],stride=last.length;
       for(let i=0;i<=steps;i++){
         const t=i/steps,w=t*t*(3-2*t);
         const q=leg.path(mix(cut,end,t)/leg.length);
@@ -118,8 +119,10 @@ export function summitModel(root,approach,filmProfile){
             edge.z+=sign*(1-w)*.04*Math.sin(q.face);
             rails[sign<0?0:1].push([edge,w]);
           }
-          colors.push(tint.r,tint.g,tint.b);
-          if(film)colors.push(1-w);
+          if(film){
+            uv.push((fraction+1)*.5,mix(cut,end,t)/9);
+            colors.push(1,1,1,1-w);
+          }else colors.push(tint.r,tint.g,tint.b);
           const k=pos.length/3-1;
           if(i&&j)index.push(k-stride-1,k-1,k,k-stride-1,k,k-stride);
         }
@@ -132,7 +135,12 @@ export function summitModel(root,approach,filmProfile){
       const m=new T.Mesh(geometry,new T.MeshPhongMaterial({vertexColors:true,
         side:T.DoubleSide,shininess:68,transparent:film,depthWrite:!film}));
       root.add(m);
-      if(film)joinFilms.push(m);
+      if(film){
+        geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+        m.material.map=filmMap('summit');
+        m.material.forceSinglePass=true;
+        joinFilms.push(m);
+      }
     }
     sheet(bed,leg.shellColor,skin,false);
     sheet(hull,0x174078,skin,false);

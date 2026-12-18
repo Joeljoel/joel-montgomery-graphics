@@ -1,106 +1,124 @@
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
-// One static, depth-tested mesh. Each stroke has a rounded leading
-// shoulder, a long pointed tail and its own spiral pitch.
-function whirlwind(){
-  const points=[],colors=[],indices=[];
-  function stroke(a,arc,r,y,dr,dy,width,height,inks){
-    const start=points.length/3,palette=inks.map(c=>new T.Color(c));
-    for(let i=0;i<=32;i++){
-      const u=i/32,theta=a+arc*u;
-      const fan=Math.min(1,7*u)**.65*(1-u**1.42)**.86;
-      const radius=r+dr*u+.10*Math.sin(u*Math.PI);
-      for(let j=0;j<8;j++){
-        const angle=j*Math.PI/4,d=radius+width*fan*Math.cos(angle);
-        points.push(d*Math.cos(theta),y+dy*u+height*fan*Math.sin(angle),d*Math.sin(theta));
-        colors.push(...palette[j<3?j:j<6?3:0].toArray());
-        if(i===32)continue;
-        const k=start+8*i+j,n=start+8*i+(j+1)%8;
-        indices.push(k,n,k+8,n,n+8,k+8);
-      }
+// Closed tapered sections sweep back from each live joint in waist space.
+// One dynamic batch. No historical poses or lower-body copies.
+function fallbackSweep(scene){
+  const paths=[],indices=[],colors=[],steps=16,sides=10;
+  function arc(joint,x,y,z,span,width,height,base,highlight,fall=0){
+    const first=colors.length/3,shade=new T.Color(base),light=new T.Color(highlight);
+    paths.push({joint,anchor:new T.Vector3(x,y,z),span,width,height,fall});
+    for(let i=0;i<=steps;i++)for(let j=0;j<sides;j++){
+      const k=first+i*sides+j,l=first+i*sides+(j+1)%sides;
+      if(i<steps)indices.push(k,k+sides,l,l,k+sides,l+sides);
+      const t=.5+.5*Math.sin(j*2*Math.PI/sides);
+      colors.push(shade.r+(light.r-shade.r)*t,shade.g+(light.g-shade.g)*t,shade.b+(light.b-shade.b)*t);
     }
   }
-  const flame=[0xff5008,0xff9212,0xffde57,0xeb4107];
-  const gold=[0xff850a,0xffcf32,0xfff1a1,0xff6e09];
-  const cream=[0xffdf72,0xfff8d0,0xfffee2,0xffb42a];
-  const cyan=[0x06bcd9,0x23f5ff,0xc1ffff,0x00bce2];
-  // Leave windows between the turns for the moving hands and feet.
-  for(const a of [0,Math.PI]){
-    stroke(a,1.68,.65,-.49,.33,.17,.098,.041,flame);
-    stroke(a+.43,2.54,.87,-.045,.27,.22,.17,.104,gold);
-    stroke(a+1.56,2.15,.78,.17,.49,.18,.16,.087,flame);
-    stroke(a+.63,1.55,1.15,-.10,.25,.20,.075,.032,cream);
-    stroke(a-.42,1.36,1.23,-.09,.19,.25,.064,.035,cyan);
-    stroke(a+1.42,1.07,1.26,.09,.32,.24,.041,.022,gold);
-    stroke(a+.3,.84,1.37,-.16,.23,.12,.029,.014,cream);
-    stroke(a+2.46,1.32,.68,.43,.32,.16,.085,.039,gold);
+  for(const side of ['Left','Right']){
+    const hand=side+'Wrist';
+    arc(side+'Elbow',0,-.042,0,1.16,.111,.087,0x492317,0xff8327);
+    arc(hand,0,-.072,0,1.43,.099,.105,0x99afbf,0xfff3d7,-.038);
+    arc(hand,0,-.23,0,.83,.012,.014,0xff941f,0xffe092,.035);
+    arc(hand,0,-.26,.046,.56,.008,.008,0x49bccc,0xa6f6ff);
   }
-  stroke(2.7,1.82,.67,.51,.18,.11,.04,.019,cream);
-  stroke(.94,1.41,.91,-.55,.35,.1,.06,.027,cyan);
+  // The outer enamel and the lit ear trace shorter concentric arcs.
+  arc('Helmet',.336,0,-.025,1.37,.078,.183,0xad3408,0xff881e);
+  arc('Helmet',.385,0,0,1.04,.046,.073,0x092347,0x174065);
+  arc('Helmet',.422,0,0,.82,.017,.037,0x08a5c1,0x76ffff);
+  arc('Helmet',.235,0,.278,.93,.061,.149,0x071222,0x183555);
+  arc('Helmet',.306,.015,.248,.55,.016,.03,0x164467,0x31a6ce);
   const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  const pos=new T.BufferAttribute(new Float32Array(colors.length),3).setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('position',pos);
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   geo.setIndex(indices);
-  const m=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.FrontSide,
-    transparent:true,opacity:.84,depthWrite:false,forceSinglePass:true}));
-  m.visible=false;m.name='Whirlwind';return m;
+  const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,
+    transparent:true,depthWrite:false,side:T.FrontSide}));
+  mesh.name='Fallback sweep';mesh.visible=mesh.frustumCulled=mesh.matrixAutoUpdate=false;
+  scene.add(mesh);
+  const inv=new T.Matrix4(),point=new T.Vector3();
+  let waist;
+  return strength=>{
+    mesh.visible=false;
+    if(!(strength>.015))return;
+    if(!waist){
+      waist=scene.getObjectByName('Joelbot asset')?.getObjectByName('Chassis');
+      if(!waist)return;
+      for(const path of paths)path.node=waist.getObjectByName(path.joint);
+    }
+    waist.updateWorldMatrix(true,true);
+    mesh.matrix.copy(waist.matrixWorld);mesh.matrixWorldNeedsUpdate=true;
+    inv.copy(mesh.matrix).invert();
+    let k=0;
+    for(const path of paths){
+      if(!path.node)return;
+      point.copy(path.anchor).applyMatrix4(path.node.matrixWorld).applyMatrix4(inv);
+      const angle=Math.atan2(point.z,point.x),r=Math.hypot(point.x,point.z);
+      for(let i=0;i<=steps;i++){
+        const u=i/steps,a=angle-path.span*strength*u;
+        const c=Math.cos(a),s=Math.sin(a),f=Math.min(1,8*u)*Math.sqrt(1-u*u)*(1-.42*u);
+        for(let j=0;j<sides;j++){
+          const t=j*2*Math.PI/sides,d=r+path.width*f*Math.cos(t);
+          pos.setXYZ(k++,d*c,point.y+path.fall*u+path.height*f*Math.sin(t),d*s);
+        }
+      }
+    }
+    pos.needsUpdate=true;
+    mesh.material.opacity=.83*strength;
+    mesh.visible=true;
+  };
 }
 
-// Share the fitted robot geometry. Each echo keeps the animated elbow,
-// wrist, finger and ankle transforms, trailing the positive-Y spin.
-function limbEchoes(scene){
-  const root=new T.Group(),parts=[],turn=new T.Matrix4(),relative=new T.Matrix4();
-  const spread=new T.Matrix4(),local=new T.Matrix4();
-  root.name='Spin echoes';root.visible=false;scene.add(root);
-  function bind(){
-    const robot=scene.getObjectByName('Joelbot');
-    robot?.traverse(o=>{
-      const match=/^(Left|Right)(Arm|Elbow|Wrist|FingerFront|FingerBack|Thumb|Boot|Knee) shell$/.exec(o.userData.name);
-      if(!match)return;
-      const boot=match[2]==='Boot'||match[2]==='Knee';
-      o.traverse(source=>{
-        if(!source.isMesh)return;
-        const mat=source.material.clone();
-        mat.transparent=true;mat.depthWrite=false;mat.forceSinglePass=true;
-        const copies=new T.InstancedMesh(source.geometry,mat,2);
-        copies.frustumCulled=false;
-        root.add(copies);parts.push({source,copies,boot,side:match[1]==='Left'?1:-1});
-      });
-    });
-  }
-  return (p,strength)=>{
-    root.visible=strength>.02;
-    if(!root.visible)return;
-    if(!parts.length)bind();
-    if(!parts.length)return;
-    root.position.set(p.x,p.y,p.z);
-    local.makeTranslation(-p.x,-p.y,-p.z);
-    for(const {source,copies,boot,side} of parts){
-      source.updateWorldMatrix(true,false);
-      copies.visible=source.visible;
-      copies.material.opacity=.86*strength;
-      relative.multiplyMatrices(local,source.matrixWorld);
-      for(let i=0;i<2;i++){
-        const lag=(boot ? .91 : .69)*(i+1)*strength;
-        // Stretch the whole chain in one frame so the joint seams
-        // stay together. Fan the shoes farther out than the wrists.
-        const width=1+strength*(boot ? .8+.34*i : .43+.18*i);
-        spread.makeScale(width,1,width);
-        const reach=strength*side*(boot ? .28+.08*i : .06);
-        spread.setPosition(reach*Math.cos(p.face),strength*(boot ? .04+.09*i : .23-.39*i),-reach*Math.sin(p.face));
-        turn.makeRotationY(-lag).multiply(spread).multiply(relative);
-        copies.setMatrixAt(i,turn);
-      }
-      copies.instanceMatrix.needsUpdate=true;
+// The authored arcs share the exact Chassis and Helmet transforms. Only
+// the paired claw impressions pulse during the fastest part of each turn.
+function waistSweep(scene){
+  let fallback,asset,body,head,arms,glass,trace,claws;
+  const unit=new T.Group();
+  unit.name='Waist sweep';unit.visible=false;scene.add(unit);
+  parkAsset('WaistSmear',model=>{
+    const parts=['Gauntlets','VisorWake','CyanTrace','ClawEcho'].map(n=>model.getObjectByName(n));
+    if(!parts.every(o=>o?.geometry?.attributes.color))return;
+    [arms,glass,trace,claws]=parts;
+    for(const m of parts){
+      const opts={vertexColors:true,transparent:true,depthWrite:false,side:T.FrontSide};
+      m.material=m===glass?new T.MeshPhongMaterial({...opts,shininess:95,specular:0x455467}):new T.MeshBasicMaterial(opts);
+      m.castShadow=m.receiveShadow=false;
+      m.matrixAutoUpdate=false;
+      m.renderOrder=m===trace||m===claws?3:2;
     }
+    fallback?.(0);
+    unit.add(model);asset=model;
+  },'0.316.0-dev');
+  return (strength,extra)=>{
+    unit.visible=strength>.015;
+    if(!asset){
+      if(unit.visible&&!fallback)fallback=fallbackSweep(scene);
+      fallback?.(strength);
+      return;
+    }
+    if(!unit.visible)return;
+    if(!body){
+      body=scene.getObjectByName('Joelbot asset')?.getObjectByName('Chassis');
+      if(!body){unit.visible=false;return;}
+      head=body.getObjectByName('Helmet');
+    }
+    head.updateWorldMatrix(true,false);
+    for(const m of asset.children){
+      m.matrix.copy((m===arms||m===claws?body:head).matrixWorld);
+      m.matrixWorldNeedsUpdate=true;
+      m.material.opacity=strength*(m===arms?.77:.95);
+    }
+    const beat=.5+.5*Math.cos(extra*Math.PI*2);
+    claws.material.opacity=.93*T.MathUtils.smoothstep(strength,.84,1)*beat;
+    claws.visible=claws.material.opacity>.045;
   };
 }
 
 // Mesh origins are the axis of the sweep and the leading end of each wake.
 export function moveTrails(scene,makeFallback){
   const up=new T.Vector3(0,1,0),aft=new T.Vector3();
-  const sweep=whirlwind(),echo=limbEchoes(scene);scene.add(sweep);
+  const sweep=waistSweep(scene);
   let wake,helix,fallback;
   parkAsset('Motion',asset=>{
     const parts=['Sweep','Wake','Helix'].map(name=>asset.getObjectByName(name));
@@ -115,19 +133,8 @@ export function moveTrails(scene,makeFallback){
     [,wake,helix]=parts;
   },'0.267.0-dev');
   return (p,pose,s)=>{
-    const {heading,sweepOut,flare,roll}=pose;
-    echo(p,sweepOut);
-    sweep.visible=sweepOut>.01;
-    if(sweep.visible){
-      // The attack clock pauses during a hold. Breathe every three
-      // extra rotations without extending the attack or its recovery.
-      const phase=(s.extraTurns||0)*Math.PI*2/3;
-      const dip=.5-.5*Math.cos(phase);
-      const size=Math.sqrt(sweepOut)*(.74+.26*flare);
-      sweep.position.set(p.x,p.y+.79-.10*dip,p.z);
-      sweep.rotation.set(.07,heading,.13+.05*Math.sin(phase),'YXZ');
-      sweep.scale.set(size*(1-.18*dip),size*(1-.47*dip),size*(1-.18*dip));
-    }
+    const {roll}=pose;
+    sweep(pose.flare,s.extraTurns||0);
     if(!wake){
       if(fallback||pose.barrel>0)(fallback??=makeFallback(scene))(p,{...pose,sweepOut:0});
       return;

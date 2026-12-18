@@ -28,18 +28,45 @@ const wall={
   0xbc3007:[.83,.26],0xff8d25:[.79,.22],0x040d18:[.60,.32],0x3c586f:[.71,.29],
   0x042255:[.015,.42],0x093570:[.015,.38],0x02091a:[.035,.43]
 };
-function robotFinish(key,name,p,shin){
-  if(shin)return [.71,.24];
-  if(key===0xff2400||key===0x7d0a00)return [.13,.57];
-  if(key===0xff7302)return [.76,.24];
-  if(key!==0x010614&&key!==0x101e33)return;
-  // The cup is part of the chassis. Use shell-local coordinates to
-  // separate it from the chest insert and the hinge from the boot.
-  if(/Chassis/.test(name)&&Math.abs(p.x)>.18&&p.y>.106)return [.84,.19];
-  if(/Arm|Elbow|Knee|Leg|Wrist/.test(name))return [.80,.21];
-  if(key===0x101e33)return /Boot/.test(name)?undefined:[.68,.26];
-  if(/Finger|Thumb/.test(name))return [.74,.23];
-  if(/Boot/.test(name)&&Math.abs(p.x)>.064&&Math.abs(p.y)<.041&&Math.abs(p.z)<.041)return [.80,.21];
+// Smooth enamel study. Keep painted panels and inset ear lights in one batch.
+function heroFinish(o,texture){
+  const base=o.material,name=o.name+' '+o.parent.name;
+  // bindPlayer already isolated the charge lens and animates this exact instance.
+  const charge=/Charge/.test(name);
+  const m=charge?base:base.clone();
+  m.envMap=texture;m.envMapIntensity=.65;
+  if(m.name==='Ice cyan'){
+    m.roughness=0;
+    if(!charge)m.emissive.setHex(0x49dfed);
+    m.emissiveIntensity=1.36;
+  }else if(m.name==='Optical shield'){
+    m.metalness=.1;m.roughness=0;
+  }else if(m.name==='Outsole'){
+    const steel=/Knee/.test(name);
+    m.metalness=steel?.79:0;m.roughness=steel?.24:.72;
+  }else if(m.name==='Enamel'&&o.geometry.attributes.color){
+    const c=o.geometry.attributes.color,mrl=new Float32Array(c.count*3);
+    const boot=/Boot/.test(name),lit=/Helmet|Eye/.test(name);
+    for(let i=0;i<c.count;i++){
+      const r=c.getX(i),g=c.getY(i),b=c.getZ(i);
+      const warm=r>.4&&r>1.44*g&&g>b*1.3;
+      const ivory=r>.47&&g>.47&&b>.35&&g>r*.65;
+      const joint=!boot&&r<.15&&g<.24&&b<.38;
+      mrl[i*3]=warm?0:ivory?.08:joint?.79:.13;
+      mrl[i*3+1]=warm?(g<.11?.27:.23):ivory?.27:joint?.24:.41;
+      if(lit&&g>.32&&b>.31&&r<g*.4&&b>g*.7)mrl[i*3+2]=1.36;
+    }
+    o.geometry.setAttribute('heroMRL',new T.BufferAttribute(mrl,3));
+    m.customProgramCacheKey=()=>'hero-enamel-1';
+    m.onBeforeCompile=shader=>{
+      shader.vertexShader='attribute vec3 heroMRL; varying vec3 vHero;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n vHero=heroMRL;');
+      shader.fragmentShader='varying vec3 vHero;\n'+shader.fragmentShader
+        .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n metalnessFactor=vHero.x; roughnessFactor=vHero.y;')
+        .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(.045,.62,.79)*vHero.z;');
+    };
+  }
+  o.material=m;
 }
 function finishShader(shader){
   shader.vertexShader='attribute vec2 parkMR; varying vec2 vParkMR;\n'+shader.vertexShader
@@ -78,31 +105,28 @@ export function parkFinishes(renderer){
     root.updateMatrixWorld(true);
     root.traverse(o=>{
       if(!o.isMesh||!o.material.isMeshStandardMaterial)return;
-      const base=o.material,geo=o.geometry,{color,position}=geo.attributes;
+      const base=o.material,geo=o.geometry,{color}=geo.attributes;
       const name=o.name+' '+o.parent.name;
-      const optical=base.name==='Optical shield'||(/Eye/.test(name)&&base.name==='Ice cyan');
-      const shin=/Knee/.test(name)&&base.name==='Outsole';
-      const panel=/Pool_straight|Market_arc|Reveal|Door_kit|East_line|West_line|East_lamp|West_lamp/.test(name);
-      if(hero ? !(optical||shin||base.name==='Enamel') : !(panel&&base.name==='Paint'))return;
-      const m=base.clone();
-      if(optical)m.roughness=0;
-      else{
-        if(!color)return;
-        const mr=new Float32Array(color.count*2),p=new T.Vector3();
-        const frame=o.parent.isGroup&&/shell/.test(o.parent.name)?o.parent:o;
-        let changed=false;
-        for(let i=0;i<color.count;i++){
-          const key=(Math.round(color.getX(i)*255)<<16)|(Math.round(color.getY(i)*255)<<8)|Math.round(color.getZ(i)*255);
-          const pair=hero?robotFinish(key,name,p.fromBufferAttribute(position,i).applyMatrix4(frame.matrix),shin):wall[key];
-          if(pair)changed=true;
-          mr[2*i]=pair?.[0]??base.metalness;
-          mr[2*i+1]=pair?.[1]??base.roughness;
-        }
-        if(!changed){m.dispose();return}
-        geo.setAttribute('parkMR',new T.BufferAttribute(mr,2));
-        m.customProgramCacheKey=()=>'park-mr-1';
-        m.onBeforeCompile=finishShader;
+      if(hero){
+        probe??=reflections(renderer);
+        return heroFinish(o,probe.texture);
       }
+      const panel=/Pool_straight|Market_arc|Reveal|Door_kit|East_line|West_line|East_lamp|West_lamp/.test(name);
+      if(!panel||base.name!=='Paint'||!color)return;
+      const m=base.clone();
+      const mr=new Float32Array(color.count*2);
+      let changed=false;
+      for(let i=0;i<color.count;i++){
+        const key=(Math.round(color.getX(i)*255)<<16)|(Math.round(color.getY(i)*255)<<8)|Math.round(color.getZ(i)*255);
+        const pair=wall[key];
+        if(pair)changed=true;
+        mr[2*i]=pair?.[0]??base.metalness;
+        mr[2*i+1]=pair?.[1]??base.roughness;
+      }
+      if(!changed){m.dispose();return}
+      geo.setAttribute('parkMR',new T.BufferAttribute(mr,2));
+      m.customProgramCacheKey=()=>'park-mr-1';
+      m.onBeforeCompile=finishShader;
       probe??=reflections(renderer);
       m.envMap=probe.texture;m.envMapIntensity=.54;
       o.material=m;

@@ -4,20 +4,22 @@ import {outfitModel} from './outfits.js?v=0.272.0-dev';
 // Keep the original pose solver, effect sockets and hologram. The GLB already
 // incorporates the rest scales of the old helmet, torso and hands.
 export function playerArt(rig,animate,finish){
-  let update,selection,dress=outfitModel(rig.root);
+  let update,display,selection,dress=outfitModel(rig.root);
   parkAsset('Joelbot',asset=>{
     const follow=bindPlayer(asset,rig);
     finish?.(asset);
+    if(finish)display=visorDisplay(asset,rig);
     const fit=outfitModel(asset,true);
     if(selection)fit(selection);
     rig.root.add(asset);
     rig.pivot.visible=false;
     dress=fit;update=follow;
-  },'0.263.0-dev');
+  },'0.310.0-dev');
   return (p,s,smooth)=>{
     if(selection!==s.outfit){selection=s.outfit;dress(selection)}
     const frame=animate(p,s,smooth);
     update?.(p,s);
+    display?.();
     dress.tick(p,s);
     return frame;
   };
@@ -97,5 +99,45 @@ export function bindPlayer(asset,rig){
       boot.scale.set(1,.1734/.137,.95);
       boot.translateZ(-.022);
     }
+  };
+}
+
+// Share one helmet-space lattice across both eyes. The visor itself supplies
+// depth and curvature. At distance integrate the subpixel gaps into the glow.
+function visorDisplay(asset,rig){
+  let glass;
+  asset.traverse(o=>{if(o.isMesh&&o.material.name==='Optical shield')glass=o});
+  if(!glass||!glass.material.isMeshStandardMaterial)return;
+  const left=asset.getObjectByName('LeftEye'),right=asset.getObjectByName('RightEye');
+  if(!left||!right)return;
+  const size={value:[.031,.080]},brow={value:0};
+  const material=glass.material;
+  material.customProgramCacheKey=()=>'fixed-visor-1';
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.ledSize=size;
+    shader.uniforms.ledBrow=brow;
+    shader.vertexShader='varying vec2 visorXY;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n visorXY=position.xy-vec2(0.,1.109);');
+    shader.fragmentShader='varying vec2 visorXY; uniform vec2 ledSize; uniform float ledBrow;\n'+
+      shader.fragmentShader.replace('#include <opaque_fragment>',`
+        vec2 grid=visorXY/.0062;
+        vec2 cell=floor(grid)+.5;
+        vec2 delta=abs(cell* .0062)-vec2(.108,0.);
+        vec2 q=abs(delta)-ledSize+.014;
+        float mask=step(length(max(q,0.))+min(max(q.x,q.y),0.),.014);
+        mask*=step(cell.y*.0062,mix(.2,.053+.64*delta.x,ledBrow));
+        vec2 footprint=max(fwidth(grid),vec2(.001));
+        vec2 coverage=clamp((.395-abs(grid-cell))/footprint+.5,0.,1.);
+        float fade=smoothstep(.28,.95,max(footprint.x,footprint.y));
+        float lit=mask*mix(coverage.x*coverage.y,.78,fade);
+        outgoingLight=mix(outgoingLight,vec3(.08,.85,1.),lit);
+        #include <opaque_fragment>`);
+  };
+  left.visible=right.visible=false;
+  return ()=>{
+    const scale=rig.eyes[0].scale;
+    size.value[0]=.031+.020*(scale.x-1);
+    size.value[1]=Math.max(.009,.080+(scale.y-1)*(scale.y>1?.0625:.080));
   };
 }

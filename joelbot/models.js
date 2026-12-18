@@ -1,5 +1,5 @@
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {animateRobot} from './animation.js?v=0.304.0-dev';
+import {animateRobot} from './animation.js?v=0.316.0-dev';
 import {finish} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
@@ -268,13 +268,6 @@ export function robot(scene,skin){
   part(body,torso,orange,0,.486,0).scale.z=.875;
   rod(body,boot,0,.704,0,.223,.095);
   rod(body,shell,0,.345,0,.255,.046);
-  ball(body,shell,0,.493,.195,.184,.165,.12);
-  // Miniature life ring on the chest.
-  ring(body,orange,0,.494,.312,.085,.021);
-  for(let i=0;i<4;i++){
-    part(body,new T.TorusGeometry(.085,.022,6,5,.48),shell,0,.494,.312).rotation.z=i*Math.PI/2-.24;
-  }
-  ball(body,boot,0,.494,.314,.056,.056,.012);
   ring(body,shell,0,.49,-.272,.121,.032);
   rod(body,boot,0,.49,-.274,.117,.044).rotation.x=Math.PI/2;
   // Recess the middle of the illuminated lens as thrust is spent.
@@ -584,7 +577,42 @@ function canyonPatrolCostume(){
   return canyonBasic.clone();
 }
 
-export function patrol(scene,kind,starter=false,costume,previewShell=false){
+// Share geometry and in-flight loads, but never actor transforms or materials.
+const patrolTemplates=new Map();
+function patrolTemplate(name){
+  if(!patrolTemplates.has(name)){
+    let parts;
+    const task=parkAsset(name,model=>{
+      const nodes=['Hull','Port','Starboard'].map(n=>model.getObjectByName(n));
+      if(nodes.every(Boolean))parts=nodes;
+    },name==='Bounce'?'0.274.0-dev':'0.269.0-dev');
+    patrolTemplates.set(name,task.then(()=>parts));
+  }
+  return patrolTemplates.get(name);
+}
+function patrolShell(source){
+  const materials=new Map();
+  return source.map(node=>{
+    const part=node.clone();
+    part.position.set(0,0,0);
+    part.traverse(m=>{
+      if(!m.isMesh)return;
+      const original=m.material;
+      if(!materials.has(original)){
+        if(original.name==='Enamel'){
+          const paint=new T.MeshPhongMaterial({vertexColors:true,specular:0x373044,shininess:28});
+          finish(paint,'lacquer');
+          materials.set(original,paint);
+        }else materials.set(original,original.clone());
+      }
+      m.material=materials.get(original);
+      m.castShadow=true;
+    });
+    return part;
+  });
+}
+
+export function patrol(scene,kind,starter=false,costume,authored=true){
   const root=group(scene);root.name="Patrol";
   const torso=group(root);
   const guard=kind==='armour'||kind==='bulwark',flyer=kind==='flyer';
@@ -612,28 +640,18 @@ export function patrol(scene,kind,starter=false,costume,previewShell=false){
     const shoe=group(root,side*.368,.14,0);
     shoe.add(joint.clone());feet.push(shoe);
   }
-  // Only the opted-in practice actor uses the new shell. The three
-  // authoring origins match the procedural torso and independent shoe pivots.
-  if(previewShell&&(!kind||kind==='spring')&&!costume&&!starter){
-    parkAsset(kind==='spring'?'Bounce':'Basic',model=>{
-      const parts=['Hull','Port','Starboard'].map(n=>model.getObjectByName(n));
-      if(!parts.every(Boolean))return;
-      // Match the arena kit's diffuse response on the vertex-painted hull.
-      // Retain the authored visor and emissive pilot lights.
-      const paint=new T.MeshPhongMaterial({vertexColors:true,specular:0x373044,shininess:28});
-      finish(paint,'lacquer');
-      parts.forEach((part,i)=>{
-        const anchor=i?feet[i-1]:torso;
-        part.position.set(0,0,0);
-        part.traverse(m=>{
-          if(!m.isMesh)return;
-          m.castShadow=true;
-          if(m.material.name==='Enamel')m.material=paint;
-        });
-        anchor.clear();
-        anchor.add(part);
+  if(authored&&(!kind||kind==='basic'||kind==='spring')){
+    // Only replace the first child of each pivot. Costumes and warnings
+    // are siblings and stay attached throughout loading and recovery.
+    const pivots=[torso,...feet];
+    const fallback=pivots.map(p=>p.children[0]);
+    patrolTemplate(kind==='spring'?'Bounce':'Basic').then(source=>{
+      if(!source)return;
+      patrolShell(source).forEach((part,i)=>{
+        pivots[i].remove(fallback[i]);
+        pivots[i].add(part);
       });
-    },kind==='spring'?'0.274.0-dev':'0.269.0-dev');
+    });
   }
   const warning=starter?group(root):null;
   if(warning){

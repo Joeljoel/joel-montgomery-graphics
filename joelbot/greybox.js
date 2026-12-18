@@ -1355,29 +1355,30 @@ function createGreybox(){
       const turn=Math.atan2(b.x-q.x,b.z-q.z)-Math.atan2(q.x-a.x,q.z-a.z);
       return -.86*weight*Math.tanh(3.5*Math.sin(turn));
     });
-    // Roll only the glazed Palm bend about the ride invert. Keep the
-    // approach, open jet climb and both portal rings in their original pose.
-    const palm=spans.find(([,,tag])=>tag==='u');
-    if(palm){
-      const [start,end]=palm;
+    // Palm River. The two marked limits are measured from the Summit
+    // launch, just inside the first hoop and partway up the jet climb.
+    if(spans.some(([,,tag])=>tag==='u')){
+      const begin=281.45,finish=337.5;
       const ramp=x=>{const t=clamp(x);return t*t*t*(10+t*(6*t-15))};
-      // Integrate a smoothstep roll rate. The first and last third
-      // ease into the steady middle rate with zero acceleration at joins.
+      // Integrate a smoothstep rate over each end fifth. Both rate
+      // and acceleration vanish at the level ends and the 40° crown.
       const shoulder=x=>{
-        const t=clamp(x),u=3*Math.min(t,1-t);
-        const f=u<1 ? .5*u*u*u*(1-.5*u) : 1.5*t-.25;
-        return u<1&&t>.5 ? 1-f : f;
+        const t=clamp(x),u=5*Math.min(t,1-t);
+        if(u>=1)return (t-.1)/.8;
+        const f=.25*u*u*u*(1-.5*u);
+        return t>.5 ? 1-f : f;
       };
-      const begin=start+10,finish=end-1;
-      o.rollAt=s=>-40*Math.PI/180*shoulder((s-begin)/18)*shoulder((finish-s)/16);
+      o.rollAt=s=>-40*Math.PI/180*shoulder((s-begin)/(308.75-begin))*shoulder((finish-s)/(finish-312.55));
       for(let i=0;i<track.length;i++){
         const roll=o.rollAt(i*step);
         if(roll)track[i].roll=roll;
       }
-      // Settle the rider before the bank and release at the level portal.
-      o.brace=s=>ramp((s-begin+5)/5)*ramp((end-s)/2.5);
+      // Settle the rider before the bank and release after the climb eases out.
+      o.brace=s=>ramp((s-begin+5)/5)*ramp((finish+4-s)/4);
       // Rigid rotation keeps the floor, water and rim spacing constant.
       o.section=(p,x,h)=>{
+        // Retain the jet climb's existing crossfall even for infinitesimal roll.
+        h+=.26*x*p.bank;
         const c=Math.cos(p.roll),sn=Math.sin(p.roll),side=x*c-h*sn;
         return [p.x+side*Math.cos(p.face),p.y+x*sn+h*c,p.z-side*Math.sin(p.face)];
       };

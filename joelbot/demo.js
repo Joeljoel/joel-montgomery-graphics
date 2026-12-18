@@ -1,3 +1,4 @@
+import {filmMap} from './slide-flow.js?v=0.315.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
 
@@ -7,7 +8,8 @@ const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.P
 
 // Sweep both the shell and the moving water along the same line as the ride.
 export const flumeFilmProfile=[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]];
-export function flume(root,d){
+export function flume(root,d,waterKey){
+  const map=waterKey&&filmMap(waterKey);
   const fixed=group(root),wet=group(root);
   const width=d.widthScale??1,shell=d.shellColor??coral;
   // The custom bowl owns the connection between these exact track rings.
@@ -17,7 +19,8 @@ export function flume(root,d){
   const paintColor=new T.Color();
   function sweep(parent,color,profile,section=d.track){
     const points=[],indices=[],tints=[],stride=profile.length;
-    const tint=parent===wet&&waterTint;
+    const flowUV=parent===wet&&map?[]:null;
+    const tint=!flowUV&&parent===wet&&waterTint;
     for(let i=0;i<section.length;i++){
       const p=section[i];
       for(const [offset,y] of profile){
@@ -26,6 +29,7 @@ export function flume(root,d){
         const level=p.y+y+x*.26*p.bank;
         if(p.roll)points.push(...d.section(p,x,y));
         else points.push(px,level,pz);
+        if(flowUV)flowUV.push(.5+offset/3,i*d.length/(section.length-1)/9);
         if(tint){
           const u=i/(section.length-1),distance=(d.nearMouthWater<0?1-u:u)*d.length;
           const fraction=T.MathUtils.smoothstep(distance,0,Math.abs(d.nearMouthWater));
@@ -42,7 +46,12 @@ export function flume(root,d){
     geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
     geo.setIndex(indices);geo.computeVertexNormals();
     if(tint)geo.setAttribute('color',new T.Float32BufferAttribute(tints,3));
-    part(parent,geo,new T.MeshPhongMaterial({color:tint?0xffffff:color,vertexColors:!!tint,side:T.DoubleSide,shininess:68}));
+    if(flowUV){
+      geo.setAttribute('uv',new T.Float32BufferAttribute(flowUV,2));
+      const surface=part(parent,geo,new T.MeshPhongMaterial({map,side:T.DoubleSide,transparent:true,
+        depthWrite:false,forceSinglePass:true,specular:0x446675,shininess:38}));
+      surface.castShadow=false;
+    }else part(parent,geo,new T.MeshPhongMaterial({color:tint?0xffffff:color,vertexColors:!!tint,side:T.DoubleSide,shininess:68}));
     return geo;
   }
   sweep(fixed,navy,[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]]);
@@ -124,7 +133,7 @@ export function flume(root,d){
   }
   if(!d.land&&!d.short)box(frame,blue,d.lift.x,25,-53,4.56,.65,.44,.18);
   bake(frame);
-  const foam=Array.from({length:d.track.length<200?6:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
+  const foam=Array.from({length:map?0:d.track.length<200?6:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
   const spray=Array.from({length:d.track.length<200?8:24},()=>ball(wet,0xbfffff,0,0,0,.065));
   // Optional presentation-only drain. A four-point water profile has
   // three quads per track interval. Leave the shell and ride path intact.
@@ -135,6 +144,7 @@ export function flume(root,d){
     }
     wet.visible=showWater;
     if(!wet.visible)return;
+    if(map)map.offset.y=-t*.65%1;
     foam.forEach((m,i)=>{
       const u=(i*.127+t*.66)%1,p=d.path(u);
       m.visible=u>=dryUntil&&(d.short||u<d.gapStart||u>d.gapEnd);
