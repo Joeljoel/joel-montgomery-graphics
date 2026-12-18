@@ -27,9 +27,21 @@ export function palmRaft(parent){
   const hollow=new T.Group();
   hollow.add(...ringParts);
   openRing=bake(hollow).geometry;
+  mesh.userData.raftHull=true;
   mesh.castShadow=false;
   parent.add(mesh);parent.remove(g);template=mesh.clone();
   return mesh;
+}
+
+// Resize the individual shell only. Keep the tube centre at the same
+// world-space draft and use the open underside for feet and shadows.
+export function fitSwimRing(mesh,r){
+  const fit=r.ringFit;
+  mesh.geometry=openRing;
+  mesh.scale.set(1-.34*fit,1-.22*fit,1-.34*fit);
+  const dry=r.mounted?1-r.seat:Number(!r.afloat&&(!r.zone||r.parked));
+  const dryOffset=r.mounted?-.24:-.09;
+  mesh.position.y+=.36*(1-mesh.scale.y)+fit*dry*dryOffset;
 }
 
 export function palmFeed(live,SF,O){
@@ -230,7 +242,7 @@ function runoutReturn(parent,b){
   // One draw for the rotating rack. The drum axis is local Z, so a
   // positive rotation sends the upper surface towards the western hood.
   const count=Math.ceil(length/.24),pitch=length/count,radius=.107;
-  const drum=new T.CylinderGeometry(radius,radius,2.04,16,1,true).rotateX(Math.PI/2);
+  const drum=new T.CylinderGeometry(radius,radius,2*b.halfWidth,16,1,true).rotateX(Math.PI/2);
   const station=new T.InstancedBufferAttribute(new Float32Array(count),1);
   drum.setAttribute('station',station);
   const finish=new T.MeshPhongMaterial({color:steel,shininess:34,specular:0x526279});
@@ -327,11 +339,16 @@ export function palmStationView(live,d,player){
     const lane=ride?(ride.course===d.slide?2:palm.leads.indexOf(ride.course)):-1;
     queue.tick(dt,player);
     hero.visible=false;
+    // The actor can become tray stock again, including after a map reset.
+    if(!palm.raft?.ringFit&&hero.geometry===openRing){
+      hero.geometry=template.geometry;
+      hero.scale.setScalar(1);
+    }
     let opening=0;
     for(const [a,m] of returning){
       const at=running&&(a.phase==='pool'||a.phase==='walk')&&queue.raftAt(a,a.pose());
       if(!at){
-        m.visible=false;m.geometry=template.geometry;
+        m.visible=m.castShadow=false;m.geometry=template.geometry;
         spares.push(m);returning.delete(a);continue;
       }
       if(a.phase==='pool'&&a.age>1.25)m.geometry=openRing;
@@ -350,7 +367,7 @@ export function palmStationView(live,d,player){
       if(rider?.phase==='pool'&&running){
         const boat=guests[i],at=queue.raftAt(rider,rider.pose());
         returning.set(rider,boat);
-        boat.visible=true;
+        boat.visible=boat.castShadow=true;
         boat.position.set(at[0],at[1],at[2]);boat.rotation.y=at[3];
         guests[i]=spares.pop()||palmRaft(live);
       }
@@ -391,7 +408,14 @@ export function palmStationView(live,d,player){
         hero.position.set(r.x-O,localY??(r.y+r.settle+(r.afloat ? .025*Math.sin(time*3) : 0)),r.z);
         hero.rotation.y=r.face;
       }
+      if(r.ringFit)fitSwimRing(hero,r);
     }
+    // A tray hull may be handed to a rider, then recycled through the
+    // hidden feed. Assign depth ownership after each swap, never on the
+    // template. The departing mesh keeps casting through pool and carry,
+    // including its switch to openRing when the passenger steps out.
+    hero.castShadow=hero.visible;
+    for(const m of guests)m.castShadow=m.visible;
     flow.tick(dt,running,occupied,depart);
     const lanes=flow.lanes;
     for(let i=0;i<3;i++){
@@ -408,6 +432,7 @@ export function palmStationView(live,d,player){
       if(l.landed){
         const old=stock[i];stock[i]=showFork.boats[i];showFork.boats[i]=old;
       }
+      stock[i].castShadow=false;
       stock[i].visible=l.stock;
       stock[i].position.set(t.x-O,t.h+.12,t.z);
       // Cinematic only. Let the waiting rings coast to a stop in the trays.

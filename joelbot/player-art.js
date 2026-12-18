@@ -1,9 +1,46 @@
+import * as T from './vendor/three.module.min.js';
+import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
+
+// One opaque, vertex-coloured prop. Keep it upright in the avatar frame,
+// independent of the wrist's roll and the inherited arm squash.
+function cooler(root){
+  const parts=[];
+  function add(g,color,x,y,z,rz=0,rx=0){
+    if(g.index)g=g.toNonIndexed();
+    g.deleteAttribute('uv');
+    g.rotateX(rx).rotateZ(rz).translate(x,y,z);
+    const c=new T.Color(color),a=new Float32Array(g.attributes.position.count*3);
+    for(let i=0;i<a.length;i+=3)c.toArray(a,i);
+    g.setAttribute('color',new T.BufferAttribute(a,3));
+    parts.push(g);
+  }
+  const cup=(a,b,h)=>new T.CylinderGeometry(a,b,h,16);
+  add(cup(.105,.063,.212),0xff9b18,0,.044,0);
+  add(cup(.078,.062,.076),0xf75b27,0,-.026,0);
+  add(cup(.109,.109,.014),0xffedba,0,.15,0);
+  add(cup(.097,.097,.005),0xffc12f,0,.159,0);
+  add(cup(.011,.011,.16),0x15d1cc,-.035,.219,0,.25);
+  add(cup(.011,.011,.076),0x15d1cc,-.082,.32,0,1);
+  for(const [r,d,c] of [[.063,.023,0x62ab18],[.054,.025,0xffffb4],[.046,.027,0xc3ec42]])
+    add(cup(r,r,d),c,-.052,.175,.083,0,Math.PI/2);
+  add(cup(.005,.005,.242),0xfdd381,.069,.26,-.017,-.24);
+  for(let i=0;i<10;i++)
+    add(new T.ConeGeometry(.139,.065,3,1,true,i*Math.PI/5,Math.PI/5),i%2?0xff5174:0xffdfbd,.091,.344,-.017,-.24);
+  const mesh=new T.Mesh(mergeGeometries(parts),new T.MeshStandardMaterial({vertexColors:true,roughness:.56,emissive:0x341804,side:T.DoubleSide}));
+  mesh.name='Lagoon cooler';
+  mesh.receiveShadow=true;
+  root.add(mesh);
+  return mesh;
+}
+
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {outfitModel} from './outfits.js?v=0.361.0-dev';
 
 // Keep the original pose solver, effect sockets and hologram. The GLB already
 // incorporates the rest scales of the old helmet, torso and hands.
 export function playerArt(rig,animate,finish){
+  let drink,wrist;
+  const fallback=rig.limbs.find(q=>q.side>0).elbow;
   let update,display,selection,dress=outfitModel(rig.root);
   parkAsset('Joelbot',asset=>{
     const follow=bindPlayer(asset,rig);
@@ -13,12 +50,22 @@ export function playerArt(rig,animate,finish){
     if(selection)fit(selection);
     rig.root.add(asset);
     rig.pivot.visible=false;
+    wrist=asset.getObjectByName('LeftWrist');
     dress=fit;update=follow;
   },'0.310.0-dev');
   return (p,s,smooth)=>{
     if(selection!==s.outfit){selection=s.outfit;dress(selection)}
     const frame=animate(p,s,smooth);
     update?.(p,s);
+    if(rig.lounge>0){
+      drink??=cooler(rig.root);
+      drink.visible=true;
+      const grip=drink.position.set(0,wrist?-.134:-.24,0);
+      (wrist||fallback).localToWorld(grip);
+      rig.root.worldToLocal(grip);
+      drink.scale.setScalar(rig.lounge);
+      drink.rotation.z=-.045+.035*Math.sin(2.6*s.time);
+    }else if(drink)drink.visible=false;
     display?.();
     dress.tick(p,s,frame);
     return frame;

@@ -123,7 +123,7 @@ export function lightPark(scene){
     // Filter only this frustum, after projection into the sun's view.
     const frustum=sh.getFrustum(),inside=frustum.intersectsObject.bind(frustum);
     frustum.intersectsObject=m=>{
-      if(m.isSkinnedMesh||!inside(m))return false;
+      if(m.isSkinnedMesh||m.userData.dynamicRafts||!inside(m))return false;
       const bounds=m.boundingSphere||m.geometry.boundingSphere;
       return bounds && bounds.radius*m.matrixWorld.getMaxScaleOnAxis()>=2.5;
     };

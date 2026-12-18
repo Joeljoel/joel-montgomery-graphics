@@ -2771,12 +2771,15 @@ function createGreybox(){
           if(course.length-dist<1e-7)break;
         }
         ride.push([rideT,course.length]);
-        const rideAt=f=>{
+        const distanceAt=f=>{
           const t=f*rideT,i=Math.min(ride.length-2,Math.floor(t*60)),a=ride[i],b=ride[i+1];
-          const p=course.path((a[1]+(b[1]-a[1])*(t-a[0])/(b[0]-a[0]))/course.length);
+          return a[1]+(b[1]-a[1])*(t-a[0])/(b[0]-a[0]);
+        };
+        const rideAt=f=>{
+          const t=f*rideT,p=course.path(distanceAt(f)/course.length);
           return {x:p.x-origin,y:p.y+.12,z:p.z,h:p.face,v:0,s:0,bank:p.bank,seat:1,cheer:ease(t/.6)};
         };
-        return {duration:rideT,pose:rideAt};
+        return {duration:rideT,pose:rideAt,distanceAt};
       });
       const pool=pools.runout,surf=runout.surface,skimT=1.4,pace=1.9,walk=1.3;
       // Integral of the player's smoothstep deceleration, with space for a stroke before the shelf.
@@ -2796,7 +2799,15 @@ function createGreybox(){
       };
       // Dry return on the south apron. Pass behind the sign, then
       // turn onto the rollers. Leave by the outside of the carrying lane.
-      const belt={z:20.2,start:-38,end:-51.8,hood:-49,height:PLAZA+.14};
+      const belt={z:20.2,start:-38,end:-51.8,hood:-49,height:PLAZA+.14,halfWidth:1.02,speed:3.3,
+        onDrums(x,z){
+          const local=x-origin;
+          return local<=this.start&&local>this.hood&&Math.abs(z-this.z)<=this.halfWidth;
+        }};
+      // Only rafts fit under the hood, even at full shutter travel.
+      belt.housing=bed((belt.hood+belt.end)/2,belt.z,belt.hood-belt.end,2.62,
+        belt.height+1.32,'returnHood',1.46);
+      belt.housing.contains=(x,z)=>x-origin>belt.end-.32&&x-origin<belt.hood+.44&&Math.abs(z-belt.z)<1.55;
       const pickup=[-23,14,PLAZA],unload=[belt.start+.5,belt.z,PLAZA];
       const carryPath=[pickup,[-23,19,PLAZA],[-25,21.65,PLAZA],[-35.65,21.65,PLAZA],[-36.35,belt.z,PLAZA],unload];
       const back=[unload,[-37.5,23,PLAZA],[-22,23,PLAZA],[-20.7,20,PLAZA],[-22,7,PLAZA],[-30,5.5,PLAZA],[-42,2,PLAZA],[-50,1,PLAZA],[-72,1,PLAZA],[-99,1,PLAZA],[-107.6,0,PLAZA],[-108.3,0,PLAZA],
@@ -2807,7 +2818,7 @@ function createGreybox(){
       const delivery=sequence([{walk:[[-24.3,14,PLAZA],pickup],speed:walk},
         {wait:.95,at:pickup,face:0},{walk:carryPath,speed:1.75}]);
       const dropAt=delivery.T,rollAt=dropAt+.72,land=belt.start-1.1;
-      const hiddenAt=rollAt+(land-(belt.hood-1.18))/3.3,returnEnd=hiddenAt+.48;
+      const hiddenAt=rollAt+(land-(belt.hood-1.18))/belt.speed,returnEnd=hiddenAt+.48;
       const route=sequence([{walk:back,speed:walk}]);
       for(const ev of route.ev)ev.t+=dropAt+1;
       route.ev.unshift(...delivery.ev,{t:dropAt,d:1,x:unload[0],z:belt.z,y:PLAZA,h:-Math.PI/2});
@@ -2841,7 +2852,7 @@ function createGreybox(){
             PLAZA+y+(belt.height-.08+.36-PLAZA-y)*send+arc-.36*Math.cos(pitch),
             q.z+dz*r+(belt.z-q.z-dz*r)*forward,h+Math.PI/2,0,pitch];
         }
-        return [land-3.3*(Math.min(t,hiddenAt)-rollAt),belt.height-.08,belt.z,0];
+        return [land-belt.speed*(Math.min(t,hiddenAt)-rollAt),belt.height-.08,belt.z,0];
       }
       const open=()=>slide.ready()&&!!staff.stairGate?.broken;
       const guests=[],line=[],riders=[null,null,null],freeAt=[0,0,0];

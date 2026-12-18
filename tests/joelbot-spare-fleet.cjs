@@ -33,6 +33,22 @@ for(let i=0;i<5;i++){
   at(back.x,w.surface-.55,back.z);ticks(10);tap('KeyE');assert.equal(F.rider,b);
   reset('greybox');assert(!F.rider&&F.boats.every(a=>!a.parked&&!a.mounted));
 }
+// A passive current can move a resting rider. Only intent wakes them.
+load();waterClock=0;
+{
+  const b=F.boats[2],q=F.position(b,waterClock);
+  at(q.x,g.canopy.river.surface-.55,q.z);ticks(8);tap('KeyE');
+  const start={x:p.x,z:p.z};
+  ticks(240);assert.equal(b.doze,0);
+  ticks(60);assert(b.doze>0&&b.doze<1);
+  ticks(50);assert.equal(b.doze,1);
+  assert(Math.hypot(p.x-start.x,p.z-start.z)>.05);
+  for(const input of [stick,padMove]){
+    input.x=.65;ticks(32);input.x=0;assert.equal(b.doze,0);
+    ticks(350);assert.equal(b.doze,1);
+  }
+  tap('Space');ticks(4);assert(!F.rider&&b.parked);
+}
 // Follow the beach slope and the outer river bank without jumping.
 for(const i of [0,2]){
   load();waterClock=i?10:0; // River exit past the bridge, clear of the abutment.

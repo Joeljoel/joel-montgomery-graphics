@@ -3,7 +3,7 @@
 function spareFleet(d){
   const wave=waveSpares(d),lazy=lazySpares(d),boats=[];
   for(const zone of [wave,lazy]){
-    for(let i=0;i<zone.count;i++)boats.push({zone,i,mounted:false,parked:false,seat:0});
+    for(let i=0;i<zone.count;i++)boats.push({zone,i,ringFit:1,mounted:false,parked:false,seat:0});
   }
   let rider=null;
   function reset(){rider=null;for(const b of boats)b.mounted=b.parked=false}
@@ -36,7 +36,7 @@ function spareFleet(d){
   function board(p,t,wet){
     const b=nearest(p,t);
     if(!b)return false;
-    rider=b;b.parked=false;b.mounted=true;b.seat=Number(wet);
+    rider=b;b.rest=b.doze=0;b.parked=false;b.mounted=true;b.seat=Number(wet);
     place(b,p,wet);
     return true;
   }

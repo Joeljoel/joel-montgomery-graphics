@@ -1,14 +1,14 @@
-import {raftWakes} from './raft-wakes.js?v=0.345.0-dev';
+import {raftWakes} from './raft-wakes.js?v=0.367.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.336.0-dev';
 import {openingCast} from './guest-art.js?v=0.350.0-dev';
-import {pressureJets,summitRunoff} from './slide-flow.js?v=0.325.0-dev';
+import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.365.0-dev';
 import {cabinetArt} from './control-kit.js?v=0.293.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.292.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.344.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.344.0-dev';
-import {summitModel,bowlJets} from './orange-bowl.js?v=0.329.0-dev';
+import {summitModel,bowlJets} from './orange-bowl.js?v=0.365.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.332.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.175.0-dev';
@@ -21,9 +21,9 @@ import {beachStone} from './beach-stone.js?v=0.182.0-dev';
 import {trailStone} from './trail-stone.js?v=0.172.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
 import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.356.0-dev';
-import {palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.353.0-dev';
+import {fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.367.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=0.299.0-dev';
+import {dryCanopy} from './dry-canopy.js?v=0.363.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.193.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
@@ -35,7 +35,7 @@ import {crowdView,viewCamera} from './crowd.js?v=0.356.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.323.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.325.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.365.0-dev';
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.239.0-dev';
 
 
@@ -1021,7 +1021,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     return new T.MeshPhongMaterial({map,shininess:50,specular:0x444444});
   })();
   for(const b of d.platforms){
-    if(b.nookCourse)continue;
+    if(b.nookCourse||b===d.palm.queue.belt.housing)continue;
     if(b===d.hillside.rockEast){
       const face=new T.Shape();
       face.moveTo(18,-8);face.lineTo(7,-8);
@@ -3572,6 +3572,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const courses=[[0,0x317b85],[o.deepFloor,0x3797a5],[P-1.25,0x74c6c4],
       [P-.625,0xa2dcd1],[P,0xffe9c5]];
     for(let i=0;i<rim.length;i++){
+      // The waterfall skin runs in reverse order along the head of the
+      // pool. Keep lining intact outside its two curved shoulders.
+      if(i>=dryReach.tileEnds[1]&&i<dryReach.tileEnds[0])continue;
       for(let k=1;k<courses.length;k++){
         for(const [j,h] of [[i,k-1],[i,k],[i+1,k],[i,k-1],[i+1,k],[i+1,k-1]]){
           const [x,z]=rim[j%rim.length],[y,tone]=courses[h];
@@ -3735,6 +3738,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     W.rings.forEach((r,i)=>rings.setColorAt(i,new T.Color(r.color)));
     // Culled as a whole against a sphere round the basin; exposed on the wave model for cost checks.
     for(const m of [surface,rings]){m.castShadow=false;m.boundingSphere=new T.Sphere(new T.Vector3(o.cx,8,o.cz),Math.hypot(o.w,o.d)/2+1);live.add(m)} // live: the static group g is baked later
+    // One depth draw for the four tilted guest tubes. Their collective
+    // bounds span the pool, but they move and cannot enter the static map.
+    rings.castShadow=true;
+    rings.userData.dynamicRafts=true;
     W.meshes=[surface,rings];
     const M=new T.Matrix4(),V=new T.Vector3(),S=new T.Vector3(),Q=new T.Quaternion(),E=new T.Euler();
     const heading=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),o.angle);
@@ -4180,8 +4187,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // The shared ride path is in world coordinates. Keep the static supports
   // local to the greybox, clear of the trail and its underpass.
   const chuteRoot=group(live,-O,0,0),summitMounts=new T.Group(),kitPosts=[],kitShells=[],palmShells=new Map();
+  const palmWater=palmFlow(group(live,-O,0,0),d);
   function palmLeg(course){
-    const i=chuteRoot.children.length,animate=flume(chuteRoot,course,'palm');
+    const i=chuteRoot.children.length,animate=flume(chuteRoot,course,'palm',null,0,palmWater.lanes.get(course));
     palmShells.set(course,chuteRoot.children[i].children[0]);
     return animate;
   }
@@ -4769,6 +4777,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     animateOrangeKit(s.time,1-drain);
     const flowTime=cut?.deck==null?s.time:Math.min(1.32,cut.deck)*(1-Math.min(1.32,cut.deck)/2.64);
     animateSlide(flowTime,wetDeck);for(const animate of sideFlumes)animate(flowTime,wetDeck);
+    palmWater.tick(wetDeck&&!s.hideSlides);
     slideOn.visible=wetDeck;cage.visible=slideDry.visible=!wetDeck;
     fwShut(s.time,opened,d.shutterFlash||0);
     hydro(s.time,age);
@@ -4826,10 +4835,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
      debrisLogs.forEach((m,i)=>m.visible=!CN.debris[i].broken);
      spareHulls?.forEach((m,i)=>{
        const b=d.spares.boats[i];
-       m.visible=b.zone.active();
+       m.castShadow=m.visible=b.zone.active();
        if(!m.visible)return;
        const q=d.spares.position(b,t);
        m.position.set(q.x,q.y,q.z);
+       fitSwimRing(m,b);
        m.rotation.y=q.face;
      });
      rvRings.forEach((r,i)=>{r.visible=CN.fill>=1;if(!r.visible)return;const q=CN.ringAt(i,t);r.position.set(q.x,q.y+.08,q.z)})}

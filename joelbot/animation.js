@@ -62,8 +62,10 @@ export function animateRobot(rig){
     const dizzy=blend('dizzy',s.dazed?1:0,14);
     const pose=blend('hero',s.hero?1:0,36);
     const squat=blend('squat',s.crouch||s.hero?1:0,25);
-    const seat=s.raft?.seat||0;
-    const ringCarry=blend('ringCarry',s.raft&&!s.attack?1-seat:0,20);
+    const fit=s.raft?.ringFit||0;
+    const waterSeat=s.raft?.seat||0;
+    const seat=waterSeat*(1-fit);
+    const ringCarry=blend('ringCarry',s.raft&&!s.attack?1-waterSeat:0,20);
     const slide=blend('slide',s.slide>0||s.flume||seat>.5?1:0,24);
     const riding=blend('riding',s.flume?1:seat,18),flying=blend('flying',s.soaring?1:0,13);
     const tr=s.transfer,place=tr?.kind==='place';
@@ -146,6 +148,7 @@ export function animateRobot(rig){
     const bob=-.019*absorb+.003*drive;
     // A continuous cycle carries the idle scull into a travelling crawl.
     // Let the existing skim, jet, attack and seated poses take priority.
+    const belly=blend('belly',s.breaker?1:0,s.breaker?15:13);
     const paddling=floating&&!s.skim&&!s.attack&&!s.waterJet;
     const paddle=blend('paddle',paddling?1:0,18);
     const effort=smooth(Math.min(1,Math.max(0,(speed-.35)/3.55)));
@@ -255,6 +258,14 @@ export function animateRobot(rig){
     rig.iris.visible=spent>0;
     rig.iris.scale.setScalar(spent===2?.076:.052);
     chassis.material.emissive.set(s.protection>0&&Math.sin(time*22)>0?0xff4b26:0);
+    // Prone, chin up and forearms reaching down the face. Sink the
+    // pivot toward the real ramp as the last wash slides under the hull.
+    if(belly>.001){
+      pivot.rotation.x=mix(pivot.rotation.x,1.39,belly);
+      pivot.position.y=mix(pivot.position.y,.71-.39*(s.beachBlend||0),belly);
+      body.rotation.set(mix(body.rotation.x,-.09,belly),body.rotation.y*(1-belly),body.rotation.z*(1-belly));
+      head.rotation.x=mix(head.rotation.x,-.96,belly);
+    }
     const strokePose=(base,idle,fast)=>base*(1-paddle)+idle*tread+fast*crawl;
     for(const {side,arm,elbow,leg,knee,ankle} of limbs){
 
@@ -363,6 +374,15 @@ export function animateRobot(rig){
         knee.rotation.x=strokePose(knee.rotation.x,.84-.43*pull,.32-.24*side*Math.cos(2*swimPhase));
         ankle.rotation.x=strokePose(ankle.rotation.x,.35,.83-.18*kick);
       }
+      if(belly>.001){
+        arm.rotation.x=mix(arm.rotation.x,-3.07,belly);
+        arm.rotation.y*=1-belly;
+        arm.rotation.z=mix(arm.rotation.z,-side*.84,belly);
+        elbow.rotation.x=mix(elbow.rotation.x,-.33,belly);
+        leg.rotation.x=mix(leg.rotation.x,-.06,belly);
+        knee.rotation.x=mix(knee.rotation.x,.33+.11*side*Math.sin(time*9),belly);
+        ankle.rotation.x=mix(ankle.rotation.x,.63,belly);
+      }
     }
     body.rotation.x+=handling*(place?-.15:.62);
     body.position.y-=handling*(place?.025:.16);
@@ -468,6 +488,40 @@ export function animateRobot(rig){
     if(wind)for(const {side,arm} of limbs){
       arm.rotation.z+=side*.48*wind;
       arm.rotation.x+=side*.98*wind;
+    }
+    // Feet thread through the open tube. Lift before folding the knees,
+    // then settle back against the rear curve. Reverse on the first stroke.
+    const tube=fit*waterSeat;
+    if(fit>0&&!s.attack){
+      const carry=fit*(1-waterSeat);
+      for(const {side,arm,elbow} of limbs){
+        arm.rotation.z=mix(arm.rotation.z,side*1.48,carry);
+        arm.rotation.x=mix(arm.rotation.x,-.21,carry);
+        elbow.rotation.x=mix(elbow.rotation.x,-.24,carry);
+      }
+    }
+    rig.lounge=0;
+    if(tube>0){
+      const u=s.raft.doze||0,rest=smooth(u),hop=Math.sin(Math.PI*rest);
+      const sleep=smooth((u-.68)/.32);
+      rig.lounge=s.raft.rest>2.25?sleep*tube:0;
+      const kick=Math.sin(time*8.5)*effort*(1-rest);
+      root.position.y+=tube*(-.248+.15*rest+.35*hop);
+      root.translateZ(-.105*rest*tube);
+      body.rotation.x=mix(body.rotation.x,.10*effort-.105*rest+.06*breath,tube);
+      head.rotation.x=mix(head.rotation.x,.38*sleep+.035*breath,tube);
+      head.rotation.z-=.13*tube*sleep;
+      for(const eye of eyes)eye.scale.y=mix(eye.scale.y,.11,sleep*tube);
+      for(const {side,leg,knee,ankle,arm,elbow} of limbs){
+        const beat=side*kick;
+        leg.rotation.x=mix(leg.rotation.x,-.14+.5*beat-1.57*rest-.52*hop,tube);
+        knee.rotation.x=mix(knee.rotation.x,.31+.18*beat+.65*hop-.18*rest,tube);
+        ankle.rotation.x=mix(ankle.rotation.x,.13+.2*beat+.48*rest,tube);
+        leg.rotation.z=mix(leg.rotation.z,side*(.015+.23*rest),tube);
+        arm.rotation.z=mix(arm.rotation.z,side*(1.36-(side>0?.27:.45)*rest+.45*hop+.07*beat),tube);
+        arm.rotation.x=mix(arm.rotation.x,-.28-.32*beat-(side>0?.22:.12)*rest,tube);
+        elbow.rotation.x=mix(elbow.rotation.x,-.35+.17*beat-(side>0?.73:0)*rest,tube);
+      }
     }
     // Travel stays in world space while the waist turns underneath.
     // Transform the horizontal tilt axis back through Flip, never Chassis.

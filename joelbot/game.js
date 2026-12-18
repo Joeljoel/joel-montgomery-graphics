@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.361.0-dev';
+const buildVersion='0.368.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -854,6 +854,7 @@ function scoutStep(dt){
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
 function reset(area=false){
+  clearSurf();
   greybox?.spares?.reset();
   if(demo?.greybox&&area!=="greybox")for(const o of demo.canopy.outlets||[])o.station.stop();
   fitAmount=0;
@@ -1387,10 +1388,72 @@ function enterWater(){
   // Preserve entry momentum. A damped heave settles at the waterline.
   p.vy=plunge?0:Math.max(-6.8,Math.min(0,p.vy*.58));
 }
-function floatAtSurface(dt){
-  const p=player;
+// A free swimmer can plane down the shore-facing slope of a real crest.
+// U decreases toward the beach. Keep using the ordinary X/Z collision pass.
+const bodySurf={stroke:0,age:0,skid:0,lift:0,wet:0,sample:{}};
+function clearSurf(){
+  const b=bodySurf;
+  b.stroke=b.age=b.skid=b.lift=b.wet=0;
+}
+function followBreaker(dt,pool,ix,iz){
+  const b=bodySurf,p=player,o=demo?.greybox&&demo.pools.wave,W=o?.waves;
+  if(!W||(!b.skid&&pool!==demo.wave)||!W.on()||demo.spares?.rider||demo.palm.raft?.mounted||
+     airborne||
+     (b.skid?flight!=='ordinary':flight!=='float')||!demo.wave.contains(p.x,p.z)){
+    clearSurf();return false;
+  }
+  if(dazed||attack||slide||skim||waterBurst||demo.carrying){
+    b.stroke=b.age=b.skid=0;return false;
+  }
+  const [dx,dz]=o.waveDir,x=p.x-demo.origin,u=o.along(x,p.z),v=W.cross(u,p.z);
+  const forward=(ix*dx+iz*dz)/Math.max(1,Math.hypot(ix,iz));
+  if(!b.skid){
+    b.stroke=forward>.72?b.stroke+dt:0;
+    // Paddle away or across to peel off. Letting go rides out the wave.
+    if(b.age&&forward<.35&&Math.hypot(ix,iz)>.45){b.age=0;return false}
+    if(!b.age&&b.stroke<.19)return false;
+    W.sample(u,v,waterClock,1,Math.min(v-o.edge(u,1),o.edge(u,2)-v),b.sample);
+    if(!b.age){
+      if(Math.abs(b.sample.d)>.72||b.sample.envelope<.8)return false;
+      // Convex basin: reserve a body-width either side all the way to
+      // dry sand. No steering the player around a bank or over a rail.
+      const end=o.waterU-4;
+      if(v<Math.max(o.edge(u,1),o.edge(end,1))+1||v>Math.min(o.edge(u,2),o.edge(end,2))-1)return false;
+      sound('skim');splash(.45);
+    }
+  }
+  b.age+=dt;
+  let speed;
+  if(b.skid){
+    b.skid+=dt;
+    if(b.skid>=.67){
+      clearSurf();launch(4.4,'ordinary');return false;
+    }
+    speed=4.8*(1-smooth(b.skid/.72));
+  }else{
+    // Match the local curved crest velocity and ease onto its forward lip.
+    // As it collapses, accelerate out onto the thin run-up sheet.
+    const bend=(W.bend(v,waterClock)-W.bend(v,waterClock-dt))/dt;
+    const track=W.speed+bend+Math.max(-1,Math.min(1,3*(b.sample.d+.19)));
+    speed=track+(4.8-track)*smooth((W.end+2-u)/2);
+  }
+  p.vx=dx*speed;p.vz=dz*speed;p.face=Math.atan2(dx,dz);
+  return true;
+}
+function floatAtSurface(dt,pool){
+  const b=bodySurf,p=player;
+  // Integrate entry heave relative to the local moving waterline. Keep
+  // floatY at still-water datum for diving, dismounts and all other basins.
+  const o=demo?.greybox&&pool===demo.wave&&demo.pools.wave;
+  const riding=o&&o.waves.on()&&!demo.spares?.rider&&!demo.palm.raft?.mounted;
+  if(riding)p.y-=b.lift;
   p.vy+=((floatY-p.y)*66-p.vy*9)*dt;
   p.y+=p.vy*dt;
+  if(riding){
+    b.wet=Math.min(1,b.wet+dt*4);
+    b.lift=(o.waves.contact(p.x-demo.origin,p.z,waterClock)-o.surface)*smooth(b.wet);
+    p.y=Math.max(p.y+b.lift,pool.floorAt(p.x,p.z));
+  }else clearSurf();
   grace=.11;
 }
 function advancePlunge(dt){
@@ -1867,6 +1930,7 @@ function step(dt){
   jumpBuffer-=dt;grace-=dt;
   const swimming=flight==='float'||flight==='submerged'||skim>0;
   const currentPool=swimming?basin():null;
+  const planing=followBreaker(dt,currentPool,inputX,inputZ);
   function barrier(x,z){
     if(inBounds(wall,x,z)&&p.y> -1.55&&p.y<wall.h)return wall;
     if(currentPool&&!inBounds(currentPool,x,z,0))return currentPool;
@@ -1887,22 +1951,31 @@ function step(dt){
     }
     const assist=bounceAssist(dt);
     // v0.75: a capped, mild shoreward wave drift, only while floating in the greybox wave pool.
-    const surf=flight==='float'&&currentPool&&currentPool===demo?.wave&&demo.wave.drift?demo.wave.drift(p.x,p.z,waterClock):
+    const surf=planing?null:flight==='float'&&currentPool&&currentPool===demo?.wave&&demo.wave.drift?demo.wave.drift(p.x,p.z,waterClock):
       // v0.83: a gentle up-and-back push for a grounded wader standing in the beach wash (never the paving).
       flight==='ordinary'&&!airborne&&demo?.wave?.wash&&p.y<demo.wave.surface+1.7?demo.wave.wash(p.x,p.z,waterClock):null;
     // v0.86: the Canopy current carries swimmers as well as waders round the loop (capped well under swim speed).
     const flow=!surf&&!airborne&&demo?.canopy?.flow&&(flight==='ordinary'||flight==='float'&&currentPool===demo.canopy.river)?demo.canopy.flow(p.x,p.z,p.y):null;
-    const nx=p.x+(p.vx+Math.sin(waterHeading)*jetSpeed+(assist?.x||0)+(surf?.x||flow?.x||0))*dt,nz=p.z+(p.vz+Math.cos(waterHeading)*jetSpeed+(assist?.z||0)+(surf?.z||flow?.z||0))*dt;
+    // Moving floor displacement, never stored in launch or walk velocity.
+    const belt=demo?.palm?.queue?.belt;
+    const carry=belt&&!airborne&&flight==='ordinary'&&Math.abs(p.y-belt.height)<.001&&
+      belt.onDrums(p.x,p.z)&&demo.slide.ready()?belt.speed:0;
+    const nx=p.x+(p.vx-carry+Math.sin(waterHeading)*jetSpeed+(assist?.x||0)+(surf?.x||flow?.x||0))*dt,nz=p.z+(p.vz+Math.cos(waterHeading)*jetSpeed+(assist?.z||0)+(surf?.z||flow?.z||0))*dt;
     const side=barrier(nx,p.z);
     if(!side)p.x=nx;
-    else if(p.vx){const normal=-Math.sign(p.vx);p.vx=0;handleFace(side,normal,0)}
+    // At the hood, let counterwalking build up against the belt.
+    else if(p.vx&&!(carry>p.vx&&p.vx>0)){const normal=-Math.sign(p.vx);p.vx=0;handleFace(side,normal,0)}
     const front=barrier(p.x,nz);
     if(!front)p.z=nz;
     else if(p.vz){const normal=-Math.sign(p.vz);p.vz=0;handleFace(front,0,normal)}
   }
   // A shelving floor (Palm runout): the swimmer stands once it reaches float depth, no step.
   const shelf=flight==='float'&&currentPool?.floorAt?.(p.x,p.z);
-  if(shelf!==undefined&&shelf!==false&&shelf>=floatY+.01){
+  if(planing&&!bodySurf.skid&&shelf>=demo.wave.surface){
+    bodySurf.skid=dt;bodySurf.lift=0;splash(.52);
+    flight='ordinary';airborne=false;p.y=shelf;p.vy=0;grace=.11;resetMoves();
+  }else if(!planing&&shelf!==undefined&&shelf!==false&&shelf>=floatY+bodySurf.lift+.01){
+    clearSurf();
     flight='ordinary';airborne=false;p.y=shelf;p.vy=0;grace=.11;resetMoves();
   }
   if(demo?.active&&demo.constrain(p,startZ,dt,startX)){
@@ -1942,13 +2015,22 @@ function step(dt){
     grace=.13;
     if(!demo?.palm?.raft?.mounted&&Math.floor(waterClock*13)!==Math.floor((waterClock-dt)*13))splash(.24);
   }else if(vault)climb(dt);
-  else if(flight==='float')floatAtSurface(dt);
+  else if(flight==='float')floatAtSurface(dt,currentPool);
   else if(flight==='submerged')advancePlunge(dt);
   else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ);
   if(p.y< -5&&flight!=='submerged'){reset(bowlLab?.active?checkpoint:demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
 
   demo?.spares?.tick(p,dt,flight==='float');
   if(demo?.greybox)demo.palm.updateRaft(p,dt,flight==='float'||skim>0);
+  const tube=demo?.spares?.rider||(demo?.palm?.raft?.mounted?demo.palm.raft:null);
+  if(tube&&!demo.sliding&&!skim){
+    // Palm hands off only once its authored ride and skim have ended.
+    tube.ringFit=Math.min(1,(tube.ringFit||0)+dt/.43);
+    // Use input, not the current's displacement or the crest velocity.
+    const resting=flight==='float'&&!airborne&&!attack&&!dazed&&!plunge&&!x&&!z;
+    tube.rest=resting?Math.min(3,(tube.rest||0)+dt):0;
+    tube.doze=Math.max(0,Math.min(1,(tube.doze||0)+dt*(tube.rest>2.25?1/.48:-1/.25)));
+  }
   if(demo?.greybox&&!airborne&&flight==='ordinary'&&!scout)demo.canyon.locate(p);
   if(demo?.land)demo.parkSave.tick(p,dt);
   if(airborne)slide=0;
@@ -1956,7 +2038,7 @@ function step(dt){
   const follow=1-Math.exp(-4*dt);
   cx+=(p.x+p.vx*.19-cx)*follow;cz+=(p.z+p.vz*.19-cz)*follow;
   const targetY=flight==='submerged'?p.y+.95:p.y+.85-.095*landingForce*(1-smooth(landingAge/.16));
-  const tracking=demo?.ascent?24:flight==='submerged'?12:airborne?5:8;
+  const tracking=bodySurf.wet?3:demo?.ascent?24:flight==='submerged'?12:airborne?5:8;
   cy+=(targetY-cy)*(1-Math.exp(-tracking*dt));
 }
 function groundImpact(wasAirborne){
@@ -2030,6 +2112,14 @@ function moveVertically(dt,inputZ,startX,startZ){
       return;
     }
   }
+  // The continuous plaza below the return wins the normal first-floor
+  // search. Resolve this low walk-on surface first, even without power.
+  const belt=demo?.palm?.queue?.belt;
+  if(belt&&p.vy<=0&&p.y<=belt.height&&oldY>=belt.height-.15&&belt.onDrums(p.x,p.z)){
+    p.y=belt.height;
+    groundImpact(wasAirborne);
+    return;
+  }
   for(const b of platforms){
     if(b.broken)continue;
     // Low canopies must stop upward motion without snapping onto the roof.
@@ -2100,7 +2190,7 @@ function render(elapsed){
     raft.lift=raft.seat*(localY!==null?localY+.30-player.y:
       .22+(demo.sliding?0:Math.max(0,demo.runout.surface-player.y-.08)));
   }
-  view.draw({running,combinedBoost,outfit,equippedHead:equipped.head,fitAmount,raft,
+  view.draw({breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,fitAmount,raft,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     free:scout,hideSlides,approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,

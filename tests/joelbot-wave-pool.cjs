@@ -158,6 +158,41 @@ log.push('south drop unobstructed, beach out and back without jumps, both states
   let ok=false;for(let i=0;i<120*30&&!ok;i++){head(O+22-p.x,-4-p.z);press('KeyW');if(!airborne&&i%60===0&&flight==='float')tap('Space');ticks(1);ok=flight!=='float'&&!airborne;worst=Math.max(worst,i)}
   keys.clear();assert(ok,'trapped at '+[x,z]+' '+JSON.stringify(p));pts++}
  log.push('no trap: '+pts+' swim starts reach the beach or rim (worst '+(worst/120).toFixed(1)+' s)');}
+// Body surfing belongs only to an intentional stroke on a moving crest.
+{
+ const [dx,dz]=o.waveDir;
+ const start=(u,v)=>{swimAt(...o.point(u,v));head(dx,dz);ticks(40)};
+ start(44,-1);
+ let high=0;
+ for(let i=0;i<480;i++){
+   ticks(1);assert(!bodySurf.age);
+   if(i>100)assert(Math.abs(p.y+.58-W.contact(p.x-O,p.z,waterClock))<.01);
+   high=Math.max(high,p.y-floatY);
+ }
+ assert(high>1,'idle rides the vertical swell');
+ for(const key of ['KeyA','KeyS']){
+   start(43,0);press(key);
+   for(let i=0;i<240;i++){ticks(1);assert(!bodySurf.age)}
+   keys.clear();
+ }
+ for(const v of [-3,0]){
+   start(44,v);press('KeyW');
+   for(let i=0;i<420&&!bodySurf.age;i++)ticks(1);
+   assert(bodySurf.age&&Math.abs(bodySurf.sample.d)<.73,'catch at the crest');
+   keys.clear();
+   let skid=null,hop=false;
+   for(let i=0;i<1200;i++){
+     const x=p.x,z=p.z;ticks(1);
+     assert(Math.hypot(p.x-x,p.z-z)<.05&&g.wave.contains(p.x,p.z),'continuous basin travel');
+     if(bodySurf.skid)skid??=o.along(p.x-O,p.z);
+     if(skid&&airborne)hop=true;
+     if(hop&&!airborne)break;
+   }
+   assert(skid<=o.waterU&&hop&&!airborne&&!bodySurf.age&&flight==='ordinary');
+   assert(o.along(p.x-O,p.z)<skid-1,'belly skim up the ramp');
+ }
+ log.push('ringless bob, deliberate catches and two beach recoveries');
+}
 // 7. Saves are untouched by swimming.
 const before=JSON.stringify([...saves]);swimAt(46,-7);ticks(600);assert.equal(JSON.stringify([...saves]),before,'saves');
 log.push('saves unchanged');

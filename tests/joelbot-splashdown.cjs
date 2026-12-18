@@ -296,10 +296,22 @@ for(const z of [g.bay.z0+2.5,7,PO.cz-PO.d/2-.6,PO.cz+PO.d/2+.6,22,g.bay.z1-2.5])
   stand(-40,8,z);angle=targetAngle=0;press('KeyA');let lastX=p.x,stuck=0,minY=9,maxY=0;
   for(let i=0;i<120*8;i++){ticks(1);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);stuck=Math.abs(p.x-lastX)<1e-4?stuck+1:0;lastX=p.x;if(stuck>30)break}
   keys.clear();
-  const wallX=Math.abs(z-PO.cz)<PO.d/2+.2?PO.cx-PO.w/2:g.bay.x0;assert(p.x-O<wallX+.5&&p.x-O>wallX-.3&&p.x-O<-48.5,'reaches the bay wall '+[z,p.x-O]);
+  // The south inside line meets the solid raft housing before the bay wall.
+  const rack=g.palm.queue.belt;
+  const wallX=Math.abs(z-rack.z)<1.31?rack.hood:Math.abs(z-PO.cz)<PO.d/2+.2?PO.cx-PO.w/2:g.bay.x0;assert(p.x-O<wallX+.5&&p.x-O>wallX-.3&&p.x-O<-48.5,'reaches the bay wall '+[z,p.x-O]);
   assert(minY===8&&maxY===8&&!airborne&&g.inPlaza(p),'level paving all the way '+[minY,maxY]);
   assert(Math.abs(p.z-z)<.05);
   press('KeyD');ticks(120*3);keys.clear();assert(p.x-O>-40&&p.y===8,'and back out '+[z,p.x-O,p.y]);
+}
+// Grounded transport is independent of visual drum rotation and shutter age.
+{
+  const rack=g.palm.queue.belt;
+  assert(g.slide.ready());
+  stand(-41,8,rack.z);angle=targetAngle=0;ticks(2);
+  const x=p.x;assert.equal(p.y,rack.height);ticks(120);
+  assert(Math.abs(p.x-x+3.3)<1e-6,'one second of roller travel');
+  ticks(240);assert(p.x-O>rack.hood+.35&&p.x-O<rack.hood+.5);
+  press('KeyD');ticks(120);keys.clear();assert(p.x-O>rack.hood+1,'walk back against rollers');
 }
 // Hop out of the deep end onto the bay strip, and swim from the lip to the east end with held forward.
 {

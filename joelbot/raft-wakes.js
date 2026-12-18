@@ -87,7 +87,7 @@ export function raftWakes(root,d,player,palmHeight,waveHeight){
     rightX=eye.matrixWorld.elements[0];rightZ=eye.matrixWorld.elements[2];
     if(!s.raft?.mounted||d.sliding||s.airborne||(!s.skim&&s.flight!=='float'))return;
     const w=d.waterAt(player);
-    if(w===palm||w===wave||w===river)track(s.raft,w,player.x-O,player.z,.91,s.skim?(d.palm.run??d.slide).skimTime-s.skim:-1);
+    if(w===palm||w===wave||w===river)track(s.raft,w,player.x-O,player.z,.91*(1-.34*(s.raft.ringFit||0)),s.skim?(d.palm.run??d.slide).skimTime-s.skim:-1);
   }
   function guest(a,q){
     if(a.phase==='pool'&&q.v<.72&&q.y<palm.surface+.2)track(a,palm,q.x,q.z,.91,q.splash);

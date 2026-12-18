@@ -1,4 +1,4 @@
-import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.325.0-dev';
+import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.365.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
 
@@ -9,7 +9,7 @@ const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.P
 // Sweep both the shell and the moving water along the same line as the ride.
 export const flumeFilmProfile=[[-1.42,.25],[-1,.05],[1,.05],[1.42,.25]];
 const legacyFilm=[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]];
-export function flume(root,d,waterKey,jets,phase=0){
+export function flume(root,d,waterKey,jets,phase=0,palm=null){
   const map=waterKey&&filmMap(waterKey);
   const fixed=group(root),wet=group(root);
   const width=d.widthScale??1,shell=d.shellColor??coral;
@@ -51,7 +51,7 @@ export function flume(root,d,waterKey,jets,phase=0){
     if(tint)geo.setAttribute('color',new T.Float32BufferAttribute(tints,3));
     if(flowUV){
       geo.setAttribute('uv',new T.Float32BufferAttribute(flowUV,2));
-      const surface=part(parent,geo,flowingSurface(map));
+      const surface=part(parent,geo,flowingSurface(map,false,palm));
       surface.castShadow=false;
     }else part(parent,geo,new T.MeshPhongMaterial({color:tint?0xffffff:color,vertexColors:!!tint,side:T.DoubleSide,shininess:68}));
     return geo;
@@ -137,7 +137,7 @@ export function flume(root,d,waterKey,jets,phase=0){
   if(!d.land&&!d.short)box(frame,blue,d.lift.x,25,-53,4.56,.65,.44,.18);
   bake(frame);
   const foam=Array.from({length:map?0:d.track.length<200?6:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
-  const spray=Array.from({length:jets?0:d.track.length<200?8:24},()=>ball(wet,0xbfffff,0,0,0,.065));
+  const spray=Array.from({length:jets||palm?0:d.track.length<200?8:24},()=>ball(wet,0xbfffff,0,0,0,.065));
   // Optional presentation-only drain. A four-point water profile has
   // three quads per track interval. Leave the shell and ride path intact.
   return (t,showWater=d.ready(),dryUntil=0)=>{
@@ -148,7 +148,8 @@ export function flume(root,d,waterKey,jets,phase=0){
     if(jets)d.wakeFilm=showWater?film:null;
     wet.visible=showWater;
     if(!wet.visible)return;
-    if(map?.userData.flowTime)map.userData.flowTime.value=t;
+    if(palm)palm.flowTime.value=t+palm.id*.73;
+    else if(map?.userData.flowTime)map.userData.flowTime.value=t;
     else if(map)map.offset.y=-t*.65%1;
     foam.forEach((m,i)=>{
       const u=(i*.127+t*.66)%1,p=d.path(u);

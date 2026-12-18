@@ -1,10 +1,11 @@
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
-// Separate scrolling phases for Palm (which coasts to a stop) and Summit.
+// Share the ripple field. Palm coasts to a stop on its own clock.
 // One tile in metres, sampled along the track rather than in world space.
 const films=new Map();
 export function filmMap(key){
+  if(key==='palm')key='summit';
   if(films.has(key))return films.get(key);
   if(key==='summit'){
     const map=rippleField();
@@ -108,15 +109,85 @@ export function disturbFilm(s,player){
   lastRun=ride;lastTime=s.time;
 }
 
-export function flowingSurface(map,feather=false){
+// The film uses the sweep's own station UV, including inside the covered
+// bends. Keep player and guest independent even during a shared launch.
+export function palmFlow(root,d){
+  const lanes=new Map(d.palm.courses.map((c,id)=>[c,{
+    id,width:c.widthScale,flowTime:{value:0},contact:new T.Vector4(0,0,0,0)
+  }]));
+  const drops=20,pose=new T.Object3D();
+  const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),
+    new T.MeshBasicMaterial({color:0xdcfbff,transparent:true,opacity:.73,depthWrite:false}),
+    drops*(lanes.size+1));
+  spray.name='Palm spray';
+  spray.instanceMatrix.setUsage(T.DynamicDrawUsage);
+
+  spray.visible=false;
+  root.add(spray);
+
+  function scatter(course,s,power,time){
+    if(power<=0)return;
+    const track=course.track,w=course.widthScale;
+    for(let i=0;i<drops;i++){
+      const phase=i*1.37;
+      const age=(time*(3.6+.55*Math.sin(phase))+i*.618)%1;
+      const at=(s-.05-age*(1.35+.51*Math.sin(phase)))*(track.length-1)/course.length;
+      if(at<0)continue;
+      const j=Math.min(track.length-2,Math.floor(at)),u=at-j;
+      const a=track[j],b=track[j+1];
+      // Interpolate the banked cross-section, not angles across +/- pi.
+      const x=(i%2?1:-1)*Math.min(w*1.34,.6+.12*Math.cos(phase)+age*.25);
+      const level=.05+Math.max(0,Math.abs(x)/w-1)*(.20/.42);
+      const lift=.044+age*(1-age)*power*(.69+.41*Math.cos(phase));
+      pose.position.set(
+        a.x+(b.x-a.x)*u+x*((1-u)*Math.cos(a.face)+u*Math.cos(b.face)),
+        a.y+(b.y-a.y)*u+level+x*.26*(a.bank+(b.bank-a.bank)*u)+lift,
+        a.z+(b.z-a.z)*u-x*((1-u)*Math.sin(a.face)+u*Math.sin(b.face)));
+      const r=(.030+.011*Math.sin(i*2.8))*power*(1-age*age);
+      pose.scale.set(r,r*.83,r*1.35);
+      pose.updateMatrix();
+      spray.setMatrixAt(spray.count++,pose.matrix);
+    }
+  }
+
+  function tick(enabled){
+    const queue=d.palm.queue,ride=d.sliding;
+    spray.count=0;
+    for(const [course,lane] of lanes){
+      const guest=queue.riders[lane.id],trip=queue.rides[lane.id];
+      const p=enabled&&ride?.course===course&&d.palm.raft?.mounted?ride.s:0;
+      const g=enabled&&guest?.phase==='ride'?trip.distanceAt(guest.age/trip.duration):0;
+      const contact=lane.contact;
+      contact.set(p,T.MathUtils.smoothstep(p,0,6),g,T.MathUtils.smoothstep(g,0,6));
+      scatter(course,p,contact.y,lane.flowTime.value);
+      scatter(course,g,contact.w,lane.flowTime.value+.43);
+    }
+    spray.visible=spray.count>0;
+    if(spray.visible){
+      spray.instanceMatrix.needsUpdate=true;
+      spray.computeBoundingSphere();
+    }
+  }
+  return {lanes,tick};
+}
+
+export function flowingSurface(map,feather=false,palm=null){
   if(map.userData.flowTime){
     const mat=new T.MeshPhongMaterial({color:0x43ccee,normalMap:map,vertexColors:feather,side:T.DoubleSide,
       transparent:true,depthWrite:false,forceSinglePass:true,specular:0x80c5dd,shininess:122});
     // Let the bed show through. Distort the reflected sky and real sun
     // response instead of translating painted highlights over the floor.
-    mat.customProgramCacheKey=()=>'summit-film-2';
+    if(palm){
+      mat.defines={PALM_FILM:1};
+      mat.userData.palmFilm=palm;
+    }
+    mat.customProgramCacheKey=()=>palm?'palm-film-1':'summit-film-2';
     mat.onBeforeCompile=shader=>{
-      shader.uniforms.uFlow=map.userData.flowTime;
+      shader.uniforms.uFlow=palm?.flowTime??map.userData.flowTime;
+      if(palm){
+        shader.uniforms.uContact={value:palm.contact};
+        shader.uniforms.uWidth={value:palm.width};
+      }
       shader.uniforms.uSeat={value:seat};
       shader.uniforms.uBend={value:bend};
       shader.uniforms.uTail={value:tail};
@@ -126,6 +197,20 @@ export function flowingSurface(map,feather=false){
       `);
       shader.fragmentShader=`
         uniform float uFlow;
+        #ifdef PALM_FILM
+        uniform vec4 uContact; // (metres along channel, intensity) for player and guest
+        uniform float uWidth;
+        float churnAt(vec2 hull,vec2 film,vec2 wave,vec2 chop){
+          float lag=hull.x-film.y;
+          if(hull.y<=0. || lag<-.32 || lag>3.8)return 0.;
+          float age=max(lag,0.)/3.8;
+          float side=abs(film.x+.14*wave.x+.09*chop.y);
+          float fan=abs(side-(.64+.30*age));
+          float edge=1.-smoothstep(.02,.21+.27*age,fan);
+          float wash=smoothstep(.23,.98,lag)*(1.-smoothstep(.12,.85,side));
+          return hull.y*smoothstep(-.32,.35,lag)*(1.-smoothstep(.24,1.,age))*max(edge,.82*wash);
+        }
+        #else
         uniform vec4 uSeat;
         uniform vec3 uBend,uTail;
         varying vec3 vWet;
@@ -133,13 +218,27 @@ export function flowingSurface(map,feather=false){
           float f=clamp(dot(p,line)/max(.0001,dot(line,line)),0.,1.);
           return vec2(length(p-line*f),start+f*.5);
         }
+        #endif
       `+shader.fragmentShader
         .replace('#include <normal_fragment_maps>',`
           vec2 st=vNormalMapUv*vec2(1.64,5.6);
+          #ifdef PALM_FILM
+          st.x*=uWidth;
+          #endif
           vec2 wave=texture2D(normalMap,st-vec2(.054,1.68)*uFlow).rg-.5;
           vec2 chop=texture2D(normalMap,st.yx*vec2(10./7.,1.93)-vec2(3.28,-.12)*uFlow+.19*wave).gr-.5;
           vec2 slopes=wave*.49+chop*.32;
           float froth=0.;
+          #ifdef PALM_FILM
+          vec2 film=vec2((vNormalMapUv.x-.5)*2.84*uWidth,vNormalMapUv.y*9.);
+          float churn=max(churnAt(uContact.xy,film,wave,chop),churnAt(uContact.zw,film,wave,chop));
+          float edgeU=abs(2.*vNormalMapUv.x-1.);
+          float streak=1.-smoothstep(.012,.13,abs(edgeU-.89+.16*wave.x+.09*chop.y));
+          float bubbles=smoothstep(-.22,.36,chop.x+wave.y+.38*chop.y);
+          slopes+=churn*(chop*1.3-wave.yx*.68);
+          float lace=smoothstep(-.04,.44,wave.x+chop.y);
+          froth=max(.54*streak*bubbles*lace,churn*(.23+.65*bubbles));
+          #else
           vec3 rel=vWet-uSeat.xyz;
           if(uSeat.w>0.&&dot(rel,rel)<36.){
             vec2 a=traceDist(rel,uBend-uSeat.xyz,0.);
@@ -154,6 +253,7 @@ export function flowingSurface(map,feather=false){
             float bubbles=smoothstep(-.18,.32,chop.x+wave.y+.21*curl);
             froth=churn*(.18+.82*bubbles)*(.54+.46*uSeat.w);
           }
+          #endif
           normal=normalize(tbn*vec3(slopes*faceDirection,1.));
         `)
         .replace('#include <opaque_fragment>',`
@@ -165,6 +265,13 @@ export function flowingSurface(map,feather=false){
           float gleam=pow(max(dot(ray,normalize(vec3(.42,.73,-.54))),0.),112.);
           float shine=clamp(reflectedLight.directSpecular.g+.57*gleam,0.,1.);
           outgoingLight=mix(outgoingLight,vec3(.38,.86,1.),.19*sky+.55*fresnel);
+          #ifdef PALM_FILM
+          // Pick out the moving ripple crests against the bright coloured
+          // floor, even where the covered section masks the direct sun.
+          float facet=dot(wave+.58*chop,vec2(.58,.82));
+          float flash=smoothstep(.18,.51,facet+.26*edge-.05);
+          outgoingLight+=vec3(.49,.76,.86)*flash*(.53+.47*edge);
+          #endif
           outgoingLight+=vec3(.78,.96,1.)*gleam;
           diffuseColor.a*=min(.88,.27+.12*sky+.43*fresnel+.36*shine);
           outgoingLight=mix(outgoingLight,vec3(.84,.98,1.),froth);
