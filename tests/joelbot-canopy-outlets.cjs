@@ -10,7 +10,8 @@ function ticks(n){while(n-->0)step(1/120)}
 function until(f,max=2400){for(let i=0;i<max&&!f();i++)ticks(1);assert(f(),JSON.stringify([player,demo.objective(player),airborne,flight,demo.level]))}
 function tap(k){press(k);release(k)}
 const p=player,g=greybox,O=g.origin,C=g.canopy,key='joelbot.greybox-v2.splash.v1';
-saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,repairs:{mask:63,cleared:true,online:true}}));g.parkSave.load();reset('greybox');ticks(10);
+// Direct placement on the combat pad starts after both arrival shots.
+saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,canopy:{mask:0,intros:3},repairs:{mask:63,cleared:true,online:true}}));g.parkSave.load();reset('greybox');ticks(10);
 function pos(o,r=7){const {x,z}=o.station.site.point(0,r);Object.assign(p,{x,z,y:o.station.site.bed(x,z),vx:0,vy:0,vz:0});airborne=false}
 
 function win(o){

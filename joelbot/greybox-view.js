@@ -1,7 +1,8 @@
+import {canopyWater} from './canopy-water.js?v=0.405.0-dev';
 import {launchShoe,palmShutters} from './palm-launch.js?v=0.398.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.396.0-dev';
-import {canopyGrove} from './canopy-grove.js?v=0.387.0-dev';
-import {bankEntrance} from './bank-entrance.js?v=0.384.0-dev';
+import {canopyGrove} from './canopy-grove.js?v=0.406.0-dev';
+import {bankEntrance} from './bank-entrance.js?v=0.404.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.380.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.396.0-dev';
 import {openingCast} from './guest-art.js?v=0.350.0-dev';
@@ -15,7 +16,7 @@ import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.370.0-dev';
 import {summitModel,bowlJets} from './orange-bowl.js?v=0.399.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
-import {canopyRim,rimSection} from './canopy-rim.js?v=0.332.0-dev';
+import {canopyRim,rimSection} from './canopy-rim.js?v=0.406.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.388.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.174.0-dev';
 import {lagoonTrim} from './lagoon-trim.js?v=0.174.0-dev';
@@ -30,7 +31,7 @@ import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.363.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.398.0-dev';
-import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
+import {canopyGarden} from './canopy-garden.js?v=0.406.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.392.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
@@ -2092,6 +2093,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const lookout=(x,z)=>z>=-124&&z<=-115&&Math.abs(x-154)<1.5||Math.hypot(x-154,z+115.5)<2.2;
   const nearRoute=(x,z,w)=>routeSegs.some(([a,b])=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<w});
   const dec=group(g);
+  const westGrove=canopyGrove(live,dec);
   const LD=CN.landing2,approachSegs=CN.approach.slice(1).map((b,i)=>[CN.approach[i],b]);
   const nearApproach=(x,z,w)=>approachSegs.some(([a,b])=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<w});
   const paleC=new T.Color(0xe6dcc6);
@@ -2186,6 +2188,17 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       cv0.offsetHSL(0,0,.04*Math.sin(x*1.7+z*.9)*Math.cos(z*1.3-x*.4));
       cv0.lerp(original.fromArray(col,i*3),1-blend).toArray(col,i*3);
     }
+    // The grid stops at the last complete triangles along the curved spill.
+    // Back the exposed slivers below the water with the same apron finish.
+    const wall=d.pools.wave.waterfall.wall;
+    for(let i=0;i<wall.length;i++){
+      const [x,z]=wall[i],[rx,rz]=CN.grate.pts[i],j=pos.length/3;
+      for(const u of [.8,-.09]){
+        pos.push(x+(rx-x)*u,LVv.apron-.04,z+(rz-z)*u);
+        col.push(cCut.r,cCut.g,cCut.b);
+      }
+      if(i)idx.push(j-2,j-1,j,j,j-1,j+1);
+    }
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3));geo.setIndex(idx);geo.computeVertexNormals();
     dryReach.prepare(geo);
     const land=new T.Mesh(geo,new T.MeshPhongMaterial({vertexColors:true,shininess:6}));dryReach.shoreline(land.material);land.receiveShadow=true;live.add(land);  // live: bake(g) would overwrite the vertex colours
@@ -2210,29 +2223,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     for(let i=0;i<=n;i++){const x=a[0]+(b[0]-a[0])*i/n,z=a[1]+(b[1]-a[1])*i/n,y=gAt(x,z);rod(dec,0xd7a25a,x,y+.65,z,.06,1.3);pts.push([x,y+1.3,z]);
       if(i<n){const x1=a[0]+(b[0]-a[0])*(i+1)/n,z1=a[1]+(b[1]-a[1])*(i+1)/n;box(dec,0x4b8a42,(x+x1)/2,y+.4,(z+z1)/2,.9,.8,Math.hypot(x1-x,z1-z),.3).rotation.y=Math.atan2(x1-x,z1-z)}}
     tube(dec,0xd7a25a,pts,.06)}
-  // Water: one flat sheet over every loop/source cell, raised with the river. Pre-clear it sits just over the flat
-  // bed as a wet sheen; full it is the lazy river. A gentle scrolling texture sells the current.
+  const riverWater=canopyWater(live,CN,d.pools.wave.waterfall,O);
+  // The separate hub channel still uses this tile.
   const flowCanvas=document.createElement('canvas');flowCanvas.width=64;flowCanvas.height=64;
   {const c2=flowCanvas.getContext('2d');c2.fillStyle='rgba(255,255,255,0)';c2.fillRect(0,0,64,64);for(let i=0;i<26;i++){c2.fillStyle='rgba(255,255,255,'+(.15+Math.random()*.25)+')';c2.fillRect(Math.random()*64,Math.random()*64,4+Math.random()*10,1.5)}}
-  const flowTex=new T.CanvasTexture(flowCanvas);flowTex.wrapS=flowTex.wrapT=T.RepeatWrapping;flowTex.repeat.set(18,18);
-  const riverMat=new T.MeshPhongMaterial({color:0x35c0dc,transparent:true,opacity:.66,shininess:90,depthWrite:false});
-  const riverGlint=new T.MeshBasicMaterial({map:flowTex,transparent:true,opacity:.5,depthWrite:false});
-  const riverWater=(()=>{
-    const P=GM.plateau,pos=[],idx=[];let n=0;
-    for(let z=P.z0;z<P.z1;z++)for(let x=P.x0;x<P.x1;x++){
-      const c=[[x,z],[x+1,z],[x,z+1],[x+1,z+1]];
-      if(!c.every(([a,b])=>GM.onPlateau(a,b)))continue;
-      const ch=GM.channelAt(x+.5,z+.5);if(!ch||ch===3)continue;
-      if(Math.min(...c.map(([a,b])=>gAt(a,b)))>=LVv.water-.01)continue;
-      for(const [a,b] of c)pos.push(a,0,b);idx.push(n,n+2,n+1,n+1,n+2,n+3);n+=4;
-    }
-    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(idx);
-    const uv=new Float32Array(pos.length/3*2);for(let i=0;i<pos.length/3;i++){uv[i*2]=pos[i*3]/90;uv[i*2+1]=pos[i*3+2]/90}geo.setAttribute('uv',new T.BufferAttribute(uv,2));geo.computeVertexNormals();
-    const w=group(live,0,CN.river.surface,0);const m=new T.Mesh(geo,riverMat);m.castShadow=false;w.add(m);const gl=new T.Mesh(geo,riverGlint);gl.position.y=.02;gl.castShadow=false;w.add(gl);return w;
-  })();
   // v0.87 ring grate on the upstream side of the apron: low curved bars seated into both banks (openings smaller
   // than a ring), a top rail, and the water sheet carried across the apron to the fall lip (no flume, no trough).
-  const spillTex=new T.CanvasTexture(flowCanvas);spillTex.wrapS=spillTex.wrapT=T.RepeatWrapping;spillTex.repeat.set(1,2);
   {
     const G=CN.grate,pts=G.pts,top=G.h;let acc=0;
     for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -2244,14 +2240,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       box(dec,0x2f6f7a,(x+a)/2,top-1.15,(z+b)/2,.4,2.3,Math.hypot(x-a,z-b)).rotation.y=Math.atan2(a-x,b-z);
     }
   }
-  const spillWater=(()=>{
-    // A thin sheet from the grate line to the wall face, easing from the river level down to the lip.
-    const pos=[],uv=[],idx=[];let n=0;const pts=CN.grate.pts;
-    for(let i=0;i<pts.length;i++){const [x,z]=pts[i],[wx,wz]=d.pools.wave.waterfall.path[i];pos.push(x,LVv.water+.01,z,wx,d.pools.wave.waterfall.lip+.03,wz);uv.push(0,i,1,i);if(i)idx.push(n-2,n,n-1,n-1,n,n+1);n+=2}
-    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
-    const grp=group(live);const m=new T.Mesh(geo,new T.MeshPhongMaterial({color:0x3fc8e2,transparent:true,opacity:.8,shininess:90,depthWrite:false,side:T.DoubleSide}));m.castShadow=false;grp.add(m);
-    const s2=new T.Mesh(geo,new T.MeshBasicMaterial({map:spillTex,transparent:true,opacity:.7,depthWrite:false,side:T.DoubleSide}));s2.castShadow=false;s2.position.y=.03;grp.add(s2);return grp;
-  })();
   // Walkways: planks follow the real collision profile; posts to the ground wherever the deck is over the
   // channel; arched spans get curved stringers and timber rails with taller newel posts (Japanese footbridge feel).
   // Recessed dark joints beneath the tread faces. All details go into
@@ -2695,9 +2683,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         fern(x,27.13,z);
       }
     }
-    canopyGarden(g,d,O,bluffs);canopyDepth(g,d);
+    canopyGarden(g,d,O,bluffs,westGrove.forest);canopyDepth(g,d);
     trailStone(g,d);
-    canopyRim(g,d);
+    canopyRim(g,d,westGrove.forest);
     lagoonTrim(g,d);
     const rockTones=[0xbd8057,0xda9865,0xb97c5d,0xe6ab70,0xc6885e];
     for(const stacks of [bluffs,banks])stacks.forEach(([x,z,w,d,h,n],i)=>{
@@ -2786,7 +2774,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       spray.instanceMatrix.needsUpdate=true;
     };
   })();
-  const westGrove=canopyGrove(live,dec);
   // Planting: trees, palms, flowering shrubs and bank boulders scattered on dry land, clear of walkways, pads,
   // the culvert boss clearance and the spillway banks. Deterministic so every host renders the same court.
   {
@@ -3207,9 +3194,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   }
   const gushTex=new T.CanvasTexture(jetCanvas);gushTex.wrapS=gushTex.wrapT=T.RepeatWrapping;gushTex.repeat.set(1,3);
   // The three chutes follow the same local +Z as each patrol ramp.
-  const sources=(CN.outlets||[CV]).map(o=>{
+  const sources=riverWater.mouths.map(({o,length})=>{
     const frame=group(live,o.x-O,0,o.z);frame.rotation.y=o.yaw||0;
-    const h=o===CV?cvy:24.05,length=o.name==="Stone"?8.4:5.9;
+    const h=o===CV?cvy:24.05;
     headwall(o,h);
     let logs=rvJam;
     if(o!==CV){
@@ -3238,12 +3225,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     stream.add(new T.Mesh(geo,new T.MeshBasicMaterial({map:gushTex,color:0xffffff,transparent:true,opacity:.63,side:T.DoubleSide,depthWrite:false,forceSinglePass:true})));
     // Clustered whitewater straddles the impact line, fading into the channel.
     const foam=group(frame,0,0,length*.966);
-    for(let k=0;k<18;k++){
+    for(let k=0;k<15;k++){
       const row=k<8,phase=k*2.39;
       ball(foam,row?0xe0ffff:0xb5e9e5,(k%8-3.5)*.46,.02+.055*Math.cos(phase),
-        (row?0:.56)+.27*Math.sin(phase),.44+.09*Math.sin(phase),row?.21:.095,.46+.12*Math.cos(phase));
+        (row?0:.56)+.27*Math.sin(phase),.34+.14*Math.sin(phase),row?.128:.045,.36+.18*Math.cos(phase));
     }
-    const froth=bake(foam);froth.material.transparent=true;froth.material.opacity=.62;froth.material.depthWrite=false;
+    const froth=bake(foam);froth.material.transparent=true;froth.material.opacity=.51;froth.material.depthWrite=false;
     froth.castShadow=false;froth.renderOrder=2;
     return t=>{
       if(o!==CV){logs.visible=o.jam<1;logs.position.set(0,h-4*o.jam*o.jam,.65+3*o.jam);logs.rotation.z=o.jam*1.5;logs.scale.setScalar(1-o.jam*.8)}
@@ -5040,7 +5027,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     stationView(s.time,cut?.deck,s.hideSlides);
     const wetDeck=staged||(cut?.deck!=null?cut.deck<1.32:d.slide.ready());
     gates(wetDeck,cut,staged);
-    {const eye=viewCamera(camera,s.free);guests(s.time,eye);crew(s.time,eye);wakes.begin(s,eye);crowd(s.time,eye,s.hideSlides,wakes.guest)}
+    {const eye=viewCamera(camera,s.free);westGrove.forest.update(eye.position);guests(s.time,eye);crew(s.time,eye);wakes.begin(s,eye);crowd(s.time,eye,s.hideSlides,wakes.guest)}
     gateView?.(s.elapsed);tram(s.time);spillTick(s.time);
     const level=d.water.surface;
     water.visible=level>.05;water.scale.y=Math.max(.01,level);water.position.y=level/2;
@@ -5098,10 +5085,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // The dry bed gives way to the rising water only when the fill starts. The spill,
     // the pipe's gush and the drifting rings follow the restored flow.
     archSpring(s.time);
-    riverWater.position.y=CN.river.surface;riverWater.visible=CN.fill>0;dryReach.update();riverMat.opacity=.3+.36*CN.fill;riverGlint.opacity=.15+.35*CN.fill;
-    {const t=s?.time||0,full=CN.fill>=1,G=CN.geom,Lp=G.loop;
-     flowTex.offset.set(-t*.012,t*.02);spillTex.offset.y=-t*.9;gushTex.offset.y=-t*1.6;
-     spillWater.visible=full;for(const updateSource of sources)updateSource(t);
+    dryReach.update();
+    {const t=s?.time||0,full=CN.fill>=1;
+     riverWater.update(t);gushTex.offset.y=-t*1.6;
+     for(const updateSource of sources)updateSource(t);
      debrisLogs.forEach((m,i)=>m.visible=!CN.debris[i].broken);
      spareHulls?.forEach((m,i)=>{
        const b=d.spares.boats[i];

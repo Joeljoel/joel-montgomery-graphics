@@ -200,20 +200,21 @@ globalThis.createBoss=function(pad,roster=[],site=null){
         if(env.attacking()&&d<boss.r+T.SPIN_R&&pingCool<=0){pingCool=.5;boss.pingAt=env.time;env.sound('rail')}
       }
       const dx=p.x-boss.x,dz=p.z-boss.z,dist=Math.hypot(dx,dz);
+      const notice=site?.notice?site.notice(p):this.onPad(p);
       if(boss.state!=='dead'&&boss.state!=='hurt'&&!wave.inside&&!boss.gate){
-        const want=site&&!site.near(p)?site.yaw:Math.atan2(dx,dz),delta=Math.atan2(Math.sin(want-boss.heading),Math.cos(want-boss.heading));
+        const want=site&&!notice?site.yaw:Math.atan2(dx,dz),delta=Math.atan2(Math.sin(want-boss.heading),Math.cos(want-boss.heading));
         if(boss.state==='idle'||boss.state==='wait'||boss.state==='recover')boss.heading+=Math.max(-.6,Math.min(.6,delta))*(1-Math.exp(-3*dt));
         // The windup keeps tracking, more slowly, so a sidestep early in the tell still matters.
         else if(boss.state==='sweep'&&boss.stateT<T.SWEEP_WIND*.6)boss.heading+=Math.max(-.4,Math.min(.4,delta))*(1-Math.exp(-2*dt));
       }
       // Close claw sweep. Only inside the range where the boss never lobbed, so longer-range play is unchanged.
       if((boss.state==='idle'||boss.state==='wait'||boss.state==='recover')&&!boss.gate&&!wave.inside&&boss.sweepCool<=0&&
-         dist<=T.SWEEP_NEAR&&this.onPad(p)&&Math.abs(Math.atan2(Math.sin(Math.atan2(dx,dz)-boss.heading),Math.cos(Math.atan2(dx,dz)-boss.heading)))<T.SWEEP_ARC){
+         dist<=T.SWEEP_NEAR&&notice&&this.onPad(p)&&Math.abs(Math.atan2(Math.sin(Math.atan2(dx,dz)-boss.heading),Math.cos(Math.atan2(dx,dz)-boss.heading)))<T.SWEEP_ARC){
         boss.sweepFrom=boss.state;boss.state='sweep';boss.stateT=0;boss.sweepHit=false;env.sound('rail');
       }
       switch(boss.state){
         case 'idle':
-          if(boss.stateT>=T.IDLE&&this.onPad(p)&&dist>4.5){
+          if(boss.stateT>=T.IDLE&&notice&&dist>4.5){
             boss.state='aim';boss.stateT=0;boss.released=false;
             // Snapshot the player's feet once, including the local bed/water level.
             boss.aimX=p.x;boss.aimZ=p.z;

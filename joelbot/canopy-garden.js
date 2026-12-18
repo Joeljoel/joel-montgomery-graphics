@@ -3,7 +3,7 @@ import {group,part,box,bake} from './models.js?v=0.10.0';
 
 // The spring passes through the southern reveal at x146 z-101.
 // Leave the entire water throat below the existing stone soffit clear.
-export function canopyGarden(parent,d,O,bluffs){
+export function canopyGarden(parent,d,O,bluffs,forest){
   const c=d.canopy;
   if(!c?.outcrop)return;
   const g=group(parent),bud=new T.IcosahedronGeometry(1),leaf=new T.OctahedronGeometry(1);
@@ -79,13 +79,15 @@ export function canopyGarden(parent,d,O,bluffs){
   // Follow the existing cliff courses. Deep greens underneath give way
   // to lime-lit tips. Keep trunks on the back shelves, clear of route C.
   const crown=new T.SphereGeometry(1,7,5);
-  function canopy(x,y,z,r){
+  function canopy(x,y,z,r,top=false){
+    const start=g.children.length;
     for(let i=0;i<7;i++){
       const a=2.4*i+x,rad=i<5?r*.61:r*.21,size=r*(.89-.039*i);
       const m=puff(crown,[0x125e41,0x23833a,0x358f36,0x55a52e,0x6eb529,0x88c62d,0xa0d538][i],
         x+Math.cos(a)*rad,y+r*(i*.133-.2),z+Math.sin(a)*rad,size,size*.79,size*.92);
       m.rotation.y=a;
     }
+    if(!top)forest.crest(g,start,'bluffs',x,y-.69*r,z,x+z,r*.45,r*.57,r*.44);
   }
   for(const [i,[x,z,w,depth,h]] of bluffs.entries()){
     const y=21.4+h,front=i<6?z+.62*depth:z,west=i<6?x:x-.62*w;
@@ -101,8 +103,10 @@ export function canopyGarden(parent,d,O,bluffs){
       [151,25,-92,2.15],[156,24,-93,1.73],[162,22,-94,1.91]]){
     canopy(x,y+.7,z,size);
     if(size>1.9){
+      const start=g.children.length;
       part(g,new T.CylinderGeometry(.24,.48,4.5,7),0x94512e,x,y+2,z);
-      canopy(x,y+4.6,z,size*1.18);
+      canopy(x,y+4.6,z,size*1.18,true);
+      forest.tree(g,start,x,y,z,false,.86,x-z,true);
     }
   }
 

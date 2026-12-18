@@ -1,6 +1,6 @@
 import {backupFinish} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
-import {loadCarrier} from './canopy-boss-art.js?v=0.386.0-dev';
+import {loadCarrier} from './canopy-boss-art.js?v=0.404.0-dev';
 import {wreckFx} from './canopy-boss-wreck.js?v=0.338.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages, hit pips and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
@@ -204,32 +204,58 @@ export function bossEffects(scene,station){
     }
     m.display.faceOpen.value=dead?(bo.stage==='recoil'?.124:-1):eyeK;
     m.poseCarrier?.(st,u,hits,deadK,tilt,eyeK,t,station.t,bo.stage,bo.gate);
-    if(cut){
-      const {bridge,t:age,hit,end}=cut,a=age-hit;
+    if(cut?.bridge){
+      const {t:age,hit,end}=cut,ease=(start,d)=>smooth(clamp((age-start)/d));
+      // Timber loads the legs, follows the rising shoulder into a short
+      // bound and drives through the planks. Keep velocity into impact.
+      const weight=ease(0,.21)*(1-ease(end-.46,.45));
+      const load=ease(.015,.27)*(1-ease(.285,.36));
+      const bound=ease(.48,.91),retreat=ease(1.91,1.02);
+      const drive=ease(.92,.61),swing=clamp((age-.97)/(hit-.97));
+      const arc=swing*swing,through=ease(hit,.115)*(1-ease(hit+.115,.33));
+      const lift=ease(.21,.92)*(1-drive),release=ease(1.76,1.03);
+      const pull=1-release,reach=drive*pull;
+      const recoil=ease(1.56,.34)*(1-ease(1.90,.76));
+      const press=arc*pull;
+      m.root.rotation.y=cut.o.yaw;
+      m.root.position.z+=3.77*(bound-retreat)-.27*load;
+      m.root.position.y+=.85*Math.sin(Math.PI*bound)+.47*Math.sin(Math.PI*retreat)-.09*load;
+      const move={
+        weight,
+        x:.33*lift+.22*reach+.35*Math.sin(Math.PI*swing),
+        y:-.14*load+.64*lift+2.04*reach+1.06*Math.sin(Math.PI*arc)-.39*through+.26*recoil,
+        z:2.28*reach-.59*lift+.23*through,
+        yaw:.29*lift-1.12*reach+.13*recoil,
+        roll:-.12*load+1.91*ease(.2,.94)*(1-arc)+.69*press-.09*through+.17*recoil,
+        spread:.54*lift-.15*press+.20*recoil,
+        nod:.04*load-.13*lift+.075*through-.06*recoil
+      };
+      if(m.introPose)m.introPose(move);
+      else{
+        m.claw.position.set(2.5+move.x,2.5+move.y+1.55*press,.3+move.z+1.62*press);
+        m.claw.rotation.set(-.26*press,move.yaw,move.roll);
+        m.body.rotation.x=move.nod;
+      }
+    }else if(cut){
+      const {t:age,hit,end}=cut,a=age-hit;
       const ease=(start,d)=>smooth(clamp((age-start)/d));
       const ready=ease(.2,.9),drop=ease(hit-.245,.245),rest=1-ease(end-1.28,.86);
       const wind=ready*(1-drop),press=drop*rest;
-      const sweep=bridge?0:ease(2.06,.43)*rest;
-      const lifted=bridge?ease(1.63,.44)*rest:0;
-      const hop=bridge?ease(.57,.79)-ease(1.84,.82):0;
+      const sweep=ease(2.06,.43)*rest;
       m.root.rotation.y=cut.o.yaw;
-      if(bridge){
-        m.root.position.z+=3.77*hop;
-        m.root.position.y+=.83*Math.sin(Math.PI*hop);
-      }
       const move={
         x:.34*wind+.22*press+.82*sweep,
-        y:.5*wind+(bridge?1.47:.095)*press+.29*lifted,
-        z:(bridge?2.28:1.11)*press-.46*wind+.75*sweep,
-        yaw:.25*wind-(bridge?1.12:.83)*press+1.07*sweep,
-        roll:1.75*wind+(bridge?.69:-.032)*press+.21*lifted+.15*sweep,
+        y:.5*wind+.095*press,
+        z:1.11*press-.46*wind+.75*sweep,
+        yaw:.25*wind-.83*press+1.07*sweep,
+        roll:1.75*wind-.032*press+.15*sweep,
         spread:.49*wind-.15*press,
         nod:-.11*wind+(a>0?.105*Math.sin(16*a)*Math.exp(-5*a):0)
       };
       if(m.introPose)m.introPose(move);
       else{
         // Procedural fallback uses a shorter, downward-facing arm.
-        m.claw.position.set(2.5+move.x,2.5+move.y+(bridge?1.55:.08)*press,.3+move.z+1.62*press);
+        m.claw.position.set(2.5+move.x,2.5+move.y+.08*press,.3+move.z+1.62*press);
         m.claw.rotation.set(-.26*press,move.yaw,move.roll);
         m.body.rotation.x=move.nod;
       }

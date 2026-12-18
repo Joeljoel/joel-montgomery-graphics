@@ -13,7 +13,7 @@ import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.394.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.393.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.386.0-dev';
-import {bossEffects} from './boss-view.js?v=0.386.0-dev';
+import {bossEffects} from './boss-view.js?v=0.404.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.385.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -245,7 +245,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.403.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.406.0-dev';
 import {landView} from './world.js?v=0.399.0-dev';
 import {slideParkView} from './demo.js?v=0.399.0-dev';
 export function createView(game){

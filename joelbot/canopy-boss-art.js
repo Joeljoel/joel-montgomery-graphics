@@ -116,8 +116,10 @@ export function loadCarrier(m,name){
     m.introPose=p=>{
       rig.rotation.x=p.nod;
       Claw.position.set(clawHome.x+p.x,clawHome.y+p.y,clawHome.z+p.z);
-      Claw.rotation.set(0,p.yaw,p.roll);
-      PincerL.rotation.z=-p.spread;PincerR.rotation.z=p.spread;
+      const idle=1-(p.weight??1);
+      Claw.rotation.set(idle*Claw.rotation.x,p.yaw,p.roll);
+      const spread=p.spread-idle*PincerL.rotation.z;
+      PincerL.rotation.z=-spread;PincerR.rotation.z=spread;
       extend(Claw.position.distanceToSquared(clawHome)>.002);
     };
     m.poseCarrier=(state,u,hits,fall,tilt,eye,t,durations,stage,gate=1)=>{

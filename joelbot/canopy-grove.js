@@ -13,6 +13,7 @@ const sites=[
 ];
 
 export function canopyGrove(live,dec){
+  const forest=forestSites(live);
   const batches=new Map(),rain=[],cells=new Map(),matrix=new T.Object3D();
   function replace(start,key,x,y,z,a,s,h=s,d=s){
     if(start===dec.children.length)return;
@@ -38,9 +39,11 @@ export function canopyGrove(live,dec){
     }
   }
   return {
+    forest,
     tree(start,x,y,z,palm,s,a){
       const site=sites.find(([u,v])=>Math.hypot(x-u,z-v)<.04);
-      if(!site||!!palm!==(site[2]==='Palm'))return;
+      if(!site)return forest.tree(dec,start,x,y,z,palm,s,a);
+      if(!!palm!==(site[2]==='Palm'))return;
       replace(start,site[2],x,y,z,-a,s*(palm?.94:.97),s*(palm?.98:1));
     },
     bed(start,x,y,z,s){
@@ -70,6 +73,7 @@ export function canopyGrove(live,dec){
       remove('Rain');
     },
     install(){
+      forest.install();
       for(const root of cells.values())bake(root);
       parkAsset('Grove',library=>{
         const units=new T.Group();units.name='Grove kit';
@@ -86,4 +90,113 @@ export function canopyGrove(live,dec){
       },'0.387.0-dev');
     }
   };
+}
+
+// Matte folded foliage. Only the leaf quarter of the shared atlas transmits
+// sunlight. The trunk, petioles and wood grain stay opaque.
+function leafLight(material){
+  material.customProgramCacheKey=()=>'canopy-forest-406';
+  material.onBeforeCompile=s=>{
+    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+      #if NUM_DIR_LIGHTS > 0
+        float through=max(0.,-dot(normal,directionalLights[0].direction));
+        outgoingLight+=diffuseColor.rgb*vec3(.45,.32,.085)*through*(1.-step(.5,vMapUv.x));
+      #endif
+      #include <opaque_fragment>`);
+  };
+}
+
+// Keep the existing procedural objects at their exact anchors until the
+// entire kit validates. This also keeps the original planting RNG intact.
+function forestSites(live){
+  const backups=new Map(),sets=new Map(),pose=new T.Object3D();
+  function stage(parent,start,key,x,y,z,yaw,s,h,d,district,casts){
+    const bucket=district+(casts?' trees':' crowns');
+    if(!backups.has(bucket)){
+      const g=new T.Group();g.name='Forest fallback '+bucket;
+      backups.set(bucket,g);live.add(g);
+    }
+    backups.get(bucket).add(...parent.children.slice(start));
+    const id=key+(casts?'':' rim')+(x<138?' west':' east');
+    if(!sets.has(id))sets.set(id,{key,casts,items:[]});
+    pose.position.set(x,y,z);pose.rotation.y=yaw;pose.scale.set(s,h,d);pose.updateMatrix();
+    const hue=Math.sin(x*.58+z*1.79),tone=Math.cos(z*.35-x*.71);
+    const color=new T.Color(1+.16*hue,.98+.09*tone,.96-.115*hue);
+    sets.get(id).items.push({matrix:pose.matrix.clone(),color,x:x+live.position.x,y:y+3*h,z,near:false});
+
+  }
+  function tree(parent,start,x,y,z,palm,s,a,shelf=false){
+    // Keep the separate pier pilot and the unrelated Works/market backdrop.
+    if(z>5||(x===90.5&&z===-30.5))return;
+    const zone=shelf?'shelf':x>=180?'lagoon':z< -110?'north':x<80?'west':z> -48?'south':'island';
+    const f=Math.sin(x*4.12+z*1.17);
+    const key=palm?(f>.06?'Fan':'Plume'):(f>-.16?'Fig':'Spire');
+    const w=s*(.94+.065*Math.cos(z*.63-x));
+    stage(parent,start,key,x,y,z,-a,w,s*(.97+.028*f),w*(.98-.09*f),zone,true);
+  }
+  function crest(parent,start,zone,x,y,z,yaw,w,h,d){
+    // Open up the lip at irregular intervals with a visible forked trunk.
+    // These lower, wind-pruned crowns stay on the old skyline anchors.
+    if(zone!=='bluffs'&&h>1&&Math.sin(x*.62+z*.41)>.48){
+      stage(parent,start,'Fig',x,y+.37,z,yaw,w*.85,h*.51,d*.85,zone,false);
+    }else stage(parent,start,'Crest',x,y,z,yaw,w,h,d,zone,false);
+  }
+  // Switch tiers at the same pivot. Retain the original shadow caster even
+  // outside the view cone. No per-frame matrix uploads while the set is stable.
+  const previous=new T.Vector3(Infinity,0,0);
+  let installed=false;
+  function update(eye){
+    if(!installed||previous.distanceToSquared(eye)<.49)return;
+    previous.copy(eye);
+    for(const row of sets.values()){
+      let changed=!row.ready;
+      for(const item of row.items){
+        const dx=eye.x-item.x,dy=eye.y-item.y,dz=eye.z-item.z;
+        const near=dx*dx+dy*dy+dz*dz<(item.near?38*38:33*33);
+        if(near!==item.near){item.near=near;changed=true}
+      }
+      if(!changed)continue;
+      row.ready=true;
+      for(const mesh of [row.close,row.far]){
+        let n=0;
+        for(const item of row.items){
+          if(item.near!==(mesh===row.close))continue;
+          mesh.setMatrixAt(n,item.matrix);mesh.setColorAt(n++,item.color);
+        }
+        mesh.count=n;mesh.visible=n>0;
+        if(!n)continue;
+        mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
+        mesh.computeBoundingSphere();
+      }
+    }
+  }
+  function install(){
+    for(const [id,root] of backups){
+      const old=bake(root);old.castShadow=id.endsWith(' trees');
+    }
+    parkAsset('Forest',library=>{
+      const kit=new T.Group();kit.name='Canopy forest';
+      let matte;
+      for(const [id,row] of sets){
+        for(const tier of ['close','far']){
+          const src=library.getObjectByName(row.key+(tier==='far'?'Far':''));
+          if(!src?.isMesh||!src.material.map||!src.geometry.attributes.color||!src.geometry.attributes.uv)return;
+          if(!matte){
+            matte=new T.MeshLambertMaterial({name:'Forest foliage',vertexColors:true,map:src.material.map,side:T.DoubleSide});
+            leafLight(matte);
+          }
+          const m=new T.InstancedMesh(src.geometry,matte,row.items.length);
+          m.name='Forest '+id+' '+tier;m.castShadow=row.casts;m.receiveShadow=true;
+          m.visible=false;m.count=0;row[tier]=m;kit.add(m);
+        }
+      }
+      live.add(kit);installed=true;
+      for(const root of backups.values()){
+        root.removeFromParent();
+        for(const mesh of root.children){mesh.geometry.dispose();mesh.material.dispose()}
+      }
+      backups.clear();
+    },'0.406.0-dev');
+  }
+  return {tree,crest,install,update};
 }

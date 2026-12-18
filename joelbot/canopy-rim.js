@@ -3,7 +3,7 @@ import {group,part,bake} from './models.js?v=0.10.0';
 
 // Keep the bluff beyond the low handrail. The taller east wall gets a
 // shallow rock facing on its landward side.
-export function canopyRim(parent,d){
+export function canopyRim(parent,d,forest){
   const c=d.canopy,stone=new T.CylinderGeometry(.88,1,2,8),
     mass=new T.DodecahedronGeometry(1),leaf=new T.IcosahedronGeometry(1);
   const shale=[0x856850,0x967658,0x92715a],sand=[0xbb936c,0xc69f78,0xb08c67],
@@ -37,8 +37,12 @@ export function canopyRim(parent,d){
           layer(stone,sand[(i+1)%3],0,back,(step+top)/2-.4,4.7,(top-step)/2+.4,3.08);
         }
         layer(mass,0x527d36,0,back,top-.18,4.8,1.05,3.16);
+        const start=bed.children.length;
         layer(mass,green[i%3],.6,back+.1,top+1.1,3.45,shortcut?1.7+.45*wobble:2.3+wobble,2.9);
         layer(leaf,green[1+i%3],-1.5,back-1.32,top+.35,2.4,1.66,1.6);
+        const offset=back-.26;
+        forest.crest(bed,start,sector,x-dz*offset/len,top-.17,z+dx*offset/len,
+          yaw+i*2.39,1.15+.12*wobble,(shortcut?.86:1.16)+.28*wobble,1.12-.07*wobble);
         if(i%3!==1&&!shortcut){
           layer(mass,sand[i%3],1.15,back-1.82,step-.65,2.38,1.24,1.53);
           layer(leaf,green[i%3],.94,back-2,step+.13,2.07,.85,1.28);

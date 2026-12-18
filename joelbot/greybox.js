@@ -2562,6 +2562,34 @@ function createGreybox(){
         water:(a,b)=>canopy.fill>0&&canopy.river?.contains(a,b)?canopy.river.surface:null,
         near:p=>forward(p)>1&&forward(p)<o.reach+3&&Math.abs(side(p))<6&&p.y<LV.ground+.35,
         aim:(p,dir)=>point(Math.max(-2.6,Math.min(2.6,side(p)+dir*2.8)),Math.max(5.5,Math.min(o.reach,forward(p))))};
+      // Only the carrier looks farther up the channel. Its guards, close
+      // sweep and bomb rules keep the original pad. A seen clip is required
+      // even if a dash or a spawn places the player inside the old pad.
+      const range=[17.8,19.5,16.5][i],wide=[9,10,11][i];
+      let screens;
+      site.notice=p=>{
+        if(i<2&&!(canopy.intros&o.bit))return false;
+        const v=forward(p),u=side(p);
+        if(v<=1||v>=range||Math.abs(u)>=wide||p.y>=LV.ground+.35||p.y<LV.lagoonBed-.35)return false;
+        const x1=p.x-origin;
+        if(!site.near(p)&&!wet(x1,p.z))return false;
+        // Cache only nearby solids. Their broken flags and top surfaces
+        // remain live across bridge destruction and save restoration.
+        screens??=platforms.filter(b=>b.kind!=='canopyFloor'&&!b.oneWay&&
+          Math.abs(b.x-x)<b.w/2+22&&Math.abs(b.z-z)<b.d/2+22&&b.h>o.y+.45);
+        const n=Math.ceil(Math.hypot(u,v)/.32),eye=bed(x,z)+3.95;
+        for(let j=1;j<=n;j++){
+          const f=j/n,px=x+(p.x-x)*f,pz=z+(p.z-z)*f,py=eye+(p.y+.61-eye)*f;
+          if(bed(px,pz)>py)return false;
+          for(const b of screens){
+            if(b.broken||Math.abs(b.x-px)>b.w/2+.16||Math.abs(b.z-pz)>b.d/2+.16)continue;
+            const top=b.topAt?b.topAt(px,pz):b.h;
+            if(py>=top||py<b.h-(b.thickness||1.6))continue;
+            if(b.contains?b.contains(px,pz):b.radius?Math.hypot(px-b.x,pz-b.z)<b.radius:true)return false;
+          }
+        }
+        return true;
+      };
       o.station=createBoss({x,z,h:bed(x,z),d:9.2,w:12},[],site);
       d.sentries.push(...o.station.units);  // three persistent bay slots per outlet, registered once
     }

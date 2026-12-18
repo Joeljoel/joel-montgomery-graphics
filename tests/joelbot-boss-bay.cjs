@@ -134,7 +134,8 @@ out.push(log.join('; '));
 {
   const out=run('?map=greybox',`
 const p=player,g=greybox,C=g.canopy,key='joelbot.greybox-v2.splash.v1';
-saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,repairs:{mask:63,cleared:true,online:true}}));g.parkSave.load();reset('greybox');ticks(10);
+// Direct placement on the combat pad starts after both arrival shots.
+saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,canopy:{mask:0,intros:3},repairs:{mask:63,cleared:true,online:true}}));g.parkSave.load();reset('greybox');ticks(10);
 const all=C.outlets.flatMap(o=>o.station.units);assert.equal(all.length,9);assert(all.every(u=>g.sentries.includes(u)&&enemies.includes(u)));
 assert.equal(new Set(enemies).size,enemies.length,'no duplicate slots');const n0=enemies.length;
 function pos(o,r=7,u=0){const q=o.station.site.point(u,r);Object.assign(p,{x:q.x,z:q.z,y:o.station.site.bed(q.x,q.z),vx:0,vy:0,vz:0});airborne=false}
@@ -169,7 +170,8 @@ for(const o of C.outlets)for(const u of o.station.units)u.dead=false;
 g.parkSave.load();reset('greybox');ticks(5);
 assert(C.outlets.every(o=>o.station.units.every(u=>u.dead)&&!o.station.active&&!o.station.retired),'reload clears the bays and wrecks');
 assert.equal(enemies.length,n0);
-saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,repairs:{mask:63,cleared:true,online:true}}));g.parkSave.load();reset('greybox');ticks(10);
+// Direct placement on the combat pad starts after both arrival shots.
+saves.set(key,JSON.stringify({stop:'canopy',pumps:1,cable:true,gondola:true,canopy:{mask:0,intros:3},repairs:{mask:63,cleared:true,online:true}}));g.parkSave.load();reset('greybox');ticks(10);
 assert(C.outlets.every(o=>o.station.active&&o.station.boss.gate===0&&o.station.units.every(u=>u.dead)));
 // Sweep at each outlet.
 for(const o of C.outlets){const BS=o.station,B=BS.boss;pos(o,9);
