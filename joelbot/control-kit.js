@@ -4,7 +4,7 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 // Room-local origins. The real rocker and its moving face remain authoritative.
 export function cabinetArt(room,fallback,base,finish){
-  const pointers=[],lamps=new Map();
+  const crownLight=[],pointers=[],lamps=new Map();
   let power=-1,ready=false;
   parkAsset('ControlKit',kit=>{
     const staticParts=new T.Group(),housing=base.children[0];
@@ -39,11 +39,15 @@ export function cabinetArt(room,fallback,base,finish){
         mesh.name=name+' '+key;mesh.receiveShadow=true;
         poses.forEach(([x,y,z,yaw=0],i)=>mesh.setMatrixAt(i,new T.Matrix4().makeRotationY(yaw).setPosition(x,y,z)));
         if(name==='Pointer')pointers.push(mesh);
+        if(name==='Batten')crownLight.push(mesh);
         parent.add(mesh);
       }
     }
     const centers=[66.72,69.29,71.86],trays=[57,61,65,69,73].map(x=>[x,30.51,-.48]);
-    for(let x=68;x<=152;x+=12)for(const z of [-9,8,22])trays.push([x,29.7,z]);
+    for(let x=68;x<=152;x+=12)for(const z of [-9,8,22])if(x!==140||z!==-9)trays.push([x,29.7,z]);
+    // This one existing light intersects the glass bend. Keep it last so
+    // the onboard cutaway can omit just this instance from each finish.
+    trays.push([140,29.7,-9]);
     module('Station',centers.map(x=>[x,20,-5.05]));
     module('Pointer',centers.map(x=>[x,23.54,-4.609]));
     module('Batten',trays);
@@ -57,7 +61,8 @@ export function cabinetArt(room,fallback,base,finish){
     ready=true;
   },'0.293.0-dev');
   const local=new T.Matrix4();
-  return value=>{
+  return (value,insideBend=false)=>{
+    for(const m of crownLight)m.count=m.instanceMatrix.count-Number(insideBend);
     if(!ready||power===value)return;
     power=value;
     for(const mesh of pointers){

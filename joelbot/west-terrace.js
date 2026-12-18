@@ -1,3 +1,4 @@
+import {pavingUV} from './sandstone-paving.js?v=0.396.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,bake} from './models.js?v=0.10.0';
 
@@ -74,32 +75,19 @@ function ironwork(parent,exit,label){
 }
 
 // Shared world projection keeps grout aligned on the sill, bridge join and fan treads.
-function paving(parent,ld,cut,cn){
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
-  const ctx=canvas.getContext('2d'),swatches=['#dfaa7a','#eab889','#ecc495','#e8b782','#e2ab77','#d59a6d','#f0c193'];
-  let seed=778;
-  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
-  ctx.fillStyle='#ad7756';ctx.fillRect(0,0,512,512);
-  for(let j=0;j<8;j++)for(let i=-1;i<8;i++){
-    const x=i*64+(j%2)*32,y=j*64;
-    ctx.fillStyle=swatches[Math.floor(rand()*swatches.length)];ctx.fillRect(x+1,y+1,62.8,62.8);
-    ctx.fillStyle='#ffedbb80';ctx.fillRect(x+1,y+1,62,1);ctx.fillRect(x+1,y+1,1,62);
-    for(let k=0;k<26;k++){
-      ctx.fillStyle=rand()<.48?'#9543120c':'#fff1cc18';
-      ctx.fillRect(x+2+rand()*46,y+2+rand()*54,3+rand()*11,1+rand()*5);
-    }
-  }
-  const tex=new T.CanvasTexture(canvas);
-  tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;
-  const mat=new T.MeshLambertMaterial({map:tex,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4,side:T.DoubleSide});
+function paving(parent,ld,cut,cn,pavers){
+  const mat=pavers.material.clone();
+  mat.name='West sandstone';
+  mat.polygonOffset=true;mat.polygonOffsetFactor=-1;mat.polygonOffsetUnits=-4;mat.side=T.DoubleSide;
+  mat.vertexColors=false;mat.color.multiply(new T.Color(0xe7b482));
   const P=[],uv=[];
   function add(geo){
     const {position:p,normal:n}=geo.attributes;
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
       P.push(x,y,z);
-      if(Math.abs(n.getY(i))>.6)uv.push(x/10,-z/10);
-      else uv.push((Math.abs(n.getX(i))>.65?z:x)/10,(y-19.72)/5);
+      if(Math.abs(n.getY(i))>.6)uv.push(...pavingUV(x,z));
+      else uv.push(...pavingUV(x*n.getZ(i)-z*n.getX(i),19.72-y));
     }
     geo.dispose();
   }
@@ -117,13 +105,7 @@ function paving(parent,ld,cut,cn){
     const a=(tr.a0+(tr.marketStart-tr.a0)*i/n)*Math.PI/180;
     return [tr.cx+r*Math.cos(a),tr.cz+r*Math.sin(a)];
   });
-  function top(points){
-    const shape=new T.Shape(points.map(([x,z])=>new T.Vector2(x,-z)));
-    add(new T.ShapeGeometry(shape).toNonIndexed().rotateX(-Math.PI/2).translate(0,deckY,0));
-  }
-  const inside=arc(tr.r0,205),outside=arc(tr.r1,64);
-  top(bridge.renderOutline);
-  top([...outside,...inside.slice().reverse()]);
+  // The bridge and market now use their original slab tops directly.
 
   // A flared apron fans out at the timber span. Both sides share the exact
   // edge vertices of the landing, then turn onto the graded bridge foot.
@@ -155,7 +137,7 @@ function paving(parent,ld,cut,cn){
   const v=face.attributes.position;
   for(let i=0;i<v.count;i++){
     const x=v.getX(i),z=-v.getY(i);
-    P.push(x,grade(x,z),z);uv.push(x/10,-z/10);
+    P.push(x,grade(x,z),z);uv.push(...pavingUV(x,z));
   }
   face.dispose();
   const geo=new T.BufferGeometry();
@@ -202,8 +184,8 @@ function paving(parent,ld,cut,cn){
   const stone=matte(trim);stone.material.side=T.DoubleSide;
 }
 
-export function westTerrace(parent,d,label){
-  paving(parent,d.canopy.landing2,d.eastWall.cut,d.canopy);
+export function westTerrace(parent,d,label,pavers){
+  paving(parent,d.canopy.landing2,d.eastWall.cut,d.canopy,pavers);
   sandstone(parent,d);
   return ironwork(parent,d.canopy.exit,label);
 }

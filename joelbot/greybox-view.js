@@ -1,11 +1,13 @@
+import {parkPaving} from './sandstone-paving.js?v=0.396.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.387.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.384.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.380.0-dev';
-import {westTerrace} from './west-terrace.js?v=0.336.0-dev';
+import {westTerrace} from './west-terrace.js?v=0.396.0-dev';
 import {openingCast} from './guest-art.js?v=0.350.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.378.0-dev';
-import {cabinetArt} from './control-kit.js?v=0.293.0-dev';
-import {pressureKit} from './pressure-kit.js?v=0.292.0-dev';
+import {cabinetArt} from './control-kit.js?v=0.395.0-dev';
+import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
+import {transferCurrent} from './transfer-current.js?v=0.395.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.344.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
@@ -919,12 +921,17 @@ function canyonTram(live){
 
 // A single static paving print follows the existing cutouts, including the
 // wave beach. Canvas coordinates are plaza units, +Z toward the ticket gate.
-function plazaStone(geometry,waveRim){
+function plazaStone(geometry,waveRim,pavers){
   const canvas=document.createElement('canvas');
   canvas.width=1536;canvas.height=1152;
   const ctx=canvas.getContext('2d');
   ctx.setTransform(10,0,0,10,768,540);
   ctx.fillStyle='#efd09f';ctx.fillRect(-77,-54,154,116);
+  // Carry the warmer Palm approach through the gate without a hard
+  // colour boundary slicing across the staggered courses.
+  const threshold=ctx.createRadialGradient(-53,1,4.2,-53,1,9);
+  threshold.addColorStop(0,'#ecbd90');threshold.addColorStop(1,'#efd09f');
+  ctx.fillStyle=threshold;ctx.fillRect(-62,-8,18,18);
   const lanes=new Path2D();
   lanes.arc(0,8,16.6,0,Math.PI*2);
   // Sweeping promenades lead out from the fountain circuit.
@@ -947,15 +954,6 @@ function plazaStone(geometry,waveRim){
     ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,z,r,0,2*Math.PI);ctx.fill();
   };
   for(const [r,col] of [[12.96,'#faf0d5'],[12.1,'#f2d6ac'],[7.5,'#e2a574'],[7.15,'#fff1cf']])disk(0,8,r,col);
-  // Staggered limestone blocks. Keep the joints light enough to mip cleanly.
-  let seed=27;
-  for(let j=-50;j<57;j++)for(let i=-45;i<45;i++){
-    const x=i*1.8+(j&1)*.9,z=j*1.12;
-    seed=seed*16807%2147483647;
-    ctx.fillStyle=seed%2?'rgba(255,248,223,.10)':'rgba(145,71,43,.045)';
-    ctx.fillRect(x,z,1.8,1.12);
-    ctx.strokeStyle='rgba(129,74,37,.16)';ctx.lineWidth=.045;ctx.strokeRect(x,z,1.8,1.12);
-  }
   // A little sun-baked colour variation on the outer north promenade.
   ctx.save();
   for(let j=-36;j<-11;j++)for(let i=-13;i<=15;i++){
@@ -964,27 +962,17 @@ function plazaStone(geometry,waveRim){
     if(Math.hypot(x,z-8)<18)continue;
     ctx.globalAlpha=f*.27;
     ctx.fillStyle=['#df905b','#f4bc85','#c67746','#ffe1ad','#e29e64'][Math.abs(31*i+7*j+i*j)%5];
-    ctx.fillRect(x,z,1.8,1.12);ctx.strokeStyle='#995431';ctx.lineWidth=.048;ctx.strokeRect(x,z,1.8,1.12);
+    ctx.fillRect(x,z,1.8,1.12);
   }
   ctx.restore();
-  // Only the paving between the fountain surround and the inner teal inlay.
-  // Snap the existing courses to texels so each joint occupies one clean row.
+  // Keep the lighter limestone ring, sun-baked north tones and lane
+  // artwork. The detail map supplies the joints on every exposed stone.
   ctx.save();
   ctx.beginPath();ctx.arc(0,8,12,0,Math.PI*2);
   ctx.moveTo(7.5,8);ctx.arc(0,8,7.5,0,Math.PI*2);
-  ctx.clip('evenodd');
-  const limestone=['#f2d1a2','#f7dbb2','#ecc79a','#f3d5ab','#f5d2a8','#f9dfba'];
-  let stoneSeed=43;
-  for(let j=-4;j<=17;j++)for(let i=-8;i<=6;i++){
-    const x=i*1.8+(j&1)*.9,z=Math.round(j*11.2)/10,h=Math.round((j+1)*11.2)/10-z;
-    stoneSeed=stoneSeed*16807%2147483647;
-    ctx.fillStyle=limestone[stoneSeed%limestone.length];
-    ctx.fillRect(x,z,1.8,h);
-    ctx.fillStyle='rgba(131,74,40,.23)';
-    ctx.fillRect(x,z,1.8,.1);ctx.fillRect(x,z+.1,.1,h-.1);
-    ctx.fillStyle='rgba(255,249,211,.30)';
-    ctx.fillRect(x+.1,z+.1,1.7,.1);
-  }
+  ctx.fillStyle='#f3d4a9';ctx.fill('evenodd');
+  ctx.globalCompositeOperation='destination-out';
+  ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(-77,-54,154,116);
   ctx.restore();
   // Flush limestone edging follows the same cutout as the guest beach.
   // Only the plaza half of each stroke is visible outside the pool.
@@ -1018,11 +1006,13 @@ function plazaStone(geometry,waveRim){
     else uv.setXY(i,.02,.02);
   }
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  return new T.MeshPhongMaterial({map,shininess:4,specular:0x151515});
+  return pavers.plaza(map);
 }
 
 export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const O=d.origin,g=group(scene,O,0,0),live=group(scene,O,0,0);
+  const pavers=parkPaving(),palmStone=pavers.batch('Palm River paving'),
+    highStone=pavers.batch('Market paving'),entryStone=pavers.batch('Ticket paving');
   // Beam endpoints registered to the owner’s marked plan using the plaza pavers.
   // Keep the old right shoulder and its backing out of the permanent scenery bake.
   const palmFallback=group(live);
@@ -1143,7 +1133,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       box(g,0xb46e46,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
       continue;
     }
-    box(g,b===d.corridor.north?0x91694e:palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+    const platform=box(g,b===d.corridor.north?0x91694e:palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+    if(b===d.hillside.terrace||b===d.palm.court.apron)palmStone.cap(platform,0xe7bb89);
+    if(b.kind==='entry'&&b.x===O)entryStone.cap(platform,0,true);
   }
   // One closed plinth cut to the same perimeter as the walking surface.
   const court=d.palm.court;
@@ -1203,11 +1195,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   {
     const r=H.slope,x=r.x-O,top=r.z-r.d/2,bottom=r.z+r.d/2;
     const run=r.footZ-r.headZ,depth=run/16;
+    // The lower landing already has a field surface at the gate.
     box(g,palette.trail,x,4,(bottom+r.footZ)/2,r.w,8,bottom-r.footZ);
-    box(g,palette.trail,x,6,(top+r.headZ)/2,r.w,12,r.headZ-top);
+    palmStone.cap(box(g,palette.trail,x,6,(top+r.headZ)/2,r.w,12,r.headZ-top),0xe8bc8e);
     for(let i=0;i<16;i++){
       const z=r.footZ-(i+.5)*depth,y=r.topAt(r.x,z);
-      box(g,[0xeab781,0xeac18c,0xe5b57f][i%3],x,y/2,z,r.w,y,depth);
+      palmStone.cap(box(g,[0xeab781,0xeac18c,0xe5b57f][i%3],x,y/2,z,r.w,y,depth),0xeabc8b);
       box(g,0xffe2b0,x,y-.038,z+depth/2-.01,r.w,.076,.065);
     }
     for(const side of [-1,1]){
@@ -1600,54 +1593,32 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   }
   // Guest steps up from the trail: treads over a solid flight.
   {
-    // Carry the warm landing paving through the gate, stopping at the
-    // concrete service bay. Flat faces bake with the surrounding scenery.
+    // Original top elevations and breaks. One continuous surface replaces
+    // the individually cut bricks, including the old double row at z=-6.
     const paving=[0xeab98f,0xedbf95,0xe7b58a,0xf0c59e,0xeebd91];
-    for(let row=0;row<12;row++){
-      const inside=row<3,left=-108,right=inside?-100:row<6?-49:-53;
-      const z=inside?-10+row*4/3:-6+(row-3)*11/9,depth=inside?4/3:11/9;
-      for(let i=0;i<=(right-left)/2;i++){
-        const x=left+2*i-(row%2),a=Math.max(x,left)+.012,b=Math.min(x+2,right)-.012;
-        if(a>=b)break;
-        const geo=new T.PlaneGeometry(b-a,depth-.024);
-        part(g,geo,paving[(i*7+row*3+i*row)%5],(a+b)/2,8.019,z+depth/2).rotation.x=-Math.PI/2;
-      }
+    const h=8.019,warm=0xecbd90,verge=0xd9a47b;
+    palmStone.rect(-108,-100,-10,-6,h,warm);
+    palmStone.rect(-108,-49,-6,-2,h,warm);
+    palmStone.rect(-108,-53,-2,5,h,warm);
+    // Follow the existing splayed edge, corner bevel and Service Nook
+    // setback. The darker two-course border uses the same field texture.
+    const rim=[[-96,-64],[-85,-65.5],[-49,-65.5],[-49,-6],[-83,-6],
+      [-83,-20],[-94,-20],[-94,-45],[-96,-55]];
+    const inner=[[-94.2,-62.02],[-84.85,-63.26],[-50.8,-63.26],[-50.8,-6],[-83,-6],
+      [-83,-20],[-92.2,-20],[-92.2,-45.18],[-94.2,-55.18]];
+    for(const i of [0,1,2,6,7,8]){
+      const j=(i+1)%rim.length;
+      palmStone.quad(rim[i],inner[i],inner[j],rim[j],h,verge);
     }
-    // Staggered courses clipped to the splayed west edge and north bevel.
-    // One vertex-colour batch for the field, with two inset border courses.
-    const pos=[],colors=[],tone=new T.Color();
-    const west=z=>z< -55?-96:z< -45?-96+(z+55)*.2:z< -20?-94:-83;
-    const north=x=>-64-1.5*T.MathUtils.clamp((x+96)/11,0,1);
-    const cuts=[-65.5,-64,-55,-45,-20,-6];
-    for(let k=1,row=0;k<cuts.length;k++){
-      const start=cuts[k-1],n=Math.round((cuts[k]-start)*.8),step=(cuts[k]-start)/n;
-      for(let j=0;j<n;j++,row++){
-        const z=start+j*step+.012,Z=z+step-.024;
-        for(let x=-97-row%2;x< -49;x+=2){
-          const l=x+.013,r=Math.min(x+2,-49)-.013;
-          const a=Math.max(l,west(z)+.014),b=Math.max(l,west(Z)+.014);
-          if(r<=a&&r<=b)continue;
-          const c=Math.min(a,r),e=Math.min(b,r),u=Math.min(Z,Math.max(z,north(c))),v=Math.min(Z,Math.max(z,north(r)));
-          if(u>=Z&&v>=Z)continue;
-          const border=z< -63||x>=-52||x<west(z)+1.5;
-          tone.setHex(paving[Math.floor(2.5+2.49*Math.sin(x*18.73+row*4.51+x*row*1.217))]);
-          if(border)tone.multiplyScalar(.81);
-          for(const [X,L] of [[c,u],[e,Z],[r,Z],[c,u],[r,Z],[r,v]]){
-            pos.push(X,8.019,L);colors.push(tone.r,tone.g,tone.b);
-          }
-        }
-      }
+    // The west pocket stops at the nook roof, keeping the passage clear.
+    for(const [a,b,c] of T.ShapeUtils.triangulateShape(inner.map(([x,z])=>new T.Vector2(x,z)),[])){
+      const [p,q,r]=[inner[a],inner[b],inner[c]];
+      palmStone.triangle(p,r,q,h,warm);
     }
-    const tiles=new T.BufferGeometry();
-    tiles.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-    tiles.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-    tiles.computeVertexNormals();
-    const field=part(live,tiles,new T.MeshLambertMaterial({vertexColors:true}),0,0,0);
-    field.receiveShadow=true;field.castShadow=false;
     const st=SF.steps,x0=-114,x1=-108,n=10;
     for(let i=0;i<n;i++){
       const xa=x0+i*(x1-x0)/n,xb=xa+(x1-x0)/n,top=st.topAt(O+(xa+xb)/2,0);
-      box(g,paving[i%5],(xa+xb)/2,(top+4)/2,st.z,xb-xa,top-4,st.d);
+      palmStone.cap(box(g,paving[i%5],(xa+xb)/2,(top+4)/2,st.z,xb-xa,top-4,st.d),0xeabc8b);
       box(g,white,xb-.06,top+.01,st.z,.12,.03,st.d-.4);
     }
     for(const z of [st.z-st.d/2+.15,st.z+st.d/2-.15]){
@@ -1662,27 +1633,17 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   };
   // A wide guest path that bends across the meadow from the steps to the stair gate.
   {
-    // Paired continuous curves end square to each landing. Match edges
-    // across each tile row so no rotated corners overhang the stair.
-    function strip(t0,t1,v0,v1,y,color){
-      const coords=[];
-      for(const [t,v] of [[t0,v0],[t1,v0],[t1,v1],[t0,v1]]){
-        const [x,z]=guestEdge(t,v);coords.push(x,y,z);
-      }
-      const geo=new T.BufferGeometry();
-      geo.setAttribute('position',new T.Float32BufferAttribute(coords,3));
-      geo.setIndex([0,1,2,0,2,3]);geo.computeVertexNormals();part(g,geo,color);
-    }
-    const tile=[0xe3aa7b,0xeab98d,0xeebd91,0xe7b185,0xf0c498];
+    // Retain the curved edging and its lift. Cut through the running
+    // bond at the verge instead of pinching six tiles into a narrow turn.
     for(let i=0;i<32;i++){
       const a=i/32,b=(i+1)/32;
-      strip(a,b,0,1,12.018,0xb48660);
-      for(const v of [0,.958])strip(a,b,v,v+.042,12.044,i%4?0xf2ca9c:0xdca474);
-      for(let j=0;j<6;j++){
-        const v=.044+j*.152,cut=(i+j%2)%2;
-        strip(a+(cut?0:.0009),b-(cut ? .0009 : 0),v,v+.148,12.032,tile[(Math.floor((i+j%2)/2)*3+j)%5]);
-      }
+      const band=(v0,v1,h,c)=>palmStone.quad(guestEdge(a,v0),guestEdge(b,v0),
+        guestEdge(b,v1),guestEdge(a,v1),h,c);
+      band(0,1,12.018,0xb48660);
+      for(const v of [0,.958])band(v,v+.042,12.044,i%4?0xf2ca9c:0xdca474);
+      band(.042,.958,12.032,0xeabb8b);
     }
+    palmStone.draw(g);
     box(g,navy,SF.returnX-.64,14,-10,.72,.8,4.5);
     label(g,'← PALM SLIDE STAIRS',SF.returnX-1.01,14,-10,4.4,.7,'#0b7a6e').rotation.y=-Math.PI/2;
   }
@@ -1971,6 +1932,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       for(let a=TR.a1;a>=TR.a0-1e-9;a-=.2){const r=innerAt(a);inner.push([cx+r*Math.cos(a*deg),cz+r*Math.sin(a*deg)])}
       outer.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));for(const [x,z] of inner)shape.lineTo(x,-z);shape.closePath();
       const slab=part(g,new T.ExtrudeGeometry(shape,{depth:1.03,bevelEnabled:false,curveSegments:1}),0xf2c794,0,19,0);slab.rotation.x=-Math.PI/2;
+      highStone.cap(slab,0xecbb89);
     }
     // The amber lip edge stops where the shaft reaches the lip.
     let shaftA=TR.a0;while(shaftA<TR.a1&&innerAt(shaftA)<=TR.r0+.36)shaftA+=.1;
@@ -1983,6 +1945,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         const x=LD.x+t*Math.cos(a),z=LD.z+t*Math.sin(a);i?shape.lineTo(x,-z):shape.moveTo(x,-z)}
       shape.closePath();
       const disc=part(g,new T.ExtrudeGeometry(shape,{depth:1.03,bevelEnabled:false,curveSegments:1}),0xf2c794,0,19,0);disc.rotation.x=-Math.PI/2;
+      highStone.cap(disc,0xecbb89);
       const edge=[];for(let i=0;i<=120;i++){const a=i/120*Math.PI*2,x=LD.x+(LD.r-.12)*Math.cos(a),z=LD.z+(LD.r-.12)*Math.sin(a);
         if(Math.hypot(x-cx,z-cz)<TR.r0+.1&&!(Math.abs(x-L.x+O)<2.8&&Math.abs(z-L.z)<2.8))edge.push([x,21.2,z]);else if(edge.length>1){tube(g,amber,edge.splice(0),.07)}else edge.length=0}
       if(edge.length>1)tube(g,amber,edge,.07);
@@ -2096,6 +2059,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     shape.closePath();
     const slab=part(g,new T.ExtrudeGeometry(shape,{depth:1.03,bevelEnabled:false}),0xe6dcc6,0,19,0);
     slab.rotation.x=-Math.PI/2;
+    highStone.cap(slab,0xecbb89);
+    highStone.draw(g);
     for(const [[x,z],[x1,z1]] of landing.guards){
       const dx=x1-x,dz=z1-z,len=Math.hypot(dx,dz),n=Math.ceil(len/2.1);
       for(const [y,h] of [[18.85,.34],[21.2,.14]]){
@@ -3299,7 +3264,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   function setRingSize(a,kid){
     (a.zone==='canopy'?riverSizes:waveSizes)[a.ringIndex]=d.palm.ringScale(kid);
   }
-  const westGate=westTerrace(live,d,label);
+  const westGate=westTerrace(live,d,label,pavers);
   label(g,'CANOPY COURT',48,24,-42,6,1.2,'#0b7a6e');
   label(g,'PUMP 2 IS DRY · CLEAR THE CULVERT JAM',48,LVv.deck+1.7,-42,7.6,.8,'#134375');
   label(g,'LIFT OUTLET',d.outlet.x-O,CH.top+2.4,d.outlet.z+1.2,3,.7,'#134375');
@@ -3312,6 +3277,20 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     while(r<C.r+12&&d.bay.sdf(C.x+(r+.02)*c,C.z+(r+.02)*sn)<0)r+=.02;
     outline.push([C.x+r*c,Math.max(C.seam,C.z+r*sn)]);
   }
+  // Clip the ticket walk to the actual plaza arc, rather than draw both
+  // coplanar tops through the same four metres of entrance.
+  const ticket=outline.filter(([x,z])=>z>54&&Math.abs(x)<7).reverse();
+  for(const side of [-1,1]){
+    const x=side*7,i=outline.findIndex(([u,v])=>v>54&&u<=x);
+    const [a,b]=outline[i-1],[c,e]=outline[i];
+    const point=[x,b+(e-b)*(x-a)/(c-a)];
+    if(side<0)ticket.unshift(point);else ticket.push(point);
+  }
+  for(let j=1;j<ticket.length;j++){
+    const a=ticket[j-1],b=ticket[j];
+    entryStone.quad(a,[a[0],96],[b[0],96],b,d.heights.plaza,0xf0bd84);
+  }
+  entryStone.draw(g);
   const P=d.heights.plaza,waterMat=new T.MeshPhongMaterial({color:0x2fb7d6,transparent:true,opacity:.72,shininess:80});
   {
     const shape=new T.Shape();
@@ -3342,7 +3321,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       shape.holes.push(h);
     }
     const slab=new T.ExtrudeGeometry(shape,{depth:P,bevelEnabled:false,curveSegments:48});
-    const stone=plazaStone(slab,d.pools.wave.poly);
+    const stone=plazaStone(slab,d.pools.wave.poly,pavers);
     // Re-skin only the vertical sides of the wave cutout below. Keep
     // the original plaza top, underside and every other edge intact.
     const rimKeys=new Set(d.pools.wave.poly.map(([x,z])=>Math.fround(x)+','+Math.fround(-z)));
@@ -4826,7 +4805,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         }
       }
     }
-    dressWheelPlaza(live,W,S,O);
+    dressWheelPlaza(live,W,S,O,pavers);
     // Sun Wheel: offset east of the gap axis and turned (Joel: no dead-centre wheel facing the gap), on the far bank.
     const wg=group(live,W.x,0,W.z);wg.rotation.y=W.yaw;
     const {stand,rim}=sunWheelFrame(wg,{x:0,y:W.y,z:3.02,r:W.r,floor:BANKH});
@@ -5736,14 +5715,23 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
     live.add(kit);
   },'0.273.0-dev');
   const hardware=pressureKit(live,finishAsset);
-  const updateLine=pressureLineView(g,live,d,hardware);
+  // The existing wall stays in place behind the optional folded steel lining.
+  const wall=pressureKit(live,finishAsset);
+  wall.add('FoldedBays',new T.Object3D());
+  wall.install('GalleryWall','0.395.0-dev','Gallery lining');
+  const updateLine=pressureLineView(g,live,d,hardware,player);
   // Steel roof trusses above the maintenance aisles. Leave skylights between bays.
+  const crown=group(live),bendLamp=group(legacy);
   for(let x=68;x<=152;x+=12){
-    for(const y of [30,32])box(g,ink,x,y,4,.32,.32,52);
-    for(let j=0;j<13;j++)box(g,steel,x,31,-20+4*j,.16,.2,4.47).rotation.x=(j%2?1:-1)*.464;
+    for(const y of [30,32])box(x===140&&y===30?crown:g,ink,x,y,4,.32,.32,52);
+    for(let j=0;j<13;j++)box(x===140&&j>=1&&j<=5?crown:g,steel,x,31,-20+4*j,.16,.2,4.47).rotation.x=(j%2?1:-1)*.464;
     for(const z of [-21.8,29.7])box(g,steel,x,26,z,.55,12,.55);
-    for(const z of [-9,8,22])box(legacy,ice,x,29.7,z,.84,.18,6);
+    for(const z of [-9,8,22])box(x===140&&z===-9?bendLamp:legacy,ice,x,29.7,z,.84,.18,6);
   }
+  // The existing low chord at x=140 passes directly through the clear
+  // bend. Keep its exact silhouette outside the short onboard view.
+  const chord=bake(crown);
+  chord.material.transparent=true;
   for(const z of [-21,3,28])box(g,ink,104,32,z,78,.35,.52);
   for(let x=83;x<135;x+=8){
     box(g,steel,x,14,-5.94,.35,12,.15);
@@ -5844,16 +5832,21 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
     const u=Math.max(0,Math.min(1,((elapsed??0)-1.35)/1.44));
     const clock=elapsed==null?s.time:Math.min(elapsed,1.35)+1.44*(u-u**3+.5*u**4);
     sightGlass(s.time);compressors(clock,elapsed==null?w.online:true);
-    updateLine();
+    updateLine(cut,s.time);
+    const pipeAge=w.pipe?.age||0;
+    const reveal=T.MathUtils.smoothstep(pipeAge,1.28,1.54)*(1-T.MathUtils.smoothstep(pipeAge,2.12,2.37));
+    chord.material.opacity=1-.96*reveal;
+    chord.material.depthWrite=!reveal;
     for(const [gate,b] of gates)gate.visible=!b.broken;
     serviceDoors();doorSign.visible=w.exit.broken;
-    panel(elapsed==null?(w.online?1:0):1-u);
+    bendLamp.visible=reveal<.5;
+    panel(elapsed==null?(w.online?1:0):1-u,!bendLamp.visible);
     lever(w.cleared,w.online,Math.min(.05,s.elapsed||.016));
     for(const update of pumps)update(clock,cut);
   };
 }
 
-function pressureLineView(g,live,d,hardware){
+function pressureLineView(g,live,d,hardware,player){
   const w=d.works,O=d.origin+w.site.dx,offsetZ=w.site.dz;
   const steel=0xa4bacb,ink=0x153650,teal=0x168298,safety=0xffc322;
   const heads=w.pistons.map((b,i)=>{
@@ -5905,12 +5898,12 @@ function pressureLineView(g,live,d,hardware){
     [140,29.4,-3.8],[140,30,-7],[140,29.4,-10.4],[140,27.2,-12.6],[140,25.2,-13]];
   const curve=new T.CatmullRomCurve3(pts.map(([x,y,z])=>new T.Vector3(x,y,z)));
   const shell=new T.MeshPhongMaterial({color:0x7ae8fa,opacity:.24,transparent:true,depthWrite:false,side:T.DoubleSide,shininess:90});
-  const water=new T.MeshPhongMaterial({color:0x1fc3e6,opacity:.62,transparent:true,depthWrite:false,emissive:0x0a3f52});
   part(live,new T.TubeGeometry(curve,160,1.3,24,false),shell).castShadow=false;
-  part(live,new T.TubeGeometry(curve,160,1.12,18,false),water).castShadow=false;
+  let elbowBand;
   for(let i=1;i<14;i++){
     const u=i/14,at=curve.getPointAt(u),tan=curve.getTangentAt(u);
-    const band=ring(g,steel,at.x,at.y,at.z,1.34,.1);band.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),tan);
+    const band=ring(i===12?live:g,steel,at.x,at.y,at.z,1.34,.1);band.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),tan);
+    if(i===12)elbowBand=band; // crosses the sightline on the final turn
   }
   // Wall flange where the trunk comes in, and the hangers under the straight run.
   ring(g,ink,163.1,22.9,-2.5,1.7,.32).rotation.y=Math.PI/2;
@@ -5924,19 +5917,17 @@ function pressureLineView(g,live,d,hardware){
     part(g,new T.CylinderGeometry(2.18,1.62,.5,32,1,true),paint(teal),x,top-.3,z);
     const sign=label(g,'IN ↓',x,top+1.7,z+2.3,2.4,.9);
   }
+  let nozzle,rim;
   // OUT: a flared down-facing nozzle with an amber light.
   {
     const x=140,z=-13;
-    part(g,new T.CylinderGeometry(1.32,1.9,1.1,28,1,true),paint(teal),x,24.7,z);
-    ring(g,safety,x,24.15,z,1.9,.14).rotation.x=Math.PI/2;
+    nozzle=part(live,new T.CylinderGeometry(1.32,1.9,1.1,28,1,true),paint(teal),x,24.7,z);
+    rim=ring(live,safety,x,24.15,z,1.9,.14);rim.rotation.x=Math.PI/2;
+    nozzle.castShadow=rim.castShadow=false;
     rod(g,0xffb020,x+1.6,25.6,z,.22,.3);
     label(g,'OUT',x,26.6,z+1.5,2,.8);
   }
-  // Flow marks along the run, and the stream falling from OUT through the grate.
-  const flowMat=new T.MeshBasicMaterial({color:0xd6fbff,transparent:true,opacity:.8});
-  const marks=Array.from({length:46},()=>part(live,new T.SphereGeometry(.16,8,6),flowMat,0,0,0));
-  const fall=part(live,new T.CylinderGeometry(.85,1.15,24.1-20.1,20,1,true),water,140,22.1,-13);fall.castShadow=false;
-  const drops=Array.from({length:14},()=>part(live,new T.SphereGeometry(.12,6,5),flowMat,0,0,0));
+  const current=transferCurrent(live,curve,w,player,nozzle,rim,shell,elbowBand);
   // The drain: a big grate flush in the gallery deck over a dark well, yellow-edged, water falling through.
   {
     const dr=d.works.drain,x=dr.x-O;
@@ -5983,12 +5974,8 @@ function pressureLineView(g,live,d,hardware){
     const lamp=rod(ram,0xffb020,0,2.2,b.d/2+.1,.24,.2);lamp.rotation.x=Math.PI/2;
     return ()=>{ram.position.y=b.h-b.thickness;lamp.material=paint(b.warn?0xff3024:0xffb020)};
   });
-  const clockStart=performance.now();
-  return ()=>{
-    const time=(performance.now()-clockStart)/1000;
-    marks.forEach((m,i)=>{const u=((i/marks.length)+time*.18)%1,at=curve.getPointAt(u),k=(i*7)%5;m.position.set(at.x+(k-2)*.28,at.y+((i*3)%5-2)*.22,at.z+((i*11)%5-2)*.22)});
-    drops.forEach((m,i)=>{const u=((i/drops.length)+time*1.3)%1;m.position.set(140+Math.sin(i*2.3)*.6,24.1-4*u,-13+Math.cos(i*1.7)*.6)});
-    fall.scale.x=fall.scale.z=1+.05*Math.sin(time*12);
+  return (cut,time)=>{
+    current(cut,time,d.turbineOn);
     // The flywheel turns with piston 4's stroke; the rod links its pin to the crosshead.
     const q=d.works.pistons[3],phase=((d.works.clock||0)+5-q.delay)%5/5;
     wheel.rotation.x=-phase*Math.PI*2;
@@ -6381,7 +6368,7 @@ function summitReturnNet(parent,leg,{arch,sides},fabric){
 
 
 // The tower bolts to the isolated upper bench. All coordinates are park-local.
-function dressWheelPlaza(parent,W,S,O){
+function dressWheelPlaza(parent,W,S,O,pavers){
   const g=group(parent),steel=0x456f89,steelHi=0x92c5dc,gold=0xffb52d,teal=0x097888,navy=0x163854;
   const h=W.ridge.h,deck=S.deck.h,frame=deck+4.55;
   const beam=(a,b,c,w=.15)=>{
@@ -6433,25 +6420,16 @@ function dressWheelPlaza(parent,W,S,O){
       }
     }
   }
-  // Sand-coloured fan paving. One mipmapped swatch covers the lower walk
-  // and upper landing, leaving the intake pit open.
-  const cv=document.createElement('canvas');cv.width=cv.height=512;
-  const ctx=cv.getContext('2d');ctx.fillStyle='#ac7f60';ctx.fillRect(0,0,512,512);
-  let seed=561;
+  // Use the same stone on both tiers. Keep the turbine cut open.
+  const floor=pavers.batch('Sun Wheel paving');
+  floor.rect(-33,26.6,-119,-64.3,9.512,0xedc395);
+  floor.rect(26.6,33,-101.4,-64.3,9.512,0xedc395);
+  floor.rect(26.6,33,-119,-108.6,9.512,0xedc395);
+  floor.rect(-33,-16.7,-119,-68,h+.012,0xedc395);
+  floor.draw(g);
+  // Original scenery seed after the retired paving print's 16 × 9 samples.
+  let seed=242722276;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
-  for(let i=0;i<16;i++)for(let j=-1;j<8;j++){
-    ctx.fillStyle=['#ebbd92','#edc498','#e1ad82','#edbf8a','#f3cc9f'][Math.floor(rand()*5)];
-    ctx.fillRect(j*64+(i%2)*32,i*32,63,31);
-  }
-  const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
-  const mat=new T.MeshLambertMaterial({map});
-  function paving(x0,x1,z0,z1,y){
-    const geo=new T.PlaneGeometry(x1-x0,z1-z0),uv=geo.attributes.uv;
-    for(let i=0;i<4;i++)uv.setXY(i,(uv.getX(i)?x1:x0)/13,-(uv.getY(i)?z0:z1)/13);
-    part(g,geo,mat,(x0+x1)/2,y+.012,(z0+z1)/2).rotation.x=-Math.PI/2;
-  }
-  paving(-33,26.6,-119,-64.3,9.5);paving(26.6,33,-101.4,-64.3,9.5);
-  paving(26.6,33,-119,-108.6,9.5);paving(-33,-16.7,-119,-68,h);
   // Non-climbable outcrops stay on the retaining mass, with a recessed
   // vertical reveal at the car transfer.
   const tones=[0xbd7951,0xcb8c5e,0xd59b68,0xdcac79,0xb9714f];

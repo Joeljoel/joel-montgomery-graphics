@@ -11,8 +11,8 @@ export function pressureKit(room,finish){
     modules.get(name).push({anchor,flip});
     if(original)fallback.add(original);
   }
-  function install(){
-    parkAsset('PressureKit',kit=>{
+  function install(asset='PressureKit',revision='0.292.0-dev',label){
+    parkAsset(asset,kit=>{
       const display=new T.Group(),halfTurn=new T.Matrix4().makeRotationY(Math.PI);
       display.name='Pressure machinery';
       kit.updateMatrixWorld(true);
@@ -59,9 +59,10 @@ export function pressureKit(room,finish){
         }
       }
       finish(display);
+      if(label)display.name=label;
       room.add(display);
       for(const o of fallback)o.visible=false;
-    },'0.292.0-dev');
+    },revision);
   }
   return {add,install,update(){for(const f of sync)f()}};
 }
