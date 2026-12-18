@@ -122,6 +122,14 @@ export function dressSummit(live,frame,runs,d,targets){
         const sector=z< -65?'Summit':x-d.origin< -110?'West':x-d.origin< -45?'River':x-d.origin>39?'Court':'Plaza';
         if(!shoes.has(sector))shoes.set(sector,[]);
         shoes.get(sector).push({fit,pose:mount});
+        if(c.anchor){
+          const span=new T.Vector3(x,pivot,z).sub(c.anchor);
+          const rotation=new T.Quaternion().setFromUnitVectors(up,span.clone().normalize());
+          placements.push({support:c,Plinth:null,Socket:null,
+            Column:new T.Matrix4().compose(c.anchor,rotation,new T.Vector3(.91,span.length(),.91)),
+            Pivot:new T.Matrix4().makeTranslation(x,pivot,z)});
+          continue;
+        }
         const size=baseSize(x,z,foot),base=foot+(size ? .34 : 0);
         placements.push({
           support:c,

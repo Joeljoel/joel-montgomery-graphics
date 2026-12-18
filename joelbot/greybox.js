@@ -295,7 +295,7 @@ function createGreybox(){
   // shared clock (the game's water clock), fading in off the head wall and dying out on the beach.
   // Game (shoreward drift) and view (crests, foam, rings) both read these, so they always agree.
   {
-    const o=pools.wave,W=o.waves={speed:2.1,spacing:6,start:o.head-.6,end:o.waterU+.3,width:1.5};
+    const o=pools.wave,W=o.waves={speed:2.38,spacing:6.8,start:o.head-.6,end:o.waterU+.3,width:1.5};
     // v0.86: the hub waves, shore wash and waterfall only run once the cleared Canopy river is full and spilling; before
     // that the pool is swimmable flat water. o.gate.canopy is set when Canopy Court is built.
     o.gate={canopy:null};W.on=()=>o.gate.canopy?.open===true&&o.gate.canopy.fill>=1;
@@ -304,15 +304,84 @@ function createGreybox(){
     // Longitudinal coordinate of crest k at time t, and its strength (0 at the head and at the shore, 1 between).
     W.crest=(k,t)=>{const u=((W.speed*t+k*W.spacing)%W.length+W.length)%W.length,x=W.start-u;
       const s=x<W.end?0:Math.min(1,(W.start-x)/2.2)*Math.min(1,(x-W.end)/3);return [x,s]};
-    // v0.82: crest size tapers continuously from 1 at the back wall to .12 (small ripples) at the beach.
+    // Longitudinal taper for offshore height, drift and colour.
     W.amp=x=>{const q=clamp((W.start-x)/(W.start-W.end));return .12+.88*(1-q)**1.4};
-    // Crest elevation above the still surface (view and rings share it).
-    W.rise=(x,t)=>W.influence(x,t)*(.2+1.8*W.amp(x));
+    // U decreases toward shore. Sample the asymmetric wave in pool space, at
+    // the displaced hull rather than at its mooring. The view passes a scratch
+    // record to collect aeration and the wash front without per-vertex garbage.
+    const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
+    const sideCos=Math.cos(o.angle),sideSin=Math.sin(o.angle);
+    W.cross=(u,z)=>(z+7.5+(u-60)*sideSin)/sideCos;
+    W.bend=(v,t)=>.39*Math.sin(.34*v+.83*t)+.14*Math.sin(.66*v-.62*t);
+    W.sample=(u,v,t,amount,margin,out)=>{
+      const delta=u-W.start+W.speed*t+W.bend(v,t);
+      const d=delta-W.spacing*Math.round(delta/W.spacing);
+      const crest=u-d,beach=crest-W.end;
+      const steep=ease((9-beach)/6),breaks=steep*ease((6-beach)/3);
+      // Narrow the leading face, pitch its lip out over the foot, then
+      // dissipate into a broad bore on the last three metres of the ramp.
+      const collapse=ease((3.7-beach)/3.8);
+      const width=d<0?1.93-.86*steep+.46*collapse:2.76;
+      const peak=.5+.5*Math.cos(Math.PI*clamp(Math.abs(d)/width));
+      const lip=Math.max(0,1-((d+.39)/.74)**2);
+      const envelope=ease((W.start-crest)/2.65)*ease((beach+1.4)/2.5);
+      let lift=(.82+1.66*W.amp(crest))*(1-.64*collapse)*envelope*
+        (peak+.32*lip*lip*breaks*(1-collapse))*(1+.044*Math.sin(.68*v+t));
+      // Tuck tall swells into the coping along both side walls.
+      lift-=Math.max(0,lift-1.43)*(1-ease(margin/2.3));
+      if(out){
+        out.d=d;out.breaks=breaks;out.collapse=collapse;out.envelope=envelope;
+        out.peak=peak;out.steep=steep;
+      }
+      return lift*amount;
+    };
+    W.rise=(u,t,z)=>{
+      if(!W.on())return 0;
+      const v=z===undefined?0:W.cross(u,z);
+      return W.sample(u,v,t,1,Math.min(v-o.edge(u,1),o.edge(u,2)-v));
+    };
+    // Rings sample the same two triangles as the surface, including the
+    // diagonals where the pool changes width. Wakes can read the rendered
+    // heights directly. Gameplay needs no renderer or previous frame.
+    W.runUp=4.6;W.upShare=.38;W.columns=32;
+    const first=o.waterU-W.runUp-1.6;
+    const cuts=new Set([first,o.waterU,o.head,...o.sections.map(q=>q[0]).filter(u=>u>first)]);
+    // More samples only where the crest pitches forward.
+    for(let u=first;u<o.head;u+=(u>o.waterU&&u<o.waterU+9 ? .19 : .32))cuts.add(u);
+    W.rows=[...cuts].sort((a,b)=>a-b).map((u,i)=>{
+      const lo=o.edge(u,1),hi=o.edge(u,2);
+      const floorY=o.deepFloor+(PLAZA-o.deepFloor)*clamp((o.deepTo-u)/(o.deepTo-o.shore));
+      return {u,lo,hi,floorY,amp:W.amp(u),base:i*(W.columns+1),
+        z0:o.point(u,lo)[1],dz:sideCos*(hi-lo)/W.columns};
+    });
+    function level(row,j,t,mesh){
+      if(mesh)return mesh.getY(row.base+j);
+      const v=row.lo+(row.hi-row.lo)*j/W.columns;
+      return o.surface+W.sample(row.u,v,t,1,Math.min(v-row.lo,row.hi-v));
+    }
+    W.contact=(x,z,t,mesh)=>{
+      if(!mesh&&!W.on())return o.surface;
+      const u=o.along(x,z),rows=W.rows;
+      let low=0,high=rows.length-1;
+      while(high-low>1){
+        const mid=(low+high)>>1;
+        if(rows[mid].u<=u)low=mid;else high=mid;
+      }
+      const a=rows[low],b=rows[high],f=clamp((u-a.u)/(b.u-a.u));
+      const offset=z-(a.z0+(b.z0-a.z0)*f),step=a.dz+(b.dz-a.dz)*f;
+      const j=Math.max(0,Math.min(W.columns-1,Math.floor(offset/step)));
+      const d=offset-j*step-f*b.dz,lo=level(a,j,t,mesh),hi=level(b,j+1,t,mesh);
+      if(d<0)return lo*(1-f)+hi*f+(level(b,j,t,mesh)-hi)*Math.min(f,-d/b.dz);
+      return lo*(1-f)+hi*f+(level(a,j+1,t,mesh)-lo)*Math.min(1-f,d/a.dz);
+    };
+    // All full-size yellow rings have the same model pivot, 0.25 below
+    // the water. The smaller passenger torus has its origin at the centre.
+    W.hullY=(x,z,t)=>W.contact(x,z,t)-.25;
     // v0.83 shoreline wash. Every arriving crest hands off to a thin sheet that runs UP the real beach ramp
     // (the wetted edge leaves the waterline at o.waterU and climbs toward the shore), peaks, then drains back
     // DOWN to the waterline before the next crest. Phase 0 is a crest reaching W.end. The edge never goes
     // within 4 of the paving (u shore), so dry paving is never wetted. Game and view share this.
-    W.runUp=4.6;W.upShare=.38;
+
     W.phase=t=>(((W.speed*t-(W.start-W.end))/W.spacing)%1+1)%1;
     W.runFrac=p=>p<W.upShare?Math.sin(p/W.upShare*Math.PI/2):Math.pow((1-p)/(1-W.upShare),1.7);
     W.edge=t=>o.waterU-W.runUp*W.runFrac(W.phase(t));
@@ -334,11 +403,11 @@ function createGreybox(){
     // wanders slowly, and its whole ring (radius .62) always stays inside the pool.
     W.rings=[[34,-4,0xff7aa8],[37,8,0xffd84a],[35,-13,0x2fd49c],[45,-3,0xf16d45],[53,-8,0x3fa9f5],[60,-5,0xffd84a]].map(([x,z,c],i)=>({x,z,color:c,seed:i*1.7}));
     W.ringR=.62;
-    W.ringAt=(i,t)=>{const r=W.rings[i],sway=Math.sin(t*.37+r.seed),ru=o.along(r.x,r.z),surge=W.influence(ru,t)*(.4+.6*W.amp(ru)),rise=W.rise(ru,t);
+    W.ringAt=(i,t)=>{const r=W.rings[i],sway=Math.sin(t*.37+r.seed),ru=o.along(r.x,r.z),surge=W.influence(ru,t)*(.4+.6*W.amp(ru));
       let x=r.x+o.waveDir[0]*.55*surge+.35*Math.sin(t*.23+r.seed*2),z=r.z+o.waveDir[1]*.55*surge+.45*sway;
       const ok=(x,z)=>[[0,0],[W.ringR,0],[-W.ringR,0],[0,W.ringR],[0,-W.ringR]].every(([a,b])=>poolContains(o,x+a,z+b));
       if(!ok(x,z)){x=r.x;z=r.z}
-      return {x,z,y:o.surface+.05+.85*rise,tilt:.2*surge}};
+      return {x,z,y:W.contact(x,z,t)+.05,tilt:.2*surge}};
   }
   // Open central fountain: a low round rim the controller steps onto, so the direct
   // route across the plaza is a straight line.
@@ -448,6 +517,7 @@ function createGreybox(){
   // A ride owns one hull. Dropped hulls belong to the local scene, not
   // saved progression. Keep them across the entire pool and both aprons.
   palm.raft=null;
+  palm.waveHull=(p,t)=>wave.contains(p.x,p.z)?pools.wave.waves.hullY(p.x-origin,p.z,t):null;
   palm.leaveRaft=(p,wet)=>{
     const raft=palm.raft;
     if(!raft?.mounted)return;
@@ -494,7 +564,7 @@ function createGreybox(){
     // Cap the former gully pocket behind the nook at bank height.
     nookApron:bed(-98.5,-24,3,6,12,'trail'),
     rockWest:bed(-99.5,-12,1,12,20,'rock'),
-    rockEast:bed(-85.5,-12.5,5,11,20,'rock'),
+    rockEast:bed(-85.5,-12.5,5,11,13.5,'rock'),
     landing:bed(-70.1,-50,20.2,26,12,'palm'),
     // Low gully at trail height inside the switchback: a slip off the slope, rock or deck
     // lands back on walkable ground, not in the void. It stops short of the slide line.
@@ -513,6 +583,15 @@ function createGreybox(){
   };
   // Level threshold behind the descending grille, then sixteen treads.
   const flight=hillside.slope;
+  // East cheek only. Heights and setbacks from the original z=-7 face.
+  // The ground wall stays intact. Thin upper collision courses follow
+  // the same section as the continuous rock skin around the covered bend.
+  const relief=hillside.nookRelief=[[13.5,0],[14,.16],[14.4,.52],[14.8,.94],[15.2,1.29],[15.6,1.56],
+    [16,1.74],[16.5,1.98],[17,2.04],[17.6,2],[18.2,1.87],[18.8,1.61],[19.4,1.23],[20,1.1]];
+  for(let i=1;i<relief.length;i++){
+    const [y,r]=relief[i],[lo,prev]=relief[i-1],cut=(prev+r)/2;
+    bed(-85.5,-12.5-cut/2,5,11-cut,y,'rock',y-lo).nookCourse=true;
+  }
   flight.footZ=-10;flight.headZ=-20.4;
   flight.topAt=(x,z)=>PLAZA+4*clamp((flight.footZ-z)/(flight.footZ-flight.headZ));
   // Invisible ceiling where the trail passes under the slide, so a jump can't reach it.
@@ -2879,7 +2958,7 @@ function createGreybox(){
       const o=pools.wave,W=o.waves,deeper=[-o.waveDir[0],-o.waveDir[1]],WT={onAt:null,seenOff:false,epoch:-1};
       const wave=t=>{if(WT.epoch!==canopy.waveEpoch){WT.epoch=canopy.waveEpoch;WT.onAt=null;WT.seenOff=false}
         if(!W.on()){WT.onAt=null;WT.seenOff=true;return null}if(WT.onAt===null)WT.onAt=WT.seenOff?t:-1e9;return t-WT.onAt};
-      const surfAt=(x,z,t)=>o.surface+.85*W.rise(o.along(x,z),t),swimY=(x,z,t)=>Math.max(surfAt(x,z,t)-.28,o.depth(x,z)+.05);
+      const surfAt=(x,z,t)=>W.contact(x,z,t),swimY=(x,z,t)=>Math.max(surfAt(x,z,t)-.28,o.depth(x,z)+.05);
       const lerpPose=(a,b,f)=>({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f});
       // Entry across the middle of the open zero-entry beach (the pool floor meets the paving there; nearer the rounded
       // corners the edge is already a step down). Find the axis point at u 19 and fan the entries across the beach.

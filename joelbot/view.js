@@ -1,8 +1,8 @@
-import {guestLighting} from './guest-art.js?v=0.331.0-dev';
+import {guestLighting} from './guest-art.js?v=0.346.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.325.0-dev';
 import {moveTrails} from './motion.js?v=0.316.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.342.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.346.0-dev';
 import {propulsion} from './thrust.js?v=0.302.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.281.0-dev';
@@ -12,7 +12,7 @@ import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.313.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.324.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.323.0-dev';
-import {bossEffects} from './boss-view.js?v=0.339.0-dev';
+import {bossEffects} from './boss-view.js?v=0.343.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.337.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -131,7 +131,7 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyPar
       dot(player.x+Math.sin(i*11)*(.16+.27*t)-player.vx*t*.12,player.y+.24*Math.sin(t*3.14),
         player.z-player.vz*t*.12,.056*(1-t),s.grinding?0xffed74:0xfff8e5);
     }
-    if(s.wake){
+    if(s.wake&&!s.raft){
       // A short V of whitewater fans out from the boots, thinning with speed.
       const strength=Math.min(1,s.skim/.9);
       for(const side of [-1,1])for(let i=0;i<22;i++){
@@ -186,7 +186,8 @@ function splashdownWater(scene,pool){
   surface.castShadow=false;
   const pos=geometry.attributes.position;
   let flat=true;
-  return (s,cam)=>{
+  // Interpolate the rendered runout triangles, including the distance fade.
+  const update=(s,cam)=>{
     surface.position.y=pool.surface;
     const distance=surface.position.distanceTo(s.free||cam.position);
     const detail=1-T.MathUtils.smoothstep(distance,17,38);
@@ -199,6 +200,14 @@ function splashdownWater(scene,pool){
     pos.needsUpdate=true;
     geometry.computeVertexNormals();
   };
+  update.height=(x,z)=>{
+    const a=T.MathUtils.clamp(((x-pool.x)/pool.w+.5)*40,0,40);
+    const b=T.MathUtils.clamp(((z-pool.z)/pool.d+.5)*56,0,56);
+    const i=Math.min(39,Math.floor(a)),j=Math.min(55,Math.floor(b)),k=i+41*j,u=a-i,v=b-j;
+    return pool.surface+(u+v<=1?pos.getZ(k)*(1-u-v)+pos.getZ(k+1)*u+pos.getZ(k+41)*v:
+      pos.getZ(k+42)*(u+v-1)+pos.getZ(k+1)*(1-v)+pos.getZ(k+41)*(1-u));
+  };
+  return update;
 }
 
 function water(scene,pool,loop,calm){
@@ -235,7 +244,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.342.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.348.0-dev';
 import {landView} from './world.js?v=0.239.0-dev';
 import {slideParkView} from './demo.js?v=0.325.0-dev';
 export function createView(game){

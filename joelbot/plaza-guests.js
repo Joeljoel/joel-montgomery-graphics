@@ -1,9 +1,9 @@
 import {advanceWalk,plantSteps} from './guest-walk.js?v=0.333.0-dev';
-import {visitorArt} from './guest-art.js?v=0.331.0-dev';
+import {visitorArt} from './guest-art.js?v=0.346.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part,bake} from './models.js?v=0.10.0';
-import {detailed} from './crowd.js?v=0.342.0-dev';
+import {detailed} from './crowd.js?v=0.346.0-dev';
 
 // Simplified Joelbot proportions. Bake by joint rather than animating a
 // second player rig. Nothing here registers as a platform, actor or pickup.
@@ -20,11 +20,13 @@ export function guest(parent,accent,seated,dress,articulate=false,{freeLegs=fals
     if(!seated)legs.push(group(root,side*.107,.37,0));
     else if(freeLegs)legs.push(group(body,side*.116,.12,.075));
   }
-  const shadow=part(root,new T.CircleGeometry(.33,14),0xc8a96e,0,.012,.03);
-  shadow.rotation.x=-Math.PI/2;shadow.scale.y=.7;
-  shadow.castShadow=shadow.receiveShadow=false;
   if(kid)root.scale.setScalar(.83);
-  const rig={root,body,head,legs,arms,shadow};
+  const rig={root,body,head,legs,arms,casting:false,
+    cast(active){
+      if(active===rig.casting)return;
+      rig.casting=active;
+      root.traverse(o=>{if(o.isMesh)o.castShadow=active});
+    }};
   // Only bake accessories on the first installation of each dressed layout.
   const extras=dress?()=>{
     const head=new T.Group(),body=new T.Group();
@@ -41,7 +43,10 @@ export function guest(parent,accent,seated,dress,articulate=false,{freeLegs=fals
   mould(body,shell,0,seated ? .25 : .51,.12,.36,.29,.19,.09);
   mould(body,boot,0,seated ? .14 : .36,0,.33,.17,.32,.065);
   for(const side of [-1,1]){
-    mould(head,0x67fff0,side*.112,.01,.375,.058,.157,.025,.012);
+    for(let row=-3;row<=3;row++)for(let col=-1;col<=1;col++){
+      if(col&&Math.abs(row)===3)continue;
+      part(head,new T.PlaneGeometry(.0194,.0194),0x67fff0,(side*5+col)*.023,row*.023,.374);
+    }
     part(head,new T.CylinderGeometry(.105,.105,.07,10),shell,side*.34,0,0).rotation.z=Math.PI/2;
     part(head,new T.CylinderGeometry(.067,.067,.08,10),accent,side*.35,0,0).rotation.z=Math.PI/2;
     const shoulder=articulate?arms[side>0?1:0]:body;
@@ -65,8 +70,13 @@ export function guest(parent,accent,seated,dress,articulate=false,{freeLegs=fals
     }
   }
   dress?.({head,body,mould,shell,boot});
-  bake(head);bake(body);
-  root.traverse(m=>{m.castShadow=m.receiveShadow=false});
+  const face=bake(head);bake(body);
+  // Keep the provisional display luminous in shade, without a separate eye draw.
+  face.material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(.04,.58,.72)*step(.99,vColor.g)*(1.-step(.2,vColor.r));');
+  };
+  root.traverse(m=>{if(m.isMesh){m.castShadow=false;m.receiveShadow=true}});
   return rig;
 }
 
@@ -90,6 +100,7 @@ export function plazaGuests(parent,height,evac){
       patch.visible=true;
       for(const [i,b] of [walker,child].entries()){
         const q=step.far[i].pose(time),p=b.root;
+        b.cast(Math.hypot(camera.position.x-parent.position.x-q.x,camera.position.z-q.z)<12);
         p.visible=near[i]=detailed(Math.hypot(camera.position.x-parent.position.x-q.x,camera.position.z-q.z,camera.position.y-q.y-.6),near[i]);
         p.position.set(q.x-patch.position.x,.045*q.v*Math.abs(Math.sin(q.s*4)),q.z-patch.position.z);
         p.rotation.y=q.h;
@@ -105,6 +116,8 @@ export function plazaGuests(parent,height,evac){
     walker.root.position.x=0;walker.root.position.y=0;
     child.root.position.set(-1.35,0,2.1);child.root.rotation.y=1.08;
     const dx=camera.position.x-parent.position.x-patch.position.x;
+    const close=Math.hypot(dx,camera.position.z-patch.position.z)<12;
+    walker.cast(close);child.cast(close);
     const dz=camera.position.z-patch.position.z,dy=camera.position.y-height;
     patch.visible=near[0]=near[1]=visible()&&detailed(Math.hypot(dx,dy-.6,dz),near[0]);
     if(!patch.visible)return;

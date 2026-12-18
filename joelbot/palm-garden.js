@@ -155,8 +155,45 @@ export function palmGarden(root,tufts=[],gate=null){
   // Service recess. Keep the front clear below the teal fascia.
   cliff(-99,-18,-88,-18,13.89,22.5,.65,3,1.14);
   cliff(-99,-6,-99,-18,13.94,20,.57,3,.88);
+  const cheekStart=positions.length;
   cliff(-88,-18,-88,-7,13.94,20,.61,3,.9);
   cliff(-88,-7,-83,-7,8,20,.85,4,1.03);
+  // Cut the skin, both end returns and hanging foliage as a unit.
+  // Split broad faces at the section changes so long edges cannot chord
+  // across the throat. Leave the random sequence for every other bed intact.
+  if(gate?.relief){
+    const section=gate.relief,src=positions.splice(cheekStart),rgb=colors.splice(cheekStart);
+    function emit(p){
+      const i=section.findIndex(row=>row[0]>=p.y),[y,r]=section[i<0?section.length-1:i];
+      const [lo,k]=section[Math.max(0,i-1)];
+      const cut=i<=0?r:k+(r-k)*(p.y-lo)/(y-lo);
+      positions.push(p.x,p.y,p.z-cut*T.MathUtils.clamp((p.z+12)/4,0,1));
+    }
+    for(let i=0;i<src.length;i+=9){
+      const points=[0,3,6].map(j=>new v().fromArray(src,i+j));
+      const polygon=ps=>{
+        for(let j=2;j<ps.length;j++)for(const p of [ps[0],ps[j-1],ps[j]]){
+          emit(p);colors.push(rgb[i],rgb[i+1],rgb[i+2]);
+        }
+      };
+      let rest=points;
+      for(const [y] of section){
+        if(!rest.some(p=>p.y<y)||!rest.some(p=>p.y>y))continue;
+        const lower=[],upper=[];
+        for(let j=0;j<rest.length;j++){
+          const a=rest[j],b=rest[(j+1)%rest.length];
+          if(a.y<=y)lower.push(a);
+          if(a.y>=y)upper.push(a);
+          if((a.y-y)*(b.y-y)<0){
+            const seam=a.clone().lerp(b,(y-a.y)/(b.y-a.y));
+            lower.push(seam);upper.push(seam);
+          }
+        }
+        polygon(lower);rest=upper;
+      }
+      polygon(rest);
+    }
+  }
   // Keep the thin crown beneath the belt and concentrate volume on the
   // lower shelves. Coordinates here are decorative, never added to terrain.
   for(const [x,y,z,rx,ry,rz] of [

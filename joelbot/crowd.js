@@ -3,8 +3,8 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.342.0-dev';
-import {dressers} from './staff-crew.js?v=0.342.0-dev';
+import {guest} from './plaza-guests.js?v=0.346.0-dev';
+import {dressers} from './staff-crew.js?v=0.346.0-dev';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -30,14 +30,84 @@ export function viewCamera(camera,free){
 }
 const PRE_MARGIN=10,HYST=3,SLOW=60;
 
-function farParts(){
-  // Same proportions as guest(): rounded accent shell and body; a cream face plate, dark visor, cyan eyes, boots.
-  const rb=(w,h,d,r,x,y,z,c)=>{const g=new RoundedBoxGeometry(w,h,d,1,r).translate(x,y,z);if(c){const col=new T.Color(c),n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)col.toArray(a,i*3);g.setAttribute('color',new T.BufferAttribute(a,3))}return g};
-  const accent=mergeGeometries([rb(.69,.6,.61,.2,0,.96,0),rb(.44,.43,.38,.14,0,.52,0),rb(.105,.28,.13,.05,-.25,.49,0),rb(.105,.28,.13,.05,.25,.49,0)]);
-  const shell=0xfff2d1,boot=0x172a49;
-  const dark=mergeGeometries([rb(.63,.45,.34,.13,0,.96,.175,shell),rb(.575,.39,.04,.1,0,.96,.33,0x06182d),rb(.06,.15,.03,.01,-.112,.97,.355,0x67fff0),rb(.06,.15,.03,.01,.112,.97,.355,0x67fff0),
-    rb(.36,.29,.19,.08,0,.51,.12,shell),rb(.33,.17,.32,.06,0,.36,0,boot),rb(.14,.2,.145,.05,-.107,.2,0,shell),rb(.14,.2,.145,.05,.107,.2,0,shell),rb(.18,.13,.25,.05,-.107,.065,.04,boot),rb(.18,.13,.25,.05,.107,.065,.04,boot)]);
-  return {accent,dark};
+function farParts(n,pose){
+  // Two shared draws. Encode anatomical regions before merging so seating
+  // rotates boots forward instead of flattening the entire helmet.
+  const paint=[],fixed=[];
+  function add(g,x,y,z,region,color){
+    g.deleteAttribute('uv');g.translate(x,y,z);
+    const count=g.attributes.position.count;
+    g.setAttribute('region',new T.BufferAttribute(new Float32Array(count).fill(region),1));
+    if(color){
+      const tint=new T.Color(color),values=new Float32Array(count*3);
+      for(let j=0;j<count;j++)tint.toArray(values,3*j);
+      g.setAttribute('color',new T.BufferAttribute(values,3));fixed.push(g);
+    }else paint.push(g);
+  }
+  const box=(w,h,d,r)=>r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d).toNonIndexed();
+  // Decimated helmet and torso sections, with the same curved face depth.
+  function shell(rows,front=false){
+    const v=[],idx=[],n=12;
+    const round=x=>Math.sign(x)*Math.pow(Math.abs(x),.63);
+    rows.forEach(([h,w,d],j)=>{
+      for(let i=0;i<n;i++){
+        const a=2*Math.PI*i/n,x=w*round(Math.cos(a)),y=d*round(Math.sin(a));
+        if(front)v.push(x,y,h-.87*x*x);else v.push(x,h,-y);
+        if(j){
+          const a=j*n+i,b=j*n+(i+1)%n;
+          idx.push(a-n,b-n,a,a,b-n,b);
+        }
+      }
+    });
+    const k=(rows.length-1)*n;
+    for(let i=1;i<n-1;i++)idx.push(0,i+1,i,k,k+i,k+i+1);
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setIndex(idx);
+    g.computeVertexNormals();return g.toNonIndexed();
+  }
+  const cream=0xfff1d6,boot=0x172a49;
+  add(shell([[-.284,.18,.14],[-.15,.35,.27],[.11,.35,.27],[.23,.286,.224],[.291,.14,.13]]),0,.96,-.025,1);
+  add(shell([[.08,.26,.16],[.265,.332,.218],[.338,.29,.19]],true),0,.951,0,1,cream);
+  add(shell([[.313,.28,.18],[.352,.277,.177],[.386,.19,.13]],true),0,.951,0,1,0x061426);
+  add(shell([[-.19,.135,.13],[-.1,.18,.154],[.11,.214,.17],[.18,.15,.127]]),0,.49,0,0);
+  add(box(.29,.193,.108,.045),0,.526,.147,0,cream);
+  for(const s of [-1,1]){
+    add(box(.051,.128,.012),s*.115,.962,.381,4,0x5affff);
+    add(new T.CylinderGeometry(.105,.105,.075,8).rotateZ(Math.PI/2).toNonIndexed(),s*.347,.94,-.017,1,cream);
+    add(box(.135,.216,.138,.059),s*.256,.527,0,0,boot);
+    add(box(.109,.128,.114),s*.302,.35,.041,0,cream);
+    add(box(.131,.251,.125),s*.107,.229,0,s*2,cream);
+    add(box(.192,.103,.27,.05),s*.107,.052,.031,s*2,boot);
+    add(box(.182,.064,.242,.03),s*.107,.106,.047,s*2);
+  }
+  return [paint,fixed].map((pieces,i)=>{
+    const g=mergeGeometries(pieces);g.setAttribute('guestPose',pose);
+    const mat=new T.MeshLambertMaterial({vertexColors:!!i});
+    mat.onBeforeCompile=s=>{
+      s.vertexShader='attribute vec4 guestPose; attribute float region; varying float led;\n'+s.vertexShader
+        .replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          float kid=guestPose.x, seat=guestPose.y;
+          led=step(3.5,region);
+          if(abs(region)==2.){
+            float angle=-1.42*seat+sign(region)*.46*guestPose.z*(1.-seat);
+            float c=cos(angle),a=sin(angle);
+            transformed.yz=mat2(c,a,-a,c)*vec2(position.y-.37,position.z)+vec2(.37-.27*seat,.07*seat);
+          }else if(region>0.){
+            float turn=guestPose.w;
+            transformed.xz=mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*position.xz;
+            transformed.y=.96-.066*kid-.307*seat+(position.y-.96)*(1.+.075*kid);
+          }else{
+            transformed.xz*=1.-.095*kid;
+            transformed.y-=.25*seat+.12*kid*(position.y-.31);
+          }
+          transformed.y/=1.-.28*seat;
+        `);
+      s.fragmentShader='varying float led;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(.04,.58,.72)*led;');
+    };
+    return new T.InstancedMesh(g,mat,n);
+  });
 }
 
 export function crowdView(parent,d,extra=[]){
@@ -54,27 +124,14 @@ export function crowdView(parent,d,extra=[]){
     return {a,kid,rig:null,near:false,h:null,M:new T.Matrix4(),tick:0,shown:false};
   });
   const far=[...agents.map(x=>({src:x})),...extra.map(e=>({extra:e,M:new T.Matrix4(),tick:0}))];
-  const {accent,dark}=farParts(),n=far.length;
-  const accentMesh=new T.InstancedMesh(accent,new T.MeshLambertMaterial({color:0xffffff}),n),darkMesh=new T.InstancedMesh(dark,new T.MeshLambertMaterial({color:0xffffff,vertexColors:true}),n);
-  for(const m of [accentMesh,darkMesh]){m.castShadow=m.receiveShadow=false;m.frustumCulled=false;m.count=0;parent.add(m)}
+  const n=far.length,pose=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
+  const [accentMesh,darkMesh]=farParts(n,pose);
+  for(const m of [accentMesh,darkMesh]){m.receiveShadow=true;m.frustumCulled=false;m.count=0;parent.add(m)}
   const col=new T.Color();far.forEach((f,i)=>{accentMesh.setColorAt(i,col.set(f.src?f.src.a.accent:f.extra.accent))});
   // Instance colours follow the slot, so slots are fixed per entry and the drawn ones are packed by a remap.
   const slotColor=far.map(f=>new T.Color(f.src?f.src.a.accent:f.extra.accent));
   const fr=new T.Frustum(),PM=new T.Matrix4(),S=new T.Sphere(new T.Vector3(),1.2),Q=new T.Quaternion(),Y=new T.Vector3(0,1,0),P=new T.Vector3(),ONE=new T.Vector3(1,1,1),SEAT=new T.Vector3(1,.72,1),QX=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),1.3);
-  // Dispatch spacing permits one wake. Each pair traces a short outward arc.
-  const spray=new T.InstancedMesh(new T.SphereGeometry(1,6,4),new T.MeshBasicMaterial({color:0xd5ffff}),24);
-  spray.frustumCulled=false;spray.visible=false;parent.add(spray);
-  const drop=new T.Object3D(),axis=new T.Vector3(1,0,0),tilt=new T.Quaternion(),size=new T.Vector3();
-  function wake(q){
-    const t=q.splash;
-    for(let i=0;i<24;i++){
-      const j=i>>1,a=(t*2.8+j/12)%1,side=i%2?1:-1;
-      const radius=(.065+.025*(j%3))*(1-a)*(1-t/1.4);
-      drop.position.set(q.x-a*(2.7-t),d.runout.surface+.04+4*a*(1-a)*(.28+.48*Math.exp(-t*4)),q.z+side*(.25+a*(.6+j*.04)));
-      drop.scale.set(radius,radius*1.5,radius);drop.updateMatrix();spray.setMatrixAt(i,drop.matrix);
-    }
-    spray.instanceMatrix.needsUpdate=true;spray.visible=true;
-  }
+  const forward=new T.Vector3(0,0,1),axis=new T.Vector3(1,0,0),tilt=new T.Quaternion(),size=new T.Vector3();
   let built=0,last=null;
   Object.defineProperty(crowdStats,'agents',{value:agents,configurable:true});
   function rigFor(x){
@@ -83,15 +140,14 @@ export function crowdView(parent,d,extra=[]){
       {kid:x.kid,wardrobe:(a.dress||'')+(clip?'+clipboard':'')});
     spot.visible=false;x.rig={spot,bot,seed:(built*1.7)%6.3};built++;
   }
-  return (time,camera,hideSlides=false)=>{
+  return (time,camera,hideSlides=false,raftGuest)=>{
     // Debug-only cost sampling: globalThis.crowdOff hides the whole crowd (tiers and rigs) for an A/B frame time.
-    spray.visible=false;
     if(globalThis.crowdOff){accentMesh.count=darkMesh.count=0;for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
     const dt=last===null?0:Math.min(.1,Math.max(0,time-last));last=time;
     const ox=parent.position.x,cx=camera.position.x-ox,cy=camera.position.y,cz=camera.position.z;
     PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);fr.setFromProjectionMatrix(PM);
     const radius=detailRadius();
-    let builds=0,k=0;
+    let builds=0,k=0,casters=compact?.matches?3:6;
     for(let i=0;i<far.length;i++){
       const f=far[i];let q,x=null,shown,zone,seated=false;
       if(f.src){x=f.src;shown=x.a.shown();zone=x.a.zone;seated=x.a.seated}else{shown=f.extra.shown();zone=f.extra.zone;seated=!!f.extra.seated}
@@ -101,7 +157,9 @@ export function crowdView(parent,d,extra=[]){
       if(!shown||!zoneOk[zone](cx,cy,cz)){if(x?.rig)x.rig.spot.visible=false;if(x)x.near=false;continue}
       q=x?x.a.pose(time):f.extra.pose(time);if(q.seated)seated=true;
       const dx=q.x-cx,dy=q.y+.6-cy,dz=q.z-cz,dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
-      if(q.splash<1.4&&dist<45)wake(q);
+      if(x&&dist<46)raftGuest?.(x.a,q);
+      const gait=x?.a.gait;
+      const glance=(q.look||0)+(q.v?.12:.42)*Math.sin((time+(x?.rig?.seed||0))*.45*(gait?.look??1)+(gait?.phase??0));
       if(x){
         if(!x.rig&&dist<radius+PRE_MARGIN&&builds<2){rigFor(x);builds++}
         x.near=!!x.rig&&detailed(dist,x.near,radius);
@@ -114,7 +172,9 @@ export function crowdView(parent,d,extra=[]){
         if(q.bank!==undefined||q.splash!==undefined||q.style)x.h=q.h;
         if(x.near){
           const r=x.rig,b=r.bot,t=time+r.seed;r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);b.root.rotation.y=x.h;
-          const gait=x.a.gait;
+          const cast=dist<12&&casters>0;
+          b.cast(cast);if(cast)casters--;
+
           const step=q.v?Math.sin(q.s*Math.PI*1.25*(gait?.stride??1)+(gait?.phase??0))*q.v:0;
           b.body.position.y=.024*step*step;b.body.rotation.y=-.1*step;
           if(zone==='palm'){
@@ -122,7 +182,6 @@ export function crowdView(parent,d,extra=[]){
             const seat=q.seat||0,stroke=q.stroke||0,cheer=q.cheer||0,phase=time*5.5+x.a.offset*12;
             b.root.rotation.set(.38*stroke-.14*seat,x.h,-.48*(q.bank||0)+.11*stroke*Math.sin(phase),'YXZ');
             b.root.position.y=-.36*seat;
-            b.shadow.visible=q.seat===undefined;
             b.head.rotation.x=-.27*stroke-.09*cheer+(q.reach||0)*(.35-.51*(q.carry||0));
             b.head.rotation.y=.14*Math.sin(t*1.7)+.27*stroke*Math.sin(phase);
             for(let j=0;j<2;j++){
@@ -152,7 +211,7 @@ export function crowdView(parent,d,extra=[]){
             for(const leg of b.legs){leg.position.z=0;leg.position.y=.37}
             b.body.rotation.z=0;
           }
-          b.head.rotation.y=(q.look||0)+(q.v?.12:.42)*Math.sin(t*.45*(gait?.look??1)+(gait?.phase??0));b.head.rotation.x=-.05+.05*Math.sin(t*.9);
+          b.head.rotation.y=glance;b.head.rotation.x=-.05+.05*Math.sin(t*.9);
           continue;
         }
         if(x.rig)x.rig.spot.visible=false;
@@ -168,17 +227,24 @@ export function crowdView(parent,d,extra=[]){
           ? .022*x.weight*Math.sin(2*Math.PI*x.cycle)**2
           : q.v ? .03*Math.abs(Math.sin(q.s*Math.PI*1.25)) : 0;
         Q.setFromAxisAngle(Y,x?x.h:q.h);if(q.swim)Q.multiply(QX);
-        if(q.seat!==undefined)Q.multiply(tilt.setFromAxisAngle(axis,.38*(q.stroke||0)));
+        if(q.seat!==undefined){
+          Q.multiply(tilt.setFromAxisAngle(axis,.38*(q.stroke||0)-.14*q.seat));
+          if(q.bank)Q.multiply(tilt.setFromAxisAngle(forward,-.48*q.bank));
+        }
         const scale=q.seat!==undefined?size.set(1,1-.28*q.seat,1):seated?SEAT:ONE;
         // Retain the junior's wider head-to-height ratio in the two shared batches.
         const junior=x?x.kid:f.extra.kid;
         if(junior)size.set(.915,scale.y*.83,.875);
         M.compose(P.set(q.x,q.y+bob,q.z),Q,junior?size:scale);hold.fresh=true;
       }
+      const seat=q.seat??(seated?1:0);
+      const stride=x?.a.roaming&&x.cycle!==undefined?x.weight*Math.sin(2*Math.PI*x.cycle):
+        q.v?Math.sin(q.s*Math.PI*1.25)*q.v:0;
+      pose.setXYZW(k,(x?x.kid:f.extra.kid)?1:0,seat,stride,x&&zone!=='palm'?glance:0);
       accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);accentMesh.setColorAt(k,slotColor[i]);k++;
     }
     accentMesh.count=darkMesh.count=k;
-    if(k){accentMesh.instanceMatrix.needsUpdate=darkMesh.instanceMatrix.needsUpdate=true;accentMesh.instanceColor.needsUpdate=true}
+    if(k){pose.needsUpdate=true;accentMesh.instanceMatrix.needsUpdate=darkMesh.instanceMatrix.needsUpdate=true;accentMesh.instanceColor.needsUpdate=true}
     // Read-only handle for checks and cost sampling.
     crowdStats.near=agents.filter(x=>x.near).length;crowdStats.far=k;crowdStats.rigs=built;
   };

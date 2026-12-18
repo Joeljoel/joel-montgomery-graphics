@@ -65,8 +65,8 @@ log.push(W.count+' crests every '+W.spacing+' travel head to shore at '+W.speed+
 let bobs=0;
 for(let t=0;t<300;t+=.05)W.rings.forEach((r,i)=>{const a=W.ringAt(i,t);
   for(const [u,v] of [[0,0],[W.ringR,0],[-W.ringR,0],[0,W.ringR],[0,-W.ringR]])assert(g.wave.contains(O+a.x+u,a.z+v),'ring '+i+' out at '+t);
-  const expected=W.influence(o.along(r.x,r.z),t);
-  assert(Math.abs(a.y-g.wave.surface-.05-.85*W.rise(o.along(r.x,r.z),t))<.001);
+  assert(Math.abs(a.y-.05-W.contact(a.x,a.z,t))<.0001);
+  assert(Math.abs(a.y-g.wave.surface-.05-W.rise(o.along(a.x,a.z),t,a.z))<.16);
   if(a.y>g.wave.surface+.12)bobs++;});
 assert(bobs>150,'rings lift on passing crests '+bobs);
 log.push('6 rings stay inside for 300 s and lift on passing crests');
@@ -78,11 +78,17 @@ assert(o.waveDir[0]<-.90&&o.waveDir[1]>.3&&o.waveDir[1]<.42);
 assert(Math.abs(o.along(x0-O,zStart)-o.along(p.x-O,p.z)-drifted)<.001);
 assert(drifted>1&&drifted<4.6&&maxV<=W.cap+.01&&Math.abs(p.z-zStart-drifted*o.waveDir[1])<.01,'drift '+[drifted,maxV]);
 log.push('idle swimmer drifts '+drifted.toFixed(2)+' shoreward in 3 s (peak '+maxV.toFixed(2)+' u/s, cap '+W.cap+')');
-// 1b. v0.82 taper: crest height and foam strength fall continuously from the back wall to the beach.
+// Faster travel and the original arrival interval. A raised roller must collapse at the toe.
+assert(W.speed>2.1&&Math.abs(W.spacing/W.speed-6/2.1)<1e-6);
+const peakAt=u=>Math.max(...Array.from({length:500},(_,i)=>W.rise(u,i*.012)));
+assert(peakAt(W.end+4)>1&&peakAt(W.end)<.4);
+for(let t=0;t<6;t+=.05)for(let u=W.end;u<W.start;u+=.35)
+ for(const side of [1,2])assert(W.rise(u,t,o.point(u,o.edge(u,side))[1])<o.drop);
+
 {let prev=Infinity;for(let x=W.start;x>=W.end;x-=.5){const a=W.amp(x);assert(a<=prev+1e-9);assert(prev===Infinity||prev-a<.12,'continuous');prev=a}
  assert(W.amp(W.start)>.99&&W.amp(W.end)<.2);
  let tall=0,low=0;for(let t=0;t<40;t+=.1){tall=Math.max(tall,W.rise(W.start-4,t));low=Math.max(low,W.rise(W.end+2,t))}
- assert(tall>1.6&&low<.6&&tall>2.5*low,'tall back '+tall+' small beach '+low);
+ assert(tall>2.15&&low>.65&&low<1.1&&tall>2.2*low,'tall back '+tall+' broken beach '+low);
  log.push('crest rise '+tall.toFixed(2)+' at the back tapers to '+low.toFixed(2)+' at the beach');}
 // 1c. v0.83 shoreline wash: the wetted edge climbs the beach ramp then drains back, never near the paving.
 {let lo=Infinity,hi=-Infinity,up=0,down=0,prev=W.edge(0),pushMax=-1,pushMin=1;

@@ -111,7 +111,7 @@ export function visitorArt(rig,accent,config){
   let entry=templates.get(name);
   if(!entry){
     entry={};templates.set(name,entry);
-    entry.loading=parkAsset(name,scene=>{entry.model=decode(scene)},'0.330.0-dev.1');
+    entry.loading=parkAsset(name,scene=>{entry.model=decode(scene)},'0.346.0-dev');
   }
   function install(){
     if(!entry.model||config.cast?.defer(install))return false;
@@ -126,7 +126,7 @@ export function visitorArt(rig,accent,config){
       for(const o of [...target.children])if(o.isMesh){
         target.remove(o);o.geometry.dispose();o.material.dispose();
       }
-      const mesh=new T.Mesh(g,mat);mesh.name=name+' '+key;target.add(mesh);
+      const mesh=new T.Mesh(g,mat);mesh.receiveShadow=true;mesh.castShadow=rig.casting;mesh.name=name+' '+key;target.add(mesh);
     }
     rig.root.userData.visitor=name;
     return true;

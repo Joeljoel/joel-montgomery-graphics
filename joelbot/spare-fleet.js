@@ -13,7 +13,7 @@ function spareFleet(d){
       return {x:q.x,y:q.y-.30,z:q.z,face:0};
     }
     const o=d.pools.wave;
-    const crest=b.afloat&&b.zone===wave ? .85*o.waves.rise(o.along(b.x,b.z),t):0;
+    const crest=b.afloat&&b.zone===wave ? o.waves.hullY(b.x,b.z,t)-b.y:0;
     return {x:b.x,y:b.y+crest*b.seat,z:b.z,face:b.face};
   }
   function nearest(p,t){

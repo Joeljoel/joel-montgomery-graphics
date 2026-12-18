@@ -3,7 +3,7 @@
 // a gate that stays shut between waves, and a short telegraphed close claw sweep.
 globalThis.createBoss=function(pad,roster=[],site=null){
   const T={WINDUP:1.0,LOB:.35,FLIGHT:1.3,FUSE:2.0,RETURN:.85,HURT:1.7,RECOVER:1.2,IDLE:.9,BOOM:.55,BURST:.5,
-    BLAST_R:2.5,SPIN_R:1.93,SLIDE_R:1.23,GRAV:17,HITS:3,BOMB_R:.5,
+    IMPACT_R:.9,BLAST_R:2.5,SPIN_R:1.93,SLIDE_R:1.23,GRAV:17,HITS:3,BOMB_R:.5,
     // Bay wave: gate swing, stagger between bots, roll-out speed.
     GATE:.45,GAP:.34,ROLL:2.7,
     // Close claw sweep: windup, strike window, settle, cooldown; trigger range (inside the old no-lob
@@ -265,7 +265,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
             // Strike once at touchdown. Use the painted aim center, independent
             // of flight integration error. The normal live fuse starts here.
             if(env.grounded&&env.health()&&Math.abs(p.y-b.ground)<.6&&
-               Math.hypot(p.x-b.tx,p.z-b.tz)<=T.BLAST_R)env.damage(b.tx,b.tz);
+               Math.hypot(p.x-b.tx,p.z-b.tz)<=T.IMPACT_R)env.damage(b.tx,b.tz);
           }
         }else if(b.state==='ground'){
           b.fuse+=dt;b.hop+=dt;

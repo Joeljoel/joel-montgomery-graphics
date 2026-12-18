@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.342.0-dev';
+const buildVersion='0.349.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -1897,7 +1897,7 @@ function step(dt){
     p.y=rampHeight(p.z);land();
   }else if(skim>0){
     grace=.13;
-    if(Math.floor(waterClock*13)!==Math.floor((waterClock-dt)*13))splash(.24);
+    if(!demo?.palm?.raft?.mounted&&Math.floor(waterClock*13)!==Math.floor((waterClock-dt)*13))splash(.24);
   }else if(vault)climb(dt);
   else if(flight==='float')floatAtSurface(dt);
   else if(flight==='submerged')advancePlunge(dt);
@@ -2051,7 +2051,11 @@ function render(elapsed){
   const spare=demo?.spares?.rider;
   const raft=spare||(demo?.palm?.raft?.mounted?demo.palm.raft:null);
   if(spare)raft.lift=raft.seat*(demo.spares.position(raft,waterClock).y-player.y+.30);
-  else if(raft)raft.lift=raft.seat*(.22+(demo.sliding?0:Math.max(0,demo.runout.surface-player.y-.08)));
+  else if(raft){
+    const localY=!demo.sliding&&raft.seat>0?demo.palm.waveHull(player,waterClock):null;
+    raft.lift=raft.seat*(localY!==null?localY+.30-player.y:
+      .22+(demo.sliding?0:Math.max(0,demo.runout.surface-player.y-.08)));
+  }
   view.draw({running,combinedBoost,outfit,equippedHead:equipped.head,fitAmount,raft,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,

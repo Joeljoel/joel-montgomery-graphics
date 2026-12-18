@@ -122,6 +122,12 @@ export function bossEffects(scene,station){
   const retOuter=ring(ret,retMat,0,0,0,R,.09);retOuter.rotation.x=-Math.PI/2;
   const retFillMat=new T.MeshBasicMaterial({color:0xff8a3a,transparent:true,opacity:.2,depthWrite:false});
   const retFill=part(ret,new T.CircleGeometry(R,32),retFillMat,0,0,0);retFill.rotation.x=-Math.PI/2;
+  // Keep the contact boundary fixed. Only brightness pulses.
+  function impactRing(parent){
+    const m=ring(parent,new T.MeshBasicMaterial({color:0x6af0ff,transparent:true,opacity:.9,depthWrite:false}),0,.03,0,station.t.IMPACT_R,.06);
+    m.rotation.x=-Math.PI/2;return m;
+  }
+  impactRing(ret);
   ret.traverse(m=>{m.castShadow=false});ret.visible=false;
   // Claw-sweep telegraph: the swept sector on the floor (fills through the windup, flashes on the strike).
   const T0=station.t,sweepG=group(scene);
@@ -137,7 +143,7 @@ export function bossEffects(scene,station){
     const hot=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));hot.scale.set(2.2,2.2,1);g.add(hot);
     const blast=ring(g,new T.MeshBasicMaterial({color:0xff4a2a,transparent:true,opacity:.7,depthWrite:false}),0,.05,0,R,.07);blast.rotation.x=-Math.PI/2;
     const fill=part(g,new T.CircleGeometry(R,32),new T.MeshBasicMaterial({color:0xff6a2a,transparent:true,opacity:.18,depthWrite:false}),0,.045,0);fill.rotation.x=-Math.PI/2;
-    const cue=ring(g,new T.MeshBasicMaterial({color:0x6af0ff,transparent:true,opacity:.9,depthWrite:false}),0,.07,0,.9,.06);cue.rotation.x=-Math.PI/2;
+    const cue=impactRing(g);
     const shadow=part(g,new T.CircleGeometry(.6,16),new T.MeshBasicMaterial({color:0x2a1a30,transparent:true,opacity:.3,depthWrite:false}),0,.05,0);shadow.rotation.x=-Math.PI/2;
     const bits=Array.from({length:8},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0xffd23a,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.3);g.add(m);return m});
     const trail=Array.from({length:3},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0x6af0ff,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.24);g.add(m);return m});
@@ -246,11 +252,14 @@ export function bossEffects(scene,station){
       const k=ground?b.fuse/F:0;
       p.hot.visible=ground;p.hot.position.set(b.x,b.y+.1,b.z);p.hot.material.opacity=ground?.25+.6*(.5+.5*Math.sin(t*(7+20*k)))*(.4+.6*k):0;p.hot.scale.setScalar(1.6+1.2*k);
       p.fuse.visible=ground||fl;
-      p.blast.visible=ground;p.fill.visible=ground;p.cue.visible=ground;
+      p.blast.visible=ground;p.fill.visible=ground;p.cue.visible=ground||fl;
+      if(p.cue.visible){
+        p.cue.position.set(b.tx,b.ground+.07,b.tz);
+        p.cue.material.opacity=.83+.14*Math.sin(t*10);
+      }
       if(ground){
         p.blast.position.set(b.x,b.ground+.05,b.z);p.fill.position.set(b.x,b.ground+.045,b.z);p.fill.scale.setScalar(Math.max(.05,k));p.fill.material.opacity=.16+.2*k;
         p.blast.material.opacity=.45+.4*Math.abs(Math.sin(t*(6+14*k)));
-        p.cue.position.set(b.x,b.ground+.07,b.z);p.cue.scale.setScalar(1+.12*Math.sin(t*10));
       }
       p.shadow.visible=fl||ret2;p.shadow.position.set(b.x,b.ground+.05,b.z);p.shadow.scale.setScalar(.7+.5*clamp(1-(b.y-b.ground)/6));
       p.trail.forEach((s,j)=>{s.visible=ret2;if(ret2){const d=(j+1)*.09;s.position.set(b.x-b.vx*d,b.y-b.vy*d,b.z-b.vz*d);s.rotation.set(0,0,t*10+j);s.material.opacity=1-j*.28}});

@@ -1,12 +1,13 @@
+import {raftWakes} from './raft-wakes.js?v=0.345.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.336.0-dev';
-import {openingCast} from './guest-art.js?v=0.331.0-dev';
+import {openingCast} from './guest-art.js?v=0.346.0-dev';
 import {pressureJets,summitRunoff} from './slide-flow.js?v=0.325.0-dev';
 import {cabinetArt} from './control-kit.js?v=0.293.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.292.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.335.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.344.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
-import {palmGarden} from './palm-garden.js?v=0.311.0-dev';
+import {palmGarden} from './palm-garden.js?v=0.344.0-dev';
 import {summitModel,bowlJets} from './orange-bowl.js?v=0.329.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.332.0-dev';
@@ -19,8 +20,8 @@ import {palmHorizon} from './palm-horizon.js?v=0.173.0-dev';
 import {beachStone} from './beach-stone.js?v=0.182.0-dev';
 import {trailStone} from './trail-stone.js?v=0.172.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
-import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.342.0-dev';
-import {palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.342.0-dev';
+import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.346.0-dev';
+import {palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.348.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.299.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.193.0-dev';
@@ -28,9 +29,9 @@ import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
-import {guest,plazaGuests} from './plaza-guests.js?v=0.342.0-dev';
-import {staffCrew} from './staff-crew.js?v=0.342.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.342.0-dev';
+import {guest,plazaGuests} from './plaza-guests.js?v=0.346.0-dev';
+import {staffCrew} from './staff-crew.js?v=0.346.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.346.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.323.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
@@ -1020,6 +1021,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     return new T.MeshPhongMaterial({map,shininess:50,specular:0x444444});
   })();
   for(const b of d.platforms){
+    if(b.nookCourse)continue;
+    if(b===d.hillside.rockEast){
+      const face=new T.Shape();
+      face.moveTo(18,-8);face.lineTo(7,-8);
+      for(const [y,r] of d.hillside.nookRelief)face.lineTo(7+r,y);
+      face.lineTo(18,20);face.closePath();
+      const core=part(g,new T.ExtrudeGeometry(face,{depth:5,bevelEnabled:false}),0xb46e46,-88,0,0);
+      core.rotation.y=Math.PI/2;
+      continue;
+    }
     if(b===d.hillside.lawn){
       const shape=new T.Shape(b.outline.map(([x,z])=>new T.Vector2(x,-z)));
       const turf=new T.ExtrudeGeometry(shape,{depth:b.thickness,bevelEnabled:false});
@@ -1581,7 +1592,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     for(let i=0;i<9;i++)tuft(-112-i*1.86,12,-11.8,1.55,i);
     for(let i=0;i<3;i++)tuft(-87+i*1.53,8,-6,1.4,i*3);
     const under=d.flume.samples.under,mz=-8,mouth=under.reduce((a,q)=>Math.abs(q[2]-mz)<Math.abs(a[2]-mz)?q:a);
-    palmGarden(live,tufts,{fallback:palmFallback,mouth:{x:mouth[0],y:mouth[1],z:mz},piers:[-1,1].map(side=>{
+    palmGarden(live,tufts,{relief:d.hillside.nookRelief,fallback:palmFallback,mouth:{x:mouth[0],y:mouth[1],z:mz},piers:[-1,1].map(side=>{
       const end=side*(palmBeam.length/2-.4);
       return [palmBeam.x+end*Math.sin(palmYaw),palmBeam.z+end*Math.cos(palmYaw)];
     }),jamb:[[[-46.85,-4.55],[-46.12,-5.9],14.6],[[-46.12,-5.9],[-45.35,-8.6],17.1]]});
@@ -3232,7 +3243,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // Basin Plaza fountain (v0.69, visual only). The collision is unchanged: the same 3.5 round,
   // walkable top at f0.h, so the direct route still steps over it. The basin wall keeps its old
   // silhouette; the tiers start above Joelbot's head, and the paving and planting are flush.
-  let waveView=null,waterfallView=null;
+  let wakes,waveView=null,waterfallView=null;
   hubGarden(g,d,O);
   // v0.250: hubCliffs (sandstone on the inside of the corridor's north wall) is retired; that face is now the
   // concrete lining of the Filter Works staff tunnel behind the shutter.
@@ -3577,14 +3588,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const floor=part(live,geo,new T.MeshLambertMaterial({vertexColors:true,map:lining}));floor.castShadow=false;
     label(g,'WAVE POOL',Math.max(...d.recess.rim.map(([x])=>x))-.65,15.2,-1.9,3.4,.7).rotation.y=-Math.PI/2;
     // One indexed skin. The same phase drives the water, riders and beach.
-    const W=o.waves,surface0=w.surface,rows=[],index=[],positions=[],shades=[];
-    const first=o.waterU-W.runUp-1.6,cols=32;
-    const cuts=new Set([first,o.waterU,o.head,...o.sections.map(q=>q[0]).filter(u=>u>first)]);
-    for(let u=first;u<o.head;u+=.32)cuts.add(u);
-    for(const u of [...cuts].sort((a,b)=>a-b)){
-      const lo=o.edge(u,1),hi=o.edge(u,2),base=positions.length/3;
-      const floorY=o.deepFloor+(P-o.deepFloor)*Math.max(0,(o.deepTo-u)/(o.deepTo-o.shore));
-      rows.push({u,floorY,amp:W.amp(u),base});
+    const W=o.waves,surface0=w.surface,rows=W.rows,cols=W.columns,index=[],positions=[],shades=[];
+    for(const {u,lo,hi,base} of rows){
       for(let j=0;j<=cols;j++){
         const [x,z]=o.point(u,lo+(hi-lo)*j/cols),k=base+j;
         positions.push(x,surface0,z);shades.push(1,1,1,1);
@@ -3624,34 +3629,70 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // Only the thin film follows the slope. The quiet basin stays level.
     const fade=x=>Math.max(0,Math.min(1,x));
     const wetStone=new T.Color(0x90552f),aqua=new T.Color(0x8ad7bf);
+    // Local foam density on the existing connected water triangles. A
+    // mipmapped turbulence tile breaks the edge into lacy pools of bubbles.
+    const density=new T.BufferAttribute(new Float32Array(xyz.count),1).setUsage(T.DynamicDrawUsage);
+    skin.setAttribute('aeration',density);
+    const grain=new Uint8Array(128*128),clock={value:0};
+    for(let j=0;j<128;j++)for(let i=0;i<128;i++){
+      let n=0;
+      for(const size of [16,8,4,2,1]){
+        const hash=(x,y)=>((Math.sin((x%(128/size))*73+(y%(128/size))*161+size)*4587.3)%1+1)%1;
+        const x=Math.floor(i/size),y=Math.floor(j/size),u=i/size-x,v=j/size-y;
+        n+=((1-u)*((1-v)*hash(x,y)+v*hash(x,y+1))+u*((1-v)*hash(x+1,y)+v*hash(x+1,y+1)))*Math.sqrt(size);
+      }
+      grain[j*128+i]=n*22.6;
+    }
+    const bubbles=new T.DataTexture(grain,128,128,T.RedFormat);
+    bubbles.wrapS=bubbles.wrapT=T.RepeatWrapping;bubbles.magFilter=T.LinearFilter;
+    bubbles.generateMipmaps=true;bubbles.minFilter=T.LinearMipMapLinearFilter;bubbles.needsUpdate=true;
+    waterMat.onBeforeCompile=s=>{
+      s.uniforms.rollerTime=clock;s.uniforms.cells={value:bubbles};
+      s.vertexShader='attribute float aeration; varying vec3 breaker;\n'+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n breaker=vec3(position.xz,aeration);');
+      s.fragmentShader='varying vec3 breaker; uniform sampler2D cells; uniform float rollerTime;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+        if(breaker.z>0.01){
+          vec2 uvw=breaker.xy+rollerTime*vec2(.936,-.352);
+          float a=texture2D(cells,uvw*.22).r;
+          float b=texture2D(cells,uvw.yx*.65+vec2(.07*rollerTime,a*.21)).r;
+          float f=smoothstep(.64,1.28,breaker.z+1.18*(a-.47)+.78*(b-.45));
+          outgoingLight=mix(outgoingLight,vec3(.84,.98,1.)*(.79+.42*b),f);
+          diffuseColor.a=mix(diffuseColor.a,.96,f);
+        }
+        #include <opaque_fragment>`);
+    };
+    const sample={};
     let wasActive;
     function surfaceTick(t,amount){
       const on=amount>0;
       if(!on&&wasActive===false)return;
-      wasActive=on;
-      const edge=on?o.waterU+(W.edge(t)-o.waterU)*amount:o.waterU,travel=(W.speed*t)%W.spacing;
-      for(const {u,amp,base,floorY} of rows){
-        // Nearest wave centre, equivalent to W.crest modulo one spacing.
-        const delta=u-W.start+travel,dist=delta-W.spacing*Math.round(delta/W.spacing);
-        const centre=u-dist;
-        const strength=on?Math.max(0,Math.min(1,(W.start-centre)/2.2,(centre-W.end)/3)):0;
-        const lift=(.2+1.8*amp)*strength*amount;
-        const wash=Math.min(1,(o.waterU-edge)/1.2)*Math.max(0,Math.min(1,(o.waterU+1.6-u)/1.6));
+      wasActive=on;clock.value=t*W.speed;
+      const edge=on?o.waterU+(W.edge(t)-o.waterU)*amount:o.waterU;
+      const p=W.phase(t),back=fade((p-W.upShare)/.56);
+      for(const {u,amp,base,floorY,lo,hi} of rows){
+        const wash=Math.min(1,(o.waterU-edge)/1.2)*fade((o.waterU+1.6-u)/1.6);
         for(let j=0;j<=cols;j++){
-          const k=base+j,v=xyz.getZ(k),ripple=on?Math.sin(v*.75+t*1.7+u*.23):0;
-          const bow=on?Math.sin(v*.27+t*.74+u*.13):0;
-          const phase=(dist+.14*ripple+.21*bow)/W.width;
-          const peak=.5+.5*Math.cos(Math.PI*Math.min(1,Math.abs(phase)));
-          const swell=lift*(1+.07*bow)*(.8*peak+.2*(.5+.5*Math.cos(Math.min(2,Math.abs(phase))*Math.PI*.5)));
+          const k=base+j,v=xyz.getZ(k),cross=lo+(hi-lo)*j/cols;
+          const swell=on?W.sample(u,cross,t,amount,Math.min(cross-lo,hi-cross),sample):0;
           const scallop=.61*Math.sin(v*.87+.37)+.29*Math.cos(v*1.33)+.34*Math.sin(v*.44+2);
-          const wet=u-edge+scallop+(.16*ripple+.18*bow)*wash;
+          const wet=u-edge+scallop*(1-.58*amount)+(on?W.bend(cross,t)*wash:0);
           const toe=fade((wet+.69)*2.15),depth=fade(wet/6.4);
-          // Keep the run-up attached even as the advancing crest subsides.
-          const y=Math.max(surface0+swell,floorY+.015+wash*fade(wet)*.074);
-          xyz.setY(k,y);
+          const film=wash*fade(wet+.2)*(.053+.11*(1-back)*Math.max(0,1-Math.abs(wet-.6)/1.5));
+          xyz.setY(k,Math.max(surface0+swell,floorY+.015+film));
           const fleck=.5+.5*Math.sin(2.4*v+t*3+u);
-          const froth=Math.max(peak**7*strength*amount*(.16+.79*fleck)*amp, wash*Math.max(0,1-Math.abs(wet-.3)*2)*.55);
-          c.copy(shallows).lerp(blueWater,Math.min(1,amp*1.3)).lerp(foam,froth);
+          let froth=0;
+          if(on){
+            const {d,breaks,collapse,envelope,peak}=sample;
+            const rag=.16*Math.sin(1.46*v+t*3)+.08*Math.sin(3.83*v-4*t);
+            const band=fade(1-Math.abs(d+.22+rag-.43*collapse)/(.86+collapse*1.46));
+            const roller=envelope*(.53*peak**4+breaks*(1.14*band+.32*peak));
+            const returning=fade((p-.32)/.41);
+            const swash=wash*(1.32-.57*returning+.27*fleck)*fade(1-Math.abs(wet-.39+rag*1.6)/(1.21-.48*returning));
+            const churn=fade((u-o.waterU+1)/1.1)*fade((o.waterU+4-u)/3)*Math.max(fade(1-p*2.4),fade((p-.83)/.17));
+            froth=amount*Math.max(roller,swash,churn*(1.02+.23*fleck));
+          }
+          density.setX(k,froth);
+          c.copy(shallows).lerp(blueWater,Math.min(1,amp*1.3)).lerp(foam,fade(froth*.28));
           if(!on){
             // Only light varies on the dormant pool. Keep its surface perfectly level.
             const depth=Math.min(1,Math.max(0,(u-o.waterU)/(o.head-o.waterU)));
@@ -3666,7 +3707,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
           rgb.setXYZW(k,c.r,c.g,c.b,toe*(.48+.52*depth));
         }
       }
-      xyz.needsUpdate=rgb.needsUpdate=true;skin.computeVertexNormals();
+      density.needsUpdate=xyz.needsUpdate=rgb.needsUpdate=true;skin.computeVertexNormals();
     }
     const rings=new T.InstancedMesh(new T.TorusGeometry(W.ringR-.16,.16,8,22),new T.MeshPhongMaterial({shininess:70}),W.rings.length);
     if(spareHulls)rings.count=4; // the last two are now independent rideable hulls
@@ -3676,34 +3717,49 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     W.meshes=[surface,rings];
     const M=new T.Matrix4(),V=new T.Vector3(),S=new T.Vector3(),Q=new T.Quaternion(),E=new T.Euler();
     const heading=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),o.angle);
+    // One small batch of spray, confined to the overturning edge. Each
+    // tuft starts on the moving front, loses height and meets the bore.
+    const dots=document.createElement('canvas');dots.width=dots.height=64;
+    const pen=dots.getContext('2d');
+    for(let i=0;i<88;i++){
+      const r=Math.sqrt(i/88);
+      pen.fillStyle='rgba(241,255,255,'+(.84-.58*r)+')';
+      pen.beginPath();pen.arc(32+28*r*Math.cos(2.4*i),32+28*r*Math.sin(2.4*i),.95+4*(1-r),0,Math.PI*2);pen.fill();
+    }
+    const cosA=Math.cos(o.angle),sinA=Math.sin(o.angle);
+    const spume=new T.InstancedMesh(new T.PlaneGeometry(1,1),
+      new T.MeshBasicMaterial({map:new T.CanvasTexture(dots),transparent:true,opacity:.86,depthWrite:false,side:T.DoubleSide,forceSinglePass:true}),192);
+    spume.frustumCulled=false;spume.renderOrder=2;live.add(spume);
+    function spill(t,amount){
+      const phase=W.phase(t),strength=amount*fade((phase-.27)*5)*fade((1-phase)*6);
+      spume.visible=strength>0;
+      if(!spume.visible)return;
+      const centre=W.end+(1-phase)*W.spacing;
+      const l=o.edge(centre,1)+.85,r=o.edge(centre,2)-.85;
+      let count=0;
+      for(let i=0;i<192;i++){
+        const v=l+(r-l)*((i*.618034)%1),age=(t*2.42+i*.423)%1;
+        const burst=fade(.56+.47*Math.sin(v*1.42+t*3)+.33*Math.sin(.82*v-t*5));
+        const size=strength*burst*4*age*(1-age);
+        if(size<.04)continue;
+        const u=centre-W.bend(v,t)-.05-.8*age+.12*Math.sin(27*i);
+        const x=60+(u-60)*cosA+v*sinA,z=-7.5-(u-60)*sinA+v*cosA;
+        if(!o.contains(x,z))continue;
+        const y=foamHeight(x,z)+size*(.055+.22*Math.sin(17*i)**2);
+        M.makeRotationY(o.angle-Math.PI/2);M.scale(S.set(.68*size,.49*size,1));
+        M.setPosition(x,y,z);spume.setMatrixAt(count++,M);
+      }
+      spume.count=count;spume.instanceMatrix.needsUpdate=true;
+    }
     waveView=(t,cut)=>{
       surfaceTick(t,cut?.swell??Number(W.on()));
+      spill(t,cut?.swell??Number(W.on()));
       rings.visible=W.on();
       if(rings.visible)W.rings.forEach((r,i)=>{const a=W.ringAt(i,t);Q.setFromEuler(E.set(Math.PI/2,a.tilt,0)).premultiply(heading);M.compose(V.set(a.x,a.y,a.z),Q,S.set(1,1,1));rings.setMatrixAt(i,M)});
       rings.instanceMatrix.needsUpdate=true;
       fallTick?.(t,cut?.spill??Number(W.on()));
     };
-    // Follow the exact two triangles in the rendered cell. At fixed u,
-    // world Z increases uniformly across each row, even on the curved banks.
-    function foamHeight(x,z){
-      const u=o.along(x,z);
-      let low=0,high=rows.length-1;
-      while(high-low>1){
-        const mid=(low+high)>>1;
-        if(rows[mid].u<=u)low=mid;else high=mid;
-      }
-      const a=rows[low],b=rows[high];
-      const t=Math.max(0,Math.min(1,(u-a.u)/(b.u-a.u)));
-      const za=xyz.getZ(a.base),zb=xyz.getZ(b.base);
-      const da=(xyz.getZ(a.base+cols)-za)/cols,db=(xyz.getZ(b.base+cols)-zb)/cols;
-      const offset=z-(za+(zb-za)*t);
-      const col=Math.max(0,Math.min(cols-1,Math.floor(offset/(da+(db-da)*t))));
-      const i=a.base+col,j=b.base+col;
-      const d=z-(xyz.getZ(i)*(1-t)+xyz.getZ(j)*t);
-      const diagonal=t*db,lo=xyz.getY(i),hi=xyz.getY(j+1);
-      if(d<diagonal)return lo*(1-t)+hi*t+(xyz.getY(j)-hi)*Math.min(t,(diagonal-d)/db);
-      return lo*(1-t)+hi*t+(xyz.getY(i+1)-lo)*Math.min(1-t,(d-diagonal)/da);
-    }
+    const foamHeight=(x,z)=>W.contact(x,z,0,xyz);
     // Sample the actual spill lip and its normals. Equal time steps fall
     // farther apart under gravity, stretching the highlights near impact.
     let fallTick=null;
@@ -3788,7 +3844,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         }
         curtainPos.needsUpdate=true;
         for(let i=0;i<anchors.length;i++){
-          const {x,z,dx,dz,u}=anchors[i],y=base+W.rise(u,t);
+          const {x,z,dx,dz,u}=anchors[i],y=base+W.rise(u,t,z);
           for(let j=0;j<6;j++){
             const id=i*6+j;
             let side,out,h,r;
@@ -3817,6 +3873,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         for(const y of [P+.6,P+1.4])box(g,amber,(x0+x1)/2,y,(z0+z1)/2,.1,.1,L).rotation.y=Math.atan2(x1-x0,z1-z0)}
     }
     waveView(0);
+    wakes=raftWakes(live,d,player,splashdown.height,foamHeight);
   }
   // Carry the planted rim around the new deep end.
   d.recess.walls.forEach((b,i)=>{
@@ -4351,6 +4408,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // Map capture can hide Orange independently of Palm and the scenic flume.
   const palmMounts=palmShells.get(d.slide).parent;
   palmMounts.add(fallback);
+  // One rock-mounted strut, using the actual Palm hull for saddle fitting.
+  const elbow=d.slide.track[127];
+  poles.push({x:elbow.x,y:elbow.y-.39,z:elbow.z,face:elbow.face,width:d.slide.widthScale,
+    hull:palmShells.get(d.slide),anchor:new T.Vector3(O-87.39,14.4,-7.72),retire(){}});
   dressSummit(live,chuteRoot,[[summitMounts,kitPosts],[palmMounts,poles]],d,kitShells);
   label(slideDetails,'MAIN FLUME · LATER',-7,10.6,68,6,1).rotation.y=Math.PI/2;
   // v0.97 Sun Wheel, its turbine and the river intake (logic: greybox.js canopy.hydro). Replaces the static far-bank
@@ -4534,7 +4595,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const cast=openingCast();
   const extra=guest(live,0xffcc18,true,undefined,true,{freeLegs:true,cast});
   extra.root.name="Opening rider";
-  extra.shadow.visible=false;
   extra.root.visible=false;
   const lip=d.orange.next.path(1);
   // Cinematic extras never join the playable patrols or the guest simulation.
@@ -4667,7 +4727,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     stationView(s.time,cut?.deck,s.hideSlides);
     const wetDeck=staged||(cut?.deck!=null?cut.deck<1.32:d.slide.ready());
     for(let i=0;i<3;i++)signals[i].material=paint(wetDeck&&(staged||cut?.deck!=null||d.palm.queue.available(i))?mint:tomato);
-    {const eye=viewCamera(camera,s.free);guests(s.time,eye);crew(s.time,eye);crowd(s.time,eye,s.hideSlides)}
+    {const eye=viewCamera(camera,s.free);guests(s.time,eye);crew(s.time,eye);wakes.begin(s,eye);crowd(s.time,eye,s.hideSlides,wakes.guest)}
     gateView?.(s.elapsed);tram(s.time);spillTick(s.time);
     const level=d.water.surface;
     water.visible=level>.05;water.scale.y=Math.max(.01,level);water.position.y=level/2;
@@ -4694,6 +4754,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const f=d.feed.spout,base=Math.max(level,0);
     jets.forEach((j,i)=>{j.visible=!offline&&(!age||age<23.9);j.scale.y=.4+.6*Math.abs(Math.sin((s?.time||0)*2+i))});
     waveView?.(s?.time||0,age&&age<23.9?{swell:1,spill:1}:cut);
+    wakes.draw();
     {
       const t=s?.time||0,F=fountainView;
       const age=cut?.fountain??(offline?4:0);

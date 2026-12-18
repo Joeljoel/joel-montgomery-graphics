@@ -43,15 +43,20 @@ for(const v of ['timber','tidal','stone']){
 log.push('three variants enter one at a time');
 // Only the first contact with a marked landing hurts. A live pod remains counterable.
 for(const v of ['timber','tidal','stone']){
-  for(const mode of ['inside','outside','jump','higher','counter']){
+  for(const mode of ['inside','between','outside','jump','higher','counter']){
     reset('boss-'+v);health=maxHealth;protection=0;
     until(()=>bomb()?.state==='flight'&&bomb().vy<0&&bomb().y+bomb().vy/120-TT.GRAV/14400<=P.h+TT.BOMB_R);
-    const b=bomb(),x=b.tx+(mode==='outside'?TT.BLAST_R+.02:mode==='inside'?TT.BLAST_R-.02:0);
+    const b=bomb(),x=b.tx+(mode==='outside'?TT.BLAST_R+.02:mode==='inside'?TT.IMPACT_R-.02:mode==='between'?TT.IMPACT_R+.02:0);
     Object.assign(player,{x,z:b.tz,y:P.h+(mode==='jump'?.2:mode==='higher'?2:0),vx:0,vy:0,vz:0});
     airborne=mode==='jump';ticks(1);
     const hit=mode==='inside'||mode==='counter';
     assert.equal(health,maxHealth-Number(hit),v+' '+mode);
     assert.equal(b.state,'ground');assert.equal(b.fuse,0);
+    if(mode==='between'){
+      assert.equal(TT.IMPACT_R,.9);assert.equal(TT.BLAST_R,2.5);
+      until(()=>b.state==='boom');assert.equal(health,maxHealth-1);
+      assert(Math.abs(b.fuse-TT.FUSE)<.01);
+    }
     if(!hit)continue;
     assert(airborne&&dazed>0&&flight==='hurt'&&player.vy>0);
     ticks(78);assert.equal(health,maxHealth-1);assert(!dazed&&b.state==='ground');
@@ -63,7 +68,7 @@ for(const v of ['timber','tidal','stone']){
     until(()=>b.state==='boom');assert(Math.abs(b.fuse-TT.FUSE)<.01);assert.equal(health,maxHealth-2);
   }
 }
-log.push('all three landing circles: inside, outside, jump, elevation, hurt recovery, full fuse and return');
+log.push('all three landing circles: inside, between rings, outside, jump, elevation, hurt recovery, full fuse and return');
 // Aim locks on frame one. Test real deployed slots crossing the blast boundary
 // after landing, with a survivor just outside and a second enemy on the other side.
 for(const v of ['timber','tidal','stone']){

@@ -340,11 +340,12 @@ export function palmStationView(live,d,player){
       const r=palm.raft;
       hero.visible=true;
       if(r.mounted){
-        const floatY=Math.max(player.y-.08,d.runout.surface-.16);
+        const floatY=palm.waveHull(player,time)??Math.max(player.y-.08,d.runout.surface-.16);
         hero.position.set(player.x-O,floatY*r.seat+(player.y+.28)*(1-r.seat),player.z);
         hero.rotation.y=player.face;
       }else{
-        hero.position.set(r.x-O,r.y+r.settle+(r.afloat ? .025*Math.sin(time*3) : 0),r.z);
+        const localY=r.afloat?palm.waveHull(r,time):null;
+        hero.position.set(r.x-O,localY??(r.y+r.settle+(r.afloat ? .025*Math.sin(time*3) : 0)),r.z);
         hero.rotation.y=r.face;
       }
     }
