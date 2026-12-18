@@ -1,3 +1,4 @@
+import {launchShoe,palmShutters} from './palm-launch.js?v=0.398.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.396.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.387.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.384.0-dev';
@@ -25,10 +26,10 @@ import {beachStone} from './beach-stone.js?v=0.182.0-dev';
 import {trailStone} from './trail-stone.js?v=0.172.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
 import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.386.0-dev';
-import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.380.0-dev';
+import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.398.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.363.0-dev';
-import {palmTower,gardenWall} from './palm-tower.js?v=0.193.0-dev';
+import {palmTower,gardenWall} from './palm-tower.js?v=0.398.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.392.0-dev';
@@ -1081,7 +1082,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // 'terrace' platforms (upper dock, slide-top deck, overlook) use this generic loop again.
     // The tube already has a swept mesh. Its broad-phase rectangle is never scenery.
     if(b.kind?.startsWith("tutorial")||b.orangeShell||b===d.canopy?.terrace)continue;
-    if(b===d.orange.pad||b.kind==='canyon'||b.kind==='riverStone'||b.hydro)continue;  // v0.97 Sun Wheel intake pieces: drawn with the installation
+    if(b===d.palm.pad||b===d.orange.pad||b.kind==='canyon'||b.kind==='riverStone'||b.hydro)continue;  // v0.97 Sun Wheel intake pieces: drawn with the installation
     if(b===d.bank&&d.canopy?.hydro){  // v0.97: the bank keeps its collision; its drawn block leaves the turbine pit open
       const P=d.canopy.hydro.pit,x0=b.x-O-b.w/2,x1=b.x-O+b.w/2,z0=b.z-b.d/2,z1=b.z+b.d/2,y0=b.h-b.thickness,c=0xc3895f;
       const slab=(ax,bx,az,bz,top)=>box(g,c,(ax+bx)/2,(y0+top)/2,(az+bz)/2,bx-ax,top-y0,bz-az);
@@ -1652,6 +1653,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   {
     const tower=group(g,0,0,0);
     for(const b of SF.stairs){
+      if(SF.trays.includes(b))continue; // The launch shoes form the floor here.
       const x=b.x-O;
       if(b.flight){
         const z0=b.z-b.d/2,z1=b.z+b.d/2,n=12;
@@ -4454,6 +4456,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const palmWater=palmFlow(group(live,-O,0,0),d,splashdown.height);
   function palmLeg(course){
     const i=chuteRoot.children.length,animate=flume(chuteRoot,course,'palm',null,0,palmWater.lanes.get(course));
+    launchShoe(live,SF.trays[d.palm.courses.indexOf(course)],course,O,chuteRoot.children[i+1].children[0],course===d.palm.courses[0]);
     palmShells.set(course,chuteRoot.children[i].children[0]);
     return animate;
   }
@@ -4660,18 +4663,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       addFlumePost({x:p.x,y:p.y-.39,z:p.z},d.hillside.lawn.h,p.face,course.widthScale,palmShells.get(course),.24);
     }
   }
-  const cage=group(live,0,0,0),pad=d.palm.pad;
-  // One lintel carries the three bay signs, including the live/dry indicator.
-  box(g,navy,d.palm.gate.x-O,pad.h+2.42,9.11,12.06,.15,.12);
-  for(const dx of [-5.94,-2,2,5.94])box(g,skyBlue,d.palm.gate.x-O+dx,pad.h+1.24,9.11,.1,2.48,.1);
-  for(let j=-6;j<=6;j++)box(cage,navy,d.palm.gate.x-O+j,pad.h+1.75,pad.z-pad.d/2-.2,.2,3.5,.2);
-  box(cage,navy,d.palm.gate.x-O,pad.h+3.5,pad.z-pad.d/2-.2,12.2,.3,.3);
-  const slideDry=label(live,'SLIDE DRY · PUMP 1',pad.x-O,pad.h+2.4,pad.z-pad.d/2-.5,4.4,.8,'#7a2418');
-  const signals=SF.trays.map(t=>box(live,tomato,t.x-O,pad.h+1.94,8.98,1.04,.14,.16));
-  const slideOn=label(live,'PALM SLIDE ↓',pad.x-O,pad.h+2.4,pad.z-pad.d/2-.5,3.75,.8,'#1f6b46');
-  slideDry.rotation.y=slideOn.rotation.y=Math.PI;
-  for(const [i,{tray}] of d.palm.leads.entries())
-    label(g,i?'SEAFOAM ↓':'BLUE RUSH ↓',tray.x-O,tray.h+2.4,tray.z-2,3.15,.64,i?'#127357':'#215ead').rotation.y=Math.PI;
+  const gates=palmShutters(live,d,label);
   // Flume corridor (no ride yet): lit tunnel portal, underpass beyond Palm River's mouth,
   // and the alongside run in the entry channel.
   // Finish the exposed end of the scenic feed without changing its spline.
@@ -5032,7 +5024,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     storeCast?.(cut?.shop,shelter,pending?0:3.8-exit);hallCast?.(cut);
     stationView(s.time,cut?.deck,s.hideSlides);
     const wetDeck=staged||(cut?.deck!=null?cut.deck<1.32:d.slide.ready());
-    for(let i=0;i<3;i++)signals[i].material=paint(wetDeck&&(staged||cut?.deck!=null||d.palm.queue.available(i))?mint:tomato);
+    gates(wetDeck,cut,staged);
     {const eye=viewCamera(camera,s.free);guests(s.time,eye);crew(s.time,eye);wakes.begin(s,eye);crowd(s.time,eye,s.hideSlides,wakes.guest)}
     gateView?.(s.elapsed);tram(s.time);spillTick(s.time);
     const level=d.water.surface;
@@ -5055,7 +5047,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const flowTime=cut?.deck==null?s.time:Math.min(1.32,cut.deck)*(1-Math.min(1.32,cut.deck)/2.64);
     animateSlide(flowTime,wetDeck);for(const animate of sideFlumes)animate(flowTime,wetDeck);
     palmWater.tick(wetDeck&&!s.hideSlides);
-    slideOn.visible=wetDeck;cage.visible=slideDry.visible=!wetDeck;
     fwShut(s.time,opened,d.shutterFlash||0);
     hydro(s.time,age);
     const f=d.feed.spout,base=Math.max(level,0);

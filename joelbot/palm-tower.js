@@ -37,16 +37,6 @@ export function palmTower(root,s,O,label){
   fence(-138.88,.22,-138.88,8.88,22);fence(-138.88,8.88,-128.72,8.88,22);
   fence(-134.12,.22,-134.12,6.46,22);fence(-128.72,6.5,-128.72,8.88,22);
   for(const x of [-138.76,-134.24])box(g,steel,x,16.85,8.72,.28,9.7,.28);
-  for(const [i,b] of s.trays.entries()){
-    const x=b.x-O,c=[0x339aea,0x71e5c3,0x0ebab1][i];
-    box(g,c,x,b.h+.012,b.z,3.88,.025,3.53);
-    for(const side of [-1,1]){
-      box(g,blue,x+side*1.91,y-.04,b.z,.15,.16,3.58);
-      box(g,light,x+side*1.91,y+.05,b.z,.16,.04,3.58);
-      box(g,light,x+side*1.45,b.h+.03,b.z,.08,.02,3.24);
-    }
-    box(g,gold,x,y+.013,9.02,3.65,.03,.14);
-  }
   // Corrugated gable with a seven-unit clear service volume above the deck.
   for(const sign of [-1,1]){
     const z=mid+sign*7.25;

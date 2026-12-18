@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.396.0-dev';
+const buildVersion='0.398.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -571,7 +571,8 @@ function smooth(t){
 }
 let combo=0, chainTime=0, flipTime=0, dashTime=0, kickTime=0;
 let canDouble=true, canDash=true;
-let grip=null, lastWall=null, vault=null;
+let grip=null, lastWall=null, vault=null, waveHop=false;
+const vaultReach=.62;
 // Ladders (v0.57): a map lists demo.ladders = [{x,z,nx,nz,half,y0,y1}] in world space, where (nx,nz)
 // points out from the rungs toward the climber. Push toward the rungs to grab on, forward climbs
 // and back descends, the top steps off onto the platform behind, and a jump lets go backwards.
@@ -632,6 +633,7 @@ function ladderStep(p,mx,mz,dt){
 }
 const dust=[];
 function refreshMoves(){
+  waveHop=false;
   canDouble=true;
   canDash=true;
   lastWall=null;
@@ -666,6 +668,9 @@ function exhaust(direction,force=1){
 // Photo Flight's key release cannot change the kind of exhaust.
 let combinedBoost=false;
 function launch(speed,kind){
+  // The same bank can be reached while swimming or standing on the
+  // shelf as a wave passes. A fall from the deck never arms a pull-up.
+  waveHop=kind==='ordinary'&&!airborne&&demo?.greybox&&basin()===demo.wave;
   combinedBoost=(kind==='double'||kind==='rebound')&&Math.hypot(horizontal(),vertical())>.15;
   if(kind==='double'||kind==='dash')exhaust(kind==='dash'?'back':'down');
   grinding=false;slide=skim=0;
@@ -1505,11 +1510,28 @@ function advancePlunge(dt){
   splash(Math.min(1.7,.76+plunge.deepest*.12));
   plunge=null;
 }
-function handleFace(b,nx,nz){
-  if(b.noClimb||demo?.carrying)return;
-  if(!airborne||flight==='dive'||flight==='submerged'||grip||vault||kickTime>0)return;
+function handleFace(b,nx,nz,toward){
+  if(demo?.carrying||!airborne||flight==='dive'||flight==='submerged'||grip||vault||kickTime>0)return;
   const gap=b.h-player.y;
-  if(gap<=1.12&&b!==wall&&player.vy<=3){
+  const poolLip=b.noClimb&&waveHop&&flight==='ordinary'&&b===demo.plaza;
+  if(b.noClimb){
+    // A swim tap peaks just below normal grab height at the recessed
+    // Wave Pool. Allow the existing pull-up only onto open plaza paving.
+    if(!poolLip||toward<.15||
+       player.vy>2||gap>1.5||!demo.wave.contains(player.x,player.z))return;
+    const x=player.x-nx*vaultReach,z=player.z-nz*vaultReach;
+    if(!b.contains(x,z))return;
+    // The guard rails are set back from the lip. Check the whole reach
+    // at intervals shorter than their radius, not just the landing point.
+    for(const {rail} of demo.pools.wave.rails)for(let i=1;i<=6;i++){
+      const d=vaultReach*i/6;
+      if(rail.contains(player.x-nx*d,player.z-nz*d))return;
+    }
+    // The vault pose measures from the contacted face. At this curved
+    // cutout the plane is here, not at the plaza's outer bounding box.
+    b={x:player.x,z:player.z,w:0,d:0,h:b.h};
+  }
+  if(poolLip||(gap<=1.12&&b!==wall&&player.vy<=3)){
     vault={x:player.x,y:player.y,z:player.z,b,nx,nz,age:0};
     dashTime=flipTime=0;
     return;
@@ -1526,7 +1548,7 @@ function climb(dt){
   const v=vault;
   v.age+=dt;
   const t=Math.min(1,v.age/.18);
-  const forward=.62*t*t;
+  const forward=vaultReach*t*t;
   player.x=v.x-v.nx*forward;
   player.z=v.z-v.nz*forward;
   player.y=v.y+(v.b.h-v.y)*(1-(1-t)**3)+.12*Math.sin(t*Math.PI);
@@ -1994,10 +2016,10 @@ function step(dt){
     const side=barrier(nx,p.z);
     if(!side)p.x=nx;
     // At the hood, let counterwalking build up against the belt.
-    else if(p.vx&&!(carry>p.vx&&p.vx>0)){const normal=-Math.sign(p.vx);p.vx=0;handleFace(side,normal,0)}
+    else if(p.vx&&!(carry>p.vx&&p.vx>0)){const normal=-Math.sign(p.vx);p.vx=0;handleFace(side,normal,0,-normal*inputX)}
     const front=barrier(p.x,nz);
     if(!front)p.z=nz;
-    else if(p.vz){const normal=-Math.sign(p.vz);p.vz=0;handleFace(front,0,normal)}
+    else if(p.vz){const normal=-Math.sign(p.vz);p.vz=0;handleFace(front,0,normal,-normal*inputZ)}
   }
   // A shelving floor (Palm runout): the swimmer stands once it reaches float depth, no step.
   const shelf=flight==='float'&&currentPool?.floorAt?.(p.x,p.z);

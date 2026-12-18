@@ -129,7 +129,7 @@ log.push('no drift on dry paving, in the runout or under photo flight');
 // in both directions without jumping, even with the wave push active.
 assert(!o.steps&&!g.platforms.some(b=>b.kind==='poolStep'));
 for(const active of [false,true]){
- g.canopy.open=active;g.canopy.fill=+active;
+ g.parkSave.load(JSON.stringify({stop:'hub',pumps:active?2:0}));
  at(40,8,17.1);head(0,-1);press('KeyW');
  for(let i=0;i<480&&flight!=='float';i++)ticks(1);
  keys.clear();assert(flight==='float'&&g.waterAt(p)===g.wave&&p.y<6.7,'clear water at former steps');
@@ -151,6 +151,38 @@ log.push('south drop unobstructed, beach out and back without jumps, both states
  at(46,8,16.5);head(0,-1);press('KeyW');ticks(240);keys.clear();assert(flight!=='float'||true);
  at(45,8,17.5);head(1,0);press('KeyW');ticks(120*2);keys.clear();assert(p.y===8&&!airborne,'room behind the south rail');
  log.push('rails: north and south runs solid, beach and south drop open, walkways behind clear');}
+// An immediate tap and a held jump both pull out above the former
+// stairs. Direction alone must not auto-climb, and rails remain solid.
+for(const active of [false,true]){
+ g.parkSave.load(JSON.stringify({stop:'hub',pumps:active?2:0}));
+ for(const [x,dz,open] of [[40,1,true],[37,1,true],[46.5,1,false],[33,-1,false]]){
+  for(const hold of [false,true]){
+   at(x,7.4,10*dz);head(0,dz);press('KeyW');ticks(300);
+   assert.equal(W.on(),active);
+   assert(!airborne&&g.waterAt(p)===g.wave&&p.y<8,'swimming or wading at bank');
+   press('Space');if(!hold)release('Space');
+   let pulled=false;
+   for(let i=0;i<145;i++){
+    ticks(1);
+    if(vault){
+     pulled=true;
+     // The pose must plant on the lip rather than the plaza bounds.
+     assert(Math.abs(vault.z-vault.b.z)<=.1&&Math.abs(vault.x-vault.b.x)<=.1);
+    }
+   }
+   keys.clear();
+   const msg=JSON.stringify({active,x,dz,hold,p,flight,pulled});
+   if(open)assert(!airborne&&p.y===8&&g.aboard(p,g.plaza)&&!g.waterAt(p),msg);
+   else{
+    // A crest can put the feet on the narrow pool-side coping. In
+    // that case the rail must still be directly in front of the player.
+    const railAhead=o.rails.some(({rail})=>[.1,.2,.3,.4,.5].some(d=>rail.contains(p.x,p.z+dz*d)));
+    assert(!pulled&&(g.waterAt(p)===g.wave||active&&railAhead),msg);
+   }
+  }
+ }
+}
+log.push('Wave Pool taps and held jumps clear open paving only, still and active');
 // 6c. Nowhere in the basin traps: from a grid of swim points, holding toward the beach and jumping always ends on land.
 {let worst=0,pts=0;
  for(let x=20;x<=65;x+=5)for(let z=-18;z<=16;z+=4){if(!g.wave.contains(O+x,z)||!g.wave.contains(O+x+.7,z))continue;

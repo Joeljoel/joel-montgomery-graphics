@@ -475,7 +475,8 @@ export function palmStationView(live,d,player){
       // Cinematic only. Let the waiting rings coast to a stop in the trays.
       if(shutdownAge!=null){
         const travel=1-Math.max(0,1-shutdownAge/1.45)**2;
-        stock[i].position.z+=1.78*travel-.85;
+        // Coast to the level seat at station zero, before the fall.
+        stock[i].position.z+=.76*(travel-1);
         stock[i].position.y+=.067*Math.sin(8*shutdownAge+i)*(1-travel);
       }
       showFork(i,l.drop*l.drop,l.held);
