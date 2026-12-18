@@ -1,6 +1,6 @@
 import {raftWakes} from './raft-wakes.js?v=0.345.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.336.0-dev';
-import {openingCast} from './guest-art.js?v=0.346.0-dev';
+import {openingCast} from './guest-art.js?v=0.350.0-dev';
 import {pressureJets,summitRunoff} from './slide-flow.js?v=0.325.0-dev';
 import {cabinetArt} from './control-kit.js?v=0.293.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.292.0-dev';
@@ -20,8 +20,8 @@ import {palmHorizon} from './palm-horizon.js?v=0.173.0-dev';
 import {beachStone} from './beach-stone.js?v=0.182.0-dev';
 import {trailStone} from './trail-stone.js?v=0.172.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
-import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.346.0-dev';
-import {palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.348.0-dev';
+import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.352.0-dev';
+import {palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.353.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.299.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.193.0-dev';
@@ -29,9 +29,9 @@ import {canopyGarden} from './canopy-garden.js?v=0.146.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.146.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
-import {guest,plazaGuests} from './plaza-guests.js?v=0.346.0-dev';
-import {staffCrew} from './staff-crew.js?v=0.346.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.346.0-dev';
+import {guest,plazaGuests} from './plaza-guests.js?v=0.352.0-dev';
+import {staffCrew} from './staff-crew.js?v=0.352.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.352.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.323.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
@@ -3580,6 +3580,27 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         }
       }
     }
+    // Continue that same lining around the Palm runout notch. The apron
+    // rises flush at the east end. Carry U through both west corners and
+    // let the actual sloping bed occlude the lower courses.
+    {
+      const R=d.pools.runout,west=R.cx-R.w/2+.012,east=R.cx+R.w/2;
+      const north=R.cz-R.d/2+.012,south=R.cz+R.d/2-.012;
+      const corners=[[east,north],[west,north],[west,south],[east,south]];
+      let u=0;
+      for(let i=1;i<corners.length;i++){
+        const [ax,az]=corners[i-1],[bx,bz]=corners[i],end=u+Math.hypot(bx-ax,bz-az);
+        for(let k=2;k<courses.length;k++){
+          for(const [far,h] of [[0,k-1],[0,k],[1,k],[0,k-1],[1,k],[1,k-1]]){
+            const [y,tone]=courses[h];
+            pos.push(far?bx:ax,y,far?bz:az);
+            uv.push((far?end:u)/5,1+(y-P)/5);
+            c.setHex(tone);col.push(c.r,c.g,c.b);
+          }
+        }
+        u=end;
+      }
+    }
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
@@ -4589,7 +4610,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   water.scale.set(d.water.w-.04,1,d.water.d-.04);water.castShadow=false;
   // Only swap the visible background cast during the evacuation cut.
   const ambient=group(scene,O,0,0);
-  const guests=plazaGuests(ambient,P,d.evac),crew=staffCrew(live,d),crowd=crowdView(ambient,d,[...guests.far,...crew.far]);
+  const guests=plazaGuests(ambient,P,d.evac),crew=staffCrew(live,d),crowd=crowdView(ambient,d,[...guests.far,...crew.far],scene.children.find(o=>o.isDirectionalLight&&o.castShadow)?.shadow.camera);
   // Opening flyby. This guest is a visual extra, never an occupant of
   // the playable ride. Follow its actual final bend and launch vector.
   const cast=openingCast();

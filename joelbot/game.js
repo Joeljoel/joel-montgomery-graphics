@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.349.0-dev';
+const buildVersion='0.354.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -206,7 +206,11 @@ function collect(dt){
     if(demo.land){
       const titleCard=document.querySelector('#land-title');
       const splashCard=document.querySelector('#splash-title');
-      if(titleCard)titleCard.hidden=!(demo.arrival>0&&demo.banner==='canyon');
+      if(titleCard){
+        const show=demo.arrival>0&&demo.banner==='canyon';
+        if(show&&titleCard.hidden)titleCard.setAttribute('data-park',demo.greybox?'greybox':'legacy');
+        titleCard.hidden=!show;
+      }
       if(splashCard)splashCard.hidden=!(demo.arrival>0&&demo.banner==='splash');
     }
     let message=gamepad.index!==null?padWords(task):globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)').matches?
@@ -1523,6 +1527,7 @@ function walkIn(dt){
 }
 function step(dt){
   if(!health)return;
+  if(demo?.greybox&&demo.arrival>0)demo.arrival=Math.max(0,demo.arrival-dt);
   if(bowlLab?.active&&bowlLab.advance(player,dt,horizontal())){
     resetMoves();finishTwist();airborne=false;flight='ordinary';
     jumpBuffer=slide=skim=0;waterClock+=dt;
@@ -1906,6 +1911,7 @@ function step(dt){
 
   demo?.spares?.tick(p,dt,flight==='float');
   if(demo?.greybox)demo.palm.updateRaft(p,dt,flight==='float'||skim>0);
+  if(demo?.greybox&&!airborne&&flight==='ordinary'&&!scout)demo.canyon.locate(p);
   if(demo?.land)demo.parkSave.tick(p,dt);
   if(airborne)slide=0;
   if(!airborne&&!dazed)gait+=Math.hypot(p.x-startX,p.z-startZ);
@@ -2074,9 +2080,24 @@ function render(elapsed){
 const meter=document.querySelector('output'), samples=[];
 meter.hidden=!new URLSearchParams(location.search).has('perf');
 let previous=0,accumulator=0;
+// Frame-rate readout beside Pause: cadence of presented frames from the rAF time stamps of this
+// one loop (every callback renders once). Averaged over windows of at least 500 ms, then eased.
+// Paused, hidden and stalled gaps are discarded so resuming never shows a stale spike.
+const fpsEl=document.querySelector('#fps');
+let fpsLast=0,fpsFrames=0,fpsSpan=0,fpsShown=0;
+function fpsReset(){fpsLast=fpsFrames=fpsSpan=fpsShown=0;if(fpsEl)fpsEl.textContent='-- fps'}
+function fpsTick(now){
+  if(fpsLast){const dt=now-fpsLast;if(dt>0&&dt<1000){fpsFrames++;fpsSpan+=dt}else fpsFrames=fpsSpan=0}
+  fpsLast=now;
+  if(fpsSpan>=500){
+    const rate=fpsFrames*1000/fpsSpan;fpsShown=fpsShown?fpsShown*.5+rate*.5:rate;
+    fpsFrames=fpsSpan=0;if(fpsEl)fpsEl.textContent=Math.round(fpsShown)+' fps';
+  }
+}
 function frame(now){
   pollGamepads(Math.min(.05,Math.max(0,(now-(gamepad.last||now))/1000)));gamepad.last=now;
-  if(paused){requestAnimationFrame(frame);return}
+  if(paused){fpsReset();requestAnimationFrame(frame);return}
+  fpsTick(now);
   const elapsed=previous?(now-previous)/1000:0;previous=now;
   accumulator+=Math.min(elapsed,.08);
   fitAmount=Math.max(0,Math.min(1,fitAmount+Math.min(elapsed,.06)*(fitting?2.1:-3.6)));
@@ -2086,7 +2107,7 @@ function frame(now){
   globalThis.joelAudio?.grind(!document.hidden&&demo?.onRail?14:health&&grinding&&!document.hidden?Math.abs(player.vz):0);
   const danger=enemies.some(e=>!e.dead&&(e.hunting||Math.hypot(e.x-player.x,e.y-player.y,e.z-player.z)<5.2));
   const pace=demo?.ride||demo?.wing?.ride?14:Math.hypot(player.vx,player.vz,player.vy*.46)+(waterBurst||plunge?.burst?7:0);
-  globalThis.joelAudio?.score?.(pace,danger,elapsed,!!(demo?.land&&player.z<demo.fence));
+  globalThis.joelAudio?.score?.(pace,danger,elapsed,demo?.greybox?demo.canyon.inside:!!(demo?.land&&player.z<demo.fence));
   render(elapsed);
   if(!meter.hidden&&elapsed){
     samples.push(elapsed*1000);if(samples.length>240)samples.shift();
@@ -2095,7 +2116,7 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 onblur=()=>{releaseStick();mouseSpin=false;keys.clear();scoutKeys.clear();jumpBuffer=0;endLook();padMove.x=padMove.z=0};
-document.addEventListener('visibilitychange',()=>{previous=0;accumulator=0;samples.length=0;globalThis.joelAudio?.grind(0)});
+document.addEventListener('visibilitychange',()=>{previous=0;accumulator=0;samples.length=0;fpsReset();globalThis.joelAudio?.grind(0)});
 lands?.parkSave.load();greybox?.parkSave.load();
 addEventListener('pagehide',()=>{if(demo?.land)demo.parkSave.save()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&demo?.land)demo.parkSave.save()});

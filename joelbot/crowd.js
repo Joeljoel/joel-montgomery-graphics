@@ -1,10 +1,12 @@
+import {guestShadows} from './guest-shadows.js?v=0.352.0-dev';
+import {guestMaterial,guestSlot} from './guest-art.js?v=0.350.0-dev';
 import {advanceWalk,plantSteps} from './guest-walk.js?v=0.333.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.346.0-dev';
-import {dressers} from './staff-crew.js?v=0.346.0-dev';
+import {guest} from './plaza-guests.js?v=0.352.0-dev';
+import {dressers} from './staff-crew.js?v=0.352.0-dev';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -34,15 +36,11 @@ function farParts(n,pose){
   // Two shared draws. Encode anatomical regions before merging so seating
   // rotates boots forward instead of flattening the entire helmet.
   const paint=[],fixed=[];
-  function add(g,x,y,z,region,color){
+  function add(g,x,y,z,region,slot=0){
     g.deleteAttribute('uv');g.translate(x,y,z);
     const count=g.attributes.position.count;
     g.setAttribute('region',new T.BufferAttribute(new Float32Array(count).fill(region),1));
-    if(color){
-      const tint=new T.Color(color),values=new Float32Array(count*3);
-      for(let j=0;j<count;j++)tint.toArray(values,3*j);
-      g.setAttribute('color',new T.BufferAttribute(values,3));fixed.push(g);
-    }else paint.push(g);
+    (slot===0?paint:fixed).push(guestSlot(g,slot));
   }
   const box=(w,h,d,r)=>r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d).toNonIndexed();
   // Decimated helmet and torso sections, with the same curved face depth.
@@ -65,37 +63,49 @@ function farParts(n,pose){
     g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setIndex(idx);
     g.computeVertexNormals();return g.toNonIndexed();
   }
-  const cream=0xfff1d6,boot=0x172a49;
+  const cream=1,seal=2,glass=3,led=4,sole=6;
   add(shell([[-.284,.18,.14],[-.15,.35,.27],[.11,.35,.27],[.23,.286,.224],[.291,.14,.13]]),0,.96,-.025,1);
   add(shell([[.08,.26,.16],[.265,.332,.218],[.338,.29,.19]],true),0,.951,0,1,cream);
-  add(shell([[.313,.28,.18],[.352,.277,.177],[.386,.19,.13]],true),0,.951,0,1,0x061426);
+  add(shell([[.313,.28,.18],[.352,.277,.177],[.386,.19,.13]],true),0,.951,0,1,glass);
   add(shell([[-.19,.135,.13],[-.1,.18,.154],[.11,.214,.17],[.18,.15,.127]]),0,.49,0,0);
   add(box(.29,.193,.108,.045),0,.526,.147,0,cream);
   for(const s of [-1,1]){
-    add(box(.051,.128,.012),s*.115,.962,.381,4,0x5affff);
+    add(box(.051,.128,.012),s*.115,.962,.381,4,led);
     add(new T.CylinderGeometry(.105,.105,.075,8).rotateZ(Math.PI/2).toNonIndexed(),s*.347,.94,-.017,1,cream);
-    add(box(.135,.216,.138,.059),s*.256,.527,0,0,boot);
+    add(box(.135,.216,.138,.059),s*.256,.527,0,0,seal);
     add(box(.109,.128,.114),s*.302,.35,.041,0,cream);
     add(box(.131,.251,.125),s*.107,.229,0,s*2,cream);
-    add(box(.192,.103,.27,.05),s*.107,.052,.031,s*2,boot);
+    add(box(.192,.103,.27,.05),s*.107,.052,.031,s*2,sole);
     add(box(.182,.064,.242,.03),s*.107,.106,.047,s*2);
   }
-  return [paint,fixed].map((pieces,i)=>{
+  return [paint,fixed].map(pieces=>{
     const g=mergeGeometries(pieces);g.setAttribute('guestPose',pose);
-    const mat=new T.MeshLambertMaterial({vertexColors:!!i});
+    const mat=guestMaterial(),finish=mat.onBeforeCompile;
+    mat.customProgramCacheKey=()=>'guest-slots-posed-1';
     mat.onBeforeCompile=s=>{
-      s.vertexShader='attribute vec4 guestPose; attribute float region; varying float led;\n'+s.vertexShader
+      finish(s);
+      s.vertexShader='attribute vec4 guestPose; attribute float region;\n'+s.vertexShader
+        .replace('#include <beginnormal_vertex>',`
+          #include <beginnormal_vertex>
+          float kid=guestPose.x, seat=guestPose.y;
+          float angle=abs(region)==2. ? -1.42*seat+sign(region)*.46*guestPose.z*(1.-seat) : guestPose.w;
+          float c=cos(angle),a=sin(angle);
+          if(abs(region)==2.)objectNormal.yz=mat2(c,a,-a,c)*objectNormal.yz;
+          else if(region>0.){
+            objectNormal.xz=mat2(c,-a,a,c)*objectNormal.xz;
+            objectNormal.y/=1.+.075*kid;
+          }else{
+            objectNormal.xz/=1.-.095*kid;
+            objectNormal.y/=1.-.12*kid;
+          }
+          objectNormal.y*=1.-.28*seat;
+        `)
         .replace('#include <begin_vertex>',`
           #include <begin_vertex>
-          float kid=guestPose.x, seat=guestPose.y;
-          led=step(3.5,region);
           if(abs(region)==2.){
-            float angle=-1.42*seat+sign(region)*.46*guestPose.z*(1.-seat);
-            float c=cos(angle),a=sin(angle);
             transformed.yz=mat2(c,a,-a,c)*vec2(position.y-.37,position.z)+vec2(.37-.27*seat,.07*seat);
           }else if(region>0.){
-            float turn=guestPose.w;
-            transformed.xz=mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*position.xz;
+            transformed.xz=mat2(c,-a,a,c)*position.xz;
             transformed.y=.96-.066*kid-.307*seat+(position.y-.96)*(1.+.075*kid);
           }else{
             transformed.xz*=1.-.095*kid;
@@ -103,14 +113,12 @@ function farParts(n,pose){
           }
           transformed.y/=1.-.28*seat;
         `);
-      s.fragmentShader='varying float led;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(.04,.58,.72)*led;');
     };
     return new T.InstancedMesh(g,mat,n);
   });
 }
 
-export function crowdView(parent,d,extra=[]){
+export function crowdView(parent,d,extra=[],shadowCamera){
   const C=d.crowd;if(!C)return ()=>{};
   const Z=C.zones.works,inWorks=(x,y,z,m=0)=>x>Z.x0-m&&x<Z.x1+m&&z>Z.z0-m&&z<Z.z1+m&&y<Z.roof;
   const zoneOk={hub:(cx,cy,cz)=>!inWorks(cx,cy,cz,-1),works:(cx,cy,cz)=>inWorks(cx,cy,cz,2)||cy>=Z.roof,palm:()=>true,canopy:()=>true};
@@ -132,6 +140,27 @@ export function crowdView(parent,d,extra=[]){
   const slotColor=far.map(f=>new T.Color(f.src?f.src.a.accent:f.extra.accent));
   const fr=new T.Frustum(),PM=new T.Matrix4(),S=new T.Sphere(new T.Vector3(),1.2),Q=new T.Quaternion(),Y=new T.Vector3(0,1,0),P=new T.Vector3(),ONE=new T.Vector3(1,1,1),SEAT=new T.Vector3(1,.72,1),QX=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),1.3);
   const forward=new T.Vector3(0,0,1),axis=new T.Vector3(1,0,0),tilt=new T.Quaternion(),size=new T.Vector3();
+  // Rank only visible full rigs in the dynamic sun footprint. Use the
+  // previous shadow projection with a margin for tracking between frames.
+  const proxies=guestShadows(parent,d,n),candidates=[];
+  const picks=[],previous=[],projected=new T.Vector3();
+  function offer(f,b,q,dist){
+    if(!b||dist>(b.casting?27:26))return;
+    S.center.set(q.x+ox,q.y+.6,q.z);
+    if(!fr.intersectsSphere(S))return;
+    if(shadowCamera){
+      projected.copy(S.center).project(shadowCamera);
+      if(Math.max(Math.abs(projected.x),Math.abs(projected.y))>1.04)return;
+    }
+    f.bot=b;
+    f.rank=dist-(b.casting?1.4:0);
+    let i=picks.length;
+    while(i&&picks[i-1].rank>f.rank)i--;
+    if(i>=limit)return;
+    if(picks.length===limit)picks.pop();
+    picks.splice(i,0,f);
+  }
+  let ox,limit;
   let built=0,last=null;
   Object.defineProperty(crowdStats,'agents',{value:agents,configurable:true});
   function rigFor(x){
@@ -142,12 +171,16 @@ export function crowdView(parent,d,extra=[]){
   }
   return (time,camera,hideSlides=false,raftGuest)=>{
     // Debug-only cost sampling: globalThis.crowdOff hides the whole crowd (tiers and rigs) for an A/B frame time.
+    candidates.length=0;
+    if(proxies)proxies.batch.count=0;
     if(globalThis.crowdOff){accentMesh.count=darkMesh.count=0;for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
     const dt=last===null?0:Math.min(.1,Math.max(0,time-last));last=time;
-    const ox=parent.position.x,cx=camera.position.x-ox,cy=camera.position.y,cz=camera.position.z;
+    ox=parent.position.x;const cx=camera.position.x-ox,cy=camera.position.y,cz=camera.position.z;
     PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);fr.setFromProjectionMatrix(PM);
     const radius=detailRadius();
-    let builds=0,k=0,casters=compact?.matches?3:6;
+    let builds=0,k=0;
+    limit=compact?.matches?3:6;
+    picks.length=0;
     for(let i=0;i<far.length;i++){
       const f=far[i];let q,x=null,shown,zone,seated=false;
       if(f.src){x=f.src;shown=x.a.shown();zone=x.a.zone;seated=x.a.seated}else{shown=f.extra.shown();zone=f.extra.zone;seated=!!f.extra.seated}
@@ -157,6 +190,17 @@ export function crowdView(parent,d,extra=[]){
       if(!shown||!zoneOk[zone](cx,cy,cz)){if(x?.rig)x.rig.spot.visible=false;if(x)x.near=false;continue}
       q=x?x.a.pose(time):f.extra.pose(time);if(q.seated)seated=true;
       const dx=q.x-cx,dy=q.y+.6-cy,dz=q.z-cz,dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
+      if(proxies&&dist>8&&dist<63&&!q.swim&&!q.wade&&!q.stroke&&!q.bank&&!q.splash&&
+         !(x?.a.wavePool&&x.a.fate!=='deck'&&d.pools.wave.waves.on())&&
+         !(zone==='palm'&&['ride','skim','swim'].includes(x?.a.phase))){
+        S.center.set(q.x+ox,q.y+.6,q.z);
+        if(fr.intersectsSphere(S)){
+          const v=f.shadow??={};
+          v.x=q.x;v.y=q.y;v.z=q.z;v.h=x?.h??q.h;v.dist=dist;
+          v.kid=x?x.kid:f.extra.kid;v.seat=q.seat??(seated?1:0);
+          candidates.push(f);
+        }
+      }
       if(x&&dist<46)raftGuest?.(x.a,q);
       const gait=x?.a.gait;
       const glance=(q.look||0)+(q.v?.12:.42)*Math.sin((time+(x?.rig?.seed||0))*.45*(gait?.look??1)+(gait?.phase??0));
@@ -172,8 +216,7 @@ export function crowdView(parent,d,extra=[]){
         if(q.bank!==undefined||q.splash!==undefined||q.style)x.h=q.h;
         if(x.near){
           const r=x.rig,b=r.bot,t=time+r.seed;r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);b.root.rotation.y=x.h;
-          const cast=dist<12&&casters>0;
-          b.cast(cast);if(cast)casters--;
+          offer(f,b,q,dist);
 
           const step=q.v?Math.sin(q.s*Math.PI*1.25*(gait?.stride??1)+(gait?.phase??0))*q.v:0;
           b.body.position.y=.024*step*step;b.body.rotation.y=-.1*step;
@@ -218,7 +261,10 @@ export function crowdView(parent,d,extra=[]){
       }
       // Legacy rigs update first. Use their actual decision, including the plaza pair's
       // group anchor, so an individual cannot appear twice or lose both representations.
-      if(dist>FAR||!x&&(f.extra.hasDetail?.()??(dist<radius)))continue;
+      if(dist>FAR)continue;
+      if(!x&&(f.extra.hasDetail?.()??(dist<radius))){
+        offer(f,f.extra.bot,q,dist);continue;
+      }
       S.center.set(q.x+ox,q.y+.7,q.z);if(!fr.intersectsSphere(S))continue;
       const M=x?x.M:f.M,hold=x||f;
       // Throttle: beyond SLOW the far matrix refreshes every third frame (positions are time-derived, so nothing drifts).
@@ -242,6 +288,21 @@ export function crowdView(parent,d,extra=[]){
         q.v?Math.sin(q.s*Math.PI*1.25)*q.v:0;
       pose.setXYZW(k,(x?x.kid:f.extra.kid)?1:0,seat,stride,x&&zone!=='palm'?glance:0);
       accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);accentMesh.setColorAt(k,slotColor[i]);k++;
+    }
+    for(const f of previous)if(!picks.includes(f))f.bot.cast(false);
+    previous.length=0;
+    for(const f of picks){f.bot.cast(true);previous.push(f)}
+    if(proxies){
+      for(const f of candidates){
+        const detailed=f.bot?.casting;
+        if(detailed&&shadowCamera){
+          const v=f.shadow;
+          projected.set(v.x+ox,v.y,v.z).project(shadowCamera);
+          if(Math.max(Math.abs(projected.x),Math.abs(projected.y))<.8)continue;
+        }
+        proxies.add(f,detailed);
+      }
+      proxies.flush();crowdStats.proxies=proxies.batch.count;
     }
     accentMesh.count=darkMesh.count=k;
     if(k){pose.needsUpdate=true;accentMesh.instanceMatrix.needsUpdate=darkMesh.instanceMatrix.needsUpdate=true;accentMesh.instanceColor.needsUpdate=true}

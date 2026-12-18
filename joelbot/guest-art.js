@@ -12,8 +12,16 @@ const finishes=[
 const templates=new Map(),materials=new Map();
 let lightCards;
 export function guestLighting(apply){lightCards=apply}
-function enamel(accent){
-  if(materials.has(accent))return materials.get(accent);
+// The distant two-batch rig uses the same slot data, with enamel tint
+// provided by instanceColor in Three's color_vertex instead of a rig uniform.
+export function guestSlot(g,slot){
+  const n=g.attributes.position.count,[c,t]=finishes[slot];
+  const colors=new Float32Array(n*3),tags=new Float32Array(n*4);
+  for(let j=0;j<n;j++){c.toArray(colors,j*3);tags.set(t,j*4)}
+  return g.setAttribute('color',new T.BufferAttribute(colors,3))
+    .setAttribute('finishSlot',new T.BufferAttribute(tags,4));
+}
+export function guestMaterial(accent=0xffffff){
   const m=new T.MeshStandardMaterial({vertexColors:true});
   lightCards?.(m);
   const tint=new T.Color(accent);
@@ -26,8 +34,11 @@ function enamel(accent){
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(.04,.58,.72)*guestMRL.z;');
   };
   m.customProgramCacheKey=()=>'guest-slots-1';
-  materials.set(accent,m);
   return m;
+}
+function enamel(accent){
+  if(!materials.has(accent))materials.set(accent,guestMaterial(accent));
+  return materials.get(accent);
 }
 function decode(scene){
   const parts={};

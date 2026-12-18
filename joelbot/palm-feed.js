@@ -226,10 +226,51 @@ export function palmDispatch(){
 // hood. This is a local visual return, not an underground inventory.
 function runoutReturn(parent,b){
   const g=group(parent,0,b.height,b.z),length=b.start-b.end,mid=(b.start+b.end)/2;
-  const drum=new T.CylinderGeometry(.084,.084,2.04,10);
   box(g,navy,mid,-.12,0,length,.08,2.27);
-  for(let i=0;i<length/.24;i++)
-    part(g,drum,i%4?steel:0x51728a,b.start-.12-i*.24,-.085,0).rotation.x=Math.PI/2;
+  // One draw for the rotating rack. The drum axis is local Z, so a
+  // positive rotation sends the upper surface towards the western hood.
+  const count=Math.ceil(length/.24),pitch=length/count,radius=.107;
+  const drum=new T.CylinderGeometry(radius,radius,2.04,16,1,true).rotateX(Math.PI/2);
+  const station=new T.InstancedBufferAttribute(new Float32Array(count),1);
+  drum.setAttribute('station',station);
+  const finish=new T.MeshPhongMaterial({color:steel,shininess:34,specular:0x526279});
+  finish.onBeforeCompile=s=>{
+    s.vertexShader='attribute float station; varying vec4 drumPoint;\n'+s.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n drumPoint=vec4(position,station);');
+    s.fragmentShader='varying vec4 drumPoint;\n'+s.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        // Paint in cylinder space. Separate slices line up at top dead
+        // centre and pass under the rollers together, never a floating decal.
+        float along=drumPoint.w-drumPoint.x;
+        float across=abs(drumPoint.z);
+        float d=abs(mod(along+.85*across+.52,2.855)-1.4275);
+        float edge=max(.009,fwidth(d)*.55);
+        float mark=(1.-smoothstep(.105-edge,.105+edge,d))*
+          (1.-smoothstep(.67,.70,across))*smoothstep(-.012,.024,drumPoint.y);
+        float grain=dot(drumPoint.xy,vec2(5.,7.));
+        diffuseColor.rgb*=.88+.16*grain;
+        if(across>.93)diffuseColor.rgb*=.36;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.51,.024),mark);
+      `);
+  };
+  const rack=new T.InstancedMesh(drum,finish,count),matrix=new T.Matrix4();
+  rack.name='Palm return drums';rack.receiveShadow=true;
+  rack.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  for(let i=0;i<count;i++)station.setX(i,(i+.5)*pitch);
+  let phase=0;
+  function rotate(){
+    // Modest cadence for readable paint at gameplay distances. Stagger
+    // adjacent arrow groups so the whole row never flashes in unison.
+    for(let i=0;i<count;i++){
+      const u=station.getX(i);
+      matrix.makeRotationZ(phase-Math.floor((u+.52)/2.855)*1.26);
+      matrix.setPosition(b.start-u,-radius,0);
+      rack.setMatrixAt(i,matrix);
+    }
+    rack.instanceMatrix.needsUpdate=true;
+  }
+  rotate();
   for(const side of [-1,1]){
     box(g,navy,mid,-.035,side*1.085,length,.19,.12);
     box(g,amber,mid,.068,side*1.085,length,.022,.125);
@@ -238,13 +279,12 @@ function runoutReturn(parent,b){
     box(g,navy,(b.hood+b.end)/2,.55,side*1.16,b.hood-b.end,1.35,.24);
     box(g,steel,b.hood,.51,side*1.17,.18,1.27,.23);
     box(g,amber,b.hood+.1,.54,side*1.17,.04,.8,.09);
-    for(let j=0;j<3;j++)
-      box(g,amber,b.start-.48-j*2.8,.008,side*.24,.11,.018,.66).rotation.y=side*.63;
   }
   box(g,0x081b2d,b.end,.51,0,.12,1.32,2.5);
   box(g,navy,(b.hood+b.end)/2,1.12,0,b.hood-b.end,.33,2.62);
   box(g,amber,b.hood,1.28,0,.26,.085,2.68);
   bake(g).castShadow=false;
+  g.add(rack);
   // One sliding shutter. It rises before the bow reaches the opening,
   // closes behind the stern and only then releases the pooled mesh.
   const shutter=group(g,b.hood-.04,.95,0);
@@ -252,7 +292,10 @@ function runoutReturn(parent,b){
   for(let i=1;i<=5;i++)box(shutter,0x33546b,.035,-i*.16,0,.02,.035,2.14);
   box(shutter,amber,.04,-.91,0,.02,.05,2.14);
   bake(shutter).castShadow=false;
-  return open=>{shutter.scale.y=Math.max(.015,1-open)};
+  return (open,dt)=>{
+    shutter.scale.y=Math.max(.015,1-open);
+    if(dt>0){phase=(phase+dt*4.2)%(2*Math.PI);rotate()}
+  };
 }
 
 export function palmStationView(live,d,player){
@@ -298,7 +341,7 @@ export function palmStationView(live,d,player){
         opening=Math.max(opening,u*u*(3-2*u));
       }
     }
-    shutter(opening);
+    shutter(opening,running?dt:0);
     for(let i=0;i<3;i++){
       const t=staff.trays[i],a=queue.riders[i];
       occupied[i]=Math.abs(player.x-t.x)<1.65&&Math.abs(player.z-t.z)<1.44&&Math.abs(player.y-t.h)<4;

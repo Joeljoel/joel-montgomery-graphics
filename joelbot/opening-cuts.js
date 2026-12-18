@@ -2,8 +2,8 @@
 // Swim Supplies and the pump hall. No door, dispatch or save state here.
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,patrol} from './models.js?v=0.323.0-dev';
-import {guest} from './plaza-guests.js?v=0.346.0-dev';
-import {dressers} from './staff-crew.js?v=0.346.0-dev';
+import {guest} from './plaza-guests.js?v=0.352.0-dev';
+import {dressers} from './staff-crew.js?v=0.352.0-dev';
 
 const clamp=x=>Math.min(1,Math.max(0,x));
 const smooth=x=>clamp(x)**2*(3-2*clamp(x));

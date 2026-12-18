@@ -1,9 +1,9 @@
 import {advanceWalk,plantSteps} from './guest-walk.js?v=0.333.0-dev';
-import {visitorArt} from './guest-art.js?v=0.346.0-dev';
+import {visitorArt} from './guest-art.js?v=0.350.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part,bake} from './models.js?v=0.10.0';
-import {detailed} from './crowd.js?v=0.346.0-dev';
+import {detailed} from './crowd.js?v=0.352.0-dev';
 
 // Simplified Joelbot proportions. Bake by joint rather than animating a
 // second player rig. Nothing here registers as a platform, actor or pickup.
@@ -100,7 +100,6 @@ export function plazaGuests(parent,height,evac){
       patch.visible=true;
       for(const [i,b] of [walker,child].entries()){
         const q=step.far[i].pose(time),p=b.root;
-        b.cast(Math.hypot(camera.position.x-parent.position.x-q.x,camera.position.z-q.z)<12);
         p.visible=near[i]=detailed(Math.hypot(camera.position.x-parent.position.x-q.x,camera.position.z-q.z,camera.position.y-q.y-.6),near[i]);
         p.position.set(q.x-patch.position.x,.045*q.v*Math.abs(Math.sin(q.s*4)),q.z-patch.position.z);
         p.rotation.y=q.h;
@@ -116,8 +115,6 @@ export function plazaGuests(parent,height,evac){
     walker.root.position.x=0;walker.root.position.y=0;
     child.root.position.set(-1.35,0,2.1);child.root.rotation.y=1.08;
     const dx=camera.position.x-parent.position.x-patch.position.x;
-    const close=Math.hypot(dx,camera.position.z-patch.position.z)<12;
-    walker.cast(close);child.cast(close);
     const dz=camera.position.z-patch.position.z,dy=camera.position.y-height;
     patch.visible=near[0]=near[1]=visible()&&detailed(Math.hypot(dx,dy-.6,dz),near[0]);
     if(!patch.visible)return;
@@ -134,6 +131,6 @@ export function plazaGuests(parent,height,evac){
   step.far=[
     {accent:0x147fae,shown:visible,zone:'hub',pose:time=>{const w=walk(time);return {x:patch.position.x,y:height,z:patch.position.z+w.sign*(w.travel-2),h:w.h,v:w.u<5?1:0,s:w.travel}}},
     {accent:0xb464cf,shown:visible,zone:'hub',kid:true,seated:true,pose:()=>({x:patch.position.x-1.35,y:height,z:patch.position.z+2.1,h:1.08,v:0,s:0})}];
-  step.far.forEach((a,i)=>{a.hasDetail=()=>near[i];evac?.bindGuest?.(a,34+i)});
+  step.far.forEach((a,i)=>{a.bot=i?child:walker;a.hasDetail=()=>near[i];evac?.bindGuest?.(a,34+i)});
   return step;
 }

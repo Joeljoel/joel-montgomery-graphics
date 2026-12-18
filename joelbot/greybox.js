@@ -1036,7 +1036,7 @@ function createGreybox(){
   }
   // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),canyonGate:d.canyon.open,repairs:works.snapshot(),pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask}})}
+  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -1083,10 +1083,11 @@ function createGreybox(){
     skip(id){
       if(!Object.hasOwn(starts,id))return;
       if(!testing)savedRun=snapshot();
-      const retryOpen=id==='orange'&&testing==='orange'&&d.canyon.open;
+      const retry=id==='orange'&&testing==='orange';
+      const retryOpen=retry&&d.canyon.open,retrySeen=retry&&d.canyon.visited;
       testing=id;
       const [stop,state]=starts[id];
-      this.load(JSON.stringify({stop,pumps:0,canyonGate:retryOpen,...state}));
+      this.load(JSON.stringify({stop,pumps:0,canyonGate:retryOpen,canyonVisited:retrySeen,...state}));
     },
     resumeSave(){
       if(!testing)return;
@@ -1103,7 +1104,7 @@ function createGreybox(){
       else{
         let s;try{s=JSON.parse(raw)}catch{s=null}
         if(s&&spawns[s.stop]&&[0,1,2].includes(s.pumps)&&!(s.stop==='bank'&&s.pumps<2)){
-          evac.restore(s.plazaDefeats);openingComplete=s.openingComplete===true||evac.offline;stop=s.stop;d.pumps=s.pumps;d.canyon.restore(s.canyonGate);
+          evac.restore(s.plazaDefeats);openingComplete=s.openingComplete===true||evac.offline;stop=s.stop;d.pumps=s.pumps;d.canyon.restore(s.canyonGate,s.canyonVisited);
           if(!testing&&!openingComplete&&stop==='entry'&&!d.pumps&&!s.cable&&!s.staffGate&&!s.gondola)
             yard?.restore(s.tutorial?.mask,s.tutorial?.entered);
           if(d.pumps)works.restore(s.repairs);
@@ -1170,6 +1171,7 @@ function createGreybox(){
     return yaw;
   };
   d.reset=function(p,active){
+    d.canyon.resetLocation();
     evac.restore(evac.mask);
     lastBatteryIsland=null;
     palm.raft=null;palm.queue.reset();palm.dispatch?.reset();works.release();chuteWave.settle();
@@ -3482,7 +3484,25 @@ function canyonGateway(d,bed,shaped,hubZ,inPoly){
   });
   const sw=gate.switch={x:pad.x-6,z:pad.z+1,y:pad.h};
   bed(sw.x-O,sw.z,1.6,2.4,pad.h+2.8,'rocker',2.8);
-  gate.restore=value=>{gate.open=value===true;gate.progress=gate.open?1:0;gate.angle=gate.progress*Math.PI/2};
+  // Opening the leaves and hearing the arrival cue are independent. Only
+  // older saves lack the visit bit. Their far-side switch proves a visit.
+  gate.resetLocation=()=>{gate.inside=false;d.arrival=0;d.banner=null};
+  gate.restore=(value,seen)=>{
+    gate.open=value===true;gate.progress=gate.open?1:0;gate.angle=gate.progress*Math.PI/2;
+    gate.visited=seen===undefined?gate.open:seen===true;
+    gate.resetLocation();
+  };
+  gate.locate=p=>{
+    // Latch the last grounded region through jumps. The short dead band
+    // straddles the diagonal hinge, not the objective's approach radius.
+    const x=p.x-O,u=along(x,p.z),v=across(x,p.z);
+    gate.inside=d.aboard(p,pad)||d.aboard(p,gate.ground)||
+      (u>hinge+(gate.inside?-.7:.7)&&Math.abs(v)<half&&d.aboard(p,path));
+    if(!gate.inside||gate.visited)return;
+    gate.visited=true;d.banner='canyon';d.arrival=4;
+    globalThis.sound?.('frontier');
+    d.parkSave.save(); // sandbox saves are suppressed by the existing guard
+  };
   gate.restore(false);
   gate.advance=dt=>{
     if(!gate.open||gate.progress>=1)return;

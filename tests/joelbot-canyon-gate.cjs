@@ -25,16 +25,31 @@ for(const v of [0,-4.9,4.9,-6,6,-10,10]){
   stand(40,v);head(C.nx,C.nz);press('KeyW');press('ShiftLeft');ticks(180);
   assert(C.along(p.x-O,p.z)<48.2,'closed lane '+v);keys.clear();
 }
-stand(43);spin();assert(!C.open);
+stand(43);spin();assert(!C.open&&!C.inside&&!C.visited);
+at(-59.2,15,64.1);assert(!C.inside&&!C.visited);
 at(-59.2,9.5,64.1);assert.equal(walk([[-62.5,64]]),0);
+assert(C.inside&&C.visited&&!C.open&&g.arrival>3&&g.banner==='canyon');
+save.load();assert(C.visited&&!C.open);
+stand(80);assert(C.inside&&!g.arrival);
+at(-62.5,9.5,64);
 spin();assert(C.open&&C.angle>0&&C.angle<Math.PI/2);
 ticks(200);assert.equal(C.angle,Math.PI/2);
 assert.equal(walk([line(66),line(54),line(40)]),0);
-reset('greybox');save.load();assert(C.open);
-stand(40);assert.equal(walk([line(54),line(66),line(80)]),0);
-g.clear();assert(!C.open);
+assert(!C.inside);
+reset('greybox');save.load();assert(C.open&&C.visited);
+stand(48.3);assert(!C.inside);
+stand(49);assert(C.inside);
+stand(47.7);assert(C.inside);
+stand(47);assert(!C.inside);
+save.load('{"stop":"hub","pumps":0,"canyonGate":true}');assert(C.visited);
+save.load('{"stop":"hub","pumps":0,"canyonGate":true,"canyonVisited":false}');assert(!C.visited);
+stand(40);assert.equal(walk([line(54)]),0);
+assert(C.inside&&C.visited&&g.arrival>0);
+assert.equal(walk([line(66),line(80)]),0);
+ticks(481);assert.equal(g.arrival,0);
+g.clear();assert(!C.open&&!C.visited);
 startTest('orange');at(-62.2,9.5,64);spin();assert(C.open);
-startTest('orange');assert(C.open);save.resumeSave();assert(!C.open);
+startTest('orange');assert(C.open&&C.visited);save.resumeSave();assert(!C.open&&!C.visited);
 // Walk beyond the old landing on three sides, then sprint into each boundary.
 save.load('hub');reset('greybox');at(-58,9.5,63);
 assert.equal(walk([[-77,60],[-88,57],[-70,74],[-55,83],[-58,63]]),0);

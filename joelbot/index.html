@@ -72,6 +72,8 @@ output{top:121px}
   #stick{width:clamp(116px,34vh,150px)}
 }
 #land-title{position:fixed;z-index:5;top:9%;left:50%;transform:translateX(-50%) rotate(-9deg) skew(-12deg);font:italic 1000 clamp(44px,7.6vw,112px)/.85 Impact,Haettenschweiler,'Arial Black',sans-serif;text-transform:uppercase;color:#fff4d9;letter-spacing:-.055em;text-align:center;-webkit-text-stroke:.045em #2b161a;paint-order:stroke fill;text-shadow:.06em .08em #211219,.11em .13em #211219;pointer-events:none;animation:reveal .42s ease-out}
+#land-title[data-park="greybox"]{top:max(9%,calc(env(safe-area-inset-top,0px) + 100px + 2vw))}
+@media(max-height:520px){#land-title[data-park="greybox"]{top:20%;font-size:10vh}}
 #land-title::before{content:'';position:absolute;inset:-9% -12% -16%;z-index:-1;clip-path:polygon(0 7%,94% 0,100% 46%,95% 92%,5% 100%);background:linear-gradient(#b82317,#ff4d1b 70%,#ffad26)}
 #splash-title{position:fixed;z-index:5;pointer-events:none;top:clamp(82px,12vh,158px);left:50%;transform:translateX(-50%) rotate(-6deg);font:italic 1000 clamp(39px,min(8vw,10vh),110px)/.83 'Avenir Next',system-ui,sans-serif;text-align:center;letter-spacing:-.075em;text-transform:uppercase;color:#ffed65;-webkit-text-stroke:.095em #043b74;paint-order:stroke fill;text-shadow:0 .08em #0473be,0 .14em #043b74;animation:pop-in .46s cubic-bezier(.22,1.54,.38,1)}
 #splash-title b{display:block;color:white;font-size:.77em;letter-spacing:-.05em;margin-top:.12em}
@@ -81,6 +83,7 @@ output{top:121px}
 @keyframes reveal{from{opacity:0;scale:.75}}
 #pause{position:fixed;top:calc(max(14px,env(safe-area-inset-top)) + 34px);right:4vw;width:44px;height:44px;padding:0;background:#113c63;color:white;font:1000 22px system-ui;border:3px solid #fff;border-radius:50%}
 #pause:hover{background:#066b92}
+#fps{position:fixed;top:calc(max(14px,env(safe-area-inset-top)) + 45px);right:calc(4vw + 50px);pointer-events:none;min-width:52px;box-sizing:border-box;padding:3px 7px;border:1px solid #ffffff9c;border-radius:14px;color:white;background:#0b3053d9;font:700 11px ui-monospace,monospace;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap}
 #pause-menu{box-sizing:border-box;width:min(360px,90vw);max-height:92dvh;margin:auto;border:4px solid #fffcf0;border-radius:30px;padding:25px;background:linear-gradient(150deg,#095584,#0c2c52 75%);color:white;box-shadow:0 8px #061f42,0 18px 45px #062b5555;text-align:center;overscroll-behavior:contain}
 #chase-banner{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:5;padding:8px 16px;border-radius:16px;background:#061d40d0;color:#fff6d9;font:800 15px system-ui;max-width:min(92vw,720px);text-align:center;pointer-events:none}
 #chase-banner[hidden]{display:none}
@@ -105,7 +108,7 @@ body.pad footer .keys,body.pad .touch{display:none!important}
 .credit-card h3{font-size:25px;margin:9px 0 0}
 .credit-card a{color:#ffda6e}
 .credit-card code{font-size:14px;color:#91f4ff}
-@media(pointer:coarse),(max-width:720px){#pause{right:max(8px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 32px)}}
+@media(pointer:coarse),(max-width:720px){#pause{right:max(8px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 32px)}#fps{right:calc(max(8px,env(safe-area-inset-right)) + 50px);top:calc(max(8px,env(safe-area-inset-top)) + 44px);min-width:0;padding:2px 4px;font-size:10px}}
 @media(max-height:480px){#pause-menu{padding:14px 18px}#pause-menu h2{font-size:30px;margin-bottom:10px}.credit-card{padding:8px;margin:10px 0}}
 #pause-menu #camera-control{position:static;display:flex;justify-content:center;margin:15px 0}
 #pause-menu #distance{width:46%}
@@ -115,7 +118,7 @@ body.pad footer .keys,body.pad .touch{display:none!important}
 #pause-menu #practice{box-sizing:border-box;width:100%;min-height:44px;padding:8px 12px;border-radius:16px;font-size:16px}
 #pause-menu #skip-note{font-size:12px;color:#cdeefa}
 @media(max-width:420px){#version{padding-inline:4px;letter-spacing:normal}}
-body.fitting :is(header,footer,#pad-hint,#pause,#version,#camera-control,#camera,#splash-title,#land-title,#scout-hint){display:none!important}
+body.fitting :is(header,footer,#pad-hint,#pause,#fps,#version,#camera-control,#camera,#splash-title,#land-title,#scout-hint){display:none!important}
 </style></head>
 <style>
 #loading{position:fixed;z-index:10;inset:0;overflow:auto;background:linear-gradient(150deg,#164581,#13b6ca);color:white;text-align:center;padding:clamp(16px,38vh,max(16px,100dvh - 200px)) 16px 16px;font-weight:800}
@@ -147,7 +150,7 @@ body.fitting :is(header,footer,#pad-hint,#pause,#version,#camera-control,#camera
 </footer>
 
 <div id="pad-hint" hidden>🎮 Left stick move · Right stick camera · ✕ jump · □ or R2 spin · ○ crouch / slide / pound · △ use · L2 or L3 sprint (hold) / dash · Options pause</div>
-<span id="version"></span><button id="pause" aria-label="Pause game" title="Pause (Esc)">Ⅱ</button>
+<span id="version"></span><button id="pause" aria-label="Pause game" title="Pause (Esc)">Ⅱ</button><span id="fps" aria-hidden="true">-- fps</span>
 <div id="chase-banner" hidden></div>
 <div id="scout-hint" hidden>Photo flight · WASD move (where you look) · Mouse look · Space up · Ctrl/C down · Shift fast · H hide HUD · Esc menu to turn off</div>
 <dialog id="pause-menu" aria-labelledby="menu-title">
@@ -272,7 +275,7 @@ const parkStartup=(()=>{
   };
 })();
 </script>
-<script defer src="./audio.js?v=0.62.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.29.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.236.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./greybox.js?v=0.348.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.134.0-dev"></script><script defer src="./wave-spares.js?v=0.171.0-dev"></script><script defer src="./lazy-spares.js?v=0.286.0-dev"></script><script defer src="./spare-fleet.js?v=0.348.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.260.0-dev"></script><script defer src="./boss.js?v=0.343.0-dev"></script><script defer src="./chase.js?v=0.260.0-dev"></script><script defer src="./game.js?v=0.349.0-dev"></script>
+<script defer src="./audio.js?v=0.62.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.29.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.236.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./greybox.js?v=0.354.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.134.0-dev"></script><script defer src="./wave-spares.js?v=0.171.0-dev"></script><script defer src="./lazy-spares.js?v=0.286.0-dev"></script><script defer src="./spare-fleet.js?v=0.348.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.260.0-dev"></script><script defer src="./boss.js?v=0.343.0-dev"></script><script defer src="./chase.js?v=0.260.0-dev"></script><script defer src="./game.js?v=0.354.0-dev"></script>
 <script type="module">
-parkStartup(()=>import('./view.js?v=0.348.0-dev'));
+parkStartup(()=>import('./view.js?v=0.353.0-dev'));
 </script></body></html>
