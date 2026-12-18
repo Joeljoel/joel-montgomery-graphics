@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.388.0-dev';
+const buildVersion='0.391.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -933,7 +933,7 @@ function loadOutfit(){
   const value={head:0,torso:0,feet:0};
   try{
     const raw=JSON.parse(localStorage.getItem(outfitKey));
-    for(const k of Object.keys(value))if(Number.isInteger(raw?.[k])&&raw[k]>=1&&raw[k]<=(k==='feet'?3:4))value[k]=raw[k];
+    for(const k of Object.keys(value))if(Number.isInteger(raw?.[k])&&raw[k]>=1&&raw[k]<=(k==='feet'?4:5))value[k]=raw[k];
   }catch{}
   return value;
 }

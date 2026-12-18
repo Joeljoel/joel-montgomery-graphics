@@ -66,7 +66,7 @@ export function bake(g){
 
 const orange=0xff700b, gold=0xffb526, shell=0xfff2d1, boot=0x172a49, rubber=0x283754;
 // Only allocate the two-sided pixel display on a costumed idle.
-function hatArcade(screen){
+export function hatArcade(screen){
   const canvas=document.createElement('canvas');
   canvas.width=256;canvas.height=144;
   const c=canvas.getContext('2d',{alpha:false});
@@ -140,17 +140,214 @@ function hatArcade(screen){
     rect('#723115',35,31,34,23);rect(gold,35,44,34,5);
     rect('#ec9237',21,49,65,7);
   }
+  // v0.391 headwear vignettes. Every scene is a pure function of the idle
+  // age, drawn into the same canvas, so a restart replays the same frames.
+  function poly(color,...p){
+    c.fillStyle=color;c.beginPath();c.moveTo(p[0],p[1]);
+    for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);
+    c.closePath();c.fill();
+  }
+  function line(color,w,x1,y1,x2,y2){
+    c.strokeStyle=color;c.lineWidth=w;c.lineCap='round';
+    c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();
+  }
+  function oval(color,x,y,rx,ry,a=0){
+    c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,a,0,Math.PI*2);c.fill();
+  }
+  function scan(){
+    c.fillStyle='rgba(0,8,32,.18)';
+    for(let y=1;y<144;y+=3)c.fillRect(0,y,256,1);
+  }
+  function burst(color,x,y,f,n=8,r=30){
+    for(let i=0;i<n;i++){
+      const a=i*Math.PI*2/n+.3,d=6+r*f,s=Math.max(2,7-6*f);
+      rect(color,x+d*Math.cos(a)-s/2,y+d*Math.sin(a)-s/2,s,s);
+    }
+  }
+  const smooth=v=>v<=0?0:v>=1?1:v*v*(3-2*v);
+  // Head 3, Roningasa: still, still, strike. A 1.6 s draw-and-cut beat.
+  function samurai(t){
+    rect('#2a1747',0,0,256,144);rect('#4c2160',0,52,256,40);
+    disc('#ff5d55',188,62,32);
+    for(let i=0;i<4;i++)rect('#4c2160',150,66+i*7,80,2+i);
+    for(let i=0;i<4;i++){
+      const x=i*96-t*9%96;
+      rect('#1d0f34',x+18,74,24,44);poly('#1d0f34',x+6,78,x+54,78,x+30,64);
+      rect('#1d0f34',x+22,58,16,8);poly('#1d0f34',x+10,62,x+50,62,x+30,49);
+    }
+    rect('#3c2038',0,116,256,28);rect('#ffb2c6',0,116,256,2);
+    for(let i=0;i<9;i++)rect('#2a1530',i*32-t*48%32,126,18,3);
+    for(let i=0;i<9;i++){
+      const f=(t*.21+i*.137)%1,x=256-f*290+14*Math.sin(t*2+i);
+      rect(i%2?'#ffc4d8':'#ff8fb3',x,(i*37+f*150)%118,4,3);
+    }
+    const u=t/1.6,k=Math.floor(u),f=u-k,high=k%2;
+    const strike=smooth((f-.52)/.06),cut=f>.58;
+    // The rival runs in, freezes in the cut, then falls apart in halves.
+    const m=Math.min(1,f/.58),ey=96-(high?36*Math.sin(Math.PI/2*m):0);
+    const ex=270-150*m;
+    if(!cut){
+      const step=Math.sin(t*16);
+      rect('#0c0716',ex-8,ey-14,17,26);rect('#0c0716',ex-6,ey-24,13,11);
+      rect('#ff3e57',ex-6,ey-20,9,3);
+      for(let i=-1;i<=1;i+=2)rect('#0c0716',ex-5+i*step*5,ey+11,6,9);
+    }else{
+      const g=(f-.58)/.42,dx=26*g,dy=60*g*g;
+      c.globalAlpha=Math.max(0,1-g*1.3);
+      rect('#0c0716',ex-8+dx,ey-14-18*g+dy,17,12);rect('#0c0716',ex-6+dx,ey-24-18*g+dy,13,11);
+      rect('#0c0716',ex-8+dx*.4,ey-2+dy*.6,17,14);
+      c.globalAlpha=1;
+      burst('#ffe9a8',ex,ey-8,g,6,24);
+    }
+    // Hero: lean in and dash during the cut, then settle back.
+    const x=64+30*strike*(1-smooth((f-.8)/.2)),y=86-3*strike;
+    rect('#0c0716',x-12,y+12,9,17);rect('#0c0716',x+4-6*strike,y+12,9,17);
+    rect('#c8263f',x-15,y-4,30,20);rect('#f4e7c4',x-15,y+9,30,5);
+    rect('#801932',x-19,y-4,6,14);rect('#801932',x+13,y-4,6,14);
+    helmet(x,y-22);
+    poly('#f0c66b',x-34,y-30,x+34,y-30,x,y-50);
+    poly('#9a6a2e',x-34,y-30,x+34,y-30,x+28,y-27,x-28,y-27);
+    if(strike<.5)line('#e8f6ff',3,x-4,y+8,x+20,y-6);
+    else{
+      line('#e8f6ff',3,x+14,y,x+48,y-14-12*high);
+      c.globalAlpha=Math.max(0,1-(f-.55)/.18);
+      c.strokeStyle='#bffcff';c.lineWidth=5;c.beginPath();
+      c.arc(x+18,y-8,44,high?-1.5:-1.1,high?.2:.6);c.stroke();
+      c.globalAlpha=1;
+      // A soft two-frame flash, not a full white strobe.
+      if(f>=.56&&f<.6){c.globalAlpha=.28;rect('#fff4e0',0,0,256,144);c.globalAlpha=1}
+    }
+    scan();
+  }
+  // Head 4, ivory head drape: a loping two-beat camel ride, paired shots.
+  function camel(t){
+    rect('#ffd98a',0,0,256,144);rect('#ffc36b',0,40,256,30);disc('#fff3c4',204,30,17);
+    for(const [speed,base,amp,color] of [[11,86,9,'#f0ad5a'],[38,104,7,'#de8a3e']]){
+      c.fillStyle=color;c.beginPath();c.moveTo(0,144);
+      for(let x=0;x<=256;x+=16)c.lineTo(x,base-amp*Math.sin((x+t*speed)*.035));
+      c.lineTo(256,144);c.closePath();c.fill();
+    }
+    rect('#c86a30',0,120,256,24);
+    for(let i=0;i<6;i++)rect('#a9551f',i*52-t*78%52,128+(i%2)*6,20,3);
+    const palm=280-(t*24)%420;
+    rect('#7a4a22',palm,84,4,36);
+    for(let i=-2;i<=2;i++)line('#2f8a4f',3,palm+2,84,palm+2+i*9,88-Math.abs(i)*3+ (i?4:-8));
+    const gait=t*7,bob=3*Math.abs(Math.sin(gait));
+    const bx=78,by=92-bob;
+    // Camel: body, single hump, curved neck, four swinging legs.
+    for(let i=0;i<4;i++){
+      const hx=bx-18+i*12,swing=8*Math.sin(gait+(i%2?Math.PI:0)+(i>1?.6:0));
+      line(i%2?'#8d4d22':'#a45d2a',4,hx,by+6,hx+swing,121);
+    }
+    oval('#c27a3e',bx,by,28,12);oval('#c27a3e',bx-2,by-12,14,10);
+    line('#c27a3e',8,bx+22,by-2,bx+34,by-22);
+    oval('#c27a3e',bx+38,by-24,9,5);rect('#3a1d10',bx+40,by-27,2,2);
+    rect('#ff5a4f',bx-14,by-8,30,6);rect('#ffdf44',bx-14,by-3,30,2);
+    for(let i=0;i<3;i++)disc('rgba(255,230,180,.7)',bx-30-i*9-(t*40)%9,118-i*2,3+i);
+    // Rider on the hump with a drape blowing back and a toy blaster.
+    const rx=bx-2,ry=by-34;
+    rect(suit,rx-9,ry+6,18,14);
+    helmet(rx,ry);
+    poly('#fff6e2',rx-20,ry-13,rx+20,ry-13,rx+21,ry-4,rx-21,ry-4);
+    const wave=4*Math.sin(t*9);
+    poly('#fff6e2',rx-20,ry-10,rx-21,ry+8,rx-40,ry+4+wave,rx-34,ry-4+wave*.5);
+    rect('#d9a640',rx-20,ry-9,41,2);
+    const gx=rx+22,gy=ry+10;
+    rect('#3a3f6a',rx+6,gy-2,18,5);rect('#7bffef',gx-2,gy-3,4,4);
+    // Balloon targets drift in; each one is met by a pair of shots.
+    const period=1.2,cross=1.67,fly=.3,heights=[40,62,30,54];
+    let flash=0;
+    for(let k=Math.floor((t-cross-.4)/period);k<=Math.floor(t/period);k++){
+      if(k<0)continue;
+      const s=t-k*period,h=heights[k%4],hit=cross;
+      if(s<0)continue;
+      const tx=270-60*Math.min(s,hit),ty=h+3*Math.sin(s*5+k);
+      if(s<hit){
+        line('#fff',1,tx,ty+9,tx-2,ty+20);
+        oval(k%2?'#ff5aa5':'#36d2ff',tx,ty,8,10);rect('#ffffff',tx-4,ty-5,3,4);
+      }else if(s<hit+.4)burst(k%2?'#ff5aa5':'#36d2ff',tx,ty,(s-hit)/.4,8,22);
+      for(const lead of [fly+.12,fly]){
+        const a=s-(hit-lead);
+        if(a<0||a>lead)continue;
+        if(a<.05)flash=1;
+        const p=a/lead,x=gx+(tx-gx)*p,y=gy+(ty-gy)*p;
+        const ux=(tx-gx)/Math.hypot(tx-gx,ty-gy),uy=(ty-gy)/Math.hypot(tx-gx,ty-gy);
+        line('#ffdf44',3,x-8*ux,y-8*uy,x,y);
+      }
+    }
+    if(flash)disc('#fff7b0',gx+4,gy,6);
+    scan();
+  }
+  // Head 5, clip shades: a fast side-on run, overcoat flaring, triple bursts.
+  function nightshift(t){
+    rect('#0a0d26',0,0,256,144);
+    for(const [speed,base,color,lit] of [[14,46,'#171c4a','#3fd8ff'],[40,62,'#10133a','#ff4fd8']]){
+      for(let i=0;i<7;i++){
+        const w=40,x=i*w-t*speed%w,n=Math.floor(t*speed/w)+i,h=(n*29)%34;
+        rect(color,x,base-h,w-4,120);
+        for(let j=0;j<3;j++)if((n+j)%3)rect(lit,x+6+j*10,base-h+8+(n+j)%4*6,4,3);
+      }
+    }
+    rect('#ff4fd8',0,114,256,2);rect('#181634',0,116,256,28);
+    for(let i=0;i<8;i++)rect('#3fd8ff',i*40-t*150%40,128,18,2);
+    for(let i=0;i<14;i++){
+      const f=(t*1.9+i*.271)%1,x=(i*53+f*30)%256;
+      line('rgba(140,220,255,.55)',1,x,f*150-10,x-3,f*150-2);
+    }
+    // Low barrier every third beat; the runner hops it mid-stride.
+    const beat=.75,k=Math.floor(t/beat),f=t/beat-k,x0=60;
+    const hop=k%3===2?Math.sin(Math.PI*smooth((f-.15)/.6)):0;
+    const bar=x0+150*(1.8375-t%2.25);
+    rect('#ffb526',bar-14,104,28,12);rect('#10133a',bar-8,104,6,12);rect('#10133a',bar+4,104,6,12);
+    const x=60,y=84-22*hop,stride=Math.sin(t*16);
+    // Big dark overcoat over whatever the player wears.
+    const flap=7*Math.sin(t*12),tail=10+8*Math.abs(stride);
+    rect('#0d0e1c',x-8+stride*6,y+16,6,15-6*hop);rect('#0d0e1c',x+2-stride*6,y+16,6,15-6*hop);
+    rect('#ff4fd8',x-9+stride*6,y+29-6*hop,8,3);rect('#ff4fd8',x+1-stride*6,y+29-6*hop,8,3);
+    poly('#6a70c8',x-13,y-11,x+11,y-11,x+13,y+23,x-tail-17,y+26+flap,x-tail-8,y+11+flap*.5);
+    poly('#05060f',x-11,y-9,x+9,y-9,x+11,y+21,x-tail-14,y+24+flap,x-tail-6,y+12+flap*.5);
+    poly('#2a2c58',x-11,y-9,x-9,y-9,x-tail-12,y+22+flap,x-tail-14,y+24+flap);
+    rect('#2a2c58',x-11,y-11,22,4);
+    helmet(x,y-22);
+    rect('#05060f',x-14,y-28,34,8);rect('#ff4fd8',x+8,y-27,7,2);
+    // Bolts: three per beat, the third lands as the drone arrives.
+    const gx=x+26,gy=y+2;
+    rect('#05060f',x+6,y-3,16,5);rect('#3a3f6a',x+18,y-5,8,6);
+    let flash=0;
+    for(let n=Math.max(0,k-2);n<=k;n++){
+      const s=t-n*beat,dy=[58,72,48][n%3],hit=1.05,dx=268-80*Math.min(s,hit);
+      if(s<hit){
+        oval('#c9ccff',dx,dy,11,6);oval('#5a5fa8',dx,dy+2,9,3);rect('#ff3e57',dx-7,dy-2,5,4);
+        line('#7bffef',2,dx-12,dy-6+2*Math.sin(t*40),dx+12,dy-6-2*Math.sin(t*40));
+      }else if(s<hit+.45)burst(n%2?'#ff4fd8':'#7bffef',dx,dy,(s-hit)/.45,10,30);
+      for(let b=0;b<3;b++){
+        const fire=hit-.2-(2-b)*.09,a=s-fire;
+        if(a<0||a>.2)continue;
+        if(a<.04)flash=1;
+        const p=a/.2,bx=gx+(dx-gx)*p,by=gy+(dy-gy)*p;
+        line(b===2?'#ffffff':'#ff4fd8',3,bx-10,by-(dy-gy)*.05,bx,by);
+      }
+    }
+    if(flash)disc('#ffd1f5',gx+2,gy-2,5);
+    scan();
+  }
+  const scenes={1:['reef',reef],2:['canyon',canyon],3:['samurai',samurai],4:['camel',camel],5:['nightshift',nightshift]};
   let last=-1,mode=0;
-  return (hat,age)=>{
-    display.visible=!!hat;
+  const update=(hat,age)=>{
+    const scene=scenes[hat];
+    display.visible=!!scene;
     const frame=Math.floor(age*30);
-    if(!hat||(mode===hat&&frame===last))return;
+    if(!scene||(mode===hat&&frame===last))return;
     last=frame;mode=hat;
-    display.userData.scene=hat===1?'reef':'canyon';
-    if(hat===1)reef(age);else canyon(age);
+    c.globalAlpha=1;
+    display.userData.scene=scene[0];
+    scene[1](age);
     map.needsUpdate=true;
   };
+  update.display=display;
+  return update;
 }
+export const hatScenes=[1,2,3,4,5];
 
 // A tiny playable-looking diorama projected above the controller.
 function pocketGame(root){
@@ -209,7 +406,7 @@ function pocketGame(root){
       beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(dx,dy,.74).normalize());
     }
     if(!screen.visible)return;
-    const hat=head===1||head===2?head:0;
+    const hat=hatScenes.includes(head)?head:0;
     if(hat&&!arcade&&typeof document!=='undefined')arcade=hatArcade(screen);
     if(arcade){
       arcade(hat,age-8.5);

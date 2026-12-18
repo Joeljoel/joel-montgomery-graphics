@@ -168,9 +168,10 @@ export function journeys(root){
   const pieces=[],mat=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:5,specular:0x13100e});
   let drape,draped=false,requested=false,selection,heading,reset,wind=0,turn=0,sit=0;
   function show(){
+    const swap=selection.feet===2||pieces.some(item=>item.shoe&&item.id===selection.feet);
     for(const item of pieces){
       item.mesh.visible=selection[item.slot]===item.id;
-      if(item.shoe)item.shoe.visible=selection.feet!==2&&selection.feet!==3;
+      if(item.shoe)item.shoe.visible=!swap;
     }
   }
   function install(model){
@@ -206,12 +207,61 @@ export function journeys(root){
     }
     show();
   }
+  // The coat, trouser legs and glasses each follow their own joint. Leave
+  // the original boots on until both replacements have arrived.
+  let nightRequested=false;
+  function installNight(model){
+    const parts=[['head','Helmet'],['torso','Chassis']];
+    for(const side of ['Left','Right']){
+      parts.push(['torso',side+'Arm'],['torso',side+'Leg'],['torso',side+'Knee'],['feet',side+'Boot']);
+    }
+    let reflection;
+    root.traverse(o=>{if(o.material?.name==='Optical shield')reflection=o.material.envMap});
+    const fitted=parts.map(([slot,joint])=>{
+      const parent=root.getObjectByName(joint),mesh=model.getObjectByName('N'+joint);
+      const shoe=slot==='feet'&&parent.children.find(o=>o.userData.name===joint+' shell'||o.isMesh);
+      if(!mesh||!parent||(slot==='feet'&&!shoe))throw Error('Missing Nightshift joint '+joint);
+      mesh.position.setScalar(0);
+      mesh.traverse(o=>{
+        if(!o.isMesh)return;
+        const m=o.material;
+        m.side=T.DoubleSide;
+        if(m.name==='Plate'||m.name==='Smoke'){
+          m.envMap=reflection;
+          m.envMapIntensity=.72;
+        }
+        if(m.name==='Smoke'){
+          m.transparent=true;m.opacity=.36;m.depthWrite=false;m.forceSinglePass=true;
+        }
+        o.castShadow=m.name!=='Smoke';
+      });
+      const surface=mesh.getObjectByProperty('isMesh',true);
+      let motion;
+      if(joint==='Chassis')motion=hem(surface,'coat',null,null,robeHeels(root));
+      if(joint.endsWith('Arm'))motion=fittedSleeve(surface,root.getObjectByName(joint.replace('Arm','Elbow')),false);
+      // The pose solver lengthens the links independently of the feet.
+      if(joint.endsWith('Leg')||joint.endsWith('Knee')){
+        const next=root.getObjectByName(joint.endsWith('Leg')
+          ?joint.replace('Leg','Knee'):joint.replace('Knee','Boot'));
+        motion=()=>{mesh.scale.y=-next.position.y/.153};
+      }
+      return {slot,id:slot==='feet'?4:5,parent,mesh,shoe,motion};
+    });
+    for(const item of fitted){item.parent.add(item.mesh);pieces.push(item)}
+    show();
+  }
   function select(value){
     if(value.head!==4)draped=false;
     selection=value;
-    if(!requested&&Math.max(value.head,value.feet,value.torso)>=3){
+    if(!nightRequested&&(value.head===5||value.torso===5||value.feet===4)){
+      nightRequested=true;
+      parkAsset('Nightshift',installNight,'0.390.0-dev').then(()=>{
+        if(!pieces.some(item=>item.id===5))nightRequested=false;
+      });
+    }
+    if(!requested&&([3,4].includes(value.head)||[3,4].includes(value.torso)||value.feet===3)){
       requested=true;
-      parkAsset('Journeys',install,'0.361.0-dev').then(()=>{if(!pieces.length)requested=false});
+      parkAsset('Journeys',install,'0.361.0-dev').then(()=>{if(!pieces.some(item=>item.id===3))requested=false});
     }
     show();
   }

@@ -1,11 +1,17 @@
 // The game owns keyboard/pad routing and the camera. Keep previews off the saved outfit.
 function wardrobeUI(onPreview, onClose) {
-  const slots = ['head', 'torso', 'feet'];
+  const slots = ['head', 'torso', 'feet', 'set'];
   const names = [
-    ['Default', 'Snorkel & mask', 'Cowboy hat', 'Roningasa', 'Ivory head drape'],
-    ['Default', 'Red swim trunks', 'Western poncho', 'Kimono & hakama', 'Desert robe'],
-    ['Default', 'Swim flippers', 'Cowboy boots', 'Wooden geta']
+    ['Default', 'Snorkel & mask', 'Cowboy hat', 'Roningasa', 'Ivory head drape', 'Clip shades'],
+    ['Default', 'Red swim trunks', 'Western poncho', 'Kimono & hakama', 'Desert robe', 'Nightshift coat'],
+    ['Default', 'Swim flippers', 'Cowboy boots', 'Wooden geta', 'Arc boots']
   ];
+  const presets = [
+    ['Default', {head:0,torso:0,feet:0}],
+    ['Nightshift', {head:5,torso:5,feet:4}]
+  ];
+  const preset = () => presets.findIndex(([, set]) =>
+    Object.keys(set).every(k => outfit[k] === set[k]));
   const panel = document.createElement('dialog');
   panel.id = 'wardrobe';
   panel.setAttribute('aria-labelledby', 'wardrobe-title');
@@ -65,7 +71,8 @@ function wardrobeUI(onPreview, onClose) {
   function render() {
     rows.forEach((el, i) => {
       el.classList.toggle('active', row === i);
-      el.querySelector('span').textContent = names[i][outfit[slots[i]]];
+      el.querySelector('span').textContent = slots[i] === 'set'
+        ? presets[preset()]?.[0] ?? 'Custom' : names[i][outfit[slots[i]]];
     });
   }
   function open(value) {
@@ -79,7 +86,11 @@ function wardrobeUI(onPreview, onClose) {
     row = (row + Math.sign(dy) + slots.length) % slots.length;
     const key = slots[row];
     if (dx) {
-      outfit[key] = (outfit[key] + Math.sign(dx) + names[row].length) % names[row].length;
+      if (key === 'set') {
+        const current = preset();
+        const next = current < 0 ? (dx > 0 ? 1 : 0) : 1 - current;
+        outfit = {...presets[next][1]};
+      } else outfit[key] = (outfit[key] + Math.sign(dx) + names[row].length) % names[row].length;
       onPreview({...outfit});
     }
     render();
