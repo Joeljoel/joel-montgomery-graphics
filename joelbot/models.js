@@ -1,5 +1,5 @@
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {animateRobot} from './animation.js?v=0.316.0-dev';
+import {animateRobot} from './animation.js?v=0.322.0-dev';
 import {finish} from './lighting.js';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
@@ -583,9 +583,11 @@ function patrolTemplate(name){
   if(!patrolTemplates.has(name)){
     let parts;
     const task=parkAsset(name,model=>{
-      const nodes=['Hull','Port','Starboard'].map(n=>model.getObjectByName(n));
-      if(nodes.every(Boolean))parts=nodes;
-    },name==='Bounce'?'0.274.0-dev':'0.269.0-dev');
+      const names=name==='Flyer'?['Hull','Rotor']:['Hull','Port','Starboard'];
+      if(name==='GuardKit')names.push('Crown','Plough','SafeTop','Carriers','Boot','ShieldLeaf');
+      const nodes=Object.fromEntries(names.map(n=>[n,model.getObjectByName(n)]));
+      if(names.every(n=>nodes[n]))parts=nodes;
+    },name==='Flyer'?'0.321.0-dev':name==='GuardKit'?'0.318.0-dev':name==='Bounce'?'0.274.0-dev':'0.269.0-dev');
     patrolTemplates.set(name,task.then(()=>parts));
   }
   return patrolTemplates.get(name);
@@ -625,7 +627,7 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
     else if(kind==='spring'||kind==='helmet')torso.add(splashSpecialistCostume(kind));
     else if(flyer)torso.add(flyerFloatTrim());
   }
-  const rotor=flyer?joint.clone():null;
+  let rotor=flyer?joint.clone():null;
   if(rotor){
     rotor.position.y=.872;
     torso.add(rotor);
@@ -640,16 +642,34 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
     const shoe=group(root,side*.368,.14,0);
     shoe.add(joint.clone());feet.push(shoe);
   }
-  if(authored&&(!kind||kind==='basic'||kind==='spring')){
-    // Only replace the first child of each pivot. Costumes and warnings
-    // are siblings and stay attached throughout loading and recovery.
-    const pivots=[torso,...feet];
-    const fallback=pivots.map(p=>p.children[0]);
-    patrolTemplate(kind==='spring'?'Bounce':'Basic').then(source=>{
+  const spike=kind==='helmet'||kind==='bulwark';
+  if(authored&&flyer){
+    // Keep the float ring on the torso and the existing rotor's animated pivot.
+    const shell=torso.children[0];
+    patrolTemplate('Flyer').then(source=>{
       if(!source)return;
-      patrolShell(source).forEach((part,i)=>{
-        pivots[i].remove(fallback[i]);
-        pivots[i].add(part);
+      const [hull,blade]=patrolShell([source.Hull,source.Rotor]);
+      torso.remove(shell,rotor);
+      torso.add(hull,blade);
+      rotor=blade;
+      rotor.position.y=.872;
+    });
+  }else if(authored&&(!kind||kind==='basic'||kind==='spring'||spike||guard)){
+    // The first child at each joint is the fallback. Leave costume siblings
+    // and the starter warning intact, even when loading during a brace.
+    const pivots=[torso,...feet,...plates.map(p=>p.shield)];
+    const fallback=pivots.map(p=>p.children[0]);
+    const kit=guard||spike?'GuardKit':kind==='spring'?'Bounce':'Basic';
+    patrolTemplate(kit).then(source=>{
+      if(!source)return;
+      const parts=guard
+        ?[source.Hull,source.Boot,source.Boot,source.ShieldLeaf,source.ShieldLeaf,
+          source.Carriers,spike?source.Crown:source.SafeTop]
+        :[source.Hull,source.Port,source.Starboard];
+      if(spike&&!guard)parts.push(source.Crown,source.Plough);
+      patrolShell(parts).forEach((part,i)=>{
+        if(fallback[i])pivots[i].remove(fallback[i]);
+        (pivots[i]??torso).add(part);
       });
     });
   }

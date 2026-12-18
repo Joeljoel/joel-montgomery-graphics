@@ -1482,10 +1482,22 @@ function createGreybox(){
   }
   {
     // Speed along a leg (u/s) follows the slope, drag and boost jets.
-    const G=14,MU=.8,K=.0035,JET=9,VMIN=9,VMAX=32;
+    const G=14,MU=.8,K=.0035,JET=14,VMIN=9,VMAX=37;
     orange.tune={G,MU,K,JET,VMIN,VMAX};
+    // Feather pressure at the two ends of each existing jet run.
+    orange.pressure=(P,s)=>{
+      for(const [a,b,tag] of P.spans)if(tag==='b'&&s>=a&&s<=b){
+        const t=clamp(Math.min(s-a,b-s)/Math.min(3,(b-a)*.23));
+        return t*t*(3-2*t);
+      }
+      return 0;
+    };
     orange.accel=(P,s,v)=>{const q0=P.path(Math.max(0,s-.5)/P.length),q1=P.path(Math.min(P.length,s+.5)/P.length);
-      const dy=(q1.y-q0.y)/Math.max(.01,Math.hypot(q1.x-q0.x,q1.y-q0.y,q1.z-q0.z));return -G*dy-MU-K*v*v+(P.tagAt(s)==="b"?JET:0)};
+      const dy=(q1.y-q0.y)/Math.max(.01,Math.hypot(q1.x-q0.x,q1.y-q0.y,q1.z-q0.z));
+      const down=clamp(-dy/.25);
+      const drive=-(G+6*down*down*(3-2*down))*dy+JET*orange.pressure(P,s);
+      const accel=drive-MU-K*v*v;
+      return accel>0?accel*clamp((VMAX-v)/3):accel};
     orange.clampV=v=>Math.max(VMIN,Math.min(VMAX,v));
     orange.bowl=bowl;
     orange.bowlInlet=true;
@@ -1561,12 +1573,12 @@ function createGreybox(){
       return true;
     }else if(r.orange){
       const accel=orange.accel(course,r.s,r.v);
-      // Bring the gravity run into the C current over the last 20 units.
+      // Bring the gravity run into the C current over the last 32 units.
       const remaining=course.length-r.s;
       let v=orange.clampV(r.v+accel*dt);
-      if(r.leg==='a'&&remaining<20){
+      if(r.leg==='a'&&remaining<32){
         r.approachV??=v;
-        const t=clamp(remaining/20);
+        const t=clamp(remaining/32);
         v=12+(r.approachV-12)*t*t*(3-2*t);
       }
       r.v=v;

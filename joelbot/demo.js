@@ -1,4 +1,4 @@
-import {filmMap} from './slide-flow.js?v=0.315.0-dev';
+import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.322.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
 
@@ -7,8 +7,9 @@ const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
 const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.PI/2;return m};
 
 // Sweep both the shell and the moving water along the same line as the ride.
-export const flumeFilmProfile=[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]];
-export function flume(root,d,waterKey){
+export const flumeFilmProfile=[[-1.42,.25],[-1,.05],[1,.05],[1.42,.25]];
+const legacyFilm=[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]];
+export function flume(root,d,waterKey,jets,phase=0){
   const map=waterKey&&filmMap(waterKey);
   const fixed=group(root),wet=group(root);
   const width=d.widthScale??1,shell=d.shellColor??coral;
@@ -29,7 +30,7 @@ export function flume(root,d,waterKey){
         const level=p.y+y+x*.26*p.bank;
         if(p.roll)points.push(...d.section(p,x,y));
         else points.push(px,level,pz);
-        if(flowUV)flowUV.push(.5+offset/3,i*d.length/(section.length-1)/9);
+        if(flowUV)flowUV.push(.5+offset/2.84,(phase+i*d.length/(section.length-1))/9);
         if(tint){
           const u=i/(section.length-1),distance=(d.nearMouthWater<0?1-u:u)*d.length;
           const fraction=T.MathUtils.smoothstep(distance,0,Math.abs(d.nearMouthWater));
@@ -42,21 +43,23 @@ export function flume(root,d,waterKey){
         indices.push(b-stride-1,b-stride,b,b-stride-1,b,b-1);
       }
     }
+    const finishPockets=jets&&profile===lining&&jetPockets(d,points,indices,jets);
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
     geo.setIndex(indices);geo.computeVertexNormals();
+    if(finishPockets)finishPockets(geo.attributes.normal);
     if(tint)geo.setAttribute('color',new T.Float32BufferAttribute(tints,3));
     if(flowUV){
       geo.setAttribute('uv',new T.Float32BufferAttribute(flowUV,2));
-      const surface=part(parent,geo,new T.MeshPhongMaterial({map,side:T.DoubleSide,transparent:true,
-        depthWrite:false,forceSinglePass:true,specular:0x446675,shininess:38}));
+      const surface=part(parent,geo,flowingSurface(map));
       surface.castShadow=false;
     }else part(parent,geo,new T.MeshPhongMaterial({color:tint?0xffffff:color,vertexColors:!!tint,side:T.DoubleSide,shininess:68}));
     return geo;
   }
+  const lining=[[-1.96,1.13],[-1.42,.25],[-1,-.09],[1,-.09],[1.42,.25],[1.96,1.13]];
   sweep(fixed,navy,[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]]);
-  sweep(fixed,shell,[[-1.96,1.13],[-1.42,.25],[-1,-.09],[1,-.09],[1.42,.25],[1.96,1.13]]);
-  const film=sweep(wet,d.waterColor??aqua,flumeFilmProfile);
+  sweep(fixed,shell,lining);
+  const film=sweep(wet,d.waterColor??aqua,map?flumeFilmProfile:legacyFilm);
   if(d.cover){
     // Complete the trough at the two banked lips. Keep its water, rails and
     // lower hull continuous through the portals. Opaque with a lit inside.
@@ -142,6 +145,7 @@ export function flume(root,d,waterKey){
       const first=18*Math.max(0,Math.floor((d.track.length-1)*dryUntil)-(d.bowlFloor?d.bowlCut:0));
       film.setDrawRange(first,Math.max(0,film.index.count-first));
     }
+    if(jets)d.wakeFilm=showWater?film:null;
     wet.visible=showWater;
     if(!wet.visible)return;
     if(map)map.offset.y=-t*.65%1;

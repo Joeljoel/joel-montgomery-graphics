@@ -1,13 +1,13 @@
 import {moveTrails} from './motion.js?v=0.316.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.317.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.318.0-dev';
 import {propulsion} from './thrust.js?v=0.302.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.281.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.312.0-dev';
 import {playerArt} from './player-art.js?v=0.313.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.317.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.322.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.261.0-dev';
 import {bossEffects} from './boss-view.js?v=0.286.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.260.0-dev';
@@ -54,6 +54,7 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyPar
   dots.frustumCulled=false;
   const tmp=new T.Object3D(),color=new T.Color();
   scene.add(dots);
+  const wash=summitWash(scene);
   const circles=Array.from({length:6},()=>{
     const m=ring(scene,new T.MeshBasicMaterial({color:0xffffff,transparent:true,depthWrite:false}),0,0,0,1,.02);
     m.castShadow=false;m.rotation.x=Math.PI/2;return m;
@@ -120,7 +121,8 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyPar
         dot(e.x+Math.cos(a)*t*1.4,e.y+.48+Math.sin(t*3.14)*(.55+i%4*.27),e.z+Math.sin(a)*t*1.4,.104*(1-t),i%2?0xffda45:0xffffff);
       }
     }
-    if(s.grinding||s.slide>0)for(let i=0;i<14;i++){
+    wash(s,dot);
+    if(!s.summit&&(s.grinding||s.slide>0))for(let i=0;i<14;i++){
       const t=(s.time*4+i*.27)%1;
       dot(player.x+Math.sin(i*11)*(.16+.27*t)-player.vx*t*.12,player.y+.24*Math.sin(t*3.14),
         player.z-player.vz*t*.12,.056*(1-t),s.grinding?0xffed74:0xfff8e5);
@@ -229,9 +231,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.317.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.322.0-dev';
 import {landView} from './world.js?v=0.239.0-dev';
-import {slideParkView} from './demo.js?v=0.315.0-dev';
+import {slideParkView} from './demo.js?v=0.322.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
@@ -368,6 +370,16 @@ export function createView(game){
     const orbit=angle+ladderOrbit;
     camera.position.set(cx+r*Math.sin(orbit)*Math.cos(pitch),cy+r*Math.sin(pitch),cz+r*Math.cos(orbit)*Math.cos(pitch));
     s.seatRoll=s.seatLift=s.guardSide=0;
+    const run=game.demo?.sliding;
+    if(run?.orange){
+      s.summit=run;
+      if(run.leg==='a'||run.leg==='b'){
+        const d=game.demo.orange.current();
+        s.chute=d;
+        s.jetLoad=game.demo.orange.pressure(d,run.s);
+        s.braceAhead=game.demo.orange.pressure(d,run.s+4);
+      }
+    }
     const own=riding?.view?.();
     if(own){
       // The mounted bowl supplies a follow camera in its own frame.
@@ -713,4 +725,66 @@ export function createView(game){
     renderer.render(scene,camera);
   }
   return {resize,draw,warmPool:true};
+}
+
+// Two tapering foam edges. Interpolate the film's actual triangles, including
+// the raised outside strips, instead of drawing a horizontal wake through banks.
+function summitWash(scene){
+  const steps=16,count=4*(steps+1),geo=new T.BufferGeometry();
+  const pos=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
+  const tint=new T.BufferAttribute(new Float32Array(count*4),4);
+  const indices=[];
+  for(let i=0;i<count;i+=2){
+    const j=i/2%(steps+1),u=j/steps;
+    tint.setXYZW(i,.56,.94,1,.41*(1-u));
+    tint.setXYZW(i+1,.95,1,1,.94*(1-u));
+    if(j)indices.push(i-2,i-1,i,i,i-1,i+1);
+  }
+  geo.setIndex(indices);geo.setAttribute('position',pos);geo.setAttribute('color',tint);
+  const foam=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,
+    transparent:true,depthWrite:false,forceSinglePass:true}));
+  foam.name='Summit wash';foam.frustumCulled=false;foam.renderOrder=3;scene.add(foam);
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+  function sample(arr,k,x){
+    const row=Math.floor(k),v=k-row;
+    const col=x<-1?0:x>1?2:1;
+    const u=col===0?(x+1.42)/.42:col===1?(x+1)/2:(x-1)/.42;
+    const i=row*4+col;
+    a.fromBufferAttribute(arr,i).multiplyScalar(1-Math.max(u,v));
+    b.fromBufferAttribute(arr,i+5).multiplyScalar(Math.min(u,v));
+    c.fromBufferAttribute(arr,i+(u>v?1:4)).multiplyScalar(Math.abs(u-v));
+    a.add(b).add(c);a.y+=.016;
+  }
+  const clamp=x=>Math.max(-1.39,Math.min(1.39,x));
+  return (s,dot)=>{
+    const d=s.chute,r=s.summit,f=d?.wakeFilm;
+    foam.visible=false;
+    if(!f||s.hideSlides)return;
+    const per=(d.track.length-1)/d.length,k=r.s*per;
+    const start=(d.bowlFloor?d.bowlCut:0)+f.drawRange.start/18;
+    const end=d.bowlInlet?d.bowlCut:d.track.length-1;
+    const scale=T.MathUtils.smoothstep(k-start,0,4)*T.MathUtils.smoothstep(end-k,0,5);
+    if(!scale)return;
+    const power=Math.min(1,r.v/36),len=Math.min((k-start)/per,.76+power*2.56);
+    const lane=-1.1*r.lane+(s.seatTuck||0),arr=f.attributes.position;
+    foam.visible=true;foam.material.opacity=scale*(.64+.36*power);
+    let n=0;
+    for(let side=-1;side<=1;side+=2){
+      for(let j=0;j<=steps;j++){
+        const t=j/steps,wave=Math.sin(23*t-16*s.time+side);
+        const x=.18+.54*t+.043*wave,half=(.105+.18*power)*(1-t*t)*(.80+.20*wave);
+        for(let edge=-1;edge<=1;edge+=2){
+          sample(arr,k-t*len*per,clamp(lane+side*(x+half*edge)));
+          pos.setXYZ(n++,a.x,a.y,a.z);
+        }
+      }
+      for(let i=0;i<10;i++){
+        const age=(s.time*4.5+i*.357+side*.12+1)%1;
+        sample(arr,k-age*len*.63*per,clamp(lane+side*(.19+age*(.19+.072*(i%4)))));
+        const rise=scale*power*Math.sin(Math.PI*age)*(.08+.05*(i%4));
+        dot(a.x,a.y+rise,a.z,scale*(.026+.048*power)*(1-age*age),i%3?0xeeffff:0x92edff);
+      }
+    }
+    pos.needsUpdate=true;
+  };
 }

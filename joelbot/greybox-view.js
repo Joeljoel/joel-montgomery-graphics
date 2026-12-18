@@ -1,11 +1,11 @@
-import {pressureJets} from './slide-flow.js?v=0.315.0-dev';
+import {pressureJets} from './slide-flow.js?v=0.322.0-dev';
 import {cabinetArt} from './control-kit.js?v=0.293.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.292.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.288.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.311.0-dev';
-import {summitModel} from './orange-bowl.js?v=0.315.0-dev';
+import {summitModel} from './orange-bowl.js?v=0.322.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.216.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.175.0-dev';
@@ -17,7 +17,7 @@ import {palmHorizon} from './palm-horizon.js?v=0.173.0-dev';
 import {beachStone} from './beach-stone.js?v=0.182.0-dev';
 import {trailStone} from './trail-stone.js?v=0.172.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.171.0-dev';
-import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.317.0-dev';
+import {refuge,shutdown,plazaLens,masks,doorMark} from './opening-cuts.js?v=0.318.0-dev';
 import {palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.239.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.299.0-dev';
@@ -30,9 +30,9 @@ import {guest,plazaGuests} from './plaza-guests.js?v=0.187.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.187.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.239.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.317.0-dev';
+import {patrol} from './models.js?v=0.318.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.315.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.322.0-dev';
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.239.0-dev';
 
 
@@ -4123,9 +4123,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // The shared ride path is in world coordinates. Keep the static supports
   // local to the greybox, clear of the trail and its underpass.
   const chuteRoot=group(live,-O,0,0),animateSlide=flume(chuteRoot,d.slide,'palm');
-  const orangeSections=[];
+  const orangeSections=[],summitPorts=[];
   function summitLeg(leg){
-    const i=chuteRoot.children.length,animate=flume(chuteRoot,leg,'summit');
+    const i=chuteRoot.children.length,animate=flume(chuteRoot,leg,'summit',summitPorts,
+      leg===d.orange?0:d.orange.length+d.orange.bowl.course.route.length);
     orangeSections.push(chuteRoot.children[i]);
     return animate;
   }
@@ -4136,7 +4137,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const guardMat=new T.MeshPhongMaterial({color:0xff8a3a,transparent:true,opacity:.42,shininess:80,side:T.DoubleSide,depthWrite:false});
     const ringMat=new T.MeshPhongMaterial({color:0xffc21a,shininess:60}),wireMat=new T.MeshPhongMaterial({color:0xd6e6f0,transparent:true,opacity:.55,side:T.DoubleSide,wireframe:true});
 
-    const R=2.35,C=.8,g2=group(chuteRoot),jets=[],inserts=[],cols=[0xffe11a,0x3bff5a,0xff8a1a,0xff4fa0,0x3a8cff];
+    const R=2.35,C=.8,g2=group(chuteRoot),inserts=[],cols=[0xffe11a,0x3bff5a,0xff8a1a,0xff4fa0,0x3a8cff];
     const V=(q,dy=0)=>new T.Vector3(q.x,q.y+dy,q.z),frame=(q,n)=>{const t=V(n).sub(V(q)).normalize(),up=new T.Vector3(0,1,0),side=new T.Vector3().crossVectors(t,up).normalize(),u=new T.Vector3().crossVectors(side,t).normalize();return {t,side,u}};
     const inB=(b,x,z)=>b.contains?b.contains(x,z):Math.abs(x-b.x)<b.w/2&&Math.abs(z-b.z)<b.d/2;
     const solid=(q)=>d.platforms.some(b=>!b.orangeShell&&!b.broken&&inB(b,q.x,q.z)&&(b.topAt?b.topAt(q.x,q.z):b.h)>q.y+3.4&&b.h-(b.thickness||1.6)<q.y);
@@ -4177,19 +4178,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
           for(let s=a;s<=b;s+=3){const q=at(s),f=frame(q,at(s+.5));const arc=[];for(let j=0;j<=10;j++){const th=Math.PI*(.12+.76*j/10);const v=f.side.clone().multiplyScalar(Math.cos(th)*R).add(f.u.clone().multiplyScalar(Math.sin(th)*R)).add(V(q,C));arc.push([v.x,v.y,v.z])}tube(g2,0x2b4a7a,arc,.06)}}
         // Portals where a tunnel span enters or leaves solid rock.
         if(t==='t'){let was=solid(at(a));for(let s=a+.5;s<=b;s+=.5){const q=at(s),now=solid(q);if(now!==was){const f=frame(q,at(s+.5)),m=new T.Mesh(new T.TorusGeometry(R+.35,.32,10,28),ringMat);m.position.copy(V(q,C));m.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),f.t);g2.add(m);was=now}}}
-        // Water jets on the boost spans: nozzles each side, spray angled along the slope, slightly inward.
-        if(t==='b')for(let s=a+1;s<b;s+=3.2){const q=at(s),f=frame(q,at(s+.5));for(const sd of [-1,1]){const base=V(q,.35-sd*1.45*.26*q.bank).add(f.side.clone().multiplyScalar(sd*1.45));
-          // Rotate each side nozzle with its lip as the Palm bank
-          // runs past the last hoop. Keep the spray aimed downstream.
-          const inward=f.side.clone().multiplyScalar(-sd),up=f.u.clone();
-          if(q.roll){
-            base.set(...P.section(q,-sd*1.45,.35));
-            inward.applyAxisAngle(f.t,q.roll);
-            up.applyAxisAngle(f.t,q.roll);
-          }
-          jets.push({base:base.addScaledVector(up,.18),up,
-            dir:f.t.clone().addScaledVector(inward,.32).addScaledVector(up,-.072).normalize()});
-        }}
       }
     }
     if(inserts.length){const im=new T.InstancedMesh(new T.CapsuleGeometry(.11,1,3,8),new T.MeshBasicMaterial({color:0xffffff}),inserts.length);const M=new T.Matrix4(),Q=new T.Quaternion(),c=new T.Color();
@@ -4292,7 +4280,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       });
       dressSummit(live,g2,kitPosts,d);
     }
-    const pump=pressureJets(g2,jets);
+    const pump=pressureJets(g2,summitPorts);
     return (t,flow)=>{
       animateBowl(t,flow);
       pump(t,flow);

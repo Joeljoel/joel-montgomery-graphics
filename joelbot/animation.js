@@ -374,6 +374,23 @@ export function animateRobot(rig){
     pivot.rotation.x+=hop*.31;
     body.rotation.z+=.48*bankAngle+.14*flying*Math.sin(time*6);
     body.rotation.x-=.23*riding;
+    // Fold at the waist before the jets, then absorb their push with bent arms.
+    const summit=s.summit?riding:0;
+    const jetForce=blend('pressure',s.jetLoad||0,14)*summit;
+    const ready=blend('braceAhead',s.braceAhead||0,14)*summit;
+    const rush=summit*smooth(((s.summit?.v||0)-9)/27);
+    body.rotation.x+=.52*summit+.18*rush+.16*ready-.29*jetForce;
+    head.rotation.x-=.14*summit+.10*ready-.08*jetForce;
+    const line=blend("summitLine",s.chute?s.summit.lane:0,28);
+    // Keep the seat inside the shoulder of the trough while banking the
+    // upper body into the turn. The roll frame already follows the steep bank.
+    body.rotation.z+=summit*(.22*line-.31*bankAngle-.54*(s.guardSide||0));
+    if(s.chute){
+      const tuck=(s.chute.leg==='b'?.33:.18)*line*line*line;
+      s.seatTuck=tuck;
+      root.translateX(tuck);
+      root.position.y+=.26*tuck*bankAngle;
+    }
     for(const {side,arm,elbow,leg,knee,ankle} of limbs){
       arm.rotation.x=mix(arm.rotation.x,-1.36+handling*(place?-1.04:.22),cargo);
       arm.rotation.z=mix(arm.rotation.z,-side*.13,cargo);
@@ -383,8 +400,15 @@ export function animateRobot(rig){
       knee.rotation.x+=1.4*tuckRoll+tip*.48;
       arm.scale.y+=.48*handling+.2*cargo;
       arm.rotation.z=mix(arm.rotation.z,side*(1.54+.37*side*bankAngle),riding);
+      if(summit){
+        const outer=Math.max(0,-side*line),inner=Math.max(0,side*line);
+        const reach=.98+.13*side*bankAngle-.15*ready+.15*jetForce+1.24*outer-.64*inner;
+        arm.rotation.z=mix(arm.rotation.z,side*reach,summit);
+        arm.rotation.x=mix(arm.rotation.x,-.72-.19*ready+.24*jetForce+.47*outer-.38*inner,summit);
+        elbow.rotation.x=mix(elbow.rotation.x,-.71-.22*ready+.25*jetForce-.52*outer,summit);
+      }
       // Lift just the rail-side hand as the rider steers up the wall.
-      if(side*s.guardSide>0){
+      if(!summit&&side*s.guardSide>0){
         const lift=side*s.guardSide;
         arm.rotation.x=mix(arm.rotation.x,-.15,lift);
         arm.rotation.z+=1.18*s.guardSide;
