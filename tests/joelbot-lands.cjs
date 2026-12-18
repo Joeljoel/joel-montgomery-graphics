@@ -106,7 +106,8 @@ use();assert.equal(d.carrying,'battery');use();assert.equal(d.battery.y,3.65);
 carryBack();
 }
 use();assert.equal(d.carrying,'plug');
-walk('z',-7);walk('x',-84);walk('z',-9);use();assert(d.connected);assert.equal(reloadAt('Power Plaza').rope.length,41);
+// v0.372: the plug seats at the end of a short lift-and-insert; power and the save wait for it.
+walk('z',-7);walk('x',-84);walk('z',-9);tap('KeyE');ticks(4);assert(!d.connected&&d.transfer?.kind==='insert');until(()=>d.connected);assert.equal(reloadAt('Power Plaza').rope.length,41);
 walk('z',-8);spin();assert(d.power);
 if(roofRoute){console.log('Cabana ramp, rooftop jumps, shelf drop, walk back and breaker passed');return}
 walk('x',-80);walk('z',5);jump(-80,12);walk('z',57);

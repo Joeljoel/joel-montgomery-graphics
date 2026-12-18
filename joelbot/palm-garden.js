@@ -267,15 +267,18 @@ export function palmGarden(root,tufts=[],gate=null){
   }
   pathPalm();
   finish();
-  // v0.248 gateway. Planted sandstone replaces the plain hill block (collision bed x -60..-49,
-  // z -44..-8, top 24) and the green berm jamb beside the path. The flume tube is left untouched;
-  // a ring of weathered lumps and a dark reveal form its rounded mouth on the north face.
+  // Preserve the planted face behind the shops and finish the newly
+  // exposed returns. The intake panel grid on the puzzle side stays intact.
   if(gate){
-    const m=gate.mouth;
-    // North face toward the trail corridor, west face toward the gully, east face behind the shops.
-    cliff(-60,-8.05,-49,-8.05,8,24,1.25,6,1.1);
-    cliff(-60,-44,-60,-8.05,8,24,.95,6,.9);
     cliff(-49,-8.05,-49,-30,8,24,.8,6,.9);
+    cliff(-49.8,-30,-49.8,-8,8,24,.48,6,.87);
+    cliff(-49.8,-8,-49,-8,8,24,.35,6,.75);
+    cliff(-49,-30,-49.8,-30,8,24,.35,6,.75);
+    cliff(-94,-20,-94,-45,8,22.5,.55,6,.86);
+    cliff(-94,-45,-97,-45,8,22.5,.45,6,.8);
+    cliff(-83,-20,-94,-20,8,22.5,.5,6,.9);
+    cliff(-83,-18,-83,-20,8,22.5,.44,6,.9);
+    cliff(-83,-7,-83,-18,8,20,.46,5,.85);
     finish();
     // Separate the old jamb from the hill so the imported return can replace it.
     for(const [a,b,top] of gate.jamb)cliff(a[0],a[1],b[0],b[1],8,top,.62,4,.95);
@@ -301,36 +304,6 @@ export function palmGarden(root,tufts=[],gate=null){
       }
       root.add(model);gate.fallback.removeFromParent();oldReturn.removeFromParent();oldReturn.geometry.dispose();
     });
-    // Rounded mouth: lumps around the tube, kept just clear of its 1.75 radius.
-    const lumps=18,ring=3.05;
-    for(let k=0;k<lumps;k++){
-      const a=k/lumps*Math.PI*2+rand()*.12,top=Math.sin(a)>.2;
-      const r=ring+(rand()-.5)*.34,x=m.x+Math.cos(a)*r*1.06,y=m.y+Math.sin(a)*r*1.04;
-      const s0=.9+rand()*.34;
-      spur(x,y,m.z+.1+rand()*.35,s0*1.05,s0*.98,.95+rand()*.3);
-      if(top&&rand()<.72)bush(new v(x,y+s0*.8,m.z+.2),.8+rand()*.45,rand()<.5);
-    }
-    // Keystone mass over the crown with a vine curtain, and a sill lump either side.
-    spur(m.x,m.y+ring+.9,m.z+.15,1.7,1.05,1.1);
-    bush(new v(m.x-.4,m.y+ring+1.95,m.z+.25),1.35,true);
-    for(const sx of [-1,1]){
-      spur(m.x+sx*(ring+1.1),m.y-.9,m.z+.2,1.25,1.5,1.0);
-      bush(new v(m.x+sx*(ring+1.1),m.y+.65,m.z+.3),1.1,true);
-    }
-    for(let j=0;j<16;j++){
-      const a=Math.PI*(.15+.7*j/15),p=new v(m.x+Math.cos(a)*(ring+.3),m.y+Math.sin(a)*(ring+.3),m.z+.65);
-      leaf(p,Math.PI/2,.12,-.1,-1.1-rand()*1.3,.3,greens[2+j%4]);
-    }
-    // Dark reveal between the tube and the lumps, then a pale lip at the tube's edge.
-    const rimRing=(r0,r1,z,col,k)=>{
-      for(let i=0;i<28;i++){
-        const a=i/28*Math.PI*2,b=(i+1)/28*Math.PI*2,C=Math.cos,S=Math.sin;
-        quad(new v(m.x+C(a)*r0,m.y+S(a)*r0*1.06,z),new v(m.x+C(a)*r1,m.y+S(a)*r1*1.06,z),
-          new v(m.x+C(b)*r1,m.y+S(b)*r1*1.06,z),new v(m.x+C(b)*r0,m.y+S(b)*r0*1.06,z),col,k);
-      }
-    };
-    rimRing(1.68,2.5,m.z+.55,0x2a170f,1);
-    rimRing(2.5,2.74,m.z+.62,0xf0bd7e,1);
     // Planted sandstone footings under each edge post of the gateway beam.
     for(const [x,z] of gate.piers){
       spur(x,8.55,z,1.15,.95,.95);

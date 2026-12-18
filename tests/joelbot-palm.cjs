@@ -39,11 +39,11 @@ at(g.valves[1].x-O,g.valves[1].y,g.valves[1].z+1.4);tap('KeyE');ticks(2);assert(
 at(42,8,25);press('KeyD');ticks(240);keys.clear();ticks(5);assert(p.x-O<46.4&&!g.works.shutter.broken,'dry shutter '+JSON.stringify(p)); // v0.72 south-corridor mouth
 at(g.palm.pad.x-O,g.palm.pad.h,g.palm.pad.z-6);press('KeyS');ticks(240);keys.clear();ticks(5);assert(p.z<g.palm.pad.z-1.5&&!g.sliding&&g.palm.gate.broken!==true,'dry gate '+JSON.stringify(p));
 log.push('wrong order: test pump 2 refused, Filter Works shut, dry slide caged');
-// True launch route by keys: plaza → west mouth → under the flume → up the slope → Palm River.
+// True launch route by keys: plaza → west mouth → under the flume → across the level terrace → Palm River.
 at(-26,8,1);let under=null;
 {const key='KeyA';press(key);until(()=>{if(Math.abs(p.x-O+55)<.4)under={y:p.y,tube:g.flume.samples.under.find(s=>s[2]>=0)};return p.x-O< -69},2400);release(key);ticks(30);}
 assert(under&&under.y===8&&under.tube[1]-g.flume.radius-(under.y+1.12)>3,'underpass '+JSON.stringify(under));
-walk('z',-24);assert(p.y===12&&g.aboard(p,g.palm.deck),'deck '+JSON.stringify(p));
+walk('z',-24);assert(p.y===8&&g.aboard(p,g.palm.deck),'deck '+JSON.stringify(p));
 ticks(5);assert.equal(g.parkSave.stop,'palm');assert.match(g.objective(p)[0],/Follow the trail/);
 walk('x',O-64);walk('z',-30.6);tap('KeyF');ticks(100);assert.equal(g.pumps,0);
 at(g.valves[0].x-O,g.valves[0].y,g.valves[0].z-1);tap('KeyF');ticks(100);assert.equal(g.pumps,0);
@@ -51,7 +51,7 @@ g.connected=true;g.restoreCable();assert(!g.pump(1));g.cell.installed=true;ticks
 tap('KeyF');until(()=>g.pumps===1,120);assert.equal(g.pumps,1);
 // The pump feeds the gap, but the turbine waits for stage-one water.
 assert(g.palm.gate.broken===true&&g.level<g.levels[1]-.5&&!g.turbineOn&&!g.works.shutter.broken);
-log.push('route by keys: west mouth, under the flume ('+(under.tube[1]-g.flume.radius-under.y-1.12).toFixed(1)+' headroom), slope, then scripted upper start and spin');
+log.push('route by keys: west mouth, under the flume ('+(under.tube[1]-g.flume.radius-under.y-1.12).toFixed(1)+' headroom), terrace, then scripted upper start and spin');
 // Reload at Palm River keeps the pump and the open slide, separately from the original save.
 {const c=createGreybox();c.parkSave.load();assert(c.parkSave.stop==='overlook'&&c.pumps===1&&c.palm.gate.broken===true&&c.turbineOn&&c.works.shutter.broken===true);}
 assert.equal(saves.get('joelbot.splash.v1'),original);
@@ -71,8 +71,10 @@ until(()=>!g.notice);assert(g.works.shutter.broken===true);assert.match(g.object
 at(44,8,25);walk('x',g.origin+59);at(59,8,g.works.hall.z);walk('x',g.works.hall.x);/* v0.87: real walk to the L bend, placed at the turn (works-corridor walks the whole L) */assert(g.aboard(p,g.works.hall)&&p.y===8);assert.match(g.objective(p)[0],/Filter Works · 3/);
 log.push('turbine at stage one opens only the Filter Works entrance');
 // Falls on the Palm River route return to the last checkpoint.
-at(-66,12,-20);ticks(5);assert.equal(g.parkSave.stop,'palm');
-at(-60,8,-1);press('KeyW');until(()=>p.y===12&&!airborne&&Math.abs(p.z+24)<.5,1200);keys.clear();
+at(-66,8,-20);ticks(5);assert.equal(g.parkSave.stop,'palm');
+// The old hole is paved. Walk it, then simulate a fall outside the park.
+at(-60,8,-1);walk('z',-14);assert(g.aboard(p,g.palm.court.floor));
+at(-66,-12,-20);until(()=>p.y===8&&!airborne&&Math.abs(p.z+24)<.5,1200);keys.clear();
 assert(g.aboard(p,g.palm.deck),'fall reset '+JSON.stringify(p));log.push('fall from the path: back to Palm River');
 // Pump 2 (Canopy Court since v0.58) runs after pump 1 once its basin is primed (greybox-canopy.cjs plays that).
 g.canopy.open=true;g.canopy.fill=1;at(g.valves[1].x-O,g.valves[1].y,g.valves[1].z+1.4);tap('KeyE');ticks(2);assert.equal(g.pumps,2);

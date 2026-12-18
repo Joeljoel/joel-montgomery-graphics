@@ -61,7 +61,8 @@ at(g.reel.x-O,12,g.reel.z+1.2);tap('KeyE');ticks(5);assert.equal(g.carrying,'plu
 results.cable=attempt('cable');
 assert(!results.cable.double&&results.cable.rise<1.1,'carried air jump with the cable '+JSON.stringify(results.cable));
 assert(!hurtSave(),'hurt save-jump with the cable');assert.equal(g.carrying,'plug');
-tap('KeyE');ticks(5);assert(g.carrying===null&&g.rope.length===0,'cable reeled home');
+// v0.372: on dry floor the plug stays where it is set down, with its laid route.
+tap('KeyE');ticks(5);{const end=g.plugAt();assert(g.carrying===null&&g.rope.length===41&&end&&!end.rest&&Math.hypot(end.x-p.x,end.z-p.z)<.6,'cable set down at Joelbot')}
 results.afterCable=attempt('after cable');assert(results.afterCable.double&&results.afterCable.rise>2,'double jump back after the cable');
 // The battery, from its pedestal on the reed island.
 at(R.pedestal.x-O,22,R.pedestal.z+.9);tap('KeyE');ticks(60);assert.equal(g.carrying,'battery');

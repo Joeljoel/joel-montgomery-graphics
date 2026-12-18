@@ -31,17 +31,21 @@ function jump(x,z){
  until(()=>Math.hypot(p.x-x,p.z-z)<2.9,180);keys.clear();
  until(()=>!airborne,220);ticks(33);angle=targetAngle=0;
 }
-assert.equal(w.units.map(u=>u.running).join(), 'true,false,true,false,true,false');
+assert.equal(w.units.map(u=>u.running).join(), 'true,false,true,false,false,true');
 at(70,20,0);spin();assert(!w.online);
 g.pumps=1;reset('greybox');at(44-D.dx,8,25-Z);walk('x',g.origin+59);at(59-D.dx,8,g.works.hall.z-Z);walk('x',O+58);/* v0.87: placed at the L bend (works-corridor walks it) */assert.equal(g.parkSave.stop,'works'); // v0.87 L corridor (Works moved south)
 walk('x',O+95);walk('z',13.5);tap('KeyE');ticks(5);assert(w.held===w.units[1]);
 reset('greybox');assert(!g.carrying&&!w.held);
-for(const i of [1,3,5]){
+const loose=[1,3,4];
+for(const i of loose){
  const u=w.units[i];
  walk('x',u.bank.x);walk('z',13.5);tap('KeyE');ticks(6);assert(w.held===u);
  walk('z',6.8);tap('KeyE');ticks(6);
+ // v0.372: seated at the end of the plug-in animation; nothing is powered or saved before.
+ assert(!u.connected&&g.transfer?.kind==='insert'&&!reload().works.units[i].connected,'plugging in, not yet saved');
+ until(()=>u.connected,240);
  assert(u.connected&&!g.carrying&&reload().works.units[i].connected,JSON.stringify([p,g.message]));
- if(i<5)assert(!w.tripped&&!w.arena.broken);
+ if(i!==loose.at(-1))assert(!w.tripped&&!w.arena.broken);
  walk('z',9);
 }
 assert(w.tripped&&w.fault>0&&w.arena.broken&&w.units.every(u=>!u.running));
@@ -95,9 +99,22 @@ until(()=>!w.shot,700);ticks(70);
 assert(g.level===3.75&&w.exit.broken&&reload().works.online&&reload().level===3.75);
 walk('x',O+60);walk('z',10);until(()=>!airborne);walk('x',g.origin+59);at(59-D.dx,8,25-Z);walk('x',g.origin+43); // v0.87 L corridor
 assert(g.parkSave.stop==='hub'&&health>0);
-g.clear();assert(!w.online&&!w.tripped&&!w.cleared&&!w.arena.broken&&w.snapshot().mask===21);
+g.clear();assert(!w.online&&!w.tripped&&!w.cleared&&!w.arena.broken&&w.snapshot().mask===37);
 // Old completed saves retain their unlock. A reset mid-shot also opens the return.
 const key='joelbot.greybox-v2.splash.v1';
+// Old hall saves keep their exact sockets, including 5 on / 6 off.
+// A zero mask is explicit, and a pre-Palm save must not change on load.
+for(const [pumps,mask] of [[0,21],[1,21],[1,31],[1,0],[1,37],[1,63]]){
+ saves.set(key,JSON.stringify({stop:pumps?'works':'hub',pumps,repairs:{mask}}));
+ const loaded=reload();
+ assert.equal(loaded.works.snapshot().mask,mask);
+ assert.equal(loaded.works.tripped,mask===63);
+ assert.equal(loaded.works.online,false);
+ loaded.parkSave.save();
+ assert.equal(reload().works.snapshot().mask,mask);
+}
+saves.set(key,JSON.stringify({stop:'works',pumps:1}));
+assert.equal(reload().works.snapshot().mask,37);
 saves.set(key,JSON.stringify({stop:'works',pumps:1,repairs:{pressure:true,fuse:true,open:true,circuit:3}}));
 const legacy=reload();assert(legacy.works.online&&legacy.works.exit.broken&&legacy.level===3.75);
 g.pumps=1;w.restore({mask:63,cleared:true});reset('greybox');

@@ -64,7 +64,7 @@ head(1,0);press('KeyW');ticks(90);keys.clear();ticks(10);
 assert(p.x-O<=-100&&p.y===12,'nook wall stops a fall');
 goTo(-102,-23);goTo(-98.5,-23);assert(g.aboard(p,H.nookApron),'level rear apron');
 goTo(-104,-23);goTo(-104,-1);
-at(-82,8,-17.5);ticks(5);assert(g.aboard(p,H.gully),'east gully still walkable');
+at(-82,8,-17.5);ticks(5);assert(g.aboard(p,g.palm.court.floor),'east gully still walkable');
 goTo(-82,-4);steer(-90,1,()=>g.aboard(p,H.trail),900);
 log.push('staff stair wall, rear apron and gully return');
 // 3. Forgiving patrol on the meadow wing: a hit costs one heart and leaves you there.
@@ -120,8 +120,14 @@ steer(-75,1,()=>g.taut,2400);
 let far=0;press('KeyW');for(let i=0;i<240;i++){head(O-75-p.x,1-p.z);ticks(1);far=Math.max(far,Math.hypot(p.x-g.reel.x,p.z-g.reel.z,p.y+.8-12.82))}keys.clear();ticks(10);
 assert(far<=g.cableLength+.05&&g.carrying==='plug','cable length '+far);assert.match(g.objective(p)[0],/Cable taut/);
 log.push('cable: taken from the reel, held to its '+g.cableLength+' length on the trail ('+far.toFixed(2)+')');
-// E away from the outlet lets go: the cable reels home. A recover does the same.
-tap('KeyE');ticks(5);assert(g.carrying===null&&g.rope.length===0);
+// v0.372: E away from the outlet sets the plug down on the trail, keeping its route; back at the reel
+// E winds it in and hands over a fresh end. A recover reels any loose or held cable back to rest.
+{const onFloor=Math.abs(p.y-12)<.65,last={...g.lastDry};
+ tap('KeyE');ticks(5);const end=g.plugAt();
+ // On the meadow floor it stays at Joelbot; down the sloped trail, off the cable's floor, it lies
+ // where Joelbot last stood on the meadow.
+ assert(g.carrying===null&&g.rope.length===41&&end&&!end.rest&&end.y===12&&
+   Math.hypot(end.x-(onFloor?p.x:last.x),end.z-(onFloor?p.z:last.z))<.6,'set down '+(onFloor?'at Joelbot':'at the meadow edge')+' '+JSON.stringify([p.y,end,last]))}
 goTo(-104,0);goTo(-104,-20);goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
 pauseGame();document.querySelector('#recover').onclick();ticks(30);assert(g.carrying===null&&g.rope.length===0&&!g.connected);
 goTo(g.reel.x-O,g.reel.z+1.2,.5);tap('KeyE');ticks(5);assert.equal(g.carrying,'plug');
@@ -194,6 +200,9 @@ assert(g.carrying==='plug'&&g.aboard(p,H.far),'crossed with the cable');
 log.push('chute crossed raft to raft with the cable in '+crossTime.toFixed(1)+' s ('+tries+' cable recoveries first)');
 // 8. Plug in on the far bank: the lift is powered, the far bank becomes a checkpoint.
 goTo(-116.5,-42.4,.5);assert.match(g.objective(p)[0],/E · Plug in/);tap('KeyE');ticks(5);
+// v0.372: a short lift-and-insert first; no power or save until the pins seat.
+assert(!g.connected&&g.transfer?.kind==='insert'&&JSON.parse(saves.get(key)).cable!==true,'plugging in, not yet saved');
+assert.match(g.objective(p)[0],/Plugging in/);until(()=>g.connected,240);
 assert(g.connected&&!g.carrying&&JSON.parse(saves.get(key)).cable===true);
 until(()=>!g.notice,600);ticks(5);assert.equal(g.parkSave.stop,'outlet');assert.match(g.objective(p)[0],/Lift powered/);
 log.push('cable plugged in on the far bank: saved, lift powered, far bank checkpoint');
@@ -278,21 +287,21 @@ goTo(g.palm.pad.x-O,g.palm.pad.z-5,.4);angle=targetAngle=0;press('KeyS');until((
 until(()=>!g.sliding&&flight==='float',2000);assert(g.waterAt(p)===g.runout);
 angle=targetAngle=0;press('KeyW');until(()=>{if((flight==='float'||g.waterAt(p)===g.runout)&&!airborne)tap('Space');return p.y===8&&!airborne&&flight!=='float'},900);keys.clear();ticks(30);
 assert.equal(g.parkSave.stop,'hub');log.push('full flow: level gondola to the pump, spin, slide to the runout, hop out to the hub');
-// 7. One-way drops to the pump deck: no chain climbs from the ledge back to the terrace,
+// 7. One-way drop to the guest court: no chain climbs from the court back to the terrace,
 // so the terrace stays out of reach without the powered lift.
-at(-104,22,-60);goTo(-100,-60,.6);steer(-92,-60,()=>p.y===16.4&&!airborne);assert(g.aboard(p,H.ledge));
+at(-104,22,-60);goTo(-100,-60,.6);steer(-92,-60,()=>p.y===8&&!airborne);assert(g.aboard(p,g.palm.court.floor)||g.aboard(p,g.palm.court.apron));
 let fell=0;
 for(const dz of [-62,-60,-58]){
-  at(-99,16.4,dz);head(-1,0);press('KeyW');ticks(10);
+  at(-99,8,dz);head(-1,0);press('KeyW');ticks(10);
   // Watch every frame: a fall-and-respawn also ends on the terrace, a climb never dips.
   let low=99,top=0;const t0=ticks;ticks=n=>{while(n-->0){t0(1);low=Math.min(low,p.y);if(p.x-O< -100&&low>=0)top=Math.max(top,p.y)}};
   chain(['KeyW']);ticks=t0;
-  assert(low<0||!g.aboard(p,H.terrace),'ledge chain reached the terrace '+JSON.stringify({p,low,top}));
+  assert(low<0||!g.aboard(p,H.terrace),'court chain reached the terrace '+JSON.stringify({p,low,top}));
   assert(top<22,'chain rose over the terrace edge '+top);if(low<0)fell++;
 }
-at(-82,12,-58);head(-1,0);press('KeyW');ticks(6);chain(['KeyW']);
-log.push('drops: terrace to ledge 5.6, ledge to landing 4.4; 3 chains from the ledge never reach the terrace ('+fell+' overshot and recovered)');
-at(-92,16.4,-60);steer(-68,-60,()=>p.x-O> -75&&p.y===12);
+at(-82,8,-58);head(-1,0);press('KeyW');ticks(6);chain(['KeyW']);
+log.push('drop: 14 to the guest court; 3 chains from the apron never reach the terrace ('+fell+' overshot and recovered)');
+at(-92,8,-60);steer(-68,-60,()=>p.x-O> -75&&p.y===8);
 // 9. Saves: v0.27 and v0.28 saves migrate, the powered stops need the cable, erase clears it.
 for(const [raw,stop,cable,gondola=false] of [[{stop:'palm',pumps:1},'palm',false],[{stop:'terrace',pumps:0},'meadow',false],
   [{stop:'terrace',pumps:0,battery:true},'terrace',true],[{stop:'meadow',pumps:0,battery:true},'meadow',true],

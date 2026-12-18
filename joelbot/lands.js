@@ -558,7 +558,7 @@ function createLands(){
       if(d.battery.x<=-61)return ['Find the dropped battery',d.battery];
       return ['Towel Court · Find the battery',{x:-58,z:1}];
     }
-    if(!d.connected)return d.carrying==='plug'?[d.taut?'Cable taut · Go around the pump':'E · Plug into the outlet',d.outlet]:['E · Take the cable',d.bank];
+    if(!d.connected)return d.transfer?.kind==='insert'?['Plugging in…',null]:d.carrying==='plug'?[d.taut?'Cable taut · Go around the pump':'E · Plug into the outlet',d.outlet]:d.cableCue(p)||['E · Take the cable',d.bank];
     if(!d.power)return ['Start the power station',breaker];
     if(!wing.returned&&p.x> -100&&p.z> -18)return ['Back through the arch · Gate 1',{x:-80,z:47}];
     if(d.fuse&&d.pressure&&p.x> -100&&p.z> -18&&p.y<6.98)return ['Back through the arch · Basin Plaza',{x:-80,z:47}];

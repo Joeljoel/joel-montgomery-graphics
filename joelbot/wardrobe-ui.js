@@ -58,7 +58,7 @@ function wardrobeUI(onPreview, onClose) {
       <button aria-label="Next ${slot} item">›</button>
     </div>`).join('')}
     <div class="actions"><button>Cancel</button><button>Apply</button></div>
-    <p class="guide">↑ ↓ Slot &nbsp; ← → Item &nbsp; Enter / A Apply &nbsp; Esc / B Back</p>`;
+    <p class="guide">↑ ↓ Slot &nbsp; ← → Item &nbsp; Enter / E / A Apply &nbsp; Esc / B Back</p>`;
   document.body.appendChild(panel);
   const rows = [...panel.querySelectorAll('.slot')];
   let outfit, row;

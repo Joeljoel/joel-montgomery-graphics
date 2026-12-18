@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.368.0-dev';
+const buildVersion='0.372.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -1179,6 +1179,7 @@ onkeydown=e=>{
     e.preventDefault();
     if(e.repeat)return;
     if(e.code==='Escape')wardrobe.cancel();
+    else if(e.code==='KeyE')wardrobe.apply();
     else if(e.code==='Enter'||e.code==='Space'){
       if(e.target?.tagName==='BUTTON')e.target.click();else wardrobe.apply();
     }else if(['KeyW','ArrowUp'].includes(e.code))wardrobe.move(0,-1);

@@ -81,6 +81,9 @@ goTo(S.reel.x-O-.4,S.reel.z-.6,.5);assert.match(g.objective(p)[0],/E · Take the
 assert(g.carrying==='plug'&&g.plugFrom==='staff'&&!g.connected&&g.rope.length===0,'short cable in hand; the raft cable is untouched');
 hold(0,1,300);const pulled=Math.hypot(p.x-S.reel.x,p.z-S.reel.z);assert(pulled>g.service.cableLength-1.5&&pulled<g.service.cableLength+.3,'short cable holds at its length '+pulled);
 goTo(S.socket.x-O+.6,S.socket.z+.6,.4);assert.match(g.objective(p)[0],/Plug in the short cable/);tap('KeyE');ticks(5);
+// v0.372: the pins seat at the end of a short lift-and-insert; the switch stays dead until then.
+assert(!g.service.connected&&g.transfer?.kind==='insert'&&!(JSON.parse(saves.get(key)||'{}').staffCable),'plugging in, not yet powered or saved');
+until(()=>g.service.connected,240);
 assert(g.service.connected&&!g.carrying&&g.plugFrom===null,'plugged in');
 assert(!S.open&&S.gate.base===8,'plugging in alone does not open the gate');assert(!g.connected,'the raft lift is not powered by it');
 at(-104,8,0);hold(0,-1,240);assert(p.z>-6.1,'still shut after plugging in');

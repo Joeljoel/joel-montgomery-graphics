@@ -502,16 +502,17 @@ function createGreybox(){
     },12);
     return Object.assign(wall,{len,angle:Math.atan2(dx,dz),camera:true});
   });
-  // Palm River route (topology from the redrawn hub map, not its scale): west under the
-  // flume, north up a slope, onto the Palm River deck. A hill holds the flume tunnel.
+  // The public court and the trail meet at plaza level. Keep the old save
+  // trigger local to the centre, independent of the much larger floor.
   // The southern dock is beyond a full chained sprint/hover from either
   // parked car. The save still lands on the dismount, below the launches.
   const dockZ=0,dockX=-140,launchY=28.66;
   const palm={
     path:bed(-56,1,18,8,PLAZA,'path'),
-    ramp:bed(-69,-6,8,22,12,'path'),
-    deck:bed(-70,-27,20,20,12,'palm'),
-    hill:bed(-54.5,-26,11,36,24,'hill'),
+    link:bed(-69,1,8,8,PLAZA,'path'),
+    deck:{x:origin-70,z:-27,w:20,d:20,h:PLAZA},
+    // Retain the planted shop return, just the thickness of its backing.
+    returnWall:bed(-49.4,-19,.8,22,24,'rock'),
     pad:bed(dockX+4,dockZ+11,3.8,3,launchY,'slidepad',.4)
   };
   // A ride owns one hull. Dropped hulls belong to the local scene, not
@@ -540,7 +541,26 @@ function createGreybox(){
     const onApron=Math.abs(p.x-runout.x)<runout.w/2+9&&Math.abs(p.z-runout.z)<runout.d/2+9;
     if(far&&!onApron)palm.raft=null;
   };
-  palm.ramp.topAt=(x,z)=>PLAZA+4*clamp((-3-z)/12);
+  // The north-west edge follows the intake, then opens out toward
+  // the one-way drop. Keep the landing at the foot of the lift wall
+  // outside the paved outline so a short step off it is still safe.
+  const court=palm.court={outline:[[-96,-64],[-85,-65.5],[-49,-65.5],[-49,-3],
+    [-83,-3],[-83,-20],[-94,-20],[-94,-45],[-96,-55]]};
+  court.floor=shaped(-72.5,-34.25,47,62.5,PLAZA,'palm',(x,z)=>inPoly(court.outline,x,z));
+  court.apron=bed(-98,-59.5,4,9,PLAZA,'trail');
+  // Finite retaining runs only at open drops. Ends lap into solid banks.
+  // Match the tower screen clearance for charged double/dash/hover chains.
+  const screenRise=9.33;
+  court.guards=[[-100,-64,-96,-64],[-96,-64,-85,-65.5],[-85,-65.5,-49,-65.5],
+    [-49,-65.5,-49,-29.95],
+    [-100,-55,-96,-55],[-96,-55,-94,-45]].map(([x,z,X,Z])=>{
+    const dx=X-x,dz=Z-z,len=hyp(dx,dz);
+    const wall=shaped((x+X)/2,(z+Z)/2,Math.abs(dx)+.8,Math.abs(dz)+.8,PLAZA+screenRise,'fence',(u,v)=>{
+      const t=clamp(((u-x)*dx+(v-z)*dz)/(len*len));
+      return hyp(u-x-dx*t,v-z-dz*t)<.37;
+    },screenRise);
+    return Object.assign(wall,{len,angle:Math.atan2(dx,dz)});
+  });
   // While the slide is dry a frame covers its start pad.
   palm.gate=bed(dockX,dockZ+11,12,3,launchY+3.5,'gate',3.5);
   // The old lower deck remains safe for older checkpoints. The pump is upstairs.
@@ -559,16 +579,15 @@ function createGreybox(){
     terrace:bed(-112,-57,24,16,22,'terrace'),
     // The short-cable bay shares its west jamb with the staff grille.
     // Close the rear return against the high intake wall, clear of the crossing.
-    rock:bed(-90,-31.5,14,27,22.5,'rock'),
+    rock:bed(-95.5,-31.5,3,27,22.5,'rock'),
+    nookReturn:bed(-88.5,-19,11,2,22.5,'rock'),
     nookBack:bed(-98.5,-19.5,3,3,22.5,'rock'),
     // Cap the former gully pocket behind the nook at bank height.
     nookApron:bed(-98.5,-24,3,6,12,'trail'),
     rockWest:bed(-99.5,-12,1,12,20,'rock'),
     rockEast:bed(-85.5,-12.5,5,11,13.5,'rock'),
-    landing:bed(-70.1,-50,20.2,26,12,'palm'),
-    // Low gully at trail height inside the switchback: a slip off the slope, rock or deck
-    // lands back on walkable ground, not in the void. It stops short of the slide line.
-    gully:bed(-89.75,-20,20.5,34,PLAZA,'trail'),
+    // Service floor remains independent of the public paving.
+    gully:bed(-91.5,-10.5,17,15,PLAZA,'trail'),
     // Service chute bed (v0.31: deeper under the flat crossing) and the grates at each end:
     // the intake the rafts rise from and the run-off they leave by. The grates stand 6
     // above the rafts, past the 5.04 jump chain, so nobody walks along them to skip it.
@@ -596,9 +615,6 @@ function createGreybox(){
   flight.topAt=(x,z)=>PLAZA+4*clamp((flight.footZ-z)/(flight.footZ-flight.headZ));
   // Invisible ceiling where the trail passes under the slide, so a jump can't reach it.
   hillside.underSlide=bed(-77,1,4,8,12.6,'ceiling',2.2);hillside.underSlide.riverPart=true;hillside.underSlide.base=10.4;
-  // One-way drops from the terrace to the old deck's landing: 5.6 then 4.4. The first is
-  // past the 5.04 jump chain, so the lift stays the only way up.
-  hillside.ledge=bed(-90.1,-59.5,19.8,9,16.4,'ledge');
   // The lift rises from the far bank's south edge to the terrace once the cable is plugged in.
   const lift=bed(-112,-47,4,4,12,'lift',1);Object.assign(lift,{low:12,high:22,goal:12,dwell:0,idle:0,armed:true});
   hillside.lift=lift;
@@ -923,6 +939,11 @@ function createGreybox(){
   Object.assign(d,{cableFloor:12,cableLength,cablePosts:[],reel,bank:reel,outlet,
     installed:true,connected:false,rope:[],carrying:null,transfer:null,queuePlug:false,taut:false});
   d.battery={x:reel.x,y:12,z:reel.z};
+  // The raft cable's plug is d's only while no other supply has lent Joelbot's hands.
+  d.ownsPlug=()=>d.carrying==='plug'&&!d.plugFrom;
+  // Its plug rests on the reel's bank beside the chute; the crossing water and the rafts
+  // are never somewhere it can lie (see cableDry below, set once the chute exists).
+  d.restAt={x:reel.x+1.35,z:reel.z-1.7,yaw:Math.PI*.82};
   attachSupply(d);
   d.bank=bank;
   const supplyInteract=d.interact;
@@ -937,6 +958,8 @@ function createGreybox(){
     notice:{get:()=>d.notice,set:v=>{d.notice=v}},
     message:{get:()=>d.message,set:v=>{d.message=v}}
   });
+  // The gondola battery has no lead of its own.
+  Object.assign(cell,{noCable:true,sharedHands:true,ownsPlug:()=>false});
   Object.assign(cell,{cableFloor:22,cableLength:4,cablePosts:[],bank:station.seat,outlet:station.seat,
     battery:{...reeds.pedestal},installed:false,connected:false,rope:[],slack:4,taut:false,
     // A dropped battery stays where Joelbot stands; game.js only allows E on the ground.
@@ -949,12 +972,18 @@ function createGreybox(){
   // message are shared with d; d.plugFrom says which cable a held plug belongs to.
   const service=d.service=Object.create(d,{
     carrying:{get:()=>d.plugFrom==='staff'?d.carrying:null,set:v=>{d.carrying=v;d.plugFrom=v==='plug'?'staff':null}},
+    // One pair of hands: the plug-in animation plays through d's transfer.
+    transfer:{get:()=>d.transfer,set:v=>{d.transfer=v}},
     notice:{get:()=>d.notice,set:v=>{d.notice=v}},
     message:{get:()=>d.message,set:v=>{d.message=v}}
   });
+  // Both terminals face out of the nook's back wall (+z), as the v0.252 floor pose drew them;
+  // the plug rests on the floor where that pose put it, now as the cable's real end.
   Object.assign(service,{cableFloor:PLAZA,cableLength:Math.hypot(staff.socket.x-staff.reel.x,staff.socket.z-staff.reel.z)+1.4,cablePosts:[],
-    bank:staff.reel,outlet:staff.socket,battery:{...staff.reel},installed:true,connected:false,rope:[],slack:0,taut:false,transfer:null,queuePlug:false,
-    land:true,progress:[1]});
+    bank:staff.reel,outlet:staff.socket,battery:{...staff.reel},installed:true,connected:false,rope:[],slack:0,taut:false,queuePlug:false,
+    land:true,progress:[1],sharedHands:true,bankYaw:0,outletYaw:0,ownsPlug:()=>d.carrying==='plug'&&d.plugFrom==='staff',
+    restAt:{x:staff.reel.x-1.9,z:staff.reel.z+1.2,yaw:Math.PI/2+.25},
+    onSeat(){d.notice=3;d.message='Switch powered · Spin it to open the staff gate';parkSave.save()}});
   attachSupply(service);
   d.plugFrom=null;
   function staffOpen(announce){
@@ -981,12 +1010,11 @@ function createGreybox(){
   // E in the nook: the switch, the held short-cable plug, or taking the plug from its reel.
   function serviceInteract(p){
     if(d.carrying==='plug'&&d.plugFrom==='staff'){
-      const was=service.connected;service.interact(p);
-      if(service.connected&&!was){d.notice=3;d.message='Switch powered · Spin it to open the staff gate';parkSave.save()}
+      service.interact(p);
       return true;
     }
     if(d.carrying)return false;
-    if(!service.connected&&Math.abs(p.y-PLAZA)<.65&&Math.hypot(p.x-staff.reel.x,p.z-staff.reel.z)<2.75){
+    if(service.canTake(p)){
       service.interact(p);
       if(d.carrying==='plug'){d.notice=2.2;d.message='Short cable · Plug it into the switch socket'}
       return true;
@@ -994,7 +1022,7 @@ function createGreybox(){
     return false;
   }
   let stop='entry',available=true;
-  const spawns={canopy:{x:origin+54,y:21.5,z:-43},coolant:{x:origin+133+site.dx,y:20,z:-10+site.dz},works:{x:works.hall.x,y:8,z:works.hall.z},entry:{x:origin,y:PLAZA,z:74},hub:{x:origin,y:PLAZA,z:20},palm:{x:origin-70,y:12,z:-24},meadow:{x:origin-106,y:12,z:-25},outlet:{x:origin-108,y:12,z:-40},overlook:{x:station.endX,y:22,z:dockZ+3},terrace:{x:origin-112,y:22,z:-60},bank:{x:origin,y:BANK,z:bankEdge-6}};
+  const spawns={canopy:{x:origin+54,y:21.5,z:-43},coolant:{x:origin+133+site.dx,y:20,z:-10+site.dz},works:{x:works.hall.x,y:8,z:works.hall.z},entry:{x:origin,y:PLAZA,z:74},hub:{x:origin,y:PLAZA,z:20},palm:{x:origin-70,y:PLAZA,z:-24},meadow:{x:origin-106,y:12,z:-25},outlet:{x:origin-108,y:12,z:-40},overlook:{x:station.endX,y:22,z:dockZ+3},terrace:{x:origin-112,y:22,z:-60},bank:{x:origin,y:BANK,z:bankEdge-6}};
   // Test starts seed the same state as a played checkpoint. Keep the real
   // checkpoint in memory as well, including when browser storage is disabled.
   let savedRun=null,testing=null;
@@ -1108,7 +1136,11 @@ function createGreybox(){
           if(!testing&&!openingComplete&&stop==='entry'&&!d.pumps&&!s.cable&&!s.staffGate&&!s.gondola)
             yard?.restore(s.tutorial?.mask,s.tutorial?.entered);
           if(d.pumps)works.restore(s.repairs);
-          else if(stop==='works')stop='hub';
+          else{
+            // A pre-Palm save can also record the original pump layout.
+            if(Number.isInteger(s.repairs?.mask))works.restore({mask:s.repairs.mask});
+            if(stop==='works')stop='hub';
+          }
           if(stop==='coolant'&&!works.tripped)stop=d.pumps?'works':'hub';
           // v0.28 saves stored a fitted battery; it powered the same lift the cable powers now.
           if(s.cable===true||s.battery===true){d.connected=true;d.restoreCable()}
@@ -1151,11 +1183,12 @@ function createGreybox(){
     get stop(){return stop},
     get label(){return {canopy:'Canopy Court',coolant:'Coolant gallery',works:'Filter Works',entry:'Greybox entrance',hub:'Greybox plaza',palm:'Greybox Palm River',meadow:'Greybox chute meadow',outlet:'Greybox chute far bank',overlook:'Greybox pump deck',terrace:'Greybox upper terrace',bank:'Greybox far bank'}[stop]+(available?'':' · Session only')}
   };
-  // A cable in hand is never saved: a reset or reload reels it back in. A plugged-in
-  // cable stays plugged.
+  // A cable in hand or lying loose is never saved: a reset or reload reels it back to its
+  // resting plug, and a half-finished plug-in is cancelled. A seated cable stays plugged.
   function unplug(){Object.assign(d,{connected:false,rope:[],carrying:null,transfer:null,queuePlug:false,taut:false})}
   function reelIn(){
-    if(d.plugFrom==='staff'){d.carrying=null;d.plugFrom=null;if(!service.connected)service.rope=[]}
+    if(d.plugFrom==='staff'){d.carrying=null;d.plugFrom=null}
+    if(!service.connected)service.rope=[];
     if(d.carrying==='battery'||d.toss)batteryHome();
     if(!d.connected)unplug();else{d.carrying=d.transfer=null}
   }
@@ -1220,13 +1253,12 @@ function createGreybox(){
       if(cell.installed&&!seated){d.notice=3;d.message='Battery seated · Gondola powered';parkSave.save()}
       return;
     }
-    const was=[d.carrying,d.connected,d.notice];
+    const was=[d.carrying,d.connected,d.notice,d.transfer];
     supplyInteract(p);
-    if(d.connected&&!was[1]){
-      d.notice=3;d.message='Cable plugged in · Lift powered';parkSave.save();return;
-    }
-    if(d.carrying===was[0]&&d.connected===was[1]&&d.notice===was[2])useValve(p);
+    if(d.carrying===was[0]&&d.connected===was[1]&&d.notice===was[2]&&d.transfer===was[3])useValve(p);
   };
+  // Power and the save wait for the pins to seat at the end of the plug-in animation.
+  d.onSeat=()=>{d.notice=3;d.message='Cable plugged in · Lift powered';parkSave.save()};
   d.spin=p=>{if(!d.canyon.spin(p)&&!works.spin(p)&&!spinSwitch(p))useValve(p)};
   {
     const raftLimit=d.limitCable;
@@ -1240,6 +1272,8 @@ function createGreybox(){
     w:ch.flat.x1-ch.flat.x0,d:ch.z1-ch.z0,h:hillside.chuteBed.h,surface:ch.surface
   };
   d.waterAt=p=>tutorial?.pools.find(b=>b.contains(p.x,p.z))??(water.surface>.05&&inside(water,p)?water:inside(runout,p)?runout:inside(wave,p)?wave:inside(reeds.water,p)?reeds.water:inside(crossingWater,p)?crossingWater:null);
+  // The raft cable can only lie on the banks: never on the crossing water or a raft over it.
+  d.cableDry=q=>!(Math.abs(q.x-crossingWater.x)<=crossingWater.w/2+.35&&Math.abs(q.z-crossingWater.z)<=crossingWater.d/2+.35);
   function cableInWater(p){
     return d.carrying==='plug'&&!d.plugFrom&&inside(crossingWater,p)&&
       p.y<ch.surface&&!ch.rafts.some(r=>r.loaded&&!r.broken&&d.aboard(p,r));
@@ -1247,8 +1281,9 @@ function createGreybox(){
   function wash(p,dt){
     if(!d.washing){
       d.washing={x:p.x,y:p.y,z:p.z,t:0,water:crossingWater};
-      d.carrying=null;d.rope=[];d.slack=d.cableLength;d.taut=false;
-      d.notice=2.3;d.message='Zap! Cable returned to the reel';
+      // The plug pulls back to the last bank Joelbot carried it on; the rescue is unchanged.
+      d.dropCable(p,true);d.transfer=null;d.taut=false;
+      d.notice=2.3;d.message='Zap! Cable dropped back on the bank';
       globalThis.sound?.('splash');
     }
     const w=d.washing,previous=w.t;
@@ -1854,7 +1889,7 @@ function createGreybox(){
     if(inside(wave,p)&&p.y<wave.surface-.3)return ['Wave pool · Swim to the beach or hop out',null];
     // Lower Palm River ascent, west of the short path.
     const H=hillside,onRaft=ch.rafts.some(r=>!r.broken&&d.aboard(p,r));
-    if(d.washing)return ['Zap! Cable returning to the reel',null];
+    if(d.washing)return ['Zap! Cable dropped back on the bank',null];
     if(d.aboard(p,car)&&!d.aboard(p,overlook)&&!d.aboard(p,H.terrace)){
       if(!cell.installed)return ['Gondola needs a battery · Return to the terrace',station.pad];
       if(car.z!==car.goal)return ['Gondola · Cross above the rafts',null];
@@ -1870,6 +1905,12 @@ function createGreybox(){
       if(cell.installed)return ['Gondola powered · Back to the terrace',station.pad];
       if(Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55)return ['E · Pick up the battery',cell.battery];
       return [p.y<21.9?'Reed pool · Swim or hop to the battery':'Reed pool · Hop the stones to the battery',cell.battery];
+    }
+    if(d.transfer?.kind==='insert'&&d.plugFrom!=='pump')return [d.plugFrom==='staff'?'Plugging in the short cable…':'Plugging in…',null];
+    // A plug set down away from its reel: point back to where it lies.
+    for(const [s,short] of [[d,false],[service,true]]){
+      const cue=!d.carrying&&s.cableCue(p);
+      if(cue&&Math.hypot(p.x-cue[1].x,p.z-cue[1].z)<(short?9:24)&&Math.abs(p.y-cue[1].y)<4)return short?[cue[0].replace(/cable$/,'short cable'),cue[1]]:cue;
     }
     if(d.carrying==='plug'&&d.plugFrom!=='staff'){
       if(Math.hypot(p.x-d.outlet.x,p.z-d.outlet.z)<1.85)return ['E · Plug in the cable',d.outlet];
@@ -1908,8 +1949,8 @@ function createGreybox(){
       return ['Staff Only · Power the gate from the service nook',staff.nook];
     }
     if(local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z<ch.z0))return ['Palm River trail · Follow the hillside',p.z>-3?H.slope:H.meadow];
-    if(local< -50&&p.y>11.9){
-      return ['Back down the slope · Follow the trail west',{x:origin-69,z:1}];
+    if(d.aboard(p,court.floor)||d.aboard(p,court.apron)||local< -50&&p.y>11.9){
+      return ['Palm River · Follow the trail west',{x:origin-69,z:1}];
     }
     if(d.pumps===0)return ['Dry gap · Pump 1 is west at Palm River',local< -50?H.slope:{x:origin-48,z:1}];
     if(d.pumps===1){
@@ -3305,11 +3346,22 @@ function pumpGallery(d,bed){
     block(x,-18,5,6,24,'cooler',20);
     const bank={x:O+x,y:8,z:dz+15},outlet={x:O+x,y:8,z:dz+5.4};
     for(const a of [bank,outlet])block(x,a.z-dz,1.54,1.32,9.18,'terminal',8);
+    // The reel faces down the bay to its outlet; the outlet faces back up it.
     const unit={x,id:i+1,bank,outlet,cableLength:11,cableFloor:8,cablePosts:[],
-      battery:{...bank},installed:true,land:true,rope:[],transfer:null,
+      battery:{...bank},installed:true,land:true,rope:[],sharedHands:true,stillCable:true,
       get carrying(){return w.held===unit?d.carrying:null},
       set carrying(value){w.held=value?unit:null;d.carrying=value;d.plugFrom=value?'pump':null},
-      set message(value){d.message=value},set notice(value){d.notice=value}};
+      // One pair of hands: the plug-in animation plays through d's transfer.
+      get transfer(){return d.transfer},set transfer(value){d.transfer=value},
+      get waterAt(){return d.waterAt},
+      set message(value){d.message=value},set notice(value){d.notice=value},
+      onSeat(){
+        if(count()===6){
+          w.tripped=true;w.fault=1.45;
+          notice('Overload! Coolant empty · Ride the pistons','overload');
+        }else notice('Pump '+unit.id+' online · '+count()+' / 6');
+        sync();d.parkSave.save();
+      }};
     attachSupply(unit);
     return unit;
   });
@@ -3321,16 +3373,21 @@ function pumpGallery(d,bed){
     for(const u of w.units)u.running=u.connected&&(!w.tripped||w.online);
   }
   w.release=()=>{
-    if(w.held){w.held.rope=[];w.held.carrying=null}
+    // Held or set down, an unplugged lead goes back to its resting plug.
+    if(w.held)w.held.carrying=null;
+    for(const u of w.units)if(!u.connected){u.rope=[];u.loose=null}
     deploy(w.online?3:0);w.door.open=0;w.door.broken=false;
     w.resetLine();w.shot=w.fault=0;w.fill=w.online?1:0;sync();
   };
   w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online});
   w.restore=save=>{
-    const legacy=save?.pressure&&save.fuse;
-    const mask=legacy?63:Number.isInteger(save?.mask)?save.mask:0;
+    // Only a fresh hall starts with 1, 3 and 6 seated. A saved mask
+    // describes every socket, including the ones left unplugged.
+    const explicit=Number.isInteger(save?.mask);
+    const legacy=!explicit&&save?.pressure&&save.fuse;
+    const mask=explicit?save.mask:legacy?63:37;
     for(const [i,u] of w.units.entries()){
-      u.connected=i%2===0||!!(mask&(1<<i));u.rope=[];u.taut=false;
+      u.connected=!!(mask&(1<<i));u.rope=[];u.taut=false;
       if(u.connected)u.restoreCable();
     }
     w.tripped=count()===6;
@@ -3339,21 +3396,16 @@ function pumpGallery(d,bed){
     w.guard.dead=w.cleared;w.switch.reject=0;w.release();
   };
   w.restore();
+  // E: the shared supply plugs in (seat and save in unit.onSeat), sets a held lead down
+  // (off the hall floor it pulls back to the last floor Joelbot carried it over), or picks
+  // up a resting or dropped plug.
   w.interact=p=>{
     if(!d.turbineOn||w.tripped||d.carrying&&!w.held)return false;
-    if(w.held&&Math.abs(p.y-8)>.65){
-      w.held.rope=[];w.held.carrying=null;return true;
-    }
-    const u=w.held||w.units.find(a=>!a.connected&&Math.hypot(p.x-a.bank.x,p.z-a.bank.z)<2.75);
+    if(d.transfer?.kind==='insert'&&w.units.includes(d.transfer.owner))return true;
+    const plugGap=a=>{const e=a.plugAt();return e?Math.hypot(p.x-e.x,p.z-e.z):Infinity};
+    const u=w.held||w.units.filter(a=>!a.connected&&a.canTake(p)).sort((a,b)=>plugGap(a)-plugGap(b))[0];
     if(!u)return false;
     u.interact(p);
-    if(u.connected){
-      if(count()===6){
-        w.tripped=true;w.fault=1.45;
-        notice('Overload! Coolant empty · Ride the pistons','overload');
-      }else notice('Pump '+u.id+' online · '+count()+' / 6');
-      sync();d.parkSave.save();
-    }
     return true;
   };
   w.guard.onDefeat=()=>{
@@ -3387,8 +3439,14 @@ function pumpGallery(d,bed){
   w.hint=p=>{
     if(!d.turbineOn)return ['Restore Palm River first',w.shutter];
     if(w.online)return [p.y>17?'Pumps running · Green exit':'Return to Basin Plaza',p.y>17?w.exit:p.x>w.hall.x+7?w.hall:w.entrance];
+    if(d.transfer?.kind==='insert'&&w.units.includes(d.transfer.owner))return ['Plugging in pump '+d.transfer.owner.id+'…',null];
     if(w.held)return ['E · Connect pump '+w.held.id,w.held.outlet];
     if(!w.tripped){
+      // A lead set down away from its reel: point back to where it lies.
+      for(const u of w.units){
+        const cue=!d.carrying&&u.cableCue(p);
+        if(cue)return [cue[0].replace(/the cable$/,'cable '+u.id).replace(/cable$/,'cable '+u.id),cue[1]];
+      }
       const nearest=w.units.filter(u=>!u.connected).sort((a,b)=>Math.abs(p.x-a.bank.x)-Math.abs(p.x-b.bank.x))[0];
       return ['Filter Works · '+count()+' / 6 · E to take cable '+nearest.id,nearest.bank];
     }

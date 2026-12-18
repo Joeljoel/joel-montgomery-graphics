@@ -68,7 +68,9 @@ walk('x',62);walk('z',-15);tap('KeyE');assert.equal(demo.carrying,'plug');
 walk('z',-9);press('KeyD');ticks(330);release('KeyD');ticks(30);
 assert(demo.taut&&!demo.reaches);tap('KeyE');assert(!demo.carrying);
 walk('x',62);walk('z',-15);tap('KeyE');walk('z',-18);walk('x',74);walk('z',-15);tap('KeyE');
-assert(demo.connected);
+// v0.372: the plug seats at the end of a short lift-and-insert; power waits for it.
+assert(!demo.connected&&demo.transfer?.kind==='insert'&&demo.carrying==='plug','seating, not yet powered');
+until(()=>demo.connected);assert(!demo.carrying&&!demo.transfer);
 for(const n of demo.rope)for(const b of demo.posts)assert(Math.hypot(n.x-b.x,n.z-b.z)>=b.r);
 
 assert(!demo.ready());walk('z',-12.3);walk('x',74.7);tap('KeyF');ticks(46);assert(demo.ready());

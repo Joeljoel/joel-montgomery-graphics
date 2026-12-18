@@ -1,14 +1,14 @@
 import {raftWakes} from './raft-wakes.js?v=0.367.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.336.0-dev';
 import {openingCast} from './guest-art.js?v=0.350.0-dev';
-import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.365.0-dev';
+import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.369.0-dev';
 import {cabinetArt} from './control-kit.js?v=0.293.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.292.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.344.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
-import {palmGarden} from './palm-garden.js?v=0.344.0-dev';
-import {summitModel,bowlJets} from './orange-bowl.js?v=0.365.0-dev';
+import {palmGarden} from './palm-garden.js?v=0.370.0-dev';
+import {summitModel,bowlJets} from './orange-bowl.js?v=0.369.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.332.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.175.0-dev';
@@ -35,8 +35,8 @@ import {crowdView,viewCamera} from './crowd.js?v=0.356.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.323.0-dev';
 import {group,part,box,rod,ring,ball,tube,bake,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.365.0-dev';
-import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.239.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.372.0-dev';
+import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.372.0-dev';
 
 
 
@@ -1021,7 +1021,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     return new T.MeshPhongMaterial({map,shininess:50,specular:0x444444});
   })();
   for(const b of d.platforms){
-    if(b.nookCourse||b===d.palm.queue.belt.housing)continue;
+    if(b.nookCourse||b===d.palm.queue.belt.housing||b===d.palm.court.floor)continue;
     if(b===d.hillside.rockEast){
       const face=new T.Shape();
       face.moveTo(18,-8);face.lineTo(7,-8);
@@ -1084,22 +1084,38 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       continue;
     }
     if(b===d.palm.path||(b.kind==='mouth'&&b.x-O===-48&&b.z===1))continue; // Shared threshold surface below.
-    if(b===d.palm.hill){
-      // v0.248: the block stays as the core; palm-garden.js sheets it in planted sandstone.
-      box(g,0xc58455,b.x-O,b.h-b.thickness/2,b.z,b.w-.3,b.thickness-.3,b.d-.3);
-      box(g,0x6d9a43,b.x-O,b.h-.1,b.z,b.w-.1,.2,b.d-.1);
+    if(b===d.palm.returnWall||b===d.hillside.nookReturn){
+      box(g,0xb46e46,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
       continue;
     }
     box(g,b===d.corridor.north?0x91694e:palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
   }
-  // The Palm River slope: flat at 8 by the path, a 4-unit climb, flat at 12 by the deck.
+  // One closed plinth cut to the same perimeter as the walking surface.
+  const court=d.palm.court;
   {
-    const r=d.palm.ramp,x=r.x-O,top=r.z-r.d/2,bottom=r.z+r.d/2;
-    box(g,palette.path,x,4,(bottom+(-3))/2,r.w,8,bottom+3);
-    box(g,palette.path,x,6,(top+(-15))/2,r.w,12,-15-top);
-    const run=12,rise=4,tilt=Math.atan2(rise,run);
-    box(g,palette.path,x,10-.5/Math.cos(tilt),-9,r.w,1,Math.hypot(run,rise)).rotation.x=tilt;
-    box(g,0xc9a874,x,4,-9,r.w-.2,8,12);
+    const shape=new T.Shape();
+    court.outline.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));
+    shape.closePath();
+    const y=court.floor.h;
+    part(g,new T.ExtrudeGeometry(shape,{depth:y+8,bevelEnabled:false}),0xc99a70,0,-8,0).rotation.x=-Math.PI/2;
+    // A clear screen above the handrail keeps jump chains on the guest side.
+    const glass=new T.MeshPhongMaterial({color:0x94e1e9,transparent:true,opacity:.115,depthWrite:false,side:T.DoubleSide});
+    for(const b of court.guards){
+      const edge=group(g,b.x-O,y,b.z);
+      edge.rotation.y=b.angle;
+      const n=Math.ceil(b.len/3.2),h=b.h-y;
+      box(edge,0xffda9d,0,.095,0,.48,.19,b.len+.02);
+      for(const yy of [.34,1.34])box(edge,0x235462,0,yy,0,.08,.085,b.len);
+      box(edge,0xf4b13d,0,1.415,0,.128,.074,b.len+.02);
+      box(edge,0x7ba9ae,0,h,0,.045,.048,b.len);
+      for(let i=0;i<=n;i++){
+        const z=b.len*(i/n-.5);
+        box(edge,0x235462,0,.8,z,.115,1.27,.115);
+        box(edge,0x588990,0,(h+1.4)/2,z,.042,h-1.4,.042);
+      }
+      const pane=part(live,new T.PlaneGeometry(b.len,h-.2),glass,b.x-O,y+(h+.2)/2,b.z);
+      pane.rotation.y=b.angle-Math.PI/2;pane.castShadow=false;
+    }
   }
   // Both landings, tread centres and handrails use the authored walk profile.
   const H=d.hillside,skyBlue=0x8fd3f4;
@@ -1128,7 +1144,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // v0.47: the guest steps lead to the slide stairs; the service chute is through the staff gate.
   for(const z of [-3.3,2.3])rod(g,navy,-107.8,11.2,z,.08,6.4);
   label(g,'PALM SLIDE STAIRS ↑',-107.75,14,-.5,5.6,.8,'#0b7a6e').rotation.y=Math.PI/2;
-  for(const [x,z,y] of [[-86,-34,8],[-102,-38,12],[-118,-62,22],[-104,-52,22],[-60,-60,12]]){
+  for(const [x,z,y] of [[-102,-38,12],[-118,-62,22],[-104,-52,22]]){
     rod(g,0x8a6a3e,x,y+2,z,.25,4);ball(g,0x4f9d49,x,y+4.4,z,1.6,.8,1.6);
   }
   palmRidge(g);
@@ -1253,9 +1269,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   for(let x=FL.x0+.5;x<FL.x1;x+=1)box(g,white,x,CH.top+.025,CH.z1+.16,.65,.05,.23);
   // Cable reel and lift outlet: slide-park.js's supply view, set on the meadow's height.
   // d.bank stays the gap platform, so the view sees the reel as its bank.
-  // The reel's view only ever shows the cable in hand; the gondola battery has its own.
+  // The reel's view only ever shows the raft cable; the gondola battery has its own. The shared
+  // transfer is shown only when it is this cable's plug-in (supplyView checks its owner).
   const supply=group(scene,0,0,0),cable=Object.create(d,{
-    bank:{value:d.reel},carrying:{get:()=>d.carrying==='plug'&&!d.plugFrom?'plug':null},transfer:{get:()=>null}});
+    bank:{value:d.reel},carrying:{get:()=>d.carrying==='plug'&&!d.plugFrom?'plug':null},transfer:{get:()=>d.transfer}});
   const supplies=supplyView(supply,supply,cable,scene,player);
   // Reed pool: water that flashes when it zaps, round stones, the pedestal island, reeds.
   const R=H.reeds,rw=R.water;
@@ -1437,7 +1454,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // concrete service bay. Flat faces bake with the surrounding scenery.
     const paving=[0xeab98f,0xedbf95,0xe7b58a,0xf0c59e,0xeebd91];
     for(let row=0;row<12;row++){
-      const inside=row<3,left=-108,right=inside?-100:row<6?-83:-53;
+      const inside=row<3,left=-108,right=inside?-100:row<6?-49:-53;
       const z=inside?-10+row*4/3:-6+(row-3)*11/9,depth=inside?4/3:11/9;
       for(let i=0;i<=(right-left)/2;i++){
         const x=left+2*i-(row%2),a=Math.max(x,left)+.012,b=Math.min(x+2,right)-.012;
@@ -1446,6 +1463,37 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         part(g,geo,paving[(i*7+row*3+i*row)%5],(a+b)/2,8.019,z+depth/2).rotation.x=-Math.PI/2;
       }
     }
+    // Staggered courses clipped to the splayed west edge and north bevel.
+    // One vertex-colour batch for the field, with two inset border courses.
+    const pos=[],colors=[],tone=new T.Color();
+    const west=z=>z< -55?-96:z< -45?-96+(z+55)*.2:z< -20?-94:-83;
+    const north=x=>-64-1.5*T.MathUtils.clamp((x+96)/11,0,1);
+    const cuts=[-65.5,-64,-55,-45,-20,-6];
+    for(let k=1,row=0;k<cuts.length;k++){
+      const start=cuts[k-1],n=Math.round((cuts[k]-start)*.8),step=(cuts[k]-start)/n;
+      for(let j=0;j<n;j++,row++){
+        const z=start+j*step+.012,Z=z+step-.024;
+        for(let x=-97-row%2;x< -49;x+=2){
+          const l=x+.013,r=Math.min(x+2,-49)-.013;
+          const a=Math.max(l,west(z)+.014),b=Math.max(l,west(Z)+.014);
+          if(r<=a&&r<=b)continue;
+          const c=Math.min(a,r),e=Math.min(b,r),u=Math.min(Z,Math.max(z,north(c))),v=Math.min(Z,Math.max(z,north(r)));
+          if(u>=Z&&v>=Z)continue;
+          const border=z< -63||x>=-52||x<west(z)+1.5;
+          tone.setHex(paving[Math.floor(2.5+2.49*Math.sin(x*18.73+row*4.51+x*row*1.217))]);
+          if(border)tone.multiplyScalar(.81);
+          for(const [X,L] of [[c,u],[e,Z],[r,Z],[c,u],[r,Z],[r,v]]){
+            pos.push(X,8.019,L);colors.push(tone.r,tone.g,tone.b);
+          }
+        }
+      }
+    }
+    const tiles=new T.BufferGeometry();
+    tiles.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    tiles.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    tiles.computeVertexNormals();
+    const field=part(live,tiles,new T.MeshLambertMaterial({vertexColors:true}),0,0,0);
+    field.receiveShadow=true;field.castShadow=false;
     const st=SF.steps,x0=-114,x1=-108,n=10;
     for(let i=0;i<n;i++){
       const xa=x0+i*(x1-x0)/n,xb=xa+(x1-x0)/n,top=st.topAt(O+(xa+xb)/2,0);
@@ -1591,8 +1639,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     }
     for(let i=0;i<9;i++)tuft(-112-i*1.86,12,-11.8,1.55,i);
     for(let i=0;i<3;i++)tuft(-87+i*1.53,8,-6,1.4,i*3);
-    const under=d.flume.samples.under,mz=-8,mouth=under.reduce((a,q)=>Math.abs(q[2]-mz)<Math.abs(a[2]-mz)?q:a);
-    palmGarden(live,tufts,{relief:d.hillside.nookRelief,fallback:palmFallback,mouth:{x:mouth[0],y:mouth[1],z:mz},piers:[-1,1].map(side=>{
+    palmGarden(live,tufts,{relief:d.hillside.nookRelief,fallback:palmFallback,piers:[-1,1].map(side=>{
       const end=side*(palmBeam.length/2-.4);
       return [palmBeam.x+end*Math.sin(palmYaw),palmBeam.z+end*Math.cos(palmYaw)];
     }),jamb:[[[-46.85,-4.55],[-46.12,-5.9],14.6],[[-46.12,-5.9],[-45.35,-8.6],17.1]]});
@@ -1677,7 +1724,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   }
   // Service nook: the short cable's reel and socket (slide-park.js supply view again), the switch
   // panel with a status lamp, and a SERVICE sign at the mouth.
-  const serviceCable=Object.create(d.service,{carrying:{get:()=>d.carrying==='plug'&&d.plugFrom==='staff'?'plug':null},transfer:{get:()=>null}});
+  const serviceCable=Object.create(d.service,{carrying:{get:()=>d.carrying==='plug'&&d.plugFrom==='staff'?'plug':null},transfer:{get:()=>d.transfer}});
   const serviceView=supplyView(supply,supply,serviceCable,scene,player,{x:SF.reel.x-1.9,z:SF.reel.z+1.2,yaw:.25});
   const nookUpdate=palmNook(g,live,d);
   // The gate switch is demo.js's rocker (the slide-repair park's power switch), set on the nook floor.
@@ -4162,9 +4209,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const wheel=ring(live,amber,x,y+1.5,v.z+.1,.8,.12);
     lamps.push({wheel,lamp:ball(live,navy,x,y+3.2,v.z-(v.n===1?0:2.2),.35)});
   }
-  // Palm River pool on the deck (visual), palms by the slope.
-  box(g,0x40c9e0,-74,12.04,-31,9,.06,8);
-  for(const [x,z] of [[-79,-36],[-62,-19],[-68,-35]]){rod(g,0x8a6a3e,x,14,z,.25,4);ball(g,0x4f9d49,x,16.4,z,1.6,.8,1.6);}
   // Keep only the hub-side spout and the working pour.
   const f=d.feed.spout;
   tube(g,amber,[[-36,6,f.z],[f.x-.95,6,f.z],[f.x-.95,f.y,f.z],[f.x,f.y,f.z],[f.x+.8,f.y,f.z]],.45);
@@ -4187,7 +4231,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // The shared ride path is in world coordinates. Keep the static supports
   // local to the greybox, clear of the trail and its underpass.
   const chuteRoot=group(live,-O,0,0),summitMounts=new T.Group(),kitPosts=[],kitShells=[],palmShells=new Map();
-  const palmWater=palmFlow(group(live,-O,0,0),d);
+  const palmWater=palmFlow(group(live,-O,0,0),d,splashdown.height);
   function palmLeg(course){
     const i=chuteRoot.children.length,animate=flume(chuteRoot,course,'palm',null,0,palmWater.lanes.get(course));
     palmShells.set(course,chuteRoot.children[i].children[0]);
@@ -4400,10 +4444,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     label(g,i?'SEAFOAM ↓':'BLUE RUSH ↓',tray.x-O,tray.h+2.4,tray.z-2,3.15,.64,i?'#127357':'#215ead').rotation.y=Math.PI;
   // Flume corridor (no ride yet): lit tunnel portal, underpass beyond Palm River's mouth,
   // and the alongside run in the entry channel.
-  // v0.248: the old brown portal box is gone; palm-garden.js carries the rounded sandstone mouth.
-  // The old scenic pipe disappears into each cut face, leaving the gate view open.
+  // Finish the exposed end of the scenic feed without changing its spline.
   const [westX,westZ]=d.canyon.point(58,-7.65),[eastX,eastZ]=d.canyon.point(58,7.65);
   const outer=tube(slideDetails,tomato,[...d.flume.under.slice(0,-2),[westX,14,westZ]],d.flume.radius);
+  const [fx,fy,fz]=d.flume.under[0];
+  const lid=rod(slideDetails,navy,fx,fy,fz,d.flume.radius+.06,.18);
+  lid.rotation.x=Math.atan2(12,-1.5);
   tube(slideDetails,tomato,[[eastX,13.6,eastZ],d.flume.under.at(-1)],d.flume.radius);
   const channel=tube(slideDetails,tomato,d.flume.alongside,d.flume.radius);
   // Leave the buried Canyon portal abutments and the wall penetration alone.

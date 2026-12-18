@@ -1,4 +1,4 @@
-import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.365.0-dev';
+import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.369.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
 
@@ -21,6 +21,7 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
   function sweep(parent,color,profile,section=d.track){
     const points=[],indices=[],tints=[],stride=profile.length;
     const flowUV=parent===wet&&map?[]:null;
+    const banks=!!(flowUV&&map.userData.flowTime&&(palm||jets));
     const tint=!flowUV&&parent===wet&&waterTint;
     for(let i=0;i<section.length;i++){
       const p=section[i];
@@ -41,6 +42,30 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
       if(i&&(section!==d.track||(i>first&&i<=last))&&(d.short||i<=140||i>164))for(let j=1;j<stride;j++){
         const b=i*stride+j;
         indices.push(b-stride-1,b-stride,b,b-stride-1,b,b-1);
+        if(banks&&j===stride-1){
+          // Two extra quads per station. Include them in the same draw
+          // and the same station interval when the channel drains.
+          const left=i*stride,rim=section.length*stride+i*2;
+          indices.push(rim-2,left-4,left,rim-2,left,rim,
+            left-1,rim-1,rim+1,left-1,rim+1,left+3);
+        }
+      }
+    }
+    // Extend the existing wet toes a short way up the actual rolled lining.
+    // Append after the four-point rows so the splash sampler keeps its indices.
+    if(banks){
+      for(let i=0;i<section.length;i++){
+        const p=section[i],s=i*d.length/(section.length-1);
+        // Ease to the fitted bowl lofts, nozzle seats and runoff cross-sections.
+        const fade=T.MathUtils.smoothstep(Math.min(i-first,last-i),0,4);
+        const jetsHere=jets&&d.spans.some(([a,b,t])=>t==='b'&&s>a-1&&s<b+1);
+        const climb=fade*(jetsHere ? .027 : .25);
+        for(const side of [-1,1]){
+          const x=side*width*(1.42+.54*climb*.91),h=.25+.88*climb;
+          if(p.roll)points.push(...d.section(p,x,h));
+          else points.push(p.x+x*Math.cos(p.face),p.y+h+x*.26*p.bank,p.z-x*Math.sin(p.face));
+          flowUV.push(side<0?-.085:1.085,(phase+s)/9);
+        }
       }
     }
     const finishPockets=jets&&profile===lining&&jetPockets(d,points,indices,jets);
@@ -50,6 +75,7 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     if(finishPockets)finishPockets(geo.attributes.normal);
     if(tint)geo.setAttribute('color',new T.Float32BufferAttribute(tints,3));
     if(flowUV){
+      geo.userData.stationIndices=banks?30:18;
       geo.setAttribute('uv',new T.Float32BufferAttribute(flowUV,2));
       const surface=part(parent,geo,flowingSurface(map,false,palm));
       surface.castShadow=false;
@@ -138,11 +164,10 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
   bake(frame);
   const foam=Array.from({length:map?0:d.track.length<200?6:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
   const spray=Array.from({length:jets||palm?0:d.track.length<200?8:24},()=>ball(wet,0xbfffff,0,0,0,.065));
-  // Optional presentation-only drain. A four-point water profile has
-  // three quads per track interval. Leave the shell and ride path intact.
+  // Optional presentation-only drain. Use the actual index count per station. Leave the shell and ride path intact.
   return (t,showWater=d.ready(),dryUntil=0)=>{
     if(dryUntil||film.drawRange.start){
-      const first=18*Math.max(0,Math.floor((d.track.length-1)*dryUntil)-(d.bowlFloor?d.bowlCut:0));
+      const first=film.userData.stationIndices*Math.max(0,Math.floor((d.track.length-1)*dryUntil)-(d.bowlFloor?d.bowlCut:0));
       film.setDrawRange(first,Math.max(0,film.index.count-first));
     }
     if(jets)d.wakeFilm=showWater?film:null;
@@ -171,20 +196,21 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
   };
 }
 
+// rope: the node list to draw; tip: the plug's tail in world space.
 function wire(root,d){
   const mesh=new T.InstancedMesh(new T.CylinderGeometry(.085,.085,1,10),paint(0xff6722),40);
   mesh.frustumCulled=false;mesh.castShadow=true;root.add(mesh);
   const node=new T.Object3D(),delta=new T.Vector3(),up=new T.Vector3(0,1,0);
   const a=new T.Vector3(),b=new T.Vector3();
-  const tip=new T.Vector3(),socket=new T.Vector3(d.bank.x,(d.cableFloor||0)+.78,d.bank.z+.72);
-  return plug=>{
-    mesh.visible=!!d.rope.length;
-    tip.copy(plug.position);tip.y-=.17;
+  // Leaves the source box through its exit face (slide-park.js cablePorts).
+  const exit=d.ports.exit,socket=new T.Vector3(exit.x,exit.y,exit.z);
+  return (rope,tip)=>{
+    mesh.visible=!!rope.length;
     a.copy(socket);
-    for(let i=1;i<d.rope.length;i++){
+    for(let i=1;i<rope.length;i++){
       // Bend the last few links to meet the moving hand and the bank face.
-      const remaining=d.rope.length-1-i;
-      b.copy(d.rope[i]);
+      const remaining=rope.length-1-i;
+      b.copy(rope[i]);
       if(i<4)b.lerp(socket,1-i/4);
       if(remaining<4)b.lerp(tip,1-remaining/4);
       delta.subVectors(b,a);
@@ -372,20 +398,14 @@ export function slideParkView(scene,d,p,blocksCamera){
   };
 }
 
-// rest (optional, service nook only): {x,z,yaw}. Before pickup the plug lies on the floor there and the same cable
-// mesh runs to it from the socket face; the raft and lift cables pass no rest and are unchanged.
-export function supplyView(root,g,d,scene,p,rest){
-  const restRope=rest?(()=>{
-    // Off the socket face, down to the floor, then a long relaxed S lying flat out to the plug.
-    const sx=d.bank.x,sz=d.bank.z+.72,fy=(d.cableFloor||0)+.1,px=rest.x,pz=rest.z;
-    const c=new T.CatmullRomCurve3([[sx,fy+.68,sz],[sx-.03,fy+.38,sz+.26],[sx-.15,fy,sz+.7],[sx-.6,fy,sz+1.0],[sx-1.05,fy,sz+.6],
-      [sx-1.5,fy,sz+.95],[px+.3,fy,pz+.12],[px+.12,fy,pz]].map(p=>new T.Vector3(...p)));
-    return c.getPoints(29)})():null;
-  const resting=()=>!!rest&&!d.connected&&d.carrying!=='plug'&&!d.rope.length;
-  const wd=rest?Object.create(d,{rope:{get:()=>resting()?restRope:d.rope}}):d;
-  const cable=wire(root,wd),y0=d.cableFloor||0;
+// Every cable supply (park battery bank, Splash Heights, raft reel, staff nook, Filter Works).
+// The simulation owns where the plug is (d.plugAt) and the terminal geometry (d.ports);
+// this only draws them. The old `rest` argument is ignored: the resting plug is now real.
+export function supplyView(root,g,d,scene,p){
+  const cable=wire(root,d),y0=d.cableFloor||0,ports=d.ports,PLUG=ports.dims;
   const left=scene.getObjectByName('LeftElbow'),right=scene.getObjectByName('RightElbow');
-  const other=new T.Vector3(),hand=new T.Vector3();
+  const other=new T.Vector3(),hand=new T.Vector3(),tip=new T.Vector3(),ready=new T.Vector3(),seat=new T.Vector3();
+  const qa=new T.Quaternion(),qb=new T.Quaternion(),yAxis=new T.Vector3(0,1,0);
   const cell=group(root);
   rod(cell,yellow,0,0,0,.32,.86);
   for(const y of [-.43,.43])rod(cell,navy,0,y,0,.335,.105);
@@ -395,19 +415,45 @@ export function supplyView(root,g,d,scene,p,rest){
     for(const s of [-1,1])box(side,navy,0,s*.098,0,.102,.265,.035).rotation.z=-.52;
     box(side,navy,0,0,0,.196,.07,.032);
   }
+  // The plug: body with a cable boot at its tail (local +z) and two pins forward (local -z).
   const plug=group(root);
-  box(plug,coral,0,0,0,.58,.48,.47,.08);
-  for(const x of [-.14,.14])rod(plug,cream,x,.32,0,.05,.22);
-  const lamps=[d.bank,d.outlet].map((b,i)=>{
-    box(g,navy,b.x,y0+.59,b.z,1.54,1.18,1.32,.16);
-    box(g,i?yellow:cream,b.x,y0+.7,b.z,1.56,.79,1.36,.11);
-    rod(g,navy,b.x,y0+1.22,b.z,.42,.13);
-    const light=group(root,b.x,y0+.72,b.z);
+  box(plug,coral,0,0,0,.58,.48,PLUG.body,.08);
+  rod(plug,navy,0,0,PLUG.body/2+.03,.11,.09).rotation.x=Math.PI/2;
+  // Pins are a little slimmer than the .075 x .1 openings they seat in.
+  for(const s of [-1,1])box(plug,cream,s*PLUG.pins,0,-PLUG.body/2-PLUG.pin/2,.05,.075,PLUG.pin,.012);
+  // Terminal boxes turned to their faces. The source has a grommet where the cable leaves;
+  // the mating face carries a socket plate with two real openings for the pins.
+  const terminal=(b,yaw,i)=>{
+    const t=group(root,b.x,y0,b.z);t.rotation.y=yaw;
+    box(t,navy,0,.59,0,1.54,1.18,1.32,.16);
+    box(t,i?yellow:cream,0,.7,0,1.56,.79,1.36,.11);
+    rod(t,navy,0,1.22,0,.42,.13);
+    const mid=PLUG.exitY,plate=PLUG.plate;
+    if(i){
+      // A dark back plate just proud of the band, then a frame whose two gaps are the pin
+      // openings. The frame's front is the mating face the simulation seats against.
+      box(t,0x0b1830,0,mid,plate-.04,.64,.52,.012);
+      const bar=(x,y,w,h)=>box(t,navy,x,y,plate-.018,w,h,.036);
+      bar(0,mid+.205,.64,.11);bar(0,mid-.205,.64,.11);
+      bar(0,mid,PLUG.pins*2-.075,.3);
+      for(const s of [-1,1])bar(s*(PLUG.pins+.1),mid,.125,.3);
+      for(const s of [-1,1])bar(s*PLUG.pins,mid+.1,.075,.1),bar(s*PLUG.pins,mid-.1,.075,.1);
+    }else{
+      ring(t,navy,0,mid,PLUG.half+.03,.13,.04);
+      box(t,0x0b1830,0,mid,PLUG.half+.02,.18,.18,.012);
+    }
+    const light=group(t,0,.72,0);
     for(const side of [-1,1])ring(light,lime,0,0,side*.695,.27,.063);
     return light;
-  });
-  return (a=1,arm,length)=>{
-    const tr=d.transfer,place=tr?.kind==='place';
+  };
+  const lamps=d.noCable?[d.bank,d.outlet].map((b,i)=>terminal(b,0,i)):
+    [terminal(d.bank,ports.source.yaw,0),terminal(d.outlet,ports.mate.yaw,1)];
+  const lieRoll=.32;
+  function pose(pos,yaw,roll=0){plug.position.copy(pos);plug.rotation.set(0,yaw,roll)}
+  const draw=(a=1,arm,length)=>{
+    const owned=d.transfer?.owner&&d.transfer.owner!==d.self?null:d.transfer;
+    const tr=owned?.kind==='insert'?null:owned,inserting=owned?.kind==='insert'?owned:null;
+    const place=tr?.kind==='place';
     const u=tr?tr.u*tr.u*(3-2*tr.u):0;
     const held=tr?(tr.kind==='grab'?u:1-u):Number(d.carrying==='battery');
     const dx=Math.sin(p.face),dz=Math.cos(p.face);
@@ -427,14 +473,43 @@ export function supplyView(root,g,d,scene,p,rest){
     }
     cell.rotation.z=tr?.kind==='place'?.22*Math.sin(2*Math.PI*u):0;
     cell.scale.setScalar(1-.22*held);
-    plug.visible=d.installed&&!place;
-    const socket=d.connected?d.outlet:d.bank;
-    plug.position.set(socket.x,y0+.78,socket.z+.86);
-    if(d.carrying==='plug')plug.position.copy(hand);
-    plug.scale.setScalar(d.carrying==='plug'?.78:1);
-    plug.rotation.set(0,0,0);
-    if(resting()){plug.position.set(rest.x,y0+.3,rest.z);plug.rotation.set(0,rest.yaw||0,Math.PI/2)}
     lamps[0].visible=d.installed&&!place;lamps[1].visible=d.connected;
-    cable(plug);
+    plug.visible=d.installed&&!place;
+    plug.scale.setScalar(1);
+    if(d.noCable){
+      // The gondola cell has no lead; keep its plug seated on the seat's face as before.
+      plug.visible&&=!!d.installed;
+      pose(seat.set(d.outlet.x,y0+.78,d.outlet.z+.86),0);
+      cable([],tip);return;
+    }
+    const m=ports.mate,end=d.plugAt?.();
+    seat.set(m.body.x,m.body.y,m.body.z);
+    let rope=d.rope;
+    if(d.connected)pose(seat,m.yaw);
+    else if(inserting||d.carrying==='plug'){
+      // In the hands, pins forward. Then lift level with the openings and push them home.
+      const handYaw=p.face+Math.PI,scale=.78;
+      if(inserting&&inserting.approach<=.001){
+        const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+        const k=inserting.u,lift=ease(k/.45),push=ease((k-.45)/.4);
+        ready.set(m.ready.x,m.ready.y,m.ready.z);
+        plug.position.copy(hand).lerp(ready,lift).lerp(seat,push);
+        // A small raise on the way up so the lift reads before the push.
+        plug.position.y+=.2*Math.sin(Math.PI*lift)*(1-push);
+        qa.setFromAxisAngle(yAxis,handYaw);qb.setFromAxisAngle(yAxis,m.yaw);
+        plug.quaternion.copy(qa).slerp(qb,lift);
+        plug.scale.setScalar(scale+(1-scale)*lift);
+      }else{pose(hand,handYaw);plug.scale.setScalar(scale)}
+    }else if(end){
+      // Lying on the floor where the simulation put it, rolled a little onto one side.
+      pose(seat.set(end.x,y0+PLUG.lie,end.z),end.yaw,lieRoll);
+      if(end.rest)rope=d.restRope;
+    }
+    plug.updateMatrixWorld();
+    plug.localToWorld(tip.set(0,0,PLUG.body/2+.06));
+    cable(plug.visible?rope:[],tip);
   };
+  // For tests: the drawn plug and the rope tip it hands to the cable mesh.
+  draw.parts={plug,tip};
+  return draw;
 }

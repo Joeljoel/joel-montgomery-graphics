@@ -1,5 +1,5 @@
 import {guestLighting} from './guest-art.js?v=0.350.0-dev';
-import {disturbFilm} from './slide-flow.js?v=0.365.0-dev';
+import {disturbFilm} from './slide-flow.js?v=0.369.0-dev';
 import {moveTrails} from './motion.js?v=0.316.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.356.0-dev';
@@ -10,7 +10,7 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.323.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.368.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.368.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.372.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.323.0-dev';
 import {bossEffects} from './boss-view.js?v=0.343.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.337.0-dev';
@@ -244,9 +244,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.367.0-dev';
-import {landView} from './world.js?v=0.239.0-dev';
-import {slideParkView} from './demo.js?v=0.365.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.372.0-dev';
+import {landView} from './world.js?v=0.372.0-dev';
+import {slideParkView} from './demo.js?v=0.372.0-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
@@ -481,11 +481,11 @@ export function createView(game){
           eye.lerpVectors(aim,camera.position,Math.max(.12,hit-.86/Math.abs(eye.z-aim.z)));
           camera.position.copy(eye);
         }
-        // The two Palm approach ramps rise along Z. When strafing across their
+        // The Palm stair approach rises along Z. When strafing across their
         // sides, ease in ahead of the edge. The live collision always wins.
         if(game.demo.greybox&&!s.pipeAge&&!game.demo.transit&&!game.demo.works.shot&&!s.flume&&zoomAge>=.36){
-          ramp=[game.demo.palm.ramp,game.demo.hillside.slope].find(b=>!b.broken&&
-            Math.abs(aim.x-b.x)<b.w/2+r+2&&Math.abs(aim.z-b.z)<b.d/2+r+2);
+          const stair=game.demo.hillside.slope;
+          if(!stair.broken&&Math.abs(aim.x-stair.x)<stair.w/2+r+2&&Math.abs(aim.z-stair.z)<stair.d/2+r+2)ramp=stair;
         }
         const leadX=ramp&&!s.airborne?player.vx*.22:0;
         const edge=leadX?ramp.x-Math.sign(leadX)*(ramp.w/2+.12):0;
@@ -779,7 +779,7 @@ function summitWash(){
     const d=s.chute,r=s.summit,f=d?.wakeFilm;
     if(!f||s.hideSlides)return;
     const per=(d.track.length-1)/d.length,k=r.s*per;
-    const start=(d.bowlFloor?d.bowlCut:0)+f.drawRange.start/18;
+    const start=(d.bowlFloor?d.bowlCut:0)+f.drawRange.start/f.userData.stationIndices;
     const end=d.bowlInlet?d.bowlCut:d.track.length-1;
     const scale=T.MathUtils.smoothstep(k-start,0,4)*T.MathUtils.smoothstep(end-k,0,5);
     if(!scale)return;

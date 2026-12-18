@@ -58,7 +58,10 @@ for(const [z,direction] of [[C.z1-.55,1],[C.z0+.55,-1]]){
   at(-119,12,direction===1?C.z1+.5:C.z0-.5);
   assert(g.carrying==='plug'&&!g.washing,'dry bank');
   at(-119,11.3,z);
-  assert(g.washing&&!g.carrying&&!g.connected&&!g.rope.length);
+  // v0.372: the wet plug pulls back only to the bank Joelbot last carried it on; the rescue is unchanged.
+  {const end=g.plugAt(),bankZ=direction===1?C.z1+.5:C.z0-.5;
+   assert(g.washing&&!g.carrying&&!g.connected&&g.rope.length===41&&end&&!end.rest,'plug set down, not reeled home');
+   assert(Math.hypot(end.x-(O-119),end.z-bankZ)<.7&&g.cableDry(end),'plug on the dry bank edge '+JSON.stringify(end));}
   orbit();
   press('KeyQ');ticks(8);release('KeyQ');assert(targetAngle>1.27);
   press('KeyE');ticks(8);release('KeyE');assert(Math.abs(targetAngle-1.15)<.001);
@@ -67,7 +70,9 @@ for(const [z,direction] of [[C.z1-.55,1],[C.z0+.55,-1]]){
 }
 takeCable();
 at(-116.5,12,-43.4);tap('KeyE');ticks(30);
-assert(g.connected&&Math.abs(g.slack-slack)<.02,'retry plugs in with normal socket slack');
+// v0.372: seats after the short plug-in; slack is measured to the seated plug's tail.
+assert(!g.connected&&g.transfer?.kind==='insert','plugging in, not yet powered');until(()=>g.connected,240);
+{const t=g.ports.mate.tail;assert(Math.abs(g.slack-(g.cableLength-Math.hypot(g.reel.x-t.x,g.reel.z-t.z)))<.05,'retry plugs in with normal socket slack '+g.slack)}
 console.log('Swim, jump out, cable-only recovery from both banks, camera, retry and socket passed');
 for(const [x,z,target] of [[-107,-65.4,H.terrace],[-108.8,-67.8,R.stones[0]],[-112.6,-73,R.stones[2]],[-110,-78.3,R.islands[0]],[-108.8,-107.8,R.isle]]){
   at(R.pedestal.x-O,22,R.pedestal.z+.9);tap('KeyE');ticks(60);assert.equal(g.carrying,'battery');

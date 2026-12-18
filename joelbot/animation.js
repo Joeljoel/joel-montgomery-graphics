@@ -68,7 +68,8 @@ export function animateRobot(rig){
     const ringCarry=blend('ringCarry',s.raft&&!s.attack?1-waterSeat:0,20);
     const slide=blend('slide',s.slide>0||s.flume||seat>.5?1:0,24);
     const riding=blend('riding',s.flume?1:seat,18),flying=blend('flying',s.soaring?1:0,13);
-    const tr=s.transfer,place=tr?.kind==='place';
+    // A plug-in lifts and pushes with the same forward reach as setting a battery in place.
+    const tr=s.transfer,place=tr?.kind==='place'||tr?.kind==='insert';
     const handling=tr?Math.sin(Math.PI*tr.u):0;
     const cargo=blend('cargo',tr?.kind==='grab'?smooth(tr.u/.38):s.carrying||tr?1:0,26);
     const surf=blend('surf',s.skim>0&&!s.raft||s.grinding?1:0,21);

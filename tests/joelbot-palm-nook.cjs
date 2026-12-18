@@ -23,7 +23,8 @@ log.push('rest spot picks up the existing cable');
 // carried: lights still pulse (connected false). plug into the left socket
 at(S.socket.x+.6,S.socket.z+1.4);
 g.carrying==='plug'||assert.fail('not carrying');
-tap('KeyE');ticks(4);assert(sv.connected&&!S.open,'plug only: connected, gate still shut');
+tap('KeyE');ticks(4);assert(!sv.connected&&g.transfer?.kind==='insert'&&g.transfer.owner===sv,'plugging in, not yet powered');
+ticks(120);assert(sv.connected&&!S.open&&!g.carrying&&!g.transfer,'plug only: connected, gate still shut');
 // switch
 at(S.switch.x,S.switch.z+1.5);angle=targetAngle=Math.PI;tap('KeyF');ticks(60);
 assert(S.open,'spin opens gate');
@@ -45,18 +46,28 @@ const gx=S.gate.x-O,sx=S.stairGate.x-O;
 assert(Math.min(Math.abs(gx+98.94),Math.abs(gx+88.06))>=0&&(gx<-99.2||gx>-87.8),'staff gate x '+gx+' outside roof x -99.14..-87.86');
 assert(sx<-99.2||sx>-87.8,'stair gate outside roof '+sx);
 log.push('roof headroom '+(+m[1]-.2-8).toFixed(2)+' and footprint clear of gate '+gx.toFixed(1)+' and stairs '+sx.toFixed(1));
-// Drop and re-take: E away from the socket puts the plug down (rope cleared, resting again); the same single cable is taken from the reel.
+// Drop and re-take (v0.372): E away from the socket sets the plug down where Joelbot is, keeping its
+// laid route; the same single cable is picked up there again, or wound in from the reel.
 g.pumps=0;reset('greybox');ticks(5);
+{const end=sv.plugAt();assert(end.rest&&Math.hypot(end.x-rest[0],end.z-rest[1])<.01,'resting plug is the sim endpoint');}
 at(rest[0],rest[1]+.4);tap('KeyE');ticks(4);assert.equal(g.carrying,'plug');
 const ropeLen=sv.rope.length;assert(ropeLen>0,'rope while carried');
-at(S.reel.x+6,S.reel.z+7);ticks(2);tap('KeyE');ticks(4);
-assert.equal(g.carrying,null,'dropped');assert.equal(g.plugFrom,null);assert(!sv.connected&&sv.rope.length===0,'no leftover lead after drop');
-// far from the reel nothing can be picked up; back at the resting plug the one cable is taken again
-tap('KeyE');ticks(4);assert.equal(g.carrying,null,'cannot take it from afar');
-at(rest[0],rest[1]+.4);tap('KeyE');ticks(4);assert.equal(g.carrying,'plug');assert.equal(sv.rope.length>0,true);
-for(let i=0;i<3;i++){at(S.reel.x+6,S.reel.z+7);tap('KeyE');ticks(3);at(rest[0],rest[1]+.4);tap('KeyE');ticks(3);assert.equal(g.carrying,'plug')}
-at(S.socket.x+.8,S.socket.z+1.2);tap('KeyE');ticks(4);assert(sv.connected,'still plugs after repeated drops');
-log.push('drop away and re-take x4: single lead, no leftover rope, still plugs in');
+const far=[S.reel.x+6,S.reel.z+7];
+at(far[0],far[1]);ticks(2);tap('KeyE');ticks(4);
+assert.equal(g.carrying,null,'dropped');assert.equal(g.plugFrom,null);
+{const end=sv.plugAt();assert(!sv.connected&&sv.rope.length===41&&end&&!end.rest&&Math.hypot(end.x-far[0],end.z-far[1])<.6,'lead lies where it was set down');
+ ticks(300);const [text,target]=g.objective(p);assert.match(text,/E · Pick up the short cable/);assert(target===end,'cue points at the lying plug');}
+// standing on the dropped plug picks it up again with the same route
+tap('KeyE');ticks(4);assert.equal(g.carrying,'plug','picked up where it lay');
+for(let i=0;i<3;i++){at(far[0],far[1]);tap('KeyE');ticks(3);assert.equal(g.carrying,null);at(rest[0],rest[1]+.4);tap('KeyE');ticks(3);assert.equal(g.carrying,'plug','wound in from the reel')}
+at(S.socket.x+.8,S.socket.z+1.2);tap('KeyE');ticks(120);assert(sv.connected,'still plugs after repeated drops');
+log.push('drop away keeps the lead on the floor; picked up there and wound in from the reel x3; still plugs in');
+// Re-entry and cancellation: E again mid plug-in does nothing extra; a reset mid plug-in cancels it, unpowered, plug back at rest.
+restore({stop:'hub',pumps:0});assert(!sv.connected);
+at(rest[0],rest[1]+.4);tap('KeyE');ticks(4);at(S.socket.x+.8,S.socket.z+1.2);tap('KeyE');ticks(20);
+assert(g.transfer?.kind==='insert');tap('KeyE');ticks(2);assert(g.transfer?.kind==='insert'&&g.carrying==='plug','second E ignored');
+reset('greybox');ticks(5);assert(!sv.connected&&!g.transfer&&!g.carrying&&sv.plugAt().rest,'reset cancels a plug-in');
+log.push('second E ignored, reset cancels mid plug-in');
 // Teal slide (nearest lane) against the roof box, rider body and a camera lifted 3 above the path.
 {const T=g.slide;
  // The roof as sloped slices (top = back 15.9 falling to front 14.15, +.1 sheet; rear flashing to 16.6; underside ~.3 lower).

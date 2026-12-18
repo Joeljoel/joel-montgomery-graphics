@@ -23,8 +23,17 @@ function change(value){pauseGame();selector.value=value;selector.onchange({targe
 const log=[];
 change('greybox');assert(demo===g&&g.pumps===0&&g.level===0);
 
-// Gateway: render-only. Collision beds untouched; the lane under the beam stays open both ways.
-const hill=g.palm.hill;assert(hill.w===11&&hill.d===36&&hill.h===24,'hill collision unchanged');
+// The former hill is open up to the shop backing. Keep the west gate route.
+const shopWall=g.palm.returnWall;assert(Math.abs(shopWall.x-O+shopWall.w/2+49)<.001&&shopWall.w<1&&shopWall.h===24);
+for(const [x,z] of [[-55,-36],[-53,-16],[-69,-10],[-90,-31],[-90,-60]]){
+  at(x,8,z);ticks(5);assert(g.aboard(p,g.palm.court.floor));
+  assert(!g.platforms.some(b=>!b.broken&&b.h>8&&b.h-b.thickness<9&&inBounds(b,p.x,p.z)),'obsolete obstruction '+x+','+z);
+}
+for(const z of [-44,-38,-32,-27,-21]){
+  at(-90,8,z);press('KeyA');ticks(240);release('KeyA');ticks(10);
+  assert(p.x-O>-94&&p.x-O< -93.5&&p.y===8,'intake wall at '+z);
+}
+assert(g.hillside.rock.x-O-g.hillside.rock.w/2===-97&&g.hillside.rock.w===3,'retain original puzzle face');
 assert.equal(g.palm.path.w,18);
 let blocked=[];
 for(const z of [-2.6,.2,1,2.2,4.6]){
@@ -46,5 +55,21 @@ assert(min>=3.5,'ride too close '+min);
 log.push('nearest ride to the beam '+min.toFixed(2)+' after shell allowance');
 // Headroom: lowest lantern 11.3 and beam underside 12.47 over the 8 path.
 assert(11.3-8>=3.2);
+// Use the charged jump chain as well as walking. A plain double jump
+// falls short of a screen that can still be cleared by this sequence.
+for(const [x,z,dx,dz] of [[-90,-31,-1,0],[-90,-57,-1,0],[-69,-62,0,-1],[-83,-62,0,-1],[-52,-45,1,0],[-97,-59,0,1],[-91,-51,-1,0],[-89,-24,0,1],[-80,-13,-1,0]]){
+  reset('greybox');at(x,8,z);angle=targetAngle=Math.atan2(-dx,-dz);
+  const rid=resetId;
+  press('ControlLeft');ticks(12);press('Space');ticks(2);release('ControlLeft');press('KeyW');
+  let peak=8,low=8;
+  for(let i=0;i<660;i++){
+    if(i===85||i===164){release('Space');press('Space')}
+    if(i===143)press('ShiftLeft');if(i===221)press('KeyF');
+    ticks(1);peak=Math.max(peak,p.y);low=Math.min(low,p.y);if(!airborne)break;
+  }
+  keys.clear();ticks(100);
+  assert(peak>14&&p.y===8&&low>=7.99&&resetId===rid,'court bypass '+[x,z,peak,low,p.y]);
+}
+log.push('nine charged chains held at the intake, corners, drop and open edges');
 console.log('Palm gate focused: '+log.join('; '));
 `,sandbox);
