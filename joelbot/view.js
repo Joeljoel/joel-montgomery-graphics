@@ -1,4 +1,4 @@
-import {bayCamera} from './chase-bay.js?v=0.410.0-dev';
+import {bayCamera} from './chase-bay.js?v=0.415.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.350.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.399.0-dev';
@@ -15,7 +15,8 @@ import {playerArt} from './player-art.js?v=0.394.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.412.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.386.0-dev';
 import {bossEffects} from './boss-view.js?v=0.404.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.414.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.415.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.415.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -246,7 +247,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.414.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.415.0-dev';
 import {landView} from './world.js?v=0.399.0-dev';
 import {slideParkView} from './demo.js?v=0.399.0-dev';
 export function createView(game){
@@ -387,6 +388,7 @@ export function createView(game){
     const level=game.demo?.waterAt?.(player)?.surface??0;
     const diving=s.flight==='submerged'?smooth((level-player.y-.55)/1.52):0;
     diveBlend+=(diving-diveBlend)*(1-Math.exp(-13*s.elapsed));
+    if(!Number.isFinite(diveBlend))diveBlend=0;  // v0.415: never keep a NaN from a bad frame
     const pitch=s.pitch+(Math.min(.055,s.pitch)-s.pitch)*diveBlend;
     const riding=game.bowlLab?.ride?game.bowlLab.ride.course:game.demo?.sliding?.orange?game.demo.orange.current():game.demo?.sliding?(game.demo.sliding.course??game.demo.slide):game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
     if(riding!==rideCamera){
@@ -405,6 +407,7 @@ export function createView(game){
     const side=s.ladderY!=null||nearFoot?-1.93*smooth((Math.sin(angle)+.12)/1.12):0;
     ladderOrbit+=(side-ladderOrbit)*(1-Math.exp(-(side?9:3.6)*Math.min(.05,s.elapsed)));
     if(!side&&Math.abs(ladderOrbit)<.001)ladderOrbit=0;
+    if(!Number.isFinite(ladderOrbit))ladderOrbit=0;
     const orbit=angle+ladderOrbit;
     camera.position.set(cx+r*Math.sin(orbit)*Math.cos(pitch),cy+r*Math.sin(pitch),cz+r*Math.cos(orbit)*Math.cos(pitch));
     s.seatRoll=s.seatLift=s.guardSide=0;
@@ -545,6 +548,8 @@ export function createView(game){
         }else{
           restoreSpeed=0;boom+=(target-boom)*(1-Math.exp(-dt/.2));
         }
+        // v0.415: a zero-length frame (clock reset on visibility change) must never leave a NaN boom behind.
+        if(!Number.isFinite(boom)||!Number.isFinite(restoreSpeed)){boom=1;restoreSpeed=0}
         camera.position.lerpVectors(aim,full,boom);
         // At the Works elbow the minimum boom can put the lens behind the
         // west wall. Slide the blocked part along the corridor toward the
@@ -764,6 +769,7 @@ export function createView(game){
       camera.setViewOffset(innerWidth,innerHeight,portrait?0:innerWidth*.206*t,portrait?Math.min(innerHeight*.25,152)*t:0,innerWidth,innerHeight);
     }else if(camera.view?.enabled)camera.clearViewOffset();
     if(chase?.active&&!s.free)bayCamera(camera,chase,player);
+    if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player);
     sky.position.copy(camera.position);
     const deep=s.flight==='submerged'&&camera.position.y<level;
     scene.fog=deep?submerged:globalThis.captureNoFog?null:game.demo?.greybox?parkAir:air;sky.visible=!deep;

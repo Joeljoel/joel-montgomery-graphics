@@ -63,7 +63,7 @@ globalThis.createWorksChase=function(d,w){
       for(const k in target)a[k]=mix(a[k]??target[k],target[k],f);
     }
   }
-  M.reset=()=>{hideAll();if(B.done)parked()};
+  M.reset=()=>{hideAll();if(B.done)parked();arena.reset()};
   M.spin=p=>{
     if(!env||!st.active||M.state!=='chase')return false;
     const before=oil.phase;real=p;st.spin(P,penv);
@@ -257,7 +257,13 @@ globalThis.createWorksChase=function(d,w){
   M.tick=(dt,e)=>{
     env=e;real=e.player;
     if(!dt)return;
-    if(B.done){if(M.state!=='parked'&&M.state!=='enter')parked();if(M.state==='enter'){M.t+=dt;enter(dt);if(M.state==='enter')solid()}return}
+    if(B.done){
+      if(M.state==='enter'){M.t+=dt;enter(dt);if(M.state==='enter')solid();return}
+      if(M.state!=='parked')parked();
+      if(arena.state==='off'&&!w.cleared||arena.state==='off'&&B.frozen)arena.reset();
+      arena.tick(dt);
+      return;
+    }
     M.grabCd=Math.max(0,M.grabCd-dt);
     for(const s of M.scrapes)s.age+=dt;
     while(M.scrapes.length&&M.scrapes[0].age>7)M.scrapes.shift();
@@ -291,6 +297,144 @@ globalThis.createWorksChase=function(d,w){
     if(free&&M.grabCd<=0&&gap>S.grabGap&&gap<S.grabReach+8&&!['blind','stagger','swing','tele'].includes(boss.mode))startGrab();
     else if(oil.phase==='spent'&&boss.mode!=='blind'&&real.x-OX()>S.finaleAt&&boss.z>S.barrelX+6){M.state='finale';M.t=0;boss.zone=null}
   };
+  // ================= v0.415 milestone 3: arena fight and freeze finale =================
+  // A second demo station laid on the arena: its service bay (port, marked slams, burst, spray, frost,
+  // 7.25 s freeze with the visor tap and the demo camera) is reused as is. Its crawler state is mirrored
+  // into the campaign crawler every tick, so there is only ever one rig.
+  const F=B.finale,ZC2=F.ZC;
+  const pad2={x:0,z:(146+F.botZ)/2,w:24,d:F.botZ-146,h:H,quiet:true,saveKey:null};
+  const s2=globalThis.createChase(pad2),b2=s2.boss,arms2=s2.arms,end2=s2.end;
+  const toPad2=(x,z)=>[ZC2-(z-DZ),x-OX()];
+  const P2={
+    get x(){return ZC2-(real.z-DZ)},set x(v){real.z=DZ+ZC2-v},
+    get z(){return real.x-OX()},set z(v){real.x=OX()+v},
+    get y(){return real.y},set y(v){real.y=v},
+    get vx(){return -real.vz},set vx(v){real.vz=-v},
+    get vz(){return real.vx},set vz(v){real.vx=v},
+    get vy(){return real.vy},set vy(v){real.vy=v},
+    get face(){return real.face-Math.PI/2},set face(v){real.face=v+Math.PI/2}
+  };
+  const penv2={get player(){return P2},get time(){return env.time},
+    damage:(x,z)=>env.damage(OX()+z,DZ+ZC2-x),sound:k=>env.sound(k),health:()=>env.health()};
+  const keys=['x','y','z','pitch','yaw','open','ex','ey','ez'];
+  const arena={st:s2,state:'off',t:0,slamCd:1.5,yaw:Math.PI,
+    get active(){return B.done&&!w.cleared||B.frozen}};
+  M.arena=arena;
+  function mirror(){
+    const o=st.boss;
+    o.x=b2.x+(ZC-ZC2);o.z=b2.z;o.y=H;o.yaw=arena.yaw;
+    for(const k of ['lean','twist','bank','heave','mode','gait','planted','pulling','swingT'])o[k]=b2[k];
+    o.pin=b2.pin;o.zone=null;st.end.time=end2.time;
+    arms2.forEach((a,i)=>{for(const k of keys)arms[i][k]=a[k]});
+    st.active=true;
+  }
+  function rotateArms(y){
+    // Native poses are in pad axes; the rig is turned by yaw, so express them in the turned frame.
+    if(!y)return;
+    const c=Math.cos(-y),sn=Math.sin(-y);
+    for(const a of arms2){
+      const x=a.x,z=a.z;a.x=x*c+z*sn;a.z=-x*sn+z*c;
+      const ex=a.ex,ez=a.ez;a.ex=ex*c+ez*sn;a.ez=-ex*sn+ez*c;a.yaw-=y;
+    }
+  }
+  arena.reset=()=>{
+    s2.reset();s2.state='off';s2.active=false;arena.t=0;arena.slamCd=1.5;
+    // No demo drums in the arena: the oil barrel belongs to the catwalk chase only.
+    Object.assign(s2.oil,{phase:'spent',age:10,z:-999});Object.assign(s2.amber,{phase:'spent',age:10,bind:0,z:-999});
+    if(B.frozen){s2.freezeNow();arena.yaw=0;arena.state='frozen';mirror();return}
+    const [px,pz]=toPad2(OX()+S.park[0],DZ+S.park[1]);
+    b2.x=px;b2.z=pz;b2.mode='dormant';b2.heave=-.12;arena.yaw=Math.PI;arena.state=B.done&&!w.cleared?'wait':'off';
+    arms.forEach((a,i)=>{for(const k of keys)arms2[i][k]=a[k];arms2[i].from=arms2[i].from||{}});
+  };
+  const inArena=p=>{const x=p.x-OX(),z=p.z-DZ;return x>146.6&&x<175.2&&z>-32.3&&z<-7.7&&p.y>19.4&&p.y<27.5};
+  const inBay=p=>p.x-OX()>F.stopZ+3.2&&inArena(p);
+  const turnTo=(h,dt,rate=1.9)=>{const d0=Math.atan2(Math.sin(h-arena.yaw),Math.cos(h-arena.yaw));arena.yaw+=Math.sign(d0)*Math.min(Math.abs(d0),rate*dt);arena.yaw=Math.atan2(Math.sin(arena.yaw),Math.cos(arena.yaw));return Math.abs(d0)};
+  function crawl(dt,tx,tz,speed){
+    // Planted haul toward a pad point, turning first. Arms use the same planted gait as the chase.
+    const dx=tx-b2.x,dz=tz-b2.z,dist=Math.hypot(dx,dz),h=Math.atan2(dx,dz),off=turnTo(h,dt);
+    b2.gait+=dt;const cyc=s2.t.PULL+s2.t.REST;b2.pulling=(b2.gait%cyc)<s2.t.PULL;b2.mode='drag';
+    if(off<.7&&dist>.05){const v=Math.min(dist,dt*speed*(b2.pulling?1.6:.35));b2.x+=Math.sin(arena.yaw)*v;b2.z+=Math.cos(arena.yaw)*v}
+    // Stay inside the room and out of the coolant bay unless heading for the stop.
+    b2.x=Math.max(-8.4,Math.min(8.4,b2.x));b2.z=Math.max(150.2,Math.min(F.stopZ,b2.z));
+    const g=b2.gait%cyc,load=b2.pulling?Math.sin(Math.PI*g/s2.t.PULL):0;
+    b2.lean=.1*load;b2.heave=-.1*load;b2.twist=0;b2.bank=0;
+    for(const a of arms2){const s3=a.side,on=(Math.floor(b2.gait/cyc)%2?1:-1)===s3;
+      Object.assign(a,{x:s3*3.45,y:on?1.6:2.4+.8*Math.sin(Math.PI*g/cyc),z:on?3.4-2.4*(g/cyc):1.4+3.6*(g/cyc),pitch:-.4,yaw:s3*.9,open:.1,ex:s3*3.6,ey:3.1,ez:1.6})}
+    if(b2.pulling&&!arena.planted){arena.planted=true;const a=arms2[Math.floor(b2.gait/cyc)%2?1:0];
+      M.scrapes.push({x:b2.x+(ZC-ZC2)+Math.cos(arena.yaw)*a.x,z:b2.z+Math.sin(arena.yaw)*-a.x+Math.cos(arena.yaw)*a.z,age:0})}
+    if(!b2.pulling)arena.planted=false;
+    return dist;
+  }
+  function beginSlam(){
+    s2.active=true;s2.state='slam';s2.stateT=0;end2.time=-.64;end2.mark=false;end2.struck=false;
+    b2.mode='brace';b2.pulling=false;
+    for(const a of arms2){a.from=a.from||{};for(const k of keys)a.from[k]=a[k]}
+  }
+  function solid2(){
+    if(arena.state==='frozen')return;
+    const dx=P2.x-b2.x,dz=P2.z-b2.z,dd=Math.hypot(dx,dz),r=b2.r+.35;
+    if(dd<r&&P2.y<H+b2.height){const k=r/Math.max(.001,dd);P2.x=b2.x+dx*k;P2.z=b2.z+dz*k}
+  }
+  arena.tick=dt=>{
+    if(arena.state==='off'||!dt)return false;
+    arena.t+=dt;arena.slamCd=Math.max(0,arena.slamCd-dt);
+    const A2=arena;
+    if(A2.state==='frozen'){mirror();return true}
+    if(A2.state==='wait'){
+      if(!inArena(real)){mirror();return true}
+      A2.state='wake';A2.t=0;B.startArrivals();env.sound('rail');say('It wakes! · Lure a marked claw slam onto the coolant port',3.6);
+    }
+    if(A2.state==='wake'){
+      const [px,pz]=[P2.x,P2.z];turnTo(Math.atan2(px-b2.x,pz-b2.z),dt,2.6);
+      b2.mode='drag';b2.heave=-.12*(1-Math.min(1,A2.t/1.2));
+      if(A2.t>=1.4){A2.state='prowl';A2.t=0}
+      mirror();solid2();return true;
+    }
+    if(A2.state==='prowl'){
+      if(inBay(real)){A2.state='tobay';A2.t=0}
+      else{
+        // Close to slam range (about 5.4) rather than onto Joelbot: the grounded slam is the threat, not a body press.
+        const gx=P2.x-b2.x,gz=P2.z-b2.z,gd=Math.hypot(gx,gz)||1,stand=Math.max(0,gd-5.4);
+        crawl(dt,b2.x+gx/gd*stand,b2.z+gz/gd*stand,3.2);
+        const dist=Math.hypot(P2.x-b2.x,P2.z-b2.z);
+        const h=Math.atan2(P2.x-b2.x,P2.z-b2.z),off=Math.abs(Math.atan2(Math.sin(h-A2.yaw),Math.cos(h-A2.yaw)));
+        if(A2.slamCd<=0&&dist<7.4&&dist>3.6&&off<.35&&env.health()){A2.state='slam';A2.t=0;beginSlam()}
+        mirror();solid2();return true;
+      }
+    }
+    if(A2.state==='slam'){
+      // A heavily marked grounded claw slam at Joelbot's spot (demo timing). Never a port bait off the stop.
+      s2.update(dt,penv2);
+      if(end2.mark&&end2.bait&&(Math.abs(b2.z-F.stopZ)>.3||Math.abs(b2.x)>.3))end2.bait=false;
+      if(s2.state==='freeze'){A2.state='freeze';A2.yaw=0}
+      else{rotateArms(A2.yaw);
+        if(end2.time>=1.95){s2.state='off';A2.state=inBay(real)?'tobay':'prowl';A2.t=0;A2.slamCd=2.1;b2.mode='drag';
+          for(const a of arms2)for(const k of keys)a.from[k]=a[k]}}
+      mirror();solid2();return true;
+    }
+    if(A2.state==='tobay'){
+      let d=Math.hypot(b2.x,b2.z-F.stopZ);
+      if(d>.6)d=crawl(dt,0,F.stopZ,3.6);
+      else{const k=Math.min(1,dt*3);b2.x+=(0-b2.x)*k;b2.z+=(F.stopZ-b2.z)*k;d=Math.hypot(b2.x,b2.z-F.stopZ);if(d<.08){b2.x=0;b2.z=F.stopZ;d=0}}
+      if(d<.12&&Math.abs(A2.yaw)>.02){turnTo(0,dt,2.2)}
+      if(d<.12&&Math.abs(A2.yaw)<=.02){A2.yaw=0;b2.x=0;b2.z=F.stopZ;A2.state='bay';A2.t=0;
+        s2.active=true;s2.state='closing';s2.stateT=0;for(const a of arms2)for(const k of keys)a.from[k]=a[k];
+        say('Stand on the snowflake port until the ring locks · then move!',3.6)}
+      mirror();solid2();return true;
+    }
+    if(A2.state==='bay'){
+      s2.update(dt,penv2);s2.contain(P2);
+      if(s2.state==='freeze'){A2.state='freeze';A2.t=0}
+      mirror();solid2();return true;
+    }
+    if(A2.state==='freeze'){
+      s2.update(dt,penv2);
+      if(s2.state==='frozen'){A2.state='frozen';B.freeze();say('Frozen solid · Control room unlocked',3.6);env.sound('boost')}
+      mirror();return true;
+    }
+    return false;
+  };
+  arena.reset();
   M.state='idle';
   if(B.done)parked();
   return M;

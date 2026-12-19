@@ -3557,7 +3557,8 @@ function pumpGallery(d,bed){
     // v0.414: the guard-room door no longer opens on the overload. The crawler bursts it (works-chase.js).
     w.arena.broken=w.tripped&&w.breach.doorOpen?true:undefined;
     w.control.broken=w.cleared;w.exit.broken=w.online&&!w.shot;
-    w.guard.cleared=w.cleared;
+    // v0.415: once the crawler has broken out of the guard room there is no separate guard to fight.
+    w.guard.cleared=w.cleared||w.breach.done;if(w.guard.cleared)w.guard.dead=true;
     for(const u of w.units)u.running=u.connected&&(!w.tripped||w.online);
   }
   w.release=()=>{
@@ -3567,7 +3568,7 @@ function pumpGallery(d,bed){
     deploy(w.online?3:0);w.door.open=0;w.door.broken=false;w.breach.settle();
     w.resetLine();w.shot=w.fault=0;w.fill=w.online?1:0;sync();
   };
-  w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online,breach:w.breach.done||undefined});
+  w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online,breach:w.breach.done||undefined,frozen:w.breach.frozen||undefined});
   w.restore=save=>{
     // Only a fresh hall starts with 1, 3 and 6 seated. A saved mask
     // describes every socket, including the ones left unplugged.
@@ -3583,7 +3584,10 @@ function pumpGallery(d,bed){
     w.online=w.cleared&&(!!legacy||save?.online===true);
     // A legacy save that already cleared the guard also has the breach behind it (milestone 2 bridge).
     w.breach.done=w.tripped&&(save?.breach===true||w.cleared);
-    w.guard.dead=w.cleared;w.switch.reject=0;w.release();
+    // Only a real v0.415 finale is a frozen statue. Legacy cleared/online records stay solved with the
+    // crawler dormant in the arena (they never fought it), and never replay the fight.
+    w.breach.frozen=w.breach.done&&save?.frozen===true;
+    w.switch.reject=0;w.release();
   };
   w.restore();
   // E: the shared supply plugs in (seat and save in unit.onSeat), sets a held lead down
@@ -3656,7 +3660,8 @@ function pumpGallery(d,bed){
     if(p.y<19)return ['Coolant offline · Ride the pistons',w.pistons[0]];
     const chaseHint=w.chase?.hint?.(p);if(chaseHint)return chaseHint;
     if(!w.breach.done&&!w.breach.doorOpen)return ['Follow the coolant catwalk to the guard room',w.arena];
-    if(p.x>O+74)return ['Back along the catwalk to the guard room',w.arena];
+    if(w.breach.done&&!w.cleared)return p.x>O+145?['Lure a marked claw slam onto the coolant port',null]:['Into the arena · the crawler is waiting',w.arena413?.gateBlock];
+    if(p.x>O+74)return ['Back along the catwalk to the control room',w.control];
     return w.cleared?['Spin the coolant switch',w.switch]:['Clear the guard to unlock control',w.guard.home];
   };
 }
@@ -3668,7 +3673,22 @@ function pumpGallery(d,bed){
 // colliders here; works-chase.js owns the crawler, timing and scripted control. Only `done` is saved
 // (repairs.breach), at the moment the crawler enters the arena: the clean bridge to milestone 3.
 function worksBreach(w,d,block){
-  const B=w.breach={done:false,doorOpen:false,lock:false,capOff:false,gateOpen:false,torn:false,panels:[],deployed:0};
+  const B=w.breach={done:false,doorOpen:false,lock:false,capOff:false,gateOpen:false,torn:false,panels:[],deployed:0,frozen:false};
+  // v0.415 milestone 3: the arena fight's coolant bay sits on its own pad frame (works-chase.js): across
+  // centre z-20, bay end at x174.6, slam stop x161.95. The frozen hull's colliders match chase.js frozenTop.
+  const F=B.finale={ZC:-20,botZ:174.6,stopZ:174.6-12.65};
+  const {dx:sdx,dz:sdz}=w.site,O0=d.origin+sdx;
+  B.hull=[block(F.stopZ+.09,F.ZC,5.15,5.76,23.06,'frozenHull',20),block(F.stopZ+1.255,F.ZC,2.19,2.5,24.37,'frozenHull',23.06)];
+  for(const b of B.hull){b.arenaPart=true;b.broken=true;b.noClimb=false}
+  // Two regular arrivals from the hatches in the back wall, released when the fight starts. Their
+  // patrols stay on the north strip, clear of the gate line, the coolant bay and each other.
+  const arrive=(x,z,w2,d2)=>({x:O0+x,z:z+sdz,w:w2,d:d2,h:20});
+  B.arrivals=[{home:arrive(154.6,-27.6,5,3),range:1.6,phase:0,dx:0,lane:0,delay:2.2,duration:1},
+    {home:arrive(166.2,-27.8,4,2.6),range:1.4,phase:.6,dx:0,lane:0,delay:8,duration:1,hunts:true}];
+  B.hatches=[[160.4,-32.2]];
+  B.encounter=patrolEntrance({x:O0+160.4,y:20,z:sdz-31.4},B.arrivals,()=>{});
+  B.arrivals[1].entrance=B.encounter;
+  d.sentries.push(...B.arrivals);
   // Six top-hinged panels between the roof trusses along the open pump-side edge (rail z-6.29), plus one
   // grate that rises from a deck slot under the pipe crossing, where nothing can swing (x138.6..143).
   const bays=[[74.9,79.6,30.2],[80.45,91.55,30.2],[92.45,103.55,30.2],[104.45,115.55,30.2],[116.45,127.55,30.2],[128.45,138.5,30.2]];
@@ -3684,6 +3704,12 @@ function worksBreach(w,d,block){
     // Restore or reset: everything snaps to the saved phase. Pending saves never keep partial breach state.
     const done=B.done;
     B.doorOpen=done;B.capOff=done;B.gateOpen=done;B.torn=done;B.lock=false;
+    if(!done)B.frozen=false;
+    for(const b of B.hull)b.broken=B.frozen?undefined:true;
+    // Arrivals only exist during a live fight; a finished or legacy room has none.
+    B.encounter.restore(null,true);
+    // The guard sentry came out with the crawler: once the breach has happened there is no duplicate guard.
+    w.guard.dead=w.cleared||done;
     for(const b of B.panels)B.setPanel(b,done?1:0);
     const A=w.arena413;
     if(A){A.gateBlock.broken=done?true:undefined;for(const b of A.tear.pieces)b.broken=done?true:undefined}
@@ -3693,13 +3719,21 @@ function worksBreach(w,d,block){
   B.openGate=()=>{B.gateOpen=true;w.arena413.gateBlock.broken=true};
   B.tearFrame=()=>{B.torn=true;for(const b of w.arena413.tear.pieces)b.broken=true};
   B.finish=()=>{
-    B.done=true;B.lock=false;d.parkSave.save();
+    B.done=true;B.lock=false;w.guard.dead=true;d.parkSave.save();
   };
+  // v0.415: the real completion. Frozen by its own burst coolant: control unlocks (the old guard step).
+  B.freeze=()=>{
+    B.frozen=true;for(const b of B.hull)b.broken=undefined;
+    w.cleared=true;w.guard.dead=true;w.control.broken=true;w.guard.cleared=true;
+    d.parkSave.save();
+  };
+  B.startArrivals=()=>{B.encounter.restore(null,false);B.encounter.release()};
   // The live chase, when the browser (or a test) has loaded works-chase.js. Never created in other maps.
   w.chaseTick=(dt,env)=>{
     if(!w.tripped&&!B.done)return;
     w.chase??=globalThis.createWorksChase?.(d,w);
     w.chase?.tick(dt,env);
+    B.encounter.tick(dt);
   };
   return B;
 }

@@ -141,7 +141,8 @@ export function serviceBay(parent,c,sign){
       if(t>=f.lock)disc.material.opacity=.64*(1-smooth((t-f.lock)/.29));
     }
     coat(root.getObjectByName('Crawler asset')||backup);
-    frost.value=final?9*smooth((t-.45)/5.1):-1;
+    // v0.415: the campaign arena floor is at y20; the demo pad (h .24) keeps its exact front.
+    frost.value=final?(h>1?h:0)+9*smooth((t-.45)/5.1):-1;
     mist.count=drops.count=facets.count=0;
     if(final){
       if(t<2.7)spray(t);

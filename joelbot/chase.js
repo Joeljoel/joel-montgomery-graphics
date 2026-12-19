@@ -210,7 +210,8 @@ globalThis.createChase=function(pad){
   const line=botZ-C.EXIT,stopZ=line-5.65;
   const end={noClimb:true,pipeX:pad.x+2.04,pipeZ:line+1.21,port:1.27,radius:1.48,stopZ,
     lock:1.26,cycle:2.65,duration:7.25};
-  const saveKey='joelbot.lab.crawler.ice.1';
+  // v0.415: the campaign finale passes saveKey:null and owns its own save (never the demo namespace).
+  const saveKey=pad.saveKey===undefined?'joelbot.lab.crawler.ice.1':pad.saveKey;
   function armTo(a,x,y,z,pitch,yaw,open,height){
     const s=a.side;
     Object.assign(a,{x,y,z,pitch,yaw,open,ex:mix(2.87*s,x,.43)+s*.62,
@@ -275,7 +276,7 @@ globalThis.createChase=function(pad){
     if(t>=5.09&&t-dt<5.09)env.sound('iceTap');
     if(t>=f.duration){
       st.state='frozen';st.stateT=0;boss.mode='frozen';
-      try{localStorage.setItem(saveKey,'1')}catch{}
+      if(saveKey)try{localStorage.setItem(saveKey,'1')}catch{}
     }
   }
   function bay(dt,env){
@@ -353,7 +354,13 @@ globalThis.createChase=function(pad){
         }
       }catch{}
     },
-    replay(){try{localStorage.setItem(saveKey,'0')}catch{}},
+    replay(){if(saveKey)try{localStorage.setItem(saveKey,'0')}catch{}},
+    // v0.415 campaign: restore the finished frozen pose without any storage.
+    freezeNow(){
+      this.active=true;this.state='frozen';boss.mode='frozen';boss.z=stopZ;boss.x=pad.x;
+      oil.phase=amber.phase='spent';oil.age=amber.age=10;
+      Object.assign(end,{time:end.duration,x:end.pipeX,z:end.pipeZ});icePose(end.duration);
+    },
     frozenTop(x,z){
       if(this.state!=='frozen')return 0;
       const u=Math.abs(x-pad.x),v=z-stopZ;

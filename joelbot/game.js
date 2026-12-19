@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.414.0-dev';
+const buildVersion='0.415.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -1697,6 +1697,14 @@ function step(dt){
   if(demo?.greybox&&demo.active&&demo.works.chase?.holding&&health){
     waterClock+=dt;demo.works.chaseTick(dt,worksEnv);updateAttack(dt);
     cx=player.x;cy=player.y+.85;cz=player.z;
+    return;
+  }
+  // v0.415 campaign freeze finale: the protected cinematic owns the clock (no enemies, no damage).
+  const works2=demo?.greybox&&demo.active?demo.works.chase?.arena:null;
+  if(works2?.state==='freeze'&&health){
+    waterClock+=dt;demo.works.chaseTick(dt,worksEnv);
+    cx=player.x;cy=player.y+.85;cz=player.z;
+    if(works2.state==='frozen'){airborne=false;grace=.11;landingAge=1;player.vx=player.vy=player.vz=0}
     return;
   }
   if(chaseStation?.state==='freeze'){
