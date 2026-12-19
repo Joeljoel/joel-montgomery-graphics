@@ -3020,13 +3020,18 @@ function createGreybox(){
       const walker=seqAgent({seq:route});
       // v0.412 reopening: the stair-only stretch of this same route (foot of the public stairs to the top landing)
       // lets a fresh Pump 1 crowd run up from low positions instead of appearing on the deck.
-      const isPt=(q,x,y,z)=>q[0]===x&&q[1]===y&&q[2]===z,RUSH=2.2;
+      // v0.416: a brisker climb (guests 2.8x, lifeguards 3.4x the walk).
+      const isPt=(q,x,y,z)=>q[0]===x&&q[1]===y&&q[2]===z,RUSH=2.8,GUARD_RUSH=3.4;
       const stairFoot=route.ev.find(e=>e.a&&isPt(e.a,-130,1.3,PLAZA+4)).t;
+      // Route time where the last flight reaches the top deck (stair top).
+      const stairTop=(e=>e.t+e.d)(route.ev.find(e=>e.b&&isPt(e.b,-130,6.2,top)));
       const stairPts=back.slice(back.findIndex(q=>isPt(q,-130,1.3,PLAZA+4)),back.findIndex(q=>isPt(q,-130,7.7,top))+1).concat([[-135,7.7,top]]);
       // A one-off walk up the same stairs and landings to a post (lifeguards). Returns real seconds at run pace.
-      function guardRoute(x,z){
-        const seq=sequence([{walk:[...stairPts,[x,z,top]],speed:walk}]),who=seqAgent({seq,shown:()=>true,zone:'palm'});
-        return {T:seq.T/RUSH,pose:t=>who.pose(Math.min(t*RUSH,seq.T-1e-4))};
+      function guardRoute(x,z,rush=GUARD_RUSH){
+        const pts=[...stairPts,[x,z,top]],seq=sequence([{walk:pts,speed:walk}]),who=seqAgent({seq,shown:()=>true,zone:'palm'});
+        // Real seconds from the stair foot to the first point on the top deck.
+        const k=pts.findIndex(q=>q[2]===top),top0=seq.ev.filter((e,i)=>i<k).reduce((t,e)=>t+e.d,0)/rush;
+        return {T:seq.T/rush,top:top0,pose:t=>who.pose(Math.min(t*rush,seq.T-1e-4))};
       }
       // Boat origin is just below the seat. One pose shared by guest
       // animation and the mesh passed from dispatch to the pool.
@@ -3076,11 +3081,17 @@ function createGreybox(){
           line.push(a);
         });
       }
-      // Fresh Pump 1 only: everyone queues at the foot of the stairs, then is let on one stride apart and runs up.
+      // Fresh Pump 1 only (v0.416): the whole crowd is there at once. The first four riders are already on
+      // real treads and landings of the stairs (the lead reaches the top in about two seconds); everyone else
+      // waits as a close group on the landing at the stair foot, each on a distinct point of the real route,
+      // and feeds up behind them at a brisk pace. Nobody appears on the deck or one by one.
+      const LEAD=4,LEAD_GAP=.85,GROUP_GAP=.68;
       function stage(){
         stageAge=0;
-        for(const a of line){a.hold=a.rush=true;a.walk=stairFoot;a.moving=false}
-        release();
+        line.forEach((a,k)=>{
+          a.hold=false;a.rush=true;a.moving=false;
+          a.walk=k<LEAD?stairTop-RUSH*(2+k*LEAD_GAP):stairFoot-.35-(k-LEAD)*GROUP_GAP;
+        });
       }
       function release(){
         let prev=null;
@@ -3155,10 +3166,11 @@ function createGreybox(){
         let limit=route.T,ahead=false;
         for(const a of line){
           if(a.hold)break;
-          const old=a.walk;a.walk=Math.min(old+dt*(a.rush?RUSH:1),limit);a.moving=a.walk>old;
+          // Never step backwards: a staged group closer than the normal spacing simply waits until it opens up.
+          const old=a.walk;a.walk=Math.max(old,Math.min(old+dt*(a.rush?RUSH:1),limit));a.moving=a.walk>old;
           // Slow to the normal pace only once packed behind a leader who has settled too.
           if(a.rush&&!ahead&&a.walk>=limit-1e-6)a.rush=false;
-          ahead=a.rush;limit=a.walk-1;
+          ahead=a.rush;limit=a.walk-(a.rush?GROUP_GAP*.9:1);
         }
         if(!live||boarding||now<next||!line.length||line[0].walk<route.T-.00001)return;
         for(let k=0;k<3;k++){

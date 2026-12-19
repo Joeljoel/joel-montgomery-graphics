@@ -55,7 +55,9 @@ export function staffCrew(parent,d){
   }
   // v0.412 reopening: on a fresh Pump 1 both Palm lifeguards run the real stairs and landings from the foot to their posts.
   // Same stair path and run pace as the queue crowd; null once at the post (or on any restore, which never replays it).
-  const climb=crew.filter(c=>c.role==='lifeguard').map((c,i)=>Object.assign(c,{start:.25+.7*i,run:d.palm.queue.guardRoute(c.home[0],c.home[2])}));
+  // v0.416: both start already partway up the real stairs (never on the deck), so the first tops out in about
+  // 2.0 s and the second about 2.5 s, then they walk to their posts.
+  const climb=crew.filter(c=>c.role==='lifeguard').map((c,i)=>{const run=d.palm.queue.guardRoute(c.home[0],c.home[2]);return Object.assign(c,{run,start:-(run.top-(2+.5*i))})});
   function climbing(c){
     const age=d.palm.queue.stageAge;
     if(!c.run||age==null)return null;

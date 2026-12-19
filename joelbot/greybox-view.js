@@ -39,7 +39,7 @@ import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.380.0-dev';
-import {staffCrew} from './staff-crew.js?v=0.413.0-dev';
+import {staffCrew} from './staff-crew.js?v=0.416.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.380.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.386.0-dev';
