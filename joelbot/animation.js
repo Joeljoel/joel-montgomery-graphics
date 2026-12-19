@@ -243,7 +243,9 @@ export function animateRobot(rig){
       -.164*step+.24*wind+.45*look+.33*bank-.62*surf,-body.rotation.z*.49+.011*Math.sin(phase-.6)*run-.12*look);
     const rollStroke=Math.sin(swimPhase);
     pivot.rotation.x+=1.04*crawl+.12*tread;
-    pivot.position.y+=crawl*(.16+.035*Math.cos(2*swimPhase));
+    // Sink the shoulders while sculling. The pitched crawl needs less
+    // depth to keep the eyes above the surface at the low beat.
+    pivot.position.y+=crawl*(.01+.035*Math.cos(2*swimPhase))-.235*tread;
     body.rotation.y-=.26*rollStroke*crawl;
     head.rotation.x-=.82*crawl+.09*tread;
     head.rotation.y-=.18*rollStroke*crawl;

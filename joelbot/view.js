@@ -12,7 +12,7 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.394.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.410.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.411.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.386.0-dev';
 import {bossEffects} from './boss-view.js?v=0.404.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.410.0-dev';
