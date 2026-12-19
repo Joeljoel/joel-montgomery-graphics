@@ -10,7 +10,8 @@ import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.399.0-dev'
 import {cabinetArt} from './control-kit.js?v=0.395.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.395.0-dev';
-import {worksArenaView} from './works-arena-view.js?v=0.413.0-dev';
+import {worksArenaView} from './works-arena-view.js?v=0.414.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.414.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.344.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
@@ -5720,6 +5721,7 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
   wall.add('FoldedBays',new T.Object3D());
   wall.install('GalleryWall','0.395.0-dev','Gallery lining');
   const updateLine=pressureLineView(g,live,d,hardware,player);
+  const chaseTick=worksChaseView(live,d,finishAsset,live.userData.capParts);
   // Steel roof trusses above the maintenance aisles. Leave skylights between bays.
   const crown=group(live),bendLamp=group(legacy);
   for(let x=68;x<=152;x+=12){
@@ -5828,7 +5830,7 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
   },'0.290.0-dev');
   const arenaTick=worksArenaView(g,live,d);
   return s=>{
-    arenaTick();
+    arenaTick(s.time);chaseTick(s.time,s);
     const cut=s.cut,elapsed=cut?.hall;
     // Integral of the coast-down speed, so rotors never reverse.
     const u=Math.max(0,Math.min(1,((elapsed??0)-1.35)/1.44));
@@ -5930,6 +5932,7 @@ function pressureLineView(g,live,d,hardware,player){
     label(g,'OUT',x,26.6,z+1.5,2,.8);
   }
   const current=transferCurrent(live,curve,w,player,nozzle,rim,shell,elbowBand);
+  live.userData.capParts={nozzle,rim};  // v0.414: the OUT end cap the crawler knocks off (works-chase-view.js)
   // The drain: a big grate flush in the gallery deck over a dark well, yellow-edged, water falling through.
   {
     const dr=d.works.drain,x=dr.x-O;

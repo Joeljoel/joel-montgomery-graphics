@@ -10,7 +10,8 @@ globalThis.createChase=function(pad){
   const boss={x:pad.x,y:pad.h,z:topZ+6,mode:'idle',gait:0,pulling:false,swingT:0,side:1,zone:null,staggerT:0,cd:1.5,
     caughtAt:-99,generation:0,r:C.BODY_R,height:3.8,planted:0};
   const banner=()=>{try{return globalThis.document?.querySelector('#chase-banner')}catch{return null}};
-  const say=(t)=>{const el=banner();if(!el)return;if(!t){el.hidden=true;return}el.hidden=false;el.textContent=t};
+  // v0.414: the campaign reuse (works-chase.js) passes a quiet pad and writes its own hints.
+  const say=(t)=>{if(pad.quiet)return;const el=banner();if(!el)return;if(!t){el.hidden=true;return}el.hidden=false;el.textContent=t};
   // The fixed step owns the arm targets, including the fallback rig. All
   // joints are relative to the chassis except the pinned deck coordinate.
   const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u);

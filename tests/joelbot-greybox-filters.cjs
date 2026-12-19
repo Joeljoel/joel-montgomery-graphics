@@ -48,7 +48,10 @@ for(const i of loose){
  if(i!==loose.at(-1))assert(!w.tripped&&!w.arena.broken);
  walk('z',9);
 }
-assert(w.tripped&&w.fault>0&&w.arena.broken&&w.units.every(u=>!u.running));
+// v0.414: the overload no longer opens the guard room; the crawler breach does (tests/works-chase.cjs).
+assert(w.tripped&&w.fault>0&&!w.arena.broken&&w.units.every(u=>!u.running)&&!w.breach.done);
+// Continue downstream from the milestone-2 save boundary, exactly as a breach:true save restores it.
+w.breach.done=true;w.breach.settle();assert(w.arena.broken);
 walk('x',O+131);walk('z',15);walk('x',O+134);
 function rideLine(){
  const [a,b,c,q]=w.pistons;

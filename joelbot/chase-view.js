@@ -1,7 +1,7 @@
 import {serviceBay} from './chase-bay.js?v=0.410.0-dev';
 import {amberSpill} from './chase-amber.js?v=0.409.0-dev';
 import {oilSpill} from './chase-oil.js?v=0.409.0-dev';
-import {loadCrawler} from './crawler-art.js?v=0.409.0-dev';
+import {loadCrawler} from './crawler-art.js?v=0.414.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 // COMBAT-TEST 03 view: the lumbering Filter Works claw-arm robot, corridor dressing (start line, distance chevrons, service deck)
 // and the claw-swing warning zone. Reads chase.js state only. Local +z is the direction the robot drags itself (toward the exit).
@@ -31,20 +31,23 @@ function arm(parent,s){
   for(let i=0;i<3;i++)box(wrist,dark,0,.1-i*.2,.4,.7,.1,.05).rotation.z=.5;
   return {shoulder,upper,rodEnd,elbow,wrist,pincers};
 }
-export function chaseEffects(scene,station,finish){
+// opts.campaign (v0.414, works-chase-view.js): no corridor dressing, amber drum or service deck; the caller
+// owns visibility. The playground demo passes no options and is unchanged.
+export function chaseEffects(scene,station,finish,opts={}){
   if(!station)return ()=>{};
+  const campaign=!!opts.campaign;
   const pad=station.pad,top=station.topZ,bot=station.botZ,h=pad.h;
   // Corridor dressing (visual only): start line, chevrons every 12 units, edge curbs, service deck.
   const dress=group(scene);
   const startZ=station.startZ;
-  box(dress,0xfff2c0,pad.x,h+.03,startZ,pad.w-.4,.04,.5);
+  if(!campaign)box(dress,0xfff2c0,pad.x,h+.03,startZ,pad.w-.4,.04,.5);
   // Only the two decorative starting flags telescope on go. The
   // stationary lane, curbs and painted line are never transformed.
-  const posts=[-1,1].map(s=>box(dress,0xfff2c0,pad.x+s*(pad.w/2-.5),h+.9,startZ,.18,1.8,.18));
-  for(let z=startZ+12;z<station.exitZ-6;z+=12){
+  const posts=campaign?[]:[-1,1].map(s=>box(dress,0xfff2c0,pad.x+s*(pad.w/2-.5),h+.9,startZ,.18,1.8,.18));
+  for(let z=startZ+12;!campaign&&z<station.exitZ-6;z+=12){
     for(const dx of [-.9,0,.9]){const m=box(dress,0xffb521,pad.x+dx*1.5,h+.03,z,1.3,.04,.28);m.rotation.y=dx>0?.6:dx<0?-.6:0;m.position.z=z+Math.abs(dx)*-.5}
   }
-  for(const s of [-1,1]){box(dress,0x6a5a70,pad.x+s*(pad.w/2-.12),h+.12,(top+bot)/2,.24,.24,pad.d)}
+  if(!campaign)for(const s of [-1,1]){box(dress,0x6a5a70,pad.x+s*(pad.w/2-.12),h+.12,(top+bot)/2,.24,.24,pad.d)}
   let deck;
   // The robot.
   const root=group(scene);
@@ -81,7 +84,7 @@ export function chaseEffects(scene,station,finish){
     }};
   }
   const oil=barrel(station.oil,0x263348,yellow,dark);
-  const sludge=barrel(station.amber,0xee7615,0x462e37,0xffbc28);
+  const sludge=campaign?null:barrel(station.amber,0xee7615,0x462e37,0xffbc28);
   let spill,stick;
   const L=arm(body,-1),R=arm(body,1);
   const zone=part(scene,new T.PlaneGeometry(1,1,30,1),new T.MeshBasicMaterial({color:0xff3a2a,transparent:true,opacity:.0,depthWrite:false}),0,0,0);
@@ -136,8 +139,9 @@ export function chaseEffects(scene,station,finish){
     }
     grit.instanceMatrix.needsUpdate=true;
   }
-  return t=>{
+  const tick=t=>{
     dress.visible=root.visible=station.active;
+    if(campaign)root.rotation.y=station.boss.yaw||0;
     if(!station.active){grit.visible=zone.visible=zoneEdge.visible=false;return}
     const b=station.boss,mode=b.mode,asleep=station.state==='countdown';
     const raised=asleep?T.MathUtils.smoothstep(station.t.COUNT-station.stateT,0,.38):0;
@@ -147,9 +151,9 @@ export function chaseEffects(scene,station,finish){
     root.position.set(b.x,b.y,b.z);
     if(!requested){
       requested=true;spill=oilSpill(dress,station,oil.prop,oil.low,finish);
-      stick=amberSpill(dress,station,sludge,finish);
-      loadCrawler(root,body,station,finish,art=>{crawler=art;display=art.display;
-        oil.install(art.drum);sludge.install(art.amberDrum);});
+      stick=campaign?()=>{}:amberSpill(dress,station,sludge,finish);
+      loadCrawler(root,body,station,finish,art=>{crawler=art;display=art.display;tick.crawler=art;
+        oil.install(art.drum);sludge?.install(art.amberDrum);});
     }
     if(mode==='frozen')t=0;
     if(crawler)crawler.update(t);
@@ -168,9 +172,11 @@ export function chaseEffects(scene,station,finish){
       zone.position.set(pad.x,h+.063,c);zone.scale.set(z.width,len/3.41,1);zone.material.opacity=.18+.3*Math.abs(Math.sin(t*(8+14*k)));
       zoneEdge.position.set(pad.x,h+.07,z.z0);zoneEdge.scale.set(z.width,1,1);zoneEdge.material.opacity=.9;
     }
-    if(!deck)deck=serviceBay(dress,station,sign);
-    deck(root,body);
+    if(!campaign){if(!deck)deck=serviceBay(dress,station,sign);deck(root,body)}
+    tick.display=display;
     if(mode==='aim'||mode==='ice')display.faceColor.value.setHex(0xff3912);
     if(mode==='frozen'||mode==='ice'&&station.end.time>5.1)display.faceOpen.value=-1;
   };
+  Object.assign(tick,{root,dress,body,oilProp:oil.prop,arms:{L,R},hull});
+  return tick;
 }

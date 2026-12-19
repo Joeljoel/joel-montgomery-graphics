@@ -98,6 +98,6 @@ export function loadCrawler(root,original,station,finish,ready){
         a.cuff.position.copy(a.rod.position);a.cuff.quaternion.copy(a.rod.quaternion);a.cuff.scale.copy(a.rod.scale);
       }
     }
-    ready({update,display,head,drum,amberDrum});original.visible=false;root.add(rig);
+    ready({update,display,head,drum,amberDrum,arms});original.visible=false;root.add(rig);
   },'0.409.0-dev');
 }

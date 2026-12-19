@@ -1088,7 +1088,8 @@ function createGreybox(){
     slide:['overlook',pumped,[-136,launchY,6],Math.PI],
     works:['works',pumped,null,-Math.PI/2],
     climb:['works',trip,site.point(134,8,15)],gallery:['coolant',trip,site.point(133,20,-10),Math.PI/2],
-    guard:['coolant',trip,site.point(77,20,-11),Math.PI/2],
+    // v0.414: the guard start sits past the crawler breach (milestone 2), beside the burst guard-room door.
+    guard:['coolant',{...pumped,repairs:{mask:63,breach:true}},site.point(77,20,-11),Math.PI/2],
     control:['coolant',{...pumped,repairs:{mask:63,cleared:true}},site.point(62,20,0),-Math.PI/2],
     powered:['hub',restored,[16.5,8,41.8],Math.atan2(-3.05,-6.3)],
     canopy:['canopy',restored,null,Math.PI],
@@ -3524,6 +3525,7 @@ function pumpGallery(d,bed){
   }
   w.guard={home:{x:O+64,z:dz-15,h:20,w:12,d:10},phase:.4,range:3,hunts:true};
   d.sentries.push(w.guard);
+  worksBreach(w,d,block);
   w.units=Array.from({length:6},(_,i)=>{
     const x=87+8*i;
     block(x,0,4.6,7,10.75,'motor',8);
@@ -3552,7 +3554,8 @@ function pumpGallery(d,bed){
   });
   const count=()=>w.units.filter(u=>u.connected).length;
   function sync(){
-    w.arena.broken=w.tripped;
+    // v0.414: the guard-room door no longer opens on the overload. The crawler bursts it (works-chase.js).
+    w.arena.broken=w.tripped&&w.breach.doorOpen?true:undefined;
     w.control.broken=w.cleared;w.exit.broken=w.online&&!w.shot;
     w.guard.cleared=w.cleared;
     for(const u of w.units)u.running=u.connected&&(!w.tripped||w.online);
@@ -3561,10 +3564,10 @@ function pumpGallery(d,bed){
     // Held or set down, an unplugged lead goes back to its resting plug.
     if(w.held)w.held.carrying=null;
     for(const u of w.units)if(!u.connected){u.rope=[];u.loose=null}
-    deploy(w.online?3:0);w.door.open=0;w.door.broken=false;
+    deploy(w.online?3:0);w.door.open=0;w.door.broken=false;w.breach.settle();
     w.resetLine();w.shot=w.fault=0;w.fill=w.online?1:0;sync();
   };
-  w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online});
+  w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online,breach:w.breach.done||undefined});
   w.restore=save=>{
     // Only a fresh hall starts with 1, 3 and 6 seated. A saved mask
     // describes every socket, including the ones left unplugged.
@@ -3578,6 +3581,8 @@ function pumpGallery(d,bed){
     w.tripped=count()===6;
     w.cleared=w.tripped&&(!!legacy||save?.cleared===true);
     w.online=w.cleared&&(!!legacy||save?.online===true);
+    // A legacy save that already cleared the guard also has the breach behind it (milestone 2 bridge).
+    w.breach.done=w.tripped&&(save?.breach===true||w.cleared);
     w.guard.dead=w.cleared;w.switch.reject=0;w.release();
   };
   w.restore();
@@ -3598,6 +3603,7 @@ function pumpGallery(d,bed){
     w.cleared=true;sync();d.parkSave.save();notice('Control room unlocked');
   };
   w.spin=p=>{
+    if(w.chase?.spin(p))return true;
     if(Math.abs(p.y-20)>1.5||Math.hypot(p.x-w.switch.x,p.z-w.switch.z)>3.1)return false;
     if(!w.cleared||!d.turbineOn){w.switch.reject=.46;return true}
     if(!w.online){
@@ -3648,13 +3654,55 @@ function pumpGallery(d,bed){
       return ['Ride piston 3 up · Hop across to piston 4',w.pistons[2]];
     }
     if(p.y<19)return ['Coolant offline · Ride the pistons',w.pistons[0]];
-    if(p.x>O+74)return ['Follow the coolant line to the tank',w.arena];
+    const chaseHint=w.chase?.hint?.(p);if(chaseHint)return chaseHint;
+    if(!w.breach.done&&!w.breach.doorOpen)return ['Follow the coolant catwalk to the guard room',w.arena];
+    if(p.x>O+74)return ['Back along the catwalk to the guard room',w.arena];
     return w.cleared?['Spin the coolant switch',w.switch]:['Clear the guard to unlock control',w.guard.home];
   };
 }
 
 // Maintenance line. The low and high dwells leave time to board and
 // dismount. The striped heads close quickly after a lit warning.
+// v0.414 Filter Works breach and catwalk chase, milestone 2 (sim side). The guard-room door, the hinged
+// rail-edge grating, the transfer pipe's OUT end cap, the arena gate and its torn frame are plain state and
+// colliders here; works-chase.js owns the crawler, timing and scripted control. Only `done` is saved
+// (repairs.breach), at the moment the crawler enters the arena: the clean bridge to milestone 3.
+function worksBreach(w,d,block){
+  const B=w.breach={done:false,doorOpen:false,lock:false,capOff:false,gateOpen:false,torn:false,panels:[],deployed:0};
+  // Six top-hinged panels between the roof trusses along the open pump-side edge (rail z-6.29), plus one
+  // grate that rises from a deck slot under the pipe crossing, where nothing can swing (x138.6..143).
+  const bays=[[74.9,79.6,30.2],[80.45,91.55,30.2],[92.45,103.55,30.2],[104.45,115.55,30.2],[116.45,127.55,30.2],[128.45,138.5,30.2]];
+  for(const [x0,x1,hinge] of bays){
+    const b=block((x0+x1)/2,-6.29,x1-x0,.26,hinge,'grate',20);
+    b.arenaPart=true;b.broken=true;B.panels.push(Object.assign(b,{x0,x1,hinge,kind2:'hinged',t:0}));
+  }
+  {const x0=138.5,x1=143,b=block((x0+x1)/2,-6.29,x1-x0,.26,28.2,'grate',20);b.arenaPart=true;b.broken=true;
+    B.panels.push(Object.assign(b,{x0,x1,hinge:28.2,kind2:'riser',t:0}));}
+  // Panel t: 0 stowed .. 1 down. Collision only once a panel is fully down (Joelbot is held then).
+  B.setPanel=(b,t)=>{b.t=t;b.broken=t<1?true:undefined};
+  B.settle=()=>{
+    // Restore or reset: everything snaps to the saved phase. Pending saves never keep partial breach state.
+    const done=B.done;
+    B.doorOpen=done;B.capOff=done;B.gateOpen=done;B.torn=done;B.lock=false;
+    for(const b of B.panels)B.setPanel(b,done?1:0);
+    const A=w.arena413;
+    if(A){A.gateBlock.broken=done?true:undefined;for(const b of A.tear.pieces)b.broken=done?true:undefined}
+    w.arena.broken=w.tripped&&B.doorOpen?true:undefined;
+    w.chase?.reset?.();
+  };
+  B.openGate=()=>{B.gateOpen=true;w.arena413.gateBlock.broken=true};
+  B.tearFrame=()=>{B.torn=true;for(const b of w.arena413.tear.pieces)b.broken=true};
+  B.finish=()=>{
+    B.done=true;B.lock=false;d.parkSave.save();
+  };
+  // The live chase, when the browser (or a test) has loaded works-chase.js. Never created in other maps.
+  w.chaseTick=(dt,env)=>{
+    if(!w.tripped&&!B.done)return;
+    w.chase??=globalThis.createWorksChase?.(d,w);
+    w.chase?.tick(dt,env);
+  };
+  return B;
+}
 // v0.413 Filter Works boss arena, milestone 1: layout blockout only (no chase, tear, enemies or finale).
 // Room space (works-local). Joel's marked footprint, registered against the v411 atlas:
 // outer X143.94..176.73, Z-33.84..-6.17; clear interior X145.45..175.23, Z-32.33..-7.67.
@@ -3667,11 +3715,17 @@ function worksArena(w,d,block){
   // Gate aperture: north of the transfer drain (z -16.5..-9.5) and clear of the coolers.
   const G=A.gate={z:-18.4,width:2.4,height:3.2,x:144};
   const g0=G.z-G.width/2,g1=G.z+G.width/2;
-  // Same solid volume as the old block(144,-15,2,14,33) while the gate is shut.
-  block(144,(-22+g0)/2,2,g0+22,33);
-  block(144,(g1-8)/2,2,-8-g1,33);
+  // Same solid volume as the old block(144,-15,2,14,33) while the gate is shut. v0.414: the pieces the
+  // crawler tears away (frame cheeks z-21.6..-14.6 and the lintel up to y26.6) are separate so the torn
+  // opening is a real collision change, never a pop of the whole wall.
+  const T0=A.tear={z0:-21.6,z1:-14.6,top:26.6,pieces:[]},tear=b=>{b.arenaPart=true;T0.pieces.push(b);return b};
+  block(144,(-22+T0.z0)/2,2,T0.z0+22,33);
+  block(144,(T0.z0+g0)/2,2,g0-T0.z0,20);tear(block(144,(T0.z0+g0)/2,2,g0-T0.z0,T0.top,'pumpWall',20));block(144,(T0.z0+g0)/2,2,g0-T0.z0,33,'pumpWall',T0.top);
+  block(144,(g1+T0.z1)/2,2,T0.z1-g1,20);tear(block(144,(g1+T0.z1)/2,2,T0.z1-g1,T0.top,'pumpWall',20));block(144,(g1+T0.z1)/2,2,T0.z1-g1,33,'pumpWall',T0.top);
+  block(144,(T0.z1-8)/2,2,-8-T0.z1,33);
   block(144,G.z,2,G.width,20);
-  block(144,G.z,2,G.width,33,'pumpWall',A.floor+G.height);
+  tear(block(144,G.z,2,G.width,T0.top,'pumpWall',A.floor+G.height));
+  block(144,G.z,2,G.width,33,'pumpWall',T0.top);
   w.bossGate=A.gateBlock=part(block(144,G.z,.5,G.width,A.floor+G.height,'bossGate',A.floor));
   const [X0,X1,Z0,Z1]=A.outer,[x0,x1,z0]=A.inner;
   // Floor slab level with the gallery deck; it meets the old walls on the west and south.

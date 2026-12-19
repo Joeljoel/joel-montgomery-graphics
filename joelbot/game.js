@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.413.0-dev';
+const buildVersion='0.414.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -117,6 +117,12 @@ const chasePad={x:110,z:-70,w:9,d:130,h:.24,turf:'#c9b99a'};
 const chaseStation=globalThis.createChase?.(chasePad);
 if(chaseStation)platforms.push(chasePad);
 const chaseEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health};
+// v0.414 Filter Works campaign breach and catwalk chase (works-chase.js through greybox works.chaseTick).
+// knock: the scripted burst bump, never a health loss. pain: exactly one hit from the hydraulic catch.
+const worksEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health,
+  get grounded(){return !airborne},
+  knock(vx,vz,up=3.4){if(!health)return;protection=Math.max(protection,3.4);launch(up,'hurt');player.vx=vx;player.vz=vz;daze(tumbleDuration)},
+  pain(x,z){if(!health)return;protection=0;damage(x,z)}};
 const maxHealth=3;
 let health=maxHealth, protection=0, collected=0, checkpoint=false;
 const pickups=[];
@@ -405,6 +411,7 @@ function updateEnemies(dt){
   if(throwerStation?.active)throwerStation.stepProjectiles(dt,throwerEnv);
   if(bossStation?.active)bossStation.update(dt,bossEnv);
   if(demo?.greybox&&demo.active)demo.canopy.fight?.(dt,bossEnv);
+  if(demo?.greybox&&demo.active)demo.works.chaseTick?.(dt,worksEnv);
   if(chaseStation?.active)chaseStation.update(dt,chaseEnv);
 }
 let attack=0,slide=0,skim=0,grinding=false,jetDelay=0;
@@ -982,7 +989,7 @@ function press(key){
   }
   if(!health){if(key==='Space')reset(checkpoint);return}
   if(dazed&&flight==='hurt'&&key==='Space'){saveJump=true;return}
-  if(keys.has(key)||((dazed||hero)&&['KeyF','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(key)))return;
+  if(keys.has(key)||((dazed||hero||demo?.works?.breach?.lock)&&['KeyF','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(key)))return;
   if(demo?.opening?.playing&&key==='Space'){
     // A second jump in the same airborne approach isn't a request to skip.
     if(airborne)return;
@@ -1686,6 +1693,12 @@ function walkIn(dt){
   return false;
 }
 function step(dt){
+  // The crawler's hydraulic catch carries Joelbot: only its station moves him until the slam.
+  if(demo?.greybox&&demo.active&&demo.works.chase?.holding&&health){
+    waterClock+=dt;demo.works.chaseTick(dt,worksEnv);updateAttack(dt);
+    cx=player.x;cy=player.y+.85;cz=player.z;
+    return;
+  }
   if(chaseStation?.state==='freeze'){
     waterClock+=dt;chaseStation.update(dt,chaseEnv);
     cx=player.x;cy=player.y+.85;cz=player.z;
@@ -1896,7 +1909,7 @@ function step(dt){
     x=side*c+s;z=side*s-c;
     if(p.z<=47||demo.opening.age>4.2)x=z=0;
   }
-  if(dazed||hero||demo?.launch||demo?.transfer)x=z=0;
+  if(dazed||hero||demo?.launch||demo?.transfer||demo?.works?.breach?.lock)x=z=0;
   if(demo?.transfer)p.vx=p.vz=0;
   if(demo?.ladders&&ladderStep(p,x*c+z*s,z*c-x*s,dt))return;
   if(grip){
