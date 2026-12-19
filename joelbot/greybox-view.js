@@ -174,7 +174,7 @@ function promenade(parent,shop,y,backup){
     asset.position.y=y;
     parent.add(asset);
     backup.visible=false;
-  },'0.389.0-dev');
+  },'0.418.0-dev');  // v0.418: rim palm fronds carry smoothed half-leaf normals
 }
 
 // Local +Z faces the fountain. Leave a four-unit entrance between the displays.
@@ -3251,7 +3251,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     hull.name=(b.zone===d.spares.boats[0].zone?'Wave':'River')+' spare '+b.i;
     return hull;
   });
-  const ringCols=[0xff7aa8,0xffd84a,0x2fd49c,0xf16d45,0x3fa9f5,0xffd84a,0xff7aa8,0x2fd49c,0x3fa9f5,0xf16d45].slice(0,CN.ringCount);
+  const ringCols=[0xff7aa8,0xffd84a,0x2fd49c,0xf16d45,0x3fa9f5,0xffd84a,0xff7aa8,0x2fd49c,0x3fa9f5,0xf16d45,0xffd84a,0x2fd49c,0xff7aa8,0x3fa9f5,0xf16d45,0xffd84a].slice(0,CN.guestCount);
   const rvRings=guestRings(live,ringCols),ringPose=new T.Matrix4(),ringAxis=new T.Vector3();
   rvRings.name='River guest tubes';
   // Keep the shared geometry bounds local. The instances drift around the whole loop.
@@ -5105,7 +5105,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
      rvRings.visible=full;
      if(full){
        for(let i=0;i<rvRings.count;i++){
-         const q=CN.ringAt(i,t),size=riverSizes[i];
+         const q=CN.guestAt(i,t),size=riverSizes[i];
          ringPose.makeRotationY(q.h).scale(ringAxis.set(size,1,size)).setPosition(q.x,q.y+.08,q.z);
          rvRings.setMatrixAt(i,ringPose);
        }

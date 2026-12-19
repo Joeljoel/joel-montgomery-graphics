@@ -561,11 +561,14 @@ export function animateRobot(rig){
     if(fit>0&&!s.attack){
       // Blend from the rim carry into the stroke only once. Mixing both
       // weights independently lets the walking arm swing through the tube.
-      const carry=fit;
+      // v0.420 dry grip: both hands close over the inner crown of the tube at the hips, just behind the
+      // shoulder line (the navy handle bars sit out of arm's reach). Swing back a little more as the body
+      // leans into the walk so the palms stay on the rim instead of floating above it.
+      const carry=fit,lean=Math.min(1,speed/2);
       for(const {side,arm,elbow} of limbs){
-        arm.rotation.z=mix(arm.rotation.z,side*(1.89+.27*Math.min(1,speed/2)),carry);
-        arm.rotation.x=mix(arm.rotation.x,-.21,carry);
-        elbow.rotation.x=mix(elbow.rotation.x,-.24,carry);
+        arm.rotation.z=mix(arm.rotation.z,side*(1.47+.03*lean),carry);
+        arm.rotation.x=mix(arm.rotation.x,.2+.26*lean,carry);
+        elbow.rotation.x=mix(elbow.rotation.x,-.12,carry);
       }
     }
     rig.lounge=0;

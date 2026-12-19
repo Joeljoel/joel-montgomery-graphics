@@ -2942,12 +2942,33 @@ function createGreybox(){
         const x=L[i0][0]+(L[i1][0]-L[i0][0])*f+Math.sin(t*.4+i)*.8,z=L[i0][1]+(L[i1][1]-L[i0][1])*f+Math.cos(t*.3+i)*.8;
         return {x,z,y:canopy.river.surface,h:Math.atan2(L[i1][0]-L[i0][0],L[i1][1]-L[i0][1])}};
       canopy.ringCount=N;const full=()=>canopy.fill>=1;
-      for(let i=0;i<N;i++)agents.push(Object.assign(agent({at:[0,0],accent:pick(agents.length+3)}),{zone:'canopy',ringIndex:i,seated:true,shown:full,period:Ln/.6,
-        pose(t){const r=canopy.ringAt(i,t);return {x:r.x,y:r.y-.06,z:r.z,h:r.h,v:0,s:0,seated:true}}}));
+      // v0.421: some of the ten river slots carry a loose pair or trio instead of a solo rider. Each group stays centred on
+      // its slot (the free tubes between slots keep their spacing) and shares one drift, with uneven 2.4-2.8 m spacing and a
+      // little lateral stagger; members breathe apart slightly so the group never reads as a rigid pack. [slot, along m, side m]
+      const GU=[[0,0,0],[1,-1.25,.22],[1,1.35,-.2],[2,0,0],[3,-2.6,.2],[3,0,-.25],[3,2.4,.12],[4,0,0],[5,-1.4,-.22],[5,1.3,.25],
+        [6,0,0],[7,0,0],[8,-2.5,-.18],[8,.1,.25],[8,2.7,-.12],[9,0,0]];
+      canopy.guestCount=GU.length;
+      const along=(u,m)=>{u=((u+m/Ln)%1+1)%1;const k=u*L.length,i0=Math.floor(k)%L.length,i1=(i0+1)%L.length,f=k-Math.floor(k);
+        return [L[i0][0]+(L[i1][0]-L[i0][0])*f,L[i0][1]+(L[i1][1]-L[i0][1])*f]};
+      canopy.guestAt=(j,t)=>{const [g,off,side]=GU[j],u=g/N+t*.6/Ln,c=along(u,0),a=along(u,-4),b=along(u,4);
+        // Formation frame from a smoothed ±4 m chord, so the spacing holds through the bends and nobody jumps.
+        const tl=Math.hypot(b[0]-a[0],b[1]-a[1])||1,tx=(b[0]-a[0])/tl,tz=(b[1]-a[1])/tl,w=GU.some((q,m)=>m!==j&&q[0]===g)?.55:.8;
+        const m=off+.15*Math.sin(t*.37+j*1.7);
+        const x=c[0]+tx*m+tz*side+Math.sin(t*.4+g)*w,z=c[1]+tz*m-tx*side+Math.cos(t*.3+g)*w;
+        return {x,z,y:canopy.river.surface,h:Math.atan2(tx,tz),group:g}};
+      for(let i=0;i<GU.length;i++)agents.push(Object.assign(agent({at:[0,0],accent:pick(agents.length+3)}),{zone:'canopy',ringIndex:i,seated:true,shown:full,period:Ln/.6,
+        pose(t){const r=canopy.guestAt(i,t);return {x:r.x,y:r.y-.06,z:r.z,h:r.h,v:0,s:0,seated:true}}}));
       // Lagoon plaza loungers (existing boardwalk spots), seated facing the lagoon.
       const P=PADS.find(p=>p.id==='plaza');
       [[0,-.7],[0,.7],[1,0],[2,-.7],[2,.7],[3,0]].forEach(([c,dx])=>{const [x,z]=P.chairs[c];agents.push(Object.assign(agent({at:[x+dx,z],face:Math.PI,accent:pick(agents.length+5)}),{zone:'canopy',seated:true,shown:full,y:P.h+.5,
         pose(){return {x:x+dx,y:P.h+.5,z,h:Math.PI,v:0,s:0,seated:true}}}))});
+      // v0.421 post-clear cohort: four guests stroll the flat lagoon plaza (the player's own pad), in front of and behind
+      // the loungers with a pause at the water's edge. Only once all three outlets are clear, the river has refilled (like the riders), and no outlet boss
+      // or intro is still live, so a partial or in-progress Canopy never shows them. Visual only: no collision or route ownership.
+      const calm=()=>canopy.open&&canopy.fill>=1&&!canopy.intro&&!(canopy.outlets||[]).some(o=>o.station?.active);
+      canopy.walkersShown=calm;
+      const stroll=route([[189,-36.4],[197,-37],[206,-36.8],[214,-36.2],[216.5,-30.4],[208,-29.7],[199.5,-29.9],[190,-29.8]],{y:P.h,pause:[[1,[4,Math.PI]],[5,[3,0]]]});
+      [0,.27,.5,.78].forEach((o,i)=>agents.push(agent({route:stroll,y:P.h,speed:[1,1.08,.96,1.04][i],offset:o,zone:'canopy',shown:calm,accent:pick(agents.length+7)})));
     }
     // One return walk and FIFO, with a separate travel profile per lane.
     {

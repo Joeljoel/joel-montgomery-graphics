@@ -12,7 +12,7 @@ assert(!R.contains(118,-132));assert(R.contains(118,-132,5));
 let min=Infinity,step=0;
 const prev=[];
 for(let t=0;t<=C.geom.loopLen/.6;t+=.25){
-  const other=Array.from({length:C.ringCount},(_,j)=>C.ringAt(j,t));
+  const other=Array.from({length:C.guestCount},(_,j)=>C.guestAt(j,t));
   for(let i=0;i<R.count;i++){
     const a=R.at(i,t);
     assert(R.contains(a.x,a.z)&&C.geom.wet(a.x,a.z),JSON.stringify(a));
@@ -49,8 +49,8 @@ for(const t0 of [0,32,113,402]){
       const q=R.at(i,t);
       assert(C.geom.wet(q.x,q.z)&&Math.hypot(q.x-last[i].x,q.z-last[i].z)<.18);
       assert.equal(q.y,C.river.surface+.08);
-      if(C.fill===1)for(let k=0;k<C.ringCount;k++){
-        const g=C.ringAt(k,t);assert(Math.hypot(g.x-q.x,g.z-q.z)>1.65);
+      if(C.fill===1)for(let k=0;k<C.guestCount;k++){
+        const g=C.guestAt(k,t);assert(Math.hypot(g.x-q.x,g.z-q.z)>1.65);
       }
       last[i]=q;
     }

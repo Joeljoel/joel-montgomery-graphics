@@ -173,6 +173,9 @@ export function journeys(root){
       item.mesh.visible=selection[item.slot]===item.id;
       if(item.shoe)item.shoe.visible=!swap;
     }
+    // v0.419: only while the opaque Nightshift clip shades are actually on, the visor's pixel eyes under
+    // them are masked (player-art visorDisplay). Every other outfit keeps the normal eyes.
+    root.userData.clipShades=pieces.some(item=>item.slot==='head'&&item.id===5&&item.mesh.visible);
   }
   function install(model){
     for(const id of [3,4]){
@@ -226,14 +229,17 @@ export function journeys(root){
         if(!o.isMesh)return;
         const m=o.material;
         m.side=T.DoubleSide;
-        if(m.name==='Plate'||m.name==='Smoke'){
+        if(m.name==='Plate'||m.name==='Smoke'||m.name==='Mirror'){
           m.envMap=reflection;
-          m.envMapIntensity=.72;
+          m.envMapIntensity=m.name==='Mirror'?1.75:.72;
         }
         if(m.name==='Smoke'){
           m.transparent=true;m.opacity=.36;m.depthWrite=false;m.forceSinglePass=true;
         }
-        o.castShadow=m.name!=='Smoke';
+        // v0.419 mirrored lenses: fully opaque graphite-silver PBR from the GLB (no alpha, no transmission);
+        // only the shared visor reflection map is added, so the eyes never show through the lenses.
+        if(m.name==='Mirror'){m.transparent=false;m.opacity=1;m.depthWrite=true}
+        o.castShadow=m.name!=='Smoke'&&m.name!=='Mirror';
       });
       const surface=mesh.getObjectByProperty('isMesh',true);
       let motion;
@@ -277,7 +283,7 @@ export function journeys(root){
     }
     if(!nightRequested&&(value.head===5||value.torso===5||value.feet===4)){
       nightRequested=true;
-      parkAsset('Nightshift',installNight,'0.390.0-dev').then(()=>{
+      parkAsset('Nightshift',installNight,'0.419.2-dev').then(()=>{
         if(!pieces.some(item=>item.slot==='head'&&item.id===5))nightRequested=false;
       });
     }
