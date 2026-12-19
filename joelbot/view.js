@@ -17,6 +17,7 @@ import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.386.0-dev';
 import {bossEffects} from './boss-view.js?v=0.404.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.415.0-dev';
 import {worksFinaleCamera} from './works-chase-view.js?v=0.415.0-dev';
+import {wetTrail} from './wet-trail.js?v=0.425.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -250,14 +251,17 @@ function water(scene,pool,loop,calm){
 import {greyboxView} from './greybox-view.js?v=0.422.0-dev';
 import {landView} from './world.js?v=0.399.0-dev';
 import {slideParkView} from './demo.js?v=0.399.0-dev';
+import {perf,perfRenderer} from './perf-diag.js?v=0.423.1-dev';
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
-  renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  const renderer=new T.WebGLRenderer({canvas,antialias:perf.aa??true,alpha:false,powerPreference:'high-performance'});
+  renderer.shadowMap.enabled=perf.shadow!=='off';
+  renderer.shadowMap.type=perf.shadow==='hard'?T.PCFShadowMap:T.PCFSoftShadowMap;
+  perfRenderer(renderer);  // no-op unless ?perf
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.06,235);
   scene.background=new T.Color(0x72cfff);
+  const trail=wetTrail(scene);
   const parkAir=new T.Fog(0x9ee4ff,54,156),air=new T.Fog(0x9ee4ff,16,100),submerged=new T.Fog(0x0884b0,.2,15.2);
   const sky=part(scene,new T.SphereGeometry(180,32,16),new T.ShaderMaterial({
     uniforms:{sunDirection:{value:sunDirection}},
@@ -354,7 +358,7 @@ export function createView(game){
   marker.rotation.x=-Math.PI/2;marker.castShadow=false;
   let normalFov=camera.fov;
   function resize(w,h){
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+    renderer.setPixelRatio(perf.pr??Math.min(devicePixelRatio,1.5));
     renderer.setSize(w,h,false);
     camera.aspect=w/h;
     normalFov=camera.fov=2*Math.atan(.5*h/Math.min(h*.94,w*1.14))*180/Math.PI;
@@ -385,7 +389,8 @@ export function createView(game){
     const r=s.cameraDistance+reveal*6;
     air.far=game.demo?.land?164:100;
     // Dip the camera with the swimmer while keeping the user's orbit setting.
-    const level=game.demo?.waterAt?.(player)?.surface??0;
+    const waterBody=game.demo?.waterAt?.(player);
+    const level=waterBody?.surface??0;
     const diving=s.flight==='submerged'?smooth((level-player.y-.55)/1.52):0;
     diveBlend+=(diving-diveBlend)*(1-Math.exp(-13*s.elapsed));
     if(!Number.isFinite(diveBlend))diveBlend=0;  // v0.415: never keep a NaN from a bad frame
@@ -796,6 +801,7 @@ export function createView(game){
     shade(player.x,player.y,player.z,deck);
     marker.visible=!!deck&&player.y-deck.h>.21;
     if(marker.visible)marker.position.set(player.x,deck.h+.031,player.z);
+    trail(game.demo,player,s,poseFrame,waterBody,deck);
     thrust.drawJet(s,camera);
     renderer.render(scene,camera);
   }
