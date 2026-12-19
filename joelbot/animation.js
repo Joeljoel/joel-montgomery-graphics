@@ -1,0 +1,615 @@
+// Visual pose only. The simulation owns movement, contact times and facing.
+const tau=Math.PI*2;
+const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const mix=(a,b,t)=>a+(b-a)*t;
+const pulse=(t,start,end)=>t<=start||t>=end?0:Math.sin(Math.PI*(t-start)/(end-start));
+
+export function animateRobot(rig){
+  const {root,pivot,body,head,eyes,limbs,lamp,chassis}=rig;
+  const weights={};
+  const tilt=body.quaternion.clone(),axis=body.position.clone();
+  let yaw,previous,swimPhase=0,phase=0,idle=0,lead=1,launchAge=1,spin=0;
+  let coast=null,spinTrace=null;
+  let offsetX=0,offsetZ=0,previousSpeed=0,braking=0,crankAngle=0;
+  return (p,s,smooth)=>{
+    const time=s.time,dt=Math.min(.08,Math.max(0,time-(previous?.time??time)));
+    const fresh=!previous||previous.resetId!==s.resetId;
+    const speed=s.transfer?.approach>0?6:Math.hypot(p.vx,p.vz);
+    const contact=s.grip||s.vault;
+    const grounded=!s.airborne&&s.flight==='ordinary';
+    const swim=s.flight==='submerged',floating=s.flight==='float'&&!s.raft;
+    const dive=s.flight==='dive',hurt=s.flight==='hurt';
+    const air=s.airborne&&!contact&&!dive;
+    if(fresh){
+      yaw=p.face;offsetX=offsetZ=swimPhase=phase=idle=braking=spin=0;
+      launchAge=1;previousSpeed=speed;lead=1;coast=spinTrace=null;
+    }
+    // Frame-rate independent blends allow a new action to interrupt any pose.
+    function blend(name,target,rate=18){
+      const value=fresh?target:mix(weights[name],target,1-Math.exp(-rate*dt));
+      weights[name]=value;
+      return value;
+    }
+    if(!fresh&&air&&p.vy>2&&(!previous.air||s.flight!==previous.flight||p.vy>previous.vy+3)){
+      launchAge=0;
+      lead=s.flight==='double'||speed<1?-lead:Math.cos(phase)>0?1:-1;
+    }
+    launchAge+=dt;
+    const travel=fresh?0:Math.max(0,(s.gait??0)-previous.gait);
+    previous={air,flight:s.flight,vy:p.vy,time,resetId:s.resetId,gait:s.gait??0};
+    const delta=shortest(p.face-yaw);
+    yaw+=delta*(1-Math.exp(-dt*(contact||s.dashTime>0?38:22)));
+    const bank=blend('bank',Math.sin(delta)*Math.min(1,speed/4),14);
+    const drill=!!s.corkscrew;
+    const barrel=drill?smooth(s.diveTime/.165):0;
+    const roll=drill?tau*(1.4*s.diveTime+4.1*Math.max(0,s.diveTime-.1)):0;
+    const rocket=s.mega&&s.flight==='rebound'?pulse(s.moveAge,0,.34):0;
+    const spinAge=!drill&&s.attack>0?1-s.attack/s.spinDuration:0;
+    // Negative local Y turns clockwise from overhead. Holds stop the
+    // attack clock near .5 and advance extraTurns instead. Finish at a
+    // whole turn, consuming any fractional remainder only after release.
+    const extra=spinAge>0?s.extraTurns||0:0;
+    const spinPhase=smooth((spinAge-.10)/.88);
+    const tail=smooth((spinAge-.55)/.43);
+    let turns=spinPhase+extra+(Math.floor(extra+.78)-extra)*tail;
+    // Dizzy limit: the controller stops advancing extraTurns at once. Carry
+    // the measured yaw rate on, decaying into a whole turn, so the body winds
+    // down out of the spin instead of stopping dead before the tumble.
+    if(spinAge>0&&!s.overheated&&!coast){
+      const rate=spinTrace&&dt>0?(turns-spinTrace.turns)/dt:0;
+      spinTrace={turns,rate:mix(spinTrace?.rate||0,rate,.35)};
+    }
+    let stag=0,coastAge=0;
+    // The dizzy fall inherits the spin. A jump, hit or water entry cancels it.
+    if(coast&&!s.overheated&&(!s.dazed||s.flight==='hurt'))coast=spinTrace=null;
+    if(coast)coast.age+=dt;
+    if(!coast&&s.overheated&&spinTrace&&spinTrace.rate>1.2){
+      // Continue from the last held frame so the first wound-down step matches.
+      const from=spinTrace.turns,D=Math.ceil(from+spinTrace.rate*.55/3)-from;
+      coast={from,D,m:spinTrace.rate*.55,age:dt};
+    }
+    if(coast){
+      coastAge=coast.age;
+      // Hermite: leave at the measured rate, land on a whole turn at rest.
+      const u=Math.min(1,coastAge/.55);
+      turns=coast.from+coast.m*(u*(1-u)*(1-u))+coast.D*u*u*(3-2*u);
+      stag=smooth(coastAge/.1)*(1-smooth((coastAge-.3)/.25));
+      if(u>=1)coast=spinTrace=null;
+    }else if(!s.attack&&!s.dazed)spinTrace=null;
+    const wind=pulse(spinAge,0,.26);
+    const sweepOut=smooth((spinAge-.1)/.21)*smooth((.97-spinAge)/.21);
+    const snap=pulse(spinAge,.8,1);
+    const flare=smooth((spinAge-.18)/.23)*smooth((.89-spinAge)/.24);
+    const tip=s.tumble||0,age=s.tumbleAge||0;
+    const forward=smooth(((s.tumbleSpeed||0)-.3)/1.4);
+    const rollPhase=Math.min(1,age/.4),tuckRoll=Math.sin(Math.PI*rollPhase);
+    const sideFall=tip*(1-forward);
+    const dizzy=blend('dizzy',s.dazed?1:0,14);
+    const pose=blend('hero',s.hero?1:0,36);
+    const squat=blend('squat',s.crouch||s.hero?1:0,25);
+    const fit=s.raft?.ringFit||0;
+    const waterSeat=s.raft?.seat||0;
+    const seat=waterSeat*(1-fit);
+    const ringCarry=blend('ringCarry',s.raft&&!s.attack?1-waterSeat:0,20);
+    const slide=blend('slide',s.slide>0||s.flume||seat>.5?1:0,24);
+    const riding=blend('riding',s.flume?1:seat,18),flying=blend('flying',s.soaring?1:0,13);
+    // A plug-in lifts and pushes with the same forward reach as setting a battery in place.
+    // v0.374 cable reel: arms only, a big circular crank in the spirit of the spin's sweep. The
+    // body, head and facing stay put, and the hands are not carrying while it winds.
+    const reeling=s.transfer?.kind==='reel';
+    const tr=reeling?null:s.transfer,place=tr?.kind==='place'||tr?.kind==='insert';
+    const handling=tr?Math.sin(Math.PI*tr.u):0;
+    const cargo=blend('cargo',tr?.kind==='grab'?smooth(tr.u/.38):s.carrying||tr?1:0,26);
+    const crank=blend('crank',reeling?1:0,reeling?30:16);
+    if(reeling)crankAngle=tau*s.transfer.turns*s.transfer.u;
+    const surf=blend('surf',s.skim>0&&!s.raft||s.grinding?1:0,21);
+    // The stance turns sideways. Put the boots along the rail, one ahead
+    // of the other, and adjust their height when reversing on an incline.
+    const grind=blend('grind',s.grinding?1:0,29);
+    const grade=blend('grade',(s.grinding?.grade||0)*Math.cos(yaw),28);
+    const run=blend('run',grounded&&!s.dazed&&!s.slide&&!s.grinding?Math.min(1,speed/4.5):0,grounded?19:26);
+    const sprint=blend('sprint',grounded&&!s.slide&&!s.grinding&&s.sprinting?smooth(speed/8):0);
+    // Ease into a forward sprint with the head counter-rotated for a steady gaze.
+    const lean=blend('sprintLean',sprint,4);
+    const water=blend('water',swim||floating?1:0,14);
+    const wall=blend('wall',contact?1:0,contact?24:19);
+    const brace=s.grip?smooth((1-s.grip.time)/.14):0;
+    const catchPose=s.grip?pulse(1-s.grip.time,0,.215):0;
+    const reach=blend('reach',air?smooth(p.vy/6):0,26);
+    const fall=blend('fall',air?smooth(-p.vy/6):0);
+    const jump=blend('jump',air?1:0,26);
+    const float=blend('float',floating?1:0,16);
+    const ease=blend('idle',grounded&&speed<.35?1:0,9);
+    const recoil=blend('hurt',hurt?1:0,24);
+    const kick=blend('kick',s.flight==='kick'?1-smooth(launchAge/.35):0,32);
+    if(!s.openingAge&&!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
+    else idle=0;
+    const sit=blend('sit',smooth((idle-7.65)/.62),26);
+    rig.pocket(sit,idle,time,s.equippedHead);
+    const look=ease*(pulse(idle%8,1.6,3.5)-.73*pulse(idle%8,3.6,5.3));
+    const breath=Math.sin(time*3.45)*ease;
+    braking=Math.max(braking*Math.exp(-dt*10),grounded?(previousSpeed-speed)/Math.max(dt,.008)/140:0);
+    previousSpeed=speed;
+    const brake=Math.min(1,braking+Math.sin(Math.PI*s.brakeTime/.14));
+    const dashAge=s.dashDuration-s.dashTime;
+    const dash=smooth(s.dashTime/.089)*smooth(dashAge/.055);
+    const burst=blend('burst',dash,64);
+    const dashLoad=pulse(dashAge,0,.052);
+    const jetStretch=burst*(.14+.15*pulse(dashAge,.032,.15));
+    // Fold during the existing hover, then shoot feet-first towards the floor.
+    const tuck=dive?smooth(s.diveTime/.085)*(1-smooth((s.diveTime-s.hangDuration+.025)/.055)):0;
+    const pound=blend('pound',dive?smooth((s.diveTime-s.hangDuration+.022)/.052):0,58);
+    const diveCurl=blend('curl',tuck,48);
+    const diveAngle=blend('swimAngle',swim?(s.plunge.lift?-.68:1.52*Math.cos(Math.PI*s.plunge.age/s.plunge.duration)):0,23);
+    const flip=s.flipTime>0?1-s.flipTime/.72:1;
+    const curl=Math.sin(Math.PI*flip)**2;
+    // Accelerate through the tucked middle of a somersault, then open out.
+    if(s.flipTime>0)spin=s.combo===4?0:tau*smooth(flip);
+    else spin=shortest(spin)*Math.exp(-dt*24);
+    const double=blend('secondJump',s.flight==='double'?pulse(launchAge,0,.42):0,38);
+    // Carry the leading knee through weightlessness, then reach for the ground.
+    const hang=jump*(1-reach)*(1-fall)*(1-burst)*(1-recoil)*(1-curl);
+    const bound=reach+.68*hang;
+    const takeoff=air&&!hurt&&!s.impact?pulse(launchAge,0,.057):0;
+    const push=pulse(launchAge,.026,.221)*reach*(s.mega?1.32:1);
+    const load=s.landingForce*(1-smooth(s.landingAge/.108));
+    const rebound=s.landingForce*pulse(s.landingAge,.068,.235);
+    const settle=s.landingForce*pulse(s.landingAge,.205,.35);
+    const compression=load-.34*rebound+.11*settle;
+    // One cycle covers both steps. Stance lasts until the boot reaches the
+    // back of its planted travel. The remainder includes a real flight phase.
+    // Add distance mostly in flight. Keeping plant travel separate keeps
+    // the sole moving at ground speed without overextending the legs.
+    const cycle=mix(1.98,3.38,sprint);
+    const plantDistance=mix(1.98*.274,.64,sprint);
+    // The boots plant at phase 0 and pi. Detect crossings even on slow frames.
+    const nextPhase=phase+travel*tau/cycle;
+    const foot=grounded&&run>.24&&!s.grinding&&!s.slide&&s.landingAge>.085&&
+      Math.floor(nextPhase/Math.PI)!==Math.floor(phase/Math.PI);
+    phase=nextPhase%tau;
+    const stride=phase/tau;
+    const stance=plantDistance/cycle;
+    const beat=(stride%.5)*2;
+    const absorb=run*pulse(beat,0,stance*2);
+    const flightArc=run*pulse(beat,stance*2,1);
+    const drive=run*pulse(beat,stance,.76);
+    const strideWeight=run;
+    const step=Math.cos(phase+.21)*strideWeight,pass=Math.sin(phase)*strideWeight;
+    const bounce=(.026+.046*sprint)*flightArc;
+    const bob=-.019*absorb+.003*drive;
+    // A continuous cycle carries the idle scull into a travelling crawl.
+    // Let the existing skim, jet, attack and seated poses take priority.
+    const belly=blend('belly',s.breaker?1:0,s.breaker?15:13);
+    const paddling=floating&&!s.skim&&!s.attack&&!s.waterJet;
+    const paddle=blend('paddle',paddling?1:0,18);
+    const effort=smooth(Math.min(1,Math.max(0,(speed-.35)/3.55)));
+    const crawl=blend('crawl',paddling?effort:0,9)*paddle;
+    const tread=paddle-crawl;
+    if(paddle>.001)swimPhase=(swimPhase+dt*tau*(.65+.42*effort))%tau;
+    const stroke=Math.sin(time*8.6)*water*(1-paddle);
+    // Keep the shell rigid through the stride. Let the knees and ankles
+    // absorb contact, reserving large shape changes for attacks and impact.
+    const stretch=1-.235*compression-.105*diveCurl+.115*pound*(1-load)
+      -.045*takeoff+.066*push-.045*curl-.03*brake-.06*dashLoad;
+    const vault=blend('vault',s.vault?smooth(s.vault.age/.18):0,29);
+    // Start the reach on approach, before the collision capsule hits the wall.
+    // Measure from the actual plane, since the simulation can stop short by a step.
+    const face=contact||s.approach;
+    let dx=0,dz=0,reachWall=0;
+    if(face){
+      const {nx,nz,b}=face;
+      const distance=nx*(p.x-b.x)+nz*(p.z-b.z)-(nx?b.w:b.d)/2;
+      if(contact||face.catchable)reachWall=smooth((.91-distance)/.58)*(1-vault);
+      const clearance=mix(.44,.382,wall);
+      const correction=Math.max(0,clearance-distance)*(1-vault);
+      dx=nx*correction;dz=nz*correction;
+    }
+    const attach=face?1:1-Math.exp(-dt*22);
+    offsetX=mix(offsetX,dx,attach);
+    offsetZ=mix(offsetZ,dz,attach);
+    const hands=blend('hands',Math.max(reachWall,wall),30);
+    root.position.set(p.x+offsetX,p.y+(s.raft?.lift||0),p.z+offsetZ);
+    root.rotation.y=2.17*sit+yaw+.81*surf;
+    // The glazed Palm bend rolls the full seat around the slide floor.
+    root.rotation.z=s.seatRoll||0;
+    if(s.seatLift)root.translateY(s.seatLift);
+    root.scale.set(1/Math.sqrt(stretch),stretch,1/Math.sqrt(stretch));
+    pivot.scale.set(1-.10*burst,1+jetStretch,1-.13*burst);
+    pivot.rotation.x=spin+diveAngle+1.49*burst+.83*diveCurl+.38*double-.29*recoil;
+    pivot.rotation.y=0;
+    // Third is a front tuck, fourth a cartwheel, fifth a twisting somersault.
+    const trick=s.flipTime>0?tau*smooth(flip):0;
+    if(s.combo===5)pivot.rotation.y+=trick;
+    pivot.rotation.z=(s.combo===4?lead*trick:0)+.27*double*lead-.19*kick*lead+.19*recoil*Math.sin(time*24);
+    if(drill){
+      pivot.rotation.set(2.87*barrel,roll,.24*barrel);
+      pivot.scale.set(1-.13*barrel,1+.18*barrel,1-.13*barrel);
+    }
+    if(swim&&s.plunge.rollTime!=null&&s.plunge.age<.36){
+      const u=s.plunge.age/.36,t=s.plunge.rollTime;
+      const initial=tau*(1.4*t+4.1*Math.max(0,t-.1));
+      const end=tau*(Math.ceil(initial/tau)+1);
+      pivot.rotation.set(mix(2.87,diveAngle,smooth(u)),mix(initial,end,u*(2-u)),.24*(1-u));
+    }
+    const waterKick=blend('waterKick',s.waterJet?Math.sin(Math.PI*Math.sqrt(s.waterJet)):0,42);
+    pivot.rotation.x+=.81*waterKick;
+    pivot.scale.z*=1+.22*waterKick;
+    pivot.position.y=.65+bounce+.155*diveCurl+.09*burst+float*.045*Math.sin(time*5.4)+.12*curl+.035*wall-.048*catchPose;
+    // Rotate the upper body about the waist so the planted boot stays put.
+    body.position.set(.007*pass,.435-.65-.18*squat-.22*slide-.085*surf+bob+.012*breath-.035*catchPose,0);
+    body.rotation.set(.26*run+.20*lean+.03*absorb-.024*drive+.48*squat-.37*slide+.09*surf-.28*brake+.22*load+.35*vault-.105*wall-.13*reach,
+      .183*step+.31*lead*bound+.35*look,-.019*pass-.2*bank+.021*breath+.073*wall);
+    head.rotation.set(-.32*squat-1.16*burst-.185*run-.13*sprint-.07*lean-.026*absorb+.018*drive-.18*reach+.16*fall+.24*compression+.065*breath+.3*curl,
+      -.164*step+.24*wind+.45*look+.33*bank-.62*surf,-body.rotation.z*.49+.011*Math.sin(phase-.6)*run-.12*look);
+    const rollStroke=Math.sin(swimPhase);
+    pivot.rotation.x+=1.04*crawl+.12*tread;
+    // Sink the shoulders while sculling. The pitched crawl needs less
+    // depth to keep the eyes above the surface at the low beat.
+    pivot.position.y+=crawl*(.01+.035*Math.cos(2*swimPhase))-.235*tread;
+    body.rotation.y-=.26*rollStroke*crawl;
+    head.rotation.x-=.82*crawl+.09*tread;
+    head.rotation.y-=.18*rollStroke*crawl;
+    head.position.y=.739-.015*run+.007*run*Math.cos(2*phase-1.88)-.04*push-.065*diveCurl-.048*load+.022*rebound+.01*breath;
+    body.position.y-=.282*sit;
+    body.rotation.x=mix(body.rotation.x,-.045,sit);
+    head.rotation.x=mix(head.rotation.x,-.19+.07*Math.sin(time*8),sit);
+    head.rotation.y*=1-sit;
+    // The roll axis follows the final velocity. Curl in flight and settle
+    // onto the leading shoulder, keeping a side flop for a stationary spin.
+    pivot.rotation.x+=tau*smooth(rollPhase)+1.29*forward*tip;
+    // Keep the visor and headwear up as the low arm takes the weight.
+    const sideBrace=sideFall*smooth((age-.14)/.23);
+    pivot.rotation.z+=1.42*sideFall-.17*sideBrace+.42*tip*forward;
+    pivot.position.x=-.43*sideFall;
+    pivot.position.z=.31*forward*tip;
+    pivot.position.y+=tuckRoll*(.25+.036*Math.min(9,s.tumbleSpeed||0))-.19*tip;
+    // Follow the soles up as the lower leg uncurls from the dizzy roll.
+    // This is the pose pivot only. Feet and ground contact in game space stay fixed.
+    if(age>.54)pivot.position.y+=.49*tip*(1-tip)*smooth((1-tip)/.48);
+    pivot.position.y+=.022*sideBrace;
+    body.rotation.x+=.45*tuckRoll;
+    head.rotation.x+=.57*tuckRoll;
+    body.rotation.x+=.58*pose+.17*dizzy;
+    body.rotation.z+=.24*dizzy*(1-.78*sideBrace)*Math.sin(time*9)-.21*pose;
+    head.rotation.z+=.36*dizzy*Math.sin(time*9-1);
+    head.rotation.y+=.43*dizzy*Math.sin(time*7);
+    body.rotation.x=mix(body.rotation.x,.06,barrel)-.18*rocket;
+    head.rotation.x+=.4*barrel-.22*rocket;
+    // Keep the waist seated on the pelvis and the display rigid.
+    body.rotation.x*=1-sweepOut;
+    body.rotation.z*=1-sweepOut;
+    body.rotation.y=body.rotation.y*(1-sweepOut)-tau*turns;
+    body.rotation.z+=.22*stag*Math.sin(coastAge*8);
+    body.rotation.x-=.14*stag;
+    head.rotation.y+=.14*wind+.12*sweepOut-.1*snap;
+    head.scale.set(1,.83,.95);
+    const blink=pulse(time%4.7,1.7,1.87)+pulse(time%4.7,3.92,4.04);
+    const reaction=(s.openingAge||0)-6.6;
+    const shock=smooth((reaction-1.34)/.21)*(1-smooth((reaction-4.5)/.3));
+    if(reaction>=0&&reaction<4.8){
+      head.rotation.y+=.48*smooth(reaction/.31)-.95*smooth((reaction-.6)/.35)+.47*smooth((reaction-1.2)/.29);
+      head.rotation.x-=.13*shock;
+      head.rotation.z+=.075*Math.sin(4*reaction)*(1-shock);
+    }
+    for(const eye of eyes)eye.scale.set(1+.65*shock,Math.max(.11,1-.98*blink*(1-shock)-.88*load-.6*burst+.32*shock),1);
+    if(s.protection>1&&Math.cos(s.protection*33)>-.35)lamp.material.color.set(0xff1200);
+    else if(s.health===1)lamp.material.color.set(0xff7800).multiplyScalar(.61+.39*Math.sin(time*7));
+    else lamp.material.color.set(0x50edff);
+    const spent=Number(s.canDash===false)+Number(s.canDouble===false);
+    rig.iris.visible=spent>0;
+    rig.iris.scale.setScalar(spent===2?.076:.052);
+    chassis.material.emissive.set(s.protection>0&&Math.sin(time*22)>0?0xff4b26:0);
+    // Prone, chin up and forearms reaching down the face. Sink the
+    // pivot toward the real ramp as the last wash slides under the hull.
+    if(belly>.001){
+      pivot.rotation.x=mix(pivot.rotation.x,1.39,belly);
+      pivot.position.y=mix(pivot.position.y,.71-.39*(s.beachBlend||0),belly);
+      body.rotation.set(mix(body.rotation.x,-.09,belly),body.rotation.y*(1-belly),body.rotation.z*(1-belly));
+      head.rotation.x=mix(head.rotation.x,-.96,belly);
+    }
+    const strokePose=(base,idle,fast)=>base*(1-paddle)+idle*tread+fast*crawl;
+    for(const {side,arm,elbow,leg,knee,ankle} of limbs){
+
+      const high=side===lead?1:0;
+      const fold=bound*high+.6*curl+.6*double+.95*diveCurl;
+      const hand=side*lead;
+      // Opposite hand leads, with the elbow following a little later.
+      const swingPhase=phase+.11*Math.sin(phase*2-.53);
+      const pump=side*Math.cos(swingPhase-.04)*strideWeight;
+      const elbowDrive=side*Math.cos(swingPhase-.79)*strideWeight;
+      const shoulder=side*step;
+      arm.position.y=.237+.029*shoulder+.012*side*pass;
+      arm.rotation.y=side*(.15*strideWeight-.19*pump);
+      elbow.rotation.z=-side*(.16*strideWeight+.12*Math.max(0,-elbowDrive));
+      arm.rotation.order='ZXY';
+      arm.rotation.x=mix((.96+.19*sprint)*pump+.19*run+.81*squat+.085*breath+hand*1.27*bound+.29*burst-.64*wind
+        -1.01*diveCurl+.17*pound-.5*recoil+.38*stroke*side,side>0?-1.98-.12*catchPose:-1.35,hands);
+      arm.rotation.z=side*mix(.32+.08*breath+.035*run+.115*Math.max(0,pump)+.19*brake+.40*jump+.51*hang+.38*fall+
+        .35*load+.85*water+.24*stroke*side-.69*burst-.43*curl,.08,hands);
+      elbow.rotation.x=mix(-.16-.86*run-.19*sprint+.55*elbowDrive-.56*fold+.1*breath,-.16-.28*catchPose,hands);
+      arm.rotation.z=mix(arm.rotation.z,side*(1.23+.08*Math.sin(time*7)),surf);
+      arm.rotation.x=mix(arm.rotation.x,.69,slide);
+      // Punch up opposite the leading knee, then open both hands at the apex.
+      const punch=reach*(1-high)*(1-hands)*(1-curl)*(1-diveCurl)*(1-recoil);
+      arm.rotation.x=mix(arm.rotation.x,-2.54,punch);
+      arm.rotation.z=mix(arm.rotation.z,-side*.58,punch);
+      elbow.rotation.x=mix(elbow.rotation.x,-.38,punch);
+      arm.rotation.z=mix(arm.rotation.z,side*.18,burst);
+      arm.rotation.x=mix(arm.rotation.x,.15+side*.19,burst);
+      elbow.rotation.x*=1-.93*burst;
+      // Counter the running shoulder pump while the hands are extended.
+      arm.position.y=mix(arm.position.y,.237,sweepOut);
+      arm.rotation.y*=1-sweepOut;
+      elbow.rotation.z*=1-sweepOut;
+      arm.rotation.z=mix(arm.rotation.z,side>0?1.73:-1.66,sweepOut);
+      if(s.combo===4||s.combo===5)arm.rotation.z=mix(arm.rotation.z,side*(s.combo===4?2.43:1.45),curl);
+      arm.rotation.x=mix(arm.rotation.x,side>0?-.12:.15,sweepOut)+side*.39*snap;
+      elbow.rotation.x=mix(elbow.rotation.x,-1.16,wind);
+      elbow.rotation.x=mix(elbow.rotation.x,side>0?-.11:-.26,sweepOut)-.48*snap;
+      arm.rotation.x=mix(arm.rotation.x,side>0?-1.15:1.32,pose);
+      arm.rotation.z=mix(arm.rotation.z,side>0?.18:-.71,pose);
+      elbow.rotation.x*=1-pose;
+      // Flail both arms to catch the balance as the dizzy spin winds down.
+      arm.rotation.z=mix(arm.rotation.z,side*(1+.4*Math.sin(coastAge*13+side)),.7*stag);
+      arm.rotation.x+=.5*stag*Math.sin(coastAge*13+2*side);
+      arm.rotation.x=mix(arm.rotation.x,-.82+.065*side*Math.sin(time*15),sit);
+      arm.rotation.z=mix(arm.rotation.z,-side*.24,sit);
+      elbow.rotation.x=mix(elbow.rotation.x,-1.24,sit);
+      // Tuck into a narrow drill, and sweep both arms down to launch from a squat.
+      arm.rotation.x=mix(arm.rotation.x,side>0?-2.91:.32,barrel);
+      arm.rotation.z=mix(arm.rotation.z,side*.2,barrel);
+      arm.rotation.x=mix(arm.rotation.x,.64,rocket);
+      arm.rotation.z=mix(arm.rotation.z,side*.37,rocket);
+      elbow.rotation.x*=1-.82*Math.max(barrel,rocket);
+      arm.scale.y=.24*pose+mix(1.2,side>0?1.33:1.18,hands);
+      // Pull out the gloves and smear them along the tangent of the swing.
+      arm.scale.y+=.55*flare+.055*drive+.12*push+.19*punch+.14*pound;
+      arm.scale.z=.82+.48*flare;
+      arm.position.x=side*(.308+.047*run+.045*push+.045*punch);
+      arm.position.z=-.045*shoulder+(side>0?.031:.001)*hands+.012*brace+(side>0?.059:.012)*catchPose;
+      // One stance interval per stride. The shoe moves back at ground speed
+      // through stance, then the heel lifts before the knee swings forward.
+      const f=(stride+(side>0?0:.5))%1;
+      const swing=Math.max(0,(f-stance)/(1-stance));
+      // Kick back on release, fold the heel up, drive the knee through,
+      // then extend past the contact point to sweep back into the plant.
+      const heel=pulse(swing,0,.61);
+      const reachFoot=pulse(swing,.57,1);
+      const lift=run*smooth(swing/.33)*(1-smooth((swing-.50)/.5));
+      const sweep=f<stance?.5-f/stance:smooth((swing-.22)/.58)-.5;
+      const footZ=run*(plantDistance*sweep-(.085+.045*sprint)*heel+(.052+.043*sprint)*reachFoot);
+      const kneeUp=-.08*rocket+.155*fold+.068*water+.071*stroke*side;
+      const airborneZ=.16*side*barrel+.21*fold-.194*bound*(1-high)-.083*fall-.11*burst;
+      const plant=wall*(1-vault);
+      const length=.153;
+      const down=mix(Math.max(.034,.269-lift*(.148+.052*sprint)-kneeUp-.036*jump
+        -.18*squat-.13*slide-.068*surf+.052*pound-.022*absorb+.19*side*grade),side>0?.111:.202,plant);
+      // Advance the hip opposite the shoulder without dragging a planted foot.
+      const hipZ=.044*side*Math.cos(phase-.32)*strideWeight;
+      const hipY=.018*side*pass;
+      const ahead=mix(-side*.255*pose+footZ-hipZ+airborneZ+.22*slide+side*(.16*surf-.30*grind),.207,plant);
+      // A soft extension limit removes the snap at a fully straight knee.
+      const span=Math.hypot(down+hipY,ahead);
+      const excess=span*.5-length;
+      const link=length+.5*(excess+Math.hypot(excess,.023*strideWeight));
+      const bend=Math.acos(Math.min(1,span/(2*link)));
+      const thigh=-Math.atan2(ahead,down+hipY)-bend;
+      const toe=mix(run*(.89*heel-.33*reachFoot)+.36*fold+.34*fall+.65*burst,-Math.PI/2,plant);
+      leg.position.set(side*.118,.443-.65-.022*absorb-.18*squat-.13*slide-.068*surf+hipY,hipZ);
+      leg.position.y-=.282*sit;
+      leg.rotation.set(mix(thigh,-1.66,sit),0,side*(.045+.15*fall+.18*load+.11*water));
+      // Stretch the links on a long step without resizing the boot.
+      knee.position.y=ankle.position.y=-link;
+      knee.rotation.x=mix(2*bend,.23,sit);
+      ankle.rotation.x=toe-thigh-2*bend-.69*grade;
+      ankle.rotation.x=mix(ankle.rotation.x,.64,sit);
+      ankle.rotation.z=-leg.rotation.z-.72*grade;
+      if(paddle>.001){
+        // Opposite hands reach and pull. Bend the recovering elbow clear
+        // of the surface, with two flutter kicks per full arm cycle.
+        const reach=side*Math.cos(swimPhase),pull=side*rollStroke;
+        const recover=Math.max(0,-pull),kick=side*Math.sin(2*swimPhase+.45);
+        arm.scale.y+=.22*crawl;
+        arm.rotation.x=strokePose(arm.rotation.x,-.42+.36*rollStroke,-.86*pull);
+        arm.rotation.y=strokePose(arm.rotation.y,side*.27,side*(.18+.54*recover));
+        arm.rotation.z=strokePose(arm.rotation.z,side*(.98+.42*Math.cos(swimPhase)),side*(1.48+1.06*reach));
+        elbow.rotation.x=strokePose(elbow.rotation.x,-.73-.25*rollStroke,-.12-.64*recover-.44*Math.max(0,pull));
+        leg.rotation.x=strokePose(leg.rotation.x,-.4+.33*reach,-.13+.37*kick);
+        knee.rotation.x=strokePose(knee.rotation.x,.84-.43*pull,.32-.24*side*Math.cos(2*swimPhase));
+        ankle.rotation.x=strokePose(ankle.rotation.x,.35,.83-.18*kick);
+      }
+      if(belly>.001){
+        arm.rotation.x=mix(arm.rotation.x,-3.07,belly);
+        arm.rotation.y*=1-belly;
+        arm.rotation.z=mix(arm.rotation.z,-side*.84,belly);
+        elbow.rotation.x=mix(elbow.rotation.x,-.33,belly);
+        leg.rotation.x=mix(leg.rotation.x,-.06,belly);
+        knee.rotation.x=mix(knee.rotation.x,.33+.11*side*Math.sin(time*9),belly);
+        ankle.rotation.x=mix(ankle.rotation.x,.63,belly);
+      }
+    }
+    body.rotation.x+=handling*(place?-.15:.62);
+    body.position.y-=handling*(place?.025:.16);
+    head.rotation.x+=handling*(place?-.39:.25);
+    const bankAngle=(s.bankAngle||0)*riding;
+    pivot.rotation.x+=riding*(.76*Math.sin(Math.PI*Math.min(1,(s.flume||0)/.31))-.56*smooth(((s.flume||0)-.84)/.16));
+    const hop=Math.sin(Math.PI*(s.rideHop||0));
+    body.rotation.z+=.39*(s.rideLean||0)+.54*(s.guardSide||0);
+    pivot.rotation.x+=hop*.31;
+    body.rotation.z+=.48*bankAngle+.14*flying*Math.sin(time*6);
+    body.rotation.x-=.23*riding;
+    // Fold at the waist before the jets, then absorb their push with bent arms.
+    const summit=s.summit?riding:0;
+    const jetForce=blend('pressure',s.jetLoad||0,14)*summit;
+    const ready=blend('braceAhead',s.braceAhead||0,14)*summit;
+    const rush=summit*smooth(((s.summit?.v||0)-9)/27);
+    body.rotation.x+=.52*summit+.18*rush+.16*ready-.29*jetForce;
+    head.rotation.x-=.14*summit+.10*ready-.08*jetForce;
+    const line=blend("summitLine",s.chute?s.summit.lane:0,28);
+    // Keep the seat inside the shoulder of the trough while banking the
+    // upper body into the turn. The roll frame already follows the steep bank.
+    body.rotation.z+=summit*(.22*line-.31*bankAngle-.54*(s.guardSide||0));
+    // Lift the wall hand before the first port, relax after the last.
+    // Keep the regular steering pose through all other stretches.
+    let guard=0;
+    if(s.chute){
+      for(const [a,b,tag] of s.chute.spans)if(tag==='b'){
+        const outside=Math.max(a-s.summit.s,s.summit.s-b);
+        guard=Math.max(guard,smooth(Math.max(0,Math.min(1,(7-outside)/6))));
+      }
+      const tuck=(s.chute.leg==='b'?.33+.03*guard:.18+.065*guard)*line*line*line;
+      s.seatTuck=tuck;
+      root.translateX(tuck);
+      root.position.y+=.26*tuck*bankAngle;
+    }
+    for(const {side,arm,elbow,leg,knee,ankle} of limbs){
+      arm.rotation.x=mix(arm.rotation.x,-1.36+handling*(place?-1.04:.22),cargo);
+      arm.rotation.z=mix(arm.rotation.z,-side*.13,cargo);
+      elbow.rotation.x=mix(elbow.rotation.x,-.48,cargo);
+      arm.rotation.z=mix(arm.rotation.z,side*(side<0?1.39:.23),tip);
+      // In the stationary side fall the low claw braces in front of the
+      // shoulder. Extending sideways would put it through the paving.
+      if(side<0&&sideBrace){
+        arm.rotation.z=mix(arm.rotation.z,-.08,sideBrace);
+        arm.rotation.x=mix(arm.rotation.x,-1.12,sideBrace);
+        elbow.rotation.x=mix(elbow.rotation.x,-.65,sideBrace);
+      }
+      leg.rotation.x-=1.1*tuckRoll+tip*(side>0?.51:.19);
+      knee.rotation.x+=1.4*tuckRoll+tip*.48;
+      arm.scale.y+=.48*handling+.2*cargo;
+      arm.rotation.z=mix(arm.rotation.z,side*(1.54+.37*side*bankAngle),riding);
+      if(summit){
+        const outer=Math.max(0,-side*line),inner=Math.max(0,side*line);
+        const reach=.98+.13*side*bankAngle-.15*ready+.15*jetForce+(1.24+.58*guard)*outer-.64*inner;
+        arm.rotation.z=mix(arm.rotation.z,side*reach,summit);
+        arm.rotation.x=mix(arm.rotation.x,-.72-.19*ready+.24*jetForce+(.47+.07*guard)*outer-.38*inner,summit);
+        elbow.rotation.x=mix(elbow.rotation.x,-.71-.22*ready+.25*jetForce-(.52-.23*guard)*outer,summit);
+      }
+      // Lift just the rail-side hand as the rider steers up the wall.
+      if(!summit&&side*s.guardSide>0){
+        const lift=side*s.guardSide;
+        arm.rotation.x=mix(arm.rotation.x,-.15,lift);
+        arm.rotation.z+=1.18*s.guardSide;
+        elbow.rotation.x=mix(elbow.rotation.x,-.3,lift);
+      }
+      arm.rotation.z=mix(arm.rotation.z,side*(2.34+.18*Math.sin(time*10)),flying);
+      arm.rotation.z=mix(arm.rotation.z,side*1.8,hop);
+      leg.rotation.x-=hop*.71;knee.rotation.x+=hop*1.23;
+      leg.rotation.x=mix(leg.rotation.x,-1.52+side*.12,riding);
+      knee.rotation.x=mix(knee.rotation.x,.22,riding);
+      ankle.rotation.x=mix(ankle.rotation.x,.8,riding);
+      // Keep the hands out over the side handles as the boots take over.
+      arm.rotation.x=mix(arm.rotation.x,-.22,ringCarry);
+      arm.rotation.z=mix(arm.rotation.z,side*1.24,ringCarry);
+      elbow.rotation.x=mix(elbow.rotation.x,-.43,ringCarry);
+      if(crank>.001){
+        // One arm swings a wide forward circle at the side, like the spin's outstretched sweep;
+        // the other reaches ahead, guiding the lead in.
+        const a=crankAngle;
+        if(side>0){
+          arm.rotation.x=mix(arm.rotation.x,-.95+.85*Math.cos(a),crank);
+          arm.rotation.z=mix(arm.rotation.z,side*(.95+.5*Math.sin(a)),crank);
+          elbow.rotation.x=mix(elbow.rotation.x,-.18,crank);
+          arm.scale.y+=.16*crank;
+        }else{
+          arm.rotation.x=mix(arm.rotation.x,-1.22+.06*Math.sin(2*a),crank);
+          arm.rotation.z=mix(arm.rotation.z,side*.18,crank);
+          elbow.rotation.x=mix(elbow.rotation.x,-.55,crank);
+        }
+      }
+    }
+    if(s.ladderY!=null){
+      const reach=Math.sin(s.ladderY*Math.PI/.68),weight=smooth((s.ladderY-8)*3)*smooth((20.65-s.ladderY)*2);
+      for(const {leg,knee,arm,elbow,side} of limbs){
+        const stride=side*reach;
+        arm.rotation.x=mix(arm.rotation.x,-1.82+.54*stride,weight);
+        arm.rotation.z=mix(arm.rotation.z,.26*side,weight);
+        elbow.rotation.x=mix(elbow.rotation.x,-.53,weight);
+        leg.rotation.x=mix(leg.rotation.x,-.83-.52*stride,weight);
+        knee.rotation.x=mix(knee.rotation.x,1+.62*stride,weight);
+      }
+    }
+    if(s.pipeAge){
+      const u=s.pipeAge/1.95,tuck=smooth(u*6)*smooth((1-u)*6);
+      pivot.rotation.set(tau*3*u,.23*tuck,.32*tuck);
+      for(const {leg,knee,arm,elbow} of limbs){
+        leg.rotation.x=mix(leg.rotation.x,-1.45,tuck);knee.rotation.x=mix(knee.rotation.x,1.95,tuck);
+        arm.rotation.x=mix(arm.rotation.x,-.84,tuck);elbow.rotation.x=mix(elbow.rotation.x,-1.5,tuck);
+      }
+    }
+    // Plant wide and bring both gloves up. Release the pose before input.
+    if(s.openingAge>=31.8||s.iceGuard){
+      const ready=s.iceGuard||smooth((s.openingAge-31.8)/.32)*(1-smooth((s.openingAge-34.68)/.47));
+      pivot.position.y-=.079*ready;
+      body.rotation.y+=.29*ready;head.rotation.y-=.29*ready;
+      head.rotation.x+=.09*ready;
+      for(const {arm,elbow,leg,knee,ankle,side} of limbs){
+        arm.rotation.z+=side*.51*ready;arm.rotation.x-=(.86+side*.23)*ready;
+        elbow.rotation.x-=1.14*ready;
+        leg.rotation.z+=side*.29*ready;ankle.rotation.z-=side*.29*ready;
+        leg.rotation.x+=(-.38+side*.34)*ready;knee.rotation.x+=.68*ready;
+        ankle.rotation.x-=(.30+side*.34)*ready;
+      }
+    }
+    if(wind)for(const {side,arm} of limbs){
+      arm.rotation.z+=side*.48*wind;
+      arm.rotation.x+=side*.98*wind;
+    }
+    // Feet thread through the open tube. Lift before folding the knees,
+    // then sink the hips into the opening. Reverse on the first stroke.
+    const tube=fit*waterSeat;
+    if(fit>0&&!s.attack){
+      // Blend from the rim carry into the stroke only once. Mixing both
+      // weights independently lets the walking arm swing through the tube.
+      // v0.420 dry grip: both hands close over the inner crown of the tube at the hips, just behind the
+      // shoulder line (the navy handle bars sit out of arm's reach). Swing back a little more as the body
+      // leans into the walk so the palms stay on the rim instead of floating above it.
+      const carry=fit,lean=Math.min(1,speed/2);
+      for(const {side,arm,elbow} of limbs){
+        arm.rotation.z=mix(arm.rotation.z,side*(1.47+.03*lean),carry);
+        arm.rotation.x=mix(arm.rotation.x,.2+.26*lean,carry);
+        elbow.rotation.x=mix(elbow.rotation.x,-.12,carry);
+      }
+    }
+    rig.lounge=0;
+    if(tube>0){
+      const u=s.raft.doze||0,rest=smooth(u),hop=Math.sin(Math.PI*rest);
+      const sleep=smooth((u-.68)/.32);
+      rig.lounge=s.raft.rest>2.25?sleep*tube:0;
+      const kick=Math.sin(time*8.5)*effort*(1-rest);
+      root.position.y+=tube*(-.248-.032*rest+.43*hop);
+      root.translateZ(-.13*rest*tube);
+      body.rotation.x=mix(body.rotation.x,.10*effort-.105*rest+.06*breath,tube);
+      head.rotation.x=mix(head.rotation.x,.38*sleep+.035*breath,tube);
+      head.rotation.z-=.13*tube*sleep;
+      for(const eye of eyes)eye.scale.y=mix(eye.scale.y,.11,sleep*tube);
+      for(const {side,leg,knee,ankle,arm,elbow} of limbs){
+        const beat=side*kick;
+        leg.rotation.x=mix(leg.rotation.x,-.14+.5*beat-1.873*rest-.52*hop,tube);
+        knee.rotation.x=mix(knee.rotation.x,.31+.18*beat+.65*hop-.19*rest,tube);
+        ankle.rotation.x=mix(ankle.rotation.x,.13+.2*beat+.18*rest,tube);
+        leg.rotation.z=mix(leg.rotation.z,side*(.015+.23*rest),tube);
+        arm.rotation.z=mix(arm.rotation.z,side*(1.68-(side>0?.24:.114)*rest+.34*hop+.05*beat),tube);
+        arm.rotation.x=mix(arm.rotation.x,-.28-.32*beat-(side>0?.22:.12)*rest,tube);
+        elbow.rotation.x=mix(elbow.rotation.x,-.35+.17*beat-(side>0?.73:0)*rest,tube);
+      }
+    }
+    // Travel stays in world space while the waist turns underneath.
+    // Transform the horizontal tilt axis back through Flip, never Chassis.
+    const vx=blend('spinX',p.vx,23),vz=blend('spinZ',p.vz,23);
+    if(sweepOut){
+      const pace=Math.hypot(vx,vz);
+      const drift=1-smooth(pace/2);
+      const gain=.225/Math.max(10,pace);
+      const x=gain*vz+.044*drift*Math.sin(4.7*time);
+      const z=-gain*vx+.052*drift*Math.cos(3.8*time);
+      const amount=Math.hypot(x,z);
+      if(amount>1e-6){
+        tilt.copy(root.quaternion).multiply(pivot.quaternion).invert();
+        axis.set(x/amount,0,z/amount).applyQuaternion(tilt);
+        body.quaternion.premultiply(tilt.setFromAxisAngle(axis,amount*sweepOut));
+      }
+    }
+    return {barrel,roll,heading:root.rotation.y,sweepOut,flare,foot:foot?(phase<Math.PI?1:-1):0};
+  };
+}

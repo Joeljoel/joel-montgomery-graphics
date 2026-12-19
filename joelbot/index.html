@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Joelbot</title>
+<meta name="apple-mobile-web-app-title" content="Joelbot">
+<link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg?v=0.422">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=0.425">
+
+<style>
+*{box-sizing:border-box}body{margin:0;background:#c6e5e6;color:#183b3d;font-family:"Avenir Next",system-ui,sans-serif}canvas{display:block;width:100vw;height:100dvh;touch-action:none}header,footer{position:fixed;left:clamp(16px,4vw,64px);right:clamp(16px,4vw,64px);pointer-events:none}header{top:5vh}header small{font:600 11px ui-monospace,monospace;letter-spacing:.13em}h1{font-size:clamp(32px,5vw,64px);letter-spacing:-.075em;line-height:1;margin:7px 0}footer{bottom:4vh;display:flex;align-items:end;justify-content:space-between;gap:12px}.keys{background:#f9faf0e8;border-radius:14px;padding:12px 16px;font-size:12px;line-height:2}kbd{font:600 11px ui-monospace,monospace;border:1px solid #a5b9af;border-radius:4px;padding:3px 5px;margin-right:4px}button,select{pointer-events:auto;background:#fff9e8;color:#183b3d;border:1px solid #adc1b3;border-radius:24px;padding:11px 17px;font:600 13px inherit;cursor:pointer}.touch{display:none}output{font:12px monospace;position:fixed;right:4vw;top:5vh}@media(max-height:520px){header{top:12px}footer{bottom:10px}h1{font-size:28px}}
+
+
+header{display:flex;align-items:center;gap:12px;right:auto;background:#fffef3ef;border-radius:32px;padding:7px 20px 7px 7px;box-shadow:0 3px 12px #14323420}
+#health{
+  position:relative;width:50px;height:50px;border-radius:50%;
+  --ring:radial-gradient(circle closest-side,transparent 53%,black 58%);
+  -webkit-mask-image:var(--ring);mask-image:var(--ring)
+}
+#health:after{
+  content:"";position:absolute;inset:0;background:inherit;filter:brightness(1.32);
+  -webkit-mask-image:linear-gradient(black,transparent 56%);mask-image:linear-gradient(black,transparent 56%)
+}
+#score{font-weight:800;font-variant-numeric:tabular-nums}
+#hint{font-size:12px}
+#retry{position:fixed;top:42%;left:50%;transform:translateX(-50%);padding:20px 32px;font:bold 18px system-ui}
+body{color:#12395c;background:#69d9ef}
+header,.keys,button,select{background:#fffdf1f5;border:2px solid white;box-shadow:0 4px 0 #05588244,0 7px 14px #05457616}
+button,select{color:#12395c;font:700 13px system-ui}
+button:hover,select:hover{background:#ffdc73}
+#hint{color:#087698;font-weight:650}
+#score{letter-spacing:-.025em}
+kbd{border-color:#91c5ce;box-shadow:0 2px #91c5ce;background:white}
+@media(max-width:980px) and (pointer:fine){.keys{max-width:52%;line-height:2.3;padding:7px 12px}}
+header{background:linear-gradient(#18446a,#0a2848);border:3px solid #fffefa;color:white;gap:10px;padding:6px 20px 6px 6px;box-shadow:0 4px #13477777,0 9px 15px #00558533}
+#score{font-size:17px;letter-spacing:-.02em}
+#hint{color:#80eee8;font-size:12px;letter-spacing:.025em}
+.keys{border-radius:22px;font-weight:600}
+#version{position:fixed;top:max(14px,env(safe-area-inset-top));right:4vw;pointer-events:none;padding:5px 10px;border:1px solid #ffffff9c;border-radius:16px;color:white;background:#0b3053d9;font:700 12px ui-monospace,monospace;letter-spacing:.035em}
+#coins{display:inline-block;transform-origin:left center}
+output{top:121px}
+#camera-control{position:fixed;bottom:calc(4vh + 60px);right:clamp(16px,4vw,64px);display:flex;align-items:center;gap:9px;border:1px solid #ffffff99;background:#0b3053ed;color:white;padding:8px 13px;border-radius:24px;font:700 12px system-ui;box-shadow:0 3px 8px #13477733}
+#camera-control b{min-width:3ch;color:#80eee8;font-variant-numeric:tabular-nums}
+#distance{width:clamp(80px,12vw,175px);accent-color:#ffcf48;cursor:pointer;touch-action:none}
+@media(pointer:coarse){#camera-control{bottom:auto;top:calc(max(14px,env(safe-area-inset-top)) + 112px)}}
+#home{pointer-events:auto;color:white;text-decoration:none}
+#home:hover{text-decoration:underline}
+@media(max-width:580px){header{max-width:calc(92vw - 92px);padding-right:10px}#score{font-size:13px}#hint{font-size:10px}#health{flex-shrink:0;width:38px;height:38px}}
+@media(pointer:coarse),(max-width:720px){
+  body{overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  .keys,#camera-control{display:none}
+  header{left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));max-width:calc(100vw - 106px);padding:5px 12px 5px 5px;gap:7px}
+  #score{font-size:13px}#hint{font-size:11px}#health{flex:none;width:37px;height:37px}
+  #version{right:max(8px,env(safe-area-inset-right));font-size:11px;padding:5px 9px}
+  footer{--b:clamp(52px,15vw,70px);left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom))}
+  .touch,.touch button{touch-action:none;pointer-events:auto;display:block;-webkit-tap-highlight-color:transparent}
+  #stick{width:clamp(114px,33vw,150px);aspect-ratio:1;background:#0a355991;border:3px solid #fffe;border-radius:50%;box-shadow:inset 0 0 0 8px #fff2,0 4px #04356a66;display:grid;place-items:center}
+  #stick span{width:46%;aspect-ratio:1;border-radius:50%;background:linear-gradient(#fffef6,#9ee9ff);box-shadow:0 4px 0 #1278a9,0 8px 15px #04245060}
+  .controls{position:relative;width:calc(2.95 * var(--b));height:calc(2.65 * var(--b));pointer-events:none}
+  .controls button{position:absolute;font-size:clamp(12px,3.3vw,15px);font-weight:850;width:var(--b);height:var(--b);border-radius:50%;border:3px solid white;padding:0;background:#103c67eb;color:white}
+  .controls button:active{scale:.92;background:#117fad}
+  [data-key=Space]{right:0;bottom:0;scale:1.13;background:#ffbc21!important;color:#18365a!important}
+  [data-key=KeyF]{right:40%;bottom:0;background:#0087ac!important}
+  [data-key=ShiftLeft]{right:0;bottom:46%}
+  [data-key=ControlLeft]{right:40%;bottom:43%}
+  [data-key=KeyE]{left:-5%;bottom:68%}
+  .actions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 2.85 * var(--b));display:flex;gap:5px;white-space:nowrap}
+  .actions>*{font-size:12px;padding:7px 11px}
+}
+@media(orientation:landscape) and (pointer:coarse),(max-height:500px) and (max-width:720px){
+  footer{--b:clamp(52px,15vh,65px)}.actions{bottom:max(10px,env(safe-area-inset-bottom))}
+  #stick{width:clamp(116px,34vh,150px)}
+}
+#land-title{position:fixed;z-index:5;top:9%;left:50%;transform:translateX(-50%) rotate(-9deg) skew(-12deg);font:italic 1000 clamp(44px,7.6vw,112px)/.85 Impact,Haettenschweiler,'Arial Black',sans-serif;text-transform:uppercase;color:#fff4d9;letter-spacing:-.055em;text-align:center;-webkit-text-stroke:.045em #2b161a;paint-order:stroke fill;text-shadow:.06em .08em #211219,.11em .13em #211219;pointer-events:none;animation:reveal .42s ease-out}
+#land-title[data-park="greybox"]{top:max(9%,calc(env(safe-area-inset-top,0px) + 100px + 2vw))}
+@media(max-height:520px){#land-title[data-park="greybox"]{top:20%;font-size:10vh}}
+#land-title::before{content:'';position:absolute;inset:-9% -12% -16%;z-index:-1;clip-path:polygon(0 7%,94% 0,100% 46%,95% 92%,5% 100%);background:linear-gradient(#b82317,#ff4d1b 70%,#ffad26)}
+#splash-title{position:fixed;z-index:5;pointer-events:none;top:clamp(82px,12vh,158px);left:50%;transform:translateX(-50%) rotate(-6deg);font:italic 1000 clamp(39px,min(8vw,10vh),110px)/.83 'Avenir Next',system-ui,sans-serif;text-align:center;letter-spacing:-.075em;text-transform:uppercase;color:#ffed65;-webkit-text-stroke:.095em #043b74;paint-order:stroke fill;text-shadow:0 .08em #0473be,0 .14em #043b74;animation:pop-in .46s cubic-bezier(.22,1.54,.38,1)}
+#splash-title b{display:block;color:white;font-size:.77em;letter-spacing:-.05em;margin-top:.12em}
+#splash-title:before{content:'';position:absolute;inset:16% -12% -20%;background:linear-gradient(170deg,#35f5ef,#00aed8 62%,#076bd1);border:.045em solid white;border-radius:60% 39% 54% 46%;z-index:-1;box-shadow:0 .07em #043b74,-.39em -.27em 0 -.27em #65f9ff,.4em -.4em 0 -.33em white}
+#splash-title:after{content:'';position:absolute;top:.09em;left:-.37em;width:.18em;height:.18em;background:#8efaff;border:.03em solid white;border-radius:50%;box-shadow:3.98em .16em #6feaff,3.63em -.18em white,-.28em .39em white}
+@keyframes pop-in{from{opacity:0;scale:.65}}
+@keyframes reveal{from{opacity:0;scale:.75}}
+#pause{position:fixed;top:calc(max(14px,env(safe-area-inset-top)) + 34px);right:4vw;width:44px;height:44px;padding:0;background:#113c63;color:white;font:1000 22px system-ui;border:3px solid #fff;border-radius:50%}
+#pause:hover{background:#066b92}
+#fps{position:fixed;top:calc(max(14px,env(safe-area-inset-top)) + 45px);right:calc(4vw + 50px);pointer-events:none;min-width:52px;box-sizing:border-box;padding:3px 7px;border:1px solid #ffffff9c;border-radius:14px;color:white;background:#0b3053d9;font:700 11px ui-monospace,monospace;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap}
+#pause-menu{box-sizing:border-box;width:min(360px,90vw);max-height:92dvh;margin:auto;border:4px solid #fffcf0;border-radius:30px;padding:25px;background:linear-gradient(150deg,#095584,#0c2c52 75%);color:white;box-shadow:0 8px #061f42,0 18px 45px #062b5555;text-align:center;overscroll-behavior:contain}
+#chase-banner{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:5;padding:8px 16px;border-radius:16px;background:#061d40d0;color:#fff6d9;font:800 15px system-ui;max-width:min(92vw,720px);text-align:center;pointer-events:none}
+#chase-banner[hidden]{display:none}
+#scout-hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;padding:6px 14px;border-radius:14px;background:#061d40c0;color:#fff6d9;font:700 12.5px system-ui;white-space:nowrap;pointer-events:none}
+body.scout-clean header,body.scout-clean footer,body.scout-clean #mouse-hint,body.scout-clean #scout-hint,body.scout-clean .touch,body.scouting footer{display:none!important}
+#photo-controls{display:flex;gap:8px;margin-bottom:12px}
+#photo-controls button{flex:1;min-width:0}
+#pause-menu::backdrop{background:#061d40a8;backdrop-filter:blur(5px)}
+#pause-menu h2{margin:4px 0 18px;font:italic 1000 44px/1.1 system-ui;letter-spacing:-.055em;text-shadow:0 4px #021f47}
+#pause-menu small{font-size:11px;font-weight:900;letter-spacing:.11em;color:#77f6f0}
+#pause-menu button{position:static;width:100%;padding:11px 8px;min-height:44px;font:800 15px system-ui;border-radius:24px;box-shadow:0 4px #031d40}
+#pause-menu button:focus-visible{outline:3px solid #73f7ed;outline-offset:3px}
+#pause-menu #resume,#pause-menu #credits-back{background:#ffcf51}
+#pause-menu #resume:hover,#pause-menu #credits-back:hover{background:#ffea87}
+#pause-audio{display:flex;gap:10px;margin:15px 0}
+#pause-menu button[aria-pressed=true]{background:#72efdd}
+#pause-menu p{margin:7px 0;font-size:15px}
+body.pad footer .keys,body.pad .touch{display:none!important}
+#pad-hint{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,calc(env(safe-area-inset-bottom) + 18px));z-index:2;max-width:min(94vw,760px);padding:6px 14px;border-radius:16px;background:#0c2c52e0;color:#fff;font:700 12.5px/1.45 system-ui;text-align:center;pointer-events:none}
+#pause-menu #pad-menu,#pause-menu #pad-insecure{font-size:12.5px;line-height:1.45;color:#cdeefa}
+.credit-card{user-select:text;-webkit-user-select:text;margin:17px 0;padding:16px 9px;background:#032848;border-radius:17px}
+.credit-card h3{font-size:25px;margin:9px 0 0}
+.credit-card a{color:#ffda6e}
+.credit-card code{font-size:14px;color:#91f4ff}
+@media(pointer:coarse),(max-width:720px){#pause{right:max(8px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 32px)}#fps{right:calc(max(8px,env(safe-area-inset-right)) + 50px);top:calc(max(8px,env(safe-area-inset-top)) + 44px);min-width:0;padding:2px 4px;font-size:10px}}
+@media(max-height:480px){#pause-menu{padding:14px 18px}#pause-menu h2{font-size:30px;margin-bottom:10px}.credit-card{padding:8px;margin:10px 0}}
+#pause-menu #camera-control{position:static;display:flex;justify-content:center;margin:15px 0}
+#pause-menu #distance{width:46%}
+#pause-menu .actions{position:static;transform:none;display:flex;gap:8px;margin:12px 0}
+#pause-menu .actions>*{flex:1;min-width:0;width:auto}
+#location-title{display:block;margin:12px 0 5px;color:#77f6f0;font:800 13px system-ui}
+#pause-menu #practice{box-sizing:border-box;width:100%;min-height:44px;padding:8px 12px;border-radius:16px;font-size:16px}
+#pause-menu #skip-note{font-size:12px;color:#cdeefa}
+@media(max-width:420px){#version{padding-inline:4px;letter-spacing:normal}}
+body.fitting :is(header,footer,#pad-hint,#pause,#fps,#version,#camera-control,#camera,#splash-title,#land-title,#scout-hint){display:none!important}
+</style></head>
+<style>
+#loading{position:fixed;z-index:10;inset:0;overflow:auto;background:linear-gradient(150deg,#164581,#13b6ca);color:white;text-align:center;padding:clamp(16px,38vh,max(16px,100dvh - 200px)) 16px 16px;font-weight:800}
+#loading strong{display:block;font-size:52px;letter-spacing:-3px}
+#park-track{width:min(260px,78vw);height:10px;margin:20px auto 10px;background:#083f69aa;border-radius:10px;overflow:hidden}
+#park-track span{display:block;background:#ffdf77;border-radius:inherit;height:100%;width:var(--done,32%)}
+#park-track:not([aria-valuenow]) span{animation:search-park 1.1s ease-in-out infinite alternate}
+@keyframes search-park{from{transform:translateX(0)}to{transform:translateX(213%)}}
+@media(prefers-reduced-motion:reduce){#park-track:not([aria-valuenow]) span{animation:none;width:100%;background:repeating-linear-gradient(120deg,#ffdf77 0 6px,transparent 6px 12px)}}
+#park-phase{font-size:14px;font-weight:600;text-shadow:0 1px 3px #164581}
+#park-retry{margin-top:14px}
+</style>
+<body>
+<div id="loading">
+  <strong>Joelbot</strong>Opening the park…
+  <div id="park-track" role="progressbar" aria-label="Park startup" aria-valuemin="0" aria-valuemax="4" aria-describedby="park-phase"><span></span></div>
+  <div id="park-phase" role="status">Loading game files…</div>
+  <button type="button" id="park-retry" hidden>Try again</button>
+</div>
+<canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Press Escape to pause."></canvas>
+<div id="basin-fade" style="position:fixed;inset:0;background:#12395c;opacity:0;pointer-events:none;z-index:1"></div>
+<div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden>Canyon<br>Passage</div><header><div id="health" role="img"></div><div><div id="score"><a id="home" href="../" title="Joel Montgomery home">Joelbot</a> · <span id="coins" aria-live="polite"></span></div><div id="hint"></div></div></header>
+<button hidden id="retry">Out of health · Jump to retry</button>
+<footer><div class="keys"><kbd>W A S D</kbd> Move &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Shift</kbd> Sprint / dash &nbsp; <kbd>Ctrl</kbd> Crouch / slide / dive &nbsp; <kbd>F</kbd> Spin &nbsp; <kbd>E</kbd> Use &nbsp; <span id="mouse-hint" aria-live="polite">Esc to pause</span></div><div class="touch" id="stick" role="group" aria-label="Movement joystick"><span></span></div>
+<div class="touch controls">
+<button data-key="Space">Jump</button><button data-key="ShiftLeft">Dash</button>
+<button data-key="ControlLeft">Dive</button><button data-key="KeyF">Spin</button>
+<button data-key="KeyE">Use</button></div>
+</footer>
+
+<div id="pad-hint" hidden>🎮 Left stick move · Right stick camera · ✕ jump · □ or R2 spin · ○ crouch / slide / pound · △ use · L2 or L3 sprint (hold) / dash · Options pause</div>
+<span id="version"></span><button id="pause" aria-label="Pause game" title="Pause (Esc)">Ⅱ</button><span id="fps" aria-hidden="true">-- fps</span>
+<div id="chase-banner" hidden></div>
+<div id="scout-hint" hidden>Photo flight · WASD move (where you look) · Mouse look · Space up · Ctrl/C down · Shift fast · H hide HUD · Esc menu to turn off</div>
+<dialog id="pause-menu" aria-labelledby="menu-title">
+  <section id="pause-main">
+    <small>JOELBOT</small>
+    <h2 id="menu-title">Paused</h2>
+    <p id="checkpoint-name" hidden></p>
+    <button id="resume" autofocus>Resume</button>
+    <div id="pause-audio"><button id="sound" aria-pressed="true" title="Toggle sound (M)">Sound on</button><button id="music" aria-pressed="true">Music on</button></div>
+    <label id="camera-control" title="Camera distance">Camera <input id="distance" type="range" min="3.5" max="13" step="0.1" value="9.0" aria-label="Camera distance"><b id="distance-value">9.0</b></label>
+    <label for="practice" id="location-title">Jump to</label>
+    <select id="practice">
+      <option value="greybox" selected>Continue greybox save</option>
+      <optgroup label="Bowl Lab">
+        <option value="bowl-lab-a">Bowl Lab · A Shallow bank</option>
+        <option value="bowl-lab-b">Bowl Lab · B Deeper bank</option>
+        <option value="bowl-lab-c">Bowl Lab · C Spiral intake</option>
+      </optgroup>
+      <optgroup label="Splash Heights · Greybox">
+        <option value="skip:entrance">Park entrance</option>
+        <option value="skip:plaza">Basin Plaza</option>
+      </optgroup>
+      <optgroup label="Palm River">
+        <option value="skip:staff">Staff gate puzzle</option>
+        <option value="skip:rafts">Raft crossing</option>
+        <option value="skip:lift">Far bank lift</option>
+        <option value="skip:pond">Battery pond</option>
+        <option value="skip:gondola">Gondola</option>
+        <option value="skip:pump">Pump 1</option>
+        <option value="skip:slide">Palm River slide</option>
+      </optgroup>
+      <optgroup label="Filter Works">
+        <option value="skip:works">Pump hall</option>
+        <option value="skip:climb">Climb after overload</option>
+        <option value="skip:gallery">Coolant gallery</option>
+        <option value="skip:guard">Guard room</option>
+        <option value="skip:control">Control room</option>
+      </optgroup>
+      <optgroup label="Basin Plaza · Return">
+        <option value="skip:powered">Elevator powered</option>
+        <option value="skip:canopy">Canopy Court</option>
+        <option value="skip:orange">Orange slide</option>
+        <option value="skip:floats">Gap swim</option>
+        <option value="skip:bank">Far shore</option>
+      </optgroup>
+      <optgroup label="Other maps">
+        <option value="">Playground</option>
+        <option value="park">Splash Heights Demo</option>
+        <option value="thrower">Playground · Thrower test</option>
+        <option value="boss-timber">Playground · Canopy boss A (Timber)</option>
+        <option value="boss-tidal">Playground · Canopy boss B (Tidal)</option>
+        <option value="boss-stone">Playground · Canopy boss C (Stone)</option>
+        <option value="chase">Playground · Filter Works chase test</option>
+      </optgroup>
+    </select>
+    <p id="skip-note">Checkpoint skips leave your save untouched.</p>
+    <div class="actions"><button id="reset">↺ Reset</button></div>
+    <button id="recover" style="margin-bottom:12px" hidden>Return to checkpoint</button>
+    <div id="photo-controls">
+      <button id="hide-slides" aria-pressed="false" title="Toggle slide visibility for screenshots">Hide slides</button>
+      <button id="scout" aria-pressed="false" hidden title="Free camera for screenshots">Photo flight off</button>
+    </div>
+    <button id="credits">Credits</button>
+    <p id="pad-menu" hidden><small>CONTROLLER</small><br>Left stick move · Right stick camera · ✕ jump / double · □ or R2 spin (hold) · ○ crouch / slide / ground pound · △ use / cable · L2 or L3: hold to sprint, press to dash in air or water<br>Menu: D-pad or stick to choose, ← → to change, ✕ select, ○ or Options to resume</p>
+    <p id="pad-insecure" hidden>Some browsers only allow controllers on a secure page. On this Mac use http://127.0.0.1:8787/playground/</p>
+  </section>
+  <section id="credit-page" hidden>
+    <small>JOELBOT</small>
+    <h2 id="credits-title">Credits</h2>
+    <p>Game by <strong>Joel Montgomery</strong></p>
+    <div class="credit-card">
+      <small>BUILT WITH</small>
+      <h3>Three.js</h3>
+      <p><a href="./vendor/THREE-LICENSE.txt" target="_blank" rel="noopener noreferrer">Engine licence ↗</a></p>
+    </div>
+    <button id="credits-back">Back</button>
+  </section>
+</dialog>
+<output hidden></output>
+<script>
+const parkStartup=(()=>{
+  const screen=document.querySelector('#loading'),track=document.querySelector('#park-track');
+  const label=document.querySelector('#park-phase'),retry=document.querySelector('#park-retry');
+  let failed=false;
+  // Keep menu shortcuts out of startup, including keyboard activation of Retry.
+  const blockKeys=e=>e.stopImmediatePropagation();
+  window.addEventListener('keydown',blockKeys,true);
+  retry.onclick=()=>location.reload();
+  function fail(error){
+    if(failed)return;
+    failed=true;
+    console.error(error);
+    track.hidden=true;
+    label.textContent='Couldn’t open the park. Check your connection and WebGL support.';
+    retry.hidden=false;
+    retry.focus();
+  }
+  function scriptError(e){
+    if(e.target instanceof HTMLScriptElement||e.target===window)fail(e.error||e.target.src||e.message);
+  }
+  window.addEventListener('error',scriptError,true);
+  function stage(done,message){
+    track.setAttribute('aria-valuenow',done);
+    track.style.setProperty('--done',done*25+'%');
+    label.textContent=message;
+  }
+  return async load=>{
+    window.removeEventListener('error',scriptError,true);
+    if(failed)return;
+    try{
+      stage(1,'Loading the 3D engine…');
+      const {createView}=await load();
+      stage(2,'Building the scene…');
+      // Yield a paint before synchronous scene construction, even on a cache hit.
+      await startupFrame();
+      await startupFrame();
+      await startGame(createView,()=>stage(3,'Drawing the first view…'));
+      stage(4,'Ready');
+      screen.hidden=true;
+      window.removeEventListener('keydown',blockKeys,true);
+    }catch(error){fail(error)}
+  };
+})();
+</script>
+<script defer src="./audio.js?v=0.410.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.374.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.372.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./greybox.js?v=0.421.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.394.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.403.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.260.0-dev"></script><script defer src="./boss.js?v=0.404.0-dev"></script><script defer src="./chase.js?v=0.415.0-dev"></script><script defer src="./works-chase.js?v=0.415.0-dev"></script><script defer src="./game.js?v=0.425.0-dev"></script>
+<script type="module">
+parkStartup(()=>import('./view.js?v=0.425.0-dev'));
+</script></body></html>

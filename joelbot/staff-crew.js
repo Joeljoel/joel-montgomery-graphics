@@ -1,0 +1,130 @@
+import {advanceWalk,plantSteps} from './guest-walk.js?v=0.333.0-dev';
+import * as T from './vendor/three.module.min.js';
+import {group,part} from './models.js?v=0.10.0';
+import {guest} from './plaza-guests.js?v=0.380.0-dev';
+import {detailed} from './crowd.js?v=0.380.0-dev';
+
+// v0.77 returning staff. Visual only: no platforms, triggers, dialogue or save state. Each crew member
+// reuses the plaza guests' baked Joelbot-like robot with a costume, shows only when the zone's real
+// completion flag is set, and is culled beyond 34 units. Tiny idle turns or a short paced loop.
+const red=0xe8332a,yellow=0xffd21a,white=0xfff6e8,teal=0x1f9e7a,orange=0xff7a1a,navy=0x2b4a7a,hivis=0xdde62a,silver=0xd0d6de;
+export const dressers={
+  // v0.98: a readable clipboard (the helper's), carried by some engineers on their rounds.
+  clipboard({body,mould}){mould(body,0xb98a52,.2,.42,.26,.22,.28,.03,.02);mould(body,0xfff6e8,.2,.44,.28,.17,.2,.01,.005);mould(body,0x2b4a7a,.2,.5,.29,.12,.02,.005,.002)},
+  // Lifeguard: red body, yellow sun hat, white cross, red rescue tube across the chest.
+  lifeguard({head,body,mould}){
+    part(head,new T.CylinderGeometry(.5,.5,.05,18),yellow,0,.3,0);part(head,new T.CylinderGeometry(.3,.34,.2,16),yellow,0,.4,0);
+    mould(body,white,0,.58,.205,.2,.06,.02,.01);mould(body,white,0,.58,.205,.06,.2,.02,.01);
+    const tube=mould(body,red,.02,.5,.24,.16,.62,.12,.06);tube.rotation.z=.85;
+    mould(body,yellow,.02,.5,.305,.05,.5,.02,.01).rotation.z=.85;
+  },
+  // Ride helper: teal polo, orange vest panels, teal cap with a brim, a clipboard.
+  helper({head,body,mould}){
+    part(head,new T.SphereGeometry(.36,14,8,0,Math.PI*2,0,Math.PI/2),teal,0,.2,0);mould(head,teal,0,.21,.3,.5,.05,.26,.02);
+    for(const s of [-1,1])mould(body,orange,s*.15,.53,.2,.09,.36,.03,.02);
+    mould(body,0xb98a52,.2,.42,.26,.22,.28,.03,.02);mould(body,white,.2,.44,.28,.17,.2,.01,.005);
+  },
+  // Engineers: hi-vis yellow (not Joelbot's orange) with an orange hard hat, silver stripes and a tool.
+  engineer({head,body,mould}){
+    part(head,new T.SphereGeometry(.4,16,8,0,Math.PI*2,0,Math.PI/2),orange,0,.16,0);part(head,new T.CylinderGeometry(.46,.46,.04,18),orange,0,.17,0);
+    for(const y of [.44,.6])mould(body,silver,0,y,.2,.42,.05,.02,.01);
+    mould(body,0x8b98a8,.27,.3,.12,.05,.34,.05,.02).rotation.z=.25;
+  },
+  maintenance({head,body,mould}){
+    part(head,new T.SphereGeometry(.4,16,8,0,Math.PI*2,0,Math.PI/2),white,0,.16,0);part(head,new T.CylinderGeometry(.46,.46,.04,18),white,0,.17,0);
+    for(const s of [-1,1])mould(body,yellow,s*.13,.53,.2,.07,.38,.03,.02);
+    mould(body,0x2c3442,-.24,.34,.16,.22,.3,.04,.03);mould(body,0x67fff0,-.24,.35,.185,.16,.2,.01,.01);
+  }
+};
+const costume={lifeguard:red,helper:teal,engineer:hivis,maintenance:navy};
+
+export function staffCrew(parent,d){
+  const {dx,dz}=d.works.site,crew=[];
+  // [role, local x, floor y, z, facing, pace (units, along facing's side), shown when]
+  const palmOn=()=>d.pumps>=1,worksOn=()=>!!d.works.online;
+  const spots=[
+    // Just in front of the lintel uprights, behind the lateral queue path.
+    ...[0,1].map(i=>['lifeguard',-142+i*4,d.palm.queue.top,8.64,Math.PI,0,palmOn]),
+    ['helper',-127,12,-15,Math.PI*.8,1.4,palmOn],       // staff meadow by the raft reel, off the service path
+    ['engineer',123+dx,20,dz-16.3,0,0,worksOn],              // mouth of a cooler nook, beside the coolant catwalk
+    ['maintenance',99+dx,20,dz-16.3,0,1.6,worksOn]           // another nook mouth west, a short paced check
+  ];
+  for(const [role,x,y,z,face,pace,shown] of spots){
+    const spot=group(parent,x,y,z),bot=guest(spot,costume[role],false,dressers[role],role==='lifeguard');
+    bot.root.rotation.y=face;crew.push({near:false,lane:crew.length,role,spot,bot,face,pace,shown,seed:crew.length*1.9,home:[x,y,z]});
+  }
+  // v0.412 reopening: on a fresh Pump 1 both Palm lifeguards run the real stairs and landings from the foot to their posts.
+  // Same stair path and run pace as the queue crowd; null once at the post (or on any restore, which never replays it).
+  // v0.416: both start already partway up the real stairs (never on the deck), so the first tops out in about
+  // 2.0 s and the second about 2.5 s, then they walk to their posts.
+  const climb=crew.filter(c=>c.role==='lifeguard').map((c,i)=>{const run=d.palm.queue.guardRoute(c.home[0],c.home[2]);return Object.assign(c,{run,start:-(run.top-(2+.5*i))})});
+  function climbing(c){
+    const age=d.palm.queue.stageAge;
+    if(!c.run||age==null)return null;
+    const t=age-c.start;
+    if(t<0)return {hidden:true};
+    if(t>=c.run.T+.6)return null;
+    return Object.assign(c.run.pose(t),{t,arriving:t>=c.run.T});
+  }
+  // Read-only handle for cost checks (not saved, not enumerable).
+  if(!('crewSpots' in d))Object.defineProperty(d,'crewSpots',{value:crew.map(c=>c.spot)});
+  // Both detail levels follow the same short inspection route. The staff
+  // member turns while stopped, facing the actual tangent on both legs.
+  function patrol(c,time){
+    const t=((time+c.seed)*1.12)%12,u=t%6,dir=t<6?1:-1;
+    const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+    const off=dir*(ease((u-.5)/4)-.5)*c.pace;
+    c.x=Math.cos(c.face)*off;c.z=-Math.sin(c.face)*off;
+    c.heading=c.face+dir*Math.PI/2*(ease(u*2)-ease((u-4.5)/.7));
+  }
+  const step=(time,camera)=>{
+    for(const c of crew){
+      const dx=camera.position.x-parent.position.x-c.spot.position.x,dz=camera.position.z-c.spot.position.z,dy=camera.position.y-c.spot.position.y;
+      const run=climbing(c);
+      c.spot.visible=c.near=c.shown()&&!run?.hidden&&detailed(Math.hypot(dx,dy-.6,dz),c.near);
+      if(!run&&c.climbed){c.climbed=false;c.spot.position.set(...c.home);c.bot.root.rotation.y=c.face;c.weight=0;plantSteps(c.bot,c)}
+      if(!c.spot.visible)continue;
+      const t=time+c.seed,b=c.bot;
+      if(run){
+        // Detailed tier: same run pose as the far tier; legs follow the distance covered.
+        c.climbed=true;c.spot.position.set(run.x,run.y,run.z);
+        // Turn to the post's heading over the last moments rather than snapping.
+        const want=run.arriving?c.face:run.h,turn=((want-b.root.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+        b.root.rotation.y+=turn*(run.arriving?.2:1);
+        advanceWalk(c,run.x,run.z,time,false);plantSteps(b,c);
+        for(let i=0;i<2;i++){const arm=b.arms[i];arm.rotation.x=(i?1:-1)*.9*Math.sin(run.s*3.1);arm.rotation.z=(i?1:-1)*.1}
+        b.head.rotation.y=0;b.head.rotation.x=-.05;
+        continue;
+      }
+      if(c.role==='lifeguard'){
+        // Facing -Z, local +X points to the lower numbered lane. Both
+        // inside hands agree on Seafoam. No collision or input ownership.
+        const q=d.palm.queue,blend=1-Math.exp(-12*Math.max(0,time-(c.last??time-1)));
+        c.last=time;
+        for(let i=0;i<2;i++){
+          const arm=b.arms[i],stop=!q.signal(c.lane+1-i);
+          arm.rotation.x+=((stop?-2.04:-.16)-arm.rotation.x)*blend;
+          arm.rotation.z+=((i?1:-1)*(stop?.88:.1)-arm.rotation.z)*blend;
+        }
+      }
+      if(c.pace){
+        patrol(c,time);
+        b.root.position.x=c.x;b.root.position.z=c.z;
+        b.root.rotation.y=c.heading;
+        advanceWalk(c,c.x,c.z,time,false);
+        plantSteps(b,c);
+      }
+      b.head.rotation.y=.42*Math.sin(t*.45);
+      b.head.rotation.x=-.05+.05*Math.sin(t*.9);
+    }
+  };
+  // v0.98 far-tier entries (same offsets and headings as the detailed patrols).
+  step.far=crew.map(c=>({bot:c.bot,hasDetail:()=>c.spot.visible,accent:costume[c.role],shown:()=>c.shown()&&!climbing(c)?.hidden,zone:c.role==='engineer'||c.role==='maintenance'?'works':'palm',
+    pose:time=>{
+      const run=climbing(c);
+      if(run&&!run.hidden)return {x:run.x,y:run.y,z:run.z,h:run.arriving?c.face:run.h,v:1,s:run.s};
+      if(c.pace)patrol(c,time);
+      return {x:c.spot.position.x+(c.x||0),y:c.spot.position.y,z:c.spot.position.z+(c.z||0),h:c.heading??c.face,v:0,s:0};
+    }}));
+  return step;
+}
