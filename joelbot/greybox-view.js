@@ -3613,12 +3613,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   }
   // One load for all three pads. Keep the fallback sets until every copy
   // is ready, including its own accent stripe on the matte canvas.
+  // v0.422 import-first: keep the GLB's own Blender materials (Enamel.001, Sailcloth, Fittings); only the
+  // genuine runtime needs remain (double-sided, no shadow casting, per-pad awning recolour below).
   parkAsset('RestStop',model=>{
-    const finish=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,
-      shininess:14,specular:0x201a13});
     model.traverse(m=>{
       if(!m.isMesh)return;
-      if(!['Sailcloth','Fittings'].includes(m.material.name))m.material=finish;
       m.material.side=T.DoubleSide;
       m.castShadow=false;
     });
@@ -4246,12 +4245,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   }
   // Signed mouths. Palm River is open; the Filter Works shutter belongs to the turbine.
   palmGateBeam(g,palmBeam.x,palmBeam.z,palmBeam.length,palmYaw);
+  // v0.422 import-first: the GLB now carries its Blender Principled materials (Pigment vertex colour, double-sided).
   parkAsset('PalmLedge',model=>{
-    const pigment=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:6,specular:0x111811});
-    model.traverse(m=>{if(m.isMesh){m.material=pigment;m.castShadow=false}});
+    model.traverse(m=>{if(m.isMesh){m.material.side=T.DoubleSide;m.castShadow=false}});
     model.position.set(-51.32,8,7.57);
     live.add(model);
-  },'0.276.0-dev');
+  },'0.422.0-dev');
   // v0.249 FW-ENTRY-GATEWAY: plain slate roll-up shutter in a compact header, small utility plate, two red dome
   // beacons (dark while shut, a brief local flash when the turbine-ready unlock first lifts it). Same x 47 plane,
   // same z 20..30 opening and 8-unit height as the old bars; collision (works.shutter) is untouched.
@@ -5705,11 +5704,10 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
   const compressors=southCompressors(g,live,w);
   // The west ends of both compressor headers terminate at room x=79.
   // Wall kit origin is at the floor behind the return elbows.
+  // v0.422 import-first: Enamel.001 and the emissive Amber diffuser both come from the GLB as authored.
   parkAsset('PumpKit',kit=>{
-    const enamel=new T.MeshPhongMaterial({vertexColors:true,shininess:27,specular:0x353b3f});
     kit.traverse(m=>{
       if(!m.isMesh)return;
-      if(m.material.name!=='Amber diffuser')m.material=enamel;
       m.castShadow=false;
     });
     kit.position.set(74,8,30);
