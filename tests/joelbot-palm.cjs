@@ -50,7 +50,7 @@ at(g.valves[0].x-O,g.valves[0].y,g.valves[0].z-1);tap('KeyF');ticks(100);assert.
 g.connected=true;g.restoreCable();assert(!g.pump(1));g.cell.installed=true;ticks(10);
 tap('KeyF');until(()=>g.pumps===1,120);assert.equal(g.pumps,1);
 // The pump feeds the gap, but the turbine waits for stage-one water.
-assert(g.palm.gate.broken===true&&g.level<g.levels[1]-.5&&!g.turbineOn&&!g.works.shutter.broken);
+assert(g.palm.clear.active&&!g.palm.gate.broken&&!g.staff.stairGate.broken,'v0.412: a fresh Pump 1 keeps the gates solid while they ease open');assert(g.level<g.levels[1]-.5&&!g.turbineOn&&!g.works.shutter.broken);until(()=>g.palm.gate.broken===true&&g.staff.stairGate.broken===true,400);
 log.push('route by keys: west mouth, under the flume ('+(under.tube[1]-g.flume.radius-under.y-1.12).toFixed(1)+' headroom), terrace, then scripted upper start and spin');
 // Reload at Palm River keeps the pump and the open slide, separately from the original save.
 {const c=createGreybox();c.parkSave.load();assert(c.parkSave.stop==='overlook'&&c.pumps===1&&c.palm.gate.broken===true&&c.turbineOn&&c.works.shutter.broken===true);}

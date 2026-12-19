@@ -12,7 +12,7 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.394.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.411.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.412.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.386.0-dev';
 import {bossEffects} from './boss-view.js?v=0.404.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.410.0-dev';
@@ -246,7 +246,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.406.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.413.0-dev';
 import {landView} from './world.js?v=0.399.0-dev';
 import {slideParkView} from './demo.js?v=0.399.0-dev';
 export function createView(game){
@@ -561,6 +561,15 @@ export function createView(game){
             camera.position.z-=overlap*1.15;
             camera.position.y+=overlap*.58;
           }
+        }
+        // v0.413 Filter Works arena: the minimum boom can still sit inside the 1.5 thick shell. While the
+        // player is in the lined room, keep the lens inside its faces and under the glazed roof.
+        const arena=roaming&&game.demo.works?.arena413?.camera;
+        if(arena&&aim.x>arena.x0&&aim.x<arena.x1&&aim.z>arena.z0&&aim.z<arena.z1&&aim.y>arena.y0&&aim.y<arena.y1){
+          const c=camera.position,m=.32;
+          c.x=Math.min(arena.x1-m,Math.max(arena.x0+m,c.x));
+          c.z=Math.min(arena.z1-m,Math.max(arena.z0+m,c.z));
+          c.y=Math.min(arena.y1-.45,c.y);
         }
       }
       if(ramp||roaming){

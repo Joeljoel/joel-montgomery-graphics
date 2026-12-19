@@ -163,8 +163,9 @@ export function palmShutters(live,d,label){
     const closing=cut?.deck;
     // The cinematic is a preview. During play and on reload the latch
     // always follows the real pump collider, including a skipped shot.
+    // Reopening is shared simulation state (palm.clear): the slats ease up while the colliders stay shut.
     const closed=closing!=null?T.MathUtils.smoothstep(closing,.31,1.32):
-      staged||d.palm.gate.broken?0:1;
+      staged?0:d.palm.clear.active?1-d.palm.clear.k:d.palm.gate.broken?0:1;
     for(let i=0;i<3;i++)
       signals[i].material=flow&&(staged||closing!=null||d.palm.queue.available(i))?green:red;
     if(closed===previous)return;

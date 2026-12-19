@@ -51,7 +51,18 @@ export function staffCrew(parent,d){
   ];
   for(const [role,x,y,z,face,pace,shown] of spots){
     const spot=group(parent,x,y,z),bot=guest(spot,costume[role],false,dressers[role],role==='lifeguard');
-    bot.root.rotation.y=face;crew.push({near:false,lane:crew.length,role,spot,bot,face,pace,shown,seed:crew.length*1.9});
+    bot.root.rotation.y=face;crew.push({near:false,lane:crew.length,role,spot,bot,face,pace,shown,seed:crew.length*1.9,home:[x,y,z]});
+  }
+  // v0.412 reopening: on a fresh Pump 1 both Palm lifeguards run the real stairs and landings from the foot to their posts.
+  // Same stair path and run pace as the queue crowd; null once at the post (or on any restore, which never replays it).
+  const climb=crew.filter(c=>c.role==='lifeguard').map((c,i)=>Object.assign(c,{start:.25+.7*i,run:d.palm.queue.guardRoute(c.home[0],c.home[2])}));
+  function climbing(c){
+    const age=d.palm.queue.stageAge;
+    if(!c.run||age==null)return null;
+    const t=age-c.start;
+    if(t<0)return {hidden:true};
+    if(t>=c.run.T+.6)return null;
+    return Object.assign(c.run.pose(t),{t,arriving:t>=c.run.T});
   }
   // Read-only handle for cost checks (not saved, not enumerable).
   if(!('crewSpots' in d))Object.defineProperty(d,'crewSpots',{value:crew.map(c=>c.spot)});
@@ -67,9 +78,22 @@ export function staffCrew(parent,d){
   const step=(time,camera)=>{
     for(const c of crew){
       const dx=camera.position.x-parent.position.x-c.spot.position.x,dz=camera.position.z-c.spot.position.z,dy=camera.position.y-c.spot.position.y;
-      c.spot.visible=c.near=c.shown()&&detailed(Math.hypot(dx,dy-.6,dz),c.near);
+      const run=climbing(c);
+      c.spot.visible=c.near=c.shown()&&!run?.hidden&&detailed(Math.hypot(dx,dy-.6,dz),c.near);
+      if(!run&&c.climbed){c.climbed=false;c.spot.position.set(...c.home);c.bot.root.rotation.y=c.face;c.weight=0;plantSteps(c.bot,c)}
       if(!c.spot.visible)continue;
       const t=time+c.seed,b=c.bot;
+      if(run){
+        // Detailed tier: same run pose as the far tier; legs follow the distance covered.
+        c.climbed=true;c.spot.position.set(run.x,run.y,run.z);
+        // Turn to the post's heading over the last moments rather than snapping.
+        const want=run.arriving?c.face:run.h,turn=((want-b.root.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+        b.root.rotation.y+=turn*(run.arriving?.2:1);
+        advanceWalk(c,run.x,run.z,time,false);plantSteps(b,c);
+        for(let i=0;i<2;i++){const arm=b.arms[i];arm.rotation.x=(i?1:-1)*.9*Math.sin(run.s*3.1);arm.rotation.z=(i?1:-1)*.1}
+        b.head.rotation.y=0;b.head.rotation.x=-.05;
+        continue;
+      }
       if(c.role==='lifeguard'){
         // Facing -Z, local +X points to the lower numbered lane. Both
         // inside hands agree on Seafoam. No collision or input ownership.
@@ -93,8 +117,10 @@ export function staffCrew(parent,d){
     }
   };
   // v0.98 far-tier entries (same offsets and headings as the detailed patrols).
-  step.far=crew.map(c=>({bot:c.bot,hasDetail:()=>c.spot.visible,accent:costume[c.role],shown:c.shown,zone:c.role==='engineer'||c.role==='maintenance'?'works':'palm',
+  step.far=crew.map(c=>({bot:c.bot,hasDetail:()=>c.spot.visible,accent:costume[c.role],shown:()=>c.shown()&&!climbing(c)?.hidden,zone:c.role==='engineer'||c.role==='maintenance'?'works':'palm',
     pose:time=>{
+      const run=climbing(c);
+      if(run&&!run.hidden)return {x:run.x,y:run.y,z:run.z,h:run.arriving?c.face:run.h,v:1,s:run.s};
       if(c.pace)patrol(c,time);
       return {x:c.spot.position.x+(c.x||0),y:c.spot.position.y,z:c.spot.position.z+(c.z||0),h:c.heading??c.face,v:0,s:0};
     }}));

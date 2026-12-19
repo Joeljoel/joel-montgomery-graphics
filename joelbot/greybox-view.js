@@ -1,5 +1,5 @@
 import {canopyWater} from './canopy-water.js?v=0.405.0-dev';
-import {launchShoe,palmShutters} from './palm-launch.js?v=0.398.0-dev';
+import {launchShoe,palmShutters} from './palm-launch.js?v=0.413.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.396.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.406.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.404.0-dev';
@@ -10,6 +10,7 @@ import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.399.0-dev'
 import {cabinetArt} from './control-kit.js?v=0.395.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.395.0-dev';
+import {worksArenaView} from './works-arena-view.js?v=0.413.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.344.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
@@ -37,7 +38,7 @@ import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.135.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.380.0-dev';
-import {staffCrew} from './staff-crew.js?v=0.380.0-dev';
+import {staffCrew} from './staff-crew.js?v=0.413.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.380.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.386.0-dev';
@@ -1063,7 +1064,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     return new T.MeshPhongMaterial({map,shininess:50,specular:0x444444});
   })();
   for(const b of d.platforms){
-    if(b.courtFixture||b.nookCourse||b===d.palm.queue.belt.housing||b===d.palm.court.floor)continue;
+    if(b.courtFixture||b.nookCourse||b.arenaPart||b===d.palm.queue.belt.housing||b===d.palm.court.floor)continue;
     if(b===d.hillside.rockEast){
       const face=new T.Shape();
       face.moveTo(18,-8);face.lineTo(7,-8);
@@ -5121,7 +5122,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       line.position.y=(headerY+SF.gate.h)/2;
       line.scale.y=headerY-SF.gate.h;
     }
-    stairGate.visible=!d.staff.stairGate.broken;
+    {
+      // Retract upward into the header while palm.clear eases the lane gates open; solid until it ends.
+      const k=d.palm.clear.active?d.palm.clear.k:0,sg=d.staff.stairGate;
+      stairGate.visible=!sg.broken&&k<1;
+      stairGate.scale.y=1-k;stairGate.position.y=sg.h*k;
+    }
     gateRocker(d.service.connected,d.staff.open,Math.min(.05,s?.elapsed||.016));
     updateHatch();electricity();
     reedMat.emissive.setRGB(.38*d.zap,.26*d.zap,.015*d.zap);
@@ -5820,7 +5826,9 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
     live.add(bank);
     plant.visible=false;
   },'0.290.0-dev');
+  const arenaTick=worksArenaView(g,live,d);
   return s=>{
+    arenaTick();
     const cut=s.cut,elapsed=cut?.hall;
     // Integral of the coast-down speed, so rotors never reverse.
     const u=Math.max(0,Math.min(1,((elapsed??0)-1.35)/1.44));
