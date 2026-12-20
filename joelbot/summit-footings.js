@@ -1,3 +1,5 @@
+import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
@@ -57,7 +59,7 @@ function cradle(source,hull,pose,frame,width){
 
 // Keep original columns until the kit has loaded and we have measured
 // the underside of the real slide. In particular the bowl is not level.
-export function dressSummit(live,frame,runs,d,targets){
+export function dressSummit(live,frame,runs,d,targets,seatWest){
   parkAsset('SummitKit',asset=>{
     const nodes=Object.fromEntries(asset.children.map(n=>[n.name,n]));
     const {Ledge,Cascades,Column,Socket,Pivot,Saddle,Plinth}=nodes;
@@ -66,8 +68,44 @@ export function dressSummit(live,frame,runs,d,targets){
     const steel=new T.MeshStandardMaterial({vertexColors:true,roughness:.49,metalness:.38});
     for(const mesh of [Ledge,Cascades]){
       mesh.material=stone;stone.side=T.DoubleSide;mesh.receiveShadow=true;mesh.castShadow=false;
+      if(mesh===Ledge)stoneSkin(mesh,ROCK.natural,'Wave Pool west abutment and submerged SummitKit ledges',undefined,.91);
       live.add(mesh);
     }
+    // Whole visible Ledge replacement only. Hardware, plants, ancient
+    // fallback and the photographed under-bridge anchor aren't owned here.
+    parkAsset('WavePoolStrata',kit=>{
+      const names=['Wave_Wall','Gap_Bank'];
+      const shapes=names.map(n=>kit.getObjectByName(n));
+      if(shapes.some(o=>!o?.isMesh||!o.geometry.attributes.color))return;
+      kit.updateMatrixWorld(true);
+      const geo=mergeGeometries(shapes.map(o=>o.geometry.clone().applyMatrix4(o.matrixWorld)));
+      if(!geo||geo.attributes.position.count<1800)return;
+      const m=new T.Mesh(geo,stone);
+      m.name='Wave Pool and gap · remodelled bedrock';m.receiveShadow=true;m.castShadow=false;
+      stoneSkin(m,ROCK.natural,'Wave Pool and sunken bank · Blender bedrock remodel',undefined,.32,true);
+      live.add(m);Ledge.visible=false;
+      // Stage only. The original merged draw is the fallback. Its second index
+      // span is Gap_Bank, with its existing transform, normals and material.
+      const west=shapes[0].geometry.index?.count,bank=shapes[1].geometry.index?.count;
+      if(west!==56700||bank!==36102||geo.index?.count!==west+bank)return;
+      parkAsset('WestOutcrop',art=>{
+        const outcrop=art.getObjectByName('WestOutcrop');
+        if(!outcrop?.isMesh||outcrop.parent!==art||outcrop.userData.revision!=='west-501-cut')return;
+        const g=outcrop.geometry,{position,normal,uv,color}=g.attributes,map=outcrop.material.map;
+        if(position?.count!==12078||normal?.count!==position.count||uv?.count!==position.count||
+           color?.count!==position.count||g.index?.count!==71148||!map?.image?.width)return;
+        g.computeBoundingBox();
+        const {min,max}=g.boundingBox;
+        if(!(min.x>30&&min.x<33&&max.x>35&&max.x<37&&min.y<0&&min.y> -1.2&&
+             max.y>21&&max.y<22.1&&min.z> -64.5&&min.z< -64&&max.z> -22.3&&max.z< -21.0))return;
+        outcrop.material=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide});
+        outcrop.receiveShadow=true;outcrop.castShadow=false;
+        if(!seatWest())return;
+        live.add(outcrop);
+        geo.setDrawRange(west,bank);
+        d.enableWaveWestFit();
+      },'west-501-cut');
+    },'0.491.0-dev');
     // Use the exact swept underside, even when the opaque GLB replaces its
     // draw. Never discover supports by scanning the other rides at crossings.
     frame.updateWorldMatrix(true,true);
@@ -153,6 +191,16 @@ export function dressSummit(live,frame,runs,d,targets){
         matrices.forEach((m,i)=>batch.setMatrixAt(i,m));
         batch.receiveShadow=true;ready.add(batch);
       }
+      // Use the solved mount lines: no fictitious cast for skipped shoes.
+      const shade=sceneryShadows(ready);
+      for(const p of placements){
+        const column=p.Column,src=Column.geometry;src.computeBoundingBox();
+        const low=new T.Vector3(0,src.boundingBox.min.y,0).applyMatrix4(column);
+        const high=new T.Vector3(0,src.boundingBox.max.y,0).applyMatrix4(column);
+        const r=Math.max(Math.abs(src.boundingBox.min.x),Math.abs(src.boundingBox.max.x))*.87;
+        shade.rod(low.toArray(),high.toArray(),r,'Slide support beams',6);
+      }
+      shade.build();
       // Retire the originals only once every replacement batch is built.
       parent.add(ready);
       for(const p of placements)p.support.retire();

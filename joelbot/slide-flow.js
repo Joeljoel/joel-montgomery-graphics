@@ -687,9 +687,10 @@ export function summitRunoff(root,leg,basin,profile){
   const field=filmMap('summit');
   const sheet=new T.MeshBasicMaterial({map:field,transparent:true,side:T.DoubleSide,
     forceSinglePass:true,depthWrite:false});
-  sheet.customProgramCacheKey=()=>'summit-spill';
+  const shot={value:-1},cinematic={value:0};
+  sheet.customProgramCacheKey=()=>'summit-spill-cinematic';
   sheet.onBeforeCompile=shader=>{
-    shader.uniforms.uFlow=field.userData.flowTime;
+    shader.uniforms.uFlow=field.userData.flowTime;shader.uniforms.uShot=shot;shader.uniforms.uReveal=cinematic;
     shader.vertexShader='uniform float uFlow; attribute float lane;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
@@ -697,7 +698,7 @@ export function summitRunoff(root,leg,basin,profile){
         float phase=fall*22.-uFlow*14.+lane*17.;
         transformed.xz+=vec2(sin(phase),cos(phase*1.4))*.045*fall;
       `);
-    shader.fragmentShader='uniform float uFlow;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform float uFlow; uniform float uShot; uniform float uReveal;\n'+shader.fragmentShader
       .replace('#include <map_fragment>',`
         float fall=vMapUv.y;
         vec2 drift=vec2(vMapUv.x*.46,fall*2.6-uFlow*1.72);
@@ -706,7 +707,21 @@ export function summitRunoff(root,leg,basin,profile){
         float white=smoothstep(.02,.5,n.r+.58*ripple.g+.14*fall);
         float broken=smoothstep(-.37,.02,n.g+ripple.r+.6*(1.-fall));
         diffuseColor.rgb=mix(vec3(.15,.68,.86),vec3(.91,1.,1.),white);
-        diffuseColor.a*=(.38+.52*white)*mix(1.,broken,fall);
+        float rem=1.;
+        if(uShot>=0.){
+          // The last parcels are still travelling down the ballistic
+          // sheet. Drying chases the water downward as separate streaks.
+          float delay=.72*fall+.042*cos(vMapUv.x*30.);
+          rem=1.-smoothstep(27.44,28.31,uShot-delay);
+          rem*=smoothstep(.01,.22,rem+.17*n.r);
+        }
+        float phase=fall*25.-uFlow*15.+n.r*1.35+vMapUv.x*6.8;
+        float tongues=pow(max(0.,sin(phase)),3.)*smoothstep(-.03,.32,ripple.r+.20);
+        float caps=pow(max(0.,sin(fall*13.-uFlow*9.+vMapUv.x*9.2)),7.)
+          *smoothstep(.02,.42,n.r+.26);
+        float foamPatch=clamp(tongues*.76+caps*.87,0.,1.);
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.13,.65,.88),vec3(.98,1.,1.),foamPatch),uReveal*.77);
+        diffuseColor.a*=mix((.38+.52*white)*mix(1.,broken,fall),.35+.59*foamPatch,uReveal*.80)*rem;
       `);
   };
   const stream=new T.Mesh(geo,sheet);
@@ -721,10 +736,14 @@ export function summitRunoff(root,leg,basin,profile){
     m.renderOrder=3;water.add(m);
   }
   const matrix=new T.Matrix4();
-  return (time,flow)=>{
-    water.visible=flow>0;
+  return (time,flow,sceneAge,reveal=false)=>{
+    field.userData.flowTime.value=time;
+    cinematic.value=+reveal;
+    shot.value=sceneAge??-1;
+    const fall=sceneAge==null?flow:1-T.MathUtils.smoothstep(sceneAge,28.16,29.11);
+    water.visible=sceneAge==null?flow>0:sceneAge<29.11;
     if(!water.visible)return;
-    sheet.opacity=flow;foam.opacity=.69*flow;
+    sheet.opacity=sceneAge==null?flow:1;foam.opacity=.69*fall;
     for(let i=0;i<48;i++){
       const ring=i>=42,age=(time*(ring?1.65:3.1)+i*.618)%1;
       const across=ring?(i%3-1)*.69:Math.sin(i*48)*.96;

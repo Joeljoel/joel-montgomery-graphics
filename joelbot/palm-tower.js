@@ -1,3 +1,4 @@
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.491.0-dev';
 // Structural finish above the live Palm River queue. Local X/Z, world Y.
 // The feeder will enter below the north eave. The three shallow beds are dry.
 import * as T from './vendor/three.module.min.js';
@@ -66,7 +67,7 @@ export function gardenWall(root,s,O){
   for(const b of [s.walls[0],s.walls[1],cheek]){
     const along=b.w>b.d,returning=b===cheek,len=Math.max(b.w,b.d);
     const n=returning?6:along?9:4,course=(b.h-12)/4;
-    const put=(u,v,h,w,d,H,c)=>box(g,c,b.x-O+(along?u:-v),h,b.z+(along?v:u),along?w:d,H,along?d:w);
+    const put=(u,v,h,w,d,H,c)=>rockPart(box(g,c,b.x-O+(along?u:-v),h,b.z+(along?v:u),along?w:d,H,along?d:w),ROCK.cut);
     put(0,0,(12+b.h)/2,len,.4,b.h-12,0xaf6849);
     for(let j=0;j<4;j++){
       const stagger=returning && j%2 ? .5 : 0;
@@ -97,5 +98,5 @@ export function gardenWall(root,s,O){
       }
     }
   }
-  bake(g).castShadow=false;
+  bakeStone(g,'Palm River flume retaining walls').castShadow=false;
 }

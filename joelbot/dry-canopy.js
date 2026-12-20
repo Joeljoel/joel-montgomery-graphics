@@ -101,6 +101,24 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
     }
     length+=l*(end-start);
   }
+  // The north bridge-foot sits on the same bedrock as the spill. Extend in signed
+  // station space: old >=0 values, texture sampling and tileEnds stay unchanged.
+  // Ease the face into the older planted abutment; do not project into the path.
+  const [wx,wz]=rim[0],[ex,ez]=rim[1],northLen=Math.hypot(ex-wx,ez-wz)*.64;
+  const north=[],returnLen=9.65,courseLen=northLen+returnLen;
+  for(let i=0,n=Math.ceil(courseLen*4);i<n;i++){
+    const s=-courseLen+courseLen*i/n,t=s+northLen;
+    const u=Math.max(0,-t/returnLen);
+    // Follow the radial fan backing west of the lip. Flatten the tangent
+    // as it meets the straight pool wall, then bury the ends in the buttress.
+    const a=Math.atan2(wz-8,wx)-.222*u*u;
+    const r=Math.hypot(wx,wz-8)+.71*u;
+    const x=t>=0?wx+(ex-wx)*t/Math.hypot(ex-wx,ez-wz):r*Math.cos(a);
+    const z=t>=0?wz:8+r*Math.sin(a);
+    const nx=-.82*(1-Math.exp(-8*u)),nz=Math.sqrt(1-nx*nx);
+    north.push([x,z,nx,nz,s,.64+s/Math.hypot(ex-wx,ez-wz)]);
+  }
+  stations.unshift(...north);
   const sat=x=>Math.max(0,Math.min(1,x)),soft=x=>sat(x)**2*(3-2*sat(x));
   const beds=[0,.095,.21,.285,.45,.555,.69,.77,.89,1];
   // Continue this face to the bed. Use the same station normals and a
@@ -125,7 +143,9 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
     }
     const center=soft((k-1.92)*.72)*soft((11.1-k)*.72);
     const dry=soft(Math.max(2-k,k-11)*1.4);
-    const end=soft(Math.min(s,length-s)/.7);
+    const oldEnd=soft(Math.min(s,length-s)/.7);
+    const westFade=soft((s+courseLen)/.84),end=soft(Math.min(s+courseLen,length-s)/.7);
+    const northSeat=1-soft((s+.45)/1.18);
     // Keep a short tiled return behind each recessed end cut. Omit the
     // intervening wall quads, leaving the original floor and coping alone.
     if(s>=1&&length-s>=1){
@@ -142,7 +162,12 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
         const depth=(poolY-pool.deepFloor+.15)*t+
           (.12*Math.sin(.75*s+phase)+.087*Math.sin(1.52*s-phase))*Math.sin(Math.PI*t);
         const toe=Math.max(hi+.072,.66);
-        const offset=.42+end*(toe-.42+.045*bed);
+        // The new high shoulder meets the lane's coping from behind. The low tiled
+        // side and original trimmed plunge bay remain under their original surface.
+        const oldOffset=.42+oldEnd*(toe-.42+.045*bed);
+        const shoulderToe=.42+.13*westFade;
+        const shoulderOffset=shoulderToe-(.23+.06*westFade)*soft(t*4);
+        const offset=oldOffset+(shoulderOffset-oldOffset)*northSeat;
         verts.push(x+nx*offset,poolY-.08-depth,z+nz*offset);
         uv.push(s/length,(128-384*depth/(fall.top-poolY+.08))/512);
         const shade=(.74+.19*bed+.065*Math.cos(band*7.32+s*.7)+
@@ -161,7 +186,14 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
       // Upper lip stays behind the spill edge. Recess the bottom into
       // the tiled reveal. Tuck both end cuts back inside the old wall.
       const toe=(hi+.072)*Math.max(0,Math.min(1,(.16-f)*20));
-      const offset=.42+end*(Math.max(toe,.66+(.11+relief)*soft((1-f)*6)*soft(f*9))-.42);
+      const shelf=soft((1-f)*6)*soft(f*9);
+      const bankShape=(.11+relief)*shelf;
+      // Shallower, largely horizontal shelves above the north rail. Increasing
+      // articulation as the stone meets the damp spill matches its worn strata.
+      const westFace=.55+(.38+.62*soft((s+courseLen-1.2)/7))*bankShape;
+      const profile=Math.max(toe,.66+bankShape);
+      const offset=.42+end*(profile-.42)*(1-northSeat)
+        +northSeat*westFade*(westFace-.42)+northSeat*westFade*.018*soft((f-.06)*14);
       verts.push(x+nx*offset,y,z+nz*offset);
       uv.push(s/length,(128+384*f)/512);
       const shade=(.74+.22*strata+.065*Math.cos(j*7.32+s*.7)+
@@ -193,10 +225,10 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
   const face=new T.BufferGeometry();face.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   face.setAttribute('uv',new T.Float32BufferAttribute(uv,2));face.setIndex(idx);face.computeVertexNormals();
   face.setAttribute('color',new T.Float32BufferAttribute(rockTint,3));
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.wrapS=T.MirroredRepeatWrapping;
   const lining=part(live,face,new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide}));
-  lining.castShadow=false;lining.receiveShadow=true;
-  return {tileEnds,footing,prepare,shoreline,finish(){bake(feet).castShadow=false},update(){
+  lining.name='Wave Pool sandstone reveal';lining.castShadow=false;lining.receiveShadow=true;
+  return {tileEnds,footing,prepare,shoreline,finish(){if(feet.children.length)bake(feet).castShadow=false},update(){
     details.visible=cn.fill===0;
     waterline.value=cn.fill>0?cn.river.surface:-100;
   }};

@@ -153,14 +153,14 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     spawn:{x:pad.x,z:pad.z+pad.d/2-2.6},
     start(variant){this.active=true;this.retired=false;this.variant=boss.variant=variant||'timber';this.reset()},
     // Encounter exit or reset: everything, bots included.
-    stop(){clearUnits();this.active=false;this.retired=false;bombs.length=0;boss.state='idle'},
+    stop(){boss.clawCounter=null;clearUnits();this.active=false;this.retired=false;bombs.length=0;boss.state='idle'},
     // Boss cleanup only (culvert opened): bots already out keep patrolling and can still be defeated.
-    retire(){this.active=false;this.retired=true;bombs.length=0;boss.sweepHit=true},
+    retire(){boss.clawCounter=null;this.active=false;this.retired=true;bombs.length=0;boss.sweepHit=true},
     tickUnits,
     reset(){clearUnits();boss.stage="normal";
       bombs.length=0;pingCool=0;
       Object.assign(boss,{x:pad.x,y:pad.h,z:z0,state:'idle',stateT:0,hits:0,invuln:0,released:false,
-        lastHitAt:-99,pingAt:-99,defeatedAt:-99,generation:boss.generation+1,heading:site?.yaw||0,gate:0,sweepCool:0,sweepHit:false});
+        lastHitAt:-99,pingAt:-99,defeatedAt:-99,generation:boss.generation+1,heading:site?.yaw||0,gate:0,clawCounter:null,grabSpin:-1,clawClang:-99,sweepCool:0,sweepHit:false});
     },
     onPad(p){if(site)return site.near(p);return Math.abs(p.x-pad.x)<pad.w/2+.4&&Math.abs(p.z-pad.z)<pad.d/2+.4},
     scoop(){const s=Math.sin(boss.heading),c=Math.cos(boss.heading),lx=-2.5,lz=.9;
@@ -178,11 +178,12 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       bombs.push({ground,id:nextId++,x:o.x,y:o.y,z:o.z,vx:(tx-o.x)/F,vz:(tz-o.z)/F,vy:((floor-o.y)+.5*T.GRAV*F*F)/F,
         state:'flight',age:0,fuse:0,tx,tz,returned:false,counted:false,boomT:0,spin:0,hop:0});
     },
-    hit(env){
+    hit(env,impact){
       boss.hits++;boss.lastHitAt=env.time;boss.invuln=T.HURT;boss.stateT=0;
+      env.sound('throwerBossStrike',boss,impact??{});
       // Bots already committed to the bay wave are not touched by the boss's defeat.
-      if(boss.hits>=T.HITS){boss.stage='recoil';boss.state='dead';boss.defeatedAt=env.time;bombs.length=0;env.sound('pop')}
-      else{boss.stage=boss.hits===1?'scuffed':'exposed';boss.state='hurt';env.sound('pop')}
+      if(boss.hits>=T.HITS){boss.stage='recoil';boss.state='dead';boss.defeatedAt=env.time;bombs.length=0}
+      else{boss.stage=boss.hits===1?'scuffed':'exposed';boss.state='hurt';env.sound('throwerBossPain',boss)}
     },
     // One frame. env: player, time, damage, sound, health, attacking() (spin active), sliding(), diving().
     update(dt,env){
@@ -191,28 +192,36 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       if(!this.active)return;
       const p=env.player;
       boss.invuln=Math.max(0,boss.invuln-dt);pingCool=Math.max(0,pingCool-dt);boss.sweepCool=Math.max(0,boss.sweepCool-dt);
-      boss.stateT+=dt;
+      const holding=boss.clawCounter?.phase==='hold';
+      const committed=boss.state==='aim'||boss.state==='lob';
+      if(!holding||committed)boss.stateT+=dt;
+      // Detect a real body approach before the existing body pushes the feet
+      // out. A spin reflected off a grounded bomb gets priority below.
+      const bx=p.x-boss.x,bz=p.z-boss.z,range=Math.hypot(bx,bz);
+      const engaged=!holding&&boss.state!=='dead'&&boss.state!=='hurt'&&boss.invuln<=0&&
+        range<=boss.r+T.SPIN_R&&(!site||this.onPad(p)&&site.notice(p));
+      const catchContact=engaged&&env.carrierContact?.(st,range,bx,bz);
       // Solid body: push the player out of the boss's footprint (no damage either way).
       {
         const dx=p.x-boss.x,dz=p.z-boss.z,d=Math.hypot(dx,dz);
         if(d<boss.r+.35&&p.y<pad.h+boss.height){const k=(boss.r+.35)/Math.max(.001,d);p.x=boss.x+dx*k;p.z=boss.z+dz*k}
         // Direct attacks on the body only ping: no damage.
-        if(env.attacking()&&d<boss.r+T.SPIN_R&&pingCool<=0){pingCool=.5;boss.pingAt=env.time;env.sound('rail')}
+        if(!catchContact&&env.attacking()&&d<boss.r+T.SPIN_R&&pingCool<=0){pingCool=.5;boss.pingAt=env.time;env.sound('rail')}
       }
       const dx=p.x-boss.x,dz=p.z-boss.z,dist=Math.hypot(dx,dz);
       const notice=site?.notice?site.notice(p):this.onPad(p);
-      if(boss.state!=='dead'&&boss.state!=='hurt'&&!wave.inside&&!boss.gate){
+      if(!holding&&boss.state!=='dead'&&boss.state!=='hurt'&&!wave.inside&&!boss.gate){
         const want=site&&!notice?site.yaw:Math.atan2(dx,dz),delta=Math.atan2(Math.sin(want-boss.heading),Math.cos(want-boss.heading));
         if(boss.state==='idle'||boss.state==='wait'||boss.state==='recover')boss.heading+=Math.max(-.6,Math.min(.6,delta))*(1-Math.exp(-3*dt));
         // The windup keeps tracking, more slowly, so a sidestep early in the tell still matters.
         else if(boss.state==='sweep'&&boss.stateT<T.SWEEP_WIND*.6)boss.heading+=Math.max(-.4,Math.min(.4,delta))*(1-Math.exp(-2*dt));
       }
       // Close claw sweep. Only inside the range where the boss never lobbed, so longer-range play is unchanged.
-      if((boss.state==='idle'||boss.state==='wait'||boss.state==='recover')&&!boss.gate&&!wave.inside&&boss.sweepCool<=0&&
+      if(!holding&&(boss.state==='idle'||boss.state==='wait'||boss.state==='recover')&&!boss.gate&&!wave.inside&&boss.sweepCool<=0&&
          dist<=T.SWEEP_NEAR&&notice&&this.onPad(p)&&Math.abs(Math.atan2(Math.sin(Math.atan2(dx,dz)-boss.heading),Math.cos(Math.atan2(dx,dz)-boss.heading)))<T.SWEEP_ARC){
         boss.sweepFrom=boss.state;boss.state='sweep';boss.stateT=0;boss.sweepHit=false;env.sound('rail');
       }
-      switch(boss.state){
+      if(!holding||committed)switch(boss.state){
         case 'idle':
           if(boss.stateT>=T.IDLE&&notice&&dist>4.5){
             boss.state='aim';boss.stateT=0;boss.released=false;
@@ -220,14 +229,15 @@ globalThis.createBoss=function(pad,roster=[],site=null){
             boss.aimX=p.x;boss.aimZ=p.z;
             boss.aimFloor=site?site.floor(p.x,p.z):pad.h;
             boss.heading=Math.atan2(boss.aimX-boss.x,boss.aimZ-boss.z);
-            env.sound('rail');
+            // One audio-only ticket for this committed aim; state/timing above are unchanged.
+            boss.windupAudio={};
           }
           break;
         case 'aim':
           if(boss.stateT>=T.WINDUP){boss.state='lob';boss.stateT=0}
           break;
         case 'lob':
-          if(!boss.released&&boss.stateT>=T.LOB*.5){boss.released=true;this.launch(boss.aimX,boss.aimZ);env.sound('jump')}
+          if(!boss.released&&boss.stateT>=T.LOB*.5){boss.released=true;this.launch(boss.aimX,boss.aimZ);env.sound('throwerBossToss',boss)}
           if(boss.stateT>=T.LOB){deploy();boss.state='wait';boss.stateT=0}
           break;
         case 'wait':
@@ -240,7 +250,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
           const u=boss.stateT-T.SWEEP_WIND;
           if(u>=0&&u<T.SWEEP_HIT){
             if(u-dt<0)env.sound('spin');
-            if(!boss.sweepHit&&env.health()&&this.inSweep(p)){boss.sweepHit=true;env.damage(boss.x,boss.z)}
+            if(!catchContact&&!boss.sweepHit&&env.health()&&this.inSweep(p)){boss.sweepHit=true;env.damage(boss.x,boss.z)}
           }
           if(u>=T.SWEEP_HIT+T.SWEEP_SETTLE){
             boss.sweepCool=T.SWEEP_CD;boss.stateT=0;
@@ -252,17 +262,18 @@ globalThis.createBoss=function(pad,roster=[],site=null){
           if(boss.stateT>=T.HURT){boss.state='idle';boss.stateT=0}
           break;
         case 'dead':
-          if(boss.stateT>=2.4&&boss.stateT-dt<2.4)env.sound('pop');
+          if(boss.stateT>=2.4&&boss.stateT-dt<2.4)env.sound('throwerBossFinale',boss);
           boss.stage=boss.stateT<.4?'recoil':boss.stateT<2.4?'disabled':boss.stateT<3?'explosion':'wreck';
           break;
       }
-      // Bombs.
+      // Bombs keep running during the claw animation.
+      let returnedHere=false;
       for(const b of bombs){
         b.age+=dt;
         if(b.state==='flight'){
           b.vy-=T.GRAV*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.spin+=dt*6;
           if(b.y<=b.ground+T.BOMB_R&&b.vy<0){
-            b.x=b.tx;b.z=b.tz;b.y=b.ground+T.BOMB_R;b.state='ground';b.fuse=0;b.hop=0;env.sound('pop');
+            b.x=b.tx;b.z=b.tz;b.y=b.ground+T.BOMB_R;b.state='ground';b.fuse=0;b.hop=0;env.sound('throwerBossLand',b);
             // Strike once at touchdown. Use the painted aim center, independent
             // of flight integration error. The normal live fuse starts here.
             if(env.grounded&&env.health()&&Math.abs(p.y-b.ground)<.6&&
@@ -277,6 +288,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
           const dived=env.diving()&&dist<1.5&&p.y<b.ground+1.4;
           const stomped=p.vy<0&&dist<.9&&p.y>b.y&&p.y<b.y+.9;
           if(spun||slid||dived||stomped){
+            returnedHere=true;if(spun)env.consumeCarrierSpin?.(st);
             const R=T.RETURN,tx=boss.x,ty=boss.y+2.6,tz=boss.z;
             b.state='return';b.returned=true;b.age=0;b.fuse=0;
             b.vx=(tx-b.x)/R;b.vz=(tz-b.z)/R;b.vy=((ty-b.y)+.5*T.GRAV*R*R)/R;
@@ -285,17 +297,21 @@ globalThis.createBoss=function(pad,roster=[],site=null){
             b.state='boom';b.boomT=0;
             env.blastEnemies(b.x,b.ground,b.z,T.BLAST_R);
             if(env.health()&&Math.hypot(p.x-b.x,p.z-b.z)<T.BLAST_R&&p.y<b.ground+1.4)env.damage(b.x,b.z);
-            env.sound('pop');
+            env.sound('throwerBossFuse',b);
           }
         }else if(b.state==='return'){
           b.vy-=T.GRAV*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.spin+=dt*12;
           if(b.age>=T.RETURN){
             // A returned bomb counts once; it is absorbed (no count) while the boss is invulnerable or already down.
-            if(!b.counted&&boss.state!=='dead'&&boss.invuln<=0){b.counted=true;this.hit(env);b.state='burst'}
+            if(!b.counted&&boss.state!=='dead'&&boss.invuln<=0){b.counted=true;this.hit(env,b);b.state='burst'}
             else{b.counted=true;b.state='burst';b.absorbed=true}
             b.boomT=0;
           }
         }else{b.boomT+=dt}
+      }
+      if(catchContact&&!returnedHere&&!boss.clawCounter&&
+         boss.state!=='dead'&&boss.state!=='hurt'&&env.carrierGrab?.(st,bx,bz,catchContact)){
+        if(boss.state==='sweep'){boss.state=this.live()?'wait':'recover';boss.stateT=0;boss.sweepCool=T.SWEEP_CD}
       }
       for(let i=bombs.length-1;i>=0;i--){
         const b=bombs[i];

@@ -29,10 +29,14 @@ globalThis.createWorksChase=function(d,w){
     get face(){return real.face},set face(v){real.face=v}
   };
   let env=null;
+  const nearCrawler=(b,base)=>Math.abs(real.y-H)<8&&Math.hypot(real.x-OX()-b.z,real.z-DZ-base+b.x)<36;
   // Cues use the gallery's existing notice line; the demo banner stays quiet.
   const say=(m,t=2.6)=>{d.message=m;d.notice=t};
   const penv={get player(){return P},get time(){return env.time},
-    damage:(x,z)=>env.damage(OX()+z,DZ+ZC-x),sound:k=>env.sound(k),health:()=>env.health()};
+    damage:(x,z)=>env.damage(OX()+z,DZ+ZC-x),sound:k=>{
+      if(!k.startsWith('crawler')||nearCrawler(boss,ZC)&&
+        !(k==='crawlerDrag'&&oil.phase==='ready'&&boss.z>=oil.z-S.hold-.025))env.sound(k);
+    },health:()=>env.health()};
   const M={st,state:'idle',t:0,last:null,grab:null,grabCd:0,scrapes:[],burst:null,knock:null,strike:null,
     cap:null,tear:null,wet:0,holding:false,stations:S,frame:{ZC,H},toPad};
   function placeBoss(z,x=0){boss.z=z;boss.x=x;boss.y=H}
@@ -88,7 +92,7 @@ globalThis.createWorksChase=function(d,w){
     const t=M.t;
     if(!M.burst){
       M.burst={t:0};B.doorOpen=true;w.arena.broken=true;B.lock=true;st.active=true;say('The crawler breaks out!',2.4);
-      env.sound('slam');env.sound('splash');
+      env.sound('breach');env.sound('splash');
     }
     // Claw out of the doorway, both arms reaching through and planting on the deck.
     const out=ease(t/.62);
@@ -103,14 +107,14 @@ globalThis.createWorksChase=function(d,w){
     if(t>=.9&&!M.strike){M.strike={t:0};}
     if(M.strike){
       M.strike.t+=dt;
-      if(M.strike.t>=.42&&!M.strike.hit){M.strike.hit=true;env.sound('slam')}
+      if(M.strike.t>=.42&&!M.strike.hit){M.strike.hit=true;env.sound('impact')}
     }
     poseBreach(t);
     // Panels fall in a wave from the guard room east; the riser grate comes up last.
     for(const [i,b] of B.panels.entries()){
       const start=1.32+.17*i,dur=b.kind2==='riser'?.7:.58;
-      B.setPanel(b,ease((t-start)/dur));
-      if(b.t===1&&!b.rang){b.rang=true;env.sound('rail')}
+      const was=b.t;B.setPanel(b,ease((t-start)/dur));
+      if(was<1&&b.t===1)env.sound(b.kind2==='riser'?'crawlerRiser':'crawlerRoof');
     }
     if(t>=3.15){
       B.lock=false;M.state='chase';M.t=0;boss.mode='drag';
@@ -150,7 +154,7 @@ globalThis.createWorksChase=function(d,w){
       const tx=P.x-boss.x,ty=P.y-H+.55,tz=P.z-boss.z;
       wx=mix(shoulder.x+g.side*.8,tx,ext);wy=mix(4.2,ty,ext);wz=mix(2.2,tz,ext);
       g.ext=Math.hypot(wx-shoulder.x,wz-shoulder.z);
-      if(t>=.75){g.caught=true;M.holding=true;B.lock=true;g.from={x:P.x,y:P.y,z:P.z};env.sound('pop');say('Caught!',1.6)}
+      if(t>=.75){g.caught=true;M.holding=true;B.lock=true;g.from={x:P.x,y:P.y,z:P.z};env.sound('grab');say('Caught!',1.6)}
     }else if(!g.slammed){
       // Haul Joelbot back and pin him to a clear point of catwalk in front of the crawler.
       const u=ease((t-.75)/.75);
@@ -160,7 +164,7 @@ globalThis.createWorksChase=function(d,w){
       P.vx=P.vy=P.vz=0;
       wx=P.x-boss.x;wy=P.y-H+.55;wz=P.z-boss.z;g.ext=Math.hypot(wx-shoulder.x,wz-shoulder.z);
       if(t>=1.5){
-        g.slammed=true;M.holding=false;P.y=H;env.sound('slam');
+        g.slammed=true;M.holding=false;P.y=H;env.sound('impact');
         // One hit, then the game's own knockback, protection and recovery. Never a stun lock.
         env.pain(OX()+boss.z,DZ+ZC-boss.x);
         M.scrapes.push({x:P.x,z:P.z,age:0,big:true});
@@ -199,7 +203,7 @@ globalThis.createWorksChase=function(d,w){
     Object.assign(o,{x:-3.42,y:1.72,z:2.1,pitch:-.2,yaw:-1.1,open:.08,ex:-3.7,ey:3.1,ez:1.3});
     if(c.t>=.78&&!c.hit){
       // Only the end cap is struck; the pipe body is untouched. Water keeps the same axis and drain.
-      c.hit=true;B.capOff=true;M.capFall={t:0};env.sound('slam');env.sound('splash');M.wet=1;
+      c.hit=true;B.capOff=true;M.capFall={t:0};env.sound('cap');env.sound('splash');M.wet=1;
     }
     if(c.t>=1.12&&!B.gateOpen){B.openGate();env.sound('boost');say('Gate open · Into the arena!',3)}
     if(c.t>=1.05){amber.bind=Math.max(amber.bind,.55*(1-ease((c.t-2.6)/1.2)))}
@@ -228,7 +232,7 @@ globalThis.createWorksChase=function(d,w){
       const x=mix(s*3.4,jaw-boss.x,grip),y=mix(1.8,2.3+.8*(s>0?1:0),grip),z=mix(1.8,front,grip);
       Object.assign(a,{x,y,z,pitch:-1.2*grip,yaw:s*mix(1.1,.2,grip),open:mix(.1,.03,grip),ex:s*3.6,ey:3.3,ez:(.6+z)*.5});
     }
-    if(t>=2.35&&!B.torn){B.tearFrame();env.sound('slam');M.scrapes.push({x:boss.x,z:boss.z+2.6,age:0,big:true})}
+    if(t>=2.35&&!B.torn){B.tearFrame();env.sound('tear');M.scrapes.push({x:boss.x,z:boss.z+2.6,age:0,big:true})}
     if(t>=3.1){M.state='enter';M.t=0;M.enter={from:{x:boss.x,z:boss.z}}}
   }
   function enter(dt){
@@ -257,6 +261,7 @@ globalThis.createWorksChase=function(d,w){
   M.tick=(dt,e)=>{
     env=e;real=e.player;
     if(!dt)return;
+    if(!w.cleared&&w.tripped&&(onDeck(real)||B.done&&inArena(real)))globalThis.joelAudio?.warmCrawler?.();
     if(B.done){
       if(M.state==='enter'){M.t+=dt;enter(dt);if(M.state==='enter')solid();return}
       if(M.state!=='parked')parked();
@@ -315,7 +320,9 @@ globalThis.createWorksChase=function(d,w){
     get face(){return real.face-Math.PI/2},set face(v){real.face=v+Math.PI/2}
   };
   const penv2={get player(){return P2},get time(){return env.time},
-    damage:(x,z)=>env.damage(OX()+z,DZ+ZC2-x),sound:k=>env.sound(k),health:()=>env.health()};
+    damage:(x,z)=>env.damage(OX()+z,DZ+ZC2-x),sound:k=>{
+      if(!k.startsWith('crawler')||nearCrawler(b2,ZC2))env.sound(k);
+    },health:()=>env.health()};
   const keys=['x','y','z','pitch','yaw','open','ex','ey','ez'];
   const arena={st:s2,state:'off',t:0,slamCd:1.5,yaw:Math.PI,
     get active(){return B.done&&!w.cleared||B.frozen}};
@@ -338,7 +345,7 @@ globalThis.createWorksChase=function(d,w){
     }
   }
   arena.reset=()=>{
-    s2.reset();s2.state='off';s2.active=false;arena.t=0;arena.slamCd=1.5;
+    s2.reset();s2.state='off';s2.active=false;arena.t=0;arena.slamCd=1.5;arena.audioPlantCycle=-1;arena.audioRipCycle=-1;
     // No demo drums in the arena: the oil barrel belongs to the catwalk chase only.
     Object.assign(s2.oil,{phase:'spent',age:10,z:-999});Object.assign(s2.amber,{phase:'spent',age:10,bind:0,z:-999});
     if(B.frozen){s2.freezeNow();arena.yaw=0;arena.state='frozen';mirror();return}
@@ -352,6 +359,7 @@ globalThis.createWorksChase=function(d,w){
   function crawl(dt,tx,tz,speed){
     // Planted haul toward a pad point, turning first. Arms use the same planted gait as the chase.
     const dx=tx-b2.x,dz=tz-b2.z,dist=Math.hypot(dx,dz),h=Math.atan2(dx,dz),off=turnTo(h,dt);
+    const oldX=b2.x,oldZ=b2.z;
     b2.gait+=dt;const cyc=s2.t.PULL+s2.t.REST;b2.pulling=(b2.gait%cyc)<s2.t.PULL;b2.mode='drag';
     if(off<.7&&dist>.05){const v=Math.min(dist,dt*speed*(b2.pulling?1.6:.35));b2.x+=Math.sin(arena.yaw)*v;b2.z+=Math.cos(arena.yaw)*v}
     // Stay inside the room and out of the coolant bay unless heading for the stop.
@@ -363,6 +371,12 @@ globalThis.createWorksChase=function(d,w){
     if(b2.pulling&&!arena.planted){arena.planted=true;const a=arms2[Math.floor(b2.gait/cyc)%2?1:0];
       M.scrapes.push({x:b2.x+(ZC-ZC2)+Math.cos(arena.yaw)*a.x,z:b2.z+Math.sin(arena.yaw)*-a.x+Math.cos(arena.yaw)*a.z,age:0})}
     if(!b2.pulling)arena.planted=false;
+    // Keep the ambient prowl quiet if the body is turning, stalled or distant.
+    if(b2.pulling&&Math.hypot(b2.x-oldX,b2.z-oldZ)>.0001&&nearCrawler(b2,ZC2)){
+      const serial=Math.floor(b2.gait/cyc);
+      if(arena.audioPlantCycle!==serial){arena.audioPlantCycle=serial;env.sound('crawlerPlant')}
+      if(g>=.09&&arena.audioRipCycle!==serial){arena.audioRipCycle=serial;env.sound('crawlerDrag')}
+    }
     return dist;
   }
   function beginSlam(){

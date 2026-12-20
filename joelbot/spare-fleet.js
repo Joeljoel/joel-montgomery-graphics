@@ -2,19 +2,87 @@
 // Positions are local to the greybox. Only a carried hull follows the player.
 function spareFleet(d){
   const wave=waveSpares(d),lazy=lazySpares(d),boats=[];
-  for(const zone of [wave,lazy]){
+  // NPC follow-up: a reserved hull for every guest ring whose rider was spun off (Lazy River d.canopy.vacancies, Wave Pool
+  // d.pools.wave.waves.vacancies). Each is that same ring: it keeps its lane or mooring, boards like any spare and is
+  // only active while its rider is off it. The rider reclaims it only when it is free (d.crowd.contact recycle).
+  const C=d.canopy,W=d.pools.wave.waves,riders=d.crowd?.contact?.riders||[];
+  const vacRiver={count:Math.max(0,...riders.filter(a=>a.zone==='canopy').map(a=>a.ringIndex+1)),vacated:'river',
+    active:i=>!!C.vacancies?.has(i),color:()=>0xffd84a,
+    at:(i,t)=>{const q=C.guestAt(i,t);return {x:q.x,y:C.river.surface+.08,z:q.z}},contains:(x,z,m)=>lazy.contains(x,z,m)};
+  const vacWave={count:Math.max(0,...riders.filter(a=>a.fate==='ring').map(a=>a.ringIndex+1)),vacated:'wave',
+    active:i=>!!W.vacancies?.has(i),color:i=>W.rings[i]?.color??0xffd84a,
+    at:(i,t)=>W.ringAt(i,t),contains:(x,z,m)=>wave.contains(x,z,m)};
+  for(const zone of [wave,lazy,vacRiver,vacWave]){
     for(let i=0;i<zone.count;i++)boats.push({zone,i,color:zone.color(i),ringFit:1,mounted:false,parked:false,seat:0});
   }
+  // A dispatched tube changes owners, never becomes a second stock item.
+  // Append slots lazily. Only reclaim a distant, unoccupied drop after
+  // a whole guest circuit of loose hulls has accumulated.
+  const firstPalm=boats.length,palm={vacated:'palm',active:i=>{
+    const b=boats[firstPalm+i];return b.mounted||b.parked;
+  }};
+  function releasePalm(b,x,y,z,face,pool,ground,sx=x,sz=z){
+    let slot=boats.findIndex((a,i)=>i>=firstPalm&&!a.mounted&&!a.parked);
+    if(slot<0&&boats.length-firstPalm>=d.palm.queue.guests.length)
+      slot=boats.findIndex((a,i)=>i>=firstPalm&&!a.mounted&&!a.inside&&Math.hypot(a.x-x,a.z-z)>36);
+    if(slot<0)slot=boats.length;
+    const rest=pool?Math.max(pool.surface-.16,pool.floorAt?.(x+d.origin,z)??-Infinity):ground-.06;
+    Object.assign(b,{zone:palm,i:slot-firstPalm,x,y:rest,z,face,ringFit:1,pool,
+      afloat:!!pool,seat:Number(!!pool),mounted:false,parked:true,settle:Math.max(0,y-rest),fallSpeed:0,dx:sx-x,dz:sz-z,drift:1});
+    boats[slot]=b;
+    if(!b.ticket)exiting=true;
+  }
+  // The runout rollers share the player conveyor footprint and the guest
+  // shutter. A ring stays a world pickup until it enters the hood.
+  const rolling=[];
+  function rollPalm(dt,belt,dispatch,guestX){
+    rolling.length=0;
+    for(let i=firstPalm;i<boats.length;i++){
+      const b=boats[i];
+      if(!b.parked||b.afloat||b.settle>0||b.drift>0||Math.abs(b.y+.06-belt.height)>.16)continue;
+      if(!b.inside&&!belt.onDrums(b.x+d.origin,b.z))continue;
+      rolling.push(b);
+    }
+    if(!rolling.length)return 0;
+    rolling.sort((a,b)=>a.x-b.x);
+    let limit=-Infinity,opening=0;
+    for(const b of rolling){
+      // Leave a tube diameter between loads, including normal guest returns.
+      if(guestX<b.x)limit=Math.max(limit,guestX+1.78);
+      b.x=Math.min(b.x,Math.max(limit,b.x-belt.speed*dt));
+      b.z+=(belt.z-b.z)*(1-Math.exp(-10*dt));
+      b.y=belt.height-.06;
+      limit=b.x+1.78;
+      b.inside=b.x<=belt.hood;
+      opening=Math.max(opening,Math.min(1,(belt.hood+2.65-b.x)/1.5));
+      if(b.x>belt.hood-1.18)continue;
+      // Detach the slot, not just its visibility. The same object can then
+      // leave a top tray with a rider without waking a second spare.
+      boats[firstPalm+b.i]={zone:palm,i:b.i,mounted:false,parked:false};
+      b.parked=b.inside=false;
+      delete b.zone;delete b.pool;
+      dispatch.enqueue(b);
+    }
+    return opening;
+  }
   let rider=null,exiting=false;
-  function reset(){rider=null;exiting=false;for(const b of boats)b.mounted=b.parked=false}
+  function reset(){rider=null;exiting=false;for(const b of boats)b.mounted=b.parked=false;C.restoreRing?.()}
   function position(b,t){
     if(!b.parked&&!b.mounted){
       const q=b.zone.at(b.i,t);
       return {x:q.x,y:q.y-.30,z:q.z,face:0};
     }
     const o=d.pools.wave;
-    const y=b.parked&&b.afloat&&b.zone===lazy?d.canopy.river.surface-.22:b.y;
-    const crest=b.afloat&&b.zone===wave ? o.waves.hullY(b.x,b.z,t)-b.y:0;
+    const y=b.parked&&b.afloat&&(b.zone===lazy||b.zone===vacRiver)?d.canopy.river.surface-.22:b.y;
+    const crest=b.afloat&&(b.zone===wave||b.zone===vacWave) ? o.waves.hullY(b.x,b.z,t)-b.y:0;
+    if(b.zone===palm){
+      // Keep the dismounted slide's gentle bob. Do not slide a grounded
+      // tube along the bank or pull a worn one away from the player.
+      const free=b.parked&&b.afloat&&b.pool===d.runout;
+      const bob=free?.025*Math.sin(t*3+b.i):0;
+      const sway=free&&b.x<d.pools.runout.rim-1&&b.x>d.pools.runout.lip+1?.09*Math.sin(t*1.2+b.i):0;
+      return {x:b.x+b.dx*b.drift+sway,y:y+b.settle+bob,z:b.z+b.dz*b.drift,face:b.face};
+    }
     return {x:b.x,y:y+crest*b.seat,z:b.z,face:b.face};
   }
   // Test the short reach only for nearby tubes. Do not reach through a
@@ -36,9 +104,9 @@ function spareFleet(d){
     const pool=d.waterAt(p);
     let best=null,dist=landing?.radius??1.65;
     for(const b of boats){
-      const water=b.zone===wave?d.wave:d.canopy.river;
+      const water=b.zone===palm?b.pool:b.zone===wave||b.zone===vacWave?d.wave:d.canopy.river;
       const floating=!b.parked||b.afloat;
-      if(!b.zone.active()||(floating&&pool!==water))continue;
+      if(b.inside||!b.zone.active(b.i)||(floating&&pool!==water))continue;
       const q=position(b,t),r=Math.hypot(p.x-d.origin-q.x,p.z-q.z);
       // Two surface swimmers can be on opposite slopes of a tall crest.
       // Keep the vertical reach limit for a player on a deck or bank.
@@ -55,7 +123,13 @@ function spareFleet(d){
   }
   function place(b,p,wet){
     b.x=p.x-d.origin;b.z=p.z;b.face=p.face;b.afloat=wet;
-    const water=b.zone===wave?d.wave:d.canopy.river;
+    if(b.zone===palm){
+      b.settle=b.drift=0;b.pool=d.waterAt(p);
+      b.afloat=!!b.pool&&(wet||b.pool===d.runout&&p.y<b.pool.surface);
+      b.y=b.afloat?Math.max(b.pool.surface-.16,b.pool.floorAt?.(p.x,p.z)??-Infinity):p.y+(b.mounted?.28:-.06);
+      return;
+    }
+    const water=b.zone===wave||b.zone===vacWave?d.wave:d.canopy.river;
     const dryY=p.y+(b.mounted ? .28 : -.06);
     const floatY=water.surface-.22;
     b.y=wet?floatY:dryY;
@@ -75,7 +149,7 @@ function spareFleet(d){
     if(!rider)return;
     exiting=true;
     rider.mounted=false;rider.parked=true;rider.seat=Number(wet);
-    place(rider,p,wet||rider.zone===lazy&&d.waterAt(p)===d.canopy.river);
+    place(rider,p,wet||(rider.zone===lazy||rider.zone===vacRiver)&&d.waterAt(p)===d.canopy.river);
     rider=null;
   }
   function tick(p,dt,wet,inAir){
@@ -85,9 +159,13 @@ function spareFleet(d){
       if(!b.mounted&&!b.parked)continue;
       // Once removed from circulation, a hull only returns after the player
       // crosses the outer apron, well beyond the boarding boundary.
-      const outside=!b.zone.contains(p.x-d.origin,p.z,5);
+      if(b.zone===palm&&b.parked&&(b.settle>0||b.drift>0)){
+        b.drift=Math.max(0,b.drift-3.5*dt);
+        b.fallSpeed+=18*dt;b.settle=Math.max(0,b.settle-dt*b.fallSpeed);
+      }
+      const outside=b.zone!==palm&&!b.zone.contains(p.x-d.origin,p.z,5);
       const nearby=b.parked&&Math.hypot(p.x-d.origin-b.x,p.z-b.z)<9;
-      if(!b.zone.active()||(outside&&!nearby)){
+      if(!b.zone.active(b.i)||(outside&&!nearby)){
         if(b===rider)rider=null;
         b.mounted=b.parked=false;
       }else if(b.mounted){
@@ -96,5 +174,5 @@ function spareFleet(d){
       }
     }
   }
-  return {boats,position,nearest,reset,board,catchLanding,leave,tick,get rider(){return rider}};
+  return {boats,releasePalm,rollPalm,position,nearest,reset,board,catchLanding,leave,tick,get rider(){return rider}};
 }

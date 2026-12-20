@@ -75,12 +75,12 @@ globalThis.createThrower=function(pad){
         if(b.state==='flight'){
           b.vy-=GRAV*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.spin+=dt*7;
           if(!b.hit&&env.health()&&Math.hypot(b.x-p.x,b.z-p.z)<AIR_R&&Math.abs(b.y-(p.y+.63))<AIR_R){
-            b.hit=true;b.state='splat';b.splatT=0;env.damage(b.x,b.z);continue;
+            b.hit=true;b.state='splat';b.splatT=0;env.damage(b.x,b.z);env.sound('throwerBlast',b);continue;
           }
           if(b.y<=pad.h+.26&&b.vy<0){
             b.y=pad.h+.26;b.state='splat';b.splatT=0;
             if(!b.popped&&env.health()&&Math.hypot(b.x-p.x,b.z-p.z)<HIT_R&&p.y<pad.h+1.1){b.hit=true;env.damage(b.x,b.z)}
-            env.sound('pop');
+            env.sound('throwerBlast',b);
           }
         }else b.splatT+=dt;
       }

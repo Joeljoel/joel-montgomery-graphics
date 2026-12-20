@@ -21,6 +21,21 @@ header{display:flex;align-items:center;gap:12px;right:auto;background:#fffef3ef;
   content:"";position:absolute;inset:0;background:inherit;filter:brightness(1.32);
   -webkit-mask-image:linear-gradient(black,transparent 56%);mask-image:linear-gradient(black,transparent 56%)
 }
+#objective-compass{position:fixed;top:max(12px,env(safe-area-inset-top),var(--compass-clear,0px));left:50%;transform:translateX(-50%);width:min(420px,89vw);height:37px;pointer-events:none;z-index:2;overflow:visible;contain:layout style}
+#objective-compass[hidden],body.scouting #objective-compass,body:has(#pause-menu[open]) #objective-compass{display:none}
+#objective-compass .compass-halo{opacity:0;transition:opacity 300ms ease-in-out}
+#objective-compass[data-zone] .compass-halo{opacity:1}
+#objective-compass .compass-strip{color:#fff;fill:currentColor;filter:drop-shadow(0 1px .9px #0e273be8);transition:color 300ms ease-in-out}
+#objective-compass .compass-strip path{stroke:currentColor;stroke-width:1.65}
+@media(prefers-reduced-motion:reduce){#objective-compass .compass-halo,#objective-compass .compass-strip{transition:none}}
+#objective-compass .compass-strip .minor{opacity:.8}
+#objective-compass[data-zone] .compass-strip{color:#ffc558}
+#major-objective{color:#ffd379;font-weight:780;font-size:12px;letter-spacing:.01em}
+#major-objective[hidden],#hint:empty{display:none}
+#objective-compass text{text-anchor:middle;font:750 12px system-ui,sans-serif;letter-spacing:.015em}
+#objective-compass .compass-marker{filter:drop-shadow(0 .8px 1px #311b00)}
+#objective-compass .compass-marker path{fill:#ffc558}
+#objective-compass [data-alt="above"] path:last-child,#objective-compass [data-alt="below"] path:first-child{fill:var(--compass-low,#ffc558)}
 #score{font-weight:800;font-variant-numeric:tabular-nums}
 #hint{font-size:12px}
 #retry{position:fixed;top:42%;left:50%;transform:translateX(-50%);padding:20px 32px;font:bold 18px system-ui}
@@ -119,8 +134,39 @@ body.pad footer .keys,body.pad .touch{display:none!important}
 #pause-menu #skip-note{font-size:12px;color:#cdeefa}
 @media(max-width:420px){#version{padding-inline:4px;letter-spacing:normal}}
 body.fitting :is(header,footer,#pad-hint,#pause,#fps,#version,#camera-control,#camera,#splash-title,#land-title,#scout-hint){display:none!important}
+#carrier-escape{position:fixed;z-index:20;left:50%;top:69%;translate:-50% 0;display:flex;align-items:center;gap:.58em;padding:.46em .74em;border:1px solid rgba(255,211,123,.78);border-radius:9px;background:rgba(23,31,37,.93);color:#fff3d8;white-space:nowrap;font:600 clamp(12px,2.6vw,16px) system-ui;box-shadow:0 4px 13px #0007;pointer-events:none}
+#carrier-escape[hidden]{display:none}
+#carrier-escape kbd{display:inline-block;min-width:1.55em;text-align:center;padding:.12em .23em;border-radius:4px;background:#f4cb78;color:#19222a;font:800 .92em system-ui}
+@media(max-width:650px){#carrier-escape{top:63%}}
+body:has(#shop-chat:not([hidden])) .keys{visibility:hidden}
+#shop-chat{position:fixed;z-index:14;bottom:max(4dvh,20px);left:50%;transform:translateX(-50%);width:min(92vw,414px);padding:16px 19px 14px;background:#fff9e9;color:#153849;border:3px solid #174552;border-radius:21px;box-shadow:0 5px 0 #12374ae0,0 10px 22px #0a26344a;font-size:16px;line-height:1.32}
+#shop-chat:before{content:"";position:absolute;top:-10px;left:24%;width:14px;height:14px;background:inherit;border:solid #174552;border-width:3px 0 0 3px;transform:rotate(45deg)}
+#shop-chat strong{color:#00716f;font-size:18px}#shop-chat.pip strong{color:#ae3055}
+#shop-chat p{margin:4px 0 10px;font-weight:600}
+#shop-offer{background:#e2f2ea;padding:9px 10px;border-radius:10px;margin:0 0 12px;font-size:14px;font-weight:750}
+#shop-offer b{color:#b33148;font-size:16px}#shop-offer span{float:right}#shop-offer s{color:#56696c;margin-right:7px}
+#shop-chat div:last-child{display:flex;justify-content:flex-end;gap:9px}
+#shop-chat button{font:700 14px system-ui;min-height:42px;padding:9px 15px}
+#shop-chat button:last-child{background:#096868;border-color:#096868;color:white}
+@media(max-height:500px){#shop-chat{bottom:7px;width:min(57vw,410px);padding:8px 12px;font-size:13px}#shop-chat strong{font-size:15px}#shop-chat p,#shop-offer{font-size:13px;margin-bottom:5px}#shop-offer{padding:4px}}
+@media(orientation:portrait) and (max-width:720px), (pointer:coarse) and (orientation:portrait){#shop-chat{bottom:26dvh}}
 </style></head>
 <style>
+#opening-replay-modal{width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;margin:0;border:0;background:#153d57;color:white}
+#opening-replay-modal iframe{display:block;width:100%;height:100%;border:0}
+#opening-replay-exit{position:absolute;min-height:44px;z-index:2;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));background:#143147;color:#fff;padding:.6em .9em;border:1px solid #fff8;border-radius:.7em}
+#opening-replay-play,#opening-replay-skip{position:fixed;z-index:5;left:50%;transform:translateX(-50%);color:white;background:#173e5b;padding:.8em 1.25em;border:1px solid #fff9;border-radius:.7em;font-weight:700}
+#opening-replay-play{top:48%;font-size:1.15rem}
+#opening-replay-skip{bottom:max(16px,env(safe-area-inset-bottom))}
+#opening-replay-menu-exit,#opening-replay-label{display:none}
+body.opening-replay #opening-replay-menu-exit{display:block;margin:12px auto;min-height:44px}
+body.opening-replay #opening-replay-label{display:block;color:#e5fbff;font-size:12px;margin-top:3px}
+body.opening-replay #pause{top:calc(max(12px,env(safe-area-inset-top)) + 49px)}
+@media(max-width:720px){body.opening-replay header{max-width:calc(100vw - 142px)}}
+body.opening-replay :is(#fps,#version),
+body.opening-replay :is(#camera-control,#location-title,#practice,#skip-note,#photo-controls,#credits,#recover),
+body.opening-replay:has(#opening-replay-play:not([hidden])) :is(header,footer,#pause,#pad-hint),
+body.opening-replay.opening-playtest-intro :is(header,footer,#pause,#pad-hint){display:none!important}
 #loading{position:fixed;z-index:10;inset:0;overflow:auto;background:linear-gradient(150deg,#164581,#13b6ca);color:white;text-align:center;padding:clamp(16px,38vh,max(16px,100dvh - 200px)) 16px 16px;font-weight:800}
 #loading strong{display:block;font-size:52px;letter-spacing:-3px}
 #park-track{width:min(260px,78vw);height:10px;margin:20px auto 10px;background:#083f69aa;border-radius:10px;overflow:hidden}
@@ -140,7 +186,12 @@ body.fitting :is(header,footer,#pad-hint,#pause,#fps,#version,#camera-control,#c
 </div>
 <canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Press Escape to pause."></canvas>
 <div id="basin-fade" style="position:fixed;inset:0;background:#12395c;opacity:0;pointer-events:none;z-index:1"></div>
-<div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden>Canyon<br>Passage</div><header><div id="health" role="img"></div><div><div id="score"><a id="home" href="../" title="Joel Montgomery home">Joelbot</a> · <span id="coins" aria-live="polite"></span></div><div id="hint"></div></div></header>
+<div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden>Canyon<br>Passage</div><header><div id="health" role="img"></div><div><div id="score"><a id="home" href="../" title="Joel Montgomery home">Joelbot</a> · <span id="coins" aria-live="polite"></span></div><div id="major-objective" hidden></div><div id="hint"></div><div id="opening-replay-label">Opening playtest · progress isn’t saved</div></div></header>
+<section id="shop-chat" role="region" aria-labelledby="shop-who" aria-live="polite" hidden>
+  <strong id="shop-who"></strong><p id="shop-line"></p>
+  <div id="shop-offer" hidden><span><s>50 coins</s> 0 coins</span><b>♥</b> Max health &nbsp; 3 → 4</div>
+  <div><button id="shop-later" type="button">Maybe later</button><button id="shop-next" type="button">Got it</button></div>
+</section>
 <button hidden id="retry">Out of health · Jump to retry</button>
 <footer><div class="keys"><kbd>W A S D</kbd> Move &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Shift</kbd> Sprint / dash &nbsp; <kbd>Ctrl</kbd> Crouch / slide / dive &nbsp; <kbd>F</kbd> Spin &nbsp; <kbd>E</kbd> Use &nbsp; <span id="mouse-hint" aria-live="polite">Esc to pause</span></div><div class="touch" id="stick" role="group" aria-label="Movement joystick"><span></span></div>
 <div class="touch controls">
@@ -149,7 +200,21 @@ body.fitting :is(header,footer,#pad-hint,#pause,#fps,#version,#camera-control,#c
 <button data-key="KeyE">Use</button></div>
 </footer>
 
+<div id="carrier-escape" hidden aria-live="polite"><kbd>F</kbd><span>Spin to break free</span></div>
 <div id="pad-hint" hidden>🎮 Left stick move · Right stick camera · ✕ jump · □ or R2 spin · ○ crouch / slide / pound · △ use · L2 or L3 sprint (hold) / dash · Options pause</div>
+<svg id="objective-compass" viewBox="-210 0 420 37" preserveAspectRatio="none" aria-hidden="true" focusable="false" hidden>
+  <defs>
+    <linearGradient id="compass-fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".12" stop-color="white"/><stop offset=".88" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+    <radialGradient id="compass-warmth" cx=".5" cy=".42" r=".5">
+      <stop stop-color="#ffbc54" stop-opacity=".60"/><stop offset=".46" stop-color="#ffb641" stop-opacity=".51"/>
+      <stop offset=".73" stop-color="#ffad32" stop-opacity=".27"/><stop offset="1" stop-color="#ffa52e" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="compass-window" maskUnits="userSpaceOnUse" x="-210" width="420" y="0" height="37"><rect x="-210" width="420" height="37" fill="url(#compass-fade)"/></mask>
+  </defs>
+  <rect class="compass-halo" x="-218" y="-15" width="436" height="61" fill="url(#compass-warmth)"/>
+  <g mask="url(#compass-window)"><g class="compass-strip"></g></g>
+  <g class="compass-marker" style="display:none"><path d="M0 15 9 24H-9Z"/><path d="M-9 24H9L0 33Z"/></g>
+</svg>
 <span id="version"></span><button id="pause" aria-label="Pause game" title="Pause (Esc)">Ⅱ</button><span id="fps" aria-hidden="true">-- fps</span>
 <div id="chase-banner" hidden></div>
 <div id="scout-hint" hidden>Photo flight · WASD move (where you look) · Mouse look · Space up · Ctrl/C down · Shift fast · H hide HUD · Esc menu to turn off</div>
@@ -159,11 +224,15 @@ body.fitting :is(header,footer,#pad-hint,#pause,#fps,#version,#camera-control,#c
     <h2 id="menu-title">Paused</h2>
     <p id="checkpoint-name" hidden></p>
     <button id="resume" autofocus>Resume</button>
+    <button type="button" id="opening-replay-menu-exit">Leave playtest</button>
     <div id="pause-audio"><button id="sound" aria-pressed="true" title="Toggle sound (M)">Sound on</button><button id="music" aria-pressed="true">Music on</button></div>
     <label id="camera-control" title="Camera distance">Camera <input id="distance" type="range" min="3.5" max="13" step="0.1" value="9.0" aria-label="Camera distance"><b id="distance-value">9.0</b></label>
     <label for="practice" id="location-title">Jump to</label>
     <select id="practice">
       <option value="greybox" selected>Continue greybox save</option>
+      <optgroup label="Audio Lab">
+        <option value="audio-lab">Audio Lab · music and sound booths</option>
+      </optgroup>
       <optgroup label="Bowl Lab">
         <option value="bowl-lab-a">Bowl Lab · A Shallow bank</option>
         <option value="bowl-lab-b">Bowl Lab · B Deeper bank</option>
@@ -171,6 +240,7 @@ body.fitting :is(header,footer,#pad-hint,#pause,#fps,#version,#camera-control,#c
       </optgroup>
       <optgroup label="Splash Heights · Greybox">
         <option value="skip:entrance">Park entrance</option>
+        <option value="replay:opening">Opening Cutscene</option>
         <option value="skip:plaza">Basin Plaza</option>
       </optgroup>
       <optgroup label="Palm River">
@@ -215,7 +285,7 @@ body.fitting :is(header,footer,#pad-hint,#pause,#fps,#version,#camera-control,#c
     </div>
     <button id="credits">Credits</button>
     <p id="pad-menu" hidden><small>CONTROLLER</small><br>Left stick move · Right stick camera · ✕ jump / double · □ or R2 spin (hold) · ○ crouch / slide / ground pound · △ use / cable · L2 or L3: hold to sprint, press to dash in air or water<br>Menu: D-pad or stick to choose, ← → to change, ✕ select, ○ or Options to resume</p>
-    <p id="pad-insecure" hidden>Some browsers only allow controllers on a secure page. On this Mac use http://127.0.0.1:8787/playground/</p>
+    <p id="pad-insecure" hidden>Some browsers only allow controllers on a secure page. Open this page over HTTPS to use a controller.</p>
   </section>
   <section id="credit-page" hidden>
     <small>JOELBOT</small>
@@ -229,6 +299,11 @@ body.fitting :is(header,footer,#pad-hint,#pause,#fps,#version,#camera-control,#c
     <button id="credits-back">Back</button>
   </section>
 </dialog>
+<dialog id="opening-replay-modal" aria-label="Opening Cutscene playtest">
+  <button type="button" id="opening-replay-exit">Leave playtest</button>
+</dialog>
+<button type="button" id="opening-replay-play" hidden>Play opening</button>
+<button type="button" id="opening-replay-skip" hidden>Skip cutscene</button>
 <output hidden></output>
 <script>
 const parkStartup=(()=>{
@@ -275,7 +350,7 @@ const parkStartup=(()=>{
   };
 })();
 </script>
-<script defer src="./audio.js?v=0.410.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.374.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.372.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./greybox.js?v=0.421.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.394.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.403.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.260.0-dev"></script><script defer src="./boss.js?v=0.404.0-dev"></script><script defer src="./chase.js?v=0.415.0-dev"></script><script defer src="./works-chase.js?v=0.415.0-dev"></script><script defer src="./game.js?v=0.425.0-dev"></script>
+<script defer src="./audio.js?v=0.536.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.524.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.524.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./food-splash-plan.js?v=0.492.0-dev"></script><script defer src="./greybox.js?v=0.544.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.490.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.486.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.451.0-dev"></script><script defer src="./boss.js?v=0.530.0-dev"></script><script defer src="./chase.js?v=0.454.0-dev"></script><script defer src="./works-chase.js?v=0.457.0-dev"></script><script defer src="./objective-compass.js?v=0.524.0-dev"></script><script defer src="./game.js?v=0.544.0-dev"></script>
 <script type="module">
-parkStartup(()=>import('./view.js?v=0.425.0-dev'));
+parkStartup(()=>import('./view.js?v=0.544.0-dev'));
 </script></body></html>

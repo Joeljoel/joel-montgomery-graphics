@@ -1,5 +1,6 @@
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,bake} from './models.js?v=0.10.0';
+import {group,part} from './models.js?v=0.10.0';
 
 // Wrap the end of the berm beside Splash Sips, west of the channel.
 export function rimPlant(parent,d){
@@ -10,7 +11,7 @@ export function rimPlant(parent,d){
     const levels=[-.3,2.9,5.65,8.4,12.05-i*.76];
     for(let j=0;j<4;j++){
       const y=levels[j+1],h=y-levels[j];
-      const m=part(g,rock,sand[(i+j)%4],-1.05,(levels[j]+y)/2,z);
+      const m=rockPart(part(g,rock,sand[(i+j)%4],-1.05,(levels[j]+y)/2,z),ROCK.cut);
       m.scale.set(1.2+.08*Math.sin(i+j),h+.18,1.65);
       m.rotation.set(.06*Math.cos(i+j),i+j,.045);
       if(j===3||j===1||j===2&&i===0)
@@ -21,5 +22,5 @@ export function rimPlant(parent,d){
         }
     }
   }
-  bake(g).castShadow=false;
+  bakeStone(g,'East retaining rim beds').castShadow=false;
 }

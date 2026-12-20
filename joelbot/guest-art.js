@@ -40,7 +40,40 @@ function enamel(accent){
   if(!materials.has(accent))materials.set(accent,guestMaterial(accent));
   return materials.get(accent);
 }
-function decode(scene){
+// The junior GLB welds its aerial into the helmet mesh, but the antenna
+// is one disconnected island. Tuck only that island beneath headwear:
+// all original shell, visor, ear, LED and material vertices stay intact.
+function helmetWithoutAntenna(g){
+  const {position:p}=g.attributes,n=p.count,index=g.index;
+  if(!index)return g;
+  const parent=Array.from({length:n},(_,i)=>i),roots=new Map();
+  const find=i=>{
+    while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}
+    return i;
+  };
+  const link=(a,b)=>{parent[find(a)]=find(b)};
+  for(let i=0;i<n;i++){
+    const key=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.round(v*1e5)).join(',');
+    if(roots.has(key))link(i,roots.get(key));else roots.set(key,i);
+  }
+  for(let i=0;i<index.count;i+=3){
+    const a=index.getX(i);link(a,index.getX(i+1));link(a,index.getX(i+2));
+  }
+  const islands=new Map();
+  for(let i=0;i<n;i++){
+    const key=find(i),y=p.getY(i),s=islands.get(key)??{min:Infinity,max:-Infinity,n:0};
+    s.min=Math.min(s.min,y);s.max=Math.max(s.max,y);s.n++;islands.set(key,s);
+  }
+  const aerial=[...islands].filter(([,s])=>s.min>.29&&s.max>.40&&s.n<150);
+  if(aerial.length!==1)return g;
+  const [id]=aerial[0],retained=[];
+  for(let i=0;i<index.count;i+=3)if(find(index.getX(i))!==id)
+    retained.push(index.getX(i),index.getX(i+1),index.getX(i+2));
+  const out=g.clone().setIndex(retained);
+  out.userData.aerialTriangles=(index.count-retained.length)/3;
+  return out;
+}
+function decode(scene,kid){
   const parts={};
   for(const o of scene.children){
     const g=o.geometry,{uv}=g.attributes;
@@ -57,7 +90,7 @@ function decode(scene){
   for(const k of ['Helmet','Hull','HipL','HipR','ShoulderL','ShoulderR']){
     if(!parts[k])throw Error('Missing guest socket '+k);
   }
-  return {parts,batches:new Map()};
+  return {parts,batches:new Map(),covered:kid?helmetWithoutAntenna(parts.Helmet.geometry):null};
 }
 function costume(g){
   const tags=new Float32Array(4*g.attributes.position.count);
@@ -70,19 +103,26 @@ function batch(parts){
 }
 // Merge only joints which do not move in this role. Static costumes share the
 // head and hull submissions, while the queue and cutscene retain free hands.
+function garmentBatch(base,piece){
+  return piece?batch([base,piece]):base;
+}
 function layout(template,config){
-  const {parts:p,batches}=template,{seated,freeLegs,articulate,wardrobe,extras}=config;
+  const {parts:p,batches}=template,{seated,freeLegs,articulate,wardrobe,extras,clothes}=config;
   const key=[seated,freeLegs,articulate,wardrobe].join('/');
   if(batches.has(key))return batches.get(key);
-  const head=[p.Helmet.geometry],body=[p.Hull.geometry.clone().translate(0,seated?-.25:0,0)];
+  const head=[clothes?.head&&template.covered||p.Helmet.geometry],body=[p.Hull.geometry.clone().translate(0,seated?-.25:0,0)];
   const result={};
   for(const s of ['L','R']){
     const a=p['Shoulder'+s],leg=p['Hip'+s];
-    if(articulate)result['Shoulder'+s]=a.geometry;
-    else body.push(a.geometry.clone().translate(a.position.x,a.position.y-(seated?.25:0),0));
-    if(seated&&!freeLegs)body.push(leg.geometry.clone().rotateX(-Math.PI/2).translate(Math.sign(leg.position.x)*.116,.12,.075));
-    else result['Hip'+s]=seated?leg.geometry.clone().rotateX(-Math.PI/2):leg.geometry;
+    const sleeve=garmentBatch(a.geometry,clothes?.['arm'+s]);
+    const lower=garmentBatch(leg.geometry,clothes?.['leg'+s]);
+    if(articulate)result['Shoulder'+s]=sleeve;
+    else body.push(sleeve.clone().translate(a.position.x,a.position.y-(seated?.25:0),0));
+    if(seated&&!freeLegs)body.push(lower.clone().rotateX(-Math.PI/2).translate(Math.sign(leg.position.x)*.116,.12,.075));
+    else result['Hip'+s]=seated?lower.clone().rotateX(-Math.PI/2):lower;
   }
+  if(clothes?.head)head.push(clothes.head);
+  if(clothes?.body)body.push(clothes.body.clone().translate(0,seated?-.25:0,0));
   if(extras){
     const outfit=extras();
     if(outfit.head)head.push(costume(outfit.head));
@@ -122,7 +162,7 @@ export function visitorArt(rig,accent,config){
   let entry=templates.get(name);
   if(!entry){
     entry={};templates.set(name,entry);
-    entry.loading=parkAsset(name,scene=>{entry.model=decode(scene)},'0.346.0-dev');
+    entry.loading=parkAsset(name,scene=>{entry.model=decode(scene,config.kid)},'0.346.0-dev');
   }
   function install(){
     if(!entry.model||config.cast?.defer(install))return false;
@@ -138,6 +178,31 @@ export function visitorArt(rig,accent,config){
         target.remove(o);o.geometry.dispose();o.material.dispose();
       }
       const mesh=new T.Mesh(g,mat);mesh.receiveShadow=true;mesh.castShadow=rig.casting;mesh.name=name+' '+key;target.add(mesh);
+    }
+    // A walking guest normally keeps both arms batched into the hull. Only
+    // a visible, reacting near rig swaps to the shared split layout.
+    if(!config.articulate&&!config.seated){
+      const torso=body.children.find(o=>o.isMesh),solid=torso.geometry;
+      let limbs=null,split=null;
+      rig.contactArms=()=>{
+        if(!limbs){
+          split=layout(entry.model,{...config,articulate:true});
+          limbs=['L','R'].map(side=>{
+            const group=new T.Group(),joint=parts['Shoulder'+side],m=new T.Mesh(split['Shoulder'+side],mat);
+            group.position.copy(joint.position);group.name='Contact shoulder '+side;
+            m.receiveShadow=true;m.castShadow=rig.casting;
+            group.add(m);body.add(group);return group;
+          });
+        }
+        torso.geometry=split.Hull;
+        for(const group of limbs){group.visible=true;group.children[0].castShadow=rig.casting}
+        return limbs;
+      };
+      rig.restoreContactArms=()=>{
+        if(!limbs)return;
+        torso.geometry=solid;
+        for(const group of limbs)group.visible=false;
+      };
     }
     rig.root.userData.visitor=name;
     return true;

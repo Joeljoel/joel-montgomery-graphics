@@ -14,6 +14,7 @@ export function wetContact(d,p,s,pool){
     }
   }
   if(!d?.greybox||d.evac?.offline||s.airborne) return 0;
+  if(d.palm?.court?.splash?.wetAt(p))return 1;
   const f=d.fountain,w=fountainWater;
   if((s.cut?.fountain??0)<.96&&Math.abs(p.y-f.h)<.11){
     const r=Math.hypot(p.x-f.x,p.z-f.z);
@@ -39,6 +40,14 @@ function batch(scene,name,limit,drip){
   if(!drip) geometry.setAttribute('slope',slope);
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
+    // Wet substrate loses reflected light rather than receiving an opaque grey tint.
+    // Multiply its already-lit RGB by (1 - alpha), including its grain and shadows.
+    // Airborne droplets keep ordinary translucent highlights.
+    ...(drip?{}:{
+      blending:T.CustomBlending,
+      blendEquation:T.AddEquation,blendSrc:T.ZeroFactor,blendDst:T.OneMinusSrcAlphaFactor,
+      blendEquationAlpha:T.AddEquation,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor
+    }),
     vertexShader:`
       attribute vec4 place;
       attribute vec4 shape;
@@ -123,11 +132,11 @@ function batch(scene,name,limit,drip){
           float specks=max(splash(uv,vec2(-1.10,.41),.13),splash(uv,vec2(.98,-.70),.105));
           specks=max(specks,splash(uv,vec2(.94,.64),.095));
           specks=max(specks,splash(uv,vec2(-.72,-1.12),.09));
-          vec3 color=vec3(.045,.086,.102);
+          vec3 color=vec3(0.); // RGB source contributes zero under this blend.
           float a=max(core*.86,sole.y*max(spread*.56,specks*.78))*opacity;
         `}
         if(a<.006) discard;
-        gl_FragColor=vec4(color,a);
+        gl_FragColor=vec4(color,${drip?'a':'.54*a'});
         #include <colorspace_fragment>
       }`
   });
@@ -228,5 +237,6 @@ export function wetTrail(scene){
     }
     if(printBatch?.mesh.visible||now<printUntil) draw(prints,now,printBatch,PRINT_LIFE,false);
     if(dropBatch?.mesh.visible||now<dripUntil) draw(drops,now,dropBatch,DROP_LIFE,true);
+    return contact?3:now<dripUntil?2:now<printUntil?1:0;
   };
 }

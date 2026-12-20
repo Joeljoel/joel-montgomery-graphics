@@ -1,3 +1,4 @@
+import {fullIdle,idleEpisode,applyRarePose} from './rare-idles.js?v=0.487.0-dev';
 // Visual pose only. The simulation owns movement, contact times and facing.
 const tau=Math.PI*2;
 const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -6,10 +7,11 @@ const pulse=(t,start,end)=>t<=start||t>=end?0:Math.sin(Math.PI*(t-start)/(end-st
 
 export function animateRobot(rig){
   const {root,pivot,body,head,eyes,limbs,lamp,chassis}=rig;
-  const weights={};
+  const weights={},episode=idleEpisode();
+  let rareWasSuppressed=false;
   const tilt=body.quaternion.clone(),axis=body.position.clone();
   let yaw,previous,swimPhase=0,phase=0,idle=0,lead=1,launchAge=1,spin=0;
-  let coast=null,spinTrace=null;
+  let coast=null,spinTrace=null,backFloatSince=null,backFloat=0,swimArmed=false;
   let offsetX=0,offsetZ=0,previousSpeed=0,braking=0,crankAngle=0;
   return (p,s,smooth)=>{
     const time=s.time,dt=Math.min(.08,Math.max(0,time-(previous?.time??time)));
@@ -22,8 +24,13 @@ export function animateRobot(rig){
     const air=s.airborne&&!contact&&!dive;
     if(fresh){
       yaw=p.face;offsetX=offsetZ=swimPhase=phase=idle=braking=spin=0;
-      launchAge=1;previousSpeed=speed;lead=1;coast=spinTrace=null;
+      launchAge=1;previousSpeed=speed;lead=1;coast=spinTrace=backFloatSince=null;backFloat=0;swimArmed=false;
     }
+    // A quiet swimmer can roll onto his back; the movement controller never waits for the pose.
+    if(s.floatRest==='idle')backFloatSince??=time;
+    else backFloatSince=null;
+    const relaxing=backFloatSince!==null&&time-backFloatSince>=2;
+    backFloat=s.floatRest?Math.max(0,Math.min(1,backFloat+dt*(relaxing?1/.56:-1/.18))):0;
     // Frame-rate independent blends allow a new action to interrupt any pose.
     function blend(name,target,rate=18){
       const value=fresh?target:mix(weights[name],target,1-Math.exp(-rate*dt));
@@ -93,6 +100,10 @@ export function animateRobot(rig){
     const ringCarry=blend('ringCarry',s.raft&&!s.attack?1-waterSeat:0,20);
     const slide=blend('slide',s.slide>0||s.flume||seat>.5?1:0,24);
     const riding=blend('riding',s.flume?1:seat,18),flying=blend('flying',s.soaring?1:0,13);
+    const palmBody=blend('palmBody',s.palmBody?1:0,19);
+    const faultAge=s.worksStartle||0;
+    const jolt=blend('worksStartle',faultAge?smooth(faultAge/.095)*(1-smooth((faultAge-.17)/.36)):0,28);
+    const catchStep=jolt*Math.sin(Math.min(1,faultAge/.47)*Math.PI*1.6);
     // A plug-in lifts and pushes with the same forward reach as setting a battery in place.
     // v0.374 cable reel: arms only, a big circular crank in the spirit of the spin's sweep. The
     // body, head and facing stay put, and the hands are not carrying while it winds.
@@ -124,8 +135,12 @@ export function animateRobot(rig){
     const kick=blend('kick',s.flight==='kick'?1-smooth(launchAge/.35):0,32);
     if(!s.openingAge&&!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
     else idle=0;
-    const sit=blend('sit',smooth((idle-7.65)/.62),26);
-    rig.pocket(sit,idle,time,s.equippedHead);
+    const choice=fullIdle(s.equippedOutfit);
+    const rare=episode(choice,!!(idle>0&&choice&&s.rareAllowed?.(choice)),dt,s.resetId);
+    if(rareWasSuppressed&&!rare?.suppress)idle=0;
+    rareWasSuppressed=!!rare?.suppress;
+    const sit=blend('sit',rare?.suppress?0:smooth((idle-7.65)/.62),26);
+    rig.pocket(sit,rare?.suppress?0:idle,time,s.equippedHead);
     const look=ease*(pulse(idle%8,1.6,3.5)-.73*pulse(idle%8,3.6,5.3));
     const breath=Math.sin(time*3.45)*ease;
     braking=Math.max(braking*Math.exp(-dt*10),grounded?(previousSpeed-speed)/Math.max(dt,.008)/140:0);
@@ -185,7 +200,13 @@ export function animateRobot(rig){
     const effort=smooth(Math.min(1,Math.max(0,(speed-.35)/3.55)));
     const crawl=blend('crawl',paddling?effort:0,9)*paddle;
     const tread=paddle-crawl;
-    if(paddle>.001)swimPhase=(swimPhase+dt*tau*(.65+.42*effort))%tau;
+    // Entry is the recovering hand crossing into the visible pull arc.
+    // Keep its edge on the actual crawl phase, including a wrap; no audio clock.
+    const nextSwim=swimPhase+(paddle>.001?dt*tau*(.65+.42*effort):0);
+    const entry0=Math.floor((swimPhase-.24)/Math.PI),entry1=Math.floor((nextSwim-.24)/Math.PI);
+    const strokeOn=!!(paddling&&s.swimPropelling&&!s.airborne&&crawl>.31);
+    const hand=swimArmed&&strokeOn&&entry1!==entry0?(entry1%2===0?1:-1):0;
+    swimArmed=strokeOn;swimPhase=nextSwim%tau;
     const stroke=Math.sin(time*8.6)*water*(1-paddle);
     // Keep the shell rigid through the stride. Let the knees and ankles
     // absorb contact, reserving large shape changes for attacks and impact.
@@ -280,16 +301,32 @@ export function animateRobot(rig){
     body.rotation.z*=1-sweepOut;
     body.rotation.y=body.rotation.y*(1-sweepOut)-tau*turns;
     body.rotation.z+=.22*stag*Math.sin(coastAge*8);
+    // v0.428: a short sideways lean as Joelbot slips past a guest (glancing contact).
+    body.rotation.z+=.3*blend('npcLean',s.npcLean||0,22);
     body.rotation.x-=.14*stag;
     head.rotation.y+=.14*wind+.12*sweepOut-.1*snap;
     head.scale.set(1,.83,.95);
     const blink=pulse(time%4.7,1.7,1.87)+pulse(time%4.7,3.92,4.04);
     const reaction=(s.openingAge||0)-6.6;
-    const shock=smooth((reaction-1.34)/.21)*(1-smooth((reaction-4.5)/.3));
+    const shock=smooth((reaction-.34)/.60)*(1-smooth((reaction-4.52)/.28));
     if(reaction>=0&&reaction<4.8){
-      head.rotation.y+=.48*smooth(reaction/.31)-.95*smooth((reaction-.6)/.35)+.47*smooth((reaction-1.2)/.29);
-      head.rotation.x-=.13*shock;
-      head.rotation.z+=.075*Math.sin(4*reaction)*(1-shock);
+      head.rotation.y+=.14*smooth((reaction-.36)/.23)*(1-smooth((reaction-.87)/.41));
+      head.rotation.x-=.20*shock;
+    }
+    // Opening-only acting; no heading, collision or movement changes.
+    const passAge=(s.openingAge||0)-8.46,flee=(s.openingAge||0)-10.98;
+    const alarm=passAge>=0&&flee<0?smooth((passAge+.08)/.25)*(1-smooth((passAge-2.70)/.40)):0;
+    if(passAge>=0&&flee<0){
+      const turn=smooth((passAge+.04)/.25)*(1-smooth((passAge-.56)/.32));
+      body.rotation.y+=2.57*turn;head.rotation.y+=.53*turn;
+      body.rotation.x-=.27*alarm;body.rotation.z+=.14*alarm;
+      pivot.position.y-=.12*alarm;
+      head.rotation.z+=.16*alarm*(1-turn);
+    }
+    if(flee>=0&&flee<1.40){
+      const recovery=smooth((flee-.47)/.17)*(1-smooth((flee-.67)/.30));
+      body.rotation.z+=.22*recovery;body.rotation.x+=.16*recovery;
+      pivot.position.y-=.12*recovery;
     }
     for(const eye of eyes)eye.scale.set(1+.65*shock,Math.max(.11,1-.98*blink*(1-shock)-.88*load-.6*burst+.32*shock),1);
     if(s.protection>1&&Math.cos(s.protection*33)>-.35)lamp.material.color.set(0xff1200);
@@ -418,6 +455,22 @@ export function animateRobot(rig){
         knee.rotation.x=strokePose(knee.rotation.x,.84-.43*pull,.32-.24*side*Math.cos(2*swimPhase));
         ankle.rotation.x=strokePose(ankle.rotation.x,.35,.83-.18*kick);
       }
+      if(jolt>.001){
+        arm.rotation.x-=jolt*(.71+.22*side);
+        arm.rotation.z+=side*(.59*jolt+.13*catchStep);
+        elbow.rotation.x-=.61*jolt;
+        leg.rotation.x+=side*.47*catchStep;
+        knee.rotation.x+=jolt*.33+side*.12*catchStep;
+      }
+      if(palmBody>.001){
+        const lead=side*Math.sin(time*4)*.12;
+        arm.rotation.x=mix(arm.rotation.x,-.57+lead,palmBody);
+        arm.rotation.z=mix(arm.rotation.z,side*.44,palmBody);
+        elbow.rotation.x=mix(elbow.rotation.x,-.67,palmBody);
+        leg.rotation.x=mix(leg.rotation.x,-1.13+lead,palmBody);
+        knee.rotation.x=mix(knee.rotation.x,.43,palmBody);
+        ankle.rotation.x=mix(ankle.rotation.x,.25,palmBody);
+      }
       if(belly>.001){
         arm.rotation.x=mix(arm.rotation.x,-3.07,belly);
         arm.rotation.y*=1-belly;
@@ -437,7 +490,11 @@ export function animateRobot(rig){
     body.rotation.z+=.39*(s.rideLean||0)+.54*(s.guardSide||0);
     pivot.rotation.x+=hop*.31;
     body.rotation.z+=.48*bankAngle+.14*flying*Math.sin(time*6);
-    body.rotation.x-=.23*riding;
+    body.rotation.x-=.23*riding+.46*palmBody+.31*jolt;
+    body.rotation.z+=.15*catchStep;
+    head.rotation.x+=.19*jolt;
+    body.position.y-=.28*palmBody;
+    head.rotation.x+=.29*palmBody;
     // Fold at the waist before the jets, then absorb their push with bent arms.
     const summit=s.summit?riding:0;
     const jetForce=blend('pressure',s.jetLoad||0,14)*summit;
@@ -537,6 +594,12 @@ export function animateRobot(rig){
         arm.rotation.x=mix(arm.rotation.x,-.84,tuck);elbow.rotation.x=mix(elbow.rotation.x,-1.5,tuck);
       }
     }
+    if(alarm)for(const {arm,elbow,leg,knee,side} of limbs){
+      arm.rotation.z+=side*.78*alarm;
+      arm.rotation.x-=(.61+side*.20)*alarm;
+      elbow.rotation.x-=.89*alarm;
+      leg.rotation.z+=side*.19*alarm;knee.rotation.x+=.28*alarm;
+    }
     // Plant wide and bring both gloves up. Release the pose before input.
     if(s.openingAge>=31.8||s.iceGuard){
       const ready=s.iceGuard||smooth((s.openingAge-31.8)/.32)*(1-smooth((s.openingAge-34.68)/.47));
@@ -571,7 +634,7 @@ export function animateRobot(rig){
         elbow.rotation.x=mix(elbow.rotation.x,-.12,carry);
       }
     }
-    rig.lounge=0;
+    rig.lounge=0;rig.sleepyLid=false;
     if(tube>0){
       const u=s.raft.doze||0,rest=smooth(u),hop=Math.sin(Math.PI*rest);
       const sleep=smooth((u-.68)/.32);
@@ -582,7 +645,7 @@ export function animateRobot(rig){
       body.rotation.x=mix(body.rotation.x,.10*effort-.105*rest+.06*breath,tube);
       head.rotation.x=mix(head.rotation.x,.38*sleep+.035*breath,tube);
       head.rotation.z-=.13*tube*sleep;
-      for(const eye of eyes)eye.scale.y=mix(eye.scale.y,.11,sleep*tube);
+      rig.sleepyLid=!!s.raftResting&&s.raft.rest>2.25&&sleep*tube>.48;
       for(const {side,leg,knee,ankle,arm,elbow} of limbs){
         const beat=side*kick;
         leg.rotation.x=mix(leg.rotation.x,-.14+.5*beat-1.873*rest-.52*hop,tube);
@@ -594,6 +657,27 @@ export function animateRobot(rig){
         elbow.rotation.x=mix(elbow.rotation.x,-.35+.17*beat-(side>0?.73:0)*rest,tube);
       }
     }
+    // Negative Flip pitch turns the visor toward the sky. Retain the live
+    // swimmer heave and current by posing relative to the player, never a fixed water Y.
+    if(backFloat>0){
+      const rest=smooth(backFloat),rock=Math.sin(time*1.67),sway=Math.sin(time*1.31+.7);
+      rig.sleepyLid=relaxing&&rest>.72;
+      pivot.rotation.x=mix(pivot.rotation.x,-1.49+.021*rock,rest);
+      pivot.rotation.z=mix(pivot.rotation.z,.035+.035*sway,rest);
+      pivot.position.y=mix(pivot.position.y,.445+.018*sway,rest);
+      body.rotation.set(mix(body.rotation.x,.045,rest),body.rotation.y*(1-rest),body.rotation.z*(1-rest));
+      head.rotation.set(mix(head.rotation.x,-.11+.018*rock,rest),mix(head.rotation.y,.055,rest),mix(head.rotation.z,-.042,rest));
+      for(const {side,arm,elbow,leg,knee,ankle} of limbs){
+        const left=side>0,drift=side*.022*sway;
+        arm.rotation.set(mix(arm.rotation.x,(left?-.27:-.19)+drift,rest),mix(arm.rotation.y,side*.12,rest),mix(arm.rotation.z,side*((left?1.22:1.03)+.04*rock),rest));
+        elbow.rotation.set(mix(elbow.rotation.x,left?-.31:-.23,rest),elbow.rotation.y*(1-rest),elbow.rotation.z*(1-rest));
+        leg.rotation.set(mix(leg.rotation.x,(left?-.27:-.18)+drift,rest),leg.rotation.y*(1-rest),mix(leg.rotation.z,side*(left?.12:.075),rest));
+        knee.rotation.x=mix(knee.rotation.x,left?.12:.075,rest);
+        ankle.rotation.x=mix(ankle.rotation.x,left?.48:.57,rest);
+      }
+    }
+    // The GLB visor swaps masks; keep a narrow closed-eye pose in the procedural fallback.
+    if(rig.sleepyLid)for(const eye of eyes)eye.scale.y=.11;
     // Travel stays in world space while the waist turns underneath.
     // Transform the horizontal tilt axis back through Flip, never Chassis.
     const vx=blend('spinX',p.vx,23),vz=blend('spinZ',p.vz,23);
@@ -610,6 +694,31 @@ export function animateRobot(rig){
         body.quaternion.premultiply(tilt.setFromAxisAngle(axis,amount*sweepOut));
       }
     }
-    return {barrel,roll,heading:root.rotation.y,sweepOut,flare,foot:foot?(phase<Math.PI?1:-1):0};
+    // Counter-grab has its own backwards, visor-up fall; do not reuse
+    // the forward dizzy tumble. Angle never changes the physics body.
+    if(s.throwCounter&&s.throwCounter.phase!=='drop'){
+      const a=s.throwCounter,held=a.phase==='hold',down=a.phase==='down';
+      const rise=down?smooth((a.age-.25)/.40):0;
+      const tip=held?smooth(a.age/.135)*.19:1.55*smooth(a.age/.37);
+      const escape=held&&a.escapeAt!=null?smooth((a.age-a.escapeAt)/.19):0;
+      const target=down?-1.53*(1-rise):held?.29-tip-escape*.24:-tip;
+      const k=down?1-rise:held?smooth(a.age/.055):1;
+      root.rotation.y=p.face;
+      pivot.rotation.set(mix(pivot.rotation.x,target,k),escape*Math.PI*2,.08*k*(1-rise));
+      pivot.position.y=mix(pivot.position.y,held?.58:down?.39+.29*rise:.66-.24*smooth(a.age/.40),k);
+      body.rotation.set(mix(body.rotation.x,held?.14:.05,k),mix(body.rotation.y,.10*k,k),0);
+      head.rotation.set(mix(head.rotation.x,held?-.18:-.04,k),0,0);
+      for(const {side,arm,elbow,leg,knee,ankle} of limbs){
+        arm.rotation.x=mix(arm.rotation.x,held?-.62+escape*.72:down?-.28:-1.02+side*.29,k);
+        arm.rotation.z=mix(arm.rotation.z,side*(held?.63+escape*.94:down?1.02:.92),k);
+        elbow.rotation.x=mix(elbow.rotation.x,held?-.86:-.24,k);
+        leg.rotation.x=mix(leg.rotation.x,held?-.56:down?-.28-.64*rise:-.58+side*.14,k);
+        leg.rotation.z=mix(leg.rotation.z,side*.13,k);
+        knee.rotation.x=mix(knee.rotation.x,held?.84:down?.30+.68*rise:.85,k);
+        ankle.rotation.x=mix(ankle.rotation.x,-.12,k);
+      }
+    }
+    const rarePose=applyRarePose(rig,rare);
+    return {rare:rarePose,barrel,roll,heading:root.rotation.y,sweepOut,flare,hand,handEffort:effort,foot:foot?(phase<Math.PI?1:-1):0};
   };
 }

@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
-import {flume,rocker,supplyView} from './demo.js?v=0.399.0-dev';
+import {flume,rocker,supplyView} from './demo.js?v=0.522.0-dev';
 
 const navy=0x103866,blue=0x117ddb,mint=0x10d8bf,cream=0xfff3d8,amber=0xffbd22,
   tomato=0xff5625,clay=0xc65931,red=0x9e3222,wood=0x632e22,iron=0x292f46;
@@ -481,7 +481,7 @@ export function landView(scene,d,p,blocksCamera,water){
     root.visible=d.active;if(!d.active)return;
     const t=s.time;
     if(!west&&(d.combined||p.z< -74&&p.x> -100))west=canyon(root);
-    approach(s,camera);updateBasin(s);arrival(p);supplies();loop(s,camera);west?.(t);doors(s.elapsed);slide(t,s.hideSlides);
+    approach(s,camera);updateBasin(s);arrival(p);supplies(1,undefined,undefined,false,s);loop(s,camera);west?.(t);doors(s.elapsed);slide(t,s.hideSlides);
     barriers.forEach(update=>update(s.elapsed));
     switches.forEach(fn=>fn(s.elapsed,camera.position));
     ignition(d.ready(),!!d.ascent||d.lift.h===d.height,s.elapsed);

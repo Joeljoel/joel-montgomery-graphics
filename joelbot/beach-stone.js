@@ -1,5 +1,6 @@
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.10.0';
+import {group,part,box} from './models.js?v=0.10.0';
 
 // Recessed sandstone behind the elevator. Keep the podium's outer corner
 // (62.6 degrees) clear and confine the trailing plants to the far margin.
@@ -18,14 +19,14 @@ export function beachStone(parent,d){
     const projection=i<0?0:i===0?.09:.22;
     const heights=[0,2.55+.31*Math.cos(2*i),5.8+.45*Math.sin(i),9+.4*Math.cos(i),11.68];
     function shape(geo,col,x,y,z,w,h,depth){
-      const m=part(cell,geo,col,x,y,z);
+      const m=part(cell,geo,col,x,y,z);if(geo===rock)rockPart(m,ROCK.cut);
       m.scale.set(w,h,depth);
       return m;
     }
     for(let j=0;j<4;j++){
       const bottom=heights[j],h=heights[j+1]-bottom;
       const face=projection-.02*(1+Math.sin(i*3+j));
-      box(cell,buff[(i*3+j+10)%5],0,bottom+h*.5,face-.39,1.81,h-.025,.78,.09);
+      rockPart(box(cell,buff[(i*3+j+10)%5],0,bottom+h*.5,face-.39,1.81,h-.025,.78,.09),ROCK.cut);
     }
     if(edge){
       const y=6;
@@ -39,5 +40,5 @@ export function beachStone(parent,d){
     for(const mesh of [...cell.children])bank.attach(mesh);
     bank.remove(cell);
   }
-  bake(bank).castShadow=false;
+  bakeStone(bank,'Elevator lip and beach stone').castShadow=false;
 }

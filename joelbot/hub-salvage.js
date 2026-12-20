@@ -1,0 +1,262 @@
+import * as T from './vendor/three.module.min.js';
+import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
+import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {guest} from './plaza-guests.js?v=0.483.0-dev';
+import {dressers} from './staff-crew.js?v=0.483.0-dev';
+
+// The two picnic tables ship as one vertex-coloured mesh. Keep the original
+// positions and pigments, but give each table its own visibility and shadow.
+export function picnicPair(source){
+  const g=source.geometry,idx=g.index,pos=g.attributes.position,halves=[[],[]];
+  for(let i=0;i<(idx?.count??pos.count);i+=3){
+    const tri=halves[Number(pos.getX(idx?idx.getX(i):i)>0)];
+    for(let k=i;k<i+3;k++)tri.push(idx?idx.getX(k):k);
+  }
+  return halves.map((ids,i)=>{
+    const m=source.clone(),geo=new T.BufferGeometry();
+    Object.assign(geo.attributes,g.attributes);geo.setIndex(ids);
+    m.geometry=geo;m.name='Concession table '+i;return m;
+  });
+}
+
+const pigments=[0x008986,0xf16d45,0x169ad1,0xf16d45,0x3fa9f5,0xf16d45,0xff7aa8];
+const names=['Fan0','Fan1','Spindle','Slats','Trough','Top','Stool','Counter','Valance','Scoop','Float','Mallet','Cone','Trestle','Frame','Ribs','Bin','Mat'];
+const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.72,side:T.DoubleSide});
+function node(parent,name,x=0,y=0,z=0){
+  const o=new T.Group();o.position.set(x,y,z);o.name=name;parent.add(o);return o;
+}
+export function hubSalvage(parent,d){
+  const state=d.salvage;
+  const slots=state.sites.map((q,i)=>({q,i,whole:[],damage:null}));
+  let kit=null,requested=false,trim,trimMask=-1;
+  const cache=new Map();
+  function component(name,i){
+    const key=name+':'+i;
+    if(cache.has(key))return cache.get(key);
+    let g;
+    if(kit){
+      g=kit.getObjectByName(name).geometry.clone();
+      const c=g.attributes.color,tint=new T.Color(pigments[i]);
+      for(let j=0;j<c.count;j++)if(c.getX(j)>.95&&c.getZ(j)>.95&&c.getY(j)<.02)
+        c.setXYZ(j,tint.r,tint.g,tint.b);
+    }else{
+      // In-flight / missing optional model. Never re-show an intact prop
+      // behind the wreckage. All pieces still settle in the same places.
+      const fan=name.startsWith('Fan'),board=['Slats','Counter','Valance','Trestle'].includes(name);
+      g=fan?new T.ConeGeometry(.7,.23,9):board?new T.BoxGeometry(1.42,.13,.52):
+        name==='Spindle'?new T.BoxGeometry(1.38,.084,.08):new T.CylinderGeometry(.25,.29,.23,9);
+      g.deleteAttribute('uv');
+      const n=g.attributes.position.count,c=new Float32Array(3*n);
+      const tint=new T.Color(fan||name==='Valance'?pigments[i]:board?0xd68442:0xf6cf89);
+      for(let j=0;j<n;j++)tint.toArray(c,j*3);
+      g.setAttribute('color',new T.BufferAttribute(c,3));
+    }
+    g.computeBoundingBox();g.translate(0,-g.boundingBox.min.y,0);
+    cache.set(key,g);return g;
+  }
+  function piece(parent,name,i,x,y,z){
+    const m=new T.Mesh(component(name,i),material);
+    m.castShadow=m.receiveShadow=true;m.position.set(x,y,z);m.name=name;parent.add(m);return m;
+  }
+  // Release coordinates and initial orientation only. Flight, impacts and
+  // support underneath a resting fragment determine its final transform.
+  function fragments(i){
+    if(i>=5)return [
+      ['Bin',-.62,.53,.15],['Bin',.55,.66,-.12,1,Math.PI],
+      ['Counter',0,.69,.78,1,0,1.57],['Counter',0,.67,-.67,.92,0,-1.57],
+      ['Spindle',1.09,1.63,0,1.32,0,0,1.57],['Spindle',-1.09,1.63,0,1.32,0,0,1.57],
+      ['Mat',.42,1.17,.38],['Slats',-.47,1.12,.38,.8],['Valance',0,2.52,.58],
+      ['Valance',0,2.58,-.4,.94,Math.PI],[i===5?'Float':'Scoop',0,3.28,0,1,0,.94]];
+    const big=i<3,z=big?-.59:0,k=big?1.52:1.05,y=big?2.47:1.92;
+    const chunks=big?[
+      ['Frame',-.94,.33,0,1,1.57],['Frame',.94,.33,0,1,1.57],
+      ['Slats',-.55,.53,0],['Slats',.55,.53,0,1,Math.PI],['Slats',0,.94,-.24,.84,0,1.38],
+      ['Trough',-1.62,.22,.14],['Trough',1.62,.22,.14,1,Math.PI]]:
+      [['Top',0,.71,0],['Stool',.68,.27,.38],['Stool',-.66,.27,.4],['Stool',0,.27,-.78]];
+    chunks.push(['Spindle',0,.71,z,1,0,0,1.57],['Spindle',0,y-.57,z,.84,0,0,1.57],
+      ['Ribs',-.33,y-.18,z,k,-1.47],['Fan0',0,y,z+.44*k,k],
+      ['Fan1',-.05,y,z-.41*k,k,Math.PI]);
+    return chunks;
+  }
+  const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+  function pose(p,t){
+    const {mesh,flight,bounce,from,velocity,turn,rest,origin,axis,scale}=p;
+    const air=Math.min(flight,t),land=Math.max(0,t-flight);
+    const skid=Math.min(1,land/.46),skip=Math.max(0,Math.min(bounce,land));
+    const travel=air+.13*(1-(1-skid)**3);
+    // Blend from a fixed impact quaternion only after contact. The
+    // shortest arc then cannot switch sides during a tumbling half-turn.
+    const blend=smooth(land/.31);
+    const spin=turn*air*(1-.34*air/flight);
+    mesh.quaternion.setFromAxisAngle(axis,spin).multiply(origin).slerp(rest,blend);
+    mesh.updateMatrix();
+    // Support the lowest actual vertex on the paving, including the long
+    // spoke ends and feet. A centre-height approximation buries their tips.
+    const m=mesh.matrix.elements,a=mesh.geometry.attributes.position;
+    let low=Infinity;
+    for(let j=0;j<a.count;j++)low=Math.min(low,m[1]*a.getX(j)+m[5]*a.getY(j)+m[9]*a.getZ(j));
+    const bottom=-low+p.lift*smooth((t-flight+.12)/.4);
+    const py=from.y+velocity.y*air-9*air*air;
+    const height=Math.max(bottom,py)+9*skip*(bounce-skip);
+    mesh.position.set(from.x+velocity.x*travel,height,from.z+velocity.z*travel);
+    mesh.updateMatrix();
+  }
+  function wreck({i,q}){
+    const root=node(parent,'Bruiser debris '+i,q.x,d.heights.plaza+.039,q.z);
+    root.rotation.y=q.yaw;
+    const u=Math.sin(q.hit),v=Math.cos(q.hit),heading=q.hit+q.yaw;
+    const parts=[],chunks=[],peaks=new Map(),points=new T.Vector3();
+    const cell=(x,z)=>Math.round(x*5)+128*Math.round(z*5);
+    // Check the full throw against the plaza boundary and permanent solids
+    // once, in world space. Do not turn these visual pieces into colliders.
+    const ca=Math.cos(q.yaw),sa=Math.sin(q.yaw);
+    function room(x,z,r){
+      const X=q.x+x*ca+z*sa,Z=q.z+z*ca-x*sa;
+      for(let j=0;j<12;j++)if(!d.bruiser.fragmentRoom(X+r*Math.sin(j*Math.PI/6),Z+r*Math.cos(j*Math.PI/6)))return false;
+      return true;
+    }
+    for(const [name,x,y,z,scale=1,ry=0,rx=0,rz=0] of fragments(i)){
+      const j=parts.length;
+      let seed=(i+1)*5827+(j+1)*2441+Math.round(heading*917);
+      const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+      const mesh=piece(root,name,i,0,0,0);
+      const g=mesh.geometry=mesh.geometry.clone();g.center();g.computeBoundingSphere();
+      mesh.scale.setScalar(scale);
+      const from=new T.Vector3(x,y,z),origin=new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ'));
+      const fan=name.startsWith('Fan'),high=y>1.5,thin=/Spindle|Ribs|Frame/.test(name);
+      const axis=new T.Vector3(v*(.6+rand()),rand()*1.4-.7,-u*(.6+rand())).normalize();
+      const speed=(high?2.25:2.91)+rand()*(thin?2.7:1.96);
+      const side=(rand()-.5)*3.18+(x*v-z*u)*.61;
+      const velocity=new T.Vector3(u*speed+v*side,1.86+rand()*2.58,v*speed-u*side);
+      const rest=new T.Quaternion().setFromEuler(new T.Euler(
+        (rand()<.33?Math.PI:0)+(rand()-.5)*(fan?1.3:1.68),
+        q.hit+rand()*5.6-2.8,
+        (rand()-.5)*(fan?1.04:1.4)+(thin&&rand()<.35?1.26:0),'YXZ'));
+      const p={mesh,from,velocity,origin,axis,rest,scale,lift:0,turn:(rand()<.5?-1:1)*(5+rand()*6),
+        flight:1,bounce:.15+rand()*.16};
+      // Solve first ground contact against the final support plane.
+      pose(p,2);
+      p.flight=(velocity.y+Math.sqrt(velocity.y**2+36*Math.max(.04,y-mesh.position.y)))/18;
+      const time=p.flight+.13,r=g.boundingSphere.radius*scale;
+      for(let k=1;k<=14;k++){
+        const t=time*k/14;
+        if(room(x+velocity.x*t,z+velocity.z*t,r))continue;
+        velocity.x*=(k-1)/14;velocity.z*=(k-1)/14;break;
+      }
+      pose(p,2);
+      // A piece straddling an earlier chunk can rest on it. Fit to the
+      // occupied footprint, never an arbitrary height assigned by site.
+      const pos=g.attributes.position;
+      let support=0;
+      for(let k=0;k<pos.count;k++){
+        points.fromBufferAttribute(pos,k).applyMatrix4(mesh.matrix);
+        const top=peaks.get(cell(points.x,points.z));
+        if(top) support=Math.max(support,top-points.y);
+      }
+      p.lift=Math.min(support,thin?.39:.54);
+      pose(p,2);
+      for(let k=0;k<pos.count;k++){
+        points.fromBufferAttribute(pos,k).applyMatrix4(mesh.matrix);
+        const key=cell(points.x,points.z);peaks.set(key,Math.max(peaks.get(key)||0,points.y));
+      }
+      parts.push(p);chunks.push(g.clone().applyMatrix4(mesh.matrix));
+    }
+    const settled=new T.Mesh(mergeGeometries(chunks),material);
+    for(const g of chunks)g.dispose();
+    settled.name='Salvage '+i;settled.castShadow=settled.receiveShadow=true;
+    root.add(settled);
+    return {root,parts,settled,heading:q.hit,until:Math.max(...parts.map(p=>p.flight+.46))};
+  }
+  function animate(w,q){
+    const resting=q.age>=w.until;
+    if(resting&&w.still)return;
+    w.still=resting;w.settled.visible=resting;
+    for(const p of w.parts){
+      p.mesh.visible=!resting;
+      if(!resting)pose(p,q.age);
+    }
+  }
+  function crew(w,i){
+    const zone=node(w.root,'Rebuild '+i);
+    piece(zone,'Trestle',i,0,0,.43);
+    for(const s of [-1,1])piece(zone,'Cone',i,s*1.15,0,1.15);
+    const workers=[-1,1].map((sign,k)=>{
+      const b=guest(zone,k?0x009fab:0xdbe929,false,dressers.engineer,true);
+      b.root.position.set(sign*.61,0,.99);b.root.rotation.y=Math.PI+sign*.24;
+      const hand=node(b.arms[k],'Mallet socket',sign*.04,-.255,.073);
+      const hammer=piece(hand,'Mallet',i,0,-.056,0);
+      return {b,sign,hammer,k};
+    });
+    return {zone,workers};
+  }
+  function work(w,i,s,range){
+    const show=state.crew&&range<43;
+    if(!show){if(w.crew)w.crew.zone.visible=false;return}
+    w.crew??=crew(w,i);w.crew.zone.visible=true;
+    for(const {b,sign,hammer,k} of w.crew.workers){
+      b.root.visible=!k||range<29;
+      if(!b.root.visible)continue;
+      const t=s.time*(k?4.8:3.65)+i*2.3+k*2.91;
+      const hit=Math.pow(.5+.5*Math.sin(t),2);
+      b.body.rotation.x=.12+.06*hit;b.head.rotation.x=.20+hit*.11;
+      b.arms[k].rotation.x=-2.14+hit*.47;
+      b.arms[1-k].rotation.x=-1.03+hit*.16;
+      hammer.rotation.x=2.68+.40*hit;
+      b.cast(range<18);
+    }
+  }
+  function remove(o){
+    const w=o.damage;if(!w)return;
+    w.root.removeFromParent();for(const p of w.parts)p.mesh.geometry.dispose();w.settled.geometry.dispose();o.damage=null;
+  }
+  function update(s,camera){
+    if(!requested&&(state.mask||d.bruiser.pending||d.evac.mask>0&&d.evac.mask<63)){
+      requested=true;
+      parkAsset('HubSalvage',model=>{
+        if(!names.every(n=>model.getObjectByName(n)?.geometry?.attributes.color))return;
+        for(const o of slots)remove(o);
+        for(const g of cache.values())g.dispose();
+        cache.clear();kit=model;
+      },'0.544.0-dev');
+    }
+    const mask=state.mask>>5;
+    if(trim&&mask!==trimMask){
+      trimMask=mask;
+      // Reuse the original index buffer on restoration. Only the isolated
+      // counter inserts in this otherwise permanent store batch may retire.
+      trim.g.setIndex(mask?trim.indices[mask]:trim.full);
+    }
+    for(const o of slots){
+      const {q,i}=o,broken=!!(state.mask&q.bit);
+      if(o.broken!==broken){
+        o.broken=broken;
+        for(const obj of o.whole)obj.visible=!broken;
+        if(!broken)remove(o);
+      }
+      if(!broken)continue;
+      const eye=s.free||camera.position;
+      const range=Math.hypot(eye.x-d.origin-q.x,eye.z-q.z);
+      if(o.damage&&o.damage.heading!==q.hit)remove(o);
+      const w=o.damage??=wreck(o);animate(w,q);work(w,i,s,range);
+    }
+  }
+  // The slats, bottles and rolled towels are in Promenade, separate
+  // from HubConcessions. Keep the original store material and draw count.
+  update.bindTrim=m=>{
+    const g=m.geometry,full=g.index,p=g.attributes.position;
+    const ids=[[],[],[]];
+    for(let i=0;i<(full?.count??p.count);i+=3){
+      const j=full?full.getX(i):i;
+      const id=p.getY(j)<2.75&&p.getY(j)>0?
+        state.sites.findIndex((q,n)=>n>=5&&Math.abs(p.getX(j)-q.x)<1.78&&Math.abs(p.getZ(j)-q.z)<1.58):-1;
+      for(let k=i;k<i+3;k++)ids[id<0?0:id-4].push(full?full.getX(k):k);
+    }
+    const indices=[full,...[1,2,3].map(mask=>new T.Uint32BufferAttribute(
+      ids[0].concat(mask&1?[]:ids[1],mask&2?[]:ids[2]),1))];
+    trim={g,full,indices};
+  };
+  update.bindSite=(i,...objects)=>{
+    for(const obj of objects){slots[i].whole.push(obj);obj.visible=!(state.mask&slots[i].q.bit)}
+  };
+  return update;
+}

@@ -1,12 +1,14 @@
+import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.483.0-dev';
+import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.483.0-dev';
 import {guestShadows} from './guest-shadows.js?v=0.352.0-dev';
-import {guestMaterial,guestSlot} from './guest-art.js?v=0.350.0-dev';
-import {advanceWalk,plantSteps} from './guest-walk.js?v=0.333.0-dev';
+import {guestMaterial,guestSlot} from './guest-art.js?v=0.483.0-dev';
+import {advanceWalk,plantSteps,reactRig,resetReactionRig,reactionLean,reactionRootY} from './guest-walk.js?v=0.479.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.380.0-dev';
-import {dressers} from './staff-crew.js?v=0.380.0-dev';
+import {guest} from './plaza-guests.js?v=0.483.0-dev';
+import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.483.0-dev';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -72,56 +74,128 @@ function farParts(n,pose){
   for(const s of [-1,1]){
     add(box(.051,.128,.012),s*.115,.962,.381,4,led);
     add(new T.CylinderGeometry(.105,.105,.075,8).rotateZ(Math.PI/2).toNonIndexed(),s*.347,.94,-.017,1,cream);
-    add(box(.135,.216,.138,.059),s*.256,.527,0,0,seal);
-    add(box(.109,.128,.114),s*.302,.35,.041,0,cream);
+    add(box(.135,.216,.138,.059),s*.256,.527,0,s*3,seal);
+    add(box(.109,.128,.114),s*.302,.35,.041,s*3,cream);
     add(box(.131,.251,.125),s*.107,.229,0,s*2,cream);
     add(box(.192,.103,.27,.05),s*.107,.052,.031,s*2,sole);
     add(box(.182,.064,.242,.03),s*.107,.106,.047,s*2);
   }
+  for(const [w,h,x,y,z] of lidPixels(.115,.962,.397,true))
+    add(new T.PlaneGeometry(w,h).toNonIndexed(),x,y,z,5,led);
+  add(new T.CylinderGeometry(.016,.028,.090,5,1,false).toNonIndexed(),.023,1.293,-.103,6,2);
+  add(new T.IcosahedronGeometry(.040).scale(.9,1.03,.93),.030,1.351,-.104,6,4);
   return [paint,fixed].map(pieces=>{
     const g=mergeGeometries(pieces);g.setAttribute('guestPose',pose);
-    const mat=guestMaterial(),finish=mat.onBeforeCompile;
-    mat.customProgramCacheKey=()=>'guest-slots-posed-1';
-    mat.onBeforeCompile=s=>{
-      finish(s);
-      s.vertexShader='attribute vec4 guestPose; attribute float region;\n'+s.vertexShader
-        .replace('#include <beginnormal_vertex>',`
-          #include <beginnormal_vertex>
-          float kid=guestPose.x, seat=guestPose.y;
-          float angle=abs(region)==2. ? -1.42*seat+sign(region)*.46*guestPose.z*(1.-seat) : guestPose.w;
-          float c=cos(angle),a=sin(angle);
-          if(abs(region)==2.)objectNormal.yz=mat2(c,a,-a,c)*objectNormal.yz;
-          else if(region>0.){
-            objectNormal.xz=mat2(c,-a,a,c)*objectNormal.xz;
-            objectNormal.y/=1.+.075*kid;
-          }else{
-            objectNormal.xz/=1.-.095*kid;
-            objectNormal.y/=1.-.12*kid;
-          }
-          objectNormal.y*=1.-.28*seat;
-        `)
-        .replace('#include <begin_vertex>',`
-          #include <begin_vertex>
-          if(abs(region)==2.){
-            transformed.yz=mat2(c,a,-a,c)*vec2(position.y-.37,position.z)+vec2(.37-.27*seat,.07*seat);
-          }else if(region>0.){
-            transformed.xz=mat2(c,-a,a,c)*position.xz;
-            transformed.y=.96-.066*kid-.307*seat+(position.y-.96)*(1.+.075*kid);
-          }else{
-            transformed.xz*=1.-.095*kid;
-            transformed.y-=.25*seat+.12*kid*(position.y-.31);
-          }
-          transformed.y/=1.-.28*seat;
-        `);
-    };
-    return new T.InstancedMesh(g,mat,n);
+    return new T.InstancedMesh(g,posedMaterial(),n);
   });
+}
+
+// Both body batches and the optional gear share the same animated region math.
+function posedMaterial(gear=false,clothes=false){
+  const mat=guestMaterial(),finish=mat.onBeforeCompile;
+  mat.customProgramCacheKey=()=>clothes?'npc-wardrobe-posed-v1':gear?'guest-gear-posed-visitors':'guest-slots-posed-visitors';
+  mat.onBeforeCompile=s=>{
+    finish(s);
+    s.vertexShader='attribute vec4 guestPose; attribute float region;\n'+s.vertexShader
+      .replace('#include <beginnormal_vertex>',`
+        #include <beginnormal_vertex>
+        float kid=step(.5,guestPose.x), seat=abs(guestPose.y);
+        // The ordinary stride is always in [-1,1]; reserve >=3 for a
+        // reaction brace, so both slim tiers still share just two draws.
+        float hit=step(2.,guestPose.z), brace=max(0.,guestPose.z-3.);
+        float angle=abs(region)==2. ? -1.42*seat+mix(sign(region)*.46*guestPose.z*(1.-seat),-.60*guestPose.w,hit) : (1.-hit)*guestPose.w;
+        float c=cos(angle),a=sin(angle);
+        float ar=sign(region)*brace*1.13, ca=cos(ar),sa=sin(ar);
+        if(abs(region)==2.)objectNormal.yz=mat2(c,a,-a,c)*objectNormal.yz;
+        else if(region==1.||region==4.||region==5.||region==6.){
+          objectNormal.xz=mat2(c,-a,a,c)*objectNormal.xz;
+          objectNormal.y/=1.+.075*kid;
+        }else{
+          if(abs(region)==3.)objectNormal.xy=mat2(ca,sa,-sa,ca)*objectNormal.xy;
+          objectNormal.xz/=1.-.095*kid;
+          objectNormal.y/=1.-.12*kid;
+        }
+        objectNormal.y*=1.-.28*seat;
+      `)
+      .replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        if(abs(region)==2.){
+          transformed.yz=mat2(c,a,-a,c)*vec2(position.y-.37,position.z)+vec2(.37-.27*seat,.07*seat);
+        }else if(region==1.||region==4.||region==5.||region==6.){
+          transformed.xz=mat2(c,-a,a,c)*position.xz;
+          transformed.y=.96-.066*kid-.307*seat+(position.y-.96)*(1.+.075*kid);
+        }else{
+          if(abs(region)==3.){
+            vec2 shoulder=vec2(sign(region)*.25,.62);
+            transformed.xy=shoulder+mat2(ca,sa,-sa,ca)*(position.xy-shoulder);
+          }
+          transformed.xz*=1.-.095*kid;
+          transformed.y-=.25*seat+.12*kid*(position.y-.31);
+        }
+        transformed.y/=1.-.28*seat;
+      `)
+      .replace('#include <project_vertex>',`
+        #include <project_vertex>
+        bool sleeping=guestPose.y<-.5;
+        if((region==4.&&sleeping)||(region==5.&&!sleeping))gl_Position=vec4(2.,2.,2.,1.);
+      `);
+    if(!gear&&!clothes)s.vertexShader=s.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      if(region==6.&&guestPose.x<1.5)gl_Position=vec4(2.,2.,2.,1.);
+    `);
+    if(clothes) s.vertexShader='attribute vec4 wardrobe; attribute float style; attribute float slot;\n'+s.vertexShader
+      .replace('#include <project_vertex>',`
+        #include <project_vertex>
+        float selected=slot<.5 ? wardrobe.x : slot<1.5 ? wardrobe.y : slot<2.5 ? wardrobe.z : wardrobe.w;
+        if(selected!=style)gl_Position=vec4(2.,2.,2.,1.);
+      `);
+    if(gear) s.vertexShader='attribute vec2 guestDress; attribute float gearRole;\n'+s.vertexShader
+      .replace('#include <project_vertex>',`
+        #include <project_vertex>
+        // Unselected pieces are entirely outside clip space.
+        if(gearRole==5. ? guestDress.y<.5 : gearRole!=guestDress.x)gl_Position=vec4(2.,2.,2.,1.);
+      `);
+  };
+  return mat;
+}
+function farGear(n){
+  if(!n)return null;
+  const pieces=[];
+  farStaffPieces((g,region,id,ink)=>{
+    const count=g.attributes.position.count;
+    g.deleteAttribute('uv');
+    const colors=new Float32Array(count*3),finish=new Float32Array(count*4);
+    for(let i=0;i<count;i++){ink.toArray(colors,i*3);finish[4*i+1]=.48}
+    g.setAttribute('color',new T.BufferAttribute(colors,3));
+    g.setAttribute('finishSlot',new T.BufferAttribute(finish,4));
+    g.setAttribute('region',new T.BufferAttribute(new Float32Array(count).fill(region),1));
+    g.setAttribute('gearRole',new T.BufferAttribute(new Float32Array(count).fill(id),1));
+    pieces.push(g);
+  });
+  const geo=mergeGeometries(pieces),pose=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
+  const dress=new T.InstancedBufferAttribute(new Float32Array(n*2),2).setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('guestPose',pose);geo.setAttribute('guestDress',dress);
+  const mesh=new T.InstancedMesh(geo,posedMaterial(true),n);
+  mesh.name='Crowd far staff gear';mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0;
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  return {mesh,pose,dress};
+}
+
+function farClothes(n){
+  if(!n)return null;
+  const g=farWardrobeGeometry(),pose=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
+  const selection=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('guestPose',pose);g.setAttribute('wardrobe',selection);
+  const mesh=new T.InstancedMesh(g,posedMaterial(false,true),n);
+  mesh.name='Crowd far land wardrobes';mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0;
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  return {mesh,pose,selection};
 }
 
 export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   const C=d.crowd;if(!C)return ()=>{};
   const Z=C.zones.works,inWorks=(x,y,z,m=0)=>x>Z.x0-m&&x<Z.x1+m&&z>Z.z0-m&&z<Z.z1+m&&y<Z.roof;
-  const zoneOk={hub:(cx,cy,cz)=>!inWorks(cx,cy,cz,-1),works:(cx,cy,cz)=>inWorks(cx,cy,cz,2)||cy>=Z.roof,palm:()=>true,canopy:()=>true};
+  const zoneOk={hub:(cx,cy,cz)=>!inWorks(cx,cy,cz,-1),works:(cx,cy,cz)=>inWorks(cx,cy,cz,2)||cy>=Z.roof,palm:()=>true,canopy:()=>true,canyon:()=>true};
   // Fixed cast slots within each zone. Never derive age from seating, a
   // transient swimming pose, accent colour, camera distance or build order.
   const children={hub:[1,4,10,15,19,22,26,29,32],canopy:[1,5,9,12],palm:[2,6,10]};
@@ -130,11 +204,21 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     const slot=slots[a.zone]??0;slots[a.zone]=slot+1;
     const kid=a.role==='guest'&&Boolean(a.kid??children[a.zone]?.includes(slot));
     if(a.ringIndex!==undefined)ringSize?.(a,kid);
-    return {a,kid,rig:null,near:false,h:null,M:new T.Matrix4(),tick:0,shown:false};
+    const wardrobe=visitorWardrobe(a,kid,slot);
+    return {a,kid,wardrobe,rig:null,near:false,h:null,M:new T.Matrix4(),tick:0,shown:false};
   });
   const far=[...agents.map(x=>({src:x})),...extra.map(e=>({extra:e,M:new T.Matrix4(),tick:0}))];
   const n=far.length,pose=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
   const [accentMesh,darkMesh]=farParts(n,pose);
+  for(const f of far){
+    f.dress=farDress[f.src?.a.dress??f.extra?.role]||0;
+    f.clip=!!f.src?.a.clip;
+    f.outfit=f.src?.wardrobe?farWardrobeSelections(f.src.wardrobe):null;
+  }
+  const gear=farGear(far.filter(f=>f.dress||f.clip).length);
+  if(gear)parent.add(gear.mesh);
+  const clothes=farClothes(far.filter(f=>f.outfit).length);
+  if(clothes)parent.add(clothes.mesh);
   for(const m of [accentMesh,darkMesh]){m.receiveShadow=true;m.frustumCulled=false;m.count=0;parent.add(m)}
   const col=new T.Color();far.forEach((f,i)=>{accentMesh.setColorAt(i,col.set(f.src?f.src.a.accent:f.extra.accent))});
   // Instance colours follow the slot, so slots are fixed per entry and the drawn ones are packed by a remap.
@@ -166,20 +250,20 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   Object.defineProperty(crowdStats,'agents',{value:agents,configurable:true});
   function rigFor(x){
     const a=x.a,dress=a.dress?dressers[a.dress]:null,clip=a.clip?dressers.clipboard:null;
-    const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,a.zone==='palm'||a.wavePool&&a.fate==='swim',
-      {kid:x.kid,wardrobe:(a.dress||'')+(clip?'+clipboard':'')});
-    spot.visible=false;x.rig={spot,bot,seed:(built*1.7)%6.3};built++;
+    const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,a.zone==='palm'||a.wavePool&&a.fate==='swim'||a.ringIndex!==undefined,
+      {kid:x.kid,wardrobe:x.wardrobe?.join('.')??((a.dress||'')+(clip?'+clipboard':'')),clothes:wardrobeParts(x.wardrobe,x.kid)});
+    spot.name="Park visitor "+a.zone;spot.visible=false;x.rig={spot,bot,seed:(built*1.7)%6.3};built++;
   }
   return (time,camera,hideSlides=false,raftGuest)=>{
     // Debug-only cost sampling: globalThis.crowdOff hides the whole crowd (tiers and rigs) for an A/B frame time.
     candidates.length=0;
     if(proxies)proxies.batch.count=0;
-    if(globalThis.crowdOff){accentMesh.count=darkMesh.count=0;for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
+    if(globalThis.crowdOff){accentMesh.count=darkMesh.count=0;if(gear)gear.mesh.count=0;if(clothes)clothes.mesh.count=0;for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
     const dt=last===null?0:Math.min(.1,Math.max(0,time-last));last=time;
     ox=parent.position.x;const cx=camera.position.x-ox,cy=camera.position.y,cz=camera.position.z;
     PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);fr.setFromProjectionMatrix(PM);
     const radius=detailRadius();
-    let builds=0,k=0;
+    let builds=0,k=0,kGear=0,kOutfit=0,animatedArms=0;
     limit=compact?.matches?3:6;
     picks.length=0;
     for(let i=0;i<far.length;i++){
@@ -187,10 +271,14 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       if(f.src){x=f.src;shown=x.a.shown();zone=x.a.zone;seated=x.a.seated}else{shown=f.extra.shown();zone=f.extra.zone;seated=!!f.extra.seated}
       // Sheltered hub poses are inside the glass, never on the walking circuit.
       if(zone==='hub'&&d.evac?.pending)shown=true;
+      if(x?.a.shelter?.fromGate&&(d.evac.pending||d.evac.age!=null&&d.evac.age<d.palmEntryGate.revealTo))shown=false;
       if(hideSlides&&zone==='palm'&&x?.a.phase==='ride')shown=false;
       if(!shown||!zoneOk[zone](cx,cy,cz)){if(x?.rig)x.rig.spot.visible=false;if(x)x.near=false;continue}
-      q=x?x.a.pose(time):f.extra.pose(time);if(q.seated)seated=true;
+      q=x?x.a.pose(time):f.extra.pose(time);if(q.seated)seated=true;if(q.ejected)seated=false;
       const dx=q.x-cx,dy=q.y+.6-cy,dz=q.z-cz,dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
+      // NPC follow-up: contact helpers: the last drawn pose (cheap distance pre-filter) and when a camera last had them in view
+      // (an ejected rider only climbs back onto their ring once nobody can see them).
+      {const c=x?x.a:f.extra.contact;if(c){c.lastQ=q;if(dist<FAR){S.center.set(q.x+ox,q.y+.6,q.z);if(fr.intersectsSphere(S))c.seenAt=time}}}
       if(proxies&&dist>8&&dist<63&&!q.swim&&!q.wade&&!q.stroke&&!q.bank&&!q.splash&&
          !(x?.a.wavePool&&x.a.fate!=='deck'&&d.pools.wave.waves.on())&&
          !(zone==='palm'&&['ride','skim','swim'].includes(x?.a.phase))){
@@ -203,13 +291,23 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         }
       }
       if(x&&dist<46)raftGuest?.(x.a,q,x.kid);
-      const gait=x?.a.gait;
+      const gait=x?.a.gait,lounge=q.react||q.ejected||q.swim?0:(q.lounge||0);
+      const loungeBob=lounge*.034*Math.sin(time*1.6+(x?.a.ringIndex||0)*1.7);
+      const seatRest=q.restSeat?q.rest:0;
       const glance=(q.look||0)+(q.v?.12:.42)*Math.sin((time+(x?.rig?.seed||0))*.45*(gait?.look??1)+(gait?.phase??0));
       if(x){
         if(!x.rig&&dist<radius+PRE_MARGIN&&builds<2){rigFor(x);builds++}
-        x.near=!!x.rig&&detailed(dist,x.near,radius);
+        x.near=!!x.rig&&(!x.wardrobe||!!x.rig.bot.root.userData.visitor)&&detailed(dist,x.near,radius);
         const roaming=x.a.roaming&&!(zone==='hub'&&(d.evac.pending||d.evac.age!=null&&d.evac.age<x.a.shelter.join));
         if(roaming)advanceWalk(x,q.x,q.z,time,x.kid,x.a.gait?.stride,x.a.offset+.11);
+        // The planted walking rig or its route's existing gait phase, not an audio timer.
+        const grounded=q.v>.43&&!q.react&&!q.swim&&!q.seated&&!q.seat&&!q.ejected&&!x.a.seated&&!q.raft&&
+          !q.leap&&!q.paddle&&!q.stroke&&!q.ride&&q.bank===undefined&&q.splash===undefined&&
+          !['ride','skim','carryLift','climb','body','board'].includes(x.a.phase);
+        if(grounded&&dist<26){
+          const beat=roaming?x.cycle*2:q.s*1.25*(gait?.stride??1)+(gait?.phase??0)/Math.PI;
+          globalThis.joelAudio?.parkStep(x.a,beat,time,q.x+ox,q.y,q.z,q.wade?'water_rev2_wade':x.kid?'npc_kid_walk':'npc_adult_walk');
+        }
         if(x.h===null)x.h=q.h;
         // Turn toward the walking heading at a human pace (no snapping at corners or pauses).
         let dh=((q.h-x.h+Math.PI*3)%(Math.PI*2))-Math.PI;x.h+=dh*(roaming?1-Math.exp(-dt*9):Math.min(1,dt*5));
@@ -218,6 +316,9 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         if(x.near){
           const r=x.rig,b=r.bot,t=time+r.seed;r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);b.root.rotation.y=x.h;
           offer(f,b,q,dist);
+          if(!q.react?.motion)resetReactionRig(b);
+          resetVisitorShoulders(b);
+          if(x.a.zone==='canopy'&&x.a.ringIndex!==undefined)visitorLids(b,lounge>.58);
 
           const step=q.v?Math.sin(q.s*Math.PI*1.25*(gait?.stride??1)+(gait?.phase??0))*q.v:0;
           b.body.position.y=.024*step*step;b.body.rotation.y=-.1*step;
@@ -243,9 +344,19 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
               }
               b.legs[j].rotation.x=-1.32*seat+dir*(.5*step+.12*cheer*Math.sin(t*8)+.36*stroke*Math.sin(phase*2));
             }
+            if(q.run&&!q.react){
+              const stride=Math.sin(q.s*Math.PI*1.46),amp=.54;
+              b.root.rotation.x=.12;
+              for(let j=0;j<2;j++){
+                const side=j?1:-1;
+                b.arms[j].rotation.x=side*amp*stride;
+                b.legs[j].rotation.x=-side*.76*stride;
+              }
+            }
+            if(q.react)reactRig(b,q,x.h);
             continue;
           }
-          if(x.a.wavePool&&x.a.fate==='swim'){
+          if(x.a.wavePool&&x.a.fate==='swim'||q.ejected==='swim'){
             // Pitch about local X after heading. Counter-rotate the helmet
             // to keep the eyes above water as the shoulders alternate.
             const wet=q.paddle??(q.swim?1:0),surf=q.ride||0,jump=q.leap||0;
@@ -258,21 +369,56 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
               const dir=j?1:-1,stroke=dir*roll;
               b.arms[j].rotation.set(-.49*dir*step-2.08*wet+.68*wet*stroke-.47*surf-1.9*jump,
                 dir*.26*wet*Math.cos(phase),dir*(wet*(.84+.23*stroke)+.8*jump));
-              b.legs[j].rotation.x=-.38*wet+dir*(.53*step+.43*wet*Math.sin(phase*1.96)+.69*jump);
+              if(b.legs[j])b.legs[j].rotation.x=-.38*wet+dir*(.53*step+.43*wet*Math.sin(phase*1.96)+.69*jump);
             }
+            if(q.react)reactRig(b,q,x.h);
             continue;
           }
           // Riding or floating on a standing rig: legs forward, sitting lower.
           const sit=q.seated&&!x.a.seated;b.root.position.y=sit?-.28:0;
           // v1.00 swim: tipped forward onto the front, low in the water, flutter kick.
           b.root.rotation.x=q.swim?1.3:0;if(q.swim)b.root.position.y=-.1;
-          for(let j=0;j<b.legs.length;j++){const dir=j?1:-1;b.legs[j].rotation.x=q.swim?dir*.35*Math.sin(t*7):sit?-1.35:dir*.5*step}
+          // v0.428 contact knockdown (greybox npcContact): tip over along the push, relative to the body heading.
+          for(let j=0;j<b.legs.length;j++){const dir=j?1:-1;b.legs[j].rotation.x=q.swim?dir*.35*Math.sin(t*7):sit?-1.35:dir*.5*step;b.legs[j].rotation.z=0}
+          if(q.restSeat){
+            b.root.position.y=seatRest*(q.seatH-.34);
+            b.body.rotation.x=.10*Math.sin(Math.PI*seatRest);b.body.rotation.z=0;
+            for(const leg of b.legs){leg.rotation.x=-1.14*seatRest;leg.position.z=.031*seatRest;leg.position.y=.37-.036*seatRest}
+          }
           if(roaming)plantSteps(b,x);
           else if(x.a.roaming){
             for(const leg of b.legs){leg.position.z=0;leg.position.y=.37}
             b.body.rotation.z=0;
           }
           b.head.rotation.y=glance;b.head.rotation.x=-.05+.05*Math.sin(t*.9);
+          b.body.position.y=q.react?0:b.body.position.y;
+          if(q.react){x.h=q.h;reactRig(b,q,x.h)}
+          else if(b.arms?.length&&!q.swim)for(const arm of b.arms){arm.rotation.x=0;arm.rotation.y=0;arm.rotation.z=0}
+          if(!q.react&&!q.ejected){
+            b.root.rotation.z=0;
+            if(lounge){
+              b.root.rotation.set(-.68*lounge,x.h,.033*lounge*Math.sin(time*1.2+x.a.ringIndex),'YXZ');
+              b.root.position.y=loungeBob;
+              b.head.rotation.set(.15*lounge,.16*glance,0);
+              for(let j=0;j<b.arms.length;j++)b.arms[j].rotation.set(-.2*lounge,0,(j?1:-1)*.62*lounge);
+            }else if(roaming&&x.a.role==='guest'){
+              const desc=x.a.personality,seed=desc?.seed??Math.round(x.a.offset*50+19);
+              const pace=Math.max(0,Math.min(1,((q.pace??0)-1.24)/1.26));
+              const walking=q.v>.42;
+              const sunny=!!(desc?.sun&&walking&&q.x>-37&&q.x<38&&q.z>-19&&q.z<39&&q.y>7.93&&!q.skip);
+              const look=visitorLook(time,seed,walking,sunny);
+              const beat=2*Math.PI*(x.cycle||0),weight=x.weight||0;
+              b.root.position.y=q.skip||0;b.root.rotation.x=.13*pace*weight;
+              b.body.rotation.x=.03*Math.cos(2*beat)*weight;
+              b.body.rotation.z=.058*Math.sin(beat)*weight;
+              b.head.rotation.set(look.pitch,look.yaw,0);
+              S.center.set(q.x+ox,q.y+.65,q.z);
+              if(animatedArms<(compact?.matches?3:5)&&dist<23&&walking&&fr.intersectsSphere(S)){
+                visitorShoulders(b,beat,pace,look,seed);animatedArms++;
+              }
+            }
+          } 
+          if(q.laneNudge)b.root.rotateZ(q.laneNudge);
           continue;
         }
         if(x.rig)x.rig.spot.visible=false;
@@ -286,30 +432,50 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       S.center.set(q.x+ox,q.y+.7,q.z);if(!fr.intersectsSphere(S))continue;
       const M=x?x.M:f.M,hold=x||f;
       // Throttle: beyond SLOW the far matrix refreshes every third frame (positions are time-derived, so nothing drifts).
-      if(q.seat!==undefined||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.fresh!==true){
+      if(q.seat!==undefined||q.react?.motion||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.fresh!==true){
         const bob=x?.a.roaming&&x.cycle!==undefined
           ? .022*x.weight*Math.sin(2*Math.PI*x.cycle)**2
           : q.v ? .03*Math.abs(Math.sin(q.s*Math.PI*1.25)) : 0;
-        Q.setFromAxisAngle(Y,x?x.h:q.h);if(x?.a.wavePool&&x.a.fate==='swim'){
+        const heading=q.react?.motion?q.h:x?x.h:q.h;
+        Q.setFromAxisAngle(Y,heading);if(x?.a.wavePool&&x.a.fate==='swim'){
           const wet=q.paddle??(q.swim?1:0);
           Q.multiply(tilt.setFromAxisAngle(axis,.75*wet+.16*(q.ride||0)+.16*(q.leap||0)));
         }else if(q.swim)Q.multiply(QX);
+        if(q.react?.motion){const [pitch,roll]=reactionLean(q,heading);Q.multiply(tilt.setFromAxisAngle(axis,pitch));Q.multiply(tilt.setFromAxisAngle(forward,roll))}
+        else if(q.fall){const rel=q.fallYaw-heading,k=1.42*q.fall;Q.multiply(tilt.setFromAxisAngle(axis,Math.cos(rel)*k));Q.multiply(tilt.setFromAxisAngle(forward,-Math.sin(rel)*k))}
         if(q.seat!==undefined){
           Q.multiply(tilt.setFromAxisAngle(axis,.38*(q.stroke||0)-.14*q.seat));
           if(q.bank)Q.multiply(tilt.setFromAxisAngle(forward,-.48*q.bank));
         }
-        const scale=q.seat!==undefined?size.set(1,1-.28*q.seat,1):seated?SEAT:ONE;
+        if(lounge)Q.multiply(tilt.setFromAxisAngle(axis,-.68*lounge));
+        if(q.run||x?.a.personality?.jog&&!q.react)Q.multiply(tilt.setFromAxisAngle(axis,.11*Math.min(1,q.v)));
+        if(q.laneNudge)Q.multiply(tilt.setFromAxisAngle(forward,q.laneNudge));
+        const scale=q.restSeat?size.set(1,1-.28*seatRest,1):q.seat!==undefined?size.set(1,1-.28*q.seat,1):seated?SEAT:ONE;
         // Retain the junior's wider head-to-height ratio in the two shared batches.
         const junior=x?x.kid:f.extra.kid;
         if(junior)size.set(.915,scale.y*.83,.875);
-        M.compose(P.set(q.x,q.y+bob,q.z),Q,junior?size:scale);hold.fresh=true;
+        M.compose(P.set(q.x,q.y+(q.react?.motion?reactionRootY(q.react):bob+(q.skip||0)+loungeBob)+seatRest*(q.seatH-.34||0),q.z),Q,junior?size:scale);hold.fresh=true;
       }
-      const seat=q.seat??(seated?1:0);
+      const seat=q.restSeat?seatRest:q.seat??(seated?1:0);
       const stride=x?.a.roaming&&x.cycle!==undefined?x.weight*Math.sin(2*Math.PI*x.cycle):
         q.v?Math.sin(q.s*Math.PI*1.25)*q.v:
         (x?.a.wavePool&&x.a.fate==='swim'&&q.swim) ? .8*Math.sin(time*13) : 0;
-      pose.setXYZW(k,(x?x.kid:f.extra.kid)?1:0,seat,stride,x&&zone!=='palm'?glance:0);
-      accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);accentMesh.setColorAt(k,slotColor[i]);k++;
+      const reaction=q.react?.motion;
+      pose.setXYZW(k,(x?x.kid:f.extra.kid)?(x?.wardrobe?.[0]?1:2):0,lounge>.58?-seat:seat,reaction?3+reaction.brace:stride,reaction?q.react.crouch:x&&zone!=='palm'?glance:f.extra?.role?(q.look||0):0);
+      accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);accentMesh.setColorAt(k,slotColor[i]);
+      if(gear&&(f.dress||f.clip)){
+        // The same accepted far slot: no detailed duplicates or offscreen uploads.
+        gear.mesh.setMatrixAt(kGear,M);
+        gear.pose.setXYZW(kGear,pose.getX(k),pose.getY(k),pose.getZ(k),pose.getW(k));
+        gear.dress.setXY(kGear,f.dress,Number(f.clip));
+        kGear++;
+      }
+      if(clothes&&f.outfit){
+        clothes.mesh.setMatrixAt(kOutfit,M);
+        clothes.pose.setXYZW(kOutfit,pose.getX(k),pose.getY(k),pose.getZ(k),pose.getW(k));
+        clothes.selection.setXYZW(kOutfit,...f.outfit);kOutfit++;
+      }
+      k++;
     }
     for(const f of previous)if(!picks.includes(f))f.bot.cast(false);
     previous.length=0;
@@ -327,6 +493,14 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       proxies.flush();crowdStats.proxies=proxies.batch.count;
     }
     accentMesh.count=darkMesh.count=k;
+    if(gear){
+      gear.mesh.count=kGear;
+      if(kGear)gear.mesh.instanceMatrix.needsUpdate=gear.pose.needsUpdate=gear.dress.needsUpdate=true;
+    }
+    if(clothes){
+      clothes.mesh.count=kOutfit;
+      if(kOutfit)clothes.mesh.instanceMatrix.needsUpdate=clothes.pose.needsUpdate=clothes.selection.needsUpdate=true;
+    }
     if(k){pose.needsUpdate=true;accentMesh.instanceMatrix.needsUpdate=darkMesh.instanceMatrix.needsUpdate=true;accentMesh.instanceColor.needsUpdate=true}
     // Read-only handle for checks and cost sampling.
     crowdStats.near=agents.filter(x=>x.near).length;crowdStats.far=k;crowdStats.rigs=built;

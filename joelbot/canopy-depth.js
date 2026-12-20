@@ -1,5 +1,6 @@
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,bake} from './models.js?v=0.10.0';
+import {group,part} from './models.js?v=0.10.0';
 
 // North lookout: planting stays behind the timber rails and on the
 // retaining face, leaving both the end of the spur and route C clear.
@@ -10,7 +11,8 @@ export function canopyDepth(parent,d){
     blade=new T.OctahedronGeometry(1),bud=new T.IcosahedronGeometry(1);
   const leaves=[0x175f43,0x368342,0x75ac2c,0x9bc93a];
   function shape(geo,col,x,y,z,w,h,r){
-    const m=part(bed,geo,col,x,y,z);m.scale.set(w,h,r);return m;
+    const m=part(bed,geo,col,x,y,z);
+    if(geo===stone&&((col>>16)&255)>((col>>8)&255))rockPart(m,ROCK.natural);m.scale.set(w,h,r);return m;
   }
   function spray(x,y,z,s,count){
     for(let i=0;i<9;i++){
@@ -48,5 +50,5 @@ export function canopyDepth(parent,d){
       }
     }
   }
-  bake(bed).castShadow=false;
+  bakeStone(bed,'Canopy spill backing and lagoon shelves').castShadow=false;
 }

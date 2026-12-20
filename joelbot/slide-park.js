@@ -224,6 +224,11 @@ function createSlidePark(customPath){
     if(park.aboard(p))return ['Spin to fire the thrusters',null];
     return near(p,stair)>2.1?['Follow the right aisle to the lift',stair]:['Jump onto the lift',entrance];
   };
+  // Practice uses fixed circuit milestones, never the route-hint target.
+  const major=(label,anchor)=>({label,anchor});
+  const repair=major('Restore power to the slide',power);
+  const rideGoal=major('Ride the slide',mouth),unlock=major('Open the return gate',gate);
+  park.majorObjective=()=>park.opened?null:park.across?unlock:park.powered?rideGoal:repair;
   return park;
 }
 
@@ -608,7 +613,7 @@ function attachSupply(park){
     // Away from a dropped plug, E at the reel winds the cable in and hands over a fresh end.
     if(!park.rope.length||!end||end.rest||near(p,end)>=CABLE.pick)coil(p);
     park.loose=null;park.carrying='plug';park.lastDry=park.cableDry(p)?{x:p.x,z:p.z}:{x:restAt.x,z:restAt.z};
-    sound('coin');
+    sound('cableGrip');
   }
   // The quick reel: the plug runs back along the lead's own path (the laid nodes) to the
   // handoff point, unwinding only the contacts it passes back over. An arm-only crank plays
@@ -620,7 +625,7 @@ function attachSupply(park){
     const duration=Math.max(.36,Math.min(1.05,.16+length/WRAP.reelSpeed));
     park.transfer=owned({kind:'reel',u:0,duration,approach:0,turns:Math.max(1.5,Math.min(5,duration*4.6)),
       path,at:h.at,from,to,stand:{x:p.x,y:p.y,z:p.z}});
-    sound('rail');
+    sound('reel');
   }
   // Lay the rope along the snapshot path up to arc length s; the plug lies at s facing back up it.
   function reelTo(tr,s){
@@ -677,7 +682,7 @@ function attachSupply(park){
   function seat(p){
     park.transfer=null;park.loose=null;park.carrying=null;park.connected=true;
     for(let i=0;i<6;i++)solveCable(mate.tail,1/120);
-    sound('heart');park.onSeat?.(p);
+    sound('plug');park.onSeat?.(p);
   }
   // Steps the one transfer in Joelbot's hands, whichever supply started it.
   park.stepTransfer=(p,dt)=>{
@@ -691,7 +696,7 @@ function attachSupply(park){
       if(tr.u===1){
         park.transfer=null;park.loose=null;park.carrying='plug';
         park.lastDry=park.cableDry(p)?{x:p.x,z:p.z}:{x:restAt.x,z:restAt.z};
-        sound('coin');
+        sound('cableGrip');
       }
       return;
     }
@@ -716,7 +721,7 @@ function attachSupply(park){
       tr.approach-=step;
     }else tr.u=Math.min(1,tr.u+dt/tr.duration);
     if(tr.u===1){
-      sound(tr.kind==='place'?'heart':tr.kind==='grab'?'coin':'land');
+      sound(tr.kind==='place'?'batterySeat':tr.kind==='grab'?'batteryGrip':'land');
       park.transfer=null;
       return true;
     }

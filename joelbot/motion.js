@@ -47,6 +47,10 @@ function fallbackSweep(scene){
       if(!waist)return;
       for(const path of paths)path.node=waist.getObjectByName(path.joint);
     }
+    const bell=waist.getObjectByName('DivingBell')?.visible;
+    // Bare-visor arcs must not punch through the brass shell. The first
+    // eight paths are glove/elbow trails and remain exactly as authored.
+    geo.setDrawRange(0,bell?8*steps*sides*6:indices.length);
     waist.updateWorldMatrix(true,true);
     mesh.matrix.copy(waist.matrixWorld);mesh.matrixWorldNeedsUpdate=true;
     inv.copy(mesh.matrix).invert();
@@ -103,6 +107,8 @@ function waistSweep(scene){
       if(!body){unit.visible=false;return;}
       head=body.getObjectByName('Helmet');
     }
+    const bell=head.getObjectByName('DivingBell')?.visible;
+    glass.visible=trace.visible=!bell;
     head.updateWorldMatrix(true,false);
     for(const m of asset.children){
       m.matrix.copy((m===arms||m===claws?body:head).matrixWorld);

@@ -91,7 +91,9 @@ export function raftWakes(root,d,player,palmHeight,waveHeight){
   }
   function guest(a,q,kid){
     const r=.91*d.palm.ringScale(kid);
-    if(a.phase==='pool'&&q.v<.72&&q.y<palm.surface+.2)track(a,palm,q.x,q.z,r,q.splash);
+    // NPC follow-up: a rider spun off a guest ring splashes down (crown on first contact), then leaves a swimmer's wake.
+    if(q.ejected==='swim')track(a,a.zone==='canopy'?river:wave,q.x,q.z,.7*r,q.splash);
+    else if(a.phase==='pool'&&q.v<.72&&q.y<palm.surface+.2)track(a,palm,q.x,q.z,r,q.splash);
     else if(a.fate==='ring'&&q.seated)track(a,wave,q.x,q.z,r);
     else if(a.zone==='canopy'&&q.seated&&q.y<river.surface+.01)track(a,river,q.x,q.z,r);
   }

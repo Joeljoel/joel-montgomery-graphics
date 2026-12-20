@@ -1,15 +1,20 @@
 // The game owns keyboard/pad routing and the camera. Keep previews off the saved outfit.
 function wardrobeUI(onPreview, onClose) {
   const slots = ['head', 'torso', 'feet', 'set'];
-  const names = [
-    ['Default', 'Snorkel & mask', 'Cowboy hat', 'Roningasa', 'Ivory head drape', 'Clip shades'],
-    ['Default', 'Red swim trunks', 'Western poncho', 'Kimono & hakama', 'Desert robe', 'Nightshift coat'],
-    ['Default', 'Swim flippers', 'Cowboy boots', 'Wooden geta', 'Arc boots', 'Leather sandals']
+  const pieces = [
+    [['Default', 'head-default'], ['Snorkel & mask', 'head-snorkel'], ['Cowboy hat', 'head-cowboy'], ['Roningasa', 'head-roningasa'], ['Ivory head drape', 'head-drape'], ['Clip shades', 'head-shades'], ['Diving bell helmet', 'bell']],
+    [['Default', 'torso-default'], ['Red swim trunks', 'torso-trunks'], ['Western poncho', 'torso-western'], ['Kimono & hakama', 'torso-kimono'], ['Desert robe', 'torso-desert'], ['Nightshift coat', 'torso-nightshift'], ['Rain poncho', 'rain'], ['Vintage Surf Tee', 'torso-surf-tee']],
+    [['Default', 'feet-default'], ['Swim flippers', 'feet-flippers'], ['Cowboy boots', 'feet-cowboy'], ['Wooden geta', 'feet-geta'], ['Arc boots', 'feet-arc'], ['Leather sandals', 'feet-sandals'], ['Roller skates', 'skates']]
   ];
+  const approvedIcons = {bell:'wardrobe-head.svg', rain:'wardrobe-torso.svg', skates:'wardrobe-feet.svg'};
   const presets = [
-    ['Default', {head:0,torso:0,feet:0}],
-    ['Nightshift', {head:5,torso:5,feet:4}],
-    ['Arabian', {head:4,torso:4,feet:5}]
+    ['Default', {head:0,torso:0,feet:0}, 'set-default'],
+    // v0.427: matching sets for the three full collections.
+    ['Swim', {head:1,torso:1,feet:1}, 'set-swim'],
+    ['Western', {head:2,torso:2,feet:2}, 'set-western'],
+    ['Japanese', {head:3,torso:3,feet:3}, 'set-japanese'],
+    ['Nightshift', {head:5,torso:5,feet:4}, 'set-nightshift'],
+    ['Arabian', {head:4,torso:4,feet:5}, 'set-arabian']
   ];
   const preset = () => presets.findIndex(([, set]) =>
     Object.keys(set).every(k => outfit[k] === set[k]));
@@ -36,6 +41,9 @@ function wardrobeUI(onPreview, onClose) {
       #wardrobe .slot button {background:transparent;border-radius:14px;font:700 28px/1 system-ui}
       #wardrobe .slot button:hover {background:#ffc53466}
       #wardrobe .slot strong {display:block;font:800 16px/1.25 system-ui;text-align:center}
+      #wardrobe .slot .piece-name {display:flex;align-items:center;justify-content:center;gap:5px}
+      #wardrobe .piece-icon {width:29px;height:25px;object-fit:contain;flex:none}
+      #wardrobe .piece-icon[hidden] {display:none}
       #wardrobe .slot small {display:block;text-transform:uppercase;color:#12657c;letter-spacing:.13em;font:800 10px/1.5 system-ui}
       #wardrobe .actions {position:static;transform:none;display:flex;gap:10px;margin-top:18px}
       #wardrobe .actions button {flex:1;background:#17496a;color:white;border:2px solid #71cccc;font-size:15px}
@@ -61,7 +69,7 @@ function wardrobeUI(onPreview, onClose) {
     <h2 id="wardrobe-title" tabindex="-1" autofocus><small>SWIM SUPPLIES</small>Wardrobe</h2>
     ${slots.map(slot => `<div class="slot">
       <button aria-label="Previous ${slot} item">‹</button>
-      <strong><small>${slot}</small><span aria-live="polite"></span></strong>
+      <strong><small>${slot}</small><span class="piece-name"><img alt="" class="piece-icon" hidden><span aria-live="polite"></span></span></strong>
       <button aria-label="Next ${slot} item">›</button>
     </div>`).join('')}
     <div class="actions"><button>Cancel</button><button>Apply</button></div>
@@ -70,10 +78,17 @@ function wardrobeUI(onPreview, onClose) {
   const rows = [...panel.querySelectorAll('.slot')];
   let outfit, row;
   function render() {
+    const selectedSet = presets[preset()];
     rows.forEach((el, i) => {
       el.classList.toggle('active', row === i);
-      el.querySelector('span').textContent = slots[i] === 'set'
-        ? presets[preset()]?.[0] ?? 'Custom' : names[i][outfit[slots[i]]];
+      const img=el.querySelector('img');
+      const [label, icon] = i === 3
+        ? [selectedSet?.[0] ?? 'Custom', selectedSet?.[2] ?? 'set-custom']
+        : pieces[i][outfit[slots[i]]];
+      const src = './assets/' + (approvedIcons[icon] ?? `wardrobe-icons/${icon}.svg`);
+      if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+      img.hidden = false;
+      el.querySelector('span[aria-live]').textContent = label;
     });
   }
   function open(value) {
@@ -91,7 +106,7 @@ function wardrobeUI(onPreview, onClose) {
         const current = preset();
         const next = current < 0 ? (dx > 0 ? 1 : 0) : (current + Math.sign(dx) + presets.length) % presets.length;
         outfit = {...presets[next][1]};
-      } else outfit[key] = (outfit[key] + Math.sign(dx) + names[row].length) % names[row].length;
+      } else outfit[key] = (outfit[key] + Math.sign(dx) + pieces[row].length) % pieces[row].length;
       onPreview({...outfit});
     }
     render();

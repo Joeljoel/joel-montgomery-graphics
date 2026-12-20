@@ -1,6 +1,6 @@
 import {coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {animateRobot} from './animation.js?v=0.420.0-dev';
+import {animateRobot} from './animation.js?v=0.531.0-dev';
 import {finish} from './lighting.js';
 import {glbFace,proceduralVisor} from './enemy-face.js?v=0.323.0-dev';
 import * as T from './vendor/three.module.min.js';

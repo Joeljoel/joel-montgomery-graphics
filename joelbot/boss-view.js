@@ -1,6 +1,7 @@
 import {backupFinish} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
-import {loadCarrier} from './canopy-boss-art.js?v=0.404.0-dev';
+import {loadCarrier} from './canopy-boss-art.js?v=0.535.0-dev';
+import {carrierSteps} from './carrier-steps.js?v=0.464.0-dev';
 import {wreckFx} from './canopy-boss-wreck.js?v=0.338.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages, hit pips and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
@@ -114,7 +115,7 @@ function buildBoss(scene,v){
   return {root,body,hull,head,display,shoulder,elbow,wrist,held,glow,claw,hand,legs,cracks1,cracks2,hanging,hole,steam,smoke,sparks,flash,pips,pipOn,pipOff,dome,gate};
 }
 
-export function bossEffects(scene,station){
+export function bossEffects(scene,station,contact=()=>{}){
   if(!station)return ()=>{};
   const models={};
   for(const k of station.site?[station.variant]:Object.keys(VARIANTS)){models[k]=buildBoss(scene,VARIANTS[k]);models[k].root.visible=false}
@@ -159,6 +160,7 @@ export function bossEffects(scene,station){
   const wrecks={},groundAt=station.site?(x,z)=>station.site.bed(x,z)
     :(x,z)=>Math.abs(x-station.pad.x)<station.pad.w/2+.2&&Math.abs(z-station.pad.z)<station.pad.d/2+.2?station.pad.h:-60;
   let seenGen=null,lastT=null,clean=true;
+  const stepper=carrierSteps(groundAt,(i,p,w)=>contact(p,w,'foot'));
   function wreckOf(k){const v=VARIANTS[k];return wrecks[k]??=wreckFx(scene,groundAt,[v.shell,v.shell2,v.trim,yellow,v.accent,0x3a3440])}
   function clearWreck(){for(const k of Object.keys(wrecks))wrecks[k].clear();for(const k of Object.keys(models)){const mm=models[k];mm.seenHits=0;mm.burstDone=false;mm.restoreWreck?.();mm.body.visible=!mm.poseCarrier}clean=true}
   return (t,cut)=>{
@@ -167,7 +169,7 @@ export function bossEffects(scene,station){
     if(bo.generation!==seenGen||(!station.active&&!station.retired)){if(!clean||bo.generation!==seenGen)clearWreck();seenGen=bo.generation}
     for(const k of Object.keys(wrecks)){if(k!==vkey&&wrecks[k].pieces+wrecks[k].fragments)wrecks[k].clear();wrecks[k].step(dt)}
     for(const k of Object.keys(models))models[k].root.visible=station.active&&k===vkey;
-    if(!station.active){ret.visible=false;sweepG.visible=false;pool.forEach(p=>p.g.visible=false);return}
+    if(!station.active){stepper.clear();ret.visible=false;sweepG.visible=false;pool.forEach(p=>p.g.visible=false);return}
     const m=models[vkey];
     if(!m.requested)loadCarrier(m,VARIANTS[vkey].name);
     const st=bo.state,u=bo.stateT,hits=bo.hits;
@@ -182,6 +184,14 @@ export function bossEffects(scene,station){
     if(hits>=2&&!dead){a1+=.35;a2-=.2;tilt+=.05}
     if(dead){a1=.9*deadK+.2*(1-deadK);a2=.1;sz=.3;eyeK=0}
     m.root.position.set(bo.x,bo.y-.45*deadK,bo.z);m.root.rotation.set(0,bo.heading,0);
+    const capture=bo.clawCounter,held=!!capture&&capture.phase==='hold',clang=t-(bo.clawClang??-99);
+    const recoil=clang>=0&&clang<.44?smooth(clamp(clang/.067))*(1-smooth(clamp((clang-.058)/.38))):0;
+    if(capture&&!cut&&!dead&&(held||capture.phase==='drop')){
+      const blend=held?smooth(clamp(capture.age/.37)):1-smooth(clamp((t-capture.released)/.26));
+      const to=capture.yaw-bo.heading;
+      m.root.rotation.y+=Math.atan2(Math.sin(to),Math.cos(to))*blend;
+    }
+    if(clang>=0&&clang<.29){tilt-=.17*Math.sin(Math.PI*clamp(clang/.29));eyeK*=.32+.68*smooth(clang/.29)}
     m.body.rotation.x=tilt;m.body.scale.set(1+.05*deadK,1-.14*deadK,1+.05*deadK);
     m.shoulder.rotation.x=a1;m.shoulder.rotation.z=sz;m.elbow.rotation.x=a2;
     m.held.visible=showBall;m.held.rotation.y=t*3;m.held.scale.setScalar(1+.12*glow);m.glow.material.opacity=showBall?.25+.45*glow:0;
@@ -204,6 +214,18 @@ export function bossEffects(scene,station){
     }
     m.display.faceOpen.value=dead?(bo.stage==='recoil'?.124:-1):eyeK;
     m.poseCarrier?.(st,u,hits,deadK,tilt,eyeK,t,station.t,bo.stage,bo.gate);
+    const gait=stepper.pose(bo,dt,!!cut||dead||!m.stepCarrier);
+    m.stepCarrier?.(gait,bo,dt,groundAt,contact);
+    if(!cut&&!dead&&bo.clawCounter){
+      const a=bo.clawCounter;
+      if(m.grabPose)m.grabPose(a,t);
+      else{
+        const after=a.phase==='hold'?0:t-a.released,k=a.phase==='hold'?smooth(clamp(a.age/.10)):1-smooth(clamp(after/.31));
+        const dx=a.x-bo.x,dz=a.z-bo.z,c=Math.cos(m.root.rotation.y),s=Math.sin(m.root.rotation.y);
+        m.claw.position.lerp(tmp.set(dx*c-dz*s,a.y-bo.y+2.10,dz*c+dx*s-.52),k);
+        m.claw.rotation.x=-.22*k;m.hand.rotation.z=.25*k;
+      }
+    }
     if(cut?.bridge){
       const {t:age,hit,end}=cut,ease=(start,d)=>smooth(clamp((age-start)/d));
       // Timber loads the legs, follows the rising shoulder into a short
@@ -260,6 +282,16 @@ export function bossEffects(scene,station){
         m.body.rotation.x=move.nod;
       }
     }
+    if(!cut&&!dead&&recoil){
+      if(m.escapeRecoil)m.escapeRecoil(recoil,capture?.side||1);
+      else{
+        m.body.rotation.x-=.23*recoil;
+        m.head.rotation.x-=.49*recoil;
+        m.head.rotation.z+=.26*recoil;
+        m.claw.position.y+=.43*recoil;
+        m.claw.rotation.z+=.41*recoil;
+      }
+    }
     // Hand damage to the wreck: the first two hits shed opposite panels, the third frees the vent, the
     // end of the powerless hold bursts and breaks the carrier up. Replays if the art loads late.
     {
@@ -289,6 +321,24 @@ export function bossEffects(scene,station){
       const a=i*1.57+.44+b*.42;
       s.visible=true;s.position.set(Math.cos(a)*(1+5*b),2.1+Math.sin(a)*(1+2*b)+b,2.6);
     });
+    if(clang>=0&&clang<.27&&capture&&!dead){
+      // Small localized white/yellow shards from the visor, not the
+      // damage-stage flash, so the escape never reads as a full boss hit.
+      const k=clamp(clang/.27);
+      m.sparks.forEach((s,i)=>{
+        const a=i*1.62+.5;
+        const lateral=Math.cos(a)*(.22+.86*k);
+        const forward=-.23+.48*k;
+        // Put the spark between the exposed visor and the striking hand,
+        // a little into the clear camera side so the pincer can't hide it.
+        s.visible=true;s.position.set(
+          capture.x+capture.dx*forward+capture.dz*(lateral+.31*capture.side),
+          capture.y+1.0+Math.sin(a)*(.13+.56*k),
+          capture.z+capture.dz*forward-capture.dx*(lateral+.31*capture.side));
+        m.root.worldToLocal(s.position);
+        s.rotation.z=a+k*2;s.scale.setScalar(.23*(1-k)+.065);
+      });
+    }
     for(let i=0;i<3;i++){const on=hits>i;m.pipOn[i].on.visible=on;m.pipOn[i].g.visible=on;m.pipOff[i].visible=!on;
       if(on)m.pipOn[i].on.scale.setScalar(.3*(1+.1*Math.sin(t*6+i)))}
     m.pips.position.y=5.3-.5*deadK;m.pips.children.forEach(c=>{if(c.isSprite||c.isMesh)c.quaternion.identity()});

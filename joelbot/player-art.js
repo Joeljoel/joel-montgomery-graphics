@@ -34,14 +34,17 @@ function cooler(root){
 }
 
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {outfitModel} from './outfits.js?v=0.419.1-dev';
+import {outfitModel} from './outfits.js?v=0.510.0-dev';
+import {rareProps} from './rare-idle-props.js?v=0.487.0-dev';
+import {contactIdle} from './rare-idles.js?v=0.487.0-dev';
 
 // Keep the original pose solver, effect sockets and hologram. The GLB already
 // incorporates the rest scales of the old helmet, torso and hands.
 export function playerArt(rig,animate,finish){
   let drink,wrist;
+  const rare=rareProps(rig);
   const fallback=rig.limbs.find(q=>q.side>0).elbow;
-  let update,display,selection,dress=outfitModel(rig.root);
+  let update,display,selection,skin,dress=outfitModel(rig.root);
   parkAsset('Joelbot',asset=>{
     const follow=bindPlayer(asset,rig);
     finish?.(asset);
@@ -51,12 +54,13 @@ export function playerArt(rig,animate,finish){
     rig.root.add(asset);
     rig.pivot.visible=false;
     wrist=asset.getObjectByName('LeftWrist');
+    rare.avatar(asset);skin=asset;
     dress=fit;update=follow;
   },'0.310.0-dev');
   return (p,s,smooth)=>{
     if(selection!==s.outfit){selection=s.outfit;dress(selection)}
     const frame=animate(p,s,smooth);
-    update?.(p,s);
+    update?.(p,s);if(skin&&frame.rare)contactIdle(skin,rig,frame.rare);
     if(rig.lounge>0){
       drink??=cooler(rig.root);
       drink.visible=true;
@@ -67,7 +71,9 @@ export function playerArt(rig,animate,finish){
       drink.rotation.z=-.045+.035*Math.sin(2.6*s.time);
     }else if(drink)drink.visible=false;
     display?.();
+    if(globalThis.__outfitProbe)globalThis.__outfitProbe.avatar=!!skin;
     dress.tick(p,s,frame);
+    rare.update(frame.rare);
     return frame;
   };
 }
@@ -157,17 +163,18 @@ function visorDisplay(asset,rig){
   if(!glass||!glass.material.isMeshStandardMaterial)return;
   const left=asset.getObjectByName('LeftEye'),right=asset.getObjectByName('RightEye');
   if(!left||!right)return;
-  const size={value:[.031,.080]},brow={value:0},shaded={value:0};
+  const size={value:[.031,.080]},brow={value:0},shaded={value:0},sleep={value:0};
   const material=glass.material;
-  material.customProgramCacheKey=()=>'fixed-visor-1';
+  material.customProgramCacheKey=()=>'fixed-visor-2';
   material.onBeforeCompile=shader=>{
     shader.uniforms.ledSize=size;
     shader.uniforms.ledBrow=brow;
     shader.uniforms.ledShaded=shaded;
+    shader.uniforms.ledSleep=sleep;
     shader.vertexShader='varying vec2 visorXY;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\n visorXY=position.xy-vec2(0.,1.109);');
-    shader.fragmentShader='varying vec2 visorXY; uniform vec2 ledSize; uniform float ledBrow; uniform float ledShaded;\n'+
+    shader.fragmentShader='varying vec2 visorXY; uniform vec2 ledSize; uniform float ledBrow; uniform float ledShaded; uniform float ledSleep;\n'+
       shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 grid=visorXY/.0062;
         vec2 cell=floor(grid)+.5;
@@ -175,6 +182,14 @@ function visorDisplay(asset,rig){
         vec2 q=abs(delta)-ledSize+.014;
         float mask=step(length(max(q,0.))+min(max(q.x,q.y),0.),.014);
         mask*=step(cell.y*.0062,mix(.2,.053+.64*delta.x,ledBrow));
+        // 13 by 5 pixel lids: raised tips, scooped centres, thick lower rows.
+        // Use the same helmet lattice, glow and subpixel coverage as the normal eyes.
+        if(ledSleep>.5){
+          float x=abs(abs(cell.x)-17.5);
+          float y=floor(cell.y);
+          mask=(y==2.&&x==6.||y==1.&&x>=4.&&x<=6.||
+                y==0.&&x>=2.&&x<=5.||y== -1.&&x<=4.||y== -2.&&x<=2.)?1.:0.;
+        }
         vec2 footprint=max(fwidth(grid),vec2(.001));
         vec2 coverage=clamp((.395-abs(grid-cell))/footprint+.5,0.,1.);
         float fade=smoothstep(.28,.95,max(footprint.x,footprint.y));
@@ -185,6 +200,7 @@ function visorDisplay(asset,rig){
   left.visible=right.visible=false;
   return ()=>{
     shaded.value=asset.userData.clipShades?1:0;
+    sleep.value=rig.sleepyLid?1:0;
     const scale=rig.eyes[0].scale;
     size.value[0]=.031+.020*(scale.x-1);
     size.value[1]=Math.max(.009,.080+(scale.y-1)*(scale.y>1?.0625:.080));

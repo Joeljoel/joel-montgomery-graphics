@@ -36,7 +36,7 @@ function hem(mesh,part,knee,boot,heels){
   // Bind the last folds to the articulated shoe, including link stretch.
   const shin=boot&&new T.Matrix4(),foot=boot&&new T.Matrix4(),offset=boot&&new T.Vector3();
   mesh.frustumCulled=false;
-  return (wind,turn,sit,sn,cs)=>{
+  return (wind,turn,sit,sn,cs,grab)=>{
     if(boot){
       foot.makeRotationFromQuaternion(boot.quaternion).setPosition(boot.position);
       foot.premultiply(shin.makeRotationFromQuaternion(knee.quaternion).setPosition(knee.position));
@@ -61,8 +61,8 @@ function hem(mesh,part,knee,boot,heels){
       }else{
         const size=.64;
         const flutter=wave*(.009+.034*wind);
-        const px=x+size*f*(.105*turn+side*(.05*wind+flutter));
-        const pz=z-size*w*(.235*wind+flutter)+f*.07*sit;
+        let px=x+size*f*(.105*turn+side*(.05*wind+flutter));
+        let pz=z-size*w*(.235*wind+flutter)+f*.07*sit;
         let py=y+size*f*(.125*wind+flutter)+f*.26*sit;
         // Lift only the trailing quarter over the heel on the backswing.
         const back=T.MathUtils.smoothstep(-pz,.04,.24)*T.MathUtils.smoothstep(w,.08,.7);
@@ -71,6 +71,17 @@ function hem(mesh,part,knee,boot,heels){
           const kick=T.MathUtils.smoothstep(-point.z,.04,.23);
           const near=1-T.MathUtils.smoothstep(d,.043,.145);
           py+=back*kick*near*T.MathUtils.clamp(point.y+.177-py,0,.29);
+        }
+        // The top of the free half tracks the articulated left hand.
+        // Its influence falls away into the weighted hem and zeroes when
+        // the cloth is released; the rest mesh is never changed.
+        if(grab&&side>0){
+          const u=T.MathUtils.smoothstep(x,.14,.30)*T.MathUtils.smoothstep(w,.08,.55);
+          const ridge=u*(.82+.18*T.MathUtils.smoothstep(z,-.18,.15));
+          const follow=grab.weight*Math.min(.92,ridge);
+          const fall=T.MathUtils.smoothstep(w,.44,1);
+          const edgeX=grab.p.x-.014*fall,edgeY=grab.p.y-.13*fall,edgeZ=grab.p.z+z*.43-.11*fall;
+          px+=(edgeX-px)*follow;py+=(edgeY-py)*follow;pz+=(edgeZ-pz)*follow;
         }
         a.setXYZ(i,px,py,pz);
       }
@@ -108,7 +119,7 @@ function headDrape(mesh,helmet){
     v.set(-p.vx,0,-p.vz).multiplyScalar(.118).clampLength(0,1);
     flow.lerp(v,1-Math.exp(-dt*13));
     tip.lerp(flow,1-Math.exp(-dt*10));
-    const spin=pose.flare*(.82+.18*pose.sweepOut);
+    const spin=Math.max(pose.flare*(.82+.18*pose.sweepOut),pose.rare?.kind==='arabian'?pose.rare.coat*.93:0);
     flare+=(spin-flare)*(1-Math.exp(-dt*(spin>flare?39:14)));
     tail+=(flare-tail)*(1-Math.exp(-dt*21));
     v.copy(flow).applyQuaternion(inv);
@@ -166,7 +177,7 @@ function fittedSleeve(mesh,elbow,robe){
 
 export function journeys(root){
   const pieces=[],mat=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:5,specular:0x13100e});
-  let drape,draped=false,requested=false,selection,heading,reset,wind=0,turn=0,sit=0;
+  let drape,draped=false,rareDrapeLast=false,requested=false,selection,heading,reset,wind=0,turn=0,sit=0;
   function show(){
     const swap=selection.feet===2||pieces.some(item=>item.shoe&&item.id===selection.feet);
     for(const item of pieces){
@@ -198,7 +209,7 @@ export function journeys(root){
         const motion=part==='sleeve'
           ?fittedSleeve(surface,root.getObjectByName(joint.replace('Arm','Elbow')),id===4)
           :part&&hem(surface,part,knee,id===3&&knee&&root.getObjectByName(joint.replace('Leg','Boot')),part==='coat'&&robeHeels(root));
-        pieces.push({id,slot,mesh,shoe,motion});
+        pieces.push({id,slot,mesh,shoe,motion,surface,robe:part==='coat'&&id===4});
       }
       fit('head','Helmet',id===4&&'veil');
       fit('torso','Chassis',id===4&&'coat');
@@ -251,7 +262,7 @@ export function journeys(root){
           ?joint.replace('Leg','Knee'):joint.replace('Knee','Boot'));
         motion=()=>{mesh.scale.y=-next.position.y/.153};
       }
-      return {slot,id:slot==='feet'?4:5,parent,mesh,shoe,motion};
+      return {slot,id:slot==='feet'?4:5,parent,mesh,shoe,motion,deforms:joint==='Chassis'||joint.endsWith('Arm')};
     });
     for(const item of fitted){item.parent.add(item.mesh);pieces.push(item)}
     show();
@@ -293,12 +304,20 @@ export function journeys(root){
     }
     show();
   }
+  const pinch={weight:0,p:new T.Vector3()};
   select.tick=(p,s,pose)=>{
+    const prof=globalThis.__outfitProbe;
+    if(prof)prof.fitted=['head','torso','feet'].every(slot=>!selection[slot]||
+      pieces.some(item=>item.id===selection[slot]&&item.slot===slot&&item.mesh.visible));
     if(!pieces.length||selection.head!==4&&selection.torso<3){heading=undefined;return}
     const dt=Math.min(.05,Math.max(0,s.elapsed||0));
     if(reset!==s.resetId||heading===undefined){wind=turn=sit=0;reset=s.resetId;heading=p.face}
     if(drape&&selection.head===4){
-      drape(p,s,pose,!draped,dt);draped=true;
+      const rareDrape=pose.rare?.kind==='arabian';
+      const t=prof?performance.now():0;
+      drape(p,s,pose,!draped||rareDrapeLast&&!rareDrape,dt);
+      if(prof){prof.clothMs+=performance.now()-t;prof.clothParts++}
+      draped=true;rareDrapeLast=rareDrape;
     }
     const delta=p.face-heading;heading=p.face;
     const yaw=Math.atan2(Math.sin(delta),Math.cos(delta));
@@ -307,7 +326,20 @@ export function journeys(root){
     turn+=(T.MathUtils.clamp(yaw/Math.max(.001,dt)*.12,-1,1)-turn)*(1-Math.exp(-dt*9));
     sit+=((s.flume||s.raft?.seat||s.slide?1:0)-sit)*(1-Math.exp(-dt*18));
     const sn=Math.sin(s.time*9),cs=Math.cos(s.time*9);
-    for(const item of pieces)if(item.mesh.visible&&item.motion)item.motion(wind,turn,sit,sn,cs);
+    // Dry costume performance passes fabric weight only; never writes motion or held-input state.
+    const cloth=pose.rare?.coat||0,gripTurn=pose.rare?.kind==='arabian'?.82:pose.rare?.kind==='japanese'?.55:.28;
+    const swish=pose.rare?.kind==='arabian'?pose.rare.hold:0;
+    const hand=swish>0?root.getObjectByName('LeftWrist'):null;
+    for(const item of pieces)if(item.mesh.visible&&item.motion){
+      let grab=null;
+      if(hand&&item.robe){
+        hand.localToWorld(pinch.p.set(0,-.092,0));item.surface.worldToLocal(pinch.p);
+        pinch.weight=swish;grab=pinch;
+      }
+      const measured=prof&&(item.surface||item.deforms),t=measured?performance.now():0;
+      item.motion(Math.max(wind,cloth*.72),turn+cloth*gripTurn,sit,sn,cs,grab);
+      if(measured){prof.clothMs+=performance.now()-t;prof.clothParts++}
+    }
   };
   return select;
 }

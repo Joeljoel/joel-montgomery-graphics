@@ -1,3 +1,4 @@
+import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.522.0-dev';
 import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.399.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
@@ -197,8 +198,8 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
 }
 
 // rope: the node list to draw; tip: the plug's tail in world space.
-function wire(root,d){
-  const mesh=new T.InstancedMesh(new T.CylinderGeometry(.085,.085,1,10),paint(0xff6722),40);
+function wire(root,d,tint=0xff6722){
+  const mesh=new T.InstancedMesh(new T.CylinderGeometry(.085,.085,1,10),paint(tint),40);
   mesh.frustumCulled=false;mesh.castShadow=true;root.add(mesh);
   const node=new T.Object3D(),delta=new T.Vector3(),up=new T.Vector3(0,1,0);
   const a=new T.Vector3(),b=new T.Vector3();
@@ -388,7 +389,7 @@ export function slideParkView(scene,d,p,blocksCamera){
     arm.rotation.y=(1-a)*1.2;
     const length=1+a*3.06*(1-d.winch);
     line.scale.y=length;line.position.y=-length/2;hook.position.y=-length;
-    supplies(a,arm,length);
+    supplies(a,arm,length,false,s);
     steps[0].position.y=d.stair.h;steps[1].position.y=d.lift.h;
     const target=d.objective(p)[1];
     arrow.visible=!!target;
@@ -401,8 +402,8 @@ export function slideParkView(scene,d,p,blocksCamera){
 // Every cable supply (park battery bank, Splash Heights, raft reel, staff nook, Filter Works).
 // The simulation owns where the plug is (d.plugAt) and the terminal geometry (d.ports);
 // this only draws them. The old `rest` argument is ignored: the resting plug is now real.
-export function supplyView(root,g,d,scene,p){
-  const cable=wire(root,d),y0=d.cableFloor||0,ports=d.ports,PLUG=ports.dims;
+export function supplyView(root,g,d,scene,p,view={}){
+  const cable=d.noCable?()=>{}:wire(root,d,view.style==="Works"?0x283137:0xff6722),y0=d.cableFloor||0,ports=d.ports,PLUG=ports.dims;
   const left=scene.getObjectByName('LeftElbow'),right=scene.getObjectByName('RightElbow');
   const other=new T.Vector3(),hand=new T.Vector3(),tip=new T.Vector3(),ready=new T.Vector3(),seat=new T.Vector3();
   const qa=new T.Quaternion(),qb=new T.Quaternion(),yAxis=new T.Vector3(0,1,0);
@@ -444,17 +445,45 @@ export function supplyView(root,g,d,scene,p){
     }
     const light=group(t,0,.72,0);
     for(const side of [-1,1])ring(light,lime,0,0,side*.695,.27,.063);
-    return light;
+    return {terminal:t,light};
   };
-  const lamps=d.noCable?[d.bank,d.outlet].map((b,i)=>terminal(b,0,i)):
-    [terminal(d.bank,ports.source.yaw,0),terminal(d.outlet,ports.mate.yaw,1)];
+  const src=terminal(d.bank,d.noCable?0:ports.source.yaw,0);
+  const recv=d.noCable?null:terminal(d.outlet,ports.mate.yaw,1);
+  const oldCell=group(root),oldPlug=group(root);
+  for(const o of [...cell.children])oldCell.add(o);cell.add(oldCell);
+  for(const o of [...plug.children])oldPlug.add(o);plug.add(oldPlug);
+  const dockYaw=d.noCable?0:ports.source.yaw-Math.PI/2;
+  const drawSeat=new T.Vector3(),cellGrip=new T.Vector3(),seatEuler=new T.Euler(0,0,0,'YXZ');
+  let kit=null,seatLoc=null,gripLoc=null,tailLoc=null,drawLights=null,recvOff=null,recvOn=null;
+  let lastReset,lastSeat=false,wasPreview=false,trailAt=null;
+  loadPowerHardware(view.style||'Park',!!d.noCable,a=>{
+    kit=a;seatLoc=powerLocator(a.dock,'Seat');gripLoc=powerLocator(a.cell,'Grip');
+    tailLoc=powerLocator(a.plug,'Tail');
+    drawLights=dockIndicators(powerLocator(a.dock,'DockRed'),powerLocator(a.dock,'DockGreen'));
+    recvOff=powerLocator(a.socket,'SocketRed');recvOn=powerLocator(a.socket,'SocketGreen');
+    root.add(a.dock);a.dock.position.set(d.bank.x,y0,d.bank.z);a.dock.rotation.y=dockYaw;
+    cell.add(a.cell);if(a.plug)plug.add(a.plug);
+    if(a.socket){root.add(a.socket);a.socket.position.set(d.outlet.x,y0,d.outlet.z);a.socket.rotation.y=ports.mate.yaw}
+    src.terminal.visible=false;if(recv)recv.terminal.visible=false;oldCell.visible=oldPlug.visible=false;
+  });
   const lieRoll=.32;
   function pose(pos,yaw,roll=0){plug.position.copy(pos);plug.rotation.set(0,yaw,roll)}
-  const draw=(a=1,arm,length)=>{
+  const draw=(a=1,arm,length,cinemaCable=false,frame)=>{
     const owned=d.transfer?.owner&&d.transfer.owner!==d.self?null:d.transfer;
     // A plug-in or a reel never moves the battery cell (v0.374 reel is the plug's own run).
     const tr=owned?.kind==='insert'||owned?.kind==='reel'?null:owned,inserting=owned?.kind==='insert'?owned:null;
     const place=tr?.kind==='place';
+    const powered=!!(view.powered?.()??(d.installed&&!place&&(d.noCable||d.connected)));
+    const seated=!!(d.installed&&!place&&(d.noCable||d.connected));
+    const preview=frame?.cut?.hall!=null,now=frame?.time;
+    // Start only on this supply's real seating edge. Restore/reset and the
+    // scripted opening presentation show their existing steady power state.
+    if(!Number.isFinite(now)||lastReset!==frame?.resetId||preview||wasPreview||!powered)
+      trailAt=null;
+    else if(seated&&!lastSeat)trailAt=now;
+    lastReset=frame?.resetId;lastSeat=seated;wasPreview=preview;
+    const lights=powered?(trailAt===null?4:1+Math.floor(Math.max(0,now-trailAt+1e-7)/.10)):0;
+    if(lights>=4)trailAt=null;
     const u=tr?tr.u*tr.u*(3-2*tr.u):0;
     const held=tr?(tr.kind==='grab'?u:1-u):Number(d.carrying==='battery');
     const dx=Math.sin(p.face),dz=Math.cos(p.face);
@@ -464,25 +493,37 @@ export function supplyView(root,g,d,scene,p){
       hand.lerp(other,.5);
       hand.x+=.13*dx;hand.z+=.13*dz;hand.y+=.028;
     }else hand.set(p.x+.49*dx,p.y+.73,p.z+.49*dz);
-    if(d.installed)cell.position.set(d.bank.x,y0+1.67,d.bank.z);
+    if(d.installed&&seatLoc){
+      seatLoc.getWorldPosition(drawSeat);root.worldToLocal(drawSeat);cell.position.copy(drawSeat);
+    }else if(d.installed)cell.position.set(d.bank.x,y0+1.67,d.bank.z);
     else if(a<1)cell.position.set(59+3*Math.cos(arm.rotation.y),4.62-length,-7-3*Math.sin(arm.rotation.y));
     else cell.position.set(d.battery.x,.56+(d.land?d.battery.y:0),d.battery.z);
-    if(held){
-      const arc=4*held*(1-held);
-      cell.position.lerp(hand,held);
-      cell.position.y+=arc*(place?.37:.12);
-    }
-    cell.rotation.z=tr?.kind==='place'?.22*Math.sin(2*Math.PI*u):0;
     cell.scale.setScalar(1-.22*held);
-    lamps[0].visible=d.installed&&!place;lamps[1].visible=d.connected;
-    plug.visible=d.installed&&!place;
-    plug.scale.setScalar(1);
-    if(d.noCable){
-      // The gondola cell has no lead; keep its plug seated on the seat's face as before.
-      plug.visible&&=!!d.installed;
-      pose(seat.set(d.outlet.x,y0+.78,d.outlet.z+.86),0);
-      cable([],tip);return;
+    if(kit){
+      // Bank/free pose and the grip-driven hands pose share their final keyed seat.
+      qa.setFromEuler(seatEuler.set(d.installed?powerSeatTilt:0,d.installed?dockYaw:.38,0));
+      qb.setFromEuler(seatEuler.set(-.10,p.face,0));
+      cell.quaternion.copy(qa).slerp(qb,held);
+      if(held){
+        cellGrip.copy(gripLoc.position).multiplyScalar(cell.scale.x).applyQuaternion(qb);
+        ready.copy(hand).sub(cellGrip);
+        cell.position.lerp(ready,held);
+        cell.position.y+=4*held*(1-held)*(place?.34:.11);
+      }
+      drawLights(Math.min(4,lights));
+      if(recvOn&&recvOff){recvOn.visible=powered;recvOff.visible=!powered}
+    }else{
+      if(held){
+        const arc=4*held*(1-held);
+        cell.position.lerp(hand,held);
+        cell.position.y+=arc*(place?.37:.12);
+      }
+      cell.rotation.z=tr?.kind==='place'?.22*Math.sin(2*Math.PI*u):0;
+      src.light.visible=d.installed&&!place;if(recv)recv.light.visible=d.connected;
     }
+    plug.visible=!cinemaCable&&!d.noCable&&d.installed&&!place;
+    plug.scale.setScalar(1);
+    if(d.noCable)return;
     const m=ports.mate,end=d.plugAt?.();
     seat.set(m.body.x,m.body.y,m.body.z);
     let rope=d.rope;
@@ -507,10 +548,10 @@ export function supplyView(root,g,d,scene,p){
       if(end.rest)rope=d.restRope;
     }
     plug.updateMatrixWorld();
-    plug.localToWorld(tip.set(0,0,PLUG.body/2+.06));
+    if(tailLoc)tailLoc.getWorldPosition(tip);else plug.localToWorld(tip.set(0,0,PLUG.body/2+.06));
     cable(plug.visible?rope:[],tip);
   };
   // For tests: the drawn plug and the rope tip it hands to the cable mesh.
-  draw.parts={plug,tip};
+  draw.parts={plug,tip,cell,get kit(){return kit}};
   return draw;
 }

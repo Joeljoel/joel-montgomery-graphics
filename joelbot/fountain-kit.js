@@ -204,7 +204,7 @@ export function fountainArt(parent,FX,P,FZ,fallbacks,finish){
     for(const name of fountainKitNames){
       const m=asset.getObjectByName(name);
       if(!m?.isMesh||!m.geometry.attributes.color)throw Error('Incomplete fountain kit: '+name);
-      m.castShadow=name==='Sandstone'||name==='Glaze';
+      m.castShadow=false;  // Basin silhouette is submitted by greybox-view, not both detail meshes.
       m.receiveShadow=true;
       if(name==='Foliage'||name==='Blooms')m.material.side=T.DoubleSide;
       if(name==='Drains'||name==='Glaze'){

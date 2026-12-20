@@ -1,3 +1,4 @@
+import {ROCK,stoneSkin,bakeStone,rockPart} from './splash-sandstone.js?v=0.491.0-dev';
 import {pavingUV} from './sandstone-paving.js?v=0.396.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,bake} from './models.js?v=0.10.0';
@@ -195,13 +196,15 @@ export function westTerrace(parent,d,label,pavers){
 function sandstone(parent,d){
   let seed=9937;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
-  const P=[],C=[],tint=new T.Color();
+  const P=[],C=[],K=[],tint=new T.Color();
+  let kind=0;
   function tri(a,b,c,col,shade){
     P.push(...a,...b,...c);
     tint.setHex(col).multiplyScalar(shade);
-    for(let i=0;i<3;i++)C.push(tint.r,tint.g,tint.b);
+    for(let i=0;i<3;i++){C.push(tint.r,tint.g,tint.b);K.push(kind)}
   }
   function rock(front,rear,z,len,y,h,col,tilt){
+    kind=y<12?ROCK.wet:ROCK.natural;
     const path=[[.20,-.50],[.05,-.41],[.01,-.17],[0,.26],[.08,.45],[.25,.50],[.86,.47],[1,.32],[1,-.40],[.8,-.49]];
     const corners=path.map(([u,v])=>[u+.045*(rand()-.5),v+.046*(rand()-.5),rand()*.11,rand()*.06]);
     let prev;
@@ -218,6 +221,7 @@ function sandstone(parent,d){
       prev=row;
     }
     for(let i=2;i<prev.length;i++)tri(prev[0],prev[i-1],prev[i],col,1.23);
+    kind=0;
   }
   function plant(x,y,z,r,trail=0,flower=false){
     const colors=[0x347544,0x5c982e,0x7caf31,0x286040,0x90b634];
@@ -279,8 +283,8 @@ function sandstone(parent,d){
   }
   // A recessed continuous core behind the fractured joints closes the return.
   const core=group(parent);
-  box(core,0x915337,37,25.12,-67.4,3.8,7.7,38.6);
-  matte(core).castShadow=false;
+  rockPart(box(core,0x915337,37,25.12,-67.4,3.8,7.7,38.6),ROCK.natural);
+  bakeStone(core,'West terrace rock joint backing').castShadow=false;
   for(const z of [-96,-90,-83,-76,-67,-61,-54,-49.3]){
     plant(33.44,21.43,z,.95+.25*Math.cos(z),2.5+rand()*2,z>-62);
     if(z>-90)plant(34.98,29.70,z-1.5,1.19+.24*Math.sin(z),3.14+.93*Math.cos(z),z<-72);
@@ -318,5 +322,9 @@ function sandstone(parent,d){
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(P,3));geo.setAttribute('color',new T.Float32BufferAttribute(C,3));geo.computeVertexNormals();
   const m=part(parent,geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+  // Only the final 15 rear and four turbine courses plus their own planting.
+  // Publish the first vertex so an accepted replacement can stop the draw here.
+  m.userData.turbineStart=start/3;
   m.name='West terrace · planted sandstone';m.castShadow=false;
+  stoneSkin(m,K,'West terrace and turf-edge abutment / drowned rock',undefined,.86,true);
 }

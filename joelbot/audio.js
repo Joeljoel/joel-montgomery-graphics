@@ -1,4 +1,4 @@
-// Short, locally synthesised cues. Create the graph on the first user gesture.
+// Gesture-owned mixer. Retain synthesis for uncovered cues and sample-load failure.
 (() => {
   const button=document.querySelector('#sound');
   const Context=window.AudioContext||window.webkitAudioContext;
@@ -6,8 +6,139 @@
   let ctx,bus,scoreBus,noise,muted=false,lastCoin=-10,note=0;
   const last=new Map();
   let paused=false;
+  // Defer even the catalogue until the first non-Lab gesture.
+  let bank,openingBank,unavailable=false;
+  // Picture-owned mix, sharing the one trusted-gesture AudioContext.
+  let openingAudio=false,openingEngaged=false,openingMusic,openingFx,openingMusicLoad,openingFxLoad;
+  function openingWarm(gesture=false){
+    if(!openingAudio){
+      openingAudio=true;openingEngaged=false;bank?.musicOff();
+      if(ctx)scoreBus.gain.setTargetAtTime(0,ctx.currentTime,.012);
+    }
+    if(gesture&&!ctx)unlock();
+    if(!ctx||muted||hushed)return;
+    if(musicOn)bank?.warmOpeningBattle();
+    if(!openingMusicLoad&&musicOn)openingMusicLoad=import('./opening-score.js?v=0.529.0-dev').then(m=>{
+      openingMusic=m.openingScore(ctx,bus);return openingMusic.prewarm();
+    }).catch(()=>{});
+    if(!openingFxLoad)openingFxLoad=import('./opening-sfx.js?v=0.532.0-dev').then(m=>{
+      openingFx=m.createOpeningSfx(ctx,bus);return openingFx.prepare();
+    }).catch(()=>{});
+  }
+  function stopOpeningVoices(){
+    openingMusic?.stop(0);openingFx?.stop();
+  }
+  function openingStep(age,shotId,previousAge,elapsed){
+    openingWarm();
+    if(!ctx||ctx.state!=='running'||muted||paused||hushed||document.hidden){
+      stopOpeningVoices();return;
+    }
+    openingMusic?.step(elapsed,musicOn);
+    openingFx?.step(age,shotId,previousAge);
+  }
+  function startBattle(){
+    if(!ctx||!musicOn||muted||paused||hushed||document.hidden||ctx.state!=='running')return;
+    if(openingEngaged)return;
+    if(bank?.openingBattle())openingEngaged=true;
+  }
+  function openingStop(mode='leave'){
+    openingMusic?.reset();openingFx?.stop();
+    if(mode==='skip'){
+      // The actual game handoff still owns the first downbeat. Holding the
+      // bus prevents exploration music during the brief skip transition.
+      openingAudio=true;openingEngaged=false;return;
+    }
+    const was=openingAudio;openingAudio=false;openingEngaged=false;
+    if(mode==='battle'){
+      request=part='combat';partStart=beat;fightHold=1;
+      if(ctx&&!hushed&&musicOn){
+        scoreBus.gain.cancelScheduledValues(ctx.currentTime);
+        scoreBus.gain.setValueAtTime(1,ctx.currentTime);
+      }
+      startBattle();
+    }else if(was&&ctx)scoreBus.gain.setTargetAtTime(hushed||!musicOn?0:1,ctx.currentTime,.025);
+  }
+  function openBank(){
+    if(!ctx||hushed||bank||openingBank||unavailable||typeof fetch!=='function')return;
+    openingBank=import('./park-sound.js?v=0.536.0-dev').then(m=>{
+      bank=m.parkSound(ctx,bus,scoreBus);if(openingAudio&&musicOn)bank.warmOpeningBattle();bank.prewarmHop();
+    }).catch(()=>{unavailable=true}).finally(()=>{openingBank=null});
+  }
+  function throwers(st,outlets,p,play){
+    bank?.throwers(st,outlets,p,play&&!openingAudio&&!muted&&!paused&&!hushed&&!document.hidden);
+  }
+  function throwerCue(name,q,p,token=q){
+    if(!bank||muted||paused||hushed||document.hidden)return;
+    const d=Math.hypot(q.x-p.x,(q.y-p.y)*.75,q.z-p.z);
+    const far=name==='throwerBossFinale'?38:27,g=Math.max(0,Math.min(1,(far-d)/(far-3)));
+    if(g>0)bank.event(name,g*(name==='throwerBossPain'?.47:name==='throwerBossFinale'?.79:.68),token);
+  }
+  function sprintExhaust(force){
+    bank?.sprintDrive(muted||paused||hushed||document.hidden?0:force);
+  }
+  function rotor(action){
+    if(!ctx||muted||paused||hushed||document.hidden)return false;
+    return bank?.rotor(action);
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){bank?.silence();stopOpeningVoices()}});
+  let district='',lastDistrict='',since=0,lastPhase='',lastBoost=false;
+  function location(d,p,flight,stand,active,eligible,time,arrivingFight=false){
+    if(!bank||muted||paused||hushed||document.hidden)return;
+    if(bank.spinning&&!active)bank.rotor('cancel');
+    if(flight==='float'&&eligible&&!d?.sliding&&!d?.spares?.rider&&!d?.palm?.raft?.mounted&&!d?.transfer)
+      bank.warmSwim();
+    if(eligible&&(flight==='float'||flight==='submerged'))bank.warmWaterDash(flight==='submerged');
+    const r=d?.sliding,grey=d?.greybox,c=grey&&d.canopy,w=grey&&d.works.chase;
+    const fight=w?.arena?.state,ending=fight==='freeze'||stand==='freeze';
+    const finale=ending?'freeze':fight==='frozen'||stand==='frozen'?'done':'';
+    if(ending&&finale!==lastPhase)bank.event('freezeSfx');
+    if(finale!==lastPhase&&musicOn){
+      if(ending)bank.cue('freeze');
+      if(finale==='done'&&lastPhase==='freeze')bank.cue('fanfare');
+    }
+    lastPhase=finale;
+    const crawler=['breach','grab','chase','finale','tear','enter'].includes(w?.state)||
+      ['wake','prowl','slam','tobay','bay'].includes(fight);
+    const court=grey&&d.palm.court.floor,here=p.y;
+    const village=c&&here>16&&c.floor.contains(p.x,p.z);
+    const zone=court&&Math.abs(here-court.h)<2&&court.contains(p.x,p.z)?'food-court':village?'fernlight':'';
+    const t=ctx.currentTime;
+    if(lastDistrict!==zone){lastDistrict=zone;since=t}
+    if(t-since>.32)district=zone;
+    if(grey&&eligible&&!openingAudio&&(d.bruiser?.pending||d.evac?.pending&&d.evac.mask))
+      bank.warmScrub(musicOn);
+    if(!arrivingFight)openingEngaged=false;
+    if(musicOn&&!openingAudio&&arrivingFight)startBattle();
+    if(musicOn&&!openingAudio&&!arrivingFight){
+      const id=eligible&&grey&&d.bruiser?.pending?'torque':request==='west'?'dust':crawler||request==='chase'||ending?'crawler':
+        request==='canopy'?'canopy':request==='ride'?(r&&!r.orange?'palm':'summit'):
+        request==='splash'?'palm':request==='combat'?'main':district||
+        (request==='works'?'pump-room':request==='palm'?'palm':'main');
+      const weight=id==='crawler'?(ending?0:crawler?(fight==='slam'||w.state==='grab'?1:.72):phase/2):
+        id==='canopy'?Math.min(1,.25+phase*.375):+(request==='combat'||request==='ride'&&id==='palm');
+      bank.theme(id,weight);
+    }
+    const boost=!!(r?.orange&&r.course?.spans&&d.orange.pressure(r.course,r.s)>.08);
+    if(boost&&!lastBoost)bank.event('boostPad');
+    lastBoost=boost;
+    bank.world(d,p,flight,eligible&&!openingAudio,time);
+  }
+  function waterDash(deep){
+    if(!bank||muted||paused||hushed||document.hidden)return;
+    bank.waterDash(deep);
+  }
+  function parkAt(d,id,x,y,z,r,g){
+    if(!ctx||muted||paused||hushed||document.hidden)return;
+    bank?.parkAt(d,id,x,y,z,r,g);
+  }
+  function parkStep(actor,beat,time,x,y,z,id){
+    if(!ctx||muted||paused||hushed||document.hidden)return;
+    bank?.parkStep(actor,beat,time,x,y,z,id);
+  }
+  let hushed=false;
+  function hush(value){hushed=!!value;if(hushed){bank?.reset();openingStop()}else openBank();if(ctx)scoreBus.gain.setTargetAtTime(hushed||openingAudio||!musicOn?0:1,ctx.currentTime,.03)}
   function pause(value){
-    paused=value;
+    paused=value;if(value){bank?.silence();stopOpeningVoices()}
     if(!ctx)return;
     if(value)ctx.suspend?.().catch(()=>{});
     else if(!muted)ctx.resume?.().catch(()=>{});
@@ -19,11 +150,15 @@
         button.hidden=music.hidden=true;return;
       }
       bus=ctx.createGain();bus.gain.value=.45;bus.connect(ctx.destination);
-      scoreBus=ctx.createGain();scoreBus.gain.value=musicOn?1:0;scoreBus.connect(bus);
+      scoreBus=ctx.createGain();scoreBus.gain.value=musicOn&&!openingAudio?1:0;scoreBus.connect(bus);
+      // Unlock output within the same iOS gesture, before any async decode.
+      const silent=ctx.createBufferSource();
+      silent.buffer=ctx.createBuffer(1,1,ctx.sampleRate);silent.connect(bus);silent.start();silent.stop(ctx.currentTime+1/ctx.sampleRate);
       noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.5),ctx.sampleRate);
       const data=noise.getChannelData(0);
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
     }
+    openBank();
     if(musicOn&&timer==null){
       timer=setInterval(sequence,49);
       sequence();
@@ -32,7 +167,7 @@
   }
   function toggle(){
     muted=!muted;
-    if(muted)grind(0);
+    if(muted){grind(0);bank?.silence();stopOpeningVoices()}
     button.textContent=muted?'Sound off':'Sound on';
     button.setAttribute('aria-pressed',String(!muted));
     unlock();
@@ -67,13 +202,25 @@
     filter.connect(amp);amp.connect(output);
     src.start(start);src.stop(end+.005);
   }
+  function warmChargedJump(){if(!muted&&!paused&&!hushed&&!document.hidden)bank?.warmChargedJump()}
+  function warmCrawler(){if(!paused&&!hushed&&!muted&&!document.hidden)bank?.warmCrawler()}
   function air(from,to,length,level,delay){voice(from,to,length,level,delay,'noise')}
   function play(name){
-    if(paused||!ctx||muted||ctx.state==='closed')return;
+    if(paused||hushed||!ctx||muted||ctx.state==='closed')return;
     const t=ctx.currentTime;
     if(t-(last.get(name)??-10)<.035)return;
     last.set(name,t);
+    if(name==='frontier'&&bank&&(!musicOn||ctx.currentTime<launchEnd||bank?.cue('canyon-gates')))return;
+    if(bank?.event(name)||name==='chargedJump')return;
+    name=({spray:'skim',foam:'skim',zap:'slam',reel:'rail',motor:'boost',bigBoom:'pop',gondola:'rail',snap:'slam',bomb:'pop',grenade:'pop',shield:'rail',plant:'rail',impact:'slam',swipe:'spin',burst:'splash',breach:'slam',cap:'slam',grab:'pop',tear:'slam',plunge:'splash'})[name]||name;
     switch(name){
+      case 'crawlerOilRoar':voice(165,86,.45,.11,.015,'triangle');air(1830,610,.62,.17,.039);break;
+      case 'crawlerSweep':air(2490,440,.38,.19,.024);air(1570,560,.19,.125,.081);break;
+      case 'crawlerPanicSweep':air(3770,670,.28,.14,.018);air(2010,580,.15,.09,.053);break;
+      case 'crawlerOilShake':air(950,280,.36,.125,.045);air(3420,1100,.28,.085,.09);break;
+      case 'crawlerFrostGrow':air(6310,1590,.65,.09,.045);air(4090,3100,.078,.08,.258);break;
+      case 'crawlerIceRatchet':air(6500,2300,.095,.19);air(5110,1750,.16,.10,.09);break;
+      case 'crawlerIceSettle':air(2360,910,.61,.095,.05);air(3640,1810,.16,.07,.336);break;
       case 'coin':{
         note=t-lastCoin<.76?(note+1)%5:0;lastCoin=t;
         const f=[988,1109,1319,1480,1661][note];
@@ -94,15 +241,32 @@
         air(1400,6900,.32,.075,.56);break;
       }
       case 'heart':[523,659,784,1047].forEach((f,i)=>voice(f,f,.29,.15,i*.063));break;
-      case 'jump':case 'double':case 'kick':case 'rebound':case 'jet':{
+      case 'kick':case 'rebound':case 'jet':{
         const big=name==='rebound'||name==='jet';
-        const f=name==='double'?405:big?170:245;
+        const f=big?170:245;
         voice(f,big?980:f*2.16,big?.27:.155,.14,0,'triangle');
         air(860,2800,.125,.075);break;
       }
-      case 'dive':voice(570,125,.235,.135);air(2600,380,.29,.2);break;
-      case 'sprint':air(420,3400,.245,.21);voice(95,266,.17,.095);break;
-      case 'dash':air(700,5600,.23,.33);voice(430,125,.13,.085);break;
+      // Cold fetch/404: immediate short pressure and turbulent exhaust, no tonal cue and no replay.
+      case 'jump':air(480,235,.155,.24);air(940,480,.117,.145);air(820,570,.037,.17);break;
+      case 'double':
+        air(470,245,.173,.23);air(820,480,.135,.16);
+        air(530,280,.172,.235,.041);air(960,595,.128,.16,.044);break;
+      case 'sprint':
+        air(430,272,.308,.25);air(950,530,.261,.17,.016);
+        air(690,370,.126,.11,.071);break;
+      case 'dash':
+        air(515,265,.222,.29);air(810,460,.251,.20);air(1220,680,.118,.15,.021);break;
+      case 'dive':
+        air(520,335,.225,.21);air(790,502,.28,.18,.028);
+        air(990,613,.215,.14,.067);break;
+      case 'diveCorkscrew':
+        air(470,278,.30,.25);air(740,455,.281,.155);
+        for(let i=0;i<3;i++)air(980-i*95,630-i*55,.156,.13,.036+i*.071);break;
+      case 'batteryGrip':air(970,620,.10,.115);air(400,177,.13,.16,.016);break;
+      case 'batterySeat':air(400,153,.175,.23);air(1670,1040,.056,.17,.040);air(780,430,.086,.08,.071);break;
+      case 'cableGrip':air(1420,680,.087,.095);air(2530,1120,.033,.118,.012);break;
+      case 'plug':air(2410,1300,.053,.20);air(2050,910,.046,.13,.024);break;
       case 'spin':for(let i=0;i<3;i++)air(2900,540,.135,.25,.044+i*.062);break;
       case 'pop':voice(450,98,.145,.31);voice(710,1260,.12,.11,.043);break;
       case 'overload':
@@ -126,7 +290,12 @@
       case 'splash':air(580,3200,.38,.36);voice(230,610,.17,.12,.062);break;
     }
   }
-  function step(side,speed){
+  function swim(hand,strength){
+    if(paused||hushed||muted||!ctx||document.hidden||ctx.state!=='running')return;
+    bank?.swim(hand,strength);
+  }
+  function step(side,speed,deck,p,feet,wet){
+    if(hushed||paused||muted||bank?.foot(speed,deck,p,feet,wet))return;
     if(!ctx||muted||ctx.state!=='running')return;
     const force=Math.min(1,speed/8.3),pitch=1+side*.05;
     voice(169*pitch,72*pitch,.079,.074+.055*force);
@@ -283,6 +452,7 @@
   let area='park',pendingArea=area,areaAge=0,attackAge=0,fightHold=0;
   let request='park',part='park',phase=0,partStart=0,launchEnd=0;
   function resetScore(){
+    bank?.reset();openingEngaged=false;lastDistrict=district=lastPhase='';lastBoost=false;
     drive=danger=coast=alertHold=attackAge=fightHold=areaAge=phase=launchEnd=0;
     area=pendingArea=request=part='park';partStart=beat;
   }
@@ -306,12 +476,13 @@
     }
     // Don't promote a near miss to a fight. Latch a confirmed encounter
     // through dodges, but never carry ordinary aggro into a scripted cue.
+    const entryFight=scene==='opening-fight';
     const setPiece=scene==='canopy'||scene==='chase'||scene==='ride'||scene==='splash';
     attackAge=enemy?attackAge+dt:0;
-    fightHold=attackAge>.16?1.55:Math.max(0,fightHold-dt);
+    fightHold=attackAge>.16?(bank ? .95 : 1.55):Math.max(0,fightHold-dt);
     if(setPiece||west||scene==='quiet'){fightHold=attackAge=0}
     phase=stage;
-    request=west?'west':setPiece?scene:fightHold?'combat':scene==='quiet'?'park':area;
+    request=west?'west':setPiece?scene:entryFight||fightHold?'combat':scene==='quiet'?'park':area;
   }
 
   // A round fundamental with a very short non-harmonic pan strike.
@@ -402,7 +573,8 @@
   // Fired once by the actual lip, independently of the Western region.
   // Leave the transport running underneath, with space for the fanfare.
   function launch(){
-    if(!ctx||!musicOn||muted||paused||ctx.state!=='running'||ctx.currentTime<launchEnd)return;
+    if(!ctx||!musicOn||muted||paused||hushed||ctx.state!=='running'||ctx.currentTime<launchEnd)return;
+    if(bank?.cue('summit-launch')){launchEnd=ctx.currentTime+3.6;return}
     const step=15/bpm;
     launchEnd=ctx.currentTime+step*10;
     [7,12,16,19,21,26].forEach((n,i)=>mallet(n,.008+i*step,.153,i===5?.81:.32));
@@ -410,7 +582,8 @@
     noiseHit(720,5400,step*5,.086,.02);
   }
   function sequence(){
-    if(paused||!musicOn||muted||document.hidden||ctx.state!=='running')return;
+    if(paused||hushed||openingAudio||!musicOn||muted||document.hidden||ctx.state!=='running')return;
+    if(openingBank||bank&&!bank.fallback)return;
     if(nextBeat<ctx.currentTime)nextBeat=ctx.currentTime+.018;
     while(nextBeat<ctx.currentTime+.12){
       const slot=beat%16,bar=Math.floor(beat/16);
@@ -437,14 +610,14 @@
     musicOn=!musicOn;
     if(musicOn){
       nextBeat=0;
-      if(ctx)scoreBus.gain.setTargetAtTime(1,ctx.currentTime,.015);
+      if(ctx)scoreBus.gain.setTargetAtTime(hushed||openingAudio?0:1,ctx.currentTime,.015);
       if(muted)toggle();else unlock();
     }else{
-      clearInterval(timer);timer=null;
+      clearInterval(timer);timer=null;openingEngaged=false;bank?.musicOff();openingMusic?.stop(0);
       if(ctx)scoreBus.gain.setTargetAtTime(0,ctx.currentTime,.008);
     }
     music.textContent=musicOn?'Music on':'Music off';
     music.setAttribute('aria-pressed',String(musicOn));music.blur();
   };
-  window.joelAudio={play,step,grind,score,pause,launch,resetScore};
+  window.joelAudio={openingStep,openingWarm,openingStop,play,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
 })();

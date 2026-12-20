@@ -1,3 +1,5 @@
+import {cliffGarden} from './cliff-garden.js?v=0.541.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.491.0-dev';
 // Local Palm River scenery. Sweep each rock face as one sectioned surface.
 // Coordinates are local to the park; the ledges have no collision of their own.
 import * as T from './vendor/three.module.min.js';
@@ -5,14 +7,16 @@ import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.261.0-dev';
 
 export function palmGarden(root,tufts=[],gate=null){
+  const plants=cliffGarden(root);
   let seed=7831;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-  const positions=[],colors=[],paint=new T.Color(),v=T.Vector3;
+  const positions=[],colors=[],isRock=[],paint=new T.Color(),v=T.Vector3;
+  let mineral=0;
   function tri(a,b,c,color,light=1){
     paint.setHex(color).multiplyScalar(light);
     for(const p of [a,b,c]){
       positions.push(p.x,p.y,p.z);
-      colors.push(paint.r,paint.g,paint.b);
+      colors.push(paint.r,paint.g,paint.b);isRock.push(mineral);
     }
   }
   function quad(a,b,c,d,col,k=1){tri(a,b,c,col,k);tri(a,c,d,col,k)}
@@ -53,7 +57,7 @@ export function palmGarden(root,tufts=[],gate=null){
   }
   // A few weathered projections break long strata and wrap exposed corners.
   function spur(x,y,z,rx,ry,rz){
-    let prev;
+    mineral=ROCK.natural;let prev;
     const phase=rand()*5;
     for(const [h,r,c] of [[-1,.26,0x975332],[-.66,.84,0xbb7448],[.22,1,0xd68c52],[.7,.86,0xe2a365],[.96,.58,0xf1b878],[1,0,0xf5c888]]){
       const row=[];
@@ -67,8 +71,9 @@ export function palmGarden(root,tufts=[],gate=null){
       }
       prev=row;
     }
+    mineral=0;
   }
-  function cliff(x,z,X,Z,base,top,depth,beds,green=1){
+  function cliff(x,z,X,Z,base,top,depth,beds,green=1,permanent=true){
     const len=Math.hypot(X-x,Z-z),u=(X-x)/len,w=(Z-z)/len,phase=rand()*7;
     const point=(t,y,d)=>new v(x+u*t-w*d,y,z+w*t+u*d);
     const run=Math.ceil(len/1.04),rows=[];
@@ -93,6 +98,7 @@ export function palmGarden(root,tufts=[],gate=null){
       }
       rows.push(col);
     }
+    mineral=base<8?ROCK.wet:ROCK.natural;
     const stone=[0xbd7148,0xd78b55,0xe7a569,0xf1b778];
     for(let i=1;i<=run;i++){
       const a=rows[i-1],b=rows[i];
@@ -106,6 +112,20 @@ export function palmGarden(root,tufts=[],gate=null){
       const rear=col===rows[0]?0:len;
       for(let j=1;j<col.length;j++)quad(col[j-1],col[j],point(rear,col[j].y,-.13),point(rear,col[j-1].y,-.13),0xc47d51);
     }
+    mineral=0;
+    const beforePlants=positions.length,normal=Math.atan2(-w,u);
+    // The east cheek is recessed after tessellation. Its roots use the same
+    // section as the cut rock, never the old position inside the slide.
+    const cheek=x===-88&&(z===-18||z===-7);
+    const plantPoint=p=>cheek&&gate?.relief?new v(p.x,p.y,cutZ(p)):p;
+    let section=1;
+    function rootAt(t){
+      while(section<run&&rows[section][0].distanceTo(rows[0][0])<t)section++;
+      const a=rows[section-1],b=rows[section];
+      const f=(t-a[0].distanceTo(rows[0][0]))/a[0].distanceTo(b[0]);
+      const lip=col=>col.at(-1).clone().lerp(col.at(-2),.53);
+      return lip(a).lerp(lip(b),f);
+    }
     function spill(t,y,reach,count){
       const off=rand()*6;
       for(let j=0;j<count;j++){
@@ -116,19 +136,26 @@ export function palmGarden(root,tufts=[],gate=null){
     }
     for(let t=.4;t<len;t+=.56+rand()*.54){
       const s=green*(.87+rand()*.83),pos=point(t,top+.11,depth*.18);
-      bush(pos,s,rand()<.46);
+      const flower=rand()<.46;
+      bush(pos,s,flower);
+      let drop=0;
       if(rand()<.83){
         const count=6+Math.floor(rand()*Math.min(16,(top-base)*2.6));
+        drop=count*.195;
         for(let j=-1;j<=1;j++)spill(t+.28*j,top+.19,depth*.78+.1,count-Math.abs(j)*3);
       }
+      if(permanent)plants.bank(plantPoint(rootAt(t)),normal,s,depth,flower,drop,false);
     }
     // Plant a few deep pockets on the intermediate shelves.
     if(top-base>5&&len>4)for(let i=2;i<run;i+=3+Math.floor(rand()*4)){
       const j=1+Math.floor(rand()*(beds-1)),p=rows[i][4*j-1];
       if(p.y<6||p.x>-93&&p.x< -88&&p.y<18||p.x>-122&&p.x< -116&&p.y<16.8)continue;
-      bush(p,green*(.55+rand()*.53),true);
+      const size=green*(.55+rand()*.53);
+      bush(p,size,true);
+      if(permanent)plants.bank(plantPoint(p),normal,size,.22,true,1.2,true);
       spill(len*i/run,p.y,depth*.9,6);
     }
+    if(permanent)plants.hide(beforePlants,positions.length);
   }
   // Cull the rear meadow separately from the entrance.
   function finish(){
@@ -137,8 +164,9 @@ export function palmGarden(root,tufts=[],gate=null){
     geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     geo.computeVertexNormals();
     const mesh=new T.Mesh(geo,material);
-    mesh.receiveShadow=true;root.add(mesh);
-    positions.length=colors.length=0;return mesh;
+    mesh.receiveShadow=true;root.add(mesh);plants.finish(mesh);
+    stoneSkin(mesh,isRock,'Palm planted cliffs and garden retaining ledges',undefined,.70,true);
+    positions.length=colors.length=isRock.length=0;return mesh;
   }
   const material=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:3});
   // Guest side of the divider and the two meadow returns behind the tower.
@@ -155,6 +183,13 @@ export function palmGarden(root,tufts=[],gate=null){
   // Service recess. Keep the front clear below the teal fascia.
   cliff(-99,-18,-88,-18,13.89,22.5,.65,3,1.14);
   cliff(-99,-6,-99,-18,13.94,20,.57,3,.88);
+  function cutZ(p){
+    const section=gate.relief;
+    const i=section.findIndex(row=>row[0]>=p.y),[y,r]=section[i<0?section.length-1:i];
+    const [lo,k]=section[Math.max(0,i-1)];
+    const cut=i<=0?r:k+(r-k)*(p.y-lo)/(y-lo);
+    return p.z-cut*T.MathUtils.clamp((p.z+12)/4,0,1);
+  }
   const cheekStart=positions.length;
   cliff(-88,-18,-88,-7,13.94,20,.61,3,.9);
   cliff(-88,-7,-83,-7,8,20,.85,4,1.03);
@@ -163,13 +198,10 @@ export function palmGarden(root,tufts=[],gate=null){
   // across the throat. Leave the random sequence for every other bed intact.
   if(gate?.relief){
     const section=gate.relief,src=positions.splice(cheekStart),rgb=colors.splice(cheekStart);
-    function emit(p){
-      const i=section.findIndex(row=>row[0]>=p.y),[y,r]=section[i<0?section.length-1:i];
-      const [lo,k]=section[Math.max(0,i-1)];
-      const cut=i<=0?r:k+(r-k)*(p.y-lo)/(y-lo);
-      positions.push(p.x,p.y,p.z-cut*T.MathUtils.clamp((p.z+12)/4,0,1));
-    }
+    const remap=plants.cut(cheekStart);
+    function emit(p){positions.push(p.x,p.y,cutZ(p))}
     for(let i=0;i<src.length;i+=9){
+      remap(cheekStart+i,positions.length);
       const points=[0,3,6].map(j=>new v().fromArray(src,i+j));
       const polygon=ps=>{
         for(let j=2;j<ps.length;j++)for(const p of [ps[0],ps[j-1],ps[j]]){
@@ -193,6 +225,7 @@ export function palmGarden(root,tufts=[],gate=null){
       }
       polygon(rest);
     }
+    remap(cheekStart+src.length,positions.length);
   }
   // Keep the thin crown beneath the belt and concentrate volume on the
   // lower shelves. Coordinates here are decorative, never added to terrain.
@@ -207,21 +240,52 @@ export function palmGarden(root,tufts=[],gate=null){
   ]){
     spur(x,y,z,rx,ry,rz);
     const o=new v(x,y+ry*.87,z);
-    bush(o,1.3,true);
+    const from=positions.length;
+    bush(o,1.3,true);plants.bed(o,1.28,true);
     for(let j=0;j<3;j++){
       const a=rand()*6.28;
-      bush(new v(x+rx*.48*Math.cos(a),y+ry*.79,z+rz*.5*Math.sin(a)),.81+rand()*.54,j===1);
+      const q=new v(x+rx*.48*Math.cos(a),y+ry*.79,z+rz*.5*Math.sin(a)),s=.81+rand()*.54;
+      bush(q,s,j===1);
+      plants.bed(q,s,j===1);
     }
+    plants.hide(from,positions.length);
   }
+  // Preserve the procedural beds for slow or missing kit loads. Keep
+  // the generator's random consumption and the adjacent relief intact.
+  const nursery=gate?.nursery,oldPos=[],oldCol=[];
+  function gardenBed(o,s,flowers){
+    bush(o,s,flowers);
+    nursery?.meadow(o.x,o.y,o.z,s,flowers);
+  }
+  function retain(from){
+    if(!nursery)return;
+    const prior=oldPos.length;
+    oldPos.push(...positions.splice(from));
+    oldCol.push(...colors.splice(from));
+    isRock.length-=(oldPos.length-prior)/3;
+  }
+  const strip=positions.length;
   for(let i=0;i<18;i++){
     const x=-149+i*1.04;
-    bush(new v(x,12.07,-19.65+rand()*.6),1.2+rand()*.96,i%3===0);
+    gardenBed(new v(x,12.07,-19.65+rand()*.6),1.2+rand()*.96,i%3===0);
   }
-  for(let i=0;i<9;i++)bush(new v(-148.48,12.14,-18+i*1.29),1.48+rand()*.5,i%2===0);
-  for(let i=0;i<8;i++)bush(new v(-114-i*1.8,12.14,-10.18+rand()),1.43+rand()*.73,i%3===0);
+  for(let i=0;i<9;i++)gardenBed(new v(-148.48,12.14,-18+i*1.29),1.48+rand()*.5,i%2===0);
+  for(let i=0;i<8;i++)gardenBed(new v(-114-i*1.8,12.14,-10.18+rand()),1.43+rand()*.73,i%3===0);
+  retain(strip);
   for(const [x,y,z,r,k,trail=0] of tufts){
+    if(!trail&&x<=-110&&y>=12){
+      const start=positions.length;
+      gardenBed(new v(x,y,z),r,k%3===0);
+      retain(start);
+      continue;
+    }
+    const from=positions.length;
     bush(new v(x,y,z),r,k%3===0);
+    const pos=new v(x,y-.08,z);
+    if(trail)plants.bank(pos,0,r,.28,k%3===0,trail*.21,true);
+    else plants.bed(pos,r,k%3===0);
     for(let j=0;j<trail;j++)leaf(new v(x,y-.21*j,z),j%2?.44:2.72,.32,.02,-.39,.2,greens[2+j%2]);
+    plants.hide(from,positions.length);
   }
 
   // Only the small island inside the guest path gets this leaning date palm.
@@ -265,7 +329,20 @@ export function palmGarden(root,tufts=[],gate=null){
       }
     }
   }
+  const date=positions.length;
   pathPalm();
+  retain(date);
+  if(nursery){
+    nursery.datePalm();
+    const leaves=new T.BufferGeometry();
+    leaves.setAttribute('position',new T.Float32BufferAttribute(oldPos,3));
+    leaves.setAttribute('color',new T.Float32BufferAttribute(oldCol,3));
+    leaves.computeVertexNormals();
+    const spare=new T.Mesh(leaves,material);
+    spare.receiveShadow=true;
+    root.add(spare);
+    nursery.retire(spare);
+  }
   finish();
   // Preserve the planted face behind the shops and finish the newly
   // exposed returns. The intake panel grid on the puzzle side stays intact.
@@ -281,9 +358,18 @@ export function palmGarden(root,tufts=[],gate=null){
     cliff(-83,-7,-83,-18,8,20,.46,5,.85);
     finish();
     // Separate the old jamb from the hill so the imported return can replace it.
-    for(const [a,b,top] of gate.jamb)cliff(a[0],a[1],b[0],b[1],8,top,.62,4,.95);
+    for(const [a,b,top] of gate.jamb)cliff(a[0],a[1],b[0],b[1],8,top,.62,4,.95,false);
     const oldReturn=finish();
-    parkAsset('PalmReturn',model=>{
+    parkAsset('PalmReturn',legacy=>{
+      parkAsset('SwimReturn',asset=>{
+        const rock=asset.getObjectByName('SwimReturn');
+        if(!rock?.geometry?.attributes.color||!rock.geometry.attributes.normal||
+           !asset.getObjectByName('Joinery')||!asset.getObjectByName('Leaves'))return;
+        stoneSkin(rock,ROCK.natural,'Swim Supplies fitted arch return',undefined,0,true);
+        root.add(asset);
+        legacy.removeFromParent();gate.shopLiner.visible=false;
+      },'join-a');
+      const model=legacy;
       model.position.set(-46.7,8,-5.92);model.rotation.y=Math.PI/2;
       // Local bedding projection wraps onto the side return. Leave the shared
       // foliage material and original vertex-painted fallback intact.
@@ -300,6 +386,7 @@ export function palmGarden(root,tufts=[],gate=null){
           stone.geometry.setAttribute('uv',uv);
           stone.material=stone.material.clone();
           stone.material.setValues({map,normalMap,roughnessMap,roughness:1});
+          stoneSkin(stone,ROCK.cut,'Palm entrance · honey sandstone return',undefined,.35);
         }).catch(error=>console.warn('Keeping painted sandstone',error));
       }
       root.add(model);gate.fallback.removeFromParent();oldReturn.removeFromParent();oldReturn.geometry.dispose();
@@ -310,6 +397,8 @@ export function palmGarden(root,tufts=[],gate=null){
       bush(new v(x,9.3,z),1.1,true);
       for(let j=0;j<3;j++)bush(new v(x+(rand()-.5)*1.3,8.7,z+(rand()-.5)*1.2),.75+rand()*.4,j===1);
     }
-    finish();
+    const piers=finish();
+    if(gate.piersGroup)gate.piersGroup.add(piers);
   }
+  return plants.install();
 }

@@ -601,6 +601,17 @@ function createLands(){
     if(d.aboard(p,steps[3]))return [steps[3].z< -86.8?'Jump to the yellow ledge':'Ride toward the ledge',retry];
     return ['Wall jump to the launch lift',retry];
   };
+  // The archived park has its own milestone sequence. No lifts' feeder
+  // steps, islands, ramps or other route hints become compass targets.
+  const major=(label,anchor)=>({label,anchor});
+  const mainGoals={
+    power:major('Restore park power',breaker),palm:major('Restore Palm River'),
+    works:major('Repair Filter Works'),court:major('Restore Canopy Court'),
+    finale:major('Ride the finale lift',finale),canyon:major('Open Canyon Passage',gate)
+  };
+  d.majorObjective=()=>d.opened?null:d.across?mainGoals.canyon:!d.power?mainGoals.power:
+    !wing.returned?mainGoals.palm:!d.fuse||!d.pressure?mainGoals.works:!d.court?mainGoals.court:
+    !d.liftLock()?mainGoals.finale:null;
   return d;
 }
 

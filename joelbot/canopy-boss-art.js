@@ -1,6 +1,7 @@
 import {coat,finishBatch,polished} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 import * as T from './vendor/three.module.min.js';
+import {carrierLegs} from './carrier-legs.js?v=0.464.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 const ease=x=>T.MathUtils.smoothstep(x,0,1),up=new T.Vector3(0,1,0);
@@ -104,6 +105,44 @@ export function loadCarrier(m,name){
     };
     m.restoreWreck=()=>{m.off.flap=m.off.port=m.off.vent=m.off.broken=false;rig.visible=true;runT=0;lastT=null;previousState="";following=false};
     const clawHome=Claw.position.clone();
+    const stride=carrierLegs(rig,Hull,name,metal);
+    // Geometry-derived pincer tip reference, not a contact timestamp.
+    const clawTips=[PincerL,PincerR].map(o=>{
+      const p=o.geometry.getAttribute('position');let y=Infinity,v;
+      for(let i=0;i<p.count;i++)if(p.getY(i)<y){y=p.getY(i);v=new T.Vector3(p.getX(i),y,p.getZ(i))}
+      return [o,v];
+    });
+    let brace=null,cool=0;
+    const tipA=new T.Vector3(),tipB=new T.Vector3(),offset=new T.Vector3(),localP=new T.Vector3();
+    m.stepCarrier=stride?(g,bo,dt,bed,contact)=>{
+      stride(g,bo);
+      if(!g||!['idle','wait','recover'].includes(bo.state)||bo.gate>.1){
+        brace=null;cool=0;return;
+      }
+      if(!dt)return;
+      cool=Math.max(0,cool-dt);
+      const heldRight=g.step!=null&&g.step<2;
+      if(!brace&&cool===0&&heldRight&&Math.abs(g.turn)>.86&&g.lift>.36){
+        const [a,l]=clawTips[0],[b,r]=clawTips[1];a.localToWorld(tipA.copy(l));b.localToWorld(tipB.copy(r));
+        const q=tipA.y<tipB.y?tipA:tipB,y=bed(q.x,q.z);
+        if(y>bo.y-.20&&y<bo.y+.25&&q.y-y>-.08&&q.y-y<.36&&Math.hypot(q.x-bo.x,q.z-bo.z)>3.2){
+          brace={at:q.clone().setY(y+.025),which:q===tipA?0:1,age:0,sounded:false};
+          cool=1.8;
+        }
+      }
+      if(!brace)return;
+      brace.age+=dt;
+      const [node,v]=clawTips[brace.which];node.localToWorld(tipA.copy(v));
+      const gain=ease(brace.age/.10)*(1-ease((brace.age-.23)/.16));
+      offset.copy(brace.at).sub(tipA);
+      if(brace.age>=.39||Math.hypot(offset.x,offset.z)>.73||Math.abs(offset.y)>.57){brace=null;return}
+      const target=localP.copy(tipA).addScaledVector(offset,gain);
+      rig.worldToLocal(target);rig.worldToLocal(tipA);
+      Claw.position.add(target.sub(tipA));extend(Claw.position.distanceToSquared(clawHome)>.002);
+      if(!brace.sounded&&gain>.98&&Math.abs(offset.y*(1-gain))<.028){
+        brace.sounded=true;contact(brace.at,.5,'claw');
+      }
+    }:null;
     // Telescoping shoulder sleeve, shown only while the socket is slid out for the sweep.
     const sleeve=new T.Mesh(new T.CylinderGeometry(.34,.38,1,14,1,true),metal);sleeve.visible=false;sleeve.castShadow=true;rig.add(sleeve);
     const collar=new T.Mesh(new T.TorusGeometry(.37,.07,8,16),new T.MeshStandardMaterial({color:0xf2b72a,roughness:.45}));sleeve.add(collar);collar.rotation.x=Math.PI/2;collar.position.y=.5;
@@ -120,6 +159,46 @@ export function loadCarrier(m,name){
       Claw.rotation.set(idle*Claw.rotation.x,p.yaw,p.roll);
       const spread=p.spread-idle*PincerL.rotation.z;
       PincerL.rotation.z=-spread;PincerR.rotation.z=spread;
+      extend(Claw.position.distanceToSquared(clawHome)>.002);
+    };
+    // Reuse the real pincer apexes and existing hydraulic socket. Match
+    // the same world-space torso mark as the player's caught presentation.
+    m.grabPose=(a,t)=>{
+      const holding=a.phase==='hold',after=holding?0:t-a.released;
+      if(after>=.31)return;
+      const k=holding?ease(a.age/.16):1-ease(after/.31);
+      const gap=holding?.18+.24*(1-ease(a.age/.14))+(a.hit?.28:0):.22+.57*ease(after/.14);
+      const [l,lv]=clawTips[0],[r,rv]=clawTips[1];
+      Claw.rotation.x+=(-.62-.12*ease(a.age/.56))*k;Claw.rotation.y+=-.46*k;Claw.rotation.z+=(.76+.08*ease(a.age/.56))*k;
+      if(holding){
+        // The head inclines toward the held player; the face reaction
+        // reads as a quick double-take at the moment of the escape strike.
+        Head.rotation.x+=.14*ease((a.age-.12)/.53);
+        Head.rotation.z+=-.09*ease(a.age/.68);
+      }
+      PincerL.rotation.z=-gap;PincerR.rotation.z=gap;
+      l.localToWorld(tipA.copy(lv));r.localToWorld(tipB.copy(rv));
+      tipA.lerp(tipB,.5);
+      const launch=a.phase==='air'?Math.min(.91,after*a.pace*.75):0;
+      localP.set(a.x+a.dx*launch,a.y+.68+after*1.25,a.z+a.dz*launch);
+      rig.worldToLocal(localP);rig.worldToLocal(tipA);
+      offset.copy(localP).sub(tipA).multiplyScalar(k).clampLength(0,5.8);
+      Claw.position.add(offset);extend(Claw.position.distanceToSquared(clawHome)>.002);
+    };
+    // A visor clang is a mechanical flinch, not another damage level.
+    // Drive head/claw independently, leaving scoop origin and attack timing.
+    m.escapeRecoil=(k,side)=>{
+      Head.rotation.x-=.54*k;
+      Head.rotation.y=.27*k*side;
+      Head.rotation.z+=.17*k*side;
+      Head.position.y+=.16*k;
+      Head.position.z-=.31*k;
+      Claw.position.x+=.51*k;
+      Claw.position.y+=.39*k;
+      Claw.position.z-=.63*k;
+      Claw.rotation.x+=.51*k;
+      Claw.rotation.z-=.42*k;
+      PincerL.rotation.z-=.28*k;PincerR.rotation.z+=.28*k;
       extend(Claw.position.distanceToSquared(clawHome)>.002);
     };
     m.poseCarrier=(state,u,hits,fall,tilt,eye,t,durations,stage,gate=1)=>{
@@ -162,7 +241,7 @@ export function loadCarrier(m,name){
       const sway=sweep?ease(u/.18)*(1-ease((u-durations.SWEEP_WIND-durations.SWEEP_HIT)/durations.SWEEP_SETTLE)):0;
       const pitch=state==='hurt'?tilt-(H===2?.05:0):-.35*wind+.40*follow;
       rig.rotation.set((pitch+.05*Math.max(0,damage-1)*(1-slump)*(1-cast))*.25+slump*.04,lean-.31*wind+.20*follow,-.23*recoil-.07*slump);
-      rig.position.y=.45*fall+.55*recoil+.139*slump;
+      rig.position.set(0,.45*fall+.55*recoil+.139*slump,0);
       rig.scale.y=1-.112*slump-.644*blast;
       rig.scale.x=1+.08*blast;
       const lift=Math.sin(Math.PI*cast)*(1-follow);
@@ -211,7 +290,7 @@ export function loadCarrier(m,name){
       Lights.visible=!dead||stage==='recoil';Bay.material.emissiveIntensity=Lights.visible?.19+.35*gate:0;
       Head.position.copy(head);Head.position.y+=.085*slump;
       Head.rotation.z=-.044*damage-slump*.17;
-      Head.rotation.x=.22*slump;
+      Head.rotation.x=.22*slump;Head.rotation.y=0;
       display.faceOpen.value=dead?(Lights.visible?.124:-1):eye;
       display.faceColor.value.copy(m.display.faceColor.value);
       // Panels are either on the carrier or already free debris (boss-view owns the hand-off).

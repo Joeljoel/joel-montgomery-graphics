@@ -1,9 +1,12 @@
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,bake} from './models.js?v=0.10.0';
+import {group,part} from './models.js?v=0.10.0';
 
 // Local to the same origin as the staff crossing. Follow the outer radius of
 // the netted turn, with a second row of green shoulders behind the saddles.
-export function palmRidge(parent){
+export function palmRidge(parent,loadAsset,nursery){
+  const fallback=group(parent);
+  const formed=group(parent);
   const leaf=new T.IcosahedronGeometry(1,1);
   const rock=new T.DodecahedronGeometry(1);
   const p=rock.attributes.position;
@@ -32,10 +35,11 @@ export function palmRidge(parent){
   const underside=frond.clone();
   underside.setIndex(faces);underside.computeVertexNormals();
   let n=0;
-  for(const row of rows){
-    const g=group(parent);
-    function lump(shape,c,x,y,z,w,h,b,a){
-      const m=part(g,shape,c,x,y,z);
+  for(const [rowIndex,row] of rows.entries()){
+    const g=nursery.backup,stone=group(parent),old=rowIndex===2?fallback:stone;
+    function lump(shape,c,x,y,z,w,h,b,a,target=g){
+      const m=part(target,shape,c,x,y,z);
+      if(shape===rock&&((c>>16)&255)>((c>>8)&255))rockPart(m,ROCK.high);
       m.scale.set(w,h,b);m.rotation.y=a;
     }
     function palm(x,y,z,h,a){
@@ -53,12 +57,13 @@ export function palmRidge(parent){
       }
     }
     for(const [x,z,h] of row){
+      nursery.ridge('Ridge '+rowIndex,n,x,z,h);
       const k=n++,a=k*2.4,dx=Math.cos(a),dz=Math.sin(a);
       // Long-distance folds extend down under the water plane.
       lump(leaf,k%2?0x50885a:0x417c5e,x-35,h*.36,z-12,24,23+6*dx,28,a);
-      lump(rock,0xa56949,x,h*.34-3,z,11,h*.46+3,11,a);
-      lump(rock,sand[k%4],x+dx,h*.73,z+dz,10.5,h*.22,10,a+.37);
-      lump(rock,sand[(k+1)%4],x+dx,h*.94,z+dz,8,.1*h,8.3,a-.14);
+      lump(rock,0xa56949,x,h*.34-3,z,11,h*.46+3,11,a,old);
+      lump(rock,sand[k%4],x+dx,h*.73,z+dz,10.5,h*.22,10,a+.37,old);
+      lump(rock,sand[(k+1)%4],x+dx,h*.94,z+dz,8,.1*h,8.3,a-.14,old);
       // Green mats at the sunlit rim and a smaller crown on the front shelf.
       lump(leaf,0x478441,x,h,z,7.5,1.9,7.2,a);
       if([2,4,5,7,10,11].includes(k)){
@@ -76,9 +81,20 @@ export function palmRidge(parent){
         lump(leaf,k%2?0x97c638:0x81bb42,X+1.7,Y+s*.43,Z+2,s*.78,s*.6,s*.7,a);
       }
     }
-    const mesh=bake(g);
+    if(!stone.children.length)continue;
+    const mesh=bakeStone(stone,'Palm River west ridge');
     mesh.castShadow=mesh.receiveShadow=false;
     mesh.material.shininess=6;
     mesh.material.specular.setHex(0x101010);
   }
+  const old=bakeStone(fallback,'Palm River west return legacy fallback');
+  old.castShadow=old.receiveShadow=false;
+  old.material.shininess=6;old.material.specular.setHex(0x101010);
+  loadAsset('PalmWestReturn',asset=>{
+    const face=asset.getObjectByName('PalmWestReturn');
+    if(!face?.isMesh||!face.material?.map)return;
+    face.castShadow=false;face.receiveShadow=true;
+    asset.name='Palm River west return · formed strata';
+    formed.add(asset);fallback.visible=false;
+  },'0.501.0-dev');
 }

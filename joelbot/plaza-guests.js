@@ -1,14 +1,14 @@
-import {advanceWalk,plantSteps} from './guest-walk.js?v=0.333.0-dev';
-import {visitorArt} from './guest-art.js?v=0.350.0-dev';
+import {advanceWalk,plantSteps,reactRig,resetReactionRig} from './guest-walk.js?v=0.479.0-dev';
+import {visitorArt} from './guest-art.js?v=0.483.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part,bake} from './models.js?v=0.10.0';
-import {detailed} from './crowd.js?v=0.380.0-dev';
+import {detailed} from './crowd.js?v=0.483.0-dev';
 
 // Simplified Joelbot proportions. Bake by joint rather than animating a
 // second player rig. Nothing here registers as a platform, actor or pickup.
 // v0.77: exported for the returning staff (staff-crew.js); dress(parts) adds a costume before baking.
-export function guest(parent,accent,seated,dress,articulate=false,{freeLegs=false,kid=false,cast,wardrobe=dress?.name}={}){
+export function guest(parent,accent,seated,dress,articulate=false,{freeLegs=false,kid=false,cast,wardrobe=dress?.name,clothes}={}){
   const root=group(parent),body=group(root),head=group(body,0,seated ? .64 : .96,0);
   const shell=0xfff2d1,boot=0x172a49;
   function mould(g,c,x,y,z,w,h,d,r){
@@ -33,7 +33,7 @@ export function guest(parent,accent,seated,dress,articulate=false,{freeLegs=fals
     dress({head,body,mould,shell,boot});
     return {head:bake(head)?.geometry,body:bake(body)?.geometry};
   }:null;
-  if(visitorArt(rig,accent,{kid,seated,freeLegs,articulate,cast,wardrobe,extras}))return rig;
+  if(visitorArt(rig,accent,{kid,seated,freeLegs,articulate,cast,wardrobe,extras,clothes}))return rig;
 
   // Synchronous meshes until the optional template is ready, also used offline.
   mould(head,accent,0,0,0,.69,.6,.61,.235);
@@ -112,12 +112,20 @@ export function plazaGuests(parent,height,evac){
       return;
     }
     walker.root.visible=child.root.visible=true;
-    walker.root.position.x=0;walker.root.position.y=0;
-    child.root.position.set(-1.35,0,2.1);child.root.rotation.y=1.08;
+    if(!walker.reacting){walker.root.position.x=0;walker.root.position.y=0}
+    if(!child.reacting){child.root.position.set(-1.35,0,2.1);child.root.rotation.y=1.08}
     const dx=camera.position.x-parent.position.x-patch.position.x;
     const dz=camera.position.z-patch.position.z,dy=camera.position.y-height;
     patch.visible=near[0]=near[1]=visible()&&detailed(Math.hypot(dx,dy-.6,dz),near[0]);
     if(!patch.visible)return;
+    // NPC follow-up: contact: a reacting plaza guest follows the shared overlay pose (same as the far tier), then resumes.
+    for(const [i,b] of [walker,child].entries()){
+      const e=step.far[i],hit=e.contact?.react?e.pose(time):null;
+      if(!hit?.react?.motion)resetReactionRig(b);
+      if(hit?.react){b.reacting=true;b.root.position.set(hit.x-patch.position.x,hit.y-height,hit.z-patch.position.z);reactRig(b,hit,hit.h)}
+      else if(b.reacting){b.reacting=false;b.root.rotation.set(0,i?1.08:0,0);b.body.position.y=0;for(const leg of b.legs)leg.rotation.set(0,0,0)}
+    }
+    if(walker.reacting)return;
     const {h,u,sign,travel}=walk(time);
     const speed=Math.max(0,Math.min(1,u,5-u));
     walker.root.position.z=sign*(travel-2);

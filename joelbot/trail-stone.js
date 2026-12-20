@@ -1,5 +1,6 @@
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,bake} from './models.js?v=0.10.0';
+import {group,part} from './models.js?v=0.10.0';
 
 // Layer the blank retaining face beyond the inlet footbridge. The route
 // turns north at x190, well west of these shelves on the outer rim.
@@ -10,6 +11,7 @@ export function trailStone(parent,d){
   const yaw=-Math.atan2(4,18);
   function tuft(geo,col,x,y,z,w,h,r){
     const partMesh=part(g,geo,col,x,y,z);
+    if(geo===rock&&((col>>16)&255)>((col>>8)&255))rockPart(partMesh,ROCK.natural);
     partMesh.scale.set(w,h,r);
     return partMesh;
   }
@@ -30,5 +32,5 @@ export function trailStone(parent,d){
       tuft(leaf,k%2?0x368342:0x81b92d,x+.19*Math.cos(k*3),top+.23-.33*k,z+1.49,s,s*1.6,s*.7).rotation.z=.5*Math.cos(k*3);
     }
   }
-  bake(g).castShadow=false;
+  bakeStone(g,'Canopy linked arch · rock shelves only').castShadow=false;
 }

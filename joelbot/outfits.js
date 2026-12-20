@@ -1,7 +1,9 @@
-import {journeys} from './journeys.js?v=0.419.1-dev';
+import {journeys} from './journeys.js?v=0.493.0-dev-top1';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {finish} from './lighting.js';
 import {fitPoncho} from './poncho.js?v=0.270.0-dev';
+import {standaloneWardrobe} from './standalone-wardrobe.js?v=0.481.0-dev';
+import {vintageSurfTee} from './surf-tee.js?v=raglan-1';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,bake} from './models.js?v=0.133.0-dev';
 
@@ -166,6 +168,8 @@ function fitBoardshorts(root,piece,item){
 export function outfitModel(root,tailored=false){
   const pieces=[];
   const travel=tailored?journeys(root):null;
+  const standalone=tailored?standaloneWardrobe(root):null;
+  const surfTee=tailored?vintageSurfTee(root):null;
   let hem,swim,western,shorts;
   // Fetch once on first use. Each piece retains its own wardrobe visibility
   // and the existing procedural gear stays in place until the kit is ready.
@@ -267,7 +271,7 @@ export function outfitModel(root,tailored=false){
     attach('feet',1,name+'Boot',fin);
     attach('feet',2,name+'Boot',boot,side);
   }
-  const dress=selection=>{for(const update of pieces)update(selection);travel?.(selection)};
-  dress.tick=(p,s,pose)=>{hem?.(p,s);shorts?.();travel?.tick(p,s,pose)};
+  const dress=selection=>{for(const update of pieces)update(selection);travel?.(selection);standalone?.set(selection);surfTee?.(selection.torso)};
+  dress.tick=(p,s,pose)=>{hem?.(p,s);shorts?.();travel?.tick(p,s,pose);standalone?.tick(p,s);surfTee?.tick?.()};
   return dress;
 }

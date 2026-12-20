@@ -12,8 +12,8 @@ const sites=[
   [94.25,-24.56,'Palm'],[91,-23,'Palm']
 ];
 
-export function canopyGrove(live,dec){
-  const forest=forestSites(live);
+export function canopyGrove(live,dec,shade){
+  const forest=forestSites(live,shade);
   const batches=new Map(),rain=[],cells=new Map(),matrix=new T.Object3D();
   function replace(start,key,x,y,z,a,s,h=s,d=s){
     if(start===dec.children.length)return;
@@ -108,7 +108,7 @@ function leafLight(material){
 
 // Keep the existing procedural objects at their exact anchors until the
 // entire kit validates. This also keeps the original planting RNG intact.
-function forestSites(live){
+function forestSites(live,shade){
   const backups=new Map(),sets=new Map(),pose=new T.Object3D();
   function stage(parent,start,key,x,y,z,yaw,s,h,d,district,casts){
     const bucket=district+(casts?' trees':' crowns');
@@ -117,7 +117,8 @@ function forestSites(live){
       backups.set(bucket,g);live.add(g);
     }
     backups.get(bucket).add(...parent.children.slice(start));
-    const id=key+(casts?'':' rim')+(x<138?' west':' east');
+    // Separate the distant Palm River sites from the Canopy Court bounds.
+    const id=district==='Palm'?key+' Palm':key+(casts?'':' rim')+(x<138?' west':' east');
     if(!sets.has(id))sets.set(id,{key,casts,items:[]});
     pose.position.set(x,y,z);pose.rotation.y=yaw;pose.scale.set(s,h,d);pose.updateMatrix();
     const hue=Math.sin(x*.58+z*1.79),tone=Math.cos(z*.35-x*.71);
@@ -135,6 +136,12 @@ function forestSites(live){
     stage(parent,start,key,x,y,z,-a,w,s*(.97+.028*f),w*(.98-.09*f),zone,true);
   }
   function crest(parent,start,zone,x,y,z,yaw,w,h,d){
+    // These crowns formerly cast nothing. Model the broad silhouette, not
+    // every skirt or leaf. Main park forest and shade trees keep their LOD.
+    if(shade&&h>=.85&&w>=.95&&zone!=='bluffs'){
+      shade.lobe(x,y+1.05*h,z,1.13*w,1.04*h,1.05*d,'Canopy rim trees',yaw);
+      shade.lobe(x+.5*w*Math.cos(yaw),y+1.62*h,z+.5*d*Math.sin(yaw),.69*w,.61*h,.64*d,'Canopy rim trees',yaw);
+    }
     // Open up the lip at irregular intervals with a visible forked trunk.
     // These lower, wind-pruned crowns stay on the old skyline anchors.
     if(zone!=='bluffs'&&h>1&&Math.sin(x*.62+z*.41)>.48){
@@ -198,5 +205,8 @@ function forestSites(live){
       backups.clear();
     },'0.406.0-dev');
   }
-  return {tree,crest,install,update};
+  function palmSite(backup,key,x,y,z,yaw,w,h){
+    stage(backup,0,key,x,y,z,yaw,w,h,w,'Palm',true);
+  }
+  return {tree,crest,install,update,palmSite};
 }

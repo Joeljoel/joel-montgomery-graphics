@@ -20,23 +20,57 @@ export function propulsion(scene){
   const root=group(scene),shell=flame(),jet=turbineJet(scene);
   root.name='Boot jets';
   const blue=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.82,depthWrite:false});
-  const white=new T.MeshBasicMaterial({color:0xf6fffc});
-  const cyan=new T.MeshBasicMaterial({color:0x2eefff});
-  const sparks=new T.IcosahedronGeometry(.041,1);
+  const white=new T.MeshBasicMaterial({color:0xf6fffc,transparent:true,depthWrite:false});
+  const shard=new T.InstancedMesh(new T.IcosahedronGeometry(.061,0),new T.MeshBasicMaterial({transparent:true,opacity:.92,depthWrite:false}),18);
+  shard.name='Exhaust breakup';shard.frustumCulled=false;shard.count=0;scene.add(shard);
+  const bits=[],stamp=new T.Object3D(),tone=new T.Color(),down=new T.Vector3(0,-1,0),rear=new T.Vector3(0,0,-1),axis=new T.Vector3();
+  let seq=0,clock=0,nextBoot=0,nextBack=0,bootLevel=0,backLevel=0,backKind=null,bootAge=1,backAge=1,peakBoot=0,peakBack=0;
+  function shed(at,dir,n,body){
+    for(let i=0;i<n&&bits.length<18;i++){
+      const k=++seq,a=k*2.39996,ttl=.151+.079*((k*.618)%1);
+      const hot=body&&i<2;
+      const start=at.clone().addScaledVector(dir,hot ? .28+.22*i : .10+.095*i);
+      const speed=dir.clone().multiplyScalar(2.45+(k%4)*.38);
+      speed.x+=1.08*Math.cos(a);speed.z+=1.08*Math.sin(a);speed.y+=.48*Math.sin(a*2);
+      if(hot)speed.multiplyScalar(.76);
+      bits.push({start,speed,born:clock,ttl,k,hot,dir});
+    }
+  }
+  function paint(){
+    let i=0;
+    for(let n=bits.length-1;n>=0;n--)if(clock-bits[n].born>=bits[n].ttl)bits.splice(n,1);
+    for(const b of bits){
+      const age=clock-b.born,u=age/b.ttl,r=(1-u)**1.35;
+      stamp.position.copy(b.start).addScaledVector(b.speed,age);
+      if(b.hot&&u<.65){
+        const swell=Math.max(0,1-u/.67), wide=(b.k%2?1.55:1.12)*swell;
+        stamp.quaternion.setFromUnitVectors(down,b.dir);
+        stamp.rotateZ((b.k%2?1:-1)*(.17+u*.51));
+        stamp.scale.set(.76*r+wide,1.55*r+3.2*swell,.72*r+wide*.71);
+      }else{
+        stamp.rotation.set(b.k+age*14,b.k*.52+age*10,0);stamp.scale.set(.75*r,1.55*r,.72*r);
+      }
+      stamp.updateMatrix();shard.setMatrixAt(i,stamp.matrix);
+      tone.set(b.hot&&u<.37?(b.k%2?0xcdffff:0xffefbb):u<.29?(b.k%3===0?0x92efff:0xfff0b2):0xff913d).multiplyScalar(.47+.53*r);
+      shard.setColorAt(i++,tone);
+    }
+    shard.count=i;if(i){shard.instanceMatrix.needsUpdate=true;shard.instanceColor.needsUpdate=true}
+  }
   const chassis=scene.getObjectByName('Chassis');
   const pair=[-1,1].map(side=>{
     const plume=group(root);
     part(plume,shell,blue,0,0,0);
     part(plume,shell,white,0,0,0).scale.set(.64,.68,.64);
-    const flecks=Array.from({length:4},(_,i)=>part(plume,sparks,i%2?cyan:white,0,0,0));
     for(const m of plume.children)m.castShadow=m.receiveShadow=false;
-    return {plume,side,flecks,boot:scene.getObjectByName(side>0?'LeftBoot':'RightBoot')};
+    return {plume,side,boot:scene.getObjectByName(side>0?'LeftBoot':'RightBoot')};
   });
   const anchor=new T.Vector3();
-  let since=0,lastReset=-1;
+  let since=0,lastReset=-1,backSocket;
   let kind,length;
   function thrust(s,p){
     kind=null;
+    if(s.resetId!==lastReset){bits.length=0;clock=nextBoot=nextBack=0;bootLevel=backLevel=peakBoot=peakBack=0;bootAge=backAge=1;backKind=null;shard.count=0;}
+    const dt=Math.min(.05,Math.max(0,s.elapsed||0));clock+=dt;
     const sprint=s.running&&s.sprinting&&!s.airborne&&!s.slide&&!s.grinding&&Math.hypot(p.vx,p.vz)>2;
     if(!sprint||s.resetId!==lastReset)since=0;
     lastReset=s.resetId;
@@ -59,14 +93,38 @@ export function propulsion(scene){
     }
     length=kind==='sprint'?.51+.88*kick:kind==='dash'?power*1.18:power*.92;
     const pullback=sprint?.4*kick:mega?.19*power:0;
-    root.visible=(feet||!kind)&&power>.01;
-    if(!root.visible)return pullback;
+    const bNow=feet?power:0, rNow=kind?length:0;
+    const bBurst=dt&&bootLevel>.25&&bNow<bootLevel-.012&&clock>=nextBoot;
+    const rBurst=dt&&backKind&&backLevel>.27&&rNow<backLevel-.012&&clock>=nextBack;
+    if(bNow>.012&&bNow>=peakBoot*.30){bootAge=0;peakBoot=Math.max(peakBoot,bNow)}else{bootAge+=dt}
+    if(rNow>.012&&rNow>=peakBack*.29){backAge=0;backKind=kind;peakBack=Math.max(peakBack,rNow)}else{backAge+=dt}
+    const fade=(a,d)=>Math.max(0,1-a/d)**1.6;
+    if(bootAge>=.22)peakBoot=0;
+    if(backAge>=.22){peakBack=0;backKind=null;}
+    const bootTail=bootAge>0&&bootAge<.22?peakBoot*.30*fade(bootAge,.22):0;
+    if(backAge>0&&backKind){kind??=backKind;length=Math.max(rNow,peakBack*.29*fade(backAge,.22));}
+    bootLevel=bNow;backLevel=rNow;
+    if(bBurst)nextBoot=clock+.041;
+    if(rBurst){
+      nextBack=clock+.043;
+      const body=scene.getObjectByName('Joelbot');
+      if(body&&chassis){
+        backSocket??=body.getObjectByName('Charge');
+        axis.copy(rear).transformDirection(body.matrixWorld);
+        (backSocket||chassis).localToWorld(backSocket?anchor.set(0,0,-.012):anchor.set(0,.49,-.317));
+        anchor.addScaledVector(axis,.19);shed(anchor,axis.clone(),3,rNow>.07||backAge<.065);
+      }
+    }
+    const bootVisual=feet||bootTail>.01;
+    const visualPower=bootVisual?Math.max(bNow,bootTail):power;
+    root.visible=(bootVisual||!kind)&&visualPower>.01;
+    if(!root.visible){paint();return pullback;}
     root.position.set(p.x,p.y,p.z);root.rotation.y=p.face;
     for(const emitter of pair){
-      const {plume,side,flecks,boot}=emitter;
+      const {plume,side,boot}=emitter;
       // Track the animated sockets while the exhaust direction stays in world space.
       if(boot&&chassis){
-        if(feet){
+        if(bootVisual){
           emitter.socket??=scene.getObjectByName('Joelbot asset')?.getObjectByName(boot.name);
           (emitter.socket||boot).localToWorld(anchor.set(0,emitter.socket?-.128:-.18,0));
         }
@@ -74,15 +132,13 @@ export function propulsion(scene){
         plume.position.copy(root.worldToLocal(anchor));
       }else plume.position.set(side*.19,.67,0);
       plume.rotation.x=angle;
-      const radius=.56+.56*Math.min(1,power);
-      plume.scale.set(radius,power*(1+.065*Math.sin(s.time*65+side)),radius);
-      for(let i=0;i<flecks.length;i++){
-        const u=(s.time*5+i*.25)%1,a=i*2.4+side;
-        flecks[i].position.set(.14*Math.cos(a),-.3-u*.96,.14*Math.sin(a));
-        const r=Math.sin(Math.PI*u);
-        flecks[i].scale.set(r,r*2,r);
-      }
+      const radius=.48+.52*Math.min(1,visualPower);
+      plume.scale.set(radius,visualPower*(1+.082*Math.sin(s.time*65+side)),radius);
+      if(bBurst&&boot&&chassis)shed(plume.getWorldPosition(anchor),down,2,bNow>.08||bootAge<.063);
     }
+    blue.opacity=bootTail>bNow?.70*fade(bootAge,.22):.82;
+    white.opacity=bootTail>bNow?.80*fade(bootAge,.22):1;
+    paint();
     return pullback;
   }
   // Limit the plume against the final camera, including Photo Flight.

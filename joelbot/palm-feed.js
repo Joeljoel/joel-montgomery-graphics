@@ -241,14 +241,23 @@ export function returnPose(belt,trayX){
 // one boat can occupy the transfer table, even after three quick launches.
 export function palmDispatch(){
   const lanes=Array.from({length:3},()=>({stock:true,held:true,drop:0,clear:0,deliveries:0,age:-1}));
-  let spacing=0;
+  // Dropped tubes have priority over replacement stock. One may climb
+  // before a fork is free, then wait at the head of the lift.
+  const pending=[];
+  let spacing=0,lifting=null,age=0;
+  function take(i){
+    const lane=lanes[i],boat=lane.trayRing;
+    lane.trayRing=null;
+    return boat;
+  }
   function tick(dt,running,occupied,depart){
+    if(!running){pending.length=0;lifting=null;age=0}
     for(let i=0;i<3;i++){
       const l=lanes[i];
-      l.arrived=l.landed=false;
+      l.arrived=l.landed=l.accepted=false;
       if(!running){
         l.stock=l.held=true;l.clear=l.drop=l.deliveries=0;
-        spacing=0;l.age=-1;continue;
+        spacing=0;l.age=-1;l.cargo=l.forkRing=l.trayRing=null;continue;
       }
       if(depart[i]&&l.stock){l.stock=false;l.clear=0}
       if(l.stock||!l.held)continue;
@@ -261,25 +270,35 @@ export function palmDispatch(){
       if(l.clear<.24)continue;
       l.drop=Math.min(1,l.drop+dt/.72);
       if(l.drop===1){
+        l.trayRing=l.forkRing;l.forkRing=null;
         l.landed=true;l.stock=true;l.held=false;l.clear=l.drop=0;l.deliveries++;
       }
     }
     spacing=Math.max(0,spacing-dt);
+    if(lifting)age=Math.min(climbTime,age+dt);
+    if(!lifting&&pending.length&&spacing===0){
+      lifting=pending.shift();age=0;spacing=sortTime+.15;
+    }
     for(const l of lanes){
       if(l.held)continue;
       if(l.age<0){
-        if(spacing>0)continue;
-        l.age=0;spacing=sortTime+.15;
+        if(lifting){
+          l.accepted=true;l.cargo=lifting;l.age=age;lifting=null;
+        }else{
+          if(spacing>0)continue;
+          l.age=0;spacing=sortTime+.15;
+        }
       }else if((l.age+=dt)>=journey){
+        l.forkRing=l.cargo;l.cargo=null;
         l.arrived=true;l.held=true;l.age=-1;
       }
     }
   }
-  return {lanes,tick,reset(){tick(0,false,null,null)},get transfer(){return lanes.findIndex(l=>l.age>=climbTime)}};
+  return {lanes,tick,take,enqueue(b){pending.push(b)},get lifting(){return lifting},get liftAge(){return age},reset(){tick(0,false,null,null)},get transfer(){return lanes.findIndex(l=>l.age>=climbTime)}};
 }
 
 // Flush return rollers, with the final raft length completely inside a
-// hood. This is a local visual return, not an underground inventory.
+// hood. The covered handoff feeds the existing uphill return.
 function runoutReturn(parent,b){
   const g=group(parent,0,b.height,b.z),length=b.start-b.end,mid=(b.start+b.end)/2;
   box(g,navy,mid,-.12,0,length,.08,2.27);
@@ -362,7 +381,7 @@ export function palmStationView(live,d,player){
   const belt=returnBelt((d.hillside.chute.z0+d.hillside.chute.z1)/2);
   const supply=staff.trays.map(()=>palmRaft(live,adult)),poses=staff.trays.map(t=>returnPose(belt,t.x-O));
   for(let i=0;i<3;i++)supply[i].name='Palm return '+i;
-  let hero=palmRaft(live,adult);
+  let hero=palmRaft(live,adult),unassigned=null;
   const guests=staff.trays.map(()=>palmRaft(live,adult));
   const occupied=[false,false,false],depart=[false,false,false];
   const queue=palm.queue,lastGuest=[null,null,null];
@@ -388,7 +407,7 @@ export function palmStationView(live,d,player){
       hero.geometry=template.geometry;
       width(hero,adult);
     }
-    let opening=0;
+    let opening=0,guestX=Infinity;
     for(const [a,m] of returning){
       const at=running&&(a.phase==='pool'||a.phase==='walk')&&queue.raftAt(a,a.pose());
       if(!at){
@@ -398,14 +417,17 @@ export function palmStationView(live,d,player){
       if(a.phase==='pool'&&a.age>1.25)m.geometry=openRing;
       m.position.set(at[0],at[1],at[2]);m.rotation.set(at[4]||0,at[3],at[5]||0,'YXZ');
       if(a.phase==='walk'&&a.walk>=queue.rollAt){
+        guestX=Math.min(guestX,at[0]);
         const u=Math.max(0,Math.min(1,(queue.belt.hood+2.65-at[0])/1.5,1-(a.walk-queue.hiddenAt)/.34));
         opening=Math.max(opening,u*u*(3-2*u));
       }
     }
+    if(running&&d.spares?.rollPalm)
+      opening=Math.max(opening,d.spares.rollPalm(dt,queue.belt,flow,guestX));
     shutter(opening,running?dt:0);
     for(let i=0;i<3;i++){
       const t=staff.trays[i],a=queue.riders[i];
-      occupied[i]=Math.abs(player.x-t.x)<1.65&&Math.abs(player.z-t.z)<1.44&&Math.abs(player.y-t.h)<4;
+      occupied[i]=queue.atMouth(i)||Math.abs(player.x-t.x)<1.65&&Math.abs(player.z-t.z)<1.44&&Math.abs(player.y-t.h)<4;
       depart[i]=false;
       const rider=lastGuest[i];
       if(rider?.phase==='pool'&&running){
@@ -432,7 +454,7 @@ export function palmStationView(live,d,player){
     if(ride&&ride!==lastRide){
       // A bare jump neither consumes nor restarts a pending delivery.
       heroLoaded=!!palm.raft?.mounted&&flow.lanes[lane].stock;
-      depart[lane]=heroLoaded;
+      depart[lane]||=heroLoaded;
       if(heroLoaded){
         const spare=hero;hero=stock[lane];stock[lane]=spare;
         width(hero,adult);hero.quaternion.identity();
@@ -463,8 +485,15 @@ export function palmStationView(live,d,player){
     for(const m of guests)m.castShadow=m.visible;
     flow.tick(dt,running,occupied,depart);
     const lanes=flow.lanes;
+    if(flow.lifting){
+      unassigned??=palmRaft(live,adult);
+      unassigned.visible=true;poses[0](unassigned,flow.liftAge);
+    }else if(unassigned)unassigned.visible=false;
     for(let i=0;i<3;i++){
       const l=lanes[i];
+      if(l.accepted&&unassigned){
+        const old=supply[i];supply[i]=unassigned;unassigned=old;old.visible=false;
+      }
       // Exchange references, not poses. The very same mesh goes uphill,
       // waits on the forks and lands on the water in the vacated tray.
       if(l.arrived){

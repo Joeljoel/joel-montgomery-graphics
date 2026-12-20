@@ -1,16 +1,26 @@
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,bake} from './models.js?v=0.10.0';
+import {group,part} from './models.js?v=0.10.0';
+
+// Set the old cliff render back behind the east pipe's fitted stone. As
+// with the core, leave the existing perimeter collider and skyline intact.
+function outletPocket(q,x,y,z){
+  if(!q)return 0;
+  const u=Math.abs(q.across(x,z)),v=q.along(x,z);
+  const ease=(x,a,b)=>T.MathUtils.smoothstep(x,a,b);
+  return (1-ease(u,4.7,8.75))*(1-ease(y,28,31))*(1-ease(Math.abs(v),3.2,7))*Math.max(0,v+1.35);
+}
 
 // Keep the bluff beyond the low handrail. The taller east wall gets a
 // shallow rock facing on its landward side.
-export function canopyRim(parent,d,forest){
+export function canopyRim(parent,d,forest,oldTurn){
   const c=d.canopy,stone=new T.CylinderGeometry(.88,1,2,8),
     mass=new T.DodecahedronGeometry(1),leaf=new T.IcosahedronGeometry(1);
   const shale=[0x856850,0x967658,0x92715a],sand=[0xbb936c,0xc69f78,0xb08c67],
     green=[0x33804a,0x4a903b,0x79aa39,0x9bbd43];
   for(const sector of ['south','east','northwest']){
     const east=sector!=='south',nw=sector==='northwest';
-    const bed=group(parent);
+    const bed=group(parent),inlet=sector==='east'?c.geom.sideInlets?.[0]:null;
     let i=0;
     for(const {a,b,ridgeBack} of east?c.rim:c.edgeRails){
       if(ridgeBack)continue;
@@ -24,7 +34,14 @@ export function canopyRim(parent,d,forest){
           wobble=Math.sin(i*2.73),back=shortcut?1.94:nw?1.8:east?2:3.3,
           top=shortcut?29.7+.65*Math.sin(i*.79)+.4*wobble:30.7+1.55*Math.sin(i*.79)+wobble,step=24.7+.9*Math.cos(i*1.47);
         function layer(geo,col,u,v,y,w,h,r){
-          const m=part(bed,geo,col,x+(dx*u-dz*v)/len,y,z+(dz*u+dx*v)/len);
+          const X=x+(dx*u-dz*v)/len,Z=z+(dz*u+dx*v)/len;
+          const reach=geo===stone?.92*Math.max(w,r):geo===mass?1.9:.75;
+          const push=inlet?outletPocket(inlet,X+inlet.dx*reach,y,Z+inlet.dz*reach):0;
+          // Last planted column beside the stair. Its two rock drums
+          // are part of the old return. Preserve the grass cap and fig.
+          const drum=oldTurn&&geo===stone&&sector==='east'&&a[0]===198&&b[0]===188&&j===2;
+          const m=part(drum?oldTurn:bed,geo,col,X-push*(inlet?.dx||0),y,Z-push*(inlet?.dz||0));
+          if(geo===stone||sand.includes(col))rockPart(m,ROCK.high);
           m.scale.set(w,h,r);
           m.rotation.set(.038*wobble,yaw,.065*Math.cos(i*2),'YXZ');
         }
@@ -49,7 +66,7 @@ export function canopyRim(parent,d,forest){
         }
       }
     }
-    const mesh=bake(bed);
+    const mesh=bakeStone(bed,'Canopy Court '+sector+' perimeter bluffs');
     if(mesh)mesh.castShadow=false;
   }
 }
@@ -132,7 +149,7 @@ function sandstoneRidge(parent,{a,b},segments){
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     geo.setIndex(index);geo.computeVertexNormals();
-    part(parent,geo,beds[i][3]);
+    rockPart(part(parent,geo,beds[i][3]),ROCK.natural);
   }
   // Root the planting on rounded lips and hang alternating broad leaves
   // along the curved rock face. All of this joins the existing static bake.
@@ -178,7 +195,7 @@ function sandstoneRidge(parent,{a,b},segments){
 // Solid section through the rim, with the bank-facing toe buried below
 // the terrain grid. Local +X follows the boundary and +Z points outwards.
 // The caller bakes these into the same cells as the old wall panels.
-export function rimSection(parent,r,ridgeSegments){
+export function rimSection(parent,r,ridgeSegments,eastInlet){
   const {a,b,h}=r,dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
   if(a[0]===110&&b[0]===126)return false; // concrete pipe surround
   const shoulder=Math.min(a[0],b[0])>=108&&Math.max(a[0],b[0])<=128;
@@ -205,11 +222,19 @@ export function rimSection(parent,r,ridgeSegments){
       if(i===count)quad(r,R,Q,q);
       if(k===colors.length-1)quad(L,P,Q,R);
       const geo=new T.BufferGeometry();
+      const t=(prev.along+along)/(2*len),X=a[0]+dx*t,Z=a[1]+dz*t;
+      if(eastInlet){
+        const cx=dx/len,sz=dz/len,du=eastInlet.dx*cx+eastInlet.dz*sz,dv=-eastInlet.dx*sz+eastInlet.dz*cx;
+        for(let j=0;j<pts.length;j+=3){
+          const u=pts[j],v=pts[j+2];
+          const push=outletPocket(eastInlet,X+u*cx-v*sz,pts[j+1],Z+u*sz+v*cx);
+          pts[j]-=push*du;pts[j+2]-=push*dv;
+        }
+      }
       geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));
       geo.computeVertexNormals();
-      const t=(prev.along+along)/(2*len);
-      const mesh=part(parent,geo,colors[k],a[0]+dx*t,0,a[1]+dz*t);
-      mesh.rotation.y=yaw;
+      const mesh=part(parent,geo,colors[k],X,0,Z);
+      mesh.rotation.y=yaw;rockPart(mesh,ROCK.high);
     }
     prev={edge,offsets,along};
   }

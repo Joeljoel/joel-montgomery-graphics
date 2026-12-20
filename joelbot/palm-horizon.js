@@ -1,8 +1,9 @@
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,bake} from './models.js?v=0.10.0';
+import {group,part} from './models.js?v=0.10.0';
 
 // Turn the west ridge behind the north end of Battery Pond (z=-115.2).
-export function palmHorizon(parent,d){
+export function palmHorizon(parent,nursery){
   const bank=group(parent),stone=new T.DodecahedronGeometry(1),leaf=new T.IcosahedronGeometry(1,0);
   const p=stone.attributes.position;
   const bevel=v=>Math.sign(v)*Math.pow(Math.abs(v),.55);
@@ -12,11 +13,13 @@ export function palmHorizon(parent,d){
   }
   stone.computeVertexNormals();
   const lump=(shape,color,x,y,z,w,h,b,a)=>{
-    const m=part(bank,shape,color,x,y,z);
+    const m=part(shape===leaf?nursery.backup:bank,shape,color,x,y,z);
+    if(shape===stone)rockPart(m,ROCK.high);
     m.scale.set(w,h,b);m.rotation.y=a;
   };
   const row=[[-139,-131,34],[-124,-137,40],[-108,-136,32],[-93,-132,36],[-79,-136,29]];
   row.forEach(([x,z,h],i)=>{
+    nursery.ridge('Horizon',i,x,z,h,true);
     const a=2.4*i;
     lump(stone,0xa56949,x,h*.4-3,z,12,h*.45+3,10,a);
     lump(stone,i%2?0xc18656:0xd2925c,x,h*.83,z,11,h*.15,10,a+.3);
@@ -30,7 +33,7 @@ export function palmHorizon(parent,d){
       lump(leaf,0x81bb42,X+2,Y+1,Z+2,3,2,3,a);
     }
   });
-  const m=bake(bank);
+  const m=bakeStone(bank,'Battery Pond north horizon');
   m.castShadow=m.receiveShadow=false;
   m.material.shininess=6;
   m.material.specular.setHex(0x101010);

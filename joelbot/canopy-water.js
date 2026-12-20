@@ -9,8 +9,8 @@ export function canopyWater(parent,cn,fall,origin){
   const grate=cn.grate.pts,clock={value:0},stage={value:0},line={value:0};
   const mouths=(cn.outlets||[cn.culvert]).map(o=>{
     const dx=Math.sin(o.yaw||0),dz=Math.cos(o.yaw||0);
-    const length=o.name==='Stone'?8.4:5.9;
-    return {o,length,dx,dz,x:o.x-origin+dx*length*.966,z:o.z+dz*length*.966};
+    const length=o.jet??5.9,px=(o.pipeX??o.x)-origin,pz=o.pipeZ??o.z;
+    return {o,length,dx,dz,px,pz,x:px+dx*length*.966,z:pz+dz*length*.966};
   });
   const running={value:new T.Vector3()};
   // Distance from the curved trash rack. Positive is upstream. Retain
@@ -35,7 +35,7 @@ export function canopyWater(parent,cn,fall,origin){
     if(!lip&&ids.has(key))return ids.get(key);
     if(!lip)ids.set(key,id);
     const k=Math.round((z-grid.z0)/grid.s)*grid.nx+Math.round((x-grid.x0)/grid.s);
-    const ch=grid.c[k],speed=(ch===4||ch===5)?0:ch===6 ? .35 : ch===7 ? .6 : .7;
+    const ch=grid.c[k],speed=(ch===4||ch===5)?0:ch===6 ? .35 : ch>=8 ? .46 : ch===7 ? .6 : .7;
     let vx=grid.tx[k]*speed,vz=grid.tz[k]*speed;
     const edge=rack(x,z);
     let draw=0,d=8;

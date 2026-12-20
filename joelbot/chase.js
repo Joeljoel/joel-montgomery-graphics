@@ -160,10 +160,16 @@ globalThis.createChase=function(pad){
     }
     if(oil.phase==='flight'){
       oil.phase='wild';change('blind');boss.zone=null;boss.pulling=false;
-      env.sound('splash');
+      env.sound('splash');env.sound('crawlerOilRoar');
+    }
+    // Match the beginning of each existing cut arc. Compare both sides of
+    // the crossing so a held pose or a fixed-step retry cannot replay a pass.
+    if(oil.phase==='wild')for(let i=0;i<4;i++){
+      const cut=flails[i]+.26*(flails[i+1]-flails[i]);
+      if(t>=cut&&t-dt<cut)env.sound('crawlerPanicSweep');
     }
     if(t>=oil.wild&&oil.phase==='wild'){
-      oil.phase='whirl';env.sound('spin');
+      oil.phase='whirl';env.sound('crawlerOilShake');
     }
     if(t>=oil.wild+oil.whirl){
       oil.phase='spent';recover();boss.cd=.95;env.sound('rail');
@@ -259,7 +265,7 @@ globalThis.createChase=function(pad){
   function burst(p,env){
     const f=end;
     st.state='freeze';st.stateT=0;boss.mode='ice';f.time=0;
-    f.start={x:p.x,y:p.y,z:p.z,face:p.face};say('');env.sound('splash');
+    f.start={x:p.x,y:p.y,z:p.z,face:p.face};say('');env.sound('burst');
   }
   function finale(dt,env){
     const f=end,p=env.player,t=f.time+=dt,start=f.start;
@@ -272,8 +278,11 @@ globalThis.createChase=function(pad){
     p.y=mix(start.y,pad.h,ease(t/.53));
     p.vx=dx*velocity;p.vz=dz*velocity;p.vy=0;
     icePose(t);
-    for(const hit of [2.76,3.96,4.34,4.69])if(t>=hit&&t-dt<hit)env.sound('iceCrack');
+    // Follow the visual ice front, overhead lift, and existing seizure rhythm.
+    for(const grow of [.52,2.14,2.76])if(t>=grow&&t-dt<grow)env.sound('crawlerFrostGrow');
+    for(const hit of [3.96,4.34,4.69])if(t>=hit&&t-dt<hit)env.sound('crawlerIceRatchet');
     if(t>=5.09&&t-dt<5.09)env.sound('iceTap');
+    if(t>=5.58&&t-dt<5.58)env.sound('crawlerIceSettle');
     if(t>=f.duration){
       st.state='frozen';st.stateT=0;boss.mode='frozen';
       if(saveKey)try{localStorage.setItem(saveKey,'1')}catch{}
@@ -312,7 +321,7 @@ globalThis.createChase=function(pad){
     }
     slamPose(t);
     if(!f.struck&&t>=f.lock){
-      f.struck=true;b.mode='impact';env.sound('slam');
+      f.struck=true;b.mode='impact';env.sound('impact');
       if(f.bait){burst(p,env);return}
       if(Math.hypot(p.x-f.x,p.z-f.z)<f.radius&&p.y<pad.h+1.04)env.damage(f.x,f.z);
       say('Stand on the blue pipe until the ring locks');
@@ -322,13 +331,16 @@ globalThis.createChase=function(pad){
   }
   function haul(motion,env,pace){
     // Ease tension on and off without adding distance to the stroke.
-    boss.gait+=motion;
+    const before=boss.gait;boss.gait+=motion;
     const g=boss.gait%cycle;
     boss.pulling=g<C.PULL;
     if(boss.pulling&&boss.planted<=Math.floor(boss.gait/cycle)){
       if(boss.planted)boss.rear=boss.pin-boss.z;
-      boss.pin=boss.z+stride();boss.planted++;env.sound('rail');
+      boss.pin=boss.z+stride();boss.planted++;env.sound('crawlerPlant');
     }
+    // Separation between penetrating plate and the loaded pull, not a second hit.
+    const rip=boss.gait-g+.09;
+    if(boss.pulling&&before<rip&&boss.gait>=rip)env.sound('crawlerDrag');
     const u=boss.gait-(boss.planted-1)*cycle;
     return pace*(1-.33*amber.bind)*(C.VPULL*C.PULL*(ease(u/C.PULL)-ease((u-motion)/C.PULL))
       +C.VREST*Math.max(0,Math.min(motion,u-C.PULL)));
@@ -433,7 +445,7 @@ globalThis.createChase=function(pad){
         }
       }else if(boss.mode==='tele'){
         travel=1.3*motion;boss.swingT+=motion;
-        if(boss.swingT>=C.TELE){change('swing');boss.swingT=0;env.sound('spin')}
+        if(boss.swingT>=C.TELE){change('swing');boss.swingT=0;env.sound('crawlerSweep')}
       }else if(boss.mode==='swing'){
         boss.swingT+=motion;
         if(boss.swingT>=C.SWING){
