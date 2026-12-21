@@ -3357,13 +3357,17 @@ function createGreybox(){
       // there is still in the court and has to pass the same sight and
       // scoop-to-ground checks as a forward shot.
       if(i===2)site.sideShot=(p,b)=>{
-        const f=forward(p);
-        return f>=-.65&&f<=1&&Math.abs(side(p))<=wide&&
+        const f=forward(p),u=side(p);
+        // The south channel curves sideways past the old fan to the
+        // bend at (136,-43). Only admit its actual bed up to that turn.
+        if(u>Math.max(wide,f*.87)&&f>1&&p.x-origin>=136-2.4&&canopy.river.contains(p.x,p.z))return true;
+        return f>=-.65&&f<=1&&Math.abs(u)<=wide&&
           Math.hypot(p.x-b.x,p.z-b.z)<=16;
       };
       site.canLob=(p,st)=>{
         const f=forward(p),b=st.boss,d=Math.hypot(p.x-b.x,p.z-b.z);
-        if(f<=1&&!site.sideShot?.(p,b)||d>range||Math.abs(side(p))>Math.max(wide,f*.87))return false;
+        if(d>range)return false;
+        if((f<=1||Math.abs(side(p))>Math.max(wide,f*.87))&&!site.sideShot?.(p,b))return false;
         const h=hunt.floor(p),yaw=Math.atan2(p.x-b.x,p.z-b.z);
         return Math.abs(p.y-h)<3.5&&hunt.arc(st.scoop(yaw),p,st.t.FLIGHT+site.extraFlight(d),st.t.BOMB_R);
       };
@@ -7135,6 +7139,7 @@ function canopyPursuit(C,O,platforms,works){
   function follow(e,p,dt,time,peers){
     if(time!==stamp){stamp=time;budget=48}
     let n=e.nav;
+    const departing=!n&&e.hunting;
     if(!n||n.epoch!==epoch||n.hunt!==e.hunting)n=e.nav={epoch,hunt:e.hunting,path:[],retry:0,scan:0,stall:0};
     const target={x:p.x,z:p.z,y:surface(p.x,p.z,p.y+.28)};
     const start={x:e.x,y:surface(e.x,e.z,e.y+.28),z:e.z};
@@ -7156,7 +7161,10 @@ function canopyPursuit(C,O,platforms,works){
       }
       if(n.job){
         const path=n.job();
-        if(path){n.path=path;n.job=null;n.retry=path.length>1?.21:1}
+        if(path){
+          // Skip the grid origin if we can already reach the next node.
+          if(n.departing&&path.length>1&&link(start,path[1]))path.shift();
+          n.departing=false;n.path=path;n.job=null;n.retry=path.length>1?.21:1}
       }
       while(n.path.length&&Math.hypot(e.x-n.path[0].x,e.z-n.path[0].z)<.002&&Math.abs(start.y-n.path[0].y)<.32)n.path.shift();
       if(!n.safe&&n.path.length>1&&n.scan===.14){
@@ -7165,8 +7173,13 @@ function canopyPursuit(C,O,platforms,works){
           if(link(start,n.path[i])){n.path.splice(0,i);break}
         }
       }
-      if(!n.path.length)return;
-      goal=n.path[0];
+      if(n.path.length)goal=n.path[0];
+      else {
+        // Start toward the live target while the first budgeted search
+        // runs. Each stride still passes the terrain, shell and peer tests.
+        if(departing)n.departing=true;
+        if(!n.departing||!n.job||!e.hunting||n.safe)return;
+      }
     }
     const dx=goal.x-e.x,dz=goal.z-e.z,len=Math.hypot(dx,dz);
     const F=e.kind==='thrower',fire=F&&e.hunting&&n.direct&&d<=6&&e.shotClear;

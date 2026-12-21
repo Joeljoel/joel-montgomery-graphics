@@ -146,7 +146,7 @@ export function palmShutters(live,d,label){
     frame.userData.authored=true;
   },'0.398.0-dev');
   const colors=['#215ead','#127357','#1f6b46'],names=['BLUE RUSH','SEAFOAM','PALM SLIDE'];
-  const dry=[],wet=[],signals=[],green=new T.MeshPhongMaterial({color:0x46f6c0,emissive:0x0d7558}),red=new T.MeshPhongMaterial({color:0xfb553a,emissive:0x991508});
+  const signals=[],green=new T.MeshPhongMaterial({color:0x46f6c0,emissive:0x0d7558}),red=new T.MeshPhongMaterial({color:0xfb553a,emissive:0x991508});
   for(let j=0;j<4;j++)parts.Guide.setMatrixAt(j,mx.makeTranslation(xs[0]-2+4*j,0,0));
   xs.forEach((x,i)=>{
     parts.Hood.setMatrixAt(i,mx.makeTranslation(x,0,0));
@@ -156,8 +156,7 @@ export function palmShutters(live,d,label){
         if(s<0)panel.rotation.y=Math.PI;
         return panel;
       };
-      wet.push(sign(names[i]+(s<0?' ↓':''),colors[i]));
-      if(i===2)dry.push(sign('SLIDE DRY · PUMP 1','#862e20'));
+      sign(names[i],colors[i]);
     }
     signals.push(box(frame,red,x,3.14,0,.98,.115,.444,.025));
   });
@@ -173,8 +172,6 @@ export function palmShutters(live,d,label){
       signals[i].material=flow&&(staged||closing!=null||d.palm.queue.available(i))?green:red;
     if(closed===previous)return;
     previous=closed;
-    for(const panel of dry)panel.visible=closed===1;
-    wet[4].visible=wet[5].visible=closed!==1;
     const lift=(1-closed)*2.8;
     let count=0;
     for(let i=0;i<3;i++){

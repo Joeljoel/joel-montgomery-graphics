@@ -1,6 +1,6 @@
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=0.548.1-dev';
 import {enemyBreaks} from './enemy-break.js?v=0.523.0-dev';
-import {bayCamera} from './chase-bay.js?v=0.582.0-dev';
+import {bayCamera} from './chase-bay.js?v=0.601.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.483.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.399.0-dev';
@@ -18,7 +18,7 @@ import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.582.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.528.0-dev';
 import {bossEffects} from './boss-view.js?v=0.571.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.589.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.589.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.601.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.492.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -238,8 +238,8 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.598.0-dev';
-import {landView} from './world.js?v=0.522.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.603.0-dev';
+import {landView} from './world.js?v=0.603.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
 // Two bounded batches for the pump, water and impact. Use the animated palm

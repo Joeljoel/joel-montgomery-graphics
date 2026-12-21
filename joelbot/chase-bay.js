@@ -49,8 +49,10 @@ export function serviceBay(parent,c,sign,custom=null){
   }
   port.scale.y=.38;
   bake(cap);bake(trim);bake(body);
-  const label=sign(deck,'COOLANT',2.33,.47,'#06365c','#c4ffff');
-  label.position.set(2.03,.038,2.83);label.rotation.x=-PI/2;
+  if(sign){
+    const label=sign(deck,'COOLANT',2.33,.47,'#06365c','#c4ffff');
+    label.position.set(2.03,.038,2.83);label.rotation.x=-PI/2;
+  }
 
   const target=group(parent);
   target.name='Claw strike';
@@ -146,7 +148,7 @@ export function serviceBay(parent,c,sign,custom=null){
     const t=f.time,final=c.state==='freeze'||c.state==='frozen';
     deck.visible=b.z>line-84;
     if(custom){
-      port.visible=label.visible=!custom.loaded;
+      port.visible=!custom.loaded;
       custom.burst=final;
     }
     cap.visible=!final;

@@ -44,7 +44,10 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     }
     const R=e.route,k=Math.min(1,e.elapsed*T.ROLL/R.len);
     // Ease in from rest, otherwise a steady roll; the last stretch is along +x, the patrol's start heading.
-    const s=R.len*(k<.12?k*k/.24:k-.06)/.94;
+    // Preserve the launch speed and arc, but hand Court bots over at
+    // ramp contact instead of driving them to the patrol's start.
+    const end=site?.follow?R.pts[2].s:R.len;
+    const s=Math.min(end,R.len*(k<.12?k*k/.24:k-.06)/.94);
     let i=1;while(i<R.pts.length-1&&R.pts[i].s<s)i++;
     const a=R.pts[i-1],c=R.pts[i],f=Math.max(0,Math.min(1,(s-a.s)/Math.max(.001,c.s-a.s)));
     e.x=a.x+(c.x-a.x)*f;e.z=a.z+(c.z-a.z)*f;
@@ -53,6 +56,11 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     const want=Math.atan2(c.x-a.x,c.z-a.z),d=Math.atan2(Math.sin(want-e.heading),Math.cos(want-e.heading));
     e.heading+=d*Math.min(1,.22+.8*f);
     e.travel=s;
+    if(site?.follow&&s>=end){
+      // Keep the original bay-clear time even though movement is live.
+      wave.clearAt=Math.max(wave.clearAt,wave.t+R.clear/T.ROLL-e.elapsed);
+      e.entering=false;e.route=null;return true;
+    }
     if(k>=1){Object.assign(e,{x:e.home.x,z:e.home.z,y:yAt(e.home.x,e.home.z),heading:Math.PI/2,entering:false,route:null});return true}
     return false;
   }
@@ -125,9 +133,11 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       dead:true,entering:false,defeatedAt:-99,elapsed:0,route:null,travel:0,heading:0,x,y:floorAt(x,z),z,
       carrierBlocks:(x,z)=>Math.hypot(x-boss.x,z-boss.z)<boss.r+.54,
       floorAt:(a,c)=>yAt(a,c),
-      entrance:{progress:()=>0,launch:e=>{
+      entrance:{progress:()=>0,launch:(e,dt,env)=>{
         if(e.elapsed>=0&&!e.route)e.route=routeOf(e);
-        return place(e);
+        const landed=place(e);
+        if(landed&&site?.follow&&dt)pursue(e,dt,env);
+        return landed;
       }}});
   });
   if(gun){
@@ -142,10 +152,10 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     for(const u of units)Object.assign(u,{dead:true,entering:false,nav:null,hunting:false,sensed:false,senseIn:0,alert:0,defeatedAt:-99,route:null,elapsed:0});
     Object.assign(wave,{on:false,inside:false,t:0,out:0,waitingForBay:false});boss.gate=0;
   }
-  function deploy(){
+  function deploy(p){
     // One wave of three, only once the last wave is all down.
     if(wave.on||units.some(u=>!u.dead))return;
-    Object.assign(wave,{on:true,inside:true,t:0,out:0});
+    Object.assign(wave,{on:true,inside:true,clearAt:0,t:0,out:0});
     const start=({timber:0,tidal:2,stone:4})[boss.variant]??0;
     const roles=lineups[(start+waveIndex++)%lineups.length];
     if(gun)gun.active=roles[2]==='thrower'||gun.projectiles.length>0;
@@ -154,6 +164,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       Object.assign(u,{kind,hunts:true,nav:null,hunting:false,senseIn:0,sensed:false,returning:false,station:kind==='thrower',
         height:kind==='thrower'?1.35:.87,state:'idle',stateT:0,released:false,elapsed:-(T.GATE+.08+u.slot*T.GAP),entering:true,dead:false,generation:u.generation+1,
         stun:0,brace:0,laugh:0,alert:0,launchX:0,launchZ:0,path:u.phase,route:null});
+      if(site?.follow)u.hunting=u.sensed=site.track(u,p);
       place(u);
     }
   }
@@ -163,7 +174,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     wave.t+=dt;
     for(const u of units)if(u.entering)u.elapsed+=dt;
     // The bay is busy (gate open, boss holds still) until the last bot is down the ramp.
-    wave.inside=units.some(u=>u.entering&&(!u.route||u.elapsed*T.ROLL<u.route.clear));
+    wave.inside=wave.t<wave.clearAt||units.some(u=>u.entering&&(!u.route||u.elapsed*T.ROLL<u.route.clear));
     if(wave.inside){boss.gate=Math.min(1,wave.t/T.GATE);wave.out=0}
     else{wave.out+=dt;boss.gate=Math.max(0,1-wave.out/T.GATE)}
     if(!boss.gate&&!wave.inside&&!units.some(u=>u.entering))wave.on=false;
@@ -263,12 +274,12 @@ globalThis.createBoss=function(pad,roster=[],site=null){
         // The windup keeps tracking, more slowly, so a sidestep early in the tell still matters.
         else if(boss.state==='sweep'&&boss.stateT<T.SWEEP_WIND*.6)boss.heading+=Math.max(-.4,Math.min(.4,delta))*(1-Math.exp(-2*dt));
       }
-      // The fixed patrol homes are in the forward channel. Let Stone
+      // The ramp must open into the forward channel. Let Stone
       // turn its bay back toward them before a queued side-shot wave.
       // A reflected hit or an active claw hold naturally delays the turn.
       if(facingBay&&Math.cos(boss.heading-site.yaw)>.998){
         wave.waitingForBay=false;
-        deploy();
+        deploy(p);
       }
       // Close claw sweep. Only inside the range where the boss never lobbed, so longer-range play is unchanged.
       if(!holding&&(boss.state==='idle'||boss.state==='wait'||boss.state==='recover')&&!wave.waitingForBay&&!boss.gate&&!wave.inside&&boss.sweepCool<=0&&
@@ -300,7 +311,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
           if(boss.stateT>=T.LOB){
             if(site?.sideShot?.({x:boss.aimX,z:boss.aimZ},boss)&&!wave.on&&units.every(u=>u.dead)){
               wave.waitingForBay=true;
-            }else deploy();
+            }else deploy(p);
             boss.state='wait';boss.stateT=0;
           }
           break;

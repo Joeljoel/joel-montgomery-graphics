@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.598.0-dev';
+const buildVersion='0.603.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -665,6 +665,7 @@ function updateEnemies(dt){
       e.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-9*dt));
     }
     if(dt&&(e.brace||e.laugh||e.stun))continue;
+    if(dt&&e.tankCrew&&e.trackDeck?.(player,dt))continue;
     if(dt&&e.escort&&!e.entering){e.escort(e,dt,throwerEnv);continue}
     if(dt&&e.scrubDrop&&e.hunts){greybox.bruiser.follow(e,player,dt);continue}
     if(dt&&e.hunts&&!(e.escort&&e.entering)){
@@ -709,7 +710,7 @@ function updateEnemies(dt){
     e.y=e.floorAt?e.floorAt(e.x,e.z):e.home.h+(e.kind==='flyer'?1.04+.32*Math.sin(waterClock*3.6):0);
     e.heading=Math.atan2(sign*Math.cos(angle),sign*Math.sin(angle));
     if(e.entering){
-      if(e.entrance.launch(e))e.safeUntil=waterClock+.85;
+      if(e.entrance.launch(e,dt,throwerEnv))e.safeUntil=waterClock+.85;
     }else if(dt)e.travel+=Math.hypot(e.x-oldX,e.z-oldZ);
   }
   if(demo?.greybox&&demo.active&&demo.bruiser)

@@ -11,7 +11,7 @@ function matte(g){
 }
 
 // A square-cut rail follows each inclined bay. Keep the pickets plumb.
-function ironwork(parent,exit,label){
+function ironwork(parent,exit){
   const fixed=group(parent), hinge=group(parent,...exit.pivot);
   const iron=0x191b21,post=0x28292c,cap=0x464549,H=exit.height,leafH=exit.door.thickness;
   function bay(g,a,b,leaf=false,H=exit.height){
@@ -61,17 +61,11 @@ function ironwork(parent,exit,label){
     box(hinge,iron,s*.158,1.38,L-.154,.02,.108,.045);
   }
   const bolt=box(parent,0xb78d52,exit.pivot[0],exit.pivot[1]+1.49,exit.pivot[2]+L,.09,.09,.35);
-  // Keep the original status readable from the park, above the latch opening.
-  const plates=['LOCKED','OPEN'].map((s,i)=>{
-    const sign=label(parent,'WEST SHORTCUT · '+s,x+.135,y+leafH+.44,z+L/2,2.65,.49,i?'#11634f':'#78382a');
-    sign.rotation.y=Math.PI/2;return sign;
-  });
-
   matte(fixed);matte(hinge);
   return ()=>{
     const open=!!exit.door.broken;
     hinge.rotation.y=open?Math.PI/2:0;
-    bolt.visible=plates[0].visible=!open;plates[1].visible=open;
+    bolt.visible=!open;
   };
 }
 
@@ -185,10 +179,10 @@ function paving(parent,ld,cut,cn,pavers){
   const stone=matte(trim);stone.material.side=T.DoubleSide;
 }
 
-export function westTerrace(parent,d,label,pavers){
+export function westTerrace(parent,d,pavers){
   paving(parent,d.canopy.landing2,d.eastWall.cut,d.canopy,pavers);
   sandstone(parent,d);
-  return ironwork(parent,d.canopy.exit,label);
+  return ironwork(parent,d.canopy.exit);
 }
 
 // Recess the joints behind the old west face so the ledges never consume plaza space.

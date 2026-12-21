@@ -46,11 +46,11 @@ globalThis.createWorksChase=function(d,w){
   const guard=M.blocked={};
   function retire(){
     Object.assign(bot,{dead:true,entering:false,defeatedAt:-Infinity,defeatBreak:null,
-      hunting:false,returning:false,stun:0,carry:null,travel:0,launchX:0,launchZ:0});
+      hunting:false,returning:false,stun:0,carry:null,deckReturn:false,travel:0,launchX:0,launchZ:0});
   }
   function resetGuard(){
     retire();
-    Object.assign(guard,{phase:'off',age:0,total:0,target:null});
+    Object.assign(guard,{phase:'off',age:0,pull:null,armed:true,total:0,target:null});
     st.worksGrip=false;
   }
   function guardPhase(name){
@@ -93,12 +93,127 @@ globalThis.createWorksChase=function(d,w){
     bot.dx=bot.x-bot.home.x;bot.lane=bot.z-bot.home.z+.39*bot.range;
     bot.path=.61*bot.range;bot.alert=0;guard.target=null;
   }
+  // The catwalk has one continuous aisle. Each cooler recess opens
+  // onto it, as do the two sides of the fallen tank. Use a straight
+  // pursuit whenever the swept footprint clears those corners.
+  function aisleClear(x,z,u,v){
+    function hits(l,r,b,t){
+      const dx=u-x,dz=v-z;
+      let lo=0,hi=1;
+      if(!dx){if(x<=l||x>=r)return false}
+      else{lo=Math.max(lo,((dx>0?l:r)-x)/dx);hi=Math.min(hi,((dx>0?r:l)-x)/dx)}
+      if(!dz){if(z<=b||z>=t)return false}
+      else{lo=Math.max(lo,((dz>0?b:t)-z)/dz);hi=Math.min(hi,((dz>0?t:b)-z)/dz)}
+      return lo<hi;
+    }
+    if(hits(97.5,100.5,-14.36,-11.36))return false;
+    if(Math.min(z,v)<-14.47)for(const unit of w.units)
+      if(hits(unit.x-3.03,unit.x+3.03,-21.53,-14.47))return false;
+    return true;
+  }
+  bot.trackDeck=(p,dt)=>{
+    const active=M.state==='chase'&&oil.phase==='ready'&&guard.phase!=='off';
+    if(!active&&!bot.deckReturn)return false;
+    const x=bot.x-OX(),z=bot.z-DZ;
+    if(!active&&Math.abs(z+9.6)<.08&&x>=100.6&&x<=131.4){
+      bot.deckReturn=false;
+      bot.returning=true;bot.hunting=false;
+      return false;
+    }
+    if(active&&!bot.deckReturn){
+      bot.returnPoint={x:bot.x,z:bot.z};bot.alert=.19;bot.deckReturn=true;
+    }
+    bot.hunting=active;bot.returning=!active;
+    bot.alert=Math.max(0,bot.alert-dt);
+    if(bot.alert)return true;
+    let u=active?clamp(p.x-OX(),98.1,141):clamp(x,101,130);
+    let v=active?clamp(p.z-DZ,-21.44,-6.99):-9.6;
+    // A player can stand on a housing or edge closer than a bot.
+    if(v< -14.46)for(const unit of w.units){
+      const dx=u-unit.x;
+      if(Math.abs(dx)<3.04){
+        if(3.04-Math.abs(dx)<-14.46-v)u=unit.x+Math.sign(dx||1)*3.04;
+        else v=-14.46;
+      }
+    }
+    if(u<100.52&&v< -11.34){
+      if(100.52-u> -11.34-v)v=-11.34;
+      else u=100.52;
+    }
+    if(!aisleClear(x,z,u,v)){
+      // Return through this bay's mouth, then turn into the target bay.
+      const center=-10.3;
+      if(!aisleClear(x,z,u,center))u=x;
+      v=center;
+    }
+    const dx=u-x,dz=v-z,len=Math.hypot(dx,dz);
+    if(len>.001){
+      const step=Math.min(len,dt*(active?5.5:3.15));
+      bot.heading=Math.atan2(dx,dz);bot.travel+=step;
+      bot.x+=dx*step/len;bot.z+=dz*step/len;
+    }
+    return true;
+  };
+  // Coolant numbers are mounted on the unit centres. Keep the pump-side
+  // arm free for the catch and the other claw planted against the shell.
+  function retreat(dt){
+    const g=guard,a=arms[0],line=w.units[5].x;
+    if(P.z<line-3)g.armed=true;
+    if(!g.pull){
+      if(!g.armed||P.z<=line||!onDeck(real)||!env.health()||
+        (g.phase!=='rest'&&g.phase!=='plant')||bot.entering)return false;
+      g.pull={age:0,from:{...a},lean:boss.lean};
+      M.grab={side:-1,stage:'reach',age:0};st.worksGrip=true;
+      env.sound('rail');say('Watch the claw!',.72);
+    }
+    const r=g.pull,t=r.age+=dt;
+    const extend=span(t,.06,.61),back=span(t,2.12,.44),reach=extend-back;
+    if(!r.catch&&t>=.67){
+      r.catch={x:P.x,y:P.y-H,z:P.z};
+      env.capture();env.sound('grab');B.lock=M.holding=true;
+      M.grab.stage='hoist';g.armed=false;
+    }
+    const p=r.catch||{x:P.x,y:P.y-H,z:P.z},high=p.x>3.35;
+    const clear=span(t,.71,high?.37:.22),draw=span(t,high?1.07:.81,high?.82:1.08);
+    const lower=span(t,1.71,.36);
+    // Lift clear of a cooler before crossing its edge. Keep the long
+    // pull over the open aisle, then set down outside slam range.
+    const x=mix(p.x,-1.08,high?span(t,1.06,.32):draw);
+    const y=mix(p.y,high?5.1:Math.max(p.y,1.74),clear)*(1-lower);
+    const z=mix(p.z,103.55,draw);
+    if(r.catch&&M.holding){
+      carry(x,y,z);M.grab.age=t-.67;
+      if(t>=2.07){
+        M.holding=B.lock=false;M.grab.stage='release';
+        env.land(true);env.sound('land');bot.safeUntil=env.time+.92;
+      }
+    }
+    const close=span(t,.58,.13)-span(t,2.02,.13);
+    const arch=Math.sin(Math.PI*reach);
+    // Approach from inside the railing. In a deep recess the elbow
+    // passes overhead so the piston descends into the bay from above.
+    const yaw=Math.PI*(span(x,-2.88,1.36)-.5);
+    hand(a,x-1.12*Math.sin(yaw),y+.36+arch*2.35,z-boss.z-1.12*Math.cos(yaw),
+      -Math.PI/2,.57-.52*close,4.18);
+    const over=span(p.x,2.6,1.25)*(1-span(t,1.06,.48));
+    a.yaw=yaw;a.ex=mix(-2.52,a.x,over);a.ez=mix(.8+.33*a.z,a.z-1.08,over);
+    a.ey+=2.32*over;
+    a.y+=5.2*over*(1-span(t,.49,.18));
+    for(const k of keys)a[k]=mix(r.from[k],a[k],reach);
+    a.grip=reach;M.grab.ext=Math.hypot(a.x+2.74,a.y-2.67,a.z-.52);
+    boss.lean=r.lean+.19*reach-.28*Math.sin(draw*Math.PI);
+    if(t>=2.56){
+      g.pull=null;M.grab=null;st.worksGrip=false;guardPhase('rest');
+    }
+    return true;
+  }
   function brace(dt){
     const g=guard,a=arms[0],post=arms[1],gap=P.z-boss.z;
     if(g.phase==='off'){
       boss.pulling=false;boss.zone=null;boss.mode='brace';
       guardPhase('plant');
     }
+    if(retreat(dt))return;
     g.age+=dt;
     const t=g.age;
     // Existing bay slam clock, radius, impact, jump clearance and pose.
@@ -134,7 +249,7 @@ globalThis.createWorksChase=function(d,w){
           const {x,z}=g.locked;
           g.target={x,z,age:0};g.total++;
           Object.assign(bot,{generation:(bot.generation||0)+1,dead:false,entering:true,heading:Math.PI/2,
-            carry:'pickup',hunting:false,returning:false,turn:0,brace:0,laugh:0,stun:0,travel:0,defeatBreak:null,launchX:0,launchZ:0});
+            carry:'pickup',deckReturn:false,hunting:false,returning:false,turn:0,brace:0,laugh:0,stun:0,travel:0,defeatBreak:null,launchX:0,launchZ:0});
           placeBot(-3.31,0,boss.z-2.39);
         }
         if(bot.carry==='pickup'&&t>=.7){env.sound('grab');bot.carry='held'}
@@ -196,13 +311,14 @@ globalThis.createWorksChase=function(d,w){
     }
   }
   M.reset=()=>{hideAll();M.drop=B.done?2:-1;if(B.done)parked();arena.reset()};
-  M.canRupture=()=>M.drop>=.87&&M.state==='chase'&&oil.phase==='ready'&&st.active;
+  M.canRupture=()=>!M.holding&&M.drop>=.87&&M.state==='chase'&&oil.phase==='ready'&&st.active;
   M.spin=p=>{
     if(!env||!M.canRupture())return false;
     const state=st.state;real=p;
     st.state='chasing';st.spin(P,penv);
     if(oil.phase==='ready'){st.state=state;return false}
     say('Oil on the visor · Run for the transfer pipe',1.6);
+    if(guard.pull){guard.pull=null;M.grab=null;st.worksGrip=false;arms[0].grip=0}
     if(guard.phase!=='off'){
       // Interrupt the unreleased attack only. A committed throw still lands.
       if(bot.carry==='pickup'||bot.carry==='held')retire();
@@ -561,7 +677,7 @@ globalThis.createWorksChase=function(d,w){
       }else{st.active=false;return}
     }
     if(M.state==='chase'){
-      if(!env.health()){resetGuard();return}
+      if(!env.health()){resetGuard();M.grab=null;M.holding=B.lock=false;return}
       if(oil.phase==='ready')M.drop+=dt;
       rollOn(dt);flight(dt);
     }

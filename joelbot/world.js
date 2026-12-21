@@ -253,7 +253,7 @@ function canyon(root){
 
 // The Sun Wheel's stand, rotor and name board (v0.97: shared with the greybox Canopy installation; ferris()
 // builds exactly what it did before through this).
-export function sunWheelFrame(root,{x,y,z,r,floor}){
+export function sunWheelFrame(root,{x,y,z,r,floor,showName=true}){
   const stand=group(root),rim=group(root,x,y,z-3.02);
   // The open wheel turns behind the platforms. All supports are stationary.
   for(const side of [-1,1]){
@@ -275,7 +275,7 @@ export function sunWheelFrame(root,{x,y,z,r,floor}){
   }
   rod(rim,tomato,0,0,.14,2.18,.51).rotation.x=Math.PI/2;
   ring(rim,amber,0,0,.45,1.97,.18);
-  label(stand,'SUN WHEEL',x,y,z-2.33,4.65,1.24);
+  if(showName)label(stand,'SUN WHEEL',x,y,z-2.33,4.65,1.24);
   return {stand,rim};
 }
 function ferris(root,d){

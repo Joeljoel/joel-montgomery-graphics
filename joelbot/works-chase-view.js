@@ -7,7 +7,7 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
 import {chaseEffects} from './chase-view.js?v=0.589.0-dev';
-import {serviceBay,bayCamera} from './chase-bay.js?v=0.582.0-dev';
+import {serviceBay,bayCamera} from './chase-bay.js?v=0.601.0-dev';
 
 // v0.415 finale camera: the demo's five-shot bay camera, solved in the arena pad frame and mapped back.
 let finale=null;
@@ -16,6 +16,7 @@ export function worksFinaleCamera(camera,d,player,time){
   const A=d.works?.chase?.arena;
   if(!finale||!A)return;
   const m=d.works.chase,b=m.st.boss;
+  if(m.blocked?.pull)return; // Follow the carried player with the normal collision-aware boom.
   if(m.holding||m.state==='grab'){
     const origin=d.origin+d.works.site.dx,dz=d.works.site.dz,t=m.t;
     const blend=(a,c,k)=>a+(c-a)*k,phase=(start,duration)=>ease((t-start)/duration);
@@ -167,7 +168,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   const A2=M.arena;
   const frame2=group(live,0,0,A2?w.breach.finale.ZC:0);frame2.rotation.y=Math.PI/2;frame2.name='Arena coolant frame';
   const kit={loaded:false,burst:false};
-  const bay=A2?serviceBay(frame2,A2.st,sign,kit):null;
+  const bay=A2?serviceBay(frame2,A2.st,null,kit):null;
   finale={frame2};
   // Supercooled coolant main: a distinct frosted line from the port, up the east wall, hazard-banded and
   // labelled. Not the transfer pipe and not its end cap. Plus the back-wall hatch the arrivals come from.
@@ -184,8 +185,6 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       for(let u=.6;u<len-.3;u+=1.6){const band=part(main,new T.CylinderGeometry(r+.07,r+.07,.22,20),u%3.2<1.6?0xffbc20:0x1d2128,0,0,0);band.position.copy(va).lerp(vb,u/len);band.quaternion.copy(m.quaternion)}
     }
     for(const [x,y,z] of run.slice(1,3))part(main,new T.SphereGeometry(r+.08,16,10),cold,x,y,z);
-    const lab=sign(main,'❄ SUPERCOOLED COOLANT · DANGER',6.4,.9,'#0b3a66','#d8fbff');lab.position.set(175.1,26.2,pz+.4);lab.rotation.y=-Math.PI/2;
-    const lab2=sign(main,'BOSS-RATED PORT · DO NOT STRIKE',4.2,.6,'#ffbc20','#1d2128');lab2.position.set(175.1,24.9,pz+.4);lab2.rotation.y=-Math.PI/2;
     for(const [hx,hz] of w.breach.hatches){
       const h=group(live,hx,20,hz+.1);
       box(h,black,0,.8,0,2.2,1.6,.2);box(h,navyDark,0,1.7,.12,2.6,.22,.3);box(h,navyDark,-1.2,.8,.12,.22,1.8,.3);box(h,navyDark,1.2,.8,.12,.22,1.8,.3);
@@ -542,8 +541,6 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     Object.assign(kit,nodes,{loaded:true});kit.fallback.visible=false;
     kit.Decoy.visible=kit.Beacon.visible=false;kit.Outlet.position.y=1.15;
     live.userData.forged=true;live.add(root);
-    const l=sign(nodes.ColdLine,'❄ SUPERCOOLED',4.22,.82,'#164e94','#eeffff');
-    l.position.set(174.82,25.36,-22.48);l.rotation.y=-Math.PI/2;
     nozzle.visible=rim.visible=false;
   },'0.564.0-dev');
   function updateKit(time){
