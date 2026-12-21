@@ -2935,6 +2935,10 @@ function createGreybox(){
   canopy.walks=canopyDeckBays();
   canopy.floor.deckAt=(X,Z)=>canopy.walks.at(X-origin,Z);
   canopy.floor.topAt=(X,Z)=>canopy.floor.deckAt(X,Z)??groundAt(X-origin,Z);
+  // These timber boards sit on the terrain collider rather than a separate platform.
+  const lagoonPlaza=PADS.find(p=>p.id==='plaza');
+  canopy.floor.footSurfaceAt=({x,y,z})=>
+    Math.abs(y-lagoonPlaza.h)<.06&&inPoly(plazaEdge,x-origin,z)?'boardwalk':null;
   // Entry deck (2, checkpoint and split landing): a widened gold pad over the flattened ground.
   const E=PADS[0];
   canopy.deck=shaped((E.x0+E.x1)/2,(E.z0+E.z1)/2,E.x1-E.x0,E.z1-E.z0,LV.deck,'canopyDeck',(x,z)=>x>=E.x0&&x<=E.x1&&z>=E.z0&&z<=E.z1,.6);
@@ -5358,6 +5362,9 @@ function worksBreach(w,d,block){
   // centre z-20, bay end at x174.6, slam stop x161.95. The frozen hull's colliders match chase.js frozenTop.
   const F=B.finale={ZC:-20,botZ:174.6,stopZ:174.6-12.65};
   const {dx:sdx,dz:sdz}=w.site,O0=d.origin+sdx;
+  // The outer shoulders stay in the service slot even after rupture.
+  B.reservoir=block(99,-15.62,1.84,1.84,23.68,'cooler',20);
+  B.reservoir.broken=true;
   B.hull=[block(F.stopZ+.09,F.ZC,5.15,5.76,23.06,'frozenHull',20),block(F.stopZ+1.255,F.ZC,2.19,2.5,24.37,'frozenHull',23.06)];
   for(const b of B.hull){b.arenaPart=true;b.broken=true;b.noClimb=false}
   // Two regular arrivals from the hatches in the back wall, released when the fight starts. Their
@@ -5384,6 +5391,7 @@ function worksBreach(w,d,block){
     // Restore or reset: everything snaps to the saved phase. Pending saves never keep partial breach state.
     const done=B.done;
     B.doorOpen=done;B.capOff=done;B.gateOpen=done;B.torn=done;B.lock=false;
+    B.reservoir.broken=done?undefined:true;
     if(!done)B.frozen=false;
     for(const b of B.hull)b.broken=B.frozen?undefined:true;
     // Arrivals only exist during a live fight; a finished or legacy room has none.
@@ -5436,6 +5444,30 @@ function worksArena(w,d,block){
   block(G.x,G.z,2,G.width,33,'pumpWall',T0.top);
   w.bossGate=A.gateBlock=part(block(G.x,G.z-G.width/4,2,G.width/2,T0.top,'bossGate',20));
   T0.pieces.push(part(block(G.x,G.z+G.width/4,2,G.width/2,T0.top,'bossGate',20)));
+  // Paired with the two torn steel meshes. The strips sit inside the
+  // intact leaves and remain solid after the centre plates come away.
+  T0.profiles=[[[0,0.72],[0.46,1.09],[1.17,0.54],[1.61,0.82],[2.34,0.15],[3.05,0.46],[3.36,0.19],[4.21,0.53],[4.62,0.19],[5.41,1.26],[5.7,1.03],[6.34,1.9],[7.24,2.44]],[[0,1.24],[0.48,0.89],[0.76,1.11],[1.28,0.23],[2.2,0.52],[2.54,0.23],[3.16,1.05],[3.46,0.53],[4.32,1.3],[4.6,0.79],[5.67,1.91],[6.03,1.6],[7.24,2.74]],[[0,0.86],[0.84,1.22],[1.56,0.72],[2.01,1.38],[2.55,0.4],[3.37,0.65],[4.1,0.15]],[[0,1.17],[0.92,1.65],[1.8,1.22],[2.3,1.47],[3.05,0.52],[3.36,1.02],[4.1,0.15]]];
+  T0.edge=(i,u)=>{
+    const line=T0.profiles[i];
+    const j=Math.max(1,line.findIndex(([v])=>v>=u));
+    const [a,h]=line[j-1],[b,k]=line[j];
+    return h+(k-h)*(u-a)/(b-a);
+  };
+  for(let i=0;i<4;i++){
+    const sign=i%2?-1:1,side=i<2;
+    const z=i%2?T0.z1:T0.z0;
+    const profile=T0.profiles[i];
+    for(let n=1;n<profile.length;n++){
+      const [a,ha]=profile[n-1],[b,hb]=profile[n];
+      const pieces=Math.max(1,Math.ceil(Math.abs(ha-hb)/.34));
+      const length=(b-a)/pieces;
+      for(let j=0;j<pieces;j++){
+        const u=a+(j+.5)*length,h=T0.edge(i,u);
+        if(side)part(block(G.x,z+sign*h/2,2,h,20+u+length/2,'pumpWall',20+u-length/2));
+        else part(block(G.x,z+sign*u,2,length,T0.top,'pumpWall',T0.top-h));
+      }
+    }
+  }
   const [X0,X1,Z0,Z1]=A.outer,[x0,x1,z0]=A.inner;
   // Floor slab level with the gallery deck; it meets the old walls on the west and south.
   A.deck=part(block((145+x1)/2,(z0-8)/2,x1-145,-8-z0,A.floor,'arenaFloor'));

@@ -39,7 +39,7 @@ export function shopkeepers(parent,d){
   return (s,camera,p)=>{
     const range=shop.reveal!=null?10:Math.hypot(camera.position.x-d.origin-room.x,camera.position.z-room.z);
     if(!requested&&(range<67||d.opening?.playing)){
-      requested=true;parkAsset('Shopkeepers',install,'0.538.0-dev');
+      requested=true;parkAsset('Shopkeepers',install,'0.579.0-dev');
     }
     for(const [i,{b,m,mark}] of pair.entries()){
       const root=b.root;

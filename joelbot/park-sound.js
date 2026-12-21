@@ -100,10 +100,14 @@ const events={
 };
 const shoes=['sneaker','flipper','boot','geta','metal_boot','sandal'];
 export function groundKind(deck,p,wet){
+  const surfaceOverride=deck?.footSurfaceAt?.(p);
+  if(surfaceOverride)return surfaceOverride;
   const k=deck?.kind||'';
   if(deck?.deckAt?.(p.x,p.z)!=null||/^canopy(Plank|Bridge|Deck)|boardwalk/i.test(k))return 'boardwalk';
   if(/grate|catwalk/i.test(k))return 'grate';
-  if(/waveFloor|beach|sand|^canyon$/i.test(k))return wet?'damp':k==='sand'||k==='canyon'?'coarse':'fine';
+  // The Wave Pool lining is tiled through the shallows. Water contact is handled by foot().
+  if(k==='waveFloor')return 'stone';
+  if(/beach|sand|^canyon$/i.test(k))return wet?'damp':k==='sand'||k==='canyon'?'coarse':'fine';
   if(/grass|canopyFloor/i.test(k))return 'grass';
   return /trail/i.test(k)?'trail':'stone';
 }

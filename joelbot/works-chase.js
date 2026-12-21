@@ -9,12 +9,12 @@ globalThis.createWorksChase=function(d,w){
   if(!globalThis.createChase)return null;
   const B=w.breach,A=w.arena413,H=20,ZC=-10.65;
   const OX=()=>d.origin+w.site.dx,DZ=w.site.dz;
-  const pad={x:0,z:200,w:8.6,d:400,h:H,quiet:true};
+  const pad={works:true,x:0,z:200,w:8.6,d:400,h:H,quiet:true};
   const st=globalThis.createChase(pad);
   const {boss,arms,oil,amber}=st;
   const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u),mix=(a,b,u)=>a+(b-a)*u,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   // Stations along the catwalk (room x unless noted).
-  const S={door:74,decoyX:75.65,decoyZ:-8.34,reach:3.28,emerge:77.2,barrelX:99,barrelZ:-12.3,
+  const S={door:74,decoyX:75.65,decoyZ:-8.34,reach:3.28,emerge:77.2,barrelX:99,barrelZ:-15.62,
     hold:5.8,stop:135.7,gateZ:A.gate.z,park:[160.5,-20.6]};
   const toPad=(x,z)=>[ZC-(z-DZ),x-OX()];
   // A view of the real player in pad coordinates (getters and setters only, no copies).
@@ -37,15 +37,15 @@ globalThis.createWorksChase=function(d,w){
       if(!k.startsWith('crawler')||nearCrawler(boss,ZC)&&
         !(k==='crawlerDrag'&&oil.phase==='ready'&&boss.z>=oil.z-S.hold-.025))env.sound(k);
     },health:()=>env.health()};
-  const M={st,state:'idle',t:0,grab:null,scrapes:[],burst:null,knock:null,strike:null,
+  const M={st,drop:B.done?2:-1,state:'idle',t:0,grab:null,scrapes:[],burst:null,knock:null,strike:null,
     cap:null,tear:null,wet:0,holding:false,stations:S,frame:{ZC,H},toPad};
   function placeBoss(z,x=0){boss.z=z;boss.x=x;boss.y=H}
   function hideAll(){
     st.active=false;M.state='idle';M.t=0;M.grab=null;M.holding=false;M.burst=M.knock=M.strike=M.cap=M.tear=M.rip=null;M.wet=0;
-    st.worksGrip=false;M.capFall=M.cast=null;M.aim=0;for(const a of arms)a.grip=0;M.hit=M.landed=false;M.scrapes.length=0;
+    boss.stride=0;M.leash=null;M.inside=M.crossed=false;st.worksGrip=false;M.capFall=M.cast=null;M.aim=0;for(const a of arms)a.grip=0;M.hit=M.landed=false;M.scrapes.length=0;
     Object.assign(oil,{x:ZC-S.barrelZ,z:S.barrelX,phase:'ready',age:0,flight:0});
   }
-  // Fresh chase objects every attempt: oil drum ready at Coolant 2, no amber drum in the campaign.
+  // Fresh chase objects every attempt: oil drum ready between Coolant 2 and 3, no amber drum in the campaign.
   function arm(){
     st.reset();st.state='chasing';M.barrelCue=false;
     const [ox,oz]=toPad(OX()+S.barrelX,DZ+S.barrelZ);
@@ -68,9 +68,10 @@ globalThis.createWorksChase=function(d,w){
       for(const k in target)a[k]=mix(a[k]??target[k],target[k],f);
     }
   }
-  M.reset=()=>{hideAll();if(B.done)parked();arena.reset()};
+  M.reset=()=>{hideAll();M.drop=B.done?2:-1;if(B.done)parked();arena.reset()};
+  M.canRupture=()=>M.drop>=.87&&M.state==='chase'&&oil.phase==='ready'&&st.active;
   M.spin=p=>{
-    if(!env||!st.active||M.state!=='chase')return false;
+    if(!env||!M.canRupture())return false;
     const before=oil.phase;real=p;st.spin(P,penv);
     return oil.phase!==before;
   };
@@ -84,8 +85,8 @@ globalThis.createWorksChase=function(d,w){
     if(M.state==='breakout')return [M.t<.40?'Visor hit!':M.t<1.07?'Brace for impact!':'Water in the drive!',null];
     if(oil.phase==='ready'){
       const [ox,oz]=[oil.x,oil.z];real=p;
-      if(Math.hypot(P.x-ox,P.z-oz)<3)return ['Spin to break the oil barrel',null];
-      return boss.z>oil.z-S.hold-.4?['It will not pass the oil barrel · Spin it at Coolant 2',null]:['RUN! · Jump the claw swing · Oil barrel at Coolant 2',null];
+      if(Math.hypot(P.x-ox,P.z-oz)<3)return ['Spin to break the oil tank',null];
+      return boss.z>oil.z-S.hold-.4?['It will not pass the oil tank · Spin it between Coolant 2 and 3',null]:['RUN! · Jump the claw swing · Oil tank between Coolant 2 and 3',null];
     }
     if(boss.mode==='blind')return ['Blinded · Run for the transfer pipe',null];
     return ['RUN! · Jump the claw swing · Head for the drain',null];
@@ -94,7 +95,7 @@ globalThis.createWorksChase=function(d,w){
   function breach(dt){
     const t=M.t;
     if(!M.burst){
-      M.burst={};M.holding=true;env.capture();B.doorOpen=true;w.arena.broken=true;B.lock=true;st.active=true;say('The crawler breaks out!',2.4);
+      M.burst={};M.drop=0;M.holding=true;env.capture();B.doorOpen=true;w.arena.broken=true;B.lock=true;st.active=true;say('The crawler breaks out!',2.4);
       env.sound('breach');env.sound('splash');
     }
     // Claw out of the doorway, both arms reaching through and planting on the deck.
@@ -123,6 +124,9 @@ globalThis.createWorksChase=function(d,w){
       M.strike.t+=dt;
       if(M.strike.t>=.42&&!M.strike.hit){M.strike.hit=true;env.sound('impact')}
     }
+    // Driven by the door impact clock, including on long frames and retry.
+    if(M.drop<.87&&t>=.87){B.reservoir.broken=undefined;env.sound('crawlerRoof');env.sound('impact')}
+    M.drop=t;
     poseBreach(t);
     // Panels fall in a wave from the guard room east; the riser grate comes up last.
     for(const [i,b] of B.panels.entries()){
@@ -136,7 +140,7 @@ globalThis.createWorksChase=function(d,w){
       // Enter the chase on the recovery beat of a normal pull.
       boss.planted=1;boss.gait=st.t.PULL;boss.rear=.43;boss.pin=boss.z+.43;boss.age=0;boss.blend=true;
       for(const a of arms)for(const k of ['x','y','z','pitch','yaw','open','ex','ey','ez'])a.from[k]=a[k];
-      boss.cd=1.6;say('RUN! · Jump the claw swing · Spin the oil barrel at Coolant 2',3.4);  // a fair start: no catch straight out of the knockdown
+      boss.cd=1.6;say('RUN! · Jump the claw swing · Spin the oil tank between Coolant 2 and 3',3.4);  // a fair start: no catch straight out of the knockdown
     }
   }
   function poseBreach(t){
@@ -176,16 +180,26 @@ globalThis.createWorksChase=function(d,w){
   M.escape=()=>{
     if(!M.holding||M.state!=='grab'||M.grab?.stage!=='hold'||!env.health())return false;
     M.cast={pull:span(M.grab.age,1.39,.26),x:P.x,y:P.y-H,z:P.z,lean:boss.lean,heave:boss.heave};
-    M.state='breakout';M.t=0;M.grab=null;M.hit=true;
+    M.state=M.leash?'return':'breakout';M.landed=false;M.t=0;M.grab=null;M.hit=true;
     env.spinFree();env.sound('impact');say('Visor hit!',.8);
     return true;
   };
+  function heldAt(x,y,z){
+    if(!M.leash){carry(x,y,boss.z+z);return}
+    const c=Math.cos(boss.yaw),s=Math.sin(boss.yaw),dx=x-gripLane;
+    carry(boss.x+c*dx+s*z,y,boss.z+c*z-s*dx);
+  }
   function grab(dt){
     const g=M.grab,t=g.age+=dt,a=arms[1];
     let wx,wy,wz,open=.075;
+    if(M.leash){
+      const r=M.leash,delta=r.yaw-r.from;
+      boss.yaw=r.from+Math.atan2(Math.sin(delta),Math.cos(delta))*span(M.t,.55,.74);
+    }
     boss.heave=.06*Math.sin(t*4);boss.lean=-.065;
     if(g.stage==='reach'){
-      wx=P.x-boss.x;wy=P.y-H+1.65;wz=P.z-boss.z;
+      const q=gripLocal();
+      wx=q.x;wy=q.y+1.65;wz=q.z;
       open=.41-.34*span(t,.48,.10);
       if(t>=.58){
         g.from={x:P.x,y:P.y-H,z:P.z};B.lock=M.holding=true;env.capture();
@@ -195,29 +209,43 @@ globalThis.createWorksChase=function(d,w){
       const from=g.from;
       if(g.stage==='hoist'){
         const u=span(t,0,.73);
-        carry(mix(from.x,lift.x,u),mix(from.y,lift.y,u)+.59*Math.sin(u*Math.PI),mix(from.z,boss.z+lift.z,u));
+        if(M.leash){
+          // Reel through the torn opening, then carry around the hull to the face.
+          const y=mix(from.y,lift.y,u)+.59*Math.sin(u*Math.PI);
+          if(g.slams)heldAt(mix(ground.x,lift.x,u),y,mix(ground.z,lift.z,u));
+          else{
+            const gate=145.7,through=span(u,0,.19),around=span(u,.19,.81);
+            const a=Math.atan2(gripLane-boss.x,gate-boss.z),delta=M.leash.dir-a;
+            const angle=a+Math.atan2(Math.sin(delta),Math.cos(delta))*around;
+            const radius=mix(Math.hypot(gripLane-boss.x,gate-boss.z),
+              Math.hypot(lift.x-gripLane,lift.z),Math.min(1,around*1.65));
+            carry(mix(from.x,boss.x+radius*Math.sin(angle),through),y,
+              mix(from.z,boss.z+radius*Math.cos(angle),through));
+          }
+        }else carry(mix(from.x,lift.x,u),mix(from.y,lift.y,u)+.59*Math.sin(u*Math.PI),mix(from.z,boss.z+lift.z,u));
         if(t>=.73){stage('hold');env.sound('rail');say('Spin to hit the visor!',1.7)}
       }else if(g.stage==='hold'){
         const u=span(t,1.4,.26);
-        carry(lift.x,lift.y+.045*Math.sin(7*t)+.54*u,boss.z+lift.z+.27*u);
+        heldAt(lift.x,lift.y+.045*Math.sin(7*t)+.54*u,lift.z+.27*u);
         boss.lean=-.065-.11*u;
         if(t>=1.66)stage('slam');
       }else if(g.stage==='slam'){
         const u=Math.min(1,t/.14)**2.4;
-        carry(mix(lift.x,ground.x,u),mix(lift.y+.54,0,u),boss.z+mix(lift.z+.27,ground.z,u));
+        heldAt(mix(lift.x,ground.x,u),mix(lift.y+.54,0,u),mix(lift.z+.27,ground.z,u));
         boss.lean=mix(-.175,.29,u);boss.heave=-.25*u;
         if(u===1){
           g.slams++;stage('floor');env.deckHit();env.sound('impact');env.pain(OX()+boss.z,DZ+ZC-boss.x);
           M.scrapes.push({x:P.x,z:P.z,age:0,big:true});
           if(!env.health()){M.holding=B.lock=st.worksGrip=false;M.grab=null;M.state='defeat';return}
-          carry(ground.x,0,boss.z+ground.z);env.capture();say('Caught again · Spin when lifted',1.2);
+          heldAt(ground.x,0,ground.z);env.capture();say('Caught again · Spin when lifted',1.2);
         }
       }else{
-        carry(ground.x,0,boss.z+ground.z);boss.lean=.29-.355*span(t,0,.34);boss.heave=-.25*(1-span(t,0,.22));
+        heldAt(ground.x,0,ground.z);boss.lean=.29-.355*span(t,0,.34);boss.heave=-.25*(1-span(t,0,.22));
         if(t>=.59){g.from={x:P.x,y:0,z:P.z};stage('hoist');env.sound('grab')}
       }
-      real.face=-Math.PI/2;
-      wx=P.x-boss.x;wy=P.y-H+1.65;wz=P.z-boss.z;
+      real.face=-Math.PI/2+boss.yaw;
+      const q=gripLocal();
+      wx=q.x;wy=q.y+1.65;wz=q.z;
     }
     clasp(a,wx,wy-1.65,wz,g.stage==='reach'?span(t,.09,.49):1,open);
     g.ext=Math.hypot(a.x-2.74,a.y-2.67,a.z-.52);
@@ -252,9 +280,10 @@ globalThis.createWorksChase=function(d,w){
       else{
         const g=env.gravity,air=.86,up=(g*air*air*.5-py)/air;
         const v=Math.min(air,t-release),slide=clamp((t-release-air)/.24,0,1);
-        const speed=(153.45-launch)/(air+.12);
-        carry(px+(7.95-px)*v/air,Math.max(0,py+up*v-g*v*v*.5),launch+speed*(v+.12*slide*(2-slide)));
-        P.vz=speed*(1-slide);P.vy=v<air?up-g*v:0;P.vx=v<air?(7.95-px)/air:0;
+        const speed=(157.3-launch)/(air+.12);
+        carry(px+(7.95-px)*span(v,.29,air-.29),Math.max(0,py+up*v-g*v*v*.5),launch+speed*(v+.12*slide*(2-slide)));
+        P.vz=speed*(1-slide);P.vy=v<air?up-g*v:0;const side=clamp((v-.29)/(air-.29),0,1);
+        P.vx=(7.95-px)*6*side*(1-side)/(air-.29);
         if(v>=air&&!M.landed){M.landed=t;env.down();env.sound('impact')}
       }
     }
@@ -356,10 +385,18 @@ globalThis.createWorksChase=function(d,w){
     const x=p.x-OX(),z=p.z-DZ;
     return x>74.6&&x<143.2&&z>-22&&z<-6.1&&p.y>19.4&&p.y<27.6;
   }
-  M.tick=(dt,e)=>{
+  function tick(dt,e){
     env=e;real=e.player;
     if(!dt)return;
     if(!w.cleared&&w.tripped&&(onDeck(real)||B.done&&inArena(real)))globalThis.joelAudio?.warmCrawler?.();
+    watchExit();
+    if(M.leash){
+      if(M.state==='defeat')return;
+      M.t+=dt;
+      if(M.state==='grab')grab(dt);
+      else if(M.state==='return')returnThrow();
+      return;
+    }
     if(M.state==='enter'){enter(dt);return}
     if(M.state==='breakout'){
       if(M.capFall)M.capFall.t+=dt;
@@ -368,6 +405,10 @@ globalThis.createWorksChase=function(d,w){
     if(B.done){
       if(M.state!=='parked')parked();
       if(arena.state==='off'&&!w.cleared||arena.state==='off'&&B.frozen)arena.reset();
+      if(M.crossed&&M.inside&&P.z<143&&onDeck(real)&&env.health()&&
+         !B.frozen&&!w.cleared&&arena.state!=='freeze'){
+        bringBack();return;
+      }
       arena.tick(dt);
       return;
     }
@@ -381,6 +422,7 @@ globalThis.createWorksChase=function(d,w){
         arm();M.state='breach';M.t=0;st.active=true;
       }else{st.active=false;return}
     }
+    if(M.state==='chase'&&oil.phase==='ready')M.drop+=dt;
     M.t+=dt;
     if(M.state==='breach'){breach(dt);return}
     if(M.state==='grab'){grab(dt);return}
@@ -403,19 +445,26 @@ globalThis.createWorksChase=function(d,w){
       const a=arms[boss.planted%2];M.scrapes.push({x:boss.x+a.x,z:boss.pin,age:0});
       if(M.scrapes.length>14)M.scrapes.shift();
     }
-    // The crawler cannot drag itself past an unbroken oil barrel.
+    // The crawler cannot drag itself past an unbroken oil tank.
     if(oil.phase==='ready'&&boss.z>oil.z-S.hold){boss.z=oil.z-S.hold;boss.pin=Math.min(boss.pin,boss.z+st.t.PULL)}
     if(boss.z>S.stop)boss.z=S.stop;
 
-    if(oil.phase==='ready'&&!M.barrelCue&&Math.hypot(P.x-oil.x,P.z-oil.z)<3.2){M.barrelCue=true;say('Spin to break the oil barrel',2.6)}
+    if(oil.phase==='ready'&&!M.barrelCue&&Math.hypot(P.x-oil.x,P.z-oil.z)<3.2){M.barrelCue=true;say('Spin to break the oil tank',2.6)}
     
+  };
+  M.tick=(dt,e)=>{
+    const x=boss.x,z=boss.z;
+    tick(dt,e);
+    const distance=Math.hypot(boss.x-x,boss.z-z);
+    boss.stepping=boss.mode==='drag'&&distance>.00001&&distance<.5;
+    if(boss.stepping)boss.stride=(boss.stride||0)+distance;
   };
   // ================= v0.415 milestone 3: arena fight and freeze finale =================
   // A second demo station laid on the arena: its service bay (port, marked slams, burst, spray, frost,
   // 7.25 s freeze with the visor tap and the demo camera) is reused as is. Its crawler state is mirrored
   // into the campaign crawler every tick, so there is only ever one rig.
   const F=B.finale,ZC2=F.ZC;
-  const pad2={x:0,z:(146+F.botZ)/2,w:24,d:F.botZ-146,h:H,quiet:true,saveKey:null};
+  const pad2={works:true,x:0,z:(146+F.botZ)/2,w:24,d:F.botZ-146,h:H,quiet:true,saveKey:null};
   const s2=globalThis.createChase(pad2),b2=s2.boss,arms2=s2.arms,end2=s2.end;
   const toPad2=(x,z)=>[ZC2-(z-DZ),x-OX()];
   const P2={
@@ -454,7 +503,7 @@ globalThis.createWorksChase=function(d,w){
   }
   arena.reset=()=>{
     s2.reset();s2.state='off';s2.active=false;arena.t=0;arena.slamCd=1.5;arena.audioPlantCycle=-1;arena.audioRipCycle=-1;
-    // No demo drums in the arena: the oil barrel belongs to the catwalk chase only.
+    // No demo drums in the arena: the oil tank belongs to the catwalk chase only.
     Object.assign(s2.oil,{phase:'spent',age:10,z:-999});Object.assign(s2.amber,{phase:'spent',age:10,bind:0,z:-999});
     if(B.frozen){s2.freezeNow();arena.yaw=0;arena.state='frozen';mirror();return}
     const [px,pz]=toPad2(OX()+S.park[0],DZ+S.park[1]);
@@ -463,6 +512,75 @@ globalThis.createWorksChase=function(d,w){
   };
   const inArena=p=>{const x=p.x-OX(),z=p.z-DZ;return x>146.6&&x<175.2&&z>-32.3&&z<-7.7&&p.y>19.4&&p.y<27.5};
   const inBay=p=>p.x-OX()>F.stopZ+3.2&&inArena(p);
+  // The leash only arms after Joelbot has actually occupied the room.
+  // Store the crossing even during the second tear and the entry haul.
+  function watchExit(){
+    if(!B.done||B.frozen||w.cleared||M.leash||!env.health())return;
+    if(inArena(real)){M.inside=true;M.crossed=false}
+    if(M.inside&&P.z<143&&P.z>141&&P.y>=H-.2&&P.y<26&&
+       ZC-P.x>A.tear.z0&&ZC-P.x<A.tear.z1)M.crossed=true;
+  }
+  const gripLane=ZC-S.gateZ;
+  function gripLocal(){
+    const c=Math.cos(boss.yaw),s=Math.sin(boss.yaw);
+    const dx=P.x-boss.x,dz=P.z-boss.z;
+    return {x:c*dx-s*dz,y:P.y-H,z:s*dx+c*dz};
+  }
+  function bringBack(){
+    // Turn the hoist toward the open fighting floor. Keep the release
+    // on the player's side of the hull and clear of the truss at (152,-21.8).
+    const x=boss.x,z=boss.z;
+    // Evaluate an unobstructed landing and a clear line past the truss.
+    // Prefer the central lanes and keep the camera beyond the same side.
+    let dir=0,best=Infinity;
+    for(let i=0;i<48;i++){
+      const a=i*Math.PI/24,s=Math.sin(a),c=Math.cos(a);
+      const tx=x+s*8.87,tz=z+c*8.87;
+      if(tx<ZC+11||tx>ZC+28||tz<151.6||tz>171)continue;
+      const dx=ZC+21.8-x,dz=152-z;
+      const k=clamp(dx*s+dz*c,0,11);
+      if(Math.hypot(dx-k*s,dz-k*c)<2.35)continue;
+      const score=Math.hypot(tx-ZC-19.4,tz-162);
+      if(score<best){best=score;dir=a}
+    }
+    const yaw=dir-Math.atan2(lift.x-gripLane,lift.z);
+    M.leash={yaw,from:boss.yaw,dir};
+    M.inside=M.crossed=false;
+    arena.state='retrieve';s2.state='off';s2.active=false;
+    end2.mark=false;end2.bait=false;end2.struck=false;
+    startGrab();M.holding=B.lock=true;env.capture();
+    say('Caught! Spin when lifted',1.25);
+  }
+  function returnThrow(){
+    const t=M.t,r=M.leash,k=M.cast;
+    const recoil=span(t,0,.12)*(1-span(t,.13,.3));
+    boss.lean=-.28*recoil+.18*span(t,.12,.2)*(1-span(t,.34,.52));
+    boss.bank=.1*recoil;boss.heave=.22*recoil;
+    const c=Math.cos(r.dir),s=Math.sin(r.dir),a=arms[1];
+    const u=span(t,0,.25),reach=4.1+1.12*u;
+    const x=boss.x+reach*s,z=boss.z+reach*c;
+    const h=mix(k.y,2.64,u)+.21*recoil;
+    if(t<.25)carry(mix(k.x,x,u),h,mix(k.z,z,u));
+    else{
+      const flight=.71,v=Math.min(t-.25,flight),g=env.gravity;
+      const up=g*flight/2-2.64/flight;
+      const travel=3.65*v/flight;
+      carry(x+travel*s,Math.max(0,2.64+v*(up-g*v/2)),z+travel*c);
+      P.vy=v<flight?up-g*v:0;
+      if(v===flight&&!M.landed){M.landed=t;env.deckHit();env.sound('impact')}
+    }
+    const q=gripLocal();
+    if(t<=.25)clasp(a,q.x,q.y,q.z,1,.075+.25*u);
+    else restArms(.065);
+    a.grip=1-span(t,.24,.26);
+    if(t>=1.16){
+      arena.yaw=boss.yaw;arena.state='prowl';arena.t=0;arena.slamCd=1.5;
+      b2.mode='drag';b2.gait=0;b2.pulling=false;
+      M.state='parked';M.holding=B.lock=st.worksGrip=false;
+      M.leash=null;M.cast=null;M.landed=false;
+      env.land(true);say('Bait a slam on the blue coolant window',2.6);
+    }
+  }
   const turnTo=(h,dt,rate=1.9)=>{const d0=Math.atan2(Math.sin(h-arena.yaw),Math.cos(h-arena.yaw));arena.yaw+=Math.sign(d0)*Math.min(Math.abs(d0),rate*dt);arena.yaw=Math.atan2(Math.sin(arena.yaw),Math.cos(arena.yaw));return Math.abs(d0)};
   function crawl(dt,tx,tz,speed){
     // Planted haul toward a pad point, turning first. Arms use the same planted gait as the chase.
@@ -471,16 +589,22 @@ globalThis.createWorksChase=function(d,w){
     const h=dist<.05&&arena.state==='prowl'?Math.atan2(P2.x-b2.x,P2.z-b2.z):Math.atan2(dx,dz);
     const off=turnTo(h,dt);
     const oldX=b2.x,oldZ=b2.z;
-    b2.gait+=dt;const cyc=s2.t.PULL+s2.t.REST;b2.pulling=(b2.gait%cyc)<s2.t.PULL;b2.mode='drag';
-    if(off<.7&&dist>.05){const v=Math.min(dist,dt*speed*(b2.pulling?1.6:.35));b2.x+=Math.sin(arena.yaw)*v;b2.z+=Math.cos(arena.yaw)*v}
+    const moving=off<.7&&dist>.05;
+    const pace=1+.65*span(dist,2.5,8);
+    const cyc=s2.t.PULL+s2.t.REST;b2.pulling=moving&&(b2.gait%cyc)<s2.t.PULL;b2.mode='drag';
+    if(moving){const v=Math.min(dist,dt*speed*pace*(b2.pulling?1.6:.35));b2.x+=Math.sin(arena.yaw)*v;b2.z+=Math.cos(arena.yaw)*v}
     // Stay inside the room and out of the coolant bay unless heading for the stop.
     b2.x=Math.max(-8.4,Math.min(8.4,b2.x));b2.z=Math.max(150.2,Math.min(F.stopZ,b2.z));
+    const travel=Math.hypot(b2.x-oldX,b2.z-oldZ);
+    b2.gait+=travel/3.85;
+    if(travel<1e-6)b2.pulling=false;
     const g=b2.gait%cyc,load=b2.pulling?Math.sin(Math.PI*g/s2.t.PULL):0;
     b2.lean=.1*load;b2.heave=-.1*load;b2.twist=0;b2.bank=0;
     for(const a of arms2){const s3=a.side,on=(Math.floor(b2.gait/cyc)%2?1:-1)===s3;
-      Object.assign(a,{x:s3*3.45,y:on?1.6:2.4+.8*Math.sin(Math.PI*g/cyc),z:on?3.4-2.4*(g/cyc):1.4+3.6*(g/cyc),pitch:-.4,yaw:s3*.9,open:.1,ex:s3*3.6,ey:3.1,ez:1.6})}
+      Object.assign(a,{x:s3*3.45,y:on?1.62:1.62+1.57*Math.sin(Math.PI*g/cyc),z:on?4.35-3.85*g/cyc:.5+3.85*g/cyc,pitch:on?0:-.76*Math.sin(Math.PI*g/cyc),yaw:s3*.9,open:.1,ex:s3*3.6,ey:3.1,ez:1.6})}
     if(b2.pulling&&!arena.planted){arena.planted=true;const a=arms2[Math.floor(b2.gait/cyc)%2?1:0];
-      M.scrapes.push({x:b2.x+(ZC-ZC2)+Math.cos(arena.yaw)*a.x,z:b2.z+Math.sin(arena.yaw)*-a.x+Math.cos(arena.yaw)*a.z,age:0})}
+      M.scrapes.push({x:b2.x+(ZC-ZC2)+Math.cos(arena.yaw)*a.x+Math.sin(arena.yaw)*a.z,z:b2.z+Math.sin(arena.yaw)*-a.x+Math.cos(arena.yaw)*a.z,age:0})}
+    if(M.scrapes.length>14)M.scrapes.shift();
     if(!b2.pulling)arena.planted=false;
     // Keep the ambient prowl quiet if the body is turning, stalled or distant.
     if(b2.pulling&&Math.hypot(b2.x-oldX,b2.z-oldZ)>.0001&&nearCrawler(b2,ZC2)){

@@ -53,10 +53,22 @@ export function serviceBay(parent,c,sign,custom=null){
   label.position.set(2.03,.038,2.83);label.rotation.x=-PI/2;
 
   const target=group(parent);
+  target.name='Claw strike';
   function decal(geo,col,opacity,y){
     const m=part(target,geo,new T.MeshBasicMaterial({color:col,opacity,transparent:true,depthWrite:false}),0,y,0);
     // Trim the marker to the real floor along both curbs and the end sill.
-    m.material.onBeforeCompile=shader=>{
+    // World XZ has the gallery offset and quarter turn. Clip the
+    // campaign footprint in bay coordinates, before the parent transform.
+    if(custom){
+      m.material.onBeforeCompile=shader=>{
+        shader.uniforms.clawCenter={value:target.position};
+        shader.vertexShader='varying vec2 localFloor; uniform vec3 clawCenter;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\nlocalFloor=clawCenter.xz+vec2(position.x,-position.y);');
+        shader.fragmentShader='varying vec2 localFloor;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+          '#include <color_fragment>\nif(abs(localFloor.x)>12.0||localFloor.y<145.0||localFloor.y>175.2) discard;');
+      };
+      m.renderOrder=5;
+    }else m.material.onBeforeCompile=shader=>{
       shader.uniforms.limit={value:new T.Vector3(c.pad.x,c.pad.w/2-.19,c.botZ-.14)};
       shader.vertexShader='varying vec2 deckXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\ndeckXZ=(modelMatrix*vec4(position,1.)).xz;');
@@ -66,8 +78,12 @@ export function serviceBay(parent,c,sign,custom=null){
     m.rotation.x=-PI/2;m.castShadow=m.receiveShadow=false;return m;
   }
   const disc=decal(new T.CircleGeometry(f.radius,48),0xff4725,.27,0);
-  const rim=decal(new T.RingGeometry(f.radius-.082,f.radius,60),0xff4421,1,.005);
-  const count=decal(new T.RingGeometry(f.radius-.065,f.radius,60),0xffee87,1,.01);
+  const rim=decal(new T.RingGeometry(f.radius-.082,f.radius,60),custom?0xff6019:0xff4421,1,.005);
+  const count=decal(new T.RingGeometry(f.radius-.065,f.radius,60),custom?0x65faff:0xffee87,1,.01);
+  if(custom){
+    decal(new T.RingGeometry(f.radius-.14,f.radius-.09,60),0xffedac,.95,.008);
+    count.renderOrder=6;
+  }
   for(let j=0;j<4;j++){
     const a=j*PI/2,m=decal(new T.PlaneGeometry(.4,.079),0xffedc9,1,.014);
     m.position.x=cos(a)*1.34;m.position.z=sin(a)*1.34;m.rotation.z=-a;
@@ -134,13 +150,14 @@ export function serviceBay(parent,c,sign,custom=null){
       custom.burst=final;
     }
     cap.visible=!final;
-    target.visible=c.state==='slam'&&f.mark&&t<f.lock+.29;
+    target.visible=c.state==='slam'&&f.mark&&t>=0&&t<f.lock+.29;
     if(target.visible){
       const k=smooth(t/f.lock);
-      target.position.set(f.x,h+(custom?.loaded?.245:.105),f.z);
+      target.position.set(f.x,h+(custom?.loaded&&Math.abs(f.z-f.pipeZ)<2.9?.245:.105),f.z);
       rim.material.opacity=1-smooth((t-f.lock)/.29);
       disc.material.opacity=.23+.17*sin(20*t)**2;
       count.scale.setScalar(1-.87*k);
+      if(custom)count.material.opacity=1-smooth((t-f.lock)/.22);
       target.scale.setScalar(1+smooth((t-f.lock)/.29)*.28);
       if(t>=f.lock)disc.material.opacity=.64*(1-smooth((t-f.lock)/.29));
     }

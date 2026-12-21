@@ -60,7 +60,7 @@
   }
   function openBank(){
     if(!ctx||hushed||bank||openingBank||unavailable||typeof fetch!=='function')return;
-    openingBank=import('./park-sound.js?v=0.547.0-dev').then(m=>{
+    openingBank=import('./park-sound.js?v=0.581.0-dev').then(m=>{
       bank=m.parkSound(ctx,bus,scoreBus);if(openingAudio&&musicOn)bank.warmOpeningBattle();bank.prewarmHop();
     }).catch(()=>{unavailable=true}).finally(()=>{openingBank=null});
   }

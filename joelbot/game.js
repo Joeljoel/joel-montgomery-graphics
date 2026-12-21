@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.578.0-dev';
+const buildVersion='0.583.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -1181,10 +1181,10 @@ function pulseDevices(touch,s){
       }
       for(const v of d.valves)touch(v,.95,p=>d.spin(p));
       const chase=d.works.chase;
-      if(chase?.state==='chase'&&chase.st.oil.phase==='ready'){
+      if(chase?.canRupture()){
         const drum=chase.st.oil;
         touch({x:d.origin+d.works.site.dx+drum.z,y:chase.frame.H,z:d.works.site.dz+chase.frame.ZC-drum.x},
-          .62,()=>chase.st.spin({x:drum.x,z:drum.z,y:chase.frame.H},chaseEnv));
+          .99,p=>chase.spin(p));
       }
     }else if(d.land){
       for(const b of [d.controls[0],d.controls[3],d.controls[4],d.staff,d.spillSwitch,
@@ -3901,9 +3901,9 @@ function render(elapsed,benchPose){
   // out of it, and reuse the articulated counter hold only in the pose.
   const carry=crawlerLock()?demo.works.chase:null;
   const claw=carry?.grab;
-  const raised=claw&&claw.stage!=='floor';
+  const raised=claw&&claw.stage!=='floor'&&claw.stage!=='reach';
   const brace=raised?{phase:'hold',age:claw.stage==='hoist'?claw.age:.6}:null;
-  const offDeck=raised||carry?.state==='breakout'&&!carry.landed;
+  const offDeck=raised||(carry?.state==='breakout'||carry?.state==='return')&&!carry.landed;
   if(speaker&&!inConversation())closeChat();
   const costumeInterrupted=lastCostumeUse!==costumeUse;lastCostumeUse=costumeUse;
   const spare=demo?.spares?.rider;
@@ -3937,7 +3937,7 @@ function render(elapsed,benchPose){
     tumble:tumble&&dazed?smooth((tumbleDuration-dazed)/.37)*smooth(dazed/.28):0,
     health,hitPulse,dazed,hero,corkscrew,extraTurns,attack,spinDuration,overheated:overheated&&!airborne,npcLean:demo?.crowd?.contact?.lean||0,
     worksSeat:carry?.landed&&carry.state==='breakout'?smooth((carry.t-carry.landed)/.18)*(1-smooth((carry.t-1.64)/.49)):0,
-    throwCounter:brace||throwCounter,
+    throwCounter:brace||throwCounter,slamLimp:claw?.stage==='floor'?claw.age:null,
     slide:bowlLab?.ride?1:demo?.sliding?.orange?Math.max(.01,slide):slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration,...benchPose
   });
   drawObjectiveCompass(benchPose);

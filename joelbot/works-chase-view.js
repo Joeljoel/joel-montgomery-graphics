@@ -6,8 +6,8 @@ import {breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-de
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
-import {chaseEffects} from './chase-view.js?v=0.567.0-dev';
-import {serviceBay,bayCamera} from './chase-bay.js?v=0.564.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.583.0-dev';
+import {serviceBay,bayCamera} from './chase-bay.js?v=0.582.0-dev';
 
 // v0.415 finale camera: the demo's five-shot bay camera, solved in the arena pad frame and mapped back.
 let finale=null;
@@ -26,6 +26,24 @@ export function worksFinaleCamera(camera,d,player,time){
       camera.quaternion.slerp(q,1-k);
     };
     const tall=camera.aspect<.85;
+    if(m.leash){
+      const r=m.leash,g=m.grab;
+      const cast=m.state==='return',q=cast?phase(.08,.81):0;
+      const c=Math.cos(r.yaw),s=Math.sin(r.yaw);
+      const floor=g?.stage==='floor'?1:0;
+      const dip=Math.min(1,Math.max(0,(22.56-player.y)/2.56));
+      const reach=(tall?7.08:6.36)+q*4.7+1.32*dip;
+      const across=1.65+1.16*dip+q*2.3;
+      const x=b.z+reach*c-across*s,z=-10.65-b.x-reach*s-across*c;
+      const shift=cast?1-phase(.78,.38):phase(.32,.93);
+      const j=floor?.15*Math.sin(68*g.age)*Math.exp(-12*g.age):0;
+      const lead=.32+.42*q;
+      eye(Math.max(145.9,Math.min(174,x)),22.36-.32*dip+q*2.6+j,
+          Math.max(-28.52,Math.min(-9.03,z)),blend(b.z,player.x-origin,lead),
+          blend(24.06,player.y+1.33-.65*dip,lead+.55*dip*(1-q)),
+          blend(-10.65-b.x,player.z-dz,lead),shift);
+      return;
+    }
     if(m.state==='breach'){
       const s=phase(0,.99),a=phase(.07,.08)*(1-phase(.15,.31));
       const swing=phase(.88,.84);
@@ -61,7 +79,7 @@ export function worksFinaleCamera(camera,d,player,time){
       const easeAt=(at,len)=>ease((t0-at)/len);
       const wind=easeAt(0,.105)*(1-easeAt(.105,.20));
       // Accelerate to the sheet, cross only after contact, coast, then brake.
-      const start=blend(142.04,(tall?141.86:141.46)+(tall?.73:1.12)*pull,rise),end=tall?163.8:159.45;
+      const start=blend(142.04,(tall?141.86:141.46)+(tall?.73:1.12)*pull,rise),end=tall?167.65:163.30;
       const speed=(end-142.76)/.81,accel=2*(142.76-start)/speed;
       const u=Math.min(1,Math.max(0,(t0-.4+accel)/accel)),v=Math.min(1.01,Math.max(0,t0-.4));
       const x=start+(142.76-start)*u*u+speed*(v-Math.max(0,v-.61)**2/.8);
@@ -70,9 +88,9 @@ export function worksFinaleCamera(camera,d,player,time){
       const thump=land>.28?0:.105*Math.sin(land*44)*Math.exp(-land*11);
       const hit=t0<.4?0:.064*Math.sin((t0-.4)*51)*Math.exp(-13*(t0-.4));
 
-      const y=blend(24.7,22.24-depth*.48,rise)+j+hit+thump+1.22*arc-2.37*drop-.08*wind;
+      const y=blend(24.7,22.24-depth*.24,rise)+j+hit+thump+1.22*arc-2.37*drop-.08*wind;
       const z=blend(blend(G-1.19,G-(tall?1.82:1.48),rise),G-(tall?4.84:4.15),r)-(tall?1.19:.95)*easeAt(.03,.23)*(1-r)**3;
-      const aim=blend(23.56,24.14-depth*.99,rise);
+      const aim=blend(23.56,24.14-depth*1.38,rise);
       const target=blend(G-1.04,G-(tall?1.33:.73),rise)-(tall?.46:.20)*arc*(1-r);
       eye(x,y,z,blend(137.18,145,r),blend(aim+.48*arc,22.86,drop),
         blend(target,G-(tall?2.37:1.81),r),grab?1:1-phase(1.63,.55));
@@ -91,6 +109,18 @@ export function worksFinaleCamera(camera,d,player,time){
       const entry=along-Math.sqrt(3.68**2-cross**2);
       if(entry<l&&player.y+.9+(eye.y-player.y-.9)*Math.max(0,entry)/l<25.38)
         reach=Math.min(l,Math.max(1.45,entry-.19));
+    }
+    // The wall-mounted coolant elbow sits in front of the room wall.
+    // Keep the sight glass and locked warning visible while baiting it.
+    if(dx>0&&player.y<26.8){
+      const limit=d.origin+d.works.site.dx+173.58;
+      if(eye.x>limit&&player.x<limit){
+        const k=(limit-player.x)/dx;
+        const zAtPipe=player.z+dz*k-d.works.site.dz;
+        const yAtPipe=player.y+.9+(eye.y-player.y-.9)*k;
+        if(zAtPipe>-23.35&&zAtPipe< -18.25&&yAtPipe<26.75)
+          reach=Math.min(reach,Math.max(1.2,l*k));
+      }
     }
     if(finale.at<=time&&now<.12&&finale.reach<reach)
       reach=reach+(finale.reach-reach)*Math.exp(-10*now);
@@ -213,13 +243,108 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   const stageMat=[0x8c2f44,0xb9c4cf,0xffbc20,0xb9c4cf].map(c=>new T.MeshStandardMaterial({color:c,metalness:.6,roughness:.35}));
   let stages=null;
   const up=new T.Vector3(0,1,0),va=new T.Vector3(),vb=new T.Vector3(),axis=new T.Vector3();
-  // The campaign barrel and the breakable drum have one shared location,
-  // including the first trip past Coolant 2 before the chase is armed.
-  const S=M.stations;
-  const oilTag=sign(live,'OIL',1.24,.5,'#ffbd18','#101424');
-  oilTag.position.set(S.barrelX,22.15,S.barrelZ);
-  const padMark=part(live,new T.RingGeometry(.91,1.02,36),new T.MeshBasicMaterial({color:yellow}),S.barrelX,20.048,S.barrelZ);
-  padMark.rotation.x=-Math.PI/2;
+  const S=M.stations,tank=group(live,S.barrelX,0,S.barrelZ);
+  tank.name='Gallery oil system';
+  const vessel=group(tank),clamps=group(tank,0,29,-1.51);
+  vessel.name='Oil body';
+  const oilLabel=sign(vessel,'OIL',.56,.245,'#ffb515','#102033');
+  oilLabel.position.set(.24,-.301,1.018);
+  const fallback=group(vessel);
+  part(fallback,new T.CapsuleGeometry(.89,1.83,6,24),0xffebba,0,0,0);
+  for(const y of [-.88,.88])part(fallback,new T.CylinderGeometry(.96,.96,.23,24),yellow,0,y,0);
+  let seam,rupture;
+  parkAsset('Reservoir',root=>{
+    const body=root.getObjectByName('Reservoir'),hanger=root.getObjectByName('Saddles');
+    seam=root.getObjectByName('Split');rupture=root.getObjectByName('Blown');
+    if(!body||!hanger||!seam||!rupture)return;
+    vessel.add(body,seam,rupture);clamps.add(hanger);fallback.visible=false;
+    body.castShadow=true;
+  },'0.583.0-dev');
+  const hoses=[-1,1].map(s=>{
+    const pipe=new T.InstancedMesh(new T.CylinderGeometry(.081,.081,1,9,1,true),
+      new T.MeshStandardMaterial({color:s>0?0xf28c13:0x173a4a,roughness:.45}),14);
+    pipe.name='Oil feed '+s;pipe.frustumCulled=false;tank.add(pipe);
+    return pipe;
+  });
+  const stain=new T.MeshStandardMaterial({color:0x160f23,metalness:.34,roughness:.21});
+  const leak=new T.InstancedMesh(new T.SphereGeometry(1,8,5),stain,10);
+  leak.frustumCulled=false;leak.name='Seep';tank.add(leak);
+  const pins=new T.InstancedMesh(new T.CylinderGeometry(.072,.082,.232,6),
+    new T.MeshStandardMaterial({color:yellow,metalness:.45,roughness:.36}),4);
+  pins.name='Shear pins';pins.frustumCulled=false;tank.add(pins);
+  const shoe=part(tank,new T.CircleGeometry(1.1,28),new T.MeshBasicMaterial({
+    color:0x101627,transparent:true,opacity:.27,depthWrite:false}),0,20.033,0);
+  shoe.rotation.x=-Math.PI/2;
+  const a0=new T.Vector3(),a1=new T.Vector3(),a2=new T.Vector3(),a3=new T.Vector3();
+  const path=new T.CubicBezierCurve3(a0,a1,a2,a3);
+  let lastDrop;
+  function poseTank(t){
+    // The heavy end swings under the feeds. Stop on the shoe, then bounce on the rim.
+    const u=Math.min(1,t/.87),v=Math.max(0,t-.87),landing=Math.sin(v*19)*Math.exp(-9*v);
+    const rot=-Math.PI/2*(1-ease((u-.21)/.62))+.087*landing;
+    const x=-.26*Math.sin(u*Math.PI)+.06*landing;
+    const y=29-7.097*u*u+.145*Math.abs(landing);
+    vessel.position.set(x,y,-1.51*(1-ease(u/.425))+.18*Math.sin(u*Math.PI));vessel.rotation.z=rot;
+    vessel.updateMatrix();
+    shoe.visible=u>.64;shoe.material.opacity=.33*ease((u-.64)/.36);
+    pins.visible=t>0;
+    if(pins.visible){
+      for(let i=0;i<4;i++){
+        const side=i<2?-1:1,k=i%2;
+        const time=Math.min(t,1.46),age=Math.max(0,time-.96);
+        const h=Math.max(0,10.04-10.9*time*time)+Math.max(0,age*(3.56-10.9*age));
+        const tilt=time<.96?time*(9+i):Math.PI/2+Math.cos(age*20+i)*Math.exp(-age*10)*.65;
+        dummy.position.set(side*(.87+.32*time),20.08+h,-1.24+1.87*(1-Math.exp(-6*time))+(1.24+.61*k)*time);
+        dummy.rotation.set(tilt,side*time*(6+i),0,'YXZ');
+        dummy.scale.setScalar(1);dummy.updateMatrix();pins.setMatrixAt(i,dummy.matrix);
+      }
+      pins.instanceMatrix.needsUpdate=true;
+    }
+    // Two continuously connected pressure hoses pay out from fixed overhead guides.
+    for(let i=0;i<2;i++){
+      const s=i*2-1,r=s*.254;
+      a0.set(0,2.165,r).applyMatrix4(vessel.matrix);
+      a1.set(0,2.61,r).applyMatrix4(vessel.matrix);
+      // Feed behind the stowed grate. Its free edge sweeps out to z -16.49.
+      const draw=ease((u-.68)/.32);
+      a1.z+=(-1.31+s*.11-a1.z)*draw;
+      a1.z-=.98*Math.sin(u*Math.PI);
+      a2.set(2.5-.67*u,29.76,-1.95+s*.105);
+      a3.set(2.5,31.74,-1.51+r);
+      va.copy(a0);
+      for(let j=0;j<14;j++){
+        path.getPoint((j+1)/14,vb);
+        axis.subVectors(vb,va);const len=axis.length();
+        dummy.position.lerpVectors(va,vb,.5);
+        dummy.quaternion.setFromUnitVectors(up,axis.normalize());
+        dummy.scale.set(1,len+.022,1);dummy.updateMatrix();
+        hoses[i].setMatrixAt(j,dummy.matrix);va.copy(vb);
+      }
+      hoses[i].instanceMatrix.needsUpdate=true;
+    }
+  }
+  function oilSystem(){
+    fx.oilProp.visible=false;
+    const t=M.drop;
+    const pose=Math.min(1.86,Math.max(0,t));
+    if(lastDrop!==pose){poseTank(pose);lastDrop=pose}
+    const spent=B.done||st.oil.phase!=='ready';
+    if(seam)seam.visible=t>=.87;
+    if(rupture)rupture.visible=spent&&t>=.87;
+    const start=(t-1.36)%2.12;
+    leak.visible=!spent&&t>=1.36&&start<.52;
+    if(!leak.visible)return;
+    leak.count=0;
+    for(let i=0;i<10;i++){
+      const a=start-.015*i;if(a<0||a>.37)continue;
+      const r=(.038+.018*Math.cos(7*i))*(1-ease((a-.25)/.12));
+      dummy.position.set(-.44-a*(1.4+.45*Math.cos(11*i)),21.674+a*(1.7+.84*Math.sin(i)-11*a),.855+a*2.6);
+      dummy.quaternion.setFromUnitVectors(up,axis.set(-1.4,1.7-22*a,2.6).normalize());
+      dummy.scale.set(r,r*2.47,r);dummy.updateMatrix();
+      leak.setMatrixAt(leak.count++,dummy.matrix);
+    }
+    leak.instanceMatrix.needsUpdate=true;
+  }
   const z0=S.decoyZ;
   const ray=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffff9e}),42);
   ray.name='Breach sparks';gush.name='Outlet water';ray.frustumCulled=false;ray.visible=false;live.add(ray);
@@ -298,14 +423,9 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     nozzle.visible=rim.visible=false;
   },'0.564.0-dev');
   function updateKit(time){
-    const pre=M.state==='idle',ready=w.tripped&&!B.done&&(pre||st.oil.phase==='ready');
     const age=M.state==='breakout'?M.t:-10,burst=M.state==='breach'?M.t:-10;
     cabinet(time,burst);
-    fx.oilProp.position.set(ZC-S.barrelZ,20,S.barrelX);
-    fx.oilProp.scale.setScalar(1.24);
-    if(pre)fx.oilProp.visible=ready;
-    oilTag.visible=padMark.visible=ready;
-    if(ready){oilTag.rotation.y=pre?Math.PI/2:-Math.PI/2;oilTag.position.y=22.14+.047*Math.sin(5*time)}
+    oilSystem();
     if(kit.loaded){
       const intact=!B.doorOpen;
       kit.Door.visible=intact;
@@ -330,7 +450,9 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
         const s=ease(age/.88);
         head.rotation.set(.15*(1-s),.74*(1-s)+s*6*Math.PI+(M.aim||0),0,'YXZ');
         fx.crawler.display.faceColor.value.setHex(age<1.05?0xff4e22:0xffbe24);
-      }else head.rotation.set(0,M.state==='enter'?M.aim:0,0,'YXZ');
+       }else if(M.leash){
+        head.rotation.set(.1,.71+Math.PI*2*ease(M.t/.59),0,'YXZ');
+      }else if(st.boss.mode!=='blind')head.rotation.set(0,M.state==='enter'?M.aim:0,0,'YXZ');
     }
     const tear=M.rip||M.tear,elapsed=tear&&age>=0?age-tear.at:99;
     const shock=age>=0&&age<.21,cut=elapsed<.38,hit=age>=1.13&&age<3.58;
@@ -359,7 +481,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     fx.dress.visible=w.tripped&&!B.done;
     updateKit(time);
     fx.root.visible=st.active&&M.state!=='idle';
-    if(fx.display&&(M.state==='parked'||st.boss.mode==='dormant')){fx.display.faceOpen.value=.18;fx.display.faceColor.value.setHex(0x6a5a30)}
+    if(fx.display&&(st.boss.mode==='dormant'||A2.state==='wait')){fx.display.faceOpen.value=.18;fx.display.faceColor.value.setHex(0x6a5a30)}
     // Door: shards fly from the frame on the burst, settle on the deck and fade; bent hinges remain.
     hinge.visible=!!B.doorOpen;
     if(M.state==='breach'&&burstAge==null)burstAge=0;

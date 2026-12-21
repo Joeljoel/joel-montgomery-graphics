@@ -73,15 +73,21 @@ export function loadCrawler(root,original,station,finish,ready){
     }
     const B=station.boss;
     function update(t){
-      const drag=B.mode==='drag';
+      const drag=B.mode==='drag'&&(!station.pad.works||B.stepping);
       const lift=.04*Math.sin(t*3.2)+B.heave;
       hull.position.y=lift;
       hull.rotation.set(B.lean,B.twist,B.bank);
       for(const f of feet){
-        const stride=(B.gait*2+(f.side===f.end?0:.5))%1;
+        const travelled=station.pad.works?(B.stride||0)/1.84:B.gait*2;
+        const stride=(travelled+(f.side===f.end?0:.5))%1;
         const kick=drag?Math.max(0,Math.sin(stride*2*Math.PI)):0;
         const x=f.side*2.16,z=f.end*1.655;
-        f.boot.position.set(x+.065*f.side*kick,.019+.21*kick,z+(drag?.29*Math.cos(stride*2*Math.PI):0));
+        // Pull under a stationary foot for half the step. Swing it
+        // forward on the raised half, indexed to distance along the floor.
+        const reach=station.pad.works?
+          (stride<.5?-.46+.92*T.MathUtils.smoothstep(stride,0,.5):.46-1.84*(stride-.5)):
+          .29*Math.cos(stride*2*Math.PI);
+        f.boot.position.set(x+.065*f.side*kick,.019+.21*kick,z+(drag?reach:0));
         f.knee.position.set(x,.48*lift+.11*kick,z+.47*(f.boot.position.z-z));
         f.knee.rotation.x=-.23*(f.boot.position.z-z);
       }

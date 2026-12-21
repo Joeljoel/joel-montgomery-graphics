@@ -68,16 +68,23 @@ export function oilSpill(parent,station,drum,shell,finish){
     const q=clamp((t-o.wild)/o.whirl),yaw=turns(q,o.turns);
     head.rotation.y=yaw;
     film.visible=beads.visible=sparks.visible=false;
-    breakApart(drum,shell,ready?0:age,parts);
+    if(!pad.works)breakApart(drum,shell,ready?0:age,parts);
     if(ready||o.phase==='missed'||o.phase==='spent'||station.state==='escaped')return;
     if(!lit){finish(tar);tar.envMapIntensity=.56;lit=true}
     beads.count=sparks.count=0;
     const x=o.x-b.x,z=o.z-b.z;
-    // Thick leading slug and smaller strands arc from the burst lid.
+    // Start on the torn panel, fan out into the clear aisle, then hit the moving visor.
+    // Keep the original free-standing drum for the separate chase test.
     for(let i=0;i<21;i++){
       const a=(age-i*.014)/o.flight;if(a<=0||a>=1)continue;
       const mid=sin(PI*a),size=i===0?.36:i%3===0?.11:.22;
       const r=size*(1-i*.028)*ease(a*12);
+      if(pad.works){
+        const w=(x-.95)*(1-a)**2+mid*.28*sin(i*4);
+        dab(w,1.71+2.22*a+mid*(1.21+.36*cos(i*3)),
+          (z-.40)*(1-a)+2.43*a,r,r*2.2,-2*(x-.95)*(1-a),2.22+PI*cos(PI*a)*1.21,2.83-z);
+        continue;
+      }
       dab(x*(1-a)+mid*.57*sin(i*4),1.37+2.56*a+mid*(1.69+.54*cos(i*3)),
         z*(1-a)+2.43*a,r,r*1.87,-x,2.56+PI*cos(PI*a)*1.69,2.43-z);
     }
@@ -98,6 +105,8 @@ export function oilSpill(parent,station,drum,shell,finish){
           const x=(i-2)*.334+.064*sin(i+y*3);
           const z=2.39-.22*x*x+.31*ease((y-2.86)/.68)+.32*ease((2.88-y)/.42);
           bead.set(x,y,z).applyMatrix4(head.parent.matrixWorld);
+          // The gallery has its own translation and a quarter turn.
+          if(pad.works)parent.worldToLocal(bead);
           dab(bead.x-b.x,bead.y-pad.h,bead.z-b.z,r*(j?.56:1),j?.152:.164);
         }
       }
@@ -117,7 +126,7 @@ export function oilSpill(parent,station,drum,shell,finish){
         if(a<=0||a>.51)continue;
         const az=turns(launch,o.turns)+.92*sin(i*7),c=cos(az),s=sin(az);
         const speed=7.6+3.1*sin(i*4.9),dx=c*speed+s*2,dz=-s*speed+c*2,dy=3.45+3.95*cos(i*5);
-        const r=(.091+.116*sin(i)**2)*(1-ease((a-.18)/.33));
+        const r=(.091+.116*sin(i)**2)*(pad.works?1.26:1)*(1-ease((a-.18)/.33));
         dab(s+a*dx,3.92+.29*cos(i)+a*(dy-8*a),1.35+c+a*dz,r,r*2.38,dx,dy-16*a,dz);
       }
     }

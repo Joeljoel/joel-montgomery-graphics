@@ -1,7 +1,7 @@
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.545.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.539.0-dev';
-import {shopkeepers} from './shopkeepers.js?v=0.559.0-dev';
+import {shopkeepers} from './shopkeepers.js?v=0.579.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.560.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.492.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
@@ -22,8 +22,8 @@ import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.529.0-dev'
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
-import {worksArenaView} from './works-arena-view.js?v=0.568.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.569.0-dev';
+import {worksArenaView} from './works-arena-view.js?v=0.582.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.583.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.509.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
@@ -36,7 +36,7 @@ import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.507.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.388.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.491.0-dev';
-import {lagoonTrim} from './lagoon-trim.js?v=0.174.0-dev';
+import {lagoonTrim} from './lagoon-trim.js?v=0.580.0-dev';
 import {bayDetail} from './bay-detail.js?v=0.173.0-dev';
 import {terraceBloom} from './terrace-bloom.js?v=0.173.0-dev';
 import {palmHorizon} from './palm-horizon.js?v=0.539.0-dev';
@@ -2712,7 +2712,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // channel; arched spans get curved stringers and timber rails with taller newel posts (Japanese footbridge feel).
   // Recessed dark joints beneath the tread faces. All details go into
   // the existing static Canopy batch, with no changes to the span profile.
-  const boards=[0xdf9a59,0xd48b50,0xe1a460,0xcf824a,0xd99354,0xe0a062,0xc98048];
+  const plazaPad=GM.pads.find(p=>p.id==='plaza');
+  const lagoonFurniture=lagoonTrim(live,d,plazaPad,under,shade);
   const capBlue=0x14686b,brass=0xffbe50;
   const pin=(x,y,z,r,h,c,n=10)=>part(dec,new T.CylinderGeometry(r,r,h,n),c,x,y,z);
   // Mounted separately from the terrain bake: the source span, its handrails
@@ -2873,24 +2874,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       cloth.setIndex(faces.concat(faces.slice().reverse()));
       const sheet=cloth.toNonIndexed();sheet.computeVertexNormals();
       part(dec,sheet,x===79?0xffcf79:0xffdf91,x,pier.h,z);
-    }
-    // Retain seat positions and the guest animation anchor at h + .5.
-    const plazaPad=GM.pads.find(p=>p.id==='plaza');
-    for(const [x,z] of plazaPad.chairs){
-      const y=plazaPad.h;
-      for(const side of [-1,1]){
-        box(dec,capBlue,x+side*1.16,y+.23,z,.16,.38,1.1);
-        box(dec,0x8f502c,x,y+.32,z+side*.45,2.94,.17,.12);
-      }
-      for(let j=0;j<5;j++)box(dec,boards[j],x,y+.446,z+(j-2)*.24,3,.108,.218);
-      shade.box(x,y+.444,z,2.92,.1,1.14,'Canopy Lagoon benches');
-      const pole=z-1.4;
-      pin(x,y+1.4,pole,.09,2.8,post);
-      pin(x,y+.18,pole,.137,.29,capBlue);
-      pin(x,y+2.7,pole,.154,.09,brass);
-      pin(x,y+2.91,pole,.142,.34,0xffedb0,8);
-      for(const dx of [-.14,.14])box(dec,capBlue,x+dx,y+2.91,pole,.03,.36,.05);
-      part(dec,new T.CylinderGeometry(.05,.23,.12,8),capBlue,x,y+3.14,pole);
     }
     const plaque=label(g,'LAGOON PLAZA',(plazaPad.x0+plazaPad.x1)/2,plazaPad.h+3.5,-38.4,4.6,.8,'#0b7a6e');
     plaque.material.side=T.FrontSide;
@@ -3080,7 +3063,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     canopyGarden(g,d,O,bluffs,westGrove.forest);canopyDepth(g,d);
     trailStone(g,d);
     canopyRim(g,d,westGrove.forest,oldTurn);
-    lagoonTrim(g,d);
     const rockTones=[0xbd8057,0xda9865,0xb97c5d,0xe6ab70,0xc6885e];
     for(const stacks of [bluffs,banks])stacks.forEach(([x,z,w,d,h,n],i)=>{
       if(R&&stacks===banks&&x>=160&&x<=177&&z<-107){
@@ -6226,7 +6208,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     stationView(s.time,cut?.deck,s.hideSlides);
     const wetDeck=staged||(cut?.deck!=null?cut.deck<1.32:d.slide.ready());
     gates(wetDeck,cut,staged);
-    {const eye=viewCamera(camera,s.free);westGrove.forest.update(eye.position);under.update(eye.position);if(!off?.crowd){guests(s.time,eye);crew(s.time,eye)}wakes.begin(s,eye);if(!off?.crowd)crowd(s.time,eye,s.hideSlides,wakes.guest)}
+    {const eye=viewCamera(camera,s.free);westGrove.forest.update(eye.position);under.update(eye.position);lagoonFurniture(eye.position);if(!off?.crowd){guests(s.time,eye);crew(s.time,eye)}wakes.begin(s,eye);if(!off?.crowd)crowd(s.time,eye,s.hideSlides,wakes.guest)}
     gateView?.(s.elapsed);tram(s.time);spillTick(s.time);
     const level=d.water.surface;
     water.visible=level>.05;water.scale.y=Math.max(.01,level);water.position.y=level/2;

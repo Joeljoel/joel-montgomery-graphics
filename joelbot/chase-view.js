@@ -1,7 +1,7 @@
 import {serviceBay} from './chase-bay.js?v=0.415.0-dev';
 import {amberSpill} from './chase-amber.js?v=0.409.0-dev';
-import {oilSpill} from './chase-oil.js?v=0.409.0-dev';
-import {loadCrawler} from './crawler-art.js?v=0.567.0-dev';
+import {oilSpill} from './chase-oil.js?v=0.583.0-dev';
+import {loadCrawler} from './crawler-art.js?v=0.582.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 // COMBAT-TEST 03 view: the lumbering Filter Works claw-arm robot, corridor dressing (start line, distance chevrons, service deck)
 // and the claw-swing warning zone. Reads chase.js state only. Local +z is the direction the robot drags itself (toward the exit).
@@ -83,7 +83,7 @@ export function chaseEffects(scene,station,finish,opts={}){
       for(const m of parts){m.castShadow=true;prop.add(m)}
     }};
   }
-  const oil=barrel(station.oil,0x263348,yellow,dark);
+  const oil=campaign?{prop:group(dress)}:barrel(station.oil,0x263348,yellow,dark);
   const sludge=campaign?null:barrel(station.amber,0xee7615,0x462e37,0xffbc28);
   let spill,stick;
   const L=arm(body,-1),R=arm(body,1);
@@ -99,6 +99,16 @@ export function chaseEffects(scene,station,finish,opts={}){
       p.setY(i,p.getY(i)*(strip===zone?3.41:.14)+station.arcZ(0)-station.arcZ(u));
     }
   }
+  // Sweep markers follow the projected cutting arc. Keep the curved
+  // field behind them, since the moving hooks cover a strip, not a disc.
+  const ticks=[];
+  if(campaign)for(const color of [0xff6419,0x69faff]){
+    const mesh=new T.InstancedMesh(new T.RingGeometry(.85,1,36),
+      new T.MeshBasicMaterial({color,transparent:true,depthWrite:false}),5);
+    mesh.name='Sweep timing';mesh.visible=false;mesh.frustumCulled=false;
+    scene.add(mesh);ticks.push(mesh);
+  }
+  const stamp=new T.Object3D();stamp.rotation.x=-Math.PI/2;
   root.traverse(m=>{if(m.isSprite)m.castShadow=false});
   let requested=false,crawler=null;
   const dir=new T.Vector3(),down=new T.Vector3(0,-1,0);
@@ -142,6 +152,7 @@ export function chaseEffects(scene,station,finish,opts={}){
   const tick=t=>{
     dress.visible=root.visible=station.active;
     if(campaign)root.rotation.y=station.boss.yaw||0;
+    for(const mesh of ticks)mesh.visible=false;
     if(!station.active){grit.visible=zone.visible=zoneEdge.visible=false;return}
     const b=station.boss,mode=b.mode,asleep=station.state==='countdown';
     const raised=asleep?T.MathUtils.smoothstep(station.t.COUNT-station.stateT,0,.38):0;
@@ -153,7 +164,7 @@ export function chaseEffects(scene,station,finish,opts={}){
       requested=true;spill=oilSpill(dress,station,oil.prop,oil.low,finish);
       stick=campaign?()=>{}:amberSpill(dress,station,sludge,finish);
       loadCrawler(root,body,station,finish,art=>{crawler=art;display=art.display;tick.crawler=art;
-        oil.install(art.drum);sludge?.install(art.amberDrum);});
+        oil.install?.(art.drum);sludge?.install(art.amberDrum);});
     }
     if(mode==='frozen')t=0;
     if(crawler)crawler.update(t);
@@ -169,6 +180,16 @@ export function chaseEffects(scene,station,finish,opts={}){
     const z=b.zone;zone.visible=zoneEdge.visible=!!z&&(mode==='tele'||mode==='swing');
     if(zone.visible){
       const len=z.z1-z.z0,c=(z.z0+z.z1)/2,k=mode==='tele'?clamp(b.swingT/station.t.TELE):1;
+      for(let j=0;j<ticks.length;j++){
+        const mesh=ticks[j];mesh.visible=true;
+        for(let i=-2;i<=2;i++){
+          const u=i*.5;
+          stamp.position.set(u*station.span,h+.082+.004*j,z.end+station.arcZ(u)+.45);
+          stamp.scale.setScalar(j?.78*(1-.88*k):.83);
+          stamp.updateMatrix();mesh.setMatrixAt(i+2,stamp.matrix);
+        }
+        mesh.instanceMatrix.needsUpdate=true;
+      }
       zone.position.set(pad.x,h+.063,c);zone.scale.set(z.width,len/3.41,1);zone.material.opacity=.18+.3*Math.abs(Math.sin(t*(8+14*k)));
       zoneEdge.position.set(pad.x,h+.07,z.z0);zoneEdge.scale.set(z.width,1,1);zoneEdge.material.opacity=.9;
     }

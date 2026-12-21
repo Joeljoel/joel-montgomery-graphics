@@ -4,6 +4,7 @@
 // beyond the gate leaf. Visual language follows the gallery and the approved concept: navy corrugated
 // walls with a cream and teal band, a broad cream fighting floor in a yellow box, grated drains, a
 // barred bay beside the old transfer pipe, cooler units, planters and a high yellow-railed catwalk.
+import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,bake} from './models.js?v=0.10.0';
 
@@ -178,9 +179,15 @@ export function worksArenaView(room,live,d){
   }
   const split=group(live),firstEdge=group(live),lastEdge=group(live);
   split.name='Folded centre seam';firstEdge.name='Torn transfer wall';lastEdge.name='Second torn jamb';
-  for(const [edge,z,s] of [[firstEdge,tz0,1],[lastEdge,tz1,-1],[split,G.z,-1]]){
+  parkAsset('Fracture',model=>{
+    const left=model.getObjectByName('WestRip'),right=model.getObjectByName('EastRip');
+    if(!left?.isMesh||!right?.isMesh)return;
+    firstEdge.add(left);lastEdge.add(right);
+  },'0.582.0-dev');
+  for(const [edge,baseZ,s] of [[firstEdge,tz0,1],[lastEdge,tz1,-1],[split,G.z,-1]]){
     for(let j=0;j<11;j++){
       const h=20.33+j*.65,drift=Math.cos(3.8*j+s*2),seed=j+(s>0?17:edge===split?7:3);
+      const z=baseZ+(edge===split?0:s*TR.edge(s>0?0:1,h-20));
       box(edge,j%2?steel:rib,144,h,z-s*.11,2.09,.69,.28+.15*drift).rotation.x=.19*drift;
       if(j!==2&&j!==7)peel(edge,z,h,s,j%4===1?1.06:.61,.92+.52*drift+.32*(j%3),seed);
       else box(edge,0x161f2b,145.02,h,z-s*.13,.28,.58,.34);
@@ -203,9 +210,10 @@ export function worksArenaView(room,live,d){
       if(j%3===1)box(edge,0x86a3aa,145.33,h+.18,z-s*.14,.87,.065,.12).rotation.y=s*.66;
     }
     if(edge!==split)for(let i=0;i<7;i++){
-      const mid=z+s*(i+.5)*G.width/14;
-      box(edge,rib,144,ttop-.02,mid,2.12,.18,G.width/14+.02);
-      peel(edge,mid,ttop,1,G.width/14,.58+.37*Math.sin(i*5+s),i+10,true);
+      const u=(i+.5)*G.width/14,mid=baseZ+s*u;
+      const lip=ttop-TR.edge(s>0?2:3,u);
+      box(edge,rib,144,lip-.02,mid,2.12,.18,G.width/14+.02);
+      peel(edge,mid,lip,1,G.width/14,.58+.37*Math.sin(i*5+s),i+10,true);
     }
     const mesh=bake(edge);mesh.material.side=T.DoubleSide;
   }

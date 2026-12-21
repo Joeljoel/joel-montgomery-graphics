@@ -718,6 +718,21 @@ export function animateRobot(rig){
         ankle.rotation.x=mix(ankle.rotation.x,-.12,k);
       }
     }
+    if(s.slamLimp!=null){
+      const t=s.slamLimp,weight=1-smooth((t-.37)/.22);
+      const bounce=Math.sin(t*23)*Math.exp(-9*t);
+      pivot.position.y=mix(pivot.position.y,.41+.09*bounce,weight);
+      pivot.rotation.x=mix(pivot.rotation.x,.39+.17*bounce,weight);
+      body.rotation.z+=.18*weight;
+      head.rotation.set((.73+.26*bounce)*weight,-.21*weight,-.32*weight);
+      for(const {side,arm,elbow,leg,knee,ankle} of limbs){
+        arm.rotation.set(-.17*weight,0,side*(.17+.16*bounce)*weight);
+        elbow.rotation.x=-.26*weight;
+        leg.rotation.set((-.94+.18*side)*weight,0,side*.32*weight);
+        knee.rotation.x=(1.26+.24*side)*weight;
+        ankle.rotation.x=-.5*weight;
+      }
+    }
     const rarePose=applyRarePose(rig,rare);
     return {rare:rarePose,barrel,roll,heading:root.rotation.y,sweepOut,flare,hand,handEffort:effort,foot:foot?(phase<Math.PI?1:-1):0};
   };

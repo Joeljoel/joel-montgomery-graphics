@@ -121,7 +121,7 @@ globalThis.createChase=function(pad){
   // One use per drum per attempt. The clock belongs to the station, so delayed
   // art, pause, frame rate and camera changes cannot restart the spill.
   const drum=side=>({x:pad.x+3.26*side,z:topZ+6+C.START_GAP+1.02,phase:'ready',age:0,flight:0});
-  const oil={...drum(1),wild:2.56,whirl:1.42,turns:3,hit:-1};
+  const oil={...drum(1),wild:pad.works?1.26:2.56,whirl:pad.works?1.09:1.42,turns:pad.works?2:3,hit:-1};
   const amber={...drum(-1),duration:6.8,bind:0};
   const drums=[oil,amber];
   const stride=()=>reach-1.82*amber.bind;
@@ -135,7 +135,7 @@ globalThis.createChase=function(pad){
     z.z0=z.end+4.45-.71*z.bind;
     z.z1=z.end+7.86-1.72*z.bind;
   }
-  const flails=[0,.63,1.16,1.88,oil.wild],extensions=[.36,-.51,.59,-.2];
+  const flails=pad.works?[0,.64,oil.wild]:[0,.63,1.16,1.88,oil.wild],extensions=[.36,-.51,.59,-.2];
   function advanceDrum(d,dt,env){
     if(d.phase==='ready'){
       if(boss.z+2.12>d.z){d.phase='missed';d.age=0;return}
@@ -164,7 +164,7 @@ globalThis.createChase=function(pad){
     }
     // Match the beginning of each existing cut arc. Compare both sides of
     // the crossing so a held pose or a fixed-step retry cannot replay a pass.
-    if(oil.phase==='wild')for(let i=0;i<4;i++){
+    if(oil.phase==='wild')for(let i=0;i<flails.length-1;i++){
       const cut=flails[i]+.26*(flails[i+1]-flails[i]);
       if(t>=cut&&t-dt<cut)env.sound('crawlerPanicSweep');
     }
@@ -179,7 +179,7 @@ globalThis.createChase=function(pad){
     const b=boss,t=oil.age-oil.flight,turn=oil.phase==='whirl';
     const q=Math.max(0,(t-oil.wild)/oil.whirl),settle=1-ease((q-.64)/.36);
     let n=0;
-    while(n<3&&t>=flails[n+1])n++;
+    while(n<flails.length-2&&t>=flails[n+1])n++;
     const u=Math.min(1,(t-flails[n])/(flails[n+1]-flails[n]));
     const side=n%2? -1:1,cut=ease((u-.26)/.43);
     const reach=ease((u-.06)/.2)*(1-ease((u-.69)/.31));
@@ -304,7 +304,7 @@ globalThis.createChase=function(pad){
         pose();return;
       }
       change('brace');b.pulling=false;
-      st.state='slam';st.stateT=0;f.time=-.64;
+      st.state='slam';st.stateT=0;f.time=-.64;f.mark=f.struck=f.bait=false;
     }
     const t=f.time+=dt;
     if(t<0){
@@ -323,7 +323,7 @@ globalThis.createChase=function(pad){
     if(!f.struck&&t>=f.lock){
       f.struck=true;b.mode='impact';env.sound('impact');
       if(f.bait){burst(p,env);return}
-      if(Math.hypot(p.x-f.x,p.z-f.z)<f.radius&&p.y<pad.h+1.04)env.damage(f.x,f.z);
+      if(Math.hypot(p.x-f.x,p.z-f.z)<f.radius&&p.y<pad.h+1.04&&(!pad.works||p.y>=pad.h-.25))env.damage(f.x,f.z);
       say('Stand on the blue pipe until the ring locks');
     }
     if(t>1.51)b.mode='recover';
@@ -460,7 +460,9 @@ globalThis.createChase=function(pad){
         boss.zone={end,bind:0};restrict(boss.zone);
         boss.struck=false;
       }else{
-        travel=haul(motion,env,pace);
+        // Shorten the interval between plants instead of stretching each pull.
+        const pursuit=pad.works?1+1.18*ease((gap-9)/13):1;
+        travel=haul(motion*pursuit,env,pad.works?Math.min(1.1,pace):pace);
       }
       boss.z=Math.min(stopZ,boss.z+travel);
       if(boss.mode!=='blind')pose();
