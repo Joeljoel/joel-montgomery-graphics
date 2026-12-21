@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.552.0-dev';
+const buildVersion='0.556.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -821,10 +821,19 @@ function pulseBed(blocks,x,z,ceiling){
 function isPulseShield(e){return e.kind==='armour'||e.kind==='bulwark'}
 function hitPatrol(e,s,dx,dz,power){
   const shield=isPulseShield(e);
-  if(s.touched.has(e))return shield?'shield':'push';
+  if(s.touched.has(e))return shield&&s.q<1?'shield':'push';
   s.touched.add(e);
   if(shield){
-    e.brace=.84;e.heading=Math.atan2(-dx,-dz);return 'shield';
+    // The ring inherits charge, not jet force. A partial shot cannot close
+    // an open guard or extend its recovery. Keep these heavy boots planted.
+    if(s.q!==1){
+      if(!e.pulseFall?.guard){e.brace=.84;e.heading=Math.atan2(-dx,-dz)}
+      return 'shield';
+    }
+    const f={stationary:true,guard:true,age:0,power,duration:1.8,gen:e.generation,
+      brace:e.brace||0};
+    e.stun=e.laugh=e.alert=e.brace=0;
+    e.pulseFall=f;pulseShove.set(e,f);return 'push';
   }
   if(e.kind==='thrower'){
     const f={stationary:true,age:0,power,duration:.25+.39*power,gen:e.generation};
@@ -916,7 +925,7 @@ function staggerPulse(e,dt){
 function launchWave(s,x,y,z,down){
   const max=down?4.7:2.92;
   const blocks=pulseRegion(x,z,max+.7);
-  const wave={x,y,z,age:0,r:0,max,down,touched:s.touched,arcs:[]};
+  const wave={x,y,z,age:0,r:0,max,down,q:s.q,touched:s.touched,arcs:[]};
   Object.defineProperty(wave,"blocks",{value:blocks});
   // Clip each strip of the water front against the first obstruction or
   // unsupported edge. Collision repeats this on the exact target bearing.
@@ -1122,7 +1131,7 @@ function spinHits(){
     if(e.escortGun?.active)e.escortGun.spin(player);
     if(!e.dead&&!e.entering&&Math.abs(player.y+.63-e.y-.46)<1.08&&Math.hypot(player.x-e.x,player.z-e.z)<1.93){
       // Shields (armour, and the shielded-and-spiked bulwark) brace against a spin.
-      if(e.kind==='armour'||e.kind==='bulwark'){
+      if(isPulseShield(e)&&!e.pulseFall?.guard){
         if(!e.brace){e.brace=.84;e.heading=Math.atan2(player.x-e.x,player.z-e.z);sound('shield')}
         continue;
       }
@@ -1755,8 +1764,9 @@ function reset(area=false){
     bowlLab.ride=null;
     bowlLab.active=false;
   }
-  if(greybox&&demo===greybox)platforms.splice(platforms.length-greybox.platforms.length);
-  if(area==='greybox')platforms.push(...greybox.platforms);
+  // Keep the two bowls out of the shared camera and encounter geometry.
+  if(greybox&&demo===greybox)platforms.splice(platforms.length-greybox.platforms.length-greybox.fountain.steps.length);
+  if(area==='greybox')platforms.push(...greybox.fountain.steps,...greybox.platforms);
   if(demo)demo.active=false;
   demo=area==='greybox'?greybox:area==='park'?lands:practicePark;
   demo?.reset(player,area==='demo'||area==='park'||area==='greybox');
@@ -2085,14 +2095,13 @@ function padInTransit(){
     chaseStation?.state==='freeze'||d?.washing||d?.zapping||bowlLab?.ride||throwCounter;
 }
 function padLookAllowed(){
-  return !paused&&!fitting&&!speaker&&!gamepad.away&&(scout||(!scrubFramesDrop()&&!padInTransit()&&
+  return !paused&&!fitting&&!speaker&&!gamepad.away&&(scout||(!scrubFramesDrop()&&!nookFramesGate()&&!padInTransit()&&
     !demo?.opening?.weight&&!demo?.opening?.assembled&&!demo?.ascent&&!onLadder));
 }
 function aimPad(){
   const x=horizontal(),z=vertical();
   if(!x&&!z)return player.face;
-  const bearing=demo?.active&&demo.bruiser?.pending?view?.scrubBearing():NaN;
-  return (Number.isFinite(bearing)?bearing:angle)+Math.atan2(x,z);
+  return steeringBearing()+Math.atan2(x,z);
 }
 function boostPad(overlap){
   if(padInTransit()||demo?.carrying)return;
@@ -2343,13 +2352,20 @@ document.addEventListener('pointerlockchange',ev=>{
   updateMouseHint();
 });
 addEventListener('focus',()=>{if(restoreLockOnFocus)captureMouse()});
+function nookFramesGate(){
+  return !scout&&demo?.greybox&&view?.nookActive(resetId);
+}
+function steeringBearing(){
+  const bearing=nookFramesGate()?-view.compassHeading():demo?.active&&demo.bruiser?.pending?view?.scrubBearing():NaN;
+  return Number.isFinite(bearing)?bearing:angle;
+}
 function scrubFramesDrop(){
   return !scout&&health&&demo?.active&&demo.bruiser?.introInAir;
 }
 function rotateView(dx,dy){
   if(fitting||paused||clawOwnsPlayer())return;
   if(scout){scout.yaw-=dx*.006;scout.pitch=Math.max(-1.5,Math.min(1.5,scout.pitch-dy*.004));return}
-  if(scrubFramesDrop())return;
+  if(scrubFramesDrop()||nookFramesGate())return;
   targetAngle-=dx*.006;
   targetPitch=Math.max(-.105,Math.min(.87,targetPitch+dy*.004));
 }
@@ -2418,7 +2434,7 @@ canvas.onpointermove=e=>{
   }
   // Consume absolute coordinates even while the camera owns the drop.
   // The first move after impact must cover only the fresh pointer delta.
-  if(scrubFramesDrop()){lastX=e.clientX;lastY=e.clientY;edgeTurn=0;return}
+  if(scrubFramesDrop()||nookFramesGate()){lastX=e.clientX;lastY=e.clientY;edgeTurn=0;return}
   if(e.pointerType!=='mouse')manualLook=1.8;
   rotateView(e.clientX-lastX,e.clientY-lastY);
   lastX=e.clientX;lastY=e.clientY;
@@ -3064,7 +3080,10 @@ function step(dt){
   }
   const p=player;
   updatePadLook(dt);
-  const framingDrop=scrubFramesDrop();
+  const nook=nookFramesGate();
+  const framingDrop=scrubFramesDrop()||nook;
+  // Leave in the displayed direction, even after a backwards entry.
+  if(nook&&view.nookSettled())angle=-view.compassHeading();
   if(framingDrop){
     // Let the rendered boom steer movement. Discard pending look easing
     // and edge scroll, leaving walk, attack and Escape with the player.
@@ -3086,8 +3105,7 @@ function step(dt){
   }
   pitch+=(targetPitch-pitch)*(1-Math.exp(-14*dt));
   angle+=(targetAngle-angle)*(1-Math.exp(-14*dt));
-  const bearing=demo?.active&&demo.bruiser?.pending?view?.scrubBearing():NaN;
-  const steering=Number.isFinite(bearing)?bearing:angle;
+  const steering=steeringBearing();
   const s=Math.sin(steering),c=Math.cos(steering);
   let x=horizontal();
   let z=vertical();
@@ -3264,6 +3282,7 @@ function step(dt){
     if(!front){if(!demo?.bruiser?.blocks(p,p.x,nz))p.z=nz}
     else if(p.vz){const normal=-Math.sign(p.vz);p.vz=0;handleFace(front,0,normal,-normal*inputZ)}
   }
+  if(!airborne&&flight==='ordinary'&&demo?.greybox)demo.fountain.guide(p,dt);
   // A last-socket startle adds a short, non-inertial step without taking input.
   // Keep feet on the same floor and sweep the normal collision shell, or brace in place.
   const surge=demo?.works?.surge;
@@ -3486,6 +3505,15 @@ function moveVertically(dt,inputZ,startX,startZ){
   }
   for(const b of platforms){
     if(b.broken)continue;
+    if(b.kind==='fountainStep'){
+      if(p.vy>0||!b.contains(p.x,p.z))continue;
+      const h=b.topAt(p.x,p.z);
+      // Follow a cup already underfoot. In flight the feet must cross
+      // its surface from above, even while travelling across a slope.
+      const following=!wasAirborne&&b.contains(startX,startZ)&&Math.abs(oldY-b.topAt(startX,startZ))<.001;
+      if(!following&&(oldY<h-.0001||p.y>h))continue;
+      p.y=h;groundImpact(wasAirborne);return;
+    }
     // Low canopies must stop upward motion without snapping onto the roof.
     if(!b.oneWay&&(b.arrival||b.riverPart)&&b.base>0&&p.vy>0&&oldY+1.12<=b.base&&p.y+1.12>b.base&&inBounds(b,p.x,p.z)){
       p.y=b.base-1.12;p.vy=0;return;

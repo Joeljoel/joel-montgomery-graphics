@@ -412,6 +412,30 @@ function createGreybox(){
   // Open central fountain: a low round rim the controller steps onto, so the direct
   // route across the plaza is a straight line.
   const fountain=bed(CX,CZ,7,7,PLAZA+.8,'fountain',1.2);fountain.radius=3.5;
+  // Player-only one-way steps. Fountain.glb has shallow glazed cups.
+  // Follow the lip, dish and small central nozzle underfoot.
+  // Use contains rather than radius so the basin's walk-up rule cannot
+  // promote a player crossing underneath either tier.
+  function fountainStep(r,h,profile,cover){
+    const inside=(x,z)=>(x-fountain.x)**2+(z-fountain.z)**2<=r*r&&!cover?.contains(x,z);
+    return {kind:'fountainStep',x:fountain.x,z:fountain.z,w:2*r,d:2*r,h:PLAZA+h,
+      demo:true,noClimb:true,oneWay:true,thickness:.12,contains:inside,
+      topAt:(x,z)=>PLAZA+profile(hyp(x-fountain.x,z-fountain.z))};
+  }
+  const upper=fountainStep(.775,4.09,r=>4.02+.07*clamp((r-.52)/.21)+.16*clamp((.35-r)/.32));
+  const middle=fountainStep(1.44,3.26,r=>3.12+.14*clamp((r-1.03)/.36),upper);
+  fountain.steps=[upper,middle];
+  // Slide around the upper cup at shoulder height while walking on the
+  // narrow middle ledge. Never constrain a jump or the route below it.
+  fountain.guide=(p,dt)=>{
+    if(p.y<PLAZA+3.11||p.y>middle.h+.001||!middle.contains(p.x,p.z))return;
+    const dx=p.x-fountain.x,dz=p.z-fountain.z,r=hyp(dx,dz);
+    const clear=upper.w/2+.27;
+    if(r>=clear||r<.001)return;
+    const x=dx/r,z=dz/r,inward=Math.min(0,p.vx*x+p.vz*z);
+    const push=Math.min(clear-r,(2.5-inward)*dt);
+    p.x+=x*push;p.z+=z*push;p.vx-=x*inward;p.vz-=z*inward;
+  };
   // Arrival from the south, with the flume channel alongside behind a low parapet.
   const arrival=bed(0,74,14,44,PLAZA,'entry');
   bed(-7.6,66,1.2,28,9.2,'parapet');bed(-11,66,5.6,28,PLAZA,'channel');

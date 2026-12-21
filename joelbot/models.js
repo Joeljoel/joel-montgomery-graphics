@@ -926,11 +926,25 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
     torso.position.y=kind==='flyer'?0:.062*step*step;
     const stretch=1-.72*flat-.06*Math.cos(phase*2)*(1-flat)+.18*spring;
     torso.scale.set(1+.21*flat-.08*spring,stretch,1+.19*flat-.08*spring);
-    const brace=Math.min(1,(e.brace||0)*5,Math.max(0,(.84-e.brace)*10)||0);
+    // Push the articulated guard out of the way, then lift it just
+    // before the patrol regains control. The boots stay on their marks.
+    const broken=guard&&e.pulseFall?.guard?e.pulseFall:null;
+    const timer=broken?broken.brace:e.brace||0;
+    const brace=Math.min(1,timer*5,(.84-timer)*10);
+    const age=broken?.age||0,remaining=broken?broken.duration-age:0;
+    const drop=broken?Math.min(1,age/.14,remaining/.26):0;
+    const hit=broken?Math.sin(Math.PI*Math.min(1,age/.31)):0;
+    if(broken){
+      torso.rotation.x-=.025*drop+.45*hit;
+      torso.rotation.z+=drop*(.09*Math.sin(10*age)+.1*Math.sin(33*age)*hit);
+      torso.rotation.y+=.19*hit;
+    }
     for(const {shield,side} of plates){
       // Leave the crown exposed as the two leaves close across the visor.
-      shield.rotation.y=side*(.81-2.36*brace);
-      shield.scale.y=1+.14*brace;
+      const closed=broken?brace*Math.max(0,1-age/.1):brace;
+      const sag=drop*(.97+.09*Math.sin(19*age+side));
+      shield.rotation.set(.38*drop+.12*hit,side*(.81-2.36*closed+.61*drop),-side*sag,'YZX');
+      shield.scale.y=1+.14*closed;
     }
     if(kind==='bulwark'||kind==='helmet'){
       const ha=e.laugh?Math.sin(e.laugh*26):0;
@@ -984,8 +998,8 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
           localZ+(.235+.47*(1-swing)-localZ)*u);
       }
       if(e.entering)foot.position.set(side*.19,.1,-.1);
-      foot.position.lerp(recoveryPose.set(side*.22,.081,.04),flat);
-      foot.rotation.x=.42*lift*(1-flat);
+      foot.position.lerp(recoveryPose.set(side*.22,.081,.04),Math.max(flat,drop));
+      foot.rotation.x=.42*lift*(1-flat)*(1-drop);
     }
   };
 }

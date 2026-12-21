@@ -14,7 +14,7 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.510.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.531.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.553.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.528.0-dev';
 import {bossEffects} from './boss-view.js?v=0.535.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.415.0-dev';
@@ -274,6 +274,7 @@ function patrolRecovery(){
       return;
     }
     const t=f.age,q=f.power,impact=Math.sin(Math.min(1,t/.34)*Math.PI);
+    if(f.guard)return; // The guard kit animates its own leaves and stance.
     if(f.stationary){
       root.rotateX(-(.11+q*.22)*impact);
       root.rotation.z+=.085*Math.sin(t*22)*Math.sin(Math.PI*t/f.duration);return;
@@ -390,7 +391,7 @@ function pulseEffects(scene){
   }
   function draw(p,s,enemies){
     const v=s.pulse;
-    if(!v||(!v.source&&!v.shot&&!v.wave&&!enemies.some(e=>e.pulseFall?.spark))||s.free||s.fitAmount||!s.health){
+    if(!v||(!v.source&&!v.shot&&!v.wave&&!enemies.some(e=>e.pulseFall?.spark||e.pulseFall?.guard))||s.free||s.fitAmount||!s.health){
       if(balls)balls.visible=rings.visible=false;
       return;
     }
@@ -514,6 +515,20 @@ function pulseEffects(scene){
     }
     for(const e of enemies){
       const f=e.pulseFall;
+      if(f?.guard){
+        // Three circling sparks shrink as the shields lift. Use the
+        // existing water particle batch even after the jet has faded.
+        const u=Math.min(1,f.age/.09,(f.duration-f.age)/.22);
+        for(let i=0;i<3;i++){
+          const a=f.age*5.7+i*2.0944,x=e.x+.48*Math.sin(a),z=e.z+.48*Math.cos(a);
+          const y=e.y+1.43+.09*Math.sin(2*a);
+          bead(0xffa516,x,y,z,.083*u,.158*u);
+          bead(gold,x,y,z,.054*u,.137*u,1,0,0);
+          bead(gold,x,y,z,.054*u,.137*u,0,0,1);
+          bead(white,x-.18*Math.cos(a),y,z+.18*Math.sin(a),.036*u);
+        }
+        continue;
+      }
       if(!f?.spark)continue;
       const t=f.age-f.splash;
       for(let i=0;i<19;i++){
@@ -687,6 +702,63 @@ export function createView(game){
   let releaseYaw=null,biasYaw=0,focus=0,channelBoom=false;
 
   // Fraction of the full camera boom in use while roaming a land, and where the aim was last frame.
+  const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
+  // Limit the shot to the painted bay between the jambs. A wider exit
+  // margin keeps small movements at the threshold from flipping views.
+  let inNook=false,nookTime=0,nookReset=-1,nookActive=false;
+  const nookTarget=new T.Vector3();
+  function nookFrame(s,follow,aim){
+    const d=game.demo;
+    if(!follow||!s.health||d.bruiser?.pending||s.ladderY!=null){
+      inNook=false;nookTime=0;return;
+    }
+    const bay=d.staff.nook,dx=player.x-bay.x,dz=player.z-bay.z;
+    const margin=inNook?.78:0;
+    inNook=Math.abs(dx)<5.48+margin&&dz<5.92+margin&&dz> -6.02-margin&&
+      player.y>=7.6&&player.y<14.1+margin;
+    if(!inNook&&!nookTime)return;
+    const dt=Math.min(.05,s.elapsed);
+    const sweep=Math.abs(wrap(s.angle-.25));
+    nookTime=T.MathUtils.clamp(nookTime+dt*(inNook?1/(.74+.46*smooth((sweep-1.4)/1.7)):-1/.6),0,1);
+    if(!nookTime)return;
+    nookActive=true;
+    const u=smooth(nookTime),narrow=smooth((1.55-camera.aspect)/1.03);
+    // Look across the cable from the reel side, just below the canopy.
+    // Keep the right half of the moving grille on the left of the shot.
+    const x=bay.x+2.02+.17*narrow,y=10.94+.46*narrow,z=bay.z+16.58;
+    nookTarget.set(bay.x-1.64+.17*narrow,10.04-.09*narrow,bay.z+2);
+    const yaw=Math.atan2(x-nookTarget.x,z-nookTarget.z);
+    const h=Math.hypot(x-nookTarget.x,z-nookTarget.z);
+    const lens=2*Math.atan(Math.max(.345,(.78-.07*narrow)/camera.aspect))*180/Math.PI;
+    const eye=camera.position;
+    // Orbit around a moving pivot. A straight crossfade from a reverse
+    // approach would pass through Joelbot. Turn before moving the pivot.
+    const turn=smooth(nookTime*1.27);
+    const bearing=s.angle+wrap(yaw-s.angle)*turn;
+    const pan=smooth((nookTime-.21)/.79);
+    // Tighten the orbit through a backwards entry before it meets a jamb.
+    const tuck=.38*smooth((sweep-1.4)/1.7)*Math.sin(Math.PI*turn);
+    const radius=T.MathUtils.lerp(Math.hypot(eye.x-s.cx,eye.z-s.cz),h,pan)*(1-tuck);
+    aim.lerp(nookTarget,pan);
+    eye.set(T.MathUtils.lerp(s.cx,nookTarget.x,pan)+Math.sin(bearing)*radius,
+      T.MathUtils.lerp(eye.y,y,u),T.MathUtils.lerp(s.cz,nookTarget.z,pan)+Math.cos(bearing)*radius);
+    return {pan,bearing,fov:T.MathUtils.lerp(normalFov,lens,u)};
+  }
+
+  // palm-nook.js draws this lean-to without a gameplay collider. Anticipate
+  // its front edge when backing the lens into the bay at a steep pitch.
+  // Only retract the camera. Leave the character and the map untouched.
+  function eaveLimit(bay,aim,eye,pad){
+    if(aim.y>13.7||eye.y<13.35||eye.y<=aim.y||
+       Math.abs(aim.x-bay.x)>7.7||aim.z<bay.z-6||aim.z>bay.z+19)return 1;
+    const clear=Math.max(0,13.57-pad-aim.y)/(eye.y-aim.y);
+    if(clear>=1)return 1;
+    const lip=bay.z+6.55+pad;
+    const depth=lip-Math.min(T.MathUtils.lerp(aim.z,eye.z,clear),eye.z);
+    if(depth< -2)return 1;
+    const reach=smooth((depth+2)/2)*smooth((7.7-Math.abs(aim.x-bay.x))/1.8);
+    return 1-reach*(1-clear);
+  }
   let boom=1,restoreSpeed=0;const lastAim=new T.Vector3();
   let updateBowlLab,updateAudioLab;const labAir=new T.Fog(0xd8eef2,70,170);
   function draw(s){
@@ -699,6 +771,11 @@ export function createView(game){
     if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
 
     const {cx,cy,cz,angle}=s;
+    let nook=null;
+    nookActive=false;
+    if(nookReset!==s.resetId||(!s.free&&(!game.demo?.greybox||game.demo.sliding||s.fitAmount))){
+      nookReset=s.resetId;inNook=false;nookTime=0;
+    }
     const arrival=game.demo?.arrival||0;
     const reveal=Math.min(1,(4-arrival)*1.65,arrival*.95);
     const r=s.cameraDistance+reveal*6;
@@ -732,7 +809,6 @@ export function createView(game){
     // the player's chosen frame. Unwrap near the antipode before smoothing.
     const scrub=game.demo?.active&&game.demo.bruiser,dtLook=Math.min(.05,s.elapsed);
     const climb=scrub?.phase==='climb';
-    const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
     const tLook=climb?scrub.age:0,desired=climb?smooth(tLook/.78)*(1-smooth((tLook-2.58)/.74)):0;
     const slew=1-Math.exp(-dtLook*10);
     focus+=(desired-focus)*slew;
@@ -827,6 +903,7 @@ export function createView(game){
           const eye=camera.position;
           eye.y=Math.max(eye.y,basin.floorAt(eye.x,eye.z)+.24);
         }
+        if(!s.free)nook=nookFrame(s,follow,aim);
         const eye=camera.position.clone();
         const full=eye.clone();
         // The moving spokes extend above the boardwalk. Keep a reverse
@@ -858,8 +935,9 @@ export function createView(game){
           const allowance=Math.max(.52,near-aim.z)/(eye.z-aim.z);
           approachLimit=1-tight*(1-Math.min(1,allowance));
         }
-        const pad=follow?lensRadius(camera.near,camera.aspect,normalFov):0;
+        const pad=follow?lensRadius(camera.near,camera.aspect,nook?.fov??normalFov):0;
         if(follow){
+          approachLimit=Math.min(approachLimit,eaveLimit(game.demo.staff.nook,aim,eye,pad));
           let fraction=clearArm(game.demo,aim,eye,pad);
           if(!fraction&&freePivot(game.demo,aim,pad))fraction=clearArm(game.demo,aim,eye,pad);
           camera.position.lerpVectors(aim,eye,fraction);
@@ -974,7 +1052,14 @@ export function createView(game){
         camera.position.y+=1.47*rise;
         const forward=rise*Math.max(.1,.72-1.07*(pitch-.13));
         // Keep a defined look direction even at zero horizontal clearance.
-        if(closeLook)camera.lookAt(player.x-closeLook*Math.sin(orbit),
+        if(nook){
+          const t=nook.pan;
+          const focusX=T.MathUtils.lerp(player.x+(cx-player.x)*far,nookTarget.x,t);
+          const focusY=T.MathUtils.lerp(player.y+.8+(cy-player.y-.8)*far,nookTarget.y,t);
+          const focusZ=T.MathUtils.lerp(player.z+(cz-player.z)*far,nookTarget.z,t);
+          camera.lookAt(focusX-closeLook*Math.sin(nook.bearing),
+            focusY+lift-shoulderAim+closeLook*(.05-Math.tan(pitch)),focusZ-closeLook*Math.cos(nook.bearing));
+        }else if(closeLook)camera.lookAt(player.x-closeLook*Math.sin(orbit),
           player.y+.8+lift-shoulderAim+closeLook*(.05-Math.tan(pitch)),player.z-closeLook*Math.cos(orbit));
         else camera.lookAt(player.x+(cx-player.x)*far+shift-forward*Math.sin(orbit),
           player.y+.8+(cy-player.y-.8)*far+.66*over-.30*rise,
@@ -1055,15 +1140,18 @@ export function createView(game){
     }
     const poseFrame=pose(player,s,smooth);
     repair?.(s,camera);world?.(s,camera);shell?.(s,camera);
-    camera.translateZ(thrust(s,player));
+    // Thrust and impact offsets happen after collision. Fade them out
+    // with the Nook blend to hold the fixed lens clear of the fence.
+    const followKick=nook?1-smooth(nookTime):1;
+    camera.translateZ(thrust(s,player)*followKick);
     if(s.hitPulse){
-      camera.translateY(.067*s.hitPulse*Math.cos(64*s.time));
-      camera.translateZ(-.18*s.hitPulse);
+      camera.translateY(.067*s.hitPulse*Math.cos(64*s.time)*followKick);
+      camera.translateZ(-.18*s.hitPulse*followKick);
     }
     // Ease down to the follow height once. The lens and upward tilt
     // overlap the walk through the arch, independent of the flyby guest.
     const intro=game.demo?.opening;
-    let lens=normalFov;
+    let lens=nook?.fov??normalFov;
     if(intro?.assembled&&!s.free){
       // Unwind toward the real follow bearing while opening the lens.
       // Keep most of the boom inside the guards until it clears their gap.
@@ -1320,7 +1408,9 @@ export function createView(game){
     return Math.abs(biasYaw)>.0001&&!game.demo?.sliding&&game.demo?.bruiser?.pending
       ?-compassHeading():NaN;
   }
-  return {resize,draw,warmPool:true,compassHeading,scrubBearing};
+  return {resize,draw,warmPool:true,compassHeading,scrubBearing,
+    nookActive:id=>nookActive&&nookReset===id,
+    nookSettled:()=>nookTime===1};
 }
 
 // A handful of droplets at contact. The wake itself lives in the film.
