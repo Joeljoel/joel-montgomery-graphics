@@ -948,7 +948,9 @@ function createGreybox(){
   const nookX=-93.5;
   staff.reel={x:origin+nookX+3.6,y:PLAZA,z:-10.8};
   staff.socket={x:origin+nookX-3.6,y:PLAZA,z:-16.6};
-  staff.switch={x:origin+nookX-.2,y:PLAZA,z:-16.9,reject:0};
+  staff.switch={x:origin+nookX-.2,y:PLAZA,z:-16.9,reject:0,yaw:0,
+    get on(){return staff.open},
+    get ready(){return service.connected&&!this.on}};
   // A solid base for the rocker housing, as slide-park.js gives its rockers.
   {const b=bed(staff.switch.x-origin,staff.switch.z,1.94,1.94,PLAZA+2.42,'rocker',2.42);b.radius=.97;staff.rocker=b}
   staff.nook={x:origin+nookX,z:-12};
@@ -1093,7 +1095,16 @@ function createGreybox(){
   const water={x:floor.x,z:floor.z,w:floor.w,d:floor.d,h:0,surface:0,kind:'gapWater',
     contains:(X,z)=>{const x=X-origin;return (x>wallX||x>RECESS.x&&z>RECESS.z0&&z<RECESS.z1)&&x<=33&&z>=bankEdge&&z< -22&&!inCircle(x,z)}};
   // Palm River is the only manual pump.
-  const valves=[{x:origin+dockX-4,y:launchY,z:dockZ+4,n:1,name:'Pump 1 · Palm River'}];
+  const valves=[{x:origin+dockX-4,y:launchY,z:dockZ+4,n:1,name:'Pump 1 · Palm River',yaw:.73,
+    get on(){return d.pumps>0},
+    get ready(){return d.connected&&cell.installed&&!this.on}}];
+  // Recess the support behind the old interaction point. Keep the whole
+  // approach and the boarding trays clear, including the gate sweep.
+  {
+    const v=valves[0];
+    const b=bed(v.x-origin-.36*Math.sin(v.yaw),v.z-.36*Math.cos(v.yaw),1.15,1.15,v.y+2.22,'rocker',2.22);
+    b.radius=.575;
+  }
   // Pump 1's feed: over the hill, down the gap's west wall, out of a spout.
   // The flow leaves the outlet mouth (inside bottom of the bore) and falls into the Gap.
   const feed={spout:{x:RECESS.x+1.9,y:11.6,z:-57},recess:RECESS,returns:outletReturns,floor:recessFloor,pipe:outletPipe};
@@ -1252,13 +1263,12 @@ function createGreybox(){
     Object.assign(service,{connected:false,rope:[],taut:false});
     if(d.plugFrom==='staff'){d.carrying=null;d.plugFrom=null}
   }
-  // The switch is slide-park.js's power rocker: spin into it. Dead (no short cable plugged in) it
-  // shakes yellow and says why; powered, the spin switches it on and opens the gate.
+  // Both Spin and direct Pulse use this same short-cable interlock.
   function spinSwitch(p){
     const sw=staff.switch;
     if(Math.hypot(p.x-sw.x,p.z-sw.z)>2.35||Math.abs(p.y-sw.y)>1.2||d.carrying)return false;
     if(staff.open)return true;
-    if(!service.connected){
+    if(!sw.ready){
       if(!sw.reject){sw.reject=.46;d.notice=2.5;d.message='Switch is dead · Plug the short cable into its socket';globalThis.sound?.('rail')}
       return true;
     }
@@ -1341,7 +1351,7 @@ function createGreybox(){
   }
   // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,healthUpgrade:healthUpgrade||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
+  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -1385,10 +1395,18 @@ function createGreybox(){
   Object.defineProperties(shop,{
     open:{get:()=>!evac.pending&&!d.opening?.playing&&shop.glass.broken&&(openingComplete||stop!=='entry'||d.pumps>0)},
     upgraded:{get:()=>healthUpgrade},
+    greeted:{get:()=>shopGreeted},
     reveal:{get:()=>evac.age!=null&&evac.age>=entryGate.revealTo&&evac.age<shop.revealEnd?evac.age:null}
   });
-  shop.claim=()=>{
-    if(!shop.open||shop.reveal!=null||healthUpgrade)return false;
+  shop.greet=p=>{
+    const near=shop.at(p);
+    if(!near||near==='counter')return false;
+    if(shopGreeted)return true;
+    shopGreeted=true;
+    return !!testing||parkSave.save();
+  };
+  shop.claim=p=>{
+    if(!p||healthUpgrade||shop.at(p)!=='counter')return false;
     healthUpgrade=true;
     // A Jump To run (including the opening iframe) owns only temporary state.
     if(!testing&&!parkSave.save()){healthUpgrade=false;return false}
@@ -1476,7 +1494,11 @@ function createGreybox(){
     };
     shaped(-50.35,7.06,5.32,4.14,top,'palmSouthReturn',near,top-PLAZA).palmSouthReturn=true;
   }
-  const bruiserTarget={get x(){return origin+bruiser.x},get y(){return bruiser.y},get z(){return bruiser.z}};
+  const bruiserTarget={
+    get x(){return origin+bruiser.x-Math.sin(bruiser.yaw)*bruiser.rearOffset},
+    get y(){return bruiser.y},
+    get z(){return bruiser.z-Math.cos(bruiser.yaw)*bruiser.rearOffset}
+  };
   const homeRing={x:origin,y:8,h:8,z:46.71,w:12,d:13};
   d.starters=[[-1.95,-3.38],[1.95,-3.38],[-4,0],[4,0],[-2.68,3.12],[2.68,3.12]].map(([dx,lane],i)=>({
     home:homeRing,dx,lane,kind:['basic','spring','basic','helmet','spring','basic'][i],bit:1<<i,onDefeat:()=>evac.defeated(1<<i),starter:true,hunts:true,range:.35,phase:0,
@@ -1490,7 +1512,7 @@ function createGreybox(){
     d.tokens=tutorial.coins.map(c=>({...c,park:true,tutorial:true}));
     d.total=d.tokens.length;
   }
-  let freshEntry=false,openingComplete=false,healthUpgrade=false;
+  let freshEntry=false,openingComplete=false,healthUpgrade=false,shopGreeted=false;
   const parkSave=d.parkSave={
     get testing(){return testing},
     finishOpening(){
@@ -1515,7 +1537,7 @@ function createGreybox(){
     load(raw){
       if(raw===undefined)try{raw=localStorage.getItem(key)}catch{available=false;return}
       lastBatteryIsland=null;resetWorksCue();d.salvage.restore();
-      healthUpgrade=false;freshEntry=raw==null&&!testing;yard?.restore(freshEntry?0:null);openingComplete=false;evac.restore(null);
+      shopGreeted=false;healthUpgrade=false;freshEntry=raw==null&&!testing;yard?.restore(freshEntry?0:null);openingComplete=false;evac.restore(null);
       chuteWave.restore();
       d.canyon.restore(false);works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();canopyReset();
       let gapLevel;
@@ -1524,7 +1546,7 @@ function createGreybox(){
       else{
         let s;try{s=JSON.parse(raw)}catch{s=null}
         if(s&&spawns[s.stop]&&[0,1,2].includes(s.pumps)&&!(s.stop==='bank'&&s.pumps<2)){
-          healthUpgrade=s.healthUpgrade===true;
+          healthUpgrade=s.healthUpgrade===true;shopGreeted=s.shopGreeted===true;
           evac.restore(s.plazaDefeats,s.scrubPending===true&&!s.pumps&&!s.cable&&!s.staffGate&&!s.gondola&&['entry','hub'].includes(s.stop),s.scrubSurvivors);openingComplete=s.openingComplete===true||evac.offline;stop=s.stop;d.pumps=s.pumps;gapLevel=s.gapLevel;palm.clear.cancel();d.canyon.restore(s.canyonGate,s.canyonVisited);
           // A started reveal is already consumed. Older saves have no promise
           // of a reveal and must not replay a gate that was already open.
@@ -1602,7 +1624,7 @@ function createGreybox(){
     car.z=car.goal=stop==='overlook'?station.end:station.start;
     car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
     lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true}
-  d.clear=()=>{d.salvage.restore();healthUpgrade=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
+  d.clear=()=>{d.salvage.restore();shopGreeted=false;healthUpgrade=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
   d.placeTestStart=p=>{
     const [,,position,yaw=0]=starts[testing];
     if(position){const [x,y,z]=position;Object.assign(p,{x:origin+x,y,z})}
@@ -1630,7 +1652,7 @@ function createGreybox(){
   // Only Palm River starts at the player's request.
   d.pump=n=>{
     if(n!==1||d.pumps!==0)return false;
-    if(!d.connected||!cell.installed){
+    if(!valves[0].ready){
       d.notice=2;d.message=d.connected?'Power the gondola with the reed battery':'Connect the lift cable first';return false;
     }
     d.pumps=1;resetWorksCue(!parkSave.testing);d.notice=3;d.message='Pump 1 on · Slide running · Gap part-filling';
@@ -1639,7 +1661,7 @@ function createGreybox(){
   };
   function useValve(p){
     const v=valves.find(v=>Math.hypot(p.x-v.x,p.z-v.z)<2.4&&Math.abs(p.y-v.y)<1.2);
-    if(v)d.pump(v.n);
+    if(v&&!v.on)d.pump(v.n);
   }
   const near=(p,o,r)=>Math.hypot(p.x-o.x,p.z-o.z)<r&&Math.abs(p.y-o.y)<1.2;
   // E: the shared supply first (take the cable, plug it in, or let it reel back), then
@@ -4115,7 +4137,7 @@ function createGreybox(){
         room.point(col*1.05,-.85-row*.81);
       // Three independent release rhythms. A head start for the next
       // group in a neighbouring doorway keeps the plaza from marching in rows.
-      const leave=fromGate?entryGate.revealTo+.09*palmSlot:shop.slideAt+[
+      const leave=fromGate?entryGate.revealTo+[0,.11,.26,.43][palmSlot]:shop.slideAt+[
         [2.52, 0.93, 1.91, 4.52, 3.44, 4.12, 5.68, 5.82, 6.99, 7.02, 7.46, 8.41],
         [1.28, 0.65, 2.32, 3.04, 4.49, 6.11, 5.15, 5.34, 6.67, 7.44, 8.38, 8.66],
         [1.53, 2.11, 0.88, 2.82, 3.65, 4.43, 5.23, 6.14, 6.75, 7.71, 8.22, 8.86]
@@ -4126,39 +4148,53 @@ function createGreybox(){
       // time and spacing, without accumulating long-term phase drift.
       const stroll=!a.wavePool&&a.period>1?t=>normal(t+.17*Math.sin(6*Math.PI*t/a.period)*Math.cos(a.gait.phase+t*.39)):normal;
       // Delay the return to the walking circuit along with the door, so nobody has to sprint to catch up.
-      const join=(fromGate?0:shop.slideAt)+(index===34?28:index<4?24:index<9?29:index<13?18:index<18?34:index<22?36:34);
+      // Stagger the destination times, too. Slow walkers need space
+      // through the shared aisles after they leave the frame.
+      const stagger=[2.625,0.75,-7.125,-2.25,-0.75,-3.625,-3.875,-0.75,6,0,0,0,-6.625,0.125,3.875,0.75,6.125,-1.375,-2.875,4.375,0,2.375,-1.625,-6.25,0.25,3.625,7.25,0,7.5,-1.875,0,4.375,5.625,3.75][index];
+      const join=6+stagger+(fromGate?0:shop.slideAt)+(index===34?28:index<4?24:index<9?29:index<13?18:index<18?34:index<22?36:34);
       const target=normal(0);
-      const points=fromGate?[start,[-46,start[1]],[-41,1+.69*(palmSlot-1.5)],...waypoints[index],[target.x,target.z]]:
+      const points=fromGate?[start,[-46,start[1]],[-41,1+[-.68,2.13,.69,-2.01][palmSlot]],...waypoints[index],[target.x,target.z]]:
         [start,room.point(col*1.05,2.35),room.point(col*(2.25+.85*rhythm)+.36*Math.sin(index),3.7+1.15*rhythm),
         ...waypoints[index].map(([x,z],j)=>[x+(j?.44:.97)*Math.cos(index*2.4),z+(j?.33:.7)*Math.sin(index*2.4)]),[target.x,target.z]];
+      // Pass in front of the occupied lounger at the wave-pool end.
+      if(index===31)points.splice(-1,0,[22.4,-20.24]);
       let length=0;
       const legs=points.slice(1).map(([x,z],j)=>{
         const [u,v]=points[j],dx=x-u,dz=z-v,l=Math.hypot(dx,dz);
         length+=l;
         return {u,v,dx,dz,l,end:length,h:Math.atan2(dx,dz)};
       });
-      const pause=index%3===0?.23+rhythm*.41:0;
-      // Matched to each path so faster groups clear the shared turns.
-      const pace=[2.55, 3.45, 3.09, 3.81, 3.27, 2.73, 3.63, 3.09, 3.09, 3.45, 2.91, 3.81, 3.27, 2.73, 3.63, 3.45, 2.55, 3.45, 2.91, 2.91, 3.45, 3.09, 3.63, 3.09, 2.55, 3.45, 2.91, 3.81, 3.27, 2.73, 2.55, 3.09, 2.55, 2.55, 3.63, 3.27][index];
-      const speed=Math.max(fromGate?3.82:pace,length/(join-leave-pause));
-      const glance=legs[1].end/speed;
-      a.shelter={room:k,slot,leave,join,fromGate};
+      // A shorter first stride for guests checking the way out. The
+      // lead visitor clears Palm River first, followed by three lanes.
+      const careful=fromGate?palmSlot===2||palmSlot===3:[2,5,10,13,16,22,24,29,33].includes(index);
+      const initial=fromGate?[2.93,2.54,1.78,1.57][palmSlot]:
+        careful?1.21+.24*rhythm:1.70+.44*rhythm;
+      const stride=(1+.42*Math.max(0,Math.min(1,(initial-1.46)/1.36)))/(1+.45*(a.gait.stride-1));
+      const rise=.23+.13*rhythm,hold=fromGate?3.95:3.15,blend=1.34;
+      const slow=hold+blend/2,stop=.37;
+      // Integrals of linear velocity ramps. Rejoin at exactly the route
+      // origin, with enough time left to brake instead of running in place.
+      const duration=join-leave;
+      const cruise=(length-initial*(slow-rise/2))/(duration-slow-stop/2);
+      const ramp=(t,d)=>t<=0?0:t<d?t*t/(2*d):t-d/2;
+      const unit=v=>Math.max(0,Math.min(1,v));
+      a.shelter={room:k,slot,leave,join,fromGate,careful};
       a.shown=()=>!evac.pending&&shown();
-      a.pose=t=>{
+      a.pose=(t,lag=0)=>{
         if(!evac.pending&&evac.age==null)return stroll(t);
-        const elapsed=evac.age??0;
+        const elapsed=(evac.age??0)-lag;
         if(elapsed>=join)return stroll(a.wavePool?t:elapsed-join);
-        // Wave guests return to dry seats first, then sync with the real ring clock.
         if(a.wavePool&&evac.age!=null){
           const tracker=canopy.wavePool.tracker;
           tracker.epoch=canopy.waveEpoch;tracker.seenOff=true;tracker.onAt=null;
         }
-        const age=elapsed-leave,wait=Math.max(0,Math.min(pause,age-glance));
-        const travel=Math.max(0,age-wait)*speed;
-        const turn=wait>0&&wait<pause?Math.sin(Math.PI*wait/pause)*(col||1):0;
-        if(travel>=length)return target.v?{...target,v:0}:target;
-        const l=legs.find(q=>q.end>travel),u=1-(l.end-travel)/l.l;
-        return {x:l.u+u*l.dx,z:l.v+u*l.dz,y:PLAZA,h:l.h+.38*turn,v:travel&&!turn?1:0,s:travel,look:.48*turn};
+        const age=elapsed-leave,brake=age-duration+stop;
+        const travel=initial*ramp(age,rise)+(cruise-initial)*ramp(age-hold,blend)-cruise*ramp(brake,stop);
+        const pace=initial*unit(age/rise)+(cruise-initial)*unit((age-hold)/blend)-cruise*unit(brake/stop);
+        const l=legs.find(q=>q.end>travel)??legs.at(-1),u=unit(1-(l.end-travel)/l.l);
+        const care=careful?(1-ease((age-hold+.45)/1.64))*ease((age+.48)/.68):0;
+        return {x:l.u+u*l.dx,z:l.v+u*l.dz,y:PLAZA,h:l.h,v:unit(pace/.48),s:travel,
+          returning:true,stride,pace,care,look:care*(.22+.24*Math.sin(age*2.5+index))*(col||1)};
       };
     };
     agents.filter(a=>a.zone==='hub').forEach(evac.bindGuest);
@@ -4343,6 +4379,7 @@ function createGreybox(){
         const base=entry.pose,seen=entry.shown;
         a.react=null;a.touching=false;a.eject=null;a.calmUntil=-1;
         const physical=entry.pose;
+        if(a.shelter)a.routePose=physical;
         entry.pose=t=>{
           let locked;
           if(a.trip)locked=palm.queue.bodyPose(a);
@@ -4379,9 +4416,12 @@ function createGreybox(){
           }
           const up=UP[r.kind];
           if(u<up)return {...q0,x:q0.x+o.dx,y:q0.y+o.y-o.dip,z:q0.z+o.dz,h:q0.h+o.twist,v:0,s:q0.s,fall:o.fall,fallYaw,react};
-          const lag=Math.max(0,up-CATCH*(u-up)),q=base(t-lag),k=1-ease((u-up)/.7),turn=ease((u-up)/.5);
+          const lag=Math.max(0,up+(r.heldTime||0)-CATCH*(u-up)),q=a.shelter?base(t-lag,lag):base(t-lag),k=1-ease((u-up)/.7),turn=ease((u-up)/.5);
+          // Once upright, the reaction clock still repays the lost
+          // route time. Let the walking rig plant its feet during catch-up.
+          if(a.shelter&&u>=up+.7)return q;
           const h0=q0.h+o.twist,dh=((q.h-h0+Math.PI*3)%(Math.PI*2))-Math.PI;
-          return {...q,x:q.x+r.dx*k,y:q.y+o.y,z:q.z+r.dz*k,h:h0+dh*turn,fall:o.fall,fallYaw,react:{...react,crouch:o.crouch}};
+          return {...q,x:q.x+(r.dx+(r.carryX||0))*k,y:q.y+o.y,z:q.z+(r.dz+(r.carryZ||0))*k,h:h0+dh*turn,fall:o.fall,fallYaw,react:{...react,crouch:o.crouch}};
         };
         entry.shown=()=>seen();
         all.push({a,entry});
@@ -4390,10 +4430,10 @@ function createGreybox(){
       const walkers=agents.filter(a=>a.roaming&&(a.zone==='hub'||a.zone==='canopy'));   // kept for older checks
       const riders=agents.filter(a=>a.ringIndex!==undefined&&(a.zone==='canopy'||a.fate==='ring'));
       // ---------- what a character is doing now (null = scripted, leave alone)
-      const hubEvac=()=>d.evac?.pending||d.evac?.age!=null&&d.evac.age<30;
+      const hubEvac=()=>d.evac?.pending||d.evac?.age!=null&&d.evac.age<shop.revealEnd;
       function state(a,q,entry){
         if(a.trip||a.eject||entry.scripted?.())return 'locked';
-        if(a.zone==='hub'&&(a.role==='merchant'?shop.reveal!=null:hubEvac()||d.evac.age!=null&&d.evac.age<a.shelter?.join))return null;
+        if(a.zone==='hub'&&hubEvac())return null;
         if(a.zone==='palm'&&(a.role==='lifeguard'||a.phase==='board'||a.phase==='walk'&&!a.hold)&&
            Math.abs(q.y-palm.queue.top)<.14&&q.x>=-146&&q.x<=-134&&q.z>=5)return 'deck';
         if(a.zone==='palm'&&(['board','ride','pool','skim'].includes(a.phase)||a.hold))return 'locked';
@@ -4420,7 +4460,19 @@ function createGreybox(){
         // Paused Palm walkers have no moving route clock to catch up to.
         const held=a.role==='merchant'||a.zone==='palm'&&(a.phase==='board'||
           a.phase==='walk'&&(a.walk<palm.queue.dropAt||Math.abs(q.y-palm.queue.top)<.14));
-        a.react={kind,t0:time,q0:{...q},dx,dz,yaw,...extra,end:up===undefined?END[kind]:up+(held?.7:Math.max(.7,up/CATCH))};a.touching=true;
+        // A second knock can arrive before the guest has walked back
+        // onto schedule. Preserve both the delayed clock and lateral shove.
+        const prior=a.shelter&&a.react,stand=UP[prior?.kind];
+        let heldTime=0,carryX=0,carryZ=0;
+        if(stand!=null&&up!=null){
+          const u=Math.max(0,time-prior.t0);
+          heldTime=Math.max(0,(prior.heldTime||0)+Math.min(u,stand)-CATCH*Math.max(0,u-stand));
+          if(u<stand+.7){
+            const rest=a.routePose(time-heldTime,heldTime);
+            carryX=q.x-rest.x;carryZ=q.z-rest.z;
+          }
+        }
+        a.react={kind,t0:time,heldTime,carryX,carryZ,q0:{...q},dx,dz,yaw,...extra,end:up===undefined?END[kind]:up+(held?.7:Math.max(.7,(up+heldTime)/CATCH))};a.touching=true;
       }
       function eject(a,q,ux,uz,time,water){
         const R=RING[water],ring=a.ringIndex;
@@ -4984,8 +5036,8 @@ function pumpGallery(d,bed){
     if(!w.tripped||!d.turbineOn)return;
     w.cleared=true;sync();d.parkSave.save();notice('Control room unlocked');
   };
-  w.spin=p=>{
-    if(w.chase?.spin(p))return true;
+  w.spin=(p,rockerOnly=false)=>{
+    if(!rockerOnly&&w.chase?.spin(p))return true;
     if(Math.abs(p.y-20)>1.5||Math.hypot(p.x-w.switch.x,p.z-w.switch.z)>3.1)return false;
     if(!w.cleared||!d.turbineOn){w.switch.reject=.46;return true}
     if(!w.online){
@@ -5331,7 +5383,7 @@ function canyonGateway(d,bed,shaped,hubZ,inPoly){
     return t>=-.35&&t<half+.28&&Math.abs(b*c-a*s)<.52;
   });
   const sw=gate.switch={x:pad.x-6,z:pad.z+1,y:pad.h};
-  bed(sw.x-O,sw.z,1.6,2.4,pad.h+2.8,'rocker',2.8);
+  gate.rocker=bed(sw.x-O,sw.z,1.6,2.4,pad.h+2.8,'rocker',2.8);
   // Opening the leaves and hearing the arrival cue are independent. Only
   // older saves lack the visit bit. Their far-side switch proves a visit.
   gate.resetLocation=()=>{gate.inside=false;d.arrival=0;d.banner=null};
@@ -5644,6 +5696,9 @@ function plazaSalvage(d,invalidate){
   for(const [x,z,yaw] of [[-2.5,-2.3,.28],[2.5,-2.5,-.28]]){
     site('kiosk',r.x+x,r.z+z,yaw,1.78).add(0,0,1.27,.84);
   }
+  // The two loose pots at the concessions keep separate bits after the
+  // seven furniture sites, so existing damaged pads load unchanged.
+  for(const x of [-4.1,4.1])site('pot',r.x+x,r.z-2.2,0,.4).add(0,0,.38);
   // Roller axes span .064..1.354 on each side. Project their swept
   // rectangles against rotated seats/counters and round supports. The
   // canopy's overhang isn't a target. Coordinates are at the END of ds.
@@ -5679,11 +5734,14 @@ function plazaSalvage(d,invalidate){
     reset(){lastX=lastZ=NaN;for(const q of sites)q.age=2},
     sweep(b,u,v,ds){
       if(!(ds>0)||b.phase!=='rush'||Math.abs(b.y-d.heights.plaza)>.15)return false;
-      let broke=false;
+      let broke=0; // 1 = loose ceramic only, 2 = furniture (including a simultaneous hit)
       for(const q of sites){
         if(this.mask&q.bit||Math.abs(q.x-b.x)>5+ds||Math.abs(q.z-b.z)>5+ds)continue;
         for(const p of q.parts)if(contact(p,b.x,b.z,u,v,ds)){
-          q.age=0;q.hit=Math.atan2(u*Math.cos(q.yaw)-v*Math.sin(q.yaw),v*Math.cos(q.yaw)+u*Math.sin(q.yaw));this.mask|=q.bit;broke=true;break;
+          q.age=0;q.hit=Math.atan2(u*Math.cos(q.yaw)-v*Math.sin(q.yaw),v*Math.cos(q.yaw)+u*Math.sin(q.yaw));
+          this.mask|=q.bit;
+          broke=Math.max(broke,q.kind==='pot'?1:2);
+          break;
         }
       }
       if(broke){invalidate();d.parkSave.save()}
@@ -5716,8 +5774,7 @@ function scrubEncounter(d,win){
   const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
   const hub=(x,z)=>d.plaza.contains(x+d.origin,z)||d.bayPaving.contains(x+d.origin,z)||d.recess.path.contains(x+d.origin,z);
   // Keep permanent scenery and physical walls in every travel query.
-  const scenery=[[0,8,6.35,'fountain'],...d.reserves.filter(e=>e.kind!=='stalls').map(e=>[e.x,e.z,e.r,e.kind]),
-    [-28.1,-10.2,.4,'pot'],[-19.9,-10.2,.4,'pot']];
+  const scenery=[[0,8,6.35,'fountain'],...d.reserves.filter(e=>e.kind!=='stalls').map(e=>[e.x,e.z,e.r,e.kind])];
   let colliders,nav=null,leaving=0;
   const salvage=d.salvage=plazaSalvage(d,()=>{nav=null;leaving=0;paths.fill(0);links.fill(0)});
   function obstruction(x,z,low,high,face=false){
@@ -5734,7 +5791,7 @@ function scrubEncounter(d,win){
     }
     return '';
   }
-  function hazard(x,z,hardOnly=false){
+  function hazard(x,z,clearance='walk'){
     if(!hub(x,z)){
       const p=d.pools.runout;
       if(Math.abs(x-p.cx)<=p.w/2+.20&&Math.abs(z-p.cz)<=p.d/2+.20)return 'runout';
@@ -5747,8 +5804,12 @@ function scrubEncounter(d,win){
     for(const [a,c,r,tag] of scenery)if((x-a)**2+(z-c)**2<r*r)return tag;
     // A committed run and its skid need the real hard limits, not a
     // pre-emptive stop at an umbrella canopy. Only rush travel breaks it.
-    if(!hardOnly&&b.phase!=='rush'&&b.phase!=='spinout'){
-      for(const q of salvage.sites)if(!((salvage.mask|leaving)&q.bit)&&(x-q.x)**2+(z-q.z)**2<q.r*q.r)return q.kind;
+    if(clearance!=='hard'&&b.phase!=='rush'&&b.phase!=='spinout'){
+      for(const q of salvage.sites){
+        if((salvage.mask|leaving)&q.bit)continue;
+        if(clearance==='lane'&&q.kind==='pot')continue;
+        if((x-q.x)**2+(z-q.z)**2<q.r*q.r)return q.kind;
+      }
     }
     return obstruction(x,z,homeY+.15,homeY+2.36);
   }
@@ -5767,22 +5828,22 @@ function scrubEncounter(d,win){
     return null;
   }
   const circle=Array.from({length:12},(_,i)=>[Math.cos(i*Math.PI/6)*2.55,Math.sin(i*Math.PI/6)*2.55]);
-  function blockedBody(x,z,u,v,hardOnly=false){
-    for(const [side,fore] of hull){const hit=hazard(x+v*side+u*fore,z-u*side+v*fore,hardOnly);if(hit)return hit}
+  function blockedBody(x,z,u,v,clearance='walk'){
+    for(const [side,fore] of hull){const hit=hazard(x+v*side+u*fore,z-u*side+v*fore,clearance);if(hit)return hit}
     return '';
   }
   // Steering needs every corner of the rotating housing to clear the
   // planted stone islands, even between the coarse navigation probes.
   const pivotRing=Array.from({length:32},(_,i)=>[Math.cos(i*Math.PI/16)*2.59,Math.sin(i*Math.PI/16)*2.59]);
-  // A full revolution sweeps both bristle ends between the navigation
+  // A broad skid sweeps both bristle ends between the navigation
   // ring's samples. Only the skid needs this denser clearance test.
   const tyreRing=Array.from({length:72},(_,j)=>[Math.sin(j*Math.PI/36)*2.62,Math.cos(j*Math.PI/36)*2.62]);
   function spinClear(x,z){
     return safeCentre(x,z)&&tyreRing.every(([a,b])=>!hazard(x+a,z+b));
   }
-  function safeCentre(x,z,hardOnly=false){
-    if(hazard(x,z,hardOnly))return false;
-    for(const [a,b] of pivotRing)if(hazard(x+a,z+b,hardOnly))return false;
+  function safeCentre(x,z,clearance='walk'){
+    if(hazard(x,z,clearance))return false;
+    for(const [a,b] of pivotRing)if(hazard(x+a,z+b,clearance))return false;
     return true;
   }
   function clearLine(x,z,X,Z,mode=0){
@@ -6076,9 +6137,9 @@ function scrubEncounter(d,win){
       if(hit){this.edgeName=hit;return false}
       this.x=x;this.z=z;this.roll+=ds/.47;this.axle+=ds/.466;return true;
     },
-    runway(want,L=12,x=this.x,z=this.z,hardOnly=false){
+    runway(want,L=12,x=this.x,z=this.z,clearance='lane'){
       const u=Math.sin(want),v=Math.cos(want);
-      for(let n=0;n<L;n+=.28)if(blockedBody(x+n*u,z+n*v,u,v,hardOnly)||!safeCentre(x+n*u,z+n*v,hardOnly))return Math.max(0,n-.30);
+      for(let n=0;n<L;n+=.28)if(blockedBody(x+n*u,z+n*v,u,v,clearance)||!safeCentre(x+n*u,z+n*v,clearance))return Math.max(0,n-.30);
       return L;
     },
     firingMark(X,Z){
@@ -6104,6 +6165,9 @@ function scrubEncounter(d,win){
       for(let r=2.38;r<4.02;r+=.09)for(const l of [-.73,0,.73])if(hazard(A+u*r+v*l*side,C+v*r-u*l*side))return Math.max(2.10,r-.12);
       return 4.02;
     },
+    // Fuse centres are at local -Z 1.802. The target and hit test
+    // stay on that axis even when the skid ends across the original lane.
+    get rearOffset(){return this.phase==='caught'?1.802:0},
     get rushLength(){const c=timings[Math.min(2,this.hits)];return c.top*c.charge*.87},
     // Sweep the two actual front cylinders through this accepted piece of
     // travel. A stopped body, an airborne drop or a side pass cannot crush.
@@ -6174,6 +6238,11 @@ function scrubEncounter(d,win){
       }else{
         this.chargeIndex=0;this.lostYaw=this.yaw;this.slip=this.chargeSerial%2?1:-1;this.skid=0;
         this.entrySpeed=this.rushSpeed||timings[this.hits].top;
+        // Commit a single unwrapped arc at release. A short run sheds
+        // more rotation, while a long, fast run carries it farther. The
+        // slight left/right bias follows the loaded outside brush.
+        const run=clamp(this.journey/this.rushLength),speed=clamp((this.entrySpeed-15)/10);
+        this.arc=(279+22*run+12*speed+5*this.slip)*Math.PI/180;
         this.shear=0;this.turnSpace=0;this.driftAge=0;this.brakeAt=0;this.wallHit=null;
         // Only delay steering for a wall in the initial brake stroke.
         // This selects a path, never a reaction: the sweep must still hit.
@@ -6198,7 +6267,11 @@ function scrubEncounter(d,win){
       }
       if(this.phase==='alarm'){
         if(t>=.32&&t-dt<.32||t>=.60&&t-dt<.60)env.sound('scrubAlarm');
-        if(t>.89){this.set('explode');env.sound('scrubBlast')}
+        if(t>.89){
+          // The blast confirms the kill. Cleanup or a restored remaining
+          // mask can hold the gate, but must never replay this accent.
+          this.set('explode');env.sound('scrubBlast');env.sound('scrubDefeat')
+        }
         return;
       }
       if(this.phase==='explode'){
@@ -6290,7 +6363,7 @@ function scrubEncounter(d,win){
             this.move(-dt*6.3*ease(t/.085));
         }
         if(t>=this.tell){
-          const run=this.runway(this.yaw,this.rushLength,this.x,this.z,true);
+          const run=this.runway(this.yaw,this.rushLength,this.x,this.z,'hard');
           if(run<3){
             // A late dodge can leave the locked line pointing into a corner.
             // Reposition instead of spending a rush (or spinning in place).
@@ -6312,9 +6385,10 @@ function scrubEncounter(d,win){
         if(step>0&&this.move(step)){
           this.journey+=step;
           this.sweepRollers(env,u,v,step);
-          if(salvage.sweep(this,u,v,step)){
+          const impact=salvage.sweep(this,u,v,step);
+          if(impact){
             env.sound('snap');
-            if(this.hits<2){this.finishRush();env.sound('scrubSkid');return}
+            if(impact===2&&this.hits<2){this.finishRush();env.sound('scrubSkid');return}
           }
         }
         else if(step>0)this.limit=this.journey;
@@ -6381,7 +6455,7 @@ function scrubEncounter(d,win){
           const a=.16,b=.78,c=1.55,h=Math.min(c,this.driftAge);
           const ramp=.65*a;
           const travel=h<a?.3*h+.35*h*h/a:h<b?ramp+h-a:ramp+b-a+(h-b)-(h-b)**2/(2*(c-b));
-          const next=this.lostYaw+this.slip*2*Math.PI*travel/(ramp+b-a+(c-b)/2);
+          const next=this.lostYaw+this.slip*this.arc*travel/(ramp+b-a+(c-b)/2);
           if(!blockedBody(this.x,this.z,Math.sin(next),Math.cos(next)))this.yaw=next;
           else this.driftAge-=dt;
         }
@@ -6396,9 +6470,9 @@ function scrubEncounter(d,win){
         return;
       }
       if(this.phase==='caught'){
-        if(t>.18&&t<=this.openFor&&spin&&spinSerial!==this.lastHitSpin&&
-           ahead<-.94&&Math.hypot(ahead+1.63,lateral)<1.69&&Math.abs(p.y-homeY-.44)<1.21&&
-           clearLine(this.x-u*1.22,this.z-v*1.22,X,Z)){
+        if(t<=this.openFor&&(env.pulseHit?.(this)||(spin&&spinSerial!==this.lastHitSpin&&
+           ahead<-.94&&Math.hypot(ahead+this.rearOffset,lateral)<1.60&&Math.abs(p.y-homeY-.44)<1.21&&
+           clearLine(this.x-u*1.22,this.z-v*1.22,X,Z)))){
           this.lastHitSpin=spinSerial;this.hits++;this.jabWait=this.hits<3?0:2;this.chargeIndex=0;
           env.sound('scrubDent');env.scrubStrike?.();
           if(this.hits<3)reinforce(env);

@@ -20,7 +20,7 @@ export function shopkeepers(parent,d){
     const b=guest(parent,i?0x0c9caa:0xd84274,false,null,true,
       {wardrobe:'owner-'+m.name,clothes:wardrobeParts(styles,false)});
     b.root.name='Shopkeeper '+m.name;
-    const mark=new T.Sprite(ink);mark.scale.setScalar(.61);parent.add(mark);
+    const mark=new T.Sprite(ink);mark.name='Attention '+m.name;mark.scale.setScalar(.61);parent.add(mark);
     return {b,m,mark};
   });
   let requested=false;
@@ -57,17 +57,22 @@ export function shopkeepers(parent,d){
       resetReactionRig(b);
       const yaw=Math.atan2(dx,dz)-q.h;
       const follow=Math.max(0,Math.min(1,(5-Math.hypot(dx,dz))*.5));
-      const hop=Math.max(0,Math.sin(4*t))**2;
+      const waving=!shop.greeted, speaking=shop.talking===m.name;
+      const hop=waving?Math.max(0,Math.sin(4*t))**2:0;
       root.position.y+=hop*(shop.reveal!=null?.17:.075);
       root.rotation.set(0,q.h,0);
       b.head.rotation.set(-.08+.06*Math.sin(4*t),follow*Math.max(-.77,Math.min(.77,Math.atan2(Math.sin(yaw),Math.cos(yaw)))),.08*side);
-      b.body.position.y=0;b.body.rotation.set(0,0,side*.048*Math.sin(t*4));
+      b.body.position.y=0;
+      b.body.rotation.set(speaking?.08:0,0,side*(waving?.048:.018)*Math.sin(t*4));
+      if(speaking)b.head.rotation.x+=.106*Math.sin(t*6);
+      else if(shop.talking&&shop.talking!=='counter')b.head.rotation.y=-side*.68;
       for(let j=0;j<2;j++){
         const sign=j?1:-1;
-        b.arms[j].rotation.set(j===i?.25:-.08,0,sign*(j===i?2.13+.38*Math.sin(9*t):.29));
+        if(waving)b.arms[j].rotation.set(j===i?.25:-.08,0,sign*(j===i?2.13+.38*Math.sin(9*t):.29));
+        else b.arms[j].rotation.set(speaking&&i===j?-.76-.12*Math.sin(6*t):-.05,0,sign*(speaking&&i===j?.62:.17));
         b.legs[j].rotation.set(0,0,0);
       }
-      mark.visible=range<27&&!s.fitAmount&&!s.free&&!shop.talking;
+      mark.visible=waving&&range<27&&!s.fitAmount&&!s.free&&!shop.talking;
       mark.position.set(q.x,root.position.y+1.86+.05*Math.sin(t*4),q.z);
     }
   };

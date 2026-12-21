@@ -19,8 +19,8 @@ export function picnicPair(source){
   });
 }
 
-const pigments=[0x008986,0xf16d45,0x169ad1,0xf16d45,0x3fa9f5,0xf16d45,0xff7aa8];
-const names=['Fan0','Fan1','Spindle','Slats','Trough','Top','Stool','Counter','Valance','Scoop','Float','Mallet','Cone','Trestle','Frame','Ribs','Bin','Mat'];
+const pigments=[0x008986,0xf16d45,0x169ad1,0xf16d45,0x3fa9f5,0xf16d45,0xff7aa8,0x008986,0x008986];
+const names=['Fan0','Fan1','Spindle','Slats','Trough','Top','Stool','Counter','Valance','Scoop','Float','Mallet','Cone','Trestle','Frame','Ribs','Bin','Mat','Glaze0','Glaze1','Glaze2','Sprig','Loam'];
 const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.72,side:T.DoubleSide});
 function node(parent,name,x=0,y=0,z=0){
   const o=new T.Group();o.position.set(x,y,z);o.name=name;parent.add(o);return o;
@@ -61,6 +61,11 @@ export function hubSalvage(parent,d){
   // Release coordinates and initial orientation only. Flight, impacts and
   // support underneath a resting fragment determine its final transform.
   function fragments(i){
+    if(i>=7)return [
+      ['Glaze0',-.16,.27,.08,1,-1.12],['Glaze1',.18,.28,.12,1,1.08],
+      ['Glaze2',.02,.23,-.22,1,3.14],['Glaze2',-.19,.34,-.12,.67,-2.2],
+      ['Loam',.07,.33,-.08],['Loam',-.17,.24,.11,.62],['Loam',.14,.39,.09,.51],
+      ['Sprig',.11,.72,.04,1,.54,-1.19],['Sprig',-.13,.68,-.06,.78,-1.26,-.85]];
     if(i>=5)return [
       ['Bin',-.62,.53,.15],['Bin',.55,.66,-.12,1,Math.PI],
       ['Counter',0,.69,.78,1,0,1.57],['Counter',0,.67,-.67,.92,0,-1.57],
@@ -128,6 +133,15 @@ export function hubSalvage(parent,d){
       const speed=(high?2.25:2.91)+rand()*(thin?2.7:1.96);
       const side=(rand()-.5)*3.18+(x*v-z*u)*.61;
       const velocity=new T.Vector3(u*speed+v*side,1.86+rand()*2.58,v*speed-u*side);
+      if(q.kind==='pot'){
+        // Glaze chips fan out beyond the width of the brushes.
+        // Heavier soil falls short of the leaves and lip fragments.
+        const soil=name==='Loam',sprig=name==='Sprig';
+        const across=(j%2?-1:1)*(soil?.65:1.9+rand()*1.62);
+        velocity.multiplyScalar(soil?.64:.84);
+        velocity.x+=v*across;velocity.z-=u*across;
+        velocity.y+=soil?.22:sprig?2.16:1.61;
+      }
       const rest=new T.Quaternion().setFromEuler(new T.Euler(
         (rand()<.33?Math.PI:0)+(rand()-.5)*(fan?1.3:1.68),
         q.hit+rand()*5.6-2.8,
@@ -178,9 +192,13 @@ export function hubSalvage(parent,d){
   }
   function crew(w,i){
     const zone=node(w.root,'Rebuild '+i);
-    piece(zone,'Trestle',i,0,0,.43);
-    for(const s of [-1,1])piece(zone,'Cone',i,s*1.15,0,1.15);
-    const workers=[-1,1].map((sign,k)=>{
+    // One small work area beside the intact or broken counter. Keep
+    // the larger kiosk team if they already cover this site.
+    const pot=i>=7;
+    if(pot)zone.rotation.y=i===7?-1.2:1.2;
+    if(!pot)piece(zone,'Trestle',i,0,0,.43);
+    for(const s of pot?[1]:[-1,1])piece(zone,'Cone',i,s*(pot?.63:1.15),0,1.15);
+    const workers=(pot?[-1]:[-1,1]).map((sign,k)=>{
       const b=guest(zone,k?0x009fab:0xdbe929,false,dressers.engineer,true);
       b.root.position.set(sign*.61,0,.99);b.root.rotation.y=Math.PI+sign*.24;
       const hand=node(b.arms[k],'Mallet socket',sign*.04,-.255,.073);
@@ -190,7 +208,7 @@ export function hubSalvage(parent,d){
     return {zone,workers};
   }
   function work(w,i,s,range){
-    const show=state.crew&&range<43;
+    const show=state.crew&&range<43&&!(i>=7&&(state.mask&slots[i-2].q.bit));
     if(!show){if(w.crew)w.crew.zone.visible=false;return}
     w.crew??=crew(w,i);w.crew.zone.visible=true;
     for(const {b,sign,hammer,k} of w.crew.workers){
@@ -217,9 +235,9 @@ export function hubSalvage(parent,d){
         for(const o of slots)remove(o);
         for(const g of cache.values())g.dispose();
         cache.clear();kit=model;
-      },'0.544.0-dev');
+      },'0.545.0-dev');
     }
-    const mask=state.mask>>5;
+    const mask=(state.mask>>5)&3;
     if(trim&&mask!==trimMask){
       trimMask=mask;
       // Reuse the original index buffer on restoration. Only the isolated
@@ -248,7 +266,7 @@ export function hubSalvage(parent,d){
     for(let i=0;i<(full?.count??p.count);i+=3){
       const j=full?full.getX(i):i;
       const id=p.getY(j)<2.75&&p.getY(j)>0?
-        state.sites.findIndex((q,n)=>n>=5&&Math.abs(p.getX(j)-q.x)<1.78&&Math.abs(p.getZ(j)-q.z)<1.58):-1;
+        state.sites.findIndex((q,n)=>n>=5&&n<=6&&Math.abs(p.getX(j)-q.x)<1.78&&Math.abs(p.getZ(j)-q.z)<1.58):-1;
       for(let k=i;k<i+3;k++)ids[id<0?0:id-4].push(full?full.getX(k):k);
     }
     const indices=[full,...[1,2,3].map(mask=>new T.Uint32BufferAttribute(

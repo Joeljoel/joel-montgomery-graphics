@@ -1,3 +1,4 @@
+import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=0.548.1-dev';
 import {enemyBreaks} from './enemy-break.js?v=0.523.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.415.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
@@ -237,10 +238,299 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.544.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.552.0-dev';
 import {landView} from './world.js?v=0.522.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
+// Two bounded batches for the pump, water and impact. Use the animated palm
+// for the intake and the simulated swept segment for the travelling crest.
+// Temporary telescoping rescue arms are attached behind the side plates.
+// The tread pair, chassis and visor remain the original skinned parts.
+function patrolRecovery(){
+  const kits=new WeakMap(),dark=0x182640,yellow=0xffb62c,steel=0x61bbb9;
+  const sphere=new T.SphereGeometry(1,8,6),bar=new T.CylinderGeometry(1,1,1,8);
+  const mat=new Map(),up=new T.Vector3(0,1,0),v=new T.Vector3();
+  function build(root){
+    const kit=new T.Group();root.add(kit);
+    function piece(g,c){
+      if(!mat.has(c))mat.set(c,new T.MeshStandardMaterial({color:c,roughness:.5}));
+      const m=new T.Mesh(g,mat.get(c));kit.add(m);return m;
+    }
+    kit.arms=[-1,1].map(side=>({side,shoulder:piece(sphere,steel),upper:piece(bar,dark),
+      joint:piece(sphere,yellow),fore:piece(bar,steel),hand:piece(sphere,dark),tips:[piece(bar,yellow),piece(bar,yellow)]}));
+    kits.set(root,kit);return kit;
+  }
+  function rod(m,x,y,z,X,Y,Z,w){
+    v.set(X-x,Y-y,Z-z);m.position.set((x+X)/2,(y+Y)/2,(z+Z)/2);
+    m.scale.set(w,v.length(),w);m.quaternion.setFromUnitVectors(up,v.normalize());
+  }
+  const rise=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+  return (root,e)=>{
+    if(!root)return;
+    const f=e.pulseFall;
+    let kit=kits.get(root);
+    if(!f||f.age>=f.duration||e.dead){
+      if(kit)kit.visible=false;
+      return;
+    }
+    const t=f.age,q=f.power,impact=Math.sin(Math.min(1,t/.34)*Math.PI);
+    if(f.stationary){
+      root.rotateX(-(.11+q*.22)*impact);
+      root.rotation.z+=.085*Math.sin(t*22)*Math.sin(Math.PI*t/f.duration);return;
+    }
+    if(e.kind==='flyer'){
+      root.rotateX(-.64*impact);root.rotation.z+=.24*Math.sin(t*21)*(1-t/f.duration);return;
+    }
+    const down=f.heavy?rise((t-.095)/.355)*(1-rise((t-1.02)/.49)):0;
+    const struggle=down*Math.sin(t*19)*Math.sin(t*7.1);
+    const brace=rise((t-.72)/.31)*(1-rise((t-1.25)/.25));
+    const stand=rise((t-1.34)/.14)*(1-rise((t-1.48)/.21));
+    const react=rise(t/.1)*(1-rise((t-f.duration+.21)/.21));
+    const tilt=(.21+q*.41)*impact+down*(1.39+.095*struggle)-.19*stand;
+    // Pivot over the back edge. The underside rolls onto the pavement as
+    // the feet lift, then the front of the tracks comes down first.
+    root.rotateX(-tilt);
+    root.rotation.z+=react*(.064*Math.sin(t*16)+.09*struggle);
+    root.position.y+=Math.sin(Math.abs(tilt))*.43;
+    const body=root.children[0];
+    body.rotation.x+=.15*struggle+.14*stand;
+    body.rotation.y+=.125*Math.sin(t*16)*react;
+    if(!kit)kit=build(root);
+    kit.visible=true;
+    for(const a of kit.arms){
+      const side=a.side,kick=Math.sin(t*25+side)*react;
+      const x=side*.405,y=.48,z=-.03;
+      const ex=x+side*react*(.26+.042*kick),ey=y+react*(.12+kick*.17-.23*brace),ez=z+react*(.05-.27*brace);
+      const hx=ex+side*react*(.18+.075*kick),hy=ey+react*(.12+.22*Math.cos(t*21+side)-.08*brace);
+      const hz=ez+react*(.24+.11*kick)*(1-brace)-.19*brace;
+      a.shoulder.position.set(x,y,z);a.shoulder.scale.setScalar(.101*react);
+      rod(a.upper,x,y,z,ex,ey,ez,.069*react);
+      a.joint.position.set(ex,ey,ez);a.joint.scale.setScalar(.083*react);
+      rod(a.fore,ex,ey,ez,hx,hy,hz,.059*react);
+      a.hand.position.set(hx,hy,hz);a.hand.scale.setScalar(.1*react);
+      for(let i=0;i<2;i++){
+        const j=i?1:-1;
+        rod(a.tips[i],hx+side*.025,hy+j*.054*react,hz,hx+side*.084*react,hy+j*.077*react,hz+(.085-.18*brace)*react,.03*react);
+      }
+      const shoe=root.children[side<0?1:2];
+      shoe.rotation.x+=down*(.29+.42*kick);
+      shoe.position.z+=react*(.089*kick+.11*down);
+    }
+  };
+}
+
+function pulseEffects(scene){
+  const white=0xf2ffff,ice=0x9cffff,blue=0x008ee8,sea=0x00dfea,gold=0xffdf5d;
+  const up=new T.Vector3(0,1,0),normal=new T.Vector3(0,0,1),axis=new T.Vector3();
+  const point=new T.Vector3(),color=new T.Color(),local=new T.Object3D();
+  let arm,pivot,wrist,glove,balls,rings;
+  function batch(geometry,n){
+    const m=new T.InstancedMesh(geometry,new T.MeshBasicMaterial({toneMapped:false}),n);
+    m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.count=0;
+    m.frustumCulled=false;m.visible=false;scene.add(m);return m;
+  }
+  function emit(m,c,x,y,z,r,h=r,d=r){
+    if(m.count>=m.instanceMatrix.count)return;
+    local.position.set(x,y,z);local.scale.set(r,h,d);local.updateMatrix();
+    m.setMatrixAt(m.count,local.matrix);m.setColorAt(m.count++,color.setHex(c));
+  }
+  function bead(c,x,y,z,r,h=r,dx=0,dy=1,dz=0){
+    local.quaternion.setFromUnitVectors(up,axis.set(dx,dy,dz).normalize());
+    emit(balls,c,x,y,z,r,h);
+  }
+  function ringAt(c,x,y,z,r,dx,dy,dz){
+    local.quaternion.setFromUnitVectors(normal,axis.set(dx,dy,dz).normalize());
+    emit(rings,c,x,y,z,r,r,r);
+  }
+  function bind(rig,solve){
+    arm=rig.limbs.find(q=>q.side<0);pivot=rig.root;
+    return (p,s,smooth)=>{
+      const result=solve(p,s,smooth),v=s.pulse;
+      if(!v||s.attack||s.free||s.dazed)return result;
+      const reach=v.source?smooth(v.held/.16):v.shot?1-smooth((v.shot.age-.085)/.23):0;
+      if(reach){
+        const load=v.source?Math.min(1,v.held/.75):v.shot.q;
+        const push=v.source?0:(.28+.72*load)*Math.sin(Math.min(1,v.shot.age/.19)*Math.PI);
+        const tremor=v.source?load*load*Math.sin(s.time*48):0;
+        const down=v.source?s.airborne&&!s.plunge&&s.flight!=='float':v.shot.down;
+        rig.body.rotation.z+=reach*(.021*tremor-.095*push);
+        rig.body.rotation.x+=reach*(.014*tremor-.105*push);
+        if(down){
+          rig.body.rotation.x+=.18*reach;
+          rig.head.rotation.x+=.2*reach;
+          const a=arm.arm.rotation;
+          a.x+=(-.03-a.x-.41*push+.06*tremor)*reach;
+          a.z+=(-.18-a.z-.15*push)*reach;a.y*=1-reach;
+          arm.elbow.rotation.x+=(-.13-arm.elbow.rotation.x-.38*push+.046*tremor)*reach;
+          return result;
+        }
+        // Counter the jet at the waist. Split the skid stance, bend both
+        // knees and compensate at each ankle to keep the soles level.
+        if(!s.airborne&&s.flight==='ordinary'&&!s.slide&&!s.grinding){
+          const brace=reach*(v.source?.32:.4+.6*push)*(.35+.65*(v.source?Math.min(1,v.held/.75):v.shot.q));
+          rig.body.rotation.x+=brace*(v.source?.34:-.24);
+          rig.body.rotation.y+=.27*brace;
+          rig.head.rotation.x+=brace*(v.source?-.17:.14);
+          rig.body.position.y-=.046*brace;
+          for(const q of rig.limbs){
+            const ahead=q.side*.28*brace;
+            q.leg.position.y-=.046*brace;
+            q.leg.rotation.x+=ahead-.23*brace;
+            q.knee.rotation.x+=.46*brace;
+            q.ankle.rotation.x-=ahead+.23*brace;
+          }
+        }
+        const a=arm.arm.rotation;
+        a.x+=(-1.32-.34*push-a.x+.066*tremor)*reach;
+        a.z+=(-.96+.73*push-a.z)*reach;a.y+=(-.19-a.y)*reach;
+        arm.elbow.rotation.x+=(-.53+.43*push-arm.elbow.rotation.x+.082*tremor)*reach;
+      }
+      return result;
+    };
+  }
+  function draw(p,s,enemies){
+    const v=s.pulse;
+    if(!v||(!v.source&&!v.shot&&!v.wave&&!enemies.some(e=>e.pulseFall?.spark))||s.free||s.fitAmount||!s.health){
+      if(balls)balls.visible=rings.visible=false;
+      return;
+    }
+    if(!balls){
+      balls=batch(new T.SphereGeometry(1,8,5),512);
+      rings=batch(new T.TorusGeometry(1,.053,5,36),9);
+    }
+    balls.count=rings.count=0;
+    wrist??=pivot.getObjectByName('RightWrist');
+    glove=wrist||arm.elbow;
+    glove.localToWorld(point.set(0,wrist?-.095:-.19,.018));
+    const t=s.time,fx=Math.sin(p.face),fz=Math.cos(p.face);
+    if(v.source){
+      const q=Math.min(1,v.held/.75),ready=q===1,x=point.x,y=point.y,z=point.z;
+      const beat=ready?.025*Math.cos(16*t):0,r=.09+q*.13+beat;
+      bead(blue,x,y,z,r);
+      for(let i=0;i<3;i++){
+        const a=t*8+i*2.094;
+        bead(i===1?white:sea,x+Math.sin(a)*r*.45,y+r*.36,z+Math.cos(a)*r*.45,r*.72);
+      }
+      // Two tapering spiral streams drawn in towards the wrist.
+      for(let j=0;j<2;j++)for(let i=0;i<29;i++){
+        const u=(i+(1-t*22%1))/29,a=t*7.2+u*6.6+j*Math.PI;
+        const w=r*(1+u*1.5),h=Math.sin(a),c=Math.cos(a);
+        const d=.16*u;
+        bead(i%7===2?white:j?ice:sea,x+fz*c*w+fx*d,y+h*w,z-fx*c*w+fz*d,
+          (.018+.028*q)*(1-u*.67),.038+w*.112,-fz*h,c,fx*h);
+      }
+      ringAt(ready?white:blue,x,y,z,r*1.43,fx,.21,fz);
+      if(ready){
+        const f=(v.held-.75)/.23;
+        if(f<1){
+          ringAt(white,x,y,z,.31+.43*f,fx,0,fz);
+          for(let i=0;i<9;i++){
+            const a=i*2.4,h=Math.sin(a),c=Math.cos(a),d=.4+.38*f;
+            bead(i%2?white:gold,x+fz*c*d,y+h*d,z-fx*c*d,.032*(1-f),.15*(1-f),fz*c,h,-fx*c);
+          }
+        }
+        ringAt(gold,x,y,z,r*(1.7+beat*3),fx,0,fz);
+      }
+    }
+    const a=v.shot;
+    if(a){
+      const {dx,dy,dz,q,travel:L,age,fade,end}=a;
+      const X=a.x+dx*L,Y=a.y+dy*L,Z=a.z+dz*L;
+      const tail=Math.max(0,L-(1.45+q*4.65)+fade*39),len=L-tail;
+      const width=.15+.16*q;
+      if(a.down&&len>.01){
+        const n=Math.min(30,Math.ceil(len/.13)+2);
+        for(let i=0;i<=n;i++){
+          const u=i/n,l=tail+u*len,phi=t*30+l*6.7,w=width*(.4+.6*u);
+          const x=a.x+(point.x-a.x)*(1-u),z=a.z+(point.z-a.z)*(1-u);
+          const y=Y+(point.y-Y)*(1-u)*len/Math.max(.01,L);
+          bead(blue,x,y,z,w,Math.max(.06,(point.y-Y)/n*.86));
+          bead(sea,x+w*.45*Math.cos(phi),y,z+w*.5*Math.sin(phi),w*.78,.18);
+          bead(white,x-w*Math.sin(phi),y,z+w*Math.cos(phi),.04,.14);
+        }
+        ringAt(ice,X,Y+.025,Z,width*1.25,0,1,0);
+      }else if(len>.01){
+        const n=Math.min(34,Math.ceil(len/.155)+1);
+        for(let i=0;i<=n;i++){
+          const u=i/n,l=tail+u*len,phi=4.8*l-32*t,w=width*(.3+.7*u);
+          const k=Math.sin(phi),c=Math.cos(phi),start=Math.max(0,1-l/1.35);
+          const x=a.x+l*dx+(point.x-a.x)*start,y=a.y+l*dy+(point.y-a.y)*start,z=a.z+l*dz+(point.z-a.z)*start;
+          bead(blue,x,y,z,w,len/n*.85,dx,dy,dz);
+          bead(sea,x+dz*w*c*.44,y+w*(.3+k*.46),z-dx*w*c*.44,w*.76,len/n,dx,dy,dz);
+          bead(i%4?ice:white,x-dz*w*c*.85,y+w*(.3-k*.88),z+dx*w*c*.85,w*.31,len/n*.92,dx,dy,dz);
+          if(i%3===0)bead(white,x+dz*w*c*1.75,y+k*w*1.8,z-dx*w*c*1.75,w*.21,w*.56,dx,dy,dz);
+        }
+        if(!end){
+          bead(ice,X,Y,Z,width*1.25,width*1.6,dx,dy,dz);
+          ringAt(white,X,Y,Z,width*1.6,dx,dy,dz);
+          // Breaking crest and aerated streaks around the jet.
+          for(let j=0;j<26;j++){
+            const h=Math.cos(j*2.4),c=Math.sin(j*2.4),u=(j*.618+age*2.6)%1;
+            const w=width*(1.1+u*2.2),l=Math.min(L*.82,u*(1.14+q*1.65));
+            bead(j%3?ice:white,X-dx*l+dz*w*c,Y-dy*l+w*h+.13*u,Z-dz*l-dx*w*c,
+              (.075-.046*u)*(.73+q*.39),.09+.085*(1-u),dx-dz*c*.36,dy-h*.36,dz+dx*c*.36);
+          }
+        }
+      }
+      if(end&&fade<.32){
+        const shield=end==='shield',mist=end==='mist',u=fade/.32;
+        if(!mist&&u<.58){
+          ringAt(shield?gold:white,X,Y,Z,width+.72*u,dx,dy,dz);
+          if(shield)ringAt(0xff9123,X,Y,Z,width+.99*u,dx,dy,dz);
+        }
+        for(let i=0;i<(mist?16:38);i++){
+          const a=i*2.4,c=Math.cos(a),h=Math.sin(a),r=(1.4+((i*7)%13)*.31)*(.72+q*.55);
+          const out=mist?1:-.34-(i%6)*.59;
+          const x=a.down?c*r:dz*c*r+dx*out,z=a.down?h*r:-dx*c*r+dz*out,y=a.down?1.1+2*(i%5)/4:h*r+1.45;
+          const radius=(1-u)*(.028+(i%5)*.018);
+          bead(shield&&i%4===0?gold:[ice,sea,white][i%3],X+x*fade,Y+y*fade-7*fade*fade,Z+z*fade,
+            radius,radius*(shield?3:1.9),x,y-14*fade,z);
+        }
+      }
+      if(v.kick&&!s.airborne){
+        for(let i=0;i<13;i++){
+          const w=(i%2?1:-1)*(.16+i*.023),l=(i%7)*.14;
+          bead(a.wet?ice:i%3?white:sea,p.x+dx*l+dz*w,p.y+(a.wet?.52:.055)+.11*Math.sin(i*3.7)**2,p.z+dz*l-dx*w,
+            .055*v.kick,.19*v.kick,dx,.35,dz);
+        }
+      }
+      if(age<.09&&L>.3)ringAt(ice,point.x,point.y,point.z,.16+age*3,dx,dy,dz);
+    }
+    const w=v.wave;
+    if(w&&w.r>.02){
+      const n=w.arcs.length,k=Math.min(1,(.5-w.age)*6);
+      for(let i=0;i<n;i++){
+        const a=i*Math.PI*2/n,c=Math.cos(a),h=Math.sin(a);
+        const end=w.arcs[i],r=Math.min(end,w.r),foam=k*Math.max(0,1-(w.r-r)*2.8);
+        if(foam<=0||r<.06)continue;
+        const crest=(.55+.45*Math.sin(8*a+32*w.age))*foam;
+        const wide=r*3.5/n,high=(w.down?.18:.115)*foam;
+        const x=w.x+h*r,z=w.z+c*r;
+        bead(blue,x,w.y+.035,z,high,wide,c,0,-h);
+        bead(sea,x,w.y+.055+high*.6,z,high*.7,wide,c,0,-h);
+        bead(i%4?white:ice,x,w.y+.088+high*(.72+crest),z,high*.37,wide*.78,c,0,-h);
+        if(i%2===0)bead(ice,x-h*.17,w.y+.16+crest*.46,z-c*.17,.044*foam,.107*foam,h,.9,c);
+      }
+    }
+    for(const e of enemies){
+      const f=e.pulseFall;
+      if(!f?.spark)continue;
+      const t=f.age-f.splash;
+      for(let i=0;i<19;i++){
+        const a=i*2.4,b=(t*5+i*.37)%1,h=Math.sin(a),c=Math.cos(a),r=.29+.53*b;
+        const y=f.sink.surface+.21+Math.sin(b*3.14)*(.44+.09*(i%5));
+        bead(i%2?gold:white,e.x+h*r,y,e.z+c*r,.042,.18,h,1.6-3*b,c);
+        bead(ice,e.x+h*r,y-.26,e.z+c*r,.04,.084,h,1.6-3*b,c);
+      }
+    }
+    for(const m of [balls,rings]){
+      m.visible=m.count>0;
+      if(m.visible)m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
+    }
+  }
+  return {bind,draw};
+}
+
 export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
@@ -369,7 +659,8 @@ export function createView(game){
   setEnemyLight(finishAsset.visor);
   setFaceGloss(finishAsset.visor);
   guestLighting(finishAsset.visor);
-  const pose=robot(scene,(rig,animate)=>playerArt(rig,animate,finishAsset)),course=park(scene,game,tide);
+  const jet=pulseEffects(scene),recover=patrolRecovery();
+  const pose=robot(scene,(rig,animate)=>playerArt(rig,jet.bind(rig,animate),finishAsset)),course=park(scene,game,tide);
   const animateTokens=collectibles(scene,game.pickups),pool=water(scene,game.pool),particles=effects(scene,game,enemyParents);
   const ride=rideCourse(scene,game.ride),wavePool=water(scene,game.ride.lagoon),attack=moveTrails(scene,spinTrail);
   const marker=part(scene,new T.RingGeometry(.19,.244,32),
@@ -512,15 +803,19 @@ export function createView(game){
       if(outletBlend)look.lerp(new T.Vector3(outlet.lx,outlet.ly,outlet.lz),outletBlend);
       camera.lookAt(look);
     }else{
-      let ramp=null;
+      let ramp=null,lift=0,closeLook=0,shoulderAim=0;
       const roaming=game.demo?.greybox&&!s.free&&!s.pipeAge&&!s.flume&&!riding&&!s.soaring&&
         !game.demo.transit&&!game.demo.works.shot&&!game.demo.wheelShot&&!game.demo.basinShot&&zoomAge>=.36;
+      // The authored shots keep their own anchors and blends. Only solve
+      // the ordinary Splash Heights follow arm, never Photo Flight or a ride.
+      const follow=roaming&&!s.fitAmount&&!tight&&!climb&&focus<.0001&&
+        !game.demo.opening&&!game.demo.canopy?.intro&&!game.demo.palmEntryGate?.beat&&game.demo.shop?.reveal==null;
       if(game.demo?.land){
         // Shorten the boom in front of raised decks and inside the bathing pools.
         // Pass above the low channel parapet during the entrance. Lift
         // both ends before the normal wall, post and overhead tests.
         const shoulder=roaming?tight:0;
-        const aim=new T.Vector3(player.x,player.y+.88+.96*shoulder,player.z);
+        const aim=new T.Vector3(player.x,player.y+(follow?.85:.88)+.96*shoulder,player.z);
         camera.position.y+=.96*shoulder;
         // The zero-entry beach is a slope, not a solid box. Lift the end of
         // the boom above its actual floor before testing the sightline. This
@@ -528,7 +823,7 @@ export function createView(game){
         const basin=game.demo.greybox&&game.demo.wave;
         const inBasin=basin&&basin.contains(player.x,player.z);
         const rim=inBasin?basin.surface+game.demo.pools.wave.drop:0;
-        if(inBasin){
+        if(inBasin&&!follow){
           const eye=camera.position;
           eye.y=Math.max(eye.y,basin.floorAt(eye.x,eye.z)+.24);
         }
@@ -563,7 +858,15 @@ export function createView(game){
           const allowance=Math.max(.52,near-aim.z)/(eye.z-aim.z);
           approachLimit=1-tight*(1-Math.min(1,allowance));
         }
-        for(let i=1;i<=48;i++){
+        const pad=follow?lensRadius(camera.near,camera.aspect,normalFov):0;
+        if(follow){
+          let fraction=clearArm(game.demo,aim,eye,pad);
+          if(!fraction&&freePivot(game.demo,aim,pad))fraction=clearArm(game.demo,aim,eye,pad);
+          camera.position.lerpVectors(aim,eye,fraction);
+        }
+        // The old ramp and elbow predictors only anticipate a lateral pass.
+        // The actual contact limit above always wins, even below 16 percent.
+        if(!follow||leadX||leadZ)for(let i=1;i<=48;i++){
           const t=i/48,x=aim.x+(eye.x-aim.x)*t,z=aim.z+(eye.z-aim.z)*t,y=aim.y+(eye.y-aim.y)*t;
           if(leadX){
             const eta=(edge-x)/leadX;
@@ -580,6 +883,7 @@ export function createView(game){
               approachLimit=Math.min(approachLimit,close+(1-close)*smooth(eta));
             }
           }
+          if(follow)continue;
           const blocked=game.demo.posts.some(b=>y<b.h&&Math.hypot(x-b.x,z-b.z)<b.r+.15);
           const outside=!game.demo.greybox&&z< -18&&x> -60.5&&!game.demo.entry.inTrail({x,z});
           // At the steep sides stop inside the rim instead of seeing under the deck.
@@ -597,11 +901,14 @@ export function createView(game){
         const dt=Math.min(.05,s.elapsed);
         if(target<=boom){
           boom=target;restoreSpeed=0;
-        }else if(roaming&&!ramp&&span>.001){
+        }else if(roaming&&(!ramp||follow)&&span>.001){
           // A cleared corner can reveal the whole boom in a single frame.
           // Critically damp only outward travel, capped in world units per second.
           const gap=target-boom,omega=9,decay=Math.exp(-omega*dt);
-          const slope=omega*gap-restoreSpeed,limit=18/span;
+          // Don't chase the brief gap above a low obstacle during a
+          // stationary hop and then slam back into it on the descent.
+          const hop=follow&&s.airborne&&pitch<.08&&Math.hypot(player.vx,player.vz)<1;
+          const slope=omega*gap-restoreSpeed,limit=(hop?2.4:18)/span;
           const advance=gap-(gap+slope*dt)*decay;
           boom+=Math.min(gap,limit*dt,Math.max(0,advance));
           restoreSpeed=boom>=target?0:Math.min(limit,(restoreSpeed+omega*slope*dt)*decay);
@@ -614,7 +921,7 @@ export function createView(game){
         // At the Works elbow the minimum boom can put the lens behind the
         // west wall. Slide the blocked part along the corridor toward the
         // entrance and slightly up, leaving the input bearing untouched.
-        const west=roaming&&!inBasin&&game.demo.corridor?.west;
+        const west=!follow&&roaming&&!inBasin&&game.demo.corridor?.west;
         if(west&&!west.broken&&aim.y<west.h&&aim.y>west.h-west.thickness){
           const edge=west.x+west.w/2+.12;
           const south=game.demo.corridor.south;
@@ -635,6 +942,21 @@ export function createView(game){
           c.x=Math.min(arena.x1-m,Math.max(arena.x0+m,c.x));
           c.z=Math.min(arena.z1-m,Math.max(arena.z0+m,c.z));
           c.y=Math.min(arena.y1-.45,c.y);
+          if(follow)c.lerpVectors(aim,c,clearArm(game.demo,aim,c,pad));
+        }
+        if(follow){
+          // Backed into a corner, rise just over the helmet. Check both the
+          // vertical path and the raised arm so this also works under a lintel.
+          const c=camera.position;
+          closeLook=smooth((1.72-c.distanceTo(aim))/1.19);
+          if(closeLook){
+            shoulderAim=.57*closeLook*smooth((c.distanceTo(aim)-.20)/.49)*smooth((pitch+.105)/.16);
+            const raised=aim.clone();
+            raised.y+=closeLook*.96;
+            lift=closeLook*.96*clearArm(game.demo,aim,raised,pad);
+            aim.y+=lift;c.y+=lift;
+            c.lerpVectors(aim,c,clearArm(game.demo,aim,c,pad));
+          }
         }
       }
       if(ramp||roaming){
@@ -651,7 +973,10 @@ export function createView(game){
         camera.position.x+=shift;
         camera.position.y+=1.47*rise;
         const forward=rise*Math.max(.1,.72-1.07*(pitch-.13));
-        camera.lookAt(player.x+(cx-player.x)*far+shift-forward*Math.sin(orbit),
+        // Keep a defined look direction even at zero horizontal clearance.
+        if(closeLook)camera.lookAt(player.x-closeLook*Math.sin(orbit),
+          player.y+.8+lift-shoulderAim+closeLook*(.05-Math.tan(pitch)),player.z-closeLook*Math.cos(orbit));
+        else camera.lookAt(player.x+(cx-player.x)*far+shift-forward*Math.sin(orbit),
           player.y+.8+(cy-player.y-.8)*far+.66*over-.30*rise,
           player.z+(cz-player.z)*far-forward*Math.cos(orbit));
       }else if(game.demo?.land&&camera.position.distanceToSquared(player)<20)camera.lookAt(player.x,player.y+.8,player.z);
@@ -824,38 +1149,40 @@ export function createView(game){
       const O=game.demo.origin,home=camera.position.clone(),q=camera.quaternion.clone();
       const blend=smooth(Math.min(1,(retail.revealEnd-returnTime)/.56));
       const narrow=Math.min(1,camera.aspect/1.32);
-      if(returnTime<retail.slideAt-.22){
+      const tall=smooth(Math.min(1,Math.max(0,(1.01-camera.aspect)/.54)));
+      if(returnTime<retail.slideAt){
         const t=returnTime-2.57;
         camera.position.set(O-39.1+t*.6,10.45,4.9);
-        camera.lookAt(O-49.7+1.32*t,9.33,1);
-        lens+=(Math.min(78,39/narrow)-lens)*blend;
+        camera.lookAt(O-49.7+1.32*t+tall*(-5.9+.68*t),9.33,1);
+        lens+=(Math.min(78-14*tall,39/narrow)-lens)*blend;
       }else{
         const t=smooth(Math.min(1,Math.max(0,(returnTime-retail.slideAt-.61)/2.26)));
-        const r=(9.25-4.16*t)/Math.max(.72,narrow);
-        camera.position.set(O-35.45+.855*r,12.28-2.1*t,-13.7+.52*r);
-        camera.lookAt(O-35.45,11.4-t*2.31,-13.7);
-        lens+=(Math.min(75,(64-18*t)/(.65+.35*narrow))-lens)*blend;
+        // Keep an exit in shot on phones as the hosts come forward.
+        const r=(9.25-(4.16-2.53*tall)*t)/Math.max(.72,narrow),pan=-1.81*t*tall;
+        camera.position.set(O-35.45+.855*r+.52*pan,12.28-2.1*t,-13.7+.52*r-.855*pan);
+        camera.lookAt(O-35.45+.52*pan,11.4-t*2.31,-13.7-.855*pan);
+        lens+=(Math.min(75,(64-(18-14*tall)*t)/(.65+.35*narrow))-lens)*blend;
       }
       camera.position.lerp(home,1-blend);camera.quaternion.slerp(q,1-blend);
     }
-    // Frame the host beside Joelbot while talking. The input yaw stays untouched.
+    // Keep both owners in a single shot when the speaker changes.
     const talking=retail?.talking;
     if(!retail||s.free||s.fitAmount||!s.health||returnTime!=null){greeting=0;host=null}
     else if(talking||greeting>0){
-      const m=retail.merchants?.find(m=>m.name===talking);
-      if(m&&m!==host){
-        host=m;
-        const lateral=(player.x-game.demo.origin-m.x)*Math.cos(m.h)-(player.z-m.z)*Math.sin(m.h);
-        sideView=lateral>0?-1:1;
+      const active=talking==='Pip'||talking==='Bolt';
+      const [pip,bolt]=retail.merchants;
+      if(active&&!host){
+        host=pip;
+        const dx=player.x-game.demo.origin-(pip.x+bolt.x)/2,dz=player.z-(pip.z+bolt.z)/2;
+        sideView=dx*Math.cos(pip.h)-dz*Math.sin(pip.h)>0?-1:1;
       }
-      greeting=Math.min(1,Math.max(0,greeting+(m?1:-1)*dtLook*4.8));
+      greeting=Math.min(1,Math.max(0,greeting+(active?1:-1)*dtLook*4.8));
       if(host&&greeting>0){
         const b=smooth(greeting),portrait=camera.aspect<.85;
-        const x=game.demo.origin+host.x,z=host.z,a=host.h+sideView*.97;
-        const X=(x+player.x)*.5,Z=(z+player.z)*.5,r=portrait?4.55:3.55;
-        const home=camera.position.clone(),rot=camera.quaternion.clone();
-        camera.position.set(X+r*Math.sin(a),9.82,Z+r*Math.cos(a));
-        camera.lookAt(X,portrait?7.93:8.35,Z);
+        const X=game.demo.origin+(pip.x+bolt.x)/2,Z=(pip.z+bolt.z)/2,a=(pip.h+bolt.h)*.5+sideView*(portrait?.59:.43);
+        const home=camera.position.clone(),rot=camera.quaternion.clone(),r=portrait?6.34:4.13;
+        camera.position.set(X+r*Math.sin(a),10.04,Z+r*Math.cos(a));
+        camera.lookAt(X,portrait?7.18:8.13,Z);
         camera.position.lerp(home,1-b);camera.quaternion.slerp(rot,1-b);
         lens+=((portrait?67:49)-lens)*b;
       }else host=null;
@@ -942,6 +1269,7 @@ export function createView(game){
     scene.fog=deep?submerged:globalThis.captureNoFog?null:game.demo?.greybox?parkAir:game.audioLab?labAir:air;sky.visible=!deep;
     scene.background.set(deep?0x0884b0:0x72cfff);
     daylight(s.free?camera.position:player,s);tide.value=s.time;
+    jet.draw(player,s,enemies);
     attack(player,poseFrame,s);
     ride(s,camera.position,game.blocksCamera);wavePool(s,camera);
     for(const {map,group} of layers)group.visible=!!map.active;
@@ -952,6 +1280,7 @@ export function createView(game){
       if(!enemyParents[i].visible)return;
       const shattered=breaks.observe(e,s,camera,animate.breakRoot(),enemyParents[i]);
       animate(e,s.time);
+      recover(animate.breakRoot(),e);
       if(shattered){const root=animate.breakRoot();if(root)root.visible=false}
       if(!s.free&&!e.dead&&!e.cleared&&!e.entering&&!e.stun&&!e.vy&&e.kind!=='flyer'&&e.kind!=='spring'&&
           Math.abs(e.y-(e.floorAt?.(e.x,e.z)??e.home?.h??Infinity))<.17&&

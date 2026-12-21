@@ -315,10 +315,10 @@ function createLands(){
   const reject=(b,msg)=>{
     if(!b.reject){b.reject=.44;d.notice=2;d.message=msg;sound('rail')}
   };
-  d.spin=p=>{
-    if(d.ride||d.launch||wing.spin(p))return;
-    const at=b=>near(p,b)<2.5&&Math.abs(p.y-b.y)<1.8;
-    if(d.aboard(p,finale)){
+  d.spin=(p,jet=null)=>{
+    if(d.ride||d.launch||wing.spin(p,jet))return;
+    const at=b=>jet?jet===b:near(p,b)<2.5&&Math.abs(p.y-b.y)<1.8;
+    if(!jet&&d.aboard(p,finale)){
       if(d.transit)return;
       const lock=d.liftLock();
       if(lock)return reject(finale,'Finale lift locked · '+lock);
@@ -345,14 +345,14 @@ function createLands(){
       d.fuse=true;works.finish();sound('boost');
     }
     for(const v of sluices){
-      if(d[v.key]||!d.aboard(p,v.deck))continue;
+      if(jet&&jet!==v.deck||d[v.key]||!d.aboard(p,v.deck))continue;
       if(!d.skyDone)return reject(v,'Finish Skywalk to supply the aqueduct');
       if(v.key==='liftFlow'&&sluices[0].fill<1)return reject(v,'Open blue sluice 1 first');
       d[v.key]=true;d.notice=1.4;
       d.message=v.key==='ferryFlow'?'Blue channel filling · Ferry rising':'Gold channel filling · Lift float rising';
       sound('boost');d.parkSave.save();return;
     }
-    if(d.aboard(p)&&!d.ascent&&lift.h===lift.dock){
+    if(!jet&&d.aboard(p)&&!d.ascent&&lift.h===lift.dock){
       if(!d.combined)return reject(lift,'Restore the wheel and water supply');
       if(!d.skyDone)return reject(lift,'Complete the Skywalk circuit first');
       if(!d.ready())return reject(lift,!d.ferryFlow?'Open blue sluice 1':!d.liftFlow?'Open gold sluice 2':'Wait for the channels to fill');
@@ -838,8 +838,8 @@ function riverDistrict(d,w){
   w.targets=[[-146,14],[-140,8],[-134,16]].map(([x,z])=>({x,z,y:7}));
   w.pressure=()=>Number(d.catwalk)+Number(d.skyValve);
   w.jets[2].enabled=()=>w.pressure()===2;
-  w.spin=p=>{
-    const close=b=>Math.hypot(b.x-p.x,b.z-p.z)<2.4&&Math.abs(b.y-p.y)<1.6;
+  w.spin=(p,jet=null)=>{
+    const close=b=>jet?jet===b:Math.hypot(b.x-p.x,b.z-p.z)<2.4&&Math.abs(b.y-p.y)<1.6;
     const valve=w.valves.find(close);
     if(valve&&!d[valve.key]){
       d[valve.key]=true;d.notice=2;

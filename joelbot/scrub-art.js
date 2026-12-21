@@ -208,7 +208,7 @@ export function scrubArt(parent,d){
     if(foam.visible)tracks(b.age,b.phase==='spinout');
     if(!requested&&(root.visible||d.evac.pending||d.opening?.playing)){
       requested=true;
-      parkAsset('ScrubBruiser',model=>{if(['Bruiser','Hatch','ShoulderL','ShoulderR','ElbowL','ElbowR','BrushL','BrushR','EyeL','EyeR'].every(n=>model.getObjectByName(n)))loaded=model},'0.544.0-dev');
+      parkAsset('ScrubBruiser',model=>{if(['Bruiser','Hatch','ShoulderL','ShoulderR','ElbowL','ElbowR','BrushL','BrushR','EyeL','EyeR'].every(n=>model.getObjectByName(n)))loaded=model},'0.545.0-dev');
     }
     if(!root.visible)return;
     if(loaded&&rig?.model!==loaded)bind(loaded);
@@ -240,7 +240,10 @@ export function scrubArt(parent,d){
     }
     const cautious=b.hits>=2,stall=phase==='stall',alarm=phase==='alarm',kick=phase==='recoil'||stall;
     const shock=kick?Math.exp(-6*t)*Math.sin(t*22):0;
-    const open=phase==='caught'?ease(t/.27)*(1-ease((t-b.openFor)/.25)):
+    // Lift on the turning axle, including after a wall unload. Reach
+    // the stop before yaw settles and hold it across the phase boundary.
+    const open=spinout?ease((b.driftAge-.39)/.82):
+      phase==='caught'?1-ease((t-b.openFor)/.25):
       phase==='recoil'?1-ease(t/.5):stall||alarm?1:0;
     const poseClimb=-.105*(1-ease((t-.58)/.58))+.24*ease((t-1.46)/.51)*(1-ease((t-2.23)/.31));
     root.position.set(b.x,b.y,b.z);root.rotation.y=b.yaw;

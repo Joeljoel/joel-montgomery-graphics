@@ -139,17 +139,74 @@ body.fitting :is(header,footer,#pad-hint,#pause,#fps,#version,#camera-control,#c
 #carrier-escape kbd{display:inline-block;min-width:1.55em;text-align:center;padding:.12em .23em;border-radius:4px;background:#f4cb78;color:#19222a;font:800 .92em system-ui}
 @media(max-width:650px){#carrier-escape{top:63%}}
 body:has(#shop-chat:not([hidden])) .keys{visibility:hidden}
-#shop-chat{position:fixed;z-index:14;bottom:max(4dvh,20px);left:50%;transform:translateX(-50%);width:min(92vw,414px);padding:16px 19px 14px;background:#fff9e9;color:#153849;border:3px solid #174552;border-radius:21px;box-shadow:0 5px 0 #12374ae0,0 10px 22px #0a26344a;font-size:16px;line-height:1.32}
-#shop-chat:before{content:"";position:absolute;top:-10px;left:24%;width:14px;height:14px;background:inherit;border:solid #174552;border-width:3px 0 0 3px;transform:rotate(45deg)}
-#shop-chat strong{color:#00716f;font-size:18px}#shop-chat.pip strong{color:#ae3055}
-#shop-chat p{margin:4px 0 10px;font-weight:600}
-#shop-offer{background:#e2f2ea;padding:9px 10px;border-radius:10px;margin:0 0 12px;font-size:14px;font-weight:750}
-#shop-offer b{color:#b33148;font-size:16px}#shop-offer span{float:right}#shop-offer s{color:#56696c;margin-right:7px}
-#shop-chat div:last-child{display:flex;justify-content:flex-end;gap:9px}
-#shop-chat button{font:700 14px system-ui;min-height:42px;padding:9px 15px}
-#shop-chat button:last-child{background:#096868;border-color:#096868;color:white}
-@media(max-height:500px){#shop-chat{bottom:7px;width:min(57vw,410px);padding:8px 12px;font-size:13px}#shop-chat strong{font-size:15px}#shop-chat p,#shop-offer{font-size:13px;margin-bottom:5px}#shop-offer{padding:4px}}
-@media(orientation:portrait) and (max-width:720px), (pointer:coarse) and (orientation:portrait){#shop-chat{bottom:26dvh}}
+#shop-chat{position:fixed;z-index:14;bottom:max(4dvh,20px);left:50%;transform:translateX(-50%);width:min(92vw,446px);padding:16px 19px;background:#fff9e9;color:#153849;border:3px solid #174552;border-radius:22px;box-shadow:0 5px 0 #12374ae0,0 10px 22px #0a26344a;font-size:16px;line-height:1.32}
+#shop-chat strong{display:flex;align-items:center;gap:10px;font-size:21px;line-height:1.18;letter-spacing:-.03em;font-weight:900}
+#shop-chat:not(.inside) strong:before{content:"";width:12px;height:12px;border-radius:50%;background:#009e99;box-shadow:0 0 0 3px #9be5dd}
+#shop-chat.pip strong:before{background:#d84274;box-shadow:0 0 0 3px #ffc4cf}
+#shop-chat small{display:block;color:#006766;font:800 11px/1.6 system-ui;letter-spacing:.15em}
+#shop-chat:not(.inside) small{float:right;line-height:25px}
+#shop-chat.pip small{color:#a62c51}
+#shop-chat p{margin:8px 0 12px;font-weight:600}
+#shop-chat .shop-actions{display:flex;justify-content:flex-end;gap:9px}
+#shop-chat button{font:750 15px system-ui;min-height:44px;padding:8px 18px;touch-action:manipulation}
+#shop-chat button:last-child{background:#096868;border-color:#096868;color:white;min-width:99px}
+#shop-chat.inside{inset:0 max(3vw,env(safe-area-inset-right)) 0 auto;transform:none;height:fit-content;margin:auto 0;width:min(360px,46vw);padding:18px;color:#fffdf0;border:3px solid #fffdf0;border-radius:26px;background:linear-gradient(150deg,#175473,#0a2848 68%);box-shadow:0 5px #06314b77,0 16px 38px #032e5066}
+#shop-chat.inside small{color:#80eee8}
+#shop-chat.inside strong{font-size:27px}
+#shop-chat.inside p{font-size:15px;color:#d8faff}
+#shop-offer{display:flex;align-items:center;gap:10px;background:#fff0bc;border:2px solid #ffc534;box-shadow:0 0 0 2px #ffce4a;padding:12px;border-radius:18px;margin:15px 0 18px;color:#103b58;font-weight:800}
+#shop-offer:before{content:"";width:38px;height:38px;flex:none;border-radius:50%;background:conic-gradient(#fb3153 0 24%,transparent 24% 25%,#fb3153 25% 49%,transparent 49% 50%,#fb3153 50% 74%,transparent 74% 75%,#009e99 75% 99%,transparent 99%);-webkit-mask:radial-gradient(transparent 36%,black 39%)}
+#shop-price{margin-left:auto;text-align:right;font:800 15px system-ui;color:#006561}
+#shop-price s{display:block;font-size:12px;color:#526275}
+#shop-chat.inside button{padding:8px 11px;background:#17496a;color:white;border:2px solid #71cccc;box-shadow:none}
+#shop-chat.inside button:last-child{flex:1;background:#ffcf48;border-color:#ffeb9d;color:#0b3053}
+#shop-chat button:focus-visible{outline:3px solid #19bdea}
+#shop-chat button:active{transform:translateY(2px)}
+#shop-chat [hidden]{display:none}
+@media(orientation:portrait),(max-width:560px){
+ #shop-chat,#shop-chat.inside{inset:auto 0 26dvh;width:min(420px,94vw);margin:0 auto;transform:none}
+}
+@media(max-height:570px),(max-width:720px){
+ #shop-chat,#shop-chat.inside{border-radius:20px;padding:10px 12px;font-size:14px}
+ #shop-chat.inside strong{font-size:21px}
+ #shop-chat p,#shop-chat.inside p{font-size:14px;margin:5px 0 8px}
+ #shop-chat button,#shop-chat.inside button{font-size:14px;padding:6px 9px}
+ #shop-offer{font-size:14px;padding:7px 9px;margin:9px 0 12px}
+}
+@media(orientation:landscape) and (max-height:500px){
+ #shop-chat,#shop-chat.inside{inset:auto 0 10px;width:min(420px,58vw);margin:auto;transform:none}
+}
+#pause-menu #controller-open{margin-bottom:15px}
+#pause-menu #controller-page h2{font-size:34px;margin:4px 0 13px}
+#pause-menu #controller-page button:not([hidden]){display:flex;align-items:center;justify-content:space-between;padding:8px 16px;margin:8px 0;background:#fff9e8;color:#11385b}
+#pause-menu #controller-page button b,#pad-value{color:#086267;background:#adf6ec;border-radius:12px;padding:3px 10px;font-weight:900;font-size:13px}
+#pause-menu #controller-page button[aria-pressed=true] b{background:#ffdb70;color:#503611}
+#pause-menu #controller-page label{display:flex;align-items:center;justify-content:space-between;margin:14px 12px 3px;font:800 14px system-ui}
+#pad-speed{width:90%;height:25px;accent-color:#ffcc43;touch-action:pan-y}
+#pause-menu #controller-page :is(button,input):focus,#pause-menu #controller-open:focus{outline:3px solid #73f7ed;outline-offset:2px}
+#pad-map{display:grid;grid-template-columns:auto 1fr;gap:6px 5px;background:#062949;border-radius:17px;padding:14px 12px;font:700 13px/1.25 system-ui;text-align:left}
+#pad-map dt{color:#86f4de}
+#pad-map dd{text-align:right;margin:0}
+#pause-menu #controller-page p{font:600 13px/1.36 system-ui;color:#dcf3ff;text-align:left;margin:12px 4px}
+#pause-menu #controller-page #pad-back{justify-content:center;background:#ffcf51;margin-bottom:0}
+#pad-hint{box-sizing:border-box;width:max-content}
+body:has(#shop-chat:not([hidden])) #pad-hint,body:has(#pause-menu[open]) #pad-hint{display:none}
+@media(max-width:420px){#pad-map{font-size:12px}#pause-menu:has(#controller-page:not([hidden])){padding:18px}}
+@media(min-height:560px) and (max-height:730px){
+ #pause-menu:has(#controller-page:not([hidden])){padding:12px 20px}
+ #pause-menu #controller-page h2{font-size:29px;margin:2px 0 8px}
+ #pause-menu #controller-page button:not([hidden]){min-height:38px;margin:5px 0;padding:6px 14px}
+ #pad-map{gap:4px;margin:10px 0;padding:11px}
+ #pause-menu #controller-page label{margin-top:9px}
+ #pause-menu #controller-page p{margin:7px 4px}
+}
+#pause-menu #controller-page button:focus{outline:3px solid #73f7ed;outline-offset:2px}
+body.pad #pause-menu .pad-cursor{outline:3px solid #73f7ed;outline-offset:2px;box-shadow:0 0 0 2px #052e50,0 4px #031d40}
+@media(pointer:coarse),(max-width:720px){
+  #water-pulse{left:-5%;bottom:20%;background:#006b97;border-color:#9bf8ff}
+  .controls #water-pulse:active{background:#008787;color:white}
+}
+@media(max-height:680px){#controller-page #pad-map{font-size:12px;gap:3px}#pause-menu #controller-page p{font-size:12px}}
 </style></head>
 <style>
 #opening-replay-modal{width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;margin:0;border:0;background:#153d57;color:white}
@@ -188,20 +245,20 @@ body.opening-replay.opening-playtest-intro :is(header,footer,#pause,#pad-hint){d
 <div id="basin-fade" style="position:fixed;inset:0;background:#12395c;opacity:0;pointer-events:none;z-index:1"></div>
 <div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden>Canyon<br>Passage</div><header><div id="health" role="img"></div><div><div id="score"><a id="home" href="../" title="Joel Montgomery home">Joelbot</a> · <span id="coins" aria-live="polite"></span></div><div id="major-objective" hidden></div><div id="hint"></div><div id="opening-replay-label">Opening playtest · progress isn’t saved</div></div></header>
 <section id="shop-chat" role="region" aria-labelledby="shop-who" aria-live="polite" hidden>
-  <strong id="shop-who"></strong><p id="shop-line"></p>
-  <div id="shop-offer" hidden><span><s>50 coins</s> 0 coins</span><b>♥</b> Max health &nbsp; 3 → 4</div>
-  <div><button id="shop-later" type="button">Maybe later</button><button id="shop-next" type="button">Got it</button></div>
+  <small id="shop-label"></small><strong id="shop-who"></strong><p id="shop-line"></p>
+  <div id="shop-offer" hidden><b id="shop-level"></b><span id="shop-price"><s>50 coins</s>Free</span></div>
+  <div class="shop-actions"><button id="shop-later" type="button">Maybe later</button><button id="shop-next" type="button">Got it</button></div>
 </section>
 <button hidden id="retry">Out of health · Jump to retry</button>
 <footer><div class="keys"><kbd>W A S D</kbd> Move &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Shift</kbd> Sprint / dash &nbsp; <kbd>Ctrl</kbd> Crouch / slide / dive &nbsp; <kbd>F</kbd> Spin &nbsp; <kbd>E</kbd> Use &nbsp; <span id="mouse-hint" aria-live="polite">Esc to pause</span></div><div class="touch" id="stick" role="group" aria-label="Movement joystick"><span></span></div>
 <div class="touch controls">
 <button data-key="Space">Jump</button><button data-key="ShiftLeft">Dash</button>
 <button data-key="ControlLeft">Dive</button><button data-key="KeyF">Spin</button>
-<button data-key="KeyE">Use</button></div>
+<button data-key="KeyE">Use</button><button id="water-pulse" aria-label="Hold to charge Pressure Pulse, release to fire">Pulse</button></div>
 </footer>
 
 <div id="carrier-escape" hidden aria-live="polite"><kbd>F</kbd><span>Spin to break free</span></div>
-<div id="pad-hint" hidden>🎮 Left stick move · Right stick camera · ✕ jump · □ or R2 spin · ○ crouch / slide / pound · △ use · L2 or L3 sprint (hold) / dash · Options pause</div>
+<div id="pad-hint" hidden></div>
 <svg id="objective-compass" viewBox="-210 0 420 37" preserveAspectRatio="none" aria-hidden="true" focusable="false" hidden>
   <defs>
     <linearGradient id="compass-fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".12" stop-color="white"/><stop offset=".88" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
@@ -227,6 +284,7 @@ body.opening-replay.opening-playtest-intro :is(header,footer,#pause,#pad-hint){d
     <button type="button" id="opening-replay-menu-exit">Leave playtest</button>
     <div id="pause-audio"><button id="sound" aria-pressed="true" title="Toggle sound (M)">Sound on</button><button id="music" aria-pressed="true">Music on</button></div>
     <label id="camera-control" title="Camera distance">Camera <input id="distance" type="range" min="3.5" max="13" step="0.1" value="9.0" aria-label="Camera distance"><b id="distance-value">9.0</b></label>
+    <button type="button" id="controller-open">Controller settings</button>
     <label for="practice" id="location-title">Jump to</label>
     <select id="practice">
       <option value="greybox" selected>Continue greybox save</option>
@@ -284,8 +342,29 @@ body.opening-replay.opening-playtest-intro :is(header,footer,#pause,#pad-hint){d
       <button id="scout" aria-pressed="false" hidden title="Free camera for screenshots">Photo flight off</button>
     </div>
     <button id="credits">Credits</button>
-    <p id="pad-menu" hidden><small>CONTROLLER</small><br>Left stick move · Right stick camera · ✕ jump / double · □ or R2 spin (hold) · ○ crouch / slide / ground pound · △ use / cable · L2 or L3: hold to sprint, press to dash in air or water<br>Menu: D-pad or stick to choose, ← → to change, ✕ select, ○ or Options to resume</p>
+    <p id="pad-menu" hidden></p>
     <p id="pad-insecure" hidden>Some browsers only allow controllers on a secure page. Open this page over HTTPS to use a controller.</p>
+  </section>
+  <section id="controller-page" hidden>
+    <small>JOELBOT · CONTROLS</small>
+    <h2 id="controller-title">Controller</h2>
+    <button id="pad-layout" type="button">Layout <b>Classic</b></button>
+    <button id="pad-square" type="button" hidden>Square dash <b>Off</b></button>
+    <label for="pad-speed">Look sensitivity <span id="pad-value">100%</span></label>
+    <input id="pad-speed" type="range" min="50" max="200" step="10" value="100">
+    <button id="pad-invert" type="button">Invert Y <b>Off</b></button>
+    <dl id="pad-map">
+      <dt>Left / right stick</dt><dd>Move / look</dd>
+      <dt>R3</dt><dd>Center camera</dd>
+      <dt id="pad-jump">Cross</dt><dd>Jump / double</dd>
+      <dt id="pad-spin">Square or R2</dt><dd>Hold to spin</dd>
+      <dt id="pad-dive">Circle</dt><dd>Crouch · slide · pound</dd>
+      <dt>Triangle</dt><dd>Interact</dd>
+      <dt>L2</dt><dd>Hold and release Pulse</dd>
+      <dt id="pad-boost">L1 or L3</dt><dd>Tap to sprint / dash</dd>
+    </dl>
+    <p>Tap while moving to sprint until the stick centers. Tap in air or water to dash. Hold L2 for a wave. Fire in air to boost up.</p>
+    <button id="pad-back" type="button">Back</button>
   </section>
   <section id="credit-page" hidden>
     <small>JOELBOT</small>
@@ -350,7 +429,7 @@ const parkStartup=(()=>{
   };
 })();
 </script>
-<script defer src="./audio.js?v=0.536.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.524.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.524.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./food-splash-plan.js?v=0.492.0-dev"></script><script defer src="./greybox.js?v=0.544.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.490.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.486.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.451.0-dev"></script><script defer src="./boss.js?v=0.530.0-dev"></script><script defer src="./chase.js?v=0.454.0-dev"></script><script defer src="./works-chase.js?v=0.457.0-dev"></script><script defer src="./objective-compass.js?v=0.524.0-dev"></script><script defer src="./game.js?v=0.544.0-dev"></script>
+<script defer src="./audio.js?v=0.550.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.524.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.551.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./food-splash-plan.js?v=0.492.0-dev"></script><script defer src="./greybox.js?v=0.552.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.490.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.486.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.451.0-dev"></script><script defer src="./boss.js?v=0.551.0-dev"></script><script defer src="./chase.js?v=0.454.0-dev"></script><script defer src="./works-chase.js?v=0.457.0-dev"></script><script defer src="./objective-compass.js?v=0.524.0-dev"></script><script defer src="./game.js?v=0.552.0-dev"></script>
 <script type="module">
-parkStartup(()=>import('./view.js?v=0.544.0-dev'));
+parkStartup(()=>import('./view.js?v=0.552.0-dev'));
 </script></body></html>

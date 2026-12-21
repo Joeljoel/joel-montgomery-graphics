@@ -105,6 +105,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     const [u,v]=HOMES[slot],{x,z}=point(u,v);
     return Object.assign(slot===2&&gun?gun.enemy:{},{escort:pursue,slot,home:{x,z,h:floorAt(x,z),w:4,d:3},range:RANGE,lane:RADIUS,phase:RANGE-RADIUS,dx:0,generation:0,
       dead:true,entering:false,defeatedAt:-99,elapsed:0,route:null,travel:0,heading:0,x,y:floorAt(x,z),z,
+      carrierBlocks:(x,z)=>Math.hypot(x-boss.x,z-boss.z)<boss.r+.54,
       floorAt:(a,c)=>yAt(a,c),
       entrance:{progress:()=>0,launch:e=>{
         if(e.elapsed>=0&&!e.route)e.route=routeOf(e);
@@ -287,7 +288,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
           const slid=env.sliding()&&dist<T.SLIDE_R&&Math.abs(p.y-b.ground)<.6;
           const dived=env.diving()&&dist<1.5&&p.y<b.ground+1.4;
           const stomped=p.vy<0&&dist<.9&&p.y>b.y&&p.y<b.y+.9;
-          if(spun||slid||dived||stomped){
+          if(spun||slid||dived||stomped||env.pulseHit?.(b)){
             returnedHere=true;if(spun)env.consumeCarrierSpin?.(st);
             const R=T.RETURN,tx=boss.x,ty=boss.y+2.6,tz=boss.z;
             b.state='return';b.returned=true;b.age=0;b.fuse=0;

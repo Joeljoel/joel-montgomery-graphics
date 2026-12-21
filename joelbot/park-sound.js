@@ -14,6 +14,7 @@ const softBoosts=new Set(Object.values(rocketTapers));
 const catalog=augmentRocketTail(augmentWaterDash(footstepFoley(augmentPark(augmentRocket(augmentThrowers(augmentWater(base)))))));
 const beat=60/catalog.bpm, music=new Map(catalog.music.map(m=>[m.id,m]));
 music.set('torque',{role:'bed',url:'music/torque.wav',rate:48000,frames:1228800});
+music.set('scrubDefeat',{role:'cue',url:'music/scrubDefeat.wav',rate:48000,frames:95040});
 const scrubClips={
   "scrubGrip": {
     "url": "sfx/scrubGrip.wav",
@@ -291,12 +292,24 @@ export function parkSound(ctx,bus,score){
   function cue(id){
     const gen=epoch,t=now(),seq=++cueSerial;
     if(failed.has(id))return false;
-    load(id).then(b=>{
-      if(!b||seq!==cueSerial||epoch!==gen||now()-t>.7)return;
+    const defeat=id==='scrubDefeat';
+    const fire=b=>{
+      if(!b||seq!==cueSerial||epoch!==gen||now()-t>(defeat?.15:.7))return;
+      if(defeat){
+        // The file leaves the first blast transient exposed. Play once
+        // on the music channel without retiring or restarting Torque.
+        sting?.stop();sting=source(b,score,.89);
+        const at=now(),g=musicBus.gain;
+        holdGain(g,at);g.setTargetAtTime(.18,at,.025);
+        g.setTargetAtTime(.68,at+1.68,.14);
+        return;
+      }
       sting?.stop();sting=source(b,score,.72);
       const g=musicBus.gain;g.cancelScheduledValues(now());g.setTargetAtTime(.12,now(),.04);
       g.setTargetAtTime(.68,now()+b.duration-.12,.16);
-    });return true;
+    };
+    if(defeat&&cache.has(id))fire(cache.get(id));else load(id).then(fire);
+    return true;
   }
   const warmGroup=g=>{for(const id of ids.get(g)??[g])if(!cache.has(id)&&!pending.has(id)&&!failed.has(id))load(id)};
   const field=parkAmbience(ctx,bus,load,source,fx,warmGroup);
@@ -449,22 +462,50 @@ export function parkSound(ctx,bus,score){
   }
   function warmScrub(withMusic){
     if(withMusic&&!cache.has('torque'))load('torque');
+    if(withMusic&&!cache.has('scrubDefeat'))load('scrubDefeat');
     for(const id of Object.keys(scrubClips)){
       if(pending.size>=9)break;
       if(!cache.has(id)&&!failed.has(id))load(id);
     }
   }
-  const scrubLevels={scrubBlast:1,scrubAlarm:.84,scrubSlam:.9,scrubDent:.9,scrubGrip:.48,scrubDrop:.37};
+  // One effects-only path. Clear the low-mid buildup from the slowed
+  // mechanical takes, then bring out attacks without lifting the top octave.
+  let metal;
+  function scrubBus(){
+    if(metal)return metal;
+    const presence=ctx.createBiquadFilter();
+    metal=ctx.createBiquadFilter();
+    metal.type=presence.type='peaking';
+    metal.frequency.value=390;metal.Q.value=.78;metal.gain.value=-2.9;
+    presence.frequency.value=2120;presence.Q.value=.82;presence.gain.value=3.15;
+    metal.connect(presence);presence.connect(bus);
+    return metal;
+  }
+  // [source gain, music level during the attack, seconds to release]
+  const scrubMix={
+    scrubWind:[.73,.52,.36],scrubDrive:[.74,.53,.29],scrubSkid:[.68,.46,.39],
+    scrubRam:[.645,.48,.19],scrubContact:[.64,.42,.23],scrubDent:[.83,.31,.32],
+    scrubSlam:[.9,.39,.36],scrubAlarm:[.93,.30,.225],scrubBlast:[1,.30,.77],
+    scrubGrip:[.49],scrubDrop:[.39],scrubFatigue:[.66]
+  };
   function event(key,gain,token){
     if(Object.hasOwn(scrubClips,key)){
       const b=cache.get(key);
       if(!b)load(key);
-      if(b&&ctx.state==='running'&&voices.size<14){
-        voices.add(source(b,bus,scrubLevels[key]??.62));
-        if(key==='scrubAlarm'||key==='scrubBlast'||key==='scrubDent'){
+      const [level,duck,duration]=scrubMix[key];
+      // Keep short critical contacts audible even in a crowded fight.
+      if(b&&ctx.state==='running'&&voices.size<18){
+        const effect=source(b,scrubBus(),level);
+        voices.add(effect);
+        // Keep the explosion's leading impact. Let the falling pieces
+        // sit behind the brass response instead of burying the melody.
+        if(key==='scrubBlast'&&current?.id==='torque'){
+          effect.g.setTargetAtTime(.38,now()+.36,.12);
+        }
+        if(duck&&current?.id==='torque'){
           const g=musicBus.gain,t=now();
-          g.cancelScheduledValues(t);g.setTargetAtTime(.32,t,.018);
-          g.setTargetAtTime(.68,t+(key==='scrubBlast'?.72:.22),.14);
+          holdGain(g,t);g.setTargetAtTime(duck,t,.015);
+          g.setTargetAtTime(.68,t+duration,.135);
         }
       }
       return true;

@@ -1,6 +1,6 @@
-import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.544.0-dev';
+import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.545.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.539.0-dev';
-import {shopkeepers} from './shopkeepers.js?v=0.538.0-dev';
+import {shopkeepers} from './shopkeepers.js?v=0.546.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.492.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.492.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
@@ -28,7 +28,7 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.541.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
-import {scrubArt} from './scrub-art.js?v=0.544.0-dev';
+import {scrubArt} from './scrub-art.js?v=0.545.0-dev';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.537.0-dev';
 import {summitModel,bowlJets} from './orange-bowl.js?v=0.399.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
@@ -55,7 +55,7 @@ import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.539.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.483.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.483.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.538.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.546.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.386.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
@@ -1084,6 +1084,78 @@ function plazaStone(geometry,waveRim,pavers){
   }
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   return pavers.plaza(map);
+}
+
+// One glTF download, shared static geometry and PBR materials. Each optical
+// lens has its own emission. The posts sit behind the two original hit centres.
+function breakerBoxes(live,d,shade){
+  function falloff(name,stops){
+    const c=document.createElement('canvas');c.width=c.height=64;
+    const ctx=c.getContext('2d'),p=ctx.createRadialGradient(32,32,0,32,32,32);
+    for(const [r,v] of stops)p.addColorStop(r,'rgba(255,255,255,'+v+')');
+    ctx.fillStyle=p;ctx.fillRect(0,0,64,64);
+    const t=new T.CanvasTexture(c);t.name=name;return t;
+  }
+  const glow=falloff('Ruby scatter',[[0,.96],[.18,.78],[.37,.32],[.65,.08],[1,0]]);
+  const ao=new T.MeshBasicMaterial({map:falloff('Baseplate contact',[[0,.63],[.44,.45],[.71,.13],[1,0]]),
+    color:0x14212c,transparent:true,depthWrite:false});
+  const plates=new T.PlaneGeometry(1.53,1.24);
+  const fallbackRed=new T.MeshStandardMaterial({color:0x831024});
+  function station(target,name){
+    const {x,y,z,yaw}=target,u=Math.sin(yaw),v=Math.cos(yaw),X=x-d.origin-.36*u,Z=z-.36*v;
+    const k=1.19,root=group(live,X,y,Z);root.scale.setScalar(k);root.rotation.y=yaw;root.name=name;
+    // Cheap silhouettes in the park's existing depth batch, never the fine screws.
+    shade.box(X,y+.53*k,Z,.3*k,1.06*k,.30*k,'Breaker pedestals',yaw);
+    shade.box(X,y+1.59*k,Z,1.055*k,1.216*k,.49*k,'Breaker shells',yaw);
+    shade.box(X+k*(-1.04*v+.41*u),y+1.59*k,Z+k*(1.04*u+.41*v),.97*k,1.19*k,.072*k,'Breaker doors',yaw+.285);
+    shade.round(X,y+2.42*k,Z,.16*k,.17*k,.43*k,'Breaker beacons',10);
+    const foot=new T.Mesh(plates,ao);foot.rotation.x=-Math.PI/2;foot.position.y=.012;root.add(foot);
+    const halo=new T.Sprite(new T.SpriteMaterial({map:glow,color:0xff2412,transparent:true,
+      depthTest:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false}));
+    halo.name='Red scatter';halo.position.set(0,2.51,0);halo.scale.setScalar(1.14);halo.visible=false;root.add(halo);
+    // Accessible while the art is loading, including a functioning ready lamp.
+    const spare=group(root);spare.name='Breaker fallback';
+    box(spare,0x455b72,0,.51,0,.29,1.02,.29);
+    box(spare,0xffdfa5,0,1.59,0,1.08,1.25,.48);
+    box(spare,0x22374c,0,1.59,.248,.88,1.06,.04);
+    box(spare,0x238991,-1.04,1.59,.415,.98,1.20,.08).rotation.y=.285;
+    box(spare,0xe4d8be,0,1.81,.3,.68,.3,.1);
+    let button=rod(spare,0xec3022,0,1.326,.39,.175,.18);
+    button.rotation.x=Math.PI/2;
+    let beacon=rod(spare,fallbackRed.clone(),0,2.45,0,.168,.46);
+    beacon.material.emissive.setHex(0xff2210);
+    let released=button.position.z;
+    function install(model){
+      const lens=model.getObjectByName('Beacon'),cap=model.getObjectByName('Mushroom');
+      if(!lens?.isMesh||!cap?.isMesh)return;
+      lens.material=lens.material.clone();
+      lens.material.emissiveIntensity=0;
+      spare.removeFromParent();beacon.material.dispose();beacon.geometry.dispose();button.geometry.dispose();
+      root.add(model);beacon=lens;button=cap;released=cap.position.z;
+    }
+    let wasReady=false,since=0;
+    function draw(t,eye){
+      const on=target.on,ready=target.ready;
+      if(ready&&!wasReady)since=t;
+      wasReady=ready;
+      // A 1.45 Hz rotating red flash with a distinct dark interval. There
+      // is no trailing interpolation when a contact closes or a save loads.
+      const phase=((t-since)*1.45)%1;
+      const flash=ready?Math.max(0,Math.cos(phase*2*Math.PI))**.56:0;
+      beacon.material.emissiveIntensity=flash*2.3;
+      halo.visible=flash>.01;halo.material.opacity=flash*.84;
+      button.position.z=released-(on?.062:0);
+      root.visible=(eye.x-d.origin-X)**2+(eye.y-y-1.4)**2+(eye.z-Z)**2<68**2;
+    }
+    return {install,draw};
+  }
+  const staff=station(d.staff.switch,'Service Nook breaker');
+  const pump=station(d.valves[0],'Palm River breaker');
+  parkAsset('BreakerBox',model=>{
+    const other=model.clone(true);
+    staff.install(model);pump.install(other);
+  },'0.552.0-dev');
+  return (t,eye)=>{staff.draw(t,eye);pump.draw(t,eye)};
 }
 
 export function greyboxView(scene,d,player,waterSurface,finishAsset){
@@ -2137,9 +2209,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const serviceCable=Object.create(d.service,{carrying:{get:()=>d.carrying==='plug'&&d.plugFrom==='staff'?'plug':null},transfer:{get:()=>d.transfer}});
   const serviceView=supplyView(supply,supply,serviceCable,scene,player,{x:SF.reel.x-1.9,z:SF.reel.z+1.2,yaw:.25});
   const nookUpdate=palmNook(g,live,d);
-  // The gate switch is demo.js's rocker (the slide-repair park's power switch), set on the nook floor.
-  const swBase=group(scene,0,d.heights.plaza,0),gateRocker=rocker(swBase,SF.switch,false);
-  label(g,'GATE SWITCH · SPIN',SF.switch.x-O,11.1,SF.switch.z-.2,2.6,.42,'#134375');
+  const breakerTick=breakerBoxes(live,d,shade);
   // v0.252: the freestanding front sign and its two posts are gone; the roofed bay (palm-nook.js) carries the nook.
   // Open sides and twin overhead cables leave the chute visible over the low deck edges.
   const ST=H.station,G=ST.car,gx=ST.startX-O,ex=ST.endX-O,gy=G.h;
@@ -4354,7 +4424,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         backups[i].removeFromParent();backups[i].geometry.dispose();
       });
     },'basin-concession-seating-a');
-    for(const x of [-4.1,4.1]){rod(pad,tile,x,.25,-2.2,.38,.5,.3);for(let j=0;j<5;j++){const b=part(pad,new T.CylinderGeometry(0,.06,.55+.1*(j%3),4),[0x3f8f3a,0x6dbb4c,0x2f7d48][j%3],x+.13*Math.cos(j*1.3),.75,-2.2+.13*Math.sin(j*1.3));b.rotation.z=.25*(j-2)}}
+    for(const [i,x] of [-4.1,4.1].entries()){
+      const pot=group(stalls,x,0,-2.2);pot.name='Floor pot '+i;
+      rod(pot,tile,0,.25,0,.38,.5,.3);
+      for(let j=0;j<5;j++){
+        const leaf=part(pot,new T.CylinderGeometry(0,.06,.55+.1*(j%3),4),
+          [0x3f8f3a,0x6dbb4c,0x2f7d48][j%3],.13*Math.cos(j*1.3),.75,.13*Math.sin(j*1.3));
+        leaf.rotation.z=.25*(j-2);
+      }
+      bake(pot).castShadow=true;salvageView.bindSite(7+i,pot);
+    }
     bake(pad).castShadow=true;
     const kiosk=(x,z,turn,body,band,roof,text)=>{
       const k=group(stalls,x,0,z);k.rotation.y=turn;
@@ -5279,16 +5358,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
      box(g,0x23394f,fx-.06,ly,mz,.08,.72,2.6);
      label(g,i===1?'PUMP 1':'CANOPY FLOW',fx,ly,mz,2.4,.55).rotation.y=Math.PI/2;
    });}
-  // The sole manual pump remains at Palm River.
-  const lamps=[];
-  for(const v of d.valves){
-    const x=v.x-O,y=v.y;
-    box(g,navy,x+1.6,y+1.4,v.z,2.2,2.8,3.2);
-    label(g,'PUMP 1 · SPIN',x-.35,y+3.4,v.z+1.62,3.6,.7);
-    rod(g,navy,x,y+.6,v.z,.45,1.2);
-    const wheel=ring(live,amber,x,y+1.5,v.z+.1,.8,.12);
-    lamps.push({wheel,lamp:ball(live,navy,x,y+3.2,v.z,.35)});
-  }
   // Palm outlet (after v0.447): recessed layered rock face, rocky returns and one bolted outlet from the Blender kit
   // assets/PalmOutlet.glb (source ../Joelbot/palm-outlet448/blender). Its Principled materials are used as exported.
   // Plain boxes stand in for the outlet beds until the kit is in (and stay if it never loads).
@@ -6159,11 +6228,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const level=d.water.surface;
     water.visible=level>.05;water.scale.y=Math.max(.01,level);water.position.y=level/2;
 
-    lamps.forEach(({wheel,lamp},i)=>{
-      const on=d.pumps>i;
-      lamp.material=paint(on?mint:navy);
-      if(on)wheel.rotation.z+=.05;
-    });
+    breakerTick(s.time,camera.position);
     updateGallery(s);green.visible=!!works.exit.broken;
     liftBeacon.material=paint(works.online?mint:tomato);
     const opened=!!d.works.shutter.broken;
@@ -6266,7 +6331,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       stairGate.visible=!sg.broken&&k<1;
       stairGate.scale.y=1-k;stairGate.position.y=sg.h*k;
     }
-    gateRocker(d.service.connected,d.staff.open,Math.min(.05,s?.elapsed||.016));
     updateHatch();electricity();
     reedMat.emissive.setRGB(.38*d.zap,.26*d.zap,.015*d.zap);
     gondolaOn.visible=d.cell.installed;gondolaDead.visible=!d.cell.installed;
