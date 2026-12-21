@@ -583,11 +583,40 @@ function createGreybox(){
     court:bed((42+leg.x1)/2,mouthZ,leg.x1-42,10,PLAZA,'mouth'),
     leg:bed((leg.x0+hallEdge+.6)/2,(30+hallZ+5)/2,hallEdge+.6-leg.x0,hallZ+5-30,PLAZA,'mouth'),  // runs under the hall edge: no seam
     south:bed((42.5+leg.x0)/2,30.5,leg.x0-42.5,1,PLAZA+12,'wall'),
-    east:bed(hallEdge,(19.5+hallZ-5)/2,1,hallZ-5-19.5,PLAZA+12,'wall'),
+    east:bed(hallEdge,24.75,1,10.5,PLAZA+12,'wall'),
     west:bed(leg.x0-.5,(30.5+hallZ+5.5)/2,1,hallZ+5.5-30.5,PLAZA+12,'wall'),
     end:bed((leg.x0+hallEdge)/2,hallZ+5.5,hallEdge-leg.x0,1,PLAZA+12,'wall'),
     entrance:{x:origin+44.5,z:mouthZ,h:PLAZA,name:'Filter Works entrance'},leg,mouthZ
   };
+  // The upper service deck is the ceiling of the widened turn. The three
+  // deck slabs surround a clear 4.25 x 3.4 opening against the west sash.
+  bed(66.3,34,1.4,8,PLAZA,'mouth');
+  Object.assign(bed(56,25,17,10,14.72,'ceiling',.12),{base:14.6,riverPart:true});
+  const returnShell=[
+    [54, 64.5, 29.7, 30, 14.1, 18.95], // Turn header
+    [64.5, 67, 29.65, 30, 8, 20], // Turn return
+    [54, 61.6, 30, 38, 18.45, 18.95], // West landing roof
+    [54, 67, 38, 48, 18.45, 18.95], // Hall roof
+    [66.55, 67, 38, 48, 18.95, 31], // High hall wall
+    [65, 79, 48, 48.5, 25, 31], // Hall frieze
+    [67, 79, 38, 48, 30.55, 31], // Hall ceiling
+    [61.6, 62.75, 30, 38, 18.45, 20], // Deck west
+    [62.75, 67, 30, 32.8, 18.45, 20], // Deck north
+    [62.75, 67, 36.2, 38, 18.45, 20], // Deck south
+    [61.6, 61.9, 30, 38, 20, 26.35], // Service room west
+    [61.9, 67, 30, 30.3, 20, 26.35], // Service room north
+    [61.9, 67, 37.7, 38, 20, 26.35], // Service room south
+    [61.9, 67, 30.3, 37.7, 26, 26.35], // Service room ceiling
+    [62.51, 62.69, 32.62, 36.38, 20, 21.24], // Guard west
+    [62.69, 67, 32.55, 32.73, 20, 21.24], // Guard north
+    [62.69, 67, 36.27, 36.45, 20, 21.24], // Guard south
+    [66.72, 67.78, 33.34, 33.5, 20, 21.24], // Handhold north
+    [66.72, 67.78, 35.5, 35.66, 20, 21.24], // Handhold south
+  ];
+  for(const [x0,x1,z0,z1,base,top] of returnShell){
+    const piece=bed((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0,top,'worksReturn',top-base);
+    Object.assign(piece,{base,riverPart:true});
+  }
   const shutters=[bed(47,25,1,10,PLAZA+8,'shutter')];
   const recess={rim,path:shaped(53,0,31,40,PLAZA,'hub',(x,z)=>inRecess(x,z)&&!inCircle(x,z)&&!inPool(x,z))};
   recess.walls=rim.slice(1).map(([x1,z1],i)=>{
@@ -963,6 +992,49 @@ function createGreybox(){
     // Only neighbouring switchback flights can overlap at a player's shoulder.
     const flights=staff.stairs.filter(b=>b.flight);
     for(let i=1;i<flights.length;i++)flights[i-1].nextFlight=flights[i];
+    // The fitted handrails sit on the original flight edge. Use their
+    // actual slope and boot-level base, including the short level treads.
+    // The player skin rounds the ends so meeting rails share a closed corner.
+    const rail=(x,z,X,Z,floor,top)=>{
+      const dx=X-x,dz=Z-z,length2=dx*dx+dz*dz,skin=.21;
+      const along=(a,b)=>clamp(((a-x)*dx+(b-z)*dz)/length2);
+      const contains=(a,b)=>{
+        const t=along(a,b);
+        return (a-x-dx*t)**2+(b-z-dz*t)**2<skin*skin;
+      };
+      const h=Math.max(top(0),top(1));
+      const b=shaped((x+X)/2,(z+Z)/2,Math.abs(dx)+2*skin,Math.abs(dz)+2*skin,h,
+        'railing',contains,h-Math.min(floor(0),floor(1)));
+      b.topAt=(a,z)=>top(along(a-origin,z));
+      b.bottomAt=(a,z)=>floor(along(a-origin,z));
+      return b;
+    };
+    for(const b of flights){
+      const start=b.z-b.d/2,end=b.z+b.d/2;
+      const low=b.topAt(b.x,start),high=b.topAt(b.x,end);
+      for(const side of [-1,1]){
+        const x=b.x-origin+side*(b.w/2-.08);
+        rail(x,start,x,end,t=>b.topAt(b.x,start+t*b.d)-.015,t=>low+(high-low)*t+1.10);
+      }
+    }
+    const guards=(h,rise,edges)=>{
+      for(const [x,z,X,Z] of edges)rail(x,z,X,Z,()=>h-.015,()=>h+rise);
+    };
+    // The three-sided return in greybox-view and the visible dock and
+    // launch-deck fences in palm-tower.js. Leave the open turns and mouths free.
+    guards(staff.turn.h,1.095,[
+      [-133.9,1,-133.9,-1.3],[-133.9,-1.3,-128.7,-1.3],[-128.7,-1.3,-128.7,1]
+    ]);
+    guards(staff.dockTurn.h,1.195,[
+      [-138.88,.22,-138.88,8.88],[-138.88,8.88,-128.72,8.88],
+      [-134.12,.22,-134.12,6.46],[-128.72,6.5,-128.72,8.88]
+    ]);
+    guards(staff.stationDeck.h,1.195,[
+      [-145.85,1.1,-134.12,1.1],[-145.85,1.1,-145.85,12.68],
+      [-134.1,12.68,-134.1,9.1],[-134.1,9.1,-128.72,9.1],[-128.72,9.1,-128.72,6.5],
+      [-134.1,1.1,-134.1,6.6],[-134.1,6.6,-131.45,6.6]
+    ]);
+
     // One extra stair flight of screen. The top remains below the
     // gondola dismount so walking across the third turn stays flush.
     const screenTop=18+(staff.stairs[1].h-12);
@@ -1395,7 +1467,7 @@ function createGreybox(){
   }
   // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
+  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?2:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -1404,18 +1476,34 @@ function createGreybox(){
     evac.age=0;evac.exit=3.8;d.message='Plaza clear · Guests are coming back';d.notice=3;
     parkSave.save();
   });
+  const expandedGroups=[
+    [[-1.4,.58,'basic'],[1.4,-.58,'spring'],[-2.2,-1.1,'basic'],[.05,1.75,'helmet']],
+    [[-1.4,.58,'basic'],[1.4,-.58,'helmet'],[-2.45,-1.45,'spring'],[.25,1.8,'basic'],[2.6,1.12,'basic']],
+    [[-1.4,.58,'basic'],[1.4,-.58,'spring'],[-2.4,-1.45,'helmet'],[.2,1.8,'spring']]
+  ];
+  const allGroups=(1<<expandedGroups.reduce((total,group)=>total+group.length,0))-1;
   const evac=d.evac={
-    mask:null,groups:0,exit:0,age:null,nextAlert:0,
-    get startersPending(){return this.mask!=null&&(this.mask!==63||this.groups!==63)},
+    mask:null,groups:0,exit:0,age:null,nextAlert:0,nextRoute:0,
+    get startersPending(){return this.mask!=null&&(this.mask!==63||this.groups!==allGroups)},
     get pending(){return this.startersPending||bruiser.pending||bruiser.cleanup},
     get offline(){return this.mask!=null},
-    restore(mask,pending=false,left=0,groups){
+    restore(mask,pending=false,left=0,groups,roster){
       this.mask=Number.isInteger(mask)&&mask>=0&&mask<=63?mask:null;
       // The original six bits are stable. An old save past the starter
       // fight already earned that checkpoint, including a pending boss.
-      this.groups=Number.isInteger(groups)&&groups>=0&&groups<=63?groups:mask===63?63:0;
-      this.nextAlert=0;
-      bruiser.reset(this.mask===63&&this.groups===63&&pending);
+      const valid=Number.isInteger(groups)&&groups>=0&&groups<=(roster===2?allGroups:63);
+      this.groups=valid?groups:mask===63?allGroups:0;
+      if(valid&&roster!==2){
+        // Keep the original pair bits. A pair already cleared in the
+        // previous roster stays cleared when its replacements are loaded.
+        for(const e of d.starters){
+          if(e.ring||e.bit<=32)continue;
+          const pair=3<<(2*(e.group-1));
+          if((groups&pair)===pair)this.groups|=e.bit;
+        }
+      }
+      this.nextAlert=this.nextRoute=0;
+      bruiser.reset(this.mask===63&&this.groups===allGroups&&pending);
       if(bruiser.pending&&Number.isInteger(left)&&left>0&&left<=15){
         bruiser.restoreMask=left;bruiser.hits=3;bruiser.set('cleanup');
       }
@@ -1423,6 +1511,16 @@ function createGreybox(){
     },
     field(e){return e.ring?'mask':'groups'},
     remaining(e){return this.startersPending&&!(this[this.field(e)]&e.bit)},
+    lastStand(){
+      if(!this.startersPending)return false;
+      let count=0,groups=0;
+      for(const e of d.starters){
+        if(!this.remaining(e))continue;
+        count++;
+        groups|=1<<e.group;
+      }
+      return count>0&&(count<4||(groups&(groups-1))===0);
+    },
     target(p){
       let nearest=null,distance=Infinity;
       for(const e of d.starters){
@@ -1561,20 +1659,23 @@ function createGreybox(){
     get z(){return bruiser.z-Math.cos(bruiser.yaw)*bruiser.rearOffset}
   };
   const homeRing={x:origin,y:8,h:8,z:46.71,w:12,d:13};
-  function starter(home,dx,lane,kind,bit,delay,ring=false){
-    const enemy={home,dx,lane,kind,bit,delay,ring,starter:true,hunts:true,
+  function starter(home,dx,lane,kind,bit,delay,group=0){
+    const enemy={home,dx,lane,kind,bit,delay,group,ring:group===0,starter:true,hunts:true,
       dead:true,defeatedAt:-100,onDefeat:()=>evac.defeated(enemy)};
     return enemy;
   }
   const entrance=[[-1.95,-3.38],[1.95,-3.38],[-4,0],[4,0],[-2.68,3.12],[2.68,3.12]];
   d.starters=entrance.map(([dx,lane],i)=>starter(homeRing,dx,lane,
-    ['basic','spring','basic','helmet','spring','basic'][i],1<<i,.72*i,true));
+    ['basic','spring','basic','helmet','spring','basic'][i],1<<i,.11*i));
   // West promenade, east apron, and the far side of the fountain.
   // Each marker stays on open paving so a returning bot is easy to find.
+  let extraBit=6;
   for(const [group,[x,z]] of [[-18,22],[17,27],[-10,-13]].entries()){
     const home={x:origin+x,z,h:PLAZA,y:PLAZA,w:44,d:44};
-    d.starters.push(starter(home,-1.4,.58,'basic',1<<(2*group),.28));
-    d.starters.push(starter(home,1.4,-.58,group===1?'helmet':'spring',1<<(2*group+1),.68));
+    expandedGroups[group].forEach(([dx,lane,kind],index)=>{
+      const bit=1<<(index<2?2*group+index:extraBit++);
+      d.starters.push(starter(home,dx,lane,kind,bit,.12*index,group+1));
+    });
   }
   d.sentries.push(...d.starters,...bruiser.backup);
   d.tutorial=tutorial;
@@ -1619,7 +1720,7 @@ function createGreybox(){
         let s;try{s=JSON.parse(raw)}catch{s=null}
         if(s&&spawns[s.stop]&&[0,1,2].includes(s.pumps)&&!(s.stop==='bank'&&s.pumps<2)){
           healthUpgrade=s.healthUpgrade===true;shopGreeted=s.shopGreeted===true;
-          evac.restore(s.plazaDefeats,s.scrubPending===true&&!s.pumps&&!s.cable&&!s.staffGate&&!s.gondola&&['entry','hub'].includes(s.stop),s.scrubSurvivors,s.plazaGroups);openingComplete=s.openingComplete===true||evac.offline;stop=s.stop;d.pumps=s.pumps;gapLevel=s.gapLevel;palm.clear.cancel();d.canyon.restore(s.canyonGate,s.canyonVisited);
+          evac.restore(s.plazaDefeats,s.scrubPending===true&&!s.pumps&&!s.cable&&!s.staffGate&&!s.gondola&&['entry','hub'].includes(s.stop),s.scrubSurvivors,s.plazaGroups,s.plazaRoster);openingComplete=s.openingComplete===true||evac.offline;stop=s.stop;d.pumps=s.pumps;gapLevel=s.gapLevel;palm.clear.cancel();d.canyon.restore(s.canyonGate,s.canyonVisited);
           // A started reveal is already consumed. Older saves have no promise
           // of a reveal and must not replay a gate that was already open.
           resetWorksCue(!testing&&d.pumps===1&&s.worksArrival===true&&
@@ -1704,7 +1805,7 @@ function createGreybox(){
   };
   d.reset=function(p,active){
     d.canyon.resetLocation();d.salvage.reset();
-    evac.restore(evac.mask,bruiser.pending||bruiser.cleanup,bruiser.cleanup?bruiser.remaining:0,evac.groups);
+    evac.restore(evac.mask,bruiser.pending||bruiser.cleanup,bruiser.cleanup?bruiser.remaining:0,evac.groups,2);
     lastBatteryIsland=null;
     palm.raft=null;palm.clear.cancel();palm.queue.reset();palm.dispatch?.reset();works.release();chuteWave.settle();
     this.active=active;d.pumps=Math.min(d.pumps,2);settle(d.pumps===2?d.level:d.target());resetWorksCue(worksCue.pending);d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;reelIn();parkLift();
@@ -5174,7 +5275,7 @@ function pumpGallery(d,bed){
   const glass=(...args)=>block(...args,31,'pumpGlass',20);
   const gate=(...args)=>block(...args,31,'pumpGate',20);
   // Hall, pump floor, retaining plinth and upper maintenance gallery.
-  block(58,1,14,6,19.5);block(58,17,14,6,25);
+  block(59,1,12,6,19.5);block(58,17,14,6,25);
   block(104,9,78,10,8,'works');
   block(104,22,78,16,8,'works');block(104,-1,78,10,8,'works');
   block(104,31,82,2,33);
@@ -5184,7 +5285,6 @@ function pumpGallery(d,bed){
   block(54,-12,2,20,32,'pumpWall',20);
   block(54,3.5,2,1,32,'pumpWall',20);
   block(54,.5,2,5,32,'pumpWall',25);
-  block(51.75,.5,2.5,5,20,'pumpDeck',19.5);
   w.window=block(54,.5,2,5,25,'serviceGlass',20);
   Object.assign(block(64.6,-1,20.5,11.7,31.23,'ceiling',30.77),{base:30.77,riverPart:true});
   block(64,22,2,16,29);block(64,1,2,6,19.5);
@@ -5211,7 +5311,7 @@ function pumpGallery(d,bed){
   w.switch=block(70,-2,2.6,1.65,23.5,'rocker',20);
   w.switch.reject=0;
   pressureLine(w,d,block);
-  const ladder=w.ladder={x:O+50.5,z:dz+.5,nx:-1,nz:0,half:.85,y0:8,y1:20,lip:1.35,enabled:false};
+  const ladder=w.ladder={x:O+53,z:dz+.5,nx:-1,nz:0,half:.85,y0:8,y1:20,lip:1.35,enabled:false};
   d.ladders.push(ladder);
   const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
   let deployment=0;
@@ -6247,7 +6347,7 @@ function scrubEncounter(d,win){
     }
     return true;
   }
-  // Only the four dropped bots share this walk grid. Cells and edges
+  // Starters and dropped bots share this walk grid. Cells and edges
   // are surveyed lazily on dry plaza ground, never across a pool or gate.
   const width=85,height=77,spacing=1.4,N=width*height;
   const cellX=i=>d.origin-49+i%width*spacing,cellZ=i=>-42+Math.floor(i/width)*spacing;

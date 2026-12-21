@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.592.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.598.0-dev';
 import {landView} from './world.js?v=0.522.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -835,7 +835,10 @@ export function createView(game){
     // Hold the side view at the foot until the camera can pass the rails.
     const nearFoot=ladderOrbit&&ladder?.enabled&&player.y<10&&
       Math.hypot(player.x-ladder.x,player.z-ladder.z)<3.6;
-    const side=s.ladderY!=null||nearFoot?-1.93*smooth((Math.sin(angle)+.12)/1.12):0;
+    // Look along the long axis of the Works hatch as the camera passes
+    // the collar. Keep the existing side view farther down the ladder.
+    const collar=s.ladderY==null?0:smooth((s.ladderY-13)/3);
+    const side=s.ladderY!=null||nearFoot?-(1.93+.91*collar)*smooth((Math.sin(angle)+.12)/1.12):0;
     ladderOrbit+=(side-ladderOrbit)*(1-Math.exp(-(side?9:3.6)*Math.min(.05,s.elapsed)));
     if(!side&&Math.abs(ladderOrbit)<.001)ladderOrbit=0;
     if(!Number.isFinite(ladderOrbit))ladderOrbit=0;

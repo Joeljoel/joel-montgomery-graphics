@@ -60,7 +60,7 @@ export function foodSplashView(root,court){
       scene.traverse(o=>{if(!o.isMesh)return;o.castShadow=/Molded|cedar|enamel|powder|lemon|resin|rail/i.test(o.name)&&!/inset|veins/.test(o.name);});
       group.add(scene);pivot.add(bucketWet);waterFill=bucketWet;
       group.remove(waiting);waiting.geometry.dispose();waiting.material.dispose();ready=true;state.enable();
-    },'0.560.0-dev');
+    },'0.595.0-dev');
   }
   const jets=ribbons(Q.jets.length*12*2,'Ground fountain arcs');
   const sheet=ribbons(13*5+26,'Bucket sheet and fill thread',true);

@@ -2,7 +2,7 @@ import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.592.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.539.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.579.0-dev';
-import {foodSplashView} from './food-splash-view.js?v=0.560.0-dev';
+import {foodSplashView} from './food-splash-view.js?v=0.595.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.492.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {replaceRainRock} from './divide-rain-art.js?v=0.491.0-dev';
@@ -1279,9 +1279,15 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const ticketRock=group(live);
   const thresholdFallback=group(live),thresholdWalls=[];
   thresholdFallback.name='Pump Hall · original threshold fallback';
+  const returnFallback=group(live);
   for(const b of d.platforms){
-    if(b.kind==='pumpWall'&&b.x-O===72&&b.w===14&&b.d===6&&
-       (b.z===35&&b.h===19.5||b.z===51&&b.h===25)){
+    if(b.kind==='worksReturn'){
+      box(returnFallback,b.h===21.24?0xffbc20:0x344f66,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+      continue;
+    }
+    if(b.kind==='pumpWall'&&b.d===6&&
+       (b.x-O===73&&b.w===12&&b.z===35&&b.h===19.5||
+        b.x-O===72&&b.w===14&&b.z===51&&b.h===25)){
       thresholdWalls.push(b);
       box(thresholdFallback,palette.pumpWall,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
       continue;
@@ -1430,6 +1436,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     if(b===d.hillside.terrace||b===d.palm.court.apron)palmStone.cap(platform,0xe7bb89);
     if(b.kind==='entry'&&b.x===O)entryStone.cap(platform,0,true);
   }
+  bake(returnFallback);
+  parkAsset('WorksReturn',kit=>{
+    if(!kit.getObjectByName('ServiceReturn'))return;
+    kit.traverse(m=>{if(m.isMesh)m.castShadow=true});
+    live.add(kit);returnFallback.visible=false;
+  },'0.594.0-dev');
   if(thresholdWalls.length){
     bake(thresholdFallback);
     if(thresholdWalls.length===2)parkAsset('WorksThresholdSteel',kit=>{
@@ -1444,7 +1456,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       kit.name='Pump Hall · formed threshold steel';
       m.receiveShadow=true;m.castShadow=true;
       live.add(kit);thresholdFallback.visible=false;
-    },'hall-threshold-a1');
+    },'0.594.0-dev');
   }
   // The original full collision slab remains. Lay only this authored flush
   // service-floor finish on its throat, below the existing floor paint.
@@ -2321,7 +2333,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const liftPad=group(hubCase); // removable maker plate mount
     const carBody=group(hubCase),doors=[group(hubCase),group(hubCase),group(hubCase),group(hubCase)];
     const backup=group(hubCase),simple=group(carBody),leaves=doors.map(e=>group(e));
-    box(simple,0x056779,0,-.16,0,4.8,.32,3.6);
+    box(simple,0x056779,0,-.16,0,4.75,.32,3.6);
     for(const side of [-1,1])box(backup,0x056779,side*2.55,8,0,.55,16,4.2);
     box(backup,navy,0,8,-1.87,5.4,16,.3);
     box(backup,amber,0,16.16,0,5.92,.45,4.67);
@@ -3817,6 +3829,23 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       }
       shape.holes.push(h);
     }
+    // Fit the lower shaft opening to the cab's 4.75 × 3.60 deck.
+    // The door sill and plaza remain at boarding height.
+    const hub=CN.lift, liftOpening=new T.Path();
+    const c=Math.cos(hub.yaw),s=Math.sin(hub.yaw);
+    const halfWidth=2.381,halfDepth=1.806;
+    const corners=[[-halfWidth,-halfDepth],[-halfWidth,halfDepth],
+      [halfWidth,halfDepth],[halfWidth,-halfDepth]];
+    corners.forEach(([u,v],i)=>{
+      const x=hub.x-O+u*c+v*s,z=hub.z-u*s+v*c;
+      if(i)liftOpening.lineTo(x,-z);else liftOpening.moveTo(x,-z);
+    });
+    liftOpening.closePath();shape.holes.push(liftOpening);
+    // A recessed shaft base stays visible behind the closed lower doors
+    // when the cab is away. Keep the existing threshold collision.
+    const pit=group(g,hub.x-O,0,hub.z);pit.rotation.y=hub.yaw;
+    const well=box(pit,0x3b555e,0,P-.54,0,halfWidth*2,.16,halfDepth*2);
+    well.name='Hub lift pit floor';
     const slab=new T.ExtrudeGeometry(shape,{depth:P,bevelEnabled:false,curveSegments:48});
     const stone=plazaStone(slab,d.pools.wave.poly,pavers);
     // Re-skin only the vertical sides of the wave cutout below. Keep
@@ -5252,19 +5281,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       box(fixed,0x4b5156,(x0+xe)/2,slatTop+.06,sz,xe-x0,.12,hw*2);                       // ceiling
       for(let x=x0+1.2;x<xe;x+=2.4)box(fixed,0x3c4246,x,slatTop-.18,sz,.3,.36,hw*2);       // ribs
       box(fixed,0x3c4246,(legX+xe)/2,slatTop-.25,sz+hw-.1,xe-legX,.5,.2);                 // beam over the turn
-      const legLamps=[[legX+.07,33.2,[1,0]],[xe,35.6,[-1,0]]];
-      // First stretch of the south leg, to where it opens east into the hall (z 38): the diagonal sightline from the
-      // plaza approach runs into it, so it continues the tunnel rather than showing the sunlit tan passage.
-      {
-        const z0=sz+hw,z1=d.corridor.east.z+d.corridor.east.d/2,shadeZ=(z)=>shade(xe-(z1-z)*.3,0x8d9296,0x5a6066);
-        for(const [x,n] of [[legX+.07,1],[xe,-1]])for(let z=z0;z<z1-.01;z+=2.4){const w=Math.min(2.4,z1-z);
-          box(fixed,shadeZ(z),x,P0+wallH/2,z+w/2,.14,wallH,w-.05);box(fixed,0x4d5358,x+n*.01,P0+wallH/2,z+w-.02,.16,wallH,.05)}
-        for(const x of [legX+.09,xe-.02])box(fixed,0x3f4549,x,P0+.14,(z0+z1)/2,.17,.28,z1-z0);
-        box(fixed,0x4b5156,(legX+xe)/2,slatTop+.06,(z0+z1)/2,xe-legX,.12,z1-z0);
-        for(let z=z0+1.2;z<z1;z+=2.4)box(fixed,0x3c4246,(legX+xe)/2,slatTop-.18,z,xe-legX,.36,.3);
-        box(fixed,0x3c4246,(legX+xe)/2,slatTop-.25,z1-.1,xe-legX,.5,.2);                  // lintel where the hall opens
-        box(fixed,0x5b6064,(legX+xe)/2,P0+.03,(z0+z1)/2,xe-legX,.03,z1-z0);
-      }
+      // The new lined turn starts at the end of this low entry beam.
+      const legLamps=[[legX+.13,33.2,[1,0]],[66.85,36.6,[-1,0]]];
       // Blue service pipe: through the wall beside the frame, along the south wall, up into the ceiling at the turn.
       const blue=0x2f79b8,blueDk=0x23567f,py=13.35,pz=sz+hw-.55,pa=x0+.35,pb=legX-.55;
       const pipe=rod(fixed,blue,(pa+pb)/2,py,pz,.26,pb-pa);pipe.rotation.z=Math.PI/2;
@@ -7051,13 +7069,10 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
   const rack=group(live,edge-.21,L.y1,zL);
   for(const side of [-1,1]){
     box(rack,yellow,0,-6,side*1.04,.18,12,.16);
-    box(trim,yellow,edge-.21,20.59,zL+side*1.04,.18,1.24,.16);
-    box(trim,yellow,edge+.96,21.18,zL+side*1.04,2.5,.14,.16);
-    box(trim,ink,edge+1.98,20.58,zL+side*1.04,.16,1.16,.16);
   }
   for(let i=0;i<18;i++)box(rack,steel,0,-.23-i*.67,0,.15,.12,2.04);
-  box(trim,ink,edge-.16,19.76,zL,.48,.56,2.64);
-  const lamp=box(live,green,edge-.42,19.78,zL,.07,.19,1.68);
+  box(trim,ink,edge-.09,19.84,zL,.27,.32,2.38);
+  const lamp=box(live,green,edge-.26,19.85,zL,.07,.12,1.68);
   const plate=label(g,'↓  PLAZA',55.05,25.87,zL,4.62,1.14,'#106566');
   plate.rotation.y=Math.PI/2;
   bake(trim);bake(rack);

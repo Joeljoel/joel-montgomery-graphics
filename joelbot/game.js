@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.593.0-dev';
+const buildVersion='0.598.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -512,75 +512,100 @@ function clearPursuit(e,d){
   return true;
 }
 
-// Each patrol follows a rounded loop. Distance along it is also the
-// animation clock so changing speed or getting stunned cannot slide the feet.
-function updatePlazaStarter(e,dt){
+function starterGrace(e){
+  return (e.ring?.46:.62)+e.delay;
+}
+
+function updatePlazaStarter(e,dt,pack){
   if(!dt){retireStarter(e);return}
   const evac=greybox.evac;
-  if(!greybox.active||greybox.opening?.playing||!evac.remaining(e))return;
+  if(!pack||greybox.opening?.playing||!evac.remaining(e))return;
   if(e.dead){
     placeStarter(e,e.ring?greybox.origin:e.home.x,e.ring?46.71:e.home.z);
-    e.wakeAt=e.safeUntil=waterClock+.85+e.delay;
+    e.wakeAt=e.safeUntil=waterClock+starterGrace(e);
   }
   e.brace=Math.max(0,e.brace-dt);
   e.laugh=Math.max(0,e.laugh-dt);
   e.stun=Math.max(0,e.stun-dt);
   if(waterClock<e.wakeAt||e.brace||e.laugh||e.stun)return;
 
-  const x=e.home.x+e.dx,z=e.home.z+e.lane;
+  const homeX=e.home.x+e.dx,homeZ=e.home.z+e.lane;
   const range=Math.hypot(player.x-e.x,player.z-e.z);
   const height=player.y-e.home.h;
-  const dryRoute=greybox.bruiser.starterWalk;
-  const eligible=range<(e.hunting?23:15.5)&&Math.hypot(player.x-x,player.z-z)<20&&
+  const {starterWalk:walk,starterRoute:route}=greybox.bruiser;
+  const eligible=range<(e.hunting?33:22)&&Math.hypot(player.x-homeX,player.z-homeZ)<29&&
     height>=-.18&&height<(airborne?2.7:.48);
-  // Keep a short memory of the last reachable position. Check routes at
-  // 6–8 Hz and test actual foot placement on each movement step.
   e.routeAt-=dt;
   if(e.routeAt<=0){
-    e.routeAt=e.hunting?.13:.17;
-    const canEngage=e.hunting||waterClock>=evac.nextAlert&&
-      greybox.starters.filter(q=>q.hunting&&!q.dead).length<2;
-    const visible=eligible&&canEngage&&clearPursuit(e,range)&&
-      dryRoute(e.x,e.z,player.x,player.z)&&dryRoute(x,z,player.x,player.z);
-    if(visible){
+    const canEngage=e.hunting||waterClock>=evac.nextAlert&&pack.hunting<4;
+    const visible=(pack.regroup||eligible&&canEngage)&&clearPursuit(e,range)&&
+      walk(e.x,e.z,player.x,player.z);
+    e.routeAt=e.hunting?.19:.24;
+    if(visible||pack.regroup){
       if(!e.hunting){
-        e.hunting=true;e.returning=false;e.returnTrail=null;e.alert=.54;
+        e.hunting=true;e.returning=false;e.trail=[];e.goal=null;
+        e.alert=e.ring?.40:.46;
         e.safeUntil=waterClock+e.alert;
-        evac.nextAlert=waterClock+.86;
+        pack.hunting++;
+        evac.nextAlert=waterClock+(e.ring?.16:.31);
       }
-      e.lastSeenX=player.x;e.lastSeenZ=player.z;e.followUntil=waterClock+1.55;
+      e.followUntil=waterClock+1.95;
+      e.lastSeenX=player.x;e.lastSeenZ=player.z;
+      if(visible){e.trail=[];e.goal=null}
+      else if(!e.goal||Math.hypot(e.goal.x-player.x,e.goal.z-player.z)>1.45){
+        // Share a search budget so a whole group cannot rebuild paths
+        // on the same frame. Keep following any still-valid waypoints.
+        if(waterClock>=evac.nextRoute){
+          e.goal={x:player.x,z:player.z};
+          e.trail=route(e,e.goal);
+          evac.nextRoute=waterClock+.095;
+        }
+      }
+      e.starterIndirect=!visible;
     }else if(e.hunting&&waterClock>=e.followUntil){
-      e.hunting=false;e.returning=true;
+      e.hunting=false;e.returning=true;e.trail=[];e.goal=null;pack.hunting--;
     }
   }
   if(!e.hunting&&!e.returning)return;
-  // A corner can intervene between the chase mark and home. Reuse the
-  // plaza ground routes for that return, including rounded corners.
-  const next=e.returnTrail?.at(-1);
-  const targetX=e.hunting?e.lastSeenX:next?.[0]??x;
-  const targetZ=e.hunting?e.lastSeenZ:next?.[1]??z;
+  const next=e.trail.at(-1);
+  if(e.hunting&&e.starterIndirect&&!next)return;
+  const targetX=next?.[0]??(e.hunting?e.lastSeenX:homeX);
+  const targetZ=next?.[1]??(e.hunting?e.lastSeenZ:homeZ);
   const dx=targetX-e.x,dz=targetZ-e.z,distance=Math.hypot(dx,dz);
   if(distance<.025){
-    if(next)e.returnTrail.pop();
+    if(next)e.trail.pop();
     else if(e.returning)e.returning=false;
     return;
   }
   e.heading=Math.atan2(dx,dz);
   e.alert=Math.max(0,e.alert-dt);
   if(e.alert)return;
-  const stride=Math.min(distance,dt*(e.hunting?4.35:2.85));
-  const nx=e.x+dx*stride/distance,nz=e.z+dz*stride/distance;
-  if(!dryRoute(e.x,e.z,nx,nz)){
-    if(e.returning&&e.routeAt>=.17){
-      e.returnTrail=greybox.bruiser.starterRoute(e,{x,z});
-      e.routeAt=.65;
+  const stride=Math.min(distance,dt*(e.hunting?5.1:3.05));
+  let nx=e.x+dx*stride/distance,nz=e.z+dz*stride/distance;
+  if(e.hunting&&!next&&range>1.3){
+    // Pass on open ground, with a deterministic choice of side. Narrow
+    // walkways continue to use the same fitted route and step clearance.
+    const neighbor=greybox.starters.find(q=>q!==e&&!q.dead&&Math.hypot(q.x-nx,q.z-nz)<1.06);
+    if(neighbor){
+      const side=(e.group-neighbor.group||e.bit-neighbor.bit)<0?-1:1;
+      const x=nx+side*dz/distance*dt*1.45,z=nz-side*dx/distance*dt*1.45;
+      if(walk(e.x,e.z,x,z)){nx=x;nz=z}
     }
+  }
+  if(!walk(e.x,e.z,nx,nz)){
+    if(e.returning&&waterClock>=evac.nextRoute){
+      e.trail=route(e,{x:homeX,z:homeZ});evac.nextRoute=waterClock+.095;
+    }else if(e.hunting&&e.starterIndirect)e.goal=null;
     return;
   }
-  e.travel+=stride;e.x=nx;e.z=nz;
+  e.travel+=Math.hypot(nx-e.x,nz-e.z);e.x=nx;e.z=nz;
 }
 
 function updateEnemies(dt){
+  const starters=dt&&greybox.active&&greybox.evac.startersPending?{
+    regroup:greybox.inPlaza(player)&&greybox.evac.lastStand(),
+    hunting:greybox.starters.filter(e=>e.hunting&&!e.dead).length
+  }:null;
   for(const e of enemies){
     
     if(e.escortGun?.active){
@@ -610,7 +635,7 @@ function updateEnemies(dt){
 
     }
     if(e.starter){
-      updatePlazaStarter(e,dt);
+      updatePlazaStarter(e,dt,starters);
       continue;
     }
     if(e.cleared||e.entrance&&e.dead)continue;
@@ -2732,7 +2757,10 @@ function surfaceSlack(b,air,x,z){
   if(!air&&(b.timberStair||b.deckAt?.(x,z)!=null||b.atSill?.(x,z)))return .255; // Timber nosings and dry approach sills only.
   return b.flight&&!air ? .14 : .05;
 }
-function undersideAt(b,x,z){return b.flight&&b.topAt?b.topAt(x,z)-b.thickness:b.h-(b.thickness||1.6)}
+function undersideAt(b,x,z){
+  if(b.bottomAt)return b.bottomAt(x,z);
+  return b.flight&&b.topAt?b.topAt(x,z)-b.thickness:b.h-(b.thickness||1.6);
+}
 // A ring of droplets around the inflatable rim, using the water particle pool.
 function raftSplash(r){
   const surface=demo.hillside.chute.surface;
@@ -3029,7 +3057,7 @@ function placeStarter(e,cx,cz){
     if(e.ring){e.home.x=cx;e.home.z=cz}
     const x=cx+e.dx,z=cz+e.lane;
     Object.assign(e,{x,y:8,z,heading:Math.atan2(-e.dx,-e.lane),dead:false,generation:resetId,
-      travel:0,stun:0,brace:0,laugh:0,alert:0,hunting:false,returning:false,returnTrail:null,routeAt:0,
+      travel:0,stun:0,brace:0,laugh:0,alert:0,hunting:false,returning:false,trail:[],goal:null,routeAt:0,
       safeUntil:Infinity,wakeAt:Infinity});
 }
 // Clip the resolved fixed-step segment to the entrance strip. Use the
@@ -3079,9 +3107,9 @@ function walkIn(dt){
   shot.weight=smooth(shot.age/1.65);
   if(shot.age>=31.8&&!shot.assembled)assembleRing(shot);
   if(shot.age<35.15)return true;
-  // Damage and pursuit stay disabled until well after camera and input
+  // Give the player time to read the ring after camera and input
   // ownership return. Existing hunter alerts, stomps and spins take over.
-  for(const e of demo.starters)e.safeUntil=e.wakeAt=waterClock+.85+e.delay;
+  for(const e of demo.starters)e.safeUntil=e.wakeAt=waterClock+starterGrace(e);
   demo.parkSave.finishOpening();
   openingBattleOwned=true;
   globalThis.joelAudio?.openingStop?.('battle');
@@ -3743,8 +3771,8 @@ function moveVertically(dt,inputZ,startX,startZ){
     if(!b.oneWay&&(b.arrival||b.riverPart)&&b.base>0&&p.vy>0&&oldY+1.12<=b.base&&p.y+1.12>b.base&&inBounds(b,p.x,p.z)){
       p.y=b.base-1.12;p.vy=0;return;
     }
-    // A thin stair flight is a closed slab: a head rising from beneath stops at its local underside.
-    if(b.flight&&p.vy>0&&inBounds(b,p.x,p.z)){
+    // Thin flights and fitted rails stop a rising head at the local underside.
+    if((b.flight||b.bottomAt)&&p.vy>0&&inBounds(b,p.x,p.z)){
       const under=undersideAt(b,p.x,p.z);
       if(oldY+1<=under+.001&&p.y+1>under){p.y=under-1;p.vy=0;return}
     }
