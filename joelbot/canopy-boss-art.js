@@ -147,13 +147,23 @@ export function loadCarrier(m,name){
         brace.sounded=true;contact(brace.at,.5,'claw');
       }
     }:null;
-    // Telescoping shoulder sleeve, shown only while the socket is slid out for the sweep.
-    const sleeve=new T.Mesh(new T.CylinderGeometry(.34,.38,1,14,1,true),metal);sleeve.visible=false;sleeve.castShadow=true;rig.add(sleeve);
-    const collar=new T.Mesh(new T.TorusGeometry(.37,.07,8,16),new T.MeshStandardMaterial({color:0xf2b72a,roughness:.45}));sleeve.add(collar);collar.rotation.x=Math.PI/2;collar.position.y=.5;
+    // Scale only the piston. Its ferrule is a rigid sibling, centred on
+    // the moving end. Both ends of the barrel overlap their ball joints.
+    const sleeve=new T.Mesh(new T.CylinderGeometry(.34,.38,1,14,1,true),metal);
+    const collar=new T.Mesh(new T.TorusGeometry(.37,.07,8,16),new T.MeshStandardMaterial({color:0xf2b72a,roughness:.45}));
+    sleeve.name='Claw piston';collar.name='Claw ferrule';
+    sleeve.visible=collar.visible=false;sleeve.castShadow=true;rig.add(sleeve,collar);
     function extend(out){
-      sleeve.visible=out&&!m.off.broken;
-      if(sleeve.visible){axis.subVectors(Claw.position,clawHome);const L=axis.length();sleeve.position.copy(clawHome).addScaledVector(axis,.5);
-        sleeve.scale.set(1,Math.max(.01,L+.25),1);sleeve.quaternion.setFromUnitVectors(up,axis.normalize());collar.scale.set(1,1/Math.max(.01,L+.25),1)}
+      sleeve.visible=collar.visible=out&&!m.off.broken;
+      if(!sleeve.visible)return;
+      axis.subVectors(Claw.position,clawHome);
+      const length=axis.length();
+      sleeve.position.copy(clawHome).lerp(Claw.position,.5);
+      sleeve.scale.y=length+.25;
+      sleeve.quaternion.setFromUnitVectors(up,axis.normalize());
+      collar.position.copy(Claw.position).addScaledVector(axis,-Math.min(.39,length*.42));
+      collar.quaternion.copy(sleeve.quaternion);
+      collar.rotateX(Math.PI/2);
     }
     // Lift and drive the existing claw from its telescoping socket.
     m.introPose=p=>{

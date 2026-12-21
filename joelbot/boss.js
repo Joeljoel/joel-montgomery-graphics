@@ -65,6 +65,23 @@ globalThis.createBoss=function(pad,roster=[],site=null){
   let waveIndex=0;
   function pursue(e,dt,env){
     const p=env.player,F=e.kind==='thrower';
+    if(site?.follow){
+      const hunt=site.track(e,p);
+      if(hunt&&!e.hunting)e.alert=.32;
+      e.hunting=e.sensed=hunt;e.alert=Math.max(0,e.alert-dt);
+      e.y=site.level(e);
+      if(F){
+        e.shotClear=hunt&&Math.hypot(e.x-p.x,e.z-p.z)<=6&&site.smallShot(e,p,gun);
+        if(e.state==='idle'&&!gun.projectiles.length){
+          gun.pad.x=p.x;gun.pad.z=p.z;gun.pad.h=site.targetFloor(p);
+        }
+        gun.update(e,dt,env);
+        if(e.state!=='idle')return;
+      }
+      site.follow(e,hunt?p:e.home,dt,env.time,units);
+      e.y=site.level(e);
+      return;
+    }
     e.y=yAt(e.x,e.z);
     e.senseIn=(e.senseIn||0)-dt;
     if(e.senseIn<=0){
@@ -116,13 +133,13 @@ globalThis.createBoss=function(pad,roster=[],site=null){
   if(gun){
     units[2].escortGun=gun;
     gun.onPad=p=>gun.enemy.hunting&&!gun.enemy.alert&&
-      Math.hypot(p.x-gun.enemy.x,p.z-gun.enemy.z)<=6&&(site?site.track(gun.enemy,p):st.onPad(p));
+      Math.hypot(p.x-gun.enemy.x,p.z-gun.enemy.z)<=6&&(site?.follow?gun.enemy.shotClear:site?site.track(gun.enemy,p):st.onPad(p));
   }
   // Persistent slots from construction: the view snapshots the roster once.
   for(const u of units)if(!roster.includes(u))roster.push(u);
   function clearUnits(){
     gun?.stop();waveIndex=0;
-    for(const u of units)Object.assign(u,{dead:true,entering:false,hunting:false,sensed:false,senseIn:0,alert:0,defeatedAt:-99,route:null,elapsed:0});
+    for(const u of units)Object.assign(u,{dead:true,entering:false,nav:null,hunting:false,sensed:false,senseIn:0,alert:0,defeatedAt:-99,route:null,elapsed:0});
     Object.assign(wave,{on:false,inside:false,t:0,out:0});boss.gate=0;
   }
   function deploy(){
@@ -134,7 +151,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     if(gun)gun.active=roles[2]==='thrower'||gun.projectiles.length>0;
     for(const u of units){
       const kind=roles[u.slot]==='thrower'&&!gun?'basic':roles[u.slot];
-      Object.assign(u,{kind,hunts:true,hunting:false,senseIn:0,sensed:false,returning:false,station:kind==='thrower',
+      Object.assign(u,{kind,hunts:true,nav:null,hunting:false,senseIn:0,sensed:false,returning:false,station:kind==='thrower',
         height:kind==='thrower'?1.35:.87,state:'idle',stateT:0,released:false,elapsed:-(T.GATE+.08+u.slot*T.GAP),entering:true,dead:false,generation:u.generation+1,
         stun:0,brace:0,laugh:0,alert:0,launchX:0,launchZ:0,path:u.phase,route:null});
       place(u);
@@ -176,17 +193,17 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     spawn:{x:pad.x,z:pad.z+pad.d/2-2.6},
     start(variant){this.active=true;this.retired=false;this.variant=boss.variant=variant||'timber';this.reset()},
     // Encounter exit or reset: everything, bots included.
-    stop(){boss.clawCounter=null;clearUnits();this.active=false;this.retired=false;bombs.length=0;boss.state='idle'},
+    stop(){boss.tracking=false;boss.clawCounter=null;clearUnits();this.active=false;this.retired=false;bombs.length=0;boss.state='idle'},
     // Boss cleanup only (culvert opened): bots already out keep patrolling and can still be defeated.
-    retire(){boss.clawCounter=null;this.active=false;this.retired=true;bombs.length=0;boss.sweepHit=true},
+    retire(){boss.tracking=false;boss.clawCounter=null;this.active=false;this.retired=true;bombs.length=0;boss.sweepHit=true},
     tickUnits,
     reset(){clearUnits();boss.stage="normal";
       bombs.length=0;pingCool=0;
-      Object.assign(boss,{x:pad.x,y:pad.h,z:z0,orbit:0,pacing:false,walkX:0,walkZ:0,state:'idle',stateT:0,hits:0,invuln:0,released:false,
+      Object.assign(boss,{x:pad.x,y:pad.h,z:z0,orbit:0,tracking:false,pacing:false,walkX:0,walkZ:0,state:'idle',stateT:0,hits:0,invuln:0,released:false,
         lastHitAt:-99,pingAt:-99,defeatedAt:-99,generation:boss.generation+1,heading:site?.yaw||0,gate:0,clawCounter:null,grabSpin:-1,clawClang:-99,sweepCool:0,sweepHit:false});
     },
     onPad(p){if(site)return site.near(p);return Math.abs(p.x-pad.x)<pad.w/2+.4&&Math.abs(p.z-pad.z)<pad.d/2+.4},
-    scoop(){const s=Math.sin(boss.heading),c=Math.cos(boss.heading),lx=-2.5,lz=.9;
+    scoop(yaw=boss.heading){const s=Math.sin(yaw),c=Math.cos(yaw),lx=-2.5,lz=.9;
       return {x:boss.x+c*lx+s*lz,y:boss.y+4.7,z:boss.z-s*lx+c*lz}},
     live(){return bombs.some(b=>b.state==='flight'||b.state==='ground'||b.state==='return')},
     // Is the player inside the claw's swept volume right now (front arc, short reach, low)?
@@ -197,8 +214,9 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       return Math.abs(rel)<=T.SWEEP_ARC&&p.y<(site?site.floor(p.x,p.z):pad.h)+T.SWEEP_H;
     },
     launch(tx,tz){
-      const o=this.scoop(),F=T.FLIGHT,ground=boss.aimFloor??pad.h,floor=ground+T.BOMB_R;
-      bombs.push({ground,id:nextId++,x:o.x,y:o.y,z:o.z,vx:(tx-o.x)/F,vz:(tz-o.z)/F,vy:((floor-o.y)+.5*T.GRAV*F*F)/F,
+      const extra=site?.extraFlight?.(Math.hypot(tx-boss.x,tz-boss.z))||0;
+      const o=this.scoop(),F=T.FLIGHT+extra,ground=boss.aimFloor??pad.h,floor=ground+T.BOMB_R;
+      bombs.push({ground,returnTime:T.RETURN+extra*.7,id:nextId++,x:o.x,y:o.y,z:o.z,vx:(tx-o.x)/F,vz:(tz-o.z)/F,vy:((floor-o.y)+.5*T.GRAV*F*F)/F,
         state:'flight',age:0,fuse:0,tx,tz,returned:false,counted:false,boomT:0,spin:0,hop:0});
     },
     hit(env,impact){
@@ -233,9 +251,12 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       }
       const dx=p.x-boss.x,dz=p.z-boss.z,dist=Math.hypot(dx,dz);
       const notice=site?.notice?site.notice(p):this.onPad(p);
-      const course=patrol(dt,p,notice,!holding&&!boss.gate&&!boss.sweepCool);
+      // A retained target owns facing only. Attacks still require a
+      // fresh, reachable mark, and a committed throw keeps its old mark.
+      boss.tracking=site?.retains?notice||boss.tracking&&site.retains(p):notice;
+      const course=patrol(dt,p,boss.tracking,!holding&&!boss.gate&&!boss.sweepCool);
       if(!holding&&boss.state!=='dead'&&boss.state!=='hurt'&&!wave.inside&&!boss.gate){
-        const want=course??(site&&!notice?site.yaw:Math.atan2(dx,dz)),delta=Math.atan2(Math.sin(want-boss.heading),Math.cos(want-boss.heading));
+        const want=course??(site&&!boss.tracking?site.yaw:Math.atan2(dx,dz)),delta=Math.atan2(Math.sin(want-boss.heading),Math.cos(want-boss.heading));
         if(boss.state==='idle'||boss.state==='wait'||boss.state==='recover')boss.heading+=Math.max(-.6,Math.min(.6,delta))*(1-Math.exp(-3*dt));
         // The windup keeps tracking, more slowly, so a sidestep early in the tell still matters.
         else if(boss.state==='sweep'&&boss.stateT<T.SWEEP_WIND*.6)boss.heading+=Math.max(-.4,Math.min(.4,delta))*(1-Math.exp(-2*dt));
@@ -248,12 +269,12 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       if(!holding||committed)switch(boss.state){
         case 'idle':
           if(boss.stateT>=T.IDLE&&notice&&dist>4.5&&!boss.gate&&!wave.inside&&
-             Math.cos(Math.atan2(dx,dz)-boss.heading)>.998){
+             Math.cos(Math.atan2(dx,dz)-boss.heading)>.998&&(!site?.canLob||site.canLob(p,this))){
             boss.state='aim';boss.stateT=0;boss.released=false;
             boss.walkX=boss.walkZ=0;
           // Snapshot the player's feet once, including the local bed/water level.
             boss.aimX=p.x;boss.aimZ=p.z;
-            boss.aimFloor=site?site.floor(p.x,p.z):pad.h;
+            boss.aimFloor=site?.targetFloor?site.targetFloor(p):site?site.floor(p.x,p.z):pad.h;
             // Finish aligning to the locked floor mark during the tell.
             // One audio-only ticket for this committed aim; state/timing above are unchanged.
             boss.windupAudio={};
@@ -318,7 +339,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
           const stomped=p.vy<0&&dist<.9&&p.y>b.y&&p.y<b.y+.9;
           if(spun||slid||dived||stomped||env.pulseHit?.(b)){
             returnedHere=true;if(spun)env.consumeCarrierSpin?.(st);
-            const R=T.RETURN,tx=boss.x,ty=boss.y+2.6,tz=boss.z;
+            const R=b.returnTime,tx=boss.x,ty=boss.y+2.6,tz=boss.z;
             b.state='return';b.returned=true;b.age=0;b.fuse=0;
             b.vx=(tx-b.x)/R;b.vz=(tz-b.z)/R;b.vy=((ty-b.y)+.5*T.GRAV*R*R)/R;
             env.sound('spin');
@@ -330,7 +351,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
           }
         }else if(b.state==='return'){
           b.vy-=T.GRAV*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.spin+=dt*12;
-          if(b.age>=T.RETURN){
+          if(b.age>=b.returnTime){
             // A returned bomb counts once; it is absorbed (no count) while the boss is invulnerable or already down.
             if(!b.counted&&boss.state!=='dead'&&boss.invuln<=0){b.counted=true;this.hit(env,b);b.state='burst'}
             else{b.counted=true;b.state='burst';b.absorbed=true}

@@ -3093,6 +3093,7 @@ function createGreybox(){
     {x:origin+canopy.culvertApproach[0],z:canopy.culvertApproach[1],name:'culvert approach'},{x:origin+118,z:-119,name:'culvert'}];
   // World positions at the three bank faces. Forward points into the open river.
   if(globalThis.createBoss){
+    const hunt=canopyPursuit(canopy,origin,platforms,works);
     // Extend from the mouth back into the solid rim. Keep the attacks,
     // clearance checks, colliders and the built shell in one local frame.
     canopy.outlets=[
@@ -3120,49 +3121,38 @@ function createGreybox(){
         water:(a,b)=>canopy.fill>0&&canopy.river?.contains(a,b)?canopy.river.surface:null,
         near:p=>forward(p)>1&&forward(p)<o.reach+3&&Math.abs(side(p))<6&&p.y<LV.ground+.35,
         aim:(p,dir)=>point(Math.max(-2.6,Math.min(2.6,side(p)+dir*2.8)),Math.max(5.5,Math.min(o.reach,forward(p))))};
-      // Local channel coordinates keep neighbouring encounters independent.
-      // The old short pad is still authoritative for claw and grab contact.
-      const range=[26,26,24][i],wide=[12,14,15][i];
-      let screens;
-      function solid(px,py,pz,r=0){
-        screens??=platforms.filter(b=>b.kind!=='canopyFloor'&&!b.oneWay&&
-          Math.abs(b.x-x)<b.w/2+39&&Math.abs(b.z-z)<b.d/2+39&&b.h>o.y+.22);
-        for(const b of screens){
-          if(b.broken||Math.abs(b.x-px)>b.w/2+r||Math.abs(b.z-pz)>b.d/2+r)continue;
-          const top=b.topAt?b.topAt(px,pz):b.h;
-          if(py>=top||py<b.h-(b.thickness||1.6))continue;
-          if(b.contains?b.contains(px,pz)||r&&(b.contains(px+r,pz)||b.contains(px-r,pz)||b.contains(px,pz+r)||b.contains(px,pz-r)):
-            b.radius?Math.hypot(px-b.x,pz-b.z)<b.radius+r:true)return true;
-        }
-        return false;
-      }
+      // See the player from the outlet, then keep facing them across
+      // the court. Neither memory nor a bay bot can start an unseen intro.
+      // Measure from the live carrier, not the outlet mouth. Widen the
+      // attack fan down long lanes without reaching around the headwall.
+      const range=i===2?51:55,wide=[12,14,15][i];
       const seen=()=>i===2||!!(canopy.intros&o.bit);
-      function line(from,p,height){
-        const n=Math.ceil(Math.hypot(p.x-from.x,p.z-from.z)/.32),eye=from.y+height;
-        for(let j=1;j<=n;j++){
-          const f=j/n,px=from.x+(p.x-from.x)*f,pz=from.z+(p.z-from.z)*f,py=eye+(p.y+.61-eye)*f;
-          if(bed(px,pz)>py||solid(px,py,pz))return false;
-        }
-        return true;
-      }
-      function sectorTarget(p,extra){
-        return seen()&&forward(p)>1&&forward(p)<range+extra&&Math.abs(side(p))<wide+extra*.5&&
-          p.y<LV.ground+.35&&p.y>=LV.lagoonBed-.35&&onPlateau(p.x-origin,p.z);
-      }
+      site.retains=p=>seen()&&hunt.court(p);
       site.notice=p=>{
-        if(!sectorTarget(p,0))return false;
+        if(!site.retains(p))return false;
         const b=o.station.boss;
-        return Math.hypot(p.x-b.x,p.z-b.z)<range+1.5&&line(b,p,3.95);
+        if(Math.hypot(p.x-b.x,p.z-b.z)>range)return false;
+        hunt.refresh();
+        return hunt.clear(b,p,3.95);
       };
-      site.track=(e,p)=>{
-        const reach=e.hunting?6:0;
-        return sectorTarget(p,reach)&&Math.hypot(e.x-p.x,e.z-p.z)<range-2+reach&&line(e,p,.78);
+      // The same flight time drives clearance and release. Give distant
+      // throws more hang time without changing the close-range rhythm.
+      site.extraFlight=d=>Math.max(0,d-range/2)*.022;
+      site.canLob=(p,st)=>{
+        const f=forward(p),b=st.boss,d=Math.hypot(p.x-b.x,p.z-b.z);
+        if(f<=1||d>range||Math.abs(side(p))>Math.max(wide,f*.87))return false;
+        const h=hunt.floor(p),yaw=Math.atan2(p.x-b.x,p.z-b.z);
+        return Math.abs(p.y-h)<3.5&&hunt.arc(st.scoop(yaw),p,st.t.FLIGHT+site.extraFlight(d),st.t.BOMB_R);
       };
-      site.canStep=(e,px,pz)=>{
-        if(!onPlateau(px-origin,pz))return false;
-        const y=bed(px,pz);
-        return Math.abs(y-bed(e.x,e.z))<.24&&!solid(px,y+.31,pz,.36)&&!solid(px,y+.87,pz,.36);
+      site.smallShot=(e,p,gun)=>Math.abs(p.y-e.y)<3.5&&hunt.clear(e,p,.8)&&hunt.arc(gun.scoop(),p,1.15,.26);
+      site.targetFloor=hunt.floor;
+      site.track=(e,p)=>{hunt.refresh();return hunt.court(p)};
+      site.canStep=(e,x,z)=>hunt.step(x,z,e.y)!=null;
+      site.level=e=>{
+        const y=hunt.surface(e.x,e.z,e.y+.28),w=site.water(e.x,e.z);
+        return w==null?y:Math.max(y,w-.42);
       };
+      site.follow=hunt.follow;
       // Only the extra's shot needs its exact old stage mark on approach.
       site.approach=p=>i===1&&!seen()?Math.max(0,Math.min(1,(Math.hypot(p.x-x,p.z-z)-17.4)/7)):1;
       o.station=createBoss({x,z,h:bed(x,z),d:9.2,w:12},[],site);
@@ -3208,7 +3198,7 @@ function createGreybox(){
         const st=o.station,b=st.boss;
         // A committed bay wave finishes rolling out even after the boss is retired.
         if(!st.active){st.tickUnits(dt);continue}
-        if(b.state==='idle'&&Math.hypot(env.player.x-b.x,env.player.z-b.z)>56&&!st.wave.on&&!st.bombs.length)continue;
+        if(!b.tracking&&b.state==='idle'&&Math.hypot(env.player.x-b.x,env.player.z-b.z)>56&&!st.wave.on&&!st.bombs.length)continue;
         st.update(dt,env);
         if(b.stage==='wreck'&&!(canopy.mask&o.bit)){
           // Boss cleanup only: bots already out survive the culvert opening (reset/exit still clears them).
@@ -5170,7 +5160,7 @@ function pumpGallery(d,bed){
 // v0.414 Filter Works breach and catwalk chase, milestone 2 (sim side). The guard-room door, the hinged
 // rail-edge grating, the transfer pipe's OUT end cap, the arena gate and its torn frame are plain state and
 // colliders here; works-chase.js owns the crawler, timing and scripted control. Only `done` is saved
-// (repairs.breach), at the moment the crawler enters the arena: the clean bridge to milestone 3.
+// (repairs.breach), when control returns inside the arena: the clean bridge to milestone 3.
 function worksBreach(w,d,block){
   const B=w.breach={done:false,doorOpen:false,lock:false,capOff:false,gateOpen:false,torn:false,panels:[],deployed:0,frozen:false};
   // v0.415 milestone 3: the arena fight's coolant bay sits on its own pad frame (works-chase.js): across
@@ -5241,25 +5231,19 @@ function worksBreach(w,d,block){
 // outer X143.94..176.73, Z-33.84..-6.17; clear interior X145.45..175.23, Z-32.33..-7.67.
 // It reuses the gallery east wall (x143..145) and the pressure bay's north (z-8..-6) and east walls,
 // so the transfer pipe, its intake, riser, drain and every route stay exactly where they were.
-// The old full-height east wall is split around a Joelbot-sized gate that stays shut (no save state).
+// The old full-height east wall is split around the breakable transfer wall.
 function worksArena(w,d,block){
   const A={outer:[143.94,176.73,-33.84,-6.17],inner:[145.45,175.23,-32.33,-7.67],floor:20,roof:33,parts:[]};
   const part=b=>{b.arenaPart=true;A.parts.push(b);return b};
-  // Gate aperture: north of the transfer drain (z -16.5..-9.5) and clear of the coolers.
-  const G=A.gate={z:-18.4,width:2.4,height:3.2,x:144};
-  const g0=G.z-G.width/2,g1=G.z+G.width/2;
-  // Same solid volume as the old block(144,-15,2,14,33) while the gate is shut. v0.414: the pieces the
-  // crawler tears away (frame cheeks z-21.6..-14.6 and the lintel up to y26.6) are separate so the torn
-  // opening is a real collision change, never a pop of the whole wall.
-  const T0=A.tear={z0:-21.6,z1:-14.6,top:26.6,pieces:[]},tear=b=>{b.arenaPart=true;T0.pieces.push(b);return b};
+  // Centre the removable slab on the existing drain. The blind end to
+  // the north stays solid, including the former pedestrian opening.
+  const G=A.gate={z:-13,width:8.2,height:7.24,x:144};
+  const T0=A.tear={z0:G.z-G.width/2,z1:G.z+G.width/2,top:20+G.height,pieces:[]};
   block(144,(-22+T0.z0)/2,2,T0.z0+22,33);
-  block(144,(T0.z0+g0)/2,2,g0-T0.z0,20);tear(block(144,(T0.z0+g0)/2,2,g0-T0.z0,T0.top,'pumpWall',20));block(144,(T0.z0+g0)/2,2,g0-T0.z0,33,'pumpWall',T0.top);
-  block(144,(g1+T0.z1)/2,2,T0.z1-g1,20);tear(block(144,(g1+T0.z1)/2,2,T0.z1-g1,T0.top,'pumpWall',20));block(144,(g1+T0.z1)/2,2,T0.z1-g1,33,'pumpWall',T0.top);
   block(144,(T0.z1-8)/2,2,-8-T0.z1,33);
-  block(144,G.z,2,G.width,20);
-  tear(block(144,G.z,2,G.width,T0.top,'pumpWall',A.floor+G.height));
-  block(144,G.z,2,G.width,33,'pumpWall',T0.top);
-  w.bossGate=A.gateBlock=part(block(144,G.z,.5,G.width,A.floor+G.height,'bossGate',A.floor));
+  block(G.x,G.z,2,G.width,20);
+  block(G.x,G.z,2,G.width,33,'pumpWall',T0.top);
+  w.bossGate=A.gateBlock=part(block(G.x,G.z,2,G.width,T0.top,'bossGate',20));
   const [X0,X1,Z0,Z1]=A.outer,[x0,x1,z0]=A.inner;
   // Floor slab level with the gallery deck; it meets the old walls on the west and south.
   A.deck=part(block((145+x1)/2,(z0-8)/2,x1-145,-8-z0,A.floor,'arenaFloor'));
@@ -6572,4 +6556,235 @@ function scrubEncounter(d,win){
     }
   };
   return b;
+}
+
+
+// A single Canopy-only walking graph for the nine reusable bay slots.
+// Nodes are sampled lazily. A bridge top and the river under it are
+// different nodes even where they have the same map coordinates.
+function canopyPursuit(C,O,platforms,works){
+  const land=C.geom,inside=(x,z)=>land.onPlateau(x-O,z)||
+    x>=C.exit.door.x+C.exit.door.w/2&&x<O+39&&Math.abs(z-C.exit.door.z)<1.5;
+  const deck=b=>b.kind==='canopyBridge'||b===C.pier||b===C.deck;
+  const court=p=>works.online&&p.y>=C.levels.lagoonBed-.65&&inside(p.x,p.z);
+  const cell=(x,z)=>Math.floor(x/6)*1024+Math.floor(z/6);
+  const bins=new Map(),graph=new Map(),empty=[];
+  let epoch='',count=-1,stamp=-1,budget=0;
+  function refresh(){
+    const id=C.intros+'/'+C.mask+'/'+!!C.exit?.door?.broken+'/'+(C.fill===1);
+    if(id===epoch&&count===platforms.length)return;
+    count=platforms.length;epoch=id;bins.clear();graph.clear();
+    for(const b of platforms){
+      if(b===C.floor||b.oneWay||b.h<18||b.x+b.w/2<O+30||b.z-b.d/2>6||b.z+b.d/2< -136)continue;
+      const x0=Math.floor((b.x-b.w/2-.7)/6),z0=Math.floor((b.z-b.d/2-.7)/6);
+      for(let i=x0;i<=(b.x+b.w/2+.7)/6;i++)for(let j=z0;j<=(b.z+b.d/2+.7)/6;j++){
+        const k=i*1024+j;if(!bins.has(k))bins.set(k,[]);bins.get(k).push(b);
+      }
+    }
+  }
+  const nearby=(x,z)=>bins.get(cell(x,z))||empty;
+  function covers(b,x,z,r){
+    if(b.broken||Math.abs(b.x-x)>b.w/2+r||Math.abs(b.z-z)>b.d/2+r)return false;
+    if(!b.contains)return !b.radius||Math.hypot(x-b.x,z-b.z)<b.radius+r;
+    return b.contains(x,z)||r>0&&(b.contains(x+r,z)||b.contains(x-r,z)||b.contains(x,z+r)||b.contains(x,z-r)||
+      b.contains(x+r*.71,z+r*.71)||b.contains(x+r*.71,z-r*.71)||b.contains(x-r*.71,z+r*.71)||b.contains(x-r*.71,z-r*.71));
+  }
+  // Pick the nearest supporting surface below the feet. Approaching
+  // stairs can step up one riser, never from the bed onto a high span.
+  function surface(x,z,limit){
+    let y=x<O+39&&Math.abs(z-C.exit.door.z)<1.5?C.exit.floor.h:C.floor.topAt(x,z);
+    for(const b of nearby(x,z))if(deck(b)&&covers(b,x,z,0)){
+      const h=b.topAt?b.topAt(x,z):b.h;
+      if(h<=limit&&h>y)y=h;
+    }
+    return y;
+  }
+  function floor(p){
+    const y=surface(p.x,p.z,p.y+.28);
+    return C.fill&&C.river.contains(p.x,p.z)?Math.max(y,C.river.surface):y;
+  }
+  function blocked(x,y,z,h,r){
+    for(const b of nearby(x,z)){
+      if(b.h<=y+.015||b.h-(b.thickness||1.6)>=y+h||!covers(b,x,z,r))continue;
+      const top=b.topAt?b.topAt(x,z):b.h;
+      if(top<=y+.015||deck(b)&&top<=y+.29)continue;
+      return true;
+    }
+    return false;
+  }
+  // Check both vision and the ballistic arc from the actual scoop to
+  // the locked floor mark. A valid chase target need not be a legal shot.
+  function clear(from,p,height){
+    const n=Math.ceil(Math.hypot(p.x-from.x,p.z-from.z)/.26),eye=from.y+height;
+    for(let i=1;i<=n;i++){
+      const k=i/n,x=from.x+(p.x-from.x)*k,z=from.z+(p.z-from.z)*k,y=eye+(p.y+.61-eye)*k;
+      if(C.floor.topAt(x,z)>y||blocked(x,y,z,.03,0))return false;
+    }
+    return true;
+  }
+  function arc(o,p,t,r){
+    const dest=floor(p)+r,n=Math.max(16,Math.ceil(Math.hypot(p.x-o.x,p.z-o.z)/.29));
+    for(let i=1;i<n;i++){
+      const k=i/n,x=o.x+(p.x-o.x)*k,z=o.z+(p.z-o.z)*k;
+      const y=o.y+(dest-o.y)*k+8.5*t*t*k*(1-k);
+      if(C.floor.topAt(x,z)>y-r+.025||blocked(x,y-r,z,2*r,r*.84))return false;
+    }
+    return true;
+  }
+  function open(x,y,z){
+    return inside(x,z)&&!blocked(x,y+.035,z,1.42,.38);
+  }
+  function step(x,z,y){
+    const h=surface(x,z,y+.31);
+    return Math.abs(y-h)<=.31&&open(x,h,z)?h:null;
+  }
+  function link(a,b){
+    const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.115));
+    let y=a.y;
+    // Match the first stride at a corner. A rail end can clip just
+    // the start of an otherwise unobstructed segment.
+    const d=Math.hypot(b.x-a.x,b.z-a.z);
+    if(d>.026&&step(a.x+(b.x-a.x)*.026/d,a.z+(b.z-a.z)*.026/d,y)==null)return false;
+    for(let j=1;j<=n;j++){
+      y=step(a.x+(b.x-a.x)*j/n,a.z+(b.z-a.z)*j/n,y);
+      if(y==null)return false;
+    }
+    return Math.abs(y-b.y)<.32;
+  }
+  const used=(e,x,z)=>C.outlets.some(o=>{
+    const b=o.station.boss;
+    return o.station.active&&Math.hypot(x-b.x,z-b.z)<b.r+.51&&
+      (!e||Math.hypot(x-b.x,z-b.z)<Math.hypot(e.x-b.x,e.z-b.z));
+  });
+  const delta=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  function nodes(x,z){
+    const key=x*1024+z;
+    if(graph.has(key))return graph.get(key);
+    const list=[];graph.set(key,list);
+    if(!inside(x,z))return list;
+    const lo=C.floor.topAt(x,z),hi=surface(x,z,Infinity);
+    if(open(x,lo,z))list.push({x,y:lo,z});
+    if(hi>lo+.03&&open(x,hi,z))list.push({x,y:hi,z});
+    return list;
+  }
+  function edges(a){
+    if(a.edges)return a.edges;
+    const next=[];
+    for(const [u,v]of delta)for(const b of nodes(a.x+u,a.z+v)){
+      if(Math.abs(a.y-b.y)>1.55||!link(a,b))continue;
+      next.push(b);
+    }
+    return a.edges=next;
+  }
+  const metric=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z,(a.y-b.y)*1.5);
+  function nearest(p,start){
+    const x=Math.round(p.x),z=Math.round(p.z);
+    let best=null,d=Infinity;
+    for(let r=0;r<=3&&d>r-.52;r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){
+      if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;
+      for(const q of nodes(x+i,z+j)){
+        const cost=metric(p,q);
+        if(cost<d&&!used(start?p:null,q.x,q.z)&&(!start||link(p,q))){d=cost;best=q}
+      }
+    }
+    return best;
+  }
+  // Budgeted weighted A*. Keep the last safe path while replanning.
+  // There is no work on a dormant map and no per-frame scene raycast.
+  function search(e,dest){
+    const from=nearest(e,true),goal=nearest(dest,false);
+    if(!from||!goal)return null;
+    const heap=[],seen=new Map();
+    let closest;
+    function push(p,g,prev){
+      if(seen.has(p)&&seen.get(p).g<=g+.001)return;
+      const h=metric(p,goal),v={p,g,h,prev,f:g+1.22*h};
+      if(!closest||closest.h>h)closest=v;
+      seen.set(p,v);
+      let n=heap.length;
+      while(n&&heap[(n-1)>>1].f>v.f){const up=(n-1)>>1;heap[n]=heap[up];n=up}
+      heap[n]=v;
+    }
+    push(from,0,null);
+    return ()=>{
+      let quota=5;
+      while(heap.length&&seen.size<5600){
+        if(!quota--||budget<=0)return;
+        budget--;
+        const v=heap[0],last=heap.pop();
+        if(heap.length){
+          let n=0;
+          while(n*2+1<heap.length){
+            let k=n*2+1;
+            if(k+1<heap.length&&heap[k+1].f<heap[k].f)k++;
+            if(heap[k].f>=last.f)break;
+            heap[n]=heap[k];n=k;
+          }
+          heap[n]=last;
+        }
+        if(v.p===goal){closest=v;break}
+        if(seen.get(v.p)!==v)continue;
+        for(const p of edges(v.p))if(!used(null,p.x,p.z))push(p,v.g+metric(v.p,p),v);
+      }
+      const path=[];
+      for(let v=closest;v;v=v.prev)path.push(v.p);
+      return path.reverse();
+    };
+  }
+  function follow(e,p,dt,time,peers){
+    if(time!==stamp){stamp=time;budget=48}
+    let n=e.nav;
+    if(!n||n.epoch!==epoch||n.hunt!==e.hunting)n=e.nav={epoch,hunt:e.hunting,path:[],retry:0,scan:0,stall:0};
+    const target={x:p.x,z:p.z,y:surface(p.x,p.z,p.y+.28)};
+    const start={x:e.x,y:surface(e.x,e.z,e.y+.28),z:e.z};
+    const d=metric(target,start);
+    n.pass=Math.max(0,(n.pass||0)-dt);n.retry-=dt;n.scan-=dt;n.safe=Math.max(0,(n.safe||0)-dt);
+    if(n.scan<=0){
+      n.scan=.14;
+      n.direct=!n.safe&&d<9&&link(start,target);
+      if(n.direct)for(const o of C.outlets){
+        const b=o.station.boss,dx=p.x-e.x,dz=p.z-e.z,k=Math.min(1,Math.max(0,((b.x-e.x)*dx+(b.z-e.z)*dz)/(dx*dx+dz*dz||1)));
+        if(o.station.active&&k>0&&Math.hypot(e.x+k*dx-b.x,e.z+k*dz-b.z)<b.r+.56)n.direct=false;
+      }
+      if(n.direct){n.job=null;n.path=[];n.goal=null}
+    }
+    let goal=target;
+    if(!n.direct){
+      if(!n.job&&n.retry<=0&&(!n.path.length||!n.goal||metric(n.goal,target)>Math.min(7,1+d*.13))){
+        n.job=search(start,target);n.goal=target;n.retry=.32;
+      }
+      if(n.job){
+        const path=n.job();
+        if(path){n.path=path;n.job=null;n.retry=path.length>1?.21:1}
+      }
+      while(n.path.length&&Math.hypot(e.x-n.path[0].x,e.z-n.path[0].z)<.002&&Math.abs(start.y-n.path[0].y)<.32)n.path.shift();
+      if(!n.safe&&n.path.length>1&&n.scan===.14){
+        // Round a corner only when the whole shortcut can be walked.
+        for(let i=Math.min(3,n.path.length-1);i>0;i--){
+          if(link(start,n.path[i])){n.path.splice(0,i);break}
+        }
+      }
+      if(!n.path.length)return;
+      goal=n.path[0];
+    }
+    const dx=goal.x-e.x,dz=goal.z-e.z,len=Math.hypot(dx,dz);
+    const F=e.kind==='thrower',fire=F&&e.hunting&&n.direct&&d<=6&&e.shotClear;
+    const turn=Math.atan2(dx,dz)-e.heading;
+    if(len>.01)e.heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-10*dt));
+    if(e.alert||len<.01||fire&&d>3||n.direct&&d<.8&&!F)return;
+    const stride=Math.min(len,dt*(e.hunting?3.15:2)),yaw=Math.atan2(dx,dz)+(fire?Math.PI:0);
+    const sign=e.slot===0?-1:1;
+    for(const a of n.direct?[0,.54,-.54,1.06,-1.06,1.67,-1.67]:[0]){
+      const x=e.x+stride*Math.sin(yaw+a*sign),z=e.z+stride*Math.cos(yaw+a*sign),y=step(x,z,start.y);
+      if(y==null||used(e,x,z))continue;
+      if(peers.some(v=>v!==e&&!v.dead&&Math.abs(v.y-e.y)<1.25&&Math.hypot(x-v.x,z-v.z)<(n.direct?.84:.71)&&
+        Math.hypot(x-v.x,z-v.z)<Math.hypot(e.x-v.x,e.z-v.z)&&!n.pass)){
+        if(!n.direct){if((n.stall+=dt)>.45){n.pass=.54;n.stall=0}return}
+        continue;
+      }
+      e.travel+=stride;e.x=x;e.z=z;e.y=y;n.stall=0;return;
+    }
+    if((n.stall+=dt)>.15){n.scan=n.retry=n.stall=0;n.path=[];n.job=null;n.safe=1.4;n.direct=false}
+  }
+  return {refresh,court,clear,arc,floor,follow,surface,step,open};
 }

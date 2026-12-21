@@ -5,7 +5,7 @@
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
-import {chaseEffects} from './chase-view.js?v=0.564.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.567.0-dev';
 import {serviceBay,bayCamera} from './chase-bay.js?v=0.564.0-dev';
 
 // v0.415 finale camera: the demo's five-shot bay camera, solved in the arena pad frame and mapped back.
@@ -27,29 +27,49 @@ export function worksFinaleCamera(camera,d,player,time){
     const tall=camera.aspect<.85;
     if(m.state==='breach'){
       const s=phase(0,.99),a=phase(.07,.08)*(1-phase(.15,.31));
-      eye(85+11*s,23.6+.9*s-.24*a,-8.25,77+8*s,22.38-.83*s,-10.65,phase(0,.17)*(1-phase(2.54,.61)));
-    }else if(m.state==='grab'){
-      const g=m.grab,u=phase(.55,.8),h=player.y;
-      const j=g?.stage==='floor'?.16*Math.sin(g.age*62)*Math.exp(-g.age*11):0;
-      const lift=Math.max(0,23.1-h);
-      eye(141.83,blend(25.7,23.83-lift*.67,u)+j,blend(-8.1,tall?-6.85:-7.34,u),
-          blend(135.7,138.47,u),blend(22.14,23.71-.86*lift,u),-11.07,phase(0,.55));
-    }else if(m.state==='breakout'){
-      const retreat=phase(.05,.86),fling=phase(1.08,.89),strike=phase(1.96,.66);
-      const q=Math.max(0,t-1.34),shock=t<1.34?0:.26*Math.cos(q*50)*Math.max(0,1-q/.33)**2;
-      if(t<1.19){
-        eye(141.83-3.2*retreat,23.83+1.35*retreat,tall?-6.85:-7.34,138.47,23.71-.87*retreat,-11.07-6.22*retreat);
-      }else if(t<2.42){
-        const pan=phase(1.54,.88),fall=phase(1.95,.47);
-        eye(155.52+3.55*pan,23.84+.57*fling-shock,-18.45-.85*pan,
-          143.7+10.48*pan,22.95+.61*fling-2.44*fall,-18.41+4.73*pan);
-      }else if(t<3.88){
-        eye(142.18,22.44+.44*strike,-7.28,139.68,23.72-.51*strike,-14.58);
-      }else{
-        const u=phase(4.0,1.92),k=1-phase(6.02,.84);
-        eye(154.48-5.85*u,24.29+1.7*Math.sin(Math.PI*u),-18.6+8.73*phase(4.08,1.38),
-          b.z,22.33,-10.65-b.x,k);
+      const swing=phase(.88,.84);
+      eye(85+11*s,23.6+.9*s-.24*a-1.94*swing,-8.25-6.35*swing,77+8*s,22.38-.83*s,-10.65,phase(0,.17)*(1-phase(2.54,.61)));
+    }else{
+      // One dolly along the drain axis. The lens stays this side of
+      // the sheet until the jaw opens it, then leads Joelbot through.
+      const G=m.stations.gateZ,grab=m.state==='grab',g=m.grab;
+      // Sweep round the outside of the gripper on the way in. Blending
+      // directly from the chase boom would cross the hull and the cap.
+      if(grab&&t<.89){
+        if(finale.catch!==g){
+          finale.catch=g;
+          finale.from=camera.position.clone();
+          finale.q=camera.quaternion.clone();
+        }
+        const a=phase(0,.89),arc=Math.sin(a*Math.PI);
+        camera.position.copy(finale.from).lerp(vTmp.set(origin+142.04,24.7,dz+G-1.19),a);
+        const offset=Math.min(1,Math.max(0,(origin+141.5-finale.from.x)/6));
+        camera.position.z+=arc*offset*(dz-19.85-(finale.from.z+dz+G-1.19)/2);
+        camera.position.y+=arc*offset*3.08;
+        camera.lookAt(origin+137.42,23.56,dz+G-1.04);
+        camera.quaternion.slerp(finale.q,1-phase(0,.54));
+        return;
       }
+      const lift=grab?Math.max(0,22.56-player.y):0;
+      const rise=grab?phase(.89,.42):1;
+      const j=g?.stage==='floor'?.13*Math.sin(g.age*62)*Math.exp(-g.age*11):0;
+
+      const t0=grab?0:t;
+      const travel=Math.max(0,t0-.225);
+      const push=Math.min(1,travel/1.14);
+      // Short acceleration, long brake, continuous position and velocity.
+      const s=push<.09?push*push/.18:push<.65?push-.045:.78-(1-push)**2/.70;
+      const r=s/.78;
+      const drop=grab?0:phase(.59,.88),land=Math.max(0,t0-1.16);
+      const thump=land>.28?0:.105*Math.sin(land*44)*Math.exp(-land*11);
+      const n=grab?0:phase(.23,.35);
+      const hit=t0<.30?0:.047*Math.sin((t0-.3)*51)*Math.exp(-13*(t0-.3));
+      const x=blend(142.04,tall?163.8:159.45,r);
+      const y=blend(24.7,22.64-lift*.61,rise)+j+hit+thump+.70*n-2.25*drop;
+      const z=blend(G-1.19,G-(tall?1.63:1.32),rise)-(tall?1.32:.84)*r;
+      const far=tall?-1.04:-.29;
+      eye(x,y,z,blend(137.42,145,r),blend(blend(23.56,23.76-lift*.69,rise),22.66,drop)+.75*n-.75*drop,
+          blend(blend(G-1.04,G-(tall?1.26:.97),rise),G+far,r),grab?1:1-phase(3.31,.87));
     }
     return;
   }
@@ -65,6 +85,19 @@ export function worksFinaleCamera(camera,d,player,time){
       const entry=along-Math.sqrt(3.68**2-cross**2);
       if(entry<l&&player.y+.9+(eye.y-player.y-.9)*Math.max(0,entry)/l<25.38)
         reach=Math.min(l,Math.max(1.45,entry-.19));
+    }
+    // The recovery walk can cross the back of an idle player's boom.
+    // Preview that same path, shortening only the obstructed bearing.
+    if(m.state==='enter'&&player.y<25.15){
+      for(let i=1;i<=20;i++){
+        const [fx,fz]=m.entryAt(m.t+i*.05);
+        const ax=d.origin+d.works.site.dx+fz-player.x,az=d.works.site.dz+m.frame.ZC-fx-player.z;
+        const u=(dx*ax+dz*az)/l,v=Math.abs((dx*az-dz*ax)/l);
+        if(u<0||v>4.18)continue;
+        const target=Math.max(1.45,u-Math.sqrt(Math.max(0,3.68**2-v*v))-.19);
+        const weight=ease((4.18-v)/.5)*ease(1-i*.05)*ease(u/.8);
+        reach=Math.min(reach,l+(target-l)*weight);
+      }
     }
     if(finale.at<=time&&now<.12&&finale.reach<reach)
       reach=reach+(finale.reach-reach)*Math.exp(-10*now);
@@ -175,7 +208,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   const capRest={x:135.4,y:20.62,z:-7.35};
   // Extra discharge once the cap is off: same vertical axis, same drain.
   const gushMat=new T.MeshPhongMaterial({color:0x7fe6ff,transparent:true,opacity:.42,depthWrite:false,shininess:90,side:T.DoubleSide});
-  const gush=part(live,new T.CylinderGeometry(1.18,1.42,5.1,24,6,true),gushMat,140,22.6,-13);gush.castShadow=false;gush.visible=false;gush.renderOrder=3;
+  const gush=part(live,new T.CylinderGeometry(1.18,1.42,5.65,24,6,true),gushMat,140,22.92,-13);gush.castShadow=false;gush.visible=false;gush.renderOrder=3;
   const drops=new T.InstancedMesh(new T.SphereGeometry(.09,6,4),new T.MeshBasicMaterial({color:0xbff6ff}),40);
   drops.frustumCulled=false;drops.visible=false;live.add(drops);
   const dummy=new T.Object3D();
@@ -196,14 +229,59 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   padMark.rotation.x=-Math.PI/2;
   const z0=S.decoyZ;
   const ray=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffff9e}),42);
-  ray.frustumCulled=false;ray.visible=false;live.add(ray);
-  // The crushed breaker, torn lintel and water strike use separate launch marks.
-  const scrap=Array.from({length:18},(_,i)=>{
-    const cabinet=i<6;
-    const a=box(live,cabinet?[0x0d9990,0xffe9bc,0xed341e][i%3]:i%2?steel:navy,0,0,0,
-      cabinet?.32:.23,cabinet?.21:.31+.28*(i%4),cabinet?.47:.62+.21*(i%3));
-    a.visible=false;return a;
-  });
+  ray.name='Breach sparks';gush.name='Outlet water';ray.frustumCulled=false;ray.visible=false;live.add(ray);
+  // A visual instance of the same breaker. It never joins the switch
+  // registry. Separate the actual leaf, post, shell, beacon and button.
+  const decoy=group(live,S.decoyX,20,S.decoyZ),parts=[];
+  decoy.name='Guard breaker';decoy.rotation.y=Math.PI*.5;decoy.scale.setScalar(1.19);
+  const glow=new T.Sprite(new T.SpriteMaterial({map:null,color:0xff3010,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
+  const c=document.createElement('canvas');c.width=c.height=48;
+  const ctx=c.getContext('2d'),grad=ctx.createRadialGradient(24,24,0,24,24,24);
+  grad.addColorStop(0,'white');grad.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,48,48);
+  glow.material.map=new T.CanvasTexture(c);glow.material.needsUpdate=true;glow.scale.setScalar(1.07);glow.position.set(0,2.49,.17);
+  decoy.add(glow);glow.visible=false;
+  let lens;
+  parkAsset('BreakerBox',root=>{
+    const names=['Post','Case','Door','Mushroom','Beacon'];
+    for(const name of ['Case','Hardware','Mushroom','Beacon']){
+      const src=root.getObjectByName(name);
+      const geo=src.geometry,p=geo.attributes.position,ix=geo.index;
+      const buckets=names.map(()=>[]);
+      for(let j=0;j<(ix?.count??p.count);j+=3){
+        const ids=[j,j+1,j+2].map(k=>ix?ix.getX(k):k);
+        const y=ids.reduce((s,k)=>s+p.getY(k),0)/3,x=ids.reduce((s,k)=>s+p.getX(k),0)/3;
+        const idx=name==='Beacon'?4:name==='Mushroom'?3:y<.92?0:x<-.54?2:1;
+        buckets[idx].push(...ids);
+      }
+      buckets.forEach((ids,i)=>{
+        if(!ids.length)return;
+        const mesh=src.clone();mesh.geometry=geo.clone();mesh.geometry.setIndex(ids);
+        if(i===4){mesh.material=mesh.material.clone();lens=mesh.material}
+        let piece=parts[i];
+        if(!piece){
+          const at=[[0,.45,0],[0,1.63,0],[-1,1.63,.39],[0,1.33,.42],[0,2.5,0]][i];
+          const g=group(decoy,...at);g.name='Guard '+names[i];piece=parts[i]={g,at};
+        }
+        mesh.position.sub(new T.Vector3(...piece.at));piece.g.add(mesh);
+      });
+    }
+  },'0.552.0-dev');
+  function cabinet(time,burst){
+    const hit=B.doorOpen,t=Math.max(0,burst);
+    decoy.visible=!hit||burst>=0&&t<2.46;
+    if(!decoy.visible)return;
+    const flash=!hit&&w.tripped?Math.max(0,Math.cos(time*9.11))**.56:0;
+    if(lens)lens.emissiveIntensity=flash*2.3;
+    glow.visible=flash>.01;glow.material.opacity=flash*.91;
+    parts.forEach(({g,at},i)=>{
+      const speed=[1.6,4.6,6.1,8.3,6.9][i],dv=[1,1.92,2.7,3.41,4][i];
+      const floor=[.18,.61,.12,.19,.21][i],land=(dv+Math.sqrt(dv*dv+35.3*(at[1]-floor)))/17.65;
+      const f=Math.min(land,t),v=Math.max(t-land,0),d=f+.14*(1-Math.exp(-8*v));
+      g.position.set(at[0]+[.13,1.21,.69,3.1,2.13][i]*d,at[1]+dv*f-8.825*f*f+Math.max(0,v*(1.85-8.825*v)),at[2]+speed*d);
+      g.rotation.set((i===2?-.5:i===0?.5:1.5)*Math.PI*f/land,(i+2)*d,.16*Math.sin(12*f));
+      g.scale.setScalar(1-ease((t-1.98)/.48));
+    });
+  }
   parkAsset('WorksBreach',root=>{
     const nodes={};
     for(const id of ['Portal','Door','Decoy','Beacon','Outlet','Cap','ColdLine','Liquid','Sight']){
@@ -215,6 +293,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       }
     }
     Object.assign(kit,nodes,{loaded:true});kit.fallback.visible=false;
+    kit.Decoy.visible=kit.Beacon.visible=false;kit.Outlet.position.y=1.15;
     live.userData.forged=true;live.add(root);
     const l=sign(nodes.ColdLine,'❄ SUPERCOOLED',4.22,.82,'#164e94','#eeffff');
     l.position.set(174.82,25.36,-22.48);l.rotation.y=-Math.PI/2;
@@ -223,6 +302,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   function updateKit(time){
     const pre=M.state==='idle',ready=w.tripped&&!B.done&&(pre||st.oil.phase==='ready');
     const age=M.state==='breakout'?M.t:-10,burst=M.state==='breach'?M.t:-10;
+    cabinet(time,burst);
     fx.oilProp.position.set(ZC-S.barrelZ,20,S.barrelX);
     fx.oilProp.scale.setScalar(1.24);
     if(pre)fx.oilProp.visible=ready;
@@ -230,14 +310,13 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     if(ready){oilTag.rotation.y=pre?Math.PI/2:-Math.PI/2;oilTag.position.y=22.14+.047*Math.sin(5*time)}
     if(kit.loaded){
       const intact=!B.doorOpen;
-      kit.Door.visible=kit.Decoy.visible=kit.Beacon.visible=intact;
-      kit.Beacon.material.color.setScalar(w.tripped&&Math.sin(time*11)>-.12?2.5:.27);
+      kit.Door.visible=intact;
       kit.Liquid.visible=!kit.burst;
       kit.Liquid.material.color.setScalar(1.12+.18*Math.sin(4*time));
       // Clear the physical transfer route for the original pipe ride.
       kit.Cap.visible=!w.pipe;
       const p=B.capOff?Math.min(1,(M.capFall?.t??1)/.88):0;
-      kit.Cap.position.set(140-4.4*p,24.395-4.015*p*p+1.02*Math.sin(Math.PI*p),-13+4.12*p);
+      kit.Cap.position.set(140-4.4*p,25.545-5.165*p*p+1.02*Math.sin(Math.PI*p),-13+4.12*p);
       kit.Cap.rotation.set(p*2*Math.PI,0,p*.076);
     }
     if(age>=0&&fx.crawler){
@@ -245,27 +324,17 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       fx.crawler.head.rotation.y=s*6*Math.PI;
       fx.crawler.display.faceColor.value.setHex(age<1.05?0xff4e22:0xffbe24);
     }
-    for(let i=0;i<scrap.length;i++){
-      const part=scrap[i],cab=i<6,t=cab?burst:age-1.34;
-      part.visible=t>=0&&t<1.24;
-      if(!part.visible)continue;
-      const p=i*2.4;
-      part.position.set((cab?75.7:143.7)+(cab?5:7)*t,
-        Math.max(cab?20.22:20.51,(cab?21.6:23.13)+Math.sin(p)*.53+(i%5)*t-7*t*t),
-        (cab?z0:-18.4)+Math.cos(p)*(.5+2*t));
-      part.rotation.set(i+t*6,7*t,p+t*4);part.scale.setScalar(1-ease((t-.88)/.36));
-    }
-    const hit=age>=2.76&&age<3.96,shock=age>=0&&age<.41,cut=age>=1.34&&age<1.74;
-    ray.visible=hit||shock||cut||burst>0&&burst<.52;
+    const shock=age>=0&&age<.21,cut=age>=.30&&age<.66,hit=age>=1.13&&age<3.64;
+    ray.visible=hit||shock||cut||burst>=0&&burst<.49;
     if(!ray.visible)return;
-    ray.material.color.setHex(hit?0xffe653:0xffd043);
+    ray.material.color.setHex(hit?0xffed68:0xffb32e);
     for(let i=0;i<42;i++){
-      const a=i*2.4,t=hit?((age-2.76)*2.36+i*.113)%1:(shock?age:cut?age-1.34:burst)*2.2;
-      const r=hit?1.06+2.14*t:3*t;
-      dummy.position.set((hit?140:shock?138.1:cut?143:75.65)+Math.cos(a)*r,
-        (hit?23.66:shock?23.8:cut?22.6:21.86)+Math.sin(i*1.72)*r-1.7*t*t,
-        (hit?-12.98:shock?-10.63:cut?-18.4:z0)+Math.sin(a)*r);
-      dummy.rotation.set(a,0,i);dummy.scale.set(hit?.092:.046,.22+.19*(i%4),hit?.092:.052).multiplyScalar(Math.max(.01,1-t));
+      const a=i*2.4,t=hit?((age-1.13)*2.86+i*.113)%1:shock?age/.21:cut?(age-.3)/.36:burst/.49;
+      const r=hit?1.12+2.62*t:2.79*t;
+      dummy.position.set((hit?141.22:shock?137.58:cut?143:76.2)+Math.cos(a)*r*.68,
+        (hit?23.56:shock?23.8:cut?22.69:21.86)+(1.28+Math.cos(i*1.72)*2.8)*t-3.82*t*t,
+        (hit?-13:shock?-13:cut?-11.28:z0)+Math.sin(a)*r);
+      dummy.rotation.set(a,0,i);dummy.scale.set(hit?.107:.047,.25+.22*(i%4),hit?.092:.052).multiplyScalar(Math.max(.01,1-t*t));
       dummy.updateMatrix();ray.setMatrixAt(i,dummy.matrix);
     }
     ray.instanceMatrix.needsUpdate=true;

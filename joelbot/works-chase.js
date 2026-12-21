@@ -4,7 +4,7 @@
 //   pad x (across) = ZC - room z,   pad z (along) = room x,   pad y = world y.
 // Room = works-local (gallery) space. Greybox owns the colliders and the saved `breach` bit (worksBreach);
 // this module owns the crawler, scripted beats and control lock. Nothing here is saved except via
-// w.breach.finish(), called when the crawler enters the arena (the bridge to milestone 3).
+// w.breach.finish(), called on control handback before the crawl (the bridge to milestone 3).
 globalThis.createWorksChase=function(d,w){
   if(!globalThis.createChase)return null;
   const B=w.breach,A=w.arena413,H=20,ZC=-10.65;
@@ -14,7 +14,7 @@ globalThis.createWorksChase=function(d,w){
   const {boss,arms,oil,amber}=st;
   const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u),mix=(a,b,u)=>a+(b-a)*u,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   // Stations along the catwalk (room x unless noted).
-  const S={door:74,decoyX:75.65,decoyZ:-7.89,reach:3.28,emerge:77.2,barrelX:99,barrelZ:-12.3,
+  const S={door:74,decoyX:75.65,decoyZ:-8.34,reach:3.28,emerge:77.2,barrelX:99,barrelZ:-12.3,
     hold:5.8,stop:135.7,gateZ:A.gate.z,park:[160.5,-20.6]};
   const toPad=(x,z)=>[ZC-(z-DZ),x-OX()];
   // A view of the real player in pad coordinates (getters and setters only, no copies).
@@ -42,7 +42,7 @@ globalThis.createWorksChase=function(d,w){
   function placeBoss(z,x=0){boss.z=z;boss.x=x;boss.y=H}
   function hideAll(){
     st.active=false;M.state='idle';M.t=0;M.grab=null;M.holding=false;M.burst=M.knock=M.strike=M.cap=M.tear=null;M.wet=0;
-    st.worksGrip=false;M.capFall=null;M.hit=M.landed=false;M.scrapes.length=0;
+    st.worksGrip=false;M.capFall=M.cast=null;for(const a of arms)a.grip=0;M.hit=M.landed=false;M.scrapes.length=0;
     Object.assign(oil,{x:ZC-S.barrelZ,z:S.barrelX,phase:'ready',age:0,flight:0});
   }
   // Fresh chase objects every attempt: oil drum ready at Coolant 2, no amber drum in the campaign.
@@ -81,7 +81,7 @@ globalThis.createWorksChase=function(d,w){
       if(M.grab.stage==='hold')return ['SPIN NOW · Strike the visor!',null];
       return [M.grab.stage==='floor'?'Spin when lifted again!':'Caught · Get ready to Spin',null];
     }
-    if(M.state==='breakout')return [M.t<1.34?'Visor hit!':M.t<2.76?'Brace for impact!':'Water in the drive!',null];
+    if(M.state==='breakout')return [M.t<.30?'Visor hit!':M.t<1.07?'Brace for impact!':'Water in the drive!',null];
     if(oil.phase==='ready'){
       const [ox,oz]=[oil.x,oil.z];real=p;
       if(Math.hypot(P.x-ox,P.z-oz)<3)return ['Spin to break the oil barrel',null];
@@ -102,14 +102,20 @@ globalThis.createWorksChase=function(d,w){
     placeBoss(mix(S.door-3.2,S.emerge,out));
     boss.mode=t<.9?'burst':t<2.3?'strike':'drag';
     if(t>=.15&&!M.knock){
-      M.knock={x:P.x,z:P.z,y:P.y};
-      env.knock(13,0,5);
+      // Actual deck contact solves y(t)=H. Carry most of the shove
+      // in flight and dissipate the remainder in a short skid.
+      const up=6.2,g=env.gravity,air=(up+Math.sqrt(up*up+2*g*Math.max(0,P.y-H)))/g;
+      const vx=(.12-P.x)/(air+.095),vz=(89.5-P.z)/(air+.095);
+      M.knock={x:P.x,z:P.z,y:P.y,up,g,air,vx,vz};
+      env.knock(vz,-vx,up);
     }
     if(M.knock){
-      const k=M.knock,u=clamp((t-.15)/1.45,0,1),v=1-(1-u)**2.2;
-      P.z=mix(k.z,89.5,v);P.x=mix(k.x,.12,v);
-      P.y=mix(k.y,H,v)+1.48*4*u*(1-u);
-      P.vx=P.vz=P.vy=0;
+      const k=M.knock,u=t-.15,v=Math.min(k.air,u),q=Math.max(0,u-v);
+      const drag=Math.max(0,1-q/.19),travel=v+.095*(1-drag*drag);
+      P.z=k.z+k.vz*travel;P.x=k.x+k.vx*travel;
+      P.y=Math.max(H,k.y+k.up*v-.5*k.g*v*v);
+      P.vz=k.vz*drag;P.vx=k.vx*drag;P.vy=u<k.air?k.up-k.g*u:0;
+      if(u>=k.air&&!k.hit){k.hit=t;env.deckHit();env.sound('impact')}
     }
     // Rear up and strike the ceiling while Joelbot is down.
     if(t>=.9&&!M.strike){M.strike={t:0};}
@@ -148,7 +154,7 @@ globalThis.createWorksChase=function(d,w){
   }
   // Campaign hydraulic catch. This trigger belongs to the crawler, not to
   // a lead-distance test on Joelbot. All marks use the existing catwalk axes.
-  const lift={x:.36,y:3.1,z:3.83},ground={x:.32,y:0,z:4.74};
+  const lift={x:4.31,y:2.56,z:3.59},ground={x:4.13,y:0,z:4.44};
   const span=(t,start,length)=>ease((t-start)/length);
   function carry(x,y,z){
     P.x=x;P.y=H+y;P.z=z;
@@ -169,6 +175,7 @@ globalThis.createWorksChase=function(d,w){
   }
   M.escape=()=>{
     if(!M.holding||M.state!=='grab'||M.grab?.stage!=='hold'||!env.health())return false;
+    M.cast={x:P.x,y:P.y-H,z:P.z,lean:boss.lean,heave:boss.heave};
     M.state='breakout';M.t=0;M.grab=null;M.hit=true;
     env.spinFree();env.sound('impact');say('Visor hit!',.8);
     return true;
@@ -178,8 +185,7 @@ globalThis.createWorksChase=function(d,w){
     let wx,wy,wz,open=.075;
     boss.heave=.06*Math.sin(t*4);boss.lean=-.065;
     if(g.stage==='reach'){
-      const u=span(t,.09,.49);
-      wx=mix(3.42,P.x-boss.x,u);wy=mix(1.7,P.y-H+1.65,u);wz=mix(1.9,P.z-boss.z,u);
+      wx=P.x-boss.x;wy=P.y-H+1.65;wz=P.z-boss.z;
       open=.41-.34*span(t,.48,.10);
       if(t>=.58){
         g.from={x:P.x,y:P.y-H,z:P.z};B.lock=M.holding=true;env.capture();
@@ -213,69 +219,94 @@ globalThis.createWorksChase=function(d,w){
       real.face=-Math.PI/2;
       wx=P.x-boss.x;wy=P.y-H+1.65;wz=P.z-boss.z;
     }
-    g.ext=Math.hypot(wx-2.74,wy-2.67,wz-.52);
-    hand(a,wx,wy,wz,0,open,Math.max(3.3,wy-.05));a.yaw=1.33;
+    clasp(a,wx,wy-1.65,wz,g.stage==='reach'?span(t,.09,.49):1,open);
+    g.ext=Math.hypot(a.x-2.74,a.y-2.67,a.z-.52);
   }
-  // One shot from the counter through the tear, throw, water strike and
-  // crawl into the room. Only finish() commits the arena checkpoint.
+  // Turn the hook's down axis across the waist. The wrist stays outside
+  // Joelbot and the two jaws pass in front of and behind the body.
+  function clasp(a,x,y,z,u,open){
+    hand(a,mix(3.42,x+1.12,u),mix(1.7,y+.46,u),mix(1.9,z,u),
+      mix(-.2,-Math.PI*.5,u),open,mix(3.1,y+.61,u));
+    a.yaw=mix(1.1,-Math.PI*.5,u);a.grip=u;
+  }
   function breakout(dt){
-    const t=M.t;
-    const recoil=Math.sin(Math.PI*span(t,0,.58)),wind=span(t,.34,.59),rush=span(t,.94,.4);
-    const hit=span(t,1.115,.225),cast=span(t,1.34,.22),follow=span(t,1.56,.55);
-    const turn=span(t,1.65,.88),load=span(t,1.96,.57),strike=span(t,2.54,.22),retract=span(t,2.94,.7);
-    const shock=span(t,2.78,.27)*(1-span(t,3.38,.42));
-    const align=span(t,3.48,.78),through=span(t,4.06,2.21);
-    const lane=ZC-S.gateZ;
-    boss.x=lane*wind-3.24*turn+3.24*align;
-    boss.z=S.stop+3.76*rush-.26*recoil+.43*turn;
-    boss.mode='breakout';boss.lean=-.21*recoil-.165*wind+.32*rush-.155*follow+.09*shock;
-    boss.heave=.16*recoil-.22*hit+.22*follow+.065*shock*Math.sin(t*58);
-    boss.twist=.09*recoil+.18*wind-.3*rush+.12*follow;
-    boss.bank=.09*Math.sin(t*45)*shock;
-    const L=arms[1],R=arms[0];
-    // The left hook breaks the jamb first. The right hook only releases
-    // once both the gate panel and its actual cheeks have lost collision.
-    hand(R,-3.42+2.06*hit-1.91*follow,1.7+2.48*wind-1.55*hit-.91*follow,
-      1.9-.99*wind+3.31*hit-2.5*follow,-.2-1.25*hit+1.26*follow,.1,3.6+wind-hit);
-    if(t>=1.34&&!B.torn){
-      B.openGate();B.tearFrame();env.sound('tear');env.sound('breach');
-      M.tear={at:t};
+    const t=M.t,L=arms[1],R=arms[0],lane=ZC-S.gateZ,start=M.cast;
+    const u=clamp(t/.30,0,1),drive=u*(.14+.86*u),follow=span(t,.30,.29),retract=span(t,.61,.55);
+    const shock=span(t,1.08,.13)*(1-span(t,2.96,.55));
+    const rush=span(t,0,.75),push=span(t,1.04,.41);
+    boss.x=lane;boss.z=S.stop+2.37*rush+1.93*push;
+    boss.mode='breakout';boss.lean=mix(start.lean,.20,rush)-.19*push+.08*shock;
+    boss.heave=start.heave*(1-rush)-.18*push+.058*shock*Math.sin(t*56);
+    boss.twist=.08*Math.sin(Math.PI*rush);boss.bank=.061*shock*Math.sin(t*42);
+    // The Blender hook extends 1.722 along -Y. At full pitch that
+    // point is on the gallery face. Use it to trigger the only tear.
+    const face=A.gate.x-1.07,tip=1.722;
+    const fist=mix(S.stop+1.9,face-tip,drive)+2.24*follow;
+    hand(R,mix(-3.42,-1.72,u),mix(1.7,2.69,u)+.17*follow,fist-boss.z,
+      mix(-.2,-Math.PI/2,span(t,0,.23)),.02*(1-u),3.1+.61*u);
+    R.yaw=-1.1*(1-span(t,0,.23));
+    if(fist+tip>=face-1e-6&&!B.torn){
+      B.openGate();B.tearFrame();M.tear={at:t,x:fist+tip,z:ZC-boss.x-R.x};
+      env.sound('tear');env.sound('breach');
     }
-    const wristX=lift.x-1.32*wind+1.81*cast-.7*follow;
-    const wristY=lift.y+1.65-1.3*wind+.31*cast-.88*follow;
-    const wristZ=lift.z-1.72*wind+3.29*cast-3.45*follow;
-
-    const k=strike*(1-retract);
-    // Drive the jaw tips toward the orange flange at (140,24.4,-13).
-    hand(L,mix(wristX,3.35,turn),mix(wristY,1.7,turn),
-      mix(wristZ,1.98,turn),0,.075+.34*(cast-follow),4.7-1.27*follow);
-    L.yaw=mix(1.33,.08,follow);
-    if(t>=1.65)hand(R,mix(R.x,-3.35,turn)+1.19*k,mix(R.y,2.23,turn)-.8*load*(1-retract)+2.21*k,mix(R.z,1.98,turn)-1.51*k,-.35*load*(1-strike),.17,3.3+.42*load*(1-retract));
-    if(t<1.56){
-      carry(boss.x+wristX,wristY-1.65,boss.z+wristZ);real.face=-Math.PI/2;
+    const launch=140.42,release=.30;
+    const px=start.x,py=mix(start.y,2.47,drive);
+    const wrist=mix(start.z,launch,drive)+2.72*follow;
+    clasp(L,px-lane,py,wrist-boss.z,1,.015+.33*span(t,.28,.14));
+    // The opposite hand folds back up under the coupling, then drops.
+    const reach=span(t,.53,.39),liftCap=span(t,.91,.16),rest=span(t,1.07,.53);
+    const relax=(a,k)=>{
+      for(const [key,v] of Object.entries({x:a.side*3.35,y:1.7,z:1.9,pitch:-.2,yaw:a.side*1.1,open:.08,ex:a.side*3.7,ey:3.1,ez:1.3}))a[key]=mix(a[key],v,k);
+      a.grip=0;
+    };
+    if(t>.53){
+      R.x=mix(R.x,-1.34,reach);R.y=mix(R.y,2.35+.968*liftCap,reach);
+      R.z=mix(R.z,140.32-boss.z,reach);R.pitch=mix(R.pitch,-Math.PI,reach);
+      R.ex=mix(R.ex,-3.62,reach);R.ez=mix(R.ez,1.32,reach);
+      relax(R,rest);
+    }
+    L.grip=1-retract;
+    if(retract){
+      relax(L,retract);L.grip=1-retract;
+    }
+    if(t<release){
+      carry(px,py,wrist);real.face=-Math.PI/2;
     }else{
-      const u=clamp((t-1.56)/.91,0,1);
-      carry(lane+.85-5.75*u,2.11*(1-u)+2.93*u*(1-u)*4,mix(S.stop+3.76+5.4,154.7,1-(1-u)**1.24));
-      if(u===1&&!M.landed){M.landed=true;env.down();env.sound('impact')}
+      const g=env.gravity,air=.86,up=(g*air*air*.5-2.47)/air;
+      const v=Math.min(air,t-release),slide=clamp((t-release-air)/.24,0,1);
+      const speed=(153.45-launch)/(air+.12);
+      carry(px+(6.21-px)*v/air,Math.max(0,2.47+up*v-g*v*v*.5),launch+speed*(v+.12*slide*(2-slide)));
+      P.vz=speed*(1-slide);P.vy=v<air?up-g*v:0;P.vx=v<air?(6.21-px)/air:0;
+      if(v>=air&&!M.landed){M.landed=t;env.down();env.sound('impact')}
     }
-    if(t>=2.76&&!B.capOff){
+    // The upturned jaw meets the underside of the cap at 25.035.
+    if(t>.91&&!B.capOff&&R.y+H+tip>=25.035){
       B.capOff=true;M.capFall={t:0};M.wet=1;env.sound('cap');env.sound('splash');
     }
-    if(t>=3.74){
-      boss.bank=0;boss.mode='drag';boss.gait+=dt;
-      boss.pulling=(boss.gait%(st.t.PULL+st.t.REST))<st.t.PULL;
-      // Pass between the truss at (152,-21.8) and the landing, then turn.
-      const [px,pz]=toPad(OX()+S.park[0],DZ+S.park[1]);
-      boss.x+= (px-lane)*span(t,5.52,.76)-.49*Math.sin(Math.PI*span(t,4.86,.82));
-      boss.z=mix(boss.z,pz,through);
-      boss.yaw=(Math.PI+.88)*span(t,5.87,.91);
-      const prev=arms.map(a=>({...a}));poseHaul();const u=span(t,3.74,.42);
-      arms.forEach((a,i)=>{for(const key of keys)a[key]=mix(prev[i][key],a[key],u)});
-      restArms(span(t,5.89,.72));
+    if(t>=4.18){
+      M.holding=st.worksGrip=false;B.finish();env.land(true);
+      M.state='enter';M.t=0;boss.bank=0;
     }
-    if(t>=6.86){
-      B.finish();M.holding=st.worksGrip=false;env.land(true);parked();arena.reset();arena.yaw=-Math.PI+.88;boss.yaw=arena.yaw;
+  }
+  // Gameplay is live. Only the crawler follows the recovery and crawl.
+  M.entryAt=t=>[mix(ZC-S.gateZ,ZC-S.park[1],span(t,2.91,1.07)),
+    mix(140,S.park[0],span(t,.83,3.12))];
+  function enter(dt){
+    const t=M.t+=dt;
+    [boss.x,boss.z]=M.entryAt(t);
+    // Pass between the seated landing mark and the south wall before
+    // rounding the truss. Use the arena hull radius for a moving player.
+    const dx=P.x-boss.x,dz=P.z-boss.z,d=Math.hypot(dx,dz),r=boss.r+.35;
+    if(d<r&&P.y<H+boss.height&&P.z>146.6){
+      P.x=boss.x+dx*r/Math.max(.001,d);P.z=boss.z+dz*r/Math.max(.001,d);
     }
+    boss.yaw=-(Math.PI-.88)*span(t,3.17,.95);
+    const k=span(t,0,.83);
+    if(t<.83){boss.heave=-.18*(1-k);boss.lean=-.16*Math.sin(k*Math.PI);return}
+    boss.mode='drag';boss.gait+=dt;
+    boss.pulling=boss.gait%(st.t.PULL+st.t.REST)<st.t.PULL;
+    poseHaul();restArms(1-span(t,.83,.32)+span(t,3.45,.52));
+    if(t>=4.12){parked();arena.reset();arena.yaw=-Math.PI+.88;boss.yaw=arena.yaw}
   }
   function poseHaul(){
     const cyc=st.t.PULL+st.t.REST,g=boss.gait%cyc,load=boss.pulling?Math.sin(Math.PI*g/st.t.PULL):0;
@@ -291,6 +322,7 @@ globalThis.createWorksChase=function(d,w){
     env=e;real=e.player;
     if(!dt)return;
     if(!w.cleared&&w.tripped&&(onDeck(real)||B.done&&inArena(real)))globalThis.joelAudio?.warmCrawler?.();
+    if(M.state==='enter'){enter(dt);return}
     if(B.done){
       if(M.state!=='parked')parked();
       if(arena.state==='off'&&!w.cleared||arena.state==='off'&&B.frozen)arena.reset();
@@ -319,6 +351,7 @@ globalThis.createWorksChase=function(d,w){
       boss.zone=null;boss.mode='drag';boss.gait+=dt;
       boss.pulling=(boss.gait%(st.t.PULL+st.t.REST))<st.t.PULL;
       boss.z=Math.min(S.stop,boss.z+dt*(boss.pulling?10.2:1.45));
+      boss.x=(ZC-S.gateZ)*span(boss.z,S.stop-10,9.95);
       poseHaul();
       if(boss.z>=S.stop&&env.health())startGrab();
       return;

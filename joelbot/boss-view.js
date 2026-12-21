@@ -1,6 +1,6 @@
 import {backupFinish} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
-import {loadCarrier} from './canopy-boss-art.js?v=0.563.0-dev';
+import {loadCarrier} from './canopy-boss-art.js?v=0.565.0-dev';
 import {carrierSteps} from './carrier-steps.js?v=0.563.0-dev';
 import {wreckFx} from './canopy-boss-wreck.js?v=0.558.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages and bombs.

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.564.1-dev';
+const buildVersion='0.567.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -187,7 +187,8 @@ if(chaseStation)platforms.push(chasePad);
 const chaseEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health};
 // v0.414 Filter Works campaign breach and catwalk chase (works-chase.js through greybox works.chaseTick).
 // knock: the scripted burst bump, never a health loss. pain: exactly one hit from the hydraulic catch.
-const worksEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health,
+const worksEnv={get gravity(){return gravity},
+  deckHit(){airborne=false;flight='ordinary';strike(.69);puff()},get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health,
   get grounded(){return !airborne},
   knock(vx,vz,up=3.4){if(!health)return;protection=Math.max(protection,3.4);launch(up,'hurt');player.vx=vx;player.vz=vz;daze(tumbleDuration)},
   capture(){
@@ -199,12 +200,12 @@ const worksEnv={get player(){return player},get time(){return waterClock},damage
     attack=spinDuration;rotorTime=spinHeld=extraTurns=0;strike(.8);sound('spin');
   },
   down(){
-    player.face=Math.PI/2;daze(tumbleDuration);strike(.82);puff();
-    angle=targetAngle=-.69;pitch=targetPitch=.16;
+    daze(tumbleDuration);tumble=false;player.face=-Math.PI/2;strike(.82);puff();
+    angle=targetAngle=1.765;pitch=targetPitch=.115;
   },
   land(arena){
     resetMoves();daze(0);flight='ordinary';grace=.11;airborne=false;
-    player.vx=player.vy=player.vz=0;player.face=arena?Math.PI/2:-Math.PI/2;
+    player.vx=player.vy=player.vz=0;player.face=-Math.PI/2;
     protection=arena?1.15:.32;
     edgeTurn=manualLook=0;targetAngle=angle;targetPitch=pitch;
   },
@@ -2905,7 +2906,7 @@ function step(dt){
     waterClock+=dt;demo.works.chaseTick(dt,worksEnv);updateAttack(dt);
     protection=Math.max(0,protection-dt);
     const m=demo.works.chase;
-    if(m.state==='breakout'&&m.landed&&m.t<5.83)dazed=.43;
+    if(m.state==='breakout'&&m.landed)dazed=0;
     if(m.state==='breach'&&m.knock&&m.t<1.88)dazed=Math.max(dazed,.43);
     cx=player.x;cy=player.y+.85;cz=player.z;
     return;
@@ -3740,6 +3741,7 @@ function render(elapsed,benchPose){
     tumbleSpeed:tumble&&dazed?tumbleSpeed:0,
     tumble:tumble&&dazed?smooth((tumbleDuration-dazed)/.37)*smooth(dazed/.28):0,
     health,hitPulse,dazed,hero,corkscrew,extraTurns,attack,spinDuration,overheated:overheated&&!airborne,npcLean:demo?.crowd?.contact?.lean||0,
+    worksSeat:carry?.landed&&carry.state==='breakout'?smooth((carry.t-carry.landed)/.18)*(1-smooth((carry.t-3.37)/.64)):0,
     throwCounter:brace||throwCounter,
     slide:bowlLab?.ride?1:demo?.sliding?.orange?Math.max(.01,slide):slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration,...benchPose
   });

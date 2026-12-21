@@ -16,9 +16,9 @@ import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.510.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.553.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.528.0-dev';
-import {bossEffects} from './boss-view.js?v=0.563.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.564.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.564.0-dev';
+import {bossEffects} from './boss-view.js?v=0.565.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.567.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.567.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.492.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.564.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.567.0-dev';
 import {landView} from './world.js?v=0.522.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -347,6 +347,22 @@ function pulseEffects(scene){
     arm=rig.limbs.find(q=>q.side<0);pivot=rig.root;
     return (p,s,smooth)=>{
       const result=solve(p,s,smooth),v=s.pulse;
+      if(s.worksSeat){
+        const k=s.worksSeat,lerp=(a,b)=>a+(b-a)*k;
+        rig.pivot.rotation.set(lerp(rig.pivot.rotation.x,-.43),0,-.08*k);
+        rig.pivot.position.y=lerp(rig.pivot.position.y,.415);
+        rig.body.rotation.z*=1-k;rig.head.rotation.z*=1-k;
+        rig.head.rotation.x=lerp(rig.head.rotation.x,.23);
+        for(const {side,arm,elbow,leg,knee,ankle}of rig.limbs){
+          leg.rotation.x=lerp(leg.rotation.x,-1.29+side*.08);
+          knee.rotation.x=lerp(knee.rotation.x,.73-side*.15);
+          leg.rotation.z=lerp(leg.rotation.z,side*.37);
+          ankle.rotation.x=lerp(ankle.rotation.x,.24);
+          arm.rotation.x=lerp(arm.rotation.x,.93);
+          arm.rotation.z=lerp(arm.rotation.z,side*.51);
+          elbow.rotation.x=lerp(elbow.rotation.x,-.34);
+        }
+      }
       if(!v||s.attack||s.free||s.dazed)return result;
       const reach=v.source?smooth(v.held/.16):v.shot?1-smooth((v.shot.age-.085)/.23):0;
       if(reach){
