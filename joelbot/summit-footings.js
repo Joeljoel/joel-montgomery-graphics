@@ -59,7 +59,7 @@ function cradle(source,hull,pose,frame,width){
 
 // Keep original columns until the kit has loaded and we have measured
 // the underside of the real slide. In particular the bowl is not level.
-export function dressSummit(live,frame,runs,d,targets,seatWest){
+export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
   parkAsset('SummitKit',asset=>{
     const nodes=Object.fromEntries(asset.children.map(n=>[n.name,n]));
     const {Ledge,Cascades,Column,Socket,Pivot,Saddle,Plinth}=nodes;
@@ -77,17 +77,32 @@ export function dressSummit(live,frame,runs,d,targets,seatWest){
       const names=['Wave_Wall','Gap_Bank'];
       const shapes=names.map(n=>kit.getObjectByName(n));
       if(shapes.some(o=>!o?.isMesh||!o.geometry.attributes.color))return;
+      if(shapes[1].userData.returnCut!=='palm-585'||shapes[1].geometry.index?.count!==35130)return;
       kit.updateMatrixWorld(true);
       const geo=mergeGeometries(shapes.map(o=>o.geometry.clone().applyMatrix4(o.matrixWorld)));
       if(!geo||geo.attributes.position.count<1800)return;
       const m=new T.Mesh(geo,stone);
       m.name='Wave Pool and gap · remodelled bedrock';m.receiveShadow=true;m.castShadow=false;
       stoneSkin(m,ROCK.natural,'Wave Pool and sunken bank · Blender bedrock remodel',undefined,.32,true);
-      live.add(m);Ledge.visible=false;
+      live.add(m);Ledge.visible=false;bankPanel.visible=false;
+      // Re-seat just the two trailing plant clusters on the cut bank.
+      // Remove the old height-dependent overhang, retaining leaf shapes.
+      const leaves=Cascades.geometry.attributes.position;
+      for(let i=0;i<leaves.count;i++){
+        const x=leaves.getX(i),y=leaves.getY(i);
+        if(x< -6&&leaves.getZ(i)< -61){
+          // Leave the camera channel around the outlet clear.
+          leaves.setX(i,x+(x< -11?2.36:-.54));
+          const jut=.25+3.44*T.MathUtils.clamp((9.48-y)/9.4,0,1);
+          leaves.setZ(i,leaves.getZ(i)-jut+.014);
+        }
+      }
+      leaves.needsUpdate=true;
+      Cascades.geometry.computeBoundingSphere();
       // Stage only. The original merged draw is the fallback. Its second index
       // span is Gap_Bank, with its existing transform, normals and material.
       const west=shapes[0].geometry.index?.count,bank=shapes[1].geometry.index?.count;
-      if(west!==56700||bank!==36102||geo.index?.count!==west+bank)return;
+      if(west!==56700||bank!==35130||geo.index?.count!==west+bank)return;
       parkAsset('WestOutcrop',art=>{
         const outcrop=art.getObjectByName('WestOutcrop');
         if(!outcrop?.isMesh||outcrop.parent!==art||outcrop.userData.revision!=='west-501-cut')return;
@@ -105,7 +120,7 @@ export function dressSummit(live,frame,runs,d,targets,seatWest){
         geo.setDrawRange(west,bank);
         d.enableWaveWestFit();
       },'west-501-cut');
-    },'0.491.0-dev');
+    },'0.585.0-dev');
     // Use the exact swept underside, even when the opaque GLB replaces its
     // draw. Never discover supports by scanning the other rides at crossings.
     frame.updateWorldMatrix(true,true);

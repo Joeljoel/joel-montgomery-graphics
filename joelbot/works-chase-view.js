@@ -260,11 +260,14 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     vessel.add(body,seam,rupture);clamps.add(hanger);fallback.visible=false;
     body.castShadow=true;
   },'0.583.0-dev');
+  // Continuous sleeves. Reuse the rings, normals and centreline on each
+  // change of pose, including a reset directly to the spent tank.
+  const feedSteps=30,sides=9;
   const hoses=[-1,1].map(s=>{
-    const pipe=new T.InstancedMesh(new T.CylinderGeometry(.081,.081,1,9,1,true),
-      new T.MeshStandardMaterial({color:s>0?0xf28c13:0x173a4a,roughness:.45}),14);
+    const geo=new T.TubeGeometry(new T.LineCurve3(new T.Vector3(),up),feedSteps,.081,sides);
+    const pipe=new T.Mesh(geo,new T.MeshStandardMaterial({color:s>0?0xf28c13:0x173a4a,roughness:.45}));
     pipe.name='Oil feed '+s;pipe.frustumCulled=false;tank.add(pipe);
-    return pipe;
+    return {geo,points:Array.from({length:feedSteps+1},()=>new T.Vector3())};
   });
   const stain=new T.MeshStandardMaterial({color:0x160f23,metalness:.34,roughness:.21});
   const leak=new T.InstancedMesh(new T.SphereGeometry(1,8,5),stain,10);
@@ -277,21 +280,68 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   shoe.rotation.x=-Math.PI/2;
   const a0=new T.Vector3(),a1=new T.Vector3(),a2=new T.Vector3(),a3=new T.Vector3();
   const path=new T.CubicBezierCurve3(a0,a1,a2,a3);
+  const radial=new T.Vector3(),cross=new T.Vector3(),tangent=new T.Vector3();
+  const rings=Array.from({length:sides+1},(_,k)=>{
+    const a=k*2*Math.PI/sides;
+    return [Math.cos(a),-Math.sin(a)];
+  });
+  function sleeve({points,geo}){
+    const {position,normal}=geo.attributes;
+    radial.set(0,0,1);
+    for(let j=0;j<=feedSteps;j++){
+      const p=points[j];
+      tangent.subVectors(points[Math.min(feedSteps,j+1)],points[Math.max(j-1,0)]).normalize();
+      cross.crossVectors(tangent,radial).normalize();
+      radial.crossVectors(cross,tangent);
+      for(let k=0;k<=sides;k++){
+        const i=j*(sides+1)+k,[c,s]=rings[k];
+        va.copy(radial).multiplyScalar(c).addScaledVector(cross,s);
+        normal.setXYZ(i,va.x,va.y,va.z);
+        va.multiplyScalar(.081).add(p);
+        position.setXYZ(i,va.x,va.y,va.z);
+      }
+    }
+    position.needsUpdate=normal.needsUpdate=true;
+  }
   let lastDrop;
   function poseTank(t){
-    // The heavy end swings under the feeds. Stop on the shoe, then bounce on the rim.
-    const u=Math.min(1,t/.87),v=Math.max(0,t-.87),landing=Math.sin(v*19)*Math.exp(-9*v);
-    const rot=-Math.PI/2*(1-ease((u-.21)/.62))+.087*landing;
-    const x=-.26*Math.sin(u*Math.PI)+.06*landing;
-    const y=29-7.097*u*u+.145*Math.abs(landing);
-    vessel.position.set(x,y,-1.51*(1-ease(u/.425))+.18*Math.sin(u*Math.PI));vessel.rotation.z=rot;
+    // The outer edge of the port-side lug carries the load for another
+    // 120 ms. Rotate around its actual seat before the second pin shears.
+    const release=.12,hit=.87,dt=Math.max(0,t-hit),free=hit-release;
+    const q=Math.min(1,Math.max(0,(t-release)/free));
+    const pivot=.103,tip=.096,foot=1.903,rim=.606;
+    const a=pivot*Math.min(1,t/release)**2;
+    const startX=.991*(1-Math.cos(a))+1.104*Math.sin(a);
+    const startY=29+1.104*(1-Math.cos(a))-.991*Math.sin(a);
+    const touchX=rim*(1-Math.cos(tip))+foot*Math.sin(tip);
+    const touchY=20+foot*Math.cos(tip)+rim*Math.sin(tip);
+    const spin=2*pivot/release;
+    const vx=spin*(.991*Math.sin(a)+1.104*Math.cos(a));
+    const vy=spin*(1.104*Math.sin(a)-.991*Math.cos(a));
+    // Parabolic descent, carrying the release velocity. The broken saddle
+    // kicks the shell clear of the header while the lines check lateral travel.
+    const turn=a+spin*free*q+(Math.PI/2-tip-pivot-spin*free)*q*q;
+    let rot=turn-Math.PI/2;
+    let x=startX+(touchX-startX)*q*q+vx*free*q*(1-q)**3;
+    let y=startY+vy*free*q+(touchY-startY-vy*free)*q*q;
+    const z=-1.51*(1-ease(q/.39))+.087*Math.sin(Math.PI*q)**2;
+    if(t>=hit){
+      // Roll over the first rim contact, rock once on the opposite edge,
+      // then sit flat. Never lift the shoe off the deck after touchdown.
+      const roll=Math.min(1,dt/.066),settle=Math.min(1,Math.max(0,(dt-.066)/.185));
+      rot=-tip*(1-roll)*(1-.36*roll)+.021*4*settle*(1-settle);
+      const edge=rot>0?-rim:rim;
+      x=edge*(1-Math.cos(rot))-foot*Math.sin(rot);
+      y=20+foot*Math.cos(rot)-edge*Math.sin(rot);
+    }
+    vessel.position.set(x,y,z);vessel.rotation.z=rot;
     vessel.updateMatrix();
-    shoe.visible=u>.64;shoe.material.opacity=.33*ease((u-.64)/.36);
+    shoe.visible=q>.60;shoe.material.opacity=.33*ease((q-.60)/.4);
     pins.visible=t>0;
     if(pins.visible){
       for(let i=0;i<4;i++){
         const side=i<2?-1:1,k=i%2;
-        const time=Math.min(t,1.46),age=Math.max(0,time-.96);
+        const time=Math.min(1.46,Math.max(0,t-(side>0?release:0))),age=Math.max(0,time-.96);
         const h=Math.max(0,10.04-10.9*time*time)+Math.max(0,age*(3.56-10.9*age));
         const tilt=time<.96?time*(9+i):Math.PI/2+Math.cos(age*20+i)*Math.exp(-age*10)*.65;
         dummy.position.set(side*(.87+.32*time),20.08+h,-1.24+1.87*(1-Math.exp(-6*time))+(1.24+.61*k)*time);
@@ -300,27 +350,31 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       }
       pins.instanceMatrix.needsUpdate=true;
     }
-    // Two continuously connected pressure hoses pay out from fixed overhead guides.
+    // Material pays through the two fixed ceiling guides. Leave a service
+    // bend at the couplings, draw it out, then let the lower spans sag.
     for(let i=0;i<2;i++){
-      const s=i*2-1,r=s*.254;
+      const s=i*2-1,r=s*.254,feed=hoses[i];
+      const draw=ease((q-.32)/.68),deployed=ease((q-.32)/.55);
+      const tail=Math.exp(-4.8*dt)*(1-ease((dt-.72)/.25));
+      const load=draw*(1-ease(dt/.24));
+      const lag=tail*Math.sin((14-s*1.8)*dt);
       a0.set(0,2.165,r).applyMatrix4(vessel.matrix);
-      a1.set(0,2.61,r).applyMatrix4(vessel.matrix);
-      // Feed behind the stowed grate. Its free edge sweeps out to z -16.49.
-      const draw=ease((u-.68)/.32);
-      a1.z+=(-1.31+s*.11-a1.z)*draw;
-      a1.z-=.98*Math.sin(u*Math.PI);
-      a2.set(2.5-.67*u,29.76,-1.95+s*.105);
+      a1.set(0,2.165+1.09-.56*deployed,r).applyMatrix4(vessel.matrix);
       a3.set(2.5,31.74,-1.51+r);
-      va.copy(a0);
-      for(let j=0;j<14;j++){
-        path.getPoint((j+1)/14,vb);
-        axis.subVectors(vb,va);const len=axis.length();
-        dummy.position.lerpVectors(va,vb,.5);
-        dummy.quaternion.setFromUnitVectors(up,axis.normalize());
-        dummy.scale.set(1,len+.022,1);dummy.updateMatrix();
-        hoses[i].setMatrixAt(j,dummy.matrix);va.copy(vb);
+      a2.copy(a3);a2.y-=1.38+1.9*draw;
+      a2.x+=.35*(1-deployed);
+      const belly=(.45-.22*s)*draw-.51*load+.22*lag;
+      for(let j=0;j<=feedSteps;j++){
+        const u=j/feedSteps,p=path.getPoint(u,feed.points[j]);
+        const mid=16*u*u*(1-u)*(1-u);
+        p.x+=mid*(belly*(1.27-.65*u)-s*.19*(1-draw));
+        p.z+=mid*(.11*lag+.13*s*draw);
+        // Lead both hoses behind the retracted grate before they rise
+        // past its edge. Keep the lower section in front of the header.
+        const bend=Math.max(25.12,a0.y);
+        p.z+=(a3.z-p.z)*ease((p.y-bend)/(Math.max(28.97,bend+1.02)-bend));
       }
-      hoses[i].instanceMatrix.needsUpdate=true;
+      sleeve(feed);
     }
   }
   function oilSystem(){

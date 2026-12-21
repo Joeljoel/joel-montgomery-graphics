@@ -488,6 +488,15 @@ function createGreybox(){
   const RECESS={x:wallX-3.5,z0:-61,z1:-40.5,top:13.5};
   const westWall=Object.assign(bed(RECESS.x-1,(RECESS.z0+RECESS.z1)/2,2,RECESS.z1-RECESS.z0,13.5,'wall'),{outletRock:true});
   const outletReturns=[[bankEdge,RECESS.z0],[RECESS.z1,joinZ]].map(([a,b])=>Object.assign(bed((RECESS.x+wallX)/2,(a+b)/2,wallX-RECESS.x,b-a,13.5,'wall'),{outletRock:true}));
+  // Complete the bank end and the tall outlet wall. Keep the original
+  // submerged recess, lower returns, and solid pipe on their exact lines.
+  const endDepth=RECESS.z0-bankEdge, endZ=(RECESS.z0+bankEdge)/2;
+  const outletCap=[
+    bed(RECESS.x-1,endZ,2,endDepth,RECESS.top,'wall'),
+    bed((RECESS.x-2+wallX)/2,endZ,wallX-RECESS.x+2,endDepth,21,'wall',21-RECESS.top),
+    bed(RECESS.x-1,westWall.z,2,westWall.d,21,'wall',21-RECESS.top)
+  ];
+  for(const b of outletCap)b.outletRock=true;
   const recessFloor=bed((RECESS.x+wallX)/2,(RECESS.z0+RECESS.z1)/2,wallX-RECESS.x,RECESS.z1-RECESS.z0,0,'gap');
   // The outlet pipe itself is solid (it juts 1.9 m from the face; its lowest inside lip is 11.59, 3.69 above Pump 2's 7.9).
   const outletPipe=Object.assign(bed(RECESS.x+1,-57,2,3.4,15.2,'wall',3.4),{outletRock:true});
@@ -1142,7 +1151,7 @@ function createGreybox(){
   }
   // Pump 1's feed: over the hill, down the gap's west wall, out of a spout.
   // The flow leaves the outlet mouth (inside bottom of the bore) and falls into the Gap.
-  const feed={spout:{x:RECESS.x+1.9,y:11.6,z:-57},recess:RECESS,returns:outletReturns,floor:recessFloor,pipe:outletPipe};
+  const feed={spout:{x:RECESS.x+1.9,y:11.6,z:-57},recess:RECESS,cap:outletCap,returns:outletReturns,floor:recessFloor,pipe:outletPipe};
   // Keep the last span tangent to the long axis of the splashdown pool.
   const route=[[dockX+4,palm.pad.z,launchY+.12],[-136,13.5,28.38],[-134,16,26.3],[-130,19,23.25],[-126,dockZ+24,20.8],
     [-121,31,20],[-105,34,19],[-94,25,17.8],

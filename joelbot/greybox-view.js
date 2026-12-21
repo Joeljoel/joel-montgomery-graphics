@@ -23,8 +23,8 @@ import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.582.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.583.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.509.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.587.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.585.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.541.0-dev';
@@ -1204,7 +1204,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const benchTag=(o,k)=>{if(o)o.userData.bench=k;return o};
   const O=d.origin,g=group(scene,O,0,0),live=group(scene,O,0,0);
   const nursery=plantedBanks(live);
-  const wheelCore=group(live);
+  const wheelCore=group(live),westFallback=group(live),bankPanel=group(live);
   const gapFinish=gapStone(d),shade=sceneryShadows(live);
   const summitFurniture=group(live);
   summitFurniture.name='Summit · original boarding furniture fallback';
@@ -1310,7 +1310,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     if(b===d.bank&&d.canopy?.hydro){  // v0.97: the bank keeps its collision; its drawn block leaves the turbine pit open
       const P=d.canopy.hydro.pit,x0=b.x-O-b.w/2,x1=b.x-O+b.w/2,z0=b.z-b.d/2,z1=b.z+b.d/2,y0=b.h-b.thickness,c=0xc3895f;
       const slab=(ax,bx,az,bz,top)=>box(g,c,(ax+bx)/2,(y0+top)/2,(az+bz)/2,bx-ax,top-y0,bz-az);
-      slab(x0,P.x0,z0,z1,b.h);slab(P.x0,x1,z0,P.z0,b.h);slab(P.x0,x1,P.z1,z1,b.h);slab(P.x0,x1,P.z0,P.z1,P.floor);
+      // Remove only the bank's south plane behind the two carved spans.
+      // Keep its original panel until the validated bank export is ready.
+      const main=slab(x0,P.x0,z0,z1,b.h),geo=main.geometry.clone();
+      const n=geo.attributes.normal,ix=[];
+      for(const i of geo.index.array)if(n.getZ(i)<.99)ix.push(i);
+      geo.setIndex(ix);geo.clearGroups();main.geometry=geo;
+      const face=(parent,a,b,lo,hi)=>part(parent,new T.PlaneGeometry(b-a,hi-lo),c,(a+b)/2,(hi+lo)/2,z1);
+      face(g,x0,-16.5,y0,b.h);face(g,-5.75,P.x0,y0,b.h);
+      face(g,-16.5,-5.75,y0,-.05);face(bankPanel,-16.5,-5.75,-.05,b.h);
+      slab(P.x0,x1,z0,P.z0,b.h);slab(P.x0,x1,P.z1,z1,b.h);slab(P.x0,x1,P.z0,P.z1,P.floor);
       continue;
     }
     if(b.kind==='wall'&&b.x===O&&b.z===-122&&b.h===32&&b.w===78&&b.d===6){
@@ -1318,7 +1327,20 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       continue;
     }
     if(b===d.canopy.hydro.wheel.ridge){
-      box(g,0xa06345,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);continue;
+      // Keep the solid ridge, its top and the three other sides. Only
+      // the two exposed planes above the paving gives way to the carving.
+      const core=box(g,0xa06345,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+      const geo=core.geometry.clone(),ix=[],n=geo.attributes.normal;
+      for(const k of geo.index.array)if(n.getX(k)<.99&&n.getZ(k)<.99)ix.push(k);
+      geo.setIndex(ix);geo.clearGroups();core.geometry=geo;
+      const face=(root,lo,hi)=>{
+        const m=part(root,new T.PlaneGeometry(b.d,hi-lo),core.material,b.x-O+b.w/2,(hi+lo)/2,b.z);
+        m.rotation.y=Math.PI/2;
+        part(root,new T.PlaneGeometry(b.w,hi-lo),core.material,b.x-O,(hi+lo)/2,b.z+b.d/2);
+      };
+      face(g,b.h-b.thickness,9.44);
+      face(westFallback,9.44,b.h);
+      continue;
     }
     if(b.cut&&b!==d.eastWall){cutWall(palette.wall??white,[[33,b.z+b.d/2],[33,b.z-b.d/2],[39,b.z-b.d/2]],b.h-b.thickness,b.h);continue}
     if(b===d.eastWall){ // v0.91.2: draw the wall in two pieces so the shortcut slot (z -44 +-1.5, collision already cut) is a real opening
@@ -5340,10 +5362,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
      label(g,i===1?'PUMP 1':'CANOPY FLOW',fx,ly,mz,2.4,.55).rotation.y=Math.PI/2;
    });}
   // Palm outlet (after v0.447): recessed layered rock face, rocky returns and one bolted outlet from the Blender kit
-  // assets/PalmOutlet.glb (source ../Joelbot/palm-outlet448/blender). Its Principled materials are used as exported.
+  // assets/PalmOutlet.glb (source ../Joelbot/join585/art). Its Principled materials are used as exported.
   // Plain boxes stand in for the outlet beds until the kit is in (and stay if it never loads).
   const f=d.feed.spout,outletHold=group(live);outletHold.name='Palm outlet fallback';
-  for(const b of [d.westWall,...d.feed.returns]){
+  for(const b of [d.westWall,...d.feed.returns,...d.feed.cap]){
     const m=box(outletHold,0xb46e46,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
     stoneSkin(m,ROCK.wet,'Fallback · Palm outlet retaining');
   }
@@ -5355,7 +5377,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       stoneSkin(kit.getObjectByName(name),ROCK.wet,'Palm water outlet sandstone only',undefined,.45);
     live.add(kit);outletHold.removeFromParent();
     outletHold.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
-  },'0.455.0-dev');
+  },'0.585.0-dev');
   // The flow: a tapering tube on the real ballistic arc from inside the mouth down to the current water (or the dry
   // floor). It grows out of the mouth at the Pump 1 activation beat; a restored save starts with it already running.
   const stream=(()=>{
@@ -5701,7 +5723,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const elbow=d.slide.track[127];
   poles.push({x:elbow.x,y:elbow.y-.39,z:elbow.z,face:elbow.face,width:d.slide.widthScale,
     hull:palmShells.get(d.slide),anchor:new T.Vector3(O-87.39,14.4,-7.72),retire(){}});
-  dressSummit(live,chuteRoot,[[summitMounts,kitPosts],[palmMounts,poles]],d,kitShells,seatWest);
+  dressSummit(live,chuteRoot,[[summitMounts,kitPosts],[palmMounts,poles]],d,kitShells,seatWest,bankPanel);
   label(slideDetails,'MAIN FLUME · LATER',-7,10.6,68,6,1).rotation.y=Math.PI/2;
   // v0.97 Sun Wheel, its turbine and the river intake (logic: greybox.js canopy.hydro). Replaces the static far-bank
   // silhouette. The wheel reuses the original Splash Heights model (world.js sunWheelFrame) and its stepped motion;
@@ -5791,7 +5813,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       }
     }
     bake(wheelCore,'Original east and back retaining walls');
-    dressWheelPlaza(live,W,S,O,pavers,summitFurniture,d,wheelCore);
+    dressWheelPlaza(live,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback);
 
     bake(summitFurniture);
     const matchDeck=(b,x,h,z,w,d)=>Math.abs(b.x-O-x)<.001&&Math.abs(b.h-h)<1e-5&&b.z===z&&b.w===w&&b.d===d;
@@ -5871,6 +5893,58 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   if(westCore)g.add(westCore); // Keep the guarded span last in the batch.
   const shellBake=bake(g,'Basin Plaza rock banking and wave toes');
   if(shellBake)gapFinish.bedBake(shellBake.material);
+  // Only the first bay and south end of the old west Macro3 buttress.
+  // Keep the full rock if either the legacy shape or the carving changes.
+  const endWall=d.platforms.find(b=>b.kind==='wall'&&b.x-O===-36&&b.z===-91.65&&
+      b.w===6&&b.d===54.7&&b.h===30&&b.thickness===38);
+  if(endWall&&shellBake)parkAsset('RailEnd',kit=>{
+    const m=kit.getObjectByName('RailEnd'),wave=live.getObjectByName('Wave Pool sandstone reveal');
+    if(!wave?.material?.map||!m?.isMesh||m.userData.cutFaces!==60||
+       !m.geometry.attributes.color||!m.geometry.attributes.uv||m.geometry.index?.count!==14994)return;
+    kit.updateMatrixWorld(true);
+    if(!m.matrixWorld.equals(new T.Matrix4()))return;
+    const old=shellBake.geometry,p=old.attributes.position;
+    if(old.index||old.groups.length)return;
+    const cut=[];
+    for(let i=0;i<p.count;i+=3){
+      if(p.getZ(i)>-64.29||p.getZ(i)<-69.78||p.getX(i)>-32.99||p.getX(i)<-39.01)continue;
+      let end=true,side=true;
+      for(let k=i;k<i+3;k++){
+        const x=p.getX(k),y=p.getY(k),z=p.getZ(k);
+        if(y<8.42||y>25.55||x< -39.01||x> -32.99){end=side=false;break}
+        const outer=Math.abs(z+64.3)<.001;
+        end&&=outer;
+        side&&=x>=-34.04&&(outer||Math.abs(z+69.77)<.001);
+      }
+      if(end||side)cut.push(i);
+    }
+    if(cut.length!==60)return;
+    // Continue the west terrace's atlas coordinates around the corner.
+    const {position:q,uv}=m.geometry.attributes,rim=d.recess.rim;
+    let run=0;
+    for(let i=0;i<15;i++)run+=Math.hypot(rim[i][0]-rim[i+1][0],rim[i][1]-rim[i+1][1])*(i===0?.36:i===14?.645:1);
+    const height=d.pools.wave.waterfall.top-d.wave.surface+.08;
+    for(let i=0;i<q.count;i++){
+      const x=q.getX(i),y=q.getY(i),z=q.getZ(i),s=(uv.getX(i)-.5)*12;
+      if(x> -32.999||x< -39.001||z< -69.771||z> -64.299||y<8.42||y>25.55)return;
+      const v=((y-9.44)/height+.16)%2;
+      uv.setXY(i,.71+(34.2+3.7-s+.045*(y-9.44))/run,.25+.75*(v<1?v:2-v));
+    }
+    // Remove just the two old strips, retaining the unindexed tail for seatWest.
+    const geo=new T.BufferGeometry();
+    for(const [name,attr] of Object.entries(old.attributes)){
+      const n=attr.itemSize,out=new attr.array.constructor((p.count-3*cut.length)*n);
+      let from=0,to=0;
+      for(const stop of [...cut,p.count]){
+        out.set(attr.array.subarray(from*n,stop*n),to*n);
+        to+=stop-from;from=stop+3;
+      }
+      geo.setAttribute(name,new T.BufferAttribute(out,n,attr.normalized));
+    }
+    m.material=wave.material;m.receiveShadow=m.castShadow=true;
+    shellBake.geometry=geo;old.dispose();
+    live.add(kit);
+  },'0.586.0-dev');
   // The practice pools share one static shell and one movable security grille.
   const yardGate=group(live);
   let tutorialArt=null,tutorialScreens=null;
@@ -7671,7 +7745,7 @@ function summitReturnNet(parent,leg,{arch,sides},fabric){
 
 
 // The tower bolts to the isolated upper bench. All coordinates are park-local.
-function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore){
+function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback){
   const g=group(parent),steel=0x456f89,steelHi=0x92c5dc,gold=0xffb52d,teal=0x097888,navy=0x163854;
   const h=W.ridge.h,deck=S.deck.h,frame=deck+4.55;
   const rearFallback=group(g);
@@ -7740,14 +7814,15 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore){
   // vertical reveal at the car transfer.
   const tones=[0xbd7951,0xcb8c5e,0xd59b68,0xdcac79,0xb9714f];
   const leaf=new T.IcosahedronGeometry(1,0),colors=[0x126745,0x3d8d37,0x77ad38,0x94bb38];
-  function spray(x,y,z,r){
+  const westFronds=[];
+  function spray(x,y,z,r,root=g){
     for(let i=0;i<11;i++){
       const a=i*2.4,s=r*(.68+.38*rand());
-      const m=part(g,leaf,colors[i%4],x+.48*s*Math.sin(a),y+s*.32,z+.48*s*Math.cos(a));
+      const m=part(root,leaf,colors[i%4],x+.48*s*Math.sin(a),y+s*.32,z+.48*s*Math.cos(a));
       m.scale.set(.24*s,.72*s,.15*s);m.rotation.order='YXZ';m.rotation.set(.5+i*.09,a,0);
     }
     for(let i=0;i<4;i++){
-      const m=part(g,leaf,i%2?0xffb627:0xf15d2f,x+r*(rand()-.5),y+.81*r,z+r*(rand()-.5));m.scale.setScalar(.2*r);
+      const m=part(root,leaf,i%2?0xffb627:0xf15d2f,x+r*(rand()-.5),y+.81*r,z+r*(rand()-.5));m.scale.setScalar(.2*r);
     }
   }
   function bluff(x,z,len,along,base,height,rows,depth,rockGroup=g){
@@ -7769,16 +7844,18 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore){
       rockPart(part(rockGroup,geo,tones[Math.floor(rand()*5)],X,y,Z),ROCK.natural).rotation.y=along?Math.PI/2:0;
       if(reach>.5&&(j===rows-1||rand()<.46)){
         const px=X+(along?reach*.72:0),pz=Z+(along?0:reach*.72),py=Math.min(y+.45*height/rows,base+height);
-        spray(px,py,pz,.85+rand()*.65);
+        const root=rockGroup===westFallback?new T.Group():g;
+        if(root!==g)westFronds.push({root,py,pz,px,along});
+        spray(px,py,pz,.85+rand()*.65,root);
         for(let k=0;k<10;k++){
-          const m=part(g,leaf,colors[k%4],px+(along?.3:0)+.13*Math.sin(k),py-k*.3,pz+(along?0:.3)+.14*Math.cos(k));
+          const m=part(root,leaf,colors[k%4],px+(along?.3:0)+.13*Math.sin(k),py-k*.3,pz+(along?0:.3)+.14*Math.cos(k));
           m.scale.set(.27,.45,.29);m.rotation.z=k%2?.65:-.65;
         }
       }
     }
   }
-  bluff(-16.7,-68,51,true,9.5,16.4,5,2.1);
-  bluff(-33,-68,16.3,false,9.5,16.4,5,2.65);
+  bluff(-16.7,-68,51,true,9.5,16.4,5,2.1,westFallback);
+  bluff(-33,-68,16.3,false,9.5,16.4,5,2.65,westFallback);
   bluff(-33,-68,51,true,h,4.1,2,.86);
   bluff(-33,-119,58,false,9.5,22.5,6,3.8,rearFallback);
   // Taller crowns along the skyline, clear of the landing and cabin arc.
@@ -7822,8 +7899,56 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore){
     }
   }
   bake(g,'Sun Wheel plaza rock walls',new T.MeshLambertMaterial({vertexColors:true}));
-  // Keep the original planting generation and three adjacent bluff calls
-  // exactly as before. Only the scoped rear backdrop can be hidden here.
+  // Retain the seeded neighbour sequence. Mount the existing west
+  // sprays on the carved face once, then batch the adjusted foliage.
+  for(const {root} of westFronds)for(const leaf of root.children)westFallback.add(leaf.clone());
+  bake(westFallback,'Sun Wheel · original west rock face',new T.MeshLambertMaterial({vertexColors:true}));
+  parkAsset('WestWheelStrata',kit=>{
+    const m=kit.getObjectByName('WestWheelStrata'),wave=parent.getObjectByName('Wave Pool sandstone reveal');
+    if(!m?.isMesh||!m.userData.westLandform||m.userData.span!==51||!m.geometry.attributes.uv||!m.geometry.attributes.color||
+       !wave?.material?.map||W.ridge.w!==16.3||W.ridge.z!==-93.5||W.ridge.d!==51)return;
+    kit.updateMatrixWorld(true);
+    if(!m.matrixWorld.equals(new T.Matrix4()))return;
+    const p=m.geometry.attributes.position,path=m.geometry.attributes.uv,uv=new Float32Array(p.count*2),rim=d.recess.rim;
+    let measured=0;
+    for(let j=0;j<=14;j++){
+      const a=rim[j],b=rim[j+1];
+      measured+=Math.hypot(b[0]-a[0],b[1]-a[1])*(j===0?.36:j===14?.645:1);
+    }
+    const grainHeight=d.pools.wave.waterfall.top-d.wave.surface+.08;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      if(z< -119.01||z> -66.35||y<9.43||y>h+.01||x< -33.01||x> -15.06||
+         ((y<14.7||Math.abs(z-W.land.z)<8.78)&&(x> -16.69||z> -67.99)))return;
+      // Fold the dry half of the Wave Pool atlas around the transfer;
+      // the dark vertical spill stain belongs under the waterfall.
+      uv[i*2]=.71+Math.abs(34.2-67.3*path.getX(i)+.045*(y-9.44))/measured;
+      const v=((y-9.44)/grainHeight+.16)%2;
+      uv[i*2+1]=.25+.75*(v<1?v:2-v);
+    }
+    m.geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
+    m.material=wave.material;
+    // Blender samples a crown and ten trailing leaves for each seeded
+    // spray. Reject a stale fit if the planting or export ever changes.
+    const anchors=m.userData.anchors;
+    if(anchors?.length!==13*westFronds.length)return;
+    const planted=new T.Group();
+    for(const [i,{root,px,py,pz,along}] of westFronds.entries()){
+      const a=13*i,axis=along?'x':'z';
+      if(Math.abs(anchors[a]-py)>.001||Math.abs(anchors[a+1]-(along?pz:px))>.001)return;
+      for(const [j,leaf] of [...root.children].entries()){
+        if(j<15)leaf.position[axis]+=anchors[a+2]-(along?px:pz)-.045;
+        else leaf.position[axis]=anchors[a+3+(j-15)]+.075;
+        planted.add(leaf);
+      }
+    }
+    g.add(planted);
+    bake(planted,'West terrace vines',new T.MeshLambertMaterial({vertexColors:true}));
+    m.castShadow=m.receiveShadow=true;
+    m.userData.verified=true;
+    g.add(kit);
+    westFallback.visible=false;
+  },'0.584.0-dev');
   bake(rearFallback,'Sun Wheel · original rear rock face',new T.MeshLambertMaterial({vertexColors:true}));
   parkAsset('RearWheelStrata',kit=>{
     const m=kit.getObjectByName('RearWheelStrata');
