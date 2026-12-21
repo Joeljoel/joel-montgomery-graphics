@@ -3120,34 +3120,51 @@ function createGreybox(){
         water:(a,b)=>canopy.fill>0&&canopy.river?.contains(a,b)?canopy.river.surface:null,
         near:p=>forward(p)>1&&forward(p)<o.reach+3&&Math.abs(side(p))<6&&p.y<LV.ground+.35,
         aim:(p,dir)=>point(Math.max(-2.6,Math.min(2.6,side(p)+dir*2.8)),Math.max(5.5,Math.min(o.reach,forward(p))))};
-      // Only the carrier looks farther up the channel. Its guards, close
-      // sweep and bomb rules keep the original pad. A seen clip is required
-      // even if a dash or a spawn places the player inside the old pad.
-      const range=[17.8,19.5,16.5][i],wide=[9,10,11][i];
+      // Local channel coordinates keep neighbouring encounters independent.
+      // The old short pad is still authoritative for claw and grab contact.
+      const range=[26,26,24][i],wide=[12,14,15][i];
       let screens;
-      site.notice=p=>{
-        if(i<2&&!(canopy.intros&o.bit))return false;
-        const v=forward(p),u=side(p);
-        if(v<=1||v>=range||Math.abs(u)>=wide||p.y>=LV.ground+.35||p.y<LV.lagoonBed-.35)return false;
-        const x1=p.x-origin;
-        if(!site.near(p)&&!wet(x1,p.z))return false;
-        // Cache only nearby solids. Their broken flags and top surfaces
-        // remain live across bridge destruction and save restoration.
+      function solid(px,py,pz,r=0){
         screens??=platforms.filter(b=>b.kind!=='canopyFloor'&&!b.oneWay&&
-          Math.abs(b.x-x)<b.w/2+22&&Math.abs(b.z-z)<b.d/2+22&&b.h>o.y+.45);
-        const n=Math.ceil(Math.hypot(u,v)/.32),eye=bed(x,z)+3.95;
+          Math.abs(b.x-x)<b.w/2+39&&Math.abs(b.z-z)<b.d/2+39&&b.h>o.y+.22);
+        for(const b of screens){
+          if(b.broken||Math.abs(b.x-px)>b.w/2+r||Math.abs(b.z-pz)>b.d/2+r)continue;
+          const top=b.topAt?b.topAt(px,pz):b.h;
+          if(py>=top||py<b.h-(b.thickness||1.6))continue;
+          if(b.contains?b.contains(px,pz)||r&&(b.contains(px+r,pz)||b.contains(px-r,pz)||b.contains(px,pz+r)||b.contains(px,pz-r)):
+            b.radius?Math.hypot(px-b.x,pz-b.z)<b.radius+r:true)return true;
+        }
+        return false;
+      }
+      const seen=()=>i===2||!!(canopy.intros&o.bit);
+      function line(from,p,height){
+        const n=Math.ceil(Math.hypot(p.x-from.x,p.z-from.z)/.32),eye=from.y+height;
         for(let j=1;j<=n;j++){
-          const f=j/n,px=x+(p.x-x)*f,pz=z+(p.z-z)*f,py=eye+(p.y+.61-eye)*f;
-          if(bed(px,pz)>py)return false;
-          for(const b of screens){
-            if(b.broken||Math.abs(b.x-px)>b.w/2+.16||Math.abs(b.z-pz)>b.d/2+.16)continue;
-            const top=b.topAt?b.topAt(px,pz):b.h;
-            if(py>=top||py<b.h-(b.thickness||1.6))continue;
-            if(b.contains?b.contains(px,pz):b.radius?Math.hypot(px-b.x,pz-b.z)<b.radius:true)return false;
-          }
+          const f=j/n,px=from.x+(p.x-from.x)*f,pz=from.z+(p.z-from.z)*f,py=eye+(p.y+.61-eye)*f;
+          if(bed(px,pz)>py||solid(px,py,pz))return false;
         }
         return true;
+      }
+      function sectorTarget(p,extra){
+        return seen()&&forward(p)>1&&forward(p)<range+extra&&Math.abs(side(p))<wide+extra*.5&&
+          p.y<LV.ground+.35&&p.y>=LV.lagoonBed-.35&&onPlateau(p.x-origin,p.z);
+      }
+      site.notice=p=>{
+        if(!sectorTarget(p,0))return false;
+        const b=o.station.boss;
+        return Math.hypot(p.x-b.x,p.z-b.z)<range+1.5&&line(b,p,3.95);
       };
+      site.track=(e,p)=>{
+        const reach=e.hunting?6:0;
+        return sectorTarget(p,reach)&&Math.hypot(e.x-p.x,e.z-p.z)<range-2+reach&&line(e,p,.78);
+      };
+      site.canStep=(e,px,pz)=>{
+        if(!onPlateau(px-origin,pz))return false;
+        const y=bed(px,pz);
+        return Math.abs(y-bed(e.x,e.z))<.24&&!solid(px,y+.31,pz,.36)&&!solid(px,y+.87,pz,.36);
+      };
+      // Only the extra's shot needs its exact old stage mark on approach.
+      site.approach=p=>i===1&&!seen()?Math.max(0,Math.min(1,(Math.hypot(p.x-x,p.z-z)-17.4)/7)):1;
       o.station=createBoss({x,z,h:bed(x,z),d:9.2,w:12},[],site);
       d.sentries.push(...o.station.units);  // three persistent bay slots per outlet, registered once
     }
@@ -3159,20 +3176,21 @@ function createGreybox(){
         for(let i=0;i<2;i++){
           const o=canopy.outlets[i],st=o.station,b=st.boss;
           if((canopy.intros|canopy.mask)&o.bit||!st.active||b.hits||b.released||b.sweepCool>0||b.state!=='idle'||st.wave.on||st.bombs.length)continue;
-          const dx=p.x-b.x,dz=p.z-b.z,bridge=i===0;
+          const dx=p.x-st.pad.x,dz=p.z-st.pad.z,bridge=i===0;
           const ahead=dx*Math.sin(o.yaw)+dz*Math.cos(o.yaw);
           if(ahead<0||Math.hypot(dx,dz)>(bridge?16.3:17))continue;
           // A jumping arrival can already be standing on the bridge.
           // Never take a supporting deck away during a camera lock.
           if(bridge&&canopy.spans.source.pieces.some(q=>q.contains(p.x,p.z)))continue;
-          canopy.intro={o,bridge,t:0,hit:bridge?1.48:1.6,end:bridge?3.18:3.78};
+          canopy.intro={o,bridge,t:0,hit:bridge?2.2:1.6,end:bridge?4.58:3.78};
           break;
         }
         if(!canopy.intro)return false;
       }
       const cut=canopy.intro,{o,hit,bridge}=cut;
       cut.t+=dt;
-      if(cut.t>=hit&&cut.t-dt<hit){
+      if(!cut.struck&&cut.t>=hit-1e-8){
+        cut.struck=true;
         markEntrances(canopy.intros|o.bit);
         parkSave.save();
         globalThis.sound?.(bridge ? 'snap' : 'impact');
@@ -3190,7 +3208,7 @@ function createGreybox(){
         const st=o.station,b=st.boss;
         // A committed bay wave finishes rolling out even after the boss is retired.
         if(!st.active){st.tickUnits(dt);continue}
-        if(b.state==='idle'&&Math.hypot(env.player.x-b.x,env.player.z-b.z)>22&&!st.wave.on)continue;
+        if(b.state==='idle'&&Math.hypot(env.player.x-b.x,env.player.z-b.z)>56&&!st.wave.on&&!st.bombs.length)continue;
         st.update(dt,env);
         if(b.stage==='wreck'&&!(canopy.mask&o.bit)){
           // Boss cleanup only: bots already out survive the culvert opening (reset/exit still clears them).
@@ -5140,8 +5158,8 @@ function pumpGallery(d,bed){
     }
     if(p.y<19)return ['Coolant offline · Ride the pistons',w.pistons[0]];
     const chaseHint=w.chase?.hint?.(p);if(chaseHint)return chaseHint;
-    if(!w.breach.done&&!w.breach.doorOpen)return ['Follow the coolant catwalk to the guard room',w.arena];
-    if(w.breach.done&&!w.cleared)return p.x>O+145?['Lure a marked claw slam onto the coolant port',null]:['Into the arena · the crawler is waiting',w.arena413?.gateBlock];
+    if(!w.breach.done&&!w.breach.doorOpen)return ['Approach the flashing breaker at the guard room',w.arena];
+    if(w.breach.done&&!w.cleared)return p.x>O+145?['Lure a marked claw slam onto the blue coolant window',null]:['Into the arena · the crawler is waiting',w.arena413?.gateBlock];
     if(p.x>O+74)return ['Back along the catwalk to the control room',w.control];
     return w.cleared?['Spin the coolant switch',w.switch]:['Clear the guard to unlock control',w.guard.home];
   };

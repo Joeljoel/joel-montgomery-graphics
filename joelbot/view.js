@@ -1,6 +1,6 @@
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=0.548.1-dev';
 import {enemyBreaks} from './enemy-break.js?v=0.523.0-dev';
-import {bayCamera} from './chase-bay.js?v=0.415.0-dev';
+import {bayCamera} from './chase-bay.js?v=0.564.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.483.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.399.0-dev';
@@ -16,9 +16,9 @@ import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.510.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.553.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.528.0-dev';
-import {bossEffects} from './boss-view.js?v=0.558.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.415.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.415.0-dev';
+import {bossEffects} from './boss-view.js?v=0.563.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.564.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.564.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.492.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.561.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.564.0-dev';
 import {landView} from './world.js?v=0.522.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -1281,12 +1281,13 @@ export function createView(game){
       const {o,t,hit,end,bridge}=entrance;
       const travel=smooth(t/end),after=t-hit;
       const blend=smooth((end-t)/.44);
-      const shock=after<0?0:.16*Math.exp(-after*10)*Math.sin(45*after);
-      const eye=o.station.site.point(bridge?10-3*travel:2.4-3.3*travel,bridge?16.9-travel:14.1-1.5*travel);
-      const aim=o.station.site.point(bridge?1:1.65+1.26*smooth((t-2.05)/.68),bridge?5:1.75);
+      const impulse=bridge&&entrance.struck?Math.max(0,1-Math.max(0,after)/.32)**2:0;
+      const shock=bridge?-.29*impulse*Math.cos(55*after):after<0?0:.16*Math.exp(-after*10)*Math.sin(45*after);
+      const eye=o.station.site.point(bridge?15.9-3*travel:2.4-3.3*travel,bridge?6.6+4.4*travel:14.1-1.5*travel);
+      const aim=o.station.site.point(bridge?1:1.65+1.26*smooth((t-2.05)/.68),bridge?4.8:1.75);
       const from=camera.quaternion.clone(),home=camera.position.clone(),y=o.station.boss.y;
-      camera.position.set(eye.x,y+(bridge?8.8-1.3*travel:3.4+1.58*travel)+shock,eye.z);
-      camera.lookAt(aim.x,y+(bridge?3.3:2.31)+shock*.35,aim.z);
+      camera.position.set(eye.x+.14*impulse*Math.sin(after*76),y+(bridge?7.6-.6*travel:3.4+1.58*travel)+shock,eye.z);
+      camera.lookAt(aim.x,y+(bridge?3.53+.55*Math.sin(travel*Math.PI):2.31)+shock*.35,aim.z);
       camera.position.lerp(home,1-blend);
       camera.position.y+=5*blend*(1-blend);
       camera.quaternion.slerp(from,1-blend);
@@ -1352,7 +1353,7 @@ export function createView(game){
       camera.setViewOffset(innerWidth,innerHeight,portrait?0:innerWidth*.206*t,portrait?Math.min(innerHeight*.25,152)*t:0,innerWidth,innerHeight);
     }else if(camera.view?.enabled)camera.clearViewOffset();
     if(chase?.active&&!s.free)bayCamera(camera,chase,player);
-    if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player);
+    if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player,s.time);
     sky.position.copy(camera.position);
     const deep=s.flight==='submerged'&&camera.position.y<level;
     scene.fog=deep?submerged:globalThis.captureNoFog?null:game.demo?.greybox?parkAir:game.audioLab?labAir:air;sky.visible=!deep;

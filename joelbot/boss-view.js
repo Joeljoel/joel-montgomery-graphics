@@ -1,9 +1,9 @@
 import {backupFinish} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
-import {loadCarrier} from './canopy-boss-art.js?v=0.535.0-dev';
-import {carrierSteps} from './carrier-steps.js?v=0.464.0-dev';
+import {loadCarrier} from './canopy-boss-art.js?v=0.563.0-dev';
+import {carrierSteps} from './carrier-steps.js?v=0.563.0-dev';
 import {wreckFx} from './canopy-boss-wreck.js?v=0.558.0-dev';
-// COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages, hit pips and bombs.
+// COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ball,ring} from './models.js?v=0.386.0-dev';
@@ -104,15 +104,9 @@ function buildBoss(scene,v){
   const steam=Array.from({length:4},()=>puff(0xffffff,.55)),smoke=Array.from({length:5},()=>puff(0x2a2a2e,.6));
   const sparks=Array.from({length:4},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0xffe14a,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.22);fx.add(m);return m});
   const flash=new T.Sprite(new T.SpriteMaterial({map:puffTex,color:0xffffff,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));flash.scale.set(7,6,1);flash.position.set(0,2.6,1.2);root.add(flash);
-  // Hit pips above the head.
-  const pips=group(root,0,5.3,0),pipOn=[],pipOff=[];
-  for(let i=0;i<3;i++){
-    const x=(i-1)*.9,on=ball(pips,0xff7a30,x,0,0,.3);const g=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,opacity:.8,depthWrite:false,blending:T.AdditiveBlending}));g.scale.set(1.2,1.2,1);g.position.set(x,0,0);pips.add(g);
-    const off=ring(pips,0x6a5a70,x,0,0,.34,.06);pipOn.push({on,g});pipOff.push(off);
-  }
   backupFinish(body,v);
   root.traverse(m=>{if(m.isSprite||m.material===crack||m.material===stripMat)m.castShadow=false});
-  return {root,body,hull,head,display,shoulder,elbow,wrist,held,glow,claw,hand,legs,cracks1,cracks2,hanging,hole,steam,smoke,sparks,flash,pips,pipOn,pipOff,dome,gate};
+  return {root,body,hull,head,display,shoulder,elbow,wrist,held,glow,claw,hand,legs,cracks1,cracks2,hanging,hole,steam,smoke,sparks,flash,dome,gate};
 }
 
 export function bossEffects(scene,station,contact=()=>{}){
@@ -215,7 +209,7 @@ export function bossEffects(scene,station,contact=()=>{}){
     }
     m.display.faceOpen.value=dead?(bo.stage==='recoil'?.124:-1):eyeK;
     m.poseCarrier?.(st,u,hits,deadK,tilt,eyeK,t,station.t,bo.stage,bo.gate);
-    const gait=stepper.pose(bo,dt,!!cut||dead||!m.stepCarrier);
+    const gait=cut?.bridge?null:stepper.pose(bo,dt,!!cut||dead||!m.stepCarrier);
     m.stepCarrier?.(gait,bo,dt,groundAt,contact);
     if(!cut&&!dead&&bo.clawCounter){
       const a=bo.clawCounter;
@@ -229,36 +223,32 @@ export function bossEffects(scene,station,contact=()=>{}){
     }
     if(cut?.bridge){
       const {t:age,hit,end}=cut,ease=(start,d)=>smooth(clamp((age-start)/d));
-      // Timber loads the legs, follows the rising shoulder into a short
-      // bound and drives through the planks. Keep velocity into impact.
-      const weight=ease(0,.21)*(1-ease(end-.46,.45));
-      const load=ease(.015,.27)*(1-ease(.285,.36));
-      const bound=ease(.48,.91),retreat=ease(1.91,1.02);
-      const drive=ease(.92,.61),swing=clamp((age-.97)/(hit-.97));
-      const arc=swing*swing,through=ease(hit,.115)*(1-ease(hit+.115,.33));
-      const lift=ease(.21,.92)*(1-drive),release=ease(1.76,1.03);
-      const pull=1-release,reach=drive*pull;
-      const recoil=ease(1.56,.34)*(1-ease(1.90,.76));
-      const press=arc*pull;
-      m.root.rotation.y=cut.o.yaw;
-      m.root.position.z+=3.77*(bound-retreat)-.27*load;
-      m.root.position.y+=.85*Math.sin(Math.PI*bound)+.47*Math.sin(Math.PI*retreat)-.09*load;
-      const move={
-        weight,
-        x:.33*lift+.22*reach+.35*Math.sin(Math.PI*swing),
-        y:-.14*load+.64*lift+2.04*reach+1.06*Math.sin(Math.PI*arc)-.39*through+.26*recoil,
-        z:2.28*reach-.59*lift+.23*through,
-        yaw:.29*lift-1.12*reach+.13*recoil,
-        roll:-.12*load+1.91*ease(.2,.94)*(1-arc)+.69*press-.09*through+.17*recoil,
-        spread:.54*lift-.15*press+.20*recoil,
-        nod:.04*load-.13*lift+.075*through-.06*recoil
-      };
+      const gait=stepper.march(cut,bo);
+      m.root.position.set(gait.x,groundAt(gait.x,gait.z),gait.z);
+      m.root.rotation.y=gait.yaw;
+      // Hoist the closed claw slowly. Use a ballistic downswing into the
+      // registered deck surface, then compress and draw the socket back.
+      const weight=ease(0,.31)*(1-ease(3.95,.52));
+      const swing=clamp((age-hit+.285)/.285),arc=swing*swing;
+      const high=ease(.18,1.70)*(1-arc);
+      const release=ease(hit+.34,1.31),press=arc*(1-release);
+      const through=ease(hit,.115)*(1-ease(hit+.115,.30));
+      const recoil=ease(hit+.12,.22)*(1-ease(hit+.34,.43));
+      const reach=ease(hit-.36,.29)*(1-release);
+      const move={weight,x:.38*high+.21633*reach,
+        y:.96*high+1.9784*press+1.21*Math.sin(Math.PI*arc)-.34*through+.31*recoil,
+        z:2.24258*reach-.78*high+.19*through,
+        yaw:.39*high-1.10134*reach+.11*recoil,
+        roll:1.98*high+.68978*press-.12*through+.20*recoil,
+        spread:.43*high-.15*press+.15*recoil,nod:-.115*high+.000185*press-.04*recoil};
       if(m.introPose)m.introPose(move);
       else{
         m.claw.position.set(2.5+move.x,2.5+move.y+1.55*press,.3+move.z+1.62*press);
         m.claw.rotation.set(-.26*press,move.yaw,move.roll);
         m.body.rotation.x=move.nod;
       }
+      // Solve after torso rotation so a lean cannot lift a planted boot.
+      m.stepCarrier?.(gait,bo,0,groundAt,contact);
     }else if(cut){
       const {t:age,hit,end}=cut,a=age-hit;
       const ease=(start,d)=>smooth(clamp((age-start)/d));
@@ -301,7 +291,7 @@ export function bossEffects(scene,station,contact=()=>{}){
         if(m.wreck)m.wreck('hit'+m.seenHits,W);else W.spray(6,tmp.set(bo.x,bo.y+3,bo.z),1)}
       if(bo.stage==='explosion'||bo.stage==='wreck'){if(!m.burstDone){m.burstDone=true;clean=false;
         if(m.wreck)m.wreck('burst',W);else{W.burst(tmp.set(bo.x,bo.y,bo.z));W.spray(20,tmp.set(bo.x,bo.y+2,bo.z),1.3);m.body.visible=false}}}
-      m.pips.visible=!m.burstDone;
+
     }
     // Damage stages: 1 cracks + loose plate + steam; 2 more cracks, missing plate, sparks and smoke; defeat sinks and smokes.
     m.cracks1.visible=hits>=1;m.cracks2.visible=hits>=2;m.hanging.visible=hits>=1;m.hole.visible=hits>=2;
@@ -340,9 +330,6 @@ export function bossEffects(scene,station,contact=()=>{}){
         s.rotation.z=a+k*2;s.scale.setScalar(.23*(1-k)+.065);
       });
     }
-    for(let i=0;i<3;i++){const on=hits>i;m.pipOn[i].on.visible=on;m.pipOn[i].g.visible=on;m.pipOff[i].visible=!on;
-      if(on)m.pipOn[i].on.scale.setScalar(.3*(1+.1*Math.sin(t*6+i)))}
-    m.pips.position.y=5.3-.5*deadK;m.pips.children.forEach(c=>{if(c.isSprite||c.isMesh)c.quaternion.identity()});
     // Telegraph reticle.
     const aiming=st==='aim';ret.visible=aiming;
     if(aiming){const k=clamp(bo.stateT/station.t.WINDUP);ret.position.set(bo.aimX,(bo.aimFloor??pad.h)+.04,bo.aimZ);

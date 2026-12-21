@@ -199,13 +199,14 @@ export function worksArenaView(room,live,d){
         if(m.isInstancedMesh)m.getMatrixAt(k,M);else M.identity();
         const full=new T.Matrix4().multiplyMatrices(toRoom,M);
         for(let t=0;t<tri;t++){
-          let sx=0,sy=0,sz=0;
+          let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
           for(let j=0;j<3;j++){
             const i=index?index.getX(t*3+j):t*3+j;
-            v.fromBufferAttribute(pos,i).applyMatrix4(full);sx+=v.x;sy+=v.y;sz+=v.z;
+            v.fromBufferAttribute(pos,i).applyMatrix4(full);
+            x0=Math.min(x0,v.x);x1=Math.max(x1,v.x);
+            y0=Math.min(y0,v.y);y1=Math.max(y1,v.y);z0=Math.min(z0,v.z);z1=Math.max(z1,v.z);
           }
-          sx/=3;sy/=3;sz/=3;
-          if(sx>139.6&&sx<143.3&&sz>zA-.02&&sz<zB+.02&&sy>y-.05&&sy<yTop+.02){
+          if(x1>139.6&&x0<143.3&&z1>zA-.02&&z0<zB+.02&&y1>y+.02&&y0<yTop+.02){
             if(index){index.setX(t*3+1,index.getX(t*3));index.setX(t*3+2,index.getX(t*3))}
             else for(const j of [1,2])pos.setXYZ(t*3+j,pos.getX(t*3),pos.getY(t*3),pos.getZ(t*3));
             removed++;
@@ -218,7 +219,7 @@ export function worksArenaView(room,live,d){
     return true;
   }
   function findLining(){
-    if(meshes||(wait=(wait+1)%30))return;
+    if(meshes||wait++%6)return;
     const found=[];
     live.traverse(m=>{if(m.isMesh&&/^FoldedBays /.test(m.name))found.push(m)});
     if(found.length){meshes=found;cutBox(g0,g1,gh);cuts.push('gate')}
@@ -234,7 +235,7 @@ export function worksArenaView(room,live,d){
     leafG.visible=!B?.torn&&lift<1;
     lamp.visible=!open;
     // Tear: the cheeks tremble under the grip, then the skin goes with the colliders and the plates curl.
-    const M=d.works.chase,tt=M?.state==='tear'?M.tear.t:B?.torn?9:0;
+    const M=d.works.chase,tt=M?.state==='breakout'?M.t+1.01:B?.torn?9:0;
     const grip=Math.max(0,Math.min(1,(tt-1.5)/.85)),k=Math.max(0,Math.min(1,(tt-2.35)/.4));
     const torn2=!!B?.torn;
     if(torn2&&meshes&&!cuts.includes('tear')){cutBox(tz0,tz1,ttop);cuts.push('tear')}

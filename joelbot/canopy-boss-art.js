@@ -1,7 +1,7 @@
 import {coat,finishBatch,polished} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {carrierLegs} from './carrier-legs.js?v=0.464.0-dev';
+import {carrierLegs} from './carrier-legs.js?v=0.563.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 const ease=x=>T.MathUtils.smoothstep(x,0,1),up=new T.Vector3(0,1,0);
@@ -116,7 +116,11 @@ export function loadCarrier(m,name){
     const tipA=new T.Vector3(),tipB=new T.Vector3(),offset=new T.Vector3(),localP=new T.Vector3();
     m.stepCarrier=stride?(g,bo,dt,bed,contact)=>{
       stride(g,bo);
-      if(!g||!['idle','wait','recover'].includes(bo.state)||bo.gate>.1){
+      // Take the sag out of the idle wrist on the loaded side of a step.
+      if(g&&!g.march&&bo.state==='idle'&&!brace){
+        Claw.position.y+=Math.max(0,-g.body.y-3.3*g.body.roll);
+      }
+      if(!g||g.march||!['idle','wait','recover'].includes(bo.state)||bo.gate>.1){
         brace=null;cool=0;return;
       }
       if(!dt)return;

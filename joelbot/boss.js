@@ -66,7 +66,12 @@ globalThis.createBoss=function(pad,roster=[],site=null){
   function pursue(e,dt,env){
     const p=env.player,F=e.kind==='thrower';
     e.y=yAt(e.x,e.z);
-    const target=st.onPad(p)&&Math.abs(p.y-e.y)<3.5;
+    e.senseIn=(e.senseIn||0)-dt;
+    if(e.senseIn<=0){
+      e.sensed=site?site.track(e,p):st.onPad(p);
+      e.senseIn=.09;
+    }
+    const target=e.sensed&&Math.abs(p.y-e.y)<3.5;
     if(target&&!e.hunting){e.alert=.32;e.hunting=true}
     if(!target)e.hunting=false;
     e.alert=Math.max(0,e.alert-dt);
@@ -82,24 +87,20 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     const turn=Math.atan2(dx,dz)-e.heading;
     e.heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-10*dt));
     if(e.alert||F&&target&&d>3&&d<=6)return;
-    // Too close to lob: peel back towards one side of the bay, without
-    // crossing the hull, the arena edge or an escort already in that lane.
-    if(F&&target&&d<=3){
-      const step=dt*3.15;
-      for(const a of [0,.65,-.65,1.25,-1.25]){
-        const x=e.x-step*Math.sin(e.heading+a),z=e.z-step*Math.cos(e.heading+a);
-        if(!st.onPad({x,z,y:e.y})||Math.hypot(x-boss.x,z-boss.z)<boss.r+.6||
-           units.some(v=>v!==e&&!v.dead&&Math.hypot(x-v.x,z-v.z)<1.04))continue;
-        e.x=x;e.z=z;e.y=yAt(x,z);e.travel+=step;break;
-      }
-      return;
-    }
+    // Steer around the shell and other escorts. Sample the floor and
+    // standing volume at each candidate, including the short retreat.
+    const back=F&&target&&d<=3;
     const stride=Math.min(d,dt*(target?3.15:2));
-    const x=e.x+dx*stride/d,z=e.z+dz*stride/d;
-    if(Math.hypot(x-boss.x,z-boss.z)<boss.r+.54)return;
-    if(units.some(a=>a!==e&&!a.dead&&Math.hypot(x-a.x,z-a.z)<1.04&&
-        Math.hypot(x-a.x,z-a.z)<Math.hypot(e.x-a.x,e.z-a.z)))return;
-    e.travel+=stride;e.x=x;e.z=z;e.y=yAt(x,z);
+    const heading=back?e.heading+Math.PI:Math.atan2(dx,dz);
+    const sign=e.slot===0?-1:1;
+    for(const a of [0,.48,-.48,.94,-.94,1.34,-1.34]){
+      const x=e.x+stride*Math.sin(heading+a*sign),z=e.z+stride*Math.cos(heading+a*sign);
+      if(Math.hypot(x-boss.x,z-boss.z)<boss.r+.54||
+         units.some(v=>v!==e&&!v.dead&&Math.hypot(x-v.x,z-v.z)<1.04&&
+           Math.hypot(x-v.x,z-v.z)<Math.hypot(e.x-v.x,e.z-v.z)))continue;
+      if(site?!site.canStep(e,x,z):!st.onPad({x,z,y:e.y}))continue;
+      e.travel+=stride;e.x=x;e.z=z;e.y=yAt(x,z);break;
+    }
   }
   const units=BAY.map((b,slot)=>{
     const [u,v]=HOMES[slot],{x,z}=point(u,v);
@@ -114,14 +115,14 @@ globalThis.createBoss=function(pad,roster=[],site=null){
   });
   if(gun){
     units[2].escortGun=gun;
-    gun.onPad=p=>gun.enemy.hunting&&!gun.enemy.alert&&st.onPad(p)&&
-      Math.hypot(p.x-gun.enemy.x,p.z-gun.enemy.z)<=6;
+    gun.onPad=p=>gun.enemy.hunting&&!gun.enemy.alert&&
+      Math.hypot(p.x-gun.enemy.x,p.z-gun.enemy.z)<=6&&(site?site.track(gun.enemy,p):st.onPad(p));
   }
   // Persistent slots from construction: the view snapshots the roster once.
   for(const u of units)if(!roster.includes(u))roster.push(u);
   function clearUnits(){
     gun?.stop();waveIndex=0;
-    for(const u of units)Object.assign(u,{dead:true,entering:false,defeatedAt:-99,route:null,elapsed:0});
+    for(const u of units)Object.assign(u,{dead:true,entering:false,hunting:false,sensed:false,senseIn:0,alert:0,defeatedAt:-99,route:null,elapsed:0});
     Object.assign(wave,{on:false,inside:false,t:0,out:0});boss.gate=0;
   }
   function deploy(){
@@ -133,7 +134,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     if(gun)gun.active=roles[2]==='thrower'||gun.projectiles.length>0;
     for(const u of units){
       const kind=roles[u.slot]==='thrower'&&!gun?'basic':roles[u.slot];
-      Object.assign(u,{kind,hunts:true,hunting:false,returning:false,station:kind==='thrower',
+      Object.assign(u,{kind,hunts:true,hunting:false,senseIn:0,sensed:false,returning:false,station:kind==='thrower',
         height:kind==='thrower'?1.35:.87,state:'idle',stateT:0,released:false,elapsed:-(T.GATE+.08+u.slot*T.GAP),entering:true,dead:false,generation:u.generation+1,
         stun:0,brace:0,laugh:0,alert:0,launchX:0,launchZ:0,path:u.phase,route:null});
       place(u);
@@ -150,6 +151,27 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     else{wave.out+=dt;boss.gate=Math.max(0,1-wave.out/T.GATE)}
     if(!boss.gate&&!wave.inside&&!units.some(u=>u.entering))wave.on=false;
   }
+  // Small, uneven circuit between the headwall and the bay exits. Let
+  // the shell coast to rest under the existing turn and aim telegraph.
+  const offset={timber:0,tidal:1.8,stone:4.2};
+  function patrol(dt,p,notice,free){
+    const b=boss;
+    const room=free&&b.state==='idle'&&!wave.on&&!bombs.length&&
+      Math.hypot(p.x-b.x,p.z-b.z)>5;
+    b.pacing=room&&!notice;
+    if(!room){b.walkX=b.walkZ=0;return null}
+    const amp=site?.approach(p)??1,phase=b.orbit,beat=phase+(offset[b.variant]||0);
+    const side=1.24*Math.sin(phase),forward=1.08*(1-Math.cos(phase))+.08*Math.sin(2*phase);
+    const goal=point(amp*side,amp*forward);
+    const dx=goal.x-b.x,dz=goal.z-b.z,d=Math.hypot(dx,dz);
+    if(b.pacing&&d<.18)b.orbit+=dt*(.53+.078*Math.sin(beat*3));
+    const k=b.pacing?Math.min(9,(amp<1?1.65:.85)/Math.max(.001,d)):0;
+    const blend=1-Math.exp(-12*dt);
+    b.walkX+=(dx*k-b.walkX)*blend;b.walkZ+=(dz*k-b.walkZ)*blend;
+    b.x+=b.walkX*dt;b.z+=b.walkZ*dt;b.y=floorAt(b.x,b.z);
+    const turn=.49*Math.cos(phase+.26)+.088*Math.sin(beat*2);
+    return b.pacing?(site?.yaw||0)+amp*turn*Math.min(1,phase*2.1):null;
+  }
   const st={site,boss,units,unit:units[0],bombs,pad,t:T,wave,active:false,retired:false,armed:false,variant:'timber',
     spawn:{x:pad.x,z:pad.z+pad.d/2-2.6},
     start(variant){this.active=true;this.retired=false;this.variant=boss.variant=variant||'timber';this.reset()},
@@ -160,7 +182,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     tickUnits,
     reset(){clearUnits();boss.stage="normal";
       bombs.length=0;pingCool=0;
-      Object.assign(boss,{x:pad.x,y:pad.h,z:z0,state:'idle',stateT:0,hits:0,invuln:0,released:false,
+      Object.assign(boss,{x:pad.x,y:pad.h,z:z0,orbit:0,pacing:false,walkX:0,walkZ:0,state:'idle',stateT:0,hits:0,invuln:0,released:false,
         lastHitAt:-99,pingAt:-99,defeatedAt:-99,generation:boss.generation+1,heading:site?.yaw||0,gate:0,clawCounter:null,grabSpin:-1,clawClang:-99,sweepCool:0,sweepHit:false});
     },
     onPad(p){if(site)return site.near(p);return Math.abs(p.x-pad.x)<pad.w/2+.4&&Math.abs(p.z-pad.z)<pad.d/2+.4},
@@ -211,8 +233,9 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       }
       const dx=p.x-boss.x,dz=p.z-boss.z,dist=Math.hypot(dx,dz);
       const notice=site?.notice?site.notice(p):this.onPad(p);
+      const course=patrol(dt,p,notice,!holding&&!boss.gate&&!boss.sweepCool);
       if(!holding&&boss.state!=='dead'&&boss.state!=='hurt'&&!wave.inside&&!boss.gate){
-        const want=site&&!notice?site.yaw:Math.atan2(dx,dz),delta=Math.atan2(Math.sin(want-boss.heading),Math.cos(want-boss.heading));
+        const want=course??(site&&!notice?site.yaw:Math.atan2(dx,dz)),delta=Math.atan2(Math.sin(want-boss.heading),Math.cos(want-boss.heading));
         if(boss.state==='idle'||boss.state==='wait'||boss.state==='recover')boss.heading+=Math.max(-.6,Math.min(.6,delta))*(1-Math.exp(-3*dt));
         // The windup keeps tracking, more slowly, so a sidestep early in the tell still matters.
         else if(boss.state==='sweep'&&boss.stateT<T.SWEEP_WIND*.6)boss.heading+=Math.max(-.4,Math.min(.4,delta))*(1-Math.exp(-2*dt));
@@ -224,17 +247,22 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       }
       if(!holding||committed)switch(boss.state){
         case 'idle':
-          if(boss.stateT>=T.IDLE&&notice&&dist>4.5){
+          if(boss.stateT>=T.IDLE&&notice&&dist>4.5&&!boss.gate&&!wave.inside&&
+             Math.cos(Math.atan2(dx,dz)-boss.heading)>.998){
             boss.state='aim';boss.stateT=0;boss.released=false;
-            // Snapshot the player's feet once, including the local bed/water level.
+            boss.walkX=boss.walkZ=0;
+          // Snapshot the player's feet once, including the local bed/water level.
             boss.aimX=p.x;boss.aimZ=p.z;
             boss.aimFloor=site?site.floor(p.x,p.z):pad.h;
-            boss.heading=Math.atan2(boss.aimX-boss.x,boss.aimZ-boss.z);
+            // Finish aligning to the locked floor mark during the tell.
             // One audio-only ticket for this committed aim; state/timing above are unchanged.
             boss.windupAudio={};
           }
           break;
-        case 'aim':
+        case 'aim':{
+          const error=Math.atan2(boss.aimX-boss.x,boss.aimZ-boss.z)-boss.heading;
+          boss.heading+=Math.atan2(Math.sin(error),Math.cos(error))*Math.min(1,dt*12);
+          }
           if(boss.stateT>=T.WINDUP){boss.state='lob';boss.stateT=0}
           break;
         case 'lob':

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.561.0-dev';
+const buildVersion='0.564.1-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -190,6 +190,24 @@ const chaseEnv={get player(){return player},get time(){return waterClock},damage
 const worksEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health,
   get grounded(){return !airborne},
   knock(vx,vz,up=3.4){if(!health)return;protection=Math.max(protection,3.4);launch(up,'hurt');player.vx=vx;player.vz=vz;daze(tumbleDuration)},
+  capture(){
+    resetMoves();stopPadSprint();plunge=impact=null;cancelPulse(true);daze(0);
+    player.vx=player.vy=player.vz=0;flight='ordinary';airborne=false;grinding=false;
+    edgeTurn=manualLook=0;targetAngle=angle;targetPitch=pitch;
+  },
+  spinFree(){
+    attack=spinDuration;rotorTime=spinHeld=extraTurns=0;strike(.8);sound('spin');
+  },
+  down(){
+    player.face=Math.PI/2;daze(tumbleDuration);strike(.82);puff();
+    angle=targetAngle=-.69;pitch=targetPitch=.16;
+  },
+  land(arena){
+    resetMoves();daze(0);flight='ordinary';grace=.11;airborne=false;
+    player.vx=player.vy=player.vz=0;player.face=arena?Math.PI/2:-Math.PI/2;
+    protection=arena?1.15:.32;
+    edgeTurn=manualLook=0;targetAngle=angle;targetPitch=pitch;
+  },
   pain(x,z){if(!health)return;protection=0;damage(x,z)}};
 let maxHealth=3;
 let health=maxHealth, protection=0, collected=0, checkpoint=false;
@@ -638,7 +656,7 @@ function updateAttack(dt){
   dazed=Math.max(0,dazed-dt);hero=Math.max(0,hero-dt);
   if(!attack)return;
   if(corkscrew){attack=.16;extraTurns+=dt*10;return}
-  const held=(mouseSpin||keys.has('KeyF'))&&!grinding;
+  const held=(mouseSpin||keys.has('KeyF'))&&!grinding&&!crawlerLock();
   if(airborne)rotorTime+=dt;
   else spinHeld+=dt;
   if(held&&!airborne&&spinHeld>=spinHoldLimit)overheated=true;
@@ -657,7 +675,9 @@ function updateAttack(dt){
     overheated=false;
   }
 }
+function crawlerLock(){return demo?.active&&demo.greybox&&demo.works.chase?.holding&&health}
 function spinAttack(){
+  if(crawlerLock()){demo.works.chase.escape();return}
   if(demo?.opening?.playing||demo?.canopy?.intro)return;
   if(demo?.wing?.ride||demo?.transfer||demo?.carrying||demo?.ascent||demo?.ride||demo?.launch)return;
   if(dazed||hero||flight==='dive'||throwCounter)return;
@@ -1876,6 +1896,10 @@ function press(key){
     return;
   }
   if(!health){if(key==='Space')reset(checkpoint);return}
+  if(crawlerLock()&&key!=='KeyP'){
+    if(key==='KeyF'&&!keys.has(key)){keys.add(key);demo.works.chase.escape()}
+    return;
+  }
   if(clawOwnsPlayer()&&key!=='KeyP'){
     if(key==='KeyF'&&!keys.has(key)){keys.add(key);escapeClaw()}
     return;
@@ -2365,7 +2389,7 @@ function scrubFramesDrop(){
 function rotateView(dx,dy){
   if(fitting||paused||clawOwnsPlayer())return;
   if(scout){scout.yaw-=dx*.006;scout.pitch=Math.max(-1.5,Math.min(1.5,scout.pitch-dy*.004));return}
-  if(scrubFramesDrop()||nookFramesGate())return;
+  if(crawlerLock()||scrubFramesDrop()||nookFramesGate())return;
   targetAngle-=dx*.006;
   targetPitch=Math.max(-.105,Math.min(.87,targetPitch+dy*.004));
 }
@@ -2434,7 +2458,7 @@ canvas.onpointermove=e=>{
   }
   // Consume absolute coordinates even while the camera owns the drop.
   // The first move after impact must cover only the fresh pointer delta.
-  if(scrubFramesDrop()||nookFramesGate()){lastX=e.clientX;lastY=e.clientY;edgeTurn=0;return}
+  if(crawlerLock()||scrubFramesDrop()||nookFramesGate()){lastX=e.clientX;lastY=e.clientY;edgeTurn=0;return}
   if(e.pointerType!=='mouse')manualLook=1.8;
   rotateView(e.clientX-lastX,e.clientY-lastY);
   lastX=e.clientX;lastY=e.clientY;
@@ -2876,9 +2900,13 @@ function step(dt){
   sprintSoundDrive=0; // Default to silent on movement-owner early returns, e.g. cutscenes.
   if(gamepad.sprint&&(padInTransit()||onLadder||grinding||demo?.carrying))stopPadSprint();
   if(stepThrowCounter(dt))return;
-  // The crawler's hydraulic catch carries Joelbot: only its station moves him until the slam.
+  // Hydraulic catch and throw use the station clock, including attack/recovery poses.
   if(demo?.greybox&&demo.active&&demo.works.chase?.holding&&health){
     waterClock+=dt;demo.works.chaseTick(dt,worksEnv);updateAttack(dt);
+    protection=Math.max(0,protection-dt);
+    const m=demo.works.chase;
+    if(m.state==='breakout'&&m.landed&&m.t<5.83)dazed=.43;
+    if(m.state==='breach'&&m.knock&&m.t<1.88)dazed=Math.max(dazed,.43);
     cx=player.x;cy=player.y+.85;cz=player.z;
     return;
   }
@@ -3665,7 +3693,21 @@ function drawObjectiveCompass(benchPose){
   if(hidden||!d?.active){ui.clear();return}
   ui.draw(true,view.compassHeading(),compassInZone?null:compassGoal?.anchor,player.x,player.y,player.z,airborne,resetId,compassInZone);
 }
+const gripPrompt=document.getElementById('crawler-escape');
+function showGrip(){
+  const g=crawlerLock()&&demo.works.chase.grab,active=g?.stage==='hold';
+  gripPrompt.hidden=!active||paused;
+  if(!gripPrompt.hidden)gripPrompt.firstElementChild.style.transform='scaleX('+Math.max(0,1-g.age/1.66)+')';
+}
 function render(elapsed,benchPose){
+  showGrip();
+  // Scripted carry has zero world velocity. Keep the ordinary idle timer
+  // out of it, and reuse the articulated counter hold only in the pose.
+  const carry=crawlerLock()?demo.works.chase:null;
+  const claw=carry?.grab;
+  const raised=claw&&claw.stage!=='floor';
+  const brace=raised?{phase:'hold',age:claw.stage==='hoist'?claw.age:.6}:null;
+  const offDeck=raised||carry?.state==='breakout'&&!carry.landed;
   if(speaker&&!inConversation())closeChat();
   const costumeInterrupted=lastCostumeUse!==costumeUse;lastCostumeUse=costumeUse;
   const spare=demo?.spares?.rider;
@@ -3692,13 +3734,13 @@ function render(elapsed,benchPose){
     flight,floatRest:swimmerRest(raft),swimPropelling:!!((horizontal()||vertical())&&health&&!scout&&
       !attack&&!mouseSpin&&!dazed&&!waterBurst&&!plunge&&!onLadder&&!bodySurf.age&&!demo?.sliding&&!demo?.transfer&&
       !demo?.opening?.playing&&!demo?.canopy?.intro),
-    moveAge,grip,vault,airborne,plunge,impact,protection,landingForce,landingAge,
+    moveAge,grip,vault,airborne:airborne||offDeck,plunge,impact,protection,landingForce,landingAge,
     crouch:crouching(),combo,mega,chargedLaunch,canDash,canDouble,sprintKick,sprinting,gait,brakeTime,flipTime,dashTime,dashDuration,
     tumbleAge:tumble&&dazed?tumbleDuration-dazed:0,
     tumbleSpeed:tumble&&dazed?tumbleSpeed:0,
     tumble:tumble&&dazed?smooth((tumbleDuration-dazed)/.37)*smooth(dazed/.28):0,
     health,hitPulse,dazed,hero,corkscrew,extraTurns,attack,spinDuration,overheated:overheated&&!airborne,npcLean:demo?.crowd?.contact?.lean||0,
-    throwCounter,
+    throwCounter:brace||throwCounter,
     slide:bowlLab?.ride?1:demo?.sliding?.orange?Math.max(.01,slide):slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration,...benchPose
   });
   drawObjectiveCompass(benchPose);

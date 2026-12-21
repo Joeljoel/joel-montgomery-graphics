@@ -6,7 +6,7 @@ import {group,part,box,rod,ring,bake} from './models.js?v=0.410.0-dev';
 const {sin,cos,PI}=Math,tau=2*PI;
 const smooth=t=>T.MathUtils.smoothstep(t,0,1);
 const steel=0x2b4056,edge=0x788ea1,pale=0xcce5e0,blue=0x107ec6,ice=0x58e6ff,gold=0xffbf28;
-export function serviceBay(parent,c,sign){
+export function serviceBay(parent,c,sign,custom=null){
   const f=c.end,b=c.boss,h=c.pad.h,line=c.exitZ;
   const deck=group(parent,c.pad.x,h,line),trim=group(deck);
   // Flush catch trays and outer conduit returns. No raised obstacles
@@ -129,11 +129,15 @@ export function serviceBay(parent,c,sign){
   return (root,backup)=>{
     const t=f.time,final=c.state==='freeze'||c.state==='frozen';
     deck.visible=b.z>line-84;
+    if(custom){
+      port.visible=label.visible=!custom.loaded;
+      custom.burst=final;
+    }
     cap.visible=!final;
     target.visible=c.state==='slam'&&f.mark&&t<f.lock+.29;
     if(target.visible){
       const k=smooth(t/f.lock);
-      target.position.set(f.x,h+.105,f.z);
+      target.position.set(f.x,h+(custom?.loaded?.245:.105),f.z);
       rim.material.opacity=1-smooth((t-f.lock)/.29);
       disc.material.opacity=.23+.17*sin(20*t)**2;
       count.scale.setScalar(1-.87*k);

@@ -29,7 +29,7 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
   for(const g of surfaces)g.dispose();
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    uniforms:{seconds:{value:0},exitAt:{value:length},occupant:{value:new T.Vector3()}},
+    uniforms:{sealed:{value:0},seconds:{value:0},exitAt:{value:length},occupant:{value:new T.Vector3()}},
     vertexShader:`
       attribute vec3 stream;
       varying vec3 flow,N,V,p;
@@ -47,6 +47,7 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
         V=-view.xyz;gl_Position=projectionMatrix*view;
       }`,
     fragmentShader:`
+      uniform float sealed;
       varying vec3 flow,N,V,p;
       uniform vec3 occupant;
       // Stagger entrained glints in axial cells. Ten integral columns wrap
@@ -89,6 +90,7 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
         // Looking down the elbow from inside, only the back of the film
         // is visible. Keep that layer faint and local to the camera.
         if(!gl_FrontFacing)alpha*=.46*(1.-smoothstep(1.,5.,length(V)));
+        if(flow.z>1.5&&flow.z<2.5&&sealed>.5)discard;
         gl_FragColor=vec4(col,alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -107,6 +109,7 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
   return (cut,time,powered)=>{
     const opening=cut?.hall!=null;
     current.visible=opening?cut.power>.5:powered&&works.tripped;
+    material.uniforms.sealed.value=room.userData.forged&&!works.breach.capOff&&!works.pipe&&!cut?1:0;
     material.uniforms.seconds.value=opening?cut.hall:time;
     const t=works.pipe?.age||0;
     shell.opacity=.21-.14*T.MathUtils.smoothstep(t,0,.2);

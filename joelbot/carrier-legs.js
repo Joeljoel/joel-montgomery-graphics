@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import ranges from './carrier-foot-ranges.js?v=0.464.0-dev';
-import {sockets,angle} from './carrier-steps.js?v=0.464.0-dev';
+import {sockets,angle} from './carrier-steps.js?v=0.563.0-dev';
 const up=new T.Vector3(0,1,0),X=new T.Vector3(1,0,0);
 export function carrierLegs(rig,hull,name,metal){
   const recipe=ranges[name],base=hull.geometry;
@@ -36,7 +36,7 @@ export function carrierLegs(rig,hull,name,metal){
   const shell=pick([],false);shell.setIndex(idx);hull.geometry=shell;
   return (p,b)=>{
     // Translate body into load, then solve four individual anchors in the resulting rig space.
-    if(p&&b.state!=='aim'&&b.state!=='lob'){
+    if(p&&b.state!=='lob'){
       rig.position.x+=p.body.x;rig.position.y+=p.body.y;rig.position.z+=p.body.z;
       rig.rotation.z+=p.body.roll;rig.rotation.x+=p.body.pitch;
     }

@@ -92,7 +92,7 @@ export function loadCrawler(root,original,station,finish,ready){
         wrist.rotation.set(w.pitch,w.yaw,0,'YXZ');
         a.tips[0].rotation.z=-w.open;a.tips[1].rotation.z=w.open;
         const dig=Math.abs(w.pitch)<.18&&w.y<1.78;
-        fitHook(wrist,a.tips,Math.sign(w.x),station.pad.w/2-.26,dig);
+        fitHook(wrist,a.tips,Math.sign(w.x),station.worksGrip?Infinity:station.pad.w/2-.26,dig);
         elbow.position.set(w.ex,w.ey,w.ez);
         join(a.boom,base,elbow.position);join(a.rod,elbow.position,wrist.position);
         a.cuff.position.copy(a.rod.position);a.cuff.quaternion.copy(a.rod.quaternion);a.cuff.scale.copy(a.rod.scale);

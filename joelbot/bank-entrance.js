@@ -54,13 +54,25 @@ export function bankEntrance(parent,deck,d){
     const end=new T.Vector3(x,H(x,z)+.22,z);
     const tilt=new T.Quaternion().setFromEuler(new T.Euler(0,0,Math.atan((span.profile(u-.5)-span.profile(u+.5)))));
     const rest=new T.Quaternion().setFromEuler(new T.Euler(pitch,yaw,roll,'YXZ'));
+    // Support the lowest beam on the bank, including the sloped shoulders.
+    const v=new T.Vector3();
+    let support=-Infinity;
+    m.traverse(o=>{
+      if(!o.isMesh)return;
+      const a=o.geometry.attributes.position;
+      for(let j=0;j<a.count;j++){
+        v.fromBufferAttribute(a,j).applyQuaternion(rest);
+        support=Math.max(support,H(x+v.x,z+v.z)-v.y);
+      }
+    });
+    end.y=support;
     sections.push({m,start,end,tilt,rest,side,duration});
   }
   function fracture(){
-    section(110.65,107.7,-114.6,-.2,8,-1,.81);
-    section(114.5,113.32,-108.24,1.4,6,1,1.07);
-    section(121.9,122.85,-114.62,-1.43,5,-1,.94);
-    section(125.4,128.28,-108.15,.52,8,1,.87);
+    section(110.65,111.2,-114.66,-.2,8,-1,.81);
+    section(114.5,114.65,-109.02,1.4,6,1,1.07);
+    section(121.9,123.14,-114.03,-1.43,5,-1,.94);
+    section(125.4,124.86,-108.08,.52,8,1,.87);
     for(let i=0;i<11;i++){
       const x=116.3+i*.337,sign=i%2?1:-1;
       const m=box(fragments,i%3?0xc37d42:0x844022,0,0,0,.22+.15*Math.sin(i),.12,.53+.48*Math.cos(i*3.1)**2);
@@ -97,7 +109,7 @@ export function bankEntrance(parent,deck,d){
   return (time,camera)=>{
     const cut=C.intro,broken=source.pieces[0].broken;
     deck.visible=!broken;
-    const age=cut?cut.t-cut.hit:-1;
+    const age=cut?.struck?Math.max(0,cut.t-cut.hit):-1;
     fragments.visible=broken;
     if(!broken)settled=false;
     else if(!settled){

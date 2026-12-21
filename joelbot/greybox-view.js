@@ -14,16 +14,16 @@ import {launchShoe,palmShutters} from './palm-launch.js?v=0.413.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.396.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.515.0-dev';
-import {bankEntrance} from './bank-entrance.js?v=0.404.0-dev';
+import {bankEntrance} from './bank-entrance.js?v=0.563.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.513.0-dev';
 import {openingCast} from './guest-art.js?v=0.483.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.529.0-dev';
 import {cabinetArt} from './control-kit.js?v=0.395.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
-import {transferCurrent} from './transfer-current.js?v=0.395.0-dev';
-import {worksArenaView} from './works-arena-view.js?v=0.414.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.415.0-dev';
+import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
+import {worksArenaView} from './works-arena-view.js?v=0.564.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.564.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.509.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
@@ -2266,6 +2266,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // Japanese timber crossings or the stone/water below. Retain exact paving and collision.
   const waterfallBridgeFallback=group(live),bridgeTieIn=3;
   waterfallBridgeFallback.name='Wave Pool waterfall bridge procedural fallback';
+  const railFallback=group(live);
+  railFallback.name='Wave Pool rail fallback';
   // Terrace and market: the floor follows the same radial steps as the walking surface.
   {
     const TR=CN.terrace,cx=TR.cx,cz=TR.cz,deg=Math.PI/180;
@@ -2302,15 +2304,27 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     {
       const inside=(x,z)=>Math.hypot(x-LD.x,z-LD.z)<=LD.r&&Math.hypot(x-cx,z-cz)<=TR.r0+.02&&!(Math.abs(x-L.x+O)<2.5&&Math.abs(z-L.z)<2.5);
       const shape=new T.Shape();
+      const west=L.x-O-2.52,near=L.z-2.52,corner=Math.atan2(near-LD.z,west-LD.x);
       for(let i=0;i<360;i++){const a=i/360*Math.PI*2;let t=0;while(t<LD.r&&inside(LD.x+(t+.02)*Math.cos(a),LD.z+(t+.02)*Math.sin(a)))t+=.02;
-        const x=LD.x+t*Math.cos(a),z=LD.z+t*Math.sin(a);i?shape.lineTo(x,-z):shape.moveTo(x,-z)}
+        const x=LD.x+t*Math.cos(a),z=LD.z+t*Math.sin(a);
+        // The radial outline stops at the first shaft hit. Keep the narrow
+        // outside return under the last newel, already solid in inLanding.
+        // Follow the same 0.02 clearance as the main shaft notch.
+        if(a>=corner&&a-2*Math.PI/360<corner){
+          shape.lineTo(west,-near);
+          const start=Math.acos((west-LD.x)/LD.r);
+          for(let j=0;j<=12;j++){
+            const t=start+(a-start)*j/12;
+            shape.lineTo(LD.x+LD.r*Math.cos(t),-LD.z-LD.r*Math.sin(t));
+          }
+        }else i?shape.lineTo(x,-z):shape.moveTo(x,-z)}
       shape.closePath();
       const disc=part(g,new T.ExtrudeGeometry(shape,{depth:1.03,bevelEnabled:false,curveSegments:1}),0xf2c794,0,19,0);disc.rotation.x=-Math.PI/2;
       highStone.cap(disc,0xecbb89);
       const edge=[];for(let i=0;i<=120;i++){const a=i/120*Math.PI*2,x=LD.x+(LD.r-.12)*Math.cos(a),z=LD.z+(LD.r-.12)*Math.sin(a);
-        if(Math.hypot(x-cx,z-cz)<TR.r0+.1&&!(Math.abs(x-L.x+O)<2.8&&Math.abs(z-L.z)<2.8))edge.push([x,21.2,z]);else if(edge.length>1){tube(g,amber,edge.splice(0),.07)}else edge.length=0}
-      if(edge.length>1)tube(g,amber,edge,.07);
-      for(let i=0;i<120;i+=4){const a=i/120*Math.PI*2,x=LD.x+(LD.r-.12)*Math.cos(a),z=LD.z+(LD.r-.12)*Math.sin(a);if(Math.hypot(x-cx,z-cz)<TR.r0-.2)rod(g,amber,x,20.6,z,.05,1.2)}
+        if(Math.hypot(x-cx,z-cz)<TR.r0+.1&&!(Math.abs(x-L.x+O)<2.8&&Math.abs(z-L.z)<2.8))edge.push([x,21.2,z]);else if(edge.length>1){tube(railFallback,amber,edge.splice(0),.07)}else edge.length=0}
+      if(edge.length>1)tube(railFallback,amber,edge,.07);
+      for(let i=0;i<120;i+=4){const a=i/120*Math.PI*2,x=LD.x+(LD.r-.12)*Math.cos(a),z=LD.z+(LD.r-.12)*Math.sin(a);if(Math.hypot(x-cx,z-cz)<TR.r0-.2)rod(railFallback,amber,x,20.6,z,.05,1.2)}
       // The landing's amber rim, as arcs that skip the shaft (a full ring crossed it).
       {const pts=[];for(let i=0;i<=144;i++){const a=i/144*Math.PI*2,x=LD.x+(LD.r-.05)*Math.cos(a),z=LD.z+(LD.r-.05)*Math.sin(a);
         if(!inShaft(x,z,.25))pts.push([x,18.8,z]);else{if(pts.length>1)tube(g,amber,pts,.18);pts.length=0}}
@@ -2347,12 +2361,13 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     for(const [a0,a1,target,count] of [[span.start,bridgeTieIn,waterfallBridgeFallback,12],[bridgeTieIn,span.end,g,5]]){
       const rail=arc(TR.r1-.12,a0,a1,count);
       sectorMesh(TR.r1-.35,TR.r1,a0,a1,18.6,19,amber,undefined,target);
-      for(const y of [20.55,21.2])tube(target,amber,rail.map(([x,z])=>[x,y,z]),.07);
-      for(const [x,z] of rail)rod(target,amber,x,20.6,z,.06,1.2);
+      const bars=a0===bridgeTieIn?railFallback:target;
+      for(const y of [20.55,21.2])tube(bars,amber,rail.map(([x,z])=>[x,y,z]),.07);
+      for(const [x,z] of rail)rod(bars,amber,x,20.6,z,.06,1.2);
     }
     const fit=group(g),liftArc=[60.2,66];
     const inLD=(x,z)=>Math.hypot(x-CN.landing.x,z-CN.landing.z)<=CN.landing.r;
-    for(let a=TR.a0+1;a<liftArc[0];a+=2.4){const [[x,z]]=arc(TR.r0+.12,a,a,0);if(!inLD(x,z))rod(a<=bridgeTieIn?waterfallBridgeFallback:fit,amber,x,20.6,z,.05,1.2)}
+    for(let a=TR.a0+1;a<liftArc[0];a+=2.4){const [[x,z]]=arc(TR.r0+.12,a,a,0);if(!inLD(x,z))rod(a<=bridgeTieIn?waterfallBridgeFallback:railFallback,amber,x,20.6,z,.05,1.2)}
     for(let a=TR.a0+2;a<TR.a1-1;a+=5.5){
       if(a>liftArc[0]-2&&a<liftArc[1])continue;
       const r=a*deg,c=Math.cos(r),n=Math.sin(r);
@@ -2387,7 +2402,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     bake(sun);
     bake(fit);
     tube(waterfallBridgeFallback,amber,arc(TR.r0+.12,TR.a0+.3,bridgeTieIn,24).map(([x,z])=>[x,21.2,z]),.07);
-    tube(g,amber,arc(TR.r0+.12,bridgeTieIn,liftArc[0],46).filter(([x,z])=>!inLD(x,z)).map(([x,z])=>[x,21.2,z]),.07);
+    tube(railFallback,amber,arc(TR.r0+.12,bridgeTieIn,liftArc[0],46).filter(([x,z])=>!inLD(x,z)).map(([x,z])=>[x,21.2,z]),.07);
   }
   // Timber garden screens on the exposed sections of the market back wall.
   // Follow the two wall radii so the lower trim stays flush behind the seats.
@@ -4971,6 +4986,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     }
     // v0.84 poolside safety rails: posts every ~2 and two rails following each run's polyline (same amber as the bridge).
     for(const [bank,{pts}] of o.rails.entries()){
+      const g=railFallback;
       // The original north line continues inside the sandstone. End visible metal at
       // the last clear/load-bearing post; leave the registered barrier and both exits alone.
       const north=bank===0,stop=north?pts.findIndex(([x])=>x>=38):pts.length;
@@ -4986,6 +5002,21 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       for(let i=0;i<tail;i++){const [x0,z0]=pts[i],[x1,z1]=pts[i+1],L=Math.hypot(x1-x0,z1-z0);
         for(const y of [P+.6,P+1.4])box(g,amber,(x0+x1)/2,y,(z0+z1)/2,.1,.1,L).rotation.y=Math.atan2(x1-x0,z1-z0)}
     }
+    // Separate from the bridge so its original six meshes and other
+    // park assets stay shared. Replace all old guard runs in one frame.
+    bake(railFallback);
+    parkAsset('WavePoolRails',rails=>{
+      const parts=new Set(['TerraceAmber','TerraceBronze','BanksAmber','BanksBronze']);
+      let complete=true;
+      rails.traverse(o=>{
+        if(!o.isMesh)return;
+        if(!parts.delete(o.name)||!o.geometry.attributes.position?.count)complete=false;
+        o.receiveShadow=true;o.castShadow=false;
+      });
+      if(!complete||parts.size)return;
+      live.add(rails);
+      railFallback.visible=false;
+    },'0.562.0-dev');
     waveView(0);
     wakes=raftWakes(live,d,player,splashdown.height,foamHeight);
   }
@@ -6985,7 +7016,7 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
   }
   label(g,'FILTER WORKS',79.8,18.05,-5.68,10.15,1.85).material.side=T.FrontSide;
 
-  label(g,'GUARD ROOM',74.6,26,-11,6,1.2).rotation.y=Math.PI/2;
+  label(g,'GUARD ROOM',75.39,26.31,-11,5.72,1.0).rotation.y=Math.PI/2;
   const controlSign=label(g,'CONTROL',61.75,26,-6.55,5.3,1.1);
   controlSign.rotation.y=Math.PI;controlSign.material.side=T.FrontSide;
   const pumpSign=label(g,'PUMP HALL',64.5,15,9,8,1.3);
@@ -7088,7 +7119,7 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
     const reveal=T.MathUtils.smoothstep(pipeAge,1.28,1.54)*(1-T.MathUtils.smoothstep(pipeAge,2.12,2.37));
     chord.material.opacity=1-.96*reveal;
     chord.material.depthWrite=!reveal;
-    for(const [gate,b] of gates)gate.visible=!b.broken;
+    for(const [gate,b] of gates)gate.visible=!b.broken&&!(b===w.arena&&live.userData.forged);
     serviceDoors();doorSign.visible=w.exit.broken;
     bendLamp.visible=reveal<.5;
     panel(elapsed==null?(w.online?1:0):1-u,!bendLamp.visible);
