@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.571.0-dev';
+const buildVersion='0.575.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -514,6 +514,72 @@ function clearPursuit(e,d){
 
 // Each patrol follows a rounded loop. Distance along it is also the
 // animation clock so changing speed or getting stunned cannot slide the feet.
+function updatePlazaStarter(e,dt){
+  if(!dt){retireStarter(e);return}
+  const evac=greybox.evac;
+  if(!greybox.active||greybox.opening?.playing||!evac.remaining(e))return;
+  if(e.dead){
+    placeStarter(e,e.ring?greybox.origin:e.home.x,e.ring?46.71:e.home.z);
+    e.wakeAt=e.safeUntil=waterClock+.85+e.delay;
+  }
+  e.brace=Math.max(0,e.brace-dt);
+  e.laugh=Math.max(0,e.laugh-dt);
+  e.stun=Math.max(0,e.stun-dt);
+  if(waterClock<e.wakeAt||e.brace||e.laugh||e.stun)return;
+
+  const x=e.home.x+e.dx,z=e.home.z+e.lane;
+  const range=Math.hypot(player.x-e.x,player.z-e.z);
+  const height=player.y-e.home.h;
+  const dryRoute=greybox.bruiser.starterWalk;
+  const eligible=range<(e.hunting?23:15.5)&&Math.hypot(player.x-x,player.z-z)<20&&
+    height>=-.18&&height<(airborne?2.7:.48);
+  // Keep a short memory of the last reachable position. Check routes at
+  // 6–8 Hz and test actual foot placement on each movement step.
+  e.routeAt-=dt;
+  if(e.routeAt<=0){
+    e.routeAt=e.hunting?.13:.17;
+    const canEngage=e.hunting||waterClock>=evac.nextAlert&&
+      greybox.starters.filter(q=>q.hunting&&!q.dead).length<2;
+    const visible=eligible&&canEngage&&clearPursuit(e,range)&&
+      dryRoute(e.x,e.z,player.x,player.z)&&dryRoute(x,z,player.x,player.z);
+    if(visible){
+      if(!e.hunting){
+        e.hunting=true;e.returning=false;e.returnTrail=null;e.alert=.54;
+        e.safeUntil=waterClock+e.alert;
+        evac.nextAlert=waterClock+.86;
+      }
+      e.lastSeenX=player.x;e.lastSeenZ=player.z;e.followUntil=waterClock+1.55;
+    }else if(e.hunting&&waterClock>=e.followUntil){
+      e.hunting=false;e.returning=true;
+    }
+  }
+  if(!e.hunting&&!e.returning)return;
+  // A corner can intervene between the chase mark and home. Reuse the
+  // plaza ground routes for that return, including rounded corners.
+  const next=e.returnTrail?.at(-1);
+  const targetX=e.hunting?e.lastSeenX:next?.[0]??x;
+  const targetZ=e.hunting?e.lastSeenZ:next?.[1]??z;
+  const dx=targetX-e.x,dz=targetZ-e.z,distance=Math.hypot(dx,dz);
+  if(distance<.025){
+    if(next)e.returnTrail.pop();
+    else if(e.returning)e.returning=false;
+    return;
+  }
+  e.heading=Math.atan2(dx,dz);
+  e.alert=Math.max(0,e.alert-dt);
+  if(e.alert)return;
+  const stride=Math.min(distance,dt*(e.hunting?4.35:2.85));
+  const nx=e.x+dx*stride/distance,nz=e.z+dz*stride/distance;
+  if(!dryRoute(e.x,e.z,nx,nz)){
+    if(e.returning&&e.routeAt>=.17){
+      e.returnTrail=greybox.bruiser.starterRoute(e,{x,z});
+      e.routeAt=.65;
+    }
+    return;
+  }
+  e.travel+=stride;e.x=nx;e.z=nz;
+}
+
 function updateEnemies(dt){
   for(const e of enemies){
     
@@ -543,18 +609,8 @@ function updateEnemies(dt){
 
     }
     if(e.starter){
-      if(!dt){retireStarter(e);continue}
-      if(demo?.opening?.playing)continue;
-      if(e.dead){
-        if(!demo?.evac?.pending||(demo.evac.mask&e.bit)||
-           Math.hypot(player.x-demo.origin,player.z-46.71)>14)continue;
-        placeStarter(e,demo.origin,46.71);
-        e.wakeAt=e.safeUntil=waterClock+.85+e.delay;
-      }
-      if(Math.hypot(player.x-e.home.x,player.z-e.home.z)>17){retireStarter(e);continue}
-      if(waterClock<e.wakeAt)continue;
-      // Return to the original mark instead of starting an unrelated patrol.
-      if(!e.hunting&&!e.returning&&Math.hypot(player.x-e.x,player.z-e.z)>=noticeRange)continue;
+      updatePlazaStarter(e,dt);
+      continue;
     }
     if(e.cleared||e.entrance&&e.dead)continue;
     const away=Math.hypot(player.x-e.home.x,player.z-e.home.z)>24;
@@ -592,15 +648,8 @@ function updateEnemies(dt){
         inBounds(e.home,player.x,player.z,-.1)&&
         (Math.abs(dy)<.4||(airborne&&dy>0&&dy<2.7))&&clearPursuit(e,d);
       if(!e.hunting&&nearby){
-        // On a return walk the individual wake delays can already have
-        // elapsed. Keep the warnings distinct even on a slow approach.
-        if(e.starter){
-          if(waterClock<e.home.nextAlert)continue;
-          e.home.nextAlert=waterClock+1.55;
-        }
         if(!e.returning)e.returnPoint={x:e.x,z:e.z};
-        e.hunting=true;e.returning=false;e.alert=e.starter ? .76 : .32;
-        if(e.starter)e.safeUntil=waterClock+e.alert;
+        e.hunting=true;e.returning=false;e.alert=.32;
       }
       if(e.hunting&&!nearby){e.hunting=false;e.returning=true}
       if(e.hunting||e.returning){
@@ -895,7 +944,7 @@ function hitPatrol(e,s,dx,dz,power){
   const pushTime=.21+.17*power;
   const beyondHome=e.hunts&&!e.escort&&!e.scrubDrop&&
     (!inBounds(e.home,e.x+travel*dx,e.z+travel*dz,-.56)||Math.abs(ground-e.y)>.08);
-  const back=!(e.hunting||e.returning||e.scrubDrop||e.escort)||travel!==legal||e.respawn||beyondHome;
+  const back=e.starter||!(e.hunting||e.returning||e.scrubDrop||e.escort)||travel!==legal||e.respawn||beyondHome;
   const f={x:e.x,z:e.z,y:e.y,bx:old?.bx??e.x,bz:old?.bz??e.z,by:old?.by??e.y,
     dx:travel*dx,dz:travel*dz,ground,age:0,gen:e.generation,heading:e.heading||0,
     face:Math.atan2(-dx,-dz),power,heavy,pushTime,duration,back,sink:drop};
@@ -2836,13 +2885,14 @@ function retireStarter(e){
 }
 function assembleRing(shot){
   shot.assembled=true;
-  for(const e of demo.starters)placeStarter(e,player.x,player.z);
+  for(const e of demo.starters)if(e.ring)placeStarter(e,player.x,player.z);
 }
 function placeStarter(e,cx,cz){
-    e.home.x=cx;e.home.z=cz;e.home.nextAlert=0;
+    if(e.ring){e.home.x=cx;e.home.z=cz}
     const x=cx+e.dx,z=cz+e.lane;
     Object.assign(e,{x,y:8,z,heading:Math.atan2(-e.dx,-e.lane),dead:false,generation:resetId,
-      travel:0,path:0,stun:0,brace:0,laugh:0,alert:0,safeUntil:Infinity,wakeAt:Infinity});
+      travel:0,stun:0,brace:0,laugh:0,alert:0,hunting:false,returning:false,returnTrail:null,routeAt:0,
+      safeUntil:Infinity,wakeAt:Infinity});
 }
 // Clip the resolved fixed-step segment to the entrance strip. Use the
 // paved lane's actual width, excluding the channel and the east wall.
@@ -3401,8 +3451,10 @@ function step(dt){
     angle=targetAngle=demo.sliding.course.path(demo.sliding.s/demo.sliding.course.length).face+Math.PI;pitch=targetPitch=.29;
     return;
   }
-  if(npcDrill&&!hanging&&demo?.greybox)
-    demo.crowd?.contact.special('cork',p,waterClock,npcDiveId,{x:startX,y:startY,z:startZ});
+  // A descending dive can touch a guest before the floor. The sweep
+  // and any eventual ground impact share the same per-guest attack ID.
+  if(npcDive&&!hanging&&demo?.greybox&&(npcDrill||flight==='dive'&&p.y<startY))
+    demo.crowd?.contact.special(npcDrill?'cork':'dive',p,waterClock,npcDiveId,{x:startX,y:startY,z:startZ});
   demo?.spares?.tick(p,dt,flight==='float',airborne);
   // v0.428 forgiving guest contact: reactions only; never blocks, slows or hurts Joelbot. A worn (dry) ring widens his reach.
   if(demo?.greybox&&demo.crowd?.contact){const worn=demo.spares?.rider;demo.crowd.contact.tick(p,dt,{time:waterClock,attack,spinId:npcSpinId,busy:npcDive,ringR:worn&&worn.seat<.5?.8*demo.palm.ringScale(false):0})}
@@ -3806,7 +3858,7 @@ function updateScore(elapsed){
     }
   }
   if(openingBattleOwned&&!demo?.evac?.pending)openingBattleOwned=false;
-  const handoff=!!(play&&openingBattleOwned&&scene==='park'&&demo.starters.some(e=>!e.dead));
+  const handoff=!!(play&&openingBattleOwned&&scene==='park'&&demo.evac.startersPending);
   if(handoff)scene='opening-fight';
   const danger=play&&(demo?.bruiser?.cleanup||demo?.bruiser?.fighting||enemies.some(e=>!e.dead&&!e.cleared&&!e.entering&&
     (!e.starter||waterClock>=e.wakeAt)&&(e.hunting||Math.hypot(e.x-player.x,e.y-player.y,e.z-player.z)<5.2)));

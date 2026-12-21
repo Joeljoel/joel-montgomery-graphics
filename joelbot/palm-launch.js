@@ -11,12 +11,12 @@ const mix=T.MathUtils.lerp, ease=x=>x*x*(3-2*x);
 // route stations: the launch camera, rider and film still start at s=0.
 export function launchShoe(root,tray,course,O,film,first){
   const w=course.widthScale,H=tray.h,X=tray.x-O,Z=tray.z-tray.d/2,end=Z+tray.d;
-  const shell=course.shellColor,body=group(root),water=[],uv=[],indices=[];
+  const shell=course.shellColor,body=group(root),wings=group(root),water=[],uv=[],indices=[];
   const A=course.track[0],sea=film.parent;
   function point(p,x,y){
     return [p.x-O+x*Math.cos(p.face),p.y+y+x*.26*p.bank,p.z-x*Math.sin(p.face)];
   }
-  function strip(rows,col){
+  function strip(rows,col,parent=body){
     const a=[],k=[];
     for(const row of rows){
       const n=a.length/3;
@@ -30,7 +30,7 @@ export function launchShoe(root,tray,course,O,film,first){
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(a,3));
     geo.setIndex(k);geo.computeVertexNormals();
-    part(body,geo,col);
+    part(parent,geo,col);
   }
   const stations=Array.from({length:15},(_,i)=>i/14);
   function pos(t,x,y,fromX,fromH){
@@ -71,16 +71,18 @@ export function launchShoe(root,tray,course,O,film,first){
       if(q[2]>end){q[0]=mix(last[0],q[0],(end-last[2])/(q[2]-last[2]));q[2]=end}
       edges.push(q);
     }
+    const flange=(rows,c)=>strip(rows,c,wings);
     const out=X+s*tray.w/2;
-    const deck=(a,b,h,c)=>strip(edges.map(([x,,z])=>[[mix(x,out,a),H+h,z],[mix(x,out,b),H+h,z]]),c);
+    const deck=(a,b,h,c)=>flange(edges.map(([x,,z])=>[[mix(x,out,a),H+h,z],[mix(x,out,b),H+h,z]]),c);
     deck(0,.58,0,shell);deck(.58,.68,0,cream);deck(.68,1,0,steel);
-    if(s===1||first)strip(edges.map(([, ,z])=>[[out,H,z],[out,H-.4,z]]),navy);
-    strip(edges.map(([x,,z])=>[[x,H,z],[x,H-.4,z]]),navy);
-    strip(edges.map(([x,,z])=>[[x,H-.4,z],[out,H-.4,z]]),navy);
+    if(s===1||first)flange(edges.map(([, ,z])=>[[out,H,z],[out,H-.4,z]]),navy);
+    flange(edges.map(([x,,z])=>[[x,H,z],[x,H-.4,z]]),navy);
+    flange(edges.map(([x,,z])=>[[x,H-.4,z],[out,H-.4,z]]),navy);
     const tip=edges.at(-1)[0];
-    strip([tip,out].map(x=>[[x,H,end],[x,H-.4,end]]),steel);
+    flange([tip,out].map(x=>[[x,H,end],[x,H-.4,end]]),steel);
   }
-  box(body,gold,X,H+.013,Z-.18,3.65,.03,.14);
+  box(wings,gold,X,H+.013,Z-.18,3.65,.03,.14);
+  const apron=bake(wings);apron.material=apron.material.clone();apron.material.side=T.DoubleSide;
   const deck=bake(body);
   deck.material=deck.material.clone();deck.material.side=T.DoubleSide;
   deck.name='Launch shoe '+course.shellColor;
@@ -99,6 +101,7 @@ export function launchShoe(root,tray,course,O,film,first){
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geo.setIndex(indices);geo.computeVertexNormals();
   const pool=new T.Mesh(geo,film.material);pool.name='Launch water';sea.add(pool);
+  return ()=>{body.visible=pool.visible=false};
 }
 
 // Flatten the kit's paint slots once. Four instanced draws drive all
@@ -187,4 +190,177 @@ export function palmShutters(live,d,label){
       m.instanceMatrix.needsUpdate=true;m.boundingSphere=null;
     }
   };
+}
+
+// The GLB is in deck space. Each datum is the real first flume station.
+// Only the last section turns to meet the course. Boarding still happens
+// against the existing tray, even when the optional art is not resident.
+export function launchBays(root,d){
+  const slots=[],names=['BlueRush','Seafoam','PalmSlide','Summit'];
+  function bind(course,film,fallback){
+    const i=course===d.orange?3:d.palm.courses.indexOf(course);
+    slots[i]={course,film,fallback};
+  }
+  parkAsset('LaunchBays',kit=>{
+    const shells=names.map(name=>kit.getObjectByName(name));
+    if(!shells.every(m=>m?.isMesh&&m.geometry.attributes.color))throw Error('Launch bay export incomplete');
+    for(const [i,shell] of shells.entries()){
+      const a=slots[i],summit=i===3,p=a.course.track[0],deck=summit?d.orange.summit.deck:d.staff.trays[i];
+      const bay=group(root,p.x,deck.h,p.z);
+      bay.rotation.y=summit?-Math.PI/2:0;bay.name=names[i]+' bay';
+      bay.add(shell);shell.castShadow=true;
+      a.tick=feed(bay,a.course,a.film,summit);
+      a.fallback?.();
+    }
+  },'0.572.0-dev');
+  const tail={palm:false,summit:false};
+  function update(s,wet,run,age){
+    tail.palm=tail.summit=false;
+    for(const [i,lane] of slots.entries()){
+      const on=i===3?run:wet;
+      if(lane.tick?.(s,on,age,i!==3&&d.palm.clear.active?d.palm.clear.age:null))tail[i===3?'summit':'palm']=true;
+    }
+    return tail;
+  }
+  return {bind,update};
+}
+
+// Use the existing lane material, ripples, wake and cinematic drain.
+// A single pair of distances clips the same front across the negative
+// approach UVs and station zero, including the first downstream bend.
+function feed(bay,course,film,summit){
+  const p=course.track[0],w=course.widthScale||1,turn=p.face-bay.rotation.y;
+  const length=summit?2.54:1.46,H=p.y-bay.position.y,source=summit?1.76:1.04;
+  const vertices=[],uv=[],id=[];
+  for(let j=0;j<=22;j++){
+    const t=j/22,z=source*(t-1),k=ease(1+z/length);
+    const width=mix(summit?1.36:1.07,w,k),centre=mix(.114,H+.05,k);
+    const edge=mix(summit?1.615:1.25,1.42*w,k);
+    for(const [i,offset] of [-1.42,-1,-.67,0,.67,1,1.42].entries()){
+      const outer=Math.abs(offset)>1,x=outer?Math.sign(offset)*edge:offset*width;
+      const target=outer?mix(.158,H+.25,k):centre;
+      const lip=outer?target:mix(.048,H-.09,k)+.003;
+      const y=mix(lip,target,T.MathUtils.smoothstep(t,0,.29));
+      const b=vertices.length/3;
+      vertices.push(x*mix(1,Math.cos(turn),k),y,z-x*Math.sin(turn)*k);
+      uv.push(.5+offset/2.84,z/9);
+      if(i&&j)id.push(b-8,b-1,b,b-8,b,b-7);
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geometry.setIndex(id);geometry.computeVertexNormals();
+  const mat=film.material,bed=new T.Mesh(geometry,mat);
+  bed.name='Run-in';bay.add(bed);
+  const span=new T.Vector3(1000,-10,source);
+  bed.userData.flow=span;
+  const prior=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+  mat.customProgramCacheKey=()=>key+'-run-in';
+  mat.onBeforeCompile=function(shader,renderer){
+    prior.call(this,shader,renderer);
+    shader.uniforms.uLaunch={value:span};
+    shader.fragmentShader='uniform vec3 uLaunch;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float along=vNormalMapUv.y*9.;
+      float boundary=along+.066*wave.x+.043*chop.y;
+      float delta=min(uLaunch.x-boundary,boundary-uLaunch.y);
+      diffuseColor.a*=smoothstep(0.,.145,delta);
+      if(along<.9){
+        float nearFeed=along+uLaunch.z;
+        float a=abs(2.*vNormalMapUv.x-1.);
+        float wake=abs(a-.49+nearFeed*.135+wave.x*.21);
+        float crest=1.-smoothstep(.045,.34,wake);
+        float churn=clamp(.5+wave.y+chop.x,0.,1.);
+        float strength=1.-smoothstep(.49,uLaunch.z+.87,nearFeed);
+        float tint=strength*(.34+.47*crest*churn);
+        outgoingLight=mix(outgoingLight,vec3(.028,.64,.94),tint);
+        outgoingLight=mix(outgoingLight,vec3(.83,1.,1.),strength*churn*crest*.82);
+        #ifdef PALM_FILM
+        tint*=flow;
+        #endif
+        diffuseColor.a=max(diffuseColor.a,tint*smoothstep(0.,.145,delta));
+        diffuseColor.a*=smoothstep(.025,.24,nearFeed-.27*(1.-a)+.136*wave.x);
+      }
+      #include <opaque_fragment>
+    `);
+  };
+  mat.needsUpdate=true;
+  const spout=injectors(summit);
+  bay.add(spout);
+  let changed,prev,reset;
+  return (s,on,age,opening)=>{
+    if(reset!==s.resetId||prev===undefined){
+      reset=s.resetId;changed=-Infinity;
+    }else if(prev!==on)changed=s.time;
+    prev=on;
+    // Wait for the moving latch to reveal the inlet before it primes.
+    // Opening runs on the existing 1.6 second gate clock.
+    if(opening!==null)changed=s.time-opening+.36;
+    const dt=Math.max(0,s.time-changed);
+    const closing=!summit&&age>=21.6;
+    // The opening already drives a receding front on Palm River. Avoid
+    // sending a second wave through the riders when its shutters close.
+    const pressure=closing?1-T.MathUtils.smoothstep(age,22.0,22.52):
+      on?T.MathUtils.smoothstep(dt,0,.19):1-T.MathUtils.smoothstep(dt,0,.16);
+    const openAge=Math.max(0,dt-.14);
+    span.x=on?Math.min(1000,-source+openAge*(2.1+openAge*(2.8+18*openAge))):1000;
+    span.y=on||closing?-10:Math.min(1000,-source+dt*(1.1+dt*(3.4+95*dt*dt)));
+    spout.material.uniforms.power.value=pressure;
+    spout.material.uniforms.clock.value=s.time;
+    spout.visible=pressure>0;
+    bed.visible=span.x> -source&&span.y<0&&(!closing||age<23.25);
+    return !on&&!closing&&span.y<course.length;
+  };
+}
+
+// Two streams, with a foaming impact fan and entrained drops. Vertices
+// follow the port axes in LaunchBays.blend and land on the run-in film.
+function injectors(summit){
+  const a=[],uv=[],index=[];
+  const X=summit?1.68:1.296,Y=summit ? .665:.601,Z=summit?-1.77:-1.045;
+  for(const side of [-1,1]){
+    for(let i=0;i<=15;i++){
+      const t=i/15,x=X-.149-(X-.73)*t,y=Y-(Y-.048)*t*t,z=Z+.028+.414*t;
+      for(let j=0;j<=10;j++){
+        const angle=j*Math.PI/5,n=a.length/3;
+        const r=.119-.035*t+.058*t*t*t;
+        a.push(side*(x+r*.48*Math.sin(angle)),y+r*Math.cos(angle),z+r*(1+t*.53)*Math.sin(angle));
+        uv.push(t,j/10);
+        if(j&&i)index.push(n-12,n-1,n,n-12,n,n-11);
+      }
+    }
+    for(let i=0;i<19;i++){
+      const phi=i*2.4,r=.014+.024*(.5+.5*Math.sin(i*8));
+      const n=a.length/3;
+      for(const [x,y,z] of [[-1,0,0],[1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){
+        a.push(side*(.58+.184*Math.cos(phi))+x*r,(summit ? .18:.145)+y*r,Z+.49+.165*Math.sin(phi)+z*r);
+        uv.push(i*.317+2,phi);
+      }
+      for(const j of [0,4,2,2,4,1,1,4,3,3,4,0,0,5,2,2,5,1,1,5,3,3,5,0])index.push(n+j);
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(a,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(index);
+  const m=new T.ShaderMaterial({uniforms:{clock:{value:0},power:{value:0}},side:T.DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false,
+    vertexShader:`uniform float clock,power; varying vec2 v;
+      void main(){
+        v=uv;vec3 p=position;
+        if(v.x>1.){
+          float phase=fract(clock*(2.6+.45*sin(v.y))+v.x);
+          p.y+=phase*(1.-phase)*(.29+.39*cos(v.y)*cos(v.y));
+          p.z+=phase*.24;p.x+=sin(v.y)*phase*.165;
+        }else{
+          p.y+=.015*sin(v.x*21.-clock*18.+v.y*6.283)*v.x;
+        }
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:`uniform float clock,power;varying vec2 v;
+      void main(){
+        float a=v.x>1. ? smoothstep(.83,1.,power):smoothstep(v.x-.01,v.x+.07,power);
+        float f=sin(v.x*23.-clock*21.+v.y*6.283);
+        float white=v.x>1. ? 1.:clamp(.14+.6*v.x*v.x+.14*f+.18*cos(v.y*31.416+f),0.,1.);
+        gl_FragColor=vec4(mix(vec3(.015,.50,.90),vec3(.85,1.,1.),white),a*(.68+.28*white));
+        #include <colorspace_fragment>
+      }`});
+  const wash=new T.Mesh(g,m);wash.name='Twin returns';wash.renderOrder=2;return wash;
 }

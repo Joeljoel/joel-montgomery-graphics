@@ -10,7 +10,7 @@ import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.491.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.489.0-dev';
 import {canopyWater} from './canopy-water.js?v=0.474.0-dev';
-import {launchShoe,palmShutters} from './palm-launch.js?v=0.413.0-dev';
+import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.572.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.396.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.515.0-dev';
@@ -54,9 +54,9 @@ import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.489.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.539.0-dev';
-import {guest,plazaGuests} from './plaza-guests.js?v=0.483.0-dev';
-import {staffCrew} from './staff-crew.js?v=0.483.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.561.0-dev';
+import {guest,plazaGuests} from './plaza-guests.js?v=0.575.0-dev';
+import {staffCrew} from './staff-crew.js?v=0.575.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.575.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.386.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
@@ -5468,10 +5468,13 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // local to the greybox, clear of the trail and its underpass.
   const chuteRoot=group(live,-O,0,0),summitMounts=new T.Group(),kitPosts=[],kitShells=[],palmShells=new Map();
   const palmWater=palmFlow(benchTag(group(live,-O,0,0),'slideWater'),d,splashdown.height);
+  const bays=launchBays(chuteRoot,d);
   function palmLeg(course){
     const i=chuteRoot.children.length,animate=flume(chuteRoot,course,'palm',null,0,palmWater.lanes.get(course));
     benchTag(chuteRoot.children[i+1],'slideWater');  // flume() adds [fixed, wet]
-    launchShoe(live,SF.trays[d.palm.courses.indexOf(course)],course,O,chuteRoot.children[i+1].children[0],course===d.palm.courses[0]);
+    const film=chuteRoot.children[i+1].children[0];
+    const fallback=launchShoe(live,SF.trays[d.palm.courses.indexOf(course)],course,O,film,course===d.palm.courses[0]);
+    bays.bind(course,film,fallback);
     palmShells.set(course,chuteRoot.children[i].children[0]);
     return animate;
   }
@@ -5481,6 +5484,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const i=chuteRoot.children.length,animate=flume(chuteRoot,leg,'summit',summitPorts,
       leg===d.orange?0:d.orange.length+d.orange.bowl.course.route.length);
     benchTag(chuteRoot.children[i+1],'slideWater');
+    if(leg===d.orange)bays.bind(leg,chuteRoot.children[i+1].children[0]);
     orangeSections.push(chuteRoot.children[i]);
     return animate;
   }
@@ -6247,13 +6251,14 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const drain=cut?.drain??(age||d.orange.ready()?0:1);
     if(!off?.slideWater){
     const openingFlow=age>0&&age<3.30;
-    animateOrange(s.time,!drain);
+    const feed=bays.update(s,wetDeck,!drain,age);
+    animateOrange(s.time,!drain||feed.summit);
     // Last 60 metres of the plunge empty downhill toward the launch.
     animateOrangeB(s.time,drain<1,drain?Math.max(0,1-60*(1-drain)/d.orange.next.length):0);
     animateOrangeKit(s.time,1-drain,cut?.outletAge,openingFlow);
     // Supply stops at the gates. The remaining film keeps flowing
     // past the camera cut until the last splash has cleared the pool.
-    const palmWet=palmWater.draining(age)||wetDeck;
+    const palmWet=palmWater.draining(age)||wetDeck||feed.palm;
     animateSlide(s.time,palmWet);for(const animate of sideFlumes)animate(s.time,palmWet);
     palmWater.tick(palmWet&&!s.hideSlides);
     }

@@ -482,7 +482,14 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
                 b.legs[j].rotation.x=-side*.76*stride;
               }
             }
-            if(q.react)reactRig(b,q,x.h);
+            if(q.react?.kind==='brace'){
+              // Keep knees in the moving seat and preserve the bank.
+              const k=q.react.stagger;
+              b.root.rotation.x+=q.react.tilt;
+              b.root.rotation.z+=q.react.side*.21*k;
+              b.head.rotation.x-=.25*k;
+              for(const arm of b.arms)arm.rotation.x-=1.32*k;
+            }else if(q.react)reactRig(b,q,x.h);
             continue;
           }
           if(x.a.wavePool&&x.a.fate==='swim'||q.ejected==='swim'){
@@ -570,7 +577,6 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
             r.tools??=inspectionKit(b,q.inspection);
             inspectCrawler(b,r.tools,time);
           }
-          if(q.laneNudge)b.root.rotateZ(q.laneNudge);
           continue;
         }
         if(x.rig)x.rig.spot.visible=false;
@@ -602,7 +608,8 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         if(lounge)Q.multiply(tilt.setFromAxisAngle(axis,-.68*lounge));
         if(q.care&&!q.react)Q.multiply(tilt.setFromAxisAngle(axis,.12*q.care));
         if(q.run||x?.a.personality?.jog&&!q.react&&!q.returning)Q.multiply(tilt.setFromAxisAngle(axis,.11*Math.min(1,q.v)));
-        if(q.laneNudge)Q.multiply(tilt.setFromAxisAngle(forward,q.laneNudge));
+        if(q.react&&!q.react.motion&&q.react.tilt)
+          Q.multiply(tilt.setFromAxisAngle(q.react.kind==='brush'?forward:axis,q.react.tilt));
         const scale=q.restSeat?size.set(1,1-.28*seatRest,1):q.seat!==undefined?size.set(1,1-.28*q.seat,1):seated?SEAT:ONE;
         // Retain the junior's wider head-to-height ratio in the two shared batches.
         const junior=x?x.kid:f.extra.kid;

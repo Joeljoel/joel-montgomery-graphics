@@ -78,11 +78,11 @@ export function staffCrew(parent,d){
   // v0.416: both start already partway up the real stairs (never on the deck), so the first tops out in about
   // 2.0 s and the second about 2.5 s, then they walk to their posts.
   const climb=crew.filter(c=>c.role==='lifeguard').map((c,i)=>{const run=d.palm.queue.guardRoute(c.home[0],c.home[2]);return Object.assign(c,{run,start:-(run.top-(2+.5*i))})});
-  function climbing(c){
+  function climbing(c,lag=0){
     if(c.entry?.contact?.trip)return c.entry.pose();
     const age=d.palm.queue.stageAge;
     if(!c.run||age==null)return null;
-    const t=age-c.start;
+    const t=age-c.start-lag;
     if(t<0)return {hidden:true};
     if(t>=c.run.T+.6)return null;
     return Object.assign(c.run.pose(t),{t,arriving:t>=c.run.T});
@@ -101,37 +101,40 @@ export function staffCrew(parent,d){
   const step=(time,camera)=>{
     for(const c of crew){
       const dx=camera.position.x-parent.position.x-c.spot.position.x,dz=camera.position.z-c.spot.position.z,dy=camera.position.y-c.spot.position.y;
-      const run=climbing(c);
+      const delayed=c.run&&c.entry?.contact?.react?c.entry.pose(time):null;
+      const run=delayed?.climb||climbing(c);
       c.spot.visible=c.near=c.shown()&&!run?.hidden&&detailed(Math.hypot(dx,dy-.6,dz),c.near);
       if(!run&&c.climbed){c.climbed=false;c.spot.position.set(...c.home);c.bot.root.position.y=0;c.bot.root.rotation.set(0,c.face,0);c.weight=0;plantSteps(c.bot,c)}
       if(!c.spot.visible)continue;
       const t=time+c.seed,b=c.bot;
       // NPC follow-up: contact: while reacting, the detailed rig follows the shared overlay pose (same as the far tier).
-      const hit=c.entry?.contact?.react?c.entry.pose(time):null;
+      const hit=delayed||(c.entry?.contact?.react?c.entry.pose(time):null);
       if(!hit?.react?.motion)resetReactionRig(b);
-      if(hit?.react){c.reacting=true;c.spot.position.set(hit.x,hit.y,hit.z);b.root.position.set(0,0,0);reactRig(b,hit,hit.h);continue}
+      if(hit?.react&&!(run?.seat!==undefined&&hit.react.kind==="brace")){c.reacting=true;b.root.rotation.set(0,hit.h,0);c.spot.position.set(hit.x,hit.y,hit.z);b.root.position.set(0,0,0);reactRig(b,hit,hit.h);continue}
       if(c.reacting){c.reacting=false;c.spot.position.set(...c.home);b.root.position.set(0,0,0);b.root.rotation.set(0,c.face,0);b.body.position.y=0;
         for(const leg of b.legs)leg.rotation.set(0,0,0);for(const arm of b.arms)arm.rotation.set(0,0,0)}
       if(run){
-        const nudge=c.entry?.contact?.laneHit?c.entry.pose(time).laneNudge||0:0;
         if(run.seat!==undefined){
           c.climbed=true;c.spot.position.set(run.x,run.y,run.z);
           const seat=run.seat,stroke=run.stroke||0;
-          b.root.rotation.set(.38*stroke-.14*seat,run.h,-.48*(run.bank||0)+nudge,'YXZ');
+          b.root.rotation.set(.38*stroke-.14*seat,run.h,-.48*(run.bank||0)+(hit?.react?.tilt||0),'YXZ');
           b.root.position.y=-.36*seat;
           for(let i=0;i<2;i++){
             const dir=i?1:-1;
             b.legs[i].rotation.set(-1.32*seat+.28*dir*stroke*Math.sin(t*9),0,0);
             b.arms[i].rotation.set(-1.2*seat-2*stroke+dir*.58*stroke*Math.sin(t*6),0,dir*(seat*.85+stroke*.62));
           }
-          b.head.rotation.set(-.2*stroke,0,0);continue;
+          const brace=hit?.react?.stagger||0;
+          b.head.rotation.set(-.2*stroke-.28*brace,0,0);
+          for(const arm of b.arms)arm.rotation.x-=brace*1.3;
+          continue;
         }
         if(c.climbed){b.root.position.y=0;b.root.rotation.x=b.root.rotation.z=0}
         // Detailed tier: same run pose as the far tier; legs follow the distance covered.
         c.climbed=true;c.spot.position.set(run.x,run.y,run.z);
         // Turn to the post's heading over the last moments rather than snapping.
         const want=run.arriving?c.face:run.h,turn=((want-b.root.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
-        b.root.rotation.y+=turn*(run.arriving?.2:1);b.root.rotation.z=nudge;
+        b.root.rotation.y+=turn*(run.arriving?.2:1);b.root.rotation.z=0;
         advanceWalk(c,run.x,run.z,time,false);plantSteps(b,c);
         if(!run.leap&&!run.swim&&!run.splash&&run.bank===undefined&&c.weight>.14)
           globalThis.joelAudio?.parkStep(c,c.cycle*2,time,parent.position.x+run.x,run.y,run.z,'npc_adult_walk');
@@ -165,13 +168,11 @@ export function staffCrew(parent,d){
   };
   // v0.98 far-tier entries (same offsets and headings as the detailed patrols).
   step.far=crew.map(c=>(c.entry={role:c.role,bot:c.bot,hasDetail:()=>c.spot.visible,accent:costume[c.role],shown:()=>c.shown()&&!climbing(c)?.hidden,zone:c.role==='engineer'||c.role==='maintenance'?'works':'palm',
-    pose:time=>{
-      const run=climbing(c);
-      if(run&&!run.hidden)return {x:run.x,y:run.y,z:run.z,h:run.arriving?c.face:run.h,v:1,s:run.s};
+    pose:(time,lag)=>{
+      const run=climbing(c,lag);
+      if(run&&!run.hidden)return {x:run.x,y:run.y,z:run.z,h:run.arriving?c.face:run.h,v:1,s:run.s,climb:run};
       if(c.pace)patrol(c,time);
       return {x:c.home[0]+(c.x||0),y:c.home[1],z:c.home[2]+(c.z||0),h:c.heading??c.face,v:0,s:0,look:.42*Math.sin((time+c.seed)*.45)};
-    },
-    // The reopening climb is scripted; contact leaves it alone.
-    scripted:()=>!!climbing(c)}));
+    }}));
   return step;
 }

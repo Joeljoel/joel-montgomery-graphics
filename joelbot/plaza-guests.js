@@ -96,13 +96,23 @@ export function plazaGuests(parent,height,evac){
   };
   const near=[false,false];
   const step=(time,camera)=>{
-    if(evac?.pending||evac?.age!=null){
+    // The close rigs must follow the same interrupted exit and catch-up
+    // as their distance models, including the two older plaza visitors.
+    if(evac?.pending||evac?.age!=null||step.far[0].contact?.react||walker.reacting||child.reacting){
       patch.visible=true;
       for(const [i,b] of [walker,child].entries()){
         const q=step.far[i].pose(time),p=b.root;
         p.visible=near[i]=detailed(Math.hypot(camera.position.x-parent.position.x-q.x,camera.position.z-q.z,camera.position.y-q.y-.6),near[i]);
         p.position.set(q.x-patch.position.x,.045*q.v*Math.abs(Math.sin(q.s*4)),q.z-patch.position.z);
-        p.rotation.y=q.h;
+        if(!q.react?.motion)resetReactionRig(b);
+        if(q.react){
+          b.reacting=true;p.position.y=q.y-height;reactRig(b,q,q.h);continue;
+        }
+        if(b.reacting){
+          b.reacting=false;b.body.position.y=0;
+          for(const limb of [...b.legs,...b.arms])limb.rotation.set(0,0,0);
+        }
+        p.rotation.set(0,q.h,0);
         if(!i){
           p.position.y=0;
           advanceWalk(b,p.position.x,p.position.z,time,false);
