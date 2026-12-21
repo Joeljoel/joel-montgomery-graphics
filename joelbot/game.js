@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.567.0-dev';
+const buildVersion='0.571.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -164,6 +164,12 @@ const bossPad={x:70,z:-30,w:22,d:24,h:.24,turf:'#a6d59a'};
 const bossStation=globalThis.createBoss?.(bossPad,enemies);
 if(bossStation)platforms.push(bossPad);
 const bossEnv={
+  // The visor centre drops with the helmet. Never use a standing sample
+  // for a low slide, dive, tumble or swimmer.
+  get canopySightHeight(){
+    if(slide||flight!=='ordinary'||dazed||bodySurf.age||corkscrew)return .61;
+    return crouching()||hero||grip||vault ? .91:1.30;
+  },
   pulseHit:o=>pulseContacts.has(o),
   scrubStrike:()=>strike(1.1),
   scrubCrush:(e,yaw)=>defeat(e,true,yaw),
@@ -3741,7 +3747,7 @@ function render(elapsed,benchPose){
     tumbleSpeed:tumble&&dazed?tumbleSpeed:0,
     tumble:tumble&&dazed?smooth((tumbleDuration-dazed)/.37)*smooth(dazed/.28):0,
     health,hitPulse,dazed,hero,corkscrew,extraTurns,attack,spinDuration,overheated:overheated&&!airborne,npcLean:demo?.crowd?.contact?.lean||0,
-    worksSeat:carry?.landed&&carry.state==='breakout'?smooth((carry.t-carry.landed)/.18)*(1-smooth((carry.t-3.37)/.64)):0,
+    worksSeat:carry?.landed&&carry.state==='breakout'?smooth((carry.t-carry.landed)/.18)*(1-smooth((carry.t-1.64)/.49)):0,
     throwCounter:brace||throwCounter,
     slide:bowlLab?.ride?1:demo?.sliding?.orange?Math.max(.01,slide):slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration,...benchPose
   });

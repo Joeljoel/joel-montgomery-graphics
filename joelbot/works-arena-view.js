@@ -121,14 +121,13 @@ export function worksArenaView(room,live,d){
   }
   // Vent grilles high on the back wall.
   for(const x of [158.6,161.9])for(let k=0;k<5;k++)box(room,black,x,29.6+k*.4,z0+.16,2.6,.16,.06);
-  // One backed infill panel. The seams on the two faces match the
-  // pieces driven out by the claws. All dimensions come from collision.
-  const skin=group(live),torn=group(live),chunks=[];
-  skin.name='Transfer wall';torn.name='Torn transfer wall';
-  box(skin,navyDark,G.x,20+G.height/2,G.z,1.94,G.height,G.width);
+  // The two leaves share the same centre seam as the solid volumes.
+  const skins=[group(live),group(live)],chunks=[];
+  skins[0].name='Transfer wall';skins[1].name='Remaining transfer wall';
+  skins.forEach((p,i)=>box(p,navyDark,G.x,20+G.height/2,G.z+(2*i-1)*G.width/4,1.94,G.height,G.width/2));
   const cols=6,rows=5,wd=G.width/cols,ht=G.height/rows;
   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
-    const z=tz0+(i+.5)*wd,h=y+(j+.5)*ht;
+    const skin=skins[Number(i>=cols/2)],z=tz0+(i+.5)*wd,h=y+(j+.5)*ht;
     const color=j===3?teal:navy;
     box(skin,0x475c76,143,h,z,.14,ht-.014,wd-.015);
     box(skin,0x32455f,142.92,h,z-wd*.46,.06,ht,.057);
@@ -144,19 +143,72 @@ export function worksArenaView(room,live,d){
     }
   }
   // Recessed louvres on the same removable sheet as the gallery ribs.
+  const skin=skins[1];
   box(skin,rib,142.88,24.3,-11.56,.17,1.96,2.4);
   for(let i=0;i<9;i++)box(skin,steel,142.77,23.5+i*.19,-11.56,.15,.08,2.28).rotation.z=.33;
-  bake(skin);
-  for(const s of [-1,1]){
-    const z=G.z+s*G.width/2;
-    for(let j=0;j<9;j++){
-      const h=20.4+j*.8;
-      box(torn,j%2?steel:rib,144,h,z,2.18,.79,.23+.17*Math.sin(j*7+s)).rotation.x=.18*Math.cos(j*4);
-      box(torn,teal,145.19,h,z+s*.13,.73,.67,.08).rotation.y=s*(.42+.36*Math.cos(j*6.76));
+  for(const leaf of skins)bake(leaf);
+  // Fold the painted skin back in short, uneven strips. Each strip has
+  // a raw steel reverse, a bright sheared edge and a progressively tighter curl.
+  function peel(parent,z,h,side,width,length,seed,top=false){
+    const metal=0x91a3b7,salt=Math.sin(7.17*seed),tilt=Math.cos(9.41*seed);
+    const point=(u,v,d)=>{
+      const angle=(3.85+1.54*salt),phi=angle*u*(1+.16*v*tilt);
+      const radius=length/angle;
+      const x=145.14+radius*Math.sin(phi)+.37*u*length+Math.sin(phi)*d+v*u*.16*salt;
+      const bend=radius*(Math.cos(phi)-1)+.13*u+Math.cos(phi)*d;
+      const along=v*width*(1-u*.18)+tilt*.46*u;
+      return top?[x,h-bend,z+along]:[x,h+along,z+side*bend];
+    };
+    const front=[],rim=[];
+    function quad(out,a,b,c,d){out.push(...a,...b,...c,...a,...c,...d)}
+    for(let n=0;n<7;n++){
+      const a=n/7,b=(n+1)/7;
+      for(const f of [0,.065]){
+        const A=point(a,-.5,f),B=point(a,.5,f),C=point(b,.5,f),D=point(b,-.5,f);
+        quad(f?rim:front,A,B,C,D);
+      }
+      for(const v of [-.5,.5])quad(rim,point(a,v,0),point(b,v,0),point(b,v,.065),point(a,v,.065));
+    }
+    quad(rim,point(1,-.5,0),point(1,.5,0),point(1,.5,.065),point(1,-.5,.065));
+    for(const [verts,col] of [[front,seed%3?0x293d5c:teal],[rim,metal]]){
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.computeVertexNormals();
+      part(parent,g,col);
     }
   }
-  for(let i=0;i<14;i++)box(torn,i%3?navy:steel,144,ttop-.06,tz0+(i+.5)*G.width/14,2.2,.22+.23*Math.cos(i)**2,G.width/14).rotation.z=.13*Math.sin(i*3);
-  bake(torn);
+  const split=group(live),firstEdge=group(live),lastEdge=group(live);
+  split.name='Folded centre seam';firstEdge.name='Torn transfer wall';lastEdge.name='Second torn jamb';
+  for(const [edge,z,s] of [[firstEdge,tz0,1],[lastEdge,tz1,-1],[split,G.z,-1]]){
+    for(let j=0;j<11;j++){
+      const h=20.33+j*.65,drift=Math.cos(3.8*j+s*2),seed=j+(s>0?17:edge===split?7:3);
+      box(edge,j%2?steel:rib,144,h,z-s*.11,2.09,.69,.28+.15*drift).rotation.x=.19*drift;
+      if(j!==2&&j!==7)peel(edge,z,h,s,j%4===1?1.06:.61,.92+.52*drift+.32*(j%3),seed);
+      else box(edge,0x161f2b,145.02,h,z-s*.13,.28,.58,.34);
+      if(j===2||j===7)peel(edge,z,h,s,.21,1.85,seed+17);
+      // A bent return flange and its exposed fastener strip.
+      if(j===3||j===8){
+        const v=j===3?-1:1;
+        const rail=group(edge,145.08,h,z);
+        let x=0,a=0;
+        for(let k=0;k<7;k++){
+          const phi=.18+k*.42,dx=.21*Math.cos(phi),da=-.21*Math.sin(phi);
+          const strip=box(rail,k===6?steel:teal,x+dx/2,a+da/2,0,.225,.072,.32);
+          strip.rotation.z=-phi;
+          box(rail,0xe2e0c6,x+dx/2,a+da/2,.154,.225,.092,.026).rotation.z=-phi;
+          x+=dx;a+=da;
+        }
+        rail.rotation.x=s*.98+v*.18;rail.rotation.y=-s*.26;
+        bake(rail);
+      }
+      if(j%3===1)box(edge,0x86a3aa,145.33,h+.18,z-s*.14,.87,.065,.12).rotation.y=s*.66;
+    }
+    if(edge!==split)for(let i=0;i<7;i++){
+      const mid=z+s*(i+.5)*G.width/14;
+      box(edge,rib,144,ttop-.02,mid,2.12,.18,G.width/14+.02);
+      peel(edge,mid,ttop,1,G.width/14,.58+.37*Math.sin(i*5+s),i+10,true);
+    }
+    const mesh=bake(edge);mesh.material.side=T.DoubleSide;
+  }
   // Open the existing gallery lining across a box (the lining sits proud of the wall, x139.65..143.3).
   const cuts=[];let meshes=null,wait=0;
   function cutBox(zA,zB,yTop){
@@ -202,9 +254,11 @@ export function worksArenaView(room,live,d){
   const tick=(time=0)=>{
     findLining();
     const B=d.works.breach,M=d.works.chase;
-    skin.visible=!B.torn;torn.visible=B.torn;
-    const age=M?.state==='breakout'&&M.tear?M.t-M.tear.at:99;
+    skins[0].visible=!B.gateOpen;skins[1].visible=!B.torn;
+    split.visible=B.gateOpen&&!B.torn;firstEdge.visible=B.gateOpen;lastEdge.visible=B.torn;
     for(const {p,z,h,i,j}of chunks){
+      const event=z<G.z?M?.tear:M?.rip;
+      const age=M?.state==='breakout'&&event?M.t-event.at:99;
       p.visible=age<1.83;
       if(!p.visible)continue;
       const t=age,s=z<G.z?-1:1,roll=1.8+i*.64+j*.31;
@@ -212,13 +266,13 @@ export function worksArenaView(room,live,d){
       // Peel the centre plates outward from the flying player and lens.
       const fall=(vy+Math.sqrt(vy*vy+42*(h-20.23)))/21,u=Math.min(fall,t);
       const bounce=Math.max(0,t-fall);
-      p.position.set(144.06+vx*(u+.13*(1-Math.exp(-bounce*6))),
+      p.position.set(144.34+vx*(u+.13*(1-Math.exp(-bounce*6))),
         h+vy*u-10.5*u*u+Math.max(0,bounce*(1.98-10.5*bounce)),
-        z+s*Math.min(4.23-Math.abs(z-G.z),t*(10.8+j*.52)));
+        z+(i===2?1:s)*Math.min(i===2?.46:4.84-Math.abs(z-G.z),t*(16+j*.52)));
       p.rotation.set(s*roll*u,roll*u*.47,Math.PI*.5*Math.min(1,u/fall)+Math.sin(u*Math.PI/fall)*s*1.55);
       p.scale.setScalar(Math.max(.001,1-Math.max(0,t-1.43)/.4));
     }
   };
-  tick.state=()=>({cut:!!d.works.breach.torn,cuts:d.works.breach.torn?['wall']:[]});
+  tick.state=()=>({cut:!!d.works.breach.gateOpen,cuts:d.works.breach.torn?['first','second']:d.works.breach.gateOpen?['first']:[]});
   return tick;
 }

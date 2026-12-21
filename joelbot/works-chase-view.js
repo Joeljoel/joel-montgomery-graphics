@@ -2,6 +2,7 @@
 // campaign mode, laid on a pad frame along the coolant catwalk), the burst guard-room door, the hinged
 // rail-edge grating, the transfer pipe's OUT end cap, telescoping grab stages, claw scrapes and wet drips.
 // Reads works-chase.js and greybox breach state only; nothing here decides gameplay.
+import {breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
@@ -50,26 +51,31 @@ export function worksFinaleCamera(camera,d,player,time){
         camera.quaternion.slerp(finale.q,1-phase(0,.54));
         return;
       }
-      const lift=grab?Math.max(0,22.56-player.y):0;
+      const floor=g?.stage==='floor';
+      const depth=grab?Math.max(0,22.56-player.y):0;
+      const pull=!grab?(m.cast?.pull||0)*(1-ease(t/.27)):g.slams>0&&g.stage==='hoist'?1-ease(g.age/.62):
+        floor||g?.stage==='slam'?1:g?.stage==='hold'?ease((g.age-1.39)/.26):0;
       const rise=grab?phase(.89,.42):1;
-      const j=g?.stage==='floor'?.13*Math.sin(g.age*62)*Math.exp(-g.age*11):0;
-
+      const j=floor?.22*Math.sin(g.age*68)*Math.exp(-g.age*13):0;
       const t0=grab?0:t;
-      const travel=Math.max(0,t0-.225);
-      const push=Math.min(1,travel/1.14);
-      // Short acceleration, long brake, continuous position and velocity.
-      const s=push<.09?push*push/.18:push<.65?push-.045:.78-(1-push)**2/.70;
-      const r=s/.78;
-      const drop=grab?0:phase(.59,.88),land=Math.max(0,t0-1.16);
+      const easeAt=(at,len)=>ease((t0-at)/len);
+      const wind=easeAt(0,.105)*(1-easeAt(.105,.20));
+      // Accelerate to the sheet, cross only after contact, coast, then brake.
+      const start=blend(142.04,(tall?141.86:141.46)+(tall?.73:1.12)*pull,rise),end=tall?163.8:159.45;
+      const speed=(end-142.76)/.81,accel=2*(142.76-start)/speed;
+      const u=Math.min(1,Math.max(0,(t0-.4+accel)/accel)),v=Math.min(1.01,Math.max(0,t0-.4));
+      const x=start+(142.76-start)*u*u+speed*(v-Math.max(0,v-.61)**2/.8);
+      const r=(x-start)/(end-start);
+      const drop=easeAt(.60,.81),arc=easeAt(.11,.43),land=Math.max(0,t0-1.16);
       const thump=land>.28?0:.105*Math.sin(land*44)*Math.exp(-land*11);
-      const n=grab?0:phase(.23,.35);
-      const hit=t0<.30?0:.047*Math.sin((t0-.3)*51)*Math.exp(-13*(t0-.3));
-      const x=blend(142.04,tall?163.8:159.45,r);
-      const y=blend(24.7,22.64-lift*.61,rise)+j+hit+thump+.70*n-2.25*drop;
-      const z=blend(G-1.19,G-(tall?1.63:1.32),rise)-(tall?1.32:.84)*r;
-      const far=tall?-1.04:-.29;
-      eye(x,y,z,blend(137.42,145,r),blend(blend(23.56,23.76-lift*.69,rise),22.66,drop)+.75*n-.75*drop,
-          blend(blend(G-1.04,G-(tall?1.26:.97),rise),G+far,r),grab?1:1-phase(3.31,.87));
+      const hit=t0<.4?0:.064*Math.sin((t0-.4)*51)*Math.exp(-13*(t0-.4));
+
+      const y=blend(24.7,22.24-depth*.48,rise)+j+hit+thump+1.22*arc-2.37*drop-.08*wind;
+      const z=blend(blend(G-1.19,G-(tall?1.82:1.48),rise),G-(tall?4.84:4.15),r)-(tall?1.19:.95)*easeAt(.03,.23)*(1-r)**3;
+      const aim=blend(23.56,24.14-depth*.99,rise);
+      const target=blend(G-1.04,G-(tall?1.33:.73),rise)-(tall?.46:.20)*arc*(1-r);
+      eye(x,y,z,blend(137.18,145,r),blend(aim+.48*arc,22.86,drop),
+        blend(target,G-(tall?2.37:1.81),r),grab?1:1-phase(1.63,.55));
     }
     return;
   }
@@ -85,19 +91,6 @@ export function worksFinaleCamera(camera,d,player,time){
       const entry=along-Math.sqrt(3.68**2-cross**2);
       if(entry<l&&player.y+.9+(eye.y-player.y-.9)*Math.max(0,entry)/l<25.38)
         reach=Math.min(l,Math.max(1.45,entry-.19));
-    }
-    // The recovery walk can cross the back of an idle player's boom.
-    // Preview that same path, shortening only the obstructed bearing.
-    if(m.state==='enter'&&player.y<25.15){
-      for(let i=1;i<=20;i++){
-        const [fx,fz]=m.entryAt(m.t+i*.05);
-        const ax=d.origin+d.works.site.dx+fz-player.x,az=d.works.site.dz+m.frame.ZC-fx-player.z;
-        const u=(dx*ax+dz*az)/l,v=Math.abs((dx*az-dz*ax)/l);
-        if(u<0||v>4.18)continue;
-        const target=Math.max(1.45,u-Math.sqrt(Math.max(0,3.68**2-v*v))-.19);
-        const weight=ease((4.18-v)/.5)*ease(1-i*.05)*ease(u/.8);
-        reach=Math.min(reach,l+(target-l)*weight);
-      }
     }
     if(finale.at<=time&&now<.12&&finale.reach<reach)
       reach=reach+(finale.reach-reach)*Math.exp(-10*now);
@@ -238,10 +231,11 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   const c=document.createElement('canvas');c.width=c.height=48;
   const ctx=c.getContext('2d'),grad=ctx.createRadialGradient(24,24,0,24,24,24);
   grad.addColorStop(0,'white');grad.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,48,48);
-  glow.material.map=new T.CanvasTexture(c);glow.material.needsUpdate=true;glow.scale.setScalar(1.07);glow.position.set(0,2.49,.17);
+  glow.material.map=new T.CanvasTexture(c);glow.material.needsUpdate=true;glow.scale.setScalar(1.07);glow.position.set(0,2.49-breakerDrop,.17);
   decoy.add(glow);glow.visible=false;
   let lens;
   parkAsset('BreakerBox',root=>{
+    fitBreaker(root);
     const names=['Post','Case','Door','Mushroom','Beacon'];
     for(const name of ['Case','Hardware','Mushroom','Beacon']){
       const src=root.getObjectByName(name);
@@ -250,7 +244,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       for(let j=0;j<(ix?.count??p.count);j+=3){
         const ids=[j,j+1,j+2].map(k=>ix?ix.getX(k):k);
         const y=ids.reduce((s,k)=>s+p.getY(k),0)/3,x=ids.reduce((s,k)=>s+p.getX(k),0)/3;
-        const idx=name==='Beacon'?4:name==='Mushroom'?3:y<.92?0:x<-.54?2:1;
+        const idx=name==='Beacon'?4:name==='Mushroom'?3:y<.92-breakerDrop?0:x<-.54?2:1;
         buckets[idx].push(...ids);
       }
       buckets.forEach((ids,i)=>{
@@ -259,12 +253,16 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
         if(i===4){mesh.material=mesh.material.clone();lens=mesh.material}
         let piece=parts[i];
         if(!piece){
-          const at=[[0,.45,0],[0,1.63,0],[-1,1.63,.39],[0,1.33,.42],[0,2.5,0]][i];
+          const at=[[0,.19,0],[0,1.63,0],[-1,1.63,.39],[0,1.33,.42],[0,2.5,0]][i];
+          if(i)at[1]-=breakerDrop;
           const g=group(decoy,...at);g.name='Guard '+names[i];piece=parts[i]={g,at};
         }
         mesh.position.sub(new T.Vector3(...piece.at));piece.g.add(mesh);
       });
     }
+    // A dead bank of four red lenses leaves with the housing.
+    const shell=parts[1];
+    breakerGauge(shell.g,shell.at);
   },'0.552.0-dev');
   function cabinet(time,burst){
     const hit=B.doorOpen,t=Math.max(0,burst);
@@ -319,22 +317,33 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       kit.Cap.position.set(140-4.4*p,25.545-5.165*p*p+1.02*Math.sin(Math.PI*p),-13+4.12*p);
       kit.Cap.rotation.set(p*2*Math.PI,0,p*.076);
     }
-    if(age>=0&&fx.crawler){
-      const s=ease(Math.min(1,age/.96));
-      fx.crawler.head.rotation.y=s*6*Math.PI;
-      fx.crawler.display.faceColor.value.setHex(age<1.05?0xff4e22:0xffbe24);
+    if(fx.crawler){
+      const head=fx.crawler.head;
+      if(M.state==='grab'){
+        // Aim from the rotating visor in hull space, compensating for chassis lean.
+        const a=st.arms[1],u=ease((M.t-.57)/.64);
+        va.set(a.x-1.12,a.y+.57-head.parent.position.y,a.z);
+        va.applyQuaternion(head.parent.quaternion.clone().invert()).sub(head.position);
+        const yaw=Math.atan2(va.x,va.z),pitch=Math.atan2(.46-va.y,Math.hypot(va.x,va.z));
+        head.rotation.set(Math.min(.44,Math.max(-.26,pitch))*u,yaw*u,0,'YXZ');
+      }else if(age>=0){
+        const s=ease(age/.88);
+        head.rotation.set(.15*(1-s),.74*(1-s)+s*6*Math.PI+(M.aim||0),0,'YXZ');
+        fx.crawler.display.faceColor.value.setHex(age<1.05?0xff4e22:0xffbe24);
+      }else head.rotation.set(0,M.state==='enter'?M.aim:0,0,'YXZ');
     }
-    const shock=age>=0&&age<.21,cut=age>=.30&&age<.66,hit=age>=1.13&&age<3.64;
+    const tear=M.rip||M.tear,elapsed=tear&&age>=0?age-tear.at:99;
+    const shock=age>=0&&age<.21,cut=elapsed<.38,hit=age>=1.13&&age<3.58;
     ray.visible=hit||shock||cut||burst>=0&&burst<.49;
     if(!ray.visible)return;
     ray.material.color.setHex(hit?0xffed68:0xffb32e);
     for(let i=0;i<42;i++){
-      const a=i*2.4,t=hit?((age-1.13)*2.86+i*.113)%1:shock?age/.21:cut?(age-.3)/.36:burst/.49;
+      const a=i*2.4,t=hit?((age-1.13)*2.86+i*.113)%1:shock?age/.21:cut?elapsed/.38:burst/.49;
       const r=hit?1.12+2.62*t:2.79*t;
-      dummy.position.set((hit?141.22:shock?137.58:cut?143:76.2)+Math.cos(a)*r*.68,
-        (hit?23.56:shock?23.8:cut?22.69:21.86)+(1.28+Math.cos(i*1.72)*2.8)*t-3.82*t*t,
-        (hit?-13:shock?-13:cut?-11.28:z0)+Math.sin(a)*r);
-      dummy.rotation.set(a,0,i);dummy.scale.set(hit?.107:.047,.25+.22*(i%4),hit?.092:.052).multiplyScalar(Math.max(.01,1-t*t));
+      dummy.position.set((hit?141.22:shock?137.58:cut?142.72:76.2)+Math.cos(a)*r*.68,
+        (hit?23.56:shock?23.8:cut?(tear===M.tear?21.48:22.56):21.86)+(1.28+Math.cos(i*1.72)*2.8)*t-3.82*t*t,
+        (hit?-13:shock?-13:cut?tear.z:z0)+Math.sin(a)*r);
+      dummy.rotation.set(a,0,i);dummy.scale.set(hit?.107:cut?.026:.047,.25+.22*(i%4),hit?.092:cut?.029:.052).multiplyScalar(Math.max(.01,1-t*t));
       dummy.updateMatrix();ray.setMatrixAt(i,dummy.matrix);
     }
     ray.instanceMatrix.needsUpdate=true;
@@ -392,7 +401,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     // Spray: at the bare pipe end and over the drain while flowing; on the crawler while wet.
     drops.visible=gush.visible;
     if(drops.visible){
-      const wet=M.state==='breakout'&&M.t<3.86;
+      const wet=M.state==='breakout'&&M.t<3.58;
       for(let i=0;i<40;i++){
         const ph=(time*1.7+i*.137)%1,a=i*2.39;
         let x,y,z;

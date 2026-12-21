@@ -113,6 +113,23 @@ export function bossEffects(scene,station,contact=()=>{}){
   if(!station)return ()=>{};
   const models={};
   for(const k of station.site?[station.variant]:Object.keys(VARIANTS)){models[k]=buildBoss(scene,VARIANTS[k]);models[k].root.visible=false}
+  // A visible sightline over the sand, independent of the red defeat lamp.
+  // The lens centre at full extension is also the origin used by the AI.
+  let sight;
+  if(station.site?.scopeTop){
+    const root=models[station.variant].root,mast=group(root,0,4.53,0),optic=group(mast);
+    mast.name='Bank sight';mast.visible=false;
+    const stem=rod(mast,0x404c56,0,0,0,.082,1);
+    rod(optic,0xffaf20,0,-.18,0,.135,.105);
+    box(optic,0x25313c,0,0,0,.47,.33,.32,.075);
+    const lens=box(optic,new T.MeshBasicMaterial({color:0xffec9a}),0,0,.153,.30,.139,.042,.018);
+    lens.name='Rangefinder';
+    sight=k=>{
+      mast.visible=k>0;
+      const h=(station.site.scopeTop-mast.position.y)*smooth(k);
+      stem.scale.y=h;stem.position.y=h*.5;optic.position.y=h;
+    };
+  }
   // Telegraph reticle: blast radius outline plus a filling disc.
   const ret=group(scene),R=station.t.BLAST_R;
   const retMat=new T.MeshBasicMaterial({color:0xff5a2a,transparent:true,opacity:.85,depthWrite:false});
@@ -166,6 +183,7 @@ export function bossEffects(scene,station,contact=()=>{}){
     for(const k of Object.keys(models))models[k].root.visible=station.active&&k===vkey;
     if(!station.active){stepper.clear();ret.visible=false;sweepG.visible=false;pool.forEach(p=>p.g.visible=false);return}
     const m=models[vkey];
+    sight?.(cut||bo.state==='dead'?0:bo.scope||0);
     if(!m.requested)loadCarrier(m,VARIANTS[vkey].name);
     const st=bo.state,u=bo.stateT,hits=bo.hits;
     const dead=st==='dead',deadK=dead?smooth(clamp((t-bo.defeatedAt)/1.2)):0;

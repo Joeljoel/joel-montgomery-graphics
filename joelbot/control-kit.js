@@ -76,3 +76,54 @@ export function cabinetArt(room,fallback,base,finish){
     lamps.get('Lantern').emissiveIntensity=1.45;
   };
 }
+
+// Shared by the two working breakers and the breakaway guard-room decoy.
+// Shorten the post between the weld and the upper gland, before cloning or
+// splitting the export. Leave feet at zero and all upper hardware rigid.
+export const breakerDrop=.60;
+export function fitBreaker(root){
+  for(const name of ['Case','Hardware','Beacon','Mushroom']){
+    const g=root.getObjectByName(name).geometry,p=g.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const y=p.getY(i),u=T.MathUtils.clamp((y-.15)/.73,0,1);
+      p.setY(i,y-breakerDrop*u);
+      if(name==='Mushroom')p.setZ(i,p.getZ(i)+.02);
+    }
+    p.needsUpdate=true;
+    g.computeBoundingBox();g.computeBoundingSphere();
+  }
+}
+
+// One draw, including the black divider ribs and raised edges of the lenses.
+export function breakerGauge(parent,origin=[0,0,0]){
+  const pieces=[],labels=[],red=new T.Color(0xff251e),green=new T.Color(0x29ff70);
+  let count=0;
+  function cell(x,y,z,w,h,d,tint,slot=-1){
+    const g=new T.BoxGeometry(w,h,d).translate(x,y,z),n=g.attributes.position.count;
+    const rgb=new T.BufferAttribute(new Float32Array(3*n),3),c=new T.Color(tint);
+    for(let i=0;i<n;i++)rgb.setXYZ(i,c.r,c.g,c.b);
+    if(slot>=0)labels.push({slot,first:count,last:count+n});
+    count+=n;g.setAttribute('color',rgb);pieces.push(g);
+  }
+  cell(0,0,0,.86,.194,.081,0x111e31);
+  cell(0,.092,.041,.824,.013,.012,0x97adaf);
+  for(let i=0;i<4;i++){
+    const x=(i-1.5)*.201;
+    cell(x,0,.053,.163,.125,.035,red,i);
+    cell(x,.046,.072,.135,.012,.005,0xfff3b9);
+  }
+  const g=mergeGeometries(pieces),rgb=g.attributes.color;
+  const panel=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}));
+  panel.name='Breaker charge';panel.position.set(0,2.111-breakerDrop,.303);
+  panel.position.sub(new T.Vector3(...origin));parent.add(panel);
+  let level=0;
+  return n=>{
+    if(n===level)return;
+    level=n;
+    for(const {slot,first,last} of labels){
+      const c=slot<n?green:red;
+      for(let i=first;i<last;i++)rgb.setXYZ(i,c.r,c.g,c.b);
+    }
+    rgb.needsUpdate=true;
+  };
+}

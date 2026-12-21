@@ -41,8 +41,8 @@ globalThis.createWorksChase=function(d,w){
     cap:null,tear:null,wet:0,holding:false,stations:S,frame:{ZC,H},toPad};
   function placeBoss(z,x=0){boss.z=z;boss.x=x;boss.y=H}
   function hideAll(){
-    st.active=false;M.state='idle';M.t=0;M.grab=null;M.holding=false;M.burst=M.knock=M.strike=M.cap=M.tear=null;M.wet=0;
-    st.worksGrip=false;M.capFall=M.cast=null;for(const a of arms)a.grip=0;M.hit=M.landed=false;M.scrapes.length=0;
+    st.active=false;M.state='idle';M.t=0;M.grab=null;M.holding=false;M.burst=M.knock=M.strike=M.cap=M.tear=M.rip=null;M.wet=0;
+    st.worksGrip=false;M.capFall=M.cast=null;M.aim=0;for(const a of arms)a.grip=0;M.hit=M.landed=false;M.scrapes.length=0;
     Object.assign(oil,{x:ZC-S.barrelZ,z:S.barrelX,phase:'ready',age:0,flight:0});
   }
   // Fresh chase objects every attempt: oil drum ready at Coolant 2, no amber drum in the campaign.
@@ -81,7 +81,7 @@ globalThis.createWorksChase=function(d,w){
       if(M.grab.stage==='hold')return ['SPIN NOW · Strike the visor!',null];
       return [M.grab.stage==='floor'?'Spin when lifted again!':'Caught · Get ready to Spin',null];
     }
-    if(M.state==='breakout')return [M.t<.30?'Visor hit!':M.t<1.07?'Brace for impact!':'Water in the drive!',null];
+    if(M.state==='breakout')return [M.t<.40?'Visor hit!':M.t<1.07?'Brace for impact!':'Water in the drive!',null];
     if(oil.phase==='ready'){
       const [ox,oz]=[oil.x,oil.z];real=p;
       if(Math.hypot(P.x-ox,P.z-oz)<3)return ['Spin to break the oil barrel',null];
@@ -175,7 +175,7 @@ globalThis.createWorksChase=function(d,w){
   }
   M.escape=()=>{
     if(!M.holding||M.state!=='grab'||M.grab?.stage!=='hold'||!env.health())return false;
-    M.cast={x:P.x,y:P.y-H,z:P.z,lean:boss.lean,heave:boss.heave};
+    M.cast={pull:span(M.grab.age,1.39,.26),x:P.x,y:P.y-H,z:P.z,lean:boss.lean,heave:boss.heave};
     M.state='breakout';M.t=0;M.grab=null;M.hit=true;
     env.spinFree();env.sound('impact');say('Visor hit!',.8);
     return true;
@@ -203,18 +203,18 @@ globalThis.createWorksChase=function(d,w){
         boss.lean=-.065-.11*u;
         if(t>=1.66)stage('slam');
       }else if(g.stage==='slam'){
-        const u=Math.min(1,t/.265)**2;
+        const u=Math.min(1,t/.14)**2.4;
         carry(mix(lift.x,ground.x,u),mix(lift.y+.54,0,u),boss.z+mix(lift.z+.27,ground.z,u));
-        boss.lean=mix(-.175,.19,u);
+        boss.lean=mix(-.175,.29,u);boss.heave=-.25*u;
         if(u===1){
-          g.slams++;stage('floor');env.sound('impact');env.pain(OX()+boss.z,DZ+ZC-boss.x);
+          g.slams++;stage('floor');env.deckHit();env.sound('impact');env.pain(OX()+boss.z,DZ+ZC-boss.x);
           M.scrapes.push({x:P.x,z:P.z,age:0,big:true});
           if(!env.health()){M.holding=B.lock=st.worksGrip=false;M.grab=null;M.state='defeat';return}
           carry(ground.x,0,boss.z+ground.z);env.capture();say('Caught again · Spin when lifted',1.2);
         }
       }else{
-        carry(ground.x,0,boss.z+ground.z);boss.lean=.19-.255*span(t,0,.4);
-        if(t>=.47){g.from={x:P.x,y:0,z:P.z};stage('hoist');env.sound('grab')}
+        carry(ground.x,0,boss.z+ground.z);boss.lean=.29-.355*span(t,0,.34);boss.heave=-.25*(1-span(t,0,.22));
+        if(t>=.59){g.from={x:P.x,y:0,z:P.z};stage('hoist');env.sound('grab')}
       }
       real.face=-Math.PI/2;
       wx=P.x-boss.x;wy=P.y-H+1.65;wz=P.z-boss.z;
@@ -225,88 +225,126 @@ globalThis.createWorksChase=function(d,w){
   // Turn the hook's down axis across the waist. The wrist stays outside
   // Joelbot and the two jaws pass in front of and behind the body.
   function clasp(a,x,y,z,u,open){
-    hand(a,mix(3.42,x+1.12,u),mix(1.7,y+.46,u),mix(1.9,z,u),
+    hand(a,mix(3.42,x+1.12,u),mix(1.7,y+.36,u),mix(1.9,z,u),
       mix(-.2,-Math.PI*.5,u),open,mix(3.1,y+.61,u));
     a.yaw=mix(1.1,-Math.PI*.5,u);a.grip=u;
   }
+  const release=.30,contact=.40,second=4.18,tip=1.722,face=A.gate.x-1.07;
   function breakout(dt){
     const t=M.t,L=arms[1],R=arms[0],lane=ZC-S.gateZ,start=M.cast;
-    const u=clamp(t/.30,0,1),drive=u*(.14+.86*u),follow=span(t,.30,.29),retract=span(t,.61,.55);
-    const shock=span(t,1.08,.13)*(1-span(t,2.96,.55));
-    const rush=span(t,0,.75),push=span(t,1.04,.41);
-    boss.x=lane;boss.z=S.stop+2.37*rush+1.93*push;
-    boss.mode='breakout';boss.lean=mix(start.lean,.20,rush)-.19*push+.08*shock;
-    boss.heave=start.heave*(1-rush)-.18*push+.058*shock*Math.sin(t*56);
-    boss.twist=.08*Math.sin(Math.PI*rush);boss.bank=.061*shock*Math.sin(t*42);
-    // The Blender hook extends 1.722 along -Y. At full pitch that
-    // point is on the gallery face. Use it to trigger the only tear.
-    const face=A.gate.x-1.07,tip=1.722;
-    const fist=mix(S.stop+1.9,face-tip,drive)+2.24*follow;
-    hand(R,mix(-3.42,-1.72,u),mix(1.7,2.69,u)+.17*follow,fist-boss.z,
-      mix(-.2,-Math.PI/2,span(t,0,.23)),.02*(1-u),3.1+.61*u);
-    R.yaw=-1.1*(1-span(t,0,.23));
-    if(fist+tip>=face-1e-6&&!B.torn){
-      B.openGate();B.tearFrame();M.tear={at:t,x:fist+tip,z:ZC-boss.x-R.x};
+    const recoil=span(t,0,.115)*(1-span(t,.12,.25)),swing=span(t,.08,.28);
+    const rush=span(t,.18,.68),push=span(t,1.04,.41);
+    const shock=span(t,1.08,.13)*(1-span(t,3.30,.28));
+    const load=span(t,3.59,.36),blow=span(t,3.95,.23),recover=span(t,second,.56);
+    boss.x=lane+.42*push;boss.z=S.stop-.48*recoil+2.37*rush+1.93*push-.32*load+.32*blow;
+    boss.mode='breakout';boss.lean=mix(start.lean,.19,rush)-.18*push+.08*shock-.32*recoil-.16*load+.32*blow-.16*recover;
+    boss.heave=start.heave*(1-rush)-.18*push+.058*shock*Math.sin(t*56)+.23*recoil+.18*load-.16*blow+.16*recover;
+    boss.twist=-.28*recoil+.21*Math.sin(Math.PI*swing)+.19*load-.41*blow+.22*recover;
+    boss.bank=.061*shock*Math.sin(t*42)-.13*recoil+.10*(load-blow);
+    // Swing the gripping wrist out, then uncurl the jaw into the sheet.
+    // The released player has a clear trajectory behind the leading hook.
+    const launch=139.71,px=lane+2.59,py=2.38;
+    const cast=span(t,.11,.19),arc=Math.sin(cast*Math.PI);
+    const x=mix(start.x,px,cast)+.24*arc,z=mix(start.z,launch,cast)-.29*recoil;
+    const y=mix(start.y,py,cast)+.29*recoil+.17*arc;
+    if(M.holding){
+      if(t<release){carry(x,y,z);real.face=-Math.PI/2}
+      else{
+        const g=env.gravity,air=.86,up=(g*air*air*.5-py)/air;
+        const v=Math.min(air,t-release),slide=clamp((t-release-air)/.24,0,1);
+        const speed=(153.45-launch)/(air+.12);
+        carry(px+(7.95-px)*v/air,Math.max(0,py+up*v-g*v*v*.5),launch+speed*(v+.12*slide*(2-slide)));
+        P.vz=speed*(1-slide);P.vy=v<air?up-g*v:0;P.vx=v<air?(7.95-px)/air:0;
+        if(v>=air&&!M.landed){M.landed=t;env.down();env.sound('impact')}
+      }
+    }
+    const extend=span(t,release,.10),follow=span(t,contact,.22),fold=span(t,.65,.55);
+    clasp(L,x-lane,y,z-boss.z,1,.075+.26*span(t,.23,.07));
+    L.x-=.48*extend+.64*follow;
+    L.y-=1.39*span(t,.28,.099)-.48*follow;
+    L.z+=extend*(face-tip-launch)+1.91*follow;
+    L.yaw*=1-extend;L.open*=1-extend;L.grip=1-span(t,.393,.12);
+    L.ex+=.67*Math.sin(swing*Math.PI);L.ey+=.34*Math.sin(swing*Math.PI);
+    if(!B.gateOpen&&boss.z+L.z+tip>=face-1e-6){
+      B.openGate();M.tear={at:t,x:boss.z+L.z+tip,z:ZC-boss.x-L.x};
       env.sound('tear');env.sound('breach');
     }
-    const launch=140.42,release=.30;
-    const px=start.x,py=mix(start.y,2.47,drive);
-    const wrist=mix(start.z,launch,drive)+2.72*follow;
-    clasp(L,px-lane,py,wrist-boss.z,1,.015+.33*span(t,.28,.14));
-    // The opposite hand folds back up under the coupling, then drops.
-    const reach=span(t,.53,.39),liftCap=span(t,.91,.16),rest=span(t,1.07,.53);
-    const relax=(a,k)=>{
-      for(const [key,v] of Object.entries({x:a.side*3.35,y:1.7,z:1.9,pitch:-.2,yaw:a.side*1.1,open:.08,ex:a.side*3.7,ey:3.1,ez:1.3}))a[key]=mix(a[key],v,k);
-      a.grip=0;
+    const settle=(a,k)=>{
+      if(!k)return;
+      for(const [key,v] of Object.entries({x:a.side*3.31,y:1.7,z:1.76,pitch:-.2,yaw:a.side*1.1,open:.08,ex:a.side*3.7,ey:3.1,ez:1.3}))a[key]=mix(a[key],v,k);
     };
-    if(t>.53){
-      R.x=mix(R.x,-1.34,reach);R.y=mix(R.y,2.35+.968*liftCap,reach);
-      R.z=mix(R.z,140.32-boss.z,reach);R.pitch=mix(R.pitch,-Math.PI,reach);
-      R.ex=mix(R.ex,-3.62,reach);R.ez=mix(R.ez,1.32,reach);
-      relax(R,rest);
-    }
-    L.grip=1-retract;
-    if(retract){
-      relax(L,retract);L.grip=1-retract;
-    }
-    if(t<release){
-      carry(px,py,wrist);real.face=-Math.PI/2;
-    }else{
-      const g=env.gravity,air=.86,up=(g*air*air*.5-2.47)/air;
-      const v=Math.min(air,t-release),slide=clamp((t-release-air)/.24,0,1);
-      const speed=(153.45-launch)/(air+.12);
-      carry(px+(6.21-px)*v/air,Math.max(0,2.47+up*v-g*v*v*.5),launch+speed*(v+.12*slide*(2-slide)));
-      P.vz=speed*(1-slide);P.vy=v<air?up-g*v:0;P.vx=v<air?(6.21-px)/air:0;
-      if(v>=air&&!M.landed){M.landed=t;env.down();env.sound('impact')}
-    }
-    // The upturned jaw meets the underside of the cap at 25.035.
+    settle(L,fold);
+    // Drive the other claw up through the underside of the cap.
+    const reach=span(t,.44,.45),lift=span(t,.91,.16);
+    hand(R,mix(-3.42-.48*recoil,-1.34,reach),mix(1.7+.59*recoil,2.35+.968*lift,reach),
+      mix(1.9,140.32-boss.z,reach),mix(-.2,-Math.PI,reach),.08*(1-reach),3.1+.61*reach);
+    R.yaw=-1.1*(1-reach);R.ex=mix(R.ex,-3.62,reach);
     if(t>.91&&!B.capOff&&R.y+H+tip>=25.035){
       B.capOff=true;M.capFall={t:0};M.wet=1;env.sound('cap');env.sound('splash');
     }
-    if(t>=4.18){
+    settle(R,span(t,1.07,.53));
+    if(t>=2.18&&M.holding){
       M.holding=st.worksGrip=false;B.finish();env.land(true);
-      M.state='enter';M.t=0;boss.bank=0;
+    }
+    // Live movement can reach the first opening while the motor is wet.
+    // Keep the same solid hull there as during the following crawl.
+    if(!M.holding&&P.y<H+boss.height){
+      const dx=P.x-boss.x,dz=P.z-boss.z,r=boss.r+.35;
+      if(dx*dx+dz*dz<r*r)P.z=boss.z+(dz<0?-1:1)*Math.sqrt(r*r-dx*dx);
+    }
+    // The second leaf remains solid through the whole electrical fault.
+    M.aim=span(t,3.52,.44)*clamp(Math.atan2(P.x-boss.x,P.z-boss.z),-.86,.86);
+    if(t>3.59){
+      const thrust=clamp((t-3.95)/.23,0,1)**2;
+      const reachOut=clamp((t-second)/.21,0,1),ahead=reachOut*(2-reachOut);
+      R.x+=-.52*load+1.46*blow+.52*ahead;R.y+=1.81*load-.96*blow-.27*ahead;
+      R.z=mix(R.z-1.06*load,face-tip-boss.z,thrust)+1.85*ahead;
+      const straighten=span(t,3.94,.18);
+      R.pitch=mix(R.pitch-.53*load,-Math.PI/2,straighten);R.yaw*=1-straighten;R.open*=1-straighten;
+      R.ey+=load-.55*blow;R.ez+=1.25*blow;
+      if(!B.torn&&boss.z+R.z+tip>=face-1e-6&&straighten===1){
+        M.rip={at:t,x:boss.z+R.z+tip,z:ZC-boss.x-R.x};B.tearFrame();
+        env.sound('tear');env.sound('impact');
+      }
+      settle(R,span(t,second+.21,.34));
+    }
+    if(t>=4.76){
+      M.state='enter';M.t=0;boss.mode='drag';boss.gait=0;
+      B.startArrivals();env.sound('rail');say('Bait a slam on the blue coolant window',3);
     }
   }
-  // Gameplay is live. Only the crawler follows the recovery and crawl.
-  M.entryAt=t=>[mix(ZC-S.gateZ,ZC-S.park[1],span(t,2.91,1.07)),
-    mix(140,S.park[0],span(t,.83,3.12))];
+  // Steer toward the live target as the hull clears the two jambs.
+  // Hand this exact pose to arena AI, without visiting the reload mark.
   function enter(dt){
-    const t=M.t+=dt;
-    [boss.x,boss.z]=M.entryAt(t);
-    // Pass between the seated landing mark and the south wall before
-    // rounding the truss. Use the arena hull radius for a moving player.
-    const dx=P.x-boss.x,dz=P.z-boss.z,d=Math.hypot(dx,dz),r=boss.r+.35;
-    if(d<r&&P.y<H+boss.height&&P.z>146.6){
-      P.x=boss.x+dx*r/Math.max(.001,d);P.z=boss.z+dz*r/Math.max(.001,d);
-    }
-    boss.yaw=-(Math.PI-.88)*span(t,3.17,.95);
-    const k=span(t,0,.83);
-    if(t<.83){boss.heave=-.18*(1-k);boss.lean=-.16*Math.sin(k*Math.PI);return}
-    boss.mode='drag';boss.gait+=dt;
+    const t=M.t+=dt,lane=ZC-S.gateZ;
+    const bearing=Math.atan2(P.x-boss.x,P.z-boss.z);
+    const freedom=span(boss.z,145.8,3.8);
+    const limit=.075+freedom*(Math.PI-.075);
+    const desired=clamp(bearing,-limit,limit),delta=desired-boss.yaw;
+    boss.yaw+=clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-2.65*dt,2.65*dt);
+    boss.gait+=dt;
     boss.pulling=boss.gait%(st.t.PULL+st.t.REST)<st.t.PULL;
-    poseHaul();restArms(1-span(t,.83,.32)+span(t,3.45,.52));
-    if(t>=4.12){parked();arena.reset();arena.yaw=-Math.PI+.88;boss.yaw=arena.yaw}
+    const step=dt*(boss.pulling?7.4:2.7)*(.28+.72*span(t,0,.28));
+    boss.z=Math.min(150.2,boss.z+step);
+    boss.x=clamp(boss.x+Math.sin(boss.yaw)*step*freedom,lane-.42,lane+2.3);
+    M.aim=clamp(Math.atan2(Math.sin(bearing-boss.yaw),Math.cos(bearing-boss.yaw)),-.86,.86)*(1-freedom);
+    boss.pin=boss.z;poseHaul();restArms(1-span(t,0,.32));
+    const tuck=1-span(boss.z,145.6,2.65);
+    for(const a of arms){a.x*=1-.27*tuck;a.ex*=1-.20*tuck;a.yaw*=1-.74*tuck}
+    const dx=P.x-boss.x,dz=P.z-boss.z,d=Math.hypot(dx,dz),r=boss.r+.35;
+    if(d<r&&P.y<H+boss.height){
+      const nx=d>.001?dx/d:0,nz=d>.001?dz/d:1;
+      if(boss.z<148.6&&P.z>=boss.z){
+        P.z=boss.z+Math.sqrt(Math.max(0,r*r-dx*dx));
+      }else if(boss.z<148.6){
+        P.z=boss.z-Math.sqrt(Math.max(0,r*r-dx*dx));
+      }else{P.x=boss.x+nx*r;P.z=boss.z+nz*r}
+    }
+    if(boss.z>=150.2){
+      arena.reset();arena.yaw=boss.yaw;arena.state='prowl';
+      b2.z=boss.z;b2.x=boss.x+ZC2-ZC;b2.gait=boss.gait;b2.mode='drag';
+      b2.pin=boss.z;M.state='parked';st.state='parked';
+    }
   }
   function poseHaul(){
     const cyc=st.t.PULL+st.t.REST,g=boss.gait%cyc,load=boss.pulling?Math.sin(Math.PI*g/st.t.PULL):0;
@@ -323,6 +361,10 @@ globalThis.createWorksChase=function(d,w){
     if(!dt)return;
     if(!w.cleared&&w.tripped&&(onDeck(real)||B.done&&inArena(real)))globalThis.joelAudio?.warmCrawler?.();
     if(M.state==='enter'){enter(dt);return}
+    if(M.state==='breakout'){
+      if(M.capFall)M.capFall.t+=dt;
+      M.t+=dt;breakout(dt);return;
+    }
     if(B.done){
       if(M.state!=='parked')parked();
       if(arena.state==='off'&&!w.cleared||arena.state==='off'&&B.frozen)arena.reset();
@@ -342,7 +384,6 @@ globalThis.createWorksChase=function(d,w){
     M.t+=dt;
     if(M.state==='breach'){breach(dt);return}
     if(M.state==='grab'){grab(dt);return}
-    if(M.state==='breakout'){breakout(dt);return}
     if(M.state==='defeat')return;
     // ---------- chasing: the verified demo logic ----------
     // The last pull under the pipe is committed. Avoid repeating the
@@ -425,7 +466,10 @@ globalThis.createWorksChase=function(d,w){
   const turnTo=(h,dt,rate=1.9)=>{const d0=Math.atan2(Math.sin(h-arena.yaw),Math.cos(h-arena.yaw));arena.yaw+=Math.sign(d0)*Math.min(Math.abs(d0),rate*dt);arena.yaw=Math.atan2(Math.sin(arena.yaw),Math.cos(arena.yaw));return Math.abs(d0)};
   function crawl(dt,tx,tz,speed){
     // Planted haul toward a pad point, turning first. Arms use the same planted gait as the chase.
-    const dx=tx-b2.x,dz=tz-b2.z,dist=Math.hypot(dx,dz),h=Math.atan2(dx,dz),off=turnTo(h,dt);
+    const dx=tx-b2.x,dz=tz-b2.z,dist=Math.hypot(dx,dz);
+    // The stopping point coincides with the hull in melee range.
+    const h=dist<.05&&arena.state==='prowl'?Math.atan2(P2.x-b2.x,P2.z-b2.z):Math.atan2(dx,dz);
+    const off=turnTo(h,dt);
     const oldX=b2.x,oldZ=b2.z;
     b2.gait+=dt;const cyc=s2.t.PULL+s2.t.REST;b2.pulling=(b2.gait%cyc)<s2.t.PULL;b2.mode='drag';
     if(off<.7&&dist>.05){const v=Math.min(dist,dt*speed*(b2.pulling?1.6:.35));b2.x+=Math.sin(arena.yaw)*v;b2.z+=Math.cos(arena.yaw)*v}
@@ -479,7 +523,7 @@ globalThis.createWorksChase=function(d,w){
         crawl(dt,b2.x+gx/gd*stand,b2.z+gz/gd*stand,3.2);
         const dist=Math.hypot(P2.x-b2.x,P2.z-b2.z);
         const h=Math.atan2(P2.x-b2.x,P2.z-b2.z),off=Math.abs(Math.atan2(Math.sin(h-A2.yaw),Math.cos(h-A2.yaw)));
-        if(A2.slamCd<=0&&dist<7.4&&dist>3.6&&off<.35&&env.health()){A2.state='slam';A2.t=0;beginSlam()}
+        if(A2.slamCd<=0&&inArena(real)&&dist<7.4&&dist>3.25&&off<.35&&env.health()){A2.state='slam';A2.t=0;beginSlam()}
         mirror();solid2();return true;
       }
     }

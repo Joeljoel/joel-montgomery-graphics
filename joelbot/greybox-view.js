@@ -19,11 +19,11 @@ import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.513.0-dev';
 import {openingCast} from './guest-art.js?v=0.483.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.529.0-dev';
-import {cabinetArt} from './control-kit.js?v=0.395.0-dev';
+import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
-import {worksArenaView} from './works-arena-view.js?v=0.567.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.567.0-dev';
+import {worksArenaView} from './works-arena-view.js?v=0.568.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.569.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.509.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
@@ -1102,37 +1102,50 @@ function breakerBoxes(live,d,shade){
     color:0x14212c,transparent:true,depthWrite:false});
   const plates=new T.PlaneGeometry(1.53,1.24);
   const fallbackRed=new T.MeshStandardMaterial({color:0x831024});
-  function station(target,name){
+  function station(target,name,age){
     const {x,y,z,yaw}=target,u=Math.sin(yaw),v=Math.cos(yaw),X=x-d.origin-.36*u,Z=z-.36*v;
     const k=1.19,root=group(live,X,y,Z);root.scale.setScalar(k);root.rotation.y=yaw;root.name=name;
+    // Flex above the weld, in each station's local facing direction.
+    const pivot=group(root,0,.125,0),body=group(pivot,0,-pivot.position.y,0);
+    pivot.name='Breaker spring';
     // Cheap silhouettes in the park's existing depth batch, never the fine screws.
-    shade.box(X,y+.53*k,Z,.3*k,1.06*k,.30*k,'Breaker pedestals',yaw);
-    shade.box(X,y+1.59*k,Z,1.055*k,1.216*k,.49*k,'Breaker shells',yaw);
-    shade.box(X+k*(-1.04*v+.41*u),y+1.59*k,Z+k*(1.04*u+.41*v),.97*k,1.19*k,.072*k,'Breaker doors',yaw+.285);
-    shade.round(X,y+2.42*k,Z,.16*k,.17*k,.43*k,'Breaker beacons',10);
+    const post=1.06-breakerDrop,centre=1.59-breakerDrop;
+    shade.box(X,y+post*.5*k,Z,.3*k,post*k,.30*k,'Breaker pedestals',yaw);
+    shade.box(X,y+centre*k,Z,1.055*k,1.216*k,.49*k,'Breaker shells',yaw);
+    shade.box(X+k*(-1.04*v+.41*u),y+centre*k,Z+k*(1.04*u+.41*v),.97*k,1.19*k,.072*k,'Breaker doors',yaw+.285);
+    shade.round(X,y+(2.42-breakerDrop)*k,Z,.16*k,.17*k,.43*k,'Breaker beacons',10);
     const foot=new T.Mesh(plates,ao);foot.rotation.x=-Math.PI/2;foot.position.y=.012;root.add(foot);
     const halo=new T.Sprite(new T.SpriteMaterial({map:glow,color:0xff2412,transparent:true,
       depthTest:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false}));
-    halo.name='Red scatter';halo.position.set(0,2.51,0);halo.scale.setScalar(1.14);halo.visible=false;root.add(halo);
+    halo.name='Red scatter';halo.position.set(0,2.51-breakerDrop,0);halo.scale.setScalar(1.14);halo.visible=false;body.add(halo);
     // Accessible while the art is loading, including a functioning ready lamp.
-    const spare=group(root);spare.name='Breaker fallback';
-    box(spare,0x455b72,0,.51,0,.29,1.02,.29);
+    const gauge=breakerGauge(body);
+    const spare=group(body,0,-breakerDrop,0);spare.name='Breaker fallback';
+    const shoe=box(root,0x455b72,0,.064,0,.52,.128,.43);
+    box(spare,0x455b72,0,breakerDrop+.27,0,.29,.31,.29);
     box(spare,0xffdfa5,0,1.59,0,1.08,1.25,.48);
     box(spare,0x22374c,0,1.59,.248,.88,1.06,.04);
     box(spare,0x238991,-1.04,1.59,.415,.98,1.20,.08).rotation.y=.285;
     box(spare,0xe4d8be,0,1.81,.3,.68,.3,.1);
-    let button=rod(spare,0xec3022,0,1.326,.39,.175,.18);
+    let button=rod(spare,0xec3022,0,1.326,.41,.175,.18);
     button.rotation.x=Math.PI/2;
     let beacon=rod(spare,fallbackRed.clone(),0,2.45,0,.168,.46);
     beacon.material.emissive.setHex(0xff2210);
+    // Independent tint for the shadow under the lip when depressed.
+    button.material=button.material.clone();
     let released=button.position.z;
+    const paint=button.material.color.clone();
     function install(model){
       const lens=model.getObjectByName('Beacon'),cap=model.getObjectByName('Mushroom');
       if(!lens?.isMesh||!cap?.isMesh)return;
       lens.material=lens.material.clone();
       lens.material.emissiveIntensity=0;
       spare.removeFromParent();beacon.material.dispose();beacon.geometry.dispose();button.geometry.dispose();
-      root.add(model);beacon=lens;button=cap;released=cap.position.z;
+      button.material.dispose();
+      cap.material=cap.material.clone();paint.copy(cap.material.color);
+      shoe.removeFromParent();
+      root.add(model.getObjectByName('Breaker anchors'));
+      body.add(model);beacon=lens;button=cap;released=cap.position.z;
     }
     let wasReady=false,since=0;
     function draw(t,eye){
@@ -1145,14 +1158,40 @@ function breakerBoxes(live,d,shade){
       const flash=ready?Math.max(0,Math.cos(phase*2*Math.PI))**.56:0;
       beacon.material.emissiveIntensity=flash*2.3;
       halo.visible=flash>.01;halo.material.opacity=flash*.84;
-      button.position.z=released-(on?.062:0);
+      // Only actual opening motion advances the display. A loaded or
+      // reset circuit is already at its resting endpoint on the first draw.
+      const elapsed=on?age():0;
+      const ease=(a,b)=>T.MathUtils.smoothstep(elapsed,a,b);
+      const stroke=.112*(ease(0,.068)-ease(.17,.305))-.009*(ease(.265,.32)-ease(.32,.41));
+      // Damped recoil on the opening clock. Idle and restored switches
+      // sit at exactly zero, including the inactive pump's infinite age.
+      pivot.rotation.x=elapsed>0&&elapsed<.40
+        ?-.096*Math.exp(-10*elapsed)*Math.sin(20*elapsed)*(1-ease(.30,.40)):0;
+      button.position.z=released-stroke;
+      button.material.color.copy(paint).multiplyScalar(1-4.1*Math.max(0,stroke));
+      gauge(elapsed<.065?0:Math.min(4,1+Math.floor((elapsed-.065)/.18)));
       root.visible=(eye.x-d.origin-X)**2+(eye.y-y-1.4)**2+(eye.z-Z)**2<68**2;
     }
     return {install,draw};
   }
-  const staff=station(d.staff.switch,'Service Nook breaker');
-  const pump=station(d.valves[0],'Palm River breaker');
+  const staff=station(d.staff.switch,'Service Nook breaker',()=>d.staff.travel*1.85);
+  const pump=station(d.valves[0],'Palm River breaker',()=>d.palm.clear.active?d.palm.clear.age:Infinity);
   parkAsset('BreakerBox',model=>{
+    fitBreaker(model);
+    // Hardware is one indexed batch in the export. Split off the plate,
+    // collar and bolts once, before both stations share the two geometries.
+    const steel=model.getObjectByName('Hardware'),g=steel.geometry;
+    const base=[],shaft=[],indices=g.index.array,y=g.attributes.position;
+    for(let i=0;i<indices.length;i+=3){
+      const a=indices[i],b=indices[i+1],c=indices[i+2];
+      const fixed=Math.max(y.getY(a),y.getY(b),y.getY(c))<.14;
+      (fixed?base:shaft).push(a,b,c);
+    }
+    const anchors=steel.clone();
+    anchors.name='Breaker anchors';
+    anchors.geometry=g.clone().setIndex(base);
+    g.setIndex(shaft);
+    model.add(anchors);
     const other=model.clone(true);
     staff.install(model);pump.install(other);
   },'0.552.0-dev');

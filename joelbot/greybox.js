@@ -3094,6 +3094,7 @@ function createGreybox(){
   // World positions at the three bank faces. Forward points into the open river.
   if(globalThis.createBoss){
     const hunt=canopyPursuit(canopy,origin,platforms,works);
+    let sightHeight=1.30;
     // Extend from the mouth back into the solid rim. Keep the attacks,
     // clearance checks, colliders and the built shell in one local frame.
     canopy.outlets=[
@@ -3128,12 +3129,13 @@ function createGreybox(){
       const range=i===2?51:55,wide=[12,14,15][i];
       const seen=()=>i===2||!!(canopy.intros&o.bit);
       site.retains=p=>seen()&&hunt.court(p);
+      site.scopeTop=6.25;
       site.notice=p=>{
         if(!site.retains(p))return false;
         const b=o.station.boss;
         if(Math.hypot(p.x-b.x,p.z-b.z)>range)return false;
         hunt.refresh();
-        return hunt.clear(b,p,3.95);
+        return hunt.carrierSight(b,p,sightHeight,site);
       };
       // The same flight time drives clearance and release. Give distant
       // throws more hang time without changing the close-range rhythm.
@@ -3194,12 +3196,21 @@ function createGreybox(){
     };
     canopy.fight=(dt,env)=>{
       if(!works.online||!dt)return;
+      sightHeight=env.canopySightHeight??1.30;
       for(const o of canopy.outlets){
         const st=o.station,b=st.boss;
         // A committed bay wave finishes rolling out even after the boss is retired.
         if(!st.active){st.tickUnits(dt);continue}
-        if(!b.tracking&&b.state==='idle'&&Math.hypot(env.player.x-b.x,env.player.z-b.z)>56&&!st.wave.on&&!st.bombs.length)continue;
+        if(b.sightGeneration!==b.generation){
+          b.sightGeneration=b.generation;b.scope=0;
+        }
+        if(!b.tracking&&!b.scope&&b.state==='idle'&&Math.hypot(env.player.x-b.x,env.player.z-b.z)>56&&!st.wave.on&&!st.bombs.length)continue;
+        // A hidden target cannot trigger a windup while the sight is
+        // rising. Keep the optic up through the tell, not through the toss.
+        st.site.raiseSight=false;
         st.update(dt,env);
+        const lift=b.state==='idle'?st.site.raiseSight:b.state==='aim'&&b.scope===1;
+        b.scope=lift?Math.min(1,b.scope+dt/.18):Math.max(0,b.scope-dt/.23);
         if(b.stage==='wreck'&&!(canopy.mask&o.bit)){
           // Boss cleanup only: bots already out survive the culvert opening (reset/exit still clears them).
           st.retire();o.jam=.001;canopy.mask|=o.bit;canopy.open=canopy.mask===7;
@@ -5243,7 +5254,8 @@ function worksArena(w,d,block){
   block(144,(T0.z1-8)/2,2,-8-T0.z1,33);
   block(G.x,G.z,2,G.width,20);
   block(G.x,G.z,2,G.width,33,'pumpWall',T0.top);
-  w.bossGate=A.gateBlock=part(block(G.x,G.z,2,G.width,T0.top,'bossGate',20));
+  w.bossGate=A.gateBlock=part(block(G.x,G.z-G.width/4,2,G.width/2,T0.top,'bossGate',20));
+  T0.pieces.push(part(block(G.x,G.z+G.width/4,2,G.width/2,T0.top,'bossGate',20)));
   const [X0,X1,Z0,Z1]=A.outer,[x0,x1,z0]=A.inner;
   // Floor slab level with the gallery deck; it meets the old walls on the west and south.
   A.deck=part(block((145+x1)/2,(z0-8)/2,x1-145,-8-z0,A.floor,'arenaFloor'));
@@ -6603,11 +6615,11 @@ function canopyPursuit(C,O,platforms,works){
     const y=surface(p.x,p.z,p.y+.28);
     return C.fill&&C.river.contains(p.x,p.z)?Math.max(y,C.river.surface):y;
   }
-  function blocked(x,y,z,h,r){
+  function blocked(x,y,z,h,r,vision=false){
     for(const b of nearby(x,z)){
       if(b.h<=y+.015||b.h-(b.thickness||1.6)>=y+h||!covers(b,x,z,r))continue;
       const top=b.topAt?b.topAt(x,z):b.h;
-      if(top<=y+.015||deck(b)&&top<=y+.29)continue;
+      if(top<=y+.015||!vision&&deck(b)&&top<=y+.29)continue;
       return true;
     }
     return false;
@@ -6621,6 +6633,30 @@ function canopyPursuit(C,O,platforms,works){
       if(C.floor.topAt(x,z)>y||blocked(x,y,z,.03,0))return false;
     }
     return true;
+  }
+  // All three carriers sample Joelbot's torso and current upper silhouette.
+  // Only a sand crest can earn a second look. A rail, wall or raised deck
+  // on the original line still screens the target, even under a legal lob.
+  function carrierSight(b,p,head,site){
+    const dx=p.x-b.x,dz=p.z-b.z,d=Math.hypot(dx,dz),n=Math.ceil(d/.16);
+    const eye=b.y+3.95,high=b.y+site.scopeTop;
+    let torso=true,visor=head>.61,over=d>8&&head>1;
+    for(let i=1;i<=n;i++){
+      const k=i/n,x=b.x+dx*k,z=b.z+dz*k;
+      const low=eye+(p.y+.61-eye)*k;
+      const y=low+(head-.61)*k+.25*(1-k);
+      const top=high+(p.y+head-high)*k;
+      const sand=C.floor.topAt(x,z);
+      if(blocked(x,low,z,.03,0,true))return false;
+      if(sand>low)torso=false;
+      if(visor&&(sand>y||blocked(x,y,z,.03,0,true)))visor=false;
+      if(over&&(sand>top||blocked(x,y,z,top-y+.03,0,true)))over=false;
+      if(!torso&&!visor&&!over)return false;
+    }
+    if(torso||visor)return true;
+    if(!over||blocked(b.x,b.y+4.75,b.z,site.scopeTop-4.6,.18,true))return false;
+    site.raiseSight=true;
+    return b.scope===1;
   }
   function arc(o,p,t,r){
     const dest=floor(p)+r,n=Math.max(16,Math.ceil(Math.hypot(p.x-o.x,p.z-o.z)/.29));
@@ -6786,5 +6822,5 @@ function canopyPursuit(C,O,platforms,works){
     }
     if((n.stall+=dt)>.15){n.scan=n.retry=n.stall=0;n.path=[];n.job=null;n.safe=1.4;n.direct=false}
   }
-  return {refresh,court,clear,arc,floor,follow,surface,step,open};
+  return {refresh,court,clear,carrierSight,arc,floor,follow,surface,step,open};
 }
