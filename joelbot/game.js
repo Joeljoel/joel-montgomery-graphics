@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.587.0-dev';
+const buildVersion='0.593.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -589,6 +589,7 @@ function updateEnemies(dt){
     }
     if(pulseShove.size&&staggerPulse(e,dt))continue;
     if(!e.escort&&e.kind==='thrower'){throwerStation.update(e,dt,throwerEnv);continue}
+    if(e.tankCrew&&e.entering)continue; // claw, arc and roll own the pose until grounded
     if(e.scrubDrop){
       if(!dt||!health||!greybox.active||!(greybox.bruiser.pending||greybox.bruiser.cleanup))continue;
       if(e.dead)continue;

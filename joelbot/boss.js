@@ -23,7 +23,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
   // leave first so nobody passes through anyone else; homes are spread so the loops never meet.
   const BAY=[{lx:-.6,lz:1.32},{lx:.6,lz:1.32},{lx:0,lz:.5}],BAY_FLOOR=.4,LIP=1.95,RAMP_END=3.95;
   const HOMES=[[-3.1,7.2],[3.1,7.2],[0,5.2]],RANGE=1.1,RADIUS=.39*RANGE;
-  const wave={on:false,inside:false,t:0,out:0};
+  const wave={on:false,inside:false,t:0,out:0,waitingForBay:false};
   function yAt(x,z){
     // Surviving bots wade rather than vanish under the refilled river.
     const g=floorAt(x,z),w=site?.water?.(x,z);
@@ -140,7 +140,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
   function clearUnits(){
     gun?.stop();waveIndex=0;
     for(const u of units)Object.assign(u,{dead:true,entering:false,nav:null,hunting:false,sensed:false,senseIn:0,alert:0,defeatedAt:-99,route:null,elapsed:0});
-    Object.assign(wave,{on:false,inside:false,t:0,out:0});boss.gate=0;
+    Object.assign(wave,{on:false,inside:false,t:0,out:0,waitingForBay:false});boss.gate=0;
   }
   function deploy(){
     // One wave of three, only once the last wave is all down.
@@ -195,7 +195,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
     // Encounter exit or reset: everything, bots included.
     stop(){boss.tracking=false;boss.clawCounter=null;clearUnits();this.active=false;this.retired=false;bombs.length=0;boss.state='idle'},
     // Boss cleanup only (culvert opened): bots already out keep patrolling and can still be defeated.
-    retire(){boss.tracking=false;boss.clawCounter=null;this.active=false;this.retired=true;bombs.length=0;boss.sweepHit=true},
+    retire(){wave.waitingForBay=false;boss.tracking=false;boss.clawCounter=null;this.active=false;this.retired=true;bombs.length=0;boss.sweepHit=true},
     tickUnits,
     reset(){clearUnits();boss.stage="normal";
       bombs.length=0;pingCool=0;
@@ -223,7 +223,7 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       boss.hits++;boss.lastHitAt=env.time;boss.invuln=T.HURT;boss.stateT=0;
       env.sound('throwerBossStrike',boss,impact??{});
       // Bots already committed to the bay wave are not touched by the boss's defeat.
-      if(boss.hits>=T.HITS){boss.stage='recoil';boss.state='dead';boss.defeatedAt=env.time;bombs.length=0}
+      if(boss.hits>=T.HITS){wave.waitingForBay=false;boss.stage='recoil';boss.state='dead';boss.defeatedAt=env.time;bombs.length=0}
       else{boss.stage=boss.hits===1?'scuffed':'exposed';boss.state='hurt';env.sound('throwerBossPain',boss)}
     },
     // One frame. env: player, time, damage, sound, health, attacking() (spin active), sliding(), diving().
@@ -254,21 +254,30 @@ globalThis.createBoss=function(pad,roster=[],site=null){
       // A retained target owns facing only. Attacks still require a
       // fresh, reachable mark, and a committed throw keeps its old mark.
       boss.tracking=site?.retains?notice||boss.tracking&&site.retains(p):notice;
-      const course=patrol(dt,p,boss.tracking,!holding&&!boss.gate&&!boss.sweepCool);
+      const facingBay=wave.waitingForBay&&!holding&&
+        (boss.state==='idle'||boss.state==='wait'||boss.state==='recover');
+      const course=facingBay?site.yaw:patrol(dt,p,boss.tracking,!holding&&!boss.gate&&!boss.sweepCool);
       if(!holding&&boss.state!=='dead'&&boss.state!=='hurt'&&!wave.inside&&!boss.gate){
         const want=course??(site&&!boss.tracking?site.yaw:Math.atan2(dx,dz)),delta=Math.atan2(Math.sin(want-boss.heading),Math.cos(want-boss.heading));
         if(boss.state==='idle'||boss.state==='wait'||boss.state==='recover')boss.heading+=Math.max(-.6,Math.min(.6,delta))*(1-Math.exp(-3*dt));
         // The windup keeps tracking, more slowly, so a sidestep early in the tell still matters.
         else if(boss.state==='sweep'&&boss.stateT<T.SWEEP_WIND*.6)boss.heading+=Math.max(-.4,Math.min(.4,delta))*(1-Math.exp(-2*dt));
       }
+      // The fixed patrol homes are in the forward channel. Let Stone
+      // turn its bay back toward them before a queued side-shot wave.
+      // A reflected hit or an active claw hold naturally delays the turn.
+      if(facingBay&&Math.cos(boss.heading-site.yaw)>.998){
+        wave.waitingForBay=false;
+        deploy();
+      }
       // Close claw sweep. Only inside the range where the boss never lobbed, so longer-range play is unchanged.
-      if(!holding&&(boss.state==='idle'||boss.state==='wait'||boss.state==='recover')&&!boss.gate&&!wave.inside&&boss.sweepCool<=0&&
+      if(!holding&&(boss.state==='idle'||boss.state==='wait'||boss.state==='recover')&&!wave.waitingForBay&&!boss.gate&&!wave.inside&&boss.sweepCool<=0&&
          dist<=T.SWEEP_NEAR&&notice&&this.onPad(p)&&Math.abs(Math.atan2(Math.sin(Math.atan2(dx,dz)-boss.heading),Math.cos(Math.atan2(dx,dz)-boss.heading)))<T.SWEEP_ARC){
         boss.sweepFrom=boss.state;boss.state='sweep';boss.stateT=0;boss.sweepHit=false;env.sound('rail');
       }
       if(!holding||committed)switch(boss.state){
         case 'idle':
-          if(boss.stateT>=T.IDLE&&notice&&dist>4.5&&!boss.gate&&!wave.inside&&
+          if(boss.stateT>=T.IDLE&&notice&&dist>4.5&&!wave.waitingForBay&&!boss.gate&&!wave.inside&&
              Math.cos(Math.atan2(dx,dz)-boss.heading)>.998&&(!site?.canLob||site.canLob(p,this))){
             boss.state='aim';boss.stateT=0;boss.released=false;
             boss.walkX=boss.walkZ=0;
@@ -288,7 +297,12 @@ globalThis.createBoss=function(pad,roster=[],site=null){
           break;
         case 'lob':
           if(!boss.released&&boss.stateT>=T.LOB*.5){boss.released=true;this.launch(boss.aimX,boss.aimZ);env.sound('throwerBossToss',boss)}
-          if(boss.stateT>=T.LOB){deploy();boss.state='wait';boss.stateT=0}
+          if(boss.stateT>=T.LOB){
+            if(site?.sideShot?.({x:boss.aimX,z:boss.aimZ},boss)&&!wave.on&&units.every(u=>u.dead)){
+              wave.waitingForBay=true;
+            }else deploy();
+            boss.state='wait';boss.stateT=0;
+          }
           break;
         case 'wait':
           if(!this.live()&&boss.stateT>.2){boss.state='recover';boss.stateT=0}

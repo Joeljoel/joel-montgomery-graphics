@@ -676,12 +676,17 @@ function attachSupply(park){
   };
 
   park.restoreCable=()=>{
+    if(park.seatedLead){
+      resample(park.seatedLead(ports));
+      return;
+    }
     coil(mate.tail);
     for(let i=0;i<24;i++)solveCable(mate.tail,1/120);
   };
   function seat(p){
     park.transfer=null;park.loose=null;park.carrying=null;park.connected=true;
-    for(let i=0;i<6;i++)solveCable(mate.tail,1/120);
+    if(park.seatedLead)park.restoreCable();
+    else for(let i=0;i<6;i++)solveCable(mate.tail,1/120);
     sound('plug');park.onSeat?.(p);
   }
   // Steps the one transfer in Joelbot's hands, whichever supply started it.

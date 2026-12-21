@@ -3252,9 +3252,17 @@ function createGreybox(){
       // The same flight time drives clearance and release. Give distant
       // throws more hang time without changing the close-range rhythm.
       site.extraFlight=d=>Math.max(0,d-range/2)*.022;
+      // Stone's dry side channel reaches the carrier's shoulder. A mark
+      // there is still in the court and has to pass the same sight and
+      // scoop-to-ground checks as a forward shot.
+      if(i===2)site.sideShot=(p,b)=>{
+        const f=forward(p);
+        return f>=-.65&&f<=1&&Math.abs(side(p))<=wide&&
+          Math.hypot(p.x-b.x,p.z-b.z)<=16;
+      };
       site.canLob=(p,st)=>{
         const f=forward(p),b=st.boss,d=Math.hypot(p.x-b.x,p.z-b.z);
-        if(f<=1||d>range||Math.abs(side(p))>Math.max(wide,f*.87))return false;
+        if(f<=1&&!site.sideShot?.(p,b)||d>range||Math.abs(side(p))>Math.max(wide,f*.87))return false;
         const h=hunt.floor(p),yaw=Math.atan2(p.x-b.x,p.z-b.z);
         return Math.abs(p.y-h)<3.5&&hunt.arc(st.scoop(yaw),p,st.t.FLIGHT+site.extraFlight(d),st.t.BOMB_R);
       };
@@ -5223,9 +5231,17 @@ function pumpGallery(d,bed){
     block(x,-3.5,2,2,19.9,'feedTube',8);
     block(x,-18,5,6,24,'cooler',20);
     const bank={x:O+x,y:8,z:dz+15},outlet={x:O+x,y:8,z:dz+5.4};
-    for(const a of [bank,outlet])block(x,a.z-dz,1.54,1.32,9.18,'terminal',8);
-    // The reel faces down the bay to its outlet; the outlet faces back up it.
-    const unit={x,id:i+1,bank,outlet,cableLength:11,cableFloor:8,cablePosts:[],cableBlockers:[],cableReach:(p,q)=>d.cableReach(p,q),
+    block(x,15,1.32,1.54,9.18,'terminal',8);
+    block(x,5.4,1.54,1.32,9.18,'terminal',8);
+    // Turn the four-light cable boxes toward the west entrance.
+    const unit={x,id:i+1,bank,outlet,bankYaw:-Math.PI/2,cableLength:11,cableFloor:8,cablePosts:[],cableBlockers:[],cableReach:(p,q)=>d.cableReach(p,q),
+      seatedLead({exit,mate}){
+        // Leave the new west-facing grommet and turn inside the same pump bay.
+        return [exit,{x:bank.x-1.36,y:8.32,z:bank.z-.17},
+          {x:bank.x-1.40,y:8.095,z:bank.z-1.09},
+          {x:bank.x-.36,y:8.095,z:bank.z-2.68},
+          {x:outlet.x,y:8.1,z:outlet.z+2.08},mate.tail];
+      },
       battery:{...bank},installed:true,land:true,rope:[],sharedHands:true,stillCable:true,
       get carrying(){return w.held===unit?d.carrying:null},
       set carrying(value){w.held=value?unit:null;d.carrying=value;d.plugFrom=value?'pump':null},
@@ -5371,9 +5387,10 @@ function worksBreach(w,d,block){
   // centre z-20, bay end at x174.6, slam stop x161.95. The frozen hull's colliders match chase.js frozenTop.
   const F=B.finale={ZC:-20,botZ:174.6,stopZ:174.6-12.65};
   const {dx:sdx,dz:sdz}=w.site,O0=d.origin+sdx;
-  // The outer shoulders stay in the service slot even after rupture.
-  B.reservoir=block(99,-15.62,1.84,1.84,23.68,'cooler',20);
+  // Keep the upright foot and torn shell solid after the hit.
+  B.reservoir=block(99,-12.86,1.94,1.94,23.68,'cooler',20);
   B.reservoir.broken=true;
+  B.oilRest={front:-12.86,back:-15.15};
   B.hull=[block(F.stopZ+.09,F.ZC,5.15,5.76,23.06,'frozenHull',20),block(F.stopZ+1.255,F.ZC,2.19,2.5,24.37,'frozenHull',23.06)];
   for(const b of B.hull){b.arenaPart=true;b.broken=true;b.noClimb=false}
   // Two regular arrivals from the hatches in the back wall, released when the fight starts. Their
@@ -5384,7 +5401,9 @@ function worksBreach(w,d,block){
   B.hatches=[[160.4,-32.2]];
   B.encounter=patrolEntrance({x:O0+160.4,y:20,z:sdz-31.4},B.arrivals,()=>{});
   B.arrivals[1].entrance=B.encounter;
-  d.sentries.push(...B.arrivals);
+  B.loader={home:arrive(116,-9.43,32,4.4),tankCrew:true,range:.64,phase:0,dx:0,lane:0,
+    dead:true,defeatedAt:-Infinity,hunts:true,entrance:{progress:e=>e.turn},turn:0};
+  d.sentries.push(...B.arrivals,B.loader);
   // Six top-hinged panels between the roof trusses along the open pump-side edge (rail z-6.29), plus one
   // grate that rises from a deck slot under the pipe crossing, where nothing can swing (x138.6..143).
   const bays=[[74.9,79.6,30.2],[80.45,91.55,30.2],[92.45,103.55,30.2],[104.45,115.55,30.2],[116.45,127.55,30.2],[128.45,138.5,30.2]];
@@ -5401,6 +5420,7 @@ function worksBreach(w,d,block){
     const done=B.done;
     B.doorOpen=done;B.capOff=done;B.gateOpen=done;B.torn=done;B.lock=false;
     B.reservoir.broken=done?undefined:true;
+    B.reservoir.z=sdz+(done?B.oilRest.back:B.oilRest.front);
     if(!done)B.frozen=false;
     for(const b of B.hull)b.broken=B.frozen?undefined:true;
     // Arrivals only exist during a live fight; a finished or legacy room has none.
@@ -6062,21 +6082,23 @@ function scrubEncounter(d,win){
   const scenery=[[0,8,6.35,'fountain'],...d.reserves.filter(e=>e.kind!=='stalls').map(e=>[e.x,e.z,e.r,e.kind])];
   let colliders,nav=null,leaving=0;
   const salvage=d.salvage=plazaSalvage(d,()=>{nav=null;leaving=0;paths.fill(0);links.fill(0)});
-  function obstruction(x,z,low,high,face=false){
+  function plazaColliders(){
     // Local attached floor, gate jambs/panels, portal walls, slide columns,
     // children's steps, terrace/elevator structures. Unrelated terrain
     // farther from the hub never enters the hot list. Broken flags stay live.
-    colliders??=d.platforms.filter(q=>q.h>homeY+.15&&q.h-(q.thickness||1.6)<homeY+3.2&&
+    return colliders??=d.platforms.filter(q=>q.h>homeY+.15&&q.h-(q.thickness||1.6)<homeY+3.2&&
       Math.abs(q.x-d.origin)<q.w/2+70&&Math.abs(q.z-8)<q.d/2+58&&!q.oneWay&&q.car===undefined);
+  }
+  function obstruction(x,z,low,high,face=false,nearby=plazaColliders()){
     const X=x+d.origin;
-    for(const p of colliders){
+    for(const p of nearby){
       if(p.broken||Math.abs(X-p.x)>p.w/2+.04||Math.abs(z-p.z)>p.d/2+.04)continue;
       if((p.topAt?p.topAt(X,z):p.h)<=low||undersideAt(p,X,z)>=high)continue;
       if(inBounds(p,X,z,0))return face?p.kind:p.kind||'wall';
     }
     return '';
   }
-  function hazard(x,z,clearance='walk'){
+  function hazard(x,z,clearance='walk',nearby){
     if(!hub(x,z)){
       const p=d.pools.runout;
       if(Math.abs(x-p.cx)<=p.w/2+.20&&Math.abs(z-p.cz)<=p.d/2+.20)return 'runout';
@@ -6096,7 +6118,7 @@ function scrubEncounter(d,win){
         if((x-q.x)**2+(z-q.z)**2<q.r*q.r)return q.kind;
       }
     }
-    return obstruction(x,z,homeY+.15,homeY+2.36);
+    return obstruction(x,z,homeY+.15,homeY+2.36,false,nearby);
   }
   const hull=[[-1.53,-1.58],[0,-1.77],[1.53,-1.58],[-1.60,-.55],[1.60,-.55],
     [-1.61,.68],[1.61,.68],[-1.54,1.65],[1.54,1.65],[-1.27,2.21],[0,2.28],[1.27,2.21],[0,0]];
@@ -6126,9 +6148,9 @@ function scrubEncounter(d,win){
   function spinClear(x,z){
     return safeCentre(x,z)&&tyreRing.every(([a,b])=>!hazard(x+a,z+b));
   }
-  function safeCentre(x,z,clearance='walk'){
-    if(hazard(x,z,clearance))return false;
-    for(const [a,b] of pivotRing)if(hazard(x+a,z+b,clearance))return false;
+  function safeCentre(x,z,clearance='walk',nearby){
+    if(hazard(x,z,clearance,nearby))return false;
+    for(const [a,b] of pivotRing)if(hazard(x+a,z+b,clearance,nearby))return false;
     return true;
   }
   function clearLine(x,z,X,Z,mode=0){
@@ -6143,18 +6165,30 @@ function scrubEncounter(d,win){
   }
   function makeNav(){
     const x0=-48,z0=-39,s=2.5,w=47,h=38;
-    const ok=new Uint8Array(w*h),pos=i=>[x0+(i%w)*s,z0+Math.floor(i/w)*s];
-    for(let i=0;i<ok.length;i++){const [x,z]=pos(i);ok[i]=safeCentre(x,z)?1:0}
-    return {x0,z0,s,w,h,ok,pos};
+    // Survey only the cells this search reaches. A fresh route after
+    // a charge or broken prop should not sample the entire plaza at once.
+    const cells=new Int8Array(w*h),pos=i=>[x0+(i%w)*s,z0+Math.floor(i/w)*s];
+    function passable(i){
+      if(!cells[i]){
+        const [x,z]=pos(i);
+        // The ring reaches 2.59 and obstruction adds .04 of padding.
+        // Cull once here, then run the original point tests on the subset.
+        const X=x+d.origin,near=plazaColliders().filter(p=>
+          Math.abs(X-p.x)<=p.w/2+2.65&&Math.abs(z-p.z)<=p.d/2+2.65);
+        cells[i]=safeCentre(x,z,'walk',near)?1:-1;
+      }
+      return cells[i]>0;
+    }
+    return {x0,z0,s,w,h,passable,pos};
   }
   function route(x,z,X,Z){
     nav??=makeNav();
-    const {x0,z0,s,w,h,ok,pos}=nav;
+    const {x0,z0,s,w,h,passable,pos}=nav;
     const nearest=(a,b,source)=>{
       const i=Math.round((a-x0)/s),j=Math.round((b-z0)/s),out=[];
       for(let dz=-3;dz<=3;dz++)for(let dx=-3;dx<=3;dx++){
         const cx=i+dx,cz=j+dz,id=cz*w+cx;
-        if(cx<0||cx>=w||cz<0||cz>=h||!ok[id])continue;
+        if(cx<0||cx>=w||cz<0||cz>=h||!passable(id))continue;
         const [nx,nz]=pos(id);out.push([id,(nx-a)**2+(nz-b)**2,nx,nz]);
       }
       out.sort((l,r)=>l[1]-r[1]);
@@ -6162,15 +6196,15 @@ function scrubEncounter(d,win){
     };
     const a=nearest(x,z,true),b=nearest(X,Z,false);
     if(a==null||b==null)return [];
-    const prev=new Int16Array(ok.length);prev.fill(-2);prev[a]=-1;
-    const fifo=new Uint16Array(ok.length);fifo[0]=a;let head=0,tail=1;
+    const prev=new Int16Array(w*h);prev.fill(-2);prev[a]=-1;
+    const fifo=new Uint16Array(w*h);fifo[0]=a;let head=0,tail=1;
     const moves=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
     while(head<tail&&prev[b]===-2){
       const id=fifo[head++],cx=id%w,cz=(id/w)|0;
       for(const [ox,oz] of moves){
         const ax=cx+ox,az=cz+oz,i=az*w+ax;
-        if(ax<0||ax>=w||az<0||az>=h||!ok[i]||prev[i]!==-2||
-           ox&&oz&&(!ok[cz*w+ax]||!ok[az*w+cx]))continue;
+        if(ax<0||ax>=w||az<0||az>=h||prev[i]!==-2||!passable(i)||
+           ox&&oz&&(!passable(cz*w+ax)||!passable(az*w+cx)))continue;
         prev[i]=id;fifo[tail++]=i;
       }
     }
@@ -6360,7 +6394,17 @@ function scrubEncounter(d,win){
     if(count)env.sound('scrubDrop');
   }
   const b={backup,clearPad,follow,redeploy,starterWalk:walkable,starterRoute:seek,
-    fragmentRoom(x,z){return hub(x,z)&&!obstruction(x,z,homeY+.04,homeY+3.8)&&!d.waterAt({x:d.origin+x,z,y:homeY+.02})},
+    fragmentRoom(x,z,nearby){
+      return hub(x,z)&&!obstruction(x,z,homeY+.04,homeY+3.8,false,nearby)&&!d.waterAt({x:d.origin+x,z,y:homeY+.02});
+    },
+    fragmentColliders(x,z,X,Z,r){
+      // Each ring sample lies inside this swept rectangle. Use live
+      // dimensions here, and keep the original shapes and broken flags
+      // when checking each point.
+      const left=Math.min(x,X)+d.origin-r-.041,right=Math.max(x,X)+d.origin+r+.041;
+      const near=Math.min(z,Z)-r-.041,far=Math.max(z,Z)+r+.041;
+      return plazaColliders().filter(p=>p.x+p.w/2>=left&&p.x-p.w/2<=right&&p.z+p.d/2>=near&&p.z-p.d/2<=far);
+    },
     get remaining(){return this.restoreMask||backup.reduce((n,e,i)=>e.dead?n:n|(1<<i),0)},
     get cleanup(){return this.phase==='cleanup'},
     get target(){return backup.find(e=>!e.dead)||{x:d.origin,y:homeY,z:8}},

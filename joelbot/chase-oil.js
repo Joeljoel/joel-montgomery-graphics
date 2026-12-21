@@ -80,13 +80,21 @@ export function oilSpill(parent,station,drum,shell,finish){
       const mid=sin(PI*a),size=i===0?.36:i%3===0?.11:.22;
       const r=size*(1-i*.028)*ease(a*12);
       if(pad.works){
-        const w=(x-.95)*(1-a)**2+mid*.28*sin(i*4);
+        const w=(x-.64)*(1-a)**2+mid*.46*sin(i*4);
         dab(w,1.71+2.22*a+mid*(1.21+.36*cos(i*3)),
-          (z-.40)*(1-a)+2.43*a,r,r*2.2,-2*(x-.95)*(1-a),2.22+PI*cos(PI*a)*1.21,2.83-z);
+          (z-.58)*(1-a)+2.43*a,r*1.22,r*2.5,-2*(x-.64)*(1-a),2.22+PI*cos(PI*a)*1.21,3.01-z);
         continue;
       }
       dab(x*(1-a)+mid*.57*sin(i*4),1.37+2.56*a+mid*(1.69+.54*cos(i*3)),
         z*(1-a)+2.43*a,r,r*1.87,-x,2.56+PI*cos(PI*a)*1.69,2.43-z);
+    }
+    // Short secondary fan leaves the same torn edge. Keep the 64-bead
+    // pool bounded before the five existing drip chains become active.
+    if(pad.works&&t<0)for(let i=0;i<26;i++){
+      const a=age-.006*i;if(a<=0||a>.54)continue;
+      const r=(.048+.061*(i%4)/3)*(1-ease((a-.26)/.28));
+      const dx=-1.54-1.47*sin(i*7),dy=1.92+3.34*cos(i*5),dz=-2.6-2.35*sin(i*2);
+      dab(x-.65+dx*a,1.92+dy*a-7*a*a,z-.61+dz*a,r,2.7*r,dx,dy-14*a,dz);
     }
     if(t>0&&q<.79)coat(t,q,head);
     if(t>0){

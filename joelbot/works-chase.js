@@ -14,8 +14,8 @@ globalThis.createWorksChase=function(d,w){
   const {boss,arms,oil,amber}=st;
   const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u),mix=(a,b,u)=>a+(b-a)*u,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   // Stations along the catwalk (room x unless noted).
-  const S={door:74,decoyX:75.65,decoyZ:-8.34,reach:3.28,emerge:77.2,barrelX:99,barrelZ:-15.62,
-    hold:5.8,stop:135.7,gateZ:A.gate.z,park:[160.5,-20.6]};
+  const S={door:74,decoyX:75.65,decoyZ:-8.34,reach:3.28,emerge:77.2,barrelX:99,barrelZ:B.oilRest.front,
+    hold:4.35,stop:135.7,gateZ:A.gate.z,park:[160.5,-20.6]};
   const toPad=(x,z)=>[ZC-(z-DZ),x-OX()];
   // A view of the real player in pad coordinates (getters and setters only, no copies).
   let real=null;
@@ -33,21 +33,148 @@ globalThis.createWorksChase=function(d,w){
   // Cues use the gallery's existing notice line; the demo banner stays quiet.
   const say=(m,t=2.6)=>{d.message=m;d.notice=t};
   const penv={get player(){return P},get time(){return env.time},
-    damage:(x,z)=>env.damage(OX()+z,DZ+ZC-x),sound:k=>{
+    damage:(x,z)=>{if(st.state!=='slam'||guardedTarget())env.damage(OX()+z,DZ+ZC-x)},sound:k=>{
       if(!k.startsWith('crawler')||nearCrawler(boss,ZC)&&
         !(k==='crawlerDrag'&&oil.phase==='ready'&&boss.z>=oil.z-S.hold-.025))env.sound(k);
     },health:()=>env.health()};
   const M={st,drop:B.done?2:-1,state:'idle',t:0,grab:null,scrapes:[],burst:null,knock:null,strike:null,
     cap:null,tear:null,wet:0,holding:false,stations:S,frame:{ZC,H},toPad};
   function placeBoss(z,x=0){boss.z=z;boss.x=x;boss.y=H}
+  // A single ordinary patrol slot, at most two deployments in an attempt.
+  // Coordinates are in the same pad frame as the existing claw rig.
+  const bot=B.loader;
+  const guard=M.blocked={};
+  function retire(){
+    Object.assign(bot,{dead:true,entering:false,defeatedAt:-Infinity,defeatBreak:null,
+      hunting:false,returning:false,stun:0,carry:null,travel:0,launchX:0,launchZ:0});
+  }
+  function resetGuard(){
+    retire();
+    Object.assign(guard,{phase:'off',age:0,total:0,target:null});
+    st.worksGrip=false;
+  }
+  function guardPhase(name){
+    guard.phase=name;guard.age=0;
+    guard.from=arms.map(a=>({...a}));
+  }
+  // Clear uninterrupted strip inside the pump rail, ahead of the guard
+  // and short of the transfer gate. The tank shields the cooler side.
+  function lane(x,z){
+    return x>=-3.78&&x<=1.38&&z>=boss.z+3.22&&z<132&&
+      !(x>oil.x-1.3&&Math.abs(z-oil.z)<1.44);
+  }
+  function guardedTarget(){
+    return env.health()&&P.y>=H-.12&&P.y<H+1.04&&lane(P.x,P.z);
+  }
+  function placeBot(x,y,z){
+    bot.x=OX()+z;bot.z=DZ+ZC-x;bot.y=H+y;
+  }
+  function flight(dt){
+    const f=guard.target;
+    if(!f||bot.dead||bot.carry!=='flight')return;
+    const u=clamp((f.age+=dt)/f.duration,0,1);
+    const roll=span(u,.79,.21);
+    bot.turn=.68*span(u,0,.79)+.32*roll;
+    const h=bot.turn*Math.PI*2;
+    const lift=.48*(1-Math.cos(h));
+    placeBot(mix(f.x0,f.x,u),f.y0*(1-u)+f.arc*4*u*(1-u)+lift,mix(f.z0,f.z,u));
+    if(u<1)return;
+    // The marker is locked. A late dodge onto it cannot create contact
+    // damage. Roll forward into the normal patrol with a safety interval.
+    bot.carry='roll';bot.turn=0;bot.rollAge=0;env.sound('land');
+  }
+  function rollOn(dt){
+    if(bot.carry!=='roll')return;
+    const f=guard.target,u=span(bot.rollAge+=dt,0,.39);
+    bot.turn=u;
+    placeBot(f.x,.48*(1-Math.cos(2*Math.PI*u)),f.z+1.32*u);
+    if(u<1)return;
+    bot.entering=false;bot.carry=null;bot.safeUntil=env.time+.88;
+    bot.dx=bot.x-bot.home.x;bot.lane=bot.z-bot.home.z+.39*bot.range;
+    bot.path=.61*bot.range;bot.alert=0;guard.target=null;
+  }
+  function brace(dt){
+    const g=guard,a=arms[0],post=arms[1],gap=P.z-boss.z;
+    if(g.phase==='off'){
+      boss.pulling=false;boss.zone=null;boss.mode='brace';
+      guardPhase('plant');
+    }
+    g.age+=dt;
+    const t=g.age;
+    // Existing bay slam clock, radius, impact, jump clearance and pose.
+    // Lock it on a safe deck point, never arm the coolant port here.
+    if(g.phase==='slam'){
+      st.update(dt,penv);
+      // Keep the supporting claw still through the opposite arm's blow.
+      hand(post,oil.x,1.78,S.hold-1.42,-.14,.08,3.35);
+      if(st.end.time>=2.42){
+        st.state='chasing';st.end.mark=false;boss.mode='brace';guardPhase('rest');
+      }
+    }else{
+      const draw=g.phase==='throw',get=draw?span(t,.01,.63):0,
+        load=draw?span(t,.72,.62):0,cast=draw?span(t,1.77,.36):0,
+        follow=draw?span(t,2.11,.28):0,back=draw?span(t,2.48,.58):0;
+      const pull=get-back,high=load-follow,drive=cast-back;
+      const settle=g.phase==='plant'?span(t,0,.29):1;
+      boss.mode=draw?'pitch':'brace';boss.pulling=false;
+      boss.lean=.075*settle-.25*high+.23*drive;
+      boss.heave=-.13*settle+.39*high-.21*drive+.038*Math.sin(M.t*3.4);
+      boss.twist=.26*pull-.27*high-.44*drive;boss.bank=-.12*high+.083*drive;
+      // The inboard claw keeps purchase on the near shoulder of the tank.
+      hand(post,oil.x,1.78,S.hold-1.42,-.14,.08,3.35+.21*high);
+      const scoop=draw?span(t,.71,.72):0;
+      const cock=draw?span(t,1.41,.35):0;
+      hand(a,-3.08-.23*pull+.88*drive,1.83+.19*pull+2.18*load+.74*cock-.32*cast-2.46*follow-.33*back,
+        1.65-4.04*pull+3.86*scoop-.62*cock+3.06*cast-2.16*back,-.11-.22*high-.27*drive,
+        .12+.33*get-.41*span(t,.62,.13)*get+.52*drive-.37*back,3.2+2.09*high);
+      a.ez-=1.25*(get-scoop);a.yaw=-.35+.29*pull;
+      for(let i=0;i<2;i++)for(const k of keys)arms[i][k]=mix(g.from[i][k],arms[i][k],span(t,0,.32));
+      if(draw){
+        if(!g.target&&t>=.47&&t<.72){
+          const {x,z}=g.locked;
+          g.target={x,z,age:0};g.total++;
+          Object.assign(bot,{generation:(bot.generation||0)+1,dead:false,entering:true,heading:Math.PI/2,
+            carry:'pickup',hunting:false,returning:false,turn:0,brace:0,laugh:0,stun:0,travel:0,defeatBreak:null,launchX:0,launchZ:0});
+          placeBot(-3.31,0,boss.z-2.39);
+        }
+        if(bot.carry==='pickup'&&t>=.7){env.sound('grab');bot.carry='held'}
+        if(bot.carry==='held'){
+          const h=a.y-1.83,z=boss.z+a.z-1.12*Math.sin(a.pitch);
+          placeBot(a.x,Math.max(0,h)*span(t,.70,.13),z);
+          if(t>=2.034){
+            const f=g.target;
+            Object.assign(f,{x0:a.x,y0:h,z0:z,duration:.63+(f.z-z)*.024,arc:1.16+.045*(f.z-z)});
+            bot.carry='flight';env.sound('crawlerSweep');
+          }
+        }
+        if(t>=3.08)guardPhase('rest');
+      }else if(t>(g.phase==='plant'?.56:1.37)&&!bot.entering&&guardedTarget()){
+        if(Math.hypot(P.x,gap)<=7.4&&P.x<oil.x-1.36){
+          guardPhase('slam');st.state='slam';boss.side=-1;boss.mode='aim';
+          Object.assign(st.end,{x:P.x,z:P.z,time:0,mark:true,struck:false,bait:false});
+          env.sound('rail');say('Dodge the marked claw!',1.26);
+        }else if(gap>=8.35&&g.total<2&&bot.dead&&env.time-bot.defeatedAt>1.4){
+          // Aim once, while the player is still in the exposed lane.
+          // Even at minimum range leave room for the complete roll.
+          g.locked={x:clamp(P.x,-2.71,.11),z:clamp(P.z-3.4,100,127)};
+          guardPhase('throw');
+        }
+      }
+    }
+    const r=Math.hypot(P.x,P.z-boss.z);
+    if(r<boss.r+.35&&P.y<H+boss.height){
+      const k=(boss.r+.35)/Math.max(.001,r);P.x*=k;P.z=boss.z+(P.z-boss.z)*k;
+    }
+  }
   function hideAll(){
+    resetGuard();
     st.active=false;M.state='idle';M.t=0;M.grab=null;M.holding=false;M.burst=M.knock=M.strike=M.cap=M.tear=M.rip=null;M.wet=0;
     boss.stride=0;M.leash=null;M.inside=M.crossed=false;st.worksGrip=false;M.capFall=M.cast=null;M.aim=0;for(const a of arms)a.grip=0;M.hit=M.landed=false;M.scrapes.length=0;
     Object.assign(oil,{x:ZC-S.barrelZ,z:S.barrelX,phase:'ready',age:0,flight:0});
   }
   // Fresh chase objects every attempt: oil drum ready between Coolant 2 and 3, no amber drum in the campaign.
   function arm(){
-    st.reset();st.state='chasing';M.barrelCue=false;
+    resetGuard();st.reset();st.state='chasing';M.barrelCue=false;
     const [ox,oz]=toPad(OX()+S.barrelX,DZ+S.barrelZ);
     Object.assign(oil,{x:ox,z:oz,phase:'ready',age:0,flight:0});
     Object.assign(amber,{phase:'spent',age:10,bind:0,x:99,z:-999});
@@ -72,8 +199,18 @@ globalThis.createWorksChase=function(d,w){
   M.canRupture=()=>M.drop>=.87&&M.state==='chase'&&oil.phase==='ready'&&st.active;
   M.spin=p=>{
     if(!env||!M.canRupture())return false;
-    const before=oil.phase;real=p;st.spin(P,penv);
-    return oil.phase!==before;
+    const state=st.state;real=p;
+    st.state='chasing';st.spin(P,penv);
+    if(oil.phase==='ready'){st.state=state;return false}
+    say('Oil on the visor · Run for the transfer pipe',1.6);
+    if(guard.phase!=='off'){
+      // Interrupt the unreleased attack only. A committed throw still lands.
+      if(bot.carry==='pickup'||bot.carry==='held')retire();
+      guard.phase='off';st.end.mark=false;boss.zone=null;
+      boss.age=0;boss.blend=true;for(const a of arms)for(const k of keys)a.from[k]=a[k];
+      boss.mode='stagger';boss.staggerT=oil.flight+.1;boss.pulling=false;
+    }
+    return true;
   };
   M.hint=p=>{
     if(B.done||M.state==='idle')return null;
@@ -173,6 +310,7 @@ globalThis.createWorksChase=function(d,w){
     M.grab.stage=name;M.grab.age=0;
   }
   function startGrab(){
+    resetGuard();
     M.state='grab';M.t=0;M.grab={side:1,age:0,stage:'reach',slams:0};
     boss.mode='grab';boss.zone=null;boss.pulling=false;boss.lean=boss.twist=boss.bank=0;
     st.worksGrip=true;env.sound('rail');restArms();
@@ -422,7 +560,11 @@ globalThis.createWorksChase=function(d,w){
         arm();M.state='breach';M.t=0;st.active=true;
       }else{st.active=false;return}
     }
-    if(M.state==='chase'&&oil.phase==='ready')M.drop+=dt;
+    if(M.state==='chase'){
+      if(!env.health()){resetGuard();return}
+      if(oil.phase==='ready')M.drop+=dt;
+      rollOn(dt);flight(dt);
+    }
     M.t+=dt;
     if(M.state==='breach'){breach(dt);return}
     if(M.state==='grab'){grab(dt);return}
@@ -439,6 +581,9 @@ globalThis.createWorksChase=function(d,w){
       if(boss.z>=S.stop&&env.health())startGrab();
       return;
     }
+    if(oil.phase==='ready'&&boss.z>=oil.z-S.hold){
+      brace(dt);return;
+    }
     const planted=boss.planted;
     st.update(dt,penv);
     if(boss.planted!==planted&&boss.mode==='drag'){
@@ -446,15 +591,29 @@ globalThis.createWorksChase=function(d,w){
       if(M.scrapes.length>14)M.scrapes.shift();
     }
     // The crawler cannot drag itself past an unbroken oil tank.
-    if(oil.phase==='ready'&&boss.z>oil.z-S.hold){boss.z=oil.z-S.hold;boss.pin=Math.min(boss.pin,boss.z+st.t.PULL)}
+    if(oil.phase==='ready'&&boss.z>=oil.z-S.hold){
+      boss.z=oil.z-S.hold;boss.pin=boss.z;brace(0);
+    }
     if(boss.z>S.stop)boss.z=S.stop;
 
     if(oil.phase==='ready'&&!M.barrelCue&&Math.hypot(P.x-oil.x,P.z-oil.z)<3.2){M.barrelCue=true;say('Spin to break the oil tank',2.6)}
     
   };
+  function recoil(){
+    const r=B.reservoir;
+    if(oil.phase==='ready'||B.done||r.broken)return;
+    const before=r.z;
+    const t=clamp((oil.age-.074)/.55,0,1);
+    // The return is fast at first, then the planted foot drags to rest.
+    r.z=DZ+mix(B.oilRest.front,B.oilRest.back,1-(1-t*t)*(1-t)**2);
+    if(before===r.z||Math.abs(real.x-r.x)>r.w*.5+.16)return;
+    if(real.y>=r.h-.02&&Math.abs(real.z-before)<.98)real.z+=r.z-before;
+    else if(real.y>=H-.1&&real.y<r.h&&real.z<before)
+      real.z=Math.min(real.z,r.z-r.d*.5-.17);
+  }
   M.tick=(dt,e)=>{
     const x=boss.x,z=boss.z;
-    tick(dt,e);
+    tick(dt,e);recoil();
     const distance=Math.hypot(boss.x-x,boss.z-z);
     boss.stepping=boss.mode==='drag'&&distance>.00001&&distance<.5;
     if(boss.stepping)boss.stride=(boss.stride||0)+distance;

@@ -6,7 +6,7 @@ import {breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-de
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
-import {chaseEffects} from './chase-view.js?v=0.583.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.589.0-dev';
 import {serviceBay,bayCamera} from './chase-bay.js?v=0.582.0-dev';
 
 // v0.415 finale camera: the demo's five-shot bay camera, solved in the arena pad frame and mapped back.
@@ -213,17 +213,25 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     const x0=b.x0,x1=b.x1,len=b.hinge-20,wd=x1-x0;
     const pivot=group(live,(x0+x1)/2,b.kind2==='riser'?20:b.hinge,-6.29);
     const leaf=group(pivot,0,b.kind2==='riser'?len:0,0);
-    const body=group(leaf);
+    // The grate on the tank bay nests in two half frames to clear the
+    // hanging supply lines. It reaches the same sill at the same beat.
+    const nested=b.x0<99&&b.x1>99;
+    function section(parent,len){
+    const body=group(parent);
     box(body,navyDark,0,-len+.12,0,wd,.24,.16);box(body,navyDark,0,-.12,0,wd,.24,.16);
     for(const s of [-1,1])box(body,navyDark,s*(wd/2-.1),-len/2,0,.2,len,.16);
     for(let x=-wd/2+.6;x<wd/2-.3;x+=.6)box(body,steel,x,-len/2,0,.05,len-.3,.05);
     for(let y=-1.2;y>-len+.4;y-=1.2)box(body,steel,0,y,0,wd-.3,.05,.05);
     box(body,yellow,0,-len+.05,0,wd,.1,.18);
     bake(body);
-    const pane=part(leaf,new T.BoxGeometry(wd-.35,len-.4,.03),new T.MeshPhongMaterial({color:glass,transparent:true,opacity:.22,depthWrite:false,shininess:80}),0,-len/2,0);
+    const pane=part(parent,new T.BoxGeometry(wd-.35,len-.4,.03),new T.MeshPhongMaterial({color:glass,transparent:true,opacity:.22,depthWrite:false,shininess:80}),0,-len/2,0);
     pane.castShadow=false;pane.renderOrder=2;
+    }
+    const slider=nested?group(leaf,0,0,-.19):null;
+    if(slider){section(leaf,len/2);section(slider,len/2)}
+    else section(leaf,len);
     for(const s of [-1,1])if(b.kind2!=='riser')box(pivot,steel,s*(wd/2-.25),.05,0,.3,.3,.3);
-    return {b,pivot,leaf,len};
+    return {b,pivot,leaf,len,slider};
   });
   const slot=box(live,black,140.75,20.015,-6.29,4.5,.02,.32);
   // ---------- transfer pipe OUT end cap ----------
@@ -243,7 +251,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   const stageMat=[0x8c2f44,0xb9c4cf,0xffbc20,0xb9c4cf].map(c=>new T.MeshStandardMaterial({color:c,metalness:.6,roughness:.35}));
   let stages=null;
   const up=new T.Vector3(0,1,0),va=new T.Vector3(),vb=new T.Vector3(),axis=new T.Vector3();
-  const S=M.stations,tank=group(live,S.barrelX,0,S.barrelZ);
+  const S=M.stations,tank=group(live,S.barrelX,0,-15.62);
   tank.name='Gallery oil system';
   const vessel=group(tank),clamps=group(tank,0,29,-1.51);
   vessel.name='Oil body';
@@ -252,12 +260,12 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   const fallback=group(vessel);
   part(fallback,new T.CapsuleGeometry(.89,1.83,6,24),0xffebba,0,0,0);
   for(const y of [-.88,.88])part(fallback,new T.CylinderGeometry(.96,.96,.23,24),yellow,0,y,0);
-  let seam,rupture;
+  let seam,rupture,intact;
   parkAsset('Reservoir',root=>{
     const body=root.getObjectByName('Reservoir'),hanger=root.getObjectByName('Saddles');
     seam=root.getObjectByName('Split');rupture=root.getObjectByName('Blown');
     if(!body||!hanger||!seam||!rupture)return;
-    vessel.add(body,seam,rupture);clamps.add(hanger);fallback.visible=false;
+    intact=body;vessel.add(body,seam,rupture);clamps.add(hanger);fallback.visible=false;
     body.castShadow=true;
   },'0.583.0-dev');
   // Continuous sleeves. Reuse the rings, normals and centreline on each
@@ -304,7 +312,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     position.needsUpdate=normal.needsUpdate=true;
   }
   let lastDrop;
-  function poseTank(t){
+  function poseTank(t,returnZ=0){
     // The outer edge of the port-side lug carries the load for another
     // 120 ms. Rotate around its actual seat before the second pin shears.
     const release=.12,hit=.87,dt=Math.max(0,t-hit),free=hit-release;
@@ -324,7 +332,8 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     let rot=turn-Math.PI/2;
     let x=startX+(touchX-startX)*q*q+vx*free*q*(1-q)**3;
     let y=startY+vy*free*q+(touchY-startY-vy*free)*q*q;
-    const z=-1.51*(1-ease(q/.39))+.087*Math.sin(Math.PI*q)**2;
+    const z=-1.51*(1-ease(q/.39))+.087*Math.sin(Math.PI*q)**2+
+      (S.barrelZ+15.62)*ease((q-.22)/.78)+returnZ;
     if(t>=hit){
       // Roll over the first rim contact, rock once on the opposite edge,
       // then sit flat. Never lift the shoe off the deck after touchdown.
@@ -336,7 +345,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     }
     vessel.position.set(x,y,z);vessel.rotation.z=rot;
     vessel.updateMatrix();
-    shoe.visible=q>.60;shoe.material.opacity=.33*ease((q-.60)/.4);
+    shoe.position.z=z;shoe.visible=q>.60;shoe.material.opacity=.33*ease((q-.60)/.4);
     pins.visible=t>0;
     if(pins.visible){
       for(let i=0;i<4;i++){
@@ -367,7 +376,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       for(let j=0;j<=feedSteps;j++){
         const u=j/feedSteps,p=path.getPoint(u,feed.points[j]);
         const mid=16*u*u*(1-u)*(1-u);
-        p.x+=mid*(belly*(1.27-.65*u)-s*.19*(1-draw));
+        p.x+=mid*(s*.49*Math.sin(Math.PI*q)**2+belly*(1.27-.65*u)-s*.19*(1-draw));
         p.z+=mid*(.11*lag+.13*s*draw);
         // Lead both hoses behind the retracted grate before they rise
         // past its edge. Keep the lower section in front of the header.
@@ -377,14 +386,75 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       sleeve(feed);
     }
   }
+  const folds=[];
+  let torn;
+  parkAsset('TornReservoir',root=>{
+    if(!root.getObjectByName('Riven'))return;
+    for(let i=0;i<6;i++){
+      const leaf=root.getObjectByName('Fold'+i);
+      if(!leaf)return;
+      const hinge=new T.Vector3(leaf.position.z,0,-leaf.position.x).normalize();
+      folds.push({leaf,hinge});
+    }
+    root.traverse(o=>{if(o.isMesh)o.castShadow=true});
+    root.visible=false;vessel.add(root);torn=root;
+  },'0.589.0-dev');
+  const mark=group(frame);mark.name='Gallery impact';mark.visible=false;
+  const circle=(a,b,col,y)=>{
+    const m=part(mark,new T.RingGeometry(a,b,48),new T.MeshBasicMaterial({
+      color:col,transparent:true,depthWrite:false}),0,y,0);
+    // The same catwalk boundary and cover test as the strike predicate.
+    m.material.onBeforeCompile=shader=>{
+      shader.uniforms.oilMark={value:mark.position};
+      shader.uniforms.oilRadius={value:mark.scale};
+      shader.vertexShader='varying vec2 deckPoint; uniform vec3 oilMark,oilRadius;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\ndeckPoint=oilMark.xz+oilRadius.x*vec2(position.x,-position.y);');
+      shader.fragmentShader='varying vec2 deckPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\nif(deckPoint.x< -3.78||deckPoint.x>1.38||deckPoint.y<97.87||(deckPoint.x>.91&&abs(deckPoint.y-99.)<1.44))discard;');
+    };
+    m.rotation.x=-Math.PI/2;m.castShadow=false;return m;
+  };
+  const field=circle(0,1,0xff5215,.064),edge=circle(.925,1,0xff6f21,.069),clock=circle(.90,1,0x79ffff,.074);
+  function impact(){
+    const f=st.end,g=M.blocked,j=g.target,slam=g.phase==='slam';
+    mark.visible=slam?f.time<f.lock+.22:!!j&&B.loader.carry!=='roll'&&B.loader.entering;
+    if(!mark.visible)return;
+    const tick=slam?f.time/f.lock:j.duration?j.age/j.duration:0;
+    mark.position.set(slam?f.x:j.x,20,slam?f.z:j.z);
+    mark.scale.setScalar(slam?f.radius:.91);
+    clock.scale.setScalar(1-.91*ease(tick));
+    field.material.opacity=tick>=1?.5:.18+.13*Math.sin(tick*18)**2;
+    clock.material.opacity=tick>=1?0:1;
+  }
+  function peel(spent){
+    const open=spent&&!!torn;
+    if(intact)intact.visible=!open;
+    if(seam)seam.visible=!open&&M.drop>=.87;
+    if(rupture)rupture.visible=!torn&&spent&&M.drop>=.87;
+    oilLabel.visible=!open;fallback.visible=!open&&!intact;
+    if(!torn)return;
+    torn.visible=open;
+    if(!open)return;
+    const age=B.done?2:st.oil.age;
+    if(age>.4&&torn.userData.rest)return;
+    torn.userData.rest=age>.4;
+    folds.forEach(({leaf,hinge},i)=>{
+      const t=Math.max(0,age-.012*(i%3));
+      const curl=1-ease(t/.165)-.14*Math.sin(Math.PI*ease((t-.16)/.175));
+      leaf.quaternion.setFromAxisAngle(hinge,(i<3?1:-1)*curl*.88);
+    });
+  }
+  let previousReturn;
   function oilSystem(){
     fx.oilProp.visible=false;
     const t=M.drop;
     const pose=Math.min(1.86,Math.max(0,t));
-    if(lastDrop!==pose){poseTank(pose);lastDrop=pose}
+    const dz=B.reservoir.z-w.site.dz-S.barrelZ;
+    if(lastDrop!==pose||previousReturn!==dz){
+      poseTank(pose,dz);lastDrop=pose;previousReturn=dz;
+    }
     const spent=B.done||st.oil.phase!=='ready';
-    if(seam)seam.visible=t>=.87;
-    if(rupture)rupture.visible=spent&&t>=.87;
+    peel(spent);impact();
     const start=(t-1.36)%2.12;
     leak.visible=!spent&&t>=1.36&&start<.52;
     if(!leak.visible)return;
@@ -392,7 +462,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     for(let i=0;i<10;i++){
       const a=start-.015*i;if(a<0||a>.37)continue;
       const r=(.038+.018*Math.cos(7*i))*(1-ease((a-.25)/.12));
-      dummy.position.set(-.44-a*(1.4+.45*Math.cos(11*i)),21.674+a*(1.7+.84*Math.sin(i)-11*a),.855+a*2.6);
+      dummy.position.set(-.44-a*(1.4+.45*Math.cos(11*i)),21.674+a*(1.7+.84*Math.sin(i)-11*a),vessel.position.z+.855+a*2.6);
       dummy.quaternion.setFromUnitVectors(up,axis.set(-1.4,1.7-22*a,2.6).normalize());
       dummy.scale.set(r,r*2.47,r);dummy.updateMatrix();
       leak.setMatrixAt(leak.count++,dummy.matrix);
@@ -554,6 +624,10 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     // Grating panels follow the shared panel state exactly (collision switches at t=1 in greybox).
     for(const p of panels){
       const t=p.b.t;
+      if(p.slider){
+        const u=ease((t-.57)/.43);
+        p.slider.position.set(0,-p.len*.5*u,-.19*(1-ease((u-.995)/.005)));
+      }
       if(p.b.kind2==='riser'){p.leaf.position.y=-p.len*(1-t)+p.len;p.pivot.visible=t>0}
       else{p.pivot.rotation.x=Math.PI/2*(1-ease(t))+(t>0&&t<1?0:0);p.leaf.position.y=0}
     }

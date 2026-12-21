@@ -21,6 +21,7 @@ export function picnicPair(source){
 
 const pigments=[0x008986,0xf16d45,0x169ad1,0xf16d45,0x3fa9f5,0xf16d45,0xff7aa8,0x008986,0x008986];
 const names=['Fan0','Fan1','Spindle','Slats','Trough','Top','Stool','Counter','Valance','Scoop','Float','Mallet','Cone','Trestle','Frame','Ribs','Bin','Mat','Glaze0','Glaze1','Glaze2','Sprig','Loam'];
+const rimSamples=Array.from({length:12},(_,j)=>[Math.sin(j*Math.PI/6),Math.cos(j*Math.PI/6)]);
 const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.72,side:T.DoubleSide});
 function node(parent,name,x=0,y=0,z=0){
   const o=new T.Group();o.position.set(x,y,z);o.name=name;parent.add(o);return o;
@@ -115,9 +116,9 @@ export function hubSalvage(parent,d){
     // Check the full throw against the plaza boundary and permanent solids
     // once, in world space. Do not turn these visual pieces into colliders.
     const ca=Math.cos(q.yaw),sa=Math.sin(q.yaw);
-    function room(x,z,r){
+    function room(x,z,r,nearby){
       const X=q.x+x*ca+z*sa,Z=q.z+z*ca-x*sa;
-      for(let j=0;j<12;j++)if(!d.bruiser.fragmentRoom(X+r*Math.sin(j*Math.PI/6),Z+r*Math.cos(j*Math.PI/6)))return false;
+      for(const [u,v] of rimSamples)if(!d.bruiser.fragmentRoom(X+r*u,Z+r*v,nearby))return false;
       return true;
     }
     for(const [name,x,y,z,scale=1,ry=0,rx=0,rz=0] of fragments(i)){
@@ -152,9 +153,12 @@ export function hubSalvage(parent,d){
       pose(p,2);
       p.flight=(velocity.y+Math.sqrt(velocity.y**2+36*Math.max(.04,y-mesh.position.y)))/18;
       const time=p.flight+.13,r=g.boundingSphere.radius*scale;
+      const endX=x+velocity.x*time,endZ=z+velocity.z*time;
+      const nearby=d.bruiser.fragmentColliders(q.x+x*ca+z*sa,q.z+z*ca-x*sa,
+        q.x+endX*ca+endZ*sa,q.z+endZ*ca-endX*sa,r);
       for(let k=1;k<=14;k++){
         const t=time*k/14;
-        if(room(x+velocity.x*t,z+velocity.z*t,r))continue;
+        if(room(x+velocity.x*t,z+velocity.z*t,r,nearby))continue;
         velocity.x*=(k-1)/14;velocity.z*=(k-1)/14;break;
       }
       pose(p,2);

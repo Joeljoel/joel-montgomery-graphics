@@ -17,8 +17,8 @@ import {playerArt} from './player-art.js?v=0.510.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.582.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.528.0-dev';
 import {bossEffects} from './boss-view.js?v=0.571.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.583.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.587.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.589.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.589.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.492.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.587.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.592.0-dev';
 import {landView} from './world.js?v=0.522.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -1416,6 +1416,12 @@ export function createView(game){
       if(!enemyParents[i].visible)return;
       const shattered=breaks.observe(e,s,camera,animate.breakRoot(),enemyParents[i]);
       animate(e,s.time);
+      if(e.tankCrew){
+        const unit=animate.breakRoot();
+        // Rotate around the carried robot's centre instead of its soles.
+        if(!e.entering)unit.rotation.order='XYZ';
+        else unit.rotation.set(e.turn*Math.PI*2,e.heading||0,0,'YXZ');
+      }
       recover(animate.breakRoot(),e);
       if(shattered){const root=animate.breakRoot();if(root)root.visible=false}
       if(!s.free&&!e.dead&&!e.cleared&&!e.entering&&!e.stun&&!e.vy&&e.kind!=='flyer'&&e.kind!=='spring'&&
