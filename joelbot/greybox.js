@@ -687,6 +687,17 @@ function createGreybox(){
   }
   room('Restaurant floor and board threshold',0,.04,19.36,8.56,.13,true);
   room('Restaurant rear wall',0,-4.20,19.54,.40,3.81);
+  // Match the new pass, dining groups and door leaves. Leave the full
+  // centre opening and the aisle between the tables and kitchen clear.
+  room('Palm Terrace service counter',0,-3.56,18.30,.946,1.22);
+  for(const side of [-1,1]){
+    room('Terrace open door',1.75*side,1.62,.14,1.49,3);
+    room('Terrace entry pot',2.189*side,2.12,.65,.65,.819);
+    for(const [x,z] of [[4.44,-1.29],[7.73,-1.29],[7.90,2.174]]){
+      room('Terrace dining table',x*side,z,1.432,1,.971);
+      for(const end of [-1,1])room('Terrace chair',x*side+end*1.08,z,.58,.663,.677);
+    }
+  }
   for(const sign of [-1,1]){
     room('Restaurant side wall',sign*9.70,-1.75,.37,4.78,3.79);
     // Actual wooden door leaves stay drawn propped; 3.26m central opening.
@@ -3472,14 +3483,27 @@ function createGreybox(){
       speed:.88+i*.045,offset:i*.177,accent:pick(7-i)
     }),{wardrobeSlot:i})));
     // Filter Works staff: 10 here plus the 2 already on the coolant deck (staff-crew.js) = 12 once Filter Works is restored.
-    const sx=works.site.dx,sz=works.site.dz,online=()=>!!works.online,eng=(o)=>agents.push(agent({role:'engineer',zone:'works',dress:'engineer',accent:0xdde62a,shown:online,...o}));
+    const sx=works.site.dx,sz=works.site.dz,online=()=>!!works.online,eng=(o,station)=>{
+      const a=agent({role:'engineer',zone:'works',dress:'engineer',accent:0xdde62a,shown:online,...o});
+      if(station){
+        // Reassign three existing posts. A legacy solved Works may have no statue.
+        const [job,dx,dz,h]=station,post=a.pose;
+        a.inspecting=()=>works.online&&works.cleared&&works.breach.frozen;
+        a.pose=t=>{
+          if(!a.inspecting())return post(t);
+          const {stopZ,ZC}=works.breach.finale;
+          return {x:sx+stopZ+dx,y:works.arena413.floor,z:sz+ZC+dz,h,v:0,s:0,inspection:job};
+        };
+      }
+      agents.push(a);
+    };
     const floor=route([[84,44.5],[138,44.5],[138,57],[84,57]],{pause:[[1,[3,0]],[3,[3,Math.PI]]]});
     eng({route:floor,speed:1,offset:0,clip:true});eng({route:floor,speed:1.05,offset:.33});eng({route:floor,speed:.95,offset:.66,clip:true});
-    eng({at:[101,47.6],face:0});eng({at:[125,41.3],face:Math.PI,clip:true});
+    eng({at:[101,47.6],face:0},['survey',-3.86,2.42,2.02]);eng({at:[125,41.3],face:Math.PI,clip:true});
     const deck=route([[92,23.5],[150,23.5]],{y:20,loop:false,pause:[[0,[4,Math.PI/2]],[1,[4,-Math.PI/2]]]});
     eng({route:deck,y:20,speed:1,offset:0,clip:true});eng({route:deck,y:20,speed:.9,offset:.5});
     const control=route([[80,30.2],[80,36]],{y:20,loop:false,pause:[[0,[5,Math.PI]],[1,[5,0]]]});
-    eng({route:control,y:20,speed:.8,clip:true});eng({at:[72.5,35.6],y:20,face:-Math.PI/2});eng({at:[74,30.2],y:20,face:Math.PI});
+    eng({route:control,y:20,speed:.8,clip:true});eng({at:[72.5,35.6],y:20,face:-Math.PI/2},['tap',3.327,.69,-Math.PI/2]);eng({at:[74,30.2],y:20,face:Math.PI},['record',4.24,-1.86,-1.04]);
     // --- Milestone 2 (v0.99) ---
     // Phase sequences: walk legs on [x,z,y] points (y follows real stairs/steps), waits, and custom timed poses
     // (the slide ride, floating). One timeline per sequence; agents on it are spaced by period/n.
@@ -4443,7 +4467,9 @@ function createGreybox(){
           const lag=Math.max(0,up+(r.heldTime||0)-CATCH*(u-up)),q=a.shelter?base(t-lag,lag):base(t-lag),k=1-ease((u-up)/.7),turn=ease((u-up)/.5);
           // Once upright, the reaction clock still repays the lost
           // route time. Let the walking rig plant its feet during catch-up.
-          if(a.shelter&&u>=up+.7)return q;
+          // Fixed inspection posts can resume work after the stand-up.
+          // Leave the normal reaction clock and contact cooldown intact.
+          if((a.shelter||q.inspection)&&u>=up+.7)return q;
           const h0=q0.h+o.twist,dh=((q.h-h0+Math.PI*3)%(Math.PI*2))-Math.PI;
           return {...q,x:q.x+(r.dx+(r.carryX||0))*k,y:q.y+o.y,z:q.z+(r.dz+(r.carryZ||0))*k,h:h0+dh*turn,fall:o.fall,fallYaw,react:{...react,crouch:o.crouch}};
         };

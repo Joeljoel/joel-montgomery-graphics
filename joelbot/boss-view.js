@@ -2,7 +2,7 @@ import {backupFinish} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 import {loadCarrier} from './canopy-boss-art.js?v=0.535.0-dev';
 import {carrierSteps} from './carrier-steps.js?v=0.464.0-dev';
-import {wreckFx} from './canopy-boss-wreck.js?v=0.338.0-dev';
+import {wreckFx} from './canopy-boss-wreck.js?v=0.558.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages, hit pips and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
 import * as T from './vendor/three.module.min.js';
@@ -163,11 +163,12 @@ export function bossEffects(scene,station,contact=()=>{}){
   const stepper=carrierSteps(groundAt,(i,p,w)=>contact(p,w,'foot'));
   function wreckOf(k){const v=VARIANTS[k];return wrecks[k]??=wreckFx(scene,groundAt,[v.shell,v.shell2,v.trim,yellow,v.accent,0x3a3440])}
   function clearWreck(){for(const k of Object.keys(wrecks))wrecks[k].clear();for(const k of Object.keys(models)){const mm=models[k];mm.seenHits=0;mm.burstDone=false;mm.restoreWreck?.();mm.body.visible=!mm.poseCarrier}clean=true}
-  return (t,cut)=>{
+  return (t,cut,courtView)=>{
     const bo=station.boss,pad=station.pad,vkey=station.variant;
     const dt=lastT==null?0:clamp(t-lastT,0,.1);lastT=t;
     if(bo.generation!==seenGen||(!station.active&&!station.retired)){if(!clean||bo.generation!==seenGen)clearWreck();seenGen=bo.generation}
     for(const k of Object.keys(wrecks)){if(k!==vkey&&wrecks[k].pieces+wrecks[k].fragments)wrecks[k].clear();wrecks[k].step(dt)}
+    if(courtView)wrecks[vkey]?.clearView(courtView);
     for(const k of Object.keys(models))models[k].root.visible=station.active&&k===vkey;
     if(!station.active){stepper.clear();ret.visible=false;sweepG.visible=false;pool.forEach(p=>p.g.visible=false);return}
     const m=models[vkey];

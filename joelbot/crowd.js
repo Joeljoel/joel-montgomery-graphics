@@ -1,4 +1,4 @@
-import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.483.0-dev';
+import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.559.0-dev';
 import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.483.0-dev';
 import {guestShadows} from './guest-shadows.js?v=0.352.0-dev';
 import {guestMaterial,guestSlot} from './guest-art.js?v=0.483.0-dev';
@@ -192,6 +192,108 @@ function farClothes(n){
   return {mesh,pose,selection};
 }
 
+// One vertex-coloured batch per moving tool. Only made for the three near
+// adult rigs and kept below groups so late visitor-art installation is safe.
+function inspectionKit(b,job){
+  const root=group(b.body),kit={job,root,p:new T.Vector3(),axis:new T.Vector3(),to:new T.Vector3()};
+  if(job==='survey')return kit;
+  const mat=new T.MeshPhongMaterial({vertexColors:true,shininess:23});
+  const pieces=[],navy=0x142d46,steel=0x8da9b6,edge=0xdcebef,orange=0xff821a;
+  function add(g,c,x,y,z){
+    if(g.index)g=g.toNonIndexed();
+    const rgb=new T.Color(c),a=new T.BufferAttribute(new Float32Array(g.attributes.position.count*3),3);
+    for(let i=0;i<a.count;i++)a.setXYZ(i,rgb.r,rgb.g,rgb.b);
+    g.setAttribute('color',a);pieces.push(g.translate(x,y,z));
+  }
+  const box=(c,x,y,z,w,h,d,r)=>add(r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d),c,x,y,z);
+  const tube=(c,y,h,r,z=0,across=false,top=r)=>{
+    const g=new T.CylinderGeometry(top,r,h,10);
+    if(across)g.rotateX(Math.PI/2);
+    add(g,c,0,y,z);
+  };
+  function finish(name){
+    const m=new T.Mesh(mergeGeometries(pieces),mat);pieces.length=0;m.name=name;
+    m.receiveShadow=true;root.add(m);return m;
+  }
+  if(job==='tap'){
+    tube(orange,.123,.468,.032);tube(navy,0,.193,.042);
+    for(const y of [-.104,.098,.26])tube(steel,y,.023,.046);
+    box(navy,0,.333,.089,.142,.145,.235,.022);
+    tube(0xffc42d,.333,.034,.082,.133,true);
+    tube(steel,.333,.089,.069,.21,true);tube(edge,.333,.024,.073,.255,true);
+    tube(orange,.333,.037,.066,-.035,true);
+    kit.hammer=finish('Sounding hammer');
+  }else{
+    box(0xac5930,0,0,0,.398,.324,.036,.015);
+    box(0xfff6df,0,0,-.021,.359,.294,.01);
+    box(navy,0,.124,-.03,.147,.051,.023,.009);box(steel,0,.136,-.045,.103,.034,.012);
+    for(let i=0;i<4;i++){
+      const y=.065-i*.054;
+      box(0x117b87,-.142,y,-.029,.028,.026,.004);
+      box(i===0?navy:steel,-.021,y,-.029,.17-i*.014,.011,.004);
+    }
+    box(0x116476,0,.015,.02,.15,.073,.006);
+    for(const y of [.015,.081])box(edge,0,y,.025,.034,.009,.005);
+    kit.board=finish('Inspection sheet');
+    tube(navy,.023,.046,.006,0,false,.021);tube(0xffba1d,.157,.224,.024);
+    tube(steel,.262,.023,.024);tube(0xe84437,.284,.023,.022);
+    kit.pen=finish('Grease pencil');
+  }
+  return kit;
+}
+
+function inspectCrawler(b,k,time){
+  k.root.visible=true;
+  const {p,axis,to}=k,s=Math.sin;
+  // The grip lies between the two curved fingertips of GuestAdult.
+  function reach(i,x,y,z){
+    const arm=b.arms[i];
+    to.set(x,y,z).sub(arm.position);
+    const length=Math.max(.234,Math.min(.377,to.length()));
+    arm.scale.y=Math.sqrt(length*length-.052**2-.038**2)/.286;
+    axis.set(i?.052:-.052,-.286*arm.scale.y,.038);
+    arm.quaternion.setFromUnitVectors(axis.normalize(),to.normalize());
+  }
+  function ease(t){t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
+  const hold=(t,a,b,c,d)=>ease((t-a)/(b-a))-ease((t-c)/(d-c));
+  if(k.job==='tap'){
+    const t=(time+.62)%7.8;
+    // Lift, quick light downstroke, rebound and listen. The (+Z) striking
+    // face meets the frozen hull at local height .908 on both downstrokes.
+    const work=hold(t,0,.78,2.36,3.04),scratch=hold(t,3.32,4.06,5.69,6.36);
+    const wind=hold(t,.48,.91,.98,1.15)+hold(t,1.15,1.47,1.62,1.8)+.34*hold(t,1.8,1.99,2.13,2.42);
+    const rub=s(10.9*t)*scratch;
+    k.hammer.position.set(.31+.033*(1-work)+.146*wind,.37+.205*work+.055*wind,.123+.187*work-.068*wind);
+    k.hammer.rotation.set(1.46*(1-work)-.79*wind,0,-.11*(1-work)-.27*wind);
+    reach(1,...k.hammer.position);
+    reach(0,-.334-.099*scratch-.055*s(Math.PI*scratch),.353+.555*scratch+.041*rub,.078-.119*scratch+.025*rub);
+    b.head.rotation.set(.06*work-.38*scratch-.15*(1-work)+.034*s(t*3.22),.28*work+.18*wind-.24*scratch,.21*scratch+.032*rub);
+    b.body.rotation.z=.058*scratch-.048*wind;
+    b.body.rotation.y=-.115*wind;
+  }else if(k.job==='record'){
+    const t=(time+2.5)%6.7,write=hold(t,.2,.94,3.9,4.59),lift=1-write;
+    const line=Math.max(0,Math.min(3,t-.94)),u=line%1;
+    const shift=ease((u-.76)/.24),stroke=ease(u/.76)-shift;
+    k.board.position.set(-.061,.453+.039*write,.333);
+    k.board.rotation.set(.66+.31*write,0,.045);
+    const page=(x,y,z)=>p.set(x,y,z).applyQuaternion(k.board.quaternion).add(k.board.position);
+    reach(0,...page(-.193,-.052,0));
+    k.pen.position.copy(page(.026+.107*stroke*write,.065-.054*(Math.floor(line)+shift)*write+.012*s(42*t)*write,-.031-.069*s(shift*Math.PI)*write));
+    k.pen.position.x+=.117*lift;k.pen.position.y+=.046*lift;
+    k.pen.rotation.set(.38-.32*lift,0,-1.01-.11*s(t*5));
+    reach(1,...p.set(0,.121,0).applyQuaternion(k.pen.quaternion).add(k.pen.position));
+    b.head.rotation.set(-.45+.88*write+.047*s(t*4.1),.15*write*stroke-.2*lift,-.11*lift);
+    b.body.rotation.y=.089*lift;
+  }else{
+    // Follow the pipe up to the crown, shade the visor, check the footing.
+    const t=(time+1.67)%9.1,up=hold(t,.43,1.81,5.97,7.48),shade=hold(t,1.89,2.62,4.63,5.6);
+    b.head.rotation.set(.17-.79*up+.051*s(t*2.12),.34*s(t*.69)-.14*up,.105*s(t*1.38));
+    b.body.rotation.x=-.091*up;
+    reach(0,-.36-.05*up,.387+.075*up,.118);
+    reach(1,.326+.079*shade,.36+.529*shade,.086+.139*shade);
+  }
+}
+
 export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   const C=d.crowd;if(!C)return ()=>{};
   const Z=C.zones.works,inWorks=(x,y,z,m=0)=>x>Z.x0-m&&x<Z.x1+m&&z>Z.z0-m&&z<Z.z1+m&&y<Z.roof;
@@ -250,7 +352,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   Object.defineProperty(crowdStats,'agents',{value:agents,configurable:true});
   function rigFor(x){
     const a=x.a,dress=a.dress?dressers[a.dress]:null,clip=a.clip?dressers.clipboard:null;
-    const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,a.zone==='palm'||a.wavePool&&a.fate==='swim'||a.ringIndex!==undefined,
+    const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,!!a.inspecting||a.zone==='palm'||a.wavePool&&a.fate==='swim'||a.ringIndex!==undefined,
       {kid:x.kid,wardrobe:x.wardrobe?.join('.')??((a.dress||'')+(clip?'+clipboard':'')),clothes:wardrobeParts(x.wardrobe,x.kid)});
     spot.name="Park visitor "+a.zone;spot.visible=false;x.rig={spot,bot,seed:(built*1.7)%6.3};built++;
   }
@@ -282,7 +384,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       const featured=reveal&&x?.a.shelter&&age>=d.palmEntryGate.revealTo&&
         (x.a.shelter.fromGate?age<d.shop.slideAt:age>=d.shop.slideAt);
       if(hideSlides&&zone==='palm'&&x?.a.phase==='ride')shown=false;
-      if(!featured&&(!shown||!zoneOk[zone](cx,cy,cz))){if(x?.rig)x.rig.spot.visible=false;if(x)x.near=false;continue}
+      // The arena extends past both edges of the old Works crowd volume.
+      const arena=shown&&x?.a.inspecting?.()&&d.works.arena413.camera;
+      const inside=arena&&cx+ox>=arena.x0-2&&cx+ox<=arena.x1+2&&cz>=arena.z0-2&&cz<=arena.z1+2;
+      if(!featured&&(!shown||!inside&&!zoneOk[zone](cx,cy,cz))){if(x?.rig)x.rig.spot.visible=false;if(x)x.near=false;continue}
       q=x?x.a.pose(time):f.extra.pose(time);if(q.seated)seated=true;if(q.ejected)seated=false;
       const dx=q.x-cx,dy=q.y+.6-cy,dz=q.z-cz,dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
       // NPC follow-up: contact helpers: the last drawn pose (cheap distance pre-filter) and when a camera last had them in view
@@ -326,6 +431,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
           const beat=roaming?x.cycle*2:q.s*1.25*(gait?.stride??1)+(gait?.phase??0)/Math.PI;
           globalThis.joelAudio?.parkStep(x.a,beat,time,q.x+ox,q.y,q.z,q.wade?'water_rev2_wade':x.kid?'npc_kid_walk':'npc_adult_walk');
         }
+        if(x.a.inspecting&&x.station!==q.inspection){x.station=q.inspection;x.h=null}
         if(x.h===null)x.h=q.h;
         // Turn toward the walking heading at a human pace (no snapping at corners or pauses).
         let dh=((q.h-x.h+Math.PI*3)%(Math.PI*2))-Math.PI;x.h+=dh*(roaming?1-Math.exp(-dt*9):Math.min(1,dt*5));
@@ -337,6 +443,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
           if(!q.react?.motion)resetReactionRig(b);
           if(x.a.shelter)b.head.rotation.z=0;
           resetVisitorShoulders(b);
+          if(r.tools){
+            r.tools.root.visible=false;b.head.rotation.z=0;b.body.rotation.x=b.body.rotation.z=0;
+            for(const arm of b.arms)arm.scale.y=1;
+          }
           if(x.a.zone==='canopy'&&x.a.ringIndex!==undefined)visitorLids(b,lounge>.58);
 
           const step=q.v?Math.sin(q.s*Math.PI*1.25*(gait?.stride??1)+(gait?.phase??0))*q.v:0;
@@ -456,6 +566,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
               }
             }
           } 
+          if(q.inspection&&!q.react){
+            r.tools??=inspectionKit(b,q.inspection);
+            inspectCrawler(b,r.tools,time);
+          }
           if(q.laneNudge)b.root.rotateZ(q.laneNudge);
           continue;
         }

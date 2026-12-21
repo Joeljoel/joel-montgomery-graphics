@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {inks,near,far} from './npc-wardrobe-geo.js?v=0.483.0-dev';
+import {inks,near,far} from './npc-wardrobe-geo.js?v=0.559.0-dev';
 
 // [head, top, leg, neck] slots are stable cast choices. Staff keep their
 // own landmark uniforms and equipment and do not enter the civilian draw.
@@ -85,7 +85,9 @@ export function farWardrobeGeometry(){
   const pieces=[];
   for(const [k,parts] of Object.entries(far))for(const [joint,part] of Object.entries(parts)){
     const region={head:1,body:0,legL:-2,legR:2,armL:-3,armR:3}[joint];
-    const slot=k==='bandana'?3:joint==='head'?0:joint.startsWith('leg')?2:1;
+    // Continuous briefs move with the hull but still select from the bottom slot.
+    const bottom=joint.startsWith('leg')||k.endsWith('Bottom');
+    const slot=k==='bandana'?3:joint==='head'?0:bottom?2:1;
     const x={legL:-.107,legR:.107,armL:-.25,armR:.25}[joint]||0;
     const y={head:.96,legL:.37,legR:.37,armL:.62,armR:.62}[joint]||0;
     const g=geometry(part,.78).translate(x,y,0),n=g.attributes.position.count;

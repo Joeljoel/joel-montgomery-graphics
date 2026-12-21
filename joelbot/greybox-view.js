@@ -1,7 +1,8 @@
+import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.545.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.539.0-dev';
-import {shopkeepers} from './shopkeepers.js?v=0.546.0-dev';
-import {foodSplashView} from './food-splash-view.js?v=0.492.0-dev';
+import {shopkeepers} from './shopkeepers.js?v=0.559.0-dev';
+import {foodSplashView} from './food-splash-view.js?v=0.560.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.492.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {replaceRainRock} from './divide-rain-art.js?v=0.491.0-dev';
@@ -55,7 +56,7 @@ import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.539.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.483.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.483.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.546.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.561.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.386.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
@@ -1503,7 +1504,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         foodRequested=true;
         palmTerraceVendors(live,y,root=>{
           newFood=root;root.visible=false;replaceCourt();
-        },'0.492.0-dev');
+        },'0.560.0-dev');
         // Narrow independently-authored freestanding variant, not the other
         // park's mounted-stall attachment faces or any additional stone lanes.
         const fit=(kit,formed=false)=>{
@@ -3606,9 +3607,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     }
     for(const cell of cells.values())bake(cell,'Canopy Court rocky outcrops, bluffs and seams');
   }
-  // Culvert: concrete headwall in the north rim, one big pipe at bed level, log-and-foliage jam that bursts on the
+  // Culvert: concrete headwall in the north rim, one big pipe at bed level, fractured plugs released on the
   // clear, then a gush that keeps feeding the river.
-  const CV=CN.culvert,cvx=CV.x-O,cvy=CV.y+CV.r;
+  const CV=CN.culvert;
   // Recess the mortar behind staggered stone courses. Everything stays in
   // outlet coordinates, with the existing log plane in front of the collar.
   function headwall(o,h){
@@ -3671,70 +3672,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     }
     bake(wall);
   }
-  const rvJam=group(live,cvx,cvy,-125.9),rvPuffs=[];
-  const rvLogs=[[-1.8,-1.6,1.3],[1.7,-1.8,-.9],[0,-.7,.3],[-1.9,.5,-.4],[2,.9,.8],[-.6,1.6,-1.1],[.9,2.2,.5],[-1.5,2.4,1.4],[1.6,-2.5,.2],[0,0,1.57]].map(([x,y,r])=>{
-    const lg=part(rvJam,new T.CylinderGeometry(.5,.5,6.2,10),0x7b5434,x,y,0);lg.rotation.z=r;lg.userData={x,y,r};return lg});
-  const rvLeaves=[[-1.2,.4],[1.1,1.4],[-.3,2],[1.8,-.6],[-1.9,1.7],[.4,-1.4]].map(([x,y])=>{const b=ball(rvJam,0x4f9d49,x,y,.4,1.3,1.1,1);b.userData={x,y};return b});
-  for(let i=0;i<9;i++){const pf=ball(live,0xffffff,cvx,cvy,-124,1,1,1);pf.material=pf.material.clone();pf.material.transparent=true;pf.visible=false;rvPuffs.push(pf)}
-  const jetCanvas=document.createElement('canvas');jetCanvas.width=128;jetCanvas.height=128;
-  const jetPaint=jetCanvas.getContext('2d');
-  jetPaint.fillStyle='#309eb2';jetPaint.fillRect(0,0,128,128);
-  for(let i=0;i<95;i++){
-    jetPaint.fillStyle=i%4?'rgba(220,255,255,.35)':'rgba(255,255,255,.82)';
-    for(const offset of [-128,0])jetPaint.fillRect(i*47%128,i*71%128+offset,1+i%3,6+i%24);
-  }
-  const gushTex=new T.CanvasTexture(jetCanvas);gushTex.wrapS=gushTex.wrapT=T.RepeatWrapping;gushTex.repeat.set(1,3);
-  // The three chutes follow the same local +Z as each patrol ramp.
-  const sources=riverWater.mouths.map(({o,length,px,pz})=>{
-    const frame=group(live,px,0,pz);frame.rotation.y=o.yaw||0;
-    frame.name=o.name+' culvert mouth';
-    const h=o===CV?cvy:24.05;
-    headwall(o,h);
-    let logs=rvJam;
-    if(o!==CV){
-      logs=rvJam.clone();frame.add(logs);logs.position.set(0,h,.65);
-    }
-    // Shaded water in the bore meets the sheet across its complete upstream edge.
-    const lip=new T.Shape();
-    lip.moveTo(-1.77,-.3);lip.lineTo(1.77,-.3);
-    lip.quadraticCurveTo(2.55,-2.7,0,-3.04);lip.quadraticCurveTo(-2.55,-2.7,-1.77,-.3);
-    const feed=part(frame,new T.ShapeGeometry(lip,12),0x236272,0,h,.022);
-    feed.castShadow=false;feed.name='Culvert feed';
-    const stream=group(frame,0,h-.3,.025),verts=[],uv=[],idx=[];
-    for(let k=0;k<=16;k++){
-      const u=k/16;
-      for(let j=0;j<=8;j++){
-        const f=j/4-1,a=verts.length/3;
-        // Meet the receiver inside the froth. The deeper east pool
-        // otherwise reveals a square submerged end under the impact.
-        const drop=o===CV?1.055*u*u+.065*f*f:1.006*u*u+.065*f*f*(1-u*u);
-        verts.push(f*(1.77-.16*u+.07*Math.sin(f*7+u*8)),-drop,length*u*(o===CV?1:.97));
-        uv.push(j/8,u);if(j&&k)idx.push(a-10,a-9,a,a-10,a,a-1);
-      }
-    }
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);
-    stream.name='Culvert stream';
-    stream.add(new T.Mesh(geo,new T.MeshBasicMaterial({map:gushTex,color:0xffffff,transparent:true,opacity:.63,side:T.DoubleSide,depthWrite:false,forceSinglePass:true})));
-    // Clustered whitewater straddles the impact line, fading into the channel.
-    const foam=group(frame,0,0,length*.966);
-    for(let k=0;k<15;k++){
-      const row=k<8,phase=k*2.39;
-      ball(foam,row?0xe0ffff:0xb5e9e5,(k%8-3.5)*.46,.02+.055*Math.cos(phase),
-        (row?0:.56)+.27*Math.sin(phase),.34+.14*Math.sin(phase),row?.128:.045,.36+.18*Math.cos(phase));
-    }
-    foam.name='Culvert impact';
-    const froth=bake(foam);froth.material.transparent=true;froth.material.opacity=.51;froth.material.depthWrite=false;
-    froth.castShadow=false;froth.renderOrder=2;
-    return t=>{
-      if(o!==CV){logs.visible=o.jam<1;logs.position.set(0,h-4*o.jam*o.jam,.65+3*o.jam);logs.rotation.z=o.jam*1.5;logs.scale.setScalar(1-o.jam*.8)}
-      feed.visible=stream.visible=foam.visible=o.jam>=.5;
-      if(!stream.visible)return;
-      const base=Math.max(o.y,CN.river.surface);
-      stream.scale.y=h-.3-base;foam.position.y=base+.05;
-      foam.scale.set(1+.04*Math.sin(t*6),1+.25*Math.sin(t*7),1+.13*Math.sin(t*5));
-    };
-  });
+  const updateCulverts=courtSources(live,CN,riverWater.mouths,headwall,mayShow);
   // Log jam in the dry bed (beat 2); washed out by the flood.
   const debrisLogs=CN.debris.map(b=>{const m=part(live,new T.CylinderGeometry(.55,.6,Math.max(b.w,b.d)+.4,10),0x7b5434,b.x-O,b.h-.55,b.z);m.rotation.z=b.w>b.d?Math.PI/2:0;m.rotation.x=b.w>b.d?0:Math.PI/2;return m});
   // A few rubber rings drift round the full river with the current.
@@ -4397,6 +4335,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       stand.add(kit);fallback.visible=false;
     },'splash-sips-v1');
   }
+  const updateStatus=restorationBoard(live,d,P);
   // The reserved STALLS pocket (v0.70, visual only, no collision or interaction): two playful
   // water-park kiosks set back on the far side of the pocket, facing the plaza, with shaded tables
   // in front on a flush pad. Each kiosk and the pad set is one baked mesh; the two signs are labels.
@@ -6228,6 +6167,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const level=d.water.surface;
     water.visible=level>.05;water.scale.y=Math.max(.01,level);water.position.y=level/2;
 
+    updateStatus();
     breakerTick(s.time,camera.position);
     updateGallery(s);green.visible=!!works.exit.broken;
     liftBeacon.material=paint(works.online?mint:tomato);
@@ -6286,8 +6226,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     archSpring(s.time);
     dryReach.update();
     {const t=s?.time||0,full=CN.fill>=1;
-     riverWater.update(t);gushTex.offset.y=-t*1.6;
-     for(const updateSource of sources)updateSource(t);
+     riverWater.update(t);camera.getWorldDirection(coneAxis);updateCulverts(t,camera);
      debrisLogs.forEach((m,i)=>m.visible=!CN.debris[i].broken);
      d.spares?.boats.forEach((b,i)=>{
        let m=spareHulls[i];
@@ -6313,10 +6252,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
        }
        rvRings.instanceMatrix.needsUpdate=true;
      }}
-    {const j=CV.jam,t=s?.time||0;rvJam.visible=j<1;
-     rvLogs.forEach((lg,i)=>{const u=lg.userData,sg=i%2?1:-1;lg.position.set(u.x+sg*j*9,u.y+j*7-j*j*12+4*j*(i%3),j*(4+i%3*2));lg.rotation.z=u.r+j*sg*5;lg.rotation.x=j*3});
-     rvLeaves.forEach((b,i)=>{const u=b.userData;b.position.set(u.x*(1+j*5),u.y+j*6,j*6);b.scale.setScalar(1-j*.9)});
-     rvPuffs.forEach((pf,i)=>{const on=j>0&&j<1;pf.visible=on;if(on){const a=i/9*Math.PI*2;pf.position.set(cvx+Math.cos(a)*j*6,cvy+Math.sin(a)*j*4+1,-124+j*6);pf.scale.setScalar(.8+j*2.4);pf.material.opacity=.8*(1-j)}})}
     westGate();
     serviceView(1,undefined,undefined,false,s);
     nookUpdate(s.time,d.service.connected,d.staff.open);
@@ -7909,4 +7844,393 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore){
       },'wheel-shoulder-b');
   },'0.500.0-dev');
 
+}
+
+// Plaza edge between the first two Summit supports east of Splash Sips.
+// A single baked stand and an unlit face. No collision or separate save state.
+function restorationBoard(parent,d,paving){
+  const stand=group(parent,-14.34,paving,-36.30);
+  stand.rotation.y=.302;
+  const steel=0x243846,edge=0x416579,teal=0x147e83,brass=0xf6a633;
+  const mid=3.31;
+  for(const x of [-1.69,1.69]){
+    box(stand,steel,x,1.87,-.16,.159,3.74,.17);
+    box(stand,teal,x,1.2,-.066,.088,1.87,.028);
+    box(stand,steel,x,.055,-.16,.42,.11,.40);
+    box(stand,edge,x,.22,-.16,.24,.25,.245);
+    for(const h of [.36,1.79])box(stand,brass,x,h,-.16,.25,.063,.25);
+    for(const side of [-1,1])rod(stand,edge,x+side*.151,.123,-.16,.032,.05);
+  }
+  box(stand,edge,0,mid,0,5.06,2.82,.32,.094);
+  box(stand,steel,0,mid,.129,5.01,2.77,.16,.066);
+  for(const s of [-1,1]){
+    box(stand,teal,2.527*s,mid,0,.11,1.92,.24);
+    for(const t of [-1,1]){
+      rod(stand,brass,2.435*s,mid+1.31*t,.214,.044,.028).rotation.x=Math.PI/2;
+      box(stand,brass,s*2.07,mid+t*1.326,.211,.47,.032,.013);
+    }
+  }
+  bake(stand,'Restoration board frame');
+  const face=document.createElement('canvas');
+  face.width=1440;face.height=768;
+  const ctx=face.getContext('2d'),map=new T.CanvasTexture(face);
+  map.colorSpace=T.SRGBColorSpace;
+  const screen=part(stand,new T.PlaneGeometry(4.79,2.555),
+    new T.MeshBasicMaterial({map,toneMapped:false}),0,mid,.215);
+  screen.name='Splash Heights status';
+  screen.castShadow=screen.receiveShadow=false;
+  const ink='#0a131e',cream='#fff2d5',gold='#ffb334',mint='#4dffca',red='#ff7055',aqua='#36e7ed';
+  const line=(color,w,...pts)=>{
+    ctx.strokeStyle=color;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(...pts[0]);
+    for(let i=1;i<pts.length;i++)ctx.lineTo(...pts[i]);
+    ctx.stroke();
+  };
+  function text(s,x,y,size,w,color=cream){
+    ctx.fillStyle=color;ctx.font='900 '+size+'px system-ui, sans-serif';
+    ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillText(s,x,y,w);
+  }
+  function card(x,y,w,h){
+    const r=17;
+    line(gold,5,[x+r,y],[x+w-r,y],[x+w,y+r],[x+w,y+h-r],[x+w-r,y+h],
+      [x+r,y+h],[x,y+h-r],[x,y+r],[x+r,y]);
+  }
+  function icon(i,x,y){
+    ctx.save();ctx.translate(x,y);
+    const stroke=(...p)=>line(cream,8,...p);
+    const dot=(a,b,r,c=cream)=>{
+      ctx.beginPath();ctx.arc(a,b,r,0,2*Math.PI);ctx.fillStyle=c;ctx.fill();
+    };
+    if(i===0||i===3){
+      stroke([-36,39],[-36,-31],[-4,-31],[-4,-13]);
+      stroke([-43,-31],[-20,-48],[4,-31]);
+      stroke([-22,-27],[-22,-15]);
+      if(i===0){
+        stroke([-35,-10],[24,-10],[35,0],[27,9],[1,14],[-3,22],[30,35],[43,35]);
+        stroke([-37,8],[-22,8],[-22,39]);
+      }else stroke([-36,-10],[-4,-10],[5,6],[16,26],[26,35],[46,35]);
+      line(aqua,6,[-45,47],[43,47]);
+    }else if(i===1){
+      for(let k=0;k<8;k++){ctx.fillStyle=cream;ctx.fillRect(-8,-48,16,16);ctx.rotate(Math.PI/4)}
+      dot(0,0,38);dot(0,0,26,ink);dot(0,6,12,aqua);
+      line(aqua,8,[-7,4],[0,-10],[7,4]);
+    }else if(i===2){
+      stroke([-32,-15],[-2,12],[34,-17]);stroke([0,-25],[0,39]);stroke([-25,40],[25,40]);
+      for(const [a,b] of [[0,-30],[-18,-23],[18,-23],[-32,-12],[32,-12],[0,-12]])dot(a,b,15);
+    }else{
+      dot(0,-6,41);dot(0,-6,35,ink);
+      for(let k=0;k<8;k++){
+        const a=Math.PI*k/4,p=[41*Math.cos(a),41*Math.sin(a)-6];
+        line(cream,4,[0,-6],p);dot(...p,7);
+      }
+      stroke([-22,45],[0,-6],[22,45]);stroke([-36,45],[36,45]);dot(0,-6,9,gold);
+    }
+    ctx.restore();
+  }
+  function ride(y,name,status,i){
+    card(1021,y,392,217);
+    icon(i,1092,y+66);
+    text(name[0],1270,y+39,55,244);text(name[1],1270,y+97,53,244);
+    const locked=status==='LOCKED',color=locked?red:status==='STARTING'?gold:mint;
+    text(status,1250,y+168,58,292,color);
+    if(locked){
+      line(color,10,[1051,y+168],[1051,y+150],[1066,y+140],[1081,y+150],[1081,y+168]);
+      ctx.fillStyle=color;ctx.fillRect(1042,y+162,48,32);
+      ctx.fillStyle=ink;ctx.fillRect(1062,y+169,8,16);
+    }else line(color,11,[1046,y+149],[1066,y+168],[1046,y+187]);
+  }
+  function draw({palm,works,canopy,slide,wheel,percent,gap,footer}){
+    ctx.fillStyle=ink;ctx.fillRect(0,0,1440,768);
+    ctx.lineJoin='round';
+    text('SPLASH HEIGHTS',720,68,110,1050,gold);
+    text('RESTORATION STATUS',720,153,48,668);
+    for(const x of [28,1096])line(gold,6,[x,153],[x+316,153]);
+    for(const [i,name,state] of [[0,'PALM RIVER',palm],[1,'FILTER WORKS',works],[2,'CANOPY COURT',canopy]]){
+      const y=278+i*161,flow=state==='ON',color=flow?mint:state==='BLOCKED'||state==='OFF'?red:gold;
+      card(27,y-72,451,144);icon(i,94,y);
+      text(name,305,y-31,56,322);text(state,305,y+31,59,313,color);
+      // Only active feeds reach the tank. A closed pipe ends at a crossbar.
+      const end=322+i*117;
+      ctx.setLineDash(flow?[]:[14,10]);
+      line(flow?mint:gold,10,[481,y],[527,y],[527,end],[558,end]);ctx.setLineDash([]);
+      if(flow)line(mint,11,[551,end-18],[571,end],[551,end+18]);
+      else line(gold,9,[560,end-18],[560,end+18]);
+    }
+    card(587,233,404,410);
+    text('MAIN GAP',789,284,66,359);
+    text(gap,789,362,59,355,percent||gap==='FILLING'?mint:gold);
+    ctx.save();ctx.beginPath();ctx.moveTo(622,418);ctx.lineTo(956,418);ctx.lineTo(908,604);ctx.lineTo(670,604);ctx.closePath();ctx.clip();
+    ctx.fillStyle='#193445';ctx.fillRect(620,415,341,195);
+    const top=604-percent*1.86;
+    ctx.fillStyle=aqua;ctx.fillRect(620,top,341,604-top);
+    for(let h=0;h<4;h++)line(cream,6,[946-12*h,437+46*h],[920-12*h,437+46*h]);
+    ctx.restore();
+    line(cream,10,[608,418],[622,418],[670,604],[908,604],[956,418],[970,418]);
+    ctx.fillStyle=ink;ctx.fillRect(685,469,208,86);
+    text(percent+'%',789,511,75,192);
+    ride(206,['SUMMIT','SLIDE'],slide,3);ride(450,['FERRIS','WHEEL'],wheel,4);
+    text(footer,720,719,47,1290);
+    map.needsUpdate=true;
+  }
+  // Precompute labels so even a half-wired park can idle without allocating text.
+  const wired=Array.from({length:d.works.units.length+1},(_,i)=>i+'/'+d.works.units.length+' WIRED');
+  const clear=Array.from({length:8},(_,mask)=>{
+    const n=(d.canopy.outlets||[]).reduce((count,o)=>count+Number(!!(mask&o.bit)),0);
+    return n?n+'/'+d.canopy.outlets.length+' CLEAR':'BLOCKED';
+  });
+  const connected=(n,u)=>n+Number(u.connected);
+  return ()=>{
+    const c=d.canopy,h=c.hydro,w=d.works,level=d.water.surface,full=d.levels[2],target=d.target();
+    const palm=d.pumps>=1?'ON':d.valves[0].ready?'READY':'OFF';
+    // The Works shot charges the gallery before its contribution reaches the Gap.
+    const works=w.online?(target>d.levels[1]?'ON':'STARTING'):
+      !d.turbineOn?'NO POWER':w.cleared?'READY':w.tripped?'TRIPPED':wired[w.units.reduce(connected,0)];
+    const canopy=d.pumps>=2?'ON':c.open?'FILLING':clear[c.mask];
+    const percent=level>=full?100:Math.min(99,Math.round(level/full*100));
+    const gap=level<target?'FILLING':level>=full?'FULL':level>0?'PARTIAL':'EMPTY';
+    // Match rideWheel's live decks and the Summit entry predicate, including legacy parks.
+    const wheel=h.wheel.speed>.002?'RUNNING':h.q>0?'STARTING':'LOCKED';
+    const slide=d.sliding?.orange?'RUNNING':d.orange.ready()?'READY':'LOCKED';
+    const footer=h.q>0?'CANOPY COURT POWERS THE WHEEL':c.open?'CANOPY RIVER FILLING':w.online?'CLEAR CANOPY COURT TO POWER THE WHEEL':
+      palm==='ON'?'RESTORE FILTER WORKS FOR THE COURT LIFT':'START PALM RIVER TO FILL THE GAP';
+    const old=screen.userData;
+    if(old.palm!==palm||old.works!==works||old.canopy!==canopy||old.gap!==gap||
+       old.percent!==percent||old.wheel!==wheel||old.slide!==slide||old.footer!==footer){
+      screen.userData={palm,works,canopy,gap,percent,wheel,slide,footer};
+      draw(screen.userData);
+    }
+  };
+}
+
+// All art is local to a mouth (+Z downstream). The simulation owns the only
+// clock for breaking the seal. Restoring a cleared outlet gives jam=1 directly.
+function courtSources(live,cn,mouths,headwall,mayShow){
+  const film=courtFilm();
+  const bays=mouths.map(({o,length,px,pz})=>{
+    const h=o===cn.culvert?o.y+o.r:24.05;
+    headwall(o,h);
+    const frame=group(live,px,0,pz);frame.rotation.y=o.yaw||0;frame.name=o.name+' culvert mouth';
+    const cover=group(frame,0,h,0),water=courtJet(frame,h,length,film);
+    const sn=Math.sin(frame.rotation.y),cs=Math.cos(frame.rotation.y);
+    const bed=(x,z)=>cn.geom.groundAt(px+cs*x+sn*z,pz-sn*x+cs*z)-h;
+    // Lightweight substitute while the single optional export is in flight.
+    const spare=group(cover);
+    const tint=[0x77482b,0x49646a,0x975940][mouths.findIndex(m=>m.o===o)];
+    for(let i=0;i<7;i++){
+      const a=i*2.4,r=i?1.86:0;
+      part(spare,new T.DodecahedronGeometry(1.3),tint,
+        r*Math.sin(a),r*Math.cos(a),.37).scale.z=.48;
+    }
+    bake(spare).castShadow=false;
+    let split;
+    function mount(pieces){
+      const whole=group(cover),shards=group(cover),batches=new Map(),fades=new Map();
+      whole.name='Sealed '+o.name;shards.name='Fracture '+o.name;
+      const tracks=pieces.map((m,i)=>{
+        const material=m.material;
+        if(!batches.has(material)){
+          batches.set(material,[]);
+          const fade=material.clone();fade.transparent=true;
+          fades.set(material,fade);
+        }
+        m.updateMatrix();
+        batches.get(material).push(m.geometry.clone().applyMatrix4(m.matrix));
+        m.material=fades.get(material);shards.add(m);
+        return courtShard(m,i,bed);
+      });
+      // Reuse Blender's vertex colours and roughness. No per-piece draws at rest.
+      for(const [mat,list] of batches){
+        const fixed=new T.Mesh(mergeGeometries(list),mat);
+        fixed.receiveShadow=true;whole.add(fixed);
+        for(const geo of list)geo.dispose();
+      }
+      spare.removeFromParent();spare.children[0].geometry.dispose();
+      split=(j,base)=>{
+        whole.visible=j===0;shards.visible=j>0&&j<1;
+        if(!shards.visible)return;
+        for(const f of fades.values())f.opacity=1-T.MathUtils.smoothstep(j,.81,1);
+        for(const fly of tracks)fly(j*1.6,base-h);
+      };
+      split(o.jam,cn.river.surface);
+    }
+    const bounds=new T.Sphere(new T.Vector3(0,h-1,3),9);
+    return {o,mount,draw(t,camera){
+      const j=o.jam;
+      frame.visible=mayShow(camera,frame,bounds);
+      if(!frame.visible)return;
+      cover.visible=j<1;
+      const base=Math.max(o.y,cn.river.surface);
+      if(split)split(j,base);
+      else spare.visible=j<.15;
+      water(j,t,base);
+    }};
+  });
+  parkAsset('CourtJams',art=>{
+    const sets=bays.map(b=>art.children.filter(m=>m.name.startsWith(b.o.name+'_')));
+    if(!sets.every(list=>list.length&&list.every(m=>m.isMesh&&m.geometry.attributes.color&&m.material.isMeshStandardMaterial)))return;
+    bays.forEach((b,i)=>b.mount(sets[i]));
+  },'0.558.0-dev');
+  return (t,camera)=>{
+    film.offset.y=-t*1.32;
+    for(const bay of bays)bay.draw(t,camera);
+  };
+}
+
+function courtShard(m,i,bed){
+  const home=m.position.clone(),light=/Leaf|Moss|Kelp/.test(m.name),heavy=/Rubble|Boulder|Brick|Basalt/.test(m.name);
+  const phi=i*2.39996,side=Math.sign(home.x+.61*Math.cos(phi))||1;
+  const lag=.016+.046*Math.hypot(home.x,home.y)+.034*(1+Math.sin(phi));
+  const vx=side*(1.39+.9*Math.cos(phi)+.54*Math.abs(home.x))+(light?side*1.22:0);
+  const vz=(heavy?3.35:4.65)+1.35*Math.sin(phi*3);
+  const up=(light?4.2:heavy?2.1:3.1)+1.51*Math.cos(phi*2)+.35*home.y;
+  const spin=(light?8:heavy?3.5:4.6)+1.5*Math.cos(phi*3);
+  const axis=new T.Vector3(.65*Math.cos(phi),.51*Math.sin(phi),side*.83).normalize();
+  const size=light?.09:heavy?.38:.27;
+  // Contact uses the lowest rotated point, including long off-centre logs.
+  const points=m.geometry.attributes.position.array;
+  const rotation=new T.Matrix4();
+  return (age,base)=>{
+    const t=Math.max(0,age-lag),g=light?17:24;
+    const impact=(up+Math.sqrt(up*up+2*g*Math.max(0,home.y-base-size)))/g;
+    const fall=Math.min(t,impact),after=t-fall,roll=(1-Math.exp(-4*after))*.24;
+    const bounce=Math.max(0,(g*impact-up)*.26*after-g*.5*after*after);
+    const lift=light?.21*Math.sin(t*12+phi)*Math.min(t*5,1):0;
+    m.position.set(home.x+vx*(fall+roll),home.y+up*fall-g*.5*fall*fall+bounce+lift,
+      home.z+vz*(fall+roll));
+    m.quaternion.setFromAxisAngle(axis,(fall+roll)*spin);
+    if(t>.16){
+      const e=rotation.makeRotationFromQuaternion(m.quaternion).elements;
+      let low=0;
+      for(let k=0;k<points.length;k+=3)
+        low=Math.min(low,e[1]*points[k]+e[5]*points[k+1]+e[9]*points[k+2]);
+      m.position.y=Math.max(m.position.y,Math.max(base-.09,bed(m.position.x,m.position.z))-low);
+    }
+  };
+}
+
+// Seamless streaks run along a solid, curved jet. Broad blue folds under
+// finer broken highlights keep the water legible from the far combat pad.
+function courtFilm(){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#46cdde';ctx.fillRect(0,0,256,256);
+  for(let i=0;i<136;i++){
+    const x=i*79%256,y=i*91%256,len=i<40?80+i%42:14+i%44;
+    ctx.fillStyle=i<40?(i%2?'#078abb77':'#9cffff98'):i%3?'#e2ffffb5':'#fffffffa';
+    for(const dx of [-256,0,256])for(const dy of [-256,0,256]){
+      ctx.beginPath();ctx.ellipse(x+dx,y+dy,i<40?5+i%5:1.05+i%2,len*.5,.066*Math.sin(i),0,Math.PI*2);ctx.fill();
+    }
+  }
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  return map;
+}
+function courtJet(frame,h,length,film){
+  const flow=group(frame);flow.name='Culvert stream';flow.visible=false;
+  const lip=h-.18,run=length*.966,rows=26,sides=32,xyz=[],rgb=[],uv=[],idx=[];
+  // Keep the original collar. Stepped inner rings darken towards the throat.
+  const reveal=group(frame,0,h,0);
+  for(const [i,c] of [0x253b42,0x182d35,0x10252d].entries()){
+    part(reveal,new T.RingGeometry(2.89-i*.143,3.039-i*.143,40),c,0,0,.125-i*.035);
+  }
+  bake(reveal).castShadow=false;
+  const depth=[],crest=[];
+  for(let k=0;k<=rows;k++){
+    const f=k/rows;
+    for(let i=0;i<=sides;i++){
+      const a=Math.PI*2*i/sides,c=Math.cos(a),s=Math.sin(a);
+      const fold=.046*Math.cos(a*8+8*f)+.052*Math.sin(a*11-f*5);
+      const shade=(.54+.46*Math.max(0,s)+.14*Math.sin(a*7+.8*f))*(.57+.43*Math.min(1,f*5));
+      const width=(2.29-.94*f+.24*f*f+fold)*(1+.23*Math.min(s,0)*(1-f));
+      xyz.push(c*width,0,run*f+.036);
+      depth.push(Math.pow((1-s)*.5,1.45));crest.push(fold);
+      rgb.push(shade*.7,shade,Math.min(1,shade*1.1));
+      uv.push(2*i/sides+.013*Math.sin(6*f+i*Math.PI/8),.84*f);
+      const n=k*(sides+1)+i;
+      if(k&&i)idx.push(n-sides-2,n-sides-1,n,n-sides-2,n,n-1);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  for(const [name,data,n] of [['position',xyz,3],['color',rgb,3],['uv',uv,2]])
+    geo.setAttribute(name,new T.Float32BufferAttribute(data,n));
+  geo.setIndex(idx);
+  geo.boundingSphere=new T.Sphere(new T.Vector3(0,-2,run/2),6);
+  const positions=geo.attributes.position.setUsage(T.DynamicDrawUsage);
+  let prevDrop=-1,prevPush=-1;
+  function bend(drop,push){
+    if(drop===prevDrop&&push===prevPush)return;
+    prevDrop=drop;prevPush=push;
+    for(let k=0,n=0;k<=rows;k++){
+      const f=k/rows,sag=drop*f*f,thickness=.89+1.61*(1-f)**4+.32*push;
+      for(let i=0;i<=sides;i++,n++)
+        positions.setY(n,push*.32*(1-f*f)-sag-depth[n]*thickness+crest[n]);
+    }
+    positions.needsUpdate=true;
+  }
+  const sheet=new T.Mesh(geo,new T.MeshBasicMaterial({map:film,vertexColors:true,side:T.DoubleSide}));
+  sheet.position.y=lip;flow.add(sheet);
+  const pools=new T.InstancedMesh(new T.DodecahedronGeometry(1),new T.MeshBasicMaterial(),88);
+  pools.name='Culvert impact';pools.boundingSphere=new T.Sphere(new T.Vector3(0,h-1,run),10);flow.add(pools);
+  const dummy=new T.Object3D(),white=new T.Color(0xdbf9ff),blue=new T.Color(0x83d6e5);
+  for(let i=0;i<pools.count;i++)pools.setColorAt(i,i%3?white:blue);
+  let count;
+  function bead(x,y,z,r,v,d,tilt=0){
+    dummy.position.set(x,y,z);dummy.scale.set(r,v,d);dummy.rotation.set(tilt,0,0);
+    dummy.updateMatrix();pools.setMatrixAt(count++,dummy.matrix);
+  }
+  const rings=[];
+  for(let i=0;i<2;i++){
+    const ring=new T.Mesh(new T.RingGeometry(.933,1,36),new T.MeshBasicMaterial({
+      color:0xdaffff,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true}));
+    ring.rotation.x=-Math.PI*.5;ring.renderOrder=3;flow.add(ring);rings.push(ring);
+  }
+  return (jam,time,base)=>{
+    const age=jam*1.6-.155;
+    flow.visible=age>0;
+    if(!flow.visible)return;
+    const head=Math.min(1,age/.46),surge=jam===1?0:Math.sin(Math.PI*Math.min(1,age/1.42))**2;
+    const drop=lip-base+.09;
+    sheet.scale.set(Math.min(1,.28+age*3.3)*(1+.16*surge+.019*Math.sin(time*7)),1,1);
+    bend(drop,surge);
+    geo.setDrawRange(0,sides*6*Math.ceil(rows*head));
+    count=0;
+    // The first white pressure front travels continuously from lip to pool.
+    if(head<1){
+      for(let i=0;i<19;i++){
+        const a=i*2.4,r=.23+.14*Math.sin(i*7+time*12);
+        bead((i-9)*.19*sheet.scale.x,sheet.position.y-drop*head*head-.3+r*Math.sin(a),
+          run*head+.15*Math.cos(a),r,r*1.4,r*1.6);
+      }
+    }
+    if(jam<1){
+      for(let i=0;i<26;i++){
+        const f=Math.max(0,age-(i%7)*.035),a=i*2.4;
+        const y=lip-.36+(.8+4.1*Math.sin(a))*f-8*f*f;
+        if(y<=base||!f)continue;
+        const r=(.066+.052*Math.cos(a*7))*(1-f*.7);
+        bead(Math.cos(a)*(1+3.6*f),y,.24+(5.6+2.4*Math.sin(i))*f,r,r,3*r,.28+f);
+      }
+    }
+    for(let i=0;i<rings.length;i++){
+      const r=rings[i];r.visible=head===1;
+      if(!r.visible)continue;
+      const u=(time*.88+.5*i)%1;
+      r.position.set(0,base+.038+i*.008,run+.54+u*.3);
+      r.scale.set(1.52+u*1.27,.46+1.34*u,1);r.material.opacity=.72*(1-u);
+    }
+    if(head===1){
+      const lift=1+surge*1.47;
+      for(let i=0;i<24;i++){
+        const a=i*2.4,b=i*3.7+time*5,r=.31+.095*Math.cos(b);
+        bead((i%12-5.5)*.313*(1+.14*surge),base+.066+.09*Math.sin(b),
+          run+(i<12?.1:.61)+.21*Math.sin(a),r*1.28,r*(i<12?.86:.45)*lift,r*1.48);
+      }
+      for(let i=0;i<32;i++){
+        const u=(time*(1.28+i%6*.14)+i*.618)%1,f=u*(1-u),s=i%2?-1:1;
+        const r=(.061+.045*Math.sin(i*7))*(1-u*u);
+        bead(s*(.16+i%8*.21+.99*u),base+.055+f*(1.55+i%5*.92)*lift,
+          run+.18+u*(1.9+.77*Math.cos(i*5)),r,r*(1.35+Math.abs(.5-u)*1.7),r,.3+u*2.4);
+      }
+    }
+    pools.count=count;pools.instanceMatrix.needsUpdate=true;
+  };
 }

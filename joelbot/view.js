@@ -16,7 +16,7 @@ import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.510.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.553.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.528.0-dev';
-import {bossEffects} from './boss-view.js?v=0.535.0-dev';
+import {bossEffects} from './boss-view.js?v=0.558.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.415.0-dev';
 import {worksFinaleCamera} from './works-chase-view.js?v=0.415.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.492.0-dev';
@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.552.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.561.0-dev';
 import {landView} from './world.js?v=0.522.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -651,7 +651,8 @@ export function createView(game){
   const throwerFx=throwerEffects(scene,game.throwerStation);
   const bossFx=bossEffects(scene,game.bossStation);
   const court=layers.find(l=>l.map.greybox);
-  const carriers=(court?.map.canopy.outlets||[]).map(o=>({o}));
+  const carriers=(court?.map.canopy.outlets||[]).map(o=>({o,camera,
+    mouth:new T.Vector3(o.pipeX??o.x,o===court.map.canopy.culvert?o.y+o.r:24.05,o.pipeZ??o.z)}));
   function courtBosses(t){
     if(!court||game.demo!==court.map)return;
     for(const c of carriers){
@@ -666,7 +667,7 @@ export function createView(game){
             globalThis.joelAudio?.parkAt?.(court.map,'land-body-heavy',point.x,point.y,point.z,10,.23);
         });
       const cut=court.map.canopy.intro;
-      c.fx?.(t,cut?.o===c.o?cut:null);
+      c.fx?.(t,cut?.o===c.o?cut:null,c);
     }
   }
   const finishAsset=parkFinishes(renderer);

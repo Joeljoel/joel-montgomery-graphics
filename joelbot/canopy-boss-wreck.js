@@ -109,11 +109,53 @@ export function wreckFx(parent,groundAt,colors){
       }
     }
   }
+  // Only the court has a pipe reveal. A loose shell can settle directly
+  // over the lens after the explosion. Fade its cloned material while it
+  // crosses the sightline, without touching the carrier or the simulation.
+  const ray=new T.Vector3(),delta=new T.Vector3(),bound=new T.Sphere();
+  let faded=false;
+  function clearView({camera,mouth,o}){
+    if(!big.length)return;
+    const eye=camera.position;
+    ray.subVectors(mouth,eye);
+    const len=ray.length();
+    const near=o.jam>0&&len<39&&len>.001;
+    if(!near&&!faded)return;
+    const weight=near?ease((39-len)/7)*ease(o.jam/.09):0;
+    if(near)ray.multiplyScalar(1/len);
+    faded=false;
+    for(const piece of big){
+      let alpha=1;
+      if(near){
+        piece.updateWorldMatrix(true,false);
+        const geo=piece.geometry;
+        if(!geo.boundingSphere)geo.computeBoundingSphere();
+        bound.copy(geo.boundingSphere).applyMatrix4(piece.matrixWorld);
+        delta.subVectors(bound.center,eye);
+        const u=Math.max(0,Math.min(len,delta.dot(ray)));
+        const margin=delta.addScaledVector(ray,-u).length()-bound.radius;
+        alpha=1-(delta.copy(bound.center).distanceTo(eye)<bound.radius+.25?1:weight)*(1-ease((margin+.24)/(.97+u*.057)));
+      }
+      const prev=piece.userData.courtAlpha??1;
+      if(alpha!==prev){
+        piece.userData.courtAlpha=alpha;
+        piece.traverse(child=>{
+          if(!child.isMesh)return;
+          const mat=child.material;
+          child.userData.courtFinish??=[mat.opacity,mat.transparent,mat.depthWrite];
+          const [max,glass,write]=child.userData.courtFinish;
+          mat.opacity=max*alpha;mat.transparent=glass||alpha<1;mat.depthWrite=write&&alpha===1;
+          if((prev===1)!==(alpha===1))mat.needsUpdate=true;
+        });
+      }
+      faded||=alpha<1;
+    }
+  }
   function clear(){
     for(const c of big){group.remove(c);c.traverse(o=>{if(o.isMesh)o.material.dispose()})}
     big.length=0;dyn.length=0;
     for(const f of pool){f.o.visible=false;f.d=null;f.used=-1}
     fireT=-1;fire.visible=false;
   }
-  return {group,detach,spray,burst,step,clear,get moving(){return dyn.length},get pieces(){return big.length},get fragments(){return pool.filter(f=>f.o.visible).length}};
+  return {group,detach,spray,burst,step,clear,clearView,get moving(){return dyn.length},get pieces(){return big.length},get fragments(){return pool.filter(f=>f.o.visible).length}};
 }
