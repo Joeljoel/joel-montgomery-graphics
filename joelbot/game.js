@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.575.0-dev';
+const buildVersion='0.578.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -778,7 +778,7 @@ function defeat(e,spun=false,impactYaw=null){
   }
 }
 // Pressure Pulse. Only a fresh press owns a charge. No queued shots or save state.
-const pulse={source:null,held:0,lock:0,shot:null,kick:0,airUsed:false,hover:0,wave:null,serial:0};
+const pulse={source:null,held:0,lock:0,shot:null,kick:0,airUsed:false,hover:0,wave:null,waves:[],serial:0};
 const pulseShove=new Map();
 const pulseCue=(cue,q=0)=>globalThis.joelAudio?.pulse?.(cue,q);
 function canPulse(){
@@ -790,7 +790,7 @@ function canPulse(){
 function cancelPulse(clear=false){
   if(pulse.source!==null||clear)pulseCue('cancel');
   pulse.source=null;pulse.held=0;
-  if(clear){pulse.shot=null;pulse.kick=pulse.lock=0;pulse.airUsed=false;pulse.hover=0;pulse.wave=null;
+  if(clear){pulse.shot=null;pulse.kick=pulse.lock=0;pulse.airUsed=false;pulse.hover=0;pulse.wave=null;pulse.waves.length=0;
     for(const e of pulseShove.keys())endShove(e);
     pulseContacts.clear()}
 }
@@ -867,6 +867,8 @@ function releasePulse(source){
   pulse.shot={...a,dx,dy,dz,r,range,stop,q,age:0,travel:0,end:null,fade:0,wet,touched:new Set()};
   if(demo?.greybox&&impact.first&&[demo.staff.rocker,demo.canyon.rocker,demo.works.switch].includes(impact.first))
     Object.defineProperty(pulse.shot,'rocker',{value:impact.first});
+  if(!wet&&!Number.isFinite(best)&&!pulse.shot.rocker)bankAim(pulse.shot);
+  guestCandidates(pulse.shot,pulse.shot.stop);
   pulse.serial++;
   if(!wet&&q===1)launchWave(pulse.shot,player.x,player.y,player.z,false);
   pulse.kick=1;pulse.duration=wet?.46:.31;
@@ -998,10 +1000,128 @@ function staggerPulse(e,dt){
   }
   endShove(e);return false;
 }
-function launchWave(s,x,y,z,down){
-  const max=down?4.7:2.92;
+// The pool surface can move independently of the player. Sample the same
+// triangles as the floating rings, including the sloping dry beach.
+function pulseLevel(body,x,z){
+  if(demo?.greybox&&body===demo.wave)
+    return demo.pools.wave.waves.contact(x-demo.origin,z,waterClock);
+  return body.surface??0;
+}
+function pulsePool(x,y,z){
+  const body=demo?.land?demo.waterAt({x,y,z}):
+    inBounds(pool,x,z,0)?pool:inBounds(lagoon,x,z,0)?lagoon:null;
+  if(!body)return null;
+  if(body.floorAt){
+    const bed=body.floorAt(x,z);
+    if(bed>=body.surface-.015&&bed>=pulseLevel(body,x,z)-.015)return null;
+  }
+  return body;
+}
+function jetY(s,u){return s.y+s.dy*Math.max(0,u-(s.dip||0))}
+// No vertical stick axis on the grounded jet. Let an unassisted stream
+// fall once clear of the lip, never through the approach paving or a deck.
+function bankAim(s){
+  const blocks=pulseRegion(s.x,s.z,s.stop+.4);
+  for(let t=0;t<s.stop-.28;t+=.12){
+    const x=s.x+t*s.dx,z=s.z+t*s.dz,body=pulsePool(x,s.y,z);
+    if(!body)continue;
+    const y=pulseLevel(body,x,z),gap=s.y-y;
+    if(gap<.08||gap>3.4||pulseBed(blocks,x,z,s.y).h>=y)continue;
+    const span=Math.min(s.stop-t,1.62+1.46*s.q);
+    // A legal direct switch, bomb or boss shot retains its original path.
+    if(gap>span*1.65||pulseTravel(s,0,true))return;
+    s.dip=t;s.dy=-gap/span;
+    s.stop=t+pulseWall({x,y:s.y,z},s.dx,s.dy,s.dz,s.stop-t,.035,blocks);
+    return;
+  }
+}
+// Find the first crossing on this simulation step, before resolving hits.
+// A surface behind a solid can never extend the jet beyond its original stop.
+function poolContact(s,next){
+  if(s.wet)return null;
+  function below(u){
+    const x=s.x+s.dx*u,z=s.z+s.dz*u,y=jetY(s,u);
+    const body=pulsePool(x,s.y,z);
+    return body&&y<=pulseLevel(body,x,z)+.00001?body:null;
+  }
+  const n=Math.max(1,Math.ceil((next-s.travel)/.07));
+  let lo=s.travel;
+  for(let i=1;i<=n;i++){
+    let hi=s.travel+(next-s.travel)*i/n;
+    const body=below(hi);
+    if(body){
+      for(let j=0;j<9;j++){
+        const mid=(lo+hi)*.5;
+        if(below(mid))hi=mid;else lo=mid;
+      }
+      const x=s.x+s.dx*hi,z=s.z+s.dz*hi,y=pulseLevel(body,x,z);
+      if(Math.abs(y-jetY(s,hi))>.3)return null;
+      return {body,x,y,z,t:hi};
+    }
+    lo=hi;
+  }
+  return null;
+}
+function waterReach(w,dx,dz,max){
+  const body=w.body;
+  // A bank below a moving crest still divides the two sides. Test the
+  // still-water line for thin colliders as well as the local wet footprint.
+  const limit=pulseWall({x:w.x,y:(body.surface??0)+.09,z:w.z},dx,0,dz,max,.036,w.blocks);
+  const n=Math.max(1,Math.ceil(limit/.125));
+  for(let j=1;j<=n;j++){
+    const t=limit*j/n,x=w.x+t*dx,z=w.z+t*dz;
+    if(pulsePool(x,w.y+.6,z)!==body)return (j-1)*limit/n;
+  }
+  return limit;
+}
+function guestCandidates(s,range){
+  const c=demo?.greybox&&demo.crowd?.contact;
+  if(c)Object.defineProperty(s,'guests',{value:c.pulseNear(s.x,s.z,range,waterClock)});
+}
+function jetGuests(s,until){
+  if(!s.guests)return;
+  demo.crowd.contact.pulseGuests(s,waterClock,(x,y,z,foot,st,height)=>{
+    const X=x-s.x,Z=z-s.z,t=X*s.dx+Z*s.dz;
+    if(!s.down&&t<0)return;
+    const u=s.down?Math.max(s.travel,s.y-y-height):Math.max(s.travel,Math.min(until,t));
+    if(s.down&&y+height<s.ground-.01)return;
+    const Y=jetY(s,u),lx=s.x+s.dx*u,lz=s.z+s.dz*u;
+    const gap=Math.hypot(x-lx,z-lz);
+    if(u>until||gap>.36+s.r||Y<y-s.r||Y>y+Math.max(.78,height)+s.r)return;
+    // Check the lateral part of a grazing hit too. A generous radius
+    // must not select a guest on the far side of a partition.
+    if(gap>.01&&pulseWall({x:lx,y:Y,z:lz},(x-lx)/gap,0,(z-lz)/gap,gap,.024)<gap-.005)return;
+    const d=Math.hypot(X,Z);
+    return {ux:s.down?(d?X/d:0):s.dx,uz:s.down?(d?Z/d:1):s.dz,force:.38+.62*s.q};
+  });
+}
+function waveBearing(w,old,x,y,z){
+  const X=x-w.x,Z=z-w.z,d=Math.hypot(X,Z);
+  if(d>w.r+.17||d<old-.45)return;
+  if(w.water){
+    if(pulsePool(x,w.y+.6,z)!==w.body)return;
+    const surface=w.surfaceAt(x,z);
+    if(y>surface+.38||y<surface-1.12)return;
+    // Exclude supported feet on an overlying walkway, including one-way decks.
+    for(const b of w.blocks){
+      if(b.broken||!inBounds(b,x,z,0))continue;
+      const top=b.topAt?b.topAt(x,z):b.h;
+      if(top>surface+.015&&top<=y+.07)return;
+    }
+  }else if(Math.abs(y-w.y)>.43)return;
+  const ux=d?X/d:0,uz=d?Z/d:1;
+  if(waveReach(w,ux,uz,d)<d-.005)return;
+  return {ux,uz,force:(w.water?.29+.66*w.q:w.down?.92:.44)*(1-.22*d/w.max)};
+}
+function launchWave(s,x,y,z,down,body=null){
+  const max=body?2.15+3.3*s.q:down?4.7:2.92;
   const blocks=pulseRegion(x,z,max+.7);
-  const wave={x,y,z,age:0,r:0,max,down,q:s.q,touched:s.touched,arcs:[]};
+  const wave={x,y,z,age:0,r:0,max,down,q:s.q,touched:s.touched,arcs:[],water:!!body,life:body?.59:.5};
+  if(body){
+    Object.defineProperty(wave,'body',{value:body});
+    wave.surfaceAt=(x,z)=>pulseLevel(body,x,z);
+  }
+  guestCandidates(wave,max);
   Object.defineProperty(wave,"blocks",{value:blocks});
   // Clip each strip of the water front against the first obstruction or
   // unsupported edge. Collision repeats this on the exact target bearing.
@@ -1009,9 +1129,13 @@ function launchWave(s,x,y,z,down){
     const a=Math.PI*2*i/56,dx=Math.sin(a),dz=Math.cos(a);
     wave.arcs.push(waveReach(wave,dx,dz,max));
   }
+  // A full shot can still have its weaker dry front when the stream lands.
+  if(pulse.waves.length>=4)pulse.waves.shift();
+  pulse.waves.push(wave);
   pulse.wave=wave;
 }
 function waveReach(w,dx,dz,max){
+  if(w.water)return waterReach(w,dx,dz,max);
   const limit=pulseWall({x:w.x,y:w.y+.26,z:w.z},dx,0,dz,max,.055,w.blocks);
   for(let t=.18;t<limit;t+=.18){
     const b=pulseBed(w.blocks,w.x+dx*t,w.z+dz*t,w.y+.24);
@@ -1020,24 +1144,29 @@ function waveReach(w,dx,dz,max){
   return limit;
 }
 function advanceWave(dt){
-  const w=pulse.wave;
-  if(!w)return;
-  w.age+=dt;
-  const old=w.r;w.r=Math.min(w.max,Math.max(0,w.age-.028)*14.7);
-  if(w.age>.5){pulse.wave=null;return}
-  if(w.r===old)return;
-  for(const e of enemies){
-    if(!pulseTarget(e)||w.touched.has(e)||Math.abs(e.y-w.y)>.43)continue;
-    const x=e.x-w.x,z=e.z-w.z,d=Math.hypot(x,z);
-    if(d>w.r+.17||d<old-.45)continue;
-    const dx=d?x/d:0,dz=d?z/d:1;
-    if(waveReach(w,dx,dz,d)<d-.005)continue;
-    const result=hitPatrol(e,w,dx,dz,(w.down?.92:.44)*(1-.22*d/w.max));
-    if(result==='shield')pulseCue('shield',.5);
+  for(let i=pulse.waves.length-1;i>=0;i--){
+    const w=pulse.waves[i],old=w.r;
+    w.age+=dt;
+    if(w.age>w.life){pulse.waves.splice(i,1);continue}
+    w.r=Math.min(w.max,Math.max(0,w.age-.028)*(w.water?8.7+4.3*w.q:14.7));
+    if(w.r===old)continue;
+    for(const e of enemies){
+      if(!pulseTarget(e)||w.touched.has(e))continue;
+      const ray=waveBearing(w,old,e.x,e.y,e.z);
+      if(!ray)continue;
+      const result=hitPatrol(e,w,ray.ux,ray.uz,ray.force);
+      if(result==='shield')pulseCue('shield',.5);
+    }
+    if(w.guests)demo.crowd.contact.pulseGuests(w,waterClock,(x,y,z,foot,st)=>{
+      const afloat=st==='water'||st==='ring';
+      if(w.water?!afloat&&st!=='moving':afloat)return;
+      return waveBearing(w,old,x,foot,z);
+    });
   }
+  pulse.wave=pulse.waves[pulse.waves.length-1]||null;
 }
 // Objects resolve through their original interaction owner. The expanding
-// wave moves patrols only. Only the narrow jet can request a switch or boss hit.
+// wave affects patrols and guests only. Only the narrow jet can request a switch or boss hit.
 const pulseContacts=new Set();
 function pulseDevices(touch,s){
   const d=demo;
@@ -1075,10 +1204,12 @@ function airPressure(q,fx,fz){
   const offset=Math.max(0,pulseWall(a,-fz,0,fx,.33,.09)-.035);
   a.x-=fz*offset;a.z+=fx*offset;
   const bed=pulseBed(pulseRegion(a.x,a.z,.6),a.x,a.z,player.y);
-  const h=Math.max(bed.h,bed.surface),range=5+q*3;
+  const body=pulsePool(a.x,a.y,a.z),surface=body?pulseLevel(body,a.x,a.z):-Infinity;
+  const h=bed.h,range=5+q*3;
   const stop=Math.max(0,Math.min(range,a.y-h));
   pulse.shot={...a,dx:0,dy:-1,dz:0,down:true,ground:h,range,stop,q,r:.19+.2*q,
-    crash:q===1&&player.y-h<=3.45&&bed.h>=bed.surface-.03,travel:0,age:0,end:null,fade:0,touched:new Set()};
+    crash:q===1&&player.y-h<=3.45&&h>=surface-.01,travel:0,age:0,end:null,fade:0,touched:new Set()};
+  guestCandidates(pulse.shot,.8);
   pulse.serial++;pulse.kick=0;
   // Spend the same single allowance even on a tap. Never reset jump or dash.
   if(!pulse.airUsed){
@@ -1089,9 +1220,10 @@ function airPressure(q,fx,fz){
   }
   pulseCue('fire',q);
 }
-function pulseTravel(s,dt){
-  const next=Math.min(s.stop,s.travel+dt*(30+13*s.q));
-  let hit=null,at=Infinity;
+function pulseTravel(s,dt,probe=false){
+  const next=probe?s.stop:Math.min(s.stop,s.travel+dt*(30+13*s.q));
+  const surface=probe?null:poolContact(s,next);
+  let hit=null,at=surface?.t??Infinity;
   function test(x,y,z,r,h,apply){
     const X=x-s.x,Z=z-s.z,a=r+s.r;
     let u;
@@ -1104,7 +1236,7 @@ function pulseTravel(s,dt){
       const edge=Math.sqrt(a*a-cross*cross);
       u=Math.max(0,s.travel,t-edge);
       if(t+edge<s.travel)return;
-      const Y=s.y+s.dy*u;
+      const Y=jetY(s,u);
       if(Y<y-s.r||Y>y+h+s.r)return;
     }
     if(u>next||u>=at||u>=s.stop&&s.stop<s.range)return;
@@ -1132,7 +1264,7 @@ function pulseTravel(s,dt){
     const t=(-b.rearOffset-along)/forward;
     const side=(s.x+s.dx*t-x)*uz-(s.z+s.dz*t-z)*ux;
     const panel=!s.down&&b.phase==='caught'&&b.age<=b.openFor&&forward>.34&&t>=-.08&&
-      Math.abs(side)<.74+s.r*.5&&Math.abs(s.y+s.dy*t-b.y-1.04)<.67;
+      Math.abs(side)<.74+s.r*.5&&Math.abs(jetY(s,t)-b.y-1.04)<.67;
     if(panel){
       const u=Math.max(0,t-s.r);
       if(u>=s.travel&&u<=next&&u<at&&u<s.stop){at=u;hit=()=>{pulseContacts.add(b);return 'panel'}}
@@ -1142,7 +1274,7 @@ function pulseTravel(s,dt){
     const d=demo,works=s.rocker===d.works.switch;
     const sw=works?s.rocker:s.rocker===d.staff.rocker?d.staff.switch:d.canyon.switch;
     const y=works?20:sw.y;
-    if(Math.abs(s.y+s.dy*s.stop-y-.85)<1.19){
+    if(Math.abs(jetY(s,s.stop)-y-.85)<1.19){
       at=s.stop;
       hit=()=>{
         const p={x:sw.x,z:sw.z,y,vy:0};
@@ -1166,15 +1298,20 @@ function pulseTravel(s,dt){
       return hitPatrol(e,s,s.dx,s.dz,s.q);
     });
   }
+  if(probe)return !!hit;
+  jetGuests(s,Math.min(at,next));
   s.travel=Math.min(at,next);
   if(hit){
     s.end=hit();
     // A bot below the palm absorbs the jet, but the pressure still reaches
     // the floor at its feet. Shared contact ownership prevents a second shove.
     if(s.down&&s.crash&&s.end==='push'&&s.stop-at<1.52)s.travel=s.stop;
+  }else if(surface){
+    s.end='water';s.stop=surface.t;s.ground=surface.y;
+    launchWave(s,surface.x,surface.y,surface.z,!!s.down,surface.body);
   }else if(next>=s.stop)s.end=s.stop<s.range?'wall':'mist';
   if(s.end){
-    if(s.crash&&s.travel===s.stop)launchWave(s,s.x,s.ground,s.z,true);
+    if(s.crash&&s.end!=='water'&&s.travel===s.stop)launchWave(s,s.x,s.ground,s.z,true);
     if(s.end!=='mist')pulseCue(s.end==='shield'?'shield':'impact',s.q);
   }
 }
@@ -1735,7 +1872,7 @@ distanceSlider.oninput=()=>{
   cameraDistance=Number(distanceSlider.value);
   document.querySelector('#distance-value').textContent=cameraDistance.toFixed(1);
 };
-distanceSlider.onchange=()=>distanceSlider.blur();
+distanceSlider.onchange=()=>{if(!pauseMenu.open)distanceSlider.blur()};
 let pitch, targetPitch;
 let manualLook=0;
 const stick={id:null,x:0,z:0},pad=document.querySelector('#stick'),padMove={x:0,z:0};

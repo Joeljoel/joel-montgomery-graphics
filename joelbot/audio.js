@@ -241,7 +241,7 @@
     button.setAttribute('aria-pressed',String(!muted));
     unlock();
     if(bus)bus.gain.setTargetAtTime(muted?0:.45,ctx.currentTime,.008);
-    button.blur();
+    if(!button.closest?.('#pause-menu[open]'))button.blur();
   }
   button.onclick=toggle;
   document.addEventListener('pointerdown',unlock,{capture:true});
@@ -690,7 +690,7 @@
       if(ctx)scoreBus.gain.setTargetAtTime(0,ctx.currentTime,.008);
     }
     music.textContent=musicOn?'Music on':'Music off';
-    music.setAttribute('aria-pressed',String(musicOn));music.blur();
+    music.setAttribute('aria-pressed',String(musicOn));if(!music.closest?.('#pause-menu[open]'))music.blur();
   };
   window.joelAudio={pulse:pressureAudio,openingStep,openingWarm,openingStop,play,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
 })();

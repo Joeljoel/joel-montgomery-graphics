@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.575.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.576.0-dev';
 import {landView} from './world.js?v=0.522.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -452,7 +452,7 @@ function pulseEffects(scene){
     const a=v.shot;
     if(a){
       const {dx,dy,dz,q,travel:L,age,fade,end}=a;
-      const X=a.x+dx*L,Y=a.y+dy*L,Z=a.z+dz*L;
+      const X=a.x+dx*L,Y=a.y+dy*Math.max(0,L-(a.dip||0)),Z=a.z+dz*L;
       const tail=Math.max(0,L-(1.45+q*4.65)+fade*39),len=L-tail;
       const width=.15+.16*q;
       if(a.down&&len>.01){
@@ -471,11 +471,12 @@ function pulseEffects(scene){
         for(let i=0;i<=n;i++){
           const u=i/n,l=tail+u*len,phi=4.8*l-32*t,w=width*(.3+.7*u);
           const k=Math.sin(phi),c=Math.cos(phi),start=Math.max(0,1-l/1.35);
-          const x=a.x+l*dx+(point.x-a.x)*start,y=a.y+l*dy+(point.y-a.y)*start,z=a.z+l*dz+(point.z-a.z)*start;
-          bead(blue,x,y,z,w,len/n*.85,dx,dy,dz);
-          bead(sea,x+dz*w*c*.44,y+w*(.3+k*.46),z-dx*w*c*.44,w*.76,len/n,dx,dy,dz);
-          bead(i%4?ice:white,x-dz*w*c*.85,y+w*(.3-k*.88),z+dx*w*c*.85,w*.31,len/n*.92,dx,dy,dz);
-          if(i%3===0)bead(white,x+dz*w*c*1.75,y+k*w*1.8,z-dx*w*c*1.75,w*.21,w*.56,dx,dy,dz);
+          const slope=l<(a.dip||0)?0:dy;
+          const x=a.x+l*dx+(point.x-a.x)*start,y=a.y+Math.max(0,l-(a.dip||0))*dy+(point.y-a.y)*start,z=a.z+l*dz+(point.z-a.z)*start;
+          bead(blue,x,y,z,w,len/n*.85,dx,slope,dz);
+          bead(sea,x+dz*w*c*.44,y+w*(.3+k*.46),z-dx*w*c*.44,w*.76,len/n,dx,slope,dz);
+          bead(i%4?ice:white,x-dz*w*c*.85,y+w*(.3-k*.88),z+dx*w*c*.85,w*.31,len/n*.92,dx,slope,dz);
+          if(i%3===0)bead(white,x+dz*w*c*1.75,y+k*w*1.8,z-dx*w*c*1.75,w*.21,w*.56,dx,slope,dz);
         }
         if(!end){
           bead(ice,X,Y,Z,width*1.25,width*1.6,dx,dy,dz);
@@ -491,14 +492,15 @@ function pulseEffects(scene){
       }
       if(end&&fade<.32){
         const shield=end==='shield',mist=end==='mist',u=fade/.32;
-        if(!mist&&u<.58){
+        if(!mist&&end!=='water'&&u<.58){
           ringAt(shield?gold:white,X,Y,Z,width+.72*u,dx,dy,dz);
           if(shield)ringAt(0xff9123,X,Y,Z,width+.99*u,dx,dy,dz);
         }
         for(let i=0;i<(mist?16:38);i++){
           const a=i*2.4,c=Math.cos(a),h=Math.sin(a),r=(1.4+((i*7)%13)*.31)*(.72+q*.55);
           const out=mist?1:-.34-(i%6)*.59;
-          const x=a.down?c*r:dz*c*r+dx*out,z=a.down?h*r:-dx*c*r+dz*out,y=a.down?1.1+2*(i%5)/4:h*r+1.45;
+          const up=a.down||end==='water';
+          const x=up?c*r:dz*c*r+dx*out,z=up?h*r:-dx*c*r+dz*out,y=up?1.1+2*(i%5)/4+(end==='water'?(.7+q*1.9):0):h*r+1.45;
           const radius=(1-u)*(.028+(i%5)*.018);
           bead(shield&&i%4===0?gold:[ice,sea,white][i%3],X+x*fade,Y+y*fade-7*fade*fade,Z+z*fade,
             radius,radius*(shield?3:1.9),x,y-14*fade,z);
@@ -513,20 +515,35 @@ function pulseEffects(scene){
       }
       if(age<.09&&L>.3)ringAt(ice,point.x,point.y,point.z,.16+age*3,dx,dy,dz);
     }
-    const w=v.wave;
-    if(w&&w.r>.02){
-      const n=w.arcs.length,k=Math.min(1,(.5-w.age)*6);
+    // Keep the newest impact legible even when two shots overlap.
+    for(let j=v.waves.length-1;j>=0;j--){
+      const w=v.waves[j];
+      if(w.r<=.02)continue;
+      const n=w.arcs.length,k=Math.min(1,(w.life-w.age)*6);
       for(let i=0;i<n;i++){
         const a=i*Math.PI*2/n,c=Math.cos(a),h=Math.sin(a);
         const end=w.arcs[i],r=Math.min(end,w.r),foam=k*Math.max(0,1-(w.r-r)*2.8);
         if(foam<=0||r<.06)continue;
         const crest=(.55+.45*Math.sin(8*a+32*w.age))*foam;
-        const wide=r*3.5/n,high=(w.down?.18:.115)*foam;
-        const x=w.x+h*r,z=w.z+c*r;
-        bead(blue,x,w.y+.035,z,high,wide,c,0,-h);
-        bead(sea,x,w.y+.055+high*.6,z,high*.7,wide,c,0,-h);
-        bead(i%4?white:ice,x,w.y+.088+high*(.72+crest),z,high*.37,wide*.78,c,0,-h);
-        if(i%2===0)bead(ice,x-h*.17,w.y+.16+crest*.46,z-c*.17,.044*foam,.107*foam,h,.9,c);
+        const wide=r*3.5/n,high=(w.water?.14+.135*w.q:w.down?.18:.115)*foam;
+        const x=w.x+h*r,z=w.z+c*r,y=w.water?w.surfaceAt(x,z):w.y;
+        if(w.water){
+          // Broken white lip, translucent-looking blue base and a narrow
+          // second line of spindrift travelling behind the crest.
+          const lift=high*(.68+.65*crest);
+          bead(blue,x,y+.025,z,high*.86,wide,c,0,-h);
+          bead(sea,x,y+.03+lift*.58,z,high*.72,wide,c,0,-h);
+          bead(i%3?white:ice,x,y+.06+lift,z,high*.46,wide,c,0,-h);
+          if(i%2===0&&r>.44){
+            const X=x-h*.4,Z=z-c*.4;
+            bead(ice,X,w.surfaceAt(X,Z)+.04,Z,.048*foam,wide*1.73,c,0,-h);
+          }else if(i%2&&crest>.36)bead(white,x,y+.13+lift+crest*.37,z,.045*foam,.115*foam,h,1.5,c);
+          continue;
+        }
+        bead(blue,x,y+.035,z,high,wide,c,0,-h);
+        bead(sea,x,y+.055+high*.6,z,high*.7,wide,c,0,-h);
+        bead(i%4?white:ice,x,y+.088+high*(.72+crest),z,high*.37,wide*.78,c,0,-h);
+        if(i%2===0)bead(ice,x-h*.17,y+.16+crest*.46,z-c*.17,.044*foam,.107*foam,h,.9,c);
       }
     }
     for(const e of enemies){
@@ -955,6 +972,19 @@ export function createView(game){
         const pad=follow?lensRadius(camera.near,camera.aspect,nook?.fov??normalFov):0;
         if(follow){
           approachLimit=Math.min(approachLimit,eaveLimit(game.demo.staff.nook,aim,eye,pad));
+          // Anticipate the closing glazed doors while the boom passes
+          // through the boarding aperture. Leave look and bearing live.
+          const hub=game.demo.canopy.lift;
+          if((hub.dwell>.12||hub.h!==hub.goal)&&hub.contains(player.x,player.z)&&Math.abs(player.y-hub.h)<3.2){
+            const v=hub.V(aim.x,aim.z),out=hub.V(eye.x,eye.z);
+            if(out>1.66&&v<1.66){
+              const into=Math.max(0,(1.66-pad-v)/(out-v));
+              // Start during the boarding dwell so the final narrow slot
+              // never forces a sudden full-length camera compression.
+              const closing=hub.h!==hub.goal&&hub.door===0?1:smooth((hub.dwell-.12)/.57);
+              approachLimit=Math.min(approachLimit,Math.pow(Math.max(.001,into),closing));
+            }
+          }
           let fraction=clearArm(game.demo,aim,eye,pad);
           if(!fraction&&freePivot(game.demo,aim,pad))fraction=clearArm(game.demo,aim,eye,pad);
           camera.position.lerpVectors(aim,eye,fraction);

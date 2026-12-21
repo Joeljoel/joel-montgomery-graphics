@@ -2336,11 +2336,7 @@ function createGreybox(){
     // edge is not a rider, so it can't be pulled down with the lift.
     const riding=d.aboard(p,lift)&&!(p.y>=hillside.terrace.h-.01&&d.aboard(p,hillside.terrace));
     runLift(lift,p,dt,d.connected,riding);
-    // v0.58 hub lift: the same routine, powered once Filter Works is back online.
-    // Recall the empty cabin on the return walk. A rider still controls departure.
-    const atTop=d.aboard(p,canopy.terrace)&&Math.hypot(p.x-lift2.x,p.z-lift2.z)<14;
-    if(works.online&&atTop){lift2.goal=lift2.high;lift2.idle=0}
-    runLift(lift2,p,dt,works.online,!atTop&&d.aboard(p,lift2),8);
+    hubCabin(p,dt);
     canopyTick(p,dt);
   };
   // Powered lifts: a rider standing still for half a second sends it to the other end; it won't
@@ -2386,6 +2382,13 @@ function createGreybox(){
     {
       // v0.58 Canopy Court and its lift and bridge.
       const C=canopy,lx=p.x-origin;
+      const hub=C.lift;
+      if(Math.abs(hub.U(p.x,p.z))<3.2&&hub.V(p.x,p.z)>1.5&&hub.V(p.x,p.z)<6.5&&
+         (Math.abs(p.y-hub.low)<.2||Math.abs(p.y-hub.high)<.2)){
+        if(!works.online)return ['Hub lift · No power · Restore Filter Works',works.entrance];
+        if(hub.door<1||Math.abs(p.y-hub.h)>.2)return ['Hub lift · Waiting for the doors',hub];
+        return ['Hub lift · Step inside and stand still',hub];
+      }
       if(d.aboard(p,C.lift)){
         if(!works.online)return ['Hub lift · No power · Restore Filter Works',works.entrance];
         if(!C.lift.armed&&C.lift.h===C.lift.goal)return [C.lift.h===C.lift.high?'Step onto the Canopy terrace':'Step off into Basin Plaza',null];
@@ -2522,10 +2525,65 @@ function createGreybox(){
   // The future arena reserve east of x 150 stays closed.
   const canopy=d.canopy={open:false,fill:0,bridges:[],rails:[]};
   pools.wave.gate.canopy=canopy;
-  // v0.73 (Joel's 05:52 low-walkway brief): the powered lift is tucked against the east rim and rises
-  // only to the terrace (20, the berm top), landing flush in a notch in it.
-  const lift2=canopy.lift=bed(19.55,48.1,5,5,PLAZA,'hubLift',1);
-  Object.assign(lift2,{low:PLAZA,high:PLAZA+12,goal:PLAZA,dwell:0,idle:0,armed:true});
+  // The shaft, threshold, roof and moving floor use one wall-tangent frame.
+  // Local u points to the right from the plaza, v out through the doors.
+  const bayPlan=canopy.landing={"angle":61.6,"r":45.27,"x":21.531507944611363,"z":47.82169089367173,"lip":[[30.9123,40.01062],[30.54897,39.93274],[30.175,39.81036],[29.78963,39.64939],[29.39209,39.45575],[28.98163,39.23535],[28.5575,38.99411],[28.11894,38.73794],[27.66518,38.47276],[27.19548,38.20449],[26.70907,37.93904],[26.2052,37.68232],[25.68312,37.44026],[25.14205,37.21876],[24.58126,37.02375],[23.99997,36.86113],[23.39743,36.73683],[22.7729,36.65675],[22.1256,36.62682],[21.45478,36.65295],[20.75968,36.74106],[20.03955,36.89705],[19.29364,37.12686],[18.52117,37.43638],[17.7214,37.83154],[17.16715,38.15045],[16.64375,38.49037],[16.1515,38.84997],[15.6907,39.22795],[15.26167,39.62298],[14.86469,40.03373],[14.50009,40.45891],[14.16815,40.89718],[13.86918,41.34722],[13.60349,41.80772],[13.37137,42.27736],[13.17314,42.75483],[13.0091,43.23879],[12.87954,43.72794],[12.78478,44.22095],[12.72512,44.71651],[12.70085,45.2133],[12.71229,45.70999],[12.75973,46.20528],[12.84349,46.69783],[12.96386,47.18634],[13.12114,47.66948],[13.31564,48.14594],[13.54767,48.6144],[13.8289,49.1095],[14.11999,49.57138],[14.42149,49.9988],[14.7339,50.3905],[15.05775,50.74522],[15.39355,51.06174],[15.74183,51.33879],[16.1031,51.57512],[16.47788,51.76949],[16.8667,51.92065],[17.27007,52.02735],[17.6885,52.08833],[18.12253,52.10236],[18.57267,52.06817],[19.03944,51.98453],[19.52336,51.85018]],"rail":[[31.00955,40.11133],[30.64255,40.03614],[30.26521,39.91622],[29.87676,39.7575],[29.47642,39.56591],[29.06344,39.34736],[28.63703,39.10779],[28.19642,38.85311],[27.74085,38.58926],[27.26955,38.32216],[26.78175,38.05773],[26.27666,37.80191],[25.75354,37.5606],[25.21159,37.33975],[24.65006,37.14527],[24.06817,36.9831],[23.46516,36.85915],[22.84024,36.77935],[22.19266,36.74962],[21.52164,36.7759],[20.82641,36.8641],[20.1062,37.02016],[19.36024,37.24999],[18.58776,37.55953],[17.78799,37.95469],[17.23402,38.27264],[16.71145,38.60979],[16.22052,38.96497],[15.76148,39.33705],[15.3346,39.72485],[14.94012,40.12724],[14.5783,40.54305],[14.2494,40.97113],[13.95366,41.41034],[13.69135,41.8595],[13.46272,42.31748],[13.26801,42.78311],[13.1075,43.25524],[12.98142,43.73272],[12.89004,44.2144],[12.8336,44.69911],[12.81237,45.18572],[12.8266,45.67305],[12.87654,46.15996],[12.96245,46.6453],[13.08458,47.12791],[13.24318,47.60663],[13.43851,48.08032],[13.67082,48.54781],[13.95202,49.04293],[14.24291,49.50493],[14.54383,49.93265],[14.85513,50.32495],[15.17714,50.68067],[15.51021,50.99866],[15.85467,51.27778],[16.21086,51.51686],[16.57911,51.71476],[16.95978,51.87032],[17.3532,51.9824],[17.7597,52.04984],[18.17963,52.07149],[18.61332,52.04619],[19.06112,51.97281],[19.52336,51.85018]],"hole":[[25.03803,48.33577],[20.04163,51.03732],[18.02498,47.30761],[23.02139,44.60606]]};
+  const yaw=-Math.PI/2-bayPlan.angle*Math.PI/180,cs=Math.cos(yaw),sn=Math.sin(yaw);
+  const lift2=canopy.lift=bed(bayPlan.x,bayPlan.z,7.3,7.3,PLAZA,'hubLift',.32);
+  const U=(X,Z)=>(X-lift2.x)*cs-(Z-lift2.z)*sn,V=(X,Z)=>(X-lift2.x)*sn+(Z-lift2.z)*cs;
+  const inHubBay=(X,Z)=>Math.abs(X-lift2.x)<4&&Math.abs(Z-lift2.z)<4;
+  const inLift=(x,z)=>inHubBay(x+origin,z)&&Math.abs(U(x+origin,z))<2.84&&Math.abs(V(x+origin,z))<2.12;
+  Object.assign(lift2,{yaw,U,V,low:PLAZA,high:20,goal:PLAZA,door:0,dwell:0,idle:0,armed:true,
+    contains:(X,Z)=>inHubBay(X,Z)&&Math.abs(U(X,Z))<=2.46&&Math.abs(V(X,Z))<=2.13});
+  function shaft(lo,hi,hit){
+    const slab=bed(bayPlan.x,bayPlan.z,8.6,8.6,hi,'hubLift',hi-lo);
+    slab.contains=(X,Z)=>inHubBay(X,Z)&&hit(U(X,Z),V(X,Z));
+    slab.base=lo;slab.riverPart=true;slab.camera=true;
+    return slab;
+  }
+  shaft(8,24,(u,v)=>Math.abs(u)<3.05&&v> -2.32&&v<2.32&&
+    (Math.abs(u)>1.81||v< -.87||v>1.52&&Math.abs(u)>1.13));
+  shaft(11.32,20,(u,v)=>Math.abs(u)<2.87&&v>1.54&&v<2.29);
+  shaft(23.32,24,(u,v)=>Math.abs(u)<2.87&&v>1.54&&v<2.51);
+  const cap=shaft(24,25.6,(u,v)=>Math.abs(u)<3.06&&v> -2.36&&v<2.66);
+  cap.topAt=(x,z)=>24+1.6*Math.sqrt(Math.max(0,1-(U(x,z)/3.06)**2));
+  const cabRoof=shaft(11.2,11.38,(u,v)=>Math.abs(u)<2.44&&Math.abs(v)<1.77);
+  for(const stop of [lift2.low,lift2.high]){
+    shaft(stop,stop+3.4,(u,v)=>v>1.66&&v<2.28&&Math.abs(u)<1.43&&
+      (lift2.h!==stop||Math.abs(u)+.255>1.39*lift2.door));
+  }
+  function hubCabin(p,dt){
+    const L=lift2,top=L.high,bottom=L.low;
+    const u=Math.abs(U(p.x,p.z)),v=V(p.x,p.z);
+    const inside=u<1.83&&v>=-.89&&v<1.67&&p.y>=L.h-.02&&p.y<L.h+3.18;
+    const seated=inside&&v<1.19&&d.aboard(p,L);
+    const beam=u<1.55&&v>=1.19&&v<=2.58&&p.y>=L.h-.02&&p.y<L.h+3.22;
+    const here=L.h===bottom||L.h===top;
+    const callTop=d.aboard(p,canopy.terrace)&&Math.hypot(p.x-L.x,p.z-L.z)<14;
+    if(!works.online){L.door=0;return}
+    if(here){
+      if(!inside&&!beam)L.armed=true;
+      // Reopen on withdrawal, even while already partway through closing.
+      const steppingOut=inside&&v>.42&&p.vx*sn+p.vz*cs>1;
+      if(beam||inside&&!seated||steppingOut)L.goal=L.h;
+      if(inside||beam||callTop)L.idle=0;else L.idle+=dt;
+      L.dwell=seated&&!steppingOut&&L.armed?L.dwell+dt:0;
+      if(!beam){
+        if(seated&&L.dwell>.5)L.goal=L.h===bottom?top:bottom;
+        else if(!inside&&L.h===bottom&&callTop)L.goal=top;
+        else if(!inside&&L.h===top&&L.idle>2)L.goal=bottom;
+      }
+      if(L.goal===L.h){L.door=Math.min(1,L.door+dt*2.55);return}
+      L.door=Math.max(0,L.door-dt*2.95);
+      if(L.door>0)return;
+      L.armed=!inside;L.dwell=L.idle=0;
+    }
+    // Use the original ride speed. Carry the rider's relative jump as
+    // well as planted boots so a moving ceiling never crosses their head.
+    const next=L.goal>L.h?Math.min(L.goal,L.h+dt*8):Math.max(L.goal,L.h-dt*8);
+    if(inside)p.y+=next-L.h;
+    L.h=next;cabRoof.h=L.h+3.38;cabRoof.base=L.h+3.2;
+  }
   // Sloped bridge strip from a to b (local [x,z]) at heights h0..h1, level for 0.8 at each end.
   function strip(a,b,half,h0,h1,kind,bump=0){
     const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz),ux=dx/L,uz=dz/L;
@@ -2542,27 +2600,40 @@ function createGreybox(){
     Object.assign(deck,{a,b,half,h0,h1,L});return deck;
   }
   // Terrace at y20 from lift to bridge. Its one-unit slab leaves the
-  // Works approach open below. The lip and lift notch stay in place.
+  // Works approach open below. The enlarged lip surrounds the enclosed lift.
   const T0=-27,T1=66,deg=Math.PI/180,polar=(x,z)=>[Math.hypot(x-CX,z-CZ),Math.atan2(z-CZ,x-CX)/deg];
-  const inLift=(x,z,m=0)=>Math.abs(x-lift2.x+origin)<2.5+m&&Math.abs(z-lift2.z)<2.5+m;
   const sector=(r0,r1,a0,a1)=>(x,z)=>{const [r,a]=polar(x,z);return r>=r0&&r<=r1&&a>=a0&&a<=a1};
-  const box=[14,-18,68,77],bw=box[2]-box[0],bd=box[3]-box[1],bx=(box[0]+box[2])/2,bz=(box[1]+box[3])/2;
+  const box=[11,-18,68,77],bw=box[2]-box[0],bd=box[3]-box[1],bx=(box[0]+box[2])/2,bz=(box[1]+box[3])/2;
   // The market spans the low Works corridor. Keep the water span narrow,
   // then follow the bend in the hall with a second, deeper shop court.
   const marketStart=14,marketRadius=64,backStart=29,backRadius=71;
   const onMarket=sector(52,marketRadius,marketStart,backStart);
   const onTerrace=sector(44.5,52,T0,T1),onBack=sector(52,backRadius,backStart,T1);
-  // v0.74 ORANGE: a round landing bulges out over the plaza at the lift (same height, lift unchanged).
-  const landing=canopy.landing={x:CX+41.5*Math.cos(58*deg),z:CZ+41.5*Math.sin(58*deg),r:6.5};
-  const inLanding=(x,z,m=0)=>Math.hypot(x-landing.x,z-landing.z)<=landing.r+m;
+  const lobe=[...bayPlan.lip];
+  for(let i=66;i>=46;i--){const a=i*deg;lobe.push([46*Math.cos(a),8+46*Math.sin(a)])}
+  const inLanding=(x,z)=>z>36&&z<53&&x>12&&x<34&&inPoly(lobe,x,z);
   canopy.terrace=shaped(bx,bz,bw,bd,PLAZA+12,'terrace',(x,z)=>(onTerrace(x,z)||onMarket(x,z)||onBack(x,z)||inLanding(x,z))&&!inLift(x,z),1);
   Object.assign(canopy.terrace,{r0:44.5,r1:52,marketStart,marketRadius,backStart,backRadius,a0:T0,a1:T1,lip:48,cx:CX,cz:CZ});
-  const lipRail=sector(44.5,44.75,T0,T1);
+  const lipRail=sector(44.5,44.77,T0,46);
   // Retain the lift and deck height. Open the outside edge above the water.
   const railSpan=canopy.span={start:T0,end:marketStart};
   const outerRail=sector(51.75,52,railSpan.start,railSpan.end);
-  const landingRail=(x,z)=>{const d=Math.hypot(x-landing.x,z-landing.z);return d>=landing.r-.25&&d<=landing.r&&Math.hypot(x-CX,z-CZ)<44.6};
-  canopy.terraceRail=shaped(bx,bz,bw,bd,PLAZA+13.2,'bridgeRail',(x,z)=>(outerRail(x,z)||lipRail(x,z)&&!inLanding(x,z,-.05)||landingRail(x,z))&&!inLift(x,z,.3),1.4);
+  // Only test short segments in the probe's one-metre row.
+  const turns=Array.from({length:18},()=>[]);
+  for(let i=1;i<bayPlan.rail.length;i++){
+    const [a,b]=bayPlan.rail[i-1],[x,z]=bayPlan.rail[i],du=x-a,dv=z-b;
+    const seg={a,b,du,dv,inv:1/(du*du+dv*dv)};
+    for(let j=Math.floor(Math.min(b,z)-.23);j<=Math.floor(Math.max(b,z)+.23);j++)turns[j-36].push(seg);
+  }
+  const landingRail=(x,z)=>{
+    if(z<36||z>53||x<12||x>33)return false;
+    for(const {a,b,du,dv,inv} of turns[Math.floor(z)-36]){
+      const k=clamp(((x-a)*du+(z-b)*dv)*inv);
+      if((x-a-k*du)**2+(z-b-k*dv)**2<.23**2)return true;
+    }
+    return false;
+  };
+  canopy.terraceRail=shaped(bx,bz,bw,bd,PLAZA+13.2,'bridgeRail',(x,z)=>outerRail(x,z)||lipRail(x,z)||landingRail(x,z),1.4);
   canopy.terraceRail.noClimb=true;canopy.rails.push(canopy.terraceRail);
   // Share the wall sectors with the renderer, including the two radial returns.
   function terraceWall(r0,r1,a0,a1,base=20){
@@ -3435,7 +3506,7 @@ function createGreybox(){
   }
   {
     const baseReset=d.reset;
-    d.reset=function(p,active){baseReset.call(this,p,active);resetFights(active);canopySettle();lift2.h=lift2.goal=lift2.low;lift2.dwell=lift2.idle=0;lift2.armed=true};
+    d.reset=function(p,active){baseReset.call(this,p,active);resetFights(active);canopySettle();lift2.h=lift2.goal=lift2.low;lift2.door=lift2.dwell=lift2.idle=0;lift2.armed=true;cabRoof.h=11.38;cabRoof.base=11.2};
   }
   // v0.98 crowd: visual-only NPCs (no platforms, triggers, pickups or saves). Every agent follows a fixed route as a
   // function of time, so its position is continuous at any update rate or detail level; crowd.js draws near rigs and far
@@ -3502,7 +3573,7 @@ function createGreybox(){
       [route([[-6,30],[-14,24],[-22,24.5],[-34,24.6],[-44,24.4],[-45,27],[-38,32],[-30,41],[-18,45],[-8,41]],{pause:[[8,[5,Math.PI]],[3,[4,Math.PI]]]}),5,1.2],
       [route([[-10,-30],[-26,-25],[-38,-14],[-44,-2],[-36,3],[-22,-4],[-10,-12],[-4,-22]],{pause:[[3,[4,-Math.PI/2]]]}),4,1.15],
       [route([[10,-24],[9,-10],[9,2],[12,18],[22,23],[36,24],[41,28],[36,38],[24,36],[12,30]],{pause:[[2,[5,Math.PI/2]],[5,[3,Math.PI/2]]]}),5,1.25],
-      [route([[-25,45],[-14,47.5],[0,43],[14,47.5],[25,45]],{loop:false,pause:[[0,[3,0]],[4,[3,0]]]}),4,1.1]
+      [route([[-25,45],[-14,47.5],[0,43],[14,46.3],[20,43.9],[24.65,42.5]],{loop:false,pause:[[0,[3,0]],[5,[3,0]]]}),4,1.1]
     ];
     const agents=[];
     // Fixed identity, independent of shell/wardrobe and frustum. Authored
@@ -4671,6 +4742,45 @@ function createGreybox(){
           ...extra,prone,source:{react:previous,yaw:oldYaw,lift:q.y-y}
         });
       }
+      // Only collect candidates at launch. Sample their live pose when
+      // the swept jet or expanding crest reaches them, even during get-up.
+      function pulseNear(x,z,range,time){
+        const list=[];
+        x-=origin;
+        for(const pair of all){
+          if(!pair.entry.shown())continue;
+          const q=pair.entry.pose(time);
+          if(Math.abs(q.x-x)<=range+4&&Math.abs(q.z-z)<=range+4)list.push(pair);
+        }
+        return list;
+      }
+      function pulseGuests(s,time,contact){
+        if(!s.guests||d.opening?.playing||canopy.intro||d.sliding)return;
+        for(const {a,entry} of s.guests){
+          if(s.touched.has(a)||!entry.shown())continue;
+          const q=entry.pose(time),st=state(a,q,entry);
+          if(!st)continue;
+          const r=a.react,foot=r&&time-r.t0<UP[r.kind]?r.q0.y:q.y;
+          const hit=contact(q.x+origin,q.y,q.z,foot,st,bodyHeight(q));
+          if(!hit)continue;
+          const {ux,uz,force}=hit,yaw=Math.atan2(ux,uz);
+          s.touched.add(a);
+          if(st==='moving'){nudge(a,q,ux,uz,time,true);continue}
+          if(st==='deck'&&spill(a,q,ux,uz,1.12+force))continue;
+          if(st==='ring'){
+            if(!s.arcs&&s.q===1)eject(a,q,ux,uz,time,a.zone==='canopy'?'river':'wave');
+            else start(a,'rock',q,0,0,yaw,time,{hard:true});
+            continue;
+          }
+          if(st==='seated'){start(a,'flinch',q,0,0,yaw,time,{hard:true});continue}
+          if(st==='water'){
+            const len=.4+.55*force,x=q.x+ux*len,z=q.z+uz*len;
+            const clear=wet(x,q.y+.2,z)&&!wall(x,z,q.y)&&openPath(a,q,{x,y:q.y,z},false,false);
+            start(a,'bob',q,clear?ux*len:0,clear?uz*len:0,yaw,time,{hard:true});continue;
+          }
+          attackGround(a,q,ux,uz,time,'down',.55+.86*force,{impact:true});
+        }
+      }
       function special(kind,p,time,id,from){
         if(d.opening?.playing||canopy.intro||d.sliding)return;
         const pound=kind==='pound',px=p.x-origin,pz=p.z;
@@ -4840,7 +4950,7 @@ function createGreybox(){
       }
       // View-only cohorts (staff crew, older plaza pair) register their far-tier entry: same policy, same overlay.
       function register(entry){const a={zone:entry.zone,seated:!!entry.seated,kid:!!entry.kid,role:entry.role||'staff'};wrap(a,entry);entry.contact=a;extras.push(entry);return a}
-      return {tick,special,clearMouth,reset:()=>{lx=lz=null;acc=0;lean=leanT=0},clear,register,recycle,overlay,state,landing,safe,END,
+      return {tick,pulseNear,pulseGuests,special,clearMouth,reset:()=>{lx=lz=null;acc=0;lean=leanT=0},clear,register,recycle,overlay,state,landing,safe,END,
         get lean(){return lean*Math.min(1,leanT/.12)},walkers,riders,all,extras};
     })();
     for(const keeper of shop.merchants)npcContact.register(keeper);

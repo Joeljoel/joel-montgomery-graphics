@@ -2293,14 +2293,43 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // v0.58 Canopy Court: hub lift, bridge over the plaza, tower stairs, shade decks, timber bridges,
   // rock landforms over shallow water, the creek and basin, and Pump 2.
   const CN=d.canopy,timber=0xb48a5a,post=0x6e5134,shadeCloth=0x2fb79c,shallow=new T.MeshPhongMaterial({color:0x5fd6e0,transparent:true,opacity:.55,shininess:80,depthWrite:false});
-  const liftPad=group(live,CN.lift.x-O,0,CN.lift.z);
-  box(liftPad,navy,0,-.3,0,5,.6,5);box(liftPad,amber,0,.02,0,4.6,.06,4.6);
-  // v0.73: the lift is tucked against the rim and only rises to the terrace; two guide posts on its
-  // wall side, no frame overhead. Its signs face the plaza.
-  const LX=CN.lift.x-O,LZ=CN.lift.z,toHub=Math.atan2(-LX,8-LZ),ux=Math.sin(toHub),uz=Math.cos(toHub);
-  for(const side of [-1,1])rod(g,steel,LX-ux*2.7+uz*side*2.7,(8+21.2)/2,LZ-uz*2.7-ux*side*2.7,.16,13.2);
-  const liftSign=(text,y,w,bg)=>{const l=label(live,text,LX+ux*2.62,y,LZ+uz*2.62,w,.8,bg);l.rotation.y=toHub;return l};
-  const hubOn=liftSign('HUB LIFT · TO CANOPY COURT',10.4,5.6,'#1f6b46'),hubOff=liftSign('HUB LIFT · NO POWER',10.4,5,'#7a2418');
+  const {tickHub,liftPad}=(()=>{
+    const hub=CN.lift,hubCase=group(live,hub.x-O,hub.low,hub.z);
+    hubCase.rotation.y=hub.yaw;
+    const liftPad=group(hubCase); // removable maker plate mount
+    const carBody=group(hubCase),doors=[group(hubCase),group(hubCase),group(hubCase),group(hubCase)];
+    const backup=group(hubCase),simple=group(carBody),leaves=doors.map(e=>group(e));
+    box(simple,0x056779,0,-.16,0,4.8,.32,3.6);
+    for(const side of [-1,1])box(backup,0x056779,side*2.55,8,0,.55,16,4.2);
+    box(backup,navy,0,8,-1.87,5.4,16,.3);
+    box(backup,amber,0,16.16,0,5.92,.45,4.67);
+    box(backup,0x056779,0,7.8,2,5.2,8.3,.2);
+    for(const [i,m] of leaves.entries())box(m,steel,(i%2?1:-1)*.69,i<2?1.7:13.7,2,1.38,3.4,.11);
+    const ready=label(hubCase,'HUB LIFT   ▲   CANOPY COURT',0,4.49,2.16,4.54,.78,'#005661');
+    const locked=label(hubCase,'HUB LIFT   •   NO POWER',0,4.49,2.16,4.54,.78,'#802b25');
+    let lamp;
+    parkAsset('HubLift',art=>{
+      const parts=['ShaftSkin','ShaftPane','ShaftLight','ShaftGlow','ShaftText','CabSkin','CabLight','BaseLSkin','BaseRSkin','TopLSkin','TopRSkin','BaseLPane','BaseRPane','TopLPane','TopRPane'];
+      if(!parts.every(n=>art.getObjectByName(n)?.isMesh))return;
+      for(const n of parts){
+        const m=art.getObjectByName(n),i=['BaseL','BaseR','TopL','TopR'].findIndex(prefix=>n.startsWith(prefix));
+        if(n.endsWith('Pane')){m.material.depthWrite=false;m.material.side=T.FrontSide;m.renderOrder=1}
+        m.castShadow=n==='ShaftSkin'||n==='CabSkin';
+        if(i>=0)doors[i].add(m);else if(n.startsWith('Cab'))carBody.add(m);
+      }
+      lamp=art.getObjectByName('ShaftGlow').material;
+      for(const node of [backup,simple,...leaves])node.removeFromParent();
+      art.name='Hub lift assembly';hubCase.add(art);
+    },'0.576.0-dev');
+    const tickHub=()=>{
+      const on=d.works.online;
+      carBody.position.y=hub.h-hub.low;
+      for(let i=0;i<4;i++)doors[i].position.x=hub.h===(i<2?hub.low:hub.high)?(i%2?1:-1)*1.39*hub.door:0;
+      if(lamp){lamp.color.setHex(on?0x81ffe2:0xff4d21);lamp.emissive.copy(lamp.color)}
+      ready.visible=!!on;locked.visible=!on;
+    };
+    return {tickHub,liftPad};
+  })();
   // Only the registered canopy shortcut deck/approach over the Wave Pool, not the
   // Japanese timber crossings or the stone/water below. Retain exact paving and collision.
   const waterfallBridgeFallback=group(live),bridgeTieIn=3;
@@ -2323,54 +2352,23 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     sectorMesh(49.55,51.7,-46.4,-34.45,1.9,19.16,0x976e54);
     // Solid return behind the terrace end wall, above the service corridor.
     sectorMesh(54,62,8.5,TR.marketStart+.25,19.85,28.15,0xa87957);
-    const L=CN.lift,LD=CN.landing;
-    // v0.76: the lift shaft crosses the slab's inner (lip) edge and its end, so a square hole was an invalid
-    // outline that triangulated solid over the shaft (the lift and rider rose through the slab). Trace one
-    // simple outline instead: the outer arc, then an inner edge at max(lip, far side of the shaft) per angle.
-    const inShaft=(x,z,m=0)=>Math.abs(x-L.x+O)<2.5+m&&Math.abs(z-L.z)<2.5+m;
-    const innerAt=a=>{const c=Math.cos(a*deg),n=Math.sin(a*deg);let r=TR.r0;while(r<TR.r1-.05&&inShaft(cx+r*c,cz+r*n,.02))r+=.01;return r};
-    {
-      const shape=new T.Shape(),outer=[...arc(TR.r1,TR.a0,TR.marketStart,64),...arc(TR.marketRadius,TR.marketStart,TR.backStart,24),...arc(TR.backRadius,TR.backStart,TR.a1,48)],inner=[];
-      for(let a=TR.a1;a>=TR.a0-1e-9;a-=.2){const r=innerAt(a);inner.push([cx+r*Math.cos(a*deg),cz+r*Math.sin(a*deg)])}
-      outer.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));for(const [x,z] of inner)shape.lineTo(x,-z);shape.closePath();
-      const slab=part(g,new T.ExtrudeGeometry(shape,{depth:1.03,bevelEnabled:false,curveSegments:1}),0xf2c794,0,19,0);slab.rotation.x=-Math.PI/2;
-      highStone.cap(slab,0xecbb89);
-    }
-    // The amber lip edge stops where the shaft reaches the lip.
-    let shaftA=TR.a0;while(shaftA<TR.a1&&innerAt(shaftA)<=TR.r0+.36)shaftA+=.1;
-    // v0.74 round landing over the lift: its outline is marched out from the centre to the disc edge,
-    // the terrace lip line or the lift shaft, whichever comes first.
-    {
-      const inside=(x,z)=>Math.hypot(x-LD.x,z-LD.z)<=LD.r&&Math.hypot(x-cx,z-cz)<=TR.r0+.02&&!(Math.abs(x-L.x+O)<2.5&&Math.abs(z-L.z)<2.5);
-      const shape=new T.Shape();
-      const west=L.x-O-2.52,near=L.z-2.52,corner=Math.atan2(near-LD.z,west-LD.x);
-      for(let i=0;i<360;i++){const a=i/360*Math.PI*2;let t=0;while(t<LD.r&&inside(LD.x+(t+.02)*Math.cos(a),LD.z+(t+.02)*Math.sin(a)))t+=.02;
-        const x=LD.x+t*Math.cos(a),z=LD.z+t*Math.sin(a);
-        // The radial outline stops at the first shaft hit. Keep the narrow
-        // outside return under the last newel, already solid in inLanding.
-        // Follow the same 0.02 clearance as the main shaft notch.
-        if(a>=corner&&a-2*Math.PI/360<corner){
-          shape.lineTo(west,-near);
-          const start=Math.acos((west-LD.x)/LD.r);
-          for(let j=0;j<=12;j++){
-            const t=start+(a-start)*j/12;
-            shape.lineTo(LD.x+LD.r*Math.cos(t),-LD.z-LD.r*Math.sin(t));
-          }
-        }else i?shape.lineTo(x,-z):shape.moveTo(x,-z)}
-      shape.closePath();
-      const disc=part(g,new T.ExtrudeGeometry(shape,{depth:1.03,bevelEnabled:false,curveSegments:1}),0xf2c794,0,19,0);disc.rotation.x=-Math.PI/2;
-      highStone.cap(disc,0xecbb89);
-      const edge=[];for(let i=0;i<=120;i++){const a=i/120*Math.PI*2,x=LD.x+(LD.r-.12)*Math.cos(a),z=LD.z+(LD.r-.12)*Math.sin(a);
-        if(Math.hypot(x-cx,z-cz)<TR.r0+.1&&!(Math.abs(x-L.x+O)<2.8&&Math.abs(z-L.z)<2.8))edge.push([x,21.2,z]);else if(edge.length>1){tube(railFallback,amber,edge.splice(0),.07)}else edge.length=0}
-      if(edge.length>1)tube(railFallback,amber,edge,.07);
-      for(let i=0;i<120;i+=4){const a=i/120*Math.PI*2,x=LD.x+(LD.r-.12)*Math.cos(a),z=LD.z+(LD.r-.12)*Math.sin(a);if(Math.hypot(x-cx,z-cz)<TR.r0-.2)rod(railFallback,amber,x,20.6,z,.05,1.2)}
-      // The landing's amber rim, as arcs that skip the shaft (a full ring crossed it).
-      {const pts=[];for(let i=0;i<=144;i++){const a=i/144*Math.PI*2,x=LD.x+(LD.r-.05)*Math.cos(a),z=LD.z+(LD.r-.05)*Math.sin(a);
-        if(!inShaft(x,z,.25))pts.push([x,18.8,z]);else{if(pts.length>1)tube(g,amber,pts,.18);pts.length=0}}
-        if(pts.length>1)tube(g,amber,pts,.18)}
-    }
+    // One continuous paved slab. The cutout is now wholly enclosed.
+    const LD=CN.landing,shape=new T.Shape();
+    const outline=[...arc(TR.r1,TR.a0,TR.marketStart,64),...arc(TR.marketRadius,TR.marketStart,TR.backStart,24),
+      ...arc(TR.backRadius,TR.backStart,TR.a1,48),...LD.lip.slice().reverse(),...arc(TR.r0,46,TR.a0,160).slice(1)];
+    for(const [i,[x,z]] of outline.entries())i?shape.lineTo(x,-z):shape.moveTo(x,-z);
+    shape.closePath();
+    const hole=new T.Path();
+    for(const [i,[x,z]] of LD.hole.entries())i?hole.lineTo(x,-z):hole.moveTo(x,-z);
+    hole.closePath();shape.holes.push(hole);
+    const slab=part(g,new T.ExtrudeGeometry(shape,{depth:1.03,bevelEnabled:false,curveSegments:1}),0xf2c794,0,19,0);slab.rotation.x=-Math.PI/2;
+    highStone.cap(slab,0xecbb89);
+    for(const y of [20.55,21.2])tube(railFallback,amber,LD.rail.map(([x,z])=>[x,y,z]),.07);
+    for(let i=0;i<LD.rail.length;i+=4){const [x,z]=LD.rail[i];rod(railFallback,amber,x,20.6,z,.058,1.2)}
+    const rim=LD.lip.map(([x,z])=>[x,18.84,z]);
+    tube(g,amber,rim,.17);
     sectorMesh(TR.r0,TR.r0+.35,TR.a0,bridgeTieIn,18.6,19,amber,undefined,waterfallBridgeFallback);
-    sectorMesh(TR.r0,TR.r0+.35,bridgeTieIn,Math.min(TR.a1,shaftA-.3),18.6,19,amber);
+    sectorMesh(TR.r0,TR.r0+.35,bridgeTieIn,46,18.6,19,amber);
     for(const wall of CN.wallsAbove)sectorMesh(wall.r0,wall.r1,wall.a0,wall.a1,wall.base,wall.h,wall===CN.endCap?0xb78257:0xc78f60);
     // Glazed wave tile flush with the short end facing the lift.
     const tile=group(g,48*Math.cos(68*deg),24.2,8+48*Math.sin(68*deg));
@@ -2404,9 +2402,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       for(const y of [20.55,21.2])tube(bars,amber,rail.map(([x,z])=>[x,y,z]),.07);
       for(const [x,z] of rail)rod(bars,amber,x,20.6,z,.06,1.2);
     }
-    const fit=group(g),liftArc=[60.2,66];
-    const inLD=(x,z)=>Math.hypot(x-CN.landing.x,z-CN.landing.z)<=CN.landing.r;
-    for(let a=TR.a0+1;a<liftArc[0];a+=2.4){const [[x,z]]=arc(TR.r0+.12,a,a,0);if(!inLD(x,z))rod(a<=bridgeTieIn?waterfallBridgeFallback:railFallback,amber,x,20.6,z,.05,1.2)}
+    const fit=group(g),liftArc=[55,66];
+    for(let a=TR.a0+1;a<46;a+=2.4){const [[x,z]]=arc(TR.r0+.12,a,a,0);rod(a<=bridgeTieIn?waterfallBridgeFallback:railFallback,amber,x,20.6,z,.05,1.2)}
     for(let a=TR.a0+2;a<TR.a1-1;a+=5.5){
       if(a>liftArc[0]-2&&a<liftArc[1])continue;
       const r=a*deg,c=Math.cos(r),n=Math.sin(r);
@@ -2441,7 +2438,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     bake(sun);
     bake(fit);
     tube(waterfallBridgeFallback,amber,arc(TR.r0+.12,TR.a0+.3,bridgeTieIn,24).map(([x,z])=>[x,21.2,z]),.07);
-    tube(railFallback,amber,arc(TR.r0+.12,bridgeTieIn,liftArc[0],46).filter(([x,z])=>!inLD(x,z)).map(([x,z])=>[x,21.2,z]),.07);
+    tube(railFallback,amber,arc(TR.r0+.12,bridgeTieIn,46,46).map(([x,z])=>[x,21.2,z]),.07);
   }
   // Timber garden screens on the exposed sections of the market back wall.
   // Follow the two wall radii so the lower trim stays flush behind the seats.
@@ -5055,7 +5052,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       if(!complete||parts.size)return;
       live.add(rails);
       railFallback.visible=false;
-    },'0.562.0-dev');
+    },'0.576.0-dev');
     waveView(0);
     wakes=raftWakes(live,d,player,splashdown.height,foamHeight);
   }
@@ -5348,13 +5345,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const updateGallery=pumpGalleryView(room,group(live,dx,0,dz),supply,d,player,scene,finishAsset);
   bake(room);
   worksDaylight(g,d);
-  const green=group(live);
-  // v0.73: the elevator sign, beacon and power label sit on the rim wall behind the tucked lift.
-  const LS=d.canopy.lift,lsX=LS.x-O,lsZ=LS.z,lsA=Math.atan2(-lsX,8-lsZ),lsU=[Math.sin(lsA),Math.cos(lsA)],onWall=(k)=>[lsX-lsU[0]*k,lsZ-lsU[1]*k];
-  {const [x,z]=onWall(3.05);label(g,'HUB ELEVATOR',x,16.2,z,5,1).rotation.y=lsA}
-  const liftBeacon=ball(live,tomato,...(([x,z])=>[x,14.6,z])(onWall(2.95)),.44);
-  {const [x,z]=onWall(2.98);var status=label(green,'POWER ONLINE',x,13.6,z,4,.8,'#00835e');status.rotation.y=lsA}
-
   // Level markers on the recessed rock face (Palm outlet): a dark plate per pump at its real water height, with a
   // level bar at the exact surface, left of the outlet like the approved concept.
   // The ticks stay at the true levels (2.9, 7.9); both labels sit above the final water (7.9), stacked, each with a slim
@@ -6243,8 +6233,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
 
     updateStatus();
     breakerTick(s.time,camera.position);
-    updateGallery(s);green.visible=!!works.exit.broken;
-    liftBeacon.material=paint(works.online?mint:tomato);
+    updateGallery(s);
     const opened=!!d.works.shutter.broken;
     splashdown(s,camera);
 
@@ -6295,7 +6284,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     car.position.y=L.h;
     liftOn.visible=d.connected;liftDead.visible=!d.connected;
     supply.visible=true;supplies(1,undefined,undefined,false,s);cellView(1,undefined,undefined,false,s);
-    liftPad.position.y=CN.lift.h;hubOn.visible=!!d.works.online;hubOff.visible=!d.works.online;
+    tickHub();
     // The dry bed gives way to the rising water only when the fill starts. The spill,
     // the pipe's gush and the drifting rings follow the restored flow.
     archSpring(s.time);
