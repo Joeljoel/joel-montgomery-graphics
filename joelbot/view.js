@@ -13,7 +13,7 @@ import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.36
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.622.0-dev';
+import {playerArt} from './player-art.js?v=0.625.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.622.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.618.0-dev';
 import {bossEffects} from './boss-view.js?v=0.571.0-dev';
@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.623.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.628.0-dev';
 import {landView} from './world.js?v=0.603.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';

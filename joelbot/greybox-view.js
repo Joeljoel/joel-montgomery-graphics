@@ -9,12 +9,12 @@ import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {replaceRainRock} from './divide-rain-art.js?v=0.491.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.491.0-dev';
-import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.489.0-dev';
+import {canopyBoardwalks} from './canopy-boardwalk.js?v=scribed-1';
 import {canopyWater} from './canopy-water.js?v=0.474.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.601.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.396.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
-import {canopyGrove} from './canopy-grove.js?v=0.611.0-dev';
+import {canopyGrove} from './canopy-grove.js?v=0.623.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.622.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.601.0-dev';
@@ -47,11 +47,11 @@ import {canopyDepth} from './canopy-depth.js?v=0.491.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.622.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=0.469.0-dev';
+import {dryCanopy} from './dry-canopy.js?v=loam-1';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.491.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.406.0-dev';
-import {canopyUnderstory} from './canopy-understory.js?v=0.611.0-dev';
-import {canopyView} from './canopy-lod.js?v=0.611.0-dev';
+import {canopyUnderstory} from './canopy-understory.js?v=0.623.0-dev';
+import {canopyView} from './canopy-lod.js?v=0.623.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.489.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
@@ -2400,6 +2400,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   for(const x of [-2.1,2.1])for(const z of [-1.8,1.8])box(serviceBackup,navy,x,7,z,.36,14,.36);
   const landingDoors=L.gates.map(b=>{
     const panel=group(live,lx,0,b.z);
+    panel.scale.x=.945;
+    if(b.z<L.z)panel.rotation.y=Math.PI;
     box(panel,amber,0,1.1,0,3.75,2.17,.12);
     return panel;
   });
@@ -2419,14 +2421,36 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     });
   }
   fadeThrough(bake(liftScreen));
+  let pilotMaterial;
+  function syncServiceLights(){
+    if(!pilotMaterial)return;
+    const tint=d.connected?0x13ff8a:0xff1b25;
+    pilotMaterial.color.setHex(tint);
+    pilotMaterial.emissive.setHex(tint);
+  }
+  parkAsset('PondFeed',kit=>{
+    const lenses=kit.getObjectByName('Pilot');
+    if(!lenses?.isMesh)return;
+    pilotMaterial=lenses.material;
+    pilotMaterial.emissiveIntensity=1.45;
+    // Use the existing cage sightline fade for the fixed lintel as the
+    // cab passes behind it. The translucent lens shares its live colour.
+    fadeThrough(kit);
+    for(const {solid,veil} of sightMeshes)if(solid===pilotMaterial){
+      veil.color=solid.color;veil.emissive=solid.emissive;
+    }
+    serviceTower.add(kit);
+    syncServiceLights();
+  },'pond-feed-guides-1');
   function updateService(free=true,camera){
+    syncServiceLights();
     // Keep mesh and gate outlines while the riding camera would cover Joelbot.
     const through=!free&&Math.abs(player.x-L.x)<1.92&&Math.abs(player.z-L.z)<2&&
       Math.abs(player.y-L.h)<2.7&&camera.position.z>L.z+1.68;
     for(const {m,solid,veil} of sightMeshes)m.material=through?veil:solid;
     for(let i=0;i<2;i++){
       const panel=landingDoors[i],gate=L.gates[i];
-      panel.visible=!gate.broken;panel.position.y=gate.h-2.2;
+      panel.position.y=gate.base;
     }
   }
   parkAsset('PondService',asset=>{
@@ -2436,7 +2460,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const [frame,gate,basket,carrier,truck]=parts;
     serviceBackup.removeFromParent();temporaryDeck.removeFromParent();serviceFoot.removeFromParent();
     serviceTower.add(frame);car.add(basket);cabin.add(carrier);
-    for(const panel of landingDoors){panel.clear();panel.add(gate.clone())}
+    for(const panel of landingDoors){panel.clear();panel.add(gate.clone());if(panel===landingDoors[0])fadeThrough(panel)}
     const guard=gate.clone();guard.position.set(0,10,1.81);serviceTower.add(guard);fadeThrough(guard);
     for(const sign of [-1,1]){
       const shoe=truck.clone();shoe.position.x=sign*(G.w/2-.16);
@@ -2667,8 +2691,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   canopyBrick(live,CN);
   const dryReach=dryCanopy(live,CN,d.pools.wave.waterfall,d.wave.surface,d.recess.rim,d.pools.wave);
   const GM=CN.geom,LVv=GM.levels,gAt=GM.groundAt;
-  const islandLanding=GM.pads.find(p=>p.id==='pavilion');
-  const cv0=new T.Color(),cBed=new T.Color(0x8a7a55),cWet=new T.Color(0x6b6f4e),cGrass=new T.Color(0x4f8a33),cLush=new T.Color(0x356f2a),cCut=new T.Color(0x77756c),cPath=new T.Color(0xe0b648),cWalk=new T.Color(0xcdb88a);
+  const cv0=new T.Color(),cBed=new T.Color(0x8a7a55),cWet=new T.Color(0x6b6f4e),cGrass=new T.Color(0x4f8a33),cLush=new T.Color(0x356f2a),cCut=new T.Color(0x77756c),cWalk=new T.Color(0xcdb88a);
   // v0.87: route lines (A/B/C and the plaza link) are drawn into the ground as paths; they are real floor (the landform).
   const boardwalks=canopyBoardwalks(live,CN);
   // The one-metre terrain triangles can poke through a skew cut
@@ -2725,27 +2748,20 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       if(x>124&&x<196&&z< -77&&h>LVv.bed+.2){
         const band=Math.min(1,(x-124)/11,(196-x)/9,(-77-z)/14,(-z-.35*(x-155)-83)/7);
         const fleck=.5+.24*Math.sin(.43*x+.36*z)+.22*Math.cos(.24*x-.61*z);
-        const mineral=h<LVv.water?silt:fleck>.47?loam:moss;
-        cv0.lerp(mineral,Math.max(0,band)*(.5+.39*fleck));
+        const mineral=h<LVv.water?silt:moss;
+        cv0.lerp(mineral,Math.max(0,band)*(.19+.34*fleck));
       }
-      if(!ch&&h>=19.99&&(nearRoute(x,z,1.4)||lookout(x,z))&&!(x>43&&x<58.5&&z>-46&&z<-19))cv0.copy(nearApproach(x,z,1.4)?paleC:cWalk);
+      if(!ch&&h>=19.99&&nearRoute(x,z,1.4)&&(nearApproach(x,z,1.4)||x<58||z>-38)&&!(x>43&&x<58.5&&z>-46&&z<-19))cv0.copy(nearApproach(x,z,1.4)?paleC:cWalk);
       // Same pale paving under the plaza slab, the stair apron, the bridge-foot lobe and the trail tongue (graded to the sand path).
       const inLand=LD.inPlaza(x,z)&&LD.edge(x,z)>=.9;
       if(inLand)cv0.copy(paleC);
       else if(z< -68&&z> -88&&!ch){const A=CN.routes.A,wTr=1.4+.9*Math.max(0,Math.min(1,(z+78)/7));
         if(A.slice(1).some((b,k)=>{const a=A[k],dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<wTr}))
           cv0.copy(paleC).lerp(cWalk,Math.max(0,Math.min(1,(-73-z)/10)))}
-      if(GM.pads.some(p=>p!==islandLanding&&p.id!=="entry"&&!p.outline&&x>=p.x0&&x<=p.x1&&z>=p.z0&&z<=p.z1))cv0.copy(cPath);
-      if((nearRoute(x,z,2.3))&&boardwalks.covers(x,z)&&!inLand&&!GM.pads.some(p=>x>=p.x0&&x<=p.x1&&z>=p.z0&&z<=p.z1))
-        cv0.copy(cGrass).lerp(cLush,Math.max(0,Math.min(1,(h-LVv.ground)/2.4)));
-      // Replace the pavilion's gold site marking with the existing grassy
-      // verge finish. Retain the actual timber slab and all stair joins.
-      if(!ch&&x>=islandLanding.x0-1&&x<=islandLanding.x1+1&&z>=islandLanding.z0-1&&z<=islandLanding.z1+1){
-        const edge=Math.max(islandLanding.x0-x,x-islandLanding.x1,islandLanding.z0-z,z-islandLanding.z1);
-        const feather=Math.max(0,1-Math.max(0,edge)/2);
-        cv0.lerp(cLush,.72*feather).lerp(moss,.18*feather*(.6+.4*Math.sin(x*.83+z*1.2)));
-      }
-      const n=(inLand?.006:.04)*Math.sin(x*1.7+z*.9)*Math.cos(z*1.3-x*.4);cv0.offsetHSL(0,0,n);
+      // No path-colour stencil below the raised decks. Retain grass
+      // and a softer moss shadow under timber, even at oblique edges.
+      if(!ch&&!inLand&&boardwalks.covers(x,z))cv0.multiplyScalar(.91);
+      const n=(inLand?.006:.012)*Math.sin(x*1.7+z*.9)*Math.cos(z*1.3-x*.4);cv0.offsetHSL(0,0,n);
       id[j*nx+i]=pos.length/3;pos.push(x,h,z);col.push(cv0.r,cv0.g,cv0.b);
     }
     // Split the existing outlet-bank faces at the two colour stops on each
@@ -2948,8 +2964,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // The structural bed also closes the saw cuts beneath the individual boards.
     for(const p of [...GM.pads,{id:'pier',outline:CN.pier.outline,h:CN.pier.h}]){
       if(p.id==='entry')continue; // Sandstone checkpoint at the terrace.
-      const pad=backup(p.id,live),f=p.id==='pavilion'?.3:0;
-      const outline=p.outline||[[p.x0-f,p.z0-f],[p.x1+f,p.z0-f],[p.x1+f,p.z1+f],[p.x0-f,p.z1+f]];
+      const pad=backup(p.id,live);
+      if(p.id==='pavilion'||p.id==='junction')continue; // fitted as full walking bays below
+      const outline=p.outline||[[p.x0,p.z0],[p.x1,p.z0],[p.x1,p.z1],[p.x0,p.z1]];
       shade.slab(outline,p.h-.075,'Canopy timber platforms');
       const shape=new T.Shape(outline.map(([x,z])=>new T.Vector2(x,-z)));
       const depth=p.id==='pier'?.40:.24;
@@ -3098,7 +3115,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       [198,-99,8,5,6,2]
     ];
     const banks=[
-      [132.5,-109,3,3,2,2],[136,-113,4.4,4,4.6,3],[141,-116.6,4,2.7,3.2,2],
+      [133.75,-108.45,2.29,2.1,2,2],[136.65,-113,3.65,3.36,4.6,3],[141,-116.25,3.6,2.42,3.2,2],
       [148,-117,3.6,3.5,4.5,3],[150,-114,2.1,1.6,1.3,1],
       [160,-116,3.6,3.6,2.5,2],[165,-116.6,4.4,3.6,5.8,3],[170,-114,4.3,4,4.2,3],
       [174,-110,3.2,3.6,3.2,2],[177,-107,2.8,3.4,2.3,2],
@@ -3323,8 +3340,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // the culvert boss clearance and the spillway banks. Deterministic so every host renders the same court.
   {
     const P=GM.plateau,spanPts=Object.values(CN.spans).flatMap(sp=>sp.segs.flatMap(s=>Array.from({length:Math.ceil(s.L/1.5)+1},(_,i)=>{const u=Math.min(s.L,i*1.5);return [s.a[0]+s.ux*u,s.a[1]+s.uz*u]})));
+    const hedgeSpacing=CN.hedges.map(h=>h.reserve||h);
     const clear=(x,z,r,river=false)=>!(x>70&&x<94&&z>-39&&z<-12&&!(river&&x>=89&&z<=-29))&&spanPts.every(([a,b])=>Math.hypot(a-x,b-z)>r)&&!GM.pads.some(p=>x>p.x0-2&&x<p.x1+2&&z>p.z0-2&&z<p.z1+2)&&Math.hypot(x-(CN.boss.x-O),z-CN.boss.z)>CN.boss.r+1&&
-      !nearRoute(x,z,r+1)&&!(x<62&&z>-56)&&!(x<80&&z>-22)&&CN.hedges.every(h=>Math.abs(x-h.x+O)>h.w/2+1.5||Math.abs(z-h.z)>h.d/2+1.5);
+      !nearRoute(x,z,r+1)&&!(x<62&&z>-56)&&!(x<80&&z>-22)&&hedgeSpacing.every(h=>Math.abs(x-h.x+O)>h.w/2+1.5||Math.abs(z-h.z)>h.d/2+1.5);
     let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
     // Follow the actual meander. Leave windows at the bridges, the rock
     // lookout and the spill. Low planting occupies the strip below the trees.
@@ -3764,7 +3782,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         ["Bloom",166,-68.5,1.13],["Bloom",170.5,-68.5,1.07],["Tuft",170.5,-67,1.1],["Shade",152.5,-118,0.88],["Fanleaf",151,-115,1.19],
         ["Firebird",155.5,-119.5,1.32],["Bush",146.5,-118,1.21],["Fanleaf",158.5,-119.5,1.19],["Tuft",152.5,-119.5,0.91],["Tuft",151,-118,1.08],
         ["Fern",151,-119.5,1.15],["Tuft",151,-116.5,1.14],["Fern",151,-121,1.14],["Tuft",152.5,-121,1.11],["Bush",137.5,-113.5,1.36],
-        ["Aroid",137.5,-116.5,1.21],["Fanleaf",137.5,-110.5,1.48],["Fanleaf",134.5,-113.5,1.36],["Tuft",139,-113.5,1.07],["Tuft",139,-112,0.97],
+        ["Aroid",137.5,-116.5,1.21],["Fanleaf",137.5,-110.5,1.48],["Fanleaf",133.0,-115.34,.83],["Tuft",139,-113.5,1.07],["Tuft",139,-112,0.97],
         ["Fern",137.5,-115,0.92],["Tuft",137.5,-112,1.03],["Tuft",136,-113.5,0.9],["Bloom",139,-116.5,1.02],["Shade",154,-86.5,0.8],
         ["Aroid",157,-86.5,1.39],["Bush",151,-86.5,1.24],["Bush",152.5,-83.5,1.21],["Bloom",155.5,-88,1.13],["Fern",155.5,-86.5,1.12],
         ["Fern",154,-88,0.99],["Tuft",155.5,-85,0.89],["Tuft",152.5,-86.5,0.89],["Fern",154,-85,0.97],["Shade",137.5,-85,0.83],
@@ -3860,7 +3878,14 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         ['Broad',84.9,-129,1.06],['Broad',203.4,-21,1.12],['Tier',156.9,-117,1.13],['Broad',114.9,-58.5,.91],['Broad',135.9,-132,1.04],
         ['Broad',171.9,-114,1.11],['Broad',59.4,-102,.89],['Broad',101.4,-6,1.12],['Broad',156.9,-88.5,1.09],['Broad',128.4,-88.5,1.11],
         ['Broad',128.4,-73.5,1.15],['Broad',183.9,-18,1.13],['Broad',111.9,-13.5,1.19],['Tier',98.4,-57,1.11],['Broad',59.4,-126,1.14],
-        ['Broad',69.9,-108,1.12],['Broad',86.4,-91.5,1.01],['Broad',44.4,-79.5,1.01]
+        ['Broad',69.9,-108,1.12],['Broad',86.4,-91.5,1.01],['Broad',44.4,-79.5,1.01],
+        // v0.623 east bank: four uneven groups on the barest stretches only (behind the plaza lawn, the lagoon's far
+        // rim, the north-east lawn beside its shade tree, and west of the inlet). The rim keeps its z -61 to -47
+        // window, and the Stone and Tidal aprons, landings and bridge ends stay open under the same tests as above.
+        ['Broad',181.5,-10.5,1.02],['Tier',186.5,-11.8,.98],['Broad',192,-10,1.1],['Broad',193.4,-15.3,.92],['Tier',197.4,-11.4,1.08],['Broad',202.4,-10.2,1.04],
+        ['Broad',228.5,-68.5,.93],['Tier',223.6,-65,.9],['Broad',228.5,-63.6,.95],
+        ['Broad',206,-94,1],
+        ['Broad',149.5,-92,.98],['Broad',157,-97,.95],['Tier',161.8,-95.4,1]
       ];
       // Crowns also stay a metre clear of where the chase camera swings on every bend, walked either way.
       for(const [kind,x,z,s] of groves){
@@ -3881,11 +3906,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       const start=dec.children.length;
       box(dec,0x4b8a42,x,(base+h.h)/2,h.z,h.w,h.h-base,h.d,.6);for(let i=0;i<3;i++)ball(dec,0x5aa04d,x+(i-1)*h.w/3.5,h.h-.1,h.z+(i-1)*h.d/3.5,Math.max(1.2,h.w/2.6),.9,Math.max(1.2,h.d/2.6));
       // v0.429: the same solid screen, drawn as a two-storey broadleaf thicket from the Understory kit. The
-      // collider is unchanged; the planting covers its full footprint and height, with ferns at the foot.
+      // collider is unchanged; the planting covers its fitted footprint and height, with ferns at the foot.
       under.hold(dec,start);
       const long=h.w>h.d,L=Math.max(h.w,h.d),Wd=Math.min(h.w,h.d),ht=h.h-h.ground,n=Math.ceil(L/1.35);
       // Tuck the fronds back inside the screen on the inlet turn.
-      const trim=x===188?.73:1;
+      const trim=h.reserve?.83:1;
       const at=(t,u)=>long?[x+t,h.z+u]:[x+u*trim,h.z+t*trim],lo=trim*(Wd/2+.3)/1.21;
       for(let i=0;i<n;i++){
         const t=-L/2+(i+.5)*L/n,w=Math.sin(i*2.3+x);
@@ -3893,7 +3918,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         [u,v]=at(t+.4*w,-.2*w);under.add(i%3===1?'Aroid':'Bush',u,h.ground+ht*.4,v,i*2.7,lo*.8,ht*.6/(i%3===1?1.26:1.05)).src='hedge';
         for(const side of [-1,1])if((i+(side>0))%2){[u,v]=at(t,side*(Wd/2+.45));under.add(i%4?'Fern':'Tuft',u,gAt(u,v)-.06,v,i+side,.9+.15*w).src='hedge'}
       }
-      for(const end of [-1,1]){const [u,v]=at(end*(L/2+.5),0);under.add('Aroid',u,gAt(u,v)-.07,v,end*1.3+x,1.15).src='hedge'}
+      for(const end of [-1,1]){const [u,v]=at(end*(L/2+.5),0);under.add('Aroid',u,gAt(u,v)-.07,v,end*1.3+x,h.reserve?.68:1.15).src='hedge'}
     }}
   for(const args of palmTrees)westGrove.forest.palmSite(...args);
   // Small, open planting at the two turf roots. Keep the running line between
@@ -3910,6 +3935,17 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     ['Tuft',-134.67,-6.28,.2,.41],['Tuft',-135.51,-5.53,1.6,.36],
     ['Tuft',-133.12,-6.21,2.4,.41],['Tuft',-132.64,-6.47,2.1,.26]
   ])under.add(key,x,grove.h-(key==='Fern' ? .06 : .018),z,yaw,s);
+  // Set back the lookout planting and east stair clumps after seeded placement.
+  // Later random draws and the cell / LOD policy remain untouched.
+  for(const it of under.items){
+    if(it.src==='bend'&&it.z>=-121&&it.z<=-118&&(it.x===152.5||it.x===155.5)){
+      const x=it.x+(it.x<154?-1.06:1.32);
+      it.y+=gAt(x,it.z)-gAt(it.x,it.z);it.x=x;
+    }
+    if(it.src!=='pocket'||it.x<183||it.x>185||it.z< -114||it.z> -112.5)continue;
+    const x=it.x+.62,z=it.z+2.32;
+    it.y+=gAt(x,z)-gAt(it.x,it.z);it.x=x;it.z=z;
+  }
   westGrove.install();under.install();
   // Keep static Canopy detail local so the main and shadow cameras can
   // frustum-cull it independently. Some tubes use absolute vertex coordinates,

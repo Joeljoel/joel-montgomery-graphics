@@ -946,20 +946,24 @@ function createGreybox(){
   lift.frontGuard=serviceRail(-112,-45.18,3.92,.23,24.2,2.28);
   serviceRail(-112,-47,4,4,26.1, .42);
   serviceRail(-123.91,-47,.16,4,13.18,1.18);
-  const landingDoors=lift.gates=[serviceRail(-112,-44.86,3.94,.18,12,2.2),serviceRail(-112,-49.14,3.94,.18,24.2,2.2)];
+  const landingDoors=lift.gates=[serviceRail(-112,-44.8,3.76,.24,14.2,2.2),serviceRail(-112,-49.2,3.76,.24,24.2,2.2)];
   const liftHood=serviceRail(-112,-47,3.72,3.69,15.25,.26);
   liftHood.riverPart=true;
-  function serviceDoors(p){
-    // Retract into the landing sill as the operator approaches. Keep clear
-    // while occupied, then close before the existing departure time.
-    const near=p&&Math.abs(p.x-lift.x)<5.7&&p.y<15;
-    const front=near?clamp((p.z+42)/2):1;
+  // The ordinary collision probe is one metre above the feet. Reserve the
+  // rest of the helmet under the lifting edge, including during a jump.
+  for(const gate of landingDoors)gate.bottomAt=()=>gate.base-.73;
+  function serviceDoors(p,powered=false,dt=0){
+    const near=p&&Math.abs(p.x-lift.x)<5.7&&p.y<15&&p.z< -41.45;
     for(let i=0;i<2;i++){
       const gate=landingDoors[i],floor=i?lift.high:lift.low;
-      const shut=lift.h!==floor||lift.goal!==floor;
-      const close=shut?1:Math.max(lift.arrival||0,i?0:front,lift.armed?clamp((lift.dwell-.23)/.27):0,i?clamp((lift.idle-1.73)/.27):0);
-      gate.h=floor+2.2*close*close*(3-2*close);
-      gate.broken=close===0;
+      const served=powered&&lift.h===floor&&lift.goal===floor;
+      const leaving=lift.armed&&lift.dwell>=.15||i&&lift.idle>=1.65;
+      const open=served&&!leaving&&(i||near);
+      // A reversal runs back along the same eased stroke. Reset parks
+      // both leaves on the sill, and transit requires both fully seated.
+      const u=gate.stroke=served&&p?clamp((gate.stroke||0)+dt*(open?1/.39:-1/.34)):0;
+      gate.base=floor+2.2*u*u*(3-2*u);
+      gate.h=gate.base+2.2;
     }
     liftHood.base=lift.h+2.99;liftHood.h=liftHood.base+liftHood.thickness;
   }
@@ -2105,7 +2109,7 @@ null,
     car.x=stop==='overlook'?station.endX:station.startX;
     car.z=car.goal=stop==='overlook'?station.end:station.start;
     car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
-    lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true;lift.arrival=0;serviceDoors();alignCarrier()}
+    lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true;serviceDoors(null,d.connected);alignCarrier()}
   d.clear=()=>{d.salvage.restore();shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
   d.placeTestStart=p=>{
     const [,,position,yaw=0]=starts[testing];
@@ -2798,10 +2802,8 @@ null,
     const inside=Math.abs(p.z-lift.z)<1.57&&Math.abs(p.x-lift.x)<1.7;
     const atSill=Math.abs(p.x-lift.x)<2.05&&Math.abs(p.z+49)<.62&&p.y>21.9;
     if(lift.h===lift.high&&atSill)lift.idle=0;
-    const travelling=lift.h!==lift.goal;
     runLift(lift,p,dt,d.connected,riding,inside);
-    lift.arrival=travelling&&lift.h===lift.goal?1:Math.max(0,(lift.arrival||0)-dt/.24);
-    serviceDoors(p);
+    serviceDoors(p,d.connected,dt);
     hubCabin(p,dt);
     canopyTick(p,dt);
   };
@@ -2810,7 +2812,7 @@ null,
   function runLift(L,p,dt,powered,riding,inside,speed=3.2){
     if(!powered)return;
     if(riding){L.dwell=inside?L.dwell+dt:0;L.idle=0}else{L.dwell=0;L.idle+=dt;L.armed=true}
-    if(L.h===L.goal){
+    if(L.h===L.goal&&landingDoors.every(g=>g.stroke===0)){
       if(riding&&L.armed&&L.dwell>.5){L.goal=L.h<=L.low?L.high:L.low;L.armed=false}
       else if(!riding&&L.h>=L.high&&L.idle>2)L.goal=L.low;
     }
@@ -3583,13 +3585,18 @@ null,
    // Keep the seeded forest tied to the original planting exclusions.
    // Walk the outside of the thicket, not diagonally through its collider.
    canopy.plantingC=canopy.routes.C.slice();
-   canopy.routes.C.splice(canopy.routes.C.indexOf(s0),0,[130,-112]);
-   canopy.routes.C.splice(canopy.routes.C.indexOf(i1)+1,0,[191.72,-92.32],[190.9,-96.9],[186.8,-97.73]);
+   canopy.routes.C.splice(canopy.routes.C.indexOf(s0),0,[130.1,-119.82],[130.1,-111.5]);
+   canopy.routes.C.splice(canopy.routes.C.indexOf(i1)+1,0,[191.05,-91.4],[191.05,-96.65],[186.8,-97.73]);
    canopy.junction=padC('junction');canopy.culvertApproach=[112,-119]}
   // Sightline screens (solid planting / rock piles) on land, clear of every route.
   const screen=(x,z,w,dd,ht,kind='canopyHedge')=>{const g=groundAt(x,z),b=bed(x,z,w,dd,g+ht,kind,g+ht+8);b.ground=g;return b};
   canopy.hedges=[screen(43,-96,3,9,2.6),screen(66,-128,9,3,2.6,'canopyRock'),screen(126,-82,8,3,2.4),screen(92,-36,3,7,2.4,'canopyRock'),
     screen(188,-92,3,7,2.4),screen(140,-128,8,3,2.4,'canopyRock'),screen(226.5,-56,2,8,2.6)];
+  // The inlet screen previously occupied the inside of the lower step.
+  // Keep its old exclusion for the seeded grove, fit the solid bed to the trimmed plants.
+  const thicket=canopy.hedges.find(h=>h.x===origin+188);
+  thicket.reserve={x:thicket.x,z:thicket.z,w:thicket.w,d:thicket.d};
+  Object.assign(thicket,{x:origin+187.58,z:-92.81,w:2.12,d:4.14});
   // Solid cores on the dry shoulders only; leave the river bed and ring lane open below the lintel.
   canopy.outcrop=[bed(144,-114,6,4.6,28.4,'riverStone'),bed(148,-96,6,4.6,28.4,'riverStone'),
     bed(146,-105,5,15,30,'riverStone',3.4)];
@@ -6686,7 +6693,12 @@ function canopyDeckBays(){
       // The final level bay can widen around a bridge corner. First
       // field is the edge to split, followed by the additional vertices.
       if(apron && i===cuts.length-1)corners.splice(apron[0],0,...apron.slice(1));
-      const bay={corners,height,length:q.u-p.u};
+      index(bays,{corners,height,length:q.u-p.u});
+    }
+    routes.push({id,bays});
+  }
+  function index(bays,bay){
+      const {corners}=bay;
       bays.push(bay);
       const xs=corners.map(p=>p[0]),zs=corners.map(p=>p[1]);
       for(let x=Math.floor(Math.min(...xs));x<=Math.max(...xs);x++)
@@ -6695,8 +6707,10 @@ function canopyDeckBays(){
           if(!cells.has(k))cells.set(k,[]);
           cells.get(k).push(bay);
         }
-    }
-    routes.push({id,bays});
+  }
+  // Scribed polygons use the same full-width cuts as the exported timber.
+  function landing(id,corners,height){
+    const bays=[];index(bays,{corners,height});routes.push({id,bays});
   }
   // [first riser, tread depth, riser count, signed rise]. Landings span turns.
   run('03',[[108.39,-68.77],[120,-62],[140,-52],[150,-48.43]],23.6,
@@ -6720,25 +6734,48 @@ function canopyDeckBays(){
     [[43.6,.78,5,-.20]],[1.39,.164], [0,1.4]);
   run('pavilionNorth',[[101.4,-76.3],[101,-93.34],[93.8713,-97.3424]],23.58,
     [[.65,.73,3,.20],[8.72,.54,13,-.20]],[1.4,0],[1.75,.96],[2,[91.18,-95.52]]);
-  run('junction',[[102.6247,-113.3456],[101,-117]],21.61,[],[1.75,.96],[1.4,0]);
-  run('westSill',[[108.6,-111.5],[106,-112],[104.5,-117]],21.61,[],[0,-1.5],[1.4,0]);
-  run('arch',[[127.4,-111.5],[130,-112],[132,-120],[150,-124],[176,-122],[178.236,-117.528]],21.59,
-    [[1.22,.7,1,.19],[11.96,.83,5,.18]],[0,1.5],[-1.252,.626]);
+  // Facet the pavilion at the three flight mouths, including the diagonal south walk.
+  const west=routes[1].bays.at(-1).corners,east=routes[0].bays[0].corners;
+  landing('pavilion',[west[2],[97.152,-75.36],[98.092,-76.3],[108.16,-76.3],
+    [east[1][0],-75.36],east[1],east[0],west[3]],23.48);
+  // One wide throat between the two bridges. No sliver of walkable infill.
+  landing('junction',[[94,-124],[95,-125],[105,-125],[106,-124],[106,-117],
+    [106.9,-113],[108.6,-113],[108.6,-110],[105.7,-110],[104.11615,-112.5299],
+    [101.13326,-114.16137],[99.2,-117],[95,-117],[94,-118]],21.635);
+  // Square the two turns on the stone side. Put the first riser clear of the bend.
+  run('stoneSill',[[127.4,-111.5],[128.7,-111.5]],21.59,[],[0,1.5],[0,1.5]);
+  landing('stoneFoot',[[128.7,-113],[131.5,-113],[131.5,-110.4],[131.1,-110],[128.7,-110]],21.78);
+  run('stoneRun',[[130.1,-113],[130.1,-118.25]],21.78);
+  const sx=133.38,sz=-120-(sx-132)*2/9;
+  run('arch',[[sx,sz],[150,-124],[176,-122],[178.236,-117.528]],21.96,
+    [[.83,.83,4,.18]],null,[-1.252198,.626099]);
+  const arch=routes.at(-1).bays,foot=arch[0].corners;
+  landing('stoneHead',[[128.7,-118.25],[128.7,-120.35],[129.6,-121.25],foot[1],foot[0],[131.5,-118.25]],21.78);
   run('lookout',[[154,-122.288],[154,-115.5]],22.52,[[.84,.83,5,-.19]],[-1.4,-.108]);
-  run('westStair',[[142.7,-125.7],[143.18,-123.918]],22.59,[],[-1.52,.29],[-1.367,.304]);
-  run('eastStair',[[182.5,-115.7],[181.57,-114]],22.62,[],[-1.29,.86],[-.41,-.82],[2,[185.1,-114.5],[183.05,-112.3]]);
-  run('lagoonTurn',[[186.80,-97.73],[190.9,-96.9],[191.72,-92.32],[189.66687,-89.244]],22.4,
-    [[6.33,.61,3,-.18],[10.15,.64,2,-.18]],[-1.326,.449],[-1.23,-.859]);
+  // Project the stair feet onto the actual through-walk edges.
+  const [,bank,tip]=arch[4].corners;
+  const verge=x=>bank[1]+(x-bank[0])*(tip[1]-bank[1])/(tip[0]-bank[0]);
+  landing('westStair',[[141.177,-125.4124],[144.223,-125.9876],[144.48,-125.18],
+    [145.62,verge(145.62)],[140.66,verge(140.66)],[141.14,-124.47]],22.62);
+  // The eastern flight runs almost parallel to the lower walk. Give
+  // it a full step-off bay instead of projecting a needle onto that edge.
+  const outside=routes[4].bays.at(-1).corners[0],edgeX=z=>outside[0]+.5*(z-outside[1]);
+  landing('eastStair',[[181.21032,-114.84022],[183.78968,-116.55978],
+    [185.08,-114.624],[184.91,-113.774],[edgeX(-112.06),-112.06],[edgeX(-114.8),-114.8]],22.63);
+  // Both direction changes happen on level half-landings. The five equal
+  // risers run square to the side beams between them.
+  const elbow=routes[4].bays[0].corners;
+  landing('lagoonBend',[elbow[1],elbow[0],[191.55,-98.179],[192.45,-97.279],
+    [192.45,-95.05],[189.65,-95.05],[189.65,-95.39]],22.37);
+  run('lagoonSteps',[[191.05,-95.05],[191.05,-91.55]],22.19,[[.7,.7,4,-.18]]);
+  landing('lagoonToe',[[189.65,-91.55],[192.45,-91.55],[192.45,-90.55],
+    [190.8966,-88.385],[188.4371,-90.103]],21.47);
   run('inlet',[[180.08,-74.6],[180.33313,-75.88097]],21.60,[],[1.374,.27],[1.23,.859]);
   run('east',[[167.13435,-63.77931],[169.934,-63.836]],21.54,[],[2.037,.510],[.028,1.4],[2,[165.9,-66],[169.7,-66]]);
   run('outlet',[[177.78708,-60.61497],[179,-58.7],[185.93036,-52.12979]],21.58,[],[-1.3997,.02846],[-1.427,.461]);
   run('cove',[[158,-47],[162.74065,-46.22069]],21.68,[],[0,1.4],[2.037,.51],[4,[164.2,-43.69],[160,-44.15]]);
   const links=routes.splice(5);
   function at(x,z){
-    // Taper between the north junction and west sill. Match the closing
-    // board alone, never extend the timber over the water.
-    const along=z+117;
-    if(along>=0&&along<=4.72&&Math.abs(x-102.75-.359*along)<=.35-.0695*along)return 21.61;
     const list=cells.get(Math.floor(x)*512+Math.floor(z));
     if(list)for(const bay of list){
       // A bridge elbow can have a re-entrant corner. Use the same

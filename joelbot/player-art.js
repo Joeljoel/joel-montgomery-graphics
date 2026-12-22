@@ -70,7 +70,7 @@ export function playerArt(rig,animate,finish){
       drink.scale.setScalar(rig.lounge);
       drink.rotation.z=-.045+.035*Math.sin(2.6*s.time);
     }else if(drink)drink.visible=false;
-    display?.();
+    display?.(s.clawFear?.load??0);
     if(globalThis.__outfitProbe)globalThis.__outfitProbe.avatar=!!skin;
     dress.tick(p,s,frame);
     rare.update(frame.rare);
@@ -241,18 +241,16 @@ function visorDisplay(asset,rig){
           mask=(y==2.&&x==6.||y==1.&&x>=4.&&x<=6.||
                 y==0.&&x>=2.&&x<=5.||y== -1.&&x<=4.||y== -2.&&x<=2.)?1.:0.;
         }
-        // Frightened: wide round eyes with pinprick pupils on the claw, under brows raised in the middle.
-        // x opens the shape, y squeezes it on a jolt, z trembles the pupils by whole cells.
+        // Solid startled capsules. The existing brace load raises the inner
+        // corners by clipping whole LEDs. The helmet lattice never moves.
         if(ledFear.x>.35){
-          float open=clamp((ledFear.x-.35)/.5,0.,1.);
-          vec2 e=vec2(abs(cell.x)-17.5,cell.y+2.);
-          vec2 r=vec2(mix(5.5,9.6,open),mix(12.,13.4,open)*(1.-.42*ledFear.y));
-          float ball=1.-step(1.,dot(e/r,e/r));
-          vec2 iris=vec2(cell.x-sign(cell.x)*17.5-ledFear.z,e.y-5.*open*(1.-.5*ledFear.y));
-          ball*=mix(1.,step(1.,dot(iris/vec2(3.1,4.1),iris/vec2(3.1,4.1))),step(.5,open));
-          float lid=floor(17.5+4.*open-.34*e.x)+.5;
-          float brow=step(abs(e.x),9.)*step(abs(cell.y-lid),1.1);
-          mask=max(ball,brow*step(.5,open));
+          float brace=ledFear.z;
+          vec2 e=vec2(abs(cell.x)-17.5,cell.y-mix(1.,1.9,brace));
+          vec2 halfSize=mix(vec2(6.9,15.),vec2(6.3,14.7),brace);
+          float radius=mix(2.6,2.5,brace);
+          vec2 edge=abs(e)-halfSize+radius;
+          mask=step(length(max(edge,0.)),radius);
+          mask*=step(cell.y,mix(16.,14.3-.65*e.x,brace));
         }
         vec2 footprint=max(fwidth(grid),vec2(.001));
         vec2 coverage=clamp((.395-abs(grid-cell))/footprint+.5,0.,1.);
@@ -262,10 +260,10 @@ function visorDisplay(asset,rig){
         #include <opaque_fragment>`);
   };
   left.visible=right.visible=false;
-  return ()=>{
+  return brace=>{
     shaded.value=asset.userData.clipShades?1:0;
     sleep.value=rig.sleepyLid?1:0;
-    if(rig.fear>0)fear.value.set(rig.fear,rig.fearJolt,Math.round(1.1*Math.sin(performance.now()*.031)));
+    if(rig.fear>0)fear.value.set(rig.fear,rig.fearJolt,brace);
     else fear.value.set(0,0,0);
     const scale=rig.eyes[0].scale;
     size.value[0]=.031+.020*(scale.x-1);

@@ -2,17 +2,19 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {bake} from './models.js?v=0.10.0';
-import {blendPair,canopyTiers,settling} from './canopy-lod.js?v=0.611.0-dev';
+import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.623.0-dev';
 
 // v0.429 Canopy Court understory: ferns, broadleaf aroids, shrubs, sedge and ginger tufts, plus a buttressed shade
 // tree, from the Blender kit Understory.glb (source ../Joelbot/canopy-foliage429/build.py, Understory.blend).
 // Placement is computed once by greybox-view.js; this module only batches it. Every unit keeps the kit's own
 // Principled material (one shared MeshStandardMaterial, vertex pigment, double-sided). Low planting is merged per
-// 24 m cell so frustum culling stays local and never casts shadows. v0.611: each plant settles into the turf
-// between 50 and 64 m, and a cell is only skipped once its nearest plant is fully down (it used to blink out as a
-// block, with plants as near as 35 m). Hedge screens stand for solid colliders and stay up. Trees are instanced
-// and cross-dissolve one at a time (canopy-lod.js). No colliders, no per-frame allocation.
-const CELL=24,SETTLE=[50,64],DEPTH=2.8,BAND=[32,44],TREES={Shade:1,Broad:1,Tier:1};
+// 24 m cell so frustum culling stays local and never casts shadows. Hedge screens stand for solid colliders and keep
+// full detail. Trees are instanced and change tier one at a time (canopy-lod.js). No colliders, no per-frame allocation.
+// v0.623 (source blender/build_canopy.py): Broad and Tier are leaf sprays on real boughs, and every bed plant has a
+// distant silhouette (<Plant>Bed, 12 to 62 triangles). Beds never leave the bank: a cell draws either its close mesh,
+// whose leaves slide onto the distant blades between 26 and 44 m, or the distant mesh.
+const CELL=24,BED=[26,44],BAND=[32,44],TREES={Shade:1,Broad:1,Tier:1},SLIDES=['Broad','Tier'];
+const LOW=['Fern','Aroid','Bush','Tuft','Bloom','Fanleaf','Firebird','Lily'];
 export function canopyUnderstory(live){
   const items=[],fallback=new T.Group();fallback.name='Understory fallback';live.add(fallback);
   const cells=[],m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),p=new T.Vector3(),s=new T.Vector3();
@@ -29,35 +31,54 @@ export function canopyUnderstory(live){
       if(!items.length)return;
       parkAsset('Understory',lib=>{
         const src={};
-        for(const k of ['Fern','Aroid','Bush','Tuft','Bloom','Shade','ShadeFar','Broad','BroadFar','Tier','TierFar','Fanleaf','Firebird','Lily']){
+        for(const k of [...LOW,...LOW.map(k=>k+'Bed'),'Shade','ShadeFar','Broad','BroadFar','Tier','TierFar']){
           const o=lib.getObjectByName(k);
           if(!o?.isMesh||!o.geometry.attributes.color)return;   // keep the placeholders if the kit is incomplete
           src[k]=o;
         }
-        const material=src.Fern.material,low=settling(material,SETTLE,DEPTH),groups=new Map(),trees=new Map();
+        if(![...LOW,...SLIDES].every(k=>src[k].geometry.attributes._far))return;
+        const material=src.Fern.material,low=slidingBed(material,BED),groups=new Map(),trees=new Map();
         for(const it of items){
           q.setFromEuler(e.set(0,it.yaw,0));p.set(it.x,it.y,it.z);s.set(it.sx,it.sy,it.sz);m.compose(p,q,s);
           if(TREES[it.key]){
             if(!trees.has(it.key))trees.set(it.key,[]);
-            trees.get(it.key).push({matrix:m.clone()});
+            // A restrained hue and value shift, steady for each position.
+            const hue=Math.sin(it.x*.71+it.z*1.37),tone=Math.cos(it.x*.43-it.z*.59);
+            trees.get(it.key).push({matrix:m.clone(),color:new T.Color(1+.13*hue,1+.07*tone,1-.09*hue)});
             continue;
           }
           const tier=it.src==='hedge'?'hedge':'low',id=tier+':'+Math.floor(it.x/CELL)+','+Math.floor(it.z/CELL);
-          if(!groups.has(id))groups.set(id,{tier,near:[]});
-          groups.get(id).near.push(src[it.key].geometry.clone().applyMatrix4(m));
+          if(!groups.has(id))groups.set(id,{tier,near:[],far:[]});
+          const g=groups.get(id),close=src[it.key].geometry.clone();
+          if(tier==='low'){
+            close.attributes._far.applyMatrix4(m);
+            g.far.push(src[it.key+'Bed'].geometry.clone().applyMatrix4(m));
+          }else close.deleteAttribute('_far');
+          g.near.push(close.applyMatrix4(m));
         }
         const kit=new T.Group();kit.name='Canopy understory';
         tiers=canopyTiers(kit,BAND);
-        const blend=blendPair(material,BAND);
+        const blend=blendPair(material,BAND),slide=slidingTree(material,BAND);
         for(const [key,items] of trees)
-          tiers.add({name:'Understory '+key,near:src[key].geometry,far:src[key+'Far'].geometry,material,blend,items,casts:true});
-        for(const [id,g] of groups){
-          const geo=mergeGeometries(g.near);for(const x of g.near)x.dispose();
+          tiers.add({name:'Understory '+key,near:src[key].geometry,far:src[key+'Far'].geometry,material,
+            blend:SLIDES.includes(key)?slide:blend,items,casts:true});
+        const batch=(parts,mat,name)=>{
+          const geo=mergeGeometries(parts);for(const x of parts)x.dispose();
+          // 16-bit pigment pays for most of the landing points.
+          const c=geo.attributes.color;
+          if(c.array instanceof Float32Array)
+            geo.setAttribute('color',new T.BufferAttribute(Uint16Array.from(c.array,v=>Math.round(Math.min(1,Math.max(0,v))*65535)),c.itemSize,true));
           geo.computeBoundingSphere();
-          const mesh=new T.Mesh(geo,g.tier==='low'?low:material);mesh.name='Understory '+id;
+          const mesh=new T.Mesh(geo,mat);mesh.name=name;
           mesh.castShadow=false;mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;kit.add(mesh);
-          if(g.tier==='low')cells.push({mesh,radius:geo.boundingSphere.radius,
-            centre:geo.boundingSphere.center.clone().add(live.position)});
+          return mesh;
+        };
+        for(const [id,g] of groups){
+          const mesh=batch(g.near,g.tier==='low'?low:material,'Understory '+id);
+          if(g.tier!=='low')continue;
+          const far=batch(g.far,material,'Understory far '+id),{center,radius}=mesh.geometry.boundingSphere;
+          far.visible=false;
+          cells.push({mesh,far,radius,centre:center.clone().add(live.position)});
         }
         // The tapered infill between the two plank fans shares the cedar deck height.
         const closing=lib.getObjectByName('Scribe');
@@ -65,15 +86,18 @@ export function canopyUnderstory(live){
         live.add(kit);installed=true;last.set(Infinity,0,0);
         fallback.removeFromParent();
         fallback.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
-      },'0.611.0-dev');
+      },'0.623.0-dev');
     },
-    // Skip a low cell only when every plant in it has already settled. Trees keep their own tiers.
+    // Exchange a cell only when every leaf in it has finished sliding. Exactly one of its two meshes is drawn.
     update(eye){
       if(!installed)return;
       tiers.update(eye,live.position);
       if(last.distanceToSquared(eye)<.36)return;
       last.copy(eye);
-      for(const c of cells)c.mesh.visible=Math.hypot(c.centre.x-eye.x,c.centre.z-eye.z)-c.radius<SETTLE[1]+1;
+      for(const c of cells){
+        c.mesh.visible=Math.hypot(c.centre.x-eye.x,c.centre.z-eye.z)-c.radius<BED[1]+1;
+        c.far.visible=!c.mesh.visible;
+      }
     },
     get stats(){const n={};for(const it of items)n[it.key]=(n[it.key]||0)+1;return {items:n,cells:cells.length,installed}}
   };

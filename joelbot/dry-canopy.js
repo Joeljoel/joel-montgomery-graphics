@@ -43,13 +43,32 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
   }
   const waterline={value:-100};
   function shoreline(material){
+    // Linear packed red relief, green soil mask and blue leaf litter.
+    // Both samples are world anchored. Mip filtering takes out the small
+    // strokes at distance, independently of the one-metre terrain grid.
+    const soil={value:0},detail=new T.TextureLoader().load(new URL('./assets/CourtLoam.png',import.meta.url).href,()=>soil.value=1);
+    detail.wrapS=detail.wrapT=T.RepeatWrapping;
     material.onBeforeCompile=shader=>{
+      shader.uniforms.grassKit={value:detail};
+      shader.uniforms.grassReady=soil;
       shader.uniforms.courtSurface=waterline;
-      const vary='varying vec3 submerged; varying float bankHeight;\n';
+      const vary='varying vec2 courtUV; varying vec3 submerged; varying float bankHeight;\n';
       shader.vertexShader=vary+'attribute vec3 wetTint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nsubmerged=wetTint;bankHeight=position.y;');
-      shader.fragmentShader=vary+'uniform float courtSurface;\n'+shader.fragmentShader.replace('#include <color_fragment>',
-        '#include <color_fragment>\nfloat immersed=1.-smoothstep(courtSurface-.055,courtSurface,bankHeight);diffuseColor.rgb=mix(diffuseColor.rgb,submerged*.78,immersed);')
+        '#include <begin_vertex>\ncourtUV=position.xz*.128;submerged=wetTint;bankHeight=position.y;');
+      shader.fragmentShader=vary+'uniform sampler2D grassKit;uniform float grassReady;uniform float courtSurface;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+        `#include <color_fragment>
+        float immersed=1.-smoothstep(courtSurface-.055,courtSurface,bankHeight);
+        vec3 turf=texture2D(grassKit,courtUV).rgb;
+        float fleck=texture2D(grassKit,mat2(.38,.29,-.29,.38)*courtUV).g;
+        vec3 base=diffuseColor.rgb;
+        float grass=smoothstep(-.055,.065,base.g-base.r+.085*(turf.g-.5));
+        float wear=smoothstep(.62,.87,.64*turf.g+.36*fleck);
+        vec3 lawn=mix(base,vec3(.22,.153,.056),wear*.58);
+        lawn=mix(lawn,vec3(.51,.315,.057),turf.b*smoothstep(.28,.65,fleck)*.77);
+        vec3 ground=mix(base,lawn,grass);
+        ground*=1.+(.24+.62*grass)*(turf.r-.5)+.22*(fleck-.5);
+        diffuseColor.rgb=mix(base,ground,grassReady*smoothstep(20.35,21.28,bankHeight));
+        diffuseColor.rgb=mix(diffuseColor.rgb,submerged*.78,immersed);`)
         .replace('#include <specularmap_fragment>','#include <specularmap_fragment>\nspecularStrength*=1.+immersed*.6;');
     };
   }

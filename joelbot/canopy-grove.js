@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {bake} from './models.js?v=0.10.0';
-import {blendPair,canopyTiers} from './canopy-lod.js?v=0.611.0-dev';
+import {blendPair,canopyTiers} from './canopy-lod.js?v=0.623.0-dev';
 
 // These anchors belong to the existing seeded planting. Keep its spacing and
 // random consumption even when a site gets a more detailed mesh.
