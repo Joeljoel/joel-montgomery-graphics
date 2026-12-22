@@ -8,7 +8,8 @@
  const specs=[
   {name:'DESIGN UTILITIES',subject:'.wave svg > g:nth-of-type(22) .disc',feature:'INK / RIBBON'},
   {name:'JOELDLE',subject:'.wordboard b:nth-child(3)',feature:'GLYPH / 03'},
-  {name:'JOELSKETBALL',subject:'.hoopboard .hoop-ball',feature:'BALL / FLIGHT'}
+  {name:'JOELSKETBALL',subject:'.hoopboard .hoop-ball',feature:'BALL / FLIGHT'},
+  {name:'JOELBOT',subject:'.joelbot-park',feature:'JOELBOT / JUMP'}
  ];
  const create=(tag,cls,text)=>{
   const node=document.createElement(tag);node.className=cls;
@@ -70,7 +71,7 @@
  footers.forEach((section,i)=>{
   const guide=create('div','ui-footer-guide');
   guide.setAttribute('aria-hidden','true');
-  guide.append(create('span','ui-footer-caption',String(i+10).padStart(2,'0')+' / '+(i?'EXPERIMENTS':'TOOLS')+' · LINKS'));
+  guide.append(create('span','ui-footer-caption',String(i+7+cards.length).padStart(2,'0')+' / '+(i?'EXPERIMENTS':'TOOLS')+' · LINKS'));
   for(const corner of ['tl','tr','bl','br'])guide.append(create('i','ui-wire-handle ui-corner-'+corner));
   section.append(guide);
  });
