@@ -1,24 +1,24 @@
-import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=0.548.1-dev';
+import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=pond-service-1';
 import {enemyBreaks} from './enemy-break.js?v=0.523.0-dev';
-import {bayCamera} from './chase-bay.js?v=0.616.0-dev';
+import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.483.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.399.0-dev';
 import {moveTrails} from './motion.js?v=0.477.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.618.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.622.0-dev';
 import {propulsion} from './thrust.js?v=0.512.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.364.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.614.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.618.0-dev';
+import {playerArt} from './player-art.js?v=0.622.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.622.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.618.0-dev';
 import {bossEffects} from './boss-view.js?v=0.571.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.616.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.616.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.622.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.612.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.618.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.623.0-dev';
 import {landView} from './world.js?v=0.603.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -1230,6 +1230,15 @@ export function createView(game){
     if(chase?.state==='freeze'){
       const t=chase.end.time;
       s.iceGuard=smooth((t-.9)/.61)*(1-smooth((t-5.61)/1.22));
+    }
+    // Campaign coolant finale: he skids to a stop, looks up and up, and braces under the seizing claw.
+    const arenaIce=game.demo?.greybox?game.demo.works?.chase?.arena:null;
+    if(arenaIce?.state==='freeze'){
+      const t=arenaIce.st.end.time,at=arenaIce.looming(),dx=at.x-player.x,dz=at.z-player.z;
+      const jolt=(start,length)=>t<=start||t>=start+length?0:Math.sin(Math.PI*((t-start)/length)**.55);
+      s.clawFear={k:smooth((t-1.06)/.46)*(1-smooth((t-5.72)/1.05)),
+        yaw:Math.atan2(dx,dz),pitch:Math.atan2(at.y-player.y-1.05,Math.hypot(dx,dz)+.35),
+        load:smooth((t-2.1)/1.1),jolt:Math.min(1,.8*jolt(1.42,.52)+.55*jolt(2.52,.6)+.8*jolt(3.94,.3)+.8*jolt(4.32,.26)+jolt(4.67,.3))};
     }
     const poseFrame=pose(player,s,smooth);
     repair?.(s,camera);world?.(s,camera);shell?.(s,camera);

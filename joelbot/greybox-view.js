@@ -1,3 +1,4 @@
+import {tunnelLight,stripLights} from './summit-light.js?v=0.620.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.592.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.539.0-dev';
@@ -14,7 +15,7 @@ import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.601.0-dev
 import {parkPaving} from './sandstone-paving.js?v=0.396.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.611.0-dev';
-import {bankEntrance} from './bank-entrance.js?v=0.618.0-dev';
+import {bankEntrance} from './bank-entrance.js?v=0.622.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.601.0-dev';
 import {openingCast} from './guest-art.js?v=0.483.0-dev';
@@ -23,7 +24,7 @@ import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.616.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.616.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.622.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.617.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
@@ -43,7 +44,7 @@ import {palmHorizon} from './palm-horizon.js?v=0.539.0-dev';
 import {beachStone} from './beach-stone.js?v=0.491.0-dev';
 import {trailStone} from './trail-stone.js?v=0.491.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.491.0-dev';
-import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.618.0-dev';
+import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.622.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.469.0-dev';
@@ -59,7 +60,7 @@ import {guest,plazaGuests} from './plaza-guests.js?v=0.575.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.575.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.605.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.618.0-dev';
+import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
 import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.522.0-dev';
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.603.0-dev';
@@ -678,6 +679,41 @@ function serviceBanks(g,H,O){
     const edge=bank===H.near?c.z1+.42:c.z0-.42;
     box(g,gold,x,bank.h+.019,edge,bank.w,.007,.1);
   }
+  // Return the paved bank behind the cable socket, leaving a four-unit shaft.
+  for(const b of H.serviceApron){
+    const x=b.x-O;
+    box(g,0x918573,x,11.72,b.z,b.w,.54,b.d);
+    if(b.d>5){
+      for(const side of [-1,1])box(g,0xc9b69f,x,11.972,b.z+side*b.d/4,2.973,.081,b.d/2-.026);
+      box(g,gold,x,12.019,c.z0-.42,3,.007,.1);
+      continue;
+    }
+    const cuts=[x-b.w/2,...[-121,-118,-115,-109,-106,-103,-100].filter(u=>Math.abs(x-u)<b.w/2),x+b.w/2];
+    for(let i=1;i<cuts.length;i++)
+      box(g,[0xc9b69f,0xd0bda8,0xc6b29c][i%3],(cuts[i]+cuts[i-1])/2,11.972,b.z,cuts[i]-cuts[i-1]-.026,.081,3.974);
+    box(g,0x958574,x,12.013,-45,b.w,.014,.035);
+  }
+  for(const z of [-48.88,-47,-45.12])rod(g,blue,-123.91,12.57,z,.074,1.14);
+  for(const y of [12.57,13.12])rod(g,gold,-123.91,y,-47,.064,3.88).rotation.x=Math.PI/2;
+  // Tile both original staff barrier returns. The planting sits on the cap, outside the aisle.
+  for(const [x,z,len,yaw] of [[-97,-47,4,-Math.PI/2],[-98.5,-49,3,0]]){
+    const a=group(g,x,0,z);a.rotation.y=yaw;
+    box(a,0x947f68,0,14.22,-.21,len,16.44,.38);
+    for(let i=0;i<5;i++)for(let j=0;j<2;j++){
+      const u=(j-.5)*len/2;
+      box(a,[0xd7bc99,0xe1c7a6,0xd9c3a4][(i+j)%3],u,13+i*2,-.013,len/2-.017,1.98,.064);
+      for(const side of [-1,1])box(a,0x978373,u+side*(len*.25-.18),13.79+i*2,.023,.06,.065,.018);
+    }
+    for(const [y,h,c] of [[12.32,.64,blue],[15.8,1.52,teal],[16.86,.21,teal],[21.77,.44,teal],[21.46,.12,gold]])
+      box(a,c,0,y,.041,len,h,.062);
+    box(a,teal,0,22.19,-.16,len,.56,.62);
+    box(a,cream,0,22.46,-.16,len,.074,.64);
+    for(let i=0;i<18;i++){
+      const leaf=part(a,new T.IcosahedronGeometry(1,0),[0x286248,0x79a936,0x3f853e][i%3],len*((i+.5)/18-.5),22.61,-.14+.09*Math.sin(i*2));
+      leaf.scale.set(.17,.27+.14*Math.sin(i*7),.16);leaf.rotation.z=.98*Math.cos(i*4);
+    }
+    bake(a);
+  }
   const face=H.terrace.z+H.terrace.d/2;
   for(const side of [-1,1]){
     const w=(H.terrace.w-H.lift.w)/2,x=H.lift.x-O+side*(2+w/2);
@@ -1240,6 +1276,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     for(const [y,h,c] of [[11.55,.62,'#606970'],[14.15,1.24,'#167e81'],[15.39,.15,'#ffce69']]){
       ctx.fillStyle=c;ctx.fillRect(-46,y,43,h);
     }
+    // Continue the landing courses up to the roller bay.
+    for(const [y,h,c] of [[11.55,4.04,'#d7bc99'],[12,.64,'#203952'],[15.04,1.52,'#238886'],[16.755,.21,'#238886'],[21.4,.12,'#ffb622'],[21.55,.44,'#238886']]){
+      ctx.fillStyle=c;ctx.fillRect(-46,y,8.8,h);
+    }
     const map=new T.CanvasTexture(tile);map.colorSpace=T.SRGBColorSpace;
     return new T.MeshPhongMaterial({map,shininess:50,specular:0x444444});
   })();
@@ -1336,7 +1376,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       if(top>26.1)box(g,col,b.x-O,(top+26.1)/2,-44,b.w,top-26.1,3);
       continue;
     }
-    if(['coolantRail','market','recessWall','terraceWall','hubLift','hubBridge','bridgeRail','canopyFloat','returnGate','canopyIsland','canopyBasinFloor','canopyRim','canopyHedge','canopyRock','canopyRack','canopyGrate','canopyLog','culvertHeadwall','canopyFloor','canopyPlank','canopyStairs','piston','press','intake','pressBase','pipeRun','crank','ram','motor','feedTube','cooler','tank','terminal','serviceGlass','pumpGate','pumpGlass','gondola','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing','fence','wireFence','stairGate','staffGate','stairs','guestSteps','rocker',...round].includes(b.kind)||b.topAt)continue;
+    if(['servicePaving','serviceFrame','coolantRail','market','recessWall','terraceWall','hubLift','hubBridge','bridgeRail','canopyFloat','returnGate','canopyIsland','canopyBasinFloor','canopyRim','canopyHedge','canopyRock','canopyRack','canopyGrate','canopyLog','culvertHeadwall','canopyFloor','canopyPlank','canopyStairs','piston','press','intake','pressBase','pipeRun','crank','ram','motor','feedTube','cooler','tank','terminal','serviceGlass','pumpGate','pumpGlass','gondola','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing','fence','wireFence','stairGate','staffGate','stairs','guestSteps','rocker',...round].includes(b.kind)||b.topAt)continue;
     // Keep the dive bed independent of the raised roller rack.
     if(b===d.hillside.chuteBed){
       box(g,0x244658,b.x-O,b.h-(b.thickness+.55)/2,b.z,b.w,b.thickness-.55,b.d);
@@ -1588,11 +1628,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   serviceBanks(g,H,O);
   // Powered lift: a mast and rails on the terrace face, rising from the far bank.
   const L=H.lift,lx=L.x-O;
-  for(const dx of [-2.2,2.2]){rod(g,navy,lx+dx,(L.high+4)/2,L.z+1.6,.22,L.high+4);rod(g,navy,lx+dx,(L.high+4)/2,L.z-1.6,.22,L.high+4);}
-  box(g,navy,lx,L.high+4,L.z,4.8,.3,3.6);
   const car=group(live,lx,L.low,L.z);
-  box(car,amber,0,-.3,0,L.w,.6,L.d);box(car,white,0,.02,0,L.w-.6,.04,L.d-.6);
-  for(const [dx,dz] of [[-1.8,-1.8],[1.8,-1.8],[-1.8,1.8],[1.8,1.8]])rod(car,navy,dx,.6,dz,.08,1.2);
+  const serviceFoot=group(car);
+  box(serviceFoot,navy,0,-.23,0,L.w,.46,L.d);
+  box(serviceFoot,amber,0,-.03,0,3.7,.064,3.7);
   // Service chute (v0.31): ride-maintenance infrastructure. Rafts climb an incline of big
   // metal rollers out of the east intake, float across the flat, deeper transfer section
   // (moving glints), and slip out under the low outlet housing with its hazard stripes.
@@ -1818,10 +1857,20 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const under=R.inGate(z)?R.arch.base:18,top=R.spine.h;
     box(shallows,0xa9744d,R.spineX(z),(under+top)/2,z,2*R.spineW(z),top-under,2.1);
   }
+  {
+    const plan=new T.Shape(R.divide.outline.map(([x,z])=>new T.Vector2(x,-z)));
+    part(shallows,new T.ExtrudeGeometry(plan,{depth:14,bevelEnabled:false}).rotateX(-Math.PI/2),paint(0xa9744d),0,18,0);
+    const f=R.fence;
+    for(let u=-7;u<12;u+=2){
+      const b=box(shallows,0xa9744d,f.x+u*f.ux,30.2,f.z+u*f.uz,2.1,7.6,2*R.brow.wide(u));
+      b.rotation.y=-Math.atan2(f.uz,f.ux);
+    }
+  }
   for(const b of R.trunks)part(shallows,new T.CylinderGeometry(b.r*.8,b.r,7,10),paint(0x6b4a33),b.x-O,25.5,b.z);
   part(shallows,new T.CylinderGeometry(13.2,13.2,4.2,64,1,true),new T.MeshPhongMaterial({color:0xb18464,side:T.DoubleSide}),-62,20.36,-92);
   const quick=bake(shallows);
-  let linkDead=null,linkLive=null,fixedLine=null;
+  // Each fixed run and the lamps on its terminals, lit together by the relay.
+  let runs=null;
   parkAsset('ReedwaterPassage',root=>{
     root.traverse(m=>{
       if(m.isMesh&&/^(Scalloped|South_spill|Shoals)/.test(m.name)){
@@ -1829,12 +1878,14 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       }
       if(m.isMesh&&/^Banyan_bark/.test(m.name))m.castShadow=true;
     });
-    linkDead=root.getObjectByName('Link_dead');linkLive=root.getObjectByName('Link_live');
-    // One private material, so lighting the line never tints another mesh.
-    fixedLine=root.getObjectByName('Fixed_line');
-    if(fixedLine?.isMesh)fixedLine.material=fixedLine.material.clone();
+    runs=[['Link','Fixed_line',()=>R.relay.stage>0,[0,.2,.13]],['Feed','Feed_line',()=>R.relay.feed,[.22,.13,0]]].map(([name,cable,on,glow])=>{
+      const line=root.getObjectByName(cable);
+      // One private material, so lighting the line never tints another mesh.
+      if(line?.isMesh)line.material=line.material.clone();
+      return {on,line,glow,live:root.getObjectByName(name+'_live'),dead:root.getObjectByName(name+'_dead')};
+    });
     live.add(root);shallows.visible=false;quick.geometry.dispose()
-  },'0.610.0-dev');
+  },'0.619.0-dev');
   // Knotted wire with an actual submerged opening below the short screens.
   const twine=document.createElement('canvas');twine.width=twine.height=64;
   const ctx=twine.getContext('2d');ctx.strokeStyle='#194452';ctx.lineWidth=4;
@@ -1845,8 +1896,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const uv=geo.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*Math.round(w*2.8),uv.getY(i)*h*2.8);
     part(live,geo,netMat,x,y,z).castShadow=false;
   };
-  net(new T.CylinderGeometry(13.08,13.08,3.9,96,1,true),82,3.9,-62,24.4,-92);
+  net(new T.CylinderGeometry(13.08,13.08,7.8,96,1,true),82,7.8,-62,26.35,-92);
   for(const s of R.screens){const tall=26.315-s.base;net(new T.PlaneGeometry(s.d,tall).rotateY(Math.PI/2),s.d,tall,s.x-O,s.base+tall/2,s.z)}
+  {
+    const f=R.fence,wide=f.to-f.from,tall=26.315-f.base,u=(f.from+f.to)/2;
+    net(new T.PlaneGeometry(wide,tall).rotateY(-Math.atan2(f.uz,f.ux)),wide,tall,f.x+u*f.ux,f.base+tall/2,f.z+u*f.uz);
+  }
   // Use a shared strip for every segment so the forks stay legible on small screens.
   const forks=9,segments=7,bolt=new T.Object3D();
   const flash=new T.InstancedMesh(new T.BoxGeometry(1,.035,.064),
@@ -1908,9 +1963,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const gondolaCell=Object.create(d.cell,{carrying:{get:()=>R.relay.stage===4&&d.carrying==='battery'?'battery':null},transfer:{get:()=>d.transfer}});
   const cellView=supplyView(supply,supply,gondolaCell,scene,player);
   const wetKit=group(supply);
-  // The slot has no lead of its own. The connector model stands in for the lead's dock.
+  // The slot has no lead of its own. The connector models stand in for the leads' docks.
   const slotView=supplyView(wetKit,wetKit,R.relay.slot,scene,player);
-  const leadView=supplyView(wetKit,wetKit,R.relay.lead,scene,player,{powered:()=>R.relay.lead.connected});
+  const leadViews=[R.relay.first,R.relay.second].map((u,i)=>
+    supplyView(wetKit,wetKit,u,scene,player,{powered:()=>i?R.relay.stage===4:R.relay.feed}));
   const vault=group(live,R.pedestal.x-O,22,R.pedestal.z),glassHood=group(vault);
   const crystal=new T.MeshPhongMaterial({color:0x8befff,transparent:true,opacity:.24,shininess:100,depthWrite:false});
 
@@ -1921,29 +1977,33 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   part(glassHood,new T.BoxGeometry(2.03,1.58,1.83),crystal,0,.89,0).castShadow=false;
   const stripe=box(slotView.parts.cell,0xff9c24,0,.213,0,.703,.086,.366,.025);
   let trimmed=false;
-  // First lamp: battery seated. Second: loose cable plugged in.
-  const lamps=[1,4].map((stage,i)=>[stage,box(vault,tomato,(i-.5)*.62,.13,1.048,.46,.09,.045,.016)]);
+  // Battery seated, fixed feed live, second cable plugged in.
+  const lamps=[()=>R.relay.stage>0,()=>R.relay.feed,()=>R.relay.second.connected]
+    .map((on,i)=>[on,box(vault,tomato,(i-1)*.62,.13,1.048,.46,.09,.045,.016)]);
   const guide=ring(live,0xffda42,0,0,0,1.17,.064);guide.rotation.x=Math.PI/2;
   function relayView(s){
     const n=R.relay.stage;
-    if(!trimmed&&slotView.parts.kit&&leadView.parts.kit){
+    if(!trimmed&&slotView.parts.kit&&leadViews.every(v=>v.parts.kit)){
       trimmed=true;
       wetKit.traverse(o=>{if(o.isMesh)o.castShadow=false});
     }
     stripe.visible=!!slotView.parts.kit;
-    if(linkLive&&leadView.parts.kit)leadView.parts.kit.dock.visible=false;
-    if(linkLive)linkLive.visible=n>0;
-    if(linkDead)linkDead.visible=n===0;
-    if(fixedLine)fixedLine.material.emissive?.setRGB(0,n?.20+.06*Math.sin(5*s.time):0,n?.13:0);
+    if(runs)for(const v of leadViews)if(v.parts.kit)v.parts.kit.dock.visible=false;
+    if(runs)for(const r of runs){
+      const on=r.on(),k=on?1+.3*Math.sin(5*s.time):0;
+      if(r.live)r.live.visible=on;
+      if(r.dead)r.dead.visible=!on;
+      r.line?.material.emissive?.setRGB(r.glow[0]*k,r.glow[1]*k,r.glow[2]*k);
+    }
     glassHood.visible=n<4;
-    for(const [stage,lamp] of lamps)lamp.material=paint(n>=stage?mint:tomato);
+    for(const [on,lamp] of lamps)lamp.material=paint(on()?mint:tomato);
     ripples.offset.set(.013*s.time,.005*s.time);
     wetKit.visible=!!(player.z< -20&&player.x<O+12||s.scout||s.ride);
     if(!wetKit.visible){guide.visible=false;return}
-    slotView(1,undefined,undefined,false,s);leadView(1,undefined,undefined,false,s);
-    leadView.parts.cell.visible=false;
-    const {slot,lead}=R.relay;
-    const aim=n===4?(d.carrying==='battery'?d.cell.bank:d.cell.battery):n===0?(slot.carrying?slot.bank:slot.battery):lead.ownsPlug()?lead.outlet:lead.plugAt()||lead.bank;
+    slotView(1,undefined,undefined,false,s);
+    for(const v of leadViews){v(1,undefined,undefined,false,s);v.parts.cell.visible=false}
+    const {slot,first,second}=R.relay,held=[first,second].find(u=>u.ownsPlug()),lead=first.connected?second:first;
+    const aim=n===4?(d.carrying==='battery'?d.cell.bank:d.cell.battery):held?held.outlet:n===0?(slot.carrying?slot.bank:slot.battery):lead.plugAt()||lead.bank;
     guide.visible=!d.cell.installed&&!d.toss;
     guide.position.set(aim.x-O,22.054,aim.z);
     guide.scale.setScalar(1+.06*Math.sin(4*s.time));
@@ -2005,7 +2065,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // Keep the structural wall cores behind the guest-facing sandstone.
   gardenWall(g,SF,O);
   for(const b of SF.walls.slice(3)){
-    if(b===SF.walls[5])continue;
+    if(b===SF.walls[5]||b===SF.walls[6]||b===SF.walls[7])continue;
     const lo=b.h>20?6:12,back=b===SF.walls[3]||b===SF.walls[4];
     box(g,back?0xb4704b:0x6f9f55,b.x-O,(b.h+lo)/2,b.z,b.w,b.h-lo,b.d);
     if(!back)box(g,0x5c8a46,b.x-O,b.h-.15,b.z,b.w+.12,.3,b.d+.12);
@@ -2334,15 +2394,56 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   palmTree(-146,grove.h,treeZ,'Spire',-3.667,.598,.44,3.2+Math.sin(treeZ-146));
   palmTree(-134,grove.h,treeZ,'Fig',-.92,.582,.51,3.2+Math.sin(treeZ-134));
   const cabin=group(live,gx,gy,0);
-  box(cabin,navy,0,-.34,0,G.w,.32,G.d);
-  box(cabin,amber,0,-.1,0,G.w,.2,G.d);
-  box(cabin,blue,0,.01,0,G.w-.6,.02,G.d-.6);
-  for(const sign of [-1,1]){
-    const dx=sign*(G.w/2-.16);
-    rod(cabin,steel,dx,2.5,0,.085,5);
-    box(cabin,amber,dx,5,0,.45,.42,1.2);
-    for(let j=-2;j<=2;j++)box(cabin,white,dx*.85,.03,j,.25,.04,.55);
+  const temporaryDeck=group(cabin);
+  box(temporaryDeck,navy,0,-.24,0,G.w,.48,G.d);
+  const serviceTower=group(live,lx,L.low,L.z),serviceBackup=group(serviceTower);
+  for(const x of [-2.1,2.1])for(const z of [-1.8,1.8])box(serviceBackup,navy,x,7,z,.36,14,.36);
+  const landingDoors=L.gates.map(b=>{
+    const panel=group(live,lx,0,b.z);
+    box(panel,amber,0,1.1,0,3.75,2.17,.12);
+    return panel;
+  });
+  // Fixed front screen between the lower lintel and the upper fall guard.
+  const liftScreen=group(live);
+  const liftX=H.lift.x-O,liftZ=H.lift.z+1.98;
+  for(let i=-9;i<=9;i++)box(liftScreen,navy,liftX+i*.194,18.25,liftZ,.024,7.34,.022);
+  for(let i=-17;i<=17;i++)box(liftScreen,navy,liftX,18.25+i*.21,liftZ,3.94,.025,.026);
+  for(const y of [14.62,17.54,19.8])box(liftScreen,navy,liftX,y,liftZ,3.94,.15,.12);
+  const sightMeshes=[];
+  function fadeThrough(root){
+    root.traverse(m=>{
+      if(!m.isMesh)return;
+      const solid=m.material,veil=solid.clone();
+      veil.transparent=true;veil.depthWrite=false;veil.opacity=.16;
+      sightMeshes.push({m,solid,veil});
+    });
   }
+  fadeThrough(bake(liftScreen));
+  function updateService(free=true,camera){
+    // Keep mesh and gate outlines while the riding camera would cover Joelbot.
+    const through=!free&&Math.abs(player.x-L.x)<1.92&&Math.abs(player.z-L.z)<2&&
+      Math.abs(player.y-L.h)<2.7&&camera.position.z>L.z+1.68;
+    for(const {m,solid,veil} of sightMeshes)m.material=through?veil:solid;
+    for(let i=0;i<2;i++){
+      const panel=landingDoors[i],gate=L.gates[i];
+      panel.visible=!gate.broken;panel.position.y=gate.h-2.2;
+    }
+  }
+  parkAsset('PondService',asset=>{
+    const node=n=>asset.getObjectByName(n);
+    const parts=['Tower','LandingGate','Cage','Carrier','Trolley'].map(node);
+    if(!parts.every(Boolean))return;
+    const [frame,gate,basket,carrier,truck]=parts;
+    serviceBackup.removeFromParent();temporaryDeck.removeFromParent();serviceFoot.removeFromParent();
+    serviceTower.add(frame);car.add(basket);cabin.add(carrier);
+    for(const panel of landingDoors){panel.clear();panel.add(gate.clone())}
+    const guard=gate.clone();guard.position.set(0,10,1.81);serviceTower.add(guard);fadeThrough(guard);
+    for(const sign of [-1,1]){
+      const shoe=truck.clone();shoe.position.x=sign*(G.w/2-.16);
+      shoe.rotation.y=Math.atan2(ex-gx,ST.end-ST.start);cabin.add(shoe);
+    }
+    updateService();
+  },'pond-service-1');
   // v0.58 Canopy Court: hub lift, bridge over the plaza, tower stairs, shade decks, timber bridges,
   // rock landforms over shallow water, the creek and basin, and Pump 2.
   const CN=d.canopy,timber=0xb48a5a,post=0x6e5134,shadeCloth=0x2fb79c,shallow=new T.MeshPhongMaterial({color:0x5fd6e0,transparent:true,opacity:.55,shininess:80,depthWrite:false});
@@ -5603,17 +5704,19 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     return animate;
   }
   const animateSlide=palmLeg(d.slide);
-  const orangeSections=[],summitPorts=[];
+  const orangeSections=[],summitPorts=[],summitSurfaces=[],roofs=[];
   function summitLeg(leg){
     const i=chuteRoot.children.length,animate=flume(chuteRoot,leg,'summit',summitPorts,
       leg===d.orange?0:d.orange.length+d.orange.bowl.course.route.length);
     benchTag(chuteRoot.children[i+1],'slideWater');
     if(leg===d.orange)bays.bind(leg,chuteRoot.children[i+1].children[0]);
     orangeSections.push(chuteRoot.children[i]);
+    if(leg===d.orange)summitSurfaces.push(...chuteRoot.children[i].children,chuteRoot.children[i+1].children[0],chuteRoot.children[i+2].children[0]);
     return animate;
   }
   const animateOrange=summitLeg(d.orange),animateOrangeB=summitLeg(d.orange.next);
   // Summit Slide dressing follows the same spans as the ride.
+  let summitLighting;
   const animateOrangeKit=(()=>{
     const tubeMat=new T.MeshPhongMaterial({color:0x0d2a5c,shininess:95,specular:0x6688cc,side:T.DoubleSide});
     const guardMat=new T.MeshPhongMaterial({color:0xff8a3a,transparent:true,opacity:.42,shininess:80,side:T.DoubleSide,depthWrite:false});
@@ -5646,13 +5749,14 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
           mat.vertexColors=true;
         }
         const m=new T.Mesh(geo,mat);m.castShadow=false;g2.add(m);
+        if(mat===tubeMat)roofs.push(m);
       };
       for(const [a,b,t] of P.spans){
         if(t==='t'||t==='u')bore(a,b,t==='t'?tubeMat:guardMat);
         if(t==='t')for(let s=a+1.5,k=0;s<b-1;s+=2.2,k++){const q=at(s),f=frame(q,at(s+.5)),ang=(k*2.39)%(Math.PI*2);
-          const off=f.side.clone().multiplyScalar(Math.cos(ang)*(R-.05)).add(f.u.clone().multiplyScalar(Math.sin(ang)*(R-.05)));
           if(Math.sin(ang)<-.45)continue;
-          inserts.push({p:V(q,C).add(off),t:f.t,n:off.clone().normalize(),c:cols[k%cols.length],len:1.4+.9*((k*7)%3)/2})}
+          inserts.push({s,ang,p:V(q,C).addScaledVector(f.side,Math.cos(ang)*(R-.05)).addScaledVector(f.u,Math.sin(ang)*(R-.05)),
+            c:cols[k%cols.length],len:Math.min(2.7+((k*7)%3)*.5,2*(s-a-.12),2*(b-s-.12))})}
         if(t==='n'){const P2=pts(a,b,.6);const pos=[],idx=[];const seg=12;P2.forEach((q,i)=>{const f=frame(q,at(a+.6*i+.5));
             for(let j=0;j<=seg;j++){const th=Math.PI*(.12+.76*j/seg),v=f.side.clone().multiplyScalar(Math.cos(th)*R).add(f.u.clone().multiplyScalar(Math.sin(th)*R)).add(V(q,C));pos.push(v.x,v.y,v.z)}
             if(i)for(let j=0;j<seg;j++){const A=(i-1)*(seg+1)+j,B2=i*(seg+1)+j;idx.push(A,B2,A+1,A+1,B2,B2+1)}});
@@ -5662,8 +5766,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         if(t==='t'){let was=solid(at(a));for(let s=a+.5;s<=b;s+=.5){const q=at(s),now=solid(q);if(now!==was){const f=frame(q,at(s+.5)),m=new T.Mesh(new T.TorusGeometry(R+.35,.32,10,28),ringMat);m.position.copy(V(q,C));m.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),f.t);g2.add(m);was=now}}}
       }
     }
-    if(inserts.length){const im=new T.InstancedMesh(new T.CapsuleGeometry(.11,1,3,8),new T.MeshBasicMaterial({color:0xffffff}),inserts.length);const M=new T.Matrix4(),Q=new T.Quaternion(),c=new T.Color();
-      inserts.forEach((k,i)=>{Q.setFromUnitVectors(new T.Vector3(0,1,0),k.t);M.compose(k.p,Q,new T.Vector3(1,k.len,1));im.setMatrixAt(i,M);im.setColorAt(i,c.set(k.c))});im.castShadow=false;g2.add(im)}
+    const light=tunnelLight(scene,d.orange,inserts);
+    summitLighting=light;
+    for(const m of summitSurfaces)light.surface(m,m.material.transparent?'film':'shell');
+    for(const m of roofs)light.surface(m,'roof');
+    stripLights(g2,inserts,d.orange);
     const bowlStart=g2.children.length;
     const outletRim={};
     const animateBowl=summitModel(g2,d.orange,flumeFilmProfile,outletRim);
@@ -5731,9 +5838,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
           for(const a of [geo,joints]){a.computeVertexNormals();a.computeBoundingBox();a.computeBoundingSphere()}
         }
         lower.visible=false;
-        upper.material=enamel;
+        upper.material=i?enamel:enamel.clone();
+        if(!i){light.surface(upper,'shell');light.surface(replacement,'shell')}
       }
-      for(const o of g2.children)if(o.material===tubeMat)o.material=blue;
+      for(const o of roofs){o.material=blue;light.surface(o,'roof')}
     },'0.311.0-dev');
     // Cosmetic underside only. The inner bowl, saddle ray targets and ride
     // stay on the original mount even if this separate skin cannot load.
@@ -6049,7 +6157,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   nursery.install();
   if(westCore)g.add(westCore); // Keep the guarded span last in the batch.
   const shellBake=bake(g,'Basin Plaza rock banking and wave toes');
-  if(shellBake)gapFinish.bedBake(shellBake.material);
+  if(shellBake){gapFinish.bedBake(shellBake.material);summitLighting.underpass(shellBake.material)}
   // Only the first bay and south end of the old west Macro3 buttress.
   // Keep the full rock if either the legacy shape or the carving changes.
   const endWall=d.platforms.find(b=>b.kind==='wall'&&b.x-O===-36&&b.z===-91.65&&
@@ -6401,6 +6509,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const off=globalThis.__benchOff;
     cast.sync(!!(d.active&&d.opening?.playing));
     g.visible=live.visible=supply.visible=!!d.active;
+    const summitRun=d.sliding;
+    summitLighting.ride(!!(d.active&&summitRun?.orange&&summitRun.leg==='a'),summitRun?.s);
     if(!d.active){ambient.visible=false;return}
     // Photo Flight applies its final camera transform after this update.
     foodWater(s,camera);showFoodVendors(s.free||camera.position);
@@ -6485,6 +6595,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     }
     stream(s?.time||0,base,camera);
     car.position.y=L.h;
+    updateService(!!s.free,camera);
     supply.visible=true;supplies(1,undefined,undefined,false,s);cellView(1,undefined,undefined,false,s);relayView(s);
     tickHub();
     // The dry bed gives way to the rising water only when the fill starts. The spill,

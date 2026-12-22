@@ -937,6 +937,34 @@ function createGreybox(){
   // The lift rises from the far bank's south edge to the terrace once the cable is plugged in.
   const lift=bed(-112,-47,4,4,12,'lift',1);Object.assign(lift,{low:12,high:22,goal:12,dwell:0,idle:0,armed:true});
   hillside.lift=lift;
+  // Service apron stops exactly at the guide faces. No additional support inside the shaft.
+  hillside.serviceApron=[bed(-119,-47,10,4,12,'servicePaving',.54),bed(-103.5,-47,13,4,12,'servicePaving',.54),
+    bed(-98.5,hillside.far.z,3,hillside.far.d,12,'servicePaving',.54)];
+  const serviceRail=(x,z,w,d,h,t)=>bed(x,z,w,d,h,'serviceFrame',t);
+  for(const sign of [-1,1])serviceRail(-112+sign*2.08,-47,.52,4.04,26.05,14.05);
+  lift.frontScreen=serviceRail(-112,-45.02,3.94,.12,21.94,7.4);
+  lift.frontGuard=serviceRail(-112,-45.18,3.92,.23,24.2,2.28);
+  serviceRail(-112,-47,4,4,26.1, .42);
+  serviceRail(-123.91,-47,.16,4,13.18,1.18);
+  const landingDoors=lift.gates=[serviceRail(-112,-44.86,3.94,.18,12,2.2),serviceRail(-112,-49.14,3.94,.18,24.2,2.2)];
+  const liftHood=serviceRail(-112,-47,3.72,3.69,15.25,.26);
+  liftHood.riverPart=true;
+  function serviceDoors(p){
+    // Retract into the landing sill as the operator approaches. Keep clear
+    // while occupied, then close before the existing departure time.
+    const near=p&&Math.abs(p.x-lift.x)<5.7&&p.y<15;
+    const front=near?clamp((p.z+42)/2):1;
+    for(let i=0;i<2;i++){
+      const gate=landingDoors[i],floor=i?lift.high:lift.low;
+      const shut=lift.h!==floor||lift.goal!==floor;
+      const close=shut?1:Math.max(lift.arrival||0,i?0:front,lift.armed?clamp((lift.dwell-.23)/.27):0,i?clamp((lift.idle-1.73)/.27):0);
+      gate.h=floor+2.2*close*close*(3-2*close);
+      gate.broken=close===0;
+    }
+    liftHood.base=lift.h+2.99;liftHood.h=liftHood.base+liftHood.thickness;
+  }
+  serviceDoors();
+
   // Guest meadow now extends to the bank. The L returns to the closed
   // staff gate, leaving the reel and its entire approach on the dry side.
   const staff={open:false,returnX:-111,bankZ:-13.6};
@@ -971,8 +999,8 @@ function createGreybox(){
     bed(-150.2,-13.7,.4,15.4,18,'fence'),   // staff meadow's open west edge
     bed(-140.2,-21.2,20.4,.4,18,'fence'),   // and its open north edge to the near bank
     bed(-130.2,-24,.4,6,18,'fence'),        // near bank's west end, to the outlet grate
-    bed(-100.2,-47,.4,4,22.5,'fence'),      // far terrace corner to the rock's line (above a ledge chain)
-    bed(-98.7,-45.2,3.4,.4,22.5,'fence')    // to the rock's north-west corner
+    bed(-96.8,-47,.4,4,22.5,'fence'), // flush continuation of the intake wall
+    bed(-98.3,-49.2,3.4,.4,22.5,'fence')
   ];
   // Guest steps up from the trail where the v0.46 hoarding stood (8 to 12 over 6, z -6..5).
   staff.steps=bed(-111,-.5,6,11,12,'guestSteps');
@@ -1169,7 +1197,8 @@ function createGreybox(){
   chute.place();
   hillside.chute=chute;
   // Reedwater passage (v0.610). The numbers match art/plan.py, which also
-  // generates the model. Fourteen isles first, then the stepping shoals.
+  // generates the model. Fourteen isles first, then the stepping shoals. An empty
+  // entry keeps the other outlines, which depend on their place in the list.
   const pondStart=-65,depth=49,pondFirst=platforms.length,isleCount=14;
   const dry=[[-110.6,-68.02,4.11],
 [-95.41,-90.63,3.7],
@@ -1185,8 +1214,8 @@ function createGreybox(){
 [-46.38,-105.81,3.05],
 [-62.86,-108.83,2.91],
 [-79.1,-106.02,3.16],
-[-102.37,-79.74,1.81],
-[-113.79,-82.5,1.53],
+null,
+[-113.85,-82.85,1.9],
 [-113.6,-95,1.5],
 [-79.18,-83.4,3.7],
 [-72.28,-70.26,1.95],
@@ -1199,8 +1228,11 @@ function createGreybox(){
 [-78.06,-99.06,2.14],
 [-72.22,-75.48,1.6],
 [-42.52,-81.03,1.68],
-[-51.73,-109.15,1.6]].map(([x,z,radius],i)=>{
-    const island=i<isleCount;
+[-51.73,-109.15,1.6],
+[-98.35,-97.4,1.85],
+[-102.25,-101,1.85]].map((spot,i)=>{
+    if(!spot)return null;
+    const [x,z,radius]=spot,island=i<isleCount;
     return {x:origin+x,z,radius,w:2.2*radius,d:2.2*radius,h:22,thickness:island?3.5:1.6,
       kind:island?'isle':'stone',pondPart:true,noClimb:true,demo:true,
       contains(X,Z){
@@ -1208,7 +1240,7 @@ function createGreybox(){
         const a=Math.atan2(dz,dx);
         return hyp(dx,dz)<=radius*(1+.055*Math.sin(3*a+i)+.04*Math.cos(5*a-i));
       }};
-  });
+  }).filter(Boolean);
   const pondShaft=(x,z)=>hyp(x+62,z+92)<=13.25;
   const pondBounds=(x,z)=>x>=-124&&x<=-39&&z>=-114&&z<=(x<-100?-65:-66)&&!pondShaft(x,z);
   // A tall rock spine splits the pond wall to wall. Its one opening is the
@@ -1217,6 +1249,29 @@ function createGreybox(){
   const spineW=z=>2.15+.45*Math.sin(.37*z+.8)+.25*Math.sin(.83*z);
   const inSpine=(x,z)=>z>=-115.6&&z<=-65.2&&Math.abs(x-spineX(z))<spineW(z);
   const inGate=z=>z>-102.4&&z<-96.0;
+  // The west half is split again. A rock divide closes the middle and the lower
+  // right, and a second net under a rock arch joins it to the west bank. The
+  // entrance side (0), the middle water (1) and the shaft side (2) only meet
+  // under the two nets.
+  const divideOutline=(points=>{
+    for(let k=0;k<2;k++)points=points.flatMap((a,i)=>{
+      const b=points[(i+1)%points.length];
+      return [[.75*a[0]+.25*b[0],.75*a[1]+.25*b[1]],[.25*a[0]+.75*b[0],.25*a[1]+.75*b[1]]];
+    });
+    return points;
+  })([[-110.9,-95],[-107.6,-96.6],[-104.5,-97.3],[-102,-95.6],[-100.2,-93.6],[-100.3,-90.4],[-99.8,-87.6],
+    [-99.9,-84.4],[-99.8,-79.8],[-99.2,-76.7],[-97.4,-75],[-94.4,-74.5],[-92,-76],[-88.6,-76.4],[-88.6,-71.8],
+    [-92,-72.6],[-95,-71.9],[-98,-72.4],[-100.4,-73.9],[-101.9,-76.6],[-102.4,-80],[-103.2,-83],[-105.6,-83],
+    [-108,-84.1],[-111.6,-84.7],[-112.5,-86.7],[-111.3,-89.2],[-110.6,-92]]);
+  const inDivide=(x,z)=>x>-114&&x< -88&&z>-98&&z< -71&&inPoly(divideOutline,x,z);
+  // Along the net from its west end, and across it towards the middle water.
+  const fence={x:-118.2,z:-102.25,ux:.7627,uz:.6468,nx:.6468,nz:-.7627,from:-3.5,to:11.6,base:21.3,mid:2.4};
+  fence.along=(x,z)=>(x-fence.x)*fence.ux+(z-fence.z)*fence.uz;
+  fence.across=(x,z)=>(x-fence.x)*fence.nx+(z-fence.z)*fence.nz;
+  const archW=u=>1.25+.22*Math.sin(.8*u+.4)+.16*Math.sin(1.9*u);
+  const inArch=(x,z)=>{const u=fence.along(x,z);return u>-9.6&&u<13&&x> -125.2&&Math.abs(fence.across(x,z))<archW(u)};
+  const middlePond=[[-127.36,-110.02],[-108.73,-94.22],[-105,-89.5],[-101.8,-84.5],[-101,-80],[-100,-76.2],[-96.5,-73.6],
+    [-86,-74],[-86,-118],[-130,-118]];
   // Rounded corners and a wandering shoreline on the three outer banks.
   const shoulders=[[-124,-76,3.4,4],
 [-124,-102,3.8,5],
@@ -1239,7 +1294,7 @@ function createGreybox(){
   const reeds={
     floor:shaped(-81.5,-89.5,85,49,18.5,'poolFloor',pondBounds,.45),
     well:shaped(-62,-92,26.5,26.5,9.7,'well',pondShaft,4),
-    rim:shaped(-62,-92,26.5,26.5,26.45,'wireFence',(x,z)=>{const r=hyp(x+62,z+92);return r>=12.84&&r<=13.25},8.4),
+    rim:shaped(-62,-92,26.5,26.5,30.45,'wireFence',(x,z)=>{const r=hyp(x+62,z+92);return r>=12.84&&r<=13.25},12.4),
     walls:[bed(-124.6,-89.5,1.2,49,30,'reeds',12),bed(-81.5,-114.6,85,1.2,30,'reeds',12),
       bed(-69.5,-65.68,61,.68,30,'reeds',12),bed(-38.4,-89.75,1.2,49.5,30,'reeds',12)],
     banks:shaped(-81.5,-90.25,87.4,49.9,30,'reeds',inBank,12),
@@ -1247,7 +1302,14 @@ function createGreybox(){
     arch:shaped(-88.6,-99.2,7.8,6.4,34,'reeds',(x,z)=>inSpine(x,z)&&z>=-102.4&&z<=-96.0,7.6),
     screens:[[-88.111,-99.2,6.7]].map(([x,z,len])=>{
       const b=bed(x,z,.18,len,26.45,'wireFence',5.15);b.riverPart=true;b.base=21.3;return b}),
-    // The first two stand on the cable run and turn the lead physically.
+    // Too smooth to climb, and above the best jump from any isle.
+    divide:Object.assign(shaped(-100.8,-84.4,26,28,32,'reeds',inDivide,14),{noClimb:true,outline:divideOutline}),
+    brow:Object.assign(shaped(-115.7,-100.1,22,19,34,'reeds',inArch,7.6),{noClimb:true,riverPart:true,base:26.4,wide:archW}),
+    weir:Object.assign(shaped(-114.8,-99.4,12,11,26.45,'wireFence',(x,z)=>{
+      const u=fence.along(x,z);return u>fence.from&&u<fence.to&&Math.abs(fence.across(x,z))<.25},5.15),
+      {noClimb:true,riverPart:true,base:fence.base}),
+    fence,
+    // Four of these stand on the cable runs and turn a lead physically.
     trunks:[[-96.9,-82,0.95],
 [-108.9,-77.9,0.95],
 [-119.4,-88.6,0.8],
@@ -1256,11 +1318,15 @@ function createGreybox(){
 [-79.9,-107.9,0.7]].map(t=>trunk(...t)),
     route:dry,stones:dry.slice(isleCount),islands:dry.slice(0,isleCount),isle:dry[10],
     spineX,spineW,inGate,
-    // Which side of the spine a point is on. The entrance side opens onto the terrace.
-    front:(X,z)=>X-origin<spineX(z)
+    // Which water a point is on: 0 the entrance side, 1 the middle, 2 round the shaft.
+    side:(X,z)=>X-origin>=spineX(z)?2:inPoly(middlePond,X-origin,z)?1:0
   };
   Object.assign(reeds.arch,{riverPart:true,base:26.4});
   reeds.gate=reeds.screens[0];
+  // Both nets, each with its normal, the point to swim for and the rock it hangs from.
+  reeds.nets=[{x:-88.111,z:-99.2,nx:1,nz:0,half:3.35,base:reeds.gate.base,mid:0},
+    {x:fence.x+fence.ux*(fence.from+fence.to)/2,z:fence.z+fence.uz*(fence.from+fence.to)/2,nx:fence.nx,nz:fence.nz,
+      half:(fence.to-fence.from)/2,base:fence.base,mid:fence.mid-(fence.from+fence.to)/2}];
   for(let i=pondFirst;i<platforms.length;i++)platforms[i].pondPart=true;
   platforms.unshift(...dry);
   reeds.water={x:origin-81.5,z:-89.5,w:85,d:49,surface:21.9,h:18.5,
@@ -1295,6 +1361,20 @@ function createGreybox(){
     car,overlook,start:car.z,end:overlook.z-overlook.d/2-car.d/2,
     startX:car.x,endX:overlook.x,duration:4.5,rampTime:1.15};
   hillside.station=station;
+  // The car moves diagonally without rotating. Rails follow its exact passenger transform.
+  const carRails=[];
+  for(const side of [-1,1]){
+    for(const z of [-1,1])carRails.push([serviceRail(0,0,.86,.16,23.75,1.75),side*2,z*2.87]);
+    carRails.push([serviceRail(0,0,.26,5.92,23.75,1.75),side*2.34,0]);
+    carRails.push([serviceRail(0,0,.3,.38,26.94,3.2),side*2.34,0]);
+    for(const [X,Z] of [[station.startX,station.start-3],[station.endX,station.end+3]])
+      serviceRail(X-origin+side*2.34,Z,.28,.28,27.14,5.14);
+  }
+  function alignCarrier(){
+    for(const [rail,dx,dz] of carRails){rail.x=car.x+dx;rail.z=car.z+dz}
+  }
+  alignCarrier();
+
   // A forgiving patrol on the broad meadow wing: no hunting. After a defeat it is back once
   // the player has left the area (game.js revives patrols more than 24 away).
   hillside.sentry={home:hillside.meadow,range:3.2,phase:.4,dx:2,lane:0};
@@ -1448,12 +1528,14 @@ function createGreybox(){
     district:{drop:p=>({x:p.x,y:p.y,z:p.z})}});
   attachSupply(cell);
   let lastBatteryIsland=null;
-  // Stage 0: the slot is empty. 1: battery seated, so the fixed line through
-  // the net feeds the double-ended connector and its loose lead is live.
-  // 4: that lead is in the case and the gondola cell is free (4 as in v0.607 saves).
+  // Power runs slot, fixed line, first loose lead, fixed feed, second loose lead, case.
+  // The leads can be plugged in any order; only the whole chain opens the case.
+  // Stage 0: the slot is empty. 1: battery seated. 4: the chain is complete and the
+  // gondola cell is free (the same numbers v0.610 saves use).
   const relay=reeds.relay={stage:0};
   const post=(x,z)=>({x:x+origin,y:22,z});
-  const slotPost=post(-82.0,-92.6),linkPost=post(-94,-92.3),casePost=post(-109.9,-68.7);
+  const slotPost=post(-82.0,-92.6),linkPost=post(-94,-92.3),feedPost=post(-108.3,-100.6),
+    tapPost=post(-117.2,-89),casePost=post(-109.9,-68.7);
   const pondSupply=(key,extra)=>{
     const u=Object.create(d,{
       carrying:{get:()=>d.plugFrom===key?d.carrying:null,set:v=>{d.carrying=v;d.plugFrom=v?key:null}},
@@ -1467,18 +1549,27 @@ function createGreybox(){
   };
   const slot=relay.slot=pondSupply('pond-slot',{bank:slotPost,outlet:linkPost,battery:{...reeds.seed},
     cableLength:4,noCable:true,ownsPlug:()=>false});
-  // The straight line is clear of both trunks. One wrong side still reaches.
-  // Both wrong sides, or a full loop, stop short of the case until walked back.
-  const lead=relay.lead=pondSupply('pond-lead',{bank:linkPost,outlet:casePost,battery:{...linkPost},
-    cableLength:hyp(linkPost.x-casePost.x,linkPost.z-casePost.z)+3.6,
-    cableBlockers:reeds.trunks.slice(0,2).map(b=>({x:b.x,z:b.z,r:b.r})),
-    ownsPlug:()=>d.carrying==='plug'&&d.plugFrom==='pond-lead',onSeat(){advanceRelay(4)}});
+  // Each lead bends round the trunks beside its run. A full loop stops it
+  // short of its socket until it is walked back.
+  const pondLead=(key,bank,outlet,trunks,extra)=>pondSupply(key,{bank,outlet,battery:{...bank},installed:true,
+    cableLength:hyp(bank.x-outlet.x,bank.z-outlet.z)+3.6,
+    cableBlockers:trunks.map(i=>reeds.trunks[i]).map(b=>({x:b.x,z:b.z,r:b.r})),
+    ownsPlug:()=>d.carrying==='plug'&&d.plugFrom===key,onSeat(){settleRelay()},...extra});
+  // The first lead crosses the middle water. The second leaves the far end of the fixed feed.
+  const first=relay.first=pondLead('pond-lead',linkPost,feedPost,[0,3],{bankYaw:Math.atan2(casePost.x-linkPost.x,casePost.z-linkPost.z),outletYaw:Math.PI/2});
+  const second=relay.second=pondLead('pond-lead-2',tapPost,casePost,[2,1],{bankYaw:0});
+  const leads=[first,second],seatedLeads=()=>leads.reduce((n,u,i)=>n+(u.connected?1<<i:0),0);
+  // The fixed feed under the second net is always attached, but only live once both are true.
+  Object.defineProperty(relay,'feed',{get:()=>slot.installed&&first.connected});
   // Clear ground on isles whose middle holds a trunk or a terminal.
-  const islandRest=new Map([[1,-95.8,-89.2],[2,-96.3,-84.2],[3,-108.6,-75.6],[4,-117,-86.8],[5,-108.2,-100.2],[6,-79.8,-91.2],[7,-77.5,-76.2],[13,-78.9,-105.2]].map(([i,x,z])=>[dry[i],post(x,z)]));
-  function advanceRelay(n){
-    relay.stage=n;glassBlock.broken=n===4;
-    if(n===1)lead.installed=true;
-    d.notice=2.6;d.message=n===4?'Case unlocked · Collect the gondola cell':'Connector live · Dive back for its loose cable';
+  const islandRest=new Map([[1,-95.8,-89.2],[2,-96.3,-84.2],[3,-108.6,-75.6],[4,-117,-86.8],[5,-106.8,-101.9],[6,-79.8,-91.2],[7,-77.5,-76.2],[13,-78.9,-105.2]].map(([i,x,z])=>[dry[i],post(x,z)]));
+  function settleRelay(){
+    const on=slot.installed;
+    relay.stage=relay.feed&&second.connected?4:on?1:0;glassBlock.broken=relay.stage===4;
+    d.notice=2.6;d.message=relay.stage===4?'Case unlocked · Collect the gondola cell':
+      relay.feed?'Fixed feed live · Dive under the net to the second cable':
+      !on?'Cable connected · No power yet':
+      second.connected?'Case connected · The first cable is still loose':'Slot live · Dive back for the first cable';
     parkSave.save();
   }
   function batteryHome(){
@@ -1486,19 +1577,24 @@ function createGreybox(){
     d.toss=lastBatteryIsland=null;
   }
   // Saves from the three-cable layout keep the seated battery at stage 2 or 3.
-  function restoreRelay(n){
+  // Seated leads are a separate field, so a v0.610 save simply has both still loose.
+  function restoreRelay(n,plugged){
     relay.stage=cell.installed?4:d.connected&&Number.isInteger(n)&&n>0&&n<=4?(n===4?4:1):0;
+    const seats=relay.stage===4?3:d.connected&&Number.isInteger(plugged)?plugged&3:0;
+    if(relay.stage===1&&seats===3)relay.stage=4;
     glassBlock.broken=relay.stage===4;
-    for(const u of [slot,lead])
-      Object.assign(u,{installed:relay.stage>0,connected:u===lead&&relay.stage===4,rope:[],wraps:[],loose:null,lastDry:null,taut:false,queuePlug:false});
-    if(lead.connected)lead.restoreCable();
+    Object.assign(slot,{installed:relay.stage>0,connected:false});
+    leads.forEach((u,i)=>Object.assign(u,{installed:true,connected:!!(seats&1<<i)}));
+    for(const u of [slot,...leads])
+      Object.assign(u,{rope:[],wraps:[],loose:null,lastDry:null,taut:false,queuePlug:false});
+    for(const u of leads)if(u.connected)u.restoreCable();
     if(d.plugFrom?.startsWith('pond'))d.plugFrom=d.carrying=null;
   }
   function relayInteract(p){
     if(relay.stage===4||!d.connected)return false;
-    const u=relay.stage?lead:slot;
-    if(d.carrying&&!u.carrying)return false;
-    if(!u.carrying&&!(relay.stage?u.canTake(p):near(p,u.battery,1.96)))return false;
+    const u=[slot,...leads].find(u=>u.carrying)||(d.carrying?null:
+      !slot.installed&&near(p,slot.battery,1.96)?slot:leads.find(u=>u.canTake(p)));
+    if(!u)return false;
     if(d.transfer||Math.abs(p.y-22)>.05)return true;
     const was=u.carrying;
     u.interact(p);
@@ -1506,30 +1602,36 @@ function createGreybox(){
       lastBatteryIsland=reeds.islands.find(b=>d.aboard(p,b))||null;
       if(chuteWave.release())globalThis.sound?.('rail');
     }
-    if(!relay.stage&&u.installed)advanceRelay(1);
+    if(!relay.stage&&slot.installed)settleRelay();
     return true;
   }
   function pondHint(p){
-    const front=reeds.front(p.x,p.z),gate={x:reeds.gate.x+(front?-1.2:1.2),y:22,z:reeds.gate.z};
-    if(!relay.stage){
-      if(slot.carrying)return near(p,slot.bank,2.6)?['E · Set the battery in the slot',slot.bank]:
-        ['Carry it round the shaft to the slot · Keep it dry',slot.bank];
-      if(front)return ['Case locked · Swim to the net and dive under it',gate];
-      return [near(p,slot.battery,1.96)?'E · Take the relay battery':'Relay battery · Across the shaft, either way round',slot.battery];
-    }
-    if(lead.ownsPlug()){
-      if(near(p,lead.outlet,1.85))return ['E · Plug into the glass case',lead.outlet];
+    const here=reeds.side(p.x,p.z);
+    if(slot.carrying)return near(p,slot.bank,2.6)?['E · Set the battery in the slot',slot.bank]:
+      ['Carry it round the shaft to the slot · Keep it dry',slot.bank];
+    for(const lead of leads)if(lead.ownsPlug()){
+      const goal=lead===first?'fixed feed':'glass case';
+      if(near(p,lead.outlet,1.85))return ['E · Plug into the '+goal,lead.outlet];
       const caught=lead.wraps.at(-1);
       if(caught&&lead.slack<1.4)return ['Cable caught on the tree · Walk back round it',caught.b];
-      return [lead.taut?'Cable taut · Not that way':'Carry the cable to the case · Single jumps',lead.outlet];
+      return [lead.taut?'Cable taut · Not that way':'Carry the cable to the '+goal+' · Single jumps',lead.outlet];
     }
-    if(!front)return ['Connector live · Dive back under the net',gate];
+    // The next link of the chain in power order, or the net on the way to it.
+    const lead=first.connected?second:first,goal=!slot.installed?2:lead===first?1:0;
+    if(here!==goal)return [goal>here?'Case locked · Swim to the net and dive under it':
+      lead===first?'Slot live · Dive back under the net':'Fixed feed live · Dive under the net',pondGate(here,goal)];
+    if(goal===2)return [near(p,slot.battery,1.96)?'E · Take the relay battery':'Relay battery · Across the shaft, either way round',slot.battery];
     const end=lead.plugAt()||lead.bank;
-    return [lead.canTake(p)?'E · Take the loose cable':'Connector live · Take its loose cable',end];
+    return [lead.canTake(p)?'E · Take the loose cable':lead===first?'Slot live · Take the first cable':'Fixed feed live · Take the second cable',end];
+  }
+  // The near side of the net that leads from one water towards another.
+  function pondGate(here,goal){
+    const net=reeds.nets[Math.min(here,here+Math.sign(goal-here))?0:1],k=goal>here?-1.2:1.2;
+    return {x:origin+net.x-net.nz*net.mid+net.nx*k,y:22,z:net.z+net.nx*net.mid+net.nz*k};
   }
   const glassBlock=bed(-112.45,-67.7,2.06,1.86,23.84,'terminal',1.84);
   glassBlock.pondPart=true;
-  for(const q of [slotPost,linkPost,casePost]){
+  for(const q of [slotPost,linkPost,feedPost,tapPost,casePost]){
     const b=bed(q.x-origin,q.z,1.33,1.33,23.18,'terminal',1.18);b.pondPart=true;
   }
   // The service nook's short cable reuses attachSupply a third time with its own reel, socket,
@@ -1648,7 +1750,7 @@ function createGreybox(){
   }
   // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?2:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
+  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?2:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -1945,7 +2047,7 @@ function createGreybox(){
           if(s.cable===true||s.battery===true){d.connected=true;d.restoreCable()}
           // The gondola battery sits above the cable-powered lift, so it needs the cable too.
           if(d.connected&&s.gondola===true)cell.installed=true;
-          chuteWave.restore(s.pond,cell.installed);restoreRelay(s.pondRelay);
+          chuteWave.restore(s.pond,cell.installed);restoreRelay(s.pondRelay,s.pondLeads);
           // The terrace and the outlet bank are only reachable by the powered route.
           if(stop==='overlook'&&!cell.installed)stop=d.connected?'terrace':'meadow';
           if((stop==='terrace'||stop==='outlet')&&!d.connected)stop='meadow';
@@ -1994,7 +2096,7 @@ function createGreybox(){
   }
   function reelIn(){
     batteryHome();
-    restoreRelay(relay.stage);
+    restoreRelay(relay.stage,seatedLeads());
     if(d.plugFrom==='staff'){d.carrying=null;d.plugFrom=null}
     if(!service.connected)service.rope=[];
     if(!d.connected)unplug();else{d.carrying=d.transfer=null}
@@ -2003,7 +2105,7 @@ function createGreybox(){
     car.x=stop==='overlook'?station.endX:station.startX;
     car.z=car.goal=stop==='overlook'?station.end:station.start;
     car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
-    lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true}
+    lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true;lift.arrival=0;serviceDoors();alignCarrier()}
   d.clear=()=>{d.salvage.restore();shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
   d.placeTestStart=p=>{
     const [,,position,yaw=0]=starts[testing];
@@ -2067,7 +2169,7 @@ function createGreybox(){
   d.spin=p=>{if(!d.canyon.spin(p)&&!works.spin(p)&&!spinSwitch(p))useValve(p)};
   {
     const raftLimit=d.limitCable;
-    d.limitCable=(p,dt)=>works.held?works.held.limitCable(p,dt):d.plugFrom==='staff'?service.limitCable(p,dt):d.plugFrom==='pond-lead'?lead.limitCable(p,dt):raftLimit(p,dt);
+    d.limitCable=(p,dt)=>works.held?works.held.limitCable(p,dt):d.plugFrom==='staff'?service.limitCable(p,dt):(u=>u?u.limitCable(p,dt):raftLimit(p,dt))(leads.find(u=>u.ownsPlug()));
   }
   const inside=(w,p)=>(w.contains?w.contains(p.x,p.z):Math.abs(p.x-w.x)<=w.w/2&&Math.abs(p.z-w.z)<=w.d/2)&&p.y>=w.h-.001;
   const mix=(a,b,t)=>a+(b-a)*t;
@@ -2118,11 +2220,11 @@ function createGreybox(){
   function closestDry(p){
     const terrace=hillside.terrace,edge=terrace.z-terrace.d/2;
     const x=Math.max(terrace.x-terrace.w/2+1,Math.min(terrace.x+terrace.w/2-1,p.x));
-    // Never recover through the rock spine.
-    const front=reeds.front(p.x,p.z);
-    let best={x,z:edge+1.15},gap=front?Math.hypot(x-p.x,edge-p.z):Infinity;
+    // Never recover through the rock.
+    const side=reeds.side(p.x,p.z);
+    let best={x,z:edge+1.15},gap=side?Infinity:Math.hypot(x-p.x,edge-p.z);
     for(const s of dry){
-      if(reeds.front(s.x,s.z)!==front)continue;
+      if(reeds.side(s.x,s.z)!==side)continue;
       const dx=p.x-s.x,dz=p.z-s.z,dist=Math.hypot(dx,dz);
       if(dist-s.radius>=gap)continue;
       const k=(s.radius-1)/Math.max(.01,dist);
@@ -2527,19 +2629,27 @@ function createGreybox(){
       Object.assign(p,{x:origin-78.9,y:22,z:-105.2,vx:0,vy:0,vz:0});
     }
     // A wet lead stays where it was last dry, so a fall costs one jump.
-    if(d.plugFrom==='pond-lead'&&d.carrying==='plug'&&inReeds(p)){
-      d.transfer=null;lead.dropCable(p,true);d.notice=2;d.message='Wet lead · Left on the last dry stone';globalThis.sound?.('splash');
+    const wet=inReeds(p)&&leads.find(u=>u.ownsPlug());
+    if(wet){
+      d.transfer=null;wet.dropCable(p,true);d.notice=2;d.message='Wet lead · Left on the last dry stone';globalThis.sound?.('splash');
     }
-    const net=reeds.gate;
-    // A current under the net carries a diver already heading for it, so a dive
-    // begun a few metres out still comes up on the far side.
-    if(!d.carrying&&p.y<net.base-1.14&&p.y>18.5&&Math.abs(p.z-net.z)<3&&Math.abs(p.vx)>.3){
-      const way=Math.sign(p.vx),along=(p.x-net.x)*way;
-      if(along>-5.5&&along<.55)p.x+=way*3.4*dt;
+    if(p.y>18.5&&p.y<22.6&&p.x<origin-80&&p.z< -65)for(const net of reeds.nets){
+      const dx=p.x-origin-net.x,dz=p.z-net.z,off=dx*net.nx+dz*net.nz,side=Math.abs(dz*net.nx-dx*net.nz);
+      const run=p.vx*net.nx+p.vz*net.nz;
+      let push=0;
+      // A current under the net carries a diver already heading for it, so a dive
+      // begun a few metres out still comes up on the far side.
+      if(!d.carrying&&p.y<net.base-1.14&&side<net.half-.35&&Math.abs(run)>.3){
+        const way=Math.sign(run),along=off*way;
+        if(along>-5.5&&along<.55)push=way*3.4*dt;
+      }
+      // Surfacing against the net slides clear on the nearer side.
+      if(p.y>net.base-1.13&&Math.abs(off)<.27&&side<net.half)
+        push+=(off>=0?1:-1)*Math.min(3*dt,.27-Math.abs(off));
+      // Never into the foot of a stepping stone.
+      const x=p.x+net.nx*push,z=p.z+net.nz*push;
+      if(push&&(net.nz===0||!dry.some(s=>s.contains(x,z))&&!inDivide(x-origin,z))){p.x=x;p.z=z}
     }
-    // Surfacing against the net slides clear on the nearer side.
-    if(p.y>net.base-1.13&&p.y<22.6&&Math.abs(p.x-net.x)<.27&&Math.abs(p.z-net.z)<net.d/2)
-      p.x+=(p.x>=net.x?1:-1)*Math.min(3*dt,.27-Math.abs(p.x-net.x));
     // The relay battery is held in by rock. This only recovers a fall out of the map.
     const lost=relay.stage<4?p.y<18.45||p.x<origin-126||p.x>origin-37||p.z< -116||p.z> -64:
       p.y<18.45||p.x<origin-124||p.x>origin-39||p.z> -48||p.z< -114||p.z> -66&&p.x>origin-100;
@@ -2677,22 +2787,29 @@ function createGreybox(){
       if(!raft.broken)p.y=raft.h;
       if(Math.abs(step)<1&&next<ch.flat.x1-.4&&next>ch.outlet.x1+.5)p.x+=step;
     }
-    moveCabin(p,dt);
+    moveCabin(p,dt);alignCarrier();
     // Lift: powered, it travels to the other end half a second after someone steps on.
     // A rider must step off before it will travel again; left at the top for two seconds,
     // it comes home to the meadow. Riders are carried.
     // The lift shares a thin seam with the meadow and terrace; a player on the terrace
     // edge is not a rider, so it can't be pulled down with the lift.
     const riding=d.aboard(p,lift)&&!(p.y>=hillside.terrace.h-.01&&d.aboard(p,hillside.terrace));
-    runLift(lift,p,dt,d.connected,riding);
+    // Begin the existing dwell only once clear of the retracting gate.
+    const inside=Math.abs(p.z-lift.z)<1.57&&Math.abs(p.x-lift.x)<1.7;
+    const atSill=Math.abs(p.x-lift.x)<2.05&&Math.abs(p.z+49)<.62&&p.y>21.9;
+    if(lift.h===lift.high&&atSill)lift.idle=0;
+    const travelling=lift.h!==lift.goal;
+    runLift(lift,p,dt,d.connected,riding,inside);
+    lift.arrival=travelling&&lift.h===lift.goal?1:Math.max(0,(lift.arrival||0)-dt/.24);
+    serviceDoors(p);
     hubCabin(p,dt);
     canopyTick(p,dt);
   };
   // Powered lifts: a rider standing still for half a second sends it to the other end; it won't
   // travel again until the rider steps off; left empty at the top it comes home. Riders are carried.
-  function runLift(L,p,dt,powered,riding,speed=3.2){
+  function runLift(L,p,dt,powered,riding,inside,speed=3.2){
     if(!powered)return;
-    if(riding){L.dwell+=dt;L.idle=0}else{L.dwell=0;L.idle+=dt;L.armed=true}
+    if(riding){L.dwell=inside?L.dwell+dt:0;L.idle=0}else{L.dwell=0;L.idle+=dt;L.armed=true}
     if(L.h===L.goal){
       if(riding&&L.armed&&L.dwell>.5){L.goal=L.h<=L.low?L.high:L.low;L.armed=false}
       else if(!riding&&L.h>=L.high&&L.idle>2)L.goal=L.low;
@@ -2811,7 +2928,8 @@ function createGreybox(){
     if(p.y>17&&p.z< -64.6&&local< -39){
       if(cell.installed)return ['Gondola powered · Back to the terrace',station.pad];
       if(Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55)return ['E · Pick up the battery',cell.battery];
-      if(!reeds.front(p.x,p.z))return ['Case open · Dive back under the net',reeds.gate];
+      const here=reeds.side(p.x,p.z);
+      if(here)return ['Case open · Dive back under the net',pondGate(here,0)];
       return [p.y<21.9?'Reed pool · Swim or hop to the glass case':'Reed pool · Hop the stones to the glass case',cell.battery];
     }
     if(d.transfer?.kind==='insert'&&d.plugFrom!=='pump')return [d.plugFrom==='staff'?'Plugging in the short cable…':'Plugging in…',null];
@@ -5396,7 +5514,7 @@ function createGreybox(){
     const onAny=(a,p,m)=>{for(const b of a)if(floorIn(b,p,m))return true;return false};
     const H=hillside,W=canopy.hydro.wheel,S=orange.summit;
     const palmFloors=[palm.path,palm.link,H.trail,H.gully,H.nookApron,H.slope,H.meadow,H.near,H.far,
-      H.terrace,H.lift,staff.steps,...staff.stairs,reeds.floor,car];
+      H.terrace,H.lift,...H.serviceApron,staff.steps,...staff.stairs,reeds.floor,car];
     const summitFloors=[W.ridge,S.f1,S.land,S.f2,S.deck];
     const tutorialGround=tutorial?.arena;
     const yardGoal=tutorialGround&&zone('Clear the tutorial yard',entryAnchor(tutorialGround.x,tutorialGround.z),

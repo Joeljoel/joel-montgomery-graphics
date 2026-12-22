@@ -614,6 +614,40 @@ export function animateRobot(rig){
         ankle.rotation.x-=(.30+side*.34)*ready;
       }
     }
+    // Under the claw: weight thrown back over a staggered, bent-kneed stance, hands up, visor craned to the threat.
+    const fear=s.clawFear?.k||0;
+    rig.fear=fear;rig.fearJolt=s.clawFear?.jolt||0;
+    if(fear>0){
+      const {pitch,yaw:toward,load,jolt}=s.clawFear;
+      const shiver=.011*Math.sin(time*37)*fear,back=.25+.05*load+.10*jolt,low=.082+.022*load+.026*jolt;
+      const aside=Math.max(-.2,Math.min(.2,shortest(toward-p.face)));
+      pivot.position.y-=low*fear;pivot.position.z-=.05*jolt*fear;
+      body.rotation.x=mix(body.rotation.x,-back,fear);
+      body.rotation.y=mix(body.rotation.y,-.20+.3*aside+shiver,fear);
+      body.rotation.z=mix(body.rotation.z,.035+shiver,fear);
+      head.rotation.x=mix(head.rotation.x,-Math.max(.36,Math.min(.68,.98*pitch-back))+shiver,fear);
+      head.rotation.y=mix(head.rotation.y,.20+.7*aside,fear);
+      head.rotation.z=mix(head.rotation.z,-.09-.05*jolt+1.4*shiver,fear);
+      for(const {arm,elbow,leg,knee,ankle,side} of limbs){
+        // Right hand shields high, left one wards wide. Shoulders turn in ZXY order, so a raised arm opens
+        // outward on a negative side angle.
+        const left=side>0;
+        arm.rotation.x=mix(arm.rotation.x,(left?-2.22:-2.42)-.10*load-.20*jolt+2*shiver,fear);
+        arm.rotation.y=mix(arm.rotation.y,0,fear);
+        arm.rotation.z=mix(arm.rotation.z,-side*((left?.80:.62)+.14*jolt),fear);
+        elbow.rotation.x=mix(elbow.rotation.x,(left?-.62:-.52)-.26*jolt,fear);
+        elbow.rotation.z=mix(elbow.rotation.z,0,fear);
+        // Solve both soles flat to the floor from the lowered hips: right foot forward, left foot caught behind.
+        const down=.269-low,ahead=left?-.20:.18,span=Math.hypot(down,ahead),link=Math.max(.153,span*.515);
+        const bend=Math.acos(Math.min(1,span/(2*link))),thigh=-Math.atan2(ahead,down)-bend;
+        leg.position.x=mix(leg.position.x,side*.135,fear);
+        leg.position.y=mix(leg.position.y,-.207,fear);leg.position.z=mix(leg.position.z,-.07,fear);
+        leg.rotation.x=mix(leg.rotation.x,thigh,fear);leg.rotation.z=mix(leg.rotation.z,side*.17,fear);
+        knee.position.y=mix(knee.position.y,-link,fear);ankle.position.y=mix(ankle.position.y,-link,fear);
+        knee.rotation.x=mix(knee.rotation.x,2*bend,fear);
+        ankle.rotation.x=mix(ankle.rotation.x,-thigh-2*bend,fear);ankle.rotation.z=mix(ankle.rotation.z,-side*.17,fear);
+      }
+    }
     if(wind)for(const {side,arm} of limbs){
       arm.rotation.z+=side*.48*wind;
       arm.rotation.x+=side*.98*wind;

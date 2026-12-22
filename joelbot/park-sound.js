@@ -464,6 +464,20 @@ export function parkSound(ctx,bus,score){
     // Never substitute a synthetic ping or play a delayed contact.
     return true;
   }
+  // Claw into deck plate: slowed steel slam, a settled low body thump and a short crack on the leading edge.
+  // Every layer is an existing recorded take, started in the contact frame. A cold layer stays silent.
+  const slamLayers=[['claw_slam',.80,.87],['thrower_boss_land_settled',.66,.80],['works_ram_drop',.27,.84]];
+  for(const [group] of slamLayers)foleyQueue.unshift(...(ids.get(group)||[]));
+  function clawSlam(){
+    const t=now();
+    for(const [group,gain,rate] of slamLayers){
+      const id=choose(group),b=cache.get(id)??ids.get(group)?.map(k=>cache.get(k)).find(Boolean);
+      if(!cache.has(id)&&!failed.has(id))load(id);
+      if(!b||ctx.state!=='running'||voices.size>=14)continue;
+      const v=source(b,bus,gain,t);v.s.playbackRate.value=rate;voices.add(v);
+    }
+    return true;
+  }
   function warmScrub(withMusic){
     if(withMusic&&!cache.has('torque'))load('torque');
     if(withMusic&&!cache.has('scrubDefeat'))load('scrubDefeat');
@@ -516,6 +530,7 @@ export function parkSound(ctx,bus,score){
     }
     if(!throwers.contact(key,token))return true;
     if(Object.hasOwn(crawlerFoley,key))return crawlerFX(key,gain);
+    if(key==='crawlerSlam')return clawSlam();
     // One approved boot-jet sample; never fall through to a boop or replay late.
     if(key==='chargedJump'){rocketFX(chargedBooster,.79);return true}
     if(Object.hasOwn(motionBoosts,key)){

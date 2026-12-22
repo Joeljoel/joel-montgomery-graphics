@@ -213,18 +213,19 @@ function visorDisplay(asset,rig){
   if(!glass||!glass.material.isMeshStandardMaterial)return;
   const left=asset.getObjectByName('LeftEye'),right=asset.getObjectByName('RightEye');
   if(!left||!right)return;
-  const size={value:[.031,.080]},brow={value:0},shaded={value:0},sleep={value:0};
+  const size={value:[.031,.080]},brow={value:0},shaded={value:0},sleep={value:0},fear={value:new T.Vector3()};
   const material=glass.material;
-  material.customProgramCacheKey=()=>'fixed-visor-2';
+  material.customProgramCacheKey=()=>'fixed-visor-3';
   material.onBeforeCompile=shader=>{
     shader.uniforms.ledSize=size;
     shader.uniforms.ledBrow=brow;
     shader.uniforms.ledShaded=shaded;
     shader.uniforms.ledSleep=sleep;
+    shader.uniforms.ledFear=fear;
     shader.vertexShader='varying vec2 visorXY;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\n visorXY=position.xy-vec2(0.,1.109);');
-    shader.fragmentShader='varying vec2 visorXY; uniform vec2 ledSize; uniform float ledBrow; uniform float ledShaded; uniform float ledSleep;\n'+
+    shader.fragmentShader='varying vec2 visorXY; uniform vec2 ledSize; uniform float ledBrow; uniform float ledShaded; uniform float ledSleep; uniform vec3 ledFear;\n'+
       shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 grid=visorXY/.0062;
         vec2 cell=floor(grid)+.5;
@@ -240,6 +241,19 @@ function visorDisplay(asset,rig){
           mask=(y==2.&&x==6.||y==1.&&x>=4.&&x<=6.||
                 y==0.&&x>=2.&&x<=5.||y== -1.&&x<=4.||y== -2.&&x<=2.)?1.:0.;
         }
+        // Frightened: wide round eyes with pinprick pupils on the claw, under brows raised in the middle.
+        // x opens the shape, y squeezes it on a jolt, z trembles the pupils by whole cells.
+        if(ledFear.x>.35){
+          float open=clamp((ledFear.x-.35)/.5,0.,1.);
+          vec2 e=vec2(abs(cell.x)-17.5,cell.y+2.);
+          vec2 r=vec2(mix(5.5,9.6,open),mix(12.,13.4,open)*(1.-.42*ledFear.y));
+          float ball=1.-step(1.,dot(e/r,e/r));
+          vec2 iris=vec2(cell.x-sign(cell.x)*17.5-ledFear.z,e.y-5.*open*(1.-.5*ledFear.y));
+          ball*=mix(1.,step(1.,dot(iris/vec2(3.1,4.1),iris/vec2(3.1,4.1))),step(.5,open));
+          float lid=floor(17.5+4.*open-.34*e.x)+.5;
+          float brow=step(abs(e.x),9.)*step(abs(cell.y-lid),1.1);
+          mask=max(ball,brow*step(.5,open));
+        }
         vec2 footprint=max(fwidth(grid),vec2(.001));
         vec2 coverage=clamp((.395-abs(grid-cell))/footprint+.5,0.,1.);
         float fade=smoothstep(.28,.95,max(footprint.x,footprint.y));
@@ -251,6 +265,8 @@ function visorDisplay(asset,rig){
   return ()=>{
     shaded.value=asset.userData.clipShades?1:0;
     sleep.value=rig.sleepyLid?1:0;
+    if(rig.fear>0)fear.value.set(rig.fear,rig.fearJolt,Math.round(1.1*Math.sin(performance.now()*.031)));
+    else fear.value.set(0,0,0);
     const scale=rig.eyes[0].scale;
     size.value[0]=.031+.020*(scale.x-1);
     size.value[1]=Math.max(.009,.080+(scale.y-1)*(scale.y>1?.0625:.080));

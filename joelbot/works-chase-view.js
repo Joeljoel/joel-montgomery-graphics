@@ -6,8 +6,8 @@ import {breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-de
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
-import {chaseEffects} from './chase-view.js?v=0.616.0-dev';
-import {serviceBay,bayCamera} from './chase-bay.js?v=0.616.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
+import {serviceBay,bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {clearArm,lensRadius} from './camera-boom.js?v=0.548.1-dev';
 
 // v0.415 finale camera: the demo's five-shot bay camera, solved in the arena pad frame and mapped back.

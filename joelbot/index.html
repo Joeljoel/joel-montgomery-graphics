@@ -67,23 +67,26 @@ output{top:121px}
   header{left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));max-width:calc(100vw - 106px);padding:5px 12px 5px 5px;gap:7px}
   #score{font-size:13px}#hint{font-size:11px}#health{flex:none;width:37px;height:37px}
   #version{right:max(8px,env(safe-area-inset-right));font-size:11px;padding:5px 9px}
-  footer{--b:clamp(52px,15vw,70px);left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom))}
+  footer{--b:clamp(46px,15.5vw,72px);--gap:clamp(6px,1.8vw,10px);left:calc(15px + env(safe-area-inset-left));right:calc(15px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));gap:15px}
   .touch,.touch button{touch-action:none;pointer-events:auto;display:block;-webkit-tap-highlight-color:transparent}
-  #stick{width:clamp(114px,33vw,150px);aspect-ratio:1;background:#0a355991;border:3px solid #fffe;border-radius:50%;box-shadow:inset 0 0 0 8px #fff2,0 4px #04356a66;display:grid;place-items:center}
-  #stick span{width:46%;aspect-ratio:1;border-radius:50%;background:linear-gradient(#fffef6,#9ee9ff);box-shadow:0 4px 0 #1278a9,0 8px 15px #04245060}
-  .controls{position:relative;width:calc(2.95 * var(--b));height:calc(2.65 * var(--b));pointer-events:none}
-  .controls button{position:absolute;font-size:clamp(12px,3.3vw,15px);font-weight:850;width:var(--b);height:var(--b);border-radius:50%;border:3px solid white;padding:0;background:#103c67eb;color:white}
-  .controls button:active{scale:.92;background:#117fad}
-  [data-key=Space]{right:0;bottom:0;scale:1.13;background:#ffbc21!important;color:#18365a!important}
-  [data-key=KeyF]{right:40%;bottom:0;background:#0087ac!important}
-  [data-key=ShiftLeft]{right:0;bottom:46%}
-  [data-key=ControlLeft]{right:40%;bottom:43%}
-  [data-key=KeyE]{left:-5%;bottom:68%}
+  #stick{position:relative;width:clamp(94px,32vw,150px);aspect-ratio:1;background:#0a355991;border:3px solid #fffe;border-radius:50%;box-shadow:inset 0 0 0 8px #fff2,0 4px #04356a66;display:grid;place-items:center}
+  #stick::before,.controls button::before{content:"";position:absolute;inset:calc(-3px - var(--gap)/2);border-radius:24%}
+  #stick::before{inset:-11px;border-radius:34%}
+  #stick[data-held]{border-color:#7affef;box-shadow:inset 0 0 0 8px #60fff044,0 0 12px #06496d}
+  #stick span{pointer-events:none;width:46%;aspect-ratio:1;border-radius:50%;background:linear-gradient(#fffef6,#9ee9ff);box-shadow:0 4px 0 #1278a9,0 8px 15px #04245060}
+  .touch.controls{display:grid;grid-template-areas:"use dive dash" "pulse spin jump";gap:var(--gap);pointer-events:none;flex:none}
+  .controls button{position:relative;font-size:clamp(12px,3.5vw,15px);font-weight:850;width:var(--b);height:var(--b);border-radius:50%;border:3px solid white;padding:0;background:#103c67eb;color:white;box-shadow:0 3px 0 #07385999}
+  .controls button[data-held]{filter:brightness(1.35);box-shadow:inset 0 0 0 4px #00345666,0 0 10px #afffff}
+  .controls [data-key=Space]{grid-area:jump;background:#ffbc21;color:#18365a}
+  .controls [data-key=KeyF]{grid-area:spin;background:#007597}
+  [data-key=ShiftLeft]{grid-area:dash}
+  [data-key=ControlLeft]{grid-area:dive}
+  [data-key=KeyE]{grid-area:use}
   .actions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 2.85 * var(--b));display:flex;gap:5px;white-space:nowrap}
   .actions>*{font-size:12px;padding:7px 11px}
 }
 @media(orientation:landscape) and (pointer:coarse),(max-height:500px) and (max-width:720px){
-  footer{--b:clamp(52px,15vh,65px)}.actions{bottom:max(10px,env(safe-area-inset-bottom))}
+  footer{--b:clamp(50px,16vh,70px);--gap:8px}.actions{bottom:max(10px,env(safe-area-inset-bottom))}
   #stick{width:clamp(116px,34vh,150px)}
 }
 #land-title{position:fixed;z-index:5;top:9%;left:50%;transform:translateX(-50%) rotate(-9deg) skew(-12deg);font:italic 1000 clamp(44px,7.6vw,112px)/.85 Impact,Haettenschweiler,'Arial Black',sans-serif;text-transform:uppercase;color:#fff4d9;letter-spacing:-.055em;text-align:center;-webkit-text-stroke:.045em #2b161a;paint-order:stroke fill;text-shadow:.06em .08em #211219,.11em .13em #211219;pointer-events:none;animation:reveal .42s ease-out}
@@ -154,9 +157,11 @@ body:has(#upgrades[open]) :is(header,footer,.touch,#pause,#fps,#camera-control,#
 #pad-hint{box-sizing:border-box;width:max-content}
 body:has(#shop-chat:not([hidden])) #pad-hint,body:has(#pause-menu[open]) #pad-hint{display:none}
 @media(pointer:coarse),(max-width:720px){
-  #water-pulse{left:-5%;bottom:20%;background:#006b97;border-color:#9bf8ff}
+  #water-pulse{grid-area:pulse;background:#006b97;border-color:#9bf8ff}
   .controls #water-pulse:active{background:#008787;color:white}
 }
+#pause-menu #touch-follow{display:none}
+@media(pointer:coarse),(max-width:720px){#pause-menu #touch-follow{display:block}}
 </style></head>
 <style>
 #opening-replay-modal{width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;margin:0;border:0;background:#153d57;color:white}
@@ -388,6 +393,7 @@ body.pad #pause-menu #pad-insecure{display:none}
     <button type="button" id="opening-replay-menu-exit">Leave playtest</button>
     <div id="pause-audio"><button id="sound" aria-pressed="true" title="Toggle sound (M)">Sound on</button><button id="music" aria-pressed="true">Music on</button></div>
     <label id="camera-control" title="Camera distance">Camera <input id="distance" type="range" min="3.5" max="13" step="0.1" value="9.0" aria-label="Camera distance"><b id="distance-value">9.0</b></label>
+    <button type="button" id="touch-follow" aria-pressed="true">Touch camera follow · On</button>
     <button type="button" id="controller-open">Controller settings</button>
     </div>
     <div class="jb-tools">
@@ -537,7 +543,7 @@ const parkStartup=(()=>{
   };
 })();
 </script>
-<script defer src="./audio.js?v=0.581.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.593.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.551.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./food-splash-plan.js?v=0.492.0-dev"></script><script defer src="./greybox.js?v=0.618.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.490.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.486.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.451.0-dev"></script><script defer src="./boss.js?v=0.602.0-dev"></script><script defer src="./chase.js?v=0.616.0-dev"></script><script defer src="./works-chase.js?v=0.616.0-dev"></script><script defer src="./objective-compass.js?v=0.524.0-dev"></script><script defer src="./game.js?v=0.618.0-dev"></script>
+<script defer src="./audio.js?v=0.622.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.593.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.551.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./food-splash-plan.js?v=0.492.0-dev"></script><script defer src="./greybox.js?v=0.623.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.490.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.486.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.451.0-dev"></script><script defer src="./boss.js?v=0.602.0-dev"></script><script defer src="./chase.js?v=0.622.0-dev"></script><script defer src="./works-chase.js?v=0.622.0-dev"></script><script defer src="./objective-compass.js?v=0.524.0-dev"></script><script defer src="./game.js?v=0.623.0-dev"></script>
 <script type="module">
-parkStartup(()=>import('./view.js?v=0.618.0-dev'));
+parkStartup(()=>import('./view.js?v=0.623.0-dev'));
 </script></body></html>

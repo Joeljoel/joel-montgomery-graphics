@@ -331,7 +331,7 @@ globalThis.createWorksChase=function(d,w){
     }
   }
   function hideAll(){
-    resetGuard();M.pass=null;
+    resetGuard();M.pass=null;st.openReach=boss.turning=false;
     st.active=false;M.state='idle';M.t=0;M.grab=null;M.holding=false;M.burst=M.knock=M.strike=M.cap=M.tear=M.rip=null;M.wet=0;
     boss.stride=0;M.leash=null;M.inside=M.crossed=false;st.worksGrip=false;M.capFall=M.cast=null;M.aim=0;for(const a of arms)a.grip=0;M.hit=M.landed=false;M.scrapes.length=M.thuds.length=0;boss.sway=boss.surge=0;
     Object.assign(oil,{x:ZC-S.barrelZ,z:S.barrelX,phase:'ready',age:0,flight:0});
@@ -895,14 +895,24 @@ globalThis.createWorksChase=function(d,w){
       if(!k.startsWith('crawler')||nearCrawler(b2,ZC2))env.sound(k);
     },health:()=>env.health()};
   const keys=['x','y','z','pitch','yaw','open','ex','ey','ez'];
-  const arena={st:s2,state:'off',t:0,slamCd:1.5,yaw:Math.PI,
+  // Combat reach is the farthest point of the coolant window from the stop, so every ring is one a claw can meet.
+  const REACH=8.5,WIND=.42;end2.lock=.98;end2.cycle=end2.lock+.70;
+  const arena={st:s2,state:'off',t:0,slamCd:1.5,yaw:Math.PI,spin:0,surge:0,turning:false,settle:1,
     get active(){return B.done&&!w.cleared||B.frozen}};
   M.arena=arena;
+  // What Joelbot stares at while the coolant takes hold: the visor first, then the seizing claw as it climbs.
+  // World position, for the reaction pose only.
+  arena.looming=()=>{
+    const a=arms[0],k=ease((end2.time-1.75)/.75),c=Math.cos(boss.yaw||0),s=Math.sin(boss.yaw||0);
+    const x=mix(0,a.x,k),y=mix(5.1,a.y+.2,k),z=mix(2.3,a.z,k);
+    return {x:OX()+boss.z-s*x+c*z,y:H+y,z:DZ+ZC-(boss.x+c*x+s*z)};
+  };
   function mirror(){
     const o=st.boss;
     o.x=b2.x+(ZC-ZC2);o.z=b2.z;o.y=H;o.yaw=arena.yaw;
     for(const k of ['lean','twist','bank','heave','mode','gait','planted','pulling','swingT'])o[k]=b2[k];
-    o.pin=b2.pin;o.zone=null;st.end.time=end2.time;
+    o.pin=b2.pin;o.zone=null;st.end.time=end2.time;o.surge=arena.surge;o.turning=arena.turning;
+    st.openReach=true;  // the catwalk's curb limit on the rig's claws does not exist in this room
     arms2.forEach((a,i)=>{for(const k of keys)arms[i][k]=a[k]});
     st.active=true;
   }
@@ -916,7 +926,7 @@ globalThis.createWorksChase=function(d,w){
     }
   }
   arena.reset=()=>{
-    s2.reset();s2.state='off';s2.active=false;arena.t=0;arena.slamCd=1.5;arena.audioPlantCycle=-1;arena.audioRipCycle=-1;
+    s2.reset();s2.state='off';s2.active=false;arena.t=0;arena.slamCd=1.5;arena.spin=arena.surge=0;arena.turning=false;arena.settle=1;arena.ice=null;arena.audioPlantCycle=-1;arena.audioRipCycle=-1;
     // No demo drums in the arena: the oil tank belongs to the catwalk chase only.
     Object.assign(s2.oil,{phase:'spent',age:10,z:-999});Object.assign(s2.amber,{phase:'spent',age:10,bind:0,z:-999});
     if(B.frozen){s2.freezeNow();arena.yaw=0;arena.state='frozen';mirror();return}
@@ -960,7 +970,7 @@ globalThis.createWorksChase=function(d,w){
     const yaw=dir-Math.atan2(lift.x-gripLane,lift.z);
     M.leash={yaw,from:boss.yaw,dir};
     M.inside=M.crossed=false;
-    arena.state='retrieve';s2.state='off';s2.active=false;
+    arena.state='retrieve';arena.spin=arena.surge=0;arena.turning=boss.turning=false;s2.state='off';s2.active=false;
     end2.mark=false;end2.bait=false;end2.struck=false;
     startGrab();M.holding=B.lock=true;env.capture();
     say('Caught! Spin when lifted',1.25);
@@ -988,50 +998,174 @@ globalThis.createWorksChase=function(d,w){
     else restArms(.065);
     a.grip=1-span(t,.24,.26);
     if(t>=1.16){
-      arena.yaw=boss.yaw;arena.state='prowl';arena.t=0;arena.slamCd=1.5;
+      arena.yaw=boss.yaw;arena.state='prowl';arena.t=0;arena.slamCd=1.5;arena.spin=arena.surge=0;
+      arms.forEach((a,i)=>{for(const k of keys)arms2[i][k]=a[k]});ease2();
       b2.mode='drag';b2.gait=0;b2.pulling=false;
       M.state='parked';M.holding=B.lock=st.worksGrip=false;
       M.leash=null;M.cast=null;M.landed=false;
       env.land(true);say('Bait a slam on the blue coolant window',2.6);
     }
   }
-  const turnTo=(h,dt,rate=1.9)=>{const d0=Math.atan2(Math.sin(h-arena.yaw),Math.cos(h-arena.yaw));arena.yaw+=Math.sign(d0)*Math.min(Math.abs(d0),rate*dt);arena.yaw=Math.atan2(Math.sin(arena.yaw),Math.cos(arena.yaw));return Math.abs(d0)};
-  function crawl(dt,tx,tz,speed){
-    // Planted haul toward a pad point, turning first. Arms use the same planted gait as the chase.
+  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  // Heading and angular rate of the live player as seen from the hull.
+  function sight(){
+    const x=P2.x-b2.x,z=P2.z-b2.z,r=Math.hypot(x,z);
+    return {x,z,r,h:Math.atan2(x,z),rate:r>1?clamp((P2.vx*z-P2.vz*x)/(r*r),-3.6,3.6):0};
+  }
+  // Torque-limited turn. Leading by the target's own rate keeps the visor on a sprinting circle without a
+  // standing lag, while the ramp and the soft arrival leave the hull its weight.
+  function turnTo(h,dt,max=4.4,lead=0){
+    const off=wrap(h-arena.yaw);
+    const want=clamp(off*6.5+lead,-max,max),kick=24*dt;
+    arena.spin+=clamp(want-arena.spin,-kick,kick);
+    arena.yaw=wrap(arena.yaw+arena.spin*dt);
+    arena.turning=Math.abs(arena.spin)>.12;
+    boss.stride=(boss.stride||0)+Math.abs(arena.spin)*dt*2.1;
+    return Math.abs(wrap(h-arena.yaw));
+  }
+  // Blend out of any pose. The offsets are hull-local, so a turn underneath cannot swing the claws.
+  function ease2(){
+    arena.settle=0;
+    for(const a of arms2){a.from=a.from||{};for(const k of keys)a.from[k]=a[k]}
+    arena.was=[b2.lean,b2.twist,b2.bank,b2.heave].map(v=>v||0);
+  }
+  function settle2(dt,length){
+    if(arena.settle>=1)return;
+    arena.settle=Math.min(1,arena.settle+dt/length);
+    const k=ease(arena.settle);
+    for(const a of arms2)for(const key of keys)a[key]=mix(a.from[key],a[key],k);
+    ['lean','twist','bank','heave'].forEach((key,i)=>{b2[key]=mix(arena.was[i],b2[key],k)});
+  }
+  // Working floor for the hull. Off the coolant window's lane it may follow Joelbot into the far corners,
+  // short of the wall fittings. The window and its pipe always keep their clearance.
+  function keepIn(){
+    b2.z=clamp(b2.z,150.2,F.stopZ+5*span(Math.abs(b2.x-1),.5,5));
+    const far=2.4*span(b2.z,F.stopZ-2,3);
+    b2.x=clamp(b2.x,-8.4,8.4-far);
+  }
+  function crawl(dt,tx,tz,speed,look){
+    // Planted haul toward a pad point. Arms use the same planted gait as the chase.
     const dx=tx-b2.x,dz=tz-b2.z,dist=Math.hypot(dx,dz);
-    // The stopping point coincides with the hull in melee range.
-    const h=dist<.05&&arena.state==='prowl'?Math.atan2(P2.x-b2.x,P2.z-b2.z):Math.atan2(dx,dz);
-    const off=turnTo(h,dt);
-    const oldX=b2.x,oldZ=b2.z;
-    const moving=off<.7&&dist>.05;
-    const pace=1+.65*span(dist,2.5,8);
-    const cyc=s2.t.PULL+s2.t.REST;b2.pulling=moving&&(b2.gait%cyc)<s2.t.PULL;b2.mode='drag';
-    if(moving){const v=Math.min(dist,dt*speed*pace*(b2.pulling?1.6:.35));b2.x+=Math.sin(arena.yaw)*v;b2.z+=Math.cos(arena.yaw)*v}
-    // Stay inside the room and out of the coolant bay unless heading for the stop.
-    b2.x=Math.max(-8.4,Math.min(8.4,b2.x));b2.z=Math.max(150.2,Math.min(F.stopZ,b2.z));
+    const oldX=b2.x,oldZ=b2.z,cyc=s2.t.PULL+s2.t.REST;
+    turnTo(look.h,dt,4.4,look.rate);
+    const moving=dist>.01;
+    // Hauling is strongest straight ahead. A sideways or backing correction stays slow and heavy.
+    const drive=moving?.45+.55*Math.max(0,Math.cos(Math.atan2(dx,dz)-arena.yaw)):0;
+    const pace=(1+.65*span(dist,2.5,8))*drive;
+    b2.pulling=moving&&(b2.gait%cyc)<s2.t.PULL;b2.mode='drag';
+    if(moving){const v=Math.min(dist,dt*speed*pace*(b2.pulling?1.6:.35));b2.x+=dx/dist*v;b2.z+=dz/dist*v}
+    keepIn();
     const travel=Math.hypot(b2.x-oldX,b2.z-oldZ);
-    b2.gait+=travel/3.85;
+    b2.gait+=travel/3.85+Math.abs(arena.spin)*dt*.16;
     if(travel<1e-6)b2.pulling=false;
     const g=b2.gait%cyc,load=b2.pulling?Math.sin(Math.PI*g/s2.t.PULL):0;
-    b2.lean=.1*load;b2.heave=-.1*load;b2.twist=0;b2.bank=0;
+    b2.lean=.1*load;b2.heave=-.1*load;b2.twist=.03*arena.spin;b2.bank=-.022*arena.spin;arena.surge=0;
     for(const a of arms2){const s3=a.side,on=(Math.floor(b2.gait/cyc)%2?1:-1)===s3;
       Object.assign(a,{x:s3*3.45,y:on?1.62:1.62+1.57*Math.sin(Math.PI*g/cyc),z:on?4.35-3.85*g/cyc:.5+3.85*g/cyc,pitch:on?0:-.76*Math.sin(Math.PI*g/cyc),yaw:s3*.9,open:.1,ex:s3*3.6,ey:3.1,ez:1.6})}
+    settle2(dt,.26);
     if(b2.pulling&&!arena.planted){arena.planted=true;const a=arms2[Math.floor(b2.gait/cyc)%2?1:0];
       M.scrapes.push({x:b2.x+(ZC-ZC2)+Math.cos(arena.yaw)*a.x+Math.sin(arena.yaw)*a.z,z:b2.z+Math.sin(arena.yaw)*-a.x+Math.cos(arena.yaw)*a.z,age:0})}
     if(M.scrapes.length>14)M.scrapes.shift();
     if(!b2.pulling)arena.planted=false;
     // Keep the ambient prowl quiet if the body is turning, stalled or distant.
-    if(b2.pulling&&Math.hypot(b2.x-oldX,b2.z-oldZ)>.0001&&nearCrawler(b2,ZC2)){
+    if(b2.pulling&&travel>.0001&&nearCrawler(b2,ZC2)){
       const serial=Math.floor(b2.gait/cyc);
       if(arena.audioPlantCycle!==serial){arena.audioPlantCycle=serial;env.sound('crawlerPlant')}
       if(g>=.09&&arena.audioRipCycle!==serial){arena.audioRipCycle=serial;env.sound('crawlerDrag')}
     }
     return dist;
   }
-  function beginSlam(){
-    s2.active=true;s2.state='slam';s2.stateT=0;end2.time=-.64;end2.mark=false;end2.struck=false;
-    b2.mode='brace';b2.pulling=false;
-    for(const a of arms2){a.from=a.from||{};for(const k of keys)a.from[k]=a[k]}
+  // One stored world point (end2.x/z, pad axes) feeds the ring, the damage test and this pose. The claw is
+  // solved back through the hull's live yaw every tick, so finishing a turn never slides it off the mark.
+  function markLocal(){
+    const c=Math.cos(arena.yaw),s=Math.sin(arena.yaw),dx=end2.x-b2.x,dz=end2.z-b2.z;
+    return {x:c*dx-s*dz,z:s*dx+c*dz};
+  }
+  function reach2(a,x,y,z,pitch,yaw,open,height){
+    const s=a.side;
+    Object.assign(a,{x,y,z,pitch,yaw,open,ex:mix(2.87*s,x,.43)+s*.62,ey:height,ez:.35+z*.44});
+  }
+  function slamArms(dt){
+    const t=end2.time,T=end2.lock,side=b2.side;
+    // Coil (-.42), hoist, hang a beat at the top, then drive down on a steep ramp that is fastest at contact.
+    const raise=ease((t+WIND)/.90),hang=ease((t-.30)/.40);
+    const fall=clamp((t-T+.21)/.21,0,1)**2.7;
+    const after=Math.max(0,t-T),up=ease((after-.22)/.26),back=ease((after-.32)/.38);
+    const high=raise-fall+.42*up*(1-back),cock=hang*(1-fall),load=fall*(1-up);
+    const ring=after?Math.exp(-13*after)*Math.sin(58*after):0;
+    b2.lean=-.17*high-.07*cock+.30*load+.035*ring;b2.twist=side*(-.17*high+.23*load);
+    b2.bank=side*(.12*high-.16*load)+.03*ring;b2.heave=.14*high+.07*cock-.31*load+.07*ring;
+    arena.surge=-.30*high-.14*cock+.58*load;
+    // Once the claw has torn free it travels home with the hull instead of trailing the old mark.
+    const m=end2.mark?arena.free||markLocal():null,far=m?Math.hypot(m.x,m.z)||1:1;
+    for(const a of arms2){
+      const s=a.side;
+      if(s!==side){
+        reach2(a,s*(3.47+.12*load),1.76-.14*load,1.65+.64*raise*(1-back),0,s*1.23,.12,3.58-.61*load);
+        continue;
+      }
+      const aim=m?(.84*ease(t/.66)+.16*fall)*(1-back):0,pull=.85*cock*aim/far;
+      reach2(a,m?mix(s*3.47,m.x-m.x*pull,aim):s*3.47,1.76+4.41*high+.42*cock-.17*load+.06*Math.abs(ring),
+        m?mix(1.65,m.z-m.z*pull,aim):1.65,
+        -.77*high-.18*cock,mix(s*1.23,m?.24*m.x:0,aim),.12+.22*high-.11*load,3.58+2.27*high+.3*cock-1.16*load);
+    }
+    settle2(dt,.24);
+  }
+  const atStop=()=>Math.abs(b2.x)<.4&&Math.abs(b2.z-F.stopZ)<.4;
+  const portGap=()=>Math.hypot(P2.x-end2.pipeX,P2.z-end2.pipeZ);
+  function beginSlam(q){
+    const x=Math.cos(arena.yaw)*q.x-Math.sin(arena.yaw)*q.z;
+    s2.active=true;s2.state='slam';s2.stateT=0;
+    Object.assign(end2,{time:-WIND,mark:false,struck:false,bait:false});
+    // Nearer claw first. Straight ahead they alternate; the coolant window always belongs to the right one.
+    b2.side=portGap()<end2.port+1.2?1:Math.abs(x)<.7?-(b2.side||1):Math.sign(x);
+    arena.state='slam';arena.t=0;arena.free=null;arena.hold=0;arena.whoosh=false;
+    b2.mode='brace';b2.pulling=false;ease2();env.sound('grab');
+  }
+  function endSlam(cool){
+    s2.state='off';s2.active=false;end2.mark=false;arena.surge=0;
+    arena.state=atStop()?'bay':'prowl';arena.t=0;arena.slamCd=cool;b2.mode='drag';ease2();
+  }
+  function slam(dt){
+    if(!end2.mark){
+      const q=sight();
+      // Keep turning with him through the coil. The ring waits until the claw could honestly get there.
+      const off=turnTo(q.h,dt,4.4,q.rate);
+      if(end2.time+dt>=0&&off>.8&&(arena.hold+=dt)<.7){end2.time=-1e-4;slamArms(dt);return}
+      end2.time+=dt;
+      if(end2.time>=0){
+        const port=portGap()<=end2.port;
+        // Out of reach, or the coolant window before the hull is set at its stop: haul closer, no false ring.
+        if(q.r>REACH+.4||q.r<3.2||port&&!atStop()){endSlam(.2);return}
+        if(port&&b2.side<0){b2.side=1;end2.time=-WIND;ease2();slamArms(dt);return}
+        Object.assign(end2,{x:P2.x,z:P2.z,mark:true,bait:port});
+        b2.mode='aim';env.sound('crawlerRiser');
+        say(port?'Locked on coolant · move!':'SLAM · dodge the ring',1.1);
+      }
+      slamArms(dt);return;
+    }
+    end2.time+=dt;
+    // Only the hull finishes its turn now, toward the stored point, and it is home well before contact.
+    if(end2.time<end2.lock)turnTo(Math.atan2(end2.x-b2.x,end2.z-b2.z),dt,5);
+    else if(end2.time<end2.lock+.24||end2.bait){arena.spin=0;arena.turning=false}
+    else{arena.free??=markLocal();const q=sight();turnTo(q.h,dt,4.4,q.rate)}
+    if(!arena.whoosh&&end2.time>=end2.lock-.21){arena.whoosh=true;env.sound('crawlerSweep')}
+    slamArms(dt);
+    if(!end2.struck&&end2.time>=end2.lock){
+      end2.struck=true;b2.mode='impact';env.sound('crawlerSlam');
+      const gap=Math.hypot(P2.x-end2.x,P2.z-end2.z);
+      thud(end2.x+(ZC-ZC2),end2.z,1.5);env.rumble?.(.95/(1+(gap/6)**2));
+      if(end2.bait){
+        rotateArms(-arena.yaw);ease2();
+        arena.ice={yaw:arena.yaw,x:b2.x,z:b2.z,surge:arena.surge};
+        s2.rupture(P2,penv2);arena.state='freeze';arena.t=0;
+        for(const a of arms2)for(const k of keys)a[k]=a.from[k];
+        rotateArms(arena.yaw);return;
+      }
+      if(gap<end2.radius&&P2.y<H+1.04&&P2.y>=H-.25)penv2.damage(end2.x,end2.z);
+    }
+    if(end2.time>end2.lock+.22)b2.mode='recover';
+    if(end2.time>=end2.cycle)endSlam(.62);
   }
   function solid2(){
     if(arena.state==='frozen')return;
@@ -1048,51 +1182,44 @@ globalThis.createWorksChase=function(d,w){
       A2.state='wake';A2.t=0;B.startArrivals();env.sound('rail');say('It wakes! · Bait a slam on the blue coolant window',3.6);
     }
     if(A2.state==='wake'){
-      const [px,pz]=[P2.x,P2.z];turnTo(Math.atan2(px-b2.x,pz-b2.z),dt,2.6);
+      const q=sight();turnTo(q.h,dt,2.8,q.rate);
       b2.mode='drag';b2.heave=-.12*(1-Math.min(1,A2.t/1.2));
-      if(A2.t>=1.4){A2.state='prowl';A2.t=0}
+      if(A2.t>=1.4){A2.state='prowl';A2.t=0;ease2()}
       mirror();solid2();return true;
     }
-    if(A2.state==='prowl'){
-      if(inBay(real)){A2.state='tobay';A2.t=0}
-      else{
+    if(A2.state==='prowl'||A2.state==='tobay'||A2.state==='bay'){
+      const q=sight(),here=inArena(real),port=portGap(),home=Math.hypot(P2.x,P2.z-F.stopZ);
+      // Hold the stop while the coolant bay is in play. Joelbot can circle the parked hull or leave it freely.
+      const hold=here&&(port<end2.port+1.1||(A2.state==='prowl'?inBay(real)&&home<8.6:home<9.3));
+      if(hold){
+        const d=Math.hypot(b2.x,b2.z-F.stopZ);
+        if(d<.03&&A2.state!=='bay'){A2.state='bay';A2.t=0;say('Bait a slam on the blue window · dodge the ring!',2.6)}
+        else if(d>=.03)A2.state='tobay';
+        // Drag most of the way nose first, then swing round to him for the last couple of metres.
+        const go=Math.atan2(-b2.x,F.stopZ-b2.z);
+        crawl(dt,0,F.stopZ,4.4,d>3.4&&q.r>5?{h:go,rate:0}:q);
+      }else{
+        A2.state='prowl';
         // Close to slam range (about 5.4) rather than onto Joelbot: the grounded slam is the threat, not a body press.
-        const gx=P2.x-b2.x,gz=P2.z-b2.z,gd=Math.hypot(gx,gz)||1,stand=Math.max(0,gd-5.4);
-        crawl(dt,b2.x+gx/gd*stand,b2.z+gz/gd*stand,3.2);
-        const dist=Math.hypot(P2.x-b2.x,P2.z-b2.z);
-        const h=Math.atan2(P2.x-b2.x,P2.z-b2.z),off=Math.abs(Math.atan2(Math.sin(h-A2.yaw),Math.cos(h-A2.yaw)));
-        if(A2.slamCd<=0&&inArena(real)&&dist<7.4&&dist>3.25&&off<.35&&env.health()){A2.state='slam';A2.t=0;beginSlam()}
-        mirror();solid2();return true;
+        const stand=Math.max(0,q.r-5.4)/(q.r||1);
+        crawl(dt,b2.x+q.x*stand,b2.z+q.z*stand,4.2,q);
       }
+      const range=atStop()?REACH:7.4;
+      if(A2.slamCd<=0&&here&&q.r<range&&q.r>3.25&&P2.y<H+2.6&&env.health()&&
+         Math.abs(wrap(q.h-A2.yaw))<1.3&&(port>end2.port+.5||atStop()))beginSlam(q);
+      mirror();solid2();return true;
     }
     if(A2.state==='slam'){
-      // A heavily marked grounded claw slam at Joelbot's spot (demo timing). Never a port bait off the stop.
-      s2.update(dt,penv2);
-      if(end2.mark&&end2.bait&&(Math.abs(b2.z-F.stopZ)>.3||Math.abs(b2.x)>.3))end2.bait=false;
-      if(s2.state==='freeze'){A2.state='freeze';A2.yaw=0}
-      else{rotateArms(A2.yaw);
-        if(end2.time>=1.95){s2.state='off';A2.state=inBay(real)?'tobay':'prowl';A2.t=0;A2.slamCd=2.1;b2.mode='drag';
-          for(const a of arms2)for(const k of keys)a.from[k]=a[k]}}
-      mirror();solid2();return true;
-    }
-    if(A2.state==='tobay'){
-      let d=Math.hypot(b2.x,b2.z-F.stopZ);
-      if(d>.6)d=crawl(dt,0,F.stopZ,3.6);
-      else{const k=Math.min(1,dt*3);b2.x+=(0-b2.x)*k;b2.z+=(F.stopZ-b2.z)*k;d=Math.hypot(b2.x,b2.z-F.stopZ);if(d<.08){b2.x=0;b2.z=F.stopZ;d=0}}
-      if(d<.12&&Math.abs(A2.yaw)>.02){turnTo(0,dt,2.2)}
-      if(d<.12&&Math.abs(A2.yaw)<=.02){A2.yaw=0;b2.x=0;b2.z=F.stopZ;A2.state='bay';A2.t=0;
-        s2.active=true;s2.state='closing';s2.stateT=0;for(const a of arms2)for(const k of keys)a.from[k]=a[k];
-        say('Bait a slam on the blue window · dodge the ring!',3.6)}
-      mirror();solid2();return true;
-    }
-    if(A2.state==='bay'){
-      s2.update(dt,penv2);s2.contain(P2);
-      if(s2.state==='freeze'){A2.state='freeze';A2.t=0}
-      mirror();solid2();return true;
+      slam(dt);mirror();solid2();return true;
     }
     if(A2.state==='freeze'){
-      s2.update(dt,penv2);
-      if(s2.state==='frozen'){A2.state='frozen';B.freeze();say('Frozen solid · Control room unlocked',3.6);env.sound('boost')}
+      // The seizure is authored square on at the stop. Unwind into it with the claw pinned to the port.
+      const from=A2.ice;
+      s2.update(dt,penv2);settle2(dt,.34);
+      const k=1-ease(end2.time/1.2);
+      A2.yaw=from.yaw*k;b2.x=from.x*k;b2.z=F.stopZ+(from.z-F.stopZ)*k;A2.surge=from.surge*k;A2.spin=0;A2.turning=false;
+      rotateArms(A2.yaw);
+      if(s2.state==='frozen'){A2.state='frozen';A2.yaw=A2.surge=0;B.freeze();say('Frozen solid · Control room unlocked',3.6);env.sound('boost')}
       mirror();return true;
     }
     return false;

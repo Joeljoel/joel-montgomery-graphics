@@ -277,6 +277,23 @@ globalThis.createChase=function(pad){
     p.face=start.face+turn(start.face,heading)*ease(t/.32)+turn(heading,Math.PI)*ease((t-.73)/.48);
     p.y=mix(start.y,pad.h,ease(t/.53));
     p.vx=dx*velocity;p.vz=dz*velocity;p.vy=0;
+    if(pad.works){
+      // The open arena lets Joelbot finish a dodge beside or behind the hull. Walk him around it, never through.
+      if(start.round===undefined){
+        const ax=start.x-pad.x,az=start.z-stopZ,q=Math.max(0,Math.min(1,-(ax*dx+az*dz)/(dx*dx+dz*dz||1)));
+        start.round=Math.hypot(ax+dx*q,az+dz*q)<4.1;
+        start.angle=Math.atan2(ax,az);start.range=Math.max(3.4,Math.hypot(ax,az));
+      }
+      if(start.round){
+        const goal=Math.atan2(-.65,7.65),range=Math.hypot(.65,7.65),sweep=turn(start.angle,goal);
+        const at=u=>{const a=start.angle+sweep*u,r=mix(start.range,range,u)+1.1*Math.sin(Math.PI*u);return [pad.x+r*Math.sin(a),stopZ+r*Math.cos(a)]};
+        const lo=Math.max(0,step-.02),hi=Math.min(1,step+.02),[x0,z0]=at(lo),[x1,z1]=at(hi);
+        [p.x,p.z]=at(step);
+        p.vx=(x1-x0)/(hi-lo)*velocity;p.vz=(z1-z0)/(hi-lo)*velocity;
+        const face=start.face+turn(start.face,Math.atan2(x1-x0,z1-z0))*ease(t/.2);
+        p.face=face+turn(face,Math.PI)*ease((t-.8)/.4);
+      }
+    }
     icePose(t);
     // Follow the visual ice front, overhead lift, and existing seizure rhythm.
     for(const grow of [.52,2.14,2.76])if(t>=grow&&t-dt<grow)env.sound('crawlerFrostGrow');
@@ -367,6 +384,8 @@ globalThis.createChase=function(pad){
       }catch{}
     },
     replay(){if(saveKey)try{localStorage.setItem(saveKey,'0')}catch{}},
+    // The campaign arena aims and swings its own claw; this breaks the port on that claw's contact.
+    rupture(p,env){this.active=true;burst(p,env)},
     // v0.415 campaign: restore the finished frozen pose without any storage.
     freezeNow(){
       this.active=true;this.state='frozen';boss.mode='frozen';boss.z=stopZ;boss.x=pad.x;

@@ -60,7 +60,7 @@
   }
   function openBank(){
     if(!ctx||hushed||bank||openingBank||unavailable||typeof fetch!=='function')return;
-    openingBank=import('./park-sound.js?v=0.581.0-dev').then(m=>{
+    openingBank=import('./park-sound.js?v=0.622.0-dev').then(m=>{
       bank=m.parkSound(ctx,bus,scoreBus);if(openingAudio&&musicOn)bank.warmOpeningBattle();bank.prewarmHop();
     }).catch(()=>{unavailable=true}).finally(()=>{openingBank=null});
   }
@@ -285,7 +285,7 @@
     }
     if(name==='frontier'&&bank&&(!musicOn||ctx.currentTime<launchEnd||bank?.cue('canyon-gates')))return;
     if(bank?.event(name)||name==='chargedJump')return;
-    name=({spray:'skim',foam:'skim',zap:'slam',reel:'rail',motor:'boost',bigBoom:'pop',gondola:'rail',snap:'slam',bomb:'pop',grenade:'pop',shield:'rail',plant:'rail',impact:'slam',swipe:'spin',burst:'splash',breach:'slam',cap:'slam',grab:'pop',tear:'slam',plunge:'splash'})[name]||name;
+    name=({spray:'skim',foam:'skim',zap:'slam',reel:'rail',motor:'boost',bigBoom:'pop',gondola:'rail',snap:'slam',bomb:'pop',grenade:'pop',shield:'rail',plant:'rail',impact:'slam',crawlerSlam:'slam',swipe:'spin',burst:'splash',breach:'slam',cap:'slam',grab:'pop',tear:'slam',plunge:'splash'})[name]||name;
     switch(name){
       case 'crawlerOilRoar':voice(165,86,.45,.11,.015,'triangle');air(1830,610,.62,.17,.039);break;
       case 'crawlerSweep':air(2490,440,.38,.19,.024);air(1570,560,.19,.125,.081);break;

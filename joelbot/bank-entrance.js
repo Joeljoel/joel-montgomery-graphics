@@ -1,6 +1,6 @@
 // The shot owns its actors. A patrol rig here is never an enemy slot.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake,patrol} from './models.js?v=0.618.0-dev';
+import {group,part,box,bake,patrol} from './models.js?v=0.622.0-dev';
 
 const ease=(x,a,d)=>T.MathUtils.smoothstep((x-a)/d,0,1);
 export function bankEntrance(parent,deck,d){

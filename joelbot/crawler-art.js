@@ -73,7 +73,7 @@ export function loadCrawler(root,original,station,finish,ready){
     }
     const B=station.boss;
     function update(t){
-      const drag=B.mode==='drag'&&(!station.pad.works||B.stepping);
+      const drag=B.mode==='drag'&&(!station.pad.works||B.stepping)||!!B.turning;
       const lift=.04*Math.sin(t*3.2)+B.heave;
       const sway=B.sway||0,surge=B.surge||0;
       hull.position.set(sway,lift,surge);
@@ -101,7 +101,7 @@ export function loadCrawler(root,original,station,finish,ready){
         const grip=station.worksGrip?w.grip||0:0;
         for(const tip of a.tips)tip.scale.set(Math.sign(tip.scale.x)*(1-.48*grip),1,1-.59*grip);
         const dig=Math.abs(w.pitch)<.18&&w.y<1.78;
-        fitHook(wrist,a.tips,Math.sign(w.x),station.worksGrip?Infinity:station.pad.w/2-.26,dig);
+        fitHook(wrist,a.tips,Math.sign(w.x),station.worksGrip||station.openReach?Infinity:station.pad.w/2-.26,dig);
         elbow.position.set(w.ex,w.ey,w.ez);
         join(a.boom,base,elbow.position);join(a.rod,elbow.position,wrist.position);
         a.cuff.position.copy(a.rod.position);a.cuff.quaternion.copy(a.rod.quaternion);a.cuff.scale.copy(a.rod.scale);

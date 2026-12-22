@@ -73,8 +73,14 @@ export function clearArm(d,a,e,p){
   const xmin=Math.min(x,e.x)-p,xmax=Math.max(x,e.x)+p;
   const zmin=Math.min(z,e.z)-p,zmax=Math.max(z,e.z)+p;
   const ymin=Math.min(y,e.y)-p,ymax=Math.max(y,e.y)+p;
+  // The service lift has a see-through front. Only the rider can look
+  // through it. The roof, guides, upper terrace and all other solids stay.
+  const lift=d.hillside?.lift;
+  const inCage=lift?.frontScreen&&dz>0&&Math.abs(x-lift.x)<1.92&&Math.abs(z-lift.z)<2&&
+    y>=lift.h&&y<lift.h+2.95;
   let end=1;
   for(const b of d.platforms){
+    if(inCage&&(b===lift.frontScreen||b===lift.frontGuard||b===lift.gates[0]))continue;
     if(b.broken||b.car!==undefined)continue; // Spinning wheel cars use the existing rim test.
     const w=b.w*.5,h=b.d*.5;
     if(b.x+w<xmin||b.x-w>xmax||b.z+h<zmin||b.z-h>zmax)continue;

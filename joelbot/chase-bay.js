@@ -209,9 +209,9 @@ export function bayCamera(camera,c,p){
   const f=c.end,b=c.boss,t=f.time,h=c.pad.h;
   const portrait=Math.max(1,1.36/camera.aspect);
   const point=(x,y,z)=>new T.Vector3(b.x+x,h+y,b.z+z);
-  function shot(from,to,k=1){
-    from.sub(to).multiplyScalar(portrait).add(to);
-    if(c.state==='freeze'&&t<5.58)from.x=Math.max(from.x,b.x-3.94);
+  function shot(from,to,k=1,fit=0){
+    from.sub(to).multiplyScalar(fit||portrait).add(to);
+    if(c.state==='freeze'&&t<5.58&&!fit)from.x=Math.max(from.x,b.x-3.94);
     const old=camera.quaternion.clone();
     camera.position.lerp(from,k);camera.lookAt(to);
     camera.quaternion.slerp(old,1-k);
@@ -222,6 +222,16 @@ export function bayCamera(camera,c,p){
     shot(point(0,8.75+1.1*k,17.88+z+4.54*k),point(0,2.08-.63*k,6.24+z+2.58*k),c.state==='closing'?smooth(c.stateT/.59):1);
   }else if(c.state==='freeze'){
     if(t<1.37)shot(point(-3.39,1.65,10.81),point(.42,2.4,2.61));
+    else if(c.pad.works&&t<2.52){
+      // Over the claw's shoulder onto his left front quarter: the whole recoil, coolant pipe running away at left.
+      const u=(t-1.37)/1.15,tall=1+.17*(portrait-1);
+      shot(point(-1.42+.07*u,1.90-.09*u,6.30+.08*u),point(-.56,.83,7.74),1,tall);
+    }else if(c.pad.works&&t<3.79){
+      // Same side of the line, low and wide: he backs away at right as the claw climbs over him.
+      // A tall screen steps back along the open floor instead of scaling the low ray through the deck.
+      const u=smooth((t-2.52)/1.27),tall=Math.min(1,(portrait-1)/1.2);
+      shot(point(-7.6+.6*u-2.5*tall,1.45-.25*u,8.9-.4*tall),point(-.3,2.95+.25*u,4.9+.4*u+.4*tall),1,1);
+    }
     else if(t<2.52)shot(point(.08,1.16,5.14+.51*(t-1.37)),point(-.65,.82,7.65));
     else if(t<3.79)shot(point(-2.78,.71,13.24),point(-.78,4.14,3.28));
     else if(t<5.58){
