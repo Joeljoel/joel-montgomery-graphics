@@ -6,6 +6,7 @@ import {breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-de
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
+import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
 import {serviceBay,bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {clearArm,lensRadius} from './camera-boom.js?v=0.548.1-dev';
@@ -305,6 +306,14 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   // Pad frame: local x across the catwalk, local z along it (room x).
   const frame=group(live,0,0,ZC);frame.rotation.y=Math.PI/2;frame.name='Catwalk chase frame';
   const fx=chaseEffects(frame,st,finish,{campaign:true});
+  const conductor=group(fx.root);
+  const discharge=bossDischarge(conductor,[
+    [[-2.6,3.75,.38],[-1.41,4.25,1.93]],
+    [[2.57,3.2,.97],[1.21,4.37,1.74]],
+    [[-.76,3.82,2.45],[1.75,2.71,2.53]],
+    [[1.65,4.05,-1.65],[2.77,2.77,-.35]],
+    [[-1.15,4.2,-1.72],[-2.73,2.85,-.68]]
+  ]);
   // ---------- v0.415 arena finale: the demo service bay on the arena pad frame ----------
   const A2=M.arena;
   const frame2=group(live,0,0,A2?w.breach.finale.ZC:0);frame2.rotation.y=Math.PI/2;frame2.name='Arena coolant frame';
@@ -718,6 +727,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     }
     if(fx.crawler){
       const head=fx.crawler.head;
+      if(conductor.parent!==head.parent)head.parent.add(conductor);
       if(M.state==='grab'){
         // Aim from the rotating visor in hull space, compensating for chassis lean.
         const a=st.arms[1],u=ease((M.t-.57)/.64);
@@ -734,17 +744,17 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       }else if(st.boss.mode!=='blind')head.rotation.set(0,M.state==='enter'?M.aim:0,0,'YXZ');
     }
     const tear=M.rip||M.tear,elapsed=tear&&age>=0?age-tear.at:99;
-    const shock=age>=0&&age<.21,cut=elapsed<.38,hit=age>=1.13&&age<3.58;
-    ray.visible=hit||shock||cut||burst>=0&&burst<.49;
+    discharge(B.capOff?age-1.13:-1,2.45);
+    const shock=age>=0&&age<.21,cut=elapsed<.38;
+    ray.visible=shock||cut||burst>=0&&burst<.49;
     if(!ray.visible)return;
-    ray.material.color.setHex(hit?0xffed68:0xffb32e);
     for(let i=0;i<42;i++){
-      const a=i*2.4,t=hit?((age-1.13)*2.86+i*.113)%1:shock?age/.21:cut?elapsed/.38:burst/.49;
-      const r=hit?1.12+2.62*t:2.79*t;
-      dummy.position.set((hit?141.22:shock?137.58:cut?142.72:76.2)+Math.cos(a)*r*.68,
-        (hit?23.56:shock?23.8:cut?(tear===M.tear?21.48:22.56):21.86)+(1.28+Math.cos(i*1.72)*2.8)*t-3.82*t*t,
-        (hit?-13:shock?-13:cut?tear.z:z0)+Math.sin(a)*r);
-      dummy.rotation.set(a,0,i);dummy.scale.set(hit?.107:cut?.026:.047,.25+.22*(i%4),hit?.092:cut?.029:.052).multiplyScalar(Math.max(.01,1-t*t));
+      const a=i*2.4,t=shock?age/.21:cut?elapsed/.38:burst/.49;
+      const r=2.79*t;
+      dummy.position.set((shock?137.58:cut?142.72:76.2)+Math.cos(a)*r*.68,
+        (shock?23.8:cut?(tear===M.tear?21.48:22.56):21.86)+(1.28+Math.cos(i*1.72)*2.8)*t-3.82*t*t,
+        (shock?-13:cut?tear.z:z0)+Math.sin(a)*r);
+      dummy.rotation.set(a,0,i);dummy.scale.set(cut?.026:.047,.25+.22*(i%4),cut?.029:.052).multiplyScalar(Math.max(.01,1-t*t));
       dummy.updateMatrix();ray.setMatrixAt(i,dummy.matrix);
     }
     ray.instanceMatrix.needsUpdate=true;

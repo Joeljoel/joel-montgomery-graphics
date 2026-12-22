@@ -25,7 +25,7 @@ import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.616.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.622.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.640.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.617.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
@@ -8469,6 +8469,7 @@ function courtSources(live,cn,mouths,headwall,mayShow){
     headwall(o,h);
     const frame=group(live,px,0,pz);frame.rotation.y=o.yaw||0;frame.name=o.name+' culvert mouth';
     const cover=group(frame,0,h,0),water=courtJet(frame,h,length,film);
+    const banked=group(frame,0,h,0);
     const sn=Math.sin(frame.rotation.y),cs=Math.cos(frame.rotation.y);
     const bed=(x,z)=>cn.geom.groundAt(px+cs*x+sn*z,pz-sn*x+cs*z)-h;
     // Lightweight substitute while the single optional export is in flight.
@@ -8476,40 +8477,52 @@ function courtSources(live,cn,mouths,headwall,mayShow){
     const tint=[0x77482b,0x49646a,0x975940][mouths.findIndex(m=>m.o===o)];
     for(let i=0;i<7;i++){
       const a=i*2.4,r=i?1.86:0;
-      part(spare,new T.DodecahedronGeometry(1.3),tint,
-        r*Math.sin(a),r*Math.cos(a),.37).scale.z=.48;
+      const piece=part(spare,new T.DodecahedronGeometry(1.3),tint,
+        r*Math.sin(a),r*Math.cos(a),.37);
+      piece.scale.z=.48;
+      const chunk=piece.clone();
+      banked.add(chunk);
+      courtShard(chunk,i,bed)(1.6);
     }
     bake(spare).castShadow=false;
+    bake(banked).castShadow=false;
     let split;
     function mount(pieces){
-      const whole=group(cover),shards=group(cover),batches=new Map(),fades=new Map();
-      whole.name='Sealed '+o.name;shards.name='Fracture '+o.name;
-      const tracks=pieces.map((m,i)=>{
-        const material=m.material;
-        if(!batches.has(material)){
-          batches.set(material,[]);
-          const fade=material.clone();fade.transparent=true;
-          fades.set(material,fade);
-        }
-        m.updateMatrix();
-        batches.get(material).push(m.geometry.clone().applyMatrix4(m.matrix));
-        m.material=fades.get(material);shards.add(m);
-        return courtShard(m,i,bed);
+      const whole=group(cover),shards=group(cover),settled=group(frame,0,h,0);
+      whole.name='Sealed '+o.name;shards.name='Fracture '+o.name;settled.name='Settled '+o.name;
+      const batches=new Map();
+      const tracks=pieces.map((mesh,i)=>{
+        const track=courtShard(mesh,i,bed),mat=mesh.material;
+        if(!batches.has(mat))batches.set(mat,{intact:[],rubble:[]});
+        const batch=batches.get(mat);
+        shards.add(mesh);
+        mesh.updateMatrix();
+        batch.intact.push(mesh.geometry.clone().applyMatrix4(mesh.matrix));
+        track(1.6);
+        mesh.updateMatrix();
+        batch.rubble.push(mesh.geometry.clone().applyMatrix4(mesh.matrix));
+        return track;
       });
-      // Reuse Blender's vertex colours and roughness. No per-piece draws at rest.
-      for(const [mat,list] of batches){
-        const fixed=new T.Mesh(mergeGeometries(list),mat);
-        fixed.receiveShadow=true;whole.add(fixed);
-        for(const geo of list)geo.dispose();
+      for(const [mat,{intact,rubble}] of batches){
+        for(const [parent,list] of [[whole,intact],[settled,rubble]]){
+          const fixed=new T.Mesh(mergeGeometries(list),mat);
+          fixed.receiveShadow=true;parent.add(fixed);
+          for(const geo of list)geo.dispose();
+        }
       }
-      spare.removeFromParent();spare.children[0].geometry.dispose();
-      split=(j,base)=>{
-        whole.visible=j===0;shards.visible=j>0&&j<1;
-        if(!shards.visible)return;
-        for(const f of fades.values())f.opacity=1-T.MathUtils.smoothstep(j,.81,1);
-        for(const fly of tracks)fly(j*1.6,base-h);
+      for(const fallback of [spare,banked]){
+        fallback.removeFromParent();
+        fallback.children[0].geometry.dispose();
+        fallback.children[0].material.dispose();
+      }
+      split=j=>{
+        whole.visible=j===0;
+        shards.visible=j>0&&j<1;
+        settled.visible=j===1;
+        if(shards.visible)for(const fly of tracks)fly(j*1.6);
       };
-      split(o.jam,cn.river.surface);
+      split(o.jam);
+      cover.visible=o.jam<1;
     }
     const bounds=new T.Sphere(new T.Vector3(0,h-1,3),9);
     return {o,mount,draw(t,camera){
@@ -8518,8 +8531,11 @@ function courtSources(live,cn,mouths,headwall,mayShow){
       if(!frame.visible)return;
       cover.visible=j<1;
       const base=Math.max(o.y,cn.river.surface);
-      if(split)split(j,base);
-      else spare.visible=j<.15;
+      if(split)split(j);
+      else{
+        spare.visible=j<.15;
+        banked.visible=j>=.15;
+      }
       water(j,t,base);
     }};
   });
@@ -8534,35 +8550,50 @@ function courtSources(live,cn,mouths,headwall,mayShow){
   };
 }
 
-function courtShard(m,i,bed){
-  const home=m.position.clone(),light=/Leaf|Moss|Kelp/.test(m.name),heavy=/Rubble|Boulder|Brick|Basalt/.test(m.name);
+export function courtShard(mesh,i,bed){
+  const home=mesh.position.clone(),original=mesh.quaternion.clone();
+  const light=/Leaf|Moss|Kelp/.test(mesh.name),heavy=/Rubble|Boulder|Brick|Basalt/.test(mesh.name);
   const phi=i*2.39996,side=Math.sign(home.x+.61*Math.cos(phi))||1;
-  const lag=.016+.046*Math.hypot(home.x,home.y)+.034*(1+Math.sin(phi));
-  const vx=side*(1.39+.9*Math.cos(phi)+.54*Math.abs(home.x))+(light?side*1.22:0);
-  const vz=(heavy?3.35:4.65)+1.35*Math.sin(phi*3);
-  const up=(light?4.2:heavy?2.1:3.1)+1.51*Math.cos(phi*2)+.35*home.y;
-  const spin=(light?8:heavy?3.5:4.6)+1.5*Math.cos(phi*3);
+  const lag=.016+.046*Math.hypot(home.x,home.y)+.023*(1+Math.sin(phi));
+  const dx=side*(.45+.65*(.5+.5*Math.cos(phi)));
+  const dz=(heavy?2.4:3.1)+.79*Math.sin(phi*3)+(light?.55:0);
+  const loft=(light?.88:heavy?.31:.57)+.19*Math.cos(phi*2);
+  const rotation=(light?3.8:heavy?1.8:2.65)+.82*Math.cos(phi*3);
   const axis=new T.Vector3(.65*Math.cos(phi),.51*Math.sin(phi),side*.83).normalize();
-  const size=light?.09:heavy?.38:.27;
-  // Contact uses the lowest rotated point, including long off-centre logs.
-  const points=m.geometry.attributes.position.array;
-  const rotation=new T.Matrix4();
-  return (age,base)=>{
-    const t=Math.max(0,age-lag),g=light?17:24;
-    const impact=(up+Math.sqrt(up*up+2*g*Math.max(0,home.y-base-size)))/g;
-    const fall=Math.min(t,impact),after=t-fall,roll=(1-Math.exp(-4*after))*.24;
-    const bounce=Math.max(0,(g*impact-up)*.26*after-g*.5*after*after);
-    const lift=light?.21*Math.sin(t*12+phi)*Math.min(t*5,1):0;
-    m.position.set(home.x+vx*(fall+roll),home.y+up*fall-g*.5*fall*fall+bounce+lift,
-      home.z+vz*(fall+roll));
-    m.quaternion.setFromAxisAngle(axis,(fall+roll)*spin);
-    if(t>.16){
-      const e=rotation.makeRotationFromQuaternion(m.quaternion).elements;
-      let low=0;
-      for(let k=0;k<points.length;k+=3)
-        low=Math.min(low,e[1]*points[k]+e[5]*points[k+1]+e[9]*points[k+2]);
-      m.position.y=Math.max(m.position.y,Math.max(base-.09,bed(m.position.x,m.position.z))-low);
+  const points=mesh.geometry.attributes.position;
+  const point=new T.Vector3(),spin=new T.Quaternion(),lieFlat=new T.Quaternion();
+  const flat=/Trunk|Fork|Log/.test(mesh.name);
+  if(flat){
+    mesh.geometry.computeBoundingBox();
+    const size=mesh.geometry.boundingBox.getSize(new T.Vector3()).multiply(mesh.scale);
+    const long=new T.Vector3(size.x>=size.y&&size.x>=size.z?1:0,
+      size.y>size.x&&size.y>=size.z?1:0,size.z>size.x&&size.z>size.y?1:0).applyQuaternion(original);
+    const heading=new T.Vector3(Math.cos(phi),.11*Math.sin(phi*2),Math.sin(phi)).normalize();
+    lieFlat.setFromUnitVectors(long,heading).multiply(original);
+  }
+
+  return age=>{
+    const t=Math.max(0,age-lag);
+    if(!t){mesh.position.copy(home);mesh.quaternion.copy(original);return}
+    const fallTime=light?.99:heavy?.77:.87;
+    const fall=Math.min(1,t/fallTime),after=Math.max(0,t-fallTime);
+    const roll=.16*T.MathUtils.smoothstep(after,0,.36);
+    const advance=fall+roll;
+    mesh.position.set(home.x+dx*advance,home.y,home.z+dz*advance);
+    spin.setFromAxisAngle(axis,advance*rotation);
+    mesh.quaternion.copy(original).premultiply(spin);
+    if(flat)mesh.quaternion.slerp(lieFlat,T.MathUtils.smoothstep(after,0,.38));
+    const ground=bed(mesh.position.x,mesh.position.z);
+    let base=ground;
+    // Fit the rotated footprint to the actual bed. No water level in the pose.
+    for(let k=0;k<points.count;k++){
+      point.fromBufferAttribute(points,k).multiply(mesh.scale).applyQuaternion(mesh.quaternion);
+      const support=bed(mesh.position.x+point.x,mesh.position.z+point.z)-point.y;
+      base=Math.max(base,support);
     }
+    const bounce=(heavy?.1:.17)*Math.sin(Math.PI*Math.min(1,after/.29));
+    const transfer=Math.max(0,home.y-base)*(1-fall*fall);
+    mesh.position.y=base+transfer+4*loft*fall*(1-fall)+bounce;
   };
 }
 

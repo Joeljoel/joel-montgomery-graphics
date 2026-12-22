@@ -16,9 +16,9 @@ import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.625.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.622.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.634.0-dev';
-import {bossEffects} from './boss-view.js?v=0.634.0-dev';
+import {bossEffects} from './boss-view.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.622.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.640.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.612.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.637.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.640.0-dev';
 import {landView} from './world.js?v=0.603.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';

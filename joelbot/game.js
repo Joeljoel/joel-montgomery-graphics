@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.637.0-dev';
+const buildVersion='0.640.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -853,6 +853,10 @@ function damage(x,z){
   if(protection>0||!health||clawOwnsPlayer())return;
   regenWait=5;rechargeFlash=0;
   cancelPulse();pulse.kick=0;health--;sound('hurt');protection=1.5;
+  if(demo?.greybox&&demo.carrying){
+    const ground=demo.carrying==='battery'&&throwGround(player.x,player.z,player.y);
+    demo.dropOnDamage(player,ground);
+  }
   updateHud();resetMoves();daze(.145);impact=null;plunge=null;
   launch(4.2,'hurt');puff();strike(.7);
   const dx=player.x-x,dz=player.z-z,d=Math.hypot(dx,dz);

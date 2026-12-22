@@ -1577,7 +1577,7 @@ null,
   }
   function batteryHome(){
     Object.assign(cell.battery,reeds.pedestal);Object.assign(slot.battery,reeds.seed);
-    d.toss=lastBatteryIsland=null;
+    d.damageDrop=d.toss=lastBatteryIsland=null;
   }
   // Saves from the three-cable layout keep the seated battery at stage 2 or 3.
   // Seated leads are a separate field, so a v0.610 save simply has both still loose.
@@ -2159,7 +2159,7 @@ null,
   // E: the shared supply first (take the cable, plug it in, or let it reel back), then
   // the pump valves.
   d.interact=p=>{
-    if(d.toss||works.shot)return;
+    if(d.toss||d.damageDrop||works.shot)return;
     if(works.interact(p)||serviceInteract(p))return;
     // The gondola battery first: seat or set it down while held, or pick it up.
     if(relayInteract(p)||d.carrying==='battery'&&Math.abs(p.y-22)>.05)return;
@@ -2259,14 +2259,39 @@ null,
     }
     d.zap=ease((t.age-.1)/.1)*ease((.82-t.age)/.36);
   }
+  function batteryRecovery(){
+    const home=relay.stage===0?reeds.seed:reeds.pedestal;
+    const island=lastBatteryIsland;
+    if(!island||island===(relay.stage===0?reeds.isle:dry[0]))return home;
+    return islandRest.get(island)||{x:island.x,y:island.h,z:island.z};
+  }
+  d.dropOnDamage=(p,ground)=>{
+    if(d.carrying==='plug'){
+      const lead=works.held||(d.plugFrom==='staff'?service:leads.find(u=>u.ownsPlug())||d);
+      if(lead.connected||!lead.ownsPlug())return;
+      d.transfer=null;d.queuePlug=false;
+      const water=d.waterAt(p);
+      lead.dropCable(p,!!water&&water.surface>p.y+.05);
+    }else if(d.carrying==='battery'){
+      const supply=slot.carrying?slot:cell;
+      if(supply.installed)return;
+      const dryLanding=Math.abs(ground-22)<.05;
+      const target=dryLanding?{x:p.x,y:ground,z:p.z}:batteryRecovery();
+      Object.assign(supply.battery,target);
+      if(dryLanding){
+        const height=Math.max(.22,p.y+.26-ground);
+        supply.battery.y+=height;
+        d.damageDrop={battery:supply.battery,floor:ground,height,age:0};
+      }
+      d.transfer=null;d.queuePlug=false;
+      supply.carrying=null;
+    }
+  };
   function zap(p,dt){
     if(!d.zapping){
       d.zapping={t:0,x:p.x,y:p.y,z:p.z,to:closestDry(p)};
-      const island=lastBatteryIsland;
-      const home=relay.stage===0?reeds.seed:reeds.pedestal;
       // Back to the last isle it was carried across, on clear ground.
-      const target=!island||island===(relay.stage===0?reeds.isle:dry[0])?home:
-        islandRest.get(island)||{x:island.x,y:island.h,z:island.z};
+      const target=batteryRecovery();
       d.toss={x:p.x,y:p.y+.32,z:p.z,age:0,target};
       d.plugFrom=d.carrying=d.transfer=null;d.notice=2.3;d.message='Zap! Battery returning · Keep it dry';
       globalThis.sound?.('splash');
@@ -2749,6 +2774,12 @@ null,
   };
   d.liftLock=()=>true;
   d.advance=(p,dt,_steering,grounded=false)=>{
+    if(d.damageDrop){
+      const drop=d.damageDrop;
+      drop.age+=dt;
+      drop.battery.y=Math.max(drop.floor,drop.floor+drop.height-13*drop.age*drop.age);
+      if(drop.battery.y===drop.floor)d.damageDrop=null;
+    }
     if(d.crowd){d.crowd.localX=p.x-origin;d.crowd.localZ=p.z}
     if(d.active&&grounded&&!cell.installed&&d.carrying==='battery'){
       const island=reeds.islands.find(s=>Math.hypot(p.x-s.x,p.z-s.z)<s.radius&&d.aboard(p,s));
@@ -7817,22 +7848,23 @@ function canopyPursuit(C,O,platforms,works,room={}){
     return a.edges=next;
   }
   const metric=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z,(a.y-b.y)*1.5);
-  function nearest(p,start){
+  function nearest(p,start,reach){
     const x=Math.round(p.x),z=Math.round(p.z);
     let best=null,d=Infinity;
     for(let r=0;r<=3&&d>r-.52;r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){
       if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;
       for(const q of nodes(x+i,z+j)){
         const cost=metric(p,q);
-        if(cost<d&&!used(start?p:null,q.x,q.z)&&(!start||link(p,q))){d=cost;best=q}
+        if(cost<d&&!used(start?p:null,q.x,q.z)&&(!start||link(p,q))&&(!reach||closeBy(p,q,cost))){d=cost;best=q}
       }
     }
     return best;
   }
   // Budgeted weighted A*. Keep the last safe path while replanning.
   // There is no work on a dormant map and no per-frame scene raycast.
-  function search(e,dest){
-    const from=nearest(e,true),goal=nearest(dest,false);
+  function search(e,dest,reach){
+    // A roster bot prefers a node on the player's own side of a terminal or corner.
+    const from=nearest(e,true),goal=reach&&nearest(dest,false,true)||nearest(dest,false);
     if(!from||!goal)return null;
     const heap=[],seen=new Map();
     let closest;
@@ -7872,6 +7904,16 @@ function canopyPursuit(C,O,platforms,works,room={}){
       return path.reverse();
     };
   }
+  // Roster bots stop inside game.js's .65 body-contact ring. Boss escorts keep their wider stand-off.
+  const CONTACT=.56;
+  // The last stride to a player tucked beside a terminal or wall, where the full walking shell
+  // cannot reach the exact spot. Same level, and nothing solid on the line between them.
+  function closeBy(a,b,d){
+    if(d>1.7||Math.abs(a.y-b.y)>.31)return false;
+    for(let i=1,n=Math.ceil(d/.05);i<n;i++)
+      if(blocked(a.x+(b.x-a.x)*i/n,Math.max(a.y,b.y)+.02,a.z+(b.z-a.z)*i/n,1,0))return false;
+    return true;
+  }
   function follow(e,p,dt,time,peers){
     if(time!==stamp){stamp=time;budget=room.budget??48}
     let n=e.nav;
@@ -7891,9 +7933,11 @@ function canopyPursuit(C,O,platforms,works,room={}){
       if(n.direct){n.job=null;n.path=[];n.goal=null}
     }
     let goal=target;
-    if(!n.direct){
+    const strike=e.roster&&e.hunting&&e.kind!=='thrower',lunge=strike&&!n.direct&&closeBy(start,target,d);
+    if(lunge){n.job=null;n.path=[];n.goal=null}
+    else if(!n.direct){
       if(!n.job&&n.retry<=0&&(!n.path.length||!n.goal||metric(n.goal,target)>Math.min(7,1+d*.13))){
-        n.job=search(start,target);n.goal=target;n.retry=.32;
+        n.job=search(start,target,strike);n.goal=target;n.retry=.32;
       }
       if(n.job){
         const path=n.job();
@@ -7923,19 +7967,21 @@ function canopyPursuit(C,O,platforms,works,room={}){
     const F=e.kind==='thrower',fire=F&&e.hunting&&n.direct&&d<=6&&e.shotClear;
     const turn=Math.atan2(dx,dz)-e.heading;
     if(len>.01)e.heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-10*dt));
-    if(e.alert||len<.01||fire&&d>3||n.direct&&d<.8&&!F)return;
+    if(e.alert||len<.01||fire&&d>3||(n.direct||lunge)&&d<(strike?CONTACT:.8)&&!F)return;
     const stride=Math.min(len,dt*(e.hunting?e.chase||3.15:2)),yaw=Math.atan2(dx,dz)+(fire?Math.PI:0);
     const sign=e.slot===0?-1:1;
-    for(const a of n.direct?[0,.54,-.54,1.06,-1.06,1.67,-1.67]:[0]){
+    for(const a of n.direct||lunge?[0,.54,-.54,1.06,-1.06,1.67,-1.67]:[0]){
       const x=e.x+stride*Math.sin(yaw+a*sign),z=e.z+stride*Math.cos(yaw+a*sign),y=step(x,z,start.y);
       if(y==null||used(e,x,z))continue;
-      if(peers.some(v=>v!==e&&!v.dead&&Math.abs(v.y-e.y)<1.25&&Math.hypot(x-v.x,z-v.z)<(n.direct?.84:.71)&&
+      if(lunge&&Math.hypot(x-p.x,z-p.z)>len-stride*.2)continue;
+      if(peers.some(v=>v!==e&&!v.dead&&Math.abs(v.y-e.y)<1.25&&Math.hypot(x-v.x,z-v.z)<(n.direct||lunge?.84:.71)&&
         Math.hypot(x-v.x,z-v.z)<Math.hypot(e.x-v.x,e.z-v.z)&&!n.pass)){
-        if(!n.direct){if((n.stall+=dt)>.45){n.pass=.54;n.stall=0}return}
+        if(!n.direct&&!lunge){if((n.stall+=dt)>.45){n.pass=.54;n.stall=0}return}
         continue;
       }
       e.travel+=stride;e.x=x;e.z=z;e.y=y;n.stall=0;return;
     }
+    if(lunge)return;
     if((n.stall+=dt)>.15){n.scan=n.retry=n.stall=0;n.path=[];n.job=null;n.safe=1.4;n.direct=false}
   }
   return {refresh,court,clear,carrierSight,arc,floor,follow,surface,step,open,blocked,within:inside,search};

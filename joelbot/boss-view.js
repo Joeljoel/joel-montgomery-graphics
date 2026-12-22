@@ -3,6 +3,7 @@ import {bossFace} from './boss-face.js?v=0.337.0-dev';
 import {loadCarrier} from './canopy-boss-art.js?v=0.634.0-dev';
 import {carrierSteps} from './carrier-steps.js?v=0.634.0-dev';
 import {bombBlasts} from './bomb-blast.js?v=0.634.0-dev';
+import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
 import {wreckFx} from './canopy-boss-wreck.js?v=0.558.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
@@ -124,10 +125,17 @@ function buildBoss(scene,v){
   const puff=(col,op)=>{const s=new T.Sprite(new T.SpriteMaterial({map:puffTex,color:col,transparent:true,opacity:op,depthWrite:false}));fx.add(s);return s};
   const steam=Array.from({length:4},()=>puff(0xffffff,.55)),smoke=Array.from({length:5},()=>puff(0x2a2a2e,.6));
   const sparks=Array.from({length:4},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0xffe14a,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.22);fx.add(m);return m});
+  const discharge=bossDischarge(fx,[
+    [[-2.42,3.15,1.89],[-.73,4.47,1.76]],
+    [[1.52,2.48,2.09],[2.45,4.01,1.24]],
+    [[-.9,1.93,2.44],[1.23,3.28,2.73]],
+    [[2.52,2.35,-.12],[1.48,4.36,-1.31]],
+    [[-1.52,4.27,-1.59],[-2.45,2.93,-.76]]
+  ]);
   const flash=new T.Sprite(new T.SpriteMaterial({map:puffTex,color:0xffffff,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));flash.scale.set(7,6,1);flash.position.set(0,2.6,1.2);root.add(flash);
   backupFinish(body,v);
   root.traverse(m=>{if(m.isSprite||m.material===crack||m.material===stripMat)m.castShadow=false});
-  return {root,body,hull,head,display,shoulder,elbow,wrist,held,glow,claw,hand,legs,cracks1,cracks2,hanging,hole,steam,smoke,sparks,flash,dome,gate};
+  return {root,body,hull,head,display,shoulder,elbow,wrist,held,glow,claw,hand,legs,cracks1,cracks2,hanging,hole,steam,smoke,sparks,flash,discharge,dome,gate};
 }
 
 export function bossEffects(scene,station,contact=()=>{}){
@@ -349,7 +357,8 @@ export function bossEffects(scene,station,contact=()=>{}){
     m.hanging.rotation.z=hits>=1?-.42:0;m.hanging.position.set(-2.55-(hits>=1?.28:0),1.7-(hits>=1?.3:0),.7);
     m.steam.forEach((s,i)=>{s.visible=hits>=1&&!dead;const k=((t*.6+i/4)%1);s.position.set(-1.6,3.9+k*2.4,-.3);s.scale.setScalar(.7+k*1.5);s.material.opacity=.5*(1-k)});
     m.smoke.forEach((s,i)=>{s.visible=hits>=2;const k=((t*.5+i/5)%1);s.position.set(-1.6+Math.sin(i)*.4,(bo.stage==="wreck"?1:3.3)+k*3,1.3);s.scale.setScalar(.9+k*2);s.material.opacity=(dead?.8:.55)*(1-k)});
-    m.sparks.forEach((s,i)=>{s.visible=hits>=2&&(!dead||bo.stage==="recoil")&&Math.sin(t*22+i*2.1)>.1;s.position.set(-2.5+Math.sin(t*9+i)*.5,3.3+Math.cos(t*7+i*2)*.5,.7);s.rotation.z=t*8+i});
+    m.discharge(t-bo.lastHitAt,hits===3?.94:.67);
+    m.sparks.forEach(s=>{s.visible=false});
     // Brief contact flash. The detonation itself is drawn at the bomb.
     const since=t-bo.lastHitAt;m.flash.material.opacity=since>=0&&since<.14?.4*(1-since/.14):0;
     const blast=bo.stage==='explosion',b=clamp((u-2.4)/.6);
@@ -357,12 +366,6 @@ export function bossEffects(scene,station,contact=()=>{}){
     if(blast){
       m.flash.scale.setScalar(6+10*b);m.flash.material.opacity=.7*(1-b);
     }
-    m.sparks.forEach((s,i)=>{
-      s.scale.setScalar(blast?.65*(1-b):.22);
-      if(!blast)return;
-      const a=i*1.57+.44+b*.42;
-      s.visible=true;s.position.set(Math.cos(a)*(1+5*b),2.1+Math.sin(a)*(1+2*b)+b,2.6);
-    });
     if(clang>=0&&clang<.27&&capture&&!dead){
       // Small localized white/yellow shards from the visor, not the
       // damage-stage flash, so the escape never reads as a full boss hit.
