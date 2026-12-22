@@ -12,6 +12,13 @@ globalThis.createWorksChase=function(d,w){
   const pad={works:true,x:0,z:200,w:8.6,d:400,h:H,quiet:true};
   const st=globalThis.createChase(pad);
   const {boss,arms,oil,amber}=st;
+  // The demo checks only longitudinal separation for a damaging catch.
+  // Leave the centre lane and contact swipes intact, but don't score
+  // that frontal catch at the flanks before the return can take over.
+  st.gap=p=>{
+    const lead=p.z-boss.z;
+    return lead>0&&Math.abs(p.x-boss.x)>=boss.r-.3?Math.max(lead,st.t.CATCH):lead;
+  };
   const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u),mix=(a,b,u)=>a+(b-a)*u,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   // Stations along the catwalk (room x unless noted).
   const S={door:74,decoyX:75.65,decoyZ:-8.34,reach:3.28,emerge:77.2,barrelX:99,barrelZ:B.oilRest.front,
@@ -33,7 +40,10 @@ globalThis.createWorksChase=function(d,w){
   // Cues use the gallery's existing notice line; the demo banner stays quiet.
   const say=(m,t=2.6)=>{d.message=m;d.notice=t};
   const penv={get player(){return P},get time(){return env.time},
-    damage:(x,z)=>{if(st.state!=='slam'||guardedTarget())env.damage(OX()+z,DZ+ZC-x)},sound:k=>{
+    damage:(x,z)=>{
+      // panicPose marks the actual sweep index before it dispatches contact.
+      if(oil.phase==='wild'&&boss.mode==='blind'&&oil.hit===0)return;
+      if(st.state!=='slam'||guardedTarget())env.damage(OX()+z,DZ+ZC-x)},sound:k=>{
       if(!k.startsWith('crawler')||nearCrawler(boss,ZC)&&
         !(k==='crawlerDrag'&&oil.phase==='ready'&&boss.z>=oil.z-S.hold-.025))env.sound(k);
     },health:()=>env.health()};
@@ -282,7 +292,7 @@ globalThis.createWorksChase=function(d,w){
     }
   }
   function hideAll(){
-    resetGuard();
+    resetGuard();M.pass=null;
     st.active=false;M.state='idle';M.t=0;M.grab=null;M.holding=false;M.burst=M.knock=M.strike=M.cap=M.tear=M.rip=null;M.wet=0;
     boss.stride=0;M.leash=null;M.inside=M.crossed=false;st.worksGrip=false;M.capFall=M.cast=null;M.aim=0;for(const a of arms)a.grip=0;M.hit=M.landed=false;M.scrapes.length=0;
     Object.assign(oil,{x:ZC-S.barrelZ,z:S.barrelX,phase:'ready',age:0,flight:0});
@@ -635,6 +645,46 @@ globalThis.createWorksChase=function(d,w){
     for(const a of arms){const s=a.side,on=(Math.floor(boss.gait/cyc)%2?1:-1)===s;
       Object.assign(a,{x:s*3.45,y:on?1.6:2.4+.8*Math.sin(Math.PI*g/cyc),z:on?3.4-2.4*(g/cyc):1.4+3.6*(g/cyc),pitch:-.4,yaw:s*.9,open:.1,ex:s*3.6,ey:3.1,ez:1.6})}
   }
+  // This return is a positioning correction, never the visor challenge.
+  // Pad z is distance along the catwalk, x is positive toward the coolers.
+  function catchPass(){
+    const side=P.x>boss.x?1:-1,a=arms[side>0?1:0];
+    const dest=Math.min(140.6,boss.z+9.6);
+    // Stay in the continuous pump-side strip, clear of the oil saddle,
+    // cooler bays, side grate and the overhead outlet at the far end.
+    let lane=-1.54;
+    if(!bot.dead&&Math.abs(bot.x-OX()-dest)<1.8&&Math.abs(bot.z-DZ-ZC+lane)<1.75)lane=-3.03;
+    M.pass={age:0,x:P.x,y:P.y-H,z:P.z,side,a,from:{...a},dest,lane};
+    M.grab={side,age:0,stage:'reach'};M.holding=B.lock=st.worksGrip=true;
+    guard.pull=null;
+    if(bot.carry==='pickup'||bot.carry==='held')retire();
+    if(guard.phase!=='off'){st.end.mark=false;st.state='chasing';guardPhase('rest')}
+    env.capture();env.sound('rail');say('Caught! Run toward the transfer pipe',1.55);
+  }
+  function sendForward(dt){
+    const r=M.pass,t=r.age+=dt,a=r.a,g=M.grab;
+    const lift=span(t,.24,.36),swing=span(t,.56,.22),loft=Math.max(4.55,r.y);
+    const side=r.side*3.55+boss.x;
+    const out=clamp((t-.78)/.66,0,1);
+    const x=mix(mix(r.x,side,span(t,.56,.18)),r.lane,span(t,.74,.42));
+    const z=mix(r.z,boss.z+2.12,swing)+(r.dest-boss.z-2.12)*out;
+    const y=mix(r.y,loft,lift)*(1-out*out)+1.26*out*(1-out);
+    carry(x,y,z);
+    if(t>=.22&&g.stage==='reach'){g.stage='hoist';env.sound('grab')}
+    if(t>=.78&&g.stage==='hoist'){g.stage='cast';env.sound('crawlerSweep')}
+    g.age=Math.max(0,t-.22);
+    const open=.57-.51*(span(t,.14,.11)-span(t,.73,.1));
+    const reach=span(t,0,.23)*(1-span(t,.88,.55));
+    const yaw=-r.side*1.24;
+    hand(a,x-1.12*Math.sin(yaw),y+.38,Math.min(z-boss.z,3.22)-1.12*Math.cos(yaw),-Math.PI/2,open,4.2+lift);
+    a.yaw=yaw;a.ex=r.side*2.83;a.ez=-.26;
+    for(const k of keys)a[k]=mix(r.from[k],a[k],reach);
+    a.grip=reach;g.ext=Math.hypot(a.x-r.side*2.74,a.y-2.67,a.z-.52);
+    if(out===1){
+      a.grip=0;M.grab=M.pass=null;M.holding=B.lock=st.worksGrip=false;
+      env.land(true);env.sound('land');bot.safeUntil=env.time+1.15;
+    }
+  }
   function onDeck(p){
     const x=p.x-OX(),z=p.z-DZ;
     return x>74.6&&x<143.2&&z>-22&&z<-6.1&&p.y>19.4&&p.y<27.6;
@@ -678,6 +728,8 @@ globalThis.createWorksChase=function(d,w){
     }
     if(M.state==='chase'){
       if(!env.health()){resetGuard();M.grab=null;M.holding=B.lock=false;return}
+      if(!M.pass&&!M.holding&&P.z<=boss.z&&P.z>73&&P.z<143.25)catchPass();
+      if(M.pass){sendForward(dt);return}
       if(oil.phase==='ready')M.drop+=dt;
       rollOn(dt);flight(dt);
     }

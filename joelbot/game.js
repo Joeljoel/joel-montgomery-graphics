@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.603.0-dev';
+const buildVersion='0.611.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -613,6 +613,8 @@ function updateEnemies(dt){
       if((e.dead||!e.station)&&!e.escortGun.projectiles.length)e.escortGun.active=false;
     }
     if(pulseShove.size&&staggerPulse(e,dt))continue;
+    if(dt&&!e.dead&&!e.cleared&&!e.entering&&
+      (e!==throwerStation?.enemy||throwerStation.active)&&updateWaterDefeat(e))continue;
     if(!e.escort&&e.kind==='thrower'){throwerStation.update(e,dt,throwerEnv);continue}
     if(e.tankCrew&&e.entering)continue; // claw, arc and roll own the pose until grounded
     if(e.scrubDrop){
@@ -921,7 +923,7 @@ function pulseBed(blocks,x,z,ceiling){
   const water=demo?.land?demo.waterAt({x,y:ceiling,z}):[pool,lagoon].find(b=>inBounds(b,x,z,0));
   const surface=water?.surface??(water?0:-Infinity);
   if(water)h=Math.max(h,water.floorAt?.(x,z)??water.h??-Infinity);
-  return {h,surface,deep:!!water&&surface-h>.62&&surface<=ceiling+.55};
+  return {h,surface,deep:lethalEnemyDepth(water,surface,h)&&surface<=ceiling+.55};
 }
 function isPulseShield(e){return e.kind==='armour'||e.kind==='bulwark'}
 function hitPatrol(e,s,dx,dz,power){
@@ -946,7 +948,7 @@ function hitPatrol(e,s,dx,dz,power){
   }
   const old=pulseShove.get(e);
   if(old?.sink)return 'push';
-  const aerial=e.kind==='flyer',swimmer=e.aquatic||e.swimmer||e.waterNative||e.kind==='fish';
+  const aerial=e.kind==='flyer',swimmer=enemySwims(e);
   const reach=.8+2.55*power,blocks=pulseRegion(e.x,e.z,reach+1);
   const limit=Math.max(0,pulseWall({x:e.x,y:e.y+.43,z:e.z},dx,0,dz,reach,.33,blocks)-.018);
   let travel=0,drop=null,ground=e.y,legal=0;
@@ -987,12 +989,48 @@ function hitPatrol(e,s,dx,dz,power){
 function endShove(e){
   pulseShove.delete(e);e.pulseFall=null;
 }
+function enemySwims(e){
+  return e.aquatic||e.swimmer||e.waterNative||e.kind==='fish';
+}
+function lethalEnemyDepth(body,surface,support){
+  const court=demo?.canopy;
+  return !!body&&(body!==court?.river||court.mask===7&&court.fill>=1)&&surface-support>.62;
+}
+function submergedEnemySurface(e){
+  if(enemySwims(e)||!Number.isFinite(e.x+e.y+e.z))return null;
+  const body=pulsePool(e.x,e.y,e.z);
+  if(!body)return null;
+  const surface=pulseLevel(body,e.x,e.z);
+  if(e.y>surface-.12)return null;
+  const {h}=pulseBed(pulseRegion(e.x,e.z,.4),e.x,e.z,e.y+.05);
+  return lethalEnemyDepth(body,surface,h)?surface:null;
+}
+function updateWaterDefeat(e){
+  const surface=submergedEnemySurface(e);
+  if(surface===null)return false;
+  // Use the same spark pose and defeat path for falls, flooding and Pulse.
+  const f={age:0,duration:.43,power:1,gen:e.generation,stationary:true,splash:0,
+    sink:{surface},spark:true};
+  e.pulseFall=f;
+  pulseShove.set(e,f);
+  ripples.push({x:e.x,y:surface+.02,z:e.z,age:0,strength:.85});
+  pulseCue('impact',1);sound('rail');
+  return true;
+}
 function staggerPulse(e,dt){
   const f=pulseShove.get(e);
   if(!f)return false;
   if(!dt||e.dead||e.generation!==f.gen){endShove(e);return false}
   f.age+=dt;
+  if(f.spark){
+    const surface=submergedEnemySurface(e);
+    if(surface===null){endShove(e);return false}
+    f.sink.surface=surface;
+    if(f.age>=f.duration)defeat(e,false,f.impactYaw);
+    return true;
+  }
   if(f.stationary){
+    if(updateWaterDefeat(e))return true;
     if(f.age<f.duration)return true;
     endShove(e);return false;
   }
@@ -1003,17 +1041,14 @@ function staggerPulse(e,dt){
   if(f.sink){
     const fall=Math.max(0,t-f.fallAt);
     e.y=Math.max(f.sink.surface-.19,f.y-9.5*fall*fall);
-    if(t>=f.splash&&!f.spark){
-      f.spark=true;
-      ripples.push({x:e.x,y:f.sink.surface+.02,z:e.z,age:0,strength:.85});
-      pulseCue('impact',1);sound('rail');
-    }
-    if(t>=f.splash+.43){
-      endShove(e);defeat(e,false,f.face+Math.PI);
+    if(t>=f.splash){
+      if(updateWaterDefeat(e))e.pulseFall.impactYaw=f.face+Math.PI;
+      else if(t>=f.splash+.43){endShove(e);return false}
     }
     return true;
   }
   e.y=f.y+push*(f.ground-f.y);
+  if(updateWaterDefeat(e))return true;
   if(t<f.duration)return true;
   // Patrol motion is parametric. Walk the actor back to its interrupted
   // mark after it gets up, rather than teleporting on the next patrol tick.
@@ -2339,7 +2374,7 @@ function padInTransit(){
     chaseStation?.state==='freeze'||d?.washing||d?.zapping||bowlLab?.ride||throwCounter;
 }
 function padLookAllowed(){
-  return !paused&&!fitting&&!speaker&&!gamepad.away&&(scout||(!scrubFramesDrop()&&!nookFramesGate()&&!padInTransit()&&
+  return !paused&&!fitting&&!speaker&&!gamepad.away&&(scout||(!scrubFramesDrop()&&!corridorView()&&!nookFramesGate()&&!padInTransit()&&
     !demo?.opening?.weight&&!demo?.opening?.assembled&&!demo?.ascent&&!onLadder));
 }
 function aimPad(){
@@ -2596,11 +2631,14 @@ document.addEventListener('pointerlockchange',ev=>{
   updateMouseHint();
 });
 addEventListener('focus',()=>{if(restoreLockOnFocus)captureMouse()});
+function corridorView(){
+  return !scout&&demo?.active&&demo.greybox&&(demo.works.chase?.state==='chase'||demo.works.chase?.state==='grab'&&!demo.works.chase.leash)&&health>0;
+}
 function nookFramesGate(){
   return !scout&&demo?.greybox&&view?.nookActive(resetId);
 }
 function steeringBearing(){
-  const bearing=nookFramesGate()?-view.compassHeading():demo?.active&&demo.bruiser?.pending?view?.scrubBearing():NaN;
+  const bearing=corridorView()?Math.PI/2:nookFramesGate()?-view.compassHeading():demo?.active&&demo.bruiser?.pending?view?.scrubBearing():NaN;
   return Number.isFinite(bearing)?bearing:angle;
 }
 function scrubFramesDrop(){
@@ -2609,7 +2647,7 @@ function scrubFramesDrop(){
 function rotateView(dx,dy){
   if(fitting||paused||clawOwnsPlayer())return;
   if(scout){scout.yaw-=dx*.006;scout.pitch=Math.max(-1.5,Math.min(1.5,scout.pitch-dy*.004));return}
-  if(crawlerLock()||scrubFramesDrop()||nookFramesGate())return;
+  if(crawlerLock()||scrubFramesDrop()||corridorView()||nookFramesGate())return;
   targetAngle-=dx*.006;
   targetPitch=Math.max(-.105,Math.min(.87,targetPitch+dy*.004));
 }
@@ -2678,7 +2716,7 @@ canvas.onpointermove=e=>{
   }
   // Consume absolute coordinates even while the camera owns the drop.
   // The first move after impact must cover only the fresh pointer delta.
-  if(crawlerLock()||scrubFramesDrop()||nookFramesGate()){lastX=e.clientX;lastY=e.clientY;edgeTurn=0;return}
+  if(crawlerLock()||scrubFramesDrop()||corridorView()||nookFramesGate()){lastX=e.clientX;lastY=e.clientY;edgeTurn=0;return}
   if(e.pointerType!=='mouse')manualLook=1.8;
   rotateView(e.clientX-lastX,e.clientY-lastY);
   lastX=e.clientX;lastY=e.clientY;
@@ -3307,7 +3345,9 @@ function step(dt){
   }
   spinHits();
   const entering=walkIn(dt);
-  if(!airborne)sprinting=!entering&&flight==='ordinary'&&(gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'));
+  const relayLoad=demo?.greybox&&(demo.carrying==='battery'||demo.plugFrom?.startsWith('pond'));
+  if(relayLoad){sprinting=false;sprintKick=0}
+  else if(!airborne)sprinting=!entering&&flight==='ordinary'&&(gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'));
   updateSplashes(dt);
   for(let i=dust.length-1;i>=0;i--){
     const d=dust[i];
@@ -3333,7 +3373,8 @@ function step(dt){
   const p=player;
   updatePadLook(dt);
   const nook=nookFramesGate();
-  const framingDrop=scrubFramesDrop()||nook;
+  const corridor=corridorView(),framingDrop=scrubFramesDrop()||nook||corridor;
+  if(corridor){angle=Math.PI/2;pitch=.558}
   // Leave in the displayed direction, even after a backwards entry.
   if(nook&&view.nookSettled())angle=-view.compassHeading();
   if(framingDrop){

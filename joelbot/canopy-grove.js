@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {bake} from './models.js?v=0.10.0';
+import {blendPair,canopyTiers} from './canopy-lod.js?v=0.611.0-dev';
 
 // These anchors belong to the existing seeded planting. Keep its spacing and
 // random consumption even when a site gets a more detailed mesh.
@@ -117,14 +118,13 @@ function forestSites(live,shade){
       backups.set(bucket,g);live.add(g);
     }
     backups.get(bucket).add(...parent.children.slice(start));
-    // Separate the distant Palm River sites from the Canopy Court bounds.
-    const id=district==='Palm'?key+' Palm':key+(casts?'':' rim')+(x<138?' west':' east');
+    // Separate the distant Palm River sites from the Canopy Court bounds. The far tier splits itself east and west.
+    const id=district==='Palm'?key+' Palm':key+(casts?'':' rim');
     if(!sets.has(id))sets.set(id,{key,casts,items:[]});
     pose.position.set(x,y,z);pose.rotation.y=yaw;pose.scale.set(s,h,d);pose.updateMatrix();
     const hue=Math.sin(x*.58+z*1.79),tone=Math.cos(z*.35-x*.71);
     const color=new T.Color(1+.16*hue,.98+.09*tone,.96-.115*hue);
-    sets.get(id).items.push({matrix:pose.matrix.clone(),color,x:x+live.position.x,y:y+3*h,z,near:false});
-
+    sets.get(id).items.push({matrix:pose.matrix.clone(),color});
   }
   function tree(parent,start,x,y,z,palm,s,a,shelf=false){
     // Keep the separate pier pilot and the unrelated Works/market backdrop.
@@ -148,35 +148,11 @@ function forestSites(live,shade){
       stage(parent,start,'Fig',x,y+.37,z,yaw,w*.85,h*.51,d*.85,zone,false);
     }else stage(parent,start,'Crest',x,y,z,yaw,w,h,d,zone,false);
   }
-  // Switch tiers at the same pivot. Retain the original shadow caster even
-  // outside the view cone. No per-frame matrix uploads while the set is stable.
-  const previous=new T.Vector3(Infinity,0,0);
-  let installed=false;
-  function update(eye){
-    if(!installed||previous.distanceToSquared(eye)<.49)return;
-    previous.copy(eye);
-    for(const row of sets.values()){
-      let changed=!row.ready;
-      for(const item of row.items){
-        const dx=eye.x-item.x,dy=eye.y-item.y,dz=eye.z-item.z;
-        const near=dx*dx+dy*dy+dz*dz<(item.near?38*38:33*33);
-        if(near!==item.near){item.near=near;changed=true}
-      }
-      if(!changed)continue;
-      row.ready=true;
-      for(const mesh of [row.close,row.far]){
-        let n=0;
-        for(const item of row.items){
-          if(item.near!==(mesh===row.close))continue;
-          mesh.setMatrixAt(n,item.matrix);mesh.setColorAt(n++,item.color);
-        }
-        mesh.count=n;mesh.visible=n>0;
-        if(!n)continue;
-        mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
-        mesh.computeBoundingSphere();
-      }
-    }
-  }
+  // Each tree cross-dissolves on its own distance (canopy-lod.js). The shadow
+  // caster stays outside the view cone, and stable sets upload nothing.
+  const BAND=[30,40];
+  let tiers=null;
+  function update(eye){tiers?.update(eye,live.position)}
   function install(){
     for(const [id,root] of backups){
       const old=bake(root);old.castShadow=id.endsWith(' trees');
@@ -184,7 +160,9 @@ function forestSites(live,shade){
     parkAsset('Forest',library=>{
       const kit=new T.Group();kit.name='Canopy forest';
       let matte;
+      const ready=[];
       for(const [id,row] of sets){
+        const pair={};
         for(const tier of ['close','far']){
           const src=library.getObjectByName(row.key+(tier==='far'?'Far':''));
           if(!src?.isMesh||!src.material.map||!src.geometry.attributes.color||!src.geometry.attributes.uv)return;
@@ -192,12 +170,13 @@ function forestSites(live,shade){
             matte=new T.MeshLambertMaterial({name:'Forest foliage',vertexColors:true,map:src.material.map,side:T.DoubleSide});
             leafLight(matte);
           }
-          const m=new T.InstancedMesh(src.geometry,matte,row.items.length);
-          m.name='Forest '+id+' '+tier;m.castShadow=row.casts;m.receiveShadow=true;
-          m.visible=false;m.count=0;row[tier]=m;kit.add(m);
+          pair[tier]=src.geometry;
         }
+        ready.push({name:'Forest '+id,near:pair.close,far:pair.far,items:row.items,casts:row.casts});
       }
-      live.add(kit);installed=true;
+      const next=canopyTiers(kit,BAND),blend=blendPair(matte,BAND);
+      for(const row of ready)next.add({...row,material:matte,blend});
+      live.add(kit);tiers=next;
       for(const root of backups.values()){
         root.removeFromParent();
         for(const mesh of root.children){mesh.geometry.dispose();mesh.material.dispose()}

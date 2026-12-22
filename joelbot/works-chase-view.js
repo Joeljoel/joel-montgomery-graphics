@@ -16,7 +16,37 @@ export function worksFinaleCamera(camera,d,player,time){
   const A=d.works?.chase?.arena;
   if(!finale||!A)return;
   const m=d.works.chase,b=m.st.boss;
-  if(m.blocked?.pull)return; // Follow the carried player with the normal collision-aware boom.
+  // Look west from the direction of escape. The service truss starts
+  // at 29.6. Travel along the clear side of the low pipe at room X 140.
+  const corridor=m.state==='chase',handover=m.state==='breach'&&m.t>=2.54;
+  if(corridor||handover||m.state==='grab'&&!m.leash&&m.t<.89){
+    const x0=d.origin+d.works.site.dx,z0=d.works.site.dz;
+    const x=player.x-x0,z=player.z-z0;
+    const dt=Math.min(.1,Math.max(0,time-(finale.stamp??time)));
+    const along=Math.min(142.43,Math.max(x+7.55,b.z+6.1));
+    const lateral=Math.max(-20.7,Math.min(-8.35,z*.97-.32));
+    if(finale.run!==b.generation||time<finale.stamp||time-finale.stamp>.25){
+      finale.run=b.generation;finale.track=along;finale.lateral=lateral;
+    }
+    finale.stamp=time;
+    const weight=1-Math.exp(-13*dt);
+    finale.track+=(along-finale.track)*weight;
+    finale.lateral+=(lateral-finale.lateral)*weight;
+    const bay=ease((-finale.lateral-13.2)/3.25)*(1-ease((x-129)/2));
+    const X=(1-bay)*Math.min(142.43,Math.max(x+5.1,finale.track))+bay*(x+.62);
+    const elbow=ease((X-131)/6.1);
+    const Z=Math.max(-14.25,finale.lateral+(-8.35-finale.lateral)*elbow);
+    const end=ease((x-131)/11.8);
+    const Y=27.45+.65*ease((player.y-21)/3);
+    const tilt=.558+.73*end+.884*bay;
+    camera.position.set(x0+X,Y,z0+Z);
+    qFrame.setFromEuler(padCam.rotation.set(-tilt,Math.PI/2,0,'YXZ'));
+    camera.quaternion.copy(qFrame);
+    // Keep west up on screen while sighting into recesses from the aisle.
+    camera.rotateY(Math.atan2(finale.lateral-Z,Math.hypot(X-x,Y-20.8)));
+    if(corridor)return;
+  }
+
   if(m.holding||m.state==='grab'){
     const origin=d.origin+d.works.site.dx,dz=d.works.site.dz,t=m.t;
     const blend=(a,c,k)=>a+(c-a)*k,phase=(start,duration)=>ease((t-start)/duration);

@@ -379,7 +379,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       const f=far[i];let q,x=null,shown,zone,seated=false;
       if(f.src){x=f.src;shown=x.a.shown();zone=x.a.zone;seated=x.a.seated}else{shown=f.extra.shown();zone=f.extra.zone;seated=!!f.extra.seated}
       // Sheltered hub poses are inside the glass, never on the walking circuit.
-      if(zone==='hub'&&d.evac?.pending)shown=true;
+      if(zone==='hub'&&d.evac?.pending&&!x?.a.courtActivity)shown=true;
       if(x?.a.shelter?.fromGate&&(d.evac.pending||d.evac.age!=null&&d.evac.age<d.palmEntryGate.revealTo))shown=false;
       const featured=reveal&&x?.a.shelter&&age>=d.palmEntryGate.revealTo&&
         (x.a.shelter.fromGate?age<d.shop.slideAt:age>=d.shop.slideAt);
@@ -573,6 +573,30 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
               }
             }
           } 
+          if(x.a.courtActivity&&!q.react&&!q.v&&dist<23&&animatedArms<(compact?.matches?6:10)){
+            S.center.set(q.x+ox,q.y+.65,q.z);
+            if(fr.intersectsSphere(S)){
+              visitorShoulders(b,0,0,{shade:0},0);animatedArms++;
+              const arms=b.personalityArms||b.arms;
+              if(arms.length>=2){
+                const phase=time*2.1+x.a.offset*21;
+                if(x.a.courtActivity==='order'&&!q.v){
+                  const ask=.5+.5*Math.sin(phase);
+                  b.head.rotation.x=-.16+.09*Math.cos(phase*2);
+                  arms[0].rotation.x=-.55-ask*.92;
+                  arms[0].rotation.z=.18+.13*Math.sin(phase*2);
+                }else if(x.a.courtActivity==='dine'){
+                  b.body.rotation.x=.09+.045*Math.sin(phase);
+                  b.head.rotation.y=.18*Math.sin(phase*.71);
+                  arms[1].rotation.x=-.93-.37*Math.cos(phase);
+                }else if(x.a.courtActivity==='play'&&!q.v){
+                  const hop=Math.max(0,Math.sin(phase*3));
+                  b.root.position.y=.19*hop;
+                  arms.forEach((arm,j)=>arm.rotation.z=(j?1:-1)*(.39+hop));
+                }
+              }
+            }
+          }
           if(q.inspection&&!q.react){
             r.tools??=inspectionKit(b,q.inspection);
             inspectCrawler(b,r.tools,time);
