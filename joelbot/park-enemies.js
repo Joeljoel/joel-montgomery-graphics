@@ -265,7 +265,8 @@
       e.travel+=Math.hypot(x-e.x,z-e.z);e.x=x;e.z=z;
       if(beat>=.74&&e.slam===1){
         shop.terrace.hitAt=env.time;shop.terrace.hitSide=Math.sign(s.u)||1;
-        if(e.away<26)env.sound('slam');
+        // Workshop impacts are local to the upper terrace, not global combat sounds.
+        if(e.away<26)globalThis.joelAudio?.parkAt(d,'claw_slam_02',e.x,e.y+1,e.z,14,.56);
       }
       e.slam=beat>=.62&&beat<.74?1:2;
     }

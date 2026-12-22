@@ -79,7 +79,11 @@ export function propulsion(scene){
     const pulse=t=>t<0||t>1?0:Math.sin(Math.PI*Math.sqrt(t));
     const mega=s.mega&&s.flight==='rebound';
     let power=0,angle=0,feet=false;
-    if(s.waterJet){
+    // The level-exit pose burns both boots on its own real-time clock while simulated time stands still.
+    const show=s.finale?.thrust||0,flick=show?s.finale.t:s.time;
+    if(show){
+      power=1.5*show;feet=true;
+    }else if(s.waterJet){
       power=1.94*pulse(1-s.waterJet);angle=Math.PI/2;
     }else if(s.plunge?.lift){
       power=1.52*pulse(s.plunge.liftAge/.31);feet=true;
@@ -133,7 +137,7 @@ export function propulsion(scene){
       }else plume.position.set(side*.19,.67,0);
       plume.rotation.x=angle;
       const radius=.48+.52*Math.min(1,visualPower);
-      plume.scale.set(radius,visualPower*(1+.082*Math.sin(s.time*65+side)),radius);
+      plume.scale.set(radius,visualPower*(1+.082*Math.sin(flick*65+side)),radius);
       if(bBurst&&boot&&chassis)shed(plume.getWorldPosition(anchor),down,2,bNow>.08||bootAge<.063);
     }
     blue.opacity=bootTail>bNow?.70*fade(bootAge,.22):.82;

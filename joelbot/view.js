@@ -7,7 +7,8 @@ import {disturbFilm} from './slide-flow.js?v=0.399.0-dev';
 import {moveTrails} from './motion.js?v=0.477.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.622.0-dev';
-import {propulsion} from './thrust.js?v=0.512.0-dev';
+import {finalePose,finaleStage} from './completion-view.js?v=0.646.0-dev';
+import {propulsion} from './thrust.js?v=0.646.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.364.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -748,7 +749,7 @@ export function createView(game){
   setFaceGloss(finishAsset.visor);
   guestLighting(finishAsset.visor);
   const jet=pulseEffects(scene),recover=patrolRecovery();
-  const pose=robot(scene,(rig,animate)=>playerArt(rig,jet.bind(rig,animate),finishAsset)),course=park(scene,game,tide);
+  const pose=robot(scene,(rig,animate)=>playerArt(rig,finalePose(rig,jet.bind(rig,animate)),finishAsset)),course=park(scene,game,tide);
   const animateTokens=collectibles(scene,game.pickups),pool=water(scene,game.pool),particles=effects(scene,game,enemyParents);
   const ride=rideCourse(scene,game.ride),wavePool=water(scene,game.ride.lagoon),attack=moveTrails(scene,spinTrail);
   const marker=part(scene,new T.RingGeometry(.19,.244,32),
@@ -763,7 +764,7 @@ export function createView(game){
     camera.setViewOffset(w,h,0,-.07*h,w,h);
     camera.updateProjectionMatrix();
   }
-  const thrust=propulsion(scene);
+  const thrust=propulsion(scene),stage=finaleStage(scene,camera,renderer);
   let diveBlend=0;
   let repair,world,shell;
   let rideCamera=null;
@@ -1473,6 +1474,7 @@ export function createView(game){
     }else if(camera.view?.enabled)camera.clearViewOffset();
     if(chase?.active&&!s.free)bayCamera(camera,chase,player);
     if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player,s.time);
+    if(!s.free)stage(s,player,canvas.clientWidth,canvas.clientHeight);
     sky.position.copy(camera.position);
     const deep=s.flight==='submerged'&&camera.position.y<level;
     const park=game.demo?.greybox?game.demo:null;

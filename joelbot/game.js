@@ -1,8 +1,10 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.645.0-dev';
+const buildVersion='0.650.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
+// Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
+const finale=globalThis.createCompletion?.()??null;
 const keys = new Set();
 const dock={x:0,z:-23,w:9,d:6,h:.35,runway:true};
 const pool={x:0,z:-33,w:10,d:14,h:0};
@@ -2062,7 +2064,7 @@ function steer(e){
   pad.firstElementChild.style.transform='translate('+dx*scale+'px,'+dz*scale+'px)';
 }
 function claim(e,node,key){
-  if(paused||fitting||speaker==='counter'||fingers.has(e.pointerId))return false;
+  if(paused||fitting||finale?.active||speaker==='counter'||fingers.has(e.pointerId))return false;
   e.preventDefault();
   if(node!==canvas&&node.hasAttribute('data-held'))return false;
   fingers.set(e.pointerId,{node,key});
@@ -2133,7 +2135,7 @@ let resetId=0;
 let hideSlides=false; // Session-only photo setting. No save or physics changes.
 let scout=null;const scoutKeys=new Set();
 function setScout(on){
-  if(!!on===!!scout)return;
+  if(!!on===!!scout||on&&finale?.active)return;
   clearTouches();cancelPulse();scoutKeys.clear();physicalKeys.clear();keys.clear();jumpBuffer=0;mouseSpin=false;
   if(on){
     if(demo?.greybox&&demo.opening){
@@ -2164,6 +2166,7 @@ function scoutStep(dt){
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
 function reset(area=false){
+  finale?.cancel();
   clearTouches();
   storeBlend=0;regenWait=5;rechargeFlash=0;
   cancelPulse(true);
@@ -2305,6 +2308,7 @@ function openWardrobe(){
   wardrobe.open(equipped);
 }
 function press(key){
+  if(finale?.active)return;
   // E can return without entering the held-key set: consume its edge for visuals too.
   if(key==='KeyE')costumeUse++;
   if(openingReplay&&(!replayStarted||replayLeaving||key==='KeyP'))return;
@@ -2540,7 +2544,7 @@ function padLostFocus(){
 }
 function padInTransit(){
   const d=demo,w=d?.works;
-  return !health||dazed||hero||clawOwnsPlayer()||d?.opening?.playing||d?.canopy?.intro||
+  return !health||finale?.active||dazed||hero||clawOwnsPlayer()||d?.opening?.playing||d?.canopy?.intro||
     d?.sliding||d?.ride||d?.wing?.ride||d?.transfer||d?.launch||d?.transit||d?.onRail||
     d?.palmEntryGate?.beat||d?.shop?.reveal!=null||d?.wheelShot||d?.basinShot||
     w?.shot||w?.pipe||w?.breach?.lock||w?.chase?.holding||w?.chase?.arena?.state==='freeze'||
@@ -2697,6 +2701,7 @@ function pollGamepads(dt){
     return;
   }
   if(went(PAD.options)){pauseGame();return}
+  if(finale?.active){padStop();if(went(PAD.cross))finale.confirm();return}
   if(openingReplay&&demo?.opening?.playing&&went(PAD.circle)){leaveOpeningReplay();return}
   if(waitForNeutral){
     if([0,1,2,3].some(i=>Math.abs(ax(i))>.23)){padStop();return}
@@ -2768,6 +2773,14 @@ onkeydown=e=>{
     else if(['KeyD','ArrowRight'].includes(e.code))wardrobe.move(1,0);
     return;
   }
+  // The completion screen owns every key but Escape. A held key never counts as a press.
+  if(finale?.active&&!paused&&e.code!=='Escape'){
+    if(e.metaKey||e.ctrlKey&&!e.code.startsWith('Control')||e.altKey)return;
+    e.preventDefault();
+    if(e.code==='Tab')finale.focus();
+    else if(!e.repeat&&['Enter','NumpadEnter','Space','KeyE'].includes(e.code))finale.confirm();
+    return;
+  }
   // Esc toggles pause once per press and ignores key repeat. Its default (the browser's
   // own dialog close) is suppressed so a press can't toggle twice.
   if(e.code==='Escape'){
@@ -2786,7 +2799,7 @@ onkeydown=e=>{
     physicalKeys.add(e.code);press(e.code);
   }
 };
-onkeyup=e=>{physicalKeys.delete(e.code);release(e.code)};
+onkeyup=e=>{if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();physicalKeys.delete(e.code);release(e.code)};
 document.querySelectorAll('[data-key]').forEach(b=>{
   b.onpointerdown=e=>{if(claim(e,b,b.dataset.key))press(b.dataset.key)};
 });
@@ -2813,7 +2826,7 @@ function releaseMouse(){
   }
 }
 function captureMouse(){
-  if(speaker||labOn||fitting||paused||locked||requesting||unlocking||!canvas.requestPointerLock||document.hidden||
+  if(speaker||labOn||fitting||finale?.waiting||paused||locked||requesting||unlocking||!canvas.requestPointerLock||document.hidden||
      document.hasFocus?.()===false||globalThis.matchMedia?.('(pointer:coarse)').matches)return;
   restoreLockOnFocus=true;
   requesting=true;
@@ -2849,7 +2862,7 @@ function scrubFramesDrop(){
   return !scout&&health&&demo?.active&&demo.bruiser?.introInAir;
 }
 function rotateView(dx,dy){
-  if(fitting||speaker==='counter'||paused||clawOwnsPlayer())return;
+  if(fitting||finale?.active||speaker==='counter'||paused||clawOwnsPlayer())return;
   if(scout){scout.yaw-=dx*.006;scout.pitch=Math.max(-1.5,Math.min(1.5,scout.pitch-dy*.004));return}
   if(crawlerLock()||scrubFramesDrop()||corridorView()||nookFramesGate())return;
   targetAngle-=dx*.006;
@@ -2863,7 +2876,7 @@ document.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse'){mouseS
 // Pointer events only bracket the first and last button of a mouse chord.
 // Compatibility mouse events supply the two independent intermediate edges.
 function spinMouseDown(){
-  if(mouseSpin||paused||speaker||fitting||scout||labOn||demo?.opening?.playing||
+  if(mouseSpin||paused||finale?.active||speaker||fitting||scout||labOn||demo?.opening?.playing||
      document.pointerLockElement!==canvas||gamepad.away)return;
   mouseSpin=true;
   if(clawOwnsPlayer())escapeClaw();else spinAttack();
@@ -3435,6 +3448,18 @@ function tickUpgrades(dt){
     health++;updateHud();rechargeFlash=.42;regenWait=health===maxHealth?5:3;
   }
 }
+// The first legitimate exit off the Summit lip. The flight above is already set; from here only the rate at
+// which its fixed steps are played changes, so Continue resumes the same arc onto the Canyon pad.
+function beginFinale(){
+  const land=demo?.greybox&&demo.completion;
+  if(!finale||!land||land.done||isolatedGame||scout||!health)return false;
+  if(!finale.start(land.stats(),()=>{land.finish();captureMouse()}))return false;
+  cancelPulse();clearTouches();endLook();releaseMouse();padStop();
+  physicalKeys.clear();keys.clear();mouseSpin=false;jumpBuffer=0;
+  // One cue only: the completion track replaces the launch sting, which returns if the track can't play.
+  if(!globalThis.joelAudio?.completion?.())globalThis.joelAudio?.launch?.();
+  return true;
+}
 function step(dt){
   if(speaker==='counter')return;
   tickUpgrades(dt);
@@ -3496,10 +3521,11 @@ function step(dt){
     resetMoves();finishTwist();airborne=false;flight='ordinary';
     p.vx=p.vy=p.vz=jumpBuffer=slide=skim=0;
     if(conduit==='orangeLaunch'){
-      globalThis.joelAudio?.launch?.();
       angle=targetAngle=p.face+Math.PI;pitch=targetPitch=.26;
       // v0.106: the lip's jets fire a fixed south-west arc onto the Canyon pad (solved in greybox.js).
-      const L=demo.orange.launch;launch(L.vy,'jet');p.vx=L.vx;p.vz=L.vz;kickTime=L.t+.1;return;
+      const L=demo.orange.launch;launch(L.vy,'jet');p.vx=L.vx;p.vz=L.vz;kickTime=L.t+.1;
+      if(!beginFinale())globalThis.joelAudio?.launch?.();
+      return;
     }
     if(conduit==='pipe'||conduit==='eject'||conduit==='pour'){
       attack=spinHeld=extraTurns=0;waterClock+=dt;
@@ -4234,7 +4260,7 @@ function drawObjectiveCompass(benchPose){
   const ui=globalThis.joelObjectiveCompass;
   if(!ui)return;
   const d=demo,works=d?.works,arena=works?.chase?.arena;
-  const hidden=paused||scout||fitting||fitAmount||!health||labOn||bowlLab?.active||openingReplay||
+  const hidden=paused||finale?.active||scout||fitting||fitAmount||!health||labOn||bowlLab?.active||openingReplay||
     replayPreview||benchPose||
     d?.opening?.playing||d?.opening?.weight||d?.opening?.assembled||d?.canopy?.intro||
     d?.palmEntryGate?.beat||d?.shop?.reveal!=null||speaker||d?.transit||d?.wheelShot||d?.basinShot||works?.shot||works?.pipe||
@@ -4277,12 +4303,12 @@ function render(elapsed,benchPose){
   const clawView=!paused&&!document.hidden&&!fitting&&!scout&&!labOn&&!benchPose&&health?throwCounter:null;
   syncClawCue(clawView?.phase==='hold'&&clawView.age>=CLAW_READY&&clawView.escapeAt==null);
   storeBlend=demo?.greybox&&!scout&&!fitting&&health?Math.min(1,Math.max(0,storeBlend+Math.min(elapsed,.06)*(speaker==='counter'?2.45:-3.4))):0;
-  view.draw({storeBlend,storeHeading,pulse,clawView,raftResting,breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,equippedOutfit:equipped,rareAllowed:kind=>!costumeInterrupted&&rareIdleAllowed(raft,kind),fitAmount,raft,
+  view.draw({storeBlend,storeHeading,pulse,clawView,raftResting,breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,equippedOutfit:equipped,rareAllowed:kind=>!costumeInterrupted&&rareIdleAllowed(raft,kind),fitAmount,raft,finale:finale?.active?finale.view:null,
     palmBody:!!demo?.sliding?.body,
     worksStartle:demo?.works?.surge&&!airborne&&flight==='ordinary'&&!demo.transfer?1.45-demo.works.fault:0,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
-    free:scout,hideSlides,approach:approachingWall(),elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
+    free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,
     flight,floatRest:swimmerRest(raft),swimPropelling:!!((horizontal()||vertical())&&health&&!scout&&
@@ -4360,6 +4386,7 @@ function updateScore(elapsed){
   const pace=riding?14:Math.hypot(player.vx,player.vz,player.vy*.46)+(waterBurst||plunge?.burst?7:0);
   audio.sprintExhaust?.(play&&!paused&&!fitting&&!riding&&!airborne&&flight==='ordinary'&&
     (gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'))&&(horizontal()||vertical())?sprintSoundDrive:0);
+  if(demo?.greybox&&demo.sliding?.orange&&finale&&!demo.completion.done)audio.warmFinale?.();
   audio.soundtrack?.(demo,player,{play:!!play,west,danger:!!danger,riding:!!riding,bossStation,chaseStation},elapsed);
   audio.score(pace,danger,elapsed,west,scene,phase);
   audio.location?.(demo,player,flight,chaseStation?.active?chaseStation.state:'',attack>0&&!corkscrew&&health,play,waterClock,handoff);
@@ -4370,7 +4397,9 @@ function frame(now){
   if(paused){fpsReset();requestAnimationFrame(frame);return}
   fpsTick(now);
   const elapsed=previous?(now-previous)/1000:0;previous=now;
-  accumulator+=Math.min(elapsed,.08);
+  // The screen keeps real time. The park and the flight slow with it, down to a complete stop.
+  finale?.tick(elapsed);
+  accumulator+=Math.min(elapsed,.08)*(finale?.scale??1);
   fitAmount=Math.max(0,Math.min(1,fitAmount+Math.min(elapsed,.06)*(fitting?2.1:-3.6)));
   if(speaker==='counter')accumulator=0;
   else if(fitting){waterClock+=Math.min(elapsed,.05);accumulator=0}

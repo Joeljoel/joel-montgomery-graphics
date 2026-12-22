@@ -1753,7 +1753,7 @@ null,
   }
   // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?2:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),enemies:d.roster?.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
+  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?2:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,splashComplete:landComplete||undefined,coins:coinMask()||undefined,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),enemies:d.roster?.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -1846,6 +1846,11 @@ null,
     greeted:{get:()=>shopGreeted},
     reveal:{get:()=>evac.age!=null&&evac.age>=entryGate.revealTo&&evac.age<shop.revealEnd?evac.age:null}
   });
+  // Everything the two stores can actually unlock here. Pressure Pulse is standard equipment, not an unlock.
+  shop.upgrades=[
+    {id:'capacity',get owned(){return healthUpgrade}},
+    {id:'regen',get owned(){return healthRegen}}
+  ];
   shop.greet=p=>{
     const near=shop.at(p);
     if(!near||near==='counter')return false;
@@ -1994,6 +1999,26 @@ null,
     d.tokens=tutorial.coins.map(c=>({...c,park:true,tutorial:true}));
     d.total=d.tokens.length;
   }
+  // Coins keep their registry order in the save, so a finished land can report every one it holds.
+  const coinMask=()=>d.tokens.reduce((n,c,i)=>c.taken?n+2**i:n,0);
+  function restoreCoins(mask){
+    const n=Number.isSafeInteger(mask)&&mask>0?mask:0;
+    d.tokens.forEach((c,i)=>{c.taken=Math.floor(n/2**i)%2===1;c.pickedAt=undefined});
+    d.count=d.tokens.filter(c=>c.taken).length;
+  }
+  // The land's secrets, as {id,found}. None are placed in Splash Heights yet, so the total is an honest zero.
+  d.secrets=[];
+  let landComplete=false;
+  // Leaving by the Summit launch finishes the land. The screen commits on Continue, so a reset or reload
+  // while it is up leaves the finish still to be earned, and a finished save never shows it twice.
+  d.completion={
+    get done(){return landComplete},
+    finish(){if(landComplete)return false;landComplete=true;parkSave.save();return true},
+    stats(){
+      const count=(list,has)=>({got:list.filter(has).length,total:list.length});
+      return {coins:count(d.tokens,c=>c.taken),upgrades:count(d.shop.upgrades,u=>u.owned),secrets:count(d.secrets,x=>x.found)};
+    }
+  };
   let freshEntry=false,openingComplete=false,healthUpgrade=false,shopGreeted=false,terraceGreeted=false,regenAvailable=false,healthRegen=false;
   // Defeats are banked for good whenever the stop or one of these durable milestones moves on.
   const milestone=()=>[stop,d.pumps,+d.connected,+cell.installed,relay.stage,seatedLeads(),+staff.open,canopy.mask,
@@ -2022,6 +2047,7 @@ null,
     load(raw){
       if(raw===undefined)try{raw=localStorage.getItem(key)}catch{available=false;return}
       lastBatteryIsland=null;resetWorksCue();d.salvage.restore();
+      landComplete=false;restoreCoins(0);
       shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;freshEntry=raw==null&&!testing;yard?.restore(freshEntry?0:null);openingComplete=false;evac.restore(null);
       chuteWave.restore();
       d.canyon.restore(false);works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();canopyReset();
@@ -2031,6 +2057,7 @@ null,
       else{
         let s;try{s=JSON.parse(raw)}catch{s=null}
         if(s&&spawns[s.stop]&&[0,1,2].includes(s.pumps)&&!(s.stop==='bank'&&s.pumps<2)){
+          landComplete=s.splashComplete===true;restoreCoins(s.coins);
           healthUpgrade=s.healthUpgrade===true;shopGreeted=s.shopGreeted===true;roll=s.enemies;
           terraceGreeted=s.terraceGreeted===true;healthRegen=s.healthRegen===true;
           regenAvailable=healthRegen||s.regenAvailable===true;
@@ -2114,7 +2141,7 @@ null,
     car.z=car.goal=stop==='overlook'?station.end:station.start;
     car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
     lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true;serviceDoors(null,d.connected);alignCarrier()}
-  d.clear=()=>{d.salvage.restore();shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();d.roster.clear();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
+  d.clear=()=>{d.salvage.restore();landComplete=false;shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();d.roster.clear();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
   d.placeTestStart=p=>{
     const [,,position,yaw=0]=starts[testing];
     if(position){const [x,y,z]=position;Object.assign(p,{x:origin+x,y,z})}

@@ -1,25 +1,33 @@
 // Player for the approved Splash Heights soundtrack. Shares the caller's AudioContext and bus.
 // Resolves to null when soundtrack/catalog.txt is absent, and audio.js keeps its earlier score.
-import {readScene,createRouter,WATER} from './park-routes.js?v=soundtrack-1';
+import {readScene,createRouter,WATER,STAGES} from './park-routes.js?v=soundtrack-4';
 const SONG=.54,OPENING=.62;          // masters sit near -14.6 LUFS; this matches the earlier in-game music level
 const BUDGET=112e6;                  // decoded bytes kept: about three and a half full themes
-const BAR={tutorial:20/9,'tutorial-combat':12/7,'hub-main':20/11,'hub-open-lanes':20/11,'hub-combat':60/37,
-  bruiser:15/7,palm:2,'palm-combat':30/19,filter:60/29,'filter-combat':40/23,crawler:10/7,pond:30/13,'pond-combat':5/3,
-  canopy:1.875,'canopy-water':1.875,'canopy-combat':1.5,timber:40/21,stone:1.875,tidal:1.6,summit:12/7,'summit-combat':8/7,
+const BAR={'opening-battle':60/37,tutorial:20/9,'tutorial-combat':12/7,'hub-main':20/11,'hub-open-lanes':20/11,'hub-combat':60/37,
+  bruiser:15/7,'bruiser-2':2,'bruiser-3':20/11,palm:2,'palm-combat':30/19,filter:60/29,'filter-combat':40/23,crawler:10/7,'crawler-arena':30/23,pond:30/13,'pond-combat':5/3,
+  canopy:1.875,'canopy-water':1.875,'canopy-combat':1.5,timber:40/23,stone:1.875,tidal:1.6,summit:12/7,'summit-combat':8/7,
   'shared-a':16/9,'shared-b':16/11,'food-court':2.5,fernlight:60/42.6667};
-// block: seconds before calm music may return under the ring-out. duck: bed level beneath the cue.
+const TRIM={'opening-battle':1.1};    // the cutscene cue it continues plays on the slightly hotter opening bus
+// block: seconds before calm music may return: the last chord, its ring, then a short breath.
+// duck: bed level beneath the cue. hush: seconds in, the bed drops out so the cue finishes alone.
 const CUES={
-  'crawler-grab':{gain:.7},'crawler-wall':{gain:.7},'crawler-water':{gain:.7},
-  freeze:{gain:1,duck:.18},victory:{gain:1,solo:.15,block:7.5},
-  'summit-launch':{gain:1,solo:.25,block:3.6},'canyon-arrival':{gain:1,solo:.2,block:2.1},
-  completion:{gain:1,solo:.2,block:17.2}
+  'crawler-breach':{gain:.85},'bruiser-lift':{gain:.6},'crawler-oil':{gain:.7},'crawler-grab':{gain:.7},'crawler-wall':{gain:.7},'crawler-water':{gain:.7},
+  freeze:{gain:1,duck:.18,hush:3},victory:{gain:1,solo:.15,block:9.2},
+  'summit-launch':{gain:1,solo:.25,block:4},'canyon-arrival':{gain:1,solo:.2,block:2.1},
+  completion:{gain:1,solo:.2,block:20.1}
 };
 export const COMPLETION={seconds:19,title:.01,stamp:2.51,count:[3.34,10.01],celebrate:11.68,finalChord:15.01};
-const OUTRO={'palm-ride':[66.98,4.7]}; // Splashdown, up to its full-band stop
+const OUTRO={'palm-ride':{id:'palm-ride-out',block:6.3}}; // Splashdown to its full-band stop, ring and a breath
+// Palm River lanes: one piece each, played once. hit: seconds in, the Splashdown downbeat, which belongs to the real splash.
+// bar: the bar before it repeats if the ride runs long. hold: the ending owns the music until its last chord, just past the
+// 1.95 s skim. block: calm music waits for that chord to ring out.
+const RIDES={'palm-ride-blue':{hit:11.393,bar:1.4229},'palm-ride-green':{hit:9.143,bar:1.3047},'palm-ride-teal':{hit:10.693,bar:1.3354}};
+const HOLD=2.05,BLOCK=4,BEND=.03;   // BEND: most the tempo may lean to meet the splash. Entry speed alone needs about half of it.
+const suiteOf=id=>Object.values(STAGES).find(s=>s.includes(id));
 const OPENING_SET=['opening-approach','opening','opening-tail'];
 
 export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.meta.url),fetcher=(...a)=>fetch(...a)}={}){
-  const reply=await fetcher(new URL('catalog.txt?v=soundtrack-1',base)).catch(()=>null);
+  const reply=await fetcher(new URL('catalog.txt?v=soundtrack-4',base)).catch(()=>null);
   if(!reply?.ok)return null;
   const cat=await reply.json(),RATE=cat.rate,PAD=cat.pad/RATE,router=createRouter();
   const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE;
@@ -45,7 +53,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     if(cache.has(id))return Promise.resolve(take(id));
     if(pending.has(id))return pending.get(id);
     if(failed.has(id)||!cat.tracks[id])return Promise.resolve(null);
-    const job=fetcher(new URL(id+'.mp3?v=soundtrack-1',base)).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
+    const job=fetcher(new URL(id+'.mp3?v=soundtrack-'+(cat.tracks[id].v??1),base)).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
       .then(a=>ctx.decodeAudioData(a)).then(b=>{
         // Most decoders trim the encoder delay. One that doesn't is late by a fixed 1105 frames; the
         // circular lead-in keeps the loop itself seamless either way.
@@ -59,6 +67,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
   // Prewarm one at a time, newest request first in line; anything needed now bypasses the queue.
   function prewarm(ids){
     // Opening files stay first in line. An evicted guess is not fetched again for a while.
+    for(const id of [...ids].reverse())take(id); // still wanted: when space runs out these go last, the first in line last of all
     queue=[...new Set([...pins,...ids.filter(Boolean)])].flatMap(id=>id==='canopy-water'?WATER:[id])
       .filter(id=>!cache.has(id)&&!failed.has(id)&&!pending.has(id)&&(pins.has(id)||!(now()-asked.get(id)<45)));
     if(draining||!queue.length)return;
@@ -68,8 +77,8 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
 
   // ---- voices
   const voices=new Set();
-  let current=null,cue=null,accent=null,blockUntil=0,ducked=1;
-  let desired=null,opening=null,lastLaunch=-99;
+  let current=null,cue=null,accent=null,blockUntil=0,ducked=1,handoff=null,fresh=false;
+  let desired=null,opening=null,lastLaunch=-99,burst=-99;
   const places=new Map();
   const ids=id=>id==='canopy-water'?WATER:[id];
   function hold(g,t){
@@ -78,7 +87,14 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
   }
   function start(id,{at=now(),offset=0,fade=.03,out=ducker,loop=true,gain=1,mix=null}={}){
     const amp=ctx.createGain(),v={id,at,offset,length:seconds(ids(id)[0]),amp,layers:[],loop,out:false};
-    amp.gain.setValueAtTime(0,at);amp.gain.linearRampToValueAtTime(gain,at+Math.max(.001,fade));amp.connect(out);
+    // Beds leave through this pair of filters (see leave). Wide open, both pass the signal unchanged.
+    let head=amp;
+    if(loop){
+      v.lo=ctx.createBiquadFilter();v.hi=ctx.createBiquadFilter();
+      v.lo.type='highpass';v.lo.frequency.value=0;v.hi.type='lowpass';v.hi.frequency.value=ctx.sampleRate/2;
+      amp.connect(v.lo);v.lo.connect(v.hi);head=v.hi;
+    }
+    amp.gain.setValueAtTime(0,at);amp.gain.linearRampToValueAtTime(gain,at+Math.max(.001,fade));head.connect(out);
     for(const [i,name] of ids(id).entries()){
       const e=take(name),node=ctx.createBufferSource(),g=ctx.createGain();
       node.buffer=e.b;node.connect(g);g.connect(amp);g.gain.value=mix==null||mix===i?1:0;
@@ -87,15 +103,15 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
       v.layers.push({id:name,node,g});
     }
     v.layers[0].node.onended=()=>{
-      voices.delete(v);amp.disconnect();for(const l of v.layers){l.node.disconnect();l.g.disconnect()}
-      if(cue===v){cue=null;duck(1,.3)}
+      voices.delete(v);amp.disconnect();v.lo?.disconnect();v.hi?.disconnect();for(const l of v.layers){l.node.disconnect();l.g.disconnect()}
+      if(cue===v){cue=null;duck(1,.6)}
       if(accent===v)accent=null;
       if(opening===v)opening=null;
       if(current===v)current=null;
     };
     voices.add(v);return v;
   }
-  const position=v=>{const t=Math.max(0,now()-v.at)+v.offset;return v.loop?t%v.length:t};
+  const position=v=>{const t=Math.max(0,now()-v.at)*(v.rate??1)+v.offset;return v.loop?t%v.length:t};
   function end(v,fade=.3,at=now()){
     if(!v||v.out)return;
     v.out=true;if(current===v){places.set(v.id,{pos:position(v),at:now()});current=null}
@@ -103,6 +119,27 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     if(at<=now()+.002)hold(g,now());
     g.setTargetAtTime(0,at,Math.max(.002,fade/4));
     for(const l of v.layers)try{l.node.stop(at+fade*1.6+.01)}catch{}
+  }
+  // Two tempos can't share a beat, so the outgoing bed hands over in layers: its bass goes at once, its drums
+  // and cymbals close down within a few beats, and only its held harmony is left to fade under the new downbeat.
+  function leave(v,fade,at=now()){
+    if(!v||v.out)return;
+    if(v.lo&&v.at<=now()){
+      const top=v.hi.frequency,low=v.lo.frequency;
+      low.setValueAtTime(20,at);low.exponentialRampToValueAtTime(240,at+Math.min(.18,fade*.2));
+      top.setValueAtTime(14000,at);top.exponentialRampToValueAtTime(700,at+fade*.45);
+    }
+    end(v,fade,at);
+  }
+  // Seconds until the outgoing bed reaches a place it can be left: a two-bar phrase to calm down, the bar line
+  // between two calm areas, and the next half bar (or beat, if that is far off) when a fight is waiting.
+  function seam(v,want,beat=false){
+    const bar=v.loop&&BAR[v.id];
+    if(!bar)return 0;
+    const pos=position(v),next=g=>{const w=g-pos%g;return w<.02?w+g:w};
+    if(beat)return next(bar/4);              // a landed hit is answered on the very next beat
+    if(want.kind==='explore')return next(v.kind==='explore'?bar:bar*2);
+    const half=next(bar/2);return half<=.8?half:next(bar/4);
   }
   function duck(level,tau=.04){
     if(ducked===level)return;
@@ -120,16 +157,31 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
   }
   const ready=id=>ids(id).every(x=>cache.has(x));
   // A single missing file falls back inside the approved set rather than to silence.
-  const spare=(id,kind)=>!ids(id).some(x=>failed.has(x))?id:
-    (kind==='explore'?['hub-open-lanes','hub-main']:['shared-a','shared-b','hub-combat']).find(x=>!failed.has(x))??null;
+  const spare=(id,kind)=>!ids(id).some(x=>failed.has(x))?id:RIDES[id]?(failed.has('palm-ride')?null:'palm-ride'):
+    suiteOf(id)?.slice(0,suiteOf(id).indexOf(id)).reverse().find(x=>!failed.has(x))??(kind==='explore'?['hub-open-lanes','hub-main']:id==='opening-battle'?['hub-combat','shared-a']:['shared-a','shared-b','hub-combat']).find(x=>!failed.has(x))??null;
+  // Lean the lane's tempo so its Splashdown meets the pool, whatever speed the rider came in at.
+  function steer(v,left){
+    const {hit,bar}=RIDES[v.id],pos=position(v),need=hit-pos;
+    if(now()<v.at||left==null)return;
+    if(need<.05&&left-need>.12){           // a stuttering game can fall well behind the clock: play the last bar again
+      current=start(v.id,{offset:pos-bar,fade:.008,loop:false});current.kind='ride';end(v,.02);return;
+    }
+    const rate=Math.max(1-BEND,Math.min(1+BEND,need/left));
+    // Lean once at the tray, then only if the game really drifts. Constant small corrections would wobble the pitch.
+    if(left<1||Math.abs(need/(v.rate??1)-left)<.02||rate===v.rate)return;
+    v.offset=pos;v.at=now();v.rate=rate;
+    for(const l of v.layers)l.node.playbackRate.setValueAtTime(rate,v.at);
+  }
   function follow(want){
     const t=now(),id=want.track&&spare(want.track,want.kind);
     desired=id;
-    if(!id)return;
-    if(current?.id===id&&!current.out){
+    if(current?.landed&&!current.out&&t<current.landed+HOLD&&want.kind!=='boss'){if(id&&!ready(id))prewarm([id]);return}
+    if(!id||completing()&&want.kind!=='boss')return; // the completion cue plays out even if its flight has landed
+    if(current?.id===id&&!current.out&&!current.landed){
+      if(RIDES[id]){steer(current,want.left);return}
       if(id==='canopy-water')water(current,want.water);
       const level=want.level??1;
-      if((current.level??1)!==level){current.level=level;hold(current.amp.gain,t);current.amp.gain.setTargetAtTime(level,t,.25)}
+      if((current.level??1)!==level){current.level=level;hold(current.amp.gain,t);current.amp.gain.setTargetAtTime(level*(TRIM[id]??1),t,.25)}
       // Long stays move on at the exact loop end once the alternate is decoded.
       if(want.next&&!want.victory){
         const passes=id==='canopy-water'?2:1,left=current.length*passes-(t-current.at+current.offset);
@@ -137,6 +189,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
         const turn=current.length-position(current);
         if(left<.4&&turn<.4&&ready(want.next)){
           const at=t+turn,old=current,next=start(want.next,{at,fade:.012,mix:want.next==='canopy-water'?want.water:null});
+          next.kind='explore';
           if(want.next==='canopy-water')next.water=want.water;
           end(old,.05,at);current=next;router.rotated(want.region);
         }
@@ -146,25 +199,45 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     const calm=want.kind==='explore';
     if(calm&&t<blockUntil){if(!ready(id))prewarm([id]);return}
     if(!ready(id)){for(const x of ids(id))load(x);return}
-    let at=t+.004,fade=calm?1.1:want.kind==='ride'?.14:.22;
-    if(calm&&current){
-      // Leave on the outgoing track's bar line.
-      const bar=BAR[current.id];
-      if(bar){const wait=bar-position(current)%bar;if(wait>.09)return;at=t+wait}
+    const old=current,suite=suiteOf(id),gear=!!old&&!!suite&&suite.includes(old.id),up=gear&&suite.indexOf(id)>suite.indexOf(old.id);
+    const cut=!gear&&(want.cut||want.kind==='ride');
+    let at=t+.004,carry=0;
+    // Still decoding at the tray: join the lane where it should be by now. A deep jump in keeps its opening hit instead.
+    const lane=RIDES[id],late=lane&&want.left!=null?lane.hit-want.left*(1+BEND):0;
+    if(late>.4)carry=late;
+    if(old&&!cut){
+      if(old.at>t)return;                    // the last change is still waiting for its own downbeat
+      const wait=seam(old,want,up&&suite===STAGES.bruiser);
+      if(wait>.3)return;                     // scheduled ahead on the audio clock, so a slow frame can't miss it
+      at=t+wait;
+      // Bruiser's stages are the same bars at three speeds: carry on from the same beat. The arena opens on its own first bar.
+      if(up&&suite===STAGES.bruiser)carry=(position(old)+wait)/BAR[old.id]*BAR[id];
     }
-    const was=places.get(id),resume=calm&&was&&t-was.at<60?was.pos:0;
-    const old=current;
-    if(old)end(old,fade,at);
-    current=start(id,{at,offset:resume,fade:old||resume||t<blockUntil+2?fade:.02,mix:id==='canopy-water'?want.water:null});
-    current.kind=want.kind;if(id==='canopy-water')current.water=want.water;
-    if(!calm){blockUntil=0;if(cue&&CUES[cue.id]?.solo&&cue.id!=='completion')end(cue,.25)}
+    // A theme that was still decoding when the door went joins the breach where it would have been by now.
+    if(id==='crawler'&&!gear&&t-burst<20)carry=at-burst;
+    // Back within a minute or so: pick up at the start of the bar (four-bar phrase in a fight) it was left in.
+    const was=places.get(id),grid=(BAR[id]??0)*(calm?1:4);
+    const resume=!fresh&&grid&&(calm||want.kind==='combat')&&was&&t-was.at<(calm?60:90)?Math.floor(was.pos/grid+.02)*grid:0;
+    if(gear)end(old,.16,at);else leave(old,calm?2.6:cut?.9:1.4,at);
+    if(up&&suite===STAGES.bruiser)fire('bruiser-lift',{at});
+    current=start(id,{at,offset:(resume+carry)%seconds(ids(id)[0]),fade:calm?(old?1.6:fresh||places.size?1.3:.02):lane?.002:want.kind==='ride'?.14:.015,loop:!lane,
+      gain:(want.level??1)*(TRIM[id]??1),mix:id==='canopy-water'?want.water:null});
+    current.kind=want.kind;current.level=want.level??1;fresh=false;if(id==='canopy-water')current.water=want.water;
+    if(!calm){blockUntil=0;if(cue&&CUES[cue.id]?.solo&&cue.id!=='completion')end(cue,1.2)}
   }
   function rideOut(id){
+    if(RIDES[id]&&current?.id===id&&!current.landed){
+      // The splash itself. Normally the downbeat is already here; if not, go to it.
+      const v=current,{hit}=RIDES[id],off=position(v)-hit;
+      if(Math.abs(off)>.045){current=start(id,{offset:hit-.004,fade:.003,loop:false});current.kind='ride';end(v,.05)}
+      current.landed=now();current.off=off;blockUntil=now()+BLOCK;fresh=true;return;
+    }
+    if(id!=='summit-ride'&&current?.id==='palm-ride')id='palm-ride';
     const o=OUTRO[id];
-    if(!o||current?.id!==id||!ready(id))return;
+    if(!o||current?.id!==id||!ready(o.id))return;
     const old=current;
-    current=start(id,{offset:o[0],fade:.1});end(old,.12);
-    blockUntil=now()+o[1];
+    current=start(o.id,{fade:.1,loop:false});current.kind='ride';end(old,.16);
+    blockUntil=now()+o.block;fresh=true;
   }
 
   // ---- one-shots
@@ -176,50 +249,80 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
       if(!e||behind>late||ctx.state!=='running'||stopped!==run)return;
       const t=Math.max(now(),at),v=start(id,{at:t,offset:at>now()?0:behind,fade:.001,out:stings,loop:false,gain:c.gain});
       if(!c.solo&&!c.duck){if(accent)end(accent,.1);accent=v;return}
-      if(cue)end(cue,.12,t);
+      // Victory's opening chord is built on the freeze's last G and D, so that ring stays. Launch hangs into arrival.
+      if(cue&&cue.id!=='freeze')end(cue,cue.id==='summit-launch'?.8:.12,t);
       if(accent)end(accent,.1);
       cue=v;
       if(c.duck)duck(c.duck);
-      if(c.solo){duck(1);if(current)end(current,c.solo,t);blockUntil=t+c.block}
+      if(c.hush)ducker.gain.setTargetAtTime(0,t+c.hush,.28);
+      if(c.solo){if(current)end(current,c.solo,t);duck(1,.3);blockUntil=t+c.block;fresh=true}
     };
     const run=stopped;
     if(cache.has(id))go(take(id));else load(id).then(go);
     if(c.solo)blockUntil=Math.max(blockUntil,now()+1);
     return true;
   }
+  // The doorway bursts: theme and hit start on one sample, in the same game step as the rupture, cutting whatever was playing.
+  function breach(){
+    if(ctx.state!=='running'||completing())return;
+    const at=burst=now()+.004;
+    if(cue)end(cue,.1,at);
+    blockUntil=0;
+    if(ready('crawler')){
+      if(current)end(current,.08,at);
+      current=start('crawler',{at,fade:.001});current.kind='boss';current.level=1;fresh=false;
+    }
+    fire('crawler-breach',{at,late:.12});
+  }
   let stopped=0;
   function stop(fade=.02){
     stopped++;for(const v of [...voices])end(v,fade);
-    current=cue=accent=opening=null;blockUntil=0;desired=null;ducked=0;duck(1,.01);
+    current=cue=accent=opening=handoff=null;blockUntil=0;fresh=false;desired=null;burst=-99;ducked=0;duck(1,.01);
   }
 
-  // ---- opening: approach loop, picture-locked cue, tail into Dive Bomb Dash
-  function approach(){
+  // ---- opening: approach loop, picture-locked cue, then its battle continuation on the next downbeat
+  // `position` runs on the entry clock: the walk, and so the cue, is due when it reaches WALK. Start the loop so
+  // the cue's first beat falls on beat 4 of a bar, where its pickup is written. Same tempo, so it simply carries on.
+  const WALK=7.29+.0427-2.12;
+  function approach(position=0){
     if(opening?.id==='opening-approach')return true;
     if(!cache.has('opening-approach')){warmOpening();return false}
-    if(current)end(current,.5);
-    opening=start('opening-approach',{fade:.4,out:opener});return true;
+    leave(current,1.6);
+    const L=seconds('opening-approach'),lead=Math.max(0,WALK-position);
+    opening=start('opening-approach',{offset:(((L*15/16-lead)%L)+L)%L,fade:.9,out:opener});return true;
   }
   function warmOpening(){for(const id of OPENING_SET)pins.add(id);prewarm([])}
   function openingCue(elapsed){
-    pins.add('hub-combat');
+    pins.add('opening-battle');
     if(!cache.has('opening')){load('opening');return}
     prewarm([]);
     if(elapsed>=seconds('opening')-.02)return;
     if(opening?.id==='opening'){
-      if(Math.abs(position(opening)-elapsed)<.12)return;
-      end(opening,.03);
-    }else if(opening)end(opening,.06);
+      const at=now(),left=seconds('opening')-position(opening);
+      if(Math.abs(position(opening)-elapsed)<.12){
+        // Book the battle on the audio clock, for the exact sample the cue ends on.
+        if(!handoff&&left<.3&&cache.has('opening-battle')){
+          handoff=[start('opening-battle',{at:at+left,fade:.002,gain:TRIM['opening-battle']})];
+          if(cache.has('opening-tail'))handoff.push(start('opening-tail',{at:Math.max(at,at+left-.006),fade:.001,out:opener,loop:false}));
+        }
+        return;
+      }
+      unbook();end(opening,.03);
+    }else if(opening)leave(opening,.35);
     if(current)end(current,.06);
     opening=start('opening',{offset:elapsed,fade:elapsed<.05?.004:.03,out:opener,loop:false});
   }
-  function openingEnd(fade=.05){if(opening)end(opening,fade);opening=null}
+  function unbook(){for(const v of handoff??[])end(v,.01);handoff=null}
+  function openingEnd(fade=.05){unbook();if(opening)end(opening,fade);opening=null}
   function battle(){
-    const t=now();openingEnd(.012);for(const id of [...OPENING_SET,'hub-combat'])pins.delete(id);
-    if(cache.has('opening-tail'))start('opening-tail',{at:t,fade:.006,out:opener,loop:false});
+    const t=now(),booked=handoff?.[0];
+    if(booked){handoff=null;opening=null}else openingEnd(.012);
+    for(const id of [...OPENING_SET,'opening-battle'])pins.delete(id);
     blockUntil=0;places.clear();router.reset(); // the plaza is the area from the first frame, not the entry yard
-    if(cache.has('hub-combat')){if(current)end(current,.02);current=start('hub-combat',{at:t,fade:.002});current.kind='combat'}
-    else load('hub-combat');
+    if(booked||cache.has('opening-battle')){
+      if(current)end(current,.02);
+      current=booked??start('opening-battle',{at:t,fade:.03,gain:TRIM['opening-battle']});current.kind='combat';
+    }else load('opening-battle');
   }
 
   let last=null;
@@ -233,7 +336,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
       if(want.rideOut)rideOut(want.rideOut);
       if(want.victory)fire('victory');
       if(want.kind==='legacy'){
-        desired=null;if(current)end(current,.7);
+        desired=null;leave(current,1.6);
         return now()>=blockUntil;
       }
       follow(want);
@@ -243,10 +346,11 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     crawler(name){
       if(name==='enter'||name==='wake'||name==='slam-wind')for(const id of ['freeze','victory'])load(id);
       if(name==='frozen'){router.finish('crawler');return}
-      const id={catch:'crawler-grab','wall-breach':'crawler-wall',water:'crawler-water',freeze:'freeze'}[name];
+      if(name==='breach'){breach();return}
+      const id={oil:'crawler-oil',catch:'crawler-grab','wall-breach':'crawler-wall',water:'crawler-water',freeze:'freeze'}[name];
       if(id)fire(id,{late:id==='freeze'?.7:.12});
     },
-    warmCrawler(){prewarm(['crawler','crawler-grab','crawler-wall','crawler-water'])},
+    warmCrawler(){prewarm(['crawler','crawler-breach','crawler-oil','crawler-grab','crawler-wall','crawler-water'])},
     launch(){
       if(completing())return;
       lastLaunch=now();fire('summit-launch');
@@ -256,16 +360,16 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     completion(){if(completing())return null;fire('completion',{late:1.2});return COMPLETION},
     // Short dips so the Bruiser's hits read over its theme.
     duck(level,length){
-      if(current?.id!=='bruiser'||cue)return false;
+      if(!STAGES.bruiser.includes(current?.id)||cue)return false;
       const g=ducker.gain,t=now();hold(g,t);g.setTargetAtTime(level,t,.015);g.setTargetAtTime(1,t+length,.135);
       return true;
     },
     warmOpening,approach,openingCue,openingEnd,battle,stop,
     reset(){stop(.18);router.reset();places.clear();pins.clear();last=null;lastLaunch=-99},
-    get state(){return {desired,playing:current&&{id:current.id,at:position(current),level:current.level??1,water:current.water},
+    get state(){return {desired,playing:current&&{id:current.id,at:position(current),level:current.level??1,water:current.water,rate:current.rate??1,landed:current.landed,off:current.off},
       cue:cue?.id??null,accent:accent?.id??null,opening:opening&&{id:opening.id,at:position(opening)},
       kind:last?.kind,region:last?.region,boss:router.boss,blocked:Math.max(0,blockUntil-now()),
-      cached:[...cache.keys()],bytes:[...cache.values()].reduce((n,e)=>n+size(e.b),0),failed:[...failed],voices:voices.size}},
+      sounding:[...voices].filter(v=>v.at<=now()+.001).map(v=>v.id+(v.out?'-':'')),cached:[...cache.keys()],bytes:[...cache.values()].reduce((n,e)=>n+size(e.b),0),failed:[...failed],voices:voices.size}},
     probe:id=>load(id).then(e=>e&&{start:e.start,length:seconds(id),rate:e.b.sampleRate,data:e.b})
   };
 }

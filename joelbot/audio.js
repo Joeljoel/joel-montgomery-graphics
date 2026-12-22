@@ -22,7 +22,7 @@
   function openSongs(){
     if(songState||!ctx||hushed)return;
     songState='loading';
-    import('./park-score.js?v=soundtrack-2').then(m=>m.parkScore(ctx,bus)).catch(()=>null).then(s=>{
+    import('./park-score.js?v=soundtrack-5').then(m=>m.parkScore(ctx,bus)).catch(()=>null).then(s=>{
       songs=s;songState=s?'ready':'absent';
       if(s&&openingAudio&&musicOn)s.warmOpening();
     });
@@ -39,7 +39,7 @@
   }
   function openingApproach(position){
     if(!legacy()){
-      if(songs&&musicOn&&audible()&&songs.approach()){approaching=true;bank?.musicOff()}
+      if(songs&&musicOn&&audible()&&songs.approach(position)){approaching=true;bank?.musicOff()}
       return;
     }
     openingPrefetch();
@@ -790,6 +790,43 @@
     if(phase>0&&k%4===3)mallet(root+(k===7?19:12),t,.085,.16,pump);
     if(urgent&&(k===1||k===9||k===13))noiseHit(4400,1320,.146,.098,t);
   }
+  // Completion screen effects: recorded park takes layered on the shared bus. The board already limits how often
+  // it asks, and a cold or crowded layer is dropped instead of queued.
+  const finaleClips={coin1:'coin-single-1',coin2:'coin-single-2',coin3:'coin-single-3',splash1:'water_rev2_landing_01',
+    splash2:'water_rev2_landing_03',plunge:'water_rev2_plunge_02',slam:'claw_slam_02',body:'land-body-heavy-1',boost:'slide-booster-1',
+    ready:'objective-ready',up:'health-upgrade',lock:'power_cable_seat_01',glass:'claw_visor_tap_02',pop:'robot_pop_01',ok:'ui-confirm',cap:'water_cap_break_01'};
+  const finaleBank={};let finaleWarm=false,finaleAt=-9,finaleVoices=0;
+  // Called during the ride, so the cue and its effects are decoded before the lip.
+  function warmFinale(){
+    if(!ctx||hushed||ctx.currentTime-finaleAt<1)return;
+    finaleAt=ctx.currentTime;if(musicOn)songs?.probe('completion');
+    if(finaleWarm)return;
+    finaleWarm=true;
+    for(const [key,file] of Object.entries(finaleClips))
+      fetch('./audio-lab/sfx/'+file+'.wav').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(b=>{finaleBank[key]=b}).catch(()=>{});
+  }
+  function finale(name,q=0){
+    if(muted||!audible())return;
+    function layer(key,level,rate=1,delay=0){
+      const b=finaleBank[key];if(!b||finaleVoices>=12)return;
+      const src=ctx.createBufferSource(),amp=ctx.createGain();
+      src.buffer=b;src.playbackRate.value=rate;amp.gain.value=level;src.connect(amp);amp.connect(bus);finaleVoices++;
+      src.onended=()=>{finaleVoices--;src.disconnect();amp.disconnect()};src.start(ctx.currentTime+delay);
+    }
+    switch(name){
+      case 'open':layer('boost',1.1,.82);layer('splash2',.7,.9,.12);break;
+      case 'splash':layer(q?'splash2':'splash1',1.15,q?1.12:.98);break;
+      case 'stamp':layer('slam',.95,.86);layer('body',1.5,.9);layer('plunge',1.05,1.05,.02);layer('cap',.7,1.1,.03);break;
+      // The run climbs gently from the first coin to the last.
+      case 'coin':layer('coin'+(1+Math.floor(q*29)%3),1.05,.94+.38*q);break;
+      case 'upgrade':layer('lock',1.5,1);layer('up',.72,.94+.12*q,.03);break;
+      case 'secret':layer('glass',1.9,1.28);layer('ready',.8,1.34,.05);break;
+      case 'settle':layer('pop',.42,.82);break;
+      case 'full':layer('ready',1.35,1);layer('splash1',.6,1.25,.05);break;
+      case 'finish':layer('plunge',.9,.95);layer('cap',.75,1);if(q)layer('ready',.9,1.12,.12);break;
+      case 'go':layer('ok',1.35,1);layer('boost',1,1.05,.34);break;
+    }
+  }
   // Fired once by the actual lip, independently of the Western region.
   // Leave the transport running underneath, with space for the fanfare.
   function launch(){
@@ -841,11 +878,11 @@
     music.textContent=musicOn?'Music on':'Music off';
     music.setAttribute('aria-pressed',String(musicOn));if(!music.closest?.('#pause-menu[open]'))music.blur();
   };
-  // For the completion screen (not built yet): call once as SPLASH HEIGHTS appears, or dispatch
+  // For the completion screen (completion.js): called once as SPLASH HEIGHTS appears, or dispatch
   // 'joelbot:splash-heights-complete' on window. Returns the cue's hit times, or null if it cannot play now.
   // While it sounds, the Summit launch and Canyon arrival cues stand down.
   function completion(){return songs&&musicOn&&!muted&&audible()?songs.completion():null}
   addEventListener('joelbot:splash-heights-complete',completion);
   const musicState=()=>({soundtrack:songState,on:musicOn,muted,held:scoreHeld(),signError,context:ctx?.state,...songs?.state});
-  window.joelAudio={soundtrack,completion,musicState,get songs(){return songs},reaction,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
+  window.joelAudio={soundtrack,completion,finale,warmFinale,musicState,get songs(){return songs},reaction,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
 })();
