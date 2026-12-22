@@ -2137,7 +2137,7 @@ function setScout(on){
   clearTouches();cancelPulse();scoutKeys.clear();physicalKeys.clear();keys.clear();jumpBuffer=0;mouseSpin=false;
   if(on){
     if(demo?.greybox&&demo.opening){
-      demo.opening=null;
+      demo.opening=null;globalThis.joelAudio?.openingStop?.();
       demo.starters.forEach(retireStarter);
     }
     const r=cameraDistance;
@@ -3326,6 +3326,47 @@ function beginWalkIn(x,z,replay=false){
   if((p.x-lane.x)*p.vx>0)p.vx=0;
   demo.opening.armed=false;demo.opening.playing=true;globalThis.joelAudio?.openingWarm?.();
 }
+// The SPLASH HEIGHTS sign, shared with its post collision and its mesh. The
+// score's downbeat belongs to this plane, not to the start of the walk.
+const SIGN_Z=54.5,BUILDUP=7.29,WALK_TO_SIGN=2.12;
+// Ground left before the walk begins: gate, ticket corridor, then the lane.
+function entryDistance(p){
+  let x=p.x-demo.origin,z=p.z,d=0;
+  if(z>94.5){d=Math.hypot(Math.max(0,x-32),z-93.5);x=Math.min(x,32);z=93.5}
+  return d+(x>5.5?15.85+Math.hypot(x-5.5,Math.max(0,z-84.6)):z-69);
+}
+// The buildup starts where an uninterrupted run reaches the sign as it ends.
+// Afterwards the same clock keeps running and the score holds for a late player.
+function cueApproach(startX,startZ,dt){
+  const shot=demo.opening,save=demo.parkSave;
+  if(scout||save.testing||save.stop!=='entry')return;
+  if(shot.approach!=null){shot.approach+=dt;globalThis.joelAudio?.openingApproach?.(shot.approach);return}
+  globalThis.joelAudio?.openingPrefetch?.();
+  const left=entryDistance(player),pace=(entryDistance({x:startX,z:startZ})-left)/dt;
+  if(pace<2.5)return;
+  const lead=left/Math.max(5.7,Math.min(8.3,pace))+WALK_TO_SIGN;
+  if(lead>BUILDUP)return;
+  shot.approach=BUILDUP+.0427-lead;
+  globalThis.joelAudio?.openingApproach?.(shot.approach);
+}
+// Roll the scripted walk's own steering forward to the sign.
+function secondsToSign(age){
+  const h=1/120,k=1-Math.exp(-(airborne?6.7:14)*h);
+  let {x,z,vx,vz}=player,t=0;
+  while(z>SIGN_Z&&t<3.4){
+    t+=h;
+    const side=Math.max(-.55,Math.min(.55,(demo.origin-x)*.42)),a=age+t;
+    const speed=(runSpeed()+2.025*smooth(a/1.4)*smooth((3.16-a)/.65))/Math.hypot(1,side);
+    vx+=(side*speed-vx)*k;vz+=(-speed-vz)*k;x+=vx*h;z+=vz*h;
+  }
+  return t;
+}
+function crossSign(startZ){
+  const shot=demo.opening;
+  if(shot.signAt!=null||shot.skipped||shot.fast||startZ<=SIGN_Z||player.z>SIGN_Z)return;
+  shot.signAt=shot.elapsed||0;
+  globalThis.joelAudio?.openingSign?.(shot.signAt);
+}
 function openingShotId(age){
   if(age<6.6)return 1;if(age<8.46)return 2;if(age<10.98)return 3;
   if(age<12.68)return 4;if(age<14.8)return 5;if(age<18.86)return 6;
@@ -3346,7 +3387,11 @@ function walkIn(dt){
   if(previous<30.98&&shot.age>=30.98)shot.age+=.82;
   if(!shot.fast&&!shot.skipped&&shot.age<35.15){
     const age=shot.age,elapsed=age-(age>=6.6?3.30:0)-(age>=27.34?.82:0)-(age>=31.8?.82:0);
-    globalThis.joelAudio?.openingStep?.(age,openingShotId(age),previous,elapsed);
+    shot.elapsed=elapsed;
+    // The walk is on screen only until the flyout cut. Never hold past it.
+    if(shot.signAt==null&&elapsed>=3.28)shot.signAt=elapsed;
+    if(shot.signAt==null&&!(elapsed<shot.signCheck)){shot.signCheck=elapsed+.25;shot.signDue=elapsed+secondsToSign(age)}
+    globalThis.joelAudio?.openingStep?.(age,openingShotId(age),previous,elapsed,{at:shot.signAt??null,lead:shot.signDue-elapsed});
   }
   shot.weight=smooth(shot.age/1.65);
   if(shot.age>=31.8&&!shot.assembled)assembleRing(shot);
@@ -3527,6 +3572,7 @@ function step(dt){
       if(horizontal()||vertical()||attack||Math.hypot(player.x-button.x,player.z-button.z)>2)demo.basinShot=0;
     }
     const before=demo.transfer?.approach||0;
+    if(demo.tutorial?.arenaControl.active&&demo.tutorial.arenaControl.entered)globalThis.joelAudio?.openingPrefetch?.();
     if(demo.tutorial?.arenaControl.tick(player,dt)){
       health=maxHealth;updateHud();
       demo.opening={armed:true,age:0,weight:0};
@@ -3912,7 +3958,10 @@ function step(dt){
     tube.doze=Math.max(0,Math.min(1,(tube.doze||0)+dt*(tube.rest>2.25?1/.48:-1/.25)));
   }
   if(demo?.greybox&&!airborne&&flight==='ordinary'&&!scout)demo.canyon.locate(p);
-  if(demo?.greybox&&demo.opening?.armed)beginWalkIn(startX,startZ);
+  if(demo?.greybox&&demo.opening?.armed){
+    beginWalkIn(startX,startZ);
+    if(demo.opening.armed)cueApproach(startX,startZ,dt);
+  }else if(demo?.greybox&&demo.opening?.playing)crossSign(startZ);
   if(demo?.land)demo.parkSave.tick(p,dt);
   if(airborne)slide=0;
   // Presentation reads completed displacement, not the held modifier or pre-collision velocity.
@@ -4311,6 +4360,7 @@ function updateScore(elapsed){
   const pace=riding?14:Math.hypot(player.vx,player.vz,player.vy*.46)+(waterBurst||plunge?.burst?7:0);
   audio.sprintExhaust?.(play&&!paused&&!fitting&&!riding&&!airborne&&flight==='ordinary'&&
     (gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'))&&(horizontal()||vertical())?sprintSoundDrive:0);
+  audio.soundtrack?.(demo,player,{play:!!play,west,danger:!!danger,riding:!!riding,bossStation,chaseStation},elapsed);
   audio.score(pace,danger,elapsed,west,scene,phase);
   audio.location?.(demo,player,flight,chaseStation?.active?chaseStation.state:'',attack>0&&!corkscrew&&health,play,waterClock,handoff);
   audio.throwers?.(bossStation,demo?.active&&demo.greybox&&demo.works.online?demo.canopy.outlets:null,player,play&&!!health);

@@ -353,6 +353,8 @@ export function parkSound(ctx,bus,score){
     load('pickup').then(p=>{if(current?.out===out)current.intro=p});
     return true;
   }
+  // Fade just the bed. Safe to call every frame.
+  function bedOff(){if(!wanted&&!current)return;serial++;wanted='';retire(current,.5);current=null}
   function musicOff(){
     cueSerial++;serial++;wanted='';retire(current,.012);current=null;sting?.stop();sting=null;
     musicBus.gain.cancelScheduledValues(now());musicBus.gain.value=.68;
@@ -520,7 +522,8 @@ export function parkSound(ctx,bus,score){
         voices.add(effect);
         // Keep the explosion's leading impact. Let the falling pieces
         // sit behind the brass response instead of burying the melody.
-        if(key==='scrubBlast'&&current?.id==='torque'){
+        const under=duck&&api.onScrub?.(duck/.68,duration);
+        if(key==='scrubBlast'&&(under||current?.id==='torque')){
           effect.g.setTargetAtTime(.38,now()+.36,.12);
         }
         if(duck&&current?.id==='torque'){
@@ -543,6 +546,7 @@ export function parkSound(ctx,bus,score){
     }
     return !!events[key]&&fx(events[key],gain);
   }
-  return {warmScrub,theme,cue,warmOpeningBattle,openingBattle,world:field.update,parkAt:field.at,parkStep:field.step,musicOff,rotor,foot,fx,swim,warmSwim,sprintDrive,silence,reset,prewarmHop,event,warmCrawler,warmCrawlerScore,warmChargedJump,waterDash,warmWaterDash,throwers:throwers.frame,
+  const api={onScrub:null,bedOff,warmScrub,theme,cue,warmOpeningBattle,openingBattle,world:field.update,parkAt:field.at,parkStep:field.step,musicOff,rotor,foot,fx,swim,warmSwim,sprintDrive,silence,reset,prewarmHop,event,warmCrawler,warmCrawlerScore,warmChargedJump,waterDash,warmWaterDash,throwers:throwers.frame,
     get fallback(){return bad},get spinning(){return !!spin}};
+  return api;
 }

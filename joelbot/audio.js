@@ -10,17 +10,66 @@
   let bank,openingBank,unavailable=false;
   // Picture-owned mix, sharing the one trusted-gesture AudioContext.
   let openingAudio=false,openingEngaged=false,openingMusic,openingFx,openingMusicLoad,openingFxLoad;
+  // The approach owns only the music. Movement, guests and ambience stay live
+  // until the walk claims the full opening mix.
+  let approaching=false,signError=null;
+  const scoreHeld=()=>openingAudio||approaching;
+  // The approved soundtrack (park-score.js). 'absent' means its files aren't in this build: everything
+  // below then runs the earlier score exactly as before. Otherwise only the Canyon bed still comes from there.
+  let songs=null,songState='';
+  const legacy=()=>songState==='absent';
+  const audible=()=>ctx&&ctx.state==='running'&&!paused&&!hushed&&!document.hidden;
+  function openSongs(){
+    if(songState||!ctx||hushed)return;
+    songState='loading';
+    import('./park-score.js?v=soundtrack-2').then(m=>m.parkScore(ctx,bus)).catch(()=>null).then(s=>{
+      songs=s;songState=s?'ready':'absent';
+      if(s&&openingAudio&&musicOn)s.warmOpening();
+    });
+  }
+  function loadOpeningMusic(){
+    if(!openingMusicLoad&&musicOn)openingMusicLoad=import('./opening-score.js?v=0.636.0-dev').then(m=>{
+      openingMusic=m.openingScore(ctx,bus);return openingMusic.prewarm();
+    }).catch(()=>{});
+  }
+  // Decode ahead of the approach without touching the park score.
+  function openingPrefetch(){
+    if(!legacy()){if(songs&&musicOn&&!hushed)songs.warmOpening();return}
+    if(ctx&&!muted&&!hushed)loadOpeningMusic();
+  }
+  function openingApproach(position){
+    if(!legacy()){
+      if(songs&&musicOn&&audible()&&songs.approach()){approaching=true;bank?.musicOff()}
+      return;
+    }
+    openingPrefetch();
+    if(!openingMusic?.ready||!musicOn||!ctx||ctx.state!=='running'||muted||paused||hushed||document.hidden){
+      if(approaching)openingMusic?.stop(0);return;
+    }
+    if(!approaching){
+      approaching=true;bank?.musicOff();
+      scoreBus.gain.setTargetAtTime(0,ctx.currentTime,.012);
+    }
+    openingMusic.approach(position,true);
+  }
+  // Called in the same step that resolves the player through the sign.
+  function openingSign(elapsed){
+    // The approved cue is locked to the picture clock, with the sign authored at 2.11 s. Moving it to
+    // chase a late crossing would shift every later cut, so only note how far off the crossing was.
+    if(!legacy()){signError=elapsed-2.11;return}
+    if(!openingAudio||!ctx||ctx.state!=='running'||muted||paused||hushed||document.hidden)return;
+    openingMusic?.step(elapsed,musicOn,{at:elapsed});
+  }
   function openingWarm(gesture=false){
+    approaching=false;
     if(!openingAudio){
       stopVoices();openingAudio=true;openingEngaged=false;bank?.musicOff();
       if(ctx)scoreBus.gain.setTargetAtTime(0,ctx.currentTime,.012);
     }
     if(gesture&&!ctx)unlock();
     if(!ctx||muted||hushed)return;
-    if(musicOn)bank?.warmOpeningBattle();
-    if(!openingMusicLoad&&musicOn)openingMusicLoad=import('./opening-score.js?v=0.529.0-dev').then(m=>{
-      openingMusic=m.openingScore(ctx,bus);return openingMusic.prewarm();
-    }).catch(()=>{});
+    if(legacy()){if(musicOn)bank?.warmOpeningBattle();loadOpeningMusic()}
+    else if(musicOn)songs?.warmOpening();
     if(!openingFxLoad)openingFxLoad=import('./opening-sfx.js?v=0.532.0-dev').then(m=>{
       openingFx=m.createOpeningSfx(ctx,bus);return openingFx.prepare();
     }).catch(()=>{});
@@ -28,27 +77,32 @@
   function stopOpeningVoices(){
     openingMusic?.stop(0);openingFx?.stop();
   }
-  function openingStep(age,shotId,previousAge,elapsed){
+  function openingStep(age,shotId,previousAge,elapsed,sign){
     openingWarm();
     if(!ctx||ctx.state!=='running'||muted||paused||hushed||document.hidden){
       stopOpeningVoices();return;
     }
-    openingMusic?.step(elapsed,musicOn);
+    if(songs){if(musicOn)songs.openingCue(elapsed)}
+    else openingMusic?.step(elapsed,musicOn,sign);
     openingFx?.step(age,shotId,previousAge);
   }
   function startBattle(){
-    if(!ctx||!musicOn||muted||paused||hushed||document.hidden||ctx.state!=='running')return;
+    if(!legacy()||!ctx||!musicOn||muted||paused||hushed||document.hidden||ctx.state!=='running')return;
     if(openingEngaged)return;
     if(bank?.openingBattle())openingEngaged=true;
   }
   function openingStop(mode='leave'){
-    openingMusic?.reset();openingFx?.stop();
+    openingMusic?.reset(mode==='battle'?.06:.024);openingFx?.stop();
+    if(songs){
+      if(mode==='battle'&&musicOn&&!hushed)songs.battle();
+      else songs.openingEnd(mode==='skip'?.35:.05);
+    }
     if(mode==='skip'){
       // The actual game handoff still owns the first downbeat. Holding the
       // bus prevents exploration music during the brief skip transition.
       stopVoices();openingAudio=true;openingEngaged=false;return;
     }
-    const was=openingAudio;openingAudio=false;openingEngaged=false;
+    const was=scoreHeld();openingAudio=approaching=false;openingEngaged=false;
     if(mode==='battle'){
       request=part='combat';partStart=beat;fightHold=1;
       if(ctx&&!hushed&&musicOn){
@@ -60,8 +114,8 @@
   }
   function openBank(){
     if(!ctx||hushed||bank||openingBank||unavailable||typeof fetch!=='function')return;
-    openingBank=import('./park-sound.js?v=0.636.0-dev').then(m=>{
-      bank=m.parkSound(ctx,bus,scoreBus);if(openingAudio&&musicOn)bank.warmOpeningBattle();bank.prewarmHop();
+    openingBank=import('./park-sound.js?v=0.636.0-dev-soundtrack-1').then(m=>{
+      bank=m.parkSound(ctx,bus,scoreBus);bank.onScrub=(level,length)=>songs?.duck(level,length);if(legacy()&&openingAudio&&musicOn)bank.warmOpeningBattle();bank.prewarmHop();
     }).catch(()=>{unavailable=true}).finally(()=>{openingBank=null});
   }
   // One short mono reel, decoded after the first audio gesture. A late
@@ -135,7 +189,22 @@
     if(!ctx||muted||paused||hushed||document.hidden)return false;
     return bank?.rotor(action);
   }
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
+    // Freeze the clock with the picture, so music and any running cue continue from the same place.
+    if(!songs||!ctx)return;
+    if(document.hidden)ctx.suspend?.().catch(()=>{});
+    else if(!paused&&!muted)ctx.resume?.().catch(()=>{});
+  });
+  // Called every frame with live state from game.js, before score() and location().
+  let canyonBed=false;
+  function soundtrack(d,p,info,dt){
+    canyonBed=false;
+    if(!songs||!musicOn||!audible()||scoreHeld())return;
+    const crawler=d?.greybox?d.works.chase?.scoreLevel?.(p,!!info.play)??-1:-1;
+    canyonBed=songs.frame(d,p,{...info,crawler},Math.min(.1,Math.max(0,dt)));
+    if(!canyonBed&&info.play&&!info.west)bank?.bedOff();
+  }
   let district='',lastDistrict='',since=0,lastPhase='',lastBoost=false;
   function location(d,p,flight,stand,active,eligible,time,arrivingFight=false){
     const grey=d?.greybox,w=grey&&d.works.chase;
@@ -153,8 +222,8 @@
     const ending=stand==='freeze',finale=ending?'freeze':stand==='frozen'?'done':'';
     if(ending&&finale!==lastPhase)bank.event('freezeSfx');
     if(finale!==lastPhase&&musicOn){
-      if(ending)bank.cue('freeze');
-      if(finale==='done'&&lastPhase==='freeze')bank.cue('fanfare');
+      if(ending)songs?songs.crawler('freeze'):bank.cue('freeze');
+      if(finale==='done'&&lastPhase==='freeze')songs?songs.crawler('frozen'):bank.cue('fanfare');
     }
     lastPhase=finale;
     const court=grey&&d.palm.court.floor,here=p.y;
@@ -168,10 +237,11 @@
     const scrub=grey&&(d.bruiser.pending||d.bruiser.cleanup);
     const cleared=grey&&d.evac.age!=null&&d.evac.age<d.shop.revealEnd;
     if(grey&&eligible&&!openingAudio&&(d.bruiser.pending||!scrub&&d.evac.pending&&d.evac.mask))
-      bank.warmScrub(musicOn);
+      bank.warmScrub(musicOn&&legacy());
     if(!arrivingFight)openingEngaged=false;
-    if(musicOn&&!openingAudio&&arrivingFight)startBattle();
-    if(musicOn&&!openingAudio&&!arrivingFight){
+    if(musicOn&&!scoreHeld()&&arrivingFight)startBattle();
+    if(songs){if(musicOn&&canyonBed&&!scoreHeld())bank.theme('dust',0)}
+    else if(legacy()&&musicOn&&!scoreHeld()&&!arrivingFight){
       const id=crawler>=0?'crawler':scrub?'torque':cleared?'main':request==='west'?'dust':request==='chase'||ending?'crawler':
         request==='canopy'?'canopy':request==='ride'?(r&&!r.orange?'palm':'summit'):
         request==='splash'?'palm':request==='combat'?'main':district||
@@ -195,6 +265,7 @@
     if(!bank||muted||paused||hushed||openingAudio||document.hidden||ctx.state!=='running')return;
     if(name==='freeze')bank.event('freezeSfx');
     if(!musicOn)return;
+    if(!legacy()){songs?.crawler(name);return}
     if(name==='enter'||name==='wake'||name==='slam-wind')bank.warmCrawlerScore(['freeze','fanfare']);
     if(crawlerCues[name])bank.cue(crawlerCues[name]);
   }
@@ -211,7 +282,7 @@
     bank?.parkStep(actor,beat,time,x,y,z,id);
   }
   let hushed=false;
-  function hush(value){hushed=!!value;if(hushed){stopPressure();stopVoices();bank?.reset();openingStop()}else openBank();if(ctx)scoreBus.gain.setTargetAtTime(hushed||openingAudio||!musicOn?0:1,ctx.currentTime,.03)}
+  function hush(value){hushed=!!value;if(hushed){stopPressure();stopVoices();bank?.reset();openingStop();songs?.stop()}else{openSongs();openBank()}if(ctx)scoreBus.gain.setTargetAtTime(hushed||scoreHeld()||!musicOn?0:1,ctx.currentTime,.03)}
   function pause(value){
     paused=value;if(value){stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
     if(!ctx)return;
@@ -290,7 +361,7 @@
         button.hidden=music.hidden=true;return;
       }
       bus=ctx.createGain();bus.gain.value=.45;bus.connect(ctx.destination);
-      scoreBus=ctx.createGain();scoreBus.gain.value=musicOn&&!openingAudio?1:0;scoreBus.connect(bus);
+      scoreBus=ctx.createGain();scoreBus.gain.value=musicOn&&!scoreHeld()?1:0;scoreBus.connect(bus);
       // Unlock output within the same iOS gesture, before any async decode.
       const silent=ctx.createBufferSource();
       silent.buffer=ctx.createBuffer(1,1,ctx.sampleRate);silent.connect(bus);silent.start();silent.stop(ctx.currentTime+1/ctx.sampleRate);
@@ -298,7 +369,7 @@
       const data=noise.getChannelData(0);
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
     }
-    warmPressure();openBank();warmVoices();
+    warmPressure();openSongs();openBank();warmVoices();
     if(musicOn&&timer==null){
       timer=setInterval(sequence,49);
       sequence();
@@ -343,7 +414,10 @@
     src.start(start);src.stop(end+.005);
   }
   function warmChargedJump(){if(!muted&&!paused&&!hushed&&!document.hidden)bank?.warmChargedJump()}
-  function warmCrawler(){if(!paused&&!hushed&&!muted&&!document.hidden)bank?.warmCrawler(musicOn)}
+  function warmCrawler(){
+    if(paused||hushed||muted||document.hidden)return;
+    bank?.warmCrawler(musicOn&&legacy());if(musicOn)songs?.warmCrawler();
+  }
   function air(from,to,length,level,delay){voice(from,to,length,level,delay,'noise')}
   function play(name){
     if(paused||hushed||!ctx||muted||ctx.state==='closed')return;
@@ -351,9 +425,11 @@
     if(t-(last.get(name)??-10)<.035)return;
     last.set(name,t);
     if(name==='scrubDefeat'){
-      if(musicOn&&!document.hidden&&!openingAudio)bank?.cue('scrubDefeat');
+      if(!legacy())return; // the router plays the victory cue once nobody is left to fight
+      if(musicOn&&!document.hidden&&!scoreHeld())bank?.cue('scrubDefeat');
       return;
     }
+    if(name==='frontier'&&!legacy()){if(musicOn)songs?.arrival();return}
     if(name==='frontier'&&bank&&(!musicOn||ctx.currentTime<launchEnd||bank?.cue('canyon-gates')))return;
     if(bank?.event(name)||name==='chargedJump')return;
     name=({spray:'skim',foam:'skim',zap:'slam',reel:'rail',motor:'boost',bigBoom:'pop',gondola:'rail',snap:'slam',bomb:'pop',grenade:'pop',shield:'rail',plant:'rail',impact:'slam',crawlerSlam:'slam',swipe:'spin',burst:'splash',breach:'slam',cap:'slam',grab:'pop',tear:'slam',plunge:'splash'})[name]||name;
@@ -596,7 +672,7 @@
   let area='park',pendingArea=area,areaAge=0,attackAge=0,fightHold=0;
   let request='park',part='park',phase=0,partStart=0,launchEnd=0;
   function resetScore(){
-    stopVoices();bank?.reset();openingEngaged=false;lastDistrict=district=lastPhase='';lastBoost=false;
+    stopVoices();bank?.reset();songs?.reset();signError=null;openingEngaged=false;lastDistrict=district=lastPhase='';lastBoost=false;
     drive=danger=coast=alertHold=attackAge=fightHold=areaAge=phase=launchEnd=0;
     area=pendingArea=request=part='park';partStart=beat;
   }
@@ -718,6 +794,7 @@
   // Leave the transport running underneath, with space for the fanfare.
   function launch(){
     if(!ctx||!musicOn||muted||paused||hushed||ctx.state!=='running'||ctx.currentTime<launchEnd)return;
+    if(!legacy()){songs?.launch();return}
     if(bank?.cue('summit-launch')){launchEnd=ctx.currentTime+3.6;return}
     const step=15/bpm;
     launchEnd=ctx.currentTime+step*10;
@@ -726,7 +803,7 @@
     noiseHit(720,5400,step*5,.086,.02);
   }
   function sequence(){
-    if(paused||hushed||openingAudio||!musicOn||muted||document.hidden||ctx.state!=='running')return;
+    if(!legacy()||paused||hushed||scoreHeld()||!musicOn||muted||document.hidden||ctx.state!=='running')return;
     if(openingBank||bank&&!bank.fallback)return;
     if(nextBeat<ctx.currentTime)nextBeat=ctx.currentTime+.018;
     while(nextBeat<ctx.currentTime+.12){
@@ -754,14 +831,21 @@
     musicOn=!musicOn;
     if(musicOn){
       nextBeat=0;
-      if(ctx)scoreBus.gain.setTargetAtTime(hushed||openingAudio?0:1,ctx.currentTime,.015);
+      if(ctx)scoreBus.gain.setTargetAtTime(hushed||scoreHeld()?0:1,ctx.currentTime,.015);
       if(muted)toggle();else unlock();
     }else{
       clearInterval(timer);timer=null;openingEngaged=false;bank?.musicOff();openingMusic?.stop(0);
+      if(songs){songs.stop();approaching=false}
       if(ctx)scoreBus.gain.setTargetAtTime(0,ctx.currentTime,.008);
     }
     music.textContent=musicOn?'Music on':'Music off';
     music.setAttribute('aria-pressed',String(musicOn));if(!music.closest?.('#pause-menu[open]'))music.blur();
   };
-  window.joelAudio={reaction,pulse:pressureAudio,openingStep,openingWarm,openingStop,play,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
+  // For the completion screen (not built yet): call once as SPLASH HEIGHTS appears, or dispatch
+  // 'joelbot:splash-heights-complete' on window. Returns the cue's hit times, or null if it cannot play now.
+  // While it sounds, the Summit launch and Canyon arrival cues stand down.
+  function completion(){return songs&&musicOn&&!muted&&audible()?songs.completion():null}
+  addEventListener('joelbot:splash-heights-complete',completion);
+  const musicState=()=>({soundtrack:songState,on:musicOn,muted,held:scoreHeld(),signError,context:ctx?.state,...songs?.state});
+  window.joelAudio={soundtrack,completion,musicState,get songs(){return songs},reaction,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
 })();
