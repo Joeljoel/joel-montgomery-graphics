@@ -33,7 +33,7 @@ import {palmGarden} from './palm-garden.js?v=0.541.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=0.545.0-dev';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.537.0-dev';
-import {summitModel,bowlJets} from './orange-bowl.js?v=0.399.0-dev';
+import {summitModel,bowlJets} from './orange-bowl.js?v=0.642.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.507.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.388.0-dev';
@@ -2499,11 +2499,48 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       for(const node of [backup,simple,...leaves])node.removeFromParent();
       art.name='Hub lift assembly';hubCase.add(art);
     },'0.576.0-dev');
+    // Passive repeater on the curved Filter Works wall, never a second switch.
+    let supply;
+    parkAsset('HubSupply',art=>{
+      const a=55*Math.PI/180;
+      art.position.set(46.82*Math.cos(a),8,8+46.82*Math.sin(a));
+      art.rotation.y=-Math.PI/2-a;art.scale.setScalar(1.55);
+      art.name='Hub supply';live.add(art);
+      const cells=breakerGauge(art,[0,-breakerDrop,0]);
+      const beacon=art.getObjectByName('Beacon').material;
+      const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;
+      const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);
+      map.colorSpace=T.SRGBColorSpace;
+      const screen=new T.Mesh(new T.PlaneGeometry(.81,.149),new T.MeshBasicMaterial({map,toneMapped:false}));
+      screen.position.set(0,1.923,.345);art.add(screen);
+      const strokes=[[0,0,40,0],[0,0,0,32],[40,0,40,32],[0,32,40,32],
+        [0,32,0,64],[40,32,40,64],[0,64,40,64],[0,0,20,32],[20,32,40,64],[0,64,20,32],[9,0,9,32],[9,32,9,64]];
+      const letters={N:'124578',O:'012456',P:'01234',W:'124589',E:'01346',R:'012348',D:'0256ab'};
+      supply=on=>{
+        const text=on?'POWERED':'NO POWER';
+        if(art.userData.state===text)return;
+        art.userData.state=text;cells(on?4:0);
+        beacon.emissive.setHex(on?0:0xff1804);
+        ctx.fillStyle='#06131c';ctx.fillRect(0,0,512,96);
+        ctx.lineWidth=7;ctx.strokeStyle=on?'#69ff91':'#ff6046';
+        ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=6;
+        [...text].forEach((letter,i)=>{
+          const x=236+(i-(text.length-1)/2)*61;
+          for(const index of letters[letter]||''){
+            const [l,t,r,b]=strokes[parseInt(index,16)],dx=(r-l)*.065,dy=(b-t)*.065;
+            ctx.beginPath();ctx.moveTo(x+l+dx,16+t+dy);ctx.lineTo(x+r-dx,16+b-dy);ctx.stroke();
+          }
+        });
+        map.needsUpdate=true;
+      };
+      supply(d.works.online);
+    },'low-run-1');
     const tickHub=()=>{
       const on=d.works.online;
+      supply?.(on);
       carBody.position.y=hub.h-hub.low;
       for(let i=0;i<4;i++)doors[i].position.x=hub.h===(i<2?hub.low:hub.high)?(i%2?1:-1)*1.39*hub.door:0;
-      if(lamp){lamp.color.setHex(on?0x81ffe2:0xff4d21);lamp.emissive.copy(lamp.color)}
+      if(lamp){lamp.color.setHex(on?0x3aff76:0xff4d21);lamp.emissive.copy(lamp.color)}
     };
     return {tickHub,liftPad};
   })();
@@ -4417,6 +4454,20 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   mortarReturn(-15.69,-37.52,.327,.945,8.06,2.46,[1.84,1.35,1.88,1.27,2.1,1.33,1.51,1.44],3);
   mortarReturn(-15.81,-38.94,.943,-.333,8.07,1.7,[1.05,1.61,1.27,1.99,1.63,1.4,1.78,1.4],4);
   parkAsset('Terrace',model=>{
+    // Seat the brown service pipe just above the wall stripe, under the lift feeder.
+    // Rigid part shifts: the run and top clamp drop, the middle clamp re-centres, the foot stays.
+    model.traverse(m=>{
+      if(!m.isMesh||m.name!=='East_line')return;
+      const p=m.geometry.attributes.position;
+      m.geometry.computeBoundingBox();
+      if(Math.abs(m.geometry.boundingBox.max.y-16.8)>.02)return;
+      for(let i=0;i<p.count;i++){
+        const y=p.getY(i);
+        if(y>12)p.setY(i,y-(y>15?2.71:1.55));
+      }
+      p.needsUpdate=true;
+      m.geometry.computeBoundingBox();m.geometry.computeBoundingSphere();
+    });
     finishAsset?.(model);
     live.add(model);
     oldBay.visible=false;
@@ -5826,6 +5877,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       if(orangeSections.some(g=>g.children[0]?.material.color?.getHex()!==0x174078))return;
       const satin=new T.MeshStandardMaterial({vertexColors:true,roughness:.43,side:T.DoubleSide});
       art.traverse(o=>{if(o.isMesh)o.material=satin});
+      // The open dish and inlet are single skins, wound toward the rider.
+      // Tint only their reverse faces before lighting, retaining the rim hardware.
+      const bowlSkin=satin.clone();
+      bowlSkin.onBeforeCompile=shader=>{
+        shader.uniforms.hullBlue={value:new T.Color(0x174078)};
+        shader.fragmentShader='uniform vec3 hullBlue;\n'+shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb=hullBlue;');
+      };
+      for(const name of ['Dish','Inlet'])art.getObjectByName(name).material=bowlSkin;
       chuteRoot.add(art);
       for(const [i] of grids)shell[i].visible=false;
       for(const o of shell)if(o.visible)o.material=satin;
@@ -5884,7 +5945,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // stay on the original mount even if this separate skin cannot load.
     parkAsset('SummitFairing',fairing=>{
       const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.45,side:T.DoubleSide});
-      fairing.traverse(o=>{if(o.isMesh)o.material=enamel});
+      const underside=new T.MeshStandardMaterial({color:0x174078,roughness:.45,side:T.DoubleSide});
+      fairing.traverse(o=>{if(o.isMesh)o.material=/^Clamping[ _]sleeve/.test(o.name)?enamel:underside});
       chuteRoot.add(fairing);
     },'0.296.0-dev');
     if(B.guard){
@@ -5957,6 +6019,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         }});
       });
     }
+    summitHoops(g2,d.orange.next);
     const pump=pressureJets(g2,summitPorts);
     const swirl=bowlJets(g2);
     const spill=summitRunoff(g2,d.orange.next,d.fountain,flumeFilmProfile);
@@ -8724,3 +8787,40 @@ function courtJet(frame,h,length,film){
     pools.count=count;pools.instanceMatrix.needsUpdate=true;
   };
 }
+
+// The final open run lies between the climb jets and the separate launch lip.
+function summitHoops(parent,leg){
+  const crest=leg.track.reduce((best,q,i)=>q.y>leg.track[best].y?i:best,0);
+  const first=crest*leg.length/(leg.track.length-1)+1.45;
+  const last=leg.length-14;
+  const count=1+Math.round((last-first)/2);
+  parkAsset('SummitHoop',art=>{
+    const kit=group(parent);
+    kit.name='Summit descent hoops';
+    const stations=[];
+    for(let i=0;i<count;i++){
+      const u=T.MathUtils.lerp(first,last,i/(count-1))/leg.length;
+      const q=leg.path(u),ahead=leg.path(u+.001),behind=leg.path(u-.001);
+      // Match the shell sweep exactly at both clamp centres. Pitch the
+      // arch into the descent, with the bank taken from the flume lips.
+      const across=new T.Vector3(Math.cos(q.face),.26*q.bank,-Math.sin(q.face));
+      const along=new T.Vector3(ahead.x-behind.x,ahead.y-behind.y,ahead.z-behind.z).normalize();
+      const up=new T.Vector3().crossVectors(along,across).normalize();
+      const matrix=new T.Matrix4().makeBasis(across,up,along);
+      stations.push(matrix.setPosition(q.x,q.y+1.13,q.z));
+    }
+    for(const name of ['Arch','Clamps','Ferrules']){
+      const part=art.getObjectByName(name);
+      const batch=new T.InstancedMesh(part.geometry,part.material,count);
+      batch.name='Summit '+name;
+      batch.receiveShadow=true;
+      batch.castShadow=name==='Arch';
+      stations.forEach((matrix,i)=>{
+        batch.setMatrixAt(i,matrix);
+        if(name==='Arch')batch.setColorAt(i,new T.Color(i%2?0xffbc12:0xff4217));
+      });
+      kit.add(batch);
+    }
+  });
+}
+

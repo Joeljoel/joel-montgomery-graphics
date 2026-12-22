@@ -207,7 +207,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
     }
     function sheet(profile,color,last,film){
       const start=new T.Color(color);
-      const finish=new T.Color(incoming?0xd74631:0x174078);
+      const finish=new T.Color(incoming&&profile!==hull?0xd74631:0x174078);
       const pos=[],colors=[],index=[],uv=[],stride=last.length;
       for(let i=0;i<=steps;i++){
         const t=i/steps,w=t*t*(3-2*t);
