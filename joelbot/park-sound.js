@@ -116,7 +116,7 @@ export function parkSound(ctx,bus,score){
   const now=()=>ctx.currentTime;
   let epoch=0,clock=null,current=null,wanted='',mix=0,bad=false,serial=0;
   let nextEntry=0,allowPickup=true;
-  let spin=null,tail=null,alternate=0,lastPickup=-10,sting=null;
+  let spin=null,tail=null,alternate=0,lastPickup=-10,sting=null,crawlerScoreWarm=false;
   const musicBus=ctx.createGain();musicBus.gain.value=.68;musicBus.connect(score);
   function evict(){
     let bytes=0,long=0;
@@ -412,7 +412,7 @@ export function parkSound(ctx,bus,score){
   }
   function reset(){
     silence();serial++;wanted='';retire(current,.012);current=null;clock=null;
-    bad=false;lastPickup=-10;nextEntry=0;cache.clear();
+    bad=false;lastPickup=-10;nextEntry=0;cache.clear();crawlerScoreWarm=false;
   }
   // Prime small core boosters after a real sound gesture, never at startup.
   // Every cold/missing move receives synchronous pressure synthesis; never replay it when decoding resolves.
@@ -448,7 +448,10 @@ export function parkSound(ctx,bus,score){
   const foleyGroups=Object.keys(crawlerFoley).map(k=>ids.get(events[k])||[]);
   const foleyQueue=Array.from({length:6},(_,i)=>foleyGroups.map(g=>g[i]).filter(Boolean)).flat();
   let crawlerWarmAt=-Infinity;
-  function warmCrawler(){
+  function warmCrawlerScore(list){for(const id of list)load(id)}
+  function warmCrawler(withMusic){
+    // Decode the long pair once on the catwalk, so the bed is ready in the breach frame.
+    if(withMusic&&!crawlerScoreWarm){crawlerScoreWarm=true;warmCrawlerScore(['crawler-bed','crawler-layer'])}
     if(now()<crawlerWarmAt)return;
     crawlerWarmAt=now()+.085;let count=0;
     for(const id of foleyQueue)if(!cache.has(id)&&!pending.has(id)&&!failed.has(id)){
@@ -540,6 +543,6 @@ export function parkSound(ctx,bus,score){
     }
     return !!events[key]&&fx(events[key],gain);
   }
-  return {warmScrub,theme,cue,warmOpeningBattle,openingBattle,world:field.update,parkAt:field.at,parkStep:field.step,musicOff,rotor,foot,fx,swim,warmSwim,sprintDrive,silence,reset,prewarmHop,event,warmCrawler,warmChargedJump,waterDash,warmWaterDash,throwers:throwers.frame,
+  return {warmScrub,theme,cue,warmOpeningBattle,openingBattle,world:field.update,parkAt:field.at,parkStep:field.step,musicOff,rotor,foot,fx,swim,warmSwim,sprintDrive,silence,reset,prewarmHop,event,warmCrawler,warmCrawlerScore,warmChargedJump,waterDash,warmWaterDash,throwers:throwers.frame,
     get fallback(){return bad},get spinning(){return !!spin}};
 }

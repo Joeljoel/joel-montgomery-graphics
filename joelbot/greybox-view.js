@@ -2,7 +2,8 @@ import {tunnelLight,stripLights} from './summit-light.js?v=0.620.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.592.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.539.0-dev';
-import {shopkeepers} from './shopkeepers.js?v=0.613.0-dev';
+import {shopkeepers} from './shopkeepers.js?v=0.637.0-dev';
+import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.618.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.618.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
@@ -58,7 +59,7 @@ import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.539.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.575.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.575.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.605.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.632.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
@@ -6321,7 +6322,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   {const R=d.feed.recess,x1=d.water.x-O+d.water.w/2-.02,x0=R.x+.02;water.position.x=(x0+x1)/2;water.scale.x=x1-x0}
   // Only swap the visible background cast during the evacuation cut.
   const ambient=benchTag(group(scene,O,0,0),'crowd');
-  const merchants=shopkeepers(live,d);
+  const merchants=shopkeepers(live,d),upperDoors=storeDoors(live,d);
   const guests=plazaGuests(ambient,P,d.evac),crew=staffCrew(live,d);
   // NPC follow-up: the view-only staff and the older plaza pair take part in the same NPC contact policy.
   for(const e of [...guests.far,...crew.far])d.crowd?.contact?.register?.(e);
@@ -6560,7 +6561,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     }
     chuteRoot.visible=slideDetails.visible=!s.hideSlides;
     openingRider();
-    merchants(s,camera,player);
+    merchants(s,camera,player);upperDoors(s,camera);
     palmGateway();scrubView(s,camera,player);salvageView(s,camera);clearFightView(camera,s);
     const lead=d.opening?.playing?d.opening.age:0;
     palmGateCrew(d.palmEntryGate.beat??(lead>=10.98&&lead<12.68?{mode:'approach',t:lead-12.68}:null));

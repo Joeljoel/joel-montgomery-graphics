@@ -9,13 +9,18 @@ globalThis.createThrower=function(pad){
   const enemy={kind:'thrower',home:pad,x:pad.x,y:pad.h,z:pad.z-pad.d/2+3.6,range:0,phase:0,path:0,travel:0,
     height:1.35,generation:0,heading:0,stun:0,brace:0,laugh:0,alert:0,dead:true,defeatedAt:-99,
     state:'idle',stateT:0,aimX:0,aimZ:0,released:false,station:true};
-  const projectiles=[];
-  const st={enemy,projectiles,pad,active:false,armed:false,
+  const projectiles=[],blasts=[];let blastId=0;
+  // Presentation record of a genuine detonation, at the ball's own position. Damage is decided by the caller.
+  function detonate(b,env,ground){
+    blasts.push({id:blastId++,at:env.time,x:b.x,y:ground?pad.h:b.y,z:b.z,floor:pad.h,ground});
+    if(blasts.length>4)blasts.shift();
+  }
+  const st={enemy,projectiles,blasts,pad,active:false,armed:false,
     spawn:{x:pad.x,z:pad.z+pad.d/2-2.2},
     start(){this.active=true;this.reset()},
-    stop(){this.active=false;enemy.dead=true;projectiles.length=0},
+    stop(){this.active=false;enemy.dead=true;projectiles.length=blasts.length=0},
     reset(){
-      projectiles.length=0;
+      projectiles.length=blasts.length=0;
       Object.assign(enemy,{x:pad.x,y:pad.h,z:pad.z-pad.d/2+3.6,dead:!this.active,stun:0,brace:0,laugh:0,alert:0,state:'idle',stateT:0,released:false,
         heading:0,generation:enemy.generation+1,defeatedAt:-99});
     },
@@ -75,10 +80,10 @@ globalThis.createThrower=function(pad){
         if(b.state==='flight'){
           b.vy-=GRAV*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.spin+=dt*7;
           if(!b.hit&&env.health()&&Math.hypot(b.x-p.x,b.z-p.z)<AIR_R&&Math.abs(b.y-(p.y+.63))<AIR_R){
-            b.hit=true;b.state='splat';b.splatT=0;env.damage(b.x,b.z);env.sound('throwerBlast',b);continue;
+            b.hit=true;b.state='splat';b.splatT=0;detonate(b,env,false);env.damage(b.x,b.z);env.sound('throwerBlast',b);continue;
           }
           if(b.y<=pad.h+.26&&b.vy<0){
-            b.y=pad.h+.26;b.state='splat';b.splatT=0;
+            b.y=pad.h+.26;b.state='splat';b.splatT=0;detonate(b,env,true);
             if(!b.popped&&env.health()&&Math.hypot(b.x-p.x,b.z-p.z)<HIT_R&&p.y<pad.h+1.1){b.hit=true;env.damage(b.x,b.z)}
             env.sound('throwerBlast',b);
           }

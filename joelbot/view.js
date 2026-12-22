@@ -15,8 +15,8 @@ import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.625.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.622.0-dev';
-import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.618.0-dev';
-import {bossEffects} from './boss-view.js?v=0.571.0-dev';
+import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.634.0-dev';
+import {bossEffects} from './boss-view.js?v=0.634.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
 import {worksFinaleCamera} from './works-chase-view.js?v=0.622.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.612.0-dev';
@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.628.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.637.0-dev';
 import {landView} from './world.js?v=0.603.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -685,7 +685,7 @@ export function createView(game){
         current=rigs.get(e.kind);
         if(!current){
           const group=new T.Group();parent.add(group);
-          current={kind:e.kind,group,animate:e.kind==='thrower'?throwerPatrol(group):patrol(group,e.kind,true)};
+          current={kind:e.kind,group,animate:e.kind==='thrower'?throwerPatrol(group):patrol(group,e.kind==='basic'&&e.roster?undefined:e.kind,true)};
           rigs.set(e.kind,current);
         }
         current.group.visible=true;
@@ -697,7 +697,7 @@ export function createView(game){
   }
   const patrols=actors.map((e,i)=>{
     const parent=enemyParents[i];
-    if(e.escort)return bayRig(parent);
+    if(e.escort||e.roster)return bayRig(parent);
     const slot=parent.children.length;
     const animate=e.kind==='thrower'?throwerPatrol(parent):patrol(parent,e.kind,e.starter,
       e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined);
@@ -1492,6 +1492,11 @@ export function createView(game){
       const e=actors[i];
       if(e.scrubDrop||e.deckCrew)landingPad(e);
       if(!enemyParents[i].visible)return;
+      // Roster bots build on first approach and stop animating and drawing once well out of reach.
+      if(e.roster){
+        const root=animate.breakRoot(),far=(e.x-camera.position.x)**2+(e.z-camera.position.z)**2>76*76;
+        if((far||e.dead&&!root)&&!e.escortGun?.projectiles.length){if(root)root.visible=false;enemyShades[i](0,0,0,null);return}
+      }
       const shattered=breaks.observe(e,s,camera,animate.breakRoot(),enemyParents[i]);
       animate(e,s.time);
       if(e.tankCrew){
@@ -1507,7 +1512,7 @@ export function createView(game){
           (e.x-player.x)**2+(e.z-player.z)**2<180&&Math.abs(e.y-player.y)<4){
         globalThis.joelAudio?.parkStep(e,e.travel/.47,s.time,e.x,e.y,e.z,'enemy_contact_step');
       }
-      enemyShades[i](e.x,e.y,e.z,e.dead||e.entering?null:e.home);
+      enemyShades[i](e.x,e.y,e.z,e.dead||e.entering?null:e.shade||e.home);
     });
     breaks.draw(s);
     course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);throwerFx(s.time);bossFx(s.time);courtBosses(s.time);chaseFx(s.time);

@@ -12,7 +12,7 @@
   let openingAudio=false,openingEngaged=false,openingMusic,openingFx,openingMusicLoad,openingFxLoad;
   function openingWarm(gesture=false){
     if(!openingAudio){
-      openingAudio=true;openingEngaged=false;bank?.musicOff();
+      stopVoices();openingAudio=true;openingEngaged=false;bank?.musicOff();
       if(ctx)scoreBus.gain.setTargetAtTime(0,ctx.currentTime,.012);
     }
     if(gesture&&!ctx)unlock();
@@ -46,7 +46,7 @@
     if(mode==='skip'){
       // The actual game handoff still owns the first downbeat. Holding the
       // bus prevents exploration music during the brief skip transition.
-      openingAudio=true;openingEngaged=false;return;
+      stopVoices();openingAudio=true;openingEngaged=false;return;
     }
     const was=openingAudio;openingAudio=false;openingEngaged=false;
     if(mode==='battle'){
@@ -60,9 +60,62 @@
   }
   function openBank(){
     if(!ctx||hushed||bank||openingBank||unavailable||typeof fetch!=='function')return;
-    openingBank=import('./park-sound.js?v=0.622.0-dev').then(m=>{
+    openingBank=import('./park-sound.js?v=0.636.0-dev').then(m=>{
       bank=m.parkSound(ctx,bus,scoreBus);if(openingAudio&&musicOn)bank.warmOpeningBattle();bank.prewarmHop();
     }).catch(()=>{unavailable=true}).finally(()=>{openingBank=null});
+  }
+  // One short mono reel, decoded after the first audio gesture. A late
+  // decode never queues an old reaction into another room or a retry.
+  const takes={"alert": [[3.52, 0.56], [4.13, 0.53]], "pain": [[4.71, 0.82], [5.58, 0.83]], "oil": [[6.46, 1.34]], "escape": [[7.85, 1.04], [8.94, 1.09]]};
+  // Guest calls share the chatter voices, on their own reel.
+  const guestTakes={"adult_honey": {"bump": [[0.02, 0.24], [0.31, 0.26], [0.62, 0.2]], "hurt": [[0.87, 0.36], [1.28, 0.4], [1.73, 0.41]]}, "adult_reed": {"bump": [[2.19, 0.24], [2.48, 0.3], [2.83, 0.23]], "hurt": [[3.11, 0.39], [3.55, 0.44], [4.04, 0.47]]}, "kid_bubble": {"bump": [[4.56, 0.21], [4.82, 0.25], [5.12, 0.18]], "hurt": [[5.35, 0.31], [5.71, 0.36], [6.12, 0.39]]}, "guard_calm": {"bump": [[6.56, 0.25], [6.86, 0.28], [7.19, 0.22]], "hurt": [[7.46, 0.36], [7.87, 0.43], [8.35, 0.44]]}};
+  // Same identity rule as the greetings in park-ambience.js. Lifeguards never
+  // greet there; their posts register under the longer role name.
+  const guestVoice=a=>a?.kid?'kid_bubble':a?.role==='guest'?'adult_honey':a?.role==='guard'||a?.role==='lifeguard'?'guard_calm':'adult_reed';
+  let reel,guestReel,warming,guestTimes=new WeakMap(),lastGuest=-10;
+  const speaking=new Set(),previous=new Map();
+  function warmVoices(){
+    if(warming)return;
+    warming=true;
+    const load=(name,ready)=>fetch('./audio-lab/sfx/'+name+'.wav').then(r=>{
+      if(!r.ok)throw Error('reaction audio');
+      return r.arrayBuffer();
+    }).then(a=>ctx.decodeAudioData(a)).then(ready).catch(()=>{});
+    load('reactions',b=>{reel=b});load('guest-reactions',b=>{guestReel=b});
+  }
+  function stopVoices(){
+    for(const v of speaking){
+      v.g.gain.setTargetAtTime(0,ctx.currentTime,.004);
+      v.s.stop(ctx.currentTime+.02);
+    }
+    speaking.clear();guestTimes=new WeakMap();lastGuest=-10;
+  }
+  function reaction(key,d=0,actor){
+    const guest=key==='bump'||key==='hurt',tape=guest?guestReel:reel;
+    if(!tape||muted||paused||hushed||openingAudio||document.hidden||ctx.state!=='running')return;
+    const t=ctx.currentTime;
+    const far=guest?15:key==='pain'?63:key==='alert'?32:36;
+    if(!(d<far)||speaking.size>=4)return;
+    if(guest){
+      const prior=guestTimes.get(actor);
+      if(prior&&t-prior.t<(key==='hurt'?.18:.64))return;
+      let count=0;for(const v of speaking)if(v.guest)count++;
+      if(count>=2||t-lastGuest<.055)return;
+      guestTimes.set(actor,{t});lastGuest=t;
+    }
+    const voice=guest?guestVoice(actor):'',slot=voice+key;
+    const choices=guest?guestTakes[voice][key]:takes[key],n=choices.length;
+    // Guests take turns through their three calls; bosses never repeat a take.
+    let i=guest?((previous.get(slot)??-1)+1)%n:Math.floor(Math.random()*n);
+    if(!guest&&i===previous.get(slot))i=(i+1)%n;
+    previous.set(slot,i);
+    const [start,length]=choices[i],s=ctx.createBufferSource(),g=ctx.createGain(),v={s,g,guest};
+    const level={bump:.31,hurt:.43,alert:.48,pain:.69,oil:.8,escape:.77}[key];
+    g.gain.value=level*Math.min(1,(far-d)/(far-(guest?2:7)));
+    s.buffer=tape;s.playbackRate.value=1+(Math.random()-.5)*.055;
+    s.connect(g);g.connect(bus);speaking.add(v);
+    s.onended=()=>{speaking.delete(v);s.disconnect();g.disconnect()};
+    s.start(t,start,length);
   }
   function throwers(st,outlets,p,play){
     bank?.throwers(st,outlets,p,play&&!openingAudio&&!muted&&!paused&&!hushed&&!document.hidden);
@@ -70,6 +123,8 @@
   function throwerCue(name,q,p,token=q){
     if(!bank||muted||paused||hushed||document.hidden)return;
     const d=Math.hypot(q.x-p.x,(q.y-p.y)*.75,q.z-p.z);
+    if(name==='throwerNotice'){reaction('alert',d);return}
+    if(name==='throwerBossStrike')reaction('pain',d);
     const far=name==='throwerBossFinale'?38:27,g=Math.max(0,Math.min(1,(far-d)/(far-3)));
     if(g>0)bank.event(name,g*(name==='throwerBossPain'?.47:name==='throwerBossFinale'?.79:.68),token);
   }
@@ -80,25 +135,28 @@
     if(!ctx||muted||paused||hushed||document.hidden)return false;
     return bank?.rotor(action);
   }
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){stopPressure();bank?.silence();stopOpeningVoices()}});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}});
   let district='',lastDistrict='',since=0,lastPhase='',lastBoost=false;
   function location(d,p,flight,stand,active,eligible,time,arrivingFight=false){
+    const grey=d?.greybox,w=grey&&d.works.chase;
+    // A live crawler encounter outranks zones, ordinary combat and rides. The synthesized fallback
+    // reads request, so claim it there too, before the sampled bank is known to be available.
+    const crawler=w?.scoreLevel?.(p,!!eligible)??-1;
+    if(crawler>=0){request='chase';phase=crawler===1?2:crawler>.5?1:0}
     if(!bank||muted||paused||hushed||document.hidden)return;
     if(bank.spinning&&!active)bank.rotor('cancel');
     if(flight==='float'&&eligible&&!d?.sliding&&!d?.spares?.rider&&!d?.palm?.raft?.mounted&&!d?.transfer)
       bank.warmSwim();
     if(eligible&&(flight==='float'||flight==='submerged'))bank.warmWaterDash(flight==='submerged');
-    const r=d?.sliding,grey=d?.greybox,c=grey&&d.canopy,w=grey&&d.works.chase;
-    const fight=w?.arena?.state,ending=fight==='freeze'||stand==='freeze';
-    const finale=ending?'freeze':fight==='frozen'||stand==='frozen'?'done':'';
+    const r=d?.sliding,c=grey&&d.canopy;
+    // Demo station only. The campaign finale is raised by crawlerCue at the actual contact.
+    const ending=stand==='freeze',finale=ending?'freeze':stand==='frozen'?'done':'';
     if(ending&&finale!==lastPhase)bank.event('freezeSfx');
     if(finale!==lastPhase&&musicOn){
       if(ending)bank.cue('freeze');
       if(finale==='done'&&lastPhase==='freeze')bank.cue('fanfare');
     }
     lastPhase=finale;
-    const crawler=['breach','grab','chase','finale','tear','enter'].includes(w?.state)||
-      ['wake','prowl','slam','tobay','bay'].includes(fight);
     const court=grey&&d.palm.court.floor,here=p.y;
     const village=c&&here>16&&c.floor.contains(p.x,p.z);
     const zone=court&&Math.abs(here-court.h)<2&&court.contains(p.x,p.z)?'food-court':village?'fernlight':'';
@@ -114,11 +172,11 @@
     if(!arrivingFight)openingEngaged=false;
     if(musicOn&&!openingAudio&&arrivingFight)startBattle();
     if(musicOn&&!openingAudio&&!arrivingFight){
-      const id=scrub?'torque':cleared?'main':request==='west'?'dust':crawler||request==='chase'||ending?'crawler':
+      const id=crawler>=0?'crawler':scrub?'torque':cleared?'main':request==='west'?'dust':request==='chase'||ending?'crawler':
         request==='canopy'?'canopy':request==='ride'?(r&&!r.orange?'palm':'summit'):
         request==='splash'?'palm':request==='combat'?'main':district||
         (request==='works'?'pump-room':request==='palm'?'palm':'main');
-      const weight=cleared?0:id==='crawler'?(ending?0:crawler?(fight==='slam'||w.state==='grab'?1:.72):phase/2):
+      const weight=crawler>=0?crawler:cleared?0:id==='crawler'?(ending?0:phase/2):
         id==='canopy'?Math.min(1,.25+phase*.375):+(request==='combat'||request==='ride'&&id==='palm');
       bank.theme(id,weight);
     }
@@ -126,6 +184,19 @@
     if(boost&&!lastBoost)bank.event('boostPad');
     lastBoost=boost;
     bank.world(d,p,flight,eligible&&!openingAudio,time);
+  }
+  // Physical one-shots from works-chase.js. Map a name to a music cue id to give it an accent over the
+  // running bed; null is reserved for the approved score. A hook that cannot be heard now is dropped,
+  // never queued, so unmuting or resuming later cannot replay a stale hit.
+  const crawlerCues={breach:null,oil:null,reach:null,catch:null,hold:null,'failed-slam':null,relift:null,
+    'spin-hit':null,'wall-breach':null,'throw-land':null,water:null,'second-tear':null,enter:null,
+    retrieve:null,'return-land':null,wake:null,'slam-wind':null,'slam-hit':null,freeze:'freeze',frozen:'fanfare'};
+  function crawlerCue(name){
+    if(!bank||muted||paused||hushed||openingAudio||document.hidden||ctx.state!=='running')return;
+    if(name==='freeze')bank.event('freezeSfx');
+    if(!musicOn)return;
+    if(name==='enter'||name==='wake'||name==='slam-wind')bank.warmCrawlerScore(['freeze','fanfare']);
+    if(crawlerCues[name])bank.cue(crawlerCues[name]);
   }
   function waterDash(deep){
     if(!bank||muted||paused||hushed||document.hidden)return;
@@ -140,9 +211,9 @@
     bank?.parkStep(actor,beat,time,x,y,z,id);
   }
   let hushed=false;
-  function hush(value){hushed=!!value;if(hushed){stopPressure();bank?.reset();openingStop()}else openBank();if(ctx)scoreBus.gain.setTargetAtTime(hushed||openingAudio||!musicOn?0:1,ctx.currentTime,.03)}
+  function hush(value){hushed=!!value;if(hushed){stopPressure();stopVoices();bank?.reset();openingStop()}else openBank();if(ctx)scoreBus.gain.setTargetAtTime(hushed||openingAudio||!musicOn?0:1,ctx.currentTime,.03)}
   function pause(value){
-    paused=value;if(value){stopPressure();bank?.silence();stopOpeningVoices()}
+    paused=value;if(value){stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
     if(!ctx)return;
     if(value)ctx.suspend?.().catch(()=>{});
     else if(!muted)ctx.resume?.().catch(()=>{});
@@ -227,7 +298,7 @@
       const data=noise.getChannelData(0);
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
     }
-    warmPressure();openBank();
+    warmPressure();openBank();warmVoices();
     if(musicOn&&timer==null){
       timer=setInterval(sequence,49);
       sequence();
@@ -236,7 +307,7 @@
   }
   function toggle(){
     muted=!muted;
-    if(muted){grind(0);stopPressure();bank?.silence();stopOpeningVoices()}
+    if(muted){grind(0);stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
     button.textContent=muted?'Sound off':'Sound on';
     button.setAttribute('aria-pressed',String(!muted));
     unlock();
@@ -272,7 +343,7 @@
     src.start(start);src.stop(end+.005);
   }
   function warmChargedJump(){if(!muted&&!paused&&!hushed&&!document.hidden)bank?.warmChargedJump()}
-  function warmCrawler(){if(!paused&&!hushed&&!muted&&!document.hidden)bank?.warmCrawler()}
+  function warmCrawler(){if(!paused&&!hushed&&!muted&&!document.hidden)bank?.warmCrawler(musicOn)}
   function air(from,to,length,level,delay){voice(from,to,length,level,delay,'noise')}
   function play(name){
     if(paused||hushed||!ctx||muted||ctx.state==='closed')return;
@@ -525,7 +596,7 @@
   let area='park',pendingArea=area,areaAge=0,attackAge=0,fightHold=0;
   let request='park',part='park',phase=0,partStart=0,launchEnd=0;
   function resetScore(){
-    bank?.reset();openingEngaged=false;lastDistrict=district=lastPhase='';lastBoost=false;
+    stopVoices();bank?.reset();openingEngaged=false;lastDistrict=district=lastPhase='';lastBoost=false;
     drive=danger=coast=alertHold=attackAge=fightHold=areaAge=phase=launchEnd=0;
     area=pendingArea=request=part='park';partStart=beat;
   }
@@ -692,5 +763,5 @@
     music.textContent=musicOn?'Music on':'Music off';
     music.setAttribute('aria-pressed',String(musicOn));if(!music.closest?.('#pause-menu[open]'))music.blur();
   };
-  window.joelAudio={pulse:pressureAudio,openingStep,openingWarm,openingStop,play,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
+  window.joelAudio={reaction,pulse:pressureAudio,openingStep,openingWarm,openingStop,play,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
 })();

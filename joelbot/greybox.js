@@ -1344,7 +1344,7 @@ null,
     [{home:dry[6],range:1.5,dx:1.35,phase:0},
      {home:dry[9],range:1.1,dx:1.5,phase:.5,delay:.55,duration:1.1},
      {home:dry[11],range:1.1,dx:1.1,phase:1,delay:1.22,duration:1.2}],
-    ()=>parkSave.save(),{rearmOnPickup:true}
+    ()=>parkSave.save()
   );
   hillside.reeds=reeds;
   // A short gondola dismount over the meadow joins the third turn.
@@ -1379,8 +1379,7 @@ null,
   }
   alignCarrier();
 
-  // A forgiving patrol on the broad meadow wing: no hunting. After a defeat it is back once
-  // the player has left the area (game.js revives patrols more than 24 away).
+  // The original raft patrol. park-enemies.js owns its pursuit and keeps it down once defeated.
   hillside.sentry={home:hillside.meadow,range:3.2,phase:.4,dx:2,lane:0};
   const works={site,hall:bed(58+site.dx,hallZ,14,10,PLAZA,'works'),shutter:shutters[0],entrance:corridor.entrance};
   bed(0,backEdge-3,78,6,32,'wall');
@@ -1754,7 +1753,7 @@ null,
   }
   // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?2:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
+  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?2:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),enemies:d.roster?.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -1996,6 +1995,9 @@ null,
     d.total=d.tokens.length;
   }
   let freshEntry=false,openingComplete=false,healthUpgrade=false,shopGreeted=false,terraceGreeted=false,regenAvailable=false,healthRegen=false;
+  // Defeats are banked for good whenever the stop or one of these durable milestones moves on.
+  const milestone=()=>[stop,d.pumps,+d.connected,+cell.installed,relay.stage,seatedLeads(),+staff.open,canopy.mask,
+    Object.values(works.snapshot()).join(),+(d.roster?!d.roster.besieged:0)].join('/');
   const parkSave=d.parkSave={
     get testing(){return testing},
     finishOpening(){
@@ -2023,13 +2025,13 @@ null,
       shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;freshEntry=raw==null&&!testing;yard?.restore(freshEntry?0:null);openingComplete=false;evac.restore(null);
       chuteWave.restore();
       d.canyon.restore(false);works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();canopyReset();
-      let gapLevel;
+      let gapLevel,roll=null;
       // Earlier selector checkpoints stored a bare string.
       if(raw==='hub'||raw==='entry')stop=raw;
       else{
         let s;try{s=JSON.parse(raw)}catch{s=null}
         if(s&&spawns[s.stop]&&[0,1,2].includes(s.pumps)&&!(s.stop==='bank'&&s.pumps<2)){
-          healthUpgrade=s.healthUpgrade===true;shopGreeted=s.shopGreeted===true;
+          healthUpgrade=s.healthUpgrade===true;shopGreeted=s.shopGreeted===true;roll=s.enemies;
           terraceGreeted=s.terraceGreeted===true;healthRegen=s.healthRegen===true;
           regenAvailable=healthRegen||s.regenAvailable===true;
           evac.restore(s.plazaDefeats,s.scrubPending===true&&!s.pumps&&!s.cable&&!s.staffGate&&!s.gondola&&['entry','hub'].includes(s.stop),s.scrubSurvivors,s.plazaGroups,s.plazaRoster);openingComplete=s.openingComplete===true||evac.offline;stop=s.stop;d.pumps=s.pumps;gapLevel=s.gapLevel;palm.clear.cancel();d.canyon.restore(s.canyonGate,s.canyonVisited);
@@ -2072,8 +2074,10 @@ null,
       // saves during a transition restore its physical elevation.
       settle(d.pumps===2&&Number.isFinite(gapLevel)?Math.max(0,Math.min(gapLevel,d.target())):d.target());
       canopySettle();
+      d.roster.load(roll,{store:terraceGreeted||regenAvailable,court:canopy.mask===7,crawler:works.breach.done,key:milestone()});
+      chuteWave.settle();
     },
-    save({existingOnly=false}={}){if(testing)return false;try{if(!existingOnly||localStorage.getItem(key)!==null)localStorage.setItem(key,snapshot());return true}catch{available=false;return false}},
+    save({existingOnly=false}={}){d.roster?.progress(milestone());if(testing)return false;try{if(!existingOnly||localStorage.getItem(key)!==null)localStorage.setItem(key,snapshot());return true}catch{available=false;return false}},
     mark(id){if(stop!==id){stop=id;this.save()}},
     tick(p){
       if(p.vy!==0)return;
@@ -2110,7 +2114,7 @@ null,
     car.z=car.goal=stop==='overlook'?station.end:station.start;
     car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
     lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true;serviceDoors(null,d.connected);alignCarrier()}
-  d.clear=()=>{d.salvage.restore();shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
+  d.clear=()=>{d.salvage.restore();shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();d.roster.clear();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
   d.placeTestStart=p=>{
     const [,,position,yaw=0]=starts[testing];
     if(position){const [x,y,z]=position;Object.assign(p,{x:origin+x,y,z})}
@@ -2120,7 +2124,9 @@ null,
     d.canyon.resetLocation();d.salvage.reset();
     evac.restore(evac.mask,bruiser.pending||bruiser.cleanup,bruiser.cleanup?bruiser.remaining:0,evac.groups,2);
     lastBatteryIsland=null;
-    palm.raft=null;palm.clear.cancel();palm.queue.reset();palm.dispatch?.reset();works.release();chuteWave.settle();
+    palm.raft=null;palm.clear.cancel();palm.queue.reset();palm.dispatch?.reset();works.release();
+    if(d.roster.fell)d.roster.recover(stop);
+    d.roster.fell=false;chuteWave.settle();
     this.active=active;d.pumps=Math.min(d.pumps,2);settle(d.pumps===2?d.level:d.target());resetWorksCue(worksCue.pending);d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;reelIn();parkLift();
     d.opening=null;
     if(active){
@@ -3156,11 +3162,32 @@ null,
     const room=canopy.market.find(site=>site.kind==='upgrades'),a=room.yaw,c=Math.cos(a),n=Math.sin(a);
     const x=room.x-1.85*c+2.15*n,z=room.z+1.85*n+2.15*c,h=a+.39;
     const v=p=>(p.x-origin-room.x)*n+(p.z-room.z)*c;
-    const open=p=>Math.abs(p.y-20)<.16&&works.online&&!d.carrying&&!d.transfer&&!d.opening?.playing;
+    const point=(u,V)=>({x:room.x+u*c+V*n,z:room.z-u*n+V*c});
+    // Two sliding glass leaves behind the display cases, under a fixed transom. They only ever open.
+    const across=(X,Z)=>Math.abs((X-origin-room.x)*c-(Z-room.z)*n),depth=(X,Z)=>Math.abs((X-origin-room.x)*n+(Z-room.z)*c+1.2);
+    const sill=point(0,-1.2),span=5.62*Math.abs(c)+.3*Math.abs(n),run=5.62*Math.abs(n)+.3*Math.abs(c);
+    const leaf=(lo,hi)=>{
+      const b=shaped(sill.x,sill.z,span,run,20+hi,'market',(x,z)=>across(x+origin,z)<2.81&&depth(x+origin,z)<.13,hi-lo);
+      b.camera=false;b.base=20+lo;b.riverPart=lo>0;return b;
+    };
+    const doors=leaf(0,4.2);leaf(4.2,5.35);
+    const freed=()=>!d.roster||d.roster.storeAge>3.4;
+    const open=p=>freed()&&Math.abs(p.y-20)<.16&&works.online&&!d.carrying&&!d.transfer&&!d.opening?.playing;
     const inside=p=>v(p)<-.18&&v(p)>-2.59&&Math.abs((p.x-origin-room.x)*c-(p.z-room.z)*n)<(v(p)<-1.08?6.18:2.72);
+    // Rivet hides at the counter until the front is clear, then walks out to the usual spot.
+    const hide=point(-.78,-2.02),gap=point(-.5,-.9);
     const keeper={x,z,h,name:'Rivet',role:'merchant',zone:'terrace',shown:()=>works.online,
-      pose:()=>({x,y:20,z,h,v:0,s:0})};
-    shop.terrace={room,keeper,open,inside,v,visit(p){
+      pose:()=>{
+        const age=d.roster?.storeAge??60,cower=!!d.roster?.besieged||age<1.1;
+        if(age>=3.4)return {x,y:20,z,h,v:0,s:0};
+        if(cower)return {x:hide.x,y:20,z:hide.z,h:a+.1,v:0,s:0,cower:1-ease(clamp((age-.7)/.4))};
+        const k=(age-1.1)/2.3,first=k<.42,q=first?k/.42:(k-.42)/.58,from=first?hide:gap,to=first?gap:{x,z};
+        const way=Math.atan2(to.x-from.x,to.z-from.z),end=ease(clamp((q-.72)/.28));
+        const face=first?way:way+Math.atan2(Math.sin(h-way),Math.cos(h-way))*end;
+        return {x:from.x+(to.x-from.x)*q,y:20,z:from.z+(to.z-from.z)*q,h:face,v:1.6,s:age*1.9,walk:1-(first?0:end)};
+      }};
+    shop.terrace={room,keeper,open,inside,v,point,doors,hitAt:-9,hitSide:1,slide:0,
+      settle(t){this.slide=t;doors.broken=t>.72?true:undefined},visit(p){
       if(regenAvailable||!open(p)||!inside(p))return;
       regenAvailable=true;
       if(!testing&&!parkSave.save()){
@@ -3689,7 +3716,7 @@ null,
     {x:origin+canopy.culvertApproach[0],z:canopy.culvertApproach[1],name:'culvert approach'},{x:origin+118,z:-119,name:'culvert'}];
   // World positions at the three bank faces. Forward points into the open river.
   if(globalThis.createBoss){
-    const hunt=canopyPursuit(canopy,origin,platforms,works);
+    const hunt=canopy.hunt=canopyPursuit(canopy,origin,platforms,works);
     let sightHeight=1.30;
     // Extend from the mouth back into the solid rim. Keep the attacks,
     // clearance checks, colliders and the built shell in one local frame.
@@ -5308,7 +5335,7 @@ null,
           const hit=contact(q.x+origin,q.y,q.z,foot,st,bodyHeight(q));
           if(!hit)continue;
           const {ux,uz,force}=hit,yaw=Math.atan2(ux,uz);
-          s.touched.add(a);
+          s.touched.add(a);globalThis.joelAudio?.reaction?.('hurt',Math.hypot(q.x+origin-s.x,q.z-s.z),a);
           if(st==='moving'){nudge(a,q,ux,uz,time,true);continue}
           if(st==='deck'&&spill(a,q,ux,uz,1.12+force))continue;
           if(st==='ring'){
@@ -5362,7 +5389,7 @@ null,
           const nx=q.x-hit.x,nz=q.z-hit.z,len=Math.hypot(nx,nz);
           const ux=len>.04?nx/len:Math.sin(p.face),uz=len>.04?nz/len:Math.cos(p.face);
           const yaw=Math.atan2(ux,uz);
-          a.specialId=id;
+          a.specialId=id;globalThis.joelAudio?.reaction?.('hurt',len,a);
           if(st==='moving'){nudge(a,q,ux,uz,time,!pound);continue}
           if(st==='deck'&&spill(a,q,ux,uz,pound?1.2:1.92))continue;
           if(st==='ring'){start(a,'rock',q,0,0,yaw,time);continue}
@@ -5434,7 +5461,7 @@ null,
           if(canAttack&&gap<=reach+.45){
             const src={x:px,y:p.y,z:pz};
             if(crossedDeck(src,q)||!openPath(a,src,q,false,false))continue;
-            a.spun=spinId;
+            a.spun=spinId;globalThis.joelAudio?.reaction?.('hurt',gap,a);
             if(st==='moving'){nudge(a,q,ux,uz,time,true);continue}
             if(st==='deck'&&spill(a,q,ux,uz,2.06))continue;
             if(st==='ring'){
@@ -5452,6 +5479,7 @@ null,
           if(speed<.6)continue;
           const src={x:px,y:p.y,z:pz};
           if(crossedDeck(src,q)||!openPath(a,src,q,false,false))continue;
+          globalThis.joelAudio?.reaction?.('bump',gap,a);
           if(st==='moving'){nudge(a,q,ux,uz,time,false);continue}
           const vx=p.vx/speed,vz=p.vz/speed,ahead=vx*ux+vz*uz,side=Math.sign(vx*uz-vz*ux)||1;
           if(st==='ring'){start(a,'rock',q,0,0,yaw,time);continue}
@@ -5619,14 +5647,15 @@ null,
       return d.canyon.inside?canyonGoal:summitGoal;
     };
   }
+  d.roster=createParkEnemies(d,platforms,chuteWave.guards,hillside.sentry);
+  d.sentries.push(...d.roster.units.filter(e=>!d.sentries.includes(e)));
   restoreOutlets(0);settle(0);canopySettle();
   return d;
 }
 
 // The level supplies the mouth, patrol routes and entrance timings. Allocate
 // each enemy once so reloads and retries cannot add a second wave.
-function patrolEntrance(mouth,guards,save,{rearmOnPickup=false}={}){
-  const relaunch=new Map();
+function patrolEntrance(mouth,guards,save){
   let released=false,clock=0;
   const entrance={mouth,guards,
     get released(){return released},
@@ -5639,7 +5668,6 @@ function patrolEntrance(mouth,guards,save,{rearmOnPickup=false}={}){
     },
     settle(){
       clock=released?Infinity:0;
-      relaunch.clear();
       for(const e of guards){
         e.dead=e.cleared||!!e.delay&&!released;
         e.defeatedAt=-Infinity;e.entering=false;e.safeUntil=0;
@@ -5648,39 +5676,27 @@ function patrolEntrance(mouth,guards,save,{rearmOnPickup=false}={}){
     },
     release(){
       if(!released){released=true;clock=0;save();return true}
-      if(!rearmOnPickup)return false;
-      let queued=false;
-      for(const e of guards){
-        if(!e.delay||!e.dead||!e.cleared)continue;
-        e.cleared=false;
-        relaunch.set(e,0);
-        queued=true;
-      }
-      if(queued)save();
-      return queued;
+      return false;
     },
     tick(dt){
       if(!released)return;
       if(Number.isFinite(clock))clock+=dt;
-      for(const [e,age] of relaunch)relaunch.set(e,age+dt);
       for(const e of guards){
-        const age=relaunch.get(e)??clock;
-        if(!e.delay||e.cleared||!e.dead||!Number.isFinite(age)||age<e.delay)continue;
-        if(relaunch.has(e))e.stun=e.brace=e.laugh=e.alert=e.launchX=e.launchZ=0;
+        if(!e.delay||e.cleared||!e.dead||!Number.isFinite(clock)||clock<e.delay)continue;
         e.dead=false;e.entering=true;e.path=e.phase;e.travel=0;e.generation=(e.generation||0)+1;
         globalThis.sound?.('jet');
       }
     },
     // The patrol is already posed at its first step. Blend it out of the
     // chute to that exact spot, then let normal movement take over.
-    progress(e){return Math.min(1,((relaunch.get(e)??clock)-e.delay)/e.duration)},
+    progress(e){return Math.min(1,(clock-e.delay)/e.duration)},
     launch(e){
       const u=this.progress(e);
       e.x=mouth.x+(e.x-mouth.x)*u;
       e.z=mouth.z+(e.z-mouth.z)*u;
       e.y=mouth.y+(e.y-mouth.y)*u+12*u*(1-u);
       e.heading=Math.atan2(e.home.x-mouth.x,e.home.z-mouth.z);
-      if(u===1){relaunch.delete(e);e.entering=false;e.generation++;return true}
+      if(u===1){e.entering=false;e.generation++;return true}
       return false;
     }
   };
@@ -7659,10 +7675,13 @@ function scrubEncounter(d,win){
 // A single Canopy-only walking graph for the nine reusable bay slots.
 // Nodes are sampled lazily. A bridge top and the river under it are
 // different nodes even where they have the same map coordinates.
-function canopyPursuit(C,O,platforms,works){
+// `room` options reuse it for a plain rectangular area: which colliders matter, the highest walkable
+// top, water to refuse and a search cap. Without them it is the Canopy court exactly as before.
+function canopyPursuit(C,O,platforms,works,room={}){
   const land=C.geom,inside=(x,z)=>land.onPlateau(x-O,z)||
     x>=C.exit.door.x+C.exit.door.w/2&&x<O+39&&Math.abs(z-C.exit.door.z)<1.5;
-  const deck=b=>b.kind==='canopyBridge'||b===C.pier||b===C.deck;
+  const deck=room.keep?()=>true:b=>b.kind==='canopyBridge'||b===C.pier||b===C.deck;
+  const top=room.top??Infinity,limitNodes=room.limit??5600;
   const court=p=>works.online&&p.y>=C.levels.lagoonBed-.65&&inside(p.x,p.z);
   const cell=(x,z)=>Math.floor(x/6)*1024+Math.floor(z/6);
   const bins=new Map(),graph=new Map(),empty=[];
@@ -7672,7 +7691,7 @@ function canopyPursuit(C,O,platforms,works){
     if(id===epoch&&count===platforms.length)return;
     count=platforms.length;epoch=id;bins.clear();graph.clear();
     for(const b of platforms){
-      if(b===C.floor||b.oneWay||b.h<18||b.x+b.w/2<O+30||b.z-b.d/2>6||b.z+b.d/2< -136)continue;
+      if(room.keep?!room.keep(b):b===C.floor||b.oneWay||b.h<18||b.x+b.w/2<O+30||b.z-b.d/2>6||b.z+b.d/2< -136)continue;
       const x0=Math.floor((b.x-b.w/2-.7)/6),z0=Math.floor((b.z-b.d/2-.7)/6);
       for(let i=x0;i<=(b.x+b.w/2+.7)/6;i++)for(let j=z0;j<=(b.z+b.d/2+.7)/6;j++){
         const k=i*1024+j;if(!bins.has(k))bins.set(k,[]);bins.get(k).push(b);
@@ -7753,7 +7772,7 @@ function canopyPursuit(C,O,platforms,works){
     return true;
   }
   function open(x,y,z){
-    return inside(x,z)&&!blocked(x,y+.035,z,1.42,.38);
+    return inside(x,z)&&!blocked(x,y+.035,z,1.42,.38)&&!room.wet?.(x,y,z);
   }
   function step(x,z,y){
     const h=surface(x,z,y+.31);
@@ -7783,8 +7802,8 @@ function canopyPursuit(C,O,platforms,works){
     if(graph.has(key))return graph.get(key);
     const list=[];graph.set(key,list);
     if(!inside(x,z))return list;
-    const lo=C.floor.topAt(x,z),hi=surface(x,z,Infinity);
-    if(open(x,lo,z))list.push({x,y:lo,z});
+    const lo=C.floor.topAt(x,z),hi=surface(x,z,top);
+    if(lo>-50&&open(x,lo,z))list.push({x,y:lo,z});
     if(hi>lo+.03&&open(x,hi,z))list.push({x,y:hi,z});
     return list;
   }
@@ -7828,8 +7847,8 @@ function canopyPursuit(C,O,platforms,works){
     }
     push(from,0,null);
     return ()=>{
-      let quota=5;
-      while(heap.length&&seen.size<5600){
+      let quota=room.quota??5;
+      while(heap.length&&seen.size<limitNodes){
         if(!quota--||budget<=0)return;
         budget--;
         const v=heap[0],last=heap.pop();
@@ -7849,11 +7868,12 @@ function canopyPursuit(C,O,platforms,works){
       }
       const path=[];
       for(let v=closest;v;v=v.prev)path.push(v.p);
+      path.short=closest.p!==goal;
       return path.reverse();
     };
   }
   function follow(e,p,dt,time,peers){
-    if(time!==stamp){stamp=time;budget=48}
+    if(time!==stamp){stamp=time;budget=room.budget??48}
     let n=e.nav;
     const departing=!n&&e.hunting;
     if(!n||n.epoch!==epoch||n.hunt!==e.hunting)n=e.nav={epoch,hunt:e.hunting,path:[],retry:0,scan:0,stall:0};
@@ -7880,7 +7900,9 @@ function canopyPursuit(C,O,platforms,works){
         if(path){
           // Skip the grid origin if we can already reach the next node.
           if(n.departing&&path.length>1&&link(start,path[1]))path.shift();
-          n.departing=false;n.path=path;n.job=null;n.retry=path.length>1?.21:1}
+          n.departing=false;n.path=path;n.job=null;
+          // Another islet or the far side of a fence: hold the nearest edge, look again later.
+          n.retry=room.keep&&path.short?2.4:path.length>1?.21:1}
       }
       while(n.path.length&&Math.hypot(e.x-n.path[0].x,e.z-n.path[0].z)<.002&&Math.abs(start.y-n.path[0].y)<.32)n.path.shift();
       if(!n.safe&&n.path.length>1&&n.scan===.14){
@@ -7902,7 +7924,7 @@ function canopyPursuit(C,O,platforms,works){
     const turn=Math.atan2(dx,dz)-e.heading;
     if(len>.01)e.heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-10*dt));
     if(e.alert||len<.01||fire&&d>3||n.direct&&d<.8&&!F)return;
-    const stride=Math.min(len,dt*(e.hunting?3.15:2)),yaw=Math.atan2(dx,dz)+(fire?Math.PI:0);
+    const stride=Math.min(len,dt*(e.hunting?e.chase||3.15:2)),yaw=Math.atan2(dx,dz)+(fire?Math.PI:0);
     const sign=e.slot===0?-1:1;
     for(const a of n.direct?[0,.54,-.54,1.06,-1.06,1.67,-1.67]:[0]){
       const x=e.x+stride*Math.sin(yaw+a*sign),z=e.z+stride*Math.cos(yaw+a*sign),y=step(x,z,start.y);
@@ -7916,5 +7938,5 @@ function canopyPursuit(C,O,platforms,works){
     }
     if((n.stall+=dt)>.15){n.scan=n.retry=n.stall=0;n.path=[];n.job=null;n.safe=1.4;n.direct=false}
   }
-  return {refresh,court,clear,carrierSight,arc,floor,follow,surface,step,open};
+  return {refresh,court,clear,carrierSight,arc,floor,follow,surface,step,open,blocked,within:inside,search};
 }

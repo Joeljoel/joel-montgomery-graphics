@@ -5,6 +5,7 @@ import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ball,ring} from './models.js?v=0.386.0-dev';
 
 import {parkAsset} from './park-assets.js?v=0.261.0-dev';
+import {bombBlasts} from './bomb-blast.js?v=0.634.0-dev';
 import {glbFace,pixelVisor} from './enemy-face.js?v=0.323.0-dev';
 
 // Local +Z faces the target. The authored bind rotations lower the scoop to idle.
@@ -235,7 +236,9 @@ export function throwerEffects(scene,station){
     const puff=ring(g,new T.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:.7,depthWrite:false}),0,.05,0,.3,.05);puff.rotation.x=-Math.PI/2;puff.castShadow=false;
     g.visible=false;return {g,b,shadow,bits,puff};
   });
+  const blasts=bombBlasts(scene,4,.46);
   return t=>{
+    blasts(t,station.blasts);
     const e=station.enemy,pad=station.pad;
     const aiming=station.active&&!e.dead&&e.state==='aim';
     reticle.visible=aiming;
@@ -256,13 +259,15 @@ export function throwerEffects(scene,station){
       const fall=clamp(1-(b.y-pad.h)/6);
       p.shadow.position.set(b.x,pad.h+.05,b.z);
       p.shadow.scale.setScalar(splat?0:.7+.6*fall);p.shadow.material.opacity=.14+.22*fall;
-      p.puff.visible=splat;p.bits.forEach(m=>m.visible=splat);
-      if(splat){
+      // The star pop is a Spin's harmless knock-out. Real detonations draw from station.blasts.
+      const pop=splat&&b.popped;
+      p.puff.visible=pop;p.bits.forEach(m=>m.visible=pop);
+      if(pop){
         const u=clamp(b.splatT/station.t.SPLAT);
-        p.puff.position.set(b.x,pad.h+.06,b.z);p.puff.scale.setScalar(1+3.2*u);p.puff.material.opacity=.7*(1-u);
+        p.puff.position.set(b.x,b.y,b.z);p.puff.scale.setScalar(1+3.2*u);p.puff.material.opacity=.7*(1-u);
         p.bits.forEach((m,j)=>{
           const a=j/6*Math.PI*2+.4,r=.25+1.1*u;
-          m.position.set(b.x+Math.cos(a)*r,pad.h+.3+1.1*u*(1-u)*2.4,b.z+Math.sin(a)*r);
+          m.position.set(b.x+Math.cos(a)*r,b.y+1.1*u*(1-u)*2.4,b.z+Math.sin(a)*r);
           m.rotation.set(0,a,u*6);m.material.opacity=1-u*u;
         });
       }

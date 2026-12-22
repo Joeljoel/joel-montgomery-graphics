@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import ranges from './carrier-foot-ranges.js?v=0.464.0-dev';
-import {sockets,angle} from './carrier-steps.js?v=0.563.0-dev';
+import {sockets,angle} from './carrier-steps.js?v=0.634.0-dev';
 const up=new T.Vector3(0,1,0),X=new T.Vector3(1,0,0);
 export function carrierLegs(rig,hull,name,metal){
   const recipe=ranges[name],base=hull.geometry;

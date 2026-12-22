@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.628.0-dev';
+const buildVersion='0.637.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -332,12 +332,14 @@ function inConversation(){
   const near=canTalk();
   return speaker==='Pip'||speaker==='Bolt'?near==='Pip'||near==='Bolt':!!near&&speaker===near;
 }
+// Preserve the saved merchant ID and the shared conversation's turn order.
+function shopName(id){return id==='Pip'?'Bellabot':id}
 function showLine(){
   const [who,text]=lines[lineIndex];
   demo.shop.talking=who;
   chat.classList.toggle('pip',who==='Pip');
   document.querySelector('#shop-label').textContent=who==='Pip'?'SWIM SUPPLIES':'UPGRADES';
-  document.querySelector('#shop-who').textContent=who;
+  document.querySelector('#shop-who').textContent=shopName(who);
   document.querySelector('#shop-line').textContent=text;
   document.querySelector('#shop-next').textContent=lineIndex+1<lines.length?'Next':'Got it';
   chat.hidden=false;
@@ -353,7 +355,7 @@ function showChat(id){
     selectUpgrade(upgradePage,true);return;
   }else if(id==='Rivet'){
     lines=[['Rivet',shop.terraceGreeted?'Come on in!':
-      'I’m Rivet! Step inside for an upgrade.']];
+      'Thanks for the rescue! I’m Rivet. Step inside for an upgrade.']];
     if(!shop.greet(player))lines.push(['Rivet','I couldn’t save our introduction.']);
   }else{
     const first=!shop.greeted;
@@ -392,7 +394,7 @@ if(chat){
 }
 function objectiveContext(task,ringHelp){
   const shopTarget=demo.shop?.at?.(player);
-  if(shopTarget)return speaker? speaker==='counter'?'W / S · Select   E · Claim   Esc · Back':'E · Continue':shopTarget==='counter'?'E · Upgrades':'E · Talk to '+shopTarget;
+  if(shopTarget)return speaker? speaker==='counter'?'W / S · Select   E · Claim   Esc · Back':'E · Continue':shopTarget==='counter'?'E · Upgrades':'E · Talk to '+shopName(shopTarget);
   if(demo.bruiser?.phase==='caught')return 'Spin or Pulse the open panel';
   if(ringHelp||demo.opening?.playing||demo.bruiser?.fighting||demo.bruiser?.cleanup)return task;
   if(task.includes('Spin the landed bombs'))return 'Spin or Pulse the landed bombs';
@@ -662,8 +664,15 @@ function updateEnemies(dt){
     regroup:greybox.inPlaza(player)&&greybox.evac.lastStand(),
     hunting:greybox.starters.filter(e=>e.hunting&&!e.dead).length
   }:null;
+  const roster=greybox?.active&&greybox.roster;
+  if(roster&&dt)roster.tick(dt,rosterEnv);
   for(const e of enemies){
-    
+    if(e.roster){
+      if(!roster)continue;
+      if(!dt){roster.place(e,resetId,waterClock);continue}
+      // Far away costs one distance test. The bot keeps its place and its state.
+      if(!e.escortGun?.projectiles.length&&(e.dead||!roster.awake(e,player)&&!pulseShove.has(e)))continue;
+    }
     if(e.escortGun?.active){
       e.escortGun.stepProjectiles(dt,throwerEnv);
       if((e.dead||!e.station)&&!e.escortGun.projectiles.length)e.escortGun.active=false;
@@ -671,6 +680,7 @@ function updateEnemies(dt){
     if(pulseShove.size&&staggerPulse(e,dt))continue;
     if(dt&&!e.dead&&!e.cleared&&!e.entering&&
       (e!==throwerStation?.enemy||throwerStation.active)&&updateWaterDefeat(e))continue;
+    if(e.roster){roster.update(e,dt,player,rosterEnv);continue}
     if(!e.escort&&e.kind==='thrower'){throwerStation.update(e,dt,throwerEnv);continue}
     if(e.tankCrew&&e.entering)continue; // claw, arc and roll own the pose until grounded
     if(e.scrubDrop){
@@ -708,7 +718,7 @@ function updateEnemies(dt){
         if(dt&&(waterClock-e.defeatedAt<e.respawn||occupied))continue;
         e.path=e.phase;e.safeUntil=waterClock+.8;
       }
-    }else if(e.dead&&!away)continue;
+    }else if(e.dead&&(!away||dt&&greybox?.active&&greybox.sentries.includes(e)))continue;
     if(e.dead){e.dead=false;e.generation++;e.travel=0;e.stun=0}
     if(!dt){
       e.brace=e.laugh=e.alert=0;e.hunting=e.returning=false;
@@ -779,6 +789,15 @@ function updateEnemies(dt){
   if(demo?.greybox&&demo.active)demo.works.chaseTick?.(dt,worksEnv);
   if(chaseStation?.active)chaseStation.update(dt,chaseEnv);
 }
+// Park roster hooks. Cutscenes, rides and scripted holds never start or keep a chase.
+const rosterEnv={get time(){return waterClock},get player(){return player},damage:throwerEnv.damage,sound:throwerEnv.sound,health:throwerEnv.health,
+  get quiet(){const d=demo;return !health||!!(d.opening?.playing||d.canopy.intro||d.sliding||d.transit||d.washing||d.zapping||d.works.pipe||d.works.shot>0||d.works.chase?.holding)},
+  // Lose power in place. No hit-stop: nobody struck this one.
+  shortOut(e,near){
+    if(!near){e.dead=true;e.defeatedAt=waterClock;if(e.escortGun)e.escortGun.projectiles.length=0;return}
+    const f={age:0,duration:.43+.3*Math.random(),power:1,gen:e.generation,stationary:true,splash:0,sink:{surface:e.y+.25},spark:true,short:true};
+    e.pulseFall=f;pulseShove.set(e,f);sound('zap');
+  }};
 let attack=0,slide=0,skim=0,grinding=false,jetDelay=0;
 const spinDuration=.33,tumbleDuration=.82,spinHoldLimit=2.5;
 let npcSpinId=0;
@@ -842,8 +861,8 @@ function damage(x,z){
 }
 function defeat(e,spun=false,impactYaw=null){
   if(e.dead)return;
+  if(!e.pulseFall?.short)strike(.62);
   if(e.pulseFall)endShove(e);
-  strike(.62);
   const angle=impactYaw??Math.atan2(e.x-player.x,e.z-player.z);
   e.launchX=spun?Math.sin(angle):0;
   e.launchZ=spun?Math.cos(angle):0;
@@ -1030,9 +1049,9 @@ function hitPatrol(e,s,dx,dz,power){
   const heavy=power>=.71&&!aerial;
   const duration=heavy?1.69:.58+.49*power;
   const pushTime=.21+.17*power;
-  const beyondHome=e.hunts&&!e.escort&&!e.scrubDrop&&
+  const beyondHome=e.hunts&&!e.roster&&!e.escort&&!e.scrubDrop&&
     (!inBounds(e.home,e.x+travel*dx,e.z+travel*dz,-.56)||Math.abs(ground-e.y)>.08);
-  const back=e.starter||!(e.hunting||e.returning||e.scrubDrop||e.escort)||travel!==legal||e.respawn||beyondHome;
+  const back=e.starter||!(e.roster||e.hunting||e.returning||e.scrubDrop||e.escort)||travel!==legal||e.respawn||beyondHome;
   const f={x:e.x,z:e.z,y:e.y,bx:old?.bx??e.x,bz:old?.bz??e.z,by:old?.by??e.y,
     dx:travel*dx,dz:travel*dz,ground,age:0,gen:e.generation,heading:e.heading||0,
     face:Math.atan2(-dx,-dz),power,heavy,pushTime,duration,back,sink:drop};
@@ -1079,6 +1098,7 @@ function staggerPulse(e,dt){
   if(!f)return false;
   if(!dt||e.dead||e.generation!==f.gen){endShove(e);return false}
   f.age+=dt;
+  if(f.short){if(f.age>=f.duration)defeat(e);return true}
   if(f.spark){
     const surface=submergedEnemySurface(e);
     if(surface===null){endShove(e);return false}
@@ -2184,8 +2204,11 @@ function reset(area=false){
   // Keep the two bowls out of the shared camera and encounter geometry.
   if(greybox&&demo===greybox)platforms.splice(platforms.length-greybox.platforms.length-greybox.fountain.steps.length);
   if(area==='greybox')platforms.push(...greybox.fountain.steps,...greybox.platforms);
+  const retried=area==='greybox'&&demo===greybox&&!!greybox?.active;
   if(demo)demo.active=false;
   demo=area==='greybox'?greybox:area==='park'?lands:practicePark;
+  // Only a retry on the same map is a defeat. Loading or travelling back keeps every bot as it was.
+  if(greybox)greybox.roster.fell=retried;
   demo?.reset(player,area==='demo'||area==='park'||area==='greybox');
   if(demo?.active)score.textContent=demo.greybox?'Splash Heights (Greybox)':demo.land?'Splash Heights Demo':'Slide repair';
   if(area===true){player.y=dock.h;player.z=dock.z}

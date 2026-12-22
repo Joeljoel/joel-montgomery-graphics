@@ -1,4 +1,5 @@
 import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.559.0-dev';
+import {bowHats,wearsBowHat} from './bow-hat.js?v=0.631.0-dev';
 import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.483.0-dev';
 import {guestShadows} from './guest-shadows.js?v=0.352.0-dev';
 import {guestMaterial,guestSlot} from './guest-art.js?v=0.483.0-dev';
@@ -307,7 +308,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     const kid=a.role==='guest'&&Boolean(a.kid??children[a.zone]?.includes(slot));
     if(a.ringIndex!==undefined)ringSize?.(a,kid);
     const wardrobe=visitorWardrobe(a,kid,slot);
-    return {a,kid,wardrobe,rig:null,near:false,h:null,M:new T.Matrix4(),tick:0,shown:false};
+    return {a,kid,wardrobe,bowHat:wearsBowHat(a,kid,slot,wardrobe),rig:null,near:false,h:null,M:new T.Matrix4(),tick:0,shown:false};
   });
   const far=[...agents.map(x=>({src:x})),...extra.map(e=>({extra:e,M:new T.Matrix4(),tick:0}))];
   const n=far.length,pose=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
@@ -321,6 +322,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   if(gear)parent.add(gear.mesh);
   const clothes=farClothes(far.filter(f=>f.outfit).length);
   if(clothes)parent.add(clothes.mesh);
+  const hats=bowHats(parent,agents.filter(x=>x.bowHat).length);
   for(const m of [accentMesh,darkMesh]){m.receiveShadow=true;m.frustumCulled=false;m.count=0;parent.add(m)}
   const col=new T.Color();far.forEach((f,i)=>{accentMesh.setColorAt(i,col.set(f.src?f.src.a.accent:f.extra.accent))});
   // Instance colours follow the slot, so slots are fixed per entry and the drawn ones are packed by a remap.
@@ -363,7 +365,8 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     // Debug-only cost sampling: globalThis.crowdOff hides the whole crowd (tiers and rigs) for an A/B frame time.
     candidates.length=0;
     if(proxies)proxies.batch.count=0;
-    if(globalThis.crowdOff){accentMesh.count=darkMesh.count=0;if(gear)gear.mesh.count=0;if(clothes)clothes.mesh.count=0;for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
+    hats?.begin();
+    if(globalThis.crowdOff){accentMesh.count=darkMesh.count=0;if(gear)gear.mesh.count=0;if(clothes)clothes.mesh.count=0;hats?.flush();for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
     const dt=last===null?0:Math.min(.1,Math.max(0,time-last));last=time;
     ox=parent.position.x;const cx=camera.position.x-ox,cy=camera.position.y,cz=camera.position.z;
     PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);fr.setFromProjectionMatrix(PM);
@@ -404,6 +407,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
           candidates.push(f);
         }
       }
+      if(x?.bowHat&&dist<FAR+PRE_MARGIN)hats.request();
       if(x&&dist<46)raftGuest?.(x.a,q,x.kid);
       const gait=x?.a.gait,lounge=q.react||q.ejected||q.swim?0:(q.lounge||0);
       const loungeBob=lounge*.034*Math.sin(time*1.6+(x?.a.ringIndex||0)*1.7);
@@ -439,6 +443,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         if(q.bank!==undefined||q.splash!==undefined||q.style)x.h=q.h;
         if(x.near){
           const r=x.rig,b=r.bot,t=time+r.seed;r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);b.root.rotation.y=x.h;
+          if(x.bowHat)hats.near(b);
           offer(f,b,q,dist);
           if(!q.react?.motion)resetReactionRig(b);
           if(x.a.shelter)b.head.rotation.z=0;
@@ -659,8 +664,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         clothes.pose.setXYZW(kOutfit,pose.getX(k),pose.getY(k),pose.getZ(k),pose.getW(k));
         clothes.selection.setXYZW(kOutfit,...f.outfit);kOutfit++;
       }
+      if(x?.bowHat)hats.far(M,Math.abs(pose.getY(k)),reaction?0:pose.getW(k));
       k++;
     }
+    hats?.flush();
     for(const f of previous)if(!picks.includes(f))f.bot.cast(false);
     previous.length=0;
     for(const f of picks){f.bot.cast(true);previous.push(f)}

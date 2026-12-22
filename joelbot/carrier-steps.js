@@ -20,18 +20,18 @@ export function carrierSteps(bed,onPlant=()=>{}){
     turn+=(rate-turn)*(1-Math.exp(-17*dt));
     jump=Math.max(0,jump-dt);if(Math.abs(change)>.40)jump=.70;
     landing=Math.max(0,landing-dt);
-    const steppingAllowed=!['lob','sweep','hurt','dead'].includes(b.state);
-    const quiet=b.state==='aim';
+    const steppingAllowed=!['lob','sweep','dead'].includes(b.state);
+    const quiet=b.state==='aim',reel=b.state==='hurt';
     if(dt<=0)return {feet,body,turn,lift:0,step:null};
     if(!step&&steppingAllowed){
       const options=feet.map((f,i)=>{
         const dst=target(b,bed,i),err=Math.hypot(f.x-dst.x,f.z-dst.z);
         const side=Math.sign(turn||change||1);
-        return {f,i,err,p:err+.038*sockets[i][0]*side-.022*sockets[i][1]*side};
+        return {f,i,err,p:err+.038*sockets[i][0]*side-(reel?.05*sockets[i][1]:.022*sockets[i][1]*side)};
       }).sort((a,b)=>b.p-a.p||a.i-b.i);
-      const o=options[0], threshold=b.pacing?.38:Math.abs(turn)>.18?.30:.24;
+      const o=options[0], threshold=reel?.13:b.pacing?.38:Math.abs(turn)>.18?.30:.24;
       if(o.err>threshold){
-        const d=b.pacing?.345:clamp(.26-o.err*.047,.156,.244),yaw=b.heading+clamp(turn*d*.56,-.22,.22);
+        const d=reel?.15:b.pacing?.345:clamp(.26-o.err*.047,.156,.244),yaw=b.heading+clamp(turn*d*.56,-.22,.22);
         // Lead the landing a fraction of one step. The planted foot
         // then stays fixed in world space as the shell moves over it.
         const to=target(b,bed,o.i,yaw);

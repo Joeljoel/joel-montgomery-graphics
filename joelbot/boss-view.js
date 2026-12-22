@@ -1,7 +1,8 @@
 import {backupFinish} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
-import {loadCarrier} from './canopy-boss-art.js?v=0.565.0-dev';
-import {carrierSteps} from './carrier-steps.js?v=0.563.0-dev';
+import {loadCarrier} from './canopy-boss-art.js?v=0.634.0-dev';
+import {carrierSteps} from './carrier-steps.js?v=0.634.0-dev';
+import {bombBlasts} from './bomb-blast.js?v=0.634.0-dev';
 import {wreckFx} from './canopy-boss-wreck.js?v=0.558.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
@@ -15,6 +16,26 @@ const VARIANTS={
   tidal:{name:'Tidal',shell:0x2aa7a6,shell2:0x1c7f88,trim:0xf2e8cb,accent:0x2d86c4,scoop:0x2aa7a6,lining:0x14566c,emblem:'drop',moss:false,wave:true},
   stone:{name:'Stone',shell:0x7f838c,shell2:0x636770,trim:0xc98860,accent:0x5aa047,scoop:0x80848d,lining:0x4c4f57,emblem:'clover',moss:true,wave:false}
 };
+// Reaction to a counted bomb, on the encounter's own hurt/dead clock. The first hit is a sharp flinch
+// and a high guard; the second reels longer with the arm wheeling before a late guard; the last starts
+// to guard and loses power, handing over to the existing shutdown, alarm and explosion.
+const REACT=[
+  {back:.34,arm:.42,up:.17,hold:.98,down:.36,shake:1.18,side:1},
+  {back:.52,arm:.72,up:.46,hold:1.16,down:.36,shake:1.24,side:-1},
+  {back:.26,arm:.20,up:.10,hold:.27,down:.40,shake:9,side:1}
+];
+function reaction(u,n){
+  const r=REACT[n-1],e=(a,d)=>smooth(clamp((u-a)/d)),last=n===3;
+  const snap=e(0,.075)*(1-e(.12,r.back)),guard=e(r.up,.2)*(1-e(r.hold,r.down))*(last?.62:1);
+  const wheel=n===2?.16*Math.sin((u-.1)*15)*e(.1,.1)*(1-e(.55,.3)):0;
+  const arm=(e(.01,.11)*(1-e(.15,r.arm))+wheel)*(last?.8:1);
+  const shake=u>r.shake?Math.sin((u-r.shake)*27)*(1-e(r.shake+.08,.36)):0;
+  // Startled wide, squeezed shut on the flinch, peeking under the arm, then a blink clear.
+  const eye=last?(u<.21?1.3:u<.4?.124:null)
+    :u<(n===2?.33:.25)?1.3:u<r.up+.42?.15:u<r.hold?(n===2&&u>.95?.7:.45):u<r.shake+.06?1.15:u<r.shake+.17?.1:1;
+  return {snap:last?.7*snap:snap,guard,arm,shake,eye,side:r.side,sway:Math.sin(u*17)*Math.exp(-3.4*u),
+    sink:last?0:e(.1,.2)*(1-e(r.hold,.4)),tremble:Math.sin(u*41)};
+}
 function starShape(r=1,ri=.45){
   const s=new T.Shape();
   for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,k=i%2?ri:1,x=Math.cos(a)*r*k,y=Math.sin(a)*r*k;i?s.lineTo(x,y):s.moveTo(x,y)}
@@ -159,12 +180,11 @@ export function bossEffects(scene,station,contact=()=>{}){
     const fill=part(g,new T.CircleGeometry(R,32),new T.MeshBasicMaterial({color:0xff6a2a,transparent:true,opacity:.18,depthWrite:false}),0,.045,0);fill.rotation.x=-Math.PI/2;
     const cue=impactRing(g);
     const shadow=part(g,new T.CircleGeometry(.6,16),new T.MeshBasicMaterial({color:0x2a1a30,transparent:true,opacity:.3,depthWrite:false}),0,.05,0);shadow.rotation.x=-Math.PI/2;
-    const bits=Array.from({length:8},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0xffd23a,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.3);g.add(m);return m});
     const trail=Array.from({length:3},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0x6af0ff,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.24);g.add(m);return m});
-    const burst=ring(g,new T.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:.8,depthWrite:false}),0,.1,0,.5,.1);burst.rotation.x=-Math.PI/2;
     g.traverse(m=>{m.castShadow=false});g.visible=false;
-    return {g,b,fuse,hot,blast,fill,cue,shadow,bits,trail,burst};
+    return {g,b,fuse,hot,blast,fill,cue,shadow,trail};
   });
+  const blasts=bombBlasts(scene,3,1);
   const tmp=new T.Vector3();
   // v0.328 wreck: free debris, fragments and the burst, one set per skin. It keeps running after the
   // boss retires (culvert open) and is cleared on reset, exit or a new encounter.
@@ -180,6 +200,7 @@ export function bossEffects(scene,station,contact=()=>{}){
     if(bo.generation!==seenGen||(!station.active&&!station.retired)){if(!clean||bo.generation!==seenGen)clearWreck();seenGen=bo.generation}
     for(const k of Object.keys(wrecks)){if(k!==vkey&&wrecks[k].pieces+wrecks[k].fragments)wrecks[k].clear();wrecks[k].step(dt)}
     if(courtView)wrecks[vkey]?.clearView(courtView);
+    blasts(t,station.blasts);
     for(const k of Object.keys(models))models[k].root.visible=station.active&&k===vkey;
     if(!station.active){stepper.clear();ret.visible=false;sweepG.visible=false;pool.forEach(p=>p.g.visible=false);return}
     const m=models[vkey];
@@ -187,13 +208,14 @@ export function bossEffects(scene,station,contact=()=>{}){
     if(!m.requested)loadCarrier(m,VARIANTS[vkey].name);
     const st=bo.state,u=bo.stateT,hits=bo.hits;
     const dead=st==='dead',deadK=dead?smooth(clamp((t-bo.defeatedAt)/1.2)):0;
+    const react=hits>0&&(st==='hurt'||dead&&u<.75)?reaction(u,Math.min(3,hits)):null;
     // Pose.
     let a1=.15,a2=.35,sz=.2,tilt=0,glow=0,showBall=false,eyeK=1;
     if(st==='idle'||st==='recover'||st==='wait'){a1=.2+.03*Math.sin(t*1.6);a2=.4;sz=.15}
     if(st==='aim'){const k=smooth(clamp(u/.7));a1=.2-.45*k;a2=.4+.9*k;sz=.15-.45*k;tilt=-.1*k;showBall=true;glow=.5+.5*Math.sin(u*24)*clamp(u/.3);eyeK=1.25}
     else if(st==='lob'){const k=smooth(clamp(u/.35));a1=-.25+1.6*k;a2=1.3-1.0*k;sz=-.3+.4*k;tilt=-.1+.28*k;showBall=!bo.released;glow=.3}
     else if(st==='wait'||st==='recover'){tilt=.05}
-    if(st==='hurt'){const k=clamp(u/.35);tilt=-.22*Math.sin(Math.min(1,k)*Math.PI)+.05*Math.sin(u*34)*(1-k);a1=.5;a2=.2;eyeK=.45}
+    if(st==='hurt'){const k=clamp(u/.35);tilt=-.22*Math.sin(Math.min(1,k)*Math.PI)+.05*Math.sin(u*34)*(1-k);a1=.5;a2=.2;eyeK=react?.eye??.45}
     if(hits>=2&&!dead){a1+=.35;a2-=.2;tilt+=.05}
     if(dead){a1=.9*deadK+.2*(1-deadK);a2=.1;sz=.3;eyeK=0}
     m.root.position.set(bo.x,bo.y-.45*deadK,bo.z);m.root.rotation.set(0,bo.heading,0);
@@ -227,6 +249,17 @@ export function bossEffects(scene,station,contact=()=>{}){
     }
     m.display.faceOpen.value=dead?(bo.stage==='recoil'?.124:-1):eyeK;
     m.poseCarrier?.(st,u,hits,deadK,tilt,eyeK,t,station.t,bo.stage,bo.gate);
+    if(react&&!cut){
+      if(m.hitReact)m.hitReact(react);
+      else{
+        const g=react.guard;
+        m.body.rotation.x-=.13*react.snap;m.body.rotation.y=.15*react.side*react.snap;
+        m.head.rotation.x-=.3*react.snap;m.head.rotation.y=.28*(react.side*react.snap+react.shake);
+        m.shoulder.rotation.x-=1.25*react.arm;m.elbow.rotation.x-=.5*react.arm;
+        m.claw.rotation.x+=(-2.05-m.claw.rotation.x)*g;m.claw.rotation.z-=.42*g;
+        m.claw.position.x-=.75*g;m.claw.position.z+=1.5*g;m.claw.position.y+=.35*g;
+      }
+    }else if(!m.hitReact){m.body.rotation.y=0;m.head.rotation.y=0}
     const gait=cut?.bridge?null:stepper.pose(bo,dt,!!cut||dead||!m.stepCarrier);
     m.stepCarrier?.(gait,bo,dt,groundAt,contact);
     if(!cut&&!dead&&bo.clawCounter){
@@ -317,8 +350,8 @@ export function bossEffects(scene,station,contact=()=>{}){
     m.steam.forEach((s,i)=>{s.visible=hits>=1&&!dead;const k=((t*.6+i/4)%1);s.position.set(-1.6,3.9+k*2.4,-.3);s.scale.setScalar(.7+k*1.5);s.material.opacity=.5*(1-k)});
     m.smoke.forEach((s,i)=>{s.visible=hits>=2;const k=((t*.5+i/5)%1);s.position.set(-1.6+Math.sin(i)*.4,(bo.stage==="wreck"?1:3.3)+k*3,1.3);s.scale.setScalar(.9+k*2);s.material.opacity=(dead?.8:.55)*(1-k)});
     m.sparks.forEach((s,i)=>{s.visible=hits>=2&&(!dead||bo.stage==="recoil")&&Math.sin(t*22+i*2.1)>.1;s.position.set(-2.5+Math.sin(t*9+i)*.5,3.3+Math.cos(t*7+i*2)*.5,.7);s.rotation.z=t*8+i});
-    // Hit flash and star pop.
-    const since=t-bo.lastHitAt;m.flash.material.opacity=since>=0&&since<.28?.9*(1-since/.28):0;
+    // Brief contact flash. The detonation itself is drawn at the bomb.
+    const since=t-bo.lastHitAt;m.flash.material.opacity=since>=0&&since<.14?.4*(1-since/.14):0;
     const blast=bo.stage==='explosion',b=clamp((u-2.4)/.6);
     m.flash.scale.set(7,6,1);m.flash.material.color.setHex(blast?0xffa040:0xffffff);
     if(blast){
@@ -355,7 +388,7 @@ export function bossEffects(scene,station,contact=()=>{}){
     // Bombs.
     pool.forEach((p,i)=>{
       const b=station.bombs[i];p.g.visible=!!b;if(!b)return;
-      const R2=station.t.BLAST_R,F=station.t.FUSE;
+      const F=station.t.FUSE;
       const ground=b.state==='ground',boom=b.state==='boom',burst=b.state==='burst',ret2=b.state==='return',fl=b.state==='flight';
       p.g.position.set(0,0,0);
       p.b.visible=!boom&&!burst;
@@ -378,13 +411,6 @@ export function bossEffects(scene,station,contact=()=>{}){
       }
       p.shadow.visible=fl||ret2;p.shadow.position.set(b.x,b.ground+.05,b.z);p.shadow.scale.setScalar(.7+.5*clamp(1-(b.y-b.ground)/6));
       p.trail.forEach((s,j)=>{s.visible=ret2;if(ret2){const d=(j+1)*.09;s.position.set(b.x-b.vx*d,b.y-b.vy*d,b.z-b.vz*d);s.rotation.set(0,0,t*10+j);s.material.opacity=1-j*.28}});
-      p.burst.visible=boom||burst;p.bits.forEach(s=>s.visible=boom||burst);
-      if(boom||burst){
-        const uu=clamp(b.boomT/(boom?station.t.BOOM:station.t.BURST)),rr=(boom?R2:1.4)*(.2+.8*smooth(uu));
-        p.burst.position.set(b.x,b.ground+.1,b.z);p.burst.scale.setScalar(rr/.5);p.burst.material.opacity=.8*(1-uu);
-        p.bits.forEach((s,j)=>{const a=j/8*Math.PI*2,rad=rr*(.55+.3*(j%2)),h=boom?.4+1.6*uu*(1-uu)*3:b.y+.4+1.5*uu;
-          s.position.set(b.x+Math.cos(a)*rad,boom?b.ground+h:h,b.z+Math.sin(a)*rad);s.rotation.set(0,a,uu*7);s.material.opacity=1-uu*uu;s.scale.setScalar(boom?.38:.3)});
-      }
     });
   };
 }

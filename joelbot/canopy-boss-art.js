@@ -1,7 +1,7 @@
 import {coat,finishBatch,polished} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {carrierLegs} from './carrier-legs.js?v=0.563.0-dev';
+import {carrierLegs} from './carrier-legs.js?v=0.634.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 const ease=x=>T.MathUtils.smoothstep(x,0,1),up=new T.Vector3(0,1,0);
@@ -214,6 +214,27 @@ export function loadCarrier(m,name){
       Claw.rotation.z-=.42*k;
       PincerL.rotation.z-=.28*k;PincerR.rotation.z+=.28*k;
       extend(Claw.position.distanceToSquared(clawHome)>.002);
+    };
+    // A returned bomb: torso thrown back, throwing arm flung past the shoulder, the claw arm swung
+    // across the visor. Runs after poseCarrier and before the legs, so planted boots stay planted.
+    m.hitReact=p=>{
+      rig.rotation.x-=.15*p.snap+.05*p.guard;rig.rotation.y+=.15*p.side*p.snap-.10*p.guard;
+      rig.rotation.z+=.05*p.side*p.sway;rig.position.y-=.17*p.sink;
+      Head.rotation.x-=.36*p.snap-.17*p.guard;Head.rotation.y+=.30*p.side*p.snap+.26*p.shake+.16*p.guard;
+      Head.rotation.z+=.16*p.side*p.snap+.05*p.shake;Head.position.z-=.22*p.snap;
+      const a=p.arm;
+      tip.x-=.12*a;tip.y+=1.05*a;tip.z-=1.65*a;elbow.x+=.1*a;elbow.y+=.72*a;elbow.z-=1.02*a;
+      Cup.position.copy(tip);Cup.rotation.x-=.95*a;Cup.rotation.z+=.2*a;
+      joint.set(0,-.83,0).applyQuaternion(Cup.quaternion).add(tip);
+      link(Boom,shoulder,elbow);link(Forearm,elbow,joint);
+      const g=p.guard;
+      if(g>.001){
+        Claw.rotation.x+=(-1.28-Claw.rotation.x)*g;Claw.rotation.y+=(-1.95-Claw.rotation.y)*g;Claw.rotation.z+=(.12-Claw.rotation.z)*g;
+        Claw.position.x+=.42*g;Claw.position.y+=(.12+.05*p.tremble)*g;Claw.position.z+=.62*g;
+        PincerL.rotation.z-=.24*g;PincerR.rotation.z+=.24*g;
+        extend(Claw.position.distanceToSquared(clawHome)>.002);
+      }
+      if(p.eye!=null)display.faceOpen.value=p.eye;
     };
     m.poseCarrier=(state,u,hits,fall,tilt,eye,t,durations,stage,gate=1)=>{
       const aiming=state==='aim',lob=state==='lob',dead=hits===3,sweep=state==='sweep';

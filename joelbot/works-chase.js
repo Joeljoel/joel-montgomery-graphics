@@ -37,6 +37,9 @@ globalThis.createWorksChase=function(d,w){
   };
   let env=null;
   const nearCrawler=(b,base)=>Math.abs(real.y-H)<8&&Math.hypot(real.x-OX()-b.z,real.z-DZ-base+b.x)<36;
+  // One-shot score hooks. Each is raised by the state change or contact itself, so it follows a late
+  // Spin or a repeated slam. audio.js decides whether a hook has music; most are reserved and silent.
+  const musicHit=name=>globalThis.joelAudio?.crawlerCue?.(name);
   // Cues use the gallery's existing notice line; the demo banner stays quiet.
   const say=(m,t=2.6)=>{d.message=m;d.notice=t};
   const penv={get player(){return P},get time(){return env.time},
@@ -44,6 +47,8 @@ globalThis.createWorksChase=function(d,w){
       // panicPose marks the actual sweep index before it dispatches contact.
       if(oil.phase==='wild'&&boss.mode==='blind'&&oil.hit===0)return;
       if(st.state!=='slam'||guardedTarget())env.damage(OX()+z,DZ+ZC-x)},sound:k=>{
+      if(k==='crawlerOilRoar'&&nearCrawler(boss,ZC))
+        globalThis.joelAudio?.reaction?.('oil',Math.hypot(real.x-OX()-boss.z,real.z-DZ-ZC+boss.x));
       if(!k.startsWith('crawler')||nearCrawler(boss,ZC)&&
         !(k==='crawlerDrag'&&oil.phase==='ready'&&boss.z>=oil.z-S.hold-.025))env.sound(k);
     },health:()=>env.health()};
@@ -384,7 +389,7 @@ globalThis.createWorksChase=function(d,w){
     const state=st.state;real=p;
     st.state='chasing';st.spin(P,penv);
     if(oil.phase==='ready'){st.state=state;return false}
-    say('Oil on the visor · Run for the transfer pipe',1.6);
+    musicHit('oil');say('Oil on the visor · Run for the transfer pipe',1.6);
     if(guard.pull){guard.pull=null;M.grab=null;st.worksGrip=false;arms[0].grip=0}
     if(guard.phase!=='off'){
       // Interrupt the unreleased attack only. A committed throw still lands.
@@ -416,7 +421,7 @@ globalThis.createWorksChase=function(d,w){
     const t=M.t;
     if(!M.burst){
       M.burst={};M.drop=0;M.holding=true;env.capture();B.doorOpen=true;w.arena.broken=true;B.lock=true;st.active=true;say('The crawler breaks out!',2.4);
-      env.sound('breach');env.sound('splash');
+      env.sound('breach');env.sound('splash');musicHit('breach');
     }
     // Claw out of the doorway, both arms reaching through and planting on the deck.
     const out=ease(t/.62);
@@ -503,13 +508,14 @@ globalThis.createWorksChase=function(d,w){
     resetGuard();
     M.state='grab';M.t=0;M.grab={side:1,age:0,stage:'reach',slams:0};
     boss.mode='grab';boss.zone=null;boss.pulling=false;boss.lean=boss.twist=boss.bank=0;
-    st.worksGrip=true;env.sound('rail');restArms();
+    st.worksGrip=true;env.sound('rail');restArms();musicHit(M.leash?'retrieve':'reach');
   }
   M.escape=()=>{
     if(!M.holding||M.state!=='grab'||M.grab?.stage!=='hold'||!env.health())return false;
     M.cast={pull:span(M.grab.age,1.39,.26),x:P.x,y:P.y-H,z:P.z,lean:boss.lean,heave:boss.heave};
     M.state=M.leash?'return':'breakout';M.landed=false;M.t=0;M.grab=null;M.hit=true;
-    env.spinFree();env.sound('impact');say('Visor hit!',.8);
+    globalThis.joelAudio?.reaction?.('escape');
+    env.spinFree();env.sound('impact');musicHit('spin-hit');say('Visor hit!',.8);
     return true;
   };
   function heldAt(x,y,z){
@@ -531,7 +537,7 @@ globalThis.createWorksChase=function(d,w){
       open=.41-.34*span(t,.48,.10);
       if(t>=.58){
         g.from={x:P.x,y:P.y-H,z:P.z};B.lock=M.holding=true;env.capture();
-        env.sound('grab');stage('hoist');
+        env.sound('grab');stage('hoist');musicHit('catch');
       }
     }else{
       const from=g.from;
@@ -551,7 +557,7 @@ globalThis.createWorksChase=function(d,w){
               mix(from.z,boss.z+radius*Math.cos(angle),through));
           }
         }else carry(mix(from.x,lift.x,u),mix(from.y,lift.y,u)+.59*Math.sin(u*Math.PI),mix(from.z,boss.z+lift.z,u));
-        if(t>=.73){stage('hold');env.sound('rail');say('Spin to hit the visor!',1.7)}
+        if(t>=.73){stage('hold');env.sound('rail');musicHit('hold');say('Spin to hit the visor!',1.7)}
       }else if(g.stage==='hold'){
         const u=span(t,1.4,.26);
         heldAt(lift.x,lift.y+.045*Math.sin(7*t)+.54*u,lift.z+.27*u);
@@ -562,14 +568,14 @@ globalThis.createWorksChase=function(d,w){
         heldAt(mix(lift.x,ground.x,u),mix(lift.y+.54,0,u),mix(lift.z+.27,ground.z,u));
         boss.lean=mix(-.175,.29,u);boss.heave=-.25*u;
         if(u===1){
-          g.slams++;stage('floor');env.deckHit();env.sound('impact');env.pain(OX()+boss.z,DZ+ZC-boss.x);
+          g.slams++;stage('floor');env.deckHit();env.sound('impact');musicHit('failed-slam');env.pain(OX()+boss.z,DZ+ZC-boss.x);
           M.scrapes.push({x:P.x,z:P.z,age:0,big:true});
           if(!env.health()){M.holding=B.lock=st.worksGrip=false;M.grab=null;M.state='defeat';return}
           heldAt(ground.x,0,ground.z);env.capture();say('Caught again · Spin when lifted',1.2);
         }
       }else{
         heldAt(ground.x,0,ground.z);boss.lean=.29-.355*span(t,0,.34);boss.heave=-.25*(1-span(t,0,.22));
-        if(t>=.59){g.from={x:P.x,y:0,z:P.z};stage('hoist');env.sound('grab')}
+        if(t>=.59){g.from={x:P.x,y:0,z:P.z};stage('hoist');env.sound('grab');musicHit('relift')}
       }
       real.face=-Math.PI/2+boss.yaw;
       const q=gripLocal();
@@ -612,7 +618,7 @@ globalThis.createWorksChase=function(d,w){
         carry(px+(7.95-px)*span(v,.29,air-.29),Math.max(0,py+up*v-g*v*v*.5),launch+speed*(v+.12*slide*(2-slide)));
         P.vz=speed*(1-slide);P.vy=v<air?up-g*v:0;const side=clamp((v-.29)/(air-.29),0,1);
         P.vx=(7.95-px)*6*side*(1-side)/(air-.29);
-        if(v>=air&&!M.landed){M.landed=t;env.down();env.sound('impact')}
+        if(v>=air&&!M.landed){M.landed=t;env.down();env.sound('impact');musicHit('throw-land')}
       }
     }
     const extend=span(t,release,.10),follow=span(t,contact,.22),fold=span(t,.65,.55);
@@ -624,7 +630,7 @@ globalThis.createWorksChase=function(d,w){
     L.ex+=.67*Math.sin(swing*Math.PI);L.ey+=.34*Math.sin(swing*Math.PI);
     if(!B.gateOpen&&boss.z+L.z+tip>=face-1e-6){
       B.openGate();M.tear={at:t,x:boss.z+L.z+tip,z:ZC-boss.x-L.x};
-      env.sound('tear');env.sound('breach');
+      env.sound('tear');env.sound('breach');musicHit('wall-breach');
     }
     const settle=(a,k)=>{
       if(!k)return;
@@ -637,7 +643,7 @@ globalThis.createWorksChase=function(d,w){
       mix(1.9,140.32-boss.z,reach),mix(-.2,-Math.PI,reach),.08*(1-reach),3.1+.61*reach);
     R.yaw=-1.1*(1-reach);R.ex=mix(R.ex,-3.62,reach);
     if(t>.91&&!B.capOff&&R.y+H+tip>=25.035){
-      B.capOff=true;M.capFall={t:0};M.wet=1;env.sound('cap');env.sound('splash');
+      B.capOff=true;M.capFall={t:0};M.wet=1;env.sound('cap');env.sound('splash');musicHit('water');
     }
     settle(R,span(t,1.07,.53));
     if(t>=2.18&&M.holding){
@@ -661,13 +667,13 @@ globalThis.createWorksChase=function(d,w){
       R.ey+=load-.55*blow;R.ez+=1.25*blow;
       if(!B.torn&&boss.z+R.z+tip>=face-1e-6&&straighten===1){
         M.rip={at:t,x:boss.z+R.z+tip,z:ZC-boss.x-R.x};B.tearFrame();
-        env.sound('tear');env.sound('impact');
+        env.sound('tear');env.sound('impact');musicHit('second-tear');
       }
       settle(R,span(t,second+.21,.34));
     }
     if(t>=4.76){
       M.state='enter';M.t=0;boss.mode='drag';boss.gait=0;
-      B.startArrivals();env.sound('rail');say('Bait a slam on the blue coolant window',3);
+      B.startArrivals();env.sound('rail');musicHit('enter');say('Bait a slam on the blue coolant window',3);
     }
   }
   // Steer toward the live target as the hull clears the two jambs.
@@ -936,6 +942,22 @@ globalThis.createWorksChase=function(d,w){
   };
   const inArena=p=>{const x=p.x-OX(),z=p.z-DZ;return x>146.6&&x<175.2&&z>-32.3&&z<-7.7&&p.y>19.4&&p.y<27.5};
   const inBay=p=>p.x-OX()>F.stopZ+3.2&&inArena(p);
+  // The encounter owns the score from the breach until B.freeze(). Ownership is the default: only the
+  // listed quiet states release it, so a new scripted state cannot drop back to the zone music.
+  // Returns the action-layer weight 0..1, or -1 when the score is not ours. B.finish() is only a save
+  // point halfway through the breakout and must never end it. The box spans catwalk, doorway and arena.
+  const inWorks=p=>{const x=p.x-OX(),z=p.z-DZ;return x>70&&x<178&&z>-36&&z<-3&&p.y>17&&p.y<33};
+  M.scoreLevel=(p,alive=true)=>{
+    const s=M.state,a=arena.state;
+    if(w.cleared||B.frozen||s==='idle'||s==='parked'&&a==='off')return -1;
+    if(!M.holding&&!inWorks(p))return -1;
+    if(a==='freeze')return 0;
+    // Defeat screen, or a reloaded crawler still dormant: the same bed, held back.
+    if(!alive||s==='parked'&&a==='wait')return .36;
+    // Water in the drive: a dip between two real contacts, the cap and the second tear.
+    if(s==='breakout'&&B.capOff&&!B.torn)return .58;
+    return s==='grab'||s==='breakout'||s==='return'||a==='slam'?1:.72;
+  };
   // The leash only arms after Joelbot has actually occupied the room.
   // Store the crossing even during the second tear and the entry haul.
   function watchExit(){
@@ -991,7 +1013,7 @@ globalThis.createWorksChase=function(d,w){
       const travel=3.65*v/flight;
       carry(x+travel*s,Math.max(0,2.64+v*(up-g*v/2)),z+travel*c);
       P.vy=v<flight?up-g*v:0;
-      if(v===flight&&!M.landed){M.landed=t;env.deckHit();env.sound('impact')}
+      if(v===flight&&!M.landed){M.landed=t;env.deckHit();env.sound('impact');musicHit('return-land')}
     }
     const q=gripLocal();
     if(t<=.25)clasp(a,q.x,q.y,q.z,1,.075+.25*u);
@@ -1120,7 +1142,7 @@ globalThis.createWorksChase=function(d,w){
     // Nearer claw first. Straight ahead they alternate; the coolant window always belongs to the right one.
     b2.side=portGap()<end2.port+1.2?1:Math.abs(x)<.7?-(b2.side||1):Math.sign(x);
     arena.state='slam';arena.t=0;arena.free=null;arena.hold=0;arena.whoosh=false;
-    b2.mode='brace';b2.pulling=false;ease2();env.sound('grab');
+    b2.mode='brace';b2.pulling=false;ease2();env.sound('grab');musicHit('slam-wind');
   }
   function endSlam(cool){
     s2.state='off';s2.active=false;end2.mark=false;arena.surge=0;
@@ -1152,13 +1174,13 @@ globalThis.createWorksChase=function(d,w){
     if(!arena.whoosh&&end2.time>=end2.lock-.21){arena.whoosh=true;env.sound('crawlerSweep')}
     slamArms(dt);
     if(!end2.struck&&end2.time>=end2.lock){
-      end2.struck=true;b2.mode='impact';env.sound('crawlerSlam');
+      end2.struck=true;b2.mode='impact';env.sound('crawlerSlam');musicHit('slam-hit');
       const gap=Math.hypot(P2.x-end2.x,P2.z-end2.z);
       thud(end2.x+(ZC-ZC2),end2.z,1.5);env.rumble?.(.95/(1+(gap/6)**2));
       if(end2.bait){
         rotateArms(-arena.yaw);ease2();
         arena.ice={yaw:arena.yaw,x:b2.x,z:b2.z,surge:arena.surge};
-        s2.rupture(P2,penv2);arena.state='freeze';arena.t=0;
+        s2.rupture(P2,penv2);arena.state='freeze';arena.t=0;musicHit('freeze');
         for(const a of arms2)for(const k of keys)a[k]=a.from[k];
         rotateArms(arena.yaw);return;
       }
@@ -1179,7 +1201,7 @@ globalThis.createWorksChase=function(d,w){
     if(A2.state==='frozen'){mirror();return true}
     if(A2.state==='wait'){
       if(!inArena(real)){mirror();return true}
-      A2.state='wake';A2.t=0;B.startArrivals();env.sound('rail');say('It wakes! · Bait a slam on the blue coolant window',3.6);
+      A2.state='wake';A2.t=0;B.startArrivals();env.sound('rail');musicHit('wake');say('It wakes! · Bait a slam on the blue coolant window',3.6);
     }
     if(A2.state==='wake'){
       const q=sight();turnTo(q.h,dt,2.8,q.rate);
@@ -1219,7 +1241,7 @@ globalThis.createWorksChase=function(d,w){
       const k=1-ease(end2.time/1.2);
       A2.yaw=from.yaw*k;b2.x=from.x*k;b2.z=F.stopZ+(from.z-F.stopZ)*k;A2.surge=from.surge*k;A2.spin=0;A2.turning=false;
       rotateArms(A2.yaw);
-      if(s2.state==='frozen'){A2.state='frozen';A2.yaw=A2.surge=0;B.freeze();say('Frozen solid · Control room unlocked',3.6);env.sound('boost')}
+      if(s2.state==='frozen'){A2.state='frozen';A2.yaw=A2.surge=0;B.freeze();musicHit('frozen');say('Frozen solid · Control room unlocked',3.6);env.sound('boost')}
       mirror();return true;
     }
     return false;
