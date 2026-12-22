@@ -75,7 +75,8 @@ export function loadCrawler(root,original,station,finish,ready){
     function update(t){
       const drag=B.mode==='drag'&&(!station.pad.works||B.stepping);
       const lift=.04*Math.sin(t*3.2)+B.heave;
-      hull.position.y=lift;
+      const sway=B.sway||0,surge=B.surge||0;
+      hull.position.set(sway,lift,surge);
       hull.rotation.set(B.lean,B.twist,B.bank);
       for(const f of feet){
         const travelled=station.pad.works?(B.stride||0)/1.84:B.gait*2;
@@ -88,8 +89,8 @@ export function loadCrawler(root,original,station,finish,ready){
           (stride<.5?-.46+.92*T.MathUtils.smoothstep(stride,0,.5):.46-1.84*(stride-.5)):
           .29*Math.cos(stride*2*Math.PI);
         f.boot.position.set(x+.065*f.side*kick,.019+.21*kick,z+(drag?reach:0));
-        f.knee.position.set(x,.48*lift+.11*kick,z+.47*(f.boot.position.z-z));
-        f.knee.rotation.x=-.23*(f.boot.position.z-z);
+        f.knee.position.set(x+.46*sway,.48*lift+.11*kick,z+.47*(f.boot.position.z-z)+.46*surge);
+        f.knee.rotation.x=-.23*(f.boot.position.z-z)+.3*surge;f.knee.rotation.z=-.3*sway;
       }
       for(const a of arms){
         const {s,wrist,base,elbow,target:w}=a;

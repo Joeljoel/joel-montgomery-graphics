@@ -347,9 +347,9 @@ globalThis.createChase=function(pad){
   }
   const st={end,boss,oil,amber,arms,arcZ,span,pad,t:C,active:false,state:'off',stateT:0,topZ,botZ,exitZ:botZ-C.EXIT,startZ:topZ+6+C.START_GAP,
     spin(p,env){
-      if(!this.active||(this.state!=='chasing'&&this.state!=='countdown')||!env.health()||Math.abs(p.y-pad.h)>1.16)return;
+      if(!this.active||(this.state!=='chasing'&&this.state!=='countdown')||!env.health())return;
       for(const d of drums){
-        if(d.phase!=='ready'||Math.hypot(p.x-d.x,p.z-d.z)>1.93)continue;
+        if(d.phase!=='ready'||Math.abs(p.y-pad.h)>(d.tall||1.16)||Math.hypot(p.x-d.x,p.z-d.z)>(d.strike||1.93))continue;
         d.phase='flight';d.age=0;
         d.flight=Math.min(.83,.36+Math.abs(d.z-boss.z)*.019);
         env.sound('pop');return;

@@ -69,28 +69,38 @@ export function worksArenaView(room,live,d){
   for(let x=xw+2.2;x<163.6;x+=.42)box(room,steel,x,(y+.4+29.6)/2,zs-.34,.09,29.6-y-.4,.09);
   for(const yy of [y+.4,23,26.2,29.6])box(room,yellow,(xw+2+163.8)/2,yy,zs-.36,163.8-xw-2,.14,.16);
   for(const x of [xw+2,163.8])box(room,navy,x,(y+30.1)/2,zs-.42,.32,30.1-y,.32);
+  // v0.612: planters, wall vessels and the elevated deck are one Blender kit (ArenaKit.glb, authored in room
+  // space about (160,20,-20)). These plain shapes stand in until it has loaded.
+  const plain=group(live);plain.name='Arena stand-ins';
   // Catwalk on brackets along north and east, yellow rail, kick plate.
   for(const c of A.catwalks){
     const cxw=c.x-d.origin-d.works.site.dx,czw=c.z-d.works.site.dz,thick=c.h-(c.h-c.thickness);
-    box(room,grate,cxw,c.h-.12,czw,c.w,.24,c.d);
-    box(room,yellow,cxw,c.h+.06,czw,c.w+.02,.04,c.d+.02);
+    box(plain,grate,cxw,c.h-.12,czw,c.w,.24,c.d);
+    box(plain,yellow,cxw,c.h+.06,czw,c.w+.02,.04,c.d+.02);
   }
   const rail=(ax,az,bx,bz)=>{
     const l=Math.hypot(bx-ax,bz-az),alongX=Math.abs(bx-ax)>Math.abs(bz-az);
-    for(const yy of [28.15,28.75])box(room,yellow,(ax+bx)/2,yy,(az+bz)/2,alongX?l:.08,.08,alongX?.08:l);
+    for(const yy of [28.15,28.75])box(plain,yellow,(ax+bx)/2,yy,(az+bz)/2,alongX?l:.08,.08,alongX?.08:l);
     for(let u=0;u<=l;u+=1.6){
       const px=ax+(bx-ax)*u/l,pz=az+(bz-az)*u/l;
-      box(room,yellow,px,28.15,pz,.1,1.2,.1);
+      box(plain,yellow,px,28.15,pz,.1,1.2,.1);
     }
     // Brackets back to the wall under the deck.
     for(let u=.8;u<l;u+=3.2){
       const px=ax+(bx-ax)*u/l,pz=az+(bz-az)*u/l;
-      if(alongX)box(room,navyDark,px,26.95,(pz+z0)/2,.12,.12,pz-z0);
-      else box(room,navyDark,(px+x1)/2,26.95,pz,x1-px,.12,.12);
+      if(alongX)box(plain,navyDark,px,26.95,(pz+z0)/2,.12,.12,pz-z0);
+      else box(plain,navyDark,(px+x1)/2,26.95,pz,x1-px,.12,.12);
     }
   };
-  rail(xw+.2,z0+1.8,x1-1.8,z0+1.8);
-  rail(x1-1.8,z0+1.8,x1-1.8,zs-2.2);
+  // The rail stops at each launch opening.
+  const [ga,gb,gc]=A.gates||[{x:157.2},{x:163.2},{z:-16.4}],half=1.15;
+  rail(xw+.2,z0+1.8,ga.x-half,z0+1.8);rail(ga.x+half,z0+1.8,gb.x-half,z0+1.8);rail(gb.x+half,z0+1.8,x1-1.8,z0+1.8);
+  rail(x1-1.8,z0+1.8,x1-1.8,gc.z-half);rail(x1-1.8,gc.z+half,x1-1.8,zs-2.2);
+  for(const t of A.tanks||[]){
+    const tx=t.x-d.origin-d.works.site.dx,tz=t.z-d.works.site.dz,long=t.w>t.d;
+    box(plain,navyDark,tx,y+.09,tz,t.w,.18,t.d);
+    for(const h of [.7,1.68])rod(plain,0x1779b8,tx,y+h,tz,.43,(long?t.w:t.d)-.7).rotation[long?'z':'x']=Math.PI/2;
+  }
   // Glazed roof: steel grid, translucent panes (live, unbaked), the existing x=152 truss keeps its post.
   for(let x=xw;x<=x1+.01;x+=(x1-xw)/5)box(room,navyDark,x,top-.2,cz,.34,.4,D+1.4);
   for(let z=z0;z<=zs+.01;z+=D/4)box(room,navyDark,cx,top-.2,z,W+1.4,.4,.34);
@@ -112,16 +122,24 @@ export function worksArenaView(room,live,d){
   // Planters (planted industrial space): steel boxes with low tropical clumps.
   for(const p of A.planters){
     const px=p.x-d.origin-d.works.site.dx,pz=p.z-d.works.site.dz;
-    box(room,navyDark,px,y+.52,pz,p.w,1.04,p.d);
-    box(room,soil,px,y+1.02,pz,p.w-.2,.06,p.d-.2);
+    box(plain,navyDark,px,y+.52,pz,p.w,1.04,p.d);
+    box(plain,soil,px,y+1.02,pz,p.w-.2,.06,p.d-.2);
     for(let k=0;k<6;k++){
       const a=k*2.4,r=.3+.15*(k%3);
-      const m=part(room,new T.IcosahedronGeometry(.55+.12*(k%2),0),k%2?leaf:leaf2,px+Math.cos(a)*r*p.w/3,y+1.45+.18*(k%3),pz+Math.sin(a)*r*p.d/3);
+      const m=part(plain,new T.IcosahedronGeometry(.55+.12*(k%2),0),k%2?leaf:leaf2,px+Math.cos(a)*r*p.w/3,y+1.45+.18*(k%3),pz+Math.sin(a)*r*p.d/3);
       m.scale.y=1.25;
     }
   }
+  bake(plain);
+  parkAsset('ArenaKit',root=>{
+    const names=['Planters','WallTanks','DeckSteel'],parts=names.map(n=>root.getObjectByName(n));
+    if(parts.some(o=>!o))return;
+    root.position.set(160,y,-20);
+    root.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true});
+    live.add(root);plain.visible=false;
+  },'kit-addb6afb');
   // Vent grilles high on the back wall.
-  for(const x of [158.6,161.9])for(let k=0;k<5;k++)box(room,black,x,29.6+k*.4,z0+.16,2.6,.16,.06);
+  for(const x of [158.6,161.9])for(let k=0;k<5;k++)box(room,black,x,30.2+k*.4,z0+.16,2.6,.16,.06);
   // The two leaves share the same centre seam as the solid volumes.
   const skins=[group(live),group(live)],chunks=[];
   skins[0].name='Transfer wall';skins[1].name='Remaining transfer wall';

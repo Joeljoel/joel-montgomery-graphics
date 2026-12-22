@@ -1,12 +1,12 @@
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=0.548.1-dev';
 import {enemyBreaks} from './enemy-break.js?v=0.523.0-dev';
-import {bayCamera} from './chase-bay.js?v=0.601.0-dev';
+import {bayCamera} from './chase-bay.js?v=0.616.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.483.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.399.0-dev';
 import {moveTrails} from './motion.js?v=0.477.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.532.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.618.0-dev';
 import {propulsion} from './thrust.js?v=0.512.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.364.0-dev';
@@ -14,11 +14,11 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.614.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.582.0-dev';
-import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.528.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.618.0-dev';
+import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.618.0-dev';
 import {bossEffects} from './boss-view.js?v=0.571.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.589.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.608.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.616.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.616.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.612.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.613.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.618.0-dev';
 import {landView} from './world.js?v=0.603.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -347,6 +347,11 @@ function pulseEffects(scene){
     arm=rig.limbs.find(q=>q.side<0);pivot=rig.root;
     return (p,s,smooth)=>{
       const result=solve(p,s,smooth),v=s.pulse;
+      if(s.storeBlend){
+        const t=smooth(s.storeBlend);
+        rig.head.rotation.x+=.27*t;
+        rig.body.rotation.x+=.06*t;
+      }
       if(s.worksSeat){
         const k=s.worksSeat,lerp=(a,b)=>a+(b-a)*k;
         rig.pivot.rotation.set(lerp(rig.pivot.rotation.x,-.43),0,-.08*k);
@@ -709,8 +714,10 @@ export function createView(game){
       const centre=new T.Mesh(new T.RingGeometry(.25,.32,24),new T.MeshBasicMaterial({color:0xffec82}));
       centre.position.z=.01;ring.add(centre);
     }
-    ring.visible=true;ring.position.set(e.x,e.home.h+.065,e.z);
-    ring.scale.setScalar(1.35-.52*e.entrance.progress(e)+.06*Math.sin(24*e.dropAge));
+    // A deck jumper marks the floor it is heading for, not the point below it.
+    const at=e.landing;
+    ring.visible=true;ring.position.set(at?.x??e.x,(at?.y??e.home.h)+.065,at?.z??e.z);
+    const u=e.entrance.progress(e);ring.scale.setScalar(1.35-.52*u+.06*Math.sin(at?19*u:24*e.dropAge));
   }
   const breaks=enemyBreaks(scene);
   const throwerFx=throwerEffects(scene,game.throwerStation);
@@ -1412,7 +1419,25 @@ export function createView(game){
     if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix()}
     // Photo flight (local dev): the free camera replaces the follow camera for this frame.
     if(s.free){camera.position.set(s.free.x,s.free.y,s.free.z);camera.rotation.set(s.free.pitch,s.free.yaw,0,'YXZ')}
-    if(s.fitAmount){
+    if(s.storeBlend&&!s.free){
+      const t=smooth(s.storeBlend),a=s.storeHeading,c=Math.cos(a),n=Math.sin(a);
+      const portrait=innerHeight>innerWidth;
+      const room=player.y>19?game.demo.shop.terrace.room:game.demo.shop.row[1];
+      const u=(player.x-game.demo.origin-room.x)*c-(player.z-room.z)*n;
+      const edge=player.y>19?2.32:1.81;
+      const dx=Math.min(edge,Math.max(-edge,u+(portrait?.5:.8)))-u;
+      const back=portrait?2.42:1.76;
+      const turn=a+Math.PI-model.rotation.y;
+      model.rotation.y+=t*Math.atan2(Math.sin(turn),Math.cos(turn));
+      const from=camera.quaternion.clone();
+      // Offset the shoulder through the open doorway, clear of both displays.
+      const eye=camera.position.clone();
+      camera.position.set(player.x+c*dx+n*back,player.y+1.88,player.z-n*dx+c*back);
+      camera.lookAt(player.x-n*.66,player.y+(portrait?1.03:.92),player.z-c*.66);
+      camera.quaternion.slerp(from,1-t);
+      camera.position.lerp(eye,1-t);
+      camera.setViewOffset(innerWidth,innerHeight,innerWidth*(portrait?.057:.16)*t,portrait?innerHeight*.264*t:0,innerWidth,innerHeight);
+    }else if(s.fitAmount){
       const t=smooth(s.fitAmount),portrait=matchMedia('(orientation:portrait), (max-width:520px)').matches;
       // Ease around the live avatar. Hold the feet on the floor and shift
       // the projection so the character stays clear of the dialog.
@@ -1456,7 +1481,7 @@ export function createView(game){
     breaks.begin(s);
     patrols.forEach((animate,i)=>{
       const e=actors[i];
-      if(e.scrubDrop)landingPad(e);
+      if(e.scrubDrop||e.deckCrew)landingPad(e);
       if(!enemyParents[i].visible)return;
       const shattered=breaks.observe(e,s,camera,animate.breakRoot(),enemyParents[i]);
       animate(e,s.time);

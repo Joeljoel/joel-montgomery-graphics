@@ -46,7 +46,7 @@ export function foodSplashView(root,court){
   const bucketWet=new T.Mesh(new T.CircleGeometry(1,22),
     new T.MeshPhongMaterial({color:0x40cfe0,emissive:0x09546d,shininess:120,side:T.DoubleSide,transparent:true,opacity:.86}));
   bucketWet.rotation.x=-Math.PI/2;bucketWet.name='Rising water in bucket';
-  // Park assets are streamed only when genuinely near the court. A flat
+  // Stream the static kit ahead of an approaching camera. A flat
   // dry fallback is non-interactive, removed only when all essential art exists.
   const flat=new T.Shape();state.outline.forEach(([x,z],i)=>i?flat.lineTo(x,-z):flat.moveTo(x,-z));flat.closePath();
   const waiting=new T.Mesh(new T.ShapeGeometry(flat),new T.MeshPhongMaterial({color:0x2a88a8,shininess:20}));
@@ -59,7 +59,7 @@ export function foodSplashView(root,court){
       if(!pivot||!scene.getObjectByName('SplashFloorBlue'))throw Error('missing splash assembly, floor or tipping pivot');
       scene.traverse(o=>{if(!o.isMesh)return;o.castShadow=/Molded|cedar|enamel|powder|lemon|resin|rail/i.test(o.name)&&!/inset|veins/.test(o.name);});
       group.add(scene);pivot.add(bucketWet);waterFill=bucketWet;
-      group.remove(waiting);waiting.geometry.dispose();waiting.material.dispose();ready=true;state.enable();
+      group.remove(waiting);waiting.geometry.dispose();waiting.material.dispose();ready=true;
     },'0.595.0-dev');
   }
   const jets=ribbons(Q.jets.length*12*2,'Ground fountain arcs');
@@ -114,7 +114,14 @@ export function foodSplashView(root,court){
   return (s,camera)=>{
     state.frame(s.time,s.resetId);
     const near=visibility(camera);
-    if(near&&!fetching)showKit();
+    // An elevated camera can see the deck before entering the effects
+    // radius. Keep splash timing, triggers and water work at the old range.
+    if(!fetching){
+      const photo=s.free;
+      if(near||(boxCenter.lengthSq()<132*132&&boxCenter.dot(direction)>.60*boxCenter.length())||
+          (photo&&group.getWorldPosition(boxCenter).distanceToSquared(photo)<132*132))showKit();
+    }
+    if(ready&&near&&!state.artReady)state.enable();
     if(!ready){effects.visible=false;return}
     const on=state.powered();
     // The sculptural bucket remains visible when dry, always settle upright.

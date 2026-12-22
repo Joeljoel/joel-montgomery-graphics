@@ -11,7 +11,8 @@ export function serviceBay(parent,c,sign,custom=null){
   const deck=group(parent,c.pad.x,h,line),trim=group(deck);
   // Flush catch trays and outer conduit returns. No raised obstacles
   // on the evasion lines, and no arch between the camera and the lock.
-  for(const s of [-1,1]){
+  // The campaign arena keeps its fighting floor open: no rails, tank banks or end sill there.
+  if(!custom)for(const s of [-1,1]){
     const x=s*4.39;
     box(trim,steel,x,-.48,1.6,.5,1.13,10.8);
     for(const z of [-3.72,-.18,3.34,6.88]){
@@ -30,8 +31,10 @@ export function serviceBay(parent,c,sign,custom=null){
     for(let i=-11;i<=11;i++)box(trim,gold,i*.37,.032,z,.16,.013,.265).rotation.y=-.39;
   }
   // Safety sill at the actual end of the existing floor.
-  box(trim,steel,0,.16,6.94,8.86,.36,.18);
-  box(trim,gold,0,.36,6.94,8.86,.05,.2);
+  if(!custom){
+    box(trim,steel,0,.16,6.94,8.86,.36,.18);
+    box(trim,gold,0,.36,6.94,8.86,.05,.2);
+  }
   const port=group(deck,f.pipeX-c.pad.x,0,f.pipeZ-line),body=group(port);
   box(body,steel,1.91,.038,0,2.74,.074,.81);
   rod(body,blue,2.19,-.27,0,.48,2.63).rotation.z=PI/2;

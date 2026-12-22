@@ -9,11 +9,14 @@ import {glbFace,pixelVisor} from './enemy-face.js?v=0.323.0-dev';
 
 // Local +Z faces the target. The authored bind rotations lower the scoop to idle.
 // At release the three pivots put its socket at station.scoop() in the .78 root.
-function rigThrower(model,root,body,ticks){
+function rigThrower(model,root,ticks){
   const nodes={};
   model.traverse(o=>{
     nodes[o.userData.name||o.name]=o;
-    if(o.isMesh)o.castShadow=true;
+    if(o.isMesh){
+      o.castShadow=true;
+      if(o.material.name==='Smoked optics')o.material=o.material.clone();
+    }
   });
   const joint=name=>{
     if(!nodes[name])throw Error('Missing Thrower pivot '+name);
@@ -28,7 +31,7 @@ function rigThrower(model,root,body,ticks){
   });
   // Same shared fixed-pixel visor as the other regular enemies.
   glbFace(head,'thrower');
-  root.add(model);body.visible=false;
+  root.add(model);
   cup.add(ticks);ticks.position.copy(star.position);ticks.scale.setScalar(1.12);
   let previous=null;
   return (e,t,flat,ballShown,glow)=>{
@@ -73,8 +76,18 @@ function starBall(parent,r=.26){
   return g;
 }
 
-export function throwerPatrol(scene){
-  const root=group(scene);root.name='Thrower';
+// The same unskinned mesh buffers serve every station. Per-instance clones
+// own their transforms, animated visor and coating.
+let pending,template;
+function warmThrower(){
+  pending??=parkAsset('Thrower',model=>{
+    const pivots=new Set();
+    model.traverse(o=>pivots.add(o.userData.name||o.name));
+    if(['Throw shoulder','Throw elbow','Scoop pitch','Star ball release','Head yaw',
+        'Suspension','Utility shoulder','Track.L','Track.R'].every(k=>pivots.has(k)))template=model;
+  });
+}
+function standby(root,ticks,touched){
   const body=group(root);
   // Tracked base: two treads with yellow hubs, and a hazard plate on the front.
   for(const s of [-1,1]){
@@ -124,21 +137,56 @@ export function throwerPatrol(scene){
   rod(wrist,0xc99a10,0,-.04,0,.08,.16);
   backupFinish(body);
   const held=starBall(wrist,.2);held.position.set(0,.17,0);
+  wrist.add(ticks);ticks.position.set(0,.22,0);
+  const geo=new Set(),paint=new Set();
+  body.traverse(m=>{
+    if(!m.isMesh||m.parent===ticks)return;
+    m.onBeforeRender=touched;
+    // Unit boxes, unit balls, shared star faces and cached paints are borrowed.
+    if(m===cup||m===lining||m.geometry.type==='CylinderGeometry'||m.geometry.type==='TorusGeometry'||(m.geometry.isBufferGeometry&&m.geometry instanceof T.BoxGeometry&&m.geometry.constructor!==T.BoxGeometry))geo.add(m.geometry);
+    if(!m.material.isMeshPhongMaterial||m===cup||m===lining)paint.add(m.material);
+  });
+  return {
+    release(){
+      body.removeFromParent();
+      for(const g of geo)g.dispose();
+      for(const m of paint)m.dispose();
+    },
+    pose(t,a1,a2,sz,tilt,squash,flat,ballShown,glow,sleepy){
+      lean.rotation.x=tilt;lean.scale.set(1+squash*.6+.2*flat,1-squash-.55*flat,1+squash*.6+.2*flat);
+      shoulder.rotation.x=a1;shoulder.rotation.z=sz;elbow.rotation.x=a2;wrist.rotation.x=0;
+      lArm.rotation.x=-.3*Math.sin(t*3)*.2;
+      held.visible=ballShown;held.rotation.y=t*3;held.scale.setScalar(1+.12*glow);
+      const eyeOn=sleepy>.5?.25:1;
+      eyes.faceOpen.value=eyeOn;
+    }
+  };
+}
+export function throwerPatrol(scene){
+  const root=group(scene);root.name='Thrower';root.visible=false;
   // Tick marks that flicker around the loaded scoop (the telegraph's "about to throw" cue).
-  const ticks=group(wrist,0,.22,0),tickMat=new T.MeshBasicMaterial({color:0xffd23a});
+  const ticks=group(root,0,.22,0),tickMat=new T.MeshBasicMaterial({color:0xffd23a});
   for(let i=0;i<3;i++){const a=-.3+i*.5;const m=box(ticks,tickMat,Math.sin(a)*.72,Math.cos(a)*.72,0,.05,.2,.05);m.rotation.z=-a;m.material=tickMat;m.castShadow=false}
   // Sleepy "z" for idle/recover.
   const zz=group(root,.15,2.55,0);
   for(let i=0;i<2;i++){const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0xfff2b0,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.12+i*.05);m.position.set(i*.22,i*.28,0);zz.add(m)}
   root.traverse(m=>{if(m.isMesh&&m.material===tickMat)m.castShadow=false});
-  let requested=false,animateModel;
+  let backup,animateModel,drawn=false,generation;
+  warmThrower();
+  function mount(){
+    animateModel=rigThrower(template.clone(),root,ticks);
+    backup?.release();backup=null;
+  }
+  if(template)mount();
+  else pending.then(()=>{if(template&&!backup&&!animateModel)mount()});
   return (e,t)=>{
     const death=e.dead?Math.min(1,(t-e.defeatedAt)/.4):0;
     root.visible=!!(e.station&&(e.dead?death<1&&e.defeatedAt>0:true));
     if(!root.visible)return;
-    if(!requested){
-      requested=true;
-      parkAsset('Thrower',model=>{animateModel=rigThrower(model,root,body,ticks)});
+    if(!animateModel){
+      if(template&&(!drawn||generation!==e.generation)&&!e.dead)mount();
+      else backup??=standby(root,ticks,()=>{drawn=true});
+      generation=e.generation;drawn=false;
     }
     const fling=death&&(e.launchX||e.launchZ)?1:0,travel=fling*3.6*death*(2-death);
     root.position.set(e.x+(e.launchX||0)*travel,e.y+Math.sin(death*Math.PI)*(.82+fling),e.z+(e.launchZ||0)*travel);
@@ -162,15 +210,10 @@ export function throwerPatrol(scene){
     }
     // Stomp squash / stun wobble and contact flash reuse the existing enemy fields.
     const flat=Math.min(1,(e.stun||0)*8);
-    lean.rotation.x=tilt;lean.scale.set(1+squash*.6+.2*flat,1-squash-.55*flat,1+squash*.6+.2*flat);
-    shoulder.rotation.x=a1;shoulder.rotation.z=sz;elbow.rotation.x=a2;wrist.rotation.x=0;
-    lArm.rotation.x=-.3*Math.sin(t*3)*.2;
-    held.visible=ballShown;held.rotation.y=t*3;held.scale.setScalar(1+.12*glow);
+    backup?.pose(t,a1,a2,sz,tilt,squash,flat,ballShown,glow,sleepy);
     ticks.visible=ballShown&&glow>.55;
     animateModel?.(e,t,flat,ballShown,glow);
     zz.visible=sleepy>0;zz.position.y=2.45+.15*Math.sin(t*2);zz.children.forEach((m,i)=>{m.material.opacity=sleepy*(.6+.4*Math.sin(t*3+i))});
-    const eyeOn=sleepy>.5?.25:1;
-    eyes.faceOpen.value=eyeOn;
   };
 }
 

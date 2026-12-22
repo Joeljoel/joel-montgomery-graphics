@@ -124,37 +124,33 @@ body:has(#shop-chat:not([hidden])) .keys{visibility:hidden}
 #shop-chat .shop-actions{display:flex;justify-content:flex-end;gap:9px}
 #shop-chat button{font:750 15px system-ui;min-height:44px;padding:8px 18px;touch-action:manipulation}
 #shop-chat button:last-child{background:#096868;border-color:#096868;color:white;min-width:99px}
-#shop-chat.inside{inset:0 max(3vw,env(safe-area-inset-right)) 0 auto;transform:none;height:fit-content;margin:auto 0;width:min(360px,46vw);padding:18px;color:#fffdf0;border:3px solid #fffdf0;border-radius:26px;background:linear-gradient(150deg,#175473,#0a2848 68%);box-shadow:0 5px #06314b77,0 16px 38px #032e5066}
-#shop-chat.inside small{color:#80eee8}
-#shop-chat.inside strong{font-size:27px}
-#shop-chat.inside p{font-size:15px;color:#d8faff}
-#shop-offer{display:flex;align-items:center;gap:10px;background:#fff0bc;border:2px solid #ffc534;box-shadow:0 0 0 2px #ffce4a;padding:12px;border-radius:18px;margin:15px 0 18px;color:#103b58;font-weight:800}
-#shop-offer:before{content:"";width:38px;height:38px;flex:none;border-radius:50%;background:conic-gradient(#fb3153 0 24%,transparent 24% 25%,#fb3153 25% 49%,transparent 49% 50%,#fb3153 50% 74%,transparent 74% 75%,#009e99 75% 99%,transparent 99%);-webkit-mask:radial-gradient(transparent 36%,black 39%)}
-#shop-price{margin-left:auto;text-align:right;font:800 15px system-ui;color:#006561}
-#shop-price s{display:block;font-size:12px;color:#526275}
-#shop-chat.inside button{padding:8px 11px;background:#17496a;color:white;border:2px solid #71cccc;box-shadow:none}
-#shop-chat.inside button:last-child{flex:1;background:#ffcf48;border-color:#ffeb9d;color:#0b3053}
 #shop-chat button:focus-visible{outline:3px solid #19bdea}
-#shop-chat button:active{transform:translateY(2px)}
-#upgrade-pages{display:flex;gap:7px;margin-top:10px}
-#shop-chat #upgrade-pages button{flex:1;background:#124062;color:white;border:2px solid #407191;font-size:14px;padding:5px}
-#shop-chat #upgrade-pages button[aria-pressed=true]{background:#99f1de;color:#06354b;border-color:#fff6c1}
-#shop-chat.regen #shop-price s{display:none}
-#shop-chat.regen #shop-offer:before{background:conic-gradient(#12af95 0 30%,#194154 30% 33%,#12af95 33% 63%,#194154 63% 66%,#12af95 66% 97%,#194154 97%)}
-#shop-chat [hidden]{display:none}
-@media(orientation:portrait),(max-width:560px){
- #shop-chat,#shop-chat.inside{inset:auto 0 26dvh;width:min(420px,94vw);margin:0 auto;transform:none}
-}
-@media(max-height:570px),(max-width:720px){
- #shop-chat,#shop-chat.inside{border-radius:20px;padding:10px 12px;font-size:14px}
- #shop-chat.inside strong{font-size:21px}
- #shop-chat p,#shop-chat.inside p{font-size:14px;margin:5px 0 8px}
- #shop-chat button,#shop-chat.inside button{font-size:14px;padding:6px 9px}
- #shop-offer{font-size:14px;padding:7px 9px;margin:9px 0 12px}
-}
-@media(orientation:landscape) and (max-height:500px){
- #shop-chat,#shop-chat.inside{inset:auto 0 10px;width:min(420px,58vw);margin:auto;transform:none}
-}
+@media(max-width:680px){#shop-chat{bottom:26dvh}}
+#upgrades{position:fixed;box-sizing:border-box;inset:0 max(3vw,env(safe-area-inset-right)) 0 auto;margin:auto 0;width:min(384px,46vw);max-width:none;max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:18px 20px;color:#fff9df;background:linear-gradient(140deg,#11476a,#092641 70%);border:3px solid #fff3c9;border-radius:26px;box-shadow:0 5px #09244088,0 16px 46px #041a3955;font-family:system-ui;cursor:auto}
+#upgrades::backdrop{background:linear-gradient(90deg,transparent 28%,#071f3d55)}
+body:has(#upgrades[open]) :is(header,footer,.touch,#pause,#fps,#camera-control,#camera,#version,#mouse-hint,#pad-hint,#splash-title,#land-title){display:none!important}
+#upgrades :is(.up-top,.up-actions,.item){display:flex;align-items:center;gap:9px}
+#upgrades .up-top{justify-content:space-between}
+#upgrades h2{font:950 30px/1 system-ui;letter-spacing:-1px;margin:0}
+#upgrades h3{font:850 12px system-ui;letter-spacing:.14em;text-transform:uppercase;color:#96f2df;margin:13px 0 6px}
+#upgrades button{background:#174766;color:white;font:750 15px system-ui;padding:9px 13px;border-radius:14px;min-height:44px;border:2px solid #487697;touch-action:manipulation}
+#upgrades button:focus-visible{outline:3px solid #fff1a4;outline-offset:2px}
+#upgrades #up-exit{border-radius:50%;width:44px;padding:0;font-size:26px;line-height:1}
+#upgrades .item{margin:5px 0;width:100%;text-align:left;min-height:54px;padding:6px 10px}
+#upgrades .item i{display:grid;place-items:center;background:#0b2948;border-radius:50%;width:32px;height:32px;flex:none;color:#ffce55;font:900 24px/1 system-ui}
+#upgrades .item b{margin-left:auto;font:800 12px system-ui;color:#a5f6df}
+#upgrades .item[aria-pressed=true]{color:#082e46;background:#95f1dc;border-color:#e1fff3}
+#upgrades .item[aria-pressed=true] b{color:#075852}
+#upgrades button:hover:not(:disabled){border-color:#ffda60}
+#up-detail{font:600 14px/1.35 system-ui;min-height:3.9em;margin:13px 1px 5px;color:#ecf9ff}
+#up-claim{flex:1}
+#upgrades #up-claim:enabled{background:#ffd255;color:#0a3052;border-color:#fff1ab}
+#upgrades #up-claim:disabled{cursor:default;color:#c1dce9;background:#103552}
+#up-guide{font:650 12px system-ui;text-align:center;margin-top:12px;color:#b3d7e3}
+@media(orientation:portrait){#upgrades{width:min(94vw,430px);inset:auto 0 max(12px,env(safe-area-inset-bottom));margin:auto;max-height:58dvh;padding:12px 15px}
+#upgrades::backdrop{background:linear-gradient(transparent 20%,#071f3d55)}}
+@media(max-height:530px),(max-width:740px){#upgrades{padding:9px 12px;border-radius:18px}#upgrades h2{font-size:22px}#upgrades h3{margin:5px 0;font-size:10px}#upgrades .item{min-height:44px;padding:4px 7px;font-size:13px;gap:6px}#upgrades .item i{width:27px;height:27px;font-size:20px}#up-detail{font-size:12px;min-height:3.5em;margin:7px 0}#up-guide{display:none}}
+@media(max-height:415px) and (orientation:landscape){#upgrades{width:51vw}#upgrades .item{margin:3px 0}#upgrades h3{margin:3px 0}}
 #pad-hint{box-sizing:border-box;width:max-content}
 body:has(#shop-chat:not([hidden])) #pad-hint,body:has(#pause-menu[open]) #pad-hint{display:none}
 @media(pointer:coarse),(max-width:720px){
@@ -338,13 +334,19 @@ body.pad #pause-menu #pad-insecure{display:none}
 <div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden>Canyon<br>Passage</div><header><div id="health" role="img"></div><div><div id="score"><a id="home" href="../" title="Joel Montgomery home">Joelbot</a> · <span id="coins" aria-live="polite"></span></div><div id="major-objective" hidden></div><div id="hint"></div><div id="opening-replay-label">Opening playtest · progress isn’t saved</div></div></header>
 <section id="shop-chat" role="region" aria-labelledby="shop-who" aria-live="polite" hidden>
   <small id="shop-label"></small><strong id="shop-who"></strong><p id="shop-line"></p>
-  <div id="upgrade-pages" hidden role="group" aria-label="Upgrades, use left or right to switch">
-    <button type="button" id="page-capacity">Max health</button>
-    <button type="button" id="page-regen">Health Regen</button>
-  </div>
-  <div id="shop-offer" hidden><b id="shop-level"></b><span id="shop-price"><s>50 coins</s>Free</span></div>
-  <div class="shop-actions"><button id="shop-later" type="button">Maybe later</button><button id="shop-next" type="button">Got it</button></div>
+  <div class="shop-actions"><button id="shop-next" type="button">Got it</button></div>
 </section>
+<dialog id="upgrades" aria-labelledby="upgrade-title">
+  <div class="up-top"><h2 id="upgrade-title">Upgrades</h2><button id="up-exit" aria-label="Back to park">×</button></div>
+  <h3>Health</h3>
+  <button class="item" id="page-capacity"><i aria-hidden="true">+</i>Extra Health Segment<b></b></button>
+  <button class="item" id="page-regen"><i aria-hidden="true">↻</i>Health Regen<b></b></button>
+  <h3>Abilities</h3>
+  <button class="item" id="page-pulse"><i aria-hidden="true">≈</i>Pressure Pulse<b>Owned</b></button>
+  <p id="up-detail" aria-live="polite"></p>
+  <div class="up-actions"><button id="up-back">Back</button><button id="up-claim">Claim free</button></div>
+  <div id="up-guide"></div>
+</dialog>
 <button hidden id="retry">Out of health · Jump to retry</button>
 <footer><div class="keys"><kbd>W A S D</kbd> Move &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Shift</kbd> Sprint / dash &nbsp; <kbd>Ctrl</kbd> Crouch / slide / dive &nbsp; <kbd>F</kbd> Spin &nbsp; <kbd>E</kbd> Use &nbsp; <span id="mouse-hint" aria-live="polite">Esc to pause</span></div><div class="touch" id="stick" role="group" aria-label="Movement joystick"><span></span></div>
 <div class="touch controls">
@@ -535,7 +537,7 @@ const parkStartup=(()=>{
   };
 })();
 </script>
-<script defer src="./audio.js?v=0.581.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.593.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.551.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./food-splash-plan.js?v=0.492.0-dev"></script><script defer src="./greybox.js?v=0.613.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.490.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.486.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.451.0-dev"></script><script defer src="./boss.js?v=0.602.0-dev"></script><script defer src="./chase.js?v=0.582.0-dev"></script><script defer src="./works-chase.js?v=0.608.0-dev"></script><script defer src="./objective-compass.js?v=0.524.0-dev"></script><script defer src="./game.js?v=0.614.0-dev"></script>
+<script defer src="./audio.js?v=0.581.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.593.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.551.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./food-splash-plan.js?v=0.492.0-dev"></script><script defer src="./greybox.js?v=0.618.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.490.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.486.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.451.0-dev"></script><script defer src="./boss.js?v=0.602.0-dev"></script><script defer src="./chase.js?v=0.616.0-dev"></script><script defer src="./works-chase.js?v=0.616.0-dev"></script><script defer src="./objective-compass.js?v=0.524.0-dev"></script><script defer src="./game.js?v=0.618.0-dev"></script>
 <script type="module">
-parkStartup(()=>import('./view.js?v=0.614.0-dev'));
+parkStartup(()=>import('./view.js?v=0.618.0-dev'));
 </script></body></html>

@@ -6,15 +6,45 @@ import {breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-de
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
-import {chaseEffects} from './chase-view.js?v=0.589.0-dev';
-import {serviceBay,bayCamera} from './chase-bay.js?v=0.601.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.616.0-dev';
+import {serviceBay,bayCamera} from './chase-bay.js?v=0.616.0-dev';
+import {clearArm,lensRadius} from './camera-boom.js?v=0.548.1-dev';
 
 // v0.415 finale camera: the demo's five-shot bay camera, solved in the arena pad frame and mapped back.
 let finale=null;
 const padCam=new T.PerspectiveCamera(),qFrame=new T.Quaternion(),qInv=new T.Quaternion(),vTmp=new T.Vector3();
+// The end wall is a 2 m slab with the open arena behind it. A boom that keeps its length while Joelbot stands
+// at that wall has to sit on the arena side, so that one shot is drawn as a cutaway: nothing east of `x`
+// (world) is rendered. It bends the near plane onto the wall face (as a mirror does), for that draw only.
+const cutPlane=new T.Plane(),cutQ=new T.Vector4(),cutC=new T.Vector4();
+function bendNear(camera,x){
+  cutPlane.normal.set(-1,0,0);cutPlane.constant=x;cutPlane.applyMatrix4(camera.matrixWorldInverse);
+  const e=camera.projectionMatrix.elements,n=cutPlane.normal;cutC.set(n.x,n.y,n.z,cutPlane.constant);
+  cutQ.set((Math.sign(cutC.x)+e[8])/e[0],(Math.sign(cutC.y)+e[9])/e[5],-1,(1+e[10])/e[14]);
+  cutC.multiplyScalar(2/cutC.dot(cutQ));
+  e[2]=cutC.x;e[6]=cutC.y;e[10]=cutC.z+1;e[14]=cutC.w;
+}
+function cutaway(live){
+  let scene=live;while(scene.parent)scene=scene.parent;
+  if(finale.scene===scene)return;
+  finale.scene=scene;const own=finale;let bent=null;
+  scene.onBeforeRender=(r,s,camera)=>{if(own.cut!=null&&camera===own.lens){bent=camera;own.open(true);bendNear(camera,own.cut)}};
+  scene.onAfterRender=(r,s,camera)=>{if(bent&&camera===bent){bent=null;own.cut=null;own.open(false);camera.updateProjectionMatrix()}};
+}
 export function worksFinaleCamera(camera,d,player,time){
   const A=d.works?.chase?.arena;
   if(!finale||!A)return;
+  finale.cut=null;
+  corridorOrFinale(camera,d,player,time);
+  // Leave out only what is between this lens and the corridor: the slab, or the cladding while passing through it.
+  const m=d.works.chase,x=camera.position.x-d.origin-d.works.site.dx;
+  const live=(m.state==='chase'||m.state==='grab'&&!m.leash)&&x>142.3&&x<160;
+  if(live){cutaway(finale.live);finale.lens=camera;finale.cut=d.origin+d.works.site.dx+Math.min(143.17,x-.3)}
+  finale.open?.(false);  // the draw itself opens it
+}
+function corridorOrFinale(camera,d,player,time){
+  const A=d.works.chase.arena;
+  const normal=camera.fov;  // view.js restores its own field before every call
   const m=d.works.chase,b=m.st.boss;
   // Look west from the direction of escape. The service truss starts
   // at 29.6. Travel along the clear side of the low pipe at room X 140.
@@ -23,27 +53,58 @@ export function worksFinaleCamera(camera,d,player,time){
     const x0=d.origin+d.works.site.dx,z0=d.works.site.dz;
     const x=player.x-x0,z=player.z-z0;
     const dt=Math.min(.1,Math.max(0,time-(finale.stamp??time)));
-    const along=Math.min(142.43,Math.max(x+7.55,b.z+6.1));
+    const fresh=finale.run!==b.generation||time<finale.stamp||time-finale.stamp>.25;
+    const tall=camera.aspect<1,deg=Math.PI/180,plain=Math.tan(camera.fov*deg/2);
+    const bz=-10.65-b.x,near=ease((x-132.5)/9.5),boom=7.55-2.55*near,open=ease((x-129.2)/1.3);
+    // Closer at the wall. Only lanes too far apart for the screen's width hold the boom out, never the lens.
+    const apart=side=>(Math.abs(z-bz)+3.1-.9*side*(x-b.z-1.6))/(1.78*side);
+    const zoom=1+(tall?.17*open*ease((apart(plain*camera.aspect)-boom)/4):0);
+    if(fresh)finale.zoom=zoom;else finale.zoom+=(zoom-finale.zoom)*(1-Math.exp(-8*dt));
+    const half=plain*finale.zoom,side=half*camera.aspect;
+    const follow=boom+Math.max(0,Math.min(tall?Math.min(14,152-x):7.55,apart(side))-boom)*open;
+    const along=Math.max(x+follow,Math.min(142.43,b.z+6.1));
     const lateral=Math.max(-20.7,Math.min(-8.35,z*.97-.32));
-    if(finale.run!==b.generation||time<finale.stamp||time-finale.stamp>.25){
+    if(fresh){
       finale.run=b.generation;finale.track=along;finale.lateral=lateral;
     }
     finale.stamp=time;
     const weight=1-Math.exp(-13*dt);
     finale.track+=(along-finale.track)*weight;
     finale.lateral+=(lateral-finale.lateral)*weight;
-    const bay=ease((-finale.lateral-13.2)/3.25)*(1-ease((x-129)/2));
-    const X=(1-bay)*Math.min(142.43,Math.max(x+5.1,finale.track))+bay*(x+.62);
-    const elbow=ease((X-131)/6.1);
-    const Z=Math.max(-14.25,finale.lateral+(-8.35-finale.lateral)*elbow);
-    const end=ease((x-131)/11.8);
-    const Y=27.45+.65*ease((player.y-21)/3);
-    const tilt=.558+.73*end+.884*bay;
+    const bay=ease((-finale.lateral-13.2)/3.25)*(1-ease((x-127.6)/2));
+    let X=(1-bay)*Math.max(x+5.1,finale.track)+bay*(x+.62);
+    // v0.612 end of the corridor: the boom comes down and tilts up, and Joelbot comes closer. The heading
+    // never changes.
+    const end=ease((X-131.2)/5.6),hop=Math.max(0,player.y-20);
+    let Y=27.45+.65*ease((player.y-21)/3);
+    Y+=(23.5-.8*near+.3*Math.min(5,hop)-Y)*end;
+    // Pass under the hanging outlet (x 138..142, z -13, underside 23.9) even while he jumps.
+    if(end===1)Y=Math.min(Y,23.5+Math.max(0,Math.hypot(X-140,finale.side===undefined?0:finale.side+13)-2.1));
+    // His spot on the deck sits this far below the middle, clear of the touch controls and the key hints.
+    const foot=(tall?.25:.5)+(tall?.11:.1)*near;
+    finale.aim=Math.atan2(Y-20,X-x)-Math.atan(foot*half);
+    finale.aim=Math.min(finale.aim,Math.atan2(Y-player.y-1.5,X-x)+Math.atan(.82*half));  // and his head stays in on a jump
+    // Follow the lane, but no further than keeps both of them inside the sides. Joelbot comes first.
+    const hj=Math.max(.3,.9*side*(X-x)-.85),hb=Math.max(.3,.94*side*(X-b.z-1.6)-(tall?2:2.6));
+    const lo=Math.max(z-hj,bz-hb),hi=Math.min(z+hj,bz+hb);
+    const eye=lo<=hi?Math.max(lo,Math.min(hi,finale.lateral)):Math.max(z-hj,Math.min(z+hj,(lo+hi)/2));
+    if(fresh)finale.side=eye;else finale.side+=(eye-finale.side)*(1-Math.exp(-8*dt));
+    let Z=Math.max(-14.25,finale.lateral);
+    Z+=(Math.max(-20.9,Math.min(-7,finale.side))-Z)*end;
+    if(end>0){
+      const pad=lensRadius(camera.near,camera.aspect,camera.fov);
+      const from=vTmp.set(x0+Math.max(130,Math.min(x,X,142)),Y,z0+Z).clone(),to=from.clone(),stop=Math.min(X,142.3);to.x=x0+stop;
+      // Anything solid inside the corridor still shortens the boom.
+      const k=clearArm(d,from,to,pad);
+      if(k<1)X=from.x-x0+(stop-(from.x-x0))*k;
+    }
+    const tilt=.558+.884*bay;
     camera.position.set(x0+X,Y,z0+Z);
-    qFrame.setFromEuler(padCam.rotation.set(-tilt,Math.PI/2,0,'YXZ'));
+    qFrame.setFromEuler(padCam.rotation.set(-(tilt+(finale.aim-tilt)*end),Math.PI/2,0,'YXZ'));
     camera.quaternion.copy(qFrame);
     // Keep west up on screen while sighting into recesses from the aisle.
-    camera.rotateY(Math.atan2(finale.lateral-Z,Math.hypot(X-x,Y-20.8)));
+    if(end<1)camera.rotateY(Math.atan2(finale.lateral-Z,Math.hypot(X-x,Y-20.8))*(1-end));
+    {const f=normal+(2*Math.atan(half)/deg-normal)*end;if(Math.abs(camera.fov-f)>1e-4){camera.fov=f;camera.updateProjectionMatrix()}}
     if(corridor)return;
   }
 
@@ -85,20 +146,9 @@ export function worksFinaleCamera(camera,d,player,time){
       const G=m.stations.gateZ,grab=m.state==='grab',g=m.grab;
       // Sweep round the outside of the gripper on the way in. Blending
       // directly from the chase boom would cross the hull and the cap.
-      if(grab&&t<.89){
-        if(finale.catch!==g){
-          finale.catch=g;
-          finale.from=camera.position.clone();
-          finale.q=camera.quaternion.clone();
-        }
-        const a=phase(0,.89),arc=Math.sin(a*Math.PI);
-        camera.position.copy(finale.from).lerp(vTmp.set(origin+142.04,24.7,dz+G-1.19),a);
-        const offset=Math.min(1,Math.max(0,(origin+141.5-finale.from.x)/6));
-        camera.position.z+=arc*offset*(dz-19.85-(finale.from.z+dz+G-1.19)/2);
-        camera.position.y+=arc*offset*3.08;
-        camera.lookAt(origin+137.42,23.56,dz+G-1.04);
-        camera.quaternion.slerp(finale.q,1-phase(0,.54));
-        return;
+      if(grab&&t<.89&&(finale.catch!==g||g.stage==='reach')){  // still following until the claw closes
+        finale.catch=g;finale.from=camera.position.clone();finale.q=camera.quaternion.clone();finale.wide=camera.fov;
+        finale.at0=new T.Vector3(player.x,player.y,player.z);
       }
       const floor=g?.stage==='floor';
       const depth=grab?Math.max(0,22.56-player.y):0;
@@ -125,6 +175,23 @@ export function worksFinaleCamera(camera,d,player,time){
       const target=blend(G-1.04,G-(tall?1.33:.73),rise)-(tall?.46:.20)*arc*(1-r);
       eye(x,y,z,blend(137.18,145,r),blend(aim+.48*arc,22.86,drop),
         blend(target,G-(tall?2.37:1.81),r),grab?1:1-phase(1.63,.55));
+      if(grab&&finale.catch===g&&g.slams===0&&t<1.6){
+        // How far the claw has carried him, from where it closed to where it holds him up.
+        const p=finale.at0,hx=origin+139.3,hz=dz-14.96,l=Math.hypot(p.x-hx,p.z-hz)||1;
+        const k=Math.max(ease(1-Math.hypot(player.x-hx,player.z-hz)/l),phase(1.2,.3));
+        if(k<1){
+          const q=camera.quaternion.clone(),f=finale.wide+(normal-finale.wide)*k;
+          camera.position.lerpVectors(finale.from,vTmp.copy(camera.position),k);
+          camera.quaternion.copy(finale.q).slerp(q,k);
+          camera.fov=f;camera.updateProjectionMatrix();
+          // Lean just enough to keep his chest on screen and above the controls.
+          const v=vTmp.set(player.x,player.y+.9,player.z).sub(camera.position).applyQuaternion(qInv.copy(camera.quaternion).invert());
+          const h=Math.tan(f*Math.PI/360),ax=Math.atan2(v.x,-v.z),ay=Math.atan2(v.y,Math.hypot(v.x,v.z));
+          const mx=Math.atan(.7*h*camera.aspect),lo=Math.atan((tall?.42:.6)*h);
+          camera.rotateY(-(ax-Math.max(-mx,Math.min(mx,ax))));
+          camera.rotateX(ay-Math.max(-lo,Math.min(lo,ay)));
+        }
+      }
     }
     return;
   }
@@ -184,6 +251,50 @@ function sign(parent,text,w,h,bg,fg){
 const navy=0x22385a,navyDark=0x172a45,steel=0x8ea6b8,yellow=0xffbc20,black=0x1d2128,glass=0x9fe3ff;
 const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u);
 
+// Deck shown in place of the wall and arena while the end wall is cut away. It lies wholly east of the cut, so it
+// is drawn at a fixed depth in front of what is under the catwalk; nothing on the deck can overlap it.
+function wallCutaway(live){
+  const g=group(live);g.name='End wall cutaway';g.visible=false;
+  const lay=(color,x0,x1)=>{
+    const m=part(g,new T.PlaneGeometry(x1-x0,60),new T.MeshPhongMaterial({color}),(x0+x1)/2,20,-14);
+    m.rotation.x=-Math.PI/2;m.castShadow=false;m.frustumCulled=false;
+    m.material.onBeforeCompile=q=>{q.vertexShader=q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ngl_Position.z=-.9999*gl_Position.w;')};
+    return m;
+  };
+  lay(yellow,143.2,143.42);lay(0x3d5878,143.42,145);lay(0x2c4460,145,165);
+  // The sawn end of the side wall and what stands behind it, so the view stops at the building.
+  box(g,navy,142.5,24,-31,.2,18,18).castShadow=false;
+  // The cladding on the wall's corridor face: two removable skins, and the end panels of the gallery lining. The
+  // lining is one mesh for the whole gallery, so its end panels are sorted last and dropped by draw range.
+  let skins=null,ends=null,wait=0;
+  function sortLining(){
+    const found=[];live.traverse(m=>{if(m.isMesh&&(!m.isInstancedMesh||m.count===1)&&/^FoldedBays /.test(m.name))found.push(m)});
+    if(!found.length)return;
+    skins=['Transfer wall','Remaining transfer wall'].map(n=>live.getObjectByName(n)).filter(Boolean);ends=[];
+    const v=new T.Vector3(),inv=new T.Matrix4(),room=new T.Matrix4(),own=new T.Matrix4();
+    live.updateWorldMatrix(true,false);inv.copy(live.matrixWorld).invert();
+    for(const m of found){
+      const geo=m.geometry,index=geo.index;if(!index)continue;
+      m.updateWorldMatrix(true,false);room.multiplyMatrices(inv,m.matrixWorld);
+      if(m.isInstancedMesh){m.getMatrixAt(0,own);room.multiply(own)}
+      const keep=[],end=[];
+      for(let t=0;t<index.count;t+=3){
+        const tri=[index.getX(t),index.getX(t+1),index.getX(t+2)];
+        (tri.every(k=>v.fromBufferAttribute(geo.attributes.position,k).applyMatrix4(room).x>142.2)?end:keep).push(...tri);
+      }
+      if(!end.length)continue;
+      keep.concat(end).forEach((k,n)=>index.setX(n,k));index.needsUpdate=true;
+      ends.push([geo,keep.length]);
+    }
+  }
+  return on=>{
+    if(!ends&&wait++%20===0)sortLining();
+    if(g.visible===on)return;
+    g.visible=on;
+    if(skins)for(const m of skins){if(on){m.userData.shown=m.visible;m.visible=false}else m.visible=m.userData.shown}
+    if(ends)for(const [geo,n] of ends)geo.setDrawRange(0,on?n:Infinity);
+  };
+}
 export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   const w=d.works,B=w.breach;
   if(!B)return ()=>{};
@@ -199,7 +310,8 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   const frame2=group(live,0,0,A2?w.breach.finale.ZC:0);frame2.rotation.y=Math.PI/2;frame2.name='Arena coolant frame';
   const kit={loaded:false,burst:false};
   const bay=A2?serviceBay(frame2,A2.st,null,kit):null;
-  finale={frame2};
+  finale={frame2,live};
+  finale.open=wallCutaway(live);
   // Supercooled coolant main: a distinct frosted line from the port, up the east wall, hazard-banded and
   // labelled. Not the transfer pipe and not its end cap. Plus the back-wall hatch the arrivals come from.
   if(A2){
@@ -215,7 +327,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       for(let u=.6;u<len-.3;u+=1.6){const band=part(main,new T.CylinderGeometry(r+.07,r+.07,.22,20),u%3.2<1.6?0xffbc20:0x1d2128,0,0,0);band.position.copy(va).lerp(vb,u/len);band.quaternion.copy(m.quaternion)}
     }
     for(const [x,y,z] of run.slice(1,3))part(main,new T.SphereGeometry(r+.08,16,10),cold,x,y,z);
-    for(const [hx,hz] of w.breach.hatches){
+    for(const [hx,hz] of w.breach.hatches||[]){
       const h=group(live,hx,20,hz+.1);
       box(h,black,0,.8,0,2.2,1.6,.2);box(h,navyDark,0,1.7,.12,2.6,.22,.3);box(h,navyDark,-1.2,.8,.12,.22,1.8,.3);box(h,navyDark,1.2,.8,.12,.22,1.8,.3);
       for(let k=0;k<5;k++)box(h,steel,-.8+k*.4,.8,.15,.06,1.4,.06);
@@ -446,7 +558,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   const field=circle(0,1,0xff5215,.064),edge=circle(.925,1,0xff6f21,.069),clock=circle(.90,1,0x79ffff,.074);
   function impact(){
     const f=st.end,g=M.blocked,j=g.target,slam=g.phase==='slam';
-    mark.visible=slam?f.time<f.lock+.22:!!j&&B.loader.carry!=='roll'&&B.loader.entering;
+    mark.visible=slam?f.time<f.lock+.22:!!j&&B.loader.carry!=='roll'&&B.loader.carry!=='impact'&&B.loader.entering;
     if(!mark.visible)return;
     const tick=slam?f.time/f.lock:j.duration?j.age/j.duration:0;
     mark.position.set(slam?f.x:j.x,20,slam?f.z:j.z);
@@ -454,6 +566,22 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     clock.scale.setScalar(1-.91*ease(tick));
     field.material.opacity=tick>=1?.5:.18+.13*Math.sin(tick*18)**2;
     clock.material.opacity=tick>=1?0:1;
+  }
+  // Heavy landings: one low ring of deck dust each, from the station's own clock.
+  const dust=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial({color:0xf3e6c8,transparent:true,opacity:.5,depthWrite:false}),56);
+  dust.name='Landing dust';dust.frustumCulled=false;dust.visible=false;frame.add(dust);
+  function landings(){
+    let n=0;
+    for(const s of M.thuds){
+      const u=s.age/.62;if(u>=1)continue;
+      for(let i=0;i<14;i++){
+        const a=i*2.4,r=s.size*(.34+(1.05+.35*Math.sin(i*5))*(1-(1-u)**3));
+        dummy.position.set(s.x+Math.cos(a)*r,20.07+s.size*(.10+.34*u*(1-u)*(1+.5*Math.cos(i*3))),s.z+Math.sin(a)*r);
+        dummy.rotation.set(0,a,0);dummy.scale.setScalar(s.size*(.10+.12*u)*(1-u*u));
+        dummy.updateMatrix();dust.setMatrixAt(n++,dummy.matrix);
+      }
+    }
+    dust.count=n;dust.visible=n>0;if(n)dust.instanceMatrix.needsUpdate=true;
   }
   function peel(spent){
     const open=spent&&!!torn;
@@ -483,7 +611,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       poseTank(pose,dz);lastDrop=pose;previousReturn=dz;
     }
     const spent=B.done||st.oil.phase!=='ready';
-    peel(spent);impact();
+    peel(spent);impact();landings();
     const start=(t-1.36)%2.12;
     leak.visible=!spent&&t>=1.36&&start<.52;
     if(!leak.visible)return;

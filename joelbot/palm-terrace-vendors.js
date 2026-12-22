@@ -8,8 +8,8 @@ export const palmFoodVendors={
 };
 
 // Parent is court-local: greybox live group already supplies the origin.
-export function palmTerraceVendors(parent,y,onReady,rev='palm-food-vendors-a1'){
-  return parkAsset('PalmTerraceVendors',root=>{
+export function palmTerraceVendors(parent,y,onReady,name,rev){
+  return parkAsset(name,root=>{
     const items=Object.entries(palmFoodVendors).map(([name,v])=>[root.getObjectByName(name),v]);
     if(items.some(([n])=>!n))return;
     for(const [item,[x,z,yaw]] of items){

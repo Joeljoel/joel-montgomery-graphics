@@ -97,6 +97,18 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
           leaves.setZ(i,leaves.getZ(i)-jut+.014);
         }
       }
+      // SummitKit Cascades: four complete, disconnected fronds around
+      // the Canopy flange. Re-seat the two lower sprays beside the post
+      // and keep the two crowns trailing above the ironwork.
+      if(leaves.count===29052){
+        for(const [lo,hi,dx,dy,dz,trim=0] of [[2196,2772,.77,0,-2.35],[10388,11196,2.4,-2,-3.05],
+            [2772,3624,0,0,1.85,.68],[12812,13620,.84,0,-1.55,.68]]){
+          for(let i=lo;i<hi;i++){
+            const y=leaves.getY(i);
+            leaves.setXYZ(i,leaves.getX(i)+dx,y+dy+Math.max(0,21.4-y)*trim,leaves.getZ(i)+dz);
+          }
+        }
+      }
       leaves.needsUpdate=true;
       Cascades.geometry.computeBoundingSphere();
       // Stage only. The original merged draw is the fallback. Its second index

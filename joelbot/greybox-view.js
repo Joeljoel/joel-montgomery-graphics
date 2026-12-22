@@ -2,8 +2,8 @@ import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.592.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.539.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.613.0-dev';
-import {foodSplashView} from './food-splash-view.js?v=0.595.0-dev';
-import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.492.0-dev';
+import {foodSplashView} from './food-splash-view.js?v=0.618.0-dev';
+import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.618.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {replaceRainRock} from './divide-rain-art.js?v=0.491.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
@@ -14,7 +14,7 @@ import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.601.0-dev
 import {parkPaving} from './sandstone-paving.js?v=0.396.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.611.0-dev';
-import {bankEntrance} from './bank-entrance.js?v=0.563.0-dev';
+import {bankEntrance} from './bank-entrance.js?v=0.618.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.601.0-dev';
 import {openingCast} from './guest-art.js?v=0.483.0-dev';
@@ -22,9 +22,9 @@ import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.529.0-dev'
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
-import {worksArenaView} from './works-arena-view.js?v=0.582.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.608.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.585.0-dev';
+import {worksArenaView} from './works-arena-view.js?v=0.616.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.616.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.617.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.541.0-dev';
@@ -43,7 +43,7 @@ import {palmHorizon} from './palm-horizon.js?v=0.539.0-dev';
 import {beachStone} from './beach-stone.js?v=0.491.0-dev';
 import {trailStone} from './trail-stone.js?v=0.491.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.491.0-dev';
-import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.532.0-dev';
+import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.618.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.469.0-dev';
@@ -59,7 +59,7 @@ import {guest,plazaGuests} from './plaza-guests.js?v=0.575.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.575.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.605.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.386.0-dev';
+import {patrol} from './models.js?v=0.618.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
 import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.522.0-dev';
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.603.0-dev';
@@ -1452,22 +1452,38 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     shape.closePath();
     const y=court.floor.h;
     part(g,new T.ExtrudeGeometry(shape,{depth:y+8,bevelEnabled:false}),0xc99a70,0,-8,0).rotation.x=-Math.PI/2;
-    // One inexpensive stand-in for a delayed or missing local kit. Keep the
-    // same silhouettes and all walk clearances until the complete set loads.
-    const spare=group(live,0,y,0);
-    spare.name='Courtyard fallback';
-    for(const b of court.guards){
-      box(spare,0xca8452,b.x-O,(b.h-y)/2,b.z,.8,b.h-y,b.len+.22).rotation.y=b.angle;
+    // Independent loading stand-ins, all on the final footprints. Only
+    // the private merged meshes are disposable, never shared primitive paint.
+    const wall=group(live,0,y,0),front=group(live,0,y,0),spare=group(live,0,y,0);
+    function seal(container){
+      const merged=bake(container);
+      return ()=>{container.removeFromParent();merged.geometry.dispose();merged.material.dispose()};
     }
+    for(const b of court.guards)
+      box(wall,0xca8452,b.x-O,(b.h-y)/2,b.z,.8,b.h-y,b.len+.22).rotation.y=b.angle;
     const row=court.shops,k=court.kit;
-    box(spare,0xc77b49,row.x-O,6.8,row.z,row.w,13.6,row.d);
-    court.tables.forEach(([x,z,color],i)=>{
-      const u=row.x-O+(i-1)*10.36,accent=court.tables[2-i][2];
-      box(spare,0x613b26,u,2.16,-62.31,5.37,2.25,.16);
-      box(spare,0xb36d39,u,.586,-62.32,5.52,1.172,.18);
-      box(spare,accent,u,4.6,-62.24,5.24,1.85,.27);
-      for(let j=-4;j<=4;j++)box(spare,j%2?0xffefc4:accent,
-        u+j*.625,3.32,-61.77,.625,.15,1.67).rotation.x=.34;
+    box(wall,0xc77b49,row.x-O,6.8,row.z,row.w,13.6,row.d);
+    box(wall,0xc77b49,-95,6.8,-57,2.8,13.6,14);
+    for(const [i,x] of [-80,-68.7,-57.4].entries()){
+      const tint=[0xbd4936,0x36a8b1,0xf2a633][i];
+      box(front,0xb77945,x,1.72,-56.63,5.92,3.44,4.90);
+      box(front,tint,x,3.73,-56.63,6.46,.64,5.64);
+      box(front,0x50372c,x,1.98,-54.15,4.8,1.52,.09);
+      box(front,0xffdb91,x,1.14,-53.97,5.25,.17,.34);
+      box(front,tint,x,3,-53.82,5.38,.25,1.03);
+    }
+    for(const b of court.vendorColliders){
+      if(!b.name||!/^Restaurant|^Terrace |^Palm Terrace|^Cafe chair/.test(b.name))continue;
+      const h=b.h-y;
+      box(front,b.name.includes('glazed')?0x477478:0x9e6039,b.x-O,h/2,b.z,b.w,h,b.d);
+    }
+    box(front,0x2e867e,-88.85,4.02,-35.5,9.4,.67,20.3);
+    for(const [x,z] of court.cafes){
+      rod(front,0xf2af51,x,3,z,.22,.61,1.82);
+      rod(front,0x714428,x,1.57,z,.075,3.14);
+      rod(front,0xb4753f,x,.84,z,.91,.12);
+    }
+    court.tables.forEach(([x,z,color])=>{
       rod(spare,0xb96e36,x,k.tableH-.06,z,k.tableR,.12);
       rod(spare,0x784528,x,k.shadeH/2,z,.08,k.shadeH);
       shade.umbrella(x,y+k.shadeH-.91,z,k.shadeR*.97,.85,'Food Court picnic umbrellas');
@@ -1487,99 +1503,50 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         }
       }
     });
-    for(const x of k.pots)rod(spare,0xb46638,x,k.potH/2,k.potZ,k.potR,k.potH,.4);
-    box(spare,0xdab77b,-71.5,k.caseH/2,k.caseZ,k.caseW,k.caseH,k.caseD);
-    bake(spare);
-    parkAsset('Courtyard',model=>{
-      if(!model.getObjectByName('Burgers')||!model.getObjectByName('Sandstone'))return;
+    const clearWall=seal(wall),clearFront=seal(front),clearPicnic=seal(spare);
+    parkAsset('CourtPicnic',model=>{
+      if(model.children.length!==6)return;
       model.position.y=y;
-      // The existing Blender picnic/parasols are separate anchored nodes.
-      // Translate only those exact kit anchors; stall/cliff and their art remain untouched.
-      const picnic=/^(Picnic|Mango|Lagoon|Guava)/;
       for(const p of model.children){
-        if(!picnic.test(p.name))continue;
         const i=court.oldTables.findIndex(([x,z])=>Math.hypot(x-p.position.x,z-p.position.z)<.06);
-        if(i>=0){p.position.x=court.tables[i][0];p.position.z=court.tables[i][1];}
+        if(i>=0){p.position.x=court.tables[i][0];p.position.z=court.tables[i][1]}
+        p.material.shadowSide=T.BackSide;
       }
-      const lamps=model.getObjectByName('Lanterns');
-      if(lamps)lamps.material=new T.MeshBasicMaterial({vertexColors:true});
-      model.traverse(m=>{
-        if(!m.isMesh||m===lamps)return;
-        // The original sandstone shell still casts; repeated picnic kit
-        // details have a few flat/solid silhouettes at their exact anchors.
-        m.castShadow=!picnic.test(m.name);
-        m.material.shadowSide=T.BackSide;
-        if(['Burgers','Treats','Drinks'].includes(m.name)){
-          m.material=m.material.clone();
-          m.material.color.setRGB(1.32,1.2,1.07);
-        }
+      live.add(model);clearPicnic();
+    },'0.618.0-dev');
+    parkAsset('FoodCourtCompleteStrata',kit=>{
+      const stone=kit.getObjectByName('FoodCourtFormed'),mask=stone?.geometry?.getAttribute('_rock');
+      if(!mask||mask.count!==stone.geometry.attributes.position.count)return;
+      const types=new Uint8Array(mask.count);
+      for(let i=0;i<mask.count;i++)types[i]=mask.getX(i)>.5?ROCK.natural:0;
+      // The export already uses the original double-sided courtyard pigment.
+      stone.material.shadowSide=T.BackSide;stone.castShadow=stone.receiveShadow=true;
+      stoneSkin(stone,types,'Food Court back and perimeter · fitted freestanding Blender strata',undefined,.24,true);
+      stone.name='Food Court · paired continuous sandstone';
+      kit.position.y=y;live.add(kit);clearWall();court.formedReady=true;
+    },'0.605.0-dev');
+    // Disjoint components of the same export. Never replace the shell,
+    // even on Photo Flight pullback. Request small fittings before arrival.
+    let fronts=false,requested=false,details,band=-1;
+    palmTerraceVendors(live,y,()=>{fronts=true;clearFront()},'CourtFronts','0.618.0-dev');
+    showFoodVendors=eye=>{
+      if(!fronts)return;
+      const d2=(eye.x-O+71)**2+(eye.z+42)**2+(eye.y-y)**2;
+      if(!requested&&d2<89**2){
+        requested=true;
+        palmTerraceVendors(live,y,root=>{details=root},'CourtDetails','0.618.0-dev');
+      }
+      if(!details)return;
+      // Sorted connected components, from fascia trim down to cutlery.
+      // The far shell remains intact. A small dead band prevents flicker.
+      const range=Math.sqrt(d2),next=T.MathUtils.clamp(Math.ceil((85-range)/4),0,9);
+      if(next===band||band>=0&&Math.abs(85-range-(band-.5)*4)<3)return;
+      band=next;details.visible=band>0;
+      if(band)details.traverse(m=>{
+        const limits=m.geometry?.userData.detailBands;
+        if(limits){m.visible=limits[band-1]>0;m.geometry.setDrawRange(0,limits[band-1])}
       });
-      live.add(model);
-      live.remove(spare);
-      for(const m of spare.children){m.geometry.dispose();m.material.dispose()}
-      // Bind scenery and colliders in the same callback. Retain the loading
-      // fallback when a private or older client cannot fetch the replacement.
-      // Start both downloads when the court comes into range, but commit all
-      // room visuals/colliders together. A missing file leaves the original
-      // kitchen arcade and backing intact, never detached rim panels.
-      let foodRequested=false,newFood=null,newStone=null,mountedStone=null;
-      court.wallMode='original';
-      parkAsset('FoodCourtStrata',kit=>{
-        if(court.vendorReady)return;
-        const stone=kit.getObjectByName('FoodCourtFormed'),old=model.getObjectByName('Sandstone');
-        const mask=stone?.geometry?.getAttribute('_rock');
-        if(!old?.isMesh||!stone?.isMesh||!mask||mask.count!==stone.geometry.attributes.position.count)return;
-        const types=new Uint8Array(mask.count);
-        for(let i=0;i<mask.count;i++)types[i]=mask.getX(i)>.5?ROCK.natural:0;
-        stone.material=old.material;stone.material.shadowSide=T.BackSide;
-        stone.castShadow=true;stone.receiveShadow=true;
-        stoneSkin(stone,types,'Food Court back and perimeter · fitted Blender strata',undefined,.24);
-        stone.name='Food Court · rebuilt back and perimeter';
-        mountedStone=stone;model.add(stone);old.visible=false;court.wallMode='mounted';
-      },'0.491.0-dev');
-      function replaceCourt(){
-        if(!newFood||!newStone||court.vendorReady)return;
-        if(mountedStone){model.remove(mountedStone);mountedStone.geometry.dispose();mountedStone=null;}
-        model.add(newStone.stone);
-        court.wallMode='freestanding';
-        newStone.old.visible=false;
-        model.traverse(o=>{if(/^(Burgers|Treats|Drinks)$/.test(o.name))o.visible=false;});
-        if(newStone.formed){
-          // These old lamps and flowers were attached to the removed shelf.
-          for(const key of ['Hibiscus','Lanterns']){
-            const old=model.getObjectByName(key);
-            if(old)old.visible=false;
-          }
-        }
-        newFood.visible=true;
-        court.formedReady=true;
-        court.enableVendors(newStone.formed);
-      }
-      showFoodVendors=camera=>{
-        if(foodRequested||Math.hypot(camera.position.x-O+71,camera.position.z+34,camera.position.y-y)>74)return;
-        foodRequested=true;
-        palmTerraceVendors(live,y,root=>{
-          newFood=root;root.visible=false;replaceCourt();
-        },'0.606.0-dev');
-        // Narrow independently-authored freestanding variant, not the other
-        // park's mounted-stall attachment faces or any additional stone lanes.
-        const fit=(kit,formed=false)=>{
-          const stone=kit.getObjectByName('FoodCourtFormed'),old=model.getObjectByName('Sandstone');
-          const mask=stone?.geometry?.getAttribute('_rock');
-          if(!old?.isMesh||!stone?.isMesh||!mask||mask.count!==stone.geometry.attributes.position.count)return;
-          const types=new Uint8Array(mask.count);
-          for(let i=0;i<mask.count;i++)types[i]=mask.getX(i)>.5?ROCK.natural:0;
-          stone.material=old.material;stone.material.shadowSide=T.BackSide;
-          stone.castShadow=true;stone.receiveShadow=true;
-          stoneSkin(stone,types,'Food Court back and perimeter · fitted freestanding Blender strata',undefined,.24);
-          stone.name=formed?'Food Court · paired continuous sandstone':'Food Court · rebuilt freestanding back and perimeter';
-          newStone={stone,old,formed};replaceCourt();
-        };
-        parkAsset('FoodCourtCompleteStrata',kit=>fit(kit,true),'0.605.0-dev').then(()=>{
-          if(!newStone)parkAsset('FoodCourtStrataFreestanding',fit,'0.492.0-dev');
-        });
-      };
-    },'0.400.0-dev');
+    };
   }
   // Both landings, tread centres and handrails use the authored walk profile.
   const H=d.hillside,skyBlue=0x8fd3f4;
@@ -2175,7 +2142,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       for(const y of [12.3,18,b.h-.05])box(tower,skyBlue,x,y,b.z,long?len:.1,.1,long?.1:len);
       for(let u=-len/2;u<=len/2+1e-6;u+=2)rod(tower,skyBlue,long?x+u:x,mid,long?b.z:b.z+u,.06,b.h-12);
     }
-    bake(pathArt).castShadow=false;
+    const flightBackup=bake(pathArt);flightBackup.castShadow=false;
     bake(tower).castShadow=false;
     // Only the five switchbacks, five turn surfaces and four static
     // wire panels get replaced. The moving gate, overhead room, Deck
@@ -2192,7 +2159,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       // The open mesh panels don't become extra (or whole-face) casters.
       for(const piece of shells){piece.castShadow=false;piece.receiveShadow=true}
       kit.name='Palm switchback fitted kit';live.add(kit);
-      pathArt.visible=false;gateMesh.visible=false;
+      pathArt.removeFromParent();gateMesh.removeFromParent();
+      flightBackup.geometry.dispose();flightBackup.material.dispose();
+      // Only panel geometry is private. Wire is also used by the stair gate.
+      for(const m of gateMesh.children)m.geometry.dispose();
     },'switchback-v1');
   }
   // The stair gate: wire-and-rail gate with a CLOSED sign; both go when the slide runs.
@@ -5482,11 +5452,32 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     stoneSkin(m,ROCK.wet,'Fallback · Palm outlet retaining');
   }
   rod(outletHold,0x7b93a3,f.x-.95,f.y+1.34,f.z,1.6,1.9).rotation.z=Math.PI/2;
+  const face=d.feed.canopy,returnPipe=group(live,face.x,face.y,face.z);
+  returnPipe.name='Canopy Gap outlet';returnPipe.rotation.y=Math.PI;
+  const socket=group(returnPipe,19.5,-13.2,57);
+  const discharge={x:face.x-1.9,y:face.y-1.6,z:face.z};
   parkAsset('PalmOutlet',kit=>{
     kit.name='Palm outlet';
     kit.traverse(o=>{if(o.isMesh){o.castShadow=!/bolts|bore/i.test(o.name);o.receiveShadow=true;o.matrixAutoUpdate=false;o.updateMatrix()}});
     for(const name of ['Recessed_face','Rocky_returns','Back_and_lip'])
       stoneSkin(kit.getObjectByName(name),ROCK.wet,'Palm water outlet sandstone only',undefined,.45);
+    // Share the exported barrel, lip, liner, fasteners and materials. Fit
+    // only the new stone seat to the surveyed WestOutcrop bedding.
+    for(const name of ['Outlet_seat','Outlet_steel','Outlet_trim','Outlet_bore','Outlet_bolts']){
+      const source=kit.getObjectByName(name);
+      if(!source?.isMesh)continue;
+      const part=source.clone(false);
+      if(name==='Outlet_seat'){
+        const geo=part.geometry=source.geometry.clone(),p=geo.attributes.position;
+        for(let i=0;i<p.count;i++){
+          const y=p.getY(i)-13.2,z=p.getZ(i)+57;
+          if(p.getX(i)<-19.5)p.setX(i,-20.57);
+          else if(Math.hypot(y,z)<2.5)p.setXYZ(i,-19.36,13.2+y*.92,-57+z*.92);
+        }
+        geo.computeVertexNormals();geo.computeBoundingSphere();
+      }
+      socket.add(part);
+    }
     live.add(kit);outletHold.removeFromParent();
     outletHold.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
   },'0.585.0-dev');
@@ -5510,8 +5501,47 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
      x.fillStyle=gr;x.fillRect(0,0,128,128);for(let i=0;i<40;i++){x.fillStyle='rgba(255,255,255,.8)';x.beginPath();x.arc(64+46*Math.cos(i*2.4)*((i%5)/5+.4),64+46*Math.sin(i*2.4)*((i%5)/5+.4),2+i%4,0,7);x.fill()}}
     const foam=new T.Mesh(new T.CircleGeometry(1.6,28),new T.MeshBasicMaterial({map:new T.CanvasTexture(foamCv),transparent:true,depthWrite:false,opacity:.85}));
     foam.rotation.x=-Math.PI/2;foam.name='Palm outlet splash';live.add(foam);
-    let started=null,seen=false,lastKey='';
-    return (time,base)=>{
+    // One moving texture pair, separate arcs. Only the changing Gap
+    // height or the original Palm start beat needs a vertex upload.
+    const jet=mesh.clone(),spray=foam.clone();
+    jet.name='Canopy Gap stream';spray.name='Canopy Gap splash';
+    jet.geometry=geo.clone();jet.frustumCulled=true;
+    jet.geometry.boundingSphere=new T.Sphere(new T.Vector3(discharge.x-2.5,10,discharge.z),9.6);
+    live.add(jet,spray);
+    function arc(mesh,foam,f,dir){
+      const geo=mesh.geometry,pos=geo.attributes.position.array;
+      let lastKey='';
+      return (time,base,drop,T1,head)=>{
+        const key=head.toFixed(3)+'|'+drop.toFixed(3);
+        if(key!==lastKey){
+          lastKey=key;
+          for(let i=0;i<=SEG;i++){
+            const t=head*i/SEG,x=f.x+dir*V0*t,y=f.y+.7-GR*t*t/2,r=1.02-.24*(t/Math.max(T1,.01));
+            // the flow is a little wider than deep
+            const vx=V0,vy=-GR*t,l=Math.hypot(vx,vy),nx=-vy/l,ny=vx/l;
+            for(let j=0;j<=RAD;j++){const a=2*Math.PI*j/RAD,c=Math.cos(a),sn=Math.sin(a),k=3*(i*(RAD+1)+j);
+              pos[k]=x+dir*nx*r*.7*c;pos[k+1]=y+ny*r*.7*c-.0;pos[k+2]=f.z+r*1.15*sn}
+          }
+          geo.attributes.position.needsUpdate=true;geo.computeVertexNormals();
+          foam.position.set(f.x+dir*V0*T1,base+.03,f.z);
+        }
+        const pulse=1+.08*Math.sin(time*7);foam.scale.set(pulse,pulse,1);
+      };
+    }
+    const palmArc=arc(mesh,foam,f,1),courtArc=arc(jet,spray,discharge,-1);
+    let started=null,seen=false;
+    return (time,base,camera)=>{
+      // feedGapFromCanopy owns the durable second pump. Neither the last
+      // defeat nor an unfinished saved rise alone opens this outlet.
+      jet.visible=spray.visible=false;
+      if(socket.children.length&&d.pumps>=2&&CN.fill===1&&CN.river.surface>=CN.levels.water){
+        camera.getWorldDirection(coneAxis);
+        if(mayShow(camera,jet,jet.geometry.boundingSphere)){
+          const drop=discharge.y+.7-base,duration=Math.sqrt(2*drop/GR);
+          jet.visible=spray.visible=true;
+          courtArc(time,base,drop,duration,duration);
+        }
+      }
       const on=d.pumps>=1;
       if(!on){started=null;mesh.visible=foam.visible=false;seen=true;return}
       if(started===null)started=seen?time:-1e9;   // live activation grows from the mouth; a restored save is already running
@@ -5519,20 +5549,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       const drop=Math.max(.1,f.y+.7-base),T1=Math.sqrt(2*drop/GR),head=Math.min(T1,Math.max(0,(time-started)*1.15));
       mesh.visible=head>.02;foam.visible=head>=T1;
       map.offset.y=-time*1.9;
-      const key=head.toFixed(3)+'|'+drop.toFixed(3);
-      if(key!==lastKey){
-        lastKey=key;
-        for(let i=0;i<=SEG;i++){
-          const t=head*i/SEG,x=f.x+V0*t,y=f.y+.7-GR*t*t/2,r=1.02-.24*(t/Math.max(T1,.01));
-          // the flow is a little wider than deep
-          const vx=V0,vy=-GR*t,l=Math.hypot(vx,vy),nx=-vy/l,ny=vx/l;
-          for(let j=0;j<=RAD;j++){const a=2*Math.PI*j/RAD,c=Math.cos(a),sn=Math.sin(a),k=3*(i*(RAD+1)+j);
-            pos[k]=x+nx*r*.7*c;pos[k+1]=y+ny*r*.7*c-.0;pos[k+2]=f.z+r*1.15*sn}
-        }
-        geo.attributes.position.needsUpdate=true;geo.computeVertexNormals();
-        foam.position.set(f.x+V0*T1,base+.03,f.z);
-      }
-      const pulse=1+.08*Math.sin(time*7);foam.scale.set(pulse,pulse,1);
+      palmArc(time,base,drop,T1,head);
     };
   })();
 
@@ -5553,7 +5570,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     for(let j=0;j<n;j++)rod(originalLadders,j===n-1?amber:0xcbd9d6,x,l.y1-.16-j*h/n,z,.065,2*l.half).rotation.z=Math.PI/2;
   }
 
-  bake(originalLadders);
+  const ladderBackup=bake(originalLadders);
   // These two assets are made on the archived exact rebound frames.
   // If the route geometry ever moves, keep runtime original rungs.
   const validLadder=(l,x,y0,y1,z,nz)=>l.x-O===x&&l.y0===y0&&l.y1===y1&&
@@ -5568,7 +5585,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
          b.min.z< -64.36||b.max.z> -39.93)return;
       kit.name='Gap · formed recovery ladder kit';
       m.castShadow=m.receiveShadow=true;
-      live.add(kit);originalLadders.visible=false;
+      live.add(kit);originalLadders.removeFromParent();
+      ladderBackup.geometry.dispose();ladderBackup.material.dispose();
     },'gap-ladder-a1');
   // The shared ride path is in world coordinates. Keep the static supports
   // local to the greybox, clear of the trail and its underpass.
@@ -6384,7 +6402,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     cast.sync(!!(d.active&&d.opening?.playing));
     g.visible=live.visible=supply.visible=!!d.active;
     if(!d.active){ambient.visible=false;return}
-    foodWater(s,camera);showFoodVendors(camera);
+    // Photo Flight applies its final camera transform after this update.
+    foodWater(s,camera);showFoodVendors(s.free||camera.position);
     entranceView(s.time,camera);
     yardGate.visible=!!d.tutorial&&!d.tutorial.gate.broken;
     // Main park checkpoints do not need to fetch or decode the tutorial scenery.
@@ -6464,7 +6483,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         F.drops.visible=!!n;F.drops.count=n;if(n)F.drops.instanceMatrix.needsUpdate=true;
       }
     }
-    stream(s?.time||0,base);
+    stream(s?.time||0,base,camera);
     car.position.y=L.h;
     supply.visible=true;supplies(1,undefined,undefined,false,s);cellView(1,undefined,undefined,false,s);relayView(s);
     tickHub();
@@ -7624,13 +7643,37 @@ function marketFront(parent,site,nursery){
       beam(bark,0,5.4,.02,14.34,.24,.34);
     }else if(type==='counter'){
       panel(oak);
-      for(let i=-13;i<=13;i++)beam(i%2?aqua:0x1c8c87,i*.45,.66,.69,.43,1.11,.12);
-      beam(cream,0,1.32,v,12.57,.18,1.68);
+      for(let i=-13;i<=13;i++)beam(i%2?aqua:0x1c8c87,i*.45,.66,v+.77,.43,1.11,.12);
+      box(g,cream,0,1.32,v,12.57,.18,1.68,.075);
+      box(g,honey,0,1.201,v+.77,12.36,.09,.1,.03);
+      // Recessed diagnostic tray with a luminous four-cell readout.
+      box(g,ink,0,.78,v+.846,1.78,.68,.14,.066);
+      box(g,honey,0,.78,v+.92,1.61,.51,.05,.02);
+      box(g,ink,0,.78,v+.951,1.51,.42,.04,.016);
+      for(let i=0;i<4;i++)box(g,0x6bffcc,(i-1.5)*.345,.78,v+.98,.285,.3,.036,.017);
+      box(g,ink,0,1.438,v+.32,1.38,.065,.75,.03);
+      box(g,aqua,0,1.478,v+.32,1.2,.025,.62,.01);
+      for(const w of [.14,.5])beam(cream,0,1.5,v+.32,w,.025,.64-w);
     }else if(type==='display'){
       panel(ink);
       beam(honey,u,.55,.22,w,1.1,.24);
       for(const x of [u-w/2,u+w/2])beam(honey,x,2.66,.23,.19,5.32,.27);
       for(const y of [1.15,4.34])beam(cream,u,y,.32,w,.12,.29);
+      if(!swim){
+        // Backlit battery windows with brass bezels and recessed charge bars.
+        const mint=0x6bffcc;
+        for(let j=-4;j<=4;j++)beam(0x086375,u+j*.36,2.73,.2,.31,3.04,.08);
+        for(const [r,z,col] of [[1.28,.28,honey],[1.18,.31,cream],[1.07,.34,ink]])
+          part(g,new T.CircleGeometry(r,48),col,u,2.73,z);
+        for(let j=0;j<4;j++)
+          part(g,new T.RingGeometry(.68,.95,12,1,j*Math.PI/2+.055,Math.PI/2-.11),mint,u,2.73,.365);
+        for(const w of [.32,1.03])beam(cream,u,2.73,.4,w,1.35-w,.06);
+        for(const side of [-1,1]){
+          beam(ink,u+side*1.54,2.72,.3,.19,2.95,.16);
+          for(let i=0;i<6;i++)beam(i>3?lemon:mint,u+side*1.54,1.64+i*.43,.397,.115,.31,.05);
+        }
+        continue;
+      }
       // A striped towel and a contrasting life ring in each display window.
       for(let i=-3;i<=3;i++)beam(i%2?cream:u<0?aqua:red,u+i*.32,2.78,.21,.32,2.94,.07);
       ring(g,u<0?red:lemon,u,2.77,.53,1.02,.27);
@@ -7672,41 +7715,38 @@ function marketFront(parent,site,nursery){
     }
   }
   if(site.kind==='upgrades'){
-      // Brass-edged charging bay with a deep teal canopy and lit entry rails.
-      beam(ink,0,2.5,-4.05,4.5,5,.22);
-      for(const side of [-1,1]){
-        const x=side*2.17;
-        beam(ink,x,2.1,-1.93,.2,4.2,4.15);
-        for(let j=0;j<9;j++)beam(j%2?oak:honey,x-side*.11,1.94,-.2-j*.42,.04,3.78,.39);
-        beam(aqua,x,2,.13,.33,4,.24);
-        beam(cream,x,2.25,.26,.11,2.82,.045);
-        for(const y of [.26,3.76])beam(lemon,x,y,.16,.39,.42,.3);
+    beam(aqua,0,.014,0,5.35,.028,.24);
+    for(const side of [-1,1]){
+      const x=side*2.69;
+      beam(ink,x,2.11,.36,.24,4.22,.24);
+      beam(0x6bffcc,x,2.11,.5,.09,3.5,.055);
+      for(const y of [.22,4.03])beam(lemon,x,y,.38,.35,.4,.32);
+    }
+    beam(ink,0,3.27,-3.90,12.34,3.65,.26);
+    for(const x of [-4.16,4.16]){
+      for(const y of [2.02,3.25,4.48])beam(honey,x,y,-3.63,3.52,.14,.56);
+      for(const dx of [-1.2,-.4,.4,1.2]){
+        for(const y of [2.64,3.87]){
+          const X=x+dx;
+          rod(g,dx>0?aqua:lemon,X,y,-3.62,.29,.88);
+          for(const side of [-1,1])rod(g,cream,X,y+side*.39,-3.62,.31,.12);
+          rod(g,ink,X,y+.5,-3.62,.16,.1);
+        }
       }
-      beam(ink,0,4.14,-1.61,4.74,.18,5.22);
-      beam(aqua,0,4.58,-1.62,4.64,.84,4.99);
-      beam(ink,0,4.56,.91,4.66,1.03,.18);
-      for(const y of [4.05,5.09])beam(lemon,0,y,.94,4.72,.1,.21);
-      beam(cream,0,5.16,-1.61,4.74,.08,5.21);
-      label(g,'UPGRADES',0,4.56,1.012,4.46,.93,'#074052','#fff3be');
-      beam(aqua,0,.014,0,4.06,.028,.22);
-      beam(ink,0,.54,-3.22,4.1,1.08,.86);
-      beam(honey,0,1.08,-3.22,4.2,.16,.96);
-      beam(aqua,0,.86,-2.775,4.06,.09,.055);
-      for(const x of [-1.84,1.84])beam(cream,x,.48,-2.77,.12,.91,.055);
-      beam(ink,0,2.23,-3.9,3.94,3.62,.2);
-      for(let j=-4;j<=4;j++)beam(aqua,j*.39,3.29,-3.775,.26,.12,.06);
-      const badge=part(g,new T.CylinderGeometry(.63,.63,.12,32),aqua,0,2.03,-3.72);
-      badge.rotation.x=Math.PI/2;
-      for(const w of [.26,.84])beam(cream,0,2.03,-3.64,w,1.1-w,.08);
-      for(const x of [-1.17,1.17]){
-        beam(honey,x,1.19,-3.23,.73,.07,.5);
-        beam(ink,x,1.35,-3.23,.22,.32,.25);
-        beam(cream,x,1.65,-3.23,.85,.65,.18);
-        beam(aqua,x,1.65,-3.128,.75,.55,.04);
-        for(let j=-1;j<2;j++)beam(lemon,x+j*.2,1.65,-3.1,.12,.31,.03);
-      }
+    }
+    for(const x of [-2.12,2.12])beam(honey,x,3.19,-3.62,.16,3.53,.38);
+    for(const [radius,z,col] of [[1.02,-3.71,honey],[.92,-3.68,aqua]])
+      part(g,new T.CircleGeometry(radius,48),col,0,3.39,z);
+    for(const w of [.36,1.24])beam(cream,0,3.39,-3.62,w,1.6-w,.1);
+    for(const x of [-1.32,1.32]){
+      beam(honey,x,1.46,-3.23,.8,.1,.5);
+      beam(ink,x,1.61,-3.23,.22,.32,.25);
+      box(g,cream,x,1.94,-3.23,.94,.71,.18,.078);
+      box(g,ink,x,1.94,-3.128,.83,.61,.05,.024);
+      for(let j=0;j<4;j++)beam(0x6bffcc,x+(j-1.5)*.18,1.94,-3.09,.13,.36,.03);
+    }
   }
-  if(site.kind==='swim'||site.kind==='treats'){
+  if(site.kind==='swim'||site.kind==='upgrades'){
     for(const side of [-1,1]){
       beam(bark,side*6,7.8,-2,1.7,.28,6.8);
       // Brace from the upright to the underside, clear of the canvas.
@@ -7718,7 +7758,7 @@ function marketFront(parent,site,nursery){
       }
     }
     beam(bark,0,6.49,1.15,11.83,1.95,.3);
-    const sign=label(g,swim?'SWIM SHOP':'TERRACE TREATS',0,6.49,1.32,9.15,1.6,swim?'#105474':'#09594e','#fff3c3');
+    const sign=label(g,swim?'SWIM SHOP':'UPGRADES',0,6.49,1.32,9.15,1.6,swim?'#105474':'#074052','#fff3c3');
     const ctx=sign.material.map.image.getContext('2d');
     ctx.strokeStyle='#ffce72';ctx.lineWidth=3;ctx.strokeRect(4,4,504,104);
     for(const y of [5.62,7.36])beam(honey,0,y,1.32,11.86,.12,.14);
@@ -7729,9 +7769,7 @@ function marketFront(parent,site,nursery){
       if(swim){
         for(let j=0;j<8;j++)part(g,new T.RingGeometry(.24,.448,5,1,j*Math.PI/4,Math.PI/4),j%2?red:cream,x,6.49,1.42);
       }else{
-        const cone=new T.ConeGeometry(.21,.53,7);
-        part(g,cone,lemon,x,6.29,1.44).rotation.z=Math.PI;
-        for(let j=0;j<3;j++)part(g,new T.CircleGeometry(.185,10),[red,cream,0xff9f9a][j],x+(j-1)*.16,6.59+(j%2)*.18,1.46+j*.01);
+        for(const w of [.27,.86])beam(cream,x,6.49,1.45,w,1.13-w,.07);
       }
     }
     for(const x of [-5.65,5.65]){
@@ -7747,36 +7785,16 @@ function marketFront(parent,site,nursery){
         beam(honey,x,y+(y>3?.085:-.085),.59,.46,.075,.45);
       }
     }
-    // Sunlit back shelves, rolled towels and bottled drinks.
-    for(const x of [-4,0,4]){
+    // Sunlit back shelves, rolled towels.
+    if(swim)for(const x of [-4,0,4]){
       beam(0x90431f,x,2.64,-3.99,3.87,5.28,.12);
       for(let j=0;j<3;j++){
         const y=.88+j*1.16;
         beam(honey,x,y,-3.81,3.81,.17,.52);
         for(let i=-2;i<=2;i++){
           const col=[red,cream,aqua,lemon,0x85bc43][(i+2+j)%5],u=x+i*.68;
-          if(swim)rod(g,col,u,y+.41,-3.74,.306,.57).rotation.x=Math.PI/2;
-          else{
-            beam(col,u,y+.41,-3.76,.38,.67,.34);
-            beam(cream,u,y+.44,-3.75,.39,.24,.36);
-            beam(col,u,y+.81,-3.76,.24,.17,.25);
-          }
+          rod(g,col,u,y+.41,-3.74,.306,.57).rotation.x=Math.PI/2;
         }
-      }
-    }
-    if(!swim){
-      for(const x of [-3.9,3.9]){
-        beam(cream,x,3.23,-2.5,3.7,1.96,.2);
-        beam(ink,x,3.23,-2.36,3.5,1.76,.1);
-        for(let i=0;i<4;i++){
-          beam(i?cream:lemon,x-.32,3.78-i*.36,-2.29,2.17-i*.19,.13,.035);
-          beam(lemon,x+1.29,3.78-i*.36,-2.29,.42,.14,.035);
-        }
-      }
-      for(const x of [-4.6,-3.9,-3.2,3.4,4.1]){
-        rod(g,x>0?aqua:red,x,1.74,.1,.23,.63,.29);
-        rod(g,cream,x,2.08,.1,.32,.08);
-        beam(lemon,x,2.28,.1,.064,.4,.064).rotation.z=.2;
       }
     }
   }

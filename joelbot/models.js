@@ -783,7 +783,7 @@ function canyonPatrolCostume(){
 }
 
 // Share geometry and in-flight loads, but never actor transforms or materials.
-const patrolTemplates=new Map();
+const patrolTemplates=new Map(),readyPatrols=new Map();
 function patrolTemplate(name){
   if(!patrolTemplates.has(name)){
     let parts;
@@ -791,7 +791,7 @@ function patrolTemplate(name){
       const names=name==='Flyer'?['Hull','Rotor']:['Hull','Port','Starboard'];
       if(name==='GuardKit')names.push('Crown','Plough','SafeTop','Carriers','Boot','ShieldLeaf');
       const nodes=Object.fromEntries(names.map(n=>[n,model.getObjectByName(n)]));
-      if(names.every(n=>nodes[n]))parts=nodes;
+      if(names.every(n=>nodes[n])){parts=nodes;readyPatrols.set(name,nodes)}
     },name==='Flyer'?'0.321.0-dev':name==='GuardKit'?'0.386.0-dev':name==='Bounce'?'0.274.0-dev':'0.269.0-dev');
     patrolTemplates.set(name,task.then(()=>parts));
   }
@@ -825,64 +825,59 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
   const torso=group(root);
   const guard=kind==='armour'||kind==='bulwark',flyer=kind==='flyer';
   const feet=[],plates=[];
-  const chassis=patrolChassis(kind||'basic'),[body,joint,leaf]=chassis;
-  torso.add(body.clone());
-  // Procedural fallback face: the same shared fixed-pixel visor. It leaves when
-  // the authored hull (with its own visor) takes over.
-  const fallbackFace=proceduralVisor(chassis.face.geometry,'patrol',{y:chassis.face.y,eyeX:.103,color:0xffedbb});
-  torso.add(fallbackFace);
+  const spike=kind==='helmet'||kind==='bulwark';
+  const kit=flyer?'Flyer':guard||spike?'GuardKit':kind==='spring'?'Bounce':'Basic';
+  const useKit=authored&&(flyer||guard||spike||!kind||kind==='basic'||kind==='spring');
+  let rotor=null,temporary=null,drawn=false,mounted=false;
   if(costume==='canyon'&&(!kind||kind==='basic'))torso.add(canyonPatrolCostume());
   if(costume==='splash'){
     if(!kind||kind==='basic')torso.add(splashPatrolCostume());
     else if(kind==='spring'||kind==='helmet')torso.add(splashSpecialistCostume(kind));
     else if(flyer)torso.add(flyerFloatTrim());
   }
-  let rotor=flyer?joint.clone():null;
-  if(rotor){
-    rotor.position.y=.872;
-    torso.add(rotor);
-  }else for(const side of [-1,1]){
+  if(!flyer)for(const side of [-1,1]){
     if(guard){
       const shield=group(torso,side*.473,.513,.517);
       shield.scale.x=side;
-      shield.add(leaf.clone());
       if(costume==='splash')shield.add(waveShieldTrim());
       plates.push({shield,side});
     }
-    const shoe=group(root,side*.368,.14,0);
-    shoe.add(joint.clone());feet.push(shoe);
+    feet.push(group(root,side*.368,.14,0));
   }
-  const spike=kind==='helmet'||kind==='bulwark';
-  if(authored&&flyer){
-    // Keep the float ring on the torso and the existing rotor's animated pivot.
-    const shell=torso.children[0];
-    patrolTemplate('Flyer').then(source=>{
-      if(!source)return;
-      const [hull,blade]=patrolShell([source.Hull,source.Rotor]);
-      torso.remove(shell,rotor,fallbackFace);
-      torso.add(hull,blade);
-      rotor=blade;
-      rotor.position.y=.872;
-    });
-  }else if(authored&&(!kind||kind==='basic'||kind==='spring'||spike||guard)){
-    // The first child at each joint is the fallback. Leave costume siblings
-    // and the starter warning intact, even when loading during a brace.
+  function install(source){
+    if(temporary){
+      for(const m of temporary)m.removeFromParent();
+      temporary[1].material.dispose(); // Private visor only. Chassis geometry is pooled.
+      temporary=null;
+    }
+    const parts=flyer?[source.Hull,source.Rotor]:guard
+      ?[source.Hull,source.Boot,source.Boot,source.ShieldLeaf,source.ShieldLeaf,
+        source.Carriers,spike?source.Crown:source.SafeTop]
+      :[source.Hull,source.Port,source.Starboard];
+    if(spike&&!guard)parts.push(source.Crown,source.Plough);
     const pivots=[torso,...feet,...plates.map(p=>p.shield)];
-    const fallback=pivots.map(p=>p.children[0]);
-    const kit=guard||spike?'GuardKit':kind==='spring'?'Bounce':'Basic';
-    patrolTemplate(kit).then(source=>{
-      if(!source)return;
-      const parts=guard
-        ?[source.Hull,source.Boot,source.Boot,source.ShieldLeaf,source.ShieldLeaf,
-          source.Carriers,spike?source.Crown:source.SafeTop]
-        :[source.Hull,source.Port,source.Starboard];
-      if(spike&&!guard)parts.push(source.Crown,source.Plough);
-      patrolShell(parts).forEach((part,i)=>{
-        if(fallback[i])pivots[i].remove(fallback[i]);
-        if(i===0)torso.remove(fallbackFace);
-        (pivots[i]??torso).add(part);
-      });
+    patrolShell(parts).forEach((part,i)=>{
+      (pivots[i]??torso).add(part);
+      if(flyer&&i===1){rotor=part;rotor.position.y=.872}
     });
+    mounted=true;
+  }
+  function standby(){
+    const chassis=patrolChassis(kind||'basic'),[body,joint,leaf]=chassis;
+    const face=proceduralVisor(chassis.face.geometry,'patrol',{y:chassis.face.y,eyeX:.103,color:0xffedbb});
+    temporary=[body.clone(),face];torso.add(...temporary);
+    function attach(parent,m){parent.add(m);temporary.push(m)}
+    if(flyer){rotor=joint.clone();rotor.position.y=.872;attach(torso,rotor)}
+    for(const foot of feet)attach(foot,joint.clone());
+    for(const p of plates)attach(p.shield,leaf.clone());
+    for(const o of temporary)o.traverse(m=>{if(m.isMesh)m.onBeforeRender=()=>{drawn=true}});
+  }
+  // Warm once per kit. A late network response cannot change a silhouette
+  // in shot. Wait until its first undrawn frame or next deployment.
+  if(useKit){
+    const source=readyPatrols.get(kit);
+    if(source)install(source);
+    else patrolTemplate(kit).then(source=>{if(source&&!temporary)install(source)});
   }
   const warning=starter?group(root):null;
   if(warning){
@@ -901,6 +896,12 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
     const death=e.dead?Math.min(1,(t-e.defeatedAt)/.4):0;
     root.visible=death<1;
     if(!root.visible)return;
+    if(!mounted){
+      const source=useKit&&readyPatrols.get(kit);
+      if(source&&(!drawn||generation!==e.generation)&&!e.dead)install(source);
+      else if(!temporary)standby();
+      drawn=false;
+    }
     const reset=generation!==e.generation;
     if(reset){
       generation=e.generation;planted.fill(false);recovery=-1;stunned=false;

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.614.0-dev';
+const buildVersion='0.618.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 const keys = new Set();
@@ -215,7 +215,8 @@ const worksEnv={get gravity(){return gravity},
     protection=arena?1.15:.32;
     edgeTurn=manualLook=0;targetAngle=angle;targetPitch=pitch;
   },
-  pain(x,z){if(!health)return;protection=0;damage(x,z)}};
+  pain(x,z){if(!health)return;protection=0;damage(x,z)},
+  defeat:e=>defeat(e)};
 let maxHealth=3;
 let health=maxHealth, protection=0, collected=0, checkpoint=false;
 const pickups=[];
@@ -275,14 +276,52 @@ function syncVitality(inPark){
 }
 const chat=document.querySelector('#shop-chat');
 let speaker=null,lines=[],lineIndex=0,upgradePage='capacity';
-function selectUpgrade(offer){
-  if(speaker!=='counter'||!demo.shop.regenAvailable)return;
-  upgradePage=offer;showLine();
+const upgradeMenu=document.querySelector('#upgrades'),upgradeList=['capacity','regen','pulse'];
+let storeBlend=0,storeHeading=0,waitForNeutral=false,storeAxis=false;
+function clearShopInput(){
+  // Preserve the current pad edge set. Clearing it would turn a held
+  // Triangle into a second press and claim the selected offer on entry.
+  keys.clear();padStop();gamepad.repeat=0;releaseStick();endLook();
+  mouseSpin=false;jumpBuffer=0;
+  cancelPulse();sprinting=running=false;sprintKick=0;
+  player.vx=player.vz=0;
 }
-function closeChat(){
+function selectUpgrade(offer,focus=false){
+  if(speaker!=='counter'||!upgradeList.includes(offer))return;
+  const shop=demo.shop;
+  upgradePage=offer;
+  const status={capacity:shop.upgraded?'Owned':'Free',regen:shop.regen?'Owned':shop.regenAvailable?'Free':'Locked',pulse:'Owned'};
+  for(const id of upgradeList){
+    const row=document.querySelector('#page-'+id);
+    row.setAttribute('aria-pressed',String(id===offer));
+    row.querySelector('b').textContent=status[id];
+  }
+  const claim=document.querySelector('#up-claim');
+  claim.disabled=status[offer]!=='Free';
+  claim.textContent=claim.disabled?status[offer]:'Claim free';
+  document.querySelector('#up-detail').textContent=offer==='pulse'?'Hold and release to fire a jet. Charge it for a stronger push.':
+    offer==='capacity'?shop.upgraded?'Four health segments installed.':'Add a fourth health segment and refill your health.':
+    shop.regenAvailable?'Restore one segment after 5 seconds out of combat, then one every 3 seconds.':'Visit Rivet’s upper terrace store to unlock Health Regen.';
+  document.querySelector('#up-guide').textContent=document.body.classList.contains('pad')?'D-pad  ·  Select     Cross  ·  Claim     Circle  ·  Back':
+    matchMedia('(pointer:coarse)').matches?'Tap an upgrade to see details':'W / S  ·  Select     E  ·  Claim     Esc  ·  Back';
+  if(focus){
+    const row=document.querySelector('#page-'+offer);
+    row.focus({preventScroll:true});
+    if(upgradeMenu.scrollHeight>upgradeMenu.clientHeight)row.scrollIntoView({block:'nearest'});
+  }
+}
+function moveUpgrade(dir){
+  selectUpgrade(upgradeList[(upgradeList.indexOf(upgradePage)+dir+3)%3],true);
+}
+function closeChat(relock=false){
   if(!speaker)return;
+  const counter=speaker==='counter';
   demo.shop.talking=speaker=null;
   chat.hidden=true;
+  if(counter){
+    upgradeMenu.close();clearShopInput();waitForNeutral=true;
+    if(relock)captureMouse();
+  }
 }
 function canTalk(){
   return health&&!scout&&!paused&&!fitting&&!airborne&&!attack&&!slide&&!hero&&!dazed&&flight==='ordinary'&&demo?.shop?.at?.(player);
@@ -292,36 +331,28 @@ function inConversation(){
   return speaker==='Pip'||speaker==='Bolt'?near==='Pip'||near==='Bolt':!!near&&speaker===near;
 }
 function showLine(){
-  const shop=demo.shop,inside=speaker==='counter',regen=upgradePage==='regen';
-  const owned=regen?shop.regen:shop.upgraded,offer=inside&&!owned;
-  const [who,text]=inside?['counter',regen?
-    (owned?'Health Regen is installed. ':'')+'Recover one segment after 5 seconds out of combat, then one every 3 seconds.':
-    shop.upgraded?'Your fourth health segment is installed.':'Add a fourth health segment and refill your health.']:lines[lineIndex];
-  document.querySelector('#upgrade-pages').hidden=!inside||!shop.regenAvailable;
-  for(const key of ['capacity','regen'])document.querySelector('#page-'+key).setAttribute('aria-pressed',String(key===upgradePage));
-  chat.classList.toggle('regen',inside&&regen);
-  shop.talking=who;
-  chat.classList.toggle('inside',inside);
+  const [who,text]=lines[lineIndex];
+  demo.shop.talking=who;
   chat.classList.toggle('pip',who==='Pip');
-  document.querySelector('#shop-label').textContent=inside?'UPGRADES':who==='Pip'?'SWIM SUPPLIES':'UPGRADES';
-  document.querySelector('#shop-who').textContent=inside?(regen?'Health Regen':'Max health'):who;
+  document.querySelector('#shop-label').textContent=who==='Pip'?'SWIM SUPPLIES':'UPGRADES';
+  document.querySelector('#shop-who').textContent=who;
   document.querySelector('#shop-line').textContent=text;
-  document.querySelector('#shop-offer').hidden=!inside;
-  document.querySelector('#shop-later').hidden=!offer;
-  document.querySelector('#shop-price').hidden=!offer;
-  document.querySelector('#shop-level').textContent=regen?(owned?'Installed':'Auto recharge'):offer?'3 → 4 segments':'4 segments';
-  document.querySelector('#shop-next').textContent=offer?'Claim free upgrade':!inside&&lineIndex+1<lines.length?'Next':'Got it';
+  document.querySelector('#shop-next').textContent=lineIndex+1<lines.length?'Next':'Got it';
   chat.hidden=false;
 }
 function showChat(id){
   const shop=demo.shop;
   speaker=id;lineIndex=0;
   if(id==='counter'){
+    clearShopInput();releaseMouse();storeAxis=true;shop.talking=id;
+    storeHeading=player.y>19?shop.terrace.room.yaw:shop.row[1].angle;
+    upgradeMenu.showModal();
     upgradePage=shop.regenAvailable&&!shop.regen&&(shop.upgraded||player.y>19&&shop.terrace.inside(player))?'regen':'capacity';
+    selectUpgrade(upgradePage,true);return;
   }else if(id==='Rivet'){
-    lines=[['Rivet',shop.terraceGreeted?'Step inside to browse upgrades. Both shops share your collection.':
-      'Hi, I’m Rivet! Come inside to unlock Health Regen at both upgrade shops. You can claim it whenever you like.']];
-    if(!shop.greet(player))lines.push(['Rivet','I couldn’t save our introduction. Both shops still work.']);
+    lines=[['Rivet',shop.terraceGreeted?'Come on in!':
+      'I’m Rivet! Step inside for an upgrade.']];
+    if(!shop.greet(player))lines.push(['Rivet','I couldn’t save our introduction.']);
   }else{
     const first=!shop.greeted;
     const pip=['Pip',first?'Thanks for getting us out, Joelbot! Step onto the mat in Swim Supplies to try on a new outfit.':'Step onto the mat inside Swim Supplies to change your outfit.'];
@@ -337,23 +368,29 @@ function answerChat(){
     if(++lineIndex<lines.length)showLine();else closeChat();
     return;
   }
-  if(upgradePage==='regen'?demo.shop.regen:demo.shop.upgraded){closeChat();return}
+  if(upgradePage==='pulse'||(upgradePage==='regen'?demo.shop.regen||!demo.shop.regenAvailable:demo.shop.upgraded))return;
   if(!demo.shop.claim(player,upgradePage)){
-    document.querySelector('#shop-line').textContent='Couldn’t save your upgrade. Please try again.';
+    document.querySelector('#up-detail').textContent='Couldn’t save your upgrade. Please try again.';
     return;
   }
   if(upgradePage==='capacity')syncVitality(true);
-  sound('heart');showLine();
+  sound('heart');selectUpgrade(upgradePage,true);
 }
 if(chat){
-  document.querySelector('#page-capacity').onclick=()=>selectUpgrade('capacity');
-  document.querySelector('#page-regen').onclick=()=>selectUpgrade('regen');
-  document.querySelector('#shop-later').onclick=closeChat;
+  for(const key of upgradeList){
+    const row=document.querySelector('#page-'+key);
+    row.onclick=()=>selectUpgrade(key,true);
+    row.onfocus=()=>{if(key!==upgradePage)selectUpgrade(key)};
+    row.onpointerenter=e=>{if(e.pointerType==='mouse')selectUpgrade(key,true)};
+  }
+  upgradeMenu.oncancel=e=>{e.preventDefault();closeChat(true)};
+  document.querySelector('#up-back').onclick=document.querySelector('#up-exit').onclick=()=>closeChat(true);
+  document.querySelector('#up-claim').onclick=answerChat;
   document.querySelector('#shop-next').onclick=answerChat;
 }
 function objectiveContext(task,ringHelp){
   const shopTarget=demo.shop?.at?.(player);
-  if(shopTarget)return speaker? speaker==='counter'&&demo.shop.regenAvailable?'← → · Select   E · Confirm   Esc · Back':'E · Continue':shopTarget==='counter'?'E · Upgrades':'E · Talk to '+shopTarget;
+  if(shopTarget)return speaker? speaker==='counter'?'W / S · Select   E · Claim   Esc · Back':'E · Continue':shopTarget==='counter'?'E · Upgrades':'E · Talk to '+shopTarget;
   if(demo.bruiser?.phase==='caught')return 'Spin or Pulse the open panel';
   if(ringHelp||demo.opening?.playing||demo.bruiser?.fighting||demo.bruiser?.cleanup)return task;
   if(task.includes('Spin the landed bombs'))return 'Spin or Pulse the landed bombs';
@@ -684,7 +721,7 @@ function updateEnemies(dt){
       e.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-9*dt));
     }
     if(dt&&(e.brace||e.laugh||e.stun))continue;
-    if(dt&&e.tankCrew&&e.trackDeck?.(player,dt))continue;
+    if(e.tankCrew&&(dt||e.deckCrew)&&e.trackDeck?.(player,dt))continue;
     if(dt&&e.escort&&!e.entering){e.escort(e,dt,throwerEnv);continue}
     if(dt&&e.scrubDrop&&e.hunts){greybox.bruiser.follow(e,player,dt);continue}
     if(dt&&e.hunts&&!(e.escort&&e.entering)){
@@ -2018,7 +2055,7 @@ function scoutStep(dt){
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
 function reset(area=false){
-  regenWait=5;rechargeFlash=0;
+  storeBlend=0;regenWait=5;rechargeFlash=0;
   cancelPulse(true);
   padStop();
   closeChat();
@@ -2159,7 +2196,7 @@ function press(key){
   if(key==='KeyE')costumeUse++;
   if(openingReplay&&(!replayStarted||replayLeaving||key==='KeyP'))return;
   if(chaseStation?.state==='freeze'&&key!=='KeyP')return;
-  if(fitting)return;
+  if(fitting||speaker==='counter')return;
   if(scout){if(key==='KeyH'&&!scoutKeys.has(key))document.body.classList.toggle('scout-clean');scoutKeys.add(key);return}
   if(demo?.canopy?.intro&&key!=='KeyP'&&!['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key))return;
   if(bowlLab?.ride&&!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(key))return;
@@ -2362,8 +2399,7 @@ configurePad();
 function padWords(t){
   const shoulder=padPrefs.shoulder;
   if(speaker){
-    const counter=speaker==='counter',owned=upgradePage==='regen'?demo.shop.regen:demo.shop.upgraded;
-    return (counter&&demo.shop.regenAvailable?'← → · Select   ':'')+'Cross · '+(counter&&!owned?'Claim':'Continue')+'   Circle · Back';
+    return speaker==='counter'?'↑ ↓ · Select   Cross · Claim   Circle · Back':'Cross · Continue   Circle · Back';
   }
   return t.replaceAll('WASD','Left stick').replaceAll('Ctrl','Circle')
     .replace(/\bF\b/g,shoulder?'R2':'Square / R2').replaceAll('Hold Shift','Tap Shift')
@@ -2503,11 +2539,20 @@ function pollGamepads(dt){
     else if(went(PAD.cross)&&!replayStart.hidden)replayStart.click();
     return;
   }
+  if(speaker==='counter'){
+    padStop();
+    const tilt=Math.abs(ax(1))>.52?ax(1):Math.abs(ax(0))>.52?ax(0):0;
+    const dir=went(PAD.up)||went(PAD.left)?-1:went(PAD.down)||went(PAD.right)?1:!storeAxis?Math.sign(tilt):0;
+    storeAxis=!!tilt;
+    if(went(PAD.circle)||went(PAD.options))closeChat(true);
+    else if(dir)moveUpgrade(dir);
+    else if(went(PAD.cross))answerChat();
+    return;
+  }
   if(speaker){
     padStop();
     if(went(PAD.options))pauseGame();
     else if(went(PAD.circle))closeChat();
-    else if(went(PAD.left)||went(PAD.right))selectUpgrade(upgradePage==='capacity'?'regen':'capacity');
     else if(went(PAD.cross)||went(PAD.triangle))answerChat();
     return;
   }
@@ -2538,6 +2583,10 @@ function pollGamepads(dt){
   }
   if(went(PAD.options)){pauseGame();return}
   if(openingReplay&&demo?.opening?.playing&&went(PAD.circle)){leaveOpeningReplay();return}
+  if(waitForNeutral){
+    if([0,1,2,3].some(i=>Math.abs(ax(i))>.23)){padStop();return}
+    waitForNeutral=false;
+  }
   const [mx,mz]=deadzone(ax(0),ax(1));
   padMove.x=mx;padMove.z=mz;
   if(!padMoving()||padInTransit())stopPadSprint();
@@ -2565,14 +2614,24 @@ addEventListener('gamepaddisconnected',e=>{if(e.gamepad?.index===gamepad.index){
 // a keydown; it must not also resume.
 let lockPauseAt=-1e9;
 onkeydown=e=>{
-  if(speaker==='counter'&&demo.shop.regenAvailable&&(e.code==='ArrowLeft'||e.code==='ArrowRight')){
-    e.preventDefault();if(!e.repeat)selectUpgrade(upgradePage==='capacity'?'regen':'capacity');return;
+  if(speaker==='counter'){
+    if(e.code==='Tab')return;
+    e.preventDefault();
+    if(e.repeat)return;
+    if(e.code==='Escape')closeChat(true);
+    else if(['KeyW','KeyA','ArrowLeft','ArrowUp'].includes(e.code))moveUpgrade(-1);
+    else if(['KeyS','KeyD','ArrowDown','ArrowRight'].includes(e.code))moveUpgrade(1);
+    else if(e.code==='KeyE')answerChat();
+    else if(e.code==='Enter'||e.code==='Space'){
+      if(e.target?.id==='up-back'||e.target?.id==='up-exit')closeChat(true);
+      else answerChat();
+    }
+    return;
   }
   if(speaker&&(e.code==='Escape'||e.code==='Enter')){
     e.preventDefault();
     if(!e.repeat){
-      if(e.code==='Escape'||e.target?.id==='shop-later')closeChat();
-      else if(e.target?.closest?.('#upgrade-pages'))e.target.click();
+      if(e.code==='Escape')closeChat();
       else answerChat();
     }
     return;
@@ -2606,7 +2665,11 @@ onkeydown=e=>{
   if(paused)return;
   if(e.target===distanceSlider&&e.code.startsWith('Arrow'))return;
   if(!(allowed.has(e.code)||scout&&(e.code==='KeyC'||e.code==='KeyH'))||e.target.tagName==='BUTTON'&&e.code==='Space')return;
-  e.preventDefault();if(!e.repeat){captureMouse();press(e.code)}
+  e.preventDefault();if(!e.repeat){
+    // An interact key opening a menu must not request a new canvas lock.
+    if(e.code!=='KeyE'||!canTalk())captureMouse();
+    press(e.code);
+  }
 };
 onkeyup=e=>{release(e.code)};
 document.querySelectorAll('[data-key]').forEach(b=>{
@@ -2672,7 +2735,7 @@ function scrubFramesDrop(){
   return !scout&&health&&demo?.active&&demo.bruiser?.introInAir;
 }
 function rotateView(dx,dy){
-  if(fitting||paused||clawOwnsPlayer())return;
+  if(fitting||speaker==='counter'||paused||clawOwnsPlayer())return;
   if(scout){scout.yaw-=dx*.006;scout.pitch=Math.max(-1.5,Math.min(1.5,scout.pitch-dy*.004));return}
   if(crawlerLock()||scrubFramesDrop()||corridorView()||nookFramesGate())return;
   targetAngle-=dx*.006;
@@ -3188,7 +3251,7 @@ let regenWait=5,rechargeFlash=0;
 function underPressure(d){
   const c=d.works.chase,a=c?.arena;
   if(d.bruiser?.pending||d.bruiser?.cleanup||d.canopy.intro||
-    c&&!d.works.cleared&&(c.state!=='idle'&&c.state!=='parked'||a&&a.state!=='off'&&a.state!=='frozen'))return true;
+    c&&!d.works.cleared&&(c.state!=='idle'&&c.state!=='parked'||a&&a.state!=='off'&&a.state!=='frozen'&&!(c.state==='parked'&&a.state==='wait')))return true;
   for(const outlet of d.canopy.outlets){
     const st=outlet.station,b=st?.boss;
     if(st?.active&&b.state!=='dead'&&(b.tracking||b.state!=='idle'||st.live()))return true;
@@ -3213,6 +3276,7 @@ function tickUpgrades(dt){
   }
 }
 function step(dt){
+  if(speaker==='counter')return;
   tickUpgrades(dt);
   if(pulse.source&&!canPulse())cancelPulse();
   sprintSoundDrive=0; // Default to silent on movement-owner early returns, e.g. cutscenes.
@@ -4028,9 +4092,11 @@ function render(elapsed,benchPose){
   // out of it, and reuse the articulated counter hold only in the pose.
   const carry=crawlerLock()?demo.works.chase:null;
   const claw=carry?.grab;
-  const raised=claw&&claw.stage!=='floor'&&claw.stage!=='reach';
-  const brace=raised?{phase:'hold',age:claw.stage==='hoist'?claw.age:.6}:null;
-  const offDeck=raised||(carry?.state==='breakout'||carry?.state==='return')&&!carry.landed;
+  // A thrown Joelbot reuses the counter-throw's fall, deck hit and get-up.
+  const tossed=claw&&(claw.stage==='cast'?'air':claw.stage==='impact'?'down':null);
+  const raised=claw&&!tossed&&claw.stage!=='floor'&&claw.stage!=='reach';
+  const brace=raised?{phase:'hold',age:claw.stage==='hoist'?claw.age:.6}:tossed?{phase:tossed,age:claw.age}:null;
+  const offDeck=raised||tossed==='air'||(carry?.state==='breakout'||carry?.state==='return')&&!carry.landed;
   if(speaker&&!inConversation())closeChat();
   const costumeInterrupted=lastCostumeUse!==costumeUse;lastCostumeUse=costumeUse;
   const spare=demo?.spares?.rider;
@@ -4046,7 +4112,8 @@ function render(elapsed,benchPose){
     !horizontal()&&!vertical()&&!keys.has('KeyF')&&!keys.has('Space')&&!ctrlHeld();
   const clawView=!paused&&!document.hidden&&!fitting&&!scout&&!labOn&&!benchPose&&health?throwCounter:null;
   syncClawCue(clawView?.phase==='hold'&&clawView.age>=CLAW_READY&&clawView.escapeAt==null);
-  view.draw({pulse,clawView,raftResting,breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,equippedOutfit:equipped,rareAllowed:kind=>!costumeInterrupted&&rareIdleAllowed(raft,kind),fitAmount,raft,
+  storeBlend=demo?.greybox&&!scout&&!fitting&&health?Math.min(1,Math.max(0,storeBlend+Math.min(elapsed,.06)*(speaker==='counter'?2.45:-3.4))):0;
+  view.draw({storeBlend,storeHeading,pulse,clawView,raftResting,breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,equippedOutfit:equipped,rareAllowed:kind=>!costumeInterrupted&&rareIdleAllowed(raft,kind),fitAmount,raft,
     palmBody:!!demo?.sliding?.body,
     worksStartle:demo?.works?.surge&&!airborne&&flight==='ordinary'&&!demo.transfer?1.45-demo.works.fault:0,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
@@ -4140,7 +4207,8 @@ function frame(now){
   const elapsed=previous?(now-previous)/1000:0;previous=now;
   accumulator+=Math.min(elapsed,.08);
   fitAmount=Math.max(0,Math.min(1,fitAmount+Math.min(elapsed,.06)*(fitting?2.1:-3.6)));
-  if(fitting){waterClock+=Math.min(elapsed,.05);accumulator=0}
+  if(speaker==='counter')accumulator=0;
+  else if(fitting){waterClock+=Math.min(elapsed,.05);accumulator=0}
   else if(scout){scoutStep(Math.min(elapsed,.05));accumulator=0}
   else while(accumulator>=1/120&&!paused){step(1/120);accumulator-=1/120}
   if(paused){requestAnimationFrame(frame);return}
