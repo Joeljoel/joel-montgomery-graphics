@@ -13,13 +13,13 @@ import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.36
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.510.0-dev';
+import {playerArt} from './player-art.js?v=0.614.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.582.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.528.0-dev';
 import {bossEffects} from './boss-view.js?v=0.571.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.589.0-dev';
 import {worksFinaleCamera} from './works-chase-view.js?v=0.608.0-dev';
-import {wetTrail} from './wet-trail.js?v=0.492.0-dev';
+import {wetTrail} from './wet-trail.js?v=0.612.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -238,7 +238,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.611.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.613.0-dev';
 import {landView} from './world.js?v=0.603.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -590,13 +590,45 @@ export function createView(game){
   scene.background=new T.Color(0x72cfff);
   const trail=wetTrail(scene);
   const parkAir=new T.Fog(0x9ee4ff,54,156),air=new T.Fog(0x9ee4ff,16,100),submerged=new T.Fog(0x0884b0,.2,15.2);
+  // Built-in fog runs after output encoding. Use the dome's display RGB,
+  // without its sun or halo. The dedicated linear range selects outdoor air
+  // without new program variants, per-material callbacks or extra passes.
+  const outdoorAir=new T.Fog(0x9ee4ff,62,165);
+  const skyBlue='mix(vec3(.76,.95,1.),vec3(.045,.49,.98),smoothstep(-.085,.35,d.y))';
+  const chunks=T.ShaderChunk;
+  if(!chunks.fog_vertex.includes('vParkRay')){
+    for(const key of ['fog_pars_vertex','fog_pars_fragment'])
+      chunks[key]+=`
+#if defined(USE_FOG) && !defined(FOG_EXP2)
+        varying vec3 vParkRay;
+      #endif
+`;
+    chunks.fog_vertex+=`
+#if defined(USE_FOG) && !defined(FOG_EXP2)
+      vParkRay=mvPosition.xyz*mat3(viewMatrix);
+    #endif
+`;
+    const mixFog='gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );';
+    chunks.fog_fragment=chunks.fog_fragment.replace(mixFog,`
+      #ifndef FOG_EXP2
+        if(fogNear==${outdoorAir.near}.0 && fogFar==${outdoorAir.far}.0){
+          float rangeToEye=length(vParkRay);
+          if(rangeToEye>fogNear){
+            vec3 d=vParkRay/rangeToEye;
+            float veil=smoothstep(fogNear,fogFar,rangeToEye)*mix(.83,.60,smoothstep(.01,.27,d.y));
+            gl_FragColor.rgb=mix(gl_FragColor.rgb,${skyBlue},veil);
+          }
+        }else
+      #endif
+      { ${mixFog} }`);
+  }
   const sky=part(scene,new T.SphereGeometry(180,32,16),new T.ShaderMaterial({
     uniforms:{sunDirection:{value:sunDirection}},
     side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`uniform vec3 sunDirection; varying vec3 dir;
     void main(){vec3 d=normalize(dir);
-      vec3 c=mix(vec3(.76,.95,1.),vec3(.045,.49,.98),smoothstep(-.085,.35,d.y));
+      vec3 c=${skyBlue};
       float a=max(0.,dot(d,sunDirection));
       gl_FragColor=vec4(c+vec3(.48,.25,.08)*pow(a,34.)+smoothstep(.998,.9985,a),1.);
     }`
@@ -876,6 +908,7 @@ export function createView(game){
         s.braceAhead=game.demo.orange.pressure(d,run.s+4);
       }
     }
+    let inBore=false;
     const own=riding?.view?.();
     if(own){
       // The mounted bowl supplies a follow camera in its own frame.
@@ -884,7 +917,10 @@ export function createView(game){
       // Move inside the safety tunnel and track its centreline, even at full lean.
       const d=riding,u=d.ride,here=d.path(u);
       const cam=d.camAt?d.camAt(u):null,back=cam?cam.back/d.length:d.orange?4/d.length:d.short?.029:d.land?.018:.052;
-      const past=d.path(Math.max(0,u-back)),lead=d.path(Math.min(1,u+(d.orange?1.4/d.length:.008)));
+      // Test the eye's station, not the rider or a blanket slide flag.
+      const eyeU=Math.max(0,u-back),section=d.tagAt?.(eyeU*d.length);
+      inBore=section==='t'||section==='u'||(d.cover&&eyeU>=d.cover.start&&eyeU<=d.cover.end);
+      const past=d.path(eyeU),lead=d.path(Math.min(1,u+(d.orange?1.4/d.length:.008)));
       const extra=d.leg==='b'?0:Math.max(0,1-u/back)*3.5;
       const rise=Math.max(0,player.y-here.y);
       camera.position.set(past.x-extra*Math.sin(here.face),past.y+(cam?cam.up:2.26)+rise*.58,past.z-extra*Math.cos(here.face));  // v1.05: lower and shorter inside tubes
@@ -1405,7 +1441,12 @@ export function createView(game){
     if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player,s.time);
     sky.position.copy(camera.position);
     const deep=s.flight==='submerged'&&camera.position.y<level;
-    scene.fog=deep?submerged:globalThis.captureNoFog?null:game.demo?.greybox?parkAir:game.audioLab?labAir:air;sky.visible=!deep;
+    const park=game.demo?.greybox?game.demo:null;
+    const hall=park?.crowd?.zones.works;
+    const indoor=park&&(riding?inBore:s.pipeAge||s.fitAmount||
+      (hall&&player.y<hall.roof&&player.x-park.origin>=hall.x0&&player.x-park.origin<=hall.x1&&player.z>=hall.z0&&player.z<=hall.z1)||
+      (player.y<13&&park.shop.inside(player,4.6,0)));
+    scene.fog=deep?submerged:globalThis.captureNoFog?null:park?(indoor?parkAir:outdoorAir):game.audioLab?labAir:air;sky.visible=!deep;
     scene.background.set(deep?0x0884b0:0x72cfff);
     daylight(s.free?camera.position:player,s);tide.value=s.time;
     jet.draw(player,s,enemies);

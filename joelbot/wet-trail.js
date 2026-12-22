@@ -20,9 +20,6 @@ export function wetContact(d,p,s,pool){
     const r=Math.hypot(p.x-f.x,p.z-f.z);
     if(r>w.basin.inner&&r<w.basin.r) return 1;
   }
-  const pad=d.kids.pad;
-  if((!s.openingAge||s.openingAge<23.9)&&Math.abs(p.y-d.heights.plaza)<.14&&
-     Math.hypot(p.x-d.origin-pad.cx,p.z-pad.cz)<pad.r-.12) return 1;
   return 0;
 }
 

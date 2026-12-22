@@ -136,6 +136,11 @@ body:has(#shop-chat:not([hidden])) .keys{visibility:hidden}
 #shop-chat.inside button:last-child{flex:1;background:#ffcf48;border-color:#ffeb9d;color:#0b3053}
 #shop-chat button:focus-visible{outline:3px solid #19bdea}
 #shop-chat button:active{transform:translateY(2px)}
+#upgrade-pages{display:flex;gap:7px;margin-top:10px}
+#shop-chat #upgrade-pages button{flex:1;background:#124062;color:white;border:2px solid #407191;font-size:14px;padding:5px}
+#shop-chat #upgrade-pages button[aria-pressed=true]{background:#99f1de;color:#06354b;border-color:#fff6c1}
+#shop-chat.regen #shop-price s{display:none}
+#shop-chat.regen #shop-offer:before{background:conic-gradient(#12af95 0 30%,#194154 30% 33%,#12af95 33% 63%,#194154 63% 66%,#12af95 66% 97%,#194154 97%)}
 #shop-chat [hidden]{display:none}
 @media(orientation:portrait),(max-width:560px){
  #shop-chat,#shop-chat.inside{inset:auto 0 26dvh;width:min(420px,94vw);margin:0 auto;transform:none}
@@ -173,7 +178,7 @@ body.opening-replay :is(#fps,#version),
 body.opening-replay :is(#camera-control,#location-title,#practice,#skip-note,#photo-controls,#credits,#recover),
 body.opening-replay:has(#opening-replay-play:not([hidden])) :is(header,footer,#pause,#pad-hint),
 body.opening-replay.opening-playtest-intro :is(header,footer,#pause,#pad-hint){display:none!important}
-/* Joelbot Ivory Solid. The wordmark is part of the document's first paint. */
+/* Joelbot Ivory Pixel on startup, Solid in menus. The wordmark is part of the document's first paint. */
 #loading,#pause-menu{
   --navy:#081930;--ink:#fff1da;--ion:#15eef2;--orange:#ff600c;
   --muted:#b0c5d9;--line:#314661;--well:#122a48;
@@ -315,7 +320,11 @@ body.pad #pause-menu #pad-insecure{display:none}
 </g>
 </symbol></svg>
 <div id="loading">
-  <div class="jb-splash"><svg class="jb-mark" viewBox="-14 -23 2112 396" role="img" aria-label="Joelbot" focusable="false"><use href="#jb-art"/></svg>
+  <div class="jb-splash"><svg class="jb-mark" viewBox="-14 -23 2112 396" role="img" aria-label="Joelbot" focusable="false"><use href="#jb-Lettering"/>
+    <g transform="translate(517 175) rotate(-8)">
+      <use href="#jb-Shell"/><use href="#jb-Bezel"/><use href="#jb-Glass"/>
+      <path d="M-80 -59h6v6h-6ZM-73 -59h6v6h-6ZM-66 -59h6v6h-6ZM-87 -52h6v6h-6ZM-80 -52h6v6h-6ZM-73 -52h6v6h-6ZM-66 -52h6v6h-6ZM-59 -52h6v6h-6ZM-94 -45h6v6h-6ZM-87 -45h6v6h-6ZM-80 -45h6v6h-6ZM-73 -45h6v6h-6ZM-66 -45h6v6h-6ZM-59 -45h6v6h-6ZM-52 -45h6v6h-6ZM-94 -38h6v6h-6ZM-87 -38h6v6h-6ZM-80 -38h6v6h-6ZM-73 -38h6v6h-6ZM-66 -38h6v6h-6ZM-59 -38h6v6h-6ZM-52 -38h6v6h-6ZM-94 -31h6v6h-6ZM-87 -31h6v6h-6ZM-80 -31h6v6h-6ZM-73 -31h6v6h-6ZM-66 -31h6v6h-6ZM-59 -31h6v6h-6ZM-52 -31h6v6h-6ZM-94 -24h6v6h-6ZM-87 -24h6v6h-6ZM-80 -24h6v6h-6ZM-73 -24h6v6h-6ZM-66 -24h6v6h-6ZM-59 -24h6v6h-6ZM-52 -24h6v6h-6ZM-94 -17h6v6h-6ZM-87 -17h6v6h-6ZM-80 -17h6v6h-6ZM-73 -17h6v6h-6ZM-66 -17h6v6h-6ZM-59 -17h6v6h-6ZM-52 -17h6v6h-6ZM-94 -10h6v6h-6ZM-87 -10h6v6h-6ZM-80 -10h6v6h-6ZM-73 -10h6v6h-6ZM-66 -10h6v6h-6ZM-59 -10h6v6h-6ZM-52 -10h6v6h-6ZM-94 -3h6v6h-6ZM-87 -3h6v6h-6ZM-80 -3h6v6h-6ZM-73 -3h6v6h-6ZM-66 -3h6v6h-6ZM-59 -3h6v6h-6ZM-52 -3h6v6h-6ZM-94 4h6v6h-6ZM-87 4h6v6h-6ZM-80 4h6v6h-6ZM-73 4h6v6h-6ZM-66 4h6v6h-6ZM-59 4h6v6h-6ZM-52 4h6v6h-6ZM-94 11h6v6h-6ZM-87 11h6v6h-6ZM-80 11h6v6h-6ZM-73 11h6v6h-6ZM-66 11h6v6h-6ZM-59 11h6v6h-6ZM-52 11h6v6h-6ZM-94 18h6v6h-6ZM-87 18h6v6h-6ZM-80 18h6v6h-6ZM-73 18h6v6h-6ZM-66 18h6v6h-6ZM-59 18h6v6h-6ZM-52 18h6v6h-6ZM-94 25h6v6h-6ZM-87 25h6v6h-6ZM-80 25h6v6h-6ZM-73 25h6v6h-6ZM-66 25h6v6h-6ZM-59 25h6v6h-6ZM-52 25h6v6h-6ZM-94 32h6v6h-6ZM-87 32h6v6h-6ZM-80 32h6v6h-6ZM-73 32h6v6h-6ZM-66 32h6v6h-6ZM-59 32h6v6h-6ZM-52 32h6v6h-6ZM-94 39h6v6h-6ZM-87 39h6v6h-6ZM-80 39h6v6h-6ZM-73 39h6v6h-6ZM-66 39h6v6h-6ZM-59 39h6v6h-6ZM-52 39h6v6h-6ZM-87 46h6v6h-6ZM-80 46h6v6h-6ZM-73 46h6v6h-6ZM-66 46h6v6h-6ZM-59 46h6v6h-6ZM-80 53h6v6h-6ZM-73 53h6v6h-6ZM-66 53h6v6h-6ZM60 -59h6v6h-6ZM67 -59h6v6h-6ZM74 -59h6v6h-6ZM53 -52h6v6h-6ZM60 -52h6v6h-6ZM67 -52h6v6h-6ZM74 -52h6v6h-6ZM81 -52h6v6h-6ZM46 -45h6v6h-6ZM53 -45h6v6h-6ZM60 -45h6v6h-6ZM67 -45h6v6h-6ZM74 -45h6v6h-6ZM81 -45h6v6h-6ZM88 -45h6v6h-6ZM46 -38h6v6h-6ZM53 -38h6v6h-6ZM60 -38h6v6h-6ZM67 -38h6v6h-6ZM74 -38h6v6h-6ZM81 -38h6v6h-6ZM88 -38h6v6h-6ZM46 -31h6v6h-6ZM53 -31h6v6h-6ZM60 -31h6v6h-6ZM67 -31h6v6h-6ZM74 -31h6v6h-6ZM81 -31h6v6h-6ZM88 -31h6v6h-6ZM46 -24h6v6h-6ZM53 -24h6v6h-6ZM60 -24h6v6h-6ZM67 -24h6v6h-6ZM74 -24h6v6h-6ZM81 -24h6v6h-6ZM88 -24h6v6h-6ZM46 -17h6v6h-6ZM53 -17h6v6h-6ZM60 -17h6v6h-6ZM67 -17h6v6h-6ZM74 -17h6v6h-6ZM81 -17h6v6h-6ZM88 -17h6v6h-6ZM46 -10h6v6h-6ZM53 -10h6v6h-6ZM60 -10h6v6h-6ZM67 -10h6v6h-6ZM74 -10h6v6h-6ZM81 -10h6v6h-6ZM88 -10h6v6h-6ZM46 -3h6v6h-6ZM53 -3h6v6h-6ZM60 -3h6v6h-6ZM67 -3h6v6h-6ZM74 -3h6v6h-6ZM81 -3h6v6h-6ZM88 -3h6v6h-6ZM46 4h6v6h-6ZM53 4h6v6h-6ZM60 4h6v6h-6ZM67 4h6v6h-6ZM74 4h6v6h-6ZM81 4h6v6h-6ZM88 4h6v6h-6ZM46 11h6v6h-6ZM53 11h6v6h-6ZM60 11h6v6h-6ZM67 11h6v6h-6ZM74 11h6v6h-6ZM81 11h6v6h-6ZM88 11h6v6h-6ZM46 18h6v6h-6ZM53 18h6v6h-6ZM60 18h6v6h-6ZM67 18h6v6h-6ZM74 18h6v6h-6ZM81 18h6v6h-6ZM88 18h6v6h-6ZM46 25h6v6h-6ZM53 25h6v6h-6ZM60 25h6v6h-6ZM67 25h6v6h-6ZM74 25h6v6h-6ZM81 25h6v6h-6ZM88 25h6v6h-6ZM46 32h6v6h-6ZM53 32h6v6h-6ZM60 32h6v6h-6ZM67 32h6v6h-6ZM74 32h6v6h-6ZM81 32h6v6h-6ZM88 32h6v6h-6ZM46 39h6v6h-6ZM53 39h6v6h-6ZM60 39h6v6h-6ZM67 39h6v6h-6ZM74 39h6v6h-6ZM81 39h6v6h-6ZM88 39h6v6h-6ZM53 46h6v6h-6ZM60 46h6v6h-6ZM67 46h6v6h-6ZM74 46h6v6h-6ZM81 46h6v6h-6ZM60 53h6v6h-6ZM67 53h6v6h-6ZM74 53h6v6h-6Z" fill="#15EEF2"/>
+    </g></svg>
   <div class="jb-status">
   <div id="park-track" role="progressbar" aria-label="Park startup" aria-valuemin="0" aria-valuemax="4" aria-describedby="park-phase"><span></span></div>
   <div id="park-phase" role="status">Loading game files…</div>
@@ -329,6 +338,10 @@ body.pad #pause-menu #pad-insecure{display:none}
 <div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden>Canyon<br>Passage</div><header><div id="health" role="img"></div><div><div id="score"><a id="home" href="../" title="Joel Montgomery home">Joelbot</a> · <span id="coins" aria-live="polite"></span></div><div id="major-objective" hidden></div><div id="hint"></div><div id="opening-replay-label">Opening playtest · progress isn’t saved</div></div></header>
 <section id="shop-chat" role="region" aria-labelledby="shop-who" aria-live="polite" hidden>
   <small id="shop-label"></small><strong id="shop-who"></strong><p id="shop-line"></p>
+  <div id="upgrade-pages" hidden role="group" aria-label="Upgrades, use left or right to switch">
+    <button type="button" id="page-capacity">Max health</button>
+    <button type="button" id="page-regen">Health Regen</button>
+  </div>
   <div id="shop-offer" hidden><b id="shop-level"></b><span id="shop-price"><s>50 coins</s>Free</span></div>
   <div class="shop-actions"><button id="shop-later" type="button">Maybe later</button><button id="shop-next" type="button">Got it</button></div>
 </section>
@@ -522,7 +535,7 @@ const parkStartup=(()=>{
   };
 })();
 </script>
-<script defer src="./audio.js?v=0.581.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.593.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.551.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./food-splash-plan.js?v=0.492.0-dev"></script><script defer src="./greybox.js?v=0.610.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.490.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.486.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.451.0-dev"></script><script defer src="./boss.js?v=0.602.0-dev"></script><script defer src="./chase.js?v=0.582.0-dev"></script><script defer src="./works-chase.js?v=0.608.0-dev"></script><script defer src="./objective-compass.js?v=0.524.0-dev"></script><script defer src="./game.js?v=0.611.0-dev"></script>
+<script defer src="./audio.js?v=0.581.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.593.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.551.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.190.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./food-splash-plan.js?v=0.492.0-dev"></script><script defer src="./greybox.js?v=0.613.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.490.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.486.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.451.0-dev"></script><script defer src="./boss.js?v=0.602.0-dev"></script><script defer src="./chase.js?v=0.582.0-dev"></script><script defer src="./works-chase.js?v=0.608.0-dev"></script><script defer src="./objective-compass.js?v=0.524.0-dev"></script><script defer src="./game.js?v=0.614.0-dev"></script>
 <script type="module">
-parkStartup(()=>import('./view.js?v=0.611.0-dev'));
+parkStartup(()=>import('./view.js?v=0.614.0-dev'));
 </script></body></html>

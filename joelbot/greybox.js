@@ -454,26 +454,12 @@ function createGreybox(){
   }
   // Continue only the guest lane. The flume channel still terminates here.
   bed(-12.5,82,11,4,23,'wall');bed(-10,90,6,12,21,'wall');bed(0,98,26,4,23,'wall');
-  // Kids' movement corner near the arrival, off the direct route: low stepping stones
-  // (round, so walking onto them steps up), a tiny slide into a splash pad. No gate.
-  const kids={pad:{cx:-17,cz:38,r:4}};
-  kids.stones=[[-11,30,8.4],[-13.5,27.5,8.8],[-17,26.5,9.2],[-20.5,28,8.8],[-23,31,8.4]].map(([x,z,h])=>{
-    const s=bed(x,z,2.4,2.4,h,'stone',h-PLAZA+1);s.radius=1.2;return s;
-  });
-  kids.tower=bed(-24,36,3,3,9.6,'kidsTower',2.6);kids.tower.radius=1.5;
-  kids.slide=bed(-20.5,37.5,4.6,2,9.6,'kidsSlide',2.6);
-  kids.slide.topAt=(X,Z)=>PLAZA+1.6*clamp((-(X-origin)-18.2)/4.6);
-  // Reserved footprints (placeholders only): stalls, mini rides,
-  // scenery, robot NPC circulation, and the elevator foot plus bridge line to Canopy.
   const reserves=[
     {kind:'stalls',x:-24,z:-8,r:5,label:'STALLS'},
-    {kind:'ride',x:24,z:40,r:4,label:'MINI RIDE'},
-    {kind:'scenery',x:-30,z:30,r:4,label:'SCENERY'}
-    // v0.73: the elevator is built (tucked against the east rim), so it is no longer a reserved pocket.
+    {kind:'ride',x:24,z:40,r:4,label:'MINI RIDE'}
   ];
-  // game.js lands on the first platform that matches, so the round step-up pieces
-  // must come before the plaza paving in the list.
-  for(const b of [fountain,kids.tower,...kids.stones,kids.slide]){platforms.splice(platforms.indexOf(b),1);platforms.unshift(b)}
+  // Test the fountain before the underlying plaza paving.
+  platforms.splice(platforms.indexOf(fountain),1);platforms.unshift(fountain);
   // v0.73: the high Canopy span is gone, so the plaza no longer marks its line.
   const bridge=[];
   const npcLoop={r:43};
@@ -1416,7 +1402,7 @@ function createGreybox(){
     return x>limit&&x<13.16&&Z>50.84&&Z<84.16;
   };
   const d={shop,greybox:true,land:true,origin,enableWaveWestFit(){d.waveWestFit=westContact;},
-    enableEntryHeadlands(){if(eastTicketWall)d.entryHeadlandFit={wall:eastTicketWall,inside:ticketWallContact};},entryLane:arrival,bay,bayPaving,staff,platforms,westWall,eastWall,bankEdge,water,runout,wave,pools,berm,fountain,kids,reserves,bridge,npcLoop,openings,
+    enableEntryHeadlands(){if(eastTicketWall)d.entryHeadlandFit={wall:eastTicketWall,inside:ticketWallContact};},entryLane:arrival,bay,bayPaving,staff,platforms,westWall,eastWall,bankEdge,water,runout,wave,pools,berm,fountain,reserves,bridge,npcLoop,openings,
     round:{x:CX,z:CZ,r:R,seam:SEAM},valves,flume,bank,plaza,floor,mouths,shutters,corridor,recess,
     palm,works,feed,slide,transit:null,sliding:null,washing:null,zapping:null,zap:0,hillside,sentries:[hillside.sentry,...chuteWave.guards],
     levels:LEVELS,heights:{plaza:PLAZA,bank:BANK},posts:[],tokens:[],count:0,total:0,
@@ -1664,7 +1650,7 @@ function createGreybox(){
   }
   // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?2:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
+  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?2:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pond:chuteWave.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -1751,29 +1737,52 @@ function createGreybox(){
   Object.defineProperties(shop,{
     open:{get:()=>!evac.pending&&!d.opening?.playing&&shop.glass.broken&&(openingComplete||stop!=='entry'||d.pumps>0)},
     upgraded:{get:()=>healthUpgrade},
+    terraceGreeted:{get:()=>terraceGreeted},
+    regenAvailable:{get:()=>regenAvailable},
+    regen:{get:()=>healthRegen},
     greeted:{get:()=>shopGreeted},
     reveal:{get:()=>evac.age!=null&&evac.age>=entryGate.revealTo&&evac.age<shop.revealEnd?evac.age:null}
   });
   shop.greet=p=>{
     const near=shop.at(p);
     if(!near||near==='counter')return false;
+    if(near==='Rivet'){
+      if(terraceGreeted)return true;
+      terraceGreeted=true;
+      if(testing||parkSave.save())return true;
+      terraceGreeted=false;return false;
+    }
     if(shopGreeted)return true;
     shopGreeted=true;
     return !!testing||parkSave.save();
   };
-  shop.claim=p=>{
-    if(!p||healthUpgrade||shop.at(p)!=='counter')return false;
+  shop.claim=(p,offer='capacity')=>{
+    if(!p||shop.at(p)!=='counter')return false;
+    if(offer==='regen'){
+      if(!regenAvailable||healthRegen)return false;
+      healthRegen=true;
+      if(testing||parkSave.save())return true;
+      healthRegen=false;return false;
+    }
+    if(offer!=='capacity'||healthUpgrade)return false;
     healthUpgrade=true;
     // A Jump To run (including the opening iframe) owns only temporary state.
     if(!testing&&!parkSave.save()){healthUpgrade=false;return false}
     return true;
   };
   shop.at=p=>{
+    if(shop.terrace&&shop.terrace.open(p)){
+      if(shop.terrace.inside(p))return 'counter';
+      const m=shop.terrace.keeper;
+      if(!m.contact?.react&&shop.terrace.v(p)>=0&&Math.hypot(p.x-origin-m.x,p.z-m.z)<2.25)return m.name;
+      return null;
+    }
     if(!shop.open||shop.reveal!=null||Math.abs(p.y-PLAZA)>.17||d.carrying||d.transfer)return null;
     const x=p.x-origin,z=p.z,room=shop.row[1];
     if(Math.abs(room.u(x,z))<2.95&&room.v(x,z)<-1.52&&room.v(x,z)>-4.04)return 'counter';
     let near=null,best=2.15;
     for(const m of shop.merchants){
+      if(m.zone!=='hub')continue;
       const r=Math.hypot(x-m.x,z-m.z);
       if(r<best){near=m;best=r}
     }
@@ -1882,7 +1891,7 @@ function createGreybox(){
     d.tokens=tutorial.coins.map(c=>({...c,park:true,tutorial:true}));
     d.total=d.tokens.length;
   }
-  let freshEntry=false,openingComplete=false,healthUpgrade=false,shopGreeted=false;
+  let freshEntry=false,openingComplete=false,healthUpgrade=false,shopGreeted=false,terraceGreeted=false,regenAvailable=false,healthRegen=false;
   const parkSave=d.parkSave={
     get testing(){return testing},
     finishOpening(){
@@ -1907,7 +1916,7 @@ function createGreybox(){
     load(raw){
       if(raw===undefined)try{raw=localStorage.getItem(key)}catch{available=false;return}
       lastBatteryIsland=null;resetWorksCue();d.salvage.restore();
-      shopGreeted=false;healthUpgrade=false;freshEntry=raw==null&&!testing;yard?.restore(freshEntry?0:null);openingComplete=false;evac.restore(null);
+      shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;freshEntry=raw==null&&!testing;yard?.restore(freshEntry?0:null);openingComplete=false;evac.restore(null);
       chuteWave.restore();
       d.canyon.restore(false);works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();canopyReset();
       let gapLevel;
@@ -1917,6 +1926,8 @@ function createGreybox(){
         let s;try{s=JSON.parse(raw)}catch{s=null}
         if(s&&spawns[s.stop]&&[0,1,2].includes(s.pumps)&&!(s.stop==='bank'&&s.pumps<2)){
           healthUpgrade=s.healthUpgrade===true;shopGreeted=s.shopGreeted===true;
+          terraceGreeted=s.terraceGreeted===true;healthRegen=s.healthRegen===true;
+          regenAvailable=healthRegen||s.regenAvailable===true;
           evac.restore(s.plazaDefeats,s.scrubPending===true&&!s.pumps&&!s.cable&&!s.staffGate&&!s.gondola&&['entry','hub'].includes(s.stop),s.scrubSurvivors,s.plazaGroups,s.plazaRoster);openingComplete=s.openingComplete===true||evac.offline;stop=s.stop;d.pumps=s.pumps;gapLevel=s.gapLevel;palm.clear.cancel();d.canyon.restore(s.canyonGate,s.canyonVisited);
           // A started reveal is already consumed. Older saves have no promise
           // of a reveal and must not replay a gate that was already open.
@@ -1995,7 +2006,7 @@ function createGreybox(){
     car.z=car.goal=stop==='overlook'?station.end:station.start;
     car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
     lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true}
-  d.clear=()=>{d.salvage.restore();shopGreeted=false;healthUpgrade=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
+  d.clear=()=>{d.salvage.restore();shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
   d.placeTestStart=p=>{
     const [,,position,yaw=0]=starts[testing];
     if(position){const [x,y,z]=position;Object.assign(p,{x:origin+x,y,z})}
@@ -3001,6 +3012,13 @@ function createGreybox(){
       b.camera=hi>2;b.base=20+lo;b.riverPart=lo>0;
       site.parts.push({type,u,v,w,d,lo,hi});
     }
+    if(kind==='upgrades'){
+      solid('backplate',0,-4.05,4.5,.22,0,5);
+      for(const side of [-1,1])solid('jamb',side*2.17,-1.93,.2,4.15,0,4.2);
+      solid('service',0,-3.22,4.2,.96,0,1.16);
+      solid('hood',0,-1.61,4.74,5.22,4.05,5.2);
+      return;
+    }
     if(kind==='garden'){solid('grove',0,0,2.72,2.72,0,1.1);return}
     if(kind==='shade'){
       for(const u of [-5.06,5.06])solid('grove',u,1.22,2.72,2.72,0,1.1);
@@ -3023,6 +3041,25 @@ function createGreybox(){
   frontage('treats',65.9,37.6);
   frontage('swim',65.9,54.6);
   frontage('garden',66,46.1);
+  // Independent bay in the last wedge before the terrace end wall.
+  frontage('upgrades',65.9,63.65);
+  {
+    const room=canopy.market.at(-1),a=room.yaw,c=Math.cos(a),n=Math.sin(a);
+    const x=room.x-1.85*c+2.15*n,z=room.z+1.85*n+2.15*c,h=a+.39;
+    const v=p=>(p.x-origin-room.x)*n+(p.z-room.z)*c;
+    const open=p=>Math.abs(p.y-20)<.16&&works.online&&!d.carrying&&!d.transfer&&!d.opening?.playing;
+    const inside=p=>v(p)<-.18&&v(p)>-2.74&&Math.abs((p.x-origin-room.x)*c-(p.z-room.z)*n)<2.07;
+    const keeper={x,z,h,name:'Rivet',role:'merchant',zone:'terrace',shown:()=>works.online,
+      pose:()=>({x,y:20,z,h,v:0,s:0})};
+    shop.terrace={keeper,open,inside,v,visit(p){
+      if(regenAvailable||!open(p)||!inside(p))return;
+      regenAvailable=true;
+      if(!testing&&!parkSave.save()){
+        d.notice=3;d.message='Health Regen offer available this session only';
+      }
+    }};
+    shop.merchants.push(keeper);
+  }
   // v0.87 (Canopy Court V2): the high ramp and the tower are gone. The terrace flat opens north onto a broad graded
   // apron (20 at the flat, 21.6 at the entry deck) that is part of the court landform. Lift and terrace unchanged.
   // v0.95 shortcut stairs (Joel's 16:00 same-camera top-down trace): a short fan flight at the catwalk mouth beside the

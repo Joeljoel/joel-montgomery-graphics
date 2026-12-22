@@ -90,6 +90,55 @@ export function bindPlayer(asset,rig){
   }
   const flip=get('Flip'),body=get('Chassis'),head=get('Helmet'),fan=get('Turbine');
   const charge=get('Charge'),iris=get('Thrust inset');
+  let requested=false,gauge,reserve,cells;
+  function updateGauge(s){
+    if(!requested&&s.regen){
+      requested=true;
+      parkAsset('RegenGauge',model=>{
+        const segments=[3,4].map(n=>Array.from({length:n},(_,i)=>model.getObjectByName('Cell'+n+i)));
+        const cross=model.getObjectByName('Vital');
+        if(!cross?.isMesh||segments.some(row=>row.some(o=>!o?.isMesh)))return;
+        for(const mesh of [cross,...segments.flat()]){
+          mesh.material=mesh.material.clone();
+          mesh.material.emissiveIntensity=1;
+        }
+        gauge=model;cells=segments;
+        // The seal covers the stock iris. Fill the centre behind the cross
+        // from the same two move flags, leaving the health ring independent.
+        cross.material.color.setHex(0x071a30);cross.material.emissive.setHex(0);
+        reserve=new T.Mesh(new T.CircleGeometry(.043,32,Math.PI),
+          new T.MeshBasicMaterial({side:T.DoubleSide,toneMapped:false}));
+        reserve.name='Air reserve';
+        reserve.position.z=-.048;
+        gauge.add(reserve);
+        model.position.copy(charge.position);model.visible=false;body.add(model);
+      },'terrace-1');
+    }
+    if(!gauge)return;
+    gauge.visible=!!s.regen;
+    charge.visible=fan.visible=!gauge.visible;
+    if(!gauge.visible)return;
+    const left=Number(s.canDouble!==false)+Number(s.canDash!==false);
+    reserve.visible=left>0;
+    reserve.geometry.setDrawRange(0,left*48);
+    reserve.material.color.copy(lens.color).multiplyScalar(2);
+    const flash=s.protection>1&&Math.cos(s.protection*33)>-.35;
+    for(const row of cells)for(let i=0;i<row.length;i++){
+      const mesh=row[i],mat=mesh.material;
+      mesh.visible=row.length===s.maxHealth;
+      if(!mesh.visible)continue;
+      if(i>=s.health){
+        mat.color.setHex(0x183047);mat.emissive.setHex(0x000000);
+      }else{
+        if(flash||s.health===1)mat.color.copy(lens.color);
+        else mat.color.setHex(0x00edb1);
+        if(!flash&&s.rechargeFlash>0&&i===s.health-1)
+          mat.color.lerp(whiteCell,Math.sin(Math.PI*s.rechargeFlash/.42));
+        mat.emissive.copy(mat.color);
+      }
+    }
+  }
+  const whiteCell=new T.Color(0xfffecc);
   let lens;
   charge.traverse(o=>{
     if(o.isMesh){lens=o.material=o.material.clone();lens.emissiveIntensity=1}
@@ -125,6 +174,7 @@ export function bindPlayer(asset,rig){
     head.quaternion.copy(rig.head.quaternion);
     head.scale.set(rig.head.scale.x,rig.head.scale.y/.83,rig.head.scale.z/.95);
     lens.color.copy(rig.lamp.material.color);lens.emissive.copy(lens.color);
+    updateGauge(s);
     iris.visible=rig.iris.visible;iris.scale.set(rig.iris.scale.x*.055/.094/.008,rig.iris.scale.y*.055/.094/.008,1);
     enamel.material.emissive.copy(rig.chassis.material.emissive);
     for(const {source:q,light,eye,depth,arm,elbow,wrist,front,back,thumb,leg,knee,boot} of sides){
