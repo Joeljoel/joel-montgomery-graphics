@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.699.0-dev';
+const buildVersion='0.704.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -863,7 +863,7 @@ function spinAttack(){
   if(crawlerLock()){demo.works.chase.escape();return}
   if(demo?.opening?.playing||demo?.canopy?.intro)return;
   if(demo?.wing?.ride||demo?.transfer||demo?.carrying||demo?.ascent||demo?.ride||demo?.launch)return;
-  if(dazed||hero||flight==='dive'||throwCounter)return;
+  if(dazed||hero||chute||flight==='dive'||throwCounter)return;
   if(!health||attack>0||grip||vault||flight==='submerged')return;
   npcSpinId++;
   rotorTime=spinHeld=extraTurns=0;overheated=false;attack=spinDuration;if(!globalThis.joelAudio?.rotor?.('start'))sound('spin');
@@ -916,7 +916,7 @@ const pulseCue=(cue,q=0)=>globalThis.joelAudio?.pulse?.(cue,q);
 function canPulse(){
   return !paused&&!fitting&&!speaker&&!gamepad.away&&!document.hidden&&
     !replayPreview&&!replayLeaving&&(!openingReplay||replayStarted)&&!labOn&&!scout&&!padInTransit()&&
-    !grinding&&!onLadder&&!grip&&!vault&&!demo?.ascent&&!demo?.carrying&&!demo?.opening?.assembled&&
+    !grinding&&!onLadder&&!chute&&!grip&&!vault&&!demo?.ascent&&!demo?.carrying&&!demo?.opening?.assembled&&
     !scrubFramesDrop()&&!slide&&!skim&&flight!=='dive'&&flight!=='hurt';
 }
 function cancelPulse(clear=false){
@@ -1871,6 +1871,50 @@ function ladderStep(p,mx,mz,dt){
   cx+=(p.x-cx)*follow;cz+=(p.z-cz)*follow;cy+=(p.y+.85-cy)*(1-Math.exp(-8*dt));
   return true;
 }
+// Food Court mini slides. A ground pound over the upper chute sits Joelbot on
+// its fitted floor. The rider owns movement until the lip, like a ladder does.
+let chute=null,chuteCameraMix=0,chuteCameraYaw=0;
+function enterChute(b){
+  const c=b.chute,p=player,length=c.to-c.from;
+  if(demo?.carrying||p.vy>=0||Math.abs(p.x-c.x)>c.half||p.z>c.from+c.entry*length)return false;
+  resetMoves();finishTwist();
+  flight='ordinary';airborne=false;impact=null;mega=false;grace=jumpBuffer=slide=skim=0;
+  p.vx=p.vy=p.vz=0;
+  chute={b,c,z:p.z,off:p.x-c.x,v:1.9,pitch:0,spray:0};
+  chuteCameraYaw=c.label==='yellow'?-1.05:1.05;
+  strike(.42);sound('skim');
+  return true;
+}
+function chuteStep(dt,steer){
+  const r=chute,c=r.c,p=player,film=demo?.palm?.court?.splash;
+  if(!health||r.b.broken||flight!=='ordinary'||airborne){chute=null;return false}
+  const grade=(c.topAt(r.z-.05)-c.topAt(r.z+.05))/.1,slope=Math.atan(grade),wet=!!film?.powered();
+  // Gravity along the moulded curve, with less drag on running water.
+  r.v=Math.max(1.8,Math.min(5.2,r.v+(gravity*.32*Math.sin(slope)-(wet?.26:.40)*r.v)*dt));
+  r.z+=r.v*Math.cos(slope)*dt;
+  // The chute gathers an off-centre rider in; a little steering stays on its flat floor.
+  r.off+=(.17*Math.max(-1,Math.min(1,steer))-r.off)*(1-Math.exp(-7*dt));
+  r.pitch+=(slope-r.pitch)*(1-Math.exp(-20*dt));
+  const past=Math.max(0,Math.min(1,(r.z-c.to)/.32));
+  p.x=c.x+r.off;p.z=r.z;
+  p.y=c.topAt(r.z)+1.25*Math.max(0,Math.abs(r.off)-.45)**1.3;
+  p.y+=(c.floor-p.y)*past;
+  p.face=0;p.vx=p.vy=0;p.vz=r.v*Math.cos(slope);
+  running=sprinting=false;sprintKick=jumpBuffer=slide=0;
+  if(wet&&(r.spray-=dt)<=0){
+    r.spray=.075;r.side=-(r.side||1);
+    film.step(waterClock,p.x+.24*r.side,p.y,p.z+.1,.62,0);
+  }
+  if(past>=1){
+    // Ordinary footing again, carrying the last of the glide into the shallows.
+    chute=null;p.y=c.floor;land();grace=.12;
+    p.vz=Math.min(4.6,r.v);kickTime=.16;
+    if(wet){sound('splash');film.step(waterClock,p.x,p.y,p.z+.25,2.1,0)}
+  }
+  const follow=1-Math.exp(-7*dt);
+  cx+=(p.x-cx)*follow;cz+=(p.z+p.vz*.12-cz)*follow;cy+=(p.y+.85-cy)*(1-Math.exp(-10*dt));
+  return true;
+}
 const dust=[];
 function refreshMoves(){
   waveHop=false;
@@ -1883,7 +1927,7 @@ function resetMoves(){
   chargedLaunch=mega=sprinting=false;
   landingAge=1;landingForce=brakeTime=0;
   combo=chainTime=flipTime=dashTime=kickTime=0;
-  grip=vault=null;onLadder=null;
+  grip=vault=null;onLadder=null;chute=null;chuteCameraMix=0;
 }
 function puff(){
   for(let i=0;i<18;i++){
@@ -1997,7 +2041,7 @@ function startDash(fromPad=false){
 }
 function ctrlHeld(){return keys.has('ControlLeft')||keys.has('ControlRight')}
 function crouching(){
-  return !demo?.carrying&&ctrlHeld()&&!airborne&&!grinding&&!slide&&flight==='ordinary'&&Math.hypot(player.vx,player.vz)<.65;
+  return !demo?.carrying&&!chute&&ctrlHeld()&&!airborne&&!grinding&&!slide&&flight==='ordinary'&&Math.hypot(player.vx,player.vz)<.65;
 }
 function startDive(fromPad=false){
   if(demo?.carrying)return;
@@ -2357,7 +2401,7 @@ function press(key){
     if(key==='KeyF'&&!keys.has(key)){keys.add(key);escapeClaw()}
     return;
   }
-  if(throwCounter&&['Space','KeyF','ControlLeft','ControlRight'].includes(key))return;
+  if((throwCounter||chute)&&['Space','KeyF','ControlLeft','ControlRight'].includes(key))return;
   if(dazed&&flight==='hurt'&&key==='Space'){saveJump=true;return}
   if(keys.has(key)||((dazed||hero||demo?.works?.breach?.lock)&&['KeyF','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(key)))return;
   if(demo?.opening?.playing&&key==='Space'){
@@ -2704,7 +2748,7 @@ function boostPad(overlap){
   if(airborne||flight==='float'||flight==='submerged'){
     startDash(true);return;
   }
-  if(overlap||!padMoving()||flight!=='ordinary'||grinding||slide||skim||grip||vault||onLadder)return;
+  if(overlap||!padMoving()||flight!=='ordinary'||grinding||slide||skim||grip||vault||onLadder||chute)return;
   gamepad.sprint=true;
   gamepad.kick=!sprintLock;
 }
@@ -3905,6 +3949,7 @@ function step(dt){
   }
   if(dazed||hero||demo?.launch||demo?.transfer||demo?.works?.breach?.lock)x=z=0;
   if(demo?.transfer)p.vx=p.vz=0;
+  if(chute&&chuteStep(dt,x*c+z*s))return;
   if(demo?.ladders&&ladderStep(p,x*c+z*s,z*c-x*s,dt))return;
   if(grip){
     grip.time-=dt;
@@ -4354,6 +4399,7 @@ function moveVertically(dt,inputZ,startX,startZ){
         strike(corkscrew?1.45:1);sound('slam');fracture(p.x,p.z);puff();continue;
       }
       p.y=top;
+      if(b.chute&&flight==='dive'&&wasAirborne&&enterChute(b))return;
       if(b.kind==='cablePillar'){
         // Slide off the rounded service post without a landing or a fresh jump.
         const dx=p.x-b.x,dz=p.z-b.z,r=Math.hypot(dx,dz);
@@ -4432,7 +4478,7 @@ function rareIdleAllowed(raft,kind){
   const d=demo,p=player,w=d?.works;
   if(paused||document.hidden||labOn||scout||fitting||fitAmount||!health||keys.size||mouseSpin||horizontal()||vertical()||
     raft||flight!=='ordinary'||airborne||attack||crouching()||dazed||hero||hitPulse||waterBurst||dashTime||
-    slide||skim||bodySurf.age||grinding||onLadder||grip||vault||plunge||jumpBuffer>0||
+    slide||skim||bodySurf.age||grinding||onLadder||chute||grip||vault||plunge||jumpBuffer>0||
     bowlLab?.ride||d?.carrying||d?.transfer||d?.sliding||d?.launch||d?.transit||d?.wing?.ride||
     d?.onRail||d?.ride||d?.hop||d?.washing||d?.zapping||d?.opening?.playing||d?.palmEntryGate?.beat||d?.canopy?.intro||
     w?.pipe||w?.shot||w?.breach?.lock||w?.chase?.holding||w?.chase?.arena?.state==='freeze'||
@@ -4506,12 +4552,19 @@ function render(elapsed,benchPose){
   const clawView=!paused&&!document.hidden&&!fitting&&!scout&&!labOn&&!benchPose&&health?throwCounter:null;
   syncClawCue(clawView?.phase==='hold'&&clawView.age>=CLAW_READY&&clawView.escapeAt==null);
   storeBlend=demo?.greybox&&!scout&&!fitting&&health?Math.min(1,Math.max(0,storeBlend+Math.min(elapsed,.06)*(speaker==='counter'?2.45:-3.4))):0;
+  // The small play-tower deck sits immediately behind the rider. A short
+  // switched three-quarter view keeps the descending pose clear of it;
+  // preserve the player's chosen orbit and ease back at the exit.
+  chuteCameraMix+=(+(!!chute)-chuteCameraMix)*(1-Math.exp(-Math.min(elapsed,.1)*22));
+  if(!chute&&chuteCameraMix<.002)chuteCameraMix=0;
+  const chuteYaw=angle+Math.atan2(Math.sin(chuteCameraYaw-angle),Math.cos(chuteCameraYaw-angle))*chuteCameraMix;
+  const chutePitch=pitch+(.48-pitch)*chuteCameraMix,chuteDistance=cameraDistance+(4.35-cameraDistance)*chuteCameraMix;
   view.draw({storeBlend,storeHeading,pulse,clawView,raftResting,breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,equippedOutfit:equipped,rareAllowed:kind=>!costumeInterrupted&&rareIdleAllowed(raft,kind),fitAmount,raft,finale:finale?.active?finale.view:null,
-    palmBody:!!demo?.sliding?.body,
+    palmBody:!!demo?.sliding?.body||!!chute,chutePitch:chute?chute.pitch:null,
     worksStartle:demo?.works?.surge&&!airborne&&flight==='ordinary'&&!demo.transfer?1.45-demo.works.fault:0,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
-    free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle,pitch,cameraDistance,
+    free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle:chuteYaw,pitch:chutePitch,cameraDistance:chuteDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,
     flight,floatRest:swimmerRest(raft),swimPropelling:!!((horizontal()||vertical())&&health&&!scout&&

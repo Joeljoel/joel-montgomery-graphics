@@ -870,9 +870,15 @@ function createGreybox(){
     }
     const [na,nb,n0,n1]=plan.net;
     r('Cargo net', (na+nb)/2,h,(n0+n1)/2,nb-na,n1-n0,(x,z)=>h+(0.08-h)*clamp((z-n0)/(n1-n0))).flight=true;
-    for(const [x,z,e,w,label] of plan.slides)r('Mini slide '+label,x,h,(z+e)/2,w*.91,e-z,(u,v)=>{
-      const t=clamp((v-z)/(e-z));return .034+h*(1-t*t*(3-2*t))*.985;
-    }).flight=true;
+    const chuteTop=(z,e,v)=>{const t=clamp((v-z)/(e-z));return .034+h*(1-t*t*(3-2*t))*.985};
+    // The collision curve is the modelled chute floor. A descending ground pound
+    // over the upper part of the lane hands game.js this same fitted line to ride.
+    const chutes=plan.slides.map(([x,z,e,w,label])=>{
+      const b=r('Mini slide '+label,x,h,(z+e)/2,w*.91,e-z,(u,v)=>chuteTop(z,e,v));
+      b.flight=true;
+      b.chute={label,x:origin+cx+x,from:cz+z,to:cz+e,half:w*.455+.06,entry:.6,floor:PLAZA,topAt:v=>PLAZA+chuteTop(z,e,v-cz)};
+      return {x,z,e,label,item:b};
+    });
     circle('Toddler island',...plan.islet);
     for(const [i,q] of plan.logs.entries())circle('Cedar step '+(i+1),...q);
     for(const [i,q] of plan.lilies.entries())circle('Lily step '+(i+1),...q);
@@ -894,7 +900,7 @@ function createGreybox(){
     for(const z of [za,zb])guard(xa,z,xb,z,h+.95,1.04);
     const halfSin=t=>(t=clamp(t),t*t*(3-2*t));
     const period=23.6;
-    const state={plan,outline,items,age:0,cycle:0,fill:0,tip:0,spill:0,artReady:false,
+    const state={plan,outline,items,chutes,chuteTop,origin,steps:[],age:0,cycle:0,fill:0,tip:0,spill:0,artReady:false,
       enable(){this.artReady=true;for(const b of items)b.broken=false;},
       powered(){return this.artReady&&d.active&&!evac.offline&&!d.opening?.playing&&d.slide.ready();},
       frame(time,reset){
@@ -912,6 +918,10 @@ function createGreybox(){
         if(Math.abs(x)>11.4||Math.abs(z)>11.4)return false;
         if(Math.abs(y)<.11)return inPoly(outline,x,z);
         return this.spill>.065&&Math.abs(y-h)<.13&&hyp(x-1.68,(z+.97)*.88)<1.5;
+      },
+      // Visual only: a foot, landing or rider meeting the film. The view drains it.
+      step(time,x,y,z,force=1,face=0){
+        if(this.steps.length<8)this.steps.push({time,x:x-origin-cx,y:y-PLAZA,z:z-cz,force,face});
       }};
     return state;
   }
@@ -2210,7 +2220,13 @@ null].map((spot,i)=>{
       if(works.tripped&&d.aboard(p,works.deck))this.mark('coolant');
       if(d.turbineOn&&d.aboard(p,works.hall))this.mark('works');
       if(d.pumps===2&&d.aboard(p,bank))this.mark('bank');
-      if(works.online&&d.aboard(p,canopy.deck))this.mark('canopy');
+      // The remodelled entry is a terrain/boardwalk blend, and the
+      // route can enter without touching the old exact-height entry pad.
+      // Bank the existing Canopy checkpoint on any grounded court surface,
+      // not while passing below the terrace or flying above it.
+      if(works.online&&stop!=='canopy'&&p.y>=canopy.levels.lagoonBed-.65&&
+          canopy.geom.onPlateau(p.x-origin,p.z)&&p.y<=canopy.floor.topAt(p.x,p.z)+4)
+        this.mark('canopy');
     },
     get stop(){return stop},
     get label(){return {canopy:'Canopy Court',coolant:'Coolant gallery',works:'Filter Works',entry:'Greybox entrance',hub:'Greybox plaza',palm:'Greybox Palm River',meadow:'Greybox chute meadow',outlet:'Greybox chute far bank',overlook:'Greybox pump deck',terrace:'Greybox upper terrace',bank:'Greybox far bank'}[stop]+(available?'':' · Session only')}

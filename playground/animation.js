@@ -12,7 +12,7 @@ export function animateRobot(rig){
   const tilt=body.quaternion.clone(),axis=body.position.clone();
   let yaw,previous,swimPhase=0,phase=0,idle=0,lead=1,launchAge=1,spin=0;
   let coast=null,spinTrace=null,backFloatSince=null,backFloat=0,swimArmed=false;
-  let offsetX=0,offsetZ=0,previousSpeed=0,braking=0,crankAngle=0;
+  let offsetX=0,offsetZ=0,previousSpeed=0,braking=0,crankAngle=0,chuteAngle=0;
   return (p,s,smooth)=>{
     const time=s.time,dt=Math.min(.08,Math.max(0,time-(previous?.time??time)));
     const fresh=!previous||previous.resetId!==s.resetId;
@@ -98,8 +98,11 @@ export function animateRobot(rig){
     const waterSeat=s.raft?.seat||0;
     const seat=waterSeat*(1-fit);
     const ringCarry=blend('ringCarry',s.raft&&!s.attack?1-waterSeat:0,20);
-    const slide=blend('slide',s.slide>0||s.flume||seat>.5?1:0,24);
-    const riding=blend('riding',s.flume?1:seat,18),flying=blend('flying',s.soaring?1:0,13);
+    // Seated on a moulded play chute: tip with its floor, then stand at the lip.
+    const seated=s.chutePitch!=null;if(seated)chuteAngle=s.chutePitch;
+    const chute=blend('chute',seated?1:0,22);
+    const slide=blend('slide',s.slide>0||s.flume||seated||seat>.5?1:0,24);
+    const riding=blend('riding',s.flume||seated?1:seat,18),flying=blend('flying',s.soaring?1:0,13);
     const palmBody=blend('palmBody',s.palmBody?1:0,19);
     const faultAge=s.worksStartle||0;
     const jolt=blend('worksStartle',faultAge?smooth(faultAge/.095)*(1-smooth((faultAge-.17)/.36)):0,28);
@@ -118,7 +121,7 @@ export function animateRobot(rig){
     // of the other, and adjust their height when reversing on an incline.
     const grind=blend('grind',s.grinding?1:0,29);
     const grade=blend('grade',(s.grinding?.grade||0)*Math.cos(yaw),28);
-    const run=blend('run',grounded&&!s.dazed&&!s.slide&&!s.grinding?Math.min(1,speed/4.5):0,grounded?19:26);
+    const run=blend('run',grounded&&!seated&&!s.dazed&&!s.slide&&!s.grinding?Math.min(1,speed/4.5):0,grounded?19:26);
     const sprint=blend('sprint',grounded&&!s.slide&&!s.grinding&&s.sprinting?smooth(speed/8):0);
     // Ease into a forward sprint with the head counter-rotated for a steady gaze.
     const lean=blend('sprintLean',sprint,4);
@@ -179,7 +182,7 @@ export function animateRobot(rig){
     const plantDistance=mix(1.98*.274,.64,sprint);
     // The boots plant at phase 0 and pi. Detect crossings even on slow frames.
     const nextPhase=phase+travel*tau/cycle;
-    const foot=grounded&&run>.24&&!s.grinding&&!s.slide&&s.landingAge>.085&&
+    const foot=grounded&&!seated&&run>.24&&!s.grinding&&!s.slide&&s.landingAge>.085&&
       Math.floor(nextPhase/Math.PI)!==Math.floor(phase/Math.PI);
     phase=nextPhase%tau;
     const stride=phase/tau;
@@ -495,6 +498,11 @@ export function animateRobot(rig){
     head.rotation.x+=handling*(place?-.39:.25);
     const bankAngle=(s.bankAngle||0)*riding;
     pivot.rotation.x+=riding*(.76*Math.sin(Math.PI*Math.min(1,(s.flume||0)/.31))-.56*smooth(((s.flume||0)-.84)/.16));
+    if(chute>.001){
+      // Turn about the seat rather than the waist, so the hull stays on the chute.
+      const a=chute*chuteAngle;
+      pivot.rotation.x+=a;pivot.position.y-=.65*(1-Math.cos(a));pivot.position.z+=.65*Math.sin(a);
+    }
     const hop=Math.sin(Math.PI*(s.rideHop||0));
     body.rotation.z+=.39*(s.rideLean||0)+.54*(s.guardSide||0);
     pivot.rotation.x+=hop*.31;

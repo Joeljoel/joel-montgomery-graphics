@@ -6,7 +6,7 @@ import {plantedBanks} from './garden-kit.js?v=0.694.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.637.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.680.0-dev';
-import {foodSplashView} from './food-splash-view.js?v=0.618.0-dev';
+import {foodSplashView} from './food-splash-view.js?v=0.700.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.618.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {replaceRainRock} from './divide-rain-art.js?v=0.682.0-dev';
@@ -33,7 +33,7 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.541.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
-import {scrubArt} from './scrub-art.js?v=0.545.0-dev';
+import {scrubArt} from './scrub-art.js?v=0.701.0-dev';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.537.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.665.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
@@ -1197,7 +1197,7 @@ function breakerBoxes(live,d,shade){
   return (t,eye)=>{staff.draw(t,eye);pump.draw(t,eye)};
 }
 
-export function greyboxView(scene,d,player,waterSurface,finishAsset){
+export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   // v0.426 perf bench (opt-in ?perf&bench only): presentation groups are tagged for draw-only hides, and a few
   // per-frame presentation updates can be skipped while globalThis.__benchOff is set. Without the bench both are inert.
   const benchTag=(o,k)=>{if(o)o.userData.bench=k;return o};
@@ -1481,7 +1481,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       deck.castShadow=false;deck.receiveShadow=true;live.add(deck);
     },'pump-hall-deck-a');
   // One closed plinth cut to the same perimeter as the walking surface.
-  const court=d.palm.court, foodWater=foodSplashView(live,court);
+  const court=d.palm.court, foodWater=foodSplashView(live,court,finishAsset);
   let showFoodVendors=()=>{};
   {
     const shape=new T.Shape();
@@ -5604,7 +5604,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // Centre and square the new opening on the actual west trail (z -3..5). Its 8-unit
   // throat constrains the swung leaves, not the wider outline of the decorative rock.
   const palmGateway=loadPalmGateway(live,d.palmEntryGate,palmGatewayFallback,palmPiers,dressPalmPots);
-  const scrubView=scrubArt(live,d);
+  const scrubView=scrubArt(live,d,warmGhost);
   const palmGateCrew=palmGateActors(live,d.palmEntryGate);
   // v0.422 import-first: the GLB now carries its Blender Principled materials (Pigment vertex colour, double-sided).
   const [wingBackup]=d.palmEntryGate.southReturn.map(({outline,top,base=8},i)=>{
@@ -6819,7 +6819,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     summitLighting.ride(!!(d.active&&summitRun?.orange&&summitRun.leg==='a'),summitRun?.s);
     if(!d.active){ambient.visible=false;return}
     // Photo Flight applies its final camera transform after this update.
-    foodWater(s,camera);showFoodVendors(s.free||camera.position);
+    foodWater(s,camera,player);showFoodVendors(s.free||camera.position);
     entranceView(s.time,camera);
     yardGate.visible=!!d.tutorial&&!d.tutorial.gate.broken;
     // Main park checkpoints do not need to fetch or decode the tutorial scenery.

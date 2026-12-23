@@ -17,12 +17,12 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.689.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.689.0-dev';
-import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.634.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.700.0-dev';
+import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.703.0-dev';
 import {bossEffects} from './boss-view.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
 import {worksFinaleCamera} from './works-chase-view.js?v=0.640.0-dev';
-import {wetTrail} from './wet-trail.js?v=0.680.0-dev';
+import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -248,10 +248,10 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.699.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.701.0-dev';
 import {landView} from './world.js?v=0.690.0-dev';
 import {slideParkView} from './demo.js?v=0.690.0-dev';
-import {perf,perfRenderer} from './perf-diag.js?v=0.699.0-dev';
+import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.
 // Temporary telescoping rescue arms are attached behind the side plates.
@@ -602,6 +602,26 @@ export function createView(game){
   renderer.shadowMap.type=perf.shadow==='hard'?T.PCFShadowMap:T.PCFSoftShadowMap;
   perfRenderer(renderer);  // no-op unless ?perf
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.06,235);
+  // Compile one exact ghost representative per idle slice while the boss is still offscreen.
+  // The real hub scene supplies its light/shadow/fog variant; no extra render or visible change.
+  function warmGhost(meshes){
+    meshes.sort((a,b)=>(b.material.name==='Baked enamel')-(a.material.name==='Baked enamel'));
+    const next=()=>{
+      const mesh=meshes.shift();
+      if(!mesh)return;
+      const group=new T.Group();group.add(mesh);
+      renderer.compileAsync(group,camera,scene).catch(e=>console.warn('Bruiser veil prewarm',e)).finally(()=>{
+        group.remove(mesh);schedule();
+      });
+    };
+    function schedule(){
+      if(!meshes.length)return;
+      if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:650});
+      else setTimeout(next,42);
+    }
+    schedule();
+  }
+
   scene.background=new T.Color(0x72cfff);
   const trail=wetTrail(scene);
   const parkAir=new T.Fog(0x9ee4ff,54,156),air=new T.Fog(0x9ee4ff,16,100),submerged=new T.Fog(0x0884b0,.2,15.2);
@@ -855,7 +875,7 @@ export function createView(game){
     updateBowlLab?.(s.elapsed,s.hideSlides);
     if(game.audioLab)updateAudioLab??=game.audioLab.view(scene);
     updateAudioLab?.(!!game.audioLab,s.elapsed);
-    if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water,finishAsset);
+    if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water,finishAsset,warmGhost);
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
     if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
 
