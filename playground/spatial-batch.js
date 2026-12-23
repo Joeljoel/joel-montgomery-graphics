@@ -48,12 +48,78 @@ export function spatialBatch(source,label,cell=32,world=false){
   root.spatialSource=source;parent.add(root);source.visible=false;
   return root;
 }
+async function spatialBatchDeferred(source,label,cell,world,yieldSlice){
+  const original=source?.geometry,parent=source?.parent;
+  if(!original||!parent||original.groups.length||source.isInstancedMesh||
+     Array.isArray(source.material)||source.material.transparent||original.morphAttributes.position?.length||
+     original.drawRange.start!==0||original.drawRange.count!==Infinity)return null;
+  const p=original.attributes.position;
+  const count=original.index?.count??p?.count??0;
+  if(!p||count<9000||count%3)return null;
+  original.computeBoundingSphere();
+  const sourceRadius=original.boundingSphere.radius;
+  const root=new T.Group();root.name=label;root.position.copy(source.position);
+  root.quaternion.copy(source.quaternion);root.scale.copy(source.scale);
+  root.updateMatrix();root.matrixAutoUpdate=false;
+  const cells=new Map(),v=new T.Vector3(),mid=new T.Vector3();
+  const at=i=>original.index?original.index.getX(i):i;
+  source.updateWorldMatrix(true,false);
+  const worldMatrix=source.matrixWorld.clone();
+  for(let i=0;i<count;i+=3){
+    if(i%1536===0&&yieldSlice.needed())await yieldSlice();
+    const ia=at(i),ib=at(i+1),ic=at(i+2);
+    mid.set((p.getX(ia)+p.getX(ib)+p.getX(ic))/3,(p.getY(ia)+p.getY(ib)+p.getY(ic))/3,(p.getZ(ia)+p.getZ(ib)+p.getZ(ic))/3);
+    if(world)mid.applyMatrix4(worldMatrix);
+    const x=mid.x,z=mid.z;
+    const key=Math.floor(x/cell)+','+Math.floor(z/cell);
+    let b=cells.get(key);
+    if(!b){b={indices:[],box:new T.Box3()};cells.set(key,b);}
+    b.indices.push(ia,ib,ic);
+    for(const j of [ia,ib,ic])b.box.expandByPoint(v.fromBufferAttribute(p,j));
+  }
+  if(cells.size<2)return null;
+  for(const [key,b] of cells){
+    if(yieldSlice.needed())await yieldSlice();
+    const g=new T.BufferGeometry();
+    for(const [name,a] of Object.entries(original.attributes))g.setAttribute(name,a);
+    g.setIndex(new T.Uint32BufferAttribute(b.indices,1));
+    g.boundingBox=b.box;g.boundingSphere=b.box.getBoundingSphere(new T.Sphere());
+    const m=new T.Mesh(g,source.material);m.name=label+' '+key;
+    m.castShadow=source.castShadow;m.receiveShadow=source.receiveShadow;
+    m.customDepthMaterial=source.customDepthMaterial;m.customDistanceMaterial=source.customDistanceMaterial;
+    m.renderOrder=source.renderOrder;m.layers.mask=source.layers.mask;
+    m.userData={...source.userData,shadowSourceRadius:sourceRadius,spatialCell:key};
+    m.updateMatrix();m.matrixAutoUpdate=false;root.add(m);
+  }
+  source.updateWorldMatrix(true,false);
+  if(source.parent!==parent||source.geometry!==original||!source.visible||!source.matrixWorld.equals(worldMatrix)){for(const m of root.children)m.geometry.dispose();return null}
+  root.userData={spatialTriangles:count/3,spatialCells:cells.size};
+  root.spatialSource=source;parent.add(root);source.visible=false;
+  return root;
+}
 const staticRoots=new Set();
 // Explicit registrations only, for authored stationary scenery. No dynamic LOD groups.
 export function staticSpatialBatch(mesh,cell=32){
   if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version)return null;
   const root=spatialBatch(mesh,(mesh.name||"Scenery")+" cells",cell,true);
   if(root)staticRoots.add(root);return root;
+}
+// Late-installed static assets remain visible as whole meshes until their
+// exact shared-buffer cells are ready. No partial partitions or LOD changes.
+export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery partition'){
+  if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version)return null;
+  const trace=null;
+  if(trace)trace.pending++;
+  let start=performance.now();
+  const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:label,phase:'install',start,end,ms:end-start});if(trace.events.length>600)trace.events.shift()}};
+  const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));start=performance.now()};
+  yieldSlice.needed=()=>performance.now()-start>=5;
+  try{
+    await yieldSlice();
+    const root=await spatialBatchDeferred(mesh,(mesh.name||"Scenery")+" cells",cell,true,yieldSlice);
+    if(root)staticRoots.add(root);return root;
+  }catch(error){if(trace)trace.failures.push({name:label,error:String(error).slice(0,120)});console.warn(label,error);return null}
+  finally{mark();if(trace)trace.pending--}
 }
 // Only static authored instances registered by their producer. Copy the
 // exact transform and per-instance tint; use one intact fallback draw if

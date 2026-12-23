@@ -1,4 +1,4 @@
-import {staticSpatialBatch,retireSpatialBatch} from './spatial-batch.js?v=0.682.0-dev';
+import {staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.721.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,bake} from './models.js?v=0.10.0';
@@ -79,8 +79,8 @@ export function canyonRidge(parent,d){
       piece.castShadow=false;
     }
     parent.add(asset);
-    for(const name of ['Strata','Foliage'])staticSpatialBatch(asset.getObjectByName(name),32);
     backup.visible=false;
+    for(const name of ['Strata','Foliage'])void staticSpatialBatchSliced(asset.getObjectByName(name),32,'Wings partition');
   },'0.388.0-dev');
 }
 

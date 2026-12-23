@@ -1,17 +1,17 @@
-import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.682.0-dev';
+import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.721.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.713.0-dev';
 import {pondSpineOccluders} from './works-occlusion.js?v=0.717.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.592.0-dev';
-import {plantedBanks} from './garden-kit.js?v=0.714.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.721.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.637.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.680.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.700.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.618.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
-import {replaceRainRock} from './divide-rain-art.js?v=0.682.0-dev';
+import {replaceRainRock} from './divide-rain-art.js?v=0.721.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.689.0-decks1';
@@ -30,17 +30,17 @@ import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.616.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.711.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.705.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.721.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.719.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=0.701.0-dev';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.537.0-dev';
-import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.665.0-dev';
+import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.725.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.507.0-dev';
-import {canyonFloor} from './canyon-ridge.js?v=0.682.0-dev';
+import {canyonFloor} from './canyon-ridge.js?v=0.721.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.491.0-dev';
@@ -5236,6 +5236,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const sheen=.5+.5*Math.sin(v*2.19+1.5*Math.sin(u*2.4)+u*4.3);sheenAt[k]=.966+.096*sheen**4;
     }
     const IX=skin.index.array;
+    // Horizontal triangle edges and the accumulated normal Y component
+    // never change when the water surface only displaces on Y.
+    const edge4=new Float64Array(IX.length/3*4),normalY=new Float32Array(NV);
+    for(let i=0,n=0;i<IX.length;i+=3,n+=4){
+      const ia=IX[i],ib=IX[i+1],ic=IX[i+2],a=ia*3,b=ib*3,c=ic*3;
+      const cbx=PX[c]-PX[b],cbz=PX[c+2]-PX[b+2],abx=PX[a]-PX[b],abz=PX[a+2]-PX[b+2];
+      edge4[n]=cbx;edge4[n+1]=cbz;edge4[n+2]=abx;edge4[n+3]=abz;
+      const ny=cbz*abx-cbx*abz;
+      normalY[ia]+=ny;normalY[ib]+=ny;normalY[ic]+=ny;
+    }
     // v0.432 lasting wet shore. Each exposed beach vertex finds, from the deterministic wash cycle, when the swash last
     // left it (W.runFrac falls as ((1-p)/(1-upShare))^1.7, with the crest bend of that moment) and keeps a darker
     // wet-sand stain that fades over SHORE_FADE seconds and is renewed by the next wash. Only footprints the water
@@ -5247,9 +5257,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     let wetSince=null,firstWave=true;
     W.shoreStain=(u,cross,sc,t,amount)=>shoreStain(u,cross,sc,t,W.phase(t),amount,1-.58*amount);  // for tests
     W.shoreSince=()=>wetSince;
-    function shoreStain(u,cross,sc,t,p,amount,soak){
+    function shoreStain(u,cross,sc,t,p,amount,soak,initialBend){
       const R=W.runUp*amount;if(R<=0)return 0;
-      let b=W.bend(cross,t),age=0,reach=1;
+      let b=initialBend??W.bend(cross,t),age=0,reach=1;
       for(let pass=0;pass<2;pass++){
         const need=(SHORE_REACH+o.waterU-u-sc*soak-b)/R;
         if(need>=1)return 0;
@@ -5267,15 +5277,13 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const N=skin.getAttribute('normal');
       if(!N){skin.computeVertexNormals();return}
       const A=N.array;A.fill(0);
-      for(let i=0;i<IX.length;i+=3){
-        const a=IX[i]*3,b=IX[i+1]*3,c=IX[i+2]*3;
-        const bx=PX[b],by=PX[b+1],bz=PX[b+2];
-        const cbx=PX[c]-bx,cby=PX[c+1]-by,cbz=PX[c+2]-bz,abx=PX[a]-bx,aby=PX[a+1]-by,abz=PX[a+2]-bz;
-        const nx=cby*abz-cbz*aby,ny=cbz*abx-cbx*abz,nz=cbx*aby-cby*abx;
-        A[a]+=nx;A[a+1]+=ny;A[a+2]+=nz;A[b]+=nx;A[b+1]+=ny;A[b+2]+=nz;A[c]+=nx;A[c+1]+=ny;A[c+2]+=nz;
+      for(let i=0,n=0;i<IX.length;i+=3,n+=4){
+        const a=IX[i]*3,b=IX[i+1]*3,c=IX[i+2]*3,by=PX[b+1],cby=PX[c+1]-by,aby=PX[a+1]-by;
+        const nx=cby*edge4[n+3]-edge4[n+1]*aby,nz=edge4[n]*aby-cby*edge4[n+2];
+        A[a]+=nx;A[a+2]+=nz;A[b]+=nx;A[b+2]+=nz;A[c]+=nx;A[c+2]+=nz;
       }
-      for(let i=0;i<A.length;i+=3){
-        const x=A[i],y=A[i+1],z=A[i+2],s=1/(Math.sqrt(x*x+y*y+z*z)||1);
+      for(let i=0,j=0;i<A.length;i+=3,j++){
+        const x=A[i],y=normalY[j],z=A[i+2],s=1/(Math.sqrt(x*x+y*y+z*z)||1);
         A[i]=x*s;A[i+1]=y*s;A[i+2]=z*s;
       }
       N.needsUpdate=true;
@@ -5302,11 +5310,14 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
           const toe=on?fade((wet+.69)*2.15):1,depth=fade(wet/6.4);
           const film=wash*fade(wet+.2)*(.053+.11*(1-back)*Math.max(0,1-Math.abs(wet-.6)/1.5));
           PX[3*k+1]=Math.max(surface0+swell,floorY+.015+film);
-          const fleck=.5+.5*Math.sin(2.4*v+t*3+u);
+          // The shore lighting terms are multiplied by zero throughout
+          // the open deep basin. Skip only those provably irrelevant trigs.
+          const meniscus=Math.max(0,1-Math.abs(wet-.22)*2.35);
+          const fleck=on&&(wash!==0||churn!==0||meniscus!==0)?.5+.5*Math.sin(2.4*v+t*3+u):0;
           let froth=0;
           if(on){
             const {d,breaks,collapse,envelope,peak}=sample;
-            const rag=.16*Math.sin(1.46*v+t*3)+.08*Math.sin(3.83*v-4*t);
+            const rag=on&&(breaks!==0||wash!==0)?.16*Math.sin(1.46*v+t*3)+.08*Math.sin(3.83*v-4*t):0;
             const band=fade(1-Math.abs(d+.22+rag-.43*collapse)/(.86+collapse*1.46));
             const roller=envelope*(.53*peak**4+breaks*(1.14*band+.32*peak));
             const swash=wash*(1.32-.57*returning+.27*fleck)*fade(1-Math.abs(wet-.39+rag*1.6)/(1.21-.48*returning));
@@ -5322,12 +5333,11 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
           }
           if(wet<6.4)c.lerp(aqua,.65*(1-depth));
           if(on)c.lerp(wetStone,1-fade((wet+.20)*2.9));
-          const meniscus=Math.max(0,1-Math.abs(wet-.22)*2.35);
           if(on)c.lerp(foam,meniscus*(.32+.27*fleck));
           c.multiplyScalar(sheenAt[k]);
           let alpha=toe*(.48+.52*depth);
           if(stainOn&&on&&wet<0&&u<o.waterU+.5){
-            const stain=.6*(wet>=SHORE_REACH?1:shoreStain(u,crossAt[k],scallopAt[k],t,p,amount,soak));
+            const stain=.6*(wet>=SHORE_REACH?1:shoreStain(u,crossAt[k],scallopAt[k],t,p,amount,soak,sample.bend));
             if(stain>alpha){c.lerp(wetSand,1-alpha/stain);alpha=stain}
           }
           const q=4*k;PC[q]=c.r;PC[q+1]=c.g;PC[q+2]=c.b;PC[q+3]=alpha;
@@ -6056,6 +6066,17 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(shell.length!==22||grids.some(([i,n])=>shell[i].geometry.attributes.position.count!==n))return;
       if(pieces.some(key=>!art.getObjectByName(key)?.isMesh))return;
       if(orangeSections.some(g=>g.children[0]?.material.color?.getHex()!==0x174078))return;
+      // Keep the complete procedural shell on screen during asynchronous
+      // exact fitting; the authored replacement only appears at commit.
+      const trace=null;
+      if(trace)trace.pending++;
+      void (async()=>{
+      let started=performance.now(),committed=false,legacy=null;
+      const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'SummitFlume fit',phase:'install',start:started,end,ms:end-started});if(trace.events.length>600)trace.events.shift()}};
+      const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));started=performance.now()};
+      yieldSlice.needed=()=>performance.now()-started>=5;
+      try{
+      await yieldSlice();
       const satin=new T.MeshStandardMaterial({vertexColors:true,roughness:.43,side:T.DoubleSide});
       art.traverse(o=>{if(o.isMesh)o.material=satin});
       // The open dish is a single skin, wound toward the rider. Tint only its
@@ -6072,10 +6093,55 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       // The GLTF loader only enables receiving shadows. Restore the opaque
       // bowl pieces' real cast shadow when replacing the procedural meshes.
       for(const name of ['Dish','Inlet','Outlet'])art.getObjectByName(name).castShadow=true;
-      chuteRoot.add(art);
-      const collars=laceInlet(art.getObjectByName('Inlet'),shell[2],shell[11]);
+      art.visible=false;chuteRoot.add(art);
+      const collars=await laceInlet(art.getObjectByName('Inlet'),shell[2],shell[11],yieldSlice);
       if(collars){collars.material=satin.clone();Object.assign(collars.material,{side:T.FrontSide,shadowSide:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:4})}
       else console.warn('Summit inlet edges unmatched');
+      // Refit the same authored approach arrays while the fallback is still visible.
+      const geo=art.getObjectByName('Approach').geometry,p=geo.attributes.position,q=orangeSections[0].children[0].geometry.attributes.position;
+      const validApproach=p.count===15048&&q.count===695*6;
+      if(validApproach){
+          const old=[],delta=[];
+          for(let j=0;j<300;j++){
+            if(j%64===0&&yieldSlice.needed())await yieldSlice();
+            const at=(a,k)=>new T.Vector3().fromBufferAttribute(a,k);
+            const mid=at(p,j*10+4).lerp(at(p,j*10+5),.5);
+            old.push(mid);
+            delta.push(at(q,j*6+2).lerp(at(q,j*6+3),.5).sub(mid));
+          }
+          const shift=(attr,k,v)=>attr.setXYZ(k,attr.getX(k)+v.x,attr.getY(k)+v.y,attr.getZ(k)+v.z);
+          function closest(m){
+            let best=Infinity,index=0;
+            old.forEach((v,j)=>{const gap=v.distanceToSquared(m);if(gap<best){index=j;best=gap}});
+            return delta[index];
+          }
+          for(let k=12168;k<15048&&p.getZ(k)<-65;k+=60){
+            const centre=new T.Vector3().fromBufferAttribute(p,k+2).lerp(new T.Vector3().fromBufferAttribute(p,k+3),.5);
+            const v=closest(centre);for(let m=0;m<60;m++)shift(p,k+m,v);
+          }
+          for(let j=0;j<300;j++){
+            if(j%64===0&&yieldSlice.needed())await yieldSlice();
+            for(let k=0;k<10;k++){
+              const n=j*6+Math.ceil(k/2);
+              p.setXYZ(j*10+k,q.getX(n),q.getY(n),q.getZ(n));
+            }
+            for(const a of [6760,9464])for(let m=0;m<4;m++)shift(p,a+4*j+m,delta[j]);
+          }
+          const joints=art.getObjectByName('Couplers').geometry,cp=joints.attributes.position;
+          // SummitFlume 311 packs nine tunnel collars followed by eight
+          // obsolete 18-sided sleeve rings (5 strips × 18 quads per ring).
+          if(cp.count===3230&&joints.index?.count===9180)joints.setDrawRange(0,9*5*18*6);
+          // First collar was keyed to the old entrance at the bend.
+          for(let k=0;k<cp.count;k++){
+            if(k%64===0&&yieldSlice.needed())await yieldSlice();
+            if(cp.getZ(k)>-67)continue;
+            shift(cp,k,closest(new T.Vector3().fromBufferAttribute(cp,k).add(new T.Vector3(0,-1.19,0))));
+          }
+          for(const a of [geo,joints]){if(yieldSlice.needed())await yieldSlice();a.computeVertexNormals();a.computeBoundingBox();a.computeBoundingSphere()}
+      }
+      if(yieldSlice.needed())await yieldSlice();
+      legacy=[...shell,...orangeSections.flatMap(g=>g.children.slice(0,2)),...roofs].map(m=>({m,material:m.material,visible:m.visible,cast:m.castShadow,receive:m.receiveShadow,fixed:m.userData.fixedSun}));
+      // One final commit; all existing ride targets remain untouched.
       for(const [i] of grids)shell[i].visible=false;
       const downFacingSkin=satin.clone();
       downFacingSkin.customProgramCacheKey=()=> 'summit-blue-front';
@@ -6107,51 +6173,21 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         const replacement=art.getObjectByName(i?'Return':'Approach');
         replacement.castShadow=lower.castShadow;replacement.userData.fixedSun=true;
         replacement.material=casing;
-        // Refit the split-normal shell, both edge stripes and the formed
-        // underside ribs to the very same stations as the riding surface.
-        if(!i){
-          const geo=replacement.geometry,p=geo.attributes.position,q=lower.geometry.attributes.position;
-          if(p.count!==15048||q.count!==695*6){replacement.visible=false;upper.material=enamel;continue}
-          const old=[],delta=[];
-          for(let j=0;j<300;j++){
-            const at=(a,k)=>new T.Vector3().fromBufferAttribute(a,k);
-            const mid=at(p,j*10+4).lerp(at(p,j*10+5),.5);
-            old.push(mid);
-            delta.push(at(q,j*6+2).lerp(at(q,j*6+3),.5).sub(mid));
-          }
-          const shift=(attr,k,v)=>attr.setXYZ(k,attr.getX(k)+v.x,attr.getY(k)+v.y,attr.getZ(k)+v.z);
-          function closest(m){
-            let best=Infinity,index=0;
-            old.forEach((v,j)=>{const gap=v.distanceToSquared(m);if(gap<best){index=j;best=gap}});
-            return delta[index];
-          }
-          for(let k=12168;k<15048&&p.getZ(k)<-65;k+=60){
-            const centre=new T.Vector3().fromBufferAttribute(p,k+2).lerp(new T.Vector3().fromBufferAttribute(p,k+3),.5);
-            const v=closest(centre);for(let m=0;m<60;m++)shift(p,k+m,v);
-          }
-          for(let j=0;j<300;j++){
-            for(let k=0;k<10;k++){
-              const n=j*6+Math.ceil(k/2);
-              p.setXYZ(j*10+k,q.getX(n),q.getY(n),q.getZ(n));
-            }
-            for(const a of [6760,9464])for(let m=0;m<4;m++)shift(p,a+4*j+m,delta[j]);
-          }
-          const joints=art.getObjectByName('Couplers').geometry,cp=joints.attributes.position;
-          // SummitFlume 311 packs nine tunnel collars followed by eight
-          // obsolete 18-sided sleeve rings (5 strips × 18 quads per ring).
-          if(cp.count===3230&&joints.index?.count===9180)joints.setDrawRange(0,9*5*18*6);
-          // First collar was keyed to the old entrance at the bend.
-          for(let k=0;k<cp.count;k++){
-            if(cp.getZ(k)>-67)continue;
-            shift(cp,k,closest(new T.Vector3().fromBufferAttribute(cp,k).add(new T.Vector3(0,-1.19,0))));
-          }
-          for(const a of [geo,joints]){a.computeVertexNormals();a.computeBoundingBox();a.computeBoundingSphere()}
-        }
+        if(!i&&!validApproach){replacement.visible=false;upper.material=enamel;continue}
         lower.visible=false;
         upper.material=i?enamel:enamel.clone();
         if(!i){light.surface(upper,'shell');light.surface(replacement,'shell')}
       }
       for(const o of roofs){o.material=blue;light.surface(o,'roof')}
+      art.visible=true;committed=true;
+      }finally{
+        mark();if(trace)trace.pending--;
+        if(!committed){
+          art.removeFromParent();
+          for(const v of legacy??[]){Object.assign(v.m,{material:v.material,visible:v.visible,castShadow:v.cast,receiveShadow:v.receive});if(v.fixed===undefined)delete v.m.userData.fixedSun;else v.m.userData.fixedSun=v.fixed}
+        }
+      }
+      })().catch(error=>{if(trace)trace.failures.push({name:'SummitFlume fit',error:String(error).slice(0,120)});console.warn('Keeping procedural SummitFlume',error)})
     },'0.311.0-dev');
     // Cosmetic underside only. The inner bowl, saddle ray targets and ride
     // stay on the original mount even if this separate skin cannot load.
@@ -8625,6 +8661,15 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
        !wave?.material?.map||W.ridge.w!==16.3||W.ridge.z!==-93.5||W.ridge.d!==51)return;
     kit.updateMatrixWorld(true);
     if(!m.matrixWorld.equals(new T.Matrix4()))return;
+    // Prepare the remapped atlas and exactly baked leaf geometry privately.
+    // The original face stays complete until both replacements are ready.
+    const trace=null;
+    if(trace)trace.pending++;
+    void (async()=>{
+    let sliceStart=performance.now();
+    const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'WestWheelStrata fit',phase:'install',start:sliceStart,end,ms:end-sliceStart});if(trace.events.length>600)trace.events.shift()}};
+    const pause=async()=>{mark();await new Promise(resolve=>setTimeout(resolve,0));sliceStart=performance.now()};
+    await pause();
     const p=m.geometry.attributes.position,path=m.geometry.attributes.uv,uv=new Float32Array(p.count*2),rim=d.recess.rim;
     let measured=0;
     for(let j=0;j<=14;j++){
@@ -8633,6 +8678,7 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
     }
     const grainHeight=d.pools.wave.waterfall.top-d.wave.surface+.08;
     for(let i=0;i<p.count;i++){
+      if(i%1024===0&&performance.now()-sliceStart>=5)await pause();
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
       if(z< -119.01||z> -66.35||y<9.43||y>h+.01||x< -33.01||x> -15.06||
          ((y<14.7||Math.abs(z-W.land.z)<8.78)&&(x> -16.69||z> -67.99)))return;
@@ -8648,22 +8694,36 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
     // spray. Reject a stale fit if the planting or export ever changes.
     const anchors=m.userData.anchors;
     if(anchors?.length!==13*westFronds.length)return;
-    const planted=new T.Group();
+    const planted=new T.Group(),pieces=[];
     for(const [i,{root,px,py,pz,along}] of westFronds.entries()){
       const a=13*i,axis=along?'x':'z';
       if(Math.abs(anchors[a]-py)>.001||Math.abs(anchors[a+1]-(along?pz:px))>.001)return;
-      for(const [j,leaf] of [...root.children].entries()){
+      for(const [j,original] of root.children.entries()){
+        if(performance.now()-sliceStart>=5)await pause();
+        // Same transform, attribute conversion and colour order as plainBake.
+        const leaf=original.clone();
         if(j<15)leaf.position[axis]+=anchors[a+2]-(along?px:pz)-.045;
         else leaf.position[axis]=anchors[a+3+(j-15)]+.075;
-        planted.add(leaf);
+        if(!leaf.isMesh||leaf.material.map||leaf.material.isMeshBasicMaterial||leaf.userData.splashRock)return;
+        leaf.updateMatrix();
+        const geo=leaf.geometry.index?leaf.geometry.toNonIndexed():leaf.geometry.clone();
+        geo.deleteAttribute('uv');geo.applyMatrix4(leaf.matrix);
+        const colors=new Float32Array(geo.attributes.position.count*3);
+        for(let k=0;k<colors.length;k+=3)leaf.material.color.toArray(colors,k);
+        geo.setAttribute('color',new T.BufferAttribute(colors,3));
+        pieces.push(geo);
       }
     }
+    if(performance.now()-sliceStart>=5)await pause();
+    if(!pieces.length)return;
+    const merged=mergeGeometries(pieces);if(!merged)return;
+    part(planted,merged,new T.MeshLambertMaterial({vertexColors:true}));
     g.add(planted);
-    bake(planted,'West terrace vines',new T.MeshLambertMaterial({vertexColors:true}));
     m.castShadow=m.receiveShadow=true;
     m.userData.verified=true;
     g.add(kit);
-    westFallback.visible=false;
+    westFallback.visible=false;mark();
+    })().catch(error=>{if(trace)trace.failures.push({name:"WestWheelStrata fit",error:String(error).slice(0,120)});console.warn("Keeping original west wheel rock",error)}).finally(()=>{if(trace)trace.pending--;});
   },'0.584.0-dev');
   bake(rearFallback,'Sun Wheel · original rear rock face',new T.MeshLambertMaterial({vertexColors:true}));
   parkAsset('RearWheelStrata',kit=>{
@@ -8915,11 +8975,16 @@ function courtSources(live,cn,mouths,headwall,mayShow){
     bake(spare).castShadow=false;
     bake(banked).castShadow=false;
     let split;
-    function mount(pieces){
-      const whole=group(cover),shards=group(cover),settled=group(frame,0,h,0);
+    async function mount(pieces,slice){
+      // Stage the intact and settled meshes offscreen. The procedural
+      // jams stay live until the complete replacement for this bay is ready.
+      const whole=new T.Group(),shards=new T.Group(),settled=new T.Group();
+      settled.position.y=h;
       whole.name='Sealed '+o.name;shards.name='Fracture '+o.name;settled.name='Settled '+o.name;
       const batches=new Map();
-      const tracks=pieces.map((mesh,i)=>{
+      const tracks=[];
+      for(const [i,mesh] of pieces.entries()){
+        if(slice.needed())await slice();
         const track=courtShard(mesh,i,bed),mat=mesh.material;
         if(!batches.has(mat))batches.set(mat,{intact:[],rubble:[]});
         const batch=batches.get(mat);
@@ -8929,15 +8994,17 @@ function courtSources(live,cn,mouths,headwall,mayShow){
         track(1.6);
         mesh.updateMatrix();
         batch.rubble.push(mesh.geometry.clone().applyMatrix4(mesh.matrix));
-        return track;
-      });
+        tracks.push(track);
+      }
       for(const [mat,{intact,rubble}] of batches){
         for(const [parent,list] of [[whole,intact],[settled,rubble]]){
+          if(slice.needed())await slice();
           const fixed=new T.Mesh(mergeGeometries(list),mat);
           fixed.receiveShadow=true;parent.add(fixed);
           for(const geo of list)geo.dispose();
         }
       }
+      cover.add(whole,shards);frame.add(settled);
       for(const fallback of [spare,banked]){
         fallback.removeFromParent();
         fallback.children[0].geometry.dispose();
@@ -8970,7 +9037,17 @@ function courtSources(live,cn,mouths,headwall,mayShow){
   parkAsset('CourtJams',art=>{
     const sets=bays.map(b=>art.children.filter(m=>m.name.startsWith(b.o.name+'_')));
     if(!sets.every(list=>list.length&&list.every(m=>m.isMesh&&m.geometry.attributes.color&&m.material.isMeshStandardMaterial)))return;
-    bays.forEach((b,i)=>b.mount(sets[i]));
+    const trace=null;
+    if(trace)trace.pending++;
+    void (async()=>{
+      let start=performance.now();
+      const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'CourtJams fit',phase:'install',start,end,ms:end-start});if(trace.events.length>600)trace.events.shift()}};
+      const slice=async()=>{mark();await new Promise(resolve=>setTimeout(resolve,0));start=performance.now()};
+      slice.needed=()=>performance.now()-start>=5;
+      await slice();
+      for(let i=0;i<bays.length;i++){await bays[i].mount(sets[i],slice);if(slice.needed())await slice()}
+      mark();
+    })().catch(error=>{if(trace)trace.failures.push({name:'CourtJams fit',error:String(error).slice(0,120)});console.warn('Keeping remaining procedural Court jams',error)}).finally(()=>{if(trace)trace.pending--});
   },'0.558.0-dev');
   return (t,camera)=>{
     film.offset.y=-t*1.32;
@@ -8989,6 +9066,18 @@ export function courtShard(mesh,i,bed){
   const rotation=(light?3.8:heavy?1.8:2.65)+.82*Math.cos(phi*3);
   const axis=new T.Vector3(.65*Math.cos(phi),.51*Math.sin(phi),side*.83).normalize();
   const points=mesh.geometry.attributes.position;
+  // UV and normal seams duplicate the same support positions many times.
+  // The exact same maximum bed height is obtained from each unique point.
+  let supportVersion=-1,supportIndices=[];
+  function supportVertices(){
+    if(supportVersion===points.version)return supportIndices;
+    const seen=new Set(),indices=[];
+    for(let k=0;k<points.count;k++){
+      const key=points.getX(k)+','+points.getY(k)+','+points.getZ(k);
+      if(!seen.has(key)){seen.add(key);indices.push(k)}
+    }
+    supportIndices=indices;supportVersion=points.version;return indices;
+  }
   const point=new T.Vector3(),spin=new T.Quaternion(),lieFlat=new T.Quaternion();
   const flat=/Trunk|Fork|Log/.test(mesh.name);
   if(flat){
@@ -9014,7 +9103,7 @@ export function courtShard(mesh,i,bed){
     const ground=bed(mesh.position.x,mesh.position.z);
     let base=ground;
     // Fit the rotated footprint to the actual bed. No water level in the pose.
-    for(let k=0;k<points.count;k++){
+    for(const k of supportVertices()){
       point.fromBufferAttribute(points,k).multiply(mesh.scale).applyQuaternion(mesh.quaternion);
       const support=bed(mesh.position.x+point.x,mesh.position.z+point.z)-point.y;
       base=Math.max(base,support);
