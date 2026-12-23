@@ -31,7 +31,7 @@ import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
-import {transferCurrent} from './transfer-current.js?v=0.813.0-dev';
+import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.801.0-dev';
@@ -6669,21 +6669,22 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   let tutorialArt=null,tutorialScreens=null,tutorialHints=null,tutorialSlideGrille=null;
   // Standalone training boards: paint once per actual input-family/layout
   // change, rather than allocating canvases or text per frame.
-  function trainingBoard(parent,x,z,yaw,title,caption,bindings,width=4.0){
+  function trainingBoard(parent,x,z,yaw,title,caption,bindings,width=4.0,wallMount=false){
     const g=group(parent,x,0,z);g.rotation.y=yaw;
-    for(const side of [-1,1])box(g,0x185370,side*(width/2-.30),9.12,0,.13,2.24,.16);
-    box(g,0x185370,0,10.45,0,width,2.08,.17,.06);
+    if(!wallMount)for(const side of [-1,1])box(g,0x185370,side*(width/2-.30),9.12,0,.13,2.24,.16);
+    const top=wallMount?10.05:10.45,h=wallMount?1.95:2.08;
+    box(g,0x185370,0,top,0,width,h,.17,.06);
     const image=document.createElement('canvas');image.width=768;image.height=400;
     const ctx=image.getContext('2d'),map=new T.CanvasTexture(image);
     map.colorSpace=T.SRGBColorSpace;
-    const panel=part(g,new T.PlaneGeometry(width-.18,1.90),new T.MeshBasicMaterial({map}),0,10.45,.105);
+    const panel=part(g,new T.PlaneGeometry(width-.18,h-.18),new T.MeshBasicMaterial({map}),0,top,.105);
     panel.castShadow=false;panel.receiveShadow=false;
     return names=>{
-      ctx.fillStyle='#115d73';ctx.fillRect(0,0,768,400);
-      ctx.fillStyle='#ffd04e';ctx.fillRect(0,0,768,15);ctx.fillRect(0,385,768,15);
+      ctx.fillStyle=wallMount?'#254958':'#115d73';ctx.fillRect(0,0,768,400);
+      ctx.fillStyle=wallMount?'#98cfcc':'#ffd04e';ctx.fillRect(0,0,768,15);ctx.fillRect(0,385,768,15);
       ctx.fillStyle='#fff7e4';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.font='900 69px system-ui';ctx.fillText(title,384,90,708);
-      ctx.font='650 34px system-ui';ctx.fillText(caption,384,156,706);
+      ctx.font=wallMount?'700 44px system-ui':'650 34px system-ui';ctx.fillText(caption,384,156,706);
       const values=bindings(names),gap=16,available=704;
       ctx.font='800 53px system-ui';
       const weights=values.map(v=>Math.max(126,ctx.measureText(v).width+50));
@@ -6751,7 +6752,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       trainingBoard(signs,142.7,135.7,east,'HOVER','Hold spin in the air',n=>[n.spin]),
       trainingBoard(signs,112.6,131.45,0,'SLIDE','While running, slide under',n=>[n.dive],3.6),
       trainingBoard(signs,105.6,127.9,0,'DIVE','Dive in the water to pass below',n=>[n.dive],3.6),
-      trainingBoard(signs,77.4,104.4,east,'ATTACK','Spin or dive on enemies',n=>[n.spin,n.dive],4.2)
+      trainingBoard(signs,77.4,104.4,east,'ATTACK','Spin or dive on enemies',n=>[n.spin,n.dive],4.2),
+      // Optional combat techniques on the yard wall, not an obstacle or a
+      // progression requirement. The pale teal trim distinguishes them.
+      trainingBoard(signs,47.8,100.13,0,'LONG SPIN','Hold spin to attack for longer',n=>['HOLD',n.spin],4.9,true),
+      trainingBoard(signs,57.7,100.13,0,'CORKSCREW','Spin in midair, then dive',n=>[n.spin,'→',n.dive],4.9,true),
+      trainingBoard(signs,67.4,100.13,0,'SLIDE ATTACK','While running, tap dive',n=>['TAP',n.dive],4.9,true)
     ];
     let signKey='';tutorialHints=names=>{
       if(!names||signKey===names.key)return;
@@ -8155,6 +8161,47 @@ function pressureLineView(g,live,d,hardware,player){
   const glass=new T.TubeGeometry(curve,192,1.3,32,false);
   part(live,glass,shell).castShadow=false;
   const len=curve.getLength(),axis=new T.Vector3(0,0,1);
+  // A larger service main enters through the north lining below the last
+  // deck. The reducer seats against the riser, clear of its central bore.
+  const feedY=26.92;
+  const supply=new T.CatmullRomCurve3([
+    [171.8,-6.14],[171.8,-5.35],[171.8,-4.6],
+    [171.64,-3.8],[171.185,-3.115],[170.5,-2.66],[169.7,-2.5],
+    [169.1,-2.5],[168.5,-2.5]
+  ].map(([x,z])=>new T.Vector3(x,feedY,z)));
+  const feedLength=supply.getLength();
+  function supplyBand(u,r,metal,width){
+    const at=supply.getPointAt(u);
+    ring(g,metal,at.x,at.y,at.z,r,width).quaternion.setFromUnitVectors(axis,supply.getTangentAt(u));
+  }
+  // Clamp, gasket and wall anchor. The far end continues inside the wall.
+  box(g,ink,171.8,feedY,-5.81,4.14,4.14,.43);
+  part(g,new T.RingGeometry(1.45,1.99,40),teal,171.8,feedY,-5.58);
+  ring(g,steel,171.8,feedY,-5.57,1.97,.072);
+  ring(g,ink,171.8,feedY,-5.52,1.59,.126);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    rod(g,steel,171.8+1.8*Math.cos(a),feedY+1.8*Math.sin(a),-5.49,.086,.19).rotation.x=Math.PI/2;
+  }
+  supplyBand(.33,1.58,steel,.095);
+  supplyBand(.64,1.58,ink,.112);
+  supplyBand(.745,1.41,teal,.12);
+  // Trim both translucent skins to the curved saddle instead of putting
+  // a flat end cap across the water. Flow samples run from wall to intake.
+  function feedSkin(r,seat){
+    const geo=new T.TubeGeometry(supply,48,r,32,false),p=geo.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const u=geo.attributes.uv.getX(i),at=supply.getPointAt(u);
+      const scale=1-.25*T.MathUtils.smoothstep(u,.62,.86);
+      const z=at.z+(p.getZ(i)-at.z)*scale;
+      const x=at.x+(p.getX(i)-at.x)*scale;
+      const edge=168+Math.sqrt(Math.max(0,seat*seat-(z+2.5)**2));
+      p.setXYZ(i,u>.67?Math.max(edge-.014,x):x,feedY+(p.getY(i)-feedY)*scale,z);
+    }
+    return geo;
+  }
+  part(live,feedSkin(1.55,1.3),shell).castShadow=false;
+  const feedCore=feedSkin(1.43,1.2);
   const collar=(s,metal=steel,t=.094,holder=g)=>{
     const at=curve.getPointAt(s/len),tan=curve.getTangentAt(s/len);
     const band=ring(holder,metal,at.x,at.y,at.z,1.34,t);
@@ -8162,7 +8209,7 @@ function pressureLineView(g,live,d,hardware,player){
     return band;
   };
   // Equal arc spacing round the knee. Keep the sleeve clear of the wall gland.
-  collar(.38,ink,.13);collar(2.84);collar(5.3);collar(7.76);
+  collar(.38,ink,.13);collar(1.57,teal,.11);collar(4.43,teal,.11);collar(7.32);
   const straight=pts[0].y-25.4+2.5*Math.PI/2+3.6;
   for(let k=0;k<=6;k++)collar(straight+3.1*k,k%2?ink:steel,k%2?.15:.094);
   const start=straight+18.6;
@@ -8199,7 +8246,7 @@ function pressureLineView(g,live,d,hardware,player){
     nozzle.castShadow=rim.castShadow=false;
     rod(g,0xffb020,x+1.6,25.6,z,.22,.3);
   }
-  const current=transferCurrent(live,curve,w,player,nozzle,rim,shell,elbowBand);
+  const current=transferCurrent(live,curve,w,player,nozzle,rim,shell,elbowBand,feedCore,feedLength);
   live.userData.capParts={nozzle,rim};  // v0.414: the OUT end cap the crawler knocks off (works-chase-view.js)
   // The drain: a big grate flush in the gallery deck over a dark well, yellow-edged, water falling through.
   {
@@ -8280,7 +8327,7 @@ function pressureLineView(g,live,d,hardware,player){
         }
       }
       if(!moving){
-        const bracket=group(tier,0,-.6,v);
+        const bracket=group(tier,b===w.perimeter.last?1.52:0,-.6,v);
         if(east){
           box(bracket,ink,1.1,0,0,3,.25,.47);
           box(bracket,steel,1.96,-.34,0,1.44,.19,.29).rotation.z=-.52;
@@ -8315,39 +8362,114 @@ function pressureLineView(g,live,d,hardware,player){
     const glow=new T.MeshBasicMaterial({color:0x62f6ff});
     const dial=ring(live,glow,x,y+.109,z,1.31,.079);dial.rotation.x=Math.PI/2;
     const strip=box(live,glow,x-2.317,y-.21,z,.05,.24,3.8);
-    const jets=[];
-    for(let j=0;j<9;j++){
-      const a=j*Math.PI*2/9,h=1-.16*(j%3);
-      jets.push(new T.CylinderGeometry(.18,.108,h,7,1,true).translate(.56,h/2,0).rotateZ(-.29).rotateY(a));
-    }
-    const foam=new T.Mesh(mergeGeometries(jets),new T.MeshBasicMaterial({
-      color:0xa5f9ff,transparent:true,opacity:.75,depthWrite:false}));
-    const core=new T.Mesh(new T.CylinderGeometry(.51,.85,1,20,1,true).translate(0,.5,0),
-      new T.MeshPhongMaterial({color:0x13cfee,emissive:0x005d89,transparent:true,opacity:.81,depthWrite:false}));
-    live.add(foam,core);foam.position.set(x,y+.12,z);core.position.copy(foam.position);
-    const crest=ring(live,0xcdfaff,x,y+.14,z,.62,.107);crest.rotation.x=Math.PI/2;
+    // Flowing fluted column. Axial texture coordinates stay in metres
+    // as the pressure head rises, and foam breaks up at the crown.
+    const water=new T.ShaderMaterial({
+      transparent:true,depthWrite:false,
+      uniforms:{age:{value:0},height:{value:0}},
+      vertexShader:`
+        uniform float age,height;
+        varying vec3 flow;
+        void main(){
+          float u=uv.x*6.2831853,v=uv.y,h=v*height,q=h*2.5-age*15.;
+          float ridge=sin(6.*u+q*.37)+.52*sin(11.*u-q*.29);
+          float flare=smoothstep(.74,1.,v);
+          float r=.85-.37*v+.27*flare+.063*ridge+.11*flare*sin(9.*u+q);
+          vec3 p=vec3(position.x*r,h+min(1.,height)*flare*.125*ridge,position.z*r);
+          flow=vec3(u,q,v);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        }`,
+      fragmentShader:`
+        varying vec3 flow;
+        void main(){
+          float a=flow.x,q=flow.y,v=flow.z;
+          float band=.5+.5*sin(9.*a+.68*sin(q+4.*a)+.46*q);
+          float vein=.5+.5*sin(23.*a-.35*q+sin(5.*a+.9*q));
+          float gleam=pow(band,5.)*vein;
+          vec3 col=mix(vec3(.003,.13,.69),vec3(.003,.74,1.),.19+.64*band+.17*vein);
+          float foam=smoothstep(.77,1.,v+.07*sin(10.*a+q));
+          gl_FragColor=vec4(mix(col,vec3(.84,1.,1.),min(1.,foam+.78*gleam)),.9);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    });
+    const core=new T.Mesh(new T.CylinderGeometry(1,1,1,32,18,true).translate(0,.5,0),water);
+    core.geometry.boundingSphere=new T.Sphere(new T.Vector3(0,4,0),5.5);
+    const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({color:0xa9f6ff}),52);
+    const drop=new T.Matrix4();
+    spray.boundingSphere=new T.Sphere(new T.Vector3(0,4,0),6);
+    live.add(core,spray);core.position.set(x,y+.12,z);spray.position.copy(core.position);
     updates.push(()=>{
       const t=jet.age,c=jet.charge;
       glow.color.setRGB(.06+.92*c,.82+.18*c,1);
       strip.scale.z=.96+2.84*c;
       const bursting=t<1.28;
-      core.visible=foam.visible=crest.visible=bursting||c>0;
+      core.visible=spray.visible=bursting||c>0;
       if(!core.visible)return;
       const h=bursting?Math.max(.015,t*(18.6-10.5*t))*Math.min(1,(1.28-t)*2.8):.05+c*.36;
-      core.scale.y=h;foam.scale.y=1.07*h;
-      foam.rotation.y=w.clock*3;
-      crest.position.y=y+.12+h;
-      crest.scale.setScalar(1+.17*Math.sin(w.clock*19));
+      water.uniforms.age.value=w.clock;water.uniforms.height.value=h;
+      const size=Math.min(1,h*.8);
+      for(let i=0;i<spray.count;i++){
+        const a=i*2.4,f=(w.clock*(1.27+(i%5)*.14)+i*.618)%1;
+        const r=.45+f*(.59+.08*(i%7)),s=size*(.036+.009*(i%6))*(1-f*f);
+        const dy=i%3?h+size*f*(1.54-4.6*f):f*h;
+        drop.makeScale(s,s*(i%3?1.25:2.9),s).setPosition(Math.cos(a)*r,Math.max(.01,dy),Math.sin(a)*r);
+        spray.setMatrixAt(i,drop);
+      }
+      spray.instanceMatrix.needsUpdate=true;
     });
   }
-  // Vent strips share one low-poly plume mesh per discharge bank.
+  // Each bank is one instanced draw. Overlapping soft lobes expand and
+  // drift out of phase. A shallow amber hiss precedes the full white plume.
   const clear=paint(0x39edb4),charging=paint(0xffae18),hot=paint(0xff4122);
-  const mist=new T.MeshBasicMaterial({color:0xe1faff,transparent:true,opacity:.58,depthWrite:false});
+  const cloud=new T.PlaneGeometry(1,1);
+  function vaporBank(){
+    const material=new T.ShaderMaterial({
+      transparent:true,depthWrite:false,
+      uniforms:{clock:{value:0},power:{value:0},warning:{value:0}},
+      vertexShader:`
+        uniform float clock,power,warning;
+        varying vec2 v;
+        varying float phase,density,warm;
+        void main(){
+          float i=instanceMatrix[3].x;
+          float a=clock*1.6+i*2.4;
+          float f=fract(clock*(1.26+.19*sin(i))+i*.618);
+          float spread=.37+f*.72;
+          float width=(.65+.95*power)*spread;
+          vec3 p=vec3((mod(i,3.)-1.)*1.22+.34*f*sin(a),
+            f*(.36+2.56*power),.65*sin(i*5.)+.31*f*cos(2.*a));
+          vec4 center=modelViewMatrix*vec4(p,1.);
+          center.xy+=position.xy*vec2(width,width*(.9+.33*power));
+          gl_Position=projectionMatrix*center;
+          phase=a+f*4.;v=uv*2.-1.;
+          density=(1.-smoothstep(.63,1.,f))*(.36+.47*power);
+          warm=warning+.55*(1.-f);
+        }`,
+      fragmentShader:`
+        varying vec2 v;
+        varying float phase,density,warm;
+        void main(){
+          vec2 q=v+.135*sin(v.yx*5.+phase)+.062*cos(v*10.-phase*1.7);
+          float r=dot(q,q);
+          float opacity=(1.-smoothstep(.03,.92,r))*(1.-smoothstep(.7,1.,dot(v,v)));
+          float l=.82+.12*v.y-.17*r+.055*sin(phase+4.*v.x);
+          vec3 col=mix(vec3(l,l,l+.012),vec3(1.,.59,.24),min(1.,warm)*.5);
+          gl_FragColor=vec4(col,opacity*density);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    });
+    const steam=new T.InstancedMesh(cloud,material,24);
+    const index=new T.Matrix4();
+    for(let i=0;i<steam.count;i++)steam.setMatrixAt(i,index.makeTranslation(i,0,0));
+    steam.boundingSphere=new T.Sphere(new T.Vector3(0,1.6,0),3.65);
+    return steam;
+  }
   for(const vent of vents){
     const z=vent.z-offsetZ,y=trench.h,x=trench.x-O;
     const bar=box(live,clear,x-.065,y+.035,z,4.53,.035,1.96);
     const edge=box(live,clear,x-2.32,y-.21,z,.06,.26,1.96);
-    const plumes=[];
     for(let j=-3;j<=3;j++){
       const u=.605*j;
       box(fixed,ink,x+u,y+.069,z,.49,.046,1.7);
@@ -8355,17 +8477,19 @@ function pressureLineView(g,live,d,hardware,player){
         const v=side*.43;
         rod(fixed,steel,x+u,y+.1,z+v,.19,.06);
         rod(fixed,ink,x+u,y+.134,z+v,.132,.018);
-        const h=2.72+(j%2)*.23;
-        plumes.push(new T.CylinderGeometry(.38,.115,h,7,1,true).translate(u,h/2+.04,v));
       }
     }
-    const steam=new T.Mesh(mergeGeometries(plumes),mist);
+    const steam=vaporBank();
     steam.position.set(x,y+.08,z);live.add(steam);
     updates.push(()=>{
       const active=vent.jet>.1;
       bar.material=edge.material=active?hot:vent.warn?charging:clear;
       steam.visible=vent.jet>0||vent.warn;
-      if(steam.visible)steam.scale.y=vent.jet>0?vent.jet:.08+.05*Math.sin(w.clock*35);
+      if(steam.visible){
+        const u=steam.material.uniforms;
+        u.clock.value=w.clock+vent.delay;
+        u.power.value=vent.jet;u.warning.value=vent.warn?1:0;
+      }
     });
   }
   // A continuous service chase around the room, with lit inspection bays.

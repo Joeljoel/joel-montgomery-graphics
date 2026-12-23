@@ -7044,11 +7044,18 @@ function pressureLine(w,d,block){
   const stroke=t=>t<1.1?0:t<3.1?ease((t-1.1)/2):t<4.65?1:t<5?1-((t-4.65)/.35)**2:0;
   w.resetLine=()=>{
     w.clock=0;w.pipe=null;w.warning=false;track.safe=first;shuttle.z=dz+9.3;jet.age=2;jet.charge=0;
-    for(const b of lifts)b.h=b.lo;
+    for(const b of lifts){b.h=b.lo;b.audioMoving=false}shuttle.audioMoving=false;
     for(const v of vents){v.warn=false;v.jet=0}
     for(const b of w.pistons){b.h=b.previousH=b.lo;b.thickness=b.h-8;b.warn=false}
     for(const b of w.jaws)b.x=runway.x+b.side*6;
     for(const b of w.rams){b.h=b.hi+b.thickness;b.warn=false}
+  };
+  // One shot per mechanical start and dock, not per animation frame.
+  const motionCue=(b,moving)=>{
+    if(moving!==!!b.audioMoving){
+      globalThis.joelAudio?.parkAt(d,moving?'works_platform_start':'works_platform_stop',b.x,b.h,b.z,18,moving?.42:.55);
+      b.audioMoving=moving;
+    }
   };
   w.moveLine=(p,dt)=>{
     if(!w.tripped)return;
@@ -7059,22 +7066,26 @@ function pressureLine(w,d,block){
     const riding=d.aboard(p,shuttle)&&p.z>returnStart.z+returnStart.d/2&&p.z<returnEnd.z-returnEnd.d/2;
     shuttle.z=dz+9.3+5.5*ease(Math.max(0,Math.min(1,(Math.min(tRail,6.4-tRail)-.66)/1.88)));
     if(riding)p.z+=shuttle.z-oldZ;
+    motionCue(shuttle,Math.abs(shuttle.z-oldZ)>.000002);
     // The pressure valve needs a continuous footfall. Stepping off,
     // crossing below or jumping over it cannot queue a later launch.
     jet.age=Math.min(2,jet.age+dt);
     const standing=jet.age>1.32&&d.aboard(p,well)&&Math.hypot(p.x-well.x,p.z-well.z)<1.68;
     jet.charge=standing?Math.min(1,jet.charge+dt/.52):0;
     for(const b of lifts){
-      const aboard=d.aboard(p,b),freight=b===lower||b===hoist;
+      const aboard=d.aboard(p,b),freight=b===lower||b===hoist,oldH=b.h;
       const t=freight?(w.clock+b.delay)%7:(w.clock+b.delay)%4.8;
       b.h=b.lo+(b.hi-b.lo)*ease(Math.max(0,Math.min(1,freight?(Math.min(t,7-t)-.92)/1.66:(Math.min(t,4.8-t)-.56)/1.28)));
       if(aboard)p.y=b.h;
+      motionCue(b,Math.abs(b.h-oldH)>.000002);
     }
     // Pressure builds under each grate before the visible blow-off.
     for(const v of vents){
       const t=(w.clock+v.delay)%3.7;
       v.warn=t>=1.95&&t<2.65;
+      const oldJet=v.jet;
       v.jet=Math.max(0,Math.min(1,(t-2.65)*8,(3.7-t)*6));
+      if(!oldJet&&v.jet>0)globalThis.joelAudio?.parkAt(d,'works_vent_burst',east,trench.h,v.z,14,.43);
       if(v.jet>.1&&Math.abs(p.x-east)<2.42&&Math.abs(p.z-v.z)<1.04&&
         p.y>=trench.h-.1&&p.y<trench.h+v.jet*2.9){
         w.crushAt={x:east,y:trench.h,z:v.z+3.3};return 'crush';
@@ -7120,6 +7131,7 @@ function pressureLine(w,d,block){
       p.x=runway.x+Math.sign(x)*Math.min(Math.abs(x),gap-.17);
     }
     if(jet.charge===1){
+      globalThis.joelAudio?.parkAt(d,'works_jet_launch',well.x,well.h,well.z,18,.76);
       jet.age=jet.charge=0;
       return 'pressureJet';
     }

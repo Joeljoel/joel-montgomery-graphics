@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
 // One continuous stream, measured from the intake waterline to the nozzle.
-export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBand){
+export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBand,feedCore,feedLength){
   const length=curve.getLength(),head=curve.getPointAt(0),end=curve.getPointAt(1);
   const x=head.x,z=head.z,level=head.y;
   const surfaces=[];
@@ -16,6 +16,8 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
     surfaces.push(g);
   }
   field(new T.TubeGeometry(curve,192,1.2,32,false),0,(u,v)=>[u*length,v]);
+  // The service feed shares the moving film and its powered / cutaway state.
+  field(feedCore,0,(u,v)=>[level-26.92-(1-u)*feedLength,v]);
   const surface=new T.CircleGeometry(1.2,32);
   field(surface.rotateX(-Math.PI/2).translate(x,level,z),3,(u,v)=>[u*2-1,v*2-1]);
   const height=end.y-20.015;
