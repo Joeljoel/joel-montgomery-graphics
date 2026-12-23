@@ -1,6 +1,6 @@
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.721.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.713.0-dev';
-import {pondSpineOccluders} from './works-occlusion.js?v=0.717.0-dev';
+import {pondSpineOccluders} from './works-occlusion.js?v=0.750.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.742.0-dev';
@@ -15,6 +15,7 @@ import {replaceRainRock} from './divide-rain-art.js?v=0.721.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.689.0-decks1';
+import {waveFall} from './wave-fall.js?v=wave-fall-1';
 import {canopyWater} from './canopy-water.js?v=0.474.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.601.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
@@ -35,7 +36,7 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.730.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
-import {scrubArt} from './scrub-art.js?v=0.701.0-dev';
+import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.742.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
@@ -5450,142 +5451,18 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(prof){const n=P();prof.fall=(prof.fall||0)+n-q;prof.frames=(prof.frames||0)+1}
     };
     const foamHeight=(x,z)=>W.contact(x,z,0,xyz);
-    // Sample the actual spill lip and its normals. Equal time steps fall
-    // farther apart under gravity, stretching the highlights near impact.
     let fallTick=null;
     {
-      const F=o.waterfall,top=F.lip,base=surface0,hgt=top-base;
-      const cv=document.createElement('canvas');cv.width=cv.height=256;
-      const ctx=cv.getContext('2d');
-      ctx.fillStyle='#38b6cc';ctx.fillRect(0,0,256,256);
-      // Bake tapered streaks once. Repeat the ends for seamless scrolling.
-      for(let i=0;i<130;i++){
-        const x=(i*79)%256,y=(i*113)%256,r=i<38?6+i%10:1+i%3,len=42+(i*23)%117;
-        ctx.fillStyle=i<38?'rgba(91,229,243,.48)':i%3?'rgba(225,255,255,.38)':'rgba(255,255,255,.68)';
-        for(const yy of [y-256,y,y+256])for(const xx of [x-256,x,x+256]){
-          ctx.beginPath();ctx.ellipse(xx,yy,r,len*.5,.028*Math.sin(i),0,2*Math.PI);ctx.fill();
-        }
-      }
-      const flow=new T.CanvasTexture(cv);flow.colorSpace=T.SRGBColorSpace;
-      flow.wrapS=flow.wrapT=T.RepeatWrapping;
-      const verts=[],tex=[],colors=[],fallST=[],indices=[],columns=[],rows=14,steps=6;
-      const sections=(F.path.length-1)*steps;
-      for(let i=0;i<=sections;i++){
-        const k=Math.min(F.path.length-2,Math.floor(i/steps)),f=i/steps-k;
-        const lerp=(p,j)=>p[k][j]*(1-f)+p[k+1][j]*f;
-        const x=lerp(F.path,0),z=lerp(F.path,1),dx=lerp(F.impact,0)-x,dz=lerp(F.impact,1)-z;
-        columns.push({dx,dz});
-        const fold=.19*Math.sin(i*1.24)+.12*Math.sin(i*.51);
-        for(let j=0;j<=rows;j++){
-          const v=j/rows,u=i/sections,n=i*(rows+1)+j;
-          const arc=v*(1+fold+.65*(1-v));
-          verts.push(x+dx*arc,top+.03-(hgt+.32)*v*v,z+dz*arc);
-          tex.push(u*F.w/6+.024*Math.sin(i*.62+v*5),1-v*1.75+fold*.3);
-          const glint=.76+fold*.54+.22*(1-v);
-          colors.push(glint,glint,1);fallST.push(u,v);
-          if(i&&j)indices.push(n-rows-2,n-1,n,n-rows-2,n,n-rows-1);
-        }
-      }
-      const curtainGeo=new T.BufferGeometry();
-      const curtainPos=new T.Float32BufferAttribute(verts,3).setUsage(T.DynamicDrawUsage);
-      curtainGeo.setAttribute('position',curtainPos);
-      curtainGeo.setAttribute('uv',new T.Float32BufferAttribute(tex,2));
-      curtainGeo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-      curtainGeo.setAttribute('fallST',new T.Float32BufferAttribute(fallST,2));
-      curtainGeo.setIndex(indices);
-      const sheet=new T.MeshBasicMaterial({map:flow,vertexColors:true,transparent:true,opacity:.91,depthWrite:false,side:T.DoubleSide});
-      sheet.forceSinglePass=true;
-      const tailClock={value:-10};
-      sheet.customProgramCacheKey=()=>'wave-curtain-opening-advect';
-      sheet.onBeforeCompile=shader=>{
-        shader.uniforms.tailClock=tailClock;
-        shader.vertexShader='attribute vec2 fallST; varying vec2 streamST;\n'+shader.vertexShader
-          .replace('#include <begin_vertex>','#include <begin_vertex>\nstreamST=fallST;');
-        shader.fragmentShader='uniform float tailClock; varying vec2 streamST;\n'+shader.fragmentShader
-          .replace('#include <map_fragment>',`
-            #include <map_fragment>
-            if(tailClock>=0.){
-              float u=streamST.x,v=streamST.y;
-              float ribbon=.045+.041*sin(u*83.)+.055*sin(u*39.+.9)+.037*cos(u*163.);
-              float release=tailClock-v*1.55-ribbon;
-              // Descending water is removed only after the last source
-              // parcels pass. Strand time differences leave torn ribbons.
-              if(release>.075)discard;
-              float crease=sin(u*184.+v*8.4)+.58*sin(u*413.-v*9.);
-              if(release>.018 && crease>.67)discard;
-            }`);
-      };
-      const curtain=new T.Mesh(curtainGeo,sheet);live.add(curtain);
+      const F=o.waterfall,fall=waveFall({fall:F,base:surface0,height:foamHeight}),{curtain,spray}=fall;
+      live.add(curtain);
       F.wall.forEach(([x0,z0],i)=>{
         if(i===F.wall.length-1)return;
         const [x1,z1]=F.wall[i+1],L=Math.hypot(x1-x0,z1-z0);
         box(g,0x2d7f8f,(x0+x1)/2-.15,F.top+.2,(z0+z1)/2,1.2,.4,L+.5).rotation.y=Math.atan2(x1-x0,z1-z0);
       });
-      // Three low foam lobes and three ballistic drops per impact anchor.
-      // The entire splash reuses a single draw and the ring matrix scratch.
-      const spray=new T.InstancedMesh(new T.SphereGeometry(1,7,5),
-        new T.MeshBasicMaterial({color:0xffffff}),F.impact.length*6);
-      const ice=new T.Color(0xd8fbff),aqua=new T.Color(0x80e4ef);
-      const anchors=F.impact.map(([x,z],i)=>{
-        const [px,pz]=F.path[i];
-        for(let j=0;j<6;j++)spray.setColorAt(i*6+j,j===1?aqua:ice);
-        return {x,z,dx:(x-px)/1.14,dz:(z-pz)/1.14,u:o.along(x,z)};
-      });
-      spray.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      spray.boundingSphere=new T.Sphere(new T.Vector3(F.x,base,F.z),F.w+3);
-      live.add(spray);
-      fallTick=(t,amount,cutAge)=>{
-        const staged=cutAge!=null;
-        tailClock.value=staged?cutAge:-10;
-        curtain.visible=staged?cutAge<1.79:amount>0;
-        spray.visible=staged?cutAge<2.16:amount>.25;
-        const shutdown=staged?0:1-amount;
-        sheet.opacity=staged?.91:.91*Math.min(1,amount*2);
-        if(!curtain.visible&&!spray.visible)return;
-        flow.offset.y=t*1.27%1;
-        // Corrugations travel with the flow. Keep the lip and foot pinned.
-        for(let i=0;i<columns.length;i++){
-          const {dx,dz}=columns[i];
-          for(let j=0;j<rows;j++){
-            const n=i*(rows+1)+j,v=j/rows;
-            const tail=Math.min(1,shutdown*(1+.09*Math.sin(i*.25)));
-            curtainPos.setY(n,verts[3*n+1]-hgt*tail*tail*(1-v*v));
-            const ripple=.76*v*(1-v)*Math.sin(i*.73+v*10.996-t*7.98);
-            curtainPos.setX(n,verts[3*n]+dx*ripple);
-            curtainPos.setZ(n,verts[3*n+2]+dz*ripple);
-          }
-        }
-        curtainPos.needsUpdate=true;
-        for(let i=0;i<anchors.length;i++){
-          const {x,z,dx,dz,u}=anchors[i],y=base+W.rise(u,t,z);
-          for(let j=0;j<6;j++){
-            const id=i*6+j;
-            let side,out,h,r;
-            if(j<3){
-              const pulse=Math.sin(t*5.3+id*2.4);
-              side=(j-1)*.83;out=.12+.18*pulse;h=.03+.09*pulse;r=.64+.13*pulse;
-              M.makeScale(r,.32+.14*pulse,r*1.22);
-            }else{
-              const age=(t*(1.5+.14*(id%4))+id*.618)%1;
-              side=Math.sin(id*5)*(.45+.75*age);out=age*(.95+.24*(id%5));
-              h=4*age*(1-age)*(.66+.19*(id%5));r=.105*(1-age*.67);
-              M.makeScale(r,r*(1+Math.abs(2*age-1)),r);
-            }
-            const px=x+dx*out-dz*side,pz=z+dz*out+dx*side;
-            if(staged){
-              // Local impact remains until its strand reaches the pool.
-              // Then the suspended drops finish their arc and lobes settle.
-              const reach=1.57+.12*Math.sin(i*1.78);
-              const linger=1-smooth((cutAge-reach-(j>=3?.04:0))/(j>=3?.40:.49));
-              M.scale(S.setScalar(linger));h*=linger;
-            }
-            M.setPosition(px,(j<3?foamHeight(px,pz):y)+h,pz);spray.setMatrixAt(id,M);
-          }
-        }
-        spray.instanceMatrix.needsUpdate=true;
-      };
+      live.add(spray);fallTick=fall.tick;
       waterfallView={tick:fallTick};W.fallMeshes=[curtain,spray];
-      curtainGeo.computeBoundingSphere();W.viewBounds={surface:[surface,bounds],fall:[[curtain,curtainGeo.boundingSphere],[spray,spray.boundingSphere]]};
+      W.viewBounds={surface:[surface,bounds],fall:[[curtain,curtain.geometry.boundingSphere],[spray,spray.geometry.boundingSphere]]};
     }
     // v0.84 poolside safety rails: posts every ~2 and two rails following each run's polyline (same amber as the bridge).
     for(const [bank,{pts}] of o.rails.entries()){

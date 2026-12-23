@@ -21,26 +21,30 @@ function worldBounds(o,g){
   c??={box:new T.Box3(),matrix:new Float64Array(16)};c.g=g;c.version=version;c.count=count;c.matrix.set(m);c.box.copy(box);cachedBounds.set(o,c);return c.box;
 }
 const rigid=Symbol.for('joelbot.occlusionRigid');
+// Projection is monotone in each coordinate for positive ray t. The
+// extreme projections are themselves original AABB corners: test those
+// coordinates directly rather than repeating 8 divisions and 16 projects.
 function within(w,eye,b){
+  let t0,t1,lo,hi,origin,min,max;
   if(w.x!==undefined){
     const west=eye.x>w.x;
     if((west?eye.x-w.x:w.x-eye.x)<=.75||(west?b.max.x>=w.x-.15:b.min.x<=w.x+.15))return false;
-    for(let i=0;i<8;i++){
-      const x=i&1?b.max.x:b.min.x,y=i&2?b.max.y:b.min.y,z=i&4?b.max.z:b.min.z;
-      const t=(w.x-eye.x)/(x-eye.x),pz=eye.z+(z-eye.z)*t,py=eye.y+(y-eye.y)*t;
-      if(!(t>0&&t<1&&pz>w.z0&&pz<w.z1&&py>w.y0&&py<w.y1))return false;
-    }
-    return true;
+    t0=(w.x-eye.x)/(b.min.x-eye.x);t1=(w.x-eye.x)/(b.max.x-eye.x);
+    lo=w.z0;hi=w.z1;origin=eye.z;min=b.min.z;max=b.max.z;
+  }else{
+    const north=w.z<eye.z;
+    if(north?b.max.z>=w.z-.15:b.min.z<=w.z+.15)return false;
+    t0=(w.z-eye.z)/(b.min.z-eye.z);t1=(w.z-eye.z)/(b.max.z-eye.z);
+    lo=w.x0;hi=w.x1;origin=eye.x;min=b.min.x;max=b.max.x;
   }
-  const north=w.z<eye.z;
-  if(north?b.max.z>=w.z-.15:b.min.z<=w.z+.15)return false;
-  for(let i=0;i<8;i++){
-    const x=i&1?b.max.x:b.min.x,y=i&2?b.max.y:b.min.y,z=i&4?b.max.z:b.min.z;
-    const t=(w.z-eye.z)/(z-eye.z);
-    const px=eye.x+(x-eye.x)*t,py=eye.y+(y-eye.y)*t;
-    if(!(t>0&&t<1&&px>w.x0&&px<w.x1&&py>w.y0&&py<w.y1))return false;
-  }
-  return true;
+  if(!(t0>0&&t0<1&&t1>0&&t1<1))return false;
+  const tn=Math.min(t0,t1),tf=Math.max(t0,t1);
+  const amin=origin+(min-origin)*(min>=origin?tn:tf);
+  const amax=origin+(max-origin)*(max>=origin?tf:tn);
+  if(!(amin>lo&&amax<hi))return false;
+  const ymin=eye.y+(b.min.y-eye.y)*(b.min.y>=eye.y?tn:tf);
+  const ymax=eye.y+(b.max.y-eye.y)*(b.max.y>=eye.y?tf:tn);
+  return ymin>w.y0&&ymax<w.y1;
 }
 // Three section rectangles are wholly inside the three closed, outward-
 // wound components of Scalloped_banks, at local x=-88.6. Certify exact

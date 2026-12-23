@@ -325,10 +325,16 @@ function createGreybox(){
       const peak=.5+.5*Math.cos(Math.PI*clamp(Math.abs(d)/width));
       const lip=Math.max(0,1-((d+.39)/.74)**2);
       const envelope=ease((W.start-crest)/2.65)*ease((beach+1.4)/2.5);
-      let lift=(.82+1.66*W.amp(crest))*(1-.64*collapse)*envelope*
-        (peak+.32*lip*lip*breaks*(1-collapse))*(1+.044*Math.sin(.68*v+t));
-      // Tuck tall swells into the coping along both side walls.
-      lift-=Math.max(0,lift-1.43)*(1-ease(margin/2.3));
+      let lift=0;
+      // Between crests (or outside the envelope), displacement is exactly
+      // zero. Avoid evaluating the expensive amplitude power and ripple
+      // sine there; keep the same sample record for foam and shore effects.
+      if(envelope!==0&&(peak!==0||lip!==0)){
+        lift=(.82+1.66*W.amp(crest))*(1-.64*collapse)*envelope*
+          (peak+.32*lip*lip*breaks*(1-collapse))*(1+.044*Math.sin(.68*v+t));
+        // Tuck tall swells into the coping along both side walls.
+        lift-=Math.max(0,lift-1.43)*(1-ease(margin/2.3));
+      }
       if(out){
         out.d=d;out.breaks=breaks;out.collapse=collapse;out.envelope=envelope;
         out.peak=peak;out.steep=steep;out.bend=bend;

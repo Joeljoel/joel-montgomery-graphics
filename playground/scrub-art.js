@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {group,box} from './models.js?v=0.531.0-dev';
+import {soapTrail} from './soap-trail.js?v=bruiser-soap-1';
 
 const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 // One rigid 36 x 10 lattice. Only the contents of whole cells change.
@@ -175,31 +176,11 @@ export function scrubArt(parent,d,warmGhost){
     }
     tread.instanceMatrix.needsUpdate=true;
   }
-  // Wet arcs follow the actual rear contact patches. Keep them fixed on
-  // the paving as the drive countersteers, then let the water disperse.
-  const foam=new T.InstancedMesh(new T.PlaneGeometry(.21,.32),
-    new T.MeshBasicMaterial({color:0x287d91,transparent:true,depthWrite:false}),118);
-  foam.frustumCulled=false;parent.add(foam);
-  let skidId=-1,lastSkid=-1;
-  function tracks(t,skidding){
-    if(skidId!==b.chargeSerial||skidding&&t<lastSkid){
-      skidId=b.chargeSerial;lastSkid=-1;foam.count=0;
-    }
-    if(skidding&&t-lastSkid>.031&&foam.count<118){
-      const u=Math.sin(b.yaw),v=Math.cos(b.yaw);
-      for(const i of [-1,1]){
-        pad.position.set(b.x+i*1.243*v-.96*u,b.y+.062,b.z-i*1.243*u-.96*v);
-        pad.rotation.set(-Math.PI/2,b.yaw,0,'YXZ');pad.scale.set(1,1,1);
-        pad.updateMatrix();foam.setMatrixAt(foam.count++,pad.matrix);
-      }
-      foam.instanceMatrix.needsUpdate=true;lastSkid=t;
-    }
-    foam.material.opacity=.23*(skidding?1:1-ease(t/1.16));
-  }
-  // Paired moving direction marks during the tell and short translucent wet tracks.
+  // Rollers and rear tyres deposit soapy water that stays where it lands.
+  const soap=soapTrail(parent,b);
+  // Paired moving direction marks during the tell.
   let marks,spray,drop,puffs,burst,leak;
   function effects(){
-    const wet=new T.MeshBasicMaterial({color:0x47bfde,transparent:true,opacity:.46,depthWrite:false});
     const signal=new T.MeshBasicMaterial({color:0xffb613,transparent:true,depthWrite:false});
     spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({
       color:0xc4f8ff,transparent:true,opacity:.84,depthWrite:false}),44);
@@ -216,21 +197,18 @@ export function scrubArt(parent,d,warmGhost){
     for(const nodes of [puffs,burst]){nodes.frustumCulled=false;root.add(nodes);}
     
     return [-1,1].map(i=>{
-      const trail=new T.Mesh(new T.PlaneGeometry(1.13,1),wet);
-      trail.rotation.x=-Math.PI/2;trail.position.x=i*.7;root.add(trail);
       const arrow=new T.Mesh(new T.PlaneGeometry(.96,.245),signal);
       arrow.rotation.order='YXZ';arrow.rotation.set(-Math.PI/2,.48*i,0);root.add(arrow);
       const stripe=new T.Mesh(new T.PlaneGeometry(.092,5.3),signal);
       stripe.rotation.x=-Math.PI/2;stripe.position.set(i*1.50,.075,4.9);root.add(stripe);
-      return {trail,arrow,stripe,i};
+      return {arrow,stripe,i};
     });
   }
   return (s,camera,player)=>{
     root.visible=b.phase!=='off'&&!b.cleanup;
-    foam.visible=b.phase==='spinout'||b.phase==='caught'&&b.age<1.16;
-    if(foam.visible)tracks(b.age,b.phase==='spinout');
+    soap.update(s);
     if(!requested&&(root.visible||d.evac.pending||d.opening?.playing)){
-      requested=true;
+      requested=true;warmGhost?.([soap.warm()]);
       parkAsset('ScrubBruiser',model=>{if(['Bruiser','Hatch','ShoulderL','ShoulderR','ElbowL','ElbowR','BrushL','BrushR','EyeL','EyeR'].every(n=>model.getObjectByName(n))){loaded=model;if(rig?.model!==loaded)bind(loaded)}},'0.545.0-dev');
     }
     if(!root.visible)return;
@@ -448,21 +426,12 @@ export function scrubArt(parent,d,warmGhost){
       if(!tell)length=b.runway(b.yaw,b.rushLength);
       else while(length<3.5&&!b.edge(b.x+u*length,b.z+v*length,u,v))length+=.3;
     }
-    for(const {arrow,trail,stripe,i} of marks){
+    for(const {arrow,stripe,i} of marks){
       arrow.visible=stripe.visible=(aim||tell)&&length>.8&&(!tell||i===b.jabSide);
       const cueLength=tell?Math.max(.1,b.jawLimit(i)-2.12):length;
       stripe.scale.y=cueLength/5.3;stripe.position.set(i*(tell?.709:1.50),.075,2.12+cueLength*.5);
       arrow.material.opacity=.59+.31*Math.sin(14*t);
       arrow.position.set(i*(tell?.709:.37),.068,2.49+(cueLength-.8)*(tell?t*1.65%1:ease(t/b.tell)));
-      const skid=spinout||phase==='caught',drift=skid?b.lostYaw-b.yaw:0;
-      // Anchor the wet streaks on the original velocity vector, even as
-      // the body yaws across them. Fade in place instead of dragging them.
-      const len=Math.min(6,b.journey||0),along=1.56-len*.5-(skid?b.skid:0),across=i*.7-(skid?b.shear||0:0);
-      trail.visible=(rush||skid)&&len>.15;
-      trail.material.opacity=.46*(phase==='caught'?1-ease(t/1.4):1);
-      trail.scale.y=len;trail.rotation.set(-Math.PI/2,drift,0,'YXZ');
-      trail.position.set(across*Math.cos(drift)+along*Math.sin(drift),.058,
-        along*Math.cos(drift)-across*Math.sin(drift));
     }
   };
 }
