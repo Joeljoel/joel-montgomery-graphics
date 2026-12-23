@@ -3641,6 +3641,15 @@ null].map((spot,i)=>{
     {id:'cove',x0:150,x1:158,z0:-50,z1:-44,h:LV.ground+.2,blend:3},   // 8 · east cove deck
     {id:'plaza',x0:185,x1:225,z0:-43,z1:-27,h:LV.deck,blend:2,outline:plazaEdge,chairs}        // 10 · lagoon plaza
   ];
+  // Shallow cuts below the raised decks. These only lower dry lawn, and
+  // leave the pad reservations that the seeded planting reads untouched.
+  const CUTS=[
+    {x0:96.2,x1:110.6,z0:-77.4,z1:-66.6,h:22.95,blend:4.5},    // open undercroft of the rest pavilion
+    {x0:165,x1:169.8,z0:-67.1,z1:-63.3,h:21.5,blend:1.5},      // east bridge landing
+    {x0:176.3,x1:181.5,z0:-72.2,z1:-63.3,h:22.08,blend:2.5},   // lagoon junction and its north arm
+    {x0:178.6,x1:181.5,z0:-75,z1:-73.6,h:21.45,blend:2},       // foot of the inlet stair
+    {x0:160.2,x1:163.9,z0:-45,z1:-42.9,h:21.6,blend:.9}        // cove bridge landing
+  ];
   const prof=(d,f)=>d<=f?LV.bed:d<f+LV.shelf?LV.bed+(LV.ground-LV.bed)*(d-f)/LV.shelf:LV.ground;
   // Pre-sampled 0.5 grid (bilinear height, nearest-cell channel/flow) so collision stays cheap.
   const GR={x0:PL.x0-.5,z0:PL.z0-.5,s:.5};GR.nx=Math.round((PL.x1-PL.x0+1)/GR.s)+1;GR.nz=Math.round((PL.z1-PL.z0+1)/GR.s)+1;
@@ -3692,6 +3701,10 @@ null].map((spot,i)=>{
     if(e>=0&&x<58&&z>-58){const w=clamp((z+58)/8)*clamp((58-x)/6);if(w>0)h+=(entryH(x)-h)*w}
     for(const p of PADS){const ox=Math.max(p.x0-x,0,x-p.x1),oz=Math.max(p.z0-z,0,z-p.z1),dist=p.outline?(ox>3||oz>3?Infinity:inPoly(p.outline,x,z)?0:deckDistance(c).d):Math.hypot(ox,oz);
       const w=1-clamp(dist/p.blend);if(w>0&&e>=0)h+=(p.h-h)*smoothT(w)}
+    if(e>=0&&x>90)for(const p of CUTS){
+      const w=1-clamp(Math.hypot(Math.max(p.x0-x,0,x-p.x1),Math.max(p.z0-z,0,z-p.z1))/p.blend);
+      if(w>0&&h>p.h)h+=(p.h-h)*smoothT(w);
+    }
     // v0.93 shortcut plaza and stairs: flat at the deck height inside the outline and 1.2 beyond it, easing back to
     // the landform over 3 (raises the old dip north of the door, trims the knoll). Not over water (e>=0), not under
     // the timber bridge foot; the fan stairs override it.
@@ -3833,6 +3846,41 @@ null].map((spot,i)=>{
   }
   pier.outline=edge;pier.deckAt=canopy.floor.deckAt;
   pier.topAt=(X,Z)=>pier.deckAt(X,Z)??pier.h;
+  // Rest pavilion. The deck itself is one bay of the shared walk polygons.
+  // Seating stays off the straight lines between the three stair mouths.
+  const rest=canopy.rest=restPavilion();
+  {
+    const kit=d.palm.court.kit,{h,tree,tables,guards}=rest;
+    const solid=[];
+    const disc=(x,z,r,top,thickness,kind='picnic')=>{
+      const b=shaped(x,z,2*r,2*r,top,kind,(u,v)=>hyp(u-x,v-z)<r,thickness);solid.push(b);return b;
+    };
+    // Square to the boards: flat faces let a shoulder slide past on either axis.
+    solid.push(bed(tree.x,tree.z,2*tree.r,2*tree.r,h+tree.seat,'picnic',tree.seat));
+    disc(tree.x,tree.z,.42,h+4.6,4.6,'canopyTrunk');
+    for(const {x,z} of tables){
+      disc(x,z,kit.tableR,h+kit.tableH,kit.tableH);
+      disc(x,z,.11,h+kit.shadeH,kit.shadeH-kit.tableH);
+      for(const sign of [-1,1]){
+        solid.push(bed(x+sign*kit.seat,z,kit.seatD,kit.seatL,h+kit.seatH,'picnic',kit.seatH));
+        solid.push(bed(x,z+sign*kit.seat,kit.seatL,kit.seatD,h+kit.seatH,'picnic',kit.seatH));
+      }
+      const shade=disc(x,z,kit.shadeR,h+kit.shadeH,.15);
+      shade.flight=true;
+      shade.topAt=(u,v)=>{const r=hyp(u-origin-x,v-z);return shade.h-r*(.18+.145*r)};
+    }
+    for(const {a,b} of guards){
+      const dx=b[0]-a[0],dz=b[1]-a[1],len2=dx*dx+dz*dz;
+      const rail=shaped(a[0]+dx/2,a[1]+dz/2,Math.abs(dx)+.36,Math.abs(dz)+.36,h+1.14,'bridgeRail',(x,z)=>{
+        const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/len2);
+        return hyp(x-a[0]-t*dx,z-a[1]-t*dz)<.16;
+      },1.31);
+      canopy.rails.push(rail);solid.push(rail);
+    }
+    // Drawn by the fitted timber and the picnic kit, not as raw collider boxes.
+    for(const b of solid)b.courtFixture=true;
+    rest.solid=solid;
+  }
   canopy.spans={
     // Curved (Japanese-style) arched footbridges over the river. west = 3 (B), north = 5 (B), east = C.
     west:walkway([[57,-31],[76,-29,pier.h]],{bump:2.4,half:2.2}),north:crossAt(LOOP,74,2),east:crossAt(LOOP,165,2.1),
@@ -3892,7 +3940,14 @@ null].map((spot,i)=>{
      plaza:[[178,-60],o0,o1,padC('plaza')]};
    // Keep the seeded forest tied to the original planting exclusions.
    // Walk the outside of the thicket, not diagonally through its collider.
+   canopy.plantingB=canopy.routes.B.slice();
    canopy.plantingC=canopy.routes.C.slice();
+   // Follow the built decks: round the pavilion tree, straight into the
+   // cove landing, and square through the lagoon junction.
+   canopy.routes.B.splice(8,1,[96.476,-67.265],[99.3,-70.5],[100.6,-74.5],[101.4,-78]);
+   canopy.routes.C.splice(0,1,[99.3,-70],[103.4,-68],[110.21,-67.7]);
+   canopy.routes.C.splice(canopy.routes.C.indexOf(e0)-1,1,[160.534,-45.227]);
+   canopy.routes.C.splice(canopy.routes.C.indexOf(e1)+1,1,[169.329,-64.725],[180.08,-64.725],[180.08,-74.6]);
    canopy.routes.C.splice(canopy.routes.C.indexOf(s0),0,[130.1,-119.82],[130.1,-111.5]);
    canopy.routes.C.splice(canopy.routes.C.indexOf(i1)+1,0,[191.05,-91.4],[191.05,-96.65],[186.8,-97.73]);
    canopy.junction=padC('junction');canopy.culvertApproach=[112,-119]}
@@ -4225,7 +4280,7 @@ null].map((spot,i)=>{
   // The shortcut door opens on the durable Canopy clear above the gap water.
 
   // First-match order: spans, grate, debris and screens are tested before the landform beneath them.
-  for(const b of [...canopy.outcrop,...ridge.shell,...canopy.hedges,canopy.grate,...canopy.debris,...allPieces,pier].reverse()){platforms.splice(platforms.indexOf(b),1);platforms.unshift(b)}
+  for(const b of [...rest.solid,...canopy.outcrop,...ridge.shell,...canopy.hedges,canopy.grate,...canopy.debris,...allPieces,pier].reverse()){platforms.splice(platforms.indexOf(b),1);platforms.unshift(b)}
   const stages=[0,.10,.27,1]; // first two below swim depth even on the lowest bed
   function clears(){return (canopy.mask&1)+((canopy.mask>>1)&1)+((canopy.mask>>2)&1)}
   function resetFights(active){
@@ -7067,6 +7122,19 @@ function summitBowl(origin){
   return bowl;
 }
 
+// Three-way rest deck. One plan for the walk polygon, its rails, the
+// furniture colliders and the fitted timber.
+function restPavilion(){
+  const h=24.2;
+  const outline=[[95.6,-68.53],[95.6,-76.2],[97.4,-78],[109.4,-78],[111.2,-76.2],[111.2,-69.4],[109.22,-66],[97.353,-66]];
+  const [a,b,c,d,e,f,g,i]=outline;
+  return {h,outline,tree:{x:103.9,z:-72.1,r:1.8,seat:.48},
+    plants:[['Fern',103.1,-72.8,.46],['Bloom',104.75,-71.35,.62],['Aroid',104.7,-72.9,.44],['Fern',103,-71.4,.42],['Bloom',103.05,-72.1,.55]],
+    tables:[{x:98.05,z:-74.75},{x:109,z:-75.3}],
+    // Stair mouths stay fully open: southwest and southeast facets, and the north flight.
+    guards:[[a,b],[b,c],[c,[99.86,-78]],[[102.94,-78],d],[d,e],[e,f],[g,i]].map(([a,b])=>({a,b}))};
+}
+
 // Surveyed dry boardwalks. Stations are metres along straight runs, never
 // elevations sampled from turf. The Blender exporter reads these same bays.
 function canopyDeckBays(){
@@ -7126,31 +7194,27 @@ function canopyDeckBays(){
     const bays=[];index(bays,{corners,height});routes.push({id,bays});
   }
   // [first riser, tread depth, riser count, signed rise]. Landings span turns.
-  run('03',[[108.39,-68.77],[120,-62],[140,-52],[150,-48.43]],23.6,
-    [[.48,.68,3,.20],[22.3,.87,6,-.20],[29.7,.74,4,-.20],[44.5,.74,2,-.20]]);
-  run('02',[[81,-29],[86,-60],[97.95,-68.29]],22.78,
-    [[6,.68,4,.20],[23,.92,3,.20],[44.16,.57,3,-.20]]);
+  // Walks 02 and 03 and the north flight all meet the pavilion at 24.20.
+  // 03 runs straight on to a landing cut square to the east bridge.
+  run('03',[[110.21,-67.7],[120,-62],[140,-52],[160.534,-45.227]],24.2,
+    [[20.19,.87,6,-.20],[27.59,.74,4,-.20],[42.39,.74,3,-.17333]],null,[-.3404,1.3612]);
+  // Five equal risers climb from the pier edge itself, square to it.
+  run('02',[[82,-35],[82,-38.2],[86,-60],[96.476,-67.265]],22.796,
+    [[.68,.68,4,.196],[16.94,.92,3,.20667]]);
   run('01',[[50.276,-72.485],[54,-104]],21.7,[[.66,.58,4,.20],[8,.64,1,.17]]);
-  run('04',[[169.934,-63.836],[178,-64],[180.08,-74.60]],21.64,
-    [[.7,.7,2,.20],[4.9,.65,1,.20],[9.31,.66,2,.20],[15.98,.57,5,-.20]]);
+  run('04',[[169.329,-64.725],[176.39,-64.725]],21.66,[[.9,.7,3,.19333]],[-.3501,1.4]);
   run('05',[[186.80,-97.73],[184,-106],[178.236,-117.528]],22.37,
     [[.6,.6,1,.16],[13,.6,1,.16]]);
-  // Three short steps down the south face of the route 04 elbow to
-  // the lagoon fork. Match its side seam, not the northbound centreline.
-  const corner=routes.find(r=>r.id==='04').bays[3].corners;
-  const [x,z]=corner[3],dx=corner[0][0]-x,dz=corner[0][1]-z,l=Math.hypot(dx,dz);
-  const start=[x+1.41*dx/l,z+1.41*dz/l];
-  run('spur',[start,[start[0]+1.98*dz/l,start[1]-1.98*dx/l]],22.05,[[.66,.66,2,-.19]]);
+  // Four equal risers down the south face of the lagoon junction.
+  run('spur',[[177.79,-63.325],[177.79,-61.285]],22.075,[[.68,.68,2,-.165]]);
   const spur=routes.pop();
   // Infill only on the banks. No new span crosses either source sill.
   run('orchard',[[54,-104],[60,-116],[74,-122],[88,-122],[94,-121]],22.67,
     [[43.6,.78,5,-.20]],[1.39,.164], [0,1.4]);
-  run('pavilionNorth',[[101.4,-76.3],[101,-93.34],[93.8713,-97.3424]],23.58,
-    [[.65,.73,3,.20],[8.72,.54,13,-.20]],[1.4,0],[1.75,.96],[2,[91.18,-95.52]]);
-  // Facet the pavilion at the three flight mouths, including the diagonal south walk.
-  const west=routes[1].bays.at(-1).corners,east=routes[0].bays[0].corners;
-  landing('pavilion',[west[2],[97.152,-75.36],[98.092,-76.3],[108.16,-76.3],
-    [east[1][0],-75.36],east[1],east[0],west[3]],23.48);
+  run('pavilionNorth',[[101.4,-78],[101,-93.34],[93.8713,-97.3424]],24.2,
+    [[7.02,.54,13,-.2015]],[1.4,0],[1.75,.96],[2,[91.18,-95.52]]);
+  const rest=restPavilion();
+  landing('pavilion',rest.outline,rest.h);
   // One wide throat between the two bridges. No sliver of walkable infill.
   landing('junction',[[94,-124],[95,-125],[105,-125],[106,-124],[106,-117],
     [106.9,-113],[108.6,-113],[108.6,-110],[105.7,-110],[104.11615,-112.5299],
@@ -7183,10 +7247,15 @@ function canopyDeckBays(){
   run('lagoonSteps',[[191.05,-95.05],[191.05,-91.55]],22.19,[[.7,.7,4,-.18]]);
   landing('lagoonToe',[[189.65,-91.55],[192.45,-91.55],[192.45,-90.55],
     [190.8966,-88.385],[188.4371,-90.103]],21.47);
-  run('inlet',[[180.08,-74.6],[180.33313,-75.88097]],21.60,[],[1.374,.27],[1.23,.859]);
-  run('east',[[167.13435,-63.77931],[169.934,-63.836]],21.54,[],[2.037,.510],[.028,1.4],[2,[165.9,-66],[169.7,-66]]);
-  run('outlet',[[177.78708,-60.61497],[179,-58.7],[185.93036,-52.12979]],21.58,[],[-1.3997,.02846],[-1.427,.461]);
-  run('cove',[[158,-47],[162.74065,-46.22069]],21.68,[],[0,1.4],[2.037,.51],[4,[164.2,-43.69],[160,-44.15]]);
+  // Lagoon junction: one level landing. The west arm, the stair south and
+  // the inlet arm all leave it at full width and share its outside edges.
+  landing('junctionEast',[[176.39,-66.125],[176.39,-63.325],[181.48,-63.325],[181.48,-66.125]],22.24);
+  run('inletWalk',[[180.08,-66.125],[180.08,-74.6]],22.24,[[6.2,.57,4,-.16]]);
+  landing('inlet',[[181.48,-74.6],[178.68,-74.6],[179.10313,-76.73997],[181.56313,-75.02197]],21.60);
+  // Both east bridge landings are true rectangles in the bridge's own axes.
+  landing('east',[[165.29112,-64.24027],[168.97758,-63.31835],[169.68112,-66.13164],[165.99466,-67.05356]],21.66);
+  run('outlet',[[177.79,-61.285],[177.79,-60.2],[185.93036,-52.12979]],21.58,[],null,[-1.427,.461]);
+  landing('cove',[[160.89742,-46.68163],[164.58388,-45.75975],[163.86821,-42.89796],[160.18175,-43.81984]],21.68);
   const links=routes.splice(5);
   function at(x,z){
     const list=cells.get(Math.floor(x)*512+Math.floor(z));

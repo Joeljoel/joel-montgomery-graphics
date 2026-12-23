@@ -23,7 +23,7 @@ import {bossEffects} from './boss-view.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
 import {worksFinaleCamera} from './works-chase-view.js?v=0.640.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.680.0-dev';
-import {park} from './park.js?v=0.25.0-dev';
+import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
   const g=new T.Group(),c=heart?0xff2452:0xffb009;
@@ -248,10 +248,10 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.688.0-dev';
-import {landView} from './world.js?v=0.670.0-dev';
-import {slideParkView} from './demo.js?v=0.670.0-dev';
-import {perf,perfRenderer} from './perf-diag.js?v=0.687.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.694.0-dev';
+import {landView} from './world.js?v=0.690.0-dev';
+import {slideParkView} from './demo.js?v=0.690.0-dev';
+import {perf,perfRenderer} from './perf-diag.js?v=0.690.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.
 // Temporary telescoping rescue arms are attached behind the side plates.
@@ -759,7 +759,12 @@ export function createView(game){
   setFaceGloss(finishAsset.visor);
   guestLighting(finishAsset.visor);
   const jet=pulseEffects(scene),recover=patrolRecovery();
-  const pose=robot(scene,(rig,animate)=>playerArt(rig,finalePose(rig,jet.bind(rig,animate)),finishAsset)),course=park(scene,game,tide);
+  const pose=robot(scene,(rig,animate)=>playerArt(rig,finalePose(rig,jet.bind(rig,animate)),finishAsset));
+  // The old practice course is physically separate from Splash Heights.
+  // Keep it available for legacy checkpoints, not drawing/animating in greybox.
+  const practiceScenery=new T.Group();practiceScenery.name='Legacy practice scenery';scene.add(practiceScenery);
+  // Do not allocate the separate course unless that mode is actually visited.
+  let course=null;
   const animateTokens=collectibles(scene,game.pickups),pool=water(scene,game.pool),particles=effects(scene,game,enemyParents);
   const ride=rideCourse(scene,game.ride),wavePool=water(scene,game.ride.lagoon),attack=moveTrails(scene,spinTrail);
   const marker=part(scene,new T.RingGeometry(.19,.244,32),
@@ -854,6 +859,8 @@ export function createView(game){
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
     if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
 
+    practiceScenery.visible=!game.demo?.greybox;
+    if(practiceScenery.visible)course??=buildPracticePark(practiceScenery,game,tide);
     const {cx,cy,cz,angle}=s;
     let nook=null;
     nookActive=false;
@@ -1535,7 +1542,7 @@ export function createView(game){
       enemyShades[i](e.x,e.y,e.z,e.dead||e.entering?null:e.shade||e.home);
     });
     breaks.draw(s);
-    course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);throwerFx(s.time);bossFx(s.time);courtBosses(s.time);chaseFx(s.time);
+    if(practiceScenery.visible)course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);throwerFx(s.time);bossFx(s.time);courtBosses(s.time);chaseFx(s.time);
     let deck=null;
     for(const b of game.platforms){
       if(b.broken||!(Math.abs(player.x-b.x)<b.w/2&&Math.abs(player.z-b.z)<b.d/2)||b.contains&&!b.contains(player.x,player.z))continue;

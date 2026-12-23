@@ -2,7 +2,7 @@ import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.592.0-dev';
-import {plantedBanks} from './garden-kit.js?v=0.682.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.694.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.637.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.680.0-dev';
@@ -12,7 +12,7 @@ import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {replaceRainRock} from './divide-rain-art.js?v=0.682.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
-import {canopyBoardwalks} from './canopy-boardwalk.js?v=scribed-1';
+import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.689.0-decks1';
 import {canopyWater} from './canopy-water.js?v=0.474.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.601.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
@@ -68,7 +68,7 @@ import {crowdView,viewCamera} from './crowd.js?v=0.677.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.670.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.690.0-dev';
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.603.0-dev';
 
 
@@ -2787,7 +2787,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // even when their vertices sit outside the board. Recess only the
   // underlying render grid cells at the new seams.
   const recess=new Map();
-  for(const {bays} of CN.walks.links)for(const {corners,height} of bays){
+  const refit=[...CN.walks.routes.filter(r=>r.id==='02'||r.id==='03'||r.id==='04'),CN.walks.spur];
+  for(const {bays} of [...CN.walks.links,...refit])for(const {corners,height} of bays){
     for(let i=0;i<corners.length;i++){
       const [x,z]=corners[i],[u,v]=corners[(i+1)%corners.length];
       const n=Math.ceil(Math.hypot(x-u,z-v)*4);
@@ -2798,7 +2799,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       }
     }
   }
-  const routeSegs=[...Object.values({...CN.routes,C:CN.plantingC}),CN.approach].flatMap(r=>r.slice(1).map((b,i)=>[r[i],b]));
+  const routeSegs=[...Object.values({...CN.routes,B:CN.plantingB,C:CN.plantingC}),CN.approach].flatMap(r=>r.slice(1).map((b,i)=>[r[i],b]));
   // A spur on the existing north lawn, ending short of the sloping channel shelf.
   const lookout=(x,z)=>z>=-124&&z<=-115&&Math.abs(x-154)<1.5||Math.hypot(x-154,z+115.5)<2.2;
   const nearRoute=(x,z,w)=>routeSegs.some(([a,b])=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<w});
@@ -3053,6 +3054,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // The structural bed also closes the saw cuts beneath the individual boards.
     for(const p of [...GM.pads,{id:'pier',outline:CN.pier.outline,h:CN.pier.h}]){
       if(p.id==='entry')continue; // Sandstone checkpoint at the terrace.
+      if(p.id==='cove')continue; // Walk 03 crosses here to its own bridge landing.
       const pad=backup(p.id,live);
       if(p.id==='pavilion'||p.id==='junction')continue; // fitted as full walking bays below
       const outline=p.outline||[[p.x0,p.z0],[p.x1,p.z0],[p.x1,p.z1],[p.x0,p.z1]];
@@ -3092,6 +3094,70 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       part(plants,new T.CylinderGeometry(.62,.43,.72,10),0xac6031,X,pier.h-.06,Z);
       ball(plants,0x478d3c,X,pier.h+.55,Z,.78,.49,.75);
     }
+    // Rest pavilion: the pier's rail, on the open edges only.
+    const rest=CN.rest,family='Canopy timber platforms';
+    for(const {a:[x,z],b:[u,v]} of rest.guards){
+      const dx=u-x,dz=v-z,L=Math.hypot(dx,dz),n=Math.ceil(L/1.61);
+      for(const [h,w,c] of [[1.11,.155,0x955831],[.49,.092,0xb88051]])
+        box(dec,c,x+dx/2,rest.h+h,z+dz/2,w,w,L+.03).rotation.y=Math.atan2(dx,dz);
+      for(let k=0;k<=n;k++){
+        const X=x+dx*k/n,Z=z+dz*k/n;
+        // Neighbouring runs share a corner post.
+        if(k===n&&rest.guards.some(g=>g.a[0]===u&&g.a[1]===v))continue;
+        pin(X,rest.h+.45,Z,.096,1.48,post,8);
+        pin(X,rest.h+1.19,Z,.133,.105,capBlue,8);
+        pin(X,rest.h+1.04,Z,.11,.068,brass,8);
+        pin(X,rest.h-.05,Z,.13,.18,capBlue,8);
+      }
+    }
+    // One shade tree grows through the deck. Its clear trunk keeps the crown
+    // above the umbrellas; the low planting stays inside the seat.
+    const {tree}=rest;
+    under.add('Shade',tree.x,rest.h+.3,tree.z,.7,.82).src='rest';
+    rest.plants.forEach(([key,x,z,s],i)=>{under.add(key,x,rest.h+.38,z,i*2.1,s).src='rest'});
+    // The Food Court's own table and parasol. Static, so its silhouettes stay in the cached sun tile.
+    const picnic=backup('rest',live);fallbacks.delete('rest');
+    for(const [i,{x,z}] of rest.tables.entries()){
+      const kit=d.palm.court.kit,y=rest.h,edge=kit.shadeH-kit.shadeR*(.18+.145*kit.shadeR);
+      shade.round(x,y+kit.tableH-.06,z,kit.tableR,kit.tableR,.12,family);
+      shade.umbrella(x,y+edge,z,kit.shadeR,kit.shadeH-edge,family);
+      shade.rod([x,y,z],[x,y+edge+.4,z],.055,family);
+      part(picnic,new T.CylinderGeometry(kit.tableR,kit.tableR,.12,12),0xb8733c,x,y+kit.tableH-.06,z);
+      part(picnic,new T.CylinderGeometry(.055,.055,kit.shadeH,8),0x8a4a28,x,y+kit.shadeH/2,z);
+      part(picnic,new T.ConeGeometry(kit.shadeR,kit.shadeH-edge,12),i?0x2aaeb0:0xf0ae35,x,y+(edge+kit.shadeH)/2,z);
+      for(const side of [-1,1]){
+        shade.box(x+side*kit.seat,y+kit.seatH-.05,z,kit.seatD,.1,kit.seatL,family);
+        shade.box(x,y+kit.seatH-.05,z+side*kit.seat,kit.seatL,.1,kit.seatD,family);
+        box(picnic,0xb8733c,x+side*kit.seat,y+kit.seatH-.05,z,kit.seatD,.1,kit.seatL);
+        box(picnic,0xb8733c,x,y+kit.seatH-.05,z+side*kit.seat,kit.seatL,.1,kit.seatD);
+      }
+    }
+    shade.box(tree.x,rest.h+tree.seat/2,tree.z,2*tree.r,tree.seat,2*tree.r,family);
+    bake(picnic).castShadow=false;
+    parkAsset('CourtPicnic',model=>{
+      const parts=[],material=model.getObjectByName('Picnic')?.material;
+      rest.tables.forEach(({x,z},i)=>{
+        for(const name of ['Picnic',i?'Lagoon':'Mango']){
+          const src=model.getObjectByName(name)?.geometry;
+          if(!src?.attributes.color)continue;
+          // The kit is packed. Unpack once to draw both sets as a single mesh.
+          const geo=new T.BufferGeometry();
+          for(const key of ['position','normal','color']){
+            const a=src.attributes[key],flat=new Float32Array(a.count*3);
+            for(let k=0;k<a.count;k++){flat[3*k]=a.getX(k);flat[3*k+1]=a.getY(k);flat[3*k+2]=a.getZ(k)}
+            geo.setAttribute(key,new T.BufferAttribute(flat,3));
+          }
+          geo.setIndex(Array.from(src.index.array));
+          parts.push(geo.translate(x,rest.h,z));
+        }
+      });
+      if(!material||parts.length!==4)return;
+      const seats=new T.Mesh(mergeGeometries(parts),material);
+      for(const geo of parts)geo.dispose();
+      seats.name='Canopy pavilion tables';seats.castShadow=false;seats.receiveShadow=true;
+      live.add(seats);picnic.removeFromParent();
+      picnic.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
+    },'0.618.0-dev');
     bake(links);bake(plants);
     boardwalks.crossings(fallbacks);
     dryReach.finish();
@@ -4034,6 +4100,28 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     if(it.src!=='pocket'||it.x<183||it.x>185||it.z< -114||it.z> -112.5)continue;
     const x=it.x+.62,z=it.z+2.32;
     it.y+=gAt(x,z)-gAt(it.x,it.z);it.x=x;it.z=z;
+  }
+  // Lift low planting out of the refitted decks only. The seeded forest and
+  // its random draws are already settled, so nothing else moves.
+  {
+    const decks=[...refit,...CN.walks.links.filter(r=>/^(pavilion|pavilionNorth|junctionEast|inletWalk|inlet|east|outlet|cove)$/.test(r.id))]
+      .flatMap(r=>r.bays.map(b=>b.corners));
+    const reach={Tuft:.3,Bloom:.34,Fern:.8,Aroid:.7,Bush:.85,Fanleaf:.9,Firebird:.9,Lily:.8};
+    const gap=(p,x,z)=>{
+      let best=Infinity,inside=false;
+      for(let i=0,j=p.length-1;i<p.length;j=i++){
+        const [ax,az]=p[j],[bx,bz]=p[i],dx=bx-ax,dz=bz-az;
+        const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)));
+        best=Math.min(best,Math.hypot(x-ax-t*dx,z-az-t*dz));
+        if((az>z)!==(bz>z)&&x<ax+(z-az)*dx/dz)inside=!inside;
+      }
+      return inside?-best:best;
+    };
+    for(let i=under.items.length;i--;){
+      const it=under.items[i],r=reach[it.key];
+      if(!r||it.src==='rest'||it.src==='hedge')continue;
+      if(decks.some(p=>gap(p,it.x,it.z)<r*it.sx))under.items.splice(i,1);
+    }
   }
   westGrove.install();under.install();
   // Keep static Canopy detail local so the main and shadow cameras can

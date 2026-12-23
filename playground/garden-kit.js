@@ -113,8 +113,14 @@ export function plantedBanks(parent){
       }
       // Same diffuse path as the adjacent Forest kit. One texture and
       // shader for the entire nursery, including the two-sided leaf tips.
+      // The current park may no longer place Sedge. Use a validated, actually
+      // requested module; all modules share the same authored diffuse atlas.
+      const first=units.values().next().value;
+      if(!first)return;
+      const atlas=first.material.map;
+      if([...units.values()].some(o=>o.material.map!==atlas))return;
       const matte=new T.MeshLambertMaterial({name:'Gardens | matte',vertexColors:true,
-        map:units.get('Sedge').material.map,side:T.DoubleSide});
+        map:atlas,side:T.DoubleSide});
       for(const [name,sites] of cells){
         const parts=sites.map(([key,pose])=>units.get(key).geometry.clone().applyMatrix4(pose));
         const geo=mergeGeometries(parts);
