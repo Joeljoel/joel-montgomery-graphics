@@ -19,7 +19,7 @@ import {splashSky} from './splash-sky.js?v=0.752.0-dev';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.689.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=idle2d-1';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.821.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.742.0-dev';
 import {bossEffects} from './boss-view.js?v=0.742.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.742.0-dev';
@@ -301,7 +301,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.818.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.821.0-dev';
 import {landView} from './world.js?v=0.788.0-dev';
 import {slideParkView} from './demo.js?v=0.788.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -1543,12 +1543,17 @@ export function createView(game){
         }
       }
     }
-    const gallery=game.demo?.greybox&&!s.free&&game.demo.works.perimeter.sample(player);
+    const track=game.demo?.greybox&&!s.free?game.demo.works.perimeter:null;
+    const gallery=track&&track.sample(player);
+    // A missed jump: the lens hangs back above him and tips down into the pit.
+    // It eases out if he recovers, and cuts only behind the reset fade.
+    if(track&&track.cuts!==pitCut){pitCut=track.cuts;pitView=0}
+    pitView+=((track?.fall?1:0)-pitView)*(1-Math.exp(-dtLook*(track?.fall?5:6)));
     if(gallery){
-      const t=smooth(gallery.blend),a=gallery.yaw;
-      const focus=new T.Vector3(player.x,player.y+1.14-1.85*gallery.lookDown,player.z);
-      const dist=12.4+1.6*gallery.lookDown;
-      const goal=focus.clone().add(new T.Vector3(Math.sin(a)*dist,2.7,Math.cos(a)*dist));
+      const down=smooth(pitView),t=Math.max(smooth(gallery.blend),down),a=gallery.yaw;
+      const focus=new T.Vector3(player.x,player.y+1.14-1.85*gallery.lookDown-3.6*down,player.z);
+      const dist=12.4+1.6*gallery.lookDown-4.4*down;
+      const goal=focus.clone().add(new T.Vector3(Math.sin(a)*dist,2.7+9.4*down,Math.cos(a)*dist));
       const from=camera.quaternion.clone();
       camera.position.lerp(goal,t);camera.lookAt(focus);camera.quaternion.slerp(from,1-t);
       lens+=(Math.min(75,49/Math.min(1,camera.aspect))-lens)*t;
@@ -1671,6 +1676,7 @@ export function createView(game){
   }
   // Build the added cast and draw each happy shot once, a few pixels wide, under the walk-up
   // (or under the first shot in a replay). The cuts then need no new art or shaders.
+  let pitView=0,pitCut=0;
   let warmFor=null,warmStep=0,warmWait=0,warmFrame=0;
   function warmMontage(s,shot){
     const m=shell?.montage;
@@ -1698,13 +1704,20 @@ export function createView(game){
     const east=-2*(x*z+y*w),north=1-2*(x*x+y*y);
     return east*east+north*north>.0001?Math.atan2(east,north):NaN;
   }
+  // Viewport fractions of a world point for the interaction chip; null when behind the camera.
+  const promptPoint=new T.Vector3(),promptSpot={x:0,y:0};
+  function screenPoint(x,y,z){
+    promptPoint.set(x,y,z).project(camera);
+    if(!(promptPoint.z>=-1&&promptPoint.z<1))return null;
+    promptSpot.x=(promptPoint.x+1)/2;promptSpot.y=(1-promptPoint.y)/2;return promptSpot;
+  }
   // Read the final optical axis, including the eased return and camera
   // collision, only while the entrance is actually biasing the view.
   function scrubBearing(){
     return Math.abs(biasYaw)>.0001&&!game.demo?.sliding&&game.demo?.bruiser?.pending
       ?-compassHeading():NaN;
   }
-  return {resize,draw,titleKit:{renderer,finish:finishAsset,robot,playerArt,lagoon,sunDirection},warmPool:true,compassHeading,scrubBearing,
+  return {resize,draw,titleKit:{renderer,finish:finishAsset,robot,playerArt,lagoon,sunDirection},warmPool:true,compassHeading,screenPoint,scrubBearing,
     nookActive:id=>nookActive&&nookReset===id,
     nookSettled:()=>nookTime===1};
 }

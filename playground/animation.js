@@ -136,7 +136,7 @@ export function animateRobot(rig){
     const jump=blend('jump',air?1:0,26);
     const float=blend('float',floating?1:0,16);
     const ease=blend('idle',grounded&&speed<.35?1:0,9);
-    const recoil=blend('hurt',hurt?1:0,24);
+    const recoil=blend('hurt',hurt?1:s.pitFall?.72:0,24);
     const kick=blend('kick',s.flight==='kick'?1-smooth(launchAge/.35):0,32);
     if(!s.buttonPress&&!s.openingAge&&!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
     else idle=0;
@@ -241,7 +241,7 @@ export function animateRobot(rig){
     if(s.seatLift)root.translateY(s.seatLift);
     root.scale.set(1/Math.sqrt(stretch),stretch,1/Math.sqrt(stretch));
     pivot.scale.set(1-.10*burst,1+jetStretch,1-.13*burst);
-    pivot.rotation.x=spin+diveAngle+1.49*burst+.83*diveCurl+.38*double-.29*recoil;
+    pivot.rotation.x=(s.knockRoll||0)+spin+diveAngle+1.49*burst+.83*diveCurl+.38*double-.29*recoil;
     pivot.rotation.y=0;
     // Third is a front tuck, fourth a cartwheel, fifth a twisting somersault.
     const trick=s.flipTime>0?tau*smooth(flip):0;

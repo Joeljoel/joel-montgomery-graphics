@@ -348,5 +348,5 @@
    const pair=type==='keyboard'?[keyboardWide,keyboardTall]:type==='touch'?[touchWide,touchTall]:[()=>padWide(pads[type]?type:'generic',prefs),()=>padTall(pads[type]?type:'generic',prefs)];
    return pair.map((draw,i)=>{uid='controls-'+'wt'[i];return draw()}).join('');
  }
- window.JoelControls={devices,titles,identify,inputNames,render};
+ window.JoelControls={controlNames,devices,titles,identify,inputNames,render};
 })();

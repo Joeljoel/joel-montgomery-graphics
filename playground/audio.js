@@ -128,7 +128,7 @@
   // Same identity rule as the greetings in park-ambience.js. Lifeguards never
   // greet there; their posts register under the longer role name.
   const guestVoice=a=>a?.kid?'kid_bubble':a?.role==='guest'?'adult_honey':a?.role==='guard'||a?.role==='lifeguard'?'guard_calm':'adult_reed';
-  let reel,guestReel,warming,guestTimes=new WeakMap(),lastGuest=-10;
+  let reel,guestReel,ownReel,warming,guestTimes=new WeakMap(),lastGuest=-10;
   const speaking=new Set(),previous=new Map();
   function warmVoices(){
     if(warming)return;
@@ -137,9 +137,54 @@
       if(!r.ok)throw Error('reaction audio');
       return r.arrayBuffer();
     }).then(a=>ctx.decodeAudioData(a)).then(ready).catch(()=>{});
-    load('reactions',b=>{reel=b});load('guest-reactions',b=>{guestReel=b});
+    load('reactions',b=>{reel=b});load('guest-reactions',b=>{guestReel=b});load('joelbot-voice',b=>{ownReel=b});
   }
+  // Joelbot's own voice (stage render_joelbot.py). One mouth: a new call always takes over from the last,
+  // and it sits outside the guest and boss voice counts.
+  const ownTakes={"hurt": [[0.02, 0.32], [0.39, 0.38], [0.82, 0.39], [1.26, 0.42], [1.73, 0.24]], "thud": [[2.02, 0.35]], "scream": [[2.42, 1.92]]};
+  let own=null,ownLast=[],screamAt=-10,landedAt=-10;
+  function hushOwn(fade=.012,only){
+    if(!own||only&&own.key!==only)return;
+    const v=own,t=ctx.currentTime;own=null;
+    v.g.gain.cancelScheduledValues(t);v.g.gain.setTargetAtTime(0,t,fade);v.s.stop(t+fade*6);
+  }
+  function speak(key,i,level,delay=0,skip=0){
+    if(!ownReel||muted||paused||hushed||openingAudio||document.hidden||ctx.state!=='running')return false;
+    hushOwn();
+    const [start,length]=ownTakes[key][i],s=ctx.createBufferSource(),g=ctx.createGain(),v={s,g,key},t=ctx.currentTime+delay;
+    s.buffer=ownReel;s.playbackRate.value=key==='scream'?1:1+(Math.random()-.5)*.05;
+    g.gain.value=level;
+    if(skip){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+.04)}
+    s.connect(g);g.connect(bus);own=v;
+    s.onended=()=>{if(own===v)own=null;s.disconnect();g.disconnect()};
+    s.start(t,start+skip,length-skip);
+    return true;
+  }
+  // game.js damage() calls this once per lost health point. The voice lands just behind the impact.
+  function pain(){
+    if(!ctx)return;
+    if(ctx.currentTime-landedAt<.12){landedAt=-10;speak('thud',0,.52,.03);return}
+    const fresh=ownTakes.hurt.map((_,i)=>i).filter(i=>!ownLast.includes(i));
+    const i=fresh[Math.floor(Math.random()*fresh.length)];
+    if(speak('hurt',i,.5,.03))ownLast=[...ownLast,i].slice(-2);
+  }
+  // Filter Works chasm. Steering can briefly recover and recommit the same drop, so a quick
+  // recommit carries on through the scream instead of starting it again.
+  addEventListener('joelbot:works-fall',e=>{
+    if(!ctx)return;
+    const phase=e.detail?.phase,t=ctx.currentTime;
+    if(phase==='start'){
+      const into=t-screamAt,length=ownTakes.scream[0][1];
+      if(into>=length){if(speak('scream',0,.5))screamAt=t}
+      else if(length-into>.3)speak('scream',0,.5,0,into);
+    }else{
+      hushOwn(phase==='recover'?.06:.012,'scream');
+      if(phase!=='recover')screamAt=-10;
+      if(phase==='impact')landedAt=t;
+    }
+  });
   function stopVoices(){
+    hushOwn(.004);
     for(const v of speaking){
       v.g.gain.setTargetAtTime(0,ctx.currentTime,.004);
       v.s.stop(ctx.currentTime+.02);
@@ -731,7 +776,7 @@
   let area='park',pendingArea=area,areaAge=0,attackAge=0,fightHold=0;
   let request='park',part='park',phase=0,partStart=0,launchEnd=0;
   function resetScore(){
-    stopVoices();bank?.reset();songs?.reset();signError=null;openingEngaged=false;lastDistrict=district=lastPhase='';lastBoost=false;
+    stopVoices();screamAt=landedAt=-10;ownLast=[];bank?.reset();songs?.reset();signError=null;openingEngaged=false;lastDistrict=district=lastPhase='';lastBoost=false;
     drive=danger=coast=alertHold=attackAge=fightHold=areaAge=phase=launchEnd=0;
     area=pendingArea=request=part='park';partStart=beat;
   }
@@ -945,5 +990,5 @@
   function completion(){return songs&&musicOn&&!muted&&audible()?songs.completion():null}
   addEventListener('joelbot:splash-heights-complete',completion);
   const musicState=()=>({soundtrack:songState,on:musicOn,muted,held:scoreHeld(),signError,context:ctx?.state,...songs?.state});
-  window.joelAudio={menuUnlock,soundtrack,completion,finale,warmFinale,musicState,get songs(){return songs},reaction,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
+  window.joelAudio={menuUnlock,soundtrack,completion,finale,warmFinale,musicState,get songs(){return songs},reaction,pain,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
 })();

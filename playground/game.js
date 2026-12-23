@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.818.0-dev';
+const buildVersion='0.823.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -485,6 +485,7 @@ function rideTokens(r){
 const collectLandTitle=document.querySelector('#land-title'),collectSplashTitle=document.querySelector('#splash-title');
 const collectTouchHint=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)');
 function collect(dt){
+  useOffer=null;
   if(labOn){
     const message=audioLab?.hint()||'Loading the Audio Lab…';
     if(hint.textContent!==message)hint.textContent=message;
@@ -506,7 +507,36 @@ function collect(dt){
     const ringHelp=fleet&&(flight==='ordinary'||flight==='float')&&!airborne&&!scout&&!demo.opening?.playing&&(
       fleet.rider?'Space or Ctrl · Leave raft':fleet.nearest(player,waterClock,flight==='float')?'E · Board raft':null);
     objectiveHud();
-    const task=objectiveContext(ringHelp||(demo.opening?.playing?'Space · Skip':demo.objective(player)[0]),ringHelp);
+    const goal=ringHelp||demo.opening?.playing?null:demo.objective(player);
+    let task=objectiveContext(ringHelp||(goal?goal[0]:'Space · Skip'),ringHelp);
+    // The chip owns an available action, so the text hint never repeats it.
+    if(!speaker){
+      const shopTarget=demo.shop?.at?.(player);
+      const service=demo.service;
+      let offer=JoelPrompts.offer(task||goal?.[0]||'',ringHelp||shopTarget?null:goal?.[1],player);
+      // The service nook can announce a generic status while the short
+      // cable is carried. The actual interaction owns the local prompt,
+      // independently of notice/mission priority.
+      if(service&&!shopTarget&&!ringHelp){
+        if(service.ownsPlug()){
+          const socket=service.outlet;
+          const near=Math.abs(player.y-service.cableFloor)<.65&&Math.hypot(player.x-socket.x,player.z-socket.z)<1.85;
+          offer={action:'use',label:'Plug in the short cable',ready:near&&!!service.reaches,anchor:socket,rest:near&&service.reaches?'':task};
+        }else if(!demo.carrying&&service.canTake(player)){
+          const anchor=service.plugAt()||service.bank;
+          offer={action:'use',label:'Take the short cable',ready:true,anchor,rest:''};
+        }
+      }
+      if(offer){
+        if(offer.ready){
+          const merchant=shopTarget&&shopTarget!=='counter'?demo.shop?.merchants?.find(m=>m.name===shopTarget):null;
+          if(merchant)offer.anchor={x:demo.origin+merchant.x,y:merchant.y??player.y,z:merchant.z};
+          useOffer=offer;
+        }
+        if(task)task=offer.rest;
+      }
+      else if(crawlerLock()&&demo.works.chase.grab?.stage==='hold')task='';
+    }
     if(demo.land){
       const titleCard=collectLandTitle,splashCard=collectSplashTitle;
       if(titleCard){
@@ -519,7 +549,8 @@ function collect(dt){
         if(splashCard.hidden===show)splashCard.hidden=!show;
       }
     }
-    let message=gamepad.index!==null?padWords(task):collectTouchHint?.matches?
+    const device=promptDevice();
+    let message=!['keyboard','touch'].includes(device)?padWords(task):device==='touch'?
       task.replace('WASD','Stick').replaceAll('Ctrl','Dive').replaceAll('Space','Jump').replace('F · Spin','Spin').replace('Hold Shift','Hold Dash').replace('Shift','Dash').replace(/\bE\b/g,'Use'):task;
     if(hint.textContent!==message)hint.textContent=message;
     return;
@@ -564,7 +595,7 @@ function collect(dt){
     player.z< -121?'Space jumps off the rail':
     player.z< -103?'Ctrl to slide · Hold forward':null;
   let message=tip&&next?tip:!next?'All coins collected!':(next.move||'Next coin')+' · '+Math.ceil(nearest)+' m';
-  if(gamepad.index!==null)message=padWords(message);
+  if(!['keyboard','touch'].includes(promptDevice()))message=padWords(message);
   if(hint.textContent!==message)hint.textContent=message;
 }
 // Only ordinary pursuers use this leash. Escorts and stationary throwers
@@ -948,7 +979,7 @@ function strike(force){
 function damage(x,z){
   if(protection>0||!health||clawOwnsPlayer())return;
   regenWait=5;rechargeFlash=0;
-  cancelPulse();pulse.kick=0;health--;sound('hurt');protection=1.5;
+  cancelPulse();pulse.kick=0;health--;sound('hurt');globalThis.joelAudio?.pain?.();protection=1.5;
   if(demo?.greybox&&demo.carrying){
     const ground=demo.carrying==='battery'&&throwGround(player.x,player.z,player.y);
     demo.dropOnDamage(player,ground);
@@ -1622,7 +1653,7 @@ function bounceAssist(dt){
 }
 // Only the full-size Canopy bomb Carrier can catch a direct attack.
 const CLAW_READY=.47,CLAW_TIMEOUT=1.78,CLAW_ESCAPE_COMMIT=.22,THROW_GETUP=.66;
-const clawPrompt=document.querySelector('#carrier-escape'),clawWord=clawPrompt.querySelector('kbd');
+const clawPrompt=document.querySelector('#carrier-escape'),clawWord=clawPrompt.querySelector('.prompt-glyph');
 let clawPromptMode='';
 function clawOwnsPlayer(){return throwCounter?.phase==='hold'}
 function escapeClaw(){
@@ -1632,9 +1663,9 @@ function escapeClaw(){
   if(!globalThis.joelAudio?.rotor?.('start'))sound('spin');
 }
 function syncClawCue(show){
-  const mode=show?(gamepad.index!==null?(padPrefs.shoulder?'R2':'□ / R2'):matchMedia('(pointer:coarse)').matches?'Spin button':'F'):'';
+  const mode=show?actionGlyph('spin'):'';
   if(mode===clawPromptMode)return;
-  clawPromptMode=mode;clawPrompt.hidden=!mode;if(mode)clawWord.textContent=mode;
+  clawPromptMode=mode;clawPrompt.hidden=!mode;if(mode)clawWord.innerHTML=mode;
 }
 let throwCounter=null;
 function throwRoom(x,y,z,solids=[wall,...platforms]){
@@ -2308,6 +2339,7 @@ function scoutStep(dt){
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
 function reset(area=false){
+  endKnock();
   finale?.cancel();
   clearTouches();
   storeBlend=0;regenWait=5;rechargeFlash=0;
@@ -2539,6 +2571,11 @@ function release(key){
   if(key==='Space'&&flight==='ordinary'&&combo<=1&&player.vy>6.7)player.vy=6.7;
 }
 const allowed=new Set(['KeyF','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyP','KeyQ','KeyE']);
+// Keyboard and mouse sources for each action, in the order prompts prefer them.
+// Left mouse only spins while the pointer is captured (see spinMouseDown).
+const actionCodes={use:'KeyE',spin:'KeyF',jump:'Space',dive:'ControlLeft',dash:'ShiftLeft'};
+const keyActions={use:[{key:actionCodes.use}],spin:[{mouse:0},{key:actionCodes.spin}],pulse:[{mouse:2}],
+  jump:[{key:actionCodes.jump}],dive:[{key:actionCodes.dive}],dash:[{key:actionCodes.dash}]};
 const pauseMenu=document.querySelector('#pause-menu'),pauseMain=document.querySelector('#pause-main');
 const creditPage=document.querySelector('#credit-page'),creditsButton=document.querySelector('#credits');
 const optionsPage=document.querySelector('#pause-options'),cameraPage=document.querySelector('#pause-camera');
@@ -2547,11 +2584,47 @@ const controlsPage=document.querySelector('#controls-page'),controlsButton=docum
 let diagramDevice='auto',lastControlInput='auto',controlDiagramKey='',padSettingsOrigin='options';
 const diagramStore='joelbot.controls-diagram.v1';
 try{const v=localStorage.getItem(diagramStore);if(JoelControls.devices.includes(v))diagramDevice=v}catch{}
+// The Controls page and in-game prompts share one answer, including the manual choice.
+function controlDevice(gp){
+  if(diagramDevice!=='auto')return diagramDevice;
+  return gp&&lastControlInput!=='keyboard'&&lastControlInput!=='touch'?JoelControls.identify(gp.id):lastControlInput==='touch'||lastControlInput==='auto'&&matchMedia('(pointer:coarse)').matches?'touch':'keyboard';
+}
+function promptDevice(){return controlDevice(gamepad.index===null?null:gamepad)}
+// Resolve an action through the same tables that dispatch it.
+function actionSource(action,type=promptDevice()){
+  const code=actionCodes[action];
+  if(type==='touch'){
+    const button=document.querySelector(action==='pulse'?'#water-pulse':'[data-key="'+code+'"]');
+    return {touch:button?.textContent.trim()||action};
+  }
+  if(type==='keyboard')return keyActions[action].find(s=>s.mouse!==0||locked)||null;
+  const pad=action==='use'?padUse:action==='pulse'?PAD.l2:action==='dash'?boostButtons[0]:padKeys.get(code)?.[0];
+  return pad===undefined?null:{pad};
+}
+function actionGlyph(action){
+  const type=promptDevice(),pad=type!=='keyboard'&&type!=='touch';
+  return JoelPrompts.glyph(actionSource(action,type),type,pad?JoelControls.controlNames(type):null);
+}
+let useOffer=null;
+const useNode=document.querySelector('#use-prompt'),useChip=JoelPrompts.chip(useNode);
+function syncUsePrompt(){
+  const now=performance.now();
+  const off=paused||document.hidden||!health||speaker||fitting||scout||labOn||finale?.active||globalThis.joelTitle?.active||
+    clawOwnsPlayer()||crawlerLock()||!demo?.active||demo.transfer||demo.opening?.playing;
+  // Mirror the states in which press() and spinAttack() refuse the action.
+  const busy=useOffer?.action==='spin'?dazed||hero||demo?.carrying:airborne||attack||slide||hero||dazed;
+  if(off||!useOffer||busy)useChip.hide(now,!!off);
+  else useChip.show(actionGlyph(useOffer.action),useOffer.label,now);
+  if(useNode.hidden||!useOffer)return;
+  // Float over the object, or over Joelbot when the offer has no fixed point.
+  const a=useOffer.anchor,spot=view?.screenPoint?.(a?a.x:player.x,(a?.y??player.y)+1.7,a?a.z:player.z);
+  const x=spot?Math.max(.2,Math.min(.8,spot.x)):.5,y=spot?Math.max(.24,Math.min(.62,spot.y)):.6;
+  useNode.style.transform='translate(-50%,-100%) translate('+(x*innerWidth).toFixed(1)+'px,'+(y*innerHeight).toFixed(1)+'px)';
+}
 function refreshControlDiagram(){
   if(controlsPage.hidden)return;
   const gp=readPads().find(g=>g.index===gamepad.index)||null;
-  const automatic=gp&&lastControlInput!=='keyboard'&&lastControlInput!=='touch'?JoelControls.identify(gp.id):lastControlInput==='touch'||lastControlInput==='auto'&&matchMedia('(pointer:coarse)').matches?'touch':'keyboard';
-  const type=diagramDevice==='auto'?automatic:diagramDevice;
+  const type=controlDevice(gp);
   const key=[type,diagramDevice,padPrefs.shoulder,padPrefs.square,gp?.id||'',gp?.mapping||''].join('/');
   if(key===controlDiagramKey)return;
   controlDiagramKey=key;
@@ -2746,7 +2819,8 @@ pauseMenu.oncancel=e=>{
 pauseMenu.onclose=()=>{if(!pauseMenu.open&&!globalThis.joelTitle?.active)resumeGame(false)};
 // Keep physical boost edges separate from the held actions and from Shift.
 const PAD={cross:0,circle:1,square:2,triangle:3,l1:4,r1:5,l2:6,r2:7,options:9,l3:10,r3:11,up:12,down:13,left:14,right:15};
-const gamepad={index:null,down:new Set(),keys:new Set(),blocked:false,last:0,repeat:0,
+const padUse=PAD.triangle;
+const gamepad={id:'',index:null,down:new Set(),keys:new Set(),blocked:false,last:0,repeat:0,
   sprint:false,kick:false,fast:false,away:false,baseline:false,lookX:0,lookY:0};
 const padHint=document.querySelector('#pad-hint'),padMenu=document.querySelector('#pad-menu');
 const padPage=document.querySelector('#controller-page'),padOpen=document.querySelector('#controller-open');
@@ -2816,13 +2890,13 @@ if(padPage){
 }
 configurePad();
 function padWords(t){
-  const shoulder=padPrefs.shoulder;
+  const type=promptDevice(),n=JoelControls.controlNames(type),names=JoelControls.inputNames(type,padPrefs);
   if(speaker){
-    return speaker==='counter'?'↑ ↓ · Select   Cross · Claim   Circle · Back':'Cross · Continue   Circle · Back';
+    return speaker==='counter'?'↑ ↓ · Select   '+n.bottom+' · Claim   '+n.right+' · Back':n.bottom+' · Continue   '+n.right+' · Back';
   }
-  return t.replaceAll('WASD','Left stick').replaceAll('Ctrl','Circle')
-    .replace(/\bF\b/g,shoulder?'R2':'Square / R2').replaceAll('Hold Shift','Tap Shift')
-    .replaceAll('Shift','L1 / L3').replaceAll('Space',shoulder?'R1':'Cross').replace(/\bE\b/g,'Triangle');
+  // One pass, so a substituted button name is never itself replaced.
+  const words={WASD:names.move,Ctrl:names.dive,F:names.spin,'Hold Shift':'Tap '+names.dash,Shift:names.dash,Space:names.jump.split(' / ')[0],E:names.use};
+  return t.replace(/WASD|Ctrl|Hold Shift|Shift|Space|\b[FE]\b/g,w=>words[w]);
 }
 function stopPadSprint(){
   if(gamepad.sprint&&!keys.has('ShiftLeft')&&!keys.has('ShiftRight')){
@@ -2965,7 +3039,7 @@ function pollGamepads(dt){
   }
   if(now.size||gp.axes.some(a=>Math.abs(a)>.28)){lastControlInput='pad'}
   if(gp.index!==gamepad.index||gamepad.baseline){
-    padReleaseAll(true);gamepad.index=gp.index;gamepad.down=now;gamepad.baseline=false;padShow(true);refreshControlDiagram();return;
+    padReleaseAll(true);gamepad.index=gp.index;gamepad.id=gp.id;gamepad.down=now;gamepad.baseline=false;padShow(true);refreshControlDiagram();return;
   }
   refreshControlDiagram();
   const was=gamepad.down;
@@ -3032,10 +3106,10 @@ function pollGamepads(dt){
   padAim(ax(2),ax(3),went(PAD.r3),dt);
   // Consume an interaction that opens a panel before dispatching any
   // simultaneous gameplay buttons, including jump and boost.
-  if(went(PAD.triangle)){
+  if(went(padUse)){
     gamepad.keys.add('KeyE');press('KeyE');
     if(speaker||fitting){padStop();gamepad.down=now;return}
-  }else if(!now.has(PAD.triangle)&&gamepad.keys.delete('KeyE'))release('KeyE');
+  }else if(!now.has(padUse)&&gamepad.keys.delete('KeyE'))release('KeyE');
   for(const [k,sources] of padKeys){
     const on=sources.some(i=>now.has(i)),held=gamepad.keys.has(k);
     if(on&&!held&&sources.some(went)){gamepad.keys.add(k);press(k)}
@@ -3837,9 +3911,68 @@ function beginFinale(){
   if(!globalThis.joelAudio?.completion?.())globalThis.joelAudio?.launch?.();
   return true;
 }
+// Filter Works hits. A press or steam jet throws Joelbot along one continuous
+// arc back to its own release point. The pit bounces him off the machinery
+// behind a short fade. Bounded by its own clock, and cleared by reset().
+let knock=null;
+const pitFade=document.createElement('div');
+pitFade.id='pit-fade';pitFade.setAttribute('aria-hidden','true');
+pitFade.style.cssText='position:fixed;inset:0;background:#0b0d12;opacity:0;pointer-events:none;transition:opacity .15s linear';
+document.querySelector('canvas').after(pitFade);
+const worksGhost={ghost:true,x:-1e6,y:1e6,z:-1e6,vx:0,vy:0,vz:0};
+function endKnock(){knock=null;pitFade.style.opacity=0}
+function startKnock(kind,at){
+  const p=player;
+  resetMoves();finishTwist();slide=skim=jumpBuffer=0;grinding=false;impact=plunge=null;
+  airborne=true;flight='hurt';moveAge=0;tumble=false;dazed=.3;
+  if(kind!=='pit'&&Math.hypot(p.x-at.x,p.z-at.z)>.2)p.face=Math.atan2(p.x-at.x,p.z-at.z);
+  knock={kind,at,t:0,x:p.x,y:p.y,z:p.z,roll:0,
+    T:kind==='pit'?.56:kind==='steam'?.78:.7,rise:kind==='steam'?2.15:kind==='pit'?1.7:1.35};
+  if(kind==='steam')exhaust('ground',1);
+}
+function stepKnock(dt){
+  const k=knock,p=player,x=p.x,y=p.y,z=p.z;
+  k.t+=dt;waterClock+=dt;moveAge+=dt;
+  hitPulse=Math.max(0,hitPulse-dt*6.8);dazed=.3;
+  // Presses, lifts and vents keep time. They cannot touch the thrown body.
+  demo.works.moveLine(worksGhost,dt);
+  updateSplashes(dt);
+  for(let i=dust.length-1;i>=0;i--){
+    const d=dust[i];d.age+=dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;
+    if(d.age>.42)dust.splice(i,1);
+  }
+  const u=Math.min(1,k.t/k.T);
+  if(k.kind==='pit'){
+    p.y=k.y+k.rise*4*u*(1-u);p.x=k.x-.9*u*Math.sin(p.face);p.z=k.z-.9*u*Math.cos(p.face);
+    k.roll=-Math.PI*1.5*u;
+    if(k.t>.36)pitFade.style.opacity=1;
+  }else{
+    // Leave the hazard fast and low, then ease onto the safe spot. A press
+    // squirts him out from under its foot before the arc can lift him into it.
+    const steam=k.kind==='steam',go=1-(1-u)**(steam?1.9:3.4),v=u**(steam?1.2:1.9);
+    p.x=k.x+(k.at.x-k.x)*go;p.z=k.z+(k.at.z-k.z)*go;
+    p.y=k.y+(k.at.y-k.y)*go+k.rise*4*v*(1-v);
+    k.roll=k.kind==='steam'?-Math.PI*2*smooth(u):-1.05*Math.sin(Math.PI*u);
+  }
+  p.vx=(p.x-x)/dt;p.vy=(p.y-y)/dt;p.vz=(p.z-z)/dt;
+  if(u===1){
+    const pit=k.kind==='pit';
+    Object.assign(p,{x:k.at.x,y:k.at.y,z:k.at.z,vx:0,vy:-6,vz:0});
+    resetMoves();land();jumpBuffer=0;puff();
+    dazed=.3; // A short stagger under the stars, then full control.
+    if(pit)demo.works.perimeter.endFall(p);
+    endKnock();
+    if(pit){cx=p.x;cy=p.y+.85;cz=p.z}
+  }
+  const lane=demo.works.perimeter.sample(p),follow=1-Math.exp(-14*dt);
+  if(lane)angle+=Math.atan2(Math.sin(lane.yaw-angle),Math.cos(lane.yaw-angle))*(1-Math.exp(-dt*7));
+  targetAngle=angle;targetPitch=pitch;
+  cx+=(p.x-cx)*follow;cy+=(p.y+.85-cy)*follow;cz+=(p.z-cz)*follow;
+}
 function step(dt){
   if(speaker==='counter')return;
   tickUpgrades(dt);
+  if(knock){stepKnock(dt);return}
   if(pulse.source&&!canPulse())cancelPulse();
   sprintSoundDrive=0; // Default to silent on movement-owner early returns, e.g. cutscenes.
   if(gamepad.sprint&&(padInTransit()||onLadder||grinding||demo?.carrying))stopPadSprint();
@@ -4001,9 +4134,8 @@ function step(dt){
     if(mode==='crush'){
       // Released just behind whatever closed on Joelbot (the jaws' or a ram's own release point).
       const deck=demo.works.runway,at=demo.works.crushAt||{x:deck.x,y:deck.h,z:deck.z+5.3};demo.works.crushAt=null;
-      damage(at.x,at.z);strike(1);sound('slam');
-      Object.assign(player,{x:at.x,y:at.y,z:at.z,vx:0,vy:0,vz:0});
-      resetMoves();land();jumpBuffer=0;
+      damage(at.x,at.z);strike(1);sound('slam');puff();
+      startKnock(demo.works.crushKind||'jaws',at);demo.works.crushKind=null;
       return;
     }
     if(mode==='pressureJet'){
@@ -4721,11 +4853,13 @@ function drawObjectiveCompass(benchPose){
   if(hidden||!d?.active){ui.clear();return}
   ui.draw(true,view.compassHeading(),compassInZone?null:compassGoal?.anchor,player.x,player.y,player.z,airborne,resetId,compassInZone);
 }
-const gripPrompt=document.getElementById('crawler-escape');
+const gripPrompt=document.getElementById('crawler-escape'),gripGlyph=gripPrompt.querySelector('.prompt-glyph'),gripBar=gripPrompt.querySelector('i');
+let gripMode='';
 function showGrip(){
   const g=crawlerLock()&&demo.works.chase.grab,active=g?.stage==='hold';
   gripPrompt.hidden=!active||paused;
-  if(!gripPrompt.hidden)gripPrompt.firstElementChild.style.transform='scaleX('+Math.max(0,1-g.age/1.66)+')';
+  if(!gripPrompt.hidden){const mode=actionGlyph('spin');if(mode!==gripMode)gripGlyph.innerHTML=gripMode=mode}
+  if(!gripPrompt.hidden)gripBar.style.transform='scaleX('+Math.max(0,1-g.age/1.66)+')';
 }
 function render(elapsed,benchPose){
   showGrip();
@@ -4773,6 +4907,7 @@ function render(elapsed,benchPose){
     flight,floatRest:swimmerRest(raft),swimPropelling:!!((horizontal()||vertical())&&health&&!scout&&
       !attack&&!mouseSpin&&!dazed&&!waterBurst&&!plunge&&!onLadder&&!bodySurf.age&&!demo?.sliding&&!demo?.transfer&&
       !demo?.opening?.playing&&!demo?.canopy?.intro),
+    knockRoll:knock?.roll||0,pitFall:!!(demo?.greybox&&demo.works.perimeter.fall),
     moveAge,grip,vault,airborne:airborne||offDeck,plunge,impact,protection,landingForce,landingAge,
     crouch:crouching(),combo,mega,chargedLaunch,canDash,canDouble,sprintKick,sprinting,gait,brakeTime,flipTime,dashTime,dashDuration,
     tumbleAge:tumble&&dazed?tumbleDuration-dazed:0,
@@ -4783,7 +4918,7 @@ function render(elapsed,benchPose){
     throwCounter:brace||throwCounter,slamLimp:claw?.stage==='floor'?claw.age:null,
     slide:bowlLab?.ride?1:demo?.sliding?.orange?Math.max(.01,slide):slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration,...benchPose
   });
-  drawObjectiveCompass(benchPose);
+  syncUsePrompt();drawObjectiveCompass(benchPose);
 }
 const meter=document.querySelector('output'), samples=[];
 const perfSearch=new URLSearchParams(location.search);

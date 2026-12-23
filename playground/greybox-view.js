@@ -31,6 +31,7 @@ import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
+import {worksPitView} from './works-pit-view.js?v=0.821.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
@@ -8320,7 +8321,7 @@ function pressureLineView(g,live,d,hardware,player){
         const u=sign*(W/2-.47);
         rod(tier,steel,u,.006,v,.075,.026);
         if(moving&&!wallDrive){
-          rod(fixed,ink,x+u,8+(b.lo-9)/2,z,.34,b.lo-9);
+          rod(fixed,ink,x+u,(b.lo-1+w.perimeter.pit.floor)/2,z,.34,b.lo-1-w.perimeter.pit.floor);
           rod(fixed,safety,x+u,b.lo-1.2,z,.39,.32);
           const shaft=rod(live,steel,x+u,0,z,.228,1);
           updates.push(()=>{shaft.scale.y=b.h-b.lo+.59;shaft.position.y=b.lo-1.04+shaft.scale.y/2});
@@ -8433,18 +8434,33 @@ function pressureLineView(g,live,d,hardware,player){
         varying float phase,density,warm;
         void main(){
           float i=instanceMatrix[3].x;
+          // Puffs are born throughout the open-valve interval. Their own
+          // age, not the live jet strength, controls height, spread and fade.
+          // The last puff therefore continues upward after the valve shuts.
+          float emission=2.65+.96*(i+.5)/24.;
+          float born=emission+3.7*floor((clock-emission)/3.7);
+          float age=clock-born;
+          float life=1.27+.18*sin(i*3.71);
+          float f=clamp(age/life,0.,1.);
           float a=clock*1.6+i*2.4;
-          float f=fract(clock*(1.26+.19*sin(i))+i*.618);
-          float spread=.37+f*.72;
-          float width=(.65+.95*power)*spread;
-          vec3 p=vec3((mod(i,3.)-1.)*1.22+.34*f*sin(a),
-            f*(.36+2.56*power),.65*sin(i*5.)+.31*f*cos(2.*a));
+          float opacity=born>=0.?smoothstep(0.,.095,age)*(1.-smoothstep(.53*life,life,age)):0.;
+          float width=.52+1.03*f;
+          float y=2.85*age;
+          float drift=f;
+          warm=.12*(1.-f);
+          if(warning>.5&&opacity<=.001){
+            // A low, brief amber breath from the warming nozzle.
+            float w=fract(clock*2.4+i*.618);
+            y=.32*w;drift=w*.22;width=.32+.43*w;
+            opacity=.32*(1.-w);warm=.88;
+          }
+          vec3 p=vec3((mod(i,3.)-1.)*1.22+.48*drift*sin(a),
+            y,.65*sin(i*5.)+.44*drift*cos(2.*a));
           vec4 center=modelViewMatrix*vec4(p,1.);
-          center.xy+=position.xy*vec2(width,width*(.9+.33*power));
+          center.xy+=position.xy*vec2(width,width*(1.+.25*f));
           gl_Position=projectionMatrix*center;
           phase=a+f*4.;v=uv*2.-1.;
-          density=(1.-smoothstep(.63,1.,f))*(.36+.47*power);
-          warm=warning+.55*(1.-f);
+          density=opacity*.82;
         }`,
       fragmentShader:`
         varying vec2 v;
@@ -8463,7 +8479,7 @@ function pressureLineView(g,live,d,hardware,player){
     const steam=new T.InstancedMesh(cloud,material,24);
     const index=new T.Matrix4();
     for(let i=0;i<steam.count;i++)steam.setMatrixAt(i,index.makeTranslation(i,0,0));
-    steam.boundingSphere=new T.Sphere(new T.Vector3(0,1.6,0),3.65);
+    steam.boundingSphere=new T.Sphere(new T.Vector3(0,2.05,0),4.25);
     return steam;
   }
   for(const vent of vents){
@@ -8484,14 +8500,16 @@ function pressureLineView(g,live,d,hardware,player){
     updates.push(()=>{
       const active=vent.jet>.1;
       bar.material=edge.material=active?hot:vent.warn?charging:clear;
-      steam.visible=vent.jet>0||vent.warn;
+      const clock=w.clock+vent.delay,cycle=clock%3.7;
+      steam.visible=vent.warn||cycle>=2.65||clock>=3.7&&cycle<1.45;
       if(steam.visible){
         const u=steam.material.uniforms;
-        u.clock.value=w.clock+vent.delay;
+        u.clock.value=clock;
         u.power.value=vent.jet;u.warning.value=vent.warn?1:0;
       }
     });
   }
+  updates.push(worksPitView(live,w,vaporBank,player,O));
   // A continuous service chase around the room, with lit inspection bays.
   for(const [x,z,a] of [[179,30,Math.PI],[193,12,-Math.PI/2],[179,-6,0]]){
     const bay=group(fixed,x,0,z);bay.rotation.y=a;

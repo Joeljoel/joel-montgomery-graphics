@@ -112,7 +112,14 @@ body.pad footer .keys,body.pad .touch{display:none!important}
 @media(max-width:420px){#version{padding-inline:4px;letter-spacing:normal}}
 body.fitting :is(header,footer,#pad-hint,#pause,#fps,#version,#camera-control,#camera,#splash-title,#land-title,#scout-hint){display:none!important}
 #carrier-escape{position:fixed;z-index:20;left:50%;top:69%;translate:-50% 0;display:flex;align-items:center;gap:.58em;padding:.46em .74em;border:1px solid rgba(255,211,123,.78);border-radius:9px;background:rgba(23,31,37,.93);color:#fff3d8;white-space:nowrap;font:600 clamp(12px,2.6vw,16px) system-ui;box-shadow:0 4px 13px #0007;pointer-events:none}
-#carrier-escape[hidden]{display:none}
+#carrier-escape[hidden],#use-prompt[hidden]{display:none}
+#use-prompt{position:fixed;z-index:7;left:0;top:0;width:max-content;display:flex;align-items:center;gap:.5em;max-width:88vw;padding:.32em .72em .32em .42em;border-radius:9px;background:rgba(23,31,37,.8);color:#fff;font:600 clamp(12px,2.4vw,15px) system-ui;pointer-events:none}
+#use-prompt.icon-only{padding:.3em;gap:0}
+.prompt-glyph{display:inline-flex;vertical-align:middle}
+.prompt-face{display:block;width:1.75em;height:1.75em}
+.prompt-key,.prompt-pill,.prompt-touch{display:inline-block;min-width:1.6em;box-sizing:border-box;text-align:center;padding:.16em .42em;border-radius:.35em;background:#f7f1e2;color:#19222a;font:800 .92em system-ui;letter-spacing:0}
+.prompt-pill{background:#1b2830;color:#fff;box-shadow:inset 0 0 0 1.5px #fff}
+.prompt-touch{border-radius:1em}
 #carrier-escape kbd{display:inline-block;min-width:1.55em;text-align:center;padding:.12em .23em;border-radius:4px;background:#f4cb78;color:#19222a;font:800 .92em system-ui}
 @media(max-width:650px){#carrier-escape{top:63%}}
 body:has(#shop-chat:not([hidden])) .keys{visibility:hidden}
@@ -343,7 +350,7 @@ body.pad #pause-menu #pad-insecure{display:none}
 <script src="./main-menu.js?v=0.733.0-dev"></script>
 <canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Press Escape to pause."></canvas>
 <div id="basin-fade" style="position:fixed;inset:0;background:#12395c;opacity:0;pointer-events:none;z-index:1"></div>
-<div id="crawler-escape" hidden style="white-space:nowrap;pointer-events:none;position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:max(14%,calc(env(safe-area-inset-top) + 42px));overflow:hidden;background:#ffbd21;color:#10223d;border:2px solid #10223d;box-shadow:0 2px 0 #fff8;border-radius:12px;padding:6px 22px 11px;font:1000 clamp(17px,3.8vh,34px) system-ui;letter-spacing:.04em">SPIN NOW!<i style="position:absolute;left:0;bottom:0;width:100%;height:6px;background:#10223d;transform-origin:left"></i></div>
+<div id="crawler-escape" hidden style="white-space:nowrap;pointer-events:none;position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:max(14%,calc(env(safe-area-inset-top) + 42px));overflow:hidden;background:#ffbd21;color:#10223d;border:2px solid #10223d;box-shadow:0 2px 0 #fff8;border-radius:12px;padding:6px 22px 11px;font:1000 clamp(17px,3.8vh,34px) system-ui;letter-spacing:.04em"><span class="prompt-glyph" aria-label="Spin"></span><i style="position:absolute;left:0;bottom:0;width:100%;height:6px;background:#10223d;transform-origin:left"></i></div>
 <div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden><img src="./assets/CanyonArrival.png" width="1536" height="1024" alt="Canyon Passage" decoding="async"></div><header><div id="health" role="img"></div><div><div id="score"><a id="home" href="../" title="Joel Montgomery home">Joelbot</a> · <span id="coins" aria-live="polite"></span></div><div id="major-objective" hidden></div><div id="hint"></div><div id="opening-replay-label">Opening playtest · progress isn’t saved</div></div></header>
 <section id="shop-chat" role="region" aria-labelledby="shop-who" aria-live="polite" hidden>
   <small id="shop-label"></small><strong id="shop-who"></strong><p id="shop-line"></p>
@@ -368,7 +375,9 @@ body.pad #pause-menu #pad-insecure{display:none}
 <button data-key="KeyE">Use</button><button id="water-pulse" aria-label="Hold to charge Pressure Pulse, release to fire">Pulse</button></div>
 </footer>
 
-<div id="carrier-escape" hidden aria-live="polite"><kbd>F</kbd><span>Spin to break free</span></div>
+<script src="./input-prompts.js?v=0.822.0-dev"></script>
+<div id="use-prompt" hidden aria-live="polite"></div>
+<div id="carrier-escape" hidden aria-live="polite"><span class="prompt-glyph" aria-label="Spin to break free"></span></div>
 <div id="pad-hint" hidden></div>
 <svg id="objective-compass" viewBox="-210 0 420 37" preserveAspectRatio="none" aria-hidden="true" focusable="false" hidden>
   <defs>
@@ -535,7 +544,7 @@ const parkStartup=(()=>{
   };
 })();
 </script>
-<script defer src="./audio.js?v=0.817.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.688.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.551.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.815.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./food-splash-plan.js?v=0.492.0-dev"></script><script defer src="./hub-splash-plan.js?v=0.680.0-dev"></script><script defer src="./greybox.js?v=0.817.0-dev"></script><script defer src="./park-enemies.js?v=0.744.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.490.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.486.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.740.0-dev"></script><script defer src="./boss.js?v=0.634.0-dev"></script><script defer src="./chase.js?v=0.622.0-dev"></script><script defer src="./works-chase.js?v=0.636.0-dev"></script><script defer src="./objective-compass.js?v=0.524.0-dev"></script><script defer src="./completion.js?v=0.654.0-dev"></script><script defer src="./controls-diagram.js?v=0.686.0-dev"></script><script defer src="./game.js?v=0.818.0-dev"></script>
+<script defer src="./audio.js?v=0.823.0-dev"></script><script defer src="./progress.js?v=0.25.0-dev"></script><script defer src="./slide-park.js?v=0.688.0-dev"></script><script defer src="./arrival.js?v=0.25.0-dev"></script><script defer src="./lands.js?v=0.551.0-dev"></script><script defer src="./tutorial-terrain.js?v=0.815.0-dev"></script><script defer src="./tutorial-arena.js?v=0.190.0-dev"></script><script defer src="./food-splash-plan.js?v=0.492.0-dev"></script><script defer src="./hub-splash-plan.js?v=0.680.0-dev"></script><script defer src="./greybox.js?v=0.821.0-dev"></script><script defer src="./park-enemies.js?v=0.744.0-dev"></script><script defer src="./wardrobe-ui.js?v=0.490.0-dev"></script><script defer src="./wave-spares.js?v=0.403.0-dev"></script><script defer src="./lazy-spares.js?v=0.403.0-dev"></script><script defer src="./spare-fleet.js?v=0.486.0-dev"></script><script defer src="./bowl-lab.js?v=0.234.0-dev"></script><script defer src="./thrower.js?v=0.740.0-dev"></script><script defer src="./boss.js?v=0.634.0-dev"></script><script defer src="./chase.js?v=0.622.0-dev"></script><script defer src="./works-chase.js?v=0.636.0-dev"></script><script defer src="./objective-compass.js?v=0.524.0-dev"></script><script defer src="./completion.js?v=0.654.0-dev"></script><script defer src="./controls-diagram.js?v=0.820.0-dev"></script><script defer src="./game.js?v=0.823.0-dev"></script>
 <script type="module">
-parkStartup(()=>import('./view.js?v=0.818.0-dev'));
+parkStartup(()=>import('./view.js?v=0.821.0-dev'));
 </script></body></html>

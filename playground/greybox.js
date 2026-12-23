@@ -6497,10 +6497,10 @@ function pumpGallery(d,bed){
     }
     if(w.pipe)return ['Transfer pipe · Drain to the coolant gallery',w.drain];
     if(p.z-dz> -6&&p.x>O+130){
-      if(!d.aboard(p,w.mouth)&&p.y<8.2)return ['Board piston 1 when it lowers',w.pistons[0]];
-      if(p.y<10)return ['Ride the first piston up',w.pistons[0]];
+      if(p.x<O+165&&!d.aboard(p,w.mouth)&&p.y<8.2)return ['Board piston 1 when it lowers',w.pistons[0]];
+      if(p.x<O+165&&p.y<10)return ['Ride the first piston up',w.pistons[0]];
       if(p.x<O+146)return ['Jump across the piston heads',w.runway];
-      if(p.x>O+165&&p.y>10){
+      if(p.x>O+165){
         const t=w.perimeter;
         if(p.x>t.line.x-2.6&&p.y<25.8){
           if(d.aboard(p,t.lower))return ['Ride up · Go right',t.returnStart];
@@ -6946,7 +6946,10 @@ function pressureLine(w,d,block){
   block(164,-6.5,2,3,40);
   block(164,-2.5,2,5,20.4);
   const lintel=block(164,-2.5,2,5,40,'pumpWall',25.4);
-  block(179,12,28,36,8,'works');
+  // The room drops past the hall floor into a machinery pit. The slab is only
+  // the closed bottom. Joelbot meets the machines at pit.contact first.
+  const pit={floor:-3.6,contact:-.9};
+  block(179,12,28,36,pit.floor,'works',pit.floor-.5);
   for(const z of [-7,31])block(179,z,28,2,40);
   block(194,12,2,40,40);
 
@@ -6973,7 +6976,7 @@ function pressureLine(w,d,block){
   const jet={charge:0,age:2};
   const line=deck(190.35,9.675,4.6,19.05,27.5);
   // Solid end stops keep the switchbacks in the same plane.
-  block(190.35,-.25,4.6,.65,25.7,'pumpWall',8);
+  block(190.35,-.25,4.6,.65,25.7,'pumpWall',pit.floor);
   block(190.35,24.14,4.6,.65,32,'pumpWall',20.45);
   const vents=[17.7,10.1].map((z,i)=>({z:z+dz,delay:i*1.85,warn:false,jet:0}));
   const turn2=deck(190.35,-2.5,5.3,5.3,27.5);
@@ -6983,9 +6986,22 @@ function pressureLine(w,d,block){
   // Project onto a rounded centreline. A wider, concentric easing zone
   // turns the camera before the feet enter each quarter circle.
   const south=turn1.z,north=turn2.z,east=line.x,r=2.35;
-  const track=w.perimeter={partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,returnStart,returnEnd,shuttle,vents,
+  // Read-only fall state for the camera, pose and the queued chasm scream.
+  // joelbot:works-fall fires start, then either recover, or impact and reset.
+  let falls=0;
+  const fallCue=(phase,p)=>globalThis.dispatchEvent?.(new CustomEvent('joelbot:works-fall',
+    {detail:{phase,id:track.fall.id,x:p.x,y:p.y,z:p.z}}));
+  // Could the present arc, with ordinary air steering, still meet a platform?
+  const catchable=p=>[...decks,w.mouth].some(b=>{
+    const drop=p.y-b.h;if(drop<-.2)return false;
+    const t=(p.vy+Math.sqrt(p.vy*p.vy+48*Math.max(0,drop)))/24;
+    return Math.abs(p.x+p.vx*t-b.x)<b.w/2+.8&&Math.abs(p.z+p.vz*t-b.z)<b.d/2+.8;
+  });
+  const track=w.perimeter={pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,returnStart,returnEnd,shuttle,vents,
+    endFall(p){if(!track.fall)return;fallCue('reset',p);track.fall=null;track.cuts++},
     sample(p){
-      if(!w.tripped||w.pipe||p.x<O+165.1||p.x>east+2.7||p.z<north-3.5||p.z>south+3.55||p.y<10)return null;
+      const fall=track.fall;
+      if(!w.tripped||w.pipe||p.x<O+165.1||p.x>east+2.7||p.z<north-3.5||p.z>south+3.55||p.y<(fall?pit.floor-4:10))return null;
       const upper=p.z<(north+south)/2,side=upper?-1:1;
       const x=east-p.x,z=side*((upper?north:south)-p.z);
       const angle=x>=r?0:z>=r?Math.PI/2:Math.atan2(r-x,r-z);
@@ -6994,7 +7010,7 @@ function pressureLine(w,d,block){
       // On the two lower runs the north dock is a stop, not a turn.
       // Once across the north bend, the deep hoist belongs to the
       // intake wall even when its deck is below the upper press run.
-      const mix=x>=r?1:Math.max(0,Math.min(1,(p.y-22)/4));
+      const mix=x>=r?1:Math.max(0,Math.min(1,((fall?fall.y0:p.y)-22)/4));
       const arc=(1-(1-k*k*(3-2*k))*(upper?mix*mix*(3-2*mix):1))*Math.PI/2;
       const depth=x>=r?-z:z>=r?-x:Math.hypot(r-x,r-z)-r;
       return {yaw:Math.PI+(upper?Math.PI-arc:arc),tx:Math.cos(turn),tz:-Math.sin(turn),
@@ -7043,7 +7059,7 @@ function pressureLine(w,d,block){
   const ease=t=>t*t*(3-2*t);
   const stroke=t=>t<1.1?0:t<3.1?ease((t-1.1)/2):t<4.65?1:t<5?1-((t-4.65)/.35)**2:0;
   w.resetLine=()=>{
-    w.clock=0;w.pipe=null;w.warning=false;track.safe=first;shuttle.z=dz+9.3;jet.age=2;jet.charge=0;
+    w.clock=0;w.pipe=null;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+9.3;jet.age=2;jet.charge=0;
     for(const b of lifts){b.h=b.lo;b.audioMoving=false}shuttle.audioMoving=false;
     for(const v of vents){v.warn=false;v.jet=0}
     for(const b of w.pistons){b.h=b.previousH=b.lo;b.thickness=b.h-8;b.warn=false}
@@ -7088,16 +7104,26 @@ function pressureLine(w,d,block){
       if(!oldJet&&v.jet>0)globalThis.joelAudio?.parkAt(d,'works_vent_burst',east,trench.h,v.z,14,.43);
       if(v.jet>.1&&Math.abs(p.x-east)<2.42&&Math.abs(p.z-v.z)<1.04&&
         p.y>=trench.h-.1&&p.y<trench.h+v.jet*2.9){
-        w.crushAt={x:east,y:trench.h,z:v.z+3.3};return 'crush';
+        w.crushKind='steam';w.crushAt={x:east,y:trench.h,z:v.z+3.3};return 'crush';
       }
     }
     if(p.x>O+165&&p.x<east+3&&p.z>=north-3.5&&p.z<south+3.55&&!w.pipe){
       for(const b of [first,shelf,turn1,returnStart,returnEnd,turn2,pocket,last])if(d.aboard(p,b))track.safe=b;
-      const low=p.z<north+4&&p.x<east-2.7?24:11;
-      if(p.y<low&&p.vy<=0){
-        const b=track.safe;w.crushAt={x:b.x,y:b.h,z:b.z};return 'crush';
+      for(const b of decks)if(d.aboard(p,b))track.footing=b.h;
+      // A miss stays an ordinary fall, all the way to the machinery.
+      const missed=p.vy<=0&&(track.fall?p.y<8||!catchable(p):p.y<8||p.vy<-6&&p.y<track.footing-1.8&&!catchable(p));
+      if(missed&&!track.fall){track.fall={id:++falls,age:0,y0:p.y,hit:false};fallCue('start',p)}
+      else if(track.fall&&!missed){fallCue('recover',p);track.fall=null}
+      if(track.fall)track.fall.age+=dt;
+      if(p.y<8){
+        p.x=Math.max(O+165.6,Math.min(O+192.4,p.x));
+        p.z=Math.max(dz-5.4,Math.min(dz+29.4,p.z));
       }
-    }
+      if(p.y<=pit.contact&&p.vy<=0){
+        p.y=pit.contact;track.fall.hit=true;fallCue('impact',p);
+        const b=track.safe;w.crushKind='pit';w.crushAt={x:b.x,y:b.h,z:b.z};return 'crush';
+      }
+    }else if(track.fall&&!p.ghost){fallCue('recover',p);track.fall=null}
     for(const b of w.pistons){
       const rider=d.aboard(p,b),t=(w.clock+5-b.delay)%5;
       b.previousH=b.h;b.warn=t>=4&&t<4.65;
@@ -7113,7 +7139,7 @@ function pressureLine(w,d,block){
       const before=b.h-b.thickness,riding=d.aboard(p,b);b.h=bottom+b.thickness;if(riding)p.y=b.h;
       if(bottom===b.lo&&before>b.lo)globalThis.joelAudio?.parkAt(d,'works_ram_drop',b.x,b.lo,b.z,24,.67);
       if(bottom<before&&Math.abs(p.x-b.x)<b.w/2+.16&&Math.abs(p.z-b.z)<b.d/2+.16&&p.y>=b.lo-.05&&p.y<bottom+.05&&p.y+1.6>bottom){
-        w.crushAt={x:b.x,y:b.lo,z:b.z+b.d/2+1.6};return 'crush';
+        w.crushKind='ram';w.crushAt={x:b.x,y:b.lo,z:b.z+b.d/2+1.6};return 'crush';
       }
     }
     const t=w.clock%4,old=w.jaws[1].x-runway.x-3;
@@ -7127,7 +7153,7 @@ function pressureLine(w,d,block){
       b.x=next;
     }
     if(Math.abs(z)<2.06&&p.y>=runway.h-.01&&p.y<18.6&&Math.abs(x)<=old+.17&&gap<old){
-      if(gap<.32){w.crushAt={x:runway.x,y:runway.h,z:dz+8.2};return 'crush'}
+      if(gap<.32){w.crushKind='jaws';w.crushAt={x:runway.x,y:runway.h,z:dz+8.2};return 'crush'}
       p.x=runway.x+Math.sign(x)*Math.min(Math.abs(x),gap-.17);
     }
     if(jet.charge===1){
