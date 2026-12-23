@@ -1,5 +1,6 @@
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.682.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.713.0-dev';
+import {pondSpineOccluders} from './works-occlusion.js?v=0.717.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.592.0-dev';
@@ -32,7 +33,7 @@ import {worksChaseView} from './works-chase-view.js?v=0.711.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.705.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
-import {palmGarden} from './palm-garden.js?v=0.541.0-dev';
+import {palmGarden} from './palm-garden.js?v=0.719.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=0.701.0-dev';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.537.0-dev';
@@ -1895,7 +1896,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   part(shallows,new T.CylinderGeometry(13.2,13.2,4.2,64,1,true),new T.MeshPhongMaterial({color:0xb18464,side:T.DoubleSide}),-62,20.36,-92);
   const quick=bake(shallows);
   // Each fixed run and the lamps on its terminals, lit together by the relay.
-  let runs=null;
+  let runs=null,pondSpineProof=()=>null;
   parkAsset('ReedwaterPassage',root=>{
     root.traverse(m=>{
       if(m.isMesh&&/^(Scalloped|South_spill|Shoals)/.test(m.name)){
@@ -1909,7 +1910,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(line?.isMesh)line.material=line.material.clone();
       return {on,line,glow,live:root.getObjectByName(name+'_live'),dead:root.getObjectByName(name+'_dead')};
     });
-    live.add(root);shallows.visible=false;quick.geometry.dispose()
+    live.add(root);shallows.visible=false;quick.geometry.dispose();
+    pondSpineProof=pondSpineOccluders(root.getObjectByName('Scalloped_banks'),O)
   },'reedwater-707');
   // Knotted wire with an actual submerged opening below the short screens.
   const twine=document.createElement('canvas');twine.width=twine.height=64;
@@ -7006,6 +7008,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     try{draw(montage.active&&d.active?montage.present(s,warm):s,camera)}finally{montage.restore()}
   };
   shell.montage=montage;
+  shell.pondOccluders=()=>d.active&&live.visible?pondSpineProof():null;
   shell.chooseSpatial=(camera,renderer)=>{if(d.active)chooseSpatialBatches([...railCells,shellCells],camera,scene,renderer)};
   galleryOccluders.sort((a,b)=>a.z-b.z);
   shell.wallOccluders=()=>d.active&&g.visible&&galleryOccluders.length===2&&galleryOccluders.every(w=>!w.b.broken)&&

@@ -188,3 +188,15 @@ body.pad #pause-key-help{display:none}
  #pause-menu #controls-back{top:-4px;left:calc(var(--sheet-width) - 288px)}
 }
 @media(max-height:500px) and (max-width:780px) and (orientation:landscape){#pause-menu :is(#controls-device-title,#controls-page #controls-device-note){display:none}#pause-menu #controls-page .controls-top button{flex:1 1 auto;min-width:0;font-size:23px;white-space:nowrap}}
+
+/* A sixth keycap extends the main stack without altering the options stack. */
+#pause-menu .pause-cap[data-row="5"]{left:27.50px;top:380.50px;width:296.50px;height:86.50px;--cap-idle:url("./assets/pause/cap-4-idle.png");--cap-active:url("./assets/pause/cap-4-active.png");--face:matrix3d(0.948680266791,-0.0512308897505,0,6.61125382252e-05,0.0699424445542,0.947692086167,0,-4.79470595887e-05,0,0,1,0,6.5938398838,16.5119705796,0,1)}
+#pause-menu .pause-cap[data-row="5"]{--face-affine:matrix(0.929441327,-0.0512850197,0.0704857077,0.95154972,6.59383988,16.5119706);--enter-delay:120ms}
+#pause-menu #pause-main .pause-stack{height:478px}
+#pause-menu[data-page=main][open].closing .pause-cap{animation-duration:155ms}
+#pause-menu[data-page=main][open].closing .pause-cap[data-row="0"]{--exit-delay:130ms}
+#pause-menu[data-page=main][open].closing .pause-cap[data-row="1"]{--exit-delay:106ms}
+#pause-menu[data-page=main][open].closing .pause-cap[data-row="2"]{--exit-delay:82ms}
+#pause-menu[data-page=main][open].closing .pause-cap[data-row="3"]{--exit-delay:58ms}
+#pause-menu[data-page=main][open].closing .pause-cap[data-row="4"]{--exit-delay:34ms}
+#pause-menu[data-page=main][open].closing .pause-cap[data-row="5"]{--exit-delay:10ms}

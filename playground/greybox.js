@@ -418,7 +418,7 @@ function createGreybox(){
   // promote a player crossing underneath either tier.
   function fountainStep(r,h,profile,cover){
     const inside=(x,z)=>(x-fountain.x)**2+(z-fountain.z)**2<=r*r&&!cover?.contains(x,z);
-    return {kind:'fountainStep',x:fountain.x,z:fountain.z,w:2*r,d:2*r,h:PLAZA+h,
+    return {kind:'fountainStep',footprintBox:true,x:fountain.x,z:fountain.z,w:2*r,d:2*r,h:PLAZA+h,
       demo:true,noClimb:true,oneWay:true,thickness:.12,contains:inside,
       topAt:(x,z)=>PLAZA+profile(hyp(x-fountain.x,z-fountain.z))};
   }
@@ -1292,7 +1292,7 @@ null,
 null].map((spot,i)=>{
     if(!spot)return null;
     const [x,z,radius]=spot,island=i<isleCount;
-    return {x:origin+x,z,radius,w:2.2*radius,d:2.2*radius,h:22,thickness:island?3.5:1.6,
+    return {x:origin+x,z,radius,w:2.2*radius,d:2.2*radius,footprintBox:true,h:22,thickness:island?3.5:1.6,
       kind:island?'isle':'stone',pondPart:true,noClimb:true,demo:true,
       contains(X,Z){
         const dx=X-origin-x,dz=Z-z;if(Math.abs(dx)>1.1*radius||Math.abs(dz)>1.1*radius)return false;
@@ -1306,7 +1306,7 @@ null].map((spot,i)=>{
   const ridgePlan=pondRidgePlan();
   const ridgePart=(outline,[cx,cz],extra)=>{
     const w=2*Math.max(...outline.map(q=>Math.abs(q[0]-cx))),deep=2*Math.max(...outline.map(q=>Math.abs(q[1]-cz)));
-    return {x:origin+cx,z:cz,w,d:deep,h:22,kind:'isle',pondPart:true,noClimb:true,demo:true,outline,
+    return {x:origin+cx,z:cz,w,d:deep,footprintBox:true,h:22,kind:'isle',pondPart:true,noClimb:true,demo:true,outline,
       contains:(X,Z)=>Math.abs(X-origin-cx)<=w/2&&Math.abs(Z-cz)<=deep/2&&inPoly(outline,X-origin,Z),...extra};
   };
   const lowLanding=ridgePart(ridgePlan.landing,ridgePlan.low,{thickness:3.5,radius:2.7});
@@ -2070,7 +2070,7 @@ null].map((spot,i)=>{
       return false;
     };
     const b=shaped((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0,top,'palmSouthReturn',near,top-base);
-    b.palmSouthReturn=true;
+    b.palmSouthReturn=true;b.footprintBox=true;
     if(base>PLAZA){b.base=base;b.riverPart=true}
   }
   const bruiserTarget={
@@ -2210,7 +2210,7 @@ null].map((spot,i)=>{
       d.roster.load(roll,{store:terraceGreeted||regenAvailable,court:canopy.mask===7,crawler:works.breach.done,key:milestone()});
       chuteWave.settle();
     },
-    save({existingOnly=false}={}){d.roster?.progress(milestone());if(testing)return false;try{if(!existingOnly||localStorage.getItem(key)!==null)localStorage.setItem(key,snapshot());return true}catch{available=false;return false}},
+    save({existingOnly=false}={}){if(globalThis.joelTitle?.active)return false;d.roster?.progress(milestone());if(testing)return false;try{if(!existingOnly||localStorage.getItem(key)!==null)localStorage.setItem(key,snapshot());return true}catch{available=false;return false}},
     mark(id){if(stop!==id){stop=id;this.save()}},
     tick(p){
       if(p.vy!==0)return;
@@ -2629,7 +2629,7 @@ null].map((spot,i)=>{
       }
       let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,hi=-1e9,lo=1e9;for(const q of pts){x0=Math.min(x0,q.x-origin);x1=Math.max(x1,q.x-origin);z0=Math.min(z0,q.z);z1=Math.max(z1,q.z);hi=Math.max(hi,q.y);lo=Math.min(lo,q.y)}
       const sh=shaped((x0+x1)/2,(z0+z1)/2,x1-x0+6,z1-z0+6,hi+3.4,'orangeShell',(x,z)=>pts.some(q=>Math.hypot(q.x-origin-x,q.z-z)<2.5),hi+3.4-lo+2);
-      sh.orangeShell=true;return sh});
+      sh.orangeShell=true;sh.footprintBox=true;return sh});
     return o;
   };
   const orange=d.orange=orangeLeg(LA,'a');orange.next=orangeLeg(LB,'b');
@@ -3372,11 +3372,11 @@ null].map((spot,i)=>{
     const x0=Math.min(a[0],b[0])-half-1,x1=Math.max(a[0],b[0])+half+1,z0=Math.min(a[1],b[1])-half-1,z1=Math.max(a[1],b[1])+half+1;
     const deck=shaped((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0,Math.max(h0,h1)+bump,kind,(x,z)=>{const u=along(x,z);return u>=0&&u<=L&&Math.abs(across(x,z))<half},.6);
     // Level for 0.8 at each end: flat before any neighbour's 0.16 collision edge starts.
-    deck.topAt=(X,Z)=>{const t=clamp((along(X-origin,Z)-.8)/(L-1.6));return h0+(h1-h0)*t+bump*Math.sin(Math.PI*t)};
+    deck.footprintBox=true;deck.topAt=(X,Z)=>{const t=clamp((along(X-origin,Z)-.8)/(L-1.6));return h0+(h1-h0)*t+bump*Math.sin(Math.PI*t)};
     for(const side of [-1,1]){
       const rail=shaped((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0,Math.max(h0,h1)+bump+1.2,'bridgeRail',(x,z)=>{const u=along(x,z),v=across(x,z)*side;return u>=.8&&u<=L-.8&&v>=half&&v<half+.25},Math.abs(h0-h1)+bump+1.6);
       // Solid only over the rail's own height band along the slope, so nothing below is walled off.
-      rail.topAt=(X,Z)=>deck.topAt(X,Z)+1.2;rail.noClimb=true;canopy.rails.push(rail);
+      rail.footprintBox=true;rail.topAt=(X,Z)=>deck.topAt(X,Z)+1.2;rail.noClimb=true;canopy.rails.push(rail);
     }
     Object.assign(deck,{a,b,half,h0,h1,L});return deck;
   }
@@ -3825,18 +3825,18 @@ null].map((spot,i)=>{
           return [(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...zs)+Math.max(...zs))/2,Math.max(...xs)-Math.min(...xs)+.2,Math.max(...zs)-Math.min(...zs)+.2]};
         const [cx,cz,w,dd]=box(u0,u1,-half,half);
         const piece=shaped(cx,cz,w,dd,hi+.01,kind,(x,z)=>{const u=along(x,z);return u>=u0&&u<=u1&&Math.abs(across(x,z))<half},hi+.01-(lo-.6));
-        piece.topAt=(X,Z)=>top(X-origin,Z);piece.timberStair=true;pieces.push(piece);
+        piece.footprintBox=true;piece.topAt=(X,Z)=>top(X-origin,Z);piece.timberStair=true;pieces.push(piece);
         if(!rails)continue;
         for(const side of [-1,1]){
           const r0=Math.max(u0,.8,s>0?trimAt(s-1,s):0),r1=Math.min(u1,L-.8,s<P.length-2?L-trimAt(s,s+1):L);if(r1<=r0)continue;
           const [rx,rz,rw,rd]=box(r0,r1,side*half,side*(half+.25));
           const rail=shaped(rx,rz,rw,rd,hi+1.21,'bridgeRail',(x,z)=>{const u=along(x,z),v=across(x,z)*side;return u>=r0&&u<=r1&&v>=half&&v<half+.25},hi+1.21-(lo-.4));
-          rail.topAt=(X,Z)=>top(X-origin,Z)+1.2;rail.noClimb=true;canopy.rails.push(rail);pieces.push(rail);
+          rail.footprintBox=true;rail.topAt=(X,Z)=>top(X-origin,Z)+1.2;rail.noClimb=true;canopy.rails.push(rail);pieces.push(rail);
         }
       }
       // Joint pad (no rail gap leaves a wedge open at a bend) at every interior corner.
       if(s>0){const pad=shaped(a[0],a[1],2*half+.4,2*half+.4,a[2]+.001,kind,(x,z)=>Math.hypot(x-a[0],z-a[1])<half+.15,.6);const sA=segs[s-1],sB=segs[s],on=(sg,x,z)=>sg.profile(Math.max(0,Math.min(sg.L,sg.along(x,z))));
-        pad.topAt=(X,Z)=>{const x=X-origin;return Math.max(groundAt(x,Z),Math.min(on(sA,x,Z),on(sB,x,Z)))};pieces.push(pad)}
+        pad.footprintBox=true;pad.topAt=(X,Z)=>{const x=X-origin;return Math.max(groundAt(x,Z),Math.min(on(sA,x,Z),on(sB,x,Z)))};pieces.push(pad)}
     }
     const sp={pts:P,segs,pieces,half,bump,kind,a:P[0].slice(0,2),b:P.at(-1).slice(0,2),
       topAt:(X,Z)=>{const x=X-origin;for(const s of segs){const u=s.along(x,Z);if(u>=0&&u<=s.L&&Math.abs(s.across(x,Z))<half)return s.top(x,Z)}return groundAt(x,Z)}};
@@ -3876,7 +3876,7 @@ null].map((spot,i)=>{
     const kit=d.palm.court.kit,{h,tree,tables,guards}=rest;
     const solid=[];
     const disc=(x,z,r,top,thickness,kind='picnic')=>{
-      const b=shaped(x,z,2*r,2*r,top,kind,(u,v)=>hyp(u-x,v-z)<r,thickness);solid.push(b);return b;
+      const b=shaped(x,z,2*r,2*r,top,kind,(u,v)=>hyp(u-x,v-z)<r,thickness);b.footprintBox=true;solid.push(b);return b;
     };
     // Square to the boards: flat faces let a shoulder slide past on either axis.
     solid.push(bed(tree.x,tree.z,2*tree.r,2*tree.r,h+tree.seat,'picnic',tree.seat));

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.714.0-dev';
+const buildVersion='0.720.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -2373,6 +2373,7 @@ function openWardrobe(){
   wardrobe.open(equipped);
 }
 function press(key){
+  if(globalThis.joelTitle?.active)return;
   if(finale?.active)return;
   // E can return without entering the held-key set: consume its edge for visuals too.
   if(key==='KeyE')costumeUse++;
@@ -2493,19 +2494,21 @@ function cycleDiagram(step=1){
 }
 document.addEventListener('pointerdown',e=>{if(!paused)lastControlInput=e.pointerType==='touch'?'touch':'keyboard'},{capture:true,passive:true});
 document.addEventListener('keydown',e=>{if(!paused&&!e.metaKey&&!e.ctrlKey&&!e.altKey)lastControlInput='keyboard'},{capture:true});
-const devTools=document.querySelector('#pause-dev');
+const devTools=document.querySelector('#pause-dev'),titleButton=document.querySelector('#return-title');
+let returningToTitle=false,frameRequest=0;
 let pausePressTimer=0,pressedMenuButton=null,allowMenuClick=false,pauseExitTimer=0;
 function fitPause(){
   const w=innerWidth,h=innerHeight,portrait=w<640&&h>w;
   const left=portrait?14:Math.max(13,w*.055);
   // Fill a predictable portion of the viewport, with no arbitrary desktop cap.
   // Respect the actual stack height on short screens and width on portrait.
-  const responsive=Math.min(Math.max(.44,(h-(h<500?52:75))/625),(w-left-16)/352,portrait?Infinity:w/1140);
+  const shellHeight=pauseMenu.dataset.page==='main'&&!titleButton.hidden?680:610;
+  const responsive=Math.min(Math.max(.38,(h-(h<500?52:75))/(shellHeight+15)),(w-left-16)/352,portrait?Infinity:w/1140);
   const scale=responsive>1.2?1.2+(responsive-1.2)*.50:responsive;
   pauseMenu.style.setProperty('--pause-scale',String(scale));
   pauseMenu.style.setProperty('--pause-help-scale',String(Math.max(.85,Math.min(1.55,scale))));
   pauseMenu.style.setProperty('--pause-left',left+'px');
-  pauseMenu.style.setProperty('--pause-top',Math.max(8,(h-610*scale)*.46-6*scale)+'px');
+  pauseMenu.style.setProperty('--pause-top',Math.max(8,(h-shellHeight*scale)*.46-6*scale)+'px');
 }
 addEventListener('resize',fitPause);
 function cancelMenuPress(){
@@ -2520,6 +2523,7 @@ function showPausePage(page,focus=true,target=null){
   pauseMenu.dataset.page=page;
   pauseMenu.setAttribute('aria-labelledby',({main:'menu-title',options:'options-title',camera:'camera-title',controls:'controls-title',controller:'controller-title',credits:'credits-title'})[page]);
   if(page==='controls')refreshControlDiagram();
+  fitPause();
   if(focus){(target||pages[page].querySelector('button:not(:disabled):not([hidden]),input')).focus({preventScroll:true});markMenuFocus()}
 }
 function markMenuFocus(){
@@ -2552,6 +2556,7 @@ function showCredits(open){
   showPausePage(open?'credits':'main',true,open?document.querySelector('#credits-back'):creditsButton);
 }
 function pauseGame(){
+  if(globalThis.joelTitle?.active)return;
   closeChat();
   if(paused||openingReplay&&(!replayStarted||replayLeaving||demo?.opening?.playing))return;
   padStop();gamepad.repeat=.28;paused=true;
@@ -2583,6 +2588,7 @@ function pauseGame(){
   document.querySelector('#reset').textContent=testing?'Restart test':'↺ Reset';
   confirmingReset=false;
   clearTimeout(pauseExitTimer);pauseExitTimer=0;pauseMenu.classList.remove('closing');
+  titleButton.hidden=!demo?.greybox||isolatedGame||!globalThis.joelTitle?.allowed;
   showPausePage('main',false);fitPause();
   devTools.open=!(innerWidth<640&&innerHeight>innerWidth);
   pauseMenu.showModal();
@@ -2599,6 +2605,7 @@ function beginPauseExit(relock=true,pressed=false){
   pauseExitTimer=setTimeout(()=>{pauseExitTimer=0;resumeGame(relock)},300);
 }
 function resumeGame(relock=true){
+  if(globalThis.joelTitle?.active)return;
   if(!paused||replayPreview||openingReplay&&(!replayStarted||replayLeaving))return;
   flushPauseSave();
   clearTimeout(pauseExitTimer);pauseExitTimer=0;pauseMenu.classList.remove('closing');
@@ -2628,22 +2635,37 @@ document.querySelector('#pause').onclick=pauseGame;
 }
 {const b=document.querySelector('#scout');b.hidden=false;b.onclick=()=>{setScout(!scout);resumeGame()}}
 document.querySelector('#resume').onclick=()=>beginPauseExit(true);
+titleButton.onclick=()=>{
+  const title=globalThis.joelTitle;
+  if(!paused||!pauseMenu.open||!demo?.greybox||isolatedGame||!title?.allowed)return;
+  // Bank real checkpoint progress once. Developer test runs must not overwrite it.
+  pauseSavePending=false;
+  if(!demo.parkSave.testing&&!demo.parkSave.save()){
+    document.querySelector('#checkpoint-name').textContent='Could not save progress · Resume to keep playing';return;
+  }
+  returningToTitle=true;
+  if(!title.enter()){returningToTitle=false;return}
+  cancelAnimationFrame(frameRequest);frameRequest=0;fpsReset();cancelMenuPress();
+  pauseMenu.close();devTools.hidden=false;
+  const still=document.querySelector('#pause-blurred-scene');still.hidden=true;still.width=still.height=1;
+  globalThis.joelAudio?.pause?.(true);audioLab?.pause(true);
+};
 optionsButton.onclick=()=>showPausePage('options');
 controlsButton.onclick=()=>showPausePage('controls');
 controlsDevice.onclick=()=>cycleDiagram(1);
 controlsSettings.onclick=()=>padSetup(true,'controls');
 document.querySelector('#controls-back').onclick=()=>showPausePage('main',true,controlsButton);
-document.querySelector('#options-back').onclick=()=>showPausePage('main',true,optionsButton);
+document.querySelector('#options-back').onclick=()=>{if(!closeTitleSubmenu())showPausePage('main',true,optionsButton)};
 cameraButton.onclick=()=>showPausePage('camera');
 document.querySelector('#camera-back').onclick=()=>showPausePage('options',true,cameraButton);
 creditsButton.onclick=()=>showCredits(true);
-document.querySelector('#credits-back').onclick=()=>showCredits(false);
+document.querySelector('#credits-back').onclick=()=>{if(!closeTitleSubmenu())showCredits(false)};
 pauseMenu.oncancel=e=>{
   e.preventDefault();
   menuBack(false);
 };
 // A queued close from an earlier pause must not close a newly reopened dialog.
-pauseMenu.onclose=()=>{if(!pauseMenu.open)resumeGame(false)};
+pauseMenu.onclose=()=>{if(!pauseMenu.open&&!globalThis.joelTitle?.active)resumeGame(false)};
 // Keep physical boost edges separate from the held actions and from Shift.
 const PAD={cross:0,circle:1,square:2,triangle:3,l1:4,r1:5,l2:6,r2:7,options:9,l3:10,r3:11,up:12,down:13,left:14,right:15};
 const gamepad={index:null,down:new Set(),keys:new Set(),blocked:false,last:0,repeat:0,
@@ -2817,8 +2839,15 @@ function menuAdjust(step){
     e.value=String(Math.max(+e.min,Math.min(+e.max,+e.value+step*(+e.step||1)*(e===sensitivity?1:5))));e.oninput?.({target:e});
   }
 }
+function closeTitleSubmenu(){
+  const title=globalThis.joelTitle;
+  if(!title?.active||!title.submenu)return false;
+  cancelMenuPress();if(pauseMenu.open)pauseMenu.close();
+  devTools.hidden=false;showPausePage('main',false);title.returnFromSubmenu();return true;
+}
 function menuBack(relock=true){
   if(pauseExitTimer)return;
+  if(globalThis.joelTitle?.active&&(!optionsPage.hidden||!creditPage.hidden)){closeTitleSubmenu();return}
   cancelMenuPress();
   if(padPage&&!padPage.hidden)padSetup(false);
   else if(!cameraPage.hidden)showPausePage('options',true,cameraButton);
@@ -2930,6 +2959,7 @@ addEventListener('gamepaddisconnected',e=>{if(e.gamepad?.index===gamepad.index){
 // a keydown; it must not also resume.
 let lockPauseAt=-1e9;
 onkeydown=e=>{
+  if(globalThis.joelTitle?.active&&!globalThis.joelTitle.submenu)return;
   if(speaker==='counter'){
     if(e.code==='Tab')return;
     e.preventDefault();
@@ -3007,7 +3037,7 @@ onkeydown=e=>{
     physicalKeys.add(e.code);press(e.code);
   }
 };
-onkeyup=e=>{if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();physicalKeys.delete(e.code);release(e.code)};
+onkeyup=e=>{if(globalThis.joelTitle?.active)return;if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();physicalKeys.delete(e.code);release(e.code)};
 document.querySelectorAll('[data-key]').forEach(b=>{
   b.onpointerdown=e=>{if(claim(e,b,b.dataset.key))press(b.dataset.key)};
 });
@@ -3034,6 +3064,7 @@ function releaseMouse(){
   }
 }
 function captureMouse(){
+  if(globalThis.joelTitle?.active)return;
   if(speaker||labOn||fitting||finale?.waiting||paused||locked||requesting||unlocking||!canvas.requestPointerLock||document.hidden||
      document.hasFocus?.()===false||globalThis.matchMedia?.('(pointer:coarse)').matches)return;
   restoreLockOnFocus=true;
@@ -4074,6 +4105,25 @@ function step(dt){
   const swimming=flight==='float'||flight==='submerged'||skim>0;
   const currentPool=swimming?basin():null;
   const planing=followBreaker(dt,currentPool,inputX,inputZ);
+  // The horizontal axis sweeps and floor search occur in the same fixed
+  // step, after the park has advanced its moving platforms. Reuse an
+  // ordered list of rectangular footprints near those probes. Custom
+  // polygons, round bodies, moving/height-changing pieces and special
+  // headland fits always remain in the list; exact collision is unchanged.
+  let footprintList=null,footprintX=0,footprintZ=0;
+  function collisionCandidates(x,z){
+    if(!demo?.greybox)return platforms;
+    if(!footprintList||Math.abs(x-footprintX)>1||Math.abs(z-footprintZ)>1){
+      footprintX=x;footprintZ=z;footprintList=[];
+      const special=demo.entryHeadlandFit?.wall;
+      for(const b of platforms){
+        if(((b.contains||b.radius)&&!b.footprintBox)||b.previousH!==undefined||b.car!==undefined||b.side!==undefined||b===special||
+           !Number.isFinite(b.x)||!Number.isFinite(b.z)||!Number.isFinite(b.w)||!Number.isFinite(b.d)||
+           Math.abs(b.x-x)<=b.w/2+1.17&&Math.abs(b.z-z)<=b.d/2+1.17)footprintList.push(b);
+      }
+    }
+    return footprintList;
+  }
   function barrier(x,z){
     if(inBounds(wall,x,z)&&p.y> -1.55&&p.y<wall.h)return wall;
     if(currentPool&&!inBounds(currentPool,x,z,0))return currentPool;
@@ -4084,7 +4134,7 @@ function step(dt){
     // Reject non-overlapping footprints before sampling sloping surfaces.
     // Keep the same authored order, exact footprint predicate and vertical
     // tolerances; only move the inexpensive rejection in front of height work.
-    for(const b of platforms){
+    for(const b of collisionCandidates(x,z)){
       if((recessed===true&&fit.owns(b))||b.oneWay||b.radius||b.car!==undefined||
         b===upperStop&&grinding===incline||b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from||b.broken)continue;
       if(!(entryFit?.wall===b?entryFit.inside(x,z):inBounds(b,x,z)))continue;
@@ -4202,7 +4252,7 @@ function step(dt){
   }else if(vault)climb(dt);
   else if(flight==='float')floatAtSurface(dt,currentPool);
   else if(flight==='submerged')advancePlunge(dt);
-  else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ);
+  else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ,collisionCandidates);
   if(p.y< -5&&flight!=='submerged'){reset(labOn?'audio-lab':bowlLab?.active?checkpoint:demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
 
   if(!hanging&&!vault&&!grip&&!onLadder&&demo?.greybox&&
@@ -4290,7 +4340,7 @@ function groundImpact(wasAirborne){
     }
   }
 }
-function moveVertically(dt,inputZ,startX,startZ){
+function moveVertically(dt,inputZ,startX,startZ,collisionCandidates){
   const p=player,oldY=p.y;
   if(grip)p.vy=-.72*smooth((1-grip.time)/.16);
   else if(flight==='dive'){
@@ -4355,7 +4405,7 @@ function moveVertically(dt,inputZ,startX,startZ){
   if(pocketGround!=null&&p.y<=pocketGround&&oldY>=pocketGround-(wasAirborne?.001:.158)){
     p.y=pocketGround;groundImpact(wasAirborne);return;
   }
-  for(const b of platforms){
+  for(const b of collisionCandidates?collisionCandidates(p.x,p.z):platforms){
     if(b.broken)continue;
     if(b.kind==='fountainStep'){
       if(p.vy>0||!b.contains(p.x,p.z))continue;
@@ -4652,8 +4702,9 @@ function updateScore(elapsed){
   audio.throwers?.(bossStation,demo?.active&&demo.greybox&&demo.works.online?demo.canopy.outlets:null,player,play&&!!health);
 }
 function frame(now){
+  if(globalThis.joelTitle?.active)return;
   if(!replayPreview&&!replayLeaving)pollGamepads(Math.min(.05,Math.max(0,(now-(gamepad.last||now))/1000)));gamepad.last=now;
-  if(paused){fpsReset();requestAnimationFrame(frame);return}
+  if(paused){fpsReset();frameRequest=requestAnimationFrame(frame);return}
   fpsTick(now);
   const elapsed=previous?(now-previous)/1000:0;previous=now;
   // The screen keeps real time. The park and the flight slow with it, down to a complete stop.
@@ -4664,7 +4715,7 @@ function frame(now){
   else if(fitting){waterClock+=Math.min(elapsed,.05);accumulator=0}
   else if(scout){scoutStep(Math.min(elapsed,.05));accumulator=0}
   else while(accumulator>=1/120&&!paused){step(1/120);accumulator-=1/120}
-  if(paused){requestAnimationFrame(frame);return}
+  if(paused){frameRequest=requestAnimationFrame(frame);return}
   if(demo?.greybox&&demo.active&&!fitting&&!scout&&!speaker)demo.bruiser.advanceRoutes();
   globalThis.joelAudio?.grind(!document.hidden&&demo?.onRail?14:health&&grinding&&!document.hidden?Math.abs(player.vz):0);
   updateScore(elapsed);
@@ -4673,14 +4724,14 @@ function frame(now){
     samples.push(elapsed*1000);if(samples.length>240)samples.shift();
     if(now-clock>500){const sorted=[...samples].sort((a,b)=>a-b);meter.textContent='p95 frame '+sorted[Math.floor(sorted.length*.95)].toFixed(1)+' ms';clock=now}
   }
-  requestAnimationFrame(frame);
+  frameRequest=requestAnimationFrame(frame);
 }
 addEventListener('focus',()=>{gamepad.away=false});
 onblur=()=>{gamepad.away=true;padLostFocus();clearTouches();mouseSpin=false;physicalKeys.clear();keys.clear();scoutKeys.clear();jumpBuffer=0;endLook();padMove.x=padMove.z=0};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTouches();padLostFocus();syncClawCue(false)}previous=0;accumulator=0;samples.length=0;fpsReset();globalThis.joelAudio?.grind(0)});
 if(openingReplay)greybox.parkSave.skip('opening-replay');
 else {lands?.parkSave.load();greybox?.parkSave.load()}
-const saveRealRun=()=>{if(!isolatedGame&&!replayPreview&&demo?.land)demo.parkSave.save({existingOnly:!!demo.greybox})};
+const saveRealRun=()=>{if(globalThis.joelTitle?.active)return;if(!isolatedGame&&!replayPreview&&demo?.land)demo.parkSave.save({existingOnly:!!demo.greybox})};
 addEventListener('pagehide',saveRealRun);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveRealRun()});
 const params=new URLSearchParams(location.search);
@@ -4689,6 +4740,17 @@ const params=new URLSearchParams(location.search);
 const maps={park:'park',greybox:'greybox','audio-lab':'audio-lab',playground:['basic-art','bounce-art'].includes(params.get('patrolPreview'))?'arena':false};
 reset(isolatedGame?'greybox':params.has('demo')?'demo':params.has('practice')?false:Object.hasOwn(maps,params.get('map')??'')?maps[params.get('map')]:'greybox');
 if(isolatedGame){paused=true;document.body.classList.add('opening-replay')}
+if(globalThis.joelTitle?.allowed){
+  if(globalThis.joelTitle.active){paused=true;globalThis.joelAudio?.pause?.(true)}
+  globalThis.joelTitle.bindSubmenus({
+    open(page){
+      devTools.open=false;devTools.hidden=true;showPausePage(page,false);fitPause();
+      if(!pauseMenu.open)pauseMenu.showModal();
+      showPausePage(page,true);
+    },
+    poll(dt){if(paused&&pauseMenu.open)pollGamepads(dt)}
+  });
+}
 // Embedded or occluded WebKit views can suspend animation frames. Yield to
 // paint when possible, but never depend on a paint to build the scene.
 function startupFrame(){
@@ -4722,6 +4784,33 @@ async function startGame(createView,sceneReady){
     Object.assign(player,{x:keep.x,y:keep.y,z:keep.z});cx=keep.cx;cy=keep.cy;cz=keep.cz;angle=keep.angle;
   }
   const now=await startupFrame();
+  const title=globalThis.joelTitle;
+  const bootTitle=!!title?.active;
+  if(title?.allowed){
+    title.ready(choice=>{
+      if(returningToTitle){
+        // Re-enter through the real saved checkpoint, with no stale combat or
+        // test state; retain current options and the already-warmed renderer.
+        if(greybox.parkSave.testing)greybox.parkSave.resumeSave();
+        greybox.parkSave.load();greybox.active=false;
+      }
+      if(choice==='new'){greybox.clear();reset('greybox')}
+      else if(returningToTitle)reset('greybox');
+      returningToTitle=false;
+      paused=false;previous=accumulator=0;gamepad.baseline=true;
+      globalThis.joelAudio?.pause?.(false);audioLab?.pause(false);
+      frame(performance.now());captureMouse();
+    });
+  }
+  if(bootTitle){
+    // Asset installers continue in the background. At most two idle draws
+    // warm newly arrived first-view buffers and shaders, not simulation.
+    for(const delay of [1700,4200])setTimeout(()=>{
+      const warm=()=>{if(title.idle&&view)render(0)};
+      if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:800});else warm();
+    },delay);
+    return;
+  }
   frame(now);
   if(!openingReplay){captureMouse();return}
   // Match the parent session's options, but subsequent input is child-only.

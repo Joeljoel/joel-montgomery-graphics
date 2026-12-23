@@ -5,7 +5,7 @@
   if(!Context){button.hidden=document.querySelector('#music').hidden=true;return}
   let ctx,bus,scoreBus,noise,muted=false,lastCoin=-10,note=0;
   const last=new Map();
-  let paused=false;
+  let paused=!!globalThis.joelTitle?.active;
   // Defer even the catalogue until the first non-Lab gesture.
   let bank,openingBank,unavailable=false;
   // Picture-owned mix, sharing the one trusted-gesture AudioContext.
@@ -22,7 +22,7 @@
   function openSongs(){
     if(songState||!ctx||hushed)return;
     songState='loading';
-    import('./park-score.js?v=soundtrack-699').then(m=>m.parkScore(ctx,bus)).catch(()=>null).then(s=>{
+    import('./park-score.js?v=soundtrack-699').then(m=>m.parkScore(ctx,bus,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
       songs=s;songState=s?'ready':'absent';
       if(s&&openingAudio&&musicOn)s.warmOpening();
     });
@@ -394,6 +394,45 @@
     else unlock();
   },true);
 
+  // Tiny UI mixer: gameplay audio stays suspended, using the existing Sound toggle.
+  let menuContext,menuBuffers={},menuHover=null,menuClick=null,menuClickAt=-1e9;
+  const menuButton=e=>{const b=e.target?.closest?.('button');return b&&!b.disabled&&!b.hidden&&!b.closest('[hidden]')&&b.closest('#title-menu[open],#pause-menu[open]')?b:null};
+  function menuUnlock(){
+    if(muted||hushed||document.hidden||!document.querySelector('#title-menu[open],#pause-menu[open]'))return;
+    try{
+      if(!menuContext){
+        menuContext=new Context();
+        for(const [key,duration,peak] of [['hover',.042,.12],['click',.072,.19]]){
+          const rate=menuContext.sampleRate,buffer=menuContext.createBuffer(1,Math.ceil(rate*duration),rate),arr=buffer.getChannelData(0);
+          let seed=8831;
+          for(let i=0;i<arr.length;i++){
+            const t=i/rate,a=Math.min(1,t/.003)*Math.exp(-t/(key==='hover'?.011:.019));
+            seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+            const transient=(seed/4294967296*2-1)*Math.exp(-t/.004);
+            const f=key==='hover'?840:510;
+            arr[i]=peak*a*(.72*Math.sin(2*Math.PI*(f*t-950*t*t))+.20*Math.sin(2*Math.PI*f*2.25*t)+.18*transient);
+          }
+          menuBuffers[key]=buffer;
+        }
+      }
+      if(menuContext.state==='suspended'||menuContext.state==='interrupted')menuContext.resume().catch(()=>{});
+    }catch{}
+  }
+  function menuCue(key,b){
+    if(muted||hushed||document.hidden||!b)return;
+    const now=performance.now();
+    if(key==='click'){if(menuClick===b&&now-menuClickAt<175)return;menuClick=b;menuClickAt=now}
+    else{if(menuHover===b)return;menuHover=b;if(now-menuClickAt<125)return}
+    if(!menuContext&&navigator.userActivation?.isActive)menuUnlock();
+    if(!menuContext||menuContext.state!=='running'||!menuBuffers[key])return;
+    try{const src=menuContext.createBufferSource();src.buffer=menuBuffers[key];src.connect(menuContext.destination);src.start();src.onended=()=>src.disconnect()}catch{}
+  }
+  window.addEventListener('pointerdown',e=>{if(menuButton(e))menuUnlock()},true);
+  window.addEventListener('keydown',e=>{if(document.querySelector('#title-menu[open],#pause-menu[open]'))menuUnlock()},true);
+  document.addEventListener('focusin',e=>menuCue('hover',menuButton(e)),true);
+  document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse')menuCue('hover',menuButton(e))},true);
+  document.addEventListener('click',e=>menuCue('click',menuButton(e)),true);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)menuContext?.suspend?.().catch(()=>{})});
   // A swept sine gives pitch, filtered noise gives friction and air.
   function voice(from,to,length,level,delay=0,type='sine',output=bus){
     const start=ctx.currentTime+delay,end=start+length;
@@ -906,5 +945,5 @@
   function completion(){return songs&&musicOn&&!muted&&audible()?songs.completion():null}
   addEventListener('joelbot:splash-heights-complete',completion);
   const musicState=()=>({soundtrack:songState,on:musicOn,muted,held:scoreHeld(),signError,context:ctx?.state,...songs?.state});
-  window.joelAudio={soundtrack,completion,finale,warmFinale,musicState,get songs(){return songs},reaction,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
+  window.joelAudio={menuUnlock,soundtrack,completion,finale,warmFinale,musicState,get songs(){return songs},reaction,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
 })();

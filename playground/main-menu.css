@@ -1,0 +1,68 @@
+/* Title foundation. Uses the actual pause-menu keycap artwork and face planes.
+   This lightweight in-game screenshot is the temporary hero stage until Opus
+   builds the animated 3D stage. The park does not simulate behind it. */
+#title-menu{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;isolation:isolate;color:#fff1da;background:#17394b url('./assets/TitleBackdrop.jpg') center center/cover no-repeat;--title-scale:1;font:650 17px/1.4 "Avenir Next",system-ui,sans-serif}
+#title-menu::backdrop{background:#142737}
+#title-menu[hidden],#title-menu [hidden]{display:none!important}
+#title-menu::before{content:"";position:absolute;inset:-14px;background:url('./assets/TitleBackdrop.jpg') center center/cover no-repeat;filter:blur(9px);mask-image:linear-gradient(90deg,#000 0%,#000 29%,#0008 44%,transparent 68%);pointer-events:none;z-index:-2}
+#title-menu::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#10232beb 0%,#10232bc2 29%,#10232b52 49%,transparent 70%);pointer-events:none;z-index:-1}
+#title-shell{position:absolute;left:max(5.8vw,calc(env(safe-area-inset-left) + 22px));top:48%;width:420px;height:460px;transform:translateY(-50%) scale(var(--title-scale));transform-origin:left center}
+#title-menu .title-brand{position:absolute;top:0;left:-6px;width:408px;max-width:none;height:auto;filter:drop-shadow(0 4px 5px #0007)}
+#title-menu .pause-stack{position:absolute;left:4px;top:120px;width:352px;height:325px}
+#title-menu .title-confirm-copy{position:absolute;top:108px;left:4px;width:345px;color:#fff1da;text-shadow:0 2px 5px #000;font-weight:700;font-size:21px;margin:0}
+#title-confirm .pause-stack{top:204px}
+#title-menu .title-status{position:absolute;bottom:max(17px,env(safe-area-inset-bottom));left:max(5.8vw,calc(env(safe-area-inset-left) + 22px));color:#e6f4f5;text-shadow:0 1px 4px #000;font-size:clamp(12px,2vw,16px);max-width:78%;margin:0}
+#title-retry{position:absolute;bottom:max(50px,calc(env(safe-area-inset-bottom) + 40px));left:max(5.8vw,calc(env(safe-area-inset-left) + 22px));padding:12px 23px;border-radius:10px;background:#ff600c;color:#142433;font-weight:bold}
+body.title-submenu #title-shell,body.title-submenu #title-status{visibility:hidden}
+body.title-active #pause-menu #pause-dev{display:none!important}
+@media(orientation:portrait){#title-menu,#title-menu::before{background-position:72% center}#title-menu::before{mask-image:linear-gradient(0deg,#000 0%,#000 33%,transparent 68%)}#title-menu::after{background:linear-gradient(0deg,#10232bed 0%,#10232be0 40%,#10232b39 68%,transparent 95%)}#title-shell{top:auto;bottom:max(46px,calc(env(safe-area-inset-bottom) + 36px));transform:scale(var(--title-scale));transform-origin:left bottom}}
+#title-menu[open] .pause-cap{animation:titleCapIn 280ms cubic-bezier(.15,.78,.38,1) var(--enter-delay,0ms) both}
+@keyframes titleCapIn{0%{opacity:0;translate:-26px 10px;scale:.77}65%{opacity:1;translate:4px -4px;scale:1.055}100%{opacity:1;translate:0 0;scale:1}}
+@media(prefers-reduced-motion:reduce){#title-menu[open] .pause-cap{animation:none}}
+
+#title-menu .pause-cap{position:absolute;transform-origin:center;transition:transform .13s cubic-bezier(.2,.85,.3,1.22),filter .13s;filter:drop-shadow(-2px 5px 3px #0005);z-index:1;pointer-events:none}
+#title-menu .pause-cap::before,#title-menu .pause-cap::after{position:absolute;inset:0;content:"";background-size:100% 100%;background-repeat:no-repeat;pointer-events:none}
+#title-menu .pause-cap::before{background-image:var(--cap-idle)}
+#title-menu .pause-cap::after{background-image:var(--cap-active);opacity:0;transition:opacity .12s}
+#title-menu .pause-cap:focus-within{transform:translate(1px,-5px);z-index:3;filter:drop-shadow(-3px 9px 5px #0007)}
+#title-menu .pause-cap:focus-within::after,#title-menu .pause-cap.pressing::after{opacity:1}
+#title-menu .pause-cap.pressing,#title-menu .pause-cap:active{transform:translate(0,4px) scale(.99);z-index:3;filter:drop-shadow(-1px 2px 2px #0005);transition:transform .07s}
+#title-menu .pause-cap:has(button:disabled){opacity:.50;filter:drop-shadow(-1px 3px 2px #0004)}
+#title-menu .pause-cap:has(button[hidden]){display:none}
+#title-menu .pause-cap button{position:absolute!important;inset:0 auto auto 0;width:306px!important;height:67.2px!important;min-height:0!important;margin:0!important;padding:0 18px 0 15px!important;border:0!important;border-radius:12px!important;background:none!important;box-shadow:none!important;color:#142433!important;outline:none!important;transform:var(--face);transform-origin:0 0;display:flex!important;align-items:center;gap:13px;justify-content:flex-start;font:900 25px/1 "Avenir Next",system-ui,sans-serif;letter-spacing:-.035em;text-align:left;white-space:nowrap;pointer-events:auto;z-index:2}
+#title-menu .pause-cap button[hidden]{display:none!important}
+#title-menu .pause-cap button:disabled{cursor:default}
+#title-menu .pause-cap .pause-face-label::before{content:attr(data-icon);display:grid;place-items:center;width:34px;height:34px;flex:none;font:800 23px/1 system-ui;color:#315869;background:#24496312;border-radius:8px;margin:0;border:0}
+#title-menu .pause-cap .pause-face-label::after{content:"›";font:900 28px/1 system-ui;color:#557482;margin-left:auto;border:0;width:auto;height:auto;transform:none}
+#title-menu .pause-cap button:disabled .pause-face-label::after{content:""}
+#title-menu .pause-cap:focus-within .pause-face-label::before{background:#75370825;color:#142433}
+#title-menu .pause-cap:focus-within .pause-face-label::after{color:#142433}
+#title-menu .pause-cap[data-row="0"]{left:0.00px;top:0.00px;width:291.50px;height:87.00px;--cap-idle:url("./assets/pause/cap-0-idle.png");--cap-active:url("./assets/pause/cap-0-active.png");--face:matrix3d(0.935245487504,-0.0306769933219,0,6.50761996946e-05,0.0678079530435,0.918517142258,0,-4.71985100372e-05,0,0,1,0,5.63354212046,10.0497411489,0,1)}
+#title-menu .pause-cap[data-row="1"]{left:5.50px;top:75.00px;width:292.50px;height:86.50px;--cap-idle:url("./assets/pause/cap-1-idle.png");--cap-active:url("./assets/pause/cap-1-active.png");--face:matrix3d(0.938565427814,-0.0356974510531,0,6.53349487379e-05,0.0683350562805,0.925684931326,0,-4.73796302416e-05,0,0,1,0,5.80590009689,11.6259502172,0,1)}
+#title-menu .pause-cap[data-row="2"]{left:11.00px;top:150.50px;width:294.00px;height:86.50px;--cap-idle:url("./assets/pause/cap-2-idle.png");--cap-active:url("./assets/pause/cap-2-active.png");--face:matrix3d(0.941909226828,-0.0407908619933,0,6.55885784124e-05,0.0688670904415,0.932928813022,0,-4.75755371209e-05,0,0,1,0,6.02303606272,13.3069974184,0,1)}
+#title-menu .pause-cap[data-row="3"]{left:16.50px;top:226.50px;width:295.00px;height:86.50px;--cap-idle:url("./assets/pause/cap-3-idle.png");--cap-active:url("./assets/pause/cap-3-active.png");--face:matrix3d(0.945281358132,-0.0459571443535,0,6.58495868217e-05,0.0694017590162,0.940258967454,0,-4.7757984166e-05,0,0,1,0,6.28551626205,15.0998162627,0,1)}
+#title-menu .pause-cap[data-row="4"]{left:22.00px;top:303.50px;width:296.50px;height:86.50px;--cap-idle:url("./assets/pause/cap-4-idle.png");--cap-active:url("./assets/pause/cap-4-active.png");--face:matrix3d(0.948680266791,-0.0512308897505,0,6.61125382252e-05,0.0699424445542,0.947692086167,0,-4.79470595887e-05,0,0,1,0,6.5938398838,16.5119705796,0,1)}
+#title-menu .pause-cap{background-image:var(--cap-idle);background-size:100% 100%;background-repeat:no-repeat}
+#title-menu .pause-cap::before,#title-menu .pause-cap::after{display:none}
+#title-menu .pause-cap.selected,#title-menu .pause-cap.pressing{background-image:var(--cap-active)}
+#title-menu .pause-cap.selected{transform:translate(1px,-5px);z-index:3;filter:drop-shadow(-3px 9px 5px #0007)}
+#title-menu .pause-cap.pressing{transform:translate(0,4px) scale(.99);filter:drop-shadow(-1px 2px 2px #0005)}
+#title-menu .pause-cap:has(button:disabled){opacity:1;filter:grayscale(.20) brightness(.72) drop-shadow(-1px 3px 2px #0004)}
+#title-menu .pause-cap button{font:900 25px/1 "Avenir Next",system-ui,sans-serif!important}
+#title-menu .pause-cap .pause-face-label::after{content:"›"!important;font:900 28px/1 system-ui!important;color:#557482!important;border:0!important;width:auto!important;height:auto!important;transform:none!important;margin-left:auto!important}
+#title-menu .pause-cap button:disabled .pause-face-label::after{content:""!important}
+#title-menu .pause-cap.selected .pause-face-label::before,#title-menu .pause-cap.pressing .pause-face-label::before{background:#75370825;color:#142433}
+#title-menu .pause-cap #controls-disabled .pause-face-label::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%207h8c3%200%205%202.2%205.5%205.4l.3%202.8c.3%202.2-2.1%203.5-3.6%201.9L15%2014H9l-3.2%203.1c-1.5%201.6-3.9.3-3.6-1.9l.3-2.8C3%209.2%205%207%208%207Z%22/%3E%3Cpath%20d%3D%22M7.5%209.6v4M5.5%2011.6h4M16%2010.5h.01M18.2%2012.7h.01%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
+#title-menu .pause-cap #stats-disabled .pause-face-label::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3.5%2019.5h17M6%2017v-5M12%2017V7M18%2017V3.5%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
+#title-menu .pause-cap #credits .pause-face-label::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%203.5%2014.8%209l6%20.9-4.4%204.2%201%206-5.4-2.9-5.4%202.9%201-6-4.4-4.2%206-.9Z%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
+#title-menu .pause-cap button{display:block!important;inset:0!important;width:100%!important;height:100%!important;padding:0!important;transform:none!important;overflow:visible!important;appearance:none;-webkit-appearance:none;border-radius:0!important}
+#title-menu .pause-cap button::before,#title-menu .pause-cap button::after{content:none!important;display:none!important}
+#title-menu .pause-face-label{position:absolute;left:0;top:0;width:306px;height:67.2px;padding:0 20px 0 16px;display:flex;align-items:center;gap:13px;justify-content:flex-start;transform:var(--face-affine);transform-origin:0 0;white-space:nowrap;pointer-events:none;overflow:visible;color:#142433;font:900 25px/1.25 "Avenir Next",system-ui,sans-serif;letter-spacing:-.035em}
+#title-menu .pause-face-label::before{content:attr(data-icon);display:grid;place-items:center;width:34px;height:34px;flex:none;font:800 23px/1 system-ui;color:#315869;background-color:#24496312;border-radius:8px;margin:0;border:0}
+#title-menu .pause-face-label::after{content:"›";font:900 28px/1 system-ui;color:#557482;margin-left:auto}
+#title-menu .pause-cap button:disabled .pause-face-label::after{content:""!important}
+#title-menu .pause-cap[data-row="0"]{--face-affine:matrix(0.916625817,-0.0307192697,0.0682904474,0.921915551,5.63354212,10.0497411);--enter-delay:0ms}
+#title-menu .pause-cap[data-row="1"]{--face-affine:matrix(0.919797062,-0.0357424512,0.068829284,0.929194236,5.8059001,11.6259502);--enter-delay:24ms}
+#title-menu .pause-cap[data-row="2"]{--face-affine:matrix(0.922989685,-0.0408439075,0.0693754382,0.936556142,6.02303606,13.3069974);--enter-delay:48ms}
+#title-menu .pause-cap[data-row="3"]{--face-affine:matrix(0.926204464,-0.0460240771,0.0699263598,0.944009749,6.28551626,15.0998163);--enter-delay:72ms}
+#title-menu .pause-cap[data-row="4"]{--face-affine:matrix(0.929441327,-0.0512850197,0.0704857077,0.95154972,6.59383988,16.5119706);--enter-delay:96ms}

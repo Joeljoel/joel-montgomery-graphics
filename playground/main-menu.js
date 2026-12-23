@@ -1,0 +1,147 @@
+// Title controller is installed before game scripts. On-screen controls,
+// save selection and preload state belong to the title, not the simulation.
+(()=>{
+  const q=new URLSearchParams(location.search),dialog=document.querySelector('#title-menu'),loading=document.querySelector('#loading');
+  const direct=['demo','practice','openingReplay','patrolPreview','perf'].some(k=>q.has(k));
+  const allowed=!q.has('openingReplay')&&!q.has('demo')&&!q.has('practice')&&(!q.get('map')||q.get('map')==='greybox');
+  let active=allowed&&q.get('menu')!=='0'&&(q.get('menu')==='1'||!direct);
+  let submenu=false,requested=null,start=null,subHooks=null,subPending=null,subOrigin=null,starting=false,lastInput=performance.now();
+  const status=document.querySelector('#title-status'),retry=document.querySelector('#title-retry');
+  const main=document.querySelector('#title-main'),confirm=document.querySelector('#title-confirm');
+  const resume=document.querySelector('#title-continue'),newGame=document.querySelector('#title-new');
+  let raw=null,saved=null;
+  function readSave(){
+    raw=saved=null;try{raw=localStorage.getItem('joelbot.greybox-v2.splash.v1')}catch{}
+    if(raw==='entry'||raw==='hub')saved={stop:raw,pumps:0};
+    else try{const s=JSON.parse(raw);if(s&&['entry','hub','palm','meadow','outlet','terrace','overlook','works','coolant','canopy','bank'].includes(s.stop)&&[0,1,2].includes(s.pumps)&&!(s.stop==='bank'&&s.pumps<2))saved=s}catch{}
+  }
+  const warm=new Map(),warmBase=new URL('./soundtrack/',location.href);
+  function fetchWarm(url){
+    const key=new URL(url,location.href).href;if(warm.has(key))return warm.get(key);
+    const pending=fetch(key,{priority:'low'}).then(async r=>r.ok?{bytes:await r.arrayBuffer(),headers:[...r.headers]}:null).catch(()=>null);
+    warm.set(key,pending);return pending;
+  }
+  function fetchScore(url,opts){
+    const key=new URL(url,location.href).href,pending=warm.get(key);
+    if(!pending)return fetch(url,opts);
+    warm.delete(key);
+    return pending.then(r=>r?new Response(r.bytes,{status:200,headers:r.headers}):fetch(url,opts));
+  }
+  const idle=()=>active&&!submenu&&!requested&&!document.hidden&&performance.now()-lastInput>450;
+  function preloadScores(){
+    const run=async()=>{
+      if(!idle())return;
+      const cat=await fetchWarm(new URL('catalog.txt?v=soundtrack-675',warmBase));
+      if(!cat||!active)return;
+      let tracks;try{tracks=JSON.parse(new TextDecoder().decode(cat.bytes)).tracks}catch{return}
+      const region={entry:['tutorial','tutorial-combat'],hub:['hub-main','hub-combat'],palm:['palm','palm-combat'],meadow:['palm','palm-combat'],outlet:['pond','pond-combat'],terrace:['pond','pond-combat'],overlook:['palm','palm-combat'],works:['filter','filter-combat'],coolant:['filter','crawler'],canopy:['canopy','canopy-combat'],bank:['summit','summit-combat']};
+      for(const id of region[saved?.stop||'entry']||region.entry){
+        if(!active||requested||document.hidden||!tracks?.[id])break;
+        await fetchWarm(new URL(id+'.mp3?v=soundtrack-'+(tracks[id].v??1),warmBase));
+        await new Promise(r=>setTimeout(r,120));
+      }
+    };
+    setTimeout(()=>{if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1200});else run()},650);
+  }
+  function message(s){status.textContent=s||'';status.hidden=!s}
+  function fit(){const portrait=innerHeight>innerWidth,scale=Math.max(.45,Math.min(1.5,(innerHeight-24)/(portrait?660:505),(innerWidth*(portrait?.88:.48))/420));dialog.style.setProperty('--title-scale',String(scale))}
+  function items(){return [...dialog.querySelectorAll('section:not([hidden]) button:not([disabled]):not([hidden])')].filter(b=>b.getClientRects().length)}
+  function mark(){for(const c of dialog.querySelectorAll('.pause-cap.selected'))c.classList.remove('selected');const b=document.activeElement;if(dialog.contains(b)&&!b.disabled)b.closest('.pause-cap')?.classList.add('selected')}
+  function focus(b){b?.focus({preventScroll:true});mark()}
+  function move(n){const v=items(),i=v.indexOf(document.activeElement);if(v.length)focus(v[(i<0?0:(i+n+v.length)%v.length)])}
+  function page(which){main.hidden=which!=='main';confirm.hidden=which!=='confirm';focus(which==='main'?(resume.disabled?newGame:resume):document.querySelector('#title-cancel'))}
+  function back(){if(!confirm.hidden)page('main')}
+  function commit(){
+    if(!active||!requested||!start||starting)return;
+    starting=true;
+    const choice=requested;
+    active=false;document.body.classList.remove('title-active','title-submenu');
+    dialog.close();loading.hidden=true;
+    try{start(choice)}catch(e){console.error(e);loading.hidden=false;document.querySelector('#park-phase').textContent='Couldn’t start the game. Reload to try again.';document.querySelector('#park-retry').hidden=false}
+  }
+  function play(choice){
+    if(requested||starting)return;
+    requested=choice;lastInput=performance.now();
+    message(start?'Opening Splash Heights…':'Preparing Splash Heights…');
+    for(const b of dialog.querySelectorAll('button'))if(b!==retry)b.disabled=true;
+    if(start)setTimeout(commit,100);
+  }
+  function openSubs(page,origin){
+    if(requested||submenu)return;
+    subOrigin=origin;
+    if(!subHooks){subPending=page;message('Preparing menu…');return}
+    submenu=true;document.body.classList.add('title-submenu');
+    subHooks.open(page);
+  }
+  globalThis.joelTitle={
+    get active(){return active},get allowed(){return allowed},get submenu(){return submenu},get idle(){return idle()},
+    enter(){if(!allowed||active||!start)return false;showTitle();return true},
+    progress(s){if(active&&requested)message(s);else if(active&&!start&&!submenu)message('Preparing Splash Heights…')},
+    ready(fn){start=fn;if(!active)return;if(requested)commit();else{message('');preloadScores()}},
+    fail(error){if(!active)return;console.error(error);message('Couldn’t load the park. Try again.');retry.hidden=false;retry.disabled=false;focus(retry)},
+    bindSubmenus(hooks){subHooks=hooks;if(active&&subPending){const p=subPending;subPending=null;openSubs(p,subOrigin)}},
+    returnFromSubmenu(){submenu=false;document.body.classList.remove('title-submenu');lastInput=performance.now();message(start?'':'Preparing Splash Heights…');focus(subOrigin||newGame)},
+    fetchScore
+  };
+  function showTitle(){
+    active=true;requested=null;starting=false;submenu=false;subPending=null;subOrigin=null;pressed=false;
+    oldPad=null;last=[];lastAxis=0;repeat=0;stamp=lastInput=performance.now();readSave();
+    for(const b of dialog.querySelectorAll('button'))b.disabled=false;
+    resume.disabled=!saved;retry.hidden=true;
+    document.body.classList.remove('title-submenu');document.body.classList.add('title-active');
+    loading.hidden=true;dialog.hidden=false;fit();if(!dialog.open)dialog.showModal();
+    page('main');message(start?'':'Preparing Splash Heights…');
+    requestAnimationFrame(poll);
+    if(start)preloadScores();
+  }
+  addEventListener('resize',fit);
+  dialog.addEventListener('focusin',mark);
+  dialog.addEventListener('pointerover',e=>{const b=e.target.closest('button');if(e.pointerType==='mouse'&&b&&!b.disabled)focus(b)});
+  dialog.addEventListener('pointerdown',()=>lastInput=performance.now());
+  let pressed=false;
+  dialog.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b||b.disabled||requested||pressed)return;
+    lastInput=performance.now();focus(b);
+    const c=b.closest('.pause-cap');
+    if(b===retry){location.reload();return}
+    pressed=true;c?.classList.add('pressing');
+    setTimeout(()=>{
+      pressed=false;c?.classList.remove('pressing');
+      if(!active)return;
+      if(b===resume)play('continue');
+      else if(b===newGame){if(raw!==null)page('confirm');else play('new')}
+      else if(b.id==='title-confirm-new')play('new');
+      else if(b.id==='title-cancel')page('main');
+      else if(b.id==='title-options')openSubs('options',b);
+      else if(b.id==='title-credits')openSubs('credits',b);
+    },matchMedia('(prefers-reduced-motion: reduce)').matches?0:85)
+  });
+  dialog.addEventListener('cancel',e=>{e.preventDefault();back()});
+  window.addEventListener('keydown',e=>{
+    if(!active||submenu||e.metaKey||e.altKey||e.ctrlKey)return;
+    lastInput=performance.now();
+    globalThis.joelAudio?.menuUnlock?.();
+    e.stopImmediatePropagation();
+    if(e.code==='Tab')return;
+    if(['ArrowUp','ArrowLeft','KeyW','KeyA'].includes(e.code)){e.preventDefault();move(-1)}
+    else if(['ArrowDown','ArrowRight','KeyS','KeyD'].includes(e.code)){e.preventDefault();move(1)}
+    else if(['Enter','NumpadEnter','Space','KeyE'].includes(e.code)){e.preventDefault();if(!e.repeat)document.activeElement?.click?.()}
+    else if(e.code==='Escape'){e.preventDefault();if(!e.repeat)back()}
+  },true);
+  let oldPad=null,last=[],lastAxis=0,repeat=0,stamp=performance.now();
+  function poll(now){
+    if(!active)return;
+    const dt=Math.min(.05,Math.max(0,(now-stamp)/1000));stamp=now;
+    let pad;try{pad=[...(navigator.getGamepads?.()||[])].find(p=>p&&p.connected!==false)}catch{}
+    const buttons=pad?Array.from(pad.buttons,b=>!!b.pressed||b.value>.5):[],axis=pad?(buttons[12]||pad.axes[1]<-.55?-1:buttons[13]||pad.axes[1]>.55?1:0):0;
+    if(submenu){subHooks?.poll(dt);oldPad=pad?.index??null;last=buttons;lastAxis=axis;requestAnimationFrame(poll);return}
+    if(pad&&pad.index===oldPad){
+      const edge=i=>buttons[i]&&!last[i];repeat=Math.max(0,repeat-dt);
+      if(axis&&(axis!==lastAxis||repeat===0)){move(axis);lastInput=now;repeat=axis!==lastAxis ? .27 : .14}
+      if(edge(0)){lastInput=now;document.activeElement?.click?.()}
+      if(edge(1)||edge(9)){lastInput=now;back()}
+    }
+    oldPad=pad?.index??null;last=buttons;lastAxis=axis;requestAnimationFrame(poll)
+  }
+  if(active)showTitle();
+})();
