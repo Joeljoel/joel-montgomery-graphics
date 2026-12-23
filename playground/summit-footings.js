@@ -1,6 +1,6 @@
 import {staticSpatialBatch,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.682.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.491.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
@@ -21,9 +21,25 @@ function cradle(source,hull,pose,frame,width){
     const bx=b.x-a.x,bz=b.z-a.z,cx=c.x-a.x,cz=c.z-a.z,det=bx*cz-bz*cx;
     if(Math.abs(det)>1e-9)faces.push({a,b,c,bx,bz,cx,cz,det});
   }
+  // All samples are evaluated against the exact original triangles. Bin the
+  // footprint first, in original face order, to avoid re-testing unrelated
+  // triangles at every saddle vertex and triangle centre.
+  const tile=.25,faceTiles=new Map(),key=(x,z)=>x*65536+z;
+  for(const f of faces){
+    const {a,b,c}=f,minX=Math.min(a.x,b.x,c.x),maxX=Math.max(a.x,b.x,c.x),minZ=Math.min(a.z,b.z,c.z),maxZ=Math.max(a.z,b.z,c.z);
+    // The solver accepts slightly negative barycentric weights. Expand the
+    // AABB beyond that exact tolerance before any bin rejection.
+    const pad=.0001*(1+maxX-minX+maxZ-minZ);
+    for(let x=Math.floor((minX-pad)/tile);x<=Math.floor((maxX+pad)/tile);x++)
+      for(let z=Math.floor((minZ-pad)/tile);z<=Math.floor((maxZ+pad)/tile);z++){
+        const id=key(x,z);let bin=faceTiles.get(id);if(!bin){bin=[];faceTiles.set(id,bin)}bin.push(f);
+      }
+  }
   function surface(x,z){
     let y=Infinity;
-    for(const {a,b,c,bx,bz,cx,cz,det} of faces){
+    const nearby=faceTiles.get(key(Math.floor(x/tile),Math.floor(z/tile)));
+    if(!nearby)return y;
+    for(const {a,b,c,bx,bz,cx,cz,det} of nearby){
       const r=((x-a.x)*cz-(z-a.z)*cx)/det,t=((z-a.z)*bx-(x-a.x)*bz)/det;
       if(r<-.00001||t<-.00001||r+t>1.00001)continue;
       const h=a.y+r*(b.y-a.y)+t*(c.y-a.y);

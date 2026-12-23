@@ -1,5 +1,5 @@
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.682.0-dev';
-import {tunnelLight,stripLights} from './summit-light.js?v=0.620.0-dev';
+import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.592.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.682.0-dev';
@@ -11,7 +11,7 @@ import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.618.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {replaceRainRock} from './divide-rain-art.js?v=0.682.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
-import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.491.0-dev';
+import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=scribed-1';
 import {canopyWater} from './canopy-water.js?v=0.474.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.601.0-dev';
@@ -28,7 +28,7 @@ import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.616.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.640.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.682.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.687.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.541.0-dev';
@@ -1283,7 +1283,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const thresholdFallback=group(live),thresholdWalls=[];
   thresholdFallback.name='Pump Hall · original threshold fallback';
   const returnFallback=group(live);
-  const galleryOccluders=[];
+  const galleryOccluders=[],westGallery=[];
   for(const b of d.platforms){
     if(b.pondPart||b.kind==='splash')continue; // authored splash kit, invisible collision proxies
     if(b.kind==='worksReturn'){
@@ -1418,6 +1418,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // not the roof, gates, glass, destructible wall or any arbitrary collider.
     if(b.kind==='pumpWall'&&b.x-O===118&&b.w===82&&b.d===2&&b.h===33&&b.thickness===33&&(b.z===11||b.z===65))
       galleryOccluders.push({b,z:b.z===11?12:64,x0:b.x-40.9,x1:b.x+40.9,y0:.10,y1:32.90});
+    if(b.kind==='pumpWall'&&b.x-O===68&&b.w===2&&(
+        b.z===25&&b.d===26&&b.h===20&&b.thickness===20||
+        b.z===22&&b.d===20&&b.h===32&&b.thickness===12))westGallery.push(b);
+
     // The control-deck core shares the north cheek's exact +Z plane
     // (x69..79, z38). Keep its deck, all other faces and the collision.
     // Until the optional export succeeds, draw the exact original lower
@@ -1845,6 +1849,13 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const rock=new T.ExtrudeGeometry(boundary,{depth:.48,bevelEnabled:false});
     part(shallows,rock.rotateX(-Math.PI/2),paint(0xdcb77a),b.x-O,21.52,b.z);
   }
+  {
+    // The ridge's own outline, lifted to its collision height.
+    const b=R.ridge,plan=new T.Shape(b.outline.map(([x,z])=>new T.Vector2(x,-z)));
+    const hill=new T.ExtrudeGeometry(plan,{depth:3.5,bevelEnabled:false}).rotateX(-Math.PI/2),v=hill.attributes.position;
+    for(let i=0;i<v.count;i++)if(v.getY(i)>1)v.setY(i,b.topAt(O+v.getX(i),v.getZ(i))-18.5);
+    hill.computeVertexNormals();part(shallows,hill,paint(0xdcb77a),0,18.5,0);
+  }
   for(const b of R.walls)box(shallows,0xaf784f,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
   for(let z=-115;z<-65;z+=2){
     const under=R.inGate(z)?R.arch.base:18,top=R.spine.h;
@@ -1878,7 +1889,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       return {on,line,glow,live:root.getObjectByName(name+'_live'),dead:root.getObjectByName(name+'_dead')};
     });
     live.add(root);shallows.visible=false;quick.geometry.dispose()
-  },'0.672.0-dev');
+  },'0.688.0-dev');
   // Knotted wire with an actual submerged opening below the short screens.
   const twine=document.createElement('canvas');twine.width=twine.height=64;
   const ctx=twine.getContext('2d');ctx.strokeStyle='#194452';ctx.lineWidth=4;
@@ -2912,7 +2923,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       for(const {corners,height} of r.bays)shade.slab(corners,height-.075,'Canopy boardwalk decks');
     boardwalks.build();
     dryReach.prepare(geo);
-    const land=new T.Mesh(geo,new T.MeshPhongMaterial({vertexColors:true,shininess:6}));dryReach.shoreline(land.material);land.receiveShadow=true;live.add(land);  // live: bake(g) would overwrite the vertex colours
+    const land=new T.Mesh(geo,new T.MeshPhongMaterial({vertexColors:true,shininess:6}));dryReach.shoreline(land.material);land.receiveShadow=true;live.add(land);land.name='Canopy Court terrain';staticSpatialBatch(land,32);  // live: bake(g) would overwrite the vertex colours
     // Seal the narrow joint between the sampled terrain and the curved pool wall.
     for(const b of d.recess.walls){
       if(b.x-O<39||b.z>-18.5)continue;
@@ -6869,7 +6880,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   galleryOccluders.sort((a,b)=>a.z-b.z);
   shell.wallOccluders=()=>d.active&&g.visible&&galleryOccluders.length===2&&galleryOccluders.every(w=>!w.b.broken)&&
       shellBake?.parent===g&&(shellBake.visible||shellCells?.parent===g&&shellCells.visible)&&
-      !shellBake.material.transparent&&shellBake.material.depthWrite&&shellBake.material.colorWrite?galleryOccluders:null;
+      !shellBake.material.transparent&&shellBake.material.depthWrite&&shellBake.material.colorWrite?
+      (westGallery.length===2&&westGallery.every(b=>!b.broken)?
+        [...galleryOccluders,{x:O+69,z0:12.1,z1:31.9,y0:.1,y1:31.9},{x:O+69,z0:32.1,z1:37.9,y0:.1,y1:19.9}]:galleryOccluders):null;
 
   return shell;
 }

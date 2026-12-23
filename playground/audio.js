@@ -512,6 +512,24 @@
       case 'splash':air(580,3200,.38,.36);voice(230,610,.17,.12,.062);break;
     }
   }
+  // Tiny synthesized match sounds on their own gain, so a cancelled idle can cut the tail.
+  let matchOut=null;
+  function matchIdle(cue){
+    if(cue==='stop'){
+      matchOut?.gain.setTargetAtTime(0,ctx.currentTime,.006);matchOut=null;return;
+    }
+    if(paused||hushed||!ctx||muted||document.hidden||ctx.state==='closed')return;
+    if(!matchOut){matchOut=ctx.createGain();matchOut.connect(bus)}
+    const hiss=(from,to,length,level,delay)=>voice(from,to,length,level,delay,'noise',matchOut);
+    if(cue==='strike'){
+      // Dry rasp along the box, then the head catches and settles.
+      hiss(2300,4700,.12,.13,0);hiss(5200,3600,.07,.07,.045);
+      hiss(6100,1500,.34,.12,.11);hiss(520,310,.26,.10,.13);
+    }else if(cue==='yelp'){
+      voice(560,1420,.075,.10,0,'triangle',matchOut);voice(1380,610,.15,.085,.07,'triangle',matchOut);
+    }else if(cue==='out')hiss(5400,2500,.22,.045,0);
+    else if(cue==='tick'){hiss(3100,1700,.03,.05,0);voice(1240,980,.03,.022,0,'triangle',matchOut)}
+  }
   function swim(hand,strength){
     if(paused||hushed||muted||!ctx||document.hidden||ctx.state!=='running')return;
     bank?.swim(hand,strength);
@@ -888,5 +906,5 @@
   function completion(){return songs&&musicOn&&!muted&&audible()?songs.completion():null}
   addEventListener('joelbot:splash-heights-complete',completion);
   const musicState=()=>({soundtrack:songState,on:musicOn,muted,held:scoreHeld(),signError,context:ctx?.state,...songs?.state});
-  window.joelAudio={soundtrack,completion,finale,warmFinale,musicState,get songs(){return songs},reaction,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
+  window.joelAudio={soundtrack,completion,finale,warmFinale,musicState,get songs(){return songs},reaction,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
 })();

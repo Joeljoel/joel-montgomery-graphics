@@ -3,7 +3,7 @@ import {formedDivide as proof} from './divide-rain-mask.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.491.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 
 // Archived v0.376 exact face map. Original dry/mixed face indices are
 // retained in order, and original terrain coordinates do not move a bit.

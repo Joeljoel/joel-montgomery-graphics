@@ -1,4 +1,4 @@
-import {fullIdle,idleEpisode,applyRarePose} from './rare-idles.js?v=0.487.0-dev';
+import {fullIdle,idleEpisode,applyRarePose} from './rare-idles.js?v=0.689.0-dev';
 // Visual pose only. The simulation owns movement, contact times and facing.
 const tau=Math.PI*2;
 const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));

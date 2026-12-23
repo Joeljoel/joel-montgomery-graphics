@@ -46,6 +46,7 @@ export function finish(material,kind){
       .replace('#include <lights_phong_pars_fragment>',light)
       .replace('#include <opaque_fragment>',code+'\n#include <opaque_fragment>');
   };
+  material.onBeforeCompile[Symbol.for('joelbot.occlusionRigid')]=true; // fragment-only finish
 }
 // r160 unrolls directional lights in shadow-first order. The second
 // shadow camera supplies depth only. Sample either range alone outside

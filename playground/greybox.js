@@ -1275,8 +1275,8 @@ null,
 [-72.22,-75.48,1.6],
 [-42.52,-81.03,1.68],
 [-51.73,-109.15,1.6],
-[-98.35,-97.4,1.85],
-[-102.25,-101,1.85]].map((spot,i)=>{
+null,
+null].map((spot,i)=>{
     if(!spot)return null;
     const [x,z,radius]=spot,island=i<isleCount;
     return {x:origin+x,z,radius,w:2.2*radius,d:2.2*radius,h:22,thickness:island?3.5:1.6,
@@ -1287,6 +1287,22 @@ null,
         return hyp(dx,dz)<=radius*(1+.055*Math.sin(3*a+i)+.04*Math.cos(5*a-i));
       }};
   }).filter(Boolean);
+  // The ridge island stands where two shoals used to. The low landing joins the dry list like any
+  // isle. The hill is a solid block, so its lip and flanks stop Joelbot from below.
+  const ridgePlan=pondRidgePlan();
+  const ridgePart=(outline,[cx,cz],extra)=>{
+    const w=2*Math.max(...outline.map(q=>Math.abs(q[0]-cx))),deep=2*Math.max(...outline.map(q=>Math.abs(q[1]-cz)));
+    return {x:origin+cx,z:cz,w,d:deep,h:22,kind:'isle',pondPart:true,noClimb:true,demo:true,outline,
+      contains:(X,Z)=>Math.abs(X-origin-cx)<=w/2&&Math.abs(Z-cz)<=deep/2&&inPoly(outline,X-origin,Z),...extra};
+  };
+  const lowLanding=ridgePart(ridgePlan.landing,ridgePlan.low,{thickness:3.5,radius:2.7});
+  const pondRidge=ridgePart(ridgePlan.hill,ridgePlan.middle,{h:22+ridgePlan.rise,thickness:3.5+ridgePlan.rise,
+    topAt:(X,Z)=>ridgePlan.top(X-origin,Z)});
+  dry.push(lowLanding);
+  // The bounce bot is the way across, so it is no roster kill: it patrols the landing, only notices
+  // Joelbot on that landing, and is back within moments.
+  const springBot={home:{x:lowLanding.x,z:lowLanding.z,w:3.1,d:2.9,h:22},range:.85,phase:.4,kind:'spring',
+    dx:0,lane:0,hunts:true,respawn:1.2,generation:0};
   const pondShaft=(x,z)=>hyp(x+62,z+92)<=13.25;
   const pondBounds=(x,z)=>x>=-124&&x<=-39&&z>=-114&&z<=(x<-100?-65:-66)&&!pondShaft(x,z);
   // A tall rock spine splits the pond wall to wall. Its one opening is the
@@ -1362,7 +1378,7 @@ null,
 [-108.9,-102.6,0.7],
 [-79.6,-74,0.7],
 [-79.9,-107.9,0.7]].map(t=>trunk(...t)),
-    route:dry,stones:dry.slice(isleCount),islands:dry.slice(0,isleCount),isle:dry[10],
+    ridge:pondRidge,lowLanding,springBot,route:dry,stones:dry.slice(isleCount),islands:dry.slice(0,isleCount),isle:dry[10],
     spineX,spineW,inGate,
     // Which water a point is on: 0 the entrance side, 1 the middle, 2 round the shaft.
     side:(X,z)=>X-origin>=spineX(z)?2:inPoly(middlePond,X-origin,z)?1:0
@@ -1374,9 +1390,9 @@ null,
     {x:fence.x+fence.ux*(fence.from+fence.to)/2,z:fence.z+fence.uz*(fence.from+fence.to)/2,nx:fence.nx,nz:fence.nz,
       half:(fence.to-fence.from)/2,base:fence.base,mid:fence.mid-(fence.from+fence.to)/2}];
   for(let i=pondFirst;i<platforms.length;i++)platforms[i].pondPart=true;
-  platforms.unshift(...dry);
+  platforms.unshift(...dry,pondRidge);
   reeds.water={x:origin-81.5,z:-89.5,w:85,d:49,surface:21.9,h:18.5,
-    contains:(X,z)=>pondBounds(X-origin,z)&&!dry.some(s=>s.contains(X,z))};
+    contains:(X,z)=>pondBounds(X-origin,z)&&!dry.some(s=>s.contains(X,z))&&!pondRidge.contains(X,z)};
   reeds.pedestal={x:origin-112.45,y:22,z:-67.7};
   reeds.seed={x:origin-44.2,y:22,z:-92};
   // The first guard holds the slot. Two reinforcements cut off both ways
@@ -1527,7 +1543,7 @@ null,
   const d={shop,greybox:true,land:true,origin,enableWaveWestFit(){d.waveWestFit=westContact;},
     enableEntryHeadlands(){if(eastTicketWall)d.entryHeadlandFit={wall:eastTicketWall,inside:ticketWallContact};},entryLane:arrival,bay,bayPaving,staff,platforms,westWall,eastWall,bankEdge,water,runout,wave,pools,berm,fountain,reserves,splashPad,bridge,npcLoop,openings,
     round:{x:CX,z:CZ,r:R,seam:SEAM},valves,flume,bank,plaza,floor,mouths,shutters,corridor,recess,
-    palm,works,feed,slide,transit:null,sliding:null,washing:null,zapping:null,zap:0,hillside,sentries:[hillside.sentry,...chuteWave.guards],
+    palm,works,feed,slide,transit:null,sliding:null,washing:null,zapping:null,zap:0,hillside,sentries:[hillside.sentry,...chuteWave.guards,springBot],
     levels:LEVELS,heights:{plaza:PLAZA,bank:BANK},posts:[],tokens:[],count:0,total:0,
     pumps:0,level:0,notice:0,message:''};
   // The cable reel, outlet and rope reuse slide-park.js's attachSupply: the reel is its
@@ -1601,7 +1617,10 @@ null,
     cableBlockers:trunks.map(i=>reeds.trunks[i]).map(b=>({x:b.x,z:b.z,r:b.r})),
     ownsPlug:()=>d.carrying==='plug'&&d.plugFrom===key,onSeat(){settleRelay()},...extra});
   // The first lead crosses the middle water. The second leaves the far end of the fixed feed.
-  const first=relay.first=pondLead('pond-lead',linkPost,feedPost,[0,3],{bankYaw:Math.atan2(casePost.x-linkPost.x,casePost.z-linkPost.z),outletYaw:Math.PI/2});
+  const first=relay.first=pondLead('pond-lead',linkPost,feedPost,[0,3],{bankYaw:Math.atan2(casePost.x-linkPost.x,casePost.z-linkPost.z),outletYaw:Math.PI/2,
+    // Enough to lie over the ridge and still follow the bounce. It rests on the hill, not inside it.
+    cableLength:hyp(linkPost.x-feedPost.x,linkPost.z-feedPost.z)+5.4,
+    cableGround:(x,z)=>pondRidge.contains(x,z)?pondRidge.topAt(x,z):22});
   const second=relay.second=pondLead('pond-lead-2',tapPost,casePost,[2,1],{bankYaw:0});
   const leads=[first,second],seatedLeads=()=>leads.reduce((n,u,i)=>n+(u.connected?1<<i:0),0);
   // The fixed feed under the second net is always attached, but only live once both are true.
@@ -1661,6 +1680,11 @@ null,
       if(near(p,lead.outlet,1.85))return ['E · Plug into the '+goal,lead.outlet];
       const caught=lead.wraps.at(-1);
       if(caught&&lead.slack<1.4)return ['Cable caught on the tree · Walk back round it',caught.b];
+      if(lead===first&&!lead.taut){
+        if(d.aboard(p,lowLanding))return ['Bounce off the spring bot · Steer for the fixed feed',{x:springBot.x,y:22,z:springBot.z}];
+        if(pondRidge.contains(p.x,p.z)||hyp(p.x-linkPost.x,p.z-linkPost.z)<5)
+          return ['Carry the cable up the ridge · Drop onto the spring bot',{x:lowLanding.x,y:22,z:lowLanding.z}];
+      }
       return [lead.taut?'Cable taut · Not that way':'Carry the cable to the '+goal+' · Single jumps',lead.outlet];
     }
     // The next link of the chain in power order, or the net on the way to it.
@@ -5988,6 +6012,30 @@ null,
 
 // The level supplies the mouth, patrol routes and entrance timings. Allocate
 // each enemy once so reloads and retries cannot add a second wave.
+// Ridge island in Battery Pond (v0.687). One plan for the collision, the cable's ground and the model
+// (tools/ridge-art.mjs reads this function). s runs from the first lead's isle to its socket isle,
+// t out towards the south bank. A walkable ramp climbs to a level crest that ends in a sheer lip.
+function pondRidgePlan(){
+  const at=([s,t])=>[-95.41-.7689*s+.6395*t,-90.63-.6395*s-.7689*t];
+  const round=points=>{
+    for(let k=0;k<3;k++)points=points.flatMap((a,i)=>{
+      const b=points[(i+1)%points.length];
+      return [[.75*a[0]+.25*b[0],.75*a[1]+.25*b[1]],[.25*a[0]+.75*b[0],.25*a[1]+.75*b[1]]];
+    });
+    return points.map(at);
+  };
+  const hill=round([[3,6.2],[3.5,4.9],[5,4.3],[6.6,4.9],[7.6,6.2],[8.5,7.3],[9.6,7.9],[10.6,8.2],[10.8,9.3],[10.75,10.5],
+    [10.2,11.7],[9,12.4],[7.5,12.1],[6.3,11],[5.2,9.6],[4,8.4],[3.2,7.4]]);
+  const landing=round([[9.8,8.6],[10.7,7],[12,6.35],[13.5,6.25],[14.6,7.1],[15,8.6],[14.5,10],[13.1,10.9],[11.6,11],[10.4,10.9],[9.8,10]]);
+  const foot=at([5,6.4]),end=at([9.3,10.6]),len=Math.hypot(end[0]-foot[0],end[1]-foot[1]);
+  const ux=(end[0]-foot[0])/len,uz=(end[1]-foot[1])/len;
+  const rise=1.9,from=.6,run=4.6,ease=.5,slope=rise/(run-ease);
+  return {at,hill,landing,rise,foot,end,middle:at([7.2,8.6]),low:at([12.7,8.2]),
+    top(x,z){
+      const u=(x-foot[0])*ux+(z-foot[1])*uz-from;
+      return 22+(u<=0?0:u<ease?slope*u*u/(2*ease):u<run-ease?slope*(u-ease/2):u<run?rise-slope*(run-u)**2/(2*ease):rise);
+    }};
+}
 function patrolEntrance(mouth,guards,save){
   let released=false,clock=0;
   const entrance={mouth,guards,

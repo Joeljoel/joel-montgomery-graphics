@@ -1,4 +1,4 @@
-import {worksOccludedRender} from './works-occlusion.js?v=0.679.0-dev';
+import {worksOccludedRender} from './works-occlusion.js?v=0.685.0-dev';
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=pond-service-1';
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
 import {wonderAt} from './opening-montage.js?v=0.661.0-dev';
@@ -12,12 +12,12 @@ import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.622.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.653.0-dev';
 import {propulsion} from './thrust.js?v=0.653.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
-import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.683.0-dev';
+import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.625.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.673.0-dev';
+import {playerArt} from './player-art.js?v=0.689.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.689.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.634.0-dev';
 import {bossEffects} from './boss-view.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
@@ -248,10 +248,10 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.683.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.688.0-dev';
 import {landView} from './world.js?v=0.670.0-dev';
 import {slideParkView} from './demo.js?v=0.670.0-dev';
-import {perf,perfRenderer} from './perf-diag.js?v=0.684.0-dev';
+import {perf,perfRenderer} from './perf-diag.js?v=0.687.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.
 // Temporary telescoping rescue arms are attached behind the side plates.
