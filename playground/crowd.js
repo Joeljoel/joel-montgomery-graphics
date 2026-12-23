@@ -385,6 +385,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     const a=x.a,dress=a.dress?dressers[a.dress]:null,clip=a.clip?dressers.clipboard:null;
     const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,!!a.inspecting||a.zone==='palm'||a.wavePool&&a.fate==='swim'||a.ringIndex!==undefined,
       {kid:x.kid,wardrobe:x.wardrobe?.join('.')??((a.dress||'')+(clip?'+clipboard':'')),clothes:wardrobeParts(x.wardrobe,x.kid)});
+    // This is a presentation-only rig. Authoritative guest position and state
+    // remain in the crowd model, and view code sets visible before rendering.
+    // On reappearance the ordinary update recomposes the complete hierarchy.
+    spot.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force)};
     spot.name="Park visitor "+a.zone;spot.visible=false;x.rig={spot,bot,seed:(built*1.7)%6.3};built++;
   }
   // Use the real visitors for both returns. Warm their rigs behind the

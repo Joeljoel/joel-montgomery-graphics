@@ -66,10 +66,11 @@ import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {pondEntrance} from './pond-entrance.js?v=0.757.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.734.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.756.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.762.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
@@ -4189,7 +4190,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(!cells.has(key))cells.set(key,group(dec));
       cells.get(key).add(item);
     }
-    for(const cell of cells.values())bake(cell,'Canopy Court rocky outcrops, bluffs and seams');
+    for(const cell of cells.values()){
+      const m=bake(cell,'Canopy Court rocky outcrops, bluffs and seams');
+      indexStaticStone(m);
+    }
   }
   // Culvert: concrete headwall in the north rim, one big pipe at bed level, fractured plugs released on the
   // clear, then a gush that keeps feeding the river.
@@ -5351,7 +5355,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
             froth=amount*Math.max(roller,swash,churn*(1.02+.23*fleck));
           }
           PD[k]=froth;
-          c.r=tr;c.g=tg;c.b=tb;c.lerp(foam,fade(froth*.28));
+          c.r=tr;c.g=tg;c.b=tb;const foamMix=fade(froth*.28);if(foamMix)c.lerp(foam,foamMix);
           if(!on){
             // Only light varies on the dormant pool. Keep its surface perfectly level.
             const depth=Math.min(1,Math.max(0,(u-o.waterU)/(o.head-o.waterU)));
@@ -5359,8 +5363,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
             c.copy(quietShore).lerp(quietDeep,Math.sqrt(depth)).multiplyScalar(.96+.11*glint+.28*Math.max(0,glint)**5);
           }
           if(wet<6.4)c.lerp(aqua,.65*(1-depth));
-          if(on)c.lerp(wetStone,1-fade((wet+.20)*2.9));
-          if(on)c.lerp(foam,meniscus*(.32+.27*fleck));
+          if(on){
+            const stoneMix=1-fade((wet+.20)*2.9);if(stoneMix)c.lerp(wetStone,stoneMix);
+            if(meniscus)c.lerp(foam,meniscus*(.32+.27*fleck));
+          }
           c.multiplyScalar(sheenAt[k]);
           let alpha=toe*(.48+.52*depth);
           if(stainOn&&on&&wet<0&&u<o.waterU+.5){

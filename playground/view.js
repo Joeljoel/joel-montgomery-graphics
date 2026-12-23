@@ -300,7 +300,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.760.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.765.0-dev';
 import {landView} from './world.js?v=0.712.0-dev';
 import {slideParkView} from './demo.js?v=0.712.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -745,6 +745,13 @@ export function createView(game){
   if(preview==='splash-bulwark'){
     costumedPatrols.add(enemies.find((e,i)=>enemyParents[i]===scene&&e.kind==='bulwark'));
   }
+  // Actor presentation rigs are not the collision/AI model. A hidden rig is
+  // not submitted by the renderer or shadows; when visible its ordinary
+  // world update runs in full. Defeat capture explicitly calls updateWorldMatrix.
+  function sleepHiddenPatrol(root){
+    if(root)root.updateMatrixWorld=function(force){if(this.visible&&this.parent?.visible!==false)T.Group.prototype.updateMatrixWorld.call(this,force)};
+    return root;
+  }
   // Persistent bay slots change model only when a new crew actually deploys.
   function bayRig(parent){
     const rigs=new Map();let current,fx;
@@ -756,8 +763,9 @@ export function createView(game){
         if(current)current.group.visible=false;
         current=rigs.get(e.kind);
         if(!current){
-          const group=new T.Group();parent.add(group);
+          const group=sleepHiddenPatrol(new T.Group());parent.add(group);
           current={kind:e.kind,group,animate:e.kind==='thrower'?throwerPatrol(group):patrol(group,e.kind==='basic'&&e.roster?undefined:e.kind,true)};
+          sleepHiddenPatrol(group.children[0]);
           rigs.set(e.kind,current);
         }
         current.group.visible=true;
@@ -773,7 +781,7 @@ export function createView(game){
     const slot=parent.children.length;
     const animate=e.kind==='thrower'?throwerPatrol(parent):patrol(parent,e.kind,e.starter,
       e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined);
-    const root=parent.children[slot];
+    const root=sleepHiddenPatrol(parent.children[slot]);
     animate.breakRoot=()=>root;return animate;
   });
   // Palm River arrivals: load the springs, stretch off the mark, turn about the body, squash on touch-down.

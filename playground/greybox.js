@@ -309,7 +309,7 @@ function createGreybox(){
     // U decreases toward shore. Sample the asymmetric wave in pool space, at
     // the displaced hull rather than at its mooring. The view passes a scratch
     // record to collect aeration and the wash front without per-vertex garbage.
-    const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
+    const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
     const sideCos=Math.cos(o.angle),sideSin=Math.sin(o.angle);
     W.cross=(u,z)=>(z+7.5+(u-60)*sideSin)/sideCos;
     W.bend=(v,t)=>.39*Math.sin(.34*v+.83*t)+.14*Math.sin(.66*v-.62*t);
@@ -322,7 +322,7 @@ function createGreybox(){
       // dissipate into a broad bore on the last three metres of the ramp.
       const collapse=ease((3.7-beach)/3.8);
       const width=d<0?1.93-.86*steep+.46*collapse:2.76;
-      const peak=.5+.5*Math.cos(Math.PI*clamp(Math.abs(d)/width));
+      const q=Math.abs(d)/width,peak=q>=1?0:q===0?1:.5+.5*Math.cos(Math.PI*clamp(q));
       const lip=Math.max(0,1-((d+.39)/.74)**2);
       const envelope=ease((W.start-crest)/2.65)*ease((beach+1.4)/2.5);
       let lift=0;
