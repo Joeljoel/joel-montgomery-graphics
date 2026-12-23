@@ -1,3 +1,4 @@
+import {spatialBatch,retireSpatialBatch,chooseSpatialBatches} from './spatial-batch.js?v=0.677.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.620.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.592.0-dev';
@@ -62,7 +63,7 @@ import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.539.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.575.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.575.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.632.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.677.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
@@ -1281,6 +1282,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const thresholdFallback=group(live),thresholdWalls=[];
   thresholdFallback.name='Pump Hall · original threshold fallback';
   const returnFallback=group(live);
+  const galleryOccluders=[];
   for(const b of d.platforms){
     if(b.pondPart)continue;
     if(b.kind==='worksReturn'){
@@ -1411,6 +1413,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       continue;
     }
     const platform=box(b.kind==='reeds'?nursery.backup:b===d.orange.summit.land||b===d.orange.summit.deck?summitFurniture:g,b===d.corridor.north?0x91694e:palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+    // These two authored pump-wall boxes are uninterrupted opaque solids,
+    // not the roof, gates, glass, destructible wall or any arbitrary collider.
+    if(b.kind==='pumpWall'&&b.x-O===118&&b.w===82&&b.d===2&&b.h===33&&b.thickness===33&&(b.z===11||b.z===65))
+      galleryOccluders.push({b,z:b.z===11?12:64,x0:b.x-40.9,x1:b.x+40.9,y0:.10,y1:32.90});
     // The control-deck core shares the north cheek's exact +Z plane
     // (x69..79, z38). Keep its deck, all other faces and the collision.
     // Until the optional export succeeds, draw the exact original lower
@@ -5838,7 +5844,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     },'gap-ladder-a1');
   // The shared ride path is in world coordinates. Keep the static supports
   // local to the greybox, clear of the trail and its underpass.
-  const chuteRoot=group(live,-O,0,0),summitMounts=new T.Group(),kitPosts=[],kitShells=[],palmShells=new Map();
+  const chuteRoot=group(live,-O,0,0),summitMounts=new T.Group(),kitPosts=[],kitShells=[],palmShells=new Map(),flumeFrames=[];
   const palmWater=palmFlow(benchTag(group(live,-O,0,0),'slideWater'),d,splashdown.height);
   const bays=launchBays(chuteRoot,d);
   function palmLeg(course){
@@ -5848,6 +5854,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const fallback=launchShoe(live,SF.trays[d.palm.courses.indexOf(course)],course,O,film,course===d.palm.courses[0]);
     bays.bind(course,film,fallback);
     palmShells.set(course,chuteRoot.children[i].children[0]);
+    flumeFrames.push([chuteRoot.children[i+2].children[0],'Palm rails']);
     return animate;
   }
   const animateSlide=palmLeg(d.slide);
@@ -5858,6 +5865,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     benchTag(chuteRoot.children[i+1],'slideWater');
     if(leg===d.orange)bays.bind(leg,chuteRoot.children[i+1].children[0]);
     orangeSections.push(chuteRoot.children[i]);
+    flumeFrames.push([chuteRoot.children[i+2].children[0],'Summit rails']);
     if(leg===d.orange)summitSurfaces.push(...chuteRoot.children[i].children,chuteRoot.children[i+1].children[0],chuteRoot.children[i+2].children[0]);
     return animate;
   }
@@ -5866,7 +5874,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   let summitLighting;
   const animateOrangeKit=(()=>{
     const tubeMat=new T.MeshPhongMaterial({color:0x0d2a5c,shininess:95,specular:0x6688cc,side:T.DoubleSide});
-    const guardMat=new T.MeshPhongMaterial({color:0xff8a3a,transparent:true,opacity:.42,shininess:80,side:T.DoubleSide,depthWrite:false});
     const ringMat=new T.MeshPhongMaterial({color:0xffc21a,shininess:60}),wireMat=new T.MeshPhongMaterial({color:0xd6e6f0,transparent:true,opacity:.55,side:T.DoubleSide,wireframe:true});
 
     const R=2.35,C=.8,g2=group(chuteRoot),inserts=[],cols=[0xffe11a,0x3bff5a,0xff8a1a,0xff4fa0,0x3a8cff];
@@ -5878,28 +5885,17 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const legs=[d.orange,d.orange.next],B=d.orange.bowl;
     for(const P of legs){
       const L=P.length,at=s=>P.path(Math.max(0,Math.min(1,s/L))),pts=(a,b,step=1)=>{const o=[];for(let s=a;s<=b+1e-6;s+=step)o.push(at(s));return o};
-      const bore=(a,b,mat)=>{
+      const bore=(a,b,guard)=>{
         const rings=pts(a,b,1);
         if(rings.length<2)return;
+        if(guard)rings.push(at(b));
         const curve=new T.CatmullRomCurve3(rings.map(q=>q.roll?new T.Vector3(...P.section(q,0,C)):V(q,C)));
-        const n=rings.length*2,geo=new T.TubeGeometry(curve,n,R,18,false);
-        if(mat===guardMat&&rings.some(q=>q.roll)){
-          // Keep the transparent sleeve and its rings. Reduce the amber
-          // overlay only where the run rolls up to face the guest stairs.
-          const tint=[];
-          for(let i=0;i<=n;i++){
-            const s=a+curve.getUtoTmapping(i/n)*(rings.length-1);
-            const alpha=1-.74*T.MathUtils.smoothstep(Math.abs(at(s).roll||0),0,.48);
-            for(let j=0;j<=18;j++)tint.push(1,1,1,alpha);
-          }
-          geo.setAttribute('color',new T.Float32BufferAttribute(tint,4));
-          mat.vertexColors=true;
-        }
-        const m=new T.Mesh(geo,mat);m.castShadow=false;g2.add(m);
-        if(mat===tubeMat)roofs.push(m);
+        if(guard)return orangeGuard(g2,P,curve,R,at,a,b);
+        const m=new T.Mesh(new T.TubeGeometry(curve,rings.length*2,R,18,false),tubeMat);
+        m.castShadow=false;g2.add(m);roofs.push(m);
       };
       for(const [a,b,t] of P.spans){
-        if(t==='t'||t==='u')bore(a,b,t==='t'?tubeMat:guardMat);
+        if(t==='t'||t==='u')bore(a,b,t==='u');
         if(t==='t')for(let s=a+1.5,k=0;s<b-1;s+=2.2,k++){const q=at(s),f=frame(q,at(s+.5)),ang=(k*2.39)%(Math.PI*2);
           if(Math.sin(ang)<-.45)continue;
           inserts.push({s,ang,p:V(q,C).addScaledVector(f.side,Math.cos(ang)*(R-.05)).addScaledVector(f.u,Math.sin(ang)*(R-.05)),
@@ -6015,6 +6011,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
             for(const a of [6760,9464])for(let m=0;m<4;m++)shift(p,a+4*j+m,delta[j]);
           }
           const joints=art.getObjectByName('Couplers').geometry,cp=joints.attributes.position;
+          // SummitFlume 311 packs nine tunnel collars followed by eight
+          // obsolete 18-sided sleeve rings (5 strips × 18 quads per ring).
+          if(cp.count===3230&&joints.index?.count===9180)joints.setDrawRange(0,9*5*18*6);
           // First collar was keyed to the old entrance at the bend.
           for(let k=0;k<cp.count;k++){
             if(cp.getZ(k)>-67)continue;
@@ -6119,6 +6118,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   })();
   const stationView=palmStationView(live,d,player);
   const sideFlumes=d.palm.leads.map(palmLeg);
+  const railCells=[];
+  // The baked support/rail meshes are static, and tunnel-light attributes
+  // have already been applied. Split only these five proven oversized batches.
+  for(const [mesh,label] of flumeFrames){
+    const cells=spatialBatch(mesh,label,32);if(cells)railCells.push(cells);
+  }
   // Keep the simple poles available until each individual mount has a valid fit.
   const poles=[];
   function addFlumePost(point,foot,face,width,hull,radius){
@@ -6339,12 +6344,18 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     if(!edits.length)return false;
     for(const [i,x,z] of edits){p.setX(i,x);p.setZ(i,z)}
     p.needsUpdate=true;
+    refreshShellCells();
     return true;
   }
   nursery.install();
   if(westCore)g.add(westCore); // Keep the guarded span last in the batch.
   const shellBake=bake(g,'Basin Plaza rock banking and wave toes');
-  if(shellBake){gapFinish.bedBake(shellBake.material);summitLighting.underpass(shellBake.material)}
+  let shellCells=null;
+  function refreshShellCells(){
+    retireSpatialBatch(shellCells);
+    if(shellBake){shellBake.visible=true;shellCells=spatialBatch(shellBake,'Basin sandstone cell',40);}
+  }
+  if(shellBake){gapFinish.bedBake(shellBake.material);summitLighting.underpass(shellBake.material);refreshShellCells()}
   // Only the first bay and south end of the old west Macro3 buttress.
   // Keep the full rock if either the legacy shape or the carving changes.
   const endWall=d.platforms.find(b=>b.kind==='wall'&&b.x-O===-36&&b.z===-91.65&&
@@ -6394,7 +6405,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       geo.setAttribute(name,new T.BufferAttribute(out,n,attr.normalized));
     }
     m.material=wave.material;m.receiveShadow=m.castShadow=true;
-    shellBake.geometry=geo;old.dispose();
+    shellBake.geometry=geo;old.dispose();refreshShellCells();
     live.add(kit);
   },'0.586.0-dev');
   // The practice pools share one static shell and one movable security grille.
@@ -6847,6 +6858,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     try{draw(montage.active&&d.active?montage.present(s,warm):s,camera)}finally{montage.restore()}
   };
   shell.montage=montage;
+  shell.chooseSpatial=(camera,renderer)=>{if(d.active)chooseSpatialBatches([...railCells,shellCells],camera,scene,renderer)};
+  galleryOccluders.sort((a,b)=>a.z-b.z);
+  shell.wallOccluders=()=>d.active&&g.visible&&galleryOccluders.length===2&&galleryOccluders.every(w=>!w.b.broken)&&
+      shellBake?.parent===g&&(shellBake.visible||shellCells?.parent===g&&shellCells.visible)&&
+      !shellBake.material.transparent&&shellBake.material.depthWrite&&shellBake.material.colorWrite?galleryOccluders:null;
+
   return shell;
 }
 
@@ -8105,6 +8122,101 @@ function marketFront(parent,site,nursery){
     }
   }
   bake(g);
+}
+
+// A seamless two-by-two repeat. Each crossing alternates the upper cord.
+// The open texels carry yarn colour too, avoiding dark fringes in the mips.
+function orangeWebbing(){
+  const size=128,rgba=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const u=(x+.5)/64,v=(y+.5)/64;
+    const i=Math.round(u),j=Math.round(v),a=(u-i)/.115,b=(v-j)/.115;
+    const warp=(i+j)%2===0?Math.abs(a)<1:Math.abs(b)>1;
+    const edge=warp?a:b,under=warp?b:a;
+    const strand=Math.sqrt(Math.max(0,1-edge*edge));
+    const sheen=.82+.18*Math.cos(15*edge+6.28*(warp?v:u));
+    const light=Math.abs(edge)<1?
+      (.52+.48*strand)*sheen*(Math.abs(under)>1&&Math.abs(under)<1.5?.72:1):.85;
+    const k=(y*size+x)*4;
+    rgba[k]=255*light;rgba[k+1]=(warp?121:97)*light+26*Math.max(0,1-Math.abs(edge+.32)*4);
+    rgba[k+2]=24*light;rgba[k+3]=255*T.MathUtils.smoothstep(1-Math.min(Math.abs(a),Math.abs(b)),0,.17);
+  }
+  const map=new T.DataTexture(rgba,size,size);
+  map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.anisotropy=4;map.generateMipmaps=true;map.needsUpdate=true;
+  return map;
+}
+
+function orangeGuard(parent,leg,curve,radius,at,a,b){
+  const length=curve.getLength(),count=Math.ceil(length/.48),sides=64;
+  const fabric=new T.TubeGeometry(curve,count,radius,sides,false);
+  // Turn the textile 45 degrees with an integer repeat across the seam.
+  // TubeGeometry uses arc length around the rolled centreline, not track time.
+  const cycles=54,pitch=2*Math.PI*radius/cycles,uv=fabric.attributes.uv;
+  for(let i=0;i<uv.count;i++){
+    const t=uv.getX(i)*length/pitch,r=uv.getY(i)*cycles;
+    uv.setXY(i,t+r,t-r);
+  }
+  const cloth=new T.MeshPhongMaterial({map:orangeWebbing(),transparent:true,opacity:.86,
+    depthWrite:false,side:T.DoubleSide,shininess:9,specular:0x241509});
+  const screen=new T.Mesh(fabric,cloth);
+  screen.name='Summit · woven amber guard';screen.renderOrder=2;parent.add(screen);
+
+  // A rolled edge on either side of the enamel band. Duplicate the
+  // colour boundaries but interpolate normals along each circular edge.
+  const navy=0x15365b,blue=0x305582,gold=0xffb41e;
+  const profile=[[-.106,-.022],[-.119,-.009],[-.119,.039],[-.111,.063],[-.094,.076],
+    [-.056,.076],[-.047,.081],[.047,.081],[.056,.076],[.094,.076],
+    [.111,.063],[.119,.039],[.119,-.009],[.106,-.022]];
+  const paint=[navy,navy,blue,blue,navy,gold,gold,gold,navy,blue,blue,navy,navy,navy];
+  const parts=[],pos=[],normal=[],rgb=[],idx=[],steps=80;
+  for(let j=0;j<profile.length;j++){
+    const [z,h]=profile[j],[w,k]=profile[(j+1)%profile.length];
+    const colour=new T.Color(paint[j]),offset=pos.length/3,d=Math.hypot(w-z,k-h);
+    for(let i=0;i<steps;i++){
+      const theta=2*Math.PI*i/steps,x=Math.cos(theta),y=Math.sin(theta);
+      for(const [u,r] of [[z,h],[w,k]]){
+        pos.push(x*(radius+r),y*(radius+r),u);
+        normal.push(x*(w-z)/d,y*(w-z)/d,(h-k)/d);
+        rgb.push(colour.r,colour.g,colour.b);
+      }
+      const p=offset+2*i,q=offset+2*((i+1)%steps);
+      idx.push(p,q,p+1,p+1,q,q+1);
+    }
+  }
+  const rail=new T.BufferGeometry();
+  for(const [name,values] of [['position',pos],['normal',normal],['color',rgb]])
+    rail.setAttribute(name,new T.Float32BufferAttribute(values,3));
+  rail.setIndex(idx);parts.push(rail);
+  function fitting(geo,hex,x,y,z,turn=0){
+    geo.deleteAttribute('uv');geo.rotateX(turn);geo.translate(x,y,z);
+    const col=new T.Color(hex),attr=new T.Float32BufferAttribute(new Float32Array(geo.attributes.position.count*3),3);
+    for(let i=0;i<attr.count;i++)attr.setXYZ(i,col.r,col.g,col.b);
+    geo.setAttribute('color',attr);parts.push(geo);
+  }
+  for(const sign of [-1,1]){
+    // The rim bead is at ±1.96, .33 above the guard centre.
+    fitting(new T.BoxGeometry(.39,.13,.154),navy,2.145*sign,.33,0);
+    fitting(new T.BoxGeometry(.128,.228,.223),blue,2.01*sign,.33,0);
+    fitting(new T.BoxGeometry(.14,.23,.27),navy,2.34*sign,.33,0);
+    for(const end of [-1,1]){
+      fitting(new T.CylinderGeometry(.058,.058,.022,16),gold,2.34*sign,.33,end*.141,Math.PI/2);
+      fitting(new T.CylinderGeometry(.034,.034,.027,6),0xbed3de,2.34*sign,.33,end*.16,Math.PI/2);
+    }
+  }
+  const ribs=new T.InstancedMesh(mergeGeometries(parts),new T.MeshStandardMaterial({
+    vertexColors:true,roughness:.39,metalness:.21}),8);
+  for(let i=0;i<8;i++){
+    const f=(.13+(length-.26)*i/7)/length;
+    const point=curve.getPointAt(f),axis=curve.getTangentAt(f);
+    const q=at(a+curve.getUtoTmapping(f)*(b-a));
+    const side=new T.Vector3(...leg.section(q,1,.8)).sub(new T.Vector3(...leg.section(q,0,.8)));
+    const up=new T.Vector3().crossVectors(axis,side).normalize();
+    side.crossVectors(up,axis);
+    ribs.setMatrixAt(i,new T.Matrix4().makeBasis(side,up,axis).setPosition(point));
+  }
+  ribs.name='Summit · rolled safety collars';ribs.receiveShadow=true;parent.add(ribs);
 }
 
 // A single mipmapped diamond weave for the tensioned sheet and its skirt.

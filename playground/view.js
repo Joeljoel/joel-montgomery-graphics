@@ -1,3 +1,4 @@
+import {worksOccludedRender} from './works-occlusion.js?v=0.679.0-dev';
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=pond-service-1';
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
 import {wonderAt} from './opening-montage.js?v=0.661.0-dev';
@@ -11,7 +12,7 @@ import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.622.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.653.0-dev';
 import {propulsion} from './thrust.js?v=0.653.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
-import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.364.0-dev';
+import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.677.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
@@ -247,10 +248,10 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.674.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.679.0-dev';
 import {landView} from './world.js?v=0.670.0-dev';
 import {slideParkView} from './demo.js?v=0.670.0-dev';
-import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
+import {perf,perfRenderer} from './perf-diag.js?v=0.678.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.
 // Temporary telescoping rescue arms are attached behind the side plates.
@@ -1536,9 +1537,9 @@ export function createView(game){
     course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);throwerFx(s.time);bossFx(s.time);courtBosses(s.time);chaseFx(s.time);
     let deck=null;
     for(const b of game.platforms){
-      if(b.broken||b.contains&&!b.contains(player.x,player.z))continue;
+      if(b.broken||!(Math.abs(player.x-b.x)<b.w/2&&Math.abs(player.z-b.z)<b.d/2)||b.contains&&!b.contains(player.x,player.z))continue;
       const h=b.topAt?b.topAt(player.x,player.z):b.h;
-      if((!deck||h>deck.h)&&h<=player.y&&Math.abs(player.x-b.x)<b.w/2&&Math.abs(player.z-b.z)<b.d/2)
+      if((!deck||h>deck.h)&&h<=player.y)
         deck=b.topAt?{...b,h}:b;
     }
     shade(player.x,player.y,player.z,deck);
@@ -1550,7 +1551,8 @@ export function createView(game){
     thrust.drawJet(s,camera);
     const present=model.visible;
     if(tour&&!tour.joelbot)model.visible=false;
-    renderer.render(scene,camera);
+    shell?.chooseSpatial?.(camera,renderer);
+    worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.());
     model.visible=present;
   }
   // Build the added cast and draw each happy shot once, a few pixels wide, under the walk-up

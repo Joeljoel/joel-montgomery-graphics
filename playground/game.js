@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.675.0-dev';
+const buildVersion='0.679.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -4032,7 +4032,17 @@ function step(dt){
     const fit=demo?.waveWestFit, recessed=fit?.sample(x,z,p.y);
     const entryFit=demo?.entryHeadlandFit;
     if(recessed===false)return fit.blocker;
-    return platforms.find(b=>(recessed!==true||!fit.owns(b))&&!b.oneWay&&!b.radius&&b.car===undefined&&!(b===upperStop&&grinding===incline)&&!(b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from)&&!b.broken&&p.y<(b.topAt?b.topAt(x,z):b.h)-surfaceSlack(b,airborne,x,z)&&p.y+(b.arrival||b.riverPart?1.12:1)>undersideAt(b,x,z)&&(entryFit?.wall===b?entryFit.inside(x,z):inBounds(b,x,z)));
+    // Reject non-overlapping footprints before sampling sloping surfaces.
+    // Keep the same authored order, exact footprint predicate and vertical
+    // tolerances; only move the inexpensive rejection in front of height work.
+    for(const b of platforms){
+      if((recessed===true&&fit.owns(b))||b.oneWay||b.radius||b.car!==undefined||
+        b===upperStop&&grinding===incline||b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from||b.broken)continue;
+      if(!(entryFit?.wall===b?entryFit.inside(x,z):inBounds(b,x,z)))continue;
+      if(p.y<(b.topAt?b.topAt(x,z):b.h)-surfaceSlack(b,airborne,x,z)&&
+         p.y+(b.arrival||b.riverPart?1.12:1)>undersideAt(b,x,z))return b;
+    }
+    return undefined;
   }
   const startX=p.x,startZ=p.z,startY=p.y;
   const npcDive=flight==='dive',npcDrill=npcDive&&corkscrew;
@@ -4307,12 +4317,16 @@ function moveVertically(dt,inputZ,startX,startZ){
       if(!following&&(oldY<h-.0001||p.y>h))continue;
       p.y=h;groundImpact(wasAirborne);return;
     }
+    // Every remaining landing and ceiling branch ultimately requires the
+    // same exact footprint. Do that first so a distant slope, curved stair
+    // or bowl never runs its height solver for this player step.
+    if(!inBounds(b,p.x,p.z))continue;
     // Low canopies must stop upward motion without snapping onto the roof.
-    if(!b.oneWay&&(b.arrival||b.riverPart)&&b.base>0&&p.vy>0&&oldY+1.12<=b.base&&p.y+1.12>b.base&&inBounds(b,p.x,p.z)){
+    if(!b.oneWay&&(b.arrival||b.riverPart)&&b.base>0&&p.vy>0&&oldY+1.12<=b.base&&p.y+1.12>b.base){
       p.y=b.base-1.12;p.vy=0;return;
     }
     // Thin flights and fitted rails stop a rising head at the local underside.
-    if((b.flight||b.bottomAt)&&p.vy>0&&inBounds(b,p.x,p.z)){
+    if((b.flight||b.bottomAt)&&p.vy>0){
       const under=undersideAt(b,p.x,p.z);
       if(oldY+1<=under+.001&&p.y+1>under){p.y=under-1;p.vy=0;return}
     }
@@ -4331,7 +4345,7 @@ function moveVertically(dt,inputZ,startX,startZ){
     const lands=b.kind==='bowlGuard'
       ? p.vy<=0&&oldY>=(Number.isFinite(bowlBefore)?bowlBefore:top)-.001&&p.y<=top
       : (admitted||oldY>=oldTop-.001||b.radius&&!wasAirborne)&&p.y<=top;
-    if((followSlope||lands)&&inBounds(b,p.x,p.z)){
+    if(followSlope||lands){
       if(b===demo?.works?.hatch&&flight==='dive'&&demo.works.crack()){
         strike(1);sound('slam');puff();continue;
       }
