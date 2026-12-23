@@ -22,7 +22,7 @@
   function openSongs(){
     if(songState||!ctx||hushed)return;
     songState='loading';
-    import('./park-score.js?v=soundtrack-659').then(m=>m.parkScore(ctx,bus)).catch(()=>null).then(s=>{
+    import('./park-score.js?v=soundtrack-663').then(m=>m.parkScore(ctx,bus)).catch(()=>null).then(s=>{
       songs=s;songState=s?'ready':'absent';
       if(s&&openingAudio&&musicOn)s.warmOpening();
     });

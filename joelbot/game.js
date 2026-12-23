@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.662.0-dev';
+const buildVersion='0.667.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -2413,19 +2413,75 @@ function release(key){
 const allowed=new Set(['KeyF','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyP','KeyQ','KeyE']);
 const pauseMenu=document.querySelector('#pause-menu'),pauseMain=document.querySelector('#pause-main');
 const creditPage=document.querySelector('#credit-page'),creditsButton=document.querySelector('#credits');
+const optionsPage=document.querySelector('#pause-options'),cameraPage=document.querySelector('#pause-camera');
+const optionsButton=document.querySelector('#options-open'),cameraButton=document.querySelector('#camera-open');
+const devTools=document.querySelector('#pause-dev');
+let pausePressTimer=0,pressedMenuButton=null,allowMenuClick=false;
+function fitPause(){
+  const w=innerWidth,h=innerHeight,portrait=w<640&&h>w;
+  const left=portrait?14:Math.max(13,Math.min(90,w*.062));
+  const scale=Math.min(1.2,Math.max(.44,h/(h<500?740:800)),(w-left-12)/352);
+  pauseMenu.style.setProperty('--pause-scale',String(scale));
+  pauseMenu.style.setProperty('--pause-left',left+'px');
+  pauseMenu.style.setProperty('--pause-top',Math.max(8,(h-610*scale)*.49-9*scale)+'px');
+}
+addEventListener('resize',fitPause);
+function cancelMenuPress(){
+  clearTimeout(pausePressTimer);pausePressTimer=0;
+  pressedMenuButton?.closest('.pause-cap')?.classList.remove('pressing');
+  pressedMenuButton?.classList.remove('pressing');pressedMenuButton=null;
+}
+function showPausePage(page,focus=true,target=null){
+  cancelMenuPress();
+  const pages={main:pauseMain,options:optionsPage,camera:cameraPage,controller:document.querySelector('#controller-page'),credits:creditPage};
+  for(const [key,element] of Object.entries(pages))element.hidden=key!==page;
+  pauseMenu.dataset.page=page;
+  pauseMenu.setAttribute('aria-labelledby',({main:'menu-title',options:'options-title',camera:'camera-title',controller:'controller-title',credits:'credits-title'})[page]);
+  if(focus){(target||pages[page].querySelector('button:not(:disabled):not([hidden]),input')).focus({preventScroll:true});markMenuFocus()}
+}
+function markMenuFocus(){
+  for(const e of pauseMenu.querySelectorAll('.pause-cap.selected,.pause-subpage>button.selected'))e.classList.remove('selected');
+  const b=document.activeElement;
+  if(b?.matches('button[data-cap],.pause-subpage>button')&&!b.disabled)(b.closest('.pause-cap')||b).classList.add('selected');
+}
+function focusByPointer(e){const b=e.target.closest('button[data-cap],.pause-subpage>button');if(e.pointerType==='mouse'&&b&&!b.disabled){b.focus({preventScroll:true});markMenuFocus()}}
+pauseMenu.addEventListener('focusin',markMenuFocus);
+pauseMenu.addEventListener('pointerover',focusByPointer);
+// The pause dialog has its own real-time animation. Keep the pressed cap
+// down for one discernible beat before using its existing click handler.
+pauseMenu.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-cap],.pause-subpage>button');
+  if(!b||b.disabled||allowMenuClick||!pauseMenu.open)return;
+  e.preventDefault();e.stopImmediatePropagation();if(pausePressTimer)return;
+  b.focus({preventScroll:true});pressedMenuButton=b;
+  (b.closest('.pause-cap')||b).classList.add('pressing');
+  pausePressTimer=setTimeout(()=>{
+    const active=pressedMenuButton;cancelMenuPress();
+    if(!paused||!pauseMenu.open||!active||active.closest('[hidden]'))return;
+    allowMenuClick=true;try{active.click()}finally{allowMenuClick=false}
+  },100);
+},true);
 let paused=false,locked=false,requesting=false,confirmingReset=false;
 let unlocking=false,discardLock=false,restoreLockOnFocus=true;
 function showCredits(open){
-  pauseMain.hidden=open;creditPage.hidden=!open;
-  pauseMenu.setAttribute('aria-labelledby',open?'credits-title':'menu-title');
-  (open?document.querySelector('#credits-back'):creditsButton).focus();
+  showPausePage(open?'credits':'main',true,open?document.querySelector('#credits-back'):creditsButton);
 }
 function pauseGame(){
   closeChat();
   if(paused||openingReplay&&(!replayStarted||replayLeaving||demo?.opening?.playing))return;
   padStop();gamepad.repeat=.28;paused=true;
-  // The frame loop is about to stop; hide animation-only props in the paused view now.
-  if(view&&equipped.head)render(0);
+  // Draw a single half-resolution still for the masked blur. The normal
+  // game scene remains untouched on the right. No second renderer or frame loop.
+  const still=document.querySelector('#pause-blurred-scene');
+  still.hidden=true;
+  if(view){
+    render(0);
+    try{
+      still.width=Math.max(1,Math.min(1000,Math.round(innerWidth*.55)));
+      still.height=Math.max(1,Math.round(still.width*innerHeight/innerWidth));
+      const c=still.getContext('2d');c.drawImage(canvas,0,0,still.width,still.height);still.hidden=false;
+    }catch{still.hidden=true}
+  }
   releaseMouse();
   clearTouches();endLook();mouseSpin=false;physicalKeys.clear();keys.clear();scoutKeys.clear();jumpBuffer=0;
   globalThis.joelAudio?.pause?.(true);audioLab?.pause(true);
@@ -2441,13 +2497,17 @@ function pauseGame(){
   selector.value=labOn?'audio-lab':bowlLab?.active?checkpoint:testing?'skip:'+testing:demo?.greybox?'greybox':demo?.land?'park':'';
   document.querySelector('#reset').textContent=testing?'Restart test':'↺ Reset';
   confirmingReset=false;
+  showPausePage('main',false);fitPause();
+  devTools.open=!(innerWidth<640&&innerHeight>innerWidth);
   pauseMenu.showModal();
+  document.querySelector('#resume').focus({preventScroll:true});markMenuFocus();
 }
 function resumeGame(relock=true){
   if(!paused||replayPreview||openingReplay&&(!replayStarted||replayLeaving))return;
   flushPauseSave();
-  if(padPage&&!padPage.hidden)padSetup(false);
+  cancelMenuPress();
   paused=false;if(pauseMenu.open!==false)pauseMenu.close();previous=0;
+  const still=document.querySelector('#pause-blurred-scene');still.hidden=true;still.width=still.height=1;
   globalThis.joelAudio?.pause?.(false);audioLab?.pause(false);
   // Escape also belongs to the browser's pointer-lock exit gesture. Resume now,
   // but wait for the next gameplay input before trying to lock again.
@@ -2470,7 +2530,11 @@ document.querySelector('#pause').onclick=pauseGame;
   };
 }
 {const b=document.querySelector('#scout');b.hidden=false;b.onclick=()=>{setScout(!scout);resumeGame()}}
-document.querySelector('#resume').onclick=resumeGame;
+document.querySelector('#resume').onclick=()=>resumeGame();
+optionsButton.onclick=()=>showPausePage('options');
+document.querySelector('#options-back').onclick=()=>showPausePage('main',true,optionsButton);
+cameraButton.onclick=()=>showPausePage('camera');
+document.querySelector('#camera-back').onclick=()=>showPausePage('options',true,cameraButton);
 creditsButton.onclick=()=>showCredits(true);
 document.querySelector('#credits-back').onclick=()=>showCredits(false);
 pauseMenu.oncancel=e=>{
@@ -2521,10 +2585,7 @@ function configurePad(save=false){
   if(save&&!isolatedGame)try{localStorage.setItem(padStore,JSON.stringify(padPrefs))}catch{}
 }
 function padSetup(open){
-  pauseMain.hidden=open;padPage.hidden=!open;
-  pauseMenu.setAttribute('aria-labelledby',open?'controller-title':'menu-title');
-  (open?layoutButton:padOpen).focus();
-  if(open)pauseMenu.scrollTop=0;
+  showPausePage(open?'controller':'options',true,open?layoutButton:padOpen);
 }
 if(padPage){
   padOpen.onclick=()=>padSetup(true);
@@ -2632,7 +2693,8 @@ function readPads(){
   catch{gamepad.blocked=true;return []}
 }
 function menuItems(){
-  return [...pauseMenu.querySelectorAll('button,select,input')].filter(e=>!e.disabled&&!e.hidden&&!e.closest('[hidden]')&&(!e.getClientRects||e.getClientRects().length));
+  const page=devTools.contains(document.activeElement)?devTools:document.querySelector('#pause-shell section:not([hidden])');
+  return [...(page||pauseMenu).querySelectorAll('button,select,input,summary')].filter(e=>!e.disabled&&!e.hidden&&!e.closest('[hidden]')&&e.getClientRects().length);
 }
 function menuMove(step){
   const items=menuItems();if(!items.length)return;
@@ -2641,6 +2703,8 @@ function menuMove(step){
 }
 function menuAdjust(step){
   const e=document.activeElement;
+  if(pauseMenu.dataset.page==='main'&&!devTools.contains(e)&&step>0){devTools.open=true;selector.focus();return}
+  if(devTools.contains(e)&&step<0&&e?.tagName!=='SELECT'){document.querySelector('#resume').focus();return}
   if(e===layoutButton||e===squareButton||e===invertButton)e.click();
   else if(e?.tagName==='SELECT'){
     const i=Math.max(0,Math.min(e.options.length-1,e.selectedIndex+step));
@@ -2650,8 +2714,11 @@ function menuAdjust(step){
   }
 }
 function menuBack(relock=true){
+  cancelMenuPress();
   if(padPage&&!padPage.hidden)padSetup(false);
+  else if(!cameraPage.hidden)showPausePage('options',true,cameraButton);
   else if(!creditPage.hidden)showCredits(false);
+  else if(!optionsPage.hidden)showPausePage('main',true,optionsButton);
   else if(confirmingReset){
     confirmingReset=false;
     document.querySelector('#reset').textContent='↺ Reset';
@@ -2716,7 +2783,7 @@ function pollGamepads(dt){
       const e=document.activeElement;
       if(e===selector)selector.onchange({target:e});
       else if(e===sensitivity)menuMove(1);
-      else if(e?.tagName==='BUTTON'&&pauseMenu.contains(e))e.click();
+      else if((e?.tagName==='BUTTON'||e?.tagName==='SUMMARY')&&pauseMenu.contains(e))e.click();
     }
     return;
   }
@@ -2810,7 +2877,18 @@ onkeydown=e=>{
     else if(!(e.timeStamp-lockPauseAt<350)){menuBack(false)}
     return;
   }
-  if(paused)return;
+  if(paused){
+    if(e.metaKey||e.altKey||e.ctrlKey)return;
+    const active=document.activeElement,native=['INPUT','SELECT'].includes(active?.tagName);
+    if(['KeyW','KeyS'].includes(e.code)||!native&&['ArrowUp','ArrowDown'].includes(e.code)){
+      e.preventDefault();menuMove(['KeyW','ArrowUp'].includes(e.code)?-1:1);
+    }else if(['KeyA','KeyD'].includes(e.code)||!native&&['ArrowLeft','ArrowRight'].includes(e.code)){
+      e.preventDefault();menuAdjust(['KeyA','ArrowLeft'].includes(e.code)?-1:1);
+    }else if(e.code==='KeyE'){
+      e.preventDefault();if(!e.repeat){if(active===selector)selector.onchange({target:active});else if(active?.tagName==='BUTTON'||active?.tagName==='SUMMARY')active.click();else if(active?.tagName==='INPUT')menuMove(1)}
+    }
+    return;
+  }
   if(e.target===distanceSlider&&e.code.startsWith('Arrow'))return;
   if(!(allowed.has(e.code)||scout&&(e.code==='KeyC'||e.code==='KeyH'))||e.target.tagName==='BUTTON'&&e.code==='Space')return;
   e.preventDefault();if(!e.repeat){

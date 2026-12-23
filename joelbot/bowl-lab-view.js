@@ -121,7 +121,7 @@ export function bowlLabView(scene,lab,installation=null){
       const [a,b,v]=edges[i];
       return rimPoint(mix(a,b,t),v);
     });
-    mesh(nose-tip,64,(_,t,i)=>{
+    const lead=mesh(nose-tip,64,(_,t,i)=>{
       let [,b,v]=edges[i+tip];
       // Resolve the vertical tangents of the installed circular invert
       // without changing the ordered samples on the far bank seam.
@@ -135,6 +135,7 @@ export function bowlLabView(scene,lab,installation=null){
       return rimPoint(u,v);
     });
     if(installation){
+      installation.lead=lead;
       // Same ordered vertices as the last open inlet, including the
       // vertical and fore/aft shift from pitching the whole assembly.
       installation.inlet=edges.slice(tip,nose+1).map((_,j)=>{
@@ -355,7 +356,8 @@ export function bowlLabView(scene,lab,installation=null){
         point:outlet(count,i/48,false),fraction:-Math.cos(Math.PI*i/48)
       }));
     }
-    mesh(count,48,(_,t,i)=>outlet(i,t,false));
+    const invert=mesh(count,48,(_,t,i)=>outlet(i,t,false));
+    if(installation)installation.invert=invert;
     const roofStations=Math.round(count*(c.roofEnd-c.throat)/exit);
     if(c.spiral){
       function trimmedRoof(i,t){

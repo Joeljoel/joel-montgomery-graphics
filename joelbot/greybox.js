@@ -7136,6 +7136,14 @@ function scrubEncounter(d,win){
     return colliders??=d.platforms.filter(q=>q.h>homeY+.15&&q.h-(q.thickness||1.6)<homeY+3.2&&
       Math.abs(q.x-d.origin)<q.w/2+70&&Math.abs(q.z-8)<q.d/2+58&&!q.oneWay&&q.car===undefined);
   }
+  // Conservative broad phase for a complete footprint or swept corridor.
+  // Include the exact per-point collider margin; the original shape
+  // tests and live broken flags still decide every collision.
+  function nearPlaza(x,z,X=x,Z=z,r=0){
+    const left=Math.min(x,X)+d.origin-r-.041,right=Math.max(x,X)+d.origin+r+.041;
+    const near=Math.min(z,Z)-r-.041,far=Math.max(z,Z)+r+.041;
+    return plazaColliders().filter(p=>p.x+p.w/2>=left&&p.x-p.w/2<=right&&p.z+p.d/2>=near&&p.z-p.d/2<=far);
+  }
   function obstruction(x,z,low,high,face=false,nearby=plazaColliders()){
     const X=x+d.origin;
     for(const p of nearby){
@@ -7182,8 +7190,8 @@ function scrubEncounter(d,win){
     return null;
   }
   const circle=Array.from({length:12},(_,i)=>[Math.cos(i*Math.PI/6)*2.55,Math.sin(i*Math.PI/6)*2.55]);
-  function blockedBody(x,z,u,v,clearance='walk'){
-    for(const [side,fore] of hull){const hit=hazard(x+v*side+u*fore,z-u*side+v*fore,clearance);if(hit)return hit}
+  function blockedBody(x,z,u,v,clearance='walk',nearby=nearPlaza(x,z,x,z,2.65)){
+    for(const [side,fore] of hull){const hit=hazard(x+v*side+u*fore,z-u*side+v*fore,clearance,nearby);if(hit)return hit}
     return '';
   }
   // Steering needs every corner of the rotating housing to clear the
@@ -7193,19 +7201,21 @@ function scrubEncounter(d,win){
   // ring's samples. Only the skid needs this denser clearance test.
   const tyreRing=Array.from({length:72},(_,j)=>[Math.sin(j*Math.PI/36)*2.62,Math.cos(j*Math.PI/36)*2.62]);
   function spinClear(x,z){
-    return safeCentre(x,z)&&tyreRing.every(([a,b])=>!hazard(x+a,z+b));
+    const nearby=nearPlaza(x,z,x,z,2.65);
+    return safeCentre(x,z,'walk',nearby)&&tyreRing.every(([a,b])=>!hazard(x+a,z+b,'walk',nearby));
   }
-  function safeCentre(x,z,clearance='walk',nearby){
+  function safeCentre(x,z,clearance='walk',nearby=nearPlaza(x,z,x,z,2.65)){
     if(hazard(x,z,clearance,nearby))return false;
     for(const [a,b] of pivotRing)if(hazard(x+a,z+b,clearance,nearby))return false;
     return true;
   }
   function clearLine(x,z,X,Z,mode=0){
     const dx=X-x,dz=Z-z,L=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(L/(mode?.45:.82)));
+    const nearby=nearPlaza(x,z,X,Z,mode?2.65:0);
     for(let i=1;i<=count;i++){
       const k=i/count,a=x+k*dx,c=z+k*dz;
-      if(mode){if(!safeCentre(a,c))return false}
-      else if(!hub(a,c)||obstruction(a,c,homeY+.50,homeY+2.21)||
+      if(mode){if(!safeCentre(a,c,'walk',nearby))return false}
+      else if(!hub(a,c)||obstruction(a,c,homeY+.50,homeY+2.21,false,nearby)||
         (a*a+(c-8)**2<4.05**2&&L>3.5))return false;
     }
     return true;
@@ -7285,10 +7295,11 @@ function scrubEncounter(d,win){
   // Reject the entire footprint and descent column, including overhead scenery.
   const ceiling=d.platforms.filter(q=>q.h>homeY+.15&&q.h-(q.thickness||1.6)<homeY+7.7&&
     Math.abs(q.x-d.origin)<q.w/2+75&&Math.abs(q.z-8)<q.d/2+68);
-  function clearPad(X,z,fall=false){
-    for(const [a,c] of [[0,0],...circle]){
-      const x=X+a*.29,Z=z+c*.29;
-      if(hazard(x-d.origin,Z)||d.waterAt({x,z:Z,y:homeY+.02})?.surface>=homeY-.1)return false;
+  const padRing=[[0,0],...circle.map(([a,c])=>[a*.29,c*.29])];
+  function clearPad(X,z,fall=false,nearby=nearPlaza(X-d.origin,z,X-d.origin,z,.74)){
+    for(const [a,c] of padRing){
+      const x=X+a,Z=z+c;
+      if(hazard(x-d.origin,Z,'walk',nearby)||d.waterAt({x,z:Z,y:homeY+.02})?.surface>=homeY-.1)return false;
       if(fall&&ceiling.some(q=>!q.broken&&inBounds(q,x,Z)&&undersideAt(q,x,Z)<homeY+7.7&&
         (q.topAt?q.topAt(x,Z):q.h)>homeY+.15))return false;
     }
@@ -7300,12 +7311,13 @@ function scrubEncounter(d,win){
   const cellX=i=>d.origin-49+i%width*spacing,cellZ=i=>-42+Math.floor(i/width)*spacing;
   let paths=new Int8Array(N),links=new Int16Array(N);
   const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]];
-  function dry(x,z){
-    return clearPad(x,z)&&!salvage.sites.some(q=>!(salvage.mask&q.bit)&&(x-d.origin-q.x)**2+(z-q.z)**2<(q.r+.75)**2);
+  function dry(x,z,nearby){
+    return !salvage.sites.some(q=>!(salvage.mask&q.bit)&&(x-d.origin-q.x)**2+(z-q.z)**2<(q.r+.75)**2)&&clearPad(x,z,false,nearby);
   }
   function walkable(x,z,X,Z){
     const n=Math.max(1,Math.ceil(Math.hypot(X-x,Z-z)/.17));
-    for(let k=1;k<=n;k++)if(!dry(x+(X-x)*k/n,z+(Z-z)*k/n))return false;
+    const nearby=nearPlaza(x-d.origin,z,X-d.origin,Z,.74);
+    for(let k=1;k<=n;k++)if(!dry(x+(X-x)*k/n,z+(Z-z)*k/n,nearby))return false;
     return true;
   }
   function pass(i){
@@ -7514,8 +7526,8 @@ function scrubEncounter(d,win){
       this.x=x;this.z=z;this.roll+=ds/.47;this.axle+=ds/.466;return true;
     },
     runway(want,L=12,x=this.x,z=this.z,clearance='lane'){
-      const u=Math.sin(want),v=Math.cos(want);
-      for(let n=0;n<L;n+=.28)if(blockedBody(x+n*u,z+n*v,u,v,clearance)||!safeCentre(x+n*u,z+n*v,clearance))return Math.max(0,n-.30);
+      const u=Math.sin(want),v=Math.cos(want),nearby=nearPlaza(x,z,x+L*u,z+L*v,2.65);
+      for(let n=0;n<L;n+=.28)if(blockedBody(x+n*u,z+n*v,u,v,clearance,nearby)||!safeCentre(x+n*u,z+n*v,clearance,nearby))return Math.max(0,n-.30);
       return L;
     },
     firingMark(X,Z){

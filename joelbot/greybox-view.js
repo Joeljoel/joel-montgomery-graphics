@@ -33,7 +33,7 @@ import {palmGarden} from './palm-garden.js?v=0.541.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=0.545.0-dev';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.537.0-dev';
-import {summitModel,bowlJets} from './orange-bowl.js?v=0.642.0-dev';
+import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.665.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.507.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.388.0-dev';
@@ -64,7 +64,7 @@ import {crowdView,viewCamera} from './crowd.js?v=0.632.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.522.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.666.0-dev';
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.603.0-dev';
 
 
@@ -1160,8 +1160,8 @@ function breakerBoxes(live,d,shade){
       const stroke=.112*(ease(0,.068)-ease(.17,.305))-.009*(ease(.265,.32)-ease(.32,.41));
       // Damped recoil on the opening clock. Idle and restored switches
       // sit at exactly zero, including the inactive pump's infinite age.
-      pivot.rotation.x=elapsed>0&&elapsed<.40
-        ?-.096*Math.exp(-10*elapsed)*Math.sin(20*elapsed)*(1-ease(.30,.40)):0;
+      pivot.rotation.x=elapsed>0&&elapsed<.55
+        ?-.24*Math.exp(-7*elapsed)*Math.sin(19*elapsed)*(1-ease(.40,.55)):0;
       button.position.z=released-stroke;
       button.material.color.copy(paint).multiplyScalar(1-4.1*Math.max(0,stroke));
       gauge(elapsed<.065?0:Math.min(4,1+Math.floor((elapsed-.065)/.18)));
@@ -1945,7 +1945,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   ring(g,navy,R.pedestal.x-O,R.pedestal.y+.06,R.pedestal.z,.7,.08).rotation.x=Math.PI/2;
   // The gondola battery: slide-park.js's supply view again, seated at the station.
   const gondolaCell=Object.create(d.cell,{carrying:{get:()=>R.relay.stage===4&&d.carrying==='battery'?'battery':null},transfer:{get:()=>d.transfer}});
-  const cellView=supplyView(supply,supply,gondolaCell,scene,player);
+  const cellView=supplyView(supply,supply,gondolaCell,scene,player,{dockYaw:Math.PI/2});
   const wetKit=group(supply);
   // The slot has no lead of its own. The connector models stand in for the leads' docks.
   const slotView=supplyView(wetKit,wetKit,R.relay.slot,scene,player);
@@ -5886,8 +5886,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       if(orangeSections.some(g=>g.children[0]?.material.color?.getHex()!==0x174078))return;
       const satin=new T.MeshStandardMaterial({vertexColors:true,roughness:.43,side:T.DoubleSide});
       art.traverse(o=>{if(o.isMesh)o.material=satin});
-      // The open dish and inlet are single skins, wound toward the rider.
-      // Tint only their reverse faces before lighting, retaining the rim hardware.
+      // The open dish is a single skin, wound toward the rider. Tint only its
+      // reverse face before lighting, retaining the rim hardware. The inlet
+      // sleeve is wound outward, so that tint would paint its lining blue.
       const bowlSkin=satin.clone();
       bowlSkin.onBeforeCompile=shader=>{
         shader.uniforms.hullBlue={value:new T.Color(0x174078)};
@@ -5895,11 +5896,14 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
           '#include <color_fragment>',
           '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb=hullBlue;');
       };
-      for(const name of ['Dish','Inlet'])art.getObjectByName(name).material=bowlSkin;
+      art.getObjectByName('Dish').material=bowlSkin;
       // The GLTF loader only enables receiving shadows. Restore the opaque
       // bowl pieces' real cast shadow when replacing the procedural meshes.
       for(const name of ['Dish','Inlet','Outlet'])art.getObjectByName(name).castShadow=true;
       chuteRoot.add(art);
+      const collars=laceInlet(art.getObjectByName('Inlet'),shell[2],shell[11]);
+      if(collars){collars.material=satin.clone();Object.assign(collars.material,{side:T.FrontSide,shadowSide:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:4})}
+      else console.warn('Summit inlet edges unmatched');
       for(const [i] of grids)shell[i].visible=false;
       const downFacingSkin=satin.clone();
       downFacingSkin.customProgramCacheKey=()=> 'summit-blue-front';
@@ -5912,9 +5916,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       bowlSkin.customProgramCacheKey=()=> 'summit-blue-back';
       // These extant grid patches bridge the three authored meshes; their
       // previous missing cast flags left actual holes in the projected shape.
+      // The two connector hulls (12, 18) are outside skins only, so their inner
+      // face cannot fight the lining they close onto at each bowl ring.
+      const hullSkin=satin.clone(),outletHull=satin.clone();
+      hullSkin.side=T.BackSide;outletHull.side=T.FrontSide;
+      hullSkin.shadowSide=outletHull.shadowSide=T.DoubleSide;
       for(const [i,o] of shell.entries())if(o.visible){
-        o.material=[1,2].includes(i)?downFacingSkin:[6,7,8,11,12,17,18].includes(i)?bowlSkin:satin;
-        if([1,2,6,7,8,12,18].includes(i)){o.castShadow=true;o.receiveShadow=true;}
+        o.material=[1,2].includes(i)?downFacingSkin:i===12?hullSkin:i===18?outletHull:[6,7,8,11,17].includes(i)?bowlSkin:satin;
+        if([1,2,6,7,8,12,18].includes(i))o.castShadow=true;
+        // The linings (11, 17) take the same shadow as the skin across the ring.
+        if([1,2,6,7,8,11,12,17,18].includes(i))o.receiveShadow=true;
       }
       const enamel=new T.MeshStandardMaterial({color:0xff7919,roughness:.4,side:T.DoubleSide});
       const blue=new T.MeshStandardMaterial({color:0x143564,roughness:.49,side:T.DoubleSide});

@@ -447,12 +447,12 @@ export function supplyView(root,g,d,scene,p,view={}){
     for(const side of [-1,1])ring(light,lime,0,0,side*.695,.27,.063);
     return {terminal:t,light};
   };
-  const src=terminal(d.bank,d.noCable?0:ports.source.yaw,0);
+  const src=terminal(d.bank,d.noCable?(view.dockYaw??0):ports.source.yaw,0);
   const recv=d.noCable?null:terminal(d.outlet,ports.mate.yaw,1);
   const oldCell=group(root),oldPlug=group(root);
   for(const o of [...cell.children])oldCell.add(o);cell.add(oldCell);
   for(const o of [...plug.children])oldPlug.add(o);plug.add(oldPlug);
-  const dockYaw=d.noCable?0:ports.source.yaw-Math.PI/2;
+  const dockYaw=d.noCable?(view.dockYaw??0):ports.source.yaw-Math.PI/2;
   const drawSeat=new T.Vector3(),cellGrip=new T.Vector3(),seatEuler=new T.Euler(0,0,0,'YXZ');
   let kit=null,seatLoc=null,gripLoc=null,tailLoc=null,drawLights=null,recvOff=null,recvOn=null;
   let lastReset,lastSeat=false,wasPreview=false,trailAt=null;

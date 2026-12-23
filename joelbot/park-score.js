@@ -4,10 +4,11 @@ import {readScene,createRouter,WATER,STAGES} from './park-routes.js?v=soundtrack
 const SONG=.54,OPENING=.62;          // masters sit near -14.6 LUFS; this matches the earlier in-game music level
 const BUDGET=112e6;                  // decoded bytes kept: about three and a half full themes
 const BAR={'opening-battle':60/37,tutorial:20/9,'tutorial-combat':12/7,'hub-main':20/11,'hub-open-lanes':20/11,'hub-combat':60/37,
-  bruiser:15/7,'bruiser-2':2,'bruiser-3':20/11,palm:2,'palm-combat':30/19,filter:60/29,'filter-combat':40/23,crawler:10/7,'crawler-arena':30/23,pond:30/13,'pond-combat':5/3,
+  bruiser:60/37,'bruiser-2':120/77,'bruiser-3':1.5,palm:2,'palm-combat':30/19,filter:60/29,'filter-combat':40/23,crawler:10/7,'crawler-arena':30/23,pond:30/13,'pond-combat':5/3,
   canopy:1.875,'canopy-water':1.875,'canopy-combat':1.5,timber:40/23,stone:1.875,tidal:1.6,summit:12/7,'summit-combat':8/7,
   'shared-a':16/9,'shared-b':16/11,'food-court':2.5,fernlight:60/42.6667};
-const TRIM={'opening-battle':1.1};    // the cutscene cue it continues plays on the slightly hotter opening bus
+// The cutscene cue the battle continues plays on the slightly hotter opening bus. Bruiser grows out of the battle, so he keeps its level.
+const TRIM={'opening-battle':1.1,bruiser:1.1,'bruiser-2':1.1,'bruiser-3':1.1};
 // block: seconds before calm music may return: the last chord, its ring, then a short breath.
 // duck: bed level beneath the cue. hush: seconds in, the bed drops out so the cue finishes alone.
 const CUES={
@@ -44,7 +45,7 @@ export function withReprise(ctx,b,lead){
 }
 
 export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.meta.url),fetcher=(...a)=>fetch(...a)}={}){
-  const reply=await fetcher(new URL('catalog.txt?v=soundtrack-657',base)).catch(()=>null);
+  const reply=await fetcher(new URL('catalog.txt?v=soundtrack-663',base)).catch(()=>null);
   if(!reply?.ok)return null;
   const cat=await reply.json(),RATE=cat.rate,PAD=cat.pad/RATE,router=createRouter();
   const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE+(id==='opening'?REPRISE.bar:0);
@@ -157,6 +158,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     const pos=position(v),next=g=>{const w=g-pos%g;return w<.02?w+g:w};
     if(beat)return next(bar/4);              // a landed hit is answered on the very next beat
     if(want.kind==='explore')return next(v.kind==='explore'?bar:bar*2);
+    if(want.track==='bruiser'){const h=next(bar/2);return h<=.45?h:next(bar/4)} // his landing: never more than about a beat away
     const half=next(bar/2);return half<=.8?half:next(bar/4);
   }
   function duck(level,tau=.04){
@@ -218,7 +220,10 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     if(calm&&t<blockUntil){if(!ready(id))prewarm([id]);return}
     if(!ready(id)){for(const x of ids(id))load(x);return}
     const old=current,suite=suiteOf(id),gear=!!old&&!!suite&&suite.includes(old.id),up=gear&&suite.indexOf(id)>suite.indexOf(old.id);
-    const cut=!gear&&(want.cut||want.kind==='ride');
+    // Bruiser's theme is written in the plaza battle's tempo and key. The battle runs on under his landing and he takes over on
+    // its next strong beat, with the gear-change accent. From anything at another tempo he still cuts straight in.
+    const evolve=id==='bruiser'&&!!old&&!gear&&BAR[old.id]===BAR.bruiser;
+    const cut=!gear&&!evolve&&(want.cut||want.kind==='ride');
     let at=t+.004,carry=0;
     // Still decoding at the tray: join the lane where it should be by now. A deep jump in keeps its opening hit instead.
     const lane=RIDES[id],late=lane&&want.left!=null?lane.hit-want.left*(1+BEND):0;
@@ -236,9 +241,9 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     // Back within a minute or so: pick up at the start of the bar (four-bar phrase in a fight) it was left in.
     const was=places.get(id),grid=(BAR[id]??0)*(calm?1:4);
     const resume=!fresh&&grid&&(calm||want.kind==='combat')&&was&&t-was.at<(calm?60:90)?Math.floor(was.pos/grid+.02)*grid:0;
-    if(gear)end(old,.16,at);else leave(old,calm?2.6:cut?.9:1.4,at);
-    if(up&&suite===STAGES.bruiser)fire('bruiser-lift',{at});
-    current=start(id,{at,offset:(resume+carry)%seconds(ids(id)[0]),fade:calm?(old?1.6:fresh||places.size?1.3:.02):lane?.002:want.kind==='ride'?.14:.015,loop:!lane,
+    if(gear||evolve)end(old,.16,at);else leave(old,calm?2.6:cut?.9:1.4,at);
+    if(evolve||up&&suite===STAGES.bruiser)fire('bruiser-lift',{at});
+    current=start(id,{at,offset:(resume+carry)%seconds(ids(id)[0]),fade:calm?(old?1.6:fresh||places.size?1.3:.02):lane?.002:want.kind==='ride'?.14:suite===STAGES.bruiser?.003:.015,loop:!lane,
       gain:(want.level??1)*(TRIM[id]??1),mix:id==='canopy-water'?want.water:null});
     current.kind=want.kind;current.level=want.level??1;fresh=false;if(id==='canopy-water')current.water=want.water;
     if(!calm){blockUntil=0;if(cue&&CUES[cue.id]?.solo&&cue.id!=='completion')end(cue,1.2)}

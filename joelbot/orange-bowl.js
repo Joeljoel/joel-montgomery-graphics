@@ -1,5 +1,5 @@
 import {filmMap,flowingSurface} from './slide-flow.js?v=0.399.0-dev';
-import {bowlLabView} from './bowl-lab-view.js?v=0.235.0-dev';
+import {bowlLabView} from './bowl-lab-view.js?v=0.664.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // The same machined lip, riding surface, tube and moving water as C.
@@ -170,6 +170,17 @@ export function summitModel(root,approach,filmProfile,outletRim){
     const steps=32,coverStart=steps-12;
     const rails=[[],[]],springs=[[],[]];
     const skin=subdivide(finalRing,[bed,hull]);
+    // The fixed bowl skin meets this loft on the same ordered ring. Take its
+    // vertex normals, and its next station in, straight from that mesh.
+    const fixed=(incoming?sections.lead:sections.invert).geometry.attributes;
+    const ringAt=i=>incoming?i*65:fixed.position.count-49+i,next=incoming?1:-49;
+    const turned=new T.Matrix3().setFromMatrix4(mount.matrix);
+    const matched=sample=>subdivide(section.map(({fraction},i)=>({fraction,point:sample(ringAt(i))})),[bed,hull]);
+    const ringNormal=matched(k=>new T.Vector3().fromBufferAttribute(fixed.normal,k).applyMatrix3(turned));
+    const lip=matched(k=>new T.Vector3().copy(bowl.world(new T.Vector3().fromBufferAttribute(fixed.position,k+next))));
+    // This loft runs against the ride at the outlet, so its winding turns over.
+    const face=incoming?1:-1;
+    let lining;
     function edgeAt(f){
       const j=Math.max(1,skin.findIndex(p=>p.fraction>=f));
       const a=skin[j-1],b=skin[j];
@@ -205,6 +216,50 @@ export function summitModel(root,approach,filmProfile,outletRim){
       at.y+=(sectionY(bed,f*1.96)+gap)*(1-w);
       return new T.Vector3().copy(at).addScaledVector(new T.Vector3().subVectors(point,edgeAt(closed)),w);
     }
+    // Both profiles close onto one ring, but on the pitched high walls a
+    // vertical offset leans the hull through the lining. Keep it outside,
+    // easing onto the shared spring lines and the shared ring only.
+    function clearHull(pos,stride){
+      const {position,normal}=lining.attributes;
+      const out=new T.Vector3(),gap=new T.Vector3(),on=new T.Vector3();
+      for(let i=1;i<steps;i++)for(let j=1;j<stride-1;j++){
+        const k=i*stride+j;
+        out.fromBufferAttribute(normal,k).multiplyScalar(-face);
+        on.fromBufferAttribute(position,k);
+        gap.fromArray(pos,3*k).sub(on);
+        const clear=.03*Math.min(1,i/3,(steps-i)/4,(1-Math.abs(skin[j].fraction))/.12);
+        const short=clear-gap.dot(out);
+        if(short>0)on.fromArray(pos,3*k).addScaledVector(out,short).toArray(pos,3*k);
+      }
+    }
+    // Shade both sides of the ring alike, then tuck a short flange behind the
+    // fixed skin so the unequal samples along its chords cannot open.
+    function seat(geometry,stride){
+      const {position,normal,color}=geometry.attributes,ring=steps*stride;
+      const n=new T.Vector3(),p=new T.Vector3(),mid=stride>>1;
+      const sign=Math.sign(n.fromBufferAttribute(normal,ring+mid).dot(ringNormal[mid].point));
+      const grow=a=>{
+        const b=new Float32Array(a.array.length+3*stride);
+        b.set(a.array);
+        return new T.BufferAttribute(b,3);
+      };
+      const at=grow(position),facing=grow(normal),tint=grow(color),index=[...geometry.index.array];
+      for(let j=0;j<stride;j++){
+        const k=ring+j,l=k+stride;
+        n.copy(ringNormal[j].point).normalize().multiplyScalar(sign);
+        p.copy(lip[j].point).addScaledVector(n,-.005*face);
+        facing.setXYZ(k,n.x,n.y,n.z);facing.setXYZ(l,n.x,n.y,n.z);
+        at.setXYZ(l,p.x,p.y,p.z);
+        tint.setXYZ(l,tint.getX(k),tint.getY(k),tint.getZ(k));
+        if(j)index.push(k-1,l-1,l,k-1,l,k);
+      }
+      geometry.setAttribute('position',at);
+      geometry.setAttribute('normal',facing);
+      geometry.setAttribute('color',tint);
+      geometry.setIndex(index);
+      geometry.userData.stride=stride;
+      lining=geometry;
+    }
     function sheet(profile,color,last,film){
       const start=new T.Color(color);
       const finish=new T.Color(incoming&&profile!==hull?0xd74631:0x174078);
@@ -232,13 +287,16 @@ export function summitModel(root,approach,filmProfile,outletRim){
           if(i&&j)index.push(k-stride-1,k-1,k,k-stride-1,k,k-stride);
         }
       }
+      if(profile===hull)clearHull(pos,stride);
       const geometry=new T.BufferGeometry();
       geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
       if(!film)geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
       geometry.setIndex(index);
       geometry.computeVertexNormals();
+      if(profile===bed)seat(geometry,stride);
+      // The hull is an outside skin. Its inner face never shows.
       const m=new T.Mesh(geometry,film?filmFinish:new T.MeshPhongMaterial({vertexColors:true,
-        side:T.DoubleSide,shininess:68}));
+        side:profile!==hull?T.DoubleSide:incoming?T.BackSide:T.FrontSide,shadowSide:T.DoubleSide,shininess:68}));
       root.add(m);
       if(film){
         geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
@@ -350,6 +408,93 @@ export function summitModel(root,approach,filmProfile,outletRim){
     map.userData.flowTime.value=t;
     for(const film of joinFilms)film.visible=flow>0;
   };
+}
+
+// The authored sleeve and the riding skin sample their common spring lines
+// at different stations. Lace the two edges together, vertex to vertex, in
+// the sleeve's own mesh so its wall has no opening along either side.
+export function laceInlet(sleeve,lead,bed){
+  const geo=sleeve.geometry,{position,normal,color}=geo.attributes;
+  let index=[...geo.index.array];
+  for(const m of [sleeve,lead,bed])m.updateWorldMatrix(true,false);
+  const local=(mesh,k)=>sleeve.worldToLocal(mesh.localToWorld(new T.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,k)));
+  // Weld split normals, then keep only the free edges of the main shell.
+  const keys=new Map(),weld=[],parent=[];
+  for(let i=0;i<position.count;i++){
+    const key=[position.getX(i),position.getY(i),position.getZ(i)].map(v=>Math.round(v*2000)).join();
+    if(!keys.has(key))keys.set(key,i);
+    weld[i]=keys.get(key);parent[i]=i;
+  }
+  const find=i=>{while(parent[i]!==i)i=parent[i]=parent[parent[i]];return i};
+  for(let k=0;k<index.length;k+=3)for(const j of [1,2])parent[find(weld[index[k+j]])]=find(weld[index[k]]);
+  const size=new Map(),edges=new Map();
+  for(let k=0;k<index.length;k+=3){
+    const island=find(weld[index[k]]);
+    size.set(island,(size.get(island)||0)+1);
+    for(let j=0;j<3;j++){
+      const a=weld[index[k+j]],b=weld[index[k+(j+1)%3]],key=Math.min(a,b)+'_'+Math.max(a,b);
+      edges.set(key,edges.has(key)?null:[a,b]);
+    }
+  }
+  const main=[...size].sort((a,b)=>b[1]-a[1])[0][0],free=new Set();
+  for(const e of edges.values())if(e&&find(e[0])===main)for(const i of e)free.add(i);
+  const outside=[],shell=[];
+  for(let k=0;k<index.length;k+=3)(find(weld[index[k]])===main?shell:outside).push(...index.slice(k,k+3));
+  index=shell;
+  const pos=[...position.array],nor=[...normal.array],tint=[];
+  for(let i=0;i<position.count;i++)tint.push(color.getX(i),color.getY(i),color.getZ(i));
+  const width=bed.geometry.userData.stride,line=new T.Line3(),near=new T.Vector3();
+  for(const side of [0,1]){
+    const wall=[],run=[0],edge=[];
+    for(let i=0;i<33;i++)wall.push(local(bed,i*width+side*(width-1)));
+    for(let j=1;j<65;j++)wall.push(local(lead,side*64*65+j));
+    for(let i=1;i<wall.length;i++)run.push(run[i-1]+wall[i].distanceTo(wall[i-1]));
+    for(const i of free){
+      const p=new T.Vector3().fromBufferAttribute(position,i);
+      let best=.06,s;
+      for(let k=1;k<wall.length;k++){
+        line.set(wall[k-1],wall[k]);
+        const t=line.closestPointToPointParameter(p,true),gap=line.at(t,near).distanceTo(p);
+        if(gap<best){best=gap;s=T.MathUtils.lerp(run[k-1],run[k],t)}
+      }
+      if(s!==undefined)edge.push({i,s});
+    }
+    edge.sort((a,b)=>a.s-b.s);
+    if(edge.length<20)return null;
+    const foot=[];
+    for(const [k,p] of wall.entries()){
+      const s=run[k];
+      if(s<edge[0].s-.05||s>edge.at(-1).s+.05)continue;
+      // Carry the sleeve's finish and shading down onto the riding skin.
+      const {i}=edge.reduce((a,b)=>Math.abs(b.s-s)<Math.abs(a.s-s)?b:a);
+      foot.push({i:pos.length/3,s});
+      pos.push(p.x,p.y,p.z);
+      nor.push(normal.getX(i),normal.getY(i),normal.getZ(i));
+      tint.push(color.getX(i),color.getY(i),color.getZ(i));
+    }
+    function face(a,b,c){
+      const [p,q,r]=[a,b,c].map(i=>new T.Vector3().fromArray(pos,3*i));
+      const n=q.sub(p).cross(r.sub(p));
+      if(n.lengthSq()<1e-14)return;
+      index.push(a,...(n.dot(near.fromArray(nor,3*a))<0?[c,b]:[b,c]));
+    }
+    for(let i=0,j=0;i<edge.length-1||j<foot.length-1;){
+      if(j===foot.length-1||(i<edge.length-1&&edge[i+1].s<foot[j+1].s)){
+        face(edge[i].i,edge[i+1].i,foot[j].i);i++;
+      }else{face(edge[i].i,foot[j+1].i,foot[j].i);j++}
+    }
+  }
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('normal',new T.Float32BufferAttribute(nor,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(tint,3));
+  // The raised collars sit on the outside only. Drawn apart, their feet
+  // cannot speckle through the lining they rest on.
+  const collars=sleeve.clone(false),bands=geo.clone();
+  bands.setIndex(outside);collars.geometry=bands;collars.name='Inlet collars';
+  sleeve.parent.add(collars);
+  geo.setIndex(index);
+  geo.computeBoundingBox();geo.computeBoundingSphere();
+  return collars;
 }
 
 // Called after the shell inventory is complete. Use the installed film's
