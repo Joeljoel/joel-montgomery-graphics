@@ -5,7 +5,9 @@
 const shots={
   1:[0,3.30,[2.26]],2:[6.6,8.46],3:[8.46,10.98],4:[10.98,12.68],
   5:[12.68,14.8],6:[14.8,18.86,[16.775,17.015,17.205,18.12]],7:[18.86,21.6,[19.316,19.626,19.886,20.025,21.32]],
-  8:[21.6,23.25],9:[23.25,26.52,[23.98,25.55]],10:[27.34,30.98,[28.54,29.90]]
+  8:[21.6,23.25],9:[23.25,26.52,[23.98,25.55]],10:[27.34,30.98,[28.54,29.90]],
+  // The happy park shots, on the picture clock. Marks are their cuts, then the bucket's landing.
+  13:[3.30,10.052,[4.642,5.908,7.174,8.440,9.284]]
 };
 export function createOpeningSfx(ctx,bus) {
   const files=new Map(),loading=new Map();
@@ -13,7 +15,7 @@ export function createOpeningSfx(ctx,bus) {
   function acquire(shot){
     if(files.has(shot))return Promise.resolve();
     if(loading.has(shot))return loading.get(shot);
-    const leaf='opening-sfx/opening-shot-'+String(shot).padStart(2,'0')+(shot===9?'-v6':shot===4?'-v5':[1,3,5,6,7].includes(shot)?'-v4':'')+'.wav';
+    const leaf=shot===13?'opening-sfx/opening-park.wav':'opening-sfx/opening-shot-'+String(shot).padStart(2,'0')+(shot===9?'-v6':shot===4?'-v5':[1,3,5,6,7].includes(shot)?'-v4':'')+'.wav';
     const run=fetch(new URL(leaf,import.meta.url))
       .then(r=>{if(!r.ok)throw new Error('Opening Foley '+r.status);return r.arrayBuffer()})
       .then(bytes=>ctx.decodeAudioData(bytes))

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.656.0-dev';
+const buildVersion='0.657.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -2359,7 +2359,7 @@ function press(key){
     // A second jump in the same airborne approach isn't a request to skip.
     if(airborne)return;
     const shot=demo.opening;
-    shot.skipped=true;globalThis.joelAudio?.openingStop?.('skip');
+    shot.skipped=true;shot.montage=null;globalThis.joelAudio?.openingStop?.('skip');
     if(shot.age<31.8){
       // Skip the walk as a cut to the same supported mark, never across
       // an on-screen blend. The normal playthrough never repositions.
@@ -3406,6 +3406,18 @@ function openingShotId(age){
   return age<31.8?10:12;
 }
 let openingBattleOwned=false;
+// Five happy park shots follow the first one on their own clock. The story clock waits at
+// the flyout cut, so every later pose, camera, sound and callback keeps its own age.
+const MONTAGE=6.752;
+function touring(shot,dt){
+  const tour=shot.montage??={time:0};
+  if(shot.fast||shot.skipped)return MONTAGE;
+  tour.time+=dt;
+  if(tour.time>=MONTAGE)return tour.time;
+  shot.elapsed=3.30+tour.time;
+  globalThis.joelAudio?.openingStep?.(shot.elapsed,13,shot.elapsed-dt,shot.elapsed,null);
+  return 0;
+}
 function walkIn(dt){
   const shot=demo?.opening;
   if(!shot||shot.armed)return false;
@@ -3414,16 +3426,20 @@ function walkIn(dt){
   const previous=shot.age;
   shot.age+=dt*(shot.fast?5:1);
   const flyoutCut=3.30;
-  if(previous<flyoutCut&&shot.age>=flyoutCut)shot.age+=6.6-flyoutCut;
+  if(previous<flyoutCut&&shot.age>=flyoutCut){
+    const over=touring(shot,shot.montage?dt:shot.age-flyoutCut);
+    if(!over){shot.age=flyoutCut-1e-6;return true}
+    shot.age=6.6+over-MONTAGE;shot.montage=null;shot.toured=MONTAGE;
+  }
   if(previous<26.52&&shot.age>=26.52)shot.age+=.82;
   if(previous<30.98&&shot.age>=30.98)shot.age+=.82;
   if(!shot.fast&&!shot.skipped&&shot.age<35.15){
-    const age=shot.age,elapsed=age-(age>=6.6?3.30:0)-(age>=27.34?.82:0)-(age>=31.8?.82:0);
+    const age=shot.age,elapsed=age-(age>=6.6?3.30:0)-(age>=27.34?.82:0)-(age>=31.8?.82:0)+(shot.toured||0);
     shot.elapsed=elapsed;
     // The walk is on screen only until the flyout cut. Never hold past it.
     if(shot.signAt==null&&elapsed>=3.28)shot.signAt=elapsed;
     if(shot.signAt==null&&!(elapsed<shot.signCheck)){shot.signCheck=elapsed+.25;shot.signDue=elapsed+secondsToSign(age)}
-    globalThis.joelAudio?.openingStep?.(age,openingShotId(age),previous,elapsed,{at:shot.signAt??null,lead:shot.signDue-elapsed});
+    globalThis.joelAudio?.openingStep?.(age,openingShotId(age),previous,elapsed,{at:shot.signAt??null,lead:shot.signDue-elapsed},shot.toured||0);
   }
   shot.weight=smooth(shot.age/1.65);
   if(shot.age>=31.8&&!shot.assembled)assembleRing(shot);
@@ -3676,6 +3692,8 @@ function step(dt){
   }
   spinHits();
   const entering=walkIn(dt);
+  // Joelbot holds the last frame of his walk while the camera is away.
+  if(demo?.opening?.montage)return;
   const relayLoad=demo?.greybox&&(demo.carrying==='battery'||demo.plugFrom?.startsWith('pond'));
   if(relayLoad){sprinting=false;sprintKick=0}
   else if(!airborne)sprinting=!entering&&flight==='ordinary'&&(gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'));

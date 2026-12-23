@@ -22,7 +22,7 @@
   function openSongs(){
     if(songState||!ctx||hushed)return;
     songState='loading';
-    import('./park-score.js?v=soundtrack-5').then(m=>m.parkScore(ctx,bus)).catch(()=>null).then(s=>{
+    import('./park-score.js?v=soundtrack-657').then(m=>m.parkScore(ctx,bus)).catch(()=>null).then(s=>{
       songs=s;songState=s?'ready':'absent';
       if(s&&openingAudio&&musicOn)s.warmOpening();
     });
@@ -70,20 +70,22 @@
     if(!ctx||muted||hushed)return;
     if(legacy()){if(musicOn)bank?.warmOpeningBattle();loadOpeningMusic()}
     else if(musicOn)songs?.warmOpening();
-    if(!openingFxLoad)openingFxLoad=import('./opening-sfx.js?v=0.532.0-dev').then(m=>{
+    if(!openingFxLoad)openingFxLoad=import('./opening-sfx.js?v=0.657.0-dev').then(m=>{
       openingFx=m.createOpeningSfx(ctx,bus);return openingFx.prepare();
     }).catch(()=>{});
   }
   function stopOpeningVoices(){
     openingMusic?.stop(0);openingFx?.stop();
   }
-  function openingStep(age,shotId,previousAge,elapsed,sign){
+  function openingStep(age,shotId,previousAge,elapsed,sign,toured=0){
     openingWarm();
     if(!ctx||ctx.state!=='running'||muted||paused||hushed||document.hidden){
       stopOpeningVoices();return;
     }
     if(songs){if(musicOn)songs.openingCue(elapsed)}
-    else openingMusic?.step(elapsed,musicOn,sign);
+    // The synthesised stand-in has no park verse. It rests through the happy shots.
+    else if(shotId===13)openingMusic?.stop(.06);
+    else openingMusic?.step(elapsed-toured,musicOn,sign);
     openingFx?.step(age,shotId,previousAge);
   }
   function startBattle(){

@@ -45,6 +45,7 @@ import {palmHorizon} from './palm-horizon.js?v=0.539.0-dev';
 import {beachStone} from './beach-stone.js?v=0.491.0-dev';
 import {trailStone} from './trail-stone.js?v=0.491.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.491.0-dev';
+import {openingMontage} from './opening-montage.js?v=0.657.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.622.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
@@ -6495,7 +6496,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   function openingRider(){
     openingCrowd(d.opening);
     const shot=d.opening;
-    extra.root.visible=!!shot?.playing&&shot.age<6.6;
+    extra.root.visible=!!shot?.playing&&shot.age<6.6&&!shot.montage;
     if(!extra.root.visible)return;
     // The wall masks this rider from 1.50 s until the lip comes into view.
     // Blend the two clocks entirely behind it, leaving the first glimpse
@@ -6543,6 +6544,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const ang=Math.acos(Math.max(-1,Math.min(1,coneAxis.dot(coneTo)/dist)));
     return ang-Math.asin(r/dist)<half;
   }
+  const montage=openingMontage(live,d,court.splash);
   const waveShown={surface:true,fall:true};
   // A narrow line from the moving camera to either fighter can run
   // through a canopy or a stall. Fade just the obstructing mesh.
@@ -6587,7 +6589,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     waveShown.fall=B.fall.some(([o,sp])=>mayShow(camera,o,sp));
     return waveShown;
   }
-  return (s,camera)=>{
+  const draw=(s,camera)=>{
     const off=globalThis.__benchOff;
     cast.sync(!!(d.active&&d.opening?.playing));
     g.visible=live.visible=supply.visible=!!d.active;
@@ -6622,7 +6624,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     stationView(s.time,cut?.deck,s.hideSlides);
     const wetDeck=staged||(cut?.deck!=null?cut.deck<1.32:d.slide.ready());
     gates(wetDeck,cut,staged);
-    {const eye=viewCamera(camera,s.free);canopyView(eye.position,s.free?null:player);westGrove.forest.update(eye.position);under.update(eye.position);lagoonFurniture(eye.position);if(!off?.crowd){guests(s.time,eye);crew(s.time,eye)}wakes.begin(s,eye);if(!off?.crowd)crowd(s.time,eye,s.hideSlides,wakes.guest)}
+    {const eye=viewCamera(camera,s.free);canopyView(eye.position,s.free?null:player);westGrove.forest.update(eye.position);under.update(eye.position);lagoonFurniture(eye.position);if(!off?.crowd){guests(s.time,eye);crew(s.time,eye)}wakes.begin(s,eye);if(!off?.crowd)crowd(s.time,eye,s.hideSlides,wakes.guest);montage.wakes(wakes.guest)}
     gateView?.(s.elapsed);tram(s.time);spillTick(s.time);
     const level=d.water.surface;
     water.visible=level>.05;water.scale.y=Math.max(.01,level);water.position.y=level/2;
@@ -6735,6 +6737,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     // Slow drift of the ripple glints with the raft flow (west), plus a faint cross-chute sway.
     glints.offset.set(time*.038,.004*Math.sin(time*.5));
   };
+  // The happy shots borrow an open park for the length of one draw.
+  const shell=(s,camera,warm)=>{
+    try{draw(montage.active&&d.active?montage.present(s,warm):s,camera)}finally{montage.restore()}
+  };
+  shell.montage=montage;
+  return shell;
 }
 
 // Pump gallery. Fixed steelwork shares one bake with the park. Only the

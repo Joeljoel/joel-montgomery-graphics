@@ -240,7 +240,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.655.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.657.0-dev';
 import {landView} from './world.js?v=0.603.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -1243,6 +1243,10 @@ export function createView(game){
         load:smooth((t-2.1)/1.1),jolt:Math.min(1,.8*jolt(1.42,.52)+.55*jolt(2.52,.6)+.8*jolt(3.94,.3)+.8*jolt(4.32,.26)+jolt(4.67,.3))};
     }
     const poseFrame=pose(player,s,smooth);
+    // The happy park shots own the lens before the world draws, so detail and culling follow it.
+    const happy=game.demo?.opening,showing=!!(happy?.playing&&happy.montage&&!s.free);
+    warmMontage(s,happy);
+    const tour=showing?shell?.montage?.frame(camera,happy.montage.time):(shell?.montage?.clear(),null);
     repair?.(s,camera);world?.(s,camera);shell?.(s,camera);
     // Thrust and impact offsets happen after collision. Fade them out
     // with the Nook blend to hold the fixed lens clear of the fence.
@@ -1317,6 +1321,7 @@ export function createView(game){
         }else lens+=((intro.lastLens??normalFov)-normalFov)*w;
       }
     }
+    if(tour){shell.montage.frame(camera,happy.montage.time);lens=tour.lens}
     if(focus>.0001||tight>0){
       // Leave headroom if an actual wall retracts the boom.
       const close=smooth((.65-boom)/.48)*Math.max(focus,tight);
@@ -1485,7 +1490,7 @@ export function createView(game){
       (player.y<13&&park.shop.inside(player,4.6,0)));
     scene.fog=deep?submerged:globalThis.captureNoFog?null:park?(indoor?parkAir:outdoorAir):game.audioLab?labAir:air;sky.visible=!deep;
     scene.background.set(deep?0x0884b0:0x72cfff);
-    daylight(s.free?camera.position:player,s);tide.value=s.time;
+    daylight(s.free?camera.position:tour?tour.focus:player,s);tide.value=s.time;
     jet.draw(player,s,enemies);
     attack(player,poseFrame,s);
     ride(s,camera.position,game.blocksCamera);wavePool(s,camera);
@@ -1495,6 +1500,7 @@ export function createView(game){
       const e=actors[i];
       if(e.scrubDrop||e.deckCrew)landingPad(e);
       if(!enemyParents[i].visible)return;
+      if(tour){const root=animate.breakRoot();if(root)root.visible=false;enemyShades[i](0,0,0,null);return}
       // Roster bots build on first approach and stop animating and drawing once well out of reach.
       if(e.roster){
         const root=animate.breakRoot(),far=(e.x-camera.position.x)**2+(e.z-camera.position.z)**2>76*76;
@@ -1533,7 +1539,31 @@ export function createView(game){
     if(poseFrame.hand)globalThis.joelAudio?.swim(poseFrame.hand,poseFrame.handEffort);
     if(poseFrame.foot)globalThis.joelAudio?.step(poseFrame.foot,Math.hypot(player.vx,player.vz),deck,player,s.outfit?.feet,moisture);
     thrust.drawJet(s,camera);
+    const present=model.visible;
+    if(tour)model.visible=false;
     renderer.render(scene,camera);
+    model.visible=present;
+  }
+  // Build the added cast and draw each happy shot once, a few pixels wide, under the walk-up
+  // (or under the first shot in a replay). The cuts then need no new art or shaders.
+  let warmFor=null,warmStep=0,warmWait=0,warmFrame=0;
+  function warmMontage(s,shot){
+    const m=shell?.montage;
+    if(!m||s.free||!shot||shot.montage||shot.skipped||shot.armed&&shot.approach==null||shot.playing&&shot.age>2.95)return;
+    if(warmFor!==shot){warmFor=shot;warmStep=0;warmWait=0}
+    if(warmStep>=40||++warmFrame%2)return;
+    if(warmStep===20&&s.time<warmWait)return;
+    const index=Math.floor(warmStep%20/4),step=warmStep%4;
+    const p=camera.position.clone(),q=camera.quaternion.clone(),fov=camera.fov;
+    m.frame(camera,m.cuts[index]+(m.cuts[index+1]-m.cuts[index])*(step+.5)/4,index);
+    shell(s,camera,true);
+    if(warmStep>=20&&step===3){
+      renderer.setViewport(0,0,4,4);renderer.render(scene,camera);
+      const size=renderer.getSize(new T.Vector2());renderer.setViewport(0,0,size.x,size.y);
+    }
+    if(++warmStep===20)warmWait=s.time+.9;
+    m.clear();
+    camera.position.copy(p);camera.quaternion.copy(q);camera.fov=fov;camera.updateProjectionMatrix();
   }
   function compassHeading(){
     // Projection of the actual camera forward vector onto XZ. Avoid an

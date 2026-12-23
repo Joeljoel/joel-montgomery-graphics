@@ -27,7 +27,7 @@ const suiteOf=id=>Object.values(STAGES).find(s=>s.includes(id));
 const OPENING_SET=['opening-approach','opening','opening-tail'];
 
 export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.meta.url),fetcher=(...a)=>fetch(...a)}={}){
-  const reply=await fetcher(new URL('catalog.txt?v=soundtrack-4',base)).catch(()=>null);
+  const reply=await fetcher(new URL('catalog.txt?v=soundtrack-657',base)).catch(()=>null);
   if(!reply?.ok)return null;
   const cat=await reply.json(),RATE=cat.rate,PAD=cat.pad/RATE,router=createRouter();
   const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE;
