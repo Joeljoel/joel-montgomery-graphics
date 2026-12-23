@@ -455,9 +455,51 @@ function createGreybox(){
   // Continue only the guest lane. The flume channel still terminates here.
   bed(-12.5,82,11,4,23,'wall');bed(-10,90,6,12,21,'wall');bed(0,98,26,4,23,'wall');
   const reserves=[
-    {kind:'stalls',x:-24,z:-8,r:5,label:'STALLS'},
-    {kind:'ride',x:24,z:40,r:4,label:'MINI RIDE'}
+    {kind:'stalls',x:-24,z:-8,r:5,label:'STALLS'}
   ];
+  const splashPad=createHubSplash(HUB_SPLASH_PLAN);
+  // Flush play-water beside Filter Works. The floor is ordinary plaza paving;
+  // only the anchored hoops, mushrooms and spray pole are solid.
+  function createHubSplash(plan){
+    const {outline,tube}=plan;
+    // Shaped platforms get no body skin of their own, so uprights include it.
+    const skin=.14,post=(x,z,r,top,low=0)=>shaped(x,z,r*2,r*2,PLAZA+top,'splash',(u,v)=>hyp(u-x,v-z)<r,top-low);
+    for(const {a,b,leg} of plan.hoops){
+      const dx=b[0]-a[0],dz=b[1]-a[1],L=hyp(dx,dz),half=L/2,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
+      for(const [x,z] of [a,b])post(x,z,tube+.04+skin,leg);
+      // The crown is open underneath: seven short spans follow its half ellipse.
+      const N=7,rise=k=>Math.sin(Math.PI*k/N)*half,reach=k=>-Math.cos(Math.PI*k/N)*half;
+      for(let k=0;k<N;k++){
+        const u0=k?reach(k):-half-tube,u1=k<N-1?reach(k+1):half+tube;
+        const low=leg+Math.min(rise(k),rise(k+1))-(k&&k<N-1?tube:0),top=leg+(k===(N-1)/2?half:Math.max(rise(k),rise(k+1)))+tube;
+        shaped(mx,mz,Math.abs(dx)+2*tube,Math.abs(dz)+2*tube,PLAZA+top,'splash',(x,z)=>{
+          const u=((x-mx)*dx+(z-mz)*dz)/L,v=((x-mx)*dz-(z-mz)*dx)/L;
+          return u>=u0&&u<u1&&Math.abs(v)<tube;
+        },top-low);
+      }
+    }
+    for(const {at,r,h,stem} of plan.mushrooms){
+      const rim=h-.5*r;
+      post(...at,stem+.06+skin,rim);post(...at,r,h,rim);
+    }
+    post(...plan.pole.at,plan.pole.r+.04+skin,plan.pole.h);
+    const x0=Math.min(...outline.map(p=>p[0])),x1=Math.max(...outline.map(p=>p[0]));
+    const z0=Math.min(...outline.map(p=>p[1])),z1=Math.max(...outline.map(p=>p[1]));
+    return {plan,players:[],
+      // Same supply as the Hub Lift beside it. Reads progress, never writes it.
+      powered:()=>!!works.online&&!evac.pending&&!d.opening?.playing,
+      inside(x,z){
+        if(x<x0||x>x1||z<z0||z>z1)return false;
+        let hit=false;
+        for(let i=0,j=outline.length-1;i<outline.length;j=i++){
+          const [ax,az]=outline[i],[bx,bz]=outline[j];
+          if(az>z!==bz>z&&x<(bx-ax)*(z-az)/(bz-az)+ax)hit=!hit;
+        }
+        return hit;
+      },
+      wetAt(p){return Math.abs(p.y-PLAZA)<.11&&this.powered()&&this.inside(p.x-origin,p.z)}
+    };
+  }
   // Test the fountain before the underlying plaza paving.
   platforms.splice(platforms.indexOf(fountain),1);platforms.unshift(fountain);
   // v0.73: the high Canopy span is gone, so the plaza no longer marks its line.
@@ -1483,7 +1525,7 @@ null,
     return x>limit&&x<13.16&&Z>50.84&&Z<84.16;
   };
   const d={shop,greybox:true,land:true,origin,enableWaveWestFit(){d.waveWestFit=westContact;},
-    enableEntryHeadlands(){if(eastTicketWall)d.entryHeadlandFit={wall:eastTicketWall,inside:ticketWallContact};},entryLane:arrival,bay,bayPaving,staff,platforms,westWall,eastWall,bankEdge,water,runout,wave,pools,berm,fountain,reserves,bridge,npcLoop,openings,
+    enableEntryHeadlands(){if(eastTicketWall)d.entryHeadlandFit={wall:eastTicketWall,inside:ticketWallContact};},entryLane:arrival,bay,bayPaving,staff,platforms,westWall,eastWall,bankEdge,water,runout,wave,pools,berm,fountain,reserves,splashPad,bridge,npcLoop,openings,
     round:{x:CX,z:CZ,r:R,seam:SEAM},valves,flume,bank,plaza,floor,mouths,shutters,corridor,recess,
     palm,works,feed,slide,transit:null,sliding:null,washing:null,zapping:null,zap:0,hillside,sentries:[hillside.sentry,...chuteWave.guards],
     levels:LEVELS,heights:{plaza:PLAZA,bank:BANK},posts:[],tokens:[],count:0,total:0,
@@ -2008,7 +2050,7 @@ null,
   // West promenade, east apron, and the far side of the fountain.
   // Each marker stays on open paving so a returning bot is easy to find.
   let extraBit=6;
-  for(const [group,[x,z]] of [[-18,22],[17,27],[-10,-13]].entries()){
+  for(const [group,[x,z]] of [[-18,22],[27,36],[-10,-13]].entries()){
     const home={x:origin+x,z,h:PLAZA,y:PLAZA,w:44,d:44};
     expandedGroups[group].forEach(([dx,lane,kind],index)=>{
       const bit=1<<(index<2?2*group+index:extraBit++);
@@ -4323,7 +4365,7 @@ null,
       [route([[8.5,8],[6,14],[0,16.5],[-6,14],[-8.5,8],[-6,2],[0,-.5],[6,2]],{pause:[[2,[4,Math.PI]],[6,[3,0]]]}),4,1.05],
       [route([[-6,30],[-14,24],[-22,24.5],[-34,24.6],[-44,24.4],[-45,27],[-38,32],[-30,41],[-18,45],[-8,41]],{pause:[[8,[5,Math.PI]],[3,[4,Math.PI]]]}),5,1.2],
       [route([[-10,-30],[-26,-25],[-38,-14],[-44,-2],[-36,3],[-22,-4],[-10,-12],[-4,-22]],{pause:[[3,[4,-Math.PI/2]]]}),4,1.15],
-      [route([[10,-24],[9,-10],[9,2],[12,18],[22,23],[36,24],[41,28],[36,38],[24,36],[12,30]],{pause:[[2,[5,Math.PI/2]],[5,[3,Math.PI/2]]]}),5,1.25],
+      [route([[10,-24],[9,-10],[9,2],[12,18],[21.5,21.4],[36,24],[41,28],[36,38],[24,37.4],[13.6,38.9],[10.5,36],[11.1,30]],{pause:[[2,[5,Math.PI/2]],[5,[3,Math.PI/2]]]}),5,1.25],
       [route([[-25,45],[-14,47.5],[0,43],[14,46.3],[20,43.9],[24.65,42.5]],{loop:false,pause:[[0,[3,0]],[5,[3,0]]]}),4,1.1]
     ];
     const agents=[];
@@ -5188,6 +5230,11 @@ null,
     circuit([[-77.6,-31.9],[-76.5,-29.1],[-74,-27.1],[-74.7,-29.3]],1.91,.12,[[2,[1.2,Math.PI]]],'play');
     circuit([[-71,-25.35],[-66.5,-24.36],[-65.1,-26.29],[-68.5,-25.93]],1.8,.4,[[2,[1.35,Math.PI]]],'play');
     circuit([[-61.8,-32.51],[-59.9,-32],[-61.7,-30.15],[-63.45,-31.86]],1.67,.73,[[0,[1.1,-1.4]]],'play');
+    // Three young robots share the pad only while its water runs. Their tracks
+    // keep clear of every post and of each other, with unrelated periods.
+    splashPad.players=splashPad.plan.play.map((q,i)=>visitor({route:route(q.points,{loop:q.loop,pause:q.pause}),
+      speed:q.speed,offset:q.offset,kid:true,accent:q.accent,shown:()=>parkCalm()&&splashPad.powered(),
+      personality:{seed:211+i*7,skip:0}},'play'));
     // NPC follow-up (park-wide NPC contact, replaces the v0.428 hub/Lazy River pilot). Joelbot is never blocked, slowed or hurt
     // by guests or staff. One policy for every ordinary cohort, chosen by what the character is doing right now:
     //   ground  glancing: Joelbot leans and the guest brushes aside; head-on into a guest facing him: anticipate, hop
@@ -7217,7 +7264,9 @@ function scrubEncounter(d,win){
   const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
   const hub=(x,z)=>d.plaza.contains(x+d.origin,z)||d.bayPaving.contains(x+d.origin,z)||d.recess.path.contains(x+d.origin,z);
   // Keep permanent scenery and physical walls in every travel query.
-  const scenery=[[0,8,6.35,'fountain'],...d.reserves.filter(e=>e.kind!=='stalls').map(e=>[e.x,e.z,e.r,e.kind])];
+  const scenery=[[0,8,6.35,'fountain'],...d.reserves.filter(e=>e.kind!=='stalls').map(e=>[e.x,e.z,e.r,e.kind]),
+    // The wide machine drives around the splash hoops. Small bots only avoid the real posts.
+    ...d.splashPad.plan.keepout.map(([x,z,r])=>[x,z,r,'splash'])];
   let colliders,nav=null,leaving=0;
   const salvage=d.salvage=plazaSalvage(d,()=>{nav=null;leaving=0;paths.fill(0);links.fill(0)});
   function plazaColliders(){
@@ -7254,7 +7303,7 @@ function scrubEncounter(d,win){
     // Leave a playable margin to the closed west entrance. A full path
     // around the hub never follows Joelbot into the flumes or through a nave.
     if(x<-47.5)return 'gate';
-    for(const [a,c,r,tag] of scenery)if((x-a)**2+(z-c)**2<r*r)return tag;
+    for(const [a,c,r,tag] of scenery)if((x-a)**2+(z-c)**2<r*r&&!(tag==='splash'&&clearance==='small'))return tag;
     // A committed run and its skid need the real hard limits, not a
     // pre-emptive stop at an umbrella canopy. Only rush travel breaks it.
     if(clearance!=='hard'&&b.phase!=='rush'&&b.phase!=='spinout'){
@@ -7390,7 +7439,7 @@ function scrubEncounter(d,win){
   function clearPad(X,z,fall=false,nearby=nearPlaza(X-d.origin,z,X-d.origin,z,.74)){
     for(const [a,c] of padRing){
       const x=X+a,Z=z+c;
-      if(hazard(x-d.origin,Z,'walk',nearby)||d.waterAt({x,z:Z,y:homeY+.02})?.surface>=homeY-.1)return false;
+      if(hazard(x-d.origin,Z,'small',nearby)||d.waterAt({x,z:Z,y:homeY+.02})?.surface>=homeY-.1)return false;
       if(fall&&ceiling.some(q=>!q.broken&&inBounds(q,x,Z)&&undersideAt(q,x,Z)<homeY+7.7&&
         (q.topAt?q.topAt(x,Z):q.h)>homeY+.15))return false;
     }

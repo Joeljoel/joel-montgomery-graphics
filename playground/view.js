@@ -12,7 +12,7 @@ import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.622.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.653.0-dev';
 import {propulsion} from './thrust.js?v=0.653.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
-import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.677.0-dev';
+import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.683.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
@@ -22,7 +22,7 @@ import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.634.0-dev';
 import {bossEffects} from './boss-view.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
 import {worksFinaleCamera} from './works-chase-view.js?v=0.640.0-dev';
-import {wetTrail} from './wet-trail.js?v=0.612.0-dev';
+import {wetTrail} from './wet-trail.js?v=0.680.0-dev';
 import {park} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
@@ -248,10 +248,10 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.679.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.683.0-dev';
 import {landView} from './world.js?v=0.670.0-dev';
 import {slideParkView} from './demo.js?v=0.670.0-dev';
-import {perf,perfRenderer} from './perf-diag.js?v=0.678.0-dev';
+import {perf,perfRenderer} from './perf-diag.js?v=0.684.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.
 // Temporary telescoping rescue arms are attached behind the side plates.
@@ -657,7 +657,8 @@ export function createView(game){
   outline.holes.push(hole);
   const sea=part(scene,new T.ShapeGeometry(outline),0x07aece,0,-5.7,0);
   sea.rotation.x=-Math.PI/2;sea.castShadow=false;
-  const daylight=lightPark(scene),tide={value:0};
+  const plaza=game.sentryMaps.find(map=>map.greybox);
+  const daylight=lightPark(scene,renderer,plaza&&new T.Vector3(plaza.origin+15.5,8,-17)),tide={value:0};
   lagoon(sea.material,tide);
   // Match each patrol to its terrain. Practice decks stay in the base scene.
   const layers=game.sentryMaps.map(map=>{

@@ -1,0 +1,136 @@
+import * as T from './vendor/three.module.min.js';
+
+// Preserve every original triangle and all its attributes, but stop treating
+// a whole 100+ metre course as one frustum object. Chunks share the source
+// vertex buffers: only small per-cell index buffers and tight bounds are new.
+// Both the main camera and the actual sun cameras cull these independently.
+export function spatialBatch(source,label,cell=32,world=false){
+  const original=source?.geometry,parent=source?.parent;
+  if(!original||!parent||original.groups.length||source.isInstancedMesh||
+     Array.isArray(source.material)||source.material.transparent||original.morphAttributes.position?.length||
+     original.drawRange.start!==0||original.drawRange.count!==Infinity)return null;
+  const p=original.attributes.position;
+  const count=original.index?.count??p?.count??0;
+  if(!p||count<9000||count%3)return null;
+  original.computeBoundingSphere();
+  const sourceRadius=original.boundingSphere.radius;
+  const root=new T.Group();root.name=label;root.position.copy(source.position);
+  root.quaternion.copy(source.quaternion);root.scale.copy(source.scale);
+  root.updateMatrix();root.matrixAutoUpdate=false;
+  const cells=new Map(),v=new T.Vector3(),mid=new T.Vector3();
+  const at=i=>original.index?original.index.getX(i):i;
+  source.updateWorldMatrix(true,false);
+  for(let i=0;i<count;i+=3){
+    const ia=at(i),ib=at(i+1),ic=at(i+2);
+    mid.set((p.getX(ia)+p.getX(ib)+p.getX(ic))/3,(p.getY(ia)+p.getY(ib)+p.getY(ic))/3,(p.getZ(ia)+p.getZ(ib)+p.getZ(ic))/3);
+    if(world)mid.applyMatrix4(source.matrixWorld);
+    const x=mid.x,z=mid.z;
+    const key=Math.floor(x/cell)+','+Math.floor(z/cell);
+    let b=cells.get(key);
+    if(!b){b={indices:[],box:new T.Box3()};cells.set(key,b);}
+    b.indices.push(ia,ib,ic);
+    for(const j of [ia,ib,ic])b.box.expandByPoint(v.fromBufferAttribute(p,j));
+  }
+  if(cells.size<2)return null;
+  for(const [key,b] of cells){
+    const g=new T.BufferGeometry();
+    for(const [name,a] of Object.entries(original.attributes))g.setAttribute(name,a);
+    g.setIndex(new T.Uint32BufferAttribute(b.indices,1));
+    g.boundingBox=b.box;g.boundingSphere=b.box.getBoundingSphere(new T.Sphere());
+    const m=new T.Mesh(g,source.material);m.name=label+' '+key;
+    m.castShadow=source.castShadow;m.receiveShadow=source.receiveShadow;
+    m.customDepthMaterial=source.customDepthMaterial;m.customDistanceMaterial=source.customDistanceMaterial;
+    m.renderOrder=source.renderOrder;m.layers.mask=source.layers.mask;
+    m.userData={...source.userData,shadowSourceRadius:sourceRadius,spatialCell:key};
+    m.updateMatrix();m.matrixAutoUpdate=false;root.add(m);
+  }
+  root.userData={spatialTriangles:count/3,spatialCells:cells.size};
+  root.spatialSource=source;parent.add(root);source.visible=false;
+  return root;
+}
+const staticRoots=new Set();
+// Explicit registrations only, for authored stationary scenery. No dynamic LOD groups.
+export function staticSpatialBatch(mesh,cell=32){
+  if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version)return null;
+  const root=spatialBatch(mesh,(mesh.name||"Scenery")+" cells",cell,true);
+  if(root)staticRoots.add(root);return root;
+}
+// Only static authored instances registered by their producer. Copy the
+// exact transform and per-instance tint; use one intact fallback draw if
+// the whole batch is cheaper. No animated crowd/foliage/water changes.
+export function staticInstanceBatch(source,cell=32){
+  if(!source?.isInstancedMesh||!source.visible||!source.parent||source.material.transparent||
+     Array.isArray(source.material)||source.morphTexture||source.count<4)return null;
+  const tri=(source.geometry.index?.count??source.geometry.attributes.position.count)/3;
+  if(tri*source.count<10000)return null;
+  const parent=source.parent,root=new T.Group(),cells=new Map(),matrix=new T.Matrix4(),point=new T.Vector3(),color=new T.Color();
+  root.name=source.name+' instances';root.position.copy(source.position);root.quaternion.copy(source.quaternion);root.scale.copy(source.scale);
+  root.updateMatrix();root.matrixAutoUpdate=false;source.updateWorldMatrix(true,false);
+  for(let i=0;i<source.count;i++){
+    source.getMatrixAt(i,matrix);point.setFromMatrixPosition(matrix).applyMatrix4(source.matrixWorld);
+    const key=Math.floor(point.x/cell)+','+Math.floor(point.z/cell);
+    if(!cells.has(key))cells.set(key,[]);cells.get(key).push(i);
+  }
+  if(cells.size<2)return null;
+  if(!source.geometry.boundingSphere)source.geometry.computeBoundingSphere();
+  source.computeBoundingSphere();
+  for(const [key,list] of cells){
+    const m=new T.InstancedMesh(source.geometry,source.material,list.length);
+    m.name=source.name+' '+key;m.castShadow=source.castShadow;m.receiveShadow=source.receiveShadow;
+    m.customDepthMaterial=source.customDepthMaterial;m.customDistanceMaterial=source.customDistanceMaterial;
+    m.layers.mask=source.layers.mask;m.renderOrder=source.renderOrder;m.frustumCulled=source.frustumCulled;
+    for(let j=0;j<list.length;j++){
+      source.getMatrixAt(list[j],matrix);m.setMatrixAt(j,matrix);
+      if(source.instanceColor){source.getColorAt(list[j],color);m.setColorAt(j,color);}
+    }
+    m.computeBoundingSphere();m.updateMatrix();m.matrixAutoUpdate=false;
+    m.userData={...source.userData,spatialInstances:list.length,spatialTriangles:tri*list.length,spatialCell:key};root.add(m);
+  }
+  root.userData={spatialTriangles:tri*source.count,spatialCells:cells.size,staticInstances:true};
+  root.spatialSource=source;parent.add(root);source.visible=false;staticRoots.add(root);return root;
+}
+export function retireSpatialBatch(root){
+  if(!root)return;
+  staticRoots.delete(root);root.removeFromParent();for(const m of root.children){if(m.isInstancedMesh)m.dispose();else m.geometry.dispose();}
+}
+
+
+// The expensive wide vistas can see most of a batch at once. In those
+// cases an intact draw is cheaper than dozens of cells. Estimate both the
+// main and active shadow-camera submissions, and use sections only when
+// they remove enough triangles to justify their additional draw calls.
+// Both choices display the same geometry/material, so no LOD or pop-in.
+const projection=new T.Matrix4(),mainFrustum=new T.Frustum(),sphere=new T.Sphere();
+export function chooseSpatialBatches(batches,camera,scene,renderer){
+  camera.updateMatrixWorld();
+  mainFrustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  const frusta=[mainFrustum];
+  if(renderer.shadowMap.enabled)for(const light of scene.children){
+    const sh=light.isDirectionalLight&&light.castShadow&&light.shadow;
+    if(sh&&(sh.autoUpdate||sh.needsUpdate||!sh.map))frusta.push(sh.getFrustum());
+  }
+  const intersects=(f,m)=>{
+    sphere.copy(m.isInstancedMesh?m.boundingSphere:m.geometry.boundingSphere).applyMatrix4(m.matrixWorld);
+    return f.intersectsSphere(sphere);
+  };
+  for(const root of [...batches,...staticRoots]){
+    let parent=root?.parent,attached=false;
+    while(parent){if(parent===scene){attached=true;break}if(!parent.visible)break;parent=parent.parent;}
+    if(!attached)continue;
+    if(!root?.parent)continue;
+    const src=root.spatialSource;if(!src?.parent)continue;
+    src.updateWorldMatrix(true,false);root.updateWorldMatrix(true,true);
+    let whole=0,wholeDraws=0,cells=0,cellDraws=0;
+    for(let j=0;j<frusta.length;j++){
+      if(j&&!src.castShadow)continue;
+      const f=frusta[j];
+      if(intersects(f,src)){whole+=root.userData.spatialTriangles;wholeDraws++;}
+      for(const m of root.children)if(intersects(f,m)){cells+=m.userData.spatialTriangles??m.geometry.index.count/3;cellDraws++;}
+    }
+    const extra=Math.max(0,cellDraws-wholeDraws);
+    // Hysteresis keeps the decision settled during small camera movements.
+    const required=extra*(root.visible?2900:3900)+1800;
+    const useCells=whole-cells>required;
+    root.visible=useCells;src.visible=!useCells;
+  }
+}
