@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.810.0-dev';
+const buildVersion='0.815.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -2786,6 +2786,22 @@ function configurePad(save=false){
   if(save&&!isolatedGame)try{localStorage.setItem(padStore,JSON.stringify(padPrefs))}catch{}
   refreshControlDiagram();
 }
+// Sign glyphs derive from the existing active-input and controller bindings.
+let tutorialSignKey='',tutorialSignBindings=null;
+function tutorialBindings(){
+  const gp=readPads().find(g=>g.index===gamepad.index)||null;
+  const usingPad=gp&&lastControlInput!=='keyboard'&&lastControlInput!=='touch';
+  const device=usingPad?(['dualsense','xbox','deck','generic'].includes(diagramDevice)?diagramDevice:JoelControls.identify(gp.id)):
+    lastControlInput==='touch'||lastControlInput==='auto'&&matchMedia('(pointer:coarse)').matches?'touch':'keyboard';
+  const key=device+'/'+padPrefs.shoulder+'/'+padPrefs.square;
+  if(key===tutorialSignKey&&tutorialSignBindings)return tutorialSignBindings;
+  tutorialSignKey=key;
+  const controller=!['keyboard','touch'].includes(device);
+  const names=controller?JoelControls.inputNames(device,padPrefs):device==='touch'?{jump:'JUMP',spin:'SPIN',dive:'DIVE'}:{jump:'SPACE',spin:'L CLICK / F',dive:'CTRL'};
+  const glyph=v=>v.replace(/Cross/g,'×').replace(/Square/g,'□').replace(/Circle/g,'○');
+  tutorialSignBindings={key,jump:glyph(names.jump),spin:glyph(names.spin),dive:glyph(names.dive)};
+  return tutorialSignBindings;
+}
 function padSetup(open,origin='options'){
   if(open){padSettingsOrigin=origin;showPausePage('controller',true,layoutButton)}
   else showPausePage(padSettingsOrigin,true,padSettingsOrigin==='controls'?controlsSettings:padOpen);
@@ -3949,7 +3965,13 @@ function step(dt){
     if(flight==='hurt'&&airborne&&canDouble&&!demo?.carrying){canDouble=false;launch(8.6,'double')}
   }
   hitPulse=Math.max(0,hitPulse-dt*6.8);
+  const wasSliding=slide>0;
   slide=Math.max(0,slide-dt);
+  // Complete the low tutorial grille crossing before standing up, even if
+  // the normal slide timer expires while the helmet is beneath the bar.
+  const tutorialSlide=demo?.tutorial?.slideFence;
+  if(wasSliding&&tutorialSlide&&!airborne&&flight==='ordinary'&&player.y<tutorialSlide.base&&inBounds(tutorialSlide,player.x,player.z,.24))
+    slide=Math.max(slide,.10);
   jetDelay=Math.max(0,jetDelay-dt);
   if(Math.abs(player.z-cracked.z)>26)restoreFloor();
   if(skim>0){
@@ -3983,6 +4005,12 @@ function step(dt){
       Object.assign(player,{x:at.x,y:at.y,z:at.z,vx:0,vy:0,vz:0});
       resetMoves();land();jumpBuffer=0;
       return;
+    }
+    if(mode==='pressureJet'){
+      // Normal gravity and shared air steering take over immediately.
+      resetMoves();finishTwist();slide=0;
+      player.vx*=.2;player.vz*=.2;
+      launch(18.6,'jet');sound('splash');splash(1.24,player.y+.09);
     }
     if(mode==='brake'){
       finishTwist();refreshMoves();launch(5.8,'jet');hitPulse=.48;
@@ -4049,7 +4077,13 @@ function step(dt){
   const p=player;
   updatePadLook(dt);
   const nook=nookFramesGate();
-  const corridor=corridorView(),framingDrop=scrubFramesDrop()||nook||corridor;
+  const lane=demo?.greybox&&!scout&&demo.active&&demo.works.perimeter.sample(p);
+  const corridor=corridorView(),framingDrop=scrubFramesDrop()||nook||corridor||lane;
+  if(lane){
+    const k=1-Math.exp(-dt*7);
+    angle+=Math.atan2(Math.sin(lane.yaw-angle),Math.cos(lane.yaw-angle))*k;
+    pitch+=(.24-pitch)*k;
+  }
   if(corridor){angle=Math.PI/2;pitch=.558}
   // Leave in the displayed direction, even after a backwards entry.
   if(nook&&view.nookSettled())angle=-view.compassHeading();
@@ -4116,7 +4150,13 @@ function step(dt){
   const openingPace=entering?2.025*smooth(demo.opening.age/1.4)*smooth((3.16-demo.opening.age)/.65):0;
   const runningSpeed=flight==='float'?4.5:runSpeed()+openingPace+3.65*smooth(sprintKick/.30);
   const speed=runningSpeed/Math.max(1,Math.hypot(x,z));
-  const inputX=x*c+z*s,inputZ=-x*s+z*c;
+  let inputX=x*c+z*s,inputZ=-x*s+z*c;
+  if(lane){
+    // Left travels along the gallery. Preserve a held approach direction
+    // while the entry camera eases into its side view.
+    const forward=(inputX*lane.tx+inputZ*lane.tz)*(1-lane.blend)-x*lane.blend;
+    inputX=forward*lane.tx;inputZ=forward*lane.tz;
+  }
   const reversing=p.vx*inputX+p.vz*inputZ< -2;
   let response=sprintKick>.20?31:x||z?14:21;
   if(airborne)response=x||z?(reversing?9:6.7):.4;
@@ -4243,7 +4283,7 @@ function step(dt){
         b===upperStop&&grinding===incline||b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from||b.broken)continue;
       if(!(entryFit?.wall===b?entryFit.inside(x,z):inBounds(b,x,z)))continue;
       if(p.y<(b.topAt?b.topAt(x,z):b.h)-surfaceSlack(b,airborne,x,z)&&
-         p.y+(b.arrival||b.riverPart?1.12:1)>undersideAt(b,x,z))return b;
+         p.y+(b===demo?.tutorial?.slideFence&&slide>0&&!airborne&&flight==='ordinary'?.61:b.arrival||b.riverPart?1.12:1)>undersideAt(b,x,z))return b;
     }
     return undefined;
   }
@@ -4273,6 +4313,11 @@ function step(dt){
       belt.onDrums(p.x,p.z)&&demo.slide.ready()?belt.speed:0;
     // Add to this step's normal X/Z sweep. No stored velocity, lift or ability refresh.
     const recoil=pulse.kick?pulse.impulse*pulse.kick:0;
+    if(lane){
+      const {tx,tz,error}=lane,along=p.vx*tx+p.vz*tz;
+      const inward=Math.max(-5,Math.min(5,-error*9));
+      p.vx=tx*along-tz*inward;p.vz=tz*along+tx*inward;
+    }
     const nx=p.x+(p.vx-carry+(recoil?pulse.rx*recoil:0)+Math.sin(waterHeading)*jetSpeed+(assist?.x||0)+(surf?.x||flow?.x||0))*dt,nz=p.z+(p.vz+(recoil?pulse.rz*recoil:0)+Math.cos(waterHeading)*jetSpeed+(assist?.z||0)+(surf?.z||flow?.z||0))*dt;
     const frozen=chaseStation?.state==='frozen'&&chaseStation;
     const side=frozen&&frozen.frozenTop(nx,p.z)>Math.max(0,p.y+.08)?frozen.end:barrier(nx,p.z);
@@ -4721,6 +4766,7 @@ function render(elapsed,benchPose){
     worksStartle:demo?.works?.surge&&!airborne&&flight==='ordinary'&&!demo.transfer?1.45-demo.works.fault:0,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,buttonPress:demo?.buttonPress,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
+    tutorialBindings:demo?.tutorial&&player.x>demo.origin+38&&player.z>97?tutorialBindings():null,
     free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle:chuteYaw,pitch:chutePitch,cameraDistance:chuteDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,

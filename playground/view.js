@@ -1,6 +1,6 @@
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {worksOccludedRender} from './works-occlusion.js?v=0.750.0-dev';
-import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=pond-service-1';
+import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=0.815.0-dev';
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
 import {wonderAt} from './opening-montage.js?v=0.742.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
@@ -301,7 +301,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.810.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.815.0-dev';
 import {landView} from './world.js?v=0.788.0-dev';
 import {slideParkView} from './demo.js?v=0.788.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -1166,7 +1166,7 @@ export function createView(game){
           const outside=!game.demo.greybox&&z< -18&&x> -60.5&&!game.demo.entry.inTrail({x,z});
           // At the steep sides stop inside the rim instead of seeing under the deck.
           const bank=inBasin&&y<rim+.14&&!basin.contains(x,z);
-          if(bank||blocked||outside||game.demo.platforms.some(b=>!b.broken&&(!b.contains||b.camera&&b.contains(x,z))&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
+          if(bank||blocked||outside||game.demo.platforms.some(b=>!b.broken&&b.kind!=='tutorialSlideFence'&&(!b.contains||b.camera&&b.contains(x,z))&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
             camera.position.lerpVectors(aim,eye,Math.max(.16,t-.06));break;
           }
         }
@@ -1321,12 +1321,14 @@ export function createView(game){
     }else if(basinFade.style.opacity!=='0')basinFade.style.opacity='0';
     if(s.pipeAge){
       const t=s.pipeAge,{dx,dz}=game.demo.works.site,O=game.demo.origin+dx;
-      const side=smooth(t/.37)*smooth((1.95-t)/.4);
+      const side=smooth((t-.68)/.53)*smooth((1.95-t)/.4);
       const eye=new T.Vector3(player.x,player.y+3.4,player.z+8);
       const track=new T.Vector3(player.x,player.y+.72,player.z);
       eye.lerp(new T.Vector3(O+138.5+(player.x-O-138.5)*.54,15.8,dz+11),side);
       track.y+=(14.3-track.y)*side*.35;
-      const enter=smooth(t/.32);
+      const enter=smooth(t/.48);
+      camera.position.set(player.x,player.y+3.84,player.z+12.4);
+      camera.lookAt(player.x,player.y+1.14,player.z);
       camera.position.lerp(eye,enter);
       const look=camera.getWorldDirection(new T.Vector3()).multiplyScalar(7).add(camera.position);
       camera.lookAt(look.lerp(track,enter));
@@ -1368,6 +1370,7 @@ export function createView(game){
     // overlap the walk through the arch, independent of the flyby guest.
     const intro=game.demo?.opening;
     let lens=nook?.fov??normalFov;
+    if(s.pipeAge)lens+=(Math.min(75,49/Math.min(1,camera.aspect))-lens)*(1-smooth(s.pipeAge/.48));
     if(intro?.assembled&&!s.free){
       // Unwind toward the real follow bearing while opening the lens.
       // Keep most of the boom inside the guards until it clears their gap.
@@ -1540,6 +1543,16 @@ export function createView(game){
         }
       }
     }
+    const gallery=game.demo?.greybox&&!s.free&&game.demo.works.perimeter.sample(player);
+    if(gallery){
+      const t=smooth(gallery.blend),a=gallery.yaw;
+      const focus=new T.Vector3(player.x,player.y+1.14-1.85*gallery.lookDown,player.z);
+      const dist=12.4+1.6*gallery.lookDown;
+      const goal=focus.clone().add(new T.Vector3(Math.sin(a)*dist,2.7,Math.cos(a)*dist));
+      const from=camera.quaternion.clone();
+      camera.position.lerp(goal,t);camera.lookAt(focus);camera.quaternion.slerp(from,1-t);
+      lens+=(Math.min(75,49/Math.min(1,camera.aspect))-lens)*t;
+    }
     if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix()}
     // Photo flight (local dev): the free camera replaces the follow camera for this frame.
     if(s.free){camera.position.set(s.free.x,s.free.y,s.free.z);camera.rotation.set(s.free.pitch,s.free.yaw,0,'YXZ')}
@@ -1592,7 +1605,7 @@ export function createView(game){
     const deep=s.flight==='submerged'&&camera.position.y<level;
     const park=game.demo?.greybox?game.demo:null;
     const hall=park?.crowd?.zones.works;
-    const indoor=park&&(riding?inBore:s.pipeAge||s.fitAmount||
+    const indoor=park&&(riding?inBore:gallery||s.pipeAge||s.fitAmount||
       (hall&&player.y<hall.roof&&player.x-park.origin>=hall.x0&&player.x-park.origin<=hall.x1&&player.z>=hall.z0&&player.z<=hall.z1)||
       (player.y<13&&park.shop.inside(player,4.6,0)));
     scene.fog=deep?submerged:globalThis.captureNoFog?null:park?(indoor?parkAir:outdoorAir):game.audioLab?labAir:air;drawSky(camera,s.time,!deep,!!park);

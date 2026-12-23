@@ -3212,7 +3212,8 @@ null].map((spot,i)=>{
         else if(p.x>S.x-22&&Math.abs(p.z-S.z)<18)revealWorks('walk');
       }
       works.advance(p,dt);
-      if(works.moveLine(p,dt)==='crush')return 'crush';
+      const machinery=works.moveLine(p,dt);
+      if(machinery)return machinery;
     }
     chuteWave.tick(dt);
     if(relay.stage===4&&relay.open<1){relay.open=Math.min(1,relay.open+dt/1.9);syncCase()}
@@ -3350,7 +3351,7 @@ null].map((spot,i)=>{
     const local=p.x-origin;
     // The new dry path reaches past the hall's west edge, still on the plaza side.
     const inApproach=p.x>works.shutter.x&&p.y<19&&(Math.abs(p.z-mouthZ)<5&&local<leg.x1||local>=leg.x0&&local<hallEdge&&p.z>=mouthZ&&p.z<hallZ+5);
-    if(inApproach||local>=hallEdge&&p.y<19.5&&p.z>-1&&!inRecess(local,p.z))return works.hint(p);
+    if(works.perimeter.sample(p)||inApproach||local>=hallEdge&&p.y<19.5&&p.z>-1&&!inRecess(local,p.z))return works.hint(p);
     if(inside(runout,p)&&p.y<PLAZA-.2)return [p.y>6.5?'Wade up the shallows to the plaza':'Swim to the shallows · Wade out or hop out',null];
     if(inside(wave,p)&&p.y<wave.surface-.3)return ['Wave pool · Swim to the beach or hop out',null];
     // Lower Palm River ascent, west of the short path.
@@ -6136,7 +6137,7 @@ null].map((spot,i)=>{
           (floorIn(corridor.court,p,m)||floorIn(corridor.leg,p,m)||floorIn(works.hall,p,m)))||
         boxIn(p,ox+65,ox+143,oz-5.95,oz+29.9,7.8,19.6,m)||
         boxIn(p,ox+55,ox+143,oz-21.9,oz+3.48,19.7,30.8,m)||
-        boxIn(p,ox+143,ox+162.9,oz-5.95,oz+29.9,7.8,31.1,m)||
+        boxIn(p,ox+143,ox+193,oz-5.95,oz+29.9,7.8,39,m)||
         (worksBounds&&boxIn(p,worksBounds.x0,worksBounds.x1,worksBounds.z0,worksBounds.z1,20-.30,32.6,m));
     });
     // Floor.topAt resolves the land/boardwalk, not the separate timber
@@ -6499,8 +6500,20 @@ function pumpGallery(d,bed){
       if(!d.aboard(p,w.mouth)&&p.y<8.2)return ['Board piston 1 when it lowers',w.pistons[0]];
       if(p.y<10)return ['Ride the first piston up',w.pistons[0]];
       if(p.x<O+146)return ['Jump across the piston heads',w.runway];
-      if(p.x>O+159.3&&p.y>27)return ['Run the ledge between the slams · Hop onto the IN branch',w.mouth];
-      if(p.x>O+159.3&&p.y>24)return ['Climb the ladder · Push toward it',d.ladders[0]];
+      if(p.x>O+165&&p.y>10){
+        const t=w.perimeter;
+        if(p.x>t.line.x-2.6&&p.y<25.8){
+          if(d.aboard(p,t.lower))return ['Ride up · Go right',t.returnStart];
+          if(d.aboard(p,t.well))return ['Stand on the jet · Steer left at the top',t.line];
+          if(p.y<19)return ['Cross between steam bursts',t.lower];
+          if(d.aboard(p,t.returnStart)||d.aboard(p,t.shuttle))return ['Ride the shuttle to the right',t.returnEnd];
+          return ['Step onto the blue water jet',t.well];
+        }
+        if(p.z<t.turn2.z+3)return ['Ride the lift · Drop into the pipe',w.mouth];
+        if(p.x>t.line.x-2.6)return ['Pass the crushers between slams',t.turn2];
+        return ['Descend the wall platforms',t.turn1];
+      }
+      if(p.x>O+159.3&&p.y>24)return ['Jump through the opening',w.perimeter.first];
       if(p.z-dz<=16.4&&p.y<15)return [w.warning?'Press closing · Stand clear':'Cross on green',w.runway];
       if(p.y>19.5)return ['Ride piston 4 up · Step onto the wall landing',w.landing];
       return ['Ride piston 3 up · Hop across to piston 4',w.pistons[2]];
@@ -6924,26 +6937,88 @@ function worksArena(w,d,block){
 function pressureLine(w,d,block){
   const {dx,dz}=w.site,O=d.origin+dx;
   block(153,12,20,36,8,'works');
-  block(153,31,20,2,33);block(164,12,2,40,33);
+  block(153,31,20,2,33);
+  // The piston landing ends flush with the opening. Both ends of the
+  // partition have proper returns, including the low water main penetration.
+  const partition=block(164,11.65,2,23.3,40);
+  block(164,26.45,2,6.3,24.5);
+  block(164,30.8,2,2.4,40);
+  block(164,-6.5,2,3,40);
+  block(164,-2.5,2,5,20.4);
+  const lintel=block(164,-2.5,2,5,40,'pumpWall',25.4);
+  block(179,12,28,36,8,'works');
+  for(const z of [-7,31])block(179,z,28,2,40);
+  block(194,12,2,40,40);
+
+  const decks=[],lifts=[];
+  function deck(x,z,width,depth,h,rise=0,delay=0){
+    const b=block(x,z,width,depth,h,'pumpWalk',h-.46);
+    b.gallery=true;decks.push(b);
+    if(rise)lifts.push(Object.assign(b,{lo:h,hi:h+rise,delay}));
+    return b;
+  }
+  const first=deck(169,26.45,5,4.7,24.5);
+  // Drop to the purge trench. The freight table and pressure well reverse the run
+  // twice on the east wall, with a full jump's clearance between storeys.
+  const descent=deck(175,26.45,3.9,4.7,19.45,5);
+  const shelf=deck(181.4,26.45,5.4,4.7,20.2);
+  deck(186,26.45,3.4,4.7,17.45);
+  const turn1=deck(190.35,26.45,5.3,5.3,14.5);
+  const trench=deck(190.35,14.25,4.6,19.1,14.5);
+  const lower=deck(190.35,2.32,4.6,4.46,14.5,6.5);
+  const returnStart=deck(190.35,6.2,4.6,3,21);
+  const shuttle=deck(190.35,9.3,4.6,2.96,21);
+  const returnEnd=deck(190.35,17.8,4.6,2.8,21);
+  const well=deck(190.35,21.55,4.6,4.4,21);
+  const jet={charge:0,age:2};
+  const line=deck(190.35,9.675,4.6,19.05,27.5);
+  // Solid end stops keep the switchbacks in the same plane.
+  block(190.35,-.25,4.6,.65,25.7,'pumpWall',8);
+  block(190.35,24.14,4.6,.65,32,'pumpWall',20.45);
+  const vents=[17.7,10.1].map((z,i)=>({z:z+dz,delay:i*1.85,warn:false,jet:0}));
+  const turn2=deck(190.35,-2.5,5.3,5.3,27.5);
+  const pocket=deck(184.25,-2.5,4.65,4.8,24.4);
+  const hoist=deck(178.35,-2.5,4.15,4.8,24.25,6.25,2.2);
+  const last=deck(172.6,-2.5,4.8,4.8,30.5);
+  // Project onto a rounded centreline. A wider, concentric easing zone
+  // turns the camera before the feet enter each quarter circle.
+  const south=turn1.z,north=turn2.z,east=line.x,r=2.35;
+  const track=w.perimeter={partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,returnStart,returnEnd,shuttle,vents,
+    sample(p){
+      if(!w.tripped||w.pipe||p.x<O+165.1||p.x>east+2.7||p.z<north-3.5||p.z>south+3.55||p.y<10)return null;
+      const upper=p.z<(north+south)/2,side=upper?-1:1;
+      const x=east-p.x,z=side*((upper?north:south)-p.z);
+      const angle=x>=r?0:z>=r?Math.PI/2:Math.atan2(r-x,r-z);
+      const turn=upper?Math.PI-angle:angle;
+      const k=Math.max(0,Math.min(1,.5+(z-x)/15));
+      // On the two lower runs the north dock is a stop, not a turn.
+      // Once across the north bend, the deep hoist belongs to the
+      // intake wall even when its deck is below the upper press run.
+      const mix=x>=r?1:Math.max(0,Math.min(1,(p.y-22)/4));
+      const arc=(1-(1-k*k*(3-2*k))*(upper?mix*mix*(3-2*mix):1))*Math.PI/2;
+      const depth=x>=r?-z:z>=r?-x:Math.hypot(r-x,r-z)-r;
+      return {yaw:Math.PI+(upper?Math.PI-arc:arc),tx:Math.cos(turn),tz:-Math.sin(turn),
+        lookDown:upper?0:Math.max(0,Math.min(1,(p.z-south+3)/3))*Math.max(0,Math.min(1,(east-p.x)/5)),
+        error:depth,blend:upper?1:Math.min(1,(p.x-O-165.1)/3)};
+    }
+  };
+
   block(153,-7,20,2,33);worksArena(w,d,block);
   const piston=(x,z,lo,hi,delay)=>{
     const b=block(x,z,5.6,5.6,lo,'piston',8);
     return Object.assign(b,{lo,hi,delay,previousH:lo});
   };
-  // v0.57 route (Joel's flip): pistons 1 and 2 up on the north side, onto the press runway's north
+  // Pistons 1 and 2 lead to the press runway at the north
   // end, south through the jaws, pistons 3 and 4 up at the south end onto a landing in the back
-  // (east) wall, a short ladder to the inset ledge above, north along it past slamming rams, and
+  // (east) wall, through the aperture, around the upper machinery gallery and
   // a hop onto the pipe's IN branch. Piston 4 is low while piston 3 is high (a 1.5 step across);
   // its low top (20) is 5.4 over the runway, past the 5.04 chain. A grounded crank drives it.
   w.pistons=[piston(134,8,8.65,11.8,0),piston(141,8,11.4,14.6,2.5),piston(150,25.5,14.55,18.5,1),piston(156.5,25.5,20,24.5,4.3)];
   w.crank=block(156.5,19.4,2.4,6.4,14,'crank',8);
-  // Back-wall inset: a thick lower wall whose top is the ledge, the wall above set back. A landing
-  // at piston 4's top height at the south end, a 3-high ladder up to the ledge (27.5).
   w.landing=block(161.25,26.45,3.5,6.9,24.5,'pumpWall');
-  w.ledge=block(161.25,11.5,3.5,23,27.5,'pumpWall');
-  d.ladders=[{x:O+161.25,z:dz+23,nx:0,nz:1,half:.8,y0:24.5,y1:27.5}];
-  // Rams slam down onto the ledge in turn, each lit amber before it drops. Run between them.
-  w.rams=[18.5,11.5,4.5].map((z,i)=>Object.assign(block(161.25,z,3.5,3,33.5,'ram',31.5),{lo:27.5,hi:31.5,offset:i*1.1,warn:false}));
+  d.ladders=[];
+  w.rams=[14.5,6.5].map((z,i)=>Object.assign(block(190.35,z,4.6,3,34.1,'ram',32.1),
+    {lo:27.5,hi:32.1,offset:i*1.1,warn:false}));
   const runway=w.runway=block(150,14.5,6,16,14.6,'pumpWalk',8);
   for(const x of [139,161])block(x,14,3.9,4.8,18.8,'pressBase',8);
   w.jaws=[-1,1].map(side=>Object.assign(block(150+side*6,14,6,3.8,18.6,'press',14.6),{side}));
@@ -6951,20 +7026,26 @@ function pressureLine(w,d,block){
   // runs west past a short TOP-mounted IN branch; Joelbot drops in there. The trunk rises, crosses
   // over the gallery edge and elbows down into an OUT nozzle above a grated drain on the deck.
   // The horizontal trunk and the riser are solid; the IN rim is a landing ring like the old inlet.
-  w.trunk=block(152,-2.5,22,2.6,24.2,'pipeRun',21.6);
+  w.trunk=block(154.5,-2.5,27,2.6,24.2,'pipeRun',21.6);
   w.riser=block(140,-2.5,2.6,2.6,31.3,'pipeRun',21.6);
-  w.mouth=block(157.5,-2.5,4.4,4.4,26,'intake',24.2);
+  w.mouth=block(168,-2.5,4.4,4.4,30.5,'intake',24.2);
   {const b=w.mouth,radius=b.w/2;b.contains=(x,z)=>Math.hypot(x-b.x,z-b.z)<radius+.15}
   // The drain sits flush in the gallery deck under the nozzle; the deck stays solid under its grate.
   w.drain={x:O+140,y:20,z:dz-13,w:7,d:7};
   // One route for the ride and the view, sampled like the slide (lands.js shortFlumePath).
-  w.route=[[157.5,-2.5,26.6],[157.5,-2.5,22.9],[153,-2.5,22.9],[146,-2.5,22.9],[141.6,-2.5,23.6],[140.2,-2.5,26.6],
+  // Tangent entry and exit around a 2.5 m centreline bend. The shell
+  // and current sweep these same controls in local XYZ order.
+  w.route=[[168,-2.5,30.9],[168,-2.5,26.4],
+    ...Array.from({length:5},(_,i)=>[165.5+2.5*Math.cos(i*Math.PI/8),-2.5,25.4-2.5*Math.sin(i*Math.PI/8)]),
+    [164.5,-2.5,22.9],[161,-2.5,22.9],[153,-2.5,22.9],[146,-2.5,22.9],[141.6,-2.5,23.6],[140.2,-2.5,26.6],
     [140,-3.8,29.4],[140,-7,30],[140,-10.4,29.4],[140,-12.6,27.2],[140,-13,25.2]];
   w.flow=shortFlumePath(w.route.map(([x,z,y])=>[x+O,z+dz,y]));
   const ease=t=>t*t*(3-2*t);
   const stroke=t=>t<1.1?0:t<3.1?ease((t-1.1)/2):t<4.65?1:t<5?1-((t-4.65)/.35)**2:0;
   w.resetLine=()=>{
-    w.clock=0;w.pipe=null;w.warning=false;
+    w.clock=0;w.pipe=null;w.warning=false;track.safe=first;shuttle.z=dz+9.3;jet.age=2;jet.charge=0;
+    for(const b of lifts)b.h=b.lo;
+    for(const v of vents){v.warn=false;v.jet=0}
     for(const b of w.pistons){b.h=b.previousH=b.lo;b.thickness=b.h-8;b.warn=false}
     for(const b of w.jaws)b.x=runway.x+b.side*6;
     for(const b of w.rams){b.h=b.hi+b.thickness;b.warn=false}
@@ -6972,6 +7053,40 @@ function pressureLine(w,d,block){
   w.moveLine=(p,dt)=>{
     if(!w.tripped)return;
     w.clock+=dt;
+    // Carry only grounded riders, never someone jumping over or under
+    // the carriage. At each end the gap is smaller than the foot radius.
+    const tRail=w.clock%6.4,oldZ=shuttle.z;
+    const riding=d.aboard(p,shuttle)&&p.z>returnStart.z+returnStart.d/2&&p.z<returnEnd.z-returnEnd.d/2;
+    shuttle.z=dz+9.3+5.5*ease(Math.max(0,Math.min(1,(Math.min(tRail,6.4-tRail)-.66)/1.88)));
+    if(riding)p.z+=shuttle.z-oldZ;
+    // The pressure valve needs a continuous footfall. Stepping off,
+    // crossing below or jumping over it cannot queue a later launch.
+    jet.age=Math.min(2,jet.age+dt);
+    const standing=jet.age>1.32&&d.aboard(p,well)&&Math.hypot(p.x-well.x,p.z-well.z)<1.68;
+    jet.charge=standing?Math.min(1,jet.charge+dt/.52):0;
+    for(const b of lifts){
+      const aboard=d.aboard(p,b),freight=b===lower||b===hoist;
+      const t=freight?(w.clock+b.delay)%7:(w.clock+b.delay)%4.8;
+      b.h=b.lo+(b.hi-b.lo)*ease(Math.max(0,Math.min(1,freight?(Math.min(t,7-t)-.92)/1.66:(Math.min(t,4.8-t)-.56)/1.28)));
+      if(aboard)p.y=b.h;
+    }
+    // Pressure builds under each grate before the visible blow-off.
+    for(const v of vents){
+      const t=(w.clock+v.delay)%3.7;
+      v.warn=t>=1.95&&t<2.65;
+      v.jet=Math.max(0,Math.min(1,(t-2.65)*8,(3.7-t)*6));
+      if(v.jet>.1&&Math.abs(p.x-east)<2.42&&Math.abs(p.z-v.z)<1.04&&
+        p.y>=trench.h-.1&&p.y<trench.h+v.jet*2.9){
+        w.crushAt={x:east,y:trench.h,z:v.z+3.3};return 'crush';
+      }
+    }
+    if(p.x>O+165&&p.x<east+3&&p.z>=north-3.5&&p.z<south+3.55&&!w.pipe){
+      for(const b of [first,shelf,turn1,returnStart,returnEnd,turn2,pocket,last])if(d.aboard(p,b))track.safe=b;
+      const low=p.z<north+4&&p.x<east-2.7?24:11;
+      if(p.y<low&&p.vy<=0){
+        const b=track.safe;w.crushAt={x:b.x,y:b.h,z:b.z};return 'crush';
+      }
+    }
     for(const b of w.pistons){
       const rider=d.aboard(p,b),t=(w.clock+5-b.delay)%5;
       b.previousH=b.h;b.warn=t>=4&&t<4.65;
@@ -7004,6 +7119,10 @@ function pressureLine(w,d,block){
       if(gap<.32){w.crushAt={x:runway.x,y:runway.h,z:dz+8.2};return 'crush'}
       p.x=runway.x+Math.sign(x)*Math.min(Math.abs(x),gap-.17);
     }
+    if(jet.charge===1){
+      jet.age=jet.charge=0;
+      return 'pressureJet';
+    }
   };
   // Ride the pipe's route at the water's pace, easing in from the point of contact, and leave the
   // OUT nozzle falling straight down onto the drain grate ('pour').
@@ -7016,6 +7135,9 @@ function pressureLine(w,d,block){
     const r=w.pipe,duration=2.4,t=r.age=Math.min(duration,r.age+dt);
     const u=ease(t/duration),at=w.flow.path(u),blend=ease(Math.min(1,t/.3));
     p.x=at.x+(r.x-w.flow.track[0].x)*(1-blend);p.z=at.z+(r.z-w.flow.track[0].z)*(1-blend);p.y=at.y+(r.y-w.flow.track[0].y)*(1-blend);
+    // The ride curve locates the centre of the bore. The player origin
+    // is at the feet, 0.65 below the tumble pivot. Ease out at the nozzle.
+    p.y-=.65*blend*ease(Math.min(1,(duration-t)/.36));
     p.face=at.face;
     if(t>=duration){w.pipe=null;return 'pour'}
     return 'pipe';

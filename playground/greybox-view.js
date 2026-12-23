@@ -31,7 +31,7 @@ import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
-import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
+import {transferCurrent} from './transfer-current.js?v=0.813.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.801.0-dev';
@@ -1333,10 +1333,38 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   thresholdFallback.name='Pump Hall · original threshold fallback';
   const returnFallback=group(live);
   const galleryOccluders=[],westGallery=[],arenaSolid=[];
+  const intakePartition=group(live);
+  // A through-bored bulkhead shares the divider's existing ride cutaway.
+  {
+    const x=d.works.site.dx+164,z=d.works.site.dz-2.5,y=22.9;
+    const frame=new T.Shape();
+    frame.moveTo(-2.5,-2.5);frame.lineTo(-2.5,2.5);frame.lineTo(2.5,2.5);frame.lineTo(2.5,-2.5);frame.closePath();
+    const bore=new T.Path();bore.absarc(0,0,1.43,0,Math.PI*2,false);frame.holes.push(bore);
+    const plate=new T.ExtrudeGeometry(frame,{depth:2.14,bevelEnabled:false,curveSegments:24});
+    part(intakePartition,plate,0x203b52,x-1.07,y,z).rotation.y=Math.PI/2;
+    for(const side of [-1,1]){
+      const face=x+side*1.07;
+      const flange=new T.RingGeometry(1.4,2.1,48);
+      part(intakePartition,flange,0x207f90,face+side*.03,y,z).rotation.y=side*Math.PI/2;
+      for(const [r,t,c] of [[2.07,.076,0x90aabb],[1.43,.14,0x10283e],[1.68,.047,0xffba25]])
+        ring(intakePartition,c,face+side*.065,y,z,r,t).rotation.y=Math.PI/2;
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6;
+        rod(intakePartition,0xaac1cf,face+side*.083,y+1.87*Math.cos(a),z+1.87*Math.sin(a),.105,.14).rotation.z=Math.PI/2;
+      }
+    }
+    pressureWallSkin(live,intakePartition,d.works.site);
+    bake(intakePartition);
+  }
   const transferSlab=group(g); // Same permanent geometry and collision, independent colour submission in the chase cutaway.
   const lawnBeds=[];
   for(const b of d.platforms){
     if(b.pondPart||b.kind==='splash')continue; // authored splash kit, invisible collision proxies
+    if(b.gallery)continue;
+    if(b===d.works.perimeter.partition||b===d.works.perimeter.lintel){
+      box(intakePartition,palette.pumpWall,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+      continue;
+    }
     if(b.kind==='worksReturn'){
       box(returnFallback,b.h===21.24?0xffbc20:0x344f66,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
       continue;
@@ -6638,12 +6666,54 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   },'0.586.0-dev');
   // The practice pools share one static shell and one movable security grille.
   const yardGate=group(live);
-  let tutorialArt=null,tutorialScreens=null;
+  let tutorialArt=null,tutorialScreens=null,tutorialHints=null,tutorialSlideGrille=null;
+  // Standalone training boards: paint once per actual input-family/layout
+  // change, rather than allocating canvases or text per frame.
+  function trainingBoard(parent,x,z,yaw,title,caption,bindings,width=4.0){
+    const g=group(parent,x,0,z);g.rotation.y=yaw;
+    for(const side of [-1,1])box(g,0x185370,side*(width/2-.30),9.12,0,.13,2.24,.16);
+    box(g,0x185370,0,10.45,0,width,2.08,.17,.06);
+    const image=document.createElement('canvas');image.width=768;image.height=400;
+    const ctx=image.getContext('2d'),map=new T.CanvasTexture(image);
+    map.colorSpace=T.SRGBColorSpace;
+    const panel=part(g,new T.PlaneGeometry(width-.18,1.90),new T.MeshBasicMaterial({map}),0,10.45,.105);
+    panel.castShadow=false;panel.receiveShadow=false;
+    return names=>{
+      ctx.fillStyle='#115d73';ctx.fillRect(0,0,768,400);
+      ctx.fillStyle='#ffd04e';ctx.fillRect(0,0,768,15);ctx.fillRect(0,385,768,15);
+      ctx.fillStyle='#fff7e4';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.font='900 69px system-ui';ctx.fillText(title,384,90,708);
+      ctx.font='650 34px system-ui';ctx.fillText(caption,384,156,706);
+      const values=bindings(names),gap=16,available=704;
+      ctx.font='800 53px system-ui';
+      const weights=values.map(v=>Math.max(126,ctx.measureText(v).width+50));
+      const scale=Math.min(1,(available-gap*(values.length-1))/weights.reduce((a,b)=>a+b,0));
+      const total=weights.reduce((a,b)=>a+b,0)*scale+gap*(values.length-1);
+      let x=(768-total)/2;
+      for(let i=0;i<values.length;i++){
+        const w=weights[i]*scale;
+        ctx.fillStyle='#102f46';ctx.fillRect(x,218,w,113);
+        ctx.fillStyle='#fff3db';ctx.fillRect(x,209,w,104);
+        ctx.fillStyle='#18384b';ctx.fillText(values[i],x+w/2,260,w-18);
+        x+=w+gap;
+      }
+      map.needsUpdate=true;
+    };
+  }
   if(d.tutorial){
     const screens=[];
     const shell=group(live),dated=group(live),navy=0x185370,mint=0x24b6ac,gold=0xffb834;
     for(const b of d.tutorial.beds){
       const x=b.x-O,{z,w,d:depth,h,kind,thickness}=b;
+      if(kind==='tutorialSlideFence'){
+        const screen=group(live,x,0,z),low=b.base;tutorialSlideGrille=screen;
+        // An honest open-bottom grille, painted top/bottom edge for clearance.
+        for(let i=0;i<=w*2;i++)box(screen,navy,i*.5-w/2,(low+h)/2,0,.08,h-low,.10);
+        for(let y=low+.28;y<h;y+=.49)box(screen,navy,0,y,0,w,.065,.1);
+        box(screen,gold,0,low+.07,0,w,.14,.18);
+        box(screen,mint,0,h-.10,0,w,.20,.18);
+        bake(screen);continue;
+      }
       if(kind==='tutorialFence'||kind==='tutorialGate'){
         const gate=kind==='tutorialGate',screen=group(gate?yardGate:shell,x,0,z);
         if(gate)screen.rotation.y=Math.PI/2;
@@ -6673,6 +6743,21 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     box(dated,mint,181,14,131,1,1.4,14);
     label(live,'SPLASH HEIGHTS',181.52,14,131,7,1.18).rotation.y=Math.PI/2;
+    const signs=group(live);signs.name='Tutorial lesson signs';
+    const east=Math.PI/2;
+    const boards=[
+      trainingBoard(signs,173.7,135.7,east,'JUMP','Get across the gap',n=>[n.jump]),
+      trainingBoard(signs,160.4,135.7,east,'DOUBLE JUMP','Jump again in the air',n=>[n.jump,'× 2']),
+      trainingBoard(signs,142.7,135.7,east,'HOVER','Hold spin in the air',n=>[n.spin]),
+      trainingBoard(signs,112.6,131.45,0,'SLIDE','While running, slide under',n=>[n.dive],3.6),
+      trainingBoard(signs,105.6,127.9,0,'DIVE','Dive in the water to pass below',n=>[n.dive],3.6),
+      trainingBoard(signs,77.4,104.4,east,'ATTACK','Spin or dive on enemies',n=>[n.spin,n.dive],4.2)
+    ];
+    let signKey='';tutorialHints=names=>{
+      if(!names||signKey===names.key)return;
+      signKey=names.key;for(const paint of boards)paint(names);
+    };
+    tutorialHints({key:'default',jump:'SPACE',spin:'L CLICK / F',dive:'CTRL'});
     bake(shell);
     dated.name='Tutorial enclosure fallback';
     const legacyDepth=bake(dated);
@@ -6944,6 +7029,17 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     foodWater(s,camera,player);showFoodVendors(s.free||camera.position);
     entranceView(s.time,camera);
     yardGate.visible=!!d.tutorial&&!d.tutorial.gate.broken;
+    tutorialHints?.(s.tutorialBindings);
+    if(tutorialSlideGrille){
+      const f=d.tutorial.slideFence;
+      const z=camera.position.z, dz=z-player.z;
+      const t=dz?(f.z-player.z)/dz:-1;
+      // The thin training grille cuts away only while between player and
+      // camera; unlike a solid wall, it must not collapse the follow boom.
+      tutorialSlideGrille.visible=!(t>0&&t<1&&
+        Math.abs((player.x+(camera.position.x-player.x)*t)-f.x)<f.w/2+.3&&
+        player.y+.65+(camera.position.y-player.y-.65)*t<f.h+.15);
+    }
     // Main park checkpoints do not need to fetch or decode the tutorial scenery.
     if(tutorialArt&&((player.x>O+27&&player.z>83)||
         (s.free&&camera.position.x>O+22&&camera.position.z>77))){
@@ -7024,6 +7120,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     stream(s?.time||0,base,camera);
     car.position.y=L.h;
+    // Cut away the divider only as the transport camera crosses its plane.
+    const pipeTime=d.works.pipe?.age||0;
+    intakePartition.visible=s.free||pipeTime<.32||pipeTime>1.3;
     updateService(!!s.free,camera);
     gondolaDisplay?.(d.cell.installed);
     supply.visible=true;supplies(1,undefined,undefined,false,s);cellView(1,undefined,undefined,false,s);relayView(s);
@@ -7896,6 +7995,113 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
   };
 }
 
+// Folded blue steel lining in the same palette as the adjoining GalleryWall.
+// All distances are Works-local. The central leaves and the pipe plate share
+// the ride cutaway, while the landing piers stay attached to the south wall.
+function pressureWallSkin(live,cutaway,site){
+  const frame=group(live,site.dx,0,site.dz);
+  const navy=0x192f45,steel=0x537590,blue=0x41617e,marine=0x185575,
+    pale=0xc6d3df,aqua=0x12babe,cream=0xffebb9,amber=0xffbc20;
+  // u runs along a wall, v is the small reveal out from the backing face.
+  function face(side,plane,cut=false){
+    const host=cut?cutaway:frame,dx=cut?site.dx:0,dz=cut?site.dz:0;
+    return (color,u,y,v,width,height,depth)=>side?
+      box(host,color,dx+plane+side*v,y,dz+u,depth,height,width):
+      box(host,color,dx+u,y,dz+plane-v,width,height,depth);
+  }
+  function bays(panel,start,end,count,top,grilles){
+    const pitch=(end-start)/count;
+    panel(navy,(start+end)/2,(top+8)/2,.025,end-start,top-8,.065);
+    for(let i=0;i<count;i++){
+      const u=start+(i+.5)*pitch;
+      panel(blue,u,(top+8)/2,.071,pitch-.39,top-8.24,.055);
+      for(let k=-3;k<=3;k++)
+        panel(k%2?steel:0x34526d,u+k*(pitch-.55)/7,(top+8)/2,.113,.091,top-8.32,.047);
+      for(const y of [9,19.55,30.4]){
+        panel(navy,u,y,.146,pitch-.28,.24,.12);
+        panel(steel,u,y+.08,.206,pitch-.29,.054,.033);
+      }
+      panel(aqua,u,13.17,.148,pitch-.26,.79,.049);
+      panel(cream,u,13.96,.148,pitch-.26,.79,.049);
+      if(grilles.includes(i)){
+        const y=26.32,w=pitch*.65;
+        panel(navy,u,y,.18,w+.32,2.52,.15);
+        panel(0x0b1d2b,u,y,.264,w,2.22,.04);
+        for(let j=-2;j<=2;j++)panel(0x7897a5,u,y+j*.41,.314,w-.07,.19,.12);
+        panel(steel,u,y+1.27,.25,w+.47,.13,.33);
+      }
+    }
+    for(let i=0;i<=count;i++){
+      const u=start+pitch*i;
+      panel(navy,u,(top+8)/2,.184,.34,top-8,.36);
+      panel(steel,u,(top+8)/2,.376,.16,top-8,.04);
+      for(const y of [9,19.55,30.4]){
+        panel(marine,u,y,.392,.64,.78,.12);
+        for(const sign of [-1,1])panel(pale,u+.18*sign,y,.461,.079,.092,.04);
+      }
+    }
+    panel(navy,(start+end)/2,top-.26,.22,end-start,.52,.48);
+  }
+  for(const side of [-1,1]){
+    const x=164+side,leaf=face(side,x,true),pier=face(side,x);
+    bays(leaf,.21,22.91,4,39.96,side<0?[1,2]:[0,3]);
+    // Short panels above and below the machined opening. Nothing spans the bore.
+    for(const [lo,hi,surface] of [[8,20.4,pier],[25.4,39.96,leaf]]){
+      surface(blue,-2.5,(lo+hi)/2,.025,5,hi-lo,.069);
+      for(let i=-3;i<=3;i++)surface(steel,-2.5+i*.62,(lo+hi)/2,.082,.092,hi-lo-.14,.073);
+      for(const y of [lo+.1,hi-.1])surface(navy,-2.5,y,.124,5,.2,.24);
+    }
+    for(const [y,c] of [[13.17,aqua],[13.96,cream]])pier(c,-2.5,y,.143,5,.79,.045);
+    // Door jambs sit outside the original 6.3-unit clear width.
+    for(const u of [23.06,29.84]){
+      pier(navy,u,29.98,.12,.46,11.2,.25);
+      pier(steel,u,29.98,.267,.3,11.2,.062);
+      pier(amber,u,27.32,.31,.17,5.64,.05);
+      pier(marine,u,24.82,.31,.47,.63,.11);
+    }
+    pier(navy,26.45,35.37,.18,7.28,.57,.42);
+    pier(steel,26.45,35.63,.38,7.31,.11,.09);
+    pier(0xc2fbff,26.45,35.2,.408,3.4,.13,.065);
+    if(side>0)bays(pier,23.35,29.55,1,24.47,[]);
+  }
+  // Boxed header, reveal liners, and the folded edge of the existing sill.
+  box(frame,navy,164,35.37,26.45,2.04,.55,6.34);
+  for(const z of [23.316,29.584]){
+    box(frame,marine,164,29.8,z,2,10.6,.05);
+    box(frame,pale,164,28.15,z+(z<26?.038:-.038),1.76,.13,.04);
+  }
+  // Piston four comes within .20 of the landing, so fold this face
+  // to a shallower profile than the full wall ribs.
+  const sill=face(-1,159.5);
+  const front=(c,u,y,v,w,h,d)=>sill(c,u,y,v*.29,w,h,d*.29);
+  bays(front,23.29,29.61,1,24.48,[]);
+  front(amber,26.45,24.23,.48,6.6,.14,.05);
+  const cheek=face(0,23);
+  cheek(navy,161.25,16.23,.055,3.49,16.46,.12);
+  for(const x of [159.75,161.25,162.75])cheek(steel,x,16.23,.136,.15,16.46,.08);
+  for(const z of [23.56,29.34])box(frame,amber,162.25,24.509,z,5.48,.022,.14);
+  // The existing last truss post at x152 stops at y20. Continue the web
+  // down to the floor and seat the truss in a bolted cap.
+  const south=face(0,30);
+  bays(south,145.22,158.78,2,32.98,[0,1]);
+  south(blue,161,28.73,.034,3.92,8.47,.078);
+  for(let i=-2;i<=2;i++)south(steel,161+i*.69,28.73,.116,.1,8.4,.088);
+  for(const y of [30.4,32.7])south(navy,161,y,.138,3.92,.29,.29);
+  south(navy,152,14,.305,.59,12,.61);
+  south(steel,152,14,.615,.315,12,.06);
+  for(const y of [8.5,20,30,32]){
+    south(marine,152,y,.406,1.16,.77,.73);
+    for(const dir of [-1,1])south(pale,152+dir*.35,y,.79,.11,.14,.06);
+  }
+  for(const y of [28.7,29.18]){
+    for(const x of [148.62,155.38]){
+      rod(frame,0xdb8054,x,y,29.58,.095,6.66).rotation.z=Math.PI/2;
+      for(const dir of [-1,1])rod(frame,navy,x+dir*2.66,y,29.58,.15,.19).rotation.z=Math.PI/2;
+    }
+  }
+  bake(frame,'Pressure hall · fixed return');
+}
+
 function pressureLineView(g,live,d,hardware,player){
   const w=d.works,O=d.origin+w.site.dx,offsetZ=w.site.dz;
   const steel=0xa4bacb,ink=0x153650,teal=0x168298,safety=0xffc322;
@@ -7939,30 +8145,50 @@ function pressureLineView(g,live,d,hardware,player){
   });
   for(const z of [11.65,16.35])box(g,safety,150,14.63,z,6,.055,.24);
   const signal=box(live,teal,150,14.65,17,5,.07,.38);
-  // v0.56 transfer pipe: out of the east wall, past the short IN branch, up, across and down to the
-  // OUT nozzle over the drain. Glass shell, a water core along the whole run with moving flow marks,
-  // steel bands, then a falling stream through the drain grate.
-  const pts=[[163.6,22.9,-2.5],[157.5,22.9,-2.5],[153,22.9,-2.5],[146,22.9,-2.5],[141.6,23.6,-2.5],[140.2,26.6,-2.5],
-    [140,29.4,-3.8],[140,30,-7],[140,29.4,-10.4],[140,27.2,-12.6],[140,25.2,-13]];
-  const curve=new T.CatmullRomCurve3(pts.map(([x,y,z])=>new T.Vector3(x,y,z)));
+  // Same uniform spline as shortFlumePath. Start the open shell under
+  // the intake lip, rather than closing off a horizontal tube with a cap.
+  const pts=w.route.map(([x,z,y])=>new T.Vector3(x,y,z));
+  pts[0].y=w.mouth.h-.56;
+  const curve=new T.CatmullRomCurve3(pts,false,'catmullrom',.5);
+  curve.arcLengthDivisions=440;
   const shell=new T.MeshPhongMaterial({color:0x7ae8fa,opacity:.24,transparent:true,depthWrite:false,side:T.DoubleSide,shininess:90});
-  part(live,new T.TubeGeometry(curve,160,1.3,24,false),shell).castShadow=false;
+  const glass=new T.TubeGeometry(curve,192,1.3,32,false);
+  part(live,glass,shell).castShadow=false;
+  const len=curve.getLength(),axis=new T.Vector3(0,0,1);
+  const collar=(s,metal=steel,t=.094,holder=g)=>{
+    const at=curve.getPointAt(s/len),tan=curve.getTangentAt(s/len);
+    const band=ring(holder,metal,at.x,at.y,at.z,1.34,t);
+    band.quaternion.setFromUnitVectors(axis,tan);
+    return band;
+  };
+  // Equal arc spacing round the knee. Keep the sleeve clear of the wall gland.
+  collar(.38,ink,.13);collar(2.84);collar(5.3);collar(7.76);
+  const straight=pts[0].y-25.4+2.5*Math.PI/2+3.6;
+  for(let k=0;k<=6;k++)collar(straight+3.1*k,k%2?ink:steel,k%2?.15:.094);
+  const start=straight+18.6;
   let elbowBand;
-  for(let i=1;i<14;i++){
-    const u=i/14,at=curve.getPointAt(u),tan=curve.getTangentAt(u);
-    const band=ring(i===12?live:g,steel,at.x,at.y,at.z,1.34,.1);band.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),tan);
-    if(i===12)elbowBand=band; // crosses the sightline on the final turn
+  for(let i=1;i<=6;i++){
+    const band=collar(start+(len-start)*i/7,steel,.1,i===5?live:g);
+    if(i===5)elbowBand=band;
   }
-  // Wall flange where the trunk comes in, and the hangers under the straight run.
-  ring(g,ink,163.1,22.9,-2.5,1.7,.32).rotation.y=Math.PI/2;
-  for(const x of [161,151,145])rod(g,ink,x,22.9+1.3+3.6,-2.5,.09,7.2);
-  // IN: a short top branch with a yellow rim, open to the water below.
+  // Cantilever saddles pick up the three dark collars from the solid
+  // north wall. Keep the player-facing half of the tube unobstructed.
+  for(const x of [158.8,152.6,146.4]){
+    box(g,ink,x,25.54,-5.93,1.19,2.84,.22);
+    box(g,teal,x,25.54,-5.79,.85,2.57,.13);
+    for(const dir of [-1,1]){
+      for(const y of [24.46,26.62])rod(g,steel,x+.32*dir,y,-5.69,.086,.13).rotation.x=Math.PI/2;
+      box(g,ink,x+dir*.29,24.55,-4,.115,.26,3.71);
+    }
+    box(g,steel,x,24.68,-4,.77,.087,3.79);
+    box(g,teal,x,25.59,-4.49,.26,.22,Math.hypot(2.56,1.85)).rotation.x=Math.atan2(1.85,2.56);
+    box(g,ink,x,24.395,-2.5,.72,.31,.59);
+    box(g,safety,x,24.5,-2.17,.65,.14,.09);
+  }
   {
-    const x=157.5,z=-2.5,top=26;
-    part(live,new T.CylinderGeometry(1.6,1.45,top-23.4,28,1,true),shell,x,(top+23.4)/2,z).castShadow=false;
-    for(const y of [23.9,top-.6])ring(g,steel,x,y,z,1.62,.12).rotation.x=Math.PI/2;
+    const x=w.mouth.x-O,z=w.mouth.z-offsetZ,top=w.mouth.h;
     ring(g,safety,x,top-.1,z,2.18,.2).rotation.x=Math.PI/2;
-    part(g,new T.CylinderGeometry(2.18,1.62,.5,32,1,true),paint(teal),x,top-.3,z);
+    part(g,new T.CylinderGeometry(2.18,1.3,.6,40,1,true),paint(teal),x,top-.3,z);
   }
   let nozzle,rim;
   // OUT: a flared down-facing nozzle with an amber light.
@@ -7996,26 +8222,207 @@ function pressureLineView(g,live,d,hardware,player){
   hardware.add('Drive',wheel,bake(wheel));
   const conrod=part(live,new T.BoxGeometry(.28,.28,1),paint(steel),0,0,0);
   const crossY=()=>d.works.pistons[3].h-1.2;
-  // v0.57 back-wall inset: safety edge on the landing and ledge, amber lamps, the ladder, the rams.
-  {
-    const L=w.ledge,Ld=w.landing;
-    for(const b of [L,Ld]){const x=b.x-O;box(g,safety,x-b.w/2+.12,b.h+.03,(b.z-offsetZ),.24,.06,b.d)}
-    box(g,ink,L.x-O+.4,L.h+.6,(L.z-offsetZ),.15,.25,L.d);
-    for(const z of [21,15,8,1])rod(g,0xffb020,163-.2,L.h+2.2,z,.2,.35);
-    // The ladder up the face between the landing and the ledge.
-    const lad=d.ladders[0],lx=lad.x-O;
-    for(const dx of [-.72,.72])box(g,safety,lx+dx,(lad.y0+lad.y1)/2+.4,(lad.z-offsetZ)+.12,.14,lad.y1-lad.y0+.8,.14);
-    for(let y=lad.y0+.35;y<lad.y1+.2;y+=.5)box(g,steel,lx,y,(lad.z-offsetZ)+.12,1.44,.09,.09);
+  const {decks,lifts,line,trench,lower,well,jet,shuttle,vents}=w.perimeter,updates=[];
+  const fixed=group(live);
+  // Girder bays, corner plates and polished guide columns. Mesh origins are
+  // on the top face so both moving grates track the collision surface.
+  for(const b of decks){
+    const moving=b===shuttle||lifts.includes(b),x=b.x-O,z=b.z-offsetZ;
+    const tier=group(moving?live:fixed,x,b.h,z);
+    const W=b.w,D=b.d;
+    box(tier,ink,0,-.27,0,W,.38,D);
+    box(tier,moving?safety:teal,0,-.09,0,W,.16,D);
+    for(const sign of [-1,1]){
+      box(tier,safety,sign*(W/2-.1),-.01,0,.2,.04,D);
+      box(tier,safety,0,-.01,sign*(D/2-.1),W-.4,.04,.2);
+      box(tier,steel,sign*(W/2-.16),-.3,0,.33,.057,D+.02);
+    }
+    for(let j=0;j<Math.round(D/.27);j++){
+      box(tier,0x25445a,0,-.015,(j+.5)*D/Math.round(D/.27)-D/2,W-.48,.03,.205);
+    }
+    const east=b.x===line.x&&b.w===line.w,wallDrive=b===shuttle;
+    const count=D>10?4:1;
+    if(east){
+      // Pairs of recessed runners and a sliding yoke leave the tier below open.
+      if(b===shuttle){
+        for(const h of [19.94,20.58]){
+          box(fixed,ink,192.82,h,12.05,.32,.26,8.56);
+          box(fixed,steel,192.62,h,12.05,.12,.14,8.56);
+        }
+        for(const end of [8,16.1])box(fixed,safety,192.67,20.26,end,.55,1.09,.19);
+        box(tier,teal,2.14,-.75,0,.42,1.08,1.8);
+        for(const u of [-.85,.85])box(tier,ink,.95,-.51,u,2.5,.21,.23);
+      }else if(moving)for(const sign of [-1,1]){
+        const z1=sign*(D/2-.31);
+        box(fixed,ink,192.8,(b.hi+b.lo)/2,z+z1,.34,b.hi-b.lo+2,.39);
+        box(fixed,steel,192.6,(b.hi+b.lo)/2,z+z1,.08,b.hi-b.lo+1.65,.15);
+        box(tier,safety,2.2,-.25,z1,.55,.62,.58);
+      }
+      if(b===lower||b===well)for(const side of [-1,1])for(const h of [2,4.6,7.2]){
+        box(fixed,safety,192.64,(b===well?21:b.lo)+h,z+.23*side,.12,.14,.67).rotation.x=side*.66;
+      }
+      const reverse=!moving&&b!==line&&b!==trench;
+      if(!moving)for(let j=0;j<count;j++)for(const side of [-1,1]){
+        const center=z+D*((j+.5)/count-.5);
+        box(fixed,reverse?safety:0x87f9eb,192.66,b.h+1.35+.19*side,center,.095,.135,.82).rotation.x=(reverse?1:-1)*side*.58;
+      }
+    }
+    for(let j=0;j<count;j++){
+      const v=D*((j+.5)/count-.5);
+      for(const sign of [-1,1]){
+        const u=sign*(W/2-.47);
+        rod(tier,steel,u,.006,v,.075,.026);
+        if(moving&&!wallDrive){
+          rod(fixed,ink,x+u,8+(b.lo-9)/2,z,.34,b.lo-9);
+          rod(fixed,safety,x+u,b.lo-1.2,z,.39,.32);
+          const shaft=rod(live,steel,x+u,0,z,.228,1);
+          updates.push(()=>{shaft.scale.y=b.h-b.lo+.59;shaft.position.y=b.lo-1.04+shaft.scale.y/2});
+        }
+      }
+      if(!moving){
+        const bracket=group(tier,0,-.6,v);
+        if(east){
+          box(bracket,ink,1.1,0,0,3,.25,.47);
+          box(bracket,steel,1.96,-.34,0,1.44,.19,.29).rotation.z=-.52;
+          continue;
+        }
+        bracket.rotation.y=z<0?Math.PI:0;
+        const span=3.35-Math.sign(-z)*.12;
+        box(bracket,ink,0,0,.44,.51,.34,span+1.44);
+        box(bracket,teal,0,-1.65,span-.22,.64,3.6,.37);
+        box(bracket,steel,0,-1.55,(span-1.95)/2,.24,.23,Math.hypot(span+1.5,3.1)).rotation.x=Math.atan2(3.1,span+1.5);
+      }
+    }
+    if(moving){
+      bake(tier);
+      updates.push(b===shuttle?()=>tier.position.z=b.z-offsetZ:()=>tier.position.y=b.h);
+    }
   }
+  // Pressure well: stainless annulus, six feed slots and a luminous
+  // pressure dial. Water follows the launch arc, then breaks into spray.
+  {
+    const x=well.x-O,z=well.z-offsetZ,y=well.h;
+    rod(fixed,ink,x,y-.68,z,1.52,.94,1.2);
+    rod(fixed,teal,x,y-.83,z,1.47,.21);
+    rod(fixed,steel,x,y+.024,z,1.78,.055);
+    rod(fixed,ink,x,y+.059,z,1.62,.046);
+    rod(fixed,0x027b9d,x,y+.082,z,1.21,.026);
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;
+      rod(fixed,steel,x+1.505*Math.cos(a),y+.092,z+1.505*Math.sin(a),.063,.045);
+      if(i%2===0)box(fixed,ink,x+.74*Math.cos(a),y+.1,z+.74*Math.sin(a),.66,.04,.19).rotation.y=-a;
+    }
+    const glow=new T.MeshBasicMaterial({color:0x62f6ff});
+    const dial=ring(live,glow,x,y+.109,z,1.31,.079);dial.rotation.x=Math.PI/2;
+    const strip=box(live,glow,x-2.317,y-.21,z,.05,.24,3.8);
+    const jets=[];
+    for(let j=0;j<9;j++){
+      const a=j*Math.PI*2/9,h=1-.16*(j%3);
+      jets.push(new T.CylinderGeometry(.18,.108,h,7,1,true).translate(.56,h/2,0).rotateZ(-.29).rotateY(a));
+    }
+    const foam=new T.Mesh(mergeGeometries(jets),new T.MeshBasicMaterial({
+      color:0xa5f9ff,transparent:true,opacity:.75,depthWrite:false}));
+    const core=new T.Mesh(new T.CylinderGeometry(.51,.85,1,20,1,true).translate(0,.5,0),
+      new T.MeshPhongMaterial({color:0x13cfee,emissive:0x005d89,transparent:true,opacity:.81,depthWrite:false}));
+    live.add(foam,core);foam.position.set(x,y+.12,z);core.position.copy(foam.position);
+    const crest=ring(live,0xcdfaff,x,y+.14,z,.62,.107);crest.rotation.x=Math.PI/2;
+    updates.push(()=>{
+      const t=jet.age,c=jet.charge;
+      glow.color.setRGB(.06+.92*c,.82+.18*c,1);
+      strip.scale.z=.96+2.84*c;
+      const bursting=t<1.28;
+      core.visible=foam.visible=crest.visible=bursting||c>0;
+      if(!core.visible)return;
+      const h=bursting?Math.max(.015,t*(18.6-10.5*t))*Math.min(1,(1.28-t)*2.8):.05+c*.36;
+      core.scale.y=h;foam.scale.y=1.07*h;
+      foam.rotation.y=w.clock*3;
+      crest.position.y=y+.12+h;
+      crest.scale.setScalar(1+.17*Math.sin(w.clock*19));
+    });
+  }
+  // Vent strips share one low-poly plume mesh per discharge bank.
+  const clear=paint(0x39edb4),charging=paint(0xffae18),hot=paint(0xff4122);
+  const mist=new T.MeshBasicMaterial({color:0xe1faff,transparent:true,opacity:.58,depthWrite:false});
+  for(const vent of vents){
+    const z=vent.z-offsetZ,y=trench.h,x=trench.x-O;
+    const bar=box(live,clear,x-.065,y+.035,z,4.53,.035,1.96);
+    const edge=box(live,clear,x-2.32,y-.21,z,.06,.26,1.96);
+    const plumes=[];
+    for(let j=-3;j<=3;j++){
+      const u=.605*j;
+      box(fixed,ink,x+u,y+.069,z,.49,.046,1.7);
+      for(const side of [-1,1]){
+        const v=side*.43;
+        rod(fixed,steel,x+u,y+.1,z+v,.19,.06);
+        rod(fixed,ink,x+u,y+.134,z+v,.132,.018);
+        const h=2.72+(j%2)*.23;
+        plumes.push(new T.CylinderGeometry(.38,.115,h,7,1,true).translate(u,h/2+.04,v));
+      }
+    }
+    const steam=new T.Mesh(mergeGeometries(plumes),mist);
+    steam.position.set(x,y+.08,z);live.add(steam);
+    updates.push(()=>{
+      const active=vent.jet>.1;
+      bar.material=edge.material=active?hot:vent.warn?charging:clear;
+      steam.visible=vent.jet>0||vent.warn;
+      if(steam.visible)steam.scale.y=vent.jet>0?vent.jet:.08+.05*Math.sin(w.clock*35);
+    });
+  }
+  // A continuous service chase around the room, with lit inspection bays.
+  for(const [x,z,a] of [[179,30,Math.PI],[193,12,-Math.PI/2],[179,-6,0]]){
+    const bay=group(fixed,x,0,z);bay.rotation.y=a;
+    const length=x===193?35.7:27.5;
+    for(const y of [17,17.65,36.8])rod(bay,y===17?safety:ink,0,y,.29,.19,length).rotation.z=Math.PI/2;
+    if(x!==193){
+      const y=z<0?32.75:29.25;
+      for(const h of [y,y+.54]){
+        rod(bay,h===y?teal:steel,0,h,.65,.185,27.92).rotation.z=Math.PI/2;
+        for(let k=-12;k<=12;k+=6)rod(bay,ink,k,h,.65,.237,.28).rotation.z=Math.PI/2;
+      }
+      for(let k=-9;k<=9;k+=6){
+        box(bay,ink,k,y-1,.135,2.16,1.31,.24);
+        for(let i=-2;i<=2;i++)box(bay,0x7894a8,k,y-1+i*.21,.305,1.94,.11,.145).rotation.x=.4;
+      }
+    }
+    for(let i=-12;i<=12;i+=6){
+      box(bay,ink,i,23.8,.14,.5,31,.32);
+      box(bay,teal,i,23.8,.32,.28,31,.1);
+      for(const y of [18.4,35.5]){
+        box(bay,ink,i,y,.43,2.65,.54,.38);
+        box(bay,0xc2fbff,i,y,.65,2.34,.25,.085);
+      }
+    }
+  }
+
+  // Flatten only the static local brackets and grilles into the room batch.
+  fixed.updateMatrixWorld(true);
+  const pieces=[];fixed.traverse(m=>{if(m.isMesh)pieces.push(m)});
+  for(const mesh of pieces)fixed.attach(mesh);
+  bake(fixed);
   const rams=w.rams.map(b=>{
     const ram=group(live,b.x-O,0,(b.z-offsetZ));
-    box(ram,ink,0,1,0,b.w,2,b.d);
+    ram.rotation.y=-Math.PI/2;
+    ram.scale.z=b.w/3;
+    const stripe=box(live,0xffc322,b.x,b.lo+.022,b.z-offsetZ,b.w,.022,b.d);
+    stripe.position.x=b.x-O;
+    const light=paint(0x32edaf);
+    const beacon=box(live,light,b.x-O-2.31,b.lo-.15,b.z-offsetZ,.065,.24,2.9);
+    const z=b.z-offsetZ;
+    box(g,ink,b.x-O,37.45,z,5.3,1.3,3.4);
+    box(g,teal,b.x-O,36.84,z,4.85,.27,3.1);
+    rod(g,steel,b.x-O,36.6,z,.85,.4);
+    rod(ram,steel,0,6.15,0,.37,5.6);
+    box(ram,ink,0,1,0,b.d,2,3);
     for(let j=-2;j<=2;j++)box(ram,safety,j*.66,.4,b.d/2+.02,.32,.8,.04).rotation.z=.4;
     box(ram,0xff642d,0,.05,0,b.w-.1,.1,b.d-.1);
     rod(ram,steel,0,4,0,.45,6);
     hardware.add('Ram',ram,bake(ram));
     const lamp=rod(ram,0xffb020,0,2.2,b.d/2+.1,.24,.2);lamp.rotation.x=Math.PI/2;
-    return ()=>{ram.position.y=b.h-b.thickness;lamp.material=paint(b.warn?0xff3024:0xffb020)};
+    return ()=>{
+      ram.position.y=b.h-b.thickness;
+      stripe.visible=b.warn;
+      lamp.material=beacon.material=b.warn||ram.position.y<b.lo+2?paint(0xff3024):light;
+    };
   });
   return (cut,time)=>{
     current(cut,time,d.turbineOn);
@@ -8027,6 +8434,7 @@ function pressureLineView(g,live,d,hardware,player){
     conrod.position.copy(pinW).add(head).multiplyScalar(.5);conrod.scale.z=pinW.distanceTo(head);conrod.lookAt(head.x+O,head.y,head.z+offsetZ);
     for(const update of heads)update();
     for(const update of presses)update();
+    for(const update of updates)update();
     for(const update of rams)update();
     hardware.update();
     signal.material=paint(w.warning||w.jaws[1].x-O<155.9?0xff3024:0x39f596);
