@@ -977,6 +977,31 @@ function createGreybox(){
     // Railings along both banks beside the roller feed and the outlet, low enough to hop.
     railings:[[(intake+flatStart)/2,6.5],[west+2,4]].flatMap(([x,w])=>[nearZ+.15,farZ-.15].map(z=>bed(x,z,w,.3,13,'railing',1)))
   };
+  // Pond entrance: the terrace paving carries on to a planted sandstone divider that leaves the
+  // pond cliff and runs along the old Food Court rim to the lift wall. pond-entrance.js draws
+  // this same plan. Path entries are x, z and the height of the crest there. The crest stays low
+  // enough that the best jump from it falls short of the pond wall (30), and the buttress at the
+  // cliff is sheer, so nobody can walk round the two nets.
+  {
+    const path=[[-91.7,-65.35,31.2],[-93.35,-63.35,30.7],[-93.45,-63.22,24.7],[-94.3,-62.1,24.7],[-95.5,-60.2,24.6],[-96.15,-57.6,24.5],
+      [-96.2,-55,24.6],[-96,-52.6,24.4],[-95.65,-50.2,24.3],[-95.35,-47.6,24.1],[-95.3,-44.7,23.6]];
+    const outline=[[-100,-66.08],[-91.9,-66.08],[-91.9,-65],...path.slice(1,8).map(([x,z])=>[x,z]),[-95.6,-48.9],[-96.6,-48.9],[-96.6,-49.3],[-100,-49.3]];
+    const deck=shaped(-96,-57.7,8.1,16.9,22,'terrace',(x,z)=>x>=-100.05&&inPoly(outline,x,z),14);
+    const divider=[],half=.74;
+    for(let i=1;i<path.length;i++)for(const [s,t] of [[0,.5],[.5,1]]){
+      const at=u=>path[i].map((v,k)=>path[i-1][k]+(v-path[i-1][k])*u),[x,z,a]=at(s),[X,Z,b]=at(t);
+      const dx=X-x,dz=Z-z,l=dx*dx+dz*dz;
+      divider.push(shaped((x+X)/2,(z+Z)/2,Math.abs(dx)+2*half,Math.abs(dz)+2*half,i===2?path[2][2]:Math.min(a,b),'rock',(u,v)=>{
+        const w=clamp(((u-x)*dx+(v-z)*dz)/l);return hyp(u-x-w*dx,v-z-w*dz)<half;
+      },14));
+    }
+    // The upper Food Court relief stands in front of the old flat cliff plane.
+    const relief=bed(-70.25,-64.95,44.9,1.5,30.3,'rock',9);
+    const packing=bed(-96.35,-47.1,.6,4.4,22.1,'rock',4);
+    for(const b of [deck,relief,packing,...divider])b.pondPart=true;
+    for(const b of [relief,...divider])b.camera=true;
+    hillside.entrance={path,outline,deck,divider,relief,half};
+  }
   // Level threshold behind the descending grille, then sixteen treads.
   const flight=hillside.slope;
   // East cheek only. Heights and setbacks from the original z=-7 face.
@@ -1380,7 +1405,7 @@ null].map((spot,i)=>{
     well:shaped(-62,-92,26.5,26.5,9.7,'well',pondShaft,4),
     rim:shaped(-62,-92,26.5,26.5,30.45,'wireFence',(x,z)=>{const r=hyp(x+62,z+92);return r>=12.84&&r<=13.25},12.4),
     walls:[bed(-124.6,-89.5,1.2,49,30,'reeds',12),bed(-81.5,-114.6,85,1.2,30,'reeds',12),
-      bed(-69.5,-65.68,61,.68,30,'reeds',12),bed(-38.4,-89.75,1.2,49.5,30,'reeds',12)],
+      bed(-65.8,-65.68,53.6,.68,30,'reeds',12),bed(-38.4,-89.75,1.2,49.5,30,'reeds',12)],
     banks:shaped(-81.5,-90.25,87.4,49.9,30,'reeds',inBank,12),
     spine:shaped(-88.6,-90.4,7.8,50.4,34,'reeds',(x,z)=>inSpine(x,z)&&!inGate(z),16),
     arch:shaped(-88.6,-99.2,7.8,6.4,34,'reeds',(x,z)=>inSpine(x,z)&&z>=-102.4&&z<=-96.0,7.6),
@@ -8439,22 +8464,22 @@ function canopyPursuit(C,O,platforms,works,room={}){
     return Math.abs(y-h)<=.31&&open(x,h,z)?h:null;
   }
   function link(a,b){
-    const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.115));
+    const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz),n=Math.max(1,Math.ceil(d/.115));
     let y=a.y;
     // Match the first stride at a corner. A rail end can clip just
     // the start of an otherwise unobstructed segment.
-    const d=Math.hypot(b.x-a.x,b.z-a.z);
-    if(d>.026&&step(a.x+(b.x-a.x)*.026/d,a.z+(b.z-a.z)*.026/d,y)==null)return false;
+    if(d>.026&&step(a.x+dx*.026/d,a.z+dz*.026/d,y)==null)return false;
     for(let j=1;j<=n;j++){
-      y=step(a.x+(b.x-a.x)*j/n,a.z+(b.z-a.z)*j/n,y);
+      y=step(a.x+dx*j/n,a.z+dz*j/n,y);
       if(y==null)return false;
     }
     return Math.abs(y-b.y)<.32;
   }
   const used=(e,x,z)=>C.outlets.some(o=>{
     const b=o.station.boss;
-    return o.station.active&&Math.hypot(x-b.x,z-b.z)<b.r+.51&&
-      (!e||Math.hypot(x-b.x,z-b.z)<Math.hypot(e.x-b.x,e.z-b.z));
+    if(!o.station.active)return false;
+    const d=Math.hypot(x-b.x,z-b.z);
+    return d<b.r+.51&&(!e||d<Math.hypot(e.x-b.x,e.z-b.z));
   });
   const delta=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
   function nodes(x,z){
@@ -8603,8 +8628,11 @@ function canopyPursuit(C,O,platforms,works,room={}){
       const x=e.x+stride*Math.sin(yaw+a*sign),z=e.z+stride*Math.cos(yaw+a*sign),y=step(x,z,start.y);
       if(y==null||used(e,x,z))continue;
       if(lunge&&Math.hypot(x-p.x,z-p.z)>len-stride*.2)continue;
-      if(peers.some(v=>v!==e&&!v.dead&&Math.abs(v.y-e.y)<1.25&&Math.hypot(x-v.x,z-v.z)<(n.direct||lunge?.84:.71)&&
-        Math.hypot(x-v.x,z-v.z)<Math.hypot(e.x-v.x,e.z-v.z)&&!n.pass)){
+      if(!n.pass&&peers.some(v=>{
+        if(v===e||v.dead||!(Math.abs(v.y-e.y)<1.25))return false;
+        const d=Math.hypot(x-v.x,z-v.z);
+        return d<(n.direct||lunge?.84:.71)&&d<Math.hypot(e.x-v.x,e.z-v.z);
+      })){
         if(!n.direct&&!lunge){if((n.stall+=dt)>.45){n.pass=.54;n.stall=0}return}
         continue;
       }

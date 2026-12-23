@@ -439,9 +439,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       if(x?.bowHat&&dist<FAR+PRE_MARGIN)hats.request();
       if(x&&dist<46)raftGuest?.(x.a,q,x.kid);
       const gait=x?.a.gait,lounge=q.react||q.ejected||q.swim?0:(q.lounge||0);
-      const loungeBob=lounge*.034*Math.sin(time*1.6+(x?.a.ringIndex||0)*1.7);
       const seatRest=q.restSeat?q.rest:0;
-      const glance=(q.look||0)+(q.v?.12:.42)*Math.sin((time+(x?.rig?.seed||0))*.45*(gait?.look??1)+(gait?.phase??0));
+      // Snapshot the pre-build seed. Only visible rigs need the original
+      // glance/bob calculation; rig creation must not change its first pose.
+      const gazeSeed=x?.rig?.seed||0;
       if(x){
         if(!x.rig&&(featured||dist<radius+PRE_MARGIN&&builds<2)){rigFor(x);builds++}
         x.near=!!featured||!!x.rig&&(!x.wardrobe||!!x.rig.bot.root.userData.visitor)&&detailed(dist,x.near,radius);
@@ -481,6 +482,8 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
           if(!featured&&dist>9&&!fr.intersectsSphere(poseBounds)){
             r.spot.visible=false;continue;
           }
+          const loungeBob=lounge*.034*Math.sin(time*1.6+(x.a.ringIndex||0)*1.7);
+          const glance=(q.look||0)+(q.v?.12:.42)*Math.sin((time+gazeSeed)*.45*(gait?.look??1)+(gait?.phase??0));
           r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);b.root.rotation.y=x.h;
           if(x.bowHat)hats.near(b);
           offer(f,b,q,dist);
@@ -659,6 +662,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       const M=x?x.M:f.M,hold=x||f;
       // Throttle: beyond SLOW the far matrix refreshes every third frame (positions are time-derived, so nothing drifts).
       if(q.seat!==undefined||q.react?.motion||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.fresh!==true){
+        const loungeBob=lounge*.034*Math.sin(time*1.6+(x?.a.ringIndex||0)*1.7);
         const bob=x?.planted&&x.cycle!==undefined
           ? .022*x.weight*Math.sin(2*Math.PI*x.cycle)**2
           : q.v ? .03*Math.abs(Math.sin(q.s*Math.PI*1.25)) : 0;
@@ -689,6 +693,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         q.v?Math.sin(q.s*Math.PI*1.25)*q.v:
         (x?.a.wavePool&&x.a.fate==='swim'&&q.swim) ? .8*Math.sin(time*13) : 0;
       const reaction=q.react?.motion;
+      const glance=!reaction&&x&&zone!=='palm'?(q.look||0)+(q.v?.12:.42)*Math.sin((time+gazeSeed)*.45*(gait?.look??1)+(gait?.phase??0)):0;
       pose.setXYZW(k,(x?x.kid:f.extra.kid)?(x?.wardrobe?.[0]?1:2):0,lounge>.58?-seat:seat,reaction?3+reaction.brace:stride,reaction?q.react.crouch:x&&zone!=='palm'?glance:f.extra?.role?(q.look||0):0);
       accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);accentMesh.setColorAt(k,slotColor[i]);
       if(gear&&(f.dress||f.clip)){

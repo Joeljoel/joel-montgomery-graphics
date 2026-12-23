@@ -175,9 +175,12 @@ export function chooseSpatialBatches(batches,camera,scene,renderer){
     const sh=light.isDirectionalLight&&light.castShadow&&light.shadow;
     if(sh&&(sh.autoUpdate||sh.needsUpdate||!sh.map))frusta.push(sh.getFrustum());
   }
-  const intersects=(f,m)=>{
+  // A world-space sphere is identical for the main and every shadow frustum.
+  // Transform it once, keeping every submission test and the same hysteresis.
+  const intersections=(m,count)=>{
     sphere.copy(m.isInstancedMesh?m.boundingSphere:m.geometry.boundingSphere).applyMatrix4(m.matrixWorld);
-    return f.intersectsSphere(sphere);
+    let n=0;for(let j=0;j<count;j++)if(frusta[j].intersectsSphere(sphere))n++;
+    return n;
   };
   for(const root of [...batches,...staticRoots]){
     let parent=root?.parent,attached=false;
@@ -186,12 +189,12 @@ export function chooseSpatialBatches(batches,camera,scene,renderer){
     if(!root?.parent)continue;
     const src=root.spatialSource;if(!src?.parent)continue;
     src.updateWorldMatrix(true,false);root.updateWorldMatrix(true,true);
-    let whole=0,wholeDraws=0,cells=0,cellDraws=0;
-    for(let j=0;j<frusta.length;j++){
-      if(j&&!src.castShadow)continue;
-      const f=frusta[j];
-      if(intersects(f,src)){whole+=root.userData.spatialTriangles;wholeDraws++;}
-      for(const m of root.children)if(intersects(f,m)){cells+=m.userData.spatialTriangles??m.geometry.index.count/3;cellDraws++;}
+    const count=src.castShadow?frusta.length:1;
+    const wholeDraws=intersections(src,count),whole=wholeDraws*root.userData.spatialTriangles;
+    let cells=0,cellDraws=0;
+    for(const m of root.children){
+      const n=intersections(m,count);
+      cellDraws+=n;if(n)cells+=n*(m.userData.spatialTriangles??m.geometry.index.count/3);
     }
     const extra=Math.max(0,cellDraws-wholeDraws);
     // Hysteresis keeps the decision settled during small camera movements.

@@ -1,6 +1,7 @@
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part} from './models.js?v=0.10.0';
+import {westRock,westRockFace} from './canopy-west-rock.js?v=0.760.0-dev';
 
 // Set the old cliff render back behind the east pipe's fitted stone. As
 // with the core, leave the existing perimeter collider and skyline intact.
@@ -21,12 +22,13 @@ export function canopyRim(parent,d,forest,oldTurn){
   for(const sector of ['south','east','northwest']){
     const east=sector!=='south',nw=sector==='northwest';
     const bed=group(parent),inlet=sector==='east'?c.geom.sideInlets?.[0]:null;
+    const crowns=[];
     let i=0;
     for(const {a,b,ridgeBack} of east?c.rim:c.edgeRails){
       if(ridgeBack)continue;
       // Stop before the concrete inlet. The north-east tunnel has its own bluffs.
       if(nw ? Math.max(a[0],b[0])>108 : Math.min(a[0],b[0])<(east?188:69))continue;
-      const shortcut=nw&&a[0]<40;
+      const shortcut=nw&&a[0]<40,west=nw&&westRock(a,b);
       const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),
         yaw=-Math.atan2(dz,dx),count=Math.ceil(len/5.4);
       for(let j=0;j<count;j++,i++){
@@ -49,7 +51,14 @@ export function canopyRim(parent,d,forest,oldTurn){
         // Keep the cross-wall turbine pipe clear, including tilted block corners.
         const foot=nw&&x===47&&Math.abs(z+105)<7.2?22.5:step-20;
         // The west terrace has its own fitted strata beneath this same crown.
-        if(!shortcut){
+        if(west){
+          // Bedded stone fronts the boardwalk here. Hold these drums behind
+          // it and inside the corner; their outer side stays where it was.
+          const turn=b[0]===47?j===count-1?-1.2:0:j===0?1.45:0,w=4.95-Math.abs(turn);
+          crowns.push([x,z,top]);
+          layer(stone,shale[i%3],turn,back+.54,(step+foot)/2,w,(step-foot)/2,2.6);
+          layer(stone,sand[(i+1)%3],turn,back+.54,(step+top)/2-.4,w-.25,(top-step)/2+.4,2.54);
+        }else if(!shortcut){
           layer(stone,shale[i%3],0,back,(step+foot)/2,4.95,(step-foot)/2,3.14);
           layer(stone,sand[(i+1)%3],0,back,(step+top)/2-.4,4.7,(top-step)/2+.4,3.08);
         }
@@ -61,12 +70,14 @@ export function canopyRim(parent,d,forest,oldTurn){
         forest.crest(bed,start,sector,x-dz*offset/len,top-.17,z+dx*offset/len,
           yaw+i*2.39,1.15+.12*wobble,(shortcut?.86:1.16)+.28*wobble,1.12-.07*wobble);
         if(i%3!==1&&!shortcut){
-          layer(mass,sand[i%3],1.15,back-1.82,step-.65,2.38,1.24,1.53);
-          layer(leaf,green[i%3],.94,back-2,step+.13,2.07,.85,1.28);
+          if(!west)layer(mass,sand[i%3],1.15,back-1.82,step-.65,2.38,1.24,1.53);
+          layer(leaf,green[i%3],.94,back-(west?1.7:2),step+.13,2.07,.85,1.28);
         }
       }
     }
+    const shade=crowns.length?westRockFace(bed,crowns):null;
     const mesh=bakeStone(bed,'Canopy Court '+sector+' perimeter bluffs');
+    if(mesh)shade?.(mesh);
     if(mesh)mesh.castShadow=false;
   }
 }
