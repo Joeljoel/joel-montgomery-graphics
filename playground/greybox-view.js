@@ -24,7 +24,7 @@ import {bankEntrance} from './bank-entrance.js?v=0.659.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.655.0-dev';
 import {openingCast} from './guest-art.js?v=0.483.0-dev';
-import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.529.0-dev';
+import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
@@ -33,11 +33,11 @@ import {worksChaseView} from './works-chase-view.js?v=0.711.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.721.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
-import {palmGarden} from './palm-garden.js?v=0.719.0-dev';
+import {palmGarden} from './palm-garden.js?v=0.730.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=0.701.0-dev';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.537.0-dev';
-import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.725.0-dev';
+import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.726.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.507.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.721.0-dev';
@@ -6434,8 +6434,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         }
       }
     }
-    bake(wheelCore,'Original east and back retaining walls');
-    dressWheelPlaza(live,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback);
+    const wheelCoreBake=bake(wheelCore,'Original east and back retaining walls');
+    dressWheelPlaza(live,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback,wheelCoreBake);
 
     bake(summitFurniture);
     const matchDeck=(b,x,h,z,w,d)=>Math.abs(b.x-O-x)<.001&&Math.abs(b.h-h)<1e-5&&b.z===z&&b.w===w&&b.d===d;
@@ -6494,7 +6494,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     if(!westCore||!shellBake)return false;
     const p=shellBake.geometry.attributes.position,src=westCore.geometry.attributes.position;
     const start=p.count-src.count;
-    if(start<0||shellBake.geometry.index)return false;
+    if(start<0)return false;
     const edits=[];
     for(let k=0;k<src.count;k++){
       const i=start+k,x=p.getX(i),y=p.getY(i),z=p.getZ(i);
@@ -6506,6 +6506,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     if(!edits.length)return false;
     for(const [i,x,z] of edits){p.setX(i,x);p.setZ(i,z)}
+    // Only this vertex range changes. Retain the original GPU buffer.
+    p.addUpdateRange(edits[0][0]*3,(edits[edits.length-1][0]-edits[0][0]+1)*3);
     p.needsUpdate=true;
     refreshShellCells();
     return true;
@@ -6514,8 +6516,17 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   if(westCore)g.add(westCore); // Keep the guarded span last in the batch.
   const shellBake=bake(g,'Basin Plaza rock banking and wave toes');
   let shellCells=null,shellGeneration=0;
+  function retireShellCells(root){
+    if(root)for(const mesh of root.children){
+      // Cell geometries share the original attributes. Release their
+      // private indices, never delete the GPU buffers still used by the shell.
+      for(const [name,attr] of Object.entries(mesh.geometry.attributes))
+        if(shellBake.geometry.attributes[name]===attr)mesh.geometry.deleteAttribute(name);
+    }
+    retireSpatialBatch(root);
+  }
   function refreshShellCells(initial=false){
-    retireSpatialBatch(shellCells);shellCells=null;
+    retireShellCells(shellCells);shellCells=null;
     if(!shellBake)return;
     shellBake.visible=true;
     const generation=++shellGeneration;
@@ -6528,7 +6539,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const current=()=>generation===shellGeneration&&geometry===shellBake.geometry&&shellBake.parent===g;
     void shellSpatialBatch(shellBake,'Basin sandstone cell',40,current).then(root=>{
       if(!root)return;
-      if(!current()){retireSpatialBatch(root);return}
+      if(!current()){retireShellCells(root);return}
       g.add(root);shellCells=root;shellBake.visible=false;
     }).catch(error=>{console.warn('Keeping whole basin shell',error)});
   }
@@ -6553,7 +6564,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const old=shellBake.geometry,p=old.attributes.position;
     if(old.index||old.groups.length)return;
     const cut=[];
-    for(let i=0;i<p.count;i+=3){
+    // Every candidate lies inside cell (-1,-2). Reuse its exact original
+    // triangle list when available, with a complete scan as fallback.
+    const cell=shellCells?.children.find(o=>o.userData.spatialCell==='-1,-2');
+    const subset=cell?.geometry.attributes.position===p?cell.geometry.index:null;
+    for(let t=0;t<(subset?.count??p.count);t+=3){
+      const i=subset?subset.getX(t):t;
       if(p.getZ(i)>-64.29||p.getZ(i)<-69.78||p.getX(i)>-32.99||p.getX(i)<-39.01)continue;
       let end=true,side=true;
       for(let k=i;k<i+3;k++){
@@ -6577,19 +6593,18 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const v=((y-9.44)/height+.16)%2;
       uv.setXY(i,.71+(34.2+3.7-s+.045*(y-9.44))/run,.25+.75*(v<1?v:2-v));
     }
-    // Remove just the two old strips, retaining the unindexed tail for seatWest.
-    const geo=new T.BufferGeometry();
-    for(const [name,attr] of Object.entries(old.attributes)){
-      const n=attr.itemSize,out=new attr.array.constructor((p.count-3*cut.length)*n);
-      let from=0,to=0;
-      for(const stop of [...cut,p.count]){
-        out.set(attr.array.subarray(from*n,stop*n),to*n);
-        to+=stop-from;from=stop+3;
-      }
-      geo.setAttribute(name,new T.BufferAttribute(out,n,attr.normalized));
+    // Preserve the same triangle order and all the vertex attributes.
+    // Exclude the sixty removed faces by index instead of copying every
+    // giant vertex buffer and then re-uploading the surviving geometry.
+    const kept=new Uint32Array(p.count-3*cut.length);
+    let at=0,from=0;
+    for(const stop of [...cut,p.count]){
+      for(let i=from;i<stop;i++)kept[at++]=i;
+      from=stop+3;
     }
+    if(at!==kept.length)return;
     m.material=wave.material;m.receiveShadow=m.castShadow=true;
-    shellBake.geometry=geo;old.dispose();refreshShellCells();
+    old.setIndex(new T.BufferAttribute(kept,1));refreshShellCells();
     live.add(kit);
   },'0.586.0-dev');
   // The practice pools share one static shell and one movable security grille.
@@ -8497,7 +8512,7 @@ function summitReturnNet(parent,leg,{arch,sides},fabric){
 
 
 // The tower bolts to the isolated upper bench. All coordinates are park-local.
-function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback){
+function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback,wheelCoreBake){
   const g=group(parent),steel=0x456f89,steelHi=0x92c5dc,gold=0xffb52d,teal=0x097888,navy=0x163854;
   const h=W.ridge.h,deck=S.deck.h,frame=deck+4.55;
   const rearFallback=group(g);
@@ -8654,7 +8669,15 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
   // Retain the seeded neighbour sequence. Mount the existing west
   // sprays on the carved face once, then batch the adjusted foliage.
   for(const {root} of westFronds)for(const leaf of root.children)westFallback.add(leaf.clone());
-  bake(westFallback,'Sun Wheel · original west rock face',new T.MeshLambertMaterial({vertexColors:true}));
+  const westBake=bake(westFallback,'Sun Wheel · original west rock face',new T.MeshLambertMaterial({vertexColors:true}));
+  // These three procedural meshes are solely placeholders for validated
+  // permanent art. After a successful swap, release their exclusive baked
+  // geometry and detach the entire hidden fallback (no shared materials disposed).
+  function retireFallback(group,mesh){
+    group.visible=false;group.removeFromParent();
+    if(mesh?.parent===group)mesh.geometry.dispose();
+    group.clear();
+  }
   parkAsset('WestWheelStrata',kit=>{
     const m=kit.getObjectByName('WestWheelStrata'),wave=parent.getObjectByName('Wave Pool sandstone reveal');
     if(!m?.isMesh||!m.userData.westLandform||m.userData.span!==51||!m.geometry.attributes.uv||!m.geometry.attributes.color||
@@ -8722,10 +8745,10 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
     m.castShadow=m.receiveShadow=true;
     m.userData.verified=true;
     g.add(kit);
-    westFallback.visible=false;mark();
+    retireFallback(westFallback,westBake);mark();
     })().catch(error=>{if(trace)trace.failures.push({name:"WestWheelStrata fit",error:String(error).slice(0,120)});console.warn("Keeping original west wheel rock",error)}).finally(()=>{if(trace)trace.pending--;});
   },'0.584.0-dev');
-  bake(rearFallback,'Sun Wheel · original rear rock face',new T.MeshLambertMaterial({vertexColors:true}));
+  const rearBake=bake(rearFallback,'Sun Wheel · original rear rock face',new T.MeshLambertMaterial({vertexColors:true}));
   parkAsset('RearWheelStrata',kit=>{
     const m=kit.getObjectByName('RearWheelStrata');
     const wave=parent.getObjectByName('Wave Pool sandstone reveal');
@@ -8761,7 +8784,7 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
     m.castShadow=m.receiveShadow=true;
     m.userData.verified=true;
     kit.name='Sun Wheel · joined rear strata';
-    g.add(kit);rearFallback.visible=false;
+    g.add(kit);retireFallback(rearFallback,rearBake);
     // Install only against the validated rear face and live east anchors.
     if(d.eastWall.x-O===36&&d.eastWall.z===-70.5&&d.canopy.hydro.house.z0===-108.6&&d.canopy.hydro.house.z1===-101.4&&d.canopy.hydro.house.top===23.4)
       parkAsset('WheelTurn',model=>{
@@ -8787,7 +8810,7 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
            cutoff>=upper.geometry.attributes.position.count)return;
         g.add(model);
         upper.geometry.setDrawRange(0,cutoff);
-        wheelCore.visible=false;
+        retireFallback(wheelCore,wheelCoreBake);
       },'wheel-shoulder-b');
   },'0.500.0-dev');
 

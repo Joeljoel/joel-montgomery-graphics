@@ -189,6 +189,35 @@ function splashdownWater(scene,pool){
   surface.rotation.x=-Math.PI/2;
   surface.castShadow=false;
   const pos=geometry.attributes.position;
+  // Local XY plane coordinates never move. Cache the static sine and
+  // each row's common phase, preserving multiplication/addition order.
+  const P=pos.array,IX=geometry.index.array,normal=geometry.attributes.normal,N=normal.array;
+  const x3=new Float64Array(41),z357=new Float64Array(57),wavelet=new Float64Array(pos.count);
+  const nz=new Float32Array(pos.count),edges=new Float64Array(IX.length/3*4);
+  for(let j=0;j<57;j++)for(let i=0;i<41;i++){
+    const k=j*41+i,x=P[3*k],z=P[3*k+1];x3[i]=x*3;z357[j]=z*3.57;wavelet[k]=.011*Math.sin(z*5+x);
+  }
+  // Same indexed face order and Float32 accumulation as Three's
+  // computeVertexNormals, with the constant planar edge terms retained.
+  for(let i=0,j=0;i<IX.length;i+=3,j+=4){
+    const ia=IX[i],ib=IX[i+1],ic=IX[i+2],a=ia*3,b=ib*3,c=ic*3;
+    const cbx=P[c]-P[b],cby=P[c+1]-P[b+1],abx=P[a]-P[b],aby=P[a+1]-P[b+1];
+    edges[j]=cbx;edges[j+1]=cby;edges[j+2]=abx;edges[j+3]=aby;
+    const n=cbx*aby-cby*abx;nz[ia]+=n;nz[ib]+=n;nz[ic]+=n;
+  }
+  function normals(){
+    N.fill(0);
+    for(let i=0,j=0;i<IX.length;i+=3,j+=4){
+      const a=IX[i]*3,b=IX[i+1]*3,c=IX[i+2]*3,bz=P[b+2],cbz=P[c+2]-bz,abz=P[a+2]-bz;
+      const x=edges[j+1]*abz-cbz*edges[j+3],y=cbz*edges[j+2]-edges[j]*abz;
+      N[a]+=x;N[a+1]+=y;N[b]+=x;N[b+1]+=y;N[c]+=x;N[c+1]+=y;
+    }
+    for(let i=0,k=0;i<N.length;i+=3,k++){
+      const x=N[i],y=N[i+1],z=nz[k],v=1/(Math.sqrt(x*x+y*y+z*z)||1);
+      N[i]=x*v;N[i+1]=y*v;N[i+2]=z*v;
+    }
+    normal.needsUpdate=true;
+  }
   let flat=true;
   // Interpolate the rendered runout triangles, including the distance fade.
   const update=(s,cam)=>{
@@ -197,19 +226,41 @@ function splashdownWater(scene,pool){
     const detail=1-T.MathUtils.smoothstep(distance,17,38);
     if(!detail&&flat)return;
     flat=!detail;
-    for(let i=0;i<pos.count;i++){
-      const x=pos.getX(i),z=pos.getY(i);
-      pos.setZ(i,detail*(.029*Math.sin(x*3+s.time*2.6+z)*Math.sin(z*3.57-s.time*2.1)+.011*Math.sin(z*5+x)));
+    const t1=s.time*2.6,t2=s.time*2.1;
+    for(let j=0;j<57;j++){
+      const k=j*41,z=P[3*k+1],rowSin=Math.sin(z357[j]-t2);
+      for(let i=0;i<41;i++){
+        const q=k+i;
+        P[3*q+2]=detail*(.029*Math.sin(x3[i]+t1+z)*rowSin+wavelet[q]);
+      }
     }
-    pos.needsUpdate=true;
-    geometry.computeVertexNormals();
+    pos.needsUpdate=true;normals();
   };
+  function sampleHeight(k,u,v){
+    return pool.surface+(u+v<=1?pos.getZ(k)*(1-u-v)+pos.getZ(k+1)*u+pos.getZ(k+41)*v:
+      pos.getZ(k+42)*(u+v-1)+pos.getZ(k+1)*(1-v)+pos.getZ(k+41)*(1-u));
+  }
   update.height=(x,z)=>{
     const a=T.MathUtils.clamp(((x-pool.x)/pool.w+.5)*40,0,40);
     const b=T.MathUtils.clamp(((z-pool.z)/pool.d+.5)*56,0,56);
     const i=Math.min(39,Math.floor(a)),j=Math.min(55,Math.floor(b)),k=i+41*j,u=a-i,v=b-j;
-    return pool.surface+(u+v<=1?pos.getZ(k)*(1-u-v)+pos.getZ(k+1)*u+pos.getZ(k+41)*v:
-      pos.getZ(k+42)*(u+v-1)+pos.getZ(k+1)*(1-v)+pos.getZ(k+41)*(1-u));
+    return sampleHeight(k,u,v);
+  };
+  // The lip spill has static horizontal coordinates. Cache the same grid
+  // lookup, never the water height itself: wakes still sample live triangles.
+  update.height.fixed=(x,z)=>{
+    const {x:px,z:pz,w,d}=pool;
+    const a=T.MathUtils.clamp(((x-px)/w+.5)*40,0,40);
+    const b=T.MathUtils.clamp(((z-pz)/d+.5)*56,0,56);
+    const i=Math.min(39,Math.floor(a)),j=Math.min(55,Math.floor(b)),k=i+41*j,u=a-i,v=b-j;
+    return ()=>pool.x===px&&pool.z===pz&&pool.w===w&&pool.d===d?sampleHeight(k,u,v):update.height(x,z);
+  };
+  let revision=0,lastVersion=-1,lastLevel,lastX,lastZ,lastW,lastD;
+  update.height.revision=()=>{
+    if(pos.version!==lastVersion||pool.surface!==lastLevel||pool.x!==lastX||pool.z!==lastZ||pool.w!==lastW||pool.d!==lastD){
+      lastVersion=pos.version;lastLevel=pool.surface;lastX=pool.x;lastZ=pool.z;lastW=pool.w;lastD=pool.d;revision++;
+    }
+    return revision;
   };
   return update;
 }
@@ -248,7 +299,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.725.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.730.0-dev';
 import {landView} from './world.js?v=0.712.0-dev';
 import {slideParkView} from './demo.js?v=0.712.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';

@@ -1,0 +1,764 @@
+import * as T from './vendor/three.module.min.js';
+import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+
+// Extra metres per second in the downstream texture coordinate only.
+// Keep the original clocks for hull contact, spray, jet pulses and shutdown.
+const surfaceDrift=4.5;
+
+// Station of the last water released in the opening. Start upstream of
+// the sill and accelerate down the first drop, then limit the speed.
+// Derive it from shot age so a pause, skip or reset needs no saved state.
+function palmTail(age){
+  const t=age-21.6;
+  if(t<0)return -10;
+  // The tail reaches station zero as the latch seats 1.32 s into
+  // the shot. Limit acceleration after the plunge into the tubes.
+  const a=Math.min(t,5.4);
+  return -3.4+a*(.6+1.5*a)+16.8*(t-a);
+}
+
+// Shared by the swept lining, the wetted boarding shoe and the lip wash.
+// Leave slower threads down the middle after the thin edges have run off.
+const recedingFilm=`
+  uniform float uTailMetres;
+  float remaining(float distanceAlong,float across,vec2 wave,vec2 chop){
+    float ahead=distanceAlong-uTailMetres;
+    if(ahead>2.5)return 1.;
+    float fringe=.46*sin(13.*across+2.2*wave.y)+.35*wave.x+.21*chop.y;
+    float depth=ahead+.89-1.54*abs(across)+fringe;
+    return smoothstep(-1.43,1.03,depth);
+  }
+`;
+
+// Share the ripple field. Palm coasts to a stop on its own clock.
+// One tile in metres, sampled along the track rather than in world space.
+const films=new Map();
+export function filmMap(key){
+  if(key==='palm')key='summit';
+  if(films.has(key))return films.get(key);
+  if(key==='summit'){
+    const map=rippleField();
+    films.set(key,map);
+    return map;
+  }
+  const c=document.createElement('canvas'),w=c.width=256,h=c.height=768;
+  const center='#70ddff83';
+  const g=c.getContext('2d'),wash=g.createLinearGradient(0,0,w,0);
+  for(const [u,color] of [[0,'#b3f6ff49'],[.16,'#92e7ff95'],[.5,center],[.84,'#92e7ff95'],[1,'#b3f6ff49']])wash.addColorStop(u,color);
+  g.fillStyle=wash;g.fillRect(0,0,w,h);
+  let seed=25;
+  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+  for(let i=0;i<210;i++){
+    const edge=i<68, x=edge?(i%2?35:221)+19*(rand()-.5):w*rand(),y=h*rand();
+    const len=12+rand()**2*(edge?146:72),width=.55+rand()*(edge?2:1.35);
+    for(const offset of [-h,0]){
+      const a=y+offset;
+      const fade=g.createLinearGradient(x,a,x,a+len);
+      fade.addColorStop(0,'#ceffff00');fade.addColorStop(.69,edge?'#e2ffffa0':'#deffff57');fade.addColorStop(1,'#ceffff00');
+      g.beginPath();g.moveTo(x,a);g.bezierCurveTo(x+4,a+.45*len,x-4,a+.7*len,x+1,a+len);
+      g.strokeStyle=fade;g.lineWidth=width;g.stroke();
+      if(i%4===0){g.fillStyle='#e6ffff85';g.beginPath();g.ellipse(x+3,a+.62*len,.9,1.8,0,0,Math.PI*2);g.fill()}
+    }
+  }
+  for(let i=0;i<32;i++){
+    const x=rand()*w,y=10+rand()*(h-20),r=4+rand()*12;
+    g.beginPath();g.moveTo(x-r,y-6*rand());g.quadraticCurveTo(x,y+5*rand(),x+r,y-7*rand());
+    g.strokeStyle='#efffff55';g.lineWidth=.65+rand();g.stroke();
+  }
+  if(key==='spray'){
+    g.clearRect(0,0,w,h);
+    g.fillStyle=wash;g.fillRect(0,0,w,h);
+    for(let i=0;i<1800;i++){
+      const x=w*rand(),y=h*rand(),r=1+rand()**2*9;
+      g.fillStyle=i%3?'#fafffff0':'#a4edfabb';
+      for(const offset of [-h,0,h]){
+        g.beginPath();g.ellipse(x,y+offset,r,2.1*r,.18*rand(),0,2*Math.PI);g.fill();
+      }
+    }
+  }
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapT=T.RepeatWrapping;
+  films.set(key,map);return map;
+}
+
+// Periodic slope field in linear data space. Mips average out the small
+// waves at distance. All five Orange sections sample the same moving field.
+function rippleField(){
+  const n=128,heights=new Float32Array(n*n),data=new Uint8Array(n*n*4);
+  let seed=981;
+  const fade=x=>x*x*(3-2*x);
+  for(const [cells,weight] of [[5,1],[12,.52],[27,.23]]){
+    const tile=Float32Array.from({length:cells*cells},()=>((seed=seed*16807%2147483647)/2147483647)-.5);
+    const at=(i,j)=>tile[j%cells*cells+i%cells];
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=x*cells/n,v=y*cells/n,i=Math.floor(u),j=Math.floor(v),t=fade(u-i);
+      const a=T.MathUtils.lerp(at(i,j),at(i+1,j),t);
+      const b=T.MathUtils.lerp(at(i,j+1),at(i+1,j+1),t);
+      heights[y*n+x]+=weight*T.MathUtils.lerp(a,b,fade(v-j));
+    }
+  }
+  const h=(i,j)=>heights[((j+n)%n)*n+(i+n)%n];
+  const encode=d=>Math.round(T.MathUtils.clamp(127.5+515*d,0,255));
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const k=4*(y*n+x);
+    data[k]=encode(h(x-1,y)-h(x+1,y));
+    data[k+1]=encode(h(x,y-1)-h(x,y+1));
+    data[k+2]=data[k+3]=255;
+  }
+  const map=new T.DataTexture(data,n,n);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.generateMipmaps=true;
+  map.minFilter=T.LinearMipmapLinearFilter;
+  map.magFilter=T.LinearFilter;
+  map.userData.flowTime={value:0};
+  map.needsUpdate=true;
+  return map;
+}
+
+// Two short lagged positions follow the rider in 3-D, including the rolled
+// bank and spiral. The disturbance is shaded on the wet triangles themselves.
+const seat=new T.Vector4(),bend=new T.Vector3(),tail=new T.Vector3();
+let lastRun,lastTime;
+export function disturbFilm(s,player){
+  const ride=s.summit;
+  if(!ride||s.hideSlides||ride.lift>.05){
+    seat.w=0;lastRun=null;
+    return;
+  }
+  const tuck=s.chute?s.seatTuck||0:0;
+  const x=player.x+tuck*Math.cos(player.face),z=player.z-tuck*Math.sin(player.face);
+  const dt=s.time-lastTime;
+  if(ride!==lastRun||dt>.13||dt<0||Math.hypot(seat.x-x,seat.y-player.y,seat.z-z)>5){
+    bend.set(x,player.y,z);tail.copy(bend);
+  }else{
+    const k=1-Math.exp(-dt*18);
+    tail.lerp(bend,k);
+    bend.lerp(seat,k);
+  }
+  seat.set(x,player.y,z,Math.min(1,ride.v/30));
+  lastRun=ride;lastTime=s.time;
+}
+
+// Each lip is only a handspan above the runout. Match the terminal
+// cross-section exactly, then carry the sheet onto the live pool triangles.
+// All three fans share one small, indexed draw and the flume ripple field.
+function palmSpills(root,lanes,height,tailMetres){
+  const points=[],uv=[],station=[],index=[],samples=[];
+  const edge=[-1.42,-1.21,-1,...Array.from({length:11},(_,i)=>(i-5)/6),1,1.21,1.42];
+  const stride=edge.length;
+  for(const [course,lane] of lanes){
+    const end=course.track.at(-1),cs=Math.cos(end.face),sn=Math.sin(end.face);
+    for(let j=0;j<=14;j++)for(let i=0;i<stride;i++){
+      const u=edge[i],side=u/1.42;
+      const y=end.y+.05+Math.max(0,Math.abs(u)-1)*(.2/.42)+u*course.widthScale*.26*end.bank;
+      const fall=Math.min(1,j/6),wash=Math.max(0,(j-6)/8);
+      const span=.58+.16*Math.abs(side)**4;
+      const forward=fall*span+wash*1.1;
+      const lateral=u*course.widthScale*(1-.08*fall+.24*wash);
+      const x=end.x+sn*forward+cs*lateral,z=end.z+cs*forward-sn*lateral;
+      const k=points.length/3;
+      points.push(x,y,z);
+      uv.push(side,fall+wash,lane.id*.73);
+      station.push((.5+.5*side)*course.widthScale,course.length);
+      if(j)samples.push({k,x,z,y,drop:fall*fall,foam:.018*fall,heightAt:height.fixed?.(x,z)});
+      if(i&&j)index.push(k-stride-1,k-stride,k,k-stride-1,k,k-1);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  const pos=new T.Float32BufferAttribute(points,3).setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('position',pos);
+  geo.setAttribute('uv',new T.Float32BufferAttribute(station,2));
+  geo.setAttribute('spill',new T.Float32BufferAttribute(uv,3));
+  geo.setIndex(index);
+  const material=new T.ShaderMaterial({
+    uniforms:{field:{value:filmMap('summit')},clock:lanes.values().next().value.flowTime,uTailMetres:tailMetres},
+    transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+    vertexShader:`
+      attribute vec3 spill;
+      varying vec3 vSpill;
+      varying vec2 vLip;
+      void main(){
+        vSpill=spill;vLip=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 vSpill;
+      varying vec2 vLip;
+      uniform sampler2D field;
+      uniform float clock;
+      ${recedingFilm}
+      void main(){
+        float t=clock+vSpill.z,x=vSpill.x,s=vSpill.y;
+
+        // Match the last film ripple phase at the lip, then stretch it
+        // in the direction of travel and break it up again at impact.
+        float d=.58*s+.52*max(0.,s-1.);
+        vec2 stream=vec2(vLip.x*1.64,(vLip.y+d-${surfaceDrift.toFixed(2)}*t)*(5.6/9.));
+        vec2 thread=texture2D(field,stream-vec2(.054,1.68)*t).rg-.5;
+        vec2 eddy=texture2D(field,vec2(d*1.67-2.49*t,x*1.23)+thread*.25).rg-.5;
+        vec2 bubbles=texture2D(field,vec2(x*2.6,d*3.6-t*4.)+.33*eddy).rg-.5;
+        float n=thread.x+.5*eddy.y;
+        float crest=s+thread.y*.38+eddy.x*.22;
+        float hit=smoothstep(.42,1.,crest)*(1.-smoothstep(1.04,1.8,crest));
+        float lace=smoothstep(-.22,.37,n+.49*eddy.x+.56*bubbles.y);
+        float white=clamp(hit*(.26+.84*lace)+.46*smoothstep(.17,.49,n),0.,1.);
+        float bead=smoothstep(-.21,.29,thread.x+.55*thread.y);
+        white=max(white,(.12+.59*bead)*(1.-smoothstep(.2,.98,s)));
+        float rim=1.-smoothstep(.81,1.,abs(x)+.22*n*smoothstep(0.,.5,s));
+        float fade=1.-smoothstep(1.18,1.98,s+.29*n);
+        float body=mix(.51+.17*thread.y,.08+.43*lace,smoothstep(0.,.88,s));
+        vec3 water=mix(vec3(.062,.55,.76),vec3(.88,1.,1.),white);
+        // Keep the last foam in the pool a little longer than the lip.
+        float flow=remaining(vLip.y+d*3.,x,thread,eddy);
+        gl_FragColor=vec4(water,flow*rim*fade*min(.92,body+.52*white));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const mesh=new T.Mesh(geo,material);
+  mesh.name='Palm lip wash';
+  mesh.renderOrder=1;
+  root.add(mesh);
+  let previous;
+  return enabled=>{
+    mesh.visible=enabled;
+    if(!enabled)return;
+    const revision=height.revision?.();
+    // Far from the runout the flat source mesh stops changing. Its lip
+    // wash is then identical; retain the buffer while shader flow continues.
+    if(revision!==undefined&&revision===previous)return;
+    previous=revision;
+    for(const p of samples)pos.setY(p.k,p.y+((p.heightAt?p.heightAt():height(p.x,p.z))-p.y)*p.drop+p.foam);
+    pos.needsUpdate=true;
+  };
+}
+
+// The film uses the sweep's own station UV, including inside the covered
+// bends. Keep player and guest independent even during a shared launch.
+export function palmFlow(root,d,height){
+  const tailMetres={value:-10};
+  const lanes=new Map(d.palm.courses.map((c,id)=>[c,{
+    tailMetres,
+    id,width:c.widthScale,length:c.length,flowTime:{value:0},contact:new T.Vector4(0,0,0,0)
+  }]));
+  const spills=palmSpills(root,lanes,height,tailMetres);
+  const lastWash=Math.max(...d.palm.courses.map(c=>c.length))+9;
+  function draining(age){
+    tailMetres.value=palmTail(age);
+    return tailMetres.value>-10&&tailMetres.value<lastWash;
+  }
+  const drops=20,pose=new T.Object3D();
+  const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),
+    new T.MeshBasicMaterial({color:0xdcfbff,transparent:true,opacity:.73,depthWrite:false}),
+    drops*(lanes.size+1));
+  spray.name='Palm spray';
+  spray.instanceMatrix.setUsage(T.DynamicDrawUsage);
+
+  spray.visible=false;
+  root.add(spray);
+
+  function scatter(course,s,power,time){
+    if(power<=0)return;
+    const track=course.track,w=course.widthScale;
+    for(let i=0;i<drops;i++){
+      const phase=i*1.37;
+      const age=(time*(3.6+.55*Math.sin(phase))+i*.618)%1;
+      const at=(s-.05-age*(1.35+.51*Math.sin(phase)))*(track.length-1)/course.length;
+      if(at<0)continue;
+      const j=Math.min(track.length-2,Math.floor(at)),u=at-j;
+      const a=track[j],b=track[j+1];
+      // Interpolate the banked cross-section, not angles across +/- pi.
+      const x=(i%2?1:-1)*Math.min(w*1.34,.6+.12*Math.cos(phase)+age*.25);
+      const level=.05+Math.max(0,Math.abs(x)/w-1)*(.20/.42);
+      const lift=.044+age*(1-age)*power*(.69+.41*Math.cos(phase));
+      pose.position.set(
+        a.x+(b.x-a.x)*u+x*((1-u)*Math.cos(a.face)+u*Math.cos(b.face)),
+        a.y+(b.y-a.y)*u+level+x*.26*(a.bank+(b.bank-a.bank)*u)+lift,
+        a.z+(b.z-a.z)*u-x*((1-u)*Math.sin(a.face)+u*Math.sin(b.face)));
+      const r=(.030+.011*Math.sin(i*2.8))*power*(1-age*age);
+      pose.scale.set(r,r*.83,r*1.35);
+      pose.updateMatrix();
+      spray.setMatrixAt(spray.count++,pose.matrix);
+    }
+  }
+
+  function tick(enabled){
+    const queue=d.palm.queue,ride=d.sliding;
+    spills(enabled);
+    spray.count=0;
+    for(const [course,lane] of lanes){
+      const guest=queue.riders[lane.id],trip=queue.rides[lane.id];
+      const p=enabled&&ride?.course===course&&d.palm.raft?.mounted?ride.s:0;
+      const g=enabled&&guest?.phase==='ride'?trip.distanceAt(guest.age/trip.duration):0;
+      const contact=lane.contact;
+      contact.set(p,T.MathUtils.smoothstep(p,0,6),g,T.MathUtils.smoothstep(g,0,6));
+      scatter(course,p,contact.y,lane.flowTime.value);
+      scatter(course,g,contact.w,lane.flowTime.value+.43);
+    }
+    spray.visible=spray.count>0;
+    if(spray.visible){
+      spray.instanceMatrix.needsUpdate=true;
+      spray.computeBoundingSphere();
+    }
+  }
+  return {lanes,tick,draining};
+}
+
+export function flowingSurface(map,feather=false,palm=null){
+  if(map.userData.flowTime){
+    const mat=new T.MeshPhongMaterial({color:0x43ccee,normalMap:map,vertexColors:feather,side:T.DoubleSide,
+      transparent:true,depthWrite:false,forceSinglePass:true,specular:0x80c5dd,shininess:122});
+    // Let the bed show through. Distort the reflected sky and real sun
+    // response instead of translating painted highlights over the floor.
+    if(palm){
+      mat.defines={PALM_FILM:1};
+      mat.userData.palmFilm=palm;
+    }
+    if(!feather)mat.defines={...mat.defines,CHANNEL_WASH:1};
+    mat.customProgramCacheKey=()=>palm?'palm-film-4':feather?'bowl-film-3':'summit-film-4';
+    mat.onBeforeCompile=shader=>{
+      shader.uniforms.uFlow=palm?.flowTime??map.userData.flowTime;
+      if(palm){
+        shader.uniforms.uTailMetres=palm.tailMetres;
+        shader.uniforms.uContact={value:palm.contact};
+        shader.uniforms.uLip={value:palm.length};
+        shader.uniforms.uWidth={value:palm.width};
+      }
+      shader.uniforms.uSeat={value:seat};
+      shader.uniforms.uBend={value:bend};
+      shader.uniforms.uTail={value:tail};
+      shader.vertexShader='varying vec3 vWet;\nuniform float uTailMetres;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        #ifdef PALM_FILM
+        // Lose depth against the actual invert. At the front edge of
+        // the launch shoe there is almost no depth to lose.
+        float station=uv.y*9.;
+        float empty=1.-smoothstep(-2.2,1.65,station-uTailMetres);
+        transformed.y-=.128*empty*smoothstep(-1.8,0.,station);
+        #endif
+        vWet=(modelMatrix*vec4(transformed,1.)).xyz;
+      `);
+      shader.fragmentShader=`
+        uniform float uFlow;
+        #ifdef PALM_FILM
+        ${recedingFilm}
+        uniform vec4 uContact; // (metres along channel, intensity) for player and guest
+        uniform float uWidth,uLip;
+        float churnAt(vec2 hull,vec2 film,vec2 wave,vec2 chop){
+          float lag=hull.x-film.y;
+          if(hull.y<=0. || lag<-.32 || lag>3.8)return 0.;
+          float age=max(lag,0.)/3.8;
+          float side=abs(film.x+.14*wave.x+.09*chop.y);
+          float fan=abs(side-(.64+.30*age));
+          float edge=1.-smoothstep(.02,.21+.27*age,fan);
+          float wash=smoothstep(.23,.98,lag)*(1.-smoothstep(.12,.85,side));
+          return hull.y*smoothstep(-.32,.35,lag)*(1.-smoothstep(.24,1.,age))*max(edge,.82*wash);
+        }
+        #else
+        uniform vec4 uSeat;
+        uniform vec3 uBend,uTail;
+        varying vec3 vWet;
+        vec2 traceDist(vec3 p,vec3 line,float start){
+          float f=clamp(dot(p,line)/max(.0001,dot(line,line)),0.,1.);
+          return vec2(length(p-line*f),start+f*.5);
+        }
+        #endif
+      `+shader.fragmentShader
+        .replace('#include <normal_fragment_maps>',`
+          // One moving distance for both ripple layers and the wet rims.
+          // Leave the hull sample below in the original lane coordinates.
+          float downstream=vNormalMapUv.y*9.-${surfaceDrift.toFixed(2)}*uFlow;
+          vec2 st=vec2(vNormalMapUv.x*1.64,downstream*(5.6/9.));
+          #ifdef PALM_FILM
+          st.x*=uWidth;
+          #endif
+          vec2 wave=texture2D(normalMap,st-vec2(.054,1.68)*uFlow).rg-.5;
+          vec2 chop=texture2D(normalMap,st.yx*vec2(10./7.,1.93)-vec2(3.28,-.12)*uFlow+.19*wave).gr-.5;
+          vec2 slopes=wave*.49+chop*.32;
+          float froth=0.;
+          #ifdef PALM_FILM
+          vec2 film=vec2((vNormalMapUv.x-.5)*2.84*uWidth,vNormalMapUv.y*9.);
+          float churn=max(churnAt(uContact.xy,film,wave,chop),churnAt(uContact.zw,film,wave,chop));
+          float edgeU=abs(2.*vNormalMapUv.x-1.);
+          float flow=remaining(film.y,2.*vNormalMapUv.x-1.,wave,chop);
+          diffuseColor.a*=flow;
+          float streak=1.-smoothstep(.012,.13,abs(edgeU-.89+.16*wave.x+.09*chop.y));
+          float bubbles=smoothstep(-.22,.36,chop.x+wave.y+.38*chop.y);
+          slopes+=churn*(chop*1.3-wave.yx*.68);
+          float lace=smoothstep(-.04,.44,wave.x+chop.y);
+          froth=max(.54*streak*bubbles*lace,churn*(.23+.65*bubbles));
+          froth=max(froth,flow*(1.-flow)*1.6*bubbles);
+          // Carry the same rippling threads across the open end.
+          float bead=smoothstep(-.21,.29,wave.x+.55*wave.y);
+          float lip=1.-smoothstep(.0,.76,uLip-film.y);
+          froth=max(froth,lip*(.12+.59*bead));
+          #else
+          vec3 rel=vWet-uSeat.xyz;
+          if(uSeat.w>0.&&dot(rel,rel)<36.){
+            vec2 a=traceDist(rel,uBend-uSeat.xyz,0.);
+            vec2 b=traceDist(vWet-uBend,uTail-uBend,.5);
+            vec2 track=a.x<b.x?a:b;
+            float age=track.y;
+            float spread=.34+.5*age;
+            float d=track.x+.19*wave.x+.14*chop.y;
+            float churn=(1.-smoothstep(.12,1.,age))*(1.-smoothstep(.08,spread+.12,d));
+            float curl=sin(d*27.-age*9.+uFlow*12.+wave.y*4.);
+            slopes+=churn*(vec2(curl,.6*curl)*.17+chop*1.08-wave.yx*.56);
+            float bubbles=smoothstep(-.18,.32,chop.x+wave.y+.21*curl);
+            froth=churn*(.18+.82*bubbles)*(.54+.46*uSeat.w);
+          }
+          #endif
+          #ifdef CHANNEL_WASH
+          // Travel in metres along the lane, with different phases per bank.
+          // Already transparent beyond the run-up, fully joined at the toe.
+          float across=2.*vNormalMapUv.x-1.;
+          float bank=abs(across);
+          float run=downstream-uFlow*2.65;
+          float ripple=sin(1.73*run+across*3.8-.77*uFlow);
+          float surge=.64*sin(run*3.26+across*4.1+1.7*ripple)+.36*ripple;
+          float reach=1.078+.058*surge+.046*wave.y+.033*chop.x;
+          float wetSide=smoothstep(.72,1.04,bank);
+          float wash=1.-smoothstep(reach-.057,reach+.045,bank);
+          float curl=1.-smoothstep(.018,.13,abs(bank-reach+.099+.10*wave.x));
+          float flecks=smoothstep(-.08,.38,wave.y+chop.x+.23*surge);
+          froth=max(froth,curl*(.045+.43*flecks));
+          slopes+=wetSide*(.63*chop+.34*wave.yx);
+          diffuseColor.a*=wash*(1.+.14*wetSide);
+          #endif
+          normal=normalize(tbn*vec3(slopes*faceDirection,1.));
+        `)
+        .replace('#include <opaque_fragment>',`
+          vec3 viewDir=normalize(vViewPosition);
+          float edge=1.-clamp(dot(normal,viewDir),0.,1.);
+          float fresnel=edge*edge*edge;
+          vec3 ray=inverseTransformDirection(reflect(-viewDir,normal),viewMatrix);
+          float sky=smoothstep(-.1,.42,ray.y);
+          float gleam=pow(max(dot(ray,normalize(vec3(.42,.73,-.54))),0.),112.);
+          float shine=clamp(reflectedLight.directSpecular.g+.57*gleam,0.,1.);
+          outgoingLight=mix(outgoingLight,vec3(.38,.86,1.),.19*sky+.55*fresnel);
+          #ifdef PALM_FILM
+          // Pick out the moving ripple crests against the bright coloured
+          // floor, even where the covered section masks the direct sun.
+          float facet=dot(wave+.58*chop,vec2(.58,.82));
+          float flash=smoothstep(.18,.51,facet+.26*edge-.05);
+          outgoingLight+=vec3(.49,.76,.86)*flash*(.53+.47*edge);
+          #endif
+          outgoingLight+=vec3(.78,.96,1.)*gleam;
+          diffuseColor.a*=min(.88,.27+.12*sky+.43*fresnel+.36*shine);
+          outgoingLight=mix(outgoingLight,vec3(.84,.98,1.),froth);
+          diffuseColor.a*=1.+1.58*froth;
+          #include <opaque_fragment>
+        `);
+    };
+    return mat;
+  }
+  return new T.MeshPhongMaterial({map,side:T.DoubleSide,transparent:true,
+    depthWrite:false,forceSinglePass:true,specular:0x446675,shininess:38});
+}
+
+// Substitute the upper wall quads, sharing the sweep's actual boundary
+// vertices. The hole follows the rolled wall even on the steep jet climb.
+export function jetPockets(course,points,indices,jets){
+  const step=course.length/(course.track.length-1);
+  const vertex=i=>new T.Vector3().fromArray(points,i*3);
+  const add=p=>points.push(p.x,p.y,p.z)/3-1;
+  const omit=new Set(),patch=[],blend=[];
+  // Preserve the smooth shading of the uncut sweep around the emboss.
+  const smooth=new T.BufferGeometry();
+  smooth.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  smooth.setIndex(indices);
+  smooth.computeVertexNormals();
+  const original=i=>new T.Vector3().fromBufferAttribute(smooth.attributes.normal,i);
+  for(const [a,b,tag] of course.spans){
+    if(tag!=='b')continue;
+    // Retain the existing along-track spacing of the steep return.
+    const steep=course.leg==='b'&&a<60;
+    const count=Math.ceil((b-a-1)/3.2);
+    for(let pair=0;pair<count;pair++)for(const side of [-1,1]){
+      const stagger=steep&&pair>0;
+      const s=stagger?T.MathUtils.lerp(a+6.1,b-2.88,(pair-1)/(count-2))
+        :T.MathUtils.lerp(a+1,b-2.25,pair/(count-1));
+      const start=Math.floor((s-.44)/step),end=Math.ceil((s+.94)/step);
+      const toe=i=>i*6+(side>0?4:1),lip=i=>toe(i)+side;
+      for(let i=start;i<end;i++)omit.add(Math.min(toe(i),lip(i)));
+      const wall=(k,v)=>{
+        const j=Math.min(end-1,Math.floor(k));
+        const row=i=>vertex(toe(i)).lerp(vertex(lip(i)),v);
+        return row(j).lerp(row(j+1),k-j);
+      };
+      // The lower rim grazes the contact line. Account for the setback
+      // behind the sloping face as well as the bore radius.
+      const k=s/step,v=course.leg==='b'?.10:.081;
+      const center=wall(k,v);
+      const along=wall(k+.15,0).sub(wall(k-.15,0)).normalize();
+      const rise=wall(k,1).sub(wall(k,0)).normalize();
+      const normal=along.clone().cross(rise).multiplyScalar(side).normalize();
+      // Derive the small inward yaw from both wet edges at this station.
+      // Unlike the steep wall normal this follows the rolled floor.
+      const j=Math.floor(k),opposite=i=>vertex(toe(i)-3*side);
+      const inward=opposite(j).lerp(opposite(j+1),k-j).sub(wall(k,0)).projectOnPlane(along).normalize();
+      const dir=along.clone().addScaledVector(inward,.135).normalize();
+      const up=normal.clone().cross(along).multiplyScalar(side).projectOnPlane(dir).normalize();
+      const base=center.clone().addScaledVector(normal,-.081);
+      const across=up.clone().cross(dir).normalize();
+      jets.push({base,dir,up,course,s,side});
+
+      // Wind from the short upstream cheek around the longer downstream
+      // scallop. The last ring is welded to both edges of the channel.
+      const border=[];
+      const n=end-start;
+      const split=j=>{
+        const i=Math.floor(j*n/8),lo=Math.ceil(i*8/n),hi=Math.ceil((i+1)*8/n);
+        return i+(j-lo)/(hi-lo);
+      };
+      for(let j=0;j<8;j++)border.push([start+split(j),0]);
+      for(let j=0;j<4;j++)border.push([end,j/4]);
+      for(let j=0;j<8;j++)border.push([end-split(j),1]);
+      for(let j=0;j<4;j++)border.push([start,1-j/4]);
+      const rings=[];
+      for(let row=0;row<=7;row++){
+        const ids=[];
+        for(let j=0;j<24;j++){
+          const [u,h]=border[j];
+          if(row===7){
+            ids.push(Number.isInteger(u)&&(h===0||h===1)?(h?lip(u):toe(u)):add(wall(u,h)));
+            continue;
+          }
+          // Match the 24-sided machined bezel. Local X is reversed
+          // on the opposite bank so both scallops point uphill.
+          const angle=(j-10)*Math.PI/12,cs=Math.cos(angle),sn=Math.sin(angle);
+          const rim=base.clone().addScaledVector(across,side*cs*.03818).addScaledVector(up,sn*.03818);
+          const t=row/6;
+          const outer=wall(k+cs*(cs>0?.58:.28)/step,v+(sn<0?v-.023:.22)*sn);
+          // Ease the pressed cheek back to the original wall tangent.
+          const depth=outer.clone().sub(rim).dot(normal);
+          const p=rim.lerp(outer,t).addScaledVector(normal,depth*t*(1-t)*(2*t-1));
+          ids.push(add(p));
+        }
+        rings.push(ids);
+      }
+      for(let j=0;j<24;j++){
+        const [u,h]=border[j],i=Math.min(end-1,Math.floor(u));
+        const at=k=>original(toe(k)).lerp(original(lip(k)),h);
+        const target=at(i).lerp(at(i+1),u-i);
+        for(let r=4;r<=7;r++)blend.push([rings[r][j],target,(r-3)/4]);
+      }
+      for(let r=1;r<rings.length;r++)for(let j=0;j<24;j++){
+        const i=(j+1)%24,A=rings[r-1],B=rings[r];
+        const tri=(x,y,z)=>{if(x!==y&&y!==z&&z!==x)patch.push(x,side>0?z:y,side>0?y:z)};
+        // On a steep wall the outer band can become concave near a
+        // station corner. Choose its interior diagonal in the wall plane.
+        const forward=(a,b,c)=>{
+          const p=vertex(a);
+          return vertex(b).sub(p).cross(vertex(c).sub(p)).dot(normal)*side;
+        };
+        if(r===7&&(forward(A[j],B[j],B[i])<0||forward(A[j],B[i],A[i])<0)){
+          tri(A[j],B[j],A[i]);tri(A[i],B[j],B[i]);
+        }else{
+          tri(A[j],B[j],B[i]);tri(A[j],B[i],A[i]);
+        }
+      }
+    }
+  }
+  let write=0;
+  for(let i=0;i<indices.length;i+=6){
+    if(omit.has(indices[i]))continue;
+    for(let j=0;j<6;j++)indices[write++]=indices[i+j];
+  }
+  indices.length=write;
+  for(const i of patch)indices.push(i);
+  return normals=>{
+    const value=new T.Vector3();
+    for(const [id,target,t] of blend){
+      value.fromBufferAttribute(normals,id).lerp(target,t).normalize();
+      normals.setXYZ(id,value.x,value.y,value.z);
+    }
+  };
+}
+
+export function pressureJets(root,stations){
+  const count=stations.length;
+  const fallback=new T.CylinderGeometry(.082,.083,.01,24).rotateX(Math.PI/2).translate(0,0,-.005);
+  const metal=new T.MeshStandardMaterial({color:0x24466a,roughness:.34,metalness:.38,side:T.DoubleSide});
+  // Short batches keep the opposite side of the park out of the frustum.
+  const batches=[];
+  for(let i=0;i<count;i+=16){
+    const mounts=new T.InstancedMesh(fallback,metal,Math.min(16,count-i));
+    mounts.name='Pressure ports';root.add(mounts);batches.push(mounts);
+  }
+  parkAsset('PressureJet',model=>{
+    const geo=model.getObjectByName('PressureJet')?.geometry;
+    if(!geo?.attributes.color)return;
+    for(const mounts of batches){mounts.geometry=geo;mounts.boundingSphere=null;}
+    metal.vertexColors=true;metal.color.set(0xffffff);metal.needsUpdate=true;
+    fallback.dispose();
+  },'0.319.0-dev');
+  // Pre-sweep each plume over the actual bank. The first few centimetres
+  // follow the bore, then spread across the water in the bank frame.
+  const pos=[],uv=[],idx=[],colors=[],centres=[];
+  const matrix=new T.Matrix4(),drop=new T.Matrix4(),p=new T.Vector3();
+  const rows=16,cols=6;
+  stations.forEach(({base,dir,up,course,s,side},i)=>{
+    const x=up.clone().cross(dir).normalize(),y=dir.clone().cross(x);
+    matrix.makeBasis(x,y,dir).setPosition(base);
+    batches[i>>4].setMatrixAt(i%16,matrix.scale(new T.Vector3(.46,.46,.46)));
+    const span=Math.min(2.85+.25*Math.sin(i*3),course.length-s-.04);
+    for(let j=0;j<=rows;j++){
+      const t=j/rows,dist=t*span;
+      const q=course.path((s+dist)/course.length);
+      const width=.032+.29*(1-Math.exp(-5*t))*(1-.24*t);
+      for(let h=0;h<=cols;h++){
+        const u=h/cols,lateral=2*u-1;
+        const at=1.42-.72*t+width*lateral;
+        const dx=side*at;
+        const z=.05+.20*T.MathUtils.clamp((at-1)/.42,0,1)+.88*Math.max(0,at-1.42)/.54;
+        const crest=(1-lateral*lateral)*(.042+.016*Math.sin(21*t+i))*(1-t);
+        const height=z+.022+crest;
+        if(q.roll)p.fromArray(course.section(q,dx,height));
+        else p.set(q.x+dx*Math.cos(q.face),q.y+height+.26*dx*q.bank,q.z-dx*Math.sin(q.face));
+        if(j<3){
+          const bore=base.clone().addScaledVector(up,.029*lateral).addScaledVector(dir,.008+dist);
+          p.lerp(bore,1-T.MathUtils.smoothstep(t,0,.17));
+        }
+        if(h===cols/2)centres.push(p.clone());
+        const k=pos.length/3;
+        pos.push(p.x,p.y,p.z);uv.push(u,t*1.23+i*.31);
+        colors.push(1,1,1,(1-lateral*lateral)*(1-t*t)*(1-.68*t));
+        if(j&&h)idx.push(k-cols-2,k-cols-1,k,k-cols-2,k,k-1);
+      }
+    }
+  });
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,4));geometry.setIndex(idx);
+  const map=filmMap('spray');
+  const water=new T.Mesh(geometry,new T.MeshBasicMaterial({map,vertexColors:true,transparent:true,
+    depthWrite:false,side:T.DoubleSide,forceSinglePass:true}));
+  water.renderOrder=2;
+  const mist=new T.InstancedMesh(new T.OctahedronGeometry(1,0),new T.MeshBasicMaterial({
+    color:0xe8ffff,transparent:true,opacity:.6,depthWrite:false}),count*4);
+  mist.renderOrder=3;root.add(water,mist);
+  mist.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  geometry.computeBoundingSphere();mist.boundingSphere=geometry.boundingSphere.clone();mist.boundingSphere.radius+=.3;
+  return (t,flow)=>{
+    water.visible=mist.visible=flow>0;
+    if(!flow)return;
+    map.offset.y=-t*3.3%1;water.material.opacity=flow;mist.material.opacity=.73*flow;
+    for(let i=0;i<count;i++)for(let j=0;j<4;j++){
+      const u=(t*3.7+i*.317+j*.25)%1,r=.046*Math.sin(Math.PI*Math.sqrt(u));
+      const k=u*rows*.76,a=Math.floor(k),b=i*(rows+1)+a;
+      p.lerpVectors(centres[b],centres[b+1],k-a);
+      p.y+=r*(1+j*.43);
+      mist.setMatrixAt(i*4+j,drop.makeScale(r,r*.86,r).setPosition(p));
+    }
+    mist.instanceMatrix.needsUpdate=true;
+  };
+}
+
+// Only the slow film spills over this lip. The rider has an independent
+// ballistic launch. In world space the lip is 0.64 m behind the basin centre.
+export function summitRunoff(root,leg,basin,profile){
+  const lip=leg.track.at(-1),dx=Math.sin(lip.face),dz=Math.cos(lip.face);
+  const y=basin.h+.05,g=9.81;
+  const prev=leg.track.at(-2),grade=(lip.y-prev.y)/Math.hypot(lip.x-prev.x,lip.z-prev.z);
+  const impact=(v,h)=>(v*grade+Math.sqrt((v*grade)**2+2*g*(h-y)))/g;
+  // Fall into the open ring beyond the two existing fountain tiers.
+  const reach=2.36-((lip.x-basin.x)*dx+(lip.z-basin.z)*dz);
+  const speed=reach/Math.sqrt(2*(lip.y+.05+reach*grade-y)/g);
+  const water=new T.Group();
+  water.name='Summit runoff';
+  root.add(water);
+  const edges=[profile[0][0],-1,-.72,-.51,-.13,.14,.53,.78,1,profile[3][0]];
+  const geo=new T.BufferGeometry(),pos=[],uv=[],index=[],lanes=[],steps=32;
+  for(let i=1;i<edges.length;i++){
+    const left=edges[i-1],right=edges[i],mid=(left+right)*.5;
+    for(let j=0;j<=steps;j++){
+      const t=j/steps,split=T.MathUtils.smoothstep(t,.02,.78);
+      for(const x of [left,right]){
+        const start=lip.y+.05+.20*Math.max(0,Math.abs(x)-1)/.42;
+        const time=t*impact(speed,start),k=pos.length/3;
+        const across=(x+(mid-x)*split*(.28+.14*Math.sin(13*i)))*(1-.23*t);
+        const along=speed*time+.09*split*Math.sin(8*i);
+        pos.push(lip.x+dx*along+dz*across,start+grade*speed*time-.5*g*time*time,
+          lip.z+dz*along-dx*across);
+        uv.push(x,t);lanes.push(i);
+        if(j&&x===right)index.push(k-3,k-2,k,k-3,k,k-1);
+      }
+    }
+  }
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setAttribute('lane',new T.Float32BufferAttribute(lanes,1));
+  geo.setIndex(index);
+  const field=filmMap('summit');
+  const sheet=new T.MeshBasicMaterial({map:field,transparent:true,side:T.DoubleSide,
+    forceSinglePass:true,depthWrite:false});
+  const shot={value:-1},cinematic={value:0};
+  sheet.customProgramCacheKey=()=>'summit-spill-cinematic';
+  sheet.onBeforeCompile=shader=>{
+    shader.uniforms.uFlow=field.userData.flowTime;shader.uniforms.uShot=shot;shader.uniforms.uReveal=cinematic;
+    shader.vertexShader='uniform float uFlow; attribute float lane;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        float fall=uv.y;
+        float phase=fall*22.-uFlow*14.+lane*17.;
+        transformed.xz+=vec2(sin(phase),cos(phase*1.4))*.045*fall;
+      `);
+    shader.fragmentShader='uniform float uFlow; uniform float uShot; uniform float uReveal;\n'+shader.fragmentShader
+      .replace('#include <map_fragment>',`
+        float fall=vMapUv.y;
+        vec2 drift=vec2(vMapUv.x*.46,fall*2.6-uFlow*1.72);
+        vec2 n=texture2D(map,drift).rg-.5;
+        vec2 ripple=texture2D(map,drift*vec2(2.4,1.55)+.14*n).rg-.5;
+        float white=smoothstep(.02,.5,n.r+.58*ripple.g+.14*fall);
+        float broken=smoothstep(-.37,.02,n.g+ripple.r+.6*(1.-fall));
+        diffuseColor.rgb=mix(vec3(.15,.68,.86),vec3(.91,1.,1.),white);
+        float rem=1.;
+        if(uShot>=0.){
+          // The last parcels are still travelling down the ballistic
+          // sheet. Drying chases the water downward as separate streaks.
+          float delay=.72*fall+.042*cos(vMapUv.x*30.);
+          rem=1.-smoothstep(27.44,28.31,uShot-delay);
+          rem*=smoothstep(.01,.22,rem+.17*n.r);
+        }
+        float phase=fall*25.-uFlow*15.+n.r*1.35+vMapUv.x*6.8;
+        float tongues=pow(max(0.,sin(phase)),3.)*smoothstep(-.03,.32,ripple.r+.20);
+        float caps=pow(max(0.,sin(fall*13.-uFlow*9.+vMapUv.x*9.2)),7.)
+          *smoothstep(.02,.42,n.r+.26);
+        float foamPatch=clamp(tongues*.76+caps*.87,0.,1.);
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.13,.65,.88),vec3(.98,1.,1.),foamPatch),uReveal*.77);
+        diffuseColor.a*=mix((.38+.52*white)*mix(1.,broken,fall),.35+.59*foamPatch,uReveal*.80)*rem;
+      `);
+  };
+  const stream=new T.Mesh(geo,sheet);
+  stream.renderOrder=2;water.add(stream);
+  const foam=new T.MeshBasicMaterial({color:0xe4ffff,transparent:true,depthWrite:false});
+  const spray=new T.InstancedMesh(new T.OctahedronGeometry(1,0),foam,42);
+  const rings=new T.InstancedMesh(new T.RingGeometry(.89,1,24).rotateX(-Math.PI/2),foam,6);
+  const hitX=lip.x+dx*reach,hitZ=lip.z+dz*reach;
+  for(const m of [spray,rings]){
+    m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    m.boundingSphere=new T.Sphere(new T.Vector3(hitX,y,hitZ),2);
+    m.renderOrder=3;water.add(m);
+  }
+  const matrix=new T.Matrix4();
+  return (time,flow,sceneAge,reveal=false)=>{
+    field.userData.flowTime.value=time;
+    cinematic.value=+reveal;
+    shot.value=sceneAge??-1;
+    const fall=sceneAge==null?flow:1-T.MathUtils.smoothstep(sceneAge,28.16,29.11);
+    water.visible=sceneAge==null?flow>0:sceneAge<29.11;
+    if(!water.visible)return;
+    sheet.opacity=sceneAge==null?flow:1;foam.opacity=.69*fall;
+    for(let i=0;i<48;i++){
+      const ring=i>=42,age=(time*(ring?1.65:3.1)+i*.618)%1;
+      const across=ring?(i%3-1)*.69:Math.sin(i*48)*.96;
+      const along=ring?0:.14*Math.cos(i*8)+.32*Math.sin(i*5)*age;
+      const w=ring?.10+.31*age:(.03+.056*(i%5)/4)*(1-age);
+      const h=ring?.018:.02+age*(1-age)*(.47+.31*(i%5));
+      matrix.makeScale(w,ring?1:w*1.4,w).setPosition(hitX+dz*across+dx*along,y+h,hitZ-dx*across+dz*along);
+      (ring?rings:spray).setMatrixAt(ring?i-42:i,matrix);
+    }
+    spray.instanceMatrix.needsUpdate=rings.instanceMatrix.needsUpdate=true;
+  };
+}
