@@ -1,4 +1,4 @@
-import {staticSpatialBatch,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
+import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -289,8 +289,13 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       ready.visible=false;parent.add(ready);
       for(const m of [...ready.children]){
         if(performance.now()-sliceStart>=6)await yieldSlice();
-        if(m.name.startsWith("Summit Saddle"))staticSpatialBatch(m,24);
-        else if(m.isInstancedMesh)staticInstanceBatch(m,32);
+        if(m.name.startsWith("Summit Saddle")){
+          // The run stays hidden until every exact saddle cell is ready.
+          // Keep its expensive static partition in bounded separate slices.
+          record();
+          await staticSpatialBatchSliced(m,24,'Summit saddle partition');
+          sliceStart=performance.now();
+        }else if(m.isInstancedMesh)staticInstanceBatch(m,32);
       }
       ready.visible=true;
       for(const p of placements)p.support.retire();

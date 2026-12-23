@@ -1,6 +1,6 @@
+import {loadCliffGarden} from './shared-cliff-garden.js?v=0.785.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 // Collect the exact seeded root sites as the cliff is built. Render the old
 // planting until all seven modules are ready; keep the original rock buffers,
@@ -74,7 +74,7 @@ export function cliffGarden(root){
     for(const m of leaves){m.removeFromParent();m.geometry.dispose()}
   }
   function install(){
-    parkAsset('CliffGarden',model=>{
+    loadCliffGarden(model=>{
       for(const name of ['Clump','Brake','Bloom','Trail0','Trail1','Vase0','Vase1']){
         const m=model.getObjectByName(name);
         if(!m?.isMesh||!m.geometry.index||!m.geometry.attributes.color||!m.material.map)return;
@@ -163,7 +163,7 @@ export function cliffGarden(root){
           if(!committed){for(const m of foliage)m.geometry.dispose();for(const entry of indices)entry.replacement?.dispose()}
         }
       })().catch(error=>{if(trace)trace.failures.push({name:'CliffGarden build',error:String(error).slice(0,120)});console.warn('Keeping cliff placeholders',error)})
-    },'0.541.0-dev');
+    });
     return model=>{arch=model;pots()};
   }
   return {bank,bed,hide,cut,finish,install};

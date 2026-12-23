@@ -1,7 +1,7 @@
+import {loadCliffGarden} from './shared-cliff-garden.js?v=0.785.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {paint} from './models.js?v=0.10.0';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 
 // Battery Pond entrance. The deck edge, divider path and divider crest come from
@@ -155,7 +155,7 @@ export function pondEntrance(live,d,palmStone){
   cliff.mesh('Food Court · upper sandstone relief',live);
 
   // Planting: roots sit on real tops, trails hang down the court side.
-  parkAsset('CliffGarden',kit=>{
+  loadCliffGarden(kit=>{
     const requests=[],rocks=live.children.filter(o=>/^(Pond entrance|Food Court · upper)/.test(o.name));
     function plant(key,x,z,yaw,s,drop=s){requests.push([key,x,z,yaw,s,drop])}
     const count=Math.round(line.length/1.25);
@@ -202,5 +202,5 @@ export function pondEntrance(live,d,palmStone){
         m.name='Pond entrance · divider planting';m.receiveShadow=true;live.add(m);
       }finally{for(const p of parts)p.dispose();mark();if(trace)trace.pending--}
     })().catch(error=>{if(trace)trace.failures.push({name:'Pond entrance planting',error:String(error).slice(0,120)});console.warn('Pond entrance planting',error)});
-  },'0.541.0-dev');
+  });
 }

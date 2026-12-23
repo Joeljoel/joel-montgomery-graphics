@@ -1,4 +1,4 @@
-import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
+import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.755.0-dev';
 import {pondSpineOccluders} from './works-occlusion.js?v=0.750.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
@@ -31,10 +31,10 @@ import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.742.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.776.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.782.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
-import {palmGarden} from './palm-garden.js?v=0.730.0-dev';
+import {palmGarden} from './palm-garden.js?v=0.785.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
@@ -65,7 +65,7 @@ import {canopyView} from './canopy-lod.js?v=0.623.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
-import {pondEntrance} from './pond-entrance.js?v=0.766.0-dev';
+import {pondEntrance} from './pond-entrance.js?v=0.785.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.734.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
@@ -825,9 +825,28 @@ function serviceBanks(g,H,O){
 
 // Open steel grating: long bars along the length, dark cross-bearers. The raft chute's roller cover
 // and the Filter Works drain both use it.
-function grating(parent,length,width,steel){
-  for(let i=0;i<=30;i++)box(parent,i%10?0xb7c4ca:steel,0,-.055,width*(i/30-.5),length,.075,i%10?.045:.095);
-  for(let i=0;i<=10;i++)box(parent,i%5?0x738999:0x4a6074,length*(i/10-.5),-.04,0,i%5?.055:.12,.08,width);
+function grating(parent,length,width,steel,mergeFixed=false){
+  const bars=[];
+  for(let i=0;i<=30;i++)bars.push(box(parent,i%10?0xb7c4ca:steel,0,-.055,width*(i/30-.5),length,.075,i%10?.045:.095));
+  for(let i=0;i<=10;i++)bars.push(box(parent,i%5?0x738999:0x4a6074,length*(i/10-.5),-.04,0,i%5?.055:.12,.08,width));
+  // This particular stationary roller cover is one small opaque object.
+  // Preserve each of its four original materials and every individual bar.
+  if(!mergeFixed)return;
+  const groups=new Map(),ready=[];
+  for(const m of bars){
+    m.updateMatrix();
+    const list=groups.get(m.material)??[];list.push(m);groups.set(m.material,list);
+  }
+  for(const [mat,list] of groups){
+    const parts=list.map(m=>m.geometry.clone().applyMatrix4(m.matrix));
+    const geo=mergeGeometries(parts,false);for(const g of parts)g.dispose();
+    if(!geo){for(const m of ready)m.geometry.dispose();return}
+    const mesh=new T.Mesh(geo,mat);mesh.castShadow=list[0].castShadow;mesh.receiveShadow=list[0].receiveShadow;
+    mesh.name='Raft cover steel';ready.push(mesh);
+  }
+  parent.add(...ready);
+  // The original boxes share their source geometry: detach, don't dispose it.
+  for(const bar of bars)bar.removeFromParent();
 }
 
 // One folded ridge behind the entrance walls. The west-facing strata dry out
@@ -1234,6 +1253,39 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   // per-frame presentation updates can be skipped while globalThis.__benchOff is set. Without the bench both are inert.
   const benchTag=(o,k)=>{if(o)o.userData.bench=k;return o};
   const O=d.origin,g=group(scene,O,0,0),live=group(scene,O,0,0);
+  // Both static picnic installations use exactly the same authored kit.
+  // Decode once, keep the source pristine, and clone each placement's
+  // material identities independently. The two installers never mutate
+  // shared source geometry; the pavilion creates its own merged geometry.
+  let picnicSource=null,picnicRequested=false;
+  const picnicWaiters=[];
+  function loadCourtPicnic(install){
+    if(picnicSource){schedulePicnic(install);return}
+    picnicWaiters.push(install);
+    if(picnicRequested)return;
+    picnicRequested=true;
+    parkAsset('CourtPicnic',model=>{
+      picnicSource=model;
+      for(const apply of picnicWaiters.splice(0))schedulePicnic(apply);
+    },'0.618.0-dev');
+  }
+  function schedulePicnic(install){
+    const trace=null;
+    if(trace)trace.pending++;
+    setTimeout(()=>{
+      const start=performance.now();
+      try{
+        const copy=picnicSource.clone(true),materials=new Map();
+        copy.traverse(o=>{if(o.isMesh){
+          const independent=m=>{if(!materials.has(m))materials.set(m,m.clone());return materials.get(m)};
+          o.material=Array.isArray(o.material)?o.material.map(independent):independent(o.material);
+        }});
+        install(copy);
+      }catch(error){if(trace)trace.failures.push({name:'CourtPicnic placement',error:String(error).slice(0,120)});console.warn('Keeping picnic fallback',error)}
+      finally{if(trace){const end=performance.now();trace.events.push({name:'CourtPicnic placement',phase:'install',start,end,ms:end-start});if(trace.events.length>600)trace.events.shift();trace.pending--}}
+    },0);
+  }
+
   const nursery=plantedBanks(live);
   const wheelCore=group(live),westFallback=group(live),bankPanel=group(live);
   const gapFinish=gapStone(d),shade=sceneryShadows(live);
@@ -1591,7 +1643,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
     });
     const clearWall=seal(wall),clearFront=seal(front),clearPicnic=seal(spare);
-    parkAsset('CourtPicnic',model=>{
+    loadCourtPicnic(model=>{
       if(model.children.length!==6)return;
       model.position.y=y;
       for(const p of model.children){
@@ -1600,7 +1652,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         p.material.shadowSide=T.BackSide;
       }
       live.add(model);clearPicnic();
-    },'0.618.0-dev');
+    });
     parkAsset('FoodCourtCompleteStrata',kit=>{
       const stone=kit.getObjectByName('FoodCourtFormed'),mask=stone?.geometry?.getAttribute('_rock');
       if(!mask||mask.count!==stone.geometry.attributes.position.count)return;
@@ -1769,7 +1821,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   const cover=group(g,mid,CH.coverAt(mid),cz);
   cover.rotation.z=Math.atan2(CH.coverAt(F.x1)-CH.coverAt(F.x0),F.x1-F.x0);
   const length=(F.x1-F.x0)/Math.cos(cover.rotation.z);
-  grating(cover,length,cd,steel);
+  grating(cover,length,cd,steel,true);
   const rollers=[];
   for(let s=.55;s<run-.2;s+=1.05){
     const x=F.x1-s*Math.cos(CH.tilt),y=F.low-s*Math.sin(CH.tilt)-.42;
@@ -3190,7 +3242,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     shade.box(tree.x,rest.h+tree.seat/2,tree.z,2*tree.r,tree.seat,2*tree.r,family);
     bake(picnic).castShadow=false;
-    parkAsset('CourtPicnic',model=>{
+    loadCourtPicnic(model=>{
       const parts=[],material=model.getObjectByName('Picnic')?.material;
       rest.tables.forEach(({x,z},i)=>{
         for(const name of ['Picnic',i?'Lagoon':'Mango']){
@@ -3213,7 +3265,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       seats.name='Canopy pavilion tables';seats.castShadow=false;seats.receiveShadow=true;
       live.add(seats);picnic.removeFromParent();
       picnic.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
-    },'0.618.0-dev');
+    });
     bake(links);bake(plants);
     boardwalks.crossings(fallbacks);
     dryReach.finish();
@@ -4541,7 +4593,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       replaceRainRock(ridge,rainSide,originalRainGeometry,originalRainMaterial);
     }
     live.add(asset);
-    staticSpatialBatch(asset.getObjectByName('Foliage'),24);
+    // Keep the complete authored foliage visible while its identical spatial cells are built.
+    void staticSpatialBatchSliced(asset.getObjectByName('Foliage'),24,'Divide foliage partition');
     retireOwnedArtTree(original);
   },'0.376.0-dev');
   // Face the south approach. Keep both feet outside the playable lane.
