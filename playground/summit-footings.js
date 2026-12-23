@@ -101,7 +101,12 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       const m=new T.Mesh(geo,stone);
       m.name='Wave Pool and gap · remodelled bedrock';m.receiveShadow=true;m.castShadow=false;
       stoneSkin(m,ROCK.natural,'Wave Pool and sunken bank · Blender bedrock remodel',undefined,.32,true);
-      live.add(m);Ledge.visible=false;bankPanel.visible=false;
+      live.add(m);
+      // Ledge was given its own geometry in stoneSkin. The old bank
+      // panel is a dedicated plane. Neither is ever restored after this swap.
+      Ledge.visible=false;Ledge.removeFromParent();Ledge.geometry.dispose();
+      bankPanel.visible=false;bankPanel.removeFromParent();
+      bankPanel.traverse(o=>{if(o.isMesh)o.geometry.dispose()});bankPanel.clear();
       // Re-seat just the two trailing plant clusters on the cut bank.
       // Remove the old height-dependent overhang, retaining leaf shapes.
       const leaves=Cascades.geometry.attributes.position;
@@ -147,6 +152,21 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         if(!seatWest())return;
         live.add(outcrop);
         geo.setDrawRange(west,bank);
+        // mergeGeometries appends Gap_Bank after Wave_Wall. After the
+        // permanent WestOutcrop replacement, retain only the exact bank
+        // vertices and index span. Preserve the original culling bounds.
+        const first=shapes[0].geometry.attributes.position.count,last=geo.attributes.position.count;
+        const ix=geo.index.array.slice(west,west+bank);
+        if(ix.every(i=>i>=first&&i<last)&&Object.values(geo.attributes).every(a=>!a.isInterleavedBufferAttribute&&a.count===last)){
+          const compact=new T.BufferGeometry();
+          for(const [key,a] of Object.entries(geo.attributes))
+            compact.setAttribute(key,new T.BufferAttribute(a.array.slice(first*a.itemSize),a.itemSize,a.normalized));
+          for(let i=0;i<ix.length;i++)ix[i]-=first;
+          compact.setIndex(new T.BufferAttribute(ix,1));
+          if(!geo.boundingBox)geo.computeBoundingBox();if(!geo.boundingSphere)geo.computeBoundingSphere();
+          compact.boundingBox=geo.boundingBox.clone();compact.boundingSphere=geo.boundingSphere.clone();
+          m.geometry=compact;geo.dispose();
+        }
         d.enableWaveWestFit();
       },'west-501-cut');
     },'0.585.0-dev');

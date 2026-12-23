@@ -10,6 +10,19 @@
   const main=document.querySelector('#title-main'),confirm=document.querySelector('#title-confirm');
   const resume=document.querySelector('#title-continue'),newGame=document.querySelector('#title-new');
   let raw=null,saved=null;
+  // Live hero: optional, and always behind the still until its first frame.
+  const veil=document.querySelector('#title-veil');
+  let stage=null,openStage=null,veilTimer=0;
+  function startStage(){
+    if(!active)return;
+    if(!stage){
+      const open=openStage;if(!open)return;
+      openStage=null;
+      open().then(s=>{stage=s;startStage()}).catch(e=>console.warn('Keeping the still title backdrop',e));
+      return;
+    }
+    stage.start({live(){if(active)document.body.classList.add('title-live')},failed(){document.body.classList.remove('title-live')}});
+  }
   function readSave(){
     raw=saved=null;try{raw=localStorage.getItem('joelbot.greybox-v2.splash.v1')}catch{}
     if(raw==='entry'||raw==='hub')saved={stop:raw,pumps:0};
@@ -55,8 +68,12 @@
     if(!active||!requested||!start||starting)return;
     starting=true;
     const choice=requested;
-    active=false;document.body.classList.remove('title-active','title-submenu');
+    // The veil outlives the dialog, covering the checkpoint's first draw.
+    document.body.append(veil);
+    active=false;stage?.stop();
+    document.body.classList.remove('title-active','title-submenu','title-live','title-leaving');
     dialog.close();loading.hidden=true;
+    clearTimeout(veilTimer);veilTimer=setTimeout(()=>veil.classList.remove('covered'),70);
     try{start(choice)}catch(e){console.error(e);loading.hidden=false;document.querySelector('#park-phase').textContent='Couldn’t start the game. Reload to try again.';document.querySelector('#park-retry').hidden=false}
   }
   function play(choice){
@@ -64,7 +81,12 @@
     requested=choice;lastInput=performance.now();
     message(start?'Opening Splash Heights…':'Preparing Splash Heights…');
     for(const b of dialog.querySelectorAll('button'))if(b!==retry)b.disabled=true;
-    if(start)setTimeout(commit,100);
+    if(start)leave();
+  }
+  function leave(){
+    dialog.append(veil);void veil.offsetWidth;
+    document.body.classList.add('title-leaving');veil.classList.add('covered');
+    setTimeout(commit,210);
   }
   function openSubs(page,origin){
     if(requested||submenu)return;
@@ -77,7 +99,10 @@
     get active(){return active},get allowed(){return allowed},get submenu(){return submenu},get idle(){return idle()},
     enter(){if(!allowed||active||!start)return false;showTitle();return true},
     progress(s){if(active&&requested)message(s);else if(active&&!start&&!submenu)message('Preparing Splash Heights…')},
-    ready(fn){start=fn;if(!active)return;if(requested)commit();else{message('');preloadScores()}},
+    bindStage(open){openStage=open;startStage()},
+    redraw(){if(active)stage?.draw()},
+    get stage(){return stage},
+    ready(fn){start=fn;if(!active)return;if(requested)leave();else{message('');preloadScores()}},
     fail(error){if(!active)return;console.error(error);message('Couldn’t load the park. Try again.');retry.hidden=false;retry.disabled=false;focus(retry)},
     bindSubmenus(hooks){subHooks=hooks;if(active&&subPending){const p=subPending;subPending=null;openSubs(p,subOrigin)}},
     returnFromSubmenu(){submenu=false;document.body.classList.remove('title-submenu');lastInput=performance.now();message(start?'':'Preparing Splash Heights…');focus(subOrigin||newGame)},
@@ -88,11 +113,13 @@
     oldPad=null;last=[];lastAxis=0;repeat=0;stamp=lastInput=performance.now();readSave();
     for(const b of dialog.querySelectorAll('button'))b.disabled=false;
     resume.disabled=!saved;retry.hidden=true;
-    document.body.classList.remove('title-submenu');document.body.classList.add('title-active');
+    document.body.classList.remove('title-submenu','title-live','title-leaving');document.body.classList.add('title-active');
+    clearTimeout(veilTimer);veil.classList.remove('covered');
     loading.hidden=true;dialog.hidden=false;fit();if(!dialog.open)dialog.showModal();
     page('main');message(start?'':'Preparing Splash Heights…');
     requestAnimationFrame(poll);
     if(start)preloadScores();
+    startStage();
   }
   addEventListener('resize',fit);
   dialog.addEventListener('focusin',mark);

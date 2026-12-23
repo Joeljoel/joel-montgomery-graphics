@@ -30,7 +30,7 @@ import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.616.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.711.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.721.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.735.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.730.0-dev';
@@ -63,7 +63,7 @@ import {canopyView} from './canopy-lod.js?v=0.623.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.489.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
-import {palmRidge} from './palm-ridge.js?v=0.539.0-dev';
+import {palmRidge} from './palm-ridge.js?v=0.734.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.575.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.575.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.677.0-dev';
@@ -74,6 +74,15 @@ import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.712.0-dev'
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.712.0-dev';
 
 
+
+// A validated, permanent authored replacement no longer needs its baked
+// procedural placeholder. Dispose only the uniquely merged geometry.
+function retireBakedFallback(root,mesh){
+  root.visible=false;
+  root.removeFromParent();
+  if(mesh?.parent===root)mesh.geometry.dispose();
+  root.clear();
+}
 
 function label(parent,text,x,y,z,w,h,bg='#134375',color='#fff6d9'){
   const image=document.createElement('canvas');image.width=512;image.height=112;
@@ -609,13 +618,13 @@ function plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
     if(base===7.65){batch.removeFromParent();continue}
     bake(batch,shore?'Wave Pool beach and under-water shoulders':lift?'Lift terrace exposed ledges':'Plaza planted rock face').castShadow=false;
     if(retire){
-      bake(retire,'Splash Sips legacy fallback').castShadow=false;
+      const sipsBake=bake(retire,'Splash Sips legacy fallback');sipsBake.castShadow=false;
       parkAsset('SipsStrata',kit=>{
         const face=kit.getObjectByName('SipsStrata');
         if(!face?.isMesh||!face.material?.map)return;
         face.castShadow=false;face.receiveShadow=true;
         kit.name='Splash Sips authored crag';kit.position.y=y;parent.add(kit);
-        retire.visible=false;
+        retireBakedFallback(retire,sipsBake);
       },'0.502.0-dev');
     }
   }
@@ -1168,8 +1177,10 @@ function breakerBoxes(live,d,shade){
       // sit at exactly zero, including the inactive pump's infinite age.
       pivot.rotation.x=elapsed>0&&elapsed<.55
         ?-.24*Math.exp(-7*elapsed)*Math.sin(19*elapsed)*(1-ease(.40,.55)):0;
-      button.position.z=released-stroke;
-      button.material.color.copy(paint).multiplyScalar(1-4.1*Math.max(0,stroke));
+      // A dead button still clicks under the hand. The lamp, gauge and spring stay still.
+      const tap=d.buttonPress?.fired&&!d.buttonPress.live&&d.buttonPress.target===target?.045*Math.sin(Math.PI*Math.min(1,d.buttonPress.since/.17)):0;
+      button.position.z=released-stroke-tap;
+      button.material.color.copy(paint).multiplyScalar(1-4.1*Math.max(0,stroke+tap));
       gauge(elapsed<.065?0:Math.min(4,1+Math.floor((elapsed-.065)/.18)));
       root.visible=(eye.x-d.origin-X)**2+(eye.y-y-1.4)**2+(eye.z-Z)**2<68**2;
     }
@@ -1469,14 +1480,14 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     if(b===d.hillside.terrace||b===d.palm.court.apron)palmStone.cap(platform,0xe7bb89);
     if(b.kind==='entry'&&b.x===O)entryStone.cap(platform,0,true);
   }
-  bake(returnFallback);
+  const returnBake=bake(returnFallback);
   parkAsset('WorksReturn',kit=>{
     if(!kit.getObjectByName('ServiceReturn'))return;
     kit.traverse(m=>{if(m.isMesh)m.castShadow=true});
-    live.add(kit);returnFallback.visible=false;
+    live.add(kit);retireBakedFallback(returnFallback,returnBake);
   },'0.594.0-dev');
   if(thresholdWalls.length){
-    bake(thresholdFallback);
+    const thresholdBake=bake(thresholdFallback);
     if(thresholdWalls.length===2)parkAsset('WorksThresholdSteel',kit=>{
       const m=kit.getObjectByName('ThresholdSteel');
       let count=0;kit.traverse(o=>{if(o.isMesh)count++});
@@ -1488,7 +1499,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
          Math.abs(q.min.y)>.01||Math.abs(q.max.y-25)>.01)return;
       kit.name='Pump Hall · formed threshold steel';
       m.receiveShadow=true;m.castShadow=true;
-      live.add(kit);thresholdFallback.visible=false;
+      live.add(kit);retireBakedFallback(thresholdFallback,thresholdBake);
     },'0.594.0-dev');
   }
   // The original full collision slab remains. Lay only this authored flush
@@ -2788,13 +2799,13 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       for(let i=0;i<=n;i++)rod(waterfallBridgeFallback,amber,x+dx*i/n,20.6,z+dz*i/n,.065,1.2);
     }
     if(ramp)stripView(ramp,0xe6dcc6,amber);
-    bake(waterfallBridgeFallback);
+    const bridgeBake=bake(waterfallBridgeFallback);
     parkAsset('WavePoolWaterfallBridge',bridge=>{
       let count=0;
       bridge.traverse(part=>{if(part.isMesh){count++;part.receiveShadow=true;part.castShadow=false}});
       if(count!==6)return;  // Do not hide the fallback on a partial load.
       live.add(bridge);
-      waterfallBridgeFallback.visible=false;
+      retireBakedFallback(waterfallBridgeFallback,bridgeBake);
     },'blend-bridge-01');
   }
   // v0.86 Canopy Court rebuild: one grounded landform keyed to the hub fall lip (y 20). Terrain mesh from the
@@ -4940,7 +4951,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(!body?.isMesh||!body.geometry.attributes.color||!body.material.isMeshStandardMaterial)return;
       kit.name='Splash Sips fitted kiosk';
       body.castShadow=false;body.receiveShadow=true;
-      stand.add(kit);fallback.visible=false;
+      stand.add(kit);fallback.visible=false;fallback.removeFromParent();fallback.geometry.dispose();
     },'splash-sips-v1');
   }
   const updateStatus=restorationBoard(live,d,P);
@@ -5586,7 +5597,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     // Separate from the bridge so its original six meshes and other
     // park assets stay shared. Replace all old guard runs in one frame.
-    bake(railFallback);
+    const railBake=bake(railFallback);
     parkAsset('WavePoolRails',rails=>{
       const parts=new Set(['TerraceAmber','TerraceBronze','BanksAmber','BanksBronze']);
       let complete=true;
@@ -5597,7 +5608,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       });
       if(!complete||parts.size)return;
       live.add(rails);
-      railFallback.visible=false;
+      retireBakedFallback(railFallback,railBake);
     },'0.576.0-dev');
     waveView(0);
     wakes=raftWakes(live,d,player,splashdown.height,foamHeight);

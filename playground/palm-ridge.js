@@ -95,6 +95,6 @@ export function palmRidge(parent,loadAsset,nursery){
     if(!face?.isMesh||!face.material?.map)return;
     face.castShadow=false;face.receiveShadow=true;
     asset.name='Palm River west return · formed strata';
-    formed.add(asset);fallback.visible=false;
+    formed.add(asset);fallback.visible=false;fallback.removeFromParent();old.geometry.dispose();fallback.clear();
   },'0.501.0-dev');
 }

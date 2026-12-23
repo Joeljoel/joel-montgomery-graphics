@@ -2253,13 +2253,14 @@ null].map((spot,i)=>{
     car.z=car.goal=stop==='overlook'?station.end:station.start;
     car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
     lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true;serviceDoors(null,d.connected);alignCarrier()}
-  d.clear=()=>{d.salvage.restore();landComplete=false;shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();d.roster.clear();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
+  d.clear=()=>{d.buttonPress=null;d.salvage.restore();landComplete=false;shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;yard?.restore(0);d.count=0;for(const c of d.tokens)c.taken=false;evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();d.roster.clear();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
   d.placeTestStart=p=>{
     const [,,position,yaw=0]=starts[testing];
     if(position){const [x,y,z]=position;Object.assign(p,{x:origin+x,y,z})}
     return yaw;
   };
   d.reset=function(p,active){
+    d.buttonPress=null;
     d.canyon.resetLocation();d.salvage.reset();
     evac.restore(evac.mask,bruiser.pending||bruiser.cleanup,bruiser.cleanup?bruiser.remaining:0,evac.groups,2);
     lastBatteryIsland=null;
@@ -2294,11 +2295,77 @@ null].map((spot,i)=>{
     const v=valves.find(v=>Math.hypot(p.x-v.x,p.z-v.z)<2.4&&Math.abs(p.y-v.y)<1.2);
     if(v&&!v.on)d.pump(v.n);
   }
+  // Use (E, Triangle, touch) on the four campaign switches. Each trigger is the function Spin and
+  // Pulse already call, so prerequisites, messages, saves and sounds have one owner. face/height
+  // locate the button in front of the switch point, range is the original Spin range, and
+  // near/far is how close his body may stand to the button (the staff housing is wider).
+  const REACH=2.5,RECOVER=.36,HANDLES=[
+    {at:valves[0],yaw:()=>valves[0].yaw,face:.235,height:.864,range:2.4,near:.52,far:.62,
+      ready:()=>valves[0].ready,on:()=>valves[0].on,trigger:()=>d.pump(1)},
+    {at:staff.switch,yaw:()=>0,face:.235,height:.864,range:2.35,near:.96,far:.98,
+      ready:()=>staff.switch.ready,on:()=>staff.open,trigger:at=>spinSwitch(at)},
+    {get at(){return d.canyon.switch},yaw:()=>Math.PI/2,face:1.184,height:1.676,range:2.65,near:.54,far:.62,rocker:1.18,
+      ready:()=>true,on:()=>d.canyon.open,trigger:at=>d.canyon.spin(at)},
+    {get at(){return works.switch},y:20,yaw:()=>0,face:1.484,height:2.102,range:3.1,near:.54,far:.62,rocker:1.48,
+      ready:()=>works.cleared&&d.turbineOn,on:()=>works.online,trigger:at=>works.spin(at,true)}
+  ];
+  const spot=h=>({x:h.at.x,y:h.y??h.at.y,z:h.at.z,vy:0});
+  function useSwitch(p){
+    let best=null,gap=Infinity;
+    for(const h of HANDLES){
+      const at=spot(h),r=Math.hypot(p.x-at.x,p.z-at.z);
+      if(r<gap&&!h.on()&&Math.abs(p.y-at.y)<1.2&&r<h.face+REACH+h.range){best=h;gap=r}
+    }
+    // No clean reach (behind or beside the housing, hands full, on a ring, something in the
+    // way) but inside the original range: activate at once, as Spin would.
+    if(best&&!reachButton(p,best)&&gap<best.range)best.trigger(spot(best));
+  }
+  d.buttonPress=null;
+  function reachButton(p,h){
+    const at=spot(h),yaw=h.yaw(),fx=Math.sin(yaw),fz=Math.cos(yaw);
+    if(d.carrying||d.transfer||d.sliding||d.transit||palm.raft?.mounted||d.spares?.rider||Math.abs(p.y-at.y)>.1)return false;
+    const x=at.x+h.face*fx,z=at.z+h.face*fz,dx=p.x-x,dz=p.z-z;
+    const ahead=dx*fx+dz*fz,side=dx*fz-dz*fx;
+    // In front of the housing. A tall rocker overhangs its base, so he may start under it.
+    if(ahead<(h.rocker?-.35:.2)||Math.hypot(dx,dz)>REACH)return false;
+    // Keep his own angle where possible, clear of an open door. A slight step to his left
+    // puts the right shoulder behind the button.
+    const a=yaw+Math.max(-.45,Math.min(.5,Math.atan2(side,Math.max(.3,ahead))));
+    const r=Math.max(h.near,Math.min(h.far,Math.hypot(side,Math.max(0,ahead))));
+    const stand={x:x+r*Math.sin(a)-.06*Math.cos(a),y:p.y,z:z+r*Math.cos(a)+.06*Math.sin(a)};
+    if(!d.cableReach(p,stand))return false;
+    const approach=Math.hypot(stand.x-p.x,stand.z-p.z);
+    const contact=Math.max(h.rocker?.18:.13,Math.min(.28,.05+approach/8.5));
+    p.face=a+Math.PI;
+    d.buttonPress={handle:h,target:h.at,button:{x,y:at.y+h.height,z,yaw},rocker:h.rocker||0,stand,approach,
+      pace:approach/(contact-.03),contact,age:0,since:0,fired:false,live:h.ready(),
+      // Pose only: a hop up to a tall rocker, a lunge across a wide housing.
+      lift:Math.max(0,h.height-1.02),lunge:Math.max(0,r-.6)};
+    return true;
+  }
+  function firePress(b){
+    if(b.fired)return;
+    b.fired=true;b.approach=0;b.live=b.handle.ready();
+    if(!b.handle.on())b.handle.trigger(spot(b.handle));
+  }
+  // A spin, jump or slide takes over at once. The accepted press still counts, exactly once.
+  d.finishPress=()=>{const b=d.buttonPress;d.buttonPress=null;if(b)firePress(b)};
+  function stepPress(p,dt,grounded){
+    const b=d.buttonPress;
+    if(!b)return;
+    if(b.fired){if((b.since+=dt)>=RECOVER)d.buttonPress=null;return}
+    // Knocked off his feet or carried away before contact: nothing was pressed.
+    if(!grounded||Math.hypot(p.x-b.button.x,p.z-b.button.z)>REACH+.3){d.buttonPress=null;return}
+    const dx=b.stand.x-p.x,dz=b.stand.z-p.z,left=Math.hypot(dx,dz),step=Math.min(left,b.pace*dt);
+    if(left>1e-4){p.x+=dx/left*step;p.z+=dz/left*step}
+    b.approach=left-step;b.age+=dt;
+    if(b.age>=b.contact-1e-6)firePress(b);
+  }
   const near=(p,o,r)=>Math.hypot(p.x-o.x,p.z-o.z)<r&&Math.abs(p.y-o.y)<1.2;
   // E: the shared supply first (take the cable, plug it in, or let it reel back), then
   // the pump valves.
   d.interact=p=>{
-    if(d.toss||d.damageDrop||works.shot)return;
+    if(d.toss||d.damageDrop||works.shot||d.buttonPress&&!d.buttonPress.fired)return;
     if(works.interact(p)||serviceInteract(p))return;
     // The gondola battery first: seat or set it down while held, or pick it up.
     if(relayInteract(p)||d.carrying==='battery'&&Math.abs(p.y-22)>.05)return;
@@ -2322,7 +2389,7 @@ null].map((spot,i)=>{
     }
     const was=[d.carrying,d.connected,d.notice,d.transfer];
     supplyInteract(p);
-    if(d.carrying===was[0]&&d.connected===was[1]&&d.notice===was[2]&&d.transfer===was[3])useValve(p);
+    if(d.carrying===was[0]&&d.connected===was[1]&&d.notice===was[2]&&d.transfer===was[3])useSwitch(p);
   };
   // Power and the save wait for the pins to seat at the end of the plug-in animation.
   d.onSeat=()=>{d.notice=3;d.message='Cable plugged in · Lift powered';parkSave.save()};
@@ -3064,6 +3131,7 @@ null].map((spot,i)=>{
     }
     d.canyon.advance(dt);
     palm.clear.tick(dt);
+    stepPress(p,dt,grounded);
     d.notice=Math.max(0,d.notice-dt);d.shutterFlash=Math.max(0,(d.shutterFlash||0)-dt);
     const goal=d.target(),wasOn=d.turbineOn;
     if(d.level!==goal){

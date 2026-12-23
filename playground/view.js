@@ -17,7 +17,7 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.689.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.700.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.731.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.703.0-dev';
 import {bossEffects} from './boss-view.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
@@ -299,7 +299,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.730.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.735.0-dev';
 import {landView} from './world.js?v=0.712.0-dev';
 import {slideParkView} from './demo.js?v=0.712.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -1669,7 +1669,7 @@ export function createView(game){
     return Math.abs(biasYaw)>.0001&&!game.demo?.sliding&&game.demo?.bruiser?.pending
       ?-compassHeading():NaN;
   }
-  return {resize,draw,warmPool:true,compassHeading,scrubBearing,
+  return {resize,draw,titleKit:{renderer,finish:finishAsset,robot,playerArt,lagoon,sunDirection},warmPool:true,compassHeading,scrubBearing,
     nookActive:id=>nookActive&&nookReset===id,
     nookSettled:()=>nookTime===1};
 }

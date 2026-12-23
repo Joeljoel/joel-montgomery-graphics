@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.730.0-dev';
+const buildVersion='0.735.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -400,11 +400,11 @@ function objectiveContext(task,ringHelp){
   if(demo.bruiser?.phase==='caught')return 'Spin or Pulse the open panel';
   if(ringHelp||demo.opening?.playing||demo.bruiser?.fighting||demo.bruiser?.cleanup)return task;
   if(task.includes('Spin the landed bombs'))return 'Spin or Pulse the landed bombs';
-  if(task.includes('Spin the coolant switch'))return 'Spin or Pulse the coolant switch';
-  if(task.includes('Switch powered')||task.includes('Spin · Switch on the staff gate'))return 'Spin or Pulse the staff switch';
+  if(task.includes('Spin the coolant switch'))return 'E · Press or Spin/Pulse the coolant switch';
+  if(task.includes('Switch powered')||task.includes('Spin · Switch on the staff gate'))return 'E · Press or Spin/Pulse the staff switch';
   if(demo.tutorial?.arenaControl?.active&&player.z>=98)return task;
-  if(task==='Palm River · Spin the pump')return 'Spin or Pulse · Start Pump 1';
-  if(task==='Canyon Passage · Spin the red switch to open the gate')return 'Spin or Pulse · Open the gate';
+  if(task==='Palm River · Spin the pump')return 'E / Spin / Pulse · Start Pump 1';
+  if(task==='Canyon Passage · Spin the red switch to open the gate')return 'E / Spin / Pulse · Open the gate';
   if(task==='Summit · Walk into the orange slide')return 'Walk into the slide';
   if(task==='Pumps running · Green exit')return 'Pumps running';
   if(/^(?:E|F|Spin|Ladder · Push|West ladder · Walk out|Stand clear|Cross on green|(?:Jump \+ Ctrl|Ctrl|Hold Shift)|Plugging in|Reeling in|Lowering battery|Installing|Picking up|Setting down|Cable (?:taut|caught)|Zap!|Palm Slide gates opening|Slide straight in|Low clearance|[123] \/ 6|Clear the yard)/i.test(task))return task;
@@ -865,6 +865,7 @@ function spinAttack(){
   if(demo?.wing?.ride||demo?.transfer||demo?.carrying||demo?.ascent||demo?.ride||demo?.launch)return;
   if(dazed||hero||chute||flight==='dive'||throwCounter)return;
   if(!health||attack>0||grip||vault||flight==='submerged')return;
+  demo?.finishPress?.();
   npcSpinId++;
   rotorTime=spinHeld=extraTurns=0;overheated=false;attack=spinDuration;if(!globalThis.joelAudio?.rotor?.('start'))sound('spin');
 }
@@ -2447,6 +2448,7 @@ function press(key){
     return;
   }
   if(key==='KeyF')spinAttack();
+  if(key==='Space'||key==='ControlLeft'||key==='ControlRight')demo?.finishPress?.();
   if(key==='Space')jumpInput();
   if(key==='ControlLeft'||key==='ControlRight')startDive(gamepad.keys.has(key));
   if(key==='ShiftLeft'||key==='ShiftRight')startDash();
@@ -3862,7 +3864,7 @@ function step(dt){
       const button=demo.buttons[0];
       if(horizontal()||vertical()||attack||Math.hypot(player.x-button.x,player.z-button.z)>2)demo.basinShot=0;
     }
-    const before=demo.transfer?.approach||0;
+    const before=demo.transfer?.approach||demo.buttonPress?.approach||0;
     if(demo.tutorial?.arenaControl.active&&demo.tutorial.arenaControl.entered)globalThis.joelAudio?.openingPrefetch?.();
     if(demo.tutorial?.arenaControl.tick(player,dt)){
       health=maxHealth;updateHud();
@@ -3873,7 +3875,7 @@ function step(dt){
       const water=basin();
       if(water)floatY=water.surface-.58;
     }
-    gait+=before-(demo.transfer?.approach||0);
+    gait+=before-(demo.transfer?.approach||demo.buttonPress?.approach||0);
     if(mode==='crush'){
       // Released just behind whatever closed on Joelbot (the jaws' or a ram's own release point).
       const deck=demo.works.runway,at=demo.works.crushAt||{x:deck.x,y:deck.h,z:deck.z+5.3};demo.works.crushAt=null;
@@ -3982,6 +3984,8 @@ function step(dt){
     if(p.z<=47||demo.opening.age>4.2)x=z=0;
   }
   if(dazed||hero||demo?.launch||demo?.transfer||demo?.works?.breach?.lock)x=z=0;
+  // A breaker press holds his feet only until the hand lands.
+  if(demo?.buttonPress&&!demo.buttonPress.fired){x=z=0;p.vx=p.vz=0}
   if(demo?.transfer)p.vx=p.vz=0;
   if(chute&&chuteStep(dt,x*c+z*s))return;
   if(demo?.ladders&&ladderStep(p,x*c+z*s,z*c-x*s,dt))return;
@@ -4532,7 +4536,7 @@ function rareIdleAllowed(raft,kind){
   if(paused||document.hidden||labOn||scout||fitting||fitAmount||!health||keys.size||mouseSpin||horizontal()||vertical()||
     raft||flight!=='ordinary'||airborne||attack||crouching()||dazed||hero||hitPulse||waterBurst||dashTime||
     slide||skim||bodySurf.age||grinding||onLadder||chute||grip||vault||plunge||jumpBuffer>0||
-    bowlLab?.ride||d?.carrying||d?.transfer||d?.sliding||d?.launch||d?.transit||d?.wing?.ride||
+    bowlLab?.ride||d?.carrying||d?.transfer||d?.buttonPress||d?.sliding||d?.launch||d?.transit||d?.wing?.ride||
     d?.onRail||d?.ride||d?.hop||d?.washing||d?.zapping||d?.opening?.playing||d?.palmEntryGate?.beat||d?.canopy?.intro||
     w?.pipe||w?.shot||w?.breach?.lock||w?.chase?.holding||w?.chase?.arena?.state==='freeze'||
     chaseStation?.active&&['countdown','chasing','slam','freeze','closing'].includes(chaseStation.state))
@@ -4616,7 +4620,7 @@ function render(elapsed,benchPose){
     palmBody:!!demo?.sliding?.body||!!chute,chutePitch:chute?chute.pitch:null,
     worksStartle:demo?.works?.surge&&!airborne&&flight==='ordinary'&&!demo.transfer?1.45-demo.works.fault:0,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
-    transfer:demo?.transfer,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
+    transfer:demo?.transfer,buttonPress:demo?.buttonPress,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle:chuteYaw,pitch:chutePitch,cameraDistance:chuteDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,
@@ -4787,6 +4791,8 @@ async function startGame(createView,sceneReady){
   const title=globalThis.joelTitle;
   const bootTitle=!!title?.active;
   if(title?.allowed){
+    // The menu hero borrows this renderer. It loads after the park is built.
+    title.bindStage?.(async()=>(await import('./title-scene.js?v=0.733.0-dev')).titleStage(view.titleKit));
     title.ready(choice=>{
       if(returningToTitle){
         // Re-enter through the real saved checkpoint, with no stale combat or
@@ -4806,7 +4812,7 @@ async function startGame(createView,sceneReady){
     // Asset installers continue in the background. At most two idle draws
     // warm newly arrived first-view buffers and shaders, not simulation.
     for(const delay of [1700,4200])setTimeout(()=>{
-      const warm=()=>{if(title.idle&&view)render(0)};
+      const warm=()=>{if(title.idle&&view){render(0);title.redraw?.()}};
       if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:800});else warm();
     },delay);
     return;

@@ -12,11 +12,13 @@ export function animateRobot(rig){
   const tilt=body.quaternion.clone(),axis=body.position.clone();
   let yaw,previous,swimPhase=0,phase=0,idle=0,lead=1,launchAge=1,spin=0;
   let coast=null,spinTrace=null,backFloatSince=null,backFloat=0,swimArmed=false;
+  const aim=body.position.clone(),hangs=body.position.clone().set(0,-1,0),aimed=body.quaternion.clone();
+  let pressing=0,pressed=null;
   let offsetX=0,offsetZ=0,previousSpeed=0,braking=0,crankAngle=0,chuteAngle=0;
   return (p,s,smooth)=>{
     const time=s.time,dt=Math.min(.08,Math.max(0,time-(previous?.time??time)));
     const fresh=!previous||previous.resetId!==s.resetId;
-    const speed=s.openingWonder!=null?0:s.transfer?.approach>0?6:Math.hypot(p.vx,p.vz);
+    const speed=s.openingWonder!=null?0:s.transfer?.approach>0?6:s.buttonPress?.approach>.01?s.buttonPress.pace:Math.hypot(p.vx,p.vz);
     const contact=s.grip||s.vault;
     const grounded=!s.airborne&&s.flight==='ordinary';
     const swim=s.flight==='submerged',floating=s.flight==='float'&&!s.raft;
@@ -45,7 +47,7 @@ export function animateRobot(rig){
     const travel=fresh?0:Math.max(0,(s.gait??0)-previous.gait);
     previous={air,flight:s.flight,vy:p.vy,time,resetId:s.resetId,gait:s.gait??0};
     const delta=shortest(p.face-yaw);
-    yaw+=delta*(1-Math.exp(-dt*(contact||s.dashTime>0?38:22)));
+    yaw+=delta*(1-Math.exp(-dt*(contact||s.dashTime>0||s.buttonPress?38:22)));
     const bank=blend('bank',Math.sin(delta)*Math.min(1,speed/4),14);
     const drill=!!s.corkscrew;
     const barrel=drill?smooth(s.diveTime/.165):0;
@@ -136,7 +138,7 @@ export function animateRobot(rig){
     const ease=blend('idle',grounded&&speed<.35?1:0,9);
     const recoil=blend('hurt',hurt?1:0,24);
     const kick=blend('kick',s.flight==='kick'?1-smooth(launchAge/.35):0,32);
-    if(!s.openingAge&&!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
+    if(!s.buttonPress&&!s.openingAge&&!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
     else idle=0;
     const choice=fullIdle(s.equippedOutfit);
     const rare=episode(choice,!!(idle>0&&choice&&s.rareAllowed?.(choice)),dt,s.resetId);
@@ -645,6 +647,49 @@ export function animateRobot(rig){
       for(const {leg,knee,arm,elbow} of limbs){
         leg.rotation.x=mix(leg.rotation.x,-1.45,tuck);knee.rotation.x=mix(knee.rotation.x,1.95,tuck);
         arm.rotation.x=mix(arm.rotation.x,-.84,tuck);elbow.rotation.x=mix(elbow.rotation.x,-1.5,tuck);
+      }
+    }
+    // Breaker press. Full reach lands exactly on the contact tick; the palm rides the button
+    // in, then lets go before it springs back. Any interruption just drops the arm.
+    if(fresh){pressing=0;pressed=null}
+    if(s.buttonPress){
+      pressed=s.buttonPress;
+      pressing=pressed.fired?1-smooth((pressed.since-.12)/.22):smooth(pressed.age/pressed.contact);
+    }else pressing=pressed?pressing*Math.exp(-28*dt):0;
+    if(pressing<.004){pressing=0;pressed=null}
+    if(pressing){
+      const h=pressed,k=pressing*(1-sweepOut),t=h.since;
+      const cock=h.fired?0:pulse(h.age/h.contact,0,1);
+      // Match the drawn control: cap travel plus spring recoil, or the big rocker's own easing.
+      const push=!h.fired?0:h.rocker?h.rocker*(h.live?.143*(1-Math.exp(-16*t)):.105*Math.sin(Math.PI*Math.min(1,t/.46))):
+        h.live?.133*smooth(t/.068)+.17*Math.exp(-7*t)*Math.max(0,Math.sin(19*Math.min(t,.165))):
+        .053*Math.sin(Math.PI*Math.min(1,t/.17));
+      const rise=h.fired?1-Math.min(1,Math.max(0,t-.08)/.25)**2:Math.sin(Math.PI/2*Math.min(1,h.age/h.contact));
+      const hop=h.lift>0?rise*(1-sweepOut)*(s.buttonPress?1:k):0;
+      pivot.position.y+=h.lift*hop;pivot.position.z+=h.lunge*k;
+      body.rotation.x+=k*(.12+.9*push);
+      body.rotation.y=mix(body.rotation.y,.30,k);body.rotation.z*=1-k;
+      head.rotation.x+=k*(.10-.6*push);head.rotation.y=mix(head.rotation.y,-.26,k);
+      // Left boot ahead, knees soft, soles level.
+      const brace=k*.17;
+      body.position.y-=.05*brace;
+      for(const {side,arm,elbow,leg,knee,ankle} of limbs){
+        const ahead=-side*brace;
+        leg.position.y-=.05*brace;
+        leg.rotation.x+=ahead-.23*brace;knee.rotation.x+=.46*brace;ankle.rotation.x-=ahead+.23*brace;
+        leg.rotation.x-=(side>0?.75:.3)*hop;knee.rotation.x+=(side>0?1.1:.7)*hop;
+        if(side>0){
+          arm.rotation.x+=.34*k;elbow.rotation.x-=.5*k;continue;
+        }
+        body.updateWorldMatrix(true,false);
+        const b=h.button;
+        aim.set(b.x-push*Math.sin(b.yaw),b.y,b.z-push*Math.cos(b.yaw));
+        body.worldToLocal(aim).sub(arm.position);
+        const length=aim.length();
+        arm.quaternion.slerp(aimed.setFromUnitVectors(hangs,aim.divideScalar(length||1)),k);
+        elbow.rotation.x=mix(elbow.rotation.x,-.85*cock,k);elbow.rotation.z*=1-k;
+        // .474 is shoulder to fingertips at the resting 1.2 stretch.
+        arm.scale.y=mix(arm.scale.y,1.2*Math.max(.8,Math.min(1.65,length/.474)),k);
       }
     }
     if(awe)for(const {arm,elbow,side} of limbs){
