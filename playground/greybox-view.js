@@ -1,17 +1,17 @@
-import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.759.0-dev';
+import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.755.0-dev';
 import {pondSpineOccluders} from './works-occlusion.js?v=0.750.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.742.0-dev';
-import {plantedBanks} from './garden-kit.js?v=0.759.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.775.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.742.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.742.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.742.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.618.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
-import {replaceRainRock} from './divide-rain-art.js?v=0.759.0-dev';
+import {replaceRainRock} from './divide-rain-art.js?v=0.775.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.689.0-decks1';
@@ -31,7 +31,7 @@ import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.742.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.759.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.775.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.730.0-dev';
@@ -41,7 +41,7 @@ import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.742.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.767.0-dev';
-import {canyonFloor} from './canyon-ridge.js?v=0.759.0-dev';
+import {canyonFloor} from './canyon-ridge.js?v=0.775.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.491.0-dev';
@@ -5272,6 +5272,14 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const sheen=.5+.5*Math.sin(v*2.19+1.5*Math.sin(u*2.4)+u*4.3);sheenAt[k]=.966+.096*sheen**4;
     }
     const IX=skin.index.array;
+    // Certify the unchanged regular index order once. If a future pool
+    // has custom triangles, retain the generic exact normal calculation.
+    let regularWaveGrid=IX.length===(rows.length-1)*cols*6&&rows.every((r,i)=>r.base===i*(cols+1));
+    for(let r=1,i=0;regularWaveGrid&&r<rows.length;r++)for(let j=1;j<=cols;j++,i+=6){
+      const k=rows[r].base+j,a=k-cols-2;
+      if(IX[i]!==a||IX[i+1]!==a+1||IX[i+2]!==k||IX[i+3]!==a||IX[i+4]!==k||IX[i+5]!==k-1){regularWaveGrid=false;break}
+    }
+
     // Horizontal triangle edges and the accumulated normal Y component
     // never change when the water surface only displaces on Y.
     const edge4=new Float64Array(IX.length/3*4),normalY=new Float32Array(NV);
@@ -5313,10 +5321,28 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const N=skin.getAttribute('normal');
       if(!N){skin.computeVertexNormals();return}
       const A=N.array;A.fill(0);
+      // These indices were emitted as two consecutive triangles for
+      // every pair of regular grid rows. Keep the exact accumulation order.
+      if(regularWaveGrid){
+        let n=0;
+        for(let r=1;r<rows.length;r++){
+          const base=rows[r].base;
+          for(let j=1;j<=cols;j++,n+=8){
+            const c=(base+j)*3,a=c-(cols+2)*3,b=a+3,d=c-3;
+            const ay=PX[a+1],by=PX[b+1],cy=PX[c+1],dy=PX[d+1];
+            if(ay===by&&by===cy&&cy===dy)continue;
+            const cby=cy-by,aby=ay-by,nx=cby*edge4[n+3]-edge4[n+1]*aby,nz=edge4[n]*aby-cby*edge4[n+2];
+            A[a]+=nx;A[a+2]+=nz;A[b]+=nx;A[b+2]+=nz;A[c]+=nx;A[c+2]+=nz;
+            const dcy=dy-cy,acy=ay-cy,nx2=dcy*edge4[n+7]-edge4[n+5]*acy,nz2=edge4[n+4]*acy-dcy*edge4[n+6];
+            A[a]+=nx2;A[a+2]+=nz2;A[c]+=nx2;A[c+2]+=nz2;A[d]+=nx2;A[d+2]+=nz2;
+          }
+        }
+      }else{
       for(let i=0,n=0;i<IX.length;i+=3,n+=4){
         const a=IX[i]*3,b=IX[i+1]*3,c=IX[i+2]*3,by=PX[b+1],cby=PX[c+1]-by,aby=PX[a+1]-by;
         const nx=cby*edge4[n+3]-edge4[n+1]*aby,nz=edge4[n]*aby-cby*edge4[n+2];
         A[a]+=nx;A[a+2]+=nz;A[b]+=nx;A[b+2]+=nz;A[c]+=nx;A[c+2]+=nz;
+      }
       }
       for(let i=0,j=0;i<A.length;i+=3,j++){
         const x=A[i],y=normalY[j],z=A[i+2],s=1/(Math.sqrt(x*x+y*y+z*z)||1);
@@ -5337,6 +5363,37 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const returning=fade((p-.32)/.41),churnTime=Math.max(fade(1-p*2.4),fade((p-.83)/.17)),soak=1-.58*amount;
       for(let r=0;r<rows.length;r++){
         const {u,base,floorY}=rows[r],[tr,tg,tb]=tint[r];
+        // All possible crest bends are within +/- 0.53. On an offshore
+        // row beyond steepening and every shoreline term, when the entire
+        // bend interval lies between crests the sample is exactly flat.
+        if(on&&amount<=1&&Math.abs(t)<1e7&&u>=W.end+W.spacing/2+9.1&&u>=o.waterU+7.7){
+          const centre=u-W.start+W.speed*t,lo=centre-.531,hi=centre+.531;
+          const first=Math.round(lo/W.spacing),last=Math.round(hi/W.spacing);
+          const near=lo-W.spacing*first,far=hi-W.spacing*last;
+          if(first===last?(near>2.761||far< -1.931):last===first+1&&near>2.761&&far< -1.931){
+            const y=Math.max(surface0,floorY+.015);
+            for(let j=0;j<=cols;j++){
+              const k=base+j,q=k*4,shine=sheenAt[k];
+              PX[3*k+1]=y;PD[k]=0;PC[q]=tr*shine;PC[q+1]=tg*shine;PC[q+2]=tb*shine;PC[q+3]=1;
+            }
+            continue;
+          }
+          // For the rest of these offshore rows, the ordinary wave
+          // height sampler is unchanged. Every shoreline contribution is
+          // already saturated or zero; evaluate only the actual crest foam.
+          {
+            const bed=floorY+.015;
+            for(let j=0;j<=cols;j++){
+              const k=base+j,swell=W.sample(u,crossAt[k],t,amount,marginAt[k],sample,true);
+              const froth=amount*(sample.envelope*(.53*sample.peak**4));
+              PX[3*k+1]=Math.max(surface0+swell,bed);PD[k]=froth;
+              c.r=tr;c.g=tg;c.b=tb;const foamMix=fade(froth*.28);if(foamMix)c.lerp(foam,foamMix);
+              c.multiplyScalar(sheenAt[k]);const q=k*4;
+              PC[q]=c.r;PC[q+1]=c.g;PC[q+2]=c.b;PC[q+3]=1;
+            }
+            continue;
+          }
+        }
         const wash=Math.min(1,(o.waterU-edge)/1.2)*fade((o.waterU+1.6-u)/1.6);
         const churn=fade((u-o.waterU+1)/1.1)*fade((o.waterU+4-u)/3)*churnTime;
         for(let j=0;j<=cols;j++){

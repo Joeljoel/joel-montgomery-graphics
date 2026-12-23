@@ -191,14 +191,20 @@ export function chooseSpatialBatches(batches,camera,scene,renderer){
     src.updateWorldMatrix(true,false);root.updateWorldMatrix(true,true);
     const count=src.castShadow?frusta.length:1;
     const wholeDraws=intersections(src,count),whole=wholeDraws*root.userData.spatialTriangles;
+    // If the full mesh misses both frusta, cells cannot improve its cost.
+    if(whole===0){root.visible=false;src.visible=true;continue}
+    const threshold=root.visible?2900:3900;
     let cells=0,cellDraws=0;
     for(const m of root.children){
       const n=intersections(m,count);
       cellDraws+=n;if(n)cells+=n*(m.userData.spatialTriangles??m.geometry.index.count/3);
+      // Remaining draw and triangle contributions are nonnegative. Once
+      // the partial cell cost cannot beat the whole draw, the result is fixed.
+      if(whole-cells<=Math.max(0,cellDraws-wholeDraws)*threshold+1800)break;
     }
     const extra=Math.max(0,cellDraws-wholeDraws);
     // Hysteresis keeps the decision settled during small camera movements.
-    const required=extra*(root.visible?2900:3900)+1800;
+    const required=extra*threshold+1800;
     const useCells=whole-cells>required;
     root.visible=useCells;src.visible=!useCells;
   }

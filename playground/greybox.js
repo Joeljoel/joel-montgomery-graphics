@@ -313,18 +313,20 @@ function createGreybox(){
     const sideCos=Math.cos(o.angle),sideSin=Math.sin(o.angle);
     W.cross=(u,z)=>(z+7.5+(u-60)*sideSin)/sideCos;
     W.bend=(v,t)=>.39*Math.sin(.34*v+.83*t)+.14*Math.sin(.66*v-.62*t);
-    W.sample=(u,v,t,amount,margin,out)=>{
+    // Presentation may request the offshore path. Verify the actual crest
+    // before skipping saturated easing; gameplay never passes the flag.
+    W.sample=(u,v,t,amount,margin,out,offshore=false)=>{
       const bend=W.bend(v,t),delta=u-W.start+W.speed*t+bend;
       const d=delta-W.spacing*Math.round(delta/W.spacing);
-      const crest=u-d,beach=crest-W.end;
-      const steep=ease((9-beach)/6),breaks=steep*ease((6-beach)/3);
+      const crest=u-d,beach=crest-W.end,deep=offshore&&beach>=9;
+      const steep=deep?0:ease((9-beach)/6),breaks=deep?0:steep*ease((6-beach)/3);
       // Narrow the leading face, pitch its lip out over the foot, then
       // dissipate into a broad bore on the last three metres of the ramp.
-      const collapse=ease((3.7-beach)/3.8);
-      const width=d<0?1.93-.86*steep+.46*collapse:2.76;
+      const collapse=deep?0:ease((3.7-beach)/3.8);
+      const width=d<0?(deep?1.93:1.93-.86*steep+.46*collapse):2.76;
       const q=Math.abs(d)/width,peak=q>=1?0:q===0?1:.5+.5*Math.cos(Math.PI*clamp(q));
-      const lip=Math.max(0,1-((d+.39)/.74)**2);
-      const envelope=ease((W.start-crest)/2.65)*ease((beach+1.4)/2.5);
+      const lip=deep?0:Math.max(0,1-((d+.39)/.74)**2);
+      const envelope=ease((W.start-crest)/2.65)*(deep?1:ease((beach+1.4)/2.5));
       let lift=0;
       // Between crests (or outside the envelope), displacement is exactly
       // zero. Avoid evaluating the expensive amplitude power and ripple
