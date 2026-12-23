@@ -1,4 +1,4 @@
-import {staticSpatialBatch,retireSpatialBatch} from './spatial-batch.js?v=0.775.0-dev';
+import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.775.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
@@ -150,7 +150,9 @@ export function plantedBanks(parent){
           next.visible=false;parent.add(next);
           for(const m of [...next.children]){
             if(performance.now()-started>=5)await yieldSlice();
-            const batch=staticSpatialBatch(m,32);
+            mark();
+            const batch=await staticSpatialBatchSliced(m,32,'Garden foliage partition');
+            started=performance.now();
             if(batch)spatial.push(batch);
           }
           // Commit all clusters together. There is never a bare intermediate

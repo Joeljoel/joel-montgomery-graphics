@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {bake} from './models.js?v=0.10.0';
-import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.623.0-dev';
+import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.792.0-dev';
 
 // v0.429 Canopy Court understory: ferns, broadleaf aroids, shrubs, sedge and ginger tufts, plus a buttressed shade
 // tree, from the Blender kit Understory.glb (source ../Joelbot/canopy-foliage429/build.py, Understory.blend).

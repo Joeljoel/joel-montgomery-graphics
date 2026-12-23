@@ -23,7 +23,7 @@ import {robot,patrol,part,ring,rod,bake} from './models.js?v=idle2d-1';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.742.0-dev';
 import {bossEffects} from './boss-view.js?v=0.742.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.742.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.742.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.793.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
@@ -301,7 +301,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.790.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.795.0-dev';
 import {landView} from './world.js?v=0.788.0-dev';
 import {slideParkView} from './demo.js?v=0.788.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -641,7 +641,7 @@ function pulseEffects(scene){
     }
     for(const m of [balls,rings]){
       m.visible=m.count>0;
-      if(m.visible)m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
+      if(m.visible){uploadPackedPrefix(m.instanceMatrix,m.count);uploadPackedPrefix(m.instanceColor,m.count)}
     }
   }
   return {bind,draw};

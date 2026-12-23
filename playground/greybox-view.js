@@ -1,3 +1,4 @@
+import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.755.0-dev';
@@ -5,7 +6,7 @@ import {pondSpineOccluders} from './works-occlusion.js?v=0.750.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.742.0-dev';
-import {plantedBanks} from './garden-kit.js?v=0.775.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.794.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.786.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.742.0-dev';
@@ -15,13 +16,13 @@ import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {replaceRainRock} from './divide-rain-art.js?v=0.775.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
-import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.689.0-decks1';
+import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.760.0-fan1';
 import {waveFall} from './wave-fall.js?v=wave-fall-1';
 import {canopyWater} from './canopy-water.js?v=0.474.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.601.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
-import {canopyGrove} from './canopy-grove.js?v=0.623.0-dev';
+import {canopyGrove} from './canopy-grove.js?v=0.792.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.659.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.655.0-dev';
@@ -31,7 +32,7 @@ import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v
 import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.742.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.782.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
@@ -61,8 +62,8 @@ import {dryCanopy} from './dry-canopy.js?v=loam-1';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.491.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.406.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
-import {canopyUnderstory} from './canopy-understory.js?v=0.710.0-dev';
-import {canopyView} from './canopy-lod.js?v=0.623.0-dev';
+import {canopyUnderstory} from './canopy-understory.js?v=0.792.0-dev';
+import {canopyView} from './canopy-lod.js?v=0.792.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
@@ -1227,7 +1228,7 @@ function breakerBoxes(live,d,shade){
   }
   const staff=station(d.staff.switch,'Service Nook breaker',()=>d.staff.travel*1.85);
   const pump=station(d.valves[0],'Palm River breaker',()=>d.palm.clear.active?d.palm.clear.age:Infinity);
-  parkAsset('BreakerBox',model=>{
+  loadBreakerBox(model=>{
     fitBreaker(model);
     // Hardware is one indexed batch in the export. Split off the plate,
     // collar and bolts once, before both stations share the two geometries.
@@ -1245,7 +1246,7 @@ function breakerBoxes(live,d,shade){
     model.add(anchors);
     const other=model.clone(true);
     staff.install(model);pump.install(other);
-  },'0.552.0-dev');
+  });
   return (t,eye)=>{staff.draw(t,eye);pump.draw(t,eye)};
 }
 

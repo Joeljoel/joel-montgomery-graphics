@@ -1,3 +1,4 @@
+import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 // v0.414 Filter Works milestone 2 view: the campaign crawler (the verified chase rig through chaseEffects in
 // campaign mode, laid on a pad frame along the coolant catwalk), the burst guard-room door, the hinged
 // rail-edge grating, the transfer pipe's OUT end cap, telescoping grab stages, claw scrapes and wet drips.
@@ -664,7 +665,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   glow.material.map=new T.CanvasTexture(c);glow.material.needsUpdate=true;glow.scale.setScalar(1.07);glow.position.set(0,2.49-breakerDrop,.17);
   decoy.add(glow);glow.visible=false;
   let lens;
-  parkAsset('BreakerBox',root=>{
+  loadBreakerBox(root=>{
     fitBreaker(root);
     const names=['Post','Case','Door','Mushroom','Beacon'];
     for(const name of ['Case','Hardware','Mushroom','Beacon']){
@@ -693,7 +694,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     // A dead bank of four red lenses leaves with the housing.
     const shell=parts[1];
     breakerGauge(shell.g,shell.at);
-  },'0.552.0-dev');
+  });
   function cabinet(time,burst){
     const hit=B.doorOpen,t=Math.max(0,burst);
     decoy.visible=!hit||burst>=0&&t<2.46;
