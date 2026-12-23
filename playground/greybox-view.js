@@ -31,7 +31,7 @@ import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.742.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.775.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.776.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.730.0-dev';
@@ -74,8 +74,8 @@ import {crowdView,viewCamera} from './crowd.js?v=0.762.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.712.0-dev';
-import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.712.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.779.0-dev';
+import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.779.0-dev';
 
 
 

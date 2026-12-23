@@ -9,11 +9,13 @@ import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 // In the bracket frame Y points into the slide and Z follows the flume.
 // Collect only triangles crossing the shoe footprint, once at load time.
 // Reprofile the Blender shell at each vertex, leaving the pivot fixed.
-function cradle(source,hull,pose,frame,width){
+function cradle(source,hull,pose,frame,width,points){
   const toLocal=pose.clone().invert().multiply(frame.matrixWorld.clone().invert()).multiply(hull.matrixWorld);
   const {index,attributes:{position:vertices}}=hull.geometry;
-  const points=[],faces=[];
-  for(let i=0;i<vertices.count;i++)points.push(new T.Vector3().fromBufferAttribute(vertices,i).applyMatrix4(toLocal));
+  const faces=[];
+  // The support fit is synchronous and returns only its new geometry.
+  // Reuse temporary position vectors across this one installation.
+  for(let i=0;i<vertices.count;i++)(points[i]??=new T.Vector3()).fromBufferAttribute(vertices,i).applyMatrix4(toLocal);
   for(let i=0;i<(index?.count??vertices.count);i+=3){
     const a=points[index?index.getX(i):i],b=points[index?index.getX(i+1):i+1],c=points[index?index.getX(i+2):i+2];
     if(Math.max(a.x,b.x,c.x)<-1.8||Math.min(a.x,b.x,c.x)>1.8||
@@ -202,7 +204,7 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       }
       return 0;
     }
-    const ray=new T.Raycaster(),up=new T.Vector3(0,1,0);
+    const ray=new T.Raycaster(),up=new T.Vector3(0,1,0),scratch=[];
     ray.far=1.65;
     for(const [parent,candidates] of runs){
       const placements=[],shoes=new Map(),ready=new T.Group();
@@ -229,7 +231,7 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         const h=frame.worldToLocal(hit.point).y;
         const pivot=h-.327/normal.y;
         const mount=basis.setPosition(x,h,z);
-        const fit=cradle(Saddle.geometry,hit.object,mount,frame,c.dish ? .62 : .945*(c.width||1));
+        const fit=cradle(Saddle.geometry,hit.object,mount,frame,c.dish ? .62 : .945*(c.width||1),scratch);
         if(fit.missed||fit.min<0){console.warn('Summit contact skipped',x,z,fit.missed,fit.min);continue}
         // Cluster the individually bent steel by area for frustum culling.
         const sector=z< -65?'Summit':x-d.origin< -110?'West':x-d.origin< -45?'River':x-d.origin>39?'Court':'Plaza';

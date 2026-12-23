@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
-import {flume,rocker,supplyView} from './demo.js?v=0.712.0-dev';
+import {flume,rocker,supplyView} from './demo.js?v=0.779.0-dev';
 
 const navy=0x103866,blue=0x117ddb,mint=0x10d8bf,cream=0xfff3d8,amber=0xffbd22,
   tomato=0xff5625,clay=0xc65931,red=0x9e3222,wood=0x632e22,iron=0x292f46;

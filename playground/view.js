@@ -11,7 +11,7 @@ import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.742.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.742.0-dev';
 import {propulsion} from './thrust.js?v=0.653.0-dev';
-import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
+import {rideCourse,spinTrail} from './ride.js?v=0.780.0-dev';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.699.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {splashSky} from './splash-sky.js?v=0.752.0-dev';
@@ -300,9 +300,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.775.0-dev';
-import {landView} from './world.js?v=0.712.0-dev';
-import {slideParkView} from './demo.js?v=0.712.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.779.0-dev';
+import {landView} from './world.js?v=0.779.0-dev';
+import {slideParkView} from './demo.js?v=0.779.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.
@@ -1599,7 +1599,7 @@ export function createView(game){
     daylight(s.free?camera.position:tour?tour.focus:player,s);tide.value=s.time;
     jet.draw(player,s,enemies);
     attack(player,poseFrame,s);
-    ride(s,camera.position,game.blocksCamera);wavePool(s,camera);
+    ride(s,camera.position,game.blocksCamera,camera);wavePool(s,camera);
     for(const {map,group} of layers)group.visible=!!map.active;
     breaks.begin(s);
     patrols.forEach((animate,i)=>{

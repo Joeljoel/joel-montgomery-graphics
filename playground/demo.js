@@ -220,7 +220,7 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
 // rope: the node list to draw; tip: the plug's tail in world space.
 function wire(root,d,tint=0xff6722){
   const mesh=new T.InstancedMesh(new T.CylinderGeometry(.085,.085,1,10),paint(tint),40);
-  mesh.frustumCulled=false;mesh.castShadow=true;root.add(mesh);
+  mesh.castShadow=true;root.add(mesh);
   const node=new T.Object3D(),delta=new T.Vector3(),up=new T.Vector3(0,1,0);
   const a=new T.Vector3(),b=new T.Vector3();
   // Leaves the source box through its exit face (slide-park.js cablePorts).
@@ -253,7 +253,12 @@ function wire(root,d,tint=0xff6722){
     }
     priorLength=rope.length;
     // No redundant matrix upload on a resting or already-connected cable.
-    if(dirty)mesh.instanceMatrix.needsUpdate=true;
+    if(dirty){
+      mesh.instanceMatrix.needsUpdate=true;
+      // Rebuild the conservative instance bound only when matrices change.
+      // Include every rendered instance, even retained links in shortened lists.
+      mesh.computeBoundingSphere();
+    }
   };
 }
 
@@ -480,8 +485,8 @@ export function supplyView(root,g,d,scene,p,view={}){
     for(const side of [-1,1])ring(light,lime,0,0,side*.695,.27,.063);
     return {terminal:t,light};
   };
-  const src=terminal(d.bank,d.noCable?(view.dockYaw??0):ports.source.yaw,0);
-  const recv=d.noCable?null:terminal(d.outlet,ports.mate.yaw,1);
+  let src=terminal(d.bank,d.noCable?(view.dockYaw??0):ports.source.yaw,0);
+  let recv=d.noCable?null:terminal(d.outlet,ports.mate.yaw,1);
   const oldCell=group(root),oldPlug=group(root);
   for(const o of [...cell.children])oldCell.add(o);cell.add(oldCell);
   for(const o of [...plug.children])oldPlug.add(o);plug.add(oldPlug);
@@ -497,7 +502,24 @@ export function supplyView(root,g,d,scene,p,view={}){
     root.add(a.dock);a.dock.position.set(d.bank.x,y0,d.bank.z);a.dock.rotation.y=dockYaw;
     cell.add(a.cell);if(a.plug)plug.add(a.plug);
     if(a.socket){root.add(a.socket);a.socket.position.set(d.outlet.x,y0,d.outlet.z);a.socket.rotation.y=ports.mate.yaw}
-    src.terminal.visible=false;if(recv)recv.terminal.visible=false;oldCell.visible=oldPlug.visible=false;
+    // The authored kit has installed successfully. These four procedural roots
+    // are no longer rendered or used by the fallback animation. Keep them
+    // intact on load failure; only retire them here, after replacement.
+    for(const fallback of [src.terminal,recv?.terminal,oldCell,oldPlug]){
+      if(!fallback)continue;
+      fallback.visible=false;
+      fallback.removeFromParent();
+      fallback.traverse(o=>{
+        if(!o.isMesh)return;
+        const geo=o.geometry;
+        // supplyView builds unique rods, rings and rounded boxes. Plain
+        // indexed boxes share the models.js cube; leave those buffers alone.
+        if(geo.type==='CylinderGeometry'||geo.type==='TorusGeometry'||
+          (geo.type==='BoxGeometry'&&!geo.index&&geo.attributes.position.count===900))geo.dispose();
+      });
+      fallback.clear();
+    }
+    src=recv=null;
   });
   const lieRoll=.32;
   function pose(pos,yaw,roll=0){plug.position.copy(pos);plug.rotation.set(0,yaw,roll)}
