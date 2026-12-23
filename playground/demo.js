@@ -225,22 +225,35 @@ function wire(root,d,tint=0xff6722){
   const a=new T.Vector3(),b=new T.Vector3();
   // Leaves the source box through its exit face (slide-park.js cablePorts).
   const exit=d.ports.exit,socket=new T.Vector3(exit.x,exit.y,exit.z);
+  // Rope objects can mutate in place, so remember the exact *blended*
+  // endpoints, not their identity, distance, or a quality threshold.
+  const drawn=new Float64Array((mesh.count+1)*3);
+  let priorLength=0;
   return (rope,tip)=>{
     mesh.visible=!!rope.length;
+    if(!mesh.visible)return;
     a.copy(socket);
+    let previousChanged=false,dirty=false;
     for(let i=1;i<rope.length;i++){
       // Bend the last few links to meet the moving hand and the bank face.
       const remaining=rope.length-1-i;
       b.copy(rope[i]);
       if(i<4)b.lerp(socket,1-i/4);
       if(remaining<4)b.lerp(tip,1-remaining/4);
-      delta.subVectors(b,a);
-      node.position.copy(a).addScaledVector(delta,.5);
-      node.scale.y=delta.length()+.043;
-      node.quaternion.setFromUnitVectors(up,delta.normalize());
-      node.updateMatrix();mesh.setMatrixAt(i-1,node.matrix);a.copy(b);
+      const j=i*3,changed=i>=priorLength||drawn[j]!==b.x||drawn[j+1]!==b.y||drawn[j+2]!==b.z;
+      if(changed||previousChanged){
+        delta.subVectors(b,a);
+        node.position.copy(a).addScaledVector(delta,.5);
+        node.scale.y=delta.length()+.043;
+        node.quaternion.setFromUnitVectors(up,delta.normalize());
+        node.updateMatrix();mesh.setMatrixAt(i-1,node.matrix);dirty=true;
+      }
+      drawn[j]=b.x;drawn[j+1]=b.y;drawn[j+2]=b.z;
+      previousChanged=changed;a.copy(b);
     }
-    mesh.instanceMatrix.needsUpdate=true;
+    priorLength=rope.length;
+    // No redundant matrix upload on a resting or already-connected cable.
+    if(dirty)mesh.instanceMatrix.needsUpdate=true;
   };
 }
 

@@ -1,8 +1,9 @@
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.682.0-dev';
+import {shellSpatialBatch} from './shell-spatial.js?v=0.713.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.592.0-dev';
-import {plantedBanks} from './garden-kit.js?v=0.694.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.714.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.637.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.680.0-dev';
@@ -27,7 +28,7 @@ import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v
 import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.616.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.640.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.711.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.705.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
@@ -56,7 +57,7 @@ import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=loam-1';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.491.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.406.0-dev';
-import {canopyUnderstory} from './canopy-understory.js?v=0.623.0-dev';
+import {canopyUnderstory} from './canopy-understory.js?v=0.710.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.623.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.489.0-dev';
@@ -68,8 +69,8 @@ import {crowdView,viewCamera} from './crowd.js?v=0.677.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.690.0-dev';
-import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.603.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.712.0-dev';
+import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.712.0-dev';
 
 
 
@@ -1284,6 +1285,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   thresholdFallback.name='Pump Hall · original threshold fallback';
   const returnFallback=group(live);
   const galleryOccluders=[],westGallery=[],arenaSolid=[];
+  const transferSlab=group(g); // Same permanent geometry and collision, independent colour submission in the chase cutaway.
   for(const b of d.platforms){
     if(b.pondPart||b.kind==='splash')continue; // authored splash kit, invisible collision proxies
     if(b.kind==='worksReturn'){
@@ -1411,6 +1413,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       box(g,palette.wall,b.x-O,(base+7.76)/2,(51+end)/2,b.w,7.76-base,end-51);
       box(g,palette.wall,b.x-O,21-b.thickness/2,(end+b.z+b.d/2)/2,b.w,b.thickness,b.z+b.d/2-end);
       box(ticketRock,palette.wall,b.x-O,(21+7.76)/2,(51+end)/2,b.w,21-7.76,end-51);
+      continue;
+    }
+    if(b.kind==='pumpWall'&&b.w===2&&Math.abs(b.x-O-d.works.site.dx-144)<.001){
+      box(transferSlab,palette.pumpWall,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
       continue;
     }
     const platform=box(b.kind==='reeds'?nursery.backup:b===d.orange.summit.land||b===d.orange.summit.deck?summitFurniture:g,b===d.corridor.north?0x91694e:palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
@@ -6469,12 +6475,33 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   nursery.install();
   if(westCore)g.add(westCore); // Keep the guarded span last in the batch.
   const shellBake=bake(g,'Basin Plaza rock banking and wave toes');
-  let shellCells=null;
-  function refreshShellCells(){
-    retireSpatialBatch(shellCells);
-    if(shellBake){shellBake.visible=true;shellCells=spatialBatch(shellBake,'Basin sandstone cell',40);}
+  let shellCells=null,shellGeneration=0;
+  function refreshShellCells(initial=false){
+    retireSpatialBatch(shellCells);shellCells=null;
+    if(!shellBake)return;
+    shellBake.visible=true;
+    const generation=++shellGeneration;
+    if(initial){shellCells=spatialBatch(shellBake,'Basin sandstone cell',40);return}
+    // The shell has just been fitted to newly installed art. Keep its
+    // updated whole draw as fallback; do not rebuild the spatial index on
+    // the asset-install frame (RailEnd and WestOutcrop stalled on iPhone).
+    const geometry=shellBake.geometry;
+    geometry.computeBoundingSphere();
+    const current=()=>generation===shellGeneration&&geometry===shellBake.geometry&&shellBake.parent===g;
+    void shellSpatialBatch(shellBake,'Basin sandstone cell',40,current).then(root=>{
+      if(!root)return;
+      if(!current()){retireSpatialBatch(root);return}
+      g.add(root);shellCells=root;shellBake.visible=false;
+    }).catch(error=>{console.warn('Keeping whole basin shell',error)});
   }
-  if(shellBake){shellBake.userData.fixedSun=true;gapFinish.bedBake(shellBake.material);summitLighting.underpass(shellBake.material);refreshShellCells()}
+  if(shellBake){shellBake.userData.fixedSun=true;gapFinish.bedBake(shellBake.material);summitLighting.underpass(shellBake.material);refreshShellCells(true)}
+  const transferWall=bake(transferSlab,'Crawler corridor static end wall');
+  if(transferWall&&shellBake){
+    transferWall.name='Crawler corridor static end wall';
+    transferWall.geometry.setAttribute('ssKind',new T.BufferAttribute(new Uint8Array(transferWall.geometry.attributes.position.count),1));
+    transferWall.material.dispose();transferWall.material=shellBake.material;
+    transferWall.userData.fixedSun=true;
+  }
   // Only the first bay and south end of the old west Macro3 buttress.
   // Keep the full rock if either the legacy shape or the carving changes.
   const endWall=d.platforms.find(b=>b.kind==='wall'&&b.x-O===-36&&b.z===-91.65&&

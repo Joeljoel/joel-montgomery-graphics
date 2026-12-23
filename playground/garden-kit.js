@@ -121,17 +121,48 @@ export function plantedBanks(parent){
       if([...units.values()].some(o=>o.material.map!==atlas))return;
       const matte=new T.MeshLambertMaterial({name:'Gardens | matte',vertexColors:true,
         map:atlas,side:T.DoubleSide});
-      for(const [name,sites] of cells){
-        const parts=sites.map(([key,pose])=>units.get(key).geometry.clone().applyMatrix4(pose));
-        const geo=mergeGeometries(parts);
-        if(!geo)return;
-        geo.computeBoundingSphere();
-        const batch=new T.Mesh(geo,matte);
-        batch.name='Garden539 '+name;batch.receiveShadow=true;
-        next.add(batch);
-      }
-      parent.add(next);for(const m of [...next.children])staticSpatialBatch(m,32);retireSpatialBatch(oldCells);backup.removeFromParent();previous.geometry.dispose();previous.material.dispose();
-      for(const m of extra){m.removeFromParent();m.geometry.dispose()}
+      // Keep the existing garden visible while flattening the same authored
+      // modules and assembling their exact culling cells in short slices.
+      const trace=null;
+      if(trace)trace.pending++;
+      void (async()=>{
+        let started=performance.now(),committed=false;
+        const spatial=[];
+        const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'Gardens build',phase:'install',start:started,end,ms:end-started});if(trace.events.length>600)trace.events.shift()}};
+        const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));started=performance.now()};
+        try{
+          await yieldSlice();
+          for(const [name,sites] of cells){
+            const parts=[];
+            for(const [key,pose] of sites){
+              if(performance.now()-started>=5)await yieldSlice();
+              parts.push(units.get(key).geometry.clone().applyMatrix4(pose));
+            }
+            if(performance.now()-started>=5)await yieldSlice();
+            const geo=mergeGeometries(parts);
+            for(const part of parts)part.dispose();
+            if(!geo)return;
+            geo.computeBoundingSphere();
+            const batch=new T.Mesh(geo,matte);
+            batch.name='Garden539 '+name;batch.receiveShadow=true;
+            next.add(batch);
+          }
+          next.visible=false;parent.add(next);
+          for(const m of [...next.children]){
+            if(performance.now()-started>=5)await yieldSlice();
+            const batch=staticSpatialBatch(m,32);
+            if(batch)spatial.push(batch);
+          }
+          // Commit all clusters together. There is never a bare intermediate
+          // bank or duplicate foliage draw while assets are being installed.
+          retireSpatialBatch(oldCells);backup.removeFromParent();previous.geometry.dispose();previous.material.dispose();
+          for(const m of extra){m.removeFromParent();m.geometry.dispose()}
+          next.visible=true;committed=true;
+        }finally{
+          mark();if(trace)trace.pending--;
+          if(!committed){for(const root of spatial)retireSpatialBatch(root);next.removeFromParent();for(const m of next.children)if(m.isMesh)m.geometry.dispose();matte.dispose()}
+        }
+      })().catch(error=>{if(trace)trace.failures.push({name:'Gardens build',error:String(error).slice(0,120)});console.warn('Keeping garden placeholders',error)})
     },'0.539.0-dev');
   }
   return {backup,retire,orchard,shrub,meadow,datePalm,grove,planter,ridge,border,island,install};

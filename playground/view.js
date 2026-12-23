@@ -21,7 +21,7 @@ import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.700.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.703.0-dev';
 import {bossEffects} from './boss-view.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.640.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.711.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
@@ -248,9 +248,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.709.0-dev';
-import {landView} from './world.js?v=0.690.0-dev';
-import {slideParkView} from './demo.js?v=0.690.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.714.0-dev';
+import {landView} from './world.js?v=0.712.0-dev';
+import {slideParkView} from './demo.js?v=0.712.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.
