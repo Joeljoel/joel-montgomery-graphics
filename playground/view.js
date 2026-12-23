@@ -1,4 +1,4 @@
-import {worksOccludedRender} from './works-occlusion.js?v=0.685.0-dev';
+import {worksOccludedRender} from './works-occlusion.js?v=0.709.0-dev';
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=pond-service-1';
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
 import {wonderAt} from './opening-montage.js?v=0.661.0-dev';
@@ -248,7 +248,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.701.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.709.0-dev';
 import {landView} from './world.js?v=0.690.0-dev';
 import {slideParkView} from './demo.js?v=0.690.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -1580,7 +1580,7 @@ export function createView(game){
     const present=model.visible;
     if(tour&&!tour.joelbot)model.visible=false;
     shell?.chooseSpatial?.(camera,renderer);
-    worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.());
+    worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.());
     model.visible=present;
   }
   // Build the added cast and draw each happy shot once, a few pixels wide, under the walk-up

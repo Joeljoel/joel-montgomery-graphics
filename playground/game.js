@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.704.0-dev';
+const buildVersion='0.709.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -3370,12 +3370,15 @@ function advancePlunge(dt){
   plunge.age+=dt;
   const t=Math.min(1,plunge.age/plunge.duration);
   const u=t<.12?t*smooth(t/.12):t;
-  const depth=4*plunge.depth*u*(1-u);
+  let depth=4*plunge.depth*u*(1-u);
+  const bed=demo?.greybox?basin():null;
+  if(bed?.solidBed==='raftRollers')depth=Math.min(depth,Math.max(0,floatY-bed.floorAt(p.x,p.z)-.18));
   if(!plunge.lift)plunge.deepest=Math.max(plunge.deepest,depth);
   if(plunge.lift){
     plunge.liftAge+=dt;
     p.y=Math.min(floatY,p.y+dt*plunge.lift*(.6+.4*smooth(plunge.liftAge/.055)));
   }else p.y=floatY-depth;
+  if(bed?.solidBed==='raftRollers')p.y=Math.max(p.y,bed.floorAt(p.x,p.z)+.18);
   const panel=demo?.tutorial?.fence??(demo?.entry&&p.z>100?demo.entry.fence:demo?.wing?.partition);
   if(panel&&inBounds(panel,p.x,p.z)&&p.y>panel.base-1.13){
     p.y=panel.base-1.13;p.vz=p.z>=panel.z?4:-4;

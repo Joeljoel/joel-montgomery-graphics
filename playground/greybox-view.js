@@ -28,7 +28,7 @@ import {pressureKit} from './pressure-kit.js?v=0.395.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.616.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.640.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.687.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.705.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.541.0-dev';
@@ -1283,7 +1283,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   const thresholdFallback=group(live),thresholdWalls=[];
   thresholdFallback.name='Pump Hall · original threshold fallback';
   const returnFallback=group(live);
-  const galleryOccluders=[],westGallery=[];
+  const galleryOccluders=[],westGallery=[],arenaSolid=[];
   for(const b of d.platforms){
     if(b.pondPart||b.kind==='splash')continue; // authored splash kit, invisible collision proxies
     if(b.kind==='worksReturn'){
@@ -1418,6 +1418,19 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // not the roof, gates, glass, destructible wall or any arbitrary collider.
     if(b.kind==='pumpWall'&&b.x-O===118&&b.w===82&&b.d===2&&b.h===33&&b.thickness===33&&(b.z===11||b.z===65))
       galleryOccluders.push({b,z:b.z===11?12:64,x0:b.x-40.9,x1:b.x+40.9,y0:.10,y1:32.90});
+    // Match only the four original solid arena walls/returns. The
+    // destructible gate, ceiling and later interior scenery are excluded.
+    if(b.kind==='pumpWall'&&b.h===33&&!b.arenaPart){
+      const {dx, dz}=d.works.site, A=d.works.arena413, lx=b.x-O-dx,lz=b.z-dz,near=(a,v)=>Math.abs(a-v)<.001;
+      if(A&&near(lz,(A.outer[2]+A.inner[2])/2)&&near(b.w,A.outer[1]-A.outer[0]))
+        arenaSolid.push({b,z:A.camera.z0,x0:b.x-b.w/2+.1,x1:b.x+b.w/2-.1,y0:.1,y1:32.9});
+      else if(A&&near(lx,(A.inner[1]+A.outer[1])/2)&&near(b.d,A.outer[3]-A.outer[2]))
+        arenaSolid.push({b,x:A.camera.x1,z0:b.z-b.d/2+.1,z1:b.z+b.d/2-.1,y0:.1,y1:32.9});
+      else if(A&&near(lx,(A.outer[0]+A.inner[0])/2)&&near(lz,(A.outer[2]-22)/2))
+        arenaSolid.push({b,x:O+dx+A.inner[0],z0:b.z-b.d/2+.1,z1:b.z+b.d/2-.1,y0:.1,y1:32.9});
+      else if(A&&near(lx,(165+A.inner[1])/2)&&near(lz,(-8+A.outer[3])/2))
+        arenaSolid.push({b,z:b.z-b.d/2,x0:b.x-b.w/2+.1,x1:b.x+b.w/2-.1,y0:.1,y1:32.9});
+    }
     if(b.kind==='pumpWall'&&b.x-O===68&&b.w===2&&(
         b.z===25&&b.d===26&&b.h===20&&b.thickness===20||
         b.z===22&&b.d===20&&b.h===32&&b.thickness===12))westGallery.push(b);
@@ -1683,7 +1696,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   chuteSheet.name='Raft crossing water';
   // The flat hull rides at feed.high before bob and load. Allow for the
   // trough of the wave plus a loaded ground pound. Keep the real bed below.
-  const baseY=floorTop-.55,rollerRadius=.38,rollerY=F.high-.75-rollerRadius;
+  const baseY=floorTop-.55,rollerRadius=CH.rollerBed.radius,rollerY=CH.rollerBed.top-rollerRadius;
   for(const z of [CH.z0+.15,CH.z1-.15]){
     box(g,0x4f6a74,sheetMid,(baseY+CH.top-.1)/2,z,fw,CH.top-.1-baseY,.3);
     box(g,navy,sheetMid,rollerY,z+Math.sign(cz-z)*.21,fw,.55,.25);
@@ -1691,7 +1704,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   box(g,0x173343,CH.x0+.05,(baseY+CH.surface)/2,cz,.1,CH.surface-baseY,cd-.6);
   box(g,0x324a60,FL.x1-.05,(baseY+F.high-.45)/2,cz,.1,F.high-.45-baseY,cd-.6);
   {
-    const step=1.05,count=Math.floor((fw-1.2)/step)+1;
+    const step=CH.rollerBed.step,count=Math.floor((fw-1.2)/step)+1;
     const drum=new T.CylinderGeometry(rollerRadius,rollerRadius,sheetW-.18,16).rotateX(Math.PI/2);
     const bed=new T.InstancedMesh(drum,new T.MeshPhongMaterial({color:0xffffff,shininess:28,specular:0x2a414e}),count);
     const m=new T.Matrix4(),c=new T.Color();
@@ -1891,7 +1904,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       return {on,line,glow,live:root.getObjectByName(name+'_live'),dead:root.getObjectByName(name+'_dead')};
     });
     live.add(root);shallows.visible=false;quick.geometry.dispose()
-  },'reedwater-694');
+  },'reedwater-707');
   // Knotted wire with an actual submerged opening below the short screens.
   const twine=document.createElement('canvas');twine.width=twine.height=64;
   const ctx=twine.getContext('2d');ctx.strokeStyle='#194452';ctx.lineWidth=4;
@@ -6974,6 +6987,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       (westGallery.length===2&&westGallery.every(b=>!b.broken)?
         [...galleryOccluders,{x:O+69,z0:12.1,z1:31.9,y0:.1,y1:31.9},{x:O+69,z0:32.1,z1:37.9,y0:.1,y1:19.9}]:galleryOccluders):null;
 
+  shell.arenaOccluders=()=>d.active&&g.visible&&arenaSolid.length===4&&arenaSolid.every(w=>!w.b.broken)&&
+      shellBake?.parent===g&&(shellBake.visible||shellCells?.parent===g&&shellCells.visible)&&
+      !shellBake.material.transparent&&shellBake.material.depthWrite&&shellBake.material.colorWrite?
+      {bounds:d.works.arena413.camera,walls:arenaSolid}:null;
   return shell;
 }
 

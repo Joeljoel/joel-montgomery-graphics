@@ -1180,6 +1180,9 @@ function createGreybox(){
   const chute={x0:west,x1:intake,z0:farZ,z1:nearZ,pitch,top:12,surface:11.55,span:span+3,
     feed:{x0:flatStart,x1:intake,low:7,high:10.6},flat:{x0:lip,x1:flatStart},outlet:{x0:west,x1:lip,clear:12.35},
     lanes:[{z:centerZ+pitch,v:-1.6,flow:-4.4},{z:centerZ,v:-1.1,flow:-3.6},{z:centerZ-pitch,v:-1.8,flow:-4.8}],rafts:[],clock:0};
+  // Close-spaced submerged drums. Their gaps are narrower than Joelbot;
+  // treat their upper tangent plane as a continuous solid swim/dive floor.
+  chute.rollerBed={radius:.38,top:chute.feed.high-.75,step:1.05};
   // The cover slopes down towards the water, opposite the roller bed.
   // The metal deck is walkable from the open end. Only the bank sides have rails.
   chute.coverAt=x=>13.05+1.15*clamp((x-flatStart)/(intake-flatStart));
@@ -2333,7 +2336,8 @@ null].map((spot,i)=>{
   const ch=hillside.chute;
   const crossingWater={
     x:origin+(ch.flat.x0+ch.flat.x1)/2,z:(ch.z0+ch.z1)/2,
-    w:ch.flat.x1-ch.flat.x0,d:ch.z1-ch.z0,h:hillside.chuteBed.h,surface:ch.surface
+    w:ch.flat.x1-ch.flat.x0,d:ch.z1-ch.z0,h:hillside.chuteBed.h,surface:ch.surface,
+    floorAt:()=>ch.rollerBed.top,solidBed:'raftRollers'
   };
   d.waterAt=p=>tutorial?.pools.find(b=>b.contains(p.x,p.z))??(water.surface>.05&&inside(water,p)?water:inside(runout,p)?runout:inside(wave,p)?wave:inside(reeds.water,p)?reeds.water:inside(crossingWater,p)?crossingWater:null);
   // v0.374: reeling a dropped lead from partway along it needs a clear reach at hand height,

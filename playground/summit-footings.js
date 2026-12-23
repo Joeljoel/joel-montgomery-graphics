@@ -152,6 +152,16 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
     },'0.585.0-dev');
     // Use the exact swept underside, even when the opaque GLB replaces its
     // draw. Never discover supports by scanning the other rides at crossings.
+    const trace=null;
+    if(trace)trace.pending++;
+    void (async()=>{
+    let sliceStart=performance.now();
+    const record=()=>{
+      const end=performance.now();
+      if(trace){trace.events.push({name:'SummitKit supports',phase:'install',start:sliceStart,end,ms:end-sliceStart});if(trace.events.length>600)trace.events.shift()}
+    };
+    const yieldSlice=async()=>{record();await new Promise(resolve=>setTimeout(resolve,0));sliceStart=performance.now()};
+    await yieldSlice();
     frame.updateWorldMatrix(true,true);
     const on=(b,x,z)=>b.contains?b.contains(x,z):Math.abs(b.x-x)<b.w/2&&Math.abs(b.z-z)<b.d/2;
     function baseSize(x,z,foot){
@@ -177,6 +187,7 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
     for(const [parent,candidates] of runs){
       const placements=[],shoes=new Map(),ready=new T.Group();
       for(const c of candidates){
+        if(performance.now()-sliceStart>=6)await yieldSlice();
         const {y,foot,face}=c;
         let {x,z}=c;
         // Pull only the outboard dish post off the curb onto the same slab.
@@ -221,13 +232,16 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
           Pivot:new T.Matrix4().makeTranslation(x,pivot,z)
         });
       }
+      if(performance.now()-sliceStart>=6)await yieldSlice();
       for(const [sector,group] of shoes){
+        if(performance.now()-sliceStart>=6)await yieldSlice();
         const shoe=new T.Mesh(mergeGeometries(group.map(s=>s.fit.geo)),steel);
         shoe.name='Summit Saddle '+sector;shoe.receiveShadow=true;
         shoe.userData.contacts=group.map(({fit,pose})=>({pose,min:fit.min,max:fit.max}));
         ready.add(shoe);
       }
       for(const n of [Column,Socket,Pivot,Plinth]){
+        if(performance.now()-sliceStart>=6)await yieldSlice();
         const matrices=placements.map(p=>p[n.name]).filter(Boolean);
         if(!matrices.length)continue;
         const batch=new T.InstancedMesh(n.geometry,n===Plinth?stone:steel,matrices.length);
@@ -237,18 +251,30 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       }
       // Use the solved mount lines: no fictitious cast for skipped shoes.
       const shade=sceneryShadows(ready);
+      Column.geometry.computeBoundingBox();
       for(const p of placements){
-        const column=p.Column,src=Column.geometry;src.computeBoundingBox();
+        if(performance.now()-sliceStart>=6)await yieldSlice();
+        const column=p.Column,src=Column.geometry;
         const low=new T.Vector3(0,src.boundingBox.min.y,0).applyMatrix4(column);
         const high=new T.Vector3(0,src.boundingBox.max.y,0).applyMatrix4(column);
         const r=Math.max(Math.abs(src.boundingBox.min.x),Math.abs(src.boundingBox.max.x))*.87;
         shade.rod(low.toArray(),high.toArray(),r,'Slide support beams',6);
       }
+      if(performance.now()-sliceStart>=6)await yieldSlice();
       shade.build();
-      // Retire the originals only once every replacement batch is built.
-      parent.add(ready);
-      for(const m of [...ready.children]){if(m.name.startsWith("Summit Saddle"))staticSpatialBatch(m,24);else if(m.isInstancedMesh)staticInstanceBatch(m,32);}
+      // Stage the exact support replacement offscreen while partitioning it.
+      // Reveal the complete run atomically, retaining originals until ready.
+      ready.visible=false;parent.add(ready);
+      for(const m of [...ready.children]){
+        if(performance.now()-sliceStart>=6)await yieldSlice();
+        if(m.name.startsWith("Summit Saddle"))staticSpatialBatch(m,24);
+        else if(m.isInstancedMesh)staticInstanceBatch(m,32);
+      }
+      ready.visible=true;
       for(const p of placements)p.support.retire();
     }
+    record();
+    })().catch(error=>{if(trace)trace.failures.push({name:'SummitKit supports',error:String(error).slice(0,120)});console.warn('Keeping original Summit supports',error)})
+      .finally(()=>{if(trace)trace.pending--});
   },'0.288.0-dev');
 }
