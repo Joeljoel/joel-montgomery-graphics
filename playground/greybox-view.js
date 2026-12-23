@@ -26,16 +26,17 @@ import {canopyGrove} from './canopy-grove.js?v=0.792.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.659.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
+import {wheelWestRock} from './wheel-west-rock.js?v=0.826.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.801.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
-import {worksPitView} from './works-pit-view.js?v=0.821.0-dev';
+import {worksPitView} from './works-pit-view.js?v=0.824.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.801.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.826.0-gapbanks1';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.809.0-dev';
@@ -50,8 +51,9 @@ import {canopyRim,rimSection} from './canopy-rim.js?v=0.767.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.775.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
-import {rimPlant} from './rim-plant.js?v=0.805.0-dev';
-import {sipsRock} from './sips-rock.js?v=0.805.0-dev';
+import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
+import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.826.0-gapbanks1';
+import {sipsRock} from './sips-rock.js?v=0.824.0-gapwest1';
 import {lagoonTrim} from './lagoon-trim.js?v=0.580.0-dev';
 import {bayDetail} from './bay-detail.js?v=0.173.0-dev';
 import {terraceBloom} from './terrace-bloom.js?v=0.173.0-dev';
@@ -1253,7 +1255,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   }
 
   const nursery=plantedBanks(live);
-  const wheelCore=group(live),westFallback=group(live),bankPanel=group(live);
+  const wheelCore=group(live),bankPanel=group(live);
   const gapFinish=gapStone(d),shade=sceneryShadows(live);
   const summitFurniture=group(live);
   summitFurniture.name='Summit · original boarding furniture fallback';
@@ -1400,26 +1402,28 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     if(b===d.palm.pad||b===d.orange.pad||b.kind==='canyon'||b.kind==='riverStone'||b.hydro)continue;  // v0.97 Sun Wheel intake pieces: drawn with the installation
     if(b===d.bank&&d.canopy?.hydro){  // v0.97: the bank keeps its collision; its drawn block leaves the turbine pit open
       const P=d.canopy.hydro.pit,x0=b.x-O-b.w/2,x1=b.x-O+b.w/2,z0=b.z-b.d/2,z1=b.z+b.d/2,y0=b.h-b.thickness,c=0xc3895f;
+      const cut=z1-BANK_CUT; // the fitted ledges (gap-banks.js) fill the front
       const slab=(ax,bx,az,bz,top)=>box(g,c,(ax+bx)/2,(y0+top)/2,(az+bz)/2,bx-ax,top-y0,bz-az);
       // Remove only the bank's south plane behind the two carved spans.
       // Keep its original panel until the validated bank export is ready.
-      const main=slab(x0,P.x0,z0,z1,b.h),geo=main.geometry.clone();
+      const main=slab(x0,P.x0,z0,cut,b.h),geo=main.geometry.clone();
       const n=geo.attributes.normal,ix=[];
       for(const i of geo.index.array)if(n.getZ(i)<.99)ix.push(i);
       geo.setIndex(ix);geo.clearGroups();main.geometry=geo;
       const face=(parent,a,b,lo,hi)=>part(parent,new T.PlaneGeometry(b-a,hi-lo),c,(a+b)/2,(hi+lo)/2,z1);
-      face(g,x0,-16.5,y0,b.h);face(g,-5.75,P.x0,y0,b.h);
-      face(g,-16.5,-5.75,y0,-.05);face(bankPanel,-16.5,-5.75,-.05,b.h);
-      slab(P.x0,x1,z0,P.z0,b.h);slab(P.x0,x1,P.z1,z1,b.h);slab(P.x0,x1,P.z0,P.z1,P.floor);
+      face(g,x0,-16.5,y0,b.h);g.children.at(-1).position.z=cut;
+      slab(P.x0,x1,z0,P.z0,b.h);slab(P.x0,x1,P.z1,cut,b.h);slab(P.x0,x1,P.z0,P.z1,P.floor);
       continue;
     }
+    // The seabed is drawn in gap-banks.js. The flat floor stays just below it as a backstop.
+    if(b.kind==='gap'){box(g,palette.gap,b.x-O,b.h-.35-b.thickness/2,b.z,b.w,b.thickness,b.d);continue}
     if(b.kind==='wall'&&b.x===O&&b.z===-122&&b.h===32&&b.w===78&&b.d===6){
       rockPart(box(wheelCore,palette.wall,0,12,-122,78,40,6),ROCK.high,'Old north/west Gap wall core');
       continue;
     }
     if(b===d.canopy.hydro.wheel.ridge){
-      // Keep the solid ridge, its top and the three other sides. Only
-      // the two exposed planes above the paving gives way to the carving.
+      // Keep the solid ridge, its top and the hidden sides. The two exposed
+      // planes above the paving belong to the fitted ledges (wheel-west-rock.js).
       const core=box(g,0xa06345,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
       const geo=core.geometry.clone(),ix=[],n=geo.attributes.normal;
       for(const k of geo.index.array)if(n.getX(k)<.99&&n.getZ(k)<.99)ix.push(k);
@@ -1430,7 +1434,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         part(root,new T.PlaneGeometry(b.w,hi-lo),core.material,b.x-O,(hi+lo)/2,b.z+b.d/2);
       };
       face(g,b.h-b.thickness,9.44);
-      face(westFallback,9.44,b.h);
       continue;
     }
     if(b.cut&&b!==d.eastWall){cutWall(palette.wall??white,[[33,b.z+b.d/2],[33,b.z-b.d/2],[39,b.z-b.d/2]],b.h-b.thickness,b.h);continue}
@@ -4460,56 +4463,18 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     slab.clearGroups();slab.setIndex(keep);
     gapFinish.wall(slab,stone);
     const paving=part(g,slab,stone,0,0,0);
-    // The exact native-ray confirmed old strip on the Hub side of the Gap.
-    // Keep every original surface while the optional inset panel loads.
-    const facade=12.41816,originalGapFace=slab.index;
-    const candidateIds=[],unchanged=[],rim=new Map(),N=slab.attributes.normal,gapUV=slab.attributes.uv;
-    for(let i=0;i<originalGapFace.count;i+=3){
-      const ix=[originalGapFace.getX(i),originalGapFace.getX(i+1),originalGapFace.getX(i+2)];
-      if(ix.every(j=>Math.abs(vertices.getX(j))<=facade&&vertices.getY(j)>38.34&&
-        Math.abs(N.getZ(j))<.001&&N.getY(j)>.92&&gapUV.getX(j)<-1.0)){
-        candidateIds.push(...ix);
-        for(const j of ix)rim.set(vertices.getX(j),-vertices.getY(j));
-      }else unchanged.push(...ix);
+    // The Hub side of the Gap is fitted ledges (gap-banks.js), carved back from this line.
+    // Take away only the flat fascia between them, signed by gapFinish.wall.
+    {
+      const ids=slab.index,uv=slab.attributes.uv,N=slab.attributes.normal,rest=[];
+      for(let i=0;i<ids.count;i+=3){
+        const ix=[ids.getX(i),ids.getX(i+1),ids.getX(i+2)];
+        if(ix.every(j=>uv.getX(j)<-1&&Math.abs(N.getZ(j))<.01&&vertices.getX(j)>-17&&vertices.getX(j)<33.1))continue;
+        rest.push(...ix);
+      }
+      slab.setIndex(rest);
     }
-    // Face-chain verification: never guess another region if the authored outline changed.
-    if(candidateIds.length===180&&rim.size===31){
-      const chain=Array.from(rim).sort((a,b)=>a[0]-b[0]);
-      const sourceZ=x=>{
-        for(let j=1;j<chain.length;j++){
-          const a=chain[j-1],b=chain[j];
-          if(x<=b[0]+.0002)return T.MathUtils.lerp(a[1],b[1],T.MathUtils.clamp((x-a[0])/(b[0]-a[0]),0,1));
-        }
-        return chain.at(-1)[1];
-      };
-      parkAsset('HubGapStrataFront',kit=>{
-        const m=kit.getObjectByName('HubGapStrataFront'),g=m?.geometry,p=g?.attributes.position;
-        if(!m?.isMesh||!p||m.userData.removedFaces!==60||m.userData.height!==8||!g.index)return;
-        kit.updateMatrixWorld(true);
-        const bnd=new T.Box3().setFromObject(kit);
-        if(Math.abs(bnd.min.x-chain[0][0])>.002||Math.abs(bnd.max.x-chain.at(-1)[0])>.002||
-           Math.abs(bnd.min.y)>.001||Math.abs(bnd.max.y-P)>.001||!m.matrixWorld.equals(new T.Matrix4()))return;
-        const coords=new Float32Array(p.count*2);
-        let maxInset=0;
-        for(let i=0;i<p.count;i++){
-          const x=p.getX(i),y=p.getY(i),z=p.getZ(i),base=sourceZ(x),inset=z-base;
-          if(inset<-.003||inset>.85)return;
-          if((Math.abs(x)>12.417||y<.0001||y>P-.0001)&&Math.abs(inset)>.003)return;
-          maxInset=Math.max(maxInset,inset);
-          // Exactly the pre-existing signed wall atlas path. No new side
-          // material, texture, sampler, vertex shader, or colour key.
-          coords[i*2]=-2+(Math.atan2(x-C.x,C.z-base)+.490)/1.4;
-          coords[i*2+1]=y/P;
-        }
-        g.setAttribute('uv',new T.BufferAttribute(coords,2));
-        m.material=stone;
-        m.castShadow=paving.castShadow;m.receiveShadow=paving.receiveShadow;
-        kit.name='Gap · fitted Hub-side strata';
-        m.userData.gapFace={retired:60,formed:g.index.count/3,maxInset};
-        slab.setIndex(unchanged);
-        live.add(kit);
-      },'gap-hub-strata-a1');
-    }
+    gapBanks(live,d);
 
     const path=d.palm.path,x=path.x-O,z=path.z,plazaEnd=x+path.w/2+2;
     const approach=new T.Shape([
@@ -5890,6 +5855,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const m=box(outletHold,0xb46e46,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
     stoneSkin(m,ROCK.wet,'Fallback · Palm outlet retaining');
   }
+  // Closes the old dead-end strip until the fitted wall is in, and stays if it never loads.
+  const closeHold=group(live),shut=d.feed.closure;closeHold.name='Gap bank closure fallback';
+  stoneSkin(box(closeHold,0xb46e46,shut.x-O,shut.h-shut.thickness/2,shut.z,shut.w,shut.thickness,shut.d),ROCK.natural,'Fallback · Gap bank closure');
   rod(outletHold,0x7b93a3,f.x-.95,f.y+1.34,f.z,1.6,1.9).rotation.z=Math.PI/2;
   const face=d.feed.canopy,returnPipe=group(live,face.x,face.y,face.z);
   returnPipe.name='Canopy Gap outlet';returnPipe.rotation.y=Math.PI;
@@ -5919,6 +5887,22 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     live.add(kit);outletHold.removeFromParent();
     outletHold.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
+    // One fitted wall from the Hub shoulder to the Sun Wheel rock (source authoring/gap_west_strata.py).
+    // It replaces the kit's three stone meshes and their ferns. The outlet hardware is untouched.
+    parkAsset('GapWestStrata',wall=>{
+      const rock=wall.getObjectByName('GapWestStrata'),leaves=wall.getObjectByName('GapWestLeaves');
+      if(!rock?.geometry?.attributes.color||!leaves?.geometry?.attributes.color||rock.userData.gapWest!==1)return;
+      stoneSkin(rock,ROCK.natural,'Gap west wall · fitted ledges',undefined,.24,true);
+      leaves.material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+      rock.castShadow=rock.receiveShadow=leaves.castShadow=leaves.receiveShadow=true;
+      for(const o of [rock,leaves]){o.updateMatrix();o.matrixAutoUpdate=false}
+      wall.name='Gap · fitted west wall';live.add(wall);
+      for(const name of ['Recessed_face','Rocky_returns','Back_and_lip','Ledge_ferns']){
+        const old=kit.getObjectByName(name);
+        if(old){old.removeFromParent();old.geometry.dispose()}
+      }
+      closeHold.removeFromParent();closeHold.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
+    },'gap-west-a1');
   },'0.585.0-dev');
   // The flow: a tapering tube on the real ballistic arc from inside the mouth down to the current water (or the dry
   // floor). It grows out of the mouth at the Pump 1 activation beat; a restored save starts with it already running.
@@ -6493,7 +6477,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
     }
     const wheelCoreBake=bake(wheelCore,'Original east and back retaining walls');
-    dressWheelPlaza(live,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback,wheelCoreBake,nursery);
+    dressWheelPlaza(live,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCoreBake,nursery);
 
     const boardingBake=bake(summitFurniture);
     const matchDeck=(b,x,h,z,w,d)=>Math.abs(b.x-O-x)<.001&&Math.abs(b.h-h)<1e-5&&b.z===z&&b.w===w&&b.d===d;
@@ -9096,7 +9080,7 @@ function summitReturnNet(parent,leg,{arch,sides},fabric){
 
 
 // The tower bolts to the isolated upper bench. All coordinates are park-local.
-function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback,wheelCoreBake,nursery){
+function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCoreBake,nursery){
   const g=group(parent),steel=0x456f89,steelHi=0x92c5dc,gold=0xffb52d,teal=0x097888,navy=0x163854;
   const h=W.ridge.h,deck=S.deck.h,frame=deck+4.55;
   const rearFallback=group(g);
@@ -9158,14 +9142,12 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
   floor.rect(26.6,33,-119,-108.6,9.512,0xedc395);
   floor.rect(-33,-16.7,-119,-68,h+.012,0xedc395);
   floor.draw(g);
-  // Original scenery seed after the retired paving print's 16 × 9 samples.
-  let seed=242722276;
+  // The seed the retired paving print and west bluffs left behind, so everything below keeps its shape.
+  let seed=76876540;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
-  // Non-climbable outcrops stay on the retaining mass, with a recessed
-  // vertical reveal at the car transfer.
+  // Non-climbable outcrops stay on the retaining mass.
   const tones=[0xbd7951,0xcb8c5e,0xd59b68,0xdcac79,0xb9714f];
   const leaf=new T.IcosahedronGeometry(1,0),colors=[0x126745,0x3d8d37,0x77ad38,0x94bb38];
-  const westFronds=[];
   function spray(x,y,z,r,root=g){
     for(let i=0;i<11;i++){
       const a=i*2.4,s=r*(.68+.38*rand());
@@ -9181,32 +9163,27 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
     for(let j=0;j<rows;j++)for(let i=0;i<n;i++){
       const t=(i+.5+((i&&i<n-1)?(.36*Math.sin(j*2.78+i*.52)):0))*len/n;
       const y=base+(j+.5+.14*Math.sin(i*1.13+j*.93))*height/rows;
-      const transfer=along&&base===9.5&&Math.abs(z-t-W.land.z)<10;
-      const reach=transfer?.35:depth*(.63+rand()*.32)*(1-j*.09);
+      const reach=depth*(.63+rand()*.32)*(1-j*.09);
       const geo=new T.CylinderGeometry(1,1,1,10,4),pos=geo.attributes.position;
       const pitch=(rand()-.5)*.17;
       for(let k=0;k<pos.count;k++){
         const u=pos.getX(k),v=pos.getY(k),w=pos.getZ(k),bevel=Math.abs(v)>.45?.76:1;
         const rise=(v*1.42+pitch*u+.045*w)*height/rows;
-        pos.setXYZ(k,(u*bevel+v*.19)*len/n*.84,Math.min(base+height-y-(transfer?.16:0),rise),(w*bevel-v*.22)*reach);
+        pos.setXYZ(k,(u*bevel+v*.19)*len/n*.84,Math.min(base+height-y,rise),(w*bevel-v*.22)*reach);
       }
       geo.computeVertexNormals();
       const X=x+(along?0:t),Z=z-(along?t:0);
       rockPart(part(rockGroup,geo,tones[Math.floor(rand()*5)],X,y,Z),ROCK.natural).rotation.y=along?Math.PI/2:0;
       if(reach>.5&&(j===rows-1||rand()<.46)){
         const px=X+(along?reach*.72:0),pz=Z+(along?0:reach*.72),py=Math.min(y+.45*height/rows,base+height);
-        const root=rockGroup===westFallback?new T.Group():g;
-        if(root!==g)westFronds.push({root,py,pz,px,along});
-        spray(px,py,pz,.85+rand()*.65,root);
+        spray(px,py,pz,.85+rand()*.65);
         for(let k=0;k<10;k++){
-          const m=part(root,leaf,colors[k%4],px+(along?.3:0)+.13*Math.sin(k),py-k*.3,pz+(along?0:.3)+.14*Math.cos(k));
+          const m=part(g,leaf,colors[k%4],px+(along?.3:0)+.13*Math.sin(k),py-k*.3,pz+(along?0:.3)+.14*Math.cos(k));
           m.scale.set(.27,.45,.29);m.rotation.z=k%2?.65:-.65;
         }
       }
     }
   }
-  bluff(-16.7,-68,51,true,9.5,16.4,5,2.1,westFallback);
-  bluff(-33,-68,16.3,false,9.5,16.4,5,2.65,westFallback);
   bluff(-33,-68,51,true,h,4.1,2,.86);
   bluff(-33,-119,58,false,9.5,22.5,6,3.8,rearFallback);
   // Taller crowns along the skyline, clear of the landing and cabin arc.
@@ -9245,11 +9222,8 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
   }
   wheelPlanters(g,W.gardens,O,nursery);
   staticSpatialBatch(bake(g,'Sun Wheel plaza rock walls',new T.MeshLambertMaterial({vertexColors:true})),24);
-  // Retain the seeded neighbour sequence. Mount the existing west
-  // sprays on the carved face once, then batch the adjusted foliage.
-  for(const {root} of westFronds)for(const leaf of root.children)westFallback.add(leaf.clone());
-  const westBake=bake(westFallback,'Sun Wheel · original west rock face',new T.MeshLambertMaterial({vertexColors:true}));
-  // These three procedural meshes are solely placeholders for validated
+  wheelWestRock(g,W.land.z);
+  // These two procedural meshes are solely placeholders for validated
   // permanent art. After a successful swap, release their exclusive baked
   // geometry and detach the entire hidden fallback (no shared materials disposed).
   function retireFallback(group,mesh){
@@ -9257,76 +9231,6 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
     if(mesh?.parent===group)mesh.geometry.dispose();
     group.clear();
   }
-  parkAsset('WestWheelStrata',kit=>{
-    const m=kit.getObjectByName('WestWheelStrata'),wave=parent.getObjectByName('Wave Pool sandstone reveal');
-    if(!m?.isMesh||!m.userData.westLandform||m.userData.span!==51||!m.geometry.attributes.uv||!m.geometry.attributes.color||
-       !wave?.material?.map||W.ridge.w!==16.3||W.ridge.z!==-93.5||W.ridge.d!==51)return;
-    kit.updateMatrixWorld(true);
-    if(!m.matrixWorld.equals(new T.Matrix4()))return;
-    // Prepare the remapped atlas and exactly baked leaf geometry privately.
-    // The original face stays complete until both replacements are ready.
-    const trace=null;
-    if(trace)trace.pending++;
-    void (async()=>{
-    let sliceStart=performance.now();
-    const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'WestWheelStrata fit',phase:'install',start:sliceStart,end,ms:end-sliceStart});if(trace.events.length>600)trace.events.shift()}};
-    const pause=async()=>{mark();await new Promise(resolve=>setTimeout(resolve,0));sliceStart=performance.now()};
-    await pause();
-    const p=m.geometry.attributes.position,path=m.geometry.attributes.uv,uv=new Float32Array(p.count*2),rim=d.recess.rim;
-    let measured=0;
-    for(let j=0;j<=14;j++){
-      const a=rim[j],b=rim[j+1];
-      measured+=Math.hypot(b[0]-a[0],b[1]-a[1])*(j===0?.36:j===14?.645:1);
-    }
-    const grainHeight=d.pools.wave.waterfall.top-d.wave.surface+.08;
-    for(let i=0;i<p.count;i++){
-      if(i%1024===0&&performance.now()-sliceStart>=5)await pause();
-      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-      if(z< -119.01||z> -66.35||y<9.43||y>h+.01||x< -33.01||x> -15.06||
-         ((y<14.7||Math.abs(z-W.land.z)<8.78)&&(x> -16.69||z> -67.99)))return;
-      // Fold the dry half of the Wave Pool atlas around the transfer;
-      // the dark vertical spill stain belongs under the waterfall.
-      uv[i*2]=.71+Math.abs(34.2-67.3*path.getX(i)+.045*(y-9.44))/measured;
-      const v=((y-9.44)/grainHeight+.16)%2;
-      uv[i*2+1]=.25+.75*(v<1?v:2-v);
-    }
-    m.geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
-    m.material=wave.material;
-    // Blender samples a crown and ten trailing leaves for each seeded
-    // spray. Reject a stale fit if the planting or export ever changes.
-    const anchors=m.userData.anchors;
-    if(anchors?.length!==13*westFronds.length)return;
-    const planted=new T.Group(),pieces=[];
-    for(const [i,{root,px,py,pz,along}] of westFronds.entries()){
-      const a=13*i,axis=along?'x':'z';
-      if(Math.abs(anchors[a]-py)>.001||Math.abs(anchors[a+1]-(along?pz:px))>.001)return;
-      for(const [j,original] of root.children.entries()){
-        if(performance.now()-sliceStart>=5)await pause();
-        // Same transform, attribute conversion and colour order as plainBake.
-        const leaf=original.clone();
-        if(j<15)leaf.position[axis]+=anchors[a+2]-(along?px:pz)-.045;
-        else leaf.position[axis]=anchors[a+3+(j-15)]+.075;
-        if(!leaf.isMesh||leaf.material.map||leaf.material.isMeshBasicMaterial||leaf.userData.splashRock)return;
-        leaf.updateMatrix();
-        const geo=leaf.geometry.index?leaf.geometry.toNonIndexed():leaf.geometry.clone();
-        geo.deleteAttribute('uv');geo.applyMatrix4(leaf.matrix);
-        const colors=new Float32Array(geo.attributes.position.count*3);
-        for(let k=0;k<colors.length;k+=3)leaf.material.color.toArray(colors,k);
-        geo.setAttribute('color',new T.BufferAttribute(colors,3));
-        pieces.push(geo);
-      }
-    }
-    if(performance.now()-sliceStart>=5)await pause();
-    if(!pieces.length)return;
-    const merged=mergeGeometries(pieces);if(!merged)return;
-    part(planted,merged,new T.MeshLambertMaterial({vertexColors:true}));
-    g.add(planted);
-    m.castShadow=m.receiveShadow=true;
-    m.userData.verified=true;
-    g.add(kit);
-    retireFallback(westFallback,westBake);mark();
-    })().catch(error=>{if(trace)trace.failures.push({name:"WestWheelStrata fit",error:String(error).slice(0,120)});console.warn("Keeping original west wheel rock",error)}).finally(()=>{if(trace)trace.pending--;});
-  },'0.584.0-dev');
   const rearBake=bake(rearFallback,'Sun Wheel · original rear rock face',new T.MeshLambertMaterial({vertexColors:true}));
   parkAsset('RearWheelStrata',kit=>{
     const m=kit.getObjectByName('RearWheelStrata');

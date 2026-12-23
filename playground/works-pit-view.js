@@ -1,6 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 
 // Machinery pit under the Filter Works east room. Room-local coordinates.
+// Three tiers from perimeter.pit.bays: raised press and gear shelves on open
+// steelwork, middle benches, and a deep channel winding between them.
 // One static batch, one glow batch and three instanced machine types, plus
 // four steam banks. No textures, lights, shadows or per-frame allocation.
 const X0=165.03,X1=192.97,Z0=-5.97,Z1=29.97,TOP=8.62;
@@ -14,7 +16,12 @@ function batch(){
       const turn=new T.Matrix3().getNormalMatrix(matrix);
       for(let i=0;i<p.count;i++){
         v.fromBufferAttribute(p,i).applyMatrix4(matrix);n.fromBufferAttribute(q,i).applyMatrix3(turn).normalize();
-        c.set(color);if(heat!==undefined)c.lerp(hot,.11*Math.exp(-Math.max(0,v.y-heat)/1.5));
+        c.set(color);if(heat!==undefined){
+          // Depth reads as falling light: cooler metal above, dim and rusty below.
+          const d=Math.max(0,Math.min(1,(-3-v.y)/8));
+          c.r*=1-.34*d;c.g*=1-.5*d;c.b*=1-.54*d;
+          c.lerp(hot,.11*Math.exp(-Math.max(0,v.y-heat)/1.5));
+        }
         xyz.push(v.x,v.y,v.z);normal.push(n.x,n.y,n.z);rgb.push(c.r,c.g,c.b);
       }
     },
@@ -74,7 +81,8 @@ function pistonGeometry(){
 }
 
 export function worksPitView(live,w,vaporBank,player,originX){
-  const F=w.perimeter.pit.floor,root=new T.Group(),solid=batch(),glow=batch();
+  const pit=w.perimeter.pit,DEEP=pit.floor,root=new T.Group(),solid=batch(),glow=batch();
+  let F=DEEP;
   root.name='Filter Works · machinery pit';live.add(root);
   const box=(c,x,y,z,sx,sy,sz)=>solid.add(cube,c,at(x,y,z,0,0,0,sx,sy,sz),F);
   const gears=[],rollers=[],pistons=[],banks=[];
@@ -84,8 +92,10 @@ export function worksPitView(live,w,vaporBank,player,originX){
 
   box(DARK,179,F+.01,12,27.96,.06,35.96);
   // Every bay is occupied: meshing gears, spiked rolls, stamping heads or a hot manifold.
-  ['GRPV','PVGR','RGVP','VPRG','GRPV'].forEach((row,j)=>[...row].forEach((kind,i)=>{
+  for(const {i,j,kind,floor} of pit.bays){
     const x=168.5+7*i,z=-2.4+7.2*j,side=(i+j)%2?-1:1;
+    F=floor;
+    if(F>DEEP)box(DARK,x,F-.24,z,7,.54,7.2);
     if(kind==='G'){
       glow.add(tube,0xff5a16,at(x-.7*side,F+.1,z-.4,0,0,0,2.5,.1,2.5));
       gear(x-.7*side,F+1,z-.4,-Math.PI/2,0,2.9,.85*side);
@@ -118,7 +128,7 @@ export function worksPitView(live,w,vaporBank,player,originX){
       steam.position.set(x,F+1.8,z);root.add(steam);
       steam.material.uniforms.warning.value=1;banks.push({steam,delay:(i*1.3+j*.9)%3.7});
     }
-  }));
+  }
   // Knife-topped girders close the seams between bays.
   const ridge=(x,z,length,turn)=>{
     solid.add(cube,DARK,at(x,F+.55,z,0,turn,0,.34,1.1,length),F);
@@ -128,14 +138,92 @@ export function worksPitView(live,w,vaporBank,player,originX){
       solid.add(pyramid,i%2?AMBER:STEEL,at(x+u*Math.sin(turn),F+1.42,z+u*Math.cos(turn),0,turn+Math.PI/4,0,.25,.66,.25));
     }
   };
-  for(const x of [172,179,186])ridge(x,12,35.9,0);
-  for(const z of [1.2,8.4,15.6,22.8])ridge(179,z,27.9,Math.PI/2);
+  // Shelf edges. The deck overhangs a recessed face carried on columns, or on
+  // hydraulic jacks under the presses, with its drive or mains running down it.
+  const face=(x,z,turn,length,hi,lo,kind,n)=>{
+    const frame=at(x,0,z,0,turn),H=hi-lo,deep=H>6;
+    const put=(geo,c,m,out=solid)=>out.add(geo,c,frame.clone().multiply(m),out===solid?lo:undefined);
+    const wheel=(u,y,r,rate,phase)=>{
+      const p=new T.Vector3(u,0,.42).applyMatrix4(frame);
+      gear(p.x,y,p.z,0,turn,r,rate,phase);
+      put(tube,STEEL,at(u,y,-.3,Math.PI/2,0,0,.2,1.3,.2));
+      put(cube,DARK,at(u,y,-.72,0,0,0,1.1,1.1,.5));
+    };
+    put(cube,0x2b4152,at(0,(hi+lo)/2-.2,-1,0,0,0,length,H,.1));
+    put(cube,0xff6a18,at(0,lo+.1,-.62,0,0,0,length-.5,.12,.42),glow);
+    put(cube,DARK,at(0,hi-.3,-.06,0,0,0,length,.74,.24));
+    for(let i=0;i<5;i++)put(cube,AMBER,at((i-2)*1.4,hi-.3,.08,0,0,.55,.42,.56,.04));
+    // Knife-topped kerb along the drop.
+    put(cube,DARK,at(0,hi+.3,-.2,0,0,0,length,.6,.3));
+    for(let i=0;i<6;i++)put(pyramid,i%2?AMBER:STEEL,at((i-2.5)*1.16,hi+.9,-.2,0,Math.PI/4,0,.23,.62,.23));
+    for(const u of [-3.1,0,3.1]){
+      put(cube,DARK,at(u,lo+.24,-.38,0,0,0,1,.48,.95));
+      if(kind==='P'){
+        put(tube,IRON,at(u,lo+H*.27,-.4,0,0,0,.44,H*.54,.44));
+        put(tube,AMBER,at(u,lo+H*.54,-.4,0,0,0,.52,.22,.52));
+        put(tube,STEEL,at(u,lo+H*.76,-.4,0,0,0,.25,H*.48,.25));
+      }else{
+        put(cube,IRON,at(u,(hi+lo)/2,-.4,0,0,0,.36,H,.5));
+        for(const e of [-1,1])put(cube,STEEL,at(u,(hi+lo)/2,-.4+e*.25,0,0,0,.6,H,.07));
+      }
+    }
+    for(const s of [-1,1]){
+      const rise=H-1.5;
+      put(cube,IRON,at(s*1.55,lo+.4+rise/2,-.62,0,0,s*Math.atan2(2.7,rise),.2,Math.hypot(2.7,rise),.2));
+    }
+    if(n%2){
+      const r=deep?1.75:1.25,y=lo+H*(deep?.62:.55),k=.63;
+      wheel(-1.35,y,r,1.05,0);
+      wheel(-1.35+r*1.56,y+r*.42,r*k,-1.05/k,.2);
+    }else{
+      for(const [u,c,r] of [[-1.6,COPPER,.44],[-.55,RED,.22],[1.6,COPPER,.32]]){
+        const top=hi-1.05,foot=lo+.55;
+        put(tube,c,at(u,(top+foot)/2,.3,0,0,0,r,top-foot,r));
+        put(tube,c,at(u,top-r*.1,-.35,Math.PI/2,0,0,r,1.3+r*2,r));
+        put(cube,DARK,at(u,lo+.42,.24,0,0,0,r*2.7,.84,r*2.7));
+        for(const v of deep?[.3,.62,.86]:[.7])put(tube,DARK,at(u,foot+(top-foot)*v,.3,0,0,0,r*1.26,.24,r*1.26));
+      }
+    }
+  };
+  // Lower lining where a bay sits below the wall machinery: a furnace mouth and
+  // risers climbing to the hot mains.
+  const hearth=(x,z,turn,lo)=>{
+    const frame=at(x,0,z,0,turn),H=-1.6-lo,y=lo+H*.56,h=Math.min(2.6,H*.34);
+    const put=(geo,c,m,out=solid)=>out.add(geo,c,frame.clone().multiply(m),out===solid?lo:undefined);
+    put(cube,0xff6a1c,at(0,y,.14,0,0,0,2.9,h,.12),glow);
+    for(const s of [-1,1]){
+      put(cube,DARK,at(0,y+s*(h/2+.13),.34,0,0,0,3.4,.3,.68));
+      put(tube,COPPER,at(s*2.35,(lo+.9)/2,.62,0,0,0,.34,.9-lo,.34));
+      for(const v of [lo+.9,y,-1.3])put(tube,DARK,at(s*2.35,v,.62,0,0,0,.45,.26,.45));
+    }
+    for(let k=-2;k<=2;k++)put(cube,DARK,at(k*.62,y,.3,0,0,0,.18,h+.2,.18));
+  };
+  let faces=0;
+  for(const b of pit.bays){
+    const x=168.5+7*b.i,z=-2.4+7.2*b.j;
+    // Each edge once per side: [neighbour, seam, outward turn, length].
+    for(const [i,j,turn] of [[1,0,Math.PI/2],[-1,0,-Math.PI/2],[0,1,0],[0,-1,Math.PI]]){
+      const n=pit.bay(b.i+i,b.j+j),sx=x+3.5*i,sz=z+3.6*j;
+      if(!n){if(b.floor< -4)hearth(sx-.03*i,sz-.03*j,turn+Math.PI,b.floor);continue}
+      if(n.floor<b.floor)face(sx,sz,turn,i?7.2:7,b.floor,n.floor,b.kind,faces++);
+      else if(n.floor===b.floor&&i+j>0){F=b.floor;ridge(sx,sz,i?7.2:7,i?0:Math.PI/2)}
+    }
+  }
+  // Braced drive shafts tie facing shelves together across the channel.
+  F=DEEP;
+  for(const [x,z,turn,span] of [[175.5,.7,0,7],[175.5,23.3,0,7],[186.7,12,Math.PI/2,7.2]]){
+    const frame=at(x,-4.75,z,0,turn),put=(geo,c,m)=>solid.add(geo,c,frame.clone().multiply(m),F);
+    put(tube,STEEL,at(0,0,0,0,0,Math.PI/2,.17,span+.8,.17));
+    put(cube,IRON,at(0,-.95,0,0,0,0,span+.6,.22,.3));
+    for(const u of [-2.4,0,2.4])put(tube,AMBER,at(u,0,0,0,0,Math.PI/2,.32,.36,.32));
+    for(let i=0;i<4;i++)put(cube,IRON,at(-2.55+i*1.7,-.5,0,0,0,i%2?-.95:.95,.12,1.35,.12));
+  }
 
   // Lower lining: plate, ribs, hot mains, furnace slots, side gears and side presses.
   for(const [x,z,turn,length] of [[179,Z0,0,28],[179,Z1,Math.PI,28],[X0,12,Math.PI/2,36],[X1,12,-Math.PI/2,36]]){
     const frame=at(x,0,z,0,turn),put=(geo,c,m,out=solid)=>out.add(geo,c,frame.clone().multiply(m),out===solid?F:undefined);
     const height=TOP-F;
-    put(new T.PlaneGeometry(length,height,1,8),0x2b4152,at(0,(TOP+F)/2,.01));
+    put(new T.PlaneGeometry(length,height,1,16),0x2b4152,at(0,(TOP+F)/2,.01));
     const bays=Math.round(length/7),width=length/bays;
     for(let i=0;i<=bays*2;i++){
       const u=-length/2+i*width/2;
@@ -167,12 +255,18 @@ export function worksPitView(live,w,vaporBank,player,originX){
   const metal=new T.MeshLambertMaterial({vertexColors:true,emissive:0x14202a});
   const heat=new T.MeshBasicMaterial({vertexColors:true});
   root.add(new T.Mesh(solid.build(),metal),new T.Mesh(glow.build(),heat));
-  const bounds=new T.Sphere(new T.Vector3(179,2,12),25);
+  const bounds=new T.Sphere(new T.Vector3(179,-1.5,12),26);
   const machine=(geo,count)=>{
     const mesh=new T.InstancedMesh(geo,metal,count);mesh.boundingSphere=bounds.clone();
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);root.add(mesh);return mesh;
   };
   const gearMesh=machine(gearGeometry(),gears.length),rollMesh=machine(rollerGeometry(),rollers.length),headMesh=machine(pistonGeometry(),pistons.length);
+  // Sunken machines share the solid batch's falling light.
+  const shade=new T.Color();
+  for(const [mesh,list] of [[gearMesh,gears],[rollMesh,rollers],[headMesh,pistons]])list.forEach((e,i)=>{
+    const d=Math.max(0,Math.min(1,(-3-e.y)/8));
+    mesh.setColorAt(i,shade.setRGB(1-.34*d,1-.5*d,1-.54*d));
+  });
   const m=new T.Matrix4(),p=new T.Vector3(),s=new T.Vector3(1,1,1),q=new T.Quaternion(),spin=new T.Quaternion();
   const axisZ=new T.Vector3(0,0,1),axisX=new T.Vector3(1,0,0);
   return ()=>{

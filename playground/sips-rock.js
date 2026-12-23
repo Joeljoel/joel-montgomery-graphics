@@ -15,7 +15,8 @@ const START=238.9,PER=48*Math.PI/180,at=deg=>(deg-START)*PER;
 const LINE=(()=>{
   const ctl=[];
   for(let a=START-2;a<252.05;a+=.25){const t=a*Math.PI/180;ctl.push([48*Math.cos(t),8+48*Math.sin(t)])}
-  ctl.push([-14.32,-37.95],[-15.78,-39.75],[-16.06,-41.2],[-16.06,-47.5]);
+  // The return turns into the Gap recess and dives under the fitted west wall (GapWestStrata), bed by bed.
+  ctl.push([-14.32,-37.95],[-15.78,-39.75],[-16.08,-40.95],[-16.6,-41.85],[-17.6,-42.4],[-18.55,-43.05],[-19.2,-44.1],[-19.6,-46.05]);
   const run=[0];
   for(let i=1;i<ctl.length;i++)run.push(run[i-1]+Math.hypot(ctl[i][0]-ctl[i-1][0],ctl[i][1]-ctl[i-1][1]));
   const point=t=>{

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.823.0-dev';
+const buildVersion='0.827.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -4534,7 +4534,8 @@ function step(dt){
   else if(flight==='float')floatAtSurface(dt,currentPool);
   else if(flight==='submerged')advancePlunge(dt);
   else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ,collisionCandidates);
-  if(p.y< -5&&flight!=='submerged'){reset(labOn?'audio-lab':bowlLab?.active?checkpoint:demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
+  // The Filter Works pit is deeper than the world's catch-all and ends in its own hit.
+  if(p.y<(demo?.works?.perimeter?.fall?demo.works.perimeter.pit.floor-3:-5)&&flight!=='submerged'){reset(labOn?'audio-lab':bowlLab?.active?checkpoint:demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
 
   if(!hanging&&!vault&&!grip&&!onLadder&&demo?.greybox&&
      demo.palm.enter(p,{x:startX,y:startY,z:startZ},waterClock)){

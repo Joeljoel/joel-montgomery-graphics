@@ -7,7 +7,7 @@ export function rimPlant(parent,d){
   const g=group(parent,-16,d.heights.plaza,8-Math.sqrt(48*48-16*16));
   const rock=new T.CylinderGeometry(.87,1,1,9),leaf=new T.IcosahedronGeometry(1);
   const sand=[0xc18d66,0xd4a77e,0xb98460,0xe1b88c],greens=[0x166648,0x389346,0x86bd35];
-  for(const [i,z] of [0,-2.1,-4.5,-7.1].entries()){
+  for(const [i,z] of [0,-2.1].entries()){
     const levels=[-.3,2.9,5.65,8.4,12.05-i*.76];
     for(let j=0;j<4;j++){
       const y=levels[j+1],h=y-levels[j];

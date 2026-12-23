@@ -515,6 +515,19 @@ function createGreybox(){
   const npcLoop={r:43};
   // The round plaza fills the old chord. Water occupies only the exposed channel.
 
+  // Natural seabed over the flat Gap floor: low swells, and a sand toe against each bank (art: gap-banks.js uses this
+  // same height). It is a one-way skin, so it never blocks a body sideways, and the flat y 0 floor stays solid below.
+  // The plaza ladder foot stays at 0.
+  const seabedHeight=(x,z)=>{
+    const far=z-bankEdge,hub=hyp(x,z-CZ)-R,ease=t=>{t=clamp(t);return t*t*(3-2*t)};
+    const toe=(q,h,w)=>h*(1-ease(q/w));
+    const swell=.085+.05*Math.sin(.29*x+.21*z)+.035*Math.sin(.53*x-.37*z+1.4);
+    const rise=Math.max(toe(far,.25+.07*Math.sin(.42*x),2.9),toe(hub,.25+.07*Math.sin(.37*x+2),2.9),toe(x+19.5,.24,2.8),toe(33-x,.24,2.8));
+    return (swell+rise)*ease((hyp(x,z-SEAM)-1.5)/3.5);
+  };
+  const seabed=shaped((33+wallX-3.5)/2,(bankEdge-22)/2,33-wallX+3.5,-22-bankEdge,0,'seabed',
+    (x,z)=>x>wallX-3.66&&x<33.16&&z>bankEdge-.16&&z< -22&&hyp(x-CX,z-CZ)>R-.16);
+  Object.assign(seabed,{oneWay:true,timberStair:true,outletRock:true,height:seabedHeight,topAt:(X,Z)=>seabedHeight(X-origin,Z)});
   const floor=bed((33+wallX)/2,(bankEdge-22)/2,33-wallX,-22-bankEdge,0,'gap');
   const bank=bed(0,(bankEdge+backEdge)/2,66,bankEdge-backEdge,BANK,'bank');
   // The plaza berm runs to the channel. Only the exposed water edge needs a retaining wall.
@@ -533,7 +546,19 @@ function createGreybox(){
     bed(RECESS.x-1,westWall.z,2,westWall.d,21,'wall',21-RECESS.top)
   ];
   for(const b of outletCap)b.outletRock=true;
-  const recessFloor=bed((RECESS.x+wallX)/2,(RECESS.z0+RECESS.z1)/2,wallX-RECESS.x,RECESS.z1-RECESS.z0,0,'gap');
+  // The far return eases out of the recess to the bank instead of turning square (art: assets/GapWestStrata.glb).
+  const returnLine=z=>Math.min(wallX,RECESS.x+.6+(RECESS.z0-z)*1.02);
+  for(const b of [outletReturns[0],outletCap[1]]){
+    const {x,z,w,d}=b;
+    b.contains=(X,Z)=>X>x-w/2-.16&&X-origin<returnLine(Z)+.16&&Math.abs(Z-z)<d/2+.16;
+  }
+  // The Hub corner of the recess is rounded rock too.
+  const hubCorner=Object.assign(bed(-18.2,-41.95,2.6,2.9,RECESS.top,'wall'),{outletRock:true});
+  hubCorner.contains=(X,Z)=>Z<=RECESS.z1&&Z>=-43.4&&X-origin>RECESS.x&&X-origin<-16.74-1.8*((RECESS.z1-Z)/2.9)**.6;
+  // The dead-end strip behind that return is closed rock, flush with the Sun Wheel wall.
+  const bankClosure=Object.assign(bed(-24.7,-66.15,16.6,3.7,20.8,'wall',11.4),{outletRock:true});
+  // The Gap floor runs on under both returns, so no sky shows below the rock.
+  const recessFloor=bed((RECESS.x+wallX)/2,(bankEdge+joinZ)/2,wallX-RECESS.x,joinZ-bankEdge,0,'gap');
   // The outlet pipe itself is solid (it juts 1.9 m from the face; its lowest inside lip is 11.59, 3.69 above Pump 2's 7.9).
   const outletPipe=Object.assign(bed(RECESS.x+1,-57,2,3.4,15.2,'wall',3.4),{outletRock:true});
   const wallZ=(backEdge-22)/2,wallDepth=-22-backEdge;
@@ -1491,7 +1516,7 @@ null].map((spot,i)=>{
   const works={site,hall:bed(58+site.dx,hallZ,14,10,PLAZA,'works'),shutter:shutters[0],entrance:corridor.entrance};
   bed(0,backEdge-3,78,6,32,'wall');
   const water={x:floor.x,z:floor.z,w:floor.w,d:floor.d,h:0,surface:0,kind:'gapWater',
-    contains:(X,z)=>{const x=X-origin;return (x>wallX||x>RECESS.x&&z>RECESS.z0&&z<RECESS.z1)&&x<=33&&z>=bankEdge&&z< -22&&!inCircle(x,z)}};
+    contains:(X,z)=>{const x=X-origin;return (x>wallX||x>RECESS.x&&z>RECESS.z0&&z<RECESS.z1||z<=RECESS.z0&&x>returnLine(z))&&x<=33&&z>=bankEdge&&z< -22&&!inCircle(x,z)}};
   // Palm River is the only manual pump.
   const valves=[{x:origin+dockX-4,y:launchY,z:dockZ+4,n:1,name:'Pump 1 · Palm River',yaw:.73,
     get on(){return d.pumps>0},
@@ -1505,7 +1530,7 @@ null].map((spot,i)=>{
   }
   // Pump 1's feed: over the hill, down the gap's west wall, out of a spout.
   // The flow leaves the outlet mouth (inside bottom of the bore) and falls into the Gap.
-  const feed={spout:{x:RECESS.x+1.9,y:11.6,z:-57},recess:RECESS,cap:outletCap,returns:outletReturns,floor:recessFloor,pipe:outletPipe};
+  const feed={spout:{x:RECESS.x+1.9,y:11.6,z:-57},recess:RECESS,cap:outletCap,returns:outletReturns,closure:bankClosure,floor:recessFloor,seabed,pipe:outletPipe};
   // The Canopy return sits below the west shortcut. Its projecting lip
   // shares the Palm barrel's 8 degree fall and clears both water levels.
   const returnFace=feed.canopy={x:31.98,y:17.60,z:-50.92};
@@ -4169,8 +4194,7 @@ null].map((spot,i)=>{
       const b=bed(x,z,w,depth,y+1.08,'ridgeRail',1.08);b.hydro=true;W.rails.push(b);
     }
     // Leave the striped dismount zone clear of fencing.
-    // Protect the short west return where the channel floor ends.
-    rail(-24.6,-64.5,16.8,.15,BANK);
+    // The short west return is closed rock now (bankClosure), so it needs no rail.
     rail(-24.85,-68.2,16.3,.14,W.ridge.h);
     for(const [a,b] of [[-119,W.land.z-5],[W.land.z+5,-68.2]])
       rail(-16.88,(a+b)/2,.14,b-a,W.ridge.h);
@@ -6946,9 +6970,32 @@ function pressureLine(w,d,block){
   block(164,-6.5,2,3,40);
   block(164,-2.5,2,5,20.4);
   const lintel=block(164,-2.5,2,5,40,'pumpWall',25.4);
-  // The room drops past the hall floor into a machinery pit. The slab is only
-  // the closed bottom. Joelbot meets the machines at pit.contact first.
-  const pit={floor:-3.6,contact:-.9};
+  // The room drops past the hall floor into a machinery pit on three tiers.
+  // Raised press and gear shelves stand over a deep channel that winds between
+  // them. The slab is only the closed bottom. Joelbot meets each bay's own
+  // machines first, so no tier is a place to stand.
+  const pit={floor:-11.4,brink:-.7,bays:[]};
+  {
+    const tier={U:-3.6,M:-7.4,D:pit.floor},reach={G:1.9,R:2.3,P:2.2,V:1.9};
+    const tiers=['UDUM','MDDU','UMDD','MDDU','UDUM'],kinds=['GRPV','PVGR','RGVP','VPRG','GRPV'];
+    tiers.forEach((row,j)=>[...row].forEach((t,i)=>{
+      const kind=kinds[j][i],floor=tier[t];
+      pit.bays.push({i,j,kind,floor,contact:floor+reach[kind],x0:165+7*i,x1:172+7*i,z0:-6+7.2*j,z1:1.2+7.2*j});
+    }));
+  }
+  pit.bay=(i,j)=>i<0||i>3||j<0||j>4?null:pit.bays[j*4+i];
+  pit.bayAt=(x,z)=>pit.bay(Math.max(0,Math.min(3,Math.floor((x-165)/7))),Math.max(0,Math.min(4,Math.floor((z+6)/7.2))));
+  // Below the shelf tops the taller neighbours are walls. Ease him clear of
+  // them rather than letting him pass through or snap up onto a shelf.
+  pit.guide=(p,fall,dt)=>{
+    const x=p.x-O,z=p.z-dz,next=pit.bayAt(x,z);
+    if(!fall.bay||next.contact<=p.y+.4)fall.bay=next;
+    const b=fall.bay,higher=(i,j)=>{const n=pit.bay(b.i+i,b.j+j);return n&&n.floor>b.floor?.8:n?-1:0};
+    const ease=(v,lo,hi)=>{const to=Math.max(lo,Math.min(hi,v));return v+Math.max(-9*dt,Math.min(9*dt,to-v))};
+    p.x=O+Math.max(b.x0-1,Math.min(b.x1+1,ease(x,b.x0+higher(-1,0),b.x1-higher(1,0))));
+    p.z=dz+ease(z,b.z0+higher(0,-1),b.z1-higher(0,1));
+    return b;
+  };
   block(179,12,28,36,pit.floor,'works',pit.floor-.5);
   for(const z of [-7,31])block(179,z,28,2,40);
   block(194,12,2,40,40);
@@ -7111,7 +7158,8 @@ function pressureLine(w,d,block){
       for(const b of [first,shelf,turn1,returnStart,returnEnd,turn2,pocket,last])if(d.aboard(p,b))track.safe=b;
       for(const b of decks)if(d.aboard(p,b))track.footing=b.h;
       // A miss stays an ordinary fall, all the way to the machinery.
-      const missed=p.vy<=0&&(track.fall?p.y<8||!catchable(p):p.y<8||p.vy<-6&&p.y<track.footing-1.8&&!catchable(p));
+      // Once below the shelf tops the drop is committed, even on a late air jump.
+      const missed=p.y<pit.brink||p.vy<=0&&(track.fall?p.y<8||!catchable(p):p.y<8||p.vy<-6&&p.y<track.footing-1.8&&!catchable(p));
       if(missed&&!track.fall){track.fall={id:++falls,age:0,y0:p.y,hit:false};fallCue('start',p)}
       else if(track.fall&&!missed){fallCue('recover',p);track.fall=null}
       if(track.fall)track.fall.age+=dt;
@@ -7119,8 +7167,9 @@ function pressureLine(w,d,block){
         p.x=Math.max(O+165.6,Math.min(O+192.4,p.x));
         p.z=Math.max(dz-5.4,Math.min(dz+29.4,p.z));
       }
-      if(p.y<=pit.contact&&p.vy<=0){
-        p.y=pit.contact;track.fall.hit=true;fallCue('impact',p);
+      const bay=track.fall&&p.y<pit.brink?pit.guide(p,track.fall,dt):null;
+      if(bay&&p.y<=bay.contact&&p.vy<=0){
+        p.y=bay.contact;track.fall.hit=true;fallCue('impact',p);
         const b=track.safe;w.crushKind='pit';w.crushAt={x:b.x,y:b.h,z:b.z};return 'crush';
       }
     }else if(track.fall&&!p.ghost){fallCue('recover',p);track.fall=null}

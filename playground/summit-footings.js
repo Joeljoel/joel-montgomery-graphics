@@ -101,6 +101,10 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       kit.updateMatrixWorld(true);
       const geo=mergeGeometries(shapes.map(o=>o.geometry.clone().applyMatrix4(o.matrixWorld)));
       if(!geo||geo.attributes.position.count<1800)return;
+      // gap-banks.js now owns the whole far bank. Fold the old short bank panel away inside the
+      // bank, keeping its index span for the WestOutcrop checks below.
+      const p=geo.attributes.position;
+      for(let i=shapes[0].geometry.attributes.position.count;i<p.count;i++)p.setXYZ(i,-11,4,-68);
       const m=new T.Mesh(geo,stone);
       m.name='Wave Pool and gap · remodelled bedrock';m.receiveShadow=true;m.castShadow=false;
       stoneSkin(m,ROCK.natural,'Wave Pool and sunken bank · Blender bedrock remodel',undefined,.32,true);
