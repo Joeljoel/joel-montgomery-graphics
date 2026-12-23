@@ -1837,7 +1837,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const shallows=group(live);
   for(const b of R.route){
     const boundary=new T.Shape();
-    for(let j=0;j<32;j++){
+    // The ridge's low ground bends round the hill, so it is drawn from its own outline.
+    if(b.outline)b.outline.forEach(([x,z],j)=>boundary[j?'lineTo':'moveTo'](x-b.x+O,b.z-z));
+    else for(let j=0;j<32;j++){
       const a=j*Math.PI/16;
       let lo=0,hi=b.radius*1.11;
       for(let k=0;k<9;k++){
@@ -1889,7 +1891,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       return {on,line,glow,live:root.getObjectByName(name+'_live'),dead:root.getObjectByName(name+'_dead')};
     });
     live.add(root);shallows.visible=false;quick.geometry.dispose()
-  },'0.688.0-dev');
+  },'reedwater-694');
   // Knotted wire with an actual submerged opening below the short screens.
   const twine=document.createElement('canvas');twine.width=twine.height=64;
   const ctx=twine.getContext('2d');ctx.strokeStyle='#194452';ctx.lineWidth=4;
@@ -5746,7 +5748,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       const dome=ball(live,off,lx,y+.12,z,.33,.42,.33);dome.material=off;
       const glow=new T.Sprite(haloMat);glow.position.set(lx-.15,y+.1,z);glow.name="Filter Works opening beacon";glow.scale.set(3.3,3.3,1);live.add(glow);glow.visible=false;
       const wash=new T.PointLight(0xff2915,0,8.5,2);
-      wash.name="Filter Works alarm wall spill";wash.position.set(lx-.53,y+.16,z);wash.castShadow=false;wash.visible=false;live.add(wash);spill.push(wash);
+      wash.name="Filter Works alarm wall spill";wash.position.set(lx-.53,y+.16,z);wash.castShadow=false;wash.visible=true;live.add(wash);spill.push(wash);
       return glow;
     });
     // Repeat the warning colour below each dome on the moving gate's
@@ -5778,12 +5780,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         pulse(t)*smooth(t/.115)*intro+.68*pulse(time)*(1-intro):0;
       off.emissive.setRGB(1.8*k,.25*k,.065*k);off.color.setHex(k>.05?0xff5637:0x5a1813);
       haloMat.opacity=k*.93;for(const s of glows)s.visible=k>.02;
-      // Keep the light count stable throughout each pulse. Outside the approach
-      // or once restored, remove the two local lights from the render list.
+      // Keep the shader light count stable across the whole park. Outside
+      // the approach or once restored, zero the intensity (no illumination).
       const distance=Math.hypot(eye.x-(O+sx),eye.z-sz);
       spillNear=distance<(spillNear?65:54);
       const warn=powered&&!pending&&!online&&spillNear;
-      for(const lamp of spill){lamp.visible=warn;lamp.intensity=warn?52*k:0}
+      for(const lamp of spill){lamp.visible=true;lamp.intensity=warn?52*k:0}
       stripFinish.color.setRGB(1.6*k,.4*k,.065*k);
       for(const bar of strips)bar.visible=k>.075;
     };

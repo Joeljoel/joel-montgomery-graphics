@@ -12,7 +12,7 @@ import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.622.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.653.0-dev';
 import {propulsion} from './thrust.js?v=0.653.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
-import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.685.0-dev';
+import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.699.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
@@ -248,10 +248,10 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.694.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.699.0-dev';
 import {landView} from './world.js?v=0.690.0-dev';
 import {slideParkView} from './demo.js?v=0.690.0-dev';
-import {perf,perfRenderer} from './perf-diag.js?v=0.690.0-dev';
+import {perf,perfRenderer} from './perf-diag.js?v=0.699.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.
 // Temporary telescoping rescue arms are attached behind the side plates.

@@ -63,7 +63,7 @@ export function readScene(d,p,info,current=null){
     s.boss='crawler';s.level=info.crawler>=0&&info.crawler<.5&&info.crawler>0?.55:1;
     // Stage 2 is the arena fight itself: straight into 'prowl' from the haul through the wall, or 'wake' on a return visit.
     s.stage=info.crawler>=0&&ARENA.has(d?.works?.chase?.arena?.state)?1:0;
-    s.warm.push('crawler','crawler-breach','crawler-arena','freeze','victory');return s;
+    s.warm.push('crawler','crawler-breach','crawler-arena','freeze');return s;
   }
   if(grey){
     const B=d.bruiser,over=B&&(B.phase==='won'||B.phase==='explode')&&!B.remaining;
@@ -138,13 +138,13 @@ export function createRouter(){
     }
     // New water plays as soon as the court is calm again.
     if(s.clears!=null){if(clears!=null&&s.clears>clears)variant.canopy=1;clears=s.clears}
-    const out={kind:'explore',track:null,victory:false,rideOut:null,level:1,region:area,water:s.water,warm:s.warm};
+    const out={kind:'explore',track:null,victory:false,rideOut:null,level:1,region:area,water:s.water,warm:s.warm,freezeEnd:false};
     if(s.cleared&&s.cleared===boss&&!due)finish(boss);
     if(due){
       dueFor+=dt;
       const other=s.boss&&s.boss!==due;
       if(other||dueFor>20){due=null;if(boss!==s.boss)boss=null}
-      else if(!s.danger){due=null;boss=fight=null;danger=calm=0;out.victory=true}
+      else if(!s.danger){const frozen=due==='crawler';due=null;boss=fight=null;danger=calm=0;out.victory=!frozen;out.freezeEnd=frozen}
       else return {...out,kind:'boss',track:theme(due)};   // the last enemies keep the boss theme; no early sting
     }
     if(s.boss){if(s.boss!==boss)stage=0;boss=s.boss;lost=0;if(s.stage!=null)stage=s.stage}

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.694.0-dev';
+const buildVersion='0.699.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -601,7 +601,7 @@ function starterGrace(e){
 function updatePlazaStarter(e,dt,pack){
   if(!dt){retireStarter(e);return}
   const evac=greybox.evac;
-  if(!pack||greybox.opening?.playing||!evac.remaining(e))return;
+  if(!pack||greybox.opening?.playing||!evac.remaining(e)){greybox.bruiser.cancelRoute(e);return}
   if(e.dead){
     placeStarter(e,e.ring?greybox.origin:e.home.x,e.ring?46.71:e.home.z);
     e.wakeAt=e.safeUntil=waterClock+starterGrace(e);
@@ -614,7 +614,7 @@ function updatePlazaStarter(e,dt,pack){
   const homeX=e.home.x+e.dx,homeZ=e.home.z+e.lane;
   const range=Math.hypot(player.x-e.x,player.z-e.z);
   const height=player.y-e.home.h;
-  const {starterWalk:walk,starterRoute:route}=greybox.bruiser;
+  const {starterWalk:walk,starterRoute:route,cancelRoute,routePending}=greybox.bruiser;
   const eligible=range<(e.hunting?33:22)&&Math.hypot(player.x-homeX,player.z-homeZ)<29&&
     height>=-.18&&height<(airborne?2.7:.48);
   e.routeAt-=dt;
@@ -625,7 +625,7 @@ function updatePlazaStarter(e,dt,pack){
     e.routeAt=e.hunting?.19:.24;
     if(visible||pack.regroup){
       if(!e.hunting){
-        e.hunting=true;e.returning=false;e.trail=[];e.goal=null;
+        e.hunting=true;e.returning=false;e.trail=[];e.goal=null;cancelRoute(e);
         e.alert=e.ring?.40:.46;
         e.safeUntil=waterClock+e.alert;
         pack.hunting++;
@@ -633,24 +633,23 @@ function updatePlazaStarter(e,dt,pack){
       }
       e.followUntil=waterClock+1.95;
       e.lastSeenX=player.x;e.lastSeenZ=player.z;
-      if(visible){e.trail=[];e.goal=null}
+      if(visible){e.trail=[];e.goal=null;cancelRoute(e)}
       else if(!e.goal||Math.hypot(e.goal.x-player.x,e.goal.z-player.z)>1.45){
         // Share a search budget so a whole group cannot rebuild paths
         // on the same frame. Keep following any still-valid waypoints.
         if(waterClock>=evac.nextRoute){
-          e.goal={x:player.x,z:player.z};
-          e.trail=route(e,e.goal);
-          evac.nextRoute=waterClock+.095;
+          const goal={x:player.x,z:player.z};
+          if(route(e,goal)){e.goal=goal;evac.nextRoute=waterClock+.095}
         }
       }
       e.starterIndirect=!visible;
     }else if(e.hunting&&waterClock>=e.followUntil){
-      e.hunting=false;e.returning=true;e.trail=[];e.goal=null;pack.hunting--;
+      e.hunting=false;e.returning=true;e.trail=[];e.goal=null;cancelRoute(e);pack.hunting--;
     }
   }
   if(!e.hunting&&!e.returning)return;
   const next=e.trail.at(-1);
-  if(e.hunting&&e.starterIndirect&&!next)return;
+  if(e.hunting&&e.starterIndirect&&!next&&!routePending(e))return;
   const targetX=next?.[0]??(e.hunting?e.lastSeenX:homeX);
   const targetZ=next?.[1]??(e.hunting?e.lastSeenZ:homeZ);
   const dx=targetX-e.x,dz=targetZ-e.z,distance=Math.hypot(dx,dz);
@@ -676,7 +675,7 @@ function updatePlazaStarter(e,dt,pack){
   }
   if(!walk(e.x,e.z,nx,nz)){
     if(e.returning&&waterClock>=evac.nextRoute){
-      e.trail=route(e,{x:homeX,z:homeZ});evac.nextRoute=waterClock+.095;
+      if(route(e,{x:homeX,z:homeZ},'return'))evac.nextRoute=waterClock+.095;
     }else if(e.hunting&&e.starterIndirect)e.goal=null;
     return;
   }
@@ -3468,6 +3467,7 @@ function rideRail(p,inputZ,dt){
   if(Math.abs(p.vz)>.06)p.face=p.vz<0?Math.PI:0;
 }
 function retireStarter(e){
+  greybox?.bruiser?.cancelRoute(e);
   Object.assign(e,{dead:true,defeatedAt:-100,hunting:false,returning:false,alert:0,stun:0});
 }
 function assembleRing(shot){
@@ -3475,6 +3475,7 @@ function assembleRing(shot){
   for(const e of demo.starters)if(e.ring)placeStarter(e,player.x,player.z);
 }
 function placeStarter(e,cx,cz){
+    greybox?.bruiser?.cancelRoute(e);
     if(e.ring){e.home.x=cx;e.home.z=cz}
     const x=cx+e.dx,z=cz+e.lane;
     Object.assign(e,{x,y:8,z,heading:Math.atan2(-e.dx,-e.lane),dead:false,generation:resetId,
@@ -4608,6 +4609,7 @@ function frame(now){
   else if(scout){scoutStep(Math.min(elapsed,.05));accumulator=0}
   else while(accumulator>=1/120&&!paused){step(1/120);accumulator-=1/120}
   if(paused){requestAnimationFrame(frame);return}
+  if(demo?.greybox&&demo.active&&!fitting&&!scout&&!speaker)demo.bruiser.advanceRoutes();
   globalThis.joelAudio?.grind(!document.hidden&&demo?.onRail?14:health&&grinding&&!document.hidden?Math.abs(player.vz):0);
   updateScore(elapsed);
   render(elapsed);

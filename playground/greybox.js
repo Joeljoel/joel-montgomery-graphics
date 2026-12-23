@@ -1287,8 +1287,9 @@ null].map((spot,i)=>{
         return hyp(dx,dz)<=radius*(1+.055*Math.sin(3*a+i)+.04*Math.cos(5*a-i));
       }};
   }).filter(Boolean);
-  // The ridge island stands where two shoals used to. The low landing joins the dry list like any
-  // isle. The hill is a solid block, so its lip and flanks stop Joelbot from below.
+  // The ridge island stands where two shoals used to. Its low ground joins the dry list like any
+  // isle: the landing under the lip and the walk back round to the ramp. The hill is a solid
+  // block, so its lip and flanks stop Joelbot from below.
   const ridgePlan=pondRidgePlan();
   const ridgePart=(outline,[cx,cz],extra)=>{
     const w=2*Math.max(...outline.map(q=>Math.abs(q[0]-cx))),deep=2*Math.max(...outline.map(q=>Math.abs(q[1]-cz)));
@@ -1298,6 +1299,8 @@ null].map((spot,i)=>{
   const lowLanding=ridgePart(ridgePlan.landing,ridgePlan.low,{thickness:3.5,radius:2.7});
   const pondRidge=ridgePart(ridgePlan.hill,ridgePlan.middle,{h:22+ridgePlan.rise,thickness:3.5+ridgePlan.rise,
     topAt:(X,Z)=>ridgePlan.top(X-origin,Z)});
+  // The low ground ends where the hill begins. Overlapping it would hold a walker at 22 under the ramp.
+  {const shore=lowLanding.contains;lowLanding.contains=(X,Z)=>shore(X,Z)&&!pondRidge.contains(X,Z)}
   dry.push(lowLanding);
   // The bounce bot is the way across, so it is no roster kill: it patrols the landing, only notices
   // Joelbot on that landing, and is back within moments.
@@ -1681,8 +1684,8 @@ null].map((spot,i)=>{
       const caught=lead.wraps.at(-1);
       if(caught&&lead.slack<1.4)return ['Cable caught on the tree · Walk back round it',caught.b];
       if(lead===first&&!lead.taut){
-        if(d.aboard(p,lowLanding))return ['Bounce off the spring bot · Steer for the fixed feed',{x:springBot.x,y:22,z:springBot.z}];
-        if(pondRidge.contains(p.x,p.z)||hyp(p.x-linkPost.x,p.z-linkPost.z)<5)
+        if(d.aboard(p,lowLanding)&&hyp(p.x-lowLanding.x,p.z-lowLanding.z)<3.6)return ['Bounce off the spring bot · Steer for the fixed feed',{x:springBot.x,y:22,z:springBot.z}];
+        if(pondRidge.contains(p.x,p.z)||lowLanding.contains(p.x,p.z)||hyp(p.x-linkPost.x,p.z-linkPost.z)<5)
           return ['Carry the cable up the ridge · Drop onto the spring bot',{x:lowLanding.x,y:22,z:lowLanding.z}];
       }
       return [lead.taut?'Cable taut · Not that way':'Carry the cable to the '+goal+' · Single jumps',lead.outlet];
@@ -6067,13 +6070,13 @@ null].map((spot,i)=>{
 
 // The level supplies the mouth, patrol routes and entrance timings. Allocate
 // each enemy once so reloads and retries cannot add a second wave.
-// Ridge island in Battery Pond (v0.687). One plan for the collision, the cable's ground and the model
-// (tools/ridge-art.mjs reads this function). s runs from the first lead's isle to its socket isle,
+// Ridge island in Battery Pond. One plan for the collision, the cable's ground and the model
+// (the art build reads this function). s runs from the first lead's isle to its socket isle,
 // t out towards the south bank. A walkable ramp climbs to a level crest that ends in a sheer lip.
 function pondRidgePlan(){
   const at=([s,t])=>[-95.41-.7689*s+.6395*t,-90.63-.6395*s-.7689*t];
-  const round=points=>{
-    for(let k=0;k<3;k++)points=points.flatMap((a,i)=>{
+  const round=(points,passes=3)=>{
+    for(let k=0;k<passes;k++)points=points.flatMap((a,i)=>{
       const b=points[(i+1)%points.length];
       return [[.75*a[0]+.25*b[0],.75*a[1]+.25*b[1]],[.25*a[0]+.75*b[0],.25*a[1]+.75*b[1]]];
     });
@@ -6081,7 +6084,10 @@ function pondRidgePlan(){
   };
   const hill=round([[3,6.2],[3.5,4.9],[5,4.3],[6.6,4.9],[7.6,6.2],[8.5,7.3],[9.6,7.9],[10.6,8.2],[10.8,9.3],[10.75,10.5],
     [10.2,11.7],[9,12.4],[7.5,12.1],[6.3,11],[5.2,9.6],[4,8.4],[3.2,7.4]]);
-  const landing=round([[9.8,8.6],[10.7,7],[12,6.35],[13.5,6.25],[14.6,7.1],[15,8.6],[14.5,10],[13.1,10.9],[11.6,11],[10.4,10.9],[9.8,10]]);
+  // The low ground is one shore: the spring bot's landing under the lip, then a level way back along
+  // the ridge's open side to the foot of the ramp. Its inner edge runs under the hill, so the two never part.
+  const landing=round([[9.5,11.3],[10.3,11.75],[11.5,11.3],[12.7,11.15],[13.75,10.75],[14.35,9.75],[14.6,8.75],[14.1,7.75],[13.3,6.95],[12.4,6.3],
+    [11.3,5.6],[10.1,4.85],[8.9,4.05],[7.7,3.45],[6.4,3.15],[5.1,3.3],[4,3.85],[3.2,4.75],[2.95,5.9],[3.15,7.15],[4.3,7.5],[6,7.3],[7.8,8.6],[8.8,10.2]],2);
   const foot=at([5,6.4]),end=at([9.3,10.6]),len=Math.hypot(end[0]-foot[0],end[1]-foot[1]);
   const ux=(end[0]-foot[0])/len,uz=(end[1]-foot[1])/len;
   const rise=1.9,from=.6,run=4.6,ease=.5,slope=rise/(run-ease);
@@ -7385,7 +7391,8 @@ function scrubEncounter(d,win){
     // The wide machine drives around the splash hoops. Small bots only avoid the real posts.
     ...d.splashPad.plan.keepout.map(([x,z,r])=>[x,z,r,'splash'])];
   let colliders,nav=null,leaving=0;
-  const salvage=d.salvage=plazaSalvage(d,()=>{nav=null;leaving=0;paths.fill(0);links.fill(0)});
+  const routeJobs=new Map();
+  const salvage=d.salvage=plazaSalvage(d,()=>{nav=null;leaving=0;paths.fill(0);links.fill(0);for(const [e,q] of routeJobs){if(q.kind==='starter')e.goal=null;else e.routeDue=0}routeJobs.clear()});
   function plazaColliders(){
     // Local attached floor, gate jambs/panels, portal walls, slide columns,
     // children's steps, terrace/elevator structures. Unrelated terrain
@@ -7581,10 +7588,11 @@ function scrubEncounter(d,win){
     if(!paths[i])paths[i]=dry(cellX(i),cellZ(i))?1:-1;
     return paths[i]>0;
   }
-  function seek(e,p){
+  function* seek(e,p){
     const startX=Math.round((e.x-cellX(0))/spacing),startZ=Math.round((e.z-cellZ(0))/spacing);
     let start=-1,best=Infinity;
     for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+      yield;
       const x=startX+i,z=startZ+j,k=x+z*width;
       if(x<0||z<0||x>=width||z>=height)continue;
       const r=(cellX(k)-e.x)**2+(cellZ(k)-e.z)**2;
@@ -7596,6 +7604,7 @@ function scrubEncounter(d,win){
     const range=i=>Math.hypot(cellX(i)-p.x,cellZ(i)-p.z);
     let end=start,near=range(start);
     while(open.length){
+      yield;
       let m=0,value=Infinity;
       for(let j=0;j<open.length;j++){
         const i=open[j],score=cost[i]+range(i);
@@ -7606,6 +7615,7 @@ function scrubEncounter(d,win){
       if(r<near){end=i;near=r}
       if(r<1.42)break;
       for(let j=0;j<8;j++){
+        yield;
         const [u,v]=dirs[j],x=i%width+u,k=i+u+width*v;
         if(x<0||x>=width||k<0||k>=N||queued[k]===2)continue;
         const step=cost[i]+spacing*(j>3?Math.SQRT2:1);
@@ -7626,6 +7636,55 @@ function scrubEncounter(d,win){
       if(i===start)break;
     }
     return path;
+  }
+  // The route itself uses the identical cells, edges, A* order and clearance.
+  // Only planning is incremental. Keep a bot's already valid route until its
+  // replacement is ready, and cancel obsolete jobs on visibility/reset.
+  function* planRoute(from,goal,kind,e){
+    const path=yield* seek(from,goal);
+    if(kind==='backup')while(path.length>1){
+      yield;
+      const q=path[path.length-2];
+      if(!walkable(e.x,e.z,q[0],q[1]))break;
+      path.pop();
+    }
+    // While waiting, the bot is allowed to take individually safe strides.
+    // Rejoin a reachable nearby waypoint instead of backing up to its old
+    // starting cell. Do not shortcut any obstacle or floor boundary.
+    if(Math.hypot(e.x-from.x,e.z-from.z)>.2){
+      for(let i=Math.max(0,path.length-4);i<path.length-1;i++){
+        yield;
+        if(walkable(e.x,e.z,path[i][0],path[i][1])){path.length=i+1;break}
+      }
+    }
+    return path;
+  }
+  function requestRoute(e,p,kind='starter'){
+    if(routeJobs.has(e))return false;
+    const from={x:e.x,z:e.z},goal={x:p.x,z:p.z};
+    routeJobs.set(e,{gen:e.generation,kind,goal,job:planRoute(from,goal,kind,e)});
+    return true;
+  }
+  function cancelRoute(e){routeJobs.delete(e)}
+  function routePending(e){return routeJobs.has(e)}
+  function advanceRoutes(){
+    // One bounded slice per displayed frame, not per catch-up physics step.
+    const end=performance.now()+2;let ops=0;
+    while(routeJobs.size&&ops++<256&&performance.now()<end){
+      const [e,q]=routeJobs.entries().next().value;
+      routeJobs.delete(e);
+      if(e.dead||e.generation!==q.gen||
+         (q.kind==='starter'&&(!e.hunting||!e.starterIndirect))||
+         (q.kind==='return'&&!e.returning)||
+         (q.kind==='backup'&&(!e.hunting||e.direct)))continue;
+      const result=q.job.next();
+      if(result.done){
+        e.trail=result.value;
+        // The actor may have walked along a previous segment while the
+        // plan ran. Only discard passed waypoints when safely reachable.
+        if(e.trail.length>1&&Math.hypot(e.x-e.trail.at(-1)[0],e.z-e.trail.at(-1)[1])<.08)e.trail.pop();
+      }else routeJobs.set(e,q);
+    }
   }
   function redeploy(e,p){
     // A blocked landing or stranded bot keeps its identity and health.
@@ -7649,15 +7708,11 @@ function scrubEncounter(d,win){
     e.routeDue-=dt;
     if(e.routeDue<=0){
       const direct=walkable(e.x,e.z,p.x,p.z);
-      e.trail=direct?[]:seek(e,p);
       e.direct=direct;e.routeDue=direct?.25:.65;
-      if(!direct)while(e.trail.length>1){
-        const q=e.trail[e.trail.length-2];
-        if(!walkable(e.x,e.z,q[0],q[1]))break;
-        e.trail.pop();
-      }
+      if(direct){e.trail=[];cancelRoute(e)}
+      else requestRoute(e,p,'backup');
     }
-    const q=e.direct?[p.x,p.z]:e.trail.at(-1);
+    const q=e.direct?[p.x,p.z]:e.trail.at(-1)??(routePending(e)?[p.x,p.z]:null);
     if(q){
       const dx=q[0]-e.x,dz=q[1]-e.z,len=Math.hypot(dx,dz);
       if(!e.direct&&len<.001)e.trail.pop();
@@ -7678,7 +7733,7 @@ function scrubEncounter(d,win){
         if(dry(x,z)){e.travel+=Math.hypot(e.x-x,e.z-z);e.x=x;e.z=z}
         else {
           e.direct=false;e.routeDue=.35;
-          e.trail=seek(e,p);
+          requestRoute(e,p,'backup');
         }
       }
     }
@@ -7709,7 +7764,7 @@ function scrubEncounter(d,win){
     }
     if(count)env.sound('scrubDrop');
   }
-  const b={backup,clearPad,follow,redeploy,starterWalk:walkable,starterRoute:seek,
+  const b={backup,clearPad,follow,redeploy,starterWalk:walkable,starterRoute:requestRoute,cancelRoute,routePending,advanceRoutes,
     fragmentRoom(x,z,nearby){
       return hub(x,z)&&!obstruction(x,z,homeY+.04,homeY+3.8,false,nearby)&&!d.waterAt({x:d.origin+x,z,y:homeY+.02});
     },
@@ -7737,7 +7792,7 @@ function scrubEncounter(d,win){
       return r<1.82**2&&r<(p.x-a)**2+(p.z-c)**2;
     },
     reset(on=false,intro=false){
-      retire();leaving=0;nav=null;this.restoreMask=0;this.rushSpeed=this.shear=0;this.entrySpeed=timings[0].top;
+      retire();routeJobs.clear();leaving=0;nav=null;this.restoreMask=0;this.rushSpeed=this.shear=0;this.entrySpeed=timings[0].top;
       Object.assign(this,{x:startX,z:startZ,y:homeY,yaw:Math.PI/2,hits:0,roll:0,chargeIndex:0,jabSide:0,jabSerial:0,chargeSerial:0,lastHitSpin:-1,
         jabWait:0,routeAt:0,goal:null,path:[],tactic:null,tacticAge:0,jabReach:4.01,struck:false,edgeName:'',journey:0,stalled:0,detourLeft:0,wallHit:null,axle:0});
       this.set(on?(intro?'climb':'ready'):'off');

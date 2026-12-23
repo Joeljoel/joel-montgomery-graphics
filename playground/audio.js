@@ -22,7 +22,7 @@
   function openSongs(){
     if(songState||!ctx||hushed)return;
     songState='loading';
-    import('./park-score.js?v=soundtrack-675').then(m=>m.parkScore(ctx,bus)).catch(()=>null).then(s=>{
+    import('./park-score.js?v=soundtrack-699').then(m=>m.parkScore(ctx,bus)).catch(()=>null).then(s=>{
       songs=s;songState=s?'ready':'absent';
       if(s&&openingAudio&&musicOn)s.warmOpening();
     });
@@ -225,7 +225,7 @@
     if(ending&&finale!==lastPhase)bank.event('freezeSfx');
     if(finale!==lastPhase&&musicOn){
       if(ending)songs?songs.crawler('freeze'):bank.cue('freeze');
-      if(finale==='done'&&lastPhase==='freeze')songs?songs.crawler('frozen'):bank.cue('fanfare');
+      if(finale==='done'&&lastPhase==='freeze')songs?.crawler('frozen');
     }
     lastPhase=finale;
     const court=grey&&d.palm.court.floor,here=p.y;
@@ -262,13 +262,13 @@
   // never queued, so unmuting or resuming later cannot replay a stale hit.
   const crawlerCues={breach:null,oil:null,reach:null,catch:null,hold:null,'failed-slam':null,relift:null,
     'spin-hit':null,'wall-breach':null,'throw-land':null,water:null,'second-tear':null,enter:null,
-    retrieve:null,'return-land':null,wake:null,'slam-wind':null,'slam-hit':null,freeze:'freeze',frozen:'fanfare'};
+    retrieve:null,'return-land':null,wake:null,'slam-wind':null,'slam-hit':null,freeze:'freeze',frozen:null};
   function crawlerCue(name){
     if(!bank||muted||paused||hushed||openingAudio||document.hidden||ctx.state!=='running')return;
     if(name==='freeze')bank.event('freezeSfx');
     if(!musicOn)return;
     if(!legacy()){songs?.crawler(name);return}
-    if(name==='enter'||name==='wake'||name==='slam-wind')bank.warmCrawlerScore(['freeze','fanfare']);
+    if(name==='enter'||name==='wake'||name==='slam-wind')bank.warmCrawlerScore(['freeze']);
     if(crawlerCues[name])bank.cue(crawlerCues[name]);
   }
   function waterDash(deep){

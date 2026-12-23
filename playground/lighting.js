@@ -1,5 +1,20 @@
 import * as T from './vendor/three.module.min.js';
 import {fixedSun} from './fixed-sun.js?v=0.683.0-dev';
+// The two local Filter Works beacons stay in the light list, so moving across
+// their range cannot rebuild every lit material. Skip zero-colour point lights
+// before doing distance/BRDF work. The contribution for a nonzero light is
+// unchanged; the zero contribution is exactly zero. Install once before draw.
+{
+  const chunk=T.ShaderChunk.lights_fragment_begin;
+  const open='pointLight = pointLights[ i ];';
+  const close='RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+  if(!chunk.includes('if ( pointLight.color != vec3( 0.0 ) )')&&chunk.includes(open)){
+    const start=chunk.indexOf(open),end=chunk.indexOf(close,start)+close.length;
+    if(end>=start+close.length)
+      T.ShaderChunk.lights_fragment_begin=chunk.slice(0,start)+chunk.slice(start,end).replace(open,open+'\n\t\tif ( pointLight.color != vec3( 0.0 ) ) {')+'\n\t\t}'+chunk.slice(end);
+  }
+}
+
 
 // Keep the sun's real shadow term. Compress the diffuse falloff into broad,
 // softly separated bands and add a studio reflection to moulded toy parts.

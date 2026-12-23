@@ -1,6 +1,6 @@
 // Player for the approved Splash Heights soundtrack. Shares the caller's AudioContext and bus.
 // Resolves to null when soundtrack/catalog.txt is absent, and audio.js keeps its earlier score.
-import {readScene,createRouter,WATER,STAGES} from './park-routes.js?v=soundtrack-675';
+import {readScene,createRouter,WATER,STAGES} from './park-routes.js?v=soundtrack-699';
 const SONG=.54,OPENING=.62;          // masters sit near -14.6 LUFS; this matches the earlier in-game music level
 const BUDGET=112e6;                  // decoded bytes kept: about three and a half full themes
 const BAR={'opening-battle':60/37,tutorial:20/9,'tutorial-combat':12/7,'hub-main':20/11,'hub-open-lanes':20/11,'hub-combat':60/37,
@@ -358,6 +358,13 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
       last=want;
       if(want.rideOut)rideOut(want.rideOut);
       if(want.victory)fire('victory');
+      if(want.freezeEnd){
+        // The freeze cue is the end of this particular fight. Let its
+        // final dramatic chord ring alone, then allow a short quiet breath.
+        const remaining=cue?.id==='freeze'?Math.max(0,cue.length-position(cue)):0;
+        if(current)end(current,.35);
+        blockUntil=Math.max(blockUntil,now()+remaining+.8);fresh=true;
+      }
       if(want.kind==='legacy'){
         desired=null;leave(current,1.6);
         return now()>=blockUntil;
@@ -367,7 +374,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
       return false;
     },
     crawler(name){
-      if(name==='enter'||name==='wake'||name==='slam-wind')for(const id of ['freeze','victory'])load(id);
+      if(name==='enter'||name==='wake'||name==='slam-wind')load('freeze');
       if(name==='frozen'){router.finish('crawler');return}
       if(name==='breach'){breach();return}
       const id={oil:'crawler-oil',catch:'crawler-grab','wall-breach':'crawler-wall',water:'crawler-water',freeze:'freeze'}[name];
