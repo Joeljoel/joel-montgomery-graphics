@@ -69,6 +69,27 @@ function ironwork(parent,exit){
   };
 }
 
+// The paving runs on under the first timber tread of walk 01. Each verge
+// curves in from the plaza rim and dies against the side of that tread.
+// Flush with the deck, so the riser and its collision are unchanged.
+function stairLanding(ld,cn){
+  const [[r,s],[l,m]]=cn.walks.routes.find(w=>w.id==='01').bays[0].corners;
+  const width=Math.hypot(r-l,s-m),ax=(r-l)/width,az=(s-m)/width; // along the riser, east
+  const from=([x,z],across,along)=>[x+ax*across+az*along,z+az*across-ax*along];
+  // The rim's north face, east to west, shared vertex for vertex.
+  const seam=ld.outline.filter(([x,z])=>z<-70.9&&x>47);
+  const sweep=(a,b,c,d)=>Array.from({length:11},(_,i)=>{
+    const t=i/10,k=1-t;
+    return [0,1].map(j=>k*k*k*a[j]+3*k*k*t*b[j]+3*k*t*t*c[j]+t*t*t*d[j]);
+  });
+  const e=seam[0],w=seam.at(-1);
+  const east=sweep(e,[e[0],e[1]-.5],from([r,s],.15,-.45),from([r,s],.15,.34));
+  const west=sweep(from([l,m],-.15,.34),from([l,m],-.15,-.45),[w[0]+.8,w[1]-.34],w);
+  const rim=ld.outline.slice(ld.outline.indexOf(w)+1).filter(([x,z])=>x>40.3&&z<-67);
+  return {east,west:[...west,...rim],
+    floor:[...east,from([r,s],-.05,.34),from([l,m],.05,.34),...west,...seam.slice(1,-1).reverse()]};
+}
+
 // Shared world projection keeps grout aligned on the sill, bridge join and fan treads.
 function paving(parent,ld,cut,cn,pavers){
   const mat=pavers.material.clone();
@@ -92,6 +113,8 @@ function paving(parent,ld,cut,cn,pavers){
   }
   for(let i=0;i<ld.N;i++)slab([...ld.riser(i),...ld.riser(i+1.03).reverse()],19.6,ld.top(i));
   slab(ld.outline,19.6,ld.h);
+  const foot=stairLanding(ld,cn);
+  add(new T.ShapeGeometry(new T.Shape(foot.floor.map(([x,z])=>new T.Vector2(x,-z)))).toNonIndexed().rotateX(-Math.PI/2).translate(0,ld.h,0));
   // Existing wall top is level all the way to the curved cut.
   slab([[33,-48],[38.6,-48],[38.6,-34.3],...cut.pts.slice().reverse().map(([x,z])=>[x-.15,Math.min(-22,z)]),[33,-22]],ld.h-.13,ld.h);
   // Use the deck's actual top and segment stations. Stop at the first shop bay.
@@ -106,7 +129,7 @@ function paving(parent,ld,cut,cn,pavers){
   // edge vertices of the landing, then turn onto the graded bridge foot.
   const J=ld.join;
   const margins=[ld.outline.filter(([x,z])=>x>=48&&z>=J.z1),
-                 ld.outline.filter(([x,z])=>x>51&&z<=J.z0&&z>=-71.7)];
+                 ld.outline.filter(([x,z])=>x>51&&z<=J.z0&&z>=-71.1)];
   const span=cn.spans.west.segs[0];
   const toe=v=>[span.a[0]+span.ux*span.r0-span.uz*v,span.a[1]+span.uz*span.r0+span.ux*v];
   const grade=(x,z)=>{
@@ -125,6 +148,7 @@ function paving(parent,ld,cut,cn,pavers){
       path.unshift(start.map((v,d)=>k*v+2*t*(1-t)*tip[d]+t*t*tail[d]));
     }
   }
+  margins[1].push(...foot.east.slice(1));
   // Grade the last course across the joint, matching the angled timber sill.
   const [south,north]=margins;
   const apron=[...south.slice(0,13).reverse(),...north.slice(0,13),[54,J.z0],[54,J.z1]];
@@ -170,6 +194,7 @@ function paving(parent,ld,cut,cn,pavers){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(data,3));g.computeVertexNormals();part(trim,g,0xc1895b);
   }
   for(const path of margins)border(path,(x,z)=>x>55.3&&z>-35.5&&z<-26.5?grade(x,z):ld.h,.135);
+  border(foot.west,(x,z)=>x<49&&z<-71.5?Math.max(ld.h,cn.geom.groundAt(x,z)):ld.h,.135);
   for(const [r,i] of [[tr.r0+.28,0],[tr.r1-.28,1]]){
     const rail=arc(r,96),end=bridge.guards[i][i?0:1];
     border([[end[0]+(i?-.28:.28),end[1]],...rail],()=>deckY,.10);
@@ -300,6 +325,13 @@ function sandstone(parent,d){
     rock(x-.68,x+1.34,z,3.52,20.35,1.22,0xce8c51,.11);
     plant(x,21.58,z,s,h,z<-34);
   }
+  // Low tufts soften the stair cheeks. The borrowed seed is handed back so
+  // every existing course and plant below keeps its shape.
+  const keep=seed;
+  for(const [x,z,s,flower] of [[48.17,-72.42,.19,false],[48.42,-73.5,.23,true],[48.5,-74.75,.18,false],
+    [52.5,-72.6,.17,false],[52.42,-73.72,.22,true],[52.6,-75,.18,false]])
+    plant(x,d.canopy.geom.groundAt(x,z)-.02,z,s,0,flower);
+  seed=keep;
   // Return onto the exposed end of the back wall above the turbine.
   const start=P.length;
   for(let j=0;j<5;j++){

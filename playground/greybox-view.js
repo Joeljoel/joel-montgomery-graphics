@@ -25,7 +25,7 @@ import {gapStone} from './gap-stone.js?v=0.468.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.792.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.659.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
-import {westTerrace} from './west-terrace.js?v=0.655.0-dev';
+import {westTerrace} from './west-terrace.js?v=0.797.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
@@ -68,6 +68,7 @@ import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {pondEntrance} from './pond-entrance.js?v=0.785.0-dev';
+import {foodCourtReturn} from './food-court-return.js?v=0.799.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.734.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
@@ -1656,15 +1657,26 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       live.add(model);clearPicnic();
     });
     parkAsset('FoodCourtCompleteStrata',kit=>{
-      const stone=kit.getObjectByName('FoodCourtFormed'),mask=stone?.geometry?.getAttribute('_rock');
+      const stone=kit.getObjectByName('FoodCourtFormed');
+      let mask=stone?.geometry?.getAttribute('_rock');
       if(!mask||mask.count!==stone.geometry.attributes.position.count)return;
-      const types=new Uint8Array(mask.count);
-      for(let i=0;i<mask.count;i++)types[i]=mask.getX(i)>.5?ROCK.natural:0;
-      // The export already uses the original double-sided courtyard pigment.
-      stone.material.shadowSide=T.BackSide;stone.castShadow=stone.receiveShadow=true;
-      stoneSkin(stone,types,'Food Court back and perimeter · fitted freestanding Blender strata',undefined,.24,true);
-      stone.name='Food Court · paired continuous sandstone';
-      kit.position.y=y;live.add(kit);clearWall();court.formedReady=true;
+      // Retain the existing visible wall until the exact authored geometry is complete.
+      // Slice the remodel work rather than doing it all on the GLB-load frame.
+      const trace=null;if(trace)trace.pending++;
+      let stamp=performance.now();
+      const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'Food Court return build',phase:'install',start:stamp,end,ms:end-stamp});if(trace.events.length>600)trace.events.shift()}};
+      const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));stamp=performance.now()};
+      yieldSlice.needed=()=>performance.now()-stamp>=5;
+      void (async()=>{
+        await yieldSlice();
+        stone.geometry=await foodCourtReturn(stone.geometry,yieldSlice);mask=stone.geometry.getAttribute('_rock');
+        const types=new Uint8Array(mask.count);
+        for(let i=0;i<mask.count;i++)types[i]=mask.getX(i)>.5?ROCK.natural:0;
+        stone.material.shadowSide=T.BackSide;stone.castShadow=stone.receiveShadow=true;
+        stoneSkin(stone,types,'Food Court back and perimeter · fitted freestanding Blender strata',undefined,.24,true);
+        stone.name='Food Court · paired continuous sandstone';
+        kit.position.y=y;live.add(kit);clearWall();court.formedReady=true;
+      })().catch(error=>{if(trace)trace.failures.push({name:'Food Court return build',error:String(error).slice(0,120)});console.warn('Keeping Food Court wall fallback',error)}).finally(()=>{mark();if(trace)trace.pending--});
     },'0.605.0-dev');
     // Disjoint components of the same export. Never replace the shell,
     // even on Photo Flight pullback. Request small fittings before arrival.
@@ -1996,7 +2008,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     });
     live.add(root);shallows.visible=false;quick.geometry.dispose();
     pondSpineProof=pondSpineOccluders(root.getObjectByName('Scalloped_banks'),O)
-  },'reedwater-707');
+  },'reedwater-feedfig-1');
   // Knotted wire with an actual submerged opening below the short screens.
   const twine=document.createElement('canvas');twine.width=twine.height=64;
   const ctx=twine.getContext('2d');ctx.strokeStyle='#194452';ctx.lineWidth=4;
@@ -2889,7 +2901,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   canopyBrick(live,CN);
   const dryReach=dryCanopy(live,CN,d.pools.wave.waterfall,d.wave.surface,d.recess.rim,d.pools.wave);
   const GM=CN.geom,LVv=GM.levels,gAt=GM.groundAt;
-  const cv0=new T.Color(),cBed=new T.Color(0x8a7a55),cWet=new T.Color(0x6b6f4e),cGrass=new T.Color(0x4f8a33),cLush=new T.Color(0x356f2a),cCut=new T.Color(0x77756c),cWalk=new T.Color(0xcdb88a);
+  const cv0=new T.Color(),cBed=new T.Color(0x8a7a55),cWet=new T.Color(0x6b6f4e),cGrass=new T.Color(0x4f8a33),cLush=new T.Color(0x356f2a),cTurf=new T.Color(),cCut=new T.Color(0x77756c),cWalk=new T.Color(0xcdb88a);
   // v0.87: route lines (A/B/C and the plaza link) are drawn into the ground as paths; they are real floor (the landform).
   const boardwalks=canopyBoardwalks(live,CN);
   // The one-metre terrain triangles can poke through a skew cut
@@ -2951,13 +2963,15 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         const mineral=h<LVv.water?silt:moss;
         cv0.lerp(mineral,Math.max(0,band)*(.19+.34*fleck));
       }
+      cTurf.copy(cv0);
       if(!ch&&h>=19.99&&nearRoute(x,z,1.4)&&(nearApproach(x,z,1.4)||x<58||z>-38)&&!(x>43&&x<58.5&&z>-46&&z<-19))cv0.copy(nearApproach(x,z,1.4)?paleC:cWalk);
-      // Same pale paving under the plaza slab, the stair apron, the bridge-foot lobe and the trail tongue (graded to the sand path).
+      // Same pale paving under the plaza slab, the stair apron and the bridge-foot lobe. Sandstone now meets the
+      // timber stair, so lawn runs up to both cheeks and eases back to the sand path further along the walk.
       const inLand=LD.inPlaza(x,z)&&LD.edge(x,z)>=.9;
       if(inLand)cv0.copy(paleC);
       else if(z< -68&&z> -88&&!ch){const A=CN.routes.A,wTr=1.4+.9*Math.max(0,Math.min(1,(z+78)/7));
         if(A.slice(1).some((b,k)=>{const a=A[k],dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<wTr}))
-          cv0.copy(paleC).lerp(cWalk,Math.max(0,Math.min(1,(-73-z)/10)))}
+          cv0.copy(cTurf).lerp(cWalk,Math.max(0,Math.min(1,(-80-z)/8)))}
       // No path-colour stencil below the raised decks. Retain grass
       // and a softer moss shadow under timber, even at oblique edges.
       if(!ch&&!inLand&&boardwalks.covers(x,z))cv0.multiplyScalar(.91);
@@ -4178,7 +4192,17 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       // Tuck the fronds back inside the screen on the inlet turn.
       const trim=h.reserve?.83:1;
       const at=(t,u)=>long?[x+t,h.z+u]:[x+u*trim,h.z+t*trim],lo=trim*(Wd/2+.3)/1.21;
-      for(let i=0;i<n;i++){
+      // The camera passes within a metre of the inlet screen, where stacked
+      // shrub cores read as green boulders. Fill the same solid footprint with
+      // open leaves: tall flowering stems on the spine, broad leaves below, and
+      // the lower side toward the stairs. [kit, across, along, yaw, spread, height]
+      if(h.reserve)for(const [key,u,v,yaw,s,tall] of [
+        ['Lily',-.24,-1.36,.4,.74,1.32],['Firebird',-.12,-.3,2.1,.76,1.36],['Lily',-.26,.72,3.7,.72,1.27],['Firebird',-.1,1.52,5.2,.68,1.14],
+        ['Fanleaf',-.42,-.86,2.9,.72,1.38],['Fanleaf',-.4,.22,4.4,.74,1.5],['Fanleaf',-.36,1.26,.9,.7,1.3],
+        ['Aroid',.34,-1.5,1.1,.7,1.12],['Fanleaf',.36,-.72,5.9,.66,1.12],['Aroid',.4,.1,2.6,.72,1.18],['Fanleaf',.34,.94,.2,.64,1.02],['Aroid',.32,1.66,4.1,.62,.86],
+        ['Fern',.74,-1.12,.7,.62,.7],['Fern',.78,.5,3.3,.6,.66],['Bloom',.86,-.34,1.8,.8,.78],['Bloom',.8,1.3,4.6,.76,.7]
+      ])under.add(key,x+u,gAt(x+u,h.z+v)-.07,h.z+v,yaw,s,tall).src='hedge';
+      else for(let i=0;i<n;i++){
         const t=-L/2+(i+.5)*L/n,w=Math.sin(i*2.3+x);
         let [u,v]=at(t,.12*w);under.add('Bush',u,h.ground-.12,v,i*1.9+x,lo*(1+.08*w),ht*.62/1.05).src='hedge';
         [u,v]=at(t+.4*w,-.2*w);under.add(i%3===1?'Aroid':'Bush',u,h.ground+ht*.4,v,i*2.7,lo*.8,ht*.6/(i%3===1?1.26:1.05)).src='hedge';
