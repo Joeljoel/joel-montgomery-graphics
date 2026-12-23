@@ -37,7 +37,9 @@ import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.801.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
-import {palmGarden} from './palm-garden.js?v=0.785.0-dev';
+import {palmGarden} from './palm-garden.js?v=0.809.0-dev';
+import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
+import {palmLawn} from './palm-lawn.js?v=0.806.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
@@ -647,43 +649,6 @@ function plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
       sipsRock(parent,y);
     }
   }
-}
-
-// One local meadow cap. Keep the collision heights, retaining lip and all
-// four edges. The lighter path between the two roots stays open for walking.
-function palmMeadow(live,b,O,color){
-  const canvas=document.createElement('canvas'),w=canvas.width=512,h=canvas.height=384;
-  const c=canvas.getContext('2d',{alpha:false});
-  const base='#'+new T.Color(color).getHexString();
-  c.fillStyle=base;c.fillRect(0,0,w,h);
-  c.scale(w/b.w,h/b.d);c.translate(b.w/2-b.x+O,b.d/2-b.z);
-  for(const [x,z,r] of [[-146,-6,3.7],[-134,-6,3.2],[-148.6,-3,3.6],[-133,-2.4,4.2],[-143,1,4.6]]){
-    const bed=c.createRadialGradient(x,z,0,x,z,r);
-    bed.addColorStop(0,'rgba(42,91,42,.74)');bed.addColorStop(.4,'rgba(75,141,58,.38)');bed.addColorStop(1,'rgba(84,146,66,0)');
-    c.fillStyle=bed;c.fillRect(x-r,z-r,2*r,2*r);
-  }
-  // Small paired blades, seeded independently of the scenery scatter.
-  let seed=791;
-  const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-  for(let i=0;i<690;i++){
-    const x=-149.6+rnd()*21,z=-10.7+rnd()*17;
-    if(Math.abs(x+140)<2.8&&rnd()<.72)continue;
-    c.fillStyle=rnd()<.54?'rgba(48,112,51,.27)':'rgba(214,232,113,.40)';
-    const s=.55+rnd()*.84;
-    c.beginPath();c.moveTo(x,z);c.lineTo(x-.17*s,z-.17*s);c.lineTo(x-.04*s,z-.11*s);
-    c.lineTo(x+.06*s,z-.25*s);c.lineTo(x+.09*s,z-.08*s);c.lineTo(x+.23*s,z-.15*s);
-    c.lineTo(x+.11*s,z);c.fill();
-  }
-  // Feather to the same pigment and gloss as the adjoining baked meadow.
-  c.resetTransform();
-  const edge=c.createLinearGradient(0,0,0,h*.09);
-  edge.addColorStop(0,base);edge.addColorStop(1,base+'00');
-  c.fillStyle=edge;c.fillRect(0,0,w,h*.09);
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
-  const shape=new T.BoxGeometry(b.w,.14,b.d),{normal,uv}=shape.attributes;
-  // The narrow edges and underside sample the untouched corner colour.
-  for(let i=0;i<uv.count;i++)if(normal.getY(i)<.9)uv.setXY(i,.99,.01);
-  part(live,shape,new T.MeshPhongMaterial({map,shininess:50,specular:0x444444}),b.x-O,b.h-.07,b.z).name='Palm meadow turf';
 }
 
 // The maintenance court uses the original solid faces. All the trim joins the
@@ -1369,6 +1334,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   const returnFallback=group(live);
   const galleryOccluders=[],westGallery=[],arenaSolid=[];
   const transferSlab=group(g); // Same permanent geometry and collision, independent colour submission in the chase cutaway.
+  const lawnBeds=[];
   for(const b of d.platforms){
     if(b.pondPart||b.kind==='splash')continue; // authored splash kit, invisible collision proxies
     if(b.kind==='worksReturn'){
@@ -1461,8 +1427,13 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       // even below the lower ledges, as seen from the approach.
       const h=b.thickness-.14;
       rockPart(box(g,0xa86846,b.x-O,b.h-.14-h/2,b.z,b.w,h,b.d),ROCK.natural,'Palm lawn retaining core');
-      if(b===d.hillside.grove)palmMeadow(live,b,O,palette.meadow);
-      else box(g,palette.meadow,b.x-O,b.h-.07,b.z,b.w,.14,b.d);
+      lawnBeds.push(b);
+      continue;
+    }
+    // The grove runs on north of the tower at the same height. Share its cap.
+    if(b.kind==='meadow'&&b.x-O===-137&&b.z===-16){
+      box(g,palette.meadow,b.x-O,b.h-.07-b.thickness/2,b.z,b.w,b.thickness-.14,b.d);
+      lawnBeds.push(b);
       continue;
     }
     if(b===d.hillside.rock||b===d.hillside.rockWest||b===d.hillside.nookBack){
@@ -2281,6 +2252,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     pondEntrance(live,d,palmStone);
     palmStone.draw(g);
+    palmLawn(live,lawnBeds,O,guestEdge);
   }
   // Stair tower (reference: open switchback flights, small landings, light-blue stringers and
   // guardrails, visible treads, white columns and cross-bracing), wire-fenced to the bottom gate.
@@ -2405,9 +2377,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     for(let i=0;i<12;i++){
       const a=i*Math.PI/6,u=-120+2.45*Math.cos(a),z=-4.52+1.68*Math.sin(a);
-      ledge(u,12.16,z,1.66,.54,1.2,i);
       tuft(u,12.32,z,1.14,i);
     }
+    palmPlanter(g,-120,-4.52);
     for(let i=0;i<9;i++)tuft(-112-i*1.86,12,-11.8,1.55,i);
     for(let i=0;i<3;i++)tuft(-87+i*1.53,8,-6,1.4,i*3);
     dressPalmPots=palmGarden(live,tufts,{nursery,relief:d.hillside.nookRelief,fallback:palmFallback,shopLiner,piersGroup:palmPiers,piers:[-1,1].map(side=>{
@@ -7827,7 +7799,7 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
   // Keep the procedural plant separate from moving fixtures and wall surfaces.
   const plant=group(live);
   coolantGallery(g,w,O,plant,hardware);
-  hardware.install();
+  hardware.install('PressureKit','0.808.0-dev');
   for(const z of [7.5,12.5])box(g,yellow,104,8.018,z,77,.03,.12);
   const pumps=w.units.map(u=>{
     const x=u.x;

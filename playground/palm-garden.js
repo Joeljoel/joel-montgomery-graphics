@@ -2,6 +2,7 @@ import {cliffGarden} from './cliff-garden.js?v=0.785.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 // Local Palm River scenery. Sweep each rock face as one sectioned surface.
 // Coordinates are local to the park; the ledges have no collision of their own.
+import {palmBank,wallLedges,wallRecess} from './palm-bank.js?v=0.809.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 import {parkAsset} from './park-assets.js?v=0.261.0-dev';
@@ -12,6 +13,7 @@ export function palmGarden(root,tufts=[],gate=null){
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   const positions=[],colors=[],isRock=[],paint=new T.Color(),v=T.Vector3;
   let mineral=0;
+  const worn=[]; // [first vertex, smooth normals] of the fitted ledges in the open batch
   function tri(a,b,c,color,light=1){
     paint.setHex(color).multiplyScalar(light);
     for(const p of [a,b,c]){
@@ -55,8 +57,22 @@ export function palmGarden(root,tufts=[],gate=null){
       for(let j=0;j<5;j++)leaf(p,j*1.257,.42*s,.14*s,.18*s,.16*s,j%2?0xff5342:0xff9135);
     }
   }
+  function lay(bank){
+    const normals=[],from=positions.length/3;
+    for(const [a,b,c,r,g,k,...n] of bank.triangles){
+      positions.push(a,b,c);colors.push(r,g,k);isRock.push(ROCK.natural);normals.push(...n);
+    }
+    worn.push([from,normals]);
+    return bank;
+  }
   // A few weathered projections break long strata and wrap exposed corners.
   function spur(x,y,z,rx,ry,rz){
+    const bank=palmBank(x,y,z,rx,ry,rz);
+    if(bank){
+      // Spend the old lump's 89 draws so every later rock and plant is unchanged.
+      for(let i=0;i<89;i++)rand();
+      return lay(bank);
+    }
     mineral=ROCK.natural;let prev;
     const phase=rand()*5;
     for(const [h,r,c] of [[-1,.26,0x975332],[-.66,.84,0xbb7448],[.22,1,0xd68c52],[.7,.86,0xe2a365],[.96,.58,0xf1b878],[1,0,0xf5c888]]){
@@ -73,7 +89,7 @@ export function palmGarden(root,tufts=[],gate=null){
     }
     mineral=0;
   }
-  function cliff(x,z,X,Z,base,top,depth,beds,green=1,permanent=true){
+  function cliff(x,z,X,Z,base,top,depth,beds,green=1,permanent=true,recess=null){
     const len=Math.hypot(X-x,Z-z),u=(X-x)/len,w=(Z-z)/len,phase=rand()*7;
     const point=(t,y,d)=>new v(x+u*t-w*d,y,z+w*t+u*d);
     const run=Math.ceil(len/1.04),rows=[];
@@ -100,8 +116,10 @@ export function palmGarden(root,tufts=[],gate=null){
     }
     mineral=base<8?ROCK.wet:ROCK.natural;
     const stone=[0xbd7148,0xd78b55,0xe7a569,0xf1b778];
+    // Plants keep the original section for their roots.
+    const face=recess?rows.map(col=>col.map(p=>recess(p.clone()))):rows;
     for(let i=1;i<=run;i++){
-      const a=rows[i-1],b=rows[i];
+      const a=face[i-1],b=face[i];
       for(let j=0;j<a.length-1;j++){
         const layer=Math.floor(j/4),band=j%4;
         const k=(.95+.06*Math.sin(phase+layer*2+i*.66)+rand()*.055);
@@ -163,6 +181,7 @@ export function palmGarden(root,tufts=[],gate=null){
     geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
     geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     geo.computeVertexNormals();
+    for(const [from,normals] of worn.splice(0))geo.attributes.normal.array.set(normals,from*3);
     const mesh=new T.Mesh(geo,material);
     mesh.receiveShadow=true;root.add(mesh);plants.finish(mesh);
     stoneSkin(mesh,isRock,'Palm planted cliffs and garden retaining ledges',undefined,.70,true);
@@ -170,7 +189,8 @@ export function palmGarden(root,tufts=[],gate=null){
   }
   const material=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:3});
   // Guest side of the divider and the two meadow returns behind the tower.
-  cliff(-150,-21,-130.2,-21,11.96,18,1.28,3);
+  cliff(-150,-21,-130.2,-21,11.96,18,1.28,3,1,true,wallRecess);
+  lay(wallLedges());
   cliff(-150,-6,-150,-21,11.96,18,1.12,3);
   finish();
   cliff(-130,-13.36,-111,-13.36,11.97,19,.79,3);
@@ -238,13 +258,13 @@ export function palmGarden(root,tufts=[],gate=null){
     [-149.89,14.62,-20.8,2.22,2.63,2.52],[-149.9,13.18,-9.31,1.08,1.62,2.7],
     [-96.2,17.78,-17.91,2.68,1.19,.89],[-84.67,12.36,-6.98,1.81,1.62,1.05]
   ]){
-    spur(x,y,z,rx,ry,rz);
-    const o=new v(x,y+ry*.87,z);
+    const bank=spur(x,y,z,rx,ry,rz),seat=p=>bank?bank.seat(p):p;
+    const o=seat(new v(x,y+ry*.87,z));
     const from=positions.length;
     bush(o,1.3,true);plants.bed(o,1.28,true);
     for(let j=0;j<3;j++){
       const a=rand()*6.28;
-      const q=new v(x+rx*.48*Math.cos(a),y+ry*.79,z+rz*.5*Math.sin(a)),s=.81+rand()*.54;
+      const q=seat(new v(x+rx*.48*Math.cos(a),y+ry*.79,z+rz*.5*Math.sin(a))),s=.81+rand()*.54;
       bush(q,s,j===1);
       plants.bed(q,s,j===1);
     }
