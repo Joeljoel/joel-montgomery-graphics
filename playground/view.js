@@ -1,3 +1,4 @@
+import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {worksOccludedRender} from './works-occlusion.js?v=0.750.0-dev';
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=pond-service-1';
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
@@ -11,7 +12,7 @@ import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.742.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.742.0-dev';
 import {propulsion} from './thrust.js?v=0.653.0-dev';
-import {rideCourse,spinTrail} from './ride.js?v=0.780.0-dev';
+import {rideCourse,spinTrail} from './ride.js?v=0.788.0-dev';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.699.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {splashSky} from './splash-sky.js?v=0.752.0-dev';
@@ -167,8 +168,8 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyPar
       dot(player.x-player.vx*a*.038+Math.sin(i)*.21,player.y+.4+a*.2,player.z-player.vz*a*.038,.03+i%3*.013,0xb2ffff);
     }
     for(let i=flashCount;i<flashes.length;i++)for(const m of flashes[i])m.visible=false;
-    dots.count=n;dots.instanceMatrix.needsUpdate=true;
-    if(dots.instanceColor)dots.instanceColor.needsUpdate=true;
+    dots.count=n;
+    if(n){uploadPackedPrefix(dots.instanceMatrix,n);if(dots.instanceColor)uploadPackedPrefix(dots.instanceColor,n)}
     circles.forEach((m,i)=>{
       const o=i?ripples[i-1]:s.impact;
       m.visible=!!o;if(!o)return;
@@ -300,9 +301,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.785.0-dev';
-import {landView} from './world.js?v=0.779.0-dev';
-import {slideParkView} from './demo.js?v=0.779.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.790.0-dev';
+import {landView} from './world.js?v=0.788.0-dev';
+import {slideParkView} from './demo.js?v=0.788.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.

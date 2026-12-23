@@ -1,3 +1,4 @@
+import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {part,group,box,ring,rod,bake,tube} from './models.js?v=0.10.0';
 
@@ -31,7 +32,8 @@ export function rideCourse(scene,{ramp,rails,jet,lagoon,cracked}){
     box(bars,white,x,0,lagoon.z,.28,.15,lagoon.d,.05);
   }
   box(bars,0x148db6,0,-4,lagoon.z,10,.2,lagoon.d);
-  bake(bars);
+  const railMesh=bake(bars);
+  if(railMesh.geometry.attributes.position.count===17220)indexStaticStone(railMesh);
   const updateJet=fountain(lane,jet);
   const decor=group(lane);
   for(const side of [-1,1]){
@@ -58,7 +60,8 @@ export function rideCourse(scene,{ramp,rails,jet,lagoon,cracked}){
       ring(decor,white,side*3,.216,z,r,.035).rotation.x=Math.PI/2;
     }
   }
-  bake(decor);
+  const decorMesh=bake(decor);
+  if(decorMesh.geometry.attributes.position.count===45216)indexStaticStone(decorMesh);
   const shards=[],tileArt=[];
   for(let j=0;j<4;j++)for(let i=0;i<5;i++){
     const x=(i-2)*1.2,z=(j-1.5)*1.25;

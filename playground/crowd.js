@@ -1,7 +1,8 @@
+import {uploadGuestPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.559.0-dev';
-import {bowHats,wearsBowHat} from './bow-hat.js?v=0.631.0-dev';
+import {bowHats,wearsBowHat} from './bow-hat.js?v=0.788.0-dev';
 import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.742.0-dev';
-import {guestShadows} from './guest-shadows.js?v=0.352.0-dev';
+import {guestShadows} from './guest-shadows.js?v=0.788.0-dev';
 import {guestMaterial,guestSlot} from './guest-art.js?v=0.742.0-dev';
 import {advanceWalk,plantSteps,reactRig,resetReactionRig,reactionLean,reactionRootY} from './guest-walk.js?v=0.479.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -738,9 +739,9 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     }
     if(clothes){
       clothes.mesh.count=kOutfit;
-      if(kOutfit)clothes.mesh.instanceMatrix.needsUpdate=clothes.pose.needsUpdate=clothes.selection.needsUpdate=true;
+      if(kOutfit){uploadGuestPrefix(clothes.mesh.instanceMatrix,kOutfit);uploadGuestPrefix(clothes.pose,kOutfit);uploadGuestPrefix(clothes.selection,kOutfit)}
     }
-    if(k){pose.needsUpdate=true;accentMesh.instanceMatrix.needsUpdate=darkMesh.instanceMatrix.needsUpdate=true;accentMesh.instanceColor.needsUpdate=true}
+    if(k){uploadGuestPrefix(pose,k);uploadGuestPrefix(accentMesh.instanceMatrix,k);uploadGuestPrefix(darkMesh.instanceMatrix,k);uploadGuestPrefix(accentMesh.instanceColor,k)}
     // Read-only handle for checks and cost sampling.
     crowdStats.near=agents.filter(x=>x.near).length;crowdStats.far=k;crowdStats.rigs=built;
   };

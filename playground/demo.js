@@ -1,3 +1,4 @@
+import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.522.0-dev';
 import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.399.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -296,7 +297,8 @@ export function rocker(parent,point,back){
   box(housing,0x172740,0,1.24,.17,1.58,2.21,.76,.17);
   box(housing,0x071123,0,1.24,.54,1.26,1.94,.17,.08);
   for(const x of [-.69,.69])for(const y of [.34,2.14])ball(housing,cream,x,y,.55,.048);
-  bake(housing);
+  const trim=bake(housing);
+  if(trim.geometry.attributes.position.count===12240)indexStaticStone(trim);
   const lever=group(housing,0,1.24,.74);
   const lens=new T.MeshPhongMaterial({shininess:105,specular:0xffffff});
   box(lever,lens,0,0,0,1.13,1.81,.39,.095);

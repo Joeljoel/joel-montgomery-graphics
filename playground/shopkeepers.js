@@ -1,3 +1,4 @@
+import {loadShopkeepers} from './shared-shopkeepers.js?v=0.786.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import * as T from './vendor/three.module.min.js';
 import {guest} from './plaza-guests.js?v=0.742.0-dev';
@@ -136,7 +137,7 @@ export function shopkeepers(parent,d){
     const range=shop.reveal!=null?10:Math.hypot(camera.position.x-d.origin-room.x,camera.position.z-room.z);
     if(!requested&&(range<67||d.opening?.playing)){
       parkAsset('Bellabot',kit=>{bella=kit},'tailoring-635');
-      requested=true;parkAsset('Shopkeepers',install,'0.579.0-dev');
+      requested=true;loadShopkeepers(install);
     }
     if(bella&&pair[0].b.root.userData.visitor){
       drape=dressBella(pair[0].b,bella);

@@ -1,3 +1,4 @@
+import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.755.0-dev';
 import {pondSpineOccluders} from './works-occlusion.js?v=0.750.0-dev';
@@ -5,7 +6,7 @@ import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.742.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.775.0-dev';
-import {shopkeepers} from './shopkeepers.js?v=0.742.0-dev';
+import {shopkeepers} from './shopkeepers.js?v=0.786.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.742.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.742.0-dev';
@@ -70,12 +71,12 @@ import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.734.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.762.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.788.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.779.0-dev';
-import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.779.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.787.0-dev';
+import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.787.0-dev';
 
 
 
@@ -2751,7 +2752,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const pts=Array.from({length:13},(_,i)=>[(i-6)*.18,.06-j*.52+.18*Math.sin(i*.52+j*.5),.28]);
       tube(tile,j%2?0x47dad1:0xfff3d0,pts,.076);
     }
-    bake(tile).castShadow=false;
+    const waveTile=bake(tile);waveTile.castShadow=false;
+    if(waveTile.geometry.attributes.position.count===15732)indexStaticStone(waveTile);
     const span=CN.span;
     for(let a=span.start;a<span.end-.03;a+=1.8){
       const b=Math.min(span.end,a+1.8);
@@ -5540,7 +5542,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         M.makeRotationY(o.angle-Math.PI/2);M.scale(S.set(.68*size,.49*size,1));
         M.setPosition(x,y,z);spume.setMatrixAt(count++,M);
       }
-      spume.count=count;spume.instanceMatrix.needsUpdate=true;
+      spume.count=count;if(count)uploadPackedPrefix(spume.instanceMatrix,count);
     }
     // show: v0.431 offscreen gate from the dispatch ({surface,fall} false only when the camera cone clearly misses that
     // part). A skipped surface keeps its last mesh; the first frame it may be seen rebuilds it from the current time

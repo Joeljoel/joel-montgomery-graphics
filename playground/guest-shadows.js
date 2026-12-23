@@ -1,3 +1,4 @@
+import {uploadGuestPrefix} from './guest-upload.js?v=0.788.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {sunDirection} from './lighting.js?v=0.685.0-dev';
 
@@ -89,6 +90,6 @@ export function guestShadows(parent,d,capacity){
   }
   return {batch,add,flush(){
     batch.visible=!!batch.count;
-    if(batch.count)data.needsUpdate=batch.instanceMatrix.needsUpdate=true;
+    if(batch.count){uploadGuestPrefix(data,batch.count);uploadGuestPrefix(batch.instanceMatrix,batch.count)}
   }};
 }
