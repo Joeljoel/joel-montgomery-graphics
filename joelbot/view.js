@@ -11,12 +11,12 @@ import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.622.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.653.0-dev';
 import {propulsion} from './thrust.js?v=0.653.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
-import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.364.0-dev';
+import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.677.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.625.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.661.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.673.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.634.0-dev';
 import {bossEffects} from './boss-view.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
@@ -96,6 +96,12 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyPar
         m.material.opacity=(1-age)**(j?1.7:2.6);
         m.scale.setScalar(j?.22+.72*Math.sqrt(age):.68*(1-age));
       }
+    }
+    const rideDaze=s.summit?.daze;
+    if(rideDaze)for(let i=0;i<5;i++){
+      // Low orbit about the seated helmet, clear of the outlet roof.
+      const a=s.time*7+i*Math.PI*.4,k=.062*Math.min(1,rideDaze/.18);
+      dot(player.x+.44*Math.cos(a),player.y+1.27+.05*Math.sin(a*2),player.z+.44*Math.sin(a),k,i%2?0xfff8be:0xffc20e);
     }
     if(s.dazed)for(let i=0;i<5;i++){
       const a=s.time*6+i*Math.PI*.4;
@@ -241,7 +247,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.672.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.677.0-dev';
 import {landView} from './world.js?v=0.670.0-dev';
 import {slideParkView} from './demo.js?v=0.670.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -948,7 +954,7 @@ export function createView(game){
         s.seatRoll=here.roll||0;
         const w=smooth(Math.min(1,Math.abs(s.seatRoll)/.42));
         const edge=Math.hypot(player.x-here.x,player.z-here.z);
-        const wall=T.MathUtils.smoothstep(edge,.56,1.04);
+        const wall=T.MathUtils.smoothstep(edge,.56,1.04)*Math.max(0,1-2*(run.lift||0));  // let go of the wall in a jump
         s.guardSide=-Math.sign(game.demo.sliding.lane)*wall*brace;
         s.seatLift=w*.035+.28*Math.abs(s.guardSide);
         const bias=.48*w;
@@ -1544,6 +1550,7 @@ export function createView(game){
     thrust.drawJet(s,camera);
     const present=model.visible;
     if(tour&&!tour.joelbot)model.visible=false;
+    shell?.chooseSpatial?.(camera,renderer);
     renderer.render(scene,camera);
     model.visible=present;
   }

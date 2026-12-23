@@ -329,6 +329,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   const slotColor=far.map(f=>new T.Color(f.src?f.src.a.accent:f.extra.accent));
   const fr=new T.Frustum(),PM=new T.Matrix4(),S=new T.Sphere(new T.Vector3(),1.2),Q=new T.Quaternion(),Y=new T.Vector3(0,1,0),P=new T.Vector3(),ONE=new T.Vector3(1,1,1),SEAT=new T.Vector3(1,.72,1),QX=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),1.3);
   const forward=new T.Vector3(0,0,1),axis=new T.Vector3(1,0,0),tilt=new T.Quaternion(),size=new T.Vector3();
+  const poseBounds=new T.Sphere(new T.Vector3(),3.0);
   // Rank only visible full rigs in the dynamic sun footprint. Use the
   // previous shadow projection with a margin for tracking between frames.
   const proxies=guestShadows(parent,d,n),candidates=[];
@@ -442,7 +443,17 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         // Follow the actual flume tangent. Keep the normal turn blend on the pad.
         if(q.bank!==undefined||q.splash!==undefined||q.style)x.h=q.h;
         if(x.near){
-          const r=x.rig,b=r.bot,t=time+r.seed;r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);b.root.rotation.y=x.h;
+          const r=x.rig,b=r.bot,t=time+r.seed;
+          // Route/contact, footfall, heading and gait clocks above always
+          // run. Only skip the complex presentation rig when its entire
+          // generously expanded bounds are out of view. Close and scripted
+          // visitors are exempt; selected shadow proxies already use frustum
+          // interest, so never remove a currently visible shadow candidate.
+          poseBounds.center.set(q.x+ox,q.y+.7,q.z);
+          if(!featured&&dist>9&&!fr.intersectsSphere(poseBounds)){
+            r.spot.visible=false;continue;
+          }
+          r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);b.root.rotation.y=x.h;
           if(x.bowHat)hats.near(b);
           offer(f,b,q,dist);
           if(!q.react?.motion)resetReactionRig(b);

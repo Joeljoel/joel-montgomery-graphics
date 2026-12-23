@@ -125,7 +125,7 @@ export function lightPark(scene){
     frustum.intersectsObject=m=>{
       if(m.isSkinnedMesh||m.userData.dynamicRafts||!inside(m))return false;
       const bounds=m.boundingSphere||m.geometry.boundingSphere;
-      return bounds && bounds.radius*m.matrixWorld.getMaxScaleOnAxis()>=2.5;
+      return bounds && (m.userData.shadowSourceRadius??bounds.radius)*m.matrixWorld.getMaxScaleOnAxis()>=2.5;
     };
     scene.add(wide,wide.target);
   }

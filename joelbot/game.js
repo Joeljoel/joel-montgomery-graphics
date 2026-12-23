@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.672.0-dev';
+const buildVersion='0.677.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -459,6 +459,14 @@ function takeToken(token){
   token.taken=true;token.pickedAt=waterClock;demo.count++;sound('coin');
 }
 function rideTokens(r){
+  const hop=r.hop;
+  if(!r.prevLift&&r.lift){sound('jump');splash(.36,player.y)}
+  // Helmet meets the roof, then the seat meets the water.
+  if(hop?.bumped&&!hop.rang){hop.rang=true;hitPulse=.42;sound('land');sound('shield')}
+  if(r.prevLift&&!r.lift){
+    splash(hop?.bumped?1.15:.72,player.y);
+    if(hop?.bumped){hitPulse=.3;sound('splash')}
+  }
   if(r.leg!=='a'&&r.leg!=='b'||!(r.s>r.prevS))return;
   for(const c of demo.orange.coins){
     if(c.taken||c.summit!==r.leg||c.s<=r.prevS||c.s>r.s)continue;
@@ -469,8 +477,6 @@ function rideTokens(r){
       takeToken(c);r.bankCoins=true;
     }
   }
-  if(!r.prevLift&&r.lift){sound('jump');splash(.36,player.y)}
-  if(r.prevLift&&!r.lift)splash(.72,player.y);
 }
 function collect(dt){
   if(labOn){
@@ -3692,6 +3698,7 @@ function step(dt){
   const run=demo?.sliding;
   const conduit=demo?.land&&demo.conduit(player,dt,horizontal(),keys.has('Space'));
   if(run?.orange&&conduit){
+    hitPulse=Math.max(0,hitPulse-dt*6.8);
     rideTokens(run);
     if(conduit==='orangeLaunch'&&run.bankCoins)demo.parkSave.save();
   }
