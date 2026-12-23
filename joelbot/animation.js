@@ -16,7 +16,7 @@ export function animateRobot(rig){
   return (p,s,smooth)=>{
     const time=s.time,dt=Math.min(.08,Math.max(0,time-(previous?.time??time)));
     const fresh=!previous||previous.resetId!==s.resetId;
-    const speed=s.transfer?.approach>0?6:Math.hypot(p.vx,p.vz);
+    const speed=s.openingWonder!=null?0:s.transfer?.approach>0?6:Math.hypot(p.vx,p.vz);
     const contact=s.grip||s.vault;
     const grounded=!s.airborne&&s.flight==='ordinary';
     const swim=s.flight==='submerged',floating=s.flight==='float'&&!s.raft;
@@ -314,6 +314,15 @@ export function animateRobot(rig){
       head.rotation.x-=.20*shock;
     }
     // Opening-only acting; no heading, collision or movement changes.
+    // Taking in the park: up at the shops and flume, across to the bowl, then level for the close-up.
+    const wonder=s.openingWonder??-1,awe=wonder>=0?smooth((wonder+.05)/.45)*(1-smooth((wonder-1.34)/.30)):0;
+    if(wonder>=0){
+      const left=smooth((wonder+.08)/.42)*(1-smooth((wonder-.52)/.40));
+      const right=smooth((wonder-.54)/.50)*(1-smooth((wonder-1.32)/.34))*(.9+.1*smooth((wonder-1.0)/.25));
+      body.rotation.y+=.20*left-.26*right;body.rotation.x-=.06*right;
+      head.rotation.y+=.62*left-.80*right;head.rotation.x-=.13*left+.30*right;
+      head.rotation.z+=.06*left-.09*right;
+    }
     const passAge=(s.openingAge||0)-8.46,flee=(s.openingAge||0)-10.98;
     const alarm=passAge>=0&&flee<0?smooth((passAge+.08)/.25)*(1-smooth((passAge-2.70)/.40)):0;
     if(passAge>=0&&flee<0){
@@ -612,6 +621,9 @@ export function animateRobot(rig){
         leg.rotation.x=mix(leg.rotation.x,-1.45,tuck);knee.rotation.x=mix(knee.rotation.x,1.95,tuck);
         arm.rotation.x=mix(arm.rotation.x,-.84,tuck);elbow.rotation.x=mix(elbow.rotation.x,-1.5,tuck);
       }
+    }
+    if(awe)for(const {arm,elbow,side} of limbs){
+      arm.rotation.z+=side*.34*awe;arm.rotation.x-=.22*awe;elbow.rotation.x-=.35*awe;
     }
     if(alarm)for(const {arm,elbow,leg,knee,side} of limbs){
       arm.rotation.z+=side*.78*alarm;

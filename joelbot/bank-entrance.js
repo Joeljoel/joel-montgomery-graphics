@@ -1,9 +1,10 @@
 // The shot owns its actors. A patrol rig here is never an enemy slot.
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake,patrol} from './models.js?v=0.622.0-dev';
+import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
 
 const ease=(x,a,d)=>T.MathUtils.smoothstep((x-a)/d,0,1);
-export function bankEntrance(parent,deck,d){
+export function bankEntrance(parent,deck,d,scene){
   const C=d.canopy,source=C.spans.source,tidal=C.outlets?.[1],O=d.origin;
   deck.name='Source footbridge';
   if(!tidal)return ()=>{};
@@ -100,7 +101,8 @@ export function bankEntrance(parent,deck,d){
   }
   // Batch the four sections once at map construction, never on impact.
   fracture();
-  let settled=false;
+  let settled=false,breaks=null,breakCut=null;
+  const extraDeath={};
   // A brief radial fan of bright chips at contact, rendered with depth.
   for(let i=0;i<13;i++){
     const m=part(sparks,new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:i%2?0xffc644:0xfff4bd}),0,0,0);
@@ -131,20 +133,31 @@ export function bankEntrance(parent,deck,d){
     const b=tidal.station.boss,play=cut?.o===tidal;
     stage.visible=!!(tidal.station.active&&d.works.online&&(play||(!(C.intros&2)&&!b.released&&!b.hits))&&
       Math.hypot(camera.position.x-b.x,camera.position.z-b.z)<55);
-    if(!stage.visible)return;
+    if(!stage.visible){if(breakCut){breaks.begin({resetId:null});breakCut=null}return}
+    if(breakCut&&cut!==breakCut){breaks.begin({resetId:null});breakCut=null}
+    extra.visible=true;
     const t=play?cut.t:0;
     // The world clock freezes for the shot. Let the extra continue
     // pacing for a beat, then ease it under the claw.
     const cycle=1.84*(time+t),pace=1-ease(t,.36,.78);
     const walk=Math.sin(cycle)*.81*pace;
-    const press=ease(t,1.515,.11),sweep=ease(t,2.07,.39),fly=ease(t,2.32,.78);
-    const x=3.06+walk+2.08*sweep+1.66*fly,z=3.2+.54*sweep+1.2*fly;
-    const p=tidal.station.site.point(x,z);
-    stage.position.set(p.x-O,C.geom.groundAt(p.x-O,p.z)+1.13*Math.sin(fly*Math.PI),p.z);
-    stage.rotation.y=tidal.yaw;
-    extra.scale.set(1+.32*press,1-.75*press,1+.23*press).multiplyScalar(1-ease(t,3,.36));
-    extra.rotation.z=-fly*2*Math.PI;
+    const p=tidal.station.site.point(3.06+walk,3.2),floor=C.geom.groundAt(p.x-O,p.z);
+    stage.position.set(p.x-O,floor,p.z);stage.rotation.y=tidal.yaw;
     bot.travel=walk;bot.heading=.55+.99*Math.cos(cycle)*pace;
-    animate(bot,time);
+    if(!play||t<cut.hit){animate(bot,time);return}
+    if(breakCut!==cut){
+      // Capture the intact authored patrol at impact, in world coordinates.
+      // This cinematic extra is not a gameplay enemy or a progression slot.
+      animate(bot,time);stage.updateWorldMatrix(true,true);
+      breaks??=enemyBreaks(scene,{cinematic:true});breakCut=cut;
+      const next=tidal.station.site.point(4.06,3.55),dx=next.x-p.x,dz=next.z-p.z,n=Math.hypot(dx,dz)||1;
+      extraDeath.dead=true;extraDeath.defeatedAt=cut.hit;
+      extraDeath.defeatBreak={reset:cut,t:cut.hit,x:p.x,y:floor,z:p.z,floor,spun:false,dx:dx/n,dz:dz/n};
+      breaks.begin({resetId:cut});
+      breaks.observe(extraDeath,{resetId:cut,time:cut.t},camera,extra,parent);
+    }
+    extra.visible=false;
+    const m=extraDeath.defeatBreak;
+    breaks.draw({time:cut.t,swipe:{at:2.18-cut.hit,dx:m.dx,dz:m.dz}});
   };
 }

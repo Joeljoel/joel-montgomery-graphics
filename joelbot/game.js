@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.657.0-dev';
+const buildVersion='0.662.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -3406,16 +3406,16 @@ function openingShotId(age){
   return age<31.8?10:12;
 }
 let openingBattleOwned=false;
-// Five happy park shots follow the first one on their own clock. The story clock waits at
+// Five happy park shots and Joelbot's look round follow the first one on their own clock. The story clock waits at
 // the flyout cut, so every later pose, camera, sound and callback keeps its own age.
-const MONTAGE=6.752;
+const MONTAGE=8.440,WONDER=6.752;
 function touring(shot,dt){
   const tour=shot.montage??={time:0};
   if(shot.fast||shot.skipped)return MONTAGE;
   tour.time+=dt;
   if(tour.time>=MONTAGE)return tour.time;
   shot.elapsed=3.30+tour.time;
-  globalThis.joelAudio?.openingStep?.(shot.elapsed,13,shot.elapsed-dt,shot.elapsed,null);
+  globalThis.joelAudio?.openingStep?.(shot.elapsed,tour.time<WONDER?13:14,shot.elapsed-dt,shot.elapsed,null);
   return 0;
 }
 function walkIn(dt){

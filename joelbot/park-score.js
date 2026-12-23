@@ -25,12 +25,29 @@ const RIDES={'palm-ride-blue':{hit:11.393,bar:1.4229},'palm-ride-green':{hit:9.1
 const HOLD=2.05,BLOCK=4,BEND=.03;   // BEND: most the tempo may lean to meet the splash. Entry speed alone needs about half of it.
 const suiteOf=id=>Object.values(STAGES).find(s=>s.includes(id));
 const OPENING_SET=['opening-approach','opening','opening-tail'];
+// Joelbot's look round adds one bar to the opening just before the visor, played from the approved recording: the
+// bucket's C13 resolves into the arrival hook (bar 2), and that hook's own C13 is what the close-up now cuts off. Both
+// joins sit in the gap before a sixteenth, so the last hit and all the dark music follow unaltered, one bar later.
+export const REPRISE={bar:1.688,back:8.018,enter:10.008,leave:11.696,fade:.020};
+export function withReprise(ctx,b,lead){
+  const R=b.sampleRate,n=x=>Math.round(x*R),{bar,back,enter,leave,fade}=REPRISE;
+  const D=n(bar),B=n(back),F=n(fade),i0=n(lead+enter),i1=n(lead+leave),out=ctx.createBuffer(b.numberOfChannels,b.length+D,R);
+  for(let c=0;c<b.numberOfChannels;c++){
+    const a=b.getChannelData(c),o=out.getChannelData(c);
+    o.set(a.subarray(0,i0));o.set(a.subarray(i0-B,i1+F-B),i0);o.set(a.subarray(i1+F-D),i1+F);
+    for(let i=0;i<F;i++){
+      const u=(i+.5)/F*Math.PI/2,x=Math.cos(u),y=Math.sin(u);
+      o[i0+i]=x*a[i0+i]+y*a[i0+i-B];o[i1+i]=x*a[i1+i-B]+y*a[i1+i-D];
+    }
+  }
+  return out;
+}
 
 export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.meta.url),fetcher=(...a)=>fetch(...a)}={}){
   const reply=await fetcher(new URL('catalog.txt?v=soundtrack-657',base)).catch(()=>null);
   if(!reply?.ok)return null;
   const cat=await reply.json(),RATE=cat.rate,PAD=cat.pad/RATE,router=createRouter();
-  const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE;
+  const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE+(id==='opening'?REPRISE.bar:0);
   const master=ctx.createGain(),ducker=ctx.createGain(),stings=ctx.createGain(),opener=ctx.createGain();
   master.gain.value=stings.gain.value=SONG;opener.gain.value=OPENING;
   ducker.connect(master);master.connect(bus);stings.connect(bus);opener.connect(bus);
@@ -60,6 +77,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
         const extra=b.duration*RATE-(cat.tracks[id].frames+2*cat.pad);
         if(extra<-4||extra>4600)throw Error('length '+extra);
         const e={b,start:PAD+(extra>4?1105/RATE:0)};
+        if(id==='opening')e.b=withReprise(ctx,b,e.start);
         cache.set(id,e);evict();return e;
       }).catch(e=>{failed.add(id);console.warn('Soundtrack unavailable',id,e.message);return null}).finally(()=>pending.delete(id));
     pending.set(id,job);return job;

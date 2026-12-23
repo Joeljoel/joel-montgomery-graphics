@@ -16,7 +16,7 @@ import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.601.0-dev
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.623.0-dev';
-import {bankEntrance} from './bank-entrance.js?v=0.622.0-dev';
+import {bankEntrance} from './bank-entrance.js?v=0.659.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {westTerrace} from './west-terrace.js?v=0.655.0-dev';
 import {openingCast} from './guest-art.js?v=0.483.0-dev';
@@ -45,7 +45,7 @@ import {palmHorizon} from './palm-horizon.js?v=0.539.0-dev';
 import {beachStone} from './beach-stone.js?v=0.491.0-dev';
 import {trailStone} from './trail-stone.js?v=0.491.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.491.0-dev';
-import {openingMontage} from './opening-montage.js?v=0.657.0-dev';
+import {openingMontage} from './opening-montage.js?v=0.661.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.622.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
@@ -2979,7 +2979,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     bake(slab);
     if(key==='source'){bake(trim);bridgeShade.build()}
   }
-  const entranceView=bankEntrance(live,sourceDeck,d);
+  const entranceView=bankEntrance(live,sourceDeck,d,scene);
   {
     // Keep curved deck outlines, original pier piles and guest seat anchors.
     // The structural bed also closes the saw cuts beneath the individual boards.
@@ -4347,10 +4347,29 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const back=front.clone();back.position.z=z-.34;back.rotation.y=Math.PI;g.add(back);
   }
   if(d.canyon.fan)canyonFloor(live,d);
+  parkAsset('CanyonBanner',frame=>{
+    const {x,z,yaw,scale}=d.canyon.preview;
+    frame.position.set(x,d.orange.pad.h,z);
+    frame.rotation.y=yaw;frame.scale.setScalar(scale);
+    frame.traverse(o=>{
+      if(!o.isMesh)return;
+      o.castShadow=true;
+      const map=o.material.map;
+      if(!map)return;
+      map.colorSpace=T.SRGBColorSpace;
+      map.minFilter=T.LinearMipmapLinearFilter;
+      map.anisotropy=8;
+      // Keep the shaded print legible against the sunlit sandstone.
+      o.material.emissiveMap=map;
+      o.material.emissive.setRGB(.32,.32,.32);
+    });
+    live.add(frame);
+  },'0.662.0-dev');
   const gateView=d.canyon&&canyonGateView(live,d);
   const tram=canyonTram(live),spillTick=ridgeSpill(live);
   // Keep the stone bay intact until its replacement loads. Neither group owns the moving hardware.
-  const oldBay=group(live),runoutOld=group(live);
+  const oldBay=group(live),runoutOld=group(live),splashBackup=group(live);
+  splashBackup.name='Palm splashdown rock backup';
   // Berm: grassy ring with the arrival, Palm River and Filter Works openings.
   // Each segment sits outside the hub outline along the shape's normal, 4 thick, thinned at the bay's
   // back so it stays clear of the reserved flume corridor.
@@ -4502,13 +4521,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         steel.castShadow=steel.receiveShadow=true;live.add(steel);
         cheeks.removeFromParent();cheeks.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
       },'palm-runout-lower-b');
-      parkAsset('RunoutSpan',model=>{
-        const stone=model.getObjectByName('RunoutSpan'),leaves=model.getObjectByName('Leaves');
-        if(!stone?.geometry?.attributes.color||!stone.geometry.attributes.normal||!leaves?.geometry?.attributes.color)return;
-        stoneSkin(stone,ROCK.natural,'Palm runout sandstone span',undefined,0,true);
-        stone.castShadow=leaves.castShadow=false;
-        live.add(model);runoutOld.visible=false;
-      },'span-a');
+      // One continuous face: both cheeks reach the outside dividers' front
+      // edges, the crown runs over the mouths and the raft return enters a
+      // trimmed slot. Replaces the former span and the separate planted ledge.
+      parkAsset('PalmSplashdown',model=>{
+        const stone=model.getObjectByName('PalmSplashdown'),leaves=model.getObjectByName('Leaves'),trim=model.getObjectByName('ReturnSlotTrim');
+        if(!stone?.geometry?.attributes.color||!stone.geometry.attributes.normal||!leaves?.geometry?.attributes.color||!trim?.isMesh)return;
+        stoneSkin(stone,ROCK.natural,'Palm splashdown continuous sandstone',undefined,0,true);
+        stone.castShadow=leaves.castShadow=trim.castShadow=false;
+        live.add(model);runoutOld.visible=splashBackup.visible=false;
+      },'splashdown-a');
     }
     // Lane lines on the deep floor in front of the three mouths.
     for(const lz of [(B.lanes[0]+B.lanes[1])/2,(B.lanes[1]+B.lanes[2])/2])box(g,white,(x1+RO.lip)/2,RO.deep+.03,lz,RO.lip-x1,.04,.18);
@@ -5426,12 +5448,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   const scrubView=scrubArt(live,d);
   const palmGateCrew=palmGateActors(live,d.palmEntryGate);
   // v0.422 import-first: the GLB now carries its Blender Principled materials (Pigment vertex colour, double-sided).
-  const [wingBackup,shelfBackup]=d.palmEntryGate.southReturn.map(({outline,top},i)=>{
+  const [wingBackup]=d.palmEntryGate.southReturn.map(({outline,top,base=8},i)=>{
     const path=new T.Shape(outline.map(([x,z])=>new T.Vector2(x,-z)));
-    const shell=new T.ExtrudeGeometry(path,{depth:top-8,bevelEnabled:false});
+    const shell=new T.ExtrudeGeometry(path,{depth:top-base,bevelEnabled:false});
     shell.rotateX(-Math.PI/2);
-    const piece=part(live,shell,i?0xa77957:0xc68f64,0,8,0);
-    piece.name=i?'Palm ledge backup':'Palm south wing backup';
+    const piece=part(i?splashBackup:live,shell,i?0xa77957:0xc68f64,0,base,0);
+    piece.name=i?'Palm splashdown rock backup '+i:'Palm south wing backup';
     return piece;
   });
   parkAsset('PalmSouthWing',model=>{
@@ -5440,12 +5462,6 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     wing.castShadow=false;
     live.add(model);wingBackup.visible=false;
   },'return-a');
-  parkAsset('PalmLedge',model=>{
-    model.traverse(m=>{if(m.isMesh){m.material.side=T.DoubleSide;m.castShadow=false}});
-    model.position.set(-51.32,8,7.57);
-    stoneSkin(model.getObjectByName('Sandstone_shelf_1'),ROCK.natural,'Palm entrance sandstone shelf',undefined,.55);
-    live.add(model);shelfBackup.visible=false;
-  },'0.422.0-dev');
   // v0.249 FW-ENTRY-GATEWAY: plain slate roll-up shutter in a compact header, small utility plate, two red dome
   // beacons (dark while shut; warning pulses continue until the works is back online). Same x 47 plane,
   // same z 20..30 opening and 8-unit height as the old bars; collision (works.shutter) is untouched.
@@ -5564,6 +5580,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const haloMat=new T.SpriteMaterial({map:new T.CanvasTexture(hc),transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
     // Beacons on small shelf brackets at the top corners of the frame, just under the header, symmetric about the
     // opening and in front of the reveals, so both read from the plaza approach. One shared material: always in phase.
+    const spill=[];
     const glows=[sz-hw+.42,sz+hw-.42].map((z)=>{
       const lx=sx-1.04,y=13.62;
       box(g,iron,sx-.98,y-.24,z,.76,.1,.7);                      // shelf
@@ -5571,6 +5588,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       rod(g,iron,lx,y-.1,z,.32,.18);                             // base ring
       const dome=ball(live,off,lx,y+.12,z,.33,.42,.33);dome.material=off;
       const glow=new T.Sprite(haloMat);glow.position.set(lx-.15,y+.1,z);glow.name="Filter Works opening beacon";glow.scale.set(3.3,3.3,1);live.add(glow);glow.visible=false;
+      const wash=new T.PointLight(0xff2915,0,8.5,2);
+      wash.name="Filter Works alarm wall spill";wash.position.set(lx-.53,y+.16,z);wash.castShadow=false;wash.visible=false;live.add(wash);spill.push(wash);
       return glow;
     });
     // Repeat the warning colour below each dome on the moving gate's
@@ -5581,7 +5600,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       bar.name="Filter Works warning strip";bar.castShadow=false;bar.visible=false;return bar;
     });
     const smooth=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
-    return (powered,flash,pending,online,time)=>{
+    let spillNear=false;
+    return (powered,flash,pending,online,time,eye)=>{
       const t=3.2-flash,live_=flash>0;
       // Never show a curtain in the way of an already-open physical
       // doorway, even if Joelbot reaches the track before the reveal ends.
@@ -5601,6 +5621,12 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
         pulse(t)*smooth(t/.115)*intro+.68*pulse(time)*(1-intro):0;
       off.emissive.setRGB(1.8*k,.25*k,.065*k);off.color.setHex(k>.05?0xff5637:0x5a1813);
       haloMat.opacity=k*.93;for(const s of glows)s.visible=k>.02;
+      // Keep the light count stable throughout each pulse. Outside the approach
+      // or once restored, remove the two local lights from the render list.
+      const distance=Math.hypot(eye.x-(O+sx),eye.z-sz);
+      spillNear=distance<(spillNear?65:54);
+      const warn=powered&&!pending&&!online&&spillNear;
+      for(const lamp of spill){lamp.visible=warn;lamp.intensity=warn?52*k:0}
       stripFinish.color.setRGB(1.6*k,.4*k,.065*k);
       for(const bar of strips)bar.visible=k>.075;
     };
@@ -5870,9 +5896,26 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
           '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb=hullBlue;');
       };
       for(const name of ['Dish','Inlet'])art.getObjectByName(name).material=bowlSkin;
+      // The GLTF loader only enables receiving shadows. Restore the opaque
+      // bowl pieces' real cast shadow when replacing the procedural meshes.
+      for(const name of ['Dish','Inlet','Outlet'])art.getObjectByName(name).castShadow=true;
       chuteRoot.add(art);
       for(const [i] of grids)shell[i].visible=false;
-      for(const o of shell)if(o.visible)o.material=satin;
+      const downFacingSkin=satin.clone();
+      downFacingSkin.customProgramCacheKey=()=> 'summit-blue-front';
+      downFacingSkin.onBeforeCompile=shader=>{
+        shader.uniforms.hullBlue={value:new T.Color(0x174078)};
+        shader.fragmentShader='uniform vec3 hullBlue;\n'+shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\nif (gl_FrontFacing) diffuseColor.rgb=hullBlue;');
+      };
+      bowlSkin.customProgramCacheKey=()=> 'summit-blue-back';
+      // These extant grid patches bridge the three authored meshes; their
+      // previous missing cast flags left actual holes in the projected shape.
+      for(const [i,o] of shell.entries())if(o.visible){
+        o.material=[1,2].includes(i)?downFacingSkin:[6,7,8,11,12,17,18].includes(i)?bowlSkin:satin;
+        if([1,2,6,7,8,12,18].includes(i)){o.castShadow=true;o.receiveShadow=true;}
+      }
       const enamel=new T.MeshStandardMaterial({color:0xff7919,roughness:.4,side:T.DoubleSide});
       const blue=new T.MeshStandardMaterial({color:0x143564,roughness:.49,side:T.DoubleSide});
       const casing=new T.MeshStandardMaterial({vertexColors:true,roughness:.59,side:T.DoubleSide});
@@ -5929,7 +5972,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     parkAsset('SummitFairing',fairing=>{
       const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.45,side:T.DoubleSide});
       const underside=new T.MeshStandardMaterial({color:0x174078,roughness:.45,side:T.DoubleSide});
-      fairing.traverse(o=>{if(o.isMesh)o.material=/^Clamping[ _]sleeve/.test(o.name)?enamel:underside});
+      fairing.traverse(o=>{if(o.isMesh){o.material=/^Clamping[ _]sleeve/.test(o.name)?enamel:underside;if(/^Convex[ _]fairing/.test(o.name))o.castShadow=true}});
       chuteRoot.add(fairing);
     },'0.296.0-dev');
     if(B.guard){
@@ -6544,7 +6587,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     const ang=Math.acos(Math.max(-1,Math.min(1,coneAxis.dot(coneTo)/dist)));
     return ang-Math.asin(r/dist)<half;
   }
-  const montage=openingMontage(live,d,court.splash);
+  const montage=openingMontage(live,d,court.splash,player);
   const waveShown={surface:true,fall:true};
   // A narrow line from the moving camera to either fighter can run
   // through a canopy or a stall. Fade just the obstructing mesh.
@@ -6649,7 +6692,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     animateSlide(s.time,palmWet);for(const animate of sideFlumes)animate(s.time,palmWet);
     palmWater.tick(palmWet&&!s.hideSlides);
     }
-    fwShut(opened,d.shutterFlash||0,d.worksCue.pending,works.online,s.time);
+    fwShut(opened,d.shutterFlash||0,d.worksCue.pending,works.online,s.time,s.free||camera.position);
     hydro(s.time,age);
     const f=d.feed.spout,base=Math.max(level,0);
     if(!off?.wave)waveView?.(s?.time||0,age&&age<23.25?{swell:1,spill:1}:cut,

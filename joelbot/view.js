@@ -1,5 +1,6 @@
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=pond-service-1';
-import {enemyBreaks} from './enemy-break.js?v=0.523.0-dev';
+import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
+import {wonderAt} from './opening-montage.js?v=0.661.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.483.0-dev';
@@ -15,7 +16,7 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.625.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.652.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.661.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.634.0-dev';
 import {bossEffects} from './boss-view.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
@@ -240,7 +241,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.657.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.662.0-dev';
 import {landView} from './world.js?v=0.603.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -1242,6 +1243,8 @@ export function createView(game){
         yaw:Math.atan2(dx,dz),pitch:Math.atan2(at.y-player.y-1.05,Math.hypot(dx,dz)+.35),
         load:smooth((t-2.1)/1.1),jolt:Math.min(1,.8*jolt(1.42,.52)+.55*jolt(2.52,.6)+.8*jolt(3.94,.3)+.8*jolt(4.32,.26)+jolt(4.67,.3))};
     }
+    // Seconds into Joelbot's own shot. Negative through the park shots, so he has settled by the cut to him.
+    {const o=game.demo?.opening;s.openingWonder=o?.playing&&o.montage?o.montage.time-wonderAt:null}
     const poseFrame=pose(player,s,smooth);
     // The happy park shots own the lens before the world draws, so detail and culling follow it.
     const happy=game.demo?.opening,showing=!!(happy?.playing&&happy.montage&&!s.free);
@@ -1540,7 +1543,7 @@ export function createView(game){
     if(poseFrame.foot)globalThis.joelAudio?.step(poseFrame.foot,Math.hypot(player.vx,player.vz),deck,player,s.outfit?.feet,moisture);
     thrust.drawJet(s,camera);
     const present=model.visible;
-    if(tour)model.visible=false;
+    if(tour&&!tour.joelbot)model.visible=false;
     renderer.render(scene,camera);
     model.visible=present;
   }
@@ -1551,17 +1554,18 @@ export function createView(game){
     const m=shell?.montage;
     if(!m||s.free||!shot||shot.montage||shot.skipped||shot.armed&&shot.approach==null||shot.playing&&shot.age>2.95)return;
     if(warmFor!==shot){warmFor=shot;warmStep=0;warmWait=0}
-    if(warmStep>=40||++warmFrame%2)return;
-    if(warmStep===20&&s.time<warmWait)return;
-    const index=Math.floor(warmStep%20/4),step=warmStep%4;
+    const pass=4*(m.cuts.length-1);
+    if(warmStep>=2*pass||++warmFrame%2)return;
+    if(warmStep===pass&&s.time<warmWait)return;
+    const index=Math.floor(warmStep%pass/4),step=warmStep%4;
     const p=camera.position.clone(),q=camera.quaternion.clone(),fov=camera.fov;
     m.frame(camera,m.cuts[index]+(m.cuts[index+1]-m.cuts[index])*(step+.5)/4,index);
     shell(s,camera,true);
-    if(warmStep>=20&&step===3){
+    if(warmStep>=pass&&step===3){
       renderer.setViewport(0,0,4,4);renderer.render(scene,camera);
       const size=renderer.getSize(new T.Vector2());renderer.setViewport(0,0,size.x,size.y);
     }
-    if(++warmStep===20)warmWait=s.time+.9;
+    if(++warmStep===pass)warmWait=s.time+.9;
     m.clear();
     camera.position.copy(p);camera.quaternion.copy(q);camera.fov=fov;camera.updateProjectionMatrix();
   }

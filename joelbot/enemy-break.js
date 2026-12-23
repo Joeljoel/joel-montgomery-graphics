@@ -8,7 +8,8 @@ const shell=new T.MeshStandardMaterial({color:0x6b9396,roughness:.52,metalness:.
 const clamp=T.MathUtils.clamp;
 const fade=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
 // Visual-only pooled objects. Tokens originate solely at actual gameplay defeat sites.
-export function enemyBreaks(scene){
+export function enemyBreaks(scene,{cinematic=false}={}){
+  const lifeSpan=cinematic?2.18:LIFE;
   const host=new T.Group();host.name='Enemy defeat pieces';scene.add(host);
   const meshPool=Array.from({length:BURSTS*PARTS},()=>{
     const mesh=new T.Mesh(chipGeom,dark);mesh.visible=false;host.add(mesh);return mesh;
@@ -118,7 +119,7 @@ export function enemyBreaks(scene){
     for(let i=0;i<BURSTS;i++){
       const b=active[i];if(!b)continue;
       const t=s.time-b.start;
-      if(t<0||t>=LIFE||!b.layer.visible){clear(i);continue}
+      if(t<0||t>=lifeSpan||!b.layer.visible){clear(i);continue}
       for(let j=0;j<PARTS;j++){
         const p=b.parts[j],m=meshPool[i*PARTS+j];
         const after=Math.max(0,t-p.land),hit=after>0;
@@ -126,10 +127,17 @@ export function enemyBreaks(scene){
         const y=hit?p.floor+Math.max(0,(p.bounce-.5*GRAVITY*hop)*hop):p.y+(p.vy-.5*GRAVITY*t)*t;
         const spread=hit?p.land+.19*(1-Math.exp(-after*9)):t;
         const spin=hit?p.land+.14*(1-Math.exp(-after*9)):t;
-        const life=1-fade(.88,LIFE,t);
+        const life=1-fade(cinematic?1.77:.88,lifeSpan,t);
         tumble.setFromAxisAngle(p.axis,p.speed*spin);
         m.quaternion.copy(tumble).multiply(p.orientation);
-        m.position.set(p.centre.x+p.vx*spread,y,p.centre.z+p.vz*spread);
+        // The Tidal intro's second claw motion knocks just the nearer subset.
+        // Standard gameplay bursts never supply this option and stay unchanged.
+        const swipe=cinematic&&s.swipe&&j%3!==2?Math.max(0,t-s.swipe.at):0;
+        const shove=swipe>0?Math.min(1,swipe/.66):0;
+        const travel=shove*(2-shove)*(1.55+(j%3)*.58);
+        const hop2=swipe>0?Math.max(0,3.4*swipe-8.6*swipe*swipe):0;
+        if(shove>0)m.quaternion.premultiply(tumble.setFromAxisAngle(p.axis,shove*2.1));
+        m.position.set(p.centre.x+p.vx*spread+(s.swipe?.dx||0)*travel,y+hop2,p.centre.z+p.vz*spread+(s.swipe?.dz||0)*travel);
         out.copy(p.pivot).multiplyScalar(life).applyQuaternion(m.quaternion);m.position.add(out);
         m.scale.copy(p.sc).multiplyScalar(life);
         // One oriented-box projection, only while pieces are visible. At rest
@@ -139,7 +147,7 @@ export function enemyBreaks(scene){
         const bottom=m.position.y+ax*p.mid.x+ay*p.mid.y+az*p.mid.z
           -Math.abs(ax)*p.half.x-Math.abs(ay)*p.half.y-Math.abs(az)*p.half.z;
         const lift=p.floor-p.radius+(hit?Math.max(0,(p.bounce-.5*GRAVITY*hop)*hop):0)-bottom;
-        if(lift>0||hit)m.position.y+=lift>0?lift:lift*fade(0,.095,after);
+        if(lift>0||(hit&&!hop2))m.position.y+=lift>0?lift:lift*fade(0,.095,after);
         m.geometry=p.geometry;m.material=p.material;m.visible=true;m.userData.breakRole=p.art?'model':'hardware';
         if(p.art){
           const rise=Math.max(0,bottom-(p.floor-p.radius));

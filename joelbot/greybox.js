@@ -1948,15 +1948,21 @@ null,
       (x,z)=>entryGate.hit(side,x,z),entryGate.top);
     b.palmEntryLeaf=true;
   }
-  // Follow the dressed south return behind the pier, then the existing
-  // planted ledge. The two fixed plans are also used for fallback art.
+  // Follow the dressed south return behind the pier, then the splashdown
+  // rock on both sides of the slide mouths (art: assets/PalmSplashdown.glb).
+  // The foot meets the outside divider's front edge. Stay clear of the lanes
+  // by the standing skin. The plans are also used for fallback art.
   const returns=entryGate.southReturn=[
     {top:13.18,outline:[[-47.94,5.49],[-48.08,5.67],[-49.11,6.19],[-50.12,6.76],[-50.86,7.09],[-52.61,6.95],[-52.81,6.46],[-52.81,5.54],[-52.51,5.32],[-50.56,5.26],[-49,5.21],[-48.6,5.19]]},
-    {top:13.36,outline:[[-50.55,6.27],[-50.17,6.42],[-49.91,6.99],[-49.78,7.43],[-49.79,8.04],[-50.02,8.39],[-50.63,8.78],[-51.23,8.92],[-52.05,8.74],[-52.62,8.33],[-52.65,7.08],[-52.21,6.48]]}
+    {top:14.1,outline:[[-48.37,5.85],[-48.49,6.1],[-48.67,6.4],[-48.77,6.8],[-48.89,7.6],[-49.04,8.5],[-49.03,9.34],[-52.65,9.34],[-52.65,6.6],[-50.5,6.6]]},
+    {base:14.1,top:20,outline:[[-50.43,6],[-50,6.35],[-49.56,6.9],[-49.22,7.5],[-49.03,8.15],[-48.91,8.8],[-48.9,9.34],[-52.65,9.34],[-52.65,5.8]]},
+    {top:20,outline:[[-49.12,18.66],[-49.33,19],[-49.68,19.6],[-49.99,20.2],[-50.41,21],[-50.69,21.7],[-50.77,22.6],[-50.68,23.2],[-50.47,23.8],[-50.16,24.5],[-49.9,25.2],[-49.95,26],[-52.65,26],[-52.65,18.66]]}
   ];
-  for(const {top,outline} of returns){
+  for(const {base=PLAZA,top,outline} of returns){
+    const xs=outline.map(q=>q[0]),zs=outline.map(q=>q[1]),skin=.17;
+    const x0=Math.min(...xs)-skin,x1=Math.max(...xs)+skin,z0=Math.min(...zs)-skin,z1=Math.max(...zs)+skin;
     const near=(x,z)=>{
-      if(x< -53||x> -47.7||z<5||z>9.12)return false;
+      if(x<x0||x>x1||z<z0||z>z1)return false;
       if(inPoly(outline,x,z))return true;
       for(let i=0;i<outline.length;i++){
         const [a,b]=outline[i],[c,d]=outline[(i+1)%outline.length];
@@ -1965,7 +1971,9 @@ null,
       }
       return false;
     };
-    shaped(-50.35,7.06,5.32,4.14,top,'palmSouthReturn',near,top-PLAZA).palmSouthReturn=true;
+    const b=shaped((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0,top,'palmSouthReturn',near,top-base);
+    b.palmSouthReturn=true;
+    if(base>PLAZA){b.base=base;b.riverPart=true}
   }
   const bruiserTarget={
     get x(){return origin+bruiser.x-Math.sin(bruiser.yaw)*bruiser.rearOffset},
@@ -3981,8 +3989,8 @@ null,
   canopy.encounter.shared='All three culvert guards (shared by routes A and B) must be down for the clear';
   d.sentries.push(...canopy.guards);
   }
-  // Log jam in the source bed below the culvert (visible with the pipe's jam); the flood washes it out.
-  canopy.debris=[bed(118,-104.5,5.4,1.3,LV.bed+1.05,'canopyLog',1.5),bed(116.5,-102.6,3,1.2,LV.bed+.7,'canopyLog',1.2)];
+  // Legacy placeholder logs removed; the authored culvert obstruction remains.
+  canopy.debris=[];
   // A few separated low puddles on the exposed bed before the clear (view only: no water object, no current).
   canopy.puddles=[[2,.5,1.6],[5,.4,1.3],[9,.6,1.8],[14,.3,1.4],[18,.7,1.5],[22,.4,1.3]].map(([s,t,r])=>{const k=Math.round((s+t)*LPER)%LOOP.length;return {x:LOOP[k][0]+.6,z:LOOP[k][1]-.4,r}});
   // River water object: physically present only once the jam is cleared (fill > 0); rises from the dry bed.
@@ -6682,6 +6690,18 @@ function canyonGateway(d,bed,shaped,hubZ,inPoly){
   });
   const sw=gate.switch={x:pad.x-6,z:pad.z+1,y:pad.h};
   gate.rocker=bed(sw.x-O,sw.z,1.6,2.4,pad.h+2.8,'rocker',2.8);
+  // Beyond the southwest runout. The trestle has a walk-through opening.
+  const frame=gate.preview={x:-74.8,z:76.3,yaw:Math.atan2(16.8,-13.3),scale:.69};
+  const k=frame.scale,c=Math.cos(frame.yaw),s=Math.sin(frame.yaw);
+  for(const side of [-6.12,6.12]){
+    const post=bed(frame.x+c*side*k,frame.z-s*side*k,.55*k,.6*k,pad.h+9.84*k,'canyon',9.84*k);
+    post.camera=true;
+  }
+  const board=shaped(frame.x,frame.z,9,12,pad.h+9.24*k,'canyon',(x,z)=>{
+    const dx=x-frame.x,dz=z-frame.z;
+    return Math.abs(c*dx-s*dz)<6.8*k&&Math.abs(s*dx+c*dz+.13*k)<.38*k;
+  },7.29*k);
+  board.camera=true;
   // Opening the leaves and hearing the arrival cue are independent. Only
   // older saves lack the visit bit. Their far-side switch proves a visit.
   gate.resetLocation=()=>{gate.inside=false;d.arrival=0;d.banner=null};

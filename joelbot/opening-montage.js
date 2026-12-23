@@ -1,4 +1,5 @@
-// Five happy park shots between the entrance and the visor close-up. They run on their own
+// Five happy park shots, then Joelbot taking it all in, between the entrance and the visor
+// close-up. They run on their own
 // picture clock while the opening's story clock holds at the flyout cut, so nothing after
 // them is retimed. View only: the park is dressed as open inside present()/restore() around
 // one draw. No door, water level, guest state or save is changed outside that draw.
@@ -8,14 +9,15 @@ import {guest} from './plaza-guests.js?v=0.575.0-dev';
 import {guestRings} from './palm-feed.js?v=0.486.0-dev';
 
 // Picture cuts in seconds. They sit on the score's beats (.422 s).
-export const montageCuts=[0,1.342,2.608,3.874,5.140,6.752];
-const HUB=0,POOL=1,BOWL=2,RIVER=3,SPLASH=4;
+export const montageCuts=[0,1.342,2.608,3.874,5.140,6.752,8.440];
+const HUB=0,POOL=1,BOWL=2,RIVER=3,SPLASH=4,WONDER=5;
+export const wonderAt=montageCuts[WONDER];
 const clamp=x=>Math.min(1,Math.max(0,x));
 const smooth=x=>clamp(x)**2*(3-2*clamp(x));
 const mix=(a,b,t)=>a+(b-a)*t;
 const pink=0xff5fa0,yellow=0xffcc18,teal=0x16b6c4,violet=0x8a55e0,coral=0xff6b3d,mint=0x2fd49c,blue=0x3f8df5;
 
-export function openingMontage(live,d,splash){
+export function openingMontage(live,d,splash,player){
   const O=d.origin,P=8,wave=d.pools.wave,W=wave.waves,river=d.canopy.river;
   let cast=null,shot=-1,at=0,hold=null;
   const focus=new T.Vector3(),eye=new T.Vector3(),aim=new T.Vector3(),up=new T.Vector3();
@@ -41,7 +43,8 @@ export function openingMontage(live,d,splash){
       floaters:[teal,violet,pink,yellow].map((c,i)=>make(RIVER,c,{seated:true,kid:i===3})),
       riverTubes:tubes(RIVER,[pink,yellow,blue,mint]),
       sliders:[pink,mint].map(c=>make(SPLASH,c,{seated:true,kid:true})),
-      players:[teal,coral,violet,yellow,blue,pink].map(c=>make(SPLASH,c,{kid:true}))};
+      players:[teal,coral,violet,yellow,blue,pink].map(c=>make(SPLASH,c,{kid:true})),
+      greeters:[make(WONDER,yellow,{kid:true}),make(WONDER,pink,{kid:true}),make(WONDER,violet),make(WONDER,teal),make(WONDER,mint,{kid:true})]};
   }
 
   // ---- small gestures ----
@@ -110,7 +113,13 @@ export function openingMontage(live,d,splash){
       const a=loopAt(RIVER_AT+5.9+2.3*t,2.6-2.2*u),b=loopAt(RIVER_AT+DRIFT*t-1.4,-.1);
       eye.set(a.x,22.15+.45*u,a.z);aim.set(b.x,20.75,b.z);return 52;
     },
-    (t,u)=>view([fx+4.7,P+1.6,fz+9.3],[fx+3.5,P+2.75,fz+5.0],[fx+1.0,P+2.8,fz-1.6],[fx+1.55,P+3.7,fz-2.4],u,57)
+    (t,u)=>view([fx+4.7,P+1.6,fz+9.3],[fx+3.5,P+2.75,fz+5.0],[fx+1.0,P+2.8,fz-1.6],[fx+1.55,P+3.7,fz-2.4],u,57),
+    // Over Joelbot's right shoulder, drifting out as he looks round. He stands where the walk left him.
+    // A tall screen brings the lens in behind him so he and the park both stay in frame.
+    (t,u,narrow)=>{
+      const x=player.x-O,y=player.y,z=player.z,k=.45+.55*clamp((narrow-.46)/.54);
+      return view([x+1.45*k,y+1.25,z+2.55],[x+2.15*k,y+1.6,z+2.85],[x-1.6*k,y+1.9,z-11],[x-2.6*k,y+2.2,z-11],u,54);
+    }
   ];
   // Bucket beat, in seconds inside the last shot. The water lands on the beat at .844.
   const bucket={tip:.34,land:.844,gone:1.30};
@@ -206,20 +215,31 @@ export function openingMontage(live,d,splash){
         const floor=Math.sin(a)>.1&&z>fz+.4?P+.06:P+h+.05;if(y<floor)continue;
         dot(x,y,z,(.045+.06*((i*.29)%1))*clamp(1.5-age));
       }
+    },
+    // Faces from the park shots play in the plaza ahead of him. Two kids race across; one guest waves him in.
+    t=>{
+      const x=player.x-O,z=player.z,[a,b,c,e,k]=cast.greeters;
+      put(a,x+4.6-2.1*t,P,z-6.6-.5*t,-1.8);stride(a,t*14,1.15);a.root.position.y+=.1*Math.abs(Math.sin(t*14));cheer(a,t,9);a.head.rotation.y=.5;
+      put(b,x+5.9-2.15*t,P,z-6.9-.45*t,-1.78);stride(b,t*13+1,1.15);b.root.position.y+=.1*Math.abs(Math.sin(t*13+1));arm(b,1,1.7+.3*Math.sin(t*9));
+      put(c,x+.1+.1*t,P,z-9.5+.75*t,.13);stride(c,t*7.4,.8);hail(c,t);
+      put(e,x-2.4,P,z-11.5,.35);hail(e,t+.3,0);
+      hop(k,x-1.5,P,z-10.8,.3,t,{height:.6,phase:.2});
     }
   ];
 
-  const find=t=>{let i=0;while(i<4&&t>=montageCuts[i+1])i++;return i};
+  const find=t=>{let i=0;while(i<cameras.length-1&&t>=montageCuts[i+1])i++;return i};
   // Set the lens before the world draws, so its culling and detail follow this shot.
   function frame(camera,t,index=find(t)){
     shot=index;at=t-montageCuts[index];
     const span=montageCuts[index+1]-montageCuts[index],narrow=Math.min(1,camera.aspect);
-    up.set(0,1,0);const fov=cameras[index](at,at/span);
+    up.set(0,1,0);const fov=cameras[index](at,at/span,narrow);
     camera.position.set(eye.x+O,eye.y,eye.z);camera.up.copy(up);camera.lookAt(aim.x+O,aim.y,aim.z);camera.up.set(0,1,0);
     const lens=Math.min(88,fov/Math.max(.5,narrow));
     if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix()}
-    focus.set(aim.x+O,aim.y,aim.z);
-    return {lens,focus};
+    // Joelbot is drawn only in his own shot, and the light and shadows follow him there.
+    const joelbot=index===WONDER;
+    if(joelbot)focus.set(player.x,player.y,player.z);else focus.set(aim.x+O,aim.y,aim.z);
+    return {lens,focus,joelbot};
   }
 
   // Dress the park as open for one draw. Everything touched here goes back in restore().
