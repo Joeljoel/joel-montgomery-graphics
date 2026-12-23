@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.667.0-dev';
+const buildVersion='0.672.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -2415,15 +2415,48 @@ const pauseMenu=document.querySelector('#pause-menu'),pauseMain=document.querySe
 const creditPage=document.querySelector('#credit-page'),creditsButton=document.querySelector('#credits');
 const optionsPage=document.querySelector('#pause-options'),cameraPage=document.querySelector('#pause-camera');
 const optionsButton=document.querySelector('#options-open'),cameraButton=document.querySelector('#camera-open');
+const controlsPage=document.querySelector('#controls-page'),controlsButton=document.querySelector('#controls-disabled'),controlsDevice=document.querySelector('#controls-device'),controlsSettings=document.querySelector('#controls-settings');
+let diagramDevice='auto',lastControlInput='auto',controlDiagramKey='',padSettingsOrigin='options';
+const diagramStore='joelbot.controls-diagram.v1';
+try{const v=localStorage.getItem(diagramStore);if(JoelControls.devices.includes(v))diagramDevice=v}catch{}
+function refreshControlDiagram(){
+  if(controlsPage.hidden)return;
+  const gp=readPads().find(g=>g.index===gamepad.index)||null;
+  const automatic=gp&&lastControlInput!=='keyboard'&&lastControlInput!=='touch'?JoelControls.identify(gp.id):lastControlInput==='touch'||lastControlInput==='auto'&&matchMedia('(pointer:coarse)').matches?'touch':'keyboard';
+  const type=diagramDevice==='auto'?automatic:diagramDevice;
+  const key=[type,diagramDevice,padPrefs.shoulder,padPrefs.square,gp?.id||'',gp?.mapping||''].join('/');
+  if(key===controlDiagramKey)return;
+  controlDiagramKey=key;
+  document.querySelector('#controls-device-title').textContent=JoelControls.titles[type];
+  controlsDevice.replaceChildren(document.createTextNode(JoelControls.titles[diagramDevice]+' '),Object.assign(document.createElement('b'),{textContent:'›'}));
+  const pad=!['keyboard','touch'].includes(type),note=document.querySelector('#controls-device-note');
+  note.textContent=pad?(padPrefs.shoulder?'Shoulder layout':'Classic layout')+(diagramDevice==='auto'?(gp&&gp.mapping!=='standard'?' · Browser reports a nonstandard mapping':type==='generic'?' · Controller family not reported':' · Device reported by browser'):' · Manual diagram'):'';
+  controlsSettings.hidden=!pad;
+  document.querySelector('#controls-diagram').innerHTML=JoelControls.render(type,padPrefs);
+  const map=pad?JoelControls.inputNames(type,padPrefs):type==='keyboard'?{move:'WASD / arrow keys',look:'Mouse',dash:'Shift',pulse:'Right mouse (hold/release)',jump:'Space',spin:'F / left mouse',dive:'Ctrl',use:'E',pause:'Esc'}:{move:'Left joystick',look:'Swipe / auto follow',dash:'Dash',pulse:'Pulse (hold/release)',jump:'Jump',spin:'Spin',dive:'Dive',use:'Use',pause:'Pause'};
+  const actions={move:'Move',look:'Look / centre camera',dash:'Sprint / dash',pulse:'Pulse charge',jump:'Jump / double jump',spin:'Spin / hover',dive:'Crouch / slide / dive / pound',use:'Interact',pause:'Pause'};
+  const list=document.querySelector('#controls-readable');list.replaceChildren(...Object.entries(actions).flatMap(([k,label])=>[Object.assign(document.createElement('dt'),{textContent:label}),Object.assign(document.createElement('dd'),{textContent:map[k]})]));
+}
+function cycleDiagram(step=1){
+  const ds=JoelControls.devices;diagramDevice=ds[(ds.indexOf(diagramDevice)+step+ds.length)%ds.length];
+  if(!isolatedGame)try{localStorage.setItem(diagramStore,diagramDevice)}catch{}
+  refreshControlDiagram();
+}
+document.addEventListener('pointerdown',e=>{if(!paused)lastControlInput=e.pointerType==='touch'?'touch':'keyboard'},{capture:true,passive:true});
+document.addEventListener('keydown',e=>{if(!paused&&!e.metaKey&&!e.ctrlKey&&!e.altKey)lastControlInput='keyboard'},{capture:true});
 const devTools=document.querySelector('#pause-dev');
-let pausePressTimer=0,pressedMenuButton=null,allowMenuClick=false;
+let pausePressTimer=0,pressedMenuButton=null,allowMenuClick=false,pauseExitTimer=0;
 function fitPause(){
   const w=innerWidth,h=innerHeight,portrait=w<640&&h>w;
-  const left=portrait?14:Math.max(13,Math.min(90,w*.062));
-  const scale=Math.min(1.2,Math.max(.44,h/(h<500?740:800)),(w-left-12)/352);
+  const left=portrait?14:Math.max(13,w*.055);
+  // Fill a predictable portion of the viewport, with no arbitrary desktop cap.
+  // Respect the actual stack height on short screens and width on portrait.
+  const responsive=Math.min(Math.max(.44,(h-(h<500?52:75))/625),(w-left-16)/352,portrait?Infinity:w/1140);
+  const scale=responsive>1.2?1.2+(responsive-1.2)*.50:responsive;
   pauseMenu.style.setProperty('--pause-scale',String(scale));
+  pauseMenu.style.setProperty('--pause-help-scale',String(Math.max(.85,Math.min(1.55,scale))));
   pauseMenu.style.setProperty('--pause-left',left+'px');
-  pauseMenu.style.setProperty('--pause-top',Math.max(8,(h-610*scale)*.49-9*scale)+'px');
+  pauseMenu.style.setProperty('--pause-top',Math.max(8,(h-610*scale)*.46-6*scale)+'px');
 }
 addEventListener('resize',fitPause);
 function cancelMenuPress(){
@@ -2433,16 +2466,17 @@ function cancelMenuPress(){
 }
 function showPausePage(page,focus=true,target=null){
   cancelMenuPress();
-  const pages={main:pauseMain,options:optionsPage,camera:cameraPage,controller:document.querySelector('#controller-page'),credits:creditPage};
+  const pages={main:pauseMain,options:optionsPage,camera:cameraPage,controls:controlsPage,controller:document.querySelector('#controller-page'),credits:creditPage};
   for(const [key,element] of Object.entries(pages))element.hidden=key!==page;
   pauseMenu.dataset.page=page;
-  pauseMenu.setAttribute('aria-labelledby',({main:'menu-title',options:'options-title',camera:'camera-title',controller:'controller-title',credits:'credits-title'})[page]);
+  pauseMenu.setAttribute('aria-labelledby',({main:'menu-title',options:'options-title',camera:'camera-title',controls:'controls-title',controller:'controller-title',credits:'credits-title'})[page]);
+  if(page==='controls')refreshControlDiagram();
   if(focus){(target||pages[page].querySelector('button:not(:disabled):not([hidden]),input')).focus({preventScroll:true});markMenuFocus()}
 }
 function markMenuFocus(){
-  for(const e of pauseMenu.querySelectorAll('.pause-cap.selected,.pause-subpage>button.selected'))e.classList.remove('selected');
+  for(const e of pauseMenu.querySelectorAll('.pause-cap.selected,.pause-subpage>button.selected,.controls-top>button.selected'))e.classList.remove('selected');
   const b=document.activeElement;
-  if(b?.matches('button[data-cap],.pause-subpage>button')&&!b.disabled)(b.closest('.pause-cap')||b).classList.add('selected');
+  if(b?.matches('button[data-cap],.pause-subpage>button,.controls-top>button')&&!b.disabled)(b.closest('.pause-cap')||b).classList.add('selected');
 }
 function focusByPointer(e){const b=e.target.closest('button[data-cap],.pause-subpage>button');if(e.pointerType==='mouse'&&b&&!b.disabled){b.focus({preventScroll:true});markMenuFocus()}}
 pauseMenu.addEventListener('focusin',markMenuFocus);
@@ -2452,9 +2486,11 @@ pauseMenu.addEventListener('pointerover',focusByPointer);
 pauseMenu.addEventListener('click',e=>{
   const b=e.target.closest('button[data-cap],.pause-subpage>button');
   if(!b||b.disabled||allowMenuClick||!pauseMenu.open)return;
+  if(pauseExitTimer){e.preventDefault();e.stopImmediatePropagation();return;}
   e.preventDefault();e.stopImmediatePropagation();if(pausePressTimer)return;
   b.focus({preventScroll:true});pressedMenuButton=b;
   (b.closest('.pause-cap')||b).classList.add('pressing');
+  if(b.id==='resume'){beginPauseExit(true,true);return}
   pausePressTimer=setTimeout(()=>{
     const active=pressedMenuButton;cancelMenuPress();
     if(!paused||!pauseMenu.open||!active||active.closest('[hidden]'))return;
@@ -2497,14 +2533,26 @@ function pauseGame(){
   selector.value=labOn?'audio-lab':bowlLab?.active?checkpoint:testing?'skip:'+testing:demo?.greybox?'greybox':demo?.land?'park':'';
   document.querySelector('#reset').textContent=testing?'Restart test':'↺ Reset';
   confirmingReset=false;
+  clearTimeout(pauseExitTimer);pauseExitTimer=0;pauseMenu.classList.remove('closing');
   showPausePage('main',false);fitPause();
   devTools.open=!(innerWidth<640&&innerHeight>innerWidth);
   pauseMenu.showModal();
   document.querySelector('#resume').focus({preventScroll:true});markMenuFocus();
 }
+function beginPauseExit(relock=true,pressed=false){
+  if(!paused||!pauseMenu.open||pauseExitTimer)return;
+  if(!pressed)cancelMenuPress();
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduced){resumeGame(relock);return}
+  // The return begins with the press, not after a delay. The selected cap
+  // moves down while the background clears and the other caps peel away.
+  pauseMenu.classList.add('closing');
+  pauseExitTimer=setTimeout(()=>{pauseExitTimer=0;resumeGame(relock)},300);
+}
 function resumeGame(relock=true){
   if(!paused||replayPreview||openingReplay&&(!replayStarted||replayLeaving))return;
   flushPauseSave();
+  clearTimeout(pauseExitTimer);pauseExitTimer=0;pauseMenu.classList.remove('closing');
   cancelMenuPress();
   paused=false;if(pauseMenu.open!==false)pauseMenu.close();previous=0;
   const still=document.querySelector('#pause-blurred-scene');still.hidden=true;still.width=still.height=1;
@@ -2530,8 +2578,12 @@ document.querySelector('#pause').onclick=pauseGame;
   };
 }
 {const b=document.querySelector('#scout');b.hidden=false;b.onclick=()=>{setScout(!scout);resumeGame()}}
-document.querySelector('#resume').onclick=()=>resumeGame();
+document.querySelector('#resume').onclick=()=>beginPauseExit(true);
 optionsButton.onclick=()=>showPausePage('options');
+controlsButton.onclick=()=>showPausePage('controls');
+controlsDevice.onclick=()=>cycleDiagram(1);
+controlsSettings.onclick=()=>padSetup(true,'controls');
+document.querySelector('#controls-back').onclick=()=>showPausePage('main',true,controlsButton);
 document.querySelector('#options-back').onclick=()=>showPausePage('main',true,optionsButton);
 cameraButton.onclick=()=>showPausePage('camera');
 document.querySelector('#camera-back').onclick=()=>showPausePage('options',true,cameraButton);
@@ -2583,9 +2635,11 @@ function configurePad(save=false){
     for(const [id,label] of Object.entries({jump,spin,dive,boost,value:speed+'%'}))document.querySelector('#pad-'+id).textContent=label;
   }
   if(save&&!isolatedGame)try{localStorage.setItem(padStore,JSON.stringify(padPrefs))}catch{}
+  refreshControlDiagram();
 }
-function padSetup(open){
-  showPausePage(open?'controller':'options',true,open?layoutButton:padOpen);
+function padSetup(open,origin='options'){
+  if(open){padSettingsOrigin=origin;showPausePage('controller',true,layoutButton)}
+  else showPausePage(padSettingsOrigin,true,padSettingsOrigin==='controls'?controlsSettings:padOpen);
 }
 if(padPage){
   padOpen.onclick=()=>padSetup(true);
@@ -2705,6 +2759,7 @@ function menuAdjust(step){
   const e=document.activeElement;
   if(pauseMenu.dataset.page==='main'&&!devTools.contains(e)&&step>0){devTools.open=true;selector.focus();return}
   if(devTools.contains(e)&&step<0&&e?.tagName!=='SELECT'){document.querySelector('#resume').focus();return}
+  if(e===controlsDevice){cycleDiagram(step);return}
   if(e===layoutButton||e===squareButton||e===invertButton)e.click();
   else if(e?.tagName==='SELECT'){
     const i=Math.max(0,Math.min(e.options.length-1,e.selectedIndex+step));
@@ -2714,29 +2769,33 @@ function menuAdjust(step){
   }
 }
 function menuBack(relock=true){
+  if(pauseExitTimer)return;
   cancelMenuPress();
   if(padPage&&!padPage.hidden)padSetup(false);
   else if(!cameraPage.hidden)showPausePage('options',true,cameraButton);
+  else if(!controlsPage.hidden)showPausePage('main',true,controlsButton);
   else if(!creditPage.hidden)showCredits(false);
   else if(!optionsPage.hidden)showPausePage('main',true,optionsButton);
   else if(confirmingReset){
     confirmingReset=false;
     document.querySelector('#reset').textContent='↺ Reset';
-  }else resumeGame(relock);
+  }else beginPauseExit(relock);
 }
 function pollGamepads(dt){
   if(document.hidden||gamepad.away)return;
   const pads=readPads();
   const gp=pads.find(g=>g.index===gamepad.index)||pads.find(g=>g.mapping==='standard')||pads[0]||null;
-  if(!gp){if(gamepad.index!==null){padReleaseAll(true);gamepad.index=null;padShow(false)}return}
+  if(!gp){if(gamepad.index!==null){padReleaseAll(true);gamepad.index=null;padShow(false);refreshControlDiagram()}return}
   const now=new Set();
   for(let i=0;i<gp.buttons.length;i++){
     const b=gp.buttons[i],trigger=i===PAD.l2||i===PAD.r2;
     if(b&&(b.pressed||b.value>(trigger?(gamepad.down.has(i)?.20:.30):.5)))now.add(i);
   }
+  if(now.size||gp.axes.some(a=>Math.abs(a)>.28)){lastControlInput='pad'}
   if(gp.index!==gamepad.index||gamepad.baseline){
-    padReleaseAll(true);gamepad.index=gp.index;gamepad.down=now;gamepad.baseline=false;padShow(true);return;
+    padReleaseAll(true);gamepad.index=gp.index;gamepad.down=now;gamepad.baseline=false;padShow(true);refreshControlDiagram();return;
   }
+  refreshControlDiagram();
   const was=gamepad.down;
   gamepad.down=now;
   const went=i=>now.has(i)&&!was.has(i),ax=i=>Number(gp.axes[i])||0;
@@ -2776,6 +2835,7 @@ function pollGamepads(dt){
       else if(v||sv||h||sh)wardrobe.move(h||sh,v||sv);
       return;
     }
+    if(pauseExitTimer)return;
     if(back){menuBack();return}
     if(v||sv)menuMove(v||sv);
     if(h||sh)menuAdjust(h||sh);
@@ -2816,7 +2876,7 @@ function pollGamepads(dt){
   }else if(boostButtons.some(went))boostPad(boostButtons.some(i=>was.has(i)&&now.has(i)));
 }
 {const note=document.querySelector('#pad-insecure');if(note&&globalThis.isSecureContext===false)note.hidden=false}
-addEventListener('gamepaddisconnected',e=>{if(e.gamepad?.index===gamepad.index){padReleaseAll(true);gamepad.index=null;padShow(false)}});
+addEventListener('gamepaddisconnected',e=>{if(e.gamepad?.index===gamepad.index){padReleaseAll(true);gamepad.index=null;padShow(false);refreshControlDiagram()}});
 // When a pointer-locked Esc pauses through the unlock, that same press may still arrive as
 // a keydown; it must not also resume.
 let lockPauseAt=-1e9;
@@ -2878,6 +2938,7 @@ onkeydown=e=>{
     return;
   }
   if(paused){
+    if(pauseExitTimer){e.preventDefault();return}
     if(e.metaKey||e.altKey||e.ctrlKey)return;
     const active=document.activeElement,native=['INPUT','SELECT'].includes(active?.tagName);
     if(['KeyW','KeyS'].includes(e.code)||!native&&['ArrowUp','ArrowDown'].includes(e.code)){

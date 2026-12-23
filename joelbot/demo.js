@@ -501,7 +501,7 @@ export function supplyView(root,g,d,scene,p,view={}){
     cell.scale.setScalar(1-.22*held);
     if(kit){
       // Bank/free pose and the grip-driven hands pose share their final keyed seat.
-      qa.setFromEuler(seatEuler.set(d.installed?powerSeatTilt:0,d.installed?dockYaw:.38,0));
+      qa.setFromEuler(seatEuler.set(d.installed?powerSeatTilt:0,d.installed?dockYaw:view.restYaw??.38,0));
       qb.setFromEuler(seatEuler.set(-.10,p.face,0));
       cell.quaternion.copy(qa).slerp(qb,held);
       if(held){

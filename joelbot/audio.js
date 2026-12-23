@@ -381,7 +381,7 @@
   function toggle(){
     muted=!muted;
     if(muted){grind(0);stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
-    button.textContent=muted?'Sound off':'Sound on';
+    (button.querySelector('.pause-label-copy')||button).textContent=muted?'Sound off':'Sound on';
     button.setAttribute('aria-pressed',String(!muted));
     unlock();
     if(bus)bus.gain.setTargetAtTime(muted?0:.45,ctx.currentTime,.008);
@@ -879,7 +879,7 @@
       if(songs){songs.stop();approaching=false}
       if(ctx)scoreBus.gain.setTargetAtTime(0,ctx.currentTime,.008);
     }
-    music.textContent=musicOn?'Music on':'Music off';
+    (music.querySelector('.pause-label-copy')||music).textContent=musicOn?'Music on':'Music off';
     music.setAttribute('aria-pressed',String(musicOn));if(!music.closest?.('#pause-menu[open]'))music.blur();
   };
   // For the completion screen (completion.js): called once as SPLASH HEIGHTS appears, or dispatch

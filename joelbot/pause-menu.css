@@ -23,11 +23,11 @@ body:has(#pause-menu[open]) :is(header,footer,.touch,#pause,#fps,#version,#camer
 #pause-menu .pause-cap button{position:absolute!important;inset:0 auto auto 0;width:306px!important;height:67.2px!important;min-height:0!important;margin:0!important;padding:0 18px 0 15px!important;border:0!important;border-radius:12px!important;background:none!important;box-shadow:none!important;color:#142433!important;outline:none!important;transform:var(--face);transform-origin:0 0;display:flex!important;align-items:center;gap:13px;justify-content:flex-start;font:900 25px/1 "Avenir Next",system-ui,sans-serif;letter-spacing:-.035em;text-align:left;white-space:nowrap;pointer-events:auto;z-index:2}
 #pause-menu .pause-cap button[hidden]{display:none!important}
 #pause-menu .pause-cap button:disabled{cursor:default}
-#pause-menu .pause-cap button::before{content:attr(data-icon);display:grid;place-items:center;width:34px;height:34px;flex:none;font:800 23px/1 system-ui;color:#315869;background:#24496312;border-radius:8px;margin:0;border:0}
-#pause-menu .pause-cap button::after{content:"›";font:900 28px/1 system-ui;color:#557482;margin-left:auto;border:0;width:auto;height:auto;transform:none}
-#pause-menu .pause-cap button:disabled::after{content:""}
-#pause-menu .pause-cap:focus-within button::before{background:#75370825;color:#142433}
-#pause-menu .pause-cap:focus-within button::after{color:#142433}
+#pause-menu .pause-cap .pause-face-label::before{content:attr(data-icon);display:grid;place-items:center;width:34px;height:34px;flex:none;font:800 23px/1 system-ui;color:#315869;background:#24496312;border-radius:8px;margin:0;border:0}
+#pause-menu .pause-cap .pause-face-label::after{content:"›";font:900 28px/1 system-ui;color:#557482;margin-left:auto;border:0;width:auto;height:auto;transform:none}
+#pause-menu .pause-cap button:disabled .pause-face-label::after{content:""}
+#pause-menu .pause-cap:focus-within .pause-face-label::before{background:#75370825;color:#142433}
+#pause-menu .pause-cap:focus-within .pause-face-label::after{color:#142433}
 #pause-menu .pause-subpage .pause-card{position:absolute;top:176px;left:4px;width:326px;max-height:322px;overflow:auto;padding:16px 16px 18px;background:#fff4dfeb;color:#152a38;border:2px solid #fff9ea;border-radius:12px;box-shadow:-2px 5px #a49b88,-3px 9px 12px #0005}
 #pause-menu .pause-subpage .pause-card p{color:#274858;font:600 14px/1.4 system-ui}
 #pause-menu .pause-subpage .pause-card button{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(#fffbea,#e9dcca);color:#172d3c;border:1px solid #b9af9e;border-radius:10px;min-height:44px;font:800 16px/1.2 "Avenir Next",system-ui;box-shadow:0 3px #a39b87}
@@ -76,9 +76,9 @@ body.pad #pause-key-help{display:none}
 #pause-menu .pause-cap.pressing{transform:translate(0,4px) scale(.99);filter:drop-shadow(-1px 2px 2px #0005)}
 #pause-menu .pause-cap:has(button:disabled){opacity:1;filter:grayscale(.20) brightness(.72) drop-shadow(-1px 3px 2px #0004)}
 #pause-menu .pause-cap button{font:900 25px/1 "Avenir Next",system-ui,sans-serif!important}
-#pause-menu .pause-cap button::after{content:"›"!important;font:900 28px/1 system-ui!important;color:#557482!important;border:0!important;width:auto!important;height:auto!important;transform:none!important;margin-left:auto!important}
-#pause-menu .pause-cap button:disabled::after{content:""!important}
-#pause-menu .pause-cap.selected button::before,#pause-menu .pause-cap.pressing button::before{background:#75370825;color:#142433}
+#pause-menu .pause-cap .pause-face-label::after{content:"›"!important;font:900 28px/1 system-ui!important;color:#557482!important;border:0!important;width:auto!important;height:auto!important;transform:none!important;margin-left:auto!important}
+#pause-menu .pause-cap button:disabled .pause-face-label::after{content:""!important}
+#pause-menu .pause-cap.selected .pause-face-label::before,#pause-menu .pause-cap.pressing .pause-face-label::before{background:#75370825;color:#142433}
 #pause-menu #camera-page>button,#pause-menu #pause-camera>button{top:305px}
 #pause-menu #credit-page>button{top:407px}
 #pause-menu .pause-subpage>button.selected{background-image:url("./assets/pause/cap-4-active.png")!important;translate:0 -4px;outline:none!important}
@@ -91,8 +91,77 @@ body.pad #pause-key-help{display:none}
 #pause-menu .pause-softshade{backdrop-filter:none;-webkit-backdrop-filter:none;background:linear-gradient(90deg,#101b21d2 0%,#101b2190 31%,transparent 66%)}
 
 #pause-menu #pause-blurred-scene{position:absolute;inset:-12px;width:calc(100% + 24px);height:calc(100% + 24px);filter:blur(8px);mask-image:linear-gradient(90deg,#000 3%,#000 25%,#000a 40%,transparent 61%);-webkit-mask-image:linear-gradient(90deg,#000 3%,#000 25%,#000a 40%,transparent 61%);pointer-events:none;z-index:-2}
-#pause-menu .pause-cap #resume::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%205.5%2019%2012%208%2018.5Z%22%20fill%3D%22%23315869%22%20stroke%3D%22none%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
-#pause-menu .pause-cap #options-open::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16M4%2012h16M4%2018h16M8%203v6M16%209v6M10%2015v6%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
-#pause-menu .pause-cap #controls-disabled::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%207h8c3%200%205%202.2%205.5%205.4l.3%202.8c.3%202.2-2.1%203.5-3.6%201.9L15%2014H9l-3.2%203.1c-1.5%201.6-3.9.3-3.6-1.9l.3-2.8C3%209.2%205%207%208%207Z%22/%3E%3Cpath%20d%3D%22M7.5%209.6v4M5.5%2011.6h4M16%2010.5h.01M18.2%2012.7h.01%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
-#pause-menu .pause-cap #stats-disabled::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3.5%2019.5h17M6%2017v-5M12%2017V7M18%2017V3.5%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
-#pause-menu .pause-cap #credits::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%203.5%2014.8%209l6%20.9-4.4%204.2%201%206-5.4-2.9-5.4%202.9%201-6-4.4-4.2%206-.9Z%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
+#pause-menu .pause-cap #resume .pause-face-label::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%205.5%2019%2012%208%2018.5Z%22%20fill%3D%22%23315869%22%20stroke%3D%22none%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
+#pause-menu .pause-cap #options-open .pause-face-label::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16M4%2012h16M4%2018h16M8%203v6M16%209v6M10%2015v6%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
+#pause-menu .pause-cap #controls-disabled .pause-face-label::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%207h8c3%200%205%202.2%205.5%205.4l.3%202.8c.3%202.2-2.1%203.5-3.6%201.9L15%2014H9l-3.2%203.1c-1.5%201.6-3.9.3-3.6-1.9l.3-2.8C3%209.2%205%207%208%207Z%22/%3E%3Cpath%20d%3D%22M7.5%209.6v4M5.5%2011.6h4M16%2010.5h.01M18.2%2012.7h.01%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
+#pause-menu .pause-cap #stats-disabled .pause-face-label::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3.5%2019.5h17M6%2017v-5M12%2017V7M18%2017V3.5%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
+#pause-menu .pause-cap #credits .pause-face-label::before{content:"";background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23315869%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%203.5%2014.8%209l6%20.9-4.4%204.2%201%206-5.4-2.9-5.4%202.9%201-6-4.4-4.2%206-.9Z%22/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:23px 23px}
+
+/* Keep the native hit target flat. Only its plain child label follows the
+    actual perspective of the authored front surface, with no 3D clipping. */
+#pause-menu .pause-cap button{display:block!important;inset:0!important;width:100%!important;height:100%!important;padding:0!important;transform:none!important;overflow:visible!important;appearance:none;-webkit-appearance:none;border-radius:0!important}
+#pause-menu .pause-cap button::before,#pause-menu .pause-cap button::after{content:none!important;display:none!important}
+#pause-menu .pause-face-label{position:absolute;left:0;top:0;width:306px;height:67.2px;padding:0 20px 0 16px;display:flex;align-items:center;gap:13px;justify-content:flex-start;transform:var(--face-affine);transform-origin:0 0;white-space:nowrap;pointer-events:none;overflow:visible;color:#142433;font:900 25px/1.25 "Avenir Next",system-ui,sans-serif;letter-spacing:-.035em}
+#pause-menu .pause-label-copy{white-space:nowrap;overflow:visible;line-height:1.25}
+#pause-menu .pause-face-label::before{content:attr(data-icon);display:grid;place-items:center;width:34px;height:34px;flex:none;font:800 23px/1 system-ui;color:#315869;background-color:#24496312;border-radius:8px;margin:0;border:0}
+#pause-menu .pause-face-label::after{content:"›";font:900 28px/1 system-ui;color:#557482;margin-left:auto}
+#pause-menu .pause-cap button:disabled .pause-face-label::after{content:""!important}
+#pause-menu #pause-help{transform:scale(var(--pause-help-scale,1));transform-origin:bottom left}
+@keyframes pauseKeyEntrance{0%{opacity:0;translate:-26px 10px;scale:.77}65%{opacity:1;translate:4px -4px;scale:1.055}100%{opacity:1;translate:0 0;scale:1}}
+#pause-menu[open] .pause-cap{animation:pauseKeyEntrance 270ms cubic-bezier(.15,.78,.38,1) var(--enter-delay,0ms) both}
+@keyframes pauseBrandEntrance{0%{opacity:0;translate:-15px 0}100%{opacity:1;translate:0 0}}
+#pause-menu[open] .pause-brand,#pause-menu[open] .pause-title{animation:pauseBrandEntrance 200ms ease-out both}
+@media(prefers-reduced-motion:reduce){#pause-menu[open] .pause-cap,#pause-menu[open] .pause-brand,#pause-menu[open] .pause-title{animation:none}}
+#pause-menu .pause-cap[data-row="0"]{--face-affine:matrix(0.916625817,-0.0307192697,0.0682904474,0.921915551,5.63354212,10.0497411);--enter-delay:0ms}
+#pause-menu .pause-cap[data-row="1"]{--face-affine:matrix(0.919797062,-0.0357424512,0.068829284,0.929194236,5.8059001,11.6259502);--enter-delay:24ms}
+#pause-menu .pause-cap[data-row="2"]{--face-affine:matrix(0.922989685,-0.0408439075,0.0693754382,0.936556142,6.02303606,13.3069974);--enter-delay:48ms}
+#pause-menu .pause-cap[data-row="3"]{--face-affine:matrix(0.926204464,-0.0460240771,0.0699263598,0.944009749,6.28551626,15.0998163);--enter-delay:72ms}
+#pause-menu .pause-cap[data-row="4"]{--face-affine:matrix(0.929441327,-0.0512850197,0.0704857077,0.95154972,6.59383988,16.5119706);--enter-delay:96ms}
+
+/* Return to play: the pressed cap moves down immediately, the darker
+   left side clears, and the keys exit in reverse 24 ms stagger. */
+@keyframes pauseKeyExit{
+  0%{opacity:1;translate:0 0;scale:1}
+  24%{opacity:1;translate:3px -3px;scale:1.035}
+  100%{opacity:0;translate:-24px 8px;scale:.76}
+}
+@keyframes pauseSceneExit{0%{opacity:1}100%{opacity:0}}
+@keyframes pauseBrandExit{0%{opacity:1;translate:0 0}100%{opacity:0;translate:-12px 0}}
+#pause-menu[open].closing .pause-cap{animation:pauseKeyExit 175ms cubic-bezier(.43,.03,.8,.85) var(--exit-delay,10ms) both}
+#pause-menu[open].closing .pause-cap[data-row="0"]{--exit-delay:106ms}
+#pause-menu[open].closing .pause-cap[data-row="1"]{--exit-delay:82ms}
+#pause-menu[open].closing .pause-cap[data-row="2"]{--exit-delay:58ms}
+#pause-menu[open].closing .pause-cap[data-row="3"]{--exit-delay:34ms}
+#pause-menu[open].closing .pause-cap[data-row="4"]{--exit-delay:10ms}
+#pause-menu[open].closing .pause-softshade,#pause-menu[open].closing #pause-blurred-scene,#pause-menu[open].closing::backdrop{animation:pauseSceneExit 210ms ease-out both}
+#pause-menu[open].closing .pause-brand,#pause-menu[open].closing .pause-title{animation:pauseBrandExit 180ms ease-in 70ms both}
+#pause-menu[open].closing #pause-help,#pause-menu[open].closing #pause-dev,#pause-menu[open].closing #pad-insecure,#pause-menu[open].closing .pause-subpage .pause-card,#pause-menu[open].closing .pause-subpage>button{animation:pauseSceneExit 170ms ease-out both}
+#pause-menu[open].closing button{pointer-events:none}
+@media(prefers-reduced-motion:reduce){#pause-menu[open].closing *{animation:none!important}}
+
+/* Controls: the real input map lives on a readable illustration sheet.
+   It shares the pause heading, keycaps, warm polymer and deep-navy ink. */
+#pause-menu #controls-page .controls-card{width:850px;max-height:none;overflow:visible;padding:15px 18px 8px}
+#pause-menu #controls-page .controls-top{display:flex;align-items:center;gap:10px}
+#pause-menu #controls-device-title{font:900 24px/1.25 "Avenir Next",system-ui;color:#163448;margin:0 auto 0 0}
+#pause-menu .controls-top button{width:auto;min-width:154px;flex:none;padding:8px 12px;font-size:15px;border-radius:8px}
+#pause-menu #controls-device-note{font-size:14px;color:#2f6172;min-height:18px;margin:6px 0 0}
+#pause-menu #controls-diagram{width:100%;margin:0}
+#pause-menu #controls-diagram svg{display:block;width:100%;height:auto}
+#pause-menu #controls-readable{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#pause-menu #controls-back{top:547px}
+#pause-menu #controls-settings[hidden]{display:none!important}
+@media(max-width:640px) and (orientation:portrait){
+ #pause-menu #controls-page .controls-card{width:326px;max-height:340px;overflow:auto;padding:12px}
+ #pause-menu #controls-page .controls-top{flex-wrap:wrap}
+ #pause-menu #controls-device-title{flex:1 0 100%;font-size:20px}
+ #pause-menu .controls-top button{min-width:0;width:auto;flex:1;font-size:12px}
+ #pause-menu #controls-readable{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:9px 0 0;color:#17364c;font-size:14px}
+ #pause-menu #controls-readable dd{margin:0;text-align:right;font-weight:800}
+ #pause-menu #controls-back{top:535px}
+}
+#pause-menu[data-page=controls] .pause-softshade{background:linear-gradient(90deg,#101b21de,#101b219e 41%,transparent 83%);mask-image:linear-gradient(90deg,#000 0%,#000 50%,transparent 92%)}
+#pause-menu #controls-diagram svg{max-height:280px}
+#pause-menu #controls-back{top:558px}
+@media(max-width:640px) and (orientation:portrait){#pause-menu #controls-diagram svg{max-height:130px}#pause-menu #controls-back{top:535px}}
+#pause-menu #controls-page .controls-top button.selected{background:#ff812c;color:#142433;outline:none;box-shadow:0 4px #b4541c;translate:0 -2px}

@@ -1269,7 +1269,7 @@ null,
     [-108,-84.1],[-111.6,-84.7],[-112.5,-86.7],[-111.3,-89.2],[-110.6,-92]]);
   const inDivide=(x,z)=>x>-114&&x< -88&&z>-98&&z< -71&&inPoly(divideOutline,x,z);
   // Along the net from its west end, and across it towards the middle water.
-  const fence={x:-118.2,z:-102.25,ux:.7627,uz:.6468,nx:.6468,nz:-.7627,from:-3.5,to:11.6,base:21.3,mid:2.4};
+  const fence={x:-118.2,z:-102.25,ux:.7627,uz:.6468,nx:.6468,nz:-.7627,from:-3.5,to:11.6,base:21.825,mid:2.4};
   fence.along=(x,z)=>(x-fence.x)*fence.ux+(z-fence.z)*fence.uz;
   fence.across=(x,z)=>(x-fence.x)*fence.nx+(z-fence.z)*fence.nz;
   const archW=u=>1.25+.22*Math.sin(.8*u+.4)+.16*Math.sin(1.9*u);
@@ -1305,12 +1305,12 @@ null,
     spine:shaped(-88.6,-90.4,7.8,50.4,34,'reeds',(x,z)=>inSpine(x,z)&&!inGate(z),16),
     arch:shaped(-88.6,-99.2,7.8,6.4,34,'reeds',(x,z)=>inSpine(x,z)&&z>=-102.4&&z<=-96.0,7.6),
     screens:[[-88.111,-99.2,6.7]].map(([x,z,len])=>{
-      const b=bed(x,z,.18,len,26.45,'wireFence',5.15);b.riverPart=true;b.base=21.3;return b}),
+      const b=bed(x,z,.18,len,26.45,'wireFence',4.625);b.riverPart=true;b.base=21.825;return b}),
     // Too smooth to climb, and above the best jump from any isle.
     divide:Object.assign(shaped(-100.8,-84.4,26,28,32,'reeds',inDivide,14),{noClimb:true,outline:divideOutline}),
     brow:Object.assign(shaped(-115.7,-100.1,22,19,34,'reeds',inArch,7.6),{noClimb:true,riverPart:true,base:26.4,wide:archW}),
     weir:Object.assign(shaped(-114.8,-99.4,12,11,26.45,'wireFence',(x,z)=>{
-      const u=fence.along(x,z);return u>fence.from&&u<fence.to&&Math.abs(fence.across(x,z))<.25},5.15),
+      const u=fence.along(x,z);return u>fence.from&&u<fence.to&&Math.abs(fence.across(x,z))<.25},4.625),
       {noClimb:true,riverPart:true,base:fence.base}),
     fence,
     // Four of these stand on the cable runs and turn a lead physically.
@@ -1535,7 +1535,7 @@ null,
   // The leads can be plugged in any order; only the whole chain opens the case.
   // Stage 0: the slot is empty. 1: battery seated. 4: the chain is complete and the
   // gondola cell is free (the same numbers v0.610 saves use).
-  const relay=reeds.relay={stage:0};
+  const relay=reeds.relay={stage:0,open:0};
   const post=(x,z)=>({x:x+origin,y:22,z});
   const slotPost=post(-82.0,-92.6),linkPost=post(-94,-92.3),feedPost=post(-108.3,-100.6),
     tapPost=post(-117.2,-89),casePost=post(-109.9,-68.7);
@@ -1568,7 +1568,8 @@ null,
   const islandRest=new Map([[1,-95.8,-89.2],[2,-96.3,-84.2],[3,-108.6,-75.6],[4,-117,-86.8],[5,-106.8,-101.9],[6,-79.8,-91.2],[7,-77.5,-76.2],[13,-78.9,-105.2]].map(([i,x,z])=>[dry[i],post(x,z)]));
   function settleRelay(){
     const on=slot.installed;
-    relay.stage=relay.feed&&second.connected?4:on?1:0;glassBlock.broken=relay.stage===4;
+    relay.stage=relay.feed&&second.connected?4:on?1:0;
+    if(relay.stage===4)globalThis.sound?.('rail');
     d.notice=2.6;d.message=relay.stage===4?'Case unlocked · Collect the gondola cell':
       relay.feed?'Fixed feed live · Dive under the net to the second cable':
       !on?'Cable connected · No power yet':
@@ -1585,7 +1586,8 @@ null,
     relay.stage=cell.installed?4:d.connected&&Number.isInteger(n)&&n>0&&n<=4?(n===4?4:1):0;
     const seats=relay.stage===4?3:d.connected&&Number.isInteger(plugged)?plugged&3:0;
     if(relay.stage===1&&seats===3)relay.stage=4;
-    glassBlock.broken=relay.stage===4;
+    // A restored chain is already open. Only a live unlock plays the visor.
+    relay.open=relay.stage===4?1:0;syncCase();
     Object.assign(slot,{installed:relay.stage>0,connected:false});
     leads.forEach((u,i)=>Object.assign(u,{installed:true,connected:!!(seats&1<<i)}));
     for(const u of [slot,...leads])
@@ -1634,6 +1636,20 @@ null,
   }
   const glassBlock=bed(-112.45,-67.7,2.06,1.86,23.84,'terminal',1.84);
   glassBlock.pondPart=true;
+  // The open case keeps its plinth, side hoops and rear canopy. Each piece lies inside
+  // the locked block, so swapping them can never push or trap anyone.
+  const casePlinth=bed(-112.45,-67.7,2.06,1.86,22.2,'terminal',.2);
+  const caseFrame=[casePlinth,bed(-112.45,-67.025,2.06,.51,23.84,'terminal',1.84),
+    ...[-1,1].map(side=>bed(-112.45+side*.96,-67.595,.14,1.65,23.84,'terminal',1.84))];
+  for(const b of caseFrame)b.pondPart=true;
+  // Solid and out of reach until the visor has finished turning.
+  function syncCase(){
+    glassBlock.broken=relay.open===1;
+    for(const b of caseFrame)b.broken=relay.open<1;
+  }
+  syncCase();
+  const cellInCase=()=>!cell.installed&&cell.battery.x===reeds.pedestal.x&&cell.battery.z===reeds.pedestal.z;
+  const cellInReach=p=>!cellInCase()||relay.open===1&&d.cableReach(p,cell.battery);
   for(const q of [slotPost,linkPost,feedPost,tapPost,casePost]){
     const b=bed(q.x-origin,q.z,1.33,1.33,23.18,'terminal',1.18);b.pondPart=true;
   }
@@ -2198,9 +2214,20 @@ null,
     if(works.interact(p)||serviceInteract(p))return;
     // The gondola battery first: seat or set it down while held, or pick it up.
     if(relayInteract(p)||d.carrying==='battery'&&Math.abs(p.y-22)>.05)return;
-    if(relay.stage===4&&Math.abs(p.y-22)<.05&&(d.carrying==='battery'||!cell.installed&&!d.carrying&&Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55)){
+    const footing=Math.abs(p.y-22)<.05||!d.carrying&&Math.abs(p.y-casePlinth.h)<.05&&d.aboard(p,casePlinth);
+    if(relay.stage===4&&footing&&(d.carrying==='battery'||!cell.installed&&!d.carrying&&Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55)){
       const seated=cell.installed,wasCarryingBattery=d.carrying==='battery';
+      if(!wasCarryingBattery&&!cellInReach(p)){
+        if(!d.transfer){d.notice=1.6;d.message=relay.open<1?'Case opening…':'Reach in from the open front of the case'}
+        return;
+      }
+      const fromCase=!wasCarryingBattery&&cellInCase();
       cell.interact(p);
+      // Lift it out over the sill: step up to the plinth, never through it.
+      if(fromCase&&d.transfer?.kind==='grab'){
+        const run=Math.cos(p.face),gap=reeds.pedestal.z-1.1-p.z;
+        d.transfer.approach=Math.max(0,Math.min(d.transfer.approach,run>.05?gap/run:0));
+      }
       if(!wasCarryingBattery&&d.carrying==='battery')lastBatteryIsland=null;
       if(cell.installed&&!seated){d.notice=3;d.message='Battery seated · Gondola powered';parkSave.save()}
       return;
@@ -2910,6 +2937,7 @@ null,
       if(works.moveLine(p,dt)==='crush')return 'crush';
     }
     chuteWave.tick(dt);
+    if(relay.stage===4&&relay.open<1){relay.open=Math.min(1,relay.open+dt/1.9);syncCase()}
     tossBattery(dt);
     d.updateSupply(p,dt);
     if(service.connected)service.updateSupply(p,dt);
@@ -3063,7 +3091,8 @@ null,
     }
     if(p.y>17&&p.z< -64.6&&local< -39){
       if(cell.installed)return ['Gondola powered · Back to the terrace',station.pad];
-      if(Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55)return ['E · Pick up the battery',cell.battery];
+      if(Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55)
+        return [cellInReach(p)?'E · Pick up the battery':relay.open<1?'Case opening…':'Case open · Go round to the open front',cell.battery];
       const here=reeds.side(p.x,p.z);
       if(here)return ['Case open · Dive back under the net',pondGate(here,0)];
       return [p.y<21.9?'Reed pool · Swim or hop to the glass case':'Reed pool · Hop the stones to the glass case',cell.battery];

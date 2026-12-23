@@ -37,6 +37,8 @@ import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.665.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.507.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.388.0-dev';
+import {pondVault} from './pond-vault.js?v=0.670.0-dev';
+import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.491.0-dev';
 import {lagoonTrim} from './lagoon-trim.js?v=0.580.0-dev';
 import {bayDetail} from './bay-detail.js?v=0.173.0-dev';
@@ -64,7 +66,7 @@ import {crowdView,viewCamera} from './crowd.js?v=0.632.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.666.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.670.0-dev';
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.603.0-dev';
 
 
@@ -1869,7 +1871,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       return {on,line,glow,live:root.getObjectByName(name+'_live'),dead:root.getObjectByName(name+'_dead')};
     });
     live.add(root);shallows.visible=false;quick.geometry.dispose()
-  },'0.619.0-dev');
+  },'0.672.0-dev');
   // Knotted wire with an actual submerged opening below the short screens.
   const twine=document.createElement('canvas');twine.width=twine.height=64;
   const ctx=twine.getContext('2d');ctx.strokeStyle='#194452';ctx.lineWidth=4;
@@ -1881,10 +1883,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     part(live,geo,netMat,x,y,z).castShadow=false;
   };
   net(new T.CylinderGeometry(13.08,13.08,7.8,96,1,true),82,7.8,-62,26.35,-92);
-  for(const s of R.screens){const tall=26.315-s.base;net(new T.PlaneGeometry(s.d,tall).rotateY(Math.PI/2),s.d,tall,s.x-O,s.base+tall/2,s.z)}
+  for(const s of R.screens){const base=rw.surface,tall=26.315-base;net(new T.PlaneGeometry(s.d,tall).rotateY(Math.PI/2),s.d,tall,s.x-O,base+tall/2,s.z)}
   {
-    const f=R.fence,wide=f.to-f.from,tall=26.315-f.base,u=(f.from+f.to)/2;
-    net(new T.PlaneGeometry(wide,tall).rotateY(-Math.atan2(f.uz,f.ux)),wide,tall,f.x+u*f.ux,f.base+tall/2,f.z+u*f.uz);
+    const f=R.fence,wide=f.to-f.from,base=rw.surface,tall=26.315-base,u=(f.from+f.to)/2;
+    net(new T.PlaneGeometry(wide,tall).rotateY(-Math.atan2(f.uz,f.ux)),wide,tall,f.x+u*f.ux,base+tall/2,f.z+u*f.uz);
   }
   // Use a shared strip for every segment so the forks stay legible on small screens.
   const forks=9,segments=7,bolt=new T.Object3D();
@@ -1942,16 +1944,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
     door.position.y=mouth.y+.46+1.19*open;
     beacon.material=paint(!released?navy:age<2.4?(Math.floor(age*6)%2?amber:tomato):mint);
   }
-  ring(g,navy,R.pedestal.x-O,R.pedestal.y+.06,R.pedestal.z,.7,.08).rotation.x=Math.PI/2;
   // The gondola battery: slide-park.js's supply view again, seated at the station.
   const gondolaCell=Object.create(d.cell,{carrying:{get:()=>R.relay.stage===4&&d.carrying==='battery'?'battery':null},transfer:{get:()=>d.transfer}});
-  const cellView=supplyView(supply,supply,gondolaCell,scene,player,{dockYaw:Math.PI/2});
+  const cellView=supplyView(supply,supply,gondolaCell,scene,player,{dockYaw:Math.PI/2,restYaw:Math.PI-.35});
   const wetKit=group(supply);
   // The slot has no lead of its own. The connector models stand in for the leads' docks.
   const slotView=supplyView(wetKit,wetKit,R.relay.slot,scene,player);
   const leadViews=[R.relay.first,R.relay.second].map((u,i)=>
     supplyView(wetKit,wetKit,u,scene,player,{powered:()=>i?R.relay.stage===4:R.relay.feed}));
-  const vault=group(live,R.pedestal.x-O,22,R.pedestal.z),glassHood=group(vault);
+  const vaultSite=group(live,R.pedestal.x-O,22,R.pedestal.z),vault=group(vaultSite),glassHood=group(vault);
+  ring(vault,navy,0,.06,0,.7,.08).rotation.x=Math.PI/2;
   const crystal=new T.MeshPhongMaterial({color:0x8befff,transparent:true,opacity:.24,shininess:100,depthWrite:false});
 
   for(const x of [-1,1])for(const z of [-.9,.9])rod(glassHood,navy,x,.9,z,.063,1.62);
@@ -1964,6 +1966,14 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
   // Battery seated, fixed feed live, second cable plugged in.
   const lamps=[()=>R.relay.stage>0,()=>R.relay.feed,()=>R.relay.second.connected]
     .map((on,i)=>[on,box(vault,tomato,(i-1)*.62,.13,1.048,.46,.09,.045,.016)]);
+  // The authored case opens towards the pond. The simple box above only covers a cold fetch.
+  let caseArt=null,frog=null;
+  parkAsset('PondVault',model=>{
+    caseArt=pondVault(model,finishAsset?.visor);model.rotation.y=Math.PI;
+    lamps.forEach((entry,i)=>entry[1]=caseArt.lamps[i]);
+    vaultSite.add(model);vault.removeFromParent();caseArt.update(R.relay.open);
+  },'0.670.0-dev');
+  parkAsset('PondFrog',model=>{frog=pondFrog(live,model,finishAsset?.visor)},'0.670.0-dev');
   const guide=ring(live,0xffda42,0,0,0,1.17,.064);guide.rotation.x=Math.PI/2;
   function relayView(s){
     const n=R.relay.stage;
@@ -1979,7 +1989,9 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset){
       if(r.dead)r.dead.visible=!on;
       r.line?.material.emissive?.setRGB(r.glow[0]*k,r.glow[1]*k,r.glow[2]*k);
     }
-    glassHood.visible=n<4;
+    glassHood.visible=R.relay.open<1;
+    caseArt?.update(R.relay.open);
+    frog?.update(s.time,player.x-O,player.y,player.z,s.resetId);
     for(const [on,lamp] of lamps)lamp.material=paint(on()?mint:tomato);
     ripples.offset.set(.013*s.time,.005*s.time);
     wetKit.visible=!!(player.z< -20&&player.x<O+12||s.scout||s.ride);
