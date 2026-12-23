@@ -40,7 +40,7 @@ import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.742.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
-import {canopyRim,rimSection} from './canopy-rim.js?v=0.760.0-dev';
+import {canopyRim,rimSection} from './canopy-rim.js?v=0.767.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.759.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
@@ -65,7 +65,7 @@ import {canopyView} from './canopy-lod.js?v=0.623.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
-import {pondEntrance} from './pond-entrance.js?v=0.757.0-dev';
+import {pondEntrance} from './pond-entrance.js?v=0.766.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.734.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
@@ -289,7 +289,8 @@ function swimSupplies(parent,shop,y,backup,shopLiner){
   for(const side of [-1,1])ring(g,sun,side*.41,7.58,.26,.36,.091);
   box(g,sun,.98,7.91,.25,.15,.89,.16);
   box(g,red,.98,8.33,.25,.2,.22,.2);
-  bake(trim);bake(g);
+  bake(trim);const bakedSwimStoreFront=bake(g);
+  if(bakedSwimStoreFront?.geometry.attributes.position.count===27870)indexStaticStone(bakedSwimStoreFront);
 }
 
 // The two counter windows share Swim Supplies' curved cornice and timber
@@ -394,7 +395,8 @@ function resortRow(parent,shop,y,backup){
       packFixture(bar);
     }
     bake(trim).castShadow=false;
-    bake(g).castShadow=false;
+    const bakedResortStoreFront=bake(g);bakedResortStoreFront.castShadow=false;
+    if(bakedResortStoreFront.geometry.attributes.position.count===12252)indexStaticStone(bakedResortStoreFront);
   }
 }
 
@@ -630,7 +632,10 @@ function plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
       }
     }
     if(base===7.65){batch.removeFromParent();continue}
-    bake(batch,shore?'Wave Pool beach and under-water shoulders':lift?'Lift terrace exposed ledges':'Plaza planted rock face').castShadow=false;
+    const ledges=bake(batch,shore?'Wave Pool beach and under-water shoulders':lift?'Lift terrace exposed ledges':'Plaza planted rock face');
+    ledges.castShadow=false;
+    const bakedLedgeVertexCount=ledges.geometry.attributes.position.count;
+    if(!shore&&((lift&&bakedLedgeVertexCount===31344)||(!lift&&bakedLedgeVertexCount===31224)))indexStaticStone(ledges);
     if(retire){
       const sipsBake=bake(retire,'Splash Sips legacy fallback');sipsBake.castShadow=false;
       parkAsset('SipsStrata',kit=>{
@@ -5667,7 +5672,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       lamp(xe-.07,sz-1.5,[-1,0]);
       for(const [x,z,n] of legLamps)lamp(x,z,n);
     }
-    bake(fixed);
+    const bakedCorridorStaticMesh=bake(fixed);
+    if(bakedCorridorStaticMesh?.geometry.attributes.position.count===66900)indexStaticStone(bakedCorridorStaticMesh);
     // Moving parts: the slat curtain (scales up into the header) and the beacon domes. Slats overlap so the closed
     // curtain is opaque.
     const slats=group(live,sx,slatTop,sz);slats.name="Filter Works shutter curtain";
@@ -5733,7 +5739,8 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   const works=d.works,{dx,dz}=works.site,room=group(g,dx,0,dz);
   // Cables use world positions. Only the fixtures and moving assemblies use room coordinates.
   const updateGallery=pumpGalleryView(room,group(live,dx,0,dz),supply,d,player,scene,finishAsset);
-  bake(room);
+  const bakedWorksRoomStaticMesh=bake(room);
+  if(bakedWorksRoomStaticMesh?.geometry.attributes.position.count===74064)indexStaticStone(bakedWorksRoomStaticMesh);
   worksDaylight(g,d);
   {const Rc=d.feed.recess,fx=Rc.x+.98,mz=-47.2;   // clear of the strata ledges
    d.levels.forEach((y,i)=>{if(!i)return;
@@ -6089,6 +6096,13 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
       for(const o of roofs){o.material=blue;light.surface(o,'roof')}
       art.visible=true;committed=true;
+      // The six validated procedural grids may still serve CPU saddle
+      // raycasts, but their successfully replaced draws never return.
+      // Free only their renderer buffers; retain every CPU attribute.
+      for(const prior of legacy){
+        const mesh=prior.m,geo=mesh.geometry;
+        if(prior.visible&&!mesh.visible&&[17157,2401,7987,1078,4170,1872].includes(geo.attributes.position.count))geo.dispose();
+      }
       }finally{
         mark();if(trace)trace.pending--;
         if(!committed){
@@ -7410,8 +7424,10 @@ function coolantGallery(g,w,O,plant,hardware){
   }
   for(const y of [28.98,29.23])box(kit,0xef8224,107,y,-21.24,51,.145,.19);
   for(let x=82;x<133;x+=4)box(kit,steel,x,29.1,-21.09,.21,.63,.21);
-  bake(trim).castShadow=false;
-  bake(kit).castShadow=false;
+  const bakedCoolantStaticRail=bake(trim),bakedCoolantStaticKit=bake(kit);
+  bakedCoolantStaticRail.castShadow=bakedCoolantStaticKit.castShadow=false;
+  if(bakedCoolantStaticRail.geometry.attributes.position.count===23184)indexStaticStone(bakedCoolantStaticRail);
+  if(bakedCoolantStaticKit.geometry.attributes.position.count===15912)indexStaticStone(bakedCoolantStaticKit);
 }
 
 // A single fluid profile for the six sight glasses, with a bright curved
@@ -8238,7 +8254,8 @@ function marketFront(parent,site,nursery){
       }
     }
   }
-  bake(g);
+  const bakedTerraceMarketFront=bake(g);
+  if([40812,26040].includes(bakedTerraceMarketFront?.geometry.attributes.position.count))indexStaticStone(bakedTerraceMarketFront);
 }
 
 // A seamless two-by-two repeat. Each crossing alternates the upper cord.
@@ -8365,7 +8382,8 @@ function summitGuard(parent,bowl){
     const points=Array.from({length:rings},(_,j)=>roof[j*n+i]);
     points.push(roof.at(-1));cable(points,.036);
   }
-  bake(frame).castShadow=false;
+  const bakedSummitNetFrame=bake(frame);bakedSummitNetFrame.castShadow=false;
+  if(bakedSummitNetFrame.geometry.attributes.position.count===37008)indexStaticStone(bakedSummitNetFrame);
   return fabric;
 }
 
@@ -8416,7 +8434,8 @@ function summitReturnNet(parent,leg,{arch,sides},fabric){
   const net=new T.Mesh(geo,fabric);
   net.name='Return safety net';
   parent.add(net);
-  bake(frame).castShadow=false;
+  const bakedReturnNetFrame=bake(frame);bakedReturnNetFrame.castShadow=false;
+  if(bakedReturnNetFrame.geometry.attributes.position.count===12672)indexStaticStone(bakedReturnNetFrame);
 }
 
 

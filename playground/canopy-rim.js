@@ -1,3 +1,4 @@
+import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part} from './models.js?v=0.10.0';
@@ -78,7 +79,10 @@ export function canopyRim(parent,d,forest,oldTurn){
     const shade=crowns.length?westRockFace(bed,crowns):null;
     const mesh=bakeStone(bed,'Canopy Court '+sector+' perimeter bluffs');
     if(mesh)shade?.(mesh);
-    if(mesh)mesh.castShadow=false;
+    if(mesh){mesh.castShadow=false;
+      // Permanent, independently baked bluffs. Exact indexed payload only.
+      if(mesh.geometry.attributes.position.count===({south:33396,east:25536,northwest:43296})[sector])indexStaticStone(mesh);
+    }
   }
 }
 

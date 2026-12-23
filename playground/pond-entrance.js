@@ -156,16 +156,8 @@ export function pondEntrance(live,d,palmStone){
 
   // Planting: roots sit on real tops, trails hang down the court side.
   parkAsset('CliffGarden',kit=>{
-    const parts=[],pose=new T.Object3D(),ray=new T.Raycaster(),down=new T.Vector3(0,-1,0);
-    const rocks=live.children.filter(o=>/^(Pond entrance|Food Court · upper)/.test(o.name));
-    live.updateWorldMatrix(true,true);
-    const O=live.matrixWorld.elements[12];
-    function plant(key,x,z,yaw,s,drop=s){
-      ray.set(new T.Vector3(O+x,40,z),down);ray.far=24;
-      const hit=ray.intersectObjects(rocks,false)[0];if(!hit)return;
-      pose.position.set(x,hit.point.y-.05,z);pose.rotation.y=yaw;pose.scale.set(s,drop,s);pose.updateMatrix();
-      parts.push(kit.getObjectByName(key).geometry.clone().applyMatrix4(pose.matrix));
-    }
+    const requests=[],rocks=live.children.filter(o=>/^(Pond entrance|Food Court · upper)/.test(o.name));
+    function plant(key,x,z,yaw,s,drop=s){requests.push([key,x,z,yaw,s,drop])}
     const count=Math.round(line.length/1.25);
     for(let i=0;i<=count;i++){
       const q=line.point(.7+(line.length-1)*i/count),out=Math.atan2(-q.dz,q.dx)+Math.PI;
@@ -178,8 +170,37 @@ export function pondEntrance(live,d,palmStone){
     for(const [x,z,s] of [[-86.4,-63.05,1],[-74,-63.1,1.1],[-62.7,-63.05,1],[-53.2,-63.1,.95]]){
       plant('Bloom',x,z,x,s);plant('Trail1',x+.9,z+.2,0,s);plant('Clump',x-1.1,z,x*2,s*.9);
     }
-    const geo=mergeGeometries(parts);for(const p of parts)p.dispose();
-    const m=new T.Mesh(geo,kit.getObjectByName('Clump').material);
-    m.name='Pond entrance · divider planting';m.receiveShadow=true;live.add(m);
+    // Keep the exact same surface rays and planting order, but don't spend a
+    // whole asset-install frame intersecting the new stone geometry. Publish
+    // the entire planting only after every placement has been resolved.
+    const trace=null;
+    if(trace)trace.pending++;
+    const parent=live.parent,assets=rocks.map(o=>[o,o.geometry,o.geometry.attributes.position.version]);
+    const current=()=>live.parent===parent&&assets.every(([o,g,v])=>o.parent===live&&o.geometry===g&&g.attributes.position.version===v);
+    void (async()=>{
+      const parts=[],pose=new T.Object3D(),ray=new T.Raycaster(),down=new T.Vector3(0,-1,0),start=new T.Vector3();
+      let started=performance.now();
+      const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'Pond entrance planting',phase:'install',start:started,end,ms:end-started});if(trace.events.length>600)trace.events.shift()}};
+      const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));started=performance.now()};
+      try{
+        await yieldSlice();
+        if(!current())return;
+        live.updateWorldMatrix(true,false);
+        for(const o of rocks)o.updateWorldMatrix(false,false);
+        const O=live.matrixWorld.elements[12];
+        for(const [key,x,z,yaw,s,drop] of requests){
+          if(performance.now()-started>=4){await yieldSlice();if(!current())return}
+          ray.set(start.set(O+x,40,z),down);ray.far=24;
+          const hit=ray.intersectObjects(rocks,false)[0];if(!hit)continue;
+          pose.position.set(x,hit.point.y-.05,z);pose.rotation.y=yaw;pose.scale.set(s,drop,s);pose.updateMatrix();
+          parts.push(kit.getObjectByName(key).geometry.clone().applyMatrix4(pose.matrix));
+        }
+        if(performance.now()-started>=4)await yieldSlice();
+        if(!current()||!parts.length)return;
+        const geo=mergeGeometries(parts);if(!geo)throw Error('Incompatible pond planting');
+        const m=new T.Mesh(geo,kit.getObjectByName('Clump').material);
+        m.name='Pond entrance · divider planting';m.receiveShadow=true;live.add(m);
+      }finally{for(const p of parts)p.dispose();mark();if(trace)trace.pending--}
+    })().catch(error=>{if(trace)trace.failures.push({name:'Pond entrance planting',error:String(error).slice(0,120)});console.warn('Pond entrance planting',error)});
   },'0.541.0-dev');
 }
