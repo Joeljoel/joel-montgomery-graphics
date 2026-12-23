@@ -5128,12 +5128,12 @@ null,
         }
         return false;
       }
-      function wall(x,z,y){
+      function wall(x,z,y,height=1.5){
         x+=origin;
         for(const b of d.platforms){
           if(b.broken||b.oneWay||!inBounds(b,x,z,.28))continue;
           const top=b.topAt?b.topAt(x,z):b.h;
-          if(top>y+.3&&undersideAt(b,x,z)<y+1.5)return true;
+          if(top>y+.3&&undersideAt(b,x,z)<y+height)return true;
         }
         return false;
       }
@@ -5144,8 +5144,9 @@ null,
         return support(x,z,y)&&!wet(x,y,z);
       }
       // A landing is safe when every sample along the push and a body-width ring at the end stand on the same floor.
-      function safe(a,q,ex,ez){
-        for(const f of [.33,.66,1]){
+      function safe(a,q,ex,ez,steps=3){
+        for(let i=1;i<=steps;i++){
+          const f=i/steps;
           const x=q.x+ex*f,z=q.z+ez*f;
           if(!zoneFloor(a,x,z,q.y)||wall(x,z,q.y))return false;
         }
@@ -5187,6 +5188,21 @@ null,
             out.motion={plant,tuck,land,brace:Math.max(.54*(1-ease(u/.53)),tuck,.68*land)};break;
           }
           case 'down':case 'spin':{
+            if(r.toss){
+              const {flight,height}=r.toss,air=clamp01(u/flight),impact=u-flight;
+              // Almost constant horizontal speed in flight, then a friction slide.
+              const skid=clamp01(impact/.22),go=.87*air+.13*skid*(2-skid);
+              const tuck=Math.sin(Math.PI*air),land=Math.sin(Math.PI*clamp01(impact/.19));
+              const rise=ease((u-1.61)/(UP[r.kind]-1.61)),kneel=4*rise*(1-rise);
+              const turn=ease(air),flail=tuck*(1+.28*Math.sin(air*10));
+              out.dx=r.dx*go;out.dz=r.dz*go;
+              out.y=height*4*air*(1-air)+.075*land;
+              out.fall=(r.prone?1:turn)*(1-rise)-.075*land;
+              out.twist=(r.kind==='spin'?2.45:1.1)*turn+.26*tuck;
+              out.crouch=.21*tuck+.38*land+.55*kneel;
+              out.motion={plant:flail,tuck,land,brace:Math.max(flail,.8*land,.62*kneel)};
+              break;
+            }
             const S=r.kind==='spin'?{st:.18,fl:.45,lie:1.9,kn:2.6,up:3.0}:{st:.32,fl:.62,lie:1.55,kn:2.1,up:2.5};
             // The hit first plants a boot and throws the arms out; then the
             // legs buckle and the lead hand catches the floor. No neutral frame.
@@ -5260,10 +5276,12 @@ null,
             for(const k of ['fall','tilt','stagger','crouch'])o[k]=mix(f.react[k],o[k]);
             if(o.motion)for(const k of ['plant','brace','tuck','land'])o.motion[k]=mix(f.react.motion?.[k],o.motion[k]);
             // Keep the old contact exactly at onset, then nudge along the safe route.
-            o.dx*=t;o.dz*=t;
-            o.y=r.prone?0:o.y*t;
-            o.y+=f.lift*(1-ease(u/.22));
-            if(r.prone)o.twist=0;
+            if(!r.toss){
+              o.dx*=t;o.dz*=t;
+              o.y=r.prone?0:o.y*t;
+              o.y+=f.lift*(1-ease(u/.22));
+              if(r.prone)o.twist=0;
+            }else o.y+=f.lift*(1-clamp01(u/r.toss.flight));
           }
           const fallYaw=r.source?r.source.yaw+Math.atan2(Math.sin(r.yaw-r.source.yaw),Math.cos(r.yaw-r.source.yaw))*ease(u/.24):r.yaw;
           const react={kind:r.kind,crouch:o.crouch,fall:o.fall,tilt:o.tilt,twist:o.twist,stagger:o.stagger,side:r.side||1};
@@ -5289,6 +5307,21 @@ null,
           }
           const up=UP[r.kind];
           if(u<up)return {...q0,x:q0.x+o.dx,y:q0.y+o.y-o.dip,z:q0.z+o.dz,h:q0.h+o.twist,v:0,s:q0.s,fall:o.fall,fallYaw,react};
+          if(r.toss){
+            // Walk back over the validated segment before advancing route time.
+            const pause=up+r.walk,debt=pause+r.heldTime;
+            if(u>=pause){
+              const lag=Math.max(0,debt-CATCH*(u-pause));
+              return base(t-lag,lag);
+            }
+            const dx=r.dx+r.carryX,dz=r.dz+r.carryZ,f=(u-up)/r.walk;
+            const travel=Math.atan2(-dx,-dz),turn=(h,target,k)=>h+Math.atan2(Math.sin(target-h),Math.cos(target-h))*k;
+            const heading=turn(q0.h+o.twist,travel,ease(f/.22));
+            const h=turn(heading,base(r.t0-r.heldTime,r.heldTime).h,ease((f-.76)/.24));
+            const m=f<.15?f*f/.30:f>.85?.85-(1-f)**2/.30:f-.075;
+            return {...q0,x:q0.x+r.dx-dx*m/.85,z:q0.z+r.dz-dz*m/.85,h,
+              s:(q0.s||0)+Math.hypot(dx,dz)*m/.85,v:Math.min(1,f/.15,(1-f)/.15),react:null,fall:0,skip:0};
+          }
           const lag=r.pauseRoute?0:Math.max(0,up+(r.heldTime||0)-CATCH*(u-up)),q=base(t-lag,lag),k=1-ease((u-up)/.7),turn=ease((u-up)/.5);
           // Once upright, the reaction clock still repays the lost
           // route time. Let the walking rig plant its feet during catch-up.
@@ -5334,7 +5367,7 @@ null,
         // routes repay the accumulated delay through the same waypoints.
         const pauseRoute=up!=null&&a.zone==='palm'&&(!!a.phase||!!a.trip);
         const held=pauseRoute||a.role==='merchant';
-        const prior=a.react,stand=UP[prior?.kind];
+        const prior=a.react,stand=prior?.walk?UP[prior.kind]+prior.walk:UP[prior?.kind];
         // A second flinch or bob starts at the displaced pose, fading
         // into the new motion without pulling a swimmer back to lane zero.
         if(prior&&FOLLOW.has(kind)&&FOLLOW.has(prior.kind)&&q.react){
@@ -5350,7 +5383,9 @@ null,
             carryX=q.x-rest.x;carryZ=q.z-rest.z;
           }
         }
-        a.react={kind,t0:time,pauseRoute,heldTime,carryX,carryZ,q0:{...q},dx,dz,yaw,...extra,end:up===undefined?END[kind]:up+(held?.7:Math.max(.7,(up+heldTime)/CATCH))};a.touching=true;
+        const walk=extra?.toss?.flight?Math.max(.45,Math.hypot(dx+carryX,dz+carryZ)/2.35):0;
+        a.react={kind,t0:time,pauseRoute,heldTime,carryX,carryZ,q0:{...q},dx,dz,yaw,...extra,walk,
+          end:up===undefined?END[kind]:up+walk+(held?.7:Math.max(.7,(up+walk+heldTime)/CATCH))};a.touching=true;
       }
       function eject(a,q,ux,uz,time,water){
         const R=RING[water],ring=a.ringIndex;
@@ -5408,6 +5443,42 @@ null,
       }
       function attackGround(a,q,ux,uz,time,kind,push,extra){
         const r=a.react,previous=q.react;
+        if(extra?.throwPower&&a.role==='guest'&&a.zone!=='palm'&&!q.returning&&!q.style&&!a.trip){
+          const interrupted=r&&time-r.t0<UP[r.kind]+(r.walk||0);
+          const y=interrupted?r.q0.y:q.y,seed={...q,y};
+          const anchor=interrupted?{x:r.q0.x-r.carryX,y,z:r.q0.z-r.carryZ}:seed;
+          const power=extra.throwPower,range=1.1+4.1*power;
+          const yaw=Math.atan2(ux,uz),lift=Math.max(0,q.y-y);
+          // Sweep the body and leave room beyond the feet for the fallen
+          // head. Never rotate a blocked throw into an unrelated direction.
+          let length=0;
+          const floor=(x,z)=>!(a.zone==='hub'&&Math.abs(y-PLAZA)<.13&&inPool(x,z))&&zoneFloor(a,x,z,y);
+          const reach=range+1.05,n=Math.ceil(reach/.16);
+          for(let i=1;i<=n;i++){
+            const d=reach*i/n,x=q.x+ux*d,z=q.z+uz*d;
+            if(!floor(x,z)||wall(x,z,y,1.7+lift+1.05*power)||
+              !floor(x+.31*uz,z-.31*ux)||!floor(x-.31*uz,z+.31*ux))break;
+            length=Math.max(0,d-1.05);
+          }
+          // A second blow can redirect the arc, but must leave a safe,
+          // bounded straight return to the suspended route.
+          while(interrupted&&length>.16){
+            const dx=q.x+ux*length-anchor.x,dz=q.z+uz*length-anchor.z;
+            const distance=Math.hypot(dx,dz);
+            if(distance<=6.4&&safe(a,anchor,dx,dz,Math.max(3,Math.ceil(distance/.18))))break;
+            length-=.32;
+          }
+          if(length<.16)length=0;
+          if(!length&&!interrupted){
+            start(a,'stagger',seed,0,0,yaw,time,{hard:true});return;
+          }
+          const height=(.18+1.05*power)*Math.min(1,.45+length/range);
+          const source=previous?{react:previous,yaw:q.fallYaw??q.h,lift}:null;
+          start(a,kind,seed,ux*length,uz*length,yaw,time,{
+            prone:(q.fall||0)>.52,source,toss:{flight:Math.sqrt(8*height/22),height}
+          });
+          return;
+        }
         if(!r||!previous||FOLLOW.has(r.kind)){
           const L=landing(a,q,ux*push,uz*push);
           if(L)start(a,kind,q,L[0],L[1],Math.atan2(L[0],L[1]),time,extra);
@@ -5417,7 +5488,7 @@ null,
         const prone=(q.fall||0)>.52;
         // The live pose can still be airborne from a dodge. Validate on its
         // previous supporting floor, but fade in from the actual rendered height.
-        const canUseOldFloor=time-r.t0<UP[r.kind]&&Math.abs(q.y-r.q0.y)<.42;
+        const canUseOldFloor=time-r.t0<UP[r.kind]&&(r.toss!=null||Math.abs(q.y-r.q0.y)<.42);
         const y=canUseOldFloor?r.q0.y:q.y;
         const seed={...q,y},d=prone?.36:Math.min(.78,push);
         let L=landing(a,seed,ux*d,uz*d);
@@ -5469,7 +5540,7 @@ null,
             const clear=wet(x,q.y+.2,z)&&!wall(x,z,q.y)&&openPath(a,q,{x,y:q.y,z},false,false);
             start(a,'bob',q,clear?ux*len:0,clear?uz*len:0,yaw,time,{hard:true});continue;
           }
-          attackGround(a,q,ux,uz,time,'down',.55+.86*force,{impact:true});
+          attackGround(a,q,ux,uz,time,'down',.55+.86*force,{impact:true,throwPower:st==='ground'?(s.arcs?force:.09+.91*s.q):0});
         }
       }
       function special(kind,p,time,id,from){
@@ -5591,7 +5662,7 @@ null,
             }
             if(st==='seated'){start(a,'flinch',q,0,0,yaw,time,{hard:true});continue}
             if(st==='water'){const l=[ux*1.1,uz*1.1],ok=wet(q.x+l[0],q.y+.2,q.z+l[1])&&!wall(q.x+l[0],q.z+l[1],q.y);start(a,'bob',q,ok?l[0]:0,ok?l[1]:0,yaw,time,{hard:true});continue}
-            attackGround(a,q,ux,uz,time,'spin',1.5);
+            attackGround(a,q,nx||nz?ux:Math.sin(p.face),nx||nz?uz:Math.cos(p.face),time,'spin',1.5,{throwPower:st==='ground'?.61:0});
             continue;
           }
           if(spin||a.touching||gap>reach)continue;
