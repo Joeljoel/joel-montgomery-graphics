@@ -1,15 +1,15 @@
 import {worksOccludedRender} from './works-occlusion.js?v=0.717.0-dev';
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=pond-service-1';
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
-import {wonderAt} from './opening-montage.js?v=0.661.0-dev';
+import {wonderAt} from './opening-montage.js?v=0.742.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
-import {guestLighting} from './guest-art.js?v=0.483.0-dev';
+import {guestLighting} from './guest-art.js?v=0.742.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.651.0-dev';
 import {moveTrails} from './motion.js?v=0.477.0-dev';
-import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.622.0-dev';
-import {finalePose,finaleStage} from './completion-view.js?v=0.653.0-dev';
+import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.742.0-dev';
+import {finalePose,finaleStage} from './completion-view.js?v=0.742.0-dev';
 import {propulsion} from './thrust.js?v=0.653.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.699.0-dev';
@@ -18,10 +18,10 @@ import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.689.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.738.0-dev';
-import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.703.0-dev';
-import {bossEffects} from './boss-view.js?v=0.640.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.711.0-dev';
+import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.742.0-dev';
+import {bossEffects} from './boss-view.js?v=0.742.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.742.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.742.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
@@ -299,7 +299,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.739.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.745.0-dev';
 import {landView} from './world.js?v=0.712.0-dev';
 import {slideParkView} from './demo.js?v=0.712.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -786,10 +786,29 @@ export function createView(game){
     const root=parent.children[slot];
     animate.breakRoot=()=>root;return animate;
   });
+  // Palm River arrivals: load the springs, stretch off the mark, turn about the body, squash on touch-down.
+  function leapPose(root,e){
+    if(!root)return;
+    const {phase,t,roll}=e.leap,u=e.entrance.progress(e),bell=x=>Math.sin(Math.PI*Math.max(0,Math.min(1,x)));
+    let pitch=0,squash=0;
+    if(e.kind==='flyer')pitch=.42*bell(u*1.1);
+    else if(phase==='run')pitch=.12;
+    else if(phase==='crouch')squash=.3*bell(t/.3);
+    else if(phase==='air'){
+      const k=Math.max(0,Math.min(1,(u-.14)/.68));
+      pitch=e.ambush.tumble?k*k*(3-2*k)*Math.PI*2*e.ambush.tumble:.22*bell((u-.5)*2)-.3*bell(u*1.6);
+      squash=-.14*bell(u*5);
+    }else squash=.36*bell(t/.3);
+    const middle=.45,c=Math.cos(pitch),s=Math.sin(pitch);
+    root.rotation.set(pitch,e.heading,roll||0,'YXZ');
+    root.position.y+=middle*(1-c);
+    root.position.x-=middle*s*Math.sin(e.heading);root.position.z-=middle*s*Math.cos(e.heading);
+    root.scale.x*=1+squash*.5;root.scale.z*=1+squash*.5;root.scale.y*=1-squash;
+  }
   const pads=new Map();
   function landingPad(e){
     let ring=pads.get(e);
-    if(!e.entering||e.dead){if(ring)ring.visible=false;return}
+    if(!e.entering||e.dead||e.leap&&e.leap.phase!=='air'){if(ring)ring.visible=false;return}
     if(!ring){
       ring=new T.Mesh(new T.RingGeometry(.79,.91,32),new T.MeshBasicMaterial({color:0xff6213,side:T.DoubleSide}));
       ring.rotation.x=-Math.PI/2;scene.add(ring);pads.set(e,ring);
@@ -1588,7 +1607,7 @@ export function createView(game){
     breaks.begin(s);
     patrols.forEach((animate,i)=>{
       const e=actors[i];
-      if(e.scrubDrop||e.deckCrew)landingPad(e);
+      if(e.scrubDrop||e.deckCrew||e.ambush&&e.kind!=='flyer')landingPad(e);
       if(!enemyParents[i].visible)return;
       if(tour){const root=animate.breakRoot();if(root)root.visible=false;enemyShades[i](0,0,0,null);return}
       // Roster bots build on first approach and stop animating and drawing once well out of reach.
@@ -1597,7 +1616,11 @@ export function createView(game){
         if((far||e.dead&&!root)&&!e.escortGun?.projectiles.length){if(root)root.visible=false;enemyShades[i](0,0,0,null);return}
       }
       const shattered=breaks.observe(e,s,camera,animate.breakRoot(),enemyParents[i]);
+      const leap=!e.dead&&e.leap;
+      // Boots walk on the run-up and at the landing; only the arc uses the tucked entrance pose.
+      if(leap&&leap.phase!=='air')e.entering=false;
       animate(e,s.time);
+      if(leap){e.entering=true;leapPose(animate.breakRoot(),e)}
       if(e.tankCrew){
         const unit=animate.breakRoot();
         // Rotate around the carried robot's centre instead of its soles.
@@ -1611,7 +1634,7 @@ export function createView(game){
           (e.x-player.x)**2+(e.z-player.z)**2<180&&Math.abs(e.y-player.y)<4){
         globalThis.joelAudio?.parkStep(e,e.travel/.47,s.time,e.x,e.y,e.z,'enemy_contact_step');
       }
-      enemyShades[i](e.x,e.y,e.z,e.dead||e.entering?null:e.shade||e.home);
+      enemyShades[i](e.x,e.y,e.z,e.dead||e.entering&&!e.leap?null:e.shade||e.home);
     });
     breaks.draw(s);
     if(practiceScenery.visible)course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);throwerFx(s.time);bossFx(s.time);courtBosses(s.time);chaseFx(s.time);

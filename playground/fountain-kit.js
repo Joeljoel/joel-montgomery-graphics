@@ -179,6 +179,9 @@ export function fountainView(live,FX,FY,FZ,finish){
     // clock has been running for several minutes before the intro.
     const stir=.5;
     caustic.offset.set(t*.021*stir%1,t*.013*stir%1);caustic.rotation=.04*Math.sin(t*.11);
+    // All impacts are invisible once the last pressure curve reaches zero.
+    // Keep the water clocks above live; rebuild exact phase-derived buffers on restart.
+    if(top===0&&flows.every(f=>f===0)&&sheetFlow.every(f=>f===0)){crowns.visible=foam.visible=false;return}
     let n=0;
     spots.forEach((p,i)=>{
       const flow=p.kind<2?flows[p.kind]:p.kind===2?sheetFlow[0]:p.kind===3?sheetFlow[1]:top;
