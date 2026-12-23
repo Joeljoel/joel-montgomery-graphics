@@ -120,7 +120,7 @@ const seat=new T.Vector4(),bend=new T.Vector3(),tail=new T.Vector3();
 let lastRun,lastTime;
 export function disturbFilm(s,player){
   const ride=s.summit;
-  if(!ride||s.hideSlides){
+  if(!ride||s.hideSlides||ride.lift>.05){
     seat.w=0;lastRun=null;
     return;
   }

@@ -47,6 +47,76 @@ function swatch(){
   return map;
 }
 
+// One signed distance field in metre coordinates. Resolve the edge and both
+// narrow border courses per fragment, independently of the painted tile map.
+function fountainWalk(){
+  const size=768,ppm=6,half=size/(2*ppm);
+  const field=new Float32Array(size*size),band=1.25,radius=2.14;
+  const union=(a,b,k)=>{
+    const h=Math.max(0,k-Math.abs(a-b));
+    return Math.min(a,b)-h*h/(4*k);
+  };
+  for(let j=0;j<size;j++){
+    const z=(j+.5)/ppm-half;
+    for(let i=0;i<size;i++){
+      const x=(i+.5)/ppm-half;
+      field[j*size+i]=Math.abs(Math.sqrt(x*x+z*z)-16.35)-radius;
+    }
+  }
+  // Trim each branch to its nearest point *before* rounding its junctions
+  // with the network. Shared widths therefore survive even tight bends.
+  function run(points,fillet=4.8){
+    const curve=new T.CubicBezierCurve(...points.map(([x,z])=>new T.Vector2(x,z-8)));
+    const path=curve.getSpacedPoints(Math.ceil(curve.getLength()*1.6));
+    const pad=radius+5.4+band;
+    const lo=k=>Math.max(0,Math.floor((half+Math.min(...path.map(p=>p[k]))-pad)*ppm));
+    const hi=k=>Math.min(size,Math.ceil((half+Math.max(...path.map(p=>p[k]))+pad)*ppm));
+    const x0=lo('x'),x1=hi('x'),z0=lo('y'),z1=hi('y'),w=x1-x0;
+    const nearest=new Float32Array(w*(z1-z0)).fill(Infinity);
+    for(let n=1;n<path.length;n++){
+      const a=path[n-1],b=path[n],dx=b.x-a.x,dz=b.y-a.y,inv=1/(dx*dx+dz*dz);
+      const left=Math.floor((half+Math.min(a.x,b.x)-pad)*ppm),right=Math.ceil((half+Math.max(a.x,b.x)+pad)*ppm);
+      const top=Math.floor((half+Math.min(a.y,b.y)-pad)*ppm),bottom=Math.ceil((half+Math.max(a.y,b.y)+pad)*ppm);
+      for(let j=top;j<bottom;j++){
+        const z=(j+.5)/ppm-half-a.y;
+        for(let i=left;i<right;i++){
+          const x=(i+.5)/ppm-half-a.x,t=Math.max(0,Math.min(1,(dx*x+dz*z)*inv));
+          const index=(j-z0)*w+i-x0;
+          nearest[index]=Math.min(nearest[index],(x-t*dx)**2+(z-t*dz)**2);
+        }
+      }
+    }
+    for(let j=z0;j<z1;j++)for(let i=x0;i<x1;i++){
+      const index=j*size+i;
+      field[index]=union(field[index],Math.sqrt(nearest[(j-z0)*w+i-x0])-radius,fillet);
+    }
+  }
+  // Twin approaches at the Gap and ticket gate, separated by rounded
+  // sandstone islands. East leg turns inboard before the beach shoulder.
+  run([[-.6,-42],[-2,-29],[-13.6,-27],[-13.6,-1]]);
+  run([[.6,-42],[2,-29],[7.5,-26],[5,-7.5]]);
+  run([[-.55,58],[-.55,42],[-12.8,39],[-10.4,20.6]]);
+  run([[.55,58],[.55,42],[12.8,39],[10.4,20.6]]);
+  // The shop forecourt, Palm gate and Filter Works threshold. Stay north
+  // of the slide catch pool and south of the wave basin.
+  run([[-35.7,-20.3],[-28,-14.5],[-24,-4],[-15,1.6]],3.3);
+  run([[-51,1],[-37,1],[-30,5.9],[-16.2,6.5]],3.3);
+  run([[48,25],[34,25],[22,20],[13.6,17]],3.3);
+  // Branch fillets belong on the outside of the circuit only.
+  const mid=size/2,inner=Math.ceil(16.35*ppm);
+  for(let j=mid-inner;j<mid+inner;j++)for(let i=mid-inner;i<mid+inner;i++){
+    const x=(i+.5-mid)/ppm,z=(j+.5-mid)/ppm;
+    field[j*size+i]=Math.max(field[j*size+i],16.35-radius-Math.sqrt(x*x+z*z));
+  }
+  const pixels=new Uint8Array(field.length);
+  for(let i=0;i<field.length;i++)pixels[i]=Math.round(255*T.MathUtils.clamp(.5+field[i]/(2*band),0,1));
+  const map=new T.DataTexture(pixels,size,size,T.RedFormat);
+  map.name='Fountain walk · signed distance';
+  map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;
+  return map;
+}
+
 export function parkPaving(){
   const map=swatch();
   const material=new T.MeshPhongMaterial({map,vertexColors:true,shininess:4,specular:0x151515});
@@ -55,16 +125,27 @@ export function parkPaving(){
   // The existing plaza artwork stays in its original UVs. Its alpha
   // separates exposed stone from rubber and the segmented pool coping.
   function plaza(art){
+    const walk=fountainWalk();
     const m=new T.MeshPhongMaterial({map:art,shininess:4,specular:0x151515});
     m.name='Painted plaza sandstone';
-    m.customProgramCacheKey=()=>'park-paving-v1';
+    m.customProgramCacheKey=()=>'park-paving-v2';
     m.onBeforeCompile=shader=>{
       shader.uniforms.courses={value:map};
-      shader.fragmentShader='uniform sampler2D courses;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      shader.uniforms.walkField={value:walk};
+      shader.fragmentShader='uniform sampler2D walkField; uniform sampler2D courses;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
         vec4 paintLayer=texture2D(map,vMapUv);
         vec2 stoneXZ=(vMapUv*vec2(1536.,1152.)-vec2(768.,612.))*.1;
         vec3 stoneColor=texture2D(courses,stoneXZ/vec2(${dx.toFixed(2)},${dz.toFixed(2)})).rgb*${gain};
         float mask=clamp(2.-2.*paintLayer.a,0.,1.);
+        vec2 plan=vec2(stoneXZ.x,-stoneXZ.y-8.);
+        float edge=(texture2D(walkField,plan/128.+.5).r-.5)*2.5;
+        float aa=clamp(.58*fwidth(edge),.006,.65);
+        vec3 border=mix(vec3(.51,.212,.103),vec3(.947,.738,.478),smoothstep(-.045-aa,-.045+aa,edge));
+        vec3 walk=mix(vec3(.712,.366,.191),border,smoothstep(-.17-aa,-.17+aa,edge));
+        // Alpha reserves the existing segmented coping. Retain the original
+        // mottling and baked contact shade in the coloured courses.
+        float ink=(1.-smoothstep(.115-aa,.115+aa,edge))*mask;
+        paintLayer.rgb*=mix(vec3(1.),walk/vec3(.863,.631,.347),ink);
         diffuseColor.rgb*=paintLayer.rgb*mix(vec3(1.),stoneColor,mask);
       `);
     };

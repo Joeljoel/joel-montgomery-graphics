@@ -2619,6 +2619,52 @@ null,
     orange.launch={vx:v*Math.cos(el)*dx,vy:v*Math.sin(el),vz:v*Math.cos(el)*dz,t:fly(v).t,aim:Math.acos(Math.max(-1,Math.min(1,(hx*dx+hz*dz)/hl)))};
     orange.current=()=>{const r=d.sliding;return !r?.orange?null:r.leg==='a'?orange:r.leg==='b'?orange.next:bowl};
   }
+  // Stable save bits 22..51. Stations are metres along the same two splines
+  // as the seat, never Euclidean proximity across neighbouring coils.
+  const summitCoins=orange.coins=[];
+  function line(course,start,lane,high=false){
+    const offset=-lane*1.03;
+    for(let i=0;i<(high?1:3);i++){
+      const s=start+i*3.6,q=course.path(s/course.length);
+      const coin={park:true,summit:course.leg,s,lane,high,face:q.face,
+        x:q.x+Math.cos(q.face)*offset,z:q.z-Math.sin(q.face)*offset,
+        y:q.y+.26*q.bank*offset+(high?1.96:.74)};
+      summitCoins.push(coin);d.tokens.push(coin);
+    }
+  }
+  // Preserve the original bit order, even where lines now cross in time.
+  // A pair of staggered high targets shares the long open west straight.
+  line(orange,7,0);line(orange,19.7,0,true);
+  line(orange,154,-1);line(orange,198,1);line(orange,259,.36,true);
+  line(orange,354,-1);line(orange,393,0);
+  line(orange,241,1);line(orange,269,-.36,true);line(orange,429,-1);
+  line(orange.next,125,1);line(orange.next,179,0);
+  d.total=d.tokens.length;
+
+  const exitLeg=orange.next;
+  const finalCrest=exitLeg.track.reduce((m,q,i,t)=>q.y>t[m].y?i:m,0)
+    *exitLeg.length/(exitLeg.track.length-1);
+  orange.jump=()=>{
+    const r=d.sliding;
+    if(!r?.orange||r.hop||r.leg==='b'&&r.s>=finalCrest)return false;
+    // No viable straight between the bowl and the final climb. The two
+    // open runs below exclude the helix, portals, overhead track and net.
+    if(r.leg!=='a')return false;
+    const limit=r.s>=10&&r.s<25?25:r.s>=251&&r.s<275?275:0;
+    if(!limit)return false;
+    // Reserve preload, longest held flight and landing compression. Bound
+    // acceleration on the unboosted straights by their steepest grade.
+    const end=r.s+.84*r.v+(limit===25?.46:0);
+    if(end>limit)return false;
+    let y=orange.path(r.s/orange.length).y;
+    for(let s=r.s+.5;s<=end+.5;s+=.5){
+      const next=orange.path(s/orange.length).y;
+      if(next>y||y-next>.075||orange.tagAt(s)!=='o')return false;
+      y=next;
+    }
+    r.hop={age:0,vy:9.75,held:true};
+    return true;
+  };
   // Sun Wheel upper station. Two open steel flights, with one shared
   // turning platform. The final landing meets the original flume invert.
   {
@@ -2684,7 +2730,7 @@ null,
     d.transit={slide:true,arrived:true,spill:true,age:5};
     return true;
   };
-  d.conduit=(p,dt,axis=0)=>{
+  d.conduit=(p,dt,axis=0,jumpHeld=false)=>{
     // Recover a missed landing from the high Summit approach inside
     // the maintenance well. Riders never enter free movement here.
     if(!d.sliding&&!d.transit&&p.y>=9&&p.y<26.36&&hyp(p.x-origin+62,p.z+92)<12.84){
@@ -2734,6 +2780,7 @@ null,
       bowl.advance(p,dt,r,axis,orange,orange.next);
       return true;
     }else if(r.orange){
+      r.prevS=r.s;r.prevLane=r.lane;r.prevLift=r.lift||0;
       const accel=orange.accel(course,r.s,r.v);
       // Bring the gravity run into the C current over the last 32 units.
       const remaining=course.length-r.s;
@@ -2771,6 +2818,21 @@ null,
     if(r.orange){
       r.lane+=(Math.max(-1,Math.min(1,axis))-r.lane)*(1-Math.exp(-8*dt));
       const cut=course.bowlCut*course.length/(course.track.length-1);
+      const hop=r.hop;
+      if(hop){
+        hop.age+=dt;
+        hop.held&&=jumpHeld;
+        if(hop.landed){
+          if(hop.age-hop.landed>=.14)r.hop=null;
+        }else if(hop.age>.08){
+          const h=Math.min(dt,hop.age-.08);
+          const gravity=hop.held&&hop.age<.27?26:42;
+          r.lift=Math.max(0,r.prevLift+(hop.vy-.5*gravity*h)*h);
+          hop.vy-=gravity*h;
+          if(!r.lift)hop.landed=hop.age;
+          p.y+=r.lift;
+        }
+      }
       const inlet=r.leg==='a';
       const t=inlet?clamp((r.s-cut)/(course.length-cut)):clamp(1-r.s/cut);
       const weight=t*t*(3-2*t);

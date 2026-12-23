@@ -34,6 +34,25 @@ export function finalePose(rig,solve){
       leg.position.set(mix(leg.position.x,side*.127,k),mix(leg.position.y,-.207,k),mix(leg.position.z,0,k));
       knee.position.y=mix(knee.position.y,-.165,k);ankle.position.y=mix(ankle.position.y,-.165,k);
     }
+    const h=f.hover;
+    if(h){
+      const w=k*h.weight,side=h.side;
+      pivot.position.y-=.135*h.dip*w;
+      pivot.rotation.z-=side*.255*h.roll*w;
+      body.rotation.x+=.21*h.brace*w;
+      head.rotation.x+=.32*h.look*w;
+      head.rotation.y+=side*.34*h.look*w;
+      head.rotation.z+=side*.22*h.roll*w;
+      for(const {side:s,arm,elbow,leg,knee,ankle} of limbs){
+        const weak=s===side;
+        arm.rotation.z=mix(arm.rotation.z,s*(weak?1.19:1.91),h.brace*w);
+        arm.rotation.x-=w*(weak?.54:.26)*h.brace;
+        elbow.rotation.x-=w*.53*h.brace;
+        leg.rotation.x+=w*(weak?-.63:.32)*h.brace;
+        knee.rotation.x+=w*((weak?.68:-.58)*h.brace-.36*h.fire);
+        ankle.rotation.z+=side*.29*h.roll*w;
+      }
+    }
     return frame;
   };
 }

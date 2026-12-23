@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.650.0-dev';
+const buildVersion='0.655.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -454,6 +454,24 @@ function pickupGap(item){
   const dy=item.y-player.y;
   return Math.hypot(item.x-player.x,Math.max(0,.32-dy,dy-1.24),item.z-player.z);
 }
+function takeToken(token){
+  if(token.taken)return;
+  token.taken=true;token.pickedAt=waterClock;demo.count++;sound('coin');
+}
+function rideTokens(r){
+  if(r.leg!=='a'&&r.leg!=='b'||!(r.s>r.prevS))return;
+  for(const c of demo.orange.coins){
+    if(c.taken||c.summit!==r.leg||c.s<=r.prevS||c.s>r.s)continue;
+    const t=(c.s-r.prevS)/(r.s-r.prevS);
+    const lane=r.prevLane+(r.lane-r.prevLane)*t;
+    const lift=r.prevLift+((r.lift||0)-r.prevLift)*t;
+    if(Math.abs(lane-c.lane)<.48&&Math.abs(lift-(c.high?1.22:0))<.56){
+      takeToken(c);r.bankCoins=true;
+    }
+  }
+  if(!r.prevLift&&r.lift){sound('jump');splash(.36,player.y)}
+  if(r.prevLift&&!r.lift)splash(.72,player.y);
+}
 function collect(dt){
   if(labOn){
     const message=audioLab?.hint()||'Loading the Audio Lab…';
@@ -468,9 +486,7 @@ function collect(dt){
   }
   if(demo?.active){
     if(demo.land)for(const token of demo.tokens){
-      if(!token.taken&&pickupGap(token)<1.19){
-        token.taken=true;token.pickedAt=waterClock;demo.count++;sound('coin');
-      }
+      if(!token.summit&&!token.taken&&pickupGap(token)<1.19)takeToken(token);
     }
     const title=demo.greybox?'Splash Heights (Greybox)':(demo.land?(demo.across?'Canyon Passage':'Splash Heights Demo'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
     if(score.textContent!==title)score.textContent=title;
@@ -2317,6 +2333,10 @@ function press(key){
   if(scout){if(key==='KeyH'&&!scoutKeys.has(key))document.body.classList.toggle('scout-clean');scoutKeys.add(key);return}
   if(demo?.canopy?.intro&&key!=='KeyP'&&!['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key))return;
   if(bowlLab?.ride&&!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(key))return;
+  if(demo?.sliding?.orange&&key==='Space'){
+    if(!keys.has(key))demo.orange.jump();
+    keys.add(key);return;
+  }
   if(demo?.sliding?.orange&&['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)){keys.add(key);return}
   if(demo?.transit?.finale||demo?.sliding||demo?.works?.pipe)return;
   if(demo?.washing||demo?.zapping){
@@ -3029,9 +3049,8 @@ function raftSplash(r){
   }
   sound('splash');
 }
-function splash(strength){
+function splash(strength,surface=floatY+.58){
   const {x,z,vx,vz}=player;
-  const surface=floatY+.58;
   ripples.push({x,z,y:surface,age:0,strength});
   for(let i=0;i<Math.round(24*strength);i++){
     const direction=i*2.4, speed=(1+Math.random()*2.3)*strength;
@@ -3515,7 +3534,12 @@ function step(dt){
     return;
   }
   const express=demo?.transit?.finale;
-  const conduit=demo?.land&&demo.conduit(player,dt,horizontal());
+  const run=demo?.sliding;
+  const conduit=demo?.land&&demo.conduit(player,dt,horizontal(),keys.has('Space'));
+  if(run?.orange&&conduit){
+    rideTokens(run);
+    if(conduit==='orangeLaunch'&&run.bankCoins)demo.parkSave.save();
+  }
   if(conduit){
     const p=player;
     resetMoves();finishTwist();airborne=false;flight='ordinary';

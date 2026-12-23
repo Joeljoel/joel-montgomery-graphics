@@ -229,7 +229,30 @@ body.finale :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#la
         put(ui.all,'transform','scale('+pop.toFixed(3)+') rotate(-3deg)');
       }
     }
+    // Unskipped board age, never the tally or simulation clock. A weak
+    // nozzle coughs twice, then relights just before the bottom of the dip.
+    function hover(dt){
+      const u=(age-15)%47;
+      const h=view.hover;
+      if(phase==='leave'){
+        if(h)h.weight=1-ease(out/.32);
+        return;
+      }
+      if(calm||age<15||u>=1.65){view.hover=null;return}
+      const pulse=(a,b,c,d)=>ease((u-a)/(b-a))*(1-ease((u-c)/(d-c)));
+      const v=view.hover??={weight:1};
+      v.side=Math.floor((age-15)/47)%2?1:-1;
+      v.cut=.64*pulse(0,.046,.09,.15)+.94*pulse(.15,.22,.50,.61);
+      v.fire=pulse(.51,.60,.7,.95);
+      v.dip=pulse(.13,.64,.64,1.03)-.23*pulse(.82,1.05,1.05,1.43);
+      v.roll=pulse(.11,.55,.56,.98)-.54*pulse(.75,1.02,1.03,1.47);
+      v.brace=pulse(.22,.48,.65,1.14);
+      v.look=pulse(.09,.33,.54,.89);
+      if(u-dt<.035&&u>=.035&&u<.17)sfx('sputter');
+      if(u-dt<.54&&u>=.54&&u<.74)sfx('relight');
+    }
     function close(){
+      view.hover=null;
       phase='idle';hooks=null;bits.length=0;
       Object.assign(view,{cam:0,side:0,dim:0,pose:0,thrust:0,hit:0,cheer:0});
       document.body.classList.remove('finale');
@@ -268,7 +291,7 @@ body.finale :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#la
       // Real seconds. game.js stops calling this while paused, which also suspends the music clock.
       tick(dt){
         if(phase==='idle'||!(dt>0))return;
-        age+=dt;t+=dt;
+        age+=dt;t+=dt;hover(dt);
         const swing=glide((t-.1)/2.050);
         view.t=age;view.hit=t>=STAMP&&!calm?Math.exp(-9*(t-STAMP)):0;
         view.cheer=ease((t-CELEBRATE+.12)/.3)*(1-ease((t-CELEBRATE-.75)/.7))+ease((t-CHORD+.12)/.3)*(1-ease((t-CHORD-.9)/.8));

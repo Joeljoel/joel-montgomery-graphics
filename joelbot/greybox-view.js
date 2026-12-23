@@ -13,12 +13,12 @@ import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=scribed-1';
 import {canopyWater} from './canopy-water.js?v=0.474.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.601.0-dev';
-import {parkPaving} from './sandstone-paving.js?v=0.396.0-dev';
+import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.623.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.622.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
-import {westTerrace} from './west-terrace.js?v=0.601.0-dev';
+import {westTerrace} from './west-terrace.js?v=0.655.0-dev';
 import {openingCast} from './guest-art.js?v=0.483.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.529.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
@@ -1030,24 +1030,6 @@ function plazaStone(geometry,waveRim,pavers){
   const threshold=ctx.createRadialGradient(-53,1,4.2,-53,1,9);
   threshold.addColorStop(0,'#ecbd90');threshold.addColorStop(1,'#efd09f');
   ctx.fillStyle=threshold;ctx.fillRect(-62,-8,18,18);
-  const lanes=new Path2D();
-  lanes.arc(0,8,16.6,0,Math.PI*2);
-  // Sweeping promenades lead out from the fountain circuit.
-  for(const [x,z,a,b,c,e,u,v] of [
-    [-16.6,8,-17,-7,-30,-11,-43,-11],
-    [-12,-3.5,-24,-16,-11,-26,-3,-42],
-    [0,24.6,-17,25,-26,17,-43,9],
-    [0,24.6,22,25,24,8,46,-1],
-    [10,21,22,12,28,26,48,25],
-    [0,57,0,35,5,26,13,18],
-    [0,57,0,36,-4,32,-11,20],
-    [-6,37,-9,22,-28,22,-31,9]
-  ]){
-    lanes.moveTo(x,z);lanes.bezierCurveTo(a,b,c,e,u,v);
-  }
-  for(const [width,col] of [[4.8,'#f8dfb8'],[4.46,'#c88862'],[4.18,'#dba379']]){
-    ctx.lineWidth=width;ctx.strokeStyle=col;ctx.stroke(lanes);
-  }
   const disk=(x,z,r,col)=>{
     ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,z,r,0,2*Math.PI);ctx.fill();
   };

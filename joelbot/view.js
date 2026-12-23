@@ -3,19 +3,19 @@ import {enemyBreaks} from './enemy-break.js?v=0.523.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.483.0-dev';
-import {disturbFilm} from './slide-flow.js?v=0.399.0-dev';
+import {disturbFilm} from './slide-flow.js?v=0.651.0-dev';
 import {moveTrails} from './motion.js?v=0.477.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.622.0-dev';
-import {finalePose,finaleStage} from './completion-view.js?v=0.646.0-dev';
-import {propulsion} from './thrust.js?v=0.646.0-dev';
+import {finalePose,finaleStage} from './completion-view.js?v=0.653.0-dev';
+import {propulsion} from './thrust.js?v=0.653.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.364.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.625.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.622.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.652.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.634.0-dev';
 import {bossEffects} from './boss-view.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
@@ -48,6 +48,7 @@ function collectibles(scene,items){
   const templates=[createToken(false,false),createToken(false,true),createToken(true,false)];
   const tokens=items.map(item=>{
     const m=templates[item.heart?2:item.move?1:0].clone();
+    if(item.summit&&item.high)m.scale.setScalar(1.35);
     scene.add(m);return m;
   });
   return (t,eye,park)=>items.forEach((o,i)=>{
@@ -56,7 +57,7 @@ function collectibles(scene,items){
     if(!m.visible)return;
     m.position.set(o.x,o.y+.067*Math.sin(3*t+o.z),o.z);
     m.visible=m.position.distanceToSquared(eye)>.64;
-    m.rotation.y=o.heart?.38*Math.sin(t*2):2.1*t+o.z;
+    m.rotation.y=o.summit?o.face+Math.PI+.47*Math.sin(3*t+o.s):o.heart?.38*Math.sin(t*2):2.1*t+o.z;
   });
 }
 function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyParents){
@@ -239,7 +240,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.645.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.655.0-dev';
 import {landView} from './world.js?v=0.603.0-dev';
 import {slideParkView} from './demo.js?v=0.522.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
@@ -1568,7 +1569,7 @@ function summitWash(){
   const clamp=x=>Math.max(-1.39,Math.min(1.39,x));
   return (s,dot)=>{
     const d=s.chute,r=s.summit,f=d?.wakeFilm;
-    if(!f||s.hideSlides)return;
+    if(!f||s.hideSlides||r.lift>.05)return;
     const per=(d.track.length-1)/d.length,k=r.s*per;
     const start=(d.bowlFloor?d.bowlCut:0)+f.drawRange.start/f.userData.stationIndices;
     const end=d.bowlInlet?d.bowlCut:d.track.length-1;

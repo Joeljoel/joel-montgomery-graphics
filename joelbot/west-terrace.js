@@ -1,5 +1,5 @@
 import {ROCK,stoneSkin,bakeStone,rockPart} from './splash-sandstone.js?v=0.491.0-dev';
-import {pavingUV} from './sandstone-paving.js?v=0.396.0-dev';
+import {pavingUV} from './sandstone-paving.js?v=0.655.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,bake} from './models.js?v=0.10.0';
 

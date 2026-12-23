@@ -136,8 +136,10 @@ export function propulsion(scene){
         plume.position.copy(root.worldToLocal(anchor));
       }else plume.position.set(side*.19,.67,0);
       plume.rotation.x=angle;
-      const radius=.48+.52*Math.min(1,visualPower);
-      plume.scale.set(radius,visualPower*(1+.082*Math.sin(flick*65+side)),radius);
+      const h=show&&s.finale.hover;
+      const burn=h?1+h.weight*(side===h.side?.76*h.fire-h.cut:.24*h.fire-.16*h.cut):1;
+      const radius=(.48+.52*Math.min(1,visualPower))*Math.sqrt(burn);
+      plume.scale.set(radius,burn*visualPower*(1+.082*Math.sin(flick*65+side)),radius);
       if(bBurst&&boot&&chassis)shed(plume.getWorldPosition(anchor),down,2,bNow>.08||bootAge<.063);
     }
     blue.opacity=bootTail>bNow?.70*fade(bootAge,.22):.82;

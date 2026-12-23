@@ -814,6 +814,8 @@
       src.onended=()=>{finaleVoices--;src.disconnect();amp.disconnect()};src.start(ctx.currentTime+delay);
     }
     switch(name){
+      case 'sputter':layer('pop',.23,.86);layer('pop',.16,.69,.13);break;
+      case 'relight':layer('boost',.36,1.19);break;
       case 'open':layer('boost',1.1,.82);layer('splash2',.7,.9,.12);break;
       case 'splash':layer(q?'splash2':'splash1',1.15,q?1.12:.98);break;
       case 'stamp':layer('slam',.95,.86);layer('body',1.5,.9);layer('plunge',1.05,1.05,.02);layer('cap',.7,1.1,.03);break;

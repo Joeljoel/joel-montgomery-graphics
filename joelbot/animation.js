@@ -499,6 +499,17 @@ export function animateRobot(rig){
     const summit=s.summit?riding:0;
     const jetForce=blend('pressure',s.jetLoad||0,14)*summit;
     const ready=blend('braceAhead',s.braceAhead||0,14)*summit;
+    const flumeJump=s.summit?.hop;
+    const flumeAge=flumeJump?.age||0,flumeLand=flumeJump?.landed?flumeAge-flumeJump.landed:0;
+    const flumeLoad=flumeAge<.16?Math.sin(Math.PI*flumeAge/.16):Math.sin(Math.PI*flumeLand/.14);
+    const flumeThrust=flumeAge>.08&&flumeAge<.27?Math.sin(Math.PI*(flumeAge-.08)/.19):0;
+    const slideHop=Math.min(1,(s.summit?.lift||0)*.96);
+    const flumeFold=slideHop*(1-flumeThrust);
+    const reachDown=flumeJump&&flumeJump.vy<0&&!flumeLand?Math.sin(Math.PI*slideHop):0;
+    body.position.y-=.105*flumeLoad;
+    body.rotation.x+=.43*flumeLoad-.32*flumeThrust-.17*flumeFold;
+    head.rotation.x+=.13*slideHop-.25*flumeLoad;
+    body.rotation.z+=.15*flumeFold*(s.summit?.lane||0);
     const rush=summit*smooth(((s.summit?.v||0)-9)/27);
     body.rotation.x+=.52*summit+.18*rush+.16*ready-.29*jetForce;
     head.rotation.x-=.14*summit+.10*ready-.08*jetForce;
@@ -537,7 +548,7 @@ export function animateRobot(rig){
       arm.rotation.z=mix(arm.rotation.z,side*(1.54+.37*side*bankAngle),riding);
       if(summit){
         const outer=Math.max(0,-side*line),inner=Math.max(0,side*line);
-        const reach=.98+.13*side*bankAngle-.15*ready+.15*jetForce+(1.24+.58*guard)*outer-.64*inner;
+        const reach=.98+.38*slideHop+.32*flumeThrust-.48*flumeLoad+.13*side*bankAngle-.15*ready+.15*jetForce+(1.24+.58*guard)*outer-.64*inner;
         arm.rotation.z=mix(arm.rotation.z,side*reach,summit);
         arm.rotation.x=mix(arm.rotation.x,-.72-.19*ready+.24*jetForce+(.47+.07*guard)*outer-.38*inner,summit);
         elbow.rotation.x=mix(elbow.rotation.x,-.71-.22*ready+.25*jetForce-(.52-.23*guard)*outer,summit);
@@ -555,6 +566,14 @@ export function animateRobot(rig){
       leg.rotation.x=mix(leg.rotation.x,-1.52+side*.12,riding);
       knee.rotation.x=mix(knee.rotation.x,.22,riding);
       ankle.rotation.x=mix(ankle.rotation.x,.8,riding);
+      if(flumeJump){
+        const balance=side*line;
+        arm.rotation.x+=.79*flumeLoad-.83*flumeThrust-.28*flumeFold+.32*balance*flumeFold;
+        elbow.rotation.x+=.54*flumeThrust-.44*flumeLoad;
+        leg.rotation.x+=.84*flumeThrust-.54*flumeLoad-(.64+.21*balance)*flumeFold+.32*reachDown;
+        knee.rotation.x+=1.14*flumeLoad+(1.2-.21*balance)*flumeFold-.19*flumeThrust-.16*reachDown;
+        ankle.rotation.x-=.72*flumeThrust+.42*flumeFold+.4*flumeLoad;
+      }
       // Keep the hands out over the side handles as the boots take over.
       arm.rotation.x=mix(arm.rotation.x,-.22,ringCarry);
       arm.rotation.z=mix(arm.rotation.z,side*1.24,ringCarry);
