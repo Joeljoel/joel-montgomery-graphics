@@ -22,7 +22,7 @@
   function openSongs(){
     if(songState||!ctx||hushed)return;
     songState='loading';
-    import('./park-score.js?v=soundtrack-699').then(m=>m.parkScore(ctx,bus,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
+    import('./park-score.js?v=0.738.0-dev').then(m=>m.parkScore(ctx,bus,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
       songs=s;songState=s?'ready':'absent';
       if(s&&openingAudio&&musicOn)s.warmOpening();
     });
@@ -70,7 +70,7 @@
     if(!ctx||muted||hushed)return;
     if(legacy()){if(musicOn)bank?.warmOpeningBattle();loadOpeningMusic()}
     else if(musicOn)songs?.warmOpening();
-    if(!openingFxLoad)openingFxLoad=import('./opening-sfx.js?v=0.661.0-dev').then(m=>{
+    if(!openingFxLoad)openingFxLoad=import('./opening-sfx.js?v=0.738.0-dev').then(m=>{
       openingFx=m.createOpeningSfx(ctx,bus);return openingFx.prepare();
     }).catch(()=>{});
   }

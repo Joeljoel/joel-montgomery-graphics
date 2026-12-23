@@ -40,7 +40,7 @@ import {palmGateActors} from './palm-gateway-actors.js?v=0.537.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.726.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.507.0-dev';
-import {canyonFloor} from './canyon-ridge.js?v=0.721.0-dev';
+import {canyonFloor} from './canyon-ridge.js?v=0.739.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.491.0-dev';
@@ -61,7 +61,7 @@ import {canopyGarden} from './canopy-garden.js?v=0.406.0-dev';
 import {canopyUnderstory} from './canopy-understory.js?v=0.710.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.623.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
-import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.489.0-dev';
+import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.739.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {palmRidge} from './palm-ridge.js?v=0.734.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.575.0-dev';
@@ -81,6 +81,16 @@ function retireBakedFallback(root,mesh){
   root.visible=false;
   root.removeFromParent();
   if(mesh?.parent===root)mesh.geometry.dispose();
+  root.clear();
+}
+
+// Only for explicitly audited, permanently replaced trees: all of their
+// child meshes were individually baked or created with unique geometry.
+function retireOwnedArtTree(root){
+  root.visible=false;root.removeFromParent();
+  const owned=new Set();
+  root.traverse(o=>{if(o.isMesh)owned.add(o.geometry)});
+  for(const geometry of owned)geometry.dispose();
   root.clear();
 }
 
@@ -206,7 +216,7 @@ function promenade(parent,shop,y,backup,salvage){
     const garden=asset.getObjectByName('Garden'),layered=authoredSandstone('Promenade',garden);
     if(layered)stoneSkin(garden,layered,'Hub storefront layered crown and shoulders',undefined,.54);
     parent.add(asset);
-    backup.visible=false;
+    retireOwnedArtTree(backup);
   },'0.418.0-dev');  // v0.418: rim palm fronds carry smoothed half-leaf normals
 }
 
@@ -3462,7 +3472,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
     });
   }
-  bake(oldTurn,'Original RidgeTurn');
+  const oldTurnBake=bake(oldTurn,'Original RidgeTurn');
   if(ridgeSegments.some(r=>r.a[0]===188&&r.b[1]===-118))parkAsset('RidgeTurn',model=>{
     const stone=model.getObjectByName('RidgeTurn'),sprigs=model.getObjectByName('Leaves');
     if(!stone?.geometry?.attributes.color||!stone.geometry.attributes.normal||
@@ -3470,7 +3480,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     stoneSkin(stone,ROCK.natural,'RidgeTurn',undefined,0,true);
     stone.castShadow=sprigs.castShadow=false;
     live.add(model);
-    oldTurn.visible=false;
+    retireBakedFallback(oldTurn,oldTurnBake);
   },'join-a');
   // A narrow spring in the south seam of the north arch. Only the restored
   // river feeds it. Stretched UV rows accelerate the streaks toward the pool.
@@ -4517,7 +4527,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     live.add(asset);
     staticSpatialBatch(asset.getObjectByName('Foliage'),24);
-    original.visible=false;
+    retireOwnedArtTree(original);
   },'0.376.0-dev');
   // Face the south approach. Keep both feet outside the playable lane.
   {
@@ -4624,7 +4634,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     if(Math.abs(min.y-7.76)>.002||Math.abs(max.z-83)>.002||
        Math.abs(min.x+30.2)>.002||Math.abs(max.x-14.9)>.002)return;
     live.add(model);
-    ticketRock.visible=false;
+    retireOwnedArtTree(ticketRock);
     d.enableEntryHeadlands?.();
   },'join-a');
 
@@ -4663,7 +4673,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     });
     finishAsset?.(model);
     live.add(model);
-    oldBay.visible=false;
+    retireOwnedArtTree(oldBay);
   },'0.297.0-dev');
   const shopTrim=group(live);
   shopTrim.name='Shop trim backup';
@@ -4720,7 +4730,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         if(!stone?.geometry?.attributes.color||!stone.geometry.attributes.normal||!leaves?.geometry?.attributes.color||!trim?.isMesh)return;
         stoneSkin(stone,ROCK.natural,'Palm splashdown continuous sandstone',undefined,0,true);
         stone.castShadow=leaves.castShadow=trim.castShadow=false;
-        live.add(model);runoutOld.visible=splashBackup.visible=false;
+        live.add(model);retireOwnedArtTree(runoutOld);retireOwnedArtTree(splashBackup);
       },'splashdown-a');
     }
     // Lane lines on the deep floor in front of the three mouths.
@@ -5661,7 +5671,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const wing=model.getObjectByName('PalmSouthWing');
     if(!wing?.geometry?.attributes.color||!wing.geometry.attributes.normal)return;
     wing.castShadow=false;
-    live.add(model);wingBackup.visible=false;
+    live.add(model);wingBackup.visible=false;wingBackup.removeFromParent();wingBackup.geometry.dispose();
   },'return-a');
   // v0.249 FW-ENTRY-GATEWAY: plain slate roll-up shutter in a compact header, small utility plate, two red dome
   // beacons (dark while shut; warning pulses continue until the works is back online). Same x 47 plane,
@@ -6448,7 +6458,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const wheelCoreBake=bake(wheelCore,'Original east and back retaining walls');
     dressWheelPlaza(live,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback,wheelCoreBake);
 
-    bake(summitFurniture);
+    const boardingBake=bake(summitFurniture);
     const matchDeck=(b,x,h,z,w,d)=>Math.abs(b.x-O-x)<.001&&Math.abs(b.h-h)<1e-5&&b.z===z&&b.w===w&&b.d===d;
     if(matchDeck(S.land,-19.1,33.23,-95,3.8,9.2)&&matchDeck(S.deck,-34.25,40.56,-100.7,7.5,8.6)&&
        matchDeck(S.f1,-25.75,33.23,-92,9.5,3.2)&&matchDeck(S.f2,-25.75,40.56,-98,9.5,3.2)&&
@@ -6463,7 +6473,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
            b.min.z< -105.16||b.max.z> -90.28)return;
         kit.name='Summit · formed boarding stair and deck kit';
         m.receiveShadow=m.castShadow=true;
-        live.add(kit);summitFurniture.visible=false;
+        live.add(kit);retireBakedFallback(summitFurniture,boardingBake);
       },'summit-board-a1');
     // Sun Wheel: offset east of the gap axis and turned (Joel: no dead-centre wheel facing the gap), on the far bank.
     const wg=group(live,W.x,0,W.z);wg.rotation.y=W.yaw;
@@ -7833,7 +7843,7 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
       strip.material=paint(w.fill?0x19f7ff:steel);
     };
   });
-  bake(plant);
+  const plantBake=bake(plant);
   parkAsset('HallPlant',asset=>{
     const skid=asset.getObjectByName('Skid'),tank=asset.getObjectByName('Reservoir');
     if(!skid||!tank||w.units.length!==6)return;
@@ -7851,7 +7861,7 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
     if(!bank.children.length)return;
     bank.add(tank);
     live.add(bank);
-    plant.visible=false;
+    retireBakedFallback(plant,plantBake);
   },'0.290.0-dev');
   const arenaTick=worksArenaView(g,live,d);
   return s=>{

@@ -18,7 +18,7 @@ export function animateRobot(rig){
   return (p,s,smooth)=>{
     const time=s.time,dt=Math.min(.08,Math.max(0,time-(previous?.time??time)));
     const fresh=!previous||previous.resetId!==s.resetId;
-    const speed=s.openingWonder!=null?0:s.transfer?.approach>0?6:s.buttonPress?.approach>.01?s.buttonPress.pace:Math.hypot(p.vx,p.vz);
+    const speed=s.openingWonder!=null||s.openingNotice!=null?0:s.transfer?.approach>0?6:s.buttonPress?.approach>.01?s.buttonPress.pace:Math.hypot(p.vx,p.vz);
     const contact=s.grip||s.vault;
     const grounded=!s.airborne&&s.flight==='ordinary';
     const swim=s.flight==='submerged',floating=s.flight==='float'&&!s.raft;
@@ -313,9 +313,14 @@ export function animateRobot(rig){
     head.scale.set(1,.83,.95);
     const blink=pulse(time%4.7,1.7,1.87)+pulse(time%4.7,3.92,4.04);
     const reaction=(s.openingAge||0)-6.6;
-    const shock=smooth((reaction-.34)/.60)*(1-smooth((reaction-4.52)/.28));
+    // His close-up opens on a held beat: a last contented glance, a flicker of notice, then wide eyes.
+    // The final sixth opens with the first dark chord, when the story clock moves again.
+    const notice=s.openingNotice;
+    const shock=reaction<0?0:notice!=null?.30*smooth((notice-.50)/.22)+.54*smooth((notice-.72)/.38):
+      (.84+.16*smooth(reaction/.20))*(1-smooth((reaction-4.52)/.28));
     if(reaction>=0&&reaction<4.8){
-      head.rotation.y+=.14*smooth((reaction-.36)/.23)*(1-smooth((reaction-.87)/.41));
+      const glance=notice==null?0:smooth((notice+.04)/.26)*(1-smooth((notice-.36)/.30));
+      head.rotation.y+=.24*glance;head.rotation.z+=.07*glance;
       head.rotation.x-=.20*shock;
     }
     // Opening-only acting; no heading, collision or movement changes.

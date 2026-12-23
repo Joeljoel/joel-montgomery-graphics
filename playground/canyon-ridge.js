@@ -79,7 +79,9 @@ export function canyonRidge(parent,d){
       piece.castShadow=false;
     }
     parent.add(asset);
-    backup.visible=false;
+    backup.visible=false;backup.removeFromParent();
+    for(const mesh of backup.children)if(mesh.isMesh)mesh.geometry.dispose();
+    backup.clear();
     for(const name of ['Strata','Foliage'])void staticSpatialBatchSliced(asset.getObjectByName(name),32,'Wings partition');
   },'0.388.0-dev');
 }

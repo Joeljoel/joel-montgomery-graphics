@@ -17,7 +17,7 @@ import * as T from './vendor/three.module.min.js';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.689.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.731.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.738.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.703.0-dev';
 import {bossEffects} from './boss-view.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
@@ -299,7 +299,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.735.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.739.0-dev';
 import {landView} from './world.js?v=0.712.0-dev';
 import {slideParkView} from './demo.js?v=0.712.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -779,7 +779,7 @@ export function createView(game){
   }
   const patrols=actors.map((e,i)=>{
     const parent=enemyParents[i];
-    if(e.escort||e.roster)return bayRig(parent);
+    if(e.escort||e.roster||e.escortGun)return bayRig(parent);
     const slot=parent.children.length;
     const animate=e.kind==='thrower'?throwerPatrol(parent):patrol(parent,e.kind,e.starter,
       e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined);
@@ -1330,7 +1330,8 @@ export function createView(game){
         load:smooth((t-2.1)/1.1),jolt:Math.min(1,.8*jolt(1.42,.52)+.55*jolt(2.52,.6)+.8*jolt(3.94,.3)+.8*jolt(4.32,.26)+jolt(4.67,.3))};
     }
     // Seconds into Joelbot's own shot. Negative through the park shots, so he has settled by the cut to him.
-    {const o=game.demo?.opening;s.openingWonder=o?.playing&&o.montage?o.montage.time-wonderAt:null}
+    {const o=game.demo?.opening;s.openingWonder=o?.playing&&o.montage?o.montage.time-wonderAt:null;
+      s.openingNotice=o?.playing&&o.notice?o.notice.time:null}
     const poseFrame=pose(player,s,smooth);
     // The happy park shots own the lens before the world draws, so detail and culling follow it.
     const happy=game.demo?.opening,showing=!!(happy?.playing&&happy.montage&&!s.free);

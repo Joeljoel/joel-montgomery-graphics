@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.735.0-dev';
+const buildVersion='0.740.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -160,7 +160,9 @@ if(greybox?.sentries)enemies.push(...greybox.sentries);
 const throwPad={x:30,z:-30,w:12,d:16,h:.24,turf:'#f1c074'};
 const throwerStation=globalThis.createThrower?.(throwPad);
 if(throwerStation){platforms.push(throwPad);enemies.push(throwerStation.enemy)}
-const throwerEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:(k,q,token=q)=>q?globalThis.joelAudio?.throwerCue?.(k,q,player,token):sound(k),health:()=>health};
+const throwerEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:(k,q,token=q)=>q?globalThis.joelAudio?.throwerCue?.(k,q,player,token):sound(k),health:()=>health,
+  // A small bomb batted home bursts on whoever stands there, shields included.
+  returned:b=>bossEnv.blastEnemies(b.x,b.y,b.z,1.55)};
 // COMBAT-TEST 02 (boss.js): the Canopy boss prototype arena, another opt-in pad east of the thrower pad. Inert unless chosen.
 const bossPad={x:70,z:-30,w:22,d:24,h:.24,turf:'#a6d59a'};
 const bossStation=globalThis.createBoss?.(bossPad,enemies);
@@ -598,6 +600,58 @@ function starterGrace(e){
   return (e.ring?.46:.62)+e.delay;
 }
 
+// Plaza flyers ride above a grounded Spin. They stop, flash the usual alert ring, then dive along a fixed
+// line. The dive and a Pulse both bring the hull down into reach.
+const starterHover=1.55;
+function hoverStarter(e,dt){
+  const low=e.swoop>0;
+  const y=e.home.h+(low?.04:starterHover+.15*Math.sin(waterClock*3.4+e.delay*9));
+  e.y+=(y-e.y)*(1-Math.exp(-(low?9:3.4)*dt));
+}
+function flyStarter(e,dt,range,walk){
+  e.rest=Math.max(0,e.rest-dt);
+  if(!e.hunting){e.swoop=0;e.windup=false;return false}
+  if(e.swoop>0){
+    const x=e.x+6.3*dt*e.diveX,z=e.z+6.3*dt*e.diveZ;
+    e.swoop-=dt;
+    if(walk(e.x,e.z,x,z)){e.x=x;e.z=z;e.travel+=6.3*dt}else e.swoop=0;
+    if(e.swoop<=0){e.swoop=0;e.rest=2.1}
+    return true;
+  }
+  const dx=player.x-e.x,dz=player.z-e.z;
+  if(e.windup){
+    e.heading=Math.atan2(dx,dz);e.alert=Math.max(0,e.alert-dt);
+    if(!e.alert){e.windup=false;e.swoop=.95;e.diveX=Math.sin(e.heading);e.diveZ=Math.cos(e.heading)}
+    return true;
+  }
+  if(e.alert||e.starterIndirect)return false;
+  if(!e.rest&&range<4.6&&player.y<e.home.h+1.3&&
+    !greybox.starters.some(q=>q!==e&&!q.dead&&(q.windup||q.swoop>0))){
+    e.windup=true;e.alert=.56;sound('rail');return true;
+  }
+  // Hang back between dives instead of parking overhead.
+  if(range<3.4){e.heading=Math.atan2(dx,dz);return true}
+  return false;
+}
+// Only one plaza thrower winds up at a time. It holds its ground in range and backs off when crowded.
+function lobStarter(e,dt,range,walk){
+  const gun=e.escortGun,evac=greybox.evac,idle=e.state==='idle';
+  gun.active=true;
+  if(idle&&!gun.projectiles.length){gun.pad.x=player.x;gun.pad.z=player.z}
+  e.shotClear=e.hunting&&e.sight&&range<15&&waterClock>=evac.nextLob;
+  gun.update(e,dt,throwerEnv);
+  if(idle&&e.state==='aim')evac.nextLob=waterClock+1.6;
+  if(e.stun||e.state!=='idle')return true;
+  if(!e.hunting||e.alert||!e.sight||range>=13)return false;
+  if(range<3.6&&range>.01){
+    const s=2*dt/range,x=e.x+(e.x-player.x)*s,z=e.z+(e.z-player.z)*s;
+    if(walk(e.x,e.z,x,z)){e.travel+=2*dt;e.x=x;e.z=z}
+  }
+  return true;
+}
+const specialStarter=e=>e.kind==='flyer'||e.kind==='thrower';
+const starterPace={thrower:3.2,armour:4,flyer:4.6};
+
 function updatePlazaStarter(e,dt,pack){
   if(!dt){retireStarter(e);return}
   const evac=greybox.evac;
@@ -606,10 +660,15 @@ function updatePlazaStarter(e,dt,pack){
     placeStarter(e,e.ring?greybox.origin:e.home.x,e.ring?46.71:e.home.z);
     e.wakeAt=e.safeUntil=waterClock+starterGrace(e);
   }
-  e.brace=Math.max(0,e.brace-dt);
-  e.laugh=Math.max(0,e.laugh-dt);
-  e.stun=Math.max(0,e.stun-dt);
-  if(waterClock<e.wakeAt||e.brace||e.laugh||e.stun)return;
+  // A thrower's controller runs its own stagger clocks.
+  if(!e.escortGun){
+    e.brace=Math.max(0,e.brace-dt);
+    e.laugh=Math.max(0,e.laugh-dt);
+    e.stun=Math.max(0,e.stun-dt);
+  }
+  if(e.stun&&(e.swoop>0||e.windup)){e.swoop=0;e.windup=false;e.rest=2.1}
+  if(waterClock<e.wakeAt||!e.escortGun&&(e.brace||e.laugh||e.stun))return;
+  if(e.kind==='flyer')hoverStarter(e,dt);
 
   const homeX=e.home.x+e.dx,homeZ=e.home.z+e.lane;
   const range=Math.hypot(player.x-e.x,player.z-e.z);
@@ -619,17 +678,22 @@ function updatePlazaStarter(e,dt,pack){
     height>=-.18&&height<(airborne?2.7:.48);
   e.routeAt-=dt;
   if(e.routeAt<=0){
-    const canEngage=e.hunting||waterClock>=evac.nextAlert&&pack.hunting<4;
-    const visible=(pack.regroup||eligible&&canEngage)&&clearPursuit(e,range)&&
-      walk(e.x,e.z,player.x,player.z);
+    // Five at once at most. Throwers and flyers have two places of their own, so the ground bots cannot
+    // crowd them out, and outside the entrance ring only three ground bots close in together.
+    const room=pack.hunting<5&&(specialStarter(e)?pack.special<2:pack.hunting-pack.special<(e.ring?4:3));
+    const canEngage=e.hunting||waterClock>=evac.nextAlert&&room;
+    const sight=(pack.regroup||eligible)&&canEngage&&clearPursuit(e,range);
+    const visible=sight&&walk(e.x,e.z,player.x,player.z);
+    e.sight=sight;
     e.routeAt=e.hunting?.19:.24;
-    if(visible||pack.regroup){
+    if(visible||pack.regroup&&canEngage){
       if(!e.hunting){
         e.hunting=true;e.returning=false;e.trail=[];e.goal=null;cancelRoute(e);
         e.alert=e.ring?.40:.46;
         e.safeUntil=waterClock+e.alert;
-        pack.hunting++;
+        pack.hunting++;if(specialStarter(e))pack.special++;
         evac.nextAlert=waterClock+(e.ring?.16:.31);
+        evac.introduce(e);
       }
       e.followUntil=waterClock+1.95;
       e.lastSeenX=player.x;e.lastSeenZ=player.z;
@@ -644,9 +708,10 @@ function updatePlazaStarter(e,dt,pack){
       }
       e.starterIndirect=!visible;
     }else if(e.hunting&&waterClock>=e.followUntil){
-      e.hunting=false;e.returning=true;e.trail=[];e.goal=null;cancelRoute(e);pack.hunting--;
+      e.hunting=false;e.returning=true;e.trail=[];e.goal=null;cancelRoute(e);pack.hunting--;if(specialStarter(e))pack.special--;
     }
   }
+  if(e.kind==='flyer'&&flyStarter(e,dt,range,walk)||e.escortGun&&lobStarter(e,dt,range,walk))return;
   if(!e.hunting&&!e.returning)return;
   const next=e.trail.at(-1);
   if(e.hunting&&e.starterIndirect&&!next&&!routePending(e))return;
@@ -661,7 +726,7 @@ function updatePlazaStarter(e,dt,pack){
   e.heading=Math.atan2(dx,dz);
   e.alert=Math.max(0,e.alert-dt);
   if(e.alert)return;
-  const stride=Math.min(distance,dt*(e.hunting?5.1:3.05));
+  const stride=Math.min(distance,dt*(e.hunting?starterPace[e.kind]??5.1:3.05));
   let nx=e.x+dx*stride/distance,nz=e.z+dz*stride/distance;
   if(e.hunting&&!next&&range>1.3){
     // Pass on open ground, with a deterministic choice of side. Narrow
@@ -685,7 +750,8 @@ function updatePlazaStarter(e,dt,pack){
 function updateEnemies(dt){
   const starters=dt&&greybox.active&&greybox.evac.startersPending?{
     regroup:greybox.inPlaza(player)&&greybox.evac.lastStand(),
-    hunting:greybox.starters.filter(e=>e.hunting&&!e.dead).length
+    hunting:greybox.starters.filter(e=>e.hunting&&!e.dead).length,
+    special:greybox.starters.filter(e=>e.hunting&&!e.dead&&specialStarter(e)).length
   }:null;
   const roster=greybox?.active&&greybox.roster;
   if(roster&&dt)roster.tick(dt,rosterEnv);
@@ -704,7 +770,7 @@ function updateEnemies(dt){
     if(dt&&!e.dead&&!e.cleared&&!e.entering&&
       (e!==throwerStation?.enemy||throwerStation.active)&&updateWaterDefeat(e))continue;
     if(e.roster){roster.update(e,dt,player,rosterEnv);continue}
-    if(!e.escort&&e.kind==='thrower'){throwerStation.update(e,dt,throwerEnv);continue}
+    if(!e.escort&&!e.starter&&e.kind==='thrower'){throwerStation.update(e,dt,throwerEnv);continue}
     if(e.tankCrew&&e.entering)continue; // claw, arc and roll own the pose until grounded
     if(e.scrubDrop){
       if(!dt||!health||!greybox.active||!(greybox.bruiser.pending||greybox.bruiser.cleanup))continue;
@@ -1047,6 +1113,8 @@ function hitPatrol(e,s,dx,dz,power){
     e.pulseFall=f;pulseShove.set(e,f);return 'push';
   }
   if(e.kind==='thrower'){
+    // A plaza thrower fumbles the bomb it was winding up.
+    if(e.starter&&e.state==='aim'){e.state='recover';e.stateT=0}
     const f={stationary:true,age:0,power,duration:.25+.39*power,gen:e.generation};
     pulseShove.set(e,f);e.pulseFall=f;return 'push';
   }
@@ -1087,6 +1155,8 @@ function hitPatrol(e,s,dx,dz,power){
     f.fallAt=pushTime*(1-Math.cbrt(1-drop.lip/travel));
     f.splash=f.fallAt+Math.sqrt(2*Math.max(.07,e.y-drop.surface+.19)/19);
   }
+  // Pressure knocks a plaza flyer down to Spin height for as long as it reels.
+  if(aerial&&e.starter){f.ground=f.by=e.home.h+.3;e.swoop=0;e.windup=false;e.rest=1.6}
   e.stun=e.laugh=e.alert=0;e.pulseFall=f;pulseShove.set(e,f);
   return 'push';
 }
@@ -2410,7 +2480,7 @@ function press(key){
     // A second jump in the same airborne approach isn't a request to skip.
     if(airborne)return;
     const shot=demo.opening;
-    shot.skipped=true;shot.montage=null;globalThis.joelAudio?.openingStop?.('skip');
+    shot.skipped=true;shot.montage=shot.notice=null;globalThis.joelAudio?.openingStop?.('skip');
     if(shot.age<31.8){
       // Skip the walk as a cut to the same supported mark, never across
       // an on-screen blend. The normal playthrough never repositions.
@@ -3546,8 +3616,15 @@ function rideRail(p,inputZ,dt){
   }
   if(Math.abs(p.vz)>.06)p.face=p.vz<0?Math.PI:0;
 }
+function disarmStarter(e,active){
+  const gun=e.escortGun;
+  if(!gun)return;
+  gun.projectiles.length=gun.blasts.length=0;gun.active=active;
+  Object.assign(e,{state:'idle',stateT:0,released:false,shotClear:false});
+}
 function retireStarter(e){
   greybox?.bruiser?.cancelRoute(e);
+  disarmStarter(e,false);
   Object.assign(e,{dead:true,defeatedAt:-100,hunting:false,returning:false,alert:0,stun:0});
 }
 function assembleRing(shot){
@@ -3558,7 +3635,8 @@ function placeStarter(e,cx,cz){
     greybox?.bruiser?.cancelRoute(e);
     if(e.ring){e.home.x=cx;e.home.z=cz}
     const x=cx+e.dx,z=cz+e.lane;
-    Object.assign(e,{x,y:8,z,heading:Math.atan2(-e.dx,-e.lane),dead:false,generation:resetId,
+    disarmStarter(e,true);
+    Object.assign(e,{x,y:8+(e.kind==='flyer'?starterHover:0),z,swoop:0,windup:false,rest:.6,sight:false,heading:Math.atan2(-e.dx,-e.lane),dead:false,generation:resetId,
       travel:0,stun:0,brace:0,laugh:0,alert:0,hunting:false,returning:false,trail:[],goal:null,routeAt:0,
       safeUntil:Infinity,wakeAt:Infinity});
 }
@@ -3634,14 +3712,25 @@ function openingShotId(age){
 let openingBattleOwned=false;
 // Five happy park shots and Joelbot's look round follow the first one on their own clock. The story clock waits at
 // the flyout cut, so every later pose, camera, sound and callback keeps its own age.
-const MONTAGE=8.440,WONDER=6.752;
+const MONTAGE=8.440;
+// Then his close-up holds the story clock at its first frame: content, he notices, his eyes widen. The dread starts after.
+const NOTICE=1.266;
 function touring(shot,dt){
   const tour=shot.montage??={time:0};
   if(shot.fast||shot.skipped)return MONTAGE;
   tour.time+=dt;
   if(tour.time>=MONTAGE)return tour.time;
   shot.elapsed=3.30+tour.time;
-  globalThis.joelAudio?.openingStep?.(shot.elapsed,tour.time<WONDER?13:14,shot.elapsed-dt,shot.elapsed,null);
+  globalThis.joelAudio?.openingStep?.(shot.elapsed,13,shot.elapsed-dt,shot.elapsed,null);
+  return 0;
+}
+function noticing(shot,dt){
+  const beat=shot.notice;
+  beat.time+=dt;
+  if(shot.fast||shot.skipped)return NOTICE;
+  if(beat.time>=NOTICE)return beat.time;
+  shot.elapsed=3.30+MONTAGE+beat.time;
+  globalThis.joelAudio?.openingStep?.(shot.elapsed,13,shot.elapsed-dt,shot.elapsed,null);
   return 0;
 }
 function walkIn(dt){
@@ -3649,13 +3738,18 @@ function walkIn(dt){
   if(!shot||shot.armed)return false;
   // Preserve the edit points for shots 02–12. Cut straight from the
   // flyout to the reverse at 6.6 on the original storyboard clock.
-  const previous=shot.age;
+  let previous=shot.age,held=dt;
   shot.age+=dt*(shot.fast?5:1);
   const flyoutCut=3.30;
   if(previous<flyoutCut&&shot.age>=flyoutCut){
     const over=touring(shot,shot.montage?dt:shot.age-flyoutCut);
     if(!over){shot.age=flyoutCut-1e-6;return true}
-    shot.age=6.6+over-MONTAGE;shot.montage=null;shot.toured=MONTAGE;
+    shot.montage=null;shot.notice={time:0};held=over-MONTAGE;
+  }
+  if(shot.notice){
+    const over=noticing(shot,held);
+    if(!over){shot.age=6.6;return true}
+    previous=6.6;shot.age=6.6+over-NOTICE;shot.notice=null;shot.toured=MONTAGE+NOTICE;
   }
   if(previous<26.52&&shot.age>=26.52)shot.age+=.82;
   if(previous<30.98&&shot.age>=30.98)shot.age+=.82;
@@ -3920,7 +4014,7 @@ function step(dt){
   spinHits();
   const entering=walkIn(dt);
   // Joelbot holds the last frame of his walk while the camera is away.
-  if(demo?.opening?.montage)return;
+  if(demo?.opening?.montage||demo?.opening?.notice)return;
   const relayLoad=demo?.greybox&&(demo.carrying==='battery'||demo.plugFrom?.startsWith('pond'));
   if(relayLoad){sprinting=false;sprintKick=0}
   else if(!airborne)sprinting=!entering&&flight==='ordinary'&&(gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'));

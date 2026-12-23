@@ -1851,7 +1851,7 @@ null].map((spot,i)=>{
   }
   // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?2:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,splashComplete:landComplete||undefined,coins:coinMask()||undefined,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),enemies:d.roster?.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
+  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?3:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,splashComplete:landComplete||undefined,coins:coinMask()||undefined,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),enemies:d.roster?.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -1861,13 +1861,22 @@ null].map((spot,i)=>{
     parkSave.save();
   });
   const expandedGroups=[
-    [[-1.4,.58,'basic'],[1.4,-.58,'spring'],[-2.2,-1.1,'basic'],[.05,1.75,'helmet']],
-    [[-1.4,.58,'basic'],[1.4,-.58,'helmet'],[-2.45,-1.45,'spring'],[.25,1.8,'basic'],[2.6,1.12,'basic']],
-    [[-1.4,.58,'basic'],[1.4,-.58,'spring'],[-2.4,-1.45,'helmet'],[.2,1.8,'spring']]
+    [[-1.4,.58,'basic'],[1.4,-.58,'spring'],[2.1,2.5,'armour'],[.05,1.75,'helmet']],
+    [[-1.4,.58,'basic'],[1.4,-.58,'helmet'],[-2.45,-1.45,'spring'],[-2.6,2.3,'armour'],[2.6,1.12,'basic']],
+    [[-1.4,.58,'basic'],[1.4,-.58,'spring'],[-2.4,-1.45,'helmet'],[.9,2.6,'armour']]
   ];
-  const allGroups=(1<<expandedGroups.reduce((total,group)=>total+group.length,0))-1;
+  // Shields hold the approach, flyers the flank and throwers the back. The west group brings the first
+  // flyer, the east the first thrower, and the fountain both behind two shields.
+  // Their save bits follow the 13 above, which keep their meaning.
+  const reinforcedGroups=[
+    [[-2.6,-1.6,'basic'],[-3.6,1.9,'flyer']],
+    [[4.6,-2.4,'thrower'],[-.4,-3.6,'flyer']],
+    [[-.6,-5,'thrower'],[4,-2.4,'flyer'],[-2.7,2.7,'armour']]
+  ];
+  const priorGroups=(1<<expandedGroups.reduce((total,group)=>total+group.length,0))-1;
+  const allGroups=(1<<[...expandedGroups,...reinforcedGroups].reduce((total,group)=>total+group.length,0))-1;
   const evac=d.evac={
-    mask:null,groups:0,exit:0,age:null,nextAlert:0,nextRoute:0,
+    mask:null,groups:0,exit:0,age:null,nextAlert:0,nextRoute:0,nextLob:0,tip:'',tips:new Set(),
     get startersPending(){return this.mask!=null&&(this.mask!==63||this.groups!==allGroups)},
     get pending(){return this.startersPending||bruiser.pending||bruiser.cleanup},
     get offline(){return this.mask!=null},
@@ -1875,18 +1884,20 @@ null].map((spot,i)=>{
       this.mask=Number.isInteger(mask)&&mask>=0&&mask<=63?mask:null;
       // The original six bits are stable. An old save past the starter
       // fight already earned that checkpoint, including a pending boss.
-      const valid=Number.isInteger(groups)&&groups>=0&&groups<=(roster===2?allGroups:63);
+      const valid=Number.isInteger(groups)&&groups>=0&&groups<=(roster===3?allGroups:roster===2?priorGroups:63);
       this.groups=valid?groups:mask===63?allGroups:0;
-      if(valid&&roster!==2){
-        // Keep the original pair bits. A pair already cleared in the
-        // previous roster stays cleared when its replacements are loaded.
+      if(valid&&roster!==3){
+        // Keep the earlier bits. A group already cleared in a previous
+        // roster stays cleared when its reinforcements are loaded.
+        const known=roster===2?priorGroups:63;
         for(const e of d.starters){
-          if(e.ring||e.bit<=32)continue;
-          const pair=3<<(2*(e.group-1));
-          if((groups&pair)===pair)this.groups|=e.bit;
+          if(e.ring||e.bit<=known)continue;
+          let had=0;
+          for(const q of d.starters)if(q.group===e.group&&q.bit<=known)had|=q.bit;
+          if((groups&had)===had)this.groups|=e.bit;
         }
       }
-      this.nextAlert=this.nextRoute=0;
+      this.nextAlert=this.nextRoute=this.nextLob=0;this.tip='';
       bruiser.reset(this.mask===63&&this.groups===allGroups&&pending);
       if(bruiser.pending&&Number.isInteger(left)&&left>0&&left<=15){
         bruiser.restoreMask=left;bruiser.hits=3;bruiser.set('cleanup');
@@ -1894,6 +1905,13 @@ null].map((spot,i)=>{
       this.age=null;this.exit=0;doors(!this.pending);
     },
     field(e){return e.ring?'mask':'groups'},
+    // One line the first time each of these joins a chase. The robot count returns after it.
+    introduce(e){
+      const line={armour:'Shield: jump on its head',flyer:'Flyer: jump and Spin, or dodge its dive',
+        thrower:'Thrower: Spin its bomb back'}[e.kind];
+      if(!line||this.tips.has(e.kind))return;
+      this.tips.add(e.kind);this.tip=d.message=line;d.notice=3.2;
+    },
     remaining(e){return this.startersPending&&!(this[this.field(e)]&e.bit)},
     lastStand(){
       if(!this.startersPending)return false;
@@ -2080,13 +2098,20 @@ null].map((spot,i)=>{
   };
   const homeRing={x:origin,y:8,h:8,z:46.71,w:12,d:13};
   function starter(home,dx,lane,kind,bit,delay,group=0){
-    const enemy={home,dx,lane,kind,bit,delay,group,ring:group===0,starter:true,hunts:true,
-      dead:true,defeatedAt:-100,onDefeat:()=>evac.defeated(enemy)};
+    // A thrower keeps the small-thrower controller used by the pond and court. Its pad follows Joelbot's floor.
+    const gun=kind==='thrower'&&globalThis.createThrower?.({x:home.x,z:home.z,w:32,d:32,h:PLAZA});
+    if(kind==='thrower'&&!gun)kind='basic';
+    const enemy=Object.assign(gun?gun.enemy:{},{home,dx,lane,kind,bit,delay,group,ring:group===0,starter:true,hunts:true,
+      dead:true,defeatedAt:-100,onDefeat:()=>evac.defeated(enemy)});
+    if(gun){
+      enemy.escortGun=gun;gun.returns=true;
+      gun.onPad=()=>enemy.hunting&&!enemy.alert&&enemy.shotClear;
+    }
     return enemy;
   }
   const entrance=[[-1.95,-3.38],[1.95,-3.38],[-4,0],[4,0],[-2.68,3.12],[2.68,3.12]];
   d.starters=entrance.map(([dx,lane],i)=>starter(homeRing,dx,lane,
-    ['basic','spring','basic','helmet','spring','basic'][i],1<<i,.11*i));
+    ['basic','spring','armour','helmet','spring','basic'][i],1<<i,.11*i));
   // West promenade, east apron, and the far side of the fountain.
   // Each marker stays on open paving so a returning bot is easy to find.
   let extraBit=6;
@@ -2097,6 +2122,11 @@ null].map((spot,i)=>{
       d.starters.push(starter(home,dx,lane,kind,bit,.12*index,group+1));
     });
   }
+  reinforcedGroups.forEach((row,group)=>row.forEach(([dx,lane,kind],index)=>{
+    // Own home record: the sight cache is per home and a flyer looks from higher up.
+    const home={...d.starters.find(e=>e.group===group+1).home};
+    d.starters.push(starter(home,dx,lane,kind,1<<extraBit++,.12*(expandedGroups[group].length+index),group+1));
+  }));
   d.sentries.push(...d.starters,...bruiser.backup);
   d.tutorial=tutorial;
   const yard=tutorial&&(tutorial.arenaControl=tutorialArena(d,tutorial));
@@ -2262,7 +2292,7 @@ null].map((spot,i)=>{
   d.reset=function(p,active){
     d.buttonPress=null;
     d.canyon.resetLocation();d.salvage.reset();
-    evac.restore(evac.mask,bruiser.pending||bruiser.cleanup,bruiser.cleanup?bruiser.remaining:0,evac.groups,2);
+    evac.restore(evac.mask,bruiser.pending||bruiser.cleanup,bruiser.cleanup?bruiser.remaining:0,evac.groups,3);
     lastBatteryIsland=null;
     palm.raft=null;palm.clear.cancel();palm.queue.reset();palm.dispatch?.reset();works.release();
     if(d.roster.fell)d.roster.recover(stop);
@@ -3214,6 +3244,7 @@ null].map((spot,i)=>{
     if(bruiser.cleanup)return [bruiser.task,bruiser.target];
     if(bruiser.fighting)return [bruiser.phase==='caught'?'Spin the glowing fuses on its back':'Dodge the brushes · Spin the open back',bruiserTarget];
     if(evac.startersPending&&d.inPlaza(p)){
+      if(d.notice>0&&evac.tip&&d.message===evac.tip)return [evac.tip,evac.target(p)];
       const left=d.starters.filter(e=>evac.remaining(e)).length;
       return ['Protect the guests · '+left+(left===1?' robot':' robots')+' left',evac.target(p)];
     }

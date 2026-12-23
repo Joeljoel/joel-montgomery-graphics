@@ -29,16 +29,20 @@ const OPENING_SET=['opening-approach','opening','opening-tail'];
 // Joelbot's look round adds one bar to the opening just before the visor, played from the approved recording: the
 // bucket's C13 resolves into the arrival hook (bar 2), and that hook's own C13 is what the close-up now cuts off. Both
 // joins sit in the gap before a sixteenth, so the last hit and all the dark music follow unaltered, one bar later.
-export const REPRISE={bar:1.688,back:8.018,enter:10.008,leave:11.696,fade:.020};
+// hold: three more beats of the same recording, straight on from the hook, under his close-up. They sink from `sink`
+// seconds in as he notices, and the dark music lands at full level only once his eyes are wide.
+export const REPRISE={bar:1.688,back:8.018,enter:10.008,leave:11.696,hold:1.266,sink:.50,low:.32,fade:.020};
 export function withReprise(ctx,b,lead){
-  const R=b.sampleRate,n=x=>Math.round(x*R),{bar,back,enter,leave,fade}=REPRISE;
-  const D=n(bar),B=n(back),F=n(fade),i0=n(lead+enter),i1=n(lead+leave),out=ctx.createBuffer(b.numberOfChannels,b.length+D,R);
+  const R=b.sampleRate,n=x=>Math.round(x*R),{bar,back,enter,leave,hold,sink,low,fade}=REPRISE;
+  const D=n(bar+hold),B=n(back),F=n(fade),i0=n(lead+enter),i1=n(lead+leave+hold),s0=n(lead+leave+sink),out=ctx.createBuffer(b.numberOfChannels,b.length+D,R);
   for(let c=0;c<b.numberOfChannels;c++){
     const a=b.getChannelData(c),o=out.getChannelData(c);
     o.set(a.subarray(0,i0));o.set(a.subarray(i0-B,i1+F-B),i0);o.set(a.subarray(i1+F-D),i1+F);
+    const dip=i=>{const u=Math.min(1,Math.max(0,(i-s0)/(i1-s0)));return 1-(1-low)*u*u*(3-2*u)};
+    for(let i=s0;i<i1;i++)o[i]*=dip(i);
     for(let i=0;i<F;i++){
       const u=(i+.5)/F*Math.PI/2,x=Math.cos(u),y=Math.sin(u);
-      o[i0+i]=x*a[i0+i]+y*a[i0+i-B];o[i1+i]=x*a[i1+i-B]+y*a[i1+i-D];
+      o[i0+i]=x*a[i0+i]+y*a[i0+i-B];o[i1+i]=x*low*a[i1+i-B]+y*a[i1+i-D];
     }
   }
   return out;
@@ -48,7 +52,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
   const reply=await fetcher(new URL('catalog.txt?v=soundtrack-675',base)).catch(()=>null);
   if(!reply?.ok)return null;
   const cat=await reply.json(),RATE=cat.rate,PAD=cat.pad/RATE,router=createRouter();
-  const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE+(id==='opening'?REPRISE.bar:0);
+  const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE+(id==='opening'?REPRISE.bar+REPRISE.hold:0);
   const master=ctx.createGain(),ducker=ctx.createGain(),stings=ctx.createGain(),opener=ctx.createGain();
   master.gain.value=stings.gain.value=SONG;opener.gain.value=OPENING;
   ducker.connect(master);master.connect(bus);stings.connect(bus);opener.connect(bus);
