@@ -12,12 +12,13 @@ export function rimPlant(parent,d){
     for(let j=0;j<4;j++){
       const y=levels[j+1],h=y-levels[j];
       const m=rockPart(part(g,rock,sand[(i+j)%4],-1.05,(levels[j]+y)/2,z),ROCK.cut);
-      m.scale.set(1.2+.08*Math.sin(i+j),h+.18,1.65);
+      // Recessed core. The fitted face in sips-rock.js now covers it.
+      m.scale.set(.86,h+(j===3?-.1:.18),1.06);
       m.rotation.set(.06*Math.cos(i+j),i+j,.045);
       if(j===3||j===1||j===2&&i===0)
         for(let k=0;k<6;k++){
           const a=k*2.4;
-          const l=part(g,leaf,greens[k%3],-.45+.26*Math.sin(a),y+.22-.12*k,z+.85*Math.cos(a));
+          const l=part(g,leaf,greens[k%3],(i?-.02:-.45)+.26*Math.sin(a),y+.22-.12*k,z+.85*Math.cos(a));
           l.scale.set(.43,.44+.15*Math.sin(a),.59);
         }
     }

@@ -1,12 +1,13 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
-// Food Court east return, from the corner behind Tropical Drinks to the south end.
+// Food Court lower walls: the east return, from the corner behind Tropical Drinks to the
+// south end, then the north wall behind the three shops, fitted onto the return's edge.
 // The banded face becomes a recessed backing, and interlocking ledges are fitted over
 // it. Each ledge sits on the lowest open bed, so joints step and end where rocks meet
 // and no course can run the length of the wall. Collision stays the straight guard.
 // Coordinates are the wall export's own: plaza y=0, s = metres along the face from
-// behind the shop, w = metres out of the face toward the court.
+// behind the shop (negative along the north wall), w = metres out toward the court.
 const A=[-58,-62.6],R=2.8,RUN=5.8,ARC=R*Math.PI/2,LEN=RUN+ARC+30.25;
 const mix=(a,b,t)=>a+(b-a)*t,clamp=(t,a=0,b=1)=>Math.max(a,Math.min(b,t));
 const smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
@@ -24,18 +25,26 @@ function locate(x,z){
 // Bedding drifts slowly along the wall; neighbours share it, so fitted joints stay fitted.
 const drift=(s,y)=>(.2*Math.sin(.29*s+.24*y)+.11*Math.sin(.77*s-.41*y+1.3)+.05*Math.sin(1.7*s+y))*smooth(y/2);
 const reach=y=>mix(.5,.95,smooth((y-1.6)/3.2));
+// North wall: [s, half width, lowest y, reach]. Ledges stay behind the two planters and
+// behind the broken buttresses that carry the upper relief down (pond-entrance.js).
+const WEST=-35,SHY=[[-28.2,1.3,-1,.3,3],[1.2,1.3,-1,.3,3],[-28.2,3.4,6.6,.44,99],[-16.4,4.3,8.8,.44,99],[-4.6,3.7,6,.44,99]];
+function northReach(s0,s1,y0,y1){
+  let d=mix(.42,.82,smooth((y0-1.4)/3));
+  for(const [s,half,low,most,high] of SHY)if(s1>s-half&&s0<s+half&&y1>low&&y0<high)d=Math.min(d,most);
+  return d;
+}
 
 async function ledges(yieldSlice){
   const P=[],C=[],I=[],tint=new T.Color();
   let seed=77141;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
   const pigments=[0xc48d66,0xbd865f,0xcb956d,0xc08a65,0xc79069,0xb98260];
-  function rock(s,y,l,h,D,top){
+  function rock(s,y,l,h,D,top,dip=.05){
     const big=h>1.55,ends=[-1,-.965,-.86,-.66],n=Math.max(2,Math.round(l*.66/.8));
     const us=[...ends,...Array.from({length:n-1},(_,i)=>-.66+1.32*(i+1)/n),...ends.map(u=>-u).reverse()];
     const rows=[[0,0,.5],[.045,.52,.56],[.14,.88,.74],[.31,1,.95],
       ...(big?[[.43,1,.98],[.5,.99,.9],[.57,.99,1],[.7,.96,1.03]]:[[.6,.97,1.02]]),[.83,.83,1.07],[.945,.55,1.1],[1,0,1.08]];
-    const base=P.length/3,m=us.length,back=-.3,phase=rand()*6.28,tilt=(rand()-.5)*.05,turn=(rand()-.5)*.24;
+    const base=P.length/3,m=us.length,back=-.3,phase=rand()*6.28,tilt=(rand()-.5)*dip,turn=(rand()-.5)*.24;
     const taper=rand()<.55?(.12+.26*rand())*(rand()<.5?-1:1):0,part=rand()<.5?-1:1,skew=(rand()-.5)*.3;
     tint.setHex(pigments[Math.floor(rand()*pigments.length)]).multiplyScalar(.94+.12*rand());
     for(const [v,f,light] of rows)for(const u of us){
@@ -61,6 +70,7 @@ async function ledges(yieldSlice){
   // Ragged north edge: ledges die out at different places behind the shop.
   const ragged=y=>2.1+1.7*Math.sin(1.35*y+.6)+.6*Math.sin(3.1*y);
   let last=0;
+  const fitted=[];
   for(let guard=0;guard<400;guard++){
     if(yieldSlice.needed())await yieldSlice();
     let low=-1;
@@ -88,17 +98,70 @@ async function ledges(yieldSlice){
     let D=mix(.3,reach(bed),rand());
     if(Math.abs(D-last)<.14)D=D>.55?D-.2:D+.16;
     D=Math.min(D,reach(bed));last=D;
-    if(mid>ragged(bed))rock(mid,bed-.13,cells*step+.62,h+.3,D,top);
+    if(mid>ragged(bed)){
+      rock(mid,bed-.13,cells*step+.62,h+.3,D,top);
+      if(from*step<9)fitted.push([from*step,(from+cells)*step,bed,bed+h]);
+    }
     for(let i=from;i<from+cells;i++)sky[i]=bed+h;
+  }
+  const returnIndices=I.length;
+  await north(fitted);
+
+  // The same lowest-bed fitting, run up against the return's ragged edge. Heights range
+  // from thin partings to boulders through three beds, and no top lines up with its neighbour.
+  async function north(edge){
+    seed=52967;last=0;
+    const n=Math.round((9-WEST)/step),at=i=>WEST+(i+.5)*step;
+    const bedAt=Array.from({length:n},(_,i)=>-.8+.35*Math.sin(i*.33)*Math.sin(i*.071+2));
+    const taken=(i,y)=>edge.find(e=>at(i)>e[0]&&at(i)<e[1]&&y>e[2]&&y<e[3]);
+    for(let guard=0;guard<1200;guard++){
+      if(yieldSlice.needed())await yieldSlice();
+      let low=-1;
+      for(let i=0;i<n;i++)if(bedAt[i]<crest(at(i))-.35&&(low<0||bedAt[i]<bedAt[low]))low=i;
+      if(low<0)break;
+      const hit=taken(low,bedAt[low]+.05);
+      if(hit){bedAt[low]=hit[3];continue}
+      let a=low,b=low;
+      const open=i=>i>=0&&i<n&&bedAt[i]-bedAt[low]<.3&&!taken(i,bedAt[i]+.05);
+      while(open(a-1))a--;
+      while(open(b+1))b++;
+      const room=b-a+1,pick=rand();
+      let l,h;
+      if(pick<.24){l=5+3.4*rand();h=2.1+1.1*rand()}
+      else if(pick<.52){l=6.2+4*rand();h=1.25+.7*rand()}
+      else if(pick<.74){l=3+2.6*rand();h=.85+.7*rand()}
+      else{l=4.2+4.6*rand();h=.45+.3*rand()}
+      let cells=Math.round(l/step);
+      if(room-cells<6)cells=Math.min(room,cells+5);
+      const beside=[a?bedAt[a-1]:99,b<n-1?bedAt[b+1]:99];
+      if(cells<4)h=clamp(Math.min(...beside)-bedAt[low],.45,1.9);
+      const from=rand()<.5?a:b-cells+1,s0=WEST+from*step,s1=s0+cells*step,mid=(s0+s1)/2;
+      let bed=-9;for(let i=from;i<from+cells;i++)bed=Math.max(bed,bedAt[i]);
+      // Step the top away from a neighbour's so the joint doesn't run on as one line.
+      if(cells>=4)for(const y of beside)if(Math.abs(bed+h-y)<.2)h+=bed+h>=y||h<.8?.3:-.3;
+      // Stop under any return ledge that already hangs over this bed.
+      for(const e of edge)if(e[1]>s0&&e[0]<s1&&e[2]>bed+.05&&e[2]<bed+h)h=Math.max(.4,e[2]-bed);
+      const space=crest(mid)-bed,top=h>space-.5;
+      if(top)h=Math.max(.45,space+.12);
+      const most=northReach(s0-1.5,s1+1.5,bed,bed+h);
+      let D=mix(.12,most,rand());
+      if(Math.abs(D-last)<.14)D=D>most*.6?D-.17:D+.17;
+      D=clamp(D,.08,most);last=D;
+      // Lap one end over the neighbour so joints in successive beds don't stack into a seam.
+      const lap=1.5*rand(),side=rand()<.5&&s1+lap<-1?1:-1;
+      rock(mid+side*lap/2,bed-.13,cells*step+.62+lap,h+.3,D,top,.075);
+      for(let i=from;i<from+cells;i++)bedAt[i]=bed+h;
+    }
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(P,3));
   g.setAttribute('color',new T.Float32BufferAttribute(C,3));
   g.setIndex(I);g.computeVertexNormals();
+  g.userData.returnTriangles=returnIndices/3;
   return g;
 }
 
-// Returns the wall geometry with the return remodelled, or the original if the export differs.
+// Returns the wall geometry with both walls remodelled, or the original if the export differs.
 export async function foodCourtReturn(wall,yieldSlice){
   const p=wall.attributes.position,n=wall.attributes.normal,rock=wall.attributes._rock;
   if(!p||!n||!rock||wall.attributes.color?.itemSize!==3||!wall.index)return wall;
@@ -106,8 +169,9 @@ export async function foodCourtReturn(wall,yieldSlice){
   for(let i=0;i<q.count;i++){
     if(i%1024===0&&yieldSlice.needed())await yieldSlice();
     const x=q.getX(i),z=q.getZ(i);
-    if(x<A[0]||z<-63.6)continue;
-    const [s,w]=locate(x,z),t=smooth((s-3.6)/2.6);
+    if(x<A[0]+WEST||z<-63.6||x<A[0]&&(z>-61.6||rock.getX(i)<.5))continue;
+    // The west end keeps its curved corner; ledges run into it.
+    const [s,w]=locate(x,z),t=smooth((s-WEST-.6)/1.8);
     if(w<-.65||t<=0)continue;
     const [X,Z]=place(s,mix(w,Math.min(w,-.14),t)),[ux,uz]=place(s,0),[vx,vz]=place(s,1);
     q.setX(i,X);q.setZ(i,Z);
@@ -121,7 +185,7 @@ export async function foodCourtReturn(wall,yieldSlice){
   for(const k of Object.keys(g.attributes))if(!add.attributes[k])g.deleteAttribute(k);
   const out=mergeGeometries([g,add]);
   if(!out)return wall;
-  out.userData={...wall.userData,returnTriangles:add.index.count/3};
+  out.userData={...wall.userData,returnTriangles:add.userData.returnTriangles,northTriangles:add.index.count/3-add.userData.returnTriangles};
   g.dispose();add.dispose();
   out.computeBoundingBox();out.computeBoundingSphere();
   await yieldSlice();

@@ -96,6 +96,8 @@ export function plantedBanks(parent){
   function datePalm(){
     add('Staff meadow','ArcPalm',-120,12,-4.6,-2.94,1.13,1.01,1.13);
   }
+  // Two shaded beds beside the Sun Wheel, one shared culling cell and draw.
+  function wheelBed(key,x,y,z,a,w,h,b){add('Wheel beds',key,x,y,z,a,w,h,b)}
   const extra=[];
   function retire(m){extra.push(m)}
   function install(){
@@ -144,7 +146,7 @@ export function plantedBanks(parent){
             if(!geo)return;
             geo.computeBoundingSphere();
             const batch=new T.Mesh(geo,matte);
-            batch.name='Garden539 '+name;batch.receiveShadow=true;
+            batch.name='Garden539 '+name;batch.receiveShadow=true;batch.castShadow=name==='Wheel beds';
             next.add(batch);
           }
           next.visible=false;parent.add(next);
@@ -167,5 +169,5 @@ export function plantedBanks(parent){
       })().catch(error=>{if(trace)trace.failures.push({name:'Gardens build',error:String(error).slice(0,120)});console.warn('Keeping garden placeholders',error)})
     },'0.539.0-dev');
   }
-  return {backup,retire,orchard,shrub,meadow,datePalm,grove,planter,ridge,border,island,install};
+  return {backup,retire,wheelBed,orchard,shrub,meadow,datePalm,grove,planter,ridge,border,island,install};
 }

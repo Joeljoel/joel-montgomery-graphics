@@ -6,7 +6,7 @@ import {pondSpineOccluders} from './works-occlusion.js?v=0.750.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.742.0-dev';
-import {plantedBanks} from './garden-kit.js?v=0.794.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.802.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.786.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.742.0-dev';
@@ -25,7 +25,8 @@ import {gapStone} from './gap-stone.js?v=0.468.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.792.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.659.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
-import {westTerrace} from './west-terrace.js?v=0.797.0-dev';
+import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
+import {westTerrace} from './west-terrace.js?v=0.801.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
@@ -33,7 +34,7 @@ import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.782.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.801.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.785.0-dev';
@@ -46,7 +47,8 @@ import {canopyRim,rimSection} from './canopy-rim.js?v=0.767.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.775.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
-import {rimPlant} from './rim-plant.js?v=0.491.0-dev';
+import {rimPlant} from './rim-plant.js?v=0.805.0-dev';
+import {sipsRock} from './sips-rock.js?v=0.805.0-dev';
 import {lagoonTrim} from './lagoon-trim.js?v=0.580.0-dev';
 import {bayDetail} from './bay-detail.js?v=0.173.0-dev';
 import {terraceBloom} from './terrace-bloom.js?v=0.173.0-dev';
@@ -68,7 +70,7 @@ import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {pondEntrance} from './pond-entrance.js?v=0.785.0-dev';
-import {foodCourtReturn} from './food-court-return.js?v=0.799.0-dev';
+import {foodCourtReturn} from './food-court-return.js?v=0.803.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.734.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
@@ -640,14 +642,9 @@ function plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
     const bakedLedgeVertexCount=ledges.geometry.attributes.position.count;
     if(!shore&&((lift&&bakedLedgeVertexCount===31344)||(!lift&&bakedLedgeVertexCount===31224)))indexStaticStone(ledges);
     if(retire){
-      const sipsBake=bake(retire,'Splash Sips legacy fallback');sipsBake.castShadow=false;
-      parkAsset('SipsStrata',kit=>{
-        const face=kit.getObjectByName('SipsStrata');
-        if(!face?.isMesh||!face.material?.map)return;
-        face.castShadow=false;face.receiveShadow=true;
-        kit.name='Splash Sips authored crag';kit.position.y=y;parent.add(kit);
-        retireBakedFallback(retire,sipsBake);
-      },'0.502.0-dev');
+      // The seeded rocks only keep the planting where it was. The fitted face replaces them.
+      retire.removeFromParent();retire.clear();
+      sipsRock(parent,y);
     }
   }
 }
@@ -2008,7 +2005,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     });
     live.add(root);shallows.visible=false;quick.geometry.dispose();
     pondSpineProof=pondSpineOccluders(root.getObjectByName('Scalloped_banks'),O)
-  },'reedwater-feedfig-1');
+  },'reedwater-feedrim-1');
   // Knotted wire with an actual submerged opening below the short screens.
   const twine=document.createElement('canvas');twine.width=twine.height=64;
   const ctx=twine.getContext('2d');ctx.strokeStyle='#194452';ctx.lineWidth=4;
@@ -6495,7 +6492,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
     }
     const wheelCoreBake=bake(wheelCore,'Original east and back retaining walls');
-    dressWheelPlaza(live,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback,wheelCoreBake);
+    dressWheelPlaza(live,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback,wheelCoreBake,nursery);
 
     const boardingBake=bake(summitFurniture);
     const matchDeck=(b,x,h,z,w,d)=>Math.abs(b.x-O-x)<.001&&Math.abs(b.h-h)<1e-5&&b.z===z&&b.w===w&&b.d===d;
@@ -8577,7 +8574,7 @@ function summitReturnNet(parent,leg,{arch,sides},fabric){
 
 
 // The tower bolts to the isolated upper bench. All coordinates are park-local.
-function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback,wheelCoreBake){
+function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFallback,wheelCoreBake,nursery){
   const g=group(parent),steel=0x456f89,steelHi=0x92c5dc,gold=0xffb52d,teal=0x097888,navy=0x163854;
   const h=W.ridge.h,deck=S.deck.h,frame=deck+4.55;
   const rearFallback=group(g);
@@ -8721,15 +8718,10 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,westFal
   }
   for(const planter of W.gardens){
     const x=planter.x-O,z=planter.z;
-    box(g,0xe3ae7b,x,9.91,z,5.4,.82,2.4);
-    box(g,0xffdda7,x,10.31,z,5.56,.18,2.56);
-    for(let k=-2;k<=2;k++)spray(x+k,10.36,z,1);
-    for(const k of [-1,1]){
-      box(g,steel,x+2*k,11.9,z,.15,3.6,.15);
-      box(g,teal,x+1.41*k,13.91,z,2.94,.18,3.1).rotation.z=-k*.19;
-      box(g,gold,x+2.85*k,13.61,z,.12,.18,3.2);
-    }
+    // Shown only until the nursery's authored planting is ready.
+    for(let k=-2;k<=2;k++)spray(x+k,10.36,z,.8,nursery.backup);
   }
+  wheelPlanters(g,W.gardens,O,nursery);
   staticSpatialBatch(bake(g,'Sun Wheel plaza rock walls',new T.MeshLambertMaterial({vertexColors:true})),24);
   // Retain the seeded neighbour sequence. Mount the existing west
   // sprays on the carved face once, then batch the adjusted foliage.

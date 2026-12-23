@@ -1,5 +1,6 @@
 import {ROCK,stoneSkin,bakeStone,rockPart} from './splash-sandstone.js?v=0.685.0-dev';
 import {pavingUV} from './sandstone-paving.js?v=0.655.0-dev';
+import {wheelEastRock} from './wheel-east-rock.js?v=0.801.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,bake} from './models.js?v=0.10.0';
 
@@ -276,15 +277,10 @@ function sandstone(parent,d){
   }
   const palette=[0xd08954,0xda9961,0xbb7044,0xe2a166,0xc78251,0xce865b];
   const house=d.canopy.hydro.house;
-  const rows=[9.45,11.6,14.18,15.47,18.24,19.16,21.46];
-  for(let j=1;j<rows.length;j++){
-    let a=house.z1+.05;
-    while(a<-61){
-      const len=3.5+rand()*4,mid=a+len/2;
-      rock(33.035+rand()*.29,34.42,mid,len+.71,rows[j-1]-.21,rows[j]-rows[j-1]+.29,palette[Math.floor(6*rand())],.28*(rand()-.5));
-      a+=len;
-    }
-  }
+  const pockets=[-93,-81,-74,-64.4];
+  wheelEastRock(parent,house,pockets);
+  // The seed the old level courses left behind, so everything below keeps its shape.
+  seed=1769928203;
   // Set the weathered face back in terraces, finishing at the rim forest.
   const levels=[21.22,23.57,24.45,26.34,27.74,29.88];
   for(let j=0;j<5;j++){
@@ -313,7 +309,7 @@ function sandstone(parent,d){
     plant(39.08,21.48,z,1.01,0,true);
     plant(39.18,27.73,z+.48,1.06);
   }
-  for(const z of [-93,-81,-74,-64.4]){
+  for(const z of pockets){
     rock(32.83,34.3,z,4.1,15.17,.52,0xe79b5c,-.32);
     plant(33.05,15.61,z,.91,2.6,true);
   }

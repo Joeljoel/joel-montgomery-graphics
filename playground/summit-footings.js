@@ -1,3 +1,4 @@
+import {tuckGapEnd} from './wheel-east-rock.js?v=0.801.0-dev';
 import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
@@ -152,6 +153,7 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         outcrop.material=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide});
         outcrop.receiveShadow=true;outcrop.castShadow=false;
         if(!seatWest())return;
+        tuckGapEnd(g);
         live.add(outcrop);
         geo.setDrawRange(west,bank);
         // mergeGeometries appends Gap_Bank after Wave_Wall. After the
