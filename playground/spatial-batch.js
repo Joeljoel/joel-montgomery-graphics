@@ -35,7 +35,7 @@ export function spatialBatch(source,label,cell=32,world=false){
   for(const [key,b] of cells){
     const g=new T.BufferGeometry();
     for(const [name,a] of Object.entries(original.attributes))g.setAttribute(name,a);
-    g.setIndex(new T.Uint32BufferAttribute(b.indices,1));
+    g.setIndex(b.indices);
     g.boundingBox=b.box;g.boundingSphere=b.box.getBoundingSphere(new T.Sphere());
     const m=new T.Mesh(g,source.material);m.name=label+' '+key;
     m.castShadow=source.castShadow;m.receiveShadow=source.receiveShadow;
@@ -82,7 +82,7 @@ async function spatialBatchDeferred(source,label,cell,world,yieldSlice){
     if(yieldSlice.needed())await yieldSlice();
     const g=new T.BufferGeometry();
     for(const [name,a] of Object.entries(original.attributes))g.setAttribute(name,a);
-    g.setIndex(new T.Uint32BufferAttribute(b.indices,1));
+    g.setIndex(b.indices);
     g.boundingBox=b.box;g.boundingSphere=b.box.getBoundingSphere(new T.Sphere());
     const m=new T.Mesh(g,source.material);m.name=label+' '+key;
     m.castShadow=source.castShadow;m.receiveShadow=source.receiveShadow;

@@ -1,17 +1,17 @@
-import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.721.0-dev';
-import {shellSpatialBatch} from './shell-spatial.js?v=0.713.0-dev';
+import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.755.0-dev';
+import {shellSpatialBatch} from './shell-spatial.js?v=0.755.0-dev';
 import {pondSpineOccluders} from './works-occlusion.js?v=0.750.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.742.0-dev';
-import {plantedBanks} from './garden-kit.js?v=0.721.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.755.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.742.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.742.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.742.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.618.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
-import {replaceRainRock} from './divide-rain-art.js?v=0.721.0-dev';
+import {replaceRainRock} from './divide-rain-art.js?v=0.755.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.689.0-decks1';
@@ -31,7 +31,7 @@ import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.564.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.742.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.735.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.755.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.730.0-dev';
@@ -41,7 +41,7 @@ import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.742.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.507.0-dev';
-import {canyonFloor} from './canyon-ridge.js?v=0.739.0-dev';
+import {canyonFloor} from './canyon-ridge.js?v=0.755.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.491.0-dev';
@@ -59,6 +59,7 @@ import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=loam-1';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.491.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.406.0-dev';
+import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
 import {canopyUnderstory} from './canopy-understory.js?v=0.710.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.623.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
@@ -2831,7 +2832,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   // The one-metre terrain triangles can poke through a skew cut
   // even when their vertices sit outside the board. Recess only the
   // underlying render grid cells at the new seams.
-  const recess=new Map();
+  const recess=new Map(),lagoonEdging=plazaEdging(GM);
   const refit=[...CN.walks.routes.filter(r=>r.id==='02'||r.id==='03'||r.id==='04'),CN.walks.spur];
   for(const {bays} of [...CN.walks.links,...refit])for(const {corners,height} of bays){
     for(let i=0;i<corners.length;i++){
@@ -2874,6 +2875,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         const y=recess.get(x*512+z)??CN.walks.at(x,z);
         if(y!=null)h=Math.min(h,y-.07);
         if(CN.pier.contains(O+x,z))h=Math.min(h,CN.pier.h-.15);
+        if(lagoonEdging.under(x,z))h=Math.min(h,LVv.deck-.2);
       }
       if(ch>=8&&h<LVv.ground-.12)cv0.copy(silt).lerp(loam,Math.max(0,(h-LVv.bed)/(LVv.ground-LVv.bed))*.49);
       else if(ch===4)cv0.copy(cCut);
@@ -3017,6 +3019,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   // the existing static Canopy batch, with no changes to the span profile.
   const plazaPad=GM.pads.find(p=>p.id==='plaza');
   const lagoonFurniture=lagoonTrim(live,d,plazaPad,under,shade);
+  lagoonEdging.build(dec,[[199,-28.7],[212,-28]]);
   const capBlue=0x14686b,brass=0xffbe50;
   const pin=(x,y,z,r,h,c,n=10)=>part(dec,new T.CylinderGeometry(r,r,h,n),c,x,y,z);
   // Mounted separately from the terrain bake: the source span, its handrails
@@ -8846,6 +8849,11 @@ function restorationBoard(parent,d,paving){
     return n?n+'/'+d.canopy.outlets.length+' CLEAR':'BLOCKED';
   });
   const connected=(n,u)=>n+Number(u.connected);
+  // Track state every frame, but paint the high-resolution status canvas
+  // only just before it is submitted to a camera. Offscreen fill ticks
+  // coalesce; the first visible frame always shows the latest state.
+  let pending=false;
+  screen.onBeforeRender=()=>{if(pending){pending=false;draw(screen.userData)}};
   return ()=>{
     const c=d.canopy,h=c.hydro,w=d.works,level=d.water.surface,full=d.levels[2],target=d.target();
     const palm=d.pumps>=1?'ON':d.valves[0].ready?'READY':'OFF';
@@ -8864,7 +8872,7 @@ function restorationBoard(parent,d,paving){
     if(old.palm!==palm||old.works!==works||old.canopy!==canopy||old.gap!==gap||
        old.percent!==percent||old.wheel!==wheel||old.slide!==slide||old.footer!==footer){
       screen.userData={palm,works,canopy,gap,percent,wheel,slide,footer};
-      draw(screen.userData);
+      pending=true;
     }
   };
 }

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.750.0-dev';
+const buildVersion='0.755.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -480,6 +480,10 @@ function rideTokens(r){
     }
   }
 }
+// These nodes are fixed in the page; MediaQueryList.matches remains live
+// across orientation and viewport changes without allocating a query per step.
+const collectLandTitle=document.querySelector('#land-title'),collectSplashTitle=document.querySelector('#splash-title');
+const collectTouchHint=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)');
 function collect(dt){
   if(labOn){
     const message=audioLab?.hint()||'Loading the Audio Lab…';
@@ -494,7 +498,7 @@ function collect(dt){
   }
   if(demo?.active){
     if(demo.land)for(const token of demo.tokens){
-      if(!token.summit&&!token.taken&&pickupGap(token)<1.19)takeToken(token);
+      if(!token.summit&&!token.taken&&Math.abs(token.x-player.x)<=1.2&&Math.abs(token.z-player.z)<=1.2&&pickupGap(token)<1.19)takeToken(token);
     }
     const title=demo.greybox?'Splash Heights (Greybox)':(demo.land?(demo.across?'Canyon Passage':'Splash Heights Demo'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
     if(score.textContent!==title)score.textContent=title;
@@ -504,16 +508,18 @@ function collect(dt){
     objectiveHud();
     const task=objectiveContext(ringHelp||(demo.opening?.playing?'Space · Skip':demo.objective(player)[0]),ringHelp);
     if(demo.land){
-      const titleCard=document.querySelector('#land-title');
-      const splashCard=document.querySelector('#splash-title');
+      const titleCard=collectLandTitle,splashCard=collectSplashTitle;
       if(titleCard){
         const show=demo.arrival>0&&demo.banner==='canyon';
         if(show&&titleCard.hidden)titleCard.setAttribute('data-park',demo.greybox?'greybox':'legacy');
-        titleCard.hidden=!show;
+        if(titleCard.hidden===show)titleCard.hidden=!show;
       }
-      if(splashCard)splashCard.hidden=!(demo.arrival>0&&demo.banner==='splash');
+      if(splashCard){
+        const show=demo.arrival>0&&demo.banner==='splash';
+        if(splashCard.hidden===show)splashCard.hidden=!show;
+      }
     }
-    let message=gamepad.index!==null?padWords(task):globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)').matches?
+    let message=gamepad.index!==null?padWords(task):collectTouchHint?.matches?
       task.replace('WASD','Stick').replaceAll('Ctrl','Dive').replaceAll('Space','Jump').replace('F · Spin','Spin').replace('Hold Shift','Hold Dash').replace('Shift','Dash').replace(/\bE\b/g,'Use'):task;
     if(hint.textContent!==message)hint.textContent=message;
     return;

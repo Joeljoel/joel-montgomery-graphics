@@ -1,4 +1,4 @@
-import {staticSpatialBatch,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.721.0-dev';
+import {staticSpatialBatch,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.755.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';

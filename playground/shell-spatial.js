@@ -35,7 +35,7 @@ export async function shellSpatialBatch(source,label,cell,current){
     for(const [key,b] of cells){
       if(performance.now()-started>=5&&!await yieldSlice())return null;
       const g=new T.BufferGeometry();for(const [name,a] of Object.entries(original.attributes))g.setAttribute(name,a);
-      g.setIndex(new T.Uint32BufferAttribute(b.indices,1));g.boundingBox=b.box;g.boundingSphere=b.box.getBoundingSphere(new T.Sphere());
+      g.setIndex(b.indices);g.boundingBox=b.box;g.boundingSphere=b.box.getBoundingSphere(new T.Sphere());
       const m=new T.Mesh(g,source.material);m.name=label+' '+key;
       m.castShadow=source.castShadow;m.receiveShadow=source.receiveShadow;
       m.customDepthMaterial=source.customDepthMaterial;m.customDistanceMaterial=source.customDistanceMaterial;

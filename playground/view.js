@@ -14,6 +14,7 @@ import {propulsion} from './thrust.js?v=0.653.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.699.0-dev';
 import * as T from './vendor/three.module.min.js';
+import {splashSky} from './splash-sky.js?v=0.752.0-dev';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.689.0-dev';
@@ -299,7 +300,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.750.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.755.0-dev';
 import {landView} from './world.js?v=0.712.0-dev';
 import {slideParkView} from './demo.js?v=0.712.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -708,18 +709,7 @@ export function createView(game){
       #endif
       { ${mixFog} }`);
   }
-  const sky=part(scene,new T.SphereGeometry(180,32,16),new T.ShaderMaterial({
-    uniforms:{sunDirection:{value:sunDirection}},
-    side:T.BackSide,depthWrite:false,
-    vertexShader:`varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform vec3 sunDirection; varying vec3 dir;
-    void main(){vec3 d=normalize(dir);
-      vec3 c=${skyBlue};
-      float a=max(0.,dot(d,sunDirection));
-      gl_FragColor=vec4(c+vec3(.48,.25,.08)*pow(a,34.)+smoothstep(.998,.9985,a),1.);
-    }`
-  }));
-  sky.castShadow=false;sky.renderOrder=-10;
+  const drawSky=splashSky(scene,renderer,skyBlue,game.sentryMaps.find(map=>map.greybox)?.origin??0);
   // Leave an opening below the pool so deep dives never cross the ocean mesh.
   const outline=new T.Shape();
   outline.moveTo(-155,-110);outline.lineTo(-155,210);outline.lineTo(155,210);outline.lineTo(155,-110);
@@ -1590,14 +1580,13 @@ export function createView(game){
     if(chase?.active&&!s.free)bayCamera(camera,chase,player);
     if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player,s.time);
     if(!s.free)stage(s,player,canvas.clientWidth,canvas.clientHeight);
-    sky.position.copy(camera.position);
     const deep=s.flight==='submerged'&&camera.position.y<level;
     const park=game.demo?.greybox?game.demo:null;
     const hall=park?.crowd?.zones.works;
     const indoor=park&&(riding?inBore:s.pipeAge||s.fitAmount||
       (hall&&player.y<hall.roof&&player.x-park.origin>=hall.x0&&player.x-park.origin<=hall.x1&&player.z>=hall.z0&&player.z<=hall.z1)||
       (player.y<13&&park.shop.inside(player,4.6,0)));
-    scene.fog=deep?submerged:globalThis.captureNoFog?null:park?(indoor?parkAir:outdoorAir):game.audioLab?labAir:air;sky.visible=!deep;
+    scene.fog=deep?submerged:globalThis.captureNoFog?null:park?(indoor?parkAir:outdoorAir):game.audioLab?labAir:air;drawSky(camera,s.time,!deep,!!park);
     scene.background.set(deep?0x0884b0:0x72cfff);
     daylight(s.free?camera.position:tour?tour.focus:player,s);tide.value=s.time;
     jet.draw(player,s,enemies);
