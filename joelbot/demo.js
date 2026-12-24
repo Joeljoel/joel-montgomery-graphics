@@ -13,18 +13,35 @@ function railTube(g,c,points,r){
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),geo=new T.TubeGeometry(path,points.length*5,r,10,false);
   const p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv,I=geo.index,rows=p.count/11,keep=new Uint8Array(rows),normalLimit=Math.cos(Math.PI/180),tol2=.002*.002;
   if(!Number.isInteger(rows)||rows<3||[0,11,1,11,12,1].some((v,j)=>I.getX(j)!==v))return part(g,geo,c);
-  keep[0]=keep[rows-1]=1;
-  const stack=[[0,rows-1]];
-  while(stack.length){const [a,b]=stack.pop();if(b-a<2)continue;let worst=1,split=-1;
-    for(let i=a+1;i<b;i++){const t=(i-a)/(b-a);let err=0;for(let j=0;j<11;j++){
-      const q=(a*11+j)*3,w=(b*11+j)*3,k=(i*11+j)*3;
-      const dx=p.array[k]-T.MathUtils.lerp(p.array[q],p.array[w],t),dy=p.array[k+1]-T.MathUtils.lerp(p.array[q+1],p.array[w+1],t),dz=p.array[k+2]-T.MathUtils.lerp(p.array[q+2],p.array[w+2],t);
-      const nx=T.MathUtils.lerp(n.array[q],n.array[w],t),ny=T.MathUtils.lerp(n.array[q+1],n.array[w+1],t),nz=T.MathUtils.lerp(n.array[q+2],n.array[w+2],t),l=Math.hypot(nx,ny,nz)||1;
-      const dot=(nx*n.array[k]+ny*n.array[k+1]+nz*n.array[k+2])/l;
-      err=Math.max(err,(dx*dx+dy*dy+dz*dz)/tol2,(1-dot)/(1-normalLimit));
-    }if(err>worst){worst=err;split=i}}
-    if(split>=0){keep[split]=1;stack.push([a,split],[split,b])}
+  function simplifyFast(keep){
+    keep[0]=keep[rows-1]=1;
+    const pa=p.array,na=n.array,stack=[[0,rows-1]],den=1-normalLimit;
+    while(stack.length){
+      const [a,b]=stack.pop();if(b-a<2)continue;let worst=1,split=-1;
+      for(let i=a+1;i<b;i++){
+        const t=(i-a)/(b-a),u=1-t;let err=0;
+        for(let j=0;j<11;j++){
+          const q=(a*11+j)*3,w=(b*11+j)*3,k=(i*11+j)*3;
+          const dx=pa[k]-(u*pa[q]+t*pa[w]),dy=pa[k+1]-(u*pa[q+1]+t*pa[w+1]),dz=pa[k+2]-(u*pa[q+2]+t*pa[w+2]);
+          const nx=u*na[q]+t*na[w],ny=u*na[q+1]+t*na[w+1],nz=u*na[q+2]+t*na[w+2];
+          err=Math.max(err,(dx*dx+dy*dy+dz*dz)/tol2);
+          // A normal error below the current split threshold cannot affect
+          // this decision. Only avoid exact Math.hypot when a conservative
+          // approximate angle is clearly below it; uncertain cases retain
+          // the original arithmetic and bit-identical winning error.
+          const target=1-Math.max(worst,err)*den,dot0=nx*na[k]+ny*na[k+1]+nz*na[k+2],l2=nx*nx+ny*ny+nz*nz;
+          // For a nonnegative numerator the sign test is exact. Otherwise
+          // compare squared positive terms with a wide roundoff guard.
+          if(l2>1e-12&&dot0>=0&&(target< -1e-10||target>=0&&dot0*dot0>(target+1e-10)**2*l2)){continue;}
+          const l=Math.hypot(nx,ny,nz)||1,dot=dot0/l;
+          err=Math.max(err,(1-dot)/den);
+        }
+        if(err>worst){worst=err;split=i}
+      }
+      if(split>=0){keep[split]=1;stack.push([a,split],[split,b])}
+    }
   }
+  simplifyFast(keep);
   const positions=[],normals=[],uv=[],idx=[];let count=0;
   for(let i=0;i<rows;i++)if(keep[i]){positions.push(...p.array.subarray(i*33,(i+1)*33));normals.push(...n.array.subarray(i*33,(i+1)*33));uv.push(...u.array.subarray(i*22,(i+1)*22));if(count)for(let j=0;j<10;j++){const a=(count-1)*11+j,b=count*11+j;idx.push(a,b,a+1,b,b+1,a+1)}count++}
   if(count===rows)return part(g,geo,c);

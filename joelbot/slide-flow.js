@@ -514,6 +514,15 @@ export function jetPockets(course,points,indices,jets){
       for(let j=0;j<4;j++)border.push([end,j/4]);
       for(let j=0;j<8;j++)border.push([end-split(j),1]);
       for(let j=0;j<4;j++)border.push([start,1-j/4]);
+      // The machined rim, wall cheek and depth depend on the station
+      // and angular sample, not on the seven interpolation rings.
+      const rimCache=[],outerCache=[],depthCache=[];
+      for(let j=0;j<24;j++){
+        const angle=(j-10)*Math.PI/12,cs=Math.cos(angle),sn=Math.sin(angle);
+        const rim=base.clone().addScaledVector(across,side*cs*.03818).addScaledVector(up,sn*.03818);
+        const outer=wall(k+cs*(cs>0?.58:.28)/step,v+(sn<0?v-.023:.22)*sn);
+        rimCache.push(rim);outerCache.push(outer);depthCache.push(outer.clone().sub(rim).dot(normal));
+      }
       const rings=[];
       for(let row=0;row<=7;row++){
         const ids=[];
@@ -525,13 +534,9 @@ export function jetPockets(course,points,indices,jets){
           }
           // Match the 24-sided machined bezel. Local X is reversed
           // on the opposite bank so both scallops point uphill.
-          const angle=(j-10)*Math.PI/12,cs=Math.cos(angle),sn=Math.sin(angle);
-          const rim=base.clone().addScaledVector(across,side*cs*.03818).addScaledVector(up,sn*.03818);
-          const t=row/6;
-          const outer=wall(k+cs*(cs>0?.58:.28)/step,v+(sn<0?v-.023:.22)*sn);
-          // Ease the pressed cheek back to the original wall tangent.
-          const depth=outer.clone().sub(rim).dot(normal);
-          const p=rim.lerp(outer,t).addScaledVector(normal,depth*t*(1-t)*(2*t-1));
+          const t=row/6,depth=depthCache[j];
+          // Clone the cached rim; identical interpolation and depth terms.
+          const p=rimCache[j].clone().lerp(outerCache[j],t).addScaledVector(normal,depth*t*(1-t)*(2*t-1));
           ids.push(add(p));
         }
         rings.push(ids);
@@ -574,6 +579,7 @@ export function jetPockets(course,points,indices,jets){
     }
   };
 }
+
 
 export function pressureJets(root,stations){
   const count=stations.length;

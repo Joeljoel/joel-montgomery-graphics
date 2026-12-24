@@ -7,26 +7,38 @@ import {bake as plainBake} from './models.js?v=0.10.0';
 export const ROCK={natural:1,cut:2,wet:3,high:4};
 const REV='splash-sandstone-2';
 let tile;
-function mineralTile(){
-  if(tile)return tile;
+function cachedPixels(){
   let seed=71451;
   const noise=Float32Array.from({length:128*128},()=>((seed=seed*16807%2147483647)/2147483647)-.5);
   const hash=(x,y)=>noise[((x+197*y)&127)+128*((y+29*x)&127)];
-  function lattice(x,y,nx,ny){
-    const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b;
-    const f=u*u*(3-2*u),g=v*v*(3-2*v);
-    const lo=(1-f)*hash((a%nx+nx)%nx,(b%ny+ny)%ny)+f*hash(((a+1)%nx+nx)%nx,(b%ny+ny)%ny);
-    const hi=(1-f)*hash((a%nx+nx)%nx,((b+1)%ny+ny)%ny)+f*hash(((a+1)%nx+nx)%nx,((b+1)%ny+ny)%ny);
-    return (1-g)*lo+g*hi;
+  const size=256,data=new Uint8Array(size*size*4);
+  // Cache horizontal blends for each column and each lattice. The
+  // vertical drift still evaluates at the exact original pixel position.
+  const layers=[[5,3],[29,42],[64,69],[103,97],[8,17],[5,33],[12,61],[7,6],[19,11]].map(([nx,ny])=>({nx,ny,values:new Float64Array(ny)}));
+  function prepare(layer,u){
+    const {nx,ny,values}=layer,x=u*nx,a=Math.floor(x),v=x-a,f=v*v*(3-2*v);
+    const left=(a%nx+nx)%nx,right=((a+1)%nx+nx)%nx;
+    for(let y=0;y<ny;y++)values[y]=(1-f)*hash(left,y)+f*hash(right,y);
   }
-  const size=256,data=new Uint8Array(size*size*4),blend=(u,v,a,b)=>lattice(u*a,v*b,a,b);
-  for(let i=0;i<data.length/4;i++){
-    const u=(i%size)/size,v=Math.floor(i/size)/size,drift=.022*blend(u,v,5,3);
-    data[4*i]=128+57*blend(u,v,29,42)+44*blend(u,v,64,69)+42*blend(u,v,103,97);
-    data[4*i+1]=128+94*blend(u,v+drift,8,17)+77*blend(u,v+.64*drift,5,33)+35*blend(u,v,12,61);
-    data[4*i+2]=128+134*blend(u,v,7,6)+58*blend(u,v,19,11);
-    data[4*i+3]=255;
+  function sample(layer,v){
+    const {ny,values}=layer,y=v*ny,b=Math.floor(y),t=y-b,g=t*t*(3-2*t);
+    return (1-g)*values[(b%ny+ny)%ny]+g*values[((b+1)%ny+ny)%ny];
   }
+  for(let x=0;x<size;x++){
+    const u=x/size;for(const layer of layers)prepare(layer,u);
+    for(let y=0;y<size;y++){
+      const v=y/size,drift=.022*sample(layers[0],v),i=x+y*size;
+      data[4*i]=128+57*sample(layers[1],v)+44*sample(layers[2],v)+42*sample(layers[3],v);
+      data[4*i+1]=128+94*sample(layers[4],v+drift)+77*sample(layers[5],v+.64*drift)+35*sample(layers[6],v);
+      data[4*i+2]=128+134*sample(layers[7],v)+58*sample(layers[8],v);
+      data[4*i+3]=255;
+    }
+  }
+  return data;
+}
+function mineralTile(){
+  if(tile)return tile;
+  const size=256,data=cachedPixels();
   tile=new T.DataTexture(data,size,size,T.RGBAFormat);
   tile.name='Splash Heights • mineral grain / bedding / weathering';
   tile.generateMipmaps=true;tile.minFilter=T.LinearMipmapLinearFilter;tile.magFilter=T.LinearFilter;

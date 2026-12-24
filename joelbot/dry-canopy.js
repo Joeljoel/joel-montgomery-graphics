@@ -275,17 +275,21 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
     const i=Math.floor(x),a=soft(x-i);
     for(let j=last===255?0:-1;j<=last;j++){const k=i+j*256;out[j&255]=(1-a)*grain[k&65535]+a*grain[(k+1)&65535]}
   };
-  const noise=(col,y)=>{const j=Math.floor(y),b=soft(y-j);return (1-b)*col[j&255]+b*col[(j+1)&255]};
+  const fraction=x=>x**2*(3-2*x);
+  const noise=(col,y)=>{const j=Math.floor(y),b=fraction(y-j);return (1-b)*col[j&255]+b*col[(j+1)&255]};
   const [driftColumn,saltA,saltB,saltC,lightA,lightB,lightC]=columns;
   const wetA=new Float64Array(512),wetB=new Float64Array(512);
   for(let j=0;j<512;j++){const f=1-j/384;wetA[j]=soft(.92-f);wetB[j]=.72*soft((.22-f)*5)}
+  const driftRow=new Uint8Array(512),driftWeight=new Float64Array(512);
+  for(let j=0;j<512;j++){const at=j/85;driftRow[j]=Math.floor(at);driftWeight[j]=fraction(at-driftRow[j])}
   const data=pixels.data;
   for(let i=0;i<1024;i++){
     const x=i/32,runFactor=.29-Math.abs(i/1024-.46);
     prepareColumn(x*.7,driftColumn,9);prepareColumn(i*.34,saltA,11);prepareColumn(i*.089,saltB,4);
     prepareColumn(x*1.1,saltC,3);prepareColumn(x*.47,lightA,29);prepareColumn(x*1.9,lightB,97);prepareColumn(x*.84,lightC);
     for(let j=0;j<512;j++){
-      const y=j/32+.13*noise(driftColumn,j/85);
+      const k=driftRow[j],b=driftWeight[j];
+      const y=j/32+.13*((1-b)*driftColumn[k]+b*driftColumn[k+1]);
       const run=soft((runFactor+.09*noise(driftColumn,y*.5))*5);
       const salt=run*(noise(saltA,y*.64)*.52+noise(saltB,y*.21)+noise(saltC,y*.16));
       const wet=wetA[j]*run+wetB[j];

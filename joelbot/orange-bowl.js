@@ -19,24 +19,37 @@ export function summitModel(root,approach,filmProfile,outletRim){
   // From the exact lip, round out the bore under the dish. Rotate the
   // whole cross-section back to upright during the bend, so both spring
   // lines are at flume height when the cover rolls away.
+  const stationCache=new WeakMap();
   sections.section=(q,t,roof,c,length)=>{
     const side=-Math.cos(Math.PI*t),arc=Math.sin(Math.PI*t);
-    const round=smooth(q.d,0,6),out=smooth(q.d,8,18);
-    const wide=smooth(q.d,length-8,length);
-    const reach=mix(c.opening,1.58,wide),h=mix(c.mouth.side,1.23,round);
-    const top=mix(c.mouth.h,2.46,round)+.16*wide;
+    let station=stationCache.get(q);
+    if(!station){
+      const round=smooth(q.d,0,6),out=smooth(q.d,8,18);
+      const wide=smooth(q.d,length-8,length);
+      const reach=mix(c.opening,1.58,wide),h=mix(c.mouth.side,1.23,round);
+      const top=mix(c.mouth.h,2.46,round)+.16*wide;
+      let centre,cos,sin;
+      if(out>0){
+        const point=d=>bowl.world(c.path(Math.min(1,(c.throat+d)/c.route.length)));
+        const a=point(q.d-.12),b=point(q.d+.12);centre=bowl.world(q);
+        const face=Math.atan2(b.x-a.x,b.z-a.z);
+        cos=Math.cos(face);sin=Math.sin(face);
+      }
+      const color=gold.clone().lerp(blue,smooth(q.d,0,1.9));
+      const blend=smooth(q.d,6,15);
+      station={round,out,reach,h,top,centre,cos,sin,
+        floor:color.clone().lerp(navy,blend),roof:color.clone().lerp(sun,blend)};
+      stationCache.set(q,station);
+    }
+    const {round,out,reach,h,top,centre,cos,sin}=station;
     const rise=roof?h+(top-h)*arc:h*mix(side*side,1-arc,round);
     const p={x:q.x+reach*side*q.nx,y:q.y-.10+rise,z:q.z+reach*side*q.nz};
     if(out>0){
-      const point=d=>bowl.world(c.path(Math.min(1,(c.throat+d)/c.route.length)));
-      const a=point(q.d-.12),b=point(q.d+.12),centre=bowl.world(q);
-      const face=Math.atan2(b.x-a.x,b.z-a.z);
-      const upright=bowl.local({x:centre.x+reach*side*Math.cos(face),
-        y:centre.y-.10+rise,z:centre.z-reach*side*Math.sin(face)});
+      const upright=bowl.local({x:centre.x+reach*side*cos,
+        y:centre.y-.10+rise,z:centre.z-reach*side*sin});
       for(const key of ['x','y','z'])p[key]=mix(p[key],upright[key],out);
     }
-    p.color=gold.clone().lerp(blue,smooth(q.d,0,1.9))
-      .lerp(roof?sun:navy,smooth(q.d,6,15));
+    p.color=(roof?station.roof:station.floor).clone();
     return p;
   };
   bowlLabView(mount,bowl.rig,sections);

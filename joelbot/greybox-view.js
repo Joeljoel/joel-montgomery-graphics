@@ -5369,11 +5369,15 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const ink=rippleTile.getContext('2d');
     yield;ink.fillStyle='#dbebeb';yield;ink.fillRect(0,0,256,256);
     yield;for(let i=0;i<260;i++){
-      yield;const x=(i*107.3)%256,y=(i*i*1.53)%256,l=4+6*Math.sin(i*47)**2;
+      yield;const x=(i*107.3)%256,y=(i*i*1.53)%256,l=4+6*Math.sin(i*47)**2,cy=6*Math.sin(i),ey=3*Math.cos(i);
       yield;ink.strokeStyle=i%3?'#ffffff8c':'#68aaa580';yield;ink.lineWidth=.65+.95*Math.sin(i*2)**2;
+      // The curve lies inside its control hull. Two pixels cover the
+      // <=1.6px stroke and antialiasing; omit only fully clipped copies.
+      const low=Math.min(0,cy,ey)-2,high=Math.max(0,cy,ey)+2;
       yield;for(const dx of [-256,0,256])for(const dy of [-256,0,256]){
+        if(x+dx+l+2<0||x+dx-l-2>256||y+dy+high<0||y+dy+low>256)continue;
         ink.beginPath();ink.moveTo(x+dx-l,y+dy);
-        ink.quadraticCurveTo(x+dx,y+dy+6*Math.sin(i),x+dx+l,y+dy+3*Math.cos(i));ink.stroke();
+        ink.quadraticCurveTo(x+dx,y+dy+cy,x+dx+l,y+dy+ey);ink.stroke();
       }
     }
     yield;const marks=new T.CanvasTexture(rippleTile);yield;marks.wrapS=marks.wrapT=T.RepeatWrapping;
@@ -5398,15 +5402,27 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const grain=new Uint8Array(128*128),clock={value:0},quietTime={value:0};
     // Signed distance up the real ramp, measured in the same frame as W.edge.
     yield;const beachLine={value:new T.Vector3(-o.waveDir[0],-o.waveDir[1],o.along(0,0)-o.waterU)};
-    yield;for(let j=0;j<128;j++)for(let i=0;i<128;i++){
-      let n=0;
-      for(const size of [16,8,4,2,1]){
-        const hash=(x,y)=>((Math.sin((x%(128/size))*73+(y%(128/size))*161+size)*4587.3)%1+1)%1;
-        const x=Math.floor(i/size),y=Math.floor(j/size),u=i/size-x,v=j/size-y;
-        n+=((1-u)*((1-v)*hash(x,y)+v*hash(x,y+1))+u*((1-v)*hash(x+1,y)+v*hash(x+1,y+1)))*Math.sqrt(size);
+    function grainCached(grain){
+      // Each lattice hash depends only on its integer grid coordinates.
+      // Reuse the exact Float64 hash, keeping the original interpolation
+      // and octave summation order; the mipmapped foam bytes stay identical.
+      const octaves=[16,8,4,2,1].map(size=>{
+        const side=128/size,table=new Float64Array(side*side);
+        for(let y=0;y<side;y++)for(let x=0;x<side;x++)
+          table[y*side+x]=((Math.sin(x*73+y*161+size)*4587.3)%1+1)%1;
+        return {size,side,table,weight:Math.sqrt(size)};
+      });
+      for(let j=0;j<128;j++)for(let i=0;i<128;i++){
+        let n=0;
+        for(const {size,side,table,weight} of octaves){
+          const x=Math.floor(i/size),y=Math.floor(j/size),u=i/size-x,v=j/size-y;
+          const y0=y*side,y1=((y+1)%side)*side,x1=(x+1)%side;
+          n+=((1-u)*((1-v)*table[y0+x]+v*table[y1+x])+u*((1-v)*table[y0+x1]+v*table[y1+x1]))*weight;
+        }
+        grain[j*128+i]=n*22.6;
       }
-      grain[j*128+i]=n*22.6;
     }
+    yield;grainCached(grain);
     yield;const bubbles=new T.DataTexture(grain,128,128,T.RedFormat);
     yield;bubbles.wrapS=bubbles.wrapT=T.RepeatWrapping;yield;bubbles.magFilter=T.LinearFilter;
     yield;bubbles.generateMipmaps=true;yield;bubbles.minFilter=T.LinearMipMapLinearFilter;yield;bubbles.needsUpdate=true;
@@ -8435,11 +8451,12 @@ function pressureLineView(g,live,d,hardware,player){
   supplyBand(.745,1.41,teal,.12);
   // Trim both translucent skins to the curved saddle instead of putting
   // a flat end cap across the water. Flow samples run from wall to intake.
+  const feedStations=new Map();
   function feedSkin(r,seat){
     const geo=new T.TubeGeometry(supply,48,r,32,false),p=geo.attributes.position;
     for(let i=0;i<p.count;i++){
-      const u=geo.attributes.uv.getX(i),at=supply.getPointAt(u);
-      const scale=1-.25*T.MathUtils.smoothstep(u,.62,.86);
+      const u=geo.attributes.uv.getX(i);let station=feedStations.get(u);if(!station){station={at:supply.getPointAt(u),scale:1-.25*T.MathUtils.smoothstep(u,.62,.86)};feedStations.set(u,station)}
+      const {at,scale}=station;
       const z=at.z+(p.getZ(i)-at.z)*scale;
       const x=at.x+(p.getX(i)-at.x)*scale;
       const edge=168+Math.sqrt(Math.max(0,seat*seat-(z+2.5)**2));
