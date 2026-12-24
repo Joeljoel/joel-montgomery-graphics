@@ -172,6 +172,18 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         if(!seatWest())return;
         if(!baked){tuckGapEnd(g);carveEastPipe(g)}
         live.add(outcrop);
+        // The old gap bank was intentionally folded to a single point
+        // when gap-banks.js replaced it. After the validated WestOutcrop
+        // takes over the Wave_Wall span, every remaining triangle is
+        // degenerate. Retire that draw and its exclusively owned buffers.
+        let collapsed=isolated&&m.parent===live&&m.geometry===geo&&geo.index?.count===west+bank;
+        const retired=geo.attributes.position;
+        for(let i=firstBank;collapsed&&i<retired.count;i++)
+          if(retired.getX(i)!==-11||retired.getY(i)!==4||retired.getZ(i)!==-68)collapsed=false;
+        if(collapsed){
+          m.removeFromParent();geo.dispose();d.enableWaveWestFit();return;
+        }
+        // Unexpected future geometry retains the previous guarded fallback.
         geo.setDrawRange(west,bank);
         // mergeGeometries appends Gap_Bank after Wave_Wall. After the
         // permanent WestOutcrop replacement, retain only the exact bank

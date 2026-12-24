@@ -2,7 +2,7 @@ import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.755.0-dev';
-import {pondSpineOccluders} from './works-occlusion.js?v=0.887.0-dev';
+import {pondSpineOccluders} from './works-occlusion.js?v=0.892.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
@@ -37,7 +37,7 @@ import {worksPitView} from './works-pit-view.js?v=0.824.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.891.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.894.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.809.0-dev';
@@ -5394,6 +5394,48 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       scallopAt[k]=.61*Math.sin(v*.87+.37)+.29*Math.cos(v*1.33)+.34*Math.sin(v*.44+2);
       const sheen=.5+.5*Math.sin(v*2.19+1.5*Math.sin(u*2.4)+u*4.3);sheenAt[k]=.966+.096*sheen**4;
     }
+    // Conservative visible patch update. Keep the full one-ring normal halo. Heights in active ordinary
+    // play are in [base, base + 4], or the fixed bed plus at most .163m.
+    yield;const wavePatchBoxes=[],wavePatchBits=new Uint8Array(NV);
+    yield;const wavePatchFrustum=new T.Frustum(),wavePatchMatrix=new T.Matrix4(),patchPoint=new T.Vector3();
+    yield;let patchMask=null,patchT=0,patchAmount=0,patchEdge=0,patchBack=0,patchSoak=0;
+    yield;const lookupSample={};
+    yield;for(let r=0;r<rows.length-1;r+=8)for(let j=0;j<cols;j+=8){
+      yield;const r1=Math.min(rows.length-1,r+8),j1=Math.min(cols,j+8),box=new T.Box3();
+      yield;for(let i=r;i<=r1;i++)for(let k=j;k<=j1;k++){
+        const at=(rows[i].base+k)*3;
+        patchPoint.set(PX[at],Math.min(surface0,rows[i].floorY)-.25,PX[at+2]);box.expandByPoint(patchPoint);
+        patchPoint.y=Math.max(surface0+4,rows[i].floorY+.25);box.expandByPoint(patchPoint);
+      }
+      yield;box.expandByScalar(.004);yield;wavePatchBoxes.push({r,r1,j,j1,box});
+    }
+    yield;const wavePatchActive=new Uint16Array(wavePatchBoxes.length);
+    function wavePatchMask(camera){
+      surface.updateWorldMatrix(true,false);camera.updateMatrixWorld();
+      wavePatchFrustum.setFromProjectionMatrix(wavePatchMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(surface.matrixWorld));
+      let n=0;
+      for(let i=0;i<wavePatchBoxes.length;i++)if(wavePatchFrustum.intersectsBox(wavePatchBoxes[i].box)){
+        wavePatchActive[n++]=i;
+        if(n>=wavePatchBoxes.length*.80)return null;
+      }
+      wavePatchBits.fill(0);
+      for(let i=0;i<n;i++){const {r,r1,j,j1}=wavePatchBoxes[wavePatchActive[i]];
+        const c0=Math.max(0,j-1),c1=Math.min(cols,j1+1);
+        for(let i=Math.max(0,r-1);i<=Math.min(rows.length-1,r1+1);i++)wavePatchBits.fill(1,rows[i].base+c0,rows[i].base+c1+1);
+      }
+      let count=0;for(const q of wavePatchBits)count+=q;
+      return count<NV*.80?wavePatchBits:null;
+    }
+    // Only foam/waterfall contact reads the rendered height attribute.
+    // Off-frustum vertices still have the exact current Float32 height on demand.
+    const heightAttribute={getY(k){
+      if(!patchMask||patchMask[k])return xyz.getY(k);
+      const {u,floorY}=rows[Math.floor(k/(cols+1))],swell=W.sample(u,crossAt[k],patchT,patchAmount,marginAt[k],lookupSample);
+      const wash=Math.min(1,(o.waterU-patchEdge)/1.2)*fade((o.waterU+1.6-u)/1.6);
+      const wet=u-patchEdge+scallopAt[k]*patchSoak+lookupSample.bend*wash;
+      const film=wash*fade(wet+.2)*(.053+.11*(1-patchBack)*Math.max(0,1-Math.abs(wet-.6)/1.5));
+      return Math.fround(Math.max(surface0+swell,floorY+.015+film));
+    }};
     yield;const IX=skin.index.array;
     // Certify the unchanged regular index order once. If a future pool
     // has custom triangles, retain the generic exact normal calculation.
@@ -5473,17 +5515,21 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
       N.needsUpdate=true;
     }
-    function surfaceTick(t,amount){
+    function surfaceTick(t,amount,camera=null){
       const on=amount>0;
       // Only the shader clock changes while calm. Leave the level mesh cached.
       quietTime.value=on?-1:t;
-      if(!on&&wasActive===false)return;
+      if(!on&&wasActive===false){patchMask=null;return}
       wasActive=on;clock.value=t*W.speed;
       const prof=globalThis.__waveProf,t0=prof?performance.now():0;
       const edge=on?o.waterU+(W.edge(t)-o.waterU)*amount:o.waterU;
       const p=W.phase(t),back=fade((p-W.upShare)/.56);
       const stainOn=globalThis.__wetShore!==false;  // test switch only
       const returning=fade((p-.32)/.41),churnTime=Math.max(fade(1-p*2.4),fade((p-.83)/.17)),soak=1-.58*amount;
+      patchMask=camera&&on&&amount<=1&&Number.isFinite(t)&&Math.abs(t)<1e7?wavePatchMask(camera):null;
+      patchT=t;patchAmount=amount;patchEdge=edge;patchBack=back;patchSoak=soak;
+      const mask=patchMask;
+      if(prof)prof.patchVertices=(prof.patchVertices||0)+(mask?mask.reduce((a,b)=>a+b,0):NV);
       for(let r=0;r<rows.length;r++){
         const {u,base,floorY}=rows[r],[tr,tg,tb]=tint[r];
         // All possible crest bends are within +/- 0.53. On an offshore
@@ -5496,7 +5542,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
           if(first===last?(near>2.761||far< -1.931):last===first+1&&near>2.761&&far< -1.931){
             const y=Math.max(surface0,floorY+.015);
             for(let j=0;j<=cols;j++){
-              const k=base+j,q=k*4,shine=sheenAt[k];
+              const k=base+j;if(mask&&!mask[k])continue;const q=k*4,shine=sheenAt[k];
               PX[3*k+1]=y;PD[k]=0;PC[q]=tr*shine;PC[q+1]=tg*shine;PC[q+2]=tb*shine;PC[q+3]=1;
             }
             continue;
@@ -5507,7 +5553,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
           {
             const bed=floorY+.015;
             for(let j=0;j<=cols;j++){
-              const k=base+j,swell=W.sample(u,crossAt[k],t,amount,marginAt[k],sample,true);
+              const k=base+j;if(mask&&!mask[k])continue;const swell=W.sample(u,crossAt[k],t,amount,marginAt[k],sample,true);
               const froth=amount*(sample.envelope*(.53*sample.peak**4));
               PX[3*k+1]=Math.max(surface0+swell,bed);PD[k]=froth;
               c.r=tr;c.g=tg;c.b=tb;const foamMix=fade(froth*.28);if(foamMix)c.lerp(foam,foamMix);
@@ -5520,7 +5566,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         const wash=Math.min(1,(o.waterU-edge)/1.2)*fade((o.waterU+1.6-u)/1.6);
         const churn=fade((u-o.waterU+1)/1.1)*fade((o.waterU+4-u)/3)*churnTime;
         for(let j=0;j<=cols;j++){
-          const k=base+j,v=vAt[k];
+          const k=base+j;if(mask&&!mask[k])continue;const v=vAt[k];
           const swell=on?W.sample(u,crossAt[k],t,amount,marginAt[k],sample):0;
           const wet=u-edge+scallopAt[k]*soak+(on?sample.bend*wash:0);
           const toe=on?fade((wet+.69)*2.15):1,depth=fade(wet/6.4);
@@ -5622,7 +5668,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       // Wet-shore history clock: tracked every frame, even while the surface itself is skipped offscreen.
       if((cut?.swell??Number(W.on()))>0){if(wetSince===null||t<wetSince)wetSince=firstWave?-Infinity:t}else wetSince=null;
       firstWave=false;
-      if(seeSurface)surfaceTick(t,cut?.swell??Number(W.on()));
+      if(seeSurface)surfaceTick(t,cut?.swell??Number(W.on()),show?.final?show.camera:null);
       if(prof){const n=P();prof.surface=(prof.surface||0)+n-q;q=n}
       if(seeSurface)spill(t,cut?.swell??Number(W.on()));else spume.visible=false;
       if(prof){const n=P();prof.spill=(prof.spill||0)+n-q;q=n;if(!seeSurface)prof.skipSurface=(prof.skipSurface||0)+1;if(!seeFall)prof.skipFall=(prof.skipFall||0)+1}
@@ -5646,7 +5692,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(seeFall)fallTick?.(t,cut?.spill??Number(W.on()),cut?.fallTail);
       if(prof){const n=P();prof.fall=(prof.fall||0)+n-q;prof.frames=(prof.frames||0)+1}
     };
-    yield;const foamHeight=(x,z)=>W.contact(x,z,0,xyz);
+    yield;const foamHeight=(x,z)=>W.contact(x,z,0,heightAttribute);
     yield;let fallTick=null;
     yield;{
       yield;const F=o.waterfall,fall=waveFall({fall:F,base:surface0,height:foamHeight}),{curtain,spray}=fall;
@@ -7089,11 +7135,13 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   function waveShow(camera){
     const B=d.pools?.wave?.waves?.viewBounds;if(!B)return null;
     camera.updateMatrixWorld();camera.getWorldDirection(coneAxis);
-    waveShown.surface=mayShow(camera,...B.surface);
+    waveShown.camera=camera;waveShown.surface=mayShow(camera,...B.surface);
     waveShown.fall=B.fall.some(([o,sp])=>mayShow(camera,o,sp));
     return waveShown;
   }
-  yield;const draw=(s,camera)=>{
+  yield;let pendingWave=null;
+  yield;const draw=(s,camera,deferWave=false)=>{
+    pendingWave=null;
     const off=globalThis.__benchOff;
     cast.sync(!!(d.active&&d.opening?.playing));
     g.visible=live.visible=supply.visible=!!d.active;
@@ -7168,11 +7216,17 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     fwShut(opened,d.shutterFlash||0,d.worksCue.pending,works.online,s.time,s.free||camera.position);
     hydro(s.time,age);
     const f=d.feed.spout,base=Math.max(level,0);
-    if(!off?.wave)waveView?.(s?.time||0,age&&age<23.25?{swell:1,spill:1}:cut,
-      // v0.431: skip the pool's heavy presentation only on the ordinary follow camera when it clearly cannot be seen.
-      // Opening shots, cutaways and Photo Flight always update (their lens or pose may change after this call).
-      age||cut||s.free||globalThis.__waveGate===false?null:waveShow(camera));
-    wakes.draw();
+    // Only ordinary real gameplay while the waves are active can defer
+    // the water presentation to the final camera. Warm/menu/cinematic poses
+    // retain the original timing and fully refreshed mesh.
+    const waveTime=s?.time||0,waveCut=age&&age<23.25?{swell:1,spill:1}:cut;
+    if(deferWave&&d.pools.wave.waves.on()&&!age&&!cut&&!s.free&&globalThis.__waveGate!==false){
+      pendingWave={t:waveTime,cut:waveCut,off:!!off?.wave};
+    }else{
+      if(!off?.wave)waveView?.(waveTime,waveCut,
+        age||cut||s.free||globalThis.__waveGate===false?null:waveShow(camera));
+      wakes.draw();
+    }
     {
       const t=s?.time||0,F=fountainView;
       const age=cut?.fountain??(offline?4:0);
@@ -7258,10 +7312,15 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     glints.offset.set(time*.038,.004*Math.sin(time*.5));
   };
   // The happy shots borrow an open park for the length of one draw.
-  yield;const shell=(s,camera,warm)=>{
-    try{draw(montage.active&&d.active?montage.present(s,warm):s,camera)}finally{montage.restore()}
+  yield;const shell=(s,camera,warm,deferWave=false)=>{
+    try{draw(montage.active&&d.active?montage.present(s,warm):s,camera,deferWave&&!montage.active)}finally{montage.restore()}
   };
   yield;shell.montage=montage;
+  yield;shell.finishWave=camera=>{
+    const p=pendingWave;pendingWave=null;if(!p)return;
+    if(!p.off){const show=waveShow(camera);if(show){show.final=true;try{waveView?.(p.t,p.cut,show)}finally{show.final=false}}else waveView?.(p.t,p.cut,null)}
+    wakes.draw();
+  };
   yield;shell.pondOccluders=()=>d.active&&live.visible?pondSpineProof():null;
   yield;shell.chooseSpatial=(camera,renderer)=>{if(d.active)chooseSpatialBatches([...railCells,shellCells],camera,scene,renderer)};
   yield;galleryOccluders.sort((a,b)=>a.z-b.z);

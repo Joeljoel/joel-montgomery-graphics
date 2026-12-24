@@ -1988,7 +1988,7 @@ null].map((spot,i,spots)=>{
   const priorGroups=(1<<expandedGroups.reduce((total,group)=>total+group.length,0))-1;
   const allGroups=(1<<[...expandedGroups,...reinforcedGroups].reduce((total,group)=>total+group.length,0))-1;
   const evac=d.evac={
-    mask:null,groups:0,exit:0,age:null,nextAlert:0,nextRoute:0,nextLob:0,tip:'',tips:new Set(),
+    mask:null,groups:0,exit:0,age:null,nextAlert:0,nextRoute:0,nextLob:0,
     get startersPending(){return this.mask!=null&&(this.mask!==63||this.groups!==allGroups)},
     get pending(){return this.startersPending||bruiser.pending||bruiser.cleanup},
     get offline(){return this.mask!=null},
@@ -2009,7 +2009,7 @@ null].map((spot,i,spots)=>{
           if((groups&had)===had)this.groups|=e.bit;
         }
       }
-      this.nextAlert=this.nextRoute=this.nextLob=0;this.tip='';
+      this.nextAlert=this.nextRoute=this.nextLob=0;
       bruiser.reset(this.mask===63&&this.groups===allGroups&&pending);
       if(bruiser.pending&&Number.isInteger(left)&&left>0&&left<=15){
         bruiser.restoreMask=left;bruiser.hits=3;bruiser.set('cleanup');
@@ -2017,13 +2017,6 @@ null].map((spot,i,spots)=>{
       this.age=null;this.exit=0;doors(!this.pending);
     },
     field(e){return e.ring?'mask':'groups'},
-    // One line the first time each of these joins a chase. The robot count returns after it.
-    introduce(e){
-      const line={armour:'Shield: jump on its head',flyer:'Flyer: jump and Spin, or dodge its dive',
-        thrower:'Thrower: Spin its bomb back'}[e.kind];
-      if(!line||this.tips.has(e.kind))return;
-      this.tips.add(e.kind);this.tip=d.message=line;d.notice=3.2;
-    },
     remaining(e){return this.startersPending&&!(this[this.field(e)]&e.bit)},
     lastStand(){
       if(!this.startersPending)return false;
@@ -3357,7 +3350,6 @@ null].map((spot,i,spots)=>{
     if(bruiser.cleanup)return [bruiser.task,bruiser.target];
     if(bruiser.fighting)return [bruiser.phase==='caught'?'Spin the glowing fuses on its back':'Dodge the brushes · Spin the open back',bruiserTarget];
     if(evac.startersPending&&d.inPlaza(p)){
-      if(d.notice>0&&evac.tip&&d.message===evac.tip)return [evac.tip,evac.target(p)];
       const left=d.starters.filter(e=>evac.remaining(e)).length;
       return ['Protect the guests · '+left+(left===1?' robot':' robots')+' left',evac.target(p)];
     }
@@ -3394,7 +3386,7 @@ null].map((spot,i,spots)=>{
           const left=C.outlets.filter(o=>!(o.bit&C.mask));
           const dist=o=>Math.hypot(p.x-o.x,p.z-o.z);
           const next=left.sort((a,b)=>dist(a)-dist(b))[0];
-          return ['Culverts '+(3-left.length)+'/3 · '+next.name+' · Spin the landed bombs back',next.station.boss];
+          return ['Culverts '+(3-left.length)+'/3 · '+next.name,next.station.boss];
         }
         // v0.87: both walking routes (A outer bank, B island) meet at the north junction; the guards hold the culvert.
         const left=C.guards.filter(e=>!e.cleared);

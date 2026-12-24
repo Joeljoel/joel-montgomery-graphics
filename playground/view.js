@@ -1,5 +1,5 @@
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {worksOccludedRender} from './works-occlusion.js?v=0.887.0-dev';
+import {worksOccludedRender} from './works-occlusion.js?v=0.892.0-dev';
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=0.815.0-dev';
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
 import {wonderAt} from './opening-montage.js?v=0.742.0-dev';
@@ -302,7 +302,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.891.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.894.0-dev';
 import {landView} from './world.js?v=0.788.0-dev';
 import {slideParkView} from './demo.js?v=0.788.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
@@ -1362,7 +1362,7 @@ export function createView(game){
     warmMontage(s,happy);
     const tour=showing?shell?.montage?.frame(camera,happy.montage.time):(shell?.montage?.clear(),null);
     death.ready(s);
-    repair?.(s,camera);world?.(s,camera);shell?.(s,camera);
+    repair?.(s,camera);world?.(s,camera);shell?.(s,camera,false,true);
     // Thrust and impact offsets happen after collision. Fade them out
     // with the Nook blend to hold the fixed lens clear of the fence.
     const followKick=nook?1-smooth(nookTime):1;
@@ -1676,6 +1676,7 @@ export function createView(game){
     thrust.drawJet(s,camera);
     const present=model.visible;
     if(tour&&!tour.joelbot)model.visible=false;
+    shell?.finishWave?.(camera);
     shell?.chooseSpatial?.(camera,renderer);
     worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.());
     model.visible=present;

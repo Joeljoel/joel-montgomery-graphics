@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.891.0-dev';
+const buildVersion='0.896.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -399,7 +399,6 @@ function objectiveContext(task,ringHelp){
   if(shopTarget)return speaker? speaker==='counter'?'W / S · Select   E · Claim   Esc · Back':'E · Continue':shopTarget==='counter'?'E · Upgrades':'E · Talk to '+shopName(shopTarget);
   if(demo.bruiser?.phase==='caught')return 'Spin or Pulse the open panel';
   if(ringHelp||demo.opening?.playing||demo.bruiser?.fighting||demo.bruiser?.cleanup)return task;
-  if(task.includes('Spin the landed bombs'))return 'Spin or Pulse the landed bombs';
   if(task.includes('Spin the coolant switch'))return 'E · Press or Spin/Pulse the coolant switch';
   if(task.includes('Switch powered')||task.includes('Spin · Switch on the staff gate'))return 'E · Press or Spin/Pulse the staff switch';
   if(demo.tutorial?.arenaControl?.active&&player.z>=98)return task;
@@ -408,10 +407,6 @@ function objectiveContext(task,ringHelp){
   if(task==='Summit · Walk into the orange slide')return 'Walk into the slide';
   if(task==='Pumps running · Green exit')return 'Pumps running';
   if(/^(?:E|F|Spin|Ladder · Push|West ladder · Walk out|Stand clear|Cross on green|(?:Jump \+ Ctrl|Ctrl|Hold Shift)|Plugging in|Reeling in|Lowering battery|Installing|Picking up|Setting down|Cable (?:taut|caught)|Zap!|Palm Slide gates opening|Slide straight in|Low clearance|[123] \/ 6|Clear the yard)/i.test(task))return task;
-  if(/Spin the landed bombs back/.test(task)){
-    const end=task.indexOf(' · ');
-    return end<0?'Spin the landed bombs back':task.slice(0,end)+' · Spin the landed bombs back';
-  }
   if(demo.notice&&task===demo.message)return task.split(' · ',1)[0];
   if(/^Filter Works · [0-6] \/ 6 · E to take cable/.test(task))return task;
   if(/^(?:Board piston 1|Ride (?:the first )?piston|Lure a marked claw slam|Keep it dry|Gondola · Stand to ride|Lift · Hold still|Hub lift · Stand still)/.test(task))return task;
@@ -772,7 +767,6 @@ function updatePlazaStarter(e,dt,pack){
         pack.hunting++;if(specialStarter(e))pack.special++;
         evac.nextAlert=waterClock+(e.ring?.16:.31);
       }
-      if(range<22)evac.introduce(e);
       e.followUntil=waterClock+1.95;
       e.lastSeenX=player.x;e.lastSeenZ=player.z;
       if(visible){e.trail=[];e.goal=null;cancelRoute(e)}
@@ -1719,9 +1713,16 @@ function syncClawCue(show){
   clawPromptMode=mode;clawPrompt.hidden=!mode;if(mode)clawWord.innerHTML=mode;
 }
 let throwCounter=null;
-function throwRoom(x,y,z,solids=[wall,...platforms]){
-  return !solids.some(b=>!b.broken&&!b.oneWay&&b.car===undefined&&
-    y+.96>undersideAt(b,x,z)&&y<(b.topAt?b.topAt(x,z):b.h)-.018&&inBounds(b,x,z,.24));
+function throwRoom(x,y,z,solids){
+  const hits=b=>!b.broken&&!b.oneWay&&b.car===undefined&&
+    y+.96>undersideAt(b,x,z)&&y<(b.topAt?b.topAt(x,z):b.h)-.018&&inBounds(b,x,z,.24);
+  // Explicit local carrier-plan lists keep their original order and cost.
+  if(solids!==undefined)return !solids.some(hits);
+  // Footprint candidates retain every custom/moving body and all boxes
+  // that might meet a .24 clearance, in their original order. Preserve
+  // the independent wall and exact vertical/horizontal test.
+  if(!demo?.greybox)return !hits(wall)&&!platforms.some(hits);
+  return !hits(wall)&&!footprintCandidates(x,z,demo.entryHeadlandFit?.wall).some(hits);
 }
 function throwGround(x,z,y,local=platforms,solids){
   let floor=null;
@@ -2331,6 +2332,16 @@ function finishFinger(id,fire=false){
   }
   try{if(node.hasPointerCapture?.(id))node.releasePointerCapture(id)}catch{}
 }
+// iOS can promote rapid taps to native page zoom even when the
+// pointer-down is already claimed. These surfaces are pointer-driven;
+// cancel their native touch-end/double-click default, never ordinary
+// button clicks or scroll gestures in the pause/title/shop menus.
+function preventGameplayTapZoom(e){
+  if(e.cancelable&&e.target instanceof Element&&e.target.closest('canvas,#stick,.touch.controls button'))
+    e.preventDefault();
+}
+document.addEventListener('touchend',preventGameplayTapZoom,{capture:true,passive:false});
+document.addEventListener('dblclick',preventGameplayTapZoom,{capture:true});
 function clearTouches(){
   for(const id of fingers.keys())finishFinger(id);
   clearTouchCombos();setTouchSprint(false);

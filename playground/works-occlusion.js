@@ -113,10 +113,13 @@ export function worksOccludedRender(renderer,scene,camera,walls,arena,pond){
      eye.z<=walls[0].z+.75||eye.z>=walls[1].z-.75){
     renderer.render(scene,camera);return;
   }
+  // Small rigid draws hidden behind the existing certified gallery or Pond walls
+  // also waste CPU/GPU submission. Preserve the former threshold in the Crawler arena.
+  const minVerts=insideArena?4800:24;
   const renderDirect=renderer.renderBufferDirect;
   renderer.renderBufferDirect=function(cam,world,g,m,o,group){
     const p=g.attributes.position,verts=g.index?.count??p?.count??0;
-    if(cam===camera&&verts>=4800&&p?.version===0&&(!o.isInstancedMesh||o.parent?.userData.staticInstances===true||o.parent?.name==='Summit descent hoops')&&!o.isSkinnedMesh&&!o.isBatchedMesh&&
+    if(cam===camera&&verts>=minVerts&&p?.version===0&&(!o.isInstancedMesh||o.parent?.userData.staticInstances===true||o.parent?.name==='Summit descent hoops')&&!o.isSkinnedMesh&&!o.isBatchedMesh&&
        !m.transparent&&m.depthTest&&m.depthWrite&&m.colorWrite&&!m.displacementMap&&
        !g.morphAttributes.position?.length&&!m.clippingPlanes?.length&&
        (m.onBeforeCompile===T.Material.prototype.onBeforeCompile||m.onBeforeCompile[rigid]===true)&&
