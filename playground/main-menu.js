@@ -5,7 +5,7 @@
   const direct=['demo','practice','openingReplay','patrolPreview','perf'].some(k=>q.has(k));
   const allowed=!q.has('openingReplay')&&!q.has('demo')&&!q.has('practice')&&(!q.get('map')||q.get('map')==='greybox');
   let active=allowed&&q.get('menu')!=='0'&&(q.get('menu')==='1'||!direct);
-  let submenu=false,requested=null,failed=false,start=null,subHooks=null,subPending=null,subOrigin=null,starting=false,lastInput=performance.now();
+  let submenu=false,requested=null,failed=false,start=null,subHooks=null,subPending=null,subOrigin=null,starting=false,clickedAt=0,lastInput=performance.now();
   const status=document.querySelector('#title-status'),retry=document.querySelector('#title-retry');
   const main=document.querySelector('#title-main'),confirm=document.querySelector('#title-confirm');
   const resume=document.querySelector('#title-continue'),newGame=document.querySelector('#title-new');
@@ -13,12 +13,42 @@
   // Solid black LOADING… cover. It answers an accepted New Game or Continue in
   // the same task, then outlives the dialog over the checkpoint's first draw.
   const veil=document.querySelector('#title-veil');
-  // Optional artwork for the cover: {play(),stop()}. Nothing ever waits for it.
+  // Fetch the complete approved painted loop as soon as the title appears.
+  // Animated WebP has no video autoplay restrictions. A fresh object URL on
+  // each play starts the loop anew without downloading or decoding it in advance.
+  const motionURL='./assets/LoadingJoelbot.webp?v=842',posterURL='./assets/LoadingJoelbotStill.jpg?v=840';
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  let warmed=null,artNode=null,artObjectURL=null,artGeneration=0;
+  const warmArt=()=>warmed??=(fetch(motionURL,{priority:'high'}).then(r=>r.ok?r.blob():null).catch(()=>null));
+  if(active)warmArt();
+  function stopArt(){
+    artGeneration++;
+    if(artNode){if(artNode.tagName==='VIDEO')artNode.pause();artNode.remove();artNode=null}
+    if(artObjectURL){URL.revokeObjectURL(artObjectURL);artObjectURL=null}
+  }
+  function fallbackVideo(run){
+    if(run!==artGeneration||!artNode)return;
+    const v=document.createElement('video');v.id='title-loading-art';v.muted=true;v.defaultMuted=true;v.playsInline=true;v.loop=true;v.preload='auto';v.setAttribute('playsinline','');v.setAttribute('aria-hidden','true');v.poster=posterURL;v.src='./assets/LoadingJoelbot.mp4?v=840';
+    artNode.replaceWith(v);artNode=v;v.play().catch(()=>{});
+  }
+  globalThis.joelLoadingArt={
+    play(){
+      stopArt();const run=artGeneration;
+      const im=document.createElement('img');im.id='title-loading-art';im.alt='';im.setAttribute('aria-hidden','true');im.src=posterURL;im.decoding='async';im.fetchPriority='high';veil.prepend(im);artNode=im;
+      if(reduce.matches)return;
+      warmArt().then(blob=>{if(run!==artGeneration||artNode!==im)return;
+        im.onerror=()=>fallbackVideo(run);
+        if(blob)artObjectURL=URL.createObjectURL(blob);
+        im.src=artObjectURL||motionURL;
+      });
+    },
+    stop:stopArt
+  };
   function art(call){try{globalThis.joelLoadingArt?.[call]?.()}catch(e){console.warn('Loading art',e)}}
   // Live hero: optional, and always behind the still until its first frame.
   let stage=null,openStage=null,veilTimer=0;
   function startStage(){
-    if(!active||requested)return;
+    if(!active||requested||submenu||subPending)return;
     if(!stage){
       const open=openStage;if(!open)return;
       openStage=null;
@@ -45,6 +75,17 @@
     return pending.then(r=>r?new Response(r.bytes,{status:200,headers:r.headers}):fetch(url,opts));
   }
   const idle=()=>active&&!submenu&&!requested&&!document.hidden&&performance.now()-lastInput>450;
+  // The title has first claim on the main thread. Background parsing/fetching
+  // can begin, but synchronous game construction waits for a click or genuine
+  // menu inactivity. Early clicks do not wait for the idle timeout.
+  function buildSlot(ms=2800,menuBindings=false){
+    return new Promise(resolve=>{
+      // Options may need the existing menu handlers, but never the 3D world.
+      // Once a submenu is open, leave synchronous scene creation waiting.
+      const check=()=>{if(!active||requested||failed||(menuBindings&&subPending)||(!submenu&&!subPending&&!document.hidden&&performance.now()-lastInput>=ms))resolve();else setTimeout(check,35)};
+      check();
+    });
+  }
   function preloadScores(){
     const run=async()=>{
       if(!idle())return;
@@ -69,20 +110,28 @@
   function page(which){main.hidden=which!=='main';confirm.hidden=which!=='confirm';focus(which==='main'?(resume.disabled?newGame:resume):document.querySelector('#title-cancel'))}
   function back(){if(!confirm.hidden)page('main')}
   function commit(){
-    if(!active||!requested||!start||starting)return;
-    starting=true;
+    if(!active||!requested||!start||starting||failed)return;
+    starting=true;stage?.stop();
     const choice=requested;
-    document.body.append(veil);
-    active=false;stage?.stop();
-    document.body.classList.remove('title-active','title-submenu','title-live');
-    dialog.close();loading.hidden=true;
-    clearTimeout(veilTimer);veilTimer=setTimeout(()=>{veil.classList.remove('covered');veilTimer=setTimeout(()=>art('stop'),340)},70);
-    try{start(choice)}catch(e){console.error(e);loading.hidden=false;document.querySelector('#park-phase').textContent='Couldn’t start the game. Reload to try again.';document.querySelector('#park-retry').hidden=false}
+    async function reveal(){
+      if(failed)return false;
+      document.body.append(veil);
+      active=false;
+      document.body.classList.remove('title-active','title-submenu','title-live');
+      dialog.close();loading.hidden=true;
+      veil.classList.remove('covered');
+      await new Promise(resolve=>{clearTimeout(veilTimer);veilTimer=setTimeout(resolve,340)});
+      art('stop');starting=false;return true;
+    }
+    Promise.resolve().then(()=>start(choice,{clickedAt,reveal})).catch(error=>{
+      if(active){globalThis.joelTitle.fail(error);return}
+      console.error(error);loading.hidden=false;document.querySelector('#park-phase').textContent='Couldn’t start the game. Reload to try again.';document.querySelector('#park-retry').hidden=false;starting=false;
+    });
   }
   function play(choice){
     if(requested||starting)return;
     if(failed){focus(retry);return}
-    requested=choice;lastInput=performance.now();message('');
+    requested=choice;clickedAt=lastInput=performance.now();message('');
     clearTimeout(veilTimer);dialog.append(veil);veil.classList.add('covered');
     stage?.stop();art('play');
     for(const b of dialog.querySelectorAll('button'))if(b!==retry)b.disabled=true;
@@ -96,13 +145,13 @@
   }
   function openSubs(page,origin){
     if(requested||submenu)return;
-    subOrigin=origin;
+    subOrigin=origin;stage?.stop();
     if(!subHooks){subPending=page;message('Preparing menu…');return}
     submenu=true;document.body.classList.add('title-submenu');
     subHooks.open(page);
   }
   globalThis.joelTitle={
-    get active(){return active},get allowed(){return allowed},get submenu(){return submenu},get idle(){return idle()},
+    get active(){return active},get settling(){return starting},buildSlot,get allowed(){return allowed},get submenu(){return submenu},get idle(){return idle()},
     enter(){if(!allowed||active||!start)return false;showTitle();return true},
     progress(){if(active&&!requested&&!start&&!submenu)message('Preparing Splash Heights…')},
     bindStage(open){openStage=open;startStage()},
@@ -111,7 +160,7 @@
     ready(fn){start=fn;if(!active)return;if(requested)leave();else{message('');preloadScores()}},
     fail(error){if(!active)return;console.error(error);failed=true;veil.classList.add('failed');art('stop');message('Couldn’t load the park. Try again.');retry.hidden=false;retry.disabled=false;focus(retry)},
     bindSubmenus(hooks){subHooks=hooks;if(active&&subPending){const p=subPending;subPending=null;openSubs(p,subOrigin)}},
-    returnFromSubmenu(){submenu=false;document.body.classList.remove('title-submenu');lastInput=performance.now();message(start?'':'Preparing Splash Heights…');focus(subOrigin||newGame)},
+    returnFromSubmenu(){submenu=false;document.body.classList.remove('title-submenu');lastInput=performance.now();message(start?'':'Preparing Splash Heights…');focus(subOrigin||newGame);startStage()},
     fetchScore
   };
   function showTitle(){
@@ -129,7 +178,7 @@
   }
   addEventListener('resize',fit);
   dialog.addEventListener('focusin',mark);
-  dialog.addEventListener('pointerover',e=>{const b=e.target.closest('button');if(e.pointerType==='mouse'&&b&&!b.disabled)focus(b)});
+  dialog.addEventListener('pointerover',e=>{const b=e.target.closest('button');if(e.pointerType==='mouse'&&b&&!b.disabled){lastInput=performance.now();focus(b)}});
   dialog.addEventListener('pointerdown',()=>lastInput=performance.now());
   let pressed=false;
   dialog.addEventListener('click',e=>{
@@ -154,6 +203,7 @@
   dialog.addEventListener('cancel',e=>{e.preventDefault();back()});
   window.addEventListener('keydown',e=>{
     if(!active||submenu||e.metaKey||e.altKey||e.ctrlKey)return;
+    if(requested&&e.code!=='Tab'&&!(failed&&['Enter','Space','NumpadEnter'].includes(e.code))){e.preventDefault();e.stopImmediatePropagation();return}
     lastInput=performance.now();
     globalThis.joelAudio?.menuUnlock?.();
     e.stopImmediatePropagation();

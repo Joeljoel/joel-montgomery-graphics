@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.837.0-dev';
+const buildVersion='0.842.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -2506,7 +2506,7 @@ function openWardrobe(){
   wardrobe.open(equipped);
 }
 function press(key){
-  if(globalThis.joelTitle?.active)return;
+  if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling)return;
   if(finale?.active)return;
   // E can return without entering the held-key set: consume its edge for visuals too.
   if(key==='KeyE')costumeUse++;
@@ -2731,7 +2731,7 @@ function showCredits(open){
   showPausePage(open?'credits':'main',true,open?document.querySelector('#credits-back'):creditsButton);
 }
 function pauseGame(){
-  if(globalThis.joelTitle?.active||deathRun)return;
+  if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling||deathRun)return;
   closeChat();
   if(paused||openingReplay&&(!replayStarted||replayLeaving||demo?.opening?.playing))return;
   padStop();gamepad.repeat=.28;paused=true;
@@ -3165,7 +3165,7 @@ addEventListener('gamepaddisconnected',e=>{if(e.gamepad?.index===gamepad.index){
 // a keydown; it must not also resume.
 let lockPauseAt=-1e9;
 onkeydown=e=>{
-  if(globalThis.joelTitle?.active&&!globalThis.joelTitle.submenu)return;
+  if(globalThis.joelTitle?.settling||globalThis.joelTitle?.active&&!globalThis.joelTitle.submenu)return;
   if(deathRun){deathScreen.key(e);return}
   if(speaker==='counter'){
     if(e.code==='Tab')return;
@@ -3271,7 +3271,7 @@ function releaseMouse(){
   }
 }
 function captureMouse(){
-  if(globalThis.joelTitle?.active)return;
+  if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling)return;
   if(deathRun||speaker||labOn||fitting||finale?.waiting||paused||locked||requesting||unlocking||!canvas.requestPointerLock||document.hidden||
      document.hasFocus?.()===false||globalThis.matchMedia?.('(pointer:coarse)').matches)return;
   restoreLockOnFocus=true;
@@ -5131,7 +5131,7 @@ onblur=()=>{gamepad.away=true;padLostFocus();clearTouches();mouseSpin=false;phys
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTouches();padLostFocus();syncClawCue(false)}previous=0;accumulator=0;samples.length=0;fpsReset();globalThis.joelAudio?.grind(0)});
 if(openingReplay)greybox.parkSave.skip('opening-replay');
 else {lands?.parkSave.load();greybox?.parkSave.load()}
-const saveRealRun=()=>{if(globalThis.joelTitle?.active)return;if(!isolatedGame&&!replayPreview&&demo?.land)demo.parkSave.save({existingOnly:!!demo.greybox})};
+const saveRealRun=()=>{if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling)return;if(!isolatedGame&&!replayPreview&&demo?.land)demo.parkSave.save({existingOnly:!!demo.greybox})};
 addEventListener('pagehide',saveRealRun);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveRealRun()});
 const params=new URLSearchParams(location.search);
@@ -5189,7 +5189,7 @@ async function startGame(createView,sceneReady){
   if(title?.allowed){
     // The menu backdrop is this park through its own camera, once it is ready.
     title.bindStage?.(async()=>(await import('./title-scene.js?v=0.828.0-dev-hub1')).titleStage({view,clock:()=>waterClock,allowed:()=>!demo?.opening?.playing}));
-    title.ready(choice=>{
+    title.ready(async (choice,transition)=>{
       if(returningToTitle){
         // Re-enter through the real saved checkpoint, with no stale combat or
         // test state; retain current options and the already-warmed renderer.
@@ -5199,7 +5199,23 @@ async function startGame(createView,sceneReady){
       if(choice==='new'){greybox.clear();reset('greybox')}
       else if(returningToTitle)reset('greybox');
       returningToTitle=false;
-      paused=false;previous=accumulator=0;gamepad.baseline=true;
+      // Warm the exact checkpoint before gameplay. Keep the simulation, music and
+      // controls stopped under the cover; render only, using zero elapsed time.
+      paused=true;previous=accumulator=0;
+      clearTouches();keys.clear();physicalKeys.clear();padStop();gamepad.baseline=true;
+      const readyAt=performance.now(),minUntil=Math.max((transition?.clickedAt??readyAt)+1500,readyAt+900),maxUntil=Math.max(minUntil,readyAt+2200);
+      let lastDone=-1,quietAt=readyAt;
+      for(;;){
+        await startupFrame();
+        render(0);
+        const now=performance.now(),loads=globalThis.joelParkAssets,done=loads?.done??0;
+        if(done!==lastDone){quietAt=now;lastDone=done}
+        if(now>=maxUntil||now>=minUntil&&(!loads?.pending||now-quietAt>=350))break;
+        await new Promise(resolve=>setTimeout(resolve,200));
+      }
+      if(transition?.reveal&&!(await transition.reveal()))return;
+      clearTouches();keys.clear();physicalKeys.clear();padStop();gamepad.baseline=true;
+      paused=false;previous=accumulator=0;
       globalThis.joelAudio?.pause?.(false);audioLab?.pause(false);
       frame(performance.now());captureMouse();
     });
