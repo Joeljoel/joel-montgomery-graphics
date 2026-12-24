@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.940.0-dev';
+const buildVersion='0.942.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -517,8 +517,9 @@ function collect(dt){
     const title=demo.greybox?'':(demo.land?(demo.across?'Canyon Passage':'Splash Heights Demo'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
     if(score.textContent!==title)score.textContent=title;
     const fleet=demo.spares;
-    const ringHelp=fleet&&(flight==='ordinary'||flight==='float')&&!airborne&&!scout&&!demo.opening?.playing&&(
-      fleet.rider?'Space or Ctrl · Leave raft':fleet.nearest(player,waterClock,flight==='float')?'E · Board raft':null);
+    const ringEligible=fleet&&(flight==='ordinary'||flight==='float')&&!airborne&&!scout&&!demo.opening?.playing;
+    const nearbyRing=ringEligible&&!fleet.rider?fleet.nearest(player,waterClock,flight==='float'):null;
+    const ringHelp=ringEligible&&(fleet.rider?'Space or Ctrl · Leave raft':nearbyRing?'E · Board raft':null);
     objectiveHud();
     const goal=ringHelp||demo.opening?.playing?null:demo.objective(player);
     let task=objectiveContext(ringHelp||(goal?goal[0]:'Space · Skip'),ringHelp);
@@ -543,7 +544,21 @@ function collect(dt){
       if(offer){
         if(offer.ready){
           const merchant=shopTarget&&shopTarget!=='counter'?demo.shop?.merchants?.find(m=>m.name===shopTarget):null;
-          if(merchant)offer.anchor={x:demo.origin+merchant.x,y:merchant.y??player.y,z:merchant.z};
+          if(nearbyRing&&ringHelp==='E · Board raft'){
+            // The board action and glyph refer to the same selected ring.
+            offer.ring=nearbyRing;
+            const q=fleet.position(nearbyRing,waterClock);
+            offer.anchor={x:demo.origin+q.x,y:q.y,z:q.z,promptLift:.75};
+          }else if(merchant){
+            const q=merchant.pose?.()||merchant;
+            offer.anchor={x:demo.origin+q.x,y:q.y??player.y,z:q.z,promptLift:1.75};
+          }else if(shopTarget==='counter'){
+            const upper=demo.shop.terrace?.open(player)&&demo.shop.terrace.inside(player);
+            const q=upper?demo.shop.terrace.point(0,-3.32):demo.shop.row[1].point(0,-4.57);
+            offer.anchor={x:demo.origin+(upper?q.x:q[0]),y:upper?20:8,z:upper?q.z:q[1],promptLift:upper?1.75:2.0};
+          }else if(offer.label==='Change outfit'&&demo.shop?.target){
+            offer.anchor={...demo.shop.target,y:player.y,promptLift:.65};
+          }
           useOffer=offer;
         }
         if(task)task=offer.rest;
@@ -2718,13 +2733,21 @@ function syncUsePrompt(){
     clawOwnsPlayer()||crawlerLock()||!demo?.active||demo.transfer||demo.opening?.playing;
   // Mirror the states in which press() and spinAttack() refuse the action.
   const busy=useOffer?.action==='spin'?dazed||hero||demo?.carrying:airborne||attack||slide||hero||dazed;
-  if(off||!useOffer||busy)useChip.hide(now,!!off);
-  else useChip.show(actionGlyph(useOffer.action),useOffer.label,now);
-  if(useNode.hidden||!useOffer)return;
-  // Float over the object, or over Joelbot when the offer has no fixed point.
-  const a=useOffer.anchor,spot=view?.screenPoint?.(a?a.x:player.x,(a?.y??player.y)+1.7,a?a.z:player.z);
-  const x=spot?Math.max(.2,Math.min(.8,spot.x)):.5,y=spot?Math.max(.24,Math.min(.62,spot.y)):.6;
-  useNode.style.transform='translate(-50%,-100%) translate('+(x*innerWidth).toFixed(1)+'px,'+(y*innerHeight).toFixed(1)+'px)';
+  if(off||!useOffer||busy){useChip.hide(now,!!off);return}
+  // Project the actual target; a moving ring stays attached to its own world position.
+  let a=useOffer.anchor;
+  if(useOffer.ring&&demo.spares){
+    const q=demo.spares.position(useOffer.ring,waterClock);
+    a={x:demo.origin+q.x,y:q.y,z:q.z,promptLift:.75};
+  }
+  const spot=view?.screenPoint?.(a?a.x:player.x,(a?.y??player.y)+(a?.promptLift??1.3),a?a.z:player.z);
+  if(!spot||spot.x<0||spot.x>1||spot.y<0||spot.y>1){useChip.hide(now,true);return}
+  useChip.show(actionGlyph(useOffer.action),useOffer.label,now);
+  // Prevent only the chip itself from clipping, not the target moving across the screen.
+  const half=useNode.offsetWidth/2+4,top=useNode.offsetHeight+4;
+  const x=Math.max(half,Math.min(innerWidth-half,spot.x*innerWidth));
+  const y=Math.max(top,Math.min(innerHeight-4,spot.y*innerHeight));
+  useNode.style.transform='translate(-50%,-100%) translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';
 }
 function refreshControlDiagram(){
   if(controlsPage.hidden)return;

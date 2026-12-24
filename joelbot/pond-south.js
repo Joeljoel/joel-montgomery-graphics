@@ -3,6 +3,10 @@ import {quarry} from './pond-entrance.js?v=0.866.0-dev';
 // fitted sandstone in front of it. Scalloped_banks is only read here: works-occlusion.js certifies its
 // exact bytes. Art only, so the pond's collision, water and plants stay as they were.
 export const SOUTH={from:-86.75,to:-64,low:20.7,high:32};
+// Past the open east end: odd stones [from, to, foot, rise, relief] that sink into the plain sheet, bare wall between.
+const JOIN=[[-65.1,-63.4,20.6,1.05,.6],[-65,-64,21.75,.8,.75],[-66.3,-64.7,22.5,1.25,.9],[-64.45,-63.5,22.75,.65,.4],
+  [-67.7,-65.9,23.7,.8,.95],[-64.8,-63,24.5,1.3,.55],[-65.7,-64.3,25.95,1,.8],[-64.1,-63.3,26.2,.6,.35],
+  [-65.1,-62.8,27.1,.75,.45],[-65.3,-63.9,28.05,1.35,.7],[-63.65,-62.8,28.9,.65,.3],[-65.7,-64.5,29.55,.9,.8]];
 const mix=(a,b,t)=>a+(b-a)*t,clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
 const X=-87,Y=20,W=101,H=55,STEP=.25; // sample grid over the wall
 const grid=(a,x,y)=>{
@@ -34,13 +38,13 @@ function survey(sheet){
   return {face:(x,y)=>grid(face,x,y),reach:x=>{const c=Math.max(0,Math.min(W-1.001,(x-X)/STEP)),i=Math.floor(c);return mix(reach[i],reach[i+1],c-i)}};
 }
 // The nearest line to the sheet that a reed or hanging vine keeps for itself; no stone passes it.
-function plantLine(live,face){
+function plantLine(live,face,to){
   const line=new Float32Array(W*H).fill(-72);
   for(const name of ['Canopy_east','Planting_east']){
     const p=live.getObjectByName(name)?.geometry.attributes.position;
     if(p)for(let v=0;v<p.count;v++){
       const x=p.getX(v),y=p.getY(v),z=p.getZ(v);
-      if(z<-71||z>-65||x<X||x>SOUTH.to+1||y<Y||y>33)continue;
+      if(z<-71||z>-65||x<X||x>to||y<Y||y>33)continue;
       const clear=face(x,y)-z;if(clear<.03||clear>2.3)continue;
       const c=(x-X)/STEP,r=(y-Y)/STEP;
       for(let j=Math.max(0,Math.ceil(r-2.6));j<=Math.min(H-1,r+2.6);j++)for(let i=Math.max(0,Math.ceil(c-2.6));i<=Math.min(W-1,c+2.6);i++)
@@ -94,7 +98,7 @@ export function southPivot(a,pad,origin){
 
 export function pondSouth(live){
   const sheet=live.getObjectByName('Scalloped_banks');if(!sheet)return null;
-  const {stone,mesh,rand}=quarry(),{face,reach}=survey(sheet),plants=plantLine(live,face);
+  const {stone,mesh,rand}=quarry(),{face,reach}=survey(sheet),plants=plantLine(live,face,SOUTH.to+1),joinPlants=plantLine(live,face,X+(W-1)*STEP);
   // Each block beds on the lowest open seat, so joints and beds step and no course runs through.
   const cell=.5,n=Math.round((SOUTH.to-SOUTH.from)/cell),top=Array.from({length:n},(_,i)=>SOUTH.low-.5*(Math.floor(i/6)%2));
   const crest=x=>SOUTH.high-.25+.25*Math.sin(.6*x);
@@ -114,11 +118,17 @@ export function pondSouth(live){
     const front=.35+.85*rand(),back=-.8;
     stone(mid,y-.04,-(front+back)/2,Math.PI,len*1.13+.1,rise*1.08+.06,front-back,true);blocks++;
   }
-  const o=mesh('Battery Pond · south wall sandstone',live),g=o.geometry,p=g.attributes.position,buried=new Uint8Array(p.count);
+  const tail=[];
+  for(const [x0,x1,y,rise,relief] of JOIN){
+    const l=(x1-x0)*1.08+.05,h=rise*1.06+.04,front=.45+.5*rand(),d=front+.8;
+    stone((x0+x1)/2,y,(.8-front)/2,Math.PI,l,h,d,true);
+    for(let k=8*Math.max(16,Math.min(34,2*Math.round((l+d)/.56)))+2;k--;)tail.push(relief); // quarry's vertex count
+  }
+  const o=mesh('Battery Pond · south wall sandstone',live),g=o.geometry,p=g.attributes.position,buried=new Uint8Array(p.count),fitted=p.count-tail.length;
   for(let v=0;v<p.count;v++){
-    const x=p.getX(v),y=p.getY(v),out=-p.getZ(v),f=face(x,y),high=smooth((y-23.8)/2.2);
+    const x=p.getX(v),y=p.getY(v),out=-p.getZ(v),f=face(x,y),high=smooth((y-23.8)/2.2),relief=v<fitted?1:tail[v-fitted];
     // Almost flush where a swimmer can touch it; full relief only overhead, past the old shelf.
-    const room=mix(.13,.95,high),base=high*(f-reach(x)),cap=Math.max(.02,f-plants(x,y));
+    const room=relief*mix(.13,.95,high),base=relief*high*(f-reach(x)),cap=Math.max(.02,f-(v<fitted?plants:joinPlants)(x,y));
     let d=out>0?base+room*(1-Math.exp(-1.6*out/room)):base+out;
     if(d>0)d=(d**-4+cap**-4)**-.25;
     buried[v]=d<-.1;p.setZ(v,f-d);
@@ -126,6 +136,6 @@ export function pondSouth(live){
   const keep=[];
   for(let t=0;t<g.index.count;t+=3){const q=[0,1,2].map(k=>g.index.getX(t+k));if(!q.every(i=>buried[i]))keep.push(...q)}
   g.setIndex(keep);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();keepFront(g);
-  o.castShadow=false;o.userData.pondSouth={blocks,triangles:keep.length/3};
+  o.castShadow=false;o.userData.pondSouth={blocks,join:JOIN.length,triangles:keep.length/3};
   return o;
 }
