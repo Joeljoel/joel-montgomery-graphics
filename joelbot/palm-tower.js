@@ -67,7 +67,11 @@ export function gardenWall(root,s,O){
   for(const b of [s.walls[0],s.walls[1],cheek]){
     const along=b.w>b.d,returning=b===cheek,len=Math.max(b.w,b.d);
     const n=returning?6:along?9:4,course=(b.h-12)/4;
-    const put=(u,v,h,w,d,H,c)=>rockPart(box(g,c,b.x-O+(along?u:-v),h,b.z+(along?v:u),along?w:d,H,along?d:w),ROCK.cut);
+    // Courses stop at the centre line. The crossing side (v below 0) is raft-rock.js.
+    const put=(u,v,h,w,d,H,c)=>{
+      const depth=v+d/2,mid=depth/2;
+      rockPart(box(g,c,b.x-O+(along?u:-mid),h,b.z+(along?mid:u),along?w:depth,H,along?depth:w),ROCK.cut);
+    };
     put(0,0,(12+b.h)/2,len,.4,b.h-12,0xaf6849);
     for(let j=0;j<4;j++){
       const stagger=returning && j%2 ? .5 : 0;

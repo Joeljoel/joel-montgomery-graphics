@@ -40,9 +40,9 @@ import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.927.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
-import {palmGarden} from './palm-garden.js?v=0.923.0-dev';
+import {palmGarden} from './palm-garden.js?v=0.948.0-staffrocks';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
-import {palmLawn,raftKerb} from './palm-lawn.js?v=0.910.0-raftlawn1';
+import {palmLawn,raftKerb} from './palm-lawn.js?v=0.950.0-palmlawn';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
@@ -68,7 +68,10 @@ import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,open
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=wave-spill-875';
-import {palmTower,gardenWall} from './palm-tower.js?v=0.491.0-dev';
+import {raftRock,INSET} from './raft-rock.js?v=0.948.0-staffrocks';
+import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
+import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
+import {palmTower,gardenWall} from './palm-tower.js?v=0.948.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.406.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
 import {canopyUnderstory} from './canopy-understory.js?v=0.882.0-dev';
@@ -708,19 +711,11 @@ function serviceBanks(g,H,O){
   }
   for(const z of [-48.88,-47,-45.12])rod(g,blue,-123.91,12.57,z,.074,1.14);
   for(const y of [12.57,13.12])rod(g,gold,-123.91,y,-47,.064,3.88).rotation.x=Math.PI/2;
-  // Tile both original staff barrier returns. The planting sits on the cap, outside the aisle.
+  // Both original staff barrier returns carry the intake ledges on. The planting sits on the crest.
   for(const [x,z,len,yaw] of [[-97,-47,4,-Math.PI/2],[-98.5,-49,3,0]]){
     const a=group(g,x,0,z);a.rotation.y=yaw;
-    box(a,0x947f68,0,14.22,-.21,len,16.44,.38);
-    for(let i=0;i<5;i++)for(let j=0;j<2;j++){
-      const u=(j-.5)*len/2;
-      box(a,[0xd7bc99,0xe1c7a6,0xd9c3a4][(i+j)%3],u,13+i*2,-.013,len/2-.017,1.98,.064);
-      for(const side of [-1,1])box(a,0x978373,u+side*(len*.25-.18),13.79+i*2,.023,.06,.065,.018);
-    }
-    for(const [y,h,c] of [[12.32,.64,blue],[15.8,1.52,teal],[16.86,.21,teal],[21.77,.44,teal],[21.46,.12,gold]])
-      box(a,c,0,y,.041,len,h,.062);
-    box(a,teal,0,22.19,-.16,len,.56,.62);
-    box(a,cream,0,22.46,-.16,len,.074,.64);
+    // Closed to just over the terrace paving; above it the crest ledges close themselves.
+    box(a,0x8f5c3c,0,14.06,-INSET-.025,len,16.12,.05);
     for(let i=0;i<18;i++){
       const leaf=part(a,new T.IcosahedronGeometry(1,0),[0x286248,0x79a936,0x3f853e][i%3],len*((i+.5)/18-.5),22.61,-.14+.09*Math.sin(i*2));
       leaf.scale.set(.17,.27+.14*Math.sin(i*7),.16);leaf.rotation.z=.98*Math.cos(i*4);
@@ -730,16 +725,6 @@ function serviceBanks(g,H,O){
   const face=H.terrace.z+H.terrace.d/2;
   for(const side of [-1,1]){
     const w=(H.terrace.w-H.lift.w)/2,x=H.lift.x-O+side*(2+w/2);
-    for(let j=0;j<14;j++){
-      const h=10/14;
-      box(g,[0xd3bfa3,0xdbc9ae,0xd7c4a7][j%3],x,12+h*(j+.5),face+.025,w-.04,h-.016,.05);
-    }
-    for(const dx of [-3,0,3])box(g,0xb49f87,x+dx,17,face+.056,.032,10,.017);
-    box(g,teal,x,15.8,face+.07,w,1.52,.06);
-    box(g,teal,x,16.86,face+.07,w,.21,.06);
-    box(g,blue,x,12.32,face+.065,w,.64,.05);
-    box(g,teal,x,21.77,face+.07,w,.44,.09);
-    box(g,gold,x,21.46,face+.09,w,.12,.08);
     // High pockets on the outer ends leave the outlet and the lift approach free.
     const pocket=x+side*3.9;
     box(g,teal,pocket,17.67,face+.33,1.94,.52,.66);
@@ -1314,34 +1299,6 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;const cutWall=(col,corners,y0,y1,steps=1)=>{const C=d.eastWall.cut,face=C.pts.slice().reverse().map(([x,z])=>[x,Math.min(z,-22)]),pts=[...corners,...face];
     const sh=new T.Shape();pts.forEach(([x,z],k)=>k?sh.lineTo(x,-z):sh.moveTo(x,-z));sh.closePath();
     const m=part(g,new T.ExtrudeGeometry(sh,{depth:y1-y0,steps,bevelEnabled:false,curveSegments:1}),col,0,y0,0);m.rotation.x=-Math.PI/2;return m};
-  // Register the west faces of both intake retaining blocks to one
-  // concrete panel grid. Other faces sample the original solid rock tint.
-  yield;const intakeFinish=(()=>{
-    const tile=document.createElement('canvas');tile.width=512;tile.height=384;
-    const ctx=tile.getContext('2d');
-    ctx.setTransform(12,0,0,-12,46*12,23*12);
-    ctx.fillStyle='#8a9a6a';ctx.fillRect(-46,-9,43,32);
-    for(let j=0;j<10;j++)for(let i=0;i<11;i++){
-      const z=-46+4*i,y=21-2*j;
-      ctx.fillStyle=['#d7bc99','#e1c7a6','#d9c3a4','#ddc29e'][(i*3+j+(j%3)*i)%4];
-      ctx.fillRect(z,y,4,2);
-      ctx.strokeStyle='rgba(79,58,44,.36)';ctx.lineWidth=.055;
-      ctx.strokeRect(z,y,4,2);
-      ctx.fillStyle='rgba(83,67,57,.4)';
-      for(const u of [.3,3.7])for(const v of [.3,1.7]){
-        ctx.beginPath();ctx.arc(z+u,y+v,.069,0,Math.PI*2);ctx.fill();
-      }
-    }
-    for(const [y,h,c] of [[11.55,.62,'#606970'],[14.15,1.24,'#167e81'],[15.39,.15,'#ffce69']]){
-      ctx.fillStyle=c;ctx.fillRect(-46,y,43,h);
-    }
-    // Continue the landing courses up to the roller bay.
-    for(const [y,h,c] of [[11.55,4.04,'#d7bc99'],[12,.64,'#203952'],[15.04,1.52,'#238886'],[16.755,.21,'#238886'],[21.4,.12,'#ffb622'],[21.55,.44,'#238886']]){
-      ctx.fillStyle=c;ctx.fillRect(-46,y,8.8,h);
-    }
-    const map=new T.CanvasTexture(tile);map.colorSpace=T.SRGBColorSpace;
-    return new T.MeshPhongMaterial({map,shininess:50,specular:0x444444});
-  })();
   // Static shell only. Original source footprints are used for the
   // fallback so a failed export/load cannot create a missing wall.
   // The first Filter Works doorway is one visual floor joint. Its original
@@ -1411,7 +1368,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     yield;if(b===d.hillside.lawn){
       yield;const shape=new T.Shape(b.outline.map(([x,z])=>new T.Vector2(x,-z)));
-      yield;const turf=new T.ExtrudeGeometry(shape,{depth:b.thickness,bevelEnabled:false});
+      // The bed stops just short of the top. The turf (palm-lawn.js) caps it at the same height.
+      yield;const turf=new T.ExtrudeGeometry(shape,{depth:b.thickness-.07,bevelEnabled:false});
       yield;part(g,turf,palette.meadow,0,b.h-b.thickness,0).rotation.x=-Math.PI/2;
       yield;continue;
     }
@@ -1477,27 +1435,31 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;if(b===d.hillside.grove||b===d.hillside.stairCheek||d.hillside.guestReturns.includes(b)){
       // Retain the lawn on top only. The exposed foundation is stone
       // even below the lower ledges, as seen from the approach.
-      yield;const h=b.thickness-.14;
-      yield;rockPart(box(g,0xa86846,b.x-O,b.h-.14-h/2,b.z,b.w,h,b.d),ROCK.natural,'Palm lawn retaining core');
-      yield;lawnBeds.push(b);
+      yield;const h=b.thickness-.14,cut=b===d.hillside.stairCheek?INSET:0;
+      yield;rockPart(box(g,0xa86846,b.x-O-cut/2,b.h-.14-h/2,b.z,b.w-cut,h,b.d),ROCK.natural,'Palm lawn retaining core');
+      // The turf's lip steps back where the staff gate ledges pass in front of it.
+      yield;if(b===d.hillside.guestReturns[0]){
+        const west=b.x-b.w/2,east=b.x+b.w/2,north=b.z-b.d/2,at=O-111.6,south=-6.4;
+        lawnBeds.push({...b,x:(west+at)/2,w:at-west},{...b,x:(at+east)/2,w:east-at,z:(north+south)/2,d:south-north});
+      }else lawnBeds.push(b);
       yield;continue;
     }
     // The grove runs on north of the tower, and across the raft landing, at
     // the same height. Share its cap.
     yield;if(b===d.hillside.meadow||b.kind==='meadow'&&b.x-O===-137&&b.z===-16){
-      yield;box(g,palette.meadow,b.x-O,b.h-.07-b.thickness/2,b.z,b.w,b.thickness-.14,b.d);
+      // Behind the staff stair's ledges the bank stops short of its edge.
+      yield;const cut=b===d.hillside.meadow?INSET:0;
+      yield;box(g,palette.meadow,b.x-O-cut/2,b.h-.07-b.thickness/2,b.z,b.w-cut,b.thickness-.14,b.d);
       yield;lawnBeds.push(b);
       yield;continue;
     }
     yield;if(b===d.hillside.rock||b===d.hillside.rockWest||b===d.hillside.nookBack){
-      yield;const wall=box(g,intakeFinish,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
-      yield;wall.geometry=wall.geometry.clone();
-      yield;const {position,normal,uv}=wall.geometry.attributes;
-      yield;for(let i=0;i<position.count;i++){
-        yield;if(normal.getX(i)>-.99){yield;uv.setXY(i,.5,.125);yield;continue}
-        yield;const z=b.z+position.getZ(i)*b.d,y=wall.position.y+position.getY(i)*b.thickness;
-        yield;uv.setXY(i,(z+46)*12/512,(y+9)/32);
-      }
+      // Rock core behind the fitted ledges (raft-rock.js). Only the faces towards the crossing step back.
+      yield;const north=b===d.hillside.nookBack?INSET:0;
+      yield;const core=box(g,0xb07a54,b.x-O+INSET/2,b.h-b.thickness/2,b.z+north/2,b.w-INSET,b.thickness,b.d-north);
+      // A plain buffer keeps the exact block: the bake would round a box off behind its ledges.
+      yield;core.geometry=new T.BufferGeometry().copy(core.geometry);
+      yield;rockPart(core,ROCK.natural,'Raft crossing rock core');
       yield;continue;
     }
     yield;if(b===d.palm.path||(b.kind==='mouth'&&b.x-O===-48&&b.z===1))continue; // Shared threshold surface below.
@@ -1577,6 +1539,13 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       rockPart(platform,ROCK.natural,'Practice approach sandstone rock cores');
 
     yield;if(b===d.hillside.terrace||b===d.palm.court.apron)palmStone.cap(platform,0xe7bb89);
+    yield;if(b===d.hillside.terrace){
+      // The ledges stand in front of the south face. Keep it solid behind the lift.
+      yield;const p=platform.geometry.attributes.position;
+      yield;for(let i=0;i<p.count;i++)if(p.getZ(i)>0)p.setZ(i,.5-INSET/b.d);
+      yield;rockPart(platform,ROCK.natural,'Raft crossing rock core',true);
+      yield;rockPart(box(g,0xa86846,d.hillside.lift.x-O,(b.h+12)/2-.03,b.z+b.d/2-INSET/2-.004,5.1,b.h-12.06,INSET),ROCK.natural,'Raft crossing rock core',true);
+    }
     yield;if(b.kind==='entry'&&b.x===O)entryStone.cap(platform,0,true);
   }
   yield;const returnBake=bake(returnFallback);
@@ -1733,11 +1702,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const run=r.footZ-r.headZ,depth=run/16;
     // The lower landing already has a field surface at the gate.
     yield;box(g,palette.trail,x,4,(bottom+r.footZ)/2,r.w,8,bottom-r.footZ);
-    yield;palmStone.cap(box(g,palette.trail,x,6,(top+r.headZ)/2,r.w,12,r.headZ-top),0xe8bc8e);
+    // Recessed cores only. The laid stone over both flights is palm-steps.js.
+    yield;box(g,0x7d4c2e,x,5.96,(top+r.headZ)/2-.07,r.w,11.92,r.headZ-top-.14);
     yield;for(let i=0;i<16;i++){
       yield;const z=r.footZ-(i+.5)*depth,y=r.topAt(r.x,z);
-      yield;palmStone.cap(box(g,[0xeab781,0xeac18c,0xe5b57f][i%3],x,y/2,z,r.w,y,depth),0xeabc8b);
-      yield;box(g,0xffe2b0,x,y-.038,z+depth/2-.01,r.w,.076,.065);
+      yield;box(g,0x7d4c2e,x,y/2-.04,z-.14,r.w,y-.08,depth);
     }
     yield;for(const side of [-1,1]){
       yield;const u=x+side*3.92;
@@ -1764,6 +1733,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;palmRidge(g,parkAsset,nursery);
   yield;palmHorizon(g,nursery);
   yield;serviceBanks(g,H,O);
+  yield;raftRock(live);
+  yield;staffGateRock(live);
+  yield;palmSteps(live,H.slope,d.staff.steps,O);
   // Powered lift: a mast and rails on the terrace face, rising from the far bank.
   yield;const L=H.lift,lx=L.x-O;
   yield;const car=group(live,lx,L.low,L.z);
@@ -2268,7 +2240,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;for(const b of SF.walls.slice(3)){
     yield;if(b===SF.walls[5]||b===SF.walls[6]||b===SF.walls[7])continue;
     yield;const lo=b.h>20?6:12,back=b===SF.walls[3]||b===SF.walls[4];
-    yield;box(g,back?0xb4704b:0x6f9f55,b.x-O,(b.h+lo)/2,b.z,b.w,b.h-lo,b.d);
+    // The north divider's end stops behind the near bank ledges.
+    yield;const trim=b===SF.walls[4]?.3:0;
+    yield;box(g,back?0xb4704b:0x6f9f55,b.x-O-trim/2,(b.h+lo)/2,b.z,b.w-trim,b.h-lo,b.d);
     yield;if(!back)box(g,0x5c8a46,b.x-O,b.h-.15,b.z,b.w+.12,.3,b.d+.12);
   }
   // Flat stock and square posts, batched separately for a matte finish.
@@ -2302,7 +2276,6 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;{
     // Original top elevations and breaks. One continuous surface replaces
     // the individually cut bricks, including the old double row at z=-6.
-    yield;const paving=[0xeab98f,0xedbf95,0xe7b58a,0xf0c59e,0xeebd91];
     yield;const h=8.019,warm=0xecbd90,verge=0xd9a47b;
     yield;palmStone.rect(-108,-100,-10,-6,h,warm);
     yield;palmStone.rect(-108,-49,-6,-2,h,warm);
@@ -2325,8 +2298,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const st=SF.steps,x0=-114,x1=-108,n=10;
     yield;for(let i=0;i<n;i++){
       yield;const xa=x0+i*(x1-x0)/n,xb=xa+(x1-x0)/n,top=st.topAt(O+(xa+xb)/2,0);
-      yield;palmStone.cap(box(g,paving[i%5],(xa+xb)/2,(top+4)/2,st.z,xb-xa,top-4,st.d),0xeabc8b);
-      yield;box(g,white,xb-.06,top+.01,st.z,.12,.03,st.d-.4);
+      yield;const back=i?.14:0;
+      yield;box(g,0x7d4c2e,(xa+xb-back-.14)/2,(top+3.92)/2,st.z,xb-xa+back-.14,top-4.08,st.d);
     }
     yield;for(const z of [st.z-st.d/2+.15,st.z+st.d/2-.15]){
       yield;const len=Math.hypot(6,4),rail=box(g,skyBlue,-111,11.05,z,len,.12,.12);yield;rail.rotation.z=-Math.atan2(4,6);
@@ -2353,7 +2326,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;pondEntrance(live,d,palmStone);
     yield;raftKerb(palmStone);
     yield;palmStone.draw(g);
-    yield;palmLawn(live,lawnBeds,O,guestEdge);
+    yield;palmLawn(live,lawnBeds,O,guestEdge,d.hillside.lawn);
   }
   // Stair tower (reference: open switchback flights, small landings, light-blue stringers and
   // guardrails, visible treads, white columns and cross-bracing), wire-fenced to the bottom gate.
@@ -2442,7 +2415,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;{
     yield;const b=SF.shoulder;
     yield;const x=b.x-O;
-    yield;box(g,0xb4704b,x,(8+b.h)/2,b.z,b.w,b.h-8,b.d);
+    // The north face belongs to the near bank ledges, the others to the staff gate ledges.
+    yield;box(g,0xb4704b,x-INSET/2,(8+b.h)/2,b.z+.1-INSET/2,b.w-INSET,b.h-8,b.d-.2-INSET);
     yield;const stone=new T.IcosahedronGeometry(1,1);
     // Flatten the bedding planes while retaining worn, faceted corners.
     yield;const pos=stone.attributes.position;
@@ -2465,11 +2439,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;for(let j=0;j<4;j++)ledge(u,1.25+2.27*j,5.09,1.47,2.67,1.02,i+j);
       yield;tuft(u,9.02-i*.69,5.4,.82,i,4);
     }
-    yield;for(let i=0;i<4;i++)ledge(-108.18,10,-12-i*2.47,.49,4.02,2.76,i);
-    yield;for(let i=0;i<2;i++){
-      yield;ledge(-108.17,9.04+1.92*i,-9.35,.49,2.16,3.32,i+1);
-      yield;tuft(-108.92,12,-8.44-i*1.7,.87,3*i);
-    }
+    yield;for(let i=0;i<2;i++)tuft(-108.92,12,-8.44-i*1.7,.87,3*i);
     // Leave the scripted guest route along z=0 clear through the garden.
     yield;for(let i=0;i<14;i++){
       yield;const t=(i+.5)/14,[u,z]=guestEdge(t,1);
@@ -2546,8 +2516,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;for(let i=0;i<5;i++)for(let j=0;j<6;j++)
       box(bay,[0xb9ac99,0xc6b59f,0xbcb2a3][(i+j*2)%3],-94.4+i*2.2,8.005,-7-2*j,2.18,.032,1.98);
     yield;box(bay,teal,-95.98,11,-5.98,1.03,6,.11);
-    yield;box(bay,0xdb945d,-95.98,17,-5.98,1.03,6,.11);
-    yield;for(let j=0;j<4;j++)box(bay,0xc47f4d,-95.98,14+j*1.5,-5.9,1,.04,.08);
+    // The rock above this jamb is staff-gate-rock.js.
     yield;box(bay,navy,-84.06,11.4,-6.25,.38,6.8,.36);
     yield;for(let j=0;j<3;j++)rod(bay,steel,-84.06,11.6+j*1.4,-6.04,.09,.11).rotation.x=Math.PI/2;
     yield;for(let i=0;i<5;i++)box(bay,hazard,-84.06,8.51+i*.56,-6.04,.39,.24,.07).rotation.z=.54;

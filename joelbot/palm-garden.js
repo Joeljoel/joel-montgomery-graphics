@@ -202,9 +202,21 @@ export function palmGarden(root,tufts=[],gate=null){
   cliff(-150,-6,-150,-21,11.96,18,1.12,3);
   finish();
   cliff(-130,-13.36,-111,-13.36,11.97,19,.79,3);
+  // The near bank ledges (raft-rock.js) stand in front of this sheet. It stays as their planting bed.
+  const sheet=positions.length;
   cliff(-130,-13.6,-130,-21,11.98,18,.82,3);
+  for(let i=sheet;i<positions.length;i+=3)if(isRock[i/3])positions[i]=Math.min(positions[i],-130.24);
+  // The gate shoulder's ledges (staff-gate-rock.js) replace the next two sheets and two of the lumps
+  // below. Their rock folds into the core, and their planting stays rooted where it was.
+  const fold=(from,to,axis,limit,all)=>{
+    for(let i=from;i<to;i+=3)if(all||isRock[i/3])positions[i+axis]=axis?Math.min(positions[i+axis],limit):Math.max(positions[i+axis],limit);
+  };
+  const gateBack=positions.length;
   cliff(-111.24,-13.6,-111.24,-6.22,12,19,.48,3,.79);
+  fold(gateBack,positions.length,0,-111.35);
+  const gateFront=positions.length;
   cliff(-111,-6,-108,-6,8,19,.64,4,.9);
+  fold(gateFront,positions.length,2,-6.45);
   // Meadow lip, viewed from the plaza and the public stair.
   cliff(-110,17,-110,5,-8,12,1.24,6,1.14);
   cliff(-137,17,-110,17,-8,12,1.42,6,1.1);
@@ -286,6 +298,7 @@ export function palmGarden(root,tufts=[],gate=null){
   ]){
     const lump=positions.length,bank=spur(x,y,z,rx,ry,rz),seat=p=>bank?bank.seat(p):p;
     if(x===-84.67)staffLump=[lump,positions.length];
+    if(z===-5.98||z===-6)fold(lump,positions.length,2,-6.45,true);
     const o=seat(new v(x,y+ry*.87,z));
     const from=positions.length;
     bush(o,1.3,true);plants.bed(o,1.28,true);
@@ -400,7 +413,10 @@ export function palmGarden(root,tufts=[],gate=null){
     cliff(-49.8,-8,-49,-8,8,24,.35,6,.75);
     cliff(-49,-30,-49.8,-30,8,24,.35,6,.75);
     cliff(-94,-20,-94,-45,8,22.5,.55,6,.86,true,shoulderRecess.west);
+    // Its far end used to break through the raft landing's wall as a thin post.
+    const end=positions.length;
     cliff(-94,-45,-97,-45,8,22.5,.45,6,.8);
+    for(let i=end;i<positions.length;i+=3)if(isRock[i/3])positions[i]=Math.max(positions[i],-96.55);
     cliff(-83,-20,-94,-20,8,22.5,.5,6,.9,true,shoulderRecess.north);
     cliff(-83,-18,-83,-20,8,22.5,.44,6,.9,true,shoulderRecess.east);
     cliff(-83,-7,-83,-18,8,20,.46,5,.85,true,shoulderRecess.east);

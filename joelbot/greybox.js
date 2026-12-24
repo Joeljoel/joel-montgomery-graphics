@@ -1383,7 +1383,7 @@ null].map((spot,i,spots)=>{
     if(plan.rise){
       const rise=plan.rise;
       isle.hill={x:isle.x,z,w:isle.w,d:isle.d,footprintBox:true,h:22+rise,thickness:isle.thickness+rise,kind:'isle',
-        pondPart:true,noClimb:true,demo:true,isle,contains:raised,topAt:(X,Z)=>22+plan.lift(X-origin,Z)};
+        pondPart:true,noClimb:true,demo:true,isle,cameraCeiling:22+plan.cameraRise,contains:raised,topAt:(X,Z)=>22+plan.lift(X-origin,Z)};
     }
     return isle;
   }).filter(Boolean);
@@ -1399,7 +1399,7 @@ null].map((spot,i,spots)=>{
   };
   const lowLanding=ridgePart(ridgePlan.landing,ridgePlan.low,{thickness:3.5,radius:2.7});
   const pondRidge=ridgePart(ridgePlan.hill,ridgePlan.middle,{h:22+ridgePlan.rise,thickness:3.5+ridgePlan.rise,
-    topAt:(X,Z)=>ridgePlan.top(X-origin,Z)});
+    cameraCeiling:22+ridgePlan.rise,topAt:(X,Z)=>ridgePlan.top(X-origin,Z)});
   // The low ground ends where the hill begins. Overlapping it would hold a walker at 22 under the ramp.
   {const shore=lowLanding.contains;lowLanding.contains=(X,Z)=>shore(X,Z)&&!pondRidge.contains(X,Z)}
   dry.push(lowLanding);
@@ -6426,7 +6426,7 @@ function pondIslePlan([x,z,radius],i,jumps=[]){
       const u=1-plan.reach(X,Z),k=1/(1-ease);
       return rise*(u<=0?0:u<ease?k*u*u/(2*ease):u<1-ease?k*(u-ease/2):1-k*(1-u)**2/(2*ease));
     };
-    plan.rise=rise;
+    plan.rise=rise;plan.cameraRise=rise;
   }
   if(mound){
     const [rise,at,lean]=mound,ax=Math.cos(at*rad)/radius,az=Math.sin(at*rad)/radius,low=.15,high=.22,k=1/(1-(low+high)/2);
@@ -6441,6 +6441,8 @@ function pondIslePlan([x,z,radius],i,jumps=[]){
       return rise*h*(1+lean*((X-x)*ax+(Z-z)*az));
     };
     plan.rise=rise*(1+lean);
+    // The shore is bounded by a square +/- 1.25 radii. The projection onto a unit lean axis is at most 1.25 sqrt(2) radii, so 2 is a conservative exact ceiling.
+    plan.cameraRise=rise*(1+2*Math.abs(lean));
   }
   // The bank under water: how far it runs out before the pond floor. It wanders like the shore.
   plan.spread=a=>(i===16?.55:radius<2.5?.75:1)*(1+.2*Math.sin(3*a+1.7*i)+.1*Math.sin(7*a-i));

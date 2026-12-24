@@ -87,6 +87,8 @@ export function clearArm(d,a,e,p){
     // The runout and other ramps can rise above their nominal bed height.
     const floor=b.flight?-Infinity:b.h-(b.thickness??1.6);
     if(floor>ymax||(!b.topAt&&b.h<ymin))continue;
+    // Explicit static island bound from its analytic height profile. Never infer from an arbitrary platform h.
+    if(b.cameraCeiling!==undefined&&ymin>b.cameraCeiling+1e-9)continue;
     // Cache the actual highest board, which can be above the terrain box.
     if(b===d.canopy.floor){
       if(lastFloor!==b){

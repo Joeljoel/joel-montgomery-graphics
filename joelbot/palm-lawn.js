@@ -2,9 +2,11 @@
 // strips that continue it at the same height. The blades are drawn, not
 // modelled: a small tile of tufts, plus one coarse map of where the lawn is
 // lush, dry or bare. Collision beds, heights and outlines are untouched.
+// The trail-level lawn behind the fence wears the same turf on its own map.
 import * as T from './vendor/three.module.min.js';
 
-const X0=-150,Z0=-21,W=42,D=38,PX=8,TILE=2.7;
+const TILE=2.7;
+const GROVE={x:-150,z:-21,w:42,d:38,px:8},LOWER={x:-164,z:5,w:120,d:52,px:4};
 
 function randomizer(seed){
   return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -53,8 +55,20 @@ function bladeTile(){
   map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4;return map;
 }
 
+// Beds follow the planting already standing here: [x,z, X,Z, radius].
+const GROVE_BEDS=[
+  [-118.3,-5.4,-118.3,-5.4,3.5],            // ringed palm beside the steps
+  [-124.4,-11.2,-109,-11,1.9],              // foot of the north rock
+  [-122.6,7.1,-112,7,1.15],[-110.5,8,-110.2,16,1.1], // path verge and fence
+  [-150,-20.4,-130,-20.4,1.7],[-149.6,-21,-149.6,-6.5,1.5], // cliff toes
+  [-150,17,-110,17,1],                      // south lip
+  [-130,-21.1,-108,-21.1,.3],               // raft landing kerb
+  [-121.5,-17.5,-121.5,-17.5,1.5],          // cable pillar, worn by the lead
+  [-146.1,-6.2,-146.1,-6.2,1],[-133.7,-6,-133.2,-6,1.05],[-137.7,-8.4,-137.7,-8.4,.6]
+];
+
 // Red lush, green distance to bare soil, blue sun-dried, alpha the tile blend.
-function lawnField(guestEdge){
+function lawnField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
   const w=W*PX,h=D*PX,data=new Uint8Array(w*h*4),rnd=randomizer(4117);
   const table=Float32Array.from({length:4096},rnd);
   function noise(x,z){
@@ -63,21 +77,10 @@ function lawnField(guestEdge){
     const a=(j&63)*64,b=(j+1&63)*64,p=i&63,q=i+1&63;
     return (table[a+p]*(1-u)+table[a+q]*u)*(1-v)+(table[b+p]*(1-u)+table[b+q]*u)*v;
   }
-  // Beds follow the planting already standing here: [x,z, X,Z, radius].
-  const beds=[
-    [-118.3,-5.4,-118.3,-5.4,3.5],            // ringed palm beside the steps
-    [-124.4,-11.2,-109,-11,1.9],              // foot of the north rock
-    [-122.6,7.1,-112,7,1.15],[-110.5,8,-110.2,16,1.1], // path verge and fence
-    [-150,-20.4,-130,-20.4,1.7],[-149.6,-21,-149.6,-6.5,1.5], // cliff toes
-    [-150,17,-110,17,1],                      // south lip
-    [-130,-21.1,-108,-21.1,.3],               // raft landing kerb
-    [-121.5,-17.5,-121.5,-17.5,1.5],          // cable pillar, worn by the lead
-    [-146.1,-6.2,-146.1,-6.2,1],[-133.7,-6,-133.2,-6,1.05],[-137.7,-8.4,-137.7,-8.4,.6]
-  ];
   const clamp=v=>Math.max(0,Math.min(1,v));
   // The path edge depends only on the texture column. Keep the original
   // arithmetic, with both slopes evaluated once per column.
-  const cols=Array.from({length:w},(_,i)=>{
+  const cols=guestEdge&&Array.from({length:w},(_,i)=>{
     const x=X0+(i+.5)/PX,t=clamp((-114-x)/14.4),[,near]=guestEdge(t,0),[,far]=guestEdge(t,1),e=.02;
     const denom=v=>Math.hypot(1,(guestEdge(Math.min(1,t+e),v)[1]-guestEdge(Math.max(0,t-e),v)[1])/(28.8*e));
     return {near,far,nearDen:denom(0),farDen:denom(1)};
@@ -98,9 +101,12 @@ function lawnField(guestEdge){
     }
     bed+=(mid-.5)*1.1+(fine-.5)*.7;
     // Outside the curved kerb. A thin crumbly joint, not another drawn stripe.
-    const {near,far,nearDen,farDen}=cols[i];
-    const across=Math.max(near-z,z-far)/(near-z>0?nearDen:farDen);
-    const path=Math.hypot(Math.max(0,across),Math.max(0,-128.4-x))-.12+(fine-.5)*.2;
+    let path=9;
+    if(cols){
+      const {near,far,nearDen,farDen}=cols[i];
+      const across=Math.max(near-z,z-far)/(near-z>0?nearDen:farDen);
+      path=Math.hypot(Math.max(0,across),Math.max(0,-128.4-x))-.12+(fine-.5)*.2;
+    }
     const k=(j*w+i)*4;
     data[k]=255*clamp((broad*.6+mid*.4-.5)*1.9+.5);
     data[k+1]=255*clamp(.5-Math.min(bed,path)/1.8);
@@ -130,6 +136,28 @@ function caps(rects){
   return geo;
 }
 
+// The same thin cap over any outline: one flat top and a short rim.
+function outlineCap(outline,y){
+  const position=[],normal=[],l=y-.14,put=(n,...p)=>{for(const v of p){position.push(...v);normal.push(...n)}};
+  const points=outline.map(([x,z])=>new T.Vector2(x,z)),turn=T.ShapeUtils.isClockWise(points)?-1:1;
+  for(const f of T.ShapeUtils.triangulateShape(points,[])){
+    const [a,b,c]=f.map(i=>outline[i]),up=(b[1]-a[1])*(c[0]-a[0])-(b[0]-a[0])*(c[1]-a[1])>0;
+    put([0,1,0],...(up?[a,b,c]:[a,c,b]).map(([x,z])=>[x,y,z]));
+  }
+  for(let i=0;i<outline.length;i++){
+    let a=outline[i],b=outline[(i+1)%outline.length];
+    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    if(len<1e-6)continue;
+    const n=[turn*dz/len,0,-turn*dx/len];
+    if(turn<0)[a,b]=[b,a];
+    put(n,[a[0],l,a[1]],[a[0],y,a[1]],[b[0],y,b[1]],[a[0],l,a[1]],[b[0],y,b[1]],[b[0],l,b[1]]);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(position,3));
+  geo.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
+  return geo;
+}
+
 // Edging between the raft landing and its lawn, in the guest path's colours and
 // lift. It joins the Palm River paving batch, so there is no extra draw.
 export function raftKerb(stone){
@@ -141,18 +169,18 @@ export function raftKerb(stone){
   }
 }
 
-export function palmLawn(live,beds,O,guestEdge){
-  const blades=bladeTile(),field=lawnField(guestEdge);
+function turfMaterial(blades,field,{x,z,w,d}){
   const material=new T.MeshPhongMaterial({shininess:5,specular:0x0a0c06});
   material.name='Palm lawn';
-  material.customProgramCacheKey=()=>'palm-lawn-v1';
+  material.customProgramCacheKey=()=>'palm-lawn-v2';
   material.onBeforeCompile=shader=>{
     shader.uniforms.lawnBlades={value:blades};shader.uniforms.lawnField={value:field};
+    shader.uniforms.lawnFrame={value:new T.Vector4(x,z,w,d)};
     shader.vertexShader='varying vec2 lawnPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n lawnPoint=position.xz;');
-    shader.fragmentShader='varying vec2 lawnPoint; uniform sampler2D lawnBlades; uniform sampler2D lawnField;\n'+
+    shader.fragmentShader='varying vec2 lawnPoint; uniform sampler2D lawnBlades; uniform sampler2D lawnField; uniform vec4 lawnFrame;\n'+
       shader.fragmentShader.replace('#include <map_fragment>',`
-        vec4 lawn=texture2D(lawnField,(lawnPoint-vec2(${X0}.,${Z0}.))/vec2(${W}.,${D}.));
+        vec4 lawn=texture2D(lawnField,(lawnPoint-lawnFrame.xy)/lawnFrame.zw);
         // Two turns of the same tile trade places, so no row ever repeats.
         vec3 one=texture2D(lawnBlades,lawnPoint/${TILE}).rgb;
         vec3 two=texture2D(lawnBlades,mat2(.788,-.616,.616,.788)*lawnPoint/${(TILE*1.31).toFixed(3)}+.37).rgb;
@@ -170,6 +198,19 @@ export function palmLawn(live,beds,O,guestEdge){
         diffuseColor.rgb=mix(turf,earth,soil);
       `);
   };
+  return material;
+}
+
+export function palmLawn(live,beds,O,guestEdge,lower){
+  const blades=bladeTile(),material=turfMaterial(blades,lawnField(GROVE,GROVE_BEDS,guestEdge),GROVE);
   const mesh=new T.Mesh(caps(beds.map(b=>[b.x-O-b.w/2,b.x-O+b.w/2,b.z-b.d/2,b.z+b.d/2,b.h])),material);
   mesh.name='Palm meadow turf';mesh.castShadow=mesh.receiveShadow=true;live.add(mesh);
+  // Left of the approach fence, at trail height. Soil gathers in a thin joint
+  // under the rails and a little wider at the foot of the banks.
+  const edge=lower.outline,joints=edge.map(([x,z],i)=>{
+    const [X,Z]=edge[(i+1)%edge.length];
+    return [x,z,X,Z,z===5&&Z===5?.12:.55];
+  });
+  const lawn=new T.Mesh(outlineCap(edge,lower.h),turfMaterial(blades,lawnField(LOWER,joints),LOWER));
+  lawn.name='Palm approach turf';lawn.receiveShadow=true;live.add(lawn);
 }
