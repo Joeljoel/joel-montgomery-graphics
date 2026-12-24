@@ -40,14 +40,16 @@ export async function bendPlanting(mesh,isles,bed,slice){
   p.needsUpdate=true;mesh.geometry.computeBoundingSphere();mesh.geometry.computeBoundingBox();
 }
 // Connected pieces of the authored mesh, joined across split normals.
-function pieces(p,index){
+async function pieces(p,index,checkpoint){
   const seen=new Map(),up=new Int32Array(p.count);
   for(let i=0;i<p.count;i++){
+    if(i%1024===0&&checkpoint.needed())await checkpoint("weld vertices");
     const key=Math.round(p.getX(i)*1e3)+','+Math.round(p.getY(i)*1e3)+','+Math.round(p.getZ(i)*1e3);
     if(!seen.has(key))seen.set(key,i);up[i]=seen.get(key);
   }
   const root=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i};
   for(let t=0;t<index.count;t+=3){
+    if(t%3072===0&&checkpoint.needed())await checkpoint("weld faces");
     const a=root(index.getX(t));up[root(index.getX(t+1))]=a;up[root(index.getX(t+2))]=root(a);
   }
   return root;
@@ -63,10 +65,12 @@ function bankColour(x,y,z){
   const moss=smooth((21.1-y)/.9)*(.35+.65*smooth((wave(1.3*x+5,1.3*z)-.25)/.5));
   return mix(mix(mix(STONE,WET,smooth((21.95-y)/.5)),MOSS,.92*moss),SILT,.5*smooth((19.5-y)/1));
 }
-export function bendIsles(mesh,isles,bed,ridge){
+export async function bendIsles(mesh,isles,bed,ridge,slice){
+  let budget=performance.now();const checkpoint=async name=>{await slice(mesh.name+" bend "+name);budget=performance.now()};checkpoint.needed=()=>performance.now()-budget>=5;
   const g=mesh.geometry,p=g.attributes.position,n=g.attributes.normal,c=g.attributes.color,index=g.index;
-  const root=pieces(p,index),box=new Map();
+  const root=await pieces(p,index,checkpoint),box=new Map();
   for(let i=0;i<p.count;i++){
+    if(i%1024===0&&checkpoint.needed())await checkpoint("survey");
     const r=root(i),b=box.get(r)||{n:0,x:0,z:0,low:99,high:-99};box.set(r,b);
     b.n++;b.x+=p.getX(i);b.z+=p.getZ(i);b.low=Math.min(b.low,p.getY(i));b.high=Math.max(b.high,p.getY(i));
   }
@@ -75,11 +79,13 @@ export function bendIsles(mesh,isles,bed,ridge){
   for(const [r,b] of box)if(b.low<18.6&&b.high<22.1&&isles.some(s=>Math.hypot(b.x/b.n-s.x,b.z/b.n-s.z)<.5*s.radius))old.add(r);
   const P=[],N=[],C=[],rock=[],out=[],at=new Int32Array(p.count).fill(-1);
   for(let i=0;i<p.count;i++){
+    if(i%1024===0&&checkpoint.needed())await checkpoint("retained vertices");
     if(old.has(root(i)))continue;
     const s=slide(isles,p,i),x=p.getX(i),z=p.getZ(i);at[i]=P.length;
     P.push([x,p.getY(i)+(s?.rise?s.lift(x,z):0),z]);N.push([n.getX(i),n.getY(i),n.getZ(i)]);C.push([c.getX(i),c.getY(i),c.getZ(i)]);rock.push(c.getX(i)>c.getY(i));
   }
   for(let t=0;t<index.count;t+=3){
+    if(t%3072===0&&checkpoint.needed())await checkpoint("retained faces");
     const q=[0,1,2].map(k=>at[index.getX(t+k)]);if(q[0]>=0)out.push(...q);
   }
   // Rings from the inside out, sewn into one sheet with soft normals.
@@ -132,6 +138,7 @@ export function bendIsles(mesh,isles,bed,ridge){
       const e=d===.62?.62+.2*Math.sin(i*8*Math.PI/m+seed)+.1*Math.sin(i*14*Math.PI/m-seed):d;return [e,bed.bankY(e)];
     }),!!rock,!!twin));
   for(const s of isles){
+    if(checkpoint.needed())await checkpoint("island rings");
     const big=s.radius>2.5,m=big?48:32,rings=[];
     // Every concentric ring samples exactly these same angles. All plan functions
     // are pure; reuse their values without changing the arithmetic of the vertices.
@@ -153,12 +160,14 @@ export function bendIsles(mesh,isles,bed,ridge){
   }
   // The approved ridge keeps its shape. Only its foot gains the same bank.
   for(const line of ridge){
+    if(checkpoint.needed())await checkpoint("ridge rings");
     let q=line.filter((_,i)=>i%3===0),area=0;
     q.forEach((a,i)=>{const b=q[(i+1)%q.length];area+=a[0]*b[1]-b[0]*a[1]});if(area<0)q.reverse();
     const side=q.map((_,i)=>{const a=q[(i+q.length-1)%q.length],b=q[(i+1)%q.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);return [(b[1]-a[1])/l,(a[0]-b[0])/l]});
     const ring=at=>q.map((a,i)=>{const [d,y]=at(i,q.length);return bankAt(a[0]+d*side[i][0],y,a[1]+d*side[i][1])});
     sheet([marks(ring(()=>[-.15,21.75]),true),...bank(ring,2).slice(1)]);
   }
+  if(checkpoint.needed())await checkpoint('mesh finish');
   const flat=list=>new T.BufferAttribute(new Float32Array(list.flat()),3);
   g.setAttribute('position',flat(P));g.setAttribute('normal',flat(N));g.setAttribute('color',flat(C));g.setIndex(out);
   g.computeBoundingSphere();g.computeBoundingBox();
@@ -166,7 +175,8 @@ export function bendIsles(mesh,isles,bed,ridge){
 }
 // The drawn floor and its growth. Each quarter of the pond is dropped entirely once the camera is
 // well away; the plain floor underneath closes the view from there.
-export function pondGrowth(reeds,origin){
+export async function pondGrowth(reeds,origin,slice){
+  let budget=performance.now();const checkpoint=async name=>{await slice("pondGrowth "+name);budget=performance.now()};const needed=()=>performance.now()-budget>=5;
   const bed=reeds.bed,group=new T.Group(),grid=bed.grid||bed.build();group.name='Pond floor and growth';
   const ground=new T.MeshLambertMaterial({vertexColors:true}),leaf=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   const stats={bed:0,plants:0,triangles:0};
@@ -182,6 +192,7 @@ export function pondGrowth(reeds,origin){
   {
     const P=[],C=[],I=[],{nx,nz}=bed,inside=[];
     for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+      if((j*nx+i)%1024===0&&needed())await checkpoint("bed vertices");
       let x=bed.x0+i*bed.step,z=bed.z0+j*bed.step;const y=grid[j*nx+i],r=Math.hypot(x-SHAFT.x,z-SHAFT.z);
       inside.push(r<SHAFT.r);if(r<SHAFT.r&&r>1){x=SHAFT.x+(x-SHAFT.x)*SHAFT.r/r;z=SHAFT.z+(z-SHAFT.z)*SHAFT.r/r}
       P.push(x,y,z);const w=wave(.7*x,.7*z);
@@ -189,6 +200,7 @@ export function pondGrowth(reeds,origin){
     }
     const tri=(a,b,c)=>{if(!(inside[a]&&inside[b]&&inside[c]))I.push(a,b,c)};
     for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){const a=j*nx+i;tri(a,a+nx,a+1);tri(a+1,a+nx,a+nx+1)}
+    if(needed())await checkpoint("bed faces");
     stats.bed=I.length/3;const g={P,C,I,N:[]};
     // Normals need the finished sheet, so the bed stays one piece.
     const h=new T.BufferGeometry();h.setAttribute('position',new T.Float32BufferAttribute(P,3));h.setIndex(I);h.computeVertexNormals();g.N=Array.from(h.attributes.normal.array);h.dispose();
@@ -208,6 +220,7 @@ export function pondGrowth(reeds,origin){
     }
   };
   for(let i=0;i<3000;i++){
+    if(i%64===0&&needed())await checkpoint("floor growth");
     const x=-124+85*random(),z=-114+48*random(),kind=random(),turn=6.283*random(),size=random();
     // The strip of water along the entrance paving stays open.
     if(x>=-100&&z>-66||!reeds.water.contains(x+origin,z)||Math.hypot(x-SHAFT.x,z-SHAFT.z)<14||bed.clear(x,z)<.35)continue;
@@ -231,7 +244,7 @@ export function pondGrowth(reeds,origin){
     }
     stats.plants++;
   }
-  quarter.forEach((data,k)=>put(data,leaf,k&1?-61.5:-104,k&2?-78:-102,48));
+  for(const [k,data] of quarter.entries()){if(needed())await checkpoint("growth quadrant");put(data,leaf,k&1?-61.5:-104,k&2?-78:-102,48);}
   group.userData.pondGrowth=stats;
   return group;
 }
@@ -241,7 +254,8 @@ export function pondGrowth(reeds,origin){
 // Distant plants and everything else in the mesh keep their authored triangles, in their old order.
 // Runs after isleGrass, which reads the authored blades.
 const REED={water:21.55,near:1.6,sides:6,leaf:[[.28,1],[.56,.88],[.82,.55]],head:[[.13,.97],[.87,.93]]};
-export function roundReeds(mesh,isles){
+export async function roundReeds(mesh,isles,slice){
+  let budget=performance.now();const work=async name=>{await slice(mesh.name+" round "+name);budget=performance.now()};const needed=()=>performance.now()-budget>=5;
   const g=mesh.geometry,{position:p,normal:n,color:c}=g.attributes,index=g.index,deep=c.itemSize;
   const P=[],N=[],C=[],I=[],stats={leaves:0,heads:0,before:index.count/3,after:0,kept:0};
   const V=i=>[p.getX(i),p.getY(i),p.getZ(i)],hue=i=>[c.getX(i),c.getY(i),c.getZ(i)],soft=i=>[n.getX(i),n.getY(i),n.getZ(i)];
@@ -254,13 +268,15 @@ export function roundReeds(mesh,isles){
   const chance=(q,k)=>{const v=Math.sin(q[0]*127.1+q[2]*311.7+k*74.7)*43758.5453;return v-Math.floor(v)};
   const up=new Int32Array(p.count).map((_,i)=>i),root=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i};
   for(let t=0;t<index.count;t+=3){
+    if(t%3072===0&&needed())await work("connect");
     const a=root(index.getX(t));up[root(index.getX(t+1))]=a;up[root(index.getX(t+2))]=a;
   }
   const parts=new Map(),faces=new Map();
-  for(let i=0;i<p.count;i++){const r=root(i);if(!parts.has(r))parts.set(r,[]);parts.get(r).push(i)}
-  for(let t=0;t<index.count;t+=3){const r=root(index.getX(t));faces.set(r,(faces.get(r)||0)+1)}
+  for(let i=0;i<p.count;i++){if(i%2048===0&&needed())await work("components");const r=root(i);if(!parts.has(r))parts.set(r,[]);parts.get(r).push(i)}
+  for(let t=0;t<index.count;t+=3){if(t%3072===0&&needed())await work("faces");const r=root(index.getX(t));faces.set(r,(faces.get(r)||0)+1)}
   const heads=[],stalks=[],leaves=[],gone=new Set(),moved=new Map();
-  for(const [r,v] of parts){
+  let component=0;for(const [r,v] of parts){
+    if(component++%128===0&&needed())await work("classify");
     const count=faces.get(r),[red,green]=hue(v[0]);
     if(v.length===10&&count===16&&red>2*green){heads.push({r,v,low:V(v[0]),high:V(v[9])});continue}
     if(v.length!==5||count!==3||p.getY(v[0])>=21.6)continue;
@@ -268,10 +284,20 @@ export function roundReeds(mesh,isles){
     if(close(blade.foot))(blade.wide<.075?stalks:leaves).push(blade);
   }
   // A stalk keeps its strip and leans a little. The head whose middle holds its tip goes with it.
-  const paired=[],spare=new Set(heads);
-  for(const b of stalks){
+  const paired=[],spare=new Set(heads),bins=new Map(),size=.12,key=(x,z)=>x+','+z;
+  for(let i=0;i<heads.length;i++){
+    const e=heads[i],k=key(Math.floor(e.low[0]/size),Math.floor(e.low[2]/size));
+    if(!bins.has(k))bins.set(k,[]);bins.get(k).push(i);
+  }
+  let stalk=0;for(const b of stalks){
+    if(stalk++%32===0&&needed())await work("pair heads");
     let h=null,gap=.12;
-    for(const e of spare){
+    // Every candidate strictly closer than .12 lies in this conservative
+    // neighborhood; preserve original head ordering for exact tie breaks.
+    const x=Math.floor(b.tip[0]/size),z=Math.floor(b.tip[2]/size),near=[];
+    for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++)for(const i of bins.get(key(x+dx,z+dz))||[])near.push(i);
+    near.sort((a,b)=>a-b);
+    for(const i of near){const e=heads[i];if(!spare.has(e))continue;
       const d=Math.hypot(e.low[0]-b.tip[0],e.low[2]-b.tip[2]);
       if(d<gap&&b.tip[1]>e.low[1]-.1&&b.tip[1]<e.high[1]+.1){gap=d;h=e}
     }
@@ -286,12 +312,14 @@ export function roundReeds(mesh,isles){
   // Copy what stays: same vertex order, same triangle order.
   const at=new Int32Array(p.count).fill(-1);
   for(let i=0;i<p.count;i++){
+    if(i%1024===0&&needed())await work("copy vertices");
     if(gone.has(root(i)))continue;
     at[i]=P.length/3;P.push(...(moved.get(i)||V(i)));N.push(...soft(i));C.push(...hue(i));if(deep===4)C.push(c.getW(i));
   }
-  for(let t=0;t<index.count;t++){const i=at[index.getX(t)];if(i>=0)I.push(i)}
+  for(let t=0;t<index.count;t++){if(t%4096===0&&needed())await work("copy indices");const i=at[index.getX(t)];if(i>=0)I.push(i)}
   stats.kept=I.length/3;
-  for(const b of leaves){
+  let leaf=0;for(const b of leaves){
+    if(leaf++%16===0&&needed())await work("fold leaves");
     // The foot drops straight to the bed. The curve starts at the waterline, where the water hides the join.
     const from=b.middle[1]>REED.water+.3&&b.foot[1]<REED.water?[b.foot[0],REED.water,b.foot[2]]:b.foot;
     const tall=b.tip[1]-from[1],r=k=>chance(b.foot,k),side=unit([b.q[1][0]-b.q[0][0],0,b.q[1][2]-b.q[0][2]]);
@@ -316,7 +344,8 @@ export function roundReeds(mesh,isles){
     }
     const end=put(tip,face,tint(1));I.push(last[0],last[1],end,last[1],last[2],end);stats.leaves++;
   }
-  for(const {h,way,low} of paired){
+  let head=0;for(const {h,way,low} of paired){
+    if(head++%16===0&&needed())await work("round heads");
     const r=k=>chance(h.low,k),light=.9+.2*r(7),girth=.06*(.93+.2*r(8)),long=(h.high[1]-h.low[1])*(.94+.16*r(9)),m=REED.sides;
     const tint=u=>mix(hue(h.v[0]),hue(h.v[9]),u).map(v=>v*light*(.84+.24*u)),u=unit(cross(way,[.31,0,.95])),w=cross(u,way);
     const foot=put(low,way.map(v=>-v),tint(0)),first=foot+1;
@@ -331,6 +360,7 @@ export function roundReeds(mesh,isles){
     }
     stats.heads++;
   }
+  if(needed())await work("assemble");
   for(const [k,data,size] of [['position',P,3],['normal',N,3],['color',C,deep]])g.setAttribute(k,new T.Float32BufferAttribute(data,size));
   g.setIndex(I);g.computeBoundingSphere();g.computeBoundingBox();
   stats.after=I.length/3;mesh.userData.pondReeds=stats;return stats;

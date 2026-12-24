@@ -79,7 +79,7 @@ export function layout({length,seed}){
 const warpY=(s,y)=>(.42*Math.sin(.19*s+.11*y+.6)+.2*Math.sin(.47*s-.23*y+2)+.08*Math.sin(1.1*s+.5*y))*smooth((TOP-y)/2.5);
 const warpS=(s,y)=>.2*Math.sin(.9*y+.33*s)+.1*Math.sin(2.1*y+.7*s+1);
 
-export function tutorialRockGeometry(){
+function* buildRockGeometry(){
   const P=[],C=[],I=[],tint=new T.Color();
   const pigments=[0xc48d66,0xbd865f,0xcb956d,0xc08a65,0xc79069,0xb98260];
   const put=(run,s,y,w,shade)=>{const [x,z]=run.at(s,w);P.push(x,Math.min(y,TOP),z);C.push(tint.r*shade,tint.g*shade,tint.b*shade)};
@@ -87,7 +87,8 @@ export function tutorialRockGeometry(){
     const d=base+i*rows+j,c=d-1,b=d-rows,a=b-1;I.push(a,c,b,b,c,d);
   }};
   for(const run of RUNS){
-    for(const r of layout(run)){
+    let piece=0;for(const r of layout(run)){
+      if((piece++&15)===0)yield "ledges";
       // Neighbours overlap and die into each other: a crease between two stones, not a band of mortar.
       const s0=r.from*STEP+(r.first?run.wrap?Math.min(1.1*r.phase/6.28,.35*r.n*STEP):0:-LAP),s1=(r.from+r.n)*STEP+(r.end?0:LAP),l=s1-s0,edge=Math.min(.62,l*.22);
       const foot=r.under-.1,h=r.bed+r.h+.14-foot,lip=Math.min(.24,h*.2),brow=Math.min(.5,h*.32);
@@ -131,7 +132,6 @@ export function tutorialRockGeometry(){
 // The jamb's bare core ended in a flat post, proud of the stones and straight through the plinth. Lift that end,
 // draw the core back inside the turned corner and close the plinth's own end strips across the gap.
 const near=(a,b,e=.008)=>Math.abs(a-b)<e;
-const post=q=>q.every(a=>near(a[2],113)&&a[0]>100.4&&a[0]<101.6)&&Math.max(...q.map(a=>a[1]))>29;
 function jambShift(W,n,i){
   const [x,y,z]=W[i];if(!near(z,113))return null;
   if(n.getX(i)>.9&&near(x,101.58))return [0,.5];
@@ -139,39 +139,56 @@ function jambShift(W,n,i){
 }
 
 // Lifts the old corridor sheets out of the loaded asset. Leaves it untouched unless every one is found.
-function liftSheets(asset){
+function* liftSheets(asset){
   asset.updateMatrixWorld(true);
   const hits=OLD.map(()=>0),next=[],shifts=[],v=new T.Vector3();
   let ends=0;
-  asset.traverse(o=>{
-    if(!o.isMesh||!o.geometry.index)return;
+  const meshes=[];asset.traverse(o=>{if(o.isMesh&&o.geometry.index)meshes.push(o)});
+  for(const o of meshes){
     const sheet=!!o.material.map; // the trim has none, and only gives up the post
     const p=o.geometry.attributes.position,ix=o.geometry.index,W=[],keep=[];
-    for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);W.push([v.x,v.y,v.z])}
-    for(let i=0;i<p.count;i++){const by=jambShift(W,o.geometry.attributes.normal,i);if(by)shifts.push([p,i,by])}
+    for(let i=0;i<p.count;i++){if(i%1024===0)yield "vertex transform";v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);W.push([v.x,v.y,v.z])}
+    for(let i=0;i<p.count;i++){if(i%1024===0)yield "jamb survey";const by=jambShift(W,o.geometry.attributes.normal,i);if(by)shifts.push([p,i,by])}
     for(let i=0;i<ix.count;i+=3){
-      const t=[ix.getX(i),ix.getX(i+1),ix.getX(i+2)],q=t.map(k=>W[k]);
-      if(post(q)){ends++;continue}
-      const k=!sheet?-1:OLD.findIndex(({face,lo,hi,from,to})=>{
-        const mid=(q[0][2-face]+q[1][2-face]+q[2][2-face])/3;
-        return mid>from&&mid<to&&q.every(a=>a[face]>lo&&a[face]<hi&&a[1]>FOOT-.1);
-      });
-      if(k<0)keep.push(...t);else hits[k]++;
+      if(i%3072===0)yield "sheet triangles";
+      const ia=ix.getX(i),ib=ix.getX(i+1),ic=ix.getX(i+2),a=W[ia],b=W[ib],c=W[ic];
+      if(near(a[2],113)&&a[0]>100.4&&a[0]<101.6&&near(b[2],113)&&b[0]>100.4&&b[0]<101.6&&
+         near(c[2],113)&&c[0]>100.4&&c[0]<101.6&&Math.max(a[1],b[1],c[1])>29){ends++;continue}
+      let k=-1;
+      if(sheet&&a[1]>FOOT-.1&&b[1]>FOOT-.1&&c[1]>FOOT-.1)for(let j=0;j<OLD.length;j++){
+        const {face,lo,hi,from,to}=OLD[j];
+        if(!(a[face]>lo&&a[face]<hi&&b[face]>lo&&b[face]<hi&&c[face]>lo&&c[face]<hi))continue;
+        const mid=(a[2-face]+b[2-face]+c[2-face])/3;
+        if(mid>from&&mid<to){k=j;break}
+      }
+      if(k<0)keep.push(ia,ib,ic);else hits[k]++;
     }
     if(keep.length<ix.count)next.push([o.geometry,keep]);
-  });
+  }
   if(hits.some(n=>n<100)||ends!==2||shifts.length<18)return 0;
   for(const [p,i,[x,z]] of shifts){p.setX(i,p.getX(i)+x);p.setZ(i,p.getZ(i)+z)}
   for(const [g,keep] of next)g.setIndex(keep);
   return hits.reduce((a,b)=>a+b,ends);
 }
 
-export function tutorialRock(asset){
-  const lifted=liftSheets(asset);
+function runSync(job){let it;do{it=job.next()}while(!it.done);return it.value}
+export function tutorialRockGeometry(){return runSync(buildRockGeometry())}
+function* buildRock(asset){
+  const lifted=yield* liftSheets(asset);
   if(!lifted)return null;
-  const m=new T.Mesh(tutorialRockGeometry(),new T.MeshLambertMaterial({vertexColors:true}));
+  yield "sheet finish";
+  const geometry=yield* buildRockGeometry();
+  yield "ledge finish";
+  const m=new T.Mesh(geometry,new T.MeshLambertMaterial({vertexColors:true}));
   m.name='Tutorial corridor · fitted ledges';m.castShadow=false;m.receiveShadow=true;
   m.userData.liftedTriangles=lifted;
   asset.add(m);
   return stoneSkin(m,ROCK.natural,'Tutorial corridor · fitted ledges',undefined,0,true);
+}
+
+export function tutorialRock(asset){return runSync(buildRock(asset))}
+export async function tutorialRockSliced(asset,slice){
+  const job=buildRock(asset);let budget=performance.now(),it;
+  do{it=job.next();if(!it.done&&performance.now()-budget>=5){await slice(it.value);budget=performance.now()}}while(!it.done);
+  return it.value;
 }

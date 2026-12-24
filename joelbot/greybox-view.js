@@ -58,7 +58,7 @@ import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.982.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
-import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.1024.0-dev';
+import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.1030.0-dev';
 import {wheelSkyline} from './wheel-skyline.js?v=0.1004.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
 import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.883.0-hubcorner1';
@@ -88,15 +88,15 @@ import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {pondEntrance} from './pond-entrance.js?v=0.996.0-dev';
 import {pondBank} from './pond-bank.js?v=0.1023.0-dev';
-import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.935.0-dev';
+import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.1029.0-dev';
 import {pondSouth} from './pond-south.js?v=0.1022.0-dev';
 import {pondDivide} from './pond-divide.js?v=0.1005.0-dev';
-import {leafIvy} from './pond-ivy.js?v=0.937.0-dev';
+import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.951.0-palmterrace';
 import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.997.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
-import {tutorialRock} from './tutorial-rock.js?v=0.995.0-dev';
+import {tutorialRockSliced} from './tutorial-rock.js?v=0.1031.0-dev';
 import {pressCasing,crusherDressing,crusherBushings} from './works-press-casing.js?v=0.1008.0-dev';
 import {intakeHousing} from './works-intake-housing.js?v=0.997.0-dev';
 import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
@@ -2049,7 +2049,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       root.traverse(m=>{if(m.isMesh)meshes.push(m)});
       await slice('prepare');
       for(const m of meshes){
-        if(/^Shoals/.test(m.name)){bendIsles(m,isles,R.bed,[R.ridge.outline,R.lowLanding.outline]);await slice(m.name+' bend')}
+        if(/^Shoals/.test(m.name)){await bendIsles(m,isles,R.bed,[R.ridge.outline,R.lowLanding.outline],slice);await slice(m.name+' bend')}
         else if(/^Planting/.test(m.name)){await bendPlanting(m,isles,R.bed,slice);await slice(m.name+' bend')}
       }
       for(const m of meshes){
@@ -2063,16 +2063,16 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         return {on,line,glow,live:root.getObjectByName(name+'_live'),dead:root.getObjectByName(name+'_dead')};
       });
       await slice('stone and terminals');
-      stage.add(pondGrowth(R,O));await slice('pondGrowth');
+      stage.add(await pondGrowth(R,O,slice));await slice('pondGrowth');
       stage.add(await isleGrass(root,R,O,slice));await slice('isleGrass');
-      for(const m of meshes)if(/^Planting/.test(m.name)){roundReeds(m,isles);await slice(m.name+' round')}
+      for(const m of meshes)if(/^Planting/.test(m.name)){await roundReeds(m,isles,slice);await slice(m.name+' round')}
       await pondBank(stage,slice);await slice('pondBank');
-      const crown=root.getObjectByName('Canopy_east');if(crown)leafFig(crown);await slice('leafFig north');
-      if(crown)leafFig(crown,SOUTH_FIG);await slice('leafFig south');
+      const crown=root.getObjectByName('Canopy_east');if(crown)await leafFig(crown,undefined,name=>slice("north "+name));await slice('leafFig north');
+      if(crown)await leafFig(crown,SOUTH_FIG,name=>slice("south "+name));await slice('leafFig south');
       await pondSouth(stage,slice);await slice('pondSouth');
       await pondDivide(stage,slice);await slice('pondDivide normals');
       // After pondSouth: the wall stone and its camera grid are fitted to the authored vines.
-      if(crown)leafIvy(crown);await slice('leafIvy');
+      if(crown)await leafIvy(crown,undefined,slice);await slice('leafIvy');
       // Certification reads the original exact geometry bytes; its returned
       // callback checks the actual attached world transform at render time.
       const proof=pondSpineOccluders(root.getObjectByName('Scalloped_banks'),O);
@@ -7026,7 +7026,21 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const expected=new Set(Array.from({length:4},(_,i)=>'TutorialBatch_'+i));
       asset.traverse(o=>{if(o.name&&o.children.some(v=>v.isMesh))expected.delete(o.name)});
       if(expected.size)return;
-      tutorialProof=tutorialRockOccluders(tutorialRock(asset),O); // fitted ledges in place of the corridor's stretched sheets
+      // Prepare the complete authored entry off-scene, retaining the original
+      // corridor and depth fallback until the exact replacement commits.
+      const trace=null,loads=globalThis.joelParkAssets;
+      if(trace)trace.pending++;if(loads)loads.pending++;
+      let stamp=performance.now();
+      const mark=label=>{const end=performance.now();if(trace){trace.events.push({name:"TutorialEntry "+label,phase:"install",start:stamp,end,ms:end-stamp});if(trace.events.length>600)trace.events.shift()}};
+      const slice=async label=>{mark(label);await new Promise(resolve=>{
+        if(typeof MessageChannel!=="function"){setTimeout(resolve,0);return}
+        const channel=new MessageChannel();let finished=false;
+        const done=()=>{if(finished)return;finished=true;clearTimeout(timer);channel.port1.close();channel.port2.close();resolve()};
+        const timer=setTimeout(done,60);channel.port1.onmessage=done;channel.port2.postMessage(0);
+      });stamp=performance.now()};
+      void (async()=>{
+        await slice("prepare");
+        tutorialProof=tutorialRockOccluders(await tutorialRockSliced(asset,slice),O);
       live.add(asset);
       // Reuse the cheap, matching baked depth silhouette. The authored color
       // meshes don't run another sun pass and the original geometry only draws depth.
@@ -7038,6 +7052,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         legacyDepth.onBeforeShadow=()=>g.setDrawRange(0,size);
         legacyDepth.onAfterShadow=()=>g.setDrawRange(0,-1);
       }else dated.visible=false;
+      })().catch(error=>{if(trace)trace.failures.push({name:"TutorialEntry staged install",error:String(error).slice(0,120)});console.warn("Keeping tutorial fallback",error)}).finally(()=>{mark("commit");if(trace)trace.pending--;if(loads){loads.pending--;loads.done++}});
     },'tutorial-bowl-01');
   }
   // Gap water.
