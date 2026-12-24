@@ -2,7 +2,7 @@ import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.982.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.984.0-dev';
-import {pondSpineOccluders,tutorialRockOccluders} from './works-occlusion.js?v=0.991.0-dev';
+import {pondSpineOccluders,tutorialRockOccluders} from './works-occlusion.js?v=0.995.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
@@ -23,7 +23,7 @@ import {canopyWater} from './canopy-water.js?v=0.474.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
-import {canopyGrove} from './canopy-grove.js?v=0.929.0-dev';
+import {canopyGrove} from './canopy-grove.js?v=0.993.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.659.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
@@ -79,21 +79,21 @@ import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.948.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.986.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
-import {canopyUnderstory} from './canopy-understory.js?v=0.991.0-dev';
+import {canopyUnderstory} from './canopy-understory.js?v=0.993.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.792.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
-import {pondEntrance} from './pond-entrance.js?v=0.900.0-seam';
-import {pondBank} from './pond-bank.js?v=0.930.0-dev';
+import {pondEntrance} from './pond-entrance.js?v=0.996.0-dev';
+import {pondBank} from './pond-bank.js?v=0.996.0-dev';
 import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.935.0-dev';
-import {pondSouth} from './pond-south.js?v=0.942.0-dev';
+import {pondSouth} from './pond-south.js?v=0.996.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.937.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.951.0-palmterrace';
 import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.946.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
-import {tutorialRock} from './tutorial-rock.js?v=0.991.0-dev';
+import {tutorialRock} from './tutorial-rock.js?v=0.995.0-dev';
 import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.940.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
@@ -6765,17 +6765,47 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       edits.push([i,x+u*(x<34?.82:.42),z-4.62*u]);
     }
     if(!edits.length)return false;
+    const certified=shellBoundsCurrent()&&edits.every(([i,x,z])=>shellInterior(p.getX(i),p.getY(i),p.getZ(i))&&shellInterior(Math.fround(x),p.getY(i),Math.fround(z)));
     for(const [i,x,z] of edits){p.setX(i,x);p.setZ(i,z)}
     // Only this vertex range changes. Retain the original GPU buffer.
     p.addUpdateRange(edits[0][0]*3,(edits[edits.length-1][0]-edits[0][0]+1)*3);
     p.needsUpdate=true;
+    if(certified)shellBounds.version=p.version;else shellBounds=null;
     refreshShellCells();
     return true;
   }
   yield;nursery.install();
   yield;if(westCore)g.add(westCore); // Keep the guarded span last in the batch.
   yield;const shellBake=bake(g,'Basin Plaza rock banking and wave toes');
-  yield;let shellCells=null,shellGeneration=0;
+  yield;let shellCells=null,shellGeneration=0,shellBounds=null;
+  // The initial non-indexed cell partition visits every vertex exactly.
+  // Its union is therefore the exact Box3 used by Three's sphere algorithm.
+  // Retain it with the position version and original sphere, not any later
+  // partial index coverage. An index-only trim does not change Three's
+  // whole-position bounds. A certified interior edit cannot change an
+  // extreme coordinate or the farthest vertex, so its exact sphere is unchanged.
+  function certifyShellBounds(){
+    const geo=shellBake?.geometry,p=geo?.attributes.position,r=geo?.boundingSphere;
+    if(!geo||!p||geo.index||!r||geo.morphAttributes.position?.length||
+       !shellCells||shellCells.userData.spatialTriangles*3!==p.count)return;
+    const box=new T.Box3();
+    for(const m of shellCells.children){
+      if(m.geometry.attributes.position!==p||!m.geometry.boundingBox)return;
+      box.union(m.geometry.boundingBox);
+    }
+    if(!box.getCenter(new T.Vector3()).equals(r.center)||!Number.isFinite(r.radius)||r.radius<=.02)return;
+    shellBounds={geo,p,version:p.version,box,sphere:r.clone(),limit:(r.radius-.01)**2};
+  }
+  function shellBoundsCurrent(){
+    const b=shellBounds,g=shellBake?.geometry,r=g?.boundingSphere;
+    return !!b&&g===b.geo&&g.attributes.position===b.p&&b.p.version===b.version&&
+      !g.morphAttributes.position?.length&&!!r&&r.center.equals(b.sphere.center)&&r.radius===b.sphere.radius;
+  }
+  function shellInterior(x,y,z){
+    const {box,sphere,limit}=shellBounds,a=box.min,b=box.max,c=sphere.center;
+    if(!(x>a.x+.001&&x<b.x-.001&&y>a.y+.001&&y<b.y-.001&&z>a.z+.001&&z<b.z-.001))return false;
+    const dx=x-c.x,dy=y-c.y,dz=z-c.z;return dx*dx+dy*dy+dz*dz<limit;
+  }
   function retireShellCells(root){
     if(root)for(const mesh of root.children){
       // Cell geometries share the original attributes. Release their
@@ -6790,12 +6820,12 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     if(!shellBake)return;
     shellBake.visible=true;
     const generation=++shellGeneration;
-    if(initial){shellCells=spatialBatch(shellBake,'Basin sandstone cell',40);return}
+    if(initial){shellCells=spatialBatch(shellBake,'Basin sandstone cell',40);certifyShellBounds();return}
     // The shell has just been fitted to newly installed art. Keep its
     // updated whole draw as fallback; do not rebuild the spatial index on
     // the asset-install frame (RailEnd and WestOutcrop stalled on iPhone).
     const geometry=shellBake.geometry;
-    geometry.computeBoundingSphere();
+    if(!shellBoundsCurrent())geometry.computeBoundingSphere();
     const current=()=>generation===shellGeneration&&geometry===shellBake.geometry&&shellBake.parent===g;
     void shellSpatialBatch(shellBake,'Basin sandstone cell',40,current).then(root=>{
       if(!root)return;

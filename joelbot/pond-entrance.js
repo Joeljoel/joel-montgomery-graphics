@@ -12,6 +12,18 @@ import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 const mix=(a,b,t)=>a+(b-a)*t,clamp=t=>Math.max(0,Math.min(1,t));
 const ROWS=[[0,.34,.46],[.05,.14,.62],[.17,.04,.86],[.38,0,1],[.64,.01,1.02],[.84,.07,1.05],[.95,.19,1.1],[1,.4,1.12]];
 
+// Cross-section samples are independent of stone, ring height and yaw.
+// Preserve the original Double arithmetic and calculation order.
+const quarryRings=new Map();
+function quarryRing(n){
+  let q=quarryRings.get(n);if(q)return q;
+  const a=new Float64Array(n),u=new Float64Array(n),w=new Float64Array(n),lit=new Float64Array(n),e=2/3.4;
+  for(let i=0;i<n;i++){
+    const t=2*Math.PI*i/n,c=Math.cos(t),s=Math.sin(t);
+    a[i]=t;u[i]=Math.sign(c)*Math.abs(c)**e;w[i]=Math.sign(s)*Math.abs(s)**e;lit[i]=Math.abs(c)>.93?.84:1;
+  }
+  q={a,u,w,lit};quarryRings.set(n,q);return q;
+}
 export function quarry(){
   const P=[],C=[],I=[],tint=new T.Color();
   let seed=40961;
@@ -30,16 +42,18 @@ export function quarry(){
       C.push(tint.r*light,tint.g*light,tint.b*light);
     };
     const local=[];
-    for(const [v,inset,light] of ROWS)for(let i=0;i<n;i++){
-      const a=2*Math.PI*i/n,c=Math.cos(a),s=Math.sin(a),e=2/p;
-      const bulge=1+.035*Math.sin(3*a+phase)+.025*Math.sin(5*a+phase*2.1+v*2);
-      const u=Math.sign(c)*Math.abs(c)**e*(l/2-inset*soft)*bulge;
-      const w=Math.sign(s)*Math.abs(s)**e*(d/2-inset*soft)*bulge+lean*(v-.5)*h;
-      local.push(w);
-      put(u,v*h,w,light*(Math.abs(c)>.93?.84:1));
+    const ring=quarryRing(n),baseBulge=new Float64Array(n),phase5=new Float64Array(n);
+    for(let i=0;i<n;i++){const a=ring.a[i];baseBulge[i]=1+.035*Math.sin(3*a+phase);phase5[i]=5*a+phase*2.1}
+    for(const [v,inset,light] of ROWS){
+      const halfL=l/2-inset*soft,halfD=d/2-inset*soft,leanRow=lean*(v-.5)*h,vh=v*h;
+      for(let i=0;i<n;i++){
+        const bulge=baseBulge[i]+.025*Math.sin(phase5[i]+v*2);
+        const u=ring.u[i]*halfL*bulge,w=ring.w[i]*halfD*bulge+leanRow;
+        local.push(w);put(u,vh,w,light*ring.lit[i]);
+      }
     }
-    const m=ROWS.length,hidden=(...ids)=>wall&&ids.every(i=>local[i]<-.12*d);
-    const tri=(a,b,c)=>{if(!hidden(a,b,c))I.push(base+a,base+b,base+c)};
+    const m=ROWS.length,cut=-.12*d;
+    const tri=(a,b,c)=>{if(!(wall&&local[a]<cut&&local[b]<cut&&local[c]<cut))I.push(base+a,base+b,base+c)};
     for(let j=1;j<m;j++)for(let i=0;i<n;i++){
       const k=(i+1)%n,a=(j-1)*n+i,b=(j-1)*n+k,c=j*n+i,e=j*n+k;
       tri(a,c,b);tri(b,c,e);

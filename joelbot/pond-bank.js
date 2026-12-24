@@ -1,4 +1,4 @@
-import {quarry} from './pond-entrance.js?v=0.866.0-dev';
+import {quarry} from './pond-entrance.js?v=0.996.0-dev';
 // Battery Pond north bank. The authored Scalloped_banks face is one smooth sheet with a full-width
 // wavy shelf. Set separate bedded blocks into that sheet: they lap one another, step back towards the
 // crown and break the bed lines. Art only; the pond's collision and the authored GLB are unchanged.
@@ -155,10 +155,12 @@ export function pondBank(live){
   const spine=spineBlocks(stone,rand);
   const bank=mesh('Battery Pond · north bank sandstone',live),g=bank.geometry,p=g.attributes.position,keep=[],{first,sunk}=fitSpine(g,spine,vineRoom(live));
   // Faces in or behind the authored sheet are dropped; that sheet stays closed behind every joint.
-  const buried=q=>q.reduce((s,i)=>s+p.getZ(i),0)/3<-113.55&&q.every(i=>p.getY(i)<29.7);
-  for(let t=0;t<g.index.count;t+=3){
-    const q=[0,1,2].map(k=>g.index.getX(t+k));
-    if(q[0]<first?!buried(q):!sunk(q))keep.push(...q);
+  const ix=g.index;
+  for(let t=0;t<ix.count;t+=3){
+    const a=ix.getX(t),b=ix.getX(t+1),c=ix.getX(t+2);
+    if(a<first){
+      if(!(((0+p.getZ(a))+p.getZ(b)+p.getZ(c))/3<-113.55&&p.getY(a)<29.7&&p.getY(b)<29.7&&p.getY(c)<29.7))keep.push(a,b,c);
+    }else if(!sunk([a,b,c]))keep.push(a,b,c);
   }
   g.setIndex(keep);
   bank.userData.spineFirst=first;

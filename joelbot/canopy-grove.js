@@ -3,6 +3,7 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {bake} from './models.js?v=0.10.0';
 import {blendPair,canopyTiers} from './canopy-lod.js?v=0.792.0-dev';
 import {entryLip,lipLeaves} from './entry-crest.js?v=0.929.0-dev';
+import {forestCrown} from './forest-crown.js?v=0.992.0-dev';
 
 // These anchors belong to the existing seeded planting. Keep its spacing and
 // random consumption even when a site gets a more detailed mesh.
@@ -178,7 +179,7 @@ function forestSites(live,shade){
             matte=new T.MeshLambertMaterial({name:'Forest foliage',vertexColors:true,map:src.material.map,side:T.DoubleSide});
             leafLight(matte);
           }
-          pair[tier]=src.geometry;
+          pair[tier]=tier==='close'?forestCrown(src.geometry,row.key):src.geometry;
         }
         ready.push({name:'Forest '+id,near:pair.close,far:pair.far,items:row.items,casts:row.casts});
       }

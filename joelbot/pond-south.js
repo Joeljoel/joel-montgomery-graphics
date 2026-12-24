@@ -1,4 +1,4 @@
-import {quarry} from './pond-entrance.js?v=0.866.0-dev';
+import {quarry} from './pond-entrance.js?v=0.996.0-dev';
 // Battery Pond south wall, behind the south fig. One stretch of the smooth authored sheet gets separate
 // fitted sandstone in front of it. Scalloped_banks is only read here: works-occlusion.js certifies its
 // exact bytes. Art only, so the pond's collision, water and plants stay as they were.
@@ -18,13 +18,18 @@ const grid=(a,x,y)=>{
 function survey(sheet){
   const p=sheet.geometry.attributes.position,I=sheet.geometry.index,face=new Float32Array(W*H).fill(9);
   for(let t=0;t<I.count;t+=3){
-    const [a,b,c]=[0,1,2].map(k=>{const i=I.getX(t+k);return [(p.getX(i)-X)/STEP,(p.getY(i)-Y)/STEP,p.getZ(i)]});
-    if(Math.min(a[2],b[2],c[2])<-69.2||Math.max(a[0],b[0],c[0])<0||Math.min(a[0],b[0],c[0])>W)continue;
-    const area=(b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);if(Math.abs(area)<1e-6)continue;
-    for(let j=Math.max(0,Math.ceil(Math.min(a[1],b[1],c[1])));j<=Math.min(H-1,Math.max(a[1],b[1],c[1]));j++)
-      for(let i=Math.max(0,Math.ceil(Math.min(a[0],b[0],c[0])));i<=Math.min(W-1,Math.max(a[0],b[0],c[0]));i++){
-        const u=((i-a[0])*(c[1]-a[1])-(c[0]-a[0])*(j-a[1]))/area,v=((b[0]-a[0])*(j-a[1])-(i-a[0])*(b[1]-a[1]))/area;
-        if(u>=-1e-6&&v>=-1e-6&&u+v<=1+1e-6)face[j*W+i]=Math.min(face[j*W+i],a[2]+u*(b[2]-a[2])+v*(c[2]-a[2]));
+    const a=I.getX(t),b=I.getX(t+1),c=I.getX(t+2);
+    const ax=(p.getX(a)-X)/STEP,ay=(p.getY(a)-Y)/STEP,az=p.getZ(a);
+    const bx=(p.getX(b)-X)/STEP,by=(p.getY(b)-Y)/STEP,bz=p.getZ(b);
+    const cx=(p.getX(c)-X)/STEP,cy=(p.getY(c)-Y)/STEP,cz=p.getZ(c);
+    const xmax=Math.max(ax,bx,cx),xmin=Math.min(ax,bx,cx);
+    if(Math.min(az,bz,cz)<-69.2||xmax<0||xmin>W)continue;
+    const dx=bx-ax,dy=by-ay,ex=cx-ax,ey=cy-ay,area=dx*ey-ex*dy;if(Math.abs(area)<1e-6)continue;
+    const j1=Math.min(H-1,Math.max(ay,by,cy)),i1=Math.min(W-1,xmax);
+    for(let j=Math.max(0,Math.ceil(Math.min(ay,by,cy)));j<=j1;j++)
+      for(let i=Math.max(0,Math.ceil(xmin));i<=i1;i++){
+        const u=((i-ax)*ey-ex*(j-ay))/area,v=(dx*(j-ay)-(i-ax)*dy)/area;
+        if(u>=-1e-6&&v>=-1e-6&&u+v<=1+1e-6)face[j*W+i]=Math.min(face[j*W+i],az+u*(bz-az)+v*(cz-az));
       }
   }
   // West of x=-85 the ridge takes over; carry the wall on straight into it. Above the crown, likewise.
@@ -60,14 +65,18 @@ function keepFront(g){
   const p=g.attributes.position,I=g.index;front=new Float32Array(W*H).fill(9);nearest=g.boundingBox.min.z;
   const set=(i,j,z)=>{if(i>=0&&i<W&&j>=0&&j<H)front[j*W+i]=Math.min(front[j*W+i],z)};
   for(let t=0;t<I.count;t+=3){
-    const [a,b,c]=[0,1,2].map(k=>{const i=I.getX(t+k);return [(p.getX(i)-X)/STEP,(p.getY(i)-Y)/STEP,p.getZ(i)]});
-    // Corners keep pieces that are smaller than a cell.
-    for(const q of [a,b,c])set(Math.round(q[0]),Math.round(q[1]),q[2]);
-    const area=(b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);if(Math.abs(area)<1e-6)continue;
-    for(let j=Math.ceil(Math.min(a[1],b[1],c[1]));j<=Math.max(a[1],b[1],c[1]);j++)
-      for(let i=Math.ceil(Math.min(a[0],b[0],c[0]));i<=Math.max(a[0],b[0],c[0]);i++){
-        const u=((i-a[0])*(c[1]-a[1])-(c[0]-a[0])*(j-a[1]))/area,v=((b[0]-a[0])*(j-a[1])-(i-a[0])*(b[1]-a[1]))/area;
-        if(u>=0&&v>=0&&u+v<=1)set(i,j,a[2]+u*(b[2]-a[2])+v*(c[2]-a[2]));
+    const a=I.getX(t),b=I.getX(t+1),c=I.getX(t+2);
+    const ax=(p.getX(a)-X)/STEP,ay=(p.getY(a)-Y)/STEP,az=p.getZ(a);
+    const bx=(p.getX(b)-X)/STEP,by=(p.getY(b)-Y)/STEP,bz=p.getZ(b);
+    const cx=(p.getX(c)-X)/STEP,cy=(p.getY(c)-Y)/STEP,cz=p.getZ(c);
+    // Preserve the three corner writes and sample order.
+    set(Math.round(ax),Math.round(ay),az);set(Math.round(bx),Math.round(by),bz);set(Math.round(cx),Math.round(cy),cz);
+    const dx=bx-ax,dy=by-ay,ex=cx-ax,ey=cy-ay,area=dx*ey-ex*dy;if(Math.abs(area)<1e-6)continue;
+    const j1=Math.min(H-1,Math.max(ay,by,cy)),i1=Math.min(W-1,Math.max(ax,bx,cx));
+    for(let j=Math.max(0,Math.ceil(Math.min(ay,by,cy)));j<=j1;j++)
+      for(let i=Math.max(0,Math.ceil(Math.min(ax,bx,cx)));i<=i1;i++){
+        const u=((i-ax)*ey-ex*(j-ay))/area,v=(dx*(j-ay)-(i-ax)*dy)/area;
+        if(u>=0&&v>=0&&u+v<=1)set(i,j,az+u*(bz-az)+v*(cz-az));
       }
   }
 }
@@ -102,9 +111,10 @@ export function pondSouth(live){
   // Each block beds on the lowest open seat, so joints and beds step and no course runs through.
   const cell=.5,n=Math.round((SOUTH.to-SOUTH.from)/cell),top=Array.from({length:n},(_,i)=>SOUTH.low-.5*(Math.floor(i/6)%2));
   const crest=x=>SOUTH.high-.25+.25*Math.sin(.6*x);
+  const threshold=top.map((_,k)=>crest(SOUTH.from+(k+.5)*cell)-.4);
   let blocks=0;
   for(;;){
-    let i=-1;for(let k=0;k<n;k++)if(top[k]<crest(SOUTH.from+(k+.5)*cell)-.4&&(i<0||top[k]<top[i]))i=k;
+    let i=-1;for(let k=0;k<n;k++)if(top[k]<threshold[k]&&(i<0||top[k]<top[i]))i=k;
     if(i<0||blocks>160)break;
     const y=top[i];let a=i,b=i+1;
     while(a>0&&Math.abs(top[a-1]-y)<.42)a--;
@@ -134,7 +144,7 @@ export function pondSouth(live){
     buried[v]=d<-.1;p.setZ(v,f-d);
   }
   const keep=[];
-  for(let t=0;t<g.index.count;t+=3){const q=[0,1,2].map(k=>g.index.getX(t+k));if(!q.every(i=>buried[i]))keep.push(...q)}
+  for(let t=0;t<g.index.count;t+=3){const a=g.index.getX(t),b=g.index.getX(t+1),c=g.index.getX(t+2);if(!(buried[a]&&buried[b]&&buried[c]))keep.push(a,b,c)}
   g.setIndex(keep);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();keepFront(g);
   o.castShadow=false;o.userData.pondSouth={blocks,join:JOIN.length,triangles:keep.length/3};
   return o;
