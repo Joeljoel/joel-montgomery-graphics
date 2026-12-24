@@ -100,6 +100,23 @@ export function bendIsles(mesh,isles,bed,ridge){
     rings.forEach((ring,r)=>{if(ring.twin)for(let i=0;i<m;i++){const a=o+(r-1)*m+i,b=a+m;N[a]=N[a].map((v,k)=>v+N[b][k]);N[b]=[...N[a]]}});
     for(let i=first;i<P.length;i++){const l=Math.hypot(...N[i])||1;N[i]=N[i].map(v=>v/l)}
   };
+  // Cut everything sewn since `from` along the paved edge, so island and paving share one line.
+  const trim=(from,edge)=>{
+    const cut=out.splice(from),made=new Map();
+    const cross=(a,b)=>{
+      if(a>b)[a,b]=[b,a];const key=a+','+b;if(made.has(key))return made.get(key);
+      const t=(edge-P[a][2])/(P[b][2]-P[a][2]),k=P.length,q=mix(P[a],P[b],t),v=mix(N[a],N[b],t),l=Math.hypot(...v)||1;
+      q[2]=edge;P.push(q);N.push(v.map(e=>e/l));C.push(mix(C[a],C[b],t));rock.push(rock[a]);made.set(key,k);return k;
+    };
+    for(let t=0;t<cut.length;t+=3){
+      const kept=[];
+      for(let k=0;k<3;k++){
+        const a=cut[t+k],b=cut[t+(k+1)%3],A=P[a][2]<=edge,B=P[b][2]<=edge;
+        if(A)kept.push(a);if(A!==B)kept.push(cross(a,b));
+      }
+      for(let k=2;k<kept.length;k++)out.push(kept[0],kept[k-1],kept[k]);
+    }
+  };
   const bankAt=(x,y,z)=>{
     // Never through the wall of the dry shaft.
     const dx=x-SHAFT.x,dz=z-SHAFT.z,r=Math.hypot(dx,dz);
@@ -125,7 +142,9 @@ export function bendIsles(mesh,isles,bed,ridge){
     rings.push(...bank(at=>Array.from({length:m},(_,i)=>{
       const a=i*2*Math.PI/m,[d,y]=at(i,m),r=s.rim(a)+d*s.spread(a);return bankAt(s.x+r*Math.cos(a),y,s.z+r*Math.sin(a));
     }),s.seed));
+    const from=out.length;
     sheet(rings,{p:[s.x,22+s.lift(s.x,s.z),s.z],c:TURF.map(v=>v*tone(s.x,s.z))});
+    if(s.seam!==undefined)trim(from,s.seam);
   }
   // The approved ridge keeps its shape. Only its foot gains the same bank.
   for(const line of ridge){
@@ -185,7 +204,8 @@ export function pondGrowth(reeds,origin){
   };
   for(let i=0;i<3000;i++){
     const x=-124+85*random(),z=-114+48*random(),kind=random(),turn=6.283*random(),size=random();
-    if(!reeds.water.contains(x+origin,z)||Math.hypot(x-SHAFT.x,z-SHAFT.z)<14||bed.clear(x,z)<.35)continue;
+    // The strip of water along the entrance paving stays open.
+    if(x>=-100&&z>-66||!reeds.water.contains(x+origin,z)||Math.hypot(x-SHAFT.x,z-SHAFT.z)<14||bed.clear(x,z)<.35)continue;
     // Beds of growth with open floor between them.
     if(wave(.55*x+9,.55*z)<.36+.16*random())continue;
     const y=bed.at(x,z);if(y>20.9)continue;
@@ -416,6 +436,8 @@ export function isleGrass(root,reeds,origin){
       if(!clear(x,z)||taken.has(spot(x,z))||placed.some(q=>Math.hypot(q[0]-x,q[1]-z)<gap))continue;
       placed.push([x,z]);
       const t=pool[Math.floor(random()*pool.length)],turn=6.2832*random(),c=size*Math.cos(turn),d=size*Math.sin(turn),tall=size*(.85+.35*random()),tint=.88+.24*random(),o=P.length/3;
+      // None on the paving.
+      if(z>(s.seam??Infinity)-.1)continue;
       for(let i=0;i<t.P.length;i+=3){
         const X=x+t.P[i]*c-t.P[i+2]*d,Z=z+t.P[i]*d+t.P[i+2]*c;
         P.push(X-s.x,2+s.lift(X,Z)-.035+t.P[i+1]*tall,Z-s.z);

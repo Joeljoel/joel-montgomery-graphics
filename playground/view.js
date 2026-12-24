@@ -302,7 +302,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.894.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.900.0-dev';
 import {landView} from './world.js?v=0.788.0-dev';
 import {slideParkView} from './demo.js?v=0.788.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
@@ -1661,7 +1661,7 @@ export function createView(game){
     breaks.draw(s);
     if(practiceScenery.visible)course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);throwerFx(s.time);bossFx(s.time);courtBosses(s.time);chaseFx(s.time);
     let deck=null;
-    for(const b of game.platforms){
+    for(const b of game.deckCandidates(player.x,player.z)){
       if(b.broken||!(Math.abs(player.x-b.x)<b.w/2&&Math.abs(player.z-b.z)<b.d/2)||b.contains&&!b.contains(player.x,player.z))continue;
       const h=b.topAt?b.topAt(player.x,player.z):b.h;
       if((!deck||h>deck.h)&&h<=player.y)

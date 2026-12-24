@@ -111,7 +111,7 @@ export function pondEntrance(live,d,palmStone){
   }
   // Pond edge of the new paving: laid blocks down to the bed, closing the open strip.
   const edge=h-.012;
-  for(const [x0,x1,y0,y1,z0] of [[-100,-91.9,18.1,edge-.2,-66.05],[-100.03,-91.9,edge-.2,edge,-66.11]]){
+  for(const [x0,x1,y0,y1,z0] of [[-100,-91.9,18.1,edge-.2,-65],[-100,-91.9,edge-.2,edge,-65]]){
     const m=new T.Mesh(new T.BoxGeometry(x1-x0,y1-y0,-64.9-z0),paint(y1===edge?0xd49a68:0xb9804f));
     m.position.set((x0+x1)/2,(y0+y1)/2,(z0-64.9)/2);m.name='Pond entrance · paved edge';m.receiveShadow=true;live.add(m);
   }

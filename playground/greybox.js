@@ -1012,7 +1012,8 @@ function createGreybox(){
   {
     const path=[[-91.7,-65.35,31.2],[-93.35,-63.35,30.7],[-93.45,-63.22,24.7],[-94.3,-62.1,24.7],[-95.5,-60.2,24.6],[-96.15,-57.6,24.5],
       [-96.2,-55,24.6],[-96,-52.6,24.4],[-95.65,-50.2,24.3],[-95.35,-47.6,24.1],[-95.3,-44.7,23.6]];
-    const outline=[[-100,-66.08],[-91.9,-66.08],[-91.9,-65],...path.slice(1,8).map(([x,z])=>[x,z]),[-95.6,-48.9],[-96.6,-48.9],[-96.6,-49.3],[-100,-49.3]];
+    // The pond edge carries straight on from the terrace edge at z -65.
+    const outline=[[-100,-65],[-91.9,-65],...path.slice(1,8).map(([x,z])=>[x,z]),[-95.6,-48.9],[-96.6,-48.9],[-96.6,-49.3],[-100,-49.3]];
     const deck=shaped(-96,-57.7,8.1,16.9,22,'terrace',(x,z)=>x>=-100.05&&inPoly(outline,x,z),14);
     const divider=[],half=.74;
     for(let i=1;i<path.length;i++)for(const [s,t] of [[0,.5],[.5,1]]){
@@ -1353,6 +1354,8 @@ null].map((spot,i,spots)=>{
     const jumps=spots.flatMap((q,k)=>q&&k!==i&&hyp(q[0]-spot[0],q[1]-spot[1])-q[2]-spot[2]<3.6?[Math.atan2(q[1]-spot[1],q[0]-spot[0])]:[]);
     const [x,z,radius]=spot,island=i<isleCount,plan=pondIslePlan(spot,i,jumps);
     // Rising ground is its own solid block, like the ridge below. The low ground stops at its foot.
+    // The first island runs in under the terrace. It is drawn only as far as the paved edge.
+    if(i===0)plan.seam=pondStart;
     const shore=(X,Z)=>{
       const dx=X-origin-x,dz=Z-z;if(Math.abs(dx)>1.25*radius||Math.abs(dz)>1.25*radius)return false;
       return hyp(dx,dz)<=plan.rim(Math.atan2(dz,dx));
@@ -1389,7 +1392,7 @@ null].map((spot,i,spots)=>{
   const springBot={home:{x:lowLanding.x,z:lowLanding.z,w:3.1,d:2.9,h:22},range:.85,phase:.4,kind:'spring',
     dx:0,lane:0,hunts:true,respawn:1.2,generation:0};
   const pondShaft=(x,z)=>hyp(x+62,z+92)<=13.25;
-  const pondBounds=(x,z)=>x>=-124&&x<=-39&&z>=-114&&z<=(x<-100?-65:-66)&&!pondShaft(x,z);
+  const pondBounds=(x,z)=>x>=-124&&x<=-39&&z>=-114&&z<=(x<-91.9?-65:-66)&&!pondShaft(x,z);
   // A tall rock spine splits the pond wall to wall. Its one opening is the
   // net below: only a dive passes it, and nobody dives with loaded hands.
   const spineX=z=>-88.6+.75*Math.sin(.23*z)+.35*Math.sin(.61*z+1);

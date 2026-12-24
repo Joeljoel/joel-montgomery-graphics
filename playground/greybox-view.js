@@ -52,7 +52,7 @@ import {canopyRim,rimSection} from './canopy-rim.js?v=0.881.0-seam1';
 import {canyonFloor} from './canyon-ridge.js?v=0.775.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
-import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.866.0-reeds';
+import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.900.0-seam';
 import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
 import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.883.0-hubcorner1';
 import {sipsRock} from './sips-rock.js?v=0.824.0-gapwest1';
@@ -76,10 +76,11 @@ import {canopyView} from './canopy-lod.js?v=0.792.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
-import {pondEntrance} from './pond-entrance.js?v=0.888.0-dev';
+import {pondEntrance} from './pond-entrance.js?v=0.900.0-seam';
 import {pondBank} from './pond-bank.js?v=0.866.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.869.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
+import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.734.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev';
@@ -1951,7 +1952,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;ripples.repeat.set(.105,.105);yield;ripples.colorSpace=T.SRGBColorSpace;
   yield;reedMat.map=ripples;yield;reedMat.color.set(0xffffff);yield;reedMat.opacity=.82;yield;reedMat.side=T.DoubleSide;
   yield;const reedOutline=new T.Shape();
-  yield;[[-124,65],[-100,65],[-100,66],[-39,66],[-39,114],[-124,114]].forEach(([x,z],i)=>reedOutline[i?'lineTo':'moveTo'](x,z));
+  yield;[[-124,65],[-91.9,65],[-91.9,66],[-39,66],[-39,114],[-124,114]].forEach(([x,z],i)=>reedOutline[i?'lineTo':'moveTo'](x,z));
   yield;const wellHole=new T.Path();yield;wellHole.absarc(-62,92,13.18,0,Math.PI*2,true);yield;reedOutline.holes.push(wellHole);
   yield;const poolGeo=new T.ShapeGeometry(reedOutline,48).rotateX(-Math.PI/2);
   yield;part(live,poolGeo,reedMat,0,rw.surface,0).castShadow=false;
@@ -1969,7 +1970,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         const r=(lo+hi)/2;
         if((b.shore||b.contains)(b.x+r*Math.cos(a),b.z+r*Math.sin(a)))lo=r;else hi=r;
       }
-      boundary[j?'lineTo':'moveTo'](lo*Math.cos(a),-lo*Math.sin(a));
+      boundary[j?'lineTo':'moveTo'](lo*Math.cos(a),-Math.min(lo*Math.sin(a),(b.plan?.seam??Infinity)-b.z));
     }
     yield;const rock=new T.ExtrudeGeometry(boundary,{depth:.48,bevelEnabled:false});
     yield;part(shallows,rock.rotateX(-Math.PI/2),paint(0xdcb77a),b.x-O,21.52,b.z);
@@ -6840,6 +6841,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         yield;screens.push([gate?'TutorialYardGate':'TutorialDiveScreen',screen,bake(screen)]);
         yield;continue;
       }
+      // The round yard and its seating are one swept shell, below.
+      yield;if(b===d.tutorial.arena||kind==='tutorialTier'||kind==='tutorialArcade')continue;
       yield;const wall=kind==='tutorialWall',pool=kind==='tutorialPool',stone=kind==='tutorialStone';
       yield;box(dated,wall?0xd1b08a:pool?0x83ded5:stone?gold:0xffe1ad,x,h-thickness/2,z,w,thickness,depth);
       yield;if(wall){
@@ -6853,6 +6856,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         for(const side of [-1,1])box(dated,mint,x,8.01,z+side*(depth/2-.44),w,.02,.18);
       }
     }
+    yield;for(const [color,shape] of bowlShell(d.tutorial.bowl))part(dated,shape,color);
     yield;for(const side of [-1,1]){
       yield;box(dated,navy,181,11,131+side*6.85,1,6,.3);
       yield;box(dated,gold,181,13.6,131+side*6.85,1.1,.3,.4);
@@ -6861,6 +6865,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;label(live,'SPLASH HEIGHTS',181.52,14,131,7,1.18).rotation.y=Math.PI/2;
     yield;const signs=group(live);yield;signs.name='Tutorial lesson signs';
     yield;const east=Math.PI/2;
+    // Flat boards on the curved podium, each square to the middle of the floor.
+    yield;const {bowl}=d.tutorial,podium=k=>{
+      const a=k*bowl.pitch;
+      return [bowl.x+15.62*Math.cos(a),bowl.z+15.62*Math.sin(a),Math.atan2(-Math.cos(a),-Math.sin(a))];
+    };
     yield;const boards=[
       trainingBoard(signs,173.7,135.7,east,'JUMP','Get across the gap',n=>[n.jump]),
       trainingBoard(signs,160.4,135.7,east,'DOUBLE JUMP','Jump again in the air',n=>[n.jump,'× 2']),
@@ -6870,9 +6879,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       trainingBoard(signs,77.4,104.4,east,'ATTACK','Spin or dive on enemies',n=>[n.spin,n.dive],4.2),
       // Optional combat techniques on the yard wall, not an obstacle or a
       // progression requirement. The pale teal trim distinguishes them.
-      trainingBoard(signs,47.8,100.13,0,'LONG SPIN','Hold spin to attack for longer',n=>['HOLD',n.spin],4.9,true),
-      trainingBoard(signs,57.7,100.13,0,'CORKSCREW','Spin in midair, then dive',n=>[n.spin,'→',n.dive],4.9,true),
-      trainingBoard(signs,67.4,100.13,0,'SLIDE ATTACK','While running, tap dive',n=>['TAP',n.dive],4.9,true)
+      trainingBoard(signs,...podium(-10),'LONG SPIN','Hold spin to attack for longer',n=>['HOLD',n.spin],4.9,true),
+      trainingBoard(signs,...podium(-8),'CORKSCREW','Spin in midair, then dive',n=>[n.spin,'→',n.dive],4.9,true),
+      trainingBoard(signs,...podium(-6),'SLIDE ATTACK','While running, tap dive',n=>['TAP',n.dive],4.9,true)
     ];
     yield;let signKey='';yield;tutorialHints=names=>{
       if(!names||signKey===names.key)return;
@@ -6906,7 +6915,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         legacyDepth.onBeforeShadow=()=>g.setDrawRange(0,size);
         legacyDepth.onAfterShadow=()=>g.setDrawRange(0,-1);
       }else dated.visible=false;
-    },'0.601.0-dev');
+    },'tutorial-bowl-01');
   }
   // Gap water.
   yield;const water=benchTag(part(live,new T.BoxGeometry(1,1,1),new T.MeshPhongMaterial({color:0x2fb7d6,transparent:true,opacity:.72,shininess:80}),
