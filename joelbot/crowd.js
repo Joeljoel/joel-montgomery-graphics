@@ -1,4 +1,22 @@
 import {uploadGuestPrefix} from './guest-upload.js?v=0.788.0-dev';
+// Palette and wardrobe slots only change when the accepted far roster changes.
+// Equal-length exact bit prefixes can keep the existing GPU update/version;
+// a new count or replacement array always queues the entire active prefix.
+const staticPrefixes=new WeakMap();
+function uploadStaticGuestPrefix(a,count){
+  if(!(a.array instanceof Float32Array)){uploadGuestPrefix(a,count);return}
+  const n=count*a.itemSize;
+  let prev=staticPrefixes.get(a);
+  if(!prev||prev.source!==a.array){
+    prev={source:a.array,bits:new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length),last:new Uint32Array(a.array.length),n:-1};
+    staticPrefixes.set(a,prev);
+  }
+  let same=prev.n===n;
+  if(same)for(let i=0;i<n;i++)if(prev.last[i]!==prev.bits[i]){same=false;break}
+  if(same)return;
+  prev.last.set(prev.bits.subarray(0,n),0);prev.n=n;uploadGuestPrefix(a,count);
+}
+
 import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.559.0-dev';
 import {bowHats,wearsBowHat} from './bow-hat.js?v=0.788.0-dev';
 import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.742.0-dev';
@@ -342,6 +360,16 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   const far=[...agents.map(x=>({src:x})),...extra.map(e=>({extra:e,M:new T.Matrix4(),tick:0}))];
   const n=far.length,pose=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
   const [accentMesh,darkMesh]=farParts(n,pose);
+  // The existing distant pose refresh intentionally holds M for two frames.
+  // Keep the packed slot's exact source and revision. If the roster shifts or
+  // a source recomposes, rewrite both body buffers before uploading as usual.
+  const bodySlots=[],bodyRevs=[],clothesSlots=[],clothesRevs=[];
+  let bodyCount=-1,clothesCount=-1;
+  const changedSlot=(slots,revs,k,m,rev)=>{
+    if(slots[k]===m&&revs[k]===rev)return false;
+    slots[k]=m;revs[k]=rev;return true;
+  };
+
   for(const f of far){
     f.dress=farDress[f.src?.a.dress??f.extra?.role]||0;
     f.clip=!!f.src?.a.clip;
@@ -400,12 +428,12 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     candidates.length=0;
     if(proxies)proxies.batch.count=0;
     hats?.begin();
-    if(globalThis.crowdOff){accentMesh.count=darkMesh.count=0;if(gear)gear.mesh.count=0;if(clothes)clothes.mesh.count=0;hats?.flush();for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
+    if(globalThis.crowdOff){bodyCount=clothesCount=-1;accentMesh.count=darkMesh.count=0;if(gear)gear.mesh.count=0;if(clothes)clothes.mesh.count=0;hats?.flush();for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
     const dt=last===null?0:Math.min(.1,Math.max(0,time-last));last=time;
     ox=parent.position.x;const cx=camera.position.x-ox,cy=camera.position.y,cz=camera.position.z;
     PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);fr.setFromProjectionMatrix(PM);
     const radius=detailRadius();
-    let builds=0,k=0,kGear=0,kOutfit=0,animatedArms=0;
+    let builds=0,k=0,kGear=0,kOutfit=0,animatedArms=0,bodyChanged=false,clothesChanged=false;
     limit=compact?.matches?3:6;
     const age=d.evac.age, reveal=age!=null&&age<d.shop.revealEnd;
     if(reveal||d.evac.pending&&d.bruiser.hits>=3){
@@ -691,7 +719,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         // Retain the junior's wider head-to-height ratio in the two shared batches.
         const junior=x?x.kid:f.extra.kid;
         if(junior)size.set(.915,scale.y*.83,.875);
-        M.compose(P.set(q.x,q.y+(q.react?.motion?reactionRootY(q.react):bob+(q.skip||0)+loungeBob)+seatRest*(q.seatH-.34||0),q.z),Q,junior?size:scale);hold.fresh=true;
+        M.compose(P.set(q.x,q.y+(q.react?.motion?reactionRootY(q.react):bob+(q.skip||0)+loungeBob)+seatRest*(q.seatH-.34||0),q.z),Q,junior?size:scale);hold.fresh=true;hold.matrixRev=(hold.matrixRev||0)+1;
       }
       const seat=q.restSeat?seatRest:q.seat??(seated?1:0);
       const stride=x?.planted&&x.cycle!==undefined?x.weight*Math.sin(2*Math.PI*x.cycle):
@@ -700,7 +728,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       const reaction=q.react?.motion;
       const glance=!reaction&&x&&zone!=='palm'?(q.look||0)+(q.v?.12:.42)*Math.sin((time+gazeSeed)*.45*(gait?.look??1)+(gait?.phase??0)):0;
       pose.setXYZW(k,(x?x.kid:f.extra.kid)?(x?.wardrobe?.[0]?1:2):0,lounge>.58?-seat:seat,reaction?3+reaction.brace:stride,reaction?q.react.crouch:x&&zone!=='palm'?glance:f.extra?.role?(q.look||0):0);
-      accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);accentMesh.setColorAt(k,slotColor[i]);
+      if(changedSlot(bodySlots,bodyRevs,k,M,hold.matrixRev)){accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);bodyChanged=true}accentMesh.setColorAt(k,slotColor[i]);
       if(gear&&(f.dress||f.clip)){
         // The same accepted far slot: no detailed duplicates or offscreen uploads.
         gear.mesh.setMatrixAt(kGear,M);
@@ -709,7 +737,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         kGear++;
       }
       if(clothes&&f.outfit){
-        clothes.mesh.setMatrixAt(kOutfit,M);
+        if(changedSlot(clothesSlots,clothesRevs,kOutfit,M,hold.matrixRev)){clothes.mesh.setMatrixAt(kOutfit,M);clothesChanged=true}
         clothes.pose.setXYZW(kOutfit,pose.getX(k),pose.getY(k),pose.getZ(k),pose.getW(k));
         clothes.selection.setXYZW(kOutfit,...f.outfit);kOutfit++;
       }
@@ -739,9 +767,9 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     }
     if(clothes){
       clothes.mesh.count=kOutfit;
-      if(kOutfit){uploadGuestPrefix(clothes.mesh.instanceMatrix,kOutfit);uploadGuestPrefix(clothes.pose,kOutfit);uploadGuestPrefix(clothes.selection,kOutfit)}
+      if(kOutfit){if(clothesChanged||kOutfit!==clothesCount)uploadGuestPrefix(clothes.mesh.instanceMatrix,kOutfit);uploadGuestPrefix(clothes.pose,kOutfit);uploadStaticGuestPrefix(clothes.selection,kOutfit)}clothesCount=kOutfit;
     }
-    if(k){uploadGuestPrefix(pose,k);uploadGuestPrefix(accentMesh.instanceMatrix,k);uploadGuestPrefix(darkMesh.instanceMatrix,k);uploadGuestPrefix(accentMesh.instanceColor,k)}
+    if(k){uploadGuestPrefix(pose,k);if(bodyChanged||k!==bodyCount){uploadGuestPrefix(accentMesh.instanceMatrix,k);uploadGuestPrefix(darkMesh.instanceMatrix,k)}uploadStaticGuestPrefix(accentMesh.instanceColor,k)}bodyCount=k;
     // Read-only handle for checks and cost sampling.
     crowdStats.near=agents.filter(x=>x.near).length;crowdStats.far=k;crowdStats.rigs=built;
   };

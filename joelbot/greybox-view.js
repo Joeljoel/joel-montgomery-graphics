@@ -37,7 +37,7 @@ import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.920.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.959.0-staticupload';
 import {dressSummit} from './summit-footings.js?v=0.927.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
@@ -94,7 +94,7 @@ import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.940.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev';
-import {crowdView,viewCamera} from './crowd.js?v=0.788.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.960.0-farmatrix';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
@@ -1469,7 +1469,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;const edge=b.x-O+b.w/2,w=edge-courtFit.x;
       // Retain the room base behind the concrete. No legacy slab reaches
       // under the outdoor approach, where its y=8 face fought the plaza.
-      yield;box(g,palette[b.kind]??white,edge-w/2,b.h-b.thickness/2,b.z,w,b.thickness,b.d);
+      yield;box(g,0x1c354b,edge-w/2,b.h-b.thickness/2,b.z,w,b.thickness,b.d);
       yield;continue;
     }
     yield;if(b===d.palm.returnWall||b===d.hillside.nookReturn){
@@ -1490,7 +1490,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;box(transferSlab,palette.pumpWall,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
       yield;continue;
     }
-    yield;const platform=box(b.kind==='reeds'?nursery.backup:b===d.orange.summit.land||b===d.orange.summit.deck?summitFurniture:g,b===d.corridor.north?0x91694e:palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+    yield;const platform=box(b.kind==='reeds'?nursery.backup:b===d.orange.summit.land||b===d.orange.summit.deck?summitFurniture:g,b===d.corridor.north?0x91694e:b===d.corridor.leg||b.kind==='mouth'&&Math.abs(b.x-O-66.3)<.001?0x1c354b:palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
     // The exact solid coolant deck is part of the same static opaque shell.
     // Do not use the rail, glass, movable platforms or any other deck.
     yield;if(b===d.works.deck&&b.kind==='pumpDeck'&&b.w===88&&b.d===16&&b.h===20&&b.thickness===20&&b.x-O===113&&b.z===20)
@@ -1551,10 +1551,18 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;if(b.kind==='entry'&&b.x===O)entryStone.cap(platform,0,true);
   }
   yield;const returnBake=bake(returnFallback);
+  // The entry court wears the return leg's own powder coat, so the two
+  // lengths answer the same light. Either one may be ready first.
+  let entryLining=null,returnFinish=null;
+  const matchEntry=()=>{if(entryLining&&returnFinish)entryLining.material=returnFinish};
   yield;parkAsset('WorksReturn',kit=>{
     if(!kit.getObjectByName('ServiceReturn'))return;
-    kit.traverse(m=>{if(m.isMesh)m.castShadow=true});
-    live.add(kit);retireBakedFallback(returnFallback,returnBake);
+    kit.traverse(m=>{
+      if(!m.isMesh)return;
+      m.castShadow=true;
+      if(!m.material.emissive?.getHex())returnFinish=m.material;   // the steel, not its light strips
+    });
+    live.add(kit);retireBakedFallback(returnFallback,returnBake);matchEntry();
   },'0.594.0-dev');
   yield;if(thresholdWalls.length){
     yield;const thresholdBake=bake(thresholdFallback);
@@ -4779,6 +4787,19 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         x+Math.cos(normalYaw)*shift,P+hh/2,z-Math.sin(normalYaw)*shift-(jamb&&z>-5?.65:0),
         (t0+t1)/2-inset-recess,hh,len+.2);
       yield;seg.rotation.y=normalYaw;
+      // A tangent segment's outer corner swings past the Works opening. Behind the
+      // shutter frame, stop it inside the entry court's side walls (z 20 and 30).
+      if(courtFit&&x>40&&Math.abs(z-25)<10){
+        seg.updateMatrix();
+        const cut=seg.geometry.clone(),p=cut.attributes.position,back=seg.matrix.clone().invert(),v=new T.Vector3();
+        for(let k=0;k<p.count;k++){
+          v.fromBufferAttribute(p,k).applyMatrix4(seg.matrix);
+          if(v.x<46.9)continue;
+          v.z=z<25?Math.min(v.z,courtFit.z0-.1):Math.max(v.z,courtFit.z1+.1);
+          v.applyMatrix4(back);p.setXYZ(k,v.x,v.y,v.z);
+        }
+        seg.geometry=cut;
+      }
       yield;if(!(d.canyon.along(x,z)>38&&Math.abs(d.canyon.across(x,z))<17.2))rockPart(seg,ROCK.natural,undefined,!rock);
     }
   }
@@ -5427,6 +5448,17 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const wavePatchBoxes=[],wavePatchBits=new Uint8Array(NV);
     yield;const wavePatchFrustum=new T.Frustum(),wavePatchMatrix=new T.Matrix4(),patchPoint=new T.Vector3();
     yield;let patchMask=null,patchT=0,patchAmount=0,patchEdge=0,patchBack=0,patchSoak=0;
+    yield;let patchLo=0,patchHi=NV,normalRangeReady=false;
+    // Every surface write is within the patch mask. Preserve pending ranges
+    // across multiple updates before one render, including a pending full
+    // update; Three clears these only when the GPU buffer has been updated.
+    function waveRange(attr,lo,hi){
+      if(hi<=lo)return;
+      let start=lo*attr.itemSize,end=hi*attr.itemSize;
+      for(const r of attr.updateRanges){start=Math.min(start,r.start);end=Math.max(end,r.start+r.count)}
+      attr.clearUpdateRanges();attr.addUpdateRange(start,end-start);attr.needsUpdate=true;
+    }
+
     yield;const lookupSample={};
     yield;for(let r=0;r<rows.length-1;r+=8)for(let j=0;j<cols;j+=8){
       yield;const r1=Math.min(rows.length-1,r+8),j1=Math.min(cols,j+8),box=new T.Box3();
@@ -5451,8 +5483,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         const c0=Math.max(0,j-1),c1=Math.min(cols,j1+1);
         for(let i=Math.max(0,r-1);i<=Math.min(rows.length-1,r1+1);i++)wavePatchBits.fill(1,rows[i].base+c0,rows[i].base+c1+1);
       }
-      let count=0;for(const q of wavePatchBits)count+=q;
-      return count<NV*.80?wavePatchBits:null;
+      let count=0,lo=NV,hi=0;
+      for(let k=0;k<NV;k++)if(wavePatchBits[k]){count++;if(lo===NV)lo=k;hi=k+1}
+      patchLo=lo;patchHi=hi;return count<NV*.80?wavePatchBits:null;
     }
     // Only foam/waterfall contact reads the rendered height attribute.
     // Off-frustum vertices still have the exact current Float32 height on demand.
@@ -5541,7 +5574,13 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         const x=A[i],y=normalY[j],z=A[i+2],s=1/(Math.sqrt(x*x+y*y+z*z)||1);
         A[i]=x*s;A[i+1]=y*s;A[i+2]=z*s;
       }
-      N.needsUpdate=true;
+      // A changed regular-grid height can affect only the normals of its
+      // triangle neighbours (at most one row plus one vertex). The first
+      // custom normal computation and an unverified topology still upload all.
+      if(regularWaveGrid&&normalRangeReady&&patchMask){
+        if(patchHi>patchLo)waveRange(N,Math.max(0,patchLo-cols-2),Math.min(NV,patchHi+cols+2));
+      }else waveRange(N,0,NV);
+      normalRangeReady=true;
     }
     function surfaceTick(t,amount,camera=null){
       const on=amount>0;
@@ -5635,7 +5674,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
           const q=4*k;PC[q]=c.r;PC[q+1]=c.g;PC[q+2]=c.b;PC[q+3]=alpha;
         }
       }
-      density.needsUpdate=xyz.needsUpdate=rgb.needsUpdate=true;
+      const lo=mask?patchLo:0,hi=mask?patchHi:NV;
+      waveRange(xyz,lo,hi);waveRange(density,lo,hi);waveRange(rgb,lo,hi);
       const t1=prof?performance.now():0;normals();
       if(prof){const t2=performance.now();prof.verts=(prof.verts||0)+t1-t0;prof.normals=(prof.normals||0)+t2-t1;prof.surfaceFrames=(prof.surfaceFrames||0)+1}
     }
@@ -5849,7 +5889,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       box(fixed,iron,sx,(P0+slatTop)/2,sz+k*(inner-.03),.42,slatTop-P0,.06);        // dark track slot facing the curtain
       for(const y of [P0+1.2,(P0+slatTop)/2,slatTop-1.2])ball(fixed,slateDk,sx-.66,y,z,.07,.07,.04);
     }
-    for(let i=0;i<10;i++)box(fixed,i%2?iron:0xd9a81c,sx-.62,P0+.05,sz-hw+.5+i,.9,.07,.9);  // hazard sill, flush with the plaza
+    // Hazard sill: full-width bars, level with the entry floor behind them.
+    for(let i=0;i<10;i++)box(fixed,i%2?iron:0xd9a81c,sx-.62,P0+.001,sz-hw+.5+i,.9,.05,1);
     // Roller motor on the north end of the header.
     box(fixed,frame,sx+.05,top+.38,sz-hw+1.1,1.1,.76,1.5);
     box(fixed,slateDk,sx-.5,top+.38,sz-hw+1.1,.06,.5,1.2);
@@ -5885,23 +5926,46 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const plate=part(g,new T.PlaneGeometry(1.5,.75),new T.MeshBasicMaterial({map:pt}),plx,ply,plz);
       plate.rotation.y=Math.PI;plate.castShadow=false;
     }
-    // The court behind the shutter as one concrete tunnel up to its turn south (x 54): lined walls, ceiling level with
-    // the header underside, a darker floor, ribs, one blue pipe and caged lamps. Panels darken with depth.
+    // The court behind the shutter, up to its turn south (x 54), is the first length of the lined return leg: the same
+    // folded steel bays, kick plate, aqua band and floor plates. One set of bay lines (the turn's own 13/6 pitch, carried
+    // back to the frame) sets the wall posts, floor joints, ceiling ribs, pipe brackets and lamps.
+    const lining=group(g,0,0,0);
     {
       const xe=d.corridor.leg.x1-.05,legX=d.corridor.leg.x0,x0=sx+.62,wallH=slatTop-P0;
-      const shade=(x,c0,c1)=>{const t=Math.min(1,Math.max(0,(x-x0)/(xe-x0)));const a=new T.Color(c0),b=new T.Color(c1);return a.lerp(b,t).getHex()};
-      const panel=(xa,xb,z)=>{for(let x=xa;x<xb-.01;x+=2.4){const w=Math.min(2.4,xb-x);
-        box(fixed,shade(x,0x8d9296,0x5a6066),x+w/2,P0+wallH/2,z,w-.05,wallH,.14);
-        box(fixed,0x4d5358,x+w-.02,P0+wallH/2,z,.05,wallH,.16)}};
-      panel(x0,xe,sz-hw+.07);                                   // north wall, full length
-      panel(x0,legX,sz+hw-.07);                                 // south wall, to the turn
-      box(fixed,0x585e63,xe,P0+wallH/2,sz,.14,wallH,hw*2);      // end face where the court turns
-      for(const [xa,xb,z] of [[x0,xe,sz-hw+.09],[x0,legX,sz+hw-.09]])box(fixed,0x3f4549,(xa+xb)/2,P0+.14,z,xb-xa,.28,.17);  // skirting
-      box(fixed,0x5b6064,(x0-.3+xe)/2,P0+.03,sz,xe-x0+.3,.03,hw*2);                     // concrete floor (route unchanged)
-      box(fixed,0xd9a81c,legX+.06,P0+.035,sz+hw-.5,.12,.03,.9);                           // turn marker at the corner
-      box(fixed,0x4b5156,(x0+xe)/2,slatTop+.06,sz,xe-x0,.12,hw*2);                       // ceiling
-      for(let x=x0+1.2;x<xe;x+=2.4)box(fixed,0x3c4246,x,slatTop-.18,sz,.3,.36,hw*2);       // ribs
-      box(fixed,0x3c4246,(legX+xe)/2,slatTop-.25,sz+hw-.1,xe-legX,.5,.2);                 // beam over the turn
+      const navy=0x1c354b,rib=0x344f66,pane=0x48677e,steel=0x829faf,aqua=0x158793,pale=0xbdd6d8,plates=[0x64717b,0x657480];
+      const pitch=13/6,line=k=>legX+k*pitch,floorY=P0+.026,zn=sz-hw,zs=sz+hw;
+      // A run of bays between the given posts. n is the way the wall faces; everything stays within .2 of it.
+      const wall=(alongX,plane,n,posts)=>{
+        const face=(c,u,y,v,w,h,t)=>alongX?box(lining,c,u,y,plane+n*v,w,h,t):box(lining,c,plane+n*v,y,u,t,h,w);
+        const a=posts[0],b=posts.at(-1),mid=(a+b)/2,run=b-a;
+        face(navy,mid,P0+wallH/2,.03,run,wallH,.06);
+        for(let i=0;i<posts.length-1;i++){
+          const u=(posts[i]+posts[i+1])/2,w=posts[i+1]-posts[i]-.24;
+          face(pane,u,P0+.4+(wallH-.5)/2,.07,w,wallH-.5,.04);
+          face(aqua,u,P0+3.97,.1,w,.38,.08);
+          face(pale,u,P0+4.39,.1,w,.12,.08);
+        }
+        face(navy,mid,P0+.2,.075,run,.4,.15);                       // kick plate
+        face(steel,mid,P0+.43,.08,run,.06,.16);                     // its cap
+        for(const p of posts){
+          const u=Math.min(b-.09,Math.max(a+.09,p));                // end posts finish flush with the run
+          face(rib,u,P0+wallH/2,.09,.18,wallH,.18);
+          face(steel,u,P0+wallH/2,.185,.07,wallH,.02);
+        }
+      };
+      wall(true,zn,1,[x0,line(-2),line(-1),legX,line(1),line(2),line(3),line(4),xe]);    // north wall, full length
+      wall(true,zs,-1,[x0,line(-2),line(-1),legX]);                                      // south wall, to the turn
+      wall(false,xe+.05,-1,[zn,zn+2.5,sz,zs-2.5,zs]);                                    // end face where the court turns
+      // Floor plates at the return leg's height and joint width, on one dark bed.
+      box(lining,navy,(line(-3)+xe)/2,P0,sz,xe-line(-3),.024,hw*2);
+      for(let i=-3;i<5;i++)for(let j=0;j<4;j++){
+        const a=line(i)+.014,b=Math.min(line(i+1)-.014,xe);
+        box(lining,plates[(i+j+4)%2],(a+b)/2,floorY-.014,zn+(j+.5)*2.5,b-a,.028,2.472);
+      }
+      // One threshold plate under the curtain, from the hazard sill to the first floor joint.
+      box(lining,rib,(sx-.17+line(-3))/2,P0+.001,sz,line(-3)-sx+.17,.05,hw*2);
+      box(lining,navy,(x0+xe)/2,slatTop+.06,sz,xe-x0,.12,hw*2);                          // ceiling
+      for(let k=-2;k<5;k++)box(lining,rib,line(k),slatTop-.18,sz,.3,.36,hw*2-.02);       // ribs, post to post
       // The new lined turn starts at the end of this low entry beam.
       const legLamps=[[legX+.13,33.2,[1,0]],[66.85,36.6,[-1,0]]];
       // Blue service pipe: through the wall beside the frame, along the south wall, up into the ceiling at the turn.
@@ -5910,7 +5974,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const rise=rod(fixed,blue,pb,(py+slatTop)/2,pz,.26,slatTop-py);
       ball(fixed,blue,pb,py,pz,.26);
       for(const x of [pa,pb-.9])box(fixed,blueDk,x,py,pz,.18,.68,.68);                    // flanges
-      for(let x=pa+1.4;x<pb-.6;x+=2.4)box(fixed,iron,x,py,pz+.3,.18,.7,.14);              // brackets
+      for(const x of [line(-2),line(-1)])box(fixed,iron,x,py,pz+.3,.18,.7,.14);          // brackets, on the posts
       // Caged lamps: emissive bulbs with a soft additive glow (no extra scene lights).
       const bulb=new T.MeshBasicMaterial({color:0xffd27a}),gc=document.createElement('canvas');gc.width=gc.height=64;
       {const x=gc.getContext('2d'),gr=x.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'rgba(255,210,130,.9)');gr.addColorStop(.4,'rgba(255,190,100,.28)');gr.addColorStop(1,'rgba(255,170,80,0)');x.fillStyle=gr;x.fillRect(0,0,64,64)}
@@ -5923,15 +5987,16 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         const b=ball(g,bulb,cx,12.1,cz,.2,.26,.2);b.material=bulb;b.castShadow=false;
         for(const s of [-1,1]){const [u,v]=wide(s*.2,0);box(fixed,iron,cx+u,12.1,cz+v,.04,.5,.04)}
         for(const s of [-1,1])box(fixed,iron,cx,12.1+s*.24,cz,...(nz?[.46,.04,.3]:[.3,.04,.46]));
-        const gl=new T.Mesh(glowGeo,glowMat);gl.position.set(x+nx*.09,12.1,z+nz*.09);gl.rotation.y=Math.atan2(nx,nz);gl.renderOrder=2;g.add(gl);
+        const gl=new T.Mesh(glowGeo,glowMat);gl.position.set(x+nx*.15,12.1,z+nz*.15);gl.rotation.y=Math.atan2(nx,nz);gl.renderOrder=2;g.add(gl);
       };
-      for(const x of [49.6,52.6])lamp(x,sz+hw-.07,[0,-1]);
-      for(const x of [50.6,54.2,57.8,61.4])lamp(x,sz-hw+.07,[0,1]);
-      lamp(xe-.07,sz-1.5,[-1,0]);
+      // Centred in alternate bays, the south pair facing the first two on the north.
+      for(const k of [-2.5,-.5])lamp(line(k),zs-.07,[0,-1]);
+      for(const k of [-2.5,-.5,1.5,3.5])lamp(line(k),zn+.07,[0,1]);
+      lamp(xe-.07,sz-1.25,[-1,0]);
       for(const [x,z,n] of legLamps)lamp(x,z,n);
     }
-    const bakedCorridorStaticMesh=bake(fixed);
-    if(bakedCorridorStaticMesh?.geometry.attributes.position.count===66900)indexStaticStone(bakedCorridorStaticMesh);
+    indexStaticStone(bake(fixed));
+    entryLining=bake(lining);entryLining.name='Filter Works entry lining';indexStaticStone(entryLining);matchEntry();
     // Moving parts: the slat curtain (scales up into the header) and the beacon domes. Slats overlap so the closed
     // curtain is opaque.
     const slats=group(live,sx,slatTop,sz);slats.name="Filter Works shutter curtain";

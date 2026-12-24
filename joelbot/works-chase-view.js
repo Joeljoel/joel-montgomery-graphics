@@ -855,7 +855,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
         dummy.scale.set(.07*k,1,len*k);dummy.updateMatrix();scrapes.setMatrixAt(n++,dummy.matrix);
       }
     }
-    scrapes.count=n;scrapes.instanceMatrix.needsUpdate=true;
+    scrapes.count=n;if(n)scrapes.instanceMatrix.needsUpdate=true;
     // Grab: four telescoping sleeves slide out along elbow→wrist; the stock piston rod is hidden meanwhile.
     const art=fx.crawler;
     const g=M.grab;
