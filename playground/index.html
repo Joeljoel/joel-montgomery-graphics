@@ -8,20 +8,39 @@
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=0.425">
 
 <style>
-*{box-sizing:border-box}body{margin:0;background:#c6e5e6;color:#183b3d;font-family:"Avenir Next",system-ui,sans-serif}canvas{display:block;width:100vw;height:100dvh;touch-action:none}header,footer{position:fixed;left:clamp(16px,4vw,64px);right:clamp(16px,4vw,64px);pointer-events:none}header{top:5vh}header small{font:600 11px ui-monospace,monospace;letter-spacing:.13em}h1{font-size:clamp(32px,5vw,64px);letter-spacing:-.075em;line-height:1;margin:7px 0}footer{bottom:4vh;display:flex;align-items:end;justify-content:space-between;gap:12px}.keys{background:#f9faf0e8;border-radius:14px;padding:12px 16px;font-size:12px;line-height:2}kbd{font:600 11px ui-monospace,monospace;border:1px solid #a5b9af;border-radius:4px;padding:3px 5px;margin-right:4px}button,select{pointer-events:auto;background:#fff9e8;color:#183b3d;border:1px solid #adc1b3;border-radius:24px;padding:11px 17px;font:600 13px inherit;cursor:pointer}.touch{display:none}output{font:12px monospace;position:fixed;right:4vw;top:5vh}@media(max-height:520px){header{top:12px}footer{bottom:10px}h1{font-size:28px}}
-
-
-header{display:flex;align-items:center;gap:12px;right:auto;background:#fffef3ef;border-radius:32px;padding:7px 20px 7px 7px;box-shadow:0 3px 12px #14323420}
-#health{
-  position:relative;width:50px;height:50px;border-radius:50%;
-  --ring:radial-gradient(circle closest-side,transparent 53%,black 58%);
-  -webkit-mask-image:var(--ring);mask-image:var(--ring)
+*{box-sizing:border-box}body{margin:0;background:#c6e5e6;color:#183b3d;font-family:"Avenir Next",system-ui,sans-serif}canvas{display:block;width:100vw;height:100dvh;touch-action:none}header,footer{position:fixed;left:clamp(16px,4vw,64px);right:clamp(16px,4vw,64px);pointer-events:none}header{
+  --gauge:clamp(64px,8.5vmin,88px);
+  top:calc(env(safe-area-inset-top,0px) + clamp(14px,2.5vmin,26px));
+  left:calc(env(safe-area-inset-left,0px) + clamp(14px,2.5vmin,26px));
+  right:auto;width:var(--gauge);height:var(--gauge)
 }
-#health:after{
-  content:"";position:absolute;inset:0;background:inherit;filter:brightness(1.32);
-  -webkit-mask-image:linear-gradient(black,transparent 56%);mask-image:linear-gradient(black,transparent 56%)
+footer{bottom:4vh;display:flex;align-items:end;justify-content:space-between;gap:12px}
+.keys{background:#f9faf0e8;border-radius:14px;padding:12px 16px;font-size:12px;line-height:2}
+kbd{font:600 11px ui-monospace,monospace;border:1px solid #a5b9af;border-radius:4px;padding:3px 5px;margin-right:4px}
+button,select{pointer-events:auto;background:#fff9e8;color:#183b3d;border:1px solid #adc1b3;border-radius:24px;padding:11px 17px;font:600 13px inherit;cursor:pointer}
+.touch{display:none}
+output{font:12px monospace;position:fixed;right:4vw;top:5vh}
+@media(max-height:520px){footer{bottom:10px}}
+#health{display:block;width:100%;height:100%}
+#health path{fill:#1d3b64}
+#health path.lit{fill:#15eff3}
+#hint:empty{display:none}
+#hud-feedback{
+  position:fixed;top:calc(env(safe-area-inset-top,0px) + 58px);left:50%;transform:translateX(-50%);
+  width:max-content;max-width:min(60vw,480px);text-align:center;color:white;
+  font:700 13px/1.35 system-ui,sans-serif;text-shadow:0 1px 3px #091a30,0 0 5px #091a30
 }
+@media(max-width:720px),(pointer:coarse){
+  header{--gauge:clamp(52px,13.5vmin,64px);top:calc(env(safe-area-inset-top,0px) + clamp(20px,3.2vmin,26px));left:calc(env(safe-area-inset-left,0px) + clamp(22px,3.5vmin,30px))}
+  #hud-feedback{font-size:12px}
+}
+
 #objective-compass{position:fixed;top:max(12px,env(safe-area-inset-top),var(--compass-clear,0px));left:50%;transform:translateX(-50%);width:min(420px,89vw);height:37px;pointer-events:none;z-index:2;overflow:visible;contain:layout style}
+@media(max-width:680px){
+  /* On narrow screens the top-right pause button sits below the version. */
+  #objective-compass{top:calc(max(8px,env(safe-area-inset-top)) + 88px)}
+  #hud-feedback{top:calc(max(8px,env(safe-area-inset-top)) + 129px);max-width:88vw}
+}
 #objective-compass[hidden],body.scouting #objective-compass,body:has(#pause-menu[open]) #objective-compass{display:none}
 #objective-compass .compass-halo{opacity:0;transition:opacity 300ms ease-in-out}
 #objective-compass[data-zone] .compass-halo{opacity:1}
@@ -30,41 +49,27 @@ header{display:flex;align-items:center;gap:12px;right:auto;background:#fffef3ef;
 @media(prefers-reduced-motion:reduce){#objective-compass .compass-halo,#objective-compass .compass-strip{transition:none}}
 #objective-compass .compass-strip .minor{opacity:.8}
 #objective-compass[data-zone] .compass-strip{color:#ffc558}
-#major-objective{color:#ffd379;font-weight:780;font-size:12px;letter-spacing:.01em}
-#major-objective[hidden],#hint:empty{display:none}
 #objective-compass text{text-anchor:middle;font:750 12px system-ui,sans-serif;letter-spacing:.015em}
 #objective-compass .compass-marker{filter:drop-shadow(0 .8px 1px #311b00)}
 #objective-compass .compass-marker path{fill:#ffc558}
 #objective-compass [data-alt="above"] path:last-child,#objective-compass [data-alt="below"] path:first-child{fill:var(--compass-low,#ffc558)}
-#score{font-weight:800;font-variant-numeric:tabular-nums}
-#hint{font-size:12px}
 body{color:#12395c;background:#69d9ef}
-header,.keys,button,select{background:#fffdf1f5;border:2px solid white;box-shadow:0 4px 0 #05588244,0 7px 14px #05457616}
+.keys,button,select{background:#fffdf1f5;border:2px solid white;box-shadow:0 4px 0 #05588244,0 7px 14px #05457616}
 button,select{color:#12395c;font:700 13px system-ui}
 button:hover,select:hover{background:#ffdc73}
-#hint{color:#087698;font-weight:650}
-#score{letter-spacing:-.025em}
 kbd{border-color:#91c5ce;box-shadow:0 2px #91c5ce;background:white}
 @media(max-width:980px) and (pointer:fine){.keys{max-width:52%;line-height:2.3;padding:7px 12px}}
-header{background:linear-gradient(#18446a,#0a2848);border:3px solid #fffefa;color:white;gap:10px;padding:6px 20px 6px 6px;box-shadow:0 4px #13477777,0 9px 15px #00558533}
-#score{font-size:17px;letter-spacing:-.02em}
-#hint{color:#80eee8;font-size:12px;letter-spacing:.025em}
 .keys{border-radius:22px;font-weight:600}
 #version{position:fixed;top:max(14px,env(safe-area-inset-top));right:4vw;pointer-events:none;padding:5px 10px;border:1px solid #ffffff9c;border-radius:16px;color:white;background:#0b3053d9;font:700 12px ui-monospace,monospace;letter-spacing:.035em}
-#coins{display:inline-block;transform-origin:left center}
+#coins:not([hidden]){display:inline-block;transform-origin:left center}
 output{top:121px}
 #camera-control{position:fixed;bottom:calc(4vh + 60px);right:clamp(16px,4vw,64px);display:flex;align-items:center;gap:9px;border:1px solid #ffffff99;background:#0b3053ed;color:white;padding:8px 13px;border-radius:24px;font:700 12px system-ui;box-shadow:0 3px 8px #13477733}
 #camera-control b{min-width:3ch;color:#80eee8;font-variant-numeric:tabular-nums}
 #distance{width:clamp(80px,12vw,175px);accent-color:#ffcf48;cursor:pointer;touch-action:none}
 @media(pointer:coarse){#camera-control{bottom:auto;top:calc(max(14px,env(safe-area-inset-top)) + 112px)}}
-#home{pointer-events:auto;color:white;text-decoration:none}
-#home:hover{text-decoration:underline}
-@media(max-width:580px){header{max-width:calc(92vw - 92px);padding-right:10px}#score{font-size:13px}#hint{font-size:10px}#health{flex-shrink:0;width:38px;height:38px}}
 @media(pointer:coarse),(max-width:720px){
   body{overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   .keys,#camera-control{display:none}
-  header{left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));max-width:calc(100vw - 106px);padding:5px 12px 5px 5px;gap:7px}
-  #score{font-size:13px}#hint{font-size:11px}#health{flex:none;width:37px;height:37px}
   #version{right:max(8px,env(safe-area-inset-right));font-size:11px;padding:5px 9px}
   footer{--b:clamp(46px,15.5vw,72px);--gap:clamp(6px,1.8vw,10px);left:calc(15px + env(safe-area-inset-left));right:calc(15px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));gap:15px}
   .touch,.touch button{touch-action:none;pointer-events:auto;display:block;-webkit-tap-highlight-color:transparent}
@@ -184,7 +189,6 @@ body:has(#shop-chat:not([hidden])) #pad-hint,body:has(#pause-menu[open]) #pad-hi
 body.opening-replay #opening-replay-menu-exit{display:block;margin:12px auto;min-height:44px}
 body.opening-replay #opening-replay-label{display:block;color:#e5fbff;font-size:12px;margin-top:3px}
 body.opening-replay #pause{top:calc(max(12px,env(safe-area-inset-top)) + 49px)}
-@media(max-width:720px){body.opening-replay header{max-width:calc(100vw - 142px)}}
 body.opening-replay :is(#fps,#version),
 body.opening-replay :is(#camera-control,#location-title,#practice,#skip-note,#photo-controls,#credits,#recover),
 body.opening-replay:has(#opening-replay-play:not([hidden])) :is(header,footer,#pause,#pad-hint),
@@ -315,7 +319,7 @@ body.pad #pause-menu #pad-insecure{display:none}
 </style>
 <link rel="stylesheet" href="./pause-menu.css?v=0.720.0-dev">
 <link rel="stylesheet" href="./death-screen.css?v=0.834.0-dev">
-<link rel="stylesheet" href="./main-menu.css?v=0.843.0-dev">
+<link rel="stylesheet" href="./main-menu.css?v=0.873.0-dev">
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute"><symbol id="jb-art" viewBox="-14 -23 2112 396">
 <g id="jb-Lettering" fill="#FFF1DA">
@@ -351,11 +355,23 @@ body.pad #pause-menu #pad-insecure{display:none}
       <use href="#jb-Shell"/><use href="#jb-Bezel"/><use href="#jb-Glass"/>
       <path d="M-80 -59h6v6h-6ZM-73 -59h6v6h-6ZM-66 -59h6v6h-6ZM-87 -52h6v6h-6ZM-80 -52h6v6h-6ZM-73 -52h6v6h-6ZM-66 -52h6v6h-6ZM-59 -52h6v6h-6ZM-94 -45h6v6h-6ZM-87 -45h6v6h-6ZM-80 -45h6v6h-6ZM-73 -45h6v6h-6ZM-66 -45h6v6h-6ZM-59 -45h6v6h-6ZM-52 -45h6v6h-6ZM-94 -38h6v6h-6ZM-87 -38h6v6h-6ZM-80 -38h6v6h-6ZM-73 -38h6v6h-6ZM-66 -38h6v6h-6ZM-59 -38h6v6h-6ZM-52 -38h6v6h-6ZM-94 -31h6v6h-6ZM-87 -31h6v6h-6ZM-80 -31h6v6h-6ZM-73 -31h6v6h-6ZM-66 -31h6v6h-6ZM-59 -31h6v6h-6ZM-52 -31h6v6h-6ZM-94 -24h6v6h-6ZM-87 -24h6v6h-6ZM-80 -24h6v6h-6ZM-73 -24h6v6h-6ZM-66 -24h6v6h-6ZM-59 -24h6v6h-6ZM-52 -24h6v6h-6ZM-94 -17h6v6h-6ZM-87 -17h6v6h-6ZM-80 -17h6v6h-6ZM-73 -17h6v6h-6ZM-66 -17h6v6h-6ZM-59 -17h6v6h-6ZM-52 -17h6v6h-6ZM-94 -10h6v6h-6ZM-87 -10h6v6h-6ZM-80 -10h6v6h-6ZM-73 -10h6v6h-6ZM-66 -10h6v6h-6ZM-59 -10h6v6h-6ZM-52 -10h6v6h-6ZM-94 -3h6v6h-6ZM-87 -3h6v6h-6ZM-80 -3h6v6h-6ZM-73 -3h6v6h-6ZM-66 -3h6v6h-6ZM-59 -3h6v6h-6ZM-52 -3h6v6h-6ZM-94 4h6v6h-6ZM-87 4h6v6h-6ZM-80 4h6v6h-6ZM-73 4h6v6h-6ZM-66 4h6v6h-6ZM-59 4h6v6h-6ZM-52 4h6v6h-6ZM-94 11h6v6h-6ZM-87 11h6v6h-6ZM-80 11h6v6h-6ZM-73 11h6v6h-6ZM-66 11h6v6h-6ZM-59 11h6v6h-6ZM-52 11h6v6h-6ZM-94 18h6v6h-6ZM-87 18h6v6h-6ZM-80 18h6v6h-6ZM-73 18h6v6h-6ZM-66 18h6v6h-6ZM-59 18h6v6h-6ZM-52 18h6v6h-6ZM-94 25h6v6h-6ZM-87 25h6v6h-6ZM-80 25h6v6h-6ZM-73 25h6v6h-6ZM-66 25h6v6h-6ZM-59 25h6v6h-6ZM-52 25h6v6h-6ZM-94 32h6v6h-6ZM-87 32h6v6h-6ZM-80 32h6v6h-6ZM-73 32h6v6h-6ZM-66 32h6v6h-6ZM-59 32h6v6h-6ZM-52 32h6v6h-6ZM-94 39h6v6h-6ZM-87 39h6v6h-6ZM-80 39h6v6h-6ZM-73 39h6v6h-6ZM-66 39h6v6h-6ZM-59 39h6v6h-6ZM-52 39h6v6h-6ZM-87 46h6v6h-6ZM-80 46h6v6h-6ZM-73 46h6v6h-6ZM-66 46h6v6h-6ZM-59 46h6v6h-6ZM-80 53h6v6h-6ZM-73 53h6v6h-6ZM-66 53h6v6h-6ZM60 -59h6v6h-6ZM67 -59h6v6h-6ZM74 -59h6v6h-6ZM53 -52h6v6h-6ZM60 -52h6v6h-6ZM67 -52h6v6h-6ZM74 -52h6v6h-6ZM81 -52h6v6h-6ZM46 -45h6v6h-6ZM53 -45h6v6h-6ZM60 -45h6v6h-6ZM67 -45h6v6h-6ZM74 -45h6v6h-6ZM81 -45h6v6h-6ZM88 -45h6v6h-6ZM46 -38h6v6h-6ZM53 -38h6v6h-6ZM60 -38h6v6h-6ZM67 -38h6v6h-6ZM74 -38h6v6h-6ZM81 -38h6v6h-6ZM88 -38h6v6h-6ZM46 -31h6v6h-6ZM53 -31h6v6h-6ZM60 -31h6v6h-6ZM67 -31h6v6h-6ZM74 -31h6v6h-6ZM81 -31h6v6h-6ZM88 -31h6v6h-6ZM46 -24h6v6h-6ZM53 -24h6v6h-6ZM60 -24h6v6h-6ZM67 -24h6v6h-6ZM74 -24h6v6h-6ZM81 -24h6v6h-6ZM88 -24h6v6h-6ZM46 -17h6v6h-6ZM53 -17h6v6h-6ZM60 -17h6v6h-6ZM67 -17h6v6h-6ZM74 -17h6v6h-6ZM81 -17h6v6h-6ZM88 -17h6v6h-6ZM46 -10h6v6h-6ZM53 -10h6v6h-6ZM60 -10h6v6h-6ZM67 -10h6v6h-6ZM74 -10h6v6h-6ZM81 -10h6v6h-6ZM88 -10h6v6h-6ZM46 -3h6v6h-6ZM53 -3h6v6h-6ZM60 -3h6v6h-6ZM67 -3h6v6h-6ZM74 -3h6v6h-6ZM81 -3h6v6h-6ZM88 -3h6v6h-6ZM46 4h6v6h-6ZM53 4h6v6h-6ZM60 4h6v6h-6ZM67 4h6v6h-6ZM74 4h6v6h-6ZM81 4h6v6h-6ZM88 4h6v6h-6ZM46 11h6v6h-6ZM53 11h6v6h-6ZM60 11h6v6h-6ZM67 11h6v6h-6ZM74 11h6v6h-6ZM81 11h6v6h-6ZM88 11h6v6h-6ZM46 18h6v6h-6ZM53 18h6v6h-6ZM60 18h6v6h-6ZM67 18h6v6h-6ZM74 18h6v6h-6ZM81 18h6v6h-6ZM88 18h6v6h-6ZM46 25h6v6h-6ZM53 25h6v6h-6ZM60 25h6v6h-6ZM67 25h6v6h-6ZM74 25h6v6h-6ZM81 25h6v6h-6ZM88 25h6v6h-6ZM46 32h6v6h-6ZM53 32h6v6h-6ZM60 32h6v6h-6ZM67 32h6v6h-6ZM74 32h6v6h-6ZM81 32h6v6h-6ZM88 32h6v6h-6ZM46 39h6v6h-6ZM53 39h6v6h-6ZM60 39h6v6h-6ZM67 39h6v6h-6ZM74 39h6v6h-6ZM81 39h6v6h-6ZM88 39h6v6h-6ZM53 46h6v6h-6ZM60 46h6v6h-6ZM67 46h6v6h-6ZM74 46h6v6h-6ZM81 46h6v6h-6ZM60 53h6v6h-6ZM67 53h6v6h-6ZM74 53h6v6h-6Z" fill="#15EEF2"/>
     </g></svg><section id="title-main"><nav class="pause-stack" aria-label="Main menu"><div class="pause-cap" data-row="0"><button data-cap type="button" id="title-continue"><span class="pause-face-label" data-icon="▶"><span class="pause-label-copy">Continue</span></span></button></div><div class="pause-cap" data-row="1"><button data-cap type="button" id="title-new"><span class="pause-face-label" data-icon="＋"><span class="pause-label-copy">New Game</span></span></button></div><div class="pause-cap" data-row="2"><button data-cap type="button" id="title-options"><span class="pause-face-label" data-icon="☷"><span class="pause-label-copy">Options</span></span></button></div><div class="pause-cap" data-row="3"><button data-cap type="button" id="title-credits"><span class="pause-face-label" data-icon="☆"><span class="pause-label-copy">Credits</span></span></button></div></nav></section><section id="title-confirm" hidden><p class="title-confirm-copy">Start a new game? Your existing Splash Heights progress will be replaced.</p><nav class="pause-stack" aria-label="Confirm new game"><div class="pause-cap" data-row="0"><button data-cap type="button" id="title-confirm-new"><span class="pause-face-label" data-icon="▶"><span class="pause-label-copy">Start New Game</span></span></button></div><div class="pause-cap" data-row="1"><button data-cap type="button" id="title-cancel"><span class="pause-face-label" data-icon="‹"><span class="pause-label-copy">Cancel</span></span></button></div></nav></section></div><p id="title-status" class="title-status" role="status" hidden></p><button id="title-retry" type="button" hidden>Try again</button></dialog>
-<script src="./main-menu.js?v=0.845.0-dev"></script>
+<script src="./main-menu.js?v=0.873.0-dev"></script>
 <canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Press Escape to pause."></canvas>
 <div id="basin-fade" style="position:fixed;inset:0;background:#12395c;opacity:0;pointer-events:none;z-index:1"></div>
 <div id="crawler-escape" hidden style="white-space:nowrap;pointer-events:none;position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:max(14%,calc(env(safe-area-inset-top) + 42px));overflow:hidden;background:#ffbd21;color:#10223d;border:2px solid #10223d;box-shadow:0 2px 0 #fff8;border-radius:12px;padding:6px 22px 11px;font:1000 clamp(17px,3.8vh,34px) system-ui;letter-spacing:.04em"><span class="prompt-glyph" aria-label="Spin"></span><i style="position:absolute;left:0;bottom:0;width:100%;height:6px;background:#10223d;transform-origin:left"></i></div>
-<div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden><img src="./assets/CanyonArrival.png" width="1536" height="1024" alt="Canyon Passage" decoding="async"></div><header><div id="health" role="img"></div><div><div id="score"><a id="home" href="../" title="Joel Montgomery home">Joelbot</a> · <span id="coins" aria-live="polite"></span></div><div id="major-objective" hidden></div><div id="hint"></div><div id="opening-replay-label">Opening playtest · progress isn’t saved</div></div></header>
+<div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden><img src="./assets/CanyonArrival.png" width="1536" height="1024" alt="Canyon Passage" decoding="async"></div><header>
+  <svg id="health" viewBox="-152.5 -152.5 305 305" role="img" aria-label="Health" focusable="false">
+    <circle r="152.5" fill="#fe610d"/>
+    <circle r="139" fill="#fff2dc"/>
+    <circle r="128" fill="#091a30"/>
+    <g></g>
+  </svg>
+  <div id="hud-feedback">
+    <span id="coins" aria-live="polite" hidden></span>
+    <div id="hint"></div>
+    <div id="opening-replay-label">Opening playtest · progress isn’t saved</div>
+  </div>
+</header>
 <section id="shop-chat" role="region" aria-labelledby="shop-who" aria-live="polite" hidden>
   <small id="shop-label"></small><strong id="shop-who"></strong><p id="shop-line"></p>
   <div class="shop-actions"><button id="shop-next" type="button">Got it</button></div>
@@ -555,7 +571,7 @@ const parkStartup=(()=>{
 })();
 </script>
 <script type="module">
-const gameScripts=["./audio.js?v=0.832.0-dev", "./progress.js?v=0.25.0-dev", "./slide-park.js?v=0.833.0-dev", "./arrival.js?v=0.25.0-dev", "./lands.js?v=0.551.0-dev", "./tutorial-terrain.js?v=0.815.0-dev", "./tutorial-arena.js?v=0.190.0-dev", "./food-splash-plan.js?v=0.492.0-dev", "./hub-splash-plan.js?v=0.680.0-dev", "./greybox.js?v=0.836.0-dev", "./park-enemies.js?v=0.832.0-dev", "./wardrobe-ui.js?v=0.490.0-dev", "./wave-spares.js?v=0.403.0-dev", "./lazy-spares.js?v=0.403.0-dev", "./spare-fleet.js?v=0.486.0-dev", "./bowl-lab.js?v=0.234.0-dev", "./thrower.js?v=0.740.0-dev", "./boss.js?v=0.634.0-dev", "./chase.js?v=0.622.0-dev", "./works-chase.js?v=0.835.0-dev", "./objective-compass.js?v=0.524.0-dev", "./completion.js?v=0.654.0-dev", "./controls-diagram.js?v=0.820.0-dev", "./death-screen.js?v=0.834.0-dev", "./game.js?v=0.857.0-dev"];
+const gameScripts=["./audio.js?v=0.832.0-dev", "./progress.js?v=0.25.0-dev", "./slide-park.js?v=0.833.0-dev", "./arrival.js?v=0.25.0-dev", "./lands.js?v=0.551.0-dev", "./tutorial-terrain.js?v=0.815.0-dev", "./tutorial-arena.js?v=0.190.0-dev", "./food-splash-plan.js?v=0.492.0-dev", "./hub-splash-plan.js?v=0.680.0-dev", "./greybox.js?v=0.836.0-dev", "./park-enemies.js?v=0.832.0-dev", "./wardrobe-ui.js?v=0.490.0-dev", "./wave-spares.js?v=0.403.0-dev", "./lazy-spares.js?v=0.403.0-dev", "./spare-fleet.js?v=0.486.0-dev", "./bowl-lab.js?v=0.234.0-dev", "./thrower.js?v=0.740.0-dev", "./boss.js?v=0.634.0-dev", "./chase.js?v=0.622.0-dev", "./works-chase.js?v=0.835.0-dev", "./objective-compass.js?v=0.524.0-dev", "./completion.js?v=0.654.0-dev", "./controls-diagram.js?v=0.820.0-dev", "./death-screen.js?v=0.834.0-dev", "./game.js?v=0.891.0-dev"];
 // Fetch source in parallel, but do not execute the whole classic-script chain
 // as a single main-thread task. The title can accept input between each script.
 for(const src of gameScripts){const link=document.createElement('link');link.rel='preload';link.as='script';link.href=src;document.head.append(link)}
@@ -569,7 +585,7 @@ const loadGame=async()=>{
   if(src.startsWith('./game.js'))await title?.buildSlot?.(2800,true);
   await loadClassic(src);await paintTurn();
  }
- return import('./view.js?v=0.857.0-dev');
+ return import('./view.js?v=0.891.0-dev');
 };
 parkStartup(loadGame);
 </script></body></html>

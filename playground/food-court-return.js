@@ -2,7 +2,8 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
 // Food Court lower walls: the east return, from the corner behind Tropical Drinks to the
-// south end, then the north wall behind the three shops, fitted onto the return's edge.
+// south end, then the north wall behind the three shops, fitted onto the return's edge,
+// then the west wall: round the corner beside the Grill and down behind the cafe table.
 // The banded face becomes a recessed backing, and interlocking ledges are fitted over
 // it. Each ledge sits on the lowest open bed, so joints step and end where rocks meet
 // and no course can run the length of the wall. Collision stays the straight guard.
@@ -34,12 +35,47 @@ function northReach(s0,s1,y0,y1){
   return d;
 }
 
+// West wall: s carries on below the north wall's end, round the corner and south to z=-45,
+// so the bedding drift runs through the seam. Each knot is the old face's mean line.
+const TURN=-33.5,FACE=(()=>{
+  const k=[[-91.5,-62.46],[-92.4,-62.08],[-93.35,-61.45],[-94.25,-60.62],[-94.98,-59.6],[-95.46,-58.4],[-95.66,-57.1],
+    [-95.64,-55.9],[-95.46,-54.5],[-95.2,-53],[-94.88,-51],[-94.47,-49],[-93.98,-47],[-93.47,-45]];
+  const c=new T.CatmullRomCurve3(k.map(([x,z])=>new T.Vector3(x,0,z)),false,'centripetal').getSpacedPoints(90);
+  let s=TURN;
+  return c.map((p,i)=>{
+    const a=c[Math.max(0,i-1)],b=c[Math.min(90,i+1)],l=Math.hypot(b.x-a.x,b.z-a.z);
+    if(i)s-=Math.hypot(p.x-a.x,p.z-a.z);
+    return {x:p.x,z:p.z,s,tx:(a.x-b.x)/l,tz:(a.z-b.z)/l};
+  });
+})(),SOUTH=FACE[90].s;
+function placeWest(s,w){
+  const f=clamp((TURN-s)/(TURN-SOUTH))*90,i=Math.min(89,Math.floor(f)),a=FACE[i],b=FACE[i+1],t=f-i;
+  const tx=mix(a.tx,b.tx,t),tz=mix(a.tz,b.tz,t),past=s>TURN?s-TURN:s<SOUTH?s-SOUTH:0;
+  return [mix(a.x,b.x,t)+tx*past-tz*w,mix(a.z,b.z,t)+tz*past+tx*w];
+}
+function locateWest(x,z){
+  let best=1e9,q;
+  for(const p of FACE){const d=(x-p.x)**2+(z-p.z)**2;if(d<best){best=d;q=p}}
+  const dx=x-q.x,dz=z-q.z;
+  return [q.s+dx*q.tx+dz*q.tz,dz*q.tx-dx*q.tz];
+}
+
+// Everything on this wall is cut back into it. LID is the old face's furthest reach below 2.4 m, one
+// knot per metre from s=-33 south, less 2 cm; PEAK is the proudest a ledge can stand, and lands on LID.
+// Collision is unchanged, so no stone may come nearer the court than the old face did.
+const PEAK=.93,LID=[.11,.1,.09,.09,.01,.01,.02,.1,.21,.25,.17,.11,-.02,-.02,-.01,-.01,.02,.1,.15,.16,.13,.13];
+function seat(s,w){
+  const f=clamp(-33-s,0,20.999),i=Math.floor(f);
+  return mix(LID[i],LID[i+1],f-i)+mix(.8,.5,smooth((s+37)/3.2))*(w-PEAK);
+}
+const layWest=(s,w)=>placeWest(s,seat(s,w));
+
 async function ledges(yieldSlice){
   const P=[],C=[],I=[],tint=new T.Color();
   let seed=77141;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
   const pigments=[0xc48d66,0xbd865f,0xcb956d,0xc08a65,0xc79069,0xb98260];
-  function rock(s,y,l,h,D,top,dip=.05){
+  function rock(s,y,l,h,D,top,dip=.05,lay=place){
     const big=h>1.55,ends=[-1,-.965,-.86,-.66],n=Math.max(2,Math.round(l*.66/.8));
     const us=[...ends,...Array.from({length:n-1},(_,i)=>-.66+1.32*(i+1)/n),...ends.map(u=>-u).reverse()];
     const rows=[[0,0,.5],[.045,.52,.56],[.14,.88,.74],[.31,1,.95],
@@ -55,7 +91,7 @@ async function ledges(yieldSlice){
       const out=D*(1+.07*Math.sin(2.6*u+phase)+.05*Math.sin(4.7*u+3*v+phase))+turn*u*D-groove;
       const w=v===1&&top?-.95:back+(out-back)*f*end;
       const at=s+u*l/2+skew*(v-.5)*Math.min(1,h/1.5),Y=y+v*tall+tilt*u*l/2;
-      const [x,z]=place(at,w);
+      const [x,z]=lay(at,w);
       P.push(x,Y+drift(at,Y),z);
       const shade=light*mix(.7,1,smooth((1-Math.abs(u))/.13))*(groove>.05?.86:1);
       C.push(tint.r*shade,tint.g*shade,tint.b*shade);
@@ -106,6 +142,8 @@ async function ledges(yieldSlice){
   }
   const returnIndices=I.length;
   await north(fitted);
+  const northIndices=I.length;
+  await west();
 
   // The same lowest-bed fitting, run up against the return's ragged edge. Heights range
   // from thin partings to boulders through three beds, and no top lines up with its neighbour.
@@ -153,15 +191,56 @@ async function ledges(yieldSlice){
       for(let i=from;i<from+cells;i++)bedAt[i]=bed+h;
     }
   }
+
+  // Shorter, blockier stones than the north wall: this face is mostly in shade, so its joints
+  // have to read from depth and broken beds. Tops step wherever two neighbours would line up.
+  async function west(){
+    seed=90437;last=0;
+    const s0=SOUTH+.35,n=Math.round((TURN+.4-s0)/step),at=i=>s0+(i+.5)*step;
+    const bedAt=Array.from({length:n},(_,i)=>-.8+.4*Math.sin(i*.41+.7)*Math.sin(i*.13+2));
+    for(let guard=0;guard<500;guard++){
+      if(yieldSlice.needed())await yieldSlice();
+      let low=-1;
+      for(let i=0;i<n;i++)if(bedAt[i]<crest(at(i))-.35&&(low<0||bedAt[i]<bedAt[low]))low=i;
+      if(low<0)break;
+      let a=low,b=low;
+      const open=i=>i>=0&&i<n&&bedAt[i]-bedAt[low]<.28;
+      while(open(a-1))a--;
+      while(open(b+1))b++;
+      const room=b-a+1,pick=rand();
+      let l,h;
+      if(pick<.36){l=3.4+2.4*rand();h=1.9+1.2*rand()}
+      else if(pick<.74){l=2.3+2.3*rand();h=1+.75*rand()}
+      else{l=2.8+2.8*rand();h=.5+.3*rand()}
+      let cells=Math.round(l/step);
+      if(room-cells<4)cells=Math.min(room,cells+3);
+      const beside=[a?bedAt[a-1]:99,b<n-1?bedAt[b+1]:99];
+      if(cells<4)h=clamp(Math.min(...beside)-bedAt[low],.45,1.9);
+      const from=rand()<.5?a:b-cells+1,lo=s0+from*step,hi=lo+cells*step,mid=(lo+hi)/2;
+      let bed=-9;for(let i=from;i<from+cells;i++)bed=Math.max(bed,bedAt[i]);
+      if(cells>=4)for(const y of beside)if(Math.abs(bed+h-y)<.24)h+=bed+h>=y||h<.85?.34:-.34;
+      const space=crest(mid)-bed,top=h>space-.5;
+      if(top)h=Math.max(.45,space+.12);
+      let D=mix(.12,.74,rand());
+      if(Math.abs(D-last)<.2)D=D>.45?D-.24:D+.24;
+      D=clamp(D,.1,.74);last=D;
+      // The seam: ends reach past the corner by different amounts and bed among the north
+      // ledges. The south ends stay inside the wall.
+      const lap=from+cells===n?1.7*rand():from?.9*rand():0,side=from+cells===n||rand()<.5?1:-1;
+      rock(mid+side*lap/2,bed-.13,cells*step+(from?.62:.2)+lap,h+.3,D,top,.09,layWest);
+      for(let i=from;i<from+cells;i++)bedAt[i]=bed+h;
+    }
+  }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(P,3));
   g.setAttribute('color',new T.Float32BufferAttribute(C,3));
   g.setIndex(I);g.computeVertexNormals();
-  g.userData.returnTriangles=returnIndices/3;
+  g.userData.returnTriangles=returnIndices/3;g.userData.northTriangles=(northIndices-returnIndices)/3;
+  g.userData.westTriangles=(I.length-northIndices)/3;
   return g;
 }
 
-// Returns the wall geometry with both walls remodelled, or the original if the export differs.
+// Returns the wall geometry with the three walls remodelled, or the original if the export differs.
 export async function foodCourtReturn(wall,yieldSlice){
   const p=wall.attributes.position,n=wall.attributes.normal,rock=wall.attributes._rock;
   if(!p||!n||!rock||wall.attributes.color?.itemSize!==3||!wall.index)return wall;
@@ -178,6 +257,18 @@ export async function foodCourtReturn(wall,yieldSlice){
     const nx=mix(m.getX(i),vx-ux,t),ny=m.getY(i)*(1-t),nz=mix(m.getZ(i),vz-uz,t),l=Math.hypot(nx,ny,nz)||1;
     m.setXYZ(i,nx/l,ny/l,nz/l);
   }
+  // Same recessed backing for the west face, blended into the north wall's over the seam.
+  for(let i=0;i<q.count;i++){
+    if(i%256===0&&yieldSlice.needed())await yieldSlice();
+    const x=q.getX(i),z=q.getZ(i),y=q.getY(i);
+    if(x>-90.4||z<-63.6||z>-44.4||rock.getX(i)<.5)continue;
+    const [s,w]=locateWest(x,z),t=smooth((TURN+1.2-s)/1.6)*smooth((s-SOUTH-.2)/1.4);
+    if(w<-1.3||t<=0)continue;
+    const [X,Z]=placeWest(s,mix(w,y>12.9?Math.min(w,seat(s,-.14)):clamp(w,seat(s,-.3),seat(s,-.14)),t)),[ux,uz]=placeWest(s,0),[vx,vz]=placeWest(s,1);
+    q.setX(i,X);q.setZ(i,Z);
+    const nx=mix(m.getX(i),vx-ux,t),ny=m.getY(i)*(1-t),nz=mix(m.getZ(i),vz-uz,t),l=Math.hypot(nx,ny,nz)||1;
+    m.setXYZ(i,nx/l,ny/l,nz/l);
+  }
   await yieldSlice();
   const add=await ledges(yieldSlice);
   await yieldSlice();
@@ -185,7 +276,7 @@ export async function foodCourtReturn(wall,yieldSlice){
   for(const k of Object.keys(g.attributes))if(!add.attributes[k])g.deleteAttribute(k);
   const out=mergeGeometries([g,add]);
   if(!out)return wall;
-  out.userData={...wall.userData,returnTriangles:add.userData.returnTriangles,northTriangles:add.index.count/3-add.userData.returnTriangles};
+  out.userData={...wall.userData,returnTriangles:add.userData.returnTriangles,northTriangles:add.userData.northTriangles,westTriangles:add.userData.westTriangles};
   g.dispose();add.dispose();
   out.computeBoundingBox();out.computeBoundingSphere();
   await yieldSlice();

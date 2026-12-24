@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.857.0-dev';
+const buildVersion='0.891.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -256,19 +256,16 @@ for(const [home,x,z] of [[platforms[6],.6,-17.5],[dock,2,-24],[platforms[8],3,-4
 }
 const healthMeter=document.querySelector('#health'), score=document.querySelector('#coins');
 const hint=document.querySelector('#hint');
-const majorObjectiveLabel=document.querySelector('#major-objective');
+const healthArcs=healthMeter.querySelector('g');
 let compassGoal=null,compassInZone=false;
 function objectiveHud(){ 
   const next=demo.majorObjective?.(player,compassGoal)||null;
   const held=next===compassGoal&&compassInZone;
   compassInZone=(held||!airborne)&&!!next?.contains?.(player,held);
   compassGoal=next;
-  const title=next?.label||'';
-  if(majorObjectiveLabel.textContent!==title)majorObjectiveLabel.textContent=title;
 }
 function clearObjectiveHud(){
   compassGoal=null;compassInZone=false;
-  if(!majorObjectiveLabel.hidden)majorObjectiveLabel.hidden=true;
   globalThis.joelObjectiveCompass?.clear();
 }
 // The route hint is not a second navigation HUD. Preserve controls,
@@ -278,6 +275,7 @@ function syncVitality(inPark){
   const limit=inPark&&greybox?.shop?.upgraded?4:3;
   if(!health||limit!==maxHealth)health=limit;
   maxHealth=limit;
+  score.hidden=inPark;
   updateHud();
 }
 const chat=document.querySelector('#shop-chat');
@@ -421,15 +419,37 @@ function objectiveContext(task,ringHelp){
   if(/^(?:Gap filling|Culvert cleared|River full)/.test(task))return task.split(' · ',1)[0];
   return '';
 }
+// Offset each cut half a gap from its radial axis. A corner centre is
+// one fillet radius inside that cut and one radius from the circular edge.
+function healthWedge(count){
+  const outer=114.5,inner=59.5,halfGap=9.3,fillet=10;
+  const angle=2*Math.PI/count,c=Math.cos(angle),s=Math.sin(angle);
+  function corner(radius,centreRadius){
+    const y=halfGap+fillet,x=Math.sqrt(centreRadius*centreRadius-y*y);
+    return {cut:[x,halfGap],rim:[radius*x/centreRadius,radius*y/centreRadius]};
+  }
+  const a=corner(outer,outer-fillet),b=corner(inner,inner+fillet);
+  const opposite=([x,y])=>[c*x+s*y,s*x-c*y];
+  const round=' A'+fillet+' '+fillet+' 0 0 1 ';
+  return 'M'+a.rim+' A'+outer+' '+outer+' 0 0 1 '+opposite(a.rim)+
+    round+opposite(a.cut)+' L'+opposite(b.cut)+round+opposite(b.rim)+
+    ' A'+inner+' '+inner+' 0 0 0 '+b.rim+round+b.cut+' L'+a.cut+round+a.rim+' Z';
+}
 function updateHud(){
-  const arc=360/maxHealth,gap=10;
-  const segments=Array.from({length:maxHealth},(_,i)=>{
-    const end=(i+1)*arc;
-    return (i<health?'#fc4561':'#8199ae')+' '+i*arc+'deg '+(end-gap)+'deg, transparent '+(end-gap)+'deg '+end+'deg';
-  });
-  healthMeter.style.background='conic-gradient(from '+gap/2+'deg, '+segments.join(',')+')';
+  // Upper right empties first. Only rebuild geometry on a capacity change.
+  if(healthArcs.childElementCount!==maxHealth){
+    const arc=healthWedge(maxHealth);
+    healthArcs.replaceChildren();
+    for(let i=0;i<maxHealth;i++){
+      const path=document.createElementNS(healthMeter.namespaceURI,'path');
+      path.setAttribute('d',arc);
+      path.setAttribute('transform','rotate('+i*360/maxHealth+')');
+      healthArcs.append(path);
+    }
+  }
+  for(let i=0;i<maxHealth;i++)healthArcs.children[i].classList.toggle('lit',i<health);
   healthMeter.setAttribute('aria-label',health+' of '+maxHealth+' health');
-  score.textContent=collected+' / '+total+' coins';
+  if(!score.hidden)score.textContent=collected+' / '+total+' coins';
 }
 // Remember moves through their follow-through, even after landing.
 const recentMoves=new Map();
@@ -499,7 +519,7 @@ function collect(dt){
     if(demo.land)for(const token of demo.tokens){
       if(!token.summit&&!token.taken&&Math.abs(token.x-player.x)<=1.2&&Math.abs(token.z-player.z)<=1.2&&pickupGap(token)<1.19)takeToken(token);
     }
-    const title=demo.greybox?'Splash Heights (Greybox)':(demo.land?(demo.across?'Canyon Passage':'Splash Heights Demo'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
+    const title=demo.greybox?'':(demo.land?(demo.across?'Canyon Passage':'Splash Heights Demo'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
     if(score.textContent!==title)score.textContent=title;
     const fleet=demo.spares;
     const ringHelp=fleet&&(flight==='ordinary'||flight==='float')&&!airborne&&!scout&&!demo.opening?.playing&&(
@@ -2459,7 +2479,7 @@ function reset(area=false){
   // Only a retry on the same map is a defeat. Loading or travelling back keeps every bot as it was.
   if(greybox)greybox.roster.fell=retried;
   demo?.reset(player,area==='demo'||area==='park'||area==='greybox');
-  if(demo?.active)score.textContent=demo.greybox?'Splash Heights (Greybox)':demo.land?'Splash Heights Demo':'Slide repair';
+  if(demo?.active)score.textContent=demo.greybox?'':demo.land?'Splash Heights Demo':'Slide repair';
   if(area===true){player.y=dock.h;player.z=dock.z}
   if(area==='walls')Object.assign(player,{x:-9.1,z:1});
   if(area==='track')Object.assign(player,{x:12,z:2});
@@ -5146,8 +5166,6 @@ function drawObjectiveCompass(benchPose){
     d?.opening?.playing||d?.opening?.weight||d?.opening?.assembled||d?.canopy?.intro||
     d?.palmEntryGate?.beat||d?.shop?.reveal!=null||speaker||d?.transit||d?.wheelShot||d?.basinShot||works?.shot||works?.pipe||
     works?.chase?.holding||works?.breach?.lock||arena?.state==='freeze'||chaseStation?.state==='freeze'||d?.sliding;
-  const showGoal=!hidden&&!!d?.active&&!!compassGoal;
-  if(majorObjectiveLabel.hidden===showGoal)majorObjectiveLabel.hidden=!showGoal;
   if(hidden||!d?.active){ui.clear();return}
   ui.draw(true,view.compassHeading(),compassInZone?null:compassGoal?.anchor,player.x,player.y,player.z,airborne,resetId,compassInZone);
 }

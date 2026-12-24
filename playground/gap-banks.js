@@ -100,6 +100,40 @@ function ledges(plan,out){
   });
 }
 
+// Hub/west corner: the ledges end at x -15.5 and the fitted west wall starts at x -15.9. One narrow course of
+// stones turns through that slot, so the beds run round the corner. Every point stays behind a line where the body
+// already stops: x -15.84 on the wall side, or NOSE in front of the Hub arc.
+function corner(out){
+  const {P,C,I}=out,rand=random(6133),tint=new T.Color(),wall=-15.85;
+  const arc=(x,w)=>8-Math.sqrt((48+w)**2-x*x);
+  // [height, Hub end x, wall end z]: uneven laps, so neither side ends on a ruled vertical.
+  const beds=[[.95,-15.02,-38.3],[.62,-15.3,-37.95],[1.3,-14.86,-38.12],[.72,-15.2,-38.5],[1.12,-15.34,-37.9],[.56,-14.95,-38.35],[1.25,-15.24,-38.05],[.8,-15.05,-38.4],[.8,-15.2,-38.1]];
+  const rows=[[0,.5,.62],[.08,.84,.78],[.3,1,.93],[.7,1,1.02],[.92,.88,1.05],[1,.5,1]];
+  let y=-.35;
+  for(const [h,left,right] of beds){
+    const first=P.length/3,inset=.05*rand(),phase=rand()*6.28,tilt=(rand()-.5)*.09;
+    tint.setHex(pigments[Math.floor(rand()*pigments.length)]).multiplyScalar(.94+.12*rand());
+    const plan=[];
+    for(const t of [0,.08,.35,.75,.98])plan.push([mix(left,wall,t),0,t]);
+    for(const t of [.06,.22,.5,.76,.93,1])plan.push([0,mix(arc(wall,.1),right,t),t]);
+    const m=plan.length;
+    for(const [v,f,light] of rows)plan.forEach(([px,pz,t],i)=>{
+      const hub=i<5,edge=hub?1-t:t,end=(1-edge**5)**.5,k=f*end;
+      let x,z;
+      if(hub){x=px;z=arc(x,mix(-.3,.09-inset*.4*edge,k))}
+      else{x=mix(-16.35,wall-inset*edge-.02*(1+Math.sin(4*t+phase))*edge,k);z=pz}
+      const Y=Math.min(7.88,y+v*(h+.05)+tilt*(i/(m-1)-.5)+.03*Math.sin(i*.8+phase)*v);
+      P.push(x,Y,z);
+      const shade=light*mix(.72,1,smooth((1-edge)/.16))*mix(.86,1,smooth(edge/.5))*mix(.74,1,smooth((Y+.1)/1.5))*mix(.93,1,smooth((Y-2.6)/.6));
+      C.push(tint.r*shade,tint.g*shade,tint.b*shade);
+    });
+    for(let j=1;j<rows.length;j++)for(let i=1;i<m;i++){
+      const D=first+j*m+i,c=D-1,b=D-m,a=b-1;I.push(a,b,D,a,D,c);
+    }
+    y+=h;
+  }
+}
+
 function seabed(d,out){
   const {P,C,I}=out,top=d.feed.seabed.height,NX=66,NZ=30,first=P.length/3;
   const sand=new T.Color(0xc2a077),silt=new T.Color(0x8d7a5c),rock=new T.Color(0xa87a58),c=new T.Color();
@@ -196,9 +230,11 @@ export function gapBanks(parent,d){
     for(const [x,y,z] of [[-15.1,-.75,-37.25],[-18.9,-.75,-37.95],[-15.1,7.9,-37.25],[-18.9,7.9,-37.95]]){out.P.push(x,y,z);out.C.push(c.r,c.g,c.b)}
     out.I.push(n,n+1,n+3,n,n+3,n+2);
   }
+  const seam=[out.P.length/3,out.I.length];corner(out);seam.push(out.P.length/3,out.I.length);
   talus(d,sides,out);seabed(d,bed);
   const root=group(parent);root.name='Gap · eroded banks and seabed';
   mesh(root,bed,siltMaterial(),'Gap seabed · sand and silt');
   const m=mesh(root,out,new T.MeshLambertMaterial({vertexColors:true}),'Gap banks · fitted ledges');
+  m.userData.hubCorner=seam; // [first vertex, first index, end vertex, end index]
   return stoneSkin(m,ROCK.natural,'Gap banks · fitted ledges',undefined,.24,true);
 }

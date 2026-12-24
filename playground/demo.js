@@ -7,6 +7,30 @@ import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0
 
 const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
   coral=0xf93b35,lime=0x57ed84;
+// Bounded static rail reduction: keep exact original circular cross-sections and normals;
+// remove longitudinal rings only where the original vertex path differs from interpolation by <=2mm.
+function railTube(g,c,points,r){
+  const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),geo=new T.TubeGeometry(path,points.length*5,r,10,false);
+  const p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv,I=geo.index,rows=p.count/11,keep=new Uint8Array(rows),normalLimit=Math.cos(Math.PI/180),tol2=.002*.002;
+  if(!Number.isInteger(rows)||rows<3||[0,11,1,11,12,1].some((v,j)=>I.getX(j)!==v))return part(g,geo,c);
+  keep[0]=keep[rows-1]=1;
+  const stack=[[0,rows-1]];
+  while(stack.length){const [a,b]=stack.pop();if(b-a<2)continue;let worst=1,split=-1;
+    for(let i=a+1;i<b;i++){const t=(i-a)/(b-a);let err=0;for(let j=0;j<11;j++){
+      const q=(a*11+j)*3,w=(b*11+j)*3,k=(i*11+j)*3;
+      const dx=p.array[k]-T.MathUtils.lerp(p.array[q],p.array[w],t),dy=p.array[k+1]-T.MathUtils.lerp(p.array[q+1],p.array[w+1],t),dz=p.array[k+2]-T.MathUtils.lerp(p.array[q+2],p.array[w+2],t);
+      const nx=T.MathUtils.lerp(n.array[q],n.array[w],t),ny=T.MathUtils.lerp(n.array[q+1],n.array[w+1],t),nz=T.MathUtils.lerp(n.array[q+2],n.array[w+2],t),l=Math.hypot(nx,ny,nz)||1;
+      const dot=(nx*n.array[k]+ny*n.array[k+1]+nz*n.array[k+2])/l;
+      err=Math.max(err,(dx*dx+dy*dy+dz*dz)/tol2,(1-dot)/(1-normalLimit));
+    }if(err>worst){worst=err;split=i}}
+    if(split>=0){keep[split]=1;stack.push([a,split],[split,b])}
+  }
+  const positions=[],normals=[],uv=[],idx=[];let count=0;
+  for(let i=0;i<rows;i++)if(keep[i]){positions.push(...p.array.subarray(i*33,(i+1)*33));normals.push(...n.array.subarray(i*33,(i+1)*33));uv.push(...u.array.subarray(i*22,(i+1)*22));if(count)for(let j=0;j<10;j++){const a=(count-1)*11+j,b=count*11+j;idx.push(a,b,a+1,b,b+1,a+1)}count++}
+  if(count===rows)return part(g,geo,c);
+  const reduced=new T.BufferGeometry();reduced.setAttribute('position',new T.Float32BufferAttribute(positions,3));reduced.setAttribute('normal',new T.Float32BufferAttribute(normals,3));reduced.setAttribute('uv',new T.Float32BufferAttribute(uv,2));reduced.setIndex(idx);
+  geo.dispose();return part(g,reduced,c);
+}
 const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.PI/2;return m};
 
 // Static slide rails contain many smooth indexed tubes. Preserve their authored
@@ -148,8 +172,8 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     });
     const railSections=d.short?[rail.slice(first,last+1)]:[rail.slice(0,141),rail.slice(164)];
     for(const section of railSections){
-      tube(frame,shell,section,.235*width);
-      tube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
+      ((waterKey==='palm'||waterKey==='summit')?railTube:tube)(frame,shell,section,.235*width);
+      ((waterKey==='palm'||waterKey==='summit')?railTube:tube)(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
     }
     // Contrasting lane stripes carry the eye over the crest and around the bend.
     const x1=side*.81,x2=side*.986;

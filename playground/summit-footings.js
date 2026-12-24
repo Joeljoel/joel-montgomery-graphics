@@ -1,4 +1,6 @@
+import {cradleBounds,makeBlockedRay} from './cradle-bounds.js?v=0.891.0-dev';
 import {tuckGapEnd} from './wheel-east-rock.js?v=0.801.0-dev';
+import {carveEastPipe} from './east-pipe-rock.js?v=east-pipe-877';
 import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
@@ -155,10 +157,12 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       if(west!==56700||bank!==35130||geo.index?.count!==west+bank)return;
       parkAsset('WestOutcrop',art=>{
         const outcrop=art.getObjectByName('WestOutcrop');
-        if(!outcrop?.isMesh||outcrop.parent!==art||outcrop.userData.revision!=='west-501-cut')return;
+        if(!outcrop?.isMesh||outcrop.parent!==art)return;
+        const baked=outcrop.userData.revision==='west-501-cut-baked';
+        if(!baked&&outcrop.userData.revision!=='west-501-cut')return;
         const g=outcrop.geometry,{position,normal,uv,color}=g.attributes,map=outcrop.material.map;
-        if(position?.count!==12078||normal?.count!==position.count||uv?.count!==position.count||
-           color?.count!==position.count||g.index?.count!==71148||!map?.image?.width)return;
+        if(position?.count!==(baked?16302:12078)||normal?.count!==position.count||uv?.count!==position.count||
+           color?.count!==position.count||g.index?.count!==(baked?90984:71148)||!map?.image?.width)return;
         g.computeBoundingBox();
         const {min,max}=g.boundingBox;
         if(!(min.x>30&&min.x<33&&max.x>35&&max.x<37&&min.y<0&&min.y> -1.2&&
@@ -166,7 +170,7 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         outcrop.material=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide});
         outcrop.receiveShadow=true;outcrop.castShadow=false;
         if(!seatWest())return;
-        tuckGapEnd(g);
+        if(!baked){tuckGapEnd(g);carveEastPipe(g)}
         live.add(outcrop);
         geo.setDrawRange(west,bank);
         // mergeGeometries appends Gap_Bank after Wave_Wall. After the
@@ -185,7 +189,7 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
           m.geometry=compact;geo.dispose();
         }
         d.enableWaveWestFit();
-      },'west-501-cut');
+      },'west-501-cut-baked');
     },'0.585.0-dev');
     // Use the exact swept underside, even when the opaque GLB replaces its
     // draw. Never discover supports by scanning the other rides at crossings.
@@ -200,6 +204,8 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
     const yieldSlice=async()=>{record();await new Promise(resolve=>setTimeout(resolve,0));sliceStart=performance.now()};
     await yieldSlice();
     frame.updateWorldMatrix(true,true);
+    const blockLookup=await cradleBounds(new Set([...targets,...runs.flatMap(([,cs])=>cs.map(c=>c.hull).filter(Boolean))]),async()=>{if(performance.now()-sliceStart>=4)await yieldSlice()});
+    const blockedRay=makeBlockedRay(blockLookup);
     const on=(b,x,z)=>b.contains?b.contains(x,z):Math.abs(b.x-x)<b.w/2&&Math.abs(b.z-z)<b.d/2;
     function baseSize(x,z,foot){
       // No invented concrete on the open scenery boundary, roof or service trail.
@@ -236,7 +242,8 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         if(Array.from({length:16},(_,i)=>i*Math.PI/8).some(a=>d.wave.contains(x+.58*Math.cos(a),z+.58*Math.sin(a))))continue;
         const start=frame.localToWorld(new T.Vector3(x,y-1,z));
         ray.set(start,up);
-        const hit=(c.hull?ray.intersectObject(c.hull,false):ray.intersectObjects(targets,false))[0];
+        let hit=blockedRay(ray,c.hull?[c.hull]:targets);
+        if(hit===undefined)hit=(c.hull?ray.intersectObject(c.hull,false):ray.intersectObjects(targets,false))[0];
         if(!hit||Math.abs(hit.distance-1)>.65){console.warn('Unmatched support',x,z);continue;}
         const normal=hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
         if(normal.y<0)normal.negate();

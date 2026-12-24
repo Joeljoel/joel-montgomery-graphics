@@ -17,7 +17,7 @@
   // A compositor-only stepped transform keeps changing poses while JS builds
   // the scene. Animated-image decoding (or video autoplay) is a fallback.
   const artGroup=document.querySelector('#title-loading-group');
-  const atlasURL='./assets/LoadingJoelbotAtlas.webp?v=843',motionURL='./assets/LoadingJoelbot.webp?v=842',posterURL='./assets/LoadingJoelbotStill.jpg?v=840';
+  const atlasURL='./assets/LoadingJoelbotAtlas.webp?v=873',motionURL='./assets/LoadingJoelbot.webp?v=873',posterURL='./assets/LoadingJoelbotStill.jpg?v=873';
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   let warmed=null,artNode=null,artGeneration=0;
   const warmArt=()=>warmed??=new Promise(resolve=>{

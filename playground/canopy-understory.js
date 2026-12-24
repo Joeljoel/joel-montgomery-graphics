@@ -3,6 +3,8 @@ import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {bake} from './models.js?v=0.10.0';
 import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.792.0-dev';
+import {courtBed,courtStyle,entryBed,entryFern,entryTint} from './entry-fern.js?v=0.880.0-dev';
+import {clumpShrub,courtShrub} from './canopy-shrub.js?v=0.882.0-dev';
 
 // v0.429 Canopy Court understory: ferns, broadleaf aroids, shrubs, sedge and ginger tufts, plus a buttressed shade
 // tree, from the Blender kit Understory.glb (source ../Joelbot/canopy-foliage429/build.py, Understory.blend).
@@ -48,6 +50,15 @@ export function canopyUnderstory(live){
         const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));started=performance.now()};
         await yieldSlice();
         const material=src.Fern.material,low=slidingBed(material,BED),groups=new Map(),trees=new Map();
+        const fernSource=src.Fern.geometry,fernAttrs=fernSource.attributes;
+        // This resamples the exact authored 177-vertex frond layout only.
+        const nestedLayout=fernAttrs.position?.count===177&&fernAttrs.color?.count===177&&fernAttrs._far?.count===177&&fernSource.index?.count===612;
+        const nest=nestedLayout&&items.some(entryBed)?entryFern(fernSource):null;
+        const court=nestedLayout&&items.some(courtBed)?entryFern(fernSource,courtStyle):null;
+        // Likewise the exact authored 656-vertex, 352-triangle shrub only.
+        const bushSource=src.Bush.geometry,bushAttrs=bushSource.attributes;
+        const shrubLayout=bushAttrs.position?.count===656&&bushAttrs.color?.count===656&&bushAttrs._far?.count===656&&bushSource.index?.count===1056;
+        const shrub=shrubLayout&&items.some(clumpShrub)?courtShrub(bushSource):null;
         for(const it of items){
           if(performance.now()-started>=5)await yieldSlice();
           q.setFromEuler(e.set(0,it.yaw,0));p.set(it.x,it.y,it.z);s.set(it.sx,it.sy,it.sz);m.compose(p,q,s);
@@ -60,7 +71,8 @@ export function canopyUnderstory(live){
           }
           const tier=it.src==='hedge'?'hedge':'low',id=tier+':'+Math.floor(it.x/CELL)+','+Math.floor(it.z/CELL);
           if(!groups.has(id))groups.set(id,{tier,near:[],far:[]});
-          const g=groups.get(id),close=src[it.key].geometry.clone();
+          const entry=nest&&entryBed(it)?nest:court&&courtBed(it)?court:null,g=groups.get(id),close=(entry??(shrub&&clumpShrub(it)?shrub:src[it.key].geometry)).clone();
+          if(entry)entryTint(close,it.x,it.z);
           if(tier==='low'){
             close.attributes._far.applyMatrix4(m);
             g.far.push(src[it.key+'Bed'].geometry.clone().applyMatrix4(m));

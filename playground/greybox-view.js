@@ -2,7 +2,7 @@ import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.755.0-dev';
-import {pondSpineOccluders} from './works-occlusion.js?v=0.750.0-dev';
+import {pondSpineOccluders} from './works-occlusion.js?v=0.887.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
@@ -20,7 +20,7 @@ import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.760.0-fan1';
 import {waveFall} from './wave-fall.js?v=wave-fall-1';
 import {canopyWater} from './canopy-water.js?v=0.474.0-dev';
-import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.601.0-dev';
+import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.792.0-dev';
@@ -28,7 +28,7 @@ import {bankEntrance} from './bank-entrance.js?v=0.659.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
 import {wheelWestRock} from './wheel-west-rock.js?v=0.826.0-dev';
-import {westTerrace} from './west-terrace.js?v=0.801.0-dev';
+import {westTerrace} from './west-terrace.js?v=0.867.0-wall1';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
@@ -37,7 +37,7 @@ import {worksPitView} from './works-pit-view.js?v=0.824.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.847.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.891.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.809.0-dev';
@@ -48,13 +48,13 @@ import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.742.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
-import {canopyRim,rimSection} from './canopy-rim.js?v=0.767.0-dev';
+import {canopyRim,rimSection} from './canopy-rim.js?v=0.881.0-seam1';
 import {canyonFloor} from './canyon-ridge.js?v=0.775.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
-import {bendIsles,bendPlanting,pondGrowth} from './pond-isles.js?v=0.836.0-dev';
+import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.866.0-reeds';
 import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
-import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.826.0-gapbanks1';
+import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.883.0-hubcorner1';
 import {sipsRock} from './sips-rock.js?v=0.824.0-gapwest1';
 import {lagoonTrim} from './lagoon-trim.js?v=0.580.0-dev';
 import {bayDetail} from './bay-detail.js?v=0.173.0-dev';
@@ -67,17 +67,18 @@ import {openingMontage} from './opening-montage.js?v=0.742.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.742.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=loam-1';
+import {dryCanopy} from './dry-canopy.js?v=wave-spill-875';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.491.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.406.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
-import {canopyUnderstory} from './canopy-understory.js?v=0.792.0-dev';
+import {canopyUnderstory} from './canopy-understory.js?v=0.882.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.792.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
-import {pondEntrance} from './pond-entrance.js?v=0.785.0-dev';
-import {foodCourtReturn} from './food-court-return.js?v=0.803.0-dev';
+import {pondEntrance} from './pond-entrance.js?v=0.888.0-dev';
+import {pondBank} from './pond-bank.js?v=0.866.0-dev';
+import {foodCourtReturn} from './food-court-return.js?v=0.869.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.734.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
@@ -86,7 +87,7 @@ import {crowdView,viewCamera} from './crowd.js?v=0.788.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.787.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.886.0-dev';
 import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.787.0-dev';
 
 
@@ -1337,7 +1338,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;const thresholdFallback=group(live),thresholdWalls=[];
   yield;thresholdFallback.name='Pump Hall · original threshold fallback';
   yield;const returnFallback=group(live);
-  yield;const galleryOccluders=[],westGallery=[],arenaSolid=[];
+  yield;const galleryOccluders=[],westGallery=[],arenaSolid=[];let galleryDeck=null;
   yield;const intakePartition=group(live);
   // A through-bored bulkhead shares the divider's existing ride cutaway.
   yield;{
@@ -1508,6 +1509,10 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;continue;
     }
     yield;const platform=box(b.kind==='reeds'?nursery.backup:b===d.orange.summit.land||b===d.orange.summit.deck?summitFurniture:g,b===d.corridor.north?0x91694e:palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+    // The exact solid coolant deck is part of the same static opaque shell.
+    // Do not use the rail, glass, movable platforms or any other deck.
+    yield;if(b===d.works.deck&&b.kind==='pumpDeck'&&b.w===88&&b.d===16&&b.h===20&&b.thickness===20&&b.x-O===113&&b.z===20)
+      galleryDeck={b,y:20,x0:b.x-43.9,x1:b.x+43.9,z0:b.z-7.9,z1:b.z+7.9};
     // These two authored pump-wall boxes are uninterrupted opaque solids,
     // not the roof, gates, glass, destructible wall or any arbitrary collider.
     yield;if(b.kind==='pumpWall'&&b.x-O===118&&b.w===82&&b.d===2&&b.h===33&&b.thickness===33&&(b.z===11||b.z===65))
@@ -1683,7 +1688,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // Disjoint components of the same export. Never replace the shell,
     // even on Photo Flight pullback. Request small fittings before arrival.
     yield;let fronts=false,requested=false,details,band=-1;
-    yield;palmTerraceVendors(live,y,()=>{fronts=true;clearFront()},'CourtFronts','0.618.0-dev');
+    yield;palmTerraceVendors(live,y,()=>{fronts=true;clearFront()},'CourtFronts','0.870.0-planter1');
     yield;showFoodVendors=eye=>{
       if(!fronts)return;
       const d2=(eye.x-O+71)**2+(eye.z+42)**2+(eye.y-y)**2;
@@ -2014,7 +2019,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(line?.isMesh)line.material=line.material.clone();
       return {on,line,glow,live:root.getObjectByName(name+'_live'),dead:root.getObjectByName(name+'_dead')};
     });
-    live.add(root);live.add(pondGrowth(R,O));shallows.visible=false;quick.geometry.dispose();
+    live.add(root);live.add(pondGrowth(R,O));live.add(isleGrass(root,R,O));
+    root.traverse(m=>{if(m.isMesh&&/^Planting/.test(m.name))roundReeds(m,isles)});
+    pondBank(live);shallows.visible=false;quick.geometry.dispose();
     pondSpineProof=pondSpineOccluders(root.getObjectByName('Scalloped_banks'),O)
   },'reedwater-feedrim-1');
   // Knotted wire with an actual submerged opening below the short screens.
@@ -3093,7 +3100,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const turnEnd=r.a[0]===198&&r.a[1]===-96&&r.b[0]===188||r.a[0]===188&&r.a[1]===-104&&r.b[0]===184&&r.b[1]===-118;
     yield;if(rimSection(turnEnd?oldTurn:dec,r,ridgeSegments,CN.geom.sideInlets?.[0]))continue;yield;const [a,b]=[r.a,r.b],len=Math.hypot(b[0]-a[0],b[1]-a[1]),yaw=Math.atan2(b[0]-a[0],b[1]-a[1]),mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,base=gAt(mx,mz);
     yield;rockPart(box(dec,0x8f8a6e,mx,base-.6,mz,.7,1.6,len+.4),ROCK.natural).rotation.y=yaw;
-    yield;rockPart(box(dec,Math.max(a[0],b[0])<=108?0x856850:mx===118?0xaaa79a:0x897862,mx,(base+r.h)/2+.2,mz,1,r.h-base-.4,len+.8,.25),ROCK.natural).rotation.y=yaw}
+    yield;rockPart(box(dec,Math.max(a[0],b[0])<=108?0x856850:mx===118?0xaaa79a:0x897862,mx+(mx===118?.2:0),(base+r.h)/2+.2,mz,1,r.h-base-.4,len+(mx===118?.4:.8),.25),ROCK.natural).rotation.y=yaw}
   yield;for(const r of CN.edgeRails){yield;const [a,b]=[r.a,r.b],len=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(len/2)),pts=[];
     yield;for(let i=0;i<=n;i++){yield;const x=a[0]+(b[0]-a[0])*i/n,z=a[1]+(b[1]-a[1])*i/n,y=gAt(x,z);yield;rod(dec,0xd7a25a,x,y+.65,z,.06,1.3);yield;pts.push([x,y+1.3,z]);
       yield;if(i<n){yield;const x1=a[0]+(b[0]-a[0])*(i+1)/n,z1=a[1]+(b[1]-a[1])*(i+1)/n;yield;box(dec,0x4b8a42,(x+x1)/2,y+.4,(z+z1)/2,.9,.8,Math.hypot(x1-x,z1-z),.3).rotation.y=Math.atan2(x1-x,z1-z)}}
@@ -3845,6 +3852,54 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         }
       }
     }
+    // One authored vine beside the service wall. Tapered runners root back in
+    // the lip soil and carry folded, drooping leaves in alternating pairs.
+    // Same seed draws as trailing(), so every later plant stays put.
+    yield;const vineBlade=(()=>{
+      const rows=[[.2,.21,.09],[.48,.27,.17],[.78,.145,.13]],pos=[0,0,0],idx=[];
+      for(const [t,w,z] of rows)pos.push(-w,-t+.035,z-.07,0,-t,z,w,-t+.035,z-.07);
+      pos.push(0,-1,-.03);
+      idx.push(0,1,2,0,2,3);
+      for(const i of [1,4])idx.push(i,i+3,i+4,i,i+4,i+1,i+1,i+4,i+5,i+1,i+5,i+2);
+      idx.push(7,10,8,8,10,9);
+      const front=new T.BufferGeometry();
+      front.setAttribute('position',new T.Float32BufferAttribute(pos,3));front.setIndex(idx);front.computeVertexNormals();
+      const nor=[...front.attributes.normal.array],n=pos.length/3,geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute([...pos,...pos],3));
+      geo.setAttribute('normal',new T.Float32BufferAttribute([...nor,...nor.map(v=>-v)],3));
+      geo.setIndex([...idx,...idx.map(i=>i+n).reverse()]);
+      return geo;
+    })();
+    function rootedVine(x,y,z,nx,nz,length){
+      const tx=nz,tz=-nx,yaw=Math.atan2(nx,nz);
+      for(let j=-2;j<=2;j++){
+        const reach=length*(.44+.56*rnd()),a=rnd()*6,n=Math.ceil(reach/.45);
+        const at=f=>{
+          const root=Math.max(0,1-f*reach/.6),side=j*.44*(1-.3*root)+.18*Math.sin(a+f*6);
+          const out=.2+.1*Math.cos(f*5)-.75*root*root;
+          return [x+tx*side+nx*out,y-f*reach+.1*root,z+tz*side+nz*out];
+        };
+        const pos=[],idx=[];
+        for(let k=0;k<=n;k++){
+          const p=at(k/n*.97),r=.062*(1-.72*k/n);
+          for(let q=0;q<3;q++){
+            const u=q*Math.PI*2/3,c=r*Math.sin(u),d=r*Math.cos(u);
+            pos.push(p[0]+tx*c+nx*d,p[1],p[2]+tz*c+nz*d);
+            if(k){const i=k*3+q,m=k*3+(q+1)%3;idx.push(i-3,i,m,i-3,m,m-3)}
+          }
+        }
+        const runner=new T.BufferGeometry();
+        runner.setAttribute('position',new T.Float32BufferAttribute(pos,3));runner.setIndex(idx);runner.computeVertexNormals();
+        part(dec,runner,0x5f6b2c);
+        for(let k=0;k<n;k++)for(const dir of [-1,1]){
+          const f=Math.min(.97,(k+.3+dir*.2)/n),w=Math.sin(a+k*2.4+dir),p=at(f);
+          const size=(1.02-.52*f)*(1+.13*w);
+          const m=part(dec,vineBlade,greens[f>.72?2+(k+j&1):dir*w>.35?2:dir>0?1:(k+j)%3?1:0],...p);
+          m.rotation.set(-.24-.16*w,yaw+dir*.3,dir*(.62+.24*w),'YXZ');
+          m.scale.set(size*1.06,size,size);
+        }
+      }
+    }
     yield;for(const [index,shift,length,scale,bloom] of [
       [0,.5,6.8,1.16,sunBloom],[0,.65,3.8,1,0],[0,.83,7.2,1.22,coralBloom],
       [1,.31,5.1,.92,sunBloom],[11,.63,6.5,1.05,coralBloom],[12,.56,4.2,1.13,0],
@@ -3858,7 +3913,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;puff(x,top-.57,z,1.38*scale,1.1,1.26*scale,0x556442);
       yield;puff(x+nx*.54,top-.13,z+nz*.54,1.27*scale,.8,1.21*scale,0x277541);
       yield;puff(x+nx*.47,top-1.3,z+nz*.47,1.54*scale,1.86,1.43*scale,0x1c693c);
-      yield;trailing(x+nx*.81,top,z+nz*.81,nx,nz,length);
+      yield;const hang=index===11?rootedVine:trailing;
+      yield;hang(x+nx*.81,top,z+nz*.81,nx,nz,length);
       yield;garden(x,top-.05,z,scale,bloom);
       // Smaller clumps along the damp seams read from below the catwalk.
       yield;if(length>4){
@@ -3866,7 +3922,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         yield;puff(bx,by-.26,bz,1.41,.96,1.25,0x536148,true);
         yield;puff(bx+.5*nz,by-.79,bz-.5*nx,1.08,.72,1,0x405337,true);
         yield;garden(bx+nx*.4,by,bz+nz*.4,.86,bloom||coralBloom);
-        yield;trailing(bx+nx*.76,by,bz+nz*.76,nx,nz,length>6?4.7:2.6);
+        yield;hang(bx+nx*.76,by,bz+nz*.76,nx,nz,length>6?4.7:2.6);
       }
     }
     // Rooted on the narrow downstream bank and the land behind the sails.
@@ -4813,7 +4869,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         stoneSkin(stone,ROCK.natural,'Palm splashdown continuous sandstone',undefined,0,true);
         stone.castShadow=leaves.castShadow=trim.castShadow=false;
         live.add(model);retireOwnedArtTree(runoutOld);retireOwnedArtTree(splashBackup);
-      },'splashdown-a');
+      },'splashdown-c');
     }
     // Lane lines on the deep floor in front of the three mouths.
     yield;for(const lz of [(B.lanes[0]+B.lanes[1])/2,(B.lanes[1]+B.lanes[2])/2])box(g,white,(x1+RO.lip)/2,RO.deep+.03,lz,RO.lip-x1,.04,.18);
@@ -5648,7 +5704,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // Seat the north bridge-foot backing behind the continuous layered face;
     // the original collision wall, cap, rails and pool liner remain as built.
     const behind=i===0?.42:0;
-    rockPart(box(g,i%2?0xa17959:0x926c52,b.x-O,(20+bottom)/2,b.z-behind,1.1,20-bottom,b.len+.35),ROCK.wet).rotation.y=b.angle;
+    // Behind the carved north half of the spill face, trim the hidden backing's
+    // front by .42. Its back, cap height and the collision wall do not move.
+    const trim=i>=2&&i<=7?.42:0;
+    rockPart(box(g,i%2?0xa17959:0x926c52,b.x-O+Math.cos(b.angle)*trim/2,(20+bottom)/2,b.z-behind-Math.sin(b.angle)*trim/2,
+      1.1-trim,20-bottom,b.len+.35),ROCK.wet).rotation.y=b.angle;
   });
   // Keep slide-only pieces out of the baked terrain so the photo
   // switch leaves the ground, stations and paths in place.
@@ -5926,7 +5986,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         if(old){old.removeFromParent();old.geometry.dispose()}
       }
       closeHold.removeFromParent();closeHold.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
-    },'gap-west-a1');
+    },'gap-west-a2');
   },'0.585.0-dev');
   // The flow: a tapering tube on the real ballistic arc from inside the mouth down to the current water (or the dry
   // floor). It grows out of the mouth at the Pump 1 activation beat; a restored save starts with it already running.
@@ -7209,7 +7269,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       shellBake?.parent===g&&(shellBake.visible||shellCells?.parent===g&&shellCells.visible)&&
       !shellBake.material.transparent&&shellBake.material.depthWrite&&shellBake.material.colorWrite?
       (westGallery.length===2&&westGallery.every(b=>!b.broken)?
-        [...galleryOccluders,{x:O+69,z0:12.1,z1:31.9,y0:.1,y1:31.9},{x:O+69,z0:32.1,z1:37.9,y0:.1,y1:19.9}]:galleryOccluders):null;
+        [...galleryOccluders,{x:O+69,z0:12.1,z1:31.9,y0:.1,y1:31.9},{x:O+69,z0:32.1,z1:37.9,y0:.1,y1:19.9},...(galleryDeck&&!galleryDeck.b.broken?[galleryDeck]:[])]:galleryDeck&&!galleryDeck.b.broken?[...galleryOccluders,galleryDeck]:galleryOccluders):null;
 
   // Main-menu preview: moving water only. Guests, crew, bots and rides hold still.
   yield;shell.scenery=(s,camera)=>{

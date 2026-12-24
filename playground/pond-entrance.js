@@ -1,3 +1,4 @@
+import {groundIndex} from './plant-ground-index.js?v=0.888.0-dev';
 import {loadCliffGarden} from './shared-cliff-garden.js?v=0.785.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
@@ -11,7 +12,7 @@ import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 const mix=(a,b,t)=>a+(b-a)*t,clamp=t=>Math.max(0,Math.min(1,t));
 const ROWS=[[0,.34,.46],[.05,.14,.62],[.17,.04,.86],[.38,0,1],[.64,.01,1.02],[.84,.07,1.05],[.95,.19,1.1],[1,.4,1.12]];
 
-function quarry(){
+export function quarry(){
   const P=[],C=[],I=[],tint=new T.Color();
   let seed=40961;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
@@ -188,11 +189,13 @@ export function pondEntrance(live,d,palmStone){
         live.updateWorldMatrix(true,false);
         for(const o of rocks)o.updateWorldMatrix(false,false);
         const O=live.matrixWorld.elements[12];
+        const ground=await groundIndex(rocks,requests,O,current,yieldSlice);
+        if(!current())return;
         for(const [key,x,z,yaw,s,drop] of requests){
           if(performance.now()-started>=4){await yieldSlice();if(!current())return}
-          ray.set(start.set(O+x,40,z),down);ray.far=24;
-          const hit=ray.intersectObjects(rocks,false)[0];if(!hit)continue;
-          pose.position.set(x,hit.point.y-.05,z);pose.rotation.y=yaw;pose.scale.set(s,drop,s);pose.updateMatrix();
+          let y=ground?.(x,z);
+          if(y===undefined){ray.set(start.set(O+x,40,z),down);ray.far=24;y=ray.intersectObjects(rocks,false)[0]?.point.y??null}
+          if(y===null)continue;pose.position.set(x,y-.05,z);pose.rotation.y=yaw;pose.scale.set(s,drop,s);pose.updateMatrix();
           parts.push(kit.getObjectByName(key).geometry.clone().applyMatrix4(pose.matrix));
         }
         if(performance.now()-started>=4)await yieldSlice();

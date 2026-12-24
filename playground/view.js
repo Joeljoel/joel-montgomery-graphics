@@ -1,5 +1,5 @@
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {worksOccludedRender} from './works-occlusion.js?v=0.750.0-dev';
+import {worksOccludedRender} from './works-occlusion.js?v=0.887.0-dev';
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=0.815.0-dev';
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
 import {wonderAt} from './opening-montage.js?v=0.742.0-dev';
@@ -7,7 +7,7 @@ import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.742.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.651.0-dev';
-import {moveTrails} from './motion.js?v=0.477.0-dev';
+import {moveTrails} from './motion.js?v=0.863.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.742.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.742.0-dev';
@@ -302,7 +302,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.857.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.891.0-dev';
 import {landView} from './world.js?v=0.788.0-dev';
 import {slideParkView} from './demo.js?v=0.788.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';

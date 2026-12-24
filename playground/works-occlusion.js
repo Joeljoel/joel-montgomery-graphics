@@ -25,6 +25,15 @@ const rigid=Symbol.for('joelbot.occlusionRigid');
 // extreme projections are themselves original AABB corners: test those
 // coordinates directly rather than repeating 8 divisions and 16 projects.
 function within(w,eye,b){
+  if(w.y!==undefined){
+    if(eye.y<=w.y+.75||b.max.y>=w.y-.15)return false;
+    const t0=(w.y-eye.y)/(b.min.y-eye.y),t1=(w.y-eye.y)/(b.max.y-eye.y);
+    if(!(t0>0&&t0<1&&t1>0&&t1<1))return false;
+    const tn=Math.min(t0,t1),tf=Math.max(t0,t1);
+    const xmin=eye.x+(b.min.x-eye.x)*(b.min.x>=eye.x?tn:tf),xmax=eye.x+(b.max.x-eye.x)*(b.max.x>=eye.x?tf:tn);
+    const zmin=eye.z+(b.min.z-eye.z)*(b.min.z>=eye.z?tn:tf),zmax=eye.z+(b.max.z-eye.z)*(b.max.z>=eye.z?tf:tn);
+    return xmin>w.x0&&xmax<w.x1&&zmin>w.z0&&zmax<w.z1;
+  }
   let t0,t1,lo,hi,origin,min,max;
   if(w.x!==undefined){
     const west=eye.x>w.x;
@@ -48,7 +57,9 @@ function within(w,eye,b){
 }
 // Three section rectangles are wholly inside the three closed, outward-
 // wound components of Scalloped_banks, at local x=-88.6. Certify exact
-// authored vertex/index bytes once; a changed/replaced mesh fails closed.
+// vertex/index bytes once; a changed/replaced mesh fails closed. The bytes
+// include pond-bank.js recess(), which moves nothing west of x=-84.3
+// (qa/certify.mjs recomputes the hash and checks this section).
 function byteHash(a){
   let h=2166136261;
   for(const b of new Uint8Array(a.buffer,a.byteOffset,a.byteLength))h=Math.imul(h^b,16777619)>>>0;
@@ -58,7 +69,7 @@ export function pondSpineOccluders(rock,origin){
   const g=rock?.geometry,p=g?.attributes.position,i=g?.index;
   if(!rock?.isMesh||!p||!i||p.count!==9577||i.count!==45060||
      !(p.array instanceof Float32Array)||!(i.array instanceof Uint16Array)||
-     byteHash(p.array)!==3135355506||byteHash(i.array)!==128379890)return ()=>null;
+     byteHash(p.array)!==2942128120||byteHash(i.array)!==128379890)return ()=>null;
   const pv=p.version,iv=i.version,material=rock.material;
   const walls=[
     {x:origin-88.6,y0:18.5,y1:33.5,z0:-115.2,z1:-102.8},

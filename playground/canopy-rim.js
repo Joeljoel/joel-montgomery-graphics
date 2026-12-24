@@ -2,7 +2,7 @@ import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part} from './models.js?v=0.10.0';
-import {westRock,westRockFace} from './canopy-west-rock.js?v=0.760.0-dev';
+import {westRock,westRockFace,northRock,northRockFace} from './canopy-west-rock.js?v=0.881.0-seam1';
 
 // Set the old cliff render back behind the east pipe's fitted stone. As
 // with the core, leave the existing perimeter collider and skyline intact.
@@ -23,7 +23,7 @@ export function canopyRim(parent,d,forest,oldTurn){
   for(const sector of ['south','east','northwest']){
     const east=sector!=='south',nw=sector==='northwest';
     const bed=group(parent),inlet=sector==='east'?c.geom.sideInlets?.[0]:null;
-    const crowns=[];
+    const crowns=[],ledge=[],tufts=[];
     let i=0;
     for(const {a,b,ridgeBack} of east?c.rim:c.edgeRails){
       if(ridgeBack)continue;
@@ -52,7 +52,12 @@ export function canopyRim(parent,d,forest,oldTurn){
         // Keep the cross-wall turbine pipe clear, including tilted block corners.
         const foot=nw&&x===47&&Math.abs(z+105)<7.2?22.5:step-20;
         // The west terrace has its own fitted strata beneath this same crown.
-        if(west){
+        if(nw&&northRock(a,b,j)){
+          // Fitted ledges front these four columns. Same rear face as before.
+          ledge.push([x,top]);
+          layer(stone,shale[i%3],0,back+.54,(step+foot)/2,4.95,(step-foot)/2,2.6);
+          layer(stone,sand[(i+1)%3],0,back+.54,(step+top)/2-.4,4.7,(top-step)/2+.4,2.54);
+        }else if(west){
           // Bedded stone fronts the boardwalk here. Hold these drums behind
           // it and inside the corner; their outer side stays where it was.
           const turn=b[0]===47?j===count-1?-1.2:0:j===0?1.45:0,w=4.95-Math.abs(turn);
@@ -71,17 +76,19 @@ export function canopyRim(parent,d,forest,oldTurn){
         forest.crest(bed,start,sector,x-dz*offset/len,top-.17,z+dx*offset/len,
           yaw+i*2.39,1.15+.12*wobble,(shortcut?.86:1.16)+.28*wobble,1.12-.07*wobble);
         if(i%3!==1&&!shortcut){
-          if(!west)layer(mass,sand[i%3],1.15,back-1.82,step-.65,2.38,1.24,1.53);
+          if(nw&&northRock(a,b,j))tufts.push([x-.94,step+.13]);
+          else if(!west)layer(mass,sand[i%3],1.15,back-1.82,step-.65,2.38,1.24,1.53);
           layer(leaf,green[i%3],.94,back-(west?1.7:2),step+.13,2.07,.85,1.28);
         }
       }
     }
+    const northShade=ledge.length?northRockFace(bed,ledge,tufts):null;
     const shade=crowns.length?westRockFace(bed,crowns):null;
     const mesh=bakeStone(bed,'Canopy Court '+sector+' perimeter bluffs');
-    if(mesh)shade?.(mesh);
+    if(mesh){const after=shade?.(mesh)??0;northShade?.(mesh,after)}
     if(mesh){mesh.castShadow=false;
       // Permanent, independently baked bluffs. Exact indexed payload only.
-      if(mesh.geometry.attributes.position.count===({south:33396,east:25536,northwest:43296})[sector])indexStaticStone(mesh);
+      if(mesh.geometry.attributes.position.count===({south:33396,east:25536,northwest:56208})[sector])indexStaticStone(mesh);
     }
   }
 }
@@ -218,12 +225,14 @@ export function rimSection(parent,r,ridgeSegments,eastInlet){
   if(r.ridgeBack){sandstoneRidge(parent,r,ridgeSegments);return true}
   const count=Math.ceil(len/3.9),yaw=-Math.atan2(dz,dx);
   const colors=[0x806450,0x997557,0xb78c67];
+  // Fitted stone fronts the west pipe shoulder at this panel's old reach.
+  const inset=Math.min(a[0],b[0])===108&&Math.max(a[0],b[0])===110?.5:0;
   let prev;
   for(let i=0;i<=count;i++){
     const u=i/count,along=(len+1.2)*u-.6;
     const seed=a[0]*.27+a[1]+i*2.4,rough=Math.sin(seed),peak=h+.25+.44*Math.cos(seed*2);
     const edge=[16,23.2+.55*rough,25.5+.49*Math.cos(seed),peak];
-    const offsets=[-.5,-.35+.14*rough,-.16+.16*Math.cos(seed),.1+.17*rough];
+    const offsets=[-.5+inset,-.35+.14*rough+inset,-.16+.16*Math.cos(seed)+inset,.1+.17*rough];
     if(prev)for(let k=0;k<colors.length;k++){
       const pts=[],face=(right,end,back)=>{
         const s=right?{edge,offsets}:prev,j=k+end;

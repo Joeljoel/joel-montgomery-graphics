@@ -276,13 +276,78 @@ function sandstone(parent,d){
     }
   }
   const palette=[0xd08954,0xda9961,0xbb7044,0xe2a166,0xc78251,0xce865b];
+  // Plaza side of the terrace, on the left as you come in. Mixed blocks on
+  // uneven beds: some stand through two courses, some split into thin ledges.
+  // Visual only. Nothing reaches past the old slabs (x 39.677), so the rim
+  // collider still stops the player short of the stone.
+  function entryFace(){
+    let s=6173;
+    const R=()=>((s=s*16807%2147483647)/2147483647);
+    const north=-86.55,south=-48,rear=38.1,limit=39.67;
+    const beds=[20.95,22.62,23.48,25.12,25.98,27.55,28.62,30.24],set=[-.20,-.24,-.02,-.22,-.04,-.16,.06],last=beds.length-1;
+    const level=(j,z)=>beds[j]+(j?.13*Math.sin(z*.47+j*2.3)+.08*Math.sin(z*1.13-j*1.7):0);
+    // [height, setback, light]: shadowed underside, square belly, chamfered lip
+    const profile=[[0,.66,.46],[.11,.20,.66],[.25,.02,.93],[.70,0,1],[.88,.11,1.17],[1,.40,1.27]];
+    function block(z0,z1,low,high,front,col){
+      const tilt=.20*(R()-.5),twist=.26*(R()-.5),lean=.12*(R()-.5),tone=.92+.15*R();
+      const a=.09+.10*R(),b=.80+.11*R(),nose=[.26+.30*R(),.26+.30*R()],mid=.36+.28*R(),swell=.10*R();
+      let prev;
+      [0,a,mid,b,1].forEach((u,i)=>{
+        const end=i===0||i===4,z=z0+(z1-z0)*u,lo0=low(z)+tilt*(u-.5),hi0=high(z)+tilt*(u-.5),h=hi0-lo0;
+        const lo=lo0+(end?.10*h:0),hi=hi0-(end?.15*h:i===2?0:.03*h);
+        const face=front+twist*(u-.5)-(end?nose[i?1:0]:0)+(i===2?swell:0);
+        const row=profile.map(([v,back,light])=>[Math.min(limit,face-back+lean*(v-.5)),lo+(hi-lo)*v,
+          z+(end?(i?-1:1)*.10*Math.abs(2*v-1):0),light*(end?.80:1)]);
+        row.push([rear,hi+.03,z,1.2]);
+        const root=[rear,lo,z];
+        if(prev)for(let k=1;k<row.length;k++){
+          const p=prev[k-1],q=prev[k],r=row[k-1],t=row[k],light=tone*(p[3]+q[3]+r[3]+t[3])/4;
+          tri(p.slice(0,3),q.slice(0,3),r.slice(0,3),col,light);
+          tri(r.slice(0,3),q.slice(0,3),t.slice(0,3),col,light);
+        }
+        if(end)for(let k=1;k<row.length;k++){
+          const p=row[k-1].slice(0,3),q=row[k].slice(0,3);
+          if(i)tri(root,p,q,col,.66*tone);else tri(root,q,p,col,.66*tone);
+        }
+        prev=row;
+      });
+    }
+    kind=ROCK.natural;
+    let blocked=[];
+    for(let j=0;j<last;j++){
+      const next=[];
+      let z=north;
+      for(const [from,to] of [...blocked,[south,south]]){
+        while(from-z>.05){
+          let L=1.55+3.5*Math.pow(R(),1.25);
+          if(from-z-L<1.35)L=from-z;
+          if(L>5.4)L*=.56;
+          const tall=j<last-1&&L>1.7&&L<3.7&&R()<.27&&(!next.length||z-next.at(-1)[1]>1.8);
+          const k=tall?j+2:j+1,z0=Math.max(north,z-.13),z1=Math.min(south,z+L+.13);
+          const front=39.62+set[j]-.30*R()+(tall?.10:0),col=palette[Math.floor(6*R())],rise=k===last?.30*(R()-.5):.10*R();
+          const low=v=>level(j,v)-.14,high=v=>level(k,v)+rise;
+          if(!tall&&beds[k]-beds[j]>1.2&&L>2.1&&R()<.46){
+            // A split bed: the thinner ledge steps back or oversails.
+            const cut=.40+.24*R(),seam=v=>low(v)+(high(v)-low(v))*cut,step=(R()<.5?-1:1)*(.13+.13*R());
+            block(z0,z1,low,seam,front,col);
+            block(z0+.22*R(),z1-.30*R(),v=>seam(v)-.07,high,front+step,palette[Math.floor(6*R())]);
+          }else block(z0,z1,low,high,front,col);
+          if(tall)next.push([z+.10,z+L-.10]);
+          z+=L;
+        }
+        z=to;
+      }
+      blocked=next;
+    }
+    kind=0;
+  }
   const house=d.canopy.hydro.house;
   const pockets=[-93,-81,-74,-64.4];
   wheelEastRock(parent,house,pockets);
   // The seed the old level courses left behind, so everything below keeps its shape.
   seed=1769928203;
   // Set the weathered face back in terraces, finishing at the rim forest.
-  const levels=[21.22,23.57,24.45,26.34,27.74,29.88];
+  const levels=[21.22,23.57,24.45,26.34,27.74,29.88],courses=P.length;
   for(let j=0;j<5;j++){
     let a=-100+j*1.95;
     while(a<-48.7){
@@ -296,9 +361,13 @@ function sandstone(parent,d){
   for(let j=0;j<5;j++){
     rock(33.93+j*.24,39.51,-49.99,3.66+rand()*.52,levels[j]-.3,levels[j+1]-levels[j]+.58,palette[(j+3)%6],-.24);
   }
+  // Hold the plaza side of these courses behind the fitted face below. The
+  // outward side and every vertex count stay as they were.
+  for(let i=courses;i<P.length;i+=3)if(P[i]>38)P[i]-=1.25;
+  entryFace();
   // A recessed continuous core behind the fractured joints closes the return.
   const core=group(parent);
-  rockPart(box(core,0x915337,37,25.12,-67.4,3.8,7.7,38.6),ROCK.natural);
+  rockPart(box(core,0x915337,36.8,25.12,-67.4,3.4,7.7,38.6),ROCK.natural);
   bakeStone(core,'West terrace rock joint backing').castShadow=false;
   for(const z of [-96,-90,-83,-76,-67,-61,-54,-49.3]){
     plant(33.44,21.43,z,.95+.25*Math.cos(z),2.5+rand()*2,z>-62);
