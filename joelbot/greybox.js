@@ -6751,6 +6751,8 @@ function pumpGallery(d,bed){
           return ['Drop into the pipe',w.mouth];
         }
         if(p.x>t.line.x-2.6)return ['Pass the crushers between slams',t.turn2];
+        if(p.x>O+t.shaft.x0&&p.x<O+t.shaft.x1&&p.y<t.shaft.pier.h)return ['Climb between the walls',t.shaft.pier];
+        if(p.x<=O+t.shaft.x0)return ['Ride down · Duck under the panel',t.shelf];
         return ['Descend the wall platforms',t.turn1];
       }
       if(p.x>O+159.3&&p.y>24)return ['Jump through the opening',w.perimeter.first];
@@ -7228,8 +7230,20 @@ function pressureLine(w,d,block){
   // Drop to the purge trench. The freight table and pressure well reverse the run
   // twice on the east wall, with a full jump's clearance between storeys.
   const descent=deck(175,26.45,3.9,4.7,19.45,5);
-  const shelf=deck(181.4,26.45,5.4,4.7,20.2);
-  deck(186,26.45,3.4,4.7,17.45);
+  // The south run ducks under a hung panel into a climbing shaft. Its two
+  // cleated faces look along the lane, 3.7 apart, so each wall kick carries
+  // straight across to the other. The pier's smooth steel cap keeps a single
+  // wall from being enough; the last kick comes off the panel, over the cap.
+  const shelf=deck(180.7,26.45,6.4,4.7,17.45);
+  deck(186.9,26.45,1.6,4.7,17.45);
+  const shaft={x0:180.2,x1:183.9,floor:17.45,cap:23.4};
+  // Park blocks default to noClimb. Only these two faces opt back in.
+  // Cap before pier: it stands .08 proud and must win a shared contact.
+  shaft.lip=Object.assign(block(184.01,26.45,.38,4.7,25.2,'climbCap',shaft.cap),{gallery:true,noClimb:true});
+  shaft.pier=Object.assign(block(185,26.45,2.2,4.7,25.2,'climbPier',16.2),{gallery:true,noClimb:false});
+  shaft.panel=Object.assign(block(180,26.45,.4,4.8,33,'climbPanel',19.85),{gallery:true,noClimb:false});
+  // The lift side of the panel is plain plate, not a way round.
+  shaft.back=Object.assign(block(179.65,26.45,.3,4.8,33,'climbPanel',19.85),{gallery:true,noClimb:true});
   const turn1=deck(190.35,26.45,5.3,5.3,14.5);
   const trench=deck(190.35,14.25,4.6,19.1,14.5);
   const lower=deck(190.35,2.32,4.6,4.46,14.5,6.5);
@@ -7303,12 +7317,12 @@ function pressureLine(w,d,block){
   const fallCue=(phase,p)=>globalThis.dispatchEvent?.(new CustomEvent('joelbot:works-fall',
     {detail:{phase,id:track.fall.id,x:p.x,y:p.y,z:p.z}}));
   // Could the present arc, with ordinary air steering, still meet a platform?
-  const catchable=p=>[...decks,w.mouth].some(b=>{
+  const catchable=p=>[...decks,shaft.pier,w.mouth].some(b=>{
     const drop=p.y-b.h;if(drop<-.2)return false;
     const t=(p.vy+Math.sqrt(p.vy*p.vy+48*Math.max(0,drop)))/24;
     return Math.abs(p.x+p.vx*t-b.x)<b.w/2+.8&&Math.abs(p.z+p.vz*t-b.z)<b.d/2+.8;
   });
-  const track=w.perimeter={pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,baffle,express,returnStart,returnEnd,shuttle,vents,
+  const track=w.perimeter={pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,baffle,express,returnStart,returnEnd,shuttle,vents,shelf,shaft,
     endFall(p){if(!track.fall)return;fallCue('reset',p);track.fall=null;track.cuts++},
     sample(p){
       const fall=track.fall;
@@ -7324,10 +7338,14 @@ function pressureLine(w,d,block){
       const mix=x>=r?1:Math.max(0,Math.min(1,((fall?fall.y0:p.y)-22)/4));
       const arc=(1-(1-k*k*(3-2*k))*(upper?mix*mix*(3-2*mix):1))*Math.PI/2;
       const depth=x>=r?-z:z>=r?-x:Math.hypot(r-x,r-z)-r;
-      return {yaw:Math.PI+(upper?Math.PI-arc:arc),tx:Math.cos(turn),tz:-Math.sin(turn),
+      // Between the climbing walls the lens levels out, looks up
+      // and stays centred on the shaft, so neither wall hides him.
+      const near=(a,b)=>ease(Math.max(0,Math.min(1,(p.x-O-a)/(b-a))));
+      const climb=upper?0:near(177.6,179.9)*(1-near(184.1,186.3));
+      return {yaw:Math.PI+(upper?Math.PI-arc:arc)+climb*(p.x-O-(shaft.x0+shaft.x1)/2)/12,tx:Math.cos(turn),tz:-Math.sin(turn),
         lookDown:upper?
           // Show the shaft floor before the drop, then level out for the slide.
-          1.5*Math.max(0,Math.min(1,(O+190-p.x)/1.8))*Math.max(0,Math.min(1,(p.x-O-183)/1.2))*Math.max(0,Math.min(1,(p.y-20.6)/5)):Math.max(0,Math.min(1,(p.z-south+3)/3))*Math.max(0,Math.min(1,(east-p.x)/5)),
+          1.5*Math.max(0,Math.min(1,(O+190-p.x)/1.8))*Math.max(0,Math.min(1,(p.x-O-183)/1.2))*Math.max(0,Math.min(1,(p.y-20.6)/5)):Math.max(0,Math.min(1,(p.z-south+3)/3))*(Math.max(0,Math.min(1,(east-p.x)/5))*(1-climb)-.35*climb),
         error:depth,blend:upper?1:Math.min(1,(p.x-O-165.1)/3)};
     }
   };
@@ -7426,8 +7444,8 @@ function pressureLine(w,d,block){
       }
     }
     if(p.x>O+165&&p.x<east+3&&p.z>=north-3.5&&p.z<south+3.55&&!w.pipe){
-      for(const b of [first,shelf,turn1,returnStart,returnEnd,turn2,pocket,last])if(d.aboard(p,b))track.safe=b;
-      for(const b of decks)if(d.aboard(p,b))track.footing=b.h;
+      for(const b of [first,shelf,shaft.pier,turn1,returnStart,returnEnd,turn2,pocket,last])if(d.aboard(p,b))track.safe=b;
+      for(const b of [...decks,shaft.pier])if(d.aboard(p,b))track.footing=b.h;
       // A miss stays an ordinary fall, all the way to the machinery.
       // Once below the shelf tops the drop is committed, even on a late air jump.
       const missed=p.y<pit.brink||p.vy<=0&&(track.fall?p.y<8||!catchable(p):p.y<8||p.vy<-6&&p.y<track.footing-1.8&&!catchable(p));

@@ -35,7 +35,8 @@ function cooler(root){
 }
 
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {outfitModel} from './outfits.js?v=0.689.0-dev';
+import {outfitModel} from './outfits.js?v=0.1035.0-dev';
+import {hoodReach} from './poncho-hood.js?v=0.1035.0-dev';
 import {rareProps} from './rare-idle-props.js?v=0.689.0-dev';
 import {contactIdle} from './rare-idles.js?v=0.689.0-dev';
 
@@ -45,7 +46,7 @@ export function playerArt(rig,animate,finish){
   let drink,wrist,rightWrist;
   const food=snackArt(rig.root);
   const left=rig.limbs.find(q=>q.side>0);
-  const rare=rareProps(rig);
+  const rare=rareProps(rig),hood=hoodReach(rig);
   const fallback=rig.limbs.find(q=>q.side>0).elbow;
   let update,display,selection,skin,dress=outfitModel(rig.root);
   parkAsset('Joelbot',asset=>{
@@ -78,6 +79,7 @@ export function playerArt(rig,animate,finish){
       rig.head.rotation.x+=weight*up*(held.kind==='drink'?-.10:.11);
       rig.head.rotation.y+=weight*.17*up;
     }
+    s.rainHood=hood.update(p,s,frame);
     update?.(p,s);if(skin&&frame.rare)contactIdle(skin,rig,frame.rare);
     rig.pocket.fitHands(rightWrist,wrist);
     food(s,wrist||fallback,!!wrist);
@@ -185,7 +187,7 @@ export function bindPlayer(asset,rig){
     const target=s.dashTime>0||s.waterJet?215:9+(running?Math.min(148,speed*13):0);
     omega=fresh?target:omega+(target-omega)*(1-Math.exp(-dt*(target>omega?7:3.8)));
     fan.rotation.z=(fan.rotation.z+omega*dt*Math.PI/180)%(2*Math.PI);
-    const close=(s.carrying||s.grip||s.attack||s.raft?.mounted) ? .22:
+    const close=(s.carrying||s.grip||s.attack||s.raft?.mounted||s.rainHood?.hands>.5) ? .22:
       s.flight==='submerged'?-.09:Math.min(.13,speed*.014);
     grasp=fresh?close:grasp+(close-grasp)*(1-Math.exp(-18*dt));
     flip.position.copy(rig.pivot.position);flip.quaternion.copy(rig.pivot.quaternion);flip.scale.copy(rig.pivot.scale);

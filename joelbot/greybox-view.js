@@ -40,7 +40,7 @@ import {worksUpperWall} from './works-upper-wall.js?v=0.985.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.959.0-staticupload';
-import {dressSummit} from './summit-footings.js?v=0.982.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.1032.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
 import {palmGardenBuild} from './palm-garden.js?v=0.1008.0-dev';
@@ -948,7 +948,8 @@ function ridgeSpill(live){
   foam.boundingSphere=new T.Sphere(new T.Vector3(16.5,26,59),8);
   foam.instanceMatrix.setUsage(T.DynamicDrawUsage);
   for(let i=0;i<40;i++)foam.setColorAt(i,i%3?white:blue);
-  live.add(new T.Mesh(geo,mat),foam);
+  const curtain=new T.Mesh(geo,mat);curtain.name='Ticket ridge spill';
+  live.add(curtain,foam);
   return time=>{
     flow.offset.y=time*.89%1;
     for(let i=0;i<40;i++){
@@ -3644,7 +3645,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     const mat=new T.MeshBasicMaterial({map:flow,side:T.DoubleSide,transparent:true,depthWrite:false});
     mat.forceSinglePass=true;
-    const veil=new T.Mesh(sheet,mat);
+    const veil=new T.Mesh(sheet,mat);veil.name='Canopy arch spring';
     const spray=new T.InstancedMesh(new T.SphereGeometry(1,6,4),new T.MeshBasicMaterial({color:0xffffff}),22);
     const axis=new T.Object3D(),ice=new T.Color(0xdffaff),blue=new T.Color(0x87e6ef);
     spray.boundingSphere=new T.Sphere(new T.Vector3(x,y,z),2);
@@ -8879,6 +8880,63 @@ function pressureLineView(g,live,d,hardware,player){
       strip.scale.x=.5+3*c;
       glow.color.setRGB(wait?1:.06+.92*c,wait?.45:.82+.18*c,wait?.08:1);
     });
+  }
+  // Climbing shaft: a hung panel and a wall pier. Pale cleats on dark rubber
+  // mark exactly the two faces that grip; the cap and lift side are bare steel.
+  {
+    const {shaft,shelf}=w.perimeter,{pier,panel,back,lip}=shaft,z=pier.z-offsetZ,D=pier.d,front=z-D/2;
+    const rubber=0x20303d,cleat=0xd3e5e4,plate=0x58738a,wall=30;
+    const face=(x,sign,y0,y1,depth)=>{
+      box(fixed,rubber,x+sign*.01,(y0+y1)/2,z,.05,y1-y0,depth-.06);
+      const n=Math.round((y1-y0)/.44),gap=(y1-y0)/n;
+      for(let i=0;i<n;i++){
+        const y=y0+(i+.5)*gap;
+        for(const v of [-.25,.25])box(fixed,cleat,x+sign*.055,y,z+v*(depth-.1),.075,.15,depth*.47);
+        // Each cleat wraps the near edge, so the pair reads side on.
+        box(fixed,cleat,x-sign*.1,y,z-depth/2-.045,.3,.15,.09);
+      }
+    };
+    // Pier: a plated box column on two wall brackets, topped with deck grating.
+    const px=pier.x-O,base=pier.h-pier.thickness;
+    box(fixed,ink,px,(base+pier.h-.1)/2,z,pier.w-.04,pier.h-.1-base,D-.04);
+    const course=(shaft.cap-.08-base)/3;for(let j=0;j<3;j++){
+      const h=course-.12,y=base+.12+j*course;
+      box(fixed,teal,px+.2,y+h/2,front-.02,pier.w-.7,h,.06);
+      for(const u of [-.42,.82])for(const v of [.2,h-.2])rod(fixed,steel,px+u,y+v,front-.06,.065,.04).rotation.x=Math.PI/2;
+      for(const v of [-1.17,1.17])box(fixed,plate,px+pier.w/2,y+h/2,z+v,.05,h,2.2);
+    }
+    face(shaft.x1,-1,shelf.h+.18,shaft.cap-.06,D);
+    // Rolled steel cap, .08 proud of the cleated face like its collision.
+    box(fixed,steel,lip.x-O,(shaft.cap+lip.h)/2-.03,z,lip.w,lip.h-shaft.cap-.06,D+.06);
+    const roll=rod(fixed,steel,lip.x-O-.05,shaft.cap+.14,z,.14,D+.06);roll.rotation.x=Math.PI/2;
+    box(fixed,teal,px,pier.h-.08,z,pier.w,.14,D);
+    for(let j=0;j<17;j++)box(fixed,0x25445a,px+.17,pier.h-.012,z-D/2+(j+.5)*D/17,pier.w-.74,.03,.2);
+    for(const sign of [-1,1])box(fixed,safety,px+.1,pier.h-.008,z+sign*(D/2-.1),pier.w-.3,.03,.2);
+    box(fixed,safety,px+pier.w/2-.1,pier.h-.008,z,.2,.03,D);
+    for(const y of [base+.7,pier.h-1.3]){
+      box(fixed,ink,px,y,(z+D/2+wall)/2,1.5,.6,wall-z-D/2+.1);
+      box(fixed,steel,px,y,wall-.1,2.1,1.05,.16);
+    }
+    box(fixed,ink,px,base-.05,z,pier.w+.1,.26,D+.02);
+    // Panel: ribbed plate carried by three wall arms, open below to duck under.
+    const low=panel.h-panel.thickness,x0=back.x-O-back.w/2,x1=shaft.x0,cx=(x0+x1)/2,W=x1-x0,H=panel.h-low,PD=panel.d;
+    box(fixed,ink,cx,low+H/2+.15,z,W-.04,H-.3,PD-.04);
+    for(let y=low+.5;y<panel.h-.4;y+=2.45){
+      const h=Math.min(2.33,panel.h-.1-y);
+      box(fixed,plate,x0-.005,y+h/2,z,.05,h,PD-.5);
+      box(fixed,teal,cx-.14,y+h/2,z-PD/2-.01,W-.36,h,.05);
+      for(const v of [-1.9,1.9])for(const u of [.25,h-.25])rod(fixed,steel,x0-.03,y+u,z+v,.07,.05).rotation.z=Math.PI/2;
+    }
+    face(x1,1,low+.42,26.6,PD);
+    box(fixed,plate,x1+.005,(26.65+panel.h)/2,z,.05,panel.h-26.7,PD-.2);
+    // A rounded lower lip at the exact clearance height.
+    const bumper=rod(fixed,ink,cx,low+.2,z,.2,PD);bumper.rotation.x=Math.PI/2;
+    box(fixed,safety,cx,low+.32,z-PD/2-.03,W+.02,.2,.06);
+    box(fixed,steel,cx,panel.h,z,W+.1,.16,PD);
+    for(const y of [21.4,26.4,31.6]){
+      box(fixed,ink,cx,y,(z+PD/2+wall)/2,.62,.5,wall-z-PD/2+.1);
+      box(fixed,steel,cx,y,wall-.1,1.3,1,.16);
+    }
   }
   // A continuous service chase around the room, with lit inspection bays.
   for(const [x,z,a] of [[179,30,Math.PI],[193,12,-Math.PI/2],[179,-6,0]]){

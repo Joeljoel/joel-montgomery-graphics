@@ -2,7 +2,7 @@ import {journeys} from './journeys.js?v=0.689.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {finish} from './lighting.js';
 import {fitPoncho} from './poncho.js?v=0.270.0-dev';
-import {standaloneWardrobe} from './standalone-wardrobe.js?v=0.481.0-dev';
+import {standaloneWardrobe} from './standalone-wardrobe.js?v=0.1035.0-dev';
 import {vintageSurfTee} from './surf-tee.js?v=raglan-1';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,bake} from './models.js?v=0.133.0-dev';

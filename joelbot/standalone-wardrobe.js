@@ -2,6 +2,7 @@
 // lives on the display rig; ground contact and gameplay input are untouched.
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {splitFold,ponchoHood} from './poncho-hood.js?v=0.1035.0-dev';
 const REV='0.481.0-dev';
 const ID=6;
 let kit;
@@ -23,7 +24,7 @@ export function standaloneWardrobe(root){
   const stamp=new T.Object3D(),spot=new T.Vector3();
   const lanes=[[-.094,-.090,-.073],[.094,-.090,-.073],[-.094,-.090,.154],[.094,-.090,.154]];
   const arms=['LeftArm','RightArm'].map(s=>root.getObjectByName(s));
-  let chosen={},pending=false,bell,collar,poncho,shapes,bubbles,skates=[];
+  let chosen={},pending=false,bell,collar,poncho,shapes,bubbles,hood,skates=[];
   let clock=-1,reset=-1,wet=0,phase=0,flare=0,reach=0;
   const show=()=>{
     if(!bell)return;
@@ -39,6 +40,7 @@ export function standaloneWardrobe(root){
     bell=asset.getObjectByName('DivingBell').clone(true);
     collar=asset.getObjectByName('DivingCollar').clone(true);
     poncho=asset.getObjectByName('RainPoncho').clone(true);
+    const folds=splitFold(poncho);
     // glTF splits the colored hem and the translucent field into primitives.
     // Drive all authored shape-key primitives with the same weights.
     shapes=[];poncho.traverse(o=>{if(o.morphTargetInfluences)shapes.push(o)});
@@ -63,6 +65,7 @@ export function standaloneWardrobe(root){
       const m=o.material;
       if(m?.transparent){m.depthWrite=false;m.forceSinglePass=true;o.renderOrder=c===bell?3:2;}
     });
+    hood=ponchoHood(body,hat,poncho,folds);
     writeWheels();
     show();
   }
@@ -88,6 +91,9 @@ export function standaloneWardrobe(root){
     const t=s.time,dt=reset===s.resetId&&clock>=0?T.MathUtils.clamp(t-clock,0,.08):0;
     if(reset!==s.resetId){wet=0;phase=0;flare=reach=0;reset=s.resetId;}
     clock=t;
+    // The player's reach owns the timing. Previews without one keep the fold.
+    if(s.rainHood)s.rainHood.ready=true;
+    hood(s.rainHood?.k||0,poncho.visible);
     const wetNow=s.flight==='float'||s.flight==='submerged'||s.skim||s.flume;
     wet=wetNow?Math.min(1,wet+6*dt):Math.max(0,wet-dt*.37);
     if(poncho.visible){

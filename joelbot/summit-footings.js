@@ -13,20 +13,40 @@ import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 // In the bracket frame Y points into the slide and Z follows the flume.
 // Collect only triangles crossing the shoe footprint, once at load time.
 // Reprofile the Blender shell at each vertex, leaving the pivot fixed.
-function cradle(source,hull,pose,frame,width,points){
+function cradle(source,hull,pose,frame,width,points,blocks){
   const toLocal=pose.clone().invert().multiply(frame.matrixWorld.clone().invert()).multiply(hull.matrixWorld);
   const {index,attributes:{position:vertices}}=hull.geometry;
   const faces=[];
-  // The support fit is synchronous and returns only its new geometry.
-  // Reuse temporary position vectors across this one installation.
-  for(let i=0;i<vertices.count;i++)(points[i]??=new T.Vector3()).fromBufferAttribute(vertices,i).applyMatrix4(toLocal);
-  for(let i=0;i<(index?.count??vertices.count);i+=3){
-    const a=points[index?index.getX(i):i],b=points[index?index.getX(i+1):i+1],c=points[index?index.getX(i+2):i+2];
-    if(Math.max(a.x,b.x,c.x)<-1.8||Math.min(a.x,b.x,c.x)>1.8||
-       Math.max(a.z,b.z,c.z)<-.5||Math.min(a.z,b.z,c.z)>.5)continue;
-    const bx=b.x-a.x,bz=b.z-a.z,cx=c.x-a.x,cz=c.z-a.z,det=bx*cz-bz*cx;
-    if(Math.abs(det)>1e-9)faces.push({a,b,c,bx,bz,cx,cz,det});
-  }
+  // The same certified source triangle blocks that serve the vertical
+  // support ray also bound the shoe footprint in its local frame.
+  // Keep original face order and exact Three vertex transformation.
+  const count=index?.count??vertices.count,mt=toLocal.elements;
+  const affine=blocks?.length&&mt.every(v=>Number.isFinite(v)&&Math.abs(v)<10000)&&mt[3]===0&&mt[7]===0&&mt[11]===0&&mt[15]===1&&
+    blocks.every(q=>[q.x0,q.y0,q.z0,q.x1,q.y1,q.z1].every(v=>Number.isFinite(v)&&Math.abs(v)<10000));
+  const touched=affine?new Uint8Array(vertices.count):null;
+  const transform=k=>{
+    if(touched&&!touched[k]){touched[k]=1;(points[k]??=new T.Vector3()).fromBufferAttribute(vertices,k).applyMatrix4(toLocal)}
+    return points[k];
+  };
+  if(!affine)for(let i=0;i<vertices.count;i++)(points[i]??=new T.Vector3()).fromBufferAttribute(vertices,i).applyMatrix4(toLocal);
+  const scan=(first,end)=>{
+    for(let i=first;i<end;i+=3){
+      const a=transform(index?index.getX(i):i),b=transform(index?index.getX(i+1):i+1),c=transform(index?index.getX(i+2):i+2);
+      if(Math.max(a.x,b.x,c.x)<-1.8||Math.min(a.x,b.x,c.x)>1.8||
+         Math.max(a.z,b.z,c.z)<-.5||Math.min(a.z,b.z,c.z)>.5)continue;
+      const bx=b.x-a.x,bz=b.z-a.z,cx=c.x-a.x,cz=c.z-a.z,det=bx*cz-bz*cx;
+      if(Math.abs(det)>1e-9)faces.push({a,b,c,bx,bz,cx,cz,det});
+    }
+  };
+  if(affine){
+    const bound=new T.Box3();
+    for(const block of blocks){
+      bound.min.set(block.x0,block.y0,block.z0);bound.max.set(block.x1,block.y1,block.z1);
+      bound.applyMatrix4(toLocal).expandByScalar(.0001);
+      if(bound.max.x< -1.8||bound.min.x>1.8||bound.max.z< -.5||bound.min.z>.5)continue;
+      scan(block.first,block.end);
+    }
+  }else scan(0,count);
   // All samples are evaluated against the exact original triangles. Bin the
   // footprint first, in original face order, to avoid re-testing unrelated
   // triangles at every saddle vertex and triangle centre.
@@ -268,7 +288,7 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         const h=frame.worldToLocal(hit.point).y;
         const pivot=h-.327/normal.y;
         const mount=basis.setPosition(x,h,z);
-        const fit=cradle(Saddle.geometry,hit.object,mount,frame,c.dish ? .62 : .945*(c.width||1),scratch);
+        const fit=cradle(Saddle.geometry,hit.object,mount,frame,c.dish ? .62 : .945*(c.width||1),scratch,blockLookup(hit.object.geometry));
         if(fit.missed||fit.min<0){console.warn('Summit contact skipped',x,z,fit.missed,fit.min);continue}
         // Cluster the individually bent steel by area for frustum culling.
         const sector=z< -65?'Summit':x-d.origin< -110?'West':x-d.origin< -45?'River':x-d.origin>39?'Court':'Plaza';

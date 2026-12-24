@@ -24,7 +24,7 @@ import * as T from './vendor/three.module.min.js';
 import {splashSky} from './splash-sky.js?v=0.828.0-dev-hub1';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.1018.0-dev';
+import {playerArt} from './player-art.js?v=0.1035.0-dev';
 import {deathView} from './death-view.js?v=0.834.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.1019.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.742.0-dev';
@@ -308,7 +308,8 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1031.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1037.0-dev';
+import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1019.0-dev';
 import {slideParkView} from './demo.js?v=0.1019.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
@@ -952,8 +953,11 @@ export function createView(game){
   let boom=1,restoreSpeed=0;const lastAim=new T.Vector3();
   let updateBowlLab,updateAudioLab;const labAir=new T.Fog(0xd8eef2,70,170);
   let drawn=null;
+  const overhead=overheadWater(scene);
   function draw(s){
     drawn=s;
+    // Only compatible rain poncho outfits ask. Last frame's water is what he is standing in.
+    s.overheadWater=s.outfit?.torso===6&&(s.outfit.head===0||s.outfit.head===5)?overhead(game.demo,player,s):'';
     if(game.bowlLab?.active)updateBowlLab??=bowlLabView(scene,game.bowlLab);
     updateBowlLab?.(s.elapsed,s.hideSlides);
     if(game.audioLab)updateAudioLab??=game.audioLab.view(scene);
