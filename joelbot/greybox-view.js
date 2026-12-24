@@ -29,7 +29,7 @@ import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
 import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
 import {wheelRearRock} from './wheel-rear-rock.js?v=0.953.0-wheelrear';
-import {westTerrace} from './west-terrace.js?v=0.867.0-wall1';
+import {westTerrace} from './west-terrace.js?v=0.1002.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
@@ -58,6 +58,7 @@ import {canyonFloor} from './canyon-ridge.js?v=0.982.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
 import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.998.0-dev';
+import {wheelSkyline} from './wheel-skyline.js?v=0.1004.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
 import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.883.0-hubcorner1';
 import {sipsRock} from './sips-rock.js?v=0.824.0-gapwest1';
@@ -88,7 +89,7 @@ import {pondEntrance} from './pond-entrance.js?v=0.996.0-dev';
 import {pondBank} from './pond-bank.js?v=0.996.0-dev';
 import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.935.0-dev';
 import {pondSouth} from './pond-south.js?v=0.996.0-dev';
-import {pondDivide} from './pond-divide.js?v=0.1001.0-dev';
+import {pondDivide} from './pond-divide.js?v=0.1005.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.937.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.951.0-palmterrace';
 import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.997.0-dev';
@@ -97,7 +98,7 @@ import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
 import {tutorialRock} from './tutorial-rock.js?v=0.995.0-dev';
 import {intakeHousing} from './works-intake-housing.js?v=0.997.0-dev';
 import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
-import {palmRidge} from './palm-ridge.js?v=0.940.0-dev';
+import {palmRidge} from './palm-ridge.js?v=0.1006.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.960.0-farmatrix';
@@ -2054,7 +2055,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const crown=root.getObjectByName('Canopy_east');if(crown)leafFig(crown);await slice('leafFig north');
       if(crown)leafFig(crown,SOUTH_FIG);await slice('leafFig south');
       pondSouth(stage);await slice('pondSouth');
-      pondDivide(stage);await slice('pondDivide');
+      await pondDivide(stage,slice);await slice('pondDivide normals');
       // After pondSouth: the wall stone and its camera grid are fitted to the authored vines.
       if(crown)leafIvy(crown);await slice('leafIvy');
       // Certification reads the original exact geometry bytes; its returned
@@ -9468,13 +9469,13 @@ function* dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelC
       spray(q,h+3.6,v,1.9);
     }
   }
+  const skyline=[];
   for(let i=0;i<14;i++){
     const x=-31+4.1*i,y=31.9,z=-119;
     spray(x,y,z,2);
-    for(let j=0;j<4;j++){
-      const m=part(g,leaf,colors[(j+i)%4],x+rand()*2,y+rand()*2,z+rand()*2);
-      m.scale.set(2+rand(),1+rand(),2);
-    }
+    // Same places, sizes and draw order from the seed as the old bare lumps.
+    for(let j=0;j<4;j++)
+      skyline.push({color:colors[(j+i)%4],x:x+rand()*2,y:y+rand()*2,z:z+rand()*2,w:2+rand(),h:1+rand(),d:2});
   }
   // Subtle inlaid arcs around the boarding approach, flush with the plaza.
   yield;for(const r of [9.5,10.2,16.8]){
@@ -9489,8 +9490,9 @@ function* dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelC
   yield;wheelPlanters(g,W.gardens,O,nursery);
   yield;const wheelWalls=bake(g,'Sun Wheel plaza rock walls',new T.MeshLambertMaterial({vertexColors:true}));
   yield;const wheelWallCells=staticSpatialBatch(wheelWalls,24);
-  yield;if(wheelWalls?.geometry.attributes.position.count===188292&&wheelWallCells)
+  yield;if(wheelWalls?.geometry.attributes.position.count===184932&&wheelWallCells)
     indexStaticStoneBatch(wheelWalls,wheelWallCells);
+  yield;if(wheelWalls)wheelSkyline(g,skyline,wheelWalls);
   yield;wheelWestRock(g,W.land.z);
   yield;wheelRearRock(g);
   // Install the turbine turn only against the live east anchors.

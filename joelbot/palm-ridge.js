@@ -2,7 +2,7 @@ import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part} from './models.js?v=0.10.0';
-import {ridgeLedges,tintLedges,TALL,LIFT} from './ridge-ledges.js?v=0.932.0-dev';
+import {ridgeLedges,tintLedges,TALL,LIFT,SHOULDER,BROAD} from './ridge-ledges.js?v=0.1006.0-dev';
 
 // Local to the same origin as the staff crossing. Follow the outer radius of
 // the netted turn, with a second row of green shoulders behind the saddles.
@@ -84,16 +84,18 @@ export function palmRidge(parent,loadAsset,nursery){
       }
     }
     if(!stone.children.length)continue;
-    // Fitted ledges on the tall stack facing the gondola terrace and the lower one beside it above the
-    // intake pipe, baked last in the same draw as their row.
-    const ledges=rowIndex===0?ridgeLedges(TALL):rowIndex===1?ridgeLedges(LIFT):[],[lx,lz]=rowIndex===0?row.at(-1):row[0];
-    for(const l of ledges)rockPart(part(stone,l.geometry,sand[l.tone],lx,0,lz),ROCK.high);
+    // Fitted ledges on the tall stack facing the gondola terrace, the lower one beside it above the intake
+    // pipe, and the two behind the river breaker, baked last in the same draw as their row.
+    const ledges=[];
+    for(const [stack,[lx,lz]] of [[[TALL,row[4]]],[[LIFT,row[0]],[SHOULDER,row[2]],[BROAD,row[3]]],[]][rowIndex]){
+      for(const l of ridgeLedges(stack)){rockPart(part(stone,l.geometry,sand[l.tone],lx,0,lz),ROCK.high);ledges.push(l)}
+    }
     const mesh=bakeStone(stone,'Palm River west ridge');
     if(ledges.length)tintLedges(mesh,ledges);
     mesh.castShadow=mesh.receiveShadow=false;
     mesh.material.shininess=6;
     mesh.material.specular.setHex(0x101010);
-    if([12882,11190].includes(mesh.geometry.attributes.position.count))indexStaticStone(mesh);
+    if(rowIndex<2)indexStaticStone(mesh);
   }
   const old=bakeStone(fallback,'Palm River west return legacy fallback');
   old.castShadow=old.receiveShadow=false;

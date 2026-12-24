@@ -26,8 +26,28 @@ const grid=(a,s,y)=>{
 const row=(a,s)=>{const c=Math.max(0,Math.min(W-1.001,s/STEP)),i=Math.floor(c);return mix(a[i],a[i+1],c-i)};
 // A point beside the wall as [metres along, metres out].
 const spot=[0,0];
+// Exact nearest sample: for each 2m cell, a chosen sample's farthest
+// corner bounds the distance to the true nearest sample everywhere in
+// the cell. Exclude only samples whose nearest possible point is farther.
+// Preserve authored index order and the original squared distance math.
+const CELL=2,X0=-120,Z0=-92,CW=19,CH=18,locateCells=[];
+for(let row=0;row<CH;row++)for(let col=0;col<CW;col++){
+  const x0=X0+col*CELL,z0=Z0+row*CELL,x1=x0+CELL,z1=z0+CELL;
+  let k=0,best=Infinity;
+  for(let i=0;i<W;i++){const d=(x0+1-PX[i])**2+(z0+1-PZ[i])**2;if(d<best){best=d;k=i}}
+  const upper=Math.max((x0-PX[k])**2,(x1-PX[k])**2)+Math.max((z0-PZ[k])**2,(z1-PZ[k])**2)+1e-8;
+  const ids=[];
+  for(let i=0;i<W;i++){
+    const dx=Math.max(0,x0-PX[i],PX[i]-x1),dz=Math.max(0,z0-PZ[i],PZ[i]-z1);
+    if(dx**2+dz**2<=upper)ids.push(i);
+  }
+  locateCells.push(Uint16Array.from(ids));
+}
 function locate(x,z){
-  let k=0,best=1e9;for(let i=0;i<W;i++){const d=(x-PX[i])**2+(z-PZ[i])**2;if(d<best){best=d;k=i}}
+  let k=0,best=1e9;
+  const col=Math.floor((x-X0)/CELL),row=Math.floor((z-Z0)/CELL),ids=col>=0&&col<CW&&row>=0&&row<CH?locateCells[row*CW+col]:null;
+  if(ids){for(let j=0;j<ids.length;j++){const i=ids[j],d=(x-PX[i])**2+(z-PZ[i])**2;if(d<best){best=d;k=i}}}
+  else for(let i=0;i<W;i++){const d=(x-PX[i])**2+(z-PZ[i])**2;if(d<best){best=d;k=i}}
   const dx=x-PX[k],dz=z-PZ[k];
   spot[0]=k*STEP+dx*NZ[k]-dz*NX[k];spot[1]=dx*NX[k]+dz*NZ[k];return spot;
 }
@@ -121,9 +141,9 @@ export function dividePivot(a,pad,origin){
   a.x+=NX[k]*d;a.z+=NZ[k]*d;
 }
 
-export function pondDivide(live){
+export async function pondDivide(live,slice){
   const sheet=live.getObjectByName('Scalloped_banks');if(!sheet)return null;
-  const {stone,mesh,rand}=quarry(),{face,reach,crest}=survey(sheet),plants=plantLine(live,face);
+  const {stone,mesh,rand}=quarry(),{face,reach,crest}=survey(sheet);await slice("pondDivide survey");const plants=plantLine(live,face);await slice("pondDivide planting");
   for(let i=0;i<37;i++)rand(); // not the south wall's run of sizes
   const top=s=>row(crest,s)-.12+.12*Math.sin(.7*s);
   // Each block beds on the lowest open seat, so joints and beds step and no course runs through.
@@ -146,7 +166,7 @@ export function pondDivide(live){
     stone(mid,y-.04,(out+back)/2,0,len*1.13+.1,rise*1.08+.06,out-back,true);blocks++;
   }
   const o=mesh('Battery Pond · divide sandstone',live),g=o.geometry,p=g.attributes.position,buried=new Uint8Array(p.count),S=new Float32Array(p.count),D=new Float32Array(p.count);
-  let low=0,most=0;
+  await slice("pondDivide blocks");let low=0,most=0;
   // The sheet's shelf edges fall between samples. Seat the stone on the furthest neighbour, so none cuts through.
   const seatFace=new Float32Array(W*H);
   for(let j=0;j<H;j++)for(let i=0;i<W;i++){let m=-9;for(let v=-1;v<=1;v++)for(let u=-1;u<=1;u++)
@@ -164,18 +184,32 @@ export function pondDivide(live){
     const nx=mix(NX[i],NX[i+1],t),nz=mix(NZ[i],NZ[i+1],t);
     p.setXYZ(v,mix(PX[i],PX[i+1],t)+nx*(f+d)+nz*over,y,mix(PZ[i],PZ[i+1],t)+nz*(f+d)-nx*over);
   }
-  const keep=[];front=Float32Array.from(face);
-  const mark=(s,y,d)=>{const i=Math.round(s/STEP),j=Math.round((y-Y)/STEP);if(i>=0&&i<W&&j>=0&&j<H)front[j*W+i]=Math.max(front[j*W+i],d)};
+  await slice("pondDivide fitting");const keep=[],frontGrid=Float32Array.from(face);
+  // Every triangle of the same sample density uses exactly the same
+  // barycentric weights in exactly the same order. Reuse them and load
+  // triangle endpoints once, retaining the grid's Float32 max writes.
+  const weights=[];let batchAt=performance.now();
   for(let t=0;t<g.index.count;t+=3){
+    if(t%1536===0&&performance.now()-batchAt>=5){await slice("pondDivide raster");batchAt=performance.now();}
     const a=g.index.getX(t),b=g.index.getX(t+1),c=g.index.getX(t+2);if(buried[a]&&buried[b]&&buried[c])continue;
     keep.push(a,b,c);
-    // Sampled finer than the grid, so a wide face leaves no gap.
-    const m=Math.ceil(Math.max(Math.abs(S[a]-S[b])+Math.abs(p.getY(a)-p.getY(b)),Math.abs(S[a]-S[c])+Math.abs(p.getY(a)-p.getY(c)))/.2)||1;
-    for(let i=0;i<=m;i++)for(let j=0;j<=m-i;j++){const u=i/m,w=j/m,q=1-u-w;
-      mark(S[a]*q+S[b]*u+S[c]*w,p.getY(a)*q+p.getY(b)*u+p.getY(c)*w,D[a]*q+D[b]*u+D[c]*w)}
+    const sa=S[a],sb=S[b],sc=S[c],ya=p.getY(a),yb=p.getY(b),yc=p.getY(c),da=D[a],db=D[b],dc=D[c];
+    const m=Math.ceil(Math.max(Math.abs(sa-sb)+Math.abs(ya-yb),Math.abs(sa-sc)+Math.abs(ya-yc))/.2)||1;
+    let ws=weights[m];
+    if(!ws){
+      ws=new Float64Array(3*(m+1)*(m+2)/2);let k=0;
+      for(let i=0;i<=m;i++)for(let j=0;j<=m-i;j++){const u=i/m,w=j/m,q=1-u-w;ws[k++]=q;ws[k++]=u;ws[k++]=w}
+      weights[m]=ws;
+    }
+    for(let k=0;k<ws.length;k+=3){
+      const q=ws[k],u=ws[k+1],w=ws[k+2];
+      const s=sa*q+sb*u+sc*w,y=ya*q+yb*u+yc*w,d=da*q+db*u+dc*w;
+      const i=Math.round(s/STEP),j=Math.round((y-Y)/STEP);
+      if(i>=0&&i<W&&j>=0&&j<H)frontGrid[j*W+i]=Math.max(frontGrid[j*W+i],d);
+    }
   }
-  g.setIndex(keep);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+  await slice("pondDivide raster final");g.setIndex(keep);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
   o.castShadow=false;
   o.userData.pondDivide={blocks,triangles:keep.length/3,length:LENGTH,low,most,crest:[Math.min(...crest),Math.max(...crest)],reach:[Math.min(...reach),Math.max(...reach)]};
-  return o;
+  front=frontGrid;return o;
 }
