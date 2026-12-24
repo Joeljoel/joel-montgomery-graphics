@@ -2,9 +2,11 @@ import {gateSceneryDepth} from './scenery-shadows.js?v=0.911.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {worksOccludedRender} from './works-occlusion.js?v=0.995.0-dev';
 import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.968.0-dev';
-import {southArm,southPivot} from './pond-south.js?v=0.996.0-dev';
-// The pond's south stone is art without a collider, so the boom checks it as well.
-const clearArm=(d,a,e,pad,candidates)=>{const t=solidArm(d,a,e,pad,candidates);return t&&Math.min(t,southArm(a,e,pad,d.origin))};
+import {southArm,southPivot as southWall} from './pond-south.js?v=0.996.0-dev';
+import {divideArm,dividePivot} from './pond-divide.js?v=0.1001.0-dev';
+// The pond's south and divide stone is art without a collider, so the boom checks it as well.
+const southPivot=(a,pad,origin)=>{southWall(a,pad,origin);dividePivot(a,pad,origin)};
+const clearArm=(d,a,e,pad,candidates)=>{const t=solidArm(d,a,e,pad,candidates);return t&&Math.min(t,southArm(a,e,pad,d.origin),divideArm(a,e,pad,d.origin))};
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
 import {wonderAt} from './opening-montage.js?v=0.742.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
@@ -306,7 +308,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.996.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1001.0-dev';
 import {landView} from './world.js?v=0.947.0-dev';
 import {slideParkView} from './demo.js?v=0.947.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';

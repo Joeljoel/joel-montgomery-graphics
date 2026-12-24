@@ -57,7 +57,7 @@ import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.982.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
-import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.900.0-seam';
+import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.998.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
 import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.883.0-hubcorner1';
 import {sipsRock} from './sips-rock.js?v=0.824.0-gapwest1';
@@ -88,12 +88,14 @@ import {pondEntrance} from './pond-entrance.js?v=0.996.0-dev';
 import {pondBank} from './pond-bank.js?v=0.996.0-dev';
 import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.935.0-dev';
 import {pondSouth} from './pond-south.js?v=0.996.0-dev';
+import {pondDivide} from './pond-divide.js?v=0.1001.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.937.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.951.0-palmterrace';
-import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.946.0-dev';
+import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.997.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
 import {tutorialRock} from './tutorial-rock.js?v=0.995.0-dev';
+import {intakeHousing} from './works-intake-housing.js?v=0.997.0-dev';
 import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.940.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
@@ -103,7 +105,8 @@ import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
 import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.947.0-dev';
-import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.947.0-dev';
+import {palm,sunWheelFrame} from './world.js?v=0.947.0-dev';
+import {sunWheelCars} from './wheel-cars.js?v=0.1000.0-dev';
 
 
 
@@ -2051,6 +2054,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const crown=root.getObjectByName('Canopy_east');if(crown)leafFig(crown);await slice('leafFig north');
       if(crown)leafFig(crown,SOUTH_FIG);await slice('leafFig south');
       pondSouth(stage);await slice('pondSouth');
+      pondDivide(stage);await slice('pondDivide');
       // After pondSouth: the wall stone and its camera grid are fitted to the authored vines.
       if(crown)leafIvy(crown);await slice('leafIvy');
       // Certification reads the original exact geometry bytes; its returned
@@ -6718,18 +6722,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const {stand,rim}=sunWheelFrame(wg,{x:0,y:W.y,z:3.02,r:W.r,floor:BANKH,showName:false});
     yield;tube(stand,0x2a2f35,[[0,BANKH+1.4,-1.3],[0,W.y,-.4]],.08);bake(stand);const rimBake=bake(rim);
     yield;if(rimBake.geometry.attributes.position.count===107616)indexStaticStone(rimBake,110000);
-    yield;const carCol=[tomato,amber,blue],cars=Array.from({length:W.cars},(_,i)=>{
-      const c=group(wg),k={car:i,d:4.8};
-      box(c,navy,0,-.35-.17,0,5.38,.7,4.78);box(c,carCol[i%3],0,-.14,0,5.4,.28,4.8,.09);
-      box(c,navy,0,-.23,-2.66,1.05,.39,.86);for(const side of [-1,1])rod(c,navy,side*2.38,.4,-2.28,.106,.83);
-      box(c,carCol[i%3],0,.52,-2.28,4.93,.46,.16,.07);box(c,white,0,.8,-2.28,5.08,.1,.19);deckMarks(c,k);
-      // Only the carriage group moves. Keep each car independently culled
-      // and match the original painted parts' gloss after vertex colouring.
-      const car=bake(c);
-      car.material.shininess=48;
-      car.material.specular.setHex(0x474747);
-      return c;
-    });
+    // Each carriage is its own moving, independently culled group and draw.
+    yield;const cars=sunWheelCars(wg,W.cars,[tomato,amber,blue]);
     rim.name='Sun Wheel rim';
     return (t,filmAge)=>{
       const q=H.q,w=Math.min(1,q*1.6);
@@ -7861,8 +7855,7 @@ function coolantGallery(g,w,O,plant,hardware){
     collar(x,24.52,-18,.76,.15,steel,false,plant);
     collar(x,25.74,-18,.57,.12,silver,false,plant);
     // Flush dark louvres with slanted blades, upper casing and side seams.
-    box(kit,teal,x,21.54,-18,4.98,2.99,5.96,.15);
-    box(kit,petrol,x,20.18,-18,5,.34,6);
+    intakeHousing(kit,x,{teal,petrol,navy,deep,steel,silver,amber});
     hardware.add('Intake',group(g,x,21.58,-15.013),trim);
     box(trim,deep,x,21.58,-15.013,3.54,1.98,.095);
     for(let j=0;j<6;j++)
@@ -7871,8 +7864,6 @@ function coolantGallery(g,w,O,plant,hardware){
       box(kit,petrol,x+side*2.1,21.56,-15.013,.078,2.36,.1);
       for(const y of [20.64,22.57])box(kit,silver,x+side*2.29,y,-15,.09,.09,.09);
     }
-    box(kit,navy,x,23.49,-18,4.99,1.03,5.98);
-    box(kit,steel,x,24,-18,4.93,.085,5.92);
     // Recessed panels in the gallery face behind the inspection windows.
     box(kit,0x365670,x,13.78,-5.962,7.93,11.41,.08);
     for(let j=-5;j<=5;j++)box(kit,0x294b66,x+j*.67,13.84,-5.909,.047,11.45,.04);
@@ -7893,7 +7884,7 @@ function coolantGallery(g,w,O,plant,hardware){
   const bakedCoolantStaticRail=bake(trim),bakedCoolantStaticKit=bake(kit);
   bakedCoolantStaticRail.castShadow=bakedCoolantStaticKit.castShadow=false;
   if(bakedCoolantStaticRail.geometry.attributes.position.count===23184)indexStaticStone(bakedCoolantStaticRail);
-  if(bakedCoolantStaticKit.geometry.attributes.position.count===15912)indexStaticStone(bakedCoolantStaticKit);
+  if(bakedCoolantStaticKit.geometry.attributes.position.count===18828)indexStaticStone(bakedCoolantStaticKit,100000,196608);
 }
 
 // A single fluid profile for the six sight glasses, with a bright curved

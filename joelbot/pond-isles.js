@@ -92,9 +92,9 @@ export function bendIsles(mesh,isles,bed,ridge){
     }
     for(let i=first;i<P.length;i++)N[i]=[0,0,0];
     for(let t=from;t<out.length;t+=3){
-      const [a,b,d]=[P[out[t]],P[out[t+1]],P[out[t+2]]],u=[0,1,2].map(k=>b[k]-a[k]),v=[0,1,2].map(k=>d[k]-a[k]);
-      const w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
-      for(let k=0;k<3;k++)for(let e=0;e<3;e++)N[out[t+k]][e]+=w[e];
+      const a=P[out[t]],b=P[out[t+1]],d=P[out[t+2]],ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2];
+      const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+      for(let k=0;k<3;k++){const n=N[out[t+k]];n[0]+=x;n[1]+=y;n[2]+=z;}
     }
     // Where turf meets rock two rings share one line. They keep one shared normal.
     rings.forEach((ring,r)=>{if(ring.twin)for(let i=0;i<m;i++){const a=o+(r-1)*m+i,b=a+m;N[a]=N[a].map((v,k)=>v+N[b][k]);N[b]=[...N[a]]}});
@@ -131,8 +131,11 @@ export function bendIsles(mesh,isles,bed,ridge){
     }),!!rock,!!twin));
   for(const s of isles){
     const big=s.radius>2.5,m=big?48:32,rings=[];
+    // Every concentric ring samples exactly these same angles. All plan functions
+    // are pure; reuse their values without changing the arithmetic of the vertices.
+    const angles=Array.from({length:m},(_,i)=>{const a=i*2*Math.PI/m;return {e:turfEdge(s,a),rim:s.rim(a),spread:s.spread(a),cos:Math.cos(a),sin:Math.sin(a)}});
     const top=(f,turf,twin)=>rings.push(marks(Array.from({length:m},(_,i)=>{
-      const a=i*2*Math.PI/m,e=turfEdge(s,a),k=turf?f*e:e+(1-e)*f,r=k*s.rim(a),x=s.x+r*Math.cos(a),z=s.z+r*Math.sin(a),t=tone(x,z);
+      const {e,rim,cos,sin}=angles[i],k=turf?f*e:e+(1-e)*f,r=k*rim,x=s.x+r*cos,z=s.z+r*sin,t=tone(x,z);
       // Turf dries out towards its edge and the sand beside it holds a little green.
       const c=turf?mix(TURF,STONE,.38*smooth((f-.72)/.28)):mix(STONE,TURF,.3*(1-smooth(f/.6)));
       return {p:[x,22+s.lift(x,z),z],c:c.map(v=>v*t)};
@@ -140,7 +143,7 @@ export function bendIsles(mesh,isles,bed,ridge){
     for(const f of big?[.2,.42,.64,.84,1]:[.35,.7,1])top(f,true);
     top(0,false,true);for(const f of big?[.3,.62,1]:[.5,1])top(f,false);
     rings.push(...bank(at=>Array.from({length:m},(_,i)=>{
-      const a=i*2*Math.PI/m,[d,y]=at(i,m),r=s.rim(a)+d*s.spread(a);return bankAt(s.x+r*Math.cos(a),y,s.z+r*Math.sin(a));
+      const {rim,spread,cos,sin}=angles[i],[d,y]=at(i,m),r=rim+d*spread;return bankAt(s.x+r*cos,y,s.z+r*sin);
     }),s.seed));
     const from=out.length;
     sheet(rings,{p:[s.x,22+s.lift(s.x,s.z),s.z],c:TURF.map(v=>v*tone(s.x,s.z))});

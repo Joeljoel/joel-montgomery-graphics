@@ -7,12 +7,12 @@ import * as T from './vendor/three.module.min.js';
 // buffers at once.
 let tail=Promise.resolve();
 const pause=()=>new Promise(r=>setTimeout(r,0));
-export function indexStaticStone(mesh,maxVertices=100000){
+export function indexStaticStone(mesh,maxVertices=100000,minSaved=256000){
   const g=mesh?.geometry,p=g?.attributes.position;
   if(!g||!p||g.index||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||
      Object.keys(g.morphAttributes).length||p.count<10000||p.count>maxVertices||p.count%3)return;
   const owner=mesh.parent;if(!owner)return;
-  tail=tail.then(()=>pack(mesh,g,owner)).catch(error=>console.warn('Keep original static stone',error));
+  tail=tail.then(()=>pack(mesh,g,owner,null,minSaved)).catch(error=>console.warn('Keep original static stone',error));
 }
 // Whole source and exact spatial cells share one immutable vertex buffer.
 // Prepare a replacement without changing live draws; remap each cell's
@@ -26,7 +26,7 @@ export function indexStaticStoneBatch(mesh,root,maxVertices=200000){
   tail=tail.then(()=>pack(mesh,g,owner,root)).catch(error=>console.warn('Keep original static batch',error));
   return tail;
 }
-async function pack(mesh,g,owner,root=null){
+async function pack(mesh,g,owner,root=null,minSaved=256000){
   const N=g.attributes.position.count,attrs=Object.entries(g.attributes),versions=attrs.map(([,a])=>a.version);
   const cells=root?root.children.map(cell=>({cell,geo:cell.geometry,index:cell.geometry.index,version:cell.geometry.index?.version})):null;
   const validCells=()=>!root||root.parent===owner&&root.spatialSource===mesh&&root.children.length===cells.length&&
@@ -57,7 +57,7 @@ async function pack(mesh,g,owner,root=null){
     ix[v]=id;
   }
   const before=A.reduce((s,{a})=>s+a.array.byteLength,0),after=A.reduce((s,{a})=>s+n*a.itemSize*a.array.BYTES_PER_ELEMENT,0)+N*(n<=65536?2:4);
-  if(before-after<256000||!valid())return;
+  if(before-after<minSaved||!valid())return;
   if(!await slice())return;
   const next=new T.BufferGeometry();next.name=g.name;next.userData={...g.userData};
   for(const {key,a,raw,stride} of A){
