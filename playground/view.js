@@ -302,7 +302,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.837.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.847.0-dev';
 import {landView} from './world.js?v=0.788.0-dev';
 import {slideParkView} from './demo.js?v=0.788.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -1752,7 +1752,8 @@ export function createView(game){
     return Math.abs(biasYaw)>.0001&&!game.demo?.sliding&&game.demo?.bruiser?.pending
       ?-compassHeading():NaN;
   }
-  return {resize,draw,menu:{canvas,draw:menuDraw},warmPool:true,compassHeading,screenPoint,scrubBearing,
+  async function prepareWorld(){if(game.demo?.greybox&&!shell)shell=await greyboxViewAsync(scene,game.demo,player,water,finishAsset,warmGhost)}
+  return {resize,draw,prepareWorld,menu:{canvas,draw:menuDraw},warmPool:true,compassHeading,screenPoint,scrubBearing,
     nookActive:id=>nookActive&&nookReset===id,
     nookSettled:()=>nookTime===1};
 }

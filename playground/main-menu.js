@@ -13,33 +13,28 @@
   // Solid black LOADING… cover. It answers an accepted New Game or Continue in
   // the same task, then outlives the dialog over the checkpoint's first draw.
   const veil=document.querySelector('#title-veil');
-  // Fetch the complete approved painted loop as soon as the title appears.
-  // Animated WebP has no video autoplay restrictions. A fresh object URL on
-  // each play starts the loop anew without downloading or decoding it in advance.
-  const motionURL='./assets/LoadingJoelbot.webp?v=842',posterURL='./assets/LoadingJoelbotStill.jpg?v=840';
+  // Decode the entire painted sprite atlas before Play whenever possible.
+  // A compositor-only stepped transform keeps changing poses while JS builds
+  // the scene. Animated-image decoding (or video autoplay) is a fallback.
+  const artGroup=document.querySelector('#title-loading-group');
+  const atlasURL='./assets/LoadingJoelbotAtlas.webp?v=843',motionURL='./assets/LoadingJoelbot.webp?v=842',posterURL='./assets/LoadingJoelbotStill.jpg?v=840';
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  let warmed=null,artNode=null,artObjectURL=null,artGeneration=0;
-  const warmArt=()=>warmed??=(fetch(motionURL,{priority:'high'}).then(r=>r.ok?r.blob():null).catch(()=>null));
-  if(active)warmArt();
-  function stopArt(){
-    artGeneration++;
-    if(artNode){if(artNode.tagName==='VIDEO')artNode.pause();artNode.remove();artNode=null}
-    if(artObjectURL){URL.revokeObjectURL(artObjectURL);artObjectURL=null}
-  }
-  function fallbackVideo(run){
-    if(run!==artGeneration||!artNode)return;
-    const v=document.createElement('video');v.id='title-loading-art';v.muted=true;v.defaultMuted=true;v.playsInline=true;v.loop=true;v.preload='auto';v.setAttribute('playsinline','');v.setAttribute('aria-hidden','true');v.poster=posterURL;v.src='./assets/LoadingJoelbot.mp4?v=840';
-    artNode.replaceWith(v);artNode=v;v.play().catch(()=>{});
-  }
+  let warmed=null,artNode=null,artGeneration=0;
+  const warmArt=()=>warmed??=new Promise(resolve=>{
+    const image=new Image();image.fetchPriority='high';image.onload=()=>{image.decode().catch(()=>{}).then(()=>resolve(image))};image.onerror=()=>resolve(null);image.src=atlasURL;
+  });
+  if(active&&!reduce.matches)warmArt();
+  function stopArt(){artGeneration++;if(artNode){artNode.remove();artNode=null}}
   globalThis.joelLoadingArt={
     play(){
       stopArt();const run=artGeneration;
-      const im=document.createElement('img');im.id='title-loading-art';im.alt='';im.setAttribute('aria-hidden','true');im.src=posterURL;im.decoding='async';im.fetchPriority='high';veil.prepend(im);artNode=im;
+      const im=document.createElement('img');im.id='title-loading-art';im.alt='';im.setAttribute('aria-hidden','true');im.src=posterURL;im.fetchPriority='high';artGroup.prepend(im);artNode=im;
       if(reduce.matches)return;
-      warmArt().then(blob=>{if(run!==artGeneration||artNode!==im)return;
-        im.onerror=()=>fallbackVideo(run);
-        if(blob)artObjectURL=URL.createObjectURL(blob);
-        im.src=artObjectURL||motionURL;
+      warmArt().then(atlas=>{if(run!==artGeneration||artNode!==im)return;
+        if(!atlas){im.src=motionURL;return}
+        const clip=document.createElement('div');clip.id='title-loading-art';clip.setAttribute('aria-hidden','true');
+        atlas.className='loading-atlas';atlas.alt='';clip.append(atlas);
+        im.replaceWith(clip);artNode=clip;
       });
     },
     stop:stopArt
@@ -151,7 +146,7 @@
     subHooks.open(page);
   }
   globalThis.joelTitle={
-    get active(){return active},get settling(){return starting},buildSlot,get allowed(){return allowed},get submenu(){return submenu},get idle(){return idle()},
+    get active(){return active},get settling(){return starting},get requestedChoice(){return requested},get savedStop(){return saved?.stop},buildSlot,get allowed(){return allowed},get submenu(){return submenu},get idle(){return idle()},
     enter(){if(!allowed||active||!start)return false;showTitle();return true},
     progress(){if(active&&!requested&&!start&&!submenu)message('Preparing Splash Heights…')},
     bindStage(open){openStage=open;startStage()},

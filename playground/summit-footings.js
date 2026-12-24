@@ -107,7 +107,16 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       for(let i=shapes[0].geometry.attributes.position.count;i<p.count;i++)p.setXYZ(i,-11,4,-68);
       const m=new T.Mesh(geo,stone);
       m.name='Wave Pool and gap · remodelled bedrock';m.receiveShadow=true;m.castShadow=false;
-      stoneSkin(m,ROCK.natural,'Wave Pool and sunken bank · Blender bedrock remodel',undefined,.32,true);
+      // The retired bank is a zero-area span. Its thousands of coincident
+      // vertices made the wear-normal bucket quadratic. Exclude only if
+      // every triangle of the two original spans is isolated and no visible
+      // wave-wall vertex shares that quantized point. Otherwise use full smoothing.
+      const firstBank=shapes[0].geometry.attributes.position.count,ix=geo.index?.array;
+      const waveCount=shapes[0].geometry.index?.count,bankCount=shapes[1].geometry.index?.count;
+      let isolated=!!ix&&ix.length===waveCount+bankCount&&firstBank>0&&firstBank<p.count;
+      if(isolated)for(let i=0;i<ix.length;i++)if(i<waveCount?(ix[i]>=firstBank):(ix[i]<firstBank)){isolated=false;break}
+      if(isolated)for(let i=0;i<firstBank;i++)if(Math.round(p.getX(i)*512)===-5632&&Math.round(p.getY(i)*512)===2048&&Math.round(p.getZ(i)*512)===-34816){isolated=false;break}
+      stoneSkin(m,ROCK.natural,'Wave Pool and sunken bank · Blender bedrock remodel',undefined,.32,true,isolated?firstBank:undefined);
       live.add(m);
       // Ledge was given its own geometry in stoneSkin. The old bank
       // panel is a dedicated plane. Neither is ever restored after this swap.

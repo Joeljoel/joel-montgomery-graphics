@@ -69,15 +69,18 @@ output{top:121px}
   footer{--b:clamp(46px,15.5vw,72px);--gap:clamp(6px,1.8vw,10px);left:calc(15px + env(safe-area-inset-left));right:calc(15px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));gap:15px}
   .touch,.touch button{touch-action:none;pointer-events:auto;display:block;-webkit-tap-highlight-color:transparent}
   #stick{position:relative;width:clamp(94px,32vw,150px);aspect-ratio:1;background:#0a355991;border:3px solid #fffe;border-radius:50%;box-shadow:inset 0 0 0 8px #fff2,0 4px #04356a66;display:grid;place-items:center}
-  #stick::before,.controls button::before{content:"";position:absolute;inset:calc(-3px - var(--gap)/2);border-radius:24%}
-  #stick::before{inset:-11px;border-radius:34%}
+  #stick::before{content:"";position:absolute;inset:-11px;border-radius:34%}
+  #stick:not([data-held]){opacity:.66}
+  #stick[data-floating]{position:fixed;transform:translate(-50%,-50%);z-index:2}
+  /* Action targets are their own explicit circles; no overlapping pseudo hit areas. */
+  .controls button::before{content:none}
   #stick[data-held]{border-color:#7affef;box-shadow:inset 0 0 0 8px #60fff044,0 0 12px #06496d}
   #stick span{pointer-events:none;width:46%;aspect-ratio:1;border-radius:50%;background:linear-gradient(#fffef6,#9ee9ff);box-shadow:0 4px 0 #1278a9,0 8px 15px #04245060}
-  .touch.controls{display:grid;grid-template-areas:"use dive dash" "pulse spin jump";gap:var(--gap);pointer-events:none;flex:none}
+  .touch.controls{display:grid;grid-template-areas:"use dive dash" "pulse spin jump";grid-template-columns:var(--b) calc(1.12 * var(--b)) calc(1.18 * var(--b));grid-template-rows:var(--b) calc(1.18 * var(--b));align-items:center;justify-items:center;gap:var(--gap);pointer-events:none;flex:none;margin-left:auto}
   .controls button{position:relative;font-size:clamp(12px,3.5vw,15px);font-weight:850;width:var(--b);height:var(--b);border-radius:50%;border:3px solid white;padding:0;background:#103c67eb;color:white;box-shadow:0 3px 0 #07385999}
   .controls button[data-held]{filter:brightness(1.35);box-shadow:inset 0 0 0 4px #00345666,0 0 10px #afffff}
-  .controls [data-key=Space]{grid-area:jump;background:#ffbc21;color:#18365a}
-  .controls [data-key=KeyF]{grid-area:spin;background:#007597}
+  .controls [data-key=Space]{grid-area:jump;background:#ffbc21;color:#18365a;width:calc(1.18 * var(--b));height:calc(1.18 * var(--b))}
+  .controls [data-key=KeyF]{grid-area:spin;background:#007597;width:calc(1.12 * var(--b));height:calc(1.12 * var(--b))}
   [data-key=ShiftLeft]{grid-area:dash}
   [data-key=ControlLeft]{grid-area:dive}
   [data-key=KeyE]{grid-area:use}
@@ -311,7 +314,7 @@ body.pad #pause-menu #pad-insecure{display:none}
 </style>
 <link rel="stylesheet" href="./pause-menu.css?v=0.720.0-dev">
 <link rel="stylesheet" href="./death-screen.css?v=0.834.0-dev">
-<link rel="stylesheet" href="./main-menu.css?v=0.840.0-dev">
+<link rel="stylesheet" href="./main-menu.css?v=0.843.0-dev">
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute"><symbol id="jb-art" viewBox="-14 -23 2112 396">
 <g id="jb-Lettering" fill="#FFF1DA">
@@ -342,12 +345,12 @@ body.pad #pause-menu #pad-insecure{display:none}
   <button type="button" id="park-retry" hidden>Try again</button>
   </div>
 </div>
-<dialog id="title-menu" aria-label="Joelbot main menu" hidden><div id="title-still" aria-hidden="true"></div><div id="title-veil"><div id="title-loading" role="status">LOADING…</div></div><div id="title-shell"><svg class="jb-mark title-brand" viewBox="-14 -23 2112 396" role="img" aria-label="Joelbot" focusable="false"><use href="#jb-Lettering"/>
+<dialog id="title-menu" aria-label="Joelbot main menu" hidden><div id="title-still" aria-hidden="true"></div><div id="title-veil"><div id="title-loading-group"><div id="title-loading" role="status">LOADING…</div></div></div><div id="title-shell"><svg class="jb-mark title-brand" viewBox="-14 -23 2112 396" role="img" aria-label="Joelbot" focusable="false"><use href="#jb-Lettering"/>
     <g transform="translate(517 175) rotate(-8)">
       <use href="#jb-Shell"/><use href="#jb-Bezel"/><use href="#jb-Glass"/>
       <path d="M-80 -59h6v6h-6ZM-73 -59h6v6h-6ZM-66 -59h6v6h-6ZM-87 -52h6v6h-6ZM-80 -52h6v6h-6ZM-73 -52h6v6h-6ZM-66 -52h6v6h-6ZM-59 -52h6v6h-6ZM-94 -45h6v6h-6ZM-87 -45h6v6h-6ZM-80 -45h6v6h-6ZM-73 -45h6v6h-6ZM-66 -45h6v6h-6ZM-59 -45h6v6h-6ZM-52 -45h6v6h-6ZM-94 -38h6v6h-6ZM-87 -38h6v6h-6ZM-80 -38h6v6h-6ZM-73 -38h6v6h-6ZM-66 -38h6v6h-6ZM-59 -38h6v6h-6ZM-52 -38h6v6h-6ZM-94 -31h6v6h-6ZM-87 -31h6v6h-6ZM-80 -31h6v6h-6ZM-73 -31h6v6h-6ZM-66 -31h6v6h-6ZM-59 -31h6v6h-6ZM-52 -31h6v6h-6ZM-94 -24h6v6h-6ZM-87 -24h6v6h-6ZM-80 -24h6v6h-6ZM-73 -24h6v6h-6ZM-66 -24h6v6h-6ZM-59 -24h6v6h-6ZM-52 -24h6v6h-6ZM-94 -17h6v6h-6ZM-87 -17h6v6h-6ZM-80 -17h6v6h-6ZM-73 -17h6v6h-6ZM-66 -17h6v6h-6ZM-59 -17h6v6h-6ZM-52 -17h6v6h-6ZM-94 -10h6v6h-6ZM-87 -10h6v6h-6ZM-80 -10h6v6h-6ZM-73 -10h6v6h-6ZM-66 -10h6v6h-6ZM-59 -10h6v6h-6ZM-52 -10h6v6h-6ZM-94 -3h6v6h-6ZM-87 -3h6v6h-6ZM-80 -3h6v6h-6ZM-73 -3h6v6h-6ZM-66 -3h6v6h-6ZM-59 -3h6v6h-6ZM-52 -3h6v6h-6ZM-94 4h6v6h-6ZM-87 4h6v6h-6ZM-80 4h6v6h-6ZM-73 4h6v6h-6ZM-66 4h6v6h-6ZM-59 4h6v6h-6ZM-52 4h6v6h-6ZM-94 11h6v6h-6ZM-87 11h6v6h-6ZM-80 11h6v6h-6ZM-73 11h6v6h-6ZM-66 11h6v6h-6ZM-59 11h6v6h-6ZM-52 11h6v6h-6ZM-94 18h6v6h-6ZM-87 18h6v6h-6ZM-80 18h6v6h-6ZM-73 18h6v6h-6ZM-66 18h6v6h-6ZM-59 18h6v6h-6ZM-52 18h6v6h-6ZM-94 25h6v6h-6ZM-87 25h6v6h-6ZM-80 25h6v6h-6ZM-73 25h6v6h-6ZM-66 25h6v6h-6ZM-59 25h6v6h-6ZM-52 25h6v6h-6ZM-94 32h6v6h-6ZM-87 32h6v6h-6ZM-80 32h6v6h-6ZM-73 32h6v6h-6ZM-66 32h6v6h-6ZM-59 32h6v6h-6ZM-52 32h6v6h-6ZM-94 39h6v6h-6ZM-87 39h6v6h-6ZM-80 39h6v6h-6ZM-73 39h6v6h-6ZM-66 39h6v6h-6ZM-59 39h6v6h-6ZM-52 39h6v6h-6ZM-87 46h6v6h-6ZM-80 46h6v6h-6ZM-73 46h6v6h-6ZM-66 46h6v6h-6ZM-59 46h6v6h-6ZM-80 53h6v6h-6ZM-73 53h6v6h-6ZM-66 53h6v6h-6ZM60 -59h6v6h-6ZM67 -59h6v6h-6ZM74 -59h6v6h-6ZM53 -52h6v6h-6ZM60 -52h6v6h-6ZM67 -52h6v6h-6ZM74 -52h6v6h-6ZM81 -52h6v6h-6ZM46 -45h6v6h-6ZM53 -45h6v6h-6ZM60 -45h6v6h-6ZM67 -45h6v6h-6ZM74 -45h6v6h-6ZM81 -45h6v6h-6ZM88 -45h6v6h-6ZM46 -38h6v6h-6ZM53 -38h6v6h-6ZM60 -38h6v6h-6ZM67 -38h6v6h-6ZM74 -38h6v6h-6ZM81 -38h6v6h-6ZM88 -38h6v6h-6ZM46 -31h6v6h-6ZM53 -31h6v6h-6ZM60 -31h6v6h-6ZM67 -31h6v6h-6ZM74 -31h6v6h-6ZM81 -31h6v6h-6ZM88 -31h6v6h-6ZM46 -24h6v6h-6ZM53 -24h6v6h-6ZM60 -24h6v6h-6ZM67 -24h6v6h-6ZM74 -24h6v6h-6ZM81 -24h6v6h-6ZM88 -24h6v6h-6ZM46 -17h6v6h-6ZM53 -17h6v6h-6ZM60 -17h6v6h-6ZM67 -17h6v6h-6ZM74 -17h6v6h-6ZM81 -17h6v6h-6ZM88 -17h6v6h-6ZM46 -10h6v6h-6ZM53 -10h6v6h-6ZM60 -10h6v6h-6ZM67 -10h6v6h-6ZM74 -10h6v6h-6ZM81 -10h6v6h-6ZM88 -10h6v6h-6ZM46 -3h6v6h-6ZM53 -3h6v6h-6ZM60 -3h6v6h-6ZM67 -3h6v6h-6ZM74 -3h6v6h-6ZM81 -3h6v6h-6ZM88 -3h6v6h-6ZM46 4h6v6h-6ZM53 4h6v6h-6ZM60 4h6v6h-6ZM67 4h6v6h-6ZM74 4h6v6h-6ZM81 4h6v6h-6ZM88 4h6v6h-6ZM46 11h6v6h-6ZM53 11h6v6h-6ZM60 11h6v6h-6ZM67 11h6v6h-6ZM74 11h6v6h-6ZM81 11h6v6h-6ZM88 11h6v6h-6ZM46 18h6v6h-6ZM53 18h6v6h-6ZM60 18h6v6h-6ZM67 18h6v6h-6ZM74 18h6v6h-6ZM81 18h6v6h-6ZM88 18h6v6h-6ZM46 25h6v6h-6ZM53 25h6v6h-6ZM60 25h6v6h-6ZM67 25h6v6h-6ZM74 25h6v6h-6ZM81 25h6v6h-6ZM88 25h6v6h-6ZM46 32h6v6h-6ZM53 32h6v6h-6ZM60 32h6v6h-6ZM67 32h6v6h-6ZM74 32h6v6h-6ZM81 32h6v6h-6ZM88 32h6v6h-6ZM46 39h6v6h-6ZM53 39h6v6h-6ZM60 39h6v6h-6ZM67 39h6v6h-6ZM74 39h6v6h-6ZM81 39h6v6h-6ZM88 39h6v6h-6ZM53 46h6v6h-6ZM60 46h6v6h-6ZM67 46h6v6h-6ZM74 46h6v6h-6ZM81 46h6v6h-6ZM60 53h6v6h-6ZM67 53h6v6h-6ZM74 53h6v6h-6Z" fill="#15EEF2"/>
     </g></svg><section id="title-main"><nav class="pause-stack" aria-label="Main menu"><div class="pause-cap" data-row="0"><button data-cap type="button" id="title-continue"><span class="pause-face-label" data-icon="▶"><span class="pause-label-copy">Continue</span></span></button></div><div class="pause-cap" data-row="1"><button data-cap type="button" id="title-new"><span class="pause-face-label" data-icon="＋"><span class="pause-label-copy">New Game</span></span></button></div><div class="pause-cap" data-row="2"><button data-cap type="button" id="title-options"><span class="pause-face-label" data-icon="☷"><span class="pause-label-copy">Options</span></span></button></div><div class="pause-cap" data-row="3"><button data-cap type="button" id="title-credits"><span class="pause-face-label" data-icon="☆"><span class="pause-label-copy">Credits</span></span></button></div></nav></section><section id="title-confirm" hidden><p class="title-confirm-copy">Start a new game? Your existing Splash Heights progress will be replaced.</p><nav class="pause-stack" aria-label="Confirm new game"><div class="pause-cap" data-row="0"><button data-cap type="button" id="title-confirm-new"><span class="pause-face-label" data-icon="▶"><span class="pause-label-copy">Start New Game</span></span></button></div><div class="pause-cap" data-row="1"><button data-cap type="button" id="title-cancel"><span class="pause-face-label" data-icon="‹"><span class="pause-label-copy">Cancel</span></span></button></div></nav></section></div><p id="title-status" class="title-status" role="status" hidden></p><button id="title-retry" type="button" hidden>Try again</button></dialog>
-<script src="./main-menu.js?v=0.842.0-dev"></script>
+<script src="./main-menu.js?v=0.845.0-dev"></script>
 <canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Press Escape to pause."></canvas>
 <div id="basin-fade" style="position:fixed;inset:0;background:#12395c;opacity:0;pointer-events:none;z-index:1"></div>
 <div id="crawler-escape" hidden style="white-space:nowrap;pointer-events:none;position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:max(14%,calc(env(safe-area-inset-top) + 42px));overflow:hidden;background:#ffbd21;color:#10223d;border:2px solid #10223d;box-shadow:0 2px 0 #fff8;border-radius:12px;padding:6px 22px 11px;font:1000 clamp(17px,3.8vh,34px) system-ui;letter-spacing:.04em"><span class="prompt-glyph" aria-label="Spin"></span><i style="position:absolute;left:0;bottom:0;width:100%;height:6px;background:#10223d;transform-origin:left"></i></div>
@@ -551,7 +554,7 @@ const parkStartup=(()=>{
 })();
 </script>
 <script type="module">
-const gameScripts=["./audio.js?v=0.832.0-dev", "./progress.js?v=0.25.0-dev", "./slide-park.js?v=0.833.0-dev", "./arrival.js?v=0.25.0-dev", "./lands.js?v=0.551.0-dev", "./tutorial-terrain.js?v=0.815.0-dev", "./tutorial-arena.js?v=0.190.0-dev", "./food-splash-plan.js?v=0.492.0-dev", "./hub-splash-plan.js?v=0.680.0-dev", "./greybox.js?v=0.836.0-dev", "./park-enemies.js?v=0.832.0-dev", "./wardrobe-ui.js?v=0.490.0-dev", "./wave-spares.js?v=0.403.0-dev", "./lazy-spares.js?v=0.403.0-dev", "./spare-fleet.js?v=0.486.0-dev", "./bowl-lab.js?v=0.234.0-dev", "./thrower.js?v=0.740.0-dev", "./boss.js?v=0.634.0-dev", "./chase.js?v=0.622.0-dev", "./works-chase.js?v=0.835.0-dev", "./objective-compass.js?v=0.524.0-dev", "./completion.js?v=0.654.0-dev", "./controls-diagram.js?v=0.820.0-dev", "./death-screen.js?v=0.834.0-dev", "./game.js?v=0.842.0-dev"];
+const gameScripts=["./audio.js?v=0.832.0-dev", "./progress.js?v=0.25.0-dev", "./slide-park.js?v=0.833.0-dev", "./arrival.js?v=0.25.0-dev", "./lands.js?v=0.551.0-dev", "./tutorial-terrain.js?v=0.815.0-dev", "./tutorial-arena.js?v=0.190.0-dev", "./food-splash-plan.js?v=0.492.0-dev", "./hub-splash-plan.js?v=0.680.0-dev", "./greybox.js?v=0.836.0-dev", "./park-enemies.js?v=0.832.0-dev", "./wardrobe-ui.js?v=0.490.0-dev", "./wave-spares.js?v=0.403.0-dev", "./lazy-spares.js?v=0.403.0-dev", "./spare-fleet.js?v=0.486.0-dev", "./bowl-lab.js?v=0.234.0-dev", "./thrower.js?v=0.740.0-dev", "./boss.js?v=0.634.0-dev", "./chase.js?v=0.622.0-dev", "./works-chase.js?v=0.835.0-dev", "./objective-compass.js?v=0.524.0-dev", "./completion.js?v=0.654.0-dev", "./controls-diagram.js?v=0.820.0-dev", "./death-screen.js?v=0.834.0-dev", "./game.js?v=0.847.0-dev"];
 // Fetch source in parallel, but do not execute the whole classic-script chain
 // as a single main-thread task. The title can accept input between each script.
 for(const src of gameScripts){const link=document.createElement('link');link.rel='preload';link.as='script';link.href=src;document.head.append(link)}
@@ -565,7 +568,7 @@ const loadGame=async()=>{
   if(src.startsWith('./game.js'))await title?.buildSlot?.(2800,true);
   await loadClassic(src);await paintTurn();
  }
- return import('./view.js?v=0.837.0-dev');
+ return import('./view.js?v=0.847.0-dev');
 };
 parkStartup(loadGame);
 </script></body></html>

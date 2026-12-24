@@ -8,6 +8,8 @@ export async function parkAsset(name, install, revision){
     const url=new URL('./assets/'+name+'.glb',import.meta.url);
     if(revision)url.searchParams.set('v',revision);
     const {scene}=await new GLTFLoader().loadAsync(url.href);
+    // Let requests/decode overlap construction, but never install into a partial park.
+    if(globalThis.__parkBuildGate)await globalThis.__parkBuildGate;
     scene.name=name+' asset';
     scene.traverse(o=>{if(o.isMesh)o.receiveShadow=true});
     install(scene);

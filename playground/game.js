@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.842.0-dev';
+const buildVersion='0.847.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -2247,6 +2247,7 @@ function releaseStick(){
   stick.x=stick.z=stick.rawX=stick.rawZ=stick.offset=stick.time=stick.rate=0;
   stick.id=null;
   if(pad?.firstElementChild)pad.firstElementChild.style.transform='';
+  if(pad){pad.removeAttribute('data-floating');pad.style.left=pad.style.top=''}
 }
 function steer(e){
   const dx=e.clientX-stick.cx,dz=e.clientY-stick.cy;
@@ -2297,14 +2298,25 @@ window.addEventListener('pointermove',e=>{
 },true);
 for(const event of ['pagehide','orientationchange'])window.addEventListener(event,clearTouches);
 matchMedia('(orientation: portrait)').addEventListener?.('change',clearTouches);
-if(pad)pad.onpointerdown=e=>{
-  if(!claim(e,pad))return;
-  const r=pad.getBoundingClientRect();
+// First touch in the left movement zone owns a normal-sized floating stick.
+// A second left finger cannot steal movement or accidentally rotate the camera.
+function touchMovementZone(e){
+  if(e.pointerType!=='touch'||!pad?.getClientRects().length)return false;
+  const r=canvas.getBoundingClientRect(),footer=pad.parentElement?.getBoundingClientRect();
+  const left=Math.max(r.left,footer?.left??r.left),right=Math.min(r.right,footer?.right??r.right);
+  return e.clientX<=left+(right-left)*.48;
+}
+function beginStick(e,floating=e.pointerType==='touch'){
+  if(stick.id!==null){e.preventDefault();return false}
+  if(!claim(e,pad))return false;
   releaseStick();
-  Object.assign(stick,{id:e.pointerId,cx:r.left+r.width/2,cy:r.top+r.height/2,radius:.32*r.width,
-    anchorX:0,anchorZ:0,touch:e.pointerType==='touch'});
-  steer(e);
-};
+  const r=pad.getBoundingClientRect(),cx=floating?e.clientX:r.left+r.width/2,cy=floating?e.clientY:r.top+r.height/2;
+  if(floating){pad.style.left=cx+'px';pad.style.top=cy+'px';pad.setAttribute('data-floating','')}
+  Object.assign(stick,{id:e.pointerId,cx,cy,radius:floating?Math.max(34,Math.min(64,.38*r.width)):.32*r.width,
+    anchorX:0,anchorZ:0,touch:floating});
+  steer(e);return true;
+}
+if(pad)pad.onpointerdown=e=>beginStick(e);
 function followTravel(dt,p){
   if(stick.id===null)return;
   if(!followTouch||!stick.touch||labOn||crawlerLock()||manualLook||lookPointer!==null||scout||!padLookAllowed()||
@@ -2314,10 +2326,10 @@ function followTravel(dt,p){
     stick.time=stick.rate=0;return;
   }
   stick.time+=dt;
-  if(stick.time<.32)return;
+  if(stick.time<.45)return;
   const heading=Math.atan2(-p.vx,-p.vz)-angle;
   const delta=Math.atan2(Math.sin(heading),Math.cos(heading));
-  const speed=Math.sign(delta)*Math.min(.78,Math.max(0,Math.abs(delta)-.15)*1.45);
+  const speed=Math.sign(delta)*Math.min(.58,Math.max(0,Math.abs(delta)-.19)*1.2);
   stick.rate+=(speed-stick.rate)*(1-Math.exp(-6*dt));
   const turn=stick.rate*dt;
   // Counter-rotate just the touch vector. Manual look still steers normally.
@@ -3345,6 +3357,9 @@ if(jetButton){
 }
 let lastPointerType;
 canvas.onpointerdown=e=>{
+  // Classify only on initial contact. Even with a right thumb looking, a
+  // left touch can claim movement; each keeps its role across the centre.
+  if(touchMovementZone(e)){beginStick(e,true);return}
   if(swipe!==null)return;
   if(e.pointerType!=='mouse'){
     if(!claim(e,canvas))return;
@@ -5165,6 +5180,7 @@ async function startGame(createView,sceneReady){
   addEventListener('resize',resize);
   sceneReady();
   await startupFrame();
+  if(demo?.greybox)await view.prepareWorld?.();
   if(view.warmPool&&!demo?.active){
     // Run the complete pool render path while the loading card covers the
     // canvas. This includes the splash instances and transmission pass.
@@ -5173,7 +5189,8 @@ async function startGame(createView,sceneReady){
     splash(.5);render(0);
     reset(area);
   }
-  if(demo?.land){
+  const earlyHubContinue=globalThis.joelTitle?.requestedChoice==='continue'&&globalThis.joelTitle?.savedStop==='hub'&&demo?.greybox;
+  if(demo?.land&&!earlyHubContinue){
     // Basin Plaza is first seen after the entry path. Render it once under the
     // loading card so its shaders link now, not as a long frame on first arrival.
     const keep={x:player.x,y:player.y,z:player.z,cx,cy,cz,angle};

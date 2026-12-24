@@ -84,17 +84,17 @@ export function rockPart(mesh,kind,family,sidesOnly=false){
 }
 // Soften lighting seams on worn strata, but not the silhouette or the marked
 // non-rock vertices. Copied material batches otherwise keep their old normals.
-function wornNormals(geo,kinds,amount){
+function wornNormals(geo,kinds,amount,normalLimit){
   const p=geo.attributes.position,n=geo.attributes.normal;
   if(!n||!amount)return;
   if(n.array.constructor!==Float32Array){
     const flat=new Float32Array(n.count*3);
     for(let i=0;i<n.count;i++){flat[3*i]=n.getX(i);flat[3*i+1]=n.getY(i);flat[3*i+2]=n.getZ(i);}
     geo.setAttribute('normal',new T.BufferAttribute(flat,3));
-    return wornNormals(geo,kinds,amount);
+    return wornNormals(geo,kinds,amount,normalLimit);
   }
   const buckets=new Map();
-  for(let i=0;i<p.count;i++)if(kinds[i]){
+  for(let i=0;i<Math.min(p.count,normalLimit??p.count);i++)if(kinds[i]){
     const k=Math.round(p.getX(i)*512)+','+Math.round(p.getY(i)*512)+','+Math.round(p.getZ(i)*512);
     if(!buckets.has(k))buckets.set(k,[]);
     buckets.get(k).push(i);
@@ -114,7 +114,7 @@ function wornNormals(geo,kinds,amount){
   }
   n.needsUpdate=true;
 }
-export function stoneSkin(mesh,kind,family,filter,soften=.52,own=false){
+export function stoneSkin(mesh,kind,family,filter,soften=.52,own=false,normalLimit){
   if(!mesh?.isMesh||Array.isArray(mesh.material))return mesh;
   const g=own?mesh.geometry:mesh.geometry.clone(),n=g.attributes.position.count;
   const mask=new Uint8Array(n);
@@ -128,7 +128,7 @@ export function stoneSkin(mesh,kind,family,filter,soften=.52,own=false){
   }
   if(!count){if(!own)g.dispose();return mesh;}
   g.setAttribute('ssKind',new T.BufferAttribute(mask,1));
-  wornNormals(g,mask,soften);
+  wornNormals(g,mask,soften,normalLimit);
   mesh.geometry=g;mesh.material=finish(mesh.material);
   mesh.userData.stoneFamily=family;mesh.userData.stoneSamples=count;
   if(!mesh.name)mesh.name='Sandstone · '+family;
