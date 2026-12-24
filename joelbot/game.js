@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1021.0-dev';
+const buildVersion='0.1026.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.

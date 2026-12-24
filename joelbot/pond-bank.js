@@ -9,9 +9,9 @@ const FROM=-84.3,TO=-50.5,BACK=-115.1;
 // covered strip of the sheet back behind the joints. No triangle is removed, so it stays closed.
 // This runs in the install callback, before the first upload, so no version bump is needed. The moved
 // bytes are the ones pondSpineOccluders certifies: change this and rerun qa/certify.mjs for its hash.
-export function recess(sheet){
+export function recess(sheet,start=0,end=sheet.geometry.attributes.position.count){
   const p=sheet.geometry.attributes.position,n=sheet.geometry.attributes.normal;
-  for(let i=0;i<p.count;i++){
+  for(let i=start;i<Math.min(p.count,end);i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
     if(x<FROM||x>TO||y<22.5||y>30||z<-113.75||z>-112)continue;
     const t=smooth(Math.min(x-FROM,TO-x)/2);
@@ -42,7 +42,7 @@ const sheetAt=(y,z)=>{
 const ARCH={z0:-102.72,z1:-95.95,top:26.6};
 
 // Lay the blocks in a straightened wall (x=0 is the sheet); fitSpine bends them onto the real one.
-function spineBlocks(stone,rand){
+async function spineBlocks(stone,rand,work){
   let vertices=0;const over=[];
   const lay=(z,y,len,tall,front,arch=false)=>{
     const back=-.7,d=front-back;
@@ -62,6 +62,7 @@ function spineBlocks(stone,rand){
     for(const [from,to] of gap?[[-112.6,gap[0]],[gap[1],end]]:[[-112.6,end]]){
       let z=from-(from<-112?.9*rand():0);
       while(z<to-.3){
+        if(work.needed())await work("north spine blocks");
         let len=2.6+3.4*rand()**1.3;
         if(to-z-len<1.5)len=to-z;
         const c=z+len/2,room=32.35+.45*Math.sin(.6*c)-y;
@@ -77,11 +78,12 @@ function spineBlocks(stone,rand){
   return {vertices,over};
 }
 // How far the rock may stand out before it would swallow a vine that hangs against the sheet.
-function vineRoom(live){
+async function vineRoom(live,work){
   const Z=-113.5,Y=21,W=49,H=27,room=new Float32Array(W*H).fill(9);
   for(const name of ['Canopy_east','Planting_east']){
     const p=live.getObjectByName?.(name)?.geometry.attributes.position;
     if(p)for(let i=0;i<p.count;i++){
+      if(i%2048===0&&work.needed())await work("north vines");
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
       if(x>-84||x<-88.5||y<Y||y>34||z<Z||z>-89.5)continue;
       const clear=x+80-sheetAt(y,z);
@@ -98,10 +100,11 @@ function vineRoom(live){
     return mix(mix(Math.min(1.2,room[q]),Math.min(1.2,room[q+1]),c-k),mix(Math.min(1.2,room[q+W]),Math.min(1.2,room[q+W+1]),c-k),r-j);
   };
 }
-function fitSpine(g,{vertices,over},vines){
+async function fitSpine(g,{vertices,over},vines,work){
   const p=g.attributes.position,first=p.count-vertices,ids=[],flat=new Float32Array(p.count);
   let v=first;
   for(const [n,arch] of over)for(const end=v+n;v<end;v++){
+    if(v%1024===0&&work.needed())await work("north fitting");
     const x=p.getX(v);let y=p.getY(v),z=p.getZ(v);
     flat[v]=x;
     if(y<ARCH.top&&z>ARCH.z0&&z<ARCH.z1){
@@ -114,7 +117,7 @@ function fitSpine(g,{vertices,over},vines){
       mix(.14,Math.max(.16,along(REACH,z)+.16-sheet),smooth((y-23.4)/2))*smooth((-90.4-z)/4.5)));
     p.setXYZ(v,-80+sheet+(x>0?room*(1-Math.exp(-1.6*x/room)):x),y,z);
   }
-  for(let t=0;t<g.index.count;t++)if(g.index.getX(t)>=first)ids.push(g.index.getX(t));
+  for(let t=0;t<g.index.count;t++){if(t%3072===0&&work.needed())await work("north indices");if(g.index.getX(t)>=first)ids.push(g.index.getX(t))}
   // Only the new blocks need new normals; the north bank keeps its own.
   // Only positions are read by computeVertexNormals; keep the original
   // immutable position attribute and allocate a scratch normal/index only.
@@ -122,13 +125,15 @@ function fitSpine(g,{vertices,over},vines){
   const fit=new g.constructor();fit.setAttribute('position',p);fit.setIndex(ids);fit.computeVertexNormals();
   const a=fit.attributes.normal,n=g.attributes.normal;
   for(let i=first;i<p.count;i++)n.setXYZ(i,a.getX(i),a.getY(i),a.getZ(i));
+  if(work.needed())await work('north fitted normals');
   fit.deleteAttribute('position');fit.dispose();g.boundingBox=g.boundingSphere=null;
   return {first,sunk:q=>q.every(i=>flat[i]<-.12)};
 }
 
-export function pondBank(live){
+export async function pondBank(live,slice){
+  let budget=performance.now();const work=async name=>{await slice(name);budget=performance.now()};work.needed=()=>performance.now()-budget>=5;
   const sheet=live.getObjectByName?.('Scalloped_banks');
-  if(sheet)recess(sheet);
+  if(sheet)for(let i=0,count=sheet.geometry.attributes.position.count;i<count;i+=2048){recess(sheet,i,i+2048);if(work.needed())await work("north sheet recess")}
   const {stone,mesh,rand}=quarry();
   // Slow swells, so the face has bays and noses instead of one plane.
   const swell=x=>.24*Math.sin(.43*x+.8)+.13*Math.sin(1.07*x-.6);
@@ -140,6 +145,7 @@ export function pondBank(live){
     const thin=k%3===1,rise=thin?.42+.2*rand():.85+.8*rand();
     let x=FROM-(k%2?1.1:0)-.8*rand();
     while(x<TO){
+      if(work.needed())await work("north blocks");
       const len=2.3+3.6*rand()**1.4,cx=x+len/2,room=crest(cx)-y;
       if(room>.4){
         const ends=smooth(Math.min(cx-FROM+1,TO+1-cx)/3);
@@ -152,11 +158,13 @@ export function pondBank(live){
     }
     y+=rise;
   }
-  const spine=spineBlocks(stone,rand);
-  const bank=mesh('Battery Pond · north bank sandstone',live),g=bank.geometry,p=g.attributes.position,keep=[],{first,sunk}=fitSpine(g,spine,vineRoom(live));
+  const spine=await spineBlocks(stone,rand,work);if(work.needed())await work("north spine blocks");
+  const bank=mesh('Battery Pond · north bank sandstone',live),g=bank.geometry,p=g.attributes.position,keep=[];if(work.needed())await work('north mesh');
+  const vines=await vineRoom(live,work),{first,sunk}=await fitSpine(g,spine,vines,work);
   // Faces in or behind the authored sheet are dropped; that sheet stays closed behind every joint.
   const ix=g.index;
   for(let t=0;t<ix.count;t+=3){
+    if(t%3072===0&&work.needed())await work("north triangles");
     const a=ix.getX(t),b=ix.getX(t+1),c=ix.getX(t+2);
     if(a<first){
       if(!(((0+p.getZ(a))+p.getZ(b)+p.getZ(c))/3<-113.55&&p.getY(a)<29.7&&p.getY(b)<29.7&&p.getY(c)<29.7))keep.push(a,b,c);

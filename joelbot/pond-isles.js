@@ -25,9 +25,11 @@ function slide(isles,p,i){
   return s;
 }
 // Reeds and ferns keep their feet in the mud and rise with the ground above it.
-export function bendPlanting(mesh,isles,bed){
+export async function bendPlanting(mesh,isles,bed,slice){
+  let budget=performance.now();
   const p=mesh.geometry.attributes.position;
   for(let i=0;i<p.count;i++){
+    if(i%1024===0&&performance.now()-budget>=5){await slice(mesh.name+" bend chunk");budget=performance.now()}
     const s=slide(isles,p,i),foot=p.getY(i);
     // Every stem starts in the bank or the floor below it, not in open water.
     if(foot<21.6&&foot>21.3){p.setY(i,Math.min(foot,bed.at(p.getX(i),p.getZ(i))-.06));continue}
@@ -345,7 +347,7 @@ function inside(line,x,z){
   return hit;
 }
 // Whole blades rooted on the landing, gathered into the tufts they grow in.
-export function grassTufts(meshes,line){
+function* grassTuftSteps(meshes,line){
   const blades=[];
   const xs=line.map(q=>q[0]),zs=line.map(q=>q[1]),x0=Math.min(...xs)-1,x1=Math.max(...xs)+1,z0=Math.min(...zs)-1,z1=Math.max(...zs)+1;
   for(const mesh of meshes){
@@ -357,13 +359,15 @@ export function grassTufts(meshes,line){
       if(weld.has(key))up.set(i,root(weld.get(key)));else weld.set(key,i);
     };
     for(let t=0;t<index.count;t+=3){
+      if(t%3072===0)yield;
       const a=index.getX(t),x=p.getX(a),z=p.getZ(a);if(x<x0||x>x1||z<z0||z>z1||p.getY(a)<21.6)continue;
       const q=[a,index.getX(t+1),index.getX(t+2)];q.forEach(add);tris.push(q);
       up.set(root(q[1]),root(q[0]));up.set(root(q[2]),root(q[0]));
     }
-    const all=new Map();
+    yield;const all=new Map();
     for(const q of tris){const r=root(q[0]);if(!all.has(r))all.set(r,[]);all.get(r).push(q)}
-    for(const list of all.values()){
+    let lists=0;for(const list of all.values()){
+      if(lists++%128===0)yield;
       const ids=[...new Set(list.flat())],low=Math.min(...ids.map(i=>p.getY(i))),high=Math.max(...ids.map(i=>p.getY(i)));
       const feet=ids.filter(i=>p.getY(i)<low+.02),mean=(f,of)=>of.reduce((s,i)=>s+f(i),0)/of.length;
       const x=mean(i=>p.getX(i),feet),z=mean(i=>p.getZ(i),feet),green=mean(i=>c.getY(i),ids);
@@ -376,6 +380,7 @@ export function grassTufts(meshes,line){
   // potentially adjacent cells instead of every blade pair.
   const cell=GRASS.reach, bins=new Map(), key=(x,z)=>x+','+z;
   for(let i=0;i<blades.length;i++){
+    if(i%128===0)yield;
     const b=blades[i],k=key(Math.floor(b.x/cell),Math.floor(b.z/cell));
     if(!bins.has(k))bins.set(k,[]);bins.get(k).push(i);
   }
@@ -386,9 +391,11 @@ export function grassTufts(meshes,line){
     }
     ids.sort((a,b)=>a-b);return ids.map(i=>blades[i]);
   };
-  const tufts=[],left=new Set(blades),near=new Map(blades.map(b=>[b,neighbors(b)]));
+  const tufts=[],left=new Set(blades),near=new Map();
+  for(let i=0;i<blades.length;i++){if(i%128===0)yield;const b=blades[i];near.set(b,neighbors(b))}
   const degrees=new Map(blades.map(b=>[b,near.get(b).length]));
   while(left.size){
+    yield;
     // Counts are updated as a tuft is removed. Iteration order and strict
     // greater-than tie break preserve the exact original selection.
     let best=null,most=0;for(const b of left){const n=degrees.get(b);if(n>most){most=n;best=b}}
@@ -408,16 +415,18 @@ export function grassTufts(meshes,line){
   }
   return tufts;
 }
-export function isleGrass(root,reeds,origin){
+export function grassTufts(meshes,line){const steps=grassTuftSteps(meshes,line);let q;do{q=steps.next()}while(!q.done);return q.value}
+export async function isleGrass(root,reeds,origin,slice){
+  let budget=performance.now();const work=async name=>{await slice(name);budget=performance.now()};const needed=()=>performance.now()-budget>=5;
   const group=new T.Group(),meshes=[],stats={tufts:0,triangles:0,islands:[]};
   group.name='Pond island grass';group.userData.isleGrass=stats;
   root.traverse(m=>{if(m.isMesh&&/^Planting/.test(m.name))meshes.push(m)});
-  const kinds=grassTufts(meshes,reeds.lowLanding.outline);stats.kinds=kinds.length;
+  const steps=grassTuftSteps(meshes,reeds.lowLanding.outline);let q;do{q=steps.next();if(!q.done&&needed())await work("isleGrass gather")}while(!q.done);const kinds=q.value;stats.kinds=kinds.length;
   // A lone blade is not a tuft.
   const full=kinds.filter(t=>t.blades>2||t.I.length>=36),pool=full.length?full:kinds;if(!pool.length)return group;
   // Ground that is already planted keeps what it has.
   const cell=.3,taken=new Set(),spot=(x,z)=>Math.round(x/cell)*4096+Math.round(z/cell);
-  for(const {geometry:{attributes:{position:p}}} of meshes)for(let i=0;i<p.count;i++)if(p.getY(i)>21.95&&p.getY(i)<24.2)taken.add(spot(p.getX(i),p.getZ(i)));
+  for(const {geometry:{attributes:{position:p}}} of meshes)for(let i=0;i<p.count;i++){if(i%2048===0&&needed())await work("isleGrass occupancy");if(p.getY(i)>21.95&&p.getY(i)<24.2)taken.add(spot(p.getX(i),p.getZ(i)))}
   // Clear of trunks, terminals, the battery and the straight run of both loose cables.
   const {slot,first,second}=reeds.relay,local=(q,r)=>[q.x-origin,q.z,r];
   const keep=[...reeds.trunks.map(b=>local(b,b.r+.3)),local(reeds.pedestal,.85),local(reeds.seed,.85),
@@ -431,6 +440,7 @@ export function isleGrass(root,reeds,origin){
     let seed=9001+s.seed*733;const random=()=>(seed=(seed*16807)%2147483647)/2147483647;
     const P=[],N=[],C=[],I=[],placed=[],area=Math.PI*s.radius*s.radius,want=Math.round(Math.min(64,2.1*area));
     for(let tries=0;tries<want*14&&placed.length<want;tries++){
+      if(tries%8===0&&needed())await work("isleGrass planting");
       const a=6.2832*random(),k=.9*Math.sqrt(random()),r=k*s.rim(a),x=s.x+r*Math.cos(a),z=s.z+r*Math.sin(a);
       // Thick drifts with open turf between, and only a few strays out on the sand.
       const drift=wave(1.6*x+3,1.6*z),edge=turfEdge(s,a),chance=random();

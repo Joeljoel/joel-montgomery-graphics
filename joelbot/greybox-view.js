@@ -1,3 +1,4 @@
+import {waveTerrainCover} from './wave-terrain-cover.js?v=0.1025.0-dev';
 import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.982.0-dev';
@@ -57,7 +58,7 @@ import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.982.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
-import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.998.0-dev';
+import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.1024.0-dev';
 import {wheelSkyline} from './wheel-skyline.js?v=0.1004.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
 import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.883.0-hubcorner1';
@@ -86,9 +87,9 @@ import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {pondEntrance} from './pond-entrance.js?v=0.996.0-dev';
-import {pondBank} from './pond-bank.js?v=0.996.0-dev';
+import {pondBank} from './pond-bank.js?v=0.1023.0-dev';
 import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.935.0-dev';
-import {pondSouth} from './pond-south.js?v=0.996.0-dev';
+import {pondSouth} from './pond-south.js?v=0.1022.0-dev';
 import {pondDivide} from './pond-divide.js?v=0.1005.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.937.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.951.0-palmterrace';
@@ -2049,7 +2050,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       await slice('prepare');
       for(const m of meshes){
         if(/^Shoals/.test(m.name)){bendIsles(m,isles,R.bed,[R.ridge.outline,R.lowLanding.outline]);await slice(m.name+' bend')}
-        else if(/^Planting/.test(m.name)){bendPlanting(m,isles,R.bed);await slice(m.name+' bend')}
+        else if(/^Planting/.test(m.name)){await bendPlanting(m,isles,R.bed,slice);await slice(m.name+' bend')}
       }
       for(const m of meshes){
         if(/^(Scalloped|South_spill|Shoals)/.test(m.name))
@@ -2063,12 +2064,12 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       });
       await slice('stone and terminals');
       stage.add(pondGrowth(R,O));await slice('pondGrowth');
-      stage.add(isleGrass(root,R,O));await slice('isleGrass');
+      stage.add(await isleGrass(root,R,O,slice));await slice('isleGrass');
       for(const m of meshes)if(/^Planting/.test(m.name)){roundReeds(m,isles);await slice(m.name+' round')}
-      pondBank(stage);await slice('pondBank');
+      await pondBank(stage,slice);await slice('pondBank');
       const crown=root.getObjectByName('Canopy_east');if(crown)leafFig(crown);await slice('leafFig north');
       if(crown)leafFig(crown,SOUTH_FIG);await slice('leafFig south');
-      pondSouth(stage);await slice('pondSouth');
+      await pondSouth(stage,slice);await slice('pondSouth');
       await pondDivide(stage,slice);await slice('pondDivide normals');
       // After pondSouth: the wall stone and its camera grid are fitted to the authored vines.
       if(crown)leafIvy(crown);await slice('leafIvy');
@@ -3016,6 +3017,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;const LD=CN.landing2,approachSegs=CN.approach.slice(1).map((b,i)=>[CN.approach[i],b]);
   yield;const nearApproach=routeTester(approachSegs);
   yield;const paleC=new T.Color(0xe6dcc6);
+  yield;let waveTerrain=null;
   // Feather the ochre and olive river shoulders into the lawn before painting the paths.
   yield;const silt=new T.Color(0x846c53),loam=new T.Color(0xb7966d),moss=new T.Color(0x859648);
   yield;{
@@ -3098,7 +3100,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     // Each grid vertex belongs to up to four adjacent cells. Test the
     // exact same polygon once per vertex instead of once per cell corner.
-    yield;const plateauMask=new Uint8Array(nx*nz);
+    yield;const plateauMask=new Uint8Array(nx*nz),waveQuads=new Uint8Array((nx-1)*(nz-1));
     for(let j=0;j<nz;j++)for(let i=0;i<nx;i++)plateauMask[j*nx+i]=Number(GM.onPlateau(P.x0+i,P.z0+j));
     yield;const inside=(i,j)=>plateauMask[j*nx+i];
     yield;for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){
@@ -3109,7 +3111,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(along>0&&along<length+.5&&Math.abs(cross-1.4)<1.12){
         samples.add(a).add(b).add(c).add(e);
         sampleBank([a,c,b]);sampleBank([b,c,e]);
-      }else idx.push(a,c,b,b,c,e);
+      }else{idx.push(a,c,b,b,c,e);waveQuads[j*(nx-1)+i]=1}
     }
     yield;for(const i of cuts.values())samples.add(i);
     yield;for(const i of samples){
@@ -3139,7 +3141,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       for(const {corners,height} of r.bays)shade.slab(corners,height-.075,'Canopy boardwalk decks');
     yield;boardwalks.build();
     yield;dryReach.prepare(geo);
-    yield;const land=new T.Mesh(geo,new T.MeshPhongMaterial({vertexColors:true,shininess:6}));yield;dryReach.shoreline(land.material);yield;land.receiveShadow=true;yield;live.add(land);yield;land.name='Canopy Court terrain';yield;staticSpatialBatch(land,32);  // live: bake(g) would overwrite the vertex colours
+    yield;const land=new T.Mesh(geo,new T.MeshPhongMaterial({vertexColors:true,shininess:6}));yield;dryReach.shoreline(land.material);yield;land.receiveShadow=true;yield;live.add(land);yield;land.name='Canopy Court terrain';yield;const terrainCells=staticSpatialBatch(land,32);yield;waveTerrain=waveTerrainCover(land,terrainCells,{x0:P.x0,z0:P.z0,nx,nz,quads:waveQuads});  // live: bake(g) would overwrite the vertex colours
     // Seal the narrow joint between the sampled terrain and the curved pool wall.
     yield;for(const b of d.recess.walls){
       yield;if(b.x-O<39||b.z>-18.5)continue;
@@ -5479,8 +5481,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     function wavePatchMask(camera){
       surface.updateWorldMatrix(true,false);camera.updateMatrixWorld();
       wavePatchFrustum.setFromProjectionMatrix(wavePatchMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(surface.matrixWorld));
-      let n=0;
+      let n=0,hidden=0;const terrain=waveTerrain?.begin(camera,surface);
       for(let i=0;i<wavePatchBoxes.length;i++)if(wavePatchFrustum.intersectsBox(wavePatchBoxes[i].box)){
+        if(terrain&&waveTerrain.hides(wavePatchBoxes[i].box)){hidden++;continue}
         wavePatchActive[n++]=i;
         if(n>=wavePatchBoxes.length*.80)return null;
       }
@@ -5496,7 +5499,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // Only foam/waterfall contact reads the rendered height attribute.
     // Off-frustum vertices still have the exact current Float32 height on demand.
     const heightAttribute={getY(k){
-      if(!patchMask||patchMask[k])return xyz.getY(k);
+      if(!patchMask||patchMask[k]||!Number.isInteger(k)||k<0||k>=NV)return xyz.getY(k);
       const {u,floorY}=rows[Math.floor(k/(cols+1))],swell=W.sample(u,crossAt[k],patchT,patchAmount,marginAt[k],lookupSample);
       const wash=Math.min(1,(o.waterU-patchEdge)/1.2)*fade((o.waterU+1.6-u)/1.6);
       const wet=u-patchEdge+scallopAt[k]*patchSoak+lookupSample.bend*wash;
@@ -5602,6 +5605,10 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       patchMask=camera&&on&&amount<=1&&Number.isFinite(t)&&Math.abs(t)<1e7?wavePatchMask(camera):null;
       patchT=t;patchAmount=amount;patchEdge=edge;patchBack=back;patchSoak=soak;
       const mask=patchMask;
+      if(mask&&patchHi<=patchLo){
+        if(prof){prof.terrainSkipped=(prof.terrainSkipped||0)+1;prof.surfaceFrames=(prof.surfaceFrames||0)+1}
+        return;
+      }
       if(prof)prof.patchVertices=(prof.patchVertices||0)+(mask?mask.reduce((a,b)=>a+b,0):NV);
       for(let r=0;r<rows.length;r++){
         const {u,base,floorY}=rows[r],[tr,tg,tb]=tint[r];
