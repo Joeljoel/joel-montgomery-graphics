@@ -1515,13 +1515,28 @@ null].map((spot,i,spots)=>{
   // Dry ground height anywhere in the pond: 22 but for the ridge and the raised shoulders.
   const pondTop=(x,z)=>pondRidge.contains(x,z)?pondRidge.topAt(x,z):pondHills.find(b=>b.contains(x,z))?.topAt(x,z)??22;
   const onIsle=(p,s)=>d.aboard(p,s)||!!s.hill&&d.aboard(p,s.hill);
-  reeds.water={x:origin-81.5,z:-89.5,w:85,d:49,surface:21.9,h:18.5,
-    contains:(X,z)=>pondBounds(X-origin,z)&&!dry.some(s=>(s.shore||s.contains)(X,z))&&!pondRidge.contains(X,z)};
+  // All dry-island shore closures use fixed authored bounds. Index their
+  // enclosing cells once; keep the original shape predicates and order.
+  const shoreSize=8,shorePad=1e-7,shoreRanges=dry.map(s=>({
+    x0:Math.floor((s.x-origin-s.w/2-shorePad)/shoreSize),x1:Math.floor((s.x-origin+s.w/2+shorePad)/shoreSize),
+    z0:Math.floor((s.z-s.d/2-shorePad)/shoreSize),z1:Math.floor((s.z+s.d/2+shorePad)/shoreSize),s}));
+  const shoreX=Math.min(...shoreRanges.map(r=>r.x0)),shoreZ=Math.min(...shoreRanges.map(r=>r.z0)),
+    shoreW=Math.max(...shoreRanges.map(r=>r.x1))-shoreX+1,shoreD=Math.max(...shoreRanges.map(r=>r.z1))-shoreZ+1,
+    shoreCells=Array.from({length:shoreW*shoreD},()=>[]);
+  for(const r of shoreRanges)for(let i=r.x0;i<=r.x1;i++)for(let j=r.z0;j<=r.z1;j++)
+    shoreCells[(j-shoreZ)*shoreW+i-shoreX].push(r.s);
+  const indexedShore=(X,z)=>{
+    if(!pondBounds(X-origin,z))return false;
+    const i=Math.floor((X-origin)/shoreSize)-shoreX,j=Math.floor(z/shoreSize)-shoreZ;
+    const a=i>=0&&i<shoreW&&j>=0&&j<shoreD?shoreCells[j*shoreW+i]:null;
+    return !(a?.some(s=>(s.shore||s.contains)(X,z)))&&!pondRidge.contains(X,z);
+  };
+  reeds.water={x:origin-81.5,z:-89.5,w:85,d:49,surface:21.9,h:18.5,contains:indexedShore};
   // Contoured pond floor. One coarse grid for the drawn bed and the diver's floor, built on first use.
   // It rolls gently, climbs towards the rock banks and stays low and clear under both nets.
   const pondBed=reeds.bed={x0:-125,z0:-115,step:1.25,nx:71,nz:41,grid:null,bankY:pondBankY,
     clear(x,z){
-      const far=Math.min(...reeds.nets.map(n=>{const a=x-n.x,b=z-n.z;return hyp(a*n.nx+b*n.nz,Math.max(0,Math.abs(b*n.nx-a*n.nz)-n.half))}));
+      let far=Infinity;for(const n of reeds.nets){const a=x-n.x,b=z-n.z;far=Math.min(far,hyp(a*n.nx+b*n.nz,Math.max(0,Math.abs(b*n.nx-a*n.nz)-n.half)))}
       const t=clamp((far-3.5)/3.5);return t*t*(3-2*t);
     },
     build(){
@@ -1544,11 +1559,11 @@ null].map((spot,i,spots)=>{
     at(x,z){
       let y=this.floor(x,z);
       for(const {plan:s} of dry){
-        if(!s)continue;const dx=x-s.x,dz=z-s.z,r=hyp(dx,dz);if(r>s.radius*1.25+3.6)continue;
+        if(!s)continue;const dx=x-s.x,dz=z-s.z,reach=s.radius*1.25+3.6;if(Math.abs(dx)>reach+1e-8||Math.abs(dz)>reach+1e-8)continue;const r=hyp(dx,dz);if(r>reach)continue;
         const a=Math.atan2(dz,dx);y=Math.max(y,pondBankY((r-s.rim(a))/s.spread(a)));
       }
       if(x> -110&&x< -91&&z> -112&&z< -92){
-        let d=9;for(const line of [ridgePlan.hill,ridgePlan.landing])for(const q of line)d=Math.min(d,hyp(q[0]-x,q[1]-z));
+        let d=9;for(const line of [ridgePlan.hill,ridgePlan.landing])for(const q of line){const dx=q[0]-x,dz=q[1]-z;if(Math.abs(dx)>d+1e-8||Math.abs(dz)>d+1e-8)continue;d=Math.min(d,hyp(dx,dz))}
         y=Math.max(y,pondBankY(d));
       }
       return y;
@@ -3932,8 +3947,13 @@ null].map((spot,i,spots)=>{
       const j0=Math.max(0,Math.floor((Math.min(az,b[1])-R-GR.z0)/GR.s)),j1=Math.min(GR.nz-1,Math.ceil((Math.max(az,b[1])+R-GR.z0)/GR.s));
       for(let j=j0;j<=j1;j++){const z=GR.z0+j*GR.s;for(let k=i0;k<=i1;k++){const x=GR.x0+k*GR.s;let t=((x-ax)*dx+(z-az)*dz)/l2;t=t<0?0:t>1?1:t;
         const px=ax+dx*t-x,pz=az+dz*t-z,q=px*px+pz*pz,c=j*GR.nx+k;if(q<d2[c]){d2[c]=q;si[c]=i;st[c]=t}}}}
-    return c=>{const i=si[c];if(i<0)return FAR;const a=line[i],b=line[(i+1)%n],t=st[c],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
-      return {d:Math.sqrt(d2[c]),f:a[2]+(b[2]-a[2])*t,tx:(b[0]-a[0])/l,tz:(b[1]-a[1])/l,i,t}};
+    const tx=new Float64Array(n),tz=new Float64Array(n),df=new Float64Array(n);
+    for(let i=0;i<(closed?n:n-1);i++){const a=line[i],b=line[(i+1)%n],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      tx[i]=(b[0]-a[0])/l;tz[i]=(b[1]-a[1])/l;df[i]=b[2]-a[2]}
+    // Each field owns a distinct scratch record, consumed synchronously by terrainExact.
+    const q={d:0,f:0,tx:0,tz:0,i:0,t:0};
+    return c=>{const i=si[c];if(i<0)return FAR;const a=line[i],t=st[c];
+      q.d=Math.sqrt(d2[c]);q.f=a[2]+df[i]*t;q.tx=tx[i];q.tz=tz[i];q.i=i;q.t=t;return q};
   }
   const fL=field(LOOP,true),fS=field(SRC,false),fI=field(INL,false,12),fO=field(OUT,false,12);
   const shoreDistance=field(LAG.shore,true,6),deckDistance=field(plazaEdge,true,4);
@@ -3969,11 +3989,18 @@ null].map((spot,i,spots)=>{
       else if(e===eB){chan=8+mouth;flow={tx:inlet.dx,tz:inlet.dz}}else{chan=7;flow=Q}
     }else{const island=loopContains(x,z);h=LV.ground+(island?2.6*smoothT(clamp((e-1)/10)):1.1*smoothT(clamp((e-1)/9)))}
     if(e>=0&&x<58&&z>-58){const w=clamp((z+58)/8)*clamp((58-x)/6);if(w>0)h+=(entryH(x)-h)*w}
-    for(const p of PADS){const ox=Math.max(p.x0-x,0,x-p.x1),oz=Math.max(p.z0-z,0,z-p.z1),dist=p.outline?(ox>3||oz>3?Infinity:plazaContains(x,z)?0:deckDistance(c).d):Math.hypot(ox,oz);
-      const w=1-clamp(dist/p.blend);if(w>0&&e>=0)h+=(p.h-h)*smoothT(w)}
+    if(e>=0)for(const p of PADS){
+      const ox=Math.max(p.x0-x,0,x-p.x1),oz=Math.max(p.z0-z,0,z-p.z1);
+      if(!p.outline&&(ox>p.blend+1e-8||oz>p.blend+1e-8))continue;
+      const dist=p.outline?(ox>3||oz>3?Infinity:plazaContains(x,z)?0:deckDistance(c).d):Math.hypot(ox,oz);
+      const w=1-clamp(dist/p.blend);if(w>0)h+=(p.h-h)*smoothT(w)
+    }
     if(e>=0&&x>90)for(const p of CUTS){
-      const w=1-clamp(Math.hypot(Math.max(p.x0-x,0,x-p.x1),Math.max(p.z0-z,0,z-p.z1))/p.blend);
-      if(w>0&&h>p.h)h+=(p.h-h)*smoothT(w);
+      if(h<=p.h)continue;
+      const ox=Math.max(p.x0-x,0,x-p.x1),oz=Math.max(p.z0-z,0,z-p.z1);
+      if(ox>p.blend+1e-8||oz>p.blend+1e-8)continue;
+      const w=1-clamp(Math.hypot(ox,oz)/p.blend);
+      if(w>0)h+=(p.h-h)*smoothT(w);
     }
     // v0.93 shortcut plaza and stairs: flat at the deck height inside the outline and 1.2 beyond it, easing back to
     // the landform over 3 (raises the old dip north of the door, trims the knoll). Not over water (e>=0), not under

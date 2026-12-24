@@ -1,6 +1,6 @@
 // The empty hulls are distinct from NPC seats and the Palm service belt.
 // Positions are local to the greybox. Only a carried hull follows the player.
-function spareFleet(d){
+function spareFleet(d,reachCandidates){
   const wave=waveSpares(d),lazy=lazySpares(d),boats=[];
   // NPC follow-up: a reserved hull for every guest ring whose rider was spun off (Lazy River d.canopy.vacancies, Wave Pool
   // d.pools.wave.waves.vacancies). Each is that same ring: it keeps its lane or mooring, boards like any spare and is
@@ -90,7 +90,9 @@ function spareFleet(d){
   function clearReach(p,q){
     const dx=q.x+d.origin-p.x,dz=q.z-p.z,n=Math.ceil(Math.hypot(dx,dz)/.15);
     const cx=p.x+dx/2,cz=p.z+dz/2,rx=Math.abs(dx)/2+.1,rz=Math.abs(dz)/2+.1;
-    for(const b of d.platforms){
+    // Only the broadphase changes. Keep the old ordered reach and surface tests.
+    const candidates=reachCandidates?reachCandidates(cx,cz,rx,rz):d.platforms;
+    for(const b of candidates){
       if(b.broken||b.oneWay||Math.abs(b.x-cx)>b.w/2+rx||Math.abs(b.z-cz)>b.d/2+rz)continue;
       for(let j=1;j<=n;j++){
         const f=j/n,x=p.x+f*dx,z=p.z+f*dz,y=p.y+.58+(q.y+.36-p.y-.58)*f;

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.976.0-dev';
+const buildVersion='0.981.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -71,7 +71,7 @@ platforms.push(launchDeck,{x:0,z:-153.75,w:8,d:5.5,h:3.35},...cracked.tiles,aren
 const player = {};
 const practicePark=globalThis.createSlidePark?.(),lands=globalThis.createLands?.();
 const greybox=globalThis.createGreybox?.();
-if(greybox&&typeof spareFleet==='function')greybox.spares=spareFleet(greybox);
+if(greybox&&typeof spareFleet==='function')greybox.spares=spareFleet(greybox,(cx,cz,rx,rz)=>{const pad=1e-7;return footprintCameraBounds(greybox,cx-rx-pad,cx+rx+pad,cz-rz-pad,cz+rz+pad)});
 const bowlLab=globalThis.createBowlLab?.();
 // v0.430 Audio Lab: an opt-in listening hall east of the practice decks. Its module, manifest and audio are
 // fetched only when the lab is chosen (Jump to > Audio Lab or ?map=audio-lab). This floor lets the player stand
@@ -1203,7 +1203,7 @@ function pulseWall(a,dx,dy,dz,max,r,blocks=platforms,impact=null){
     }
   }
   test(wall);
-  for(const b of blocks){
+  for(const b of blocks===platforms?pulseCandidates(a.x,a.z,max*Math.abs(dx)+r,max*Math.abs(dz)+r):blocks){
     const before=limit;
     test(b);
     if(impact&&before>limit)impact.first=b;
@@ -1253,9 +1253,52 @@ function releasePulse(source){
 }
 // Use the local surface profile, including decks over water. An empty drop
 // is not water. The pulse may not retire a bot just because a path ends.
+let pulseGridDisabled=false;
 function pulseRegion(x,z,r){
-  return platforms.filter(b=>!b.broken&&Math.abs(b.x-x)<r+(b.w/2||b.radius||0)&&
+  const allowed=pulseCandidates(x,z,r,r);
+  return allowed.filter(b=>!b.broken&&Math.abs(b.x-x)<r+(b.w/2||b.radius||0)&&
     Math.abs(b.z-z)<r+(b.d/2||b.radius||0));
+}
+function pulseCandidates(x,z,rx,rz){
+  if(pulseGridDisabled)return platforms;
+  try{return pulseIndexed(x,z,rx,rz)}catch(error){
+    pulseGridDisabled=true;console.warn('Pulse grid unavailable; using original bodies',error);return platforms;
+  }
+}
+function pulseIndexed(x,z,rx,rz){
+  if(pulseGridDisabled||!demo?.greybox||footprintMode!=='grid'||footprintFailed||
+    ![x,z,rx,rz].every(Number.isFinite)||rx<0||rz<0)return platforms;
+  const special=demo.entryHeadlandFit?.wall;
+  if(footprintDirty||!footprintGrid||footprintGrid.reset!==resetId||footprintGrid.count!==platforms.length||footprintGrid.special!==special)footprintGrid=buildFootprintGrid(special);
+  // The wall solver adds the body radius before travel. Expand the query
+  // slightly so floating-point reassociation at exact edges cannot omit a hit.
+  const pad=1e-7+Number.EPSILON*8*Math.max(Math.abs(x),Math.abs(z),rx,rz);
+  rx+=pad;rz+=pad;
+  const G=footprintGrid,u0=Math.floor((x-rx)/footprintCell),u1=Math.floor((x+rx)/footprintCell),
+    v0=Math.floor((z-rz)/footprintCell),v1=Math.floor((z+rz)/footprintCell);
+  if(![u0,u1,v0,v1].every(Number.isSafeInteger)||(u1-u0+1)*(v1-v0+1)>64)return platforms;
+  const marks=G.pulseMarks??=new Uint32Array(platforms.length),id=G.pulseStamp=(G.pulseStamp||0)+1;
+  if(id>=0xffffffff){marks.fill(0);G.pulseStamp=0;return platforms}
+  // The wall solver uses radius when a dimension is zero. Include such
+  // unusual static bodies independently, alongside all dynamic bodies.
+  const extras=G.pulseExtras??=G.fixed.filter(({b})=>b.radius&&(!b.w||!b.d)).map(({i})=>i);
+  const indices=[];
+  const possible=b=>!(Math.abs(b.x-x)>rx+(b.w/2||b.radius||0)||Math.abs(b.z-z)>rz+(b.d/2||b.radius||0));
+  const include=k=>{if(marks[k]===id)return;marks[k]=id;if(possible(platforms[k]))indices.push(k)};
+  for(const k of G.fresh)include(k);
+  for(const k of extras)include(k);
+  for(let u=u0;u<=u1;u++)for(let v=v0;v<=v1;v++){const list=G.bins.get(u+','+v);if(list)for(const k of list)include(k)}
+  indices.sort((a,b)=>a-b);const result=indices.map(k=>platforms[k]);
+  // Check ordered candidate membership against the original body array
+  // after each rebuild and periodically in normal play. Fail open immediately.
+  const check=G.pulseChecks=(G.pulseChecks||0)+1;
+  if(footprintAudit||check<=4||check%120===0){
+    const original=platforms.filter(possible);
+    if(original.length!==result.length||original.some((b,i)=>b!==result[i])){
+      pulseGridDisabled=true;console.warn('Pulse grid mismatch; using original bodies');return platforms;
+    }
+  }
+  return result;
 }
 function pulseBed(blocks,x,z,ceiling){
   let h=-Infinity;
