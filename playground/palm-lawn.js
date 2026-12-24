@@ -73,19 +73,31 @@ function lawnField(guestEdge){
     [-146.1,-6.2,-146.1,-6.2,1],[-133.7,-6,-133.2,-6,1.05],[-137.7,-8.4,-137.7,-8.4,.6]
   ];
   const clamp=v=>Math.max(0,Math.min(1,v));
+  // The path edge depends only on the texture column. Keep the original
+  // arithmetic, with both slopes evaluated once per column.
+  const cols=Array.from({length:w},(_,i)=>{
+    const x=X0+(i+.5)/PX,t=clamp((-114-x)/14.4),[,near]=guestEdge(t,0),[,far]=guestEdge(t,1),e=.02;
+    const denom=v=>Math.hypot(1,(guestEdge(Math.min(1,t+e),v)[1]-guestEdge(Math.max(0,t-e),v)[1])/(28.8*e));
+    return {near,far,nearDen:denom(0),farDen:denom(1)};
+  });
+  const bedSegs=beds.map(([ax,az,bx,bz,r])=>{
+    const dx=bx-ax,dz=bz-az;
+    return {ax,az,dx,dz,r,l2:dx*dx+dz*dz||1,minX:Math.min(ax,bx),maxX:Math.max(ax,bx),minZ:Math.min(az,bz),maxZ:Math.max(az,bz)};
+  });
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const x=X0+(i+.5)/PX,z=Z0+(j+.5)/PX;
     const broad=noise(x*.17+9,z*.17+3),mid=noise(x*.47+31,z*.47+17),fine=noise(x*1.35+5,z*1.35+41);
     let bed=9;
-    for(const [ax,az,bx,bz,r] of beds){
-      const dx=bx-ax,dz=bz-az,t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1));
+    for(const {ax,az,dx,dz,r,l2,minX,maxX,minZ,maxZ} of bedSegs){
+      // This conservative AABB lower bound cannot improve the current distance.
+      if(Math.max(minX-x,x-maxX,minZ-z,z-maxZ,0)-r>bed+1e-9)continue;
+      const t=clamp(((x-ax)*dx+(z-az)*dz)/l2);
       bed=Math.min(bed,Math.hypot(x-ax-t*dx,z-az-t*dz)-r);
     }
     bed+=(mid-.5)*1.1+(fine-.5)*.7;
     // Outside the curved kerb. A thin crumbly joint, not another drawn stripe.
-    const t=clamp((-114-x)/14.4),[,near]=guestEdge(t,0),[,far]=guestEdge(t,1);
-    const e=.02,slope=(guestEdge(Math.min(1,t+e),near-z>0?0:1)[1]-guestEdge(Math.max(0,t-e),near-z>0?0:1)[1])/(28.8*e);
-    const across=Math.max(near-z,z-far)/Math.hypot(1,slope);
+    const {near,far,nearDen,farDen}=cols[i];
+    const across=Math.max(near-z,z-far)/(near-z>0?nearDen:farDen);
     const path=Math.hypot(Math.max(0,across),Math.max(0,-128.4-x))-.12+(fine-.5)*.2;
     const k=(j*w+i)*4;
     data[k]=255*clamp((broad*.6+mid*.4-.5)*1.9+.5);

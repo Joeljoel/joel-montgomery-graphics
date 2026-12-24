@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.847.0-dev';
+const buildVersion='0.852.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -952,7 +952,13 @@ let npcSpinId=0;
 let rotorTime=0,overheated=false,tumble=false,tumbleSpeed=0;
 let mouseSpin=false,spinHeld=0,extraTurns=0,dazed=0,corkscrew=false,hero=0;
 let saveJump=false;
+let touchSprint=false,touchSprintKick=false,touchSprintStarted=false,touchSpinUntil=0,touchCrouchUntil=0,touchChargedJump=false;
+const touchComboGrace=320;
+function clearTouchCombos(){touchSpinUntil=touchCrouchUntil=0;touchChargedJump=false}
+function setTouchSprint(on){touchSprint=!!on;touchSprintKick=!!on;touchSprintStarted=false;const b=document.querySelector('.controls [data-key=ShiftLeft]');if(b){b.toggleAttribute('data-latched',touchSprint);b.setAttribute('aria-pressed',String(touchSprint))}}
+
 function daze(duration=.55){
+  clearTouchCombos();setTouchSprint(false);
   if(!overheated||attack)globalThis.joelAudio?.rotor?.('cancel');
   tumble=duration===tumbleDuration;
   tumbleSpeed=tumble?Math.hypot(player.vx,player.vz):0;
@@ -990,6 +996,7 @@ function spinAttack(){
   if(demo?.wing?.ride||demo?.transfer||demo?.carrying||demo?.ascent||demo?.ride||demo?.launch)return;
   if(dazed||hero||chute||flight==='dive'||throwCounter)return;
   if(!health||attack>0||grip||vault||flight==='submerged')return;
+  touchSpinUntil=0;
   demo?.finishPress?.();
   npcSpinId++;
   rotorTime=spinHeld=extraTurns=0;overheated=false;attack=spinDuration;if(!globalThis.joelAudio?.rotor?.('start'))sound('spin');
@@ -2055,6 +2062,7 @@ function refreshMoves(){
   lastWall=null;
 }
 function resetMoves(){
+  clearTouchCombos();setTouchSprint(false);
   refreshMoves();
   chargedLaunch=mega=sprinting=false;
   landingAge=1;landingForce=brakeTime=0;
@@ -2110,7 +2118,7 @@ function nearLanding(){
   return player.vy<0&&platforms.some(b=>!b.broken&&inBounds(b,player.x,player.z)&&
     player.y>=b.h&&player.y-b.h<.6);
 }
-function jumpInput(){
+function jumpInput(fromTouch=false){
   if(throwCounter)return;
   if(flight==='submerged'){
     if(!plunge.lift){
@@ -2128,7 +2136,10 @@ function jumpInput(){
   const interrupt=attack>0;
   if(interrupt)finishTwist();
   if(vault||grace>0||!airborne||(!interrupt&&flight!=='hurt'&&nearLanding())){
-    if(crouching())mega=true;
+    const touchCharge=fromTouch&&touchCrouchUntil>=performance.now()&&!airborne&&!demo?.carrying&&!chute&&!grinding&&!slide&&flight==='ordinary'&&Math.hypot(player.vx,player.vz)<.9;
+    if(crouching()||touchCharge)mega=true;
+    // Latch only this touch jump's crouched intent until the buffered launch.
+    touchChargedJump=fromTouch&&(crouching()||touchCharge);touchCrouchUntil=0;
     jumpBuffer=.21;
   // Holding the battery or cable allows one jump from the ground per airtime: no air jump.
   }else if(canDouble&&!demo?.carrying){
@@ -2175,7 +2186,7 @@ function ctrlHeld(){return keys.has('ControlLeft')||keys.has('ControlRight')}
 function crouching(){
   return !demo?.carrying&&!chute&&ctrlHeld()&&!airborne&&!grinding&&!slide&&flight==='ordinary'&&Math.hypot(player.vx,player.vz)<.65;
 }
-function startDive(fromPad=false){
+function startDive(fromPad=false,fromTouch=false){
   if(demo?.carrying)return;
   if(demo?.spares?.rider){
     demo.spares.leave(player,flight==='float');
@@ -2198,7 +2209,8 @@ function startDive(fromPad=false){
   if(skim>0){skim=0;flight='float'}
   if(vault||flight==='dive'||(!airborne&&flight!=='float'))return;
   const surface=flight==='float';
-  corkscrew=airborne&&attack>0;
+  const bufferedSpin=fromTouch&&airborne&&touchSpinUntil>=performance.now()&&!dazed&&!hero;
+  corkscrew=airborne&&(attack>0||bufferedSpin);touchSpinUntil=touchCrouchUntil=0;if(corkscrew&&attack<=0)attack=.16;
   npcDiveId++;
   grip=null;
   dashTime=kickTime=flipTime=0;
@@ -2264,8 +2276,15 @@ function steer(e){
 function claim(e,node,key){
   if(paused||fitting||finale?.active||speaker==='counter'||fingers.has(e.pointerId))return false;
   e.preventDefault();
-  if(node!==canvas&&node.hasAttribute('data-held'))return false;
-  fingers.set(e.pointerId,{node,key});
+  if(node!==canvas&&node.hasAttribute('data-held')){
+    if(e.pointerType!=='touch')return false;
+    const owners=[...fingers].filter(([,h])=>h.node===node);
+    if(owners.some(([id])=>node.hasPointerCapture?.(id)))return false;
+    // Lost implicit capture must not leave an action marked held forever.
+    for(const [id] of owners)finishFinger(id,false);
+    node.removeAttribute('data-held');
+  }
+  fingers.set(e.pointerId,{node,key,touch:e.pointerType==='touch'});
   if(node!==canvas)node.setAttribute('data-held','');
   try{node.setPointerCapture(e.pointerId)}catch{}
   return true;
@@ -2273,11 +2292,16 @@ function claim(e,node,key){
 function finishFinger(id,fire=false){
   const hold=fingers.get(id);
   if(!hold)return;
-  const {node,key}=hold;
+  const {node,key,touch}=hold;
+  // A genuine release (not cancellation) arms a brief touch-only combo.
+  if(touch&&fire){
+    if(key==='KeyF'&&airborne&&attack>0&&!overheated&&!dazed)touchSpinUntil=performance.now()+touchComboGrace;
+    if(key==='ControlLeft'&&crouching())touchCrouchUntil=performance.now()+touchComboGrace;
+  }
   fingers.delete(id);node.removeAttribute('data-held');
-  if(node===pad)releaseStick();
+  if(node===pad){releaseStick();if(touchSprintStarted)setTouchSprint(false)}
   else if(node===canvas){swipe=null;endLook()}
-  else if(key)release(key);
+  else if(key&&key!=='TouchDash')release(key);
   else if(pulse.source==='touch:'+id){
     if(fire)releasePulse(pulse.source);else cancelPulse();
   }
@@ -2285,6 +2309,7 @@ function finishFinger(id,fire=false){
 }
 function clearTouches(){
   for(const id of fingers.keys())finishFinger(id);
+  clearTouchCombos();setTouchSprint(false);
 }
 for(const event of ['pointerup','pointercancel','lostpointercapture']){
   window.addEventListener(event,e=>{
@@ -2297,6 +2322,9 @@ window.addEventListener('pointermove',e=>{
   else if(e.pointerId===swipe&&e.target!==canvas)canvas.onpointermove(e);
 },true);
 for(const event of ['pagehide','orientationchange'])window.addEventListener(event,clearTouches);
+// Some mobile browsers lose a pointer-up during a native gesture. When no
+// physical touches remain, release any retained touch owners as a fallback.
+for(const event of ['touchend','touchcancel'])window.addEventListener(event,e=>{if(!e.touches.length){const ended=[...fingers].filter(([,h])=>h.touch);setTimeout(()=>{for(const [id,h] of ended)if(fingers.get(id)===h)finishFinger(id,false)},0)}}, {capture:true,passive:true});
 matchMedia('(orientation: portrait)').addEventListener?.('change',clearTouches);
 // First touch in the left movement zone owns a normal-sized floating stick.
 // A second left finger cannot steal movement or accidentally rotate the camera.
@@ -2517,7 +2545,7 @@ function openWardrobe(){
   document.body.classList.add('fitting');
   wardrobe.open(equipped);
 }
-function press(key){
+function press(key,fromTouch=false){
   if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling)return;
   if(finale?.active)return;
   // E can return without entering the held-key set: consume its edge for visuals too.
@@ -2593,8 +2621,8 @@ function press(key){
   }
   if(key==='KeyF')spinAttack();
   if(key==='Space'||key==='ControlLeft'||key==='ControlRight')demo?.finishPress?.();
-  if(key==='Space')jumpInput();
-  if(key==='ControlLeft'||key==='ControlRight')startDive(gamepad.keys.has(key));
+  if(key==='Space')jumpInput(fromTouch);
+  if(key==='ControlLeft'||key==='ControlRight')startDive(gamepad.keys.has(key),fromTouch);
   if(key==='ShiftLeft'||key==='ShiftRight')startDash();
   keys.add(key);
   if((key==='ControlLeft'||key==='ControlRight')&&crouching())globalThis.joelAudio?.warmChargedJump?.();
@@ -3257,8 +3285,19 @@ onkeydown=e=>{
   }
 };
 onkeyup=e=>{if(globalThis.joelTitle?.active)return;if(deathRun)deathScreen.keyup(e);if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();physicalKeys.delete(e.code);release(e.code)};
+function tapTouchDash(){
+  if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling||padInTransit()||demo?.carrying||fitting||speaker)return;
+  if(scout){press('ShiftLeft',true);return}
+  if(airborne||flight==='float'||flight==='submerged'){startDash();return}
+  if(flight!=='ordinary'||grinding||slide||skim||grip||vault||onLadder||chute)return;
+  setTouchSprint(!touchSprint);
+}
 document.querySelectorAll('[data-key]').forEach(b=>{
-  b.onpointerdown=e=>{if(claim(e,b,b.dataset.key))press(b.dataset.key)};
+  b.onpointerdown=e=>{
+    const touch=e.pointerType==='touch',key=b.dataset.key;
+    if(touch&&key==='ShiftLeft'&&!scout){if(claim(e,b,'TouchDash'))tapTouchDash();return}
+    if(claim(e,b,key))press(key,touch)
+  };
 });
 function beginLook(e){
   lookPointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;
@@ -3356,11 +3395,31 @@ if(jetButton){
   };
 }
 let lastPointerType;
+function nearbyTouchAction(e){
+  if(e.pointerType!=='touch'||e.clientX<innerWidth*.48)return null;
+  let best=null,distance=Infinity;
+  for(const b of document.querySelectorAll('.touch.controls button')){
+    if(b.disabled||!b.getClientRects().length)continue;
+    const r=b.getBoundingClientRect(),d=Math.hypot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2);
+    const edge=d-Math.min(r.width,r.height)/2;
+    if(edge<=12&&edge<distance){best=b;distance=edge}
+  }
+  return best;
+}
 canvas.onpointerdown=e=>{
+  // A near miss in the action cluster maps to precisely the closest button;
+  // the rest of the right side remains camera territory.
+  const near=nearbyTouchAction(e);if(near){near.onpointerdown?.(e);return}
+
   // Classify only on initial contact. Even with a right thumb looking, a
   // left touch can claim movement; each keeps its role across the centre.
   if(touchMovementZone(e)){beginStick(e,true);return}
-  if(swipe!==null)return;
+  if(swipe!==null){
+    // A new free right touch can recover a camera pointer that lost capture.
+    // If capture is still held, the original finger remains the camera owner.
+    if(e.pointerType==='touch'&&!canvas.hasPointerCapture?.(swipe))finishFinger(swipe);
+    else return;
+  }
   if(e.pointerType!=='mouse'){
     if(!claim(e,canvas))return;
     swipe=e.pointerId;edgeTurn=0;
@@ -3388,6 +3447,7 @@ canvas.onpointermove=e=>{
     if(!(e.buttons&1)){endLook();return}
   }
   if(e.pointerId!==lookPointer){
+    if(e.pointerId===swipe&&fingers.has(swipe)){beginLook(e);return}
     if(swipe===null&&e.pointerType==='mouse')beginLook(e);
     return;
   }
@@ -3513,6 +3573,7 @@ function updateSplashes(dt){
   }
 }
 function finishTwist(){
+  touchSpinUntil=0;
   if(attack)globalThis.joelAudio?.rotor?.('cancel');
   overheated=corkscrew=false;rotorTime=attack=extraTurns=spinHeld=0;
 }
@@ -3700,6 +3761,7 @@ function climb(dt){
   }
 }
 function land(){
+  touchSpinUntil=0;
   pulse.airUsed=false;pulse.hover=0;
   if(demo?.launch){
     demo.launch=0;demo.across=player.z<demo.fence;
@@ -4102,6 +4164,12 @@ function step(dt){
   if(pulse.source&&!canPulse())cancelPulse();
   sprintSoundDrive=0; // Default to silent on movement-owner early returns, e.g. cutscenes.
   if(gamepad.sprint&&(padInTransit()||onLadder||grinding||demo?.carrying))stopPadSprint();
+  if(touchSprint){
+    if(padInTransit()||onLadder||grinding||demo?.carrying||(!airborne&&flight!=='ordinary')||(touchSprintStarted&&!horizontal()&&!vertical()))setTouchSprint(false);
+    else if(horizontal()||vertical())touchSprintStarted=true;
+  }
+  if(!airborne)touchSpinUntil=0;
+  if(jumpBuffer<=0)touchChargedJump=false;
   if(stepThrowCounter(dt))return;
   // Hydraulic catch and throw use the station clock, including attack/recovery poses.
   if(demo?.greybox&&demo.active&&demo.works.chase?.holding&&health){
@@ -4309,7 +4377,7 @@ function step(dt){
   if(demo?.opening?.montage||demo?.opening?.notice)return;
   const relayLoad=demo?.greybox&&(demo.carrying==='battery'||demo.plugFrom?.startsWith('pond'));
   if(relayLoad){sprinting=false;sprintKick=0}
-  else if(!airborne)sprinting=!entering&&flight==='ordinary'&&(gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'));
+  else if(!airborne)sprinting=!entering&&flight==='ordinary'&&(touchSprint||gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'));
   updateSplashes(dt);
   for(let i=dust.length-1;i>=0;i--){
     const d=dust[i];
@@ -4396,8 +4464,8 @@ function step(dt){
   sprintLock=Math.max(0,sprintLock-dt);
   // Pad boosts need an edge. Landing, leaving a slide or leaving neutral
   // with a button held must never manufacture another ignition.
-  const ignite=gamepad.kick||(!running&&(keys.has('ShiftLeft')||keys.has('ShiftRight')));
-  gamepad.kick=false;
+  const ignite=touchSprintKick||gamepad.kick||(!running&&(keys.has('ShiftLeft')||keys.has('ShiftRight')));
+  gamepad.kick=false;if(startRun)touchSprintKick=false;
   if(startRun&&!airborne&&ignite&&!sprintLock){
     sprintKick=.30;sprintLock=.85;sound('sprint');exhaust('back',.86);
   }
@@ -4490,7 +4558,7 @@ function step(dt){
     const power=combo===1&&!keys.has('Space')?6.7:[0,8.4,9.65,11.1,12,13][combo];
     if(demo?.carrying){combo=1;mega=false;launch(6.4,'ordinary')}
     else if(mega){
-      const charged=crouching();
+      const charged=crouching()||touchChargedJump;touchChargedJump=false;
       launch((charged?16.4:11.7)+.52*(combo-1),'rebound',charged?'chargedJump':undefined);
       if(charged){chargedLaunch=true;exhaust('ground',1.38);hitPulse=.68}
       else puff();
@@ -5106,7 +5174,7 @@ function updateScore(elapsed){
     (!e.starter||waterClock>=e.wakeAt)&&(e.hunting||Math.hypot(e.x-player.x,e.y-player.y,e.z-player.z)<5.2)));
   const pace=riding?14:Math.hypot(player.vx,player.vz,player.vy*.46)+(waterBurst||plunge?.burst?7:0);
   audio.sprintExhaust?.(play&&!paused&&!fitting&&!riding&&!airborne&&flight==='ordinary'&&
-    (gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'))&&(horizontal()||vertical())?sprintSoundDrive:0);
+    (touchSprint||gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'))&&(horizontal()||vertical())?sprintSoundDrive:0);
   if(demo?.greybox&&demo.sliding?.orange&&finale&&!demo.completion.done)audio.warmFinale?.();
   audio.soundtrack?.(demo,player,{play:!!play,west,danger:!!danger,riding:!!riding,bossStation,chaseStation},elapsed);
   audio.score(pace,danger,elapsed,west,scene,phase);

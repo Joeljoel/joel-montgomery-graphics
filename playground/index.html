@@ -71,7 +71,7 @@ output{top:121px}
   #stick{position:relative;width:clamp(94px,32vw,150px);aspect-ratio:1;background:#0a355991;border:3px solid #fffe;border-radius:50%;box-shadow:inset 0 0 0 8px #fff2,0 4px #04356a66;display:grid;place-items:center}
   #stick::before{content:"";position:absolute;inset:-11px;border-radius:34%}
   #stick:not([data-held]){opacity:.66}
-  #stick[data-floating]{position:fixed;transform:translate(-50%,-50%);z-index:2}
+  #stick[data-floating]{position:fixed;transform:translate(-50%,-50%);z-index:2;pointer-events:none}
   /* Action targets are their own explicit circles; no overlapping pseudo hit areas. */
   .controls button::before{content:none}
   #stick[data-held]{border-color:#7affef;box-shadow:inset 0 0 0 8px #60fff044,0 0 12px #06496d}
@@ -82,6 +82,7 @@ output{top:121px}
   .controls [data-key=Space]{grid-area:jump;background:#ffbc21;color:#18365a;width:calc(1.18 * var(--b));height:calc(1.18 * var(--b))}
   .controls [data-key=KeyF]{grid-area:spin;background:#007597;width:calc(1.12 * var(--b));height:calc(1.12 * var(--b))}
   [data-key=ShiftLeft]{grid-area:dash}
+  .controls [data-key=ShiftLeft][data-latched]{background:#14a28b;color:#fff;border-color:#b3ffdf;box-shadow:inset 0 0 0 3px #b3ffdf55,0 0 11px #7affef}
   [data-key=ControlLeft]{grid-area:dive}
   [data-key=KeyE]{grid-area:use}
   .actions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 2.85 * var(--b));display:flex;gap:5px;white-space:nowrap}
@@ -378,7 +379,7 @@ body.pad #pause-menu #pad-insecure{display:none}
 </dialog>
 <footer><div class="keys"><kbd>W A S D</kbd> Move &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Shift</kbd> Sprint / dash &nbsp; <kbd>Ctrl</kbd> Crouch / slide / dive &nbsp; <kbd>F</kbd> Spin &nbsp; <kbd>E</kbd> Use &nbsp; <span id="mouse-hint" aria-live="polite">Esc to pause</span></div><div class="touch" id="stick" role="group" aria-label="Movement joystick"><span></span></div>
 <div class="touch controls">
-<button data-key="Space">Jump</button><button data-key="ShiftLeft">Dash</button>
+<button data-key="Space">Jump</button><button data-key="ShiftLeft" aria-pressed="false">Dash</button>
 <button data-key="ControlLeft">Dive</button><button data-key="KeyF">Spin</button>
 <button data-key="KeyE">Use</button><button id="water-pulse" aria-label="Hold to charge Pressure Pulse, release to fire">Pulse</button></div>
 </footer>
@@ -554,7 +555,7 @@ const parkStartup=(()=>{
 })();
 </script>
 <script type="module">
-const gameScripts=["./audio.js?v=0.832.0-dev", "./progress.js?v=0.25.0-dev", "./slide-park.js?v=0.833.0-dev", "./arrival.js?v=0.25.0-dev", "./lands.js?v=0.551.0-dev", "./tutorial-terrain.js?v=0.815.0-dev", "./tutorial-arena.js?v=0.190.0-dev", "./food-splash-plan.js?v=0.492.0-dev", "./hub-splash-plan.js?v=0.680.0-dev", "./greybox.js?v=0.836.0-dev", "./park-enemies.js?v=0.832.0-dev", "./wardrobe-ui.js?v=0.490.0-dev", "./wave-spares.js?v=0.403.0-dev", "./lazy-spares.js?v=0.403.0-dev", "./spare-fleet.js?v=0.486.0-dev", "./bowl-lab.js?v=0.234.0-dev", "./thrower.js?v=0.740.0-dev", "./boss.js?v=0.634.0-dev", "./chase.js?v=0.622.0-dev", "./works-chase.js?v=0.835.0-dev", "./objective-compass.js?v=0.524.0-dev", "./completion.js?v=0.654.0-dev", "./controls-diagram.js?v=0.820.0-dev", "./death-screen.js?v=0.834.0-dev", "./game.js?v=0.847.0-dev"];
+const gameScripts=["./audio.js?v=0.832.0-dev", "./progress.js?v=0.25.0-dev", "./slide-park.js?v=0.833.0-dev", "./arrival.js?v=0.25.0-dev", "./lands.js?v=0.551.0-dev", "./tutorial-terrain.js?v=0.815.0-dev", "./tutorial-arena.js?v=0.190.0-dev", "./food-splash-plan.js?v=0.492.0-dev", "./hub-splash-plan.js?v=0.680.0-dev", "./greybox.js?v=0.836.0-dev", "./park-enemies.js?v=0.832.0-dev", "./wardrobe-ui.js?v=0.490.0-dev", "./wave-spares.js?v=0.403.0-dev", "./lazy-spares.js?v=0.403.0-dev", "./spare-fleet.js?v=0.486.0-dev", "./bowl-lab.js?v=0.234.0-dev", "./thrower.js?v=0.740.0-dev", "./boss.js?v=0.634.0-dev", "./chase.js?v=0.622.0-dev", "./works-chase.js?v=0.835.0-dev", "./objective-compass.js?v=0.524.0-dev", "./completion.js?v=0.654.0-dev", "./controls-diagram.js?v=0.820.0-dev", "./death-screen.js?v=0.834.0-dev", "./game.js?v=0.852.0-dev"];
 // Fetch source in parallel, but do not execute the whole classic-script chain
 // as a single main-thread task. The title can accept input between each script.
 for(const src of gameScripts){const link=document.createElement('link');link.rel='preload';link.as='script';link.href=src;document.head.append(link)}
@@ -568,7 +569,7 @@ const loadGame=async()=>{
   if(src.startsWith('./game.js'))await title?.buildSlot?.(2800,true);
   await loadClassic(src);await paintTurn();
  }
- return import('./view.js?v=0.847.0-dev');
+ return import('./view.js?v=0.852.0-dev');
 };
 parkStartup(loadGame);
 </script></body></html>

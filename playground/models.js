@@ -47,6 +47,43 @@ export function tube(g,c,points,r){
 }
 // Bake fixed parts in local space, preserving movable joints as separate groups.
 export function bake(g){
+  // Common solid geometry has only position/normal/UV (and optional
+  // overwritten colour). Write exactly the same expanded/transformed vertices
+  // directly into the final three buffers instead of expanding UVs then
+  // cloning and merging every separate object. Keep the old path for all
+  // uncommon attributes, morphs, normalized/interleaved storage.
+  const sources=g.children.filter(m=>m.isMesh&&!m.material.map&&!m.material.isMeshBasicMaterial);
+  const plain=a=>a&&!a.isInterleavedBufferAttribute&&!a.normalized&&a.itemSize===3&&a.array instanceof Float32Array;
+  if(sources.length&&sources.every(m=>{
+    const geo=m.geometry,a=geo.attributes;
+    return plain(a.position)&&plain(a.normal)&&a.position.count===a.normal.count&&
+      !Object.keys(geo.morphAttributes).length&&Object.keys(a).every(k=>['position','normal','uv','color'].includes(k))&&
+      (!geo.index||!geo.index.normalized&&!geo.index.isInterleavedBufferAttribute)&&m.material.color?.isColor;
+  })){
+    const count=sources.reduce((sum,m)=>sum+(m.geometry.index?.count??m.geometry.attributes.position.count),0);
+    const position=new Float32Array(count*3),normal=new Float32Array(count*3),color=new Float32Array(count*3),v=new T.Vector3(),n=new T.Vector3(),matrix=new T.Matrix3();
+    let off=0;
+    for(const m of sources){
+      m.updateMatrix();
+      const geo=m.geometry,p=geo.attributes.position,q=geo.attributes.normal,index=geo.index,limit=index?.count??p.count;
+      // Three's original applyMatrix4/applyNormalMatrix operations are kept,
+      // including normalization and Float32 rounding at the write.
+      matrix.getNormalMatrix(m.matrix);
+      const tint=m.material.color;
+      for(let i=0;i<limit;i++){
+        const at=index?index.getX(i):i;
+        v.fromBufferAttribute(p,at).applyMatrix4(m.matrix);
+        n.fromBufferAttribute(q,at).applyNormalMatrix(matrix);
+        position[off]=v.x;normal[off]=n.x;color[off++]=tint.r;
+        position[off]=v.y;normal[off]=n.y;color[off++]=tint.g;
+        position[off]=v.z;normal[off]=n.z;color[off++]=tint.b;
+      }
+      g.remove(m);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.BufferAttribute(position,3));geo.setAttribute('normal',new T.BufferAttribute(normal,3));geo.setAttribute('color',new T.BufferAttribute(color,3));
+    return part(g,geo,new T.MeshPhongMaterial({vertexColors:true,shininess:50,specular:0x444444}));
+  }
   const pieces=[];
   for(const m of [...g.children]){
     if(!m.isMesh||m.material.map||m.material.isMeshBasicMaterial)continue;

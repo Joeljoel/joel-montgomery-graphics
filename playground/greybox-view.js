@@ -42,7 +42,7 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.260.0-dev';
 import {palmGarden} from './palm-garden.js?v=0.809.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
-import {palmLawn} from './palm-lawn.js?v=0.806.0-dev';
+import {palmLawn} from './palm-lawn.js?v=0.851.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
@@ -2934,11 +2934,21 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;const routeSegs=[...Object.values({...CN.routes,B:CN.plantingB,C:CN.plantingC}),CN.approach].flatMap(r=>r.slice(1).map((b,i)=>[r[i],b]));
   // A spur on the existing north lawn, ending short of the sloping channel shelf.
   yield;const lookout=(x,z)=>z>=-124&&z<=-115&&Math.abs(x-154)<1.5||Math.hypot(x-154,z+115.5)<2.2;
-  yield;const nearRoute=(x,z,w)=>routeSegs.some(([a,b])=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<w});
+  // Skip segments whose conservative rectangle bound cannot meet the
+  // requested radius. Surviving segments retain the original arithmetic.
+  yield;const routeTester=segs=>{
+    const aabb=segs.map(([a,b])=>({a,b,minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),minZ:Math.min(a[1],b[1]),maxZ:Math.max(a[1],b[1])}));
+    return (x,z,w)=>aabb.some(({a,b,minX,maxX,minZ,maxZ})=>{
+      if(Math.max(minX-x,x-maxX,minZ-z,z-maxZ,0)>w+1e-9)return false;
+      const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));
+      return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<w;
+    });
+  };
+  yield;const nearRoute=routeTester(routeSegs);
   yield;const dec=group(g);
   yield;const westGrove=canopyGrove(live,dec,shade),under=canopyUnderstory(live);yield;CN.understory=under;
   yield;const LD=CN.landing2,approachSegs=CN.approach.slice(1).map((b,i)=>[CN.approach[i],b]);
-  yield;const nearApproach=(x,z,w)=>approachSegs.some(([a,b])=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<w});
+  yield;const nearApproach=routeTester(approachSegs);
   yield;const paleC=new T.Color(0xe6dcc6);
   // Feather the ochre and olive river shoulders into the lawn before painting the paths.
   yield;const silt=new T.Color(0x846c53),loam=new T.Color(0xb7966d),moss=new T.Color(0x859648);
@@ -3020,7 +3030,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
       for(let j=2;j<face.length;j++)idx.push(face[0],face[j-1],face[j]);
     }
-    yield;const inside=(i,j)=>GM.onPlateau(P.x0+i,P.z0+j);
+    // Each grid vertex belongs to up to four adjacent cells. Test the
+    // exact same polygon once per vertex instead of once per cell corner.
+    yield;const plateauMask=new Uint8Array(nx*nz);
+    for(let j=0;j<nz;j++)for(let i=0;i<nx;i++)plateauMask[j*nx+i]=Number(GM.onPlateau(P.x0+i,P.z0+j));
+    yield;const inside=(i,j)=>plateauMask[j*nx+i];
     yield;for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){
       if(inside(i,j)+inside(i+1,j)+inside(i,j+1)+inside(i+1,j+1)<3)continue;
       const a=id[j*nx+i],b=id[j*nx+i+1],c=id[(j+1)*nx+i],e=id[(j+1)*nx+i+1];
