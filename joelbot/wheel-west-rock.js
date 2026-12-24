@@ -122,8 +122,8 @@ function stone(dock,seed){
 
 // Outermost stone at each (s,y), so roots sit in real joints and strands lie on the rock below them.
 const CELL=.1;
-function relief({F,I}){
-  const W=Math.ceil(LAST/CELL)+2,H=Math.ceil(17/CELL)+2,field=new Float32Array(W*H).fill(-.8);
+export function relief({F,I},long=LAST,high=17){
+  const W=Math.ceil(long/CELL)+2,H=Math.ceil(high/CELL)+2,field=new Float32Array(W*H).fill(-.8);
   for(let k=0;k<I.length;k+=3){
     const [a,b,c]=[I[k]*3,I[k+1]*3,I[k+2]*3],ax=F[a]/CELL,ay=F[a+1]/CELL,bx=F[b]/CELL-ax,by=F[b+1]/CELL-ay,cx=F[c]/CELL-ax,cy=F[c+1]/CELL-ay;
     const area=bx*cy-cx*by;if(Math.abs(area)<1e-6)continue;
@@ -149,12 +149,13 @@ const PLANTS=[
   [42.9,16.4,1.1,4.1,5,0],[44.9,10.2,.85,2.5,4,3],[47.6,16.4,.8,2.6,4,2],[49,6.3,.75,1.8,3,0],
   [54.6,16.4,1,2.9,5,2],[61.2,16.4,.85,2.2,4,0]
 ];
-function planting(surface){
+const HERE={place:(s,w,y)=>place(s,w,y>TURN),rim:()=>16.36,top:16.2,above:16};
+export function planting(surface,plants=PLANTS,wall=HERE){
   const P=[],C=[],I=[],tint=new T.Color();
   let roll=51713;
   const rand=()=>((roll=roll*16807%2147483647)/2147483647);
   const greens=[0x4b9142,0x5fa53f,0x7bb743,0x3f8246,0x93c04b];
-  const add=(p,shade)=>{const [x,z]=place(p[0],p[2],p[1]>TURN);P.push(x,FLOOR+p[1],z);C.push(tint.r*shade,tint.g*shade,tint.b*shade);return P.length/3-1};
+  const add=(p,shade)=>{const [x,z]=wall.place(p[0],p[2],p[1]);P.push(x,FLOOR+p[1],z);C.push(tint.r*shade,tint.g*shade,tint.b*shade);return P.length/3-1};
   const unit=v=>{const l=Math.hypot(...v)||1;return v.map(t=>t/l)};
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   // A leaf arcs along dir and falls by sag. Its halves fold softly up from the midrib; normals are shared across it.
@@ -188,14 +189,14 @@ function planting(surface){
   // Settle into the deepest step near the height asked for: rock below standing out, a joint behind.
   function crevice(s,want){
     let best=want,score=-9;
-    for(let y=want-.9;y<=Math.min(want+.9,16.2);y+=.1){
+    for(let y=want-.9;y<=Math.min(want+.9,wall.top);y+=.1){
       const step=surface(s,y-.2)-surface(s,y+.15)-.05*Math.abs(y-want);
       if(step>score){score=step;best=y}
     }
     return best;
   }
-  for(const [s,want,size,trail,strands,blossoms] of PLANTS){
-    const rim=want>16,y=rim?16.36:crevice(s,want),lip=Math.max(surface(s,y-.25),surface(s,y-.12));
+  for(const [s,want,size,trail,strands,blossoms] of plants){
+    const rim=want>wall.above,y=rim?wall.rim(s):crevice(s,want),lip=Math.max(surface(s,y-.25),surface(s,y-.12));
     const w=rim?Math.max(.02,lip-.16):lip-.1,base=[s,y,w];
     // Woody roots hold the joint and feel their way down the stone.
     for(let k=0;k<3;k++){
@@ -238,7 +239,7 @@ function planting(surface){
   return {P,C,I};
 }
 
-function geometry({P,C,I}){
+export function geometry({P,C,I}){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(P,3));
   g.setAttribute('color',new T.Float32BufferAttribute(C,3));

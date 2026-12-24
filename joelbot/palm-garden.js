@@ -1,10 +1,10 @@
-import {cliffGarden} from './cliff-garden.js?v=0.923.0-dev';
+import {cliffGarden} from './cliff-garden.js?v=0.951.0-palmterrace';
 import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 // Local Palm River scenery. Sweep each rock face as one sectioned surface.
 // Coordinates are local to the park; the ledges have no collision of their own.
 import {palmBank,wallLedges,wallRecess} from './palm-bank.js?v=0.809.0-dev';
-import {palmShoulder,shoulderRecess} from './palm-shoulder.js?v=0.914.0-dev';
+import {palmShoulder,shoulderRecess} from './palm-shoulder.js?v=0.951.0-palmterrace';
 import {staffRock} from './staff-rock.js?v=0.909.0-staffrock1';
 import * as T from './vendor/three.module.min.js';
 
@@ -192,7 +192,7 @@ export function palmGarden(root,tufts=[],gate=null){
     const mesh=new T.Mesh(geo,material);
     mesh.receiveShadow=true;root.add(mesh);const pendingReplacement=plants.finish(mesh);
     stoneSkin(mesh,isRock,'Palm planted cliffs and garden retaining ledges',undefined,.70,true);
-    if(!pendingReplacement&&[45588,44982,14988].includes(geo.attributes.position.count))indexStaticStone(mesh);
+    if(!pendingReplacement&&[65892,44982,14988].includes(geo.attributes.position.count))indexStaticStone(mesh);
     positions.length=colors.length=isRock.length=0;return mesh;
   }
   const material=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:3});

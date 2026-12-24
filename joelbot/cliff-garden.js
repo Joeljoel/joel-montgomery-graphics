@@ -159,7 +159,7 @@ export function cliffGarden(root){
           // All legacy rock and foliage remain intact until this atomic swap.
           for(const entry of indices){
             const {mesh,g,replacement,ids}=entry;
-            if(replacement){mesh.geometry=replacement;g.dispose();if([45588,44982,14988].includes(replacement.attributes.position.count))indexStaticStone(mesh)}
+            if(replacement){mesh.geometry=replacement;g.dispose();if([65892,44982,14988].includes(replacement.attributes.position.count))indexStaticStone(mesh)}
             else g.setIndex(ids);
           }
           root.add(...foliage);

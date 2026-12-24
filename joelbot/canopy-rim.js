@@ -1,6 +1,7 @@
 import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
+import {southRock,line,crest} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {group,part} from './models.js?v=0.10.0';
 import {westRock,westRockFace,northRock,northRockFace} from './canopy-west-rock.js?v=0.881.0-seam1';
 
@@ -23,7 +24,8 @@ export function canopyRim(parent,d,forest,oldTurn){
   for(const sector of ['south','east','northwest']){
     const east=sector!=='south',nw=sector==='northwest';
     const bed=group(parent),inlet=sector==='east'?c.geom.sideInlets?.[0]:null;
-    const crowns=[],ledge=[],tufts=[];
+    const crowns=[],ledge=[],tufts=[],south=[],bank=[];
+    let run=0;
     let i=0;
     for(const {a,b,ridgeBack} of east?c.rim:c.edgeRails){
       if(ridgeBack)continue;
@@ -32,6 +34,7 @@ export function canopyRim(parent,d,forest,oldTurn){
       const shortcut=nw&&a[0]<40,west=nw&&westRock(a,b);
       const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),
         yaw=-Math.atan2(dz,dx),count=Math.ceil(len/5.4);
+      if(!east){if(!bank.length)bank.push(a);bank.push(b)}
       for(let j=0;j<count;j++,i++){
         const t=(j+(nw&&!shortcut ? .5 : 0))/count,x=a[0]+dx*t,z=a[1]+dz*t,
           wobble=Math.sin(i*2.73),back=shortcut?1.94:nw?1.8:east?2:3.3,
@@ -65,6 +68,12 @@ export function canopyRim(parent,d,forest,oldTurn){
           crowns.push([x,z,top]);
           layer(stone,shale[i%3],turn,back+.54,(step+foot)/2,w,(step-foot)/2,2.6);
           layer(stone,sand[(i+1)%3],turn,back+.54,(step+top)/2-.4,w-.25,(top-step)/2+.4,2.54);
+        }else if(!east){
+          // Laid sandstone fronts the court side. Hold the drums behind it;
+          // their outer side, crown and planting stay where they were.
+          south.push([run+t*len,top-.35]);
+          layer(stone,shale[i%3],0,back+.54,(step+foot)/2,4.95,(step-foot)/2,2.6);
+          layer(stone,sand[(i+1)%3],0,back+.54,(step+top)/2-.4,4.7,(top-step)/2+.4,2.54);
         }else if(!shortcut){
           layer(stone,shale[i%3],0,back,(step+foot)/2,4.95,(step-foot)/2,3.14);
           layer(stone,sand[(i+1)%3],0,back,(step+top)/2-.4,4.7,(top-step)/2+.4,3.08);
@@ -79,11 +88,13 @@ export function canopyRim(parent,d,forest,oldTurn){
           yaw+i*2.39,1.15+.12*wobble,(shortcut?.86:1.16)+.28*wobble,1.12-.07*wobble);
         if(i%3!==1&&!shortcut){
           if(nw&&northRock(a,b,j))tufts.push([x-.94,step+.13]);
-          else if(!west)layer(mass,sand[i%3],1.15,back-1.82,step-.65,2.38,1.24,1.53);
+          else if(!west&&east)layer(mass,sand[i%3],1.15,back-1.82,step-.65,2.38,1.24,1.53);
           layer(leaf,green[i%3],.94,back-(west?1.7:2),step+.13,2.07,.85,1.28);
         }
       }
+      run+=len;
     }
+    if(south.length)southFace(parent,c,bank,south);
     const northShade=ledge.length?northRockFace(bed,ledge,tufts):null;
     const shade=crowns.length?westRockFace(bed,crowns):null;
     const mesh=bakeStone(bed,'Canopy Court '+sector+' perimeter bluffs');
@@ -93,6 +104,19 @@ export function canopyRim(parent,d,forest,oldTurn){
       if(mesh.geometry.attributes.position.count===({south:33396,east:25536,northwest:56208})[sector])indexStaticStone(mesh);
     }
   }
+}
+
+// The court side of the long south bluff, wrapped round its open end by the falls.
+function southFace(parent,c,bank,stations){
+  const turn=[[64.7,10.2],[64.7,6.6],[66.2,4.5]],path=line([...turn,...bank]);
+  const lead=path.stops[turn.length],ground=c.geom.groundAt;
+  const foot=s=>{
+    if(s<lead+1.5)return 13;
+    const [x,z]=path.at(s,.2);
+    return ground(x,z)-1.2;
+  };
+  southRock(parent,'Canopy Court south wall sandstone',[{path,foot,
+    top:crest(stations.map(([s,y])=>[s+lead,y])),front:-.50,vary:.34,recess:.62,back:2.7}],5813);
 }
 
 // Scalloped beds across the whole north cliff. Keep the deeper shelves

@@ -306,7 +306,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.950.0-palmlawn';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.955.0-canopysouth';
 import {landView} from './world.js?v=0.947.0-dev';
 import {slideParkView} from './demo.js?v=0.947.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
@@ -661,6 +661,9 @@ export function createView(game){
   renderer.shadowMap.type=perf.shadow==='hard'?T.PCFShadowMap:T.PCFSoftShadowMap;
   perfRenderer(renderer);  // no-op unless ?perf
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.06,235);
+  // Initialize the renderer scene light-state without compiling a single mesh. This avoids the first shadow pass creating otherwise identical depth programs with zero light counts.
+  let lightsPrimed=false;
+  const primeLightState=()=>{if(lightsPrimed)return;lightsPrimed=true;try{renderer.compile(new T.Group(),camera,scene)}catch(_){/* The ordinary render pass still initializes lights. */}};
   // Compile one exact ghost representative per idle slice while the boss is still offscreen.
   // The real hub scene supplies its light/shadow/fog variant; no extra render or visible change.
   function warmGhost(meshes){
@@ -1684,6 +1687,7 @@ export function createView(game){
     if(tour&&!tour.joelbot)model.visible=false;
     shell?.finishWave?.(camera);
     shell?.chooseSpatial?.(camera,renderer);
+    primeLightState();
     worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.());
     model.visible=present;
   }

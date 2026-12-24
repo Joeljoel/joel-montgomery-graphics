@@ -257,12 +257,13 @@ export async function foodCourtReturn(wall,yieldSlice){
     const nx=mix(m.getX(i),vx-ux,t),ny=m.getY(i)*(1-t),nz=mix(m.getZ(i),vz-uz,t),l=Math.hypot(nx,ny,nz)||1;
     m.setXYZ(i,nx/l,ny/l,nz/l);
   }
-  // Same recessed backing for the west face, blended into the north wall's over the seam.
+  // Same recessed backing for the west face, blended into the north wall's over the seam. It stays recessed
+  // to its south end, where the ledges behind the restaurant (palm-shoulder.js) lap over it.
   for(let i=0;i<q.count;i++){
     if(i%256===0&&yieldSlice.needed())await yieldSlice();
     const x=q.getX(i),z=q.getZ(i),y=q.getY(i);
     if(x>-90.4||z<-63.6||z>-44.4||rock.getX(i)<.5)continue;
-    const [s,w]=locateWest(x,z),t=smooth((TURN+1.2-s)/1.6)*smooth((s-SOUTH-.2)/1.4);
+    const [s,w]=locateWest(x,z),t=smooth((TURN+1.2-s)/1.6);
     if(w<-1.3||t<=0)continue;
     const [X,Z]=placeWest(s,mix(w,y>12.9?Math.min(w,seat(s,-.14)):clamp(w,seat(s,-.3),seat(s,-.14)),t)),[ux,uz]=placeWest(s,0),[vx,vz]=placeWest(s,1);
     q.setX(i,X);q.setZ(i,Z);

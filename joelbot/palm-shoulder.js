@@ -3,15 +3,18 @@ import * as T from './vendor/three.module.min.js';
 // Palm court shoulder: the rock corner between the splash court and the cafe. Three flat swept sheets
 // met here at hard vertical seams. They now sit back as a dark bed behind one run of fitted ledges that
 // carries round the outside corner and the inside corner. Each ledge is laid on the lowest open bed, so
-// joints step and end where rocks meet and no bed runs the length of a face. Scenery only: no collision.
+// joints step and end where rocks meet and no bed runs the length of a face. The same ledges carry on south
+// behind the Palm Terrace restaurant to the Food Court's west wall. Scenery only: no collision.
 // s = metres along the wall from (-83,-7), y = park height, w = metres out of the wall line.
 const EAST=13,TURN=.8,NORTH=10.1,R=.9,FILLET=R*Math.PI/2;
 const A=EAST+TURN,B=A+NORTH,C=B+FILLET,FROM=1,CELL=.5,CELLS=59,STEP=11,FLOOR=7.9;
 const mix=(a,b,t)=>a+(b-a)*t,smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
 const PIGMENT=[0xb9835c,0xb0794f,0xc08a62,0xb47f59,0xbc8660];
-// Both ends sink into the sweeps that carry on past them.
 const LAYOUT=8123; // picked for the shortest upright joints
-const hold=s=>smooth((s-FROM)/1.6)*smooth((FROM+CELLS*CELL-s)/2.4);
+// The north end sinks into the sweep that carries on past it. The south end meets the Food Court ledges.
+const hold=s=>smooth((s-FROM)/1.6);
+// Wall behind the restaurant: from the end of the corner layout to z -45.
+const REAR=FROM+CELLS*CELL,REARCELLS=38,REAREND=REAR+REARCELLS*CELL,REARSEED=4409;
 const crest=s=>s<STEP?20:22.5;
 
 function place(s,w){
@@ -19,7 +22,8 @@ function place(s,w){
   if(s<A){const a=(s-EAST)/TURN*Math.PI/2;return [-83+w*Math.cos(a),-20-w*Math.sin(a)]}
   if(s<B)return [-83-(s-A),-20-w];
   if(s<C){const a=(s-B)/R;return [-93.1-(R-w)*Math.sin(a),-20.9+(R-w)*Math.cos(a)]}
-  return [-94+w,-20.9-(s-C)];
+  // Past z -45 the ledges lean back with the Food Court's curved face.
+  return [-94+w-.2*Math.max(0,s-REAREND),-20.9-(s-C)];
 }
 // Draw one of the old sheets back behind the ledges. Its crest stays where the planting is rooted.
 const cover=(s,y)=>hold(s)*smooth((crest(s)-.35-y)/.5);
@@ -83,10 +87,66 @@ export function layout(seed,LONG=23){
   return stones;
 }
 
+// The corner's last ledges run on by different lengths, so there is no upright seam where the two layouts
+// meet. The rest of the wall is then laid on the lowest open bed, under and over those ends.
+export function rearLayout(corner,seed=REARSEED,LONG=15){
+  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+  for(let i=0;i<5;i++)rand();
+  const reach=[2,5,0,4,1,6,3],ends=corner.filter(s=>s[1]>REAR-.01).sort((p,q)=>p[2]-q[2]);
+  const taken=Array.from({length:REARCELLS},()=>[]);
+  ends.forEach((s,k)=>{
+    const n=reach[k%reach.length];s[1]=REAR+n*CELL;
+    for(let i=0;i<n;i++)taken[i].push(s);
+  });
+  const top0=crest(REAR),H=Array(REARCELLS).fill(FLOOR),stones=[],joint=Array(REARCELLS+1).fill(FLOOR);
+  const settle=i=>{for(const s of taken[i])if(s[2]<H[i]+.01&&s[3]>H[i])H[i]=s[3]};
+  const roof=i=>Math.min(top0,...taken[i].filter(s=>s[2]>H[i]).map(s=>s[2]));
+  H.forEach((_,i)=>settle(i));
+  let lap=0;
+  const open=i=>i>=0&&i<REARCELLS&&H[i]<top0-.01;
+  for(let guard=0;guard<600;guard++){
+    let low=-1;
+    for(let i=0;i<REARCELLS;i++)if(open(i)&&(low<0||H[i]<H[low]-.001))low=i;
+    if(low<0)break;
+    const y=H[low];let end=low+1;
+    while(open(end)&&Math.abs(H[end]-y)<.001)end++;
+    const run=end-low,right=rand()<.5;let n=run;
+    if(run>10){
+      let best=-1;
+      for(let k=4;k<=12;k++){
+        if(run-k<4)continue;
+        const e=right?end-k:low+k,score=(joint[e]<y-.01?0:2)+(joint[e-1]<y-.01||joint[e+1]<y-.01?0:.7)+1.5*rand();
+        if(score>best){best=score;n=k}
+      }
+    }
+    const a=n<run&&right?end-n:low,b=a+n;
+    let top=y+(rand()<.3?1.5+.8*rand():n>7?.5+.7*rand():.75+.8*rand());
+    const near=[a>0?H[a-1]:0,b<REARCELLS?H[b]:0].filter(h=>h>y+.01).sort((p,q)=>p-q);
+    const joined=h=>{
+      let i=a,j=b;
+      while(i>0&&Math.abs(H[i-1]-h)<.15)i--;
+      while(j<REARCELLS&&Math.abs(H[j]-h)<.15)j++;
+      return j-i;
+    };
+    const level=near.find(h=>h-y>.45&&h-y<2.2&&joined(h)<=LONG);
+    if(level&&(n<8||rand()<.45))top=level;
+    else for(const h of near)if(Math.abs(h-top)<.22)top=h+.3;
+    if(top!==level&&joined(top)>LONG)top+=.32;
+    let cap=top0;for(let i=a;i<b;i++)cap=Math.min(cap,roof(i));
+    if(cap-top<.6)top=cap;
+    // The last ledges lap over the Food Court wall by different amounts.
+    stones.push([REAR+a*CELL,REAR+b*CELL+(b===REARCELLS?[.5,1.9,1,2.3,.7,1.5][lap++%6]:0),y,top]);
+    for(let i=a+1;i<b;i++)joint[i]=top;
+    for(let i=a;i<b;i++){H[i]=top;settle(i)}
+  }
+  return stones;
+}
+
 export function palmShoulder(){
   let seed=LAYOUT;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
-  const stones=layout(LAYOUT),triangles=[],tint=new T.Color();
+  const stones=layout(LAYOUT);stones.push(...rearLayout(stones));
+  const triangles=[],tint=new T.Color();
   // Undercut foot, full belly, rolled lip, bedding plane: [height, reach, light].
   const ROWS=[[0,0,.5],[.07,.74,.62],[.26,.96,.86],[.62,1,.98],[.87,.88,1.04],[.97,.66,1.07],[1,0,1.03]];
   // Neighbours share the slow wander, so fitted joints stay fitted.
@@ -100,7 +160,7 @@ export function palmShoulder(){
       if(Math.abs(u)<.78&&us.every(q=>Math.abs(q-u)*l>.24))us.push(u);
     }
     us.sort((p,q)=>p-q);
-    const phase=rand()*6.28,tilt=(rand()-.5)*.07,skew=(rand()-.5)*.75,turn=(rand()-.5)*.5,depth=.3+.32*rand();
+    const phase=rand()*6.28,tilt=(rand()-.5)*.07,skew=(rand()-.5)*.75,turn=(rand()-.5)*.5,depth=Math.max(.3+.32*rand(),b>REAREND+.01?.52:0);
     const taper=rand()<.65?(.12+.26*rand())*(rand()<.5?-1:1):0;
     tint.setHex(PIGMENT[Math.floor(rand()*PIGMENT.length)]).multiplyScalar(.92+.13*rand());
     const P=[],K=[],I=[],m=us.length;
@@ -110,7 +170,8 @@ export function palmShoulder(){
       const y=y0-.06+v*tall+tilt*u*l/2*smooth((y0-FLOOR)/.5)+drift(s,y0+v*h);
       const end=(1-Math.abs(u)**4)**(1/2);
       const swell=1+turn*u*.5+.05*Math.sin(2.7*u+phase)+.03*Math.sin(5*u+3*v+phase);
-      const w=mix(-.05,Math.min(.64,depth*swell)*mix(.35,1,hold(s)),f*end),[x,z]=place(s,w);
+      // The restaurant's back edge stands .56 off the wall line.
+      const w=mix(-.05,Math.min(mix(.64,.53,smooth((s-REAR+1)/1)),depth*swell)*mix(.35,1,hold(s)),f*end),[x,z]=place(s,w);
       P.push(x,y,z);
       const shade=light*mix(.7,1,smooth((1-Math.abs(u))/.14));
       K.push(tint.r*shade,tint.g*shade,tint.b*shade);

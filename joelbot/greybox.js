@@ -4235,7 +4235,16 @@ null].map((spot,i,spots)=>{
     bed(146,-105,5,15,30,'riverStone',3.4)];
   // ---- Ring grate: low curved permeable bars (1.5 over the restored water), seated into both banks.
   const grateNear=(x,z)=>{let best=1e9;for(let i=0;i<GRATE.length-1;i++){const a=GRATE[i],b=GRATE[i+1],dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz));best=Math.min(best,hyp(x-a[0]-dx*t,z-a[1]-dz*t))}return best};
-  canopy.grate=shaped(63,-10,26,33,LV.water+1.5,'canopyGrate',(x,z)=>grateNear(x,z)<.22,LV.water+1.5-LV.apron+.6);
+  // The ring grate only asks whether a point is within .22m of any segment.
+  // Precompute padded bounds and keep the original exact projection and hypot
+  // for candidate segments; no collision threshold or shape changes.
+  const grateSpans=GRATE.slice(1).map((b,i)=>{const a=GRATE[i],dx=b[0]-a[0],dz=b[1]-a[1];return {a,dx,dz,den:dx*dx+dz*dz,x0:Math.min(a[0],b[0])-.220000001,x1:Math.max(a[0],b[0])+.220000001,z0:Math.min(a[1],b[1])-.220000001,z1:Math.max(a[1],b[1])+.220000001}});
+  const grateSafe=grateSpans.every(g=>Number.isFinite(g.den)&&g.den>0);
+  const grateHit=(x,z)=>{
+    if(!grateSafe)return grateNear(x,z)<.22;
+    for(const g of grateSpans){if(x<g.x0||x>g.x1||z<g.z0||z>g.z1)continue;const {a,dx,dz,den}=g,t=clamp(((x-a[0])*dx+(z-a[1])*dz)/den);if(hyp(x-a[0]-dx*t,z-a[1]-dz*t)<.22)return true}return false;
+  };
+  canopy.grate=shaped(63,-10,26,33,LV.water+1.5,'canopyGrate',grateHit,LV.water+1.5-LV.apron+.6);
   canopy.grate.noClimb=true;canopy.grate.pts=GRATE;canopy.grate.bar=.32;canopy.rails.push(canopy.grate);
   // Return the grate ends to the retaining face so swimmers cannot slip round a post.
   for(const i of [0,GRATE.length-1]){

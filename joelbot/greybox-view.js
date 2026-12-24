@@ -27,7 +27,8 @@ import {canopyGrove} from './canopy-grove.js?v=0.929.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.659.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
-import {wheelWestRock} from './wheel-west-rock.js?v=0.826.0-dev';
+import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
+import {wheelRearRock} from './wheel-rear-rock.js?v=0.953.0-wheelrear';
 import {westTerrace} from './west-terrace.js?v=0.867.0-wall1';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
@@ -40,7 +41,7 @@ import {worksChaseView} from './works-chase-view.js?v=0.793.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.927.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
-import {palmGarden} from './palm-garden.js?v=0.948.0-staffrocks';
+import {palmGarden} from './palm-garden.js?v=0.951.0-palmterrace';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawn,raftKerb} from './palm-lawn.js?v=0.950.0-palmlawn';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
@@ -48,7 +49,8 @@ import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.742.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
-import {canopyRim,rimSection} from './canopy-rim.js?v=0.929.0-dev';
+import {canopyRim,rimSection} from './canopy-rim.js?v=0.955.0-canopysouth';
+import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.775.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
@@ -84,7 +86,7 @@ import {pondBank} from './pond-bank.js?v=0.930.0-dev';
 import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.935.0-dev';
 import {pondSouth} from './pond-south.js?v=0.942.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.937.0-dev';
-import {foodCourtReturn} from './food-court-return.js?v=0.869.0-dev';
+import {foodCourtReturn} from './food-court-return.js?v=0.951.0-palmterrace';
 import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.946.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
@@ -2775,7 +2777,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // The layered sandstone now hides this core; no projecting fake courses.
     yield;sectorMesh(49.55,51.7,-46.4,-34.45,1.9,19.16,0x976e54);
     // Solid return behind the terrace end wall, above the service corridor.
-    yield;sectorMesh(54,62,8.5,TR.marketStart+.25,19.85,28.15,0xa87957);
+    yield;sectorMesh(54.4,62,8.95,TR.marketStart+.25,19.85,28.15,0xa87957);
     // One continuous paved slab. The cutout is now wholly enclosed.
     yield;const LD=CN.landing,shape=new T.Shape();
     yield;const outline=[...arc(TR.r1,TR.a0,TR.marketStart,64),...arc(TR.marketRadius,TR.marketStart,TR.backStart,24),
@@ -2793,7 +2795,12 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;tube(g,amber,rim,.17);
     yield;sectorMesh(TR.r0,TR.r0+.35,TR.a0,bridgeTieIn,18.6,19,amber,undefined,waterfallBridgeFallback);
     yield;sectorMesh(TR.r0,TR.r0+.35,bridgeTieIn,46,18.6,19,amber);
-    yield;for(const wall of CN.wallsAbove)sectorMesh(wall.r0,wall.r1,wall.a0,wall.a1,wall.base,wall.h,wall===CN.endCap?0xb78257:0xc78f60);
+    yield;for(const wall of CN.wallsAbove){
+      // The two radial returns stand behind laid stone, inside the same collider.
+      const turn=wall.a1-wall.a0<1.5?.38:0;
+      yield;sectorMesh(wall.r0+turn,wall.r1,wall.a0+(wall.r0===52?turn:0),wall.a1-turn,wall.base,wall.h,wall===CN.endCap?0xb78257:0xc78f60);
+    }
+    yield;terraceRock(live,TR);
     // Glazed wave tile flush with the short end facing the lift.
     yield;const tile=group(g,48*Math.cos(68*deg),24.2,8+48*Math.sin(68*deg));
     yield;tile.rotation.y=-Math.PI/2-68*deg;
@@ -9259,8 +9266,7 @@ function summitReturnNet(parent,leg,{arch,sides},fabric){
 function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCoreBake,nursery){
   const g=group(parent),steel=0x456f89,steelHi=0x92c5dc,gold=0xffb52d,teal=0x097888,navy=0x163854;
   const h=W.ridge.h,deck=S.deck.h,frame=deck+4.55;
-  const rearFallback=group(g);
-  rearFallback.name='Sun Wheel · rear backdrop only fallback';
+  const retiredRear=group(g);
 
   const beam=(a,b,c,w=.15)=>{
     const u=new T.Vector3(...a),v=new T.Vector3(...b),dir=v.clone().sub(u);
@@ -9351,17 +9357,21 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCo
       const X=x+(along?0:t),Z=z-(along?t:0);
       rockPart(part(rockGroup,geo,tones[Math.floor(rand()*5)],X,y,Z),ROCK.natural).rotation.y=along?Math.PI/2:0;
       if(reach>.5&&(j===rows-1||rand()<.46)){
-        const px=X+(along?reach*.72:0),pz=Z+(along?0:reach*.72),py=Math.min(y+.45*height/rows,base+height);
-        spray(px,py,pz,.85+rand()*.65);
+        // The rear wall has its own planting now. Its old sprays stay in the shared bake, so the
+        // indexed front walls keep every vertex, but shrink out of sight inside the rock.
+        const gone=rockGroup===retiredRear,size=gone?.02:1;
+        const px=X+(along?reach*.72:0),pz=gone?z-2:Z+(along?0:reach*.72),py=gone?base+height/2:Math.min(y+.45*height/rows,base+height);
+        spray(px,py,pz,(.85+rand()*.65)*size);
         for(let k=0;k<10;k++){
-          const m=part(g,leaf,colors[k%4],px+(along?.3:0)+.13*Math.sin(k),py-k*.3,pz+(along?0:.3)+.14*Math.cos(k));
-          m.scale.set(.27,.45,.29);m.rotation.z=k%2?.65:-.65;
+          const m=part(g,leaf,colors[k%4],px+(along?.3:0)+.13*Math.sin(k),py-k*.3,pz+(along||gone?0:.3)+.14*Math.cos(k));
+          m.scale.set(.27*size,.45*size,.29*size);m.rotation.z=k%2?.65:-.65;
         }
       }
     }
   }
   bluff(-33,-68,51,true,h,4.1,2,.86);
-  bluff(-33,-119,58,false,9.5,22.5,6,3.8,rearFallback);
+  bluff(-33,-119,58,false,9.5,22.5,6,3.8,retiredRear);
+  retiredRear.removeFromParent();retiredRear.clear();
   // Taller crowns along the skyline, clear of the landing and cabin arc.
   for(const [x,y,z,r] of [[-24,h,-71,2.4],[-28,h,-70,1.8],[-20,h,-70,1.7],[-31,h,-76,1.6],[-22,h,-111,2],[-26,h,-114,2.1]]){
     spray(x,y,z,r);spray(x+1.2,y,z+1.3,r*.7);
@@ -9402,80 +9412,53 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCo
   if(wheelWalls?.geometry.attributes.position.count===188292&&wheelWallCells)
     indexStaticStoneBatch(wheelWalls,wheelWallCells);
   wheelWestRock(g,W.land.z);
-  // These two procedural meshes are solely placeholders for validated
-  // permanent art. After a successful swap, release their exclusive baked
-  // geometry and detach the entire hidden fallback (no shared materials disposed).
-  function retireFallback(group,mesh){
-    group.visible=false;group.removeFromParent();
-    if(mesh?.parent===group)mesh.geometry.dispose();
-    group.clear();
-  }
-  const rearBake=bake(rearFallback,'Sun Wheel · original rear rock face',new T.MeshLambertMaterial({vertexColors:true}));
-  parkAsset('RearWheelStrata',kit=>{
-    const m=kit.getObjectByName('RearWheelStrata');
-    const wave=parent.getObjectByName('Wave Pool sandstone reveal');
-    if(!m?.isMesh||!m.userData.rearLandform||m.userData.span!==58||
-       !m.geometry.attributes.color||!wave?.isMesh||!wave.material.map)return;
-    kit.updateMatrixWorld(true);
-    const box=new T.Box3().setFromObject(kit);
-    if(Math.abs(box.min.x+33.65)>.035||Math.abs(box.max.x-25.72)>.035||
-       box.max.z> -115.35||box.min.z< -122||box.max.y>32.03||box.min.y<9.36||
-       !m.matrixWorld.equals(new T.Matrix4()))return;
-    // The exact material + atlas on Joel's cyan Wave Pool rock. Map the
-    // new continuous rock contour into the same repeating atlas; no
-    // altered version of the atlas/material or source geometry carried over.
-    const p=m.geometry.attributes.position,uv=new Float32Array(p.count*2);
-    const Wref=d.recess.rim;
-    let measured=0;
-    for(let j=0;j<=14;j++){
-      const a=Wref[j],b=Wref[j+1];
-      measured+=Math.hypot(b[0]-a[0],b[1]-a[1])*(j===0?.36:j===14?.645:1);
-    }
-    const faceHeight=d.pools.wave.waterfall.top-d.wave.surface+.08;
-    for(let i=0;i<p.count;i++){
-      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-      // Same texels/metre as the cyan wall in world space. Keep the mapped
-      // cliff off the atlas's strong central spill-salt run; near the old
-      // wet band use a continuous mirrored traversal instead of clamping.
-      uv[i*2]=(x+33.65+.16*(z+118.)+.06*(y-9.39))/measured+.183;
-      const v=((y-9.39)/faceHeight+.16)%2;
-      uv[i*2+1]=.25+.75*(v<1?v:2-v);
-    }
-    m.geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
-    m.material=wave.material;
-    m.castShadow=m.receiveShadow=true;
-    m.userData.verified=true;
-    kit.name='Sun Wheel · joined rear strata';
-    g.add(kit);retireFallback(rearFallback,rearBake);
-    // Install only against the validated rear face and live east anchors.
-    if(d.eastWall.x-O===36&&d.eastWall.z===-70.5&&d.canopy.hydro.house.z0===-108.6&&d.canopy.hydro.house.z1===-101.4&&d.canopy.hydro.house.top===23.4)
-      parkAsset('WheelTurn',model=>{
-        const side=model.getObjectByName('WheelTurn'),heel=model.getObjectByName('Heel');
-        if(!side?.geometry?.attributes.color||!heel?.geometry?.attributes.color||
-           !model.getObjectByName('Joinery')||!model.getObjectByName('Leaves'))return;
-        const pos=side.geometry.attributes.position,coords=new Float32Array(pos.count*2);
-        for(let i=0;i<pos.count;i++){
-          const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-          const along=x+33.65+.16*(z+118)+.06*(y-9.39)+Math.max(0,z+118)*.72;
-          // Mirror back down the dry side of the atlas from the last column.
-          const anchor=25.72+33.65-.16*1.60+.06*(y-9.39);
-          coords[i*2]=(2*anchor-along)/measured+.183;
-          const f=((y-9.39)/faceHeight+.16)%2;
-          coords[i*2+1]=.25+.75*(f<1?f:2-f);
-        }
-        side.geometry.setAttribute('uv',new T.BufferAttribute(coords,2));
-        side.material=wave.material;
-        stoneSkin(heel,ROCK.high,'Retained backing',undefined,0,true);
-        const upper=parent.getObjectByName('West terrace · planted sandstone');
-        const cutoff=upper?.userData.turbineStart;
-        if(!Number.isInteger(cutoff)||cutoff<=0||upper.geometry.index||
-           cutoff>=upper.geometry.attributes.position.count)return;
-        g.add(model);
-        upper.geometry.setDrawRange(0,cutoff);
-        retireFallback(wheelCore,wheelCoreBake);
-      },'wheel-shoulder-b');
-  },'0.500.0-dev');
-
+  wheelRearRock(g);
+  // Install the turbine turn only against the live east anchors.
+  if(d.eastWall.x-O===36&&d.eastWall.z===-70.5&&d.canopy.hydro.house.z0===-108.6&&d.canopy.hydro.house.z1===-101.4&&d.canopy.hydro.house.top===23.4)
+    parkAsset('WheelTurn',model=>{
+      const wave=parent.getObjectByName('Wave Pool sandstone reveal');
+      const side=model.getObjectByName('WheelTurn'),heel=model.getObjectByName('Heel');
+      if(!wave?.isMesh||!wave.material.map||
+         !side?.geometry?.attributes.color||!heel?.geometry?.attributes.color||
+         !model.getObjectByName('Joinery')||!model.getObjectByName('Leaves'))return;
+      // The exact Wave Pool rock material, at the same texels per metre.
+      const Wref=d.recess.rim;
+      let measured=0;
+      for(let j=0;j<=14;j++){
+        const a=Wref[j],b=Wref[j+1];
+        measured+=Math.hypot(b[0]-a[0],b[1]-a[1])*(j===0?.36:j===14?.645:1);
+      }
+      const faceHeight=d.pools.wave.waterfall.top-d.wave.surface+.08;
+      const pos=side.geometry.attributes.position,coords=new Float32Array(pos.count*2);
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+        const along=x+33.65+.16*(z+118)+.06*(y-9.39)+Math.max(0,z+118)*.72;
+        // Mirror back down the dry side of the atlas.
+        const anchor=25.72+33.65-.16*1.60+.06*(y-9.39);
+        coords[i*2]=(2*anchor-along)/measured+.183;
+        const f=((y-9.39)/faceHeight+.16)%2;
+        coords[i*2+1]=.25+.75*(f<1?f:2-f);
+      }
+      side.geometry.setAttribute('uv',new T.BufferAttribute(coords,2));
+      side.material=wave.material;
+      // The backing block runs the whole width. Behind the fitted rear wall, keep it clear of the joints and rim.
+      const back=heel.geometry.attributes.position;
+      for(let i=0;i<back.count;i++)if(back.getX(i)<27){
+        back.setZ(i,Math.min(back.getZ(i),-120.4));back.setY(i,Math.min(back.getY(i),30.6));
+      }
+      heel.geometry.computeBoundingBox();heel.geometry.computeBoundingSphere();
+      stoneSkin(heel,ROCK.high,'Retained backing',undefined,0,true);
+      const upper=parent.getObjectByName('West terrace · planted sandstone');
+      const cutoff=upper?.userData.turbineStart;
+      if(!Number.isInteger(cutoff)||cutoff<=0||upper.geometry.index||
+         cutoff>=upper.geometry.attributes.position.count)return;
+      g.add(model);
+      upper.geometry.setDrawRange(0,cutoff);
+      // The turn replaces the procedural core for good: release its baked geometry.
+      wheelCore.visible=false;wheelCore.removeFromParent();
+      if(wheelCoreBake?.parent===wheelCore)wheelCoreBake.geometry.dispose();
+      wheelCore.clear();
+    },'wheel-shoulder-b');
 }
 
 // Plaza edge between the first two Summit supports east of Splash Sips.
