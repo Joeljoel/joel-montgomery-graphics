@@ -1,4 +1,4 @@
-import {journeys} from './journeys.js?v=0.493.0-dev-top1';
+import {journeys} from './journeys.js?v=0.689.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {finish} from './lighting.js';
 import {fitPoncho} from './poncho.js?v=0.270.0-dev';

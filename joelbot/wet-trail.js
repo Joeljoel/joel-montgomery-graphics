@@ -13,7 +13,9 @@ export function wetContact(d,p,s,pool){
       return s.flight==='float'||s.flight==='submerged'||s.flight==='swim'?2:1;
     }
   }
-  if(!d?.greybox||d.evac?.offline||s.airborne) return 0;
+  if(!d?.greybox||s.airborne) return 0;
+  if(d.splashPad?.wetAt(p))return 1;
+  if(d.evac?.offline)return 0;
   if(d.palm?.court?.splash?.wetAt(p))return 1;
   const f=d.fountain,w=fountainWater;
   if((s.cut?.fountain??0)<.96&&Math.abs(p.y-f.h)<.11){
@@ -150,7 +152,7 @@ export function wetTrail(scene){
   const prints=Array.from({length:PRINTS},()=>({time:-Infinity}));
   const drops=Array.from({length:DROPS},()=>({time:-Infinity}));
   let printSlot=0,dropSlot=0, reset, map, contact=0, soaked=false, grounded=false;
-  let printUntil=0,dripUntil=0,nextDrop=0,nextPrint=0,printBatch,dropBatch;
+  let printUntil=0,dripUntil=0,nextDrop=0,nextPrint=0,printBatch,dropBatch,struck=null;
 
   function draw(pool,now,b,life,drip){
     if(!b) return;
@@ -207,6 +209,15 @@ export function wetTrail(scene){
       }
       const landing=!grounded&&onGround;
       grounded=onGround;
+      // The Food Court film answers the same planted boots that leave prints on dry paving.
+      const splash=d?.palm?.court?.splash,blow=s.impact&&s.impact!==struck;
+      struck=s.impact||null;
+      if(blow&&splash?.wetAt(s.impact))splash.step(now,s.impact.x,s.impact.y,s.impact.z,2.5,0);
+      else if(wet&&onGround&&(pose.foot||landing)&&splash?.wetAt(p)){
+        const heading=pose.heading??p.face,side=(pose.foot||0)*.205,pace=Math.min(9,Math.hypot(p.vx,p.vz));
+        splash.step(now,p.x+Math.cos(heading)*side+Math.sin(heading)*.17,p.y,p.z-Math.sin(heading)*side+Math.cos(heading)*.17,
+          landing?1.25+.8*(s.landingForce||0):.72+.075*pace,heading);
+      }
       if(!wet&&onGround&&now<printUntil&&now>=nextPrint&&(pose.foot||landing)){
         const heading=pose.heading??p.face,side=pose.foot||1, lateral=side*.205;
         const mark=prints[printSlot++%PRINTS];

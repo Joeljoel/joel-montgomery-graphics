@@ -1,3 +1,4 @@
+import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {part,group,box,ring,rod,bake,tube} from './models.js?v=0.10.0';
 
@@ -31,7 +32,8 @@ export function rideCourse(scene,{ramp,rails,jet,lagoon,cracked}){
     box(bars,white,x,0,lagoon.z,.28,.15,lagoon.d,.05);
   }
   box(bars,0x148db6,0,-4,lagoon.z,10,.2,lagoon.d);
-  bake(bars);
+  const railMesh=bake(bars);
+  if(railMesh.geometry.attributes.position.count===17220)indexStaticStone(railMesh);
   const updateJet=fountain(lane,jet);
   const decor=group(lane);
   for(const side of [-1,1]){
@@ -58,18 +60,27 @@ export function rideCourse(scene,{ramp,rails,jet,lagoon,cracked}){
       ring(decor,white,side*3,.216,z,r,.035).rotation.x=Math.PI/2;
     }
   }
-  bake(decor);
-  const shards=[];
+  const decorMesh=bake(decor);
+  if(decorMesh.geometry.attributes.position.count===45216)indexStaticStone(decorMesh);
+  const shards=[],tileArt=[];
   for(let j=0;j<4;j++)for(let i=0;i<5;i++){
     const x=(i-2)*1.2,z=(j-1.5)*1.25;
-    const tile=group(lane,x,cracked.h,cracked.z+z);
-    box(tile,(i+j)%2?coral:0xff7827,0,-.21,0,1.175,.42,1.225,.055);
-    tube(tile,0x862f39,[[-.49,.01,-.25],[-.09,.01,0],[-.19,.01,.16],[.46,.01,.27]],.032);
-    const mesh=bake(tile);
+    const tile=group(lane,x,cracked.h,cracked.z+z),style=(i+j)%2;
+    let mesh;
+    if(tileArt[style]){
+      // Identical baked geometry per colour. Each tile retains its own
+      // material because a break or camera occlusion fades it independently.
+      const art=tileArt[style];
+      mesh=part(tile,art.geometry,art.material.clone());
+    }else{
+      box(tile,style?coral:0xff7827,0,-.21,0,1.175,.42,1.225,.055);
+      tube(tile,0x862f39,[[-.49,.01,-.25],[-.09,.01,0],[-.19,.01,.16],[.46,.01,.27]],.032);
+      mesh=tileArt[style]=bake(tile);
+    }
     shards.push({tile,x,z,mesh,cell:cracked.tiles[j*5+i]});
   }
-  return (s,eye,blocksCamera)=>{
-    updateJet(s.time,eye);
+  return (s,eye,blocksCamera,camera)=>{
+    updateJet(s.time,eye,camera);
     const behind=blocksCamera({min:{x:-3,y:cracked.h-.42,z:cracked.z-2.5},
       max:{x:3,y:cracked.h,z:cracked.z+2.5}},eye);
     for(const {tile,x,z,mesh,cell} of shards){
@@ -168,11 +179,14 @@ function fountain(lane,jet){
   }
   geo.setAttribute('position',pos);geo.setAttribute('color',tint);geo.setIndex(indices);
   const flow=part(base,geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),0,0,0);
-  flow.frustumCulled=flow.castShadow=flow.receiveShadow=false;
+  flow.castShadow=flow.receiveShadow=false;
+  // Both animated meshes are entirely contained in this conservative local sphere.
+  geo.boundingSphere=new T.Sphere(new T.Vector3(0,0,0),6);
   const blue=new T.Color(0x009fef),ice=new T.Color(0x60efff),whitecap=new T.Color(0xe5ffff);
   const water=new T.InstancedMesh(new T.SphereGeometry(1,10,8),
     new T.MeshPhongMaterial({shininess:70,specular:0x88eaff}),256);
-  water.frustumCulled=false;base.add(water);
+  water.boundingSphere=new T.Sphere(new T.Vector3(0,0,0),6);base.add(water);
+  const frustum=new T.Frustum(),projection=new T.Matrix4(),worldBounds=new T.Sphere(new T.Vector3(),6);
   const tmp=new T.Object3D(),up=new T.Vector3(0,1,0),dir=new T.Vector3(),color=new T.Color();
   let index;
   function parcel(x,y,z,r,h,tint){
@@ -180,9 +194,16 @@ function fountain(lane,jet){
     tmp.quaternion.setFromUnitVectors(up,dir.normalize());
     tmp.updateMatrix();water.setMatrixAt(index,tmp.matrix);water.setColorAt(index++,color.set(tint));
   }
-  return (t,eye)=>{
+  return (t,eye,camera)=>{
     base.visible=Math.abs(eye.z-jet.z)<46;
     if(!base.visible)return;
+    if(camera){
+      camera.updateMatrixWorld();
+      base.updateWorldMatrix(true,false);
+      frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      worldBounds.copy(geo.boundingSphere).applyMatrix4(base.matrixWorld);
+      if(!frustum.intersectsSphere(worldBounds))return;
+    }
     index=0;
     for(let i=0;i<streams;i++){
       const a=i*2.4,c=Math.cos(a),s=Math.sin(a);

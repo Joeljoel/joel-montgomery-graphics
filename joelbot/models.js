@@ -1,6 +1,6 @@
 import {coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {animateRobot} from './animation.js?v=0.661.0-dev';
+import {animateRobot} from './animation.js?v=0.821.0-dev';
 import {finish} from './lighting.js';
 import {glbFace,proceduralVisor} from './enemy-face.js?v=0.323.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -47,6 +47,43 @@ export function tube(g,c,points,r){
 }
 // Bake fixed parts in local space, preserving movable joints as separate groups.
 export function bake(g){
+  // Common solid geometry has only position/normal/UV (and optional
+  // overwritten colour). Write exactly the same expanded/transformed vertices
+  // directly into the final three buffers instead of expanding UVs then
+  // cloning and merging every separate object. Keep the old path for all
+  // uncommon attributes, morphs, normalized/interleaved storage.
+  const sources=g.children.filter(m=>m.isMesh&&!m.material.map&&!m.material.isMeshBasicMaterial);
+  const plain=a=>a&&!a.isInterleavedBufferAttribute&&!a.normalized&&a.itemSize===3&&a.array instanceof Float32Array;
+  if(sources.length&&sources.every(m=>{
+    const geo=m.geometry,a=geo.attributes;
+    return plain(a.position)&&plain(a.normal)&&a.position.count===a.normal.count&&
+      !Object.keys(geo.morphAttributes).length&&Object.keys(a).every(k=>['position','normal','uv','color'].includes(k))&&
+      (!geo.index||!geo.index.normalized&&!geo.index.isInterleavedBufferAttribute)&&m.material.color?.isColor;
+  })){
+    const count=sources.reduce((sum,m)=>sum+(m.geometry.index?.count??m.geometry.attributes.position.count),0);
+    const position=new Float32Array(count*3),normal=new Float32Array(count*3),color=new Float32Array(count*3),v=new T.Vector3(),n=new T.Vector3(),matrix=new T.Matrix3();
+    let off=0;
+    for(const m of sources){
+      m.updateMatrix();
+      const geo=m.geometry,p=geo.attributes.position,q=geo.attributes.normal,index=geo.index,limit=index?.count??p.count;
+      // Three's original applyMatrix4/applyNormalMatrix operations are kept,
+      // including normalization and Float32 rounding at the write.
+      matrix.getNormalMatrix(m.matrix);
+      const tint=m.material.color;
+      for(let i=0;i<limit;i++){
+        const at=index?index.getX(i):i;
+        v.fromBufferAttribute(p,at).applyMatrix4(m.matrix);
+        n.fromBufferAttribute(q,at).applyNormalMatrix(matrix);
+        position[off]=v.x;normal[off]=n.x;color[off++]=tint.r;
+        position[off]=v.y;normal[off]=n.y;color[off++]=tint.g;
+        position[off]=v.z;normal[off]=n.z;color[off++]=tint.b;
+      }
+      g.remove(m);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.BufferAttribute(position,3));geo.setAttribute('normal',new T.BufferAttribute(normal,3));geo.setAttribute('color',new T.BufferAttribute(color,3));
+    return part(g,geo,new T.MeshPhongMaterial({vertexColors:true,shininess:50,specular:0x444444}));
+  }
   const pieces=[];
   for(const m of [...g.children]){
     if(!m.isMesh||m.material.map||m.material.isMeshBasicMaterial)continue;
@@ -65,7 +102,7 @@ export function bake(g){
 }
 
 const orange=0xff700b, gold=0xffb526, shell=0xfff2d1, boot=0x172a49, rubber=0x283754;
-// Only allocate the two-sided pixel display on a costumed idle.
+// Only allocate the two-sided pixel display once an idle game starts.
 export function hatArcade(screen){
   const canvas=document.createElement('canvas');
   canvas.width=256;canvas.height=144;
@@ -331,8 +368,94 @@ export function hatArcade(screen){
     if(flash)disc('#ffd1f5',gx+2,gy-2,5);
     scan();
   }
-  const scenes={1:['reef',reef],2:['canyon',canyon],3:['samurai',samurai],4:['camel',camel],5:['nightshift',nightshift]};
-  let last=-1,mode=0;
+  // No headwear, the park run: hop a splash gap for three coins, then bounce a crab.
+  function coin(x,y){
+    disc(ink,x,y,8);disc(gold,x,y,6);rect('#fff8c8',x-2,y-4,3,7);
+  }
+  function parkRun(t){
+    const h=t*100,X=78,floor=120,g=h-110,near=Math.round(g/150);
+    rect('#2fb4ee',0,0,256,144);rect('#7fdcf3',0,58,256,62);
+    disc('#fff0a6',206,44,21);disc('#ffd84a',206,44,16);
+    for(let i=0;i<3;i++){
+      const x=300-(t*9+i*118)%354,y=30+i%2*15;
+      rect('#e9fbff',x,y,38,7);rect('#e9fbff',x+8,y-6,20,7);
+    }
+    // Far mesas, then a tube slide and palms at a nearer pace.
+    for(let i=0;i<4;i++){
+      const x=300-(t*17+i*92)%368;
+      rect('#e79a6b',x,78-i%2*12,54,50);rect('#f3b583',x+4,78-i%2*12,46,6);
+    }
+    for(let i=0;i<2;i++){
+      const x=310-(t*38+i*220)%440,p=x+128;
+      rect('#c9ecec',x+8,66,5,54);rect('#c9ecec',x+62,84,5,36);
+      line('#66b3cf',15,x+4,62,x+72,88);line('#a5dfe6',9,x+4,61,x+72,87);
+      rect('#a98a6b',p,74,5,46);
+      for(let j=-2;j<=2;j++)line('#4fae8c',4,p+2,74,p+2+j*9,79-Math.abs(j)*3+(j?4:-8));
+    }
+    rect('#ffc874',0,floor,256,32);rect('#fff3ce',0,floor,256,5);rect('#d98a45',0,floor+5,256,3);
+    for(let i=0;i<7;i++)rect('#e9a558',i*48-h%48,125+(i+Math.floor(h/48))%2*8,22,4);
+    for(let k=Math.max(0,near-1);k<=near+2;k++){
+      const x=X+110+k*150-h;
+      if(x< -60||x>316)continue;
+      if(k%2){
+        const s=g-k*150,cx=x+(s<0?-s*.12:0);
+        if(s<0){
+          for(let i=-1;i<=1;i+=2){
+            line(ink,3,cx+i*7,floor-4,cx+i*12,floor-1);
+            disc('#d92f4a',cx+i*14,floor-13+i*2*Math.sin(t*14),4);
+          }
+          oval(ink,cx,floor-8,13,9);oval(red,cx,floor-8,11,7);
+          for(let i=-1;i<=1;i+=2){rect('#ffffff',cx+i*5-2,floor-17,5,6);rect(ink,cx+i*5-2,floor-15,2,3)}
+        }else if(s<46){
+          if(s<16)oval(red,cx,floor-3,15,3);
+          burst('#fff3ce',cx,floor-10,s/46,8,26);
+          coin(cx,floor-26-s*.75);
+        }
+      }else{
+        rect('#0f8fc4',x-23,floor,46,32);rect('#d98a45',x-26,floor+5,3,27);rect('#d98a45',x+23,floor+5,3,27);
+        for(let i=0;i<4;i++)rect('#c8fbff',x-22+i*12,floor+9+2*Math.sin(t*8+i*1.7),8,3);
+        for(let i=-1;i<=1;i++){
+          const s=g-k*150-i*20,y=floor-(i?58:69);
+          if(s<0)coin(x+i*20,y);
+          else if(s<24)burst(gold,X-s*.4,y,s/24,6,14);
+        }
+      }
+    }
+    // Height is keyed to the same course marks, so every landing meets its prop.
+    const s=g-near*150;
+    let lift=0;
+    if(near>=0&&near%2===0&&Math.abs(s)<42)lift=28*(1-(s/42)**2);
+    if(near>0&&near%2&&s>-58&&s<44){
+      const p=s<0?(s+58)/58:s/44;
+      lift=s<0?14*p+80*p*(1-p):14*(1-p)+60*p*(1-p);
+    }
+    const y=floor-lift,run=Math.sin(t*17),air=lift>1;
+    if(!air)for(let i=0;i<3;i++)disc('#fff6dc',X-25-i*8-(t*40)%8,floor-3-i,3-i*.7);
+    c.save();c.translate(X,y);c.scale(1.28,1.28);c.translate(-X,-y);
+    for(let i=-1;i<=1;i+=2){
+      const dx=air?i*8+1:i*run*9,up=air?(i>0?5:1):Math.max(0,i*run*6);
+      rect(ink,X-6+dx,y-10-up,14,10);rect('#fff3ce',X-4+dx,y-4-up,11,2);
+    }
+    rect(ink,X-13,y-31,25,23);rect(suit,X-11,y-29,21,19);
+    rect('#fff3ce',X-11,y-15,21,3);rect(aqua,X+2,y-26,6,6);
+    const arm=air?-9:3*run;
+    rect(ink,X-9,y-28+arm,11,12);rect('#fff3ce',X-7,y-26+arm,7,8);
+    rect(ink,X-21,y-57,42,28);helmet(X,y-43);
+    c.restore();
+    // Symbols only: the display is two-sided, so lettering could read backwards.
+    const r=(g+20)%300,got=g<-20?0:Math.floor((g+20)/300)*4+1+(r>=20)+(r>=40)+(r>=170);
+    const full=got?(got-1)%8+1:0;
+    rect(ink,9,4,89,14);
+    for(let i=0;i<8;i++)rect(i<full?gold:'#31507d',13+i*10.4,8,8,6);
+    for(let i=0;i<3;i++){
+      const x=207+i*17;
+      disc(ink,x-3,13,6);disc(ink,x+4,13,6);poly(ink,x-9,15,x+10,15,x+.5,26);
+      disc(red,x-3,13,4);disc(red,x+4,13,4);poly(red,x-7,14.5,x+8,14.5,x+.5,23);
+    }
+    scan();
+  }
+  const scenes={0:['parkRun',parkRun],1:['reef',reef],2:['canyon',canyon],3:['samurai',samurai],4:['camel',camel],5:['nightshift',nightshift]};
+  let last=-1,mode=-1;
   const update=(hat,age)=>{
     const scene=scenes[hat];
     display.visible=!!scene;
@@ -349,7 +472,7 @@ export function hatArcade(screen){
 }
 export const hatScenes=[1,2,3,4,5];
 
-// A tiny playable-looking diorama projected above the controller.
+// A flat arcade scene projected above the controller, chosen by headwear.
 function pocketGame(root){
   const pad=group(root),screen=group(root);
   pad.name='Controller';screen.name='Hologram';
@@ -358,27 +481,13 @@ function pocketGame(root){
     ball(pad,side>0?0xff3981:0x37e5ff,.19*side,-.01,.02,.093,.077,.14);
     rod(pad,shell,.115*side,.062,0,.048,.036);
   }
-  const panel=new T.MeshBasicMaterial({color:0x0455b3,transparent:true,opacity:.63,depthWrite:false});
-  const backdrop=box(screen,panel,0,0,0,1.39,.82,.018,.07);
   const neon=new T.MeshBasicMaterial({color:0x74ffff});
   const sky=new T.MeshBasicMaterial({color:0x21caff});
-  const sun=new T.MeshBasicMaterial({color:0xffdc4a});
   for(const side of [-1,1]){
     box(screen,neon,0,side*.409,0,1.4,.021,.025);
     box(screen,neon,side*.691,0,0,.021,.82,.025);
     box(screen,sky,0,side*.355,0,1.34,.008,.03);
   }
-  const runner=group(screen),coin=group(screen);
-  box(runner,orange,0,.115,0,.196,.14,.1,.05);
-  box(runner,boot,0,.12,0,.158,.084,.118,.032);
-  ball(runner,orange,0,0,0,.07,.065,.053);
-  const feet=[];
-  for(const side of [-1,1]){
-    box(runner,neon,.034*side,.12,0,.019,.047,.13);
-    feet.push(box(runner,shell,side*.04,-.067,0,.07,.049,.065,.019));
-  }
-  rod(coin,sun,0,0,0,.071,.043).rotation.x=Math.PI/2;
-  const blocks=Array.from({length:3},()=>box(screen,neon,0,-.259,0,.38,.067,.06,.018));
   for(const obj of [screen,pad])obj.traverse(m=>{m.castShadow=false;m.receiveShadow=false});
   const beams=[];
   for(const side of [-1,1]){
@@ -395,7 +504,6 @@ function pocketGame(root){
     screen.position.set(0,1.14+.025*Math.sin(time*4),1.18);
     screen.rotation.x=.12;
     screen.scale.set(show,show*show,show);
-    const cycle=(age*1.23)%1;
     for(let i=0;i<2;i++){
       const beam=beams[i],dx=(i?1:-1)*.4;
       beam.visible=screen.visible;
@@ -406,23 +514,8 @@ function pocketGame(root){
       beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(dx,dy,.74).normalize());
     }
     if(!screen.visible)return;
-    const hat=hatScenes.includes(head)?head:0;
-    if(hat&&!arcade&&typeof document!=='undefined')arcade=hatArcade(screen);
-    if(arcade){
-      arcade(hat,age-8.5);
-      runner.visible=backdrop.visible=!hat;
-      if(hat){
-        coin.visible=false;
-        for(const block of blocks)block.visible=false;
-        return;
-      }
-    }
-    runner.position.set(-.1,-.13+.258*Math.sin(Math.PI*cycle),0);
-    runner.rotation.z=.12*Math.sin(time*13);
-    for(let i=0;i<2;i++)feet[i].position.y=-.077+.032*Math.sin(time*19+i*Math.PI);
-    coin.position.set(.21-cycle*.62,.14,0);
-    coin.visible=cycle<.45;coin.rotation.y=time*5;
-    blocks.forEach((b,i)=>{b.position.x=(i-cycle)*.62-.1;b.visible=Math.abs(b.position.x)<.54});
+    if(!arcade&&typeof document!=='undefined')arcade=hatArcade(screen);
+    arcade?.(hatScenes.includes(head)?head:0,age-8.5);
   };
 }
 

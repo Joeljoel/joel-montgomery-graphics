@@ -1,28 +1,36 @@
-import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=pond-service-1';
+import {gateSceneryDepth} from './scenery-shadows.js?v=0.911.0-dev';
+import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
+import {worksOccludedRender} from './works-occlusion.js?v=0.892.0-dev';
+import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.815.0-dev';
+import {southArm,southPivot} from './pond-south.js?v=0.936.0-dev';
+// The pond's south stone is art without a collider, so the boom checks it as well.
+const clearArm=(d,a,e,pad)=>{const t=solidArm(d,a,e,pad);return t&&Math.min(t,southArm(a,e,pad,d.origin))};
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
-import {wonderAt} from './opening-montage.js?v=0.661.0-dev';
+import {wonderAt} from './opening-montage.js?v=0.742.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
-import {guestLighting} from './guest-art.js?v=0.483.0-dev';
+import {guestLighting} from './guest-art.js?v=0.742.0-dev';
 import {disturbFilm} from './slide-flow.js?v=0.651.0-dev';
-import {moveTrails} from './motion.js?v=0.477.0-dev';
-import {bowlLabView} from './bowl-lab-view.js?v=0.239.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.622.0-dev';
-import {finalePose,finaleStage} from './completion-view.js?v=0.653.0-dev';
+import {moveTrails} from './motion.js?v=0.863.0-dev';
+import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.742.0-dev';
+import {finalePose,finaleStage} from './completion-view.js?v=0.742.0-dev';
 import {propulsion} from './thrust.js?v=0.653.0-dev';
-import {rideCourse,spinTrail} from './ride.js?v=0.10.0';
-import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.677.0-dev';
+import {rideCourse,spinTrail} from './ride.js?v=0.918.0-dev';
+import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.699.0-dev';
 import * as T from './vendor/three.module.min.js';
+import {splashSky} from './splash-sky.js?v=0.828.0-dev-hub1';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.625.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.673.0-dev';
-import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.634.0-dev';
-import {bossEffects} from './boss-view.js?v=0.640.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.640.0-dev';
-import {wetTrail} from './wet-trail.js?v=0.612.0-dev';
-import {park} from './park.js?v=0.25.0-dev';
+import {playerArt} from './player-art.js?v=0.834.0-dev';
+import {deathView} from './death-view.js?v=0.834.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.821.0-dev';
+import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.742.0-dev';
+import {bossEffects} from './boss-view.js?v=0.742.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.742.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.793.0-dev';
+import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
+import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
 function createToken(heart,special){
   const g=new T.Group(),c=heart?0xff2452:0xffb009;
@@ -165,8 +173,8 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyPar
       dot(player.x-player.vx*a*.038+Math.sin(i)*.21,player.y+.4+a*.2,player.z-player.vz*a*.038,.03+i%3*.013,0xb2ffff);
     }
     for(let i=flashCount;i<flashes.length;i++)for(const m of flashes[i])m.visible=false;
-    dots.count=n;dots.instanceMatrix.needsUpdate=true;
-    if(dots.instanceColor)dots.instanceColor.needsUpdate=true;
+    dots.count=n;
+    if(n){uploadPackedPrefix(dots.instanceMatrix,n);if(dots.instanceColor)uploadPackedPrefix(dots.instanceColor,n)}
     circles.forEach((m,i)=>{
       const o=i?ripples[i-1]:s.impact;
       m.visible=!!o;if(!o)return;
@@ -188,6 +196,35 @@ function splashdownWater(scene,pool){
   surface.rotation.x=-Math.PI/2;
   surface.castShadow=false;
   const pos=geometry.attributes.position;
+  // Local XY plane coordinates never move. Cache the static sine and
+  // each row's common phase, preserving multiplication/addition order.
+  const P=pos.array,IX=geometry.index.array,normal=geometry.attributes.normal,N=normal.array;
+  const x3=new Float64Array(41),z357=new Float64Array(57),wavelet=new Float64Array(pos.count);
+  const nz=new Float32Array(pos.count),edges=new Float64Array(IX.length/3*4);
+  for(let j=0;j<57;j++)for(let i=0;i<41;i++){
+    const k=j*41+i,x=P[3*k],z=P[3*k+1];x3[i]=x*3;z357[j]=z*3.57;wavelet[k]=.011*Math.sin(z*5+x);
+  }
+  // Same indexed face order and Float32 accumulation as Three's
+  // computeVertexNormals, with the constant planar edge terms retained.
+  for(let i=0,j=0;i<IX.length;i+=3,j+=4){
+    const ia=IX[i],ib=IX[i+1],ic=IX[i+2],a=ia*3,b=ib*3,c=ic*3;
+    const cbx=P[c]-P[b],cby=P[c+1]-P[b+1],abx=P[a]-P[b],aby=P[a+1]-P[b+1];
+    edges[j]=cbx;edges[j+1]=cby;edges[j+2]=abx;edges[j+3]=aby;
+    const n=cbx*aby-cby*abx;nz[ia]+=n;nz[ib]+=n;nz[ic]+=n;
+  }
+  function normals(){
+    N.fill(0);
+    for(let i=0,j=0;i<IX.length;i+=3,j+=4){
+      const a=IX[i]*3,b=IX[i+1]*3,c=IX[i+2]*3,bz=P[b+2],cbz=P[c+2]-bz,abz=P[a+2]-bz;
+      const x=edges[j+1]*abz-cbz*edges[j+3],y=cbz*edges[j+2]-edges[j]*abz;
+      N[a]+=x;N[a+1]+=y;N[b]+=x;N[b+1]+=y;N[c]+=x;N[c+1]+=y;
+    }
+    for(let i=0,k=0;i<N.length;i+=3,k++){
+      const x=N[i],y=N[i+1],z=nz[k],v=1/(Math.sqrt(x*x+y*y+z*z)||1);
+      N[i]=x*v;N[i+1]=y*v;N[i+2]=z*v;
+    }
+    normal.needsUpdate=true;
+  }
   let flat=true;
   // Interpolate the rendered runout triangles, including the distance fade.
   const update=(s,cam)=>{
@@ -196,19 +233,41 @@ function splashdownWater(scene,pool){
     const detail=1-T.MathUtils.smoothstep(distance,17,38);
     if(!detail&&flat)return;
     flat=!detail;
-    for(let i=0;i<pos.count;i++){
-      const x=pos.getX(i),z=pos.getY(i);
-      pos.setZ(i,detail*(.029*Math.sin(x*3+s.time*2.6+z)*Math.sin(z*3.57-s.time*2.1)+.011*Math.sin(z*5+x)));
+    const t1=s.time*2.6,t2=s.time*2.1;
+    for(let j=0;j<57;j++){
+      const k=j*41,z=P[3*k+1],rowSin=Math.sin(z357[j]-t2);
+      for(let i=0;i<41;i++){
+        const q=k+i;
+        P[3*q+2]=detail*(.029*Math.sin(x3[i]+t1+z)*rowSin+wavelet[q]);
+      }
     }
-    pos.needsUpdate=true;
-    geometry.computeVertexNormals();
+    pos.needsUpdate=true;normals();
   };
+  function sampleHeight(k,u,v){
+    return pool.surface+(u+v<=1?pos.getZ(k)*(1-u-v)+pos.getZ(k+1)*u+pos.getZ(k+41)*v:
+      pos.getZ(k+42)*(u+v-1)+pos.getZ(k+1)*(1-v)+pos.getZ(k+41)*(1-u));
+  }
   update.height=(x,z)=>{
     const a=T.MathUtils.clamp(((x-pool.x)/pool.w+.5)*40,0,40);
     const b=T.MathUtils.clamp(((z-pool.z)/pool.d+.5)*56,0,56);
     const i=Math.min(39,Math.floor(a)),j=Math.min(55,Math.floor(b)),k=i+41*j,u=a-i,v=b-j;
-    return pool.surface+(u+v<=1?pos.getZ(k)*(1-u-v)+pos.getZ(k+1)*u+pos.getZ(k+41)*v:
-      pos.getZ(k+42)*(u+v-1)+pos.getZ(k+1)*(1-v)+pos.getZ(k+41)*(1-u));
+    return sampleHeight(k,u,v);
+  };
+  // The lip spill has static horizontal coordinates. Cache the same grid
+  // lookup, never the water height itself: wakes still sample live triangles.
+  update.height.fixed=(x,z)=>{
+    const {x:px,z:pz,w,d}=pool;
+    const a=T.MathUtils.clamp(((x-px)/w+.5)*40,0,40);
+    const b=T.MathUtils.clamp(((z-pz)/d+.5)*56,0,56);
+    const i=Math.min(39,Math.floor(a)),j=Math.min(55,Math.floor(b)),k=i+41*j,u=a-i,v=b-j;
+    return ()=>pool.x===px&&pool.z===pz&&pool.w===w&&pool.d===d?sampleHeight(k,u,v):update.height(x,z);
+  };
+  let revision=0,lastVersion=-1,lastLevel,lastX,lastZ,lastW,lastD;
+  update.height.revision=()=>{
+    if(pos.version!==lastVersion||pool.surface!==lastLevel||pool.x!==lastX||pool.z!==lastZ||pool.w!==lastW||pool.d!==lastD){
+      lastVersion=pos.version;lastLevel=pool.surface;lastX=pool.x;lastZ=pool.z;lastW=pool.w;lastD=pool.d;revision++;
+    }
+    return revision;
   };
   return update;
 }
@@ -247,10 +306,10 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.677.0-dev';
-import {landView} from './world.js?v=0.670.0-dev';
-import {slideParkView} from './demo.js?v=0.670.0-dev';
-import {perf,perfRenderer} from './perf-diag.js?v=0.493.0-dev-top1';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.940.0-dev';
+import {landView} from './world.js?v=0.918.0-dev';
+import {slideParkView} from './demo.js?v=0.918.0-dev';
+import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.
 // Temporary telescoping rescue arms are attached behind the side plates.
@@ -587,7 +646,7 @@ function pulseEffects(scene){
     }
     for(const m of [balls,rings]){
       m.visible=m.count>0;
-      if(m.visible)m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
+      if(m.visible){uploadPackedPrefix(m.instanceMatrix,m.count);uploadPackedPrefix(m.instanceColor,m.count)}
     }
   }
   return {bind,draw};
@@ -597,10 +656,31 @@ export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
   const renderer=new T.WebGLRenderer({canvas,antialias:perf.aa??true,alpha:false,powerPreference:'high-performance'});
+  gateSceneryDepth(renderer);
   renderer.shadowMap.enabled=perf.shadow!=='off';
   renderer.shadowMap.type=perf.shadow==='hard'?T.PCFShadowMap:T.PCFSoftShadowMap;
   perfRenderer(renderer);  // no-op unless ?perf
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.06,235);
+  // Compile one exact ghost representative per idle slice while the boss is still offscreen.
+  // The real hub scene supplies its light/shadow/fog variant; no extra render or visible change.
+  function warmGhost(meshes){
+    meshes.sort((a,b)=>(b.material.name==='Baked enamel')-(a.material.name==='Baked enamel'));
+    const next=()=>{
+      const mesh=meshes.shift();
+      if(!mesh)return;
+      const group=new T.Group();group.add(mesh);
+      renderer.compileAsync(group,camera,scene).catch(e=>console.warn('Bruiser veil prewarm',e)).finally(()=>{
+        group.remove(mesh);schedule();
+      });
+    };
+    function schedule(){
+      if(!meshes.length)return;
+      if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:650});
+      else setTimeout(next,42);
+    }
+    schedule();
+  }
+
   scene.background=new T.Color(0x72cfff);
   const trail=wetTrail(scene);
   const parkAir=new T.Fog(0x9ee4ff,54,156),air=new T.Fog(0x9ee4ff,16,100),submerged=new T.Fog(0x0884b0,.2,15.2);
@@ -636,18 +716,7 @@ export function createView(game){
       #endif
       { ${mixFog} }`);
   }
-  const sky=part(scene,new T.SphereGeometry(180,32,16),new T.ShaderMaterial({
-    uniforms:{sunDirection:{value:sunDirection}},
-    side:T.BackSide,depthWrite:false,
-    vertexShader:`varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform vec3 sunDirection; varying vec3 dir;
-    void main(){vec3 d=normalize(dir);
-      vec3 c=${skyBlue};
-      float a=max(0.,dot(d,sunDirection));
-      gl_FragColor=vec4(c+vec3(.48,.25,.08)*pow(a,34.)+smoothstep(.998,.9985,a),1.);
-    }`
-  }));
-  sky.castShadow=false;sky.renderOrder=-10;
+  const drawSky=splashSky(scene,renderer,skyBlue,game.sentryMaps.find(map=>map.greybox)?.origin??0);
   // Leave an opening below the pool so deep dives never cross the ocean mesh.
   const outline=new T.Shape();
   outline.moveTo(-155,-110);outline.lineTo(-155,210);outline.lineTo(155,210);outline.lineTo(155,-110);
@@ -656,7 +725,8 @@ export function createView(game){
   outline.holes.push(hole);
   const sea=part(scene,new T.ShapeGeometry(outline),0x07aece,0,-5.7,0);
   sea.rotation.x=-Math.PI/2;sea.castShadow=false;
-  const daylight=lightPark(scene),tide={value:0};
+  const plaza=game.sentryMaps.find(map=>map.greybox);
+  const daylight=lightPark(scene,renderer,plaza&&new T.Vector3(plaza.origin+15.5,8,-17)),tide={value:0};
   lagoon(sea.material,tide);
   // Match each patrol to its terrain. Practice decks stay in the base scene.
   const layers=game.sentryMaps.map(map=>{
@@ -682,6 +752,13 @@ export function createView(game){
   if(preview==='splash-bulwark'){
     costumedPatrols.add(enemies.find((e,i)=>enemyParents[i]===scene&&e.kind==='bulwark'));
   }
+  // Actor presentation rigs are not the collision/AI model. A hidden rig is
+  // not submitted by the renderer or shadows; when visible its ordinary
+  // world update runs in full. Defeat capture explicitly calls updateWorldMatrix.
+  function sleepHiddenPatrol(root){
+    if(root)root.updateMatrixWorld=function(force){if(this.visible&&this.parent?.visible!==false)T.Group.prototype.updateMatrixWorld.call(this,force)};
+    return root;
+  }
   // Persistent bay slots change model only when a new crew actually deploys.
   function bayRig(parent){
     const rigs=new Map();let current,fx;
@@ -693,8 +770,9 @@ export function createView(game){
         if(current)current.group.visible=false;
         current=rigs.get(e.kind);
         if(!current){
-          const group=new T.Group();parent.add(group);
+          const group=sleepHiddenPatrol(new T.Group());parent.add(group);
           current={kind:e.kind,group,animate:e.kind==='thrower'?throwerPatrol(group):patrol(group,e.kind==='basic'&&e.roster?undefined:e.kind,true)};
+          sleepHiddenPatrol(group.children[0]);
           rigs.set(e.kind,current);
         }
         current.group.visible=true;
@@ -706,17 +784,36 @@ export function createView(game){
   }
   const patrols=actors.map((e,i)=>{
     const parent=enemyParents[i];
-    if(e.escort||e.roster)return bayRig(parent);
+    if(e.escort||e.roster||e.escortGun)return bayRig(parent);
     const slot=parent.children.length;
     const animate=e.kind==='thrower'?throwerPatrol(parent):patrol(parent,e.kind,e.starter,
       e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined);
-    const root=parent.children[slot];
+    const root=sleepHiddenPatrol(parent.children[slot]);
     animate.breakRoot=()=>root;return animate;
   });
+  // Palm River arrivals: load the springs, stretch off the mark, turn about the body, squash on touch-down.
+  function leapPose(root,e){
+    if(!root)return;
+    const {phase,t,roll}=e.leap,u=e.entrance.progress(e),bell=x=>Math.sin(Math.PI*Math.max(0,Math.min(1,x)));
+    let pitch=0,squash=0;
+    if(e.kind==='flyer')pitch=.42*bell(u*1.1);
+    else if(phase==='run')pitch=.12;
+    else if(phase==='crouch')squash=.3*bell(t/.3);
+    else if(phase==='air'){
+      const k=Math.max(0,Math.min(1,(u-.14)/.68));
+      pitch=e.ambush.tumble?k*k*(3-2*k)*Math.PI*2*e.ambush.tumble:.22*bell((u-.5)*2)-.3*bell(u*1.6);
+      squash=-.14*bell(u*5);
+    }else squash=.36*bell(t/.3);
+    const middle=.45,c=Math.cos(pitch),s=Math.sin(pitch);
+    root.rotation.set(pitch,e.heading,roll||0,'YXZ');
+    root.position.y+=middle*(1-c);
+    root.position.x-=middle*s*Math.sin(e.heading);root.position.z-=middle*s*Math.cos(e.heading);
+    root.scale.x*=1+squash*.5;root.scale.z*=1+squash*.5;root.scale.y*=1-squash;
+  }
   const pads=new Map();
   function landingPad(e){
     let ring=pads.get(e);
-    if(!e.entering||e.dead){if(ring)ring.visible=false;return}
+    if(!e.entering||e.dead||e.leap&&e.leap.phase!=='air'){if(ring)ring.visible=false;return}
     if(!ring){
       ring=new T.Mesh(new T.RingGeometry(.79,.91,32),new T.MeshBasicMaterial({color:0xff6213,side:T.DoubleSide}));
       ring.rotation.x=-Math.PI/2;scene.add(ring);pads.set(e,ring);
@@ -757,7 +854,13 @@ export function createView(game){
   setFaceGloss(finishAsset.visor);
   guestLighting(finishAsset.visor);
   const jet=pulseEffects(scene),recover=patrolRecovery();
-  const pose=robot(scene,(rig,animate)=>playerArt(rig,finalePose(rig,jet.bind(rig,animate)),finishAsset)),course=park(scene,game,tide);
+  const death=deathView(camera,game);
+  const pose=robot(scene,(rig,animate)=>playerArt(rig,death.pose(rig,finalePose(rig,jet.bind(rig,animate))),finishAsset));
+  // The old practice course is physically separate from Splash Heights.
+  // Keep it available for legacy checkpoints, not drawing/animating in greybox.
+  const practiceScenery=new T.Group();practiceScenery.name='Legacy practice scenery';scene.add(practiceScenery);
+  // Do not allocate the separate course unless that mode is actually visited.
+  let course=null;
   const animateTokens=collectibles(scene,game.pickups),pool=water(scene,game.pool),particles=effects(scene,game,enemyParents);
   const ride=rideCourse(scene,game.ride),wavePool=water(scene,game.ride.lagoon),attack=moveTrails(scene,spinTrail);
   const marker=part(scene,new T.RingGeometry(.19,.244,32),
@@ -843,15 +946,19 @@ export function createView(game){
   }
   let boom=1,restoreSpeed=0;const lastAim=new T.Vector3();
   let updateBowlLab,updateAudioLab;const labAir=new T.Fog(0xd8eef2,70,170);
+  let drawn=null;
   function draw(s){
+    drawn=s;
     if(game.bowlLab?.active)updateBowlLab??=bowlLabView(scene,game.bowlLab);
     updateBowlLab?.(s.elapsed,s.hideSlides);
     if(game.audioLab)updateAudioLab??=game.audioLab.view(scene);
     updateAudioLab?.(!!game.audioLab,s.elapsed);
-    if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water,finishAsset);
+    if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water,finishAsset,warmGhost);
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
     if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
 
+    practiceScenery.visible=!game.demo?.greybox;
+    if(practiceScenery.visible)course??=buildPracticePark(practiceScenery,game,tide);
     const {cx,cy,cz,angle}=s;
     let nook=null;
     nookActive=false;
@@ -1040,6 +1147,7 @@ export function createView(game){
               approachLimit=Math.min(approachLimit,Math.pow(Math.max(.001,into),closing));
             }
           }
+          southPivot(aim,pad,game.demo.origin);
           let fraction=clearArm(game.demo,aim,eye,pad);
           if(!fraction&&freePivot(game.demo,aim,pad))fraction=clearArm(game.demo,aim,eye,pad);
           camera.position.lerpVectors(aim,eye,fraction);
@@ -1068,7 +1176,7 @@ export function createView(game){
           const outside=!game.demo.greybox&&z< -18&&x> -60.5&&!game.demo.entry.inTrail({x,z});
           // At the steep sides stop inside the rim instead of seeing under the deck.
           const bank=inBasin&&y<rim+.14&&!basin.contains(x,z);
-          if(bank||blocked||outside||game.demo.platforms.some(b=>!b.broken&&(!b.contains||b.camera&&b.contains(x,z))&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
+          if(bank||blocked||outside||game.demo.platforms.some(b=>!b.broken&&b.kind!=='tutorialSlideFence'&&(!b.contains||b.camera&&b.contains(x,z))&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
             camera.position.lerpVectors(aim,eye,Math.max(.16,t-.06));break;
           }
         }
@@ -1223,12 +1331,14 @@ export function createView(game){
     }else if(basinFade.style.opacity!=='0')basinFade.style.opacity='0';
     if(s.pipeAge){
       const t=s.pipeAge,{dx,dz}=game.demo.works.site,O=game.demo.origin+dx;
-      const side=smooth(t/.37)*smooth((1.95-t)/.4);
+      const side=smooth((t-.68)/.53)*smooth((1.95-t)/.4);
       const eye=new T.Vector3(player.x,player.y+3.4,player.z+8);
       const track=new T.Vector3(player.x,player.y+.72,player.z);
       eye.lerp(new T.Vector3(O+138.5+(player.x-O-138.5)*.54,15.8,dz+11),side);
       track.y+=(14.3-track.y)*side*.35;
-      const enter=smooth(t/.32);
+      const enter=smooth(t/.48);
+      camera.position.set(player.x,player.y+3.84,player.z+12.4);
+      camera.lookAt(player.x,player.y+1.14,player.z);
       camera.position.lerp(eye,enter);
       const look=camera.getWorldDirection(new T.Vector3()).multiplyScalar(7).add(camera.position);
       camera.lookAt(look.lerp(track,enter));
@@ -1250,13 +1360,15 @@ export function createView(game){
         load:smooth((t-2.1)/1.1),jolt:Math.min(1,.8*jolt(1.42,.52)+.55*jolt(2.52,.6)+.8*jolt(3.94,.3)+.8*jolt(4.32,.26)+jolt(4.67,.3))};
     }
     // Seconds into Joelbot's own shot. Negative through the park shots, so he has settled by the cut to him.
-    {const o=game.demo?.opening;s.openingWonder=o?.playing&&o.montage?o.montage.time-wonderAt:null}
+    {const o=game.demo?.opening;s.openingWonder=o?.playing&&o.montage?o.montage.time-wonderAt:null;
+      s.openingNotice=o?.playing&&o.notice?o.notice.time:null}
     const poseFrame=pose(player,s,smooth);
     // The happy park shots own the lens before the world draws, so detail and culling follow it.
     const happy=game.demo?.opening,showing=!!(happy?.playing&&happy.montage&&!s.free);
     warmMontage(s,happy);
     const tour=showing?shell?.montage?.frame(camera,happy.montage.time):(shell?.montage?.clear(),null);
-    repair?.(s,camera);world?.(s,camera);shell?.(s,camera);
+    death.ready(s);
+    repair?.(s,camera);world?.(s,camera);shell?.(s,camera,false,true);
     // Thrust and impact offsets happen after collision. Fade them out
     // with the Nook blend to hold the fixed lens clear of the fence.
     const followKick=nook?1-smooth(nookTime):1;
@@ -1269,6 +1381,7 @@ export function createView(game){
     // overlap the walk through the arch, independent of the flyby guest.
     const intro=game.demo?.opening;
     let lens=nook?.fov??normalFov;
+    if(s.pipeAge)lens+=(Math.min(75,49/Math.min(1,camera.aspect))-lens)*(1-smooth(s.pipeAge/.48));
     if(intro?.assembled&&!s.free){
       // Unwind toward the real follow bearing while opening the lens.
       // Keep most of the boom inside the guards until it clears their gap.
@@ -1441,6 +1554,21 @@ export function createView(game){
         }
       }
     }
+    const track=game.demo?.greybox&&!s.free?game.demo.works.perimeter:null;
+    const gallery=track&&track.sample(player);
+    // A missed jump: the lens hangs back above him and tips down into the pit.
+    // It eases out if he recovers, and cuts only behind the reset fade.
+    if(track&&track.cuts!==pitCut){pitCut=track.cuts;pitView=0}
+    pitView+=((track?.fall?1:0)-pitView)*(1-Math.exp(-dtLook*(track?.fall?5:6)));
+    if(gallery){
+      const down=smooth(pitView),t=Math.max(smooth(gallery.blend),down),a=gallery.yaw;
+      const focus=new T.Vector3(player.x,player.y+1.14-1.85*gallery.lookDown-3.6*down,player.z);
+      const dist=12.4+1.6*gallery.lookDown-4.4*down;
+      const goal=focus.clone().add(new T.Vector3(Math.sin(a)*dist,2.7+9.4*down,Math.cos(a)*dist));
+      const from=camera.quaternion.clone();
+      camera.position.lerp(goal,t);camera.lookAt(focus);camera.quaternion.slerp(from,1-t);
+      lens+=(Math.min(75,49/Math.min(1,camera.aspect))-lens)*t;
+    }
     if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix()}
     // Photo flight (local dev): the free camera replaces the follow camera for this frame.
     if(s.free){camera.position.set(s.free.x,s.free.y,s.free.z);camera.rotation.set(s.free.pitch,s.free.yaw,0,'YXZ')}
@@ -1490,24 +1618,24 @@ export function createView(game){
     if(chase?.active&&!s.free)bayCamera(camera,chase,player);
     if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player,s.time);
     if(!s.free)stage(s,player,canvas.clientWidth,canvas.clientHeight);
-    sky.position.copy(camera.position);
+    death.stage(s,player,canvas.clientWidth,canvas.clientHeight);
     const deep=s.flight==='submerged'&&camera.position.y<level;
     const park=game.demo?.greybox?game.demo:null;
     const hall=park?.crowd?.zones.works;
-    const indoor=park&&(riding?inBore:s.pipeAge||s.fitAmount||
+    const indoor=park&&(riding?inBore:gallery||s.pipeAge||s.fitAmount||
       (hall&&player.y<hall.roof&&player.x-park.origin>=hall.x0&&player.x-park.origin<=hall.x1&&player.z>=hall.z0&&player.z<=hall.z1)||
       (player.y<13&&park.shop.inside(player,4.6,0)));
-    scene.fog=deep?submerged:globalThis.captureNoFog?null:park?(indoor?parkAir:outdoorAir):game.audioLab?labAir:air;sky.visible=!deep;
+    scene.fog=deep?submerged:globalThis.captureNoFog?null:park?(indoor?parkAir:outdoorAir):game.audioLab?labAir:air;drawSky(camera,s.time,!deep,!!park);
     scene.background.set(deep?0x0884b0:0x72cfff);
     daylight(s.free?camera.position:tour?tour.focus:player,s);tide.value=s.time;
     jet.draw(player,s,enemies);
     attack(player,poseFrame,s);
-    ride(s,camera.position,game.blocksCamera);wavePool(s,camera);
+    ride(s,camera.position,game.blocksCamera,camera);wavePool(s,camera);
     for(const {map,group} of layers)group.visible=!!map.active;
     breaks.begin(s);
     patrols.forEach((animate,i)=>{
       const e=actors[i];
-      if(e.scrubDrop||e.deckCrew)landingPad(e);
+      if(e.scrubDrop||e.deckCrew||e.ambush&&e.kind!=='flyer')landingPad(e);
       if(!enemyParents[i].visible)return;
       if(tour){const root=animate.breakRoot();if(root)root.visible=false;enemyShades[i](0,0,0,null);return}
       // Roster bots build on first approach and stop animating and drawing once well out of reach.
@@ -1516,7 +1644,11 @@ export function createView(game){
         if((far||e.dead&&!root)&&!e.escortGun?.projectiles.length){if(root)root.visible=false;enemyShades[i](0,0,0,null);return}
       }
       const shattered=breaks.observe(e,s,camera,animate.breakRoot(),enemyParents[i]);
+      const leap=!e.dead&&e.leap;
+      // Boots walk on the run-up and at the landing; only the arc uses the tucked entrance pose.
+      if(leap&&leap.phase!=='air')e.entering=false;
       animate(e,s.time);
+      if(leap){e.entering=true;leapPose(animate.breakRoot(),e)}
       if(e.tankCrew){
         const unit=animate.breakRoot();
         // Rotate around the carried robot's centre instead of its soles.
@@ -1530,15 +1662,15 @@ export function createView(game){
           (e.x-player.x)**2+(e.z-player.z)**2<180&&Math.abs(e.y-player.y)<4){
         globalThis.joelAudio?.parkStep(e,e.travel/.47,s.time,e.x,e.y,e.z,'enemy_contact_step');
       }
-      enemyShades[i](e.x,e.y,e.z,e.dead||e.entering?null:e.shade||e.home);
+      enemyShades[i](e.x,e.y,e.z,e.dead||e.entering&&!e.leap?null:e.shade||e.home);
     });
     breaks.draw(s);
-    course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);throwerFx(s.time);bossFx(s.time);courtBosses(s.time);chaseFx(s.time);
+    if(practiceScenery.visible)course(s,camera.position);animateTokens(s.time,camera.position,!!game.demo?.land);pool(s,camera);particles(s,camera);throwerFx(s.time);bossFx(s.time);courtBosses(s.time);chaseFx(s.time);
     let deck=null;
-    for(const b of game.platforms){
-      if(b.broken||b.contains&&!b.contains(player.x,player.z))continue;
+    for(const b of game.deckCandidates(player.x,player.z)){
+      if(b.broken||!(Math.abs(player.x-b.x)<b.w/2&&Math.abs(player.z-b.z)<b.d/2)||b.contains&&!b.contains(player.x,player.z))continue;
       const h=b.topAt?b.topAt(player.x,player.z):b.h;
-      if((!deck||h>deck.h)&&h<=player.y&&Math.abs(player.x-b.x)<b.w/2&&Math.abs(player.z-b.z)<b.d/2)
+      if((!deck||h>deck.h)&&h<=player.y)
         deck=b.topAt?{...b,h}:b;
     }
     shade(player.x,player.y,player.z,deck);
@@ -1550,12 +1682,43 @@ export function createView(game){
     thrust.drawJet(s,camera);
     const present=model.visible;
     if(tour&&!tour.joelbot)model.visible=false;
+    shell?.finishWave?.(camera);
     shell?.chooseSpatial?.(camera,renderer);
-    renderer.render(scene,camera);
+    worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.());
     model.visible=present;
+  }
+  // Main-menu preview. The same scene through its own lens: the follow camera,
+  // player pose, enemies, crowd clock and simulation are never touched. A full
+  // pass settles detail for this eye; the frames between only move the water.
+  const menuCamera=new T.PerspectiveCamera(45,16/9,.06,235),menuFocus=new T.Vector3();
+  let menuPass=0;
+  function menuDraw({eye,look,focus,fov,crop,base,time},full){
+    if(!drawn||!shell||!game.demo?.greybox||!game.demo.active)throw Error('Hub not ready');
+    const O=game.demo.origin;
+    menuCamera.fov=fov;menuCamera.aspect=16/9;menuCamera.setViewOffset(...crop);
+    menuCamera.position.set(O+eye[0],eye[1],eye[2]);menuCamera.lookAt(O+look[0],look[1],look[2]);
+    menuCamera.updateMatrixWorld();
+    if(full)menuPass++;
+    const {x,y,z}=menuCamera.position;
+    const s={...drawn,elapsed:0,time:full?base:time,resetId:'menu-'+menuPass,free:{x,y,z},
+      hideSlides:false,cut:null,openingAge:0,pipeAge:0,fitAmount:0,storeBlend:0,hitPulse:0,clawView:null};
+    if(full)shell(s,menuCamera);
+    s.time=time;shell.scenery(s,menuCamera);
+    scene.fog=outdoorAir;scene.background.set(0x72cfff);
+    // Past the clouds' own short fade-in, so the first frame already has them.
+    drawSky(menuCamera,time,true,true);
+    const sky=drawSky(menuCamera,time+2,true,true);tide.value=time;
+    daylight(menuFocus.set(O+focus[0],focus[1],focus[2]),s);
+    const hidden=[model,marker,...layers.map(l=>l.group)].filter(o=>o.visible);
+    for(const o of hidden)o.visible=false;
+    shade(0,0,0,null);
+    try{shell.chooseSpatial(menuCamera,renderer);renderer.render(scene,menuCamera)}
+    finally{for(const o of hidden)o.visible=true}
+    return sky;
   }
   // Build the added cast and draw each happy shot once, a few pixels wide, under the walk-up
   // (or under the first shot in a replay). The cuts then need no new art or shaders.
+  let pitView=0,pitCut=0;
   let warmFor=null,warmStep=0,warmWait=0,warmFrame=0;
   function warmMontage(s,shot){
     const m=shell?.montage;
@@ -1583,13 +1746,21 @@ export function createView(game){
     const east=-2*(x*z+y*w),north=1-2*(x*x+y*y);
     return east*east+north*north>.0001?Math.atan2(east,north):NaN;
   }
+  // Viewport fractions of a world point for the interaction chip; null when behind the camera.
+  const promptPoint=new T.Vector3(),promptSpot={x:0,y:0};
+  function screenPoint(x,y,z){
+    promptPoint.set(x,y,z).project(camera);
+    if(!(promptPoint.z>=-1&&promptPoint.z<1))return null;
+    promptSpot.x=(promptPoint.x+1)/2;promptSpot.y=(1-promptPoint.y)/2;return promptSpot;
+  }
   // Read the final optical axis, including the eased return and camera
   // collision, only while the entrance is actually biasing the view.
   function scrubBearing(){
     return Math.abs(biasYaw)>.0001&&!game.demo?.sliding&&game.demo?.bruiser?.pending
       ?-compassHeading():NaN;
   }
-  return {resize,draw,warmPool:true,compassHeading,scrubBearing,
+  async function prepareWorld(){if(game.demo?.greybox&&!shell)shell=await greyboxViewAsync(scene,game.demo,player,water,finishAsset,warmGhost)}
+  return {resize,draw,prepareWorld,menu:{canvas,draw:menuDraw},warmPool:true,compassHeading,screenPoint,scrubBearing,
     nookActive:id=>nookActive&&nookReset===id,
     nookSettled:()=>nookTime===1};
 }

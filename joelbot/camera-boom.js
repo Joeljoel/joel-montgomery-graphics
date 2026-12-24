@@ -81,7 +81,7 @@ export function clearArm(d,a,e,p){
   let end=1;
   for(const b of d.platforms){
     if(inCage&&(b===lift.frontScreen||b===lift.frontGuard||b===lift.gates[0]))continue;
-    if(b.broken||b.car!==undefined)continue; // Spinning wheel cars use the existing rim test.
+    if(b.broken||b.car!==undefined||b.kind==='tutorialSlideFence')continue; // Spinning wheel cars use the existing rim test.
     const w=b.w*.5,h=b.d*.5;
     if(b.x+w<xmin||b.x-w>xmax||b.z+h<zmin||b.z-h>zmax)continue;
     // The runout and other ramps can rise above their nominal bed height.

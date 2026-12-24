@@ -1,11 +1,56 @@
+import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
 import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.522.0-dev';
 import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.399.0-dev';
 import * as T from './vendor/three.module.min.js';
+import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
 
 const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
   coral=0xf93b35,lime=0x57ed84;
+// Bounded static rail reduction: keep exact original circular cross-sections and normals;
+// remove longitudinal rings only where the original vertex path differs from interpolation by <=2mm.
+function railTube(g,c,points,r){
+  const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),geo=new T.TubeGeometry(path,points.length*5,r,10,false);
+  const p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv,I=geo.index,rows=p.count/11,keep=new Uint8Array(rows),normalLimit=Math.cos(Math.PI/180),tol2=.002*.002;
+  if(!Number.isInteger(rows)||rows<3||[0,11,1,11,12,1].some((v,j)=>I.getX(j)!==v))return part(g,geo,c);
+  keep[0]=keep[rows-1]=1;
+  const stack=[[0,rows-1]];
+  while(stack.length){const [a,b]=stack.pop();if(b-a<2)continue;let worst=1,split=-1;
+    for(let i=a+1;i<b;i++){const t=(i-a)/(b-a);let err=0;for(let j=0;j<11;j++){
+      const q=(a*11+j)*3,w=(b*11+j)*3,k=(i*11+j)*3;
+      const dx=p.array[k]-T.MathUtils.lerp(p.array[q],p.array[w],t),dy=p.array[k+1]-T.MathUtils.lerp(p.array[q+1],p.array[w+1],t),dz=p.array[k+2]-T.MathUtils.lerp(p.array[q+2],p.array[w+2],t);
+      const nx=T.MathUtils.lerp(n.array[q],n.array[w],t),ny=T.MathUtils.lerp(n.array[q+1],n.array[w+1],t),nz=T.MathUtils.lerp(n.array[q+2],n.array[w+2],t),l=Math.hypot(nx,ny,nz)||1;
+      const dot=(nx*n.array[k]+ny*n.array[k+1]+nz*n.array[k+2])/l;
+      err=Math.max(err,(dx*dx+dy*dy+dz*dz)/tol2,(1-dot)/(1-normalLimit));
+    }if(err>worst){worst=err;split=i}}
+    if(split>=0){keep[split]=1;stack.push([a,split],[split,b])}
+  }
+  const positions=[],normals=[],uv=[],idx=[];let count=0;
+  for(let i=0;i<rows;i++)if(keep[i]){positions.push(...p.array.subarray(i*33,(i+1)*33));normals.push(...n.array.subarray(i*33,(i+1)*33));uv.push(...u.array.subarray(i*22,(i+1)*22));if(count)for(let j=0;j<10;j++){const a=(count-1)*11+j,b=count*11+j;idx.push(a,b,a+1,b,b+1,a+1)}count++}
+  if(count===rows)return part(g,geo,c);
+  const reduced=new T.BufferGeometry();reduced.setAttribute('position',new T.Float32BufferAttribute(positions,3));reduced.setAttribute('normal',new T.Float32BufferAttribute(normals,3));reduced.setAttribute('uv',new T.Float32BufferAttribute(uv,2));reduced.setIndex(idx);
+  geo.dispose();return part(g,reduced,c);
+}
 const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.PI/2;return m};
+
+// Static slide rails contain many smooth indexed tubes. Preserve their authored
+// index order and exact vertex attributes instead of expanding every face.
+function bakeRailFrame(g){
+  const parts=[],meshes=[];
+  for(const m of [...g.children]){
+    if(!m.isMesh||m.material.map||m.material.isMeshBasicMaterial)continue;
+    m.updateMatrix();const geo=m.geometry.clone();geo.deleteAttribute('uv');geo.applyMatrix4(m.matrix);
+    const n=geo.attributes.position.count;
+    if(!geo.index){const ix=new Uint32Array(n);for(let i=0;i<n;i++)ix[i]=i;geo.setIndex(new T.BufferAttribute(ix,1));}
+    const colors=new Float32Array(n*3);for(let i=0;i<colors.length;i+=3)m.material.color.toArray(colors,i);
+    geo.setAttribute('color',new T.BufferAttribute(colors,3));parts.push(geo);meshes.push(m);
+  }
+  if(!parts.length)return;
+  const merged=mergeGeometries(parts);for(const g of parts)g.dispose();
+  if(!merged)return bake(g);
+  for(const m of meshes)g.remove(m);
+  return part(g,merged,new T.MeshPhongMaterial({vertexColors:true,shininess:50,specular:0x444444}));
+}
 
 // Sweep both the shell and the moving water along the same line as the ride.
 export const flumeFilmProfile=[[-1.42,.25],[-1,.05],[1,.05],[1.42,.25]];
@@ -127,8 +172,8 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     });
     const railSections=d.short?[rail.slice(first,last+1)]:[rail.slice(0,141),rail.slice(164)];
     for(const section of railSections){
-      tube(frame,shell,section,.235*width);
-      tube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
+      ((waterKey==='palm'||waterKey==='summit')?railTube:tube)(frame,shell,section,.235*width);
+      ((waterKey==='palm'||waterKey==='summit')?railTube:tube)(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
     }
     // Contrasting lane stripes carry the eye over the crest and around the bend.
     const x1=side*.81,x2=side*.986;
@@ -162,7 +207,7 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     rod(frame,navy,p.x,(p.y-.33)/2,p.z,.37,p.y-.33);
   }
   if(!d.land&&!d.short)box(frame,blue,d.lift.x,25,-53,4.56,.65,.44,.18);
-  bake(frame);
+  if(waterKey==='palm'||waterKey==='summit')bakeRailFrame(frame);else bake(frame);
   const foam=Array.from({length:map?0:d.track.length<200?6:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
   const spray=Array.from({length:jets||palm?0:d.track.length<200?8:24},()=>ball(wet,0xbfffff,0,0,0,.065));
   // Optional presentation-only drain. Use the actual index count per station. Leave the shell and ride path intact.
@@ -200,27 +245,45 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
 // rope: the node list to draw; tip: the plug's tail in world space.
 function wire(root,d,tint=0xff6722){
   const mesh=new T.InstancedMesh(new T.CylinderGeometry(.085,.085,1,10),paint(tint),40);
-  mesh.frustumCulled=false;mesh.castShadow=true;root.add(mesh);
+  mesh.castShadow=true;root.add(mesh);
   const node=new T.Object3D(),delta=new T.Vector3(),up=new T.Vector3(0,1,0);
   const a=new T.Vector3(),b=new T.Vector3();
   // Leaves the source box through its exit face (slide-park.js cablePorts).
   const exit=d.ports.exit,socket=new T.Vector3(exit.x,exit.y,exit.z);
+  // Rope objects can mutate in place, so remember the exact *blended*
+  // endpoints, not their identity, distance, or a quality threshold.
+  const drawn=new Float64Array((mesh.count+1)*3);
+  let priorLength=0;
   return (rope,tip)=>{
     mesh.visible=!!rope.length;
+    if(!mesh.visible)return;
     a.copy(socket);
+    let previousChanged=false,dirty=false;
     for(let i=1;i<rope.length;i++){
       // Bend the last few links to meet the moving hand and the bank face.
       const remaining=rope.length-1-i;
       b.copy(rope[i]);
       if(i<4)b.lerp(socket,1-i/4);
       if(remaining<4)b.lerp(tip,1-remaining/4);
-      delta.subVectors(b,a);
-      node.position.copy(a).addScaledVector(delta,.5);
-      node.scale.y=delta.length()+.043;
-      node.quaternion.setFromUnitVectors(up,delta.normalize());
-      node.updateMatrix();mesh.setMatrixAt(i-1,node.matrix);a.copy(b);
+      const j=i*3,changed=i>=priorLength||drawn[j]!==b.x||drawn[j+1]!==b.y||drawn[j+2]!==b.z;
+      if(changed||previousChanged){
+        delta.subVectors(b,a);
+        node.position.copy(a).addScaledVector(delta,.5);
+        node.scale.y=delta.length()+.043;
+        node.quaternion.setFromUnitVectors(up,delta.normalize());
+        node.updateMatrix();mesh.setMatrixAt(i-1,node.matrix);dirty=true;
+      }
+      drawn[j]=b.x;drawn[j+1]=b.y;drawn[j+2]=b.z;
+      previousChanged=changed;a.copy(b);
     }
-    mesh.instanceMatrix.needsUpdate=true;
+    priorLength=rope.length;
+    // No redundant matrix upload on a resting or already-connected cable.
+    if(dirty){
+      mesh.instanceMatrix.needsUpdate=true;
+      // Rebuild the conservative instance bound only when matrices change.
+      // Include every rendered instance, even retained links in shortened lists.
+      mesh.computeBoundingSphere();
+    }
   };
 }
 
@@ -258,11 +321,18 @@ export function rocker(parent,point,back){
   box(housing,0x172740,0,1.24,.17,1.58,2.21,.76,.17);
   box(housing,0x071123,0,1.24,.54,1.26,1.94,.17,.08);
   for(const x of [-.69,.69])for(const y of [.34,2.14])ball(housing,cream,x,y,.55,.048);
-  bake(housing);
+  const trim=bake(housing);
+  if(trim.geometry.attributes.position.count===12240)indexStaticStone(trim);
   const lever=group(housing,0,1.24,.74);
   const lens=new T.MeshPhongMaterial({shininess:105,specular:0xffffff});
   box(lever,lens,0,0,0,1.13,1.81,.39,.095);
-  for(let i=-6;i<=6;i++)box(lever,lens,i*.078,0,.196,.027,1.62,.016);
+  const ribs=[];
+  for(let i=-6;i<=6;i++)ribs.push(box(lever,lens,i*.078,0,.196,.027,1.62,.016));
+  const ribBatch=new T.InstancedMesh(ribs[0].geometry,lens,ribs.length);
+  ribBatch.name='Rocker lens ribs';ribBatch.castShadow=ribBatch.receiveShadow=true;
+  ribs.forEach((m,i)=>{m.updateMatrix();ribBatch.setMatrixAt(i,m.matrix)});
+  ribBatch.instanceMatrix.needsUpdate=true;ribBatch.computeBoundingSphere();lever.add(ribBatch);
+  for(const m of ribs)lever.remove(m);
   const marks=new T.MeshBasicMaterial({color:0xfffbea});
   box(lever,marks,0,.46,.222,.085,.41,.032);
   ring(lever,marks,0,-.42,.23,.203,.042);
@@ -447,8 +517,8 @@ export function supplyView(root,g,d,scene,p,view={}){
     for(const side of [-1,1])ring(light,lime,0,0,side*.695,.27,.063);
     return {terminal:t,light};
   };
-  const src=terminal(d.bank,d.noCable?(view.dockYaw??0):ports.source.yaw,0);
-  const recv=d.noCable?null:terminal(d.outlet,ports.mate.yaw,1);
+  let src=terminal(d.bank,d.noCable?(view.dockYaw??0):ports.source.yaw,0);
+  let recv=d.noCable?null:terminal(d.outlet,ports.mate.yaw,1);
   const oldCell=group(root),oldPlug=group(root);
   for(const o of [...cell.children])oldCell.add(o);cell.add(oldCell);
   for(const o of [...plug.children])oldPlug.add(o);plug.add(oldPlug);
@@ -464,7 +534,24 @@ export function supplyView(root,g,d,scene,p,view={}){
     root.add(a.dock);a.dock.position.set(d.bank.x,y0,d.bank.z);a.dock.rotation.y=dockYaw;
     cell.add(a.cell);if(a.plug)plug.add(a.plug);
     if(a.socket){root.add(a.socket);a.socket.position.set(d.outlet.x,y0,d.outlet.z);a.socket.rotation.y=ports.mate.yaw}
-    src.terminal.visible=false;if(recv)recv.terminal.visible=false;oldCell.visible=oldPlug.visible=false;
+    // The authored kit has installed successfully. These four procedural roots
+    // are no longer rendered or used by the fallback animation. Keep them
+    // intact on load failure; only retire them here, after replacement.
+    for(const fallback of [src.terminal,recv?.terminal,oldCell,oldPlug]){
+      if(!fallback)continue;
+      fallback.visible=false;
+      fallback.removeFromParent();
+      fallback.traverse(o=>{
+        if(!o.isMesh)return;
+        const geo=o.geometry;
+        // supplyView builds unique rods, rings and rounded boxes. Plain
+        // indexed boxes share the models.js cube; leave those buffers alone.
+        if(geo.type==='CylinderGeometry'||geo.type==='TorusGeometry'||
+          (geo.type==='BoxGeometry'&&!geo.index&&geo.attributes.position.count===900))geo.dispose();
+      });
+      fallback.clear();
+    }
+    src=recv=null;
   });
   const lieRoll=.32;
   function pose(pos,yaw,roll=0){plug.position.copy(pos);plug.rotation.set(0,yaw,roll)}

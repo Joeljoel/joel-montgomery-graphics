@@ -28,6 +28,9 @@
     ['river-bend','river','spring',-71,1,1.8,2],
     ['river-court','river','helmet',-80,-2,1.8,1.8],
     ['river-kite','river','flyer',-75,-9,1.8,2.6],
+    ['river-shield','river','armour',-67,-1.5,1.8,1.6],
+    ['river-lob','river','thrower',-78,-10,1.8,.8],
+    ['river-kite-east','river','flyer',-66,-8,1.8,2.6],
     ['raft-guard','river','basic',-109,-12,2.2,1.8],
     ['raft-near','river','armour',-122.5,-23.6,2.3,1.6],
     ['raft-kite','river','flyer',-116,-32,2.3,4.5],
@@ -80,6 +83,23 @@
     ['wheel-lob','bank','thrower',-8,-104,9.2,.6],
     ['wheel-kite','bank','flyer',10,-101,9.2,3.6]
   ];
+  // Palm River approach. These wait out of the world until Joelbot comes down to the open gate, then arrive
+  // once: over the black lawn fence (z 5.14, top 11.55), off the 20-high rock beside the path, or by air.
+  // `from` is hidden from the approach, `edge` is the take-off mark, `to` the landing. at: seconds after the cue.
+  // tumble: whole forward turns in the air. Points are map-local [x,y,z].
+  const AMBUSH={
+    'river-gate':{at:0,from:[-61.4,8,9.8],edge:[-61.4,8,7.45],to:[-60.8,8,2.3],air:1.14,arc:4.5,tumble:1},
+    'river-shield':{at:.5,from:[-65.4,8,10.6],edge:[-65.4,8,7.45],to:[-64.6,8,2.1],air:1.18,arc:4.5,tumble:0},
+    'river-bend':{at:1.05,from:[-69.8,8,11.2],edge:[-69.8,8,7.45],to:[-69,8,2.4],air:1.14,arc:4.6,tumble:1},
+    'river-court':{at:.9,from:[-87.4,20,-10.4],edge:[-83.5,20,-10],to:[-75.5,8,-5],air:1.25,arc:4.2,tumble:1},
+    'river-lob':{at:2.3,from:[-87.4,20,-13.8],edge:[-83.5,20,-13.4],to:[-78.4,8,-10],air:1.22,arc:4,tumble:0},
+    'river-kite':{at:1.6,air:2.1,path:[[-88,20.2,-12.5],[-80,25.5,-11],[-70,7.4,-3.5],[-66.5,9.04,-5]]},
+    'river-kite-east':{at:3,air:2.2,path:[[-88,20.2,-15.5],[-78,26,-15],[-64,7.6,-12],[-62.5,9.04,-6.5]]}
+  };
+  const FRESH=['river-shield','river-lob','river-kite-east'];
+  const DASH=5,CROUCH=.24,SETTLE=.36;
+  // Two on the ground, one in the air and the thrower may press at once; never more than five, as in the Hub.
+  const PACK={ground:2,flyer:1,thrower:1},role=e=>PACK[e.kind]?e.kind:'ground';
   // Chase speed by build. Joelbot runs at 5.7, so every one of them can be outrun.
   const CHASE={basic:4.35,spring:4.25,helmet:4,armour:3.5,bulwark:3.5,flyer:4.7,thrower:3.2};
 
@@ -101,6 +121,7 @@
     const O=d.origin,shop=d.shop,court=d.canopy;
     const down=new Set(),bank=new Set();
     let mark='',store=false,storeAge=0,finale=null,crawler=false,clockId=0;
+    let sprung=false,sprungFor=0,engaged=false; // engaged: the entrance was seen this session and someone from it still stands
     const zones={};
     for(const [name,z] of Object.entries(ZONES)){
       const zone=zones[name]={name,...z,units:[]};
@@ -140,6 +161,9 @@
       }else if(row[2]!=='thrower')enlist(e,...row);
     }
     const byId=new Map(units.map(e=>[e.id,e]));
+    const ambushers=Object.keys(AMBUSH).map(id=>byId.get(id)).filter(Boolean);
+    const airborne={progress:e=>e.leap?.phase==='air'?Math.min(1,e.leap.t/e.ambush.air):0};
+    for(const e of ambushers){e.ambush=AMBUSH[e.id];e.entrance=airborne}
     // Outside the closed doors, evenly across the opening.
     const front={'store-left':[-1.55,.05],'store-right':[1.55,.05],'store-middle':[0,.12]};
     for(const [id,[u,v]] of Object.entries(front)){
@@ -147,7 +171,7 @@
       e.siege={x:O+at.x,z:at.z,u};Object.assign(e.spot,{x:O+at.x,z:at.z});
     }
 
-    const present=e=>!down.has(e.id)&&!e.cleared&&!(e.guard&&e.delay&&!e.entrance.released);
+    const present=e=>!down.has(e.id)&&!e.cleared&&!(e.ambush&&!sprung)&&!(e.guard&&e.delay&&!e.entrance.released);
     function seat(e){
       const {nav}=e.zone;nav.refresh();
       const y=nav.surface(e.spot.x,e.spot.z,e.zone.court?1e9:e.zone.y1);
@@ -156,6 +180,7 @@
       e.ground=e.kind==='flyer'?Math.max(y,water?.surface??-99):y;
       e.y=e.ground+(e.kind==='flyer'?1.04:0);
       e.home.h=e.shade.h=e.ground;e.shade.x=e.x;e.shade.z=e.z;
+      if(e.ambush)Object.assign(e,{leap:null,pending:false,entering:false,landing:null});
       Object.assign(e,{travel:0,path:0,stun:0,brace:0,laugh:0,alert:0,hunting:false,lost:0,swoop:0,rest:0,lag:0,nav:null,way:null,
         wayAt:0,senseIn:1,blocked:0,launchX:0,launchZ:0,shotClear:false,pulseFall:null,
         heading:e.siege?shop.terrace.room.yaw+Math.PI:e.phase});
@@ -170,10 +195,89 @@
       seat(e);e.dead=!live;e.generation=id;
       if(live)e.safeUntil=time+1.2;else{e.defeatedAt=-99;if(e.escortGun)e.escortGun.active=false}
     }
+    // The cue: guests are home, the gate leaves are at rest and Joelbot is on the last stretch of the plaza,
+    // or already past the gate by some other way in.
+    function atGate(p){
+      const x=p.x-O;
+      if(d.evac.pending||d.evac.age!=null&&d.evac.age<8||p.y<6.5||p.y>14)return false;
+      return x<-39.5&&x>-49&&Math.abs(p.z-1)<6.2||x<=-49&&x>-101&&p.z>-44&&p.z<5.1;
+    }
+    function spring(){
+      sprung=true;sprungFor=0;engaged=ambushers.some(e=>!down.has(e.id));
+      for(const e of ambushers)e.pending=!down.has(e.id);
+      d.parkSave.save();
+    }
+    // One at a time, each from its own hidden mark. The rig first appears there, never on the path.
+    function enter(e){
+      const a=e.ambush,[x,y,z]=a.from||a.path[0],next=a.edge||a.path[1];
+      seat(e);
+      Object.assign(e,{x:O+x,y,z,dead:false,defeatedAt:-99,entering:true,generation:e.generation+1,
+        heading:Math.atan2(next[0]-x,next[2]-z),leap:{phase:a.path?'air':'run',t:0,roll:0}});
+      under(e);
+    }
+    // Ground below, for the contact shadow only: the rock top, then the lawn or path.
+    function under(e){
+      const s=e.shade;s.x=e.x;s.z=e.z;s.h=e.x-O<-83&&e.z<-8.2&&e.y>19?20:8;
+    }
+    // Never come down on Joelbot, on a standing bot or on another bot's mark.
+    function touchdown(e,p){
+      const [x,y,z]=e.ambush.to;let best=O+x,gap=-1;
+      for(const k of [0,1.7,-1.7,3.2,-3.2]){
+        const X=O+x+k;let room=Math.hypot(p.x-X,p.z-z);
+        for(const v of e.zone.units)if(v!==e&&!v.dead){
+          const at=v.landing||v;room=Math.min(room,Math.hypot(at.x-X,at.z-z));
+        }
+        if(room>2.1)return {x:X,y,z};
+        if(room>gap){gap=room;best=X}
+      }
+      return {x:best,y,z};
+    }
+    // Run-up, crouch, a ballistic arc, then a settled landing. It cannot hurt or be hurt until `entering` ends.
+    function leap(e,dt,p,env){
+      const a=e.ambush,l=e.leap;l.t+=dt;
+      if(a.path){
+        const u=Math.min(1,l.t/a.air),k=u*(1.55-.55*u),v=1-k,q=a.path,x=e.x,z=e.z;
+        const at=i=>v*v*v*q[0][i]+3*v*v*k*q[1][i]+3*v*k*k*q[2][i]+k*k*k*q[3][i];
+        e.x=O+at(0);e.y=at(1)+.32*u*Math.sin(env.time*3.6+e.phase);e.z=at(2);
+        const yaw=u<.8?Math.atan2(e.x-x,e.z-z):Math.atan2(p.x-e.x,p.z-e.z),off=yaw-e.heading;
+        const bank=Math.max(-.6,Math.min(.6,-3*Math.atan2(Math.sin(off),Math.cos(off))))*(1-u);
+        l.roll+=(bank-l.roll)*(1-Math.exp(-6*dt));turn(e,yaw,8,dt);
+        if(u===1)arrive(e,env);
+      }else if(l.phase==='run'){
+        const dx=O+a.edge[0]-e.x,dz=a.edge[2]-e.z,len=Math.hypot(dx,dz),stride=Math.min(len,DASH*dt);
+        if(len>.001){e.x+=dx*stride/len;e.z+=dz*stride/len;e.travel+=stride}
+        if(len-stride<.01){l.phase='crouch';l.t=0}
+      }else if(l.phase==='crouch'){
+        e.landing??=touchdown(e,p);
+        turn(e,Math.atan2(e.landing.x-e.x,e.landing.z-e.z),16,dt);
+        if(l.t>=CROUCH){Object.assign(l,{phase:'air',t:0,x:e.x,y:e.y,z:e.z});env.sound('jump')}
+      }else if(l.phase==='air'){
+        const u=Math.min(1,l.t/a.air),to=e.landing;
+        e.x=l.x+(to.x-l.x)*u;e.z=l.z+(to.z-l.z)*u;e.y=l.y+(to.y-l.y)*u+4*a.arc*u*(1-u);
+        if(u===1){l.phase='land';l.t=0;env.sound('scrubGrip')}
+      }else{
+        turn(e,Math.atan2(p.x-e.x,p.z-e.z),9,dt);
+        if(l.t>=SETTLE)arrive(e,env);
+      }
+      under(e);
+    }
+    function arrive(e,env){
+      Object.assign(e,{leap:null,entering:false,landing:null,nav:null,senseIn:.12,lag:0,safeUntil:env.time+.85,
+        way:{x:e.spot.x,z:e.spot.z},wayAt:12});
+      e.ground=e.kind==='flyer'?8:e.y;
+    }
+    // For the music: 'live' from the exact step the gate crew is cued until the last of them falls, while Joelbot is
+    // still around the path; 'armed' beforehand, so the theme is decoded in time. A reload never claims an entrance.
+    function ambushScore(p){
+      if(!sprung)return !d.evac.pending&&ambushers.some(e=>!down.has(e.id))?'armed':'';
+      const x=p.x-O;
+      return engaged&&x<-37&&x>-103&&p.z>-46&&p.z<9&&p.y<18?'live':'';
+    }
     const pursuing=e=>e.zone.court&&court.mask===7;
     function awake(e,p){
       const dist=Math.hypot(p.x-e.x,p.z-e.z);
       e.away=dist;
+      if(e.leap)return true; // finish the arrival even if Joelbot retreats
       if(dist<SLEEP||pursuing(e)&&e.zone.has(p))return true;
       if(e.hunting){e.hunting=false;e.swoop=0;e.nav=null;e.way={x:e.spot.x,z:e.spot.z};e.wayAt=30}
       return false;
@@ -184,6 +288,11 @@
       if(pursuing(e))want=area;
       else if(e.hunting)want=area&&d2<RELEASE;
       else want=area&&d2<(e.siege?15:NOTICE)&&Math.abs(p.y-e.y)<(e.kind==='flyer'?6:4.5)&&nav.clear(e,p,.85);
+      // The gate crew takes turns: a few press at once, the rest hold their posts unless Joelbot reaches them.
+      if(want&&e.ambush&&!e.hunting){
+        const busy=ambushers.filter(v=>v.hunting&&!v.dead);
+        if(busy.length>=5||d2>4.5&&busy.filter(v=>role(v)===role(e)).length>=PACK[role(e)])want=false;
+      }
       if(want){
         e.lost=0;
         if(!e.hunting){e.hunting=true;e.alert=.46;e.way=null}
@@ -272,6 +381,7 @@
     }
     function update(e,step,p,env){
       if(e.dead)return;
+      if(e.leap){leap(e,step,p,env);return}
       if(e.entering){
         // Relay reinforcements still ride the chute to their islets before joining the hunt.
         e.x=e.spot.x;e.z=e.spot.z;e.y=e.home.h;
@@ -314,10 +424,16 @@
       d.parkSave.save();
       return spared;
     }
-    const roster={units,zones,byId,down,bank,present,place,awake,update,lastCarrier,
+    const roster={units,zones,byId,down,bank,ambushers,get sprung(){return sprung},ambushScore,present,place,awake,update,lastCarrier,
       get besieged(){return !store},get storeAge(){return storeAge},
       tick(dt,env){
         clockId++;
+        if(!sprung&&!env.quiet&&atGate(env.player))spring();
+        if(engaged&&ambushers.every(e=>down.has(e.id)))engaged=false;
+        if(sprung&&sprungFor<9){
+          sprungFor+=dt;
+          for(const e of ambushers)if(e.pending&&sprungFor>=e.ambush.at){e.pending=false;enter(e)}
+        }
         if(store&&storeAge<60){
           const was=storeAge;storeAge+=dt;
           if(was<.35&&storeAge>=.35)env.sound('rail');
@@ -350,13 +466,15 @@
           if(bank.has(id)||e.rank<from||e.siege&&store||e.zone===zones.store&&store)continue;
           down.delete(id);if(e.guard)e.cleared=false;
         }
+        // Back at the plaza after a defeat: whoever is still standing waits for the gate again.
+        if(from<=STOPS.hub)sprung=engaged=false;
         finale=null;
       },
       snapshot(){
         const fresh=[...down].filter(id=>!bank.has(id));
-        return {v:1,down:[...down],fresh:fresh.length?fresh:undefined,store:store||undefined};
+        return {v:1,down:[...down],fresh:fresh.length?fresh:undefined,store:store||undefined,ambush:sprung?1:0};
       },
-      clear(){down.clear();bank.clear();mark='';store=false;storeAge=0;finale=null;crawler=false},
+      clear(){down.clear();bank.clear();mark='';store=false;storeAge=0;finale=null;crawler=false;sprung=engaged=false;sprungFor=0},
       load(s,legacy){
         roster.clear();
         const known=Array.isArray(s?.down)?s.down.filter(id=>byId.has(id)):[];
@@ -367,6 +485,13 @@
         if(store){storeAge=60;for(const e of zones.store.units)down.add(e.id)}
         if(!s&&legacy?.court)for(const e of zones.court.units)down.add(e.id);
         if(legacy?.crawler)for(const e of zones.gallery.units)down.add(e.id);
+        // Saves from before the ambush: an untouched path gets it whole. Once Joelbot has fought or passed there,
+        // the original four keep their posts and their defeats, and the later recruits never turn up behind him.
+        if(s?.ambush!==undefined)sprung=s.ambush===1;
+        else{
+          sprung=(STOPS[d.parkSave.stop]??0)>STOPS.hub||d.pumps>0||!!d.connected||zones.river.units.some(e=>down.has(e.id));
+          if(sprung)for(const id of FRESH)down.add(id);
+        }
         const fresh=new Set(Array.isArray(s?.fresh)?s.fresh:[]);
         for(const id of down)if(!fresh.has(id))bank.add(id);
         mark=legacy?.key??'';

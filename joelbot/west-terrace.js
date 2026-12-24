@@ -1,5 +1,6 @@
-import {ROCK,stoneSkin,bakeStone,rockPart} from './splash-sandstone.js?v=0.491.0-dev';
+import {ROCK,stoneSkin,bakeStone,rockPart} from './splash-sandstone.js?v=0.685.0-dev';
 import {pavingUV} from './sandstone-paving.js?v=0.655.0-dev';
+import {wheelEastRock} from './wheel-east-rock.js?v=0.801.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,bake} from './models.js?v=0.10.0';
 
@@ -69,6 +70,27 @@ function ironwork(parent,exit){
   };
 }
 
+// The paving runs on under the first timber tread of walk 01. Each verge
+// curves in from the plaza rim and dies against the side of that tread.
+// Flush with the deck, so the riser and its collision are unchanged.
+function stairLanding(ld,cn){
+  const [[r,s],[l,m]]=cn.walks.routes.find(w=>w.id==='01').bays[0].corners;
+  const width=Math.hypot(r-l,s-m),ax=(r-l)/width,az=(s-m)/width; // along the riser, east
+  const from=([x,z],across,along)=>[x+ax*across+az*along,z+az*across-ax*along];
+  // The rim's north face, east to west, shared vertex for vertex.
+  const seam=ld.outline.filter(([x,z])=>z<-70.9&&x>47);
+  const sweep=(a,b,c,d)=>Array.from({length:11},(_,i)=>{
+    const t=i/10,k=1-t;
+    return [0,1].map(j=>k*k*k*a[j]+3*k*k*t*b[j]+3*k*t*t*c[j]+t*t*t*d[j]);
+  });
+  const e=seam[0],w=seam.at(-1);
+  const east=sweep(e,[e[0],e[1]-.5],from([r,s],.15,-.45),from([r,s],.15,.34));
+  const west=sweep(from([l,m],-.15,.34),from([l,m],-.15,-.45),[w[0]+.8,w[1]-.34],w);
+  const rim=ld.outline.slice(ld.outline.indexOf(w)+1).filter(([x,z])=>x>40.3&&z<-67);
+  return {east,west:[...west,...rim],
+    floor:[...east,from([r,s],-.05,.34),from([l,m],.05,.34),...west,...seam.slice(1,-1).reverse()]};
+}
+
 // Shared world projection keeps grout aligned on the sill, bridge join and fan treads.
 function paving(parent,ld,cut,cn,pavers){
   const mat=pavers.material.clone();
@@ -92,6 +114,8 @@ function paving(parent,ld,cut,cn,pavers){
   }
   for(let i=0;i<ld.N;i++)slab([...ld.riser(i),...ld.riser(i+1.03).reverse()],19.6,ld.top(i));
   slab(ld.outline,19.6,ld.h);
+  const foot=stairLanding(ld,cn);
+  add(new T.ShapeGeometry(new T.Shape(foot.floor.map(([x,z])=>new T.Vector2(x,-z)))).toNonIndexed().rotateX(-Math.PI/2).translate(0,ld.h,0));
   // Existing wall top is level all the way to the curved cut.
   slab([[33,-48],[38.6,-48],[38.6,-34.3],...cut.pts.slice().reverse().map(([x,z])=>[x-.15,Math.min(-22,z)]),[33,-22]],ld.h-.13,ld.h);
   // Use the deck's actual top and segment stations. Stop at the first shop bay.
@@ -106,7 +130,7 @@ function paving(parent,ld,cut,cn,pavers){
   // edge vertices of the landing, then turn onto the graded bridge foot.
   const J=ld.join;
   const margins=[ld.outline.filter(([x,z])=>x>=48&&z>=J.z1),
-                 ld.outline.filter(([x,z])=>x>51&&z<=J.z0&&z>=-71.7)];
+                 ld.outline.filter(([x,z])=>x>51&&z<=J.z0&&z>=-71.1)];
   const span=cn.spans.west.segs[0];
   const toe=v=>[span.a[0]+span.ux*span.r0-span.uz*v,span.a[1]+span.uz*span.r0+span.ux*v];
   const grade=(x,z)=>{
@@ -125,6 +149,7 @@ function paving(parent,ld,cut,cn,pavers){
       path.unshift(start.map((v,d)=>k*v+2*t*(1-t)*tip[d]+t*t*tail[d]));
     }
   }
+  margins[1].push(...foot.east.slice(1));
   // Grade the last course across the joint, matching the angled timber sill.
   const [south,north]=margins;
   const apron=[...south.slice(0,13).reverse(),...north.slice(0,13),[54,J.z0],[54,J.z1]];
@@ -170,6 +195,7 @@ function paving(parent,ld,cut,cn,pavers){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(data,3));g.computeVertexNormals();part(trim,g,0xc1895b);
   }
   for(const path of margins)border(path,(x,z)=>x>55.3&&z>-35.5&&z<-26.5?grade(x,z):ld.h,.135);
+  border(foot.west,(x,z)=>x<49&&z<-71.5?Math.max(ld.h,cn.geom.groundAt(x,z)):ld.h,.135);
   for(const [r,i] of [[tr.r0+.28,0],[tr.r1-.28,1]]){
     const rail=arc(r,96),end=bridge.guards[i][i?0:1];
     border([[end[0]+(i?-.28:.28),end[1]],...rail],()=>deckY,.10);
@@ -250,18 +276,78 @@ function sandstone(parent,d){
     }
   }
   const palette=[0xd08954,0xda9961,0xbb7044,0xe2a166,0xc78251,0xce865b];
-  const house=d.canopy.hydro.house;
-  const rows=[9.45,11.6,14.18,15.47,18.24,19.16,21.46];
-  for(let j=1;j<rows.length;j++){
-    let a=house.z1+.05;
-    while(a<-61){
-      const len=3.5+rand()*4,mid=a+len/2;
-      rock(33.035+rand()*.29,34.42,mid,len+.71,rows[j-1]-.21,rows[j]-rows[j-1]+.29,palette[Math.floor(6*rand())],.28*(rand()-.5));
-      a+=len;
+  // Plaza side of the terrace, on the left as you come in. Mixed blocks on
+  // uneven beds: some stand through two courses, some split into thin ledges.
+  // Visual only. Nothing reaches past the old slabs (x 39.677), so the rim
+  // collider still stops the player short of the stone.
+  function entryFace(){
+    let s=6173;
+    const R=()=>((s=s*16807%2147483647)/2147483647);
+    const north=-86.55,south=-48,rear=38.1,limit=39.67;
+    const beds=[20.95,22.62,23.48,25.12,25.98,27.55,28.62,30.24],set=[-.20,-.24,-.02,-.22,-.04,-.16,.06],last=beds.length-1;
+    const level=(j,z)=>beds[j]+(j?.13*Math.sin(z*.47+j*2.3)+.08*Math.sin(z*1.13-j*1.7):0);
+    // [height, setback, light]: shadowed underside, square belly, chamfered lip
+    const profile=[[0,.66,.46],[.11,.20,.66],[.25,.02,.93],[.70,0,1],[.88,.11,1.17],[1,.40,1.27]];
+    function block(z0,z1,low,high,front,col){
+      const tilt=.20*(R()-.5),twist=.26*(R()-.5),lean=.12*(R()-.5),tone=.92+.15*R();
+      const a=.09+.10*R(),b=.80+.11*R(),nose=[.26+.30*R(),.26+.30*R()],mid=.36+.28*R(),swell=.10*R();
+      let prev;
+      [0,a,mid,b,1].forEach((u,i)=>{
+        const end=i===0||i===4,z=z0+(z1-z0)*u,lo0=low(z)+tilt*(u-.5),hi0=high(z)+tilt*(u-.5),h=hi0-lo0;
+        const lo=lo0+(end?.10*h:0),hi=hi0-(end?.15*h:i===2?0:.03*h);
+        const face=front+twist*(u-.5)-(end?nose[i?1:0]:0)+(i===2?swell:0);
+        const row=profile.map(([v,back,light])=>[Math.min(limit,face-back+lean*(v-.5)),lo+(hi-lo)*v,
+          z+(end?(i?-1:1)*.10*Math.abs(2*v-1):0),light*(end?.80:1)]);
+        row.push([rear,hi+.03,z,1.2]);
+        const root=[rear,lo,z];
+        if(prev)for(let k=1;k<row.length;k++){
+          const p=prev[k-1],q=prev[k],r=row[k-1],t=row[k],light=tone*(p[3]+q[3]+r[3]+t[3])/4;
+          tri(p.slice(0,3),q.slice(0,3),r.slice(0,3),col,light);
+          tri(r.slice(0,3),q.slice(0,3),t.slice(0,3),col,light);
+        }
+        if(end)for(let k=1;k<row.length;k++){
+          const p=row[k-1].slice(0,3),q=row[k].slice(0,3);
+          if(i)tri(root,p,q,col,.66*tone);else tri(root,q,p,col,.66*tone);
+        }
+        prev=row;
+      });
     }
+    kind=ROCK.natural;
+    let blocked=[];
+    for(let j=0;j<last;j++){
+      const next=[];
+      let z=north;
+      for(const [from,to] of [...blocked,[south,south]]){
+        while(from-z>.05){
+          let L=1.55+3.5*Math.pow(R(),1.25);
+          if(from-z-L<1.35)L=from-z;
+          if(L>5.4)L*=.56;
+          const tall=j<last-1&&L>1.7&&L<3.7&&R()<.27&&(!next.length||z-next.at(-1)[1]>1.8);
+          const k=tall?j+2:j+1,z0=Math.max(north,z-.13),z1=Math.min(south,z+L+.13);
+          const front=39.62+set[j]-.30*R()+(tall?.10:0),col=palette[Math.floor(6*R())],rise=k===last?.30*(R()-.5):.10*R();
+          const low=v=>level(j,v)-.14,high=v=>level(k,v)+rise;
+          if(!tall&&beds[k]-beds[j]>1.2&&L>2.1&&R()<.46){
+            // A split bed: the thinner ledge steps back or oversails.
+            const cut=.40+.24*R(),seam=v=>low(v)+(high(v)-low(v))*cut,step=(R()<.5?-1:1)*(.13+.13*R());
+            block(z0,z1,low,seam,front,col);
+            block(z0+.22*R(),z1-.30*R(),v=>seam(v)-.07,high,front+step,palette[Math.floor(6*R())]);
+          }else block(z0,z1,low,high,front,col);
+          if(tall)next.push([z+.10,z+L-.10]);
+          z+=L;
+        }
+        z=to;
+      }
+      blocked=next;
+    }
+    kind=0;
   }
+  const house=d.canopy.hydro.house;
+  const pockets=[-93,-81,-74,-64.4];
+  wheelEastRock(parent,house,pockets);
+  // The seed the old level courses left behind, so everything below keeps its shape.
+  seed=1769928203;
   // Set the weathered face back in terraces, finishing at the rim forest.
-  const levels=[21.22,23.57,24.45,26.34,27.74,29.88];
+  const levels=[21.22,23.57,24.45,26.34,27.74,29.88],courses=P.length;
   for(let j=0;j<5;j++){
     let a=-100+j*1.95;
     while(a<-48.7){
@@ -275,9 +361,13 @@ function sandstone(parent,d){
   for(let j=0;j<5;j++){
     rock(33.93+j*.24,39.51,-49.99,3.66+rand()*.52,levels[j]-.3,levels[j+1]-levels[j]+.58,palette[(j+3)%6],-.24);
   }
+  // Hold the plaza side of these courses behind the fitted face below. The
+  // outward side and every vertex count stay as they were.
+  for(let i=courses;i<P.length;i+=3)if(P[i]>38)P[i]-=1.25;
+  entryFace();
   // A recessed continuous core behind the fractured joints closes the return.
   const core=group(parent);
-  rockPart(box(core,0x915337,37,25.12,-67.4,3.8,7.7,38.6),ROCK.natural);
+  rockPart(box(core,0x915337,36.8,25.12,-67.4,3.4,7.7,38.6),ROCK.natural);
   bakeStone(core,'West terrace rock joint backing').castShadow=false;
   for(const z of [-96,-90,-83,-76,-67,-61,-54,-49.3]){
     plant(33.44,21.43,z,.95+.25*Math.cos(z),2.5+rand()*2,z>-62);
@@ -288,7 +378,7 @@ function sandstone(parent,d){
     plant(39.08,21.48,z,1.01,0,true);
     plant(39.18,27.73,z+.48,1.06);
   }
-  for(const z of [-93,-81,-74,-64.4]){
+  for(const z of pockets){
     rock(32.83,34.3,z,4.1,15.17,.52,0xe79b5c,-.32);
     plant(33.05,15.61,z,.91,2.6,true);
   }
@@ -300,6 +390,13 @@ function sandstone(parent,d){
     rock(x-.68,x+1.34,z,3.52,20.35,1.22,0xce8c51,.11);
     plant(x,21.58,z,s,h,z<-34);
   }
+  // Low tufts soften the stair cheeks. The borrowed seed is handed back so
+  // every existing course and plant below keeps its shape.
+  const keep=seed;
+  for(const [x,z,s,flower] of [[48.17,-72.42,.19,false],[48.42,-73.5,.23,true],[48.5,-74.75,.18,false],
+    [52.5,-72.6,.17,false],[52.42,-73.72,.22,true],[52.6,-75,.18,false]])
+    plant(x,d.canopy.geom.groundAt(x,z)-.02,z,s,0,flower);
+  seed=keep;
   // Return onto the exposed end of the back wall above the turbine.
   const start=P.length;
   for(let j=0;j<5;j++){

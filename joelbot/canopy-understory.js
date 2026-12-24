@@ -2,7 +2,9 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {bake} from './models.js?v=0.10.0';
-import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.623.0-dev';
+import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.792.0-dev';
+import {courtBed,courtStyle,entryBed,entryFern,entryTint} from './entry-fern.js?v=0.880.0-dev';
+import {clumpShrub,courtShrub} from './canopy-shrub.js?v=0.882.0-dev';
 
 // v0.429 Canopy Court understory: ferns, broadleaf aroids, shrubs, sedge and ginger tufts, plus a buttressed shade
 // tree, from the Blender kit Understory.glb (source ../Joelbot/canopy-foliage429/build.py, Understory.blend).
@@ -37,8 +39,28 @@ export function canopyUnderstory(live){
           src[k]=o;
         }
         if(![...LOW,...SLIDES].every(k=>src[k].geometry.attributes._far))return;
+        // The iPhone measured 1.18 s in this synchronous installation.
+        // Keep the complete fallback visible while building the exact same
+        // foliage cells and LODs in small event-loop slices.
+        const trace=null;
+        if(trace)trace.pending++;
+        void (async()=>{
+        let started=performance.now();
+        const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'Understory build',phase:'install',start:started,end,ms:end-started});if(trace.events.length>600)trace.events.shift()}};
+        const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));started=performance.now()};
+        await yieldSlice();
         const material=src.Fern.material,low=slidingBed(material,BED),groups=new Map(),trees=new Map();
+        const fernSource=src.Fern.geometry,fernAttrs=fernSource.attributes;
+        // This resamples the exact authored 177-vertex frond layout only.
+        const nestedLayout=fernAttrs.position?.count===177&&fernAttrs.color?.count===177&&fernAttrs._far?.count===177&&fernSource.index?.count===612;
+        const nest=nestedLayout&&items.some(entryBed)?entryFern(fernSource):null;
+        const court=nestedLayout&&items.some(courtBed)?entryFern(fernSource,courtStyle):null;
+        // Likewise the exact authored 656-vertex, 352-triangle shrub only.
+        const bushSource=src.Bush.geometry,bushAttrs=bushSource.attributes;
+        const shrubLayout=bushAttrs.position?.count===656&&bushAttrs.color?.count===656&&bushAttrs._far?.count===656&&bushSource.index?.count===1056;
+        const shrub=shrubLayout&&items.some(clumpShrub)?courtShrub(bushSource):null;
         for(const it of items){
+          if(performance.now()-started>=5)await yieldSlice();
           q.setFromEuler(e.set(0,it.yaw,0));p.set(it.x,it.y,it.z);s.set(it.sx,it.sy,it.sz);m.compose(p,q,s);
           if(TREES[it.key]){
             if(!trees.has(it.key))trees.set(it.key,[]);
@@ -49,7 +71,8 @@ export function canopyUnderstory(live){
           }
           const tier=it.src==='hedge'?'hedge':'low',id=tier+':'+Math.floor(it.x/CELL)+','+Math.floor(it.z/CELL);
           if(!groups.has(id))groups.set(id,{tier,near:[],far:[]});
-          const g=groups.get(id),close=src[it.key].geometry.clone();
+          const entry=nest&&entryBed(it)?nest:court&&courtBed(it)?court:null,g=groups.get(id),close=(entry??(shrub&&clumpShrub(it)?shrub:src[it.key].geometry)).clone();
+          if(entry)entryTint(close,it.x,it.z);
           if(tier==='low'){
             close.attributes._far.applyMatrix4(m);
             g.far.push(src[it.key+'Bed'].geometry.clone().applyMatrix4(m));
@@ -59,9 +82,11 @@ export function canopyUnderstory(live){
         const kit=new T.Group();kit.name='Canopy understory';
         tiers=canopyTiers(kit,BAND);
         const blend=blendPair(material,BAND),slide=slidingTree(material,BAND);
-        for(const [key,items] of trees)
+        for(const [key,items] of trees){
+          if(performance.now()-started>=5)await yieldSlice();
           tiers.add({name:'Understory '+key,near:src[key].geometry,far:src[key+'Far'].geometry,material,
             blend:SLIDES.includes(key)?slide:blend,items,casts:true});
+        }
         const batch=(parts,mat,name)=>{
           const geo=mergeGeometries(parts);for(const x of parts)x.dispose();
           // 16-bit pigment pays for most of the landing points.
@@ -74,8 +99,10 @@ export function canopyUnderstory(live){
           return mesh;
         };
         for(const [id,g] of groups){
+          if(performance.now()-started>=5)await yieldSlice();
           const mesh=batch(g.near,g.tier==='low'?low:material,'Understory '+id);
           if(g.tier!=='low')continue;
+          if(performance.now()-started>=5)await yieldSlice();
           const far=batch(g.far,material,'Understory far '+id),{center,radius}=mesh.geometry.boundingSphere;
           far.visible=false;
           cells.push({mesh,far,radius,centre:center.clone().add(live.position)});
@@ -86,6 +113,9 @@ export function canopyUnderstory(live){
         live.add(kit);installed=true;last.set(Infinity,0,0);
         fallback.removeFromParent();
         fallback.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
+        mark();
+        })().catch(error=>{if(trace)trace.failures.push({name:'Understory build',error:String(error).slice(0,120)});console.warn('Keeping understory placeholders',error)})
+          .finally(()=>{if(trace)trace.pending--});
       },'0.623.0-dev');
     },
     // Exchange a cell only when every leaf in it has finished sliding. Exactly one of its two meshes is drawn.

@@ -1,3 +1,4 @@
+import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 // v0.414 Filter Works milestone 2 view: the campaign crawler (the verified chase rig through chaseEffects in
 // campaign mode, laid on a pad frame along the coolant catwalk), the burst guard-room door, the hinged
 // rail-edge grating, the transfer pipe's OUT end cap, telescoping grab stages, claw scrapes and wet drips.
@@ -7,7 +8,7 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
 import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.622.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.742.0-dev';
 import {serviceBay,bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {clearArm,lensRadius} from './camera-boom.js?v=0.548.1-dev';
 
@@ -28,9 +29,18 @@ function bendNear(camera,x){
 function cutaway(live){
   let scene=live;while(scene.parent)scene=scene.parent;
   if(finale.scene===scene)return;
-  finale.scene=scene;const own=finale;let bent=null;
-  scene.onBeforeRender=(r,s,camera)=>{if(own.cut!=null&&camera===own.lens){bent=camera;own.open(true);bendNear(camera,own.cut)}};
-  scene.onAfterRender=(r,s,camera)=>{if(bent&&camera===bent){bent=null;own.cut=null;own.open(false);camera.updateProjectionMatrix()}};
+  finale.scene=scene;const own=finale;let bent=null,direct=null;
+  scene.onBeforeRender=(r,s,camera)=>{if(own.cut!=null&&camera===own.lens){
+    bent=camera;own.open(true);bendNear(camera,own.cut);
+    // Only the lens colour pass drops the static transfer-wall slab. The
+    // physical wall, other cameras and its shadow draw remain unchanged.
+    direct=r.renderBufferDirect;
+    r.renderBufferDirect=function(cam,world,geometry,material,object,group){
+      if(cam===camera&&object.name==='Crawler corridor static end wall')return;
+      return direct.call(this,cam,world,geometry,material,object,group);
+    };
+  }};
+  scene.onAfterRender=(r,s,camera)=>{if(bent&&camera===bent){if(direct)r.renderBufferDirect=direct;direct=null;bent=null;own.cut=null;own.open(false);camera.updateProjectionMatrix()}};
 }
 export function worksFinaleCamera(camera,d,player,time){
   const A=d.works?.chase?.arena;
@@ -40,7 +50,13 @@ export function worksFinaleCamera(camera,d,player,time){
   // Leave out only what is between this lens and the corridor: the slab, or the cladding while passing through it.
   const m=d.works.chase,x=camera.position.x-d.origin-d.works.site.dx;
   const live=(m.state==='chase'||m.state==='grab'&&!m.leash)&&x>142.3&&x<160;
-  if(live){cutaway(finale.live);finale.lens=camera;finale.cut=d.origin+d.works.site.dx+Math.min(143.17,x-.3)}
+  if(live){
+    cutaway(finale.live);finale.lens=camera;
+    const ox=d.origin+d.works.site.dx;
+    // The cap used to slice through Joelbot's head when his centre was
+    // against the collision wall. Keep the near cut beyond his whole visor.
+    finale.cut=ox+Math.min(x-.16,Math.max(143.17,Math.min(144.3,player.x-ox+1.18)));
+  }
   finale.open?.(false);  // the draw itself opens it
 }
 function corridorOrFinale(camera,d,player,time){
@@ -649,7 +665,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   glow.material.map=new T.CanvasTexture(c);glow.material.needsUpdate=true;glow.scale.setScalar(1.07);glow.position.set(0,2.49-breakerDrop,.17);
   decoy.add(glow);glow.visible=false;
   let lens;
-  parkAsset('BreakerBox',root=>{
+  loadBreakerBox(root=>{
     fitBreaker(root);
     const names=['Post','Case','Door','Mushroom','Beacon'];
     for(const name of ['Case','Hardware','Mushroom','Beacon']){
@@ -678,7 +694,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     // A dead bank of four red lenses leaves with the housing.
     const shell=parts[1];
     breakerGauge(shell.g,shell.at);
-  },'0.552.0-dev');
+  });
   function cabinet(time,burst){
     const hit=B.doorOpen,t=Math.max(0,burst);
     decoy.visible=!hit||burst>=0&&t<2.46;

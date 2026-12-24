@@ -405,6 +405,7 @@ globalThis.createWorksChase=function(d,w){
     if(M.state==='breach')return ['The crawler breaks out!',null];
     if(M.state==='grab'){
       if(M.grab.stage==='hold')return ['SPIN NOW · Strike the visor!',null];
+      if(M.leash&&M.grab.stage==='reach')return null;
       return [M.grab.stage==='floor'?'Spin when lifted again!':'Caught · Get ready to Spin',null];
     }
     if(M.state==='breakout')return [M.t<.40?'Visor hit!':M.t<1.07?'Brace for impact!':'Water in the drive!',null];
@@ -508,7 +509,7 @@ globalThis.createWorksChase=function(d,w){
     resetGuard();
     M.state='grab';M.t=0;M.grab={side:1,age:0,stage:'reach',slams:0};
     boss.mode='grab';boss.zone=null;boss.pulling=false;boss.lean=boss.twist=boss.bank=0;
-    st.worksGrip=true;env.sound('rail');restArms();musicHit(M.leash?'retrieve':'reach');
+    st.worksGrip=true;env.sound('rail');if(!M.leash)restArms();musicHit(M.leash?'retrieve':'reach');
   }
   M.escape=()=>{
     if(!M.holding||M.state!=='grab'||M.grab?.stage!=='hold'||!env.health())return false;
@@ -523,7 +524,34 @@ globalThis.createWorksChase=function(d,w){
     const c=Math.cos(boss.yaw),s=Math.sin(boss.yaw),dx=x-gripLane;
     carry(boss.x+c*dx+s*z,y,boss.z+c*z-s*dx);
   }
+  // Escape catch: a fast open-claw lunge while Joelbot keeps his own flight. It aims at where his
+  // motion puts him at the closing beat. The lead runs out exactly there, so the jaws always meet the
+  // live body, whatever he steers, and nothing owns him before that.
+  const SNATCH=.26;
+  function snatch(dt){
+    const g=M.grab,r=M.leash,from=r.pose,t=g.age+=dt,a=arms[1];
+    // The shot clock reaches the ordinary catch beat (.58) at contact: same camera, same hull turn.
+    M.t=.58*Math.min(1,t/SNATCH);
+    if(!env.health()){M.holding=B.lock=st.worksGrip=false;M.grab=null;M.state='defeat';return}
+    const left=Math.max(0,SNATCH-t),u=span(t,0,SNATCH*.92),delta=r.yaw-r.from;
+    boss.yaw=r.from+Math.atan2(Math.sin(delta),Math.cos(delta))*span(M.t,.55,.74);
+    const c=Math.cos(boss.yaw),s=Math.sin(boss.yaw);
+    const dx=P.x+P.vx*left-boss.x,dz=P.z+P.vz*left-boss.z;
+    const fall=env.grounded?0:P.vy*left-env.gravity*left*left/2;
+    restArms();
+    clasp(a,c*dx-s*dz,Math.max(0,P.y-H+fall),s*dx+c*dz,1,.41-.335*span(t,SNATCH-.08,.08));
+    arms.forEach((b,i)=>{for(const k of keys)b[k]=mix(from.arms[i][k],b[k],u)});
+    a.grip=u;g.ext=Math.hypot(a.x-2.74,a.y-2.67,a.z-.52);
+    for(const k of ['lean','twist','bank','heave'])boss[k]=mix(from[k],k==='lean'?.1:0,u);
+    boss.surge=from.surge*(1-u);
+    if(t<SNATCH)return;
+    // Contact. A few centimetres of give take up his speed, then the usual reel takes over.
+    g.from={x:P.x,y:P.y-H,z:P.z};g.give={x:P.vx,y:P.vy,z:P.vz};g.recoil=boss.lean;
+    B.lock=M.holding=true;env.capture();
+    env.sound('grab');stage('hoist');musicHit('catch');say('Caught! Spin when lifted',1.25);
+  }
   function grab(dt){
+    if(M.leash&&M.grab.stage==='reach'){snatch(dt);return}
     const g=M.grab,t=g.age+=dt,a=arms[1];
     let wx,wy,wz,open=.075;
     if(M.leash){
@@ -531,6 +559,7 @@ globalThis.createWorksChase=function(d,w){
       boss.yaw=r.from+Math.atan2(Math.sin(delta),Math.cos(delta))*span(M.t,.55,.74);
     }
     boss.heave=.06*Math.sin(t*4);boss.lean=-.065;
+    if(g.recoil)boss.lean=mix(g.recoil,-.065,g.stage==='hoist'&&!g.slams?span(t,0,.24):1);
     if(g.stage==='reach'){
       const q=gripLocal();
       wx=q.x;wy=q.y+1.65;wz=q.z;
@@ -553,8 +582,9 @@ globalThis.createWorksChase=function(d,w){
             const angle=a+Math.atan2(Math.sin(delta),Math.cos(delta))*around;
             const radius=mix(Math.hypot(gripLane-boss.x,gate-boss.z),
               Math.hypot(lift.x-gripLane,lift.z),Math.min(1,around*1.65));
-            carry(mix(from.x,boss.x+radius*Math.sin(angle),through),y,
-              mix(from.z,boss.z+radius*Math.cos(angle),through));
+            const give=.045*(1-Math.exp(-t/.045)),v=g.give;
+            carry(mix(from.x+v.x*give,boss.x+radius*Math.sin(angle),through),Math.max(0,y+v.y*give*(1-u)),
+              mix(from.z+v.z*give,boss.z+radius*Math.cos(angle),through));
           }
         }else carry(mix(from.x,lift.x,u),mix(from.y,lift.y,u)+.59*Math.sin(u*Math.PI),mix(from.z,boss.z+lift.z,u));
         if(t>=.73){stage('hold');env.sound('rail');musicHit('hold');say('Spin to hit the visor!',1.7)}
@@ -990,12 +1020,13 @@ globalThis.createWorksChase=function(d,w){
       if(score<best){best=score;dir=a}
     }
     const yaw=dir-Math.atan2(lift.x-gripLane,lift.z);
-    M.leash={yaw,from:boss.yaw,dir};
+    M.leash={yaw,from:boss.yaw,dir,pose:{arms:arms.map(a=>({...a})),lean:boss.lean||0,twist:boss.twist||0,
+      bank:boss.bank||0,heave:boss.heave||0,surge:arena.surge||0}};
     M.inside=M.crossed=false;
     arena.state='retrieve';arena.spin=arena.surge=0;arena.turning=boss.turning=false;s2.state='off';s2.active=false;
     end2.mark=false;end2.bait=false;end2.struck=false;
-    startGrab();M.holding=B.lock=true;env.capture();
-    say('Caught! Spin when lifted',1.25);
+    // Control, momentum and gravity stay Joelbot's until the claw closes on him (snatch).
+    startGrab();snatch(0);
   }
   function returnThrow(){
     const t=M.t,r=M.leash,k=M.cast;

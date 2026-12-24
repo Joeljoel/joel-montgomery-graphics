@@ -97,9 +97,43 @@ function costume(g){
   for(let j=1;j<tags.length;j+=4)tags[j]=.48;
   return g.setAttribute('finishSlot',new T.BufferAttribute(tags,4));
 }
+// Preserve existing GLB indexed pieces rather than exploding every
+// triangle into a new vertex. A small non-indexed costume piece gets an
+// exact index once, cached by source geometry. No welding across seams.
+const indexedCostumes=new WeakMap();
+function indexedPiece(g){
+  if(g.index)return g;
+  if(indexedCostumes.has(g))return indexedCostumes.get(g);
+  const n=g.attributes.position.count,attrs=Object.entries(g.attributes);
+  if(n>65535||n%3||g.groups.length||Object.keys(g.morphAttributes).length||
+     attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.isInstancedBufferAttribute||a.count!==n||a.array.BYTES_PER_ELEMENT!==4))return null;
+  const words=attrs.map(([,a])=>({raw:new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length),size:a.itemSize}));
+  let capacity=1;while(capacity<2*n)capacity*=2;
+  const table=new Int32Array(capacity),idx=new Uint16Array(n),rep=[];
+  for(let v=0;v<n;v++){
+    let h=2166136261;
+    for(const {raw,size} of words)for(let j=0;j<size;j++)h=Math.imul(h^raw[v*size+j],16777619);
+    let slot=h&(capacity-1);
+    for(;;){
+      const hit=table[slot];
+      if(!hit){idx[v]=rep.length;table[slot]=rep.length+1;rep.push(v);break}
+      const u=rep[hit-1];let same=true;
+      for(const {raw,size} of words){for(let j=0;j<size;j++)if(raw[u*size+j]!==raw[v*size+j]){same=false;break}if(!same)break}
+      if(same){idx[v]=hit-1;break}slot=(slot+1)&(capacity-1);
+    }
+  }
+  const out=new T.BufferGeometry();
+  for(const [name,a] of attrs){
+    const data=new a.array.constructor(rep.length*a.itemSize),dst=new Uint32Array(data.buffer),src=new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length);
+    for(let i=0;i<rep.length;i++)for(let j=0;j<a.itemSize;j++)dst[i*a.itemSize+j]=src[rep[i]*a.itemSize+j];
+    const attr=new T.BufferAttribute(data,a.itemSize,a.normalized);attr.setUsage(a.usage);attr.name=a.name;out.setAttribute(name,attr);
+  }
+  out.setIndex(new T.BufferAttribute(idx,1));indexedCostumes.set(g,out);return out;
+}
 function batch(parts){
   if(parts.length===1)return parts[0];
-  return mergeGeometries(parts.map(g=>g.index?g.toNonIndexed():g));
+  const indexed=parts.map(indexedPiece);
+  return indexed.every(Boolean)?mergeGeometries(indexed):mergeGeometries(parts.map(g=>g.index?g.toNonIndexed():g));
 }
 // Merge only joints which do not move in this role. Static costumes share the
 // head and hull submissions, while the queue and cutscene retain free hands.

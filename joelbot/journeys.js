@@ -119,7 +119,7 @@ function headDrape(mesh,helmet){
     v.set(-p.vx,0,-p.vz).multiplyScalar(.118).clampLength(0,1);
     flow.lerp(v,1-Math.exp(-dt*13));
     tip.lerp(flow,1-Math.exp(-dt*10));
-    const spin=Math.max(pose.flare*(.82+.18*pose.sweepOut),pose.rare?.kind==='arabian'?pose.rare.coat*.93:0);
+    const spin=Math.max(pose.flare*(.82+.18*pose.sweepOut),pose.rare?.outfit==='arabian'?pose.rare.coat*.93:0);
     flare+=(spin-flare)*(1-Math.exp(-dt*(spin>flare?39:14)));
     tail+=(flare-tail)*(1-Math.exp(-dt*21));
     v.copy(flow).applyQuaternion(inv);
@@ -313,7 +313,7 @@ export function journeys(root){
     const dt=Math.min(.05,Math.max(0,s.elapsed||0));
     if(reset!==s.resetId||heading===undefined){wind=turn=sit=0;reset=s.resetId;heading=p.face}
     if(drape&&selection.head===4){
-      const rareDrape=pose.rare?.kind==='arabian';
+      const rareDrape=pose.rare?.outfit==='arabian';
       const t=prof?performance.now():0;
       drape(p,s,pose,!draped||rareDrapeLast&&!rareDrape,dt);
       if(prof){prof.clothMs+=performance.now()-t;prof.clothParts++}
@@ -327,7 +327,7 @@ export function journeys(root){
     sit+=((s.flume||s.raft?.seat||s.slide?1:0)-sit)*(1-Math.exp(-dt*18));
     const sn=Math.sin(s.time*9),cs=Math.cos(s.time*9);
     // Dry costume performance passes fabric weight only; never writes motion or held-input state.
-    const cloth=pose.rare?.coat||0,gripTurn=pose.rare?.kind==='arabian'?.82:pose.rare?.kind==='japanese'?.55:.28;
+    const cloth=pose.rare?.coat||0,gripTurn=pose.rare?.outfit==='arabian'?.82:pose.rare?.kind==='japanese'?.55:.28;
     const swish=pose.rare?.kind==='arabian'?pose.rare.hold:0;
     const hand=swish>0?root.getObjectByName('LeftWrist'):null;
     for(const item of pieces)if(item.mesh.visible&&item.motion){

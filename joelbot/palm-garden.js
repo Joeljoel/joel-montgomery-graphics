@@ -1,7 +1,11 @@
-import {cliffGarden} from './cliff-garden.js?v=0.541.0-dev';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.491.0-dev';
+import {cliffGarden} from './cliff-garden.js?v=0.923.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 // Local Palm River scenery. Sweep each rock face as one sectioned surface.
 // Coordinates are local to the park; the ledges have no collision of their own.
+import {palmBank,wallLedges,wallRecess} from './palm-bank.js?v=0.809.0-dev';
+import {palmShoulder,shoulderRecess} from './palm-shoulder.js?v=0.914.0-dev';
+import {staffRock} from './staff-rock.js?v=0.909.0-staffrock1';
 import * as T from './vendor/three.module.min.js';
 
 import {parkAsset} from './park-assets.js?v=0.261.0-dev';
@@ -12,6 +16,8 @@ export function palmGarden(root,tufts=[],gate=null){
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   const positions=[],colors=[],isRock=[],paint=new T.Color(),v=T.Vector3;
   let mineral=0;
+  const worn=[]; // [first vertex, smooth normals] of the fitted ledges in the open batch
+  let staffFace=null; // the bay-side sheet: its section and its span in the open batch
   function tri(a,b,c,color,light=1){
     paint.setHex(color).multiplyScalar(light);
     for(const p of [a,b,c]){
@@ -55,8 +61,22 @@ export function palmGarden(root,tufts=[],gate=null){
       for(let j=0;j<5;j++)leaf(p,j*1.257,.42*s,.14*s,.18*s,.16*s,j%2?0xff5342:0xff9135);
     }
   }
+  function lay(bank){
+    const normals=[],from=positions.length/3;
+    for(const [a,b,c,r,g,k,...n] of bank.triangles){
+      positions.push(a,b,c);colors.push(r,g,k);isRock.push(ROCK.natural);normals.push(...n);
+    }
+    worn.push([from,normals]);
+    return bank;
+  }
   // A few weathered projections break long strata and wrap exposed corners.
   function spur(x,y,z,rx,ry,rz){
+    const bank=palmBank(x,y,z,rx,ry,rz);
+    if(bank){
+      // Spend the old lump's 89 draws so every later rock and plant is unchanged.
+      for(let i=0;i<89;i++)rand();
+      return lay(bank);
+    }
     mineral=ROCK.natural;let prev;
     const phase=rand()*5;
     for(const [h,r,c] of [[-1,.26,0x975332],[-.66,.84,0xbb7448],[.22,1,0xd68c52],[.7,.86,0xe2a365],[.96,.58,0xf1b878],[1,0,0xf5c888]]){
@@ -73,7 +93,7 @@ export function palmGarden(root,tufts=[],gate=null){
     }
     mineral=0;
   }
-  function cliff(x,z,X,Z,base,top,depth,beds,green=1,permanent=true){
+  function cliff(x,z,X,Z,base,top,depth,beds,green=1,permanent=true,recess=null){
     const len=Math.hypot(X-x,Z-z),u=(X-x)/len,w=(Z-z)/len,phase=rand()*7;
     const point=(t,y,d)=>new v(x+u*t-w*d,y,z+w*t+u*d);
     const run=Math.ceil(len/1.04),rows=[];
@@ -100,19 +120,24 @@ export function palmGarden(root,tufts=[],gate=null){
     }
     mineral=base<8?ROCK.wet:ROCK.natural;
     const stone=[0xbd7148,0xd78b55,0xe7a569,0xf1b778];
+    // Plants keep the original section for their roots.
+    const staff=x===-88&&z===-7&&X===-83,rockFrom=positions.length;
+    const face=recess?rows.map(col=>col.map(p=>recess(p.clone()))):rows;
     for(let i=1;i<=run;i++){
-      const a=rows[i-1],b=rows[i];
+      const a=face[i-1],b=face[i];
       for(let j=0;j<a.length-1;j++){
         const layer=Math.floor(j/4),band=j%4;
         const k=(.95+.06*Math.sin(phase+layer*2+i*.66)+rand()*.055);
-        quad(a[j],b[j],b[j+1],a[j+1],stone[band],k);
+        quad(a[j],b[j],b[j+1],a[j+1],stone[band],recess?.dim?k*recess.dim(b[j]):k);
       }
     }
-    for(const col of [rows[0],rows[run]]){
-      const rear=col===rows[0]?0:len;
+    const capFace=recess?.dim?face:rows;
+    for(const col of [capFace[0],capFace[run]]){
+      const rear=col===capFace[0]?0:len;
       for(let j=1;j<col.length;j++)quad(col[j-1],col[j],point(rear,col[j].y,-.13),point(rear,col[j-1].y,-.13),0xc47d51);
     }
     mineral=0;
+    if(staff)staffFace={rows,from:rockFrom,to:positions.length};
     const beforePlants=positions.length,normal=Math.atan2(-w,u);
     // The east cheek is recessed after tessellation. Its roots use the same
     // section as the cut rock, never the old position inside the slide.
@@ -163,14 +188,17 @@ export function palmGarden(root,tufts=[],gate=null){
     geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
     geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     geo.computeVertexNormals();
+    for(const [from,normals] of worn.splice(0))geo.attributes.normal.array.set(normals,from*3);
     const mesh=new T.Mesh(geo,material);
-    mesh.receiveShadow=true;root.add(mesh);plants.finish(mesh);
+    mesh.receiveShadow=true;root.add(mesh);const pendingReplacement=plants.finish(mesh);
     stoneSkin(mesh,isRock,'Palm planted cliffs and garden retaining ledges',undefined,.70,true);
+    if(!pendingReplacement&&[45588,44982,14988].includes(geo.attributes.position.count))indexStaticStone(mesh);
     positions.length=colors.length=isRock.length=0;return mesh;
   }
   const material=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:3});
   // Guest side of the divider and the two meadow returns behind the tower.
-  cliff(-150,-21,-130.2,-21,11.96,18,1.28,3);
+  cliff(-150,-21,-130.2,-21,11.96,18,1.28,3,1,true,wallRecess);
+  lay(wallLedges());
   cliff(-150,-6,-150,-21,11.96,18,1.12,3);
   finish();
   cliff(-130,-13.36,-111,-13.36,11.97,19,.79,3);
@@ -198,10 +226,12 @@ export function palmGarden(root,tufts=[],gate=null){
   // across the throat. Leave the random sequence for every other bed intact.
   if(gate?.relief){
     const section=gate.relief,src=positions.splice(cheekStart),rgb=colors.splice(cheekStart);
-    const remap=plants.cut(cheekStart);
+    const remap=plants.cut(cheekStart),{from:rockFrom,to:rockTo}=staffFace;
     function emit(p){positions.push(p.x,p.y,cutZ(p))}
     for(let i=0;i<src.length;i+=9){
       remap(cheekStart+i,positions.length);
+      if(cheekStart+i===rockFrom)staffFace.from=positions.length;
+      if(cheekStart+i===rockTo)staffFace.to=positions.length;
       const points=[0,3,6].map(j=>new v().fromArray(src,i+j));
       const polygon=ps=>{
         for(let j=2;j<ps.length;j++)for(const p of [ps[0],ps[j-1],ps[j]]){
@@ -227,6 +257,22 @@ export function palmGarden(root,tufts=[],gate=null){
     }
     remap(cheekStart+src.length,positions.length);
   }
+  // Form the bay-side rock inside the same batch. It takes over the vertices of
+  // the old sheet and its lump, and adds the rest at the end, so every other span stays put.
+  let staffLump=null;
+  function formStaffRock(){
+    const rock=staffRock(staffFace.rows,gate?.relief?cutZ:p=>p.z);
+    while(isRock.length<positions.length/3)isRock.push(0);
+    let used=0;
+    for(const [from,to] of [[staffFace.from,staffFace.to],staffLump,[positions.length,Infinity]]){
+      const n=Math.min(to-from,rock.position.length-used);
+      for(let i=0;i<n;i++){
+        positions[from+i]=rock.position[used+i];colors[from+i]=rock.color[used+i];
+        if(i%3===0)isRock[(from+i)/3]=ROCK.natural;
+      }
+      worn.push([from/3,rock.normal.slice(used,used+n)]);used+=n;
+    }
+  }
   // Keep the thin crown beneath the belt and concentrate volume on the
   // lower shelves. Coordinates here are decorative, never added to terrain.
   for(const [x,y,z,rx,ry,rz] of [
@@ -238,13 +284,14 @@ export function palmGarden(root,tufts=[],gate=null){
     [-149.89,14.62,-20.8,2.22,2.63,2.52],[-149.9,13.18,-9.31,1.08,1.62,2.7],
     [-96.2,17.78,-17.91,2.68,1.19,.89],[-84.67,12.36,-6.98,1.81,1.62,1.05]
   ]){
-    spur(x,y,z,rx,ry,rz);
-    const o=new v(x,y+ry*.87,z);
+    const lump=positions.length,bank=spur(x,y,z,rx,ry,rz),seat=p=>bank?bank.seat(p):p;
+    if(x===-84.67)staffLump=[lump,positions.length];
+    const o=seat(new v(x,y+ry*.87,z));
     const from=positions.length;
     bush(o,1.3,true);plants.bed(o,1.28,true);
     for(let j=0;j<3;j++){
       const a=rand()*6.28;
-      const q=new v(x+rx*.48*Math.cos(a),y+ry*.79,z+rz*.5*Math.sin(a)),s=.81+rand()*.54;
+      const q=seat(new v(x+rx*.48*Math.cos(a),y+ry*.79,z+rz*.5*Math.sin(a))),s=.81+rand()*.54;
       bush(q,s,j===1);
       plants.bed(q,s,j===1);
     }
@@ -343,6 +390,7 @@ export function palmGarden(root,tufts=[],gate=null){
     root.add(spare);
     nursery.retire(spare);
   }
+  formStaffRock();
   finish();
   // Preserve the planted face behind the shops and finish the newly
   // exposed returns. The intake panel grid on the puzzle side stays intact.
@@ -351,11 +399,12 @@ export function palmGarden(root,tufts=[],gate=null){
     cliff(-49.8,-30,-49.8,-8,8,24,.48,6,.87);
     cliff(-49.8,-8,-49,-8,8,24,.35,6,.75);
     cliff(-49,-30,-49.8,-30,8,24,.35,6,.75);
-    cliff(-94,-20,-94,-45,8,22.5,.55,6,.86);
+    cliff(-94,-20,-94,-45,8,22.5,.55,6,.86,true,shoulderRecess.west);
     cliff(-94,-45,-97,-45,8,22.5,.45,6,.8);
-    cliff(-83,-20,-94,-20,8,22.5,.5,6,.9);
-    cliff(-83,-18,-83,-20,8,22.5,.44,6,.9);
-    cliff(-83,-7,-83,-18,8,20,.46,5,.85);
+    cliff(-83,-20,-94,-20,8,22.5,.5,6,.9,true,shoulderRecess.north);
+    cliff(-83,-18,-83,-20,8,22.5,.44,6,.9,true,shoulderRecess.east);
+    cliff(-83,-7,-83,-18,8,20,.46,5,.85,true,shoulderRecess.east);
+    lay(palmShoulder());
     finish();
     // Separate the old jamb from the hill so the imported return can replace it.
     for(const [a,b,top] of gate.jamb)cliff(a[0],a[1],b[0],b[1],8,top,.62,4,.95,false);

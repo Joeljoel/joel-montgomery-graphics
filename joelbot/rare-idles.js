@@ -2,11 +2,19 @@ import * as T from './vendor/three.module.min.js';
 // Aesthetic poses only. No physics, inventories, damage, aim, or weapon systems.
 export const idleKinds={1:'swimmer',2:'western',3:'japanese',4:'arabian',5:'future'};
 export const rareThreshold=7.65,rareChance=.20;
+// The Arabian set owns two performances. One draw splits them 15/15/70, with no
+// repeat veto, so the split holds for every episode. Other sets keep one rare.
+export const arabianDance=.15,arabianMatch=.30;
+function pickIdle(outfit,random,last){
+  const roll=random();
+  if(outfit==='arabian')return roll<arabianDance?'arabian':roll<arabianMatch?'arabianMatch':'common';
+  return roll<rareChance&&last!==outfit?outfit:'common';
+}
 export function fullIdle(outfit){
   const h=outfit?.head;
   return outfit?.torso===h&&outfit?.feet===(h===4?5:h===5?4:h)?idleKinds[h]||'':'';
 }
-export const duration={swimmer:5.7,western:5.95,japanese:7.15,arabian:6.45,future:5.65};
+export const duration={swimmer:5.7,western:5.95,japanese:7.15,arabian:6.45,arabianMatch:8.6,future:5.65};
 export function idleEpisode(random=()=>Math.random()){
   let age=0,result='',lastRare='',reset=null,outfit='';
   return (kind,eligible,dt,id)=>{
@@ -18,10 +26,11 @@ export function idleEpisode(random=()=>Math.random()){
     }
     // A changed costume cannot inherit a previous pose and still has to wait a full threshold.
     age+=dt;
-    if(!result&&age>=rareThreshold)result=random()<rareChance&&lastRare!==kind?kind:'common';
+    if(!result&&age>=rareThreshold)result=pickIdle(kind,random,lastRare);
     if(!result||result==='common')return null;
     const t=age-rareThreshold;
-    return {kind,t,active:t<duration[kind],suppress:t<duration[kind]+.54};
+    // The variant picks the pose and props. The outfit stays available to the cloth.
+    return {kind:result,outfit:kind,t,active:t<duration[result],suppress:t<duration[result]+.54};
   };
 }
 // Torso-space knuckle targets; ground-space sole marks. A hold is a
@@ -110,6 +119,40 @@ const library={
       [4.02,4.43,-1,-.168,.077,.07,6.43],[4.60,5.11,1,.136,-.024,.045,6.18],
       [5.38,5.99,-1,-.126,-.022,.05,tau],[5.73,6.14,1,.126,-.022,.026,tau]],
   },
+  // Draw, strike, admire, stay composed one beat too long, then let go.
+  arabianMatch:{
+    R:[M(0,R),[.46,-.27,-.07,.225],[.74,-.185,-.10,.235],[.94,-.185,-.095,.24],
+      [1.24,-.25,.09,.29],[1.50,-.105,.165,.265],[1.62,-.105,.165,.265],[1.83,-.228,.165,.265],
+      [2.0,-.43,.25,.27],[2.50,-.31,.32,.415],[3.6,-.30,.325,.42],[5.55,-.295,.315,.425],[6.24,-.295,.315,.425],
+      [6.37,-.60,.43,.17],[6.52,-.61,.37,.13],[6.80,-.37,.14,.285],[7.36,-.345,.12,.29],
+      [7.80,-.38,.0,.20],M(8.6,R)],
+    L:[M(0,L),[.46,.27,-.07,.225],[.74,.185,-.10,.235],[.94,.185,-.095,.24],
+      [1.24,.20,.065,.29],[1.50,.19,.08,.29],[1.70,.19,.08,.29],[1.92,.215,.075,.28],
+      [2.34,.20,-.085,.24],[2.60,.19,-.10,.235],[3.05,.34,-.05,.13],[3.6,.39,-.02,.05],[6.24,.39,-.02,.05],
+      [6.40,.55,.17,.12],[6.62,.45,.14,.20],[6.95,.10,.03,.33],[7.36,.09,.03,.33],
+      [7.85,.30,-.05,.17],M(8.6,L)],
+    body:[M(0,upper),[.74,0,0,0,-.035,.09,-.04,.02],[1.24,0,.006,0,-.026,.05,.03,0],
+      [1.55,0,.012,-.004,-.046,.10,.13,.02],[1.85,0,-.012,.004,-.026,.01,-.12,-.035],
+      [2.50,-.05,-.012,0,-.016,-.035,-.10,.03],[4.0,-.05,-.014,.008,-.022,.02,-.12,.036],
+      [5.55,-.05,-.014,.014,-.028,.06,-.12,.03],[6.24,-.05,-.012,.012,-.024,.035,-.08,.02],
+      [6.38,.05,.036,-.050,-.028,-.22,.17,.11],[6.60,.04,.024,-.045,-.034,-.09,.07,.05],
+      [6.95,0,.008,-.02,-.034,.13,-.03,.02],[7.36,-.05,-.01,-.01,-.04,.12,-.10,.0],
+      [7.90,-.02,0,0,-.015,.03,-.02,.015],M(8.6,upper)],
+    head:[M(0,head),[.74,.30,-.06,.04],[1.24,.20,-.10,0],[1.55,.24,-.06,-.03],
+      [1.85,.10,-.32,-.05],[2.50,-.05,-.47,-.08],[3.7,0,-.50,.07],[5.45,.10,-.49,.04],[5.62,.10,-.49,.04],
+      [5.86,-.03,-.13,.05],[6.24,-.03,-.13,.05],
+      [6.38,-.26,-.34,.17],[6.62,.10,-.42,-.08],[6.90,.26,-.18,.06],[7.10,.27,-.24,.03],
+      [7.36,.30,-.58,-.05],[7.72,.30,-.58,-.05],[8.12,-.02,-.10,.03],M(8.6,head)],
+    // Which way each hand points, from wrist to fingertips.
+    aimR:[[0,0,-1,.1],[.74,.35,-.75,.5],[.94,.35,-.72,.5],[1.24,.55,.35,.75],[1.50,.62,.10,.78],
+      [1.83,.62,.10,.78],[2.0,.20,.55,.75],[2.50,.10,.92,.38],[6.24,.10,.92,.38],[6.37,-.55,.80,.12],
+      [6.80,.45,.55,.68],[7.36,.45,.55,.68],[7.80,0,-1,.2],[8.6,0,-1,.1]],
+    aimL:[[0,0,-1,.1],[.74,-.35,-.75,.5],[.94,-.35,-.72,.5],[1.24,-.72,.15,.68],[1.92,-.72,.15,.68],
+      [2.34,-.35,-.75,.5],[2.60,-.35,-.75,.5],[3.05,0,-1,.1],[6.24,0,-1,.1],[6.40,.55,.70,.35],
+      [6.95,-.70,.35,.62],[7.36,-.70,.35,.62],[7.85,0,-1,.2],[8.6,0,-1,.1]],
+    step:[[1.95,2.36,-1,-.158,.022,.036,-.16],[6.27,6.50,-1,-.165,-.060,.045,-.22],[6.31,6.60,1,.150,-.070,.045,.14],
+      [7.66,8.02,-1,-.126,-.022,.040,0],[8.0,8.36,1,.126,-.022,.036,0]],
+  },
   future:{
     R:[M(0,R),[.4,-.461,.22,.18],[.72,-.247,.469,.252],[.96,-.233,.486,.274],
       [1.09,-.241,.486,.272],[1.28,-.433,.328,.178],[1.64,-.37,.017,.20],
@@ -181,6 +224,21 @@ function stance(steps,t,side){
   }
   return [x,y,z,angle];
 }
+// Shared clock for the match prop, the hands and the face.
+export const matchCue={draw:.80,strike:1.62,light:1.73,struck:1.83,stow:2.60,touch:5.55,yelp:6.26,release:6.33};
+function matchBeat(p,t){
+  const c=matchCue,startle=t>=c.yelp&&t<6.98;
+  // Fascinated, then heavy-lidded nonchalance while the flame is already on his fingers.
+  const squint=.24*edge(t,2.3,2.8)+.34*edge(t,5.60,5.84);
+  const wince=.62*edge(t,6.98,7.04)*(1-edge(t,7.30,7.44));
+  const lid=startle?1.32:t<c.yelp?1-squint:1-wince;
+  const shake=edge(t,6.80,6.90)*(1-edge(t,7.22,7.40))*Math.sin((t-6.80)*36);
+  return {aimR:sample(p.aimR,t),aimL:sample(p.aimL,t),
+    bend:edge(t,.30,.74)*(1-edge(t,7.45,8.15)),
+    pinchR:edge(t,.58,.80)*(1-edge(t,c.release-.05,c.release+.02)),
+    pinchL:edge(t,.58,.80)*(1-edge(t,2.62,2.9)),
+    eyes:[startle?1.3:1,lid],startle,shake};
+}
 export function rarePose(kind,t){
   const p=library[kind],life=duration[kind];
   const [yaw,x,z,drop,pitch,twist,roll]=sample(p.body,t);
@@ -189,10 +247,16 @@ export function rarePose(kind,t){
   if(kind==='western'){prop=edge(t,.81,1.14)*(1-edge(t,4.65,5.07));grasp=edge(t,.56,.86)*(1-edge(t,5.0,5.25))}
   if(kind==='japanese'){prop=edge(t,1.13,1.55)*(1-edge(t,6.08,6.51));grasp=edge(t,.48,.89)*(1-edge(t,6.42,6.75));coat=.18*edge(t,1.28,1.72)+.43*edge(t,3.04,3.55)*(1-edge(t,4.04,4.8));coat*=1-edge(t,5.85,6.95)}
   if(kind==='arabian'){prop=edge(t,.69,.98)*(1-edge(t,5.73,6.14));grasp=edge(t,.55,.83)*(1-edge(t,5.97,6.25));hold=edge(t,2.12,2.63)*(1-edge(t,4.84,5.39));coat=.24*hold+.83*edge(t,2.63,3.3)*(1-edge(t,4.32,5.72))}
+  let act=null;
+  if(kind==='arabianMatch'){
+    act=matchBeat(p,t);
+    // The robe only puffs with the recoil. It is never gathered by the hand.
+    coat=.22*edge(t,6.26,6.40)*(1-edge(t,6.55,7.2));
+  }
   if(kind==='future'){hover=edge(t,2.08,2.35)*(1-edge(t,2.76,3.16));coat=.62*edge(t,2.13,2.5)*(1-edge(t,2.99,3.79))}
   if(kind==='swimmer')mask=1-edge(t,.55,.91)+edge(t,3.51,4.02);
   return {kind,t,w,yaw,x,z,drop,pitch,twist,roll,
-    R:sample(p.R,t),L:sample(p.L,t),look:sample(p.head,t),coat,hold,mask,prop,hover,grasp,
+    R:sample(p.R,t),L:sample(p.L,t),look:sample(p.head,t),coat,hold,mask,prop,hover,grasp,act,
     feet:[stance(p.step,t,-1),stance(p.step,t,1)]};
 }
 
@@ -225,7 +289,22 @@ export function applyRarePose(rig,ep){
     target.fromArray(side<0?q.R:q.L);
     joint(arm,elbow,target,pole.set(.67*side,-.32,-.33),.146,.229,w);
   }
+  if(q.act){
+    const [wide,tall]=q.act.eyes;
+    for(const eye of rig.eyes){eye.scale.x*=mix(1,wide,w);eye.scale.y=Math.max(.11,eye.scale.y*mix(1,tall,w))}
+    // The visor's existing solid startled capsules, without the claw pose.
+    if(q.act.startle)rig.fear=Math.max(rig.fear||0,w);
+  }
   return {...ep,...q};
+}
+const palm=new T.Vector3(),aimed=new T.Vector3(),Z=new T.Vector3(0,0,1);
+// Bend the wrist by the shortest arc until the fingers point along the body-space aim.
+function aimHand(arm,elbow,wrist,aim,weight,wag){
+  aQ.copy(arm.quaternion).multiply(elbow.quaternion);
+  palm.copy(D).applyQuaternion(aQ);
+  bQ.setFromUnitVectors(palm,aimed.fromArray(aim).normalize()).multiply(aQ);
+  if(wag)bQ.multiply(rel.setFromAxisAngle(Z,wag));
+  wrist.quaternion.slerp(aQ.invert().multiply(bQ),weight);
 }
 export function contactIdle(asset,rig,q){
   if(!q?.active||q.w<.0001)return;
@@ -248,6 +327,14 @@ export function contactIdle(asset,rig,q){
     if(q.grasp&&i===0)for(const name of ['Front','Back']){
       const finger=asset.getObjectByName(s+'Finger'+name);
       if(finger)finger.rotation.z=mix(finger.rotation.z,.34*q.grasp,w);
+    }
+    if(q.act){
+      const close=.21*(i?q.act.pinchL:q.act.pinchR);
+      aimHand(arm,elbow,wrist,i?q.act.aimL:q.act.aimR,w*q.act.bend,i?0:.42*q.act.shake);
+      for(const [name,sign] of [['FingerFront',-1],['FingerBack',-1],['Thumb',1]]){
+        const finger=asset.getObjectByName(s+name);
+        if(finger)finger.rotation.z=mix(finger.rotation.z,sign*side*close,w);
+      }
     }
     const [x,y,z,heading]=q.feet[i];
     // Exact ground mark in the original actor space despite root yaw.

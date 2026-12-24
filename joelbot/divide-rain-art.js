@@ -1,8 +1,9 @@
+import {staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.775.0-dev';
 import {formedDivide as proof} from './divide-rain-mask.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.491.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 
 // Archived v0.376 exact face map. Original dry/mixed face indices are
 // retained in order, and original terrain coordinates do not move a bit.
@@ -30,7 +31,9 @@ export function replaceRainRock(ridge,splash,original,material){
     // The merged batch stays in the same node/lighting/transform.
     stoneSkin(ridge,mask,'Splash Heights-facing Divide rock · fitted Blender surface',undefined,0,true);
     ridge.name='Divide · reshaped Splash rock';
-    ridge.userData.divideShape={unchangedFaces:keep.length/3,retiredFaces:proof.remove,newFaces:sculpt.index.count/3,boundaryEdges:proof.edges};
+    // Assign metadata before creating cells, as in the other exact static batches.
+    const shape={unchangedFaces:keep.length/3,retiredFaces:proof.remove,newFaces:sculpt.index.count/3,boundaryEdges:proof.edges};
+    void staticSpatialBatchSliced(ridge,24,'DivideRainSide partition').then(()=>{ridge.userData.divideShape=shape});
   },'0.491.0-dev');
 }
 function adapt(inGeo,index,matrix){

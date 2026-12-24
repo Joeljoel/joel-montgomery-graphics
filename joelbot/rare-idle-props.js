@@ -1,6 +1,7 @@
 // Pure costume props, drawn in the avatar view. No aiming, ammunition, projectile or attack API.
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+import {matchAct} from './match-idle.js?v=0.689.0-dev';
 const TAU=Math.PI*2, W=Math.PI,up=new T.Vector3(0,1,0),right=new T.Vector3(1,0,0);
 const cl=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=cl(x);return x*x*(3-2*x)};
 const edge=(t,a,b)=>ease((t-a)/b);
@@ -69,7 +70,7 @@ function prop(parent,name,make){
   const g=new T.Group();g.name=name;make(g);g.visible=false;parent.add(g);return g;
 }
 export function rareProps(rig){
-  let avatar=rig.root,kit=null,mask=null,pop=false,lastKind='',lastT=-1;
+  let avatar=rig.root,kit=null,mask=null,pop=false,lastKind='',lastT=-1,match=null;
   const v=new T.Vector3(),p=new T.Vector3(),home=new T.Vector3(),dir=new T.Vector3(),worldQ=new T.Quaternion(),rootQ=new T.Quaternion();
   const mix=(a,b,u)=>a+(b-a)*u;
   function bodyDirection(item,body,axis,x,y,z){
@@ -105,6 +106,7 @@ export function rareProps(rig){
     if(kit)for(const v of Object.values(kit)){
       if(Array.isArray(v)){for(const o of v)o.visible=false}else v.visible=false;
     }
+    match?.hide();
     if(mask){mask.position.set(0,0,0);mask.rotation.x=0;mask=null}
   }
   function mark(name){
@@ -120,7 +122,14 @@ export function rareProps(rig){
     avatar(o){avatar=o},
     update(ep){
       hide();
+      if(!ep?.active||ep.kind!=='arabianMatch')match?.stop();
       if(!ep?.active){lastKind='';lastT=-1;pop=false;return}
+      if(ep.kind==='arabianMatch'){
+        const s=avatar!==rig.root?'Wrist':'Elbow';
+        lastKind=ep.kind;lastT=ep.t;match??=matchAct(rig.root);
+        match.update(ep,mark('Chassis')||rig.body,mark('Right'+s),mark('Left'+s),s==='Wrist');
+        return;
+      }
       if(!kit&&ep.kind!=='swimmer')build();
       const {kind,t}=ep;
       if(kind!==lastKind||t<lastT)pop=false;

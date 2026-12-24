@@ -1,4 +1,4 @@
-import {summitImpact,distanceToFlow,distanceToShore,inWorks} from './park-audio-locations.js?v=0.458.0-dev';
+import {summitImpact,distanceToFlow,distanceToShore,inWorks} from './park-audio-locations.js?v=0.817.0-dev';
 // Acoustic presentation only. No writes to game state, and never tick a secondary sim.
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>(x=clamp(x),x*x*(3-2*x));
 const around=(x,z,y,p,range,rise=.8)=>1-smooth(Math.hypot(p.x-x,p.z-z,(p.y-y)*rise)/range);
@@ -185,8 +185,16 @@ export function parkAmbience(ctx,bus,load,source,fx,warm=()=>{}){
     if(t>=preflight){
       preflight=t+.28;
       if(palmWet&&flowClose<29){warm('guest_body_splash');warm('guest_raft_splash')}
-      if(works&&w?.tripped){warm('works_piston_up');warm('works_piston_drop');warm('works_ram_drop');warm('works_jaw_contact')}
+      if(works&&w?.tripped){
+        for(const id of ['works_piston_up','works_piston_drop','works_ram_drop','works_jaw_contact','works_platform_start','works_platform_stop','works_vent_burst','works_jet_launch'])warm(id);
+      }
 
+    }
+    if(works&&w?.tripped&&w.perimeter){
+      let gain=0;
+      for(const b of [...w.perimeter.lifts,w.perimeter.shuttle])
+        if(b.audioMoving)gain=Math.max(gain,.44*around(b.x,b.z,b.h,p,16,1.45));
+      add('park-bed-lift',gain,1720);
     }
     const wheel=works?null:c?.hydro?.wheel;
     if(wheel?.speed>.002)add('park-bed-wheel',.55*exterior(o+wheel.x,wheel.z,wheel.y-4,p,4,22,54)*(0.38+.62*smooth(wheel.speed/.12)),1600);

@@ -1,6 +1,6 @@
 // Two scene doubles, not ambient crowd agents or colliders. Their contact mark rides the real hinge.
 import * as T from './vendor/three.module.min.js';
-import {guest} from './plaza-guests.js?v=0.479.0-dev';
+import {guest} from './plaza-guests.js?v=0.742.0-dev';
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>clamp(x)**2*(3-2*clamp(x));
 const blend=(a,b,t)=>a+(b-a)*t,tau=2*Math.PI;
 const shortest=x=>Math.atan2(Math.sin(x),Math.cos(x));

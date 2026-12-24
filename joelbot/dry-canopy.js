@@ -152,7 +152,23 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
     });
     return at;
   }
+  // North half of the spill face only: broken, pinching courses cut back INTO the
+  // wall between the dry shoulder and the plain wet stone. Same rows, stations,
+  // atlas and draw. Offsets never pass the face's original outermost ledge.
+  const chip=n=>{const v=Math.sin(n*127.1+31.7)*43758.5453;return v-Math.floor(v)};
+  const wander=(v,id)=>{const i=Math.floor(v),a=chip(i+id*37.3);return a+(chip(i+1+id*37.3)-a)*soft(v-i)};
+  // One course: blocks of unequal length, set at their own depth, with leaning joints.
+  function course(j,s,f){
+    const w=2.5+2.3*chip(j+4.2),c=(s+9*chip(j+1.3)+(chip(j+8.1)-.5)*13*f+.5*Math.sin(s*.9+j))/w;
+    const i=Math.floor(c),t=c-i,side=t<.5?-1:1,d=Math.min(t,1-t)*w;
+    const own=chip(i*3.1+j*17.7),next=chip((i+side)*3.1+j*17.7);
+    const cut=chip((side<0?i:i+1)*5.3+j*11.9)>.3?Math.exp(-((d/.3)**2)):0;
+    return {set:own+(next-own)*.5*(1-soft(d/.5)),cut};
+  }
+  const parting=(j,s)=>j<=0||j>=beds.length-1?1:.12+.88*soft((wander(s/3.1,j+20)-.27)*3.2);
+  const drift=(j,s)=>j<=0||j>=beds.length-1?0:.44*(wander(s/2.7,j+50)-.5);
   for(const [x,z,nx,nz,s,k] of stations){
+    const carve=soft((k-1.9)/.75)*soft((8.2-k)/1.9);
     // Seat the bottom two courses against the liner even where the
     // coarse retaining segments cut across the finer curved pool outline.
     let lo=0,hi=2;
@@ -211,8 +227,30 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
       // articulation as the stone meets the damp spill matches its worn strata.
       const westFace=.55+(.38+.62*soft((s+courseLen-1.2)/7))*bankShape;
       const profile=Math.max(toe,.66+bankShape);
-      const offset=.42+end*(profile-.42)*(1-northSeat)
+      let offset=.42+end*(profile-.42)*(1-northSeat)
         +northSeat*westFade*(westFace-.42)+northSeat*westFade*.018*soft((f-.06)*14);
+      // Leave the waterline toe and the lip rows exactly as they were.
+      const cut=carve*soft((f-.1)/.09)*soft((.985-f)/.08);
+      if(cut>0){
+        const t=[0,.09,.22,.66,.87,.96,1][q],open=parting(q<3?j:j+1,s);
+        const body=1-(1-[0,.3,.86,1,.88,.42,0][q])*open;
+        const a=course(j,s,f),b=course(Math.max(0,Math.min(beds.length-2,q<3?j-1:j+1)),s,f);
+        const share=[.5,.2,0,0,.08,.3,.5][q],set=a.set+(b.set-a.set)*share,joint=a.cut+(b.cut-a.cut)*share;
+        const front=.76+.76*(.23*(1-center)+.045+.63*dry),back=.25;
+        const depth=(.3+.7*set)*(.22+.78*body)*(1-.62*joint);
+        offset+=cut*(back+(front-back)*depth-offset);
+        const lift=cut*(drift(j,s)*(1-t)+drift(j+1,s)*t);
+        verts.push(x+nx*offset,y+lift,z+nz*offset);
+        // Slip the mineral runs a little from course to course, inside the partings.
+        const slip=(chip(j+70)-.5)*(1-share)+(chip((q<3?j-1:j+1)+70)-.5)*share;
+        uv.push(s/length+cut*(.075*slip+.012*Math.sin(s*.8+f*9)),(128+384*f)/512);
+        const old=(.74+.22*strata+.065*Math.cos(j*7.32+s*.7)+
+          .08*Math.sin(Math.floor((s+.35*Math.sin(s*1.7)+j*2)/3.3)*45+j*23))*(1-center*.12);
+        const tone=(.55+.45*body)*(1-.3*joint)*(.9+.2*set);
+        const shade=old+(tone-old)*cut;
+        rockTint.push(shade,shade,shade);
+        continue;
+      }
       verts.push(x+nx*offset,y,z+nz*offset);
       uv.push(s/length,(128+384*f)/512);
       const shade=(.74+.22*strata+.065*Math.cos(j*7.32+s*.7)+

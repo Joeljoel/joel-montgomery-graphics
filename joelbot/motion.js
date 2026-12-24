@@ -74,11 +74,63 @@ function fallbackSweep(scene){
   };
 }
 
+// The visor swept around the helmet axis, in Helmet space. Each row starts on the
+// real visor outline and follows its own domed radius, so the ivory rims leave
+// the trim tangentially and the glass stays on the curve of the head.
+const VISOR_Y=.009;
+const visorRadius=y=>.392*Math.sqrt(Math.max(.1,1-(y/.35)**2));
+function sweepRows(rows,steps,tail,taper,solid=false){
+  const pos=[],colors=[],indices=[],c=new T.Color();
+  rows.forEach(({y,x,lift,rise,color,alpha,reach,ramp,join},row)=>{
+    const from=Math.acos(Math.min(.98,x/(visorRadius(y)+lift)));
+    c.set(color);
+    for(let i=0;i<=steps;i++){
+      const u=i/steps,a=from+(tail-from)*u,h=y*(1-taper*u*u);
+      const r=visorRadius(h)+lift+rise*T.MathUtils.smoothstep(u,0,.35);
+      pos.push(r*Math.cos(a),VISOR_Y+h,r*Math.sin(a));
+      const fade=Math.max(0,1-u/reach);
+      // Visor and ivory rim should read as solid swept material, not glass
+      // ghosted over the orange helmet. Only blend the seam and trailing tip.
+      const opacity=solid?Math.min(1,.85+u/.05)*(1-T.MathUtils.smoothstep(u,.64,reach)):alpha*Math.min(1,.15+u/ramp)*fade*(2-fade);
+      colors.push(c.r,c.g,c.b,opacity);
+      if(join&&i<steps){
+        const k=row*(steps+1)+i,n=k+steps+1;
+        indices.push(k,n,k+1,n,n+1,k+1);
+      }
+    }
+  });
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,4));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  return geo;
+}
+function visorWake(){
+  // The glass starts just outside the real side trim, which stays untouched.
+  const ivory=0xfff4dc,shade=0xe9d3ae,ink=0x0b2140,sheen=0x1d466c,rows=[];
+  const rim=(y,lift,color,join)=>rows.push({y,x:.15,lift,rise:.012,color,alpha:.97,reach:1,ramp:.05,join});
+  const pane=(y,x,color,join)=>rows.push({y,x,lift:.012,rise:.012,color,alpha:.92,reach:.9,ramp:.05,join});
+  rim(.226,.012,shade,true);rim(.214,.03,ivory,true);rim(.196,.03,ivory,true);rim(.184,.013,shade,false);
+  pane(.188,.285,ink,true);pane(.14,.312,sheen,true);pane(.07,.332,ink,true);
+  pane(-.07,.332,ink,true);pane(-.14,.312,ink,true);pane(-.188,.285,ink,false);
+  rim(-.184,.013,shade,true);rim(-.196,.03,ivory,true);rim(-.214,.03,ivory,true);rim(-.226,.012,shade,false);
+  return sweepRows(rows,28,-1,.16,true);
+}
+// Rows span the whole LED eye, 1.029 to 1.189 in the visor lattice.
+function eyeTrace(){
+  const n=11,rows=Array.from({length:n},(_,i)=>{
+    const v=1-2*i/(n-1),edge=Math.abs(v),bright=i%2;
+    return {y:.08*v,x:edge===1?.127:.137,lift:.008,rise:.02,color:bright?0x35dcff:0x14b9ee,
+      alpha:bright?.95:.72,reach:bright?1-.16*edge:.8-.1*edge,ramp:.04,join:i<n-1};
+  });
+  return sweepRows(rows,24,-.72,.12);
+}
+
 // The authored arcs share the exact Chassis and Helmet transforms. Only
 // the paired claw impressions pulse during the fastest part of each turn.
 function waistSweep(scene){
-  let fallback,asset,body,head,arms,glass,trace,claws;
-  const unit=new T.Group();
+  let fallback,asset,body,head,eye,arms,glass,trace,claws;
+  const unit=new T.Group(),squint=new T.Matrix4();
   unit.name='Waist sweep';unit.visible=false;scene.add(unit);
   parkAsset('WaistSmear',model=>{
     const parts=['Gauntlets','VisorWake','CyanTrace','ClawEcho'].map(n=>model.getObjectByName(n));
@@ -91,6 +143,8 @@ function waistSweep(scene){
       m.matrixAutoUpdate=false;
       m.renderOrder=m===trace||m===claws?3:2;
     }
+    // Keep the authored glove art. Only the helmet pair is rebuilt.
+    for(const [m,build] of [[glass,visorWake],[trace,eyeTrace]]){m.geometry.dispose();m.geometry=build()}
     fallback?.(0);
     unit.add(model);asset=model;
   },'0.316.0-dev');
@@ -106,6 +160,7 @@ function waistSweep(scene){
       body=scene.getObjectByName('Joelbot asset')?.getObjectByName('Chassis');
       if(!body){unit.visible=false;return;}
       head=body.getObjectByName('Helmet');
+      eye=head.getObjectByName('LeftEye');
     }
     const bell=head.getObjectByName('DivingBell')?.visible;
     glass.visible=trace.visible=!bell;
@@ -113,7 +168,12 @@ function waistSweep(scene){
     for(const m of asset.children){
       m.matrix.copy((m===arms||m===claws?body:head).matrixWorld);
       m.matrixWorldNeedsUpdate=true;
-      m.material.opacity=strength*(m===arms?.77:.95);
+      m.material.opacity=m===glass||m===trace?T.MathUtils.smoothstep(strength,.015,.32):strength*(m===arms?.77:.95);
+    }
+    if(eye&&trace.visible){
+      // Full LED height even through a blink; grow only with widened eyes.
+      const open=eye.scale.y,k=1+.78*Math.max(0,open-1);
+      trace.matrix.multiply(squint.makeScale(1,k,1).setPosition(0,VISOR_Y*(1-k),0));
     }
     const beat=.5+.5*Math.cos(extra*Math.PI*2);
     claws.material.opacity=.93*T.MathUtils.smoothstep(strength,.84,1)*beat;

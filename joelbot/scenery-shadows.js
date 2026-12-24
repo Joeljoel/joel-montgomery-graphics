@@ -6,6 +6,23 @@ import * as T from './vendor/three.module.min.js';
 const CELL=24;
 const lite=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:T.DoubleSide});
 const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
+// These meshes do not write colour or depth in a normal camera pass.
+// Keep their shared proxy material off the main render list entirely;
+// Three projects the main render list before its shadow-map pass.
+// Enable the material only during the exact original shadow submission,
+// including both live and optional fixed-sun maps. Keep all existing
+// drawRange hooks and actual shadow geometry untouched.
+const depthRenderers=new WeakSet();
+export function gateSceneryDepth(renderer){
+  if(depthRenderers.has(renderer))return;
+  depthRenderers.add(renderer);
+  const render=renderer.shadowMap.render;
+  lite.visible=false;
+  renderer.shadowMap.render=function(...args){
+    const prior=lite.visible;lite.visible=true;
+    try{return render.apply(this,args)}finally{lite.visible=prior}
+  };
+}
 const cube=new T.BoxGeometry(1,1,1),crown=new T.IcosahedronGeometry(1,0);
 const truncations=new Map();
 const point=new T.Vector3(),centre=new T.Vector3(),pose=new T.Object3D(),up=new T.Vector3(0,1,0);

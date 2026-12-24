@@ -1,3 +1,4 @@
+import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // v0.611 Canopy Court distance tiers. Every tree changes detail on its own distance, never by bank. Through a
@@ -105,7 +106,7 @@ export function canopyTiers(parent,band){
           }
           m.count=n;m.visible=n>0||warm>0;
           if(!n)continue;
-          m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;
+          uploadPackedPrefix(m.instanceMatrix,n);if(m.instanceColor)uploadPackedPrefix(m.instanceColor,n);
           m.computeBoundingSphere();
         }
       }

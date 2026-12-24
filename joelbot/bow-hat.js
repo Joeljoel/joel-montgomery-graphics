@@ -1,5 +1,6 @@
+import {uploadGuestPrefix} from './guest-upload.js?v=0.788.0-dev';
+import {loadShopkeepers} from './shared-shopkeepers.js?v=0.786.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 // The straw bow hat is a rare find: five named regulars, one identity each
 // ('zone:slot', the fixed cast slots of crowd.js). All are grown-up walkers
@@ -27,7 +28,7 @@ export function bowHats(parent,capacity){
   return {
     request(){
       if(requested)return;
-      requested=true;parkAsset('Shopkeepers',install,'0.579.0-dev');
+      requested=true;loadShopkeepers(install);
     },
     begin(){count=0},
     near(bot){
@@ -47,7 +48,7 @@ export function bowHats(parent,capacity){
     flush(){
       if(!far)return;
       far.count=count;
-      if(count)far.instanceMatrix.needsUpdate=true;
+      if(count)uploadGuestPrefix(far.instanceMatrix,count);
     }
   };
 }

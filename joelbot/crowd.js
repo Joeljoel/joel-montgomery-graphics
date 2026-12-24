@@ -1,15 +1,16 @@
+import {uploadGuestPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.559.0-dev';
-import {bowHats,wearsBowHat} from './bow-hat.js?v=0.631.0-dev';
-import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.483.0-dev';
-import {guestShadows} from './guest-shadows.js?v=0.352.0-dev';
-import {guestMaterial,guestSlot} from './guest-art.js?v=0.483.0-dev';
+import {bowHats,wearsBowHat} from './bow-hat.js?v=0.788.0-dev';
+import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.742.0-dev';
+import {guestShadows} from './guest-shadows.js?v=0.788.0-dev';
+import {guestMaterial,guestSlot} from './guest-art.js?v=0.742.0-dev';
 import {advanceWalk,plantSteps,reactRig,resetReactionRig,reactionLean,reactionRootY} from './guest-walk.js?v=0.479.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.483.0-dev';
-import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.483.0-dev';
+import {guest} from './plaza-guests.js?v=0.742.0-dev';
+import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.742.0-dev';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -34,6 +35,34 @@ export function viewCamera(camera,free){
   scratch.rotation.set(free.pitch,free.yaw,0,'YXZ');scratch.updateMatrixWorld(true);return scratch;
 }
 const PRE_MARGIN=10,HYST=3,SLOW=60;
+
+// These four tiny far-visitor prototypes are non-indexed after merging.
+// Reuse bit-identical vertices (including region, slot, pigment and normal),
+// preserving every triangle and its order, before adding instanced poses.
+function indexFarGeometry(g){
+  const n=g?.attributes.position?.count,attrs=Object.entries(g?.attributes??{});
+  if(!n||n>65535||g.index||g.groups.length||n%3||
+     Object.keys(g.morphAttributes).length||attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.isInstancedBufferAttribute||a.count!==n))return g;
+  const bytes=attrs.map(([,a])=>({raw:new Uint8Array(a.array.buffer,a.array.byteOffset,a.array.byteLength),stride:a.itemSize*a.array.BYTES_PER_ELEMENT}));
+  const seen=new Map(),idx=new Uint16Array(n),representatives=[];
+  for(let i=0;i<n;i++){
+    let key='';
+    for(const {raw,stride} of bytes)for(let j=0;j<stride;j++)key+=String.fromCharCode(raw[i*stride+j]);
+    let id=seen.get(key);
+    if(id===undefined){id=representatives.length;seen.set(key,id);representatives.push(i)}
+    idx[i]=id;
+  }
+  const vertexBytes=bytes.reduce((sum,a)=>sum+a.stride,0);
+  if((n-representatives.length)*vertexBytes<=idx.byteLength)return g;
+  for(const [name,a] of attrs){
+    const data=new a.array.constructor(representatives.length*a.itemSize);
+    const dst=new Uint8Array(data.buffer),src=new Uint8Array(a.array.buffer,a.array.byteOffset,a.array.byteLength),stride=a.itemSize*a.array.BYTES_PER_ELEMENT;
+    for(let i=0;i<representatives.length;i++)dst.set(src.subarray(representatives[i]*stride,(representatives[i]+1)*stride),i*stride);
+    const attr=new T.BufferAttribute(data,a.itemSize,a.normalized);attr.setUsage(a.usage);attr.name=a.name;
+    g.setAttribute(name,attr);
+  }
+  g.setIndex(new T.BufferAttribute(idx,1));return g;
+}
 
 function farParts(n,pose){
   // Two shared draws. Encode anatomical regions before merging so seating
@@ -86,7 +115,7 @@ function farParts(n,pose){
   add(new T.CylinderGeometry(.016,.028,.090,5,1,false).toNonIndexed(),.023,1.293,-.103,6,2);
   add(new T.IcosahedronGeometry(.040).scale(.9,1.03,.93),.030,1.351,-.104,6,4);
   return [paint,fixed].map(pieces=>{
-    const g=mergeGeometries(pieces);g.setAttribute('guestPose',pose);
+    const g=indexFarGeometry(mergeGeometries(pieces));g.setAttribute('guestPose',pose);
     return new T.InstancedMesh(g,posedMaterial(),n);
   });
 }
@@ -173,7 +202,7 @@ function farGear(n){
     g.setAttribute('gearRole',new T.BufferAttribute(new Float32Array(count).fill(id),1));
     pieces.push(g);
   });
-  const geo=mergeGeometries(pieces),pose=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
+  const geo=indexFarGeometry(mergeGeometries(pieces)),pose=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
   const dress=new T.InstancedBufferAttribute(new Float32Array(n*2),2).setUsage(T.DynamicDrawUsage);
   geo.setAttribute('guestPose',pose);geo.setAttribute('guestDress',dress);
   const mesh=new T.InstancedMesh(geo,posedMaterial(true),n);
@@ -184,7 +213,7 @@ function farGear(n){
 
 function farClothes(n){
   if(!n)return null;
-  const g=farWardrobeGeometry(),pose=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
+  const g=indexFarGeometry(farWardrobeGeometry()),pose=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
   const selection=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
   g.setAttribute('guestPose',pose);g.setAttribute('wardrobe',selection);
   const mesh=new T.InstancedMesh(g,posedMaterial(false,true),n);
@@ -357,6 +386,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     const a=x.a,dress=a.dress?dressers[a.dress]:null,clip=a.clip?dressers.clipboard:null;
     const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,!!a.inspecting||a.zone==='palm'||a.wavePool&&a.fate==='swim'||a.ringIndex!==undefined,
       {kid:x.kid,wardrobe:x.wardrobe?.join('.')??((a.dress||'')+(clip?'+clipboard':'')),clothes:wardrobeParts(x.wardrobe,x.kid)});
+    // This is a presentation-only rig. Authoritative guest position and state
+    // remain in the crowd model, and view code sets visible before rendering.
+    // On reappearance the ordinary update recomposes the complete hierarchy.
+    spot.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force)};
     spot.name="Park visitor "+a.zone;spot.visible=false;x.rig={spot,bot,seed:(built*1.7)%6.3};built++;
   }
   // Use the real visitors for both returns. Warm their rigs behind the
@@ -411,9 +444,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       if(x?.bowHat&&dist<FAR+PRE_MARGIN)hats.request();
       if(x&&dist<46)raftGuest?.(x.a,q,x.kid);
       const gait=x?.a.gait,lounge=q.react||q.ejected||q.swim?0:(q.lounge||0);
-      const loungeBob=lounge*.034*Math.sin(time*1.6+(x?.a.ringIndex||0)*1.7);
       const seatRest=q.restSeat?q.rest:0;
-      const glance=(q.look||0)+(q.v?.12:.42)*Math.sin((time+(x?.rig?.seed||0))*.45*(gait?.look??1)+(gait?.phase??0));
+      // Snapshot the pre-build seed. Only visible rigs need the original
+      // glance/bob calculation; rig creation must not change its first pose.
+      const gazeSeed=x?.rig?.seed||0;
       if(x){
         if(!x.rig&&(featured||dist<radius+PRE_MARGIN&&builds<2)){rigFor(x);builds++}
         x.near=!!featured||!!x.rig&&(!x.wardrobe||!!x.rig.bot.root.userData.visitor)&&detailed(dist,x.near,radius);
@@ -453,6 +487,8 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
           if(!featured&&dist>9&&!fr.intersectsSphere(poseBounds)){
             r.spot.visible=false;continue;
           }
+          const loungeBob=lounge*.034*Math.sin(time*1.6+(x.a.ringIndex||0)*1.7);
+          const glance=(q.look||0)+(q.v?.12:.42)*Math.sin((time+gazeSeed)*.45*(gait?.look??1)+(gait?.phase??0));
           r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);b.root.rotation.y=x.h;
           if(x.bowHat)hats.near(b);
           offer(f,b,q,dist);
@@ -631,6 +667,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       const M=x?x.M:f.M,hold=x||f;
       // Throttle: beyond SLOW the far matrix refreshes every third frame (positions are time-derived, so nothing drifts).
       if(q.seat!==undefined||q.react?.motion||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.fresh!==true){
+        const loungeBob=lounge*.034*Math.sin(time*1.6+(x?.a.ringIndex||0)*1.7);
         const bob=x?.planted&&x.cycle!==undefined
           ? .022*x.weight*Math.sin(2*Math.PI*x.cycle)**2
           : q.v ? .03*Math.abs(Math.sin(q.s*Math.PI*1.25)) : 0;
@@ -661,6 +698,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         q.v?Math.sin(q.s*Math.PI*1.25)*q.v:
         (x?.a.wavePool&&x.a.fate==='swim'&&q.swim) ? .8*Math.sin(time*13) : 0;
       const reaction=q.react?.motion;
+      const glance=!reaction&&x&&zone!=='palm'?(q.look||0)+(q.v?.12:.42)*Math.sin((time+gazeSeed)*.45*(gait?.look??1)+(gait?.phase??0)):0;
       pose.setXYZW(k,(x?x.kid:f.extra.kid)?(x?.wardrobe?.[0]?1:2):0,lounge>.58?-seat:seat,reaction?3+reaction.brace:stride,reaction?q.react.crouch:x&&zone!=='palm'?glance:f.extra?.role?(q.look||0):0);
       accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);accentMesh.setColorAt(k,slotColor[i]);
       if(gear&&(f.dress||f.clip)){
@@ -701,9 +739,9 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     }
     if(clothes){
       clothes.mesh.count=kOutfit;
-      if(kOutfit)clothes.mesh.instanceMatrix.needsUpdate=clothes.pose.needsUpdate=clothes.selection.needsUpdate=true;
+      if(kOutfit){uploadGuestPrefix(clothes.mesh.instanceMatrix,kOutfit);uploadGuestPrefix(clothes.pose,kOutfit);uploadGuestPrefix(clothes.selection,kOutfit)}
     }
-    if(k){pose.needsUpdate=true;accentMesh.instanceMatrix.needsUpdate=darkMesh.instanceMatrix.needsUpdate=true;accentMesh.instanceColor.needsUpdate=true}
+    if(k){uploadGuestPrefix(pose,k);uploadGuestPrefix(accentMesh.instanceMatrix,k);uploadGuestPrefix(darkMesh.instanceMatrix,k);uploadGuestPrefix(accentMesh.instanceColor,k)}
     // Read-only handle for checks and cost sampling.
     crowdStats.near=agents.filter(x=>x.near).length;crowdStats.far=k;crowdStats.rigs=built;
   };

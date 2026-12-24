@@ -5,7 +5,7 @@
   if(!Context){button.hidden=document.querySelector('#music').hidden=true;return}
   let ctx,bus,scoreBus,noise,muted=false,lastCoin=-10,note=0;
   const last=new Map();
-  let paused=false;
+  let paused=!!globalThis.joelTitle?.active;
   // Defer even the catalogue until the first non-Lab gesture.
   let bank,openingBank,unavailable=false;
   // Picture-owned mix, sharing the one trusted-gesture AudioContext.
@@ -22,7 +22,7 @@
   function openSongs(){
     if(songState||!ctx||hushed)return;
     songState='loading';
-    import('./park-score.js?v=soundtrack-663').then(m=>m.parkScore(ctx,bus)).catch(()=>null).then(s=>{
+    import('./park-score.js?v=palm-ambush-831').then(m=>m.parkScore(ctx,bus,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
       songs=s;songState=s?'ready':'absent';
       if(s&&openingAudio&&musicOn)s.warmOpening();
     });
@@ -70,7 +70,7 @@
     if(!ctx||muted||hushed)return;
     if(legacy()){if(musicOn)bank?.warmOpeningBattle();loadOpeningMusic()}
     else if(musicOn)songs?.warmOpening();
-    if(!openingFxLoad)openingFxLoad=import('./opening-sfx.js?v=0.661.0-dev').then(m=>{
+    if(!openingFxLoad)openingFxLoad=import('./opening-sfx.js?v=0.738.0-dev').then(m=>{
       openingFx=m.createOpeningSfx(ctx,bus);return openingFx.prepare();
     }).catch(()=>{});
   }
@@ -116,7 +116,7 @@
   }
   function openBank(){
     if(!ctx||hushed||bank||openingBank||unavailable||typeof fetch!=='function')return;
-    openingBank=import('./park-sound.js?v=0.636.0-dev-soundtrack-1').then(m=>{
+    openingBank=import('./park-sound.js?v=0.817.0-dev').then(m=>{
       bank=m.parkSound(ctx,bus,scoreBus);bank.onScrub=(level,length)=>songs?.duck(level,length);if(legacy()&&openingAudio&&musicOn)bank.warmOpeningBattle();bank.prewarmHop();
     }).catch(()=>{unavailable=true}).finally(()=>{openingBank=null});
   }
@@ -128,7 +128,7 @@
   // Same identity rule as the greetings in park-ambience.js. Lifeguards never
   // greet there; their posts register under the longer role name.
   const guestVoice=a=>a?.kid?'kid_bubble':a?.role==='guest'?'adult_honey':a?.role==='guard'||a?.role==='lifeguard'?'guard_calm':'adult_reed';
-  let reel,guestReel,warming,guestTimes=new WeakMap(),lastGuest=-10;
+  let reel,guestReel,ownReel,warming,guestTimes=new WeakMap(),lastGuest=-10;
   const speaking=new Set(),previous=new Map();
   function warmVoices(){
     if(warming)return;
@@ -137,9 +137,54 @@
       if(!r.ok)throw Error('reaction audio');
       return r.arrayBuffer();
     }).then(a=>ctx.decodeAudioData(a)).then(ready).catch(()=>{});
-    load('reactions',b=>{reel=b});load('guest-reactions',b=>{guestReel=b});
+    load('reactions',b=>{reel=b});load('guest-reactions',b=>{guestReel=b});load('joelbot-voice',b=>{ownReel=b});
   }
+  // Joelbot's own voice (stage render_joelbot.py). One mouth: a new call always takes over from the last,
+  // and it sits outside the guest and boss voice counts.
+  const ownTakes={"hurt": [[0.02, 0.32], [0.39, 0.38], [0.82, 0.39], [1.26, 0.42], [1.73, 0.24]], "thud": [[2.02, 0.35]], "scream": [[2.42, 1.92]]};
+  let own=null,ownLast=[],screamAt=-10,landedAt=-10;
+  function hushOwn(fade=.012,only){
+    if(!own||only&&own.key!==only)return;
+    const v=own,t=ctx.currentTime;own=null;
+    v.g.gain.cancelScheduledValues(t);v.g.gain.setTargetAtTime(0,t,fade);v.s.stop(t+fade*6);
+  }
+  function speak(key,i,level,delay=0,skip=0){
+    if(!ownReel||muted||paused||hushed||openingAudio||document.hidden||ctx.state!=='running')return false;
+    hushOwn();
+    const [start,length]=ownTakes[key][i],s=ctx.createBufferSource(),g=ctx.createGain(),v={s,g,key},t=ctx.currentTime+delay;
+    s.buffer=ownReel;s.playbackRate.value=key==='scream'?1:1+(Math.random()-.5)*.05;
+    g.gain.value=level;
+    if(skip){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+.04)}
+    s.connect(g);g.connect(bus);own=v;
+    s.onended=()=>{if(own===v)own=null;s.disconnect();g.disconnect()};
+    s.start(t,start+skip,length-skip);
+    return true;
+  }
+  // game.js damage() calls this once per lost health point. The voice lands just behind the impact.
+  function pain(){
+    if(!ctx)return;
+    if(ctx.currentTime-landedAt<.12){landedAt=-10;speak('thud',0,.52,.03);return}
+    const fresh=ownTakes.hurt.map((_,i)=>i).filter(i=>!ownLast.includes(i));
+    const i=fresh[Math.floor(Math.random()*fresh.length)];
+    if(speak('hurt',i,.5,.03))ownLast=[...ownLast,i].slice(-2);
+  }
+  // Filter Works chasm. Steering can briefly recover and recommit the same drop, so a quick
+  // recommit carries on through the scream instead of starting it again.
+  addEventListener('joelbot:works-fall',e=>{
+    if(!ctx)return;
+    const phase=e.detail?.phase,t=ctx.currentTime;
+    if(phase==='start'){
+      const into=t-screamAt,length=ownTakes.scream[0][1];
+      if(into>=length){if(speak('scream',0,.5))screamAt=t}
+      else if(length-into>.3)speak('scream',0,.5,0,into);
+    }else{
+      hushOwn(phase==='recover'?.06:.012,'scream');
+      if(phase!=='recover')screamAt=-10;
+      if(phase==='impact')landedAt=t;
+    }
+  });
   function stopVoices(){
+    hushOwn(.004);
     for(const v of speaking){
       v.g.gain.setTargetAtTime(0,ctx.currentTime,.004);
       v.s.stop(ctx.currentTime+.02);
@@ -205,7 +250,7 @@
     if(!songs||!musicOn||!audible()||scoreHeld())return;
     const crawler=d?.greybox?d.works.chase?.scoreLevel?.(p,!!info.play)??-1:-1;
     canyonBed=songs.frame(d,p,{...info,crawler},Math.min(.1,Math.max(0,dt)));
-    if(!canyonBed&&info.play&&!info.west)bank?.bedOff();
+    if(!canyonBed&&info.play)bank?.bedOff();
   }
   let district='',lastDistrict='',since=0,lastPhase='',lastBoost=false;
   function location(d,p,flight,stand,active,eligible,time,arrivingFight=false){
@@ -225,7 +270,7 @@
     if(ending&&finale!==lastPhase)bank.event('freezeSfx');
     if(finale!==lastPhase&&musicOn){
       if(ending)songs?songs.crawler('freeze'):bank.cue('freeze');
-      if(finale==='done'&&lastPhase==='freeze')songs?songs.crawler('frozen'):bank.cue('fanfare');
+      if(finale==='done'&&lastPhase==='freeze')songs?.crawler('frozen');
     }
     lastPhase=finale;
     const court=grey&&d.palm.court.floor,here=p.y;
@@ -262,13 +307,13 @@
   // never queued, so unmuting or resuming later cannot replay a stale hit.
   const crawlerCues={breach:null,oil:null,reach:null,catch:null,hold:null,'failed-slam':null,relift:null,
     'spin-hit':null,'wall-breach':null,'throw-land':null,water:null,'second-tear':null,enter:null,
-    retrieve:null,'return-land':null,wake:null,'slam-wind':null,'slam-hit':null,freeze:'freeze',frozen:'fanfare'};
+    retrieve:null,'return-land':null,wake:null,'slam-wind':null,'slam-hit':null,freeze:'freeze',frozen:null};
   function crawlerCue(name){
     if(!bank||muted||paused||hushed||openingAudio||document.hidden||ctx.state!=='running')return;
     if(name==='freeze')bank.event('freezeSfx');
     if(!musicOn)return;
     if(!legacy()){songs?.crawler(name);return}
-    if(name==='enter'||name==='wake'||name==='slam-wind')bank.warmCrawlerScore(['freeze','fanfare']);
+    if(name==='enter'||name==='wake'||name==='slam-wind')bank.warmCrawlerScore(['freeze']);
     if(crawlerCues[name])bank.cue(crawlerCues[name]);
   }
   function waterDash(deep){
@@ -394,6 +439,45 @@
     else unlock();
   },true);
 
+  // Tiny UI mixer: gameplay audio stays suspended, using the existing Sound toggle.
+  let menuContext,menuBuffers={},menuHover=null,menuClick=null,menuClickAt=-1e9;
+  const menuButton=e=>{const b=e.target?.closest?.('button');return b&&!b.disabled&&!b.hidden&&!b.closest('[hidden]')&&b.closest('#title-menu[open],#pause-menu[open]')?b:null};
+  function menuUnlock(){
+    if(muted||hushed||document.hidden||!document.querySelector('#title-menu[open],#pause-menu[open]'))return;
+    try{
+      if(!menuContext){
+        menuContext=new Context();
+        for(const [key,duration,peak] of [['hover',.042,.12],['click',.072,.19]]){
+          const rate=menuContext.sampleRate,buffer=menuContext.createBuffer(1,Math.ceil(rate*duration),rate),arr=buffer.getChannelData(0);
+          let seed=8831;
+          for(let i=0;i<arr.length;i++){
+            const t=i/rate,a=Math.min(1,t/.003)*Math.exp(-t/(key==='hover'?.011:.019));
+            seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+            const transient=(seed/4294967296*2-1)*Math.exp(-t/.004);
+            const f=key==='hover'?840:510;
+            arr[i]=peak*a*(.72*Math.sin(2*Math.PI*(f*t-950*t*t))+.20*Math.sin(2*Math.PI*f*2.25*t)+.18*transient);
+          }
+          menuBuffers[key]=buffer;
+        }
+      }
+      if(menuContext.state==='suspended'||menuContext.state==='interrupted')menuContext.resume().catch(()=>{});
+    }catch{}
+  }
+  function menuCue(key,b){
+    if(muted||hushed||document.hidden||!b)return;
+    const now=performance.now();
+    if(key==='click'){if(menuClick===b&&now-menuClickAt<175)return;menuClick=b;menuClickAt=now}
+    else{if(menuHover===b)return;menuHover=b;if(now-menuClickAt<125)return}
+    if(!menuContext&&navigator.userActivation?.isActive)menuUnlock();
+    if(!menuContext||menuContext.state!=='running'||!menuBuffers[key])return;
+    try{const src=menuContext.createBufferSource();src.buffer=menuBuffers[key];src.connect(menuContext.destination);src.start();src.onended=()=>src.disconnect()}catch{}
+  }
+  window.addEventListener('pointerdown',e=>{if(menuButton(e))menuUnlock()},true);
+  window.addEventListener('keydown',e=>{if(document.querySelector('#title-menu[open],#pause-menu[open]'))menuUnlock()},true);
+  document.addEventListener('focusin',e=>menuCue('hover',menuButton(e)),true);
+  document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse')menuCue('hover',menuButton(e))},true);
+  document.addEventListener('click',e=>menuCue('click',menuButton(e)),true);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)menuContext?.suspend?.().catch(()=>{})});
   // A swept sine gives pitch, filtered noise gives friction and air.
   function voice(from,to,length,level,delay=0,type='sine',output=bus){
     const start=ctx.currentTime+delay,end=start+length;
@@ -511,6 +595,24 @@
       case 'skim':air(630,2250,.35,.19);break;
       case 'splash':air(580,3200,.38,.36);voice(230,610,.17,.12,.062);break;
     }
+  }
+  // Tiny synthesized match sounds on their own gain, so a cancelled idle can cut the tail.
+  let matchOut=null;
+  function matchIdle(cue){
+    if(cue==='stop'){
+      matchOut?.gain.setTargetAtTime(0,ctx.currentTime,.006);matchOut=null;return;
+    }
+    if(paused||hushed||!ctx||muted||document.hidden||ctx.state==='closed')return;
+    if(!matchOut){matchOut=ctx.createGain();matchOut.connect(bus)}
+    const hiss=(from,to,length,level,delay)=>voice(from,to,length,level,delay,'noise',matchOut);
+    if(cue==='strike'){
+      // Dry rasp along the box, then the head catches and settles.
+      hiss(2300,4700,.12,.13,0);hiss(5200,3600,.07,.07,.045);
+      hiss(6100,1500,.34,.12,.11);hiss(520,310,.26,.10,.13);
+    }else if(cue==='yelp'){
+      voice(560,1420,.075,.10,0,'triangle',matchOut);voice(1380,610,.15,.085,.07,'triangle',matchOut);
+    }else if(cue==='out')hiss(5400,2500,.22,.045,0);
+    else if(cue==='tick'){hiss(3100,1700,.03,.05,0);voice(1240,980,.03,.022,0,'triangle',matchOut)}
   }
   function swim(hand,strength){
     if(paused||hushed||muted||!ctx||document.hidden||ctx.state!=='running')return;
@@ -674,7 +776,7 @@
   let area='park',pendingArea=area,areaAge=0,attackAge=0,fightHold=0;
   let request='park',part='park',phase=0,partStart=0,launchEnd=0;
   function resetScore(){
-    stopVoices();bank?.reset();songs?.reset();signError=null;openingEngaged=false;lastDistrict=district=lastPhase='';lastBoost=false;
+    stopVoices();screamAt=landedAt=-10;ownLast=[];bank?.reset();songs?.reset();signError=null;openingEngaged=false;lastDistrict=district=lastPhase='';lastBoost=false;
     drive=danger=coast=alertHold=attackAge=fightHold=areaAge=phase=launchEnd=0;
     area=pendingArea=request=part='park';partStart=beat;
   }
@@ -888,5 +990,5 @@
   function completion(){return songs&&musicOn&&!muted&&audible()?songs.completion():null}
   addEventListener('joelbot:splash-heights-complete',completion);
   const musicState=()=>({soundtrack:songState,on:musicOn,muted,held:scoreHeld(),signError,context:ctx?.state,...songs?.state});
-  window.joelAudio={soundtrack,completion,finale,warmFinale,musicState,get songs(){return songs},reaction,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
+  window.joelAudio={menuUnlock,soundtrack,completion,finale,warmFinale,musicState,get songs(){return songs},reaction,pain,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
 })();

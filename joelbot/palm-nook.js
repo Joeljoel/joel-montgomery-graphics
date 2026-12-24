@@ -27,7 +27,15 @@ export function palmNook(g,live,d){
     const roof=group(g,cx,(backY+frontY)/2,(zb+zf)/2);roof.rotation.x=a;
     const m=part(roof,sheet(-w/2,w/2,len),slate,0,0,0);
     // Brighter ridge caps, thin edge returns and a folded front lip.
-    for(let i=0;i<20;i++){const x=-w/2+(i+.25)*.56;if(x<w/2-.1)box(roof,slateLt,x,.09,0,.13,.012,len-.02)}
+    const roofCaps=[];
+    for(let i=0;i<20;i++){const x=-w/2+(i+.25)*.56;if(x<w/2-.1)roofCaps.push(box(roof,slateLt,x,.09,0,.13,.012,len-.02))}
+    if(roofCaps.length){
+      const caps=new T.InstancedMesh(roofCaps[0].geometry,roofCaps[0].material,roofCaps.length);
+      caps.name='Palm nook roof standing seams';caps.castShadow=caps.receiveShadow=true;
+      roofCaps.forEach((m,i)=>{m.updateMatrix();caps.setMatrixAt(i,m.matrix)});
+      caps.instanceMatrix.needsUpdate=true;caps.computeBoundingSphere();roof.add(caps);
+      for(const m of roofCaps)roof.remove(m);
+    }
     box(roof,rim,0,-.04,len/2-.02,w,.17,.1);                      // front lip
     for(const s of [-1,1])box(roof,rim,s*(w/2-.03),-.05,0,.07,.2,len);   // side returns
     // Underside purlins, brackets from each side wall, and a flashing line against the rear rock.

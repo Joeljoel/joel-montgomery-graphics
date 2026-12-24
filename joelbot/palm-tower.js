@@ -1,4 +1,4 @@
-import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.491.0-dev';
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
 // Structural finish above the live Palm River queue. Local X/Z, world Y.
 // The feeder will enter below the north eave. The three shallow beds are dry.
 import * as T from './vendor/three.module.min.js';

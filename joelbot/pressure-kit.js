@@ -43,15 +43,21 @@ export function pressureKit(room,finish){
           const batch=new T.InstancedMesh(geometry,material,places.length);
           batch.name=name+' '+material.name;
           batch.receiveShadow=true;
-          const matrix=new T.Matrix4();
+          const matrix=new T.Matrix4(),values=batch.instanceMatrix.array;
+          let initialized=false;
           const update=()=>{
+            let changed=!initialized;
             places.forEach(({anchor,flip},i)=>{
               anchor.updateMatrix();matrix.copy(anchor.matrix);
               if(flip)matrix.multiply(halfTurn);
-              batch.setMatrixAt(i,matrix);
+              // Both the shader input and the instanced bounds use stored
+              // Float32 matrices. Skip uploads only when all values match.
+              let differs=!initialized;
+              for(let j=0;j<16&&!differs;j++)differs=!Object.is(values[i*16+j],Math.fround(matrix.elements[j]));
+              if(differs){batch.setMatrixAt(i,matrix);changed=true;}
             });
-            batch.instanceMatrix.needsUpdate=true;
-            batch.computeBoundingSphere();
+            if(changed){batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();}
+            initialized=true;
           };
           update();
           if(['Column','Table','Press','Ram','Drive'].includes(name))sync.push(update);

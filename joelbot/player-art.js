@@ -34,9 +34,9 @@ function cooler(root){
 }
 
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {outfitModel} from './outfits.js?v=0.510.0-dev';
-import {rareProps} from './rare-idle-props.js?v=0.487.0-dev';
-import {contactIdle} from './rare-idles.js?v=0.487.0-dev';
+import {outfitModel} from './outfits.js?v=0.689.0-dev';
+import {rareProps} from './rare-idle-props.js?v=0.689.0-dev';
+import {contactIdle} from './rare-idles.js?v=0.689.0-dev';
 
 // Keep the original pose solver, effect sockets and hologram. The GLB already
 // incorporates the rest scales of the old helmet, torso and hands.
@@ -213,19 +213,20 @@ function visorDisplay(asset,rig){
   if(!glass||!glass.material.isMeshStandardMaterial)return;
   const left=asset.getObjectByName('LeftEye'),right=asset.getObjectByName('RightEye');
   if(!left||!right)return;
-  const size={value:[.031,.080]},brow={value:0},shaded={value:0},sleep={value:0},fear={value:new T.Vector3()};
+  const size={value:[.031,.080]},brow={value:0},shaded={value:0},sleep={value:0},fear={value:new T.Vector3()},dead={value:new T.Vector3()};
   const material=glass.material;
-  material.customProgramCacheKey=()=>'fixed-visor-3';
+  material.customProgramCacheKey=()=>'fixed-visor-4';
   material.onBeforeCompile=shader=>{
     shader.uniforms.ledSize=size;
     shader.uniforms.ledBrow=brow;
     shader.uniforms.ledShaded=shaded;
     shader.uniforms.ledSleep=sleep;
     shader.uniforms.ledFear=fear;
+    shader.uniforms.ledDead=dead;
     shader.vertexShader='varying vec2 visorXY;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\n visorXY=position.xy-vec2(0.,1.109);');
-    shader.fragmentShader='varying vec2 visorXY; uniform vec2 ledSize; uniform float ledBrow; uniform float ledShaded; uniform float ledSleep; uniform vec3 ledFear;\n'+
+    shader.fragmentShader='varying vec2 visorXY; uniform vec2 ledSize; uniform float ledBrow; uniform float ledShaded; uniform float ledSleep; uniform vec3 ledFear; uniform vec3 ledDead;\n'+
       shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 grid=visorXY/.0062;
         vec2 cell=floor(grid)+.5;
@@ -252,6 +253,14 @@ function visorDisplay(asset,rig){
           mask=step(length(max(edge,0.)),radius);
           mask*=step(cell.y,mix(16.,14.3-.65*e.x,brace));
         }
+        // Knocked out: the eyes go dark, then two LED strokes draw an X over each.
+        if(ledDead.z>.5){
+          vec2 e=vec2(abs(cell.x)-17.5,cell.y-.5);
+          float inside=step(max(abs(e.x),abs(e.y)),7.1);
+          float falls=step(abs(e.x+e.y),2.1)*step(7.1-e.y,14.2*ledDead.x);
+          float rises=step(abs(e.x-e.y),2.1)*step(7.1-e.y,14.2*ledDead.y);
+          mask=inside*max(falls*step(.001,ledDead.x),rises*step(.001,ledDead.y));
+        }
         vec2 footprint=max(fwidth(grid),vec2(.001));
         vec2 coverage=clamp((.395-abs(grid-cell))/footprint+.5,0.,1.);
         float fade=smoothstep(.28,.95,max(footprint.x,footprint.y));
@@ -265,6 +274,7 @@ function visorDisplay(asset,rig){
     sleep.value=rig.sleepyLid?1:0;
     if(rig.fear>0)fear.value.set(rig.fear,rig.fearJolt,brace);
     else fear.value.set(0,0,0);
+    if(rig.dead)dead.value.set(rig.dead[0],rig.dead[1],1);else dead.value.set(0,0,0);
     const scale=rig.eyes[0].scale;
     size.value[0]=.031+.020*(scale.x-1);
     size.value[1]=Math.max(.009,.080+(scale.y-1)*(scale.y>1?.0625:.080));

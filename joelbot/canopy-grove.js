@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {bake} from './models.js?v=0.10.0';
-import {blendPair,canopyTiers} from './canopy-lod.js?v=0.623.0-dev';
+import {blendPair,canopyTiers} from './canopy-lod.js?v=0.792.0-dev';
+import {entryLip,lipLeaves} from './entry-crest.js?v=0.929.0-dev';
 
 // These anchors belong to the existing seeded planting. Keep its spacing and
 // random consumption even when a site gets a more detailed mesh.
@@ -110,7 +111,7 @@ function leafLight(material){
 // Keep the existing procedural objects at their exact anchors until the
 // entire kit validates. This also keeps the original planting RNG intact.
 function forestSites(live,shade){
-  const backups=new Map(),sets=new Map(),pose=new T.Object3D();
+  const backups=new Map(),sets=new Map(),pose=new T.Object3D(),lips=[];
   function stage(parent,start,key,x,y,z,yaw,s,h,d,district,casts){
     const bucket=district+(casts?' trees':' crowns');
     if(!backups.has(bucket)){
@@ -148,6 +149,13 @@ function forestSites(live,shade){
       stage(parent,start,'Fig',x,y+.37,z,yaw,w*.85,h*.51,d*.85,zone,false);
     }else stage(parent,start,'Crest',x,y,z,yaw,w,h,d,zone,false);
   }
+  // Leaves over the bare planted slabs beside the entry. The slab itself stays in the bluff.
+  function lip(slab){
+    const {x,y,z}=slab.position;
+    if(!entryLip(x,z))return;
+    const hue=Math.sin(x*.58+z*1.79),tone=Math.cos(z*.35-x*.71);
+    lips.push({matrix:new T.Matrix4().makeRotationFromQuaternion(slab.quaternion).setPosition(x,y,z),color:new T.Color(1+.12*hue,1+.06*tone,1-.08*hue)});
+  }
   // Each tree cross-dissolves on its own distance (canopy-lod.js). The shadow
   // caster stays outside the view cone, and stable sets upload nothing.
   const BAND=[30,40];
@@ -176,6 +184,7 @@ function forestSites(live,shade){
       }
       const next=canopyTiers(kit,BAND),blend=blendPair(matte,BAND);
       for(const row of ready)next.add({...row,material:matte,blend});
+      if(lips.length)next.add({name:'Forest entry lip',near:lipLeaves(),far:lipLeaves(true),items:lips,casts:false,material:matte,blend});
       live.add(kit);tiers=next;
       for(const root of backups.values()){
         root.removeFromParent();
@@ -187,5 +196,5 @@ function forestSites(live,shade){
   function palmSite(backup,key,x,y,z,yaw,w,h){
     stage(backup,0,key,x,y,z,yaw,w,h,w,'Palm',true);
   }
-  return {tree,crest,install,update,palmSite};
+  return {tree,crest,lip,install,update,palmSite};
 }

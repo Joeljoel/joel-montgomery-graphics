@@ -1,6 +1,9 @@
+import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
+import {loadCliffGarden} from './shared-cliff-garden.js?v=0.785.0-dev';
+import {staffCorner,staffCornerBloom} from './staff-corner-bloom.js?v=0.907.0-staffcorner1';
+import {cornerTrail,cornerTrailGeometry} from './palm-corner-trails.js?v=0.917.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 // Collect the exact seeded root sites as the cliff is built. Render the old
 // planting until all seven modules are ready; keep the original rock buffers,
@@ -21,7 +24,7 @@ export function cliffGarden(root){
       p=p.clone();p.z-=.24;p.y-=.09;r*=.69;
     }
     const z=Math.sin(p.x*7.74+p.z*4.25);
-    const key=bloom?'Bloom':z>.48?'Brake':'Clump';
+    const key=bloom?region==='Spurs'&&staffCorner(p)?'StaffBloom':'Bloom':z>.48?'Brake':'Clump';
     add(region,key,p,a,r*(.89+.13*z),r*(.94-.16*z),r*.85);
   }
   function bank(p,normal,r,depth,bloom,h,ledge){
@@ -47,7 +50,8 @@ export function cliffGarden(root){
     return (before,after)=>edges.get(before/3)?.(after/3);
   }
   function finish(mesh){
-    if(ranges.length)batches.push([mesh.geometry,ranges.splice(0)]);
+    if(ranges.length){batches.push([mesh,ranges.splice(0)]);return true}
+    return false;
   }
   function build(name,sites){
     const parts=sites.map(([key,pose])=>kit.getObjectByName(key).geometry.clone().applyMatrix4(pose));
@@ -74,29 +78,99 @@ export function cliffGarden(root){
     for(const m of leaves){m.removeFromParent();m.geometry.dispose()}
   }
   function install(){
-    parkAsset('CliffGarden',model=>{
+    loadCliffGarden(model=>{
       for(const name of ['Clump','Brake','Bloom','Trail0','Trail1','Vase0','Vase1']){
         const m=model.getObjectByName(name);
         if(!m?.isMesh||!m.geometry.index||!m.geometry.attributes.color||!m.material.map)return;
       }
-      kit=model;
-      const foliage=Array.from(cells,([name,sites])=>build(name,sites));
-      const indices=batches.map(([g,skip])=>{
-        const ids=[];
-        let start=0;
-        for(const [a,b] of skip){
-          if(a<start||a%3||b%3||b>g.attributes.position.count)throw Error('Invalid cliff planting interval');
-          for(let i=start;i<a;i++)ids.push(i);
-          start=b;
+      // Build the same plants and rock index masks in bounded event-loop slices.
+      // Do not publish any part of the replacement until all regions are ready.
+      const trace=null;
+      if(trace)trace.pending++;
+      void (async()=>{
+        let started=performance.now(),committed=false;
+        const foliage=[],indices=[];
+        const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'CliffGarden build',phase:'install',start:started,end,ms:end-started});if(trace.events.length>600)trace.events.shift()}};
+        const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));started=performance.now()};
+        try{
+          await yieldSlice();
+          for(const [name,sites] of cells){
+            const parts=[];
+            for(const [key,pose] of sites){
+              if(performance.now()-started>=5)await yieldSlice();
+              const part=key==='StaffBloom'?staffCornerBloom(model.getObjectByName('Bloom').geometry,pose.elements[12]):
+                key.startsWith('Trail')&&cornerTrail(...pose.elements.slice(12,15))?cornerTrailGeometry(model.getObjectByName(key).geometry,pose):
+                model.getObjectByName(key).geometry.clone();
+              parts.push(part.applyMatrix4(pose));
+            }
+            if(performance.now()-started>=5)await yieldSlice();
+            const geo=mergeGeometries(parts);
+            for(const part of parts)part.dispose();
+            if(!geo)throw Error('Incompatible cliff foliage');
+            geo.computeBoundingSphere();
+            const m=new T.Mesh(geo,model.getObjectByName(sites[0][0]).material);
+            m.receiveShadow=true;m.name='Crest541 '+name;m.userData.plantCount=sites.length;
+            foliage.push(m);
+          }
+          for(const [mesh,skip] of batches){
+            const g=mesh.geometry,segments=[];let from=0,total=0;
+            for(const [a,b] of skip){
+              if(a<from||a%3||b%3||b>g.attributes.position.count)throw Error('Invalid cliff planting interval');
+              if(a>from){segments.push([from,a]);total+=a-from}
+              from=b;
+            }
+            const count=g.attributes.position.count;
+            if(count>from){segments.push([from,count]);total+=count-from}
+            // Those hidden plants are permanently replaced by the authored
+            // models below. Retain their original rock triangles and all
+            // attributes in order, without keeping unreachable vertex data.
+            const attrs=Object.entries(g.attributes);
+            const compact=!g.index&&!g.groups.length&&g.drawRange.start===0&&g.drawRange.count===Infinity&&
+              !Object.keys(g.morphAttributes).length&&attrs.every(([k,a])=>!a.isInterleavedBufferAttribute&&a.count===count);
+            if(compact){
+              const replacement=new T.BufferGeometry();
+              for(const [name,attr] of attrs){
+                const stride=attr.itemSize,out=new attr.array.constructor(total*stride);
+                let to=0;
+                for(const [a,b] of segments)for(let cursor=a;cursor<b;){
+                  if(performance.now()-started>=5)await yieldSlice();
+                  const end=Math.min(b,cursor+8192);
+                  out.set(attr.array.subarray(cursor*stride,end*stride),to*stride);to+=end-cursor;cursor=end;
+                }
+                replacement.setAttribute(name,new T.BufferAttribute(out,stride,attr.normalized).setUsage(attr.usage));
+              }
+              // Preserve original conservative bounds (which also included
+              // the retired foliage), rather than changing culling behaviour.
+              if(!g.boundingSphere)g.computeBoundingSphere();
+              replacement.boundingSphere=g.boundingSphere.clone();
+              replacement.boundingBox=g.boundingBox?.clone()??null;
+              replacement.name=g.name;replacement.userData={...g.userData};
+              indices.push({mesh,g,replacement});
+            }else{
+              const ids=[];
+              for(const [a,b] of segments)for(let cursor=a;cursor<b;){
+                if(performance.now()-started>=5)await yieldSlice();
+                const end=Math.min(b,cursor+8192);
+                while(cursor<end)ids.push(cursor++);
+              }
+              indices.push({mesh,g,ids});
+            }
+          }
+          // All legacy rock and foliage remain intact until this atomic swap.
+          for(const entry of indices){
+            const {mesh,g,replacement,ids}=entry;
+            if(replacement){mesh.geometry=replacement;g.dispose();if([45588,44982,14988].includes(replacement.attributes.position.count))indexStaticStone(mesh)}
+            else g.setIndex(ids);
+          }
+          root.add(...foliage);
+          cells.clear();batches.length=0;
+          kit=model;committed=true;pots();
+        }finally{
+          mark();if(trace)trace.pending--;
+          if(!committed){for(const m of foliage)m.geometry.dispose();for(const entry of indices)entry.replacement?.dispose()}
         }
-        for(let i=start;i<g.attributes.position.count;i++)ids.push(i);
-        return ids;
-      });
-      batches.forEach(([g],i)=>g.setIndex(indices[i]));
-      root.add(...foliage);
-      cells.clear();batches.length=0;
-      pots();
-    },'0.541.0-dev');
+      })().catch(error=>{if(trace)trace.failures.push({name:'CliffGarden build',error:String(error).slice(0,120)});console.warn('Keeping cliff placeholders',error)})
+    });
     return model=>{arch=model;pots()};
   }
   return {bank,bed,hide,cut,finish,install};

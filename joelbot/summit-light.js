@@ -33,6 +33,8 @@ export function tunnelLight(scene,course,lamps){
       compile.call(this,shader,renderer);
       apply(shader);
     };
+    // All hooks above/below use position-invariant varyings and fragment shading.
+    if(compile===T.Material.prototype.onBeforeCompile||compile[Symbol.for('joelbot.occlusionRigid')]===true)mat.onBeforeCompile[Symbol.for('joelbot.occlusionRigid')]=true;
     mat.needsUpdate=true;
   }
   function surface(mesh,kind){

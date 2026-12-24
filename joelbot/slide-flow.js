@@ -159,7 +159,7 @@ function palmSpills(root,lanes,height,tailMetres){
       points.push(x,y,z);
       uv.push(side,fall+wash,lane.id*.73);
       station.push((.5+.5*side)*course.widthScale,course.length);
-      if(j)samples.push({k,x,z,y,drop:fall*fall,foam:.018*fall});
+      if(j)samples.push({k,x,z,y,drop:fall*fall,foam:.018*fall,heightAt:height.fixed?.(x,z)});
       if(i&&j)index.push(k-stride-1,k-stride,k,k-stride-1,k,k-1);
     }
   }
@@ -218,10 +218,16 @@ function palmSpills(root,lanes,height,tailMetres){
   mesh.name='Palm lip wash';
   mesh.renderOrder=1;
   root.add(mesh);
+  let previous;
   return enabled=>{
     mesh.visible=enabled;
     if(!enabled)return;
-    for(const p of samples)pos.setY(p.k,p.y+(height(p.x,p.z)-p.y)*p.drop+p.foam);
+    const revision=height.revision?.();
+    // Far from the runout the flat source mesh stops changing. Its lip
+    // wash is then identical; retain the buffer while shader flow continues.
+    if(revision!==undefined&&revision===previous)return;
+    previous=revision;
+    for(const p of samples)pos.setY(p.k,p.y+((p.heightAt?p.heightAt():height(p.x,p.z))-p.y)*p.drop+p.foam);
     pos.needsUpdate=true;
   };
 }

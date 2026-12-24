@@ -1,5 +1,5 @@
 import {filmMap,flowingSurface} from './slide-flow.js?v=0.399.0-dev';
-import {bowlLabView} from './bowl-lab-view.js?v=0.664.0-dev';
+import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // The same machined lip, riding surface, tube and moving water as C.
@@ -413,7 +413,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
 // The authored sleeve and the riding skin sample their common spring lines
 // at different stations. Lace the two edges together, vertex to vertex, in
 // the sleeve's own mesh so its wall has no opening along either side.
-export function laceInlet(sleeve,lead,bed){
+export async function laceInlet(sleeve,lead,bed,yieldSlice){
   const geo=sleeve.geometry,{position,normal,color}=geo.attributes;
   let index=[...geo.index.array];
   for(const m of [sleeve,lead,bed])m.updateWorldMatrix(true,false);
@@ -421,14 +421,16 @@ export function laceInlet(sleeve,lead,bed){
   // Weld split normals, then keep only the free edges of the main shell.
   const keys=new Map(),weld=[],parent=[];
   for(let i=0;i<position.count;i++){
+    if(i%512===0&&yieldSlice.needed())await yieldSlice();
     const key=[position.getX(i),position.getY(i),position.getZ(i)].map(v=>Math.round(v*2000)).join();
     if(!keys.has(key))keys.set(key,i);
     weld[i]=keys.get(key);parent[i]=i;
   }
   const find=i=>{while(parent[i]!==i)i=parent[i]=parent[parent[i]];return i};
-  for(let k=0;k<index.length;k+=3)for(const j of [1,2])parent[find(weld[index[k+j]])]=find(weld[index[k]]);
+  for(let k=0;k<index.length;k+=3){if(k%1536===0&&yieldSlice.needed())await yieldSlice();for(const j of [1,2])parent[find(weld[index[k+j]])]=find(weld[index[k]]);}
   const size=new Map(),edges=new Map();
   for(let k=0;k<index.length;k+=3){
+    if(k%1536===0&&yieldSlice.needed())await yieldSlice();
     const island=find(weld[index[k]]);
     size.set(island,(size.get(island)||0)+1);
     for(let j=0;j<3;j++){
@@ -439,7 +441,7 @@ export function laceInlet(sleeve,lead,bed){
   const main=[...size].sort((a,b)=>b[1]-a[1])[0][0],free=new Set();
   for(const e of edges.values())if(e&&find(e[0])===main)for(const i of e)free.add(i);
   const outside=[],shell=[];
-  for(let k=0;k<index.length;k+=3)(find(weld[index[k]])===main?shell:outside).push(...index.slice(k,k+3));
+  for(let k=0;k<index.length;k+=3){if(k%1536===0&&yieldSlice.needed())await yieldSlice();(find(weld[index[k]])===main?shell:outside).push(...index.slice(k,k+3));}
   index=shell;
   const pos=[...position.array],nor=[...normal.array],tint=[];
   for(let i=0;i<position.count;i++)tint.push(color.getX(i),color.getY(i),color.getZ(i));
@@ -450,6 +452,7 @@ export function laceInlet(sleeve,lead,bed){
     for(let j=1;j<65;j++)wall.push(local(lead,side*64*65+j));
     for(let i=1;i<wall.length;i++)run.push(run[i-1]+wall[i].distanceTo(wall[i-1]));
     for(const i of free){
+      if(yieldSlice.needed())await yieldSlice();
       const p=new T.Vector3().fromBufferAttribute(position,i);
       let best=.06,s;
       for(let k=1;k<wall.length;k++){
@@ -484,6 +487,7 @@ export function laceInlet(sleeve,lead,bed){
       }else{face(edge[i].i,foot[j+1].i,foot[j].i);j++}
     }
   }
+  if(yieldSlice.needed())await yieldSlice();
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   geo.setAttribute('normal',new T.Float32BufferAttribute(nor,3));
   geo.setAttribute('color',new T.Float32BufferAttribute(tint,3));

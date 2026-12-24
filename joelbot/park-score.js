@@ -1,12 +1,12 @@
 // Player for the approved Splash Heights soundtrack. Shares the caller's AudioContext and bus.
 // Resolves to null when soundtrack/catalog.txt is absent, and audio.js keeps its earlier score.
-import {readScene,createRouter,WATER,STAGES} from './park-routes.js?v=soundtrack-4';
+import {readScene,createRouter,WATER,STAGES} from './park-routes.js?v=palm-ambush-831';
 const SONG=.54,OPENING=.62;          // masters sit near -14.6 LUFS; this matches the earlier in-game music level
 const BUDGET=112e6;                  // decoded bytes kept: about three and a half full themes
 const BAR={'opening-battle':60/37,tutorial:20/9,'tutorial-combat':12/7,'hub-main':20/11,'hub-open-lanes':20/11,'hub-combat':60/37,
   bruiser:60/37,'bruiser-2':120/77,'bruiser-3':1.5,palm:2,'palm-combat':30/19,filter:60/29,'filter-combat':40/23,crawler:10/7,'crawler-arena':30/23,pond:30/13,'pond-combat':5/3,
   canopy:1.875,'canopy-water':1.875,'canopy-combat':1.5,timber:40/23,stone:1.875,tidal:1.6,summit:12/7,'summit-combat':8/7,
-  'shared-a':16/9,'shared-b':16/11,'food-court':2.5,fernlight:60/42.6667};
+  'canyon-main':12/7,'shared-a':16/9,'shared-b':16/11,'food-court':2.5,fernlight:60/42.6667};
 // The cutscene cue the battle continues plays on the slightly hotter opening bus. Bruiser grows out of the battle, so he keeps its level.
 const TRIM={'opening-battle':1.1,bruiser:1.1,'bruiser-2':1.1,'bruiser-3':1.1};
 // block: seconds before calm music may return: the last chord, its ring, then a short breath.
@@ -29,26 +29,30 @@ const OPENING_SET=['opening-approach','opening','opening-tail'];
 // Joelbot's look round adds one bar to the opening just before the visor, played from the approved recording: the
 // bucket's C13 resolves into the arrival hook (bar 2), and that hook's own C13 is what the close-up now cuts off. Both
 // joins sit in the gap before a sixteenth, so the last hit and all the dark music follow unaltered, one bar later.
-export const REPRISE={bar:1.688,back:8.018,enter:10.008,leave:11.696,fade:.020};
+// hold: three more beats of the same recording, straight on from the hook, under his close-up. They sink from `sink`
+// seconds in as he notices, and the dark music lands at full level only once his eyes are wide.
+export const REPRISE={bar:1.688,back:8.018,enter:10.008,leave:11.696,hold:1.266,sink:.50,low:.32,fade:.020};
 export function withReprise(ctx,b,lead){
-  const R=b.sampleRate,n=x=>Math.round(x*R),{bar,back,enter,leave,fade}=REPRISE;
-  const D=n(bar),B=n(back),F=n(fade),i0=n(lead+enter),i1=n(lead+leave),out=ctx.createBuffer(b.numberOfChannels,b.length+D,R);
+  const R=b.sampleRate,n=x=>Math.round(x*R),{bar,back,enter,leave,hold,sink,low,fade}=REPRISE;
+  const D=n(bar+hold),B=n(back),F=n(fade),i0=n(lead+enter),i1=n(lead+leave+hold),s0=n(lead+leave+sink),out=ctx.createBuffer(b.numberOfChannels,b.length+D,R);
   for(let c=0;c<b.numberOfChannels;c++){
     const a=b.getChannelData(c),o=out.getChannelData(c);
     o.set(a.subarray(0,i0));o.set(a.subarray(i0-B,i1+F-B),i0);o.set(a.subarray(i1+F-D),i1+F);
+    const dip=i=>{const u=Math.min(1,Math.max(0,(i-s0)/(i1-s0)));return 1-(1-low)*u*u*(3-2*u)};
+    for(let i=s0;i<i1;i++)o[i]*=dip(i);
     for(let i=0;i<F;i++){
       const u=(i+.5)/F*Math.PI/2,x=Math.cos(u),y=Math.sin(u);
-      o[i0+i]=x*a[i0+i]+y*a[i0+i-B];o[i1+i]=x*a[i1+i-B]+y*a[i1+i-D];
+      o[i0+i]=x*a[i0+i]+y*a[i0+i-B];o[i1+i]=x*low*a[i1+i-B]+y*a[i1+i-D];
     }
   }
   return out;
 }
 
 export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.meta.url),fetcher=(...a)=>fetch(...a)}={}){
-  const reply=await fetcher(new URL('catalog.txt?v=soundtrack-663',base)).catch(()=>null);
+  const reply=await fetcher(new URL('catalog.txt?v=soundtrack-675',base)).catch(()=>null);
   if(!reply?.ok)return null;
   const cat=await reply.json(),RATE=cat.rate,PAD=cat.pad/RATE,router=createRouter();
-  const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE+(id==='opening'?REPRISE.bar:0);
+  const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE+(id==='opening'?REPRISE.bar+REPRISE.hold:0);
   const master=ctx.createGain(),ducker=ctx.createGain(),stings=ctx.createGain(),opener=ctx.createGain();
   master.gain.value=stings.gain.value=SONG;opener.gain.value=OPENING;
   ducker.connect(master);master.connect(bus);stings.connect(bus);opener.connect(bus);
@@ -358,6 +362,13 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
       last=want;
       if(want.rideOut)rideOut(want.rideOut);
       if(want.victory)fire('victory');
+      if(want.freezeEnd){
+        // The freeze cue is the end of this particular fight. Let its
+        // final dramatic chord ring alone, then allow a short quiet breath.
+        const remaining=cue?.id==='freeze'?Math.max(0,cue.length-position(cue)):0;
+        if(current)end(current,.35);
+        blockUntil=Math.max(blockUntil,now()+remaining+.8);fresh=true;
+      }
       if(want.kind==='legacy'){
         desired=null;leave(current,1.6);
         return now()>=blockUntil;
@@ -367,7 +378,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
       return false;
     },
     crawler(name){
-      if(name==='enter'||name==='wake'||name==='slam-wind')for(const id of ['freeze','victory'])load(id);
+      if(name==='enter'||name==='wake'||name==='slam-wind')load('freeze');
       if(name==='frozen'){router.finish('crawler');return}
       if(name==='breach'){breach();return}
       const id={oil:'crawler-oil',catch:'crawler-grab','wall-breach':'crawler-wall',water:'crawler-water',freeze:'freeze'}[name];

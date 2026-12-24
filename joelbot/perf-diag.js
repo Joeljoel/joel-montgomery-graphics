@@ -32,7 +32,7 @@ export function perfRenderer(renderer){
     const pick=(a,f)=>{const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(f*s.length))]};
     const g=renderer.getContext(),i={calls:pick(calls,.5),triangles:pick(tris,.5),callsMax:pick(calls,1),trisMax:pick(tris,1)},m=pick(gaps,.5);
     box.textContent=`perf ${flags}\nframe ${m.toFixed(1)} ms (${(1000/m).toFixed(0)} fps)  p95 ${pick(gaps,.95).toFixed(1)}\n`+
-      `render() submit ${pick(subs,.5).toFixed(1)} ms (CPU, not GPU)\ncalls ${i.calls} (max ${i.callsMax})  tris ${(i.triangles/1000).toFixed(0)}k (max ${(i.trisMax/1000).toFixed(0)}k), incl. shadow passes\n`+
+      `render() submit ${pick(subs,.5).toFixed(1)} ms (CPU, not GPU)\ncalls ${i.calls} (max ${i.callsMax})  tris ${(i.triangles/1000).toFixed(0)}k (max ${(i.trisMax/1000).toFixed(0)}k), main render; shadow pass separate\n`+
       `pr ${renderer.getPixelRatio()}  dpr ${devicePixelRatio}  backing ${g.drawingBufferWidth}x${g.drawingBufferHeight}`;
     globalThis.__perfStats={frame:m,p95:pick(gaps,.95),submit:pick(subs,.5),calls:i.calls,tris:i.triangles,callsMax:i.callsMax,trisMax:i.trisMax,pr:renderer.getPixelRatio(),buf:[g.drawingBufferWidth,g.drawingBufferHeight],flags};
   };

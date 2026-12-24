@@ -1,4 +1,4 @@
-import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.491.0-dev';
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box} from './models.js?v=0.10.0';
 

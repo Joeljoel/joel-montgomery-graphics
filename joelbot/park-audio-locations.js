@@ -36,8 +36,13 @@ export function distanceToFlow(map,p,palm,summit){
   }
   return Math.sqrt(near);
 }
-export const inWorks=(d,p)=>!!d?.works?.site&&p.y>6&&p.y<32&&p.x-d.origin>d.works.site.dx+47&&
-  p.x-d.origin<d.works.site.dx+170&&p.z>=d.works.site.dz-27&&p.z<=d.works.site.dz+41;
+export const inWorks=(d,p)=>{
+  if(!d?.works?.site||p.y<=6)return false;
+  const {dx,dz}=d.works.site,x=p.x-d.origin-dx,z=p.z-dz;
+  // Include the new enclosed east perimeter room and its upper walkway.
+  return p.y<32&&x>47&&x<170&&z>=-27&&z<=41||
+    p.y<40&&x>=163&&x<=195&&z>=-8&&z<=32;
+};
 export function distanceToShore(w,x,z){
   const [a,b]=[w.edge(w.waterU,1),w.edge(w.waterU,2)];
   const [x1,z1]=w.point(w.waterU,a),[x2,z2]=w.point(w.waterU,b);

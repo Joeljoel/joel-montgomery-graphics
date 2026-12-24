@@ -1,7 +1,9 @@
+import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.775.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {group,bake} from './models.js?v=0.10.0';
+import {terraceCrown,leafCrown} from './terrace-crown.js?v=0.926.0-dev';
 
 // Coordinates stay in park space. Each small set of repeated Blender modules
 // is flattened once for culling. Only the old planting goes into backup.
@@ -95,11 +97,14 @@ export function plantedBanks(parent){
   function datePalm(){
     add('Staff meadow','ArcPalm',-120,12,-4.6,-2.94,1.13,1.01,1.13);
   }
+  // Two shaded beds beside the Sun Wheel, one shared culling cell and draw.
+  function wheelBed(key,x,y,z,a,w,h,b){add('Wheel beds',key,x,y,z,a,w,h,b)}
   const extra=[];
   function retire(m){extra.push(m)}
   function install(){
     const previous=bake(backup);
     previous.castShadow=false;
+    const oldCells=staticSpatialBatch(previous,32);
     parkAsset('Gardens',kit=>{
       const units=new Map(),next=new T.Group();
       next.name='Garden539';
@@ -111,20 +116,60 @@ export function plantedBanks(parent){
       }
       // Same diffuse path as the adjacent Forest kit. One texture and
       // shader for the entire nursery, including the two-sided leaf tips.
+      // The current park may no longer place Sedge. Use a validated, actually
+      // requested module; all modules share the same authored diffuse atlas.
+      const first=units.values().next().value;
+      if(!first)return;
+      const atlas=first.material.map;
+      if([...units.values()].some(o=>o.material.map!==atlas))return;
       const matte=new T.MeshLambertMaterial({name:'Gardens | matte',vertexColors:true,
-        map:units.get('Sedge').material.map,side:T.DoubleSide});
-      for(const [name,sites] of cells){
-        const parts=sites.map(([key,pose])=>units.get(key).geometry.clone().applyMatrix4(pose));
-        const geo=mergeGeometries(parts);
-        if(!geo)return;
-        geo.computeBoundingSphere();
-        const batch=new T.Mesh(geo,matte);
-        batch.name='Garden539 '+name;batch.receiveShadow=true;
-        next.add(batch);
-      }
-      parent.add(next);backup.removeFromParent();previous.geometry.dispose();previous.material.dispose();
-      for(const m of extra){m.removeFromParent();m.geometry.dispose()}
+        map:atlas,side:T.DoubleSide});
+      // Keep the existing garden visible while flattening the same authored
+      // modules and assembling their exact culling cells in short slices.
+      const trace=null;
+      if(trace)trace.pending++;
+      void (async()=>{
+        let started=performance.now(),committed=false;
+        const spatial=[];
+        const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'Gardens build',phase:'install',start:started,end,ms:end-started});if(trace.events.length>600)trace.events.shift()}};
+        const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));started=performance.now()};
+        try{
+          await yieldSlice();
+          for(const [name,sites] of cells){
+            const parts=[];
+            for(const [key,pose] of sites){
+              if(performance.now()-started>=5)await yieldSlice();
+              const unit=units.get(key).geometry;
+              parts.push((key==='Crown1'&&terraceCrown(pose)?leafCrown(unit):unit.clone()).applyMatrix4(pose));
+            }
+            if(performance.now()-started>=5)await yieldSlice();
+            const geo=mergeGeometries(parts);
+            for(const part of parts)part.dispose();
+            if(!geo)return;
+            geo.computeBoundingSphere();
+            const batch=new T.Mesh(geo,matte);
+            batch.name='Garden539 '+name;batch.receiveShadow=true;batch.castShadow=name==='Wheel beds';
+            next.add(batch);
+          }
+          next.visible=false;parent.add(next);
+          for(const m of [...next.children]){
+            if(performance.now()-started>=5)await yieldSlice();
+            mark();
+            const batch=await staticSpatialBatchSliced(m,32,'Garden foliage partition');
+            started=performance.now();
+            if(batch)spatial.push(batch);
+          }
+          // Commit all clusters together. There is never a bare intermediate
+          // bank or duplicate foliage draw while assets are being installed.
+          retireSpatialBatch(oldCells);backup.removeFromParent();previous.geometry.dispose();previous.material.dispose();
+          for(const m of extra){m.removeFromParent();m.geometry.dispose()}
+          next.visible=true;committed=true;
+        }finally{
+          mark();if(trace)trace.pending--;
+          if(!committed){for(const root of spatial)retireSpatialBatch(root);next.removeFromParent();for(const m of next.children)if(m.isMesh)m.geometry.dispose();matte.dispose()}
+        }
+      })().catch(error=>{if(trace)trace.failures.push({name:'Gardens build',error:String(error).slice(0,120)});console.warn('Keeping garden placeholders',error)})
     },'0.539.0-dev');
   }
-  return {backup,retire,orchard,shrub,meadow,datePalm,grove,planter,ridge,border,island,install};
+  return {backup,retire,wheelBed,orchard,shrub,meadow,datePalm,grove,planter,ridge,border,island,install};
 }

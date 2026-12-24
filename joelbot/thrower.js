@@ -15,7 +15,13 @@ globalThis.createThrower=function(pad){
     blasts.push({id:blastId++,at:env.time,x:b.x,y:ground?pad.h:b.y,z:b.z,floor:pad.h,ground});
     if(blasts.length>4)blasts.shift();
   }
-  const st={enemy,projectiles,blasts,pad,active:false,armed:false,
+  // Opt-in (st.returns): a well-timed Spin bats the ball back to its thrower. Everyone else keeps the harmless pop.
+  function bat(b){
+    const T=.62;
+    Object.assign(b,{returned:true,age:0,vx:(enemy.x-b.x)/T,vz:(enemy.z-b.z)/T,vy:(enemy.y+.7-b.y+.5*GRAV*T*T)/T});
+    globalThis.sound?.('shield');
+  }
+  const st={enemy,projectiles,blasts,pad,active:false,armed:false,returns:false,
     spawn:{x:pad.x,z:pad.z+pad.d/2-2.2},
     start(){this.active=true;this.reset()},
     stop(){this.active=false;enemy.dead=true;projectiles.length=blasts.length=0},
@@ -79,6 +85,14 @@ globalThis.createThrower=function(pad){
         b.age+=dt;
         if(b.state==='flight'){
           b.vy-=GRAV*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.spin+=dt*7;
+          if(b.returned){
+            const floor=b.y<=pad.h+.26&&b.vy<0;
+            if(floor||b.age>.9||!enemy.dead&&Math.hypot(b.x-enemy.x,b.y-enemy.y-.7,b.z-enemy.z)<.6){
+              if(floor)b.y=pad.h+.26;
+              b.state='splat';b.splatT=0;detonate(b,env,floor);env.returned?.(b);env.sound('throwerBlast',b);
+            }
+            continue;
+          }
           if(!b.hit&&env.health()&&Math.hypot(b.x-p.x,b.z-p.z)<AIR_R&&Math.abs(b.y-(p.y+.63))<AIR_R){
             b.hit=true;b.state='splat';b.splatT=0;detonate(b,env,false);env.damage(b.x,b.z);env.sound('throwerBlast',b);continue;
           }
@@ -94,7 +108,9 @@ globalThis.createThrower=function(pad){
     // A spin knocks nearby balls out of the air, harmlessly (same reach as the spin's enemy check).
     spin(p){
       for(const b of projectiles){
-        if(b.state==='flight'&&Math.hypot(b.x-p.x,b.z-p.z)<1.93&&Math.abs(b.y-(p.y+.63))<1.4){b.popped=true;b.state='splat';b.splatT=0;globalThis.sound?.('pop')}
+        if(b.state==='flight'&&!b.returned&&Math.hypot(b.x-p.x,b.z-p.z)<1.93&&Math.abs(b.y-(p.y+.63))<1.4){
+          if(this.returns&&!enemy.dead){bat(b);continue}
+          b.popped=true;b.state='splat';b.splatT=0;globalThis.sound?.('pop')}
       }
     },
     // Times exposed for tests and the view.

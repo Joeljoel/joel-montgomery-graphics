@@ -209,7 +209,7 @@ export function launchBays(root,d){
       a.tick=feed(bay,a.course,a.film,summit);
       a.fallback?.();
     }
-  },'0.572.0-dev');
+  },'0.572.0-dev-strap878');
   const tail={palm:false,summit:false};
   function update(s,wet,run,age){
     tail.palm=tail.summit=false;

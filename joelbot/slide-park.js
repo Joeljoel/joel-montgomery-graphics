@@ -268,6 +268,8 @@ function attachSupply(park){
   const near=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   // Ground height the cable lies on; 0 everywhere except raised greybox maps.
   const floor=park.cableFloor||0;
+  // Raised ground a lead can lie on. Flat at the cable floor unless a map says otherwise.
+  const ground=park.cableGround||null;
   const ports=park.ports=cablePorts(park),{source,mate}=ports;
   const reelCentre={x:bank.x,y:floor+.82,z:bank.z};
   // Non-enumerable, so saves, logs and JSON dumps never walk back into the supply.
@@ -418,7 +420,7 @@ function attachSupply(park){
   // nothing the map's cableReach rejects, so no grabbing through walls).
   function handoff(p){
     const end=park.plugAt();
-    if(!end||end.rest||park.rope.length<3||Math.abs(p.y-floor)>=.65||near(p,end)<CABLE.pick||near(p,bank)<WRAP.bank)return null;
+    if(!end||end.rest||park.rope.length<3||Math.abs(p.y-(ground?ground(p.x,p.z):floor))>=.65||near(p,end)<CABLE.pick||near(p,bank)<WRAP.bank)return null;
     const nodes=park.rope,last=nodes.length-1,at=[0];
     for(let i=1;i<=last;i++)at.push(at[i-1]+near(nodes[i-1],nodes[i]));
     const found=[];
@@ -439,7 +441,7 @@ function attachSupply(park){
   }
   park.canTake=p=>{
     const end=park.plugAt();
-    if(!end||Math.abs(p.y-floor)>=.65)return false;
+    if(!end||Math.abs(p.y-(ground?ground(p.x,p.z):floor))>=.65)return false;
     return near(p,end)<CABLE.pick||near(p,bank)<WRAP.bank||!!handoff(p);
   };
   // Ranking between several leads (Filter Works): an end or a reel always beats a point
@@ -502,7 +504,7 @@ function attachSupply(park){
   function dropPlug(p,wet){
     const forward={x:p.x+.42*Math.sin(p.face),z:p.z+.42*Math.cos(p.face)};
     // The same height band pickup uses: within .65 of the cable floor counts as on it.
-    const dry=!wet&&Math.abs(p.y-floor)<.65&&park.cableDry(p);
+    const dry=!wet&&Math.abs(p.y-(ground?ground(p.x,p.z):floor))<.65&&park.cableDry(p);
     const free=forward===outside(forward)&&blockers.every(b=>near(forward,b)>b.r+.2);
     let end;
     if(dry)end={...(park.cableDry(forward)&&free?forward:{x:p.x,z:p.z}),yaw:p.face+Math.PI};
@@ -512,13 +514,14 @@ function attachSupply(park){
       const back=park.rope[Math.max(0,park.rope.length-6)]||source.face;
       end={x:to.x,z:to.z,yaw:Math.atan2(back.x-to.x,back.z-to.z)};
     }
-    end.y=floor;
+    end.y=ground?ground(end.x,end.z):floor;
     if(!park.rope.length)coil(end);
     park.loose=end;park.carrying=null;
     // Lay it down: no swing carried over, then let the links fall onto the floor.
     for(const n of park.rope){n.px=n.x;n.pz=n.z}
     for(let i=0;i<60;i++)solveCable(tailOf(end),1/120);
     Object.assign(end,{x:park.rope.at(-1).x-Math.sin(end.yaw)*CABLE.body/2,z:park.rope.at(-1).z-Math.cos(end.yaw)*CABLE.body/2});
+    if(ground)end.y=ground(end.x,end.z);
     park.taut=false;
     return end;
   }
@@ -534,7 +537,7 @@ function attachSupply(park){
     const pins=legs?wrapPins(legs,link).slice(0,last-1):[];
     const pin=()=>pins.forEach((q,i)=>{const n=nodes[i+1];n.x=n.px=q.x;n.z=n.pz=q.z;n.y=n.py=q.y});
     for(let i=1;i<last;i++){
-      const n=nodes[i],damp=n.y<floor+.11?.85:.987;
+      const n=nodes[i],damp=n.y<(ground?ground(n.x,n.z):floor)+.11?.85:.987;
       const {x,y,z}=n;
       n.x+=(x-n.px)*damp;n.z+=(z-n.pz)*damp;n.y+=(y-n.py)*.975-18*dt*dt;
       n.px=x;n.py=y;n.pz=z;
@@ -552,7 +555,13 @@ function attachSupply(park){
         if(i<last-1){b.x-=x*scale;b.y-=y*scale;b.z-=z*scale}
       }
       for(let i=1;i<last;i++){
-        const n=nodes[i];n.y=Math.max(floor+.075,n.y);
+        const n=nodes[i];
+        if(ground){
+          const h=ground(n.x,n.z);
+          // A link swinging into a sheer side stops there. Only a link from above lands on top.
+          if(h-n.y>.45&&ground(n.px,n.pz)<h-.45){n.x=n.px;n.z=n.pz;n.y=Math.max(floor+.075,n.y)}
+          else n.y=Math.max(h+.075,n.y);
+        }else n.y=Math.max(floor+.075,n.y);
         for(const b of posts){
           const dx=n.x-b.x,dz=n.z-b.z,d2=dx*dx+dz*dz;
           if(d2<(b.r+.09)**2){
@@ -643,7 +652,7 @@ function attachSupply(park){
     if(keep)wrapRope=park.rope;
     const back=near(a,q)>.05?a:path[Math.max(0,j-1)];
     const yaw=Math.atan2(back.x-q.x,back.z-q.z);
-    park.loose={x:q.x-Math.sin(yaw)*CABLE.body/2,y:floor,z:q.z-Math.cos(yaw)*CABLE.body/2,yaw};
+    park.loose={x:q.x-Math.sin(yaw)*CABLE.body/2,y:ground?ground(q.x,q.z):floor,z:q.z-Math.cos(yaw)*CABLE.body/2,yaw};
   }
   park.interact=p=>{
     if(park.ride||park.ascent||park.launch||park.wing?.ride)return;
@@ -745,7 +754,7 @@ function attachSupply(park){
       solveCable(hand,dt);
       p.x=hand.x;p.z=hand.z;
       // Remember the last dry cable floor Joelbot stood on: always reachable again.
-      if(p.vy===0&&Math.abs(p.y-floor)<.65&&park.cableDry(p))park.lastDry={x:p.x,z:p.z};
+      if(p.vy===0&&Math.abs(p.y-(ground?ground(p.x,p.z):floor))<.65&&park.cableDry(p))park.lastDry={x:p.x,z:p.z};
     }
   };
 }

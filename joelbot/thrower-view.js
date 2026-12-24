@@ -1,11 +1,12 @@
 import {backupFinish,coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
-// COMBAT-TEST 01 view: the neutral little thrower bot (scoop arm, tracked base), its telegraph and the cartoon star ball.
+// COMBAT-TEST 01 view: the neutral little thrower bot (scoop arm, tracked base), its telegraph and its small pod bomb.
 // Reads state from thrower.js only (enemy fields state/stateT/aimX/aimZ and the projectile list); it owns no game logic.
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ball,ring} from './models.js?v=0.386.0-dev';
 
 import {parkAsset} from './park-assets.js?v=0.261.0-dev';
 import {bombBlasts} from './bomb-blast.js?v=0.634.0-dev';
+import {throwerBomb} from './thrower-bomb.js?v=0.701.0-dev';
 import {glbFace,pixelVisor} from './enemy-face.js?v=0.323.0-dev';
 
 // Local +Z faces the target. The authored bind rotations lower the scoop to idle.
@@ -15,7 +16,7 @@ function rigThrower(model,root,ticks){
   model.traverse(o=>{
     nodes[o.userData.name||o.name]=o;
     if(o.isMesh){
-      o.castShadow=true;
+      o.castShadow=!o.material.isMeshBasicMaterial;
       if(o.material.name==='Smoked optics')o.material=o.material.clone();
     }
   });
@@ -24,7 +25,7 @@ function rigThrower(model,root,ticks){
     return nodes[name];
   };
   const shoulder=joint('Throw shoulder'),elbow=joint('Throw elbow'),cup=joint('Scoop pitch'),
-    star=joint('Star ball release'),head=joint('Head yaw'),lean=joint('Suspension'),
+    star=joint('Star ball release'),fuse=joint('Thrower projectile fuse'),head=joint('Head yaw'),lean=joint('Suspension'),
     utility=joint('Utility shoulder'),left=joint('Track.L'),right=joint('Track.R');
   const paint=finishBatch();
   model.traverse(o=>{
@@ -43,7 +44,7 @@ function rigThrower(model,root,ticks){
     shoulder.rotation.set(-.18*lift+.588*cast+.76*follow,0,-.58*(1-lift)+.402*cast);
     elbow.rotation.z=-.17*(1-lift)+1.52*cast-.69*follow;
     cup.rotation.z=.75*(1-lift)-.65*cast-.54*follow;
-    star.visible=ballShown;star.scale.setScalar((1+.04*glow)*(1-.26*cast));
+    star.visible=ballShown;star.scale.setScalar((1+.04*glow)*(1-.26*cast));fuse.scale.setScalar(1+.45*glow);
     lean.scale.y=1-.55*flat-.05*(lift-cast);
     lean.rotation.x=.13*follow;
     head.rotation.set(-.12*lift+.07*follow,.08*Math.sin(t*2)*(1-lift),0);
@@ -66,26 +67,20 @@ function starShape(r=1,ri=.45){
 }
 const starGeo=new T.ShapeGeometry(starShape());
 
-// The cartoon ball: purple sphere with four yellow stars so it reads from any side and while spinning.
-function starBall(parent,r=.26){
-  const g=group(parent);
-  ball(g,purple,0,0,0,r,r,r);   // ball() sizes are radii
-  const mat=new T.MeshBasicMaterial({color:0xffd23a,side:T.DoubleSide});
-  for(const [x,y,z,ry] of [[0,0,r,0],[0,0,-r,Math.PI],[r,0,0,Math.PI/2],[-r,0,0,-Math.PI/2]]){
-    const m=new T.Mesh(starGeo,mat);m.position.set(x*1.03,y,z*1.03);m.rotation.y=ry;m.scale.setScalar(r*.62);g.add(m);m.castShadow=false;
-  }
-  return g;
-}
-
 // The same unskinned mesh buffers serve every station. Per-instance clones
 // own their transforms, animated visor and coating.
 let pending,template;
 function warmThrower(){
   pending??=parkAsset('Thrower',model=>{
-    const pivots=new Set();
+    const pivots=new Set();let socket;
     model.traverse(o=>pivots.add(o.userData.name||o.name));
     if(['Throw shoulder','Throw elbow','Scoop pitch','Star ball release','Head yaw',
-        'Suspension','Utility shoulder','Track.L','Track.R'].every(k=>pivots.has(k)))template=model;
+        'Suspension','Utility shoulder','Track.L','Track.R'].every(k=>pivots.has(k))){
+      // Keep the authored socket and release motion; the pod bomb replaces the ball baked into it.
+      model.traverse(o=>{if((o.userData.name||o.name)==='Star ball release')socket=o});
+      socket.clear();throwerBomb(socket,.47);
+      template=model;
+    }
   });
 }
 function standby(root,ticks,touched){
@@ -137,13 +132,14 @@ function standby(root,ticks,touched){
   const rim=ring(palm,0xffe27a,0,.155,0,.23,.036);rim.rotation.x=Math.PI/2;
   rod(wrist,0xc99a10,0,-.04,0,.08,.16);
   backupFinish(body);
-  const held=starBall(wrist,.2);held.position.set(0,.17,0);
+  const held=group(wrist);throwerBomb(held,.2);held.position.set(0,.17,0);
   wrist.add(ticks);ticks.position.set(0,.22,0);
   const geo=new Set(),paint=new Set();
   body.traverse(m=>{
     if(!m.isMesh||m.parent===ticks)return;
     m.onBeforeRender=touched;
-    // Unit boxes, unit balls, shared star faces and cached paints are borrowed.
+    if(m.name.startsWith('Thrower projectile'))return;   // shared bomb art
+    // Unit boxes, unit balls and cached paints are borrowed.
     if(m===cup||m===lining||m.geometry.type==='CylinderGeometry'||m.geometry.type==='TorusGeometry'||(m.geometry.isBufferGeometry&&m.geometry instanceof T.BoxGeometry&&m.geometry.constructor!==T.BoxGeometry))geo.add(m.geometry);
     if(!m.material.isMeshPhongMaterial||m===cup||m===lining)paint.add(m.material);
   });
@@ -168,9 +164,6 @@ export function throwerPatrol(scene){
   // Tick marks that flicker around the loaded scoop (the telegraph's "about to throw" cue).
   const ticks=group(root,0,.22,0),tickMat=new T.MeshBasicMaterial({color:0xffd23a});
   for(let i=0;i<3;i++){const a=-.3+i*.5;const m=box(ticks,tickMat,Math.sin(a)*.72,Math.cos(a)*.72,0,.05,.2,.05);m.rotation.z=-a;m.material=tickMat;m.castShadow=false}
-  // Sleepy "z" for idle/recover.
-  const zz=group(root,.15,2.55,0);
-  for(let i=0;i<2;i++){const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0xfff2b0,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.12+i*.05);m.position.set(i*.22,i*.28,0);zz.add(m)}
   root.traverse(m=>{if(m.isMesh&&m.material===tickMat)m.castShadow=false});
   let backup,animateModel,drawn=false,generation;
   warmThrower();
@@ -214,11 +207,10 @@ export function throwerPatrol(scene){
     backup?.pose(t,a1,a2,sz,tilt,squash,flat,ballShown,glow,sleepy);
     ticks.visible=ballShown&&glow>.55;
     animateModel?.(e,t,flat,ballShown,glow);
-    zz.visible=sleepy>0;zz.position.y=2.45+.15*Math.sin(t*2);zz.children.forEach((m,i)=>{m.material.opacity=sleepy*(.6+.4*Math.sin(t*3+i))});
   };
 }
 
-// Floor reticle (the telegraph), flying star balls with ground shadows, and the landing splat.
+// Floor reticle (the telegraph), flying bombs with ground shadows, and the landing splat.
 export function throwerEffects(scene,station){
   if(!station)return ()=>{};
   const reticle=group(scene);
@@ -229,7 +221,7 @@ export function throwerEffects(scene,station){
   const fill=part(reticle,new T.CircleGeometry(1,28),fillMat,0,0,0);fill.rotation.x=-Math.PI/2;
   reticle.traverse(m=>{m.castShadow=false});reticle.visible=false;
   const pool=Array.from({length:4},()=>{
-    const g=group(scene);const b=starBall(g,.27);
+    const g=group(scene);const b=group(g);throwerBomb(b,.27);
     const shadow=part(g,new T.CircleGeometry(.4,16),new T.MeshBasicMaterial({color:0x2a1a30,transparent:true,opacity:.3,depthWrite:false}),0,0,0);
     shadow.rotation.x=-Math.PI/2;shadow.castShadow=false;
     const bits=Array.from({length:6},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0xffd23a,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.16);m.castShadow=false;g.add(m);return m});

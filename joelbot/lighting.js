@@ -1,4 +1,20 @@
 import * as T from './vendor/three.module.min.js';
+import {fixedSun} from './fixed-sun.js?v=0.683.0-dev';
+// The two local Filter Works beacons stay in the light list, so moving across
+// their range cannot rebuild every lit material. Skip zero-colour point lights
+// before doing distance/BRDF work. The contribution for a nonzero light is
+// unchanged; the zero contribution is exactly zero. Install once before draw.
+{
+  const chunk=T.ShaderChunk.lights_fragment_begin;
+  const open='pointLight = pointLights[ i ];';
+  const close='RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+  if(!chunk.includes('if ( pointLight.color != vec3( 0.0 ) )')&&chunk.includes(open)){
+    const start=chunk.indexOf(open),end=chunk.indexOf(close,start)+close.length;
+    if(end>=start+close.length)
+      T.ShaderChunk.lights_fragment_begin=chunk.slice(0,start)+chunk.slice(start,end).replace(open,open+'\n\t\tif ( pointLight.color != vec3( 0.0 ) ) {')+'\n\t\t}'+chunk.slice(end);
+  }
+}
+
 
 // Keep the sun's real shadow term. Compress the diffuse falloff into broad,
 // softly separated bands and add a studio reflection to moulded toy parts.
@@ -45,6 +61,7 @@ export function finish(material,kind){
       .replace('#include <lights_phong_pars_fragment>',light)
       .replace('#include <opaque_fragment>',code+'\n#include <opaque_fragment>');
   };
+  material.onBeforeCompile[Symbol.for('joelbot.occlusionRigid')]=true; // fragment-only finish
 }
 // r160 unrolls directional lights in shadow-first order. The second
 // shadow camera supplies depth only. Sample either range alone outside
@@ -81,7 +98,8 @@ function featherSun(half){
 }
 // World-space unit vector from the receiver towards the sun.
 export const sunDirection=new T.Vector3(-10,17,6).normalize();
-export function lightPark(scene){
+// pilot: world position of the one section with cached fixed scenery depth.
+export function lightPark(scene,renderer,pilot){
   const sun=new T.DirectionalLight(0xffd09a,3.22);
   const fill=new T.HemisphereLight(0xb1d8ff,0x8faded,1.27);
   const bounce=new T.DirectionalLight(0xffebcc,.5);
@@ -107,6 +125,9 @@ export function lightPark(scene){
   const up=new T.Vector3().crossVectors(direction,right).normalize();
   const unit=2*half/sun.shadow.mapSize.x;
   const mode=new URLSearchParams(globalThis.location?.search).get('shadows');
+  // ?shadows=live keeps the full uncached pass for matched comparisons.
+  if(renderer&&pilot&&mode==='pilot')
+    fixedSun(renderer,scene,sun,pilot,{axes:{right,up,direction},unit,near,far,upstream});
   let wide;
   const span=108,size=1280;
   if(supported && mode!=='near' && (!compact||mode==='dual')){

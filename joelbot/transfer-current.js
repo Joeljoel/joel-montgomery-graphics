@@ -1,12 +1,10 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
-// All distances measured on the existing centreline, from the supply wall.
-// The branch joins at the first straight span and the falling jet continues
-// the last sample through the downturned fitting to the gallery grate.
-export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBand){
+// One continuous stream, measured from the intake waterline to the nozzle.
+export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBand,feedCore,feedLength){
   const length=curve.getLength(),head=curve.getPointAt(0),end=curve.getPointAt(1);
-  const x=head.x-6.1,z=head.z,join=head.y+1.12,level=25.44;
+  const x=head.x,z=head.z,level=head.y;
   const surfaces=[];
   function field(g,kind,coords){
     const {uv}=g.attributes,values=new Float32Array(uv.count*3);
@@ -17,10 +15,10 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
     g.setAttribute('stream',new T.BufferAttribute(values,3));
     surfaces.push(g);
   }
-  field(new T.TubeGeometry(curve,128,1.2,24,false),0,(u,v)=>[u*length,v]);
-  const branch=new T.CylinderGeometry(1.45,1.32,level-join+.48,32,5,true);
-  field(branch.translate(x,(level+join-.48)/2,z),1,(u,v)=>[6.1-v*(level-join+.48),u]);
-  const surface=new T.CircleGeometry(1.45,32);
+  field(new T.TubeGeometry(curve,192,1.2,32,false),0,(u,v)=>[u*length,v]);
+  // The service feed shares the moving film and its powered / cutaway state.
+  field(feedCore,0,(u,v)=>[level-26.92-(1-u)*feedLength,v]);
+  const surface=new T.CircleGeometry(1.2,32);
   field(surface.rotateX(-Math.PI/2).translate(x,level,z),3,(u,v)=>[u*2-1,v*2-1]);
   const height=end.y-20.015;
   const fall=new T.CylinderGeometry(1.17,1.03,height,32,24,true);
@@ -86,7 +84,6 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
         float alpha=.46+.28*edge+.26*foam;
         // Keep the real avatar legible through the front of the water column.
         alpha*=mix(.22,1.,smoothstep(1.4,2.75,distance(occupant,p)));
-        if(mode==1.)alpha*=smoothstep(23.68,24.13,p.y);
         // Looking down the elbow from inside, only the back of the film
         // is visible. Keep that layer faint and local to the camera.
         if(!gl_FrontFacing)alpha*=.46*(1.-smoothstep(1.,5.,length(V)));

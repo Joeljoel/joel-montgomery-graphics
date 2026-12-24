@@ -42,7 +42,7 @@ export function canopyBoardwalks(parent,canopy){
           m.material=m.name==='Timber_planters'?planting:material;m.receiveShadow=true;m.castShadow=false;old.parent.add(m);old.removeFromParent();
           old.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
         }
-      },"scribed-1");
+      },"0.760.0-fan1");
     },
     build(){
       // Synchronous closed timber blocks match every landing and tread even offline.
@@ -73,7 +73,7 @@ export function canopyBoardwalks(parent,canopy){
           m.name=m.name.replaceAll('_',' ');m.material=material;m.receiveShadow=true;m.castShadow=false;old.removeFromParent();old.geometry.dispose();
         }
         parent.add(root);
-      },"434-join");
+      },"0.689.0-decks1");
     }
   };
 }

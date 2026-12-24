@@ -1,5 +1,10 @@
-import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.491.0-dev';
+import {cradleBounds,makeBlockedRay} from './cradle-bounds.js?v=0.891.0-dev';
+import {tuckGapEnd} from './wheel-east-rock.js?v=0.801.0-dev';
+import {carveEastPipe} from './east-pipe-rock.js?v=0.919.0-dev';
+import {carveEastWall} from './east-wall-rock.js?v=0.924.0-dev';
+import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.911.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
@@ -8,11 +13,13 @@ import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 // In the bracket frame Y points into the slide and Z follows the flume.
 // Collect only triangles crossing the shoe footprint, once at load time.
 // Reprofile the Blender shell at each vertex, leaving the pivot fixed.
-function cradle(source,hull,pose,frame,width){
+function cradle(source,hull,pose,frame,width,points){
   const toLocal=pose.clone().invert().multiply(frame.matrixWorld.clone().invert()).multiply(hull.matrixWorld);
   const {index,attributes:{position:vertices}}=hull.geometry;
-  const points=[],faces=[];
-  for(let i=0;i<vertices.count;i++)points.push(new T.Vector3().fromBufferAttribute(vertices,i).applyMatrix4(toLocal));
+  const faces=[];
+  // The support fit is synchronous and returns only its new geometry.
+  // Reuse temporary position vectors across this one installation.
+  for(let i=0;i<vertices.count;i++)(points[i]??=new T.Vector3()).fromBufferAttribute(vertices,i).applyMatrix4(toLocal);
   for(let i=0;i<(index?.count??vertices.count);i+=3){
     const a=points[index?index.getX(i):i],b=points[index?index.getX(i+1):i+1],c=points[index?index.getX(i+2):i+2];
     if(Math.max(a.x,b.x,c.x)<-1.8||Math.min(a.x,b.x,c.x)>1.8||
@@ -20,9 +27,25 @@ function cradle(source,hull,pose,frame,width){
     const bx=b.x-a.x,bz=b.z-a.z,cx=c.x-a.x,cz=c.z-a.z,det=bx*cz-bz*cx;
     if(Math.abs(det)>1e-9)faces.push({a,b,c,bx,bz,cx,cz,det});
   }
+  // All samples are evaluated against the exact original triangles. Bin the
+  // footprint first, in original face order, to avoid re-testing unrelated
+  // triangles at every saddle vertex and triangle centre.
+  const tile=.25,faceTiles=new Map(),key=(x,z)=>x*65536+z;
+  for(const f of faces){
+    const {a,b,c}=f,minX=Math.min(a.x,b.x,c.x),maxX=Math.max(a.x,b.x,c.x),minZ=Math.min(a.z,b.z,c.z),maxZ=Math.max(a.z,b.z,c.z);
+    // The solver accepts slightly negative barycentric weights. Expand the
+    // AABB beyond that exact tolerance before any bin rejection.
+    const pad=.0001*(1+maxX-minX+maxZ-minZ);
+    for(let x=Math.floor((minX-pad)/tile);x<=Math.floor((maxX+pad)/tile);x++)
+      for(let z=Math.floor((minZ-pad)/tile);z<=Math.floor((maxZ+pad)/tile);z++){
+        const id=key(x,z);let bin=faceTiles.get(id);if(!bin){bin=[];faceTiles.set(id,bin)}bin.push(f);
+      }
+  }
   function surface(x,z){
     let y=Infinity;
-    for(const {a,b,c,bx,bz,cx,cz,det} of faces){
+    const nearby=faceTiles.get(key(Math.floor(x/tile),Math.floor(z/tile)));
+    if(!nearby)return y;
+    for(const {a,b,c,bx,bz,cx,cz,det} of nearby){
       const r=((x-a.x)*cz-(z-a.z)*cx)/det,t=((z-a.z)*bx-(x-a.x)*bz)/det;
       if(r<-.00001||t<-.00001||r+t>1.00001)continue;
       const h=a.y+r*(b.y-a.y)+t*(c.y-a.y);
@@ -81,10 +104,28 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       kit.updateMatrixWorld(true);
       const geo=mergeGeometries(shapes.map(o=>o.geometry.clone().applyMatrix4(o.matrixWorld)));
       if(!geo||geo.attributes.position.count<1800)return;
+      // gap-banks.js now owns the whole far bank. Fold the old short bank panel away inside the
+      // bank, keeping its index span for the WestOutcrop checks below.
+      const p=geo.attributes.position;
+      for(let i=shapes[0].geometry.attributes.position.count;i<p.count;i++)p.setXYZ(i,-11,4,-68);
       const m=new T.Mesh(geo,stone);
       m.name='Wave Pool and gap · remodelled bedrock';m.receiveShadow=true;m.castShadow=false;
-      stoneSkin(m,ROCK.natural,'Wave Pool and sunken bank · Blender bedrock remodel',undefined,.32,true);
-      live.add(m);Ledge.visible=false;bankPanel.visible=false;
+      // The retired bank is a zero-area span. Its thousands of coincident
+      // vertices made the wear-normal bucket quadratic. Exclude only if
+      // every triangle of the two original spans is isolated and no visible
+      // wave-wall vertex shares that quantized point. Otherwise use full smoothing.
+      const firstBank=shapes[0].geometry.attributes.position.count,ix=geo.index?.array;
+      const waveCount=shapes[0].geometry.index?.count,bankCount=shapes[1].geometry.index?.count;
+      let isolated=!!ix&&ix.length===waveCount+bankCount&&firstBank>0&&firstBank<p.count;
+      if(isolated)for(let i=0;i<ix.length;i++)if(i<waveCount?(ix[i]>=firstBank):(ix[i]<firstBank)){isolated=false;break}
+      if(isolated)for(let i=0;i<firstBank;i++)if(Math.round(p.getX(i)*512)===-5632&&Math.round(p.getY(i)*512)===2048&&Math.round(p.getZ(i)*512)===-34816){isolated=false;break}
+      stoneSkin(m,ROCK.natural,'Wave Pool and sunken bank · Blender bedrock remodel',undefined,.32,true,isolated?firstBank:undefined);
+      live.add(m);
+      // Ledge was given its own geometry in stoneSkin. The old bank
+      // panel is a dedicated plane. Neither is ever restored after this swap.
+      Ledge.visible=false;Ledge.removeFromParent();Ledge.geometry.dispose();
+      bankPanel.visible=false;bankPanel.removeFromParent();
+      bankPanel.traverse(o=>{if(o.isMesh)o.geometry.dispose()});bankPanel.clear();
       // Re-seat just the two trailing plant clusters on the cut bank.
       // Remove the old height-dependent overhang, retaining leaf shapes.
       const leaves=Cascades.geometry.attributes.position;
@@ -117,10 +158,13 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       if(west!==56700||bank!==35130||geo.index?.count!==west+bank)return;
       parkAsset('WestOutcrop',art=>{
         const outcrop=art.getObjectByName('WestOutcrop');
-        if(!outcrop?.isMesh||outcrop.parent!==art||outcrop.userData.revision!=='west-501-cut')return;
+        if(!outcrop?.isMesh||outcrop.parent!==art)return;
+        const final=outcrop.userData.revision==='west-501-cut-final';
+        const baked=final||outcrop.userData.revision==='west-501-cut-baked';
+        if(!baked&&outcrop.userData.revision!=='west-501-cut')return;
         const g=outcrop.geometry,{position,normal,uv,color}=g.attributes,map=outcrop.material.map;
-        if(position?.count!==12078||normal?.count!==position.count||uv?.count!==position.count||
-           color?.count!==position.count||g.index?.count!==71148||!map?.image?.width)return;
+        if(position?.count!==(final?24078:baked?16302:12078)||normal?.count!==position.count||uv?.count!==position.count||
+           color?.count!==position.count||g.index?.count!==(final?119064:baked?90984:71148)||!map?.image?.width)return;
         g.computeBoundingBox();
         const {min,max}=g.boundingBox;
         if(!(min.x>30&&min.x<33&&max.x>35&&max.x<37&&min.y<0&&min.y> -1.2&&
@@ -128,14 +172,55 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         outcrop.material=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide});
         outcrop.receiveShadow=true;outcrop.castShadow=false;
         if(!seatWest())return;
+        if(!baked){tuckGapEnd(g);carveEastPipe(g)}
+        if(!final)carveEastWall(g);
         live.add(outcrop);
+        // The old gap bank was intentionally folded to a single point
+        // when gap-banks.js replaced it. After the validated WestOutcrop
+        // takes over the Wave_Wall span, every remaining triangle is
+        // degenerate. Retire that draw and its exclusively owned buffers.
+        let collapsed=isolated&&m.parent===live&&m.geometry===geo&&geo.index?.count===west+bank;
+        const retired=geo.attributes.position;
+        for(let i=firstBank;collapsed&&i<retired.count;i++)
+          if(retired.getX(i)!==-11||retired.getY(i)!==4||retired.getZ(i)!==-68)collapsed=false;
+        if(collapsed){
+          m.removeFromParent();geo.dispose();d.enableWaveWestFit();return;
+        }
+        // Unexpected future geometry retains the previous guarded fallback.
         geo.setDrawRange(west,bank);
+        // mergeGeometries appends Gap_Bank after Wave_Wall. After the
+        // permanent WestOutcrop replacement, retain only the exact bank
+        // vertices and index span. Preserve the original culling bounds.
+        const first=shapes[0].geometry.attributes.position.count,last=geo.attributes.position.count;
+        const ix=geo.index.array.slice(west,west+bank);
+        if(ix.every(i=>i>=first&&i<last)&&Object.values(geo.attributes).every(a=>!a.isInterleavedBufferAttribute&&a.count===last)){
+          const compact=new T.BufferGeometry();
+          for(const [key,a] of Object.entries(geo.attributes))
+            compact.setAttribute(key,new T.BufferAttribute(a.array.slice(first*a.itemSize),a.itemSize,a.normalized));
+          for(let i=0;i<ix.length;i++)ix[i]-=first;
+          compact.setIndex(new T.BufferAttribute(ix,1));
+          if(!geo.boundingBox)geo.computeBoundingBox();if(!geo.boundingSphere)geo.computeBoundingSphere();
+          compact.boundingBox=geo.boundingBox.clone();compact.boundingSphere=geo.boundingSphere.clone();
+          m.geometry=compact;geo.dispose();
+        }
         d.enableWaveWestFit();
-      },'west-501-cut');
+      },'west-501-cut-final');
     },'0.585.0-dev');
     // Use the exact swept underside, even when the opaque GLB replaces its
     // draw. Never discover supports by scanning the other rides at crossings.
+    const trace=null;
+    if(trace)trace.pending++;
+    void (async()=>{
+    let sliceStart=performance.now();
+    const record=()=>{
+      const end=performance.now();
+      if(trace){trace.events.push({name:'SummitKit supports',phase:'install',start:sliceStart,end,ms:end-sliceStart});if(trace.events.length>600)trace.events.shift()}
+    };
+    const yieldSlice=async()=>{record();await new Promise(resolve=>setTimeout(resolve,0));sliceStart=performance.now()};
+    await yieldSlice();
     frame.updateWorldMatrix(true,true);
+    const blockLookup=await cradleBounds(new Set([...targets,...runs.flatMap(([,cs])=>cs.map(c=>c.hull).filter(Boolean))]),async()=>{if(performance.now()-sliceStart>=4)await yieldSlice()});
+    const blockedRay=makeBlockedRay(blockLookup);
     const on=(b,x,z)=>b.contains?b.contains(x,z):Math.abs(b.x-x)<b.w/2&&Math.abs(b.z-z)<b.d/2;
     function baseSize(x,z,foot){
       // No invented concrete on the open scenery boundary, roof or service trail.
@@ -155,11 +240,12 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       }
       return 0;
     }
-    const ray=new T.Raycaster(),up=new T.Vector3(0,1,0);
+    const ray=new T.Raycaster(),up=new T.Vector3(0,1,0),scratch=[];
     ray.far=1.65;
     for(const [parent,candidates] of runs){
       const placements=[],shoes=new Map(),ready=new T.Group();
       for(const c of candidates){
+        if(performance.now()-sliceStart>=6)await yieldSlice();
         const {y,foot,face}=c;
         let {x,z}=c;
         // Pull only the outboard dish post off the curb onto the same slab.
@@ -171,7 +257,8 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         if(Array.from({length:16},(_,i)=>i*Math.PI/8).some(a=>d.wave.contains(x+.58*Math.cos(a),z+.58*Math.sin(a))))continue;
         const start=frame.localToWorld(new T.Vector3(x,y-1,z));
         ray.set(start,up);
-        const hit=(c.hull?ray.intersectObject(c.hull,false):ray.intersectObjects(targets,false))[0];
+        let hit=blockedRay(ray,c.hull?[c.hull]:targets);
+        if(hit===undefined)hit=(c.hull?ray.intersectObject(c.hull,false):ray.intersectObjects(targets,false))[0];
         if(!hit||Math.abs(hit.distance-1)>.65){console.warn('Unmatched support',x,z);continue;}
         const normal=hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
         if(normal.y<0)normal.negate();
@@ -181,7 +268,7 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         const h=frame.worldToLocal(hit.point).y;
         const pivot=h-.327/normal.y;
         const mount=basis.setPosition(x,h,z);
-        const fit=cradle(Saddle.geometry,hit.object,mount,frame,c.dish ? .62 : .945*(c.width||1));
+        const fit=cradle(Saddle.geometry,hit.object,mount,frame,c.dish ? .62 : .945*(c.width||1),scratch);
         if(fit.missed||fit.min<0){console.warn('Summit contact skipped',x,z,fit.missed,fit.min);continue}
         // Cluster the individually bent steel by area for frustum culling.
         const sector=z< -65?'Summit':x-d.origin< -110?'West':x-d.origin< -45?'River':x-d.origin>39?'Court':'Plaza';
@@ -204,13 +291,16 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
           Pivot:new T.Matrix4().makeTranslation(x,pivot,z)
         });
       }
+      if(performance.now()-sliceStart>=6)await yieldSlice();
       for(const [sector,group] of shoes){
+        if(performance.now()-sliceStart>=6)await yieldSlice();
         const shoe=new T.Mesh(mergeGeometries(group.map(s=>s.fit.geo)),steel);
         shoe.name='Summit Saddle '+sector;shoe.receiveShadow=true;
         shoe.userData.contacts=group.map(({fit,pose})=>({pose,min:fit.min,max:fit.max}));
         ready.add(shoe);
       }
       for(const n of [Column,Socket,Pivot,Plinth]){
+        if(performance.now()-sliceStart>=6)await yieldSlice();
         const matrices=placements.map(p=>p[n.name]).filter(Boolean);
         if(!matrices.length)continue;
         const batch=new T.InstancedMesh(n.geometry,n===Plinth?stone:steel,matrices.length);
@@ -220,17 +310,35 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       }
       // Use the solved mount lines: no fictitious cast for skipped shoes.
       const shade=sceneryShadows(ready);
+      Column.geometry.computeBoundingBox();
       for(const p of placements){
-        const column=p.Column,src=Column.geometry;src.computeBoundingBox();
+        if(performance.now()-sliceStart>=6)await yieldSlice();
+        const column=p.Column,src=Column.geometry;
         const low=new T.Vector3(0,src.boundingBox.min.y,0).applyMatrix4(column);
         const high=new T.Vector3(0,src.boundingBox.max.y,0).applyMatrix4(column);
         const r=Math.max(Math.abs(src.boundingBox.min.x),Math.abs(src.boundingBox.max.x))*.87;
         shade.rod(low.toArray(),high.toArray(),r,'Slide support beams',6);
       }
+      if(performance.now()-sliceStart>=6)await yieldSlice();
       shade.build();
-      // Retire the originals only once every replacement batch is built.
-      parent.add(ready);
+      // Stage the exact support replacement offscreen while partitioning it.
+      // Reveal the complete run atomically, retaining originals until ready.
+      ready.visible=false;parent.add(ready);
+      for(const m of [...ready.children]){
+        if(performance.now()-sliceStart>=6)await yieldSlice();
+        if(m.name.startsWith("Summit Saddle")){
+          // The run stays hidden until every exact saddle cell is ready.
+          // Keep its expensive static partition in bounded separate slices.
+          record();
+          await staticSpatialBatchSliced(m,24,'Summit saddle partition');
+          sliceStart=performance.now();
+        }else if(m.isInstancedMesh)staticInstanceBatch(m,32);
+      }
+      ready.visible=true;
       for(const p of placements)p.support.retire();
     }
+    record();
+    })().catch(error=>{if(trace)trace.failures.push({name:'SummitKit supports',error:String(error).slice(0,120)});console.warn('Keeping original Summit supports',error)})
+      .finally(()=>{if(trace)trace.pending--});
   },'0.288.0-dev');
 }

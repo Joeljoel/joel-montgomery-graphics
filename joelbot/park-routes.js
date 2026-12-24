@@ -53,7 +53,7 @@ function rideNear(d,p){
 // info: play, west, danger, riding, bossStation, chaseStation, crawler (works-chase scoreLevel). current: latched boss id.
 export function readScene(d,p,info,current=null){
   const s={play:!!info.play,west:!!info.west,danger:!!info.danger,region:regionOf(d,p),boss:null,stage:null,cleared:null,
-    level:1,ride:null,starters:false,drop:false,water:0,warm:[]};
+    level:1,ride:null,starters:false,ambush:false,drop:false,water:0,warm:[]};
   const grey=!!d?.greybox;
   if(info.riding)s.ride=grey?(d.sliding?.orange?'summit-ride':d.sliding?laneOf(d,d.sliding.course):null):
     d?.sliding&&!d.sliding.orange||d?.ride?'palm-ride':'summit-ride';
@@ -63,7 +63,7 @@ export function readScene(d,p,info,current=null){
     s.boss='crawler';s.level=info.crawler>=0&&info.crawler<.5&&info.crawler>0?.55:1;
     // Stage 2 is the arena fight itself: straight into 'prowl' from the haul through the wall, or 'wake' on a return visit.
     s.stage=info.crawler>=0&&ARENA.has(d?.works?.chase?.arena?.state)?1:0;
-    s.warm.push('crawler','crawler-breach','crawler-arena','freeze','victory');return s;
+    s.warm.push('crawler','crawler-breach','crawler-arena','freeze');return s;
   }
   if(grey){
     const B=d.bruiser,over=B&&(B.phase==='won'||B.phase==='explode')&&!B.remaining;
@@ -77,6 +77,12 @@ export function readScene(d,p,info,current=null){
     }
     s.starters=!!d.evac?.startersPending;
     if(d.evac?.pending&&d.evac.mask)s.warm.push('bruiser','victory');
+    // Palm River's scripted gate ambush: its own progress, not distance to an enemy.
+    // The food court floor lies beside the same path, so a fight that spills onto it keeps the battle.
+    if(['hub','palm','food'].includes(s.region)){
+      const crew=d.roster?.ambushScore?.(p);
+      s.ambush=crew==='live';if(crew)s.warm.push('palm-combat');
+    }
   }
   // The breach can come at any step once the guard room is live, so its music has to be decoded well before the doorway.
   if(grey&&s.region==='filter'&&d.works?.tripped&&!d.works.cleared)s.warm.push('crawler','crawler-breach');
@@ -105,7 +111,7 @@ export function readScene(d,p,info,current=null){
     const C=d.canopy,n=(C.mask&1)+(C.mask>>1&1)+(C.mask>>2&1);
     s.water=C.fill>=1?2:n?1:0;s.clears=n;
     const rides=rideNear(d,p);
-    s.warm.push(...rides);if(rides.includes('summit-ride'))s.warm.push('summit-launch');
+    s.warm.push(...rides);if(rides.includes('summit-ride'))s.warm.push('summit-launch','canyon-main');
     if(next&&(s.region==='canopy'||s.region==='village'))s.warm.push(next,'victory');
   }
   return s;
@@ -138,13 +144,13 @@ export function createRouter(){
     }
     // New water plays as soon as the court is calm again.
     if(s.clears!=null){if(clears!=null&&s.clears>clears)variant.canopy=1;clears=s.clears}
-    const out={kind:'explore',track:null,victory:false,rideOut:null,level:1,region:area,water:s.water,warm:s.warm};
+    const out={kind:'explore',track:null,victory:false,rideOut:null,level:1,region:area,water:s.water,warm:s.warm,freezeEnd:false};
     if(s.cleared&&s.cleared===boss&&!due)finish(boss);
     if(due){
       dueFor+=dt;
       const other=s.boss&&s.boss!==due;
       if(other||dueFor>20){due=null;if(boss!==s.boss)boss=null}
-      else if(!s.danger){due=null;boss=fight=null;danger=calm=0;out.victory=true}
+      else if(!s.danger){const frozen=due==='crawler';due=null;boss=fight=null;danger=calm=0;out.victory=!frozen;out.freezeEnd=frozen}
       else return {...out,kind:'boss',track:theme(due)};   // the last enemies keep the boss theme; no early sting
     }
     if(s.boss){if(s.boss!==boss)stage=0;boss=s.boss;lost=0;if(s.stage!=null)stage=s.stage}
@@ -155,8 +161,15 @@ export function createRouter(){
     if(s.drop)return {...out,kind:'combat'};
     if(s.ride&&!scripted){riding=s.ride;fight=null;danger=0;return {...out,kind:'ride',track:s.ride,left:s.left}}
     if(riding){out.rideOut=riding;riding=null}
-    if(s.west){fight=null;danger=0;return {...out,kind:'legacy'}}
+    if(s.west){fight=null;danger=0;return {...out,kind:'explore',track:'canyon-main',region:'canyon',warm:[]}}
     if(boss){fight=null;return {...out,kind:'boss',track:theme(boss),level:s.level,cut:scripted}}
+    // The gate ambush brings in Palm River's battle as it is cued and keeps it between attackers. Once it ends,
+    // the ordinary fight hold below takes over from zero.
+    if(s.ambush&&!out.victory){
+      if(fight!=='palm-combat'&&!again('palm'))turn.palm=(turn.palm||0)+1;
+      fight='palm-combat';latest={area:'palm',id:fight,at:clock};danger=calm=0;
+      return {...out,kind:'combat',track:fight,warm:[...s.warm,explore('palm')]};
+    }
     danger=s.danger?danger+dt:0;calm=s.danger?0:calm+dt;
     if(!fight&&danger>FIGHT_IN&&!out.victory){if(!again(area))turn[area]=(turn[area]||0)+1,latest={area,id:COMBAT[area][(turn[area]-1)%COMBAT[area].length]};fight=latest.id}
     else if(fight&&calm>FIGHT_OUT)fight=null;
