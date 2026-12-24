@@ -1,4 +1,5 @@
 import {loadCliffGarden} from './shared-cliff-garden.js?v=0.785.0-dev';
+import {staffCorner,staffCornerBloom} from './staff-corner-bloom.js?v=0.907.0-staffcorner1';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
@@ -21,7 +22,7 @@ export function cliffGarden(root){
       p=p.clone();p.z-=.24;p.y-=.09;r*=.69;
     }
     const z=Math.sin(p.x*7.74+p.z*4.25);
-    const key=bloom?'Bloom':z>.48?'Brake':'Clump';
+    const key=bloom?region==='Spurs'&&staffCorner(p)?'StaffBloom':'Bloom':z>.48?'Brake':'Clump';
     add(region,key,p,a,r*(.89+.13*z),r*(.94-.16*z),r*.85);
   }
   function bank(p,normal,r,depth,bloom,h,ledge){
@@ -94,7 +95,9 @@ export function cliffGarden(root){
             const parts=[];
             for(const [key,pose] of sites){
               if(performance.now()-started>=5)await yieldSlice();
-              parts.push(model.getObjectByName(key).geometry.clone().applyMatrix4(pose));
+              const part=key==='StaffBloom'?staffCornerBloom(model.getObjectByName('Bloom').geometry,pose.elements[12]):
+                model.getObjectByName(key).geometry.clone();
+              parts.push(part.applyMatrix4(pose));
             }
             if(performance.now()-started>=5)await yieldSlice();
             const geo=mergeGeometries(parts);

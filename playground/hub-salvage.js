@@ -108,11 +108,38 @@ export function hubSalvage(parent,d){
     mesh.position.set(from.x+velocity.x*travel,height,from.z+velocity.z*travel);
     mesh.updateMatrix();
   }
+
+  // Merge untransformed data once, then transform the appropriate contiguous
+  // spans in place, with the same Three.js math and Float32 writes. The
+  // original clone/transform/merge path remains for unrecognized geometry.
+  function mergeWreck(parts){
+    const gs=parts.map(p=>p.mesh.geometry);
+    const simple=gs.every(g=>!Object.keys(g.morphAttributes).length&&!g.attributes.tangent&&
+      ['position','normal'].every(k=>{const a=g.attributes[k];return a?.isBufferAttribute&&!a.isInterleavedBufferAttribute&&a.array instanceof Float32Array&&a.itemSize===3&&!a.normalized}));
+    if(simple){
+      const merged=mergeGeometries(gs);
+      if(merged){
+        let offset=0;const normalMatrix=new T.Matrix3();
+        for(const p of parts){
+          const count=p.mesh.geometry.attributes.position.count,end=offset+count;
+          const m=p.mesh.matrix;
+          new T.BufferAttribute(merged.attributes.position.array.subarray(offset*3,end*3),3).applyMatrix4(m);
+          new T.BufferAttribute(merged.attributes.normal.array.subarray(offset*3,end*3),3).applyNormalMatrix(normalMatrix.getNormalMatrix(m));
+          offset=end;
+        }
+        return merged;
+      }
+    }
+    const chunks=parts.map(p=>p.mesh.geometry.clone().applyMatrix4(p.mesh.matrix));
+    const merged=mergeGeometries(chunks);
+    for(const g of chunks)g.dispose();
+    return merged;
+  }
   function wreck({i,q}){
     const root=node(parent,'Bruiser debris '+i,q.x,d.heights.plaza+.039,q.z);
     root.rotation.y=q.yaw;
     const u=Math.sin(q.hit),v=Math.cos(q.hit),heading=q.hit+q.yaw;
-    const parts=[],chunks=[],peaks=new Map(),points=new T.Vector3();
+    const parts=[],peaks=new Map(),points=new T.Vector3(),centered=new Map();
     const cell=(x,z)=>Math.round(x*5)+128*Math.round(z*5);
     // Check the full throw against the plaza boundary and permanent solids
     // once, in world space. Do not turn these visual pieces into colliders.
@@ -127,7 +154,9 @@ export function hubSalvage(parent,d){
       let seed=(i+1)*5827+(j+1)*2441+Math.round(heading*917);
       const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
       const mesh=piece(root,name,i,0,0,0);
-      const g=mesh.geometry=mesh.geometry.clone();g.center();g.computeBoundingSphere();
+      const src=mesh.geometry;let g=centered.get(src);
+      if(!g){g=src.clone();g.center();g.computeBoundingSphere();centered.set(src,g)}
+      mesh.geometry=g;
       mesh.scale.setScalar(scale);
       const from=new T.Vector3(x,y,z),origin=new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ'));
       const fan=name.startsWith('Fan'),high=y>1.5,thin=/Spindle|Ribs|Frame/.test(name);
@@ -179,10 +208,9 @@ export function hubSalvage(parent,d){
         points.fromBufferAttribute(pos,k).applyMatrix4(mesh.matrix);
         const key=cell(points.x,points.z);peaks.set(key,Math.max(peaks.get(key)||0,points.y));
       }
-      parts.push(p);chunks.push(g.clone().applyMatrix4(mesh.matrix));
+      parts.push(p);
     }
-    const settled=new T.Mesh(mergeGeometries(chunks),material);
-    for(const g of chunks)g.dispose();
+    const settled=new T.Mesh(mergeWreck(parts),material);
     settled.name='Salvage '+i;settled.castShadow=settled.receiveShadow=true;
     root.add(settled);
     return {root,parts,settled,heading:q.hit,until:Math.max(...parts.map(p=>p.flight+.46))};
@@ -231,7 +259,7 @@ export function hubSalvage(parent,d){
   }
   function remove(o){
     const w=o.damage;if(!w)return;
-    w.root.removeFromParent();for(const p of w.parts)p.mesh.geometry.dispose();w.settled.geometry.dispose();o.damage=null;
+    w.root.removeFromParent();for(const g of new Set(w.parts.map(p=>p.mesh.geometry)))g.dispose();w.settled.geometry.dispose();o.damage=null;
   }
   function update(s,camera){
     if(!requested&&(state.mask||d.bruiser.pending||d.evac.mask>0&&d.evac.mask<63)){

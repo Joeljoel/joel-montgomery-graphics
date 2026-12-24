@@ -2,7 +2,7 @@ import {cradleBounds,makeBlockedRay} from './cradle-bounds.js?v=0.891.0-dev';
 import {tuckGapEnd} from './wheel-east-rock.js?v=0.801.0-dev';
 import {carveEastPipe} from './east-pipe-rock.js?v=east-pipe-877';
 import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
-import {sceneryShadows} from './scenery-shadows.js?v=0.489.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.911.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';

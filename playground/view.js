@@ -1,3 +1,4 @@
+import {gateSceneryDepth} from './scenery-shadows.js?v=0.911.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {worksOccludedRender} from './works-occlusion.js?v=0.892.0-dev';
 import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=0.815.0-dev';
@@ -302,7 +303,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.906.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.911.0-dev';
 import {landView} from './world.js?v=0.788.0-dev';
 import {slideParkView} from './demo.js?v=0.788.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
@@ -652,6 +653,7 @@ export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
   const renderer=new T.WebGLRenderer({canvas,antialias:perf.aa??true,alpha:false,powerPreference:'high-performance'});
+  gateSceneryDepth(renderer);
   renderer.shadowMap.enabled=perf.shadow!=='off';
   renderer.shadowMap.type=perf.shadow==='hard'?T.PCFShadowMap:T.PCFSoftShadowMap;
   perfRenderer(renderer);  // no-op unless ?perf
