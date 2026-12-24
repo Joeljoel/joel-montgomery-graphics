@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.852.0-dev';
+const buildVersion='0.857.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -855,7 +855,6 @@ function updateEnemies(dt){
       continue;
     }
     if(e.cleared||e.entrance&&e.dead)continue;
-    const away=Math.hypot(player.x-e.home.x,player.z-e.home.z)>24;
     if(e.respawn){
       const x=e.home.x+e.dx,z=e.home.z+e.lane;
       if(!e.dead&&dt&&(!Number.isFinite(e.x+e.y+e.z)||Math.hypot(e.x-x,e.z-z)>2||Math.abs(e.y-e.home.h)>1)){
@@ -866,7 +865,7 @@ function updateEnemies(dt){
         if(dt&&(waterClock-e.defeatedAt<e.respawn||occupied))continue;
         e.path=e.phase;e.safeUntil=waterClock+.8;
       }
-    }else if(e.dead&&(!away||dt&&greybox?.active&&greybox.sentries.includes(e)))continue;
+    }else if(e.dead&&(!(Math.hypot(player.x-e.home.x,player.z-e.home.z)>24)||dt&&greybox?.active&&greybox.sentries.includes(e)))continue;
     if(e.dead){e.dead=false;e.generation++;e.travel=0;e.stun=0}
     if(!dt){
       e.brace=e.laugh=e.alert=0;e.hunting=e.returning=false;
@@ -1647,7 +1646,7 @@ function spinHits(){
   if(demo?.active&&attack<spinDuration-.045)demo.spin(player);
   for(const e of enemies){
     if(e.escortGun?.active)e.escortGun.spin(player);
-    if(!e.dead&&!e.entering&&Math.abs(player.y+.63-e.y-.46)<1.08&&Math.hypot(player.x-e.x,player.z-e.z)<1.93){
+    if(!e.dead&&!e.entering&&Math.abs(player.y+.63-e.y-.46)<1.08&&Math.abs(player.x-e.x)<=1.93&&Math.abs(player.z-e.z)<=1.93&&Math.hypot(player.x-e.x,player.z-e.z)<1.93){
       // Shields (armour, and the shielded-and-spiked bulwark) brace against a spin.
       if(isPulseShield(e)&&!e.pulseFall?.guard){
         if(!e.brace){e.brace=.84;e.heading=Math.atan2(player.x-e.x,player.z-e.z);sound('shield')}
@@ -1673,8 +1672,9 @@ function bounceAssist(dt){
   const mx=horizontal(),mz=vertical(),s=Math.sin(angle),c=Math.cos(angle),wx=mx*c+mz*s,wz=mz*c-mx*s;
   for(const e of enemies){
     if(e.kind!=='spring'||e.dead||e.entering||e.stun>0)continue;
-    const above=p.y-(e.y+.87),dx=e.x-p.x,dz=e.z-p.z,dist=Math.hypot(dx,dz);
-    if(above<=.05||above>1.6||dist<=.8||dist>1.3)continue;
+    const above=p.y-(e.y+.87),dx=e.x-p.x,dz=e.z-p.z;
+    if(above<=.05||above>1.6||Math.abs(dx)>1.3||Math.abs(dz)>1.3)continue;
+    const dist=Math.hypot(dx,dz);if(dist<=.8||dist>1.3)continue;
     if(wx*dx+wz*dz<0)continue;
     const step=Math.min(1.2*dt,dist-.8,.35-bounceAssistUsed);
     bounceAssistUsed+=step;
@@ -1892,7 +1892,11 @@ function touchEnemy(oldY){
   const p=player;
   for(const e of enemies){
     if(e.dead||e.entering||e.stun>0||e.pulseFall&&e.pulseFall.age<e.pulseFall.duration)continue;
-    const distance=Math.hypot(p.x-e.x,p.z-e.z);
+    const dx=p.x-e.x,dz=p.z-e.z;
+    // Neither a regular body nor a slide attack can reach outside this
+    // rectangle. Keep the original circular checks for all possible hits.
+    if(Math.abs(dx)>1.23||Math.abs(dz)>1.23)continue;
+    const distance=Math.hypot(dx,dz);
     // A low sweeping hit reaches the feet before body contact.
     if(slide>0&&e.kind!=='flyer'&&Math.abs(p.y-e.y)<.52&&distance<1.23){
       if(e.kind!=='armour'){defeat(e,true);continue}
@@ -3305,7 +3309,7 @@ function beginLook(e){
 canvas.onpointerenter=e=>{if(swipe===null&&!labOn&&e.pointerType==='mouse')beginLook(e)};
 const mouseHint=document.querySelector('#mouse-hint');
 function updateMouseHint(){
-  mouseHint.textContent=labOn?'Drag to look · Esc to pause':locked?'Hold right mouse · Release Pulse · Esc to pause':'Click to capture · Right mouse Pulse · Esc to pause';
+  if(mouseHint)mouseHint.textContent=labOn?'Drag to look · Esc to pause':locked?'Hold right mouse · Release Pulse · Esc to pause':'Click to capture · Right mouse Pulse · Esc to pause';
 }
 function lockFailed(){
   requesting=false;discardLock=false;
@@ -4157,6 +4161,110 @@ function stepKnock(dt){
   targetAngle=angle;targetPitch=pitch;
   cx+=(p.x-cx)*follow;cy+=(p.y+.85-cy)*follow;cz+=(p.z-cz)*follow;
 }
+// Conservative ordered broadphase for the existing greybox footprint
+// predicate. The actual barrier and landing collision tests stay unchanged.
+const footprintMargin=1.17,footprintCell=8;
+let footprintGrid=null,footprintDirty=false,footprintFailed=false,footprintChecks=0;
+const footprintWatched=new WeakSet();
+const footprintMetrics={queries:0,builds:0,mismatches:0,oldMs:0,gridMs:0,invalidations:0,staticCount:0,dynamicCount:0};
+const footprintFlags=new URLSearchParams(location.search);
+const footprintPilot=footprintFlags.get('collision')!=='original';
+const footprintTiming=footprintFlags.has('perf')||footprintFlags.get('collisionAudit')==='1';
+const footprintAudit=footprintFlags.get('collisionAudit')==='1';
+let footprintMode=footprintPilot?'grid':'original';
+function footprintAlways(b,special){
+  return ((b.contains||b.radius)&&!b.footprintBox)||b.previousH!==undefined||b.car!==undefined||b.side!==undefined||b===special||
+    !Number.isFinite(b.x)||!Number.isFinite(b.z)||!Number.isFinite(b.w)||!Number.isFinite(b.d);
+}
+function footprintEligible(b,special,x,z){
+  return footprintAlways(b,special)||Math.abs(b.x-x)<=b.w/2+footprintMargin&&Math.abs(b.z-z)<=b.d/2+footprintMargin;
+}
+function footprintOriginal(x,z,special){
+  const result=[];
+  for(const b of platforms)if(footprintEligible(b,special,x,z))result.push(b);
+  return result;
+}
+// Watch only own, ordinary data properties on statically binned bodies.
+// Any later positional/size assignment invalidates the index immediately;
+// descriptors preserve enumeration and ordinary read/write semantics.
+function watchFootprint(b){
+  if(footprintWatched.has(b))return true;
+  const names=['x','z','w','d'];
+  // Also watch existing footprint classification data. Absent flags stay
+  // absent (no change to object shape); authored movers are excluded above.
+  for(const n of ['contains','radius','footprintBox','previousH','car','side'])
+    if(Object.hasOwn(b,n))names.push(n);
+  const descriptors=names.map(n=>Object.getOwnPropertyDescriptor(b,n));
+  if(descriptors.some(d=>!d||!('value' in d)||!d.configurable||!d.writable))return false;
+  names.forEach((name,i)=>{
+    const d=descriptors[i];let value=d.value;
+    Object.defineProperty(b,name,{enumerable:d.enumerable,configurable:true,get:()=>value,set:next=>{
+      if(!Object.is(value,next)){value=next;footprintDirty=true;footprintMetrics.invalidations++}
+    }});
+  });
+  footprintWatched.add(b);return true;
+}
+function footprintDynamic(b,special){
+  // Moving or dynamically reshaped pieces are considered fresh. The newly
+  // added Filter Works shuttle is in this explicit moving set even though
+  // its height is fixed. Its other movable decks retain the original tests.
+  const per=demo?.works?.perimeter;
+  return footprintAlways(b,special)||b.w<0||b.d<0||
+    b.kind==='gondola'||b.kind==='serviceFrame'||b.kind==='cooler'||b.kind==='pumpWalk'||
+    b===per?.shuttle||per?.lifts?.includes(b);
+}
+function buildFootprintGrid(special){
+  const bins=new Map(),fresh=[],fixed=[],key=(u,v)=>u+','+v;
+  for(let i=0;i<platforms.length;i++){
+    const b=platforms[i];
+    if(footprintDynamic(b,special)||!watchFootprint(b)){fresh.push(i);continue;}
+    const u0=Math.floor((b.x-b.w/2-footprintMargin-1e-7)/footprintCell),u1=Math.floor((b.x+b.w/2+footprintMargin+1e-7)/footprintCell);
+    const v0=Math.floor((b.z-b.d/2-footprintMargin-1e-7)/footprintCell),v1=Math.floor((b.z+b.d/2+footprintMargin+1e-7)/footprintCell);
+    if((u1-u0+1)*(v1-v0+1)>4096){fresh.push(i);continue;}
+    fixed.push({b,i,x:b.x,z:b.z,w:b.w,d:b.d});
+    for(let u=u0;u<=u1;u++)for(let v=v0;v<=v1;v++){
+      const id=key(u,v),a=bins.get(id)??[];a.push(i);bins.set(id,a);
+    }
+  }
+  footprintDirty=false;footprintChecks=0;footprintMetrics.builds++;footprintMetrics.staticCount=fixed.length;footprintMetrics.dynamicCount=fresh.length;
+  return {reset:resetId,count:platforms.length,special,bins,fresh,fixed};
+}
+function footprintIndexed(x,z,special){
+  if(footprintDirty||!footprintGrid||footprintGrid.reset!==resetId||footprintGrid.count!==platforms.length||footprintGrid.special!==special)footprintGrid=buildFootprintGrid(special);
+  const {bins,fresh}=footprintGrid,list=bins.get(Math.floor(x/footprintCell)+','+Math.floor(z/footprintCell))??[],result=[];
+  let i=0,j=0;
+  // Merge by original platform array indices. Order is significant at joins.
+  while(i<fresh.length||j<list.length){
+    const k=j>=list.length||i<fresh.length&&fresh[i]<list[j]?fresh[i++]:list[j++],b=platforms[k];
+    if(footprintEligible(b,special,x,z))result.push(b);
+  }
+  return result;
+}
+function footprintCandidates(x,z,special){
+  if(footprintMode!=='grid'||footprintFailed)return footprintOriginal(x,z,special);
+  let indexed;
+  try{
+    const t=footprintTiming?performance.now():0;indexed=footprintIndexed(x,z,special);
+    if(footprintTiming)footprintMetrics.gridMs+=performance.now()-t;
+  }catch(error){
+    footprintFailed=true;console.warn('Collision grid unavailable; reverting to original candidates',error);
+    return footprintOriginal(x,z,special);
+  }
+  footprintMetrics.queries++;
+  // Verify the first few queries after every rebuild and sample frequently
+  // in ordinary play. Debug audit compares absolutely every query. A failed
+  // comparison uses the original list immediately and disables indexing.
+  const check=++footprintChecks;
+  if(footprintAudit||check<=4||check%120===0){
+    const t=footprintTiming?performance.now():0,original=footprintOriginal(x,z,special);
+    if(footprintTiming)footprintMetrics.oldMs+=performance.now()-t;
+    if(original.length!==indexed.length||original.some((p,i)=>p!==indexed[i])){
+      footprintMetrics.mismatches++;footprintFailed=true;console.warn('Collision grid mismatch; reverting to original candidates');
+      return original;
+    }
+  }
+  return indexed;
+}
 function step(dt){
   if(speaker==='counter')return;
   tickUpgrades(dt);
@@ -4584,13 +4692,8 @@ function step(dt){
   function collisionCandidates(x,z){
     if(!demo?.greybox)return platforms;
     if(!footprintList||Math.abs(x-footprintX)>1||Math.abs(z-footprintZ)>1){
-      footprintX=x;footprintZ=z;footprintList=[];
-      const special=demo.entryHeadlandFit?.wall;
-      for(const b of platforms){
-        if(((b.contains||b.radius)&&!b.footprintBox)||b.previousH!==undefined||b.car!==undefined||b.side!==undefined||b===special||
-           !Number.isFinite(b.x)||!Number.isFinite(b.z)||!Number.isFinite(b.w)||!Number.isFinite(b.d)||
-           Math.abs(b.x-x)<=b.w/2+1.17&&Math.abs(b.z-z)<=b.d/2+1.17)footprintList.push(b);
-      }
+      footprintX=x;footprintZ=z;
+      footprintList=footprintCandidates(x,z,demo.entryHeadlandFit?.wall);
     }
     return footprintList;
   }

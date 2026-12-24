@@ -9834,9 +9834,24 @@ export async function greyboxViewAsync(...args){
     // A posted task yields to input/painting without the nested timer clamp.
     // Keep a real task boundary and retain the time budget.
     const channel=typeof MessageChannel==='function'?new MessageChannel():null;
-    let waiting=null;
-    if(channel)channel.port1.onmessage=()=>{const resolve=waiting;waiting=null;resolve?.()};
-    const yieldTask=()=>typeof globalThis.scheduler?.yield==='function'?globalThis.scheduler.yield():channel?new Promise(resolve=>{waiting=resolve;channel.port2.postMessage(0)}):new Promise(resolve=>setTimeout(resolve,0));
+    let waiting=null,sequence=0;
+    if(channel)channel.port1.onmessage=event=>{if(waiting?.id===event.data)waiting.done()};
+    const yieldTask=()=>new Promise(resolve=>{
+      // Some occluded WebKit views suspend posted messages. A bounded timer
+      // fallback prevents the world-build gate from remaining open forever.
+      // An ID prevents a late post from waking a later slice.
+      const id=++sequence;
+      let timer=null;
+      const done=()=>{
+        if(waiting?.id!==id)return;
+        waiting=null;clearTimeout(timer);resolve();
+      };
+      waiting={id,done};
+      timer=setTimeout(done,channel?60:0);
+      if(typeof globalThis.scheduler?.yield==='function'){
+        globalThis.scheduler.yield().then(done,done);
+      }else if(channel)channel.port2.postMessage(id);
+    });
     let slice=performance.now();
     try{
       for(;;){
