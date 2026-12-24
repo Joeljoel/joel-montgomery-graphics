@@ -938,6 +938,9 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
     feet.push(group(root,side*.368,.14,0));
   }
   function install(source){
+    // A ready template can be mounted by the animation before the promise
+    // continuation runs. Never append the same authored chassis twice.
+    if(mounted)return;
     if(temporary){
       for(const m of temporary)m.removeFromParent();
       temporary[1].material.dispose(); // Private visor only. Chassis geometry is pooled.

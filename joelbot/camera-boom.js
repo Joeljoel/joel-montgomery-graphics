@@ -67,7 +67,7 @@ function touches(d,b,x,y,z,p){
 }
 
 let lastFloor,deckTop,deckBottom;
-export function clearArm(d,a,e,p){
+export function clearArm(d,a,e,p,candidates=null){
   const x=a.x,y=a.y,z=a.z,dx=e.x-x,dy=e.y-y,dz=e.z-z;
   const length=Math.hypot(dx,dy,dz);
   const xmin=Math.min(x,e.x)-p,xmax=Math.max(x,e.x)+p;
@@ -79,7 +79,7 @@ export function clearArm(d,a,e,p){
   const inCage=lift?.frontScreen&&dz>0&&Math.abs(x-lift.x)<1.92&&Math.abs(z-lift.z)<2&&
     y>=lift.h&&y<lift.h+2.95;
   let end=1;
-  for(const b of d.platforms){
+  for(const b of candidates?candidates(d,xmin,xmax,zmin,zmax):d.platforms){
     if(inCage&&(b===lift.frontScreen||b===lift.frontGuard||b===lift.gates[0]))continue;
     if(b.broken||b.car!==undefined||b.kind==='tutorialSlideFence')continue; // Spinning wheel cars use the existing rim test.
     const w=b.w*.5,h=b.d*.5;
@@ -153,19 +153,19 @@ export function clearArm(d,a,e,p){
 // Some curved contacts are defined for the player's centre, without the
 // rectangular wall skin. When touching one, find room for the lens on the
 // player's side instead of pinning the arm to zero even while looking away.
-export function freePivot(d,a,p){
+export function freePivot(d,a,p,candidates=null){
   const q=a.clone();
   for(let i=0;i<10;i++){
     const turn=i*Math.PI/4;
     if(i<8)q.set(a.x+Math.cos(turn)*p*1.5,a.y,a.z+Math.sin(turn)*p*1.5);
     else q.set(a.x,a.y+(i===8?.24:-.24),a.z);
-    if(clearArm(d,q,q,p)){
+    if(clearArm(d,q,q,p,candidates)){
       let lo=0,hi=1;
       const probe=a.clone();
       for(let j=0;j<5;j++){
         const m=(lo+hi)/2;
         probe.lerpVectors(a,q,m);
-        if(clearArm(d,probe,probe,p))hi=m;
+        if(clearArm(d,probe,probe,p,candidates))hi=m;
         else lo=m;
       }
       a.lerp(q,hi);

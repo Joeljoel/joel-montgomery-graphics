@@ -1,10 +1,10 @@
 import {gateSceneryDepth} from './scenery-shadows.js?v=0.911.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {worksOccludedRender} from './works-occlusion.js?v=0.892.0-dev';
-import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.952.0-dev';
+import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.968.0-dev';
 import {southArm,southPivot} from './pond-south.js?v=0.942.0-dev';
 // The pond's south stone is art without a collider, so the boom checks it as well.
-const clearArm=(d,a,e,pad)=>{const t=solidArm(d,a,e,pad);return t&&Math.min(t,southArm(a,e,pad,d.origin))};
+const clearArm=(d,a,e,pad,candidates)=>{const t=solidArm(d,a,e,pad,candidates);return t&&Math.min(t,southArm(a,e,pad,d.origin))};
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
 import {wonderAt} from './opening-montage.js?v=0.742.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
@@ -24,7 +24,7 @@ import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.944.0-dev';
 import {deathView} from './death-view.js?v=0.834.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.821.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.970.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.742.0-dev';
 import {bossEffects} from './boss-view.js?v=0.742.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.742.0-dev';
@@ -306,7 +306,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.967.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.971.0-dev';
 import {landView} from './world.js?v=0.947.0-dev';
 import {slideParkView} from './demo.js?v=0.947.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
@@ -1151,8 +1151,8 @@ export function createView(game){
             }
           }
           southPivot(aim,pad,game.demo.origin);
-          let fraction=clearArm(game.demo,aim,eye,pad);
-          if(!fraction&&freePivot(game.demo,aim,pad))fraction=clearArm(game.demo,aim,eye,pad);
+          let fraction=clearArm(game.demo,aim,eye,pad,game.cameraCandidates);
+          if(!fraction&&freePivot(game.demo,aim,pad,game.cameraCandidates))fraction=clearArm(game.demo,aim,eye,pad,game.cameraCandidates);
           camera.position.lerpVectors(aim,eye,fraction);
         }
         // The old ramp and elbow predictors only anticipate a lateral pass.
@@ -1233,7 +1233,7 @@ export function createView(game){
           c.x=Math.min(arena.x1-m,Math.max(arena.x0+m,c.x));
           c.z=Math.min(arena.z1-m,Math.max(arena.z0+m,c.z));
           c.y=Math.min(arena.y1-.45,c.y);
-          if(follow)c.lerpVectors(aim,c,clearArm(game.demo,aim,c,pad));
+          if(follow)c.lerpVectors(aim,c,clearArm(game.demo,aim,c,pad,game.cameraCandidates));
         }
         if(follow){
           // Backed into a corner, rise just over the helmet. Check both the
@@ -1244,9 +1244,9 @@ export function createView(game){
             shoulderAim=.57*closeLook*smooth((c.distanceTo(aim)-.20)/.49)*smooth((pitch+.105)/.16);
             const raised=aim.clone();
             raised.y+=closeLook*.96;
-            lift=closeLook*.96*clearArm(game.demo,aim,raised,pad);
+            lift=closeLook*.96*clearArm(game.demo,aim,raised,pad,game.cameraCandidates);
             aim.y+=lift;c.y+=lift;
-            c.lerpVectors(aim,c,clearArm(game.demo,aim,c,pad));
+            c.lerpVectors(aim,c,clearArm(game.demo,aim,c,pad,game.cameraCandidates));
           }
         }
       }

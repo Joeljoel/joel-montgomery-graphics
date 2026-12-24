@@ -3,3 +3,4 @@
 wrangler.jsonc
 scripts/stamp-preview.mjs
 workers/
+scripts/pack-joelbot-models.mjs

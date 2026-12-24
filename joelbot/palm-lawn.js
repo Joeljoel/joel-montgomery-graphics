@@ -92,7 +92,9 @@ function lawnField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const x=X0+(i+.5)/PX,z=Z0+(j+.5)/PX;
     const broad=noise(x*.17+9,z*.17+3),mid=noise(x*.47+31,z*.47+17),fine=noise(x*1.35+5,z*1.35+41);
-    let bed=9;
+    // Output green saturates at zero beyond .9 m. The mid/fine noise can
+    // lower distance by at most .9 m, so 1.81 preserves final RGBA bytes.
+    let bed=1.81;
     for(const {ax,az,dx,dz,r,l2,minX,maxX,minZ,maxZ} of bedSegs){
       // This conservative AABB lower bound cannot improve the current distance.
       if(Math.max(minX-x,x-maxX,minZ-z,z-maxZ,0)-r>bed+1e-9)continue;
@@ -112,6 +114,76 @@ function lawnField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
     data[k+1]=255*clamp(.5-Math.min(bed,path)/1.8);
     data[k+2]=255*clamp((noise(x*.23+47,z*.23+23)*.62+noise(x*.8+3,z*.8+11)*.38-.5)*2.1+.5);
     data[k+3]=255*clamp((noise(x*.62+19,z*.62+53)-.5)*2.4+.5);
+  }
+  const map=new T.DataTexture(data,w,h);
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;return map;
+}
+
+// Lower trail texture has longer boundary segments and benefits from this
+// separate, stable lattice-sampling kernel. Keep the faster raw grove path
+// above; a shared polymorphic noise function regressed fresh-load timing.
+function lowerField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
+  const w=W*PX,h=D*PX,data=new Uint8Array(w*h*4),rnd=randomizer(4117);
+  const table=Float32Array.from({length:4096},rnd);
+  // Each of the six world-noise layers samples a fixed X per column and
+  // a fixed Z per row. Keep the exact original double-precision operation
+  // order, but compute horizontal lattice blends once per column.
+  const layers=[[.17,9,3],[.47,31,17],[1.35,5,41],[.23,47,23],[.8,3,11],[.62,19,53]];
+  const horizontal=layers.map(([scale,bx])=>{
+    const col=new Float64Array(w*64);
+    for(let i=0;i<w;i++){
+      const x=(X0+(i+.5)/PX)*scale+bx,k=Math.floor(x);let u=x-k;u*=u*(3-2*u);
+      const p=k&63,q=k+1&63;
+      for(let j=0;j<64;j++)col[i*64+j]=table[j*64+p]*(1-u)+table[j*64+q]*u;
+    }
+    return col;
+  });
+  const vertical=layers.map(([scale,,bz])=>Array.from({length:h},(_,j)=>{
+    const z=(Z0+(j+.5)/PX)*scale+bz,k=Math.floor(z);let v=z-k;v*=v*(3-2*v);
+    return [k&63,k+1&63,v];
+  }));
+  function noise(layer,i,j){
+    const [a,b,v]=vertical[layer][j],col=horizontal[layer],k=i*64;
+    return col[k+a]*(1-v)+col[k+b]*v;
+  }
+  const clamp=v=>Math.max(0,Math.min(1,v));
+  // The path edge depends only on the texture column. Keep the original
+  // arithmetic, with both slopes evaluated once per column.
+  const cols=guestEdge&&Array.from({length:w},(_,i)=>{
+    const x=X0+(i+.5)/PX,t=clamp((-114-x)/14.4),[,near]=guestEdge(t,0),[,far]=guestEdge(t,1),e=.02;
+    const denom=v=>Math.hypot(1,(guestEdge(Math.min(1,t+e),v)[1]-guestEdge(Math.max(0,t-e),v)[1])/(28.8*e));
+    return {near,far,nearDen:denom(0),farDen:denom(1)};
+  });
+  const bedSegs=beds.map(([ax,az,bx,bz,r])=>{
+    const dx=bx-ax,dz=bz-az;
+    return {ax,az,dx,dz,r,l2:dx*dx+dz*dz||1,minX:Math.min(ax,bx),maxX:Math.max(ax,bx),minZ:Math.min(az,bz),maxZ:Math.max(az,bz)};
+  });
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const x=X0+(i+.5)/PX,z=Z0+(j+.5)/PX;
+    const broad=noise(0,i,j),mid=noise(1,i,j),fine=noise(2,i,j);
+    // Output green saturates at zero beyond .9 m. The mid/fine noise can
+    // lower distance by at most .9 m, so 1.81 preserves final RGBA bytes.
+    let bed=1.81;
+    for(const {ax,az,dx,dz,r,l2,minX,maxX,minZ,maxZ} of bedSegs){
+      // This conservative AABB lower bound cannot improve the current distance.
+      if(Math.max(minX-x,x-maxX,minZ-z,z-maxZ,0)-r>bed+1e-9)continue;
+      const t=clamp(((x-ax)*dx+(z-az)*dz)/l2);
+      bed=Math.min(bed,Math.hypot(x-ax-t*dx,z-az-t*dz)-r);
+    }
+    bed+=(mid-.5)*1.1+(fine-.5)*.7;
+    // Outside the curved kerb. A thin crumbly joint, not another drawn stripe.
+    let path=9;
+    if(cols){
+      const {near,far,nearDen,farDen}=cols[i];
+      const across=Math.max(near-z,z-far)/(near-z>0?nearDen:farDen);
+      path=Math.hypot(Math.max(0,across),Math.max(0,-128.4-x))-.12+(fine-.5)*.2;
+    }
+    const k=(j*w+i)*4;
+    data[k]=255*clamp((broad*.6+mid*.4-.5)*1.9+.5);
+    data[k+1]=255*clamp(.5-Math.min(bed,path)/1.8);
+    data[k+2]=255*clamp((noise(3,i,j)*.62+noise(4,i,j)*.38-.5)*2.1+.5);
+    data[k+3]=255*clamp((noise(5,i,j)-.5)*2.4+.5);
   }
   const map=new T.DataTexture(data,w,h);
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
@@ -211,6 +283,6 @@ export function palmLawn(live,beds,O,guestEdge,lower){
     const [X,Z]=edge[(i+1)%edge.length];
     return [x,z,X,Z,z===5&&Z===5?.12:.55];
   });
-  const lawn=new T.Mesh(outlineCap(edge,lower.h),turfMaterial(blades,lawnField(LOWER,joints),LOWER));
+  const lawn=new T.Mesh(outlineCap(edge,lower.h),turfMaterial(blades,lowerField(LOWER,joints),LOWER));
   lawn.name='Palm approach turf';lawn.receiveShadow=true;live.add(lawn);
 }

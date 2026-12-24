@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.967.0-dev';
+const buildVersion='0.971.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -4509,6 +4509,38 @@ function footprintCandidates(x,z,special){
   }
   return indexed;
 }
+// Camera broadphase uses the existing watched conservative footprint bins.
+// The camera iterates only the greybox suffix, not unrelated game platforms.
+let cameraGridDisabled=false;
+function footprintCameraBounds(d,xmin,xmax,zmin,zmax){
+  if(cameraGridDisabled)return d.platforms;
+  try{return footprintCameraIndexed(d,xmin,xmax,zmin,zmax)}catch(error){cameraGridDisabled=true;console.warn('Camera broadphase unavailable; using original arm checks',error);return d.platforms}
+}
+function footprintCameraIndexed(d,xmin,xmax,zmin,zmax){
+  if(d!==demo||!d?.greybox||footprintMode!=='grid'||footprintFailed||![xmin,xmax,zmin,zmax].every(Number.isFinite))return d.platforms;
+  const special=d.entryHeadlandFit?.wall;
+  if(footprintDirty||!footprintGrid||footprintGrid.reset!==resetId||footprintGrid.count!==platforms.length||footprintGrid.special!==special)footprintGrid=buildFootprintGrid(special);
+  const G=footprintGrid,base=platforms.length-d.platforms.length;
+  if(G.cameraMap!==d){G.cameraMap=d;G.cameraBase=base;G.cameraSuffix=base>=0&&d.platforms.every((b,i)=>platforms[base+i]===b)}
+  if(!G.cameraSuffix||G.cameraBase!==base)return d.platforms;
+  const u0=Math.floor(xmin/footprintCell),u1=Math.floor(xmax/footprintCell),v0=Math.floor(zmin/footprintCell),v1=Math.floor(zmax/footprintCell);
+  if((u1-u0+1)*(v1-v0+1)>64)return d.platforms;
+  const marks=G.cameraMarks??=new Uint32Array(platforms.length),id=G.cameraStamp=(G.cameraStamp||0)+1;
+  if(id>=0xffffffff){marks.fill(0);G.cameraStamp=0;return d.platforms}
+  const indices=[];
+  const include=k=>{if(k<base||marks[k]===id)return;marks[k]=id;const b=platforms[k],w=b.w*.5,h=b.d*.5;if(b.x+w<xmin||b.x-w>xmax||b.z+h<zmin||b.z-h>zmax)return;indices.push(k)};
+  for(const k of G.fresh)include(k);
+  for(let u=u0;u<=u1;u++)for(let v=v0;v<=v1;v++){const list=G.bins.get(u+','+v);if(list)for(const k of list)include(k)}
+  indices.sort((a,b)=>a-b);const result=indices.map(k=>platforms[k]);
+  // Audit after rebuild and periodically thereafter, with the same nominal
+  // arm bounds used by the untouched exact collision solver. Fail open.
+  const check=G.cameraChecks=(G.cameraChecks||0)+1;
+  if(footprintAudit||check<=4||check%120===0){
+    const original=d.platforms.filter(b=>!(b.x+b.w*.5<xmin||b.x-b.w*.5>xmax||b.z+b.d*.5<zmin||b.z-b.d*.5>zmax));
+    if(original.length!==result.length||original.some((b,i)=>b!==result[i])){cameraGridDisabled=true;console.warn('Camera broadphase mismatch; using original arm checks');return d.platforms}
+  }
+  return result;
+}
 function step(dt){
   if(speaker==='counter')return;
   tickSnacks(dt);
@@ -5589,7 +5621,7 @@ function startupFrame(){
   });
 }
 async function startGame(createView,sceneReady){
-  view=createView({get demo(){return demo},get audioLab(){return labOn?audioLab:null},throwerStation,bossStation,chaseStation,bowlLab,ride,canvas,platforms,deckCandidates:(x,z)=>demo?.greybox&&demo.active?footprintCandidates(x,z,demo.entryHeadlandFit?.wall):platforms,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[]),...(greybox?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
+  view=createView({get demo(){return demo},get audioLab(){return labOn?audioLab:null},throwerStation,bossStation,chaseStation,bowlLab,ride,canvas,platforms,deckCandidates:(x,z)=>demo?.greybox&&demo.active?footprintCandidates(x,z,demo.entryHeadlandFit?.wall):platforms,cameraCandidates:footprintCameraBounds,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[]),...(greybox?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
   resize();
   addEventListener('resize',resize);
   sceneReady();

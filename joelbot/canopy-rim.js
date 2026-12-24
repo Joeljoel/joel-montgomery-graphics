@@ -101,7 +101,8 @@ export function canopyRim(parent,d,forest,oldTurn){
     if(mesh){const after=shade?.(mesh)??0;northShade?.(mesh,after)}
     if(mesh){mesh.castShadow=false;
       // Permanent, independently baked bluffs. Exact indexed payload only.
-      if(mesh.geometry.attributes.position.count===({south:33396,east:25536,northwest:56208})[sector])indexStaticStone(mesh);
+      const count=mesh.geometry.attributes.position.count;
+      if((sector==='south'&&count===26268)||count===({south:33396,east:25536,northwest:56208})[sector])indexStaticStone(mesh);
     }
   }
 }
