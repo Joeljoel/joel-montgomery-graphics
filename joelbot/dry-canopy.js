@@ -265,18 +265,34 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
   const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(1024,512);
   let seed=71;
   const grain=Float32Array.from({length:65536},()=>((seed=seed*16807%2147483647)/2147483647)-.5);
-  const noise=(x,y)=>{
-    const i=Math.floor(x),j=Math.floor(y),a=soft(x-i),b=soft(y-j),k=i+j*256;
-    return (1-b)*((1-a)*grain[k&65535]+a*grain[(k+1)&65535])+b*((1-a)*grain[(k+256)&65535]+a*grain[(k+257)&65535]);
+  // Every lattice sample in this column has the same X interpolation.
+  // Cache that exact double-precision row blend; no texture downscaling.
+  const columns=Array.from({length:7},()=>new Float64Array(256));
+  // Noise is a convex blend in [-.5,.5], so y is in [-.065,16.034].
+  // Only the highest-frequency column wraps over all 256 rows. The rest
+  // need these conservative inclusive row ranges (including the halo).
+  const prepareColumn=(x,out,last=255)=>{
+    const i=Math.floor(x),a=soft(x-i);
+    for(let j=last===255?0:-1;j<=last;j++){const k=i+j*256;out[j&255]=(1-a)*grain[k&65535]+a*grain[(k+1)&65535]}
   };
-  for(let i=0;i<1024;i++)for(let j=0;j<512;j++){
-    const f=1-j/384,x=i/32,y=j/32+.13*noise(x*.7,j/85);
-    const run=soft((.29-Math.abs(i/1024-.46)+.09*noise(x*.7,y*.5))*5);
-    const salt=run*(noise(i*.34,y*.64)*.52+noise(i*.089,y*.21)+noise(x*1.1,y*.16));
-    const wet=soft(.92-f)*run+.72*soft((.22-f)*5);
-    const light=26*noise(x*.47,y*1.8)+14*noise(x*1.9,y*6)+13*noise(x*.84,y*21)+grain[(i+1021*j)&65535]*15+salt*43;
-    const p=4*(i+1024*j),data=pixels.data;
-    data[p]=221+light-wet*61;data[p+1]=160+light-wet*39;data[p+2]=110+light-wet*21;data[p+3]=255;
+  const noise=(col,y)=>{const j=Math.floor(y),b=soft(y-j);return (1-b)*col[j&255]+b*col[(j+1)&255]};
+  const [driftColumn,saltA,saltB,saltC,lightA,lightB,lightC]=columns;
+  const wetA=new Float64Array(512),wetB=new Float64Array(512);
+  for(let j=0;j<512;j++){const f=1-j/384;wetA[j]=soft(.92-f);wetB[j]=.72*soft((.22-f)*5)}
+  const data=pixels.data;
+  for(let i=0;i<1024;i++){
+    const x=i/32,runFactor=.29-Math.abs(i/1024-.46);
+    prepareColumn(x*.7,driftColumn,9);prepareColumn(i*.34,saltA,11);prepareColumn(i*.089,saltB,4);
+    prepareColumn(x*1.1,saltC,3);prepareColumn(x*.47,lightA,29);prepareColumn(x*1.9,lightB,97);prepareColumn(x*.84,lightC);
+    for(let j=0;j<512;j++){
+      const y=j/32+.13*noise(driftColumn,j/85);
+      const run=soft((runFactor+.09*noise(driftColumn,y*.5))*5);
+      const salt=run*(noise(saltA,y*.64)*.52+noise(saltB,y*.21)+noise(saltC,y*.16));
+      const wet=wetA[j]*run+wetB[j];
+      const light=26*noise(lightA,y*1.8)+14*noise(lightB,y*6)+13*noise(lightC,y*21)+grain[(i+1021*j)&65535]*15+salt*43;
+      const p=4*(i+1024*j);
+      data[p]=221+light-wet*61;data[p+1]=160+light-wet*39;data[p+2]=110+light-wet*21;data[p+3]=255;
+    }
   }
   ctx.putImageData(pixels,0,0);
   const face=new T.BufferGeometry();face.setAttribute('position',new T.Float32BufferAttribute(verts,3));

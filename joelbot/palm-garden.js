@@ -10,7 +10,10 @@ import * as T from './vendor/three.module.min.js';
 
 import {parkAsset} from './park-assets.js?v=0.261.0-dev';
 
-export function palmGarden(root,tufts=[],gate=null){
+// Synchronous callers retain the same ordered result. The async park builder
+// can resume each bounded section without publishing an incomplete park.
+export function palmGarden(...args){const build=palmGardenBuild(...args);for(;;){const next=build.next();if(next.done)return next.value}}
+export function* palmGardenBuild(root,tufts=[],gate=null){
   const plants=cliffGarden(root);
   let seed=7831;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -93,13 +96,13 @@ export function palmGarden(root,tufts=[],gate=null){
     }
     mineral=0;
   }
-  function cliff(x,z,X,Z,base,top,depth,beds,green=1,permanent=true,recess=null){
+  function* cliff(x,z,X,Z,base,top,depth,beds,green=1,permanent=true,recess=null){
     const len=Math.hypot(X-x,Z-z),u=(X-x)/len,w=(Z-z)/len,phase=rand()*7;
     const point=(t,y,d)=>new v(x+u*t-w*d,y,z+w*t+u*d);
     const run=Math.ceil(len/1.04),rows=[];
     // Each bedding plane is shared with its neighbours. Recess the joint,
     // then roll the next shelf forward. No vertical masonry courses.
-    for(let i=0;i<=run;i++){
+    for(let i=0;i<=run;i++){yield;
       const t=len*(i===0||i===run?i:i+rand()*.5-.25)/run;
       const col=[],wave=Math.sin(t*.68+phase),lip=.22*wave+.1*Math.cos(t*1.57);
       let low=base;
@@ -123,7 +126,7 @@ export function palmGarden(root,tufts=[],gate=null){
     // Plants keep the original section for their roots.
     const staff=x===-88&&z===-7&&X===-83,rockFrom=positions.length;
     const face=recess?rows.map(col=>col.map(p=>recess(p.clone()))):rows;
-    for(let i=1;i<=run;i++){
+    for(let i=1;i<=run;i++){yield;
       const a=face[i-1],b=face[i];
       for(let j=0;j<a.length-1;j++){
         const layer=Math.floor(j/4),band=j%4;
@@ -159,7 +162,7 @@ export function palmGarden(root,tufts=[],gate=null){
         leaf(p,Math.atan2(u,-w)+(j%2?1:-1)*(1+rand()*.62),.46*s,.06,-.48*s,.21*s,greens[2+Math.floor(rand()*4)]);
       }
     }
-    for(let t=.4;t<len;t+=.56+rand()*.54){
+    for(let t=.4;t<len;t+=.56+rand()*.54){yield;
       const s=green*(.87+rand()*.83),pos=point(t,top+.11,depth*.18);
       const flower=rand()<.46;
       bush(pos,s,flower);
@@ -183,28 +186,28 @@ export function palmGarden(root,tufts=[],gate=null){
     if(permanent)plants.hide(beforePlants,positions.length);
   }
   // Cull the rear meadow separately from the entrance.
-  function finish(){
-    const geo=new T.BufferGeometry();
+  function* finish(){
+    yield;const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
     geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-    geo.computeVertexNormals();
+    yield;geo.computeVertexNormals();
     for(const [from,normals] of worn.splice(0))geo.attributes.normal.array.set(normals,from*3);
     const mesh=new T.Mesh(geo,material);
     mesh.receiveShadow=true;root.add(mesh);const pendingReplacement=plants.finish(mesh);
-    stoneSkin(mesh,isRock,'Palm planted cliffs and garden retaining ledges',undefined,.70,true);
-    if(!pendingReplacement&&[65892,44982,14988].includes(geo.attributes.position.count))indexStaticStone(mesh);
+    yield;stoneSkin(mesh,isRock,'Palm planted cliffs and garden retaining ledges',undefined,.70,true);
+    yield;if(!pendingReplacement&&[65892,44982,14988].includes(geo.attributes.position.count))indexStaticStone(mesh);
     positions.length=colors.length=isRock.length=0;return mesh;
   }
   const material=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:3});
   // Guest side of the divider and the two meadow returns behind the tower.
-  cliff(-150,-21,-130.2,-21,11.96,18,1.28,3,1,true,wallRecess);
-  lay(wallLedges());
-  cliff(-150,-6,-150,-21,11.96,18,1.12,3);
-  finish();
-  cliff(-130,-13.36,-111,-13.36,11.97,19,.79,3);
+  yield* cliff(-150,-21,-130.2,-21,11.96,18,1.28,3,1,true,wallRecess);
+  yield;lay(wallLedges());
+  yield* cliff(-150,-6,-150,-21,11.96,18,1.12,3);
+  yield* finish();
+  yield* cliff(-130,-13.36,-111,-13.36,11.97,19,.79,3);
   // The near bank ledges (raft-rock.js) stand in front of this sheet. It stays as their planting bed.
   const sheet=positions.length;
-  cliff(-130,-13.6,-130,-21,11.98,18,.82,3);
+  yield* cliff(-130,-13.6,-130,-21,11.98,18,.82,3);
   for(let i=sheet;i<positions.length;i+=3)if(isRock[i/3])positions[i]=Math.min(positions[i],-130.24);
   // The gate shoulder's ledges (staff-gate-rock.js) replace the next two sheets and two of the lumps
   // below. Their rock folds into the core, and their planting stays rooted where it was.
@@ -212,17 +215,17 @@ export function palmGarden(root,tufts=[],gate=null){
     for(let i=from;i<to;i+=3)if(all||isRock[i/3])positions[i+axis]=axis?Math.min(positions[i+axis],limit):Math.max(positions[i+axis],limit);
   };
   const gateBack=positions.length;
-  cliff(-111.24,-13.6,-111.24,-6.22,12,19,.48,3,.79);
+  yield* cliff(-111.24,-13.6,-111.24,-6.22,12,19,.48,3,.79);
   fold(gateBack,positions.length,0,-111.35);
   const gateFront=positions.length;
-  cliff(-111,-6,-108,-6,8,19,.64,4,.9);
+  yield* cliff(-111,-6,-108,-6,8,19,.64,4,.9);
   fold(gateFront,positions.length,2,-6.45);
   // Meadow lip, viewed from the plaza and the public stair.
-  cliff(-110,17,-110,5,-8,12,1.24,6,1.14);
-  cliff(-137,17,-110,17,-8,12,1.42,6,1.1);
+  yield* cliff(-110,17,-110,5,-8,12,1.24,6,1.14);
+  yield* cliff(-137,17,-110,17,-8,12,1.42,6,1.1);
   // Service recess. Keep the front clear below the teal fascia.
-  cliff(-99,-18,-88,-18,13.89,22.5,.65,3,1.14);
-  cliff(-99,-6,-99,-18,13.94,20,.57,3,.88);
+  yield* cliff(-99,-18,-88,-18,13.89,22.5,.65,3,1.14);
+  yield* cliff(-99,-6,-99,-18,13.94,20,.57,3,.88);
   function cutZ(p){
     const section=gate.relief;
     const i=section.findIndex(row=>row[0]>=p.y),[y,r]=section[i<0?section.length-1:i];
@@ -231,12 +234,12 @@ export function palmGarden(root,tufts=[],gate=null){
     return p.z-cut*T.MathUtils.clamp((p.z+12)/4,0,1);
   }
   const cheekStart=positions.length;
-  cliff(-88,-18,-88,-7,13.94,20,.61,3,.9);
-  cliff(-88,-7,-83,-7,8,20,.85,4,1.03);
+  yield* cliff(-88,-18,-88,-7,13.94,20,.61,3,.9);
+  yield* cliff(-88,-7,-83,-7,8,20,.85,4,1.03);
   // Cut the skin, both end returns and hanging foliage as a unit.
   // Split broad faces at the section changes so long edges cannot chord
   // across the throat. Leave the random sequence for every other bed intact.
-  if(gate?.relief){
+  yield;if(gate?.relief){
     const section=gate.relief,src=positions.splice(cheekStart),rgb=colors.splice(cheekStart);
     const remap=plants.cut(cheekStart),{from:rockFrom,to:rockTo}=staffFace;
     function emit(p){positions.push(p.x,p.y,cutZ(p))}
@@ -296,7 +299,7 @@ export function palmGarden(root,tufts=[],gate=null){
     [-149.89,14.62,-20.8,2.22,2.63,2.52],[-149.9,13.18,-9.31,1.08,1.62,2.7],
     [-96.2,17.78,-17.91,2.68,1.19,.89],[-84.67,12.36,-6.98,1.81,1.62,1.05]
   ]){
-    const lump=positions.length,bank=spur(x,y,z,rx,ry,rz),seat=p=>bank?bank.seat(p):p;
+    yield;const lump=positions.length,bank=spur(x,y,z,rx,ry,rz),seat=p=>bank?bank.seat(p):p;
     if(x===-84.67)staffLump=[lump,positions.length];
     if(z===-5.98||z===-6)fold(lump,positions.length,2,-6.45,true);
     const o=seat(new v(x,y+ry*.87,z));
@@ -325,15 +328,15 @@ export function palmGarden(root,tufts=[],gate=null){
     isRock.length-=(oldPos.length-prior)/3;
   }
   const strip=positions.length;
-  for(let i=0;i<18;i++){
+  yield;for(let i=0;i<18;i++){
     const x=-149+i*1.04;
     gardenBed(new v(x,12.07,-19.65+rand()*.6),1.2+rand()*.96,i%3===0);
   }
   for(let i=0;i<9;i++)gardenBed(new v(-148.48,12.14,-18+i*1.29),1.48+rand()*.5,i%2===0);
   for(let i=0;i<8;i++)gardenBed(new v(-114-i*1.8,12.14,-10.18+rand()),1.43+rand()*.73,i%3===0);
   retain(strip);
-  for(const [x,y,z,r,k,trail=0] of tufts){
-    if(!trail&&x<=-110&&y>=12){
+  yield;for(const [x,y,z,r,k,trail=0] of tufts){
+    yield;if(!trail&&x<=-110&&y>=12){
       const start=positions.length;
       gardenBed(new v(x,y,z),r,k%3===0);
       retain(start);
@@ -390,7 +393,7 @@ export function palmGarden(root,tufts=[],gate=null){
     }
   }
   const date=positions.length;
-  pathPalm();
+  yield;pathPalm();
   retain(date);
   if(nursery){
     nursery.datePalm();
@@ -403,28 +406,28 @@ export function palmGarden(root,tufts=[],gate=null){
     root.add(spare);
     nursery.retire(spare);
   }
-  formStaffRock();
-  finish();
+  yield;formStaffRock();
+  yield* finish();
   // Preserve the planted face behind the shops and finish the newly
   // exposed returns. The intake panel grid on the puzzle side stays intact.
   if(gate){
-    cliff(-49,-8.05,-49,-30,8,24,.8,6,.9);
-    cliff(-49.8,-30,-49.8,-8,8,24,.48,6,.87);
-    cliff(-49.8,-8,-49,-8,8,24,.35,6,.75);
-    cliff(-49,-30,-49.8,-30,8,24,.35,6,.75);
-    cliff(-94,-20,-94,-45,8,22.5,.55,6,.86,true,shoulderRecess.west);
+    yield* cliff(-49,-8.05,-49,-30,8,24,.8,6,.9);
+    yield* cliff(-49.8,-30,-49.8,-8,8,24,.48,6,.87);
+    yield* cliff(-49.8,-8,-49,-8,8,24,.35,6,.75);
+    yield* cliff(-49,-30,-49.8,-30,8,24,.35,6,.75);
+    yield* cliff(-94,-20,-94,-45,8,22.5,.55,6,.86,true,shoulderRecess.west);
     // Its far end used to break through the raft landing's wall as a thin post.
     const end=positions.length;
-    cliff(-94,-45,-97,-45,8,22.5,.45,6,.8);
+    yield* cliff(-94,-45,-97,-45,8,22.5,.45,6,.8);
     for(let i=end;i<positions.length;i+=3)if(isRock[i/3])positions[i]=Math.max(positions[i],-96.55);
-    cliff(-83,-20,-94,-20,8,22.5,.5,6,.9,true,shoulderRecess.north);
-    cliff(-83,-18,-83,-20,8,22.5,.44,6,.9,true,shoulderRecess.east);
-    cliff(-83,-7,-83,-18,8,20,.46,5,.85,true,shoulderRecess.east);
-    lay(palmShoulder());
-    finish();
+    yield* cliff(-83,-20,-94,-20,8,22.5,.5,6,.9,true,shoulderRecess.north);
+    yield* cliff(-83,-18,-83,-20,8,22.5,.44,6,.9,true,shoulderRecess.east);
+    yield* cliff(-83,-7,-83,-18,8,20,.46,5,.85,true,shoulderRecess.east);
+    yield;lay(palmShoulder());
+    yield* finish();
     // Separate the old jamb from the hill so the imported return can replace it.
-    for(const [a,b,top] of gate.jamb)cliff(a[0],a[1],b[0],b[1],8,top,.62,4,.95,false);
-    const oldReturn=finish();
+    for(const [a,b,top] of gate.jamb)yield* cliff(a[0],a[1],b[0],b[1],8,top,.62,4,.95,false);
+    const oldReturn=yield* finish();
     parkAsset('PalmReturn',legacy=>{
       parkAsset('SwimReturn',asset=>{
         const rock=asset.getObjectByName('SwimReturn');
@@ -457,12 +460,12 @@ export function palmGarden(root,tufts=[],gate=null){
       root.add(model);gate.fallback.removeFromParent();oldReturn.removeFromParent();oldReturn.geometry.dispose();
     });
     // Planted sandstone footings under each edge post of the gateway beam.
-    for(const [x,z] of gate.piers){
+    for(const [x,z] of gate.piers){yield;
       spur(x,8.55,z,1.15,.95,.95);
       bush(new v(x,9.3,z),1.1,true);
       for(let j=0;j<3;j++)bush(new v(x+(rand()-.5)*1.3,8.7,z+(rand()-.5)*1.2),.75+rand()*.4,j===1);
     }
-    const piers=finish();
+    const piers=yield* finish();
     if(gate.piersGroup)gate.piersGroup.add(piers);
   }
   return plants.install();

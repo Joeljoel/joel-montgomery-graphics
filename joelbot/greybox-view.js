@@ -41,7 +41,7 @@ import {worksChaseView} from './works-chase-view.js?v=0.959.0-staticupload';
 import {dressSummit} from './summit-footings.js?v=0.927.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
-import {palmGarden} from './palm-garden.js?v=0.951.0-palmterrace';
+import {palmGardenBuild} from './palm-garden.js?v=0.967.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawn,raftKerb} from './palm-lawn.js?v=0.950.0-palmlawn';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
@@ -69,7 +69,7 @@ import {openingMontage} from './opening-montage.js?v=0.742.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.742.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=wave-spill-875';
+import {dryCanopy} from './dry-canopy.js?v=0.965.0-dev';
 import {raftRock,INSET} from './raft-rock.js?v=0.948.0-staffrocks';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
 import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
@@ -2463,7 +2463,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;palmPlanter(g,-120,-4.52);
     yield;for(let i=0;i<9;i++)tuft(-112-i*1.86,12,-11.8,1.55,i);
     yield;for(let i=0;i<3;i++)tuft(-87+i*1.53,8,-6,1.4,i*3);
-    yield;dressPalmPots=palmGarden(live,tufts,{nursery,relief:d.hillside.nookRelief,fallback:palmFallback,shopLiner,piersGroup:palmPiers,piers:[-1,1].map(side=>{
+    yield;dressPalmPots=yield* palmGardenBuild(live,tufts,{nursery,relief:d.hillside.nookRelief,fallback:palmFallback,shopLiner,piersGroup:palmPiers,piers:[-1,1].map(side=>{
       const end=side*(palmBeam.length/2-.4);
       return [palmBeam.x+end*Math.sin(palmYaw),palmBeam.z+end*Math.cos(palmYaw)];
     }),jamb:[[[-46.85,-4.55],[-46.12,-5.9],14.6],[[-46.12,-5.9],[-45.35,-8.6],17.1]]});
@@ -3578,6 +3578,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;canopyGarden(g,d,O,bluffs,westGrove.forest);yield;canopyDepth(g,d);
     yield;trailStone(g,d);
     yield;canopyRim(g,d,westGrove.forest,oldTurn);
+    // The newly authored 156m south wall is one rigid opaque mesh. Keep
+    // the full draw until exact shared-index cells are built in short slices.
+    yield;const southWall=g.getObjectByName('Canopy Court south wall sandstone');
+    yield;if(southWall?.geometry?.index?.count===156510)
+      void staticSpatialBatchSliced(southWall,24,'Canopy south wall partition');
     yield;const rockTones=[0xbd8057,0xda9865,0xb97c5d,0xe6ab70,0xc6885e];
     yield;for(const stacks of [bluffs,banks])stacks.forEach(([x,z,w,d,h,n],i)=>{
       if(R&&stacks===banks&&x>=160&&x<=177&&z<-107){
@@ -5351,6 +5356,12 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const xyz=new T.Float32BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage);
     yield;const rgb=new T.Float32BufferAttribute(shades,4).setUsage(T.DynamicDrawUsage);
     yield;skin.setIndex(index);yield;skin.setAttribute('position',xyz);yield;skin.setAttribute('color',rgb);
+    // The authored X/Z grid never changes. Upload the exact Float32 height
+    // separately and retain the original CPU position array for contact and
+    // normal calculations. The vertex shader substitutes only local Y.
+    yield;const heights=new T.Float32BufferAttribute(new Float32Array(xyz.count).fill(surface0),1).setUsage(T.DynamicDrawUsage);
+    yield;skin.setAttribute('waveY',heights);
+
     yield;waterMat.color.setHex(0xffffff);yield;waterMat.vertexColors=true;yield;waterMat.opacity=.78;yield;waterMat.depthWrite=false;
     // Mipmapped surface glints, world-space so the widening fan of
     // the ramp never stretches them into parallel rows. No wave motion.
@@ -5402,8 +5413,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;waterMat.onBeforeCompile=s=>{
       s.uniforms.quietTime=quietTime;s.uniforms.beachLine=beachLine;
       s.uniforms.rollerTime=clock;s.uniforms.cells={value:bubbles};
-      s.vertexShader='attribute float aeration; varying vec3 breaker;\n'+s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n breaker=vec3(position.xz,aeration);');
+      s.vertexShader='attribute float aeration; attribute float waveY; varying vec3 breaker;\n'+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n transformed.y=waveY; breaker=vec3(position.xz,aeration);');
       s.fragmentShader='varying vec3 breaker; uniform float quietTime; uniform vec3 beachLine; uniform sampler2D cells; uniform float rollerTime;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
         float beach=dot(vec3(breaker.xy,1.),beachLine);
         float aa=min(.18,fwidth(beach)*.7);
@@ -5434,7 +5445,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // sheen, row tint, side margin) hoisted out of the frame loop, raw typed-array access instead of attribute
     // accessors, the crest bend reused from W.sample, and an exact raw-array copy of computeVertexNormals.
     // tests/wave-perf.mjs checks positions, colours, aeration and normals bit-for-bit against the v0.430 routine.
-    yield;const PX=xyz.array,PC=rgb.array,PD=density.array,NV=xyz.count;
+    yield;const PX=xyz.array,PH=heights.array,PC=rgb.array,PD=density.array,NV=xyz.count;
     yield;const vAt=new Float64Array(NV),crossAt=new Float64Array(NV),marginAt=new Float64Array(NV),scallopAt=new Float64Array(NV),sheenAt=new Float64Array(NV);
     yield;const tint=rows.map(({amp})=>{const k=new T.Color().copy(shallows).lerp(blueWater,Math.min(1,amp*1.3));return [k.r,k.g,k.b]});
     yield;for(const {u,base,lo,hi} of rows)for(let j=0;j<=cols;j++){
@@ -5610,7 +5621,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
             const y=Math.max(surface0,floorY+.015);
             for(let j=0;j<=cols;j++){
               const k=base+j;if(mask&&!mask[k])continue;const q=k*4,shine=sheenAt[k];
-              PX[3*k+1]=y;PD[k]=0;PC[q]=tr*shine;PC[q+1]=tg*shine;PC[q+2]=tb*shine;PC[q+3]=1;
+              PX[3*k+1]=PH[k]=y;PD[k]=0;PC[q]=tr*shine;PC[q+1]=tg*shine;PC[q+2]=tb*shine;PC[q+3]=1;
             }
             continue;
           }
@@ -5621,8 +5632,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
             const bed=floorY+.015;
             for(let j=0;j<=cols;j++){
               const k=base+j;if(mask&&!mask[k])continue;const swell=W.sample(u,crossAt[k],t,amount,marginAt[k],sample,true);
-              const froth=amount*(sample.envelope*(.53*sample.peak**4));
-              PX[3*k+1]=Math.max(surface0+swell,bed);PD[k]=froth;
+              PX[3*k+1]=PH[k]=Math.max(surface0+swell,bed);
+              const froth=amount*(sample.envelope*(.53*sample.peak**4));PD[k]=froth;
               c.r=tr;c.g=tg;c.b=tb;const foamMix=fade(froth*.28);if(foamMix)c.lerp(foam,foamMix);
               c.multiplyScalar(sheenAt[k]);const q=k*4;
               PC[q]=c.r;PC[q+1]=c.g;PC[q+2]=c.b;PC[q+3]=1;
@@ -5638,7 +5649,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
           const wet=u-edge+scallopAt[k]*soak+(on?sample.bend*wash:0);
           const toe=on?fade((wet+.69)*2.15):1,depth=fade(wet/6.4);
           const film=wash*fade(wet+.2)*(.053+.11*(1-back)*Math.max(0,1-Math.abs(wet-.6)/1.5));
-          PX[3*k+1]=Math.max(surface0+swell,floorY+.015+film);
+          PX[3*k+1]=PH[k]=Math.max(surface0+swell,floorY+.015+film);
           // The shore lighting terms are multiplied by zero throughout
           // the open deep basin. Skip only those provably irrelevant trigs.
           const meniscus=Math.max(0,1-Math.abs(wet-.22)*2.35);
@@ -5675,7 +5686,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         }
       }
       const lo=mask?patchLo:0,hi=mask?patchHi:NV;
-      waveRange(xyz,lo,hi);waveRange(density,lo,hi);waveRange(rgb,lo,hi);
+      waveRange(heights,lo,hi);waveRange(density,lo,hi);waveRange(rgb,lo,hi);
       const t1=prof?performance.now():0;normals();
       if(prof){const t2=performance.now();prof.verts=(prof.verts||0)+t1-t0;prof.normals=(prof.normals||0)+t2-t1;prof.surfaceFrames=(prof.surfaceFrames||0)+1}
     }
@@ -6263,10 +6274,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     if(leg===d.orange)summitSurfaces.push(...chuteRoot.children[i].children,chuteRoot.children[i+1].children[0],chuteRoot.children[i+2].children[0]);
     return animate;
   }
-  yield;const animateOrange=summitLeg(d.orange),animateOrangeB=summitLeg(d.orange.next);
+  yield;const animateOrange=summitLeg(d.orange);
+  yield;const animateOrangeB=summitLeg(d.orange.next);
   // Summit Slide dressing follows the same spans as the ride.
   yield;let summitLighting;
-  yield;const animateOrangeKit=(()=>{
+  yield;const animateOrangeKit=yield* (function*(){
     const tubeMat=new T.MeshPhongMaterial({color:0x0d2a5c,shininess:95,specular:0x6688cc,side:T.DoubleSide});
     const ringMat=new T.MeshPhongMaterial({color:0xffc21a,shininess:60}),wireMat=new T.MeshPhongMaterial({color:0xd6e6f0,transparent:true,opacity:.55,side:T.DoubleSide,wireframe:true});
 
@@ -6277,7 +6289,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // Firm ground under a point (thin decks, bridges and rails don't carry supports), or the gap floor.
     const ground=(x,z,below)=>{let best=0,thin=false;for(const b of d.platforms){if(b===H.reeds.rim||b.orangeShell||b.broken||!inB(b,x,z))continue;const top=b.topAt?b.topAt(x,z):b.h;if(top<below&&top>=best){best=top;thin=(b.thickness||1.6)<2.5}}return thin?null:best};
     const legs=[d.orange,d.orange.next],B=d.orange.bowl;
-    for(const P of legs){
+    yield;for(const P of legs){
       const L=P.length,at=s=>P.path(Math.max(0,Math.min(1,s/L))),pts=(a,b,step=1)=>{const o=[];for(let s=a;s<=b+1e-6;s+=step)o.push(at(s));return o};
       const bore=(a,b,guard)=>{
         const rings=pts(a,b,1);
@@ -6288,7 +6300,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         const m=new T.Mesh(new T.TubeGeometry(curve,rings.length*2,R,18,false),tubeMat);
         m.castShadow=false;g2.add(m);roofs.push(m);
       };
-      for(const [a,b,t] of P.spans){
+      yield;for(const [a,b,t] of P.spans){
         if(t==='t'||t==='u')bore(a,b,t==='u');
         if(t==='t')for(let s=a+1.5,k=0;s<b-1;s+=2.2,k++){const q=at(s),f=frame(q,at(s+.5)),ang=(k*2.39)%(Math.PI*2);
           if(Math.sin(ang)<-.45)continue;
@@ -6303,20 +6315,20 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         if(t==='t'){let was=solid(at(a));for(let s=a+.5;s<=b;s+=.5){const q=at(s),now=solid(q);if(now!==was){const f=frame(q,at(s+.5)),m=new T.Mesh(new T.TorusGeometry(R+.35,.32,10,28),ringMat);m.position.copy(V(q,C));m.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),f.t);g2.add(m);was=now}}}
       }
     }
-    const light=tunnelLight(scene,d.orange,inserts);
+    yield;const light=tunnelLight(scene,d.orange,inserts);
     summitLighting=light;
-    for(const m of summitSurfaces)light.surface(m,m.material.transparent?'film':'shell');
-    for(const m of roofs)light.surface(m,'roof');
-    stripLights(g2,inserts,d.orange);
+    yield;for(const m of summitSurfaces)light.surface(m,m.material.transparent?'film':'shell');
+    yield;for(const m of roofs)light.surface(m,'roof');
+    yield;stripLights(g2,inserts,d.orange);
     const bowlStart=g2.children.length;
     const outletRim={};
-    const animateBowl=summitModel(g2,d.orange,flumeFilmProfile,outletRim);
+    yield;const animateBowl=summitModel(g2,d.orange,flumeFilmProfile,outletRim);
     const shell=[];
     for(const obj of g2.children.slice(bowlStart))obj.traverse(o=>{
       if(o.isMesh&&!o.material.transparent)shell.push(o);
     });
     // Keep the procedural surfaces for the saddle fit and as a load fallback.
-    parkAsset('SummitFlume',art=>{
+    yield;parkAsset('SummitFlume',art=>{
       if(art.getObjectByName('Approach')?.userData.palmBank!==311)return;
       const pieces=['Dish','Inlet','Outlet','Approach','Return','Couplers'];
       // Validate the four source grids before retiring their draw calls.
@@ -6456,21 +6468,21 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     },'0.311.0-dev');
     // Cosmetic underside only. The inner bowl, saddle ray targets and ride
     // stay on the original mount even if this separate skin cannot load.
-    parkAsset('SummitFairing',fairing=>{
+    yield;parkAsset('SummitFairing',fairing=>{
       const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.45,side:T.DoubleSide});
       const underside=new T.MeshStandardMaterial({color:0x174078,roughness:.45,side:T.DoubleSide});
       fairing.traverse(o=>{if(o.isMesh){o.material=/^Clamping[ _]sleeve/.test(o.name)?enamel:underside;if(/^Convex[ _]fairing/.test(o.name))o.castShadow=true}});
       chuteRoot.add(fairing);
     },'0.296.0-dev');
-    if(B.guard){
+    yield;if(B.guard){
       const weave=summitGuard(chuteRoot,B);
       // Inside the existing slide group for atlas visibility, after the saddle scan.
       summitReturnNet(g2,d.orange.next,outletRim,weave);
     }
-    kitShells.push(...shell);
+    yield;kitShells.push(...shell);
     g2.add(summitMounts);
     // Anchor only on dry ground clear of the folded return tube.
-    for(const a of [.2,1.2,2.45,3.2,4.4,5.3]){
+    yield;for(const a of [.2,1.2,2.45,3.2,4.4,5.3]){
       const p=B.course.polar(a,B.course.tangentRadius,0);
       const q=B.world({...p,y:B.course.height(p)-.235});
       const foot=ground(q.x,q.z,q.y-1);
@@ -6488,9 +6500,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // Supports from the hub (sketch1): slim columns on firm ground under the open, raised spans; none through another
     // trough, the teal slide or the bowl.
     {
-      const others=[];for(const P of [...legs,d.slide])for(let i=0;i<=600;i++)others.push(P.path(i/600));
-      const spots=[],hangers=group(g2);
-      for(const P of legs){for(let s=4;s<P.length-2;s+=7.5){const tag=P.tagAt(s);if(tag==='t')continue;
+      yield;const others=[];for(const P of [...legs,d.slide])for(let i=0;i<=600;i++)others.push(P.path(i/600));
+      yield;const spots=[],hangers=group(g2);
+      for(const P of legs){for(let s=4;s<P.length-2;s+=7.5){yield;const tag=P.tagAt(s);if(tag==='t')continue;
         // Cull before either support feed. Move the last foot to the
         // centre of the outboard rock return (x -49.4, top 24).
         const overCourt=P===d.orange&&s>=379&&s<=409;
@@ -6521,7 +6533,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         if(q.x-O>-112&&q.x-O<-50&&q.z>-10.5&&q.z<5.3)continue;
         const hull=connector?null:orangeSections[P===d.orange?0:1].children[0];
         spots.push([q.x,gy,q.z,y0-gy,q.face,hull,1-.15*Math.abs(q.roll||0)])}}
-      if(hangers.children.length)bake(hangers).castShadow=false;
+      yield;if(hangers.children.length)bake(hangers).castShadow=false;
       const geo=new T.CylinderGeometry(.22,.3,1,10),im=new T.InstancedMesh(geo,new T.MeshPhongMaterial({color:0x2b3f66,shininess:40}),spots.length),M=new T.Matrix4();
       spots.forEach(([x,y,z,h],i)=>{M.makeScale(1,h,1).setPosition(x,y+h/2,z);im.setMatrixAt(i,M)});im.castShadow=false;g2.add(im);
       let remaining=spots.length;
@@ -6532,10 +6544,10 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         }});
       });
     }
-    summitHoops(g2,d.orange.next);
-    const pump=pressureJets(g2,summitPorts);
-    const swirl=bowlJets(g2);
-    const spill=summitRunoff(g2,d.orange.next,d.fountain,flumeFilmProfile);
+    yield;summitHoops(g2,d.orange.next);
+    yield;const pump=pressureJets(g2,summitPorts);
+    yield;const swirl=bowlJets(g2);
+    yield;const spill=summitRunoff(g2,d.orange.next,d.fountain,flumeFilmProfile);
     return (t,flow,sceneAge,openingFlow)=>{
       animateBowl(t,flow);
       pump(t,flow);
@@ -6544,7 +6556,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     };
   })();
   yield;const stationView=palmStationView(live,d,player);
-  yield;const sideFlumes=d.palm.leads.map(palmLeg);
+  yield;const sideFlumes=[];
+  for(const course of d.palm.leads){yield;sideFlumes.push(palmLeg(course))}
   yield;const railCells=[];
   // The baked support/rail meshes are static, and tunnel-light attributes
   // have already been applied. Split only these five proven oversized batches.
@@ -6622,7 +6635,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   // v0.97 Sun Wheel, its turbine and the river intake (logic: greybox.js canopy.hydro). Replaces the static far-bank
   // silhouette. The wheel reuses the original Splash Heights model (world.js sunWheelFrame) and its stepped motion;
   // cars copy the original level decks. The station geometry follows the same local frame.
-  yield;const HY=CN.hydro,hydro=(()=>{
+  yield;const HY=CN.hydro;
+  yield;const hydro=yield* (function*(){
     const H=HY,W=H.wheel,pipeC=0x5b6b78,collar=0x3d4a55,hz=H.z,R=H.r;
     const pipe=(x0,y0,x1,y1)=>{const len=Math.hypot(x1-x0,y1-y0),m=rod(live,pipeC,(x0+x1)/2,(y0+y1)/2,hz,R,len);m.rotation.z=Math.PI/2+Math.atan2(y1-y0,x1-x0);return m};
     const mouth=(x,y,face)=>{ring(live,collar,x,y,hz,R+.12,.22).rotation.y=Math.PI/2;const m=part(live,new T.CircleGeometry(R*.9,20),0x14181c,x+face*.02,y,hz);m.rotation.y=face*Math.PI/2};
@@ -6634,9 +6648,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     ring(live,collar,H.wallE+.05,20.3,hz,R+.12,.22).rotation.y=Math.PI/2;ring(live,collar,H.rim-.05,20.4,hz,R+.12,.22).rotation.y=Math.PI/2;
     // Wheel side: the same pipe leaves the wall into the turbine house and pours down onto the paddles.
     pipe(H.wallW,H.outlet.y,H.outlet.x-.6,H.outlet.y-.05);mouth(H.outlet.x-.62,H.outlet.y-.05,-1);
-    const P=H.pit,Tb=H.turbine,turb=group(live,Tb.x,Tb.y,hz);turb.rotation.y=Math.PI/2;turbineLook(turb,Tb.r,.55);
+    yield;const P=H.pit,Tb=H.turbine,turb=group(live,Tb.x,Tb.y,hz);turb.rotation.y=Math.PI/2;turbineLook(turb,Tb.r,.55);
     rod(live,navy,Tb.x,Tb.y,(P.z0+hz)/2-.4,.2,hz-P.z0+1.6).rotation.x=Math.PI/2;  // axle out through the north side
-    const pool=part(live,new T.PlaneGeometry(P.x1-P.x0-.1,P.z1-P.z0-.1),new T.MeshPhongMaterial({color:0x2fb7d6,transparent:true,opacity:.7,shininess:80,depthWrite:false}),(P.x0+P.x1)/2,P.floor+.25,(P.z0+P.z1)/2);pool.rotation.x=-Math.PI/2;
+    yield;const pool=part(live,new T.PlaneGeometry(P.x1-P.x0-.1,P.z1-P.z0-.1),new T.MeshPhongMaterial({color:0x2fb7d6,transparent:true,opacity:.7,shininess:80,depthWrite:false}),(P.x0+P.x1)/2,P.floor+.25,(P.z0+P.z1)/2);pool.rotation.x=-Math.PI/2;
     // Falling stream: outlet lip -> top-east paddles; scrolling streaks, width and opacity follow the flow.
     const fallTex=new T.CanvasTexture(flowCanvas);fallTex.wrapS=fallTex.wrapT=T.RepeatWrapping;fallTex.repeat.set(1,3);
     const lip=[H.outlet.x-.65,H.outlet.y-.55],hit=[Tb.x+Tb.r*.72,Tb.y+Tb.r*.72];
@@ -6646,7 +6660,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const fallGlint=part(live,new T.TubeGeometry(new T.CatmullRomCurve3(fallPts),12,.44,10),new T.MeshBasicMaterial({map:fallTex,transparent:true,opacity:0,depthWrite:false}),0,0,0);
     const splash=group(live,hit[0],hit[1],hz);for(let i=0;i<6;i++){const a=i*Math.PI/3;ball(splash,white,.5*Math.cos(a),.1,.5*Math.sin(a),.18)}
     // Canopy side inflow: a water sheet dipping into the lower half of the mouth, and surface streaks drawn into it.
-    const inTex=new T.CanvasTexture(flowCanvas);inTex.wrapS=inTex.wrapT=T.RepeatWrapping;inTex.repeat.set(1,2);
+    yield;const inTex=new T.CanvasTexture(flowCanvas);inTex.wrapS=inTex.wrapT=T.RepeatWrapping;inTex.repeat.set(1,2);
     const mx=H.intake.x,tg=new T.BufferGeometry();
     tg.setAttribute('position',new T.Float32BufferAttribute([mx+2,20.73,hz-1,mx+2,20.73,hz+1,mx-.25,20.15,hz+.62,mx-.25,20.15,hz-.62],3));
     tg.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));tg.setIndex([0,1,2,0,2,3]);tg.computeVertexNormals();
@@ -6654,7 +6668,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const streaks=Array.from({length:7},(_,i)=>{const m=box(live,white,0,20.74,0,.7,.03,.08);m.material=m.material.clone();m.material.transparent=true;return {m,lane:(i/6-.5)*2.4,ph:i/7}});
     // Turbine house: closed (collision is the whole block). Solid north/west walls, a slatted south front to see the
     // stream hit the paddles, a slatted roof; the brown wall closes the east side.
-    const Hs=H.house,top=Hs.top,mid=(Hs.z0+Hs.z1)/2,wallC=0x8a7a63,trim=0xd9cbb0;
+    yield;const Hs=H.house,top=Hs.top,mid=(Hs.z0+Hs.z1)/2,wallC=0x8a7a63,trim=0xd9cbb0;
     box(live,wallC,(Hs.x0+Hs.x1)/2,(BANKH+top)/2,Hs.z0+.2,Hs.x1-Hs.x0,top-BANKH,.4);
     box(live,wallC,Hs.x0+.2,(BANKH+top)/2,mid,.4,top-BANKH,Hs.z1-Hs.z0);
     box(live,wallC,(Hs.x0+Hs.x1)/2,BANKH+.06,Hs.z1-.2,Hs.x1-Hs.x0,.12,.4);  // open front: look down into the pit
@@ -6665,7 +6679,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     box(live,wallC,(Hs.x0+Hs.x1)/2,top+.05,Hs.z0+.2,Hs.x1-Hs.x0+.4,.3,.6);box(live,wallC,(Hs.x0+Hs.x1)/2,top+.05,Hs.z1-.2,Hs.x1-Hs.x0+.4,.3,.6);
     // Drive: bevel box on the house, a turning shaft on low bearings across the bank, the gearbox at the wheel's foot,
     // and a chain up the stand to the hub.
-    const [a,b]=H.shaft,sx=b[0]-a[0],sz=b[1]-a[1],sl=Math.hypot(sx,sz),sy=BANKH+.45;
+    yield;const [a,b]=H.shaft,sx=b[0]-a[0],sz=b[1]-a[1],sl=Math.hypot(sx,sz),sy=BANKH+.45;
     box(live,navy,a[0],BANKH+.6,a[1]-.5,1.2,1.2,1);
     const shaft=group(live,(a[0]+b[0])/2,sy,(a[1]+b[1])/2);shaft.rotation.y=Math.atan2(sx,sz);
     const spin=group(shaft);const sr=rod(spin,steel2,0,0,0,.2,sl);sr.rotation.x=Math.PI/2;
@@ -6674,7 +6688,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     for(let u=-sl/2+2;u<sl/2-1;u+=4.5)bearings.push(box(shaft,navy,0,-.2,u,.6,.5,.4));
     hydroBoxBatch(spin,shaftKeys,'Sun Wheel shaft keys');hydroBoxBatch(shaft,bearings,'Sun Wheel shaft bearings');
     box(live,navy,b[0],BANKH+.7,b[1],1.6,1.4,1.6);const gearDisc=group(live,b[0],BANKH+1.45,b[1]);ring(gearDisc,amber,0,0,0,.6,.12).rotation.x=Math.PI/2;box(gearDisc,amber,0,0,0,1.2,.1,.16);
-    for(const r of W.rails){
+    yield;for(const r of W.rails){
       if(r.topAt)continue;
       const dest=exactSummitRail(r,d.orange.summit,O)?summitFurniture:g;
       const n=Math.ceil(Math.max(r.w,r.d)/3);
@@ -6688,8 +6702,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     box(g,amber,-17.35,W.land.y+.03,W.land.z,1.15,.06,10);
     for(let i=-4;i<=4;i++)box(g,navy,-17.35,W.land.y+.08,W.land.z+i,.9,.04,.3).rotation.y=.3;
     // Summit station
-    const S=d.orange.summit;
-    for(const f of [S.f1,S.f2]){
+    yield;const S=d.orange.summit;
+    yield;for(const f of [S.f1,S.f2]){
       for(let j=0;j<22;j++){
         const x=-30.5+9.5*(j+.5)/22,y=f.topAt(O+x);
         box(summitFurniture,0xdce7e9,x,y-.09,f.z,.44,.18,3.2);
@@ -6703,10 +6717,10 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         }
       }
     }
-    const wheelCoreBake=bake(wheelCore,'Original east and back retaining walls');
-    dressWheelPlaza(live,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCoreBake,nursery);
+    yield;const wheelCoreBake=bake(wheelCore,'Original east and back retaining walls');
+    yield* dressWheelPlaza(live,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCoreBake,nursery);
 
-    const boardingBake=bake(summitFurniture);
+    yield;const boardingBake=bake(summitFurniture);
     const matchDeck=(b,x,h,z,w,d)=>Math.abs(b.x-O-x)<.001&&Math.abs(b.h-h)<1e-5&&b.z===z&&b.w===w&&b.d===d;
     if(matchDeck(S.land,-19.1,33.23,-95,3.8,9.2)&&matchDeck(S.deck,-34.25,40.56,-100.7,7.5,8.6)&&
        matchDeck(S.f1,-25.75,33.23,-92,9.5,3.2)&&matchDeck(S.f2,-25.75,40.56,-98,9.5,3.2)&&
@@ -6724,11 +6738,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         live.add(kit);retireBakedFallback(summitFurniture,boardingBake);
       },'summit-board-a1');
     // Sun Wheel: offset east of the gap axis and turned (Joel: no dead-centre wheel facing the gap), on the far bank.
-    const wg=group(live,W.x,0,W.z);wg.rotation.y=W.yaw;
-    const {stand,rim}=sunWheelFrame(wg,{x:0,y:W.y,z:3.02,r:W.r,floor:BANKH,showName:false});
-    tube(stand,0x2a2f35,[[0,BANKH+1.4,-1.3],[0,W.y,-.4]],.08);bake(stand);const rimBake=bake(rim);
-    if(rimBake.geometry.attributes.position.count===107616)indexStaticStone(rimBake,110000);
-    const carCol=[tomato,amber,blue],cars=Array.from({length:W.cars},(_,i)=>{
+    yield;const wg=group(live,W.x,0,W.z);wg.rotation.y=W.yaw;
+    yield;const {stand,rim}=sunWheelFrame(wg,{x:0,y:W.y,z:3.02,r:W.r,floor:BANKH,showName:false});
+    yield;tube(stand,0x2a2f35,[[0,BANKH+1.4,-1.3],[0,W.y,-.4]],.08);bake(stand);const rimBake=bake(rim);
+    yield;if(rimBake.geometry.attributes.position.count===107616)indexStaticStone(rimBake,110000);
+    yield;const carCol=[tomato,amber,blue],cars=Array.from({length:W.cars},(_,i)=>{
       const c=group(wg),k={car:i,d:4.8};
       box(c,navy,0,-.35-.17,0,5.38,.7,4.78);box(c,carCol[i%3],0,-.14,0,5.4,.28,4.8,.09);
       box(c,navy,0,-.23,-2.66,1.05,.39,.86);for(const side of [-1,1])rod(c,navy,side*2.38,.4,-2.28,.106,.83);
@@ -9328,7 +9342,7 @@ function summitReturnNet(parent,leg,{arch,sides},fabric){
 
 
 // The tower bolts to the isolated upper bench. All coordinates are park-local.
-function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCoreBake,nursery){
+function* dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCoreBake,nursery){
   const g=group(parent),steel=0x456f89,steelHi=0x92c5dc,gold=0xffb52d,teal=0x097888,navy=0x163854;
   const h=W.ridge.h,deck=S.deck.h,frame=deck+4.55;
   const retiredRear=group(g);
@@ -9383,7 +9397,7 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCo
     }
   }
   // Use the same stone on both tiers. Keep the turbine cut open.
-  const floor=pavers.batch('Sun Wheel paving');
+  yield;const floor=pavers.batch('Sun Wheel paving');
   floor.rect(-33,26.6,-119,-64.3,9.512,0xedc395);
   floor.rect(26.6,33,-101.4,-64.3,9.512,0xedc395);
   floor.rect(26.6,33,-119,-108.6,9.512,0xedc395);
@@ -9405,9 +9419,9 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCo
       const m=part(root,leaf,i%2?0xffb627:0xf15d2f,x+r*(rand()-.5),y+.81*r,z+r*(rand()-.5));m.scale.setScalar(.2*r);
     }
   }
-  function bluff(x,z,len,along,base,height,rows,depth,rockGroup=g){
+  function* bluff(x,z,len,along,base,height,rows,depth,rockGroup=g){
     const n=Math.ceil(len/5);
-    for(let j=0;j<rows;j++)for(let i=0;i<n;i++){
+    for(let j=0;j<rows;j++)for(let i=0;i<n;i++){yield;
       const t=(i+.5+((i&&i<n-1)?(.36*Math.sin(j*2.78+i*.52)):0))*len/n;
       const y=base+(j+.5+.14*Math.sin(i*1.13+j*.93))*height/rows;
       const reach=depth*(.63+rand()*.32)*(1-j*.09);
@@ -9434,8 +9448,8 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCo
       }
     }
   }
-  bluff(-33,-68,51,true,h,4.1,2,.86);
-  bluff(-33,-119,58,false,9.5,22.5,6,3.8,retiredRear);
+  yield* bluff(-33,-68,51,true,h,4.1,2,.86);
+  yield* bluff(-33,-119,58,false,9.5,22.5,6,3.8,retiredRear);
   retiredRear.removeFromParent();retiredRear.clear();
   // Taller crowns along the skyline, clear of the landing and cabin arc.
   for(const [x,y,z,r] of [[-24,h,-71,2.4],[-28,h,-70,1.8],[-20,h,-70,1.7],[-31,h,-76,1.6],[-22,h,-111,2],[-26,h,-114,2.1]]){
@@ -9462,7 +9476,7 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCo
     }
   }
   // Subtle inlaid arcs around the boarding approach, flush with the plaza.
-  for(const r of [9.5,10.2,16.8]){
+  yield;for(const r of [9.5,10.2,16.8]){
     const band=part(g,new T.RingGeometry(r,r+(r===10.2?.65:.16),60,1,Math.PI,Math.PI),0xd79466,W.board.x-O,9.527,W.board.z);
     band.rotation.x=-Math.PI/2;
   }
@@ -9471,13 +9485,13 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCo
     // Shown only until the nursery's authored planting is ready.
     for(let k=-2;k<=2;k++)spray(x+k,10.36,z,.8,nursery.backup);
   }
-  wheelPlanters(g,W.gardens,O,nursery);
-  const wheelWalls=bake(g,'Sun Wheel plaza rock walls',new T.MeshLambertMaterial({vertexColors:true}));
-  const wheelWallCells=staticSpatialBatch(wheelWalls,24);
-  if(wheelWalls?.geometry.attributes.position.count===188292&&wheelWallCells)
+  yield;wheelPlanters(g,W.gardens,O,nursery);
+  yield;const wheelWalls=bake(g,'Sun Wheel plaza rock walls',new T.MeshLambertMaterial({vertexColors:true}));
+  yield;const wheelWallCells=staticSpatialBatch(wheelWalls,24);
+  yield;if(wheelWalls?.geometry.attributes.position.count===188292&&wheelWallCells)
     indexStaticStoneBatch(wheelWalls,wheelWallCells);
-  wheelWestRock(g,W.land.z);
-  wheelRearRock(g);
+  yield;wheelWestRock(g,W.land.z);
+  yield;wheelRearRock(g);
   // Install the turbine turn only against the live east anchors.
   if(d.eastWall.x-O===36&&d.eastWall.z===-70.5&&d.canopy.hydro.house.z0===-108.6&&d.canopy.hydro.house.z1===-101.4&&d.canopy.hydro.house.top===23.4)
     parkAsset('WheelTurn',model=>{
