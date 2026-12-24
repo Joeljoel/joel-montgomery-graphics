@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.901.0-dev';
+const buildVersion='0.906.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -753,17 +753,19 @@ function updatePlazaStarter(e,dt,pack){
     height>=-.18&&height<(airborne?2.7:.48);
   e.routeAt-=dt;
   if(e.routeAt<=0){
-    // Five at once at most. Throwers and flyers have two places of their own, so the ground bots cannot
-    // crowd them out, and outside the entrance ring only three ground bots close in together.
-    const room=pack.hunting<5&&(specialStarter(e)?pack.special<2:pack.hunting-pack.special<(e.ring?4:3));
-    const canEngage=e.hunting||waterClock>=evac.nextAlert&&room;
+    // Reserve the small remote summons budget for offscreen groups. A bot Joelbot actually
+    // approaches can join immediately, even if another group is already on its way.
+    // Local sight, vertical and home-area limits, individual alert cues and the shared path
+    // budget still apply; there is no numerical cap on nearby pursuers.
+    const remoteRoom=pack.hunting<5&&(specialStarter(e)?pack.special<2:pack.hunting-pack.special<(e.ring?4:3));
+    const canEngage=e.hunting||eligible||waterClock>=evac.nextAlert&&remoteRoom;
     const summoned=pack.regroup||e.group===pack.called;
     const sight=(summoned||eligible)&&canEngage&&clearPursuit(e,range);
     const visible=sight&&walk(e.x,e.z,player.x,player.z);
     // The sight cache only covers the home area. Beyond it a called thrower needs a clear walk before it stops to aim.
     e.sight=visible||sight&&(eligible||inBounds(e.home,player.x,player.z)&&inBounds(e.home,e.x,e.z));
     e.routeAt=e.hunting?.19:.24;
-    if(visible||summoned&&canEngage){
+    if(visible||eligible&&sight||summoned&&canEngage){
       if(!e.hunting){
         e.hunting=true;e.returning=false;e.trail=[];e.goal=null;cancelRoute(e);
         e.alert=e.ring?.40:.46;

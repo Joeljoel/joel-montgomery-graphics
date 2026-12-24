@@ -23,6 +23,106 @@ export function recess(sheet){
   }
 }
 
+// The spine face round the shaft-side net. Read off the authored sheet every metre from z=-114, as
+// metres east of x=-80: the sheet at five heights, then the furthest it reaches at any height.
+// The sheet itself stays as authored: works-occlusion.js certifies those bytes.
+const SPINE=[
+  [24,-6.7,-6.4,-6.3,-6.5,-6.8,-7.1,-7.1,-6.9,-6.4,-5.8,-5.3,-5,-5.1,-5.2,-5.3,-5.5,-5.7,-5.9,-6.3,-6.6,-6.9,-7.1,-7.2,-7.2,-7.2,-7.2],
+  [25.5,-6.6,-6.3,-6.1,-6.1,-6.3,-6.5,-6.5,-6.5,-6.2,-5.7,-5.4,-5.2,-5.1,-5.2,-5.3,-5.4,-5.5,-5.6,-5.9,-6.3,-6.6,-6.9,-7,-7,-7,-7],
+  [28,-7.5,-7.2,-6.9,-6.9,-7.1,-7.3,-7.2,-7.1,-6.6,-6.1,-5.7,-5.5,-5.3,-5.5,-5.6,-5.7,-5.7,-5.8,-6.2,-6.7,-7.2,-7.6,-7.7,-7.7,-7.5,-7.5],
+  [31,-7.3,-7,-6.9,-7,-7.3,-7.6,-7.6,-7.3,-6.8,-6.2,-5.7,-5.4,-5.8,-6,-6.2,-6.4,-6.6,-6.7,-6.6,-7,-7.4,-7.7,-7.8,-7.8,-7.7,-7.7],
+  [33,-7.6,-7.3,-7.1,-7.2,-7.5,-7.7,-7.7,-7.5,-7,-6.6,-6.2,-5.9,-5.9,-6,-6.3,-6.5,-6.7,-6.9,-7.1,-7.4,-7.6,-7.7,-7.9,-7.8,-7.8,-7.9]];
+const REACH=[0,-6.4,-6.2,-6.1,-6.1,-6.3,-6.5,-6.5,-6.5,-6.2,-5.6,-5.1,-4.8,-4.8,-5,-5.2,-5.2,-5.3,-5.3,-5.7,-6.3,-6.6,-6.9,-7,-6.9,-6.9,-7];
+const along=(row,z)=>{const t=Math.max(0,Math.min(24.999,z+114)),i=Math.floor(t);return mix(row[i+1],row[i+2],t-i)};
+const sheetAt=(y,z)=>{
+  let i=1;while(i<SPINE.length-1&&SPINE[i][0]<y)i++;
+  const a=SPINE[i-1],b=SPINE[i];return mix(along(a,z),along(b,z),clamp((y-a[0])/(b[0]-a[0])));
+};
+// The netted opening, with its authored lip. No block may enter it.
+const ARCH={z0:-102.72,z1:-95.95,top:26.6};
+
+// Lay the blocks in a straightened wall (x=0 is the sheet); fitSpine bends them onto the real one.
+function spineBlocks(stone,rand){
+  let vertices=0;const over=[];
+  const lay=(z,y,len,tall,front,arch=false)=>{
+    const back=-.7,d=front-back;
+    stone((front+back)/2,y,z,Math.PI/2,len,tall,d,true);
+    const n=8*Math.max(16,Math.min(34,2*Math.round((len+d)/.56)))+2;
+    vertices+=n;over.push([n,arch]);
+  };
+  // Broken voussoirs over the lip, then heavy blocks in front of the old brow slab.
+  for(const [z,y,len,tall,front] of [
+    [-103.5,26.25,3.2,2.05,1.5],[-100.75,26.75,3.5,1.55,1.9],[-98.25,26.7,2.7,1.95,1.6],[-95.7,26.15,3.3,2.2,1.9],
+    [-102.75,28.05,3.5,2.5,2.2],[-99.9,28.1,3.9,1.75,1.9],[-99.3,29.55,3.7,1.15,2.3],[-96.75,28.4,3.6,2.05,2]])
+    lay(z,y,len,tall,front,true);
+  for(let y=20.7,k=0;y<32.2;k++){
+    const thin=k%3===1,rise=thin?.6+.25*rand():1.2+.75*rand();
+    const mid=y+rise/2,low=mid<26.3,gap=low?[ARCH.z0+.1,ARCH.z1-.1]:mid<30.2?[-104.4,-94.9]:null;
+    const end=-90.6-1.8*rand();
+    for(const [from,to] of gap?[[-112.6,gap[0]],[gap[1],end]]:[[-112.6,end]]){
+      let z=from-(from<-112?.9*rand():0);
+      while(z<to-.3){
+        let len=2.6+3.4*rand()**1.3;
+        if(to-z-len<1.5)len=to-z;
+        const c=z+len/2,room=32.35+.45*Math.sin(.6*c)-y;
+        if(room>.5){
+          const tall=Math.min(rise*(1.1+.12*rand())*(!thin&&rand()<.2?1.5:1),room+.2,low&&Math.abs(c+99.3)<6?27.3-y:9);
+          lay(c,y+(rand()-.5)*.3,len*1.2,tall*1.06,(.5+.85*rand())*(c>-93?.75:1));
+        }
+        z+=len;
+      }
+    }
+    y+=rise;
+  }
+  return {vertices,over};
+}
+// How far the rock may stand out before it would swallow a vine that hangs against the sheet.
+function vineRoom(live){
+  const Z=-113.5,Y=21,W=49,H=27,room=new Float32Array(W*H).fill(9);
+  for(const name of ['Canopy_east','Planting_east']){
+    const p=live.getObjectByName?.(name)?.geometry.attributes.position;
+    if(p)for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      if(x>-84||x<-88.5||y<Y||y>34||z<Z||z>-89.5)continue;
+      const clear=x+80-sheetAt(y,z);
+      if(clear<.03||clear>1.4)continue;
+      const c=(z-Z)*2,r=(y-Y)*2;
+      for(let j=Math.max(0,Math.ceil(r-1.2));j<=Math.min(H-1,r+1.2);j++)
+        for(let k=Math.max(0,Math.ceil(c-1.2));k<=Math.min(W-1,c+1.2);k++)
+          room[j*W+k]=Math.min(room[j*W+k],clear-.03);
+    }
+  }
+  return (y,z)=>{
+    const c=Math.max(0,Math.min(W-1.001,(z-Z)*2)),r=Math.max(0,Math.min(H-1.001,(y-Y)*2)),k=Math.floor(c),j=Math.floor(r);
+    const q=j*W+k;
+    return mix(mix(Math.min(1.2,room[q]),Math.min(1.2,room[q+1]),c-k),mix(Math.min(1.2,room[q+W]),Math.min(1.2,room[q+W+1]),c-k),r-j);
+  };
+}
+function fitSpine(g,{vertices,over},vines){
+  const p=g.attributes.position,first=p.count-vertices,ids=[],flat=new Float32Array(p.count);
+  let v=first;
+  for(const [n,arch] of over)for(const end=v+n;v<end;v++){
+    const x=p.getX(v);let y=p.getY(v),z=p.getZ(v);
+    flat[v]=x;
+    if(y<ARCH.top&&z>ARCH.z0&&z<ARCH.z1){
+      if(arch)y=ARCH.top;else z=z<(ARCH.z0+ARCH.z1)/2?ARCH.z0:ARCH.z1;
+    }
+    const sheet=sheetAt(y,z);
+    // Almost flush where a swimmer can touch it; full relief only well overhead.
+    // The south end eases back into the sheet, and the vines keep their hanging room.
+    const room=Math.max(.05,Math.min(vines(y,z),
+      mix(.14,Math.max(.16,along(REACH,z)+.16-sheet),smooth((y-23.4)/2))*smooth((-90.4-z)/4.5)));
+    p.setXYZ(v,-80+sheet+(x>0?room*(1-Math.exp(-1.6*x/room)):x),y,z);
+  }
+  for(let t=0;t<g.index.count;t++)if(g.index.getX(t)>=first)ids.push(g.index.getX(t));
+  // Only the new blocks need new normals; the north bank keeps its own.
+  const fit=g.clone();fit.setIndex(ids);fit.computeVertexNormals();
+  const a=fit.attributes.normal,n=g.attributes.normal;
+  for(let i=first;i<p.count;i++)n.setXYZ(i,a.getX(i),a.getY(i),a.getZ(i));
+  fit.dispose();g.boundingBox=g.boundingSphere=null;
+  return {first,sunk:q=>q.every(i=>flat[i]<-.12)};
+}
+
 export function pondBank(live){
   const sheet=live.getObjectByName?.('Scalloped_banks');
   if(sheet)recess(sheet);
@@ -49,13 +149,19 @@ export function pondBank(live){
     }
     y+=rise;
   }
-  const bank=mesh('Battery Pond · north bank sandstone',live),g=bank.geometry,p=g.attributes.position,keep=[];
+  const spine=spineBlocks(stone,rand);
+  const bank=mesh('Battery Pond · north bank sandstone',live),g=bank.geometry,p=g.attributes.position,keep=[],{first,sunk}=fitSpine(g,spine,vineRoom(live));
   // Faces in or behind the authored sheet are dropped; that sheet stays closed behind every joint.
   const buried=q=>q.reduce((s,i)=>s+p.getZ(i),0)/3<-113.55&&q.every(i=>p.getY(i)<29.7);
   for(let t=0;t<g.index.count;t+=3){
     const q=[0,1,2].map(k=>g.index.getX(t+k));
-    if(!buried(q))keep.push(...q);
+    if(q[0]<first?!buried(q):!sunk(q))keep.push(...q);
   }
   g.setIndex(keep);
+  bank.userData.spineFirst=first;
+  // The authored spine casts no shadow on the water, so neither do its new blocks.
+  const north=keep.findIndex(i=>i>=first);
+  bank.onBeforeShadow=()=>g.setDrawRange(0,north);
+  bank.onAfterShadow=()=>g.setDrawRange(0,Infinity);
   return bank;
 }

@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {supportIndices} from './hub-salvage-support.js?v=0.905.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {guest} from './plaza-guests.js?v=0.742.0-dev';
@@ -30,7 +31,7 @@ export function hubSalvage(parent,d){
   const state=d.salvage;
   const slots=state.sites.map((q,i)=>({q,i,whole:[],damage:null}));
   let kit=null,requested=false,trim,trimMask=-1;
-  const cache=new Map();
+  const cache=new Map(),supports=new Map();
   function component(name,i){
     const key=name+':'+i;
     if(cache.has(key))return cache.get(key);
@@ -99,8 +100,8 @@ export function hubSalvage(parent,d){
     // Support the lowest actual vertex on the paving, including the long
     // spoke ends and feet. A centre-height approximation buries their tips.
     const m=mesh.matrix.elements,a=mesh.geometry.attributes.position;
-    let low=Infinity;
-    for(let j=0;j<a.count;j++)low=Math.min(low,m[1]*a.getX(j)+m[5]*a.getY(j)+m[9]*a.getZ(j));
+    let low=Infinity;const support=p.support;
+    for(let k=0;k<(support?.length??a.count);k++){const j=support?support[k]:k;low=Math.min(low,m[1]*a.getX(j)+m[5]*a.getY(j)+m[9]*a.getZ(j))}
     const bottom=-low+p.lift*smooth((t-flight+.12)/.4);
     const py=from.y+velocity.y*air-9*air*air;
     const height=Math.max(bottom,py)+9*skip*(bounce-skip);
@@ -147,7 +148,8 @@ export function hubSalvage(parent,d){
         (rand()<.33?Math.PI:0)+(rand()-.5)*(fan?1.3:1.68),
         q.hit+rand()*5.6-2.8,
         (rand()-.5)*(fan?1.04:1.4)+(thin&&rand()<.35?1.26:0),'YXZ'));
-      const p={mesh,from,velocity,origin,axis,rest,scale,lift:0,turn:(rand()<.5?-1:1)*(5+rand()*6),
+      const row=supports.get(name),supportIds=row&&row.count===g.attributes.position.count?row.ids:null;
+      const p={mesh,from,velocity,origin,axis,rest,scale,support:supportIds,lift:0,turn:(rand()<.5?-1:1)*(5+rand()*6),
         flight:1,bounce:.15+rand()*.16};
       // Solve first ground contact against the final support plane.
       pose(p,2);
@@ -166,14 +168,14 @@ export function hubSalvage(parent,d){
       // occupied footprint, never an arbitrary height assigned by site.
       const pos=g.attributes.position;
       let support=0;
-      for(let k=0;k<pos.count;k++){
+      for(let n=0;n<(supportIds?.length??pos.count);n++){const k=supportIds?supportIds[n]:n;
         points.fromBufferAttribute(pos,k).applyMatrix4(mesh.matrix);
         const top=peaks.get(cell(points.x,points.z));
         if(top) support=Math.max(support,top-points.y);
       }
       p.lift=Math.min(support,thin?.39:.54);
       pose(p,2);
-      for(let k=0;k<pos.count;k++){
+      for(let n=0;n<(supportIds?.length??pos.count);n++){const k=supportIds?supportIds[n]:n;
         points.fromBufferAttribute(pos,k).applyMatrix4(mesh.matrix);
         const key=cell(points.x,points.z);peaks.set(key,Math.max(peaks.get(key)||0,points.y));
       }
@@ -238,7 +240,7 @@ export function hubSalvage(parent,d){
         if(!names.every(n=>model.getObjectByName(n)?.geometry?.attributes.color))return;
         for(const o of slots)remove(o);
         for(const g of cache.values())g.dispose();
-        cache.clear();kit=model;
+        cache.clear();kit=model;supports.clear();for(const name of names){const row=supportIndices(name,model.getObjectByName(name).geometry.attributes.position);if(row)supports.set(name,row)}
       },'0.545.0-dev');
     }
     const mask=(state.mask>>5)&3;

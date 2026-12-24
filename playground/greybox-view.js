@@ -6,7 +6,7 @@ import {pondSpineOccluders} from './works-occlusion.js?v=0.892.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
-import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.742.0-dev';
+import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.905.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.802.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.786.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
@@ -77,10 +77,11 @@ import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {pondEntrance} from './pond-entrance.js?v=0.900.0-seam';
-import {pondBank} from './pond-bank.js?v=0.866.0-dev';
+import {pondBank} from './pond-bank.js?v=0.903.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.869.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
+import {paintTutorialSign} from './tutorial-signs.js?v=0.906.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.734.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev';
@@ -6785,35 +6786,20 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;let tutorialArt=null,tutorialScreens=null,tutorialHints=null,tutorialSlideGrille=null;
   // Standalone training boards: paint once per actual input-family/layout
   // change, rather than allocating canvases or text per frame.
-  function trainingBoard(parent,x,z,yaw,title,caption,bindings,width=4.0,wallMount=false){
+  function trainingBoard(parent,x,z,yaw,title,width=4.2,wallMount=false){
     const g=group(parent,x,0,z);g.rotation.y=yaw;
+    // The underside of a standing board stays at 9.41, clear of the player.
+    const h=wallMount?2.2:2.3,top=wallMount?9.95:9.41+h/2;
     if(!wallMount)for(const side of [-1,1])box(g,0x185370,side*(width/2-.30),9.12,0,.13,2.24,.16);
-    const top=wallMount?10.05:10.45,h=wallMount?1.95:2.08;
     box(g,0x185370,0,top,0,width,h,.17,.06);
-    const image=document.createElement('canvas');image.width=768;image.height=400;
+    // Match the canvas to the panel so the figures are never stretched.
+    const image=document.createElement('canvas');image.width=896;image.height=Math.round(896*(h-.18)/(width-.18));
     const ctx=image.getContext('2d'),map=new T.CanvasTexture(image);
-    map.colorSpace=T.SRGBColorSpace;
+    map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
     const panel=part(g,new T.PlaneGeometry(width-.18,h-.18),new T.MeshBasicMaterial({map}),0,top,.105);
     panel.castShadow=false;panel.receiveShadow=false;
     return names=>{
-      ctx.fillStyle=wallMount?'#254958':'#115d73';ctx.fillRect(0,0,768,400);
-      ctx.fillStyle=wallMount?'#98cfcc':'#ffd04e';ctx.fillRect(0,0,768,15);ctx.fillRect(0,385,768,15);
-      ctx.fillStyle='#fff7e4';ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.font='900 69px system-ui';ctx.fillText(title,384,90,708);
-      ctx.font=wallMount?'700 44px system-ui':'650 34px system-ui';ctx.fillText(caption,384,156,706);
-      const values=bindings(names),gap=16,available=704;
-      ctx.font='800 53px system-ui';
-      const weights=values.map(v=>Math.max(126,ctx.measureText(v).width+50));
-      const scale=Math.min(1,(available-gap*(values.length-1))/weights.reduce((a,b)=>a+b,0));
-      const total=weights.reduce((a,b)=>a+b,0)*scale+gap*(values.length-1);
-      let x=(768-total)/2;
-      for(let i=0;i<values.length;i++){
-        const w=weights[i]*scale;
-        ctx.fillStyle='#102f46';ctx.fillRect(x,218,w,113);
-        ctx.fillStyle='#fff3db';ctx.fillRect(x,209,w,104);
-        ctx.fillStyle='#18384b';ctx.fillText(values[i],x+w/2,260,w-18);
-        x+=w+gap;
-      }
+      paintTutorialSign(ctx,image.width,image.height,title,names,wallMount);
       map.needsUpdate=true;
     };
   }
@@ -6871,17 +6857,19 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       return [bowl.x+15.62*Math.cos(a),bowl.z+15.62*Math.sin(a),Math.atan2(-Math.cos(a),-Math.sin(a))];
     };
     yield;const boards=[
-      trainingBoard(signs,173.7,135.7,east,'JUMP','Get across the gap',n=>[n.jump]),
-      trainingBoard(signs,160.4,135.7,east,'DOUBLE JUMP','Jump again in the air',n=>[n.jump,'× 2']),
-      trainingBoard(signs,142.7,135.7,east,'HOVER','Hold spin in the air',n=>[n.spin]),
-      trainingBoard(signs,112.6,131.45,0,'SLIDE','While running, slide under',n=>[n.dive],3.6),
-      trainingBoard(signs,105.6,127.9,0,'DIVE','Dive in the water to pass below',n=>[n.dive],3.6),
-      trainingBoard(signs,77.4,104.4,east,'ATTACK','Spin or dive on enemies',n=>[n.spin,n.dive],4.2),
+      // The inner edges keep the old sightline down the lane to the next board.
+      trainingBoard(signs,173.7,135.8,east,'JUMP'),
+      trainingBoard(signs,160.4,135.8,east,'DOUBLE JUMP'),
+      trainingBoard(signs,142.7,135.8,east,'HOVER'),
+      trainingBoard(signs,112.6,131.45,0,'SLIDE'),
+      trainingBoard(signs,105.6,127.9,0,'DIVE'),
+      trainingBoard(signs,77.4,104.3,east,'ATTACK',4.4),
       // Optional combat techniques on the yard wall, not an obstacle or a
       // progression requirement. The pale teal trim distinguishes them.
-      trainingBoard(signs,...podium(-10),'LONG SPIN','Hold spin to attack for longer',n=>['HOLD',n.spin],4.9,true),
-      trainingBoard(signs,...podium(-8),'CORKSCREW','Spin in midair, then dive',n=>[n.spin,'→',n.dive],4.9,true),
-      trainingBoard(signs,...podium(-6),'SLIDE ATTACK','While running, tap dive',n=>['TAP',n.dive],4.9,true)
+      trainingBoard(signs,...podium(-10),'LONG SPIN',5.4,true),
+      trainingBoard(signs,...podium(-8),'CORKSCREW',5.4,true),
+      trainingBoard(signs,...podium(-6),'SLIDE ATTACK',5.4,true),
+      trainingBoard(signs,...podium(-4),'CROUCH JUMP',5.4,true)
     ];
     yield;let signKey='';yield;tutorialHints=names=>{
       if(!names||signKey===names.key)return;
