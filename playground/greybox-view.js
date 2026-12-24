@@ -5,6 +5,7 @@ import {shellSpatialBatch} from './shell-spatial.js?v=0.755.0-dev';
 import {pondSpineOccluders} from './works-occlusion.js?v=0.750.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
+import {targetOutline} from './target-outline.js?v=0.837.0-dev';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.742.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.802.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.786.0-dev';
@@ -51,6 +52,7 @@ import {canopyRim,rimSection} from './canopy-rim.js?v=0.767.0-dev';
 import {canyonFloor} from './canyon-ridge.js?v=0.775.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
+import {bendIsles,bendPlanting,pondGrowth} from './pond-isles.js?v=0.836.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
 import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.826.0-gapbanks1';
 import {sipsRock} from './sips-rock.js?v=0.824.0-gapwest1';
@@ -1957,10 +1959,10 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     if(b.outline)b.outline.forEach(([x,z],j)=>boundary[j?'lineTo':'moveTo'](x-b.x+O,b.z-z));
     else for(let j=0;j<32;j++){
       const a=j*Math.PI/16;
-      let lo=0,hi=b.radius*1.11;
+      let lo=0,hi=b.radius*1.25;
       for(let k=0;k<9;k++){
         const r=(lo+hi)/2;
-        if(b.contains(b.x+r*Math.cos(a),b.z+r*Math.sin(a)))lo=r;else hi=r;
+        if((b.shore||b.contains)(b.x+r*Math.cos(a),b.z+r*Math.sin(a)))lo=r;else hi=r;
       }
       boundary[j?'lineTo':'moveTo'](lo*Math.cos(a),-lo*Math.sin(a));
     }
@@ -1994,9 +1996,15 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   // Each fixed run and the lamps on its terminals, lit together by the relay.
   let runs=null,pondSpineProof=()=>null;
   parkAsset('ReedwaterPassage',root=>{
+    const isles=R.route.map(b=>b.plan).filter(Boolean);
+    root.traverse(m=>{
+      if(!m.isMesh)return;
+      if(/^Shoals/.test(m.name))bendIsles(m,isles,R.bed,[R.ridge.outline,R.lowLanding.outline]);
+      else if(/^Planting/.test(m.name))bendPlanting(m,isles,R.bed);
+    });
     root.traverse(m=>{
       if(m.isMesh&&/^(Scalloped|South_spill|Shoals)/.test(m.name)){
-        stoneSkin(m,ROCK.wet,'Reedwater',(g,i)=>g.attributes.color.getX(i)>g.attributes.color.getY(i),0,true);
+        stoneSkin(m,ROCK.wet,'Reedwater',(g,i)=>m.userData.rock?m.userData.rock[i]:g.attributes.color.getX(i)>g.attributes.color.getY(i),0,true);
       }
       if(m.isMesh&&/^Banyan_bark/.test(m.name))m.castShadow=true;
     });
@@ -2006,7 +2014,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(line?.isMesh)line.material=line.material.clone();
       return {on,line,glow,live:root.getObjectByName(name+'_live'),dead:root.getObjectByName(name+'_dead')};
     });
-    live.add(root);shallows.visible=false;quick.geometry.dispose();
+    live.add(root);live.add(pondGrowth(R,O));shallows.visible=false;quick.geometry.dispose();
     pondSpineProof=pondSpineOccluders(root.getObjectByName('Scalloped_banks'),O)
   },'reedwater-feedrim-1');
   // Knotted wire with an actual submerged opening below the short screens.
@@ -2111,7 +2119,7 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     vaultSite.add(model);vault.removeFromParent();caseArt.update(R.relay.open);
   },'0.670.0-dev');
   parkAsset('PondFrog',model=>{frog=pondFrog(live,model,finishAsset?.visor)},'0.670.0-dev');
-  const guide=ring(live,0xffda42,0,0,0,1.17,.064);guide.rotation.x=Math.PI/2;
+  const markTarget=targetOutline();
   function relayView(s){
     const n=R.relay.stage;
     if(!trimmed&&slotView.parts.kit&&leadViews.every(v=>v.parts.kit)){
@@ -2132,14 +2140,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     for(const [on,lamp] of lamps)lamp.material=paint(on()?mint:tomato);
     ripples.offset.set(.013*s.time,.005*s.time);
     wetKit.visible=!!(player.z< -20&&player.x<O+12||s.scout||s.ride);
-    if(!wetKit.visible){guide.visible=false;return}
+    if(!wetKit.visible){markTarget(null);return}
     slotView(1,undefined,undefined,false,s);
     for(const v of leadViews){v(1,undefined,undefined,false,s);v.parts.cell.visible=false}
     const {slot,first,second}=R.relay,held=[first,second].find(u=>u.ownsPlug()),lead=first.connected?second:first;
-    const aim=n===4?(d.carrying==='battery'?d.cell.bank:d.cell.battery):held?held.outlet:n===0?(slot.carrying?slot.bank:slot.battery):lead.plugAt()||lead.bank;
-    guide.visible=!d.cell.installed&&!d.toss;
-    guide.position.set(aim.x-O,22.054,aim.z);
-    guide.scale.setScalar(1+.06*Math.sin(4*s.time));
+    // Same target order as before, now naming the drawn item instead of a spot on the floor.
+    const [view,item]=n===4?[cellView,d.carrying==='battery'?'dock':'cell']:
+      held?[leadViews[held===first?0:1],'socket']:
+      n===0?[slotView,slot.carrying?'dock':'cell']:[leadViews[lead===first?0:1],'plug'];
+    // Nothing is marked while a battery or plug is moving between the hands and its seat.
+    markTarget(d.cell.installed||d.toss||d.transfer?null:view.parts.kit?.[item],s.time);
   }
   // v0.47 Palm River guest area and Staff Only route.
   const SF=d.staff,steelWhite=0xf4f7fa,wire=new T.MeshPhongMaterial({color:0xc9d3db,transparent:true,opacity:.42,side:T.DoubleSide});

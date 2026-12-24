@@ -1347,17 +1347,28 @@ null,
 [-42.52,-81.03,1.68],
 [-51.73,-109.15,1.6],
 null,
-null].map((spot,i)=>{
+null].map((spot,i,spots)=>{
     if(!spot)return null;
-    const [x,z,radius]=spot,island=i<isleCount;
-    return {x:origin+x,z,radius,w:2.2*radius,d:2.2*radius,footprintBox:true,h:22,thickness:island?3.5:1.6,
+    // Directions of the jumps on and off this island. Those edges keep a wide level shelf.
+    const jumps=spots.flatMap((q,k)=>q&&k!==i&&hyp(q[0]-spot[0],q[1]-spot[1])-q[2]-spot[2]<3.6?[Math.atan2(q[1]-spot[1],q[0]-spot[0])]:[]);
+    const [x,z,radius]=spot,island=i<isleCount,plan=pondIslePlan(spot,i,jumps);
+    // Rising ground is its own solid block, like the ridge below. The low ground stops at its foot.
+    const shore=(X,Z)=>{
+      const dx=X-origin-x,dz=Z-z;if(Math.abs(dx)>1.25*radius||Math.abs(dz)>1.25*radius)return false;
+      return hyp(dx,dz)<=plan.rim(Math.atan2(dz,dx));
+    };
+    const raised=(X,Z)=>plan.reach(X-origin,Z)<1&&shore(X,Z);
+    const isle={x:origin+x,z,radius,plan,shore,w:2.5*radius,d:2.5*radius,footprintBox:true,h:22,thickness:3.5,
       kind:island?'isle':'stone',pondPart:true,noClimb:true,demo:true,
-      contains(X,Z){
-        const dx=X-origin-x,dz=Z-z;if(Math.abs(dx)>1.1*radius||Math.abs(dz)>1.1*radius)return false;
-        const a=Math.atan2(dz,dx);
-        return hyp(dx,dz)<=radius*(1+.055*Math.sin(3*a+i)+.04*Math.cos(5*a-i));
-      }};
+      contains:plan.rise?(X,Z)=>shore(X,Z)&&!raised(X,Z):shore};
+    if(plan.rise){
+      const rise=plan.rise;
+      isle.hill={x:isle.x,z,w:isle.w,d:isle.d,footprintBox:true,h:22+rise,thickness:isle.thickness+rise,kind:'isle',
+        pondPart:true,noClimb:true,demo:true,isle,contains:raised,topAt:(X,Z)=>22+plan.lift(X-origin,Z)};
+    }
+    return isle;
   }).filter(Boolean);
+  const pondHills=dry.map(s=>s.hill).filter(Boolean);
   // The ridge island stands where two shoals used to. Its low ground joins the dry list like any
   // isle: the landing under the lip and the walk back round to the ramp. The hill is a solid
   // block, so its lip and flanks stop Joelbot from below.
@@ -1452,7 +1463,7 @@ null].map((spot,i)=>{
 [-108.9,-102.6,0.7],
 [-79.6,-74,0.7],
 [-79.9,-107.9,0.7]].map(t=>trunk(...t)),
-    ridge:pondRidge,lowLanding,springBot,route:dry,stones:dry.slice(isleCount),islands:dry.slice(0,isleCount),isle:dry[10],
+    ridge:pondRidge,hills:pondHills,lowLanding,springBot,route:dry,stones:dry.slice(isleCount),islands:dry.slice(0,isleCount),isle:dry[10],
     spineX,spineW,inGate,
     // Which water a point is on: 0 the entrance side, 1 the middle, 2 round the shaft.
     side:(X,z)=>X-origin>=spineX(z)?2:inPoly(middlePond,X-origin,z)?1:0
@@ -1464,9 +1475,52 @@ null].map((spot,i)=>{
     {x:fence.x+fence.ux*(fence.from+fence.to)/2,z:fence.z+fence.uz*(fence.from+fence.to)/2,nx:fence.nx,nz:fence.nz,
       half:(fence.to-fence.from)/2,base:fence.base,mid:fence.mid-(fence.from+fence.to)/2}];
   for(let i=pondFirst;i<platforms.length;i++)platforms[i].pondPart=true;
-  platforms.unshift(...dry,pondRidge);
+  platforms.unshift(...dry,...pondHills,pondRidge);
+  // Dry ground height anywhere in the pond: 22 but for the ridge and the raised shoulders.
+  const pondTop=(x,z)=>pondRidge.contains(x,z)?pondRidge.topAt(x,z):pondHills.find(b=>b.contains(x,z))?.topAt(x,z)??22;
+  const onIsle=(p,s)=>d.aboard(p,s)||!!s.hill&&d.aboard(p,s.hill);
   reeds.water={x:origin-81.5,z:-89.5,w:85,d:49,surface:21.9,h:18.5,
-    contains:(X,z)=>pondBounds(X-origin,z)&&!dry.some(s=>s.contains(X,z))&&!pondRidge.contains(X,z)};
+    contains:(X,z)=>pondBounds(X-origin,z)&&!dry.some(s=>(s.shore||s.contains)(X,z))&&!pondRidge.contains(X,z)};
+  // Contoured pond floor. One coarse grid for the drawn bed and the diver's floor, built on first use.
+  // It rolls gently, climbs towards the rock banks and stays low and clear under both nets.
+  const pondBed=reeds.bed={x0:-125,z0:-115,step:1.25,nx:71,nz:41,grid:null,bankY:pondBankY,
+    clear(x,z){
+      const far=Math.min(...reeds.nets.map(n=>{const a=x-n.x,b=z-n.z;return hyp(a*n.nx+b*n.nz,Math.max(0,Math.abs(b*n.nx-a*n.nz)-n.half))}));
+      const t=clamp((far-3.5)/3.5);return t*t*(3-2*t);
+    },
+    build(){
+      const solid=(x,z)=>x< -124||x> -39||z< -114||z> -66||inBank(x,z)||inDivide(x,z)||inSpine(x,z)&&!inGate(z);
+      const grid=this.grid=new Float32Array(this.nx*this.nz);
+      for(let j=0;j<this.nz;j++)for(let i=0;i<this.nx;i++){
+        const x=this.x0+i*this.step,z=this.z0+j*this.step;let near=0;
+        for(let k=0;k<8;k++)for(const r of [1.4,2.9])if(solid(x+r*Math.cos(k*Math.PI/4),z+r*Math.sin(k*Math.PI/4)))near+=1/16;
+        const roll=.5+.25*Math.sin(.31*x+.17*z+1)+.15*Math.sin(.47*z-.29*x+2.2)+.1*Math.sin(.9*x+.7*z);
+        grid[j*this.nx+i]=18.56+this.clear(x,z)*(.85*roll+1.05*Math.min(1,1.5*near));
+      }
+      return grid;
+    },
+    floor(x,z){
+      const g=this.grid||this.build(),u=Math.max(0,Math.min(this.nx-1.001,(x-this.x0)/this.step)),v=Math.max(0,Math.min(this.nz-1.001,(z-this.z0)/this.step));
+      const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,o=j*this.nx+i;
+      return (g[o]*(1-a)+g[o+1]*a)*(1-b)+(g[o+this.nx]*(1-a)+g[o+this.nx+1]*a)*b;
+    },
+    // Drawn height anywhere under water, island banks included.
+    at(x,z){
+      let y=this.floor(x,z);
+      for(const {plan:s} of dry){
+        if(!s)continue;const dx=x-s.x,dz=z-s.z,r=hyp(dx,dz);if(r>s.radius*1.25+3.6)continue;
+        const a=Math.atan2(dz,dx);y=Math.max(y,pondBankY((r-s.rim(a))/s.spread(a)));
+      }
+      if(x> -110&&x< -91&&z> -112&&z< -92){
+        let d=9;for(const line of [ridgePlan.hill,ridgePlan.landing])for(const q of line)d=Math.min(d,hyp(q[0]-x,q[1]-z));
+        y=Math.max(y,pondBankY(d));
+      }
+      return y;
+    }};
+  // Divers glide over the bed. The bank stops counting well below a swimmer's feet, so surface
+  // swimming, climbing out and the water level are as before.
+  reeds.water.solidBed='raftRollers';
+  reeds.water.floorAt=(X,z)=>{const x=X-origin,y=Math.min(20.45,pondBed.at(x,z));return 18.5+(y-18.5)*pondBed.clear(x,z)};
   reeds.pedestal={x:origin-112.45,y:22,z:-67.7};
   reeds.seed={x:origin-44.2,y:22,z:-92};
   // The first guard holds the slot. Two reinforcements cut off both ways
@@ -1694,13 +1748,13 @@ null].map((spot,i)=>{
   const first=relay.first=pondLead('pond-lead',linkPost,feedPost,[0,3],{bankYaw:Math.atan2(casePost.x-linkPost.x,casePost.z-linkPost.z),outletYaw:Math.PI/2,
     // Enough to lie over the ridge and still follow the bounce. It rests on the hill, not inside it.
     cableLength:hyp(linkPost.x-feedPost.x,linkPost.z-feedPost.z)+5.4,
-    cableGround:(x,z)=>pondRidge.contains(x,z)?pondRidge.topAt(x,z):22});
-  const second=relay.second=pondLead('pond-lead-2',tapPost,casePost,[2,1],{bankYaw:0});
+    cableGround:pondTop});
+  const second=relay.second=pondLead('pond-lead-2',tapPost,casePost,[2,1],{bankYaw:0,cableGround:pondTop});
   const leads=[first,second],seatedLeads=()=>leads.reduce((n,u,i)=>n+(u.connected?1<<i:0),0);
   // The fixed feed under the second net is always attached, but only live once both are true.
   Object.defineProperty(relay,'feed',{get:()=>slot.installed&&first.connected});
   // Clear ground on isles whose middle holds a trunk or a terminal.
-  const islandRest=new Map([[1,-95.8,-89.2],[2,-96.3,-84.2],[3,-108.6,-75.6],[4,-117,-86.8],[5,-106.8,-101.9],[6,-79.8,-91.2],[7,-77.5,-76.2],[13,-78.9,-105.2]].map(([i,x,z])=>[dry[i],post(x,z)]));
+  const islandRest=new Map([[1,-95.8,-89.2],[2,-96.3,-84.2],[3,-108.6,-75.6],[4,-117,-86.8],[5,-106.8,-101.9],[6,-79.8,-91.2],[7,-77.5,-76.2],[13,-78.9,-105.2]].map(([i,x,z])=>[dry[i],{...post(x,z),y:pondTop(x+origin,z)}]));
   function settleRelay(){
     const on=slot.installed;
     relay.stage=relay.feed&&second.connected?4:on?1:0;
@@ -1735,11 +1789,11 @@ null].map((spot,i)=>{
     const u=[slot,...leads].find(u=>u.carrying)||(d.carrying?null:
       !slot.installed&&near(p,slot.battery,1.96)?slot:leads.find(u=>u.canTake(p)));
     if(!u)return false;
-    if(d.transfer||Math.abs(p.y-22)>.05)return true;
+    if(d.transfer||Math.abs(p.y-pondTop(p.x,p.z))>.05)return true;
     const was=u.carrying;
     u.interact(p);
     if(!was&&u.carrying==='battery'){
-      lastBatteryIsland=reeds.islands.find(b=>d.aboard(p,b))||null;
+      lastBatteryIsland=reeds.islands.find(b=>onIsle(p,b))||null;
       if(chuteWave.release())globalThis.sound?.('rail');
     }
     if(!relay.stage&&slot.installed)settleRelay();
@@ -2569,7 +2623,7 @@ null].map((spot,i)=>{
     const home=relay.stage===0?reeds.seed:reeds.pedestal;
     const island=lastBatteryIsland;
     if(!island||island===(relay.stage===0?reeds.isle:dry[0]))return home;
-    return islandRest.get(island)||{x:island.x,y:island.h,z:island.z};
+    return islandRest.get(island)||{x:island.x,y:pondTop(island.x,island.z),z:island.z};
   }
   d.dropOnDamage=(p,ground)=>{
     if(d.carrying==='plug'){
@@ -2607,7 +2661,7 @@ null].map((spot,i)=>{
     z.t+=dt;tossBattery(dt);
     const u=clamp((z.t-.18)/.72);
     p.x=mix(z.x,z.to.x,ease(u));p.z=mix(z.z,z.to.z,ease(u));
-    p.y=mix(z.y,hillside.terrace.h,u)+2.55*4*u*(1-u);
+    p.y=mix(z.y,Math.max(hillside.terrace.h,pondTop(z.to.x,z.to.z)),u)+2.55*4*u*(1-u);
     if(u===1)d.zapping=null;
     return 'rescue';
   }
@@ -3208,7 +3262,7 @@ null].map((spot,i)=>{
     }
     if(d.crowd){d.crowd.localX=p.x-origin;d.crowd.localZ=p.z}
     if(d.active&&grounded&&!cell.installed&&d.carrying==='battery'){
-      const island=reeds.islands.find(s=>Math.hypot(p.x-s.x,p.z-s.z)<s.radius&&d.aboard(p,s));
+      const island=reeds.islands.find(s=>Math.hypot(p.x-s.x,p.z-s.z)<s.radius&&onIsle(p,s));
       if(island)lastBatteryIsland=island;
     }
     if(d.active&&dt>0)d.salvage.tick(p,dt);
@@ -6273,6 +6327,89 @@ function pondRidgePlan(){
       const u=(x-foot[0])*ux+(z-foot[1])*uz-from;
       return 22+(u<=0?0:u<ease?slope*u*u/(2*ease):u<run-ease?slope*(u-ease/2):u<run?rise-slope*(run-u)**2/(2*ease):rise);
     }};
+}
+// The other Battery Pond islands. One plan for the collision, the resting cable and the model
+// (pond-isles.js bends the art with it). Angles are degrees from +x towards +z. Every edge that
+// faces a jump keeps its old line: headlands, bays and shoulders only use the free sides.
+// Bends are [angle, share of the radius, spread]. Hills are [angle, distance to crown, reach, rise].
+// Islands with guards, terminals or the bounce landing stay low.
+// Mounds are [rise, angle, lean]: one rounded rise over the whole middle, a little higher towards
+// that angle. A level shelf stays all round it, wide where a jump lands or leaves.
+// Bank height [distance out from the shore, height]: a rounded lip, then an even slope that eases out.
+const POND_BANK=[[0,22],[.1,21.88],[.3,21.5],[.62,20.85],[1.1,20.05],[1.75,19.3],[2.7,18.4]];
+function pondBankY(d){
+  for(let i=1;i<POND_BANK.length;i++){
+    const [b,y]=POND_BANK[i],[a,h]=POND_BANK[i-1];if(d<b)return h+(y-h)*Math.max(0,d-a)/(b-a);
+  }
+  return 18.4;
+}
+function pondIslePlan([x,z,radius],i,jumps=[]){
+  const {bends=[],hill=null,mound=null}={
+    0:{bends:[[5,-.18,.4],[-150,-.12,.36]]},
+    1:{bends:[[20,-.2,.4],[165,-.12,.35]]},
+    2:{bends:[[60,.08,.35],[0,-.2,.4],[172,-.14,.35]],mound:[1.0,100,.12]},
+    3:{bends:[[-30,.1,.35],[35,-.18,.35],[160,-.18,.4]],mound:[1.05,-25,.12]},
+    4:{bends:[[120,-.18,.42],[-170,.1,.3]]},
+    5:{bends:[[175,-.16,.3]]},
+    6:{bends:[[35,-.14,.33],[130,-.18,.35]]},
+    7:{bends:[[165,.1,.35],[88,-.18,.33]],mound:[1.05,155,.12]},
+    8:{bends:[[95,.12,.45],[-95,-.24,.45]],mound:[1.05,95,.12]},
+    9:{bends:[[55,-.18,.42],[-125,-.14,.32],[108,.1,.3]]},
+    10:{bends:[[-10,.12,.4],[140,-.12,.3],[-140,-.14,.3]],hill:[0,3.2,2.6,.7]},
+    11:{bends:[[-40,-.18,.4],[135,-.15,.38],[-95,.08,.3]]},
+    12:{bends:[[-80,.1,.35],[90,-.16,.4]],mound:[.9,-75,.12]},
+    13:{bends:[[-145,.1,.4],[28,-.16,.33]],mound:[1.0,-140,.12]},
+    15:{bends:[[-40,-.15,.4],[135,.15,.4]]},
+    16:{bends:[[35,.15,.35],[-145,-.15,.4]]},
+    17:{bends:[[175,.14,.45],[-35,-.2,.4]],mound:[1.4,178,.12]},
+    18:{bends:[[80,.12,.4],[150,-.16,.35]],mound:[.55,80,.1]},
+    19:{bends:[[-75,.12,.35],[80,-.2,.35]],mound:[.7,-75,.1]},
+    20:{bends:[[75,.14,.4],[-100,-.2,.4]],mound:[.55,75,.1]},
+    21:{bends:[[-10,.15,.35],[180,-.15,.4]]},
+    22:{bends:[[-5,.15,.4],[178,-.18,.4]],mound:[.5,-5,.1]},
+    23:{bends:[[-85,.15,.4],[90,-.15,.4]]},
+    24:{bends:[[-110,.08,.4],[75,-.2,.42]],mound:[1.3,-110,.12]},
+    25:{bends:[[180,.12,.35],[5,-.18,.45]],mound:[.62,180,.1]},
+    26:{bends:[[-55,-.18,.4]]},
+    27:{bends:[[10,.16,.45]]},
+    28:{bends:[[110,.15,.35],[-70,-.15,.42]]}
+  }[i]||{};
+  const rad=Math.PI/180,base=a=>radius*(1+.055*Math.sin(3*a+i)+.04*Math.cos(5*a-i));
+  const bend=a=>bends.reduce((k,[at,size,spread])=>{
+    const off=a-at*rad;return k+size*Math.exp(-((Math.atan2(Math.sin(off),Math.cos(off))/spread)**2));
+  },1);
+  const rim=a=>base(a)*bend(a),plan={x,z,radius,base,bend,rim,seed:i,rise:0,reach:()=>Infinity,lift:()=>0};
+  if(hill){
+    const [at,out,size,rise]=hill,cx=x+out*Math.cos(at*rad),cz=z+out*Math.sin(at*rad),ease=.25;
+    // 0 at the crown, 1 where the ground is level again. The foot wanders a little.
+    plan.reach=(X,Z)=>{
+      const a=Math.atan2(Z-cz,X-cx);
+      return Math.hypot(X-cx,Z-cz)/(size*(1-.07*(1+Math.sin(2*a+i))-.03*(1+Math.sin(5*a-2*i))));
+    };
+    // Level foot and crown with one even, walkable grade between them.
+    plan.lift=(X,Z)=>{
+      const u=1-plan.reach(X,Z),k=1/(1-ease);
+      return rise*(u<=0?0:u<ease?k*u*u/(2*ease):u<1-ease?k*(u-ease/2):1-k*(1-u)**2/(2*ease));
+    };
+    plan.rise=rise;
+  }
+  if(mound){
+    const [rise,at,lean]=mound,ax=Math.cos(at*rad)/radius,az=Math.sin(at*rad)/radius,low=.15,high=.22,k=1/(1-(low+high)/2);
+    const foot=a=>rim(a)-Math.min(.22*radius,.24+.5*jumps.reduce((m,j)=>{
+      const off=a-j;return Math.max(m,Math.exp(-((Math.atan2(Math.sin(off),Math.cos(off))/.5)**2)));
+    },0));
+    plan.reach=(X,Z)=>Math.hypot(X-x,Z-z)/foot(Math.atan2(Z-z,X-x));
+    // Eased foot, even walkable flank, broad round crown.
+    plan.lift=(X,Z)=>{
+      const u=1-plan.reach(X,Z);if(u<=0)return 0;
+      const h=u<low?k*u*u/(2*low):u<1-high?k*(u-low/2):1-k*(1-u)**2/(2*high);
+      return rise*h*(1+lean*((X-x)*ax+(Z-z)*az));
+    };
+    plan.rise=rise*(1+lean);
+  }
+  // The bank under water: how far it runs out before the pond floor. It wanders like the shore.
+  plan.spread=a=>(i===16?.55:radius<2.5?.75:1)*(1+.2*Math.sin(3*a+1.7*i)+.1*Math.sin(7*a-i));
+  return plan;
 }
 function patrolEntrance(mouth,guards,save){
   let released=false,clock=0;

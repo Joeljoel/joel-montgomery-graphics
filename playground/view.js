@@ -18,7 +18,8 @@ import * as T from './vendor/three.module.min.js';
 import {splashSky} from './splash-sky.js?v=0.828.0-dev-hub1';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.689.0-dev';
+import {playerArt} from './player-art.js?v=0.834.0-dev';
+import {deathView} from './death-view.js?v=0.834.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.821.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.742.0-dev';
 import {bossEffects} from './boss-view.js?v=0.742.0-dev';
@@ -301,7 +302,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.828.0-dev-hub1';
+import {greyboxView} from './greybox-view.js?v=0.837.0-dev';
 import {landView} from './world.js?v=0.788.0-dev';
 import {slideParkView} from './demo.js?v=0.788.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -848,7 +849,8 @@ export function createView(game){
   setFaceGloss(finishAsset.visor);
   guestLighting(finishAsset.visor);
   const jet=pulseEffects(scene),recover=patrolRecovery();
-  const pose=robot(scene,(rig,animate)=>playerArt(rig,finalePose(rig,jet.bind(rig,animate)),finishAsset));
+  const death=deathView(camera,game);
+  const pose=robot(scene,(rig,animate)=>playerArt(rig,death.pose(rig,finalePose(rig,jet.bind(rig,animate))),finishAsset));
   // The old practice course is physically separate from Splash Heights.
   // Keep it available for legacy checkpoints, not drawing/animating in greybox.
   const practiceScenery=new T.Group();practiceScenery.name='Legacy practice scenery';scene.add(practiceScenery);
@@ -1359,6 +1361,7 @@ export function createView(game){
     const happy=game.demo?.opening,showing=!!(happy?.playing&&happy.montage&&!s.free);
     warmMontage(s,happy);
     const tour=showing?shell?.montage?.frame(camera,happy.montage.time):(shell?.montage?.clear(),null);
+    death.ready(s);
     repair?.(s,camera);world?.(s,camera);shell?.(s,camera);
     // Thrust and impact offsets happen after collision. Fade them out
     // with the Nook blend to hold the fixed lens clear of the fence.
@@ -1609,6 +1612,7 @@ export function createView(game){
     if(chase?.active&&!s.free)bayCamera(camera,chase,player);
     if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player,s.time);
     if(!s.free)stage(s,player,canvas.clientWidth,canvas.clientHeight);
+    death.stage(s,player,canvas.clientWidth,canvas.clientHeight);
     const deep=s.flight==='submerged'&&camera.position.y<level;
     const park=game.demo?.greybox?game.demo:null;
     const hall=park?.crowd?.zones.works;

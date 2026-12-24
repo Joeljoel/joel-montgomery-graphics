@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.832.0-dev';
+const buildVersion='0.837.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -255,7 +255,7 @@ for(const [home,x,z] of [[platforms[6],.6,-17.5],[dock,2,-24],[platforms[8],3,-4
   pickups.push({home,x,y:home.h+.8,z,heart:true,taken:false});
 }
 const healthMeter=document.querySelector('#health'), score=document.querySelector('#coins');
-const hint=document.querySelector('#hint'), retry=document.querySelector('#retry');
+const hint=document.querySelector('#hint');
 const majorObjectiveLabel=document.querySelector('#major-objective');
 let compassGoal=null,compassInZone=false;
 function objectiveHud(){ 
@@ -421,7 +421,6 @@ function objectiveContext(task,ringHelp){
   if(/^(?:Gap filling|Culvert cleared|River full)/.test(task))return task.split(' · ',1)[0];
   return '';
 }
-retry.onclick=()=>{reset(checkpoint);retry.blur()};
 function updateHud(){
   const arc=360/maxHealth,gap=10;
   const segments=Array.from({length:maxHealth},(_,i)=>{
@@ -431,7 +430,6 @@ function updateHud(){
   healthMeter.style.background='conic-gradient(from '+gap/2+'deg, '+segments.join(',')+')';
   healthMeter.setAttribute('aria-label',health+' of '+maxHealth+' health');
   score.textContent=collected+' / '+total+' coins';
-  retry.hidden=health>0;
 }
 // Remember moves through their follow-through, even after landing.
 const recentMoves=new Map();
@@ -1002,6 +1000,8 @@ function strike(force){
 }
 function damage(x,z){
   if(protection>0||!health||clawOwnsPlayer())return;
+  // A committed Works fall ends on the machinery. Nothing else may take the last heart on the way down.
+  if(health===1&&demo?.greybox&&demo.works.perimeter?.fall&&!demo.works.perimeter.fall.hit)return;
   regenWait=5;rechargeFlash=0;
   cancelPulse();pulse.kick=0;health--;sound('hurt');globalThis.joelAudio?.pain?.();protection=1.5;
   if(demo?.greybox&&demo.carrying){
@@ -2363,7 +2363,7 @@ function scoutStep(dt){
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
 function reset(area=false){
-  endKnock();
+  endDeath();endKnock();
   finale?.cancel();
   clearTouches();
   storeBlend=0;regenWait=5;rechargeFlash=0;
@@ -2526,7 +2526,7 @@ function press(key){
     if(key==='KeyQ'||key==='KeyE')keys.add(key);
     return;
   }
-  if(!health){if(key==='Space')reset(checkpoint);return}
+  if(!health)return; // The death screen owns every choice from here.
   if(crawlerLock()&&key!=='KeyP'){
     if(key==='KeyF'&&!keys.has(key)){keys.add(key);demo.works.chase.escape()}
     return;
@@ -2731,7 +2731,7 @@ function showCredits(open){
   showPausePage(open?'credits':'main',true,open?document.querySelector('#credits-back'):creditsButton);
 }
 function pauseGame(){
-  if(globalThis.joelTitle?.active)return;
+  if(globalThis.joelTitle?.active||deathRun)return;
   closeChat();
   if(paused||openingReplay&&(!replayStarted||replayLeaving||demo?.opening?.playing))return;
   padStop();gamepad.repeat=.28;paused=true;
@@ -2810,20 +2810,28 @@ document.querySelector('#pause').onclick=pauseGame;
 }
 {const b=document.querySelector('#scout');b.hidden=false;b.onclick=()=>{setScout(!scout);resumeGame()}}
 document.querySelector('#resume').onclick=()=>beginPauseExit(true);
-titleButton.onclick=()=>{
+function canLeaveForTitle(){return !!demo?.greybox&&!isolatedGame&&!!globalThis.joelTitle?.allowed}
+// Shared by the pause menu and the death screen. Returns why it stayed put, or '' once the title is up.
+function leaveForTitle(){
   const title=globalThis.joelTitle;
-  if(!paused||!pauseMenu.open||!demo?.greybox||isolatedGame||!title?.allowed)return;
+  if(!canLeaveForTitle())return 'unavailable';
   // Bank real checkpoint progress once. Developer test runs must not overwrite it.
   pauseSavePending=false;
-  if(!demo.parkSave.testing&&!demo.parkSave.save()){
-    document.querySelector('#checkpoint-name').textContent='Could not save progress · Resume to keep playing';return;
-  }
+  if(!demo.parkSave.testing&&!demo.parkSave.save())return 'unsaved';
   returningToTitle=true;
-  if(!title.enter()){returningToTitle=false;return}
+  if(!title.enter()){returningToTitle=false;return 'unavailable'}
+  paused=true;
   cancelAnimationFrame(frameRequest);frameRequest=0;fpsReset();cancelMenuPress();
+  globalThis.joelAudio?.pause?.(true);audioLab?.pause(true);
+  return '';
+}
+titleButton.onclick=()=>{
+  if(!paused||!pauseMenu.open)return;
+  const stay=leaveForTitle();
+  if(stay==='unsaved')document.querySelector('#checkpoint-name').textContent='Could not save progress · Resume to keep playing';
+  if(stay)return;
   pauseMenu.close();devTools.hidden=false;
   const still=document.querySelector('#pause-blurred-scene');still.hidden=true;still.width=still.height=1;
-  globalThis.joelAudio?.pause?.(true);audioLab?.pause(true);
 };
 optionsButton.onclick=()=>showPausePage('options');
 controlsButton.onclick=()=>showPausePage('controls');
@@ -3069,6 +3077,12 @@ function pollGamepads(dt){
   const was=gamepad.down;
   gamepad.down=now;
   const went=i=>now.has(i)&&!was.has(i),ax=i=>Number(gp.axes[i])||0;
+  if(deathRun){
+    padStop();
+    const [sx,sy]=deadzone(ax(0),ax(1),.5);
+    deathScreen.pad(went(PAD.down)||went(PAD.right)?1:went(PAD.up)||went(PAD.left)?-1:0,Math.sign(sy||sx),went(PAD.cross));
+    return;
+  }
   if(openingReplay&&!replayStarted){
     if(went(PAD.circle))leaveOpeningReplay();
     else if(went(PAD.cross)&&!replayStart.hidden)replayStart.click();
@@ -3152,6 +3166,7 @@ addEventListener('gamepaddisconnected',e=>{if(e.gamepad?.index===gamepad.index){
 let lockPauseAt=-1e9;
 onkeydown=e=>{
   if(globalThis.joelTitle?.active&&!globalThis.joelTitle.submenu)return;
+  if(deathRun){deathScreen.key(e);return}
   if(speaker==='counter'){
     if(e.code==='Tab')return;
     e.preventDefault();
@@ -3229,7 +3244,7 @@ onkeydown=e=>{
     physicalKeys.add(e.code);press(e.code);
   }
 };
-onkeyup=e=>{if(globalThis.joelTitle?.active)return;if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();physicalKeys.delete(e.code);release(e.code)};
+onkeyup=e=>{if(globalThis.joelTitle?.active)return;if(deathRun)deathScreen.keyup(e);if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();physicalKeys.delete(e.code);release(e.code)};
 document.querySelectorAll('[data-key]').forEach(b=>{
   b.onpointerdown=e=>{if(claim(e,b,b.dataset.key))press(b.dataset.key)};
 });
@@ -3257,7 +3272,7 @@ function releaseMouse(){
 }
 function captureMouse(){
   if(globalThis.joelTitle?.active)return;
-  if(speaker||labOn||fitting||finale?.waiting||paused||locked||requesting||unlocking||!canvas.requestPointerLock||document.hidden||
+  if(deathRun||speaker||labOn||fitting||finale?.waiting||paused||locked||requesting||unlocking||!canvas.requestPointerLock||document.hidden||
      document.hasFocus?.()===false||globalThis.matchMedia?.('(pointer:coarse)').matches)return;
   restoreLockOnFocus=true;
   requesting=true;
@@ -3271,7 +3286,7 @@ document.addEventListener('pointerlockchange',ev=>{
   endLook();mouseSpin=false;if(!locked)cancelPulse();
   // Reject a grant made obsolete by pause, wardrobe or lab entry, even if
   // the game resumed before that grant was delivered.
-  if(locked&&(unlocking||discard||speaker||labOn||paused||fitting))releaseMouse();
+  if(locked&&(unlocking||discard||speaker||labOn||paused||fitting||deathRun))releaseMouse();
   // Some browsers consume Escape themselves and only deliver the unlock.
   else if(hadLock&&!locked&&!labOn&&!fitting&&!paused&&!document.hidden&&document.hasFocus?.()!==false){
     pauseGame();lockPauseAt=ev?.timeStamp??-1e9;
@@ -3293,7 +3308,7 @@ function scrubFramesDrop(){
   return !scout&&health&&demo?.active&&demo.bruiser?.introInAir;
 }
 function rotateView(dx,dy){
-  if(fitting||finale?.active||speaker==='counter'||paused||clawOwnsPlayer())return;
+  if(deathRun||fitting||finale?.active||speaker==='counter'||paused||clawOwnsPlayer())return;
   if(scout){scout.yaw-=dx*.006;scout.pitch=Math.max(-1.5,Math.min(1.5,scout.pitch-dy*.004));return}
   if(crawlerLock()||scrubFramesDrop()||corridorView()||nookFramesGate())return;
   targetAngle-=dx*.006;
@@ -3945,6 +3960,82 @@ pitFade.style.cssText='position:fixed;inset:0;background:#0b0d12;opacity:0;point
 document.querySelector('canvas').after(pitFade);
 const worksGhost={ghost:true,x:-1e6,y:1e6,z:-1e6,vx:0,vy:0,vz:0};
 function endKnock(){knock=null;pitFade.style.opacity=0}
+// Death presentation. It starts on the first frame with no health once any fall or throw has finished, and
+// runs on its own clock. The simulation, enemies and regeneration stay stopped until reset() clears it.
+const DEATH_FLOP=.72; // Touchdown to back on the floor. Must match FLOP in death-view.js.
+let deathRun=null,deathCount=0,deathCut=false,safeSpot=null;
+const deathScreen=globalThis.createDeathScreen({
+  canMenu:canLeaveForTitle,
+  retry(){
+    const run=deathRun;pitFade.style.transition='opacity .15s linear';pitFade.style.opacity=1;
+    setTimeout(()=>{if(run&&deathRun===run){reset(checkpoint);captureMouse()}},170);
+  },
+  menu(){
+    const stay=leaveForTitle();
+    if(stay)return stay==='unsaved'?'Could not save progress':'Main menu unavailable';
+    endDeath();return '';
+  }
+});
+function endDeath(){
+  deathRun=null;deathCut=false;deathScreen.clear();document.body.classList.remove('joel-down');
+}
+// Highest open floor under a point, or the water over it.
+function deathFloor(x,z,y,drop=9){
+  let best=null;
+  for(const b of platforms){
+    if(b.broken||b.car!==undefined||!inBounds(b,x,z,-.12))continue;
+    const top=b.topAt?b.topAt(x,z):b.h;
+    if(top>y+.5||top<y-drop||best&&top<=best.y||!throwRoom(x,top+.055,z))continue;
+    best={x,y:top,z,water:false};
+  }
+  const water=demo?.land?demo.waterAt?.({x,y,z}):[pool,lagoon].find(b=>inBounds(b,x,z,0)),level=water?.surface??0;
+  if(water&&level<=y+1.4&&level>y-drop&&(!best||level>best.y+.5))return {x,y:level-.5,z,water:true};
+  return best;
+}
+function beginDeath(){
+  const p=player,g=20,pace=Math.hypot(p.vx,p.vz),ux=pace?p.vx/pace:0,uz=pace?p.vz/pace:0;
+  let cut=deathCut,rest=null,vy=p.vy>0?Math.min(p.vy,3.6):0;
+  for(const r of pace>.5?[1.1,.75,.4,0]:[0]){
+    const x=p.x+ux*r,z=p.z+uz*r,spot=deathFloor(x,z,p.y);
+    if(spot&&(!r||throwRoom(p.x+ux*r/2,Math.max(p.y,spot.y)+.12,p.z+uz*r/2))){rest=spot;break}
+  }
+  if(!rest&&safeSpot?.reset===resetId){
+    // Nothing below him: collapse where he last stood instead of in mid-air.
+    rest=deathFloor(safeSpot.x,safeSpot.z,safeSpot.y+1)||{...safeSpot,water:false};
+    cut=true;vy=0;Object.assign(p,{x:rest.x,y:rest.y,z:rest.z});
+    pitFade.style.transition='none';pitFade.style.opacity=1;
+  }
+  rest??={x:p.x,y:p.y,z:p.z,water:false};
+  const drop=Math.max(0,p.y-rest.y),land=drop<.06&&!vy?0:(vy+Math.sqrt(vy*vy+2*g*drop))/g;
+  deathRun={id:++deathCount,t:0,land,rest,cut,water:rest.water,x:p.x,y:p.y,z:p.z,vy,g,
+    support(x,z){const f=deathFloor(x,z,rest.y+.1,.4);return !!f&&!f.water}};
+  closeChat();cancelPulse(true);clearTouches();padStop();endLook();releaseMouse();
+  deathScreen.begin(physicalKeys);
+  physicalKeys.clear();keys.clear();scoutKeys.clear();mouseSpin=false;jumpBuffer=0;
+  protection=dazed=0;p.vx=p.vy=p.vz=0;
+  cx=p.x;cy=p.y+.85;cz=p.z;
+  document.body.classList.add('joel-down');
+}
+function deathTick(dt){
+  const d=deathRun,p=player,before=d.t;d.t+=dt;
+  if(before&&deathScreen.state==='collapse'){pitFade.style.transition='opacity .3s linear';pitFade.style.opacity=0}
+  hitPulse=Math.max(0,hitPulse-dt*6.8);
+  updateSplashes(dt);ageDust(dt);
+  const u=d.land?Math.min(1,d.t/d.land):1,t=u*d.land;
+  p.x=d.x+(d.rest.x-d.x)*u;p.z=d.z+(d.rest.z-d.z)*u;
+  p.y=u<1?d.y+d.vy*t-.5*d.g*t*t:d.rest.y;
+  cx=p.x;cy=p.y+.85;cz=p.z;
+  const passed=at=>before<at&&d.t>=at;
+  if(d.water){if(passed(Math.max(.01,d.land))){sound('splash');splash(1,d.rest.y+.5)}}
+  else if(passed(d.land+DEATH_FLOP))puff();
+  deathScreen.tick(dt,d.land+DEATH_FLOP+.95);
+}
+function ageDust(dt){
+  for(let i=dust.length-1;i>=0;i--){
+    const d=dust[i];d.age+=dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;
+    if(d.age>.42)dust.splice(i,1);
+  }
+}
 function startKnock(kind,at){
   const p=player;
   resetMoves();finishTwist();slide=skim=jumpBuffer=0;grinding=false;impact=plunge=null;
@@ -3960,11 +4051,7 @@ function stepKnock(dt){
   hitPulse=Math.max(0,hitPulse-dt*6.8);dazed=.3;
   // Presses, lifts and vents keep time. They cannot touch the thrown body.
   demo.works.moveLine(worksGhost,dt);
-  updateSplashes(dt);
-  for(let i=dust.length-1;i>=0;i--){
-    const d=dust[i];d.age+=dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;
-    if(d.age>.42)dust.splice(i,1);
-  }
+  updateSplashes(dt);ageDust(dt);
   const u=Math.min(1,k.t/k.T);
   if(k.kind==='pit'){
     p.y=k.y+k.rise*4*u*(1-u);p.x=k.x-.9*u*Math.sin(p.face);p.z=k.z-.9*u*Math.cos(p.face);
@@ -3986,7 +4073,7 @@ function stepKnock(dt){
     dazed=.3; // A short stagger under the stars, then full control.
     if(pit)demo.works.perimeter.endFall(p);
     endKnock();
-    if(pit){cx=p.x;cy=p.y+.85;cz=p.z}
+    if(pit){cx=p.x;cy=p.y+.85;cz=p.z;deathCut=!health}
   }
   const lane=demo.works.perimeter.sample(p),follow=1-Math.exp(-14*dt);
   if(lane)angle+=Math.atan2(Math.sin(lane.yaw-angle),Math.cos(lane.yaw-angle))*(1-Math.exp(-dt*7));
@@ -4941,7 +5028,7 @@ function render(elapsed,benchPose){
     health,maxHealth,regen:!!(demo?.greybox&&demo.shop.regen),rechargeFlash,hitPulse,dazed,hero,corkscrew,extraTurns,attack,spinDuration,overheated:overheated&&!airborne,npcLean:demo?.crowd?.contact?.lean||0,
     worksSeat:carry?.landed&&carry.state==='breakout'?smooth((carry.t-carry.landed)/.18)*(1-smooth((carry.t-1.64)/.49)):0,
     throwCounter:brace||throwCounter,slamLimp:claw?.stage==='floor'?claw.age:null,
-    slide:bowlLab?.ride?1:demo?.sliding?.orange?Math.max(.01,slide):slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration,...benchPose
+    slide:bowlLab?.ride?1:demo?.sliding?.orange?Math.max(.01,slide):slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration,death:deathRun,...benchPose
   });
   syncUsePrompt();drawObjectiveCompass(benchPose);
 }
@@ -5021,12 +5108,15 @@ function frame(now){
   finale?.tick(elapsed);
   accumulator+=Math.min(elapsed,.08)*(finale?.scale??1);
   fitAmount=Math.max(0,Math.min(1,fitAmount+Math.min(elapsed,.06)*(fitting?2.1:-3.6)));
-  if(speaker==='counter')accumulator=0;
+  if(deathRun){deathTick(Math.min(elapsed,.05));accumulator=0}
+  else if(speaker==='counter')accumulator=0;
   else if(fitting){waterClock+=Math.min(elapsed,.05);accumulator=0}
   else if(scout){scoutStep(Math.min(elapsed,.05));accumulator=0}
   else while(accumulator>=1/120&&!paused){step(1/120);accumulator-=1/120}
   if(paused){frameRequest=requestAnimationFrame(frame);return}
-  if(demo?.greybox&&demo.active&&!fitting&&!scout&&!speaker)demo.bruiser.advanceRoutes();
+  if(!health){if(!deathRun&&!knock&&!scout&&!fitting)beginDeath()}
+  else if(!airborne&&flight==='ordinary'&&!knock)safeSpot={x:player.x,y:player.y,z:player.z,reset:resetId};
+  if(demo?.greybox&&demo.active&&!fitting&&!scout&&!speaker&&!deathRun)demo.bruiser.advanceRoutes();
   globalThis.joelAudio?.grind(!document.hidden&&demo?.onRail?14:health&&grinding&&!document.hidden?Math.abs(player.vz):0);
   updateScore(elapsed);
   render(elapsed);
