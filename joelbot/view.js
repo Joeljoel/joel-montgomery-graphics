@@ -1,6 +1,6 @@
 import {gateSceneryDepth} from './scenery-shadows.js?v=0.911.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {worksOccludedRender} from './works-occlusion.js?v=0.892.0-dev';
+import {worksOccludedRender} from './works-occlusion.js?v=0.991.0-dev';
 import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.968.0-dev';
 import {southArm,southPivot} from './pond-south.js?v=0.942.0-dev';
 // The pond's south stone is art without a collider, so the boom checks it as well.
@@ -306,7 +306,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.986.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.991.0-dev';
 import {landView} from './world.js?v=0.947.0-dev';
 import {slideParkView} from './demo.js?v=0.947.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
@@ -1688,7 +1688,7 @@ export function createView(game){
     shell?.finishWave?.(camera);
     shell?.chooseSpatial?.(camera,renderer);
     primeLightState();
-    worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.());
+    worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.(),shell?.tutorialOccluders?.());
     model.visible=present;
   }
   // Main-menu preview. The same scene through its own lens: the follow camera,

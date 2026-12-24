@@ -35,7 +35,7 @@ const within=(x,z)=>{
   return hit;
 };
 
-export function archRock(parent,shelves,ground){
+export function* archRock(parent,shelves,ground){
   // Skip shelf stones that would lie wholly under turf or inside other rock.
   const buried=(own,x,z,y)=>y<ground(x,z)-.3||(own&&(
     (Math.abs(z-MID)>HALF+1&&y<27.6&&within(x+Math.sign(146-x)*-.9,z)&&within(x,z+Math.sign(z-MID)*.9)&&within(x,z-Math.sign(z-MID)*.9))||
@@ -65,7 +65,7 @@ export function archRock(parent,shelves,ground){
   const profile=[[0,0,.44],[.09,.62,.66],[.32,.95,.92],[.68,1,1.04],[.89,.78,1.13],[1,.10,.94]];
 
   // A closed ring of fitted courses with a worn cap.
-  function mass({path,foot,top,vary,recess,back,under,core,own,scale=1}){
+  function* mass({path,foot,top,vary,recess,back,under,core,own,scale=1}){
     const beds=[foot-.3*rand()];
     for(let i=Math.floor(10*rand());beds.at(-1)<33;i++)beds.push(beds.at(-1)+STEP[i%10]*scale);
     const phase=6*rand();
@@ -128,7 +128,7 @@ export function archRock(parent,shelves,ground){
             }else stone(low,high,s0,s1,push);
           }
           if(tall)next.push([s+.08,s+L-.08]);
-          s+=L;
+          s+=L;yield;
         }
         s=to;
       }
@@ -138,7 +138,7 @@ export function archRock(parent,shelves,ground){
     const sheet=[],n=Math.ceil(path.length/.8),inset=vary+recess*.86;
     for(const s of [...Array.from({length:n+1},(_,i)=>path.length*i/n),...path.stops].sort((a,b)=>a-b)){
       const [x,z]=path.at(s,-inset),y=top(s)-.2*scale,lo=Math.max(foot-.6,under?under(s)+.05:-9),[cx,cz]=core(x,z);
-      sheet.push([[x,Math.min(lo,y),z,.44],[x,y,z,.6],[x,y,z,.95],[(x+cx)/2,y+.12*scale,(z+cz)/2,1.02],[cx,y+.1*scale,cz,1]]);
+      yield;sheet.push([[x,Math.min(lo,y),z,.44],[x,y,z,.6],[x,y,z,.95],[(x+cx)/2,y+.12*scale,(z+cz)/2,1.02],[cx,y+.1*scale,cz,1]]);
     }
     skin(sheet,0xc78251);
   }
@@ -146,11 +146,11 @@ export function archRock(parent,shelves,ground){
   const spine=(x,z)=>[T.MathUtils.lerp(144,148,T.MathUtils.clamp((z+114)/18,0,1)),z];
   const path=line(PLAN),zAt=s=>path.at(s,-.5)[1];
   const hump=(z,ends,middle)=>ends+(middle-ends)*(1-T.MathUtils.smoothstep(Math.abs(z-MID),4.4,9.5));
-  mass({path,foot:19.2,under:s=>mouth(zAt(s)),core:spine,vary:.34,recess:.56,back:1.7,
+  yield* mass({path,foot:19.2,under:s=>mouth(zAt(s)),core:spine,vary:.34,recess:.56,back:1.7,
     top:s=>hump(zAt(s),28.25,28.75)+.26*Math.sin(s*.47)+.16*Math.sin(s*1.13+1)});
   // Upper beds step back along the crown.
   const upper=line(PLAN.map(([x,z])=>{const [cx]=spine(x,z);return [cx+(x-cx)*.74,MID+(z-MID)*.86]})),zUp=s=>upper.at(s,-.5)[1];
-  mass({path:upper,foot:27.9,core:spine,vary:.3,recess:.46,back:1.3,scale:.72,
+  yield* mass({path:upper,foot:27.9,core:spine,vary:.3,recess:.46,back:1.3,scale:.72,
     top:s=>hump(zUp(s),28.95,30.05)+.18*Math.sin(s*.6+2)+.1*Math.sin(s*1.4)});
 
   // Vault: bedding grooves run up both jambs and over the crown. Relief is
@@ -185,7 +185,7 @@ export function archRock(parent,shelves,ground){
       const cut=.03+deep*round+.5*(1-round);
       row.push([x,y+cut*.8*q,z-cut*c,(.42+.50*round)*tone]);
     }
-    vault.push(row.reverse());
+    vault.push(row.reverse());yield;
   }
   skin(vault,0xce8e62);
 
@@ -193,7 +193,7 @@ export function archRock(parent,shelves,ground){
   for(const own of shelves){
     const [x,z,w,d,foot,top]=own;
     const small=top-foot<1.6;
-    mass({path:oval(x,z,w,d,x*.7+z),foot,own,core:()=>[x,z],vary:small?.12:.24,recess:small?.26:.4,
+    yield* mass({path:oval(x,z,w,d,x*.7+z),foot,own,core:()=>[x,z],vary:small?.12:.24,recess:small?.26:.4,
       back:Math.min(w,d)*.5,scale:small?.55:.8,top:s=>top+.12*Math.sin(s*.8+x)});
   }
   const geo=new T.BufferGeometry();

@@ -2,7 +2,7 @@ import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.982.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.984.0-dev';
-import {pondSpineOccluders} from './works-occlusion.js?v=0.892.0-dev';
+import {pondSpineOccluders,tutorialRockOccluders} from './works-occlusion.js?v=0.991.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
@@ -49,8 +49,9 @@ import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.742.0-dev';
-import {archRock} from './canopy-arch-rock.js?v=0.986.0-dev';
-import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
+import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
+import {archRock} from './canopy-arch-rock.js?v=0.988.0-dev';
+import {canopyPortal} from './canopy-portal.js?v=0.987.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.971.0-dev';
 import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.982.0-dev';
@@ -78,7 +79,7 @@ import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.948.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.986.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
-import {canopyUnderstory} from './canopy-understory.js?v=0.882.0-dev';
+import {canopyUnderstory} from './canopy-understory.js?v=0.991.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.792.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
@@ -92,6 +93,7 @@ import {foodCourtReturn} from './food-court-return.js?v=0.951.0-palmterrace';
 import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.946.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
+import {tutorialRock} from './tutorial-rock.js?v=0.991.0-dev';
 import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.940.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
@@ -3460,46 +3462,13 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       [149,-91,5.5,4.5,5.5,3],[155,-93,5.3,4,4.1,3],[160,-96,3.7,3.6,3.4,3],
       [162,-92,3,3.4,2.1,2],[158,-88,4,3.3,1.7,2],[155,-84,2.7,2.4,1,1]
     ];
-    // Continuous terraced sandstone under the upper path. The dry arch
-    // uses the same soffit and footprint as the physics slices.
+    // Terraced sandstone under the upper path. The dry arch keeps the
+    // soffit and footprint of the physics slices.
     yield;const R=CN.ridge;
     yield;if(R){
       yield;const portal=group(dec);
       yield;const colors=[0xa46042,0xc07c4e,0xdf965e,0xb9794e,0xe6a66b];
-      yield;for(let row=0;row<5;row++){
-        yield;const pos=[],lo=21+row*1.19,hi=lo+1.24;
-        yield;const q=(x,v,y)=>[x,y,R.centre(x)+v];
-        yield;const quad=(a,b,c,d)=>pos.push(...a,...b,...c,...a,...c,...d);
-        yield;for(let i=0;i<32;i++){
-          yield;const u=-5.8+11.4*i/32,v=-5.8+11.4*(i+1)/32;
-          yield;const bottom=w=>Math.abs(w)<R.half?Math.max(lo,R.soffit(w)):lo;
-          yield;const y0=Math.min(hi,bottom(u)),y1=Math.min(hi,bottom(v));
-          yield;if(y0===hi&&y1===hi)continue;
-          // Small offsets in each bedding plane soften the reveals without
-          // narrowing the collision opening or interrupting the daylight.
-          yield;const edge=(x,w,y)=>{
-            const bevel=.16*Math.cos((y-lo)/1.24*Math.PI*2);
-            return .23*Math.sin(w*.84+row*.73+x)+bevel;
-          };
-          yield;const a=R.x0,b=R.x1;
-          // Leave the opening to the rounded reveal, with the old face
-          // backing only the stone beyond the shoulders.
-          yield;if(u>3.9||v< -3.9)for(const x of [a,b]){
-            quad(q(x+edge(x,u,y0),u,y0),q(x+edge(x,v,y1),v,y1),
-              q(x+edge(x,v,hi),v,hi),q(x+edge(x,u,hi),u,hi));
-          }
-          yield;if(row===4)quad(q(a+edge(a,u,hi),u,hi),q(a+edge(a,v,hi),v,hi),
-            q(b+edge(b,v,hi),v,hi),q(b+edge(b,u,hi),u,hi));
-          yield;if(i===0||i===31){
-            yield;const w=i===0?u:v,y=i===0?y0:y1;
-            yield;quad(q(a+edge(a,w,y),w,y),q(a+edge(a,w,hi),w,hi),
-              q(b+edge(b,w,hi),w,hi),q(b+edge(b,w,y),w,y));
-          }
-        }
-        yield;const mesh=new T.BufferGeometry();
-        yield;mesh.setAttribute('position',new T.Float32BufferAttribute(pos,3));yield;mesh.computeVertexNormals();
-        yield;part(portal,mesh,new T.MeshPhongMaterial({color:colors[row],side:T.DoubleSide}),0,0,0);
-      }
+      yield;ridgeRock(g,R,gAt);
       yield;canopyPortal(portal,R);
       yield;bake(portal);
       // Long, overlapping beds link the existing bluffs. Lower shelves
@@ -3616,7 +3585,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
     });
   }
-  yield;if(CN.outcrop){yield;archRock(g,archStones,gAt)}
+  yield;if(CN.outcrop){yield;yield* archRock(g,archStones,gAt)}
   yield;const oldTurnBake=bake(oldTurn,'Original RidgeTurn');
   yield;if(ridgeSegments.some(r=>r.a[0]===188&&r.b[1]===-118))parkAsset('RidgeTurn',model=>{
     const stone=model.getObjectByName('RidgeTurn'),sprigs=model.getObjectByName('Leaves');
@@ -6900,7 +6869,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   },'0.586.0-dev');
   // The practice pools share one static shell and one movable security grille.
   yield;const yardGate=group(live);
-  yield;let tutorialArt=null,tutorialScreens=null,tutorialHints=null,tutorialSlideGrille=null;
+  yield;let tutorialProof=()=>null,tutorialArt=null,tutorialScreens=null,tutorialHints=null,tutorialSlideGrille=null;
   // Standalone training boards: paint once per actual input-family/layout
   // change, rather than allocating canvases or text per frame.
   function trainingBoard(parent,x,z,yaw,title,width=4.2,wallMount=false){
@@ -7011,6 +6980,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const expected=new Set(Array.from({length:4},(_,i)=>'TutorialBatch_'+i));
       asset.traverse(o=>{if(o.name&&o.children.some(v=>v.isMesh))expected.delete(o.name)});
       if(expected.size)return;
+      tutorialProof=tutorialRockOccluders(tutorialRock(asset),O); // fitted ledges in place of the corridor's stretched sheets
       live.add(asset);
       // Reuse the cheap, matching baked depth silhouette. The authored color
       // meshes don't run another sun pass and the original geometry only draws depth.
@@ -7437,6 +7407,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     if(!p.off){const show=waveShow(camera);if(show){show.final=true;try{waveView?.(p.t,p.cut,show)}finally{show.final=false}}else waveView?.(p.t,p.cut,null)}
     wakes.draw();
   };
+  yield;shell.tutorialOccluders=()=>d.active&&live.visible?tutorialProof():null;
   yield;shell.pondOccluders=()=>d.active&&live.visible?pondSpineProof():null;
   yield;shell.chooseSpatial=(camera,renderer)=>{if(d.active)chooseSpatialBatches([...railCells,shellCells],camera,scene,renderer)};
   yield;galleryOccluders.sort((a,b)=>a.z-b.z);

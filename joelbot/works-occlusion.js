@@ -98,7 +98,38 @@ export function pondSpineOccluders(rock,origin){
     return proof;
   };
 }
-export function worksOccludedRender(renderer,scene,camera,walls,arena,pond){
+// Verified full backing rectangles in the fitted tutorial corridor. The two
+// triangles for each planar quad are front-facing from the corridor. The
+// certificate uses the exact position/index bytes, not collision volumes.
+export function tutorialRockOccluders(rock,origin){
+  const g=rock?.geometry,p=g?.attributes.position,i=g?.index;
+  if(!rock?.isMesh||!p||!i||p.count!==14440||i.count!==59826||
+     !(p.array instanceof Float32Array)||!(i.array instanceof Uint16Array)||
+     byteHash(p.array)!==1047471208||byteHash(i.array)!==3216389811)return ()=>null;
+  const pv=p.version,iv=i.version,material=rock.material;
+  const walls=[
+    {z:Math.fround(123.48),x0:origin+117.2,x1:origin+194.3,y0:9.4,y1:29.4},
+    {z:Math.fround(138.52),x0:origin+101.7,x1:origin+194.3,y0:9.4,y1:29.4},
+    {x:origin+Math.fround(194.52),z0:123.7,z1:138.3,y0:9.4,y1:29.4},
+    {x:origin+Math.fround(101.48),z0:113.3,z1:138.3,y0:9.4,y1:29.4},
+    {x:origin+Math.fround(116.52),z0:101.7,z1:122.8,y0:9.4,y1:29.4}
+  ];
+  return ()=>{
+    if(rock.geometry!==g||g.attributes.position!==p||g.index!==i||p.version!==pv||i.version!==iv||
+       g.drawRange.start!==0||g.drawRange.count!==Infinity)return null;
+    const m=rock.material;
+    if(!m||m!==material||Array.isArray(m)||m.transparent||m.opacity!==1||m.alphaTest||m.alphaHash||m.wireframe||!m.depthTest||!m.depthWrite||!m.colorWrite||
+       (m.side!==T.FrontSide&&m.side!==T.DoubleSide)||m.displacementMap||m.clippingPlanes?.length||
+       (m.onBeforeCompile!==T.Material.prototype.onBeforeCompile&&m.onBeforeCompile[rigid]!==true))return null;
+    let node=rock,top;while(node){if(!node.visible)return null;top=node;node=node.parent}
+    if(!top?.isScene)return null;
+    rock.updateWorldMatrix(true,false);
+    const e=rock.matrixWorld.elements;
+    for(let n=0;n<16;n++)if(e[n]!== (n===12?origin:n%5===0?1:0))return null;
+    return {walls,origin,rock};
+  };
+}
+export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutorial){
   const eye=camera.position,bounds=arena?.bounds;
   const insidePond=pond&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&eye.x>pond.x0&&eye.x<pond.x1&&
     eye.y>pond.y0&&eye.y<pond.y1&&eye.z>pond.z0&&eye.z<pond.z1;
@@ -106,7 +137,11 @@ export function worksOccludedRender(renderer,scene,camera,walls,arena,pond){
     eye.y>bounds.y0+.4&&eye.y<bounds.y1-.2&&eye.z>bounds.z0+.2&&eye.z<bounds.z1-.2;
   // The Crawler arena has separately-authored opaque walls. Do not use a
   // whole rectangle for the torn west gate or the glazed ceiling.
-  if(insidePond)walls=pond.walls;
+  const tx=eye.x-(tutorial?.origin??0);
+  const insideTutorial=tutorial&&tutorial.rock.layers.test(camera.layers)&&!scene.overrideMaterial&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&eye.y>8&&eye.y<29&&
+    ((tx>102.8&&tx<193.2&&eye.z>124.8&&eye.z<137.2)||(tx>102.8&&tx<115.2&&eye.z>102.8&&eye.z<137.2));
+  if(insideTutorial)walls=tutorial.walls.filter((w,k)=>k===0?eye.z>w.z+.75:k===1?eye.z<w.z-.75:k===2?eye.x<w.x-.75:k===3?eye.x>w.x+.75:eye.x<w.x-.75);
+  else if(insidePond)walls=pond.walls;
   else if(insideArena)walls=arena.walls.filter(w=>w.x!==undefined?Math.abs(eye.x-w.x)>.75:Math.abs(eye.z-w.z)>.75);
   else if(!walls?.length||eye.x<=walls[0].x0||eye.x>=walls[0].x1||
      eye.y<=walls[0].y0||eye.y>=walls[0].y1||

@@ -5,6 +5,7 @@ import {bake} from './models.js?v=0.10.0';
 import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.792.0-dev';
 import {courtBed,courtStyle,entryBed,entryFern,entryTint} from './entry-fern.js?v=0.880.0-dev';
 import {clumpShrub,courtShrub} from './canopy-shrub.js?v=0.882.0-dev';
+import {broadLayout,broadleaf} from './canopy-broadleaf.js?v=0.989.0-dev';
 
 // v0.429 Canopy Court understory: ferns, broadleaf aroids, shrubs, sedge and ginger tufts, plus a buttressed shade
 // tree, from the Blender kit Understory.glb (source ../Joelbot/canopy-foliage429/build.py, Understory.blend).
@@ -84,7 +85,7 @@ export function canopyUnderstory(live){
         const blend=blendPair(material,BAND),slide=slidingTree(material,BAND);
         for(const [key,items] of trees){
           if(performance.now()-started>=5)await yieldSlice();
-          tiers.add({name:'Understory '+key,near:src[key].geometry,far:src[key+'Far'].geometry,material,
+          tiers.add({name:'Understory '+key,near:key==='Broad'&&broadLayout(src.Broad.geometry)?broadleaf(src.Broad.geometry):src[key].geometry,far:src[key+'Far'].geometry,material,
             blend:SLIDES.includes(key)?slide:blend,items,casts:true});
         }
         const batch=(parts,mat,name)=>{
