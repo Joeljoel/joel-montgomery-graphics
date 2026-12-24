@@ -1,0 +1,206 @@
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
+import * as T from './vendor/three.module.min.js';
+import {line} from './canopy-south-rock.js?v=0.955.0-canopysouth';
+import {group,part} from './models.js?v=0.10.0';
+
+// The rock that carries the ridge across the river, with both abutments and
+// the shelves stepping down the banks. One mason, one tone, one skin.
+// Visual only: the piers and lintel keep their colliders, and no stone hangs
+// below the mouth line, so the channel and the spring stay open.
+const palette=[0xd08954,0xda9961,0xbf784b,0xdfa066,0xc78251,0xce8e62];
+const STEP=[.92,1.5,.62,1.22,.8,1.66,.7,1.12,.56,1.38];
+const MID=-105,HALF=5.7,SILL=19,CROWN=26.58;
+// Mouth of the arch, looking along the river. Zero beyond the jambs.
+const mouth=z=>{
+  const t=Math.abs(z-MID)/HALF;
+  return t>=1?0:SILL+(CROWN-SILL)*Math.pow(1-t**4,.25);
+};
+// Skewed plan: the south abutment stands downstream of the north one.
+const PLAN=[[144,-117.1],[147.4,-116.9],[148.3,-115.6],[148.4,-111.4],[149.4,-107.6],[149.8,-102.2],[152,-98.7],
+  [152.3,-94.6],[151.2,-93],[145,-92.9],[143.7,-94.3],[143.5,-98.2],[142.3,-102.4],[141.9,-106.6],[140,-110.6],
+  [139.8,-115.2],[140.9,-116.8],[144,-117.1]];
+const oval=(x,z,w,d,seed)=>line(Array.from({length:11},(_,i)=>{
+  const a=(i%10)*Math.PI/5,k=.95+.07*Math.sin(3*a+seed)+.04*Math.cos(2*a-seed);
+  const u=x+w*k*Math.sin(a),v=z-d*k*Math.cos(a);
+  // Bank shelves stop at the jambs; they never step into the mouth.
+  return [u,u>138.5&&u<153.5&&Math.abs(v-MID)<HALF?MID+HALF*Math.sign(z-MID):v];
+}));
+
+const within=(x,z)=>{
+  let hit=false;
+  for(let i=1;i<PLAN.length;i++){
+    const [a,b]=PLAN[i-1],[c,d]=PLAN[i];
+    if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit;
+  }
+  return hit;
+};
+
+export function archRock(parent,shelves,ground){
+  // Skip shelf stones that would lie wholly under turf or inside other rock.
+  const buried=(own,x,z,y)=>y<ground(x,z)-.3||(own&&(
+    (Math.abs(z-MID)>HALF+1&&y<27.6&&within(x+Math.sign(146-x)*-.9,z)&&within(x,z+Math.sign(z-MID)*.9)&&within(x,z-Math.sign(z-MID)*.9))||
+    shelves.some(q=>q!==own&&q[5]>y+.3&&((x-q[0])/q[2])**2+((z-q[1])/q[3])**2<.5)));
+  let seed=9241;
+  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+  const P=[],N=[],C=[],I=[],tint=new T.Color();
+  function skin(rows,col){
+    const m=rows[0].length,pos=rows.flatMap(r=>r.flatMap(p=>p.slice(0,3))),index=[];
+    for(let i=1;i<rows.length;i++)for(let k=1;k<m;k++){
+      const d=i*m+k,c=d-1,b=d-m,a=b-1;
+      index.push(a,b,d,a,d,c);
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    g.setIndex(index);g.computeVertexNormals();
+    const n=g.attributes.normal,shade=rows.flatMap(r=>r.map(p=>p[3])),first=P.length/3;
+    tint.setHex(col);
+    for(let i=0;i<shade.length;i++){
+      P.push(pos[3*i],pos[3*i+1],pos[3*i+2]);N.push(n.getX(i),n.getY(i),n.getZ(i));
+      C.push(tint.r*shade[i],tint.g*shade[i],tint.b*shade[i]);
+    }
+    for(const i of index)I.push(first+i);
+    g.dispose();
+  }
+  // [height, relief, light]: tucked underside, worn belly, rounded upper lip
+  const profile=[[0,0,.44],[.09,.62,.66],[.32,.95,.92],[.68,1,1.04],[.89,.78,1.13],[1,.10,.94]];
+
+  // A closed ring of fitted courses with a worn cap.
+  function mass({path,foot,top,vary,recess,back,under,core,own,scale=1}){
+    const beds=[foot-.3*rand()];
+    for(let i=Math.floor(10*rand());beds.at(-1)<33;i++)beds.push(beds.at(-1)+STEP[i%10]*scale);
+    const phase=6*rand();
+    const level=(j,s)=>beds[j]+scale*(.17*Math.sin(s*.41+j*2.4+phase)+.10*Math.sin(s*.97-j*1.7));
+    function stone(low,high,s0,s1,push){
+      const floor=under?s=>Math.max(low(s),under(s)):low;
+      // End a course where the mouth cuts through it; never bridge the opening.
+      if(under){
+        const n=20,from=s0,d=(s1-s0)/n,open=i=>high(from+d*i)-floor(from+d*i)>.3;
+        let a=0,b=n;
+        while(a<n&&!open(a))a++;
+        while(b>a&&!open(b))b--;
+        // Broken ends: every course stops short of the mouth by its own amount.
+        s0=from+a*d+(a?.5*rand():0);s1=from+b*d-(b<n?.5*rand():0);
+        if(s1-s0<.5)return;
+      }
+      const chip=.34*rand(),L=s1-s0,col=palette[Math.floor(6*rand())],tone=.93+.14*rand();
+      const tilt=.24*scale*(rand()-.5),lean=.16*(rand()-.5),skew=.4*recess*(rand()-.5),wave=6.3*rand();
+      const blunt=Math.min(L*.4,.30+.34*rand()),cuts=[0,.09,L-.09,L];
+      if(L>.8)cuts.push(.28,L-.28);
+      const n=Math.max(1,Math.round((L-.56)/(own?1.5:1.05)));
+      for(let i=1;i<n;i++)cuts.push(.28+(L-.56)*i/n);
+      for(const s of path.stops)if(s>s0+.12&&s<s1-.12)cuts.push(s-s0);
+      cuts.sort((a,b)=>a-b);
+      if([0,.25,.5,.75,1].every(t=>{const s=s0+L*t,[x,z]=path.at(s,0);return buried(own,x,z,high(s)+.12)}))return;
+      skin(cuts.map(c=>{
+        const s=s0+c,u=c/L-.5,edge=Math.min(1,Math.max(0,Math.min(c,L-c))/blunt),round=Math.sqrt(edge*(2-edge));
+        let lo=low(s)+tilt*u,hi=high(s)+tilt*u;
+        if(under&&under(s))lo=Math.max(lo,under(s)+chip+.10*Math.sin(s*2.3+wave)+.10);
+        if(hi-lo<.2)hi=lo+.2;
+        const h=hi-lo,pinch=.12*h*(1-round);
+        const face=-push+skew*u+.08*recess*Math.sin(s*1.9+wave);
+        const at=(v,y,light)=>{const [x,z]=path.at(s,v);return [x,y,z,light]};
+        const row=profile.map(([y,r,light])=>at(
+          Math.min(0,face-recess*(1-r*(.22+.78*round))+lean*recess*(y-.5)),lo+pinch+(h-2*pinch)*y,light*tone*(.80+.20*round)));
+        // The bed top runs back into the mass, closes, and returns underneath.
+        row.push(at(-back,hi-.02,.98*tone),at(-back,lo,.5*tone),[...row[0].slice(0,3),.46*tone]);
+        return row;
+      }),col);
+    }
+    let blocked=[];
+    for(let j=0;j<beds.length-2;j++){
+      const next=[];
+      let s=0;
+      for(const [from,to] of [...blocked,[path.length,path.length]]){
+        while(from-s>.05){
+          let L=(1.25+3.3*Math.pow(rand(),1.3))*Math.max(.72,scale);
+          if(from-s-L<1.1)L=from-s;
+          if(L>5)L*=.56;
+          const mid=s+L/2,rise=top(mid);
+          const tall=beds[j+2]<rise-.4&&L>1.5&&L<3.3&&rand()<.28&&(!next.length||s-next.at(-1)[1]>1.4);
+          const k=tall?j+2:j+1,last=beds[k]>rise-.5*scale;
+          if(beds[j]<rise-.45*scale){
+            const s0=Math.max(0,s-.1),s1=Math.min(path.length,s+L+.1),push=vary*rand()*(tall?.45:1),lift=.32*scale*(rand()-.5);
+            const low=v=>level(j,v)-.10,high=last?v=>top(v)+lift:v=>level(k,v)+.02;
+            if(!tall&&beds[k]-beds[j]>1.15&&L>1.9&&rand()<.45){
+              const cut=.36+.28*rand(),seam=v=>low(v)+(high(v)-low(v))*cut;
+              stone(low,seam,s0,s1,push);
+              stone(v=>seam(v)-.05,high,s0+.16*rand(),s1-.16*rand(),vary*rand());
+            }else stone(low,high,s0,s1,push);
+          }
+          if(tall)next.push([s+.08,s+L-.08]);
+          s+=L;
+        }
+        s=to;
+      }
+      blocked=next;
+    }
+    // Recessed joints and the cap, one continuous sheet from foot to crown.
+    const sheet=[],n=Math.ceil(path.length/.8),inset=vary+recess*.86;
+    for(const s of [...Array.from({length:n+1},(_,i)=>path.length*i/n),...path.stops].sort((a,b)=>a-b)){
+      const [x,z]=path.at(s,-inset),y=top(s)-.2*scale,lo=Math.max(foot-.6,under?under(s)+.05:-9),[cx,cz]=core(x,z);
+      sheet.push([[x,Math.min(lo,y),z,.44],[x,y,z,.6],[x,y,z,.95],[(x+cx)/2,y+.12*scale,(z+cz)/2,1.02],[cx,y+.1*scale,cz,1]]);
+    }
+    skin(sheet,0xc78251);
+  }
+
+  const spine=(x,z)=>[T.MathUtils.lerp(144,148,T.MathUtils.clamp((z+114)/18,0,1)),z];
+  const path=line(PLAN),zAt=s=>path.at(s,-.5)[1];
+  const hump=(z,ends,middle)=>ends+(middle-ends)*(1-T.MathUtils.smoothstep(Math.abs(z-MID),4.4,9.5));
+  mass({path,foot:19.2,under:s=>mouth(zAt(s)),core:spine,vary:.34,recess:.56,back:1.7,
+    top:s=>hump(zAt(s),28.25,28.75)+.26*Math.sin(s*.47)+.16*Math.sin(s*1.13+1)});
+  // Upper beds step back along the crown.
+  const upper=line(PLAN.map(([x,z])=>{const [cx]=spine(x,z);return [cx+(x-cx)*.74,MID+(z-MID)*.86]})),zUp=s=>upper.at(s,-.5)[1];
+  mass({path:upper,foot:27.9,core:spine,vary:.3,recess:.46,back:1.3,scale:.72,
+    top:s=>hump(zUp(s),28.95,30.05)+.18*Math.sin(s*.6+2)+.1*Math.sin(s*1.4)});
+
+  // Vault: bedding grooves run up both jambs and over the crown. Relief is
+  // always cut into the rock, never out toward the water.
+  const edge=(z,side)=>{
+    let best=null;
+    for(let i=1;i<PLAN.length;i++){
+      const a=PLAN[i-1],b=PLAN[i];
+      if((a[1]-z)*(b[1]-z)>0||a[1]===b[1])continue;
+      const x=a[0]+(b[0]-a[0])*(z-a[1])/(b[1]-a[1]);
+      if(best===null||side*(x-best)>0)best=x;
+    }
+    return best;
+  };
+  const vault=[],R=CROWN-SILL,ledges=[];
+  // Blocks of the vault: courses along the curve, broken at uneven joints.
+  for(let p=0;p<1;){
+    const w=.040+.055*rand(),cells=[];
+    for(let x=138-2*rand();x<154;){const l=1.3+2.7*rand();cells.push([x,x+l,.42*rand(),.88+.2*rand()]);x+=l}
+    ledges.push([p,p+w,cells]);p+=w;
+  }
+  const ROWS=132;
+  for(let i=0;i<=ROWS;i++){
+    // Superellipse by angle, so jambs and crown are sampled evenly.
+    const t=i/ROWS,a=Math.PI*t,c=Math.cos(a),q=Math.sin(a),k=Math.pow(c**4+q**4,-.25);
+    const z=MID-HALF*k*c,y=SILL+R*k*q,w=edge(z,-1),e=edge(z,1),row=[];
+    for(let j=0;j<=30;j++){
+      const x=T.MathUtils.lerp(w+.42,e-.42,j/30);
+      const bed=t+.007*Math.sin(x*.9+t*19)+.004*Math.sin(x*2.1),[p0,p1,cells]=ledges.find(l=>bed<l[1])||ledges.at(-1);
+      const [x0,x1,deep,tone]=cells.find(l=>x<l[1])||cells.at(-1);
+      const rim=Math.min((bed-p0)*20,(p1-bed)*20,x-x0,x1-x,.3)/.3,round=Math.sqrt(Math.max(0,rim*(2-rim)));
+      const cut=.03+deep*round+.5*(1-round);
+      row.push([x,y+cut*.8*q,z-cut*c,(.42+.50*round)*tone]);
+    }
+    vault.push(row.reverse());
+  }
+  skin(vault,0xce8e62);
+
+  // Shelves down both banks: [x,z,half width,half depth,foot,top]
+  for(const own of shelves){
+    const [x,z,w,d,foot,top]=own;
+    const small=top-foot<1.6;
+    mass({path:oval(x,z,w,d,x*.7+z),foot,own,core:()=>[x,z],vary:small?.12:.24,recess:small?.26:.4,
+      back:Math.min(w,d)*.5,scale:small?.55:.8,top:s=>top+.12*Math.sin(s*.8+x)});
+  }
+  const geo=new T.BufferGeometry();
+  for(const [key,data] of [['position',P],['normal',N],['color',C]])geo.setAttribute(key,new T.Float32BufferAttribute(data,3));
+  geo.setIndex(I);
+  const name='Canopy Court river arch sandstone';
+  const m=part(group(parent),geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+  m.name=name;m.castShadow=false;
+  return stoneSkin(m,ROCK.natural,name,undefined,0,true);
+}

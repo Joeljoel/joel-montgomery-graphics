@@ -3,7 +3,7 @@ import {group,part,box,bake} from './models.js?v=0.10.0';
 
 // The spring passes through the southern reveal at x146 z-101.
 // Leave the entire water throat below the existing stone soffit clear.
-export function canopyGarden(parent,d,O,bluffs,forest){
+export function canopyGarden(parent,d,O,bluffs,forest,archStones){
   const c=d.canopy;
   if(!c?.outcrop)return;
   const g=group(parent),bud=new T.IcosahedronGeometry(1),leaf=new T.OctahedronGeometry(1);
@@ -45,32 +45,26 @@ export function canopyGarden(parent,d,O,bluffs,forest){
     geo.computeVertexNormals();
     part(g,geo,colour,x,y,z);
   }
-  const tones=[0xc37140,0xea9758,0xffb668,0xd78851];
   for(const b of c.outcrop.slice(0,2)){
     const x=b.x-O,z=b.z,dir=Math.sign(z+105);
     for(let j=0;j<5;j++){
       const y=21.3+j*1.58,u=x+.31*Math.sin(j*3+dir),v=z-dir*j*.46;
-      shelf(u,y-.57,v,4.3,.76,3.03,0x924c31);
-      shelf(u,y,v,4.54,1.62,3.22,tones[(j+1+dir)%4]);
-      if(j%2===0)cluster(u-3.45,y+.66,v+dir*1.28,1.27,j!==0);
+      // canopy-arch-rock.js lays the stone; plants root on its west face.
+      if(j%2===0)cluster(u-3.85,y+.66,v+dir*1.28,1.27,j!==0);
     }
-    cascade(x-3.79,28.65,z-dir*2,12);
+    cascade(x-4.15,28.45,z-dir*2,12);
     cluster(x+2.25,28.61,z-dir*1.35,1.6);
   }
-  // Offset the crown pieces towards the sides of the existing arch.
+  // Offset the crown planting towards the sides of the arch.
   for(const side of [-1,1]){
-    for(const [z,w,y] of [[-108,2.85,28.4],[-104.85,2.24,28.95],[-101.4,2.56,28.57]]){
-      shelf(146+side*2,y,z,2,1.54,w,tones[Math.round(-z)%4]);
-      shelf(146+side*1.87,y+.81,z,1.9,.74,w*.97,0xffba73);
-    }
     cluster(146+side*2.76,29.69,-103.75,1.46);
     cluster(146+side*2.83,29.22,-108,1.35,false);
-    cascade(146+side*3.76,29.64,-106.85,9);
+    cascade(side<0?141.85:149.75,29.0,-106.85,9);
   }
   for(const [x,y,z,s] of [[136,26,-113,1.6],[139,23.1,-110,1.13],[141,22.15,-96,1.35],
     [149,26,-117,1.42],[151,23,-98,1.3],[155,22.31,-98,1.5],[160,23.6,-115,1.63],
     [165,26.92,-116,1.76],[170,25.24,-114,1.95],[174,24.15,-110,1.62]]){
-    shelf(x,y-.39,z,s*1.38,1.21,s*1.3,0xe6944d);
+    archStones.push([x,z,s*1.36,s*1.28,y-1.1,y+.02]);
     shelf(x,y+.06,z,s*1.18,.58,s*1.15,0x76952a);
     cluster(x,y+.22,z,s);
   }

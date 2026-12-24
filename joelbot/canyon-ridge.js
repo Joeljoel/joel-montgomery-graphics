@@ -1,4 +1,4 @@
-import {staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.775.0-dev';
+import {staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.982.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,bake} from './models.js?v=0.10.0';

@@ -74,17 +74,23 @@ async function spatialBatchDeferred(source,label,cell,world,yieldSlice){
   const at=i=>original.index?original.index.getX(i):i;
   source.updateWorldMatrix(true,false);
   const worldMatrix=source.matrixWorld.clone();
+  let lastX=NaN,lastZ=NaN,b=null;
   for(let i=0;i<count;i+=3){
     if(i%1536===0&&yieldSlice.needed())await yieldSlice();
     const ia=at(i),ib=at(i+1),ic=at(i+2);
-    mid.set((p.getX(ia)+p.getX(ib)+p.getX(ic))/3,(p.getY(ia)+p.getY(ib)+p.getY(ic))/3,(p.getZ(ia)+p.getZ(ib)+p.getZ(ic))/3);
+    const ax=p.getX(ia),ay=p.getY(ia),az=p.getZ(ia),bx=p.getX(ib),by=p.getY(ib),bz=p.getZ(ib),cx=p.getX(ic),cy=p.getY(ic),cz=p.getZ(ic);
+    mid.set((ax+bx+cx)/3,(ay+by+cy)/3,(az+bz+cz)/3);
     if(world)mid.applyMatrix4(worldMatrix);
-    const x=mid.x,z=mid.z;
-    const key=Math.floor(x/cell)+','+Math.floor(z/cell);
-    let b=cells.get(key);
-    if(!b){b={indices:[],box:new T.Box3()};cells.set(key,b);}
+    const x=Math.floor(mid.x/cell),z=Math.floor(mid.z/cell);
+    if(x!==lastX||z!==lastZ){
+      const key=x+','+z;b=cells.get(key);
+      if(!b){b={indices:[],box:new T.Box3()};cells.set(key,b)}
+      lastX=x;lastZ=z;
+    }
     b.indices.push(ia,ib,ic);
-    for(const j of [ia,ib,ic])b.box.expandByPoint(v.fromBufferAttribute(p,j));
+    const min=b.box.min,max=b.box.max;
+    min.x=Math.min(min.x,ax,bx,cx);min.y=Math.min(min.y,ay,by,cy);min.z=Math.min(min.z,az,bz,cz);
+    max.x=Math.max(max.x,ax,bx,cx);max.y=Math.max(max.y,ay,by,cy);max.z=Math.max(max.z,az,bz,cz);
   }
   if(cells.size<2)return null;
   for(const [key,b] of cells){

@@ -1,20 +1,20 @@
 import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
-import {shellSpatialBatch} from './shell-spatial.js?v=0.755.0-dev';
+import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.982.0-dev';
+import {shellSpatialBatch} from './shell-spatial.js?v=0.984.0-dev';
 import {pondSpineOccluders} from './works-occlusion.js?v=0.892.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.907.0-dev';
-import {plantedBanks} from './garden-kit.js?v=0.926.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.982.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.786.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.742.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.742.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.618.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.911.0-dev';
-import {replaceRainRock} from './divide-rain-art.js?v=0.775.0-dev';
+import {replaceRainRock} from './divide-rain-art.js?v=0.982.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.760.0-fan1';
@@ -35,10 +35,11 @@ import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev'
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.920.0-dev';
+import {worksUpperWall} from './works-upper-wall.js?v=0.985.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.959.0-staticupload';
-import {dressSummit} from './summit-footings.js?v=0.927.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.982.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
 import {palmGardenBuild} from './palm-garden.js?v=0.967.0-dev';
@@ -48,10 +49,11 @@ import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.742.0-dev';
+import {archRock} from './canopy-arch-rock.js?v=0.986.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.282.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.971.0-dev';
 import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
-import {canyonFloor} from './canyon-ridge.js?v=0.775.0-dev';
+import {canyonFloor} from './canyon-ridge.js?v=0.982.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
 import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.900.0-seam';
@@ -74,7 +76,7 @@ import {raftRock,INSET} from './raft-rock.js?v=0.948.0-staffrocks';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
 import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.948.0-dev';
-import {canopyGarden} from './canopy-garden.js?v=0.406.0-dev';
+import {canopyGarden} from './canopy-garden.js?v=0.986.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
 import {canopyUnderstory} from './canopy-understory.js?v=0.882.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.792.0-dev';
@@ -3419,17 +3421,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   }
   // North bend. The channel runs almost east here. The two banks carry
   // overlapping sandstone ledges, leaving an open throat over the loop.
+  // Shelves and stacks touching the river arch, laid with it in one stone.
+  const archStones=[];
   yield;if(CN.outcrop){
-    yield;const stone=(x,y,z,w,h,d,c,turn=0)=>{
-      const geo=new T.DodecahedronGeometry(1),p=geo.attributes.position;
-      const bevel=v=>Math.sign(v)*Math.pow(Math.abs(v),.63);
-      for(let i=0;i<p.count;i++){
-        const a=p.getX(i),b=p.getY(i),e=p.getZ(i),r=1+.085*Math.sin(x+4*a-2*b+5*e);
-        p.setXYZ(i,w*(bevel(a)*r+b*.08),h*(bevel(b)+.09*a-.07*e),d*bevel(e)*r);
-      }
-      geo.computeVertexNormals();
-      rockPart(part(dec,geo,c,x,y,z),ROCK.natural).rotation.y=turn;
-    };
     yield;const fern=(x,y,z,host=dec)=>{
       for(let i=0;i<7;i++){
         const a=i*2.4,b=part(host,new T.OctahedronGeometry(1),[0x438948,0x78ac42,0x9cc944][i%3],x+.55*Math.cos(a),y+.24,z+.55*Math.sin(a));
@@ -3438,19 +3432,13 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     };
     yield;for(const b of CN.outcrop.slice(0,2)){
       yield;const x=b.x-O,z=b.z,k=Math.sign(z+105);
-      yield;stone(x,21.4,z,4,2.2,2.95,0xac714e,.19);
-      yield;stone(x-.5*k,23.8,z,3.6,1.65,2.8,0xd79863,-.12);
-      yield;stone(x,25.9,z-k,3.7,1.35,3.2,0xb67d58,.28);
-      yield;stone(x+.45*k,27.6,z-2*k,4,1.4,3.7,0xe2ab78,.14);
       yield;fern(x-2,28.65,z-k);
     }
-    yield;stone(146,28.35,-105,3.45,1.75,6.7,0xce8b5c,.21);
-    yield;stone(145,29.65,-104,2.65,.95,4.1,0xe3ac79,.34);
     yield;fern(147,29.7,-108);
     // Taper into the banks independently so the two edges never mirror.
     yield;for(const [x,z,w,h,d] of [[138,-110,3,1.5,2],[141,-112,3,2.35,2.5],[149,-114,2,1.3,1.6],
       [141,-95,3,1.3,2],[151,-98,3.1,2.3,2.2],[155,-98,2.8,1.55,2.1],[159,-99,2,.9,1.5]]){
-      yield;stone(x,21,z,w,h,d,0xc78a60,x*.32);
+      yield;archStones.push([x,z,w,d,19.4,21+h*.9]);
       yield;if(h>1.4)fern(x,21+h*.83,z);
     }
 
@@ -3575,7 +3563,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         yield;fern(x,27.13,z);
       }
     }
-    yield;canopyGarden(g,d,O,bluffs,westGrove.forest);yield;canopyDepth(g,d);
+    yield;canopyGarden(g,d,O,bluffs,westGrove.forest,archStones);yield;canopyDepth(g,d);
     yield;trailStone(g,d);
     yield;canopyRim(g,d,westGrove.forest,oldTurn);
     // The newly authored 156m south wall is one rigid opaque mesh. Keep
@@ -3599,9 +3587,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         return;
       }
       const skyline=stacks===bluffs,seed=x*.73+z;
+      const joinsArch=!skyline&&(z<-107?x<157:z<-88.5&&x<161);
+      if(joinsArch)archStones.push([x,z,w,d,19.8,21.4+h]);
       const base=skyline?17:20.1,step=(h+21.4-base)/n;
       if(skyline)stratum(x,1,z,w,18,d,0x827164,seed);
-      for(let j=0;j<n;j++){
+      if(!joinsArch)for(let j=0;j<n;j++){
         const y=base+j*step,f=1-.29*j/n,dx=.09*w*Math.sin(seed+j),dz=.07*d*Math.cos(seed+j);
         const tone=!j&&!skyline?0x897362:rockTones[(i+2*j)%5];
         stratum(x+dx,y-.34,z+dz,w*f,step+.46,d*f,tone,seed+j);
@@ -3626,6 +3616,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
     });
   }
+  yield;if(CN.outcrop){yield;archRock(g,archStones,gAt)}
   yield;const oldTurnBake=bake(oldTurn,'Original RidgeTurn');
   yield;if(ridgeSegments.some(r=>r.a[0]===188&&r.b[1]===-118))parkAsset('RidgeTurn',model=>{
     const stone=model.getObjectByName('RidgeTurn'),sprigs=model.getObjectByName('Leaves');
@@ -8773,6 +8764,7 @@ function pressureLineView(g,live,d,hardware,player){
     });
   }
   updates.push(worksPitView(live,w,vaporBank,player,O));
+  worksUpperWall(live);
   // A continuous service chase around the room, with lit inspection bays.
   for(const [x,z,a] of [[179,30,Math.PI],[193,12,-Math.PI/2],[179,-6,0]]){
     const bay=group(fixed,x,0,z);bay.rotation.y=a;
