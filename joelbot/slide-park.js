@@ -635,9 +635,15 @@ function attachSupply(park){
     const path=park.rope.map(n=>({x:n.x,y:n.y,z:n.z})),from=h.at.at(-1),to=h.s,length=from-to;
     const dx=h.q.x-p.x,dz=h.q.z-p.z;
     if(Math.hypot(dx,dz)>.05)p.face=Math.atan2(dx,dz);
-    const duration=Math.max(.36,Math.min(1.05,.16+length/WRAP.reelSpeed));
-    park.transfer=owned({kind:'reel',u:0,duration,approach:0,turns:Math.max(1.5,Math.min(5,duration*4.6)),
-      path,at:h.at,from,to,stand:{x:p.x,y:p.y,z:p.z}});
+    else {
+      // Directly astride the strand: turn toward the trailing end instead
+      // of keeping an unrelated heading through the player's body.
+      const next=path[Math.min(path.length-1,h.i+2)];
+      if(Math.hypot(next.x-h.q.x,next.z-h.q.z)>.05)p.face=Math.atan2(next.x-h.q.x,next.z-h.q.z);
+    }
+    const haul=Math.max(.36,Math.min(1.05,.16+length/WRAP.reelSpeed)),duration=haul+.32;
+    park.transfer=owned({kind:'reel',u:0,duration,approach:0,turns:Math.max(1.5,Math.min(5,haul*4.6)),
+      liftAt:.32/duration,grabPoint:h.q,arc:from,path,at:h.at,from,to,stand:{x:p.x,y:p.y,z:p.z}});
     sound('reel');
   }
   // Lay the rope along the snapshot path up to arc length s; the plug lies at s facing back up it.
@@ -710,7 +716,9 @@ function attachSupply(park){
       // plug stays wherever it had reeled to, still a dropped lead that can be picked up.
       if(park.ownsPlug()||park.connected||park.rope.length<2||Math.abs(p.y-tr.stand.y)>.3||near(p,tr.stand)>.35){park.transfer=null;return}
       tr.u=Math.min(1,tr.u+dt/tr.duration);
-      reelTo(tr,tr.from+(tr.to-tr.from)*smooth(tr.u));
+      // Reach for the actual nearby section before winding the tail toward it.
+      const haul=Math.max(0,(tr.u-tr.liftAt)/(1-tr.liftAt));
+      if(haul>0){tr.arc=tr.from+(tr.to-tr.from)*smooth(haul);reelTo(tr,tr.arc)}
       if(tr.u===1){
         park.transfer=null;park.loose=null;park.carrying='plug';
         park.lastDry=park.cableDry(p)?{x:p.x,z:p.z}:{x:restAt.x,z:restAt.z};

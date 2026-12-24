@@ -95,7 +95,10 @@ export function animateRobot(rig){
     const sideFall=tip*(1-forward);
     const dizzy=blend('dizzy',s.dazed?1:0,14);
     const pose=blend('hero',s.hero?1:0,36);
-    const squat=blend('squat',s.crouch||s.hero?1:0,25);
+    const reelPhase=s.transfer?.kind==='reel'?s.transfer:null;
+    const liftAt=reelPhase?.liftAt||.25,ru=reelPhase?.u||0;
+    const reelBend=reelPhase?smooth(ru/(liftAt*.63))*(1-smooth((ru-liftAt*.60)/(liftAt*.70))):0;
+    const squat=blend('squat',Math.max(s.crouch||s.hero?1:0,.81*reelBend),25);
     const fit=s.raft?.ringFit||0;
     const waterSeat=s.raft?.seat||0;
     const seat=waterSeat*(1-fit);
@@ -115,9 +118,10 @@ export function animateRobot(rig){
     const reeling=s.transfer?.kind==='reel';
     const tr=reeling?null:s.transfer,place=tr?.kind==='place'||tr?.kind==='insert';
     const handling=tr?Math.sin(Math.PI*tr.u):0;
-    const cargo=blend('cargo',tr?.kind==='grab'?smooth(tr.u/.38):s.carrying||tr?1:0,26);
-    const crank=blend('crank',reeling?1:0,reeling?30:16);
-    if(reeling)crankAngle=tau*s.transfer.turns*s.transfer.u;
+    const cargo=blend('cargo',reeling?smooth((ru-.73)/.19):tr?.kind==='grab'?smooth(tr.u/.38):s.carrying||tr?1:0,26);
+    const reelHaul=reeling?Math.max(0,(ru-liftAt)/(1-liftAt)):0;
+    const crank=blend('crank',reeling?1-smooth((ru-.88)/.12):0,reeling?30:16);
+    if(reeling)crankAngle=tau*s.transfer.turns*reelHaul;
     const surf=blend('surf',s.skim>0&&!s.raft||s.grinding?1:0,21);
     // The stance turns sideways. Put the boots along the rail, one ahead
     // of the other, and adjust their height when reversing on an incline.
@@ -620,19 +624,14 @@ export function animateRobot(rig){
       arm.rotation.z=mix(arm.rotation.z,side*1.24,ringCarry);
       elbow.rotation.x=mix(elbow.rotation.x,-.43,ringCarry);
       if(crank>.001){
-        // One arm swings a wide forward circle at the side, like the spin's outstretched sweep;
-        // the other reaches ahead, guiding the lead in.
-        const a=crankAngle;
-        if(side>0){
-          arm.rotation.x=mix(arm.rotation.x,-.95+.85*Math.cos(a),crank);
-          arm.rotation.z=mix(arm.rotation.z,side*(.95+.5*Math.sin(a)),crank);
-          elbow.rotation.x=mix(elbow.rotation.x,-.18,crank);
-          arm.scale.y+=.16*crank;
-        }else{
-          arm.rotation.x=mix(arm.rotation.x,-1.22+.06*Math.sin(2*a),crank);
-          arm.rotation.z=mix(arm.rotation.z,side*.18,crank);
-          elbow.rotation.x=mix(elbow.rotation.x,-.55,crank);
-        }
+        // Reach down, then keep one glove guiding the lead while the other
+        // takes short hand-over-hand pulls close to the chest, not wide circles.
+        const a=crankAngle,reach=1-reelBend,haul=smooth(reelHaul/.12);
+        const stroke=Math.sin(a)*haul;
+        arm.rotation.x=mix(arm.rotation.x,mix(-.32,side>0?-.82:-.95-.23*stroke,reach),crank);
+        arm.rotation.z=mix(arm.rotation.z,side*mix(.09,-.18+(side<0?.09*Math.cos(a)*haul:0),reach),crank);
+        elbow.rotation.x=mix(elbow.rotation.x,mix(-.05,side>0?-1.02:-.92+.36*stroke,reach),crank);
+        arm.scale.y+=.10*reelBend*crank;
       }
     }
     if(s.ladderY!=null){

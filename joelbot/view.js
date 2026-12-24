@@ -24,9 +24,9 @@ import * as T from './vendor/three.module.min.js';
 import {splashSky} from './splash-sky.js?v=0.828.0-dev-hub1';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.944.0-dev';
+import {playerArt} from './player-art.js?v=0.1018.0-dev';
 import {deathView} from './death-view.js?v=0.834.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.970.0-dev';
+import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.1019.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.742.0-dev';
 import {bossEffects} from './boss-view.js?v=0.742.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.742.0-dev';
@@ -308,9 +308,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1016.0-dev';
-import {landView} from './world.js?v=0.1015.0-dev';
-import {slideParkView} from './demo.js?v=0.1015.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1021.0-dev';
+import {landView} from './world.js?v=0.1019.0-dev';
+import {slideParkView} from './demo.js?v=0.1019.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.

@@ -618,6 +618,63 @@ export function supplyView(root,g,d,scene,p,view={}){
     return links;
   }
   const lieRoll=.32;
+  // The transfer keeps the collision/routing solver authoritative. This
+  // render-only strand lifts exactly the selected point on its laid path,
+  // threads it through the guiding hand and then the pulling hand.
+  const gatherA=new T.Vector3(),gatherB=new T.Vector3();
+  let reelWristA,reelWristB;
+  function gatherRope(tr,raw){
+    const lift=easePull((tr.u-tr.liftAt*.38)/(tr.liftAt*.72));
+    if(lift<=0||!raw?.length||!tr.arc||!tr.grabPoint)return raw;
+    const settle=easePull((tr.u-.89)/.11);
+    // The imported avatar has actual wrists; the procedural elbows are
+    // the same fallback used for the other carried objects.
+    reelWristA??=scene.getObjectByName('LeftWrist');
+    reelWristB??=scene.getObjectByName('RightWrist');
+    if(reelWristA&&reelWristB){
+      reelWristA.localToWorld(gatherA.set(0,-.134,0));
+      reelWristB.localToWorld(gatherB.set(0,-.134,0));
+    }else if(left&&right){
+      left.localToWorld(gatherA.set(0,-.143,.027));
+      right.localToWorld(gatherB.set(0,-.143,.027));
+    }else{gatherA.copy(hand);gatherB.copy(hand)}
+    const {at,path,to,arc}=tr,last=raw.length-1;
+    const links=crank.links??=Array.from({length:raw.length},()=>new T.Vector3());
+    const knot=Math.max(2,Math.min(last-5,Math.round(last*to/arc)));
+    let j=0;
+    for(let i=0;i<=last;i++){
+      const s=i<=knot?to*i/knot:to+(arc-to)*(i-knot)/(last-knot);
+      while(j<path.length-2&&at[j+1]<s)j++;
+      const f=T.MathUtils.clamp((s-at[j])/(at[j+1]-at[j]||1),0,1);
+      const v=links[i].set(path[j].x,path[j].y,path[j].z).lerp(ready.set(path[j+1].x,path[j+1].y,path[j+1].z),f);
+      const weight=lift*easePull(1-Math.abs(s-to)/1.05);
+      v.lerp(gatherA,weight);
+      if(i>knot){
+        const span=Math.min(.43,(arc-to)*.56);
+        const guide=lift*easePull(1-Math.abs(s-to-span)/.30)*easePull((s-to)/.13);
+        v.lerp(gatherB,guide);
+      }
+      v.lerp(raw[i],settle);
+    }
+    // Keep the connection at the guiding palm even when sample spacing
+    // changes; at the very end it smoothly rejoins the held plug strand.
+    links[knot].copy(tr.grabPoint).lerp(gatherA,lift).lerp(raw[knot],settle);
+    // A short slack bight hangs between the two moving gloves. Draw the
+    // leading approach around the near hip rather than across the torso.
+    const fwdX=Math.sin(p.face),fwdZ=Math.cos(p.face),sideX=Math.cos(p.face),sideZ=-Math.sin(p.face);
+    const loop=lift*(1-settle)*easePull((arc-to)/.72);
+    const sideSign=(gatherA.x-p.x)*sideX+(gatherA.z-p.z)*sideZ>=0?1:-1;
+    ready.set(p.x+sideSign*.48*sideX+.10*fwdX,gatherA.y-.09,p.z+sideSign*.48*sideZ+.10*fwdZ);
+    links[knot-1].lerp(ready,loop*.83);
+    for(let k=1;k<=3;k++){
+      const v=k/3;
+      ready.copy(gatherA).lerp(gatherB,v);
+      const sag=Math.sin(Math.PI*v);
+      ready.y-=.20*sag;ready.x+=.18*fwdX*sag;ready.z+=.18*fwdZ*sag;
+      links[knot+k].lerp(ready,loop);
+    }
+    return links;
+  }
   function pose(pos,yaw,roll=0){plug.position.copy(pos);plug.rotation.set(0,yaw,roll)}
   const draw=(a=1,arm,length,cinemaCable=false,frame)=>{
     const owned=d.transfer?.owner&&d.transfer.owner!==d.self?null:d.transfer;
@@ -713,7 +770,7 @@ export function supplyView(root,g,d,scene,p,view={}){
         // The solver still retraces every wrap. Dampen link-to-link
         // heading changes and take the last reach into the actual gloves.
         if(crank?.transfer!==owned)crank={transfer:owned,from:plug.position.clone(),rotation:plug.quaternion.clone()};
-        const t=owned.u,lift=easePull((t-.68)/.32),start=easePull(t/.18);
+        const t=owned.u,lift=easePull((t-.72)/.28),start=easePull(Math.max(0,t-owned.liftAt)/.16);
         const skid=Math.sin(Math.PI*t);
         plug.position.copy(crank.from).lerp(seat.set(end.x,end.y+PLUG.lie,end.z),start);
         plug.position.y+=.085*skid+.035*Math.sin(owned.turns*2*Math.PI*t)*skid;
@@ -722,6 +779,7 @@ export function supplyView(root,g,d,scene,p,view={}){
         crank.rotation.slerp(qb,1-Math.exp(-22*elapsed));
         plug.quaternion.copy(crank.rotation).slerp(qa.setFromAxisAngle(yAxis,p.face+Math.PI),lift);
         plug.scale.setScalar(1-.22*lift);
+        rope=gatherRope(owned,rope);
       }else pose(seat.set(end.x,end.y+PLUG.lie,end.z),end.yaw,lieRoll);
       if(end.rest)rope=d.restRope;
     }

@@ -42,7 +42,7 @@ import {contactIdle} from './rare-idles.js?v=0.689.0-dev';
 // Keep the original pose solver, effect sockets and hologram. The GLB already
 // incorporates the rest scales of the old helmet, torso and hands.
 export function playerArt(rig,animate,finish){
-  let drink,wrist;
+  let drink,wrist,rightWrist;
   const food=snackArt(rig.root);
   const left=rig.limbs.find(q=>q.side>0);
   const rare=rareProps(rig);
@@ -56,7 +56,7 @@ export function playerArt(rig,animate,finish){
     if(selection)fit(selection);
     rig.root.add(asset);
     rig.pivot.visible=false;
-    wrist=asset.getObjectByName('LeftWrist');
+    wrist=asset.getObjectByName('LeftWrist');rightWrist=asset.getObjectByName('RightWrist');
     rare.avatar(asset);skin=asset;
     dress=fit;update=follow;
   },'0.310.0-dev');
@@ -79,6 +79,7 @@ export function playerArt(rig,animate,finish){
       rig.head.rotation.y+=weight*.17*up;
     }
     update?.(p,s);if(skin&&frame.rare)contactIdle(skin,rig,frame.rare);
+    rig.pocket.fitHands(rightWrist,wrist);
     food(s,wrist||fallback,!!wrist);
     if(rig.lounge>0){
       drink??=cooler(rig.root);

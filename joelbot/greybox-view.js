@@ -106,7 +106,7 @@ import {crowdView,viewCamera} from './crowd.js?v=0.960.0-farmatrix';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1015.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1019.0-dev';
 import {palm,sunWheelFrame} from './world.js?v=0.1013.0-dev';
 import {sunWheelCars} from './wheel-cars.js?v=0.1013.0-dev';
 
@@ -7056,7 +7056,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;extra.root.visible=false;
   yield;const lip=d.orange.next.path(1);
   // Cinematic extras never join the playable patrols or the guest simulation.
-  yield;const rush=group(live),escape=group(live);
+  yield;const rush=group(live),escape=group(live);rush.name='Opening entrance enemy rush';escape.name='Opening scripted evacuation';
   // Reverse-angle set dressing, clear of both files of runners.
   yield;const pass=group(live),facet=new T.DodecahedronGeometry(1);
   yield;for(const side of [-1,1])for(let i=0;i<7;i++){
@@ -7094,7 +7094,10 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     pass.visible=a>=6.6&&a<10.98;
     rush.visible=a>=8.46&&a<10.98;
     escape.visible=a>=10.98&&a<14.8;
-    ambient.visible=a<10.98;
+    // This reverse-angle enemy-rush cut looks past Joelbot into the entrance.
+    // Switch off the unscripted park extras on the edit, not mid-shot.
+    // The rush and evacuation doubles remain independent in the live group.
+    ambient.visible=a<8.46;
     waterPanic.visible=a>=27.34&&a<30.98;
     if(waterPanic.visible){
       fountainPatrol??=['basic','spring','armour','helmet','flyer','basic'].map(k=>patrol(waterPanic,k,false,'splash'));

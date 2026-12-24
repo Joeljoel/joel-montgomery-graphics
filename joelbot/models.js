@@ -1,6 +1,6 @@
 import {coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {animateRobot} from './animation.js?v=0.821.0-dev';
+import {animateRobot} from './animation.js?v=0.1019.0-dev';
 import {finish} from './lighting.js';
 import {glbFace,proceduralVisor} from './enemy-face.js?v=0.323.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -472,15 +472,102 @@ export function hatArcade(screen){
 }
 export const hatScenes=[1,2,3,4,5];
 
+// Pocket arcade. A mirrored shoulder flows into each swept palm rest.
+// Profiles run in X/Z from the player-facing edge to the projector lip.
+let pocketKit;
+function pocketShell(){
+  const edge=[[0,-110],[110,-110],[145,-113],[164,-120],[185,-138],[201,-151],
+    [219,-157],[236,-157],[250,-152],[263,-143],[274,-129],[280,-113],
+    [282,-92],[278,-52],[270,-7],[259,39],[250,65],[238,83],[221,96],
+    [202,103],[180,106],[153,106],[111,103],[0,103]];
+  const outline=edge.concat(edge.slice(1,-1).reverse().map(([x,z])=>[-x,z]));
+  const navy=0x10213d,ivory=0xffebc3,amber=0xff7315,N=outline.length;
+  // Height, inset and bevel normal angle. The narrow waist is a rubber seam.
+  const rows=[[-59,34,-90],[-55,18,-58],[-45,7,-33],[-31,1,-12],
+    [-13,0,0],[-8,3,0],[1,3,0],[6,0,0],[23,1,9],[37,6,32],[47,15,56],[51,28,90]];
+  const positions=[],normals=[],colors=[],tint=new T.Color();
+  const points=outline.map(([x,z],i)=>{
+    const a=outline[(i+N-1)%N],b=outline[(i+1)%N];
+    const n=new T.Vector2(b[1]-a[1],a[0]-b[0]).normalize();
+    return rows.map(([h,r,angle])=>{
+      const t=angle*Math.PI/180;
+      return [(x-n.x*r)/1000,h/1000,(z-n.y*r)/1000,n.x*Math.cos(t),Math.sin(t),n.y*Math.cos(t)];
+    });
+  });
+  function tri(c,a,b,d){
+    tint.setHex(c);
+    for(const v of [a,b,d]){
+      positions.push(v[0],v[1],v[2]);normals.push(v[3],v[4],v[5]);
+      colors.push(tint.r,tint.g,tint.b);
+    }
+  }
+  for(let i=0;i<N;i++){
+    const a=points[i],b=points[(i+1)%N],wing=Math.abs(outline[i][0]+outline[(i+1)%N][0])>346;
+    for(let j=1;j<rows.length;j++){
+      const color=j<=4?boot:j<=6?navy:wing?amber:ivory;
+      tri(color,a[j-1],a[j],b[j]);tri(color,a[j-1],b[j],b[j-1]);
+    }
+  }
+  // Triangulate the concave grip cut-ins rather than capping with a fan.
+  for(const j of [0,rows.length-1]){
+    const cap=points.map(row=>row[j]);
+    for(const [a,b,c] of T.ShapeUtils.triangulateShape(cap.map(v=>new T.Vector2(v[0],v[2])),[])){
+      tri(j?ivory:boot,cap[a],cap[j?c:b],cap[j?b:c]);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  for(const [key,data] of Object.entries({position:positions,normal:normals,color:colors}))
+    geo.setAttribute(key,new T.Float32BufferAttribute(data,3));
+  return geo;
+}
+const projectorX=.043,projectorY=.070,projectorZ=.053;
+function buildPocketKit(){
+  const keys=new T.Group(),lights=new T.Group(),ink=0x0c1d36,slate=0x395270;
+  const key=(g,c,x,y,z,w,h,d,r)=>part(g,new RoundedBoxGeometry(w,h,d,1,r),c,x,y,z);
+  function disc(c,x,z,y,r,h,base=r){
+    part(keys,new T.CylinderGeometry(r,base,h,16),c,x,y,z);
+  }
+  for(const s of [-1,1]){
+    // Raised control beds and a grippy orange shoulder over each glove.
+    disc(boot,s*.162,-.004,.052,.069,.009,.075);
+    key(keys,orange,s*.221,.042,-.067,.073,.043,.147,.021).rotation.y=-s*.17;
+    key(keys,ink,s*.204,.002,.097,.076,.039,.026,.012).rotation.y=s*.25;
+    disc(ink,s*projectorX,projectorZ,.058,.032,.016,.037);
+    disc(slate,s*projectorX,projectorZ,.067,.026,.006);
+    disc(ink,s*projectorX,projectorZ,.070,.021,.003);
+    part(lights,new T.CylinderGeometry(.016,.016,.002,16),0xffffff,s*projectorX,projectorY+.002,projectorZ);
+  }
+  // Recessed four-way rocker under the left thumb, stepped analogue stick below.
+  key(keys,shell,.162,.068,-.004,.102,.023,.035,.007);
+  key(keys,shell,.162,.069,-.004,.035,.023,.102,.007);
+  disc(slate,.162,-.004,.081,.012,.003);
+  disc(ink,.084,-.053,.056,.037,.011,.042);
+  disc(slate,.084,-.053,.070,.018,.021);
+  disc(boot,.084,-.053,.086,.032,.015,.026);
+  disc(orange,.084,-.053,.094,.024,.004);
+  for(const [x,z,c] of [[0,.034,gold],[-.034,0,orange],[0,-.034,0x13deeb],[.034,0,shell]]){
+    disc(ink,x-.162,z-.004,.058,.022,.006);
+    disc(c,x-.162,z-.004,.069,.016,.018,.019);
+  }
+  key(keys,boot,0,.054,.051,.159,.014,.085,.007);
+  key(keys,ink,0,.054,-.044,.058,.012,.032,.006);
+  key(keys,orange,0,.062,-.044,.041,.008,.018,.004);
+  key(keys,ink,0,.015,.104,.176,.045,.013,.006);
+  box(lights,0xffffff,0,.015,.111,.119,.012,.002);
+  const controls=bake(keys),glow=bake(lights);
+  const geo=mergeGeometries([pocketShell(),controls.geometry]);
+  const body=new T.Mesh(geo,controls.material);
+  body.material.shininess=32;body.material.specular.setHex(0x292b33);
+  return [body,new T.Mesh(glow.geometry,new T.MeshBasicMaterial({color:0x63ffff}))];
+}
+
 // A flat arcade scene projected above the controller, chosen by headwear.
 function pocketGame(root){
   const pad=group(root),screen=group(root);
   pad.name='Controller';screen.name='Hologram';
-  box(pad,boot,0,0,0,.41,.11,.21,.046);
-  for(const side of [-1,1]){
-    ball(pad,side>0?0xff3981:0x37e5ff,.19*side,-.01,.02,.093,.077,.14);
-    rod(pad,shell,.115*side,.062,0,.048,.036);
-  }
+  pocketKit??=buildPocketKit();
+  for(const mesh of pocketKit)pad.add(mesh.clone());
+  const origin=new T.Vector3(),ray=new T.Vector3(),up=new T.Vector3(0,1,0);
   const neon=new T.MeshBasicMaterial({color:0x74ffff});
   const sky=new T.MeshBasicMaterial({color:0x21caff});
   for(const side of [-1,1]){
@@ -495,7 +582,23 @@ function pocketGame(root){
     beam.castShadow=false;beams.push(beam);
   }
   let arcade;
-  return (sit,age,time,head)=>{
+  const palms=[new T.Vector3(),new T.Vector3()],wrists=[new T.Vector3(),new T.Vector3()];
+  const xAxis=new T.Vector3(),yAxis=new T.Vector3(),zAxis=new T.Vector3(),centre=new T.Vector3();
+  const target=new T.Quaternion(),basis=new T.Matrix4();
+  function beamPose(){
+    for(let i=0;i<2;i++){
+      const beam=beams[i],dx=(i?1:-1)*.4;
+      beam.visible=screen.visible;
+      if(!beam.visible)continue;
+      origin.set(i?projectorX:-projectorX,projectorY+.003,projectorZ)
+        .multiply(pad.scale).applyQuaternion(pad.quaternion).add(pad.position);
+      ray.set(dx,screen.position.y-.41,1.13).sub(origin);
+      beam.position.copy(origin).addScaledVector(ray,.5);
+      beam.scale.y=ray.length();
+      beam.quaternion.setFromUnitVectors(up,ray.normalize());
+    }
+  }
+  const update=(sit,age,time,head)=>{
     const show=Math.min(1,Math.max(0,(age-8.5)*3));
     pad.visible=sit>.25;screen.visible=show>0;
     pad.position.set(0,.37+.018*Math.sin(time*15),.39);
@@ -504,19 +607,36 @@ function pocketGame(root){
     screen.position.set(0,1.14+.025*Math.sin(time*4),1.18);
     screen.rotation.x=.12;
     screen.scale.set(show,show*show,show);
-    for(let i=0;i<2;i++){
-      const beam=beams[i],dx=(i?1:-1)*.4;
-      beam.visible=screen.visible;
-      if(!beam.visible)continue;
-      const dy=screen.position.y-.41-pad.position.y;
-      beam.position.set(dx/2,pad.position.y+dy/2,.76);
-      beam.scale.y=Math.hypot(dx,dy,.74);
-      beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(dx,dy,.74).normalize());
-    }
+    beamPose();
     if(!screen.visible)return;
     if(!arcade&&typeof document!=='undefined')arcade=hatArcade(screen);
     arcade?.(hatScenes.includes(head)?head:0,age-8.5);
   };
+  // Fit the rigid device to the imported avatar's actual two palms after
+  // its pose is copied. Both the midpoint and the basis track the hands.
+  // Use a fixed width, not a continuously stretching mesh.
+  update.fitHands=(right,left)=>{
+    if(!pad.visible||!right||!left)return;
+    const sit=pad.scale.y,w=Math.min(1,Math.max(0,(sit-.25)/.5));
+    for(let i=0;i<2;i++){
+      const hand=i?left:right;
+      root.worldToLocal(hand.localToWorld(palms[i].set(0,-.134,0)));
+      root.worldToLocal(hand.localToWorld(wrists[i].set(0,0,0)));
+    }
+    xAxis.subVectors(palms[1],palms[0]).normalize();
+    zAxis.copy(palms[0]).add(palms[1]).sub(wrists[0]).sub(wrists[1]);
+    zAxis.addScaledVector(xAxis,-zAxis.dot(xAxis));
+    if(zAxis.lengthSq()<1e-5)return;
+    zAxis.normalize();yAxis.crossVectors(zAxis,xAxis).normalize();
+    if(yAxis.y<0){yAxis.negate();zAxis.negate()}
+    target.setFromRotationMatrix(basis.makeBasis(xAxis,yAxis,zAxis));
+    centre.copy(palms[0]).lerp(palms[1],.5).addScaledVector(zAxis,.075*sit);
+    pad.position.lerp(centre,w);
+    pad.quaternion.slerp(target,w);
+    pad.scale.x=sit*(1+.10*w);
+    beamPose();
+  };
+  return update;
 }
 
 export function robot(scene,skin){
