@@ -205,7 +205,7 @@ export function* palmGardenBuild(root,tufts=[],gate=null){
   yield* cliff(-150,-6,-150,-21,11.96,18,1.12,3);
   yield* finish();
   yield* cliff(-130,-13.36,-111,-13.36,11.97,19,.79,3);
-  // The near bank ledges (raft-rock.js) stand in front of this sheet. It stays as their planting bed.
+  // The near bank panels (raft-panels.js) stand in front of this sheet. It stays as their planting bed.
   const sheet=positions.length;
   yield* cliff(-130,-13.6,-130,-21,11.98,18,.82,3);
   for(let i=sheet;i<positions.length;i+=3)if(isRock[i/3])positions[i]=Math.min(positions[i],-130.24);
@@ -299,7 +299,10 @@ export function* palmGardenBuild(root,tufts=[],gate=null){
     [-149.89,14.62,-20.8,2.22,2.63,2.52],[-149.9,13.18,-9.31,1.08,1.62,2.7],
     [-96.2,17.78,-17.91,2.68,1.19,.89],[-84.67,12.36,-6.98,1.81,1.62,1.05]
   ]){
-    yield;const lump=positions.length,bank=spur(x,y,z,rx,ry,rz),seat=p=>bank?bank.seat(p):p;
+    yield;const lump=positions.length,bank=spur(x,y,z,rx,ry,rz);
+    // Two lumps back onto the raft crossing's near bank panels. Their beds keep clear of the far side.
+    const backed=z===-13.04||z===-13.28;
+    const seat=p=>{const q=bank?bank.seat(p):p;if(backed)q.z=Math.max(q.z,-12.55);return q};
     if(x===-84.67)staffLump=[lump,positions.length];
     if(z===-5.98||z===-6)fold(lump,positions.length,2,-6.45,true);
     const o=seat(new v(x,y+ry*.87,z));

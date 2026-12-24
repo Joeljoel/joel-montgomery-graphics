@@ -30,7 +30,7 @@ import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.970.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.742.0-dev';
 import {bossEffects} from './boss-view.js?v=0.742.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.742.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.793.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.959.0-staticupload';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
@@ -308,7 +308,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1006.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1010.0-dev';
 import {landView} from './world.js?v=0.947.0-dev';
 import {slideParkView} from './demo.js?v=0.947.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
@@ -1563,13 +1563,31 @@ export function createView(game){
     const gallery=track&&track.sample(player);
     // A missed jump: the lens hangs back above him and tips down into the pit.
     // It eases out if he recovers, and cuts only behind the reset fade.
-    if(track&&track.cuts!==pitCut){pitCut=track.cuts;pitView=0}
+    if(track&&track.cuts!==pitCut){pitCut=track.cuts;pitView=pipeView=0}
     pitView+=((track?.fall?1:0)-pitView)*(1-Math.exp(-dtLook*(track?.fall?5:6)));
     if(gallery){
       const down=smooth(pitView),t=Math.max(smooth(gallery.blend),down),a=gallery.yaw;
       const focus=new T.Vector3(player.x,player.y+1.14-1.85*gallery.lookDown-3.6*down,player.z);
       const dist=12.4+1.6*gallery.lookDown-4.4*down;
       const goal=focus.clone().add(new T.Vector3(Math.sin(a)*dist,2.7+9.4*down,Math.cos(a)*dist));
+      const from=camera.quaternion.clone();
+      camera.position.lerp(goal,t);camera.lookAt(focus);camera.quaternion.slerp(from,1-t);
+      lens+=(Math.min(75,49/Math.min(1,camera.aspect))-lens)*t;
+    }
+    // Transfer pipe. Pick up the wall lens where the inlet leaves it, run
+    // alongside the trunk, then swing round before the riser so its bend never
+    // stands in front of the crossing. The follow camera shares the last
+    // heading, so the drop onto the drain only settles in distance.
+    const conduit=track&&game.demo.works.pipe;
+    if(conduit){pipeView=1;pipeEnd=smooth(Math.min(1,conduit.age/2.4))}
+    else pipeView=track&&!gallery?Math.max(0,pipeView-dtLook/.8):0;
+    if(pipeView){
+      const t=smooth(pipeView),swing=smooth(Math.min(1,Math.max(0,(pipeEnd-.27)/.38)));
+      const a=game.demo.works.outletYaw*swing,dist=12.4+1.1*swing;
+      const focus=new T.Vector3(player.x,player.y+1.14-.3*swing,player.z);
+      const goal=focus.clone().add(new T.Vector3(Math.sin(a)*dist,2.7+1.9*swing,Math.cos(a)*dist));
+      // Stay under the hinged mesh canopy and look up past its corner.
+      goal.y-=Math.max(0,goal.y-27.1)*swing;
       const from=camera.quaternion.clone();
       camera.position.lerp(goal,t);camera.lookAt(focus);camera.quaternion.slerp(from,1-t);
       lens+=(Math.min(75,49/Math.min(1,camera.aspect))-lens)*t;
@@ -1724,7 +1742,7 @@ export function createView(game){
   }
   // Build the added cast and draw each happy shot once, a few pixels wide, under the walk-up
   // (or under the first shot in a replay). The cuts then need no new art or shaders.
-  let pitView=0,pitCut=0;
+  let pitView=0,pitCut=0,pipeView=0,pipeEnd=0;
   let warmFor=null,warmStep=0,warmWait=0,warmFrame=0;
   function warmMontage(s,shot){
     const m=shell?.montage;

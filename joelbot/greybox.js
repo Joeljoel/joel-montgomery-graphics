@@ -6743,7 +6743,13 @@ function pumpGallery(d,bed){
           if(d.aboard(p,t.returnStart)||d.aboard(p,t.shuttle))return ['Ride the shuttle to the right',t.returnEnd];
           return ['Step onto the blue water jet',t.well];
         }
-        if(p.z<t.turn2.z+3)return ['Ride the lift · Drop into the pipe',w.mouth];
+        if(p.z<t.turn2.z+3){
+          if(p.x>t.baffle.x&&p.y>25)return ['Drop into the lift shaft',t.pocket];
+          if(p.x>t.baffle.x)return ['Slide under the baffle',t.hoist];
+          if(t.express.phase==='rise'&&Math.abs(p.x-t.hoist.x)<2.2)return ['Hold on',t.last];
+          if(p.y<25)return [t.express.phase==='return'?'Lift coming down':'Stand on the express lift',t.hoist];
+          return ['Drop into the pipe',w.mouth];
+        }
         if(p.x>t.line.x-2.6)return ['Pass the crushers between slams',t.turn2];
         return ['Descend the wall platforms',t.turn1];
       }
@@ -7169,6 +7175,7 @@ function worksArena(w,d,block){
   return A;
 }
 function pressureLine(w,d,block){
+  const ease=t=>t*t*(3-2*t);
   const {dx,dz}=w.site,O=d.origin+dx;
   block(153,12,20,36,8,'works');
   block(153,31,20,2,33);
@@ -7237,8 +7244,55 @@ function pressureLine(w,d,block){
   block(190.35,24.14,4.6,.65,32,'pumpWall',20.45);
   const vents=[17.7,10.1].map((z,i)=>({z:z+dz,delay:i*1.85,warn:false,jet:0}));
   const turn2=deck(190.35,-2.5,5.3,5.3,27.5);
-  const pocket=deck(184.25,-2.5,4.65,4.8,24.4);
-  const hoist=deck(178.35,-2.5,4.15,4.8,24.25,6.25,2.2);
+  // Intake shaft. Drop off the north bend, slide under the hanging baffle and
+  // ride the express lift back up past the bend to the pipe. A standing body
+  // meets the baffle; only an actual slide fits. It hangs higher than any
+  // jump from the bend, and the closed ends keep a long slide on the floor.
+  const pocket=deck(183.425,-2.5,8.45,4.8,19.2);
+  const hoist=deck(177.05,-2.5,4,4.8,19.2,11.3);
+  const baffle=block(183.1,-2.5,.6,4.8,34,'slideBaffle',20.42);
+  baffle.base=20.42;baffle.stand=1.44;baffle.gallery=true;baffle.noClimb=true;
+  for(const [x,top] of [[187.95,27],[174.75,29.9]])
+    Object.assign(block(x,-2.5,.5,4.8,top,'pumpWall',18.6),{noClimb:true});
+  // A held footfall starts the lift. It gathers speed, brakes just short of
+  // the stops and lets go of the rider with the speed that is left.
+  const express=hoist.express={phase:'ready',age:0,charge:0,up:.9,top:12,brake:.42,out:7.2};
+  express.climb=t=>{
+    const e=express,s=u=>u*u*u-u*u*u*u/2,run=e.up*e.top/2,stop=e.brake*(e.top+e.out)/2;
+    const cruise=(hoist.hi-hoist.lo-run-stop)/e.top;
+    e.time=e.up+cruise+e.brake;
+    if(t<e.up)return e.up*e.top*s(t/e.up);
+    if(t<e.up+cruise)return run+e.top*(t-e.up);
+    const u=Math.min(1,(t-e.up-cruise)/e.brake);
+    return run+e.top*cruise+e.brake*(e.top*u-(e.top-e.out)*s(u));
+  };
+  express.climb(0);
+  const runExpress=(p,dt)=>{
+    const e=express,b=hoist,oldH=b.h;let aboard=d.aboard(p,b),toss=false;
+    e.age+=dt;
+    if(e.phase==='ready'){
+      e.charge=aboard&&Math.abs(p.x-b.x)<1.8?Math.min(1,e.charge+dt/.45):Math.max(0,e.charge-dt/.2);
+      if(e.charge===1){e.phase='rise';e.age=0}
+    }else if(e.phase==='rise'){
+      b.h=Math.min(b.hi,b.lo+e.climb(e.age));
+      // The deck outruns a jump. Meet the boots from below, never pass them.
+      if(!aboard&&Math.abs(p.x-b.x)<b.w/2+.16&&Math.abs(p.z-b.z)<b.d/2+.16&&p.y>=oldH-.02&&p.y<=b.h){
+        aboard=true;p.vy=Math.max(p.vy,0);
+      }
+      if(e.age>=e.time){b.h=b.hi;e.phase='top';e.age=e.charge=0;toss=aboard}
+    }else if(e.phase==='top'){
+      // Wait for the landing. The deck never leaves from under a rider.
+      if(aboard)e.age=Math.min(e.age,.6);
+      if(e.age>1.5){e.phase='return';e.age=0}
+    }else{
+      const u=Math.min(1,e.age/2.1);
+      b.h=b.hi-(b.hi-b.lo)*ease(u);
+      if(u===1){e.phase='ready';e.age=e.charge=0}
+    }
+    if(aboard)p.y=b.h;
+    motionCue(b,e.phase==='rise'||e.phase==='return');
+    return toss;
+  };
   const last=deck(172.6,-2.5,4.8,4.8,30.5);
   // Project onto a rounded centreline. A wider, concentric easing zone
   // turns the camera before the feet enter each quarter circle.
@@ -7254,7 +7308,7 @@ function pressureLine(w,d,block){
     const t=(p.vy+Math.sqrt(p.vy*p.vy+48*Math.max(0,drop)))/24;
     return Math.abs(p.x+p.vx*t-b.x)<b.w/2+.8&&Math.abs(p.z+p.vz*t-b.z)<b.d/2+.8;
   });
-  const track=w.perimeter={pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,returnStart,returnEnd,shuttle,vents,
+  const track=w.perimeter={pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,baffle,express,returnStart,returnEnd,shuttle,vents,
     endFall(p){if(!track.fall)return;fallCue('reset',p);track.fall=null;track.cuts++},
     sample(p){
       const fall=track.fall;
@@ -7271,7 +7325,9 @@ function pressureLine(w,d,block){
       const arc=(1-(1-k*k*(3-2*k))*(upper?mix*mix*(3-2*mix):1))*Math.PI/2;
       const depth=x>=r?-z:z>=r?-x:Math.hypot(r-x,r-z)-r;
       return {yaw:Math.PI+(upper?Math.PI-arc:arc),tx:Math.cos(turn),tz:-Math.sin(turn),
-        lookDown:upper?0:Math.max(0,Math.min(1,(p.z-south+3)/3))*Math.max(0,Math.min(1,(east-p.x)/5)),
+        lookDown:upper?
+          // Show the shaft floor before the drop, then level out for the slide.
+          1.5*Math.max(0,Math.min(1,(O+190-p.x)/1.8))*Math.max(0,Math.min(1,(p.x-O-183)/1.2))*Math.max(0,Math.min(1,(p.y-20.6)/5)):Math.max(0,Math.min(1,(p.z-south+3)/3))*Math.max(0,Math.min(1,(east-p.x)/5)),
         error:depth,blend:upper?1:Math.min(1,(p.x-O-165.1)/3)};
     }
   };
@@ -7312,12 +7368,15 @@ function pressureLine(w,d,block){
     ...Array.from({length:5},(_,i)=>[165.5+2.5*Math.cos(i*Math.PI/8),-2.5,25.4-2.5*Math.sin(i*Math.PI/8)]),
     [164.5,-2.5,22.9],[161,-2.5,22.9],[153,-2.5,22.9],[146,-2.5,22.9],[141.6,-2.5,23.6],[140.2,-2.5,26.6],
     [140,-3.8,29.4],[140,-7,30],[140,-10.4,29.4],[140,-12.6,27.2],[140,-13,25.2]];
+  // Heading from which the whole swan neck reads side on: its rise, crossing and
+  // outlet. The pipe lens swings here and the drain landing keeps it.
+  w.outletYaw=-.86;
   w.flow=shortFlumePath(w.route.map(([x,z,y])=>[x+O,z+dz,y]));
-  const ease=t=>t*t*(3-2*t);
   const stroke=t=>t<1.1?0:t<3.1?ease((t-1.1)/2):t<4.65?1:t<5?1-((t-4.65)/.35)**2:0;
   w.resetLine=()=>{
     w.clock=0;w.pipe=null;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+9.3;jet.age=2;jet.charge=0;
-    for(const b of lifts){b.h=b.lo;b.audioMoving=false}shuttle.audioMoving=false;
+    for(const b of lifts){b.h=b.lo;b.audioMoving=false}
+    express.phase='ready';express.age=express.charge=0;shuttle.audioMoving=false;
     for(const v of vents){v.warn=false;v.jet=0}
     for(const b of w.pistons){b.h=b.previousH=b.lo;b.thickness=b.h-8;b.warn=false}
     for(const b of w.jaws)b.x=runway.x+b.side*6;
@@ -7345,8 +7404,10 @@ function pressureLine(w,d,block){
     jet.age=Math.min(2,jet.age+dt);
     const standing=jet.age>1.32&&d.aboard(p,well)&&Math.hypot(p.x-well.x,p.z-well.z)<1.68;
     jet.charge=standing?Math.min(1,jet.charge+dt/.52):0;
+    const toss=runExpress(p,dt);
     for(const b of lifts){
-      const aboard=d.aboard(p,b),freight=b===lower||b===hoist,oldH=b.h;
+      if(b===hoist)continue;
+      const aboard=d.aboard(p,b),freight=b===lower,oldH=b.h;
       const t=freight?(w.clock+b.delay)%7:(w.clock+b.delay)%4.8;
       b.h=b.lo+(b.hi-b.lo)*ease(Math.max(0,Math.min(1,freight?(Math.min(t,7-t)-.92)/1.66:(Math.min(t,4.8-t)-.56)/1.28)));
       if(aboard)p.y=b.h;
@@ -7420,6 +7481,7 @@ function pressureLine(w,d,block){
       jet.age=jet.charge=0;
       return 'pressureJet';
     }
+    if(toss)return 'liftToss';
   };
   // Ride the pipe's route at the water's pace, easing in from the point of contact, and leave the
   // OUT nozzle falling straight down onto the drain grate ('pour').
@@ -8121,11 +8183,11 @@ function scrubEncounter(d,win){
   ];
   const backup=['basic','spring','basic','basic'].map(kind=>({
     kind,scrubDrop:true,home:{x:d.origin,y:homeY,h:homeY,z:0,w:22,d:22},
-    hunts:true,dead:true,defeatedAt:-100,generation:0,range:.52,dx:0,lane:0,phase:0,
+    hunts:true,dead:true,defeatedAt:-100,generation:0,range:.52,dx:0,lane:0,phase:0,trail:[],direct:false,routeDue:0,
     entrance:{progress:e=>clamp((e.dropAge-.32)/.66)}
   }));
   function retire(){
-    for(const e of backup)Object.assign(e,{dead:true,entering:false,hunting:false,defeatBreak:null,defeatedAt:-100});
+    for(const e of backup)Object.assign(e,{dead:true,entering:false,hunting:false,defeatBreak:null,defeatedAt:-100,trail:[],direct:false,routeDue:0,anchor:null,stuck:0});
   }
   // Reject the entire footprint and descent column, including overhead scenery.
   const ceiling=d.platforms.filter(q=>q.h>homeY+.15&&q.h-(q.thickness||1.6)<homeY+7.7&&
@@ -8267,12 +8329,16 @@ function scrubEncounter(d,win){
         d.sentries.some(o=>o!==e&&!o.dead&&Math.hypot(x-o.x,z-o.z)<2.6))continue;
       Object.assign(e.home,{x,z});
       Object.assign(e,{x,z,y:homeY+6.4,dropAge:0,entering:true,stuck:0,hunting:false,routeDue:0,
-        generation:e.generation+1,trail:[],anchor:null,stun:0,brace:0,laugh:0,travel:0,alert:0,heading:a+Math.PI});
+        generation:e.generation+1,trail:[],direct:false,anchor:null,stun:0,brace:0,laugh:0,travel:0,alert:0,heading:a+Math.PI});
+      cancelRoute(e);
       return true;
     }
     return false;
   }
   function follow(e,p,dt){
+    // An indirect first chase may be waiting for its incremental route.
+    // Every slot has an empty trail until the job commits; recover old state too.
+    e.trail??=[];
     if(!e.hunting){e.hunting=true;e.alert=.32;e.routeDue=0;e.anchor=null;e.stuck=0}
     e.alert=Math.max(0,e.alert-dt);if(e.alert)return;
     const dist=Math.hypot(p.x-e.x,p.z-e.z);
@@ -8332,7 +8398,8 @@ function scrubEncounter(d,win){
       Object.assign(e.home,{x,z});
       Object.assign(e,{x,z,y:homeY+6.4,heading:a+Math.PI,dropAge:-count*.17,entering:true,dead:false,
         generation:e.generation+1,stun:0,travel:0,alert:0,brace:0,laugh:0,launchX:0,launchZ:0,
-        defeatBreak:null,path:0,hunting:false,returning:false});
+        defeatBreak:null,path:0,hunting:false,returning:false,trail:[],direct:false,routeDue:0,anchor:null,stuck:0});
+      cancelRoute(e);
       count++;
     }
     if(count)env.sound('scrubDrop');

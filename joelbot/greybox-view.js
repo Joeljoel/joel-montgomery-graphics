@@ -33,7 +33,7 @@ import {westTerrace} from './west-terrace.js?v=0.1002.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
-import {pressureKit} from './pressure-kit.js?v=0.743.0-dev';
+import {pressureKit} from './pressure-kit.js?v=0.1008.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.920.0-dev';
 import {worksUpperWall} from './works-upper-wall.js?v=0.985.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
@@ -42,7 +42,7 @@ import {worksChaseView} from './works-chase-view.js?v=0.959.0-staticupload';
 import {dressSummit} from './summit-footings.js?v=0.982.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
-import {palmGardenBuild} from './palm-garden.js?v=0.967.0-dev';
+import {palmGardenBuild} from './palm-garden.js?v=0.1008.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawn,raftKerb} from './palm-lawn.js?v=0.969.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
@@ -74,7 +74,7 @@ import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,open
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.965.0-dev';
-import {raftRock,INSET} from './raft-rock.js?v=0.948.0-staffrocks';
+import {raftPanels,INSET} from './raft-panels.js?v=0.1008.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
 import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.948.0-dev';
@@ -96,9 +96,10 @@ import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
 import {tutorialRock} from './tutorial-rock.js?v=0.995.0-dev';
+import {pressCasing,crusherDressing,crusherBushings} from './works-press-casing.js?v=0.1008.0-dev';
 import {intakeHousing} from './works-intake-housing.js?v=0.997.0-dev';
 import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
-import {palmRidge} from './palm-ridge.js?v=0.1006.0-dev';
+import {palmRidge} from './palm-ridge.js?v=0.1008.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.960.0-farmatrix';
@@ -721,11 +722,11 @@ function serviceBanks(g,H,O){
   }
   for(const z of [-48.88,-47,-45.12])rod(g,blue,-123.91,12.57,z,.074,1.14);
   for(const y of [12.57,13.12])rod(g,gold,-123.91,y,-47,.064,3.88).rotation.x=Math.PI/2;
-  // Both original staff barrier returns carry the intake ledges on. The planting sits on the crest.
+  // Both original staff barrier returns carry the intake panels on. The planting sits on the crest.
   for(const [x,z,len,yaw] of [[-97,-47,4,-Math.PI/2],[-98.5,-49,3,0]]){
     const a=group(g,x,0,z);a.rotation.y=yaw;
-    // Closed to just over the terrace paving; above it the crest ledges close themselves.
-    box(a,0x8f5c3c,0,14.06,-INSET-.025,len,16.12,.05);
+    // Core behind the panels, closed to just over the terrace paving.
+    box(a,0xb39c80,0,14.06,-INSET-.025,len,16.12,.05);
     for(let i=0;i<18;i++){
       const leaf=part(a,new T.IcosahedronGeometry(1,0),[0x286248,0x79a936,0x3f853e][i%3],len*((i+.5)/18-.5),22.61,-.14+.09*Math.sin(i*2));
       leaf.scale.set(.17,.27+.14*Math.sin(i*7),.16);leaf.rotation.z=.98*Math.cos(i*4);
@@ -1437,6 +1438,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;continue;
     }
     yield;if(['servicePaving','serviceFrame','coolantRail','market','recessWall','terraceWall','hubLift','hubBridge','bridgeRail','canopyFloat','returnGate','canopyIsland','canopyBasinFloor','canopyRim','canopyHedge','canopyRock','canopyRack','canopyGrate','canopyLog','culvertHeadwall','canopyFloor','canopyPlank','canopyStairs','piston','press','intake','pressBase','pipeRun','crank','ram','motor','feedTube','cooler','tank','terminal','serviceGlass','pumpGate','pumpGlass','gondola','flume','gate','shutter','lift','ceiling','raft','isle','housing','railing','fence','wireFence','stairGate','staffGate','stairs','guestSteps','rocker',...round].includes(b.kind)||b.topAt)continue;
+    // Recessed core of the Filter Works press runway. pressCasing fits its plates.
+    yield;if(b===d.works?.runway){
+      yield;box(g,0x153650,b.x-O,(b.h+8)/2-.1,b.z,b.w-.6,b.h-8.3,b.d-.6);
+      yield;continue;
+    }
     // Keep the dive bed independent of the raised roller rack.
     yield;if(b===d.hillside.chuteBed){
       yield;box(g,0x244658,b.x-O,b.h-(b.thickness+.55)/2,b.z,b.w,b.thickness-.55,b.d);
@@ -1464,7 +1470,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;continue;
     }
     yield;if(b===d.hillside.rock||b===d.hillside.rockWest||b===d.hillside.nookBack){
-      // Rock core behind the fitted ledges (raft-rock.js). Only the faces towards the crossing step back.
+      // Core behind the industrial panels (raft-panels.js). Only the faces towards the crossing step back.
       yield;const north=b===d.hillside.nookBack?INSET:0;
       yield;const core=box(g,0xb07a54,b.x-O+INSET/2,b.h-b.thickness/2,b.z+north/2,b.w-INSET,b.thickness,b.d-north);
       // A plain buffer keeps the exact block: the bake would round a box off behind its ledges.
@@ -1550,11 +1556,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
 
     yield;if(b===d.hillside.terrace||b===d.palm.court.apron)palmStone.cap(platform,0xe7bb89);
     yield;if(b===d.hillside.terrace){
-      // The ledges stand in front of the south face. Keep it solid behind the lift.
+      // The panels stand in front of the south face. Keep it solid behind the lift.
       yield;const p=platform.geometry.attributes.position;
       yield;for(let i=0;i<p.count;i++)if(p.getZ(i)>0)p.setZ(i,.5-INSET/b.d);
       yield;rockPart(platform,ROCK.natural,'Raft crossing rock core',true);
-      yield;rockPart(box(g,0xa86846,d.hillside.lift.x-O,(b.h+12)/2-.03,b.z+b.d/2-INSET/2-.004,5.1,b.h-12.06,INSET),ROCK.natural,'Raft crossing rock core',true);
+      yield;box(g,0xd9c3a4,d.hillside.lift.x-O,(b.h+12)/2-.03,b.z+b.d/2-INSET/2-.004,5.1,b.h-12.06,INSET);
     }
     yield;if(b.kind==='entry'&&b.x===O)entryStone.cap(platform,0,true);
   }
@@ -1751,7 +1757,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;palmRidge(g,parkAsset,nursery);
   yield;palmHorizon(g,nursery);
   yield;serviceBanks(g,H,O);
-  yield;raftRock(live);
+  yield;raftPanels(live);
   yield;staffGateRock(live);
   yield;palmSteps(live,H.slope,d.staff.steps,O);
   // Powered lift: a mast and rails on the terrace face, rising from the far bank.
@@ -2434,7 +2440,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;{
     yield;const b=SF.shoulder;
     yield;const x=b.x-O;
-    // The north face belongs to the near bank ledges, the others to the staff gate ledges.
+    // The north face belongs to the near bank panels, the others to the staff gate ledges.
     yield;box(g,0xb4704b,x-INSET/2,(8+b.h)/2,b.z+.1-INSET/2,b.w-INSET,b.h-8,b.d-.2-INSET);
     yield;const stone=new T.IcosahedronGeometry(1,1);
     // Flatten the bedding planes while retaining worn, faceted corners.
@@ -8383,6 +8389,7 @@ function pressureLineView(g,live,d,hardware,player){
       cap.position.y=b.h;lamp.material=paint(b.warn?0xff4422:0x30d8ad);
     };
   });
+  const headAnchors=[];
   const presses=w.jaws.map(b=>{
     const ram=group(live,0,16.6,(b.z-offsetZ));
     box(ram,ink,0,0,0,6,4,3.8);
@@ -8390,12 +8397,16 @@ function pressureLineView(g,live,d,hardware,player){
     for(const z of [-1,1])for(let j=-2;j<=2;j++)
       box(ram,safety,j*.93,0,z*1.91,.46,3.74,.04).rotation.z=.26;
     rod(ram,steel,b.side*4.7,0,0,.82,3.4).rotation.z=Math.PI/2;
-    hardware.add('Press',ram,bake(ram),b.side<0);
+    // The dressing brings its own striking pads in place of the kit's flat block.
+    hardware.add('Press',ram,bake(ram),b.side<0,'Impact');
+    headAnchors.push({node:ram,flip:b.side<0});
     const tower=box(live,teal,150+b.side*11,13.4,b.z-offsetZ,3.9,10.8,4.8);
     hardware.add('Tower',group(live,150+b.side*11,8,b.z-offsetZ),tower,b.side<0);
-    const lamp=box(ram,safety,0,1.8,0,5.98,.39,3.92);
-    return ()=>{ram.position.x=b.x-O;lamp.material=paint(w.warning?0xff3024:safety)};
+    return ()=>{ram.position.x=b.x-O};
   });
+  pressCasing(g,w.runway.x-O,w.runway.z-offsetZ);
+  crusherBushings(live,150,w.jaws[0].z-offsetZ);
+  const dressHeads=crusherDressing(live,headAnchors);
   for(const z of [11.65,16.35])box(g,safety,150,14.63,z,6,.055,.24);
   const signal=box(live,teal,150,14.65,17,5,.07,.38);
   // Same uniform spline as shortFlumePath. Start the open shell under
@@ -8552,14 +8563,6 @@ function pressureLineView(g,live,d,hardware,player){
         box(fixed,ink,192.8,(b.hi+b.lo)/2,z+z1,.34,b.hi-b.lo+2,.39);
         box(fixed,steel,192.6,(b.hi+b.lo)/2,z+z1,.08,b.hi-b.lo+1.65,.15);
         box(tier,safety,2.2,-.25,z1,.55,.62,.58);
-      }
-      if(b===lower||b===well)for(const side of [-1,1])for(const h of [2,4.6,7.2]){
-        box(fixed,safety,192.64,(b===well?21:b.lo)+h,z+.23*side,.12,.14,.67).rotation.x=side*.66;
-      }
-      const reverse=!moving&&b!==line&&b!==trench;
-      if(!moving)for(let j=0;j<count;j++)for(const side of [-1,1]){
-        const center=z+D*((j+.5)/count-.5);
-        box(fixed,reverse?safety:0x87f9eb,192.66,b.h+1.35+.19*side,center,.095,.135,.82).rotation.x=(reverse?1:-1)*side*.58;
       }
     }
     for(let j=0;j<count;j++){
@@ -8758,6 +8761,87 @@ function pressureLineView(g,live,d,hardware,player){
   }
   updates.push(worksPitView(live,w,vaporBank,player,O));
   worksUpperWall(live);
+  // Intake shaft: the hanging baffle, its skid floor and the express lift.
+  {
+    const {baffle,pocket,hoist,express}=w.perimeter,x=baffle.x-O,z=baffle.z-offsetZ,D=baffle.d;
+    // Plate on a rib frame, hung off the north wall. The roller at its foot
+    // is exactly the collision edge, so the gap drawn is the gap to slide.
+    box(fixed,ink,x,(baffle.base+.3+baffle.h)/2,z,.44,baffle.h-baffle.base-.3,D-.1);
+    for(let y=24.1;y<baffle.h-.5;y+=2.45){
+      box(fixed,teal,x,y+1.12,z,.54,2.1,D-.62);
+      for(const side of [-1,1])for(const v of [-1.85,1.85])for(const h of [.3,1.94])
+        rod(fixed,steel,x+side*.28,y+h,z+v,.075,.05).rotation.z=Math.PI/2;
+    }
+    box(fixed,steel,x,baffle.h,z,.6,.16,D);
+    const roller=rod(fixed,ink,x,baffle.base+.25,z,.25,D);roller.rotation.x=Math.PI/2;
+    for(const v of [-1.6,-.55,.55,1.6]){
+      const band=rod(fixed,safety,x,baffle.base+.25,z+v,.256,.42);band.rotation.x=Math.PI/2;
+    }
+    box(fixed,steel,x,baffle.base+.58,z,.58,.12,D);
+    // Clearance striping on both faces and on the end the side view sees.
+    for(const side of [-1,1]){
+      box(fixed,ink,x+side*.23,22.5,z,.08,3.1,D);
+      for(let j=-3;j<=3;j++)box(fixed,safety,x+side*.275,22.5,z+j*.68,.03,2.96,.29).rotation.x=.26;
+    }
+    box(fixed,ink,x,22.5,z+D/2,.56,3.1,.08);
+    for(let j=-3;j<=3;j++)box(fixed,safety,x,22.5+j*.42,z+D/2+.045,.6,.19,.03).rotation.z=.5;
+    for(const y of [24.6,29.5,33.2]){
+      box(fixed,ink,x,y,-5.45,.72,.5,1.15);
+      box(fixed,steel,x,y,-5.86,1.24,.92,.14);
+    }
+    const lamp=box(live,paint(0xffae18),x,24.11,z,.62,.13,D-.3);lamp.castShadow=false;
+    // A polished run through the gap, worn between two rubber kerbs.
+    box(fixed,0x8fa6b8,183.2,pocket.h+.012,z,6.7,.024,2.5);
+    for(let j=-10;j<=10;j++)box(fixed,0x71899c,183.2+j*.31,pocket.h+.027,z,.05,.012,2.36);
+    for(const v of [-1.36,1.36])box(fixed,ink,183.2,pocket.h+.03,z+v,6.7,.06,.17);
+    // Shaft ends: pads at sliding height and a lit head on each return.
+    for(const [u,side,top] of [[174.75,1,29.9],[187.95,-1,27]]){
+      box(fixed,ink,u,(18.6+top)/2,z+D/2+.03,.56,top-18.6,.06);
+      box(fixed,safety,u,pocket.h+1.1,z+D/2+.07,.34,1.9,.03);
+      // Riveted plates between ink joints, like the switchback end stops.
+      for(const face of [-1,1])for(let y=18.75;y<top-.4;y+=2.75){
+        const h=Math.min(2.62,top-.1-y);
+        for(const v of [-1.17,1.17]){
+          box(fixed,0x58738a,u+face*.265,y+h/2,z+v,.05,h,2.24);
+          for(const a of [-.86,.86])for(const b of [.28,h-.28])
+            rod(fixed,steel,u+face*.295,y+b,z+v+a,.06,.03).rotation.z=Math.PI/2;
+        }
+      }
+      if(side<0)for(const y of [.55,1.25])box(fixed,ink,u+side*.29,pocket.h+y,z,.1,.44,D-.5);
+    }
+    // Lift mast on the wall. Two channels, a rack between them and sprung
+    // stops that meet the yoke at the top of the stroke.
+    const cx=hoist.x-O,mast=group(live,cx,0,-5.32);
+    for(const u of [-1.55,1.55]){
+      box(fixed,ink,cx+u,25.6,-5.55,.5,14.6,.72);
+      box(fixed,steel,cx+u,25.6,-5.16,.17,14.2,.1);
+      box(fixed,safety,cx+u,32.2,-5.2,.62,.9,.7);
+      rod(fixed,ink,cx+u,31.62,-4.98,.2,.34);
+    }
+    box(fixed,ink,cx,25.6,-5.78,2.6,14.6,.18);
+    for(let y=19;y<32;y+=.5)box(fixed,0x5f7789,cx,y,-5.65,.62,.19,.13);
+    for(const y of [19.6,25.2,31.2])box(fixed,teal,cx,y,-5.68,2.5,.34,.16);
+    for(const u of [-1.55,1.55]){
+      box(mast,teal,u,-.2,.35,.72,1.05,.5);
+      box(mast,ink,u,-.62,.95,.34,.3,1.3);
+      for(const h of [-.52,.14])rod(mast,steel,u,h,.64,.15,.09).rotation.x=Math.PI/2;
+    }
+    box(mast,ink,0,-.3,.3,2.6,.42,.3);
+    const drum=rod(mast,safety,0,-.3,.34,.36,1.1);drum.rotation.z=Math.PI/2;
+    bake(mast);
+    // The boarding ring fills while he stands on it, like the pressure well.
+    const glow=new T.MeshBasicMaterial({color:0x62f6ff});
+    const dial=ring(live,glow,cx,0,z,1.2,.07);dial.rotation.x=Math.PI/2;
+    const strip=box(live,glow,cx,0,z+hoist.d/2+.015,1,.16,.04);
+    dial.castShadow=strip.castShadow=false;
+    updates.push(()=>{
+      const c=express.phase==='ready'?express.charge:express.phase==='return'?0:1;
+      const wait=express.phase==='return';
+      mast.position.y=hoist.h;dial.position.y=hoist.h+.05;strip.position.y=hoist.h-.24;
+      strip.scale.x=.5+3*c;
+      glow.color.setRGB(wait?1:.06+.92*c,wait?.45:.82+.18*c,wait?.08:1);
+    });
+  }
   // A continuous service chase around the room, with lit inspection bays.
   for(const [x,z,a] of [[179,30,Math.PI],[193,12,-Math.PI/2],[179,-6,0]]){
     const bay=group(fixed,x,0,z);bay.rotation.y=a;
@@ -8788,7 +8872,7 @@ function pressureLineView(g,live,d,hardware,player){
   fixed.updateMatrixWorld(true);
   const pieces=[];fixed.traverse(m=>{if(m.isMesh)pieces.push(m)});
   for(const mesh of pieces)fixed.attach(mesh);
-  const lineBake=bake(fixed);if(lineBake?.geometry.attributes.position.count===60252)indexStaticStone(lineBake);
+  const lineBake=bake(fixed);if(lineBake)indexStaticStone(lineBake);
   const rams=w.rams.map(b=>{
     const ram=group(live,b.x-O,0,(b.z-offsetZ));
     ram.rotation.y=-Math.PI/2;
@@ -8824,6 +8908,7 @@ function pressureLineView(g,live,d,hardware,player){
     conrod.position.copy(pinW).add(head).multiplyScalar(.5);conrod.scale.z=pinW.distanceTo(head);conrod.lookAt(head.x+O,head.y,head.z+offsetZ);
     for(const update of heads)update();
     for(const update of presses)update();
+    dressHeads(w.warning);
     for(const update of updates)update();
     for(const update of rams)update();
     hardware.update();

@@ -6,8 +6,8 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 // animation anchors and batch by optical finish, never by individual bolt.
 export function pressureKit(room,finish){
   const modules=new Map(),fallback=new Set(),sync=[];
-  function add(name,anchor,original,flip=false){
-    if(!modules.has(name))modules.set(name,[]);
+  function add(name,anchor,original,flip=false,omit){
+    if(!modules.has(name))modules.set(name,Object.assign([],{omit}));
     modules.get(name).push({anchor,flip});
     if(original)fallback.add(original);
   }
@@ -21,7 +21,7 @@ export function pressureKit(room,finish){
         if(!source)throw Error('Missing '+name);
         const finishes=[[],[]];
         source.traverse(child=>{
-          if(!child.isMesh)return;
+          if(!child.isMesh||places.omit&&child.material.name===places.omit)return;
           const geo=child.geometry.clone().applyMatrix4(child.matrixWorld);
           const m=child.material,n=geo.attributes.position.count;
           const rgb=new Float32Array(3*n),mr=new Float32Array(2*n);

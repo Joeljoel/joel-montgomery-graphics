@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1006.0-dev';
+const buildVersion='0.1011.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -4671,7 +4671,8 @@ function step(dt){
       // Out of a down-facing nozzle: fall with the water onto whatever is below, steering as normal.
       if(conduit==='pour'){
         airborne=true;grace=0;p.vy=-3.2;canDouble=false;splash(.6);
-        angle=targetAngle=Math.PI/2;pitch=targetPitch=.42;
+        // Keep the oblique heading the pipe lens has already reached.
+        angle=targetAngle=demo.works.outletYaw;pitch=targetPitch=.36;
       }
       if(conduit==='eject'){
         angle=targetAngle=0;pitch=targetPitch=.29;
@@ -4727,6 +4728,13 @@ function step(dt){
   const tutorialSlide=demo?.tutorial?.slideFence;
   if(wasSliding&&tutorialSlide&&!airborne&&flight==='ordinary'&&player.y<tutorialSlide.base&&inBounds(tutorialSlide,player.x,player.z,.24))
     slide=Math.max(slide,.10);
+  // Same rule under the intake shaft baffle. A jump waits until he is clear
+  // of it, and nothing that ends a slide can leave him standing inside.
+  const baffle=demo?.greybox&&demo.works.perimeter.baffle;
+  if(baffle&&!airborne&&flight==='ordinary'&&player.y<baffle.base&&player.y>baffle.base-1.5&&
+     inBounds(baffle,player.x,player.z,wasSliding?.24:0)){
+    slide=Math.max(slide,.10);jumpBuffer=0;
+  }
   jetDelay=Math.max(0,jetDelay-dt);
   if(Math.abs(player.z-cracked.z)>26)restoreFloor();
   if(skim>0){
@@ -4765,6 +4773,12 @@ function step(dt){
       resetMoves();finishTwist();slide=0;
       player.vx*=.2;player.vz*=.2;
       launch(18.6,'jet');sound('splash');splash(1.24,player.y+.09);
+    }
+    if(mode==='liftToss'){
+      // The express lift stops, Joelbot does not. Ordinary gravity and air
+      // steering from here, over the deck he left or the one beside it.
+      resetMoves();finishTwist();
+      launch(demo.works.perimeter.express.out,'jet');puff();hitPulse=.36;
     }
     if(mode==='brake'){
       finishTwist();refreshMoves();launch(5.8,'jet');hitPulse=.48;
@@ -5032,7 +5046,7 @@ function step(dt){
         b===upperStop&&grinding===incline||b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from||b.broken)continue;
       if(!(entryFit?.wall===b?entryFit.inside(x,z):inBounds(b,x,z)))continue;
       if(p.y<(b.topAt?b.topAt(x,z):b.h)-surfaceSlack(b,airborne,x,z)&&
-         p.y+(b===demo?.tutorial?.slideFence&&slide>0&&!airborne&&flight==='ordinary'?.61:b.arrival||b.riverPart?1.12:1)>undersideAt(b,x,z))return b;
+         p.y+((b===demo?.tutorial?.slideFence||b===demo?.works?.perimeter?.baffle)&&slide>0&&!airborne&&flight==='ordinary'?.61:b.stand||(b.arrival||b.riverPart?1.12:1))>undersideAt(b,x,z))return b;
     }
     return undefined;
   }
