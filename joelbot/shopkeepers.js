@@ -136,7 +136,7 @@ export function shopkeepers(parent,d){
   return (s,camera,p)=>{
     const range=shop.reveal!=null?10:Math.hypot(camera.position.x-d.origin-room.x,camera.position.z-room.z);
     if(!requested&&(range<67||d.opening?.playing)){
-      parkAsset('Bellabot',kit=>{bella=kit},'tailoring-635');
+      parkAsset('Bellabot',kit=>{bella=kit},'bellaflare-1010');
       requested=true;loadShopkeepers(install);
     }
     if(bella&&pair[0].b.root.userData.visitor){

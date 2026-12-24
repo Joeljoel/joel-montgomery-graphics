@@ -129,7 +129,7 @@ export function tutorialRockOccluders(rock,origin){
     return {walls,origin,rock};
   };
 }
-export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutorial){
+export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutorial,pressure){
   const eye=camera.position,bounds=arena?.bounds;
   const insidePond=pond&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&eye.x>pond.x0&&eye.x<pond.x1&&
     eye.y>pond.y0&&eye.y<pond.y1&&eye.z>pond.z0&&eye.z<pond.z1;
@@ -146,7 +146,12 @@ export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutor
   // A west-facing eye already west of the west cheek cannot benefit.
   const pumpWest=walls?.length&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&
     !(eye.x<walls[0].x0-8.2&&camera.matrixWorld.elements[8]>.1)?17:0;
-  if(insideTutorial)walls=tutorial.walls.filter((w,k)=>k===0?eye.z>w.z+.75:k===1?eye.z<w.z-.75:k===2?eye.x<w.x-.75:k===3?eye.x>w.x+.75:eye.x<w.x-.75);
+  // Benefit only on the north-facing leg of the jump-room camera; the
+  // opaque certified wall blocks outside scenery without changing shadows.
+  const insidePressure=pressure&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&!scene.overrideMaterial&&
+    camera.matrixWorld.elements[10]>.38&&eye.x>pressure.x0+.8&&eye.x<pressure.x1-.8&&eye.z>pressure.z0+.8&&eye.z<pressure.z1-.8&&eye.y>.8&&eye.y<39.2;
+  if(insidePressure)walls=pressure.walls;
+  else if(insideTutorial)walls=tutorial.walls.filter((w,k)=>k===0?eye.z>w.z+.75:k===1?eye.z<w.z-.75:k===2?eye.x<w.x-.75:k===3?eye.x>w.x+.75:eye.x<w.x-.75);
   else if(insidePond)walls=pond.walls;
   else if(insideArena)walls=arena.walls.filter(w=>w.x!==undefined?Math.abs(eye.x-w.x)>.75:Math.abs(eye.z-w.z)>.75);
   else if(!walls?.length||eye.x<=walls[0].x0-pumpWest||eye.x>=walls[0].x1||

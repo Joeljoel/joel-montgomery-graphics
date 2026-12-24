@@ -1,6 +1,6 @@
 import {gateSceneryDepth} from './scenery-shadows.js?v=0.911.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {worksOccludedRender} from './works-occlusion.js?v=0.995.0-dev';
+import {worksOccludedRender} from './works-occlusion.js?v=0.1016.0-dev';
 import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.968.0-dev';
 import {southArm,southPivot as southWall} from './pond-south.js?v=0.996.0-dev';
 import {divideArm,dividePivot} from './pond-divide.js?v=0.1005.0-dev';
@@ -12,7 +12,7 @@ import {wonderAt} from './opening-montage.js?v=0.742.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.742.0-dev';
-import {disturbFilm} from './slide-flow.js?v=0.651.0-dev';
+import {disturbFilm} from './slide-flow.js?v=0.1013.0-filmC';
 import {moveTrails} from './motion.js?v=0.863.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.742.0-dev';
@@ -308,9 +308,9 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1010.0-dev';
-import {landView} from './world.js?v=0.947.0-dev';
-import {slideParkView} from './demo.js?v=0.947.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1016.0-dev';
+import {landView} from './world.js?v=0.1015.0-dev';
+import {slideParkView} from './demo.js?v=0.1015.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.
@@ -1708,7 +1708,7 @@ export function createView(game){
     shell?.finishWave?.(camera);
     shell?.chooseSpatial?.(camera,renderer);
     primeLightState();
-    worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.(),shell?.tutorialOccluders?.());
+    worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.(),shell?.tutorialOccluders?.(),shell?.pressureOccluders?.());
     model.visible=present;
   }
   // Main-menu preview. The same scene through its own lens: the follow camera,

@@ -8,7 +8,7 @@ import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.907.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.982.0-dev';
-import {shopkeepers} from './shopkeepers.js?v=0.786.0-dev';
+import {shopkeepers} from './shopkeepers.js?v=0.1012.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.742.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.742.0-dev';
@@ -19,7 +19,7 @@ import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.760.0-fan1';
 import {waveFall} from './wave-fall.js?v=wave-fall-1';
-import {canopyWater} from './canopy-water.js?v=0.474.0-dev';
+import {canopyWater} from './canopy-water.js?v=0.1013.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
@@ -31,7 +31,7 @@ import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
 import {wheelRearRock} from './wheel-rear-rock.js?v=0.953.0-wheelrear';
 import {westTerrace} from './west-terrace.js?v=0.1002.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
-import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.730.0-dev';
+import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1013.0-filmB';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1008.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.920.0-dev';
@@ -48,7 +48,7 @@ import {palmLawn,raftKerb} from './palm-lawn.js?v=0.969.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
-import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.742.0-dev';
+import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.1013.0-dev';
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
 import {archRock} from './canopy-arch-rock.js?v=0.988.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.987.0-dev';
@@ -106,9 +106,9 @@ import {crowdView,viewCamera} from './crowd.js?v=0.960.0-farmatrix';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.947.0-dev';
-import {palm,sunWheelFrame} from './world.js?v=0.947.0-dev';
-import {sunWheelCars} from './wheel-cars.js?v=0.1000.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1015.0-dev';
+import {palm,sunWheelFrame} from './world.js?v=0.1013.0-dev';
+import {sunWheelCars} from './wheel-cars.js?v=0.1013.0-dev';
 
 
 
@@ -1322,7 +1322,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;const thresholdFallback=group(live),thresholdWalls=[];
   yield;thresholdFallback.name='Pump Hall · original threshold fallback';
   yield;const returnFallback=group(live);
-  yield;const galleryOccluders=[],westGallery=[],arenaSolid=[];let galleryDeck=null;
+  yield;const galleryOccluders=[],westGallery=[],arenaSolid=[];let galleryDeck=null,pressureNorth=null;
   yield;const intakePartition=group(live);
   // A through-bored bulkhead shares the divider's existing ride cutaway.
   yield;{
@@ -1505,6 +1505,14 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;continue;
     }
     yield;const platform=box(b.kind==='reeds'?nursery.backup:b===d.orange.summit.land||b===d.orange.summit.deck?summitFurniture:g,b===d.corridor.north?0x91694e:b===d.corridor.leg||b.kind==='mouth'&&Math.abs(b.x-O-66.3)<.001?0x1c354b:palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+    // The new jump room has a full opaque north wall. Match only the
+    // exact box just emitted into this same shell, never the bored west
+    // partition, glazing, other walls or movable interior platforms.
+    yield;if(b.kind==='pumpWall'&&b.x-O-d.works.site.dx===179&&b.z-d.works.site.dz===-7&&b.w===28&&b.d===2&&b.h===40&&b.thickness===40){
+      const origin=O+d.works.site.dx,z0=d.works.site.dz-6;
+      pressureNorth={b,x0:origin+165,x1:origin+193,z0,z1:z0+36,
+        walls:[{z:z0,x0:origin+165.1,x1:origin+192.9,y0:.1,y1:39.9}]};
+    }
     // The exact solid coolant deck is part of the same static opaque shell.
     // Do not use the rail, glass, movable platforms or any other deck.
     yield;if(b===d.works.deck&&b.kind==='pumpDeck'&&b.w===88&&b.d===16&&b.h===20&&b.thickness===20&&b.x-O===113&&b.z===20)
@@ -7393,7 +7401,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
        m.position.set(q.x,q.y,q.z);
        if(b.zone.vacated==='palm')m.scale.x=m.scale.z=d.palm.ringScale(b.kid&&!b.mounted);
        fitSwimRing(m,b);
-       m.rotation.y=q.face;
+       // The slope is in park space, independent of the handle heading.
+       if(b.zone.vacated==='palm')m.rotation.set(q.pitch||0,q.face,q.bank||0,'XZY');
+       else m.rotation.y=q.face;
      });
      rvRings.visible=full;
      if(full){
@@ -7448,6 +7458,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       (westGallery.length===2&&westGallery.every(b=>!b.broken)?
         [...galleryOccluders,{x:O+69,z0:12.1,z1:31.9,y0:.1,y1:31.9},{x:O+69,z0:32.1,z1:37.9,y0:.1,y1:19.9},...(galleryDeck&&!galleryDeck.b.broken?[galleryDeck]:[])]:galleryDeck&&!galleryDeck.b.broken?[...galleryOccluders,galleryDeck]:galleryOccluders):null;
 
+  yield;shell.pressureOccluders=()=>d.active&&g.visible&&pressureNorth&&!pressureNorth.b.broken&&
+      shellBake?.parent===g&&(shellBake.visible||shellCells?.parent===g&&shellCells.visible)&&
+      !shellBake.material.transparent&&shellBake.material.opacity===1&&shellBake.material.depthTest&&shellBake.material.depthWrite&&shellBake.material.colorWrite?pressureNorth:null;
   // Main-menu preview: moving water only. Guests, crew, bots and rides hold still.
   yield;shell.scenery=(s,camera)=>{
     if(!d.active)return;

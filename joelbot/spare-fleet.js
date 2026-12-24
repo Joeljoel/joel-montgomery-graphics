@@ -21,6 +21,24 @@ function spareFleet(d,reachCandidates){
   const firstPalm=boats.length,palm={vacated:'palm',active:i=>{
     const b=boats[firstPalm+i];return b.mounted||b.parked;
   }};
+  // Only the lower torus bears on a roller. The larger decorative seam
+  // can overhang without enough purchase to pull a hull off the paving.
+  function lipContact(b){
+    const belt=d.palm.queue.belt;
+    if(b.afloat||!b.parked||Math.abs(b.y+.06-belt.height)>.16||
+       belt.onDrums(b.x+d.origin,b.z))return null;
+    const scale=d.palm.ringScale(b.kid),radius=.73*scale;
+    const dx=Math.max(0,b.x-belt.start),side=b.z-belt.z,
+      dz=Math.sign(side)*Math.max(0,Math.abs(side)-belt.halfWidth);
+    const gap=Math.hypot(dx,dz);
+    // The closed cheeks extend out from the hood. Never draw a hull
+    // sideways around a post, or through an intervening collision face.
+    if(!gap||gap>=radius||b.x<=belt.hood+.44+.988*scale)return null;
+    const to={x:Math.min(b.x,belt.start),y:belt.height,z:belt.z};
+    if(!clearReach({x:b.x+d.origin,y:b.y+.06,z:b.z},to))return null;
+    return {age:0,side,dx:dx/gap,dz:dz/gap,base:b.y,
+      rise:belt.height-.06-b.y,tilt:Math.atan2(.21,2*radius)};
+  }
   function releasePalm(b,x,y,z,face,pool,ground,sx=x,sz=z){
     let slot=boats.findIndex((a,i)=>i>=firstPalm&&!a.mounted&&!a.parked);
     if(slot<0&&boats.length-firstPalm>=d.palm.queue.guests.length)
@@ -29,6 +47,7 @@ function spareFleet(d,reachCandidates){
     const rest=pool?Math.max(pool.surface-.16,pool.floorAt?.(x+d.origin,z)??-Infinity):ground-.06;
     Object.assign(b,{zone:palm,i:slot-firstPalm,x,y:rest,z,face,ringFit:1,pool,
       afloat:!!pool,seat:Number(!!pool),mounted:false,parked:true,settle:Math.max(0,y-rest),fallSpeed:0,dx:sx-x,dz:sz-z,drift:1});
+    b.lip=lipContact(b);
     boats[slot]=b;
     if(!b.ticket)exiting=true;
   }
@@ -40,7 +59,7 @@ function spareFleet(d,reachCandidates){
     for(let i=firstPalm;i<boats.length;i++){
       const b=boats[i];
       if(!b.parked||b.afloat||b.settle>0||b.drift>0||Math.abs(b.y+.06-belt.height)>.16)continue;
-      if(!b.inside&&!belt.onDrums(b.x+d.origin,b.z))continue;
+      if(!b.inside&&!b.lip&&!belt.onDrums(b.x+d.origin,b.z))continue;
       rolling.push(b);
     }
     if(!rolling.length)return 0;
@@ -49,9 +68,24 @@ function spareFleet(d,reachCandidates){
     for(const b of rolling){
       // Leave a tube diameter between loads, including normal guest returns.
       if(guestX<b.x)limit=Math.max(limit,guestX+1.78);
-      b.x=Math.min(b.x,Math.max(limit,b.x-belt.speed*dt));
-      b.z+=(belt.z-b.z)*(1-Math.exp(-10*dt));
-      b.y=belt.height-.06;
+      if(b.lip){
+        // The inside edge grips first. Ease across the rail, pick up
+        // belt speed and let the trailing tube lower onto the drums.
+        const e=b.lip;
+        e.age+=dt;
+        const u=Math.min(1,e.age/.78),pull=u*u*(3-2*u);
+        b.z=belt.z+e.side*(1-pull);
+        const load=Math.sin(Math.PI*pull);
+        b.y=e.base+e.rise*pull+.089*load;
+        // Keep the bow clear of the side post until aligned.
+        const stop=belt.hood+1.3*(1-pull);
+        b.x=Math.min(b.x,Math.max(limit,stop,b.x-belt.speed*pull*dt));
+        if(u===1&&b.x<=belt.start)b.lip=null;
+      }else{
+        b.x=Math.min(b.x,Math.max(limit,b.x-belt.speed*dt));
+        b.z+=(belt.z-b.z)*(1-Math.exp(-10*dt));
+        b.y=belt.height-.06;
+      }
       limit=b.x+1.78;
       b.inside=b.x<=belt.hood;
       opening=Math.max(opening,Math.min(1,(belt.hood+2.65-b.x)/1.5));
@@ -81,7 +115,14 @@ function spareFleet(d,reachCandidates){
       const free=b.parked&&b.afloat&&b.pool===d.runout;
       const bob=free?.025*Math.sin(t*3+b.i):0;
       const sway=free&&b.x<d.pools.runout.rim-1&&b.x>d.pools.runout.lip+1?.09*Math.sin(t*1.2+b.i):0;
-      return {x:b.x+b.dx*b.drift+sway,y:y+b.settle+bob,z:b.z+b.dz*b.drift,face:b.face};
+      const q={x:b.x+b.dx*b.drift+sway,y:y+b.settle+bob,z:b.z+b.dz*b.drift,face:b.face};
+      if(b.lip){
+        const e=b.lip,u=Math.min(1,e.age/.78),rest=1-u*u*(3-2*u);
+        const rock=rest*Math.max(0,1-b.settle/.23)*(b.dx||b.dz?1-b.drift:1);
+        q.y+=.105*rock;
+        q.pitch=e.tilt*e.dz*rock;q.bank=-e.tilt*e.dx*rock;
+      }
+      return q;
     }
     return {x:b.x,y:y+crest*b.seat,z:b.z,face:b.face};
   }
@@ -126,9 +167,10 @@ function spareFleet(d,reachCandidates){
   function place(b,p,wet){
     b.x=p.x-d.origin;b.z=p.z;b.face=p.face;b.afloat=wet;
     if(b.zone===palm){
-      b.settle=b.drift=0;b.pool=d.waterAt(p);
+      b.settle=b.drift=0;b.lip=null;b.pool=d.waterAt(p);
       b.afloat=!!b.pool&&(wet||b.pool===d.runout&&p.y<b.pool.surface);
       b.y=b.afloat?Math.max(b.pool.surface-.16,b.pool.floorAt?.(p.x,p.z)??-Infinity):p.y+(b.mounted?.28:-.06);
+      if(b.parked)b.lip=lipContact(b);
       return;
     }
     const water=b.zone===wave||b.zone===vacWave?d.wave:d.canopy.river;

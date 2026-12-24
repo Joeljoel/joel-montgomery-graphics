@@ -33,6 +33,9 @@ const recedingFilm=`
 // Share the ripple field. Palm coasts to a stop on its own clock.
 // One tile in metres, sampled along the track rather than in world space.
 const films=new Map();
+// Different cache-busted importers retain their own texture objects and clocks.
+// The generated image bytes alone are immutable and identical.
+const imageKey=Symbol.for("joelbot.slide-film-images.1"),images=globalThis[imageKey]??=new Map();
 export function filmMap(key){
   if(key==='palm')key='summit';
   if(films.has(key))return films.get(key);
@@ -41,6 +44,8 @@ export function filmMap(key){
     films.set(key,map);
     return map;
   }
+  const cached=images.get(key);
+  if(cached){const map=new T.CanvasTexture(cached);map.colorSpace=T.SRGBColorSpace;map.wrapT=T.RepeatWrapping;films.set(key,map);return map;}
   const c=document.createElement('canvas'),w=c.width=256,h=c.height=768;
   const center='#70ddff83';
   const g=c.getContext('2d'),wash=g.createLinearGradient(0,0,w,0);
@@ -76,6 +81,7 @@ export function filmMap(key){
       }
     }
   }
+  images.set(key,c);
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapT=T.RepeatWrapping;
   films.set(key,map);return map;
 }
@@ -83,7 +89,8 @@ export function filmMap(key){
 // Periodic slope field in linear data space. Mips average out the small
 // waves at distance. All five Orange sections sample the same moving field.
 function rippleField(){
-  const n=128,heights=new Float32Array(n*n),data=new Uint8Array(n*n*4);
+  const n=128;let data=images.get("summit");
+  if(!data){const heights=new Float32Array(n*n);data=new Uint8Array(n*n*4);
   let seed=981;
   const fade=x=>x*x*(3-2*x);
   for(const [cells,weight] of [[5,1],[12,.52],[27,.23]]){
@@ -104,6 +111,7 @@ function rippleField(){
     data[k+1]=encode(h(x,y-1)-h(x,y+1));
     data[k+2]=data[k+3]=255;
   }
+  images.set("summit",data);}
   const map=new T.DataTexture(data,n,n);
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.generateMipmaps=true;

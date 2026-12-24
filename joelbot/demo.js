@@ -1,6 +1,6 @@
 import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
 import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.522.0-dev';
-import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.399.0-dev';
+import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.1013.0-filmA';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
@@ -570,16 +570,67 @@ export function supplyView(root,g,d,scene,p,view={}){
     }
     src=recv=null;
   });
+  // A wet release commits its safe pickup immediately. Only the display
+  // follows the discarded tail, backwards by distance along the laid bends.
+  let pull=null,wasHeld=false,lastDraw,crank=null;
+  const easePull=t=>T.MathUtils.smoothstep(t,0,1);
+  function pullStart(end,now){
+    const {nodes,cut}=end.returnPath;
+    const path=nodes.map(n=>new T.Vector3().copy(n)),last=path.length-1;
+    path[last].copy(plug.position);
+    // Stop at the nearest part of the first bank contact, not a later
+    // crossing of the same patch by a loop.
+    let stop=cut;
+    const gap=i=>Math.hypot(path[i].x-end.x,path[i].z-end.z);
+    while(stop<last-1&&gap(stop+1)<gap(stop))stop++;
+    const dist=[0];
+    for(let i=1;i<=last;i++)dist.push(dist[i-1]+path[i].distanceTo(path[i-1]));
+    const length=dist[last]-dist[stop];
+    return {end,path,dist,length,stop,start:now,duration:Math.min(1.15,.37+length/14),
+      rotation:plug.quaternion.clone(),links:path.map(n=>n.clone())};
+  }
+  function drawPull(r,now,rope){
+    const {end,path,dist,length,stop,links}=r,last=path.length-1;
+    const u=(now-r.start)/r.duration,travel=easePull(u/.91),settle=easePull((u-.74)/.26);
+    const s=dist[last]-travel*length;
+    let j=last-1;
+    while(j>stop&&dist[j]>s)j--;
+    const f=T.MathUtils.clamp((s-dist[j])/(dist[j+1]-dist[j]||1),0,1);
+    const catchUp=easePull(u/.21),load=Math.sin(Math.PI*travel);
+    const height=Math.min(.56,.11+length*.11)*load;
+    plug.position.lerpVectors(path[j],path[j+1],f);
+    const ground=d.cableGround?.(plug.position.x,plug.position.z)??y0;
+    plug.position.y+=(Math.max(ground+PLUG.lie,plug.position.y)-plug.position.y)*catchUp+height;
+    plug.position.lerp(seat.set(end.x,end.y+PLUG.lie,end.z),settle);
+    plug.quaternion.copy(r.rotation).slerp(qb.setFromAxisAngle(yAxis,end.yaw),travel);
+    plug.rotateX(.19*load);plug.rotateZ(lieRoll*travel+.14*load);
+    plug.scale.setScalar(.78+.22*catchUp);
+    // Keep each laid bend until the tail actually passes it. Remap only
+    // the visible prefix into the fixed 40 links, lifting the last metre.
+    const reach=j+f;
+    for(let i=1;i<=last;i++){
+      const k=reach*i/last,l=Math.min(last-1,Math.floor(k));
+      const n=links[i].lerpVectors(path[l],path[l+1],k-l);
+      const tension=easePull(1-(s-dist[l]-(dist[l+1]-dist[l])*(k-l))/1.45);
+      n.y+=tension*height;
+      n.lerp(rope[i],settle);
+    }
+    return links;
+  }
   const lieRoll=.32;
   function pose(pos,yaw,roll=0){plug.position.copy(pos);plug.rotation.set(0,yaw,roll)}
   const draw=(a=1,arm,length,cinemaCable=false,frame)=>{
     const owned=d.transfer?.owner&&d.transfer.owner!==d.self?null:d.transfer;
     // A plug-in or a reel never moves the battery cell (v0.374 reel is the plug's own run).
     const tr=owned?.kind==='insert'||owned?.kind==='reel'?null:owned,inserting=owned?.kind==='insert'?owned:null;
+    const reeling=owned?.kind==='reel';
     const place=tr?.kind==='place';
     const powered=!!(view.powered?.()??(d.installed&&!place&&(d.noCable||d.connected)));
     const seated=!!(d.installed&&!place&&(d.noCable||d.connected));
     const preview=frame?.cut?.hall!=null,now=frame?.time;
+    const continuous=lastReset===frame?.resetId&&Number.isFinite(now)&&Number.isFinite(lastDraw)&&now>=lastDraw&&now-lastDraw<.25;
+    const elapsed=continuous?now-lastDraw:0;
+    lastDraw=now;
     // Start only on this supply's real seating edge. Restore/reset and the
     // scripted opening presentation show their existing steady power state.
     if(!Number.isFinite(now)||lastReset!==frame?.resetId||preview||wasPreview||!powered)
@@ -591,7 +642,7 @@ export function supplyView(root,g,d,scene,p,view={}){
     const u=tr?tr.u*tr.u*(3-2*tr.u):0;
     const held=tr?(tr.kind==='grab'?u:1-u):Number(d.carrying==='battery');
     // Only transform the hands when this supply actually draws a carried object.
-    if(held||(!d.noCable&&!d.connected&&(inserting||d.carrying==='plug'))){
+    if(held||(!d.noCable&&!d.connected&&(inserting||reeling||d.carrying==='plug'))){
       const dx=Math.sin(p.face),dz=Math.cos(p.face);
       if(left&&right){
         left.localToWorld(hand.set(0,-.143,.027));
@@ -634,6 +685,11 @@ export function supplyView(root,g,d,scene,p,view={}){
     const m=ports.mate,end=d.plugAt?.();
     seat.set(m.body.x,m.body.y,m.body.z);
     let rope=d.rope;
+    const free=continuous&&plug.visible&&!preview&&!d.connected&&!frame?.carrying&&!d.transfer;
+    if(!free||pull?.end!==end)pull=null;
+    if(free&&wasHeld&&end?.returnPath)pull=pullStart(end,now-elapsed);
+    wasHeld=plug.visible&&d.carrying==='plug'&&!inserting;
+    if(!reeling)crank=null;
     if(d.connected)pose(seat,m.yaw);
     else if(inserting||d.carrying==='plug'){
       // In the hands, pins forward. Then lift level with the openings and push them home.
@@ -649,9 +705,24 @@ export function supplyView(root,g,d,scene,p,view={}){
         plug.quaternion.copy(qa).slerp(qb,lift);
         plug.scale.setScalar(scale+(1-scale)*lift);
       }else{pose(hand,handYaw);plug.scale.setScalar(scale)}
+    }else if(pull&&now-pull.start<pull.duration){
+      rope=drawPull(pull,now,rope);
     }else if(end){
-      // Lying on the floor where the simulation put it, rolled a little onto one side.
-      pose(seat.set(end.x,y0+PLUG.lie,end.z),end.yaw,lieRoll);
+      pull=null;
+      if(reeling){
+        // The solver still retraces every wrap. Dampen link-to-link
+        // heading changes and take the last reach into the actual gloves.
+        if(crank?.transfer!==owned)crank={transfer:owned,from:plug.position.clone(),rotation:plug.quaternion.clone()};
+        const t=owned.u,lift=easePull((t-.68)/.32),start=easePull(t/.18);
+        const skid=Math.sin(Math.PI*t);
+        plug.position.copy(crank.from).lerp(seat.set(end.x,end.y+PLUG.lie,end.z),start);
+        plug.position.y+=.085*skid+.035*Math.sin(owned.turns*2*Math.PI*t)*skid;
+        plug.position.lerp(hand,lift);
+        qb.setFromEuler(seatEuler.set(0,end.yaw,lieRoll*(1-skid)));
+        crank.rotation.slerp(qb,1-Math.exp(-22*elapsed));
+        plug.quaternion.copy(crank.rotation).slerp(qa.setFromAxisAngle(yAxis,p.face+Math.PI),lift);
+        plug.scale.setScalar(1-.22*lift);
+      }else pose(seat.set(end.x,end.y+PLUG.lie,end.z),end.yaw,lieRoll);
       if(end.rest)rope=d.restRope;
     }
     plug.updateMatrixWorld();

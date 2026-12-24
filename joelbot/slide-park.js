@@ -481,6 +481,9 @@ function attachSupply(park){
     retrace(nodes,Math.max(1,k),to);
     const line=[...nodes.slice(0,Math.max(1,k)),{x:to.x,y:floor+.075,z:to.z}];
     resample(line);
+    // Resampling replaced the array. Retain its old nodes only for the
+    // released plug's visual recovery, never for collision or pickup.
+    return {nodes,cut:Math.max(0,k-1)};
   }
   // Lay 41 nodes evenly along `line` as the new rope. Contacts carry over (see retrace).
   function resample(line){
@@ -510,9 +513,10 @@ function attachSupply(park){
     if(dry)end={...(park.cableDry(forward)&&free?forward:{x:p.x,z:p.z}),yaw:p.face+Math.PI};
     else{
       const to=park.lastDry||{x:restAt.x,z:restAt.z};
-      if(park.rope.length)retract(to);
+      const path=park.rope.length&&retract(to);
       const back=park.rope[Math.max(0,park.rope.length-6)]||source.face;
       end={x:to.x,z:to.z,yaw:Math.atan2(back.x-to.x,back.z-to.z)};
+      if(path)Object.defineProperty(end,'returnPath',{value:path});
     }
     end.y=ground?ground(end.x,end.z):floor;
     if(!park.rope.length)coil(end);
