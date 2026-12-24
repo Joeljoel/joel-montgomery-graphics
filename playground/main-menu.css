@@ -1,19 +1,20 @@
 /* Title. Uses the actual pause-menu keycap artwork and face planes. The still
    is the immediate loading and WebGL fallback; body.title-live reveals the
-   animated hero (title-scene.js) on the game canvas below this dialog. */
+   real park (title-scene.js) on the game canvas below this dialog. */
 #title-menu{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;isolation:isolate;color:#fff1da;background:none;--title-scale:1;font:650 17px/1.4 "Avenir Next",system-ui,sans-serif}
 #title-menu::backdrop{background:#142737}
 body.title-live #title-menu::backdrop{background:transparent}
-#title-still{position:absolute;inset:0;z-index:-2;background:#17394b url('./assets/TitleBackdrop.jpg') center center/cover no-repeat;pointer-events:none;transition:opacity .45s ease-out}
+#title-still{position:absolute;inset:0;z-index:-2;background:#17394b url('./assets/TitleBackdrop.jpg?v=hub1') center center/cover no-repeat;pointer-events:none;transition:opacity .45s ease-out}
 body.title-live #title-still{opacity:0}
 /* Only the canvas may show through; the HUD waits for the game. */
 body.title-active>:not(canvas,dialog,script,style){visibility:hidden!important}
-#title-veil{position:fixed;inset:0;z-index:99;background:#10232b;opacity:0;pointer-events:none;transition:opacity .32s ease-out}
-#title-veil.covered{opacity:1;transition:opacity .19s ease-in}
-#title-shell{transition:opacity .16s ease-in,translate .19s ease-in}
-body.title-leaving #title-shell{opacity:0;translate:-34px 0}
+#title-veil{position:fixed;inset:0;z-index:99;background:#000;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .32s ease-out,visibility 0s .32s}
+#title-veil.covered{opacity:1;visibility:visible;pointer-events:auto;transition:none}
+#title-loading{position:absolute;right:max(24px,calc(env(safe-area-inset-right) + 14px));bottom:max(20px,calc(env(safe-area-inset-bottom) + 12px));color:#fff1da;font:800 15px/1 ui-rounded,"Avenir Next",system-ui,sans-serif;letter-spacing:.14em}
+#title-veil.failed>*{display:none}
+/* A failed load keeps its message and Try again above the black cover. */
+#title-menu #title-status,#title-menu #title-retry{z-index:100}
 #title-menu[hidden],#title-menu [hidden]{display:none!important}
-#title-still::before{content:"";position:absolute;inset:-14px;background:url('./assets/TitleBackdrop.jpg') center center/cover no-repeat;filter:blur(9px);mask-image:linear-gradient(90deg,#000 0%,#000 29%,#0008 44%,transparent 68%);pointer-events:none}
 #title-menu::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#10232beb 0%,#10232bc2 29%,#10232b52 49%,transparent 70%);pointer-events:none;z-index:-1}
 #title-shell{position:absolute;left:max(5.8vw,calc(env(safe-area-inset-left) + 22px));top:48%;width:420px;height:460px;transform:translateY(-50%) scale(var(--title-scale));transform-origin:left center}
 #title-menu .title-brand{position:absolute;top:0;left:-6px;width:408px;max-width:none;height:auto;filter:drop-shadow(0 4px 5px #0007)}
@@ -24,7 +25,7 @@ body.title-leaving #title-shell{opacity:0;translate:-34px 0}
 #title-retry{position:absolute;bottom:max(50px,calc(env(safe-area-inset-bottom) + 40px));left:max(5.8vw,calc(env(safe-area-inset-left) + 22px));padding:12px 23px;border-radius:10px;background:#ff600c;color:#142433;font-weight:bold}
 body.title-submenu #title-shell,body.title-submenu #title-status{visibility:hidden}
 body.title-active #pause-menu #pause-dev{display:none!important}
-@media(orientation:portrait){#title-still,#title-still::before{background-position:72% center}#title-still::before{mask-image:linear-gradient(0deg,#000 0%,#000 33%,transparent 68%)}#title-menu::after{background:linear-gradient(0deg,#10232bed 0%,#10232be0 40%,#10232b39 68%,transparent 95%)}#title-shell{top:auto;bottom:max(46px,calc(env(safe-area-inset-bottom) + 36px));transform:scale(var(--title-scale));transform-origin:left bottom}}
+@media(orientation:portrait){#title-still{background-position:72% center}#title-menu::after{background:linear-gradient(0deg,#10232bed 0%,#10232be0 40%,#10232b39 68%,transparent 95%)}#title-shell{top:auto;bottom:max(46px,calc(env(safe-area-inset-bottom) + 36px));transform:scale(var(--title-scale));transform-origin:left bottom}}
 #title-menu[open] .pause-cap{animation:titleCapIn 280ms cubic-bezier(.15,.78,.38,1) var(--enter-delay,0ms) both}
 @keyframes titleCapIn{0%{opacity:0;translate:-26px 10px;scale:.77}65%{opacity:1;translate:4px -4px;scale:1.055}100%{opacity:1;translate:0 0;scale:1}}
 @media(prefers-reduced-motion:reduce){#title-menu[open] .pause-cap{animation:none}}
@@ -81,4 +82,4 @@ body.title-active #pause-menu #pause-dev{display:none!important}
 #title-menu #title-new .pause-face-label::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%23224a5c%22%20stroke-width=%222.15%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M8%207h8c3%200%205%202.2%205.5%205.4l.3%202.8c.3%202.2-2.1%203.5-3.6%201.9L15%2014H9l-3.2%203.1c-1.5%201.6-3.9.3-3.6-1.9l.3-2.8C3%209.2%205%207%208%207ZM7.5%209.6v4M5.5%2011.6h4M16%2010.5h.01M18.2%2012.7h.01%22/%3E%3C/svg%3E")}
 #title-menu #title-options .pause-face-label::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%23224a5c%22%20stroke-width=%222.15%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M3%206h10M17%206h4M15%204v4M3%2012h4M11%2012h10M9%2010v4M3%2018h9M16%2018h5M14%2016v4%22/%3E%3C/svg%3E")}
 #title-menu #title-credits .pause-face-label::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%23224a5c%22%20stroke-width=%222.15%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M12%203.5%2014.8%209l6%20.9-4.4%204.2%201%206-5.4-2.9-5.4%202.9%201-6-4.4-4.2%206-.9Z%22/%3E%3C/svg%3E")}
-@media(prefers-reduced-motion:reduce){#title-still,#title-veil,#title-veil.covered,#title-shell{transition-duration:.01s}body.title-leaving #title-shell{translate:none}}
+@media(prefers-reduced-motion:reduce){#title-still,#title-veil,#title-veil.covered{transition-duration:.01s}}

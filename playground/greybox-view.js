@@ -7187,6 +7187,16 @@ export function greyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       (westGallery.length===2&&westGallery.every(b=>!b.broken)?
         [...galleryOccluders,{x:O+69,z0:12.1,z1:31.9,y0:.1,y1:31.9},{x:O+69,z0:32.1,z1:37.9,y0:.1,y1:19.9}]:galleryOccluders):null;
 
+  // Main-menu preview: moving water only. Guests, crew, bots and rides hold still.
+  shell.scenery=(s,camera)=>{
+    if(!d.active)return;
+    const t=s.time;
+    fountainView.update(t,d.evac.offline?4:0);
+    riverWater.update(t);splashPadView(s,camera,player);
+    stream(t,Math.max(d.water.surface,0),camera);
+    if(d.slide.ready()){animateSlide(t,true);for(const animate of sideFlumes)animate(t,true)}
+    if(d.orange.ready())animateOrange(t,true);
+  };
   shell.arenaOccluders=()=>d.active&&g.visible&&arenaSolid.length===4&&arenaSolid.every(w=>!w.b.broken)&&
       shellBake?.parent===g&&(shellBake.visible||shellCells?.parent===g&&shellCells.visible)&&
       !shellBake.material.transparent&&shellBake.material.depthWrite&&shellBake.material.colorWrite?

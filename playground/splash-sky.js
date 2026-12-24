@@ -141,10 +141,11 @@ export function splashSky(scene,renderer,skyBlue,origin){
   },undefined,()=>console.warn('Cloud panorama unavailable; keeping the clear sky'));
   return (camera,time,visible,park)=>{
     dome.position.copy(camera.position);dome.visible=visible;land.visible=visible&&park;
-    if(ready===null)return;
+    if(ready===null)return false;
     if(ready<0)ready=time;
     uniforms.cloudy.value=park?smooth(0,1.2,time-ready):0;
     // Bounded sway at cloud speed. The baked light never turns far from the sun.
     uniforms.drift.value.set(.16*Math.sin(time*.0021),.24*Math.sin(time*.0027));
+    return true;
   };
 }

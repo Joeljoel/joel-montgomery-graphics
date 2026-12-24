@@ -121,7 +121,7 @@
     const O=d.origin,shop=d.shop,court=d.canopy;
     const down=new Set(),bank=new Set();
     let mark='',store=false,storeAge=0,finale=null,crawler=false,clockId=0;
-    let sprung=false,sprungFor=0;
+    let sprung=false,sprungFor=0,engaged=false; // engaged: the entrance was seen this session and someone from it still stands
     const zones={};
     for(const [name,z] of Object.entries(ZONES)){
       const zone=zones[name]={name,...z,units:[]};
@@ -203,7 +203,7 @@
       return x<-39.5&&x>-49&&Math.abs(p.z-1)<6.2||x<=-49&&x>-101&&p.z>-44&&p.z<5.1;
     }
     function spring(){
-      sprung=true;sprungFor=0;
+      sprung=true;sprungFor=0;engaged=ambushers.some(e=>!down.has(e.id));
       for(const e of ambushers)e.pending=!down.has(e.id);
       d.parkSave.save();
     }
@@ -265,6 +265,13 @@
       Object.assign(e,{leap:null,entering:false,landing:null,nav:null,senseIn:.12,lag:0,safeUntil:env.time+.85,
         way:{x:e.spot.x,z:e.spot.z},wayAt:12});
       e.ground=e.kind==='flyer'?8:e.y;
+    }
+    // For the music: 'live' from the exact step the gate crew is cued until the last of them falls, while Joelbot is
+    // still around the path; 'armed' beforehand, so the theme is decoded in time. A reload never claims an entrance.
+    function ambushScore(p){
+      if(!sprung)return !d.evac.pending&&ambushers.some(e=>!down.has(e.id))?'armed':'';
+      const x=p.x-O;
+      return engaged&&x<-37&&x>-103&&p.z>-46&&p.z<9&&p.y<18?'live':'';
     }
     const pursuing=e=>e.zone.court&&court.mask===7;
     function awake(e,p){
@@ -417,11 +424,12 @@
       d.parkSave.save();
       return spared;
     }
-    const roster={units,zones,byId,down,bank,ambushers,get sprung(){return sprung},present,place,awake,update,lastCarrier,
+    const roster={units,zones,byId,down,bank,ambushers,get sprung(){return sprung},ambushScore,present,place,awake,update,lastCarrier,
       get besieged(){return !store},get storeAge(){return storeAge},
       tick(dt,env){
         clockId++;
         if(!sprung&&!env.quiet&&atGate(env.player))spring();
+        if(engaged&&ambushers.every(e=>down.has(e.id)))engaged=false;
         if(sprung&&sprungFor<9){
           sprungFor+=dt;
           for(const e of ambushers)if(e.pending&&sprungFor>=e.ambush.at){e.pending=false;enter(e)}
@@ -459,14 +467,14 @@
           down.delete(id);if(e.guard)e.cleared=false;
         }
         // Back at the plaza after a defeat: whoever is still standing waits for the gate again.
-        if(from<=STOPS.hub)sprung=false;
+        if(from<=STOPS.hub)sprung=engaged=false;
         finale=null;
       },
       snapshot(){
         const fresh=[...down].filter(id=>!bank.has(id));
         return {v:1,down:[...down],fresh:fresh.length?fresh:undefined,store:store||undefined,ambush:sprung?1:0};
       },
-      clear(){down.clear();bank.clear();mark='';store=false;storeAge=0;finale=null;crawler=false;sprung=false;sprungFor=0},
+      clear(){down.clear();bank.clear();mark='';store=false;storeAge=0;finale=null;crawler=false;sprung=engaged=false;sprungFor=0},
       load(s,legacy){
         roster.clear();
         const known=Array.isArray(s?.down)?s.down.filter(id=>byId.has(id)):[];

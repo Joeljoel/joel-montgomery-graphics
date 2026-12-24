@@ -8104,10 +8104,12 @@ function scrubEncounter(d,win){
       if(!redeploy(e,p))e.stuck=2.8;
     }
   }
+  // One drop per spinout recovery: 1, 2 or 4 bots after 0, 1 or 2 hits.
+  // The four reusable slots stay the limit on living bots.
   function reinforce(env){
-    const p=env.player;
+    const p=env.player,wanted=[1,2,4][b.hits]??0;
     let count=0;
-    for(let i=0;i<64&&count<2;i++){
+    for(let i=0;i<128&&count<wanted;i++){
       const e=backup.find(e=>e.dead&&env.time-e.defeatedAt>.6);
       if(!e)break;
       // Joelbot can still be turning away after a spin. Search the

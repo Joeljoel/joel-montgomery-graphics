@@ -53,7 +53,7 @@ function rideNear(d,p){
 // info: play, west, danger, riding, bossStation, chaseStation, crawler (works-chase scoreLevel). current: latched boss id.
 export function readScene(d,p,info,current=null){
   const s={play:!!info.play,west:!!info.west,danger:!!info.danger,region:regionOf(d,p),boss:null,stage:null,cleared:null,
-    level:1,ride:null,starters:false,drop:false,water:0,warm:[]};
+    level:1,ride:null,starters:false,ambush:false,drop:false,water:0,warm:[]};
   const grey=!!d?.greybox;
   if(info.riding)s.ride=grey?(d.sliding?.orange?'summit-ride':d.sliding?laneOf(d,d.sliding.course):null):
     d?.sliding&&!d.sliding.orange||d?.ride?'palm-ride':'summit-ride';
@@ -77,6 +77,12 @@ export function readScene(d,p,info,current=null){
     }
     s.starters=!!d.evac?.startersPending;
     if(d.evac?.pending&&d.evac.mask)s.warm.push('bruiser','victory');
+    // Palm River's scripted gate ambush: its own progress, not distance to an enemy.
+    // The food court floor lies beside the same path, so a fight that spills onto it keeps the battle.
+    if(['hub','palm','food'].includes(s.region)){
+      const crew=d.roster?.ambushScore?.(p);
+      s.ambush=crew==='live';if(crew)s.warm.push('palm-combat');
+    }
   }
   // The breach can come at any step once the guard room is live, so its music has to be decoded well before the doorway.
   if(grey&&s.region==='filter'&&d.works?.tripped&&!d.works.cleared)s.warm.push('crawler','crawler-breach');
@@ -157,6 +163,13 @@ export function createRouter(){
     if(riding){out.rideOut=riding;riding=null}
     if(s.west){fight=null;danger=0;return {...out,kind:'explore',track:'canyon-main',region:'canyon',warm:[]}}
     if(boss){fight=null;return {...out,kind:'boss',track:theme(boss),level:s.level,cut:scripted}}
+    // The gate ambush brings in Palm River's battle as it is cued and keeps it between attackers. Once it ends,
+    // the ordinary fight hold below takes over from zero.
+    if(s.ambush&&!out.victory){
+      if(fight!=='palm-combat'&&!again('palm'))turn.palm=(turn.palm||0)+1;
+      fight='palm-combat';latest={area:'palm',id:fight,at:clock};danger=calm=0;
+      return {...out,kind:'combat',track:fight,warm:[...s.warm,explore('palm')]};
+    }
     danger=s.danger?danger+dt:0;calm=s.danger?0:calm+dt;
     if(!fight&&danger>FIGHT_IN&&!out.victory){if(!again(area))turn[area]=(turn[area]||0)+1,latest={area,id:COMBAT[area][(turn[area]-1)%COMBAT[area].length]};fight=latest.id}
     else if(fight&&calm>FIGHT_OUT)fight=null;

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.827.0-dev';
+const buildVersion='0.832.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -689,6 +689,27 @@ function lobStarter(e,dt,range,walk){
 const specialStarter=e=>e.kind==='flyer'||e.kind==='thrower';
 const starterPace={thrower:3.2,armour:4,flyer:4.6};
 
+// One plaza group is always on its way. It keeps the call until its last bot falls. Then the call passes to
+// whichever group is already chasing, or after a short beat to the nearest one left, however far away it is.
+// Called bots walk in from where they stand, under the same limits as any other chase.
+let plazaCall={group:-1,at:0,reset:-1};
+function calledGroup(){
+  const evac=greybox.evac;
+  if(plazaCall.reset!==resetId)plazaCall={group:-1,at:0,reset:resetId};
+  if(greybox.opening?.playing||!greybox.inPlaza(player))return -1;
+  const left=greybox.starters.filter(e=>evac.remaining(e));
+  if(left.some(e=>e.group===plazaCall.group))return plazaCall.group;
+  if(plazaCall.group>=0){plazaCall.group=-1;plazaCall.at=waterClock+.6}
+  const chasing=left.filter(e=>e.hunting&&!e.dead);
+  if(!chasing.length&&waterClock<plazaCall.at)return -1;
+  let best=Infinity;
+  for(const e of chasing.length?chasing:left){
+    const x=e.dead?e.home.x+e.dx:e.x,z=e.dead?e.home.z+e.lane:e.z,gap=(player.x-x)**2+(player.z-z)**2;
+    if(gap<best){best=gap;plazaCall.group=e.group}
+  }
+  return plazaCall.group;
+}
+
 function updatePlazaStarter(e,dt,pack){
   if(!dt){retireStarter(e);return}
   const evac=greybox.evac;
@@ -719,19 +740,21 @@ function updatePlazaStarter(e,dt,pack){
     // crowd them out, and outside the entrance ring only three ground bots close in together.
     const room=pack.hunting<5&&(specialStarter(e)?pack.special<2:pack.hunting-pack.special<(e.ring?4:3));
     const canEngage=e.hunting||waterClock>=evac.nextAlert&&room;
-    const sight=(pack.regroup||eligible)&&canEngage&&clearPursuit(e,range);
+    const summoned=pack.regroup||e.group===pack.called;
+    const sight=(summoned||eligible)&&canEngage&&clearPursuit(e,range);
     const visible=sight&&walk(e.x,e.z,player.x,player.z);
-    e.sight=sight;
+    // The sight cache only covers the home area. Beyond it a called thrower needs a clear walk before it stops to aim.
+    e.sight=visible||sight&&(eligible||inBounds(e.home,player.x,player.z)&&inBounds(e.home,e.x,e.z));
     e.routeAt=e.hunting?.19:.24;
-    if(visible||pack.regroup&&canEngage){
+    if(visible||summoned&&canEngage){
       if(!e.hunting){
         e.hunting=true;e.returning=false;e.trail=[];e.goal=null;cancelRoute(e);
         e.alert=e.ring?.40:.46;
         e.safeUntil=waterClock+e.alert;
         pack.hunting++;if(specialStarter(e))pack.special++;
         evac.nextAlert=waterClock+(e.ring?.16:.31);
-        evac.introduce(e);
       }
+      if(range<22)evac.introduce(e);
       e.followUntil=waterClock+1.95;
       e.lastSeenX=player.x;e.lastSeenZ=player.z;
       if(visible){e.trail=[];e.goal=null;cancelRoute(e)}
@@ -787,6 +810,7 @@ function updatePlazaStarter(e,dt,pack){
 function updateEnemies(dt){
   const starters=dt&&greybox.active&&greybox.evac.startersPending?{
     regroup:greybox.inPlaza(player)&&greybox.evac.lastStand(),
+    called:calledGroup(),
     hunting:greybox.starters.filter(e=>e.hunting&&!e.dead).length,
     special:greybox.starters.filter(e=>e.hunting&&!e.dead&&specialStarter(e)).length
   }:null;
@@ -5073,8 +5097,8 @@ async function startGame(createView,sceneReady){
   const title=globalThis.joelTitle;
   const bootTitle=!!title?.active;
   if(title?.allowed){
-    // The menu hero borrows this renderer. It loads after the park is built.
-    title.bindStage?.(async()=>(await import('./title-scene.js?v=0.733.0-dev')).titleStage(view.titleKit));
+    // The menu backdrop is this park through its own camera, once it is ready.
+    title.bindStage?.(async()=>(await import('./title-scene.js?v=0.828.0-dev-hub1')).titleStage({view,clock:()=>waterClock,allowed:()=>!demo?.opening?.playing}));
     title.ready(choice=>{
       if(returningToTitle){
         // Re-enter through the real saved checkpoint, with no stale combat or

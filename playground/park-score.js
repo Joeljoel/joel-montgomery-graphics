@@ -1,6 +1,6 @@
 // Player for the approved Splash Heights soundtrack. Shares the caller's AudioContext and bus.
 // Resolves to null when soundtrack/catalog.txt is absent, and audio.js keeps its earlier score.
-import {readScene,createRouter,WATER,STAGES} from './park-routes.js?v=soundtrack-699';
+import {readScene,createRouter,WATER,STAGES} from './park-routes.js?v=palm-ambush-831';
 const SONG=.54,OPENING=.62;          // masters sit near -14.6 LUFS; this matches the earlier in-game music level
 const BUDGET=112e6;                  // decoded bytes kept: about three and a half full themes
 const BAR={'opening-battle':60/37,tutorial:20/9,'tutorial-combat':12/7,'hub-main':20/11,'hub-open-lanes':20/11,'hub-combat':60/37,

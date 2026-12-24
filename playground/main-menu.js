@@ -5,16 +5,20 @@
   const direct=['demo','practice','openingReplay','patrolPreview','perf'].some(k=>q.has(k));
   const allowed=!q.has('openingReplay')&&!q.has('demo')&&!q.has('practice')&&(!q.get('map')||q.get('map')==='greybox');
   let active=allowed&&q.get('menu')!=='0'&&(q.get('menu')==='1'||!direct);
-  let submenu=false,requested=null,start=null,subHooks=null,subPending=null,subOrigin=null,starting=false,lastInput=performance.now();
+  let submenu=false,requested=null,failed=false,start=null,subHooks=null,subPending=null,subOrigin=null,starting=false,lastInput=performance.now();
   const status=document.querySelector('#title-status'),retry=document.querySelector('#title-retry');
   const main=document.querySelector('#title-main'),confirm=document.querySelector('#title-confirm');
   const resume=document.querySelector('#title-continue'),newGame=document.querySelector('#title-new');
   let raw=null,saved=null;
-  // Live hero: optional, and always behind the still until its first frame.
+  // Solid black LOADING… cover. It answers an accepted New Game or Continue in
+  // the same task, then outlives the dialog over the checkpoint's first draw.
   const veil=document.querySelector('#title-veil');
+  // Optional artwork for the cover: {play(),stop()}. Nothing ever waits for it.
+  function art(call){try{globalThis.joelLoadingArt?.[call]?.()}catch(e){console.warn('Loading art',e)}}
+  // Live hero: optional, and always behind the still until its first frame.
   let stage=null,openStage=null,veilTimer=0;
   function startStage(){
-    if(!active)return;
+    if(!active||requested)return;
     if(!stage){
       const open=openStage;if(!open)return;
       openStage=null;
@@ -68,25 +72,27 @@
     if(!active||!requested||!start||starting)return;
     starting=true;
     const choice=requested;
-    // The veil outlives the dialog, covering the checkpoint's first draw.
     document.body.append(veil);
     active=false;stage?.stop();
-    document.body.classList.remove('title-active','title-submenu','title-live','title-leaving');
+    document.body.classList.remove('title-active','title-submenu','title-live');
     dialog.close();loading.hidden=true;
-    clearTimeout(veilTimer);veilTimer=setTimeout(()=>veil.classList.remove('covered'),70);
+    clearTimeout(veilTimer);veilTimer=setTimeout(()=>{veil.classList.remove('covered');veilTimer=setTimeout(()=>art('stop'),340)},70);
     try{start(choice)}catch(e){console.error(e);loading.hidden=false;document.querySelector('#park-phase').textContent='Couldn’t start the game. Reload to try again.';document.querySelector('#park-retry').hidden=false}
   }
   function play(choice){
     if(requested||starting)return;
-    requested=choice;lastInput=performance.now();
-    message(start?'Opening Splash Heights…':'Preparing Splash Heights…');
+    if(failed){focus(retry);return}
+    requested=choice;lastInput=performance.now();message('');
+    clearTimeout(veilTimer);dialog.append(veil);veil.classList.add('covered');
+    stage?.stop();art('play');
     for(const b of dialog.querySelectorAll('button'))if(b!==retry)b.disabled=true;
     if(start)leave();
   }
+  // Let the black cover reach the screen before the first game frame blocks.
+  // Hidden tabs get no animation frames, so a short timer backs them up.
   function leave(){
-    dialog.append(veil);void veil.offsetWidth;
-    document.body.classList.add('title-leaving');veil.classList.add('covered');
-    setTimeout(commit,210);
+    requestAnimationFrame(()=>requestAnimationFrame(commit));
+    setTimeout(commit,120);
   }
   function openSubs(page,origin){
     if(requested||submenu)return;
@@ -98,12 +104,12 @@
   globalThis.joelTitle={
     get active(){return active},get allowed(){return allowed},get submenu(){return submenu},get idle(){return idle()},
     enter(){if(!allowed||active||!start)return false;showTitle();return true},
-    progress(s){if(active&&requested)message(s);else if(active&&!start&&!submenu)message('Preparing Splash Heights…')},
+    progress(){if(active&&!requested&&!start&&!submenu)message('Preparing Splash Heights…')},
     bindStage(open){openStage=open;startStage()},
     redraw(){if(active)stage?.draw()},
     get stage(){return stage},
     ready(fn){start=fn;if(!active)return;if(requested)leave();else{message('');preloadScores()}},
-    fail(error){if(!active)return;console.error(error);message('Couldn’t load the park. Try again.');retry.hidden=false;retry.disabled=false;focus(retry)},
+    fail(error){if(!active)return;console.error(error);failed=true;veil.classList.add('failed');art('stop');message('Couldn’t load the park. Try again.');retry.hidden=false;retry.disabled=false;focus(retry)},
     bindSubmenus(hooks){subHooks=hooks;if(active&&subPending){const p=subPending;subPending=null;openSubs(p,subOrigin)}},
     returnFromSubmenu(){submenu=false;document.body.classList.remove('title-submenu');lastInput=performance.now();message(start?'':'Preparing Splash Heights…');focus(subOrigin||newGame)},
     fetchScore
@@ -113,7 +119,7 @@
     oldPad=null;last=[];lastAxis=0;repeat=0;stamp=lastInput=performance.now();readSave();
     for(const b of dialog.querySelectorAll('button'))b.disabled=false;
     resume.disabled=!saved;retry.hidden=true;
-    document.body.classList.remove('title-submenu','title-live','title-leaving');document.body.classList.add('title-active');
+    document.body.classList.remove('title-submenu','title-live');document.body.classList.add('title-active');
     clearTimeout(veilTimer);veil.classList.remove('covered');
     loading.hidden=true;dialog.hidden=false;fit();if(!dialog.open)dialog.showModal();
     page('main');message(start?'':'Preparing Splash Heights…');
@@ -127,17 +133,19 @@
   dialog.addEventListener('pointerdown',()=>lastInput=performance.now());
   let pressed=false;
   dialog.addEventListener('click',e=>{
-    const b=e.target.closest('button');if(!b||b.disabled||requested||pressed)return;
+    const b=e.target.closest('button');if(!b||b.disabled)return;
+    if(b===retry){location.reload();return}
+    if(requested||pressed)return;
     lastInput=performance.now();focus(b);
     const c=b.closest('.pause-cap');
-    if(b===retry){location.reload();return}
+    // Starting a game answers at once: a timer could sit behind scene building.
+    const choice=b===resume?'continue':b.id==='title-confirm-new'||b===newGame&&raw===null?'new':null;
+    if(choice){play(choice);return}
     pressed=true;c?.classList.add('pressing');
     setTimeout(()=>{
       pressed=false;c?.classList.remove('pressing');
       if(!active)return;
-      if(b===resume)play('continue');
-      else if(b===newGame){if(raw!==null)page('confirm');else play('new')}
-      else if(b.id==='title-confirm-new')play('new');
+      if(b===newGame)page('confirm');
       else if(b.id==='title-cancel')page('main');
       else if(b.id==='title-options')openSubs('options',b);
       else if(b.id==='title-credits')openSubs('credits',b);

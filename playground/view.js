@@ -15,7 +15,7 @@ import {propulsion} from './thrust.js?v=0.653.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.788.0-dev';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.699.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {splashSky} from './splash-sky.js?v=0.752.0-dev';
+import {splashSky} from './splash-sky.js?v=0.828.0-dev-hub1';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.689.0-dev';
@@ -301,7 +301,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView} from './greybox-view.js?v=0.827.0-dev';
+import {greyboxView} from './greybox-view.js?v=0.828.0-dev-hub1';
 import {landView} from './world.js?v=0.788.0-dev';
 import {slideParkView} from './demo.js?v=0.788.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.702.0-dev';
@@ -939,7 +939,9 @@ export function createView(game){
   }
   let boom=1,restoreSpeed=0;const lastAim=new T.Vector3();
   let updateBowlLab,updateAudioLab;const labAir=new T.Fog(0xd8eef2,70,170);
+  let drawn=null;
   function draw(s){
+    drawn=s;
     if(game.bowlLab?.active)updateBowlLab??=bowlLabView(scene,game.bowlLab);
     updateBowlLab?.(s.elapsed,s.hideSlides);
     if(game.audioLab)updateAudioLab??=game.audioLab.view(scene);
@@ -1674,6 +1676,35 @@ export function createView(game){
     worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.());
     model.visible=present;
   }
+  // Main-menu preview. The same scene through its own lens: the follow camera,
+  // player pose, enemies, crowd clock and simulation are never touched. A full
+  // pass settles detail for this eye; the frames between only move the water.
+  const menuCamera=new T.PerspectiveCamera(45,16/9,.06,235),menuFocus=new T.Vector3();
+  let menuPass=0;
+  function menuDraw({eye,look,focus,fov,crop,base,time},full){
+    if(!drawn||!shell||!game.demo?.greybox||!game.demo.active)throw Error('Hub not ready');
+    const O=game.demo.origin;
+    menuCamera.fov=fov;menuCamera.aspect=16/9;menuCamera.setViewOffset(...crop);
+    menuCamera.position.set(O+eye[0],eye[1],eye[2]);menuCamera.lookAt(O+look[0],look[1],look[2]);
+    menuCamera.updateMatrixWorld();
+    if(full)menuPass++;
+    const {x,y,z}=menuCamera.position;
+    const s={...drawn,elapsed:0,time:full?base:time,resetId:'menu-'+menuPass,free:{x,y,z},
+      hideSlides:false,cut:null,openingAge:0,pipeAge:0,fitAmount:0,storeBlend:0,hitPulse:0,clawView:null};
+    if(full)shell(s,menuCamera);
+    s.time=time;shell.scenery(s,menuCamera);
+    scene.fog=outdoorAir;scene.background.set(0x72cfff);
+    // Past the clouds' own short fade-in, so the first frame already has them.
+    drawSky(menuCamera,time,true,true);
+    const sky=drawSky(menuCamera,time+2,true,true);tide.value=time;
+    daylight(menuFocus.set(O+focus[0],focus[1],focus[2]),s);
+    const hidden=[model,marker,...layers.map(l=>l.group)].filter(o=>o.visible);
+    for(const o of hidden)o.visible=false;
+    shade(0,0,0,null);
+    try{shell.chooseSpatial(menuCamera,renderer);renderer.render(scene,menuCamera)}
+    finally{for(const o of hidden)o.visible=true}
+    return sky;
+  }
   // Build the added cast and draw each happy shot once, a few pixels wide, under the walk-up
   // (or under the first shot in a replay). The cuts then need no new art or shaders.
   let pitView=0,pitCut=0;
@@ -1717,7 +1748,7 @@ export function createView(game){
     return Math.abs(biasYaw)>.0001&&!game.demo?.sliding&&game.demo?.bruiser?.pending
       ?-compassHeading():NaN;
   }
-  return {resize,draw,titleKit:{renderer,finish:finishAsset,robot,playerArt,lagoon,sunDirection},warmPool:true,compassHeading,screenPoint,scrubBearing,
+  return {resize,draw,menu:{canvas,draw:menuDraw},warmPool:true,compassHeading,screenPoint,scrubBearing,
     nookActive:id=>nookActive&&nookReset===id,
     nookSettled:()=>nookTime===1};
 }
