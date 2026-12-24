@@ -14,9 +14,26 @@ export function indexStaticStone(mesh,maxVertices=100000){
   const owner=mesh.parent;if(!owner)return;
   tail=tail.then(()=>pack(mesh,g,owner)).catch(error=>console.warn('Keep original static stone',error));
 }
-async function pack(mesh,g,owner){
+// Whole source and exact spatial cells share one immutable vertex buffer.
+// Prepare a replacement without changing live draws; remap each cell's
+// existing index sequence, then commit all geometries together.
+export function indexStaticStoneBatch(mesh,root,maxVertices=200000){
+  const g=mesh?.geometry,p=g?.attributes.position;
+  if(!mesh?.parent||!g||!p||p.count>maxVertices||p.count<9000||p.count%3||g.index||g.groups.length||
+     g.drawRange.start!==0||g.drawRange.count!==Infinity||Object.keys(g.morphAttributes).length)return;
+  if(root&&(root.spatialSource!==mesh||root.parent!==mesh.parent))return;
+  const owner=mesh.parent;
+  tail=tail.then(()=>pack(mesh,g,owner,root)).catch(error=>console.warn('Keep original static batch',error));
+  return tail;
+}
+async function pack(mesh,g,owner,root=null){
   const N=g.attributes.position.count,attrs=Object.entries(g.attributes),versions=attrs.map(([,a])=>a.version);
-  const valid=()=>mesh.parent===owner&&mesh.geometry===g&&!g.index&&g.drawRange.start===0&&g.drawRange.count===Infinity&&
+  const cells=root?root.children.map(cell=>({cell,geo:cell.geometry,index:cell.geometry.index,version:cell.geometry.index?.version})):null;
+  const validCells=()=>!root||root.parent===owner&&root.spatialSource===mesh&&root.children.length===cells.length&&
+    cells.every(({cell,geo,index,version},i)=>root.children[i]===cell&&cell.geometry===geo&&geo.index===index&&index&&index.version===version&&
+      geo.drawRange.start===0&&geo.drawRange.count===Infinity&&!geo.groups.length&&
+      attrs.every(([key,a])=>geo.attributes[key]===a));
+  const valid=()=>validCells()&&mesh.parent===owner&&mesh.geometry===g&&!g.index&&g.drawRange.start===0&&g.drawRange.count===Infinity&&
     !g.groups.length&&attrs.every(([key,a],i)=>g.attributes[key]===a&&a.version===versions[i]);
   if(!valid())return;
   if(attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.count!==N||![1,4].includes(a.array.BYTES_PER_ELEMENT)))return;
@@ -55,5 +72,25 @@ async function pack(mesh,g,owner){
   if(!g.boundingSphere)g.computeBoundingSphere();if(!g.boundingBox)g.computeBoundingBox();
   next.boundingSphere=g.boundingSphere.clone();next.boundingBox=g.boundingBox.clone();
   if(!valid())return;
-  mesh.geometry=next;g.dispose();
+  const replacements=[];
+  if(cells)for(const {cell,geo,index} of cells){
+    if(performance.now()-clock>=4&&!await slice())return;
+    const ids=new (n<=65536?Uint16Array:Uint32Array)(index.count);
+    let max=0;
+    for(let i=0;i<ids.length;i++){
+      if(i%2048===0&&performance.now()-clock>=4&&!await slice())return;
+      const orig=index.getX(i);if(orig>=N)return;const q=ix[orig];ids[i]=q;max=Math.max(max,q);
+    }
+    const child=new T.BufferGeometry();child.name=geo.name;child.userData={...geo.userData};
+    for(const [key,a] of Object.entries(next.attributes))child.setAttribute(key,a);
+    child.setIndex(new T.BufferAttribute(max<=65535&&ids.BYTES_PER_ELEMENT===4?new Uint16Array(ids):ids,1));
+    child.boundingBox=geo.boundingBox?.clone()??null;child.boundingSphere=geo.boundingSphere?.clone()??null;
+    replacements.push({cell,old:geo,child});
+  }
+  if(!valid())return;
+  // All old source/cell attributes remain untouched until this synchronous commit.
+  mesh.geometry=next;
+  for(const {cell,child} of replacements)cell.geometry=child;
+  for(const {old} of replacements)old.dispose();
+  g.dispose();
 }

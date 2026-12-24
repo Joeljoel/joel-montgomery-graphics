@@ -1,3 +1,4 @@
+import {snackArt} from './snack-art.js?v=0.944.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
@@ -42,6 +43,8 @@ import {contactIdle} from './rare-idles.js?v=0.689.0-dev';
 // incorporates the rest scales of the old helmet, torso and hands.
 export function playerArt(rig,animate,finish){
   let drink,wrist;
+  const food=snackArt(rig.root);
+  const left=rig.limbs.find(q=>q.side>0);
   const rare=rareProps(rig);
   const fallback=rig.limbs.find(q=>q.side>0).elbow;
   let update,display,selection,skin,dress=outfitModel(rig.root);
@@ -60,7 +63,23 @@ export function playerArt(rig,animate,finish){
   return (p,s,smooth)=>{
     if(selection!==s.outfit){selection=s.outfit;dress(selection)}
     const frame=animate(p,s,smooth);
+    const held=s.snacks?.held||s.snacks?.finish;
+    if(held){
+      const up=held.lift,raise=held.kind==='drink'?.62:held.kind==='burger'?.70:.26+.08*(held.bites||0);
+      const sway=.045*Math.sin(9*s.time)*(1-up);
+      const weight=held.release?smooth(held.release/.32):smooth(held.age/.22);
+      function pose(joint,x,y,z){
+        const r=joint.rotation;
+        r.set(r.x+(x-r.x)*weight,r.y+(y-r.y)*weight,r.z+(z-r.z)*weight);
+      }
+      pose(left.arm,-.68-raise*up+sway,-.04-.37*up,.26-.27*up);
+      pose(left.elbow,-1.03+.13*up,0,-.14*up);
+      left.arm.scale.y+=(1.2+.24*up-left.arm.scale.y)*weight;
+      rig.head.rotation.x+=weight*up*(held.kind==='drink'?-.10:.11);
+      rig.head.rotation.y+=weight*.17*up;
+    }
     update?.(p,s);if(skin&&frame.rare)contactIdle(skin,rig,frame.rare);
+    food(s,wrist||fallback,!!wrist);
     if(rig.lounge>0){
       drink??=cooler(rig.root);
       drink.visible=true;
@@ -192,8 +211,9 @@ export function bindPlayer(asset,rig){
       }
       arm.scale.set(1,q.arm.scale.y/1.2,q.arm.scale.z/.82);
       elbow.quaternion.copy(q.elbow.quaternion);
-      wrist.rotation.y=side*(.38-.95*grasp);
-      front.rotation.z=back.rotation.z=-side*grasp;thumb.rotation.z=side*grasp;
+      const curl=s.snacks?.held&&side>0?.43:grasp;
+      wrist.rotation.y=side*(.38-.95*curl);
+      front.rotation.z=back.rotation.z=-side*curl;thumb.rotation.z=side*curl;
       leg.position.copy(q.leg.position);leg.quaternion.copy(q.leg.quaternion);
       knee.position.copy(q.knee.position);knee.quaternion.copy(q.knee.quaternion);
       boot.position.copy(q.ankle.position);boot.quaternion.copy(q.ankle.quaternion);

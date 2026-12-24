@@ -82,10 +82,10 @@ import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.935.0-dev';
 import {pondSouth} from './pond-south.js?v=0.942.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.937.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.869.0-dev';
-import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
+import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.946.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
-import {paintTutorialSign} from './tutorial-signs.js?v=0.906.0-dev';
+import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
 import {palmRidge} from './palm-ridge.js?v=0.940.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev';
@@ -93,8 +93,8 @@ import {crowdView,viewCamera} from './crowd.js?v=0.788.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.918.0-dev';
-import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.918.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.947.0-dev';
+import {palm,deckMarks,sunWheelFrame} from './world.js?v=0.947.0-dev';
 
 
 
@@ -1382,7 +1382,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;const transferSlab=group(g); // Same permanent geometry and collision, independent colour submission in the chase cutaway.
   yield;const lawnBeds=[];
   yield;for(const b of d.platforms){
-    yield;if(b.pondPart||b.kind==='splash')continue; // authored splash kit, invisible collision proxies
+    yield;if(b.kind==='litterBin'||b.pondPart||b.kind==='splash')continue; // authored splash kit, invisible collision proxies
     yield;if(b.gallery)continue;
     yield;if(b===d.works.perimeter.partition||b===d.works.perimeter.lintel){
       yield;box(intakePartition,palette.pumpWall,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
@@ -6854,7 +6854,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const panel=part(g,new T.PlaneGeometry(width-.18,h-.18),new T.MeshBasicMaterial({map}),0,top,.105);
     panel.castShadow=false;panel.receiveShadow=false;
     return names=>{
-      paintTutorialSign(ctx,image.width,image.height,title,names,wallMount);
+      paintTutorialSign(ctx,image.width,image.height,title,names);
       map.needsUpdate=true;
     };
   }
@@ -6920,17 +6920,19 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       trainingBoard(signs,105.6,127.9,0,'DIVE'),
       trainingBoard(signs,77.4,104.3,east,'ATTACK',4.4),
       // Optional combat techniques on the yard wall, not an obstacle or a
-      // progression requirement. The pale teal trim distinguishes them.
+      // progression requirement. The two dives face the others across the floor.
       trainingBoard(signs,...podium(-10),'LONG SPIN',5.4,true),
       trainingBoard(signs,...podium(-8),'CORKSCREW',5.4,true),
       trainingBoard(signs,...podium(-6),'SLIDE ATTACK',5.4,true),
-      trainingBoard(signs,...podium(-4),'CROUCH JUMP',5.4,true)
+      trainingBoard(signs,...podium(-4),'CROUCH JUMP',5.4,true),
+      trainingBoard(signs,...podium(8),'DIVE BOUNCE',5.4,true),
+      trainingBoard(signs,...podium(10),'GROUND POUND',5.4,true)
     ];
     yield;let signKey='';yield;tutorialHints=names=>{
       if(!names||signKey===names.key)return;
       signKey=names.key;for(const paint of boards)paint(names);
     };
-    yield;tutorialHints({key:'default',jump:'SPACE',spin:'L CLICK / F',dive:'CTRL'});
+    yield;tutorialHints({key:'default',jump:'SPACE',spin:'MOUSE:0 / F',dive:'CTRL'});
     yield;bake(shell);
     yield;dated.name='Tutorial enclosure fallback';
     yield;const legacyDepth=bake(dated);
@@ -9426,7 +9428,10 @@ function dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelCo
     for(let k=-2;k<=2;k++)spray(x+k,10.36,z,.8,nursery.backup);
   }
   wheelPlanters(g,W.gardens,O,nursery);
-  staticSpatialBatch(bake(g,'Sun Wheel plaza rock walls',new T.MeshLambertMaterial({vertexColors:true})),24);
+  const wheelWalls=bake(g,'Sun Wheel plaza rock walls',new T.MeshLambertMaterial({vertexColors:true}));
+  const wheelWallCells=staticSpatialBatch(wheelWalls,24);
+  if(wheelWalls?.geometry.attributes.position.count===188292&&wheelWallCells)
+    indexStaticStoneBatch(wheelWalls,wheelWallCells);
   wheelWestRock(g,W.land.z);
   // These two procedural meshes are solely placeholders for validated
   // permanent art. After a successful swap, release their exclusive baked

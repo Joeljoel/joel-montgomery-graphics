@@ -573,13 +573,16 @@ export function supplyView(root,g,d,scene,p,view={}){
     if(lights>=4)trailAt=null;
     const u=tr?tr.u*tr.u*(3-2*tr.u):0;
     const held=tr?(tr.kind==='grab'?u:1-u):Number(d.carrying==='battery');
-    const dx=Math.sin(p.face),dz=Math.cos(p.face);
-    if(left&&right){
-      left.localToWorld(hand.set(0,-.143,.027));
-      right.localToWorld(other.set(0,-.143,.027));
-      hand.lerp(other,.5);
-      hand.x+=.13*dx;hand.z+=.13*dz;hand.y+=.028;
-    }else hand.set(p.x+.49*dx,p.y+.73,p.z+.49*dz);
+    // Only transform the hands when this supply actually draws a carried object.
+    if(held||(!d.noCable&&!d.connected&&(inserting||d.carrying==='plug'))){
+      const dx=Math.sin(p.face),dz=Math.cos(p.face);
+      if(left&&right){
+        left.localToWorld(hand.set(0,-.143,.027));
+        right.localToWorld(other.set(0,-.143,.027));
+        hand.lerp(other,.5);
+        hand.x+=.13*dx;hand.z+=.13*dz;hand.y+=.028;
+      }else hand.set(p.x+.49*dx,p.y+.73,p.z+.49*dz);
+    }
     if(d.installed&&seatLoc){
       seatLoc.getWorldPosition(drawSeat);root.worldToLocal(drawSeat);cell.position.copy(drawSeat);
     }else if(d.installed)cell.position.set(d.bank.x,y0+1.67,d.bank.z);

@@ -3,10 +3,10 @@
 (function(){
  'use strict';
  // Standard gamepad index -> the physical control names in controls-diagram.js.
- const SLOTS={0:'bottom',1:'right',2:'left',3:'top',4:'l1',5:'r1',6:'l2',7:'r2',9:'pause'};
+ const SLOTS={0:'bottom',1:'right',2:'left',3:'top',4:'l1',5:'r1',6:'l2',7:'r2',8:'share',9:'pause',10:'l3',11:'r3',12:'dup',13:'ddown',14:'dleft',15:'dright',17:'touch'};
  const CODES={Space:'Space',ControlLeft:'Ctrl',ControlRight:'Ctrl',ShiftLeft:'Shift',ShiftRight:'Shift',Escape:'Esc'};
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
- const codeName=c=>CODES[c]||String(c).replace(/^(?:Key|Digit)/,'').replace(/^Arrow/,'');
+ const codeName=c=>globalThis.JoelBindings?.keyName(c)||CODES[c]||String(c).replace(/^(?:Key|Digit)/,'').replace(/^Arrow/,'');
  const svg=(name,body)=>`<svg class="prompt-face" viewBox="0 0 32 32" role="img" aria-label="${esc(name)}">${body}</svg>`;
  const ring='<circle cx="16" cy="16" r="14.5" fill="#1b2830" stroke="#fff" stroke-width="1.5"/>';
  const SHAPES={
@@ -15,13 +15,16 @@
   right:'<circle cx="16" cy="16" r="6.6" fill="none" stroke="#ff8a80" stroke-width="2.6"/>',
   bottom:'<path d="M10.5 10.5 L21.5 21.5 M21.5 10.5 L10.5 21.5" stroke="#9fc4ff" stroke-width="2.8" stroke-linecap="round"/>'};
  const SPOTS={top:[16,7.5],right:[24.5,16],bottom:[16,24.5],left:[7.5,16]};
- const mouse=button=>svg((button===2?'Right':'Left')+' mouse button',
+ const MOUSE=['Left','Middle','Right','Back','Forward'];
+ const mouse=button=>svg((MOUSE[button]||'Extra')+' mouse button',
   '<rect x="7" y="2" width="18" height="28" rx="9" fill="#1b2830" stroke="#fff" stroke-width="1.8"/>'+
-  (button===2?'<path d="M16 2.9 A8.1 8.1 0 0 1 24.1 11 V14 H16Z" fill="#ffd05a"/>':'<path d="M16 2.9 A8.1 8.1 0 0 0 7.9 11 V14 H16Z" fill="#ffd05a"/>')+
-  '<path d="M7 14 H25 M16 2 V14" stroke="#fff" stroke-width="1.4"/>');
+  (button===2?'<path d="M16 2.9 A8.1 8.1 0 0 1 24.1 11 V14 H16Z" fill="#ffd05a"/>':button===0?'<path d="M16 2.9 A8.1 8.1 0 0 0 7.9 11 V14 H16Z" fill="#ffd05a"/>':'')+
+  '<path d="M7 14 H25 M16 2 V14" stroke="#fff" stroke-width="1.4"/>'+
+  (button===1?'<rect x="13" y="5" width="6" height="8" rx="3" fill="#ffd05a"/>':button>2?`<rect x="4.500" y="${button===4?11:18}" width="5" height="6" rx="2" fill="#ffd05a"/>`:''));
  // source: {pad:index} | {key:code} | {mouse:button} | {touch:label}
  function glyph(source,type,names){
   if(!source)return '';
+  if(source.unset)return '<span class="prompt-pill">Not set</span>';
   if(source.mouse!==undefined)return mouse(source.mouse);
   if(source.key)return `<kbd class="prompt-key">${esc(codeName(source.key))}</kbd>`;
   if(source.touch)return `<span class="prompt-touch">${esc(source.touch)}</span>`;
@@ -72,7 +75,7 @@
      key=next;
      // Keep descriptions where a choice or conversation needs context.
      // Ordinary mechanical actions are just the bound-button glyph.
-     const descriptive=/^(?:Talk to |Upgrades$|Change outfit$|Shop|Buy |Browse )/i.test(label);
+     const descriptive=/^(?:Grab a burger$|Grab an ice cream$|Grab a drink$|Discard (?:burger|ice cream|drink)$|Talk to |Upgrades$|Change outfit$|Shop|Buy |Browse )/i.test(label);
      node.classList.toggle('icon-only',!descriptive);
      node.setAttribute('aria-label',label);
      node.innerHTML=html+(descriptive?'<span></span>':'');

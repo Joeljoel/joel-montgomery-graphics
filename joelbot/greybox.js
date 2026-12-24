@@ -1704,7 +1704,13 @@ null].map((spot,i,spots)=>{
     }
     return x>limit&&x<13.16&&Z>50.84&&Z<84.16;
   };
-  const d={shop,greybox:true,land:true,origin,enableWaveWestFit(){d.waveWestFit=westContact;},
+  // Freestanding litter bins alongside the court, plaza and upper promenade.
+  const bins=[[-83.45,-53.55,8],[-54.13,-53.43,8],[-84.6,-41.06,8],[-51.6,-27.45,8],
+    [-26,19.65,8],[12,-28,8],[45.8,8,20],[40,30,20]].map(([x,z,y])=>{
+    const b=bed(x,z,.59,.59,y+1.06,'litterBin',1.06);
+    return {x:b.x,z,y,promptLift:1.32};
+  });
+  const d={bins,shop,greybox:true,land:true,origin,enableWaveWestFit(){d.waveWestFit=westContact;},
     enableEntryHeadlands(){if(eastTicketWall)d.entryHeadlandFit={wall:eastTicketWall,inside:ticketWallContact};},entryLane:arrival,bay,bayPaving,staff,platforms,westWall,eastWall,bankEdge,water,runout,wave,pools,berm,fountain,reserves,splashPad,bridge,npcLoop,openings,
     round:{x:CX,z:CZ,r:R,seam:SEAM},valves,flume,bank,plaza,floor,mouths,shutters,corridor,recess,
     palm,works,feed,slide,transit:null,sliding:null,washing:null,zapping:null,zap:0,hillside,sentries:[hillside.sentry,...chuteWave.guards,springBot],

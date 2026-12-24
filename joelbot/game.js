@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.942.0-dev';
+const buildVersion='0.947.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -307,7 +307,7 @@ function selectUpgrade(offer,focus=false){
     offer==='capacity'?shop.upgraded?'Four health segments installed.':'Add a fourth health segment and refill your health.':
     shop.regenAvailable?'Restore one segment after 5 seconds out of combat, then one every 3 seconds.':'Visit Rivet’s upper terrace store to unlock Health Regen.';
   document.querySelector('#up-guide').textContent=document.body.classList.contains('pad')?'D-pad  ·  Select     Cross  ·  Claim     Circle  ·  Back':
-    matchMedia('(pointer:coarse)').matches?'Tap an upgrade to see details':'W / S  ·  Select     E  ·  Claim     Esc  ·  Back';
+    matchMedia('(pointer:coarse)').matches?'Tap an upgrade to see details':keyWords('W / S  ·  Select     E  ·  Claim     Esc  ·  Back');
   if(focus){
     const row=document.querySelector('#page-'+offer);
     row.focus({preventScroll:true});
@@ -497,6 +497,73 @@ function rideTokens(r){
 // across orientation and viewport changes without allocating a query per step.
 const collectLandTitle=document.querySelector('#land-title'),collectSplashTitle=document.querySelector('#splash-title');
 const collectTouchHint=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)');
+// Snacks are transient. Never share a slot or a timer with puzzle cargo.
+const snacks={held:null,drops:[]};
+const foodCounters=['burger','ice cream','drink'].map((kind,i)=>({kind,x:-80+i*11.3}));
+function snackTarget(){
+  if(!demo?.greybox||!demo.active||demo.carrying||demo.transfer||demo.buttonPress||demo.opening?.playing||
+     flight!=='ordinary'||onLadder||grinding||grip||vault||!health||pulse.source)return;
+  const x=player.x-demo.origin,z=player.z;
+  if(snacks.held){
+    const bin=demo.bins.find(b=>Math.abs(player.y-b.y)<.45&&Math.hypot(b.x-player.x,b.z-z)<1.7);
+    if(bin)return {action:'use',label:'Discard '+snacks.held.kind,anchor:bin,bin};
+  }else if(Math.abs(player.y-8)<.28&&z>=-53.81&&z< -52.02){
+    const stall=foodCounters.find(q=>Math.abs(x-q.x)<2.38);
+    if(stall)return {action:'use',label:'Grab '+(stall.kind==='ice cream'?'an ':'a ')+stall.kind,kind:stall.kind,
+      anchor:{x:demo.origin+stall.x,y:8,z:-53.97,promptLift:1.72}};
+  }
+}
+function useSnack(){
+  const q=snackTarget();
+  if(!q||!useOffer?.snack||q.label!==useOffer.label)return false;
+  if(q.bin)dropSnack(q.bin);
+  else snacks.held={kind:q.kind,age:0,bites:0,lift:0};
+  useOffer=null;useChip.hide(performance.now(),true);
+  return true;
+}
+function clearSnacks(){snacks.held=null;snacks.finish=null;snacks.drops.length=0}
+function dropSnack(bin){
+  const f=snacks.held;if(!f)return;
+  snacks.held=null;
+  const a=player.face+.68,start=f.hand||{x:player.x,y:player.y+.72,z:player.z};
+  let end=bin&&{x:bin.x,y:bin.y+.91,z:bin.z};
+  if(!end){
+    // Shorten the throw at solid walls. Query the actual deck only on release.
+    for(const d of [1.58,1.05,.55,0]){
+      const x=player.x+d*Math.sin(a),z=player.z+d*Math.cos(a);
+      if(d&&(!throwRoom(x,player.y+.12,z)||!throwRoom((x+player.x)/2,player.y+.12,(z+player.z)/2)))continue;
+      end=deathFloor(x,z,player.y,7);
+      if(end)break;
+    }
+    if(end)end.y+=f.kind==='drink'?.094:f.kind==='burger'?.127:.074;
+    else end={x:start.x,y:player.y-5,z:start.z,water:true};
+  }
+  const v=bin?4.4:3.25,t=(v+Math.sqrt(Math.max(0,v*v+36*(start.y-end.y))))/18;
+  if(snacks.drops.length>=3)snacks.drops.shift();
+  snacks.drops.push({kind:f.kind,bites:f.bites,start,end,t,age:0,bin:!!bin,life:t+((bin||end.water) ? .12 : 3.2)});
+}
+function tickSnacks(dt){
+  if(!demo?.greybox||!demo.active||!health){clearSnacks();return}
+  if(speaker||fitting||scout||paused)return;
+  for(let i=snacks.drops.length-1;i>=0;i--){
+    const d=snacks.drops[i];if((d.age+=dt)>=d.life)snacks.drops.splice(i,1);
+  }
+  if(snacks.finish){
+    const end=snacks.finish;
+    end.release-=dt;
+    if(end.release<=0||attack||dazed||demo.carrying||demo.transfer||flight!=='ordinary'||onLadder||grip||vault||grinding||demo.sliding||demo.ride||pulse.source||snacks.held)snacks.finish=null;
+  }
+  const f=snacks.held;if(!f)return;
+  if(demo.carrying||demo.transfer||demo.sliding||demo.spares?.rider||demo.palm?.raft?.mounted||demo.ride||demo.launch||demo.transit||
+     demo.wing?.ride||demo.ascent||demo.buttonPress||onLadder||grip||vault||chute||grinding||clawOwnsPlayer()||
+     flight==='float'||flight==='submerged'||flight==='dive'||demo.opening?.playing){dropSnack();return}
+  f.age+=dt;
+  const phase=f.age%3.9;
+  f.lift=smooth((phase-2.61)/.48)*smooth((3.86-phase)/.47);
+  f.bites=Math.floor((f.age+.55)/3.9);
+  if(f.bites>=3){snacks.finish={kind:f.kind,lift:f.lift,release:.32};snacks.held=null}
+}
+
 function collect(dt){
   useOffer=null;
   if(labOn){
@@ -541,6 +608,10 @@ function collect(dt){
           offer={action:'use',label:'Take the short cable',ready:true,anchor,rest:''};
         }
       }
+      if(!offer?.ready&&!shopTarget&&!ringHelp){
+        const snack=snackTarget();
+        if(snack)offer={...snack,ready:true,snack:true,rest:''};
+      }
       if(offer){
         if(offer.ready){
           const merchant=shopTarget&&shopTarget!=='counter'?demo.shop?.merchants?.find(m=>m.name===shopTarget):null;
@@ -582,7 +653,7 @@ function collect(dt){
     // Keep task internally for offer selection and leave lab/practice alone.
     if(demo.land){if(hint.textContent)hint.textContent='';return}
     const device=promptDevice();
-    let message=!['keyboard','touch'].includes(device)?padWords(task):device==='touch'?
+    let message=!['keyboard','touch'].includes(device)?padWords(task):device==='keyboard'?keyWords(task):device==='touch'?
       task.replace('WASD','Stick').replaceAll('Ctrl','Dive').replaceAll('Space','Jump').replace('F · Spin','Spin').replace('Hold Shift','Hold Dash').replace('Shift','Dash').replace(/\bE\b/g,'Use'):task;
     if(hint.textContent!==message)hint.textContent=message;
     return;
@@ -627,7 +698,8 @@ function collect(dt){
     player.z< -121?'Space jumps off the rail':
     player.z< -103?'Ctrl to slide · Hold forward':null;
   let message=tip&&next?tip:!next?'All coins collected!':(next.move||'Next coin')+' · '+Math.ceil(nearest)+' m';
-  if(!['keyboard','touch'].includes(promptDevice()))message=padWords(message);
+  if(promptDevice()==='keyboard')message=keyWords(message);
+  else if(promptDevice()!=='touch')message=padWords(message);
   if(hint.textContent!==message)hint.textContent=message;
 }
 // Only ordinary pursuers use this leash. Escorts and stationary throwers
@@ -1032,6 +1104,7 @@ function spinAttack(){
   if(!health||attack>0||grip||vault||flight==='submerged')return;
   touchSpinUntil=0;
   demo?.finishPress?.();
+  dropSnack();
   npcSpinId++;
   rotorTime=spinHeld=extraTurns=0;overheated=false;attack=spinDuration;if(!globalThis.joelAudio?.rotor?.('start'))sound('spin');
 }
@@ -1044,6 +1117,7 @@ function damage(x,z){
   // A committed Works fall ends on the machinery. Nothing else may take the last heart on the way down.
   if(health===1&&demo?.greybox&&demo.works.perimeter?.fall&&!demo.works.perimeter.fall.hit)return;
   regenWait=5;rechargeFlash=0;
+  dropSnack();
   cancelPulse();pulse.kick=0;health--;sound('hurt');globalThis.joelAudio?.pain?.();protection=1.5;
   if(demo?.greybox&&demo.carrying){
     const ground=demo.carrying==='battery'&&throwGround(player.x,player.z,player.y);
@@ -2280,7 +2354,8 @@ function horizontal(){return stick.x+padMove.x+Number(keys.has('KeyD')||keys.has
 function vertical(){return stick.z+padMove.z+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))}
 // One pointer owns a hold until it ends, even outside the original target.
 // Window listeners also handle WebKit losing the ability to capture on down.
-const fingers=new Map(),physicalKeys=new Set();
+// physicalKeys: held key or mouse button -> the action token it pressed, so a release always matches its press.
+const fingers=new Map(),physicalKeys=new Map();
 let swipe=null;
 const followButton=document.querySelector('#touch-follow');
 let followTouch=true;
@@ -2459,6 +2534,7 @@ function scoutStep(dt){
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
 function reset(area=false){
+  clearSnacks();
   endDeath();endKnock();
   finale?.cancel();
   clearTouches();
@@ -2600,6 +2676,8 @@ function openWardrobe(){
   releaseMouse();
   document.body.classList.add('fitting');
   wardrobe.open(equipped);
+  const guide=document.querySelector('#wardrobe .guide');
+  if(guide)guide.textContent='↑ ↓ Slot   ← → Item   Enter / E / A Apply   '+(JoelBindings.keyNames('pause')[0])+' / B Back';
 }
 function press(key,fromTouch=false){
   if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling)return;
@@ -2666,7 +2744,7 @@ function press(key,fromTouch=false){
     if(!airborne&&!attack&&!slide&&!hero&&!dazed){
       if((flight==='ordinary'||flight==='float')&&demo.spares?.board(player,waterClock,flight==='float'))return;
       if(demo.shop?.near(player)&&!demo.carrying&&!demo.transfer&&flight==='ordinary')openWardrobe();
-      else demo.interact(player);
+      else if(!useSnack())demo.interact(player);
     }
     return;
   }
@@ -2684,23 +2762,25 @@ function press(key,fromTouch=false){
   if((key==='ControlLeft'||key==='ControlRight')&&crouching())globalThis.joelAudio?.warmChargedJump?.();
 }
 function release(key){
-  if(physicalKeys.has(key)||gamepad.keys.has(key))return;
+  for(const held of physicalKeys.values())if(held===key)return;
+  if(gamepad.keys.has(key))return;
   for(const h of fingers.values())if(h.key===key)return;
   if(scout){scoutKeys.delete(key);return}
   keys.delete(key);
   if(key==='Space'&&flight==='ordinary'&&combo<=1&&player.vy>6.7)player.vy=6.7;
 }
+// Keys the page never handles itself during play, bound or not.
 const allowed=new Set(['KeyF','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyP','KeyQ','KeyE']);
-// Keyboard and mouse sources for each action, in the order prompts prefer them.
-// Left mouse only spins while the pointer is captured (see spinMouseDown).
+// Action tokens carried by the touch buttons. Physical sources live in control-bindings.js.
 const actionCodes={use:'KeyE',spin:'KeyF',jump:'Space',dive:'ControlLeft',dash:'ShiftLeft'};
-const keyActions={use:[{key:actionCodes.use}],spin:[{mouse:0},{key:actionCodes.spin}],pulse:[{mouse:2}],
-  jump:[{key:actionCodes.jump}],dive:[{key:actionCodes.dive}],dash:[{key:actionCodes.dash}]};
+JoelBindings.persist=!isolatedGame;
 const pauseMenu=document.querySelector('#pause-menu'),pauseMain=document.querySelector('#pause-main');
 const creditPage=document.querySelector('#credit-page'),creditsButton=document.querySelector('#credits');
 const optionsPage=document.querySelector('#pause-options'),cameraPage=document.querySelector('#pause-camera');
 const optionsButton=document.querySelector('#options-open'),cameraButton=document.querySelector('#camera-open');
 const controlsPage=document.querySelector('#controls-page'),controlsButton=document.querySelector('#controls-disabled'),controlsDevice=document.querySelector('#controls-device'),controlsSettings=document.querySelector('#controls-settings');
+const bindingsPage=document.querySelector('#bindings-page'),editButton=document.querySelector('#controls-edit'),controlsOpen=document.querySelector('#controls-open');
+let controlsOrigin='main';
 let diagramDevice='auto',lastControlInput='auto',controlDiagramKey='',padSettingsOrigin='options';
 const diagramStore='joelbot.controls-diagram.v1';
 try{const v=localStorage.getItem(diagramStore);if(JoelControls.devices.includes(v))diagramDevice=v}catch{}
@@ -2717,9 +2797,13 @@ function actionSource(action,type=promptDevice()){
     const button=document.querySelector(action==='pulse'?'#water-pulse':'[data-key="'+code+'"]');
     return {touch:button?.textContent.trim()||action};
   }
-  if(type==='keyboard')return keyActions[action].find(s=>s.mouse!==0||locked)||null;
-  const pad=action==='use'?padUse:action==='pulse'?PAD.l2:action==='dash'?boostButtons[0]:padKeys.get(code)?.[0];
-  return pad===undefined?null:{pad};
+  if(type==='keyboard'){
+    // Mouse buttons other than Pulse and Pause only act while the pointer is captured.
+    const list=JoelBindings.keyboard[action],s=list.find(s=>!s.startsWith('Mouse')||locked||action==='pulse')||list[0];
+    return !s?{unset:true}:s.startsWith('Mouse')?{mouse:Number(s.slice(5))}:{key:s};
+  }
+  const pad=padBind[action][0];
+  return pad===undefined?{unset:true}:{pad};
 }
 function actionGlyph(action){
   const type=promptDevice(),pad=type!=='keyboard'&&type!=='touch';
@@ -2753,19 +2837,25 @@ function refreshControlDiagram(){
   if(controlsPage.hidden)return;
   const gp=readPads().find(g=>g.index===gamepad.index)||null;
   const type=controlDevice(gp);
-  const key=[type,diagramDevice,padPrefs.shoulder,padPrefs.square,gp?.id||'',gp?.mapping||''].join('/');
+  const key=[type,diagramDevice,padPrefs.shoulder,padPrefs.square,JoelBindings.revision,gp?.id||'',gp?.mapping||''].join('/');
   if(key===controlDiagramKey)return;
   controlDiagramKey=key;
   document.querySelector('#controls-device-title').textContent=JoelControls.titles[type];
   controlsDevice.replaceChildren(document.createTextNode(JoelControls.titles[diagramDevice]+' '),Object.assign(document.createElement('b'),{textContent:'›'}));
   const pad=!['keyboard','touch'].includes(type),note=document.querySelector('#controls-device-note');
-  note.textContent=pad?(padPrefs.shoulder?'Shoulder layout':'Classic layout')+(diagramDevice==='auto'?(gp&&gp.mapping!=='standard'?' · Browser reports a nonstandard mapping':type==='generic'?' · Controller family not reported':' · Device reported by browser'):' · Manual diagram'):'';
-  controlsSettings.hidden=!pad;
+  note.textContent=pad?layoutName()+' layout'+(diagramDevice==='auto'?(gp&&gp.mapping!=='standard'?' · Browser reports a nonstandard mapping':type==='generic'?' · Controller family not reported':' · Device reported by browser'):' · Manual diagram')+JoelControls.extras(type,padPrefs):'';
+  controlsSettings.hidden=!pad;editButton.hidden=type==='touch';
   document.querySelector('#controls-diagram').innerHTML=JoelControls.render(type,padPrefs);
-  const map=pad?JoelControls.inputNames(type,padPrefs):type==='keyboard'?{move:'WASD / arrow keys',look:'Mouse',dash:'Shift',pulse:'Right mouse (hold/release)',jump:'Space',spin:'F / left mouse',dive:'Ctrl',use:'E',pause:'Esc'}:{move:'Left joystick',look:'Swipe / auto follow',dash:'Dash',pulse:'Pulse (hold/release)',jump:'Jump',spin:'Spin',dive:'Dive',use:'Use',pause:'Pause'};
-  const actions={move:'Move',look:'Look / centre camera',dash:'Sprint / dash',pulse:'Pulse charge',jump:'Jump / double jump',spin:'Spin / hover',dive:'Crouch / slide / dive / pound',use:'Interact',pause:'Pause'};
+  const map=pad?JoelControls.inputNames(type,padPrefs):type==='keyboard'?{...keyboardNames(),look:'Mouse',pulse:keyboardNames().pulse+' (hold/release)'}:{move:'Left joystick',look:'Swipe / auto follow',dash:'Dash',pulse:'Pulse (hold/release)',jump:'Jump',spin:'Spin',dive:'Dive',use:'Use',pause:'Pause'};
+  const actions={move:'Move',look:'Look / centre camera',dash:'Sprint / dash',pulse:'Pulse charge',jump:'Jump / double jump',spin:'Spin / hover',dive:'Crouch / slide / dive / pound',use:'Interact',pause:'Pause',...(type==='keyboard'?{turn:'Turn camera left',restart:'Restart area'}:{})};
   const list=document.querySelector('#controls-readable');list.replaceChildren(...Object.entries(actions).flatMap(([k,label])=>[Object.assign(document.createElement('dt'),{textContent:label}),Object.assign(document.createElement('dd'),{textContent:map[k]})]));
 }
+function keyboardNames(){
+  const names=Object.fromEntries(Object.keys(JoelBindings.keyboard).map(a=>[a,JoelBindings.keyNames(a).join(' / ')||'Not set']));
+  names.move=JoelControls.moveNames();
+  return names;
+}
+function layoutName(){return JoelBindings.padCustom?'Custom':padPrefs.shoulder?'Shoulder':'Classic'}
 function cycleDiagram(step=1){
   const ds=JoelControls.devices;diagramDevice=ds[(ds.indexOf(diagramDevice)+step+ds.length)%ds.length];
   if(!isolatedGame)try{localStorage.setItem(diagramStore,diagramDevice)}catch{}
@@ -2781,7 +2871,7 @@ function fitPause(){
   const left=portrait?14:Math.max(13,w*.055);
   // Fill a predictable portion of the viewport, with no arbitrary desktop cap.
   // Respect the actual stack height on short screens and width on portrait.
-  const shellHeight=pauseMenu.dataset.page==='main'&&!titleButton.hidden?680:610;
+  const shellHeight=pauseMenu.dataset.page==='options'||pauseMenu.dataset.page==='main'&&!titleButton.hidden?680:610;
   const responsive=Math.min(Math.max(.38,(h-(h<500?52:75))/(shellHeight+15)),(w-left-16)/352,portrait?Infinity:w/1140);
   const scale=responsive>1.2?1.2+(responsive-1.2)*.50:responsive;
   pauseMenu.style.setProperty('--pause-scale',String(scale));
@@ -2797,10 +2887,11 @@ function cancelMenuPress(){
 }
 function showPausePage(page,focus=true,target=null){
   cancelMenuPress();
-  const pages={main:pauseMain,options:optionsPage,camera:cameraPage,controls:controlsPage,controller:document.querySelector('#controller-page'),credits:creditPage};
+  const pages={main:pauseMain,options:optionsPage,camera:cameraPage,controls:controlsPage,bindings:bindingsPage,controller:document.querySelector('#controller-page'),credits:creditPage};
   for(const [key,element] of Object.entries(pages))element.hidden=key!==page;
+  bindEditor.cancel();
   pauseMenu.dataset.page=page;
-  pauseMenu.setAttribute('aria-labelledby',({main:'menu-title',options:'options-title',camera:'camera-title',controls:'controls-title',controller:'controller-title',credits:'credits-title'})[page]);
+  pauseMenu.setAttribute('aria-labelledby',({main:'menu-title',options:'options-title',camera:'camera-title',controls:'controls-title',bindings:'bindings-title',controller:'controller-title',credits:'credits-title'})[page]);
   if(page==='controls')refreshControlDiagram();
   fitPause();
   if(focus){(target||pages[page].querySelector('button:not(:disabled):not([hidden]),input')).focus({preventScroll:true});markMenuFocus()}
@@ -2924,6 +3015,7 @@ function leaveForTitle(){
   if(!demo.parkSave.testing&&!demo.parkSave.save())return 'unsaved';
   returningToTitle=true;
   if(!title.enter()){returningToTitle=false;return 'unavailable'}
+  clearSnacks();
   paused=true;
   cancelAnimationFrame(frameRequest);frameRequest=0;fpsReset();cancelMenuPress();
   globalThis.joelAudio?.pause?.(true);audioLab?.pause(true);
@@ -2938,10 +3030,18 @@ titleButton.onclick=()=>{
   const still=document.querySelector('#pause-blurred-scene');still.hidden=true;still.width=still.height=1;
 };
 optionsButton.onclick=()=>showPausePage('options');
-controlsButton.onclick=()=>showPausePage('controls');
+function openControls(origin){controlsOrigin=origin;showPausePage('controls')}
+function leaveControls(){showPausePage(controlsOrigin,true,controlsOrigin==='options'?controlsOpen:controlsButton)}
+controlsButton.onclick=()=>openControls('main');
+controlsOpen.onclick=()=>openControls('options');
+editButton.onclick=()=>{
+  const type=controlDevice(gamepad.index===null?null:gamepad);
+  bindEditor.open(type==='keyboard'||type==='touch'?'keyboard':'pad');showPausePage('bindings');
+};
+document.querySelector('#bind-back').onclick=()=>showPausePage('controls',true,editButton);
 controlsDevice.onclick=()=>cycleDiagram(1);
 controlsSettings.onclick=()=>padSetup(true,'controls');
-document.querySelector('#controls-back').onclick=()=>showPausePage('main',true,controlsButton);
+document.querySelector('#controls-back').onclick=leaveControls;
 document.querySelector('#options-back').onclick=()=>{if(!closeTitleSubmenu())showPausePage('main',true,optionsButton)};
 cameraButton.onclick=()=>showPausePage('camera');
 document.querySelector('#camera-back').onclick=()=>showPausePage('options',true,cameraButton);
@@ -2955,7 +3055,6 @@ pauseMenu.oncancel=e=>{
 pauseMenu.onclose=()=>{if(!pauseMenu.open&&!globalThis.joelTitle?.active)resumeGame(false)};
 // Keep physical boost edges separate from the held actions and from Shift.
 const PAD={cross:0,circle:1,square:2,triangle:3,l1:4,r1:5,l2:6,r2:7,options:9,l3:10,r3:11,up:12,down:13,left:14,right:15};
-const padUse=PAD.triangle;
 const gamepad={id:'',index:null,down:new Set(),keys:new Set(),blocked:false,last:0,repeat:0,
   sprint:false,kick:false,fast:false,away:false,baseline:false,lookX:0,lookY:0};
 const padHint=document.querySelector('#pad-hint'),padMenu=document.querySelector('#pad-menu');
@@ -2971,27 +3070,26 @@ try{
     if(Number.isInteger(saved.speed)&&saved.speed>=50&&saved.speed<=200)padPrefs.speed=saved.speed;
   }
 }catch{}
-let padKeys,boostButtons;
+let padBind,padKeys,boostButtons;
 function configurePad(save=false){
-  const {shoulder,invert,square,speed}=padPrefs,alternate=shoulder&&square;
+  const {invert,square,speed}=padPrefs,custom=JoelBindings.padCustom,shoulder=padPrefs.shoulder&&!custom;
+  // The built-in layout, or the player's Custom one.
+  padBind=JoelBindings.pad(padPrefs);
   // Order matters for a simultaneous R2 + Circle corkscrew.
-  padKeys=new Map([['Space',shoulder?[PAD.r1,PAD.cross]:[PAD.cross]],
-    ['KeyF',shoulder?[PAD.r2]:[PAD.square,PAD.r2]],
-    ['ControlLeft',[PAD.circle]]]);
-  boostButtons=alternate?[PAD.l1,PAD.l3,PAD.square]:[PAD.l1,PAD.l3];
-  const jump=shoulder?'R1 / Cross':'Cross',spin=shoulder?'R2':'Square / R2',dive='Circle';
-  const boost=alternate?'L1 / L3 / Square':'L1 / L3';
-  if(padHint)padHint.textContent='Left stick move · Right stick look · R3 center · '+jump+' jump · '+spin+' spin · '+dive+' slide / dive · Triangle use · Tap '+boost+' sprint / dash · Hold L2 to charge Pulse · Options pause';
-  if(padMenu)padMenu.textContent='D-pad or stick to choose · Cross to confirm · Circle to go back · Options to resume';
+  padKeys=new Map([['Space',padBind.jump],['KeyF',padBind.spin],['ControlLeft',padBind.dive]]);
+  boostButtons=padBind.dash;
+  const {jump,spin,dive,dash:boost,use,pulse,pause,center}=JoelControls.inputNames('dualsense',padPrefs);
+  if(padHint)padHint.textContent='Left stick move · Right stick look · '+center+' center · '+jump+' jump · '+spin+' spin · '+dive+' slide / dive · '+use+' use · Tap '+boost+' sprint / dash · Hold '+pulse+' to charge Pulse · '+pause+' pause';
+  if(padMenu)padMenu.textContent='D-pad or stick to choose · Cross to confirm · Circle to go back · '+pause+' to resume';
   if(padPage){
-    layoutButton.querySelector?.('b')?.replaceChildren(shoulder?'Shoulder':'Classic');
+    layoutButton.querySelector?.('b')?.replaceChildren(layoutName());
     squareButton.hidden=!shoulder;
     for(const [button,on] of [[squareButton,square],[invertButton,invert]]){
       button.setAttribute('aria-pressed',String(on));
       button.querySelector?.('b')?.replaceChildren(on?'On':'Off');
     }
     sensitivity.value=String(speed);
-    for(const [id,label] of Object.entries({jump,spin,dive,boost,value:speed+'%'}))document.querySelector('#pad-'+id).textContent=label;
+    for(const [id,label] of Object.entries({jump,spin,dive,boost,use,pulse,pause,center,value:speed+'%'}))document.querySelector('#pad-'+id).textContent=label;
   }
   if(save&&!isolatedGame)try{localStorage.setItem(padStore,JSON.stringify(padPrefs))}catch{}
   refreshControlDiagram();
@@ -3003,14 +3101,19 @@ function tutorialBindings(){
   const usingPad=gp&&lastControlInput!=='keyboard'&&lastControlInput!=='touch';
   const device=usingPad?(['dualsense','xbox','deck','generic'].includes(diagramDevice)?diagramDevice:JoelControls.identify(gp.id)):
     lastControlInput==='touch'||lastControlInput==='auto'&&matchMedia('(pointer:coarse)').matches?'touch':'keyboard';
-  const key=device+'/'+padPrefs.shoulder+'/'+padPrefs.square;
+  const key=device+'/'+padPrefs.shoulder+'/'+padPrefs.square+'/'+JoelBindings.revision;
   if(key===tutorialSignKey&&tutorialSignBindings)return tutorialSignBindings;
   tutorialSignKey=key;
   const controller=!['keyboard','touch'].includes(device);
-  const names=controller?JoelControls.inputNames(device,padPrefs):device==='touch'?{jump:'JUMP',spin:'SPIN',dive:'DIVE'}:{jump:'SPACE',spin:'L CLICK / F',dive:'CTRL'};
+  const names=controller?JoelControls.inputNames(device,padPrefs):device==='touch'?{jump:'JUMP',spin:'SPIN',dive:'DIVE'}:signKeys();
   const glyph=v=>v.replace(/Cross/g,'×').replace(/Square/g,'□').replace(/Circle/g,'○');
   tutorialSignBindings={key,jump:glyph(names.jump),spin:glyph(names.spin),dive:glyph(names.dive)};
   return tutorialSignBindings;
+}
+// The sign painter turns MOUSE:n into a mouse picture. Two alternatives stay readable from the path.
+function signKeys(){
+  const sign=action=>[...new Set(JoelBindings.keyboard[action].map(s=>s.startsWith('Mouse')?'MOUSE:'+s.slice(5):JoelBindings.keyName(s).toUpperCase()))].slice(0,2).join(' / ')||'NOT SET';
+  return {jump:sign('jump'),spin:sign('spin'),dive:sign('dive')};
 }
 function padSetup(open,origin='options'){
   if(open){padSettingsOrigin=origin;showPausePage('controller',true,layoutButton)}
@@ -3019,12 +3122,40 @@ function padSetup(open,origin='options'){
 if(padPage){
   padOpen.onclick=()=>padSetup(true);
   document.querySelector('#pad-back').onclick=()=>padSetup(false);
-  for(const [e,k] of [[layoutButton,'shoulder'],[squareButton,'square'],[invertButton,'invert']]){
+  // Classic, Shoulder, then Custom once one has been made on the Edit bindings page.
+  layoutButton.onclick=()=>{
+    if(JoelBindings.padCustom){JoelBindings.usePad(false);padPrefs.shoulder=false}
+    else if(padPrefs.shoulder&&JoelBindings.hasCustomPad)JoelBindings.usePad(true);
+    else padPrefs.shoulder=!padPrefs.shoulder;
+    configurePad(true);
+  };
+  for(const [e,k] of [[squareButton,'square'],[invertButton,'invert']]){
     e.onclick=()=>{padPrefs[k]=!padPrefs[k];configurePad(true)};
   }
   sensitivity.oninput=()=>{padPrefs.speed=Number(sensitivity.value);configurePad(true)};
 }
 configurePad();
+const bindEditor=bindingsEditor({page:bindingsPage,prefs:()=>padPrefs,
+  padName:i=>{const t=controlDevice(gamepad.index===null?null:gamepad);return JoelControls.buttonName(t==='keyboard'||t==='touch'?JoelControls.identify(gamepad.id):t,i)},
+  padConnected:()=>gamepad.index!==null,
+  changed(){configurePad();syncControlText()}});
+// Written help outside the diagram: pause button, menu footer, mouse hint and photo flight.
+function syncControlText(){
+  const n=keyboardNames(),first=a=>JoelBindings.keyNames(a)[0]||'Not set';
+  const pauseKey=first('pause'),button=document.querySelector('#pause');
+  button.title='Pause ('+pauseKey+')';
+  document.querySelector('#pause-key-help').lastElementChild.textContent=pauseKey.toUpperCase();
+  document.querySelector('#scout-hint').textContent='Photo flight · '+n.move+' move (where you look) · Mouse look · '+n.jump+' up · '+n.dive+(JoelBindings.actionOf('KeyC')?'':'/C')+' down · '+n.dash+' fast'+(JoelBindings.actionOf('KeyH')?'':' · H hide HUD')+' · '+pauseKey+' menu to turn off';
+  canvas.setAttribute('aria-label','Floating 3D playground. Move with '+n.move+', jump with '+n.jump+', double jump with '+n.jump+' again, sprint or dash with '+n.dash+', slide or dive with '+n.dive+', spin with '+n.spin+', interact with '+n.use+', and turn the camera with mouse movement or a touch swipe. Press '+n.pause+' to pause.');
+  updateMouseHint();
+}
+// Objective text is written with the default keys. Only a changed keyboard needs translating.
+function keyWords(t){
+  if(JoelBindings.isDefaultKeys())return t;
+  const first=a=>JoelBindings.keyNames(a)[0]||'Not set';
+  const words={WASD:JoelControls.moveNames(),Ctrl:first('dive'),F:first('spin'),Shift:first('dash'),Space:first('jump'),E:first('use'),Esc:first('pause')};
+  return t.replace(/WASD|Ctrl|Shift|Space|Esc|\b[FE]\b/g,w=>words[w]);
+}
 function padWords(t){
   const type=promptDevice(),n=JoelControls.controlNames(type),names=JoelControls.inputNames(type,padPrefs);
   if(speaker){
@@ -3126,6 +3257,14 @@ function menuItems(){
   return [...(page||pauseMenu).querySelectorAll('button,select,input,summary')].filter(e=>!e.disabled&&!e.hidden&&!e.closest('[hidden]')&&e.getClientRects().length);
 }
 function menuMove(step){
+  // Bindings are a grid: up and down change action, left and right change slot.
+  const row=document.activeElement?.closest?.('.bind-row');
+  if(row){
+    const rows=[...bindingsPage.querySelectorAll('.bind-row')],next=rows[rows.indexOf(row)+step];
+    const at=[...row.querySelectorAll('button')].indexOf(document.activeElement),chips=next&&[...next.querySelectorAll('button')];
+    (chips?chips[Math.min(at,chips.length-1)]:document.querySelector(step<0?'#bindings-page [aria-pressed=true]':'#bind-reset')).focus();
+    return;
+  }
   const items=menuItems();if(!items.length)return;
   const i=items.indexOf(document.activeElement);
   items[((i<0?(step>0?-1:0):i)+step+items.length)%items.length].focus();
@@ -3135,6 +3274,11 @@ function menuAdjust(step){
   if(pauseMenu.dataset.page==='main'&&!devTools.contains(e)&&step>0){devTools.open=true;selector.focus();return}
   if(devTools.contains(e)&&step<0&&e?.tagName!=='SELECT'){document.querySelector('#resume').focus();return}
   if(e===controlsDevice){cycleDiagram(step);return}
+  if(e?.closest?.('#bindings-page')&&e.tagName==='BUTTON'){
+    const near=[...e.parentElement.querySelectorAll('button')].filter(b=>!b.hidden),to=near[near.indexOf(e)+step];
+    if(to){to.focus();if(to.parentElement.id==='bind-tabs')to.click()}
+    return;
+  }
   if(e===layoutButton||e===squareButton||e===invertButton)e.click();
   else if(e?.tagName==='SELECT'){
     const i=Math.max(0,Math.min(e.options.length-1,e.selectedIndex+step));
@@ -3152,10 +3296,12 @@ function closeTitleSubmenu(){
 function menuBack(relock=true){
   if(pauseExitTimer)return;
   if(globalThis.joelTitle?.active&&(!optionsPage.hidden||!creditPage.hidden)){closeTitleSubmenu();return}
+  if(bindEditor.busy){bindEditor.cancel();return}
   cancelMenuPress();
   if(padPage&&!padPage.hidden)padSetup(false);
+  else if(!bindingsPage.hidden)showPausePage('controls',true,editButton);
   else if(!cameraPage.hidden)showPausePage('options',true,cameraButton);
-  else if(!controlsPage.hidden)showPausePage('main',true,controlsButton);
+  else if(!controlsPage.hidden)leaveControls();
   else if(!creditPage.hidden)showCredits(false);
   else if(!optionsPage.hidden)showPausePage('main',true,optionsButton);
   else if(confirmingReset){
@@ -3181,6 +3327,10 @@ function pollGamepads(dt){
   const was=gamepad.down;
   gamepad.down=now;
   const went=i=>now.has(i)&&!was.has(i),ax=i=>Number(gp.axes[i])||0;
+  const hit=action=>padBind[action].some(went),held=action=>padBind[action].some(i=>now.has(i));
+  // Menus keep fixed confirm, back and D-pad buttons, whatever those do in play.
+  const menuPause=()=>went(PAD.options)||padBind.pause.some(i=>i>PAD.circle&&(i<PAD.up||i>PAD.right)&&went(i));
+  if(bindEditor.listening){padStop();bindEditor.padPress([...now].filter(went));return}
   if(deathRun){
     padStop();
     const [sx,sy]=deadzone(ax(0),ax(1),.5);
@@ -3197,16 +3347,16 @@ function pollGamepads(dt){
     const tilt=Math.abs(ax(1))>.52?ax(1):Math.abs(ax(0))>.52?ax(0):0;
     const dir=went(PAD.up)||went(PAD.left)?-1:went(PAD.down)||went(PAD.right)?1:!storeAxis?Math.sign(tilt):0;
     storeAxis=!!tilt;
-    if(went(PAD.circle)||went(PAD.options))closeChat(true);
+    if(went(PAD.circle)||menuPause())closeChat(true);
     else if(dir)moveUpgrade(dir);
     else if(went(PAD.cross))answerChat();
     return;
   }
   if(speaker){
     padStop();
-    if(went(PAD.options))pauseGame();
+    if(menuPause())pauseGame();
     else if(went(PAD.circle))closeChat();
-    else if(went(PAD.cross)||went(PAD.triangle))answerChat();
+    else if(went(PAD.cross)||hit('use'))answerChat();
     return;
   }
   if(paused||fitting){
@@ -3216,7 +3366,7 @@ function pollGamepads(dt){
     gamepad.repeat=Math.max(0,gamepad.repeat-dt);
     const sv=!gamepad.repeat&&Math.abs(sy)>Math.abs(sx)?Math.sign(sy):0,sh=!gamepad.repeat&&Math.abs(sx)>Math.abs(sy)?Math.sign(sx):0;
     if(sv||sh)gamepad.repeat=.28;else if(!sy&&!sx)gamepad.repeat=0;
-    const back=went(PAD.circle)||went(PAD.options);
+    const back=went(PAD.circle)||menuPause();
     if(fitting){
       if(back)wardrobe.cancel();
       else if(went(PAD.cross))wardrobe.apply();
@@ -3235,7 +3385,7 @@ function pollGamepads(dt){
     }
     return;
   }
-  if(went(PAD.options)){pauseGame();return}
+  if(finale?.active?menuPause():hit('pause')){pauseGame();return}
   if(finale?.active){padStop();if(went(PAD.cross))finale.confirm();return}
   if(openingReplay&&demo?.opening?.playing&&went(PAD.circle)){leaveOpeningReplay();return}
   if(waitForNeutral){
@@ -3245,20 +3395,20 @@ function pollGamepads(dt){
   const [mx,mz]=deadzone(ax(0),ax(1));
   padMove.x=mx;padMove.z=mz;
   if(!padMoving()||padInTransit())stopPadSprint();
-  padAim(ax(2),ax(3),went(PAD.r3),dt);
+  padAim(ax(2),ax(3),hit('center'),dt);
   // Consume an interaction that opens a panel before dispatching any
   // simultaneous gameplay buttons, including jump and boost.
-  if(went(padUse)){
+  if(hit('use')){
     gamepad.keys.add('KeyE');press('KeyE');
     if(speaker||fitting){padStop();gamepad.down=now;return}
-  }else if(!now.has(padUse)&&gamepad.keys.delete('KeyE'))release('KeyE');
+  }else if(!held('use')&&gamepad.keys.delete('KeyE'))release('KeyE');
   for(const [k,sources] of padKeys){
     const on=sources.some(i=>now.has(i)),held=gamepad.keys.has(k);
     if(on&&!held&&sources.some(went)){gamepad.keys.add(k);press(k)}
     else if(!on&&held){gamepad.keys.delete(k);release(k)}
   }
-  if(went(PAD.l2))primePulse('pad');
-  if(was.has(PAD.l2)&&!now.has(PAD.l2))releasePulse('pad');
+  if(hit('pulse'))primePulse('pad');
+  if(!held('pulse')&&padBind.pulse.some(i=>was.has(i)))releasePulse('pad');
   if(scout){
     gamepad.fast=boostButtons.some(i=>now.has(i));
   }else if(boostButtons.some(went))boostPad(boostButtons.some(i=>was.has(i)&&now.has(i)));
@@ -3271,37 +3421,39 @@ let lockPauseAt=-1e9;
 onkeydown=e=>{
   if(globalThis.joelTitle?.settling||globalThis.joelTitle?.active&&!globalThis.joelTitle.submenu)return;
   if(deathRun){deathScreen.key(e);return}
+  // Esc always goes back: the browser itself uses it to release the mouse. A bound Pause key does the same.
+  const back=e.code==='Escape'||JoelBindings.is('pause',e.code)&&!e.metaKey&&!e.altKey,use=e.code==='KeyE'||JoelBindings.is('use',e.code);
   if(speaker==='counter'){
     if(e.code==='Tab')return;
     e.preventDefault();
     if(e.repeat)return;
-    if(e.code==='Escape')closeChat(true);
+    if(back)closeChat(true);
     else if(['KeyW','KeyA','ArrowLeft','ArrowUp'].includes(e.code))moveUpgrade(-1);
     else if(['KeyS','KeyD','ArrowDown','ArrowRight'].includes(e.code))moveUpgrade(1);
-    else if(e.code==='KeyE')answerChat();
+    else if(use)answerChat();
     else if(e.code==='Enter'||e.code==='Space'){
       if(e.target?.id==='up-back'||e.target?.id==='up-exit')closeChat(true);
       else answerChat();
     }
     return;
   }
-  if(speaker&&(e.code==='Escape'||e.code==='Enter')){
+  if(speaker&&(back||e.code==='Enter')){
     e.preventDefault();
     if(!e.repeat){
-      if(e.code==='Escape')closeChat();
+      if(back)closeChat();
       else answerChat();
     }
     return;
   }
-  if(e.code==='Escape'&&!e.repeat&&(replayPreview||openingReplay&&(!replayStarted||demo?.opening?.playing))){
+  if(back&&!e.repeat&&(replayPreview||openingReplay&&(!replayStarted||demo?.opening?.playing))){
     e.preventDefault();openingReplay?leaveOpeningReplay():closeOpeningReplay();return;
   }
   if(fitting){
     if(e.code==='Tab')return;
     e.preventDefault();
     if(e.repeat)return;
-    if(e.code==='Escape')wardrobe.cancel();
-    else if(e.code==='KeyE')wardrobe.apply();
+    if(back)wardrobe.cancel();
+    else if(use)wardrobe.apply();
     else if(e.code==='Enter'||e.code==='Space'){
       if(e.target?.tagName==='BUTTON')e.target.click();else wardrobe.apply();
     }else if(['KeyW','ArrowUp'].includes(e.code))wardrobe.move(0,-1);
@@ -3311,19 +3463,21 @@ onkeydown=e=>{
     return;
   }
   // The completion screen owns every key but Escape. A held key never counts as a press.
-  if(finale?.active&&!paused&&e.code!=='Escape'){
+  if(finale?.active&&!paused&&!back){
     if(e.metaKey||e.ctrlKey&&!e.code.startsWith('Control')||e.altKey)return;
     e.preventDefault();
     if(e.code==='Tab')finale.focus();
-    else if(!e.repeat&&['Enter','NumpadEnter','Space','KeyE'].includes(e.code))finale.confirm();
+    else if(!e.repeat&&(use||['Enter','NumpadEnter','Space'].includes(e.code)))finale.confirm();
     return;
   }
-  // Esc toggles pause once per press and ignores key repeat. Its default (the browser's
+  // Pause toggles once per press and ignores key repeat. Its default (the browser's
   // own dialog close) is suppressed so a press can't toggle twice.
-  if(e.code==='Escape'){
+  if(back){
     e.preventDefault();
     if(e.repeat)return;
     if(!paused)pauseGame();
+    // The browser refuses a new mouse capture straight after its own Esc release, but not after other keys.
+    else if(e.code!=='Escape')menuBack(true);
     else if(!(e.timeStamp-lockPauseAt<350)){menuBack(false)}
     return;
   }
@@ -3341,14 +3495,23 @@ onkeydown=e=>{
     return;
   }
   if(e.target===distanceSlider&&e.code.startsWith('Arrow'))return;
-  if(!(allowed.has(e.code)||scout&&(e.code==='KeyC'||e.code==='KeyH'))||e.target.tagName==='BUTTON'&&e.code==='Space')return;
+  if(e.metaKey||e.target.tagName==='BUTTON'&&e.code==='Space')return;
+  const key=JoelBindings.token(e.code)||(scout&&(e.code==='KeyC'||e.code==='KeyH')?e.code:null);
+  if(!key||key==='Pause'){if(allowed.has(e.code))e.preventDefault();return}
   e.preventDefault();if(!e.repeat){
     // An interact key opening a menu must not request a new canvas lock.
-    if(e.code!=='KeyE'||!canTalk())captureMouse();
-    physicalKeys.add(e.code);press(e.code);
+    if(key!=='KeyE'||!canTalk())captureMouse();
+    physicalKeys.set(e.code,key);
+    if(key==='Pulse')primePulse('key:'+e.code);else press(key);
   }
 };
-onkeyup=e=>{if(globalThis.joelTitle?.active)return;if(deathRun)deathScreen.keyup(e);if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();physicalKeys.delete(e.code);release(e.code)};
+onkeyup=e=>{if(globalThis.joelTitle?.active)return;if(deathRun)deathScreen.keyup(e);if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();letGo(e.code)};
+// Ends exactly the action this source began, even if its binding has changed since.
+function letGo(source){
+  const key=physicalKeys.get(source)||JoelBindings.token(source)||(scout?source:null);
+  physicalKeys.delete(source);
+  if(key==='Pulse')releasePulse('key:'+source);else if(key)release(key);
+}
 function tapTouchDash(){
   if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling||padInTransit()||demo?.carrying||fitting||speaker)return;
   if(scout){press('ShiftLeft',true);return}
@@ -3369,8 +3532,10 @@ function beginLook(e){
 canvas.onpointerenter=e=>{if(swipe===null&&!labOn&&e.pointerType==='mouse')beginLook(e)};
 const mouseHint=document.querySelector('#mouse-hint');
 function updateMouseHint(){
-  if(mouseHint)mouseHint.textContent=labOn?'Drag to look · Esc to pause':locked?'Hold right mouse · Release Pulse · Esc to pause':'Click to capture · Right mouse Pulse · Esc to pause';
+  const pulse=JoelBindings.keyNames('pulse')[0]||'Not set',end=(JoelBindings.keyNames('pause')[0])+' to pause';
+  if(mouseHint)mouseHint.textContent=labOn?'Drag to look · '+end:locked?'Hold '+(/mouse$/.test(pulse)?pulse.toLowerCase():pulse)+' · Release Pulse · '+end:'Click to capture · '+pulse+' Pulse · '+end;
 }
+syncControlText();
 function lockFailed(){
   requesting=false;discardLock=false;
   if(!locked)updateMouseHint();
@@ -3432,24 +3597,42 @@ function rotateView(dx,dy){
 document.addEventListener('mousemove',e=>{
   if(!labOn&&document.pointerLockElement===canvas)rotateView(e.movementX,e.movementY);
 });
-document.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'&&e.button===0)mouseSpin=false;if(e.pointerId===labLookPointer)endLook()});
+document.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'&&e.button===mouseSpinButton)mouseSpin=false;if(e.pointerId===labLookPointer)endLook()});
 document.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse'){mouseSpin=false;if(pulse.source==='mouse')cancelPulse()}if(e.pointerId===labLookPointer)endLook()});
 // Pointer events only bracket the first and last button of a mouse chord.
 // Compatibility mouse events supply the two independent intermediate edges.
-function spinMouseDown(){
+let mouseSpinButton=0,mousePulseButton=2;
+function spinMouseDown(button){
   if(mouseSpin||paused||finale?.active||speaker||fitting||scout||labOn||demo?.opening?.playing||
      document.pointerLockElement!==canvas||gamepad.away)return;
-  mouseSpin=true;
+  mouseSpin=true;mouseSpinButton=button;
   if(clawOwnsPlayer())escapeClaw();else spinAttack();
 }
 canvas.addEventListener('mousedown',e=>{
-  if(e.button===0)spinMouseDown();
-  if(e.button===2&&!labOn&&!scout){e.preventDefault();primePulse('mouse')}
+  const source='Mouse'+e.button,key=JoelBindings.token(source);
+  // Middle and side buttons would otherwise scroll the page or leave it.
+  if(e.button===1||e.button>2)e.preventDefault();
+  if(key==='KeyF')spinMouseDown(e.button);
+  else if(key==='Pulse'){
+    if(!labOn&&!scout){e.preventDefault();if(pulse.source===null)mousePulseButton=e.button;primePulse('mouse')}
+  }else if(key==='Pause'){
+    e.preventDefault();if(speaker)closeChat(speaker==='counter');else pauseGame();
+  }else if(key&&!paused&&!labOn&&!fitting&&!gamepad.away&&(locked||speaker)){
+    physicalKeys.set(source,key);press(key);
+  }
 });
 document.addEventListener('mouseup',e=>{
-  if(e.button===0)mouseSpin=false;
-  if(e.button===2)releasePulse('mouse');
+  const source='Mouse'+e.button;
+  if(e.button>2)e.preventDefault();
+  if(e.button===mouseSpinButton)mouseSpin=false;
+  if(e.button===mousePulseButton)releasePulse('mouse');
+  if(physicalKeys.has(source))letGo(source);
 });
+// A mouse button bound to Pause also closes the menu, like a Pause key.
+pauseMenu.addEventListener('mousedown',e=>{
+  if(e.button&&!bindEditor.busy&&JoelBindings.is('pause','Mouse'+e.button)){e.preventDefault();menuBack(true)}
+});
+pauseMenu.addEventListener('contextmenu',e=>{if(JoelBindings.is('pause','Mouse2'))e.preventDefault()});
 canvas.addEventListener('contextmenu',e=>{if(!labOn)e.preventDefault()});
 const jetButton=document.querySelector('#water-pulse');
 if(jetButton){
@@ -3493,7 +3676,7 @@ canvas.onpointerdown=e=>{
     labLookPointer=e.pointerId;beginLook(e);
     return;
   }
-  if(e.button===0&&e.pointerType==='mouse')spinMouseDown();
+  if(e.pointerType==='mouse'&&JoelBindings.is('spin','Mouse'+e.button))spinMouseDown(e.button);
   if(e.button===2&&e.pointerType==='mouse')return;
   lastPointerType=e.pointerType;
   beginLook(e);
@@ -4134,6 +4317,7 @@ function deathFloor(x,z,y,drop=9){
   return best;
 }
 function beginDeath(){
+  clearSnacks();
   const p=player,g=20,pace=Math.hypot(p.vx,p.vz),ux=pace?p.vx/pace:0,uz=pace?p.vz/pace:0;
   let cut=deathCut,rest=null,vy=p.vy>0?Math.min(p.vy,3.6):0;
   for(const r of pace>.5?[1.1,.75,.4,0]:[0]){
@@ -4151,7 +4335,7 @@ function beginDeath(){
   deathRun={id:++deathCount,t:0,land,rest,cut,water:rest.water,x:p.x,y:p.y,z:p.z,vy,g,
     support(x,z){const f=deathFloor(x,z,rest.y+.1,.4);return !!f&&!f.water}};
   closeChat();cancelPulse(true);clearTouches();padStop();endLook();releaseMouse();
-  deathScreen.begin(physicalKeys);
+  deathScreen.begin(physicalKeys.keys());
   physicalKeys.clear();keys.clear();scoutKeys.clear();mouseSpin=false;jumpBuffer=0;
   protection=dazed=0;p.vx=p.vy=p.vz=0;
   cx=p.x;cy=p.y+.85;cz=p.z;
@@ -4327,6 +4511,7 @@ function footprintCandidates(x,z,special){
 }
 function step(dt){
   if(speaker==='counter')return;
+  tickSnacks(dt);
   tickUpgrades(dt);
   if(knock){stepKnock(dt);return}
   if(pulse.source&&!canPulse())cancelPulse();
@@ -5251,7 +5436,7 @@ function render(elapsed,benchPose){
   if(!chute&&chuteCameraMix<.002)chuteCameraMix=0;
   const chuteYaw=angle+Math.atan2(Math.sin(chuteCameraYaw-angle),Math.cos(chuteCameraYaw-angle))*chuteCameraMix;
   const chutePitch=pitch+(.48-pitch)*chuteCameraMix,chuteDistance=cameraDistance+(4.35-cameraDistance)*chuteCameraMix;
-  view.draw({storeBlend,storeHeading,pulse,clawView,raftResting,breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,equippedOutfit:equipped,rareAllowed:kind=>!costumeInterrupted&&rareIdleAllowed(raft,kind),fitAmount,raft,finale:finale?.active?finale.view:null,
+  view.draw({snacks,bins:demo?.active&&demo.greybox?demo.bins:null,storeBlend,storeHeading,pulse,clawView,raftResting,breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,equippedOutfit:equipped,rareAllowed:kind=>!snacks.held&&!costumeInterrupted&&rareIdleAllowed(raft,kind),fitAmount,raft,finale:finale?.active?finale.view:null,
     palmBody:!!demo?.sliding?.body||!!chute,chutePitch:chute?chute.pitch:null,
     worksStartle:demo?.works?.surge&&!airborne&&flight==='ordinary'&&!demo.transfer?1.45-demo.works.fault:0,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,

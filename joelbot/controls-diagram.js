@@ -16,7 +16,17 @@
    const ps=type==='dualsense',xbox=type==='xbox'||type==='deck';
    const a=ps?'Cross':xbox?'A':'Bottom face',b=ps?'Circle':xbox?'B':'Right face',x=ps?'Square':xbox?'X':'Left face',y=ps?'Triangle':xbox?'Y':'Top face';
    const sl=ps||type==='deck',L1=sl?'L1':xbox?'LB':'Left bumper',R1=sl?'R1':xbox?'RB':'Right bumper',L2=sl?'L2':xbox?'LT':'Left trigger',R2=sl?'R2':xbox?'RT':'Right trigger';
-   return {move:'Left stick',look:'Right stick / R3',dash:L1+' / L3'+(prefs.shoulder&&prefs.square?' / '+x:''),pulse:L2,jump:prefs.shoulder?R1+' / '+a:a,spin:prefs.shoulder?R2:x+' / '+R2,dive:b,use:y,pause:ps?'Options':xbox?'Menu':'Start / Options'};
+   const own=[a,b,x,y,L1,R1,L2,R2,ps?'Create':xbox?'View':'Select',ps?'Options':xbox?'Menu':'Start / Options','L3','R3','D-pad ↑','D-pad ↓','D-pad ←','D-pad →','','Touchpad'];
+   const names=Object.fromEntries(Object.entries(JoelBindings.pad(prefs)).map(([action,list])=>[action,list.map(i=>own[i]).join(' / ')||'Not set']));
+   return {...names,move:'Left stick',look:'Right stick'+(names.center==='Not set'?'':' / '+names.center)};
+ }
+ // Standard gamepad index -> the slot names used by controlNames and the artwork.
+ const SLOTS=['bottom','right','left','top','l1','r1','l2','r2','share','pause','l3','r3','dup','ddown','dleft','dright','','touch'];
+ const buttonName=(type,i)=>controlNames(type)[SLOTS[i]]||'Button '+(i+1);
+ function moveNames(){
+   const lists=['forward','left','back','right'].map(k=>JoelBindings.keyboard[k]),sets=[];
+   for(let i=0;i<Math.max(...lists.map(l=>l.length));i++)sets.push(lists.map(l=>l[i]?JoelBindings.keyName(l[i]):'–').join(' '));
+   return sets.map(s=>s==='W A S D'?'WASD':s==='↑ ← ↓ →'?'arrow keys':s).join(' / ')||'Not set';
  }
 
  /* ---------- ink, light and small drawing helpers ---------- */
@@ -24,7 +34,7 @@
  // Movement and camera are teal, actions are orange, everything unbound stays quiet.
  const tones={act:{line:'#c24f0b',cap:'or',skirt:'#a9470d',text:'#2a1405'},move:{line:'#08798b',cap:'te',skirt:'#07505d',text:'#fffaf0'},menu:{line:'#617c89',cap:'cr',skirt:'#a49a87',text:'#274858'}};
  const toneOf=k=>k==='move'||k==='look'?tones.move:k==='menus'?tones.menu:tones.act;
- const labels={move:'Move',look:'Look',dash:'Sprint / dash',pulse:'Pulse charge',jump:'Jump',spin:'Spin / hover',dive:'Crouch / slide / dive',use:'Interact',pause:'Pause',menus:'Menus'};
+ const labels={move:'Move',look:'Look',dash:'Sprint / dash',pulse:'Pulse charge',jump:'Jump',spin:'Spin / hover',dive:'Crouch / slide / dive',use:'Interact',pause:'Pause',menus:'Menus',center:'Centre camera'};
  let uid='c';
  const url=n=>`url(#${uid}-${n})`;
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -169,11 +179,22 @@
      }}
  };
  // One entry per physical control, resolved from the live controller preferences.
- const bindings=p=>({l2:'pulse',l1:'dash',r2:'spin',r1:p.shoulder?'jump':null,top:'use',right:'dive',bottom:'jump',left:p.shoulder?(p.square?'dash':null):'spin',pause:'pause',ls:'move',rs:'look',dpad:'menus'});
+ const bindings=p=>{
+   const b={ls:'move',rs:'look',dpad:'menus'};
+   for(const [action,list] of Object.entries(JoelBindings.pad(p)))for(const i of list)b[SLOTS[i]]=action;
+   return b;
+ };
+ const brief={pause:'Pause',jump:'Jump',spin:'Spin',pulse:'Pulse',dive:'Dive',dash:'Dash',use:'Use',center:'Center'};
+ // Buttons the artwork has no label for are written out instead of drawn in a wrong place.
+ function extras(type,prefs){
+   const b=bindings(prefs),names=controlNames(type),out=['share','dup','ddown','dleft','dright','touch'].filter(s=>b[s]).map(s=>names[s]+': '+brief[b[s]]);
+   return out.length?' · '+out.join(', '):'';
+ }
  function controlNames(type){
    const ps=type==='dualsense',lt=type==='xbox',g=type==='generic';
    const f=ps?['Triangle','Circle','Cross','Square']:g?['Top button','Right button','Bottom button','Left button']:['Y','B','A','X'];
-   return {l2:lt?'LT':g?'Left trigger':'L2',l1:lt?'LB':g?'Left bumper':'L1',r2:lt?'RT':g?'Right trigger':'R2',r1:lt?'RB':g?'Right bumper':'R1',top:f[0],right:f[1],bottom:f[2],left:f[3],pause:ps?'Options':g?'Start':'Menu',ls:'Left stick',rs:'Right stick',dpad:'D-pad'};
+   return {l2:lt?'LT':g?'Left trigger':'L2',l1:lt?'LB':g?'Left bumper':'L1',r2:lt?'RT':g?'Right trigger':'R2',r1:lt?'RB':g?'Right bumper':'R1',top:f[0],right:f[1],bottom:f[2],left:f[3],pause:ps?'Options':g?'Start':'Menu',ls:'Left stick',rs:'Right stick',dpad:'D-pad',
+     share:ps?'Create':g?'Select':'View',l3:'L3',r3:'R3',dup:'D-pad ↑',ddown:'D-pad ↓',dleft:'D-pad ←',dright:'D-pad →',touch:'Touchpad'};
  }
  const edges={dualsense:{l2:[96,30],l1:[78,60],in2:161},xbox:{l2:[110,30],l1:[91,72],in2:166},generic:{l2:[102,32],l1:[85,69],in2:165},deck:{l2:[34,68],l1:[19,91],in2:88}};
  function spread(ys,gap,lo,hi){
@@ -185,7 +206,8 @@
  function padWide(type,prefs){
    const D=pads[type],b=bindings(prefs),names=controlNames(type),deck=type==='deck',E=edges[type];
    const s=deck?1.17:1.04,ox=600-300*s,oy=deck?0:18,X=x=>ox+x*s,Y=y=>oy+y*s,P=([x,y])=>[X(x),Y(y)];
-   const sub=c=>c==='l1'?names.l1+' or press left stick':c==='rs'?'Right stick · press to center':names[c];
+   const press=c=>b[c]?' · press: '+brief[b[c]]:'';
+   const sub=c=>c==='l1'&&b.l3==='dash'&&b.l1==='dash'?names.l1+' or press left stick':c==='rs'?'Right stick'+(b.r3==='center'?' · press to center':press('r3')):c==='ls'&&!(b.l3==='dash'&&b.l1==='dash')?names.ls+press('l3'):names[c];
    let out='';
    const column=(items,side)=>{
      const list=items.filter(([c])=>b[c]).sort((p,q)=>p[1][p[1].length-1][1]-q[1][q[1].length-1][1]);
@@ -202,7 +224,7 @@
    column(L,0);
    column([['r2',[[600-E.l2[0],E.l2[1]]]],['r1',[[600-E.l1[0],E.l1[1]]]],['top',[[f('top')[0]+r,f('top')[1]]]],['right',[[f('right')[0]+r,f('right')[1]]]],['bottom',[[f('bottom')[0]+r,f('bottom')[1]]]],['left',[[lt[0],lt[1]+r],[lt[0],low]]]],1);
    const [px,py]=P(D.start),top=deck?40:20;
-   out+=leader([[px,top-12],[px,py-(deck?7:12)]],tones.act)+caption(px-11,top+3,'end','Pause',names.pause);
+   if(b.pause)out+=leader([[px,top-12],[px,py-(deck?7:12)]],tones.act)+caption(px-11,top+3,'end',labels[b.pause],names.pause);
    if(deck){
      for(const [c,vx,ex,anchor] of [['ls',142,D.ls[0]+sr,'end'],['rs',458,D.rs[0]-sr,'start']])
        out+=leader([[X(vx),418],[X(vx),Y(D.ls[1])],[X(ex),Y(D.ls[1])]],tones.move)+caption(X(vx)+(anchor==='end'?-11:11),401,anchor,labels[b[c]],sub(c));
@@ -225,7 +247,7 @@
    top('l2',0,0);top('l1',1,0);top('r2',0,1);top('r1',1,1);
    const px=X(D.start[0]);
    const jog=deck?30:0; // The Deck's menu button sits directly under the R2 label.
-   out+=leader([[px-jog,6],...(deck?[[px-jog,42],[px,42]]:[]),[px,Y(D.start[1])-5]],tones.act,S)+caption(px-jog-6,16,'end','Pause',names.pause,S);
+   if(b.pause)out+=leader([[px-jog,6],...(deck?[[px-jog,42],[px,42]]:[]),[px,Y(D.start[1])-5]],tones.act,S)+caption(px-jog-6,16,'end',brief[b.pause],names.pause,S);
    const f=k=>faceAt(D,k),r=D.fr+2,sr=D.sr+4,first=deck?282:316,step=36;
    const stairs=items=>items.filter(([c])=>b[c]).sort((p,q)=>p[1]-q[1]).forEach(([c,vx,pts],i)=>{
      const y=first+i*step;
@@ -253,12 +275,21 @@
    [['Shift',2.25,'dash'],...'ZXCVBNM,./'.split('').map(k=>[k,1]),['Shift',2.75,'dash']],
    [['Ctrl',1.25,'dive'],['Meta',1.25],['Alt',1.25],['Space',6.25,'jump'],['Alt',1.25],['Fn',1.25],['Menu',1.25],['Ctrl',1.25,'dive']]
  ];
- function keyboardArt(x0,y0,u){
+ const codes=[
+   ['Escape',...'1234567890'.split('').map(k=>'Digit'+k),'Minus','Equal','Backspace'],
+   ['Tab',...'QWERTYUIOP'.split('').map(k=>'Key'+k),'BracketLeft','BracketRight','Backslash'],
+   ['CapsLock',...'ASDFGHJKL'.split('').map(k=>'Key'+k),'Semicolon','Quote','Enter'],
+   ['ShiftLeft',...'ZXCVBNM'.split('').map(k=>'Key'+k),'Comma','Period','Slash','ShiftRight'],
+   ['ControlLeft','','','Space','','','','ControlRight']
+ ];
+ const moving=new Set(['forward','left','back','right']);
+ const keyRole=code=>{const a=JoelBindings.actionOf(code);return moving.has(a)?'move':a==='turn'?'look':a};
+ function keyboardArt(x0,y0,u,custom=false){
    const g=u*.045,pad=u*.22,big=u>40;
    let art=`<rect x="${n1(x0-pad)}" y="${n1(y0-pad+u*.16)}" width="${n1(15*u+2*pad)}" height="${n1(5*u+2*pad)}" rx="${n1(u*.3)}" fill="#5f523c" opacity=".28"/>`+
      rect(x0-pad,y0-pad,15*u+2*pad,5*u+2*pad,n1(u*.28),url('dark'),ink,big?3:2)+rect(x0-pad+2.5,y0-pad+2.5,15*u+2*pad-5,5*u+2*pad-5,n1(u*.24),'none','#9fb8c4',1.2,'opacity=".55"')+rect(x0-g,y0-g,15*u+2*g,5*u+2*g,n1(u*.12),'#0f202c','none',0);
-   board.forEach((row,j)=>{let x=x0;for(const [name,w,k] of row){
-     const t=k?toneOf(k):null,kx=x+g,ky=y0+j*u+g,kw=w*u-2*g,kh=u-2*g,side=u*.075,lip=u*.15,word=name.length>1;
+   board.forEach((row,j)=>{let x=x0;for(const [i,[name,w,fixed]] of row.entries()){
+     const k=custom?keyRole(codes[j][i]):fixed,t=k?toneOf(k):null,kx=x+g,ky=y0+j*u+g,kw=w*u-2*g,kh=u-2*g,side=u*.075,lip=u*.15,word=name.length>1;
      art+=rect(kx,ky,kw,kh,n1(u*.13),t?t.skirt:'#9d9482','#0b1922',big?1.2:.8)+rect(kx+side,ky+u*.03,kw-2*side,kh-lip,n1(u*.11),t?url(t.cap):url('cr'),'none',0)+
        path(`M${n1(kx+side+u*.12)} ${n1(ky+u*.075)} H${n1(kx+kw-side-u*.12)}`,'none','#fff',big?1.5:.9,`opacity="${t?.5:.95}"`)+
        text(kx+kw/2,ky+(kh-lip)/2+u*(word?.12:.15),name,n1(u*(t?(word?.3:.42):(word?.25:.33))),t?t.text:'#4b606c','middle',t?850:700);
@@ -267,18 +298,36 @@
    return art;
  }
  // 150 x 270 mouse centred on x=0, top at y=0.
- function mouseArt(){
+ function mouseArt(custom=false){
+   const on=i=>!custom&&i!==1?i<3:!!JoelBindings.actionOf('Mouse'+i),side=i=>custom&&on(i)?rect(-83,i===4?92:122,14,26,6,url('or'),'#0b1922',1.8):'';
    const body='M0 0 C46 0 70 26 73 84 C75 122 77 152 75 186 C72 240 44 270 0 270 C-44 270 -72 240 -75 186 C-77 152 -75 122 -73 84 C-70 26 -46 0 0 0Z';
    const right='M4 3 C44 4 66 28 69 84 L70 112 Q36 122 4 122Z';
    return `<path d="${body}" transform="translate(0 9)" fill="#5f523c" opacity=".28"/>`+path(body,url('white'),ink,3)+
-     path(right,url('or'),'#0b1922',1.8)+`<g transform="scale(-1 1)">${path(right,url('or'),'#0b1922',1.8)}</g>`+
+     side(3)+side(4)+path(right,url(on(2)?'or':'white'),'#0b1922',1.8)+`<g transform="scale(-1 1)">${path(right,url(on(0)?'or':'white'),'#0b1922',1.8)}</g>`+
      path('M14 12 C40 15 55 34 59 66 M-14 12 C-40 15 -55 34 -59 66','none','#fff',2.4,'opacity=".55"')+
-     rect(-11,34,22,50,11,url('black'),'#0b1922',2)+rect(-6,42,12,34,6,url('trig'),'#0b1922',1.2)+[50,57,64,71].map(y=>path(`M-4 ${y} h8`,'none','#a9bfca',1.4)).join('')+
+     rect(-11,34,22,50,11,url(custom&&on(1)?'or':'black'),'#0b1922',2)+rect(-6,42,12,34,6,url('trig'),'#0b1922',1.2)+[50,57,64,71].map(y=>path(`M-4 ${y} h8`,'none','#a9bfca',1.4)).join('')+
      path('M-75 150 C-60 156 -60 196 -71 212 M75 150 C60 156 60 196 71 212','none','#8f8878',1.8)+path('M-34 250 Q0 262 34 250','none','#fff',3,'opacity=".8"')+
      // Four-way movement mark: the whole mouse steers the camera.
      circ(0,190,31,url('te'),'#07505d',2)+path('M0 170 V210 M-20 190 H20 M-5.500 175 L0 169.500 5.500 175 M-5.500 205 L0 210.500 5.500 205 M-15 184.500 L-20.500 190 -15 195.500 M15 184.500 L20.500 190 15 195.500','none','#fffaf0',2.8);
  }
+ // Changed bindings can be anywhere, so the lit keys are matched to a list instead of leader lines.
+ function keyList(){
+   const n=a=>JoelBindings.keyNames(a).join(' or ')||'Not set';
+   return [['Pause',n('pause')],['Jump / double jump',n('jump')],['Spin / hover',n('spin')],['Pulse charge',n('pulse')==='Not set'?'Not set':'Hold '+n('pulse')],
+     ['Crouch / slide / dive',n('dive')],['Sprint / dash',n('dash')],['Interact',n('use')],['Move',moveNames().replace(/ \/ /g,' or ')],
+     ['Look','Move mouse'],['Turn camera left',n('turn')],['Restart area',n('restart')]];
+ }
+ function customSheet(tall){
+   const cols=tall?2:4,x0=tall?12:32,y0=tall?172:308,cw=tall?192:290,step=tall?31:48,size=tall?12.5:17.5;
+   const list=keyList().map(([title,keys],i)=>{
+     const x=x0+(i%cols)*cw,y=y0+Math.floor(i/cols)*step;
+     return text(x,y,title,tall?15:20,'#153348','start',850)+text(x,y+(tall?13.5:20),keys,n1(Math.min(size,(cw-14)/(keys.length*.56))),'#2b5c70','start',700);
+   }).join('');
+   const art=tall?keyboardArt(12.5,16,25,true)+place(.27,366,344,mouseArt(true)):keyboardArt(32,14,50,true)+place(1,1000,4,mouseArt(true));
+   return sheet(tall?'diagram-tall':'diagram-wide',tall?400:1200,tall?446:440,'Keyboard and mouse controls: '+keyList().map(p=>p.join(' ')).join(', '),art+list);
+ }
  function keyboardWide(){
+   if(!JoelBindings.isDefaultKeys())return customSheet(false);
    const u=50,x0=32,y0=106,K=x=>x0+x*u,R=y=>y0+y*u,edge=u*.09,by=R(5)+24,A=tones.act,cy=412;
    // Lines travel through the gaps between keys, never across another legend.
    let out=leader([[K(.5),64],[K(.5),R(0)+edge]],A)+caption(K(0),30,'start','Pause','Esc')+
@@ -295,6 +344,7 @@
    return sheet('diagram-wide',1200,440,'Keyboard and mouse controls',keyboardArt(x0,y0,u)+place(1,mx,my,mouseArt())+out);
  }
  function keyboardTall(){
+   if(!JoelBindings.isDefaultKeys())return customSheet(true);
    const u=25,x0=12.5,y0=72,K=x=>x0+x*u,R=y=>y0+y*u,e=2.5,A=tones.act,S=true,cy=238;
    let out=leader([[K(.5),38],[K(.5),R(0)+e]],A,S)+caption(8,18,'start','Pause','Esc',S)+
      leader([[K(3),38],[K(3),R(1)+e]],tones.move,S)+caption(74,18,'start','Move','WASD / arrows',S)+
@@ -348,5 +398,5 @@
    const pair=type==='keyboard'?[keyboardWide,keyboardTall]:type==='touch'?[touchWide,touchTall]:[()=>padWide(pads[type]?type:'generic',prefs),()=>padTall(pads[type]?type:'generic',prefs)];
    return pair.map((draw,i)=>{uid='controls-'+'wt'[i];return draw()}).join('');
  }
- window.JoelControls={controlNames,devices,titles,identify,inputNames,render};
+ window.JoelControls={controlNames,buttonName,moveNames,extras,devices,titles,identify,inputNames,render};
 })();
