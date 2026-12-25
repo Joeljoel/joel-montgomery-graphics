@@ -6,6 +6,30 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 // runoff (which lands at f.h+.05, 2.36 out from the centre) are untouched. The
 // water fits both the procedural tiers and the kit: their bowls share the same radii.
 const clamp=x=>Math.min(1,Math.max(0,x));
+// The two original impact batches deliberately ignored frustum culling.
+// Keep their original lazy sorting sphere (including the first draw).
+// A separate conservative bound covers every pressure/phase transform.
+const impactBounds=new WeakMap();
+let impactFrustum=false;
+function boundImpacts(mesh,spots){
+  const g=mesh.geometry;g.computeBoundingBox();
+  const {min,max}=g.boundingBox,extent=Math.max(Math.abs(min.x),Math.abs(min.y),Math.abs(min.z),Math.abs(max.x),Math.abs(max.y),Math.abs(max.z))*3+.02;
+  const local=new T.Box3(),point=new T.Vector3();
+  for(const p of spots)local.expandByPoint(point.set(p.x,p.y,p.z));
+  local.expandByScalar(extent);
+  impactBounds.set(mesh,{geometry:g,material:mesh.material,maxCount:spots.length,local,world:new T.Box3(),matrix:new Float64Array(16).fill(NaN)});
+  mesh.frustumCulled=true;
+  if(impactFrustum)return;impactFrustum=true;
+  const prior=T.Frustum.prototype.intersectsObject;
+  T.Frustum.prototype.intersectsObject=function(o){
+    const c=impactBounds.get(o);if(!c)return prior.call(this,o);
+    if(globalThis.__fountainImpactFrustum===false||!o.boundingSphere||o.geometry!==c.geometry||o.material!==c.material||o.castShadow||o.count>c.maxCount)return true;
+    const a=o.matrixWorld.elements;
+    let dirty=false;for(let i=0;i<16;i++)if(c.matrix[i]!==a[i]){dirty=true;break}
+    if(dirty){c.matrix.set(a);c.world.copy(c.local).applyMatrix4(o.matrixWorld).expandByScalar(.002)}
+    return this.intersectsBox(c.world);
+  };
+}
 
 function canvasTexture(w,h,paint){
   const c=document.createElement('canvas');c.width=w;c.height=h;
@@ -154,7 +178,7 @@ export function fountainView(live,FX,FY,FZ,finish){
   const foamMat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.21,blending:T.AdditiveBlending,depthWrite:false});
   const foamGeo=new T.RingGeometry(.129,.17,20);foamGeo.rotateX(-Math.PI/2);
   const foam=new T.InstancedMesh(foamGeo,foamMat,spots.length);foam.name='Fountain foam';
-  for(const m of [crowns,foam]){m.frustumCulled=false;m.castShadow=false;m.renderOrder=3;root.add(m)}
+  for(const m of [crowns,foam]){m.frustumCulled=false;m.castShadow=false;m.renderOrder=3;root.add(m);boundImpacts(m,spots)}
   foam.instanceColor=new T.InstancedBufferAttribute(new Float32Array(spots.length*3),3);
   const M=new T.Matrix4(),Q=new T.Quaternion(),S=new T.Vector3(),V=new T.Vector3(),C=new T.Color();
 

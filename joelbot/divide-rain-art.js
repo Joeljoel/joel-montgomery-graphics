@@ -13,7 +13,10 @@ export function trimDivideAtTutorialGate(mesh){
   const g=mesh?.geometry,P=g?.attributes?.position,ix=g?.index;
   if(!P||!ix||g.groups.length>1)return;
   const limit=90.8,n=P.count,edges=new Map(),cross=[],out=[];
-  const z=i=>P.getZ(i);
+  const directP=!P.isInterleavedBufferAttribute&&!P.normalized&&P.itemSize===3;
+  const directI=!ix.isInterleavedBufferAttribute&&!ix.normalized&&ix.itemSize===1;
+  const z=directP?i=>P.array[i*3+2]:i=>P.getZ(i);
+  const index=directI?i=>ix.array[i]:i=>ix.getX(i);
   const edge=(a,b)=>{
     const lo=Math.min(a,b),hi=Math.max(a,b),key=lo*n+hi;
     let k=edges.get(key);if(k!==undefined)return k;
@@ -21,7 +24,7 @@ export function trimDivideAtTutorialGate(mesh){
     k=n+cross.length;cross.push([lo,hi,t]);edges.set(key,k);return k;
   };
   for(let i=0;i<ix.count;i+=3){
-    const a=ix.getX(i),b=ix.getX(i+1),c=ix.getX(i+2),za=z(a)<=limit,zb=z(b)<=limit,zc=z(c)<=limit;
+    const a=index(i),b=index(i+1),c=index(i+2),za=z(a)<=limit,zb=z(b)<=limit,zc=z(c)<=limit;
     if(za&&zb&&zc){out.push(a,b,c);continue}
     if(!za&&!zb&&!zc)continue;
     const tri=[a,b,c],poly=[];
@@ -35,7 +38,10 @@ export function trimDivideAtTutorialGate(mesh){
   for(const [name,a] of Object.entries(g.attributes)){
     const w=a.itemSize,v=new Float32Array((n+cross.length)*w);
     const get=(i,j)=>j===0?a.getX(i):j===1?a.getY(i):j===2?a.getZ(i):a.getW(i);
-    for(let i=0;i<n;i++)for(let j=0;j<w;j++)v[i*w+j]=get(i,j);
+    // Ordinary Float32 attributes already hold the exact values returned
+    // by the getters. Keep the original conversion for all other layouts.
+    if(!a.isInterleavedBufferAttribute&&!a.normalized&&w<=4&&a.array instanceof Float32Array&&a.array.length===n*w&&!a.array.includes(NaN))v.set(a.array);
+    else for(let i=0;i<n;i++)for(let j=0;j<w;j++)v[i*w+j]=get(i,j);
     cross.forEach(([l,r,t],k)=>{for(let j=0;j<w;j++)v[(n+k)*w+j]=name==='position'&&j===2?limit:get(l,j)+(get(r,j)-get(l,j))*t});
     trimmed.setAttribute(name,new T.BufferAttribute(v,w));
   }

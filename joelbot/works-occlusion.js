@@ -21,6 +21,31 @@ function worldBounds(o,g){
   c??={box:new T.Box3(),matrix:new Float64Array(16)};c.g=g;c.version=version;c.count=count;c.matrix.set(m);c.box.copy(box);cachedBounds.set(o,c);return c.box;
 }
 const rigid=Symbol.for('joelbot.occlusionRigid');
+// Explicitly certified rigid room/art meshes only. Keep Three's original
+// sphere test, then reject the entire conservative world box if it misses
+// the same camera (including shadow cameras). No visibility/LOD changes.
+const tightBoxes=new WeakMap();
+let tightInstalled=false;
+export function tightStaticFrustum(mesh){
+  if(!mesh?.isMesh||mesh.isInstancedMesh||mesh.isSkinnedMesh)return;
+  tightBoxes.set(mesh,{geometry:null,position:null,version:-1,matrix:new Float64Array(16).fill(NaN),box:new T.Box3()});
+  if(tightInstalled)return;tightInstalled=true;
+  const prior=T.Frustum.prototype.intersectsObject;
+  T.Frustum.prototype.intersectsObject=function(o){
+    if(!prior.call(this,o))return false;
+    const c=tightBoxes.get(o);if(!c||globalThis.__tightRigidFrustum===false)return true;
+    const g=o.geometry,p=g?.attributes.position,m=o.material;
+    if(!p||Object.keys(g.morphAttributes).length||!m||Array.isArray(m)||m.transparent||m.displacementMap||
+       (m.onBeforeCompile!==T.Material.prototype.onBeforeCompile&&m.onBeforeCompile[rigid]!==true)||o.customDepthMaterial||o.customDistanceMaterial)return true;
+    const a=o.matrixWorld.elements;
+    let dirty=c.geometry!==g||c.position!==p||c.version!==p.version;
+    if(dirty){g.computeBoundingBox();c.geometry=g;c.position=p;c.version=p.version;}
+    if(!dirty)for(let i=0;i<16;i++)if(c.matrix[i]!==a[i]){dirty=true;break}
+    if(dirty){c.matrix.set(a);c.box.copy(g.boundingBox).applyMatrix4(o.matrixWorld).expandByScalar(.08);}
+    return this.intersectsBox(c.box);
+  };
+}
+
 // Projection is monotone in each coordinate for positive ray t. The
 // extreme projections are themselves original AABB corners: test those
 // coordinates directly rather than repeating 8 divisions and 16 projects.

@@ -1,3 +1,4 @@
+import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
@@ -142,7 +143,7 @@ export function canopyUnderstory(live){
         // The tapered infill between the two plank fans shares the cedar deck height.
         const closing=lib.getObjectByName('Scribe');
         if(closing)kit.add(closing);
-        live.add(kit);installed=true;last.set(Infinity,0,0);
+        stationaryRoot(kit);live.add(kit);installed=true;last.set(Infinity,0,0);
         fallback.removeFromParent();
         fallback.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
         mark();

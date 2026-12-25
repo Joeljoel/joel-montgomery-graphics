@@ -1,3 +1,4 @@
+import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.1087.0-gardenatlas';
 import {bake} from './models.js?v=0.10.0';
@@ -186,7 +187,7 @@ function forestSites(live,shade){
       const next=canopyTiers(kit,BAND),blend=blendPair(matte,BAND);
       for(const row of ready)next.add({...row,material:matte,blend});
       if(lips.length)next.add({name:'Forest entry lip',near:lipLeaves(),far:lipLeaves(true),items:lips,casts:false,material:matte,blend});
-      live.add(kit);tiers=next;
+      stationaryRoot(kit);live.add(kit);tiers=next;
       for(const root of backups.values()){
         root.removeFromParent();
         for(const mesh of root.children){mesh.geometry.dispose();mesh.material.dispose()}

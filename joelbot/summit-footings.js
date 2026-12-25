@@ -4,7 +4,7 @@ import {tuckGapEnd} from './wheel-east-rock.js?v=0.801.0-dev';
 import {carveEastPipe} from './east-pipe-rock.js?v=0.919.0-dev';
 import {carveEastWall} from './east-wall-rock.js?v=0.924.0-dev';
 import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.1095.0-dev';
-import {sceneryShadows} from './scenery-shadows.js?v=0.911.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';

@@ -1,3 +1,4 @@
+import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1095.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
@@ -163,7 +164,7 @@ export function plantedBanks(parent){
           // bank or duplicate foliage draw while assets are being installed.
           retireSpatialBatch(oldCells);backup.removeFromParent();previous.geometry.dispose();previous.material.dispose();
           for(const m of extra){m.removeFromParent();m.geometry.dispose()}
-          next.visible=true;committed=true;
+          stationaryRoot(next);next.visible=true;committed=true;
         }finally{
           mark();if(trace)trace.pending--;
           if(!committed){for(const root of spatial)retireSpatialBatch(root);next.removeFromParent();for(const m of next.children)if(m.isMesh)m.geometry.dispose();matte.dispose()}

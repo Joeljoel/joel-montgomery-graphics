@@ -4,19 +4,19 @@ import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.1095.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.984.0-dev';
-import {pondSpineOccluders,tutorialRockOccluders} from './works-occlusion.js?v=0.1141.0-dev';
+import {pondSpineOccluders,tutorialRockOccluders,tightStaticFrustum} from './works-occlusion.js?v=0.1189.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.907.0-dev-style1161-hull1162';
-import {plantedBanks} from './garden-kit.js?v=0.1095.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.1191.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.1012.0-dev-style1161-hull1162';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.1095.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.1095.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.1061.0-dev';
-import {sceneryShadows} from './scenery-shadows.js?v=0.911.0-dev';
-import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1184.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
+import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1188.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {shellBakeSteps} from './shell-bake-steps.js?v=0.1127.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
@@ -26,7 +26,7 @@ import {canopyWaterSteps} from './canopy-water.js?v=0.1129.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
-import {canopyGrove} from './canopy-grove.js?v=0.1087.0-dev';
+import {canopyGrove} from './canopy-grove.js?v=0.1191.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.1073.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
@@ -44,7 +44,7 @@ import {worksUpperWallSteps} from './works-upper-wall.js?v=0.1131.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.1115.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.1176.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.1176.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.1095.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.1191.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
 import {palmGardenBuild} from './palm-garden.js?v=0.1137.0-dev';
@@ -93,10 +93,10 @@ import {palmDeck,DECK_FINISH} from './palm-deck.js?v=0.1093.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.986.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
 import {hubFlumeRock} from './hub-flume-rock.js?v=0.1053.0-dev';
-import {canopyUnderstory} from './canopy-understory.js?v=0.1048.0-dev';
+import {canopyUnderstory} from './canopy-understory.js?v=0.1191.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.792.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
-import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
+import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.1192.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {pondEntrance} from './pond-entrance.js?v=0.1095.0-dev';
 import {pondBank} from './pond-bank.js?v=0.1095.0-dev';
@@ -6199,7 +6199,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   // Cables use world positions. Only the fixtures and moving assemblies use room coordinates.
   yield;const updateGallery=yield* pumpGalleryView(room,group(live,dx,0,dz),supply,d,player,scene,finishAsset);
   yield;const bakedWorksRoomStaticMesh=bake(room);
-  yield;if([74064,91560,106140].includes(bakedWorksRoomStaticMesh?.geometry.attributes.position.count))indexStaticStone(bakedWorksRoomStaticMesh,140000);
+  yield;if([74064,91560,106140].includes(bakedWorksRoomStaticMesh?.geometry.attributes.position.count)){tightStaticFrustum(bakedWorksRoomStaticMesh);indexStaticStone(bakedWorksRoomStaticMesh,140000);}
   yield;worksDaylight(g,d);
   yield;{yield;const Rc=d.feed.recess,fx=Rc.x+.98,mz=-47.2;   // clear of the strata ledges
    yield;d.levels.forEach((y,i)=>{if(!i)return;
@@ -7179,6 +7179,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       signKey=names.key;for(const paint of boards)paint(names);
     };
     yield;tutorialHints({key:'default',jump:'SPACE',spin:'MOUSE:0 / F',dive:'CTRL'});
+    yield;stationaryRoot(signs);
     yield;bake(shell);
     yield;dated.name='Tutorial enclosure fallback';
     yield;const legacyDepth=bake(dated);
@@ -7210,6 +7211,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       void (async()=>{
         await slice("prepare");
         tutorialProof=tutorialRockOccluders(await tutorialRockSliced(asset,slice),O);
+        asset.traverse(m=>{if(m.isMesh&&((m.name==='TutorialBatch_0_2'&&m.geometry.index?.count===30852)||(m.name==='TutorialBatch_0_1'&&m.geometry.index?.count===18240)))tightStaticFrustum(m)});
       live.add(asset);
       // Reuse the cheap, matching baked depth silhouette. The authored color
       // meshes don't run another sun pass and the original geometry only draws depth.
@@ -9292,6 +9294,7 @@ function* pressureLineView(g,live,d,hardware,player){
     // The expanded fixed pressure room has the same immutable ownership as
     // the older bake. Admit its exact authored size to the sliced indexer.
     const n=lineBake.geometry.attributes.position.count;
+    if(n===149004||n===130620)tightStaticFrustum(lineBake);
     indexStaticStone(lineBake,n===149004?155000:n===130620?135000:100000);
   }
   yield;const rams=w.rams.map(b=>{
