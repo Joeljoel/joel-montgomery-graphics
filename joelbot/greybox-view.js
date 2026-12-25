@@ -22,7 +22,7 @@ import {shellBakeSteps} from './shell-bake-steps.js?v=0.1127.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.1098.0-dev';
 import {waveFall} from './wave-fall.js?v=wave-fall-1';
-import {canopyWater} from './canopy-water.js?v=0.1123.0-dev';
+import {canopyWaterSteps} from './canopy-water.js?v=0.1129.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
@@ -36,11 +36,11 @@ import {westTerrace} from './west-terrace.js?v=0.1002.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1086.0-filmB';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
-import {pressureKit} from './pressure-kit.js?v=0.1101.0-dev';
+import {pressureKit} from './pressure-kit.js?v=0.1135.0-dev';
 import {waterOutlet} from './water-burst.js?v=0.1096.0-dev';
 import {fitOutletCollar} from './gap-outlet-collar.js?v=0.1124.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.1095.0-dev';
-import {worksUpperWall} from './works-upper-wall.js?v=0.1064.0-dev';
+import {worksUpperWallSteps} from './works-upper-wall.js?v=0.1131.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.1115.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.1095.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.1115.0-dev';
@@ -49,7 +49,7 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
 import {palmGardenBuild} from './palm-garden.js?v=0.1095.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
-import {palmLawn,raftKerb} from './palm-lawn.js?v=0.969.0-dev';
+import {palmLawnSteps,raftKerb} from './palm-lawn.js?v=0.1133.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.1073.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
@@ -82,7 +82,7 @@ import {openingMontage} from './opening-montage.js?v=0.1054.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=0.1123.0-dev';
+import {dryCanopy} from './dry-canopy.js?v=0.1129.0-dev';
 import {raftPanels,INSET} from './raft-panels.js?v=0.1008.0-dev';
 import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1040.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
@@ -558,7 +558,7 @@ function shopGarden(parent,shop,y,palmFallback,backup){
 
 // Shallow planted rock faces follow the plaza retaining wall. Each run
 // bakes separately so a camera facing one side can discard the others.
-function plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
+function* plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
   let seed=140;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
   const sand=[0xb9815b,0xca976c,0xd7a97d,0xb78766,0xe0b485];
@@ -585,6 +585,7 @@ function plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
       // Inside the east ticket wall. Start beyond the sign post and run
       // back past the spawn camera. Keep this last to preserve earlier seeds.
       [0,1,5,false,[[7,56.8],[7,82]],0,'ticket']]){
+    yield;
     const lift=profile==='lift',shore=profile==='shore',bridgeFoot=shore&&line?.[0]===rim[0];
     const inBay=start===28||start===12.2||line?.[0]===rim[15]||line?.[0]===rim[14];
     const batch=group(start===100||start===74||profile==='ticket'||line?.[0][1]===51?ticketRock:
@@ -596,6 +597,7 @@ function plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
       return [a[0]+(b[0]-a[0])*(t-i),a[1]+(b[1]-a[1])*(t-i)];
     };
     for(let i=0;i<count;i++){
+      yield;
       const delta=(end-start)/count;
       const [ax,az]=point(start+i*delta),[bx,bz]=point(start+(i+1)*delta);
       const len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len;
@@ -691,9 +693,9 @@ function plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
       }
     }
     if(base===7.65){batch.removeFromParent();continue}
-    if(sips)sipsFoliage(batch,greens);
-    if(start===148)flumeFoliage(batch,greens);
-    const ledges=bake(batch,shore?'Wave Pool beach and under-water shoulders':lift?'Lift terrace exposed ledges':'Plaza planted rock face');
+    yield;if(sips)sipsFoliage(batch,greens);
+    yield;if(start===148)flumeFoliage(batch,greens);
+    yield;const ledges=bake(batch,shore?'Wave Pool beach and under-water shoulders':lift?'Lift terrace exposed ledges':'Plaza planted rock face');
     ledges.castShadow=false;
     if(sips)ledges.material.specular?.setHex(0x0b0e08);
     const bakedLedgeVertexCount=ledges.geometry.attributes.position.count;
@@ -2424,7 +2426,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;pondEntrance(live,d,palmStone);compactClippedStone(live.getObjectByName('Food Court · upper sandstone relief'),27030);
     yield;raftKerb(palmStone);
     yield;palmStone.draw(g);
-    yield;palmLawn(live,lawnBeds,O,guestEdge,d.hillside.lawn);
+    yield;yield* palmLawnSteps(live,lawnBeds,O,guestEdge,d.hillside.lawn);
   }
   // Stair tower (reference: open switchback flights, small landings, light-blue stringers and
   // guardrails, visible treads, white columns and cross-bracing), wire-fenced to the bottom gate.
@@ -3234,7 +3236,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;for(let i=0;i<=n;i++){yield;const x=a[0]+(b[0]-a[0])*i/n,z=a[1]+(b[1]-a[1])*i/n,y=gAt(x,z);yield;rod(dec,0xd7a25a,x,y+.65,z,.06,1.3);yield;pts.push([x,y+1.3,z]);
       yield;if(i<n){yield;const x1=a[0]+(b[0]-a[0])*(i+1)/n,z1=a[1]+(b[1]-a[1])*(i+1)/n;yield;box(dec,0x4b8a42,(x+x1)/2,y+.4,(z+z1)/2,.9,.8,Math.hypot(x1-x,z1-z),.3).rotation.y=Math.atan2(x1-x,z1-z)}}
     yield;tube(dec,0xd7a25a,pts,.06)}
-  yield;const riverWater=canopyWater(live,CN,d.pools.wave.waterfall,O,dryReach.tide);
+  yield;const riverWater=yield* canopyWaterSteps(live,CN,d.pools.wave.waterfall,O,dryReach.tide);
   // The separate hub channel still uses this tile.
   yield;const flowCanvas=document.createElement('canvas');yield;flowCanvas.width=64;yield;flowCanvas.height=64;
   yield;{yield;const c2=flowCanvas.getContext('2d');yield;c2.fillStyle='rgba(255,255,255,0)';yield;c2.fillRect(0,0,64,64);yield;for(let i=0;i<26;i++){yield;c2.fillStyle='rgba(255,255,255,'+(.15+Math.random()*.25)+')';yield;c2.fillRect(Math.random()*64,Math.random()*64,4+Math.random()*10,1.5)}}
@@ -4872,7 +4874,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;for(let j=0;j<6;j++)
       box(oldBay,j%2?0xc18c65:0xd5a47a,x,9+j*1.97,z,1.05,2,.95,.09);
   }
-  yield;plazaBluffs(g,outline,P,d.recess.rim,oldBay,runoutOld,d.canyon,ticketRock);
+  yield;yield* plazaBluffs(g,outline,P,d.recess.rim,oldBay,runoutOld,d.canyon,ticketRock);
   yield;bake(ticketRock,'Original SplashHeadlands');
   yield;if(d.tutorial&&C.r===48&&C.z===8&&P===8)parkAsset('SplashHeadlands',model=>{
     const stone=model.getObjectByName('SplashHeadlands'),sprigs=model.getObjectByName('Leaves');
@@ -8985,7 +8987,7 @@ function* pressureLineView(g,live,d,hardware,player){
     });
   }
   yield;updates.push(worksPitView(live,w,vaporBank,player,O));
-  yield;const upperWall=worksUpperWall(live);if(upperWall?.geometry.attributes.position.count===79344)indexStaticStone(upperWall);
+  yield;const upperWall=yield* worksUpperWallSteps(live);if(upperWall?.geometry.attributes.position.count===79344)indexStaticStone(upperWall);
   // Upper floor fixtures: ram rod housings, the scrape beams, the bulkhead
   // beside the lift, strip lamps and the open roof trusses.
   {

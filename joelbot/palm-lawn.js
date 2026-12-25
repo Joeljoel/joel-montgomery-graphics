@@ -14,7 +14,7 @@ function randomizer(seed){
 
 // Combed, overlapping tufts seen from above, wrapped on all four sides.
 // Red is blade height, green a hue for each blade, blue the crumbs in the soil.
-function bladeTile(){
+function* bladeTile(){
   const n=512,canvas=document.createElement('canvas');canvas.width=canvas.height=n;
   const c=canvas.getContext('2d',{alpha:false}),rnd=randomizer(8053);
   c.fillStyle='rgb(52,120,0)';c.fillRect(0,0,n,n);
@@ -26,6 +26,7 @@ function bladeTile(){
   }
   const tufts=720;
   for(let i=0;i<tufts;i++){
+    if(i%16===0)yield;
     const x=rnd()*n,y=rnd()*n,level=i/tufts,turn=rnd()*6.283,hue=70+rnd()*110,count=5+Math.floor(rnd()*3);
     for(let k=0;k<count;k++){
       const a=turn+(k/(count-1)-.5)*2.1+(rnd()-.5)*.6,len=12+rnd()*17,wide=1.7+rnd()*1.3,bend=(rnd()-.5)*.8;
@@ -45,6 +46,7 @@ function bladeTile(){
   }
   c.globalCompositeOperation='lighter';
   for(let i=0;i<900;i++){
+    if(i%32===0)yield;
     const r=1.4+rnd()*rnd()*7,tone=Math.round(40+rnd()*100);
     wrapped(rnd()*n,rnd()*n,r,(u,v)=>{
       c.fillStyle='rgb(0,0,'+tone+')';
@@ -68,7 +70,7 @@ const GROVE_BEDS=[
 ];
 
 // Red lush, green distance to bare soil, blue sun-dried, alpha the tile blend.
-function lawnField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
+function* lawnField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
   const w=W*PX,h=D*PX,data=new Uint8Array(w*h*4),rnd=randomizer(4117);
   const table=Float32Array.from({length:4096},rnd);
   function noise(x,z){
@@ -89,7 +91,8 @@ function lawnField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
     const dx=bx-ax,dz=bz-az;
     return {ax,az,dx,dz,r,l2:dx*dx+dz*dz||1,minX:Math.min(ax,bx),maxX:Math.max(ax,bx),minZ:Math.min(az,bz),maxZ:Math.max(az,bz)};
   });
-  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  for(let j=0;j<h;j++){
+    if(j%4===0)yield;for(let i=0;i<w;i++){
     const x=X0+(i+.5)/PX,z=Z0+(j+.5)/PX;
     const broad=noise(x*.17+9,z*.17+3),mid=noise(x*.47+31,z*.47+17),fine=noise(x*1.35+5,z*1.35+41);
     // Output green saturates at zero beyond .9 m. The mid/fine noise can
@@ -115,7 +118,8 @@ function lawnField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
     data[k+2]=255*clamp((noise(x*.23+47,z*.23+23)*.62+noise(x*.8+3,z*.8+11)*.38-.5)*2.1+.5);
     data[k+3]=255*clamp((noise(x*.62+19,z*.62+53)-.5)*2.4+.5);
   }
-  const map=new T.DataTexture(data,w,h);
+  }
+  yield;const map=new T.DataTexture(data,w,h);
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
   map.generateMipmaps=true;map.needsUpdate=true;return map;
 }
@@ -123,22 +127,23 @@ function lawnField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
 // Lower trail texture has longer boundary segments and benefits from this
 // separate, stable lattice-sampling kernel. Keep the faster raw grove path
 // above; a shared polymorphic noise function regressed fresh-load timing.
-function lowerField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
+function* lowerField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
   const w=W*PX,h=D*PX,data=new Uint8Array(w*h*4),rnd=randomizer(4117);
   const table=Float32Array.from({length:4096},rnd);
   // Each of the six world-noise layers samples a fixed X per column and
   // a fixed Z per row. Keep the exact original double-precision operation
   // order, but compute horizontal lattice blends once per column.
   const layers=[[.17,9,3],[.47,31,17],[1.35,5,41],[.23,47,23],[.8,3,11],[.62,19,53]];
-  const horizontal=layers.map(([scale,bx])=>{
+  const horizontal=[];for(const [scale,bx] of layers){
+    yield;
     const col=new Float64Array(w*64);
     for(let i=0;i<w;i++){
       const x=(X0+(i+.5)/PX)*scale+bx,k=Math.floor(x);let u=x-k;u*=u*(3-2*u);
       const p=k&63,q=k+1&63;
       for(let j=0;j<64;j++)col[i*64+j]=table[j*64+p]*(1-u)+table[j*64+q]*u;
     }
-    return col;
-  });
+    horizontal.push(col);
+  }
   const vertical=layers.map(([scale,,bz])=>Array.from({length:h},(_,j)=>{
     const z=(Z0+(j+.5)/PX)*scale+bz,k=Math.floor(z);let v=z-k;v*=v*(3-2*v);
     return [k&63,k+1&63,v];
@@ -159,7 +164,8 @@ function lowerField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
     const dx=bx-ax,dz=bz-az;
     return {ax,az,dx,dz,r,l2:dx*dx+dz*dz||1,minX:Math.min(ax,bx),maxX:Math.max(ax,bx),minZ:Math.min(az,bz),maxZ:Math.max(az,bz)};
   });
-  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  for(let j=0;j<h;j++){
+    if(j%4===0)yield;for(let i=0;i<w;i++){
     const x=X0+(i+.5)/PX,z=Z0+(j+.5)/PX;
     const broad=noise(0,i,j),mid=noise(1,i,j),fine=noise(2,i,j);
     // Output green saturates at zero beyond .9 m. The mid/fine noise can
@@ -185,7 +191,8 @@ function lowerField({x:X0,z:Z0,w:W,d:D,px:PX},beds,guestEdge){
     data[k+2]=255*clamp((noise(3,i,j)*.62+noise(4,i,j)*.38-.5)*2.1+.5);
     data[k+3]=255*clamp((noise(5,i,j)-.5)*2.4+.5);
   }
-  const map=new T.DataTexture(data,w,h);
+  }
+  yield;const map=new T.DataTexture(data,w,h);
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
   map.generateMipmaps=true;map.needsUpdate=true;return map;
 }
@@ -274,7 +281,12 @@ function turfMaterial(blades,field,{x,z,w,d}){
 }
 
 export function palmLawn(live,beds,O,guestEdge,lower){
-  const blades=bladeTile(),material=turfMaterial(blades,lawnField(GROVE,GROVE_BEDS,guestEdge),GROVE);
+  const work=palmLawnSteps(live,beds,O,guestEdge,lower);
+  for(;;){const r=work.next();if(r.done)return r.value;}
+}
+export function* palmLawnSteps(live,beds,O,guestEdge,lower){
+  const blades=yield* bladeTile(),field=yield* lawnField(GROVE,GROVE_BEDS,guestEdge);
+  yield;const material=turfMaterial(blades,field,GROVE);
   const mesh=new T.Mesh(caps(beds.map(b=>[b.x-O-b.w/2,b.x-O+b.w/2,b.z-b.d/2,b.z+b.d/2,b.h])),material);
   mesh.name='Palm meadow turf';mesh.castShadow=mesh.receiveShadow=true;live.add(mesh);
   // Left of the approach fence, at trail height. Soil gathers in a thin joint
@@ -283,6 +295,7 @@ export function palmLawn(live,beds,O,guestEdge,lower){
     const [X,Z]=edge[(i+1)%edge.length];
     return [x,z,X,Z,z===5&&Z===5?.12:.55];
   });
-  const lawn=new T.Mesh(outlineCap(edge,lower.h),turfMaterial(blades,lowerField(LOWER,joints),LOWER));
+  const lowerMap=yield* lowerField(LOWER,joints);
+  yield;const lawn=new T.Mesh(outlineCap(edge,lower.h),turfMaterial(blades,lowerMap,LOWER));
   lawn.name='Palm approach turf';lawn.receiveShadow=true;live.add(lawn);
 }

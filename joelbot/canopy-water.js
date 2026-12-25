@@ -25,6 +25,10 @@ export function courtTide(){
 }
 
 export function canopyWater(parent,cn,fall,origin,tide=courtTide()){
+  const work=canopyWaterSteps(parent,cn,fall,origin,tide);
+  for(;;){const v=work.next();if(v.done)return v.value;}
+}
+export function* canopyWaterSteps(parent,cn,fall,origin,tide=courtTide()){
   const G=cn.geom,P=G.plateau,grid=G.grid,level=G.levels.water;
   const pos=[],index=[],bed=[],flow=[],wash=[],ids=new Map();
   const grate=cn.grate.pts,clock={value:0},stage={value:0},line={value:0};
@@ -82,23 +86,27 @@ export function canopyWater(parent,cn,fall,origin,tide=courtTide()){
   }
   // Match the unit grid and diagonal of the rendered terrain. Vertices
   // are shared at bends so depth and advection interpolate across cells.
-  for(let z=Math.floor(P.z0);z<P.z1;z++)for(let x=Math.floor(P.x0);x<P.x1;x++){
+  for(let z=Math.floor(P.z0);z<P.z1;z++){
+    yield;for(let x=Math.floor(P.x0);x<P.x1;x++){
     const ch=G.channelAt(x+.5,z+.5);
     if(!ch||ch===3||!G.onPlateau(x+.5,z+.5))continue;
     if(Math.min(G.groundAt(x,z),G.groundAt(x+1,z),G.groundAt(x,z+1),G.groundAt(x+1,z+1))>=level)continue;
     const a=vertex(x,z),b=vertex(x+1,z),c=vertex(x,z+1),e=vertex(x+1,z+1);
     index.push(a,c,b,b,c,e);
   }
-  const riverEnd=index.length;
+  }
+  yield;const riverEnd=index.length;
   for(let i=0;i<grate.length;i++){
     const [x,z]=grate[i],[a,b]=fall.path[i];
     const j=vertex(x,z,0,true);
     vertex(a,b,fall.lip+.03-level,true);
     if(i)index.push(j-2,j-1,j,j,j-1,j+1);
   }
-  const {reach,far,map}=channelReach(pos,index,riverEnd,mouths);
+  const {reach,far,map}=yield* channelReach(pos,index,riverEnd,mouths);
+  yield;
   courtMap.value.set(map.x0-.5,map.z0-.5,1/map.w,1/map.h);
-  courtReach.value=reachTexture(map);
+  courtReach.value=yield* reachTexture(map);
+  yield;
   const total=index.length,geo=new T.BufferGeometry();
   for(const [name,data,n] of [['position',pos,3],['bed',bed,2],['current',flow,3],['wash',wash,3],['reach',reach,3]])
     geo.setAttribute(name,new T.Float32BufferAttribute(data,n));
@@ -291,9 +299,9 @@ export function canopyWater(parent,cn,fall,origin,tide=courtTide()){
 }
 
 // The same channel distances on a one-metre grid, for the banks and dry bed.
-function reachTexture({w,h,data}){
+function* reachTexture({w,h,data}){
   const out=new Uint16Array(w*h*4);
-  for(let k=0;k<w*h;k++)for(let m=0;m<3;m++)out[4*k+m]=T.DataUtils.toHalfFloat(data[3*k+m]);
+  for(let k=0;k<w*h;k++){if(k%2048===0)yield;for(let m=0;m<3;m++)out[4*k+m]=T.DataUtils.toHalfFloat(data[3*k+m]);}
   const map=new T.DataTexture(out,w,h,T.RGBAFormat,T.HalfFloatType);
   map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;
   return map;
@@ -302,10 +310,10 @@ function reachTexture({w,h,data}){
 // Shortest wet path from each broken pipe to every river vertex. Steps only
 // cross drawn water cells, so islands and neighbouring bends stay separate.
 // Runs once while the river is built.
-function channelReach(pos,index,riverEnd,mouths){
+function* channelReach(pos,index,riverEnd,mouths){
   const n=pos.length/3,reach=new Float32Array(n*3),far=[];
   let x0=1e9,z0=1e9,x1=-1e9,z1=-1e9;
-  for(let i=0;i<riverEnd;i++){
+  for(let i=0;i<riverEnd;i++){if(i%4096===0)yield;
     const x=pos[3*index[i]],z=pos[3*index[i]+2];
     x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);
   }
@@ -313,7 +321,7 @@ function channelReach(pos,index,riverEnd,mouths){
   x0-=2;z0-=2;
   const w=x1-x0+3,h=z1-z0+3,at=new Int32Array(w*h).fill(-1),cell=new Uint8Array(w*h),data=new Float32Array(w*h*3);
   const spot=id=>(pos[3*id+2]-z0)*w+pos[3*id]-x0;
-  for(let i=0;i<riverEnd;i+=6){
+  for(let i=0;i<riverEnd;i+=6){if(i%6144===0)yield;
     cell[spot(index[i])]=1;
     for(let j=0;j<6;j++)at[spot(index[i+j])]=index[i+j];
   }
@@ -333,32 +341,34 @@ function channelReach(pos,index,riverEnd,mouths){
     const dist=new Float64Array(w*h).fill(1e9),queue=[];
     const add=(k,d)=>{if(d<dist[k]){dist[k]=d;(queue[Math.floor(dist[k])]||=[]).push(k)}};
     let near=1e9;
-    for(let k=0;k<at.length;k++)if(at[k]>=0)near=Math.min(near,Math.hypot(k%w+x0-px,Math.floor(k/w)+z0-pz));
-    for(let k=0;k<at.length;k++)if(at[k]>=0){
+    for(let k=0;k<at.length;k++){if(k%2048===0)yield;if(at[k]>=0)near=Math.min(near,Math.hypot(k%w+x0-px,Math.floor(k/w)+z0-pz));}
+    for(let k=0;k<at.length;k++){if(k%2048===0)yield;if(at[k]>=0){
       const d=Math.hypot(k%w+x0-px,Math.floor(k/w)+z0-pz);
       if(d<near+2.5)add(k,d-near);
     }
+    }
     // Every step is at least 1 m, so whole-metre buckets settle in order.
     let last=0;
-    for(let b=0;b<queue.length;b++)for(const k of queue[b]||[]){
+    for(let b=0;b<queue.length;b++){if(b%4===0)yield;for(const k of queue[b]||[]){
       const d=dist[k];
       if(Math.floor(d)!==b)continue;
       last=Math.max(last,d);
       for(const [to,a,c,len] of plan)if(cell[k+a]&&cell[k+c])add(k+to,d+len);
     }
+    }
     far.push(last);
-    for(let k=0;k<at.length;k++)if(at[k]>=0)reach[3*at[k]+m]=Math.min(dist[k],last);
+    for(let k=0;k<at.length;k++){if(k%2048===0)yield;if(at[k]>=0)reach[3*at[k]+m]=Math.min(dist[k],last);}
     // Carry the distances a few metres up the banks so sampling never blends
     // with an empty cell at the water's edge.
     for(let pass=0;pass<4;pass++){
       const old=dist.slice();
-      for(let k=w+1;k<at.length-w-1;k++)if(old[k]===1e9)
-        dist[k]=Math.min(old[k-1],old[k+1],old[k-w],old[k+w],old[k-w-1],old[k-w+1],old[k+w-1],old[k+w+1]);
+      for(let k=w+1;k<at.length-w-1;k++){if(k%2048===0)yield;if(old[k]===1e9)
+        dist[k]=Math.min(old[k-1],old[k+1],old[k-w],old[k+w],old[k-w-1],old[k-w+1],old[k+w-1],old[k+w+1]);}
     }
-    for(let k=0;k<at.length;k++)data[3*k+m]=Math.min(dist[k],last);
+    for(let k=0;k<at.length;k++){if(k%2048===0)yield;data[3*k+m]=Math.min(dist[k],last);}
   }
   // The spillway lip duplicates rack points; borrow the nearest river vertex.
-  for(let id=0;id<n;id++){
+  for(let id=0;id<n;id++){if(id%1024===0)yield;
     const x=pos[3*id],z=pos[3*id+2],i=Math.round(x)-x0,j=Math.round(z)-z0;
     if(i>=0&&j>=0&&i<w&&j<h&&at[j*w+i]===id)continue;
     let best=1e9,from=-1;

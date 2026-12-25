@@ -11,7 +11,7 @@ const CONCRETE=[0x60727f,0x657783,0x5b6d7b],PLATE=[0x58738a,0x5d7890,0x536e86];
 const COURSES=[FOOT,12.85,17.33,21.9,26.4,30.95,34.55,TOP];
 
 // Neutral, seamless wear. All paint colour is in the geometry.
-function wear(){
+function* wear(){
   const N=1024,canvas=document.createElement('canvas');canvas.width=canvas.height=N;
   const ctx=canvas.getContext('2d'),data=ctx.createImageData(N,N);
   let seed=981;
@@ -22,17 +22,20 @@ function wear(){
   // Build each exact horizontal lattice row once, retaining Float64
   // intermediate values so the existing bilinear interpolation rounds
   // identically. The per-pixel random calls keep their original order.
-  const prepared=layers.map(({nx,ny,k,v})=>{
+  const prepared=[];for(const {nx,ny,k,v} of layers){
+    yield;
     const row=new Float64Array(ny*N);
     for(let x=0;x<N;x++){
+      if(x%64===0)yield;
       const a=x/N*nx,i=Math.floor(a),s=ease(a-i);
       for(let j=0;j<ny;j++)
         row[j*N+x]=v[j*128+i%nx]*(1-s)+v[j*128+(i+1)%nx]*s;
     }
-    return {ny,k,row};
-  });
+    prepared.push({ny,k,row});
+  }
   const y0=new Uint32Array(prepared.length),y1=new Uint32Array(prepared.length),t=new Float64Array(prepared.length);
   for(let y=0;y<N;y++){
+    if(y%16===0)yield;
     for(let l=0;l<prepared.length;l++){
       const {ny}=prepared[l],b=y/N*ny,j=Math.floor(b);
       y0[l]=(j%ny)*N;y1[l]=((j+1)%ny)*N;t[l]=ease(b-j);
@@ -47,13 +50,17 @@ function wear(){
     data.data[o]=data.data[o+1]=data.data[o+2]=c;data.data[o+3]=255;
   }
   }
-  ctx.putImageData(data,0,0);
+  yield;ctx.putImageData(data,0,0);
   const map=new T.CanvasTexture(canvas);
   map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
   return map;
 }
 
 export function worksUpperWall(parent){
+  const work=worksUpperWallSteps(parent);
+  for(;;){const r=work.next();if(r.done)return r.value;}
+}
+export function* worksUpperWallSteps(parent){
   const xyz=[],normal=[],uv=[],rgb=[],tint=new T.Color();
   const p=new T.Vector3(),n=new T.Vector3(),e=new T.Vector3(),f=new T.Vector3();
   let frame=new T.Matrix4(),du=0,dv=0;
@@ -109,6 +116,7 @@ export function worksUpperWall(parent){
 
   let seed=1;
   for(const [x,z,turn,half] of [[179,30,Math.PI,14],[193,12,-Math.PI/2,18],[179,-6,0,14]]){
+    yield;
     place(x,z,turn);
     rect(-half,half,FOOT,TOP,.01,JOINT);
     const ribs=[-half,...[-12,-6,0,6,12].filter(u=>Math.abs(u)<half),half];
@@ -135,6 +143,7 @@ export function worksUpperWall(parent){
   // Upper storey: painted plate all round, over the old capping course.
   const STOREY=[TOP,44.5,49,53.5,58,62];
   for(const [x,z,turn,half] of [[179,30,Math.PI,14],[193,12,-Math.PI/2,18],[179,-6,0,14],[165,12,Math.PI/2,18]]){
+    yield;
     place(x,z,turn);
     rect(-half,half,TOP,62,.01,JOINT);
     const ribs=[-half,...[-12,-6,0,6,12].filter(u=>Math.abs(u)<half),half];
@@ -160,11 +169,11 @@ export function worksUpperWall(parent){
       for(let j=1;j<ys.length;j++)panel(-half,half,ys[j-1],ys[j],seed++,ys[j]<17.4,.003,.012);
     }
   }
-  const geo=new T.BufferGeometry();
+  yield;const geo=new T.BufferGeometry();
   for(const [key,a,size] of [['position',xyz,3],['normal',normal,3],['uv',uv,2],['color',rgb,3]])
     geo.setAttribute(key,new T.Float32BufferAttribute(a,size));
   geo.computeBoundingBox();geo.computeBoundingSphere();
-  const mesh=new T.Mesh(geo,new T.MeshPhongMaterial({map:wear(),vertexColors:true,shininess:22,specular:0x2b3238}));
+  const mesh=new T.Mesh(geo,new T.MeshPhongMaterial({map:(yield* wear()),vertexColors:true,shininess:22,specular:0x2b3238}));
   mesh.name='Filter Works · jump room wall lining';
   mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;
   parent.add(mesh);return mesh;
