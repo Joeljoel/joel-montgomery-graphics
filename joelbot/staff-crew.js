@@ -1,8 +1,8 @@
 import {advanceWalk,plantSteps,reactRig,resetReactionRig} from './guest-walk.js?v=0.479.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.742.0-dev';
-import {detailed} from './crowd.js?v=0.742.0-dev';
+import {guest} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
+import {detailed} from './crowd.js?v=0.742.0-dev-style1161-hull1162';
 
 // v0.77 returning staff. Visual only: no platforms, triggers, dialogue or save state. Each crew member
 // reuses the plaza guests' baked Joelbot-like robot with a costume, shows only when the zone's real

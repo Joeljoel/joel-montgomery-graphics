@@ -85,6 +85,41 @@ export function frogPose(clock){
 // Surface contacts within one leg, for rings and drops.
 const contacts=[[START.sink-.05,l=>l.entry,1],[START.hop,l=>l.exit,.8],[START.land,l=>l.land,.25]];
 
+// A conservative bind-space bound for the original skin, including every
+// articulated pose. The projected water veil deliberately remains uncullable.
+function frogSkinBound(rig,mesh,body){
+  const g=mesh.geometry,weights=g.attributes.skinWeight;
+  if(!weights||g.morphAttributes.position?.length||mesh.material.displacementMap)return null;
+  if(weights.itemSize!==4)return null;const weight=new T.Vector4();
+  for(let i=0;i<weights.count;i++){weight.fromBufferAttribute(weights,i);if(!Number.isFinite(weight.x+weight.y+weight.z+weight.w)||Math.min(weight.x,weight.y,weight.z,weight.w)<0||Math.abs(weight.x+weight.y+weight.z+weight.w-1)>.001)return null}
+  if(!g.boundingBox)g.computeBoundingBox();
+  const b=g.boundingBox;if(!b||b.isEmpty())return null;
+  const inv=rig.matrixWorld.clone().invert(),relative=inv.multiply(mesh.matrixWorld),back=relative.clone().invert();
+  const e=back.elements,scale=Math.hypot(e[0],e[1],e[2],e[4],e[5],e[6],e[8],e[9],e[10]); // Frobenius upper bound
+  if(!Number.isFinite(scale)||scale<=0)return null;
+  let radius=0;const v=new T.Vector3(),t=new T.Matrix4();
+  for(let i=0;i<mesh.skeleton.bones.length;i++){
+    const bone=mesh.skeleton.bones[i],chain=[];
+    for(let o=bone;o!==rig;o=o.parent){if(!o)return null;chain.unshift(o)}
+    let reach=0,factor=1;
+    // Joint rotations cannot increase a chain's length. Body translation
+    // in the planted pose is under one model unit; the face only shrinks.
+    for(const o of chain){
+      reach+=factor*(o.position.length()+(o===body?1:0));
+      factor*=Math.max(Math.abs(o.scale.x),Math.abs(o.scale.y),Math.abs(o.scale.z));
+    }
+    t.multiplyMatrices(mesh.skeleton.boneInverses[i],mesh.bindMatrix);
+    let limb=0;
+    for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])
+      limb=Math.max(limb,v.set(x,y,z).applyMatrix4(t).length());
+    radius=Math.max(radius,reach+factor*limb);
+  }
+  // A nonnegative normalized skin blend lies in the convex hull of its
+  // transformed points. The small extra margin covers stored weight error.
+  radius=radius*scale*1.01+.02;
+  return Number.isFinite(radius)?new T.Sphere(new T.Vector3().applyMatrix4(back),radius):null;
+}
+
 export function pondFrog(root,asset,reflect){
   const node=n=>asset.getObjectByName(n),bones={},rest={},frames={};
   for(const n of ['root','body','head','face','armR','armL','handR','handL','thighR','thighL','shinR','shinL','footR','footL']){
@@ -98,13 +133,15 @@ export function pondFrog(root,asset,reflect){
   for(const n in bones)frames[n]=base.clone().multiply(bones[n].parent.getWorldQuaternion(new T.Quaternion()));
   const inverse={};for(const n in frames)inverse[n]=frames[n].clone().invert();
   const skins=[];rig.traverse(o=>{if(o.isSkinnedMesh)skins.push(o)});
+  const skinBounds=skins.map(m=>frogSkinBound(rig,m,bones.body));
   const actor=new T.Group();actor.name='Pond frog';actor.add(rig);rig.scale.multiplyScalar(SCALE);
   const pads=PERCHES.map((p,i)=>{const m=i?leaf.clone(true):leaf;m.position.set(p.x,SURFACE,p.z);m.rotation.y=i*2.1;m.scale.multiplyScalar(1.1);
     m.traverse(o=>{if(o.isMesh)o.receiveShadow=true});return m});
   // The pond surface is nearly opaque. Redraw the swimmer's wet part faintly on the
   // surface, along each sight line, so the dive passage reads from above.
-  const veils=skins.map(m=>{
-    m.frustumCulled=false;m.castShadow=true;
+  const veils=skins.map((m,i)=>{
+    const bound=skinBounds[i];if(bound)m.boundingSphere=bound;
+    m.frustumCulled=!!bound;m.castShadow=true;
     reflect?.(m.material);
     const mat=m.material.clone();mat.transparent=true;mat.opacity=/display/.test(mat.name)?.85:.42;
     mat.onBeforeCompile=s=>{

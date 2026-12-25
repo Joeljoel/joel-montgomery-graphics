@@ -17,18 +17,18 @@ function uploadStaticGuestPrefix(a,count){
   prev.last.set(prev.bits.subarray(0,n),0);prev.n=n;uploadGuestPrefix(a,count);
 }
 
-import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.559.0-dev';
+import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.559.0-dev-style1161';
 import {bowHats,wearsBowHat} from './bow-hat.js?v=0.788.0-dev';
-import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.742.0-dev';
+import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.742.0-dev-style1161-hull1162';
 import {guestShadows} from './guest-shadows.js?v=0.788.0-dev';
-import {guestMaterial,guestSlot} from './guest-art.js?v=0.742.0-dev';
+import {guestMaterial,guestSlot} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
 import {advanceWalk,plantSteps,reactRig,resetReactionRig,reactionLean,reactionRootY} from './guest-walk.js?v=0.479.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.742.0-dev';
-import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.742.0-dev';
+import {guest} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
+import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.742.0-dev-style1161-hull1162';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with

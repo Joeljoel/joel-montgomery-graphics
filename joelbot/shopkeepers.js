@@ -1,9 +1,9 @@
 import {loadShopkeepers} from './shared-shopkeepers.js?v=0.786.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import * as T from './vendor/three.module.min.js';
-import {guest} from './plaza-guests.js?v=0.742.0-dev';
+import {guest} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {wardrobeParts} from './npc-wardrobe.js?v=0.559.0-dev';
+import {wardrobeParts} from './npc-wardrobe.js?v=0.559.0-dev-style1161';
 import {reactRig,resetReactionRig} from './guest-walk.js?v=0.479.0-dev';
 
 function uncovered(g,inside){

@@ -2,8 +2,8 @@ import * as T from './vendor/three.module.min.js';
 import {supportIndices} from './hub-salvage-support.js?v=0.905.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {guest} from './plaza-guests.js?v=0.742.0-dev';
-import {dressers} from './staff-crew.js?v=0.742.0-dev';
+import {guest} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
+import {dressers} from './staff-crew.js?v=0.742.0-dev-style1161-hull1162';
 
 // The two picnic tables ship as one vertex-coloured mesh. Keep the original
 // positions and pigments, but give each table its own visibility and shadow.

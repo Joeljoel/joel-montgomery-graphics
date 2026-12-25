@@ -59,22 +59,28 @@ function geometry([pos,palette],rough){
   g.setAttribute('finishSlot',new T.BufferAttribute(tags,4));
   return g;
 }
-const templates=new Map();
+// Exact immutable authored style pieces. Combined outfit layouts may share a style.
+const stylePieces=new Map(),templates=new Map();
 export function wardrobeParts(styles,kid){
   if(!styles)return null;
   const key=Number(kid)+':'+styles.join('/');
   if(templates.has(key))return templates.get(key);
   const bins={};
-  for(const k of styles)if(k)for(const [j,part] of Object.entries(near[k])){
-    const g=geometry(part,.78);
-    if(kid){
-      if(j==='head'){
-        // .329 junior shell crown (not the .472 antenna). The same
-        // head transform remains anchored through seated and swim rigs.
-        g.scale(1.102,1.075,1.064).translate(0,.014,-.006);
-      }else if(j==='body')g.scale(.96,.90,1).translate(0,.035,0);
+  for(const k of styles)if(k){
+    let pieces=stylePieces.get(Number(kid)+':'+k);
+    if(!pieces){
+      pieces=[];
+      for(const [j,part] of Object.entries(near[k])){
+        const g=geometry(part,.78);
+        if(kid){
+          if(j==='head')g.scale(1.102,1.075,1.064).translate(0,.014,-.006);
+          else if(j==='body')g.scale(.96,.90,1).translate(0,.035,0);
+        }
+        pieces.push([j,g]);
+      }
+      stylePieces.set(Number(kid)+':'+k,pieces);
     }
-    (bins[j]??=[]).push(g);
+    for(const [j,g] of pieces)(bins[j]??=[]).push(g);
   }
   const parts=Object.fromEntries(Object.entries(bins).map(([k,v])=>[k,v.length===1?v[0]:mergeGeometries(v)]));
   templates.set(key,parts);return parts;

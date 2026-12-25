@@ -5,7 +5,7 @@
 // one draw. No door, water level, guest state or save is changed outside that draw.
 import * as T from './vendor/three.module.min.js';
 import {group} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.742.0-dev';
+import {guest} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
 import {guestRings} from './palm-feed.js?v=0.1152.0-dev';
 
 // Picture cuts in seconds. They sit on the score's beats (.422 s).

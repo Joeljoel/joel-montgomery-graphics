@@ -137,32 +137,45 @@ function batch(parts){
 }
 // Merge only joints which do not move in this role. Static costumes share the
 // head and hull submissions, while the queue and cutscene retain free hands.
+const garmentMeshes=new WeakMap(),seatedLegs=new WeakMap();
+function seatedLeg(g){if(!seatedLegs.has(g))seatedLegs.set(g,g.clone().rotateX(-Math.PI/2));return seatedLegs.get(g)}
 function garmentBatch(base,piece){
-  return piece?batch([base,piece]):base;
+  if(!piece)return base;
+  let pieces=garmentMeshes.get(base);
+  if(!pieces)garmentMeshes.set(base,pieces=new WeakMap());
+  if(!pieces.has(piece))pieces.set(piece,batch([base,piece]));
+  return pieces.get(piece);
 }
 function layout(template,config){
   const {parts:p,batches}=template,{seated,freeLegs,articulate,wardrobe,extras,clothes}=config;
   const key=[seated,freeLegs,articulate,wardrobe].join('/');
   if(batches.has(key))return batches.get(key);
-  const head=[clothes?.head&&template.covered||p.Helmet.geometry],body=[p.Hull.geometry.clone().translate(0,seated?-.25:0,0)];
+  const head=[clothes?.head&&template.covered||p.Helmet.geometry];
+  // The torso does not depend on a hat, free leg clothes or independently
+  // moving sleeves. Key only the exact immutable geometry that is baked.
+  const bodyKey=extras?null:[+!!seated,+!!articulate,+!!(seated&&!freeLegs),
+    ...(!articulate?[clothes?.armL?.id??-1,clothes?.armR?.id??-1]:[]),
+    ...(seated&&!freeLegs?[clothes?.legL?.id??-1,clothes?.legR?.id??-1]:[]),clothes?.body?.id??-1].join('/');
+  const hulls=template.hulls??=new Map(),prior=bodyKey!==null?hulls.get(bodyKey):null;
+  const body=prior?null:[p.Hull.geometry.clone().translate(0,seated?-.25:0,0)];
   const result={};
   for(const s of ['L','R']){
     const a=p['Shoulder'+s],leg=p['Hip'+s];
     const sleeve=garmentBatch(a.geometry,clothes?.['arm'+s]);
     const lower=garmentBatch(leg.geometry,clothes?.['leg'+s]);
     if(articulate)result['Shoulder'+s]=sleeve;
-    else body.push(sleeve.clone().translate(a.position.x,a.position.y-(seated?.25:0),0));
-    if(seated&&!freeLegs)body.push(lower.clone().rotateX(-Math.PI/2).translate(Math.sign(leg.position.x)*.116,.12,.075));
-    else result['Hip'+s]=seated?lower.clone().rotateX(-Math.PI/2):lower;
+    else if(body)body.push(sleeve.clone().translate(a.position.x,a.position.y-(seated?.25:0),0));
+    if(seated&&!freeLegs){if(body)body.push(lower.clone().rotateX(-Math.PI/2).translate(Math.sign(leg.position.x)*.116,.12,.075))}
+    else result['Hip'+s]=seated?seatedLeg(lower):lower;
   }
   if(clothes?.head)head.push(clothes.head);
-  if(clothes?.body)body.push(clothes.body.clone().translate(0,seated?-.25:0,0));
+  if(body&&clothes?.body)body.push(clothes.body.clone().translate(0,seated?-.25:0,0));
   if(extras){
     const outfit=extras();
     if(outfit.head)head.push(costume(outfit.head));
     if(outfit.body)body.push(costume(outfit.body));
   }
-  result.Helmet=batch(head);result.Hull=batch(body);
+  result.Helmet=head.length===2?garmentBatch(head[0],head[1]):batch(head);result.Hull=prior||batch(body);if(bodyKey!==null&&!prior)hulls.set(bodyKey,result.Hull);
   batches.set(key,result);
   return result;
 }

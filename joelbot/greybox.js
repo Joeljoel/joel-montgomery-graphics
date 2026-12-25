@@ -86,7 +86,12 @@ function createGreybox(){
     function contains(x,z){
       if(x<box.x0||x>box.x1||z<box.z0||z>box.z1)return false;
       const u=along(x,z),v=across(x,z);
-      return u>cuts[0]&&u<cuts.at(-1)&&v>edge(u,1)&&v<edge(u,2);
+      // The two banks share the identical bracket; do not bisect the same cuts twice.
+      if(!(u>cuts[0]&&u<cuts.at(-1)))return false;
+      let i=0,j=cuts.length-1;
+      while(j-i>1){const k=(i+j)>>1;if(u<cuts[k])j=k;else i=k}
+      const a=sections[i],b=sections[j],du=u-cuts[i],span=cuts[j]-cuts[i];
+      return v>a[1]+(b[1]-a[1])*du/span&&v<a[2]+(b[2]-a[2])*du/span;
     }
     return {cx:(box.x0+box.x1)/2,cz:(box.z0+box.z1)/2,w:box.x1-box.x0,d:box.z1-box.z0,
       back,poly,angle,along,point,sections,edge,contains,shore,deepTo,head:cuts.at(-1),waveDir:[-c,s]};
@@ -110,7 +115,8 @@ function createGreybox(){
   }
   const poolContains=(o,x,z)=>o.contains?o.contains(x,z):o.r?circle(x,z,o.cx,o.cz,o.r):
     Math.abs(x-o.cx)<o.w/2&&Math.abs(z-o.cz)<o.d/2;
-  const inPool=(x,z)=>Object.values(pools).some(o=>poolContains(o,x,z));
+  // The authored pool table has these two fixed entries, in this order.
+  const inPool=(x,z)=>poolContains(pools.runout,x,z)||poolContains(pools.wave,x,z);
   // Bay (v0.43): the round rim bends outward WEST into a broad slide-exit bay. The pool itself is
   // unchanged; the bay adds a dry apron either side (north flows into the Palm River path mouth) for
   // later scenery, and its shoulders blend into the circle with a smooth union of the two shapes.
@@ -8468,15 +8474,33 @@ function scrubEncounter(d,win){
     const prev=new Int16Array(N),cost=new Float32Array(N),open=[start],queued=new Uint8Array(N);
     prev.fill(-1);prev[start]=start;cost.fill(Infinity);cost[start]=0;
     const range=i=>Math.hypot(cellX(i)-p.x,cellZ(i)-p.z);
+    // Exact tie order is the current linear open-array index. Maintain that
+    // index when the old swap-pop moves its last entry, and key decreased
+    // costs using the original Float32 value and original range function.
+    let heap=null,slots,order,scores;
+    const useHeap=Number.isFinite(p.x)&&Number.isFinite(p.z);
+    const before=(a,b)=>scores[a]<scores[b]||scores[a]===scores[b]&&order[a]<order[b];
+    const swap=(i,j)=>{const a=heap[i],b=heap[j];heap[i]=b;heap[j]=a;slots[a]=j+1;slots[b]=i+1};
+    function up(i){while(i>0){const p=(i-1)>>1;if(!before(heap[i],heap[p]))break;swap(i,p);i=p}}
+    function down(i){for(;;){let j=i*2+1;if(j>=heap.length)break;if(j+1<heap.length&&before(heap[j+1],heap[j]))j++;if(!before(heap[j],heap[i]))break;swap(i,j);i=j}}
+    function insert(i,k){scores[i]=cost[i]+range(i);order[i]=k;slots[i]=heap.length+1;heap.push(i);up(heap.length-1)}
+    function activate(){heap=[];slots=new Uint16Array(N);order=new Uint16Array(N);scores=new Float64Array(N);for(let j=0;j<open.length;j++)insert(open[j],j)}
+    function removeMin(){const i=heap[0],last=heap.pop();slots[i]=0;if(heap.length){heap[0]=last;slots[last]=1;down(0)}return i}
     let end=start,near=range(start);
     while(open.length){
       yield;
-      let m=0,value=Infinity;
-      for(let j=0;j<open.length;j++){
-        const i=open[j],score=cost[i]+range(i);
-        if(score<value){m=j;value=score}
+      if(useHeap&&!heap&&open.length>=32)activate();
+      let m=0;
+      if(heap)m=order[removeMin()];
+      else{
+        let value=Infinity;
+        for(let j=0;j<open.length;j++){
+          const i=open[j],score=cost[i]+range(i);
+          if(score<value){m=j;value=score}
+        }
       }
-      const i=open[m];open[m]=open[open.length-1];open.pop();queued[i]=2;
+      const i=open[m],last=open[open.length-1];open[m]=last;open.pop();queued[i]=2;
+      if(heap&&last!==i){order[last]=m;up(slots[last]-1)}
       const r=range(i);
       if(r<near){end=i;near=r}
       if(r<1.42)break;
@@ -8493,7 +8517,8 @@ function scrubEncounter(d,win){
         }
         if(!(links[i]&(flag<<8)))continue;
         cost[k]=step;prev[k]=i;
-        if(!queued[k]){open.push(k);queued[k]=1}
+        if(!queued[k]){open.push(k);queued[k]=1;if(heap)insert(k,open.length-1)}
+        else if(heap){scores[k]=cost[k]+range(k);up(slots[k]-1)}
       }
     }
     const path=[];
