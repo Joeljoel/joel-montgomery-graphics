@@ -1,3 +1,4 @@
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.982.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {line} from './canopy-south-rock.js?v=0.955.0-canopysouth';
@@ -233,5 +234,7 @@ export function* archRock(parent,shelves,ground){
   const name='Canopy Court river arch sandstone';
   const m=part(group(parent),geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
   m.name=name;m.castShadow=false;
-  return stoneSkin(m,ROCK.natural,name,undefined,0,true);
+  const result=stoneSkin(m,ROCK.natural,name,undefined,0,true);
+  if(result.geometry.index?.count===351624&&!result.castShadow)void staticSpatialBatchSliced(result,16,'River arch cells');
+  return result;
 }

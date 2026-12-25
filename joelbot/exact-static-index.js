@@ -26,14 +26,27 @@ export function indexStaticStoneBatch(mesh,root,maxVertices=200000){
   tail=tail.then(()=>pack(mesh,g,owner,root)).catch(error=>console.warn('Keep original static batch',error));
   return tail;
 }
-async function pack(mesh,g,owner,root=null,minSaved=256000){
+// Only the complete, already-fitted Basin shell is allowed to compact an
+// indexed source with shared exact spatial cells. Earlier art callbacks
+// still depend on original source vertex offsets and never enter here.
+export function indexSettledShell(mesh,root){
+  const g=mesh?.geometry,p=g?.attributes.position,i=g?.index;
+  if(!mesh?.parent||mesh.name!=='Sandstone · Basin Plaza rock banking and wave toes'||p?.count!==337779||i?.count!==337599||
+     root?.spatialSource!==mesh||root.parent!==mesh.parent||root.userData.spatialTriangles*3!==i.count||g.groups.length||
+     g.drawRange.start!==0||g.drawRange.count!==Infinity||Object.keys(g.morphAttributes).length)return;
+  const owner=mesh.parent,trace=null;if(trace)trace.pending++;
+  tail=tail.then(()=>pack(mesh,g,owner,root,2000000,i)).catch(error=>console.warn('Keep original settled shell',error)).finally(()=>{if(trace)trace.pending--});
+  return tail;
+}
+async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null){
   const N=g.attributes.position.count,attrs=Object.entries(g.attributes),versions=attrs.map(([,a])=>a.version);
+  const sourceVersion=sourceIndex?.version;
   const cells=root?root.children.map(cell=>({cell,geo:cell.geometry,index:cell.geometry.index,version:cell.geometry.index?.version})):null;
   const validCells=()=>!root||root.parent===owner&&root.spatialSource===mesh&&root.children.length===cells.length&&
     cells.every(({cell,geo,index,version},i)=>root.children[i]===cell&&cell.geometry===geo&&geo.index===index&&index&&index.version===version&&
       geo.drawRange.start===0&&geo.drawRange.count===Infinity&&!geo.groups.length&&
       attrs.every(([key,a])=>geo.attributes[key]===a));
-  const valid=()=>validCells()&&mesh.parent===owner&&mesh.geometry===g&&!g.index&&g.drawRange.start===0&&g.drawRange.count===Infinity&&
+  const valid=()=>validCells()&&mesh.parent===owner&&mesh.geometry===g&&g.index===sourceIndex&&sourceIndex?.version===sourceVersion&&g.drawRange.start===0&&g.drawRange.count===Infinity&&
     !g.groups.length&&attrs.every(([key,a],i)=>g.attributes[key]===a&&a.version===versions[i]);
   if(!valid())return;
   if(attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.count!==N||![1,4].includes(a.array.BYTES_PER_ELEMENT)))return;
@@ -56,7 +69,7 @@ async function pack(mesh,g,owner,root=null,minSaved=256000){
     }
     ix[v]=id;
   }
-  const before=A.reduce((s,{a})=>s+a.array.byteLength,0),after=A.reduce((s,{a})=>s+n*a.itemSize*a.array.BYTES_PER_ELEMENT,0)+N*(n<=65536?2:4);
+  const before=A.reduce((s,{a})=>s+a.array.byteLength,0)+(sourceIndex?.array.byteLength??0),after=A.reduce((s,{a})=>s+n*a.itemSize*a.array.BYTES_PER_ELEMENT,0)+(sourceIndex?.count??N)*(n<=65536?2:4);
   if(before-after<minSaved||!valid())return;
   if(!await slice())return;
   const next=new T.BufferGeometry();next.name=g.name;next.userData={...g.userData};
@@ -68,9 +81,16 @@ async function pack(mesh,g,owner,root=null,minSaved=256000){
     }
     const attr=new T.BufferAttribute(copy,a.itemSize,a.normalized);attr.name=a.name;attr.usage=a.usage;attr.gpuType=a.gpuType;next.setAttribute(key,attr);
   }
-  next.setIndex(new T.BufferAttribute(n<=65536?new Uint16Array(ix):ix,1));
-  if(!g.boundingSphere)g.computeBoundingSphere();if(!g.boundingBox)g.computeBoundingBox();
-  next.boundingSphere=g.boundingSphere.clone();next.boundingBox=g.boundingBox.clone();
+  if(sourceIndex){
+    const ids=new (n<=65536?Uint16Array:Uint32Array)(sourceIndex.count);
+    for(let i=0;i<ids.length;i++){
+      if(i%2048===0&&performance.now()-clock>=4&&!await slice())return;
+      const orig=sourceIndex.getX(i);if(orig>=N)return;ids[i]=ix[orig];
+    }
+    next.setIndex(new T.BufferAttribute(ids,1));
+  }else next.setIndex(new T.BufferAttribute(n<=65536?new Uint16Array(ix):ix,1));
+  if(!g.boundingSphere)g.computeBoundingSphere();if(!g.boundingBox&&!sourceIndex)g.computeBoundingBox();
+  next.boundingSphere=g.boundingSphere.clone();next.boundingBox=g.boundingBox?.clone()??null;
   if(!valid())return;
   const replacements=[];
   if(cells)for(const {cell,geo,index} of cells){
@@ -122,4 +142,32 @@ export function compactClippedStone(mesh,expected,minRemoved=5000){
   for(const [key,a] of next)g.setAttribute(key,a);
   g.setIndex(new T.BufferAttribute(ids,1));if(Number.isInteger(first))mesh.userData.spineFirst=spine;
   return true;
+}
+
+
+// The fitted turbine back wall permanently replaces the old terrace tail.
+// Copy only the already-drawn vertex prefix, once that replacement is in.
+// Preserve the original broad-phase sphere and every surviving attribute.
+export function trimSettledTerrace(mesh,cutoff){
+  const g=mesh?.geometry,p=g?.attributes.position,owner=mesh?.parent;
+  if(!owner||mesh.name!=="West terrace · planted sandstone"||p?.count!==134028||cutoff!==117072||
+     g.index||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==cutoff||Object.keys(g.morphAttributes).length)return;
+  const attrs=Object.entries(g.attributes),versions=attrs.map(([,a])=>a.version),trace=null;
+  if(attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.count!==p.count))return;
+  const valid=()=>mesh.parent===owner&&mesh.geometry===g&&!g.index&&!g.groups.length&&g.drawRange.start===0&&
+    g.drawRange.count===cutoff&&attrs.every(([k,a],i)=>g.attributes[k]===a&&a.version===versions[i]);
+  if(trace)trace.pending++;
+  tail=tail.then(async()=>{
+    await pause();if(!valid())return;
+    const next=new T.BufferGeometry();next.name=g.name;next.userData={...g.userData};
+    for(const [name,a] of attrs){
+      const c=a.array.slice(0,cutoff*a.itemSize),b=new T.BufferAttribute(c,a.itemSize,a.normalized);
+      b.name=a.name;b.usage=a.usage;b.gpuType=a.gpuType;next.setAttribute(name,b);
+      await pause();if(!valid())return;
+    }
+    if(!g.boundingSphere)g.computeBoundingSphere();
+    next.boundingSphere=g.boundingSphere.clone();next.boundingBox=g.boundingBox?.clone()??null;next.setDrawRange(0,cutoff);
+    if(valid()){mesh.geometry=next;g.dispose()}
+  }).catch(error=>console.warn("Keep original terrace prefix",error)).finally(()=>{if(trace)trace.pending--});
+  return tail;
 }

@@ -1,3 +1,4 @@
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.982.0-dev';
 import {bedMarks} from './bed-marks.js?v=0.173.0-dev';
 // Pre-refill finishes only. The river bed and the spillway share the playable
 // contours. Switching the colour buffer does not displace any vertices.
@@ -335,6 +336,7 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.wrapS=T.MirroredRepeatWrapping;
   const lining=part(live,face,new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide}));
   lining.name='Wave Pool sandstone reveal';lining.castShadow=false;lining.receiveShadow=true;
+  if(face.index?.count===118296)void staticSpatialBatchSliced(lining,16,'Wave reveal cells');
   return {tileEnds,footing,prepare,shoreline,finish(){if(feet.children.length)bake(feet).castShadow=false},update(){
     details.visible=cn.fill===0;
     waterline.value=cn.fill>0?cn.river.surface:-100;

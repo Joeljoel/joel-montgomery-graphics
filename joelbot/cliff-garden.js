@@ -1,3 +1,4 @@
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.982.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
 import {loadCliffGarden} from './shared-cliff-garden.js?v=0.785.0-dev';
 import {staffCorner,staffCornerBloom} from './staff-corner-bloom.js?v=0.907.0-staffcorner1';
@@ -163,6 +164,16 @@ export function cliffGarden(root){
             else g.setIndex(ids);
           }
           root.add(...foliage);
+          // The settled opaque cliff plants are stationary. Keep complete
+          // source draws as fallbacks, partition only the three measured
+          // regions that cross the frustum during ordinary park traversal.
+          for(const m of foliage){
+            const cell=m.name==="Crest541 Court"&&m.geometry.index?.count===116550?24:
+              m.name==="Crest541 Upper"&&m.geometry.index?.count===53520?16:
+              m.name==="Crest541 Lower"&&m.geometry.index?.count===25866?16:0;
+            if(cell&&!m.castShadow)void staticSpatialBatchSliced(m,cell,"Cliff foliage cells");
+          }
+
           cells.clear();batches.length=0;
           kit=model;committed=true;pots();
         }finally{

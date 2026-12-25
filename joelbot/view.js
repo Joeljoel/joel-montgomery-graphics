@@ -29,8 +29,8 @@ import {deathView} from './death-view.js?v=0.834.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.1019.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1050.0-dev';
 import {bossEffects} from './boss-view.js?v=0.1050.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.1077.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.1077.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.1078.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.1078.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
@@ -308,7 +308,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1077.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1082.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1019.0-dev';
 import {slideParkView} from './demo.js?v=0.1019.0-dev';
@@ -872,6 +872,7 @@ export function createView(game){
   const marker=part(scene,new T.RingGeometry(.19,.244,32),
     new T.MeshBasicMaterial({color:0x025578,transparent:true,opacity:.57,depthWrite:false}));
   marker.rotation.x=-Math.PI/2;marker.castShadow=false;
+  const normalFar=camera.far;
   let normalFov=camera.fov;
   function resize(w,h){
     renderer.setPixelRatio(perf.pr??Math.min(devicePixelRatio,1.5));
@@ -1570,10 +1571,14 @@ export function createView(game){
     if(track&&track.cuts!==pitCut){pitCut=track.cuts;pitView=pipeView=0}
     pitView+=((track?.fall?1:0)-pitView)*(1-Math.exp(-dtLook*(track?.fall?5:6)));
     if(gallery){
-      const down=smooth(pitView),t=Math.max(smooth(gallery.blend),down),a=gallery.yaw;
+      const down=smooth(pitView),t=Math.max(smooth(gallery.blend),down);
       const focus=new T.Vector3(player.x,player.y+1.14-1.85*gallery.lookDown-3.6*down,player.z);
-      const dist=12.4+1.6*gallery.lookDown-4.4*down;
-      const goal=focus.clone().add(new T.Vector3(Math.sin(a)*dist,2.7+9.4*down,Math.cos(a)*dist));
+      // Pivot past the lift bulkhead before reaching the lip. This only
+      // changes framing, leaving the lane tangent and pit camera intact.
+      const reveal=(gallery.intakeLook||0)*(1-down),a=gallery.yaw*(1-.41*reveal);
+      focus.z-=3.6*reveal;
+      const dist=12.4+1.6*gallery.lookDown-4.4*down+2*reveal;
+      const goal=focus.clone().add(new T.Vector3(Math.sin(a)*dist,2.7+9.4*down+6.5*reveal,Math.cos(a)*dist));
       const from=camera.quaternion.clone();
       camera.position.lerp(goal,t);camera.lookAt(focus);camera.quaternion.slerp(from,1-t);
       lens+=(Math.min(75,49/Math.min(1,camera.aspect))-lens)*t;
@@ -1596,7 +1601,11 @@ export function createView(game){
       camera.position.lerp(goal,t);camera.lookAt(focus);camera.quaternion.slerp(from,1-t);
       lens+=(Math.min(75,49/Math.min(1,camera.aspect))-lens)*t;
     }
-    if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix()}
+    // Looking down the intake shaft puts distant park cells behind the
+    // sealed north wall. Keep the whole room, pit and adjacent gallery
+    // inside the frustum. Leave falls, free flight and the pipe ride alone.
+    const far=gallery?.intakeLook>0&&!track.fall&&!pipeView?84:normalFar;
+    if(camera.fov!==lens||camera.far!==far){camera.fov=lens;camera.far=far;camera.updateProjectionMatrix()}
     // Photo flight (local dev): the free camera replaces the follow camera for this frame.
     if(s.free){camera.position.set(s.free.x,s.free.y,s.free.z);camera.rotation.set(s.free.pitch,s.free.yaw,0,'YXZ')}
     if(s.storeBlend&&!s.free){

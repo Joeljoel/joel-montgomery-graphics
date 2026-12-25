@@ -44,7 +44,7 @@ import {worksChaseView} from './works-chase-view.js?v=0.1067.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.1071.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
-import {palmGardenBuild} from './palm-garden.js?v=0.1008.0-dev';
+import {palmGardenBuild} from './palm-garden.js?v=0.1080.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawn,raftKerb} from './palm-lawn.js?v=0.969.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.1073.0-dev';
@@ -52,7 +52,7 @@ import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.1059.0-dev';
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
-import {archRock} from './canopy-arch-rock.js?v=0.1047.0-dev';
+import {archRock} from './canopy-arch-rock.js?v=0.1081.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.1071.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.971.0-dev';
 import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
@@ -78,7 +78,7 @@ import {openingMontage} from './opening-montage.js?v=0.1054.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=0.1043.0-dev';
+import {dryCanopy} from './dry-canopy.js?v=0.1081.0-dev';
 import {raftPanels,INSET} from './raft-panels.js?v=0.1008.0-dev';
 import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1040.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
@@ -103,7 +103,7 @@ import {pondNorthwest} from './pond-northwest.js?v=0.1057.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1058.0-dev';
-import {indexStaticStone,indexStaticStoneBatch,compactClippedStone} from './exact-static-index.js?v=0.1075.0-dev';
+import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace} from './exact-static-index.js?v=0.1079.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
 import {tutorialRockSliced} from './tutorial-rock.js?v=0.1031.0-dev';
@@ -6852,13 +6852,14 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     p.addUpdateRange(edits[0][0]*3,(edits[edits.length-1][0]-edits[0][0]+1)*3);
     p.needsUpdate=true;
     if(certified)shellBounds.version=p.version;else shellBounds=null;
-    refreshShellCells();
+    shellWestSeated=true;refreshShellCells();
     return true;
   }
   yield;nursery.install();
   yield;if(westCore)g.add(westCore); // Keep the guarded span last in the batch.
   yield;const shellBake=bake(g,'Basin Plaza rock banking and wave toes');
   yield;let shellCells=null,shellGeneration=0,shellBounds=null;
+  let shellWestSeated=false,shellRailSeated=false,shellPackRequested=false;
   // The initial non-indexed cell partition visits every vertex exactly.
   // Its union is therefore the exact Box3 used by Three's sphere algorithm.
   // Retain it with the position version and original sphere, not any later
@@ -6912,6 +6913,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(!root)return;
       if(!current()){retireShellCells(root);return}
       g.add(root);shellCells=root;shellBake.visible=false;
+      if(shellWestSeated&&shellRailSeated&&!shellPackRequested){shellPackRequested=true;indexSettledShell(shellBake,root)}
     }).catch(error=>{console.warn('Keeping whole basin shell',error)});
   }
   yield;if(shellBake){yield;shellBake.userData.fixedSun=true;yield;gapFinish.bedBake(shellBake.material);yield;summitLighting.underpass(shellBake.material);yield;refreshShellCells(true)}
@@ -6975,7 +6977,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     if(at!==kept.length)return;
     m.material=wave.material;m.receiveShadow=m.castShadow=true;
-    old.setIndex(new T.BufferAttribute(kept,1));refreshShellCells();
+    old.setIndex(new T.BufferAttribute(kept,1));shellRailSeated=true;refreshShellCells();
     live.add(kit);
   },'0.586.0-dev');
   // The practice pools share one static shell and one movable security grille.
@@ -8471,7 +8473,7 @@ function pressureWallSkin(live,cutaway,site){
 
 function pressureLineView(g,live,d,hardware,player){
   const w=d.works,O=d.origin+w.site.dx,offsetZ=w.site.dz;
-  const steel=0xa4bacb,ink=0x153650,teal=0x168298,safety=0xffc322;
+  const steel=0xa4bacb,ink=0x153650,teal=0x168298,safety=0xffc322,orange=0xf56432,ice=0xc7fcff;
   const heads=w.pistons.map((b,i)=>{
     const x=b.x-O;
     const foot=rod(live,ink,x,8.16,(b.z-offsetZ),2.64,.32);
@@ -8666,6 +8668,20 @@ function pressureLineView(g,live,d,hardware,player){
         const link=rod(fixed,steel,x-3,59.22,back,.075,9);link.rotation.z=Math.PI/2;
       }
     }else if(b.rig==='west'){
+      const primary=b===w.perimeter.drops[0];
+      if(primary){
+        // Armoured strike pad. Raised concentrics repeat the launch well.
+        for(const [radius,h,c] of [[1.72,.03,ink],[1.49,.05,safety],[1.24,.07,ink],[.91,.09,orange],[.58,.11,safety]])
+          rod(tier,c,0,h,0,radius,.04);
+        rod(fixed,steel,165.67,53.6,16.775,.09,6.25).rotation.x=Math.PI/2;
+      }
+      const pulley=rod(fixed,ink,165.67,53.07,z,.55,.42);pulley.rotation.z=Math.PI/2;
+      rod(fixed,safety,165.67,53.07,z,.26,.52).rotation.z=Math.PI/2;
+      box(fixed,steel,165.32,53.07,z,.8,1.6,1.4);
+      const chain=rod(live,steel,165.67,0,z+(primary?.53:-.53),.09,1);
+      updates.push(()=>{chain.scale.y=53.3-b.h;chain.position.y=53.07-chain.scale.y/2});
+      box(tier,teal,-2.21,-.24,0,.54,.47,1.7);
+
       for(const s of [-1,1]){
         const u=s*(D/2-.31);
         box(fixed,ink,165.2,(b.hi+b.lo)/2,z+u,.34,b.hi-b.lo+2.4,.39);
@@ -8699,15 +8715,35 @@ function pressureLineView(g,live,d,hardware,player){
     const east=!b.rig&&b.x===line.x&&b.w===line.w,wallDrive=b===shuttle;
     const count=D>10?4:1;
     if(east){
-      // Pairs of recessed runners and a sliding yoke leave the tier below open.
       if(b===shuttle){
-        for(const h of [19.94,20.58]){
-          box(fixed,ink,192.82,h,12.05,.32,.26,8.56);
-          box(fixed,steel,192.62,h,12.05,.12,.14,8.56);
+        // Twin back-wall links pivot around pins beneath the press deck.
+        // Keep the rider side open. A ram between the wall and the lead
+        // link telescopes as the cradle approaches the pressure well.
+        const y=b.pivotY,q=b.pivotZ,R=b.armLength;
+        box(fixed,ink,192.56,y,q,.88,.64,3.6);
+        for(const side of [-1,1]){
+          const z0=q+side*1.04;
+          const arm=group(live,192.18,y,z0);
+          box(arm,ink,0,-R/2,0,.29,R,.44);
+          box(arm,safety,-.16,-R/2,0,.05,R-.7,.25);
+          for(const h of [0,-R]){
+            rod(arm,teal,0,h,0,.41,.52).rotation.z=Math.PI/2;
+            rod(arm,steel,0,h,0,.2,.62).rotation.z=Math.PI/2;
+          }
+          bake(arm);updates.push(()=>arm.rotation.x=-b.swing);
+          box(tier,ink,1,-.52,side*1.04,2.6,.23,.34);
+          box(tier,teal,2,-.23,side*1.04,.49,.8,.46);
         }
-        for(const end of [8,16.1])box(fixed,safety,192.67,20.26,end,.55,1.09,.19);
-        box(tier,teal,2.14,-.75,0,.42,1.08,1.8);
-        for(const u of [-.85,.85])box(tier,ink,.95,-.51,u,2.5,.21,.23);
+        const back=q-3.6,ram=group(live,191.8,y-.45,back);
+        box(fixed,teal,192.32,y-.28,back,1.36,.86,.6);
+        rod(ram,ink,0,-1.96,0,.23,4.25);
+        rod(ram,orange,0,-2,0,.236,3.45);
+        const piston=rod(ram,steel,0,0,0,.14,1);
+        updates.push(()=>{
+          const a=5.4*Math.sin(b.swing)+q-1.04-back,h=5.4*Math.cos(b.swing)-.45;
+          ram.rotation.x=-Math.atan2(a,h);
+          piston.scale.y=Math.hypot(a,h)-3.95;piston.position.y=-3.95-piston.scale.y/2;
+        });
       }else if(moving)for(const sign of [-1,1]){
         const z1=sign*(D/2-.31);
         box(fixed,ink,192.8,(b.hi+b.lo)/2,z+z1,.34,b.hi-b.lo+2,.39);
@@ -8743,7 +8779,7 @@ function pressureLineView(g,live,d,hardware,player){
     }
     if(moving){
       bake(tier);
-      updates.push(b.rig?()=>{tier.position.y=b.h;tier.position.z=b.z-offsetZ}:b===shuttle?()=>tier.position.z=b.z-offsetZ:()=>tier.position.y=b.h);
+      updates.push(b.rig?()=>{tier.position.y=b.h;tier.position.z=b.z-offsetZ}:b===shuttle?()=>{tier.position.z=b.z-offsetZ;tier.position.y=b.h}:()=>tier.position.y=b.h);
     }
   }
   // Pressure well: stainless annulus, six feed slots and a luminous
@@ -8914,7 +8950,33 @@ function pressureLineView(g,live,d,hardware,player){
   // Upper floor fixtures: ram rod housings, the scrape beams, the bulkhead
   // beside the lift, strip lamps and the open roof trusses.
   {
-    const {beams}=w.perimeter;
+    const {beams,duct,pressLink}=w.perimeter;
+    // The second obstacle hangs from the ceiling. The bright collar is a
+    // full-width round roller with the same boot clearance as the baffle.
+    const u=duct.z-offsetZ,m=duct.x-O,end=m-duct.w/2;
+    box(fixed,ink,m,53.14,u,duct.w,7.72,.8);
+    for(const s of [-1,1]){
+      box(fixed,teal,m,53.24,u+s*.41,duct.w-.1,7.28,.12);
+      for(let j=0;j<5;j++)box(fixed,steel,m,50.1+j*1.5,u+s*.49,duct.w,.12,.1);
+    }
+    rod(fixed,ink,m,49.29,u,.57,duct.w).rotation.z=Math.PI/2;
+    for(let j=-2;j<=2;j++)rod(fixed,safety,m+j*.67,49.29,u,.578,.31).rotation.z=Math.PI/2;
+    for(let j=0;j<6;j++)box(fixed,j%2?safety:ink,end-.02,49.98+j*.4,u,.09,.39,.78).rotation.x=.28;
+    rod(fixed,safety,end,49.29,u,.44,.12).rotation.z=Math.PI/2;
+    rod(fixed,ink,end-.09,49.29,u,.27,.1).rotation.z=Math.PI/2;
+    // A cleated upper face only. The pressure-well run-in stays smooth.
+    for(let j=0;j<8;j++){
+      box(fixed,ink,190.35,28.19+j*.58,23.794,4.4,.54,.05);
+      for(let k=-2;k<=2;k++)box(fixed,ice,190.35+k*.86,28.19+j*.58,23.75,.84,.16,.06).rotation.z=.28;
+    }
+    const door=group(live,168,57,pressLink.seal.z-offsetZ);
+    box(door,ink,0,-9,0,5,18,.26);
+    for(let j=0;j<20;j++)box(door,0x38748a,0,-.45-j*.9,0,4.9,.78,.38);
+    box(door,safety,0,-17.76,0,5,.48,.46);
+    for(let j=0;j<16;j++)box(door,j%2?ink:safety,2.51,-.62-j*1.1,0,.045,.84,.43);
+    bake(door);updates.push(()=>door.scale.y=pressLink.seal.thickness/18);
+    box(fixed,ink,168,57,16.72,6,.76,1);
+    box(fixed,teal,165.26,48,16.72,.45,18,.92);
     for(const b of w.rams){
       const z=b.z-offsetZ;
       box(fixed,ink,190.35,39.6,z,2.2,3.2,2.2);
@@ -9873,7 +9935,7 @@ function* dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelC
       if(!Number.isInteger(cutoff)||cutoff<=0||upper.geometry.index||
          cutoff>=upper.geometry.attributes.position.count)return;
       g.add(model);
-      upper.geometry.setDrawRange(0,cutoff);
+      upper.geometry.setDrawRange(0,cutoff);trimSettledTerrace(upper,cutoff);
       // The turn replaces the procedural core for good: release its baked geometry.
       wheelCore.visible=false;wheelCore.removeFromParent();
       if(wheelCoreBake?.parent===wheelCore)wheelCoreBake.geometry.dispose();

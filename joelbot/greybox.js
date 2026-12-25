@@ -3303,7 +3303,7 @@ null].map((spot,i,spots)=>{
     return true;
   };
   d.liftLock=()=>true;
-  d.advance=(p,dt,_steering,grounded=false)=>{
+  d.advance=(p,dt,_steering,grounded=false,sliding=false)=>{
     if(d.damageDrop){
       const drop=d.damageDrop;
       drop.age+=dt;
@@ -3341,7 +3341,7 @@ null].map((spot,i,spots)=>{
         else if(p.x>S.x-22&&Math.abs(p.z-S.z)<18)revealWorks('walk');
       }
       works.advance(p,dt);
-      const machinery=works.moveLine(p,dt);
+      const machinery=works.moveLine(p,dt,sliding);
       if(machinery)return machinery;
     }
     chuteWave.tick(dt);
@@ -6738,10 +6738,9 @@ function pumpGallery(d,bed){
         const t=w.perimeter;
         if(p.y>40&&Math.abs(p.x-t.hoist.x)>2.2)return d.aboard(p,t.brink)?['Dive into the intake',w.mouth]:['Cross the upper works to the intake',w.mouth];
         if(p.x>t.line.x-2.6&&p.y<25.8){
-          if(d.aboard(p,t.lower))return ['Ride up · Go right',t.returnStart];
+          if(d.aboard(p,t.shuttle))return ['Cross to the water jet',t.returnEnd];
           if(d.aboard(p,t.well))return ['Stand on the jet · Steer left at the top',t.line];
           if(p.y<19)return ['Cross between steam bursts',t.lower];
-          if(d.aboard(p,t.returnStart)||d.aboard(p,t.shuttle))return ['Ride the shuttle to the right',t.returnEnd];
           return ['Step onto the blue water jet',t.well];
         }
         if(p.z<t.turn2.z+3){
@@ -7231,7 +7230,7 @@ function pressureLine(w,d,block){
     return b;
   }
   const first=deck(169,26.45,5,4.7,24.5);
-  // Drop to the purge trench. The freight table and pressure well reverse the run
+  // Drop to the purge trench. The swing cradle and pressure well reverse the run
   // twice on the east wall, with a full jump's clearance between storeys.
   const descent=deck(175,26.45,3.9,4.7,19.45,5);
   // The south run ducks under a hung panel into a climbing shaft. Its two
@@ -7250,16 +7249,20 @@ function pressureLine(w,d,block){
   shaft.back=Object.assign(block(179.65,26.45,.3,4.8,33,'climbPanel',19.85),{gallery:true,noClimb:true});
   const turn1=deck(190.35,26.45,5.3,5.3,14.5);
   const trench=deck(190.35,14.25,4.6,19.1,14.5);
-  const lower=deck(190.35,2.32,4.6,4.46,14.5,6.5);
-  const returnStart=deck(190.35,6.2,4.6,3,21);
-  const shuttle=deck(190.35,9.3,4.6,2.96,21);
+  // The deck stays level on a pair of parallel trailing arms. Its low
+  // point clears the steam and leaves the trench walkable underneath.
+  const lower=deck(190.35,2.32,4.6,4.46,15.95);
+  const shuttle=Object.assign(deck(190.35,6.55,4.6,3.2,17.4),{
+    pivotZ:6.55,pivotY:26.05,armLength:8.65,swing:0
+  });
   const returnEnd=deck(190.35,17.8,4.6,2.8,21);
   const well=deck(190.35,21.55,4.6,4.4,21);
   const jet={charge:0,age:2};
   const line=deck(190.35,9.675,4.6,19.05,27.5);
   // Solid end stops keep the switchbacks in the same plane.
   block(190.35,-.25,4.6,.65,25.7,'pumpWall',pit.floor);
-  block(190.35,24.14,4.6,.65,32,'pumpWall',20.45);
+  block(190.35,24.14,4.6,.65,27.9,'pumpWall',20.45);
+  const kickPlate=Object.assign(block(190.35,24.14,4.6,.65,32.8,'pumpWall',27.9),{noClimb:false});
   const vents=[17.7,10.1].map((z,i)=>({z:z+dz,delay:i*1.85,warn:false,jet:0}));
   const turn2=deck(190.35,-2.5,5.3,5.3,27.5);
   // Intake shaft. Drop off the north bend, slide under the hanging baffle and
@@ -7320,19 +7323,46 @@ function pressureLine(w,d,block){
   // a ledge squarely above the intake. `rig` names each piece's wall gear.
   const crown=deck(183.1,-2.5,6,4.8,45.3),cornerN=deck(190.35,-2.5,5.3,5.3,47.5);
   const carriage=Object.assign(deck(190.35,2.85,4.6,5.2,47.5),{rig:'carriage',from:2.85,to:21.1,v:0,age:0,idle:0,rode:false,goal:2.85});
-  const beams=[8.9,15.5].map(z=>Object.assign(block(190.5,z,5,.6,48.35,'pumpWall',47.62),{noClimb:true}));
+  const beams=[Object.assign(block(190.5,8.9,5,.6,48.35,'pumpWall',47.62),{noClimb:true})];
+  const duct=Object.assign(block(191.28,16.4,3.44,1.14,57,'slideBaffle',48.72),{base:48.72,stand:1.44,noClimb:true,gallery:true});
   const cornerS=deck(190.35,26.45,5.3,5.3,47.5);
   const poise=[184.2,178.2].map(x=>Object.assign(deck(x,26.45,4,4.7,47.5),{rig:'pair'}));
   poise.rest=47.5;poise.lean=0;
   const loft=deck(169.9,26.45,9,4.7,50.5);
-  const drops=[deck(168,19.9,4.6,3.6,45,5.5,0),deck(168,14,4.6,3.6,44,5.5,3.2)];
+  // The impact platen winds up the opposite carrier and retracts a
+  // roller shutter. Hold the passage while anyone is inside or beyond.
+  const drops=[deck(168,19.9,4.6,4.1,46.5,4),deck(168,13.65,4.6,3.9,42,4)];
   for(const b of drops)b.rig='west';
+  const seal=Object.assign(block(168,16.72,5,.46,57,'pumpWall',39),{gallery:true,noClimb:true});
+  const pressLink={age:-1,stroke:0,open:0,seal};
+  drops[0].strikePlate=()=>{if(pressLink.age<0)pressLink.age=0};
+  function linkage(p,dt){
+    const a=pressLink,[first,second]=drops;
+    const rider=p&&(d.aboard(p,first)?first:d.aboard(p,second)?second:null);
+    if(a.age>=0){
+      const ahead=p&&p.x<O+171.2&&p.z<seal.z+(a.age<3.4?.82:.39)&&p.y>37;
+      if(ahead&&a.age>1)a.age=Math.min(2,a.age);
+      else a.age+=dt;
+      if(a.age>=5)a.age=-1;
+    }
+    const t=a.age;
+    a.stroke=unit(t/.68)*unit((5-t)/1.1);
+    a.open=unit((t-.08)/.57)*unit((3.95-t)/.78);
+    seal.thickness=18-14.5*a.open;
+    for(const b of drops){
+      b.previousH=b.h;b.h=b===first?b.hi-4*a.stroke:b.lo+4*a.stroke;
+      if(b===rider)p.y=b.h;
+      if(dt)motionCue(b,Math.abs(b.h-b.previousH)>.000001);
+    }
+  }
   const brink=Object.assign(deck(168,7.4,4.6,5.4,43.5),{rig:'ledge'});
   const upperRest=()=>{
     Object.assign(carriage,{z:dz+carriage.from,v:0,age:0,idle:0,rode:false,goal:carriage.from,audioMoving:false});
+    pressLink.age=-1;linkage(null,0);carriage.ridden=false;
     poise.lean=0;for(const b of poise){b.h=poise.rest;b.audioMoving=false}
   };
-  const upperRun=(p,dt)=>{
+  const upperRun=(p,dt,sliding)=>{
+    linkage(p,dt);
     // The carriage answers a footfall and crosses once. Left alone it comes
     // back to whichever dock is nearer, so neither end is ever stranded.
     const c=carriage,aboard=d.aboard(p,c),at=c.z-dz,home=v=>Math.abs(v-c.from)<Math.abs(v-c.to)?c.from:c.to;
@@ -7358,6 +7388,7 @@ function pressureLine(w,d,block){
         const reach=b.d/2+.26,side=Math.sign(p.z-b.z)||-1;
         if(p.y<b.h-.05&&(next-b.z)*side<reach)next=b.z+side*Math.max(reach,Math.min(Math.abs(p.z-b.z),reach));
       }
+      if(!sliding&&Math.abs(next-duct.z)<duct.d/2+.18)next=duct.z+(Math.sign(p.z-duct.z)||-1)*(duct.d/2+.18);
       p.z=next;
     }
     motionCue(c,c.v!==0);
@@ -7401,11 +7432,12 @@ function pressureLine(w,d,block){
     const arc=unit(.5+(z-x)/15)*Math.PI/2*h;
     const near=1-.5*unit((8.5-Z)/9),keep=Math.max(unit((p.y-32)/8),unit(Z/4.7));
     return {yaw:Math.PI-arc-Math.PI/2*(1-near*keep),tx:Math.cos(angle),tz:Math.sin(angle),
-      lookDown:unit((25-Z)/4)*(1+1.9*unit((9.5-Z)/4))*unit((p.y-31)/9),
+      lookDown:unit((25-Z)/4)*(1+3.1*unit((14-Z)/6))*unit((p.y-31)/11),
+      intakeLook:unit((14-Z)/6)*unit((p.y-31)/11),
       error:x>=r?-z:z>=r?-x:Math.hypot(r-x,r-z)-r,
       blend:1-(1-Math.min(1,Math.max(0,X-165.1)/3))*(1-h)};
   };
-  const track=w.perimeter={crown,cornerN,carriage,beams,cornerS,poise,loft,drops,brink,pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,baffle,express,returnStart,returnEnd,shuttle,vents,shelf,shaft,
+  const track=w.perimeter={crown,cornerN,carriage,beams,cornerS,poise,loft,drops,brink,pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,baffle,express,duct,pressLink,kickPlate,returnEnd,shuttle,vents,shelf,shaft,
     endFall(p){if(!track.fall)return;fallCue('reset',p);track.fall=null;track.cuts++},
     sample(p){
       const fall=track.fall;
@@ -7483,7 +7515,7 @@ function pressureLine(w,d,block){
   w.flow=shortFlumePath(w.route.map(([x,z,y])=>[x+O,z+dz,y]));
   const stroke=t=>t<1.1?0:t<3.1?ease((t-1.1)/2):t<4.65?1:t<5?1-((t-4.65)/.35)**2:0;
   w.resetLine=()=>{
-    w.clock=0;w.pipe=null;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+9.3;jet.age=2;jet.charge=0;
+    w.clock=0;w.pipe=null;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+shuttle.pivotZ;shuttle.h=17.4;shuttle.swing=0;jet.age=2;jet.charge=0;
     for(const b of lifts){b.h=b.lo;b.audioMoving=false}
     express.phase='ready';express.age=express.charge=0;shuttle.audioMoving=false;upperRest();
     for(const v of vents){v.warn=false;v.jet=0}
@@ -7498,15 +7530,17 @@ function pressureLine(w,d,block){
       b.audioMoving=moving;
     }
   };
-  w.moveLine=(p,dt)=>{
+  w.moveLine=(p,dt,sliding=false)=>{
     if(!w.tripped)return;
     w.clock+=dt;
-    // Carry only grounded riders, never someone jumping over or under
-    // the carriage. At each end the gap is smaller than the foot radius.
-    const tRail=w.clock%6.4,oldZ=shuttle.z;
-    const riding=d.aboard(p,shuttle)&&p.z>returnStart.z+returnStart.d/2&&p.z<returnEnd.z-returnEnd.d/2;
-    shuttle.z=dz+9.3+5.5*ease(Math.max(0,Math.min(1,(Math.min(tRail,6.4-tRail)-.66)/1.88)));
-    if(riding)p.z+=shuttle.z-oldZ;
+    const riding=d.aboard(p,shuttle),oldZ=shuttle.z;
+    // Dwell at each hydraulic stop, accelerate through the trough.
+    const cycle=w.clock%6;
+    shuttle.swing=.957*unit((Math.min(cycle,6-cycle)-.46)/2.08);
+    shuttle.previousH=shuttle.h;
+    shuttle.z=dz+shuttle.pivotZ+shuttle.armLength*Math.sin(shuttle.swing);
+    shuttle.h=shuttle.pivotY-shuttle.armLength*Math.cos(shuttle.swing);
+    if(riding){p.z+=shuttle.z-oldZ;p.y=shuttle.h}
     motionCue(shuttle,Math.abs(shuttle.z-oldZ)>.000002);
     // The pressure valve needs a continuous footfall. Stepping off,
     // crossing below or jumping over it cannot queue a later launch.
@@ -7514,12 +7548,11 @@ function pressureLine(w,d,block){
     const standing=jet.age>1.32&&d.aboard(p,well)&&Math.hypot(p.x-well.x,p.z-well.z)<1.68;
     jet.charge=standing?Math.min(1,jet.charge+dt/.52):0;
     const toss=runExpress(p,dt);
-    upperRun(p,dt);
+    upperRun(p,dt,sliding);
     for(const b of lifts){
-      if(b===hoist)continue;
-      const aboard=d.aboard(p,b),freight=b===lower,oldH=b.h;
-      const slow=b.rig==='west',t=freight?(w.clock+b.delay)%7:(w.clock+b.delay)%(slow?6.4:4.8);
-      b.h=b.lo+(b.hi-b.lo)*ease(Math.max(0,Math.min(1,freight?(Math.min(t,7-t)-.92)/1.66:slow?(Math.min(t,6.4-t)-.75)/1.7:(Math.min(t,4.8-t)-.56)/1.28)));
+      if(b===hoist||b.rig==='west')continue;
+      const aboard=d.aboard(p,b),oldH=b.h,t=(w.clock+b.delay)%4.8;
+      b.h=b.lo+(b.hi-b.lo)*unit((Math.min(t,4.8-t)-.56)/1.28);
       if(aboard)p.y=b.h;
       motionCue(b,Math.abs(b.h-oldH)>.000002);
     }
@@ -7536,7 +7569,7 @@ function pressureLine(w,d,block){
       }
     }
     if(p.x>O+165&&p.x<east+3&&p.z>=north-3.5&&p.z<south+3.55&&!w.pipe){
-      for(const b of [first,shelf,shaft.pier,turn1,returnStart,returnEnd,turn2,pocket,last,crown,cornerN,cornerS,loft,brink])if(d.aboard(p,b))track.safe=b;
+      for(const b of [first,shelf,shaft.pier,turn1,lower,returnEnd,turn2,pocket,last,crown,cornerN,cornerS,loft,brink])if(d.aboard(p,b))track.safe=b;
       for(const b of [...decks,shaft.pier])if(d.aboard(p,b))track.footing=b.h;
       // A miss stays an ordinary fall, all the way to the machinery.
       // Once below the shelf tops the drop is committed, even on a late air jump.

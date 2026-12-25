@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1077.0-dev';
+const buildVersion='0.1082.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -2349,6 +2349,10 @@ function ctrlHeld(){return keys.has('ControlLeft')||keys.has('ControlRight')}
 function crouching(){
   return !demo?.carrying&&!chute&&ctrlHeld()&&!airborne&&!grinding&&!slide&&flight==='ordinary'&&Math.hypot(player.vx,player.vz)<.65;
 }
+function ridingGantry(){
+  const c=demo?.active&&demo.greybox&&demo.works.perimeter.carriage;
+  return c&&Math.abs(c.v)>.1&&demo.aboard(player,c)?c:null;
+}
 function startDive(fromPad=false,fromTouch=false){
   if(demo?.carrying)return;
   if(demo?.spares?.rider){
@@ -2361,6 +2365,9 @@ function startDive(fromPad=false,fromTouch=false){
     if(!wet&&!airborne)return;
   }
   if(!airborne&&flight==='ordinary'&&!grinding&&slide<=0){
+    // The moving deck supplies forward motion even with the stick centred.
+    const ride=ridingGantry();
+    if(ride){player.face=ride.v>0?0:Math.PI;slide=.83;sound('skim');puff();return}
     if(Math.hypot(player.vx,player.vz)<.65&&!stick.x&&!stick.z&&!padMoving()&&
       !['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].some(k=>keys.has(k)))return;
     if(fromPad&&padMoving())player.face=aimPad();
@@ -4493,8 +4500,7 @@ function watchFootprint(b){
 }
 function footprintDynamic(b,special){
   // Moving or dynamically reshaped pieces are considered fresh. The newly
-  // added Filter Works shuttle is in this explicit moving set even though
-  // its height is fixed. Its other movable decks retain the original tests.
+  // added Filter Works cradle moves in both height and depth.
   const per=demo?.works?.perimeter;
   return footprintAlways(b,special)||b.w<0||b.d<0||
     b.kind==='gondola'||b.kind==='serviceFrame'||b.kind==='cooler'||b.kind==='pumpWalk'||
@@ -4730,7 +4736,7 @@ function step(dt){
     slide=Math.max(slide,.10);
   // Same rule under the intake shaft baffle. A jump waits until he is clear
   // of it, and nothing that ends a slide can leave him standing inside.
-  const baffle=demo?.greybox&&demo.works.perimeter.baffle;
+  const baffle=demo?.greybox&&(player.y>44?demo.works.perimeter.duct:demo.works.perimeter.baffle);
   if(baffle&&!airborne&&flight==='ordinary'&&player.y<baffle.base&&player.y>baffle.base-1.5&&
      inBounds(baffle,player.x,player.z,wasSliding?.24:0)){
     slide=Math.max(slide,.10);jumpBuffer=0;
@@ -4755,7 +4761,7 @@ function step(dt){
       health=maxHealth;updateHud();
       demo.opening={armed:true,age:0,weight:0};
     }
-    const mode=demo.advance(player,dt,Math.max(-1,Math.min(1,horizontal())),!airborne&&flight==='ordinary');
+    const mode=demo.advance(player,dt,Math.max(-1,Math.min(1,horizontal())),!airborne&&flight==='ordinary',slide>0);
     if(demo.land){
       const water=basin();
       if(water)floatY=water.surface-.58;
@@ -4967,7 +4973,9 @@ function step(dt){
       const steer=x||z?1-Math.exp(-dt*5):0;
       const goal=Math.atan2(inputX,inputZ);
       p.face+=Math.atan2(Math.sin(goal-p.face),Math.cos(goal-p.face))*steer;
-      pace=skim>0?11.5:downhill?Math.min(15,Math.hypot(p.vx,p.vz)+10*dt):6+4*slide;
+      const ride=slide>0&&ridingGantry();
+      if(ride)p.face=ride.v>0?0:Math.PI;
+      pace=ride?1.6*slide:skim>0?11.5:downhill?Math.min(15,Math.hypot(p.vx,p.vz)+10*dt):6+4*slide;
     }
     p.vx=Math.sin(p.face)*pace;p.vz=Math.cos(p.face)*pace;
   }
@@ -5046,7 +5054,7 @@ function step(dt){
         b===upperStop&&grinding===incline||b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from||b.broken)continue;
       if(!(entryFit?.wall===b?entryFit.inside(x,z):inBounds(b,x,z)))continue;
       if(p.y<(b.topAt?b.topAt(x,z):b.h)-surfaceSlack(b,airborne,x,z)&&
-         p.y+((b===demo?.tutorial?.slideFence||b===demo?.works?.perimeter?.baffle)&&slide>0&&!airborne&&flight==='ordinary'?.61:b.stand||(b.arrival||b.riverPart?1.12:1))>undersideAt(b,x,z))return b;
+         p.y+((b===demo?.tutorial?.slideFence||b===demo?.works?.perimeter?.baffle||b===demo?.works?.perimeter?.duct)&&slide>0&&!airborne&&flight==='ordinary'?.61:b.stand||(b.arrival||b.riverPart?1.12:1))>undersideAt(b,x,z))return b;
     }
     return undefined;
   }
@@ -5374,6 +5382,7 @@ function moveVertically(dt,inputZ,startX,startZ,collisionCandidates){
         p.vx+=out*nx;p.vz+=out*nz;p.vy=0;
         return;
       }
+      if(flight==='dive'&&wasAirborne&&b.strikePlate)b.strikePlate();
       if(flight==='dive'&&b.pound){b.pound();raftSplash(b)}
       groundImpact(wasAirborne);
       break;
