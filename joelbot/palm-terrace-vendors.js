@@ -1,3 +1,4 @@
+import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 export const palmFoodVendors={
@@ -24,7 +25,7 @@ export function palmTerraceVendors(parent,y,onReady,name,rev){
       m.receiveShadow=!translucent;
       if(translucent){m.material.depthWrite=false;m.material.forceSinglePass=true}
     });
-    parent.add(root);
+    stationaryRoot(root);parent.add(root);
     onReady?.(root);
   },rev);
 }

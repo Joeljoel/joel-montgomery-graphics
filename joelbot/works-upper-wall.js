@@ -132,6 +132,23 @@ export function worksUpperWall(parent){
       }
     }
   }
+  // Upper storey: painted plate all round, over the old capping course.
+  const STOREY=[TOP,44.5,49,53.5,58,62];
+  for(const [x,z,turn,half] of [[179,30,Math.PI,14],[193,12,-Math.PI/2,18],[179,-6,0,14],[165,12,Math.PI/2,18]]){
+    place(x,z,turn);
+    rect(-half,half,TOP,62,.01,JOINT);
+    const ribs=[-half,...[-12,-6,0,6,12].filter(u=>Math.abs(u)<half),half];
+    for(let j=1;j<STOREY.length;j++)for(let i=1;i<ribs.length;i++){
+      const a=ribs[i-1],b=ribs[i],lo=STOREY[j-1],hi=STOREY[j];
+      if(b-a>3&&(i+j)%2){panel(a,(a+b)/2,lo,hi,seed++,false,.01,.05);panel((a+b)/2,b,lo,hi,seed++,false,.01,.05)}
+      else panel(a,b,lo,hi,seed++,false,.01,.05);
+    }
+    bar(-half,half,TOP,40.5,.24,TEAL);bar(-half,half,61.4,62,.2,INK);
+    for(const s of [-1,1]){
+      const a=s<0?-half:half-.34,b=s<0?-half+.34:half;
+      bar(a,b,TOP,62,.34,INK);rect(a+.08,b-.08,TOP,62,.352,TEAL);
+    }
+  }
   // The two switchback end stops carry the same plate on their exposed faces.
   // Their shallow leaves stay behind the edges of the adjoining decks.
   for(const [z,lo,hi] of [[-.25,FOOT,25.7],[24.14,20.45,32]]){

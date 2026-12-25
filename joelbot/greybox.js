@@ -6736,6 +6736,7 @@ function pumpGallery(d,bed){
       if(p.x<O+146)return ['Jump across the piston heads',w.runway];
       if(p.x>O+165){
         const t=w.perimeter;
+        if(p.y>40&&Math.abs(p.x-t.hoist.x)>2.2)return d.aboard(p,t.brink)?['Dive into the intake',w.mouth]:['Cross the upper works to the intake',w.mouth];
         if(p.x>t.line.x-2.6&&p.y<25.8){
           if(d.aboard(p,t.lower))return ['Ride up · Go right',t.returnStart];
           if(d.aboard(p,t.well))return ['Stand on the jet · Steer left at the top',t.line];
@@ -6746,7 +6747,7 @@ function pumpGallery(d,bed){
         if(p.z<t.turn2.z+3){
           if(p.x>t.baffle.x&&p.y>25)return ['Drop into the lift shaft',t.pocket];
           if(p.x>t.baffle.x)return ['Slide under the baffle',t.hoist];
-          if(t.express.phase==='rise'&&Math.abs(p.x-t.hoist.x)<2.2)return ['Hold on',t.last];
+          if(t.express.phase==='rise'&&Math.abs(p.x-t.hoist.x)<2.2)return ['Hold on',t.crown];
           if(p.y<25)return [t.express.phase==='return'?'Lift coming down':'Stand on the express lift',t.hoist];
           return ['Drop into the pipe',w.mouth];
         }
@@ -7218,6 +7219,9 @@ function pressureLine(w,d,block){
   block(179,12,28,36,pit.floor,'works',pit.floor-.5);
   for(const z of [-7,31])block(179,z,28,2,40);
   block(194,12,2,40,40);
+  // Upper storey. The same four walls carried up from the old capping course.
+  for(const z of [-7,31])block(179,z,28,2,62,'pumpWall',40);
+  for(const x of [164,194])block(x,12,2,40,62,'pumpWall',40);
 
   const decks=[],lifts=[];
   function deck(x,z,width,depth,h,rise=0,delay=0){
@@ -7263,14 +7267,17 @@ function pressureLine(w,d,block){
   // meets the baffle; only an actual slide fits. It hangs higher than any
   // jump from the bend, and the closed ends keep a long slide on the floor.
   const pocket=deck(183.425,-2.5,8.45,4.8,19.2);
-  const hoist=deck(177.05,-2.5,4,4.8,19.2,11.3);
+  const hoist=deck(177.05,-2.5,4,4.8,19.2,25.8);
   const baffle=block(183.1,-2.5,.6,4.8,34,'slideBaffle',20.42);
   baffle.base=20.42;baffle.stand=1.44;baffle.gallery=true;baffle.noClimb=true;
   for(const [x,top] of [[187.95,27],[174.75,29.9]])
     Object.assign(block(x,-2.5,.5,4.8,top,'pumpWall',18.6),{noClimb:true});
+  // The west end stop runs on up beside the lift, so the shaft only opens
+  // on to the upper floor and not on to the intake ledge halfway.
+  Object.assign(block(174.75,-2.5,.5,4.8,60,'pumpWall',29.9),{noClimb:true});
   // A held footfall starts the lift. It gathers speed, brakes just short of
   // the stops and lets go of the rider with the speed that is left.
-  const express=hoist.express={phase:'ready',age:0,charge:0,up:.9,top:12,brake:.42,out:7.2};
+  const express=hoist.express={phase:'ready',age:0,charge:0,up:.9,top:17,brake:.42,out:7.2};
   express.climb=t=>{
     const e=express,s=u=>u*u*u-u*u*u*u/2,run=e.up*e.top/2,stop=e.brake*(e.top+e.out)/2;
     const cruise=(hoist.hi-hoist.lo-run-stop)/e.top;
@@ -7299,7 +7306,7 @@ function pressureLine(w,d,block){
       if(aboard)e.age=Math.min(e.age,.6);
       if(e.age>1.5){e.phase='return';e.age=0}
     }else{
-      const u=Math.min(1,e.age/2.1);
+      const u=Math.min(1,e.age/2.8);
       b.h=b.hi-(b.hi-b.lo)*ease(u);
       if(u===1){e.phase='ready';e.age=e.charge=0}
     }
@@ -7308,6 +7315,64 @@ function pressureLine(w,d,block){
     return toss;
   };
   const last=deck(172.6,-2.5,4.8,4.8,30.5);
+  // Upper floor. East along the north wall, south on the gantry carriage,
+  // west over the counterweights and north down the opposed hoists, back to
+  // a ledge squarely above the intake. `rig` names each piece's wall gear.
+  const crown=deck(183.1,-2.5,6,4.8,45.3),cornerN=deck(190.35,-2.5,5.3,5.3,47.5);
+  const carriage=Object.assign(deck(190.35,2.85,4.6,5.2,47.5),{rig:'carriage',from:2.85,to:21.1,v:0,age:0,idle:0,rode:false,goal:2.85});
+  const beams=[8.9,15.5].map(z=>Object.assign(block(190.5,z,5,.6,48.35,'pumpWall',47.62),{noClimb:true}));
+  const cornerS=deck(190.35,26.45,5.3,5.3,47.5);
+  const poise=[184.2,178.2].map(x=>Object.assign(deck(x,26.45,4,4.7,47.5),{rig:'pair'}));
+  poise.rest=47.5;poise.lean=0;
+  const loft=deck(169.9,26.45,9,4.7,50.5);
+  const drops=[deck(168,19.9,4.6,3.6,45,5.5,0),deck(168,14,4.6,3.6,44,5.5,3.2)];
+  for(const b of drops)b.rig='west';
+  const brink=Object.assign(deck(168,7.4,4.6,5.4,43.5),{rig:'ledge'});
+  const upperRest=()=>{
+    Object.assign(carriage,{z:dz+carriage.from,v:0,age:0,idle:0,rode:false,goal:carriage.from,audioMoving:false});
+    poise.lean=0;for(const b of poise){b.h=poise.rest;b.audioMoving=false}
+  };
+  const upperRun=(p,dt)=>{
+    // The carriage answers a footfall and crosses once. Left alone it comes
+    // back to whichever dock is nearer, so neither end is ever stranded.
+    const c=carriage,aboard=d.aboard(p,c),at=c.z-dz,home=v=>Math.abs(v-c.from)<Math.abs(v-c.to)?c.from:c.to;
+    c.idle=aboard?0:c.idle+dt;if(c.idle>.3&&c.v===0)c.rode=false;
+    const parked=c.v===0&&Math.abs(at-c.goal)<.001;
+    c.age=parked&&aboard?c.age+dt:0;
+    if(c.age>(c.rode?2.2:.4)){c.goal=c.goal===c.from?c.to:c.from;c.rode=true;c.age=0}
+    else if(c.idle>2.2&&p.y>38&&p.x>O+165)c.goal=home(p.z-dz);
+    // Slower than a run. A hop over a beam comes down on the same deck.
+    const gap=c.goal-at,want=Math.sign(gap)*Math.min(4.4,Math.sqrt(2*8*Math.abs(gap)));
+    c.v+=Math.max(-9*dt,Math.min(9*dt,want-c.v));
+    let move=c.v*dt;
+    if(Math.abs(gap)<.03&&Math.abs(c.v)<.8||move*gap>gap*gap){move=gap;c.v=0}
+    c.z+=move;
+    // Leaving the grating by a jump keeps the carriage's own speed, so a
+    // hop on the spot comes down on the spot.
+    if(c.ridden&&!aboard&&p.vy>1)p.vz+=c.v;
+    c.ridden=aboard;
+    if(aboard&&move){
+      let next=p.z+move;
+      // The fixed beams scrape a standing rider back along the grating.
+      for(const b of beams){
+        const reach=b.d/2+.26,side=Math.sign(p.z-b.z)||-1;
+        if(p.y<b.h-.05&&(next-b.z)*side<reach)next=b.z+side*Math.max(reach,Math.min(Math.abs(p.z-b.z),reach));
+      }
+      p.z=next;
+    }
+    motionCue(c,c.v!==0);
+    // One chain over two sheaves: whichever deck is stood on sinks and
+    // hoists the other. Let go and the pair levels out again.
+    const load=d.aboard(p,poise[0])?0:d.aboard(p,poise[1])?1:-1;
+    const lean=load<0?0:load?-1.5:1.5,step=(load<0?.5:1)*dt,old=poise.lean;
+    poise.lean+=Math.max(-step,Math.min(step,lean-poise.lean));
+    poise[0].h=poise.rest-poise.lean;poise[1].h=poise.rest+poise.lean;
+    if(load>=0)p.y=poise[load].h;
+    motionCue(poise[0],Math.abs(poise.lean-old)>.000002);
+    // The dive finishes inside the intake collar, never behind it.
+    if(diving(p))p.z=Math.max(p.z,dz-3.7);
+  };
+  const diving=p=>p.x<O+171.2&&p.z<dz+4.9&&p.y>30.52&&!w.pipe;
   // Project onto a rounded centreline. A wider, concentric easing zone
   // turns the camera before the feet enter each quarter circle.
   const south=turn1.z,north=turn2.z,east=line.x,r=2.35;
@@ -7322,11 +7387,31 @@ function pressureLine(w,d,block){
     const t=(p.vy+Math.sqrt(p.vy*p.vy+48*Math.max(0,drop)))/24;
     return Math.abs(p.x+p.vx*t-b.x)<b.w/2+.8&&Math.abs(p.z+p.vz*t-b.z)<b.d/2+.8;
   });
-  const track=w.perimeter={pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,baffle,express,returnStart,returnEnd,shuttle,vents,shelf,shaft,
+  // The south-west corner and the west wall, which only the upper floor uses.
+  // Same rounded centreline as the other corners. Past the last ledge the
+  // lens swings round to the north view while he drops to the intake.
+  const unit=u=>ease(Math.max(0,Math.min(1,u)));
+  const westLane=p=>{
+    const X=p.x-O,Z=p.z-dz,x=X-168,z=south-p.z,high=p.y>31;
+    if(X>=179||X>=174.6&&z>2.4)return null;
+    if(Z<4.7){if(!high||X>171.2&&p.y<37)return null}
+    else if(!high&&(z<=2.4||X>171.2))return null;
+    const h=Math.max(unit((p.y-31)/8),unit((z-2.4)/3));
+    const angle=x>=r?0:z>=r?Math.PI/2:Math.atan2(r-x,r-z);
+    const arc=unit(.5+(z-x)/15)*Math.PI/2*h;
+    const near=1-.5*unit((8.5-Z)/9),keep=Math.max(unit((p.y-32)/8),unit(Z/4.7));
+    return {yaw:Math.PI-arc-Math.PI/2*(1-near*keep),tx:Math.cos(angle),tz:Math.sin(angle),
+      lookDown:unit((25-Z)/4)*(1+1.9*unit((9.5-Z)/4))*unit((p.y-31)/9),
+      error:x>=r?-z:z>=r?-x:Math.hypot(r-x,r-z)-r,
+      blend:1-(1-Math.min(1,Math.max(0,X-165.1)/3))*(1-h)};
+  };
+  const track=w.perimeter={crown,cornerN,carriage,beams,cornerS,poise,loft,drops,brink,pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,baffle,express,returnStart,returnEnd,shuttle,vents,shelf,shaft,
     endFall(p){if(!track.fall)return;fallCue('reset',p);track.fall=null;track.cuts++},
     sample(p){
       const fall=track.fall;
       if(!w.tripped||w.pipe||p.x<O+165.1||p.x>east+2.7||p.z<north-3.5||p.z>south+3.55||p.y<(fall?pit.floor-4:10))return null;
+      const west=westLane(p);if(west)return west;
+      const low=unit((40-p.y)/6);
       const upper=p.z<(north+south)/2,side=upper?-1:1;
       const x=east-p.x,z=side*((upper?north:south)-p.z);
       const angle=x>=r?0:z>=r?Math.PI/2:Math.atan2(r-x,r-z);
@@ -7341,11 +7426,11 @@ function pressureLine(w,d,block){
       // Between the climbing walls the lens levels out, looks up
       // and stays centred on the shaft, so neither wall hides him.
       const near=(a,b)=>ease(Math.max(0,Math.min(1,(p.x-O-a)/(b-a))));
-      const climb=upper?0:near(177.6,179.9)*(1-near(184.1,186.3));
+      const climb=upper?0:low*near(177.6,179.9)*(1-near(184.1,186.3));
       return {yaw:Math.PI+(upper?Math.PI-arc:arc)+climb*(p.x-O-(shaft.x0+shaft.x1)/2)/12,tx:Math.cos(turn),tz:-Math.sin(turn),
-        lookDown:upper?
+        lookDown:low*(upper?
           // Show the shaft floor before the drop, then level out for the slide.
-          1.5*Math.max(0,Math.min(1,(O+190-p.x)/1.8))*Math.max(0,Math.min(1,(p.x-O-183)/1.2))*Math.max(0,Math.min(1,(p.y-20.6)/5)):Math.max(0,Math.min(1,(p.z-south+3)/3))*(Math.max(0,Math.min(1,(east-p.x)/5))*(1-climb)-.35*climb),
+          1.5*Math.max(0,Math.min(1,(O+190-p.x)/1.8))*Math.max(0,Math.min(1,(p.x-O-183)/1.2))*Math.max(0,Math.min(1,(p.y-20.6)/5)):Math.max(0,Math.min(1,(p.z-south+3)/3))*(Math.max(0,Math.min(1,(east-p.x)/5))*(1-climb)-.35*climb)),
         error:depth,blend:upper?1:Math.min(1,(p.x-O-165.1)/3)};
     }
   };
@@ -7366,6 +7451,12 @@ function pressureLine(w,d,block){
   d.ladders=[];
   w.rams=[14.5,6.5].map((z,i)=>Object.assign(block(190.35,z,4.6,3,34.1,'ram',32.1),
     {lo:27.5,hi:32.1,offset:i*1.1,warn:false}));
+  // The ram housings are solid from above: the upper carriage passes over them.
+  for(const b of w.rams){
+    const z=b.z-dz;
+    Object.assign(block(190.35,z,5.3,3.4,38.1,'pumpWall',36.8),{gallery:true,noClimb:true});
+    Object.assign(block(190.35,z,2.2,2.2,41.2,'pumpWall',38.1),{gallery:true,noClimb:true});
+  }
   const runway=w.runway=block(150,14.5,6,16,14.6,'pumpWalk',8);
   for(const x of [139,161])block(x,14,3.9,4.8,18.8,'pressBase',8);
   w.jaws=[-1,1].map(side=>Object.assign(block(150+side*6,14,6,3.8,18.6,'press',14.6),{side}));
@@ -7394,7 +7485,7 @@ function pressureLine(w,d,block){
   w.resetLine=()=>{
     w.clock=0;w.pipe=null;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+9.3;jet.age=2;jet.charge=0;
     for(const b of lifts){b.h=b.lo;b.audioMoving=false}
-    express.phase='ready';express.age=express.charge=0;shuttle.audioMoving=false;
+    express.phase='ready';express.age=express.charge=0;shuttle.audioMoving=false;upperRest();
     for(const v of vents){v.warn=false;v.jet=0}
     for(const b of w.pistons){b.h=b.previousH=b.lo;b.thickness=b.h-8;b.warn=false}
     for(const b of w.jaws)b.x=runway.x+b.side*6;
@@ -7423,11 +7514,12 @@ function pressureLine(w,d,block){
     const standing=jet.age>1.32&&d.aboard(p,well)&&Math.hypot(p.x-well.x,p.z-well.z)<1.68;
     jet.charge=standing?Math.min(1,jet.charge+dt/.52):0;
     const toss=runExpress(p,dt);
+    upperRun(p,dt);
     for(const b of lifts){
       if(b===hoist)continue;
       const aboard=d.aboard(p,b),freight=b===lower,oldH=b.h;
-      const t=freight?(w.clock+b.delay)%7:(w.clock+b.delay)%4.8;
-      b.h=b.lo+(b.hi-b.lo)*ease(Math.max(0,Math.min(1,freight?(Math.min(t,7-t)-.92)/1.66:(Math.min(t,4.8-t)-.56)/1.28)));
+      const slow=b.rig==='west',t=freight?(w.clock+b.delay)%7:(w.clock+b.delay)%(slow?6.4:4.8);
+      b.h=b.lo+(b.hi-b.lo)*ease(Math.max(0,Math.min(1,freight?(Math.min(t,7-t)-.92)/1.66:slow?(Math.min(t,6.4-t)-.75)/1.7:(Math.min(t,4.8-t)-.56)/1.28)));
       if(aboard)p.y=b.h;
       motionCue(b,Math.abs(b.h-oldH)>.000002);
     }
@@ -7444,11 +7536,11 @@ function pressureLine(w,d,block){
       }
     }
     if(p.x>O+165&&p.x<east+3&&p.z>=north-3.5&&p.z<south+3.55&&!w.pipe){
-      for(const b of [first,shelf,shaft.pier,turn1,returnStart,returnEnd,turn2,pocket,last])if(d.aboard(p,b))track.safe=b;
+      for(const b of [first,shelf,shaft.pier,turn1,returnStart,returnEnd,turn2,pocket,last,crown,cornerN,cornerS,loft,brink])if(d.aboard(p,b))track.safe=b;
       for(const b of [...decks,shaft.pier])if(d.aboard(p,b))track.footing=b.h;
       // A miss stays an ordinary fall, all the way to the machinery.
       // Once below the shelf tops the drop is committed, even on a late air jump.
-      const missed=p.y<pit.brink||p.vy<=0&&(track.fall?p.y<8||!catchable(p):p.y<8||p.vy<-6&&p.y<track.footing-1.8&&!catchable(p));
+      const missed=p.y<pit.brink||!diving(p)&&p.vy<=0&&(track.fall?p.y<8||!catchable(p):p.y<8||p.vy<-6&&p.y<track.footing-1.8&&!catchable(p));
       if(missed&&!track.fall){track.fall={id:++falls,age:0,y0:p.y,hit:false};fallCue('start',p)}
       else if(track.fall&&!missed){fallCue('recover',p);track.fall=null}
       if(track.fall)track.fall.age+=dt;

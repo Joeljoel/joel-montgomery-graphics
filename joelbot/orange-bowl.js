@@ -430,12 +430,15 @@ export async function laceInlet(sleeve,lead,bed,yieldSlice){
   const geo=sleeve.geometry,{position,normal,color}=geo.attributes;
   let index=[...geo.index.array];
   for(const m of [sleeve,lead,bed])m.updateWorldMatrix(true,false);
-  const local=(mesh,k)=>sleeve.worldToLocal(mesh.localToWorld(new T.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,k)));
+  // Capture the exact two original transforms just before collecting
+  // each side (no yield within that synchronous point collection).
+  const inv=new T.Matrix4();
+  const local=(mesh,k)=>new T.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,k).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv);
   // Weld split normals, then keep only the free edges of the main shell.
   const keys=new Map(),weld=[],parent=[];
   for(let i=0;i<position.count;i++){
     if(i%512===0&&yieldSlice.needed())await yieldSlice();
-    const key=[position.getX(i),position.getY(i),position.getZ(i)].map(v=>Math.round(v*2000)).join();
+    const key=Math.round(position.getX(i)*2000)+","+Math.round(position.getY(i)*2000)+","+Math.round(position.getZ(i)*2000);
     if(!keys.has(key))keys.set(key,i);
     weld[i]=keys.get(key);parent[i]=i;
   }
@@ -454,21 +457,30 @@ export async function laceInlet(sleeve,lead,bed,yieldSlice){
   const main=[...size].sort((a,b)=>b[1]-a[1])[0][0],free=new Set();
   for(const e of edges.values())if(e&&find(e[0])===main)for(const i of e)free.add(i);
   const outside=[],shell=[];
-  for(let k=0;k<index.length;k+=3){if(k%1536===0&&yieldSlice.needed())await yieldSlice();(find(weld[index[k]])===main?shell:outside).push(...index.slice(k,k+3));}
+  for(let k=0;k<index.length;k+=3){if(k%1536===0&&yieldSlice.needed())await yieldSlice();(find(weld[index[k]])===main?shell:outside).push(index[k],index[k+1],index[k+2]);}
   index=shell;
   const pos=[...position.array],nor=[...normal.array],tint=[];
   for(let i=0;i<position.count;i++)tint.push(color.getX(i),color.getY(i),color.getZ(i));
   const width=bed.geometry.userData.stride,line=new T.Line3(),near=new T.Vector3();
   for(const side of [0,1]){
-    const wall=[],run=[0],edge=[];
+    const wall=[],run=[0],edge=[],bounds=[];
+    for(const m of [sleeve,lead,bed])m.updateWorldMatrix(true,false);
+    inv.copy(sleeve.matrixWorld).invert();
     for(let i=0;i<33;i++)wall.push(local(bed,i*width+side*(width-1)));
     for(let j=1;j<65;j++)wall.push(local(lead,side*64*65+j));
-    for(let i=1;i<wall.length;i++)run.push(run[i-1]+wall[i].distanceTo(wall[i-1]));
+    for(let i=1;i<wall.length;i++){
+      const a=wall[i-1],b=wall[i],pad=.060001;
+      run.push(run[i-1]+b.distanceTo(a));
+      bounds[i]=[Math.min(a.x,b.x)-pad,Math.max(a.x,b.x)+pad,Math.min(a.y,b.y)-pad,Math.max(a.y,b.y)+pad,Math.min(a.z,b.z)-pad,Math.max(a.z,b.z)+pad];
+    }
     for(const i of free){
       if(yieldSlice.needed())await yieldSlice();
       const p=new T.Vector3().fromBufferAttribute(position,i);
       let best=.06,s;
       for(let k=1;k<wall.length;k++){
+        // Outside the expanded segment box, a gap under .06 is impossible.
+        // Keep the original Line3, distance, order and strict comparison.
+        const b=bounds[k];if(p.x<b[0]||p.x>b[1]||p.y<b[2]||p.y>b[3]||p.z<b[4]||p.z>b[5])continue;
         line.set(wall[k-1],wall[k]);
         const t=line.closestPointToPointParameter(p,true),gap=line.at(t,near).distanceTo(p);
         if(gap<best){best=gap;s=T.MathUtils.lerp(run[k-1],run[k],t)}

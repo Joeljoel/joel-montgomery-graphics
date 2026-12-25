@@ -53,9 +53,21 @@ function placeWest(s,w){
   const tx=mix(a.tx,b.tx,t),tz=mix(a.tz,b.tz,t),past=s>TURN?s-TURN:s<SOUTH?s-SOUTH:0;
   return [mix(a.x,b.x,t)+tx*past-tz*w,mix(a.z,b.z,t)+tz*past+tx*w];
 }
+// Exact nearest knot: order the immutable samples by z and stop only when
+// the z distance alone exceeds the best full squared distance. Original
+// FACE order resolves exact ties.
+const faceByZ=FACE.map((p,i)=>({p,i})).sort((a,b)=>a.p.z-b.p.z||a.i-b.i);
 function locateWest(x,z){
-  let best=1e9,q;
-  for(const p of FACE){const d=(x-p.x)**2+(z-p.z)**2;if(d<best){best=d;q=p}}
+  let lo=0,hi=faceByZ.length;
+  while(lo<hi){const m=(lo+hi)>>1;if(faceByZ[m].p.z<z)lo=m+1;else hi=m;}
+  let best=1e9,q,bestIndex=Infinity,left=lo-1,right=lo;
+  while(left>=0||right<faceByZ.length){
+    const a=left>=0?(z-faceByZ[left].p.z)**2:Infinity,b=right<faceByZ.length?(z-faceByZ[right].p.z)**2:Infinity;
+    if(Math.min(a,b)>best)break;
+    const {p,i}=a<=b?faceByZ[left--]:faceByZ[right++];
+    const d=(x-p.x)**2+(z-p.z)**2;
+    if(d<best||q&&d===best&&i<bestIndex){best=d;q=p;bestIndex=i}
+  }
   const dx=x-q.x,dz=z-q.z;
   return [q.s+dx*q.tx+dz*q.tz,dz*q.tx-dx*q.tz];
 }
@@ -83,17 +95,16 @@ async function ledges(yieldSlice){
     const base=P.length/3,m=us.length,back=-.3,phase=rand()*6.28,tilt=(rand()-.5)*dip,turn=(rand()-.5)*.24;
     const taper=rand()<.55?(.12+.26*rand())*(rand()<.5?-1:1):0,part=rand()<.5?-1:1,skew=(rand()-.5)*.3;
     tint.setHex(pigments[Math.floor(rand()*pigments.length)]).multiplyScalar(.94+.12*rand());
-    for(const [v,f,light] of rows)for(const u of us){
-      const end=(1-Math.abs(u)**6)**(1/2.6);
-      // One end of many rocks thins out and runs under its neighbour.
-      const tall=h*(1-Math.abs(taper)*smooth((u*Math.sign(taper)-.05)/.95));
+    const columns=us.map(u=>({u,end:(1-Math.abs(u)**6)**(1/2.6),tall:h*(1-Math.abs(taper)*smooth((u*Math.sign(taper)-.05)/.95)),wave:1+.07*Math.sin(2.6*u+phase),edge:mix(.7,1,smooth((1-Math.abs(u))/.13))}));
+    for(const [v,f,light] of rows)for(const {u,end,tall,wave,edge} of columns){
+      // The terms depending only on the column are evaluated once.
       const groove=big&&v===.5?.15*smooth((u*part+.25)/.5):0;
-      const out=D*(1+.07*Math.sin(2.6*u+phase)+.05*Math.sin(4.7*u+3*v+phase))+turn*u*D-groove;
+      const out=D*(wave+.05*Math.sin(4.7*u+3*v+phase))+turn*u*D-groove;
       const w=v===1&&top?-.95:back+(out-back)*f*end;
       const at=s+u*l/2+skew*(v-.5)*Math.min(1,h/1.5),Y=y+v*tall+tilt*u*l/2;
       const [x,z]=lay(at,w);
       P.push(x,Y+drift(at,Y),z);
-      const shade=light*mix(.7,1,smooth((1-Math.abs(u))/.13))*(groove>.05?.86:1);
+      const shade=light*edge*(groove>.05?.86:1);
       C.push(tint.r*shade,tint.g*shade,tint.b*shade);
     }
     for(let j=1;j<rows.length;j++)for(let i=1;i<m;i++){
@@ -102,6 +113,7 @@ async function ledges(yieldSlice){
     }
   }
   const step=.5,N=Math.round(LEN/step),crest=s=>13.55+.3*Math.sin(.37*s)+.2*Math.sin(1.1*s+2);
+  const crests=Float64Array.from({length:N},(_,i)=>crest(i*step));
   const sky=Array.from({length:N},(_,i)=>-.75+.3*Math.sin(i*.21)*Math.sin(i*.047+1));
   // Ragged north edge: ledges die out at different places behind the shop.
   const ragged=y=>2.1+1.7*Math.sin(1.35*y+.6)+.6*Math.sin(3.1*y);
@@ -110,7 +122,7 @@ async function ledges(yieldSlice){
   for(let guard=0;guard<400;guard++){
     if(yieldSlice.needed())await yieldSlice();
     let low=-1;
-    for(let i=0;i<N;i++)if(sky[i]<crest(i*step)-.35&&(low<0||sky[i]<sky[low]))low=i;
+    for(let i=0;i<N;i++)if(sky[i]<crests[i]-.35&&(low<0||sky[i]<sky[low]))low=i;
     if(low<0)break;
     let a=low,b=low;
     while(a>0&&sky[a-1]-sky[low]<.26)a--;
@@ -150,12 +162,13 @@ async function ledges(yieldSlice){
   async function north(edge){
     seed=52967;last=0;
     const n=Math.round((9-WEST)/step),at=i=>WEST+(i+.5)*step;
+    const crests=Float64Array.from({length:n},(_,i)=>crest(at(i)));
     const bedAt=Array.from({length:n},(_,i)=>-.8+.35*Math.sin(i*.33)*Math.sin(i*.071+2));
     const taken=(i,y)=>edge.find(e=>at(i)>e[0]&&at(i)<e[1]&&y>e[2]&&y<e[3]);
     for(let guard=0;guard<1200;guard++){
       if(yieldSlice.needed())await yieldSlice();
       let low=-1;
-      for(let i=0;i<n;i++)if(bedAt[i]<crest(at(i))-.35&&(low<0||bedAt[i]<bedAt[low]))low=i;
+      for(let i=0;i<n;i++)if(bedAt[i]<crests[i]-.35&&(low<0||bedAt[i]<bedAt[low]))low=i;
       if(low<0)break;
       const hit=taken(low,bedAt[low]+.05);
       if(hit){bedAt[low]=hit[3];continue}
@@ -197,11 +210,12 @@ async function ledges(yieldSlice){
   async function west(){
     seed=90437;last=0;
     const s0=SOUTH+.35,n=Math.round((TURN+.4-s0)/step),at=i=>s0+(i+.5)*step;
+    const crests=Float64Array.from({length:n},(_,i)=>crest(at(i)));
     const bedAt=Array.from({length:n},(_,i)=>-.8+.4*Math.sin(i*.41+.7)*Math.sin(i*.13+2));
     for(let guard=0;guard<500;guard++){
       if(yieldSlice.needed())await yieldSlice();
       let low=-1;
-      for(let i=0;i<n;i++)if(bedAt[i]<crest(at(i))-.35&&(low<0||bedAt[i]<bedAt[low]))low=i;
+      for(let i=0;i<n;i++)if(bedAt[i]<crests[i]-.35&&(low<0||bedAt[i]<bedAt[low]))low=i;
       if(low<0)break;
       let a=low,b=low;
       const open=i=>i>=0&&i<n&&bedAt[i]-bedAt[low]<.28;
