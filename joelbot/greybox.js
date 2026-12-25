@@ -7328,7 +7328,48 @@ function pressureLine(w,d,block){
   const cornerS=deck(190.35,26.45,5.3,5.3,47.5);
   const poise=[184.2,178.2].map(x=>Object.assign(deck(x,26.45,4,4.7,47.5),{rig:'pair'}));
   poise.rest=47.5;poise.lean=0;
-  const loft=deck(169.9,26.45,9,4.7,50.5);
+  // Three water jets carry him from the counterweights round the last corner.
+  // The spout throws him up past a sideways nozzle, which knocks him west
+  // over the gap. A wall nozzle above the loft turns him north, down on to
+  // the first hoist. The loft is out of reach of a double jump from below;
+  // it catches a short second leg.
+  const spout=deck(172.9,26.45,3.8,4.7,46.8);
+  const loft=deck(167.2,26.45,3.6,4.7,52.3);
+  // A short flight, or one blown back past the spout, comes down here, one
+  // climb below it and not at the foot of the whole room. The hoist stays
+  // out of reach from it.
+  const tray=deck(168.2,26.45,5.4,4.7,43.8),trayEast=deck(173.65,26.45,5.5,4.7,43.8);
+  // `box` is the forgiving catch volume for the feet, x0 x1 y0 y1 z0 z1.
+  const cascade={spout,tray,trayEast,jet:{charge:0,age:2},rest:0,lift:20.2,out:null,streams:[
+    {x:175.35,y:54.4,z:26.45,dx:-1,dz:0,length:6.7,rise:.5,drop:1.3,age:2,
+      box:[169.7,175.3,52.6,55.4,23.9,29],push:{vx:-9,vy:7.5,vz:0,keep:.15,kick:.2}},
+    {x:167.9,y:54.8,z:29.3,dx:0,dz:-1,length:7.8,rise:.6,drop:3.3,age:2,
+      box:[165.3,168.8,52.85,56.4,24.9,29.3],push:{vx:0,vy:6.5,vz:-9,keep:.12,kick:.3}}
+  ]};
+  const runCascade=(p,dt)=>{
+    const c=cascade,j=c.jet;
+    j.age=Math.min(2,j.age+dt);c.rest=Math.max(0,c.rest-dt);
+    for(const s of c.streams)s.age=Math.min(2,s.age+dt);
+    const standing=!c.rest&&j.age>1.1&&d.aboard(p,spout)&&Math.hypot(p.x-spout.x,p.z-spout.z)<1.5;
+    j.charge=standing?Math.min(1,j.charge+dt/.52):0;
+    if(j.charge===1){
+      j.age=j.charge=0;c.out={vx:0,vy:c.lift,vz:0,keep:.2,kick:0};
+      globalThis.joelAudio?.parkAt(d,'works_jet_launch',spout.x,spout.h,spout.z,18,.76);
+      return true;
+    }
+    // The streams never stop. Any airborne body that crosses one is pushed;
+    // boots on the loft stay under it.
+    if(p.ghost||p.y<52||d.aboard(p,loft))return false;
+    const x=p.x-O,z=p.z-dz;
+    for(const s of c.streams){
+      const [x0,x1,y0,y1,z0,z1]=s.box;
+      if(s.age<.9||x<x0||x>x1||p.y<y0||p.y>y1||z<z0||z>z1)continue;
+      s.age=0;c.out=s.push;
+      globalThis.joelAudio?.parkAt(d,'works_jet_launch',p.x,p.y,p.z,18,.6);
+      return true;
+    }
+    return false;
+  };
   // The impact platen winds up the opposite carrier and retracts a
   // roller shutter. Hold the passage while anyone is inside or beyond.
   const drops=[deck(168,19.9,4.6,4.1,46.5,4),deck(168,13.65,4.6,3.9,42,4)];
@@ -7431,13 +7472,15 @@ function pressureLine(w,d,block){
     const angle=x>=r?0:z>=r?Math.PI/2:Math.atan2(r-x,r-z);
     const arc=unit(.5+(z-x)/15)*Math.PI/2*h;
     const near=1-.5*unit((8.5-Z)/9),keep=Math.max(unit((p.y-32)/8),unit(Z/4.7));
-    return {yaw:Math.PI-arc-Math.PI/2*(1-near*keep),tx:Math.cos(angle),tz:Math.sin(angle),
+    // From the spout, frame both crossing jets before he leaves the deck.
+    const lookUp=unit((174.6-X)/1.6)*unit((X-170.2)/1.1)*unit((p.y-43)/2.5)*unit((52-p.y)/5)*unit((3-z*z)/1.5);
+    return {lookUp,yaw:Math.PI-arc-Math.PI/2*(1-near*keep),tx:Math.cos(angle),tz:Math.sin(angle),
       lookDown:unit((25-Z)/4)*(1+3.1*unit((14-Z)/6))*unit((p.y-31)/11),
       intakeLook:unit((14-Z)/6)*unit((p.y-31)/11),
       error:x>=r?-z:z>=r?-x:Math.hypot(r-x,r-z)-r,
       blend:1-(1-Math.min(1,Math.max(0,X-165.1)/3))*(1-h)};
   };
-  const track=w.perimeter={crown,cornerN,carriage,beams,cornerS,poise,loft,drops,brink,pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,baffle,express,duct,pressLink,kickPlate,returnEnd,shuttle,vents,shelf,shaft,
+  const track=w.perimeter={cascade,crown,cornerN,carriage,beams,cornerS,poise,loft,drops,brink,pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,baffle,express,duct,pressLink,kickPlate,returnEnd,shuttle,vents,shelf,shaft,
     endFall(p){if(!track.fall)return;fallCue('reset',p);track.fall=null;track.cuts++},
     sample(p){
       const fall=track.fall;
@@ -7516,6 +7559,7 @@ function pressureLine(w,d,block){
   const stroke=t=>t<1.1?0:t<3.1?ease((t-1.1)/2):t<4.65?1:t<5?1-((t-4.65)/.35)**2:0;
   w.resetLine=()=>{
     w.clock=0;w.pipe=null;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+shuttle.pivotZ;shuttle.h=17.4;shuttle.swing=0;jet.age=2;jet.charge=0;
+    cascade.jet.age=2;cascade.jet.charge=cascade.rest=0;for(const s of cascade.streams)s.age=2;
     for(const b of lifts){b.h=b.lo;b.audioMoving=false}
     express.phase='ready';express.age=express.charge=0;shuttle.audioMoving=false;upperRest();
     for(const v of vents){v.warn=false;v.jet=0}
@@ -7569,7 +7613,7 @@ function pressureLine(w,d,block){
       }
     }
     if(p.x>O+165&&p.x<east+3&&p.z>=north-3.5&&p.z<south+3.55&&!w.pipe){
-      for(const b of [first,shelf,shaft.pier,turn1,lower,returnEnd,turn2,pocket,last,crown,cornerN,cornerS,loft,brink])if(d.aboard(p,b))track.safe=b;
+      for(const b of [first,shelf,shaft.pier,turn1,lower,returnEnd,turn2,pocket,last,crown,cornerN,cornerS,spout,loft,brink])if(d.aboard(p,b))track.safe=b;
       for(const b of [...decks,shaft.pier])if(d.aboard(p,b))track.footing=b.h;
       // A miss stays an ordinary fall, all the way to the machinery.
       // Once below the shelf tops the drop is committed, even on a late air jump.
@@ -7584,7 +7628,7 @@ function pressureLine(w,d,block){
       const bay=track.fall&&p.y<pit.brink?pit.guide(p,track.fall,dt):null;
       if(bay&&p.y<=bay.contact&&p.vy<=0){
         p.y=bay.contact;track.fall.hit=true;fallCue('impact',p);
-        const b=track.safe;w.crushKind='pit';w.crushAt={x:b.x,y:b.h,z:b.z};return 'crush';
+        const b=track.safe;w.crushKind='pit';cascade.rest=1.2;w.crushAt={x:b.x,y:b.h,z:b.z};return 'crush';
       }
     }else if(track.fall&&!p.ghost){fallCue('recover',p);track.fall=null}
     for(const b of w.pistons){
@@ -7625,6 +7669,7 @@ function pressureLine(w,d,block){
       return 'pressureJet';
     }
     if(toss)return 'liftToss';
+    if(runCascade(p,dt))return 'waterChain';
   };
   // Ride the pipe's route at the water's pace, easing in from the point of contact, and leave the
   // OUT nozzle falling straight down onto the drain grate ('pour').

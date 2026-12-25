@@ -83,6 +83,22 @@ function plantLine(live,raw){
   return room;
 }
 
+// The south jamb's inner face, seen from the north pond: the same stone carries on round the corner, up the jamb and
+// onto the turn of the arch, and stops at the gate's steel. [from, to] is metres in from the lip, then [foot, top] along
+// the profile below. Nearly flush, as a swimmer can touch it.
+const LIP=-91.72,RETURN=[[0,2,.1,2],[1.95,3.2,.1,2.7],[0,2,1.98,3.5],[1.95,3.2,2.68,4.3],[0,1.2,3.48,5],
+  [1.15,2,3.48,4.3],[1.15,3.2,4.28,5.9],[0,1.2,4.98,6.9],[1.15,3.2,5.88,6.7]];
+// Authored face as [z, y], read off Scalloped_banks: plumb jamb, then the arch curve.
+const TURN=[[-96,20.4],[-96,25.21],[-96.32,25.67],[-97.04,26.17],[-97.75,26.355],[-99.5,26.4]];
+function jamb(t){
+  let i=1;for(;i<TURN.length-1;i++){const l=Math.hypot(TURN[i][0]-TURN[i-1][0],TURN[i][1]-TURN[i-1][1]);if(t<=l)break;t-=l}
+  const way=k=>{const a=TURN[Math.max(0,k-1)],b=TURN[Math.min(TURN.length-1,k+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1]);return [(b[0]-a[0])/l,(b[1]-a[1])/l]};
+  const a=TURN[i-1],b=TURN[i],q=t/Math.hypot(b[0]-a[0],b[1]-a[1]),k=clamp(q),u=way(i-1),v=way(i);
+  // Out of the rock is a quarter turn from the way up the profile.
+  const dz=mix(u[0],v[0],k),dy=mix(u[1],v[1],k),m=Math.hypot(dz,dy);
+  return [mix(a[0],b[0],q),mix(a[1],b[1],q),-dy/m,dz/m];
+}
+
 export async function pondArch(live,slice){
   const sheet=live.getObjectByName('Scalloped_banks');if(!sheet)return null;
   const {raw,hull,top,zl,zr}=survey(sheet);await slice('pondArch survey');
@@ -115,12 +131,23 @@ export async function pondArch(live,slice){
     stone(mid,y-.04,(out+back)/2,0,l,rise*1.08+.06,d,true);
     over.push([8*Math.max(16,Math.min(34,2*Math.round((l+d)/.56)))+2,y>25.9]);
   }
+  // Laid with x running out to the lip, so the stones keep their winding when they turn to face north.
+  for(const [a,b,foot,top] of RETURN){
+    const out=.35+.5*rand(),l=(b-a)*1.06,d=out+.6;
+    stone(-(a+b)/2,foot-.03,(out-.6)/2,0,l,(top-foot)*1.05+.04,d,true);
+    over.push([8*Math.max(16,Math.min(34,2*Math.round((l+d)/.56)))+2,false,true]);
+  }
   const o=mesh('Battery Pond · cable gate sandstone',live),g=o.geometry,p=g.attributes.position,c=g.attributes.color;
   if(over.reduce((m,[k])=>m+k,0)!==p.count)throw Error('Pond arch block count');
   await slice('pondArch blocks');
   const flat=new Float32Array(p.count),P=[],C=[],I=[];
   let v=0,most=0;
-  for(const [count,arch] of over)for(const end=v+count;v<end;v++){
+  for(const [count,arch,inner] of over)for(const end=v+count;v<end;v++){
+    if(inner){
+      const out=p.getZ(v),[z,y,nz,ny]=jamb(p.getY(v)),room=mix(.08,.15,smooth((y-22.4)/1.4));
+      const d=out>0?room*(1-Math.exp(-1.6*out/room)):out;
+      flat[v]=out;P.push(LIP-p.getX(v),y+ny*d,z+nz*d);C.push(c.getX(v),c.getY(v),c.getZ(v));continue;
+    }
     let z=Z0+p.getX(v),y=p.getY(v);const out=p.getZ(v);flat[v]=out;
     // No stone enters the opening: arch blocks stop at its curve, pier blocks at its sides.
     if(z>zl&&z<zr&&y<top(z)){if(arch)y=top(z);else z=z<(zl+zr)/2?zl:zr}

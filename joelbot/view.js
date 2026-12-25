@@ -24,7 +24,7 @@ import * as T from './vendor/three.module.min.js';
 import {splashSky} from './splash-sky.js?v=0.828.0-dev-hub1';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.1035.0-dev';
+import {playerArt} from './player-art.js?v=0.1092.0-dev';
 import {deathView} from './death-view.js?v=0.834.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.1019.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1050.0-dev';
@@ -308,7 +308,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1087.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1092.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1086.0-worldB';
 import {slideParkView} from './demo.js?v=0.1086.0-dev';
@@ -1572,12 +1572,13 @@ export function createView(game){
     pitView+=((track?.fall?1:0)-pitView)*(1-Math.exp(-dtLook*(track?.fall?5:6)));
     if(gallery){
       const down=smooth(pitView),t=Math.max(smooth(gallery.blend),down);
-      const focus=new T.Vector3(player.x,player.y+1.14-1.85*gallery.lookDown-3.6*down,player.z);
+      const rise=(gallery.lookUp||0)*(1-down);
+      const focus=new T.Vector3(player.x,player.y+1.14-1.85*gallery.lookDown-3.6*down+2.9*rise,player.z);
       // Pivot past the lift bulkhead before reaching the lip. This only
       // changes framing, leaving the lane tangent and pit camera intact.
       const reveal=(gallery.intakeLook||0)*(1-down),a=gallery.yaw*(1-.41*reveal);
       focus.z-=3.6*reveal;
-      const dist=12.4+1.6*gallery.lookDown-4.4*down+2*reveal;
+      const dist=12.4+1.6*gallery.lookDown-4.4*down+2*reveal+2.8*rise;
       const goal=focus.clone().add(new T.Vector3(Math.sin(a)*dist,2.7+9.4*down+6.5*reveal,Math.cos(a)*dist));
       const from=camera.quaternion.clone();
       camera.position.lerp(goal,t);camera.lookAt(focus);camera.quaternion.slerp(from,1-t);

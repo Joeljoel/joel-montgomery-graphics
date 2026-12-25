@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1087.0-dev';
+const buildVersion='0.1092.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -4779,6 +4779,16 @@ function step(dt){
       resetMoves();finishTwist();slide=0;
       player.vx*=.2;player.vz*=.2;
       launch(18.6,'jet');sound('splash');splash(1.24,player.y+.09);
+    }
+    if(mode==='waterChain'){
+      // Each jet replaces most of the old momentum with its own. A short
+      // push, then the same gravity, steering and second jump as any arc.
+      const o=demo.works.perimeter.cascade.out,p=player;
+      resetMoves();finishTwist();slide=0;
+      p.vx=p.vx*o.keep+o.vx;p.vz=p.vz*o.keep+o.vz;
+      launch(o.vy,'jet');kickTime=o.kick;sound('splash');
+      if(o.kick){p.face=Math.atan2(p.vx,p.vz);hitPulse=.36;splash(.9,p.y+.7)}
+      else splash(1.24,p.y+.09);
     }
     if(mode==='liftToss'){
       // The express lift stops, Joelbot does not. Ordinary gravity and air

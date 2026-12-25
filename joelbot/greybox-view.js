@@ -98,7 +98,7 @@ import {pondBank} from './pond-bank.js?v=0.1023.0-dev';
 import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.1029.0-dev';
 import {pondSouth} from './pond-south.js?v=0.1022.0-dev';
 import {pondDivide} from './pond-divide.js?v=0.1005.0-dev';
-import {pondArch} from './pond-arch.js?v=0.1041.0-dev';
+import {pondArch} from './pond-arch.js?v=0.1090.0-dev';
 import {pondNorthwest} from './pond-northwest.js?v=0.1057.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
@@ -2101,7 +2101,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(crown)await leafFig(crown,SOUTH_FIG,name=>slice("south "+name));await slice('leafFig south');
       const south=await pondSouth(stage,slice);compactClippedStone(south,11232,2000);await slice('pondSouth');
       const divide=await pondDivide(stage,slice);compactClippedStone(divide,14226,2000);await slice('pondDivide normals');
-      const arch=await pondArch(stage,slice);compactClippedStone(arch,12007,2000);await slice('pondArch normals');
+      const arch=await pondArch(stage,slice);compactClippedStone(arch,13177,2000);await slice('pondArch normals');
       await pondNorthwest(stage,slice);await slice('pondNorthwest normals');
       // After pondSouth: the wall stone and its camera grid are fitted to the authored vines.
       if(crown)await leafIvy(crown,undefined,slice);await slice('leafIvy');
@@ -8359,11 +8359,13 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
       if(!part.isMesh)return;
       const batch=new T.InstancedMesh(part.geometry,part.material,w.units.length);
       w.units.forEach(({x},i)=>batch.setMatrixAt(i,matrix.makeTranslation(x,0,0).multiply(part.matrixWorld)));
-      batch.receiveShadow=true;bank.add(batch);
+      batch.receiveShadow=true;batch.name='HallPlant '+(part.name||'Skid');bank.add(batch);
     });
     if(!bank.children.length)return;
+    const pumpBatches=bank.children.slice();
     bank.add(tank);
     live.add(bank);
+    for(const batch of pumpBatches)staticInstanceBatch(batch,16);
     retireBakedFallback(plant,plantBake);
   },'0.290.0-dev');
   const arenaTick=worksArenaView(g,live,d);
@@ -8809,7 +8811,9 @@ function pressureLineView(g,live,d,hardware,player){
   }
   // Pressure well: stainless annulus, six feed slots and a luminous
   // pressure dial. Water follows the launch arc, then breaks into spray.
-  {
+  let streamFragment;
+  for(const [well,jet,lift,across] of [[w.perimeter.well,w.perimeter.jet,18.6,false],
+    [w.perimeter.cascade.spout,w.perimeter.cascade.jet,w.perimeter.cascade.lift,true]]){
     const x=well.x-O,z=well.z-offsetZ,y=well.h;
     rod(fixed,ink,x,y-.68,z,1.52,.94,1.2);
     rod(fixed,teal,x,y-.83,z,1.47,.21);
@@ -8823,7 +8827,7 @@ function pressureLineView(g,live,d,hardware,player){
     }
     const glow=new T.MeshBasicMaterial({color:0x62f6ff});
     const dial=ring(live,glow,x,y+.109,z,1.31,.079);dial.rotation.x=Math.PI/2;
-    const strip=box(live,glow,x-2.317,y-.21,z,.05,.24,3.8);
+    const strip=across?box(live,glow,x,y-.21,z-2.367,3.2,.24,.05):box(live,glow,x-2.317,y-.21,z,.05,.24,3.8);
     // Flowing fluted column. Axial texture coordinates stay in metres
     // as the pressure head rises, and foam breaks up at the crown.
     const water=new T.ShaderMaterial({
@@ -8855,6 +8859,7 @@ function pressureLineView(g,live,d,hardware,player){
           #include <colorspace_fragment>
         }`
     });
+    streamFragment=water.fragmentShader;
     const core=new T.Mesh(new T.CylinderGeometry(1,1,1,32,18,true).translate(0,.5,0),water);
     core.geometry.boundingSphere=new T.Sphere(new T.Vector3(0,4,0),5.5);
     const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({color:0xa9f6ff}),52);
@@ -8864,11 +8869,11 @@ function pressureLineView(g,live,d,hardware,player){
     updates.push(()=>{
       const t=jet.age,c=jet.charge;
       glow.color.setRGB(.06+.92*c,.82+.18*c,1);
-      strip.scale.z=.96+2.84*c;
+      if(across)strip.scale.x=.8+2.4*c;else strip.scale.z=.96+2.84*c;
       const bursting=t<1.28;
       core.visible=spray.visible=bursting||c>0;
       if(!core.visible)return;
-      const h=bursting?Math.max(.015,t*(18.6-10.5*t))*Math.min(1,(1.28-t)*2.8):.05+c*.36;
+      const h=bursting?Math.max(.015,t*(lift-10.5*t))*Math.min(1,(1.28-t)*2.8):.05+c*.36;
       water.uniforms.age.value=w.clock;water.uniforms.height.value=h;
       const size=Math.min(1,h*.8);
       for(let i=0;i<spray.count;i++){
@@ -8876,6 +8881,67 @@ function pressureLineView(g,live,d,hardware,player){
         const r=.45+f*(.59+.08*(i%7)),s=size*(.036+.009*(i%6))*(1-f*f);
         const dy=i%3?h+size*f*(1.54-4.6*f):f*h;
         drop.makeScale(s,s*(i%3?1.25:2.9),s).setPosition(Math.cos(a)*r,Math.max(.01,dy),Math.sin(a)*r);
+        spray.setMatrixAt(i,drop);
+      }
+      spray.instanceMatrix.needsUpdate=true;
+    });
+  }
+  // Crossing jets. Blue water runs all the time, so the whole route can be
+  // read from the spout. A body in the stream swells it for a moment.
+  for(const s of w.perimeter.cascade.streams){
+    const turn=Math.atan2(s.dx,s.dz),glow=new T.MeshBasicMaterial({color:0x62f6ff});
+    const head=group(fixed,s.x,s.y,s.z);head.rotation.y=turn;
+    for(const [c,v,r,h] of [[ink,-.78,.6,.5],[teal,-.4,.72,.36],[safety,-.2,.66,.12],[steel,-.07,.56,.2]])
+      rod(head,c,0,0,v,r,h).rotation.x=Math.PI/2;
+    for(let i=0;i<6;i++){const a=i*Math.PI/3;rod(head,steel,.63*Math.cos(a),.63*Math.sin(a),-.2,.055,.2).rotation.x=Math.PI/2}
+    const mouth=group(live,s.x,s.y,s.z);mouth.rotation.y=turn;
+    ring(mouth,glow,0,0,.05,.55,.075);
+    if(s.dx){
+      // Feed main and brace, back to the south wall clear of the chains.
+      const u=s.x+.75;
+      rod(fixed,teal,u,s.y,28.2,.27,3.7).rotation.x=Math.PI/2;
+      rod(fixed,steel,u,s.y,29.86,.52,.2).rotation.x=Math.PI/2;
+      rod(fixed,safety,u,s.y,27.5,.31,.16).rotation.x=Math.PI/2;
+      box(fixed,ink,u,s.y-.62,28.6,.2,.2,2.9).rotation.x=.4;
+    }else box(fixed,ink,s.x,s.y,29.9,1.9,1.9,.16);
+    const water=new T.ShaderMaterial({
+      transparent:true,depthWrite:false,
+      uniforms:{age:{value:0},surge:{value:0},dir:{value:new T.Vector3(s.dx,0,s.dz)},shape:{value:new T.Vector3(s.length,s.rise,s.drop)}},
+      vertexShader:`
+        uniform float age,surge;
+        uniform vec3 dir,shape;
+        varying vec3 flow;
+        void main(){
+          float u=uv.x*6.2831853,v=uv.y,h=v*shape.x,q=h*2.5-age*15.;
+          float ridge=sin(6.*u+q*.37)+.52*sin(11.*u-q*.29);
+          float flare=smoothstep(.66,1.,v);
+          float r=(.43+.17*v+.3*flare)*(1.+.42*surge)+.042*ridge+.09*flare*sin(9.*u+q);
+          vec3 side=vec3(-dir.z,0.,dir.x);
+          vec3 p=dir*h+side*cos(u)*r+vec3(0.,sin(u)*r+shape.y*v-shape.z*v*v,0.);
+          flow=vec3(u,q,v);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        }`,
+      fragmentShader:streamFragment.replace(',.9);',',.9*(1.-smoothstep(.8,1.,v+.07*sin(9.*a+q))));')
+    });
+    water.side=T.DoubleSide;
+    const core=new T.Mesh(new T.CylinderGeometry(1,1,1,24,20,true).translate(0,.5,0),water);
+    const middle=new T.Vector3(s.dx*s.length/2,-.6,s.dz*s.length/2);
+    core.geometry.boundingSphere=new T.Sphere(middle,s.length/2+2);
+    const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({color:0xa9f6ff}),30),drop=new T.Matrix4();
+    spray.boundingSphere=new T.Sphere(middle,s.length/2+3);
+    live.add(core,spray);core.position.set(s.x,s.y,s.z);spray.position.copy(core.position);
+    updates.push(()=>{
+      core.visible=spray.visible=player.y>37;
+      if(!core.visible)return;
+      const surge=Math.max(0,1-s.age/.45)**2;
+      water.uniforms.age.value=w.clock;water.uniforms.surge.value=surge;
+      glow.color.setRGB(.16+.8*surge,.86+.14*surge,1);
+      for(let i=0;i<spray.count;i++){
+        const f=(w.clock*(1.05+(i%5)*.11)+i*.618)%1,v=.12+1.05*f,a=i*2.4;
+        const r=(.42+.5*f*f)*(1+.7*surge),k=(.04+.01*(i%6))*(1+.6*surge)*(1-f**4),e=Math.cos(a)*r;
+        const long=2.6-1.2*f;
+        drop.makeScale(k*(s.dx?long:1),k,k*(s.dz?long:1)).setPosition(s.dx*v*s.length-s.dz*e,
+          Math.sin(a)*r+s.rise*v-s.drop*v*v-.7*f*f*(i%3),s.dz*v*s.length+s.dx*e);
         spray.setMatrixAt(i,drop);
       }
       spray.instanceMatrix.needsUpdate=true;

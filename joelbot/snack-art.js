@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
+import {staticInstanceBatch} from './spatial-batch.js?v=0.982.0-dev';
 
 // One vertex-coloured draw per serving. The two partial servings share
 // the same grip point, so a bite never makes the remaining food jump.
@@ -106,9 +107,13 @@ export function snackArt(root){
   }
   return (s,wrist,imported)=>{
     if(s.bins&&!bins){
-      bins=new T.InstancedMesh(geometry('bin',0),mat,s.bins.length);
-      s.bins.forEach((b,i)=>bins.setMatrixAt(i,new T.Matrix4().makeTranslation(b.x,b.y,b.z)));
-      bins.name='Park litter bins';scene.add(bins);
+      bins=new T.Group();bins.name='Park litter bin visibility';scene.add(bins);
+      const source=new T.InstancedMesh(geometry('bin',0),mat,s.bins.length);
+      s.bins.forEach((b,i)=>source.setMatrixAt(i,new T.Matrix4().makeTranslation(b.x,b.y,b.z)));
+      source.name='Park litter bins';bins.add(source);
+      // The wrapper preserves the original gameplay visibility; the exact
+      // static chooser may then select intact or spatial instance batches.
+      staticInstanceBatch(source,24);
     }
     if(bins)bins.visible=!!s.bins;
     const f=s.snacks?.held;
