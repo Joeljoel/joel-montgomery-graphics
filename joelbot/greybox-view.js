@@ -124,9 +124,9 @@ import {crowdView,viewCamera} from './crowd.js?v=0.1180.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.1182.0-dev-patrol';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1120.0-dev-rail1163';
-import {palm,sunWheelFrame} from './world.js?v=0.1120.0-worldA-rail1163';
-import {sunWheelCars} from './wheel-cars.js?v=0.1120.0-dev-rail1163-wheel1164';
+import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1120.0-dev-rail1163-power1228';
+import {palm,sunWheelFrame} from './world.js?v=0.1120.0-worldA-rail1163-power1228';
+import {sunWheelCars} from './wheel-cars.js?v=0.1120.0-dev-rail1163-wheel1164-power1228';
 
 
 

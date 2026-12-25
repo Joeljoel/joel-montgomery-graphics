@@ -19,7 +19,17 @@ function install(run){if(model)run(model);else{
 }}
 export function loadPowerHardware(style,solo,ready){
   install(art=>{
-    const clone=n=>{const root=art[n].clone(true); root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});return root};
+    const clone=n=>{
+      const root=art[n].clone(true);
+      // Only the authored kit root is posed by supplyView. Locators and
+      // rigid child mesh transforms remain fixed; lights change visibility
+      // and draw ranges, not their local matrices.
+      root.traverse(o=>{
+        if(o.isMesh){o.castShadow=true;o.receiveShadow=true}
+        if(o!==root){o.updateMatrix();o.matrixAutoUpdate=false}
+      });
+      return root;
+    };
     const kit={
       dock:clone('Dock'+style+(solo?'Solo':'')),cell:clone('Cell'+style),
       plug:solo?null:clone('Plug'),socket:solo?null:clone('Socket'+style)

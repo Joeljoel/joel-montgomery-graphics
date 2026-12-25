@@ -1,5 +1,5 @@
 import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
-import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.522.0-dev';
+import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.1228.0-dev';
 import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.1086.0-filmA';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';

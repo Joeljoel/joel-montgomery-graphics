@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1223.0-dev';
+const buildVersion='0.1228.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -499,13 +499,15 @@ function rideTokens(r){
 // These nodes are fixed in the page; MediaQueryList.matches remains live
 // across orientation and viewport changes without allocating a query per step.
 const collectLandTitle=document.querySelector('#land-title'),collectSplashTitle=document.querySelector('#splash-title');
-// The Canyon-only artwork is 2.6 MB. It is never needed for Splash Heights
-// startup: warm the exact original image on the long Summit ride instead.
+// The lossless Canyon-only artwork is 1.9 MB. Warm it on the long Summit
+// ride, with the original PNG retained as a decode/network fallback.
 const canyonTitleArt=collectLandTitle?.querySelector('img');
 let canyonTitleWarmed=false;
 function warmCanyonTitle(){
   if(!canyonTitleArt||canyonTitleWarmed)return;
-  canyonTitleWarmed=true;canyonTitleArt.src=canyonTitleArt.dataset.src;
+  canyonTitleWarmed=true;
+  canyonTitleArt.addEventListener('error',()=>{if(canyonTitleArt.dataset.fallback)canyonTitleArt.src=canyonTitleArt.dataset.fallback},{once:true});
+  canyonTitleArt.src=canyonTitleArt.dataset.src;
 }
 const collectTouchHint=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)');
 // Snacks are transient. Never share a slot or a timer with puzzle cargo.
