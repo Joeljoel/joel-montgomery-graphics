@@ -26,7 +26,7 @@ import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.993.0-dev';
-import {bankEntrance} from './bank-entrance.js?v=0.659.0-dev';
+import {bankEntrance} from './bank-entrance.js?v=0.1073.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
 import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
@@ -35,7 +35,7 @@ import {westTerrace} from './west-terrace.js?v=0.1002.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1013.0-filmB';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
-import {pressureKit} from './pressure-kit.js?v=0.1008.0-dev';
+import {pressureKit} from './pressure-kit.js?v=0.1073.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.920.0-dev';
 import {worksUpperWall} from './works-upper-wall.js?v=0.1064.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
@@ -47,7 +47,7 @@ import {palmNook} from './palm-nook.js?v=0.913.0-dev';
 import {palmGardenBuild} from './palm-garden.js?v=0.1008.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawn,raftKerb} from './palm-lawn.js?v=0.969.0-dev';
-import {loadPalmGateway} from './palm-gateway.js?v=0.541.0-dev';
+import {loadPalmGateway} from './palm-gateway.js?v=0.1073.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.1059.0-dev';
@@ -103,7 +103,7 @@ import {pondNorthwest} from './pond-northwest.js?v=0.1057.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1058.0-dev';
-import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.997.0-dev';
+import {indexStaticStone,indexStaticStoneBatch,compactClippedStone} from './exact-static-index.js?v=0.1075.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
 import {tutorialRockSliced} from './tutorial-rock.js?v=0.1031.0-dev';
@@ -2082,12 +2082,12 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       stage.add(await pondGrowth(R,O,slice));await slice('pondGrowth');
       stage.add(await isleGrass(root,R,O,slice));await slice('isleGrass');
       for(const m of meshes)if(/^Planting/.test(m.name)){await roundReeds(m,isles,slice);await slice(m.name+' round')}
-      await pondBank(stage,slice);await slice('pondBank');
+      const northBank=await pondBank(stage,slice);compactClippedStone(northBank,28822);await slice('pondBank');
       const crown=root.getObjectByName('Canopy_east');if(crown)await leafFig(crown,undefined,name=>slice("north "+name));await slice('leafFig north');
       if(crown)await leafFig(crown,SOUTH_FIG,name=>slice("south "+name));await slice('leafFig south');
-      await pondSouth(stage,slice);await slice('pondSouth');
-      await pondDivide(stage,slice);await slice('pondDivide normals');
-      await pondArch(stage,slice);await slice('pondArch normals');
+      const south=await pondSouth(stage,slice);compactClippedStone(south,11232,2000);await slice('pondSouth');
+      const divide=await pondDivide(stage,slice);compactClippedStone(divide,14226,2000);await slice('pondDivide normals');
+      const arch=await pondArch(stage,slice);compactClippedStone(arch,12007,2000);await slice('pondArch normals');
       await pondNorthwest(stage,slice);await slice('pondNorthwest normals');
       // After pondSouth: the wall stone and its camera grid are fitted to the authored vines.
       if(crown)await leafIvy(crown,undefined,slice);await slice('leafIvy');
@@ -2390,7 +2390,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;for(const v of [0,.958])band(v,v+.042,12.044,i%4?0xf2ca9c:0xdca474);
       yield;band(.042,.958,12.032,0xeabb8b);
     }
-    yield;pondEntrance(live,d,palmStone);
+    yield;pondEntrance(live,d,palmStone);compactClippedStone(live.getObjectByName('Food Court · upper sandstone relief'),27030);
     yield;raftKerb(palmStone);
     yield;palmStone.draw(g);
     yield;palmLawn(live,lawnBeds,O,guestEdge,d.hillside.lawn);

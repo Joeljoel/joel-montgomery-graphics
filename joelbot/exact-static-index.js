@@ -94,3 +94,32 @@ async function pack(mesh,g,owner,root=null,minSaved=256000){
   for(const {old} of replacements)old.dispose();
   g.dispose();
 }
+
+// Two already-trimmed, privately owned sandstone meshes retain vertices
+// abandoned by their clipped triangles. Remap referenced vertices in
+// original ascending order; keep index order, stored attributes and bounds.
+// Run before either mesh is published/rendered or its planting survey begins.
+export function compactClippedStone(mesh,expected,minRemoved=5000){
+  const g=mesh?.geometry,p=g?.attributes.position,ix=g?.index,attrs=g&&Object.entries(g.attributes);
+  if(!g||!p||p.count!==expected||!ix||ix.count%3||ix.isInterleavedBufferAttribute||
+     g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||Object.keys(g.morphAttributes).length||
+     attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.count!==p.count||![1,4].includes(a.array.BYTES_PER_ELEMENT)))return false;
+  const N=p.count,used=new Uint8Array(N),map=new Int32Array(N);map.fill(-1);
+  for(const v of ix.array){if(v>=N)return false;used[v]=1}
+  let count=0,spine=0;const first=mesh.userData.spineFirst;
+  for(let i=0;i<N;i++)if(used[i]){map[i]=count++;if(Number.isInteger(first)&&i<first)spine++}
+  if(count===N||count===0||count>65536||N-count<minRemoved)return false;
+  // Keep the prior broad-phase envelopes even when unused extremes disappear.
+  if(!g.boundingBox)g.computeBoundingBox();if(!g.boundingSphere)g.computeBoundingSphere();
+  const next=[];
+  for(const [key,a] of attrs){
+    const copy=new a.array.constructor(count*a.itemSize),Raw=a.array.BYTES_PER_ELEMENT===4?Uint32Array:Uint8Array;
+    const src=new Raw(a.array.buffer,a.array.byteOffset,a.array.length),dst=new Raw(copy.buffer),stride=a.itemSize;
+    for(let i=0;i<N;i++)if(used[i]){const from=i*stride,to=map[i]*stride;for(let j=0;j<stride;j++)dst[to+j]=src[from+j]}
+    const attr=new T.BufferAttribute(copy,stride,a.normalized);attr.name=a.name;attr.usage=a.usage;attr.gpuType=a.gpuType;next.push([key,attr]);
+  }
+  const ids=new Uint16Array(ix.count);for(let i=0;i<ids.length;i++)ids[i]=map[ix.array[i]];
+  for(const [key,a] of next)g.setAttribute(key,a);
+  g.setIndex(new T.BufferAttribute(ids,1));if(Number.isInteger(first))mesh.userData.spineFirst=spine;
+  return true;
+}

@@ -203,11 +203,14 @@ export function chooseSpatialBatches(batches,camera,scene,renderer){
     if(!attached)continue;
     if(!root?.parent)continue;
     const src=root.spatialSource;if(!src?.parent)continue;
-    src.updateWorldMatrix(true,false);root.updateWorldMatrix(true,true);
+    src.updateWorldMatrix(true,false);
     const count=src.castShadow?frusta.length:1;
     const wholeDraws=intersections(src,count),whole=wholeDraws*root.userData.spatialTriangles;
     // If the full mesh misses both frusta, cells cannot improve its cost.
     if(whole===0){root.visible=false;src.visible=true;continue}
+    // No cell draw can beat a rejected whole mesh. Only resolve the
+    // explicit cell transforms when their intersections will be tested.
+    root.updateWorldMatrix(true,true);
     const threshold=root.visible?2900:3900;
     let cells=0,cellDraws=0;
     for(const m of root.children){

@@ -35,6 +35,8 @@ export function loadPalmGateway(parent,gate,backup,piers,dressPots){
     model.scale.x=gate.spanScale;
     parent.add(model);
     active=pose;update();fallback.visible=false;
+    // The procedural leaves are retained only as a fallback, not drawn after mount.
+    const visit=fallback.updateMatrixWorld;fallback.updateMatrixWorld=function retiredFallbackVisit(force){if(this.visible)visit.call(this,force)};
     backup.visible=false;piers.visible=false;
     dressPots?.(model);
   },'0.466.0-dev');

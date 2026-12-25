@@ -10,6 +10,9 @@ export function bankEntrance(parent,deck,d,scene){
   if(!tidal)return ()=>{};
   const fragments=group(parent),stage=group(parent),sparks=group(parent);
   stage.name='Lagoon extra';fragments.name='Broken span';sparks.name='Impact';
+  // Only presentation traversal is skipped before the bridge breaks.
+  // Explicit world queries remain unchanged and visible debris is still updated.
+  for(const o of [fragments,sparks]){const visit=o.updateMatrixWorld;o.updateMatrixWorld=function retiredFallbackVisit(force){if(this.visible)visit.call(this,force)}}
   const extra=group(stage),animate=patrol(extra,'basic');
   const bot={x:0,y:0,z:0,heading:0,travel:0,stun:0,generation:1};
   const span=source.segs[0],rays=[];

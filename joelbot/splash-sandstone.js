@@ -107,7 +107,11 @@ function wornNormals(geo,kinds,amount,normalLimit){
   }
   const buckets=new Map();
   for(let i=0;i<Math.min(p.count,normalLimit??p.count);i++)if(kinds[i]){
-    const k=Math.round(p.getX(i)*512)+','+Math.round(p.getY(i)*512)+','+Math.round(p.getZ(i)*512);
+    // Pack integer lattice coordinates without string allocation when all
+    // three fit exactly into a 53-bit integer. Outliers use the original
+    // string key; number and string keys are distinct in the Map.
+    const x=Math.round(p.getX(i)*512),y=Math.round(p.getY(i)*512),z=Math.round(p.getZ(i)*512);
+    const k=x>=-131072&&x<131072&&y>=-65536&&y<65536&&z>=-131072&&z<131072?((x+131072)*131072+y+65536)*262144+z+131072:x+','+y+','+z;
     if(!buckets.has(k))buckets.set(k,[]);
     buckets.get(k).push(i);
   }

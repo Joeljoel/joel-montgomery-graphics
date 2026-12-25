@@ -67,7 +67,12 @@ export function pressureKit(room,finish){
       finish(display);
       if(label)display.name=label;
       room.add(display);
-      for(const o of fallback)o.visible=false;
+      for(const o of fallback){
+        o.visible=false;
+        // These procedural originals are hidden only after the authored
+        // replacement is committed. Retain local anchor updates for sync.
+        if(o.isGroup){const visit=o.updateMatrixWorld;o.updateMatrixWorld=function retiredFallbackVisit(force){if(this.visible)visit.call(this,force)}}
+      }
     },revision);
   }
   return {add,install,update(){for(const f of sync)f()}};
