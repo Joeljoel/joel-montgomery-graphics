@@ -666,10 +666,19 @@ export function pressureJets(root,stations){
   mist.renderOrder=3;root.add(water,mist);
   mist.instanceMatrix.setUsage(T.DynamicDrawUsage);
   geometry.computeBoundingSphere();mist.boundingSphere=geometry.boundingSphere.clone();mist.boundingSphere.radius+=.3;
-  return (t,flow)=>{
+  const viewFrustum=new T.Frustum(),viewProjection=new T.Matrix4();
+  return (t,flow,camera)=>{
     water.visible=mist.visible=flow>0;
     if(!flow)return;
     map.offset.y=-t*3.3%1;water.material.opacity=flow;mist.material.opacity=.73*flow;
+    // The mist has an immutable conservative bounding sphere and no
+    // shadows. Match the renderer's own frustum decision before sampling
+    // the time-driven particles. Re-entry samples the current phase.
+    if(camera?.isPerspectiveCamera&&mist.frustumCulled&&!mist.castShadow){
+      camera.updateMatrixWorld();mist.updateWorldMatrix(true,false);
+      viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      if(!viewFrustum.intersectsObject(mist))return;
+    }
     for(let i=0;i<count;i++)for(let j=0;j<4;j++){
       const u=(t*3.7+i*.317+j*.25)%1,r=.046*Math.sin(Math.PI*Math.sqrt(u));
       const k=u*rows*.76,a=Math.floor(k),b=i*(rows+1)+a;

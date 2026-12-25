@@ -23,6 +23,7 @@ export function propulsion(scene){
   const white=new T.MeshBasicMaterial({color:0xf6fffc,transparent:true,depthWrite:false});
   const shard=new T.InstancedMesh(new T.IcosahedronGeometry(.061,0),new T.MeshBasicMaterial({transparent:true,opacity:.92,depthWrite:false}),18);
   shard.name='Exhaust breakup';shard.frustumCulled=false;shard.count=0;scene.add(shard);
+  let shardPrimed=false;shard.onAfterRender=()=>{shardPrimed=true};
   const bits=[],stamp=new T.Object3D(),tone=new T.Color(),down=new T.Vector3(0,-1,0),rear=new T.Vector3(0,0,-1),axis=new T.Vector3();
   let seq=0,clock=0,nextBoot=0,nextBack=0,bootLevel=0,backLevel=0,backKind=null,bootAge=1,backAge=1,peakBoot=0,peakBack=0;
   function shed(at,dir,n,body){
@@ -54,7 +55,7 @@ export function propulsion(scene){
       tone.set(b.hot&&u<.37?(b.k%2?0xcdffff:0xffefbb):u<.29?(b.k%3===0?0x92efff:0xfff0b2):0xff913d).multiplyScalar(.47+.53*r);
       shard.setColorAt(i++,tone);
     }
-    shard.count=i;if(i){shard.instanceMatrix.needsUpdate=true;shard.instanceColor.needsUpdate=true}
+    shard.count=i;shard.visible=i>0||!shardPrimed;if(i){shard.instanceMatrix.needsUpdate=true;shard.instanceColor.needsUpdate=true}
   }
   const chassis=scene.getObjectByName('Chassis');
   const pair=[-1,1].map(side=>{

@@ -34,7 +34,7 @@ import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
 import {wheelRearRock} from './wheel-rear-rock.js?v=0.953.0-wheelrear';
 import {westTerrace} from './west-terrace.js?v=0.1152.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
-import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1086.0-filmB';
+import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1177.0-filmB';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1135.0-dev';
 import {waterOutlet} from './water-burst.js?v=0.1171.0-dev';
@@ -42,8 +42,8 @@ import {fitOutletCollar} from './gap-outlet-collar.js?v=0.1124.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.1095.0-dev';
 import {worksUpperWallSteps} from './works-upper-wall.js?v=0.1131.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.1115.0-dev';
-import {worksArenaView} from './works-arena-view.js?v=0.1095.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.1156.0-dev';
+import {worksArenaView} from './works-arena-view.js?v=0.1176.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.1176.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.1095.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
@@ -120,7 +120,7 @@ import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
 import {palmRidgeSteps} from './palm-ridge.js?v=0.1169.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev-style1161-hull1162';
-import {crowdView,viewCamera} from './crowd.js?v=0.960.0-farmatrix-style1161-hull1162';
+import {crowdView,viewCamera} from './crowd.js?v=0.1175.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.1155.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
@@ -364,7 +364,7 @@ function resortRow(parent,shop,y,backup){
   function packFixture(fixture){
     const mesh=bake(fixture);
     mesh.material.shininess=48;
-    mesh.material.specular.setHex(0x474747);
+    mesh.material.specular.setHex(0x474747);return mesh;
   }
   for(const [i,{x,z,w,height,angle}] of shop.neighbours.entries()){
     const g=group(parent,x,y,z),a=i?aqua:coral,b=i?0x11758a:0xb44522;
@@ -425,8 +425,13 @@ function resortRow(parent,shop,y,backup){
         }
       }
       label(g,'PARK GIFTS',0,3.36,-5.66,4.9,1.05,'#12516a');
+      let rackTemplate;
       for(const side of [-1,1]){
         const rack=group(g,side*4.22,0,-3.02);rack.rotation.y=-side*Math.PI/2;
+        // The two racks have identical local merchandise and shelves.
+        // Retain distinct materials and local transforms.
+        if(rackTemplate)part(rack,rackTemplate.geometry,rackTemplate.material.clone());
+        else{
         box(rack,wood,0,1.85,0,4.6,3.7,.12);
         for(let j=0;j<3;j++){
           const h=.43+j*1.1;
@@ -444,7 +449,8 @@ function resortRow(parent,shop,y,backup){
             }
           }
         }
-        packFixture(rack);
+        rackTemplate=packFixture(rack);
+        }
         ring(g,sun,side*1.36,1.73,-5.57,.66,.17);
       }
     }else{
@@ -6679,9 +6685,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const pump=pressureJets(g2,summitPorts);
     yield;const swirl=bowlJets(g2);
     yield;const spill=summitRunoff(g2,d.orange.next,d.fountain,flumeFilmProfile);
-    return (t,flow,sceneAge,openingFlow)=>{
+    return (t,flow,sceneAge,openingFlow,camera)=>{
       animateBowl(t,flow);
-      pump(t,flow);
+      pump(t,flow,camera);
       swirl(flow);
       spill(t,flow,sceneAge,openingFlow);
     };
@@ -7522,7 +7528,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     animateOrange(s.time,!drain||feed.summit);
     // Last 60 metres of the plunge empty downhill toward the launch.
     animateOrangeB(s.time,drain<1,drain?Math.max(0,1-60*(1-drain)/d.orange.next.length):0);
-    animateOrangeKit(s.time,1-drain,cut?.outletAge,openingFlow);
+    // Menu and photo-flight cameras may redraw scenery between full world updates.
+    // Keep their original unconditional sampler; only the gameplay camera culls.
+    animateOrangeKit(s.time,1-drain,cut?.outletAge,openingFlow,s.free?null:camera);
     // Supply stops at the gates. The remaining film keeps flowing
     // past the camera cut until the last splash has cleared the pool.
     const palmWet=palmWater.draining(age)||wetDeck||feed.palm;
@@ -8570,24 +8578,37 @@ function pressureWallSkin(live,cutaway,site){
 function* pressureLineView(g,live,d,hardware,player){
   const w=d.works,O=d.origin+w.site.dx,offsetZ=w.site.dz;
   const steel=0xa4bacb,ink=0x153650,teal=0x168298,safety=0xffc322,orange=0xf56432,ice=0xc7fcff;
+  // Piston fallback geometry is rigid in each anchor's local space. Share
+  // guides and matching table dimensions while keeping individual materials.
+  let guideTemplate;const tableTemplates=new Map();
+  const duplicate=(parent,mesh)=>part(parent,mesh.geometry,mesh.material.clone());
   yield;const heads=w.pistons.map((b,i)=>{
     const x=b.x-O;
     const foot=rod(live,ink,x,8.16,(b.z-offsetZ),2.64,.32);
     hardware.add('Foot',group(live,x,8,b.z-offsetZ),foot);
     const shaft=rod(live,steel,x,8,(b.z-offsetZ),1.48,1);
     const guides=group(live,x,8,(b.z-offsetZ));
-    for(const dx of [-2.48,2.48])for(const dz of [-2.48,2.48])
-      rod(guides,ink,dx,.5,dz,.16,1);
-    bake(guides);
+    if(guideTemplate)duplicate(guides,guideTemplate);
+    else{
+      for(const dx of [-2.48,2.48])for(const dz of [-2.48,2.48])
+        rod(guides,ink,dx,.5,dz,.16,1);
+      guideTemplate=bake(guides);
+    }
     hardware.add('Column',guides,guides);
     guides.add(shaft);shaft.position.set(0,.5,0);
     const cap=group(live,x,0,(b.z-offsetZ));
-    box(cap,teal,0,-.55,0,b.w,.7,b.d);
-    box(cap,safety,0,-.1,0,b.w+.02,.2,b.d+.02);
-    for(const z of [-1,1])for(let j=-3;j<=3;j++)
-      box(cap,ink,j*.73,-.47,z*2.81,.38,.67,.04).rotation.z=.4;
-    const rim=ring(cap,safety,0,.035,0,2.15,.085);rim.rotation.x=Math.PI/2;
-    hardware.add('Table',cap,bake(cap));
+    const key=[b.w,b.d].join('/'),prior=tableTemplates.get(key);
+    let table;
+    if(prior)table=duplicate(cap,prior);
+    else{
+      box(cap,teal,0,-.55,0,b.w,.7,b.d);
+      box(cap,safety,0,-.1,0,b.w+.02,.2,b.d+.02);
+      for(const z of [-1,1])for(let j=-3;j<=3;j++)
+        box(cap,ink,j*.73,-.47,z*2.81,.38,.67,.04).rotation.z=.4;
+      const rim=ring(cap,safety,0,.035,0,2.15,.085);rim.rotation.x=Math.PI/2;
+      table=bake(cap);tableTemplates.set(key,table);
+    }
+    hardware.add('Table',cap,table);
     const lamp=rod(cap,0x34ffbe,0,.02,0,1.94,.04);
     return ()=>{
       const height=Math.max(.1,b.h-8.86);

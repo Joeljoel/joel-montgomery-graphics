@@ -18,7 +18,7 @@ function uploadStaticGuestPrefix(a,count){
 }
 
 import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.559.0-dev-style1161';
-import {bowHats,wearsBowHat} from './bow-hat.js?v=0.788.0-dev';
+import {bowHats,wearsBowHat} from './bow-hat.js?v=0.1175.0-dev';
 import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.742.0-dev-style1161-hull1162';
 import {guestShadows} from './guest-shadows.js?v=0.788.0-dev';
 import {guestMaterial,guestSlot} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';

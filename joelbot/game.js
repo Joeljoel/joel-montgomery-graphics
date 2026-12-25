@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1172.0-dev';
+const buildVersion='0.1177.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -813,17 +813,27 @@ function calledGroup(){
   const evac=greybox.evac;
   if(plazaCall.reset!==resetId)plazaCall={group:-1,at:0,reset:resetId};
   if(greybox.opening?.playing||!greybox.inPlaza(player))return -1;
-  const left=greybox.starters.filter(e=>evac.remaining(e));
-  if(left.some(e=>e.group===plazaCall.group))return plazaCall.group;
-  if(plazaCall.group>=0){plazaCall.group=-1;plazaCall.at=waterClock+.6}
-  const chasing=left.filter(e=>e.hunting&&!e.dead);
-  if(!chasing.length&&waterClock<plazaCall.at)return -1;
-  let best=Infinity;
-  for(const e of chasing.length?chasing:left){
+  return chooseCalledGroup(greybox.starters,evac,plazaCall,player,waterClock);
+}
+// Keep the live call without allocating two filtered arrays.
+// If the existing call survives, the other distances are irrelevant.
+function chooseCalledGroup(starters,evac,call,player,clock){
+  for(const e of starters)if(e.group===call.group&&evac.remaining(e))return call.group;
+  let anyChasing=false,bestAny=Infinity,bestChasing=Infinity,nearest=-1,nearestChasing=-1;
+  for(const e of starters){
+    if(!evac.remaining(e))continue;
     const x=e.dead?e.home.x+e.dx:e.x,z=e.dead?e.home.z+e.lane:e.z,gap=(player.x-x)**2+(player.z-z)**2;
-    if(gap<best){best=gap;plazaCall.group=e.group}
+    if(gap<bestAny){bestAny=gap;nearest=e.group}
+    if(e.hunting&&!e.dead){
+      anyChasing=true;
+      if(gap<bestChasing){bestChasing=gap;nearestChasing=e.group}
+    }
   }
-  return plazaCall.group;
+  if(call.group>=0){call.group=-1;call.at=clock+.6}
+  if(!anyChasing&&clock<call.at)return -1;
+  const next=anyChasing?nearestChasing:nearest;
+  if(next>=0)call.group=next;
+  return call.group;
 }
 
 function updatePlazaStarter(e,dt,pack){
@@ -908,7 +918,7 @@ function updatePlazaStarter(e,dt,pack){
   if(e.hunting&&!next&&range>1.3){
     // Pass on open ground, with a deterministic choice of side. Narrow
     // walkways continue to use the same fitted route and step clearance.
-    const neighbor=greybox.starters.find(q=>q!==e&&!q.dead&&Math.hypot(q.x-nx,q.z-nz)<1.06);
+    const neighbor=greybox.starters.find(q=>q!==e&&!q.dead&&Math.abs(q.x-nx)<=1.06&&Math.abs(q.z-nz)<=1.06&&Math.hypot(q.x-nx,q.z-nz)<1.06);
     if(neighbor){
       const side=(e.group-neighbor.group||e.bit-neighbor.bit)<0?-1:1;
       const x=nx+side*dz/distance*dt*1.45,z=nz-side*dx/distance*dt*1.45;
@@ -925,12 +935,13 @@ function updatePlazaStarter(e,dt,pack){
 }
 
 function updateEnemies(dt){
-  const starters=dt&&greybox.active&&greybox.evac.startersPending?{
-    regroup:greybox.inPlaza(player)&&greybox.evac.lastStand(),
-    called:calledGroup(),
-    hunting:greybox.starters.filter(e=>e.hunting&&!e.dead).length,
-    special:greybox.starters.filter(e=>e.hunting&&!e.dead&&specialStarter(e)).length
-  }:null;
+  let starters=null;
+  if(dt&&greybox.active&&greybox.evac.startersPending){
+    starters={regroup:greybox.inPlaza(player)&&greybox.evac.lastStand(),called:calledGroup(),hunting:0,special:0};
+    for(const e of greybox.starters)if(e.hunting&&!e.dead){
+      starters.hunting++;if(specialStarter(e))starters.special++;
+    }
+  }
   const roster=greybox?.active&&greybox.roster;
   if(roster&&dt)roster.tick(dt,rosterEnv);
   for(const e of enemies){
@@ -960,7 +971,7 @@ function updateEnemies(dt){
         if(t>=1){
           if(!greybox.bruiser.clearPad(e.x,e.z,true)||
             greybox.bruiser.hits<3&&Math.hypot(e.x-greybox.origin-greybox.bruiser.x,e.z-greybox.bruiser.z)<2.9||
-            enemies.some(q=>q!==e&&!q.dead&&Math.hypot(q.x-e.x,q.z-e.z)<1.25)){
+            enemies.some(q=>q!==e&&!q.dead&&Math.abs(q.x-e.x)<=1.25&&Math.abs(q.z-e.z)<=1.25&&Math.hypot(q.x-e.x,q.z-e.z)<1.25)){
             if(!greybox.bruiser.redeploy(e,player))e.dropAge=.15;continue;
           }
           e.entering=false;e.safeUntil=waterClock+.95;e.stun=.26;sound('scrubGrip');

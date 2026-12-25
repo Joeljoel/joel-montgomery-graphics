@@ -211,12 +211,19 @@ export function throwerPatrol(scene){
 }
 
 // Floor reticle (the telegraph), flying bombs with ground shadows, and the landing splat.
+// Projectile rings are immutable; opacity, pose and scale belong to each mesh.
+const fxRingShapes=new Map();
+function fxRing(parent,material,x,y,z,r,t){
+  const key=[r,t].join('/');let geometry=fxRingShapes.get(key);
+  if(!geometry){geometry=new T.TorusGeometry(r,t,10,36);fxRingShapes.set(key,geometry)}
+  return part(parent,geometry,material,x,y,z);
+}
 export function throwerEffects(scene,station){
   if(!station)return ()=>{};
   const reticle=group(scene);
   const ringMat=new T.MeshBasicMaterial({color:0xff8a1a,transparent:true,opacity:.85,depthWrite:false});
-  const outer=ring(reticle,ringMat,0,0,0,1,.07);outer.rotation.x=-Math.PI/2;
-  const inner=ring(reticle,ringMat,0,0,0,.55,.05);inner.rotation.x=-Math.PI/2;
+  const outer=fxRing(reticle,ringMat,0,0,0,1,.07);outer.rotation.x=-Math.PI/2;
+  const inner=fxRing(reticle,ringMat,0,0,0,.55,.05);inner.rotation.x=-Math.PI/2;
   const fillMat=new T.MeshBasicMaterial({color:0xffb347,transparent:true,opacity:.22,depthWrite:false});
   const fill=part(reticle,new T.CircleGeometry(1,28),fillMat,0,0,0);fill.rotation.x=-Math.PI/2;
   reticle.traverse(m=>{m.castShadow=false});reticle.visible=false;
@@ -225,7 +232,7 @@ export function throwerEffects(scene,station){
     const shadow=part(g,new T.CircleGeometry(.4,16),new T.MeshBasicMaterial({color:0x2a1a30,transparent:true,opacity:.3,depthWrite:false}),0,0,0);
     shadow.rotation.x=-Math.PI/2;shadow.castShadow=false;
     const bits=Array.from({length:6},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0xffd23a,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.16);m.castShadow=false;g.add(m);return m});
-    const puff=ring(g,new T.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:.7,depthWrite:false}),0,.05,0,.3,.05);puff.rotation.x=-Math.PI/2;puff.castShadow=false;
+    const puff=fxRing(g,new T.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:.7,depthWrite:false}),0,.05,0,.3,.05);puff.rotation.x=-Math.PI/2;puff.castShadow=false;
     g.visible=false;return {g,b,shadow,bits,puff};
   });
   const blasts=bombBlasts(scene,4,.46);

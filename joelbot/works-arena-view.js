@@ -202,6 +202,7 @@ export function worksArenaView(room,live,d){
     if(!left?.isMesh||!right?.isMesh)return;
     firstEdge.add(left);lastEdge.add(right);
   },'0.582.0-dev');
+  let railTemplate;
   for(const [edge,baseZ,s] of [[firstEdge,tz0,1],[lastEdge,tz1,-1],[split,G.z,-1]]){
     for(let j=0;j<11;j++){
       const h=20.33+j*.65,drift=Math.cos(3.8*j+s*2),seed=j+(s>0?17:edge===split?7:3);
@@ -214,6 +215,9 @@ export function worksArenaView(room,live,d){
       if(j===3||j===8){
         const v=j===3?-1:1;
         const rail=group(edge,145.08,h,z);
+        rail.rotation.x=s*.98+v*.18;rail.rotation.y=-s*.26;
+        if(railTemplate)part(rail,railTemplate.geometry,railTemplate.material.clone());
+        else{
         let x=0,a=0;
         for(let k=0;k<7;k++){
           const phi=.18+k*.42,dx=.21*Math.cos(phi),da=-.21*Math.sin(phi);
@@ -222,8 +226,8 @@ export function worksArenaView(room,live,d){
           box(rail,0xe2e0c6,x+dx/2,a+da/2,.154,.225,.092,.026).rotation.z=-phi;
           x+=dx;a+=da;
         }
-        rail.rotation.x=s*.98+v*.18;rail.rotation.y=-s*.26;
-        bake(rail);
+        railTemplate=bake(rail);
+        }
       }
       if(j%3===1)box(edge,0x86a3aa,145.33,h+.18,z-s*.14,.87,.065,.12).rotation.y=s*.66;
     }

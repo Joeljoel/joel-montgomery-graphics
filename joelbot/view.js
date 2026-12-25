@@ -19,7 +19,7 @@ import {moveTrails} from './motion.js?v=0.863.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1054.0-dev-style1161-hull1162';
 import {finalePose,finaleStage} from './completion-view.js?v=0.742.0-dev';
-import {propulsion} from './thrust.js?v=0.653.0-dev';
+import {propulsion} from './thrust.js?v=0.1175.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.918.0-dev';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.699.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -32,10 +32,10 @@ import {robot,part,ring,rod,bake} from './models.js?v=0.1172.0-dev';
 // Share the same immutable patrol kit loader used by the park and opening cuts.
 // Per-actor shell materials, transforms, and animation state remain private.
 import {patrol} from './models.js?v=0.1155.0-dev';
-import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1050.0-dev';
+import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1173.0-dev';
 import {bossEffects} from './boss-view.js?v=0.1156.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.1156.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.1156.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.1176.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
@@ -79,11 +79,14 @@ function collectibles(scene,items){
 function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyParents){
   const dots=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial(),300);
   dots.frustumCulled=false;
+  // Allow the original first submit to warm the shader; skip empty draws thereafter.
+  let dotsPrimed=false;dots.onAfterRender=()=>{dotsPrimed=true};
   const tmp=new T.Object3D(),color=new T.Color();
   scene.add(dots);
   const wash=summitWash();
+  const rippleRing=new T.TorusGeometry(1,.02,10,36);
   const circles=Array.from({length:6},()=>{
-    const m=ring(scene,new T.MeshBasicMaterial({color:0xffffff,transparent:true,depthWrite:false}),0,0,0,1,.02);
+    const m=part(scene,rippleRing,new T.MeshBasicMaterial({color:0xffffff,transparent:true,depthWrite:false}),0,0,0);
     m.castShadow=false;m.rotation.x=Math.PI/2;return m;
   });
   // Reuse a small set of camera-facing flashes, including on fast coin runs.
@@ -180,7 +183,7 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyPar
       dot(player.x-player.vx*a*.038+Math.sin(i)*.21,player.y+.4+a*.2,player.z-player.vz*a*.038,.03+i%3*.013,0xb2ffff);
     }
     for(let i=flashCount;i<flashes.length;i++)for(const m of flashes[i])m.visible=false;
-    dots.count=n;
+    dots.count=n;dots.visible=n>0||!dotsPrimed;
     if(n){uploadPackedPrefix(dots.instanceMatrix,n);if(dots.instanceColor)uploadPackedPrefix(dots.instanceColor,n)}
     circles.forEach((m,i)=>{
       const o=i?ripples[i-1]:s.impact;
@@ -313,7 +316,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1120.0-worldB-rail1163';
 import {slideParkView} from './demo.js?v=0.1120.0-dev-rail1163';

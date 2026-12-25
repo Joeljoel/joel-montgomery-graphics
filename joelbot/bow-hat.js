@@ -21,7 +21,7 @@ export function bowHats(parent,capacity){
     const hat=asset.getObjectByName('PipHat');
     if(!hat?.isMesh||!hat.geometry.attributes.color)return;
     far=new T.InstancedMesh(hat.geometry,hat.material.clone(),capacity);
-    far.name='Crowd far bow hats';far.receiveShadow=true;far.frustumCulled=false;far.count=0;
+    far.name='Crowd far bow hats';far.receiveShadow=true;far.frustumCulled=false;far.count=0;far.userData.emptyPrimed=false;far.onAfterRender=()=>{far.userData.emptyPrimed=true};
     far.instanceMatrix.setUsage(T.DynamicDrawUsage);
     parent.add(far);model=hat;
   }
@@ -47,7 +47,7 @@ export function bowHats(parent,capacity){
     },
     flush(){
       if(!far)return;
-      far.count=count;
+      far.count=count;far.visible=count>0||!far.userData.emptyPrimed;
       if(count)uploadGuestPrefix(far.instanceMatrix,count);
     }
   };

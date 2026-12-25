@@ -376,6 +376,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   for(const s of [-1,1]){box(hinge,navyDark,0,24,s*(dw/2-.1),.3,2.2,.25).rotation.y=s*.7;box(hinge,yellow,.1,28.5,s*(dw/2-.1),.3,1.4,.22).rotation.y=-s*.5}
   bake(hinge);
   // ---------- hinged rail-edge grating (transparent, framed) ----------
+  const panelFrames=new Map();
   const panels=B.panels.map(b=>{
     const x0=b.x0,x1=b.x1,len=b.hinge-20,wd=x1-x0;
     const pivot=group(live,(x0+x1)/2,b.kind2==='riser'?20:b.hinge,-6.29);
@@ -384,13 +385,16 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     // hanging supply lines. It reaches the same sill at the same beat.
     const nested=b.x0<99&&b.x1>99;
     function section(parent,len){
-    const body=group(parent);
+    const body=group(parent),key=[wd,len].join("/"),prior=panelFrames.get(key);
+    if(prior)part(body,prior.geometry,prior.material.clone());
+    else{
     box(body,navyDark,0,-len+.12,0,wd,.24,.16);box(body,navyDark,0,-.12,0,wd,.24,.16);
     for(const s of [-1,1])box(body,navyDark,s*(wd/2-.1),-len/2,0,.2,len,.16);
     for(let x=-wd/2+.6;x<wd/2-.3;x+=.6)box(body,steel,x,-len/2,0,.05,len-.3,.05);
     for(let y=-1.2;y>-len+.4;y-=1.2)box(body,steel,0,y,0,wd-.3,.05,.05);
     box(body,yellow,0,-len+.05,0,wd,.1,.18);
-    bake(body);
+    panelFrames.set(key,bake(body));
+    }
     const pane=part(parent,new T.BoxGeometry(wd-.35,len-.4,.03),new T.MeshPhongMaterial({color:glass,transparent:true,opacity:.22,depthWrite:false,shininess:80}),0,-len/2,0);
     pane.castShadow=false;pane.renderOrder=2;
     }
