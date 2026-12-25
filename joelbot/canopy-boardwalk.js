@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {restPlanter} from './canopy-rest-planter.js?v=0.1098.0-dev';
 
 // Atlas bands 0–7 run across the walk. Keep the cut ends, risers and iron
 // collars in the same draw as the planks and bearer assembly.
@@ -39,6 +40,7 @@ export function canopyBoardwalks(parent,canopy){
         palette.colorSpace=T.SRGBColorSpace;palette.needsUpdate=true;
         const planting=new T.MeshStandardMaterial({map:palette,roughness:.94,side:T.DoubleSide});
         for(const [old,m] of parts){
+          if(m.name==='Timber_pavilion'){const kit=m.geometry;m.geometry=restPlanter(kit);if(m.geometry!==kit)kit.dispose()}
           m.material=m.name==='Timber_planters'?planting:material;m.receiveShadow=true;m.castShadow=false;old.parent.add(m);old.removeFromParent();
           old.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
         }

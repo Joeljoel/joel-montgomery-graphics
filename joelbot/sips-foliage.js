@@ -49,12 +49,14 @@ function leaf(out,root,run,face,long,half,bow,sweep,dome=0,back=false){
   }
 }
 // Leaves over a unit ball, split by tone.
-function clump(count,seed){
+// wall: leave out leaves on the far side, for clumps seated against rock (local +Z faces the plaza).
+function clump(count,seed,wall=false,grow=1){
   const tones=Array.from({length:TONES},empty),dir=new T.Vector3(),run=new T.Vector3(),side=new T.Vector3();
   for(let k=0;k<count;k++){
     const wild=Math.sin(k*12.9+seed*7.3),age=Math.sin(k*5.7+seed*3.1);
     const y=.97-1.72*(k+.5)/count,ring=Math.sqrt(1-y*y),a=k*GOLD+seed*1.7;
     dir.set(Math.cos(a)*ring,y,Math.sin(a)*ring);
+    if(wall&&dir.z<-.15)continue;
     run.set(dir.x,-.5-.45*ring,dir.z);
     run.addScaledVector(dir,-run.dot(dir)).normalize();
     side.crossVectors(run,dir);
@@ -63,25 +65,25 @@ function clump(count,seed){
     run.addScaledVector(dir,.24+.12*age).normalize();
     const face=dir.clone();
     face.addScaledVector(run,-dir.dot(run)).normalize();
-    const long=.66+.1*age,root=dir.clone().multiplyScalar(.69+.05*wild);
+    const long=(.66+.1*age)*grow,root=dir.clone().multiplyScalar(.69+.05*wild);
     leaf(tones[(k*2+(wild>.3?1:0))%TONES],root,run,face,long,long*(.37+.045*wild),.2,.1*age,.7);
   }
   return tones.map(geometry);
 }
 // Three leaves hanging off a runner, in the space of one old bead. Local +Z faces the plaza.
-function sprig(seed){
+function sprig(seed,back=true){
   const out=empty();
   for(let j=-1;j<=1;j++){
     const w=Math.sin(seed*4.1+j*2.7),a=j*.82+.18*w;
     const run=new T.Vector3(Math.sin(a),-Math.cos(a),.22+.1*w).normalize(),face=new T.Vector3(.3*j,.25,1);
     face.addScaledVector(run,-face.dot(run)).normalize();
-    leaf(out,new T.Vector3(.12*j,.75-.12*Math.abs(j),j?.1:.26),run,face,1.75+.25*w,.56+.06*w,.16,.08*j,0,true);
+    leaf(out,new T.Vector3(.12*j,.75-.12*Math.abs(j),j?.1:.26),run,face,1.75+.25*w,.56+.06*w,.16,.08*j,0,back);
   }
   return geometry(out);
 }
-function blade(){
+function blade(back=true){
   const out=empty();
-  leaf(out,new T.Vector3(0,-1,0),new T.Vector3(0,1,0),new T.Vector3(0,0,1),2,1.2,.5,0,0,true);
+  leaf(out,new T.Vector3(0,-1,0),new T.Vector3(0,1,0),new T.Vector3(0,0,1),2,1.2,.5,0,0,back);
   return geometry(out);
 }
 
@@ -114,4 +116,45 @@ export function sipsFoliage(batch,greens){
     m.removeFromParent();
   }
   return count;
+}
+
+// Five folded petals around the old centre bead, no wider than the ring of beads they replace.
+function flower(seed){
+  const out=empty();
+  for(let k=0;k<5;k++){
+    const a=k*Math.PI*.4+seed*.9,run=new T.Vector3(Math.cos(a),Math.sin(a),.3).normalize(),face=new T.Vector3(0,0,1);
+    face.addScaledVector(run,-face.dot(run)).normalize();
+    leaf(out,new T.Vector3(.03*Math.cos(a),.03*Math.sin(a),-.07),run,face,.235,.098,.3,0);
+  }
+  return geometry(out);
+}
+// The ledges beside the Palm flume mouths (the plazaBluffs run at 148-161 degrees). Same places and sizes
+// as the seeded lumps. Skyline crowns, trunks and all stone are left alone, and it joins the same bake.
+export function flumeFoliage(batch,greens){
+  const clumps=Array.from({length:VARIANTS},(_,i)=>clump(10,i+5,true,1.25)),sprigs=Array.from({length:VARIANTS},(_,i)=>sprig(i,false));
+  const spear=blade(false),core=new T.IcosahedronGeometry(.8),blooms=[0,1,2].map(flower);
+  const known=new Set([...greens,0x277447]),olive=new T.Color(0x3f6b2c),c=new T.Color();
+  const paint=(hex,mix,gain)=>c.setHex(hex).lerp(olive,mix).multiplyScalar(gain).getHex();
+  let n=0,petal=0;
+  for(const m of [...batch.children]){
+    const hex=m.material?.color?.getHex(),type=m.geometry?.type;
+    const put=(geo,color,grow=1)=>{
+      const q=part(batch,geo,color);
+      q.position.copy(m.position);q.rotation.copy(m.rotation);q.scale.copy(m.scale).multiplyScalar(grow);
+      return q;
+    };
+    if(hex===0xff5742||hex===0xffb315){petal=hex;m.removeFromParent();continue}
+    // Each centre bead follows its own five petals and stays as the eye of the flower.
+    if(hex===0xffec7b){put(blooms[n%3],petal).scale.setScalar(1);continue}
+    if(!known.has(hex)||type==='SphereGeometry')continue;
+    const i=n++;
+    if(type==='OctahedronGeometry'){
+      if(m.scale.x<m.scale.y*.4)put(spear,paint(hex,.3,.95));
+      else put(sprigs[i%VARIANTS],paint(hex,.34,.88+.2*Math.sin(i*2.1)),1.12);
+    }else{
+      put(core,paint(hex,.4,.5));
+      clumps[i%VARIANTS].forEach((geo,t)=>put(geo,paint(hex,[.36,.28,.2][t],[.9,1.12,1.38][t])));
+    }
+    m.removeFromParent();
+  }
 }

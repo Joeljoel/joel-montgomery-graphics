@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {drainGrate} from './drain-grate.js?v=0.1101.0-dev';
 
 // The exported parts are in local pivot space. Reuse the room's existing
 // animation anchors and batch by optical finish, never by individual bolt.
@@ -17,7 +18,7 @@ export function pressureKit(room,finish){
       display.name='Pressure machinery';
       kit.updateMatrixWorld(true);
       for(const [name,places] of modules){
-        const source=kit.getObjectByName(name);
+        const source=name==='Drain'?drainGrate():kit.getObjectByName(name);
         if(!source)throw Error('Missing '+name);
         const finishes=[[],[]];
         source.traverse(child=>{
