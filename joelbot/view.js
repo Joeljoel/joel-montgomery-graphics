@@ -1798,7 +1798,43 @@ export function createView(game){
       ?-compassHeading():NaN;
   }
   async function prepareWorld(){if(game.demo?.greybox&&!shell)shell=await greyboxViewAsync(scene,game.demo,player,water,finishAsset,warmGhost)}
-  return {resize,draw,prepareWorld,menu:{canvas,draw:menuDraw},warmPool:true,compassHeading,screenPoint,scrubBearing,
+  // Warm only the actual first posed view. Let the GPU link its programs in parallel
+  // before the normal render validates shaders and uploads the visible buffers.
+  let firstCapture=null;
+  function captureStartupPose(pose){
+    if(!renderer.getContext().getExtension('KHR_parallel_shader_compile'))return false;
+    const draw=renderer.render;let captured=false;
+    renderer.render=function(world,cam){
+      if(world!==scene||cam!==camera)return draw.call(this,world,cam);
+      scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+      const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      const eligible=[];scene.traverseVisible(o=>{
+        if((o.isMesh||o.isLine||o.isPoints||o.isSprite)&&o.material&&o.layers.test(camera.layers)&&
+           (!o.frustumCulled||(o.isSprite?frustum.intersectsSprite(o):frustum.intersectsObject(o))))eligible.push(o);
+      });
+      firstCapture={eligible,camera:camera.clone()};captured=true;
+    };
+    try{pose()}finally{renderer.render=draw}
+    return captured;
+  }
+  async function compileStartupPose(){
+    if(!firstCapture)return;
+    const {eligible,camera:cam}=firstCapture;firstCapture=null;
+    const group=new T.Group();
+    group.traverse=fn=>{for(const o of eligible)fn(o)};
+    const before=renderer.info.programs.length;
+    renderer.compile(group,cam,scene);
+    const programs=renderer.info.programs.slice(before).filter(p=>typeof p.isReady==='function');
+    const deadline=performance.now()+650;
+    let pending=programs;
+    while(pending.length&&!renderer.getContext().isContextLost()){
+      pending=pending.filter(p=>!p.isReady());
+      if(!pending.length||performance.now()>=deadline)break;
+      await new Promise(resolve=>setTimeout(resolve,12));
+    }
+  }
+
+  return {resize,draw,prepareWorld,captureStartupPose,compileStartupPose,menu:{canvas,draw:menuDraw},warmPool:true,compassHeading,screenPoint,scrubBearing,
     nookActive:id=>nookActive&&nookReset===id,
     nookSettled:()=>nookTime===1};
 }

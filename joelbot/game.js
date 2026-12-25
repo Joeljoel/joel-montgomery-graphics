@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1102.0-dev';
+const buildVersion='0.1104.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -5719,6 +5719,14 @@ async function startGame(createView,sceneReady){
     if(demo.greybox){
       player.x=cx=demo.origin;player.y=8;cy=8.85;player.z=cz=20;angle=0;
     }else{player.x=cx=-80;player.y=0;cy=.85;player.z=cz=60;angle=0;}
+    if(demo.greybox&&globalThis.joelTitle?.active){
+      try{
+        if(view.captureStartupPose?.(()=>render(0))){
+          await startupFrame();
+          await view.compileStartupPose?.();
+        }
+      }catch(error){console.warn('Optional first-view shader warmup',error)}
+    }
     render(0);
     Object.assign(player,{x:keep.x,y:keep.y,z:keep.z});cx=keep.cx;cy=keep.cy;cz=keep.cz;angle=keep.angle;
   }
@@ -5729,6 +5737,7 @@ async function startGame(createView,sceneReady){
     // The menu backdrop is this park through its own camera, once it is ready.
     title.bindStage?.(async()=>(await import('./title-scene.js?v=0.828.0-dev-hub1')).titleStage({view,clock:()=>waterClock,allowed:()=>!demo?.opening?.playing}));
     title.ready(async (choice,transition)=>{
+      const firstCheckpoint=!returningToTitle;
       if(returningToTitle){
         // Re-enter through the real saved checkpoint, with no stale combat or
         // test state; retain current options and the already-warmed renderer.
@@ -5743,9 +5752,14 @@ async function startGame(createView,sceneReady){
       paused=true;previous=accumulator=0;
       clearTouches();keys.clear();physicalKeys.clear();padStop();gamepad.baseline=true;
       const readyAt=performance.now(),minUntil=Math.max((transition?.clickedAt??readyAt)+1500,readyAt+900),maxUntil=Math.max(minUntil,readyAt+2200);
-      let lastDone=-1,quietAt=readyAt;
+      let lastDone=-1,quietAt=readyAt,warmCheckpoint=firstCheckpoint&&demo?.greybox;
       for(;;){
         await startupFrame();
+        if(warmCheckpoint){
+          warmCheckpoint=false;
+          try{if(view.captureStartupPose?.(()=>render(0)))await view.compileStartupPose?.()}
+          catch(error){console.warn('Optional checkpoint shader warmup',error)}
+        }
         render(0);
         const now=performance.now(),loads=globalThis.joelParkAssets,done=loads?.done??0;
         if(done!==lastDone){quietAt=now;lastDone=done}
