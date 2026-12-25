@@ -167,5 +167,5 @@ export function worksUpperWall(parent){
   const mesh=new T.Mesh(geo,new T.MeshPhongMaterial({map:wear(),vertexColors:true,shininess:22,specular:0x2b3238}));
   mesh.name='Filter Works · jump room wall lining';
   mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;
-  parent.add(mesh);
+  parent.add(mesh);return mesh;
 }

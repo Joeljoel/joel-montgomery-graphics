@@ -52,6 +52,13 @@ export function chaseEffects(scene,station,finish,opts={}){
   // The robot.
   const root=group(scene);
   const body=group(root);
+  // Hidden presentation roots are not submitted by the colour or shadow
+  // passes. Visible rigs keep the ordinary update; explicit world-matrix
+  // queries still use updateWorldMatrix and are unaffected.
+  for(const rig of [root,body])rig.updateMatrixWorld=function(force){
+    if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force);
+  };
+
   const legs=[];
   for(const [x,z] of [[-2.3,-1.7],[2.3,-1.7],[-2.3,1.6],[2.3,1.6]]){
     const leg=group(body,x,0,z);box(leg,maroon2,0,.5,0,.95,1.0,1.0,.2);box(leg,yellow,0,.1,.1,1.3,.26,1.4,.1);legs.push(leg);

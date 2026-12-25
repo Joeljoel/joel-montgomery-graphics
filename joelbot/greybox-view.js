@@ -37,10 +37,10 @@ import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1013.0-fil
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1008.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.920.0-dev';
-import {worksUpperWall} from './works-upper-wall.js?v=0.1060.0-dev';
+import {worksUpperWall} from './works-upper-wall.js?v=0.1064.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.959.0-staticupload';
+import {worksChaseView} from './works-chase-view.js?v=0.1067.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.1032.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
@@ -66,6 +66,7 @@ import {ridgeFlowers} from './ridge-flowers.js?v=0.1038.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
 import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.883.0-hubcorner1';
 import {sipsRock} from './sips-rock.js?v=0.824.0-gapwest1';
+import {sipsFoliage} from './sips-foliage.js?v=0.1065.0-dev';
 import {lagoonTrim} from './lagoon-trim.js?v=0.580.0-dev';
 import {bayDetail} from './bay-detail.js?v=0.173.0-dev';
 import {terraceBloom} from './terrace-bloom.js?v=0.173.0-dev';
@@ -675,8 +676,10 @@ function plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
       }
     }
     if(base===7.65){batch.removeFromParent();continue}
+    if(sips)sipsFoliage(batch,greens);
     const ledges=bake(batch,shore?'Wave Pool beach and under-water shoulders':lift?'Lift terrace exposed ledges':'Plaza planted rock face');
     ledges.castShadow=false;
+    if(sips)ledges.material.specular?.setHex(0x0b0e08);
     const bakedLedgeVertexCount=ledges.geometry.attributes.position.count;
     if(!shore&&((lift&&bakedLedgeVertexCount===31344)||(!lift&&bakedLedgeVertexCount===31224)))indexStaticStone(ledges);
     if(retire){
@@ -4406,7 +4409,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     yield;for(const cell of cells.values()){
       yield;const m=bake(cell,'Canopy Court rocky outcrops, bluffs and seams');
-      yield;indexStaticStone(m,m?.geometry.attributes.position.count===121872?125000:100000);
+      yield;indexStaticStone(m,m?.geometry.attributes.position.count===135936?140000:m?.geometry.attributes.position.count===121872?125000:100000);
     }
   }
   // Culvert: concrete headwall in the north rim, one big pipe at bed level, fractured plugs released on the
@@ -6103,7 +6106,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   // Cables use world positions. Only the fixtures and moving assemblies use room coordinates.
   yield;const updateGallery=pumpGalleryView(room,group(live,dx,0,dz),supply,d,player,scene,finishAsset);
   yield;const bakedWorksRoomStaticMesh=bake(room);
-  yield;if([74064,91560].includes(bakedWorksRoomStaticMesh?.geometry.attributes.position.count))indexStaticStone(bakedWorksRoomStaticMesh);
+  yield;if([74064,91560,106140].includes(bakedWorksRoomStaticMesh?.geometry.attributes.position.count))indexStaticStone(bakedWorksRoomStaticMesh,140000);
   yield;worksDaylight(g,d);
   yield;{yield;const Rc=d.feed.recess,fx=Rc.x+.98,mz=-47.2;   // clear of the strata ledges
    yield;d.levels.forEach((y,i)=>{if(!i)return;
@@ -6165,7 +6168,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         if(old){old.removeFromParent();old.geometry.dispose()}
       }
       closeHold.removeFromParent();closeHold.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
-    },'gap-west-a2');
+    },'0.1063.0-dev');
   },'0.585.0-dev');
   // The flow: a tapering tube on the real ballistic arc from inside the mouth down to the current water (or the dry
   // floor). It grows out of the mouth at the Pump 1 activation beat; a restored save starts with it already running.
@@ -8883,7 +8886,7 @@ function pressureLineView(g,live,d,hardware,player){
     });
   }
   updates.push(worksPitView(live,w,vaporBank,player,O));
-  worksUpperWall(live);
+  const upperWall=worksUpperWall(live);if(upperWall?.geometry.attributes.position.count===79344)indexStaticStone(upperWall);
   // Upper floor fixtures: ram rod housings, the scrape beams, the bulkhead
   // beside the lift, strip lamps and the open roof trusses.
   {
@@ -9086,7 +9089,7 @@ function pressureLineView(g,live,d,hardware,player){
   fixed.updateMatrixWorld(true);
   const pieces=[];fixed.traverse(m=>{if(m.isMesh)pieces.push(m)});
   for(const mesh of pieces)fixed.attach(mesh);
-  const lineBake=bake(fixed);if(lineBake)indexStaticStone(lineBake);
+  const lineBake=bake(fixed);if(lineBake)indexStaticStone(lineBake,lineBake.geometry.attributes.position.count===130620?135000:100000);
   const rams=w.rams.map(b=>{
     const ram=group(live,b.x-O,0,(b.z-offsetZ));
     ram.rotation.y=-Math.PI/2;
