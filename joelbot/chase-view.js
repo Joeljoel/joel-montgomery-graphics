@@ -2,7 +2,7 @@ import {bossPlate} from './boss-rigid-geometry.js?v=0.1156.0-dev';
 import {serviceBay} from './chase-bay.js?v=0.622.0-dev';
 import {amberSpill} from './chase-amber.js?v=0.409.0-dev';
 import {oilSpill} from './chase-oil.js?v=0.589.0-dev';
-import {loadCrawler} from './crawler-art.js?v=0.622.0-dev';
+import {loadCrawler} from './crawler-art.js?v=0.1236.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 // COMBAT-TEST 03 view: the lumbering Filter Works claw-arm robot, corridor dressing (start line, distance chevrons, service deck)
 // and the claw-swing warning zone. Reads chase.js state only. Local +z is the direction the robot drags itself (toward the exit).

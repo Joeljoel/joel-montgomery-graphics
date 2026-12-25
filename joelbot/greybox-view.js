@@ -43,15 +43,15 @@ import {worksPitView} from './works-pit-view.js?v=0.1095.0-dev';
 import {worksUpperWallSteps} from './works-upper-wall.js?v=0.1131.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.1115.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.1176.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.1176.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.1176.0-dev-accessors1236';
 import {dressSummit} from './summit-footings.js?v=0.1216.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
 import {palmGardenBuild} from './palm-garden.js?v=0.1202.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawnSteps,raftKerb} from './palm-lawn.js?v=0.1133.0-dev';
-import {loadPalmGateway} from './palm-gateway.js?v=0.1172.0-dev';
-import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
+import {loadPalmGateway} from './palm-gateway.js?v=0.1172.0-dev-accessors1236';
+import {scrubArt} from './scrub-art.js?v=bruiser-soap-1-accessors1236';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev-style1161-hull1162';
 import {summitModelSteps,bowlJets,laceInlet} from './orange-bowl.js?v=0.1125.0-dev';
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
@@ -79,7 +79,7 @@ import {beachStone} from './beach-stone.js?v=0.491.0-dev';
 import {trailStone} from './trail-stone.js?v=0.491.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.491.0-dev';
 import {openingMontage} from './opening-montage.js?v=0.1152.0-dev-style1161-hull1162';
-import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev-style1161-hull1162-patrol1230';
+import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev-style1161-hull1162-patrol1230-accessors1236';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.1152.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.1199.0-dev';
@@ -93,7 +93,7 @@ import {palmDeck,DECK_FINISH} from './palm-deck.js?v=0.1093.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.986.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
 import {hubFlumeRock} from './hub-flume-rock.js?v=0.1053.0-dev';
-import {canopyUnderstory} from './canopy-understory.js?v=0.1222.0-dev';
+import {canopyUnderstory} from './canopy-understory.js?v=0.1222.0-dev-farDraw1237';
 import {canopyView} from './canopy-lod.js?v=0.1195.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.1192.0-dev';
@@ -124,9 +124,9 @@ import {crowdView,viewCamera} from './crowd.js?v=0.1180.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.1182.0-dev-patrol';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1120.0-dev-rail1163-power1228';
-import {palm,sunWheelFrame} from './world.js?v=0.1120.0-worldA-rail1163-power1228';
-import {sunWheelCars} from './wheel-cars.js?v=0.1120.0-dev-rail1163-wheel1164-power1228';
+import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1120.0-dev-rail1163-power1228-accessors1235';
+import {palm,sunWheelFrame} from './world.js?v=0.1120.0-worldA-rail1163-power1228-accessors1235';
+import {sunWheelCars} from './wheel-cars.js?v=0.1120.0-dev-rail1163-wheel1164-power1228-accessors1235';
 
 
 
@@ -1310,7 +1310,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     parkAsset('CourtPicnic',model=>{
       picnicSource=model;
       for(const apply of picnicWaiters.splice(0))schedulePicnic(apply);
-    },'0.618.0-dev');
+    },'0.1236.0-dev');
   }
   function schedulePicnic(install){
     const trace=null;
@@ -7925,7 +7925,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   };
   yield;shell.tutorialOccluders=()=>d.active&&live.visible?tutorialProof():null;
   yield;shell.pondOccluders=()=>d.active&&live.visible?pondSpineProof():null;
-  yield;shell.chooseSpatial=(camera,renderer)=>{if(d.active){d.pools.wave.waves.opticsPilot?.drawRange(camera);chooseSpatialBatches([...railCells,shellCells],camera,scene,renderer)}};
+  yield;shell.chooseSpatial=(camera,renderer)=>{if(d.active){under.chooseFar?.(camera);d.pools.wave.waves.opticsPilot?.drawRange(camera);chooseSpatialBatches([...railCells,shellCells],camera,scene,renderer)}};
   yield;galleryOccluders.sort((a,b)=>a.z-b.z);
   yield;shell.wallOccluders=()=>d.active&&g.visible&&galleryOccluders.length===2&&galleryOccluders.every(w=>!w.b.broken)&&
       shellBake?.parent===g&&(shellBake.visible||shellCells?.parent===g&&shellCells.visible)&&

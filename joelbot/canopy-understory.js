@@ -48,10 +48,46 @@ function mergePlantCell(parts){
   let g=null;try{for(const p of parts)p.setIndex(null);g=mergeGeometries(parts)}finally{parts.forEach((p,i)=>p.setIndex(old[i]))}
   if(g)g.setIndex(new T.BufferAttribute(indices,1));return g;
 }
+// Far low foliage already has one static indexed silhouette per cell. Share
+// one combined attribute buffer and draw only the exact original visible cell
+// indices in one call; never alter the near LOD, material, or shadow reception.
+function farLowBatch(cells,kit,material){
+  if(cells.length<8||material.transparent||cells.some(c=>!c.far.geometry.index||c.far.castShadow||!c.far.receiveShadow||c.far.material!==material||c.far.position.lengthSq()||c.far.geometry.groups.length||!c.far.geometry.boundingSphere))return null;
+  const g=mergeGeometries(cells.map(c=>c.far.geometry),false);if(!g?.index)return null;
+  const source=g.index.array,draw=new source.constructor(source.length),attr=new T.BufferAttribute(draw,1).setUsage(T.DynamicDrawUsage);
+  let offset=0;
+  for(const c of cells){
+    const old=c.far.geometry,n=old.index.count,geo=new T.BufferGeometry();
+    for(const [name,a] of Object.entries(g.attributes))geo.setAttribute(name,a);
+    geo.setIndex(new T.BufferAttribute(source.subarray(offset,offset+n),1));
+    geo.boundingSphere=old.boundingSphere.clone();geo.boundingBox=old.boundingBox?.clone()??null;
+    c.far.geometry=geo;c.start=offset;c.end=offset+n;c.wantFar=false;offset+=n;
+    old.dispose();
+  }
+  if(offset!==source.length)throw Error('Understory far index length');
+  g.setIndex(attr);g.setDrawRange(0,0);const mesh=new T.Mesh(g,material);mesh.name='Understory far low combined exact draw';mesh.castShadow=false;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.visible=false;kit.add(mesh);
+  const f=new T.Frustum(),mat=new T.Matrix4(),world=new T.Matrix4(),bounds=cells.map(()=>new T.Sphere()),prior=new Uint8Array(cells.length),next=new Uint8Array(cells.length);let valid=false,worldValid=false;
+  return camera=>{
+    if(!camera){mesh.visible=false;for(const c of cells)c.far.visible=c.wantFar;valid=false;return}
+    camera.updateMatrixWorld();kit.updateWorldMatrix(true,false);
+    mat.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    if(!mat.elements.every(Number.isFinite)||!kit.matrixWorld.elements.every(Number.isFinite)){mesh.visible=false;for(const c of cells)c.far.visible=c.wantFar;valid=worldValid=false;return}
+    f.setFromProjectionMatrix(mat);
+    if(!worldValid||!world.equals(kit.matrixWorld)){world.copy(kit.matrixWorld);for(let i=0;i<cells.length;i++)bounds[i].copy(cells[i].far.geometry.boundingSphere).applyMatrix4(world);worldValid=true;}
+    let changed=!valid;
+    for(let i=0;i<cells.length;i++){
+      const c=cells[i];c.far.visible=false;
+      next[i]=Number(c.wantFar&&f.intersectsSphere(bounds[i]));if(next[i]!==prior[i])changed=true;
+    }
+    if(changed){let n=0;for(let i=0;i<cells.length;i++)if(next[i]){const c=cells[i];draw.set(source.subarray(c.start,c.end),n);n+=c.end-c.start}
+      prior.set(next);valid=true;g.setDrawRange(0,n);if(n){attr.clearUpdateRanges();attr.addUpdateRange(0,n);attr.needsUpdate=true}}
+    mesh.visible=g.drawRange.count>0;
+  };
+}
 export function canopyUnderstory(live){
   const items=[],fallback=new T.Group();fallback.name='Understory fallback';live.add(fallback);
   const cells=[],m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),p=new T.Vector3(),s=new T.Vector3();
-  let installed=false,tiers=null;const last=new T.Vector3(Infinity,0,0);
+  let installed=false,tiers=null,chooseFar=null;const last=new T.Vector3(Infinity,0,0);
   return {
     items,
     // key: Fern Aroid Bush Tuft Bloom, trees Shade Broad Tier. sy: vertical scale (defaults to s).
@@ -140,6 +176,7 @@ export function canopyUnderstory(live){
           far.visible=false;
           cells.push({mesh,far,radius,centre:center.clone().add(live.position)});
         }
+        if(cells.length){await yieldSlice();chooseFar=farLowBatch(cells,kit,material);}
         // The tapered infill between the two plank fans shares the cedar deck height.
         const closing=lib.getObjectByName('Scribe');
         if(closing)kit.add(closing);
@@ -159,9 +196,10 @@ export function canopyUnderstory(live){
       last.copy(eye);
       for(const c of cells){
         c.mesh.visible=Math.hypot(c.centre.x-eye.x,c.centre.z-eye.z)-c.radius<BED[1]+1;
-        c.far.visible=!c.mesh.visible;
+        c.wantFar=!c.mesh.visible;c.far.visible=chooseFar?false:c.wantFar;
       }
     },
+    chooseFar(camera){chooseFar?.(camera)},
     get stats(){const n={};for(const it of items)n[it.key]=(n[it.key]||0)+1;return {items:n,cells:cells.length,installed}}
   };
 }

@@ -265,7 +265,7 @@ export function shutdown(parent,d,cast){
       if(key==='Hook'&&x<0)m.scale.x*=-1;
       claw.add(m);
     }
-  },'0.414.0-dev');
+  },'0.1236.0-dev');
   const up=new T.Vector3(0,1,0),a=new T.Vector3(),b=new T.Vector3(),axis=new T.Vector3();
   const segment=new T.CylinderGeometry(.079,.079,1,7),rubber=new T.MeshStandardMaterial({color:0x252830,roughness:.9});
   const actors=openingCableIds.map((id,i)=>{

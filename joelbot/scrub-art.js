@@ -209,7 +209,7 @@ export function scrubArt(parent,d,warmGhost){
     soap.update(s);
     if(!requested&&(root.visible||d.evac.pending||d.opening?.playing)){
       requested=true;warmGhost?.([soap.warm()]);
-      parkAsset('ScrubBruiser',model=>{if(['Bruiser','Hatch','ShoulderL','ShoulderR','ElbowL','ElbowR','BrushL','BrushR','EyeL','EyeR'].every(n=>model.getObjectByName(n))){loaded=model;if(rig?.model!==loaded)bind(loaded)}},'0.545.0-dev');
+      parkAsset('ScrubBruiser',model=>{if(['Bruiser','Hatch','ShoulderL','ShoulderR','ElbowL','ElbowR','BrushL','BrushR','EyeL','EyeR'].every(n=>model.getObjectByName(n))){loaded=model;if(rig?.model!==loaded)bind(loaded)}},'0.1236.0-dev');
     }
     if(!root.visible)return;
     if(loaded&&rig?.model!==loaded)bind(loaded);

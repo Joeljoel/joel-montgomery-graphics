@@ -108,5 +108,5 @@ export function loadCrawler(root,original,station,finish,ready){
       }
     }
     ready({update,display,head,drum,amberDrum,arms});original.visible=false;root.add(rig);
-  },'0.409.0-dev');
+  },'0.1236.0-dev');
 }

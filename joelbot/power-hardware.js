@@ -14,7 +14,7 @@ function install(run){if(model)run(model);else{
       if(!powerLocator(byName.Plug,'Tail'))throw Error('Missing plug tail');
       model=byName;
       for(const fn of awaiting.splice(0))fn(model);
-    },'0.471.0-dev');
+    },'0.1235.0-dev');
   }
 }}
 export function loadPowerHardware(style,solo,ready){

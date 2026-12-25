@@ -17,7 +17,7 @@ import {guestLighting} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
 import {disturbFilm} from './slide-flow.js?v=0.1086.0-filmC';
 import {moveTrails} from './motion.js?v=0.863.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1054.0-dev-style1161-hull1162-patrol1230';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1054.0-dev-style1161-hull1162-patrol1230-accessors1236';
 import {finalePose,finaleStage} from './completion-view.js?v=0.742.0-dev';
 import {propulsion} from './thrust.js?v=0.1175.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.918.0-dev';
@@ -34,8 +34,8 @@ import {robot,part,ring,rod,bake} from './models.js?v=0.1182.0-dev-robot';
 import {patrol} from './models.js?v=0.1182.0-dev-patrol';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1173.0-dev';
 import {bossEffects} from './boss-view.js?v=0.1156.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.1156.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.1176.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.1156.0-dev-accessors1236';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.1176.0-dev-accessors1236';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
@@ -339,10 +339,10 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177-banks1178-upload1179-gear1180-fixedindex1181-modelindex1182-basinindex1183-divide1184-wavefall1187-dividetrim1188-tight1189-shadowindex1190-staticroots1191-fountain1192-fixtureindex1193-borelight1194-canopydist1195-terrainindex1196-spatialslices1197-spatialmatrix1199-railfrustum1200-knownfrustum1201-latefrustum1202-anonymousfrustum1203-summitheight1207-courtcells1210-outletindex1214-detailindex1215-tight1216-packhash1217-maskhash1218-copy1219-arc1220-plant1221-garden1222-waveedges1223-power1228-texture1229-alias1230-waveDefault1231-waveRows1233';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177-banks1178-upload1179-gear1180-fixedindex1181-modelindex1182-basinindex1183-divide1184-wavefall1187-dividetrim1188-tight1189-shadowindex1190-staticroots1191-fountain1192-fixtureindex1193-borelight1194-canopydist1195-terrainindex1196-spatialslices1197-spatialmatrix1199-railfrustum1200-knownfrustum1201-latefrustum1202-anonymousfrustum1203-summitheight1207-courtcells1210-outletindex1214-detailindex1215-tight1216-packhash1217-maskhash1218-copy1219-arc1220-plant1221-garden1222-waveedges1223-power1228-texture1229-alias1230-waveDefault1231-waveRows1233-accessors1235-accessors1236-farDraw1237';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
-import {landView} from './world.js?v=0.1120.0-worldA-rail1163-power1228';
-import {slideParkView} from './demo.js?v=0.1120.0-dev-rail1163-power1228';
+import {landView} from './world.js?v=0.1120.0-worldA-rail1163-power1228-accessors1235';
+import {slideParkView} from './demo.js?v=0.1120.0-dev-rail1163-power1228-accessors1235';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
 import {installWaveGPU} from './wave-gpu-safety.js?v=0.1231.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
