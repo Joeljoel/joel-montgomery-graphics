@@ -4,7 +4,7 @@
 // Visual only. The front and both sides stay open for boarding and dismounting.
 import * as T from './vendor/three.module.min.js';
 import {part,box,rod,bake} from './models.js?v=0.10.0';
-import {deckMarks} from './world.js?v=0.1120.0-worldA';
+import {deckMarks} from './world.js?v=0.1120.0-worldA-rail1163';
 
 const navy=0x103866,cream=0xfff3d8,amber=0xffbd22;
 
@@ -94,18 +94,20 @@ function gondola(g,color){
   deckMarks(g,{car:0,d:4.8});
 }
 
+// The paint mask is a colour unique to the authored tub and seat rays.
 export function sunWheelCars(parent,count,colors){
   const make=()=>{const g=new T.Group();parent.add(g);return g};
-  let material;
+  const shape=make(),marker=0x010203;gondola(shape,marker);const mesh=bake(shape);parent.remove(shape);
+  const base=mesh.geometry,c=base.attributes.color,mark=new T.Color(marker),mr=Math.fround(mark.r),mg=Math.fround(mark.g),mb=Math.fround(mark.b),mask=[];
+  for(let i=0;i<c.count;i++)if(Object.is(c.getX(i),mr)&&Object.is(c.getY(i),mg)&&Object.is(c.getZ(i),mb))mask.push(i);
+  const material=mesh.material;material.shininess=48;material.specular.setHex(0x474747);
   const looks=colors.map(color=>{
-    const g=make();gondola(g,color);
-    const mesh=bake(g);parent.remove(g);
-    // One material for all cars, with the original painted gloss.
-    if(material)mesh.material.dispose();
-    else{material=mesh.material;material.shininess=48;material.specular.setHex(0x474747)}
-    mesh.material=material;mesh.name='Sun Wheel gondola';
-    return mesh;
+    const geometry=new T.BufferGeometry();for(const [k,a] of Object.entries(base.attributes))if(k!=='color')geometry.setAttribute(k,a);
+    if(base.index)geometry.setIndex(base.index);
+    const tint=new T.Color(color),paint=c.clone();
+    for(const i of mask)paint.setXYZ(i,tint.r,tint.g,tint.b);
+    geometry.setAttribute('color',paint);
+    const m=new T.Mesh(geometry,material);m.receiveShadow=mesh.receiveShadow;m.castShadow=mesh.castShadow;m.name='Sun Wheel gondola';return m;
   });
-  // Each carriage stays its own moving, independently culled group.
-  return Array.from({length:count},(_,i)=>{const c=make();c.add(looks[i%looks.length].clone());return c});
+  return Array.from({length:count},(_,i)=>{const car=make();car.add(looks[i%looks.length].clone());return car});
 }

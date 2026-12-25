@@ -124,9 +124,9 @@ import {crowdView,viewCamera} from './crowd.js?v=0.960.0-farmatrix-style1161-hul
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.1155.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1120.0-dev';
-import {palm,sunWheelFrame} from './world.js?v=0.1120.0-worldA';
-import {sunWheelCars} from './wheel-cars.js?v=0.1120.0-dev';
+import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1120.0-dev-rail1163';
+import {palm,sunWheelFrame} from './world.js?v=0.1120.0-worldA-rail1163';
+import {sunWheelCars} from './wheel-cars.js?v=0.1120.0-dev-rail1163-wheel1164';
 
 
 
@@ -1960,8 +1960,25 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   }
   // Shared inflatable hulls. The recessed riding surface sits just below the
   // padded rim, with four webbing straps and grab handles on each boat.
-  yield;const hulls=[];for(let i=0;i<CH.lanes.length;i++){
+  yield;const hulls=[];let hullPaintSource=null;
+  for(let i=0;i<CH.lanes.length;i++){
     const f=new T.Group(),c=[0xffc21a,0x1686ee,0xff7038][i];
+    // Only the padded rim differs between the three authored lane hulls.
+    // Reuse the exact indexed position/normal buffers and triangle order;
+    // keep each lane's colour attribute, material and independently culled
+    // group. The legacy builder remains the fallback for changed topology.
+    if(i>0&&i<3&&hullPaintSource){
+      const {mesh,mask}=hullPaintSource,base=mesh.geometry,geometry=new T.BufferGeometry();
+      for(const [name,attr] of Object.entries(base.attributes))if(name!=='color')geometry.setAttribute(name,attr);
+      geometry.setIndex(base.index);
+      const colour=base.attributes.color.clone(),tint=new T.Color(c);
+      for(const at of mask)colour.setXYZ(at,tint.r,tint.g,tint.b);
+      geometry.setAttribute('color',colour);
+      geometry.boundingBox=base.boundingBox?.clone()??null;
+      geometry.boundingSphere=base.boundingSphere?.clone()??null;
+      const copy=mesh.clone();copy.geometry=geometry;copy.material=mesh.material.clone();
+      f.add(copy);hulls.push(f);yield;continue;
+    }
     rod(f,navy,0,-.94,0,1.13,.92);
     rod(f,white,0,-.14,0,.91,.27);
     for(const [y,colour] of [[-.81,navy],[-.32,c]]){
@@ -1975,6 +1992,14 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       for(const t of [-.18,.18])rod(f,navy,dx-t*dz,.09,dz+t*dx,.06,.14);
     }
     const hullBake=bake(f);yield* indexRaftHull(hullBake);hulls.push(f);
+    if(i===0){
+      const g=hullBake?.geometry,p=g?.attributes.position,colour=g?.attributes.color;
+      if(g?.index?.count===21120&&p?.count===4301&&colour?.count===4301&&g.groups.length===0&&Object.keys(g.attributes).length===3&&g.attributes.normal?.count===4301){
+        const yellow=new T.Color(c),r=Math.fround(yellow.r),v=Math.fround(yellow.g),b=Math.fround(yellow.b),mask=[];
+        for(let j=0;j<colour.count;j++)if(colour.getX(j)===r&&colour.getY(j)===v&&colour.getZ(j)===b)mask.push(j);
+        if(mask.length===407)hullPaintSource={mesh:hullBake,mask};
+      }
+    }
   }
   yield;const rafts=CH.rafts.map(r=>{
     const hull=hulls[CH.lanes.indexOf(r.lane)];

@@ -52,7 +52,7 @@ const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.P
 
 // Static slide rails contain many smooth indexed tubes. Preserve their authored
 // index order and exact vertex attributes instead of expanding every face.
-function bakeRailFrame(g){
+function bakeRailFrameLegacy(g){
   const parts=[],meshes=[];
   for(const m of [...g.children]){
     if(!m.isMesh||m.material.map||m.material.isMeshBasicMaterial)continue;
@@ -69,6 +69,51 @@ function bakeRailFrame(g){
   return part(g,merged,new T.MeshPhongMaterial({vertexColors:true,shininess:50,specular:0x444444}));
 }
 
+// Assemble the indexed rail buffers directly. Transforms and Float32 rounding
+// match the original clone/apply/merge operations, including index order.
+function directRailGeometry(sources){
+  if(!sources.length)return null;
+  const plain=a=>a&&!a.isInterleavedBufferAttribute&&!a.normalized&&a.itemSize===3&&a.array instanceof Float32Array;
+  if(!sources.every(m=>{
+    const geo=m.geometry,a=geo.attributes;
+    return plain(a.position)&&plain(a.normal)&&a.position.count===a.normal.count&&
+      !Object.keys(geo.morphAttributes).length&&Object.keys(a).every(k=>['position','normal','uv','color'].includes(k))&&
+      (!geo.index||!geo.index.normalized&&!geo.index.isInterleavedBufferAttribute)&&m.material.color?.isColor;
+  }))return null;
+  let vertices=0,indices=0,maxIndex=-1;
+  for(const m of sources){
+    const geo=m.geometry,n=geo.attributes.position.count,ix=geo.index;
+    if(ix){for(let i=0;i<ix.count;i++)maxIndex=Math.max(maxIndex,vertices+ix.getX(i));indices+=ix.count}
+    else {maxIndex=Math.max(maxIndex,vertices+n-1);indices+=n}
+    vertices+=n;
+  }
+  const position=new Float32Array(vertices*3),normal=new Float32Array(vertices*3),color=new Float32Array(vertices*3),
+    index=maxIndex>=65535?new Uint32Array(indices):new Uint16Array(indices);
+  const v=new T.Vector3(),n=new T.Vector3(),matrix=new T.Matrix3();
+  let off=0,at=0,base=0;
+  for(const m of sources){
+    m.updateMatrix();const geo=m.geometry,p=geo.attributes.position,q=geo.attributes.normal,ix=geo.index,tint=m.material.color;
+    matrix.getNormalMatrix(m.matrix);
+    for(let j=0;j<p.count;j++){
+      v.fromBufferAttribute(p,j).applyMatrix4(m.matrix);
+      n.fromBufferAttribute(q,j).applyNormalMatrix(matrix);
+      position[off]=v.x;normal[off]=n.x;color[off++]=tint.r;
+      position[off]=v.y;normal[off]=n.y;color[off++]=tint.g;
+      position[off]=v.z;normal[off]=n.z;color[off++]=tint.b;
+    }
+    const length=ix?.count??p.count;
+    for(let j=0;j<length;j++)index[at++]=base+(ix?ix.getX(j):j);
+    base+=p.count;
+  }
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(position,3));geo.setAttribute('normal',new T.BufferAttribute(normal,3));geo.setAttribute('color',new T.BufferAttribute(color,3));geo.setIndex(new T.BufferAttribute(index,1));return geo;
+}
+function bakeRailFrame(g){
+  const sources=g.children.filter(m=>m.isMesh&&!m.material.map&&!m.material.isMeshBasicMaterial);
+  const merged=directRailGeometry(sources);
+  if(!merged)return bakeRailFrameLegacy(g);
+  for(const m of sources)g.remove(m);
+  return part(g,merged,new T.MeshPhongMaterial({vertexColors:true,shininess:50,specular:0x444444}));
+}
 // Sweep both the shell and the moving water along the same line as the ride.
 export const flumeFilmProfile=[[-1.42,.25],[-1,.05],[1,.05],[1.42,.25]];
 const legacyFilm=[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]];

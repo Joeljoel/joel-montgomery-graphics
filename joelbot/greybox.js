@@ -20,6 +20,10 @@ function createGreybox(){
   function shaped(x,z,w,d,h,kind,contains,thickness){
     const b=bed(x,z,w,d,h,kind,thickness);b.contains=(X,Z)=>contains(X-origin,Z);return b;
   }
+  // Only source-proven finite circles, oriented rectangles and capsules use this helper.
+  // Their exact contains predicate is enclosed by the declared rectangle.
+  function boundedShape(...args){const b=shaped(...args);b.footprintBox='authored-bounds';return b}
+  function boundedTerrainShape(...args){const b=shaped(...args);b.footprintBox='authored-terrain-bounds';return b}
   // Basin Plaza: a ground-supported circle. Radius is a greybox hypothesis (90–100 across).
   const R=48,CX=0,CZ=8,SEAM=CZ-R;
   const bankEdge=-64.3,backEdge=-119;
@@ -144,7 +148,7 @@ function createGreybox(){
   const inBay=(x,z)=>hubSdf(x,z)<0&&!inCircle(x,z)&&z>SEAM&&!inWall(x,z);
   const inHub=(x,z)=>(inCircle(x,z)||inBay(x,z))&&!inWall(x,z);
   Object.assign(bay,{sdf:hubSdf,inBay,inWall});
-  const plaza=shaped(CX,CZ,2*R,2*R,PLAZA,'hub',(x,z)=>inCircle(x,z)&&!inPool(x,z));
+  const plaza=boundedTerrainShape(CX,CZ,2*R,2*R,PLAZA,'hub',(x,z)=>inCircle(x,z)&&!inPool(x,z));
   // The bay paving: only what lies outside the circle (the rest is the plaza platform).
   const bayPaving=shaped((bay.x0-40)/2,(bay.z0+bay.z1)/2+1,-40-bay.x0+6,bay.z1-bay.z0+12,PLAZA,'hub',(x,z)=>inBay(x,z)&&!inPool(x,z));
   // Berm: a grassy ring wall (12 above the paving) with openings for the arrival (south),
@@ -180,7 +184,7 @@ function createGreybox(){
   shop.target={x:origin+matX,z:matZ};
   const store=(u,v,w,d,h,base=0)=>{
     const [x,z]=shop.point(u,v);
-    const b=shaped(x,z,ss*w+sc*d,sc*w+ss*d,h,'swimSupplies',(X,Z)=>
+    const b=boundedShape(x,z,ss*w+sc*d,sc*w+ss*d,h,'swimSupplies',(X,Z)=>
       Math.abs(shop.u(X,Z)-u)<=w/2&&Math.abs(shop.v(X,Z)-v)<=d/2,h-base);
     b.camera=true;
     if(base){b.base=base;b.riverPart=true}
@@ -209,7 +213,7 @@ function createGreybox(){
       u:(X,Z)=>(X-x)*s-(Z-z)*c,v:(X,Z)=>(X-x)*c+(Z-z)*s};
     function block(u,v,width,depth,base,top){
       const [X,Z]=room.point(u,v);
-      const b=shaped(X,Z,s*width+c*depth,c*width+s*depth,PLAZA+top,'swimSupplies',
+      const b=boundedShape(X,Z,s*width+c*depth,c*width+s*depth,PLAZA+top,'swimSupplies',
         (px,pz)=>Math.abs(room.u(px,pz)-u)<=width/2&&Math.abs(room.v(px,pz)-v)<=depth/2,top-base);
       b.camera=top>0;
       if(base>0){b.base=PLAZA+base;b.riverPart=true}
@@ -232,7 +236,7 @@ function createGreybox(){
   function doors(open){for(const room of shop.row)room.glass.broken=open}
   shop.shoulders=[[-47,-5.25,2.16,1.45],[-39.7,-16.2,1.45,1.26],[-33.3,-25.37,1.13,1.13],[-24.88,-32.26,1.57,1.6]];
   for(const [x,z,w,d] of shop.shoulders){
-    const b=shaped(x,z,2*w,2*d,PLAZA+12,'swimSupplies',(X,Z)=>((X-x)/w)**2+((Z-z)/d)**2<1);
+    const b=boundedShape(x,z,2*w,2*d,PLAZA+12,'swimSupplies',(X,Z)=>((X-x)/w)**2+((Z-z)/d)**2<1);
     b.camera=true;
   }
   const openings={boutique:(x,z)=>shop.row.some(r=>r.v(x,z)<1.65&&Math.abs(r.u(x,z))<r.w/2-.04),south:(x,z)=>Math.abs(x)<7&&z>40,west:(x,z)=>x< -40&&Math.abs(z-1)<4,
@@ -297,7 +301,7 @@ function createGreybox(){
       const segs=pts.slice(1).map((q,i)=>[pts[i],q]);
       const dist=(x,z)=>Math.min(...segs.map(([a,b])=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz));return hyp(x-a[0]-dx*t,z-a[1]-dz*t)}));
       const xs=pts.map(q=>q[0]),zs2=pts.map(q=>q[1]),x0=Math.min(...xs)-1,x1=Math.max(...xs)+1,z0=Math.min(...zs2)-1,z1=Math.max(...zs2)+1;
-      const rail=shaped((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0,PLAZA+1.5,'bridgeRail',(x,z)=>x>=x0&&x<=x1&&z>=z0&&z<=z1&&dist(x,z)<.16,1.6);
+      const rail=boundedTerrainShape((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0,PLAZA+1.5,'bridgeRail',(x,z)=>x>=x0&&x<=x1&&z>=z0&&z<=z1&&dist(x,z)<.16,1.6);
       rail.noClimb=true;o.rails.push({pts,rail});return rail;
     };
     run((x,z)=>z<-17&&x>=26&&x<=41);
@@ -492,7 +496,7 @@ function createGreybox(){
   function createHubSplash(plan){
     const {outline,tube}=plan;
     // Shaped platforms get no body skin of their own, so uprights include it.
-    const skin=.14,post=(x,z,r,top,low=0)=>shaped(x,z,r*2,r*2,PLAZA+top,'splash',(u,v)=>hyp(u-x,v-z)<r,top-low);
+    const skin=.14,post=(x,z,r,top,low=0)=>boundedShape(x,z,r*2,r*2,PLAZA+top,'splash',(u,v)=>hyp(u-x,v-z)<r,top-low);
     for(const {a,b,leg} of plan.hoops){
       const dx=b[0]-a[0],dz=b[1]-a[1],L=hyp(dx,dz),half=L/2,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
       for(const [x,z] of [a,b])post(x,z,tube+.04+skin,leg);
@@ -703,7 +707,7 @@ function createGreybox(){
   const recess={rim,path:shaped(53,0,31,40,PLAZA,'hub',(x,z)=>inRecess(x,z)&&!inCircle(x,z)&&!inPool(x,z))};
   recess.walls=rim.slice(1).map(([x1,z1],i)=>{
     const [x0,z0]=rim[i],dx=x1-x0,dz=z1-z0,len=hyp(dx,dz);
-    const wall=shaped((x0+x1)/2,(z0+z1)/2,Math.abs(dx)+1.2,Math.abs(dz)+1.2,20,'recessWall',(x,z)=>{
+    const wall=boundedShape((x0+x1)/2,(z0+z1)/2,Math.abs(dx)+1.2,Math.abs(dz)+1.2,20,'recessWall',(x,z)=>{
       const t=clamp(((x-x0)*dx+(z-z0)*dz)/(len*len));
       return hyp(x-x0-t*dx,z-z0-t*dz)<.55;
     },12);
@@ -769,7 +773,7 @@ function createGreybox(){
     [-49,-65.5,-49,-29.95],
     [-100,-55,-96,-55],[-96,-55,-94,-45]].map(([x,z,X,Z])=>{
     const dx=X-x,dz=Z-z,len=hyp(dx,dz);
-    const wall=shaped((x+X)/2,(z+Z)/2,Math.abs(dx)+.8,Math.abs(dz)+.8,PLAZA+screenRise,'fence',(u,v)=>{
+    const wall=boundedShape((x+X)/2,(z+Z)/2,Math.abs(dx)+.8,Math.abs(dz)+.8,PLAZA+screenRise,'fence',(u,v)=>{
       const t=clamp(((u-x)*dx+(v-z)*dz)/(len*len));
       return hyp(u-x-dx*t,v-z-dz*t)<.37;
     },screenRise);
@@ -829,7 +833,7 @@ function createGreybox(){
   // Seating and lights share the Blender garden's park-local origins.
   court.cafes=[[-88.9,-52],[-74.35,-52.3],[-63,-50.7],[-53.1,-46]];
   function roundFixture(x,z,r,h,thickness=h){
-    const b=fixture(shaped(x,z,2*r,2*r,PLAZA+h,'picnic',
+    const b=fixture(boundedShape(x,z,2*r,2*r,PLAZA+h,'picnic',
       (u,v)=>hyp(u-x,v-z)<r,thickness));
     b.broken=true;vendorColliders.push(b);
     return b;
@@ -853,7 +857,7 @@ function createGreybox(){
     roundFixture(x+len,z,.095,4.09);
   }
   // The new curved face runs tangent to the west wall and the rear aisle.
-  const returnWall=fixture(shaped(-95.2,-54.75,9.6,19.5,PLAZA+13.72,'rock',(x,z)=>{
+  const returnWall=fixture(boundedTerrainShape(-95.2,-54.75,9.6,19.5,PLAZA+13.72,'rock',(x,z)=>{
     if(z> -45||z< -64.5||x< -100||x> -90.4)return false;
     if(x< -96)return z<=-55;
     if(z>=-57.45)return x< -93.46-1.98*Math.sin(Math.PI/2*(-45-z)/12.45);
@@ -862,7 +866,7 @@ function createGreybox(){
   returnWall.broken=true;
   returnWall.camera=true;
   vendorColliders.push(returnWall);
-  const eastBend=fixture(shaped(-50.45,-61.45,2.9,2.4,PLAZA+13.6,'rock',
+  const eastBend=fixture(boundedTerrainShape(-50.45,-61.45,2.9,2.4,PLAZA+13.6,'rock',
     (x,z)=>x>=-51.9&&x<=-49&&z>=-62.65&&z<=-60.25&&hyp(x+51.9,z+60.25)>2.22,13.6));
   Object.assign(eastBend,{camera:true,broken:true});
   vendorColliders.push(eastBend);
@@ -875,7 +879,7 @@ function createGreybox(){
   const as=court.splash=createFoodSplash(FOOD_SPLASH_PLAN);
   court.tables=as.plan.tables;
   for(const [x,z] of court.tables){
-    const disc=(r,y,t)=>fixture(shaped(x,z,r*2,r*2,PLAZA+y,'picnic',
+    const disc=(r,y,t)=>fixture(boundedShape(x,z,r*2,r*2,PLAZA+y,'picnic',
       (u,v)=>hyp(u-x,v-z)<r,t));
     disc(kit.tableR,kit.tableH,kit.tableH);
     disc(.11,kit.shadeH,kit.shadeH-kit.tableH);
@@ -911,7 +915,7 @@ function createGreybox(){
       platforms.splice(platforms.indexOf(p),1);platforms.unshift(p);items.push(p);return p;
     }
     const circle=(name,x,z,rad,y)=>{
-      const q=shaped(cx+x,cz+z,rad*2,rad*2,PLAZA+y,'palm',(a,b)=>hyp(a-cx-x,b-cz-z)<rad,.14);
+      const q=boundedTerrainShape(cx+x,cz+z,rad*2,rad*2,PLAZA+y,'palm',(a,b)=>hyp(a-cx-x,b-cz-z)<rad,.14);
       return add(name,q);
     };
     const [x0,x1,z0,z1,h]=plan.deck;
@@ -1040,7 +1044,7 @@ function createGreybox(){
     for(let i=1;i<path.length;i++)for(const [s,t] of [[0,.5],[.5,1]]){
       const at=u=>path[i].map((v,k)=>path[i-1][k]+(v-path[i-1][k])*u),[x,z,a]=at(s),[X,Z,b]=at(t);
       const dx=X-x,dz=Z-z,l=dx*dx+dz*dz;
-      divider.push(shaped((x+X)/2,(z+Z)/2,Math.abs(dx)+2*half,Math.abs(dz)+2*half,i===2?path[2][2]:Math.min(a,b),'rock',(u,v)=>{
+      divider.push(boundedTerrainShape((x+X)/2,(z+Z)/2,Math.abs(dx)+2*half,Math.abs(dz)+2*half,i===2?path[2][2]:Math.min(a,b),'rock',(u,v)=>{
         const w=clamp(((u-x)*dx+(v-z)*dz)/l);return hyp(u-x-w*dx,v-z-w*dz)<half;
       },14));
     }
@@ -1186,7 +1190,7 @@ function createGreybox(){
         return (a-x-dx*t)**2+(b-z-dz*t)**2<skin*skin;
       };
       const h=Math.max(top(0),top(1));
-      const b=shaped((x+X)/2,(z+Z)/2,Math.abs(dx)+2*skin,Math.abs(dz)+2*skin,h,
+      const b=boundedShape((x+X)/2,(z+Z)/2,Math.abs(dx)+2*skin,Math.abs(dz)+2*skin,h,
         'railing',contains,h-Math.min(floor(0),floor(1)));
       b.topAt=(a,z)=>top(along(a-origin,z));
       b.bottomAt=(a,z)=>floor(along(a-origin,z));
@@ -1477,7 +1481,7 @@ null].map((spot,i,spots)=>{
     return d>R-wobble;
   };
   const trunk=(x,z,r)=>{
-    const b=shaped(x,z,2*r+.4,2*r+.4,33,'cablePillar',(X,Z)=>hyp(X-x,Z-z)<r+.16,12);b.r=r;return b;
+    const b=boundedShape(x,z,2*r+.4,2*r+.4,33,'cablePillar',(X,Z)=>hyp(X-x,Z-z)<r+.16,12);b.r=r;return b;
   };
   const reeds={
     floor:shaped(-81.5,-89.5,85,49,18.5,'poolFloor',pondBounds,.45),
@@ -2222,7 +2226,7 @@ null].map((spot,i,spots)=>{
       const a=Math.abs(X-x),b=Math.abs(Z-z);
       return a<ex&&b<ez&&hyp(Math.max(0,a-ex+edge),Math.max(0,b-ez+edge))<=edge;
     };
-    shaped(x,z,2*ex,2*ez,PLAZA+high,'palmEntryPost',inProfile,high-low).palmEntryPost=true;
+    boundedTerrainShape(x,z,2*ex,2*ez,PLAZA+high,'palmEntryPost',inProfile,high-low).palmEntryPost=true;
   };
   for(const side of [-1,1]){
     entryPier(side,.41,1.37,1.30,0,.61,.042);
@@ -3702,7 +3706,7 @@ null].map((spot,i,spots)=>{
     canopy.market.push(site);
     function solid(type,u,v,w,d,lo,hi){
       const px=x-u*n-v*c,pz=z+u*c-v*n;
-      const b=shaped(px,pz,w*n+d*c,w*c+d*n,20+hi,'market',
+      const b=boundedShape(px,pz,w*n+d*c,w*c+d*n,20+hi,'market',
         (X,Z)=>Math.abs((Z-pz)*c-(X-px)*n)<=w/2&&Math.abs((X-px)*c+(Z-pz)*n)<=d/2,hi-lo);
       b.camera=hi>2;b.base=20+lo;b.riverPart=lo>0;
       site.parts.push({type,u,v,w,d,lo,hi});
@@ -3738,7 +3742,7 @@ null].map((spot,i,spots)=>{
     const across=(X,Z)=>Math.abs((X-origin-room.x)*c-(Z-room.z)*n),depth=(X,Z)=>Math.abs((X-origin-room.x)*n+(Z-room.z)*c+1.2);
     const sill=point(0,-1.2),span=5.62*Math.abs(c)+.3*Math.abs(n),run=5.62*Math.abs(n)+.3*Math.abs(c);
     const leaf=(lo,hi)=>{
-      const b=shaped(sill.x,sill.z,span,run,20+hi,'market',(x,z)=>across(x+origin,z)<2.81&&depth(x+origin,z)<.13,hi-lo);
+      const b=boundedShape(sill.x,sill.z,span,run,20+hi,'market',(x,z)=>across(x+origin,z)<2.81&&depth(x+origin,z)<.13,hi-lo);
       b.camera=false;b.base=20+lo;b.riverPart=lo>0;return b;
     };
     const doors=leaf(0,4.2);leaf(4.2,5.35);
@@ -3795,7 +3799,7 @@ null].map((spot,i,spots)=>{
   // Low guards on the two exposed sides (the plaza side and the pool recess side). The court and wall back the rest.
   for(const i of [0,outline.length-2]){
     const a=outline[i],b=outline[i+1],dx=b[0]-a[0],dz=b[1]-a[1],len=hyp(dx,dz);
-    const rail=shaped((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(dx)+.4,Math.abs(dz)+.4,21.2,'bridgeRail',(x,z)=>{
+    const rail=boundedShape((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(dx)+.4,Math.abs(dz)+.4,21.2,'bridgeRail',(x,z)=>{
       const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(len*len));
       return hyp(x-a[0]-dx*t,z-a[1]-dz*t)<.15;
     },1.4);
@@ -4139,7 +4143,7 @@ null].map((spot,i,spots)=>{
   // Leave the west bridge throat, north walk and bank side open.
   for(let i=6;i<16;i++){
     const a=edge[i],b=edge[i+1],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);
-    const rail=shaped(a[0]+dx/2,a[1]+dz/2,Math.abs(dx)+.36,Math.abs(dz)+.36,pier.h+1.14,
+    const rail=boundedShape(a[0]+dx/2,a[1]+dz/2,Math.abs(dx)+.36,Math.abs(dz)+.36,pier.h+1.14,
       'bridgeRail',(x,z)=>{
         const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(L*L));
         return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)<.16;
@@ -4174,7 +4178,7 @@ null].map((spot,i,spots)=>{
     }
     for(const {a,b} of guards){
       const dx=b[0]-a[0],dz=b[1]-a[1],len2=dx*dx+dz*dz;
-      const rail=shaped(a[0]+dx/2,a[1]+dz/2,Math.abs(dx)+.36,Math.abs(dz)+.36,h+1.14,'bridgeRail',(x,z)=>{
+      const rail=boundedShape(a[0]+dx/2,a[1]+dz/2,Math.abs(dx)+.36,Math.abs(dz)+.36,h+1.14,'bridgeRail',(x,z)=>{
         const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/len2);
         return hyp(x-a[0]-t*dx,z-a[1]-t*dz)<.16;
       },1.31);
@@ -4207,7 +4211,7 @@ null].map((spot,i,spots)=>{
   ridge.shell=[];
   const ridgeBlock=(v0,v1,bottom,top)=>{
     const z=(ridge.centre(ridge.x0)+ridge.centre(ridge.x1)+v0+v1)/2;
-    const solid=shaped((ridge.x0+ridge.x1)/2,z,ridge.x1-ridge.x0+.2,v1-v0+1,top,'riverStone',
+    const solid=boundedTerrainShape((ridge.x0+ridge.x1)/2,z,ridge.x1-ridge.x0+.2,v1-v0+1,top,'riverStone',
       (x,z)=>x>=ridge.x0&&x<=ridge.x1&&z-ridge.centre(x)>=v0&&z-ridge.centre(x)<=v1,top-bottom);
     ridge.shell.push(solid);
   };
@@ -4383,7 +4387,7 @@ null].map((spot,i,spots)=>{
           const u=a+origin-o.pipeX,v=b-o.pipeZ,f=u*sn+v*cs;
           return Math.abs(u*cs-v*sn)<half&&f> -depth&&f<.65;
         };
-        o.headwall=shaped(o.pipeX-origin+sn*mid,o.pipeZ+cs*mid,
+        o.headwall=boundedTerrainShape(o.pipeX-origin+sn*mid,o.pipeZ+cs*mid,
           w*Math.abs(cs)+len*Math.abs(sn),w*Math.abs(sn)+len*Math.abs(cs),
           28.205,'culvertHeadwall',contains,10);
       }
@@ -4531,17 +4535,17 @@ null].map((spot,i,spots)=>{
     // The low timber railing remains visible in front of the planted cliffs.
     // Give those rocks a continuous no-climb face up to their crown.
     const bluff=Math.min(a[0],b[0])>=(kind==='rim'?188:69);
-    if(bluff)shaped(cx,cz,w+.6,dd+.6,31,'canopyRim',(x,z)=>edgeNear(a,b,x,z)<.55,15);
+    if(bluff)boundedShape(cx,cz,w+.6,dd+.6,31,'canopyRim',(x,z)=>edgeNear(a,b,x,z)<.55,15);
     if(kind==='rim'){
       // The two high rock piles at z -128 give a charged jump enough
       // altitude to clear the old crown. Raise just the backing runs.
       const high=Math.max(a[1],b[1])<=-132&&[66,140].some(x=>edgeNear(a,b,x,-128)<14);
       const crown=high?32:RIM;
-      const piece=shaped(cx,cz,w,dd,crown,'canopyRim',(x,z)=>edgeNear(a,b,x,z)<.3,crown-10);
+      const piece=boundedShape(cx,cz,w,dd,crown,'canopyRim',(x,z)=>edgeNear(a,b,x,z)<.3,crown-10);
       Object.assign(piece,{a,b});canopy.rim.push(piece);return;
     }
     let lo=1e9,hi=-1e9;for(let t=0;t<=1;t+=.05){const g=groundAt(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);lo=Math.min(lo,g);hi=Math.max(hi,g)}
-    const piece=shaped(cx,cz,w,dd,hi+1.3,'bridgeRail',(x,z)=>edgeNear(a,b,x,z)<.22,hi+1.3-lo+2);
+    const piece=boundedShape(cx,cz,w,dd,hi+1.3,'bridgeRail',(x,z)=>edgeNear(a,b,x,z)<.22,hi+1.3-lo+2);
     piece.topAt=(X,Z)=>groundAt(X-origin,Z)+1.3;Object.assign(piece,{a,b,lowRim:true,noClimb:true});canopy.rails.push(piece);canopy.edgeRails.push(piece)});
   // The raised walk puts the old rim within a chain jump. Extend the
   // continuous cliff above only the rim segments reachable from this walk.
@@ -4577,7 +4581,7 @@ null].map((spot,i,spots)=>{
     Object.assign(west.header,{base:jamb.h,riverPart:true});
     for(const run of west.pickets)for(let i=1;i<run.length;i++){
       const a=run[i-1],b=run[i],dx=b[0]-a[0],dz=b[1]-a[1],len2=dx*dx+dz*dz;
-      const panel=shaped((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(dx)+.6,dz+.6,a[2]+west.height,'fence',
+      const panel=boundedTerrainShape((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(dx)+.6,dz+.6,a[2]+west.height,'fence',
         (x,z)=>{if(z<a[1]-.3||z>b[1]+.3)return false;
           const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/len2);
           return (x-a[0]-dx*t)**2+(z-a[1]-dz*t)**2<.29**2},a[2]-b[2]+west.height+.2);
@@ -7745,6 +7749,7 @@ function pressureLine(w,d,block){
 // Canyon Passage landing. u runs from the plaza centre out to the pad,
 // v across the opening. The renderer uses the same frame and hinge angle.
 function canyonGateway(d,bed,shaped,hubZ,inPoly){
+  const boundedTerrainShape=(...args)=>{const b=shaped(...args);b.footprintBox='authored-terrain-bounds';return b};
   const O=d.origin,pad=d.orange.pad,D=Math.hypot(pad.x-O,pad.z-hubZ);
   const nx=(pad.x-O)/D,nz=(pad.z-hubZ)/D;
   const along=(x,z)=>x*nx+(z-hubZ)*nz,across=(x,z)=>x*nz-(z-hubZ)*nx;
@@ -7785,7 +7790,7 @@ function canyonGateway(d,bed,shaped,hubZ,inPoly){
   function border(line,r){
     for(let i=1;i<line.length;i++){
       const [x,z,h]=line[i-1],[X,Z,H]=line[i],dx=X-x,dz=Z-z,l=dx*dx+dz*dz;
-      const b=shaped((x+X)/2,(z+Z)/2,Math.abs(dx)+2*r,Math.abs(dz)+2*r,Math.max(h,H),'canyon',(a,c)=>{
+      const b=boundedTerrainShape((x+X)/2,(z+Z)/2,Math.abs(dx)+2*r,Math.abs(dz)+2*r,Math.max(h,H),'canyon',(a,c)=>{
         if(a<Math.min(x,X)-r||a>Math.max(x,X)+r||c<Math.min(z,Z)-r||c>Math.max(z,Z)+r)return false;
         const f=Math.max(0,Math.min(1,((a-x)*dx+(c-z)*dz)/l));
         return (a-x-f*dx)**2+(c-z-f*dz)**2<=r*r;
@@ -7812,7 +7817,7 @@ function canyonGateway(d,bed,shaped,hubZ,inPoly){
     const post=bed(frame.x+c*side*k,frame.z-s*side*k,.55*k,.6*k,pad.h+9.84*k,'canyon',9.84*k);
     post.camera=true;
   }
-  const board=shaped(frame.x,frame.z,9,12,pad.h+9.24*k,'canyon',(x,z)=>{
+  const board=boundedTerrainShape(frame.x,frame.z,9,12,pad.h+9.24*k,'canyon',(x,z)=>{
     const dx=x-frame.x,dz=z-frame.z;
     return Math.abs(c*dx-s*dz)<6.8*k&&Math.abs(s*dx+c*dz+.13*k)<.38*k;
   },7.29*k);
