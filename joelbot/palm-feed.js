@@ -1,6 +1,7 @@
 // Palm River roof transfer. Static rollers, transfer table and hangers share
 // one batch. The caller owns all lane timing and all boats on the slides.
 import * as T from './vendor/three.module.min.js';
+import {indexStaticStone} from './exact-static-index.js?v=0.1079.0-dev';
 import {box,part,group,bake} from './models.js?v=0.10.0';
 const navy=0x183953, steel=0x93b5c5, amber=0xffb827, cream=0xffefc8;
 
@@ -160,7 +161,8 @@ export function palmFeed(live,SF,O,adult=.83){
     boat.position.set(x,hold,z);
     return {x,z,target:tray.h+.12,open:-1};
   });
-  bake(rack).castShadow=false;
+  const staticRack=bake(rack);staticRack.castShadow=false;
+  if(staticRack.geometry.attributes.position.count===10524)indexStaticStone(staticRack,100000,160000);
   function update(i,drop,visible){
     const lane=channels[i],boat=boats[i];
     boat.visible=visible;

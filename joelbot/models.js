@@ -1033,6 +1033,8 @@ function patrolShell(source){
   });
 }
 
+// Immutable starter warning geometry; retain independent materials and poses.
+let patrolStarterRing,patrolStarterPoint;
 export function patrol(scene,kind,starter=false,costume,authored=true){
   const root=group(scene);root.name="Patrol";
   const torso=group(root);
@@ -1098,9 +1100,9 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
   const warning=starter?group(root):null;
   if(warning){
     const gold=new T.MeshBasicMaterial({color:0xffba16});
-    ring(warning,gold,0,.045,0,.72,.044).rotation.x=Math.PI/2;
+    part(warning,patrolStarterRing??=new T.TorusGeometry(.72,.044,10,36),gold,0,.045,0).rotation.x=Math.PI/2;
     const hot=new T.MeshBasicMaterial({color:0xff4319});
-    part(warning,new T.CylinderGeometry(.109,.065,.44,8),hot,0,1.77,0);
+    part(warning,patrolStarterPoint??=new T.CylinderGeometry(.109,.065,.44,8),hot,0,1.77,0);
     ball(warning,gold,0,1.36,0,.096);
     warning.traverse(m=>{m.castShadow=false});
   }

@@ -6,7 +6,7 @@
 import * as T from './vendor/three.module.min.js';
 import {group} from './models.js?v=0.10.0';
 import {guest} from './plaza-guests.js?v=0.742.0-dev';
-import {guestRings} from './palm-feed.js?v=0.486.0-dev';
+import {guestRings} from './palm-feed.js?v=0.1152.0-dev';
 
 // Picture cuts in seconds. They sit on the score's beats (.422 s).
 export const montageCuts=[0,1.342,2.608,3.874,5.140,6.752,8.440];

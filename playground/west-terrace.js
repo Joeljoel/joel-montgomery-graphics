@@ -2,7 +2,6 @@ import {ROCK,stoneSkin,bakeStone,rockPart} from './splash-sandstone.js?v=0.685.0
 import {pavingUV} from './sandstone-paving.js?v=0.655.0-dev';
 import {wheelEastRock} from './wheel-east-rock.js?v=0.801.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {indexStaticStone} from './exact-static-index.js?v=0.1079.0-dev';
 import {group,part,box,rod,bake} from './models.js?v=0.10.0';
 
 function matte(g){
@@ -204,51 +203,12 @@ function paving(parent,ld,cut,cn,pavers){
   for(let i=0;i<=ld.N;i++)edge(ld.riser(i),ld.top(i),.16,.092,0xffda9e);
   for(let i=0;i<20;i++)box(trim,i%3?0xd49868:0xedb980,33.095,21.39,-47.35+i*1.3,.61,.26,1.29);
   const stone=matte(trim);stone.material.side=T.DoubleSide;
-  if(stone.geometry.attributes.position.count===14844)indexStaticStone(stone,100000,160000);
 }
 
 export function westTerrace(parent,d,pavers){
   paving(parent,d.canopy.landing2,d.eastWall.cut,d.canopy,pavers);
   sandstone(parent,d);
   return ironwork(parent,d.canopy.exit);
-}
-
-// Weathered face above the fitted east wall: every block lies on the lowest open bed, so beds step and
-// end where rocks meet instead of ruling five level lines along the whole terrace view.
-// Returns [first z, last z, bed y, height]. Seed picked offline for short beds and broken joints.
-export function weatheredBeds(seed=28666791){
-  const rand=()=>((seed=seed*16807%2147483647)/2147483647),out=[];
-  const CELLS=104,STEP=51.8/CELLS,crest=29.88;
-  // The north end still steps back in terraces, as the old courses did.
-  const cap=i=>Math.min(crest,23.1+i*STEP*.95);
-  const sky=Array.from(Array(CELLS),(_,i)=>21.02+.2*Math.sin(i*.17+1)*Math.sin(i*.061+2));
-  for(let guard=0;guard<200;guard++){
-    let low=-1;
-    for(let i=0;i<CELLS;i++)if(sky[i]<cap(i)-.3&&(low<0||sky[i]<sky[low]))low=i;
-    if(low<0)break;
-    let a=low,b=low;
-    const base=sky[low],open=i=>i>=0&&i<CELLS&&sky[i]<cap(i)-.3&&sky[i]-base<.26;
-    while(open(a-1))a--;
-    while(open(b+1))b++;
-    const room=b-a+1,pick=rand();
-    let l,h;
-    if(pick<.27){l=4.6+2.9*rand();h=2.5+.9*rand()}
-    else if(pick<.72){l=3.1+2.5*rand();h=1.35+.8*rand()}
-    else{l=3.2+2.8*rand();h=.72+.35*rand()}
-    let cells=Math.min(room,Math.round(l/STEP));
-    if(room-cells<5)cells=room>17?Math.ceil(room/2):room;
-    const from=rand()<.5?a:b-cells+1,to=from+cells;
-    let bed=-9;for(let i=from;i<to;i++)bed=Math.max(bed,sky[i]);
-    const beside=[from?sky[from-1]:99,to<CELLS?sky[to]:99];
-    if(cells<5)h=Math.max(.6,Math.min(2.4,Math.min(...beside)-bed));
-    // No slivers: close up to a neighbour or to the rim when nearly there.
-    for(const t of beside)if(Math.abs(t-bed-h)<.3&&t-bed>.5)h=t-bed;
-    const roof=cap(from+cells/2);
-    if(roof-bed-h<.75)h=Math.max(.4,roof-bed);
-    for(let i=from;i<to;i++)sky[i]=bed+h;
-    out.push([-100+from*STEP,-100+to*STEP,bed,h]);
-  }
-  return out;
 }
 
 // Recess the joints behind the old west face so the ledges never consume plaza space.
@@ -388,17 +348,15 @@ function sandstone(parent,d){
   seed=1769928203;
   // Set the weathered face back in terraces, finishing at the rim forest.
   const levels=[21.22,23.57,24.45,26.34,27.74,29.88],courses=P.length;
-  for(const [z0,z1,bed,h] of weatheredBeds()){
-    const x=33.38+.168*(bed-21.02)+rand()*.69;
-    rock(x,39.52,(z0+z1)/2,z1-z0+.95,bed-.25,h+.53,palette[Math.floor(6*rand())],.5*(rand()-.5));
+  for(let j=0;j<5;j++){
+    let a=-100+j*1.95;
+    while(a<-48.7){
+      const length=Math.min(4+rand()*5,-48.2-a),mid=a+length/2;
+      const x=33.38+j*.29+rand()*.69;
+      rock(x,39.52,mid,length+1.13,levels[j]-.25,levels[j+1]-levels[j]+.53,palette[Math.floor(6*rand())],.83*(rand()-.5));
+      a+=length;
+    }
   }
-  // Beds wander together, settling level at the foot and under the rim forest.
-  for(let i=courses;i<P.length;i+=3){
-    const y=P[i+1],z=P[i+2],ease=Math.max(0,Math.min(1,(y-21)/1.5,(29.6-y)/1.5));
-    P[i+1]+=ease*(.17*Math.sin(.31*z+.4*y)+.08*Math.sin(.83*z-.5*y+1));
-  }
-  // Hand on the seed the five level courses left behind: return, planting and turbine end stay put.
-  seed=1939749487;
   // Return the stone around the end of the old rim, clear of the gate's swing.
   for(let j=0;j<5;j++){
     rock(33.93+j*.24,39.51,-49.99,3.66+rand()*.52,levels[j]-.3,levels[j+1]-levels[j]+.58,palette[(j+3)%6],-.24);

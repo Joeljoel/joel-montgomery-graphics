@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1156.0-dev';
+const buildVersion='0.911.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -71,7 +71,7 @@ platforms.push(launchDeck,{x:0,z:-153.75,w:8,d:5.5,h:3.35},...cracked.tiles,aren
 const player = {};
 const practicePark=globalThis.createSlidePark?.(),lands=globalThis.createLands?.();
 const greybox=globalThis.createGreybox?.();
-if(greybox&&typeof spareFleet==='function')greybox.spares=spareFleet(greybox,(cx,cz,rx,rz)=>{const pad=1e-7;return footprintCameraBounds(greybox,cx-rx-pad,cx+rx+pad,cz-rz-pad,cz+rz+pad)});
+if(greybox&&typeof spareFleet==='function')greybox.spares=spareFleet(greybox);
 const bowlLab=globalThis.createBowlLab?.();
 // v0.430 Audio Lab: an opt-in listening hall east of the practice decks. Its module, manifest and audio are
 // fetched only when the lab is chosen (Jump to > Audio Lab or ?map=audio-lab). This floor lets the player stand
@@ -307,7 +307,7 @@ function selectUpgrade(offer,focus=false){
     offer==='capacity'?shop.upgraded?'Four health segments installed.':'Add a fourth health segment and refill your health.':
     shop.regenAvailable?'Restore one segment after 5 seconds out of combat, then one every 3 seconds.':'Visit Rivet’s upper terrace store to unlock Health Regen.';
   document.querySelector('#up-guide').textContent=document.body.classList.contains('pad')?'D-pad  ·  Select     Cross  ·  Claim     Circle  ·  Back':
-    matchMedia('(pointer:coarse)').matches?'Tap an upgrade to see details':keyWords('W / S  ·  Select     E  ·  Claim     Esc  ·  Back');
+    matchMedia('(pointer:coarse)').matches?'Tap an upgrade to see details':'W / S  ·  Select     E  ·  Claim     Esc  ·  Back';
   if(focus){
     const row=document.querySelector('#page-'+offer);
     row.focus({preventScroll:true});
@@ -401,7 +401,7 @@ function objectiveContext(task,ringHelp){
   if(ringHelp||demo.opening?.playing||demo.bruiser?.fighting||demo.bruiser?.cleanup)return task;
   if(task.includes('Spin the coolant switch'))return 'E · Press or Spin/Pulse the coolant switch';
   if(task.includes('Switch powered')||task.includes('Spin · Switch on the staff gate'))return 'E · Press or Spin/Pulse the staff switch';
-  if(demo.tutorial?.arenaControl?.active&&player.z>=93)return task;
+  if(demo.tutorial?.arenaControl?.active&&player.z>=98)return task;
   if(task==='Palm River · Spin the pump')return 'E / Spin / Pulse · Start Pump 1';
   if(task==='Canyon Passage · Spin the red switch to open the gate')return 'E / Spin / Pulse · Open the gate';
   if(task==='Summit · Walk into the orange slide')return 'Walk into the slide';
@@ -496,82 +496,7 @@ function rideTokens(r){
 // These nodes are fixed in the page; MediaQueryList.matches remains live
 // across orientation and viewport changes without allocating a query per step.
 const collectLandTitle=document.querySelector('#land-title'),collectSplashTitle=document.querySelector('#splash-title');
-// The Canyon-only artwork is 2.6 MB. It is never needed for Splash Heights
-// startup: warm the exact original image on the long Summit ride instead.
-const canyonTitleArt=collectLandTitle?.querySelector('img');
-let canyonTitleWarmed=false;
-function warmCanyonTitle(){
-  if(!canyonTitleArt||canyonTitleWarmed)return;
-  canyonTitleWarmed=true;canyonTitleArt.src=canyonTitleArt.dataset.src;
-}
 const collectTouchHint=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)');
-// Snacks are transient. Never share a slot or a timer with puzzle cargo.
-const snacks={held:null,drops:[]};
-const foodCounters=['burger','ice cream','drink'].map((kind,i)=>({kind,x:-80+i*11.3}));
-function snackTarget(){
-  if(!demo?.greybox||!demo.active||demo.carrying||demo.transfer||demo.buttonPress||demo.opening?.playing||
-     flight!=='ordinary'||onLadder||grinding||grip||vault||!health||pulse.source)return;
-  const x=player.x-demo.origin,z=player.z;
-  if(snacks.held){
-    const bin=demo.bins.find(b=>Math.abs(player.y-b.y)<.45&&Math.hypot(b.x-player.x,b.z-z)<1.7);
-    if(bin)return {action:'use',label:'Discard '+snacks.held.kind,anchor:bin,bin};
-  }else if(Math.abs(player.y-8)<.28&&z>=-53.81&&z< -52.02){
-    const stall=foodCounters.find(q=>Math.abs(x-q.x)<2.38);
-    if(stall)return {action:'use',label:'Grab '+(stall.kind==='ice cream'?'an ':'a ')+stall.kind,kind:stall.kind,
-      anchor:{x:demo.origin+stall.x,y:8,z:-53.97,promptLift:1.72}};
-  }
-}
-function useSnack(){
-  const q=snackTarget();
-  if(!q||!useOffer?.snack||q.label!==useOffer.label)return false;
-  if(q.bin)dropSnack(q.bin);
-  else snacks.held={kind:q.kind,age:0,bites:0,lift:0};
-  useOffer=null;useChip.hide(performance.now(),true);
-  return true;
-}
-function clearSnacks(){snacks.held=null;snacks.finish=null;snacks.drops.length=0}
-function dropSnack(bin){
-  const f=snacks.held;if(!f)return;
-  snacks.held=null;
-  const a=player.face+.68,start=f.hand||{x:player.x,y:player.y+.72,z:player.z};
-  let end=bin&&{x:bin.x,y:bin.y+.91,z:bin.z};
-  if(!end){
-    // Shorten the throw at solid walls. Query the actual deck only on release.
-    for(const d of [1.58,1.05,.55,0]){
-      const x=player.x+d*Math.sin(a),z=player.z+d*Math.cos(a);
-      if(d&&(!throwRoom(x,player.y+.12,z)||!throwRoom((x+player.x)/2,player.y+.12,(z+player.z)/2)))continue;
-      end=deathFloor(x,z,player.y,7);
-      if(end)break;
-    }
-    if(end)end.y+=f.kind==='drink'?.094:f.kind==='burger'?.127:.074;
-    else end={x:start.x,y:player.y-5,z:start.z,water:true};
-  }
-  const v=bin?4.4:3.25,t=(v+Math.sqrt(Math.max(0,v*v+36*(start.y-end.y))))/18;
-  if(snacks.drops.length>=3)snacks.drops.shift();
-  snacks.drops.push({kind:f.kind,bites:f.bites,start,end,t,age:0,bin:!!bin,life:t+((bin||end.water) ? .12 : 3.2)});
-}
-function tickSnacks(dt){
-  if(!demo?.greybox||!demo.active||!health){clearSnacks();return}
-  if(speaker||fitting||scout||paused)return;
-  for(let i=snacks.drops.length-1;i>=0;i--){
-    const d=snacks.drops[i];if((d.age+=dt)>=d.life)snacks.drops.splice(i,1);
-  }
-  if(snacks.finish){
-    const end=snacks.finish;
-    end.release-=dt;
-    if(end.release<=0||attack||dazed||demo.carrying||demo.transfer||flight!=='ordinary'||onLadder||grip||vault||grinding||demo.sliding||demo.ride||pulse.source||snacks.held)snacks.finish=null;
-  }
-  const f=snacks.held;if(!f)return;
-  if(demo.carrying||demo.transfer||demo.sliding||demo.spares?.rider||demo.palm?.raft?.mounted||demo.ride||demo.launch||demo.transit||
-     demo.wing?.ride||demo.ascent||demo.buttonPress||onLadder||grip||vault||chute||grinding||clawOwnsPlayer()||
-     flight==='float'||flight==='submerged'||flight==='dive'||demo.opening?.playing){dropSnack();return}
-  f.age+=dt;
-  const phase=f.age%3.9;
-  f.lift=smooth((phase-2.61)/.48)*smooth((3.86-phase)/.47);
-  f.bites=Math.floor((f.age+.55)/3.9);
-  if(f.bites>=3){snacks.finish={kind:f.kind,lift:f.lift,release:.32};snacks.held=null}
-}
-
 function collect(dt){
   useOffer=null;
   if(labOn){
@@ -592,9 +517,8 @@ function collect(dt){
     const title=demo.greybox?'':(demo.land?(demo.across?'Canyon Passage':'Splash Heights Demo'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
     if(score.textContent!==title)score.textContent=title;
     const fleet=demo.spares;
-    const ringEligible=fleet&&(flight==='ordinary'||flight==='float')&&!airborne&&!scout&&!demo.opening?.playing;
-    const nearbyRing=ringEligible&&!fleet.rider?fleet.nearest(player,waterClock,flight==='float'):null;
-    const ringHelp=ringEligible&&(fleet.rider?'Space or Ctrl · Leave raft':nearbyRing?'E · Board raft':null);
+    const ringHelp=fleet&&(flight==='ordinary'||flight==='float')&&!airborne&&!scout&&!demo.opening?.playing&&(
+      fleet.rider?'Space or Ctrl · Leave raft':fleet.nearest(player,waterClock,flight==='float')?'E · Board raft':null);
     objectiveHud();
     const goal=ringHelp||demo.opening?.playing?null:demo.objective(player);
     let task=objectiveContext(ringHelp||(goal?goal[0]:'Space · Skip'),ringHelp);
@@ -616,28 +540,10 @@ function collect(dt){
           offer={action:'use',label:'Take the short cable',ready:true,anchor,rest:''};
         }
       }
-      if(!offer?.ready&&!shopTarget&&!ringHelp){
-        const snack=snackTarget();
-        if(snack)offer={...snack,ready:true,snack:true,rest:''};
-      }
       if(offer){
         if(offer.ready){
           const merchant=shopTarget&&shopTarget!=='counter'?demo.shop?.merchants?.find(m=>m.name===shopTarget):null;
-          if(nearbyRing&&ringHelp==='E · Board raft'){
-            // The board action and glyph refer to the same selected ring.
-            offer.ring=nearbyRing;
-            const q=fleet.position(nearbyRing,waterClock);
-            offer.anchor={x:demo.origin+q.x,y:q.y,z:q.z,promptLift:.75};
-          }else if(merchant){
-            const q=merchant.pose?.()||merchant;
-            offer.anchor={x:demo.origin+q.x,y:q.y??player.y,z:q.z,promptLift:1.75};
-          }else if(shopTarget==='counter'){
-            const upper=demo.shop.terrace?.open(player)&&demo.shop.terrace.inside(player);
-            const q=upper?demo.shop.terrace.point(0,-3.32):demo.shop.row[1].point(0,-4.57);
-            offer.anchor={x:demo.origin+(upper?q.x:q[0]),y:upper?20:8,z:upper?q.z:q[1],promptLift:upper?1.75:2.0};
-          }else if(offer.label==='Change outfit'&&demo.shop?.target){
-            offer.anchor={...demo.shop.target,y:player.y,promptLift:.65};
-          }
+          if(merchant)offer.anchor={x:demo.origin+merchant.x,y:merchant.y??player.y,z:merchant.z};
           useOffer=offer;
         }
         if(task)task=offer.rest;
@@ -648,7 +554,6 @@ function collect(dt){
       const titleCard=collectLandTitle,splashCard=collectSplashTitle;
       if(titleCard){
         const show=demo.arrival>0&&demo.banner==='canyon';
-        if(show||!demo.greybox||demo.sliding?.orange||demo.parkSave?.testing==='orange')warmCanyonTitle();
         if(show&&titleCard.hidden)titleCard.setAttribute('data-park',demo.greybox?'greybox':'legacy');
         if(titleCard.hidden===show)titleCard.hidden=!show;
       }
@@ -662,7 +567,7 @@ function collect(dt){
     // Keep task internally for offer selection and leave lab/practice alone.
     if(demo.land){if(hint.textContent)hint.textContent='';return}
     const device=promptDevice();
-    let message=!['keyboard','touch'].includes(device)?padWords(task):device==='keyboard'?keyWords(task):device==='touch'?
+    let message=!['keyboard','touch'].includes(device)?padWords(task):device==='touch'?
       task.replace('WASD','Stick').replaceAll('Ctrl','Dive').replaceAll('Space','Jump').replace('F · Spin','Spin').replace('Hold Shift','Hold Dash').replace('Shift','Dash').replace(/\bE\b/g,'Use'):task;
     if(hint.textContent!==message)hint.textContent=message;
     return;
@@ -707,8 +612,7 @@ function collect(dt){
     player.z< -121?'Space jumps off the rail':
     player.z< -103?'Ctrl to slide · Hold forward':null;
   let message=tip&&next?tip:!next?'All coins collected!':(next.move||'Next coin')+' · '+Math.ceil(nearest)+' m';
-  if(promptDevice()==='keyboard')message=keyWords(message);
-  else if(promptDevice()!=='touch')message=padWords(message);
+  if(!['keyboard','touch'].includes(promptDevice()))message=padWords(message);
   if(hint.textContent!==message)hint.textContent=message;
 }
 // Only ordinary pursuers use this leash. Escorts and stationary throwers
@@ -1113,7 +1017,6 @@ function spinAttack(){
   if(!health||attack>0||grip||vault||flight==='submerged')return;
   touchSpinUntil=0;
   demo?.finishPress?.();
-  dropSnack();
   npcSpinId++;
   rotorTime=spinHeld=extraTurns=0;overheated=false;attack=spinDuration;if(!globalThis.joelAudio?.rotor?.('start'))sound('spin');
 }
@@ -1126,7 +1029,6 @@ function damage(x,z){
   // A committed Works fall ends on the machinery. Nothing else may take the last heart on the way down.
   if(health===1&&demo?.greybox&&demo.works.perimeter?.fall&&!demo.works.perimeter.fall.hit)return;
   regenWait=5;rechargeFlash=0;
-  dropSnack();
   cancelPulse();pulse.kick=0;health--;sound('hurt');globalThis.joelAudio?.pain?.();protection=1.5;
   if(demo?.greybox&&demo.carrying){
     const ground=demo.carrying==='battery'&&throwGround(player.x,player.z,player.y);
@@ -1212,7 +1114,7 @@ function pulseWall(a,dx,dy,dz,max,r,blocks=platforms,impact=null){
     }
   }
   test(wall);
-  for(const b of blocks===platforms?pulseCandidates(a.x,a.z,max*Math.abs(dx)+r,max*Math.abs(dz)+r):blocks){
+  for(const b of blocks){
     const before=limit;
     test(b);
     if(impact&&before>limit)impact.first=b;
@@ -1262,52 +1164,9 @@ function releasePulse(source){
 }
 // Use the local surface profile, including decks over water. An empty drop
 // is not water. The pulse may not retire a bot just because a path ends.
-let pulseGridDisabled=false;
 function pulseRegion(x,z,r){
-  const allowed=pulseCandidates(x,z,r,r);
-  return allowed.filter(b=>!b.broken&&Math.abs(b.x-x)<r+(b.w/2||b.radius||0)&&
+  return platforms.filter(b=>!b.broken&&Math.abs(b.x-x)<r+(b.w/2||b.radius||0)&&
     Math.abs(b.z-z)<r+(b.d/2||b.radius||0));
-}
-function pulseCandidates(x,z,rx,rz){
-  if(pulseGridDisabled)return platforms;
-  try{return pulseIndexed(x,z,rx,rz)}catch(error){
-    pulseGridDisabled=true;console.warn('Pulse grid unavailable; using original bodies',error);return platforms;
-  }
-}
-function pulseIndexed(x,z,rx,rz){
-  if(pulseGridDisabled||!demo?.greybox||footprintMode!=='grid'||footprintFailed||
-    ![x,z,rx,rz].every(Number.isFinite)||rx<0||rz<0)return platforms;
-  const special=demo.entryHeadlandFit?.wall;
-  if(footprintDirty||!footprintGrid||footprintGrid.reset!==resetId||footprintGrid.count!==platforms.length||footprintGrid.special!==special)footprintGrid=buildFootprintGrid(special);
-  // The wall solver adds the body radius before travel. Expand the query
-  // slightly so floating-point reassociation at exact edges cannot omit a hit.
-  const pad=1e-7+Number.EPSILON*8*Math.max(Math.abs(x),Math.abs(z),rx,rz);
-  rx+=pad;rz+=pad;
-  const G=footprintGrid,u0=Math.floor((x-rx)/footprintCell),u1=Math.floor((x+rx)/footprintCell),
-    v0=Math.floor((z-rz)/footprintCell),v1=Math.floor((z+rz)/footprintCell);
-  if(![u0,u1,v0,v1].every(Number.isSafeInteger)||(u1-u0+1)*(v1-v0+1)>64)return platforms;
-  const marks=G.pulseMarks??=new Uint32Array(platforms.length),id=G.pulseStamp=(G.pulseStamp||0)+1;
-  if(id>=0xffffffff){marks.fill(0);G.pulseStamp=0;return platforms}
-  // The wall solver uses radius when a dimension is zero. Include such
-  // unusual static bodies independently, alongside all dynamic bodies.
-  const extras=G.pulseExtras??=G.fixed.filter(({b})=>b.radius&&(!b.w||!b.d)).map(({i})=>i);
-  const indices=[];
-  const possible=b=>!(Math.abs(b.x-x)>rx+(b.w/2||b.radius||0)||Math.abs(b.z-z)>rz+(b.d/2||b.radius||0));
-  const include=k=>{if(marks[k]===id)return;marks[k]=id;if(possible(platforms[k]))indices.push(k)};
-  for(const k of G.fresh)include(k);
-  for(const k of extras)include(k);
-  for(let u=u0;u<=u1;u++)for(let v=v0;v<=v1;v++){const list=G.bins.get(u+','+v);if(list)for(const k of list)include(k)}
-  indices.sort((a,b)=>a-b);const result=indices.map(k=>platforms[k]);
-  // Check ordered candidate membership against the original body array
-  // after each rebuild and periodically in normal play. Fail open immediately.
-  const check=G.pulseChecks=(G.pulseChecks||0)+1;
-  if(footprintAudit||check<=4||check%120===0){
-    const original=platforms.filter(possible);
-    if(original.length!==result.length||original.some((b,i)=>b!==result[i])){
-      pulseGridDisabled=true;console.warn('Pulse grid mismatch; using original bodies');return platforms;
-    }
-  }
-  return result;
 }
 function pulseBed(blocks,x,z,ceiling){
   let h=-Infinity;
@@ -2358,10 +2217,6 @@ function ctrlHeld(){return keys.has('ControlLeft')||keys.has('ControlRight')}
 function crouching(){
   return !demo?.carrying&&!chute&&ctrlHeld()&&!airborne&&!grinding&&!slide&&flight==='ordinary'&&Math.hypot(player.vx,player.vz)<.65;
 }
-function ridingGantry(){
-  const c=demo?.active&&demo.greybox&&demo.works.perimeter.carriage;
-  return c&&Math.abs(c.v)>.1&&demo.aboard(player,c)?c:null;
-}
 function startDive(fromPad=false,fromTouch=false){
   if(demo?.carrying)return;
   if(demo?.spares?.rider){
@@ -2374,9 +2229,6 @@ function startDive(fromPad=false,fromTouch=false){
     if(!wet&&!airborne)return;
   }
   if(!airborne&&flight==='ordinary'&&!grinding&&slide<=0){
-    // The moving deck supplies forward motion even with the stick centred.
-    const ride=ridingGantry();
-    if(ride){player.face=ride.v>0?0:Math.PI;slide=.83;sound('skim');puff();return}
     if(Math.hypot(player.vx,player.vz)<.65&&!stick.x&&!stick.z&&!padMoving()&&
       !['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].some(k=>keys.has(k)))return;
     if(fromPad&&padMoving())player.face=aimPad();
@@ -2413,8 +2265,7 @@ function horizontal(){return stick.x+padMove.x+Number(keys.has('KeyD')||keys.has
 function vertical(){return stick.z+padMove.z+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))}
 // One pointer owns a hold until it ends, even outside the original target.
 // Window listeners also handle WebKit losing the ability to capture on down.
-// physicalKeys: held key or mouse button -> the action token it pressed, so a release always matches its press.
-const fingers=new Map(),physicalKeys=new Map();
+const fingers=new Map(),physicalKeys=new Set();
 let swipe=null;
 const followButton=document.querySelector('#touch-follow');
 let followTouch=true;
@@ -2593,7 +2444,6 @@ function scoutStep(dt){
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
 function reset(area=false){
-  clearSnacks();
   endDeath();endKnock();
   finale?.cancel();
   clearTouches();
@@ -2668,9 +2518,7 @@ function reset(area=false){
   plunge=null;drops.length=0;ripples.length=0;
   cx=player.x; cy=player.y+.85; cz=player.z; angle=targetAngle=area==='incline'?Math.PI:0;
   if(demo?.active&&demo.tutorial?.arenaControl.active&&player.z>=98){
-    // West along the training arm, or north through the arena from its checkpoint.
-    const north=demo.tutorial.arenaControl.entered;
-    angle=targetAngle=north?0:Math.PI/2;player.face=north?Math.PI:-Math.PI/2;
+    angle=targetAngle=Math.PI/2;player.face=-Math.PI/2;
   }
   if(labIndex>=0&&bowlLab){
     bowlLab.active=true;
@@ -2737,8 +2585,6 @@ function openWardrobe(){
   releaseMouse();
   document.body.classList.add('fitting');
   wardrobe.open(equipped);
-  const guide=document.querySelector('#wardrobe .guide');
-  if(guide)guide.textContent='↑ ↓ Slot   ← → Item   Enter / E / A Apply   '+(JoelBindings.keyNames('pause')[0])+' / B Back';
 }
 function press(key,fromTouch=false){
   if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling)return;
@@ -2805,7 +2651,7 @@ function press(key,fromTouch=false){
     if(!airborne&&!attack&&!slide&&!hero&&!dazed){
       if((flight==='ordinary'||flight==='float')&&demo.spares?.board(player,waterClock,flight==='float'))return;
       if(demo.shop?.near(player)&&!demo.carrying&&!demo.transfer&&flight==='ordinary')openWardrobe();
-      else if(!useSnack())demo.interact(player);
+      else demo.interact(player);
     }
     return;
   }
@@ -2823,25 +2669,23 @@ function press(key,fromTouch=false){
   if((key==='ControlLeft'||key==='ControlRight')&&crouching())globalThis.joelAudio?.warmChargedJump?.();
 }
 function release(key){
-  for(const held of physicalKeys.values())if(held===key)return;
-  if(gamepad.keys.has(key))return;
+  if(physicalKeys.has(key)||gamepad.keys.has(key))return;
   for(const h of fingers.values())if(h.key===key)return;
   if(scout){scoutKeys.delete(key);return}
   keys.delete(key);
   if(key==='Space'&&flight==='ordinary'&&combo<=1&&player.vy>6.7)player.vy=6.7;
 }
-// Keys the page never handles itself during play, bound or not.
 const allowed=new Set(['KeyF','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyP','KeyQ','KeyE']);
-// Action tokens carried by the touch buttons. Physical sources live in control-bindings.js.
+// Keyboard and mouse sources for each action, in the order prompts prefer them.
+// Left mouse only spins while the pointer is captured (see spinMouseDown).
 const actionCodes={use:'KeyE',spin:'KeyF',jump:'Space',dive:'ControlLeft',dash:'ShiftLeft'};
-JoelBindings.persist=!isolatedGame;
+const keyActions={use:[{key:actionCodes.use}],spin:[{mouse:0},{key:actionCodes.spin}],pulse:[{mouse:2}],
+  jump:[{key:actionCodes.jump}],dive:[{key:actionCodes.dive}],dash:[{key:actionCodes.dash}]};
 const pauseMenu=document.querySelector('#pause-menu'),pauseMain=document.querySelector('#pause-main');
 const creditPage=document.querySelector('#credit-page'),creditsButton=document.querySelector('#credits');
 const optionsPage=document.querySelector('#pause-options'),cameraPage=document.querySelector('#pause-camera');
 const optionsButton=document.querySelector('#options-open'),cameraButton=document.querySelector('#camera-open');
 const controlsPage=document.querySelector('#controls-page'),controlsButton=document.querySelector('#controls-disabled'),controlsDevice=document.querySelector('#controls-device'),controlsSettings=document.querySelector('#controls-settings');
-const bindingsPage=document.querySelector('#bindings-page'),editButton=document.querySelector('#controls-edit'),controlsOpen=document.querySelector('#controls-open');
-let controlsOrigin='main';
 let diagramDevice='auto',lastControlInput='auto',controlDiagramKey='',padSettingsOrigin='options';
 const diagramStore='joelbot.controls-diagram.v1';
 try{const v=localStorage.getItem(diagramStore);if(JoelControls.devices.includes(v))diagramDevice=v}catch{}
@@ -2858,13 +2702,9 @@ function actionSource(action,type=promptDevice()){
     const button=document.querySelector(action==='pulse'?'#water-pulse':'[data-key="'+code+'"]');
     return {touch:button?.textContent.trim()||action};
   }
-  if(type==='keyboard'){
-    // Mouse buttons other than Pulse and Pause only act while the pointer is captured.
-    const list=JoelBindings.keyboard[action],s=list.find(s=>!s.startsWith('Mouse')||locked||action==='pulse')||list[0];
-    return !s?{unset:true}:s.startsWith('Mouse')?{mouse:Number(s.slice(5))}:{key:s};
-  }
-  const pad=padBind[action][0];
-  return pad===undefined?{unset:true}:{pad};
+  if(type==='keyboard')return keyActions[action].find(s=>s.mouse!==0||locked)||null;
+  const pad=action==='use'?padUse:action==='pulse'?PAD.l2:action==='dash'?boostButtons[0]:padKeys.get(code)?.[0];
+  return pad===undefined?null:{pad};
 }
 function actionGlyph(action){
   const type=promptDevice(),pad=type!=='keyboard'&&type!=='touch';
@@ -2878,45 +2718,31 @@ function syncUsePrompt(){
     clawOwnsPlayer()||crawlerLock()||!demo?.active||demo.transfer||demo.opening?.playing;
   // Mirror the states in which press() and spinAttack() refuse the action.
   const busy=useOffer?.action==='spin'?dazed||hero||demo?.carrying:airborne||attack||slide||hero||dazed;
-  if(off||!useOffer||busy){useChip.hide(now,!!off);return}
-  // Project the actual target; a moving ring stays attached to its own world position.
-  let a=useOffer.anchor;
-  if(useOffer.ring&&demo.spares){
-    const q=demo.spares.position(useOffer.ring,waterClock);
-    a={x:demo.origin+q.x,y:q.y,z:q.z,promptLift:.75};
-  }
-  const spot=view?.screenPoint?.(a?a.x:player.x,(a?.y??player.y)+(a?.promptLift??1.3),a?a.z:player.z);
-  if(!spot||spot.x<0||spot.x>1||spot.y<0||spot.y>1){useChip.hide(now,true);return}
-  useChip.show(actionGlyph(useOffer.action),useOffer.label,now);
-  // Prevent only the chip itself from clipping, not the target moving across the screen.
-  const half=useNode.offsetWidth/2+4,top=useNode.offsetHeight+4;
-  const x=Math.max(half,Math.min(innerWidth-half,spot.x*innerWidth));
-  const y=Math.max(top,Math.min(innerHeight-4,spot.y*innerHeight));
-  useNode.style.transform='translate(-50%,-100%) translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';
+  if(off||!useOffer||busy)useChip.hide(now,!!off);
+  else useChip.show(actionGlyph(useOffer.action),useOffer.label,now);
+  if(useNode.hidden||!useOffer)return;
+  // Float over the object, or over Joelbot when the offer has no fixed point.
+  const a=useOffer.anchor,spot=view?.screenPoint?.(a?a.x:player.x,(a?.y??player.y)+1.7,a?a.z:player.z);
+  const x=spot?Math.max(.2,Math.min(.8,spot.x)):.5,y=spot?Math.max(.24,Math.min(.62,spot.y)):.6;
+  useNode.style.transform='translate(-50%,-100%) translate('+(x*innerWidth).toFixed(1)+'px,'+(y*innerHeight).toFixed(1)+'px)';
 }
 function refreshControlDiagram(){
   if(controlsPage.hidden)return;
   const gp=readPads().find(g=>g.index===gamepad.index)||null;
   const type=controlDevice(gp);
-  const key=[type,diagramDevice,padPrefs.shoulder,padPrefs.square,JoelBindings.revision,gp?.id||'',gp?.mapping||''].join('/');
+  const key=[type,diagramDevice,padPrefs.shoulder,padPrefs.square,gp?.id||'',gp?.mapping||''].join('/');
   if(key===controlDiagramKey)return;
   controlDiagramKey=key;
   document.querySelector('#controls-device-title').textContent=JoelControls.titles[type];
   controlsDevice.replaceChildren(document.createTextNode(JoelControls.titles[diagramDevice]+' '),Object.assign(document.createElement('b'),{textContent:'›'}));
   const pad=!['keyboard','touch'].includes(type),note=document.querySelector('#controls-device-note');
-  note.textContent=pad?layoutName()+' layout'+(diagramDevice==='auto'?(gp&&gp.mapping!=='standard'?' · Browser reports a nonstandard mapping':type==='generic'?' · Controller family not reported':' · Device reported by browser'):' · Manual diagram')+JoelControls.extras(type,padPrefs):'';
-  controlsSettings.hidden=!pad;editButton.hidden=type==='touch';
+  note.textContent=pad?(padPrefs.shoulder?'Shoulder layout':'Classic layout')+(diagramDevice==='auto'?(gp&&gp.mapping!=='standard'?' · Browser reports a nonstandard mapping':type==='generic'?' · Controller family not reported':' · Device reported by browser'):' · Manual diagram'):'';
+  controlsSettings.hidden=!pad;
   document.querySelector('#controls-diagram').innerHTML=JoelControls.render(type,padPrefs);
-  const map=pad?JoelControls.inputNames(type,padPrefs):type==='keyboard'?{...keyboardNames(),look:'Mouse',pulse:keyboardNames().pulse+' (hold/release)'}:{move:'Left joystick',look:'Swipe / auto follow',dash:'Dash',pulse:'Pulse (hold/release)',jump:'Jump',spin:'Spin',dive:'Dive',use:'Use',pause:'Pause'};
-  const actions={move:'Move',look:'Look / centre camera',dash:'Sprint / dash',pulse:'Pulse charge',jump:'Jump / double jump',spin:'Spin / hover',dive:'Crouch / slide / dive / pound',use:'Interact',pause:'Pause',...(type==='keyboard'?{turn:'Turn camera left',restart:'Restart area'}:{})};
+  const map=pad?JoelControls.inputNames(type,padPrefs):type==='keyboard'?{move:'WASD / arrow keys',look:'Mouse',dash:'Shift',pulse:'Right mouse (hold/release)',jump:'Space',spin:'F / left mouse',dive:'Ctrl',use:'E',pause:'Esc'}:{move:'Left joystick',look:'Swipe / auto follow',dash:'Dash',pulse:'Pulse (hold/release)',jump:'Jump',spin:'Spin',dive:'Dive',use:'Use',pause:'Pause'};
+  const actions={move:'Move',look:'Look / centre camera',dash:'Sprint / dash',pulse:'Pulse charge',jump:'Jump / double jump',spin:'Spin / hover',dive:'Crouch / slide / dive / pound',use:'Interact',pause:'Pause'};
   const list=document.querySelector('#controls-readable');list.replaceChildren(...Object.entries(actions).flatMap(([k,label])=>[Object.assign(document.createElement('dt'),{textContent:label}),Object.assign(document.createElement('dd'),{textContent:map[k]})]));
 }
-function keyboardNames(){
-  const names=Object.fromEntries(Object.keys(JoelBindings.keyboard).map(a=>[a,JoelBindings.keyNames(a).join(' / ')||'Not set']));
-  names.move=JoelControls.moveNames();
-  return names;
-}
-function layoutName(){return JoelBindings.padCustom?'Custom':padPrefs.shoulder?'Shoulder':'Classic'}
 function cycleDiagram(step=1){
   const ds=JoelControls.devices;diagramDevice=ds[(ds.indexOf(diagramDevice)+step+ds.length)%ds.length];
   if(!isolatedGame)try{localStorage.setItem(diagramStore,diagramDevice)}catch{}
@@ -2932,7 +2758,7 @@ function fitPause(){
   const left=portrait?14:Math.max(13,w*.055);
   // Fill a predictable portion of the viewport, with no arbitrary desktop cap.
   // Respect the actual stack height on short screens and width on portrait.
-  const shellHeight=pauseMenu.dataset.page==='options'||pauseMenu.dataset.page==='main'&&!titleButton.hidden?680:610;
+  const shellHeight=pauseMenu.dataset.page==='main'&&!titleButton.hidden?680:610;
   const responsive=Math.min(Math.max(.38,(h-(h<500?52:75))/(shellHeight+15)),(w-left-16)/352,portrait?Infinity:w/1140);
   const scale=responsive>1.2?1.2+(responsive-1.2)*.50:responsive;
   pauseMenu.style.setProperty('--pause-scale',String(scale));
@@ -2948,11 +2774,10 @@ function cancelMenuPress(){
 }
 function showPausePage(page,focus=true,target=null){
   cancelMenuPress();
-  const pages={main:pauseMain,options:optionsPage,camera:cameraPage,controls:controlsPage,bindings:bindingsPage,controller:document.querySelector('#controller-page'),credits:creditPage};
+  const pages={main:pauseMain,options:optionsPage,camera:cameraPage,controls:controlsPage,controller:document.querySelector('#controller-page'),credits:creditPage};
   for(const [key,element] of Object.entries(pages))element.hidden=key!==page;
-  bindEditor.cancel();
   pauseMenu.dataset.page=page;
-  pauseMenu.setAttribute('aria-labelledby',({main:'menu-title',options:'options-title',camera:'camera-title',controls:'controls-title',bindings:'bindings-title',controller:'controller-title',credits:'credits-title'})[page]);
+  pauseMenu.setAttribute('aria-labelledby',({main:'menu-title',options:'options-title',camera:'camera-title',controls:'controls-title',controller:'controller-title',credits:'credits-title'})[page]);
   if(page==='controls')refreshControlDiagram();
   fitPause();
   if(focus){(target||pages[page].querySelector('button:not(:disabled):not([hidden]),input')).focus({preventScroll:true});markMenuFocus()}
@@ -3076,7 +2901,6 @@ function leaveForTitle(){
   if(!demo.parkSave.testing&&!demo.parkSave.save())return 'unsaved';
   returningToTitle=true;
   if(!title.enter()){returningToTitle=false;return 'unavailable'}
-  clearSnacks();
   paused=true;
   cancelAnimationFrame(frameRequest);frameRequest=0;fpsReset();cancelMenuPress();
   globalThis.joelAudio?.pause?.(true);audioLab?.pause(true);
@@ -3091,18 +2915,10 @@ titleButton.onclick=()=>{
   const still=document.querySelector('#pause-blurred-scene');still.hidden=true;still.width=still.height=1;
 };
 optionsButton.onclick=()=>showPausePage('options');
-function openControls(origin){controlsOrigin=origin;showPausePage('controls')}
-function leaveControls(){showPausePage(controlsOrigin,true,controlsOrigin==='options'?controlsOpen:controlsButton)}
-controlsButton.onclick=()=>openControls('main');
-controlsOpen.onclick=()=>openControls('options');
-editButton.onclick=()=>{
-  const type=controlDevice(gamepad.index===null?null:gamepad);
-  bindEditor.open(type==='keyboard'||type==='touch'?'keyboard':'pad');showPausePage('bindings');
-};
-document.querySelector('#bind-back').onclick=()=>showPausePage('controls',true,editButton);
+controlsButton.onclick=()=>showPausePage('controls');
 controlsDevice.onclick=()=>cycleDiagram(1);
 controlsSettings.onclick=()=>padSetup(true,'controls');
-document.querySelector('#controls-back').onclick=leaveControls;
+document.querySelector('#controls-back').onclick=()=>showPausePage('main',true,controlsButton);
 document.querySelector('#options-back').onclick=()=>{if(!closeTitleSubmenu())showPausePage('main',true,optionsButton)};
 cameraButton.onclick=()=>showPausePage('camera');
 document.querySelector('#camera-back').onclick=()=>showPausePage('options',true,cameraButton);
@@ -3116,6 +2932,7 @@ pauseMenu.oncancel=e=>{
 pauseMenu.onclose=()=>{if(!pauseMenu.open&&!globalThis.joelTitle?.active)resumeGame(false)};
 // Keep physical boost edges separate from the held actions and from Shift.
 const PAD={cross:0,circle:1,square:2,triangle:3,l1:4,r1:5,l2:6,r2:7,options:9,l3:10,r3:11,up:12,down:13,left:14,right:15};
+const padUse=PAD.triangle;
 const gamepad={id:'',index:null,down:new Set(),keys:new Set(),blocked:false,last:0,repeat:0,
   sprint:false,kick:false,fast:false,away:false,baseline:false,lookX:0,lookY:0};
 const padHint=document.querySelector('#pad-hint'),padMenu=document.querySelector('#pad-menu');
@@ -3131,26 +2948,27 @@ try{
     if(Number.isInteger(saved.speed)&&saved.speed>=50&&saved.speed<=200)padPrefs.speed=saved.speed;
   }
 }catch{}
-let padBind,padKeys,boostButtons;
+let padKeys,boostButtons;
 function configurePad(save=false){
-  const {invert,square,speed}=padPrefs,custom=JoelBindings.padCustom,shoulder=padPrefs.shoulder&&!custom;
-  // The built-in layout, or the player's Custom one.
-  padBind=JoelBindings.pad(padPrefs);
+  const {shoulder,invert,square,speed}=padPrefs,alternate=shoulder&&square;
   // Order matters for a simultaneous R2 + Circle corkscrew.
-  padKeys=new Map([['Space',padBind.jump],['KeyF',padBind.spin],['ControlLeft',padBind.dive]]);
-  boostButtons=padBind.dash;
-  const {jump,spin,dive,dash:boost,use,pulse,pause,center}=JoelControls.inputNames('dualsense',padPrefs);
-  if(padHint)padHint.textContent='Left stick move · Right stick look · '+center+' center · '+jump+' jump · '+spin+' spin · '+dive+' slide / dive · '+use+' use · Tap '+boost+' sprint / dash · Hold '+pulse+' to charge Pulse · '+pause+' pause';
-  if(padMenu)padMenu.textContent='D-pad or stick to choose · Cross to confirm · Circle to go back · '+pause+' to resume';
+  padKeys=new Map([['Space',shoulder?[PAD.r1,PAD.cross]:[PAD.cross]],
+    ['KeyF',shoulder?[PAD.r2]:[PAD.square,PAD.r2]],
+    ['ControlLeft',[PAD.circle]]]);
+  boostButtons=alternate?[PAD.l1,PAD.l3,PAD.square]:[PAD.l1,PAD.l3];
+  const jump=shoulder?'R1 / Cross':'Cross',spin=shoulder?'R2':'Square / R2',dive='Circle';
+  const boost=alternate?'L1 / L3 / Square':'L1 / L3';
+  if(padHint)padHint.textContent='Left stick move · Right stick look · R3 center · '+jump+' jump · '+spin+' spin · '+dive+' slide / dive · Triangle use · Tap '+boost+' sprint / dash · Hold L2 to charge Pulse · Options pause';
+  if(padMenu)padMenu.textContent='D-pad or stick to choose · Cross to confirm · Circle to go back · Options to resume';
   if(padPage){
-    layoutButton.querySelector?.('b')?.replaceChildren(layoutName());
+    layoutButton.querySelector?.('b')?.replaceChildren(shoulder?'Shoulder':'Classic');
     squareButton.hidden=!shoulder;
     for(const [button,on] of [[squareButton,square],[invertButton,invert]]){
       button.setAttribute('aria-pressed',String(on));
       button.querySelector?.('b')?.replaceChildren(on?'On':'Off');
     }
     sensitivity.value=String(speed);
-    for(const [id,label] of Object.entries({jump,spin,dive,boost,use,pulse,pause,center,value:speed+'%'}))document.querySelector('#pad-'+id).textContent=label;
+    for(const [id,label] of Object.entries({jump,spin,dive,boost,value:speed+'%'}))document.querySelector('#pad-'+id).textContent=label;
   }
   if(save&&!isolatedGame)try{localStorage.setItem(padStore,JSON.stringify(padPrefs))}catch{}
   refreshControlDiagram();
@@ -3162,19 +2980,14 @@ function tutorialBindings(){
   const usingPad=gp&&lastControlInput!=='keyboard'&&lastControlInput!=='touch';
   const device=usingPad?(['dualsense','xbox','deck','generic'].includes(diagramDevice)?diagramDevice:JoelControls.identify(gp.id)):
     lastControlInput==='touch'||lastControlInput==='auto'&&matchMedia('(pointer:coarse)').matches?'touch':'keyboard';
-  const key=device+'/'+padPrefs.shoulder+'/'+padPrefs.square+'/'+JoelBindings.revision;
+  const key=device+'/'+padPrefs.shoulder+'/'+padPrefs.square;
   if(key===tutorialSignKey&&tutorialSignBindings)return tutorialSignBindings;
   tutorialSignKey=key;
   const controller=!['keyboard','touch'].includes(device);
-  const names=controller?JoelControls.inputNames(device,padPrefs):device==='touch'?{jump:'JUMP',spin:'SPIN',dive:'DIVE'}:signKeys();
+  const names=controller?JoelControls.inputNames(device,padPrefs):device==='touch'?{jump:'JUMP',spin:'SPIN',dive:'DIVE'}:{jump:'SPACE',spin:'L CLICK / F',dive:'CTRL'};
   const glyph=v=>v.replace(/Cross/g,'×').replace(/Square/g,'□').replace(/Circle/g,'○');
   tutorialSignBindings={key,jump:glyph(names.jump),spin:glyph(names.spin),dive:glyph(names.dive)};
   return tutorialSignBindings;
-}
-// The sign painter turns MOUSE:n into a mouse picture. Two alternatives stay readable from the path.
-function signKeys(){
-  const sign=action=>[...new Set(JoelBindings.keyboard[action].map(s=>s.startsWith('Mouse')?'MOUSE:'+s.slice(5):JoelBindings.keyName(s).toUpperCase()))].slice(0,2).join(' / ')||'NOT SET';
-  return {jump:sign('jump'),spin:sign('spin'),dive:sign('dive')};
 }
 function padSetup(open,origin='options'){
   if(open){padSettingsOrigin=origin;showPausePage('controller',true,layoutButton)}
@@ -3183,40 +2996,12 @@ function padSetup(open,origin='options'){
 if(padPage){
   padOpen.onclick=()=>padSetup(true);
   document.querySelector('#pad-back').onclick=()=>padSetup(false);
-  // Classic, Shoulder, then Custom once one has been made on the Edit bindings page.
-  layoutButton.onclick=()=>{
-    if(JoelBindings.padCustom){JoelBindings.usePad(false);padPrefs.shoulder=false}
-    else if(padPrefs.shoulder&&JoelBindings.hasCustomPad)JoelBindings.usePad(true);
-    else padPrefs.shoulder=!padPrefs.shoulder;
-    configurePad(true);
-  };
-  for(const [e,k] of [[squareButton,'square'],[invertButton,'invert']]){
+  for(const [e,k] of [[layoutButton,'shoulder'],[squareButton,'square'],[invertButton,'invert']]){
     e.onclick=()=>{padPrefs[k]=!padPrefs[k];configurePad(true)};
   }
   sensitivity.oninput=()=>{padPrefs.speed=Number(sensitivity.value);configurePad(true)};
 }
 configurePad();
-const bindEditor=bindingsEditor({page:bindingsPage,prefs:()=>padPrefs,
-  padName:i=>{const t=controlDevice(gamepad.index===null?null:gamepad);return JoelControls.buttonName(t==='keyboard'||t==='touch'?JoelControls.identify(gamepad.id):t,i)},
-  padConnected:()=>gamepad.index!==null,
-  changed(){configurePad();syncControlText()}});
-// Written help outside the diagram: pause button, menu footer, mouse hint and photo flight.
-function syncControlText(){
-  const n=keyboardNames(),first=a=>JoelBindings.keyNames(a)[0]||'Not set';
-  const pauseKey=first('pause'),button=document.querySelector('#pause');
-  button.title='Pause ('+pauseKey+')';
-  document.querySelector('#pause-key-help').lastElementChild.textContent=pauseKey.toUpperCase();
-  document.querySelector('#scout-hint').textContent='Photo flight · '+n.move+' move (where you look) · Mouse look · '+n.jump+' up · '+n.dive+(JoelBindings.actionOf('KeyC')?'':'/C')+' down · '+n.dash+' fast'+(JoelBindings.actionOf('KeyH')?'':' · H hide HUD')+' · '+pauseKey+' menu to turn off';
-  canvas.setAttribute('aria-label','Floating 3D playground. Move with '+n.move+', jump with '+n.jump+', double jump with '+n.jump+' again, sprint or dash with '+n.dash+', slide or dive with '+n.dive+', spin with '+n.spin+', interact with '+n.use+', and turn the camera with mouse movement or a touch swipe. Press '+n.pause+' to pause.');
-  updateMouseHint();
-}
-// Objective text is written with the default keys. Only a changed keyboard needs translating.
-function keyWords(t){
-  if(JoelBindings.isDefaultKeys())return t;
-  const first=a=>JoelBindings.keyNames(a)[0]||'Not set';
-  const words={WASD:JoelControls.moveNames(),Ctrl:first('dive'),F:first('spin'),Shift:first('dash'),Space:first('jump'),E:first('use'),Esc:first('pause')};
-  return t.replace(/WASD|Ctrl|Shift|Space|Esc|\b[FE]\b/g,w=>words[w]);
-}
 function padWords(t){
   const type=promptDevice(),n=JoelControls.controlNames(type),names=JoelControls.inputNames(type,padPrefs);
   if(speaker){
@@ -3318,14 +3103,6 @@ function menuItems(){
   return [...(page||pauseMenu).querySelectorAll('button,select,input,summary')].filter(e=>!e.disabled&&!e.hidden&&!e.closest('[hidden]')&&e.getClientRects().length);
 }
 function menuMove(step){
-  // Bindings are a grid: up and down change action, left and right change slot.
-  const row=document.activeElement?.closest?.('.bind-row');
-  if(row){
-    const rows=[...bindingsPage.querySelectorAll('.bind-row')],next=rows[rows.indexOf(row)+step];
-    const at=[...row.querySelectorAll('button')].indexOf(document.activeElement),chips=next&&[...next.querySelectorAll('button')];
-    (chips?chips[Math.min(at,chips.length-1)]:document.querySelector(step<0?'#bindings-page [aria-pressed=true]':'#bind-reset')).focus();
-    return;
-  }
   const items=menuItems();if(!items.length)return;
   const i=items.indexOf(document.activeElement);
   items[((i<0?(step>0?-1:0):i)+step+items.length)%items.length].focus();
@@ -3335,11 +3112,6 @@ function menuAdjust(step){
   if(pauseMenu.dataset.page==='main'&&!devTools.contains(e)&&step>0){devTools.open=true;selector.focus();return}
   if(devTools.contains(e)&&step<0&&e?.tagName!=='SELECT'){document.querySelector('#resume').focus();return}
   if(e===controlsDevice){cycleDiagram(step);return}
-  if(e?.closest?.('#bindings-page')&&e.tagName==='BUTTON'){
-    const near=[...e.parentElement.querySelectorAll('button')].filter(b=>!b.hidden),to=near[near.indexOf(e)+step];
-    if(to){to.focus();if(to.parentElement.id==='bind-tabs')to.click()}
-    return;
-  }
   if(e===layoutButton||e===squareButton||e===invertButton)e.click();
   else if(e?.tagName==='SELECT'){
     const i=Math.max(0,Math.min(e.options.length-1,e.selectedIndex+step));
@@ -3357,12 +3129,10 @@ function closeTitleSubmenu(){
 function menuBack(relock=true){
   if(pauseExitTimer)return;
   if(globalThis.joelTitle?.active&&(!optionsPage.hidden||!creditPage.hidden)){closeTitleSubmenu();return}
-  if(bindEditor.busy){bindEditor.cancel();return}
   cancelMenuPress();
   if(padPage&&!padPage.hidden)padSetup(false);
-  else if(!bindingsPage.hidden)showPausePage('controls',true,editButton);
   else if(!cameraPage.hidden)showPausePage('options',true,cameraButton);
-  else if(!controlsPage.hidden)leaveControls();
+  else if(!controlsPage.hidden)showPausePage('main',true,controlsButton);
   else if(!creditPage.hidden)showCredits(false);
   else if(!optionsPage.hidden)showPausePage('main',true,optionsButton);
   else if(confirmingReset){
@@ -3388,10 +3158,6 @@ function pollGamepads(dt){
   const was=gamepad.down;
   gamepad.down=now;
   const went=i=>now.has(i)&&!was.has(i),ax=i=>Number(gp.axes[i])||0;
-  const hit=action=>padBind[action].some(went),held=action=>padBind[action].some(i=>now.has(i));
-  // Menus keep fixed confirm, back and D-pad buttons, whatever those do in play.
-  const menuPause=()=>went(PAD.options)||padBind.pause.some(i=>i>PAD.circle&&(i<PAD.up||i>PAD.right)&&went(i));
-  if(bindEditor.listening){padStop();bindEditor.padPress([...now].filter(went));return}
   if(deathRun){
     padStop();
     const [sx,sy]=deadzone(ax(0),ax(1),.5);
@@ -3408,16 +3174,16 @@ function pollGamepads(dt){
     const tilt=Math.abs(ax(1))>.52?ax(1):Math.abs(ax(0))>.52?ax(0):0;
     const dir=went(PAD.up)||went(PAD.left)?-1:went(PAD.down)||went(PAD.right)?1:!storeAxis?Math.sign(tilt):0;
     storeAxis=!!tilt;
-    if(went(PAD.circle)||menuPause())closeChat(true);
+    if(went(PAD.circle)||went(PAD.options))closeChat(true);
     else if(dir)moveUpgrade(dir);
     else if(went(PAD.cross))answerChat();
     return;
   }
   if(speaker){
     padStop();
-    if(menuPause())pauseGame();
+    if(went(PAD.options))pauseGame();
     else if(went(PAD.circle))closeChat();
-    else if(went(PAD.cross)||hit('use'))answerChat();
+    else if(went(PAD.cross)||went(PAD.triangle))answerChat();
     return;
   }
   if(paused||fitting){
@@ -3427,7 +3193,7 @@ function pollGamepads(dt){
     gamepad.repeat=Math.max(0,gamepad.repeat-dt);
     const sv=!gamepad.repeat&&Math.abs(sy)>Math.abs(sx)?Math.sign(sy):0,sh=!gamepad.repeat&&Math.abs(sx)>Math.abs(sy)?Math.sign(sx):0;
     if(sv||sh)gamepad.repeat=.28;else if(!sy&&!sx)gamepad.repeat=0;
-    const back=went(PAD.circle)||menuPause();
+    const back=went(PAD.circle)||went(PAD.options);
     if(fitting){
       if(back)wardrobe.cancel();
       else if(went(PAD.cross))wardrobe.apply();
@@ -3446,7 +3212,7 @@ function pollGamepads(dt){
     }
     return;
   }
-  if(finale?.active?menuPause():hit('pause')){pauseGame();return}
+  if(went(PAD.options)){pauseGame();return}
   if(finale?.active){padStop();if(went(PAD.cross))finale.confirm();return}
   if(openingReplay&&demo?.opening?.playing&&went(PAD.circle)){leaveOpeningReplay();return}
   if(waitForNeutral){
@@ -3456,20 +3222,20 @@ function pollGamepads(dt){
   const [mx,mz]=deadzone(ax(0),ax(1));
   padMove.x=mx;padMove.z=mz;
   if(!padMoving()||padInTransit())stopPadSprint();
-  padAim(ax(2),ax(3),hit('center'),dt);
+  padAim(ax(2),ax(3),went(PAD.r3),dt);
   // Consume an interaction that opens a panel before dispatching any
   // simultaneous gameplay buttons, including jump and boost.
-  if(hit('use')){
+  if(went(padUse)){
     gamepad.keys.add('KeyE');press('KeyE');
     if(speaker||fitting){padStop();gamepad.down=now;return}
-  }else if(!held('use')&&gamepad.keys.delete('KeyE'))release('KeyE');
+  }else if(!now.has(padUse)&&gamepad.keys.delete('KeyE'))release('KeyE');
   for(const [k,sources] of padKeys){
     const on=sources.some(i=>now.has(i)),held=gamepad.keys.has(k);
     if(on&&!held&&sources.some(went)){gamepad.keys.add(k);press(k)}
     else if(!on&&held){gamepad.keys.delete(k);release(k)}
   }
-  if(hit('pulse'))primePulse('pad');
-  if(!held('pulse')&&padBind.pulse.some(i=>was.has(i)))releasePulse('pad');
+  if(went(PAD.l2))primePulse('pad');
+  if(was.has(PAD.l2)&&!now.has(PAD.l2))releasePulse('pad');
   if(scout){
     gamepad.fast=boostButtons.some(i=>now.has(i));
   }else if(boostButtons.some(went))boostPad(boostButtons.some(i=>was.has(i)&&now.has(i)));
@@ -3482,39 +3248,37 @@ let lockPauseAt=-1e9;
 onkeydown=e=>{
   if(globalThis.joelTitle?.settling||globalThis.joelTitle?.active&&!globalThis.joelTitle.submenu)return;
   if(deathRun){deathScreen.key(e);return}
-  // Esc always goes back: the browser itself uses it to release the mouse. A bound Pause key does the same.
-  const back=e.code==='Escape'||JoelBindings.is('pause',e.code)&&!e.metaKey&&!e.altKey,use=e.code==='KeyE'||JoelBindings.is('use',e.code);
   if(speaker==='counter'){
     if(e.code==='Tab')return;
     e.preventDefault();
     if(e.repeat)return;
-    if(back)closeChat(true);
+    if(e.code==='Escape')closeChat(true);
     else if(['KeyW','KeyA','ArrowLeft','ArrowUp'].includes(e.code))moveUpgrade(-1);
     else if(['KeyS','KeyD','ArrowDown','ArrowRight'].includes(e.code))moveUpgrade(1);
-    else if(use)answerChat();
+    else if(e.code==='KeyE')answerChat();
     else if(e.code==='Enter'||e.code==='Space'){
       if(e.target?.id==='up-back'||e.target?.id==='up-exit')closeChat(true);
       else answerChat();
     }
     return;
   }
-  if(speaker&&(back||e.code==='Enter')){
+  if(speaker&&(e.code==='Escape'||e.code==='Enter')){
     e.preventDefault();
     if(!e.repeat){
-      if(back)closeChat();
+      if(e.code==='Escape')closeChat();
       else answerChat();
     }
     return;
   }
-  if(back&&!e.repeat&&(replayPreview||openingReplay&&(!replayStarted||demo?.opening?.playing))){
+  if(e.code==='Escape'&&!e.repeat&&(replayPreview||openingReplay&&(!replayStarted||demo?.opening?.playing))){
     e.preventDefault();openingReplay?leaveOpeningReplay():closeOpeningReplay();return;
   }
   if(fitting){
     if(e.code==='Tab')return;
     e.preventDefault();
     if(e.repeat)return;
-    if(back)wardrobe.cancel();
-    else if(use)wardrobe.apply();
+    if(e.code==='Escape')wardrobe.cancel();
+    else if(e.code==='KeyE')wardrobe.apply();
     else if(e.code==='Enter'||e.code==='Space'){
       if(e.target?.tagName==='BUTTON')e.target.click();else wardrobe.apply();
     }else if(['KeyW','ArrowUp'].includes(e.code))wardrobe.move(0,-1);
@@ -3524,21 +3288,19 @@ onkeydown=e=>{
     return;
   }
   // The completion screen owns every key but Escape. A held key never counts as a press.
-  if(finale?.active&&!paused&&!back){
+  if(finale?.active&&!paused&&e.code!=='Escape'){
     if(e.metaKey||e.ctrlKey&&!e.code.startsWith('Control')||e.altKey)return;
     e.preventDefault();
     if(e.code==='Tab')finale.focus();
-    else if(!e.repeat&&(use||['Enter','NumpadEnter','Space'].includes(e.code)))finale.confirm();
+    else if(!e.repeat&&['Enter','NumpadEnter','Space','KeyE'].includes(e.code))finale.confirm();
     return;
   }
-  // Pause toggles once per press and ignores key repeat. Its default (the browser's
+  // Esc toggles pause once per press and ignores key repeat. Its default (the browser's
   // own dialog close) is suppressed so a press can't toggle twice.
-  if(back){
+  if(e.code==='Escape'){
     e.preventDefault();
     if(e.repeat)return;
     if(!paused)pauseGame();
-    // The browser refuses a new mouse capture straight after its own Esc release, but not after other keys.
-    else if(e.code!=='Escape')menuBack(true);
     else if(!(e.timeStamp-lockPauseAt<350)){menuBack(false)}
     return;
   }
@@ -3556,23 +3318,14 @@ onkeydown=e=>{
     return;
   }
   if(e.target===distanceSlider&&e.code.startsWith('Arrow'))return;
-  if(e.metaKey||e.target.tagName==='BUTTON'&&e.code==='Space')return;
-  const key=JoelBindings.token(e.code)||(scout&&(e.code==='KeyC'||e.code==='KeyH')?e.code:null);
-  if(!key||key==='Pause'){if(allowed.has(e.code))e.preventDefault();return}
+  if(!(allowed.has(e.code)||scout&&(e.code==='KeyC'||e.code==='KeyH'))||e.target.tagName==='BUTTON'&&e.code==='Space')return;
   e.preventDefault();if(!e.repeat){
     // An interact key opening a menu must not request a new canvas lock.
-    if(key!=='KeyE'||!canTalk())captureMouse();
-    physicalKeys.set(e.code,key);
-    if(key==='Pulse')primePulse('key:'+e.code);else press(key);
+    if(e.code!=='KeyE'||!canTalk())captureMouse();
+    physicalKeys.add(e.code);press(e.code);
   }
 };
-onkeyup=e=>{if(globalThis.joelTitle?.active)return;if(deathRun)deathScreen.keyup(e);if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();letGo(e.code)};
-// Ends exactly the action this source began, even if its binding has changed since.
-function letGo(source){
-  const key=physicalKeys.get(source)||JoelBindings.token(source)||(scout?source:null);
-  physicalKeys.delete(source);
-  if(key==='Pulse')releasePulse('key:'+source);else if(key)release(key);
-}
+onkeyup=e=>{if(globalThis.joelTitle?.active)return;if(deathRun)deathScreen.keyup(e);if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();physicalKeys.delete(e.code);release(e.code)};
 function tapTouchDash(){
   if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling||padInTransit()||demo?.carrying||fitting||speaker)return;
   if(scout){press('ShiftLeft',true);return}
@@ -3593,10 +3346,8 @@ function beginLook(e){
 canvas.onpointerenter=e=>{if(swipe===null&&!labOn&&e.pointerType==='mouse')beginLook(e)};
 const mouseHint=document.querySelector('#mouse-hint');
 function updateMouseHint(){
-  const pulse=JoelBindings.keyNames('pulse')[0]||'Not set',end=(JoelBindings.keyNames('pause')[0])+' to pause';
-  if(mouseHint)mouseHint.textContent=labOn?'Drag to look · '+end:locked?'Hold '+(/mouse$/.test(pulse)?pulse.toLowerCase():pulse)+' · Release Pulse · '+end:'Click to capture · '+pulse+' Pulse · '+end;
+  if(mouseHint)mouseHint.textContent=labOn?'Drag to look · Esc to pause':locked?'Hold right mouse · Release Pulse · Esc to pause':'Click to capture · Right mouse Pulse · Esc to pause';
 }
-syncControlText();
 function lockFailed(){
   requesting=false;discardLock=false;
   if(!locked)updateMouseHint();
@@ -3658,42 +3409,24 @@ function rotateView(dx,dy){
 document.addEventListener('mousemove',e=>{
   if(!labOn&&document.pointerLockElement===canvas)rotateView(e.movementX,e.movementY);
 });
-document.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'&&e.button===mouseSpinButton)mouseSpin=false;if(e.pointerId===labLookPointer)endLook()});
+document.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'&&e.button===0)mouseSpin=false;if(e.pointerId===labLookPointer)endLook()});
 document.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse'){mouseSpin=false;if(pulse.source==='mouse')cancelPulse()}if(e.pointerId===labLookPointer)endLook()});
 // Pointer events only bracket the first and last button of a mouse chord.
 // Compatibility mouse events supply the two independent intermediate edges.
-let mouseSpinButton=0,mousePulseButton=2;
-function spinMouseDown(button){
+function spinMouseDown(){
   if(mouseSpin||paused||finale?.active||speaker||fitting||scout||labOn||demo?.opening?.playing||
      document.pointerLockElement!==canvas||gamepad.away)return;
-  mouseSpin=true;mouseSpinButton=button;
+  mouseSpin=true;
   if(clawOwnsPlayer())escapeClaw();else spinAttack();
 }
 canvas.addEventListener('mousedown',e=>{
-  const source='Mouse'+e.button,key=JoelBindings.token(source);
-  // Middle and side buttons would otherwise scroll the page or leave it.
-  if(e.button===1||e.button>2)e.preventDefault();
-  if(key==='KeyF')spinMouseDown(e.button);
-  else if(key==='Pulse'){
-    if(!labOn&&!scout){e.preventDefault();if(pulse.source===null)mousePulseButton=e.button;primePulse('mouse')}
-  }else if(key==='Pause'){
-    e.preventDefault();if(speaker)closeChat(speaker==='counter');else pauseGame();
-  }else if(key&&!paused&&!labOn&&!fitting&&!gamepad.away&&(locked||speaker)){
-    physicalKeys.set(source,key);press(key);
-  }
+  if(e.button===0)spinMouseDown();
+  if(e.button===2&&!labOn&&!scout){e.preventDefault();primePulse('mouse')}
 });
 document.addEventListener('mouseup',e=>{
-  const source='Mouse'+e.button;
-  if(e.button>2)e.preventDefault();
-  if(e.button===mouseSpinButton)mouseSpin=false;
-  if(e.button===mousePulseButton)releasePulse('mouse');
-  if(physicalKeys.has(source))letGo(source);
+  if(e.button===0)mouseSpin=false;
+  if(e.button===2)releasePulse('mouse');
 });
-// A mouse button bound to Pause also closes the menu, like a Pause key.
-pauseMenu.addEventListener('mousedown',e=>{
-  if(e.button&&!bindEditor.busy&&JoelBindings.is('pause','Mouse'+e.button)){e.preventDefault();menuBack(true)}
-});
-pauseMenu.addEventListener('contextmenu',e=>{if(JoelBindings.is('pause','Mouse2'))e.preventDefault()});
 canvas.addEventListener('contextmenu',e=>{if(!labOn)e.preventDefault()});
 const jetButton=document.querySelector('#water-pulse');
 if(jetButton){
@@ -3737,7 +3470,7 @@ canvas.onpointerdown=e=>{
     labLookPointer=e.pointerId;beginLook(e);
     return;
   }
-  if(e.pointerType==='mouse'&&JoelBindings.is('spin','Mouse'+e.button))spinMouseDown(e.button);
+  if(e.button===0&&e.pointerType==='mouse')spinMouseDown();
   if(e.button===2&&e.pointerType==='mouse')return;
   lastPointerType=e.pointerType;
   beginLook(e);
@@ -4185,19 +3918,17 @@ function beginWalkIn(x,z,replay=false){
 // The SPLASH HEIGHTS sign, shared with its post collision and its mesh. The
 // score's downbeat belongs to this plane, not to the start of the walk.
 const SIGN_Z=54.5,BUILDUP=7.29,WALK_TO_SIGN=2.12;
-// Ground left before the walk begins: arena, gate, then straight up the lane.
+// Ground left before the walk begins: gate, ticket corridor, then the lane.
 function entryDistance(p){
   let x=p.x-demo.origin,z=p.z,d=0;
-  if(z>94){d=Math.hypot(Math.max(0,Math.abs(x)-3.4),z-94);z=94}
-  return d+z-69;
+  if(z>94.5){d=Math.hypot(Math.max(0,x-32),z-93.5);x=Math.min(x,32);z=93.5}
+  return d+(x>5.5?15.85+Math.hypot(x-5.5,Math.max(0,z-84.6)):z-69);
 }
 // The buildup starts where an uninterrupted run reaches the sign as it ends.
 // Afterwards the same clock keeps running and the score holds for a late player.
 function cueApproach(startX,startZ,dt){
   const shot=demo.opening,save=demo.parkSave;
   if(scout||save.testing||save.stop!=='entry')return;
-  // Waiting on the gate isn't an uninterrupted run yet.
-  if(shot.approach==null&&player.z>93&&demo.tutorial&&!demo.tutorial.gate.passable)return;
   if(shot.approach!=null){shot.approach+=dt;globalThis.joelAudio?.openingApproach?.(shot.approach);return}
   globalThis.joelAudio?.openingPrefetch?.();
   const left=entryDistance(player),pace=(entryDistance({x:startX,z:startZ})-left)/dt;
@@ -4380,7 +4111,6 @@ function deathFloor(x,z,y,drop=9){
   return best;
 }
 function beginDeath(){
-  clearSnacks();
   const p=player,g=20,pace=Math.hypot(p.vx,p.vz),ux=pace?p.vx/pace:0,uz=pace?p.vz/pace:0;
   let cut=deathCut,rest=null,vy=p.vy>0?Math.min(p.vy,3.6):0;
   for(const r of pace>.5?[1.1,.75,.4,0]:[0]){
@@ -4398,7 +4128,7 @@ function beginDeath(){
   deathRun={id:++deathCount,t:0,land,rest,cut,water:rest.water,x:p.x,y:p.y,z:p.z,vy,g,
     support(x,z){const f=deathFloor(x,z,rest.y+.1,.4);return !!f&&!f.water}};
   closeChat();cancelPulse(true);clearTouches();padStop();endLook();releaseMouse();
-  deathScreen.begin(physicalKeys.keys());
+  deathScreen.begin(physicalKeys);
   physicalKeys.clear();keys.clear();scoutKeys.clear();mouseSpin=false;jumpBuffer=0;
   protection=dazed=0;p.vx=p.vy=p.vz=0;
   cx=p.x;cy=p.y+.85;cz=p.z;
@@ -4513,7 +4243,8 @@ function watchFootprint(b){
 }
 function footprintDynamic(b,special){
   // Moving or dynamically reshaped pieces are considered fresh. The newly
-  // added Filter Works cradle moves in both height and depth.
+  // added Filter Works shuttle is in this explicit moving set even though
+  // its height is fixed. Its other movable decks retain the original tests.
   const per=demo?.works?.perimeter;
   return footprintAlways(b,special)||b.w<0||b.d<0||
     b.kind==='gondola'||b.kind==='serviceFrame'||b.kind==='cooler'||b.kind==='pumpWalk'||
@@ -4571,41 +4302,8 @@ function footprintCandidates(x,z,special){
   }
   return indexed;
 }
-// Camera broadphase uses the existing watched conservative footprint bins.
-// The camera iterates only the greybox suffix, not unrelated game platforms.
-let cameraGridDisabled=false;
-function footprintCameraBounds(d,xmin,xmax,zmin,zmax){
-  if(cameraGridDisabled)return d.platforms;
-  try{return footprintCameraIndexed(d,xmin,xmax,zmin,zmax)}catch(error){cameraGridDisabled=true;console.warn('Camera broadphase unavailable; using original arm checks',error);return d.platforms}
-}
-function footprintCameraIndexed(d,xmin,xmax,zmin,zmax){
-  if(d!==demo||!d?.greybox||footprintMode!=='grid'||footprintFailed||![xmin,xmax,zmin,zmax].every(Number.isFinite))return d.platforms;
-  const special=d.entryHeadlandFit?.wall;
-  if(footprintDirty||!footprintGrid||footprintGrid.reset!==resetId||footprintGrid.count!==platforms.length||footprintGrid.special!==special)footprintGrid=buildFootprintGrid(special);
-  const G=footprintGrid,base=platforms.length-d.platforms.length;
-  if(G.cameraMap!==d){G.cameraMap=d;G.cameraBase=base;G.cameraSuffix=base>=0&&d.platforms.every((b,i)=>platforms[base+i]===b)}
-  if(!G.cameraSuffix||G.cameraBase!==base)return d.platforms;
-  const u0=Math.floor(xmin/footprintCell),u1=Math.floor(xmax/footprintCell),v0=Math.floor(zmin/footprintCell),v1=Math.floor(zmax/footprintCell);
-  if((u1-u0+1)*(v1-v0+1)>64)return d.platforms;
-  const marks=G.cameraMarks??=new Uint32Array(platforms.length),id=G.cameraStamp=(G.cameraStamp||0)+1;
-  if(id>=0xffffffff){marks.fill(0);G.cameraStamp=0;return d.platforms}
-  const indices=[];
-  const include=k=>{if(k<base||marks[k]===id)return;marks[k]=id;const b=platforms[k],w=b.w*.5,h=b.d*.5;if(b.x+w<xmin||b.x-w>xmax||b.z+h<zmin||b.z-h>zmax)return;indices.push(k)};
-  for(const k of G.fresh)include(k);
-  for(let u=u0;u<=u1;u++)for(let v=v0;v<=v1;v++){const list=G.bins.get(u+','+v);if(list)for(const k of list)include(k)}
-  indices.sort((a,b)=>a-b);const result=indices.map(k=>platforms[k]);
-  // Audit after rebuild and periodically thereafter, with the same nominal
-  // arm bounds used by the untouched exact collision solver. Fail open.
-  const check=G.cameraChecks=(G.cameraChecks||0)+1;
-  if(footprintAudit||check<=4||check%120===0){
-    const original=d.platforms.filter(b=>!(b.x+b.w*.5<xmin||b.x-b.w*.5>xmax||b.z+b.d*.5<zmin||b.z-b.d*.5>zmax));
-    if(original.length!==result.length||original.some((b,i)=>b!==result[i])){cameraGridDisabled=true;console.warn('Camera broadphase mismatch; using original arm checks');return d.platforms}
-  }
-  return result;
-}
 function step(dt){
   if(speaker==='counter')return;
-  tickSnacks(dt);
   tickUpgrades(dt);
   if(knock){stepKnock(dt);return}
   if(pulse.source&&!canPulse())cancelPulse();
@@ -4669,7 +4367,6 @@ function step(dt){
   const run=demo?.sliding;
   const conduit=demo?.land&&demo.conduit(player,dt,horizontal(),keys.has('Space'));
   if(run?.orange&&conduit){
-    warmCanyonTitle();
     hitPulse=Math.max(0,hitPulse-dt*6.8);
     rideTokens(run);
     if(conduit==='orangeLaunch'&&run.bankCoins)demo.parkSave.save();
@@ -4691,8 +4388,7 @@ function step(dt){
       // Out of a down-facing nozzle: fall with the water onto whatever is below, steering as normal.
       if(conduit==='pour'){
         airborne=true;grace=0;p.vy=-3.2;canDouble=false;splash(.6);
-        // Keep the oblique heading the pipe lens has already reached.
-        angle=targetAngle=demo.works.outletYaw;pitch=targetPitch=.36;
+        angle=targetAngle=Math.PI/2;pitch=targetPitch=.42;
       }
       if(conduit==='eject'){
         angle=targetAngle=0;pitch=targetPitch=.29;
@@ -4748,13 +4444,6 @@ function step(dt){
   const tutorialSlide=demo?.tutorial?.slideFence;
   if(wasSliding&&tutorialSlide&&!airborne&&flight==='ordinary'&&player.y<tutorialSlide.base&&inBounds(tutorialSlide,player.x,player.z,.24))
     slide=Math.max(slide,.10);
-  // Same rule under the intake shaft baffle. A jump waits until he is clear
-  // of it, and nothing that ends a slide can leave him standing inside.
-  const baffle=demo?.greybox&&(player.y>44?demo.works.perimeter.duct:demo.works.perimeter.baffle);
-  if(baffle&&!airborne&&flight==='ordinary'&&player.y<baffle.base&&player.y>baffle.base-1.5&&
-     inBounds(baffle,player.x,player.z,wasSliding?.24:0)){
-    slide=Math.max(slide,.10);jumpBuffer=0;
-  }
   jetDelay=Math.max(0,jetDelay-dt);
   if(Math.abs(player.z-cracked.z)>26)restoreFloor();
   if(skim>0){
@@ -4775,7 +4464,7 @@ function step(dt){
       health=maxHealth;updateHud();
       demo.opening={armed:true,age:0,weight:0};
     }
-    const mode=demo.advance(player,dt,Math.max(-1,Math.min(1,horizontal())),!airborne&&flight==='ordinary',slide>0);
+    const mode=demo.advance(player,dt,Math.max(-1,Math.min(1,horizontal())),!airborne&&flight==='ordinary');
     if(demo.land){
       const water=basin();
       if(water)floatY=water.surface-.58;
@@ -4793,22 +4482,6 @@ function step(dt){
       resetMoves();finishTwist();slide=0;
       player.vx*=.2;player.vz*=.2;
       launch(18.6,'jet');sound('splash');splash(1.24,player.y+.09);
-    }
-    if(mode==='waterChain'){
-      // Each jet replaces most of the old momentum with its own. A short
-      // push, then the same gravity, steering and second jump as any arc.
-      const o=demo.works.perimeter.cascade.out,p=player;
-      resetMoves();finishTwist();slide=0;
-      p.vx=p.vx*o.keep+o.vx;p.vz=p.vz*o.keep+o.vz;
-      launch(o.vy,'jet');kickTime=o.kick;sound('splash');
-      if(o.kick){p.face=Math.atan2(p.vx,p.vz);hitPulse=.36;splash(.9,p.y+.7)}
-      else splash(1.24,p.y+.09);
-    }
-    if(mode==='liftToss'){
-      // The express lift stops, Joelbot does not. Ordinary gravity and air
-      // steering from here, over the deck he left or the one beside it.
-      resetMoves();finishTwist();
-      launch(demo.works.perimeter.express.out,'jet');puff();hitPulse=.36;
     }
     if(mode==='brake'){
       finishTwist();refreshMoves();launch(5.8,'jet');hitPulse=.48;
@@ -4997,9 +4670,7 @@ function step(dt){
       const steer=x||z?1-Math.exp(-dt*5):0;
       const goal=Math.atan2(inputX,inputZ);
       p.face+=Math.atan2(Math.sin(goal-p.face),Math.cos(goal-p.face))*steer;
-      const ride=slide>0&&ridingGantry();
-      if(ride)p.face=ride.v>0?0:Math.PI;
-      pace=ride?1.6*slide:skim>0?11.5:downhill?Math.min(15,Math.hypot(p.vx,p.vz)+10*dt):6+4*slide;
+      pace=skim>0?11.5:downhill?Math.min(15,Math.hypot(p.vx,p.vz)+10*dt):6+4*slide;
     }
     p.vx=Math.sin(p.face)*pace;p.vz=Math.cos(p.face)*pace;
   }
@@ -5078,7 +4749,7 @@ function step(dt){
         b===upperStop&&grinding===incline||b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from||b.broken)continue;
       if(!(entryFit?.wall===b?entryFit.inside(x,z):inBounds(b,x,z)))continue;
       if(p.y<(b.topAt?b.topAt(x,z):b.h)-surfaceSlack(b,airborne,x,z)&&
-         p.y+((b===demo?.tutorial?.slideFence||b===demo?.works?.perimeter?.baffle||b===demo?.works?.perimeter?.duct)&&slide>0&&!airborne&&flight==='ordinary'?.61:b.stand||(b.arrival||b.riverPart?1.12:1))>undersideAt(b,x,z))return b;
+         p.y+(b===demo?.tutorial?.slideFence&&slide>0&&!airborne&&flight==='ordinary'?.61:b.arrival||b.riverPart?1.12:1)>undersideAt(b,x,z))return b;
     }
     return undefined;
   }
@@ -5406,7 +5077,6 @@ function moveVertically(dt,inputZ,startX,startZ,collisionCandidates){
         p.vx+=out*nx;p.vz+=out*nz;p.vy=0;
         return;
       }
-      if(flight==='dive'&&wasAirborne&&b.strikePlate)b.strikePlate();
       if(flight==='dive'&&b.pound){b.pound();raftSplash(b)}
       groundImpact(wasAirborne);
       break;
@@ -5558,12 +5228,12 @@ function render(elapsed,benchPose){
   if(!chute&&chuteCameraMix<.002)chuteCameraMix=0;
   const chuteYaw=angle+Math.atan2(Math.sin(chuteCameraYaw-angle),Math.cos(chuteCameraYaw-angle))*chuteCameraMix;
   const chutePitch=pitch+(.48-pitch)*chuteCameraMix,chuteDistance=cameraDistance+(4.35-cameraDistance)*chuteCameraMix;
-  view.draw({snacks,bins:demo?.active&&demo.greybox?demo.bins:null,storeBlend,storeHeading,pulse,clawView,raftResting,breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,equippedOutfit:equipped,rareAllowed:kind=>!snacks.held&&!costumeInterrupted&&rareIdleAllowed(raft,kind),fitAmount,raft,finale:finale?.active?finale.view:null,
+  view.draw({storeBlend,storeHeading,pulse,clawView,raftResting,breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,equippedOutfit:equipped,rareAllowed:kind=>!costumeInterrupted&&rareIdleAllowed(raft,kind),fitAmount,raft,finale:finale?.active?finale.view:null,
     palmBody:!!demo?.sliding?.body||!!chute,chutePitch:chute?chute.pitch:null,
     worksStartle:demo?.works?.surge&&!airborne&&flight==='ordinary'&&!demo.transfer?1.45-demo.works.fault:0,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,buttonPress:demo?.buttonPress,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
-    tutorialBindings:demo?.tutorial&&player.z>93?tutorialBindings():null,
+    tutorialBindings:demo?.tutorial&&player.x>demo.origin+38&&player.z>97?tutorialBindings():null,
     free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle:chuteYaw,pitch:chutePitch,cameraDistance:chuteDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,
@@ -5711,7 +5381,7 @@ function startupFrame(){
   });
 }
 async function startGame(createView,sceneReady){
-  view=createView({get demo(){return demo},get audioLab(){return labOn?audioLab:null},throwerStation,bossStation,chaseStation,bowlLab,ride,canvas,platforms,deckCandidates:(x,z)=>demo?.greybox&&demo.active?footprintCandidates(x,z,demo.entryHeadlandFit?.wall):platforms,cameraCandidates:footprintCameraBounds,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[]),...(greybox?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
+  view=createView({get demo(){return demo},get audioLab(){return labOn?audioLab:null},throwerStation,bossStation,chaseStation,bowlLab,ride,canvas,platforms,deckCandidates:(x,z)=>demo?.greybox&&demo.active?footprintCandidates(x,z,demo.entryHeadlandFit?.wall):platforms,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[]),...(greybox?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
   resize();
   addEventListener('resize',resize);
   sceneReady();
@@ -5733,14 +5403,6 @@ async function startGame(createView,sceneReady){
     if(demo.greybox){
       player.x=cx=demo.origin;player.y=8;cy=8.85;player.z=cz=20;angle=0;
     }else{player.x=cx=-80;player.y=0;cy=.85;player.z=cz=60;angle=0;}
-    if(demo.greybox&&globalThis.joelTitle?.active){
-      try{
-        if(view.captureStartupPose?.(()=>render(0))){
-          await startupFrame();
-          await view.compileStartupPose?.();
-        }
-      }catch(error){console.warn('Optional first-view shader warmup',error)}
-    }
     render(0);
     Object.assign(player,{x:keep.x,y:keep.y,z:keep.z});cx=keep.cx;cy=keep.cy;cz=keep.cz;angle=keep.angle;
   }
@@ -5751,7 +5413,6 @@ async function startGame(createView,sceneReady){
     // The menu backdrop is this park through its own camera, once it is ready.
     title.bindStage?.(async()=>(await import('./title-scene.js?v=0.828.0-dev-hub1')).titleStage({view,clock:()=>waterClock,allowed:()=>!demo?.opening?.playing}));
     title.ready(async (choice,transition)=>{
-      const firstCheckpoint=!returningToTitle;
       if(returningToTitle){
         // Re-enter through the real saved checkpoint, with no stale combat or
         // test state; retain current options and the already-warmed renderer.
@@ -5766,14 +5427,9 @@ async function startGame(createView,sceneReady){
       paused=true;previous=accumulator=0;
       clearTouches();keys.clear();physicalKeys.clear();padStop();gamepad.baseline=true;
       const readyAt=performance.now(),minUntil=Math.max((transition?.clickedAt??readyAt)+1500,readyAt+900),maxUntil=Math.max(minUntil,readyAt+2200);
-      let lastDone=-1,quietAt=readyAt,warmCheckpoint=firstCheckpoint&&demo?.greybox;
+      let lastDone=-1,quietAt=readyAt;
       for(;;){
         await startupFrame();
-        if(warmCheckpoint){
-          warmCheckpoint=false;
-          try{if(view.captureStartupPose?.(()=>render(0)))await view.compileStartupPose?.()}
-          catch(error){console.warn('Optional checkpoint shader warmup',error)}
-        }
         render(0);
         const now=performance.now(),loads=globalThis.joelParkAssets,done=loads?.done??0;
         if(done!==lastDone){quietAt=now;lastDone=done}

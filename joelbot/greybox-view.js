@@ -32,7 +32,7 @@ import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
 import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
 import {wheelRearRock} from './wheel-rear-rock.js?v=0.953.0-wheelrear';
-import {westTerrace} from './west-terrace.js?v=0.1002.0-dev';
+import {westTerrace} from './west-terrace.js?v=0.1152.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1086.0-filmB';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
@@ -43,7 +43,7 @@ import {worksPitView} from './works-pit-view.js?v=0.1095.0-dev';
 import {worksUpperWallSteps} from './works-upper-wall.js?v=0.1131.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.1115.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.1095.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.1115.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.1156.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.1095.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
@@ -78,9 +78,9 @@ import {palmHorizon} from './palm-horizon.js?v=0.539.0-dev';
 import {beachStone} from './beach-stone.js?v=0.491.0-dev';
 import {trailStone} from './trail-stone.js?v=0.491.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.491.0-dev';
-import {openingMontage} from './opening-montage.js?v=0.1054.0-dev';
+import {openingMontage} from './opening-montage.js?v=0.1152.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev';
-import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
+import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.1152.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.1129.0-dev';
 import {raftPanels,INSET} from './raft-panels.js?v=0.1008.0-dev';
@@ -122,7 +122,7 @@ import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev';
 import {crowdView,viewCamera} from './crowd.js?v=0.960.0-farmatrix';
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.622.0-dev';
+import {patrol} from './models.js?v=0.1155.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
 import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1120.0-dev';
 import {palm,sunWheelFrame} from './world.js?v=0.1120.0-worldA';
@@ -1908,10 +1908,13 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;cover.rotation.z=Math.atan2(CH.coverAt(F.x1)-CH.coverAt(F.x0),F.x1-F.x0);
   yield;const length=(F.x1-F.x0)/Math.cos(cover.rotation.z);
   yield;grating(cover,length,cd,steel,true);
-  yield;const rollers=[];
+  yield;const rollers=[];yield;let rollerMaster=null;
   yield;for(let s=.55;s<run-.2;s+=1.05){
     yield;const x=F.x1-s*Math.cos(CH.tilt),y=F.low-s*Math.sin(CH.tilt)-.42;
     yield;const roller=group(live,x,y,cz);
+    // The seven drums have byte-identical local vertices and identical finish.
+    // Share one immutable mesh kit; each group keeps its own original spin.
+    if(rollerMaster){roller.add(rollerMaster.clone());rollers.push(roller);continue}
     yield;rod(roller,steel,0,0,0,.42,cd-.7).rotation.x=Math.PI/2;
     yield;for(const dz of [-CH.pitch,CH.pitch])box(roller,navy,0,.42,dz,.12,.1,.5);
     yield;for(const dz of [-1,1])rod(roller,0x3b4250,0,0,dz*(cd/2-.3),.18,.3).rotation.x=Math.PI/2;
@@ -1921,7 +1924,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;rod(roller,navy,0,0,z,.425,.32).rotation.x=Math.PI/2;
       yield;rod(roller,hazard,0,0,z-side*.16,.425,.1).rotation.x=Math.PI/2;
     }
-    yield;bake(roller);
+    yield;const bakedRoller=bake(roller);
+    if(bakedRoller?.geometry.attributes.position.count===1752&&roller.children.length===1)rollerMaster=bakedRoller;
     yield;rollers.push(roller);
   }
   yield;for(const dx of [-2,2])rod(g,navy,mid+dx,CH.top+1.45,CH.z1+.4,.08,2.9);
@@ -2336,7 +2340,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;box(hood,navy,1.91,.38,0,.2,2.05,3.32);
     yield;box(hood,hazard,-2,1.29,0,.12,.19,3.46);
     yield;bake(hood).castShadow=false;
-    yield;bake(rack).castShadow=false;
+    yield;const transferRack=bake(rack);transferRack.castShadow=false;
+    if(transferRack.geometry.attributes.position.count===15924)indexStaticStone(transferRack,100000,160000);
   }})();
   // Keep the structural wall cores behind the guest-facing sandstone.
   yield;gardenWall(g,SF,O);
@@ -2639,7 +2644,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // v0.254: the vent sits on the rock above the roof flashing (was at the roof edge, where it hung below the sheet).
     yield;box(bay,navy,-86.3,17.86,-17.32,2.7,1.62,.88);
     yield;for(let i=0;i<5;i++)box(bay,steel,-86.3,17.36+.25*i,-16.83,2.34,.09,.15);
-    yield;bake(bay);
+    yield;const serviceBay=bake(bay);
+    if(serviceBay.geometry.attributes.position.count===10404)indexStaticStone(serviceBay,100000,160000);
   }
   // Service nook: the short cable's reel and socket (slide-park.js supply view again), the switch
   // panel with a status lamp, and a SERVICE sign at the mouth.
@@ -6975,6 +6981,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;headerMesh.geometry.setAttribute('ssKind',new T.BufferAttribute(new Uint8Array(headerMesh.geometry.attributes.position.count),1));
     yield;headerMesh.material.dispose();headerMesh.material=shellBake.material;headerMesh.userData.fixedSun=true;
     headerMesh.name='Splash Heights entrance sign solid';
+    // The independent static header preserves exact vertices, shadow and camera clip.
+    if(headerMesh.geometry.attributes.position.count===15120)indexStaticStone(headerMesh);
   }
   yield;const transferWall=bake(transferSlab,'Crawler corridor static end wall');
   yield;if(transferWall&&shellBake){

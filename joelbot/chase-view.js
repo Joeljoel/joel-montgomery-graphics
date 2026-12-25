@@ -1,3 +1,4 @@
+import {bossPlate} from './boss-rigid-geometry.js?v=0.1156.0-dev';
 import {serviceBay} from './chase-bay.js?v=0.622.0-dev';
 import {amberSpill} from './chase-amber.js?v=0.409.0-dev';
 import {oilSpill} from './chase-oil.js?v=0.589.0-dev';
@@ -61,7 +62,7 @@ export function chaseEffects(scene,station,finish,opts={}){
 
   const legs=[];
   for(const [x,z] of [[-2.3,-1.7],[2.3,-1.7],[-2.3,1.6],[2.3,1.6]]){
-    const leg=group(body,x,0,z);box(leg,maroon2,0,.5,0,.95,1.0,1.0,.2);box(leg,yellow,0,.1,.1,1.3,.26,1.4,.1);legs.push(leg);
+    const leg=group(body,x,0,z);part(leg,bossPlate(.95,1.0,1.0,.2),maroon2,0,.5,0);part(leg,bossPlate(1.3,.26,1.4,.1),yellow,0,.1,.1);legs.push(leg);
   }
   const hull=group(body);
   box(hull,maroon,0,1.7,0,5.6,1.7,4.8,.4);

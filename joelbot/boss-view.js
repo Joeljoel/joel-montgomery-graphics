@@ -1,3 +1,4 @@
+import {bossPlate} from './boss-rigid-geometry.js?v=0.1156.0-dev';
 import {backupFinish} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 import {loadCarrier} from './canopy-boss-art.js?v=0.634.0-dev';
@@ -66,7 +67,7 @@ function buildBoss(scene,v){
   const legs=[];
   for(const [x,z] of [[-1.9,-1.1],[1.9,-1.1],[-1.9,1.2],[1.9,1.2]]){
     const leg=group(body,x,0,z);
-    box(leg,v.shell2,0,.55,0,.95,1.0,1.0,.2);box(leg,yellow,0,.12,.1,1.15,.26,1.25,.1);legs.push(leg);
+    part(leg,bossPlate(.95,1.0,1.0,.2),v.shell2,0,.55,0);part(leg,bossPlate(1.15,.26,1.25,.1),yellow,0,.12,.1);legs.push(leg);
   }
   const hull=group(body,0,0,0);
   box(hull,v.shell,0,1.55,0,5.0,1.4,4.0,.35);
@@ -74,7 +75,7 @@ function buildBoss(scene,v){
   box(hull,v.shell2,0,1.0,0,5.1,.34,4.1,.1);
   const dome=group(hull,0,2.2,0);
   ball(dome,v.shell,0,.55,0,2.35,1.45,1.95);
-  for(const s of [-1,1])box(dome,v.shell2,s*1.9,.75,.1,.35,.9,1.5,.1);   // shoulder plates
+  for(const s of [-1,1])part(dome,bossPlate(.35,.9,1.5,.1),v.shell2,s*1.9,.75,.1);   // shoulder plates
   // Head: visor dome on top of the shell.
   const head=group(dome,0,1.55,.1);
   ball(head,cream,0,.1,0,1.05,.82,.95);
@@ -86,7 +87,7 @@ function buildBoss(scene,v){
   const bay=group(hull,0,0,0);
   box(bay,dark,0,1.45,1.95,2.0,1.6,.2);
   box(bay,v.trim,0,2.38,2.05,2.6,.32,.5,.08);
-  for(const s of [-1,1])box(bay,v.trim,s*1.2,1.6,2.05,.3,1.7,.5,.08);
+  for(const s of [-1,1])part(bay,bossPlate(.3,1.7,.5,.08),v.trim,s*1.2,1.6,2.05);
   const stripMat=new T.MeshBasicMaterial({color:0xffe6a0});
   for(const s of [-1,1]){const m=box(bay,stripMat,s*.55,2.1,2.12,.6,.1,.12);m.material=stripMat;m.castShadow=false}
   // Gate hinged at the bay sill: upright (shut) between waves, down as a ramp while a wave rolls out.

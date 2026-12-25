@@ -10,7 +10,7 @@ const clearArm=(d,a,e,pad,candidates)=>{const t=solidArm(d,a,e,pad,candidates);r
 const cameraExpandedRequested=true;
 const cameraSmoothMode=()=>true;
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
-import {wonderAt} from './opening-montage.js?v=0.1054.0-dev';
+import {wonderAt} from './opening-montage.js?v=0.1152.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.742.0-dev';
@@ -31,11 +31,11 @@ import {deathView} from './death-view.js?v=0.834.0-dev';
 import {robot,part,ring,rod,bake} from './models.js?v=0.1019.0-dev';
 // Share the same immutable patrol kit loader used by the park and opening cuts.
 // Per-actor shell materials, transforms, and animation state remain private.
-import {patrol} from './models.js?v=0.622.0-dev';
+import {patrol} from './models.js?v=0.1155.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1050.0-dev';
-import {bossEffects} from './boss-view.js?v=0.1050.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.1078.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.1115.0-dev';
+import {bossEffects} from './boss-view.js?v=0.1156.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.1156.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.1156.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
@@ -313,7 +313,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1150.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1156.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1120.0-worldB';
 import {slideParkView} from './demo.js?v=0.1120.0-dev';
