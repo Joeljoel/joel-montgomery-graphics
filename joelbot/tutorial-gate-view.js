@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {indexStaticStone} from './exact-static-index.js?v=0.1079.0-dev';
+import {indexStaticStone,indexSmallFixed} from './exact-static-index.js?v=0.1214.0-dev';
 
 // Arched double timber gate and its stone surround, between the training arena
 // and the ticket lane. All sizes come from tutorialGate(), like the collision.
@@ -168,7 +168,7 @@ function leaf(gate,side,material){
 
 export function tutorialGateView(root,gate){
   root.name='Tutorial arena gate';
-  root.add(surround(gate));
+  const masonry=surround(gate);root.add(masonry);indexSmallFixed(masonry);
   const material=new T.MeshPhongMaterial({vertexColors:true,shininess:14,specular:0x2a2119});
   const leaves=[-1,1].map(side=>{
     const pin=new T.Group();pin.position.set(side*gate.half,0,gate.z);

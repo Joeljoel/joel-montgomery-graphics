@@ -23,7 +23,11 @@ export function indexSmallFixed(mesh){
   const allowed=(mesh.name==='Sandstone · Canopy spill backing and lagoon shelves'&&p.count===20148)||
     (mesh.name==='Sandstone · Canopy linked arch · rock shelves only'&&p.count===8928)||
     (owner.name==='Palm tower frame'&&p.count===9744)||
-    (owner.name==='Palm station rail and roof'&&p.count===14184);
+    (owner.name==='Palm station rail and roof'&&p.count===14184)||
+    (mesh.name==='Sandstone · Canopy Court rocky outcrops, bluffs and seams'&&p.count===8460)||
+    (mesh.name==='Tutorial gate · stone surround'&&p.count===9180)||
+    (mesh.userData.outletMasonry===true&&[11964,15420,15348].includes(p.count))||
+    (mesh.userData.fixedDetailIndex===true&&[14328,11628,22716,11124].includes(p.count));
   if(!allowed)return;
   const trace=globalThis.__assetTrace;if(trace)trace.pending++;
   tail=tail.then(()=>pack(mesh,g,owner,null,100000)).catch(error=>console.warn('Keep original fixed fixture',error)).finally(()=>{if(trace)trace.pending--});
@@ -108,16 +112,34 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
   }
   let size=1;while(size<N*1.5)size<<=1;
   const table=new Int32Array(size),rep=new Uint32Array(N),ix=new Uint32Array(N);let n=0;
+  // Most fixed mesh bakes are three Float32 vec3 streams. Preserve the
+  // existing attribute order, raw words, FNV operations and collision checks,
+  // but avoid generic attribute/stride iteration for this exact layout.
+  // The same format may append a one-byte semantic stone mask.
+  const masked=A.length===4&&A[3].raw instanceof Uint8Array&&A[3].stride===1;
+  const triple=(A.length===3||masked)&&A.slice(0,3).every(({raw,stride})=>raw instanceof Uint32Array&&stride===3);
+  const P=triple?A[0].raw:null,Q=triple?A[1].raw:null,U=triple?A[2].raw:null,M=masked?A[3].raw:null;
   for(let v=0;v<N;v++){
     if(v%512===0&&performance.now()-clock>=4&&!await slice())return;
     if(used&&!used[v])continue;
     let hash=2166136261;
-    for(const {raw,stride} of A){const j=v*stride;for(let k=0;k<stride;k++)hash=Math.imul(hash^raw[j+k],16777619)}
+    if(triple){
+      const j=v*3;
+      hash=Math.imul(hash^P[j],16777619);hash=Math.imul(hash^P[j+1],16777619);hash=Math.imul(hash^P[j+2],16777619);
+      hash=Math.imul(hash^Q[j],16777619);hash=Math.imul(hash^Q[j+1],16777619);hash=Math.imul(hash^Q[j+2],16777619);
+      hash=Math.imul(hash^U[j],16777619);hash=Math.imul(hash^U[j+1],16777619);hash=Math.imul(hash^U[j+2],16777619);
+      if(masked)hash=Math.imul(hash^M[v],16777619);
+    }else for(const {raw,stride} of A){const j=v*stride;for(let k=0;k<stride;k++)hash=Math.imul(hash^raw[j+k],16777619)}
     let slot=hash&(size-1),id;
     for(;;){
       const hit=table[slot];if(!hit){table[slot]=n+1;rep[n]=v;id=n++;break}
       const u=rep[hit-1];let match=true;
-      for(const {raw,stride} of A){const x=v*stride,y=u*stride;for(let j=0;j<stride;j++)if(raw[x+j]!==raw[y+j]){match=false;break}if(!match)break}
+      if(triple){
+        const x=v*3,y=u*3;
+        match=P[x]===P[y]&&P[x+1]===P[y+1]&&P[x+2]===P[y+2]&&
+          Q[x]===Q[y]&&Q[x+1]===Q[y+1]&&Q[x+2]===Q[y+2]&&
+          U[x]===U[y]&&U[x+1]===U[y+1]&&U[x+2]===U[y+2]&&(!masked||M[v]===M[u]);
+      }else for(const {raw,stride} of A){const x=v*stride,y=u*stride;for(let j=0;j<stride;j++)if(raw[x+j]!==raw[y+j]){match=false;break}if(!match)break}
       if(match){id=hit-1;break}slot=(slot+1)&(size-1);
     }
     ix[v]=id;

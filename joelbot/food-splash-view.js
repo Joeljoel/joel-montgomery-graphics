@@ -1,3 +1,4 @@
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
 // Food Court shallow play-water. A genuine Blender play set on an authored
 // lagoon-scale pad, with five near-only water draws. Everything except the
 // tipping sheet runs on the GPU clock; a dry, closed or distant pad is idle.
@@ -76,6 +77,9 @@ export function foodSplashView(root,court,finish){
         finish?.visor?.(m);m.envMapIntensity=0;surface.push({m,rough:m.roughness});
       }
       const metal=scene.getObjectByName('SplashPadGrate').material;finish?.visor?.(metal);metal.envMapIntensity=.9;
+      for(const [name,count] of [['SplashPadGrate',22584],['Splash_mesh_·_Golden_safety_rail',14760],['Splash_mesh_·_Golden_rope_braid',12456]]){
+        const m=scene.getObjectByName(name);if(m?.isMesh&&m.geometry.index?.count===count){m.userData.exactTight1216=name;tightStaticFrustum(m);}
+      }
       group.add(scene);pivot.add(bucketWet);waterFill=bucketWet;
       group.remove(waiting);waiting.geometry.dispose();waiting.material.dispose();ready=true;
     },'0.698.0-dev');

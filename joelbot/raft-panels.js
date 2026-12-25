@@ -1,3 +1,4 @@
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // The industrial walls round the Palm River raft crossing: intake wall, lift terrace and the near
@@ -141,6 +142,7 @@ export function raftPanels(parent){
   return RUNS.map(run=>{
     const mesh=new T.Mesh(panels(run),material);
     mesh.name=run.name;mesh.receiveShadow=true;parent.add(mesh);
+    if(mesh.name==='Raft crossing · intake wall and lift terrace, east'&&mesh.geometry.index?.count===14016){mesh.userData.exactTight1216=mesh.name;tightStaticFrustum(mesh);}
     return mesh;
   });
 }

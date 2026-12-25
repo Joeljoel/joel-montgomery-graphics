@@ -1,3 +1,4 @@
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
 import {compactSettledTerrain} from './exact-static-index.js?v=0.1196.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {cradleBounds,makeBlockedRay} from './cradle-bounds.js?v=0.891.0-dev';
@@ -357,7 +358,8 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
           // The run stays hidden until every exact saddle cell is ready.
           // Keep its expensive static partition in bounded separate slices.
           record();
-          await staticSpatialBatchSliced(m,24,'Summit saddle partition');
+          const cells=await staticSpatialBatchSliced(m,24,'Summit saddle partition');
+          for(const cell of cells?.children??[])if(cell.name==='Summit Saddle Plaza cells 13,-2'&&cell.geometry.index?.count===19872){cell.userData.exactTight1216=cell.name;tightStaticFrustum(cell,true);}
           sliceStart=performance.now();
         }else if(m.isInstancedMesh)staticInstanceBatch(m,32);
       }

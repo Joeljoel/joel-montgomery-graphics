@@ -13,7 +13,7 @@ import {plantedBanks} from './garden-kit.js?v=0.1199.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.1012.0-dev-style1161-hull1162';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.1202.0-dev';
-import {foodSplashView} from './food-splash-view.js?v=0.1095.0-dev';
+import {foodSplashView} from './food-splash-view.js?v=0.1216.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.1061.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
 import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1199.0-dev';
@@ -44,7 +44,7 @@ import {worksUpperWallSteps} from './works-upper-wall.js?v=0.1131.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.1115.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.1176.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.1176.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.1199.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.1216.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
 import {palmGardenBuild} from './palm-garden.js?v=0.1202.0-dev';
@@ -83,7 +83,7 @@ import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,open
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.1152.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.1199.0-dev';
-import {raftPanels,INSET} from './raft-panels.js?v=0.1008.0-dev';
+import {raftPanels,INSET} from './raft-panels.js?v=0.1216.0-dev';
 import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1040.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
 import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
@@ -104,14 +104,14 @@ import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.1029.0-dev';
 import {pondSouth} from './pond-south.js?v=0.1095.0-dev';
 import {pondDivide} from './pond-divide.js?v=0.1095.0-dev';
 import {pondArch} from './pond-arch.js?v=0.1095.0-dev';
-import {pondNorthwest} from './pond-northwest.js?v=0.1095.0-dev';
+import {pondNorthwest} from './pond-northwest.js?v=0.1216.0-dev';
 import {pondNose} from './pond-nose.js?v=0.1099.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1058.0-dev';
-import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1196.0-dev';
+import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1218.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
-import {tutorialGateView} from './tutorial-gate-view.js?v=0.1181.0-dev';
+import {tutorialGateView} from './tutorial-gate-view.js?v=0.1214.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.1141.0-dev';
 import {tutorialRockSliced} from './tutorial-rock.js?v=0.1141.0-dev';
 import {pressCasing,crusherDressing,crusherBushings} from './works-press-casing.js?v=0.1008.0-dev';
@@ -585,7 +585,8 @@ function shopGarden(parent,shop,y,palmFallback,backup){
     }
   }
   bake(crown,'Storefront relief and plants').castShadow=false;
-  bake(beds).castShadow=false;
+  const bedMesh=bake(beds);bedMesh.castShadow=false;
+  if(bedMesh.geometry.attributes.position.count===22716){bedMesh.userData.fixedDetailIndex=true;indexSmallFixed(bedMesh);}
   bake(corner,'Storefront relief and plants').castShadow=false;
 }
 
@@ -2433,6 +2434,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     yield;const mesh=bake(steel);
     yield;mesh.material.shininess=6;yield;mesh.material.specular.setHex(0x121212);
+    yield;if(mesh.geometry.attributes.position.count===14328){mesh.userData.fixedDetailIndex=true;indexSmallFixed(mesh);}
     yield;const plate=label(live,'',-99.45,9.97,5.011,2.04,.99,'#16191a');
     yield;plate.rotation.y=Math.PI;
     yield;const ctx=plate.material.map.image.getContext('2d');
@@ -4536,6 +4538,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;const baked=m?.geometry.attributes.position.count,is=n=>baked===n||baked===n+turnAdded;
       yield;if(baked===99060||baked===29976){m.userData.exactTightFixture='Canopy detail '+baked;tightStaticFrustum(m);}
       yield;indexStaticStone(m,is(135936)?140000+turnAdded:is(121872)?125000+turnAdded:100000+turnAdded);
+      yield;if(baked===8460)indexSmallFixed(m);
     }
   }
   // Culvert: concrete headwall in the north rim, one big pipe at bed level, fractured plugs released on the
@@ -4601,7 +4604,10 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       part(wall,new T.ExtrudeGeometry(shape,{depth:.52,curveSegments:3,bevelSegments:1,bevelSize:.016,bevelThickness:.028}),
         [0xbba384,0xc6ab87,0xad9478][i%3],0,h,-.15);
     }
-    bake(wall);
+    const fixed=bake(wall);
+    if(fixed&&[11964,15420,15348].includes(fixed.geometry.attributes.position.count)){
+      fixed.userData.outletMasonry=true;indexSmallFixed(fixed);
+    }
   }
   yield;const updateCulverts=courtSources(live,CN,riverWater.mouths,headwall,mayShow);
   // Log jam in the dry bed (beat 2); washed out by the flood.
@@ -7743,6 +7749,7 @@ function hallFinishes(room,bays){
     const m=bake(g);
     m.material=new T.MeshBasicMaterial({vertexColors:true});
     m.castShadow=m.receiveShadow=false;
+    if(m.geometry.attributes.position.count===11124){m.userData.fixedDetailIndex=true;indexSmallFixed(m);}
   }
   const roof=group(room);
   // Spans end one truss short of the glass riser and the piston route.
@@ -8627,7 +8634,8 @@ function pressureWallSkin(live,cutaway,site){
       for(const dir of [-1,1])rod(frame,navy,x+dir*2.66,y,29.58,.15,.19).rotation.z=Math.PI/2;
     }
   }
-  bake(frame,'Pressure hall · fixed return');
+  const fixed=bake(frame,'Pressure hall · fixed return');
+  if(fixed?.geometry.attributes.position.count===11628){fixed.userData.fixedDetailIndex=true;indexSmallFixed(fixed);}
 }
 
 function* pressureLineView(g,live,d,hardware,player){
@@ -10116,7 +10124,7 @@ function* dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelC
         if(upper.name==="West terrace · planted sandstone"&&upper.geometry.attributes.position.count===117072&&
            !upper.geometry.index&&upper.geometry.drawRange.start===0&&upper.geometry.drawRange.count===117072){
           upper.geometry.setDrawRange(0,Infinity);
-          void staticSpatialBatchSliced(upper,16,"West terrace cells");
+          void staticSpatialBatchSliced(upper,16,"West terrace cells").then(cells=>{for(const cell of cells?.children??[])if(cell.name==='West terrace · planted sandstone cells 22,-4'&&cell.geometry.index?.count===40992){cell.userData.exactTight1216=cell.name;tightStaticFrustum(cell,true);}});
         }
       });
       // The turn replaces the procedural core for good: release its baked geometry.

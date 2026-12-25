@@ -1,3 +1,4 @@
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
 import {quarry} from './pond-entrance.js?v=0.1095.0-dev';
 // Battery Pond north-west bank, past the rest tree. One stretch of the plain authored sheet, where its two
 // wavy shelves ran the full width, gets separate bedded sandstone. Scalloped_banks is only read:
@@ -152,6 +153,7 @@ export async function pondNorthwest(live,slice){
   g.setIndex(keep);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
   // The authored wall casts no shadow on the water, so neither does its facing.
   o.castShadow=false;
+  if(o.geometry.index?.count===9483){o.userData.exactTight1216=o.name;tightStaticFrustum(o);}
   o.userData.pondNorthwest={blocks,triangles:keep.length/3,crest:[Math.min(...crest),Math.max(...crest)]};
   return o;
 }
