@@ -58,7 +58,7 @@ import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.982.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
-import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds,roundGateReeds} from './pond-isles.js?v=0.1042.0-dev';
+import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds,roundGateReeds} from './pond-isles.js?v=0.1056.0-dev';
 import {wheelSkyline} from './wheel-skyline.js?v=0.1004.0-dev';
 import {ridgeFlowers} from './ridge-flowers.js?v=0.1038.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
@@ -71,8 +71,8 @@ import {palmHorizon} from './palm-horizon.js?v=0.539.0-dev';
 import {beachStone} from './beach-stone.js?v=0.491.0-dev';
 import {trailStone} from './trail-stone.js?v=0.491.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.491.0-dev';
-import {openingMontage} from './opening-montage.js?v=0.742.0-dev';
-import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.742.0-dev';
+import {openingMontage} from './opening-montage.js?v=0.1054.0-dev';
+import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.1043.0-dev';
@@ -80,10 +80,11 @@ import {raftPanels,INSET} from './raft-panels.js?v=0.1008.0-dev';
 import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1040.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
 import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
+import {palmReturnFrame} from './palm-return-frame.js?v=0.1055.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.948.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.986.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
-import {hubFlumeRock} from './hub-flume-rock.js?v=0.1052.0-dev';
+import {hubFlumeRock} from './hub-flume-rock.js?v=0.1053.0-dev';
 import {canopyUnderstory} from './canopy-understory.js?v=0.1048.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.792.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
@@ -95,6 +96,7 @@ import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.1029.0-dev';
 import {pondSouth} from './pond-south.js?v=0.1022.0-dev';
 import {pondDivide} from './pond-divide.js?v=0.1005.0-dev';
 import {pondArch} from './pond-arch.js?v=0.1041.0-dev';
+import {pondNorthwest} from './pond-northwest.js?v=0.1057.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.951.0-palmterrace';
@@ -2081,6 +2083,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       await pondSouth(stage,slice);await slice('pondSouth');
       await pondDivide(stage,slice);await slice('pondDivide normals');
       await pondArch(stage,slice);await slice('pondArch normals');
+      await pondNorthwest(stage,slice);await slice('pondNorthwest normals');
       // After pondSouth: the wall stone and its camera grid are fitted to the authored vines.
       if(crown)await leafIvy(crown,undefined,slice);await slice('leafIvy');
       // Last: the wall's stone was fitted around the authored reeds and stays exactly as it was.
@@ -2259,6 +2262,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         yield;part(rack,drum,j%4?steel:0x617e99,x+t*dx,y+t*(Y-y),z+t*dz).rotation.set(0,yaw,Math.PI/2,'YXZ');
       }
     }
+    // Formed underframe on the two climbs guests see from the launch terrace.
+    yield;palmReturnFrame(rack,runs.slice(2),joints[3],.76,{navy,steel,brace:skyBlue});
     // Braced piers face across each belt. The final overhang hangs
     // from the roof so the stair and the cabin approach remain clear.
     yield;for(const [x,y,z,base,angle] of [[-141.15,17.3,cz,2,Math.PI/2],[-149,22.4,cz,2,0],

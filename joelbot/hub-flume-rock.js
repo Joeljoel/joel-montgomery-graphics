@@ -12,13 +12,38 @@ const mix=(a,b,t)=>a+(b-a)*t,clamp=(t,a=0,b=1)=>Math.max(a,Math.min(b,t));
 const smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
 
 // Distance along +z at which a sight line meets the old lumps.
-export function lumpFront(lumps){
+export function lumpFront(lumps,snapshot=false){
   const p=new T.DodecahedronGeometry(1).attributes.position,planes=[];
   const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
   for(let i=0;i<p.count;i+=3){
     a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1).sub(a);c.fromBufferAttribute(p,i+2).sub(a);
     const n=b.cross(c).normalize();
     if(!planes.some(q=>q.n.dot(n)>.999))planes.push({n:n.clone(),d:n.dot(a)});
+  }
+  if(snapshot){
+    // A fixed construction survey: cache the same per-lump values and each
+    // plane's ray coefficient rather than recomputing them for every sample.
+    const data=lumps.map(m=>{
+      const s=m.scale,cs=Math.cos(m.rotation.y),sn=Math.sin(m.rotation.y),Z=-m.position.z;
+      const e=[-sn/s.x,0,cs/s.z];
+      return {x:m.position.x,y:m.position.y,sx:s.x,sy:s.y,sz:s.z,wide:Math.max(s.x,s.z),cs,sn,Z,
+        planes:planes.map(({n,d})=>({n,d,k:n.x*e[0]+n.y*e[1]+n.z*e[2]}))};
+    });
+    return (x,y)=>{
+      let front=Infinity;
+      for(const m of data){
+        if(Math.abs(x-m.x)>m.wide||Math.abs(y-m.y)>m.sy)continue;
+        const X=x-m.x,Z=m.Z,o0=(X*m.cs-Z*m.sn)/m.sx,o1=(y-m.y)/m.sy,o2=(X*m.sn+Z*m.cs)/m.sz;
+        let near=-Infinity,far=Infinity;
+        for(const {n,d,k} of m.planes){
+          const h=d-n.x*o0-n.y*o1-n.z*o2;
+          if(Math.abs(k)<1e-9){if(h<0)near=Infinity}
+          else if(k<0)near=Math.max(near,h/k);else far=Math.min(far,h/k);
+        }
+        if(near<far)front=Math.min(front,near);
+      }
+      return front;
+    };
   }
   return (x,y)=>{
     let front=Infinity;
@@ -117,17 +142,24 @@ function fit(P,K,I,front){
   };
   const long=(a,b)=>Math.hypot(P[3*a]-P[3*b],P[3*a+1]-P[3*b+1]);
   // Visit samples of one triangle: old limit there, and the depth the flat triangle has.
-  const scan=(a,b,c,visit)=>{
+  const scan=(a,b,c,mode)=>{
     const n=Math.max(1,Math.ceil(Math.max(long(a,b),long(b,c),long(c,a))/.06));
+    const A=3*a,B=3*b,C=3*c,ax=P[A],ay=P[A+1],az=P[A+2],bx=P[B],by=P[B+1],bz=P[B+2],cx=P[C],cy=P[C+1],cz=P[C+2];
+    let result=0;
     for(let i=0;i<=n;i++)for(let j=0;j<=n-i;j++){
-      const u=i/n,v=j/n,w=1-u-v,at=k=>u*P[3*a+k]+v*P[3*b+k]+w*P[3*c+k];
-      visit(limit(at(0),at(1)),at(2));
+      const u=i/n,v=j/n,w=1-u-v;
+      const l=limit(u*ax+v*bx+w*cx,u*ay+v*by+w*cy);
+      if(mode===2){if(l<VOID-.01)return true;continue}
+      const z=u*az+v*bz+w*cz;
+      if(mode===0)result=Math.max(result,l-z);
+      else if(l>z)result=Math.max(result,l);
     }
+    return result;
   };
   for(let pass=0;pass<4;pass++){
     const cut=new Map(),key=(a,b)=>a<b?a+','+b:b+','+a;
     for(let t=0;t<I.length;t+=3){
-      const [a,b,c]=[I[t],I[t+1],I[t+2]];let over=0;scan(a,b,c,(l,z)=>{over=Math.max(over,l-z)});
+      const [a,b,c]=[I[t],I[t+1],I[t+2]],over=scan(a,b,c,0);
       if(over<.12)continue;
       for(const [p,q] of [[a,b],[b,c],[c,a]])if(long(p,q)>.3)cut.set(key(p,q),-1);
     }
@@ -151,15 +183,13 @@ function fit(P,K,I,front){
     I=next;
   }
   for(let t=0;t<I.length;t+=3){
-    const v=[I[t],I[t+1],I[t+2]];let need=0;
-    scan(...v,(l,z)=>{if(l>z)need=Math.max(need,l)});
+    const v=[I[t],I[t+1],I[t+2]],need=scan(...v,1);
     if(need)for(const p of v)P[3*p+2]=Math.max(P[3*p+2],need);
   }
   // Nothing is drawn where no lump stood.
   const keep=[];
   for(let t=0;t<I.length;t+=3){
-    const v=[I[t],I[t+1],I[t+2]];let rock=false;
-    scan(...v,l=>{if(l<VOID-.01)rock=true});
+    const v=[I[t],I[t+1],I[t+2]],rock=scan(...v,2);
     if(rock)keep.push(...v);
   }
   return keep;
@@ -169,7 +199,7 @@ function fit(P,K,I,front){
 export function hubFlumeRock(root,lumps){
   let seed=40961;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
   for(let i=0;i<5;i++)rand();
-  const front=lumpFront(lumps),rough=wornFace(front),worn=wornFace(front,true),side=sides(front),P=[],K=[],I=[],tint=new T.Color();
+  const front=lumpFront(lumps,true),rough=wornFace(front),worn=wornFace(front,true),side=sides(front),P=[],K=[],I=[],tint=new T.Color();
   const put=(x,y,z,shade)=>{P.push(x,y,Math.max(z,Math.min(VOID,front(x,y)+.015)));K.push(tint.r*shade,tint.g*shade,tint.b*shade)};
   const strip=(first,m,rows)=>{for(let j=1;j<rows;j++)for(let i=1;i<m;i++){
     const d=first+j*m+i,c=d-1,q=d-m,p=q-1;I.push(p,c,q,q,c,d);

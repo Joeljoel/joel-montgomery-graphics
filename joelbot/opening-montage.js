@@ -17,6 +17,10 @@ const smooth=x=>clamp(x)**2*(3-2*clamp(x));
 const mix=(a,b,t)=>a+(b-a)*t;
 const pink=0xff5fa0,yellow=0xffcc18,teal=0x16b6c4,violet=0x8a55e0,coral=0xff6b3d,mint=0x2fd49c,blue=0x3f8df5;
 
+// Cutscene-only presentation groups do not submit hidden descendants.
+// A visible group (including its first visible frame) updates normally.
+function sleepHidden(root){root.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force)};return root}
+
 export function openingMontage(live,d,splash,player){
   const O=d.origin,P=8,wave=d.pools.wave,W=wave.waves,river=d.canopy.river;
   let cast=null,shot=-1,at=0,hold=null;
@@ -24,8 +28,8 @@ export function openingMontage(live,d,splash,player){
   const Q=new T.Quaternion(),M=new T.Matrix4(),X=new T.Vector3(),Y=new T.Vector3(),Z=new T.Vector3();
 
   function build(){
-    const root=group(live);root.name='Opening montage guests';root.visible=false;
-    const sets=montageCuts.slice(1).map((_,i)=>{const g=group(root);g.name='Montage cast '+(i+2);return g});
+    const root=sleepHidden(group(live));root.name='Opening montage guests';root.visible=false;
+    const sets=montageCuts.slice(1).map((_,i)=>{const g=sleepHidden(group(root));g.name='Montage cast '+(i+2);return g});
     const make=(i,color,{seated=false,kid=false,scale=1}={})=>{
       const b=guest(sets[i],color,seated,undefined,true,{freeLegs:seated,kid});
       b.root.rotation.order='YXZ';if(scale!==1)b.root.scale.multiplyScalar(scale);b.cast(true);return b;

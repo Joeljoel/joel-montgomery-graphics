@@ -8,6 +8,19 @@ const STONE=[.5,.3,.14],TURF=[.22,.33,.05],WET=[.33,.2,.1],MOSS=[.09,.19,.045],S
 const SHAFT={x:-62,z:-92,r:13.42};
 const wave=(x,z)=>.5+.27*Math.sin(.83*x+.41*z+.6)+.23*Math.sin(1.07*z-.62*x+2.1);
 
+// Static local island plan envelope: keep original ordered exact tests and
+// omit only plans whose bounding squares cannot touch this cell.
+function nearestCells(isles){
+  const cell=4,eps=1e-8;
+  if(!isles.length||isles.some(s=>![s.x,s.z,s.radius].every(Number.isFinite)||s.radius<0))return ()=>isles;
+  const x0=Math.floor(Math.min(...isles.map(s=>s.x-1.7*s.radius-eps))/cell),x1=Math.floor(Math.max(...isles.map(s=>s.x+1.7*s.radius+eps))/cell);
+  const z0=Math.floor(Math.min(...isles.map(s=>s.z-1.7*s.radius-eps))/cell),z1=Math.floor(Math.max(...isles.map(s=>s.z+1.7*s.radius+eps))/cell),W=x1-x0+1,H=z1-z0+1;
+  if(W*H>10000)return ()=>isles;
+  const grid=Array.from({length:W*H},()=>[]),empty=[];
+  for(const s of isles)for(let z=Math.floor((s.z-1.7*s.radius-eps)/cell);z<=Math.floor((s.z+1.7*s.radius+eps)/cell);z++)
+    for(let x=Math.floor((s.x-1.7*s.radius-eps)/cell);x<=Math.floor((s.x+1.7*s.radius+eps)/cell);x++)grid[(z-z0)*W+x-x0].push(s);
+  return (x,z)=>{const i=Math.floor(x/cell)-x0,j=Math.floor(z/cell)-z0;return !Number.isFinite(i)||!Number.isFinite(j)?isles:i<0||i>=W||j<0||j>=H?empty:grid[j*W+i]};
+}
 function nearest(isles,x,z){
   let best=null,edge=1.5;
   for(const s of isles){
@@ -18,8 +31,8 @@ function nearest(isles,x,z){
   return best;
 }
 // The middle and anything well offshore hold still. The rim follows the new outline.
-function slide(isles,p,i){
-  const x=p.getX(i),z=p.getZ(i),hit=nearest(isles,x,z);if(!hit)return null;
+function slide(candidates,p,i){
+  const x=p.getX(i),z=p.getZ(i),hit=nearest(candidates(x,z),x,z);if(!hit)return null;
   const {s,a,k}=hit,w=k<1?smooth((k-.3)/.7):1-smooth((k-1.12)/.38),f=1+(s.bend(a)-1)*w;
   p.setX(i,s.x+(x-s.x)*f);p.setZ(i,s.z+(z-s.z)*f);
   return s;
@@ -27,10 +40,10 @@ function slide(isles,p,i){
 // Reeds and ferns keep their feet in the mud and rise with the ground above it.
 export async function bendPlanting(mesh,isles,bed,slice){
   let budget=performance.now();
-  const p=mesh.geometry.attributes.position;
+  const p=mesh.geometry.attributes.position,candidates=nearestCells(isles);
   for(let i=0;i<p.count;i++){
     if(i%1024===0&&performance.now()-budget>=5){await slice(mesh.name+" bend chunk");budget=performance.now()}
-    const s=slide(isles,p,i),foot=p.getY(i);
+    const s=slide(candidates,p,i),foot=p.getY(i);
     // Every stem starts in the bank or the floor below it, not in open water.
     if(foot<21.6&&foot>21.3){p.setY(i,Math.min(foot,bed.at(p.getX(i),p.getZ(i))-.06));continue}
     if(!s?.rise)continue;
@@ -67,7 +80,7 @@ function bankColour(x,y,z){
 }
 export async function bendIsles(mesh,isles,bed,ridge,slice){
   let budget=performance.now();const checkpoint=async name=>{await slice(mesh.name+" bend "+name);budget=performance.now()};checkpoint.needed=()=>performance.now()-budget>=5;
-  const g=mesh.geometry,p=g.attributes.position,n=g.attributes.normal,c=g.attributes.color,index=g.index;
+  const g=mesh.geometry,p=g.attributes.position,n=g.attributes.normal,c=g.attributes.color,index=g.index,candidates=nearestCells(isles);
   const root=await pieces(p,index,checkpoint),box=new Map();
   for(let i=0;i<p.count;i++){
     if(i%1024===0&&checkpoint.needed())await checkpoint("survey");
@@ -81,7 +94,7 @@ export async function bendIsles(mesh,isles,bed,ridge,slice){
   for(let i=0;i<p.count;i++){
     if(i%1024===0&&checkpoint.needed())await checkpoint("retained vertices");
     if(old.has(root(i)))continue;
-    const s=slide(isles,p,i),x=p.getX(i),z=p.getZ(i);at[i]=P.length;
+    const s=slide(candidates,p,i),x=p.getX(i),z=p.getZ(i);at[i]=P.length;
     P.push([x,p.getY(i)+(s?.rise?s.lift(x,z):0),z]);N.push([n.getX(i),n.getY(i),n.getZ(i)]);C.push([c.getX(i),c.getY(i),c.getZ(i)]);rock.push(c.getX(i)>c.getY(i));
   }
   for(let t=0;t<index.count;t+=3){

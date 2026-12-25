@@ -132,15 +132,19 @@ export function doorMark(i){
   const u=i<3?(i-1)*2.7:target*1.45,v=i<3?4.68+i*1.31:2;
   return {shop,target,u,v,h:Math.PI+Math.atan2(u-target,v+.85)};
 }
+// Cutscene-only presentation groups do not submit hidden descendants.
+// A visible group (including its first visible frame) updates normally.
+function sleepHidden(root){root.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force)};return root}
+
 export function refuge(parent,d,cast){
   const rooms=d.shop.row.map((site,i)=>{
-    const g=group(parent,site.x,8,site.z);g.rotation.y=site.angle;
+    const g=sleepHidden(group(parent,site.x,8,site.z));g.rotation.y=site.angle;
     g.name=['Swim Supplies','Snack Bar','Souvenirs'][i]+' shelter';
     return g;
   });
   const g=rooms[1];
   const late=guest(parent,0xf5ca58,false,undefined,true,{cast});
-  late.root.name='Opening gold guest, same missed gate';
+  late.root.name='Opening gold guest, same missed gate';sleepHidden(late.root);
   const drop=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xe0faff,transparent:true,depthWrite:false}),19);
   drop.frustumCulled=false;drop.visible=false;parent.add(drop);
   const ripple=part(parent,new T.RingGeometry(.83,1,28).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xe2ffff,transparent:true,depthWrite:false,side:T.DoubleSide}),0,0,0);
@@ -187,7 +191,7 @@ export function refuge(parent,d,cast){
   }));
   const guests=masks.map((color,i)=>guest(rooms[doorMark(i).shop],color,false,null,true,{cast}));
   const patrols=chaseKinds.map((k,i)=>{
-    const rig=group(rooms[i%3]);rig.name='Door pursuer '+i;
+    const rig=sleepHidden(group(rooms[i%3]));rig.name='Door pursuer '+i;
     return {rig,pose:patrol(rig,k,false,'splash')};
   });
   return (t,shelter,elapsed,echo=false)=>{
@@ -242,7 +246,7 @@ export function openingYankMark(t,i,seat){
     take,lead,latch,tear,spring,fall,leave,handX,handZ};
 }
 export function shutdown(parent,d,cast){
-  const {dx,dz}=d.works.site,g=group(parent,dx,0,dz);g.name='Opening pump hall doubles';
+  const {dx,dz}=d.works.site,g=sleepHidden(group(parent,dx,0,dz));g.name='Opening pump hall doubles';
   const staff=[0xffca30,0xebb92c,0xf99a4c,0xffe276].map(c=>guest(g,c,false,dressers.engineer,true,{cast}));
   const chasers=['basic','spring','helmet'].map(k=>patrol(g,k,false,'splash'));
   const claw=group(g);claw.name='Opening Crawler arm only';claw.visible=false;
