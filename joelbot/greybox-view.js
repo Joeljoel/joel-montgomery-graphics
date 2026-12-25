@@ -18,6 +18,7 @@ import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.1061.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.911.0-dev';
 import {replaceRainRock} from './divide-rain-art.js?v=0.1095.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
+import {shellBakeSteps} from './shell-bake-steps.js?v=0.1127.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.1098.0-dev';
 import {waveFall} from './wave-fall.js?v=wave-fall-1';
@@ -37,6 +38,7 @@ import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1086.0-fil
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1101.0-dev';
 import {waterOutlet} from './water-burst.js?v=0.1096.0-dev';
+import {fitOutletCollar} from './gap-outlet-collar.js?v=0.1124.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.1095.0-dev';
 import {worksUpperWall} from './works-upper-wall.js?v=0.1064.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.1115.0-dev';
@@ -51,11 +53,12 @@ import {palmLawn,raftKerb} from './palm-lawn.js?v=0.969.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.1073.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
-import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.1095.0-dev';
+import {summitModelSteps,bowlJets,laceInlet} from './orange-bowl.js?v=0.1125.0-dev';
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
 import {archRock} from './canopy-arch-rock.js?v=0.1095.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.1071.0-dev';
-import {canopyRim,rimSection} from './canopy-rim.js?v=0.1118.0-eastrim1';
+import {canopyRimSteps,rimSection} from './canopy-rim.js?v=0.1128.0-dev';
+import {turnRock} from './canopy-turn-rock.js?v=0.1126.0-eastturn1';
 import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.1095.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
@@ -3220,6 +3223,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   // Edges: tall planted rims on the back edges; low railed hedges facing the hub and Works (follow the ground).
   yield;const ridgeSegments=CN.rim.filter(r=>r.ridgeBack);
   yield;const oldTurn=group(live);
+  let turnAdded=0; // baked vertices in the refaced east-turn bluff
   yield;for(const r of CN.rim){
     yield;if(r.a[0]<40&&r.b[0]<40&&r.b[1]===-48)continue; // westTerrace wraps both faces
     yield;const turnEnd=r.a[0]===198&&r.a[1]===-96&&r.b[0]===188||r.a[0]===188&&r.a[1]===-104&&r.b[0]===184&&r.b[1]===-118;
@@ -3619,7 +3623,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     yield;canopyGarden(g,d,O,bluffs,westGrove.forest,archStones);yield;canopyDepth(g,d);
     yield;trailStone(g,d);
-    yield;canopyRim(g,d,westGrove.forest,oldTurn);
+    yield;yield* canopyRimSteps(g,d,westGrove.forest,oldTurn);
     // The newly authored 156m south wall is one rigid opaque mesh. Keep
     // the full draw until exact shared-index cells are built in short slices.
     yield;const southWall=g.getObjectByName('Canopy Court south wall sandstone');
@@ -3651,6 +3655,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         stratum(x+dx,y-.34,z+dz,w*f,step+.46,d*f,tone,seed+j);
         if(j<n-1)stratum(x+dx,y+.8*step,z+dz,w*f*.96,.27+step*.17,d*f*.96,0x796452,seed+j);
       }
+      // The last bluff faces the boardwalk stairs. Break up its flat upper course.
+      if(skyline&&x===198&&z===-99)turnAdded=turnRock(dec,dec.children.at(-1));
       if(i%3!==1){
         const top=21.4+h;
         stratum(x,top-.24,z,w*.68,.54,d*.64,i%2?0x749435:0x588138,seed);
@@ -4447,7 +4453,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     yield;for(const cell of cells.values()){
       yield;const m=bake(cell,'Canopy Court rocky outcrops, bluffs and seams');
-      yield;indexStaticStone(m,m?.geometry.attributes.position.count===135936?140000:m?.geometry.attributes.position.count===121872?125000:100000);
+      // The refaced cell keeps the allowance it had before its ledges were added.
+      yield;const baked=m?.geometry.attributes.position.count,is=n=>baked===n||baked===n+turnAdded;
+      yield;indexStaticStone(m,is(135936)?140000+turnAdded:is(121872)?125000+turnAdded:100000+turnAdded);
     }
   }
   // Culvert: concrete headwall in the north rim, one big pipe at bed level, fractured plugs released on the
@@ -6191,6 +6199,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
       socket.add(part);
     }
+    // West outlet only, after the east copy has taken its own seat geometry.
+    fitOutletCollar(kit.getObjectByName('Outlet_seat'));
     live.add(kit);outletHold.removeFromParent();
     outletHold.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
     // One fitted wall from the Hub shoulder to the Sun Wheel rock (source authoring/gap_west_strata.py).
@@ -6394,7 +6404,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;stripLights(g2,inserts,d.orange);
     const bowlStart=g2.children.length;
     const outletRim={};
-    yield;const animateBowl=summitModel(g2,d.orange,flumeFilmProfile,outletRim);
+    yield;const animateBowl=yield* summitModelSteps(g2,d.orange,flumeFilmProfile,outletRim);
     const shell=[];
     for(const obj of g2.children.slice(bowlStart))obj.traverse(o=>{
       if(o.isMesh&&!o.material.transparent)shell.push(o);
@@ -6890,7 +6900,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   }
   yield;nursery.install();
   yield;if(westCore)g.add(westCore); // Keep the guarded span last in the batch.
-  yield;const shellBake=bake(g,'Basin Plaza rock banking and wave toes');
+  yield;const shellBake=yield* shellBakeSteps(g,'Basin Plaza rock banking and wave toes');
   yield;let shellCells=null,shellGeneration=0,shellBounds=null;
   let shellWestSeated=false,shellRailSeated=false,shellPackRequested=false;
   // The initial non-indexed cell partition visits every vertex exactly.

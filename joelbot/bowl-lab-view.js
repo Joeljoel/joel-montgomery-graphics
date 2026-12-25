@@ -2,6 +2,10 @@ import * as T from './vendor/three.module.min.js';
 import {box} from './models.js?v=0.213.0-dev';
 
 export function bowlLabView(scene,lab,installation=null){
+  const work=bowlLabViewSteps(scene,lab,installation);
+  for(;;){const v=work.next();if(v.done)return v.value;}
+}
+export function* bowlLabViewSteps(scene,lab,installation=null){
   const group=new T.Group();
   scene.add(group);
   const slides=installation?group:new T.Group();
@@ -14,9 +18,9 @@ export function bowlLabView(scene,lab,installation=null){
   const tau=2*Math.PI;
   const material=new T.MeshPhongMaterial({side:T.DoubleSide,vertexColors:true,shininess:46});
   for(const p of lab.deck)if(!p.topAt)box(group,p.h>3.1?0x92acaf:0xb8d2cf,p.x,p.h-p.thickness/2,p.z,p.w,p.thickness,p.d);
-  function mesh(rows,cols,sample,finish=material,uv){
+  function* mesh(rows,cols,sample,finish=material,uv){
     const positions=[],colors=[],indices=[],texcoords=[];
-    for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
+    for(let i=0;i<=rows;i++){if(i%8===0)yield;for(let j=0;j<=cols;j++){
       const p=sample(i/rows,j/cols,i,j);
       positions.push(p.x,p.y,p.z);colors.push(p.color.r,p.color.g,p.color.b);
       if(uv)texcoords.push(...uv(i/rows,j/cols));
@@ -24,7 +28,8 @@ export function bowlLabView(scene,lab,installation=null){
       const k=i*(cols+1)+j;
       indices.push(k-cols-2,k-1,k,k-cols-2,k,k-cols-1);
     }
-    const geometry=new T.BufferGeometry();
+    }
+    yield;const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
     geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     geometry.setIndex(indices);
@@ -73,7 +78,7 @@ export function bowlLabView(scene,lab,installation=null){
     const deepBlue=new T.Color(0x2456b5),purple=new T.Color(0xb44793);
     const base=c.index===1?purple:red;
     const spring=c.ramp;
-    if(!installation)group.add(mesh(10,4,(s,t)=>{
+    if(!installation)group.add(yield* mesh(10,4,(s,t)=>{
       const x=spring.x+(t-.5)*spring.w,z=spring.z+(s-.5)*spring.d;
       return {x,z,y:spring.topAt(x,z),color:new T.Color(0x8dafb5)};
     }));
@@ -97,7 +102,7 @@ export function bowlLabView(scene,lab,installation=null){
     }
     const n=angles.length-1;
     const stripes=c.index===1?[deepBlue,accent,purple]:[red,accent];
-    mesh(n,56,(_,t,i)=>{
+    yield* mesh(n,56,(_,t,i)=>{
       const a=angles[i],r=mix(radius,c.rim,t),p=ring(a,r);
       p.y=c.height(p)-.10;
       const phase=(a-origin)/(tau+c.cut),panel=clamp(Math.floor(phase*22),0,21);
@@ -117,11 +122,11 @@ export function bowlLabView(scene,lab,installation=null){
     }
     // The fillet undercuts its own plan tangent. Split at v=inner,
     // so each row still advances in one direction, including the tip.
-    mesh(tip,12,(_,t,i)=>{
+    yield* mesh(tip,12,(_,t,i)=>{
       const [a,b,v]=edges[i];
       return rimPoint(mix(a,b,t),v);
     });
-    const lead=mesh(nose-tip,64,(_,t,i)=>{
+    const lead=yield* mesh(nose-tip,64,(_,t,i)=>{
       let [,b,v]=edges[i+tip];
       // Resolve the vertical tangents of the installed circular invert
       // without changing the ordered samples on the far bank seam.
@@ -156,8 +161,8 @@ export function bowlLabView(scene,lab,installation=null){
     for(let i=1;i<=tip;i++)edge.push(rimPoint(edges[i][0],edges[i][2]));
     const returnStart=edge.length-1;
     for(let i=1;i<=40;i++)edge.push(rimPoint(mix(cu,-22,i/40),inner));
-    function rolledEdge(points){
-      mesh(points.length-1,8,(_,t,i)=>{
+    function* rolledEdge(points){
+      yield* mesh(points.length-1,8,(_,t,i)=>{
         const a=points[Math.max(0,i-1)],b=points[Math.min(i+1,points.length-1)],q=points[i];
         const theta=Math.atan2(b.z-a.z,b.x-a.x);
         const offset=.066*Math.cos(tau*t);
@@ -168,12 +173,12 @@ export function bowlLabView(scene,lab,installation=null){
       // Continue the open-flume trim only where it is outside the sleeve.
       const farStart=Math.ceil((tubeEnd+22)*64/22);
       const nearEnd=returnStart+Math.floor((cu-tubeEnd)*40/(cu+22));
-      rolledEdge([rimPoint(tubeEnd,c.rim),...edge.slice(farStart,nearEnd+1),rimPoint(tubeEnd,inner)]);
+      yield* rolledEdge([rimPoint(tubeEnd,c.rim),...edge.slice(farStart,nearEnd+1),rimPoint(tubeEnd,inner)]);
       if(!installation)for(const v of [inner,c.rim]){
-        rolledEdge(Array.from({length:9},(_,i)=>rimPoint(mix(-22,tubeStart,i/8),v)));
+        yield* rolledEdge(Array.from({length:9},(_,i)=>rimPoint(mix(-22,tubeStart,i/8),v)));
       }
     }else{
-      rolledEdge(edge);
+      yield* rolledEdge(edge);
     }
     // The launch stays open. The sleeve keeps a full arch through the
     // straight run, then opens crown first into a short rounded bell.
@@ -213,9 +218,9 @@ export function bowlLabView(scene,lab,installation=null){
       installation.archIn=Array.from({length:49},(_,i)=>feedRoof(0,i/48));
       installation.sidesIn=[inner,c.rim].map(v=>Array.from({length:10},(_,i)=>rimPoint(mix(-22,tubeStart,i/9),v)));
     }
-    mesh(48,48,feedRoof);
+    yield* mesh(48,48,feedRoof);
     // Roll the exposed edge back into the shell.
-    mesh(48,8,(_,t,i)=>{
+    yield* mesh(48,8,(_,t,i)=>{
       const a=feedRoof(1,i/48);
       const b=feedRoof(1,Math.max(0,i-1)/48);
       const next=feedRoof(1,Math.min(48,i+1)/48);
@@ -233,9 +238,9 @@ export function bowlLabView(scene,lab,installation=null){
     // The lower shell surrounds the original riding surface and shares
     // its spring lines with the round upper shell until the peel starts.
     if(c.spiral&&!installation){
-      mesh(48,48,(s,t)=>roundFeed(s,t,false));
+      yield* mesh(48,48,(s,t)=>roundFeed(s,t,false));
       const band=blend(base,accent,.53);
-      mesh(64,8,(s,t)=>{
+      yield* mesh(64,8,(s,t)=>{
         const a=tau*s,round=tau*t;
         const r=tubeRadius+.072*Math.sin(round);
         const springLine=c.floor(tubeStart,lane)-.10+tubeRadius-.24;
@@ -280,14 +285,14 @@ export function bowlLabView(scene,lab,installation=null){
         p.color=blend(base,shell,smooth((radius-r)/.96));
         return p;
       }
-      mesh(n-zero+back,radii.length-1,(_,t,i,j)=>spiralPoint(angles[(zero+i)%n],radii[j],false));
+      yield* mesh(n-zero+back,radii.length-1,(_,t,i,j)=>spiralPoint(angles[(zero+i)%n],radii[j],false));
       function trimmedMound(a,r){
         const distance=.18*lipTrim((r-centre)/portal);
         const sweep=distance/Math.max(1,r)*(1-smooth((a+Math.PI)/.24));
         return spiralPoint(a+sweep,r,true);
       }
       mouthOuter=t=>trimmedMound(-Math.PI,centre-portal*Math.cos(Math.PI*t));
-      mesh(zero-back,radii.length-1,(_,t,i,j)=>trimmedMound(angles[back+i],radii[j]));
+      yield* mesh(zero-back,radii.length-1,(_,t,i,j)=>trimmedMound(angles[back+i],radii[j]));
     }else{
       // Sweep nested half-ellipses from the exact tunnel entrance to
       // the widest vertical section of the mound. Each (x,y) appears
@@ -306,8 +311,8 @@ export function bowlLabView(scene,lab,installation=null){
         return {x:c.x+dx,z:s===1?0:z,y:bed+high*crown(h/high),color:shoulder(h)};
       };
       const steps=56;
-      mesh(steps,48,front);
-      mesh(zero-back,24,(_,t,i)=>{
+      yield* mesh(steps,48,front);
+      yield* mesh(zero-back,24,(_,t,i)=>{
         const p=ring(angles[i+back],radius*Math.cos(t*Math.PI/2));
         if(i===0||i===zero-back||t===1)p.z=0;
         const h=high*Math.sin(t*Math.PI/2);
@@ -356,7 +361,7 @@ export function bowlLabView(scene,lab,installation=null){
         point:outlet(count,i/48,false),fraction:-Math.cos(Math.PI*i/48)
       }));
     }
-    const invert=mesh(count,48,(_,t,i)=>outlet(i,t,false));
+    const invert=yield* mesh(count,48,(_,t,i)=>outlet(i,t,false));
     if(installation)installation.invert=invert;
     const roofStations=Math.round(count*(c.roofEnd-c.throat)/exit);
     if(c.spiral){
@@ -374,10 +379,10 @@ export function bowlLabView(scene,lab,installation=null){
           color:blend(a.color,b.color,f)};
       }
       if(installation)installation.archOut=Array.from({length:49},(_,i)=>trimmedRoof(roofStations,i/48));
-      mesh(roofStations,48,(_,t,i)=>trimmedRoof(i,t));
+      yield* mesh(roofStations,48,(_,t,i)=>trimmedRoof(i,t));
       // Roll the leading edge between the outer mound and tunnel roof,
       // tapering the roundover into the fixed floor at the spring lines.
-      mesh(10,48,(s,t)=>{
+      yield* mesh(10,48,(s,t)=>{
         const outer=mouthOuter(t),edge=outlet(0,t,true),inner=trimmedRoof(0,t);
         const quadratic=(a,b,d)=>mix(mix(a,b,s),mix(b,d,s),s);
         return {x:quadratic(outer.x,edge.x,inner.x),
@@ -385,11 +390,11 @@ export function bowlLabView(scene,lab,installation=null){
           z:quadratic(outer.z,edge.z,inner.z),color:blend(outer.color,inner.color,s)};
       });
     }else{
-      mesh(roofStations,48,(_,t,i)=>outlet(i,t,true));
+      yield* mesh(roofStations,48,(_,t,i)=>outlet(i,t,true));
     }
     // The film follows the same sampled flume, bank and outlet as the rider.
     const flowLength=c.route.length-(installation?0:2.85);
-    const wet=mesh(360,16,(s,t)=>{
+    const wet=yield* mesh(360,16,(s,t)=>{
       const distance=(installation?0:1.35)+s*flowLength;
       const q=sample(distance),span=distance-c.throat;
       const taper=installation?1:smooth(s*30)*smooth((1-s)*32);

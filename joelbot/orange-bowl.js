@@ -1,10 +1,14 @@
 import {filmMap,flowingSurface} from './slide-flow.js?v=0.1086.0-filmA';
-import {bowlLabView} from './bowl-lab-view.js?v=0.1095.0-dev';
+import {bowlLabViewSteps} from './bowl-lab-view.js?v=0.1125.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // The same machined lip, riding surface, tube and moving water as C.
 // Everything on the mount uses the rider's local-to-world basis.
 export function summitModel(root,approach,filmProfile,outletRim){
+  const work=summitModelSteps(root,approach,filmProfile,outletRim);
+  for(;;){const v=work.next();if(v.done)return v.value;}
+}
+export function* summitModelSteps(root,approach,filmProfile,outletRim){
   const bowl=approach.bowl;
   const mount=new T.Group(),sections={};
   const origin=new T.Vector3().copy(bowl.world({x:0,y:0,z:0}));
@@ -52,7 +56,8 @@ export function summitModel(root,approach,filmProfile,outletRim){
     p.color=(roof?station.roof:station.floor).clone();
     return p;
   };
-  bowlLabView(mount,bowl.rig,sections);
+  yield* bowlLabViewSteps(mount,bowl.rig,sections);
+  yield;
   const water=sections.water;
   const wetPosition=water.geometry.attributes.position;
   // One distance clock across approach, both lofts, the bowl and return.
@@ -75,6 +80,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
   // collector. Evaluate the curved invert at the new width itself.
   const c=bowl.course;
   for(let i=0;i<=rows;i++){
+    if(i%16===0)yield;
     const distance=i*length/rows,q=c.path(i/rows);
     const half=1.42-.31*smooth(distance,0,16)-.18*smooth(distance,c.throat-12,c.throat);
     for(let j=0;j<=16;j++){
@@ -97,7 +103,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
       coverage.setW(index,strength);
     }
   }
-  const active=[],triangles=water.geometry.index.array;
+  yield;const active=[],triangles=water.geometry.index.array;
   for(let k=0;k<triangles.length;k+=3){
     const a=triangles[k],b=triangles[k+1],d=triangles[k+2];
     if(coverage.getW(a)||coverage.getW(b)||coverage.getW(d))active.push(a,b,d);
@@ -109,6 +115,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
   const orbit=new T.BufferGeometry(),pos=[],uv=[],colors=[],faces=[];
   const sectors=180,bands=28;
   for(let i=0;i<=sectors;i++){
+    if(i%8===0)yield;
     const turn=i/sectors,angle=turn*2*Math.PI;
     for(let j=0;j<=bands;j++){
       const r=mix(c.radius,10.60,j/bands);
@@ -130,7 +137,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
       if(i&&j)faces.push(k-bands-2,k-1,k,k-bands-2,k,k-bands-1);
     }
   }
-  orbit.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  yield;orbit.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   orbit.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   orbit.setAttribute('color',new T.Float32BufferAttribute(colors,4));
   orbit.userData.stride=bands+1;
@@ -172,7 +179,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
     }
     return result;
   }
-  function connector(leg,section,incoming){
+  function* connector(leg,section,incoming){
     const cut=leg.bowlCut*leg.length/(leg.track.length-1);
     const end=incoming?leg.length:0;
     const finalRing=section.map(({point,fraction})=>({point:bowl.world(point),fraction}));
@@ -273,11 +280,12 @@ export function summitModel(root,approach,filmProfile,outletRim){
       geometry.userData.stride=stride;
       lining=geometry;
     }
-    function sheet(profile,color,last,film){
+    function* sheet(profile,color,last,film){
       const start=new T.Color(color);
       const finish=new T.Color(incoming&&profile!==hull?0xd74631:0x174078);
       const pos=[],colors=[],index=[],uv=[],stride=last.length;
       for(let i=0;i<=steps;i++){
+        if(i%8===0)yield;
         const t=i/steps,w=t*t*(3-2*t);
         const q=leg.path(mix(cut,end,t)/leg.length);
         const tint=start.clone().lerp(finish,w);
@@ -318,10 +326,11 @@ export function summitModel(root,approach,filmProfile,outletRim){
         joinFilms.push(m);
       }
     }
-    sheet(bed,leg.shellColor,skin,false);
-    sheet(hull,0x174078,skin,false);
-    sheet(filmProfile,0x19d9df,subdivide(waterRing,[filmProfile]),true);
+    yield* sheet(bed,leg.shellColor,skin,false);
+    yield* sheet(hull,0x174078,skin,false);
+    yield* sheet(filmProfile,0x19d9df,subdivide(waterRing,[filmProfile]),true);
 
+    yield;
     // One continuous rolled edge: the two rail ends are also the
     // two spring points of the arch. No terminal caps on the walls.
     const toWorld=p=>new T.Vector3().copy(bowl.world(p));
@@ -411,9 +420,9 @@ export function summitModel(root,approach,filmProfile,outletRim){
     cap(line,false);
     for(const rail of rails)cap(rail,true);
   }
-  connector(approach,sections.inlet,true);
-  connector(approach.next,sections.exit,false);
-  water.geometry.computeVertexNormals();
+  yield* connector(approach,sections.inlet,true);
+  yield* connector(approach.next,sections.exit,false);
+  yield;water.geometry.computeVertexNormals();
   return (t,flow)=>{
     wash.visible=water.visible=flow>0;
     water.material.opacity=flow;

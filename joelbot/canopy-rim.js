@@ -1,3 +1,4 @@
+import {shellBakeSteps} from './shell-bake-steps.js?v=0.1127.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -18,11 +19,16 @@ function outletPocket(q,x,y,z){
 // Keep the bluff beyond the low handrail. The taller east wall gets a
 // shallow rock facing on its landward side.
 export function canopyRim(parent,d,forest,oldTurn){
+  const work=canopyRimSteps(parent,d,forest,oldTurn);
+  for(;;){const r=work.next();if(r.done)return r.value;}
+}
+export function* canopyRimSteps(parent,d,forest,oldTurn){
   const c=d.canopy,stone=new T.CylinderGeometry(.88,1,2,8),
     mass=new T.DodecahedronGeometry(1),leaf=new T.IcosahedronGeometry(1);
   const shale=[0x856850,0x967658,0x92715a],sand=[0xbb936c,0xc69f78,0xb08c67],
     green=[0x33804a,0x4a903b,0x79aa39,0x9bbd43];
   for(const sector of ['south','east','northwest']){
+    yield;
     const east=sector!=='south',nw=sector==='northwest';
     const bed=group(parent),inlet=sector==='east'?c.geom.sideInlets?.[0]:null;
     const crowns=[],ledge=[],tufts=[],south=[],bank=[],bend=[],shelves=[];
@@ -37,6 +43,7 @@ export function canopyRim(parent,d,forest,oldTurn){
         yaw=-Math.atan2(dz,dx),count=Math.ceil(len/5.4);
       if(!east){if(!bank.length)bank.push(a);bank.push(b)}
       for(let j=0;j<count;j++,i++){
+        yield;
         const t=(j+(nw&&!shortcut ? .5 : 0))/count,x=a[0]+dx*t,z=a[1]+dz*t,
           wobble=Math.sin(i*2.73),back=shortcut?1.94:nw?1.8:east?2:3.3,
           top=shortcut?29.7+.65*Math.sin(i*.79)+.4*wobble:30.7+1.55*Math.sin(i*.79)+wobble,step=24.7+.9*Math.cos(i*1.47);
@@ -101,11 +108,12 @@ export function canopyRim(parent,d,forest,oldTurn){
       }
       run+=len;
     }
-    if(south.length)southFace(parent,c,bank,south);
-    const northShade=ledge.length?northRockFace(bed,ledge,tufts):null;
-    const shade=crowns.length?westRockFace(bed,crowns):null;
-    const bendShade=bend.length?eastRockFace(bed,bend,shelves,c.geom.groundAt):null;
-    const mesh=bakeStone(bed,'Canopy Court '+sector+' perimeter bluffs');
+    yield;if(south.length)southFace(parent,c,bank,south);
+    yield;const northShade=ledge.length?northRockFace(bed,ledge,tufts):null;
+    yield;const shade=crowns.length?westRockFace(bed,crowns):null;
+    yield;const bendShade=bend.length?eastRockFace(bed,bend,shelves,c.geom.groundAt):null;
+    yield;const mesh=yield* shellBakeSteps(bed,'Canopy Court '+sector+' perimeter bluffs');
+    yield;
     if(mesh){const after=shade?.(mesh)??0;northShade?.(mesh,after);bendShade?.(mesh)}
     if(mesh){mesh.castShadow=false;
       // Permanent, independently baked bluffs. Exact indexed payload only.
