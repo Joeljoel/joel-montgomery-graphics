@@ -365,6 +365,152 @@ export async function roundReeds(mesh,isles,slice){
   g.setIndex(I);g.computeBoundingSphere();g.computeBoundingBox();
   stats.after=I.length/3;mesh.userData.pondReeds=stats;return stats;
 }
+// The clumps along the ridge's cable gate are seen from right above. There each plant is one unbroken
+// growth from the pond bed to its tip: narrow creased blades that arch and nod, round stalks, full heads.
+const byGate=q=>q[0]>-93.2&&q[0]<-90.4&&q[2]>-110&&q[2]<-93.3;
+const GATE={rings:[.0,.16,.36,.56,.74,.89],girth:[.62,.86,1,.9,.66,.36],sides:5,head:[[0,.5],[.07,.92],[.5,1],[.93,.9],[1,.45]],round:7};
+function* gateReeds(blades,{put,add,mid,unit,cross,hue,soft,chance,I}){
+  const clumps=[],up=[0,1,0];
+  for(const b of blades){
+    let c=clumps.find(c=>Math.hypot(c.x-b.foot[0],c.z-b.foot[2])<.75);
+    if(!c)clumps.push(c={x:b.foot[0],z:b.foot[2],all:[]});c.all.push(b);
+  }
+  const cubic=(a,b,c,d,t)=>a.map((v,k)=>(1-t)**3*v+3*(1-t)**2*t*b[k]+3*(1-t)*t*t*c[k]+t**3*d[k]);
+  // Below the waterline a stem closes in on the crown of its clump; both halves share a tangent at the surface.
+  const course=(c,b,tip,way,droop)=>{
+    const water=[b.foot[0],Math.max(REED.water,b.foot[1]+.05),b.foot[2]],deep=water[1]-b.foot[1],tall=tip[1]-water[1];
+    const bed=[water[0]+(c.x-water[0])*.5,b.foot[1],water[2]+(c.z-water[2])*.5];
+    const low=t=>cubic(bed,add(bed,up,.4*deep),add(water,way,-.35*deep),water,t);
+    const high=t=>cubic(water,add(water,way,.42*tall),add(tip,droop,-.36*tall),tip,t);
+    return {low,high,deep,tall};
+  };
+  const ring=(q,way,side,r,m,h,flat=0)=>{
+    const u=unit(cross(way,side)),w=cross(u,way),first=[];
+    for(let i=0;i<m;i++){const a=i*2*Math.PI/m,d=add(u.map(v=>v*Math.cos(a)),w,Math.sin(a));first.push(put(add(q,d,r),add(d,way,flat),h))}
+    return first;
+  };
+  const join=(a,b)=>{const m=a.length;for(let i=0;i<m;i++){const j=(i+1)%m;I.push(a[i],b[i],a[j],a[j],b[i],b[j])}};
+  for(const c of clumps){c.x=c.all.reduce((s,b)=>s+b.foot[0],0)/c.all.length;c.z=c.all.reduce((s,b)=>s+b.foot[2],0)/c.all.length}
+  for(const c of clumps)for(const b of c.all){
+    const r=k=>chance(b.q[4],k),shade=b.v.map(hue),face=soft(b.v[2]);
+    if(b.wide<.075){
+      yield()=>{
+        const a=6.2832*r(1),lean=.05*(b.tip[1]-REED.water)*r(2),tip=add(b.tip,[Math.cos(a)*lean,0,Math.sin(a)*lean]);
+        const way=unit([.1*Math.cos(a+2),1,.1*Math.sin(a+2)]),end=unit([.13*Math.cos(a),1,.13*Math.sin(a)]);
+        const {low,high}=course(c,b,tip,way,end),path=[low(0),low(.5),high(0),high(.35),high(.7),tip];
+        let last=null;path.forEach((q,k)=>{
+          const t=k/(path.length-1),dir=unit(add(path[Math.min(k+1,path.length-1)],path[Math.max(k-1,0)],-1));
+          const now=ring(q,dir,[.31,0,.95],.021-.008*t,GATE.sides,mix(shade[0],shade[4],t).map(v=>v*(.9+.3*t)));if(last)join(last,now);last=now;
+        });
+        const h=b.head;if(!h)return;
+        const long=(h.high[1]-h.low[1])*(.92+.14*r(3)),girth=.056*(.92+.18*r(4)),light=.92+.16*r(5),base=add(tip,end,h.low[1]-b.tip[1]);
+        last=null;for(const [t,wide] of GATE.head){
+          const now=ring(add(base,end,t*long),end,[.31,0,.95],wide*girth,GATE.round,mix(hue(h.v[0]),hue(h.v[9]),t).map(v=>v*light*(.86+.2*t)),2.2*(t-.5)**3*4);
+          if(last)join(last,now);last=now;
+        }
+        // The bare spike that a ripe head carries above it.
+        const spike=put(add(base,end,long+.13+.07*r(6)),end,shade[4].map(v=>v*1.5));for(let i=0;i<last.length;i++)I.push(last[i],spike,last[(i+1)%last.length]);
+      };
+      continue;
+    }
+    // Two narrower blades grow where one broad strip stood; the second is shorter and set around the crown.
+    for(const twin of [0,1])yield()=>{
+      const k=10*twin,out=[b.tip[0]-b.foot[0],0,b.tip[2]-b.foot[2]],turn=twin?(r(k)<.5?-1:1)*(.45+.7*r(k+1)):.24*(r(k+1)-.5);
+      const cs=Math.cos(turn),sn=Math.sin(turn),run=[out[0]*cs-out[2]*sn,0,out[0]*sn+out[2]*cs],reach=Math.hypot(...run)||.01,dir=run.map(v=>v/reach);
+      const rise=(b.tip[1]-REED.water)*(twin?.62+.24*r(k+2):1),nod=r(k+3)**1.6;
+      const root={foot:twin?add(b.foot,[-dir[2],0,dir[0]],.05*(r(k+4)-.5)):b.foot};
+      const spread=reach*(twin?.8:1)+.12*nod*rise,tip=[root.foot[0]+dir[0]*spread,REED.water+rise*(1-.13*nod),root.foot[2]+dir[2]*spread];
+      const way=unit(add(up,dir,.12+.1*r(k+5))),droop=unit([dir[0],1.25-1.75*nod,dir[2]]);
+      const {low,high}=course(c,root,tip,way,droop),wide=b.wide*(twin?.5:.62)*(.88+.24*r(k+6)),twist=1.5*(r(k+7)-.5),light=.88+.26*r(k+8);
+      const tint=u=>(u<.5?mix(shade[0],shade[2],2*u):mix(shade[2],shade[4],2*u-1)).map(v=>v*light);
+      const side=[-dir[2],0,dir[0]],rows=[[low(0),.42,0],[low(.5),.5,0],...GATE.rings.map((u,i)=>[high(u),GATE.girth[i],u])];
+      let last=null;rows.forEach(([q,w,u],i)=>{
+        const dirn=unit(add(i+1<rows.length?rows[i+1][0]:tip,rows[Math.max(i-1,0)][0],-1)),a=twist*u,s=add(side.map(v=>v*Math.cos(a)),unit(cross(side,dirn)),Math.sin(a));
+        const back=unit(cross(s,dirn)),h=tint(u).map(v=>v*(i<2?.8:1)),half=w*wide/2;
+        const now=[put(add(q,s,-half),add(face,s,-.42),h.map(v=>v*.92)),put(add(q,back,-.3*half),face,h.map(v=>v*1.12)),put(add(q,s,half),add(face,s,.42),h.map(v=>v*.92))];
+        if(last)for(const e of [0,1])I.push(last[e],last[e+1],now[e+1],last[e],now[e+1],now[e]);last=now;
+      });
+      const end=put(tip,face,tint(1).map(v=>v*1.05));I.push(last[0],last[1],end,last[1],last[2],end);
+    };
+  }
+}
+// Broad vine leaves lay heaped on the water in the middle of the nearest clump. Only their triangles go.
+const HEAP={x:-91,z:-107.6,reach:1.75,low:21.3,high:23.4};
+function clearHeap(mesh){
+  const p=mesh.geometry.attributes.position,index=mesh.geometry.index,up=new Map(),near=[];
+  const within=(i,extra)=>Math.hypot(p.getX(i)-HEAP.x,p.getZ(i)-HEAP.z)<HEAP.reach+extra&&p.getY(i)>HEAP.low-extra&&p.getY(i)<HEAP.high+extra;
+  const root=i=>{while(up.get(i)!==i)i=up.get(i);return i};
+  for(let t=0;t<index.count;t+=3){
+    const v=[0,1,2].map(k=>index.getX(t+k));if(!v.some(i=>within(i,1)))continue;
+    near.push(t);for(const i of v)if(!up.has(i))up.set(i,i);
+    const a=root(v[0]);up.set(root(v[1]),a);up.set(root(v[2]),a);
+  }
+  const parts=new Map();for(const i of up.keys()){const r=root(i);if(!parts.has(r))parts.set(r,[]);parts.get(r).push(i)}
+  const leaves=new Map([...parts].filter(([,v])=>v.length<=12&&v.every(i=>within(i,0))));
+  const drop=new Set(near.filter(t=>leaves.has(root(index.getX(t))))),I=[];
+  for(let t=0;t<index.count;t+=3)if(!drop.has(t))I.push(index.getX(t),index.getX(t+1),index.getX(t+2));
+  if(drop.size)mesh.geometry.setIndex(I);
+  const middles=[...leaves.values()].map(v=>v.reduce((m,i)=>[m[0]+p.getX(i)/v.length,m[1]+p.getY(i)/v.length,m[2]+p.getZ(i)/v.length],[0,0,0]));
+  return {middles,triangles:drop.size,left:[...parts].filter(([r,v])=>!leaves.has(r)&&v.some(i=>within(i,0))).length};
+}
+export async function roundGateReeds(mesh,slice,vines){
+  let budget=performance.now();const work=async name=>{await slice(mesh.name+" gate "+name);budget=performance.now()};const needed=()=>performance.now()-budget>=5;
+  const g=mesh.geometry,{position:p,normal:n,color:c}=g.attributes,index=g.index,deep=c.itemSize;
+  const P=[],N=[],C=[],I=[],V=i=>[p.getX(i),p.getY(i),p.getZ(i)],hue=i=>[c.getX(i),c.getY(i),c.getZ(i)],soft=i=>[n.getX(i),n.getY(i),n.getZ(i)];
+  const add=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k],unit=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)};
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const put=(q,m,h)=>{P.push(...q);N.push(...unit(m));C.push(...h);if(deep===4)C.push(1);return P.length/3-1};
+  const chance=(q,k)=>{const v=Math.sin(q[0]*127.1+q[2]*311.7+k*74.7)*43758.5453;return v-Math.floor(v)};
+  const up=new Int32Array(p.count).map((_,i)=>i),root=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i};
+  for(let t=0;t<index.count;t+=3){
+    if(t%3072===0&&needed())await work("connect");
+    const a=root(index.getX(t));up[root(index.getX(t+1))]=a;up[root(index.getX(t+2))]=a;
+  }
+  const parts=new Map(),faces=new Map(),blades=[],heads=new Set(),gone=new Set();
+  for(let i=0;i<p.count;i++){if(i%1024===0&&needed())await work("components");if(!byGate(V(i)))continue;const r=root(i);if(!parts.has(r))parts.set(r,[]);parts.get(r).push(i)}
+  for(let t=0;t<index.count;t+=3){if(t%3072===0&&needed())await work("faces");const r=root(index.getX(t));if(parts.has(r))faces.set(r,(faces.get(r)||0)+1)}
+  for(const [r,v] of parts){
+    const count=faces.get(r),[red,green]=hue(v[0]);
+    if(v.length===10&&count===16&&red>2*green)heads.add({r,v,low:V(v[0]),high:V(v[9])});
+    else if(v.length===5&&count===3&&p.getY(v[0])<21.6){
+      const q=v.map(V);blades.push({r,v,q,foot:mix(q[0],q[1],.5),tip:q[4],wide:Math.hypot(...add(q[0],q[1],-1))});
+    }
+  }
+  if(!blades.length)return null;
+  // Every other leaf of the heap becomes a blade of the clump it lay in, leaning the way the leaf lay.
+  const heap=vines?clearHeap(vines):null,sown=blades.filter(b=>b.wide>=.075);
+  if(heap)await work("heap");
+  if(heap&&sown.length)heap.middles.forEach((m,i)=>{
+    if(i%2)return;
+    const d=b=>Math.hypot(b.foot[0]-m[0],b.foot[2]-m[2]),b=sown.reduce((a,e)=>d(e)<d(a)?e:a),far=d(b)||1;
+    const way=[(m[0]-b.foot[0])/far,(m[2]-b.foot[2])/far],step=Math.min(.22,.4*far),reach=step+.3+.35*chance(m,1);
+    const foot=[b.foot[0]+way[0]*step,b.foot[1],b.foot[2]+way[1]*step],tip=[b.foot[0]+way[0]*reach,22.5+.95*chance(m,2),b.foot[2]+way[1]*reach];
+    blades.push({r:b.r,v:b.v,q:[foot,foot,mix(foot,tip,.5),mix(foot,tip,.5),tip],foot,tip,wide:.17});
+  });
+  // Each stalk keeps the head that stands on it.
+  for(const b of blades){
+    gone.add(b.r);if(b.wide>=.075)continue;
+    let gap=.12;for(const e of heads){
+      const d=Math.hypot(e.low[0]-b.tip[0],e.low[2]-b.tip[2]);
+      if(d<gap&&b.tip[1]>e.low[1]-.1&&b.tip[1]<e.high[1]+.1){gap=d;b.head=e}
+    }
+    if(b.head){heads.delete(b.head);gone.add(b.head.r)}
+  }
+  // Everything else keeps its vertices and triangles, in order.
+  const at=new Int32Array(p.count).fill(-1);
+  for(let i=0;i<p.count;i++){
+    if(i%1024===0&&needed())await work("copy vertices");
+    if(gone.has(root(i)))continue;
+    at[i]=P.length/3;P.push(...V(i));N.push(...soft(i));C.push(...hue(i));if(deep===4)C.push(c.getW(i));
+  }
+  for(let t=0;t<index.count;t++){if(t%4096===0&&needed())await work("copy indices");const i=at[index.getX(t)];if(i>=0)I.push(i)}
+  const stats={heap:heap&&{leaves:heap.middles.length,triangles:heap.triangles,left:heap.left},blades:blades.length,heads:blades.filter(b=>b.head).length,before:index.count/3,kept:I.length/3,after:0};
+  for(const job of gateReeds(blades,{put,add,unit,cross,hue,soft,chance,I})){if(needed())await work("grow");job()}
+  if(needed())await work("assemble");
+  for(const [k,data,size] of [['position',P,3],['normal',N,3],['color',C,deep]])g.setAttribute(k,new T.Float32BufferAttribute(data,size));
+  g.setIndex(I);g.computeBoundingSphere();g.computeBoundingBox();
+  stats.after=I.length/3;mesh.userData.gateReeds=stats;return stats;
+}
 // Grass on the island crowns. The tufts are copies of the authored ones on the bounce landing, in
 // the same material, turned, scaled and set down on each island's own ground. One merged mesh per
 // island, so a hidden or distant island costs nothing. Nothing here moves or collides.

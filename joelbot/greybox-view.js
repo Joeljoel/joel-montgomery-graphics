@@ -58,8 +58,9 @@ import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.982.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
-import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds} from './pond-isles.js?v=0.1030.0-dev';
+import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds,roundGateReeds} from './pond-isles.js?v=0.1042.0-dev';
 import {wheelSkyline} from './wheel-skyline.js?v=0.1004.0-dev';
+import {ridgeFlowers} from './ridge-flowers.js?v=0.1038.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
 import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.883.0-hubcorner1';
 import {sipsRock} from './sips-rock.js?v=0.824.0-gapwest1';
@@ -76,6 +77,7 @@ import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.965.0-dev';
 import {raftPanels,INSET} from './raft-panels.js?v=0.1008.0-dev';
+import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1040.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
 import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.948.0-dev';
@@ -91,6 +93,7 @@ import {pondBank} from './pond-bank.js?v=0.1023.0-dev';
 import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.1029.0-dev';
 import {pondSouth} from './pond-south.js?v=0.1022.0-dev';
 import {pondDivide} from './pond-divide.js?v=0.1005.0-dev';
+import {pondArch} from './pond-arch.js?v=0.1041.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.951.0-palmterrace';
 import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.997.0-dev';
@@ -700,13 +703,14 @@ function serviceBanks(g,H,O){
     const x=bank.x-O,z=bank.z,w=bank.w/10,d=bank.d/2;
     for(let i=0;i<10;i++)for(let j=0;j<2;j++){
       const u=x+(i-4.5)*w,v=z+(j-.5)*d;
-      box(g,[0xc9b69f,0xd0bda8,0xc6b29c][(i*7+j)%3],u,bank.h+.008,v,w,.01,d);
+      pavedBox(g,[0xc9b69f,0xd0bda8,0xc6b29c][(i*7+j)%3],u,bank.h+.008,v,w,.01,d);
       box(g,0x958574,u-w/2+.014,bank.h+.016,v,.028,.006,d);
     }
     box(g,0x958574,x,bank.h+.016,z,bank.w,.006,.04);
     const edge=bank===H.near?c.z1+.42:c.z0-.42;
     box(g,gold,x,bank.h+.019,edge,bank.w,.007,.1);
   }
+  raftTreeBed(g);
   // Return the paved bank behind the cable socket, leaving a four-unit shaft.
   for(const b of H.serviceApron){
     const x=b.x-O;
@@ -1506,6 +1510,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;box(transferSlab,palette.pumpWall,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
       yield;continue;
     }
+    // The far bank of the raft crossing is open where its tree is planted (raft-tree-bed.js).
+    yield;if(b===d.hillside.far){bankCore(g,palette[b.kind]??white,b.x-O,b.h,b.z,b.w,b.thickness,b.d);continue}
     yield;const platform=box(b.kind==='reeds'?nursery.backup:b===d.orange.summit.land||b===d.orange.summit.deck?summitFurniture:g,b===d.corridor.north?0x91694e:b===d.corridor.leg||b.kind==='mouth'&&Math.abs(b.x-O-66.3)<.001?0x1c354b:palette[b.kind]??white,b.x-O,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
     // The new jump room has a full opaque north wall. Match only the
     // exact box just emitted into this same shell, never the bored west
@@ -1761,7 +1767,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     else ball(backup,0x4f9d49,x,y+h,z,2,1.25,2);
     palmTrees.push([backup,species,x,y,z,yaw,spread,rise]);
   }
-  yield;palmTree(-102,12,-38,'Spire',.37,.616,.426);
+  yield;palmTree(RAFT_TREE.x,RAFT_TREE.root,RAFT_TREE.z,'Spire',.37,.616,.426);
   yield;palmTree(-118,22,-62,'Fig',1.49,.665,.455);
   yield;palmTree(-104,22,-52,'Spire',-1.75,.638,.50);
   yield;palmRidge(g,parkAsset,nursery);
@@ -2072,8 +2078,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(crown)await leafFig(crown,SOUTH_FIG,name=>slice("south "+name));await slice('leafFig south');
       await pondSouth(stage,slice);await slice('pondSouth');
       await pondDivide(stage,slice);await slice('pondDivide normals');
+      await pondArch(stage,slice);await slice('pondArch normals');
       // After pondSouth: the wall stone and its camera grid are fitted to the authored vines.
       if(crown)await leafIvy(crown,undefined,slice);await slice('leafIvy');
+      // Last: the wall's stone was fitted around the authored reeds and stays exactly as it was.
+      const marsh=root.getObjectByName('Planting_west');if(marsh)await roundGateReeds(marsh,slice,root.getObjectByName('Canopy_west'));await slice('gate reeds');
       // Certification reads the original exact geometry bytes; its returned
       // callback checks the actual attached world transform at render time.
       const proof=pondSpineOccluders(root.getObjectByName('Scalloped_banks'),O);
@@ -9634,9 +9643,15 @@ function* dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelC
   yield* bluff(-33,-68,51,true,h,4.1,2,.86);
   yield* bluff(-33,-119,58,false,9.5,22.5,6,3.8,retiredRear);
   retiredRear.removeFromParent();retiredRear.clear();
-  // Taller crowns along the skyline, clear of the landing and cabin arc.
+  // Taller crowns along the skyline, clear of the landing and cabin arc. ridge-flowers.js draws these as hibiscus;
+  // they take the same numbers from the seed, in the same order, as the old sprays.
+  const ridgeClumps=[];
+  function ridgeClump(x,y,z,r){
+    const leaves=Array.from({length:11},()=>r*(.68+.38*rand()));
+    ridgeClumps.push({x,y,z,r,leaves,flowers:Array.from({length:4},()=>[x+r*(rand()-.5),z+r*(rand()-.5)])});
+  }
   for(const [x,y,z,r] of [[-24,h,-71,2.4],[-28,h,-70,1.8],[-20,h,-70,1.7],[-31,h,-76,1.6],[-22,h,-111,2],[-26,h,-114,2.1]]){
-    spray(x,y,z,r);spray(x+1.2,y,z+1.3,r*.7);
+    ridgeClump(x,y,z,r);ridgeClump(x+1.2,y,z+1.3,r*.7);
   }
   for(let i=0;i<8;i++)spray(-32.8,30,-70-i*3,1.65);
   // A pair of low spreading crowns, clear of the wheel and staircase.
@@ -9671,9 +9686,10 @@ function* dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelC
   yield;wheelPlanters(g,W.gardens,O,nursery);
   yield;const wheelWalls=bake(g,'Sun Wheel plaza rock walls',new T.MeshLambertMaterial({vertexColors:true}));
   yield;const wheelWallCells=staticSpatialBatch(wheelWalls,24);
-  yield;if(wheelWalls?.geometry.attributes.position.count===184932&&wheelWallCells)
+  yield;if(wheelWalls?.geometry.attributes.position.count===174132&&wheelWallCells)
     indexStaticStoneBatch(wheelWalls,wheelWallCells);
   yield;if(wheelWalls)wheelSkyline(g,skyline,wheelWalls);
+  yield;if(wheelWalls)ridgeFlowers(g,ridgeClumps,wheelWalls);
   yield;wheelWestRock(g,W.land.z);
   yield;wheelRearRock(g);
   // Install the turbine turn only against the live east anchors.
