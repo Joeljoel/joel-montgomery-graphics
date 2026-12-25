@@ -102,6 +102,33 @@ export function bake(g){
       // including normalization and Float32 rounding at the write.
       matrix.getNormalMatrix(m.matrix);
       const tint=m.material.color;
+      const ordinary=a=>!a.isInterleavedBufferAttribute&&!a.normalized&&a.itemSize===3&&a.array instanceof Float32Array&&a.array.length===a.count*3&&a.getX===T.BufferAttribute.prototype.getX&&a.getY===T.BufferAttribute.prototype.getY&&a.getZ===T.BufferAttribute.prototype.getZ;
+      const rawIndex=index&&!index.normalized&&!index.isInterleavedBufferAttribute&&index.itemSize===1&&index.getX===T.BufferAttribute.prototype.getX&&(index.array instanceof Uint16Array||index.array instanceof Uint32Array)?index.array:null;
+      if(ordinary(p)&&ordinary(q)&&(!index||rawIndex)){
+        const E=m.matrix.elements,F=matrix.elements,P=p.array,Q=q.array;
+        const cached=!!index&&p.count>=48&&limit>=p.count*2;
+        const pv=cached?new Float32Array(p.count*3):position,nv=cached?new Float32Array(p.count*3):normal;
+        const vertices=cached?p.count:limit;
+        for(let j=0;j<vertices;j++){
+          const a=(cached||!rawIndex?j:rawIndex[j])*3,b=cached?j*3:off;
+          const x=P[a],y=P[a+1],z=P[a+2],w=1/(E[3]*x+E[7]*y+E[11]*z+E[15]);
+          pv[b]=(E[0]*x+E[4]*y+E[8]*z+E[12])*w;
+          pv[b+1]=(E[1]*x+E[5]*y+E[9]*z+E[13])*w;
+          pv[b+2]=(E[2]*x+E[6]*y+E[10]*z+E[14])*w;
+          const nx=Q[a],ny=Q[a+1],nz=Q[a+2],u=F[0]*nx+F[3]*ny+F[6]*nz,vv=F[1]*nx+F[4]*ny+F[7]*nz,qq=F[2]*nx+F[5]*ny+F[8]*nz;
+          const k=1/(Math.sqrt(u*u+vv*vv+qq*qq)||1);
+          nv[b]=u*k;nv[b+1]=vv*k;nv[b+2]=qq*k;
+          if(!cached){color[off++]=tint.r;color[off++]=tint.g;color[off++]=tint.b}
+        }
+        if(cached)for(let i=0;i<limit;i++){
+          let k=rawIndex[i]*3;
+          position[off]=pv[k];normal[off]=nv[k++];color[off++]=tint.r;
+          position[off]=pv[k];normal[off]=nv[k++];color[off++]=tint.g;
+          position[off]=pv[k];normal[off]=nv[k];color[off++]=tint.b;
+        }
+        g.remove(m);continue;
+      }
+
       // Transform repeated indexed vertices once before expansion. The Float32
       // write is exactly the same as the final buffer write on the old path.
       if(index&&p.count>=48&&limit>=p.count*2){

@@ -339,7 +339,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177-banks1178-upload1179-gear1180-fixedindex1181-modelindex1182-basinindex1183-divide1184-wavefall1187-dividetrim1188-tight1189-shadowindex1190-staticroots1191-fountain1192-fixtureindex1193-borelight1194-canopydist1195-terrainindex1196-spatialslices1197-spatialmatrix1199-railfrustum1200-knownfrustum1201-latefrustum1202-anonymousfrustum1203-summitheight1207-courtcells1210-outletindex1214-detailindex1215-tight1216-packhash1217-maskhash1218-copy1219-arc1220-plant1221-garden1222-waveedges1223-power1228-texture1229-alias1230-waveDefault1231-waveRows1233-accessors1235-accessors1236-farDraw1237';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1241.0-dev-public';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1120.0-worldA-rail1163-power1228-accessors1235';
 import {slideParkView} from './demo.js?v=0.1120.0-dev-rail1163-power1228-accessors1235';

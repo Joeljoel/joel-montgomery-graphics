@@ -21,7 +21,9 @@ const RUNS=[
     // The stair climbs past the first piece, so its panels run down behind the treads.
     to:[[-100,-18,20,7.85],[-100,-21,22.5],[-97,-21,22.5],[-97,-49,22.5],[-100,-49,22.5],[-109.62,-49,22.02]]},
   {name:'Raft crossing · lift terrace, west',from:[-114.38,-49],
-    to:[[-124,-49,22.02],[-124,-52.4,22.02]]},
+    // The Summit flume exits beneath this short west return. Leave the
+    // whole bore open; upper cladding continues as a lintel.
+    to:[[-124,-49,22.02],[-124,-52.4,22.02,16.6]]},
   {name:'Raft crossing · near bank walls',from:[-129.85,-27],
     // Ends on a steel post at the staff gate's rock shoulder.
     to:[[-129.85,-13.95,18],[-110.65,-13.95,19],[-110.65,-7.85,19],[-109.2,-7.85,19]]}
@@ -53,7 +55,7 @@ function concrete(){
 
 function panels(run){
   const P=[],K=[],N=[],U=[],I=[],tint=new T.Color();
-  let ox,oz,dx,dz; // the piece being drawn
+  let ox,oz,dx,dz,clipFloor=-Infinity; // the piece being drawn
   // Corners are [along, height, out]. Texture follows the world, so faces that meet agree.
   const quad=(corners,color,low=1)=>{
     const p=corners.map(([s,y,w])=>[ox+dx*s+dz*w,y,oz+dz*s-dx*w]),a=p[0],b=p[1],c=p[2],from=P.length/3;
@@ -70,6 +72,10 @@ function panels(run){
   };
   // A block from depth w to W whose front edges are eased by e.
   const block=(s,S,y,Y,w,W,color,e=0,low=1)=>{
+    if(Number.isFinite(clipFloor)){
+      y=Math.max(y,clipFloor);if(Y-y<=.012)return;
+      e=Math.min(e,(Y-y)*.45,(S-s)*.45);
+    }
     const t=s+e,T1=S-e,v=y+e,V=Y-e;
     quad([[T1,v,W],[t,v,W],[t,V,W],[T1,V,W]],color,low);
     quad([[S,y,w],[s,y,w],[t,v,W],[T1,v,W]],color);
@@ -79,6 +85,7 @@ function panels(run){
   };
   const bolt=(s,y)=>{
     const r=.075,ring=[],n=6;
+    if(y-r<clipFloor)return;
     for(let i=0;i<n;i++)ring.push([s-r*Math.cos(i*Math.PI/3),y+r*Math.sin(i*Math.PI/3)]);
     for(let i=0;i<n;i++){const [a,b]=ring[i],[c,d]=ring[(i+1)%n];quad([[a,b,.045],[c,d,.045],[c,d,.085],[a,b,.085]],BOLT)}
     for(const [a,b,c,d] of [[0,1,2,3],[0,3,4,5]])quad([a,b,c,d].map(i=>[...ring[i],.085]),BOLT);
@@ -87,6 +94,7 @@ function panels(run){
   run.to.forEach(([X,Z,crest,floor=11.9],k)=>{
     const L=Math.hypot(X-x,Z-z),next=run.to[k+1],before=dx===undefined?null:[dx,dz];
     ox=x;oz=z;dx=(X-x)/L;dz=(Z-z)/L;
+    clipFloor=floor>UPPER?floor:-Infinity;
     // turn: 1 outside corner, -1 inside corner, 0 straight on, null at the end of the run.
     const turn=(a,b)=>Math.round(b[0]*a[1]-b[1]*a[0])*-1;
     const start=before?turn(before,[dx,dz]):null;
@@ -113,6 +121,11 @@ function panels(run){
         for(let q=-2;q<=2;q++)block(m+q*.1-.032,m+q*.1+.032,a+.225,a+.355,.095,.104,DARK);
       }
     });
+    if(Number.isFinite(clipFloor)){
+      // Close the soffit: the industrial casing sits over the tunnel,
+      // not through the water. The collision terrain is unchanged.
+      quad([[0,floor,-.46],[L,floor,-.46],[L,floor,.115],[0,floor,.115]],STEEL);
+    }
     if(floor<KICK)strip(KICK-.07,KICK,.07,STEEL);
     strip(KICK-.1*(floor>=11.9),KICK+.64,.08,NAVY);
     strip(BAND,LINE,.08,TEAL);strip(LINE,UPPER,.1,AMBER);

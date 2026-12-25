@@ -83,7 +83,7 @@ import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,open
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.1152.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.1199.0-dev';
-import {raftPanels,INSET} from './raft-panels.js?v=0.1216.0-dev';
+import {raftPanels,INSET} from './raft-panels.js?v=0.1241.0-dev';
 import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1040.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
 import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
