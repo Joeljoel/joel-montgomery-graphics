@@ -1,4 +1,4 @@
-import {quarry} from './pond-entrance.js?v=0.996.0-dev';
+import {quarry} from './pond-entrance.js?v=0.1095.0-dev';
 // Battery Pond north-west bank, past the rest tree. One stretch of the plain authored sheet, where its two
 // wavy shelves ran the full width, gets separate bedded sandstone. Scalloped_banks is only read:
 // works-occlusion.js certifies its exact bytes. Art only: collision, water, cable and plants are unchanged.

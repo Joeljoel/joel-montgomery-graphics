@@ -2,8 +2,8 @@ import {gateSceneryDepth} from './scenery-shadows.js?v=0.911.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {worksOccludedRender} from './works-occlusion.js?v=0.1016.0-dev';
 import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.968.0-dev';
-import {southArm,southPivot as southWall} from './pond-south.js?v=0.1022.0-dev';
-import {divideArm,dividePivot} from './pond-divide.js?v=0.1005.0-dev';
+import {southArm,southPivot as southWall} from './pond-south.js?v=0.1095.0-dev';
+import {divideArm,dividePivot} from './pond-divide.js?v=0.1095.0-dev';
 // The pond's south and divide stone is art without a collider, so the boom checks it as well.
 const southPivot=(a,pad,origin)=>{southWall(a,pad,origin);dividePivot(a,pad,origin)};
 const clearArm=(d,a,e,pad,candidates)=>{const t=solidArm(d,a,e,pad,candidates);return t&&Math.min(t,southArm(a,e,pad,d.origin),divideArm(a,e,pad,d.origin))};
@@ -24,13 +24,13 @@ import * as T from './vendor/three.module.min.js';
 import {splashSky} from './splash-sky.js?v=0.828.0-dev-hub1';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.1092.0-dev';
+import {playerArt} from './player-art.js?v=0.1095.0-dev';
 import {deathView} from './death-view.js?v=0.834.0-dev';
 import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.1019.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1050.0-dev';
 import {bossEffects} from './boss-view.js?v=0.1050.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.1078.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.1078.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.1095.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
@@ -308,7 +308,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1092.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1096.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1086.0-worldB';
 import {slideParkView} from './demo.js?v=0.1086.0-dev';

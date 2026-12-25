@@ -1,4 +1,4 @@
-import {quarry} from './pond-entrance.js?v=0.996.0-dev';
+import {quarry} from './pond-entrance.js?v=0.1095.0-dev';
 // Battery Pond divide: the long wall behind the raised terrace and its fig, then round the corner to
 // the entrance buttress. The authored sheet had two full-width wavy shelves. Separate fitted sandstone
 // goes in front of it. Scalloped_banks is only read: works-occlusion.js certifies its exact bytes.

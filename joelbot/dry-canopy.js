@@ -1,4 +1,4 @@
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.982.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1095.0-dev';
 import {bedMarks} from './bed-marks.js?v=0.173.0-dev';
 // Pre-refill finishes only. The river bed and the spillway share the playable
 // contours. Switching the colour buffer does not displace any vertices.
@@ -169,7 +169,9 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
   const parting=(j,s)=>j<=0||j>=beds.length-1?1:.12+.88*soft((wander(s/3.1,j+20)-.27)*3.2);
   const drift=(j,s)=>j<=0||j>=beds.length-1?0:.44*(wander(s/2.7,j+50)-.5);
   for(const [x,z,nx,nz,s,k] of stations){
-    const carve=soft((k-1.9)/.75)*soft((8.2-k)/1.9);
+    // The south shoulder picks the same courses up again and eases them into the
+    // ledged return by the Filter Works. Only the middle of the spill stays plain.
+    const carve=Math.max(soft((k-1.9)/.75)*soft((8.2-k)/1.9),soft((k-8.1)/1.5)*soft((12-k)/.9));
     // Seat the bottom two courses against the liner even where the
     // coarse retaining segments cut across the finer curved pool outline.
     let lo=0,hi=2;

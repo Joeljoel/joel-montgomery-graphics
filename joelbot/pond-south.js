@@ -1,4 +1,4 @@
-import {quarry} from './pond-entrance.js?v=0.996.0-dev';
+import {quarry} from './pond-entrance.js?v=0.1095.0-dev';
 // Battery Pond south wall, behind the south fig. One stretch of the smooth authored sheet gets separate
 // fitted sandstone in front of it. Scalloped_banks is only read here: works-occlusion.js certifies its
 // exact bytes. Art only, so the pond's collision, water and plants stay as they were.

@@ -7340,16 +7340,51 @@ function pressureLine(w,d,block){
   // out of reach from it.
   const tray=deck(168.2,26.45,5.4,4.7,43.8),trayEast=deck(173.65,26.45,5.5,4.7,43.8);
   // `box` is the forgiving catch volume for the feet, x0 x1 y0 y1 z0 z1.
-  const cascade={spout,tray,trayEast,jet:{charge:0,age:2},rest:0,lift:20.2,out:null,streams:[
-    {x:175.35,y:54.4,z:26.45,dx:-1,dz:0,length:6.7,rise:.5,drop:1.3,age:2,
+  const cascade={spout,tray,trayEast,jet:{charge:0,age:2},rest:0,lift:20.2,out:null,flow:{speed:30,drag:4,grav:20,life:.85},streams:[
+    {x:175.35,y:54.4,z:26.45,dx:-1,dz:0,length:6.7,rise:.5,drop:1.3,age:2,prime:0,turn:0,slugs:[{t:9,end:0,lat:0,up:0},{t:9,end:0,lat:0,up:0}],
       box:[169.7,175.3,52.6,55.4,23.9,29],push:{vx:-9,vy:7.5,vz:0,keep:.15,kick:.2}},
-    {x:167.9,y:54.8,z:29.3,dx:0,dz:-1,length:7.8,rise:.6,drop:3.3,age:2,
+    {x:167.9,y:54.8,z:29.3,dx:0,dz:-1,length:7.8,rise:.6,drop:3.3,age:2,prime:0,turn:0,slugs:[{t:9,end:0,lat:0,up:0},{t:9,end:0,lat:0,up:0}],
       box:[165.3,168.8,52.85,56.4,24.9,29.3],push:{vx:0,vy:6.5,vz:-9,keep:.12,kick:.3}}
   ]};
+  // Where a body on this arc first meets a catch volume, up to .62 s ahead.
+  const forecast=(p,s)=>{
+    const [x0,x1,y0,y1,z0,z1]=s.box,x=p.x-O,z=p.z-dz;
+    for(let t=0;t<.63;t+=.02){
+      const u=x+p.vx*t,v=z+p.vz*t,h=p.y+p.vy*t-12*t*t;
+      if(u>x0-.45&&u<x1+.45&&v>z0-.45&&v<z1+.45&&h>y0-.2&&h<y1+.2)
+        return {t,x:Math.max(x0,Math.min(x1,u)),y:h,z:Math.max(z0,Math.min(z1,v)),vy:p.vy-24*t};
+    }
+    return null;
+  };
+  const reach=t=>cascade.flow.speed*(1-Math.exp(-cascade.flow.drag*t))/cascade.flow.drag;
+  // Open the valve just ahead of him, aimed at the meeting point.
+  const openStream=(s,at)=>{
+    const q=s.slugs[1-s.turn];if(q.t<q.end+cascade.flow.life)return;
+    const x=at.x-s.x,z=at.z-s.z,far=Math.max(1.2,x*s.dx+z*s.dz),clamp=(v,n)=>Math.max(-n,Math.min(n,v));
+    const a=-Math.log(1-Math.min(.9,far*cascade.flow.drag/cascade.flow.speed))/cascade.flow.drag;
+    s.turn=1-s.turn;q.t=0;q.end=99;
+    q.lat=clamp((z*s.dx-x*s.dz)/far,.6);
+    q.up=clamp((at.y+.85+clamp(at.vy*.06,.65)-s.y+cascade.flow.grav*a*a/2)/far,.3);
+    globalThis.joelAudio?.parkAt(d,'works_jet_launch',s.x+O,s.y,s.z+dz,18,.6);
+  };
+  const runStreams=(p,dt)=>{
+    const c=cascade,able=!p.ghost&&p.y>46.5&&!d.aboard(p,loft);
+    for(const s of c.streams){
+      for(const q of s.slugs)if(q.t<9)q.t+=dt;
+      const at=able&&p.vy&&s.age>=.7?forecast(p,s):null;
+      let q=s.slugs[s.turn],open=q.end===99;
+      if(open&&(q.t>1.2||q.t>.34&&(s.age<.7?s.age>.2:!at))){q.end=q.t;open=false}
+      if(!open&&at&&at.t<=.2)openStream(s,at);
+      const near=s.age>=.7&&(at||able&&(s===c.streams[0]?c.jet.charge>.15||c.jet.age<.45:c.streams[0].age<.6));
+      const goal=near||s.slugs[s.turn].end===99?1:0;
+      s.prime=goal?Math.min(1,s.prime+dt/.3):Math.max(0,s.prime-dt/.35);
+    }
+  };
   const runCascade=(p,dt)=>{
     const c=cascade,j=c.jet;
     j.age=Math.min(2,j.age+dt);c.rest=Math.max(0,c.rest-dt);
     for(const s of c.streams)s.age=Math.min(2,s.age+dt);
+    runStreams(p,dt);
     const standing=!c.rest&&j.age>1.1&&d.aboard(p,spout)&&Math.hypot(p.x-spout.x,p.z-spout.z)<1.5;
     j.charge=standing?Math.min(1,j.charge+dt/.52):0;
     if(j.charge===1){
@@ -7357,15 +7392,16 @@ function pressureLine(w,d,block){
       globalThis.joelAudio?.parkAt(d,'works_jet_launch',spout.x,spout.h,spout.z,18,.76);
       return true;
     }
-    // The streams never stop. Any airborne body that crosses one is pushed;
-    // boots on the loft stay under it.
+    // Any airborne body in a catch volume is pushed once the water has
+    // reached it; boots on the loft stay under the stream.
     if(p.ghost||p.y<52||d.aboard(p,loft))return false;
     const x=p.x-O,z=p.z-dz;
     for(const s of c.streams){
       const [x0,x1,y0,y1,z0,z1]=s.box;
       if(s.age<.9||x<x0||x>x1||p.y<y0||p.y>y1||z<z0||z>z1)continue;
+      const q=s.slugs[s.turn];
+      if(q.end!==99||reach(q.t)<(x-s.x)*s.dx+(z-s.z)*s.dz-.8)continue;
       s.age=0;c.out=s.push;
-      globalThis.joelAudio?.parkAt(d,'works_jet_launch',p.x,p.y,p.z,18,.6);
       return true;
     }
     return false;
@@ -7559,7 +7595,7 @@ function pressureLine(w,d,block){
   const stroke=t=>t<1.1?0:t<3.1?ease((t-1.1)/2):t<4.65?1:t<5?1-((t-4.65)/.35)**2:0;
   w.resetLine=()=>{
     w.clock=0;w.pipe=null;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+shuttle.pivotZ;shuttle.h=17.4;shuttle.swing=0;jet.age=2;jet.charge=0;
-    cascade.jet.age=2;cascade.jet.charge=cascade.rest=0;for(const s of cascade.streams)s.age=2;
+    cascade.jet.age=2;cascade.jet.charge=cascade.rest=0;for(const s of cascade.streams){s.age=2;s.prime=0;for(const q of s.slugs){q.t=9;q.end=0}}
     for(const b of lifts){b.h=b.lo;b.audioMoving=false}
     express.phase='ready';express.age=express.charge=0;shuttle.audioMoving=false;upperRest();
     for(const v of vents){v.warn=false;v.jet=0}
@@ -9072,7 +9108,11 @@ function canopyPursuit(C,O,platforms,works,room={}){
   // stairs can step up one riser, never from the bed onto a high span.
   function surface(x,z,limit){
     let y=x<O+39&&Math.abs(z-C.exit.door.z)<1.5?C.exit.floor.h:C.floor.topAt(x,z);
-    for(const b of nearby(x,z))if(deck(b)&&covers(b,x,z,0)){
+    for(const b of nearby(x,z))if(deck(b)){
+      // A flat deck outside the permitted height interval cannot change
+      // this supporting surface, regardless of its horizontal footprint.
+      if(!b.topAt&&(b.h<=y||b.h>limit))continue;
+      if(!covers(b,x,z,0))continue;
       const h=b.topAt?b.topAt(x,z):b.h;
       if(h<=limit&&h>y)y=h;
     }

@@ -57,14 +57,14 @@ export function spatialBatch(source,label,cell=32,world=false){
   root.spatialSource=source;parent.add(root);source.visible=false;
   return root;
 }
-async function spatialBatchDeferred(source,label,cell,world,yieldSlice){
+async function spatialBatchDeferred(source,label,cell,world,yieldSlice,positionVersion=0){
   const original=source?.geometry,parent=source?.parent;
   if(!original||!parent||original.groups.length||source.isInstancedMesh||
      Array.isArray(source.material)||source.material.transparent||original.morphAttributes.position?.length||
      original.drawRange.start!==0||original.drawRange.count!==Infinity)return null;
   const p=original.attributes.position;
   const count=original.index?.count??p?.count??0;
-  if(!p||count<9000||count%3)return null;
+  if(!p||p.version!==positionVersion||count<9000||count%3)return null;
   original.computeBoundingSphere();
   const sourceRadius=original.boundingSphere.radius;
   const root=new T.Group();root.name=label;root.position.copy(source.position);
@@ -107,7 +107,7 @@ async function spatialBatchDeferred(source,label,cell,world,yieldSlice){
     m.updateMatrix();m.matrixAutoUpdate=false;root.add(m);
   }
   source.updateWorldMatrix(true,false);
-  if(source.parent!==parent||source.geometry!==original||!source.visible||!source.matrixWorld.equals(worldMatrix)){for(const m of root.children)m.geometry.dispose();return null}
+  if(source.parent!==parent||source.geometry!==original||original.attributes.position!==p||p.version!==positionVersion||!source.visible||!source.matrixWorld.equals(worldMatrix)){for(const m of root.children)m.geometry.dispose();return null}
   root.userData={spatialTriangles:count/3,spatialCells:cells.size};
   root.spatialSource=source;parent.add(root);source.visible=false;
   return root;
@@ -121,8 +121,8 @@ export function staticSpatialBatch(mesh,cell=32){
 }
 // Late-installed static assets remain visible as whole meshes until their
 // exact shared-buffer cells are ready. No partial partitions or LOD changes.
-export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery partition'){
-  if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version)return null;
+export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery partition',positionVersion=0){
+  if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version!==positionVersion)return null;
   const trace=null;
   if(trace)trace.pending++;
   let start=performance.now();
@@ -131,7 +131,7 @@ export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery parti
   yieldSlice.needed=()=>performance.now()-start>=5;
   try{
     await yieldSlice();
-    const root=await spatialBatchDeferred(mesh,(mesh.name||"Scenery")+" cells",cell,true,yieldSlice);
+    const root=await spatialBatchDeferred(mesh,(mesh.name||"Scenery")+" cells",cell,true,yieldSlice,positionVersion);
     if(root)staticRoots.add(root);return root;
   }catch(error){if(trace)trace.failures.push({name:label,error:String(error).slice(0,120)});console.warn(label,error);return null}
   finally{mark();if(trace)trace.pending--}

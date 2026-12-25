@@ -2,21 +2,21 @@ import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {waveTerrainCover} from './wave-terrain-cover.js?v=0.1025.0-dev';
 import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.982.0-dev';
+import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.1095.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.984.0-dev';
 import {pondSpineOccluders,tutorialRockOccluders} from './works-occlusion.js?v=0.995.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.907.0-dev';
-import {plantedBanks} from './garden-kit.js?v=0.1087.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.1095.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.1012.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
-import {hubSplashView} from './hub-splash-view.js?v=0.742.0-dev';
-import {foodSplashView} from './food-splash-view.js?v=0.742.0-dev';
+import {hubSplashView} from './hub-splash-view.js?v=0.1095.0-dev';
+import {foodSplashView} from './food-splash-view.js?v=0.1095.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.1061.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.911.0-dev';
-import {replaceRainRock} from './divide-rain-art.js?v=0.982.0-dev';
+import {replaceRainRock} from './divide-rain-art.js?v=0.1095.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.760.0-fan1';
@@ -36,27 +36,28 @@ import {openingCast} from './guest-art.js?v=0.742.0-dev';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1086.0-filmB';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1073.0-dev';
-import {worksPitView} from './works-pit-view.js?v=0.920.0-dev';
+import {waterOutlet} from './water-burst.js?v=0.1096.0-dev';
+import {worksPitView} from './works-pit-view.js?v=0.1095.0-dev';
 import {worksUpperWall} from './works-upper-wall.js?v=0.1064.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
-import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.1067.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.1071.0-dev';
+import {worksArenaView} from './works-arena-view.js?v=0.1095.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.1095.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.1095.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
-import {palmGardenBuild} from './palm-garden.js?v=0.1080.0-dev';
+import {palmGardenBuild} from './palm-garden.js?v=0.1095.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawn,raftKerb} from './palm-lawn.js?v=0.969.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.1073.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
-import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.1086.0-dev';
+import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.1095.0-dev';
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
-import {archRock} from './canopy-arch-rock.js?v=0.1081.0-dev';
+import {archRock} from './canopy-arch-rock.js?v=0.1095.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.1071.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.971.0-dev';
 import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
-import {canyonFloor} from './canyon-ridge.js?v=0.982.0-dev';
+import {canyonFloor} from './canyon-ridge.js?v=0.1095.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondTerminalCasing} from './pond-terminal.js?v=0.1062.0-dev';
 import {pondFrog} from './pond-frog.js?v=0.1072.0-dev';
@@ -78,13 +79,14 @@ import {openingMontage} from './opening-montage.js?v=0.1054.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=0.1081.0-dev';
+import {dryCanopy} from './dry-canopy.js?v=0.1095.0-dev';
 import {raftPanels,INSET} from './raft-panels.js?v=0.1008.0-dev';
 import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1040.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
 import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
 import {palmReturnFrame} from './palm-return-frame.js?v=0.1055.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.948.0-dev';
+import {palmDeck,DECK_FINISH} from './palm-deck.js?v=0.1093.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.986.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
 import {hubFlumeRock} from './hub-flume-rock.js?v=0.1053.0-dev';
@@ -93,19 +95,19 @@ import {canopyView} from './canopy-lod.js?v=0.792.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
-import {pondEntrance} from './pond-entrance.js?v=0.996.0-dev';
-import {pondBank} from './pond-bank.js?v=0.1023.0-dev';
+import {pondEntrance} from './pond-entrance.js?v=0.1095.0-dev';
+import {pondBank} from './pond-bank.js?v=0.1095.0-dev';
 import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.1029.0-dev';
-import {pondSouth} from './pond-south.js?v=0.1022.0-dev';
-import {pondDivide} from './pond-divide.js?v=0.1005.0-dev';
-import {pondArch} from './pond-arch.js?v=0.1090.0-dev';
-import {pondNorthwest} from './pond-northwest.js?v=0.1057.0-dev';
+import {pondSouth} from './pond-south.js?v=0.1095.0-dev';
+import {pondDivide} from './pond-divide.js?v=0.1095.0-dev';
+import {pondArch} from './pond-arch.js?v=0.1095.0-dev';
+import {pondNorthwest} from './pond-northwest.js?v=0.1095.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1058.0-dev';
 import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace} from './exact-static-index.js?v=0.1079.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
-import {bowlShell} from './tutorial-bowl-view.js?v=0.898.0-dev';
+import {bowlShell} from './tutorial-bowl-view.js?v=0.1095.0-dev';
 import {tutorialRockSliced} from './tutorial-rock.js?v=0.1031.0-dev';
 import {pressCasing,crusherDressing,crusherBushings} from './works-press-casing.js?v=0.1008.0-dev';
 import {intakeHousing} from './works-intake-housing.js?v=0.997.0-dev';
@@ -2442,7 +2444,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
           yield;for(const zz of [z0+.3,b.z,z1-.3])rod(flightArt,skyBlue,sx,b.topAt(b.x,zz)+.55,zz,.05,1.1);
         }
       }else{
-        yield;box(flightArt,0xd9dee3,x,b.h-b.thickness/2,b.z,b.w,b.thickness,b.d);
+        // The launch deck's own top is the fitted finish in palm-deck.js, at the same height.
+        yield;const inset=b===SF.stationDeck?DECK_FINISH:0;
+        yield;box(flightArt,0xd9dee3,x,b.h-(b.thickness+inset)/2,b.z,b.w,b.thickness-inset,b.d);
         yield;shade.box(x,b.h-b.thickness/2-.045,b.z,b.w-.04,b.thickness-.02,b.d-.04,'Palm stair tower landings');
         yield;box(flightArt,skyBlue,x,b.h-.45,b.z,b.w+.06,.2,b.d+.06);
       }
@@ -2460,6 +2464,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       for(let j=0;j<=n;j++)rod(tower,skyBlue,x+(X-x)*j/n,h+.54,z+(Z-z)*j/n,.05,1.08);
     };
     yield;palmTower(g,SF,O,label);
+    yield;palmDeck(live,SF.stationDeck,O);
     yield;edge(-133.9,1,-133.9,-1.3);yield;edge(-133.9,-1.3,-128.7,-1.3);yield;edge(-128.7,-1.3,-128.7,1);
     // Wire fencing up the sides: posts, top and bottom rails, see-through mesh panels.
     yield;const gateMesh=group(g,0,0,0);
@@ -5893,9 +5898,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // Seat the north bridge-foot backing behind the continuous layered face;
     // the original collision wall, cap, rails and pool liner remain as built.
     const behind=i===0?.42:0;
-    // Behind the carved north half of the spill face, trim the hidden backing's
+    // Behind the carved courses of the spill face, trim the hidden backing's
     // front by .42. Its back, cap height and the collision wall do not move.
-    const trim=i>=2&&i<=7?.42:0;
+    const trim=i>=2&&i<=11?.42:0;
     rockPart(box(g,i%2?0xa17959:0x926c52,b.x-O+Math.cos(b.angle)*trim/2,(20+bottom)/2,b.z-behind-Math.sin(b.angle)*trim/2,
       1.1-trim,20-bottom,b.len+.35),ROCK.wet).rotation.y=b.angle;
   });
@@ -8811,7 +8816,6 @@ function pressureLineView(g,live,d,hardware,player){
   }
   // Pressure well: stainless annulus, six feed slots and a luminous
   // pressure dial. Water follows the launch arc, then breaks into spray.
-  let streamFragment;
   for(const [well,jet,lift,across] of [[w.perimeter.well,w.perimeter.jet,18.6,false],
     [w.perimeter.cascade.spout,w.perimeter.cascade.jet,w.perimeter.cascade.lift,true]]){
     const x=well.x-O,z=well.z-offsetZ,y=well.h;
@@ -8828,66 +8832,24 @@ function pressureLineView(g,live,d,hardware,player){
     const glow=new T.MeshBasicMaterial({color:0x62f6ff});
     const dial=ring(live,glow,x,y+.109,z,1.31,.079);dial.rotation.x=Math.PI/2;
     const strip=across?box(live,glow,x,y-.21,z-2.367,3.2,.24,.05):box(live,glow,x-2.317,y-.21,z,.05,.24,3.8);
-    // Flowing fluted column. Axial texture coordinates stay in metres
-    // as the pressure head rises, and foam breaks up at the crown.
-    const water=new T.ShaderMaterial({
-      transparent:true,depthWrite:false,
-      uniforms:{age:{value:0},height:{value:0}},
-      vertexShader:`
-        uniform float age,height;
-        varying vec3 flow;
-        void main(){
-          float u=uv.x*6.2831853,v=uv.y,h=v*height,q=h*2.5-age*15.;
-          float ridge=sin(6.*u+q*.37)+.52*sin(11.*u-q*.29);
-          float flare=smoothstep(.74,1.,v);
-          float r=.85-.37*v+.27*flare+.063*ridge+.11*flare*sin(9.*u+q);
-          vec3 p=vec3(position.x*r,h+min(1.,height)*flare*.125*ridge,position.z*r);
-          flow=vec3(u,q,v);
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-        }`,
-      fragmentShader:`
-        varying vec3 flow;
-        void main(){
-          float a=flow.x,q=flow.y,v=flow.z;
-          float band=.5+.5*sin(9.*a+.68*sin(q+4.*a)+.46*q);
-          float vein=.5+.5*sin(23.*a-.35*q+sin(5.*a+.9*q));
-          float gleam=pow(band,5.)*vein;
-          vec3 col=mix(vec3(.003,.13,.69),vec3(.003,.74,1.),.19+.64*band+.17*vein);
-          float foam=smoothstep(.77,1.,v+.07*sin(10.*a+q));
-          gl_FragColor=vec4(mix(col,vec3(.84,1.,1.),min(1.,foam+.78*gleam)),.9);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`
-    });
-    streamFragment=water.fragmentShader;
-    const core=new T.Mesh(new T.CylinderGeometry(1,1,1,32,18,true).translate(0,.5,0),water);
-    core.geometry.boundingSphere=new T.Sphere(new T.Vector3(0,4,0),5.5);
-    const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({color:0xa9f6ff}),52);
-    const drop=new T.Matrix4();
-    spray.boundingSphere=new T.Sphere(new T.Vector3(0,4,0),6);
-    live.add(core,spray);core.position.set(x,y+.12,z);spray.position.copy(core.position);
+    // The shot leaves with him: a hard kick, a rushing core under his boots,
+    // then the last of it climbs off the pad, turns over and rains out.
+    const outlet=waterOutlet(T,live,{x,y:y+.12,z,axis:[0,1,0],sideA:[1,0,0],sideB:[0,0,1],
+      r0:.74,drag:.05,grav:21,life:1.12,span:.44,sag:.42,drops:60,crown:true,mouth:1.08,dome:.34,reach:9});
+    const shot={t:9,end:.44,vel:new T.Vector3(0,lift,0)},shots=[shot];
+    let shown=true;
     updates.push(()=>{
-      const t=jet.age,c=jet.charge;
+      const c=jet.charge;shot.t=jet.age;
       glow.color.setRGB(.06+.92*c,.82+.18*c,1);
       if(across)strip.scale.x=.8+2.4*c;else strip.scale.z=.96+2.84*c;
-      const bursting=t<1.28;
-      core.visible=spray.visible=bursting||c>0;
-      if(!core.visible)return;
-      const h=bursting?Math.max(.015,t*(lift-10.5*t))*Math.min(1,(1.28-t)*2.8):.05+c*.36;
-      water.uniforms.age.value=w.clock;water.uniforms.height.value=h;
-      const size=Math.min(1,h*.8);
-      for(let i=0;i<spray.count;i++){
-        const a=i*2.4,f=(w.clock*(1.27+(i%5)*.14)+i*.618)%1;
-        const r=.45+f*(.59+.08*(i%7)),s=size*(.036+.009*(i%6))*(1-f*f);
-        const dy=i%3?h+size*f*(1.54-4.6*f):f*h;
-        drop.makeScale(s,s*(i%3?1.25:2.9),s).setPosition(Math.cos(a)*r,Math.max(.01,dy),Math.sin(a)*r);
-        spray.setMatrixAt(i,drop);
-      }
-      spray.instanceMatrix.needsUpdate=true;
+      const active=jet.age<1.56||c>0;
+      if(!active){if(shown)outlet.hide();shown=false;return}
+      shown=true;outlet.update(w.clock,c>0?c:Math.max(0,1-Math.max(0,jet.age-.3)/.3)*(jet.age<.6?1:0),shots);
     });
   }
-  // Crossing jets. Blue water runs all the time, so the whole route can be
-  // read from the spout. A body in the stream swells it for a moment.
+  // Crossing jets. Shut and dark at rest. Pressure crowds the mouth as he
+  // comes up to one, then it fires across his path and lets go of the water.
+  const flow=w.perimeter.cascade.flow;
   for(const s of w.perimeter.cascade.streams){
     const turn=Math.atan2(s.dx,s.dz),glow=new T.MeshBasicMaterial({color:0x62f6ff});
     const head=group(fixed,s.x,s.y,s.z);head.rotation.y=turn;
@@ -8904,47 +8866,20 @@ function pressureLineView(g,live,d,hardware,player){
       rod(fixed,safety,u,s.y,27.5,.31,.16).rotation.x=Math.PI/2;
       box(fixed,ink,u,s.y-.62,28.6,.2,.2,2.9).rotation.x=.4;
     }else box(fixed,ink,s.x,s.y,29.9,1.9,1.9,.16);
-    const water=new T.ShaderMaterial({
-      transparent:true,depthWrite:false,
-      uniforms:{age:{value:0},surge:{value:0},dir:{value:new T.Vector3(s.dx,0,s.dz)},shape:{value:new T.Vector3(s.length,s.rise,s.drop)}},
-      vertexShader:`
-        uniform float age,surge;
-        uniform vec3 dir,shape;
-        varying vec3 flow;
-        void main(){
-          float u=uv.x*6.2831853,v=uv.y,h=v*shape.x,q=h*2.5-age*15.;
-          float ridge=sin(6.*u+q*.37)+.52*sin(11.*u-q*.29);
-          float flare=smoothstep(.66,1.,v);
-          float r=(.43+.17*v+.3*flare)*(1.+.42*surge)+.042*ridge+.09*flare*sin(9.*u+q);
-          vec3 side=vec3(-dir.z,0.,dir.x);
-          vec3 p=dir*h+side*cos(u)*r+vec3(0.,sin(u)*r+shape.y*v-shape.z*v*v,0.);
-          flow=vec3(u,q,v);
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-        }`,
-      fragmentShader:streamFragment.replace(',.9);',',.9*(1.-smoothstep(.8,1.,v+.07*sin(9.*a+q))));')
-    });
-    water.side=T.DoubleSide;
-    const core=new T.Mesh(new T.CylinderGeometry(1,1,1,24,20,true).translate(0,.5,0),water);
-    const middle=new T.Vector3(s.dx*s.length/2,-.6,s.dz*s.length/2);
-    core.geometry.boundingSphere=new T.Sphere(middle,s.length/2+2);
-    const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({color:0xa9f6ff}),30),drop=new T.Matrix4();
-    spray.boundingSphere=new T.Sphere(middle,s.length/2+3);
-    live.add(core,spray);core.position.set(s.x,s.y,s.z);spray.position.copy(core.position);
+    const outlet=waterOutlet(T,live,{x:s.x,y:s.y,z:s.z,axis:[s.dx,0,s.dz],sideA:[-s.dz,0,s.dx],sideB:[0,1,0],
+      r0:.58,drag:flow.drag,grav:flow.grav,life:flow.life,slugs:2,drops:44,mouth:.5,dome:.36,reach:7.5});
+    const shots=s.slugs.map(()=>({t:9,end:0,vel:new T.Vector3()}));
+    let shown=true;
     updates.push(()=>{
-      core.visible=spray.visible=player.y>37;
-      if(!core.visible)return;
-      const surge=Math.max(0,1-s.age/.45)**2;
-      water.uniforms.age.value=w.clock;water.uniforms.surge.value=surge;
-      glow.color.setRGB(.16+.8*surge,.86+.14*surge,1);
-      for(let i=0;i<spray.count;i++){
-        const f=(w.clock*(1.05+(i%5)*.11)+i*.618)%1,v=.12+1.05*f,a=i*2.4;
-        const r=(.42+.5*f*f)*(1+.7*surge),k=(.04+.01*(i%6))*(1+.6*surge)*(1-f**4),e=Math.cos(a)*r;
-        const long=2.6-1.2*f;
-        drop.makeScale(k*(s.dx?long:1),k,k*(s.dz?long:1)).setPosition(s.dx*v*s.length-s.dz*e,
-          Math.sin(a)*r+s.rise*v-s.drop*v*v-.7*f*f*(i%3),s.dz*v*s.length+s.dx*e);
-        spray.setMatrixAt(i,drop);
-      }
-      spray.instanceMatrix.needsUpdate=true;
+      const active=player.y>37&&(s.prime>0||s.slugs.some(q=>q.t<q.end+flow.life));
+      if(!active){if(shown){outlet.hide();glow.color.setRGB(.035,.2,.27)}shown=false;return}
+      shown=true;
+      const k=s.prime;glow.color.setRGB(.035+.88*k*k,.2+.8*k,.27+.73*k);
+      s.slugs.forEach((q,i)=>{
+        const o=shots[i];o.t=q.t;o.end=q.end;
+        o.vel.set(s.dx-s.dz*q.lat,q.up,s.dz+s.dx*q.lat).multiplyScalar(flow.speed);
+      });
+      outlet.update(w.clock,k,shots);
     });
   }
   // Each bank is one instanced draw. Overlapping soft lobes expand and

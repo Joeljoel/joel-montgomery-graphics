@@ -8,7 +8,7 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
 import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.1067.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.1095.0-dev';
 import {serviceBay,bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {clearArm,lensRadius} from './camera-boom.js?v=0.548.1-dev';
 

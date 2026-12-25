@@ -1,5 +1,5 @@
 import {groundIndex} from './plant-ground-index.js?v=0.888.0-dev';
-import {loadCliffGarden} from './shared-cliff-garden.js?v=0.785.0-dev';
+import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1095.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {paint} from './models.js?v=0.10.0';

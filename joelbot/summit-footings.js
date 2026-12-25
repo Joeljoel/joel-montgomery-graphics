@@ -3,7 +3,7 @@ import {cradleBounds,makeBlockedRay} from './cradle-bounds.js?v=0.891.0-dev';
 import {tuckGapEnd} from './wheel-east-rock.js?v=0.801.0-dev';
 import {carveEastPipe} from './east-pipe-rock.js?v=0.919.0-dev';
 import {carveEastWall} from './east-wall-rock.js?v=0.924.0-dev';
-import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.982.0-dev';
+import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.1095.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.911.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -173,6 +173,9 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       }
       leaves.needsUpdate=true;
       Cascades.geometry.computeBoundingSphere();
+      // Exact settled foliage after the final authored in-place seating.
+      if(leaves.count===29052&&Cascades.geometry.index?.count===106212&&leaves.version===1)
+        void staticSpatialBatchSliced(Cascades,24,"Summit cascade cells",1);
       // Stage only. The original merged draw is the fallback. Its second index
       // span is Gap_Bank, with its existing transform, normals and material.
       const west=shapes[0].geometry.index?.count,bank=shapes[1].geometry.index?.count;
@@ -196,6 +199,8 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         if(!baked){tuckGapEnd(g);carveEastPipe(g)}
         if(!final)carveEastWall(g);
         live.add(outcrop);
+        if(final&&position.count===24078&&g.index?.count===119064&&!position.version)
+          void staticSpatialBatchSliced(outcrop,32,"WestOutcrop cells");
         // The old gap bank was intentionally folded to a single point
         // when gap-banks.js replaced it. After the validated WestOutcrop
         // takes over the Wave_Wall span, every remaining triangle is
