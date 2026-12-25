@@ -21,7 +21,7 @@ import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.1098.0-dev';
 import {waveFall} from './wave-fall.js?v=wave-fall-1';
-import {canopyWater} from './canopy-water.js?v=0.1086.0-dev';
+import {canopyWater} from './canopy-water.js?v=0.1123.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
@@ -55,7 +55,7 @@ import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.1095.0-dev';
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
 import {archRock} from './canopy-arch-rock.js?v=0.1095.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.1071.0-dev';
-import {canopyRim,rimSection} from './canopy-rim.js?v=0.971.0-dev';
+import {canopyRim,rimSection} from './canopy-rim.js?v=0.1118.0-eastrim1';
 import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.1095.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
@@ -79,7 +79,7 @@ import {openingMontage} from './opening-montage.js?v=0.1054.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=0.1112.0-dev';
+import {dryCanopy} from './dry-canopy.js?v=0.1123.0-dev';
 import {raftPanels,INSET} from './raft-panels.js?v=0.1008.0-dev';
 import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1040.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
@@ -120,9 +120,9 @@ import {crowdView,viewCamera} from './crowd.js?v=0.960.0-farmatrix';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1086.0-dev';
-import {palm,sunWheelFrame} from './world.js?v=0.1086.0-worldA';
-import {sunWheelCars} from './wheel-cars.js?v=0.1086.0-dev';
+import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1120.0-dev';
+import {palm,sunWheelFrame} from './world.js?v=0.1120.0-worldA';
+import {sunWheelCars} from './wheel-cars.js?v=0.1120.0-dev';
 
 
 
@@ -3087,7 +3087,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;yield* (function*(){{
     // Terrain: 1-unit mesh over the plateau, vertex-coloured by zone (bed, wet shelf, lawn, knoll, spillway cut).
     yield;const PG=GM.plateau,P={x0:Math.floor(PG.x0),x1:Math.ceil(PG.x1),z0:Math.floor(PG.z0),z1:Math.ceil(PG.z1),poly:PG.poly},nx=P.x1-P.x0+1,nz=P.z1-P.z0+1,pos=[],col=[],idx=[],id=new Int32Array(nx*nz).fill(-1);
-    yield;for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+    yield;for(let j=0;j<nz;j++){yield;for(let i=0;i<nx;i++){
       const x=P.x0+i,z=P.z0+j,ch=GM.channelAt(x,z);let h=gAt(x,z);
       // v0.93: under the treads and the slab's stair edge the mesh is dropped out of sight (the treads carry the look).
       const sS=x>34.5&&x<51&&z>-29&&z<-19.3?LD.stairS(x,z):9,tuck=sS>=-.7&&sS<5.3;  // under the treads and the slab's stair edge
@@ -3130,7 +3130,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(!ch&&!inLand&&boardwalks.covers(x,z))cv0.multiplyScalar(.91);
       const n=(inLand?.006:.012)*Math.sin(x*1.7+z*.9)*Math.cos(z*1.3-x*.4);cv0.offsetHSL(0,0,n);
       id[j*nx+i]=pos.length/3;pos.push(x,h,z);col.push(cv0.r,cv0.g,cv0.b);
-    }
+    }}
     // Split the existing outlet-bank faces at the two colour stops on each
     // verge. Interpolate heights on the original planes, never resample terrain.
     yield;const [foot,bridge]=CN.routes.plaza;
@@ -3165,9 +3165,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // Each grid vertex belongs to up to four adjacent cells. Test the
     // exact same polygon once per vertex instead of once per cell corner.
     yield;const plateauMask=new Uint8Array(nx*nz),waveQuads=new Uint8Array((nx-1)*(nz-1));
-    for(let j=0;j<nz;j++)for(let i=0;i<nx;i++)plateauMask[j*nx+i]=Number(GM.onPlateau(P.x0+i,P.z0+j));
+    for(let j=0;j<nz;j++){yield;for(let i=0;i<nx;i++)plateauMask[j*nx+i]=Number(GM.onPlateau(P.x0+i,P.z0+j));}
     yield;const inside=(i,j)=>plateauMask[j*nx+i];
-    yield;for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){
+    yield;for(let j=0;j<nz-1;j++){yield;for(let i=0;i<nx-1;i++){
       if(inside(i,j)+inside(i+1,j)+inside(i,j+1)+inside(i+1,j+1)<3)continue;
       const a=id[j*nx+i],b=id[j*nx+i+1],c=id[(j+1)*nx+i],e=id[(j+1)*nx+i+1];
       const x=P.x0+i+.5-foot[0],z=P.z0+j+.5-foot[1];
@@ -3176,7 +3176,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         samples.add(a).add(b).add(c).add(e);
         sampleBank([a,c,b]);sampleBank([b,c,e]);
       }else{idx.push(a,c,b,b,c,e);waveQuads[j*(nx-1)+i]=1}
-    }
+    }}
     yield;for(const i of cuts.values())samples.add(i);
     yield;for(const i of samples){
       yield;const x=pos[i*3],h=pos[i*3+1],z=pos[i*3+2];
@@ -3230,7 +3230,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;for(let i=0;i<=n;i++){yield;const x=a[0]+(b[0]-a[0])*i/n,z=a[1]+(b[1]-a[1])*i/n,y=gAt(x,z);yield;rod(dec,0xd7a25a,x,y+.65,z,.06,1.3);yield;pts.push([x,y+1.3,z]);
       yield;if(i<n){yield;const x1=a[0]+(b[0]-a[0])*(i+1)/n,z1=a[1]+(b[1]-a[1])*(i+1)/n;yield;box(dec,0x4b8a42,(x+x1)/2,y+.4,(z+z1)/2,.9,.8,Math.hypot(x1-x,z1-z),.3).rotation.y=Math.atan2(x1-x,z1-z)}}
     yield;tube(dec,0xd7a25a,pts,.06)}
-  yield;const riverWater=canopyWater(live,CN,d.pools.wave.waterfall,O);
+  yield;const riverWater=canopyWater(live,CN,d.pools.wave.waterfall,O,dryReach.tide);
   // The separate hub channel still uses this tile.
   yield;const flowCanvas=document.createElement('canvas');yield;flowCanvas.width=64;yield;flowCanvas.height=64;
   yield;{yield;const c2=flowCanvas.getContext('2d');yield;c2.fillStyle='rgba(255,255,255,0)';yield;c2.fillRect(0,0,64,64);yield;for(let i=0;i<26;i++){yield;c2.fillStyle='rgba(255,255,255,'+(.15+Math.random()*.25)+')';yield;c2.fillRect(Math.random()*64,Math.random()*64,4+Math.random()*10,1.5)}}
@@ -6322,8 +6322,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;const chuteRoot=group(live,-O,0,0),summitMounts=new T.Group(),kitPosts=[],kitShells=[],palmShells=new Map(),flumeFrames=[];
   yield;const palmWater=palmFlow(benchTag(group(live,-O,0,0),'slideWater'),d,splashdown.height);
   yield;const bays=launchBays(chuteRoot,d);
-  function palmLeg(course){
-    const i=chuteRoot.children.length,animate=flume(chuteRoot,course,'palm',null,0,palmWater.lanes.get(course));
+  function* palmLeg(course){
+    const i=chuteRoot.children.length,animate=yield* flumeSteps(chuteRoot,course,'palm',null,0,palmWater.lanes.get(course));
     benchTag(chuteRoot.children[i+1],'slideWater');  // flume() adds [fixed, wet]
     const film=chuteRoot.children[i+1].children[0];
     const fallback=launchShoe(live,SF.trays[d.palm.courses.indexOf(course)],course,O,film,course===d.palm.courses[0]);
@@ -6333,10 +6333,10 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     flumeFrames.push([chuteRoot.children[i+2].children[0],'Palm rails']);
     return animate;
   }
-  yield;const animateSlide=palmLeg(d.slide);
+  yield;const animateSlide=yield* palmLeg(d.slide);
   yield;const orangeSections=[],summitPorts=[],summitSurfaces=[],roofs=[];
-  function summitLeg(leg){
-    const i=chuteRoot.children.length,animate=flume(chuteRoot,leg,'summit',summitPorts,
+  function* summitLeg(leg){
+    const i=chuteRoot.children.length,animate=yield* flumeSteps(chuteRoot,leg,'summit',summitPorts,
       leg===d.orange?0:d.orange.length+d.orange.bowl.course.route.length);
     benchTag(chuteRoot.children[i+1],'slideWater');
     if(leg===d.orange)bays.bind(leg,chuteRoot.children[i+1].children[0]);
@@ -6346,8 +6346,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     if(leg===d.orange)summitSurfaces.push(...chuteRoot.children[i].children,chuteRoot.children[i+1].children[0],chuteRoot.children[i+2].children[0]);
     return animate;
   }
-  yield;const animateOrange=summitLeg(d.orange);
-  yield;const animateOrangeB=summitLeg(d.orange.next);
+  yield;const animateOrange=yield* summitLeg(d.orange);
+  yield;const animateOrangeB=yield* summitLeg(d.orange.next);
   // Summit Slide dressing follows the same spans as the ride.
   yield;let summitLighting;
   yield;const animateOrangeKit=yield* (function*(){
@@ -6640,7 +6640,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   })();
   yield;const stationView=palmStationView(live,d,player);
   yield;const sideFlumes=[];
-  for(const course of d.palm.leads){yield;sideFlumes.push(palmLeg(course))}
+  for(const course of d.palm.leads){yield;sideFlumes.push(yield* palmLeg(course))}
   yield;const railCells=[];
   // The baked support/rail meshes are static, and tunnel-light attributes
   // have already been applied. Split only these five proven oversized batches.
@@ -7514,9 +7514,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // The dry bed gives way to the rising water only when the fill starts. The spill,
     // the pipe's gush and the drifting rings follow the restored flow.
     archSpring(s.time);
-    dryReach.update();
     {const t=s?.time||0,full=CN.fill>=1;
-     riverWater.update(t);camera.getWorldDirection(coneAxis);updateCulverts(t,camera);
+     riverWater.update(t,player);dryReach.update();camera.getWorldDirection(coneAxis);updateCulverts(t,camera);
      debrisLogs.forEach((m,i)=>m.visible=!CN.debris[i].broken);
      d.spares?.boats.forEach((b,i)=>{
        let m=spareHulls[i];
@@ -8274,7 +8273,7 @@ function* pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
   yield;const wall=pressureKit(live,finishAsset);
   wall.add('FoldedBays',new T.Object3D());
   wall.install('GalleryWall','0.395.0-dev','Gallery lining');
-  yield;const updateLine=pressureLineView(g,live,d,hardware,player);
+  yield;const updateLine=yield* pressureLineView(g,live,d,hardware,player);
   yield;const chaseTick=worksChaseView(live,d,finishAsset,live.userData.capParts);
   // Steel roof trusses above the maintenance aisles. Leave skylights between bays.
   yield;const crown=group(live),bendLamp=group(legacy);
@@ -8507,10 +8506,10 @@ function pressureWallSkin(live,cutaway,site){
   bake(frame,'Pressure hall · fixed return');
 }
 
-function pressureLineView(g,live,d,hardware,player){
+function* pressureLineView(g,live,d,hardware,player){
   const w=d.works,O=d.origin+w.site.dx,offsetZ=w.site.dz;
   const steel=0xa4bacb,ink=0x153650,teal=0x168298,safety=0xffc322,orange=0xf56432,ice=0xc7fcff;
-  const heads=w.pistons.map((b,i)=>{
+  yield;const heads=w.pistons.map((b,i)=>{
     const x=b.x-O;
     const foot=rod(live,ink,x,8.16,(b.z-offsetZ),2.64,.32);
     hardware.add('Foot',group(live,x,8,b.z-offsetZ),foot);
@@ -8536,7 +8535,7 @@ function pressureLineView(g,live,d,hardware,player){
     };
   });
   const headAnchors=[];
-  const presses=w.jaws.map(b=>{
+  yield;const presses=w.jaws.map(b=>{
     const ram=group(live,0,16.6,(b.z-offsetZ));
     box(ram,ink,0,0,0,6,4,3.8);
     box(ram,0xff642d,-b.side*2.69,0,0,.61,4.01,3.81);
@@ -8550,24 +8549,24 @@ function pressureLineView(g,live,d,hardware,player){
     hardware.add('Tower',group(live,150+b.side*11,8,b.z-offsetZ),tower,b.side<0);
     return ()=>{ram.position.x=b.x-O};
   });
-  pressCasing(g,w.runway.x-O,w.runway.z-offsetZ);
-  crusherBushings(live,150,w.jaws[0].z-offsetZ);
-  const dressHeads=crusherDressing(live,headAnchors);
+  yield;pressCasing(g,w.runway.x-O,w.runway.z-offsetZ);
+  yield;crusherBushings(live,150,w.jaws[0].z-offsetZ);
+  yield;const dressHeads=crusherDressing(live,headAnchors);
   for(const z of [11.65,16.35])box(g,safety,150,14.63,z,6,.055,.24);
   const signal=box(live,teal,150,14.65,17,5,.07,.38);
   // Same uniform spline as shortFlumePath. Start the open shell under
   // the intake lip, rather than closing off a horizontal tube with a cap.
-  const pts=w.route.map(([x,z,y])=>new T.Vector3(x,y,z));
+  yield;const pts=w.route.map(([x,z,y])=>new T.Vector3(x,y,z));
   pts[0].y=w.mouth.h-.56;
   const curve=new T.CatmullRomCurve3(pts,false,'catmullrom',.5);
   curve.arcLengthDivisions=440;
   const shell=new T.MeshPhongMaterial({color:0x7ae8fa,opacity:.24,transparent:true,depthWrite:false,side:T.DoubleSide,shininess:90});
-  const glass=new T.TubeGeometry(curve,192,1.3,32,false);
+  yield;const glass=new T.TubeGeometry(curve,192,1.3,32,false);
   part(live,glass,shell).castShadow=false;
   const len=curve.getLength(),axis=new T.Vector3(0,0,1);
   // A larger service main enters through the north lining below the last
   // deck. The reducer seats against the riser, clear of its central bore.
-  const feedY=26.92;
+  yield;const feedY=26.92;
   const supply=new T.CatmullRomCurve3([
     [171.8,-6.14],[171.8,-5.35],[171.8,-4.6],
     [171.64,-3.8],[171.185,-3.115],[170.5,-2.66],[169.7,-2.5],
@@ -8605,9 +8604,9 @@ function pressureLineView(g,live,d,hardware,player){
     }
     return geo;
   }
-  part(live,feedSkin(1.55,1.3),shell).castShadow=false;
-  const feedCore=feedSkin(1.43,1.2);
-  const collar=(s,metal=steel,t=.094,holder=g)=>{
+  yield;part(live,feedSkin(1.55,1.3),shell).castShadow=false;
+  yield;const feedCore=feedSkin(1.43,1.2);
+  yield;const collar=(s,metal=steel,t=.094,holder=g)=>{
     const at=curve.getPointAt(s/len),tan=curve.getTangentAt(s/len);
     const band=ring(holder,metal,at.x,at.y,at.z,1.34,t);
     band.quaternion.setFromUnitVectors(axis,tan);
@@ -8625,7 +8624,7 @@ function pressureLineView(g,live,d,hardware,player){
   }
   // Cantilever saddles pick up the three dark collars from the solid
   // north wall. Keep the player-facing half of the tube unobstructed.
-  for(const x of [158.8,152.6,146.4]){
+  yield;for(const x of [158.8,152.6,146.4]){
     box(g,ink,x,25.54,-5.93,1.19,2.84,.22);
     box(g,teal,x,25.54,-5.79,.85,2.57,.13);
     for(const dir of [-1,1]){
@@ -8642,7 +8641,7 @@ function pressureLineView(g,live,d,hardware,player){
     ring(g,safety,x,top-.1,z,2.18,.2).rotation.x=Math.PI/2;
     part(g,new T.CylinderGeometry(2.18,1.3,.6,40,1,true),paint(teal),x,top-.3,z);
   }
-  let nozzle,rim;
+  yield;let nozzle,rim;
   // OUT: a flared down-facing nozzle with an amber light.
   {
     const x=140,z=-13;
@@ -8651,7 +8650,7 @@ function pressureLineView(g,live,d,hardware,player){
     nozzle.castShadow=rim.castShadow=false;
     rod(g,0xffb020,x+1.6,25.6,z,.22,.3);
   }
-  const current=transferCurrent(live,curve,w,player,nozzle,rim,shell,elbowBand,feedCore,feedLength);
+  yield;const current=transferCurrent(live,curve,w,player,nozzle,rim,shell,elbowBand,feedCore,feedLength);
   live.userData.capParts={nozzle,rim};  // v0.414: the OUT end cap the crawler knocks off (works-chase-view.js)
   // The drain: a big grate flush in the gallery deck over a dark well, yellow-edged, water falling through.
   {
@@ -8663,7 +8662,7 @@ function pressureLineView(g,live,d,hardware,player){
   }
   // Grounded crank under piston 4: housings, a big flywheel in a recessed trench, orange
   // counterweight, steel pin and connecting rod up to the piston's crosshead, amber lights.
-  const crank=d.works.crank,cx=crank.x-O,cz0=(crank.z-offsetZ),axleY=11;
+  yield;const crank=d.works.crank,cx=crank.x-O,cz0=(crank.z-offsetZ),axleY=11;
   box(g,0x0b1d2c,cx,8.02,cz0,4.2,.04,7.4);
   for(const side of [-1,1]){box(g,ink,cx+side*1.6,11,cz0,.8,6,3.2);rod(g,0xffb020,cx+side*1.6,14.15,cz0+1.2,.2,.3)}
   const wheel=group(live,cx,axleY,cz0);
@@ -8671,8 +8670,8 @@ function pressureLineView(g,live,d,hardware,player){
   rod(wheel,ink,0,0,0,.45,3.4).rotation.z=Math.PI/2;
   box(wheel,0xff7a1a,0,-1.45,0,.7,1.4,2.6);
   const pin=rod(wheel,steel,.45,1.9,0,.2,.5);pin.rotation.z=Math.PI/2;
-  hardware.add('Drive',wheel,bake(wheel));
-  const conrod=part(live,new T.BoxGeometry(.28,.28,1),paint(steel),0,0,0);
+  yield;hardware.add('Drive',wheel,bake(wheel));
+  yield;const conrod=part(live,new T.BoxGeometry(.28,.28,1),paint(steel),0,0,0);
   const crossY=()=>d.works.pistons[3].h-1.2;
   const {decks,lifts,line,trench,lower,well,jet,shuttle,vents}=w.perimeter,updates=[];
   const fixed=group(live);
@@ -8733,7 +8732,7 @@ function pressureLineView(g,live,d,hardware,player){
   }
   // Girder bays, corner plates and polished guide columns. Mesh origins are
   // on the top face so both moving grates track the collision surface.
-  for(const b of decks){
+  yield;for(const b of decks){yield;
     const moving=b===shuttle||lifts.includes(b)||b.rig==='carriage'||b.rig==='pair',x=b.x-O,z=b.z-offsetZ;
     const tier=group(moving?live:fixed,x,b.h,z);
     const W=b.w,D=b.d;
@@ -8820,8 +8819,8 @@ function pressureLineView(g,live,d,hardware,player){
   }
   // Pressure well: stainless annulus, six feed slots and a luminous
   // pressure dial. Water follows the launch arc, then breaks into spray.
-  for(const [well,jet,lift,across] of [[w.perimeter.well,w.perimeter.jet,18.6,false],
-    [w.perimeter.cascade.spout,w.perimeter.cascade.jet,w.perimeter.cascade.lift,true]]){
+  yield;for(const [well,jet,lift,across] of [[w.perimeter.well,w.perimeter.jet,18.6,false],
+    [w.perimeter.cascade.spout,w.perimeter.cascade.jet,w.perimeter.cascade.lift,true]]){yield;
     const x=well.x-O,z=well.z-offsetZ,y=well.h;
     rod(fixed,ink,x,y-.68,z,1.52,.94,1.2);
     rod(fixed,teal,x,y-.83,z,1.47,.21);
@@ -8853,8 +8852,8 @@ function pressureLineView(g,live,d,hardware,player){
   }
   // Crossing jets. Shut and dark at rest. Pressure crowds the mouth as he
   // comes up to one, then it fires across his path and lets go of the water.
-  const flow=w.perimeter.cascade.flow;
-  for(const s of w.perimeter.cascade.streams){
+  yield;const flow=w.perimeter.cascade.flow;
+  yield;for(const s of w.perimeter.cascade.streams){yield;
     const turn=Math.atan2(s.dx,s.dz),glow=new T.MeshBasicMaterial({color:0x62f6ff});
     const head=group(fixed,s.x,s.y,s.z);head.rotation.y=turn;
     for(const [c,v,r,h] of [[ink,-.78,.6,.5],[teal,-.4,.72,.36],[safety,-.2,.66,.12],[steel,-.07,.56,.2]])
@@ -8888,7 +8887,7 @@ function pressureLineView(g,live,d,hardware,player){
   }
   // Each bank is one instanced draw. Overlapping soft lobes expand and
   // drift out of phase. A shallow amber hiss precedes the full white plume.
-  const clear=paint(0x39edb4),charging=paint(0xffae18),hot=paint(0xff4122);
+  yield;const clear=paint(0x39edb4),charging=paint(0xffae18),hot=paint(0xff4122);
   const cloud=new T.PlaneGeometry(1,1);
   function vaporBank(){
     const material=new T.ShaderMaterial({
@@ -8948,7 +8947,7 @@ function pressureLineView(g,live,d,hardware,player){
     steam.boundingSphere=new T.Sphere(new T.Vector3(0,2.05,0),4.25);
     return steam;
   }
-  for(const vent of vents){
+  yield;for(const vent of vents){yield;
     const z=vent.z-offsetZ,y=trench.h,x=trench.x-O;
     const bar=box(live,clear,x-.065,y+.035,z,4.53,.035,1.96);
     const edge=box(live,clear,x-2.32,y-.21,z,.06,.26,1.96);
@@ -8975,12 +8974,12 @@ function pressureLineView(g,live,d,hardware,player){
       }
     });
   }
-  updates.push(worksPitView(live,w,vaporBank,player,O));
-  const upperWall=worksUpperWall(live);if(upperWall?.geometry.attributes.position.count===79344)indexStaticStone(upperWall);
+  yield;updates.push(worksPitView(live,w,vaporBank,player,O));
+  yield;const upperWall=worksUpperWall(live);if(upperWall?.geometry.attributes.position.count===79344)indexStaticStone(upperWall);
   // Upper floor fixtures: ram rod housings, the scrape beams, the bulkhead
   // beside the lift, strip lamps and the open roof trusses.
   {
-    const {beams,duct,pressLink}=w.perimeter;
+    yield;const {beams,duct,pressLink}=w.perimeter;
     // The second obstacle hangs from the ceiling. The bright collar is a
     // full-width round roller with the same boot clearance as the baffle.
     const u=duct.z-offsetZ,m=duct.x-O,end=m-duct.w/2;
@@ -9039,7 +9038,7 @@ function pressureLineView(g,live,d,hardware,player){
   }
   // Intake shaft: the hanging baffle, its skid floor and the express lift.
   {
-    const {baffle,pocket,hoist,express}=w.perimeter,x=baffle.x-O,z=baffle.z-offsetZ,D=baffle.d;
+    yield;const {baffle,pocket,hoist,express}=w.perimeter,x=baffle.x-O,z=baffle.z-offsetZ,D=baffle.d;
     // Plate on a rib frame, hung off the north wall. The roller at its foot
     // is exactly the collision edge, so the gap drawn is the gap to slide.
     box(fixed,ink,x,(baffle.base+.3+baffle.h)/2,z,.44,baffle.h-baffle.base-.3,D-.1);
@@ -9121,7 +9120,7 @@ function pressureLineView(g,live,d,hardware,player){
   // Climbing shaft: a hung panel and a wall pier. Pale cleats on dark rubber
   // mark exactly the two faces that grip; the cap and lift side are bare steel.
   {
-    const {shaft,shelf}=w.perimeter,{pier,panel,back,lip}=shaft,z=pier.z-offsetZ,D=pier.d,front=z-D/2;
+    yield;const {shaft,shelf}=w.perimeter,{pier,panel,back,lip}=shaft,z=pier.z-offsetZ,D=pier.d,front=z-D/2;
     const rubber=0x20303d,cleat=0xd3e5e4,plate=0x58738a,wall=30;
     const face=(x,sign,y0,y1,depth)=>{
       box(fixed,rubber,x+sign*.01,(y0+y1)/2,z,.05,y1-y0,depth-.06);
@@ -9176,7 +9175,7 @@ function pressureLineView(g,live,d,hardware,player){
     }
   }
   // A continuous service chase around the room, with lit inspection bays.
-  for(const [x,z,a] of [[179,30,Math.PI],[193,12,-Math.PI/2],[179,-6,0]]){
+  yield;for(const [x,z,a] of [[179,30,Math.PI],[193,12,-Math.PI/2],[179,-6,0]]){yield;
     const bay=group(fixed,x,0,z);bay.rotation.y=a;
     const length=x===193?35.7:27.5;
     for(const y of [17,17.65,36.8])rod(bay,y===17?safety:ink,0,y,.29,.19,length).rotation.z=Math.PI/2;
@@ -9202,11 +9201,11 @@ function pressureLineView(g,live,d,hardware,player){
   }
 
   // Flatten only the static local brackets and grilles into the room batch.
-  fixed.updateMatrixWorld(true);
+  yield;fixed.updateMatrixWorld(true);
   const pieces=[];fixed.traverse(m=>{if(m.isMesh)pieces.push(m)});
-  for(const mesh of pieces)fixed.attach(mesh);
-  const lineBake=bake(fixed);if(lineBake)indexStaticStone(lineBake,lineBake.geometry.attributes.position.count===130620?135000:100000);
-  const rams=w.rams.map(b=>{
+  let attached=0;for(const mesh of pieces){if((attached++&15)===0)yield;fixed.attach(mesh)}
+  yield;const lineBake=bake(fixed);if(lineBake)indexStaticStone(lineBake,lineBake.geometry.attributes.position.count===130620?135000:100000);
+  yield;const rams=w.rams.map(b=>{
     const ram=group(live,b.x-O,0,(b.z-offsetZ));
     ram.rotation.y=-Math.PI/2;
     ram.scale.z=b.w/3;
@@ -10147,7 +10146,8 @@ function restorationBoard(parent,d,paving){
 // clock for breaking the seal. Restoring a cleared outlet gives jam=1 directly.
 function courtSources(live,cn,mouths,headwall,mayShow){
   const film=courtFilm();
-  const bays=mouths.map(({o,length,px,pz})=>{
+  const bays=mouths.map(mouth=>{
+    const {o,length,px,pz}=mouth;
     const h=o===cn.culvert?o.y+o.r:24.05;
     headwall(o,h);
     const frame=group(live,px,0,pz);frame.rotation.y=o.yaw||0;frame.name=o.name+' culvert mouth';
@@ -10227,7 +10227,7 @@ function courtSources(live,cn,mouths,headwall,mayShow){
       frame.visible=mayShow(camera,frame,bounds);
       if(!frame.visible)return;
       cover.visible=j<1;
-      const base=Math.max(o.y,cn.river.surface);
+      const base=Math.max(o.y,mouth.level); // the height drawn here
       if(split)split(j);
       else{
         spare.visible=j<.15;

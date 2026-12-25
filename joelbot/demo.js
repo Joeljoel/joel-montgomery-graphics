@@ -9,16 +9,16 @@ const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
   coral=0xf93b35,lime=0x57ed84;
 // Bounded static rail reduction: keep exact original circular cross-sections and normals;
 // remove longitudinal rings only where the original vertex path differs from interpolation by <=2mm.
-function railTube(g,c,points,r){
+function* railTube(g,c,points,r){
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),geo=new T.TubeGeometry(path,points.length*5,r,10,false);
   const p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv,I=geo.index,rows=p.count/11,keep=new Uint8Array(rows),normalLimit=Math.cos(Math.PI/180),tol2=.002*.002;
   if(!Number.isInteger(rows)||rows<3||[0,11,1,11,12,1].some((v,j)=>I.getX(j)!==v))return part(g,geo,c);
-  function simplifyFast(keep){
+  function* simplifyFast(keep){
     keep[0]=keep[rows-1]=1;
     const pa=p.array,na=n.array,stack=[[0,rows-1]],den=1-normalLimit;
-    while(stack.length){
+    while(stack.length){yield;
       const [a,b]=stack.pop();if(b-a<2)continue;let worst=1,split=-1;
-      for(let i=a+1;i<b;i++){
+      for(let i=a+1;i<b;i++){if((i-a)%64===0)yield;
         const t=(i-a)/(b-a),u=1-t;let err=0;
         for(let j=0;j<11;j++){
           const q=(a*11+j)*3,w=(b*11+j)*3,k=(i*11+j)*3;
@@ -41,7 +41,7 @@ function railTube(g,c,points,r){
       if(split>=0){keep[split]=1;stack.push([a,split],[split,b])}
     }
   }
-  simplifyFast(keep);
+  yield* simplifyFast(keep);
   const positions=[],normals=[],uv=[],idx=[];let count=0;
   for(let i=0;i<rows;i++)if(keep[i]){positions.push(...p.array.subarray(i*33,(i+1)*33));normals.push(...n.array.subarray(i*33,(i+1)*33));uv.push(...u.array.subarray(i*22,(i+1)*22));if(count)for(let j=0;j<10;j++){const a=(count-1)*11+j,b=count*11+j;idx.push(a,b,a+1,b,b+1,a+1)}count++}
   if(count===rows)return part(g,geo,c);
@@ -72,7 +72,9 @@ function bakeRailFrame(g){
 // Sweep both the shell and the moving water along the same line as the ride.
 export const flumeFilmProfile=[[-1.42,.25],[-1,.05],[1,.05],[1.42,.25]];
 const legacyFilm=[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]];
-export function flume(root,d,waterKey,jets,phase=0,palm=null){
+export function flume(...args){const build=flumeSteps(...args);for(;;){const next=build.next();if(next.done)return next.value}}
+// Ordered construction; the full park builder can yield without changing the synchronous demo API.
+export function* flumeSteps(root,d,waterKey,jets,phase=0,palm=null){
   const map=waterKey&&filmMap(waterKey);
   const fixed=group(root),wet=group(root);
   const width=d.widthScale??1,shell=d.shellColor??coral;
@@ -81,12 +83,12 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
   const waterTint=d.nearMouthWater?new T.Color(0xffb86d):null;
   const ordinaryWater=new T.Color(d.waterColor??aqua);
   const paintColor=new T.Color();
-  function sweep(parent,color,profile,section=d.track){
+  function* sweep(parent,color,profile,section=d.track){
     const points=[],indices=[],tints=[],stride=profile.length;
     const flowUV=parent===wet&&map?[]:null;
     const banks=!!(flowUV&&map.userData.flowTime&&(palm||jets));
     const tint=!flowUV&&parent===wet&&waterTint;
-    for(let i=0;i<section.length;i++){
+    for(let i=0;i<section.length;i++){if(i%32===0)yield;
       const p=section[i];
       for(const [offset,y] of profile){
         const x=offset*width;
@@ -117,7 +119,7 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     // Extend the existing wet toes a short way up the actual rolled lining.
     // Append after the four-point rows so the splash sampler keeps its indices.
     if(banks){
-      for(let i=0;i<section.length;i++){
+      for(let i=0;i<section.length;i++){if(i%32===0)yield;
         const p=section[i],s=i*d.length/(section.length-1);
         // Ease to the fitted bowl lofts, nozzle seats and runoff cross-sections.
         const fade=T.MathUtils.smoothstep(Math.min(i-first,last-i),0,4);
@@ -131,8 +133,8 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
         }
       }
     }
-    const finishPockets=jets&&profile===lining&&jetPockets(d,points,indices,jets);
-    const geo=new T.BufferGeometry();
+    yield;const finishPockets=jets&&profile===lining&&jetPockets(d,points,indices,jets);
+    yield;const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
     geo.setIndex(indices);geo.computeVertexNormals();
     if(finishPockets)finishPockets(geo.attributes.normal);
@@ -146,9 +148,9 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     return geo;
   }
   const lining=[[-1.96,1.13],[-1.42,.25],[-1,-.09],[1,-.09],[1.42,.25],[1.96,1.13]];
-  sweep(fixed,navy,[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]]);
-  sweep(fixed,shell,lining);
-  const film=sweep(wet,d.waterColor??aqua,map?flumeFilmProfile:legacyFilm);
+  yield* sweep(fixed,navy,[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]]);
+  yield* sweep(fixed,shell,lining);
+  const film=yield* sweep(wet,d.waterColor??aqua,map?flumeFilmProfile:legacyFilm);
   if(d.cover){
     // Complete the trough at the two banked lips. Keep its water, rails and
     // lower hull continuous through the portals. Opaque with a lit inside.
@@ -160,7 +162,7 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     const section=[d.path(start),...d.track.filter((_,i)=>{
       const u=i/(d.track.length-1);return u>start&&u<end;
     }),d.path(end)];
-    sweep(fixed,shell,hood,section);
+    yield* sweep(fixed,shell,hood,section);
     // Small raised couplings outline the openings and show speed inside.
     const span=(end-start)*d.length,n=Math.ceil(span/7),collars=[];
     for(let i=0;i<=n;i++){
@@ -189,12 +191,14 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     });
     const railSections=d.short?[rail.slice(first,last+1)]:[rail.slice(0,141),rail.slice(164)];
     for(const section of railSections){
-      ((waterKey==='palm'||waterKey==='summit')?railTube:tube)(frame,shell,section,.235*width);
-      ((waterKey==='palm'||waterKey==='summit')?railTube:tube)(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
+      yield;
+      if((waterKey==='palm'||waterKey==='summit'))yield* railTube(frame,shell,section,.235*width);else tube(frame,shell,section,.235*width);
+      yield;
+      if((waterKey==='palm'||waterKey==='summit'))yield* railTube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);else tube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
     }
     // Contrasting lane stripes carry the eye over the crest and around the bend.
     const x1=side*.81,x2=side*.986;
-    sweep(fixed,cream,[[x1,-.065],[x2,-.065]]);
+    yield* sweep(fixed,cream,[[x1,-.065],[x2,-.065]]);
     for(const i of (rail.length<200?[2,Math.floor(rail.length/2),rail.length-2]:[3,16,29,42,55,68,81,94,107,120,133,140,164,177,190,199])){
       if(i<first+(d.bowlFloor?4:0)||i>last)continue;
       const [x,y,z]=rail[i];
@@ -224,7 +228,7 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     rod(frame,navy,p.x,(p.y-.33)/2,p.z,.37,p.y-.33);
   }
   if(!d.land&&!d.short)box(frame,blue,d.lift.x,25,-53,4.56,.65,.44,.18);
-  if(waterKey==='palm'||waterKey==='summit')bakeRailFrame(frame);else bake(frame);
+  yield;if(waterKey==='palm'||waterKey==='summit')bakeRailFrame(frame);else bake(frame);
   const foam=Array.from({length:map?0:d.track.length<200?6:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
   const spray=Array.from({length:jets||palm?0:d.track.length<200?8:24},()=>ball(wet,0xbfffff,0,0,0,.065));
   // Optional presentation-only drain. Use the actual index count per station. Leave the shell and ride path intact.

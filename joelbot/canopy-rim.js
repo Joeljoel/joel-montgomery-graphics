@@ -3,6 +3,7 @@ import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {southRock,line,crest} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {group,part} from './models.js?v=0.10.0';
+import {eastRock,eastRockFace} from './canopy-east-rock.js?v=0.1118.0-eastrim1';
 import {westRock,westRockFace,northRock,northRockFace} from './canopy-west-rock.js?v=0.881.0-seam1';
 
 // Set the old cliff render back behind the east pipe's fitted stone. As
@@ -24,7 +25,7 @@ export function canopyRim(parent,d,forest,oldTurn){
   for(const sector of ['south','east','northwest']){
     const east=sector!=='south',nw=sector==='northwest';
     const bed=group(parent),inlet=sector==='east'?c.geom.sideInlets?.[0]:null;
-    const crowns=[],ledge=[],tufts=[],south=[],bank=[];
+    const crowns=[],ledge=[],tufts=[],south=[],bank=[],bend=[],shelves=[];
     let run=0;
     let i=0;
     for(const {a,b,ridgeBack} of east?c.rim:c.edgeRails){
@@ -74,6 +75,11 @@ export function canopyRim(parent,d,forest,oldTurn){
           south.push([run+t*len,top-.35]);
           layer(stone,shale[i%3],0,back+.54,(step+foot)/2,4.95,(step-foot)/2,2.6);
           layer(stone,sand[(i+1)%3],0,back+.54,(step+top)/2-.4,4.7,(top-step)/2+.4,2.54);
+        }else if(sector==='east'&&eastRock(a,b,j)){
+          // Fitted ledges front these five columns. Same rear face as before.
+          bend.push([x,z,top]);
+          layer(stone,shale[i%3],0,back+.54,(step+foot)/2,4.95,(step-foot)/2,2.6);
+          layer(stone,sand[(i+1)%3],0,back+.54,(step+top)/2-.4,4.7,(top-step)/2+.4,2.54);
         }else if(!shortcut){
           layer(stone,shale[i%3],0,back,(step+foot)/2,4.95,(step-foot)/2,3.14);
           layer(stone,sand[(i+1)%3],0,back,(step+top)/2-.4,4.7,(top-step)/2+.4,3.08);
@@ -88,6 +94,7 @@ export function canopyRim(parent,d,forest,oldTurn){
           yaw+i*2.39,1.15+.12*wobble,(shortcut?.86:1.16)+.28*wobble,1.12-.07*wobble);
         if(i%3!==1&&!shortcut){
           if(nw&&northRock(a,b,j))tufts.push([x-.94,step+.13]);
+          else if(sector==='east'&&eastRock(a,b,j))shelves.push([x+.94*dx/len,z+.94*dz/len,step+.13]);
           else if(!west&&east)layer(mass,sand[i%3],1.15,back-1.82,step-.65,2.38,1.24,1.53);
           layer(leaf,green[i%3],.94,back-(west?1.7:2),step+.13,2.07,.85,1.28);
         }
@@ -97,12 +104,13 @@ export function canopyRim(parent,d,forest,oldTurn){
     if(south.length)southFace(parent,c,bank,south);
     const northShade=ledge.length?northRockFace(bed,ledge,tufts):null;
     const shade=crowns.length?westRockFace(bed,crowns):null;
+    const bendShade=bend.length?eastRockFace(bed,bend,shelves,c.geom.groundAt):null;
     const mesh=bakeStone(bed,'Canopy Court '+sector+' perimeter bluffs');
-    if(mesh){const after=shade?.(mesh)??0;northShade?.(mesh,after)}
+    if(mesh){const after=shade?.(mesh)??0;northShade?.(mesh,after);bendShade?.(mesh)}
     if(mesh){mesh.castShadow=false;
       // Permanent, independently baked bluffs. Exact indexed payload only.
       const count=mesh.geometry.attributes.position.count;
-      if((sector==='south'&&count===26268)||count===({south:33396,east:25536,northwest:56208})[sector])indexStaticStone(mesh);
+      if((sector==='south'&&count===26268)||count===({south:33396,east:35916,northwest:56208})[sector])indexStaticStone(mesh);
     }
   }
 }

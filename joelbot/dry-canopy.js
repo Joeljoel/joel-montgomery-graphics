@@ -1,4 +1,5 @@
 import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1095.0-dev';
+import {courtTide,COURT_LEVEL,COURT_REACH} from './canopy-water.js?v=0.1123.0-dev';
 import {bedMarks} from './bed-marks.js?v=0.173.0-dev';
 // Pre-refill finishes only. The river bed and the spillway share the playable
 // contours. Switching the colour buffer does not displace any vertices.
@@ -44,6 +45,24 @@ export function* dryCanopy(live,cn,fall,poolY,rim,pool){
     box(feet,0x514942,x,h+.43,z,.53,.11,.53);
   }
   const waterline={value:-100};
+  // Shared with the river: where the refill has reached, and its local height.
+  const tide=courtTide();
+  // The first water covers the dry finishes as it reaches them. They break up
+  // under the foam instead of vanishing along the whole river at once.
+  function washAway(material){
+    material.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,tide.uniforms);
+      shader.vertexShader='varying vec2 courtSpot;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\ncourtSpot=position.xz;');
+      shader.fragmentShader='varying vec2 courtSpot;\n'+COURT_LEVEL+COURT_REACH+shader.fragmentShader.replace('#include <color_fragment>',
+        `#include <color_fragment>
+        if(surge>0.){
+          vec3 b=courtBehind(courtSpot);
+          float speck=fract(sin(dot(floor(courtSpot*24.),vec2(12.9898,78.233)))*43758.5453);
+          if(max(b.x,max(b.y,b.z))>.8+2.6*speck)discard;
+        }`);
+    };
+  }
   function shoreline(material){
     // Linear packed red relief, green soil mask and blue leaf litter.
     // Both samples are world anchored. Mip filtering takes out the small
@@ -53,13 +72,15 @@ export function* dryCanopy(live,cn,fall,poolY,rim,pool){
     material.onBeforeCompile=shader=>{
       shader.uniforms.grassKit={value:detail};
       shader.uniforms.grassReady=soil;
-      shader.uniforms.courtSurface=waterline;
+      shader.uniforms.courtSurface=waterline;Object.assign(shader.uniforms,tide.uniforms);
       const vary='varying vec2 courtUV; varying vec3 submerged; varying float bankHeight;\n';
       shader.vertexShader=vary+'attribute vec3 wetTint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\ncourtUV=position.xz*.128;submerged=wetTint;bankHeight=position.y;');
-      shader.fragmentShader=vary+'uniform sampler2D grassKit;uniform float grassReady;uniform float courtSurface;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+      shader.fragmentShader=vary+'uniform sampler2D grassKit;uniform float grassReady;uniform float courtSurface;\n'+COURT_LEVEL+COURT_REACH+shader.fragmentShader.replace('#include <color_fragment>',
         `#include <color_fragment>
-        float immersed=1.-smoothstep(courtSurface-.055,courtSurface,bankHeight);
+        float shore=courtSurface;
+        if(surge>0.){vec2 spot=courtUV/.128;shore=courtLevel(courtBehind(spot),spot);}
+        float immersed=1.-smoothstep(shore-.055,shore,bankHeight);
         vec3 turf=texture2D(grassKit,courtUV).rgb;
         float fleck=texture2D(grassKit,mat2(.38,.29,-.29,.38)*courtUV).g;
         vec3 base=diffuseColor.rgb;
@@ -343,8 +364,11 @@ export function* dryCanopy(live,cn,fall,poolY,rim,pool){
   const lining=part(live,face,new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide}));
   lining.name='Wave Pool sandstone reveal';lining.castShadow=false;lining.receiveShadow=true;
   if(face.index?.count===118296)void staticSpatialBatchSliced(lining,16,'Wave reveal cells');
-  return {tileEnds,footing,prepare,shoreline,finish(){if(feet.children.length)bake(feet).castShadow=false},update(){
-    details.visible=cn.fill===0;
+  return {tide,tileEnds,footing,prepare,shoreline,finish(){
+    if(feet.children.length)bake(feet).castShadow=false;
+    details.traverse(m=>{if(m.isMesh)washAway(m.material)});
+  },update(){
+    details.visible=cn.fill===0||tide.dry;
     waterline.value=cn.fill>0?cn.river.surface:-100;
   }};
 }
