@@ -37,7 +37,7 @@ import {openingCast} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1086.0-filmB';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1135.0-dev';
-import {waterOutlet} from './water-burst.js?v=0.1096.0-dev';
+import {waterOutlet} from './water-burst.js?v=0.1171.0-dev';
 import {fitOutletCollar} from './gap-outlet-collar.js?v=0.1124.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.1095.0-dev';
 import {worksUpperWallSteps} from './works-upper-wall.js?v=0.1131.0-dev';
@@ -50,7 +50,7 @@ import {palmNook} from './palm-nook.js?v=0.913.0-dev';
 import {palmGardenBuild} from './palm-garden.js?v=0.1137.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawnSteps,raftKerb} from './palm-lawn.js?v=0.1133.0-dev';
-import {loadPalmGateway} from './palm-gateway.js?v=0.1073.0-dev';
+import {loadPalmGateway} from './palm-gateway.js?v=0.1172.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev-style1161-hull1162';
 import {summitModelSteps,bowlJets,laceInlet} from './orange-bowl.js?v=0.1125.0-dev';
@@ -117,7 +117,7 @@ import {tutorialRockSliced} from './tutorial-rock.js?v=0.1141.0-dev';
 import {pressCasing,crusherDressing,crusherBushings} from './works-press-casing.js?v=0.1008.0-dev';
 import {intakeHousing} from './works-intake-housing.js?v=0.997.0-dev';
 import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
-import {palmRidge} from './palm-ridge.js?v=0.1008.0-dev';
+import {palmRidgeSteps} from './palm-ridge.js?v=0.1169.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev-style1161-hull1162';
 import {crowdView,viewCamera} from './crowd.js?v=0.960.0-farmatrix-style1161-hull1162';
@@ -1800,7 +1800,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;palmTree(RAFT_TREE.x,RAFT_TREE.root,RAFT_TREE.z,'Spire',.37,.616,.426);
   yield;palmTree(-118,22,-62,'Fig',1.49,.665,.455);
   yield;palmTree(-104,22,-52,'Spire',-1.75,.638,.50);
-  yield;palmRidge(g,parkAsset,nursery);
+  yield;yield* palmRidgeSteps(g,parkAsset,nursery);
   yield;palmHorizon(g,nursery);
   yield;serviceBanks(g,H,O);
   yield;raftPanels(live);
@@ -7077,12 +7077,17 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;let tutorialProof=()=>null,tutorialArt=null,tutorialScreens=null,tutorialHints=null,tutorialSlideGrille=null;
   // Standalone training boards: paint once per actual input-family/layout
   // change, rather than allocating canvases or text per frame.
+  // Lesson art remains a separate canvas and material. The rounded shell
+  // has the same immutable local geometry for all boards of each size.
+  const trainingFrames=new Map();
   function trainingBoard(parent,x,z,yaw,title,width=4.2,wallMount=false){
     const g=group(parent,x,0,z);g.rotation.y=yaw;
     // The underside of a standing board stays at 9.41, clear of the player.
     const h=wallMount?2.2:2.3,top=wallMount?9.95:9.41+h/2;
     if(!wallMount)for(const side of [-1,1])box(g,0x185370,side*(width/2-.30),9.12,0,.13,2.24,.16);
-    box(g,0x185370,0,top,0,width,h,.17,.06);
+    const frameKey=width+':'+h,frame=trainingFrames.get(frameKey);
+    if(frame)part(g,frame,0x185370,0,top,0);
+    else trainingFrames.set(frameKey,box(g,0x185370,0,top,0,width,h,.17,.06).geometry);
     // Match the canvas to the panel so the figures are never stretched.
     const image=document.createElement('canvas');image.width=896;image.height=Math.round(896*(h-.18)/(width-.18));
     const ctx=image.getContext('2d'),map=new T.CanvasTexture(image);

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1167.0-dev';
+const buildVersion='0.1172.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -71,6 +71,9 @@ platforms.push(launchDeck,{x:0,z:-153.75,w:8,d:5.5,h:3.35},...cracked.tiles,aren
 const player = {};
 const practicePark=globalThis.createSlidePark?.(),lands=globalThis.createLands?.();
 const greybox=globalThis.createGreybox?.();
+// Guest reaction checks keep the original greybox-only body order and
+// exact support/wall predicates; reuse the conservative player grid.
+if(greybox)greybox.contactFootprints=(x,z)=>crowdContactFootprints(greybox,x,z);
 if(greybox&&typeof spareFleet==='function')greybox.spares=spareFleet(greybox,(cx,cz,rx,rz)=>{const pad=1e-7;return footprintCameraBounds(greybox,cx-rx-pad,cx+rx+pad,cz-rz-pad,cz+rz+pad)});
 const bowlLab=globalThis.createBowlLab?.();
 // v0.430 Audio Lab: an opt-in listening hall east of the practice decks. Its module, manifest and audio are
@@ -1400,6 +1403,7 @@ function lethalEnemyDepth(body,surface,support){
 }
 function submergedEnemySurface(e){
   if(enemySwims(e)||!Number.isFinite(e.x+e.y+e.z))return null;
+  if(demo?.greybox&&demo.enemyWaterPossible&&!demo.enemyWaterPossible(e))return null;
   const body=pulsePool(e.x,e.y,e.z);
   if(!body)return null;
   const surface=pulseLevel(body,e.x,e.z);
@@ -4570,6 +4574,18 @@ function footprintCandidates(x,z,special){
     }
   }
   return indexed;
+}
+function crowdContactFootprints(d,x,z){
+  if(d!==demo||!d?.greybox||footprintMode!=='grid'||footprintFailed)return d.platforms;
+  const candidates=footprintCandidates(x,z,d.entryHeadlandFit?.wall),G=footprintGrid;
+  if(!G||footprintFailed)return d.platforms;
+  const base=platforms.length-d.platforms.length;
+  if(G.contactMap!==d||G.contactBase!==base){
+    G.contactMap=d;G.contactBase=base;
+    G.contactSuffix=base>=0&&d.platforms.every((b,i)=>platforms[base+i]===b);
+    G.contactSet=G.contactSuffix?new Set(d.platforms):null;
+  }
+  return G.contactSuffix?candidates.filter(b=>G.contactSet.has(b)):d.platforms;
 }
 // Camera broadphase uses the existing watched conservative footprint bins.
 // The camera iterates only the greybox suffix, not unrelated game platforms.

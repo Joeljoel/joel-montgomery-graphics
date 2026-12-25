@@ -4694,6 +4694,26 @@ null].map((spot,i,spots)=>{
   {
     const baseWater=d.waterAt,inBasin=p=>canopy.fill>0&&(canopy.fill===1||groundAt(p.x-origin,p.z)<canopy.river.surface)&&canopy.river.contains(p.x,p.z)&&p.y>=canopy.river.h-.001;
     d.waterAt=p=>inBasin(p)?canopy.river:baseWater(p);
+    // Enemy defeat can reject dry positions conservatively before sampling
+    // the precise water/floor. Keep all ambiguous positions, and disable
+    // the broadphase if another world extension replaces waterAt.
+    const currentWaterAt=d.waterAt,trainingTop=Math.max(-Infinity,...(tutorial?.pools??[]).map(b=>b.surface));
+    const close=(p,b)=>Math.abs(p.x-b.x)<=b.w/2+1e-6&&Math.abs(p.z-b.z)<=b.d/2+1e-6;
+    const below=(p,s)=>p.y<=s-.12+1e-6;
+    d.enemyWaterPossible=p=>{
+      if(d.waterAt!==currentWaterAt)return true;
+      // Tutorial and the irregular gap are conservatively unbounded here.
+      if(below(p,trainingTop)||water.surface>.05&&below(p,water.surface))return true;
+      if(below(p,runout.surface)&&close(p,runout))return true;
+      // The crest is <= (0.82+1.66) * 1.32 * 1.044 < 3.5;
+      // contact interpolates within those vertex heights.
+      if(close(p,wave)&&below(p,Math.max(wave.surface,pools.wave.surface)+(pools.wave.waves.on()?3.5:0)))return true;
+      if(below(p,reeds.water.surface)&&close(p,reeds.water))return true;
+      if(below(p,crossingWater.surface)&&close(p,crossingWater))return true;
+      // The exact Canopy wet predicate begins with this plateau rectangle.
+      if(canopy.fill>0&&below(p,canopy.river.surface)&&p.x>=origin+PL.x0-1e-6&&p.x<=origin+PL.x1+1e-6&&p.z>=PL.z0-1e-6&&p.z<=PL.z1+1e-6)return true;
+      return false;
+    };
   }
   {
     const baseReset=d.reset;
@@ -5661,7 +5681,7 @@ null].map((spot,i,spots)=>{
       // Agent poses are greybox-local (x without the origin); collision platforms are in world x.
       function support(x,z,y){
         x+=origin;
-        for(const b of d.platforms){
+        for(const b of d.contactFootprints?.(x,z)??d.platforms){
           if(b.broken||!inBounds(b,x,z,0))continue;
           const top=b.topAt?b.topAt(x,z):b.h;
           if(Math.abs(top-y)<.13)return true;
@@ -5670,7 +5690,7 @@ null].map((spot,i,spots)=>{
       }
       function wall(x,z,y,height=1.5){
         x+=origin;
-        for(const b of d.platforms){
+        for(const b of d.contactFootprints?.(x,z)??d.platforms){
           if(b.broken||b.oneWay||!inBounds(b,x,z,.28))continue;
           const top=b.topAt?b.topAt(x,z):b.h;
           if(top>y+.3&&undersideAt(b,x,z)<y+height)return true;

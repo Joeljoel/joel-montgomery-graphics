@@ -122,7 +122,11 @@ export function waterOutlet(T,live,{x,y,z,axis,sideA,sideB,r0,drag,grav,life,spa
     const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
       uniforms:{now:{value:0},end:{value:99},life:{value:life},drag:{value:drag},grav:{value:grav},r0:{value:r0},sag:{value:sag},span:{value:span},
         vel:{value:new T.Vector3()},sideA:{value:A},sideB:{value:B}},vertexShader:streamVertex,fragmentShader:streamFragment});
-    const geometry=sleeves(T).clone();
+    // All shader sleeves use immutable local attributes and triangle order.
+    // Only the conservative world-oriented bounds differ per outlet/shot.
+    const source=sleeves(T),geometry=new T.BufferGeometry();
+    for(const [name,attr] of Object.entries(source.attributes))geometry.setAttribute(name,attr);
+    geometry.setIndex(source.index);
     geometry.boundingSphere=new T.Sphere(N.clone().multiplyScalar(reach/2),reach/2+3);
     const core=new T.Mesh(geometry,material),spray=new T.InstancedMesh(bead,ink,drops);
     spray.boundingSphere=geometry.boundingSphere;

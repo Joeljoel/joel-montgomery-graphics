@@ -686,7 +686,24 @@ export function robot(scene,skin){
   const lamp=ball(body,led.clone(),0,.49,-.303,.094,.094,.012);
   const iris=part(body,new T.CircleGeometry(1,36),new T.MeshBasicMaterial({color:boot}),0,.49,-.316);
   iris.rotation.y=Math.PI;iris.name='Thrust inset';
-  const limbs=[];
+  const limbs=[],fixedShells=new Map();
+  // The three bilateral rigid shells have matching local-space meshes.
+  // Keep all materials and joint transforms independent; verify exact buffers
+  // before reusing, so future asymmetric designs still work.
+  function shareFixedShell(key,mesh){
+    const g=mesh?.geometry,prior=fixedShells.get(key);
+    if(!g)return;
+    if(!prior){fixedShells.set(key,g);return}
+    if(g.index||prior.index||g.groups.length||prior.groups.length||Object.keys(g.morphAttributes).length||Object.keys(prior.morphAttributes).length)return;
+    const a=g.attributes,b=prior.attributes,keys=Object.keys(a);
+    if(keys.length!==Object.keys(b).length||!keys.every(k=>{
+      const x=a[k],y=b[k];
+      if(!y||x.itemSize!==y.itemSize||x.normalized!==y.normalized||x.array.constructor!==y.array.constructor||x.array.byteLength!==y.array.byteLength)return false;
+      const u=new Uint8Array(x.array.buffer,x.array.byteOffset,x.array.byteLength),v=new Uint8Array(y.array.buffer,y.array.byteOffset,y.array.byteLength);
+      return u.every((n,i)=>n===v[i]);
+    }))return;
+    mesh.geometry=prior;g.dispose();
+  }
   for(const side of [-1,1]){
     const arm=group(body,.308*side,.567,0),leg=group(body,.127*side,.443,0);
     const elbow=group(arm,0,-.123,0),knee=group(leg,0,-.153,0),ankle=group(knee,0,-.153,0);
@@ -708,7 +725,7 @@ export function robot(scene,skin){
     ball(knee,boot,0,0,0,.079);
     rod(knee,rubber,0,-.077,0,.059,.156);
     rod(knee,orange,0,-.113,0,.083,.053);
-    bake(knee);
+    shareFixedShell("knee",bake(knee));
     box(leg,boot,0,-.19,.048,.29,.24,.418,.111);
     box(leg,0x405372,0,-.264,.044,.283,.101,.41,.049);
     rod(leg,orange,0,-.104,0,.136,.086);
@@ -722,7 +739,9 @@ export function robot(scene,skin){
         if(!m.isMesh||m.position.y>=(joint===arm?-.13:-.09))continue;
         m.position.y+=joint===arm?.123:.12;end.add(m);
       }
-      bake(joint);bake(end);
+      const fixed=bake(joint),tip=bake(end);
+      if(joint===arm)shareFixedShell("arm",fixed);
+      else shareFixedShell("boot",tip);
     }
     pivot.add(leg);
     limbs.push({side,arm,leg,elbow,knee,ankle});
