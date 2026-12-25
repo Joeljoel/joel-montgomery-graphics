@@ -18,6 +18,33 @@ import {broadLayout,broadleaf} from './canopy-broadleaf.js?v=0.989.0-dev';
 // whose leaves slide onto the distant blades between 26 and 44 m, or the distant mesh.
 const CELL=24,BED=[26,44],BAND=[32,44],TREES={Shade:1,Broad:1,Tier:1},SLIDES=['Broad','Tier'];
 const LOW=['Fern','Aroid','Bush','Tuft','Bloom','Fanleaf','Firebird','Lily'];
+// Intermediate merge inputs are never rendered. Share only immutable channels,
+// cloning all those transformed in-place by Three and the plant-specific tint.
+export function plantMergeInput(src,bend=false,tint=false){
+  const a=src.attributes,keys=Object.keys(a),plain=x=>x&&!x.isInterleavedBufferAttribute&&!x.isInstancedBufferAttribute&&!x.isGLBufferAttribute;
+  if(!plain(a.position)||!keys.every(k=>plain(a[k]))||src.index&&!plain(src.index)||Object.keys(src.morphAttributes).length||src.groups.length||src.drawRange.start!==0||src.drawRange.count!==Infinity)return src.clone();
+  if(new Set(keys.map(k=>a[k].array?.buffer)).size!==keys.length)return src.clone();
+  const g=new T.BufferGeometry();
+  const mut=k=>k==='position'||k==='normal'||k==='tangent'||bend&&k==='_far'||tint&&k==='color';
+  for(const k of keys)g.setAttribute(k,mut(k)?a[k].clone():a[k]);g.setIndex(src.index);return g;
+}
+// Every small understory cell fits the exact 16-bit index range. Build its
+// rebased indices directly, rather than allocating a million boxed temporary
+// indices across the park and converting them back to typed buffers.
+function mergePlantCell(parts){
+  let vertices=0,total=0;
+  if(!parts.length||new Set(parts).size!==parts.length)return mergeGeometries(parts);
+  const old=[];
+  for(const g of parts){const a=g.index,p=g.attributes.position;if(!p||!a||a.normalized||a.isInterleavedBufferAttribute||a.itemSize!==1||!(a.array instanceof Uint16Array||a.array instanceof Uint32Array)||g.groups.length||Object.keys(g.morphAttributes).length)return mergeGeometries(parts);vertices+=p.count;total+=a.count;old.push(a)}
+  // All referenced vertices then use the same index type as Three setIndex.
+  if(vertices>=65535)return mergeGeometries(parts);
+  const indices=new Uint16Array(total);let offset=0,k=0;
+  for(let i=0;i<parts.length;i++){const n=parts[i].attributes.position.count,a=old[i].array;for(let j=0;j<a.length;j++){if(a[j]>=n)return mergeGeometries(parts);indices[k++]=a[j]+offset}offset+=n}
+  // These are private, synchronous merge inputs only. Let the existing
+  // utility merge every optical channel unchanged; always restore indices.
+  let g=null;try{for(const p of parts)p.setIndex(null);g=mergeGeometries(parts)}finally{parts.forEach((p,i)=>p.setIndex(old[i]))}
+  if(g)g.setIndex(new T.BufferAttribute(indices,1));return g;
+}
 export function canopyUnderstory(live){
   const items=[],fallback=new T.Group();fallback.name='Understory fallback';live.add(fallback);
   const cells=[],m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),p=new T.Vector3(),s=new T.Vector3();
@@ -72,11 +99,11 @@ export function canopyUnderstory(live){
           }
           const tier=it.src==='hedge'?'hedge':'low',id=tier+':'+Math.floor(it.x/CELL)+','+Math.floor(it.z/CELL);
           if(!groups.has(id))groups.set(id,{tier,near:[],far:[]});
-          const entry=nest&&entryBed(it)?nest:court&&courtBed(it)?court:null,g=groups.get(id),close=(entry??(shrub&&clumpShrub(it)?shrub:src[it.key].geometry)).clone();
+          const entry=nest&&entryBed(it)?nest:court&&courtBed(it)?court:null,g=groups.get(id),close=plantMergeInput(entry??(shrub&&clumpShrub(it)?shrub:src[it.key].geometry),tier==='low',!!entry);
           if(entry)entryTint(close,it.x,it.z);
           if(tier==='low'){
             close.attributes._far.applyMatrix4(m);
-            g.far.push(src[it.key+'Bed'].geometry.clone().applyMatrix4(m));
+            g.far.push(plantMergeInput(src[it.key+'Bed'].geometry).applyMatrix4(m));
           }else close.deleteAttribute('_far');
           g.near.push(close.applyMatrix4(m));
         }
@@ -89,7 +116,7 @@ export function canopyUnderstory(live){
             blend:SLIDES.includes(key)?slide:blend,items,casts:true});
         }
         const batch=(parts,mat,name)=>{
-          const geo=mergeGeometries(parts);for(const x of parts)x.dispose();
+          const geo=mergePlantCell(parts);for(const x of parts)x.dispose();
           // 16-bit pigment pays for most of the landing points.
           const c=geo.attributes.color;
           if(c.array instanceof Float32Array)

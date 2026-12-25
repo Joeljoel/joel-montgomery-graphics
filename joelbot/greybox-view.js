@@ -51,7 +51,7 @@ import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.1013.0-dev';
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
-import {archRock} from './canopy-arch-rock.js?v=0.988.0-dev';
+import {archRock} from './canopy-arch-rock.js?v=0.1047.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.987.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.971.0-dev';
 import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
@@ -75,7 +75,7 @@ import {openingMontage} from './opening-montage.js?v=0.742.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.742.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=0.965.0-dev';
+import {dryCanopy} from './dry-canopy.js?v=0.1043.0-dev';
 import {raftPanels,INSET} from './raft-panels.js?v=0.1008.0-dev';
 import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1040.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
@@ -83,7 +83,7 @@ import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.948.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.986.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
-import {canopyUnderstory} from './canopy-understory.js?v=0.993.0-dev';
+import {canopyUnderstory} from './canopy-understory.js?v=0.1046.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.792.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
@@ -95,6 +95,7 @@ import {pondSouth} from './pond-south.js?v=0.1022.0-dev';
 import {pondDivide} from './pond-divide.js?v=0.1005.0-dev';
 import {pondArch} from './pond-arch.js?v=0.1041.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
+import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.951.0-palmterrace';
 import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.997.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
@@ -3932,6 +3933,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         }
       }
     }
+    // Right of the waterfall, above the sandstone cheek.
+    yield;const waveVine=waveIvy({part,dec,greens,rnd});
     yield;for(const [index,shift,length,scale,bloom] of [
       [0,.5,6.8,1.16,sunBloom],[0,.65,3.8,1,0],[0,.83,7.2,1.22,coralBloom],
       [1,.31,5.1,.92,sunBloom],[11,.63,6.5,1.05,coralBloom],[12,.56,4.2,1.13,0],
@@ -3943,16 +3946,18 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;const x=a[0]+(b[0]-a[0])*shift,z=a[1]+(b[1]-a[1])*shift;
       yield;const top=GM.onPlateau(x-nx*.68,z-nz*.68)?Math.max(20,gAt(x-nx*.68,z-nz*.68)):20;
       yield;puff(x,top-.57,z,1.38*scale,1.1,1.26*scale,0x556442);
-      yield;puff(x+nx*.54,top-.13,z+nz*.54,1.27*scale,.8,1.21*scale,0x277541);
-      yield;puff(x+nx*.47,top-1.3,z+nz*.47,1.54*scale,1.86,1.43*scale,0x1c693c);
-      yield;const hang=index===11?rootedVine:trailing;
+      // Leaves carry the mass there, so the soil behind them stays small.
+      yield;const snug=index>11?.5:1;
+      yield;puff(x+nx*.54,top-.13,z+nz*.54,1.27*scale*snug,.8*snug,1.21*scale*snug,0x277541);
+      yield;puff(x+nx*.47,top-1.3,z+nz*.47,1.54*scale*snug,1.86*snug,1.43*scale*snug,0x1c693c);
+      yield;const hang=index===11?rootedVine:index>11?waveVine:trailing;
       yield;hang(x+nx*.81,top,z+nz*.81,nx,nz,length);
       yield;garden(x,top-.05,z,scale,bloom);
       // Smaller clumps along the damp seams read from below the catwalk.
       yield;if(length>4){
         yield;const bx=x+nx*.77,bz=z+nz*.77,by=top-2.3-length*.42;
-        yield;puff(bx,by-.26,bz,1.41,.96,1.25,0x536148,true);
-        yield;puff(bx+.5*nz,by-.79,bz-.5*nx,1.08,.72,1,0x405337,true);
+        yield;puff(bx,by-.26,bz,1.41*snug,.96*snug,1.25*snug,0x536148,true);
+        yield;puff(bx+.5*nz,by-.79,bz-.5*nx,1.08*snug,.72*snug,snug,0x405337,true);
         yield;garden(bx+nx*.4,by,bz+nz*.4,.86,bloom||coralBloom);
         yield;hang(bx+nx*.76,by,bz+nz*.76,nx,nz,length>6?4.7:2.6);
       }

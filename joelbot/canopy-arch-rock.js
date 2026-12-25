@@ -196,6 +196,37 @@ export function* archRock(parent,shelves,ground){
     yield* mass({path:oval(x,z,w,d,x*.7+z),foot,own,core:()=>[x,z],vary:small?.12:.24,recess:small?.26:.4,
       back:Math.min(w,d)*.5,scale:small?.55:.8,top:s=>top+.12*Math.sin(s*.8+x)});
   }
+  // West foot of the south jamb. The courses above stop short of the mouth, so
+  // bonded corner stones close their open ends, root the jamb in the sand and
+  // take the end of the pale kerb. Fixed sizes: the masonry above is unchanged.
+  function cornerStone(x0,x1,z0,z1,y0,y1,slope,tone,col,wave,round=3.2){
+    const cx=(x0+x1)/2,cz=(z0+z1)/2,w=(x1-x0)/2,d=(z1-z0)/2,h=y1-y0,rows=[],n=32;
+    for(let i=0;i<=n;i++){
+      // Close the loop at the back corner, inside the jamb.
+      const a=Math.PI/4+2*Math.PI*(i%n)/n,c=Math.cos(a),q=Math.sin(a);
+      const r=Math.pow(Math.abs(c)**round+Math.abs(q)**round,-1/round)*(1+.018*Math.sin(3*a+wave)+.012*Math.sin(5*a-wave));
+      const bed=.045*Math.sin(a+wave)+.025*Math.sin(2*a-wave);
+      const row=profile.map(([y,relief,light])=>{
+        const inset=.15*(1-relief),z=cz+(d-inset)*r*q;
+        return [cx+(w-inset)*r*c+slope*(z-cz),y0+h*y+bed,z,light*tone];
+      });
+      rows.push([[cx,y0+.03,cz,.44*tone],...row,[cx,y1+.02,cz,.98*tone]]);
+    }
+    skin(rows,col);
+  }
+  // The jamb has no collider here, so fronts stay within a few centimetres of
+  // the old rock face. The plan runs back at LEAN.
+  const LEAN=1.2/4.2;
+  for(const [y0,y1,proud,width,back,front,tone,col,wave,round] of [
+    [19.25,20.66,-.07,1.75,-98.02,-99.29,.94,4,.6,2.3],[20.58,21.86,-.03,1.45,-98.32,-99.18,1,0,2.1],
+    [21.79,22.47,-.05,1.02,-98.45,-99.19,.97,2,3.7,2.5],[22.40,23.69,-.02,1.37,-98.24,-99.22,1.03,5,5.2],
+    [23.62,24.27,.01,1.01,-98.62,-99.50,.96,1,1.3],[24.20,25.12,-.02,1.25,-98.80,-99.71,1,4,4.4],
+  ]){
+    const mid=(front+back)/2,west=143.4+LEAN*(mid+98.7)-proud;
+    yield;cornerStone(west,west+width,front,back,y0,y1,LEAN,tone,palette[col],wave,round);
+  }
+  // Low return stone: the kerb runs into this instead of ending on the jamb.
+  yield;cornerStone(143.50,144.35,-98.40,-97.58,19.7,21.24,.12,.98,palette[2],2.9);
   const geo=new T.BufferGeometry();
   for(const [key,data] of [['position',P],['normal',N],['color',C]])geo.setAttribute(key,new T.Float32BufferAttribute(data,3));
   geo.setIndex(I);

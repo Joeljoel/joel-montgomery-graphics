@@ -259,6 +259,36 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
 
     }
   }
+  // South cheek toe: stepped beds carry the foot of the face past its old square end
+  // and die out one by one against the hall wall. Same material and draw, art only.
+  {
+    const [ax,az]=rim[14],[bx,bz]=rim[15],l=Math.hypot(bx-ax,bz-az);
+    const dx=(bx-ax)/l,dz=(bz-az)/l,nx=-dz,nz=dx,[ex,ez]=stations.at(-1);
+    // [top above water, start, end, reach]; reach stays inside the face's own ledges.
+    const steps=[[.2,-6.2,1.9,1.04],[.66,-5.5,1.6,1.1],[1.22,-4.7,1.3,1.05],[1.72,-3.6,1,1.14],
+      [2.42,-3,.8,1.1],[3.05,-2.2,.55,1.16],[3.9,-1.7,.36,1.08]];
+    const u0=-6.4,columns=36,du=(2.7-u0)/columns,shape=[[0,.17],[.16,.03],[.74,0],[1,.13]];
+    const first=verts.length/3,across=columns+1;
+    const level=(j,u)=>j<0?-.95:steps[j][0]+.075*Math.sin(1.15*u+j*2.1)+.04*Math.sin(2.9*u-j)-.05*Math.max(0,u);
+    steps.forEach(([,from,to,reach],j)=>{
+      const w=1.45+.9*chip(j+90.3);
+      for(const [q,back] of shape)for(let i=0;i<=columns;i++){
+        const u=u0+i*du,c=(u+20)/w+chip(j+60.7),k=Math.floor(c),d=Math.min(c-k,1-c+k)*w;
+        const joint=Math.exp(-((d/.2)**2)),set=chip(k*3.7+j*13.1)-.5;
+        const keep=soft((u-from)/1.3)*soft((to+.09*Math.sin(j*4+q*3)-u)/.42);
+        // Shallower joints past the corner keep the thin end proud of the tiled lip.
+        const front=reach+(.15*set-.09*joint-back)*(1-.55*soft(u/.4+.5));
+        const o=.3+(front-.3)*keep,y=poolY+level(j-1,u)+(level(j,u)-level(j-1,u))*q;
+        verts.push(ex+dx*u+nx*o,y,ez+dz*u+nz*o);
+        uv.push((length+u)/length+.05*(chip(j+44)-.5),(128+384*(y-poolY+.08)/(fall.top-poolY+.08))/512);
+        const shade=(.95+.16*set)*(1-1.7*back)*(1-.24*joint);
+        rockTint.push(shade,shade,shade);
+      }
+    });
+    for(let r=0;r<steps.length*shape.length-1;r++)for(let i=0;i<columns;i++){
+      const a=first+r*across+i,b=a+across;idx.push(a,b,a+1,a+1,b,b+1);
+    }
+  }
   // Weathering crosses the ledges. Vertical salts concentrate beneath
   // the spillway, while the bedding follows each undulating course.
   const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
