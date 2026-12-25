@@ -9,7 +9,7 @@ import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.907.0-dev';
-import {plantedBanks} from './garden-kit.js?v=0.982.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.1087.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.1012.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.742.0-dev';
@@ -21,11 +21,11 @@ import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.760.0-fan1';
 import {waveFall} from './wave-fall.js?v=wave-fall-1';
-import {canopyWater} from './canopy-water.js?v=0.1013.0-dev';
+import {canopyWater} from './canopy-water.js?v=0.1086.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {gapStone} from './gap-stone.js?v=0.468.0-dev';
-import {canopyGrove} from './canopy-grove.js?v=0.993.0-dev';
+import {canopyGrove} from './canopy-grove.js?v=0.1087.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.1073.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
@@ -33,7 +33,7 @@ import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
 import {wheelRearRock} from './wheel-rear-rock.js?v=0.953.0-wheelrear';
 import {westTerrace} from './west-terrace.js?v=0.1002.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev';
-import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1013.0-filmB';
+import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1086.0-filmB';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1073.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.920.0-dev';
@@ -50,7 +50,7 @@ import {palmLawn,raftKerb} from './palm-lawn.js?v=0.969.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.1073.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
-import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.1059.0-dev';
+import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.1086.0-dev';
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
 import {archRock} from './canopy-arch-rock.js?v=0.1081.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.1071.0-dev';
@@ -117,9 +117,9 @@ import {crowdView,viewCamera} from './crowd.js?v=0.960.0-farmatrix';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.622.0-dev';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1019.0-dev';
-import {palm,sunWheelFrame} from './world.js?v=0.1013.0-dev';
-import {sunWheelCars} from './wheel-cars.js?v=0.1013.0-dev';
+import {flume,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1086.0-dev';
+import {palm,sunWheelFrame} from './world.js?v=0.1086.0-worldA';
+import {sunWheelCars} from './wheel-cars.js?v=0.1086.0-dev';
 
 
 
@@ -142,14 +142,23 @@ function retireOwnedArtTree(root){
   root.clear();
 }
 
+// Only the verified immutable pairs of gates and dispatch signs may share
+// their image source. Other signs can be individually painted after label().
+const pairedLabelSources=new Map(),pairedLabelNames=new Set(["BLUE RUSH","SEAFOAM","PALM SLIDE","SERVICE & STAFF ONLY ↑"]);
 function label(parent,text,x,y,z,w,h,bg='#134375',color='#fff6d9'){
-  const image=document.createElement('canvas');image.width=512;image.height=112;
-  const ctx=image.getContext('2d');
-  if(bg){ctx.fillStyle=bg;ctx.fillRect(0,0,512,112)}
-  else{ctx.shadowColor='#341c13';ctx.shadowOffsetY=4;ctx.shadowBlur=3}
-  ctx.fillStyle=color;ctx.font='900 italic 60px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillText(text,256,54,486);
-  const map=new T.CanvasTexture(image);map.colorSpace=T.SRGBColorSpace;
+  const key=pairedLabelNames.has(text)?JSON.stringify([text,bg,color]):null,shared=key&&pairedLabelSources.get(key);
+  let map;
+  if(shared){map=new T.CanvasTexture(shared.data);map.source=shared;}
+  else{
+    const image=document.createElement('canvas');image.width=512;image.height=112;
+    const ctx=image.getContext('2d');
+    if(bg){ctx.fillStyle=bg;ctx.fillRect(0,0,512,112)}
+    else{ctx.shadowColor='#341c13';ctx.shadowOffsetY=4;ctx.shadowBlur=3}
+    ctx.fillStyle=color;ctx.font='900 italic 60px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(text,256,54,486);
+    map=new T.CanvasTexture(image);if(key)pairedLabelSources.set(key,map.source);
+  }
+  map.colorSpace=T.SRGBColorSpace;
   const panel=part(parent,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,side:T.DoubleSide}),x,y,z);
   if(!bg)panel.material.alphaTest=.42;
   panel.castShadow=false;return panel;
@@ -1785,6 +1794,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;raftPanels(live);
   yield;staffGateRock(live);
   yield;palmSteps(live,H.slope,d.staff.steps,O);
+  yield;{
+    const m=live.getObjectByName("Palm River · staff stair");
+    if(m?.geometry.index?.count===76014&&!m.castShadow)void staticSpatialBatchSliced(m,16,"Staff stair cells");
+  }
+
   // Powered lift: a mast and rails on the terrace face, rising from the far bank.
   yield;const L=H.lift,lx=L.x-O;
   yield;const car=group(live,lx,L.low,L.z);
@@ -2099,6 +2113,15 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       for(const child of stage.children)if(child===root||child.name==='Pond floor and growth'||child.name==='Pond island grass')stationaryRoot(child);
       live.add(...stage.children.slice());runs=nextRuns;pondSpineProof=proof;
       shallows.visible=false;quick.geometry.dispose();committed=true;mark('commit and spine proof');
+      // Only the fully fitted opaque Reedwater meshes below have measured
+      // frustum savings; all leaf, island and stone surveys have completed.
+      // Their whole source geometry remains the adaptive fallback.
+      for(const [name,count,size] of [["Shoals_route",105402,32],["Canopy_east",86400,32],["Planting_east",80043,24],["Planting_west",79188,16]]){
+        const m=root.getObjectByName(name);
+        if(m?.parent===root&&m.geometry.index?.count===count&&!m.castShadow)
+          void staticSpatialBatchSliced(m,size,"Reedwater settled cells");
+      }
+
     })().catch(error=>{if(trace)trace.failures.push({name:'Reedwater staged install',error:String(error).slice(0,120)});console.warn('Keeping procedural Reedwater',error)})
       .finally(()=>{if(!committed)stage.clear();if(trace)trace.pending--;if(loads){loads.pending--;loads.done++}});
   },'reedwater-feedrim-1');
@@ -4613,7 +4636,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
       yield;slab.setIndex(rest);
     }
-    yield;gapBanks(live,d);
+    yield;const settledGapBanks=gapBanks(live,d);
+    yield;if(settledGapBanks?.geometry.index?.count===94416&&!settledGapBanks.castShadow)
+      void staticSpatialBatchSliced(settledGapBanks,24,"Gap ledge cells");
 
     yield;const path=d.palm.path,x=path.x-O,z=path.z,plazaEnd=x+path.w/2+2;
     yield;const approach=new T.Shape([
@@ -9935,7 +9960,17 @@ function* dressWheelPlaza(parent,W,S,O,pavers,summitFurniture,d,wheelCore,wheelC
       if(!Number.isInteger(cutoff)||cutoff<=0||upper.geometry.index||
          cutoff>=upper.geometry.attributes.position.count)return;
       g.add(model);
-      upper.geometry.setDrawRange(0,cutoff);trimSettledTerrace(upper,cutoff);
+      upper.geometry.setDrawRange(0,cutoff);
+      // Once the permanently replaced tail has been removed, the remaining
+      // prefix is the complete settled terrace mesh. Preserve that exact
+      // buffer and allow the existing adaptive culling to treat it as cells.
+      void trimSettledTerrace(upper,cutoff)?.then(()=>{
+        if(upper.name==="West terrace · planted sandstone"&&upper.geometry.attributes.position.count===117072&&
+           !upper.geometry.index&&upper.geometry.drawRange.start===0&&upper.geometry.drawRange.count===117072){
+          upper.geometry.setDrawRange(0,Infinity);
+          void staticSpatialBatchSliced(upper,16,"West terrace cells");
+        }
+      });
       // The turn replaces the procedural core for good: release its baked geometry.
       wheelCore.visible=false;wheelCore.removeFromParent();
       if(wheelCoreBake?.parent===wheelCore)wheelCoreBake.geometry.dispose();

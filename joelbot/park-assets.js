@@ -24,6 +24,35 @@ async function modelBuffer(name){
     return raw;
   }catch{return null;}
 }
+// These three existing foliage kits embed the same immutable PNG. Verify
+// the actual encoded bytes (not merely a filename or a visual similarity)
+// before sharing its decoded Source. Keep every Texture sampler and map
+// object, UV transform, material, and missing-asset fallback independent.
+const gardenAtlasNames={Forest:"Forest",Grove:"Grove",Gardens:"Nursery"};
+let gardenAtlas=null;
+async function shareGardenAtlas(name,gltf){
+  const expected=gardenAtlasNames[name];if(!expected)return;
+  try{
+    const parser=gltf.parser,images=parser?.json?.images;
+    if(images?.length!==1||images[0].name!==expected||images[0].mimeType!=="image/png"||
+       !Number.isInteger(images[0].bufferView))return;
+    const bytes=new Uint8Array(await parser.getDependency("bufferView",images[0].bufferView));
+    if(bytes.length!==68904)return;
+    const maps=new Set();gltf.scene.traverse(o=>{
+      if(!o.isMesh)return;
+      for(const m of Array.isArray(o.material)?o.material:[o.material])
+        if(m?.map?.name===expected)maps.add(m.map);
+    });
+    if(maps.size!==1)return;
+    const t=[...maps][0],image=t.image;
+    if(typeof ImageBitmap==="undefined"||!(image instanceof ImageBitmap)||image.width!==256||image.height!==256)return;
+    const key=[t.wrapS,t.wrapT,t.minFilter,t.magFilter,t.anisotropy,t.format,t.type,t.colorSpace,t.generateMipmaps,t.flipY,t.premultiplyAlpha,t.unpackAlignment,t.internalFormat].join("/");
+    if(!gardenAtlas){gardenAtlas={bytes:bytes.slice(),source:t.source,image,key};return}
+    if(gardenAtlas.key!==key||gardenAtlas.source.data!==gardenAtlas.image||
+       !bytes.every((v,i)=>v===gardenAtlas.bytes[i]))return;
+    t.source=gardenAtlas.source;
+  }catch{/* Any unsupported or changed art keeps its original texture. */}
+}
 export async function parkAsset(name, install, revision){
   loads.pending++;
   try {
@@ -34,7 +63,9 @@ export async function parkAsset(name, install, revision){
     const packed=packMode?await modelBuffer(name):null;
     let gltf;
     if(packed){try{gltf=await loader.parseAsync(packed,new URL('.',url).href)}catch{}}
-    const {scene}=gltf??await loader.loadAsync(url.href);
+    gltf??=await loader.loadAsync(url.href);
+    const {scene}=gltf;
+    if(gardenAtlasNames[name])await shareGardenAtlas(name,gltf);
     // Let requests/decode overlap construction, but never install into a partial park.
     if(globalThis.__parkBuildGate)await globalThis.__parkBuildGate;
     scene.name=name+' asset';

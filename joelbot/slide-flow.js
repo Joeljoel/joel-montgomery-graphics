@@ -36,16 +36,28 @@ const films=new Map();
 // Different cache-busted importers retain their own texture objects and clocks.
 // The generated image bytes alone are immutable and identical.
 const imageKey=Symbol.for("joelbot.slide-film-images.1"),images=globalThis[imageKey]??=new Map();
+// Keep the Texture and animated transform/clock per importer. Only the
+// immutable image source is interned, so matching WebGL samplers can reuse
+// their GPU texture allocation rather than uploading the same canvas again.
+const sourceKey=Symbol.for("joelbot.slide-film-sources.1"),sources=globalThis[sourceKey]??=new Map();
+function shareFilmSource(key,map){
+  const source=sources.get(key),data=map.source.data;
+  if(source&&(source.data===data||key==="summit"&&source.data?.data===data?.data&&
+      source.data.width===data.width&&source.data.height===data.height))map.source=source;
+  else sources.set(key,map.source);
+  return map;
+}
+
 export function filmMap(key){
   if(key==='palm')key='summit';
   if(films.has(key))return films.get(key);
   if(key==='summit'){
-    const map=rippleField();
+    const map=shareFilmSource(key,rippleField());
     films.set(key,map);
     return map;
   }
   const cached=images.get(key);
-  if(cached){const map=new T.CanvasTexture(cached);map.colorSpace=T.SRGBColorSpace;map.wrapT=T.RepeatWrapping;films.set(key,map);return map;}
+  if(cached){const map=shareFilmSource(key,new T.CanvasTexture(cached));map.colorSpace=T.SRGBColorSpace;map.wrapT=T.RepeatWrapping;films.set(key,map);return map;}
   const c=document.createElement('canvas'),w=c.width=256,h=c.height=768;
   const center='#70ddff83';
   const g=c.getContext('2d'),wash=g.createLinearGradient(0,0,w,0);
@@ -82,7 +94,7 @@ export function filmMap(key){
     }
   }
   images.set(key,c);
-  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapT=T.RepeatWrapping;
+  const map=shareFilmSource(key,new T.CanvasTexture(c));map.colorSpace=T.SRGBColorSpace;map.wrapT=T.RepeatWrapping;
   films.set(key,map);return map;
 }
 

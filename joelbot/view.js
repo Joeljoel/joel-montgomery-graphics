@@ -12,7 +12,7 @@ import {wonderAt} from './opening-montage.js?v=0.1054.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.742.0-dev';
-import {disturbFilm} from './slide-flow.js?v=0.1013.0-filmC';
+import {disturbFilm} from './slide-flow.js?v=0.1086.0-filmC';
 import {moveTrails} from './motion.js?v=0.863.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1054.0-dev';
@@ -308,10 +308,10 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1082.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1087.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
-import {landView} from './world.js?v=0.1019.0-dev';
-import {slideParkView} from './demo.js?v=0.1019.0-dev';
+import {landView} from './world.js?v=0.1086.0-worldB';
+import {slideParkView} from './demo.js?v=0.1086.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.

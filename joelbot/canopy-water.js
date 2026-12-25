@@ -1,7 +1,7 @@
 // Canopy shares the flumes' small mipmapped ripple field, never their clock.
 // The vertex data comes from the *existing* river bed and current grid.
 import * as T from './vendor/three.module.min.js';
-import {filmMap} from './slide-flow.js?v=0.1013.0-filmA';
+import {filmMap} from './slide-flow.js?v=0.1086.0-filmA';
 
 export function canopyWater(parent,cn,fall,origin){
   const G=cn.geom,P=G.plateau,grid=G.grid,level=G.levels.water;
