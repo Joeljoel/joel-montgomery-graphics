@@ -1,4 +1,4 @@
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1095.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1197.0-dev';
 import {courtTide,COURT_LEVEL,COURT_REACH} from './canopy-water.js?v=0.1129.0-dev';
 import {bedMarks} from './bed-marks.js?v=0.173.0-dev';
 // Pre-refill finishes only. The river bed and the spillway share the playable
@@ -95,10 +95,8 @@ export function* dryCanopy(live,cn,fall,poolY,rim,pool){
         .replace('#include <specularmap_fragment>','#include <specularmap_fragment>\nspecularStrength*=1.+immersed*.6;');
     };
   }
-  let terrain,wet,dry;
   function prepare(geo){
-
-    terrain=geo;wet=geo.attributes.color;dry=wet.clone();
+    const wet=geo.attributes.color,dry=wet.clone();
     const pos=geo.attributes.position,sand=new T.Color(0xeac992),damp=new T.Color(0x926d4e);
     for(let i=0;i<pos.count;i++){
       const x=pos.getX(i),z=pos.getZ(i),y=pos.getY(i),lane=channelAt(x,z);

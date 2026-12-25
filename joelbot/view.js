@@ -26,7 +26,7 @@ import * as T from './vendor/three.module.min.js';
 import {splashSky} from './splash-sky.js?v=0.828.0-dev-hub1';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.1095.0-dev';
+import {playerArt} from './player-art.js?v=0.1197.0-dev';
 import {deathView} from './death-view.js?v=0.834.0-dev';
 import {robot,part,ring,rod,bake} from './models.js?v=0.1182.0-dev-robot';
 // Share the same immutable patrol kit loader used by the park and opening cuts.
@@ -316,7 +316,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177-banks1178-upload1179-gear1180-fixedindex1181-modelindex1182-basinindex1183-divide1184-wavefall1187-dividetrim1188-tight1189-shadowindex1190-staticroots1191-fountain1192';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177-banks1178-upload1179-gear1180-fixedindex1181-modelindex1182-basinindex1183-divide1184-wavefall1187-dividetrim1188-tight1189-shadowindex1190-staticroots1191-fountain1192-fixtureindex1193-borelight1194-canopydist1195-terrainindex1196-spatialslices1197';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1120.0-worldB-rail1163';
 import {slideParkView} from './demo.js?v=0.1120.0-dev-rail1163';

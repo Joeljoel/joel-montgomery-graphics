@@ -1,5 +1,5 @@
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
-import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1095.0-dev';
+import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1197.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.1087.0-gardenatlas';

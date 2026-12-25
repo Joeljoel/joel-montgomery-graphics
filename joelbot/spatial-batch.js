@@ -5,6 +5,12 @@ import * as T from './vendor/three.module.min.js';
 // vertex buffers: only small per-cell index buffers and tight bounds are new.
 // Both the main camera and the actual sun cameras cull these independently.
 export function spatialBatch(source,label,cell=32,world=false){
+  const build=spatialBatchSteps(source,label,cell,world);
+  for(;;){const next=build.next();if(next.done)return next.value}
+}
+// Startup callers can yield through the exact same partition, preserving
+// order, source buffers and fallback visibility until every cell is ready.
+export function* spatialBatchSteps(source,label,cell=32,world=false){
   const original=source?.geometry,parent=source?.parent;
   if(!original||!parent||original.groups.length||source.isInstancedMesh||
      Array.isArray(source.material)||source.material.transparent||original.morphAttributes.position?.length||
@@ -13,6 +19,7 @@ export function spatialBatch(source,label,cell=32,world=false){
   const count=original.index?.count??p?.count??0;
   if(!p||count<9000||count%3)return null;
   original.computeBoundingSphere();
+  yield;
   const sourceRadius=original.boundingSphere.radius;
   const root=new T.Group();root.name=label;root.position.copy(source.position);
   root.quaternion.copy(source.quaternion);root.scale.copy(source.scale);
@@ -25,6 +32,7 @@ export function spatialBatch(source,label,cell=32,world=false){
   // a cell, so avoid rebuilding its string key unless the cell changes.
   let lastX=NaN,lastZ=NaN,b=null;
   for(let i=0;i<count;i+=3){
+    if(i%1536===0)yield;
     const ia=at(i),ib=at(i+1),ic=at(i+2);
     const ax=p.getX(ia),ay=p.getY(ia),az=p.getZ(ia),bx=p.getX(ib),by=p.getY(ib),bz=p.getZ(ib),cx=p.getX(ic),cy=p.getY(ic),cz=p.getZ(ic);
     mid.set((ax+bx+cx)/3,(ay+by+cy)/3,(az+bz+cz)/3);
@@ -42,6 +50,7 @@ export function spatialBatch(source,label,cell=32,world=false){
   }
   if(cells.size<2)return null;
   for(const [key,b] of cells){
+    yield;
     const g=new T.BufferGeometry();
     for(const [name,a] of Object.entries(original.attributes))g.setAttribute(name,a);
     g.setIndex(b.indices);
@@ -115,8 +124,12 @@ async function spatialBatchDeferred(source,label,cell,world,yieldSlice,positionV
 const staticRoots=new Set();
 // Explicit registrations only, for authored stationary scenery. No dynamic LOD groups.
 export function staticSpatialBatch(mesh,cell=32){
+  const build=staticSpatialBatchSteps(mesh,cell);
+  for(;;){const next=build.next();if(next.done)return next.value}
+}
+export function* staticSpatialBatchSteps(mesh,cell=32){
   if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version)return null;
-  const root=spatialBatch(mesh,(mesh.name||"Scenery")+" cells",cell,true);
+  const root=yield* spatialBatchSteps(mesh,(mesh.name||"Scenery")+" cells",cell,true);
   if(root)staticRoots.add(root);return root;
 }
 // Late-installed static assets remain visible as whole meshes until their

@@ -14,6 +14,21 @@ export function indexStaticStone(mesh,maxVertices=100000,minSaved=256000){
   const owner=mesh.parent;if(!owner)return;
   tail=tail.then(()=>pack(mesh,g,owner,null,minSaved)).catch(error=>console.warn('Keep original static stone',error));
 }
+// Explicitly fitted, completed scenery fixtures which are too small for the
+// general stone index threshold. Each has a private immutable vertex buffer.
+export function indexSmallFixed(mesh){
+  const g=mesh?.geometry,p=g?.attributes.position,owner=mesh?.parent;
+  if(!owner||!g||!p||g.index||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||
+     Object.keys(g.morphAttributes).length||p.count%3)return;
+  const allowed=(mesh.name==='Sandstone · Canopy spill backing and lagoon shelves'&&p.count===20148)||
+    (mesh.name==='Sandstone · Canopy linked arch · rock shelves only'&&p.count===8928)||
+    (owner.name==='Palm tower frame'&&p.count===9744)||
+    (owner.name==='Palm station rail and roof'&&p.count===14184);
+  if(!allowed)return;
+  const trace=globalThis.__assetTrace;if(trace)trace.pending++;
+  tail=tail.then(()=>pack(mesh,g,owner,null,100000)).catch(error=>console.warn('Keep original fixed fixture',error)).finally(()=>{if(trace)trace.pending--});
+  return tail;
+}
 // Whole source and exact spatial cells share one immutable vertex buffer.
 // Prepare a replacement without changing live draws; remap each cell's
 // existing index sequence, then commit all geometries together.
@@ -51,6 +66,19 @@ export function compactSettledDivide(mesh,root){
   tail=tail.then(()=>pack(mesh,g,owner,root,200000,i,true)).catch(error=>console.warn('Keep original settled Divide',error)).finally(()=>{if(trace)trace.pending--});
   return tail;
 }
+// The source and spatial cells of these two entirely installed fixed
+// terrain sheets share all original attributes. Retire unused vertices
+// only after the exact partition was completed.
+export function compactSettledTerrain(mesh,root){
+  const g=mesh?.geometry,p=g?.attributes.position,i=g?.index;
+  if(!mesh?.parent||!((mesh.name==='Canopy Court terrain'&&p?.count===27400&&i?.count===127584)||
+     (mesh.name==='WestOutcrop'&&p?.count===24078&&i?.count===119064))||
+     root?.spatialSource!==mesh||root.parent!==mesh.parent||root.userData.spatialTriangles*3!==i.count||
+     g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||Object.keys(g.morphAttributes).length)return Promise.resolve(false);
+  const owner=mesh.parent,trace=globalThis.__assetTrace;if(trace)trace.pending++;
+  tail=tail.then(()=>pack(mesh,g,owner,root,120000,i,true)).catch(error=>console.warn('Keep original terrain',error)).finally(()=>{if(trace)trace.pending--});
+  return tail.then(()=>mesh.geometry!==g);
+}
 async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,referencedOnly=false){
   const N=g.attributes.position.count,attrs=Object.entries(g.attributes),versions=attrs.map(([,a])=>a.version);
   const sourceVersion=sourceIndex?.version;
@@ -62,8 +90,10 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
   const valid=()=>validCells()&&mesh.parent===owner&&mesh.geometry===g&&g.index===sourceIndex&&sourceIndex?.version===sourceVersion&&g.drawRange.start===0&&g.drawRange.count===Infinity&&
     !g.groups.length&&attrs.every(([key,a],i)=>g.attributes[key]===a&&a.version===versions[i]);
   if(!valid())return;
-  if(attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.count!==N||![1,4].includes(a.array.BYTES_PER_ELEMENT)))return;
-  const A=attrs.map(([key,a])=>({key,a,raw:a.array.BYTES_PER_ELEMENT===4?new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length):new Uint8Array(a.array.buffer,a.array.byteOffset,a.array.byteLength),stride:a.itemSize}));
+  const widths=mesh.name==='WestOutcrop'&&referencedOnly?[1,2,4]:[1,4];
+  if(attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.count!==N||!widths.includes(a.array.BYTES_PER_ELEMENT)))return;
+  const rawType=a=>a.BYTES_PER_ELEMENT===4?Uint32Array:a.BYTES_PER_ELEMENT===2?Uint16Array:Uint8Array;
+  const A=attrs.map(([key,a])=>({key,a,raw:new (rawType(a.array))(a.array.buffer,a.array.byteOffset,a.array.length),stride:a.itemSize}));
   let clock=performance.now();
   async function slice(){await pause();clock=performance.now();return valid()}
   if(!await slice())return;
@@ -97,7 +127,7 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
   if(!await slice())return;
   const next=new T.BufferGeometry();next.name=g.name;next.userData={...g.userData};
   for(const {key,a,raw,stride} of A){
-    const copy=new a.array.constructor(n*a.itemSize),dst=copy.BYTES_PER_ELEMENT===4?new Uint32Array(copy.buffer):new Uint8Array(copy.buffer);
+    const copy=new a.array.constructor(n*a.itemSize),dst=new (rawType(copy))(copy.buffer);
     for(let i=0;i<n;i++){
       if(i%512===0&&performance.now()-clock>=4&&!await slice())return;
       const j=rep[i]*stride;for(let k=0;k<stride;k++)dst[i*stride+k]=raw[j+k];

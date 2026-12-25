@@ -1,4 +1,4 @@
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1095.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1197.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
 import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1095.0-dev';
 import {staffCorner,staffCornerBloom} from './staff-corner-bloom.js?v=0.907.0-staffcorner1';

@@ -3,7 +3,7 @@ import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {bake} from './models.js?v=0.10.0';
-import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.792.0-dev';
+import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.1195.0-dev';
 import {courtBed,courtStyle,entryBed,entryFern,entryTint} from './entry-fern.js?v=0.880.0-dev';
 import {clumpShrub,courtShrub} from './canopy-shrub.js?v=0.882.0-dev';
 import {broadLayout,broadleaf} from './canopy-broadleaf.js?v=0.989.0-dev';

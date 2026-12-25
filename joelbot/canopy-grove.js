@@ -2,7 +2,7 @@ import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.1087.0-gardenatlas';
 import {bake} from './models.js?v=0.10.0';
-import {blendPair,canopyTiers} from './canopy-lod.js?v=0.792.0-dev';
+import {blendPair,canopyTiers} from './canopy-lod.js?v=0.1195.0-dev';
 import {entryLip,lipLeaves} from './entry-crest.js?v=0.929.0-dev';
 import {forestCrown} from './forest-crown.js?v=0.992.0-dev';
 

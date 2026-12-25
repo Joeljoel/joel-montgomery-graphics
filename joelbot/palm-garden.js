@@ -1,4 +1,4 @@
-import {cliffGarden} from './cliff-garden.js?v=0.1137.0-dev';
+import {cliffGarden} from './cliff-garden.js?v=0.1197.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 // Local Palm River scenery. Sweep each rock face as one sectioned surface.

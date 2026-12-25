@@ -1,9 +1,10 @@
+import {compactSettledTerrain} from './exact-static-index.js?v=0.1196.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {cradleBounds,makeBlockedRay} from './cradle-bounds.js?v=0.891.0-dev';
 import {tuckGapEnd} from './wheel-east-rock.js?v=0.801.0-dev';
 import {carveEastPipe} from './east-pipe-rock.js?v=0.919.0-dev';
 import {carveEastWall} from './east-wall-rock.js?v=0.924.0-dev';
-import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.1095.0-dev';
+import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.1197.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -200,7 +201,7 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         if(!final)carveEastWall(g);
         live.add(outcrop);
         if(final&&position.count===24078&&g.index?.count===119064&&!position.version)
-          void staticSpatialBatchSliced(outcrop,32,"WestOutcrop cells");
+          void staticSpatialBatchSliced(outcrop,32,"WestOutcrop cells").then(root=>compactSettledTerrain(outcrop,root));
         // The old gap bank was intentionally folded to a single point
         // when gap-banks.js replaced it. After the validated WestOutcrop
         // takes over the Wave_Wall span, every remaining triangle is

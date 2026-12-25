@@ -2,17 +2,22 @@
 // rays through a conservative wave patch box, require both ends of the
 // ray segment between two horizontal planes inside cells of a continuous
 // upward-wound terrain sheet, strictly below/above those planes.
-export function waveTerrainCover(land,cells,{x0,z0,nx,nz,quads}){
+export function waveTerrainCover(land,cells,{x0,z0,nx,nz,quads,gridPosition=null}){
   const g=land.geometry,p=g.attributes.position,ix=g.index,mat=land.material,pv=p.version,iv=ix.version,compile=mat.onBeforeCompile;
+  // At reconstruction after exact compaction, gridPosition is the original
+  // authored regular grid. It supplies only the same proof bands; runtime
+  // identity checks below still certify the actual installed source and cells.
+  let grid=gridPosition||p;gridPosition=null;
   const X=55,Z=-24,W=36,D=45,S=W+1,low=new Float32Array(W*D),high=new Float32Array(W*D);
   low.fill(-Infinity);high.fill(Infinity);
   for(let j=0;j<D;j++)for(let i=0;i<W;i++){
     const x=X+i,z=Z+j,r=x-x0,t=z-z0;if(r<0||t<0||r>=nx-1||t>=nz-1||!quads[t*(nx-1)+r])continue;
     const a=t*nx+r,b=a+1,c=a+nx,e=c+1;
-    if(p.getX(a)!==x||p.getZ(a)!==z||p.getX(b)!==x+1||p.getZ(b)!==z||p.getX(c)!==x||p.getZ(c)!==z+1||p.getX(e)!==x+1||p.getZ(e)!==z+1)continue;
-    low[j*W+i]=Math.min(p.getY(a),p.getY(b),p.getY(c),p.getY(e));
-    high[j*W+i]=Math.max(p.getY(a),p.getY(b),p.getY(c),p.getY(e));
+    if(grid.getX(a)!==x||grid.getZ(a)!==z||grid.getX(b)!==x+1||grid.getZ(b)!==z||grid.getX(c)!==x||grid.getZ(c)!==z+1||grid.getX(e)!==x+1||grid.getZ(e)!==z+1)continue;
+    low[j*W+i]=Math.min(grid.getY(a),grid.getY(b),grid.getY(c),grid.getY(e));
+    high[j*W+i]=Math.max(grid.getY(a),grid.getY(b),grid.getY(c),grid.getY(e));
   }
+  grid=null;
   const bands=[];
   for(let span=.5;span<=4.5;span+=.5)for(let l=16.5;l+span<=21.5;l+=.5){
     const h=l+span,table=new Uint16Array(S*(D+1));let count=0;
