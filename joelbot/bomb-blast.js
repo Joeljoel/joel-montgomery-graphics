@@ -33,6 +33,9 @@ const CHIPS=[[1,.2,-.6],[-.8,.5,-.5],[-.1,-.9,-.2],[0,.1,.9]];
 
 function blast(scene,size){
   const root=new T.Group();root.name='Bomb blast';root.visible=false;scene.add(root);
+  // Pooled blasts have no visible descendants while hidden. Resume the
+  // ordinary complete world update whenever a real event wakes the pool.
+  root.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force)};
   const flash=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));root.add(flash);
   const puffs=PUFFS.map(([c,x,y,z,r,delay])=>{
     const m=new T.Mesh(ballGeo,new T.MeshBasicMaterial({color:c,transparent:true,depthWrite:false}));

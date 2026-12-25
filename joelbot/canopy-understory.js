@@ -6,6 +6,7 @@ import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.
 import {courtBed,courtStyle,entryBed,entryFern,entryTint} from './entry-fern.js?v=0.880.0-dev';
 import {clumpShrub,courtShrub} from './canopy-shrub.js?v=0.882.0-dev';
 import {broadLayout,broadleaf} from './canopy-broadleaf.js?v=0.989.0-dev';
+import {restLayout,restTree} from './canopy-rest-tree.js?v=0.1048.0-dev';
 
 // v0.429 Canopy Court understory: ferns, broadleaf aroids, shrubs, sedge and ginger tufts, plus a buttressed shade
 // tree, from the Blender kit Understory.glb (source ../Joelbot/canopy-foliage429/build.py, Understory.blend).
@@ -91,10 +92,12 @@ export function canopyUnderstory(live){
           if(performance.now()-started>=5)await yieldSlice();
           q.setFromEuler(e.set(0,it.yaw,0));p.set(it.x,it.y,it.z);s.set(it.sx,it.sy,it.sz);m.compose(p,q,s);
           if(TREES[it.key]){
-            if(!trees.has(it.key))trees.set(it.key,[]);
+            // The shade tree in the rest pavilion planter has its own trunk, so it is a row of its own.
+            const kind=it.key==='Shade'&&it.src==='rest'&&restLayout(src.Shade.geometry)?'Rest':it.key;
+            if(!trees.has(kind))trees.set(kind,[]);
             // A restrained hue and value shift, steady for each position.
             const hue=Math.sin(it.x*.71+it.z*1.37),tone=Math.cos(it.x*.43-it.z*.59);
-            trees.get(it.key).push({matrix:m.clone(),color:new T.Color(1+.13*hue,1+.07*tone,1-.09*hue)});
+            trees.get(kind).push({matrix:m.clone(),color:new T.Color(1+.13*hue,1+.07*tone,1-.09*hue)});
             continue;
           }
           const tier=it.src==='hedge'?'hedge':'low',id=tier+':'+Math.floor(it.x/CELL)+','+Math.floor(it.z/CELL);
@@ -110,9 +113,10 @@ export function canopyUnderstory(live){
         const kit=new T.Group();kit.name='Canopy understory';
         tiers=canopyTiers(kit,BAND);
         const blend=blendPair(material,BAND),slide=slidingTree(material,BAND);
-        for(const [key,items] of trees){
+        for(const [kind,items] of trees){
           if(performance.now()-started>=5)await yieldSlice();
-          tiers.add({name:'Understory '+key,near:key==='Broad'&&broadLayout(src.Broad.geometry)?broadleaf(src.Broad.geometry):src[key].geometry,far:src[key+'Far'].geometry,material,
+          const rest=kind==='Rest',key=rest?'Shade':kind;
+          tiers.add({name:'Understory '+(rest?'Rest Shade':key),near:rest?restTree(src.Shade.geometry):key==='Broad'&&broadLayout(src.Broad.geometry)?broadleaf(src.Broad.geometry):src[key].geometry,far:src[key+'Far'].geometry,material,
             blend:SLIDES.includes(key)?slide:blend,items,casts:true});
         }
         const batch=(parts,mat,name)=>{

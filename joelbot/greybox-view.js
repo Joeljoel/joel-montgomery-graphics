@@ -83,7 +83,8 @@ import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.948.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.986.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
-import {canopyUnderstory} from './canopy-understory.js?v=0.1046.0-dev';
+import {hubFlumeRock} from './hub-flume-rock.js?v=0.1052.0-dev';
+import {canopyUnderstory} from './canopy-understory.js?v=0.1048.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.792.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.745.0-dev';
@@ -7093,7 +7094,12 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;extra.root.visible=false;
   yield;const lip=d.orange.next.path(1);
   // Cinematic extras never join the playable patrols or the guest simulation.
-  yield;const rush=group(live),escape=group(live);rush.name='Opening entrance enemy rush';escape.name='Opening scripted evacuation';
+  // Their hidden hierarchies are not submitted, so do not keep traversing
+  // hundreds of already-created cutscene joints during ordinary play.
+  // Explicit world queries still use the original updateWorldMatrix method.
+  function sleepOpeningExtra(root){root.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force)};return root}
+  yield;sleepOpeningExtra(extra.root);
+  yield;const rush=sleepOpeningExtra(group(live)),escape=sleepOpeningExtra(group(live));rush.name='Opening entrance enemy rush';escape.name='Opening scripted evacuation';
   // Reverse-angle set dressing, clear of both files of runners.
   yield;const pass=group(live),facet=new T.DodecahedronGeometry(1);
   yield;for(const side of [-1,1])for(let i=0;i<7;i++){
@@ -7110,7 +7116,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   }
   yield;bake(pass);
   yield;let runners,panic,pursuit,storeCast,hallCast,fountainPatrol,gapPatrol;
-  yield;const waterPanic=group(live);yield;waterPanic.name="Opening hub enemy groups";
+  yield;const waterPanic=sleepOpeningExtra(group(live));yield;waterPanic.name="Opening hub enemy groups";
   // Local plaza positions and reaction delays. Curve around the fountain
   // before heading for the counters. Only Swim Supplies has a walk-in door.
   function scatter(){
@@ -9036,8 +9042,9 @@ function canyonGateView(live,d){
   const bolt=(g,x,y,z)=>part(g,new T.CylinderGeometry(.086,.086,.055,7),0x9292a0,x,y,z).rotation.x=Math.PI/2;
   function stone(g,x,y,z,w,h,l,c,turn){
     const m=part(g,new T.DodecahedronGeometry(1),c,x,y,z);
-    m.scale.set(w,h,l);m.rotation.y=turn;
+    m.scale.set(w,h,l);m.rotation.y=turn;return m;
   }
+  const flumeLumps=[];
   // Grounded ramp under the gates, flush with the whole diagonal seam.
   for(const [a,b] of [[45,53],[53,61]]){
     const h=C.height(a),k=C.height(b),rise=k-h;
@@ -9058,14 +9065,18 @@ function canyonGateView(live,d){
     // The stepped buttresses nest into the green plaza wall.
     for(let j=0;j<3;j++){
       const x=side*(8.35+j*2.68),z=46.3-j*.58;
-      for(let k=0;k<4-j;k++)
-        stone(fixed,x+side*.25*k,8.7+2.98*k,z,2.64-.19*k,2.6,2.36,rock[k],j*.8+.15*k);
+      for(let k=0;k<4-j;k++){
+        const lump=stone(fixed,x+side*.25*k,8.7+2.98*k,z,2.64-.19*k,2.6,2.36,rock[k],j*.8+.15*k);
+        if(side<0)flumeLumps.push(lump);
+      }
       for(let k=0;k<6;k++){
         const leaf=part(fixed,new T.OctahedronGeometry(1),k%2?0x96bc40:0x438447,x+.55*Math.cos(k),9,z-2+.35*Math.sin(k));
         leaf.scale.set(.37,1.28,.3);leaf.rotation.z=Math.cos(k)*.87;
       }
     }
   }
+  // The runout side of the gate meets the layered cliff: fitted ledges inside the old lumps.
+  hubFlumeRock(root,flumeLumps);
   const leaves=[];
   for(const side of [-1,1]){
     const leaf=group(root,side*half,base,hinge);

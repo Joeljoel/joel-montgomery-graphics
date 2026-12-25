@@ -2,7 +2,7 @@ import {backupFinish} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 import {loadCarrier} from './canopy-boss-art.js?v=0.634.0-dev';
 import {carrierSteps} from './carrier-steps.js?v=0.634.0-dev';
-import {bombBlasts} from './bomb-blast.js?v=0.634.0-dev';
+import {bombBlasts} from './bomb-blast.js?v=0.1050.0-dev';
 import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
 import {wreckFx} from './canopy-boss-wreck.js?v=0.558.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages and bombs.
@@ -58,6 +58,10 @@ const puffTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64
 
 function buildBoss(scene,v){
   const root=group(scene);root.name='Canopy boss '+v.name;
+  // The encounter owns state, not this presentation hierarchy. Hidden rigs
+  // submit no geometry; visible roots update normally, including the first
+  // frame after activation. Explicit updateWorldMatrix queries are untouched.
+  root.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force)};
   const body=group(root);
   const legs=[];
   for(const [x,z] of [[-1.9,-1.1],[1.9,-1.1],[-1.9,1.2],[1.9,1.2]]){

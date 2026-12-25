@@ -5,7 +5,7 @@ import * as T from './vendor/three.module.min.js';
 import {group,part,box,rod,ball,ring} from './models.js?v=0.386.0-dev';
 
 import {parkAsset} from './park-assets.js?v=0.261.0-dev';
-import {bombBlasts} from './bomb-blast.js?v=0.634.0-dev';
+import {bombBlasts} from './bomb-blast.js?v=0.1050.0-dev';
 import {throwerBomb} from './thrower-bomb.js?v=0.701.0-dev';
 import {glbFace,pixelVisor} from './enemy-face.js?v=0.323.0-dev';
 
