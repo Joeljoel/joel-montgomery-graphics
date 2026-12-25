@@ -4,7 +4,7 @@ import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 // Fitted sandstone for the tutorial entry corridor, from the spawn wall round to the dive screen, and down both
 // sides of the lane to the arena arch.
 // The authored walls were one 20 m sheet per side with a stretched photo and the same shallow waves end to end,
-// and flat quads on the jambs. Those sheets are lifted out of TutorialEntry and laid again as separate ledges.
+// and flat quads on the jambs. Those sheets are left out of TutorialEntry and laid here as separate ledges.
 // Every stone stays inside the two metre wall, behind the plane the player and camera collide with. The painted
 // plinth, boards, gate, seating, shadow silhouette and collision are the originals.
 const FOOT=9.55,TOP=29.6,BACK=.52,SINK=.6,STEP=.6,LAP=.28,R=.9;
@@ -12,36 +12,27 @@ const clamp=(t,a=0,b=1)=>Math.max(a,Math.min(b,t)),smooth=t=>{t=clamp(t);return 
 
 // Straight faces run with the rock on the left hand: outward = (-tz, tx). Ends tuck behind the next wall.
 const straight=(x,z,tx,tz,length)=>({length,bends:[],at:(s,w)=>[x+tx*s-tz*w,z+tz*s+tx*w]});
-// The dive leg and the north side are one run, so the beds carry round the outer corner at (116,124).
-const LEG=124-R-101.4,ARC=R*Math.PI/2;
-const north={length:LEG+ARC+194.6-116-R,bends:[LEG,LEG+ARC/2,LEG+ARC],at(s,w){
-  if(s<=LEG)return [116-w,101.4+s];
-  if(s>=LEG+ARC)return [116+R+s-LEG-ARC,124+w];
-  const a=(s-LEG)/R;return [116+R-(R+w)*Math.cos(a),124-R+(R+w)*Math.sin(a)];
+// The east side of the dive leg and approach, and the north side of the training arm, are one run, so the beds
+// carry round the outer corner at (7,152).
+const FROM=124.4,LEG=152-R-FROM,ARC=R*Math.PI/2;
+const north={length:LEG+ARC+85.6-7-R,bends:[LEG,LEG+ARC/2,LEG+ARC],at(s,w){
+  if(s<=LEG)return [7-w,FROM+s];
+  if(s>=LEG+ARC)return [7+R+s-LEG-ARC,152+w];
+  const a=(s-LEG)/R;return [7+R-(R+w)*Math.cos(a),152-R+(R+w)*Math.sin(a)];
 }};
-// South side of the lane. It laps the last of the west wall, turns the jamb at (102,113) and dies behind the arch.
-const TURN=.5,WRAP=1.5,BEND=TURN*Math.PI/2;
-const lane={length:WRAP+BEND+102-TURN-73.4,bends:[WRAP,WRAP+BEND/2,WRAP+BEND],at(s,w){
-  if(s<=WRAP)return [102+w,113+TURN+WRAP-s];
-  if(s>=WRAP+BEND)return [102-TURN-s+WRAP+BEND,113-w];
-  const a=(s-WRAP)/TURN;return [102-TURN+(TURN+w)*Math.cos(a),113+TURN-(TURN+w)*Math.sin(a)];
+// West side of the approach. It crosses the shoulder at the pool, turns at (-4,141) and dies behind the arch.
+const TURN=.5,WRAP=3.1,BEND=TURN*Math.PI/2;
+const lane={length:WRAP+BEND+141-TURN-FROM,bends:[WRAP,WRAP+BEND/2,WRAP+BEND],at(s,w){
+  if(s<=WRAP)return [-4-TURN-WRAP+s,141+w];
+  if(s>=WRAP+BEND)return [-4+w,141-TURN-s+WRAP+BEND];
+  const a=(s-WRAP)/TURN;return [-4-TURN+(TURN+w)*Math.sin(a),141-TURN+(TURN+w)*Math.cos(a)];
 }};
 export const RUNS=[
   {name:'north',seed:73121,...north},
-  {name:'south',seed:20983,...straight(194.6,138,-1,0,93.2)},
-  {name:'spawn',seed:5417,...straight(194,123.4,0,1,15.2)},
-  // Open: held just short of the jamb, under the stones that turn the corner into the lane.
-  {name:'west',seed:38861,open:true,stop:25.15,...straight(102,138.6,0,-1,25.6)},
-  // The lane keeps its authored wall core just behind the joints, so only the turned jamb needs a backing.
-  {name:'lane south',seed:61403,core:[WRAP-.3,WRAP,WRAP+BEND/2,WRAP+BEND,WRAP+BEND+1.8],wrap:WRAP,...lane},
-  {name:'lane north',seed:15773,core:[],...straight(73.4,102,1,0,43.2)}
-];
-// Old sheets to lift: which axis faces the lane, its shallow relief band, and the stretch along the wall.
-const OLD=[
-  {face:2,lo:123.63,hi:124.03,from:116,to:197},{face:0,lo:115.97,hi:116.37,from:99,to:124},
-  {face:2,lo:137.97,hi:138.38,from:99,to:197},{face:0,lo:193.97,hi:194.38,from:121,to:141},
-  {face:0,lo:101.63,hi:102.03,from:113,to:141},
-  {face:2,lo:101.63,hi:102.03,from:74,to:116},{face:2,lo:112.97,hi:113.37,from:74,to:102}
+  {name:'south',seed:20983,...straight(85.6,166,-1,0,93.2)},
+  {name:'spawn',seed:5417,...straight(85,151.4,0,1,15.2)},
+  {name:'west',seed:38861,...straight(-7,166.6,0,-1,26.2)},
+  {name:'lane west',seed:61403,...lane}
 ];
 
 // Each ledge is set on the lowest open bed, so joints step and stop at their neighbours. Larger stones up high.
@@ -118,7 +109,7 @@ function* buildRockGeometry(){
   }
   // Bedding ledge along the plinth, under the lowest joints.
   tint.setHex(0xa8754f).multiplyScalar(.7);
-  for(const [x0,x1,z0,z1] of [[116,194.7,123.3,124],[116,116.7,101.4,123.3],[101.3,194.7,138,138.7],[194,194.7,124,138],[101.3,102,113,138],[73.4,101.3,113,113.7],[73.4,116,101.3,102]]){
+  for(const [x0,x1,z0,z1] of [[7,85.7,151.3,152],[7,7.7,124.4,151.3],[-7.7,85.7,166,166.7],[85,85.7,152,166],[-7.7,-7,141,166],[-4.7,-4,124.4,141],[-7.7,-4.7,140.3,141]]){
     const a=P.length/3;for(const [x,z] of [[x0,z0],[x0,z1],[x1,z0],[x1,z1]]){P.push(x,FOOT+.012,z);C.push(tint.r,tint.g,tint.b)}
     I.push(a,a+1,a+2,a+2,a+1,a+3);
   }
@@ -129,59 +120,13 @@ function* buildRockGeometry(){
   return g;
 }
 
-// The jamb's bare core ended in a flat post, proud of the stones and straight through the plinth. Lift that end,
-// draw the core back inside the turned corner and close the plinth's own end strips across the gap.
-const near=(a,b,e=.008)=>Math.abs(a-b)<e;
-function jambShift(W,n,i){
-  const [x,y,z]=W[i];if(!near(z,113))return null;
-  if(n.getX(i)>.9&&near(x,101.58))return [0,.5];
-  return n.getZ(i)<-.9&&y>6&&y<9.6&&(near(x,100.165,.025)||near(x,101.835,.025))?[101-x,0]:null;
-}
-
-// Lifts the old corridor sheets out of the loaded asset. Leaves it untouched unless every one is found.
-function* liftSheets(asset){
-  asset.updateMatrixWorld(true);
-  const hits=OLD.map(()=>0),next=[],shifts=[],v=new T.Vector3();
-  let ends=0;
-  const meshes=[];asset.traverse(o=>{if(o.isMesh&&o.geometry.index)meshes.push(o)});
-  for(const o of meshes){
-    const sheet=!!o.material.map; // the trim has none, and only gives up the post
-    const p=o.geometry.attributes.position,ix=o.geometry.index,W=[],keep=[];
-    for(let i=0;i<p.count;i++){if(i%1024===0)yield "vertex transform";v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);W.push([v.x,v.y,v.z])}
-    for(let i=0;i<p.count;i++){if(i%1024===0)yield "jamb survey";const by=jambShift(W,o.geometry.attributes.normal,i);if(by)shifts.push([p,i,by])}
-    for(let i=0;i<ix.count;i+=3){
-      if(i%3072===0)yield "sheet triangles";
-      const ia=ix.getX(i),ib=ix.getX(i+1),ic=ix.getX(i+2),a=W[ia],b=W[ib],c=W[ic];
-      if(near(a[2],113)&&a[0]>100.4&&a[0]<101.6&&near(b[2],113)&&b[0]>100.4&&b[0]<101.6&&
-         near(c[2],113)&&c[0]>100.4&&c[0]<101.6&&Math.max(a[1],b[1],c[1])>29){ends++;continue}
-      let k=-1;
-      if(sheet&&a[1]>FOOT-.1&&b[1]>FOOT-.1&&c[1]>FOOT-.1)for(let j=0;j<OLD.length;j++){
-        const {face,lo,hi,from,to}=OLD[j];
-        if(!(a[face]>lo&&a[face]<hi&&b[face]>lo&&b[face]<hi&&c[face]>lo&&c[face]<hi))continue;
-        const mid=(a[2-face]+b[2-face]+c[2-face])/3;
-        if(mid>from&&mid<to){k=j;break}
-      }
-      if(k<0)keep.push(ia,ib,ic);else hits[k]++;
-    }
-    if(keep.length<ix.count)next.push([o.geometry,keep]);
-  }
-  if(hits.some(n=>n<100)||ends!==2||shifts.length<18)return 0;
-  for(const [p,i,[x,z]] of shifts){p.setX(i,p.getX(i)+x);p.setZ(i,p.getZ(i)+z)}
-  for(const [g,keep] of next)g.setIndex(keep);
-  return hits.reduce((a,b)=>a+b,ends);
-}
-
 function runSync(job){let it;do{it=job.next()}while(!it.done);return it.value}
 export function tutorialRockGeometry(){return runSync(buildRockGeometry())}
 function* buildRock(asset){
-  const lifted=yield* liftSheets(asset);
-  if(!lifted)return null;
-  yield "sheet finish";
   const geometry=yield* buildRockGeometry();
   yield "ledge finish";
   const m=new T.Mesh(geometry,new T.MeshLambertMaterial({vertexColors:true}));
   m.name='Tutorial corridor · fitted ledges';m.castShadow=false;m.receiveShadow=true;
-  m.userData.liftedTriangles=lifted;
   asset.add(m);
   return stoneSkin(m,ROCK.natural,'Tutorial corridor · fitted ledges',undefined,0,true);
 }

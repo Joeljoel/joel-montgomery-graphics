@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1135.0-dev';
+const buildVersion='0.1142.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -401,7 +401,7 @@ function objectiveContext(task,ringHelp){
   if(ringHelp||demo.opening?.playing||demo.bruiser?.fighting||demo.bruiser?.cleanup)return task;
   if(task.includes('Spin the coolant switch'))return 'E · Press or Spin/Pulse the coolant switch';
   if(task.includes('Switch powered')||task.includes('Spin · Switch on the staff gate'))return 'E · Press or Spin/Pulse the staff switch';
-  if(demo.tutorial?.arenaControl?.active&&player.z>=98)return task;
+  if(demo.tutorial?.arenaControl?.active&&player.z>=93)return task;
   if(task==='Palm River · Spin the pump')return 'E / Spin / Pulse · Start Pump 1';
   if(task==='Canyon Passage · Spin the red switch to open the gate')return 'E / Spin / Pulse · Open the gate';
   if(task==='Summit · Walk into the orange slide')return 'Walk into the slide';
@@ -2659,7 +2659,9 @@ function reset(area=false){
   plunge=null;drops.length=0;ripples.length=0;
   cx=player.x; cy=player.y+.85; cz=player.z; angle=targetAngle=area==='incline'?Math.PI:0;
   if(demo?.active&&demo.tutorial?.arenaControl.active&&player.z>=98){
-    angle=targetAngle=Math.PI/2;player.face=-Math.PI/2;
+    // West along the training arm, or north through the arena from its checkpoint.
+    const north=demo.tutorial.arenaControl.entered;
+    angle=targetAngle=north?0:Math.PI/2;player.face=north?Math.PI:-Math.PI/2;
   }
   if(labIndex>=0&&bowlLab){
     bowlLab.active=true;
@@ -4174,17 +4176,19 @@ function beginWalkIn(x,z,replay=false){
 // The SPLASH HEIGHTS sign, shared with its post collision and its mesh. The
 // score's downbeat belongs to this plane, not to the start of the walk.
 const SIGN_Z=54.5,BUILDUP=7.29,WALK_TO_SIGN=2.12;
-// Ground left before the walk begins: gate, ticket corridor, then the lane.
+// Ground left before the walk begins: arena, gate, then straight up the lane.
 function entryDistance(p){
   let x=p.x-demo.origin,z=p.z,d=0;
-  if(z>94.5){d=Math.hypot(Math.max(0,x-32),z-93.5);x=Math.min(x,32);z=93.5}
-  return d+(x>5.5?15.85+Math.hypot(x-5.5,Math.max(0,z-84.6)):z-69);
+  if(z>94){d=Math.hypot(Math.max(0,Math.abs(x)-3.4),z-94);z=94}
+  return d+z-69;
 }
 // The buildup starts where an uninterrupted run reaches the sign as it ends.
 // Afterwards the same clock keeps running and the score holds for a late player.
 function cueApproach(startX,startZ,dt){
   const shot=demo.opening,save=demo.parkSave;
   if(scout||save.testing||save.stop!=='entry')return;
+  // Waiting on the gate isn't an uninterrupted run yet.
+  if(shot.approach==null&&player.z>93&&demo.tutorial&&!demo.tutorial.gate.passable)return;
   if(shot.approach!=null){shot.approach+=dt;globalThis.joelAudio?.openingApproach?.(shot.approach);return}
   globalThis.joelAudio?.openingPrefetch?.();
   const left=entryDistance(player),pace=(entryDistance({x:startX,z:startZ})-left)/dt;
@@ -5549,7 +5553,7 @@ function render(elapsed,benchPose){
     worksStartle:demo?.works?.surge&&!airborne&&flight==='ordinary'&&!demo.transfer?1.45-demo.works.fault:0,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,buttonPress:demo?.buttonPress,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
-    tutorialBindings:demo?.tutorial&&player.x>demo.origin+38&&player.z>97?tutorialBindings():null,
+    tutorialBindings:demo?.tutorial&&player.z>93?tutorialBindings():null,
     free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle:chuteYaw,pitch:chutePitch,cameraDistance:chuteDistance,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,

@@ -1,6 +1,6 @@
 import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1095.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
-import {loadCliffGarden} from './shared-cliff-garden.js?v=0.785.0-dev';
+import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1095.0-dev';
 import {staffCorner,staffCornerBloom} from './staff-corner-bloom.js?v=0.907.0-staffcorner1';
 import {cornerTrail,cornerTrailGeometry} from './palm-corner-trails.js?v=0.917.0-dev';
 import * as T from './vendor/three.module.min.js';

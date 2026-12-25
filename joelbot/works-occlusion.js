@@ -103,16 +103,16 @@ export function pondSpineOccluders(rock,origin){
 // certificate uses the exact position/index bytes, not collision volumes.
 export function tutorialRockOccluders(rock,origin){
   const g=rock?.geometry,p=g?.attributes.position,i=g?.index;
-  if(!rock?.isMesh||!p||!i||p.count!==18871||i.count!==77898||
+  if(!rock?.isMesh||!p||!i||p.count!==16156||i.count!==66924||
      !(p.array instanceof Float32Array)||!(i.array instanceof Uint16Array)||
-     byteHash(p.array)!==860555690||byteHash(i.array)!==1900535579)return ()=>null;
+     byteHash(p.array)!==3171228360||byteHash(i.array)!==779272769)return ()=>null;
   const pv=p.version,iv=i.version,material=rock.material;
   const walls=[
-    {z:Math.fround(123.48),x0:origin+117.2,x1:origin+194.3,y0:9.4,y1:29.4},
-    {z:Math.fround(138.52),x0:origin+101.7,x1:origin+194.3,y0:9.4,y1:29.4},
-    {x:origin+Math.fround(194.52),z0:123.7,z1:138.3,y0:9.4,y1:29.4},
-    {x:origin+Math.fround(101.48),z0:113.3,z1:138.3,y0:9.4,y1:29.4},
-    {x:origin+Math.fround(116.52),z0:101.7,z1:122.8,y0:9.4,y1:29.4}
+    {z:Math.fround(151.48),x0:origin+8.2,x1:origin+85.3,y0:9.4,y1:29.4},
+    {z:Math.fround(166.52),x0:origin-7.3,x1:origin+85.3,y0:9.4,y1:29.4},
+    {x:origin+Math.fround(85.52),z0:151.7,z1:166.3,y0:9.4,y1:29.4},
+    {x:origin+Math.fround(-7.52),z0:141.3,z1:166.3,y0:9.4,y1:29.4},
+    {x:origin+Math.fround(7.52),z0:125.7,z1:150.8,y0:9.4,y1:29.4}
   ];
   return ()=>{
     if(rock.geometry!==g||g.attributes.position!==p||g.index!==i||p.version!==pv||i.version!==iv||
@@ -139,7 +139,7 @@ export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutor
   // whole rectangle for the torn west gate or the glazed ceiling.
   const tx=eye.x-(tutorial?.origin??0);
   const insideTutorial=tutorial&&tutorial.rock.layers.test(camera.layers)&&!scene.overrideMaterial&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&eye.y>8&&eye.y<29&&
-    ((tx>102.8&&tx<193.2&&eye.z>124.8&&eye.z<137.2)||(tx>102.8&&tx<115.2&&eye.z>102.8&&eye.z<137.2));
+    ((tx>-6.2&&tx<84.2&&eye.z>152.8&&eye.z<165.2)||(tx>-6.2&&tx<6.2&&eye.z>141.8&&eye.z<165.2)||(tx>-3.2&&tx<6.2&&eye.z>126.8&&eye.z<143));
   // The Pump Hall west approach is adjacent to the previously certified
   // solid gallery shell. Extend the eye guard only toward that approach;
   // every candidate still has to project wholly behind an opaque rectangle.

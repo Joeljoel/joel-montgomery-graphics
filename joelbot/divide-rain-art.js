@@ -5,6 +5,45 @@ import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 
+// The relocated tutorial arena now occupies the old rear crag. Clip the
+// imported Divide and its foliage at the same north-side gate plane as the
+// procedural fallback. Uncut faces retain the exact original vertex data.
+export function trimDivideAtTutorialGate(mesh){
+  const g=mesh?.geometry,P=g?.attributes?.position,ix=g?.index;
+  if(!P||!ix||g.groups.length>1)return;
+  const limit=90.8,n=P.count,edges=new Map(),cross=[],out=[];
+  const z=i=>P.getZ(i);
+  const edge=(a,b)=>{
+    const lo=Math.min(a,b),hi=Math.max(a,b),key=lo*n+hi;
+    let k=edges.get(key);if(k!==undefined)return k;
+    const t=(limit-z(lo))/(z(hi)-z(lo));
+    k=n+cross.length;cross.push([lo,hi,t]);edges.set(key,k);return k;
+  };
+  for(let i=0;i<ix.count;i+=3){
+    const a=ix.getX(i),b=ix.getX(i+1),c=ix.getX(i+2),za=z(a)<=limit,zb=z(b)<=limit,zc=z(c)<=limit;
+    if(za&&zb&&zc){out.push(a,b,c);continue}
+    if(!za&&!zb&&!zc)continue;
+    const tri=[a,b,c],poly=[];
+    for(let k=0;k<3;k++){const u=tri[k],v=tri[(k+1)%3],inside=z(u)<=limit,next=z(v)<=limit;if(inside)poly.push(u);if(inside!==next)poly.push(edge(u,v));}
+    for(let k=1;k+1<poly.length;k++)out.push(poly[0],poly[k],poly[k+1]);
+  }
+  if(!cross.length&&out.length===ix.count)return;
+  const trimmed=new T.BufferGeometry();
+  // Keep source values exactly, including the sandstone shader's integer
+  // classification; interpolated edge classification needs float precision.
+  for(const [name,a] of Object.entries(g.attributes)){
+    const w=a.itemSize,v=new Float32Array((n+cross.length)*w);
+    const get=(i,j)=>j===0?a.getX(i):j===1?a.getY(i):j===2?a.getZ(i):a.getW(i);
+    for(let i=0;i<n;i++)for(let j=0;j<w;j++)v[i*w+j]=get(i,j);
+    cross.forEach(([l,r,t],k)=>{for(let j=0;j<w;j++)v[(n+k)*w+j]=name==='position'&&j===2?limit:get(l,j)+(get(r,j)-get(l,j))*t});
+    trimmed.setAttribute(name,new T.BufferAttribute(v,w));
+  }
+  trimmed.setIndex(new T.BufferAttribute(new Uint32Array(out),1));
+  if(g.groups.length)trimmed.addGroup(0,out.length,g.groups[0].materialIndex);
+  trimmed.computeBoundingBox();trimmed.computeBoundingSphere();
+  mesh.geometry=trimmed;mesh.userData.tutorialGateTrim={before:ix.count/3,after:out.length/3,crossings:cross.length,plane:limit};
+}
+
 // Archived v0.376 exact face map. Original dry/mixed face indices are
 // retained in order, and original terrain coordinates do not move a bit.
 export function replaceRainRock(ridge,splash,original,material){
@@ -30,6 +69,7 @@ export function replaceRainRock(ridge,splash,original,material){
     ridge.material=material;
     // The merged batch stays in the same node/lighting/transform.
     stoneSkin(ridge,mask,'Splash Heights-facing Divide rock · fitted Blender surface',undefined,0,true);
+    trimDivideAtTutorialGate(ridge);
     ridge.name='Divide · reshaped Splash rock';
     // Assign metadata before creating cells, as in the other exact static batches.
     const shape={unchangedFaces:keep.length/3,retiredFaces:proof.remove,newFaces:sculpt.index.count/3,boundaryEdges:proof.edges};

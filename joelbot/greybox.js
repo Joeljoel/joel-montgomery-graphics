@@ -461,23 +461,22 @@ function createGreybox(){
     p.x+=x*push;p.z+=z*push;p.vx-=x*inward;p.vz-=z*inward;
   };
   // Arrival from the south, with the flume channel alongside behind a low parapet.
-  const arrival=bed(0,74,14,44,PLAZA,'entry');
+  // It runs straight on through the arena gate at z91.
+  const arrival=bed(0,71.5,14,39,PLAZA,'entry');
   bed(-7.6,66,1.2,28,9.2,'parapet');bed(-11,66,5.6,28,PLAZA,'channel');
   bed(-16,66,4.4,30,21,'wall');const tutorial=typeof tutorialTerrain==='function'&&typeof tutorialArena==='function'?tutorialTerrain({origin,bed}):null;
   let eastTicketWall;
   if(!tutorial)bed(10,74,6,46,21,'wall');
   else{
-    // Fold around the east toe. Keep the existing ticket lane and rear stop.
     eastTicketWall=bed(10,67.5,6,33,21,'wall');
-    bed(10,95,6,2,21,'wall');
-    bed(10,89,6,10,21,'wall',5);
-    bed(23.5,89,33,10,8,'entry');
-    bed(35,104,10,20,8,'entry');
-    for(const dims of [[26.5,83,27,2],[41,93,2,22],[21.5,95,17,2],[29,104,2,20],[34,115,12,2]])
-      bed(...dims,30,'wall');
+    bed(10,87.5,6,7,21,'wall');
+    // Carries the arena's gate wall across the ends of its east seats.
+    bed(18,92,18,2,30,'wall');
   }
   // Continue only the guest lane. The flume channel still terminates here.
-  bed(-12.5,82,11,4,23,'wall');bed(-10,90,6,12,21,'wall');bed(0,98,26,4,23,'wall');
+  bed(-12.5,82,11,4,23,'wall');
+  if(tutorial)bed(-10,87.5,6,7,21,'wall');
+  else{bed(-10,90,6,12,21,'wall');bed(0,98,26,4,23,'wall')}
   const reserves=[
     {kind:'stalls',x:-24,z:-8,r:5,label:'STALLS'}
   ];
@@ -2293,7 +2292,6 @@ null].map((spot,i,spots)=>{
   d.tutorial=tutorial;
   const yard=tutorial&&(tutorial.arenaControl=tutorialArena(d,tutorial));
   if(yard){
-    Object.defineProperty(tutorial.gate,'broken',{get:()=>yard.clear});
     d.tokens=tutorial.coins.map(c=>({...c,park:true,tutorial:true}));
     d.total=d.tokens.length;
   }
@@ -2463,9 +2461,11 @@ null].map((spot,i,spots)=>{
     d.opening=null;
     if(active){
       Object.assign(p,spawns[stop]);
+      // Shut only while the lesson is unfinished. A cleared yard never replays the swing.
+      tutorial?.gate.settle(!!yard?.clear||yard?.mask==null&&openingComplete);
       if(yard?.active&&stop==='entry'){
         yard.reset();
-        Object.assign(p,yard.entered?{x:origin+79,y:8,z:109}:tutorial.spawn);
+        Object.assign(p,yard.entered?{x:origin,y:8,z:130}:tutorial.spawn);
       }else if((freshEntry||yard?.clear)&&!openingComplete&&!testing&&stop==='entry'){
         p.z=86;
         d.opening={armed:true,age:0,weight:0};
@@ -3390,20 +3390,20 @@ null].map((spot,i,spots)=>{
     if(next!==L.h){L.h=next;if(riding)p.y=L.h}
   }
   d.objective=p=>{
-    if(yard?.active&&p.z>=98){
+    if(yard?.active&&p.z>=93){
       const x=p.x-origin;
-      if(p.z>=123&&x>116){
+      if(p.z>=151&&x>7){
         if(p.y<7.95)return ['Space · Jump out to retry',null];
-        if(x>175)return ['WASD · Move and look around · Follow the coins',null];
-        if(x>168.2)return ['Space · Jump across',null];
-        if(x>151.8)return ['Space again in midair · Double jump',null];
-        if(x>131)return ['Double jump + Shift · Or use the stepping stones',null];
+        if(x>66)return ['WASD · Move and look around · Follow the coins',null];
+        if(x>59.2)return ['Space · Jump across',null];
+        if(x>42.8)return ['Space again in midair · Double jump',null];
+        if(x>22)return ['Double jump + Shift · Or use the stepping stones',null];
       }
-      if(x>102&&p.z>113)return [p.z>119?'Ctrl · Dive under the mesh':'Space · Swim up and jump out',null];
+      if(p.z>141)return [p.z>147?'Ctrl · Dive under the mesh':'Space · Swim up and jump out',null];
       if(d.notice)return [d.message,yard.target];
       return [yard.entered?'Clear the yard · '+yard.guards.filter(e=>!e.cleared).length+' left':'F · Spin to attack',yard.target];
     }
-    if(yard?.clear&&p.z>81&&p.x>origin+6)return ['Follow the bend to Splash Heights',{x:origin+(p.z>96?35:0),y:8,z:89}];
+    if(yard?.clear&&p.z>91)return ['Enter Splash Heights',{x:origin,y:8,z:66}];
     if(bruiser.cleanup)return [bruiser.task,bruiser.target];
     if(bruiser.fighting)return [bruiser.phase==='caught'?'Spin the glowing fuses on its back':'Dodge the brushes · Spin the open back',bruiserTarget];
     if(evac.startersPending&&d.inPlaza(p)){
@@ -7226,7 +7226,7 @@ function pressureLine(w,d,block){
   function deck(x,z,width,depth,h,rise=0,delay=0){
     const b=block(x,z,width,depth,h,'pumpWalk',h-.46);
     b.gallery=true;decks.push(b);
-    if(rise)lifts.push(Object.assign(b,{lo:h,hi:h+rise,delay}));
+    if(rise)lifts.push(Object.assign(b,{lo:h,hi:h+rise,delay,previousH:h}));
     return b;
   }
   const first=deck(169,26.45,5,4.7,24.5);
@@ -7293,6 +7293,7 @@ function pressureLine(w,d,block){
   express.climb(0);
   const runExpress=(p,dt)=>{
     const e=express,b=hoist,oldH=b.h;let aboard=d.aboard(p,b),toss=false;
+    b.previousH=oldH;
     e.age+=dt;
     if(e.phase==='ready'){
       e.charge=aboard&&Math.abs(p.x-b.x)<1.8?Math.min(1,e.charge+dt/.45):Math.max(0,e.charge-dt/.2);
@@ -7326,7 +7327,7 @@ function pressureLine(w,d,block){
   const beams=[Object.assign(block(190.5,8.9,5,.6,48.35,'pumpWall',47.62),{noClimb:true})];
   const duct=Object.assign(block(191.28,16.4,3.44,1.14,57,'slideBaffle',48.72),{base:48.72,stand:1.44,noClimb:true,gallery:true});
   const cornerS=deck(190.35,26.45,5.3,5.3,47.5);
-  const poise=[184.2,178.2].map(x=>Object.assign(deck(x,26.45,4,4.7,47.5),{rig:'pair'}));
+  const poise=[184.2,178.2].map(x=>Object.assign(deck(x,26.45,4,4.7,47.5),{rig:'pair',previousH:47.5}));
   poise.rest=47.5;poise.lean=0;
   // Three water jets carry him from the counterweights round the last corner.
   // The spout throws him up past a sideways nozzle, which knocks him west
@@ -7436,7 +7437,7 @@ function pressureLine(w,d,block){
   const upperRest=()=>{
     Object.assign(carriage,{z:dz+carriage.from,v:0,age:0,idle:0,rode:false,goal:carriage.from,audioMoving:false});
     pressLink.age=-1;linkage(null,0);carriage.ridden=false;
-    poise.lean=0;for(const b of poise){b.h=poise.rest;b.audioMoving=false}
+    poise.lean=0;for(const b of poise){b.h=b.previousH=poise.rest;b.audioMoving=false}
   };
   const upperRun=(p,dt,sliding)=>{
     linkage(p,dt);
@@ -7474,6 +7475,7 @@ function pressureLine(w,d,block){
     const load=d.aboard(p,poise[0])?0:d.aboard(p,poise[1])?1:-1;
     const lean=load<0?0:load?-1.5:1.5,step=(load<0?.5:1)*dt,old=poise.lean;
     poise.lean+=Math.max(-step,Math.min(step,lean-poise.lean));
+    for(const b of poise)b.previousH=b.h;
     poise[0].h=poise.rest-poise.lean;poise[1].h=poise.rest+poise.lean;
     if(load>=0)p.y=poise[load].h;
     motionCue(poise[0],Math.abs(poise.lean-old)>.000002);
@@ -7594,9 +7596,9 @@ function pressureLine(w,d,block){
   w.flow=shortFlumePath(w.route.map(([x,z,y])=>[x+O,z+dz,y]));
   const stroke=t=>t<1.1?0:t<3.1?ease((t-1.1)/2):t<4.65?1:t<5?1-((t-4.65)/.35)**2:0;
   w.resetLine=()=>{
-    w.clock=0;w.pipe=null;w.outletCloseAge=Infinity;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+shuttle.pivotZ;shuttle.h=17.4;shuttle.swing=0;jet.age=2;jet.charge=0;
+    w.clock=0;w.pipe=null;w.outletCloseAge=Infinity;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+shuttle.pivotZ;shuttle.h=shuttle.previousH=17.4;shuttle.swing=0;jet.age=2;jet.charge=0;
     cascade.jet.age=2;cascade.jet.charge=cascade.rest=0;for(const s of cascade.streams){s.age=2;s.prime=0;for(const q of s.slugs){q.t=9;q.end=0}}
-    for(const b of lifts){b.h=b.lo;b.audioMoving=false}
+    for(const b of lifts){b.h=b.previousH=b.lo;b.audioMoving=false}
     express.phase='ready';express.age=express.charge=0;shuttle.audioMoving=false;upperRest();
     for(const v of vents){v.warn=false;v.jet=0}
     for(const b of w.pistons){b.h=b.previousH=b.lo;b.thickness=b.h-8;b.warn=false}
@@ -7633,6 +7635,8 @@ function pressureLine(w,d,block){
     for(const b of lifts){
       if(b===hoist||b.rig==='west')continue;
       const aboard=d.aboard(p,b),oldH=b.h,t=(w.clock+b.delay)%4.8;
+      // Foot crossing is relative to the previous and current moving deck.
+      b.previousH=oldH;
       b.h=b.lo+(b.hi-b.lo)*unit((Math.min(t,4.8-t)-.56)/1.28);
       if(aboard)p.y=b.h;
       motionCue(b,Math.abs(b.h-oldH)>.000002);

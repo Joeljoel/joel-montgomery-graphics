@@ -4,7 +4,7 @@ import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {spatialBatch,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.1095.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.984.0-dev';
-import {pondSpineOccluders,tutorialRockOccluders} from './works-occlusion.js?v=0.995.0-dev';
+import {pondSpineOccluders,tutorialRockOccluders} from './works-occlusion.js?v=0.1141.0-dev';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.685.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
@@ -16,7 +16,7 @@ import {hubSplashView} from './hub-splash-view.js?v=0.1095.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.1095.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.1061.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.911.0-dev';
-import {replaceRainRock} from './divide-rain-art.js?v=0.1095.0-dev';
+import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1141.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {shellBakeSteps} from './shell-bake-steps.js?v=0.1127.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
@@ -47,7 +47,7 @@ import {worksChaseView} from './works-chase-view.js?v=0.1115.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.1095.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
-import {palmGardenBuild} from './palm-garden.js?v=0.1095.0-dev';
+import {palmGardenBuild} from './palm-garden.js?v=0.1137.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawnSteps,raftKerb} from './palm-lawn.js?v=0.1133.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.1073.0-dev';
@@ -111,8 +111,9 @@ import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1058.0-dev';
 import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace} from './exact-static-index.js?v=0.1079.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
-import {bowlShell} from './tutorial-bowl-view.js?v=0.1095.0-dev';
-import {tutorialRockSliced} from './tutorial-rock.js?v=0.1031.0-dev';
+import {tutorialGateView} from './tutorial-gate-view.js?v=0.1141.0-dev';
+import {bowlShell} from './tutorial-bowl-view.js?v=0.1141.0-dev';
+import {tutorialRockSliced} from './tutorial-rock.js?v=0.1141.0-dev';
 import {pressCasing,crusherDressing,crusherBushings} from './works-press-casing.js?v=0.1008.0-dev';
 import {intakeHousing} from './works-intake-housing.js?v=0.997.0-dev';
 import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
@@ -874,7 +875,7 @@ function entranceRidge(live,g){
         // The two spill shelves keep their original footprint.
         const cut=x>1&&!spill?Math.min(8+2.44*px,8+Math.sqrt(Math.max(0,74*74-px*px))):0;
         return [x<0?Math.min(-15,px):x>1?Math.max(9,px):x===1?Math.min(29,px):px,
-          base+(top-base)*(u+.032*Math.sin(2*a+u)),x>1?Math.min(83,Math.max(56,pz,cut)):x===1&&px>4?Math.max(95,pz):pz];
+          base+(top-base)*(u+.032*Math.sin(2*a+u)),x>1?Math.min(83,Math.max(56,pz,cut)):x===1&&px>4?Math.max(95,pz):Math.min(90.8,pz)]; // West crags stop at the gate wall.
       });
       if(prev)for(let i=0;i<N;i++){
         const n=(i+1)%N,a=prev[i],b=row[i],c=row[n],d=prev[n];
@@ -901,7 +902,9 @@ function entranceRidge(live,g){
       prev=row;
     }
   }
-  crag(1,97,0,36,36,12,2);
+  // The arena and its gate wall now stand where the lane's backdrop crag was. Draw its
+  // numbers so every other crag keeps its shape, but none of its stone.
+  crag(1,97,0,36,36,12,2);verts.length=colors.length=0;
   for(const side of [-1,1]){
     const west=side<0,x=west?-27:22,z=west?80:75,h=west?60:48;
     crag(x,z,0,h,west?16:18,14,side*2);
@@ -4565,7 +4568,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   }
   yield;for(let j=1;j<ticket.length;j++){
     yield;const a=ticket[j-1],b=ticket[j];
-    yield;entryStone.quad(a,[a[0],96],[b[0],96],b,d.heights.plaza,0xf0bd84);
+    yield;entryStone.quad(a,[a[0],91],[b[0],91],b,d.heights.plaza,0xf0bd84);
   }
   yield;entryStone.draw(g);
   yield;const P=d.heights.plaza,waterMat=new T.MeshPhongMaterial({color:0x2fb7d6,transparent:true,opacity:.72,shininess:80});
@@ -4764,6 +4767,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       stoneSkin(ridge,rainSide,'Splash Heights-facing Divide rock',undefined,.53);
       replaceRainRock(ridge,rainSide,originalRainGeometry,originalRainMaterial);
     }
+    trimDivideAtTutorialGate(ridge);
+    trimDivideAtTutorialGate(asset.getObjectByName('Foliage'));
     live.add(asset);
     // Keep the complete authored foliage visible while its identical spatial cells are built.
     void staticSpatialBatchSliced(asset.getObjectByName('Foliage'),24,'Divide foliage partition');
@@ -4771,21 +4776,21 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   },'0.376.0-dev');
   // Face the south approach. Keep both feet outside the playable lane.
   yield;{
-    yield;const z=54.5;
+    yield;const z=54.5;yield;const entryHeader=group(live);entryHeader.name="Splash Heights entrance sign header";
     yield;for(const side of [-1,1]){
       yield;const x=side*7.35;
       yield;rod(g,blue,x,P+3.3,z,.34,6.6);
       yield;for(const h of [.45,4.5,6.15])rod(g,amber,x,P+h,z,.39,.19);
-      yield;box(g,mint,side*5.85,P+5.65,z,3.3,.56,.54,.12);
-      yield;ring(g,amber,side*5.89,P+5.65,z+.32,.62,.16);
+      yield;box(entryHeader,mint,side*5.85,P+5.65,z,3.3,.56,.54,.12);
+      yield;ring(entryHeader,amber,side*5.89,P+5.65,z+.32,.62,.16);
       yield;for(const a of [-1,1])for(const b of [-1,1])
-        box(g,white,side*5.89+a*.44,P+5.65+b*.44,z+.32,.31,.36,.33,.06).rotation.z=-a*b*.785;
+        box(entryHeader,white,side*5.89+a*.44,P+5.65+b*.44,z+.32,.31,.36,.33,.06).rotation.z=-a*b*.785;
     }
-    yield;box(g,amber,0,P+5.65,z,10.4,2.28,.65,.26);
-    yield;box(g,blue,0,P+5.65,z+.2,10.13,2.06,.48,.21);
-    yield;const front=label(g,'SPLASH HEIGHTS',0,P+5.65,z+.45,9.67,1.73,'#136480');
+    yield;box(entryHeader,amber,0,P+5.65,z,10.4,2.28,.65,.26);
+    yield;box(entryHeader,blue,0,P+5.65,z+.2,10.13,2.06,.48,.21);
+    yield;const front=label(entryHeader,'SPLASH HEIGHTS',0,P+5.65,z+.45,9.67,1.73,'#136480');
     yield;front.material.side=T.FrontSide;
-    yield;const back=front.clone();yield;back.position.z=z-.34;yield;back.rotation.y=Math.PI;yield;g.add(back);
+    yield;const back=front.clone();yield;back.position.z=z-.34;yield;back.rotation.y=Math.PI;yield;entryHeader.add(back);
   }
   yield;if(d.canyon.fan)canyonFloor(live,d);
   yield;parkAsset('CanyonBanner',frame=>{
@@ -6962,6 +6967,15 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }).catch(error=>{console.warn('Keeping whole basin shell',error)});
   }
   yield;if(shellBake){yield;shellBake.userData.fixedSun=true;yield;gapFinish.bedBake(shellBake.material);yield;summitLighting.underpass(shellBake.material);yield;refreshShellCells(true)}
+  // The existing sign solids retain their exact common-shell finish, but
+  // are a separate colour draw so only the obstructing header can fade.
+  yield;const entryHeader=live.getObjectByName('Splash Heights entrance sign header');
+  yield;const headerMesh=entryHeader&&(yield* shellBakeSteps(entryHeader,'Splash Heights entrance header'));
+  if(headerMesh&&shellBake){
+    yield;headerMesh.geometry.setAttribute('ssKind',new T.BufferAttribute(new Uint8Array(headerMesh.geometry.attributes.position.count),1));
+    yield;headerMesh.material.dispose();headerMesh.material=shellBake.material;headerMesh.userData.fixedSun=true;
+    headerMesh.name='Splash Heights entrance sign solid';
+  }
   yield;const transferWall=bake(transferSlab,'Crawler corridor static end wall');
   yield;if(transferWall&&shellBake){
     yield;transferWall.name='Crawler corridor static end wall';
@@ -7025,8 +7039,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     old.setIndex(new T.BufferAttribute(kept,1));shellRailSeated=true;refreshShellCells();
     live.add(kit);
   },'0.586.0-dev');})();
-  // The practice pools share one static shell and one movable security grille.
-  yield;const yardGate=group(live);
+  // The practice pools share one static shell. The arena's timber gate moves with its collision.
+  yield;const yardGate=d.tutorial?tutorialGateView(group(live),d.tutorial.gate):null;
   yield;let tutorialProof=()=>null,tutorialArt=null,tutorialScreens=null,tutorialHints=null,tutorialSlideGrille=null;
   // Standalone training boards: paint once per actual input-family/layout
   // change, rather than allocating canvases or text per frame.
@@ -7061,18 +7075,16 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         yield;box(screen,mint,0,h-.10,0,w,.20,.18);
         yield;bake(screen);yield;continue;
       }
-      yield;if(kind==='tutorialFence'||kind==='tutorialGate'){
-        yield;const gate=kind==='tutorialGate',screen=group(gate?yardGate:shell,x,0,z);
-        yield;if(gate)screen.rotation.y=Math.PI/2;
-        yield;const width=gate?depth:w,low=gate?8:b.base;
-        yield;for(let i=0;i<=width*2;i++)box(screen,navy,i*.5-width/2,(low+h)/2,0,.085,h-low,.09);
-        yield;for(let y=low;y<h;y+=.6)box(screen,navy,0,y,0,width,.055,.08);
-        yield;box(screen,gold,0,low,0,width,.17,.15);
-        yield;screens.push([gate?'TutorialYardGate':'TutorialDiveScreen',screen,bake(screen)]);
+      yield;if(kind==='tutorialFence'){
+        yield;const screen=group(shell,x,0,z),low=b.base;
+        yield;for(let i=0;i<=w*2;i++)box(screen,navy,i*.5-w/2,(low+h)/2,0,.085,h-low,.09);
+        yield;for(let y=low;y<h;y+=.6)box(screen,navy,0,y,0,w,.055,.08);
+        yield;box(screen,gold,0,low,0,w,.17,.15);
+        yield;screens.push(['TutorialDiveScreen',screen,bake(screen)]);
         yield;continue;
       }
       // The round yard and its seating are one swept shell, below.
-      yield;if(b===d.tutorial.arena||kind==='tutorialTier'||kind==='tutorialArcade')continue;
+      yield;if(b===d.tutorial.arena||kind==='tutorialTier'||kind==='tutorialArcade'||kind==='tutorialGate')continue;
       yield;const wall=kind==='tutorialWall',pool=kind==='tutorialPool',stone=kind==='tutorialStone';
       yield;box(dated,wall?0xd1b08a:pool?0x83ded5:stone?gold:0xffe1ad,x,h-thickness/2,z,w,thickness,depth);
       yield;if(wall){
@@ -7088,26 +7100,26 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     yield;for(const [color,shape] of bowlShell(d.tutorial.bowl))part(dated,shape,color);
     yield;for(const side of [-1,1]){
-      yield;box(dated,navy,181,11,131+side*6.85,1,6,.3);
-      yield;box(dated,gold,181,13.6,131+side*6.85,1.1,.3,.4);
+      yield;box(dated,navy,72,11,159+side*6.85,1,6,.3);
+      yield;box(dated,gold,72,13.6,159+side*6.85,1.1,.3,.4);
     }
-    yield;box(dated,mint,181,14,131,1,1.4,14);
-    yield;label(live,'SPLASH HEIGHTS',181.52,14,131,7,1.18).rotation.y=Math.PI/2;
+    yield;box(dated,mint,72,14,159,1,1.4,14);
+    yield;label(live,'SPLASH HEIGHTS',72.52,14,159,7,1.18).rotation.y=Math.PI/2;
     yield;const signs=group(live);yield;signs.name='Tutorial lesson signs';
     yield;const east=Math.PI/2;
     // Flat boards on the curved podium, each square to the middle of the floor.
     yield;const {bowl}=d.tutorial,podium=k=>{
       const a=k*bowl.pitch;
-      return [bowl.x+15.62*Math.cos(a),bowl.z+15.62*Math.sin(a),Math.atan2(-Math.cos(a),-Math.sin(a))];
+      return [...bowl.world(bowl.x+15.62*Math.cos(a),bowl.z+15.62*Math.sin(a)),Math.atan2(Math.sin(a),-Math.cos(a))];
     };
     yield;const boards=[
       // The inner edges keep the old sightline down the lane to the next board.
-      trainingBoard(signs,173.7,135.8,east,'JUMP'),
-      trainingBoard(signs,160.4,135.8,east,'DOUBLE JUMP'),
-      trainingBoard(signs,142.7,135.8,east,'HOVER'),
-      trainingBoard(signs,112.6,131.45,0,'SLIDE'),
-      trainingBoard(signs,105.6,127.9,0,'DIVE'),
-      trainingBoard(signs,77.4,104.3,east,'ATTACK',4.4),
+      trainingBoard(signs,64.7,163.8,east,'JUMP'),
+      trainingBoard(signs,51.4,163.8,east,'DOUBLE JUMP'),
+      trainingBoard(signs,33.7,163.8,east,'HOVER'),
+      trainingBoard(signs,3.6,159.45,0,'SLIDE'),
+      trainingBoard(signs,-3.4,155.9,0,'DIVE'),
+      trainingBoard(signs,4.7,128.4,0,'ATTACK',4.4),
       // Optional combat techniques on the yard wall, not an obstacle or a
       // progression requirement. The two dives face the others across the floor.
       trainingBoard(signs,...podium(-10),'LONG SPIN',5.4,true),
@@ -7127,7 +7139,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const legacyDepth=bake(dated);
     yield;tutorialScreens=()=>parkAsset('TutorialGrates',asset=>{
       const meshes=screens.map(([name])=>asset.getObjectByName(name));
-      if(meshes.length!==2||meshes.some(o=>!o||!o.children.some(c=>c.isMesh)))return;
+      if(meshes.some(o=>!o||!o.children.some(c=>c.isMesh)))return;
       for(const [i,[,screen,old]] of screens.entries()){
         const o=meshes[i];o.traverse(v=>{if(v.isMesh)v.castShadow=true});
         screen.add(o);
@@ -7165,7 +7177,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         legacyDepth.onAfterShadow=()=>g.setDrawRange(0,-1);
       }else dated.visible=false;
       })().catch(error=>{if(trace)trace.failures.push({name:"TutorialEntry staged install",error:String(error).slice(0,120)});console.warn("Keeping tutorial fallback",error)}).finally(()=>{mark("commit");if(trace)trace.pending--;if(loads){loads.pending--;loads.done++}});
-    },'tutorial-bowl-01');
+    },'tutorial-bowl-02');
   }})();
   // Gap water.
   yield;const water=benchTag(part(live,new T.BoxGeometry(1,1,1),new T.MeshPhongMaterial({color:0x2fb7d6,transparent:true,opacity:.72,shininess:80}),
@@ -7418,7 +7430,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // Photo Flight applies its final camera transform after this update.
     foodWater(s,camera,player);showFoodVendors(s.free||camera.position);
     entranceView(s.time,camera);
-    yardGate.visible=!!d.tutorial&&!d.tutorial.gate.broken;
+    yardGate?.();
     tutorialHints?.(s.tutorialBindings);
     if(tutorialSlideGrille){
       const f=d.tutorial.slideFence;
@@ -7431,8 +7443,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         player.y+.65+(camera.position.y-player.y-.65)*t<f.h+.15);
     }
     // Main park checkpoints do not need to fetch or decode the tutorial scenery.
-    if(tutorialArt&&((player.x>O+27&&player.z>83)||
-        (s.free&&camera.position.x>O+22&&camera.position.z>77))){
+    if(tutorialArt&&(player.z>89||(s.free&&camera.position.z>77))){
       tutorialArt();tutorialArt=null;
       tutorialScreens?.();tutorialScreens=null;
     }

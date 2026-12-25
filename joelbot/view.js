@@ -1,6 +1,6 @@
 import {gateSceneryDepth} from './scenery-shadows.js?v=0.911.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {worksOccludedRender} from './works-occlusion.js?v=0.1016.0-dev';
+import {worksOccludedRender} from './works-occlusion.js?v=0.1141.0-dev';
 import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.1106.0-dev';
 import {southArm,southPivot as southWall} from './pond-south.js?v=0.1095.0-dev';
 import {divideArm,dividePivot} from './pond-divide.js?v=0.1095.0-dev';
@@ -66,7 +66,7 @@ function collectibles(scene,items){
   });
   return (t,eye,park)=>items.forEach((o,i)=>{
     const m=tokens[i];
-    m.visible=!o.taken&&!!o.park===park&&(!o.tutorial||eye.z>60&&eye.x>300);
+    m.visible=!o.taken&&!!o.park===park&&(!o.tutorial||eye.z>60&&eye.x>285);
     if(!m.visible)return;
     m.position.set(o.x,o.y+.067*Math.sin(3*t+o.z),o.z);
     m.visible=m.position.distanceToSquared(eye)>.64;
@@ -310,7 +310,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1135.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1141.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1120.0-worldB';
 import {slideParkView} from './demo.js?v=0.1120.0-dev';
@@ -996,6 +996,43 @@ export function createView(game){
       o.material=Array.isArray(o.material)?o.material.map(material):material(o.material);
     });
   }
+  // Fade only the independent entrance header in the primary colour pass.
+  // Supports, collisions and the original shadow remain in place. A cheap
+  // segment-vs-box test only runs near the actual sign, outside authored shots.
+  const entryFade={value:0},entryBounds=new T.Box3(),entryRay=new T.Ray(),entryPoint=new T.Vector3(),entryHit=new T.Vector3();
+  let entryHeader=null;
+  function entranceClip(allowed,s){
+    if(!entryHeader&&shell){
+      entryHeader=scene.getObjectByName('Splash Heights entrance sign header');
+      if(entryHeader){
+        entryBounds.setFromObject(entryHeader).expandByScalar(.16);
+        entryHeader.traverse(o=>{if(!o.isMesh)return;
+          const clone=source=>{const m=source.clone(),hook=source.onBeforeCompile,key=source.customProgramCacheKey();
+            m.onBeforeCompile=function(shader,renderer){hook?.call(this,shader,renderer);if(!shader.fragmentShader.includes('#include <clipping_planes_fragment>'))return;
+              shader.uniforms.jbEntryFade=entryFade;
+              shader.fragmentShader='uniform float jbEntryFade;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+                if(jbEntryFade>0.001){float grain=fract(dot(floor(gl_FragCoord.xy),vec2(0.7548777,0.5698403)));if(grain<jbEntryFade)discard; }`);
+            };
+            m.customProgramCacheKey=()=>key+'|entry-sign-cut1';return m;
+          };
+          o.material=Array.isArray(o.material)?o.material.map(clone):clone(o.material);
+        });
+      }
+    }
+    if(!allowed||!entryHeader){entryFade.value=0;return}
+    const near=Math.abs(player.x-(game.demo.origin??0))<12&&Math.abs(player.z-54.5)<9;
+    let occludes=false;
+    if(near){
+      entryRay.origin.copy(camera.position);
+      for(const h of [.5,1.05]){
+        entryPoint.set(player.x,player.y+h,player.z);entryRay.direction.copy(entryPoint).sub(entryRay.origin);const len=entryRay.direction.length();
+        if(len>.001){entryRay.direction.multiplyScalar(1/len);if(entryBounds.containsPoint(entryRay.origin)||entryRay.intersectBox(entryBounds,entryHit)&&entryHit.distanceTo(entryRay.origin)<len-.1){occludes=true;break}}
+      }
+    }
+    const target=occludes?1:0;
+    entryFade.value+=(target-entryFade.value)*(1-Math.exp(-Math.min(.05,Math.max(0,s.elapsed))*(occludes?28:12)));
+    if(!target&&entryFade.value<.002)entryFade.value=0;else if(target&&entryFade.value>.998)entryFade.value=1;
+  }
   let updateBowlLab,updateAudioLab;const labAir=new T.Fog(0xd8eef2,70,170);
   let drawn=null;
   const overhead=overheadWater(scene);
@@ -1043,7 +1080,7 @@ export function createView(game){
     if(!Number.isFinite(diveBlend))diveBlend=0;  // v0.415: never keep a NaN from a bad frame
     const regularPitch=s.pitch+(Math.min(.055,s.pitch)-s.pitch)*diveBlend;
     // Keep the normal player-controlled vertical orbit; the safe boom and local foreground cutaway handle obstruction.
-    const pitch=regularPitch;
+    let pitch=regularPitch;
     const riding=game.bowlLab?.ride?game.bowlLab.ride.course:game.demo?.sliding?.orange?game.demo.orange.current():game.demo?.sliding?(game.demo.sliding.course??game.demo.slide):game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
     if(riding!==rideCamera){
       // Capture the live orbit, including the player's chosen zoom and yaw.
@@ -1080,6 +1117,8 @@ export function createView(game){
     const goal=desired?(releaseYaw??(biasYaw+wrap(heading-angle-biasYaw)))*desired:0;
     biasYaw+=Math.max(-dtLook*3.65,Math.min(dtLook*3.65,(goal-biasYaw)*slew));
     if(s.free||!s.health||s.fitAmount||riding){focus=biasYaw=0;releaseYaw=null}
+    // Take vertical ownership during the reveal without changing the player’s stored look pitch.
+    pitch=T.MathUtils.lerp(regularPitch,.13,focus);
     const orbit=angle+ladderOrbit+biasYaw;
     // The outer stone lip over the arrival channel is visual scenery.
     // While following this drop keep the boom on the near side of it,
@@ -1562,11 +1601,14 @@ export function createView(game){
     if(focus>.0001||tight>0){
       // Leave headroom if an actual wall retracts the boom.
       const close=smooth((.65-boom)/.48)*Math.max(focus,tight);
-      lens=Math.min(normalFov+24,lens*(1-.155*focus+.57*close));
+      lens=Math.min(normalFov+24,lens*(1+.10*focus+.57*close));
       const elevation=scrub?Math.atan2(scrub.y+1.25-camera.position.y,
         Math.hypot(game.demo.origin+scrub.x-camera.position.x,scrub.z-camera.position.z)):0;
       const shock=tLook<2.54?0:.028*Math.sin((tLook-2.54)*55)*Math.exp(-11*(tLook-2.54));
-      camera.rotateX((Math.max(0,Math.min(.195,(pitch+elevation)*.54))+shock)*focus);
+      const q=camera.quaternion,currentElevation=Math.asin(T.MathUtils.clamp(2*(q.x*q.w-q.y*q.z),-1,1));
+      // Compose toward the actual airborne chassis, not a tiny offset from
+      // whatever downward angle the player had before the cutscene.
+      camera.rotateX((T.MathUtils.clamp((elevation-currentElevation)*.62,-.35,.48)+shock)*focus);
     }
     const gateBeat=game.demo?.palmEntryGate?.beat;
     if(gateBeat?.mode==='open'&&!s.free&&!s.fitAmount&&s.health&&!s.pipeAge&&!game.demo?.canopy?.intro){
@@ -1858,6 +1900,7 @@ export function createView(game){
       if(head){helmetBox.setFromObject(head);headCut=helmetBox.expandByScalar(lensRadius(camera.near,camera.aspect,camera.fov)).containsPoint(camera.position);if(headCut){headMeshes.clear();head.traverse(o=>{if(o.isMesh)headMeshes.add(o)})}}
     }
     palmTowerClip(tower&&nearHideEligible&&!tour&&!gallery&&!s.clawView&&!s.storeBlend&&!s.finale);
+    entranceClip(useSmooth&&nearHideEligible&&s.health&&!tour&&!gallery&&!s.clawView&&!s.storeBlend&&!s.finale,s);
     const oldDraw=renderer.renderBufferDirect;
     if(headCut)renderer.renderBufferDirect=function(cam,world,geometry,material,object,group){if(cam===camera&&headMeshes.has(object))return;return oldDraw.call(this,cam,world,geometry,material,object,group)};
     try{worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.(),shell?.tutorialOccluders?.(),shell?.pressureOccluders?.())}
@@ -1869,6 +1912,7 @@ export function createView(game){
   const menuCamera=new T.PerspectiveCamera(45,16/9,.06,235),menuFocus=new T.Vector3();
   let menuPass=0;
   function menuDraw({eye,look,focus,fov,crop,base,time},full){
+    entryFade.value=0; // never carry a play-camera fade into the title preview.
     if(!drawn||!shell||!game.demo?.greybox||!game.demo.active)throw Error('Hub not ready');
     const O=game.demo.origin;
     menuCamera.fov=fov;menuCamera.aspect=16/9;menuCamera.setViewOffset(...crop);
