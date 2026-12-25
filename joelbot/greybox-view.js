@@ -1773,6 +1773,10 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         stoneSkin(stone,types,'Food Court back and perimeter · fitted freestanding Blender strata',undefined,.24,true);
         stone.name='Food Court · paired continuous sandstone';measuredTightMesh(stone);
         kit.position.y=y;stationaryRoot(kit);live.add(kit);clearWall();court.formedReady=true;
+        // This exact, stationary perimeter spans several sightlines. Keep the
+        // original full draw until its five shared-buffer cells are ready.
+        if((stone.geometry.index?.count??stone.geometry.attributes.position.count)===186276)
+          void staticSpatialBatchSliced(stone,24,'Food Court perimeter cells',stone.geometry.attributes.position.version);
       })().catch(error=>{if(trace)trace.failures.push({name:'Food Court return build',error:String(error).slice(0,120)});console.warn('Keeping Food Court wall fallback',error)}).finally(()=>{mark();if(trace)trace.pending--});
     },'0.605.0-dev');
     // Disjoint components of the same export. Never replace the shell,

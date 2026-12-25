@@ -5714,7 +5714,8 @@ null].map((spot,i,spots)=>{
       function support(x,z,y){
         x+=origin;
         for(const b of d.contactFootprints?.(x,z)??d.platforms){
-          if(b.broken||!inBounds(b,x,z,0))continue;
+          // Plain deck height can reject before invoking a shaped horizontal test.
+          if(b.broken||(!b.topAt&&Math.abs(b.h-y)>=.13)||!inBounds(b,x,z,0))continue;
           const top=b.topAt?b.topAt(x,z):b.h;
           if(Math.abs(top-y)<.13)return true;
         }
@@ -5723,7 +5724,8 @@ null].map((spot,i,spots)=>{
       function wall(x,z,y,height=1.5){
         x+=origin;
         for(const b of d.contactFootprints?.(x,z)??d.platforms){
-          if(b.broken||b.oneWay||!inBounds(b,x,z,.28))continue;
+          if(b.broken||b.oneWay||(!b.topAt&&!(b.h>y+.3))||
+            (!b.bottomAt&&!(b.flight&&b.topAt)&&!(b.h-(b.thickness||1.6)<y+height))||!inBounds(b,x,z,.28))continue;
           const top=b.topAt?b.topAt(x,z):b.h;
           if(top>y+.3&&undersideAt(b,x,z)<y+height)return true;
         }

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1208.0-dev';
+const buildVersion='0.1213.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -1890,7 +1890,9 @@ function throwGround(x,z,y,local=platforms,solids){
   if(local===platforms&&solids===undefined)local=localProbeFootprints(x,z);
   let floor=null;
   for(const b of local){
-    if(b.broken||b.car!==undefined||!inBounds(b,x,z,-.19))continue;
+    // Plain platforms outside the bounded landing height cannot qualify.
+    // Retain original shaped-height and clearance/water checks.
+    if(b.broken||b.car!==undefined||(!b.topAt&&(b.h>y+.45||b.h<y-1.55||floor!==null&&b.h<floor))||!inBounds(b,x,z,-.19))continue;
     const top=b.topAt?b.topAt(x,z):b.h;
     // Canopy escorts step out above the dry bed. A bounded drop to an
     // actual dry surface is safe; a ledge, water or deep void is not.
@@ -2303,8 +2305,8 @@ function wallJump(){
   launch(9.8,'kick');
 }
 function nearLanding(){
-  return player.vy<0&&localProbeFootprints(player.x,player.z).some(b=>!b.broken&&inBounds(b,player.x,player.z)&&
-    player.y>=b.h&&player.y-b.h<.6);
+  return player.vy<0&&localProbeFootprints(player.x,player.z).some(b=>!b.broken&&player.y>=b.h&&player.y-b.h<.6&&
+    inBounds(b,player.x,player.z));
 }
 function jumpInput(fromTouch=false){
   if(throwCounter)return;
@@ -4386,7 +4388,7 @@ function endDeath(){
 function deathFloor(x,z,y,drop=9){
   let best=null;
   for(const b of localProbeFootprints(x,z)){
-    if(b.broken||b.car!==undefined||!inBounds(b,x,z,-.12))continue;
+    if(b.broken||b.car!==undefined||(!b.topAt&&(b.h>y+.5||b.h<y-drop||best&&b.h<=best.y))||!inBounds(b,x,z,-.12))continue;
     const top=b.topAt?b.topAt(x,z):b.h;
     if(top>y+.5||top<y-drop||best&&top<=best.y||!throwRoom(x,top+.055,z))continue;
     best={x,y:top,z,water:false};
@@ -5109,9 +5111,12 @@ function step(dt){
     for(const b of collisionCandidates(x,z)){
       if((recessed===true&&fit.owns(b))||b.oneWay||b.radius||b.car!==undefined||
         b===upperStop&&grinding===incline||b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from||b.broken)continue;
+      const stand=(b===demo?.tutorial?.slideFence||b===demo?.works?.perimeter?.baffle||b===demo?.works?.perimeter?.duct)&&slide>0&&!airborne&&flight==='ordinary'?.61:b.stand||(b.arrival||b.riverPart?1.12:1);
+      // Plain vertical bounds can reject before a custom footprint test.
+      // Keep all authored dynamic surface and underside predicates below.
+      if((!b.topAt&&!(p.y<b.h-.001))||(!b.bottomAt&&!(b.flight&&b.topAt)&&!(p.y+stand>b.h-(b.thickness||1.6))))continue;
       if(!(entryFit?.wall===b?entryFit.inside(x,z):inBounds(b,x,z)))continue;
-      if(p.y<(b.topAt?b.topAt(x,z):b.h)-surfaceSlack(b,airborne,x,z)&&
-         p.y+((b===demo?.tutorial?.slideFence||b===demo?.works?.perimeter?.baffle||b===demo?.works?.perimeter?.duct)&&slide>0&&!airborne&&flight==='ordinary'?.61:b.stand||(b.arrival||b.riverPart?1.12:1))>undersideAt(b,x,z))return b;
+      if(p.y<(b.topAt?b.topAt(x,z):b.h)-surfaceSlack(b,airborne,x,z)&&p.y+stand>undersideAt(b,x,z))return b;
     }
     return undefined;
   }
@@ -5397,6 +5402,10 @@ function moveVertically(dt,inputZ,startX,startZ,collisionCandidates){
     // Every remaining landing and ceiling branch ultimately requires the
     // same exact footprint. Do that first so a distant slope, curved stair
     // or bowl never runs its height solver for this player step.
+    // A plain top that cannot meet the boot has no landing or slope-follow
+    // branch. Preserve every possible upward head hit and authored special.
+    if(!b.topAt&&b.kind!=='bowlGuard'&&!(p.vy>0&&((!b.oneWay&&(b.arrival||b.riverPart)&&b.base>0)||(b.flight||b.bottomAt)))&&
+      (!(p.y<=b.h)||!(oldY>=(wasAirborne&&b.previousH!==undefined?b.previousH:b.h)-.001||b.radius&&!wasAirborne)))continue;
     if(!inBounds(b,p.x,p.z))continue;
     // Low canopies must stop upward motion without snapping onto the roof.
     if(!b.oneWay&&(b.arrival||b.riverPart)&&b.base>0&&p.vy>0&&oldY+1.12<=b.base&&p.y+1.12>b.base){
@@ -5532,7 +5541,7 @@ function rareIdleAllowed(raft,kind){
     // A false start never plays at a real pool, ledge, drop-off or steep step.
     for(const [dx,dz] of [[1.15,0],[-1.15,0],[0,1.15],[0,-1.15]]){
       const x=p.x+dx,z=p.z+dz;
-      if(wet(x,z)||!localProbeFootprints(x,z).some(b=>!b.broken&&inBounds(b,x,z,0)&&Math.abs((b.topAt?b.topAt(x,z):b.h)-p.y)<.24))return false;
+      if(wet(x,z)||!localProbeFootprints(x,z).some(b=>!b.broken&&(b.topAt||Math.abs(b.h-p.y)<.24)&&inBounds(b,x,z,0)&&Math.abs((b.topAt?b.topAt(x,z):b.h)-p.y)<.24))return false;
     }
   }
   return true;
