@@ -6011,10 +6011,15 @@ null].map((spot,i,spots)=>{
       // A thin or one-way deck still separates a corkscrew from someone on its underside.
       function crossedDeck(s,q){
         if(Math.abs(s.y-q.y)<.24)return false;
-        const a=s.y+.44,b=q.y+.44;
-        for(const p of d.platforms){
+        const a=s.y+.44,b=q.y+.44,x0=s.x+origin,x1=q.x+origin;
+        // A deck can only qualify when at least one endpoint is inside.
+        // The existing conservative contact index retains all unbounded and moving bodies.
+        const c0=d.contactFootprints?.(x0,s.z)??d.platforms;
+        const c1=c0===d.platforms?c0:d.contactFootprints?.(x1,q.z)??d.platforms;
+        const decks=c0===d.platforms||c1===d.platforms?d.platforms:new Set([...c0,...c1]);
+        for(const p of decks){
           if(p.broken)continue;
-          const x0=s.x+origin,x1=q.x+origin,inside0=inBounds(p,x0,s.z,0),inside1=inBounds(p,x1,q.z,0);
+          const inside0=inBounds(p,x0,s.z,0),inside1=inBounds(p,x1,q.z,0);
           if(!inside0&&!inside1)continue;
           const x=inside0?x0:x1,z=inside0?s.z:q.z,top=p.topAt?p.topAt(x,z):p.h;
           if(Math.min(a,b)>top||Math.max(a,b)<top)continue;

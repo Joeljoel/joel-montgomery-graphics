@@ -60,6 +60,29 @@ function createToken(heart,special){
   finish(token.material,heart?'lacquer':'brass');
   return token;
 }
+// The claw cinematic probes several points along each candidate shoulder
+// ray. Query the certified camera broadphase once per ray, preserving the
+// full original solid tests and ordered fallback outside the greybox.
+// Scripted/non-follow cameras also keep their old 48-point ray. The
+// conservative query only narrows the original platform list, once per ray.
+export function legacyCameraBlocks(game,aim,eye){
+  const d=game.demo,pad=.1200001;
+  return game.cameraCandidates?.(d,
+    Math.min(aim.x,eye.x)-pad,Math.max(aim.x,eye.x)+pad,
+    Math.min(aim.z,eye.z)-pad,Math.max(aim.z,eye.z)+pad)??d.platforms;
+}
+export function clearClawRay(game,aim,eye){
+  const d=game.demo;if(!d?.platforms)return true;
+  const pad=.1300001,blocks=game.cameraCandidates?.(d,
+    Math.min(aim.x,eye.x)-pad,Math.max(aim.x,eye.x)+pad,
+    Math.min(aim.z,eye.z)-pad,Math.max(aim.z,eye.z)+pad)??d.platforms;
+  const blocked=(x,y,z)=>blocks.some(b=>!b.oneWay&&!b.broken&&
+    Math.abs(x-b.x)<b.w/2+.13&&Math.abs(z-b.z)<b.d/2+.13&&
+    (!b.contains||b.contains(x,z))&&y<(b.topAt?b.topAt(x,z):b.h)+.13&&y>b.h-b.thickness-.07);
+  for(let i=1;i<=14;i++){const u=i/14;
+    if(blocked(aim.x+(eye.x-aim.x)*u,aim.y+(eye.y-aim.y)*u,aim.z+(eye.z-aim.z)*u))return false}
+  return true;
+}
 function collectibles(scene,items){
   const templates=[createToken(false,false),createToken(false,true),createToken(true,false)];
   const tokens=items.map(item=>{
@@ -316,7 +339,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177-banks1178-upload1179-gear1180-fixedindex1181-modelindex1182-basinindex1183-divide1184-wavefall1187-dividetrim1188-tight1189-shadowindex1190-staticroots1191-fountain1192-fixtureindex1193-borelight1194-canopydist1195-terrainindex1196-spatialslices1197-spatialmatrix1199-railfrustum1200-knownfrustum1201-latefrustum1202';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177-banks1178-upload1179-gear1180-fixedindex1181-modelindex1182-basinindex1183-divide1184-wavefall1187-dividetrim1188-tight1189-shadowindex1190-staticroots1191-fountain1192-fixtureindex1193-borelight1194-canopydist1195-terrainindex1196-spatialslices1197-spatialmatrix1199-railfrustum1200-knownfrustum1201-latefrustum1202-anonymousfrustum1203-summitheight1207';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1120.0-worldB-rail1163';
 import {slideParkView} from './demo.js?v=0.1120.0-dev-rail1163';
@@ -1279,6 +1302,7 @@ export function createView(game){
         }
         // The old ramp and elbow predictors only anticipate a lateral pass.
         // The actual contact limit above always wins, even below 16 percent.
+        const legacyBlocks=!follow?legacyCameraBlocks(game,aim,eye):null;
         if(!follow||leadX||leadZ)for(let i=1;i<=48;i++){
           const t=i/48,x=aim.x+(eye.x-aim.x)*t,z=aim.z+(eye.z-aim.z)*t,y=aim.y+(eye.y-aim.y)*t;
           if(leadX){
@@ -1301,7 +1325,7 @@ export function createView(game){
           const outside=!game.demo.greybox&&z< -18&&x> -60.5&&!game.demo.entry.inTrail({x,z});
           // At the steep sides stop inside the rim instead of seeing under the deck.
           const bank=inBasin&&y<rim+.14&&!basin.contains(x,z);
-          if(bank||blocked||outside||game.demo.platforms.some(b=>!b.broken&&b.kind!=='tutorialSlideFence'&&(!b.contains||b.camera&&b.contains(x,z))&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
+          if(bank||blocked||outside||legacyBlocks.some(b=>!b.broken&&b.kind!=='tutorialSlideFence'&&(!b.contains||b.camera&&b.contains(x,z))&&y<(b.topAt?b.topAt(x,z):b.h)+.14&&y>b.h-b.thickness&&Math.abs(x-b.x)<b.w/2+.12&&Math.abs(z-b.z)<b.d/2+.12)){
             camera.position.lerpVectors(aim,eye,Math.max(.16,t-.06));break;
           }
         }
@@ -1697,17 +1721,11 @@ export function createView(game){
         const home=camera.position.clone(),rotation=camera.quaternion.clone();
         // Remain on the front side. Search real render collision geometry
         // before choosing an oblique clear lens, preferring the entry side.
-        const blocked=(x,y,z)=>game.demo?.platforms?.some(b=>!b.oneWay&&!b.broken&&
-          Math.abs(x-b.x)<b.w/2+.13&&Math.abs(z-b.z)<b.d/2+.13&&
-          (!b.contains||b.contains(x,z))&&y<(b.topAt?b.topAt(x,z):b.h)+.13&&y>b.h-b.thickness-.07);
         let found=false;
         for(const k of [side,-side,0]){
           const shoulder=(portrait?1.85:2.50)*k,r=portrait?6.3:5.60;
           eye.set(e.x+dx*r+dz*shoulder,e.y+(portrait?4.18:4.00),e.z+dz*r-dx*shoulder);
-          let clear=true;
-          for(let i=1;i<=14;i++){const u=i/14;
-            if(blocked(aim.x+(eye.x-aim.x)*u,aim.y+(eye.y-aim.y)*u,aim.z+(eye.z-aim.z)*u)){clear=false;break}}
-          if(clear){found=true;break}
+          if(clearClawRay(game,aim,eye)){found=true;break}
         }
         if(found){
           camera.position.copy(eye);camera.lookAt(aim);

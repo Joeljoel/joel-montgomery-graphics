@@ -32,7 +32,7 @@ import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
 import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
 import {wheelRearRock} from './wheel-rear-rock.js?v=0.953.0-wheelrear';
-import {westTerrace} from './west-terrace.js?v=0.1152.0-dev';
+import {westTerrace} from './west-terrace.js?v=0.1203.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1179.0-filmB';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
@@ -732,6 +732,7 @@ function* plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
     ledges.castShadow=false;
     if(sips)ledges.material.specular?.setHex(0x0b0e08);
     const bakedLedgeVertexCount=ledges.geometry.attributes.position.count;
+    if(sips&&bakedLedgeVertexCount===47796){ledges.userData.exactTightFixture='Plaza sips ledges';tightStaticFrustum(ledges);}
     if(!shore&&((lift&&bakedLedgeVertexCount===31344)||(!lift&&([31224,50028].includes(bakedLedgeVertexCount)||(sips&&bakedLedgeVertexCount===47796)))))indexStaticStone(ledges);
     if(retire){
       // The seeded rocks only keep the planting where it was. The fitted face replaces them.
@@ -1413,7 +1414,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     yield;pressureWallSkin(live,intakePartition,d.works.site);
     yield;const intakeBake=bake(intakePartition);
-    yield;if(intakeBake?.geometry.attributes.position.count===30516)indexStaticStone(intakeBake);
+    yield;if(intakeBake?.geometry.attributes.position.count===30516){intakeBake.userData.exactTightFixture='Filter Works intake partition';tightStaticFrustum(intakeBake);indexStaticStone(intakeBake);}
   }
   yield;const transferSlab=group(g); // Same permanent geometry and collision, independent colour submission in the chase cutaway.
   yield;const lawnBeds=[];
@@ -4529,6 +4530,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       yield;const m=bake(cell,'Canopy Court rocky outcrops, bluffs and seams');
       // The refaced cell keeps the allowance it had before its ledges were added.
       yield;const baked=m?.geometry.attributes.position.count,is=n=>baked===n||baked===n+turnAdded;
+      yield;if(baked===99060||baked===29976){m.userData.exactTightFixture='Canopy detail '+baked;tightStaticFrustum(m);}
       yield;indexStaticStone(m,is(135936)?140000+turnAdded:is(121872)?125000+turnAdded:100000+turnAdded);
     }
   }
@@ -6445,9 +6447,10 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const R=2.35,C=.8,g2=group(chuteRoot),inserts=[],cols=[0xffe11a,0x3bff5a,0xff8a1a,0xff4fa0,0x3a8cff];
     const V=(q,dy=0)=>new T.Vector3(q.x,q.y+dy,q.z),frame=(q,n)=>{const t=V(n).sub(V(q)).normalize(),up=new T.Vector3(0,1,0),side=new T.Vector3().crossVectors(t,up).normalize(),u=new T.Vector3().crossVectors(side,t).normalize();return {t,side,u}};
     const inB=(b,x,z)=>b.contains?b.contains(x,z):Math.abs(x-b.x)<b.w/2&&Math.abs(z-b.z)<b.d/2;
-    const solid=(q)=>d.platforms.some(b=>!b.orangeShell&&!b.broken&&inB(b,q.x,q.z)&&(b.topAt?b.topAt(q.x,q.z):b.h)>q.y+3.4&&b.h-(b.thickness||1.6)<q.y);
+    // Cheap vertical bounds first; custom horizontal predicates can be expensive.
+    const solid=(q)=>d.platforms.some(b=>!b.orangeShell&&!b.broken&&b.h-(b.thickness||1.6)<q.y&&(b.topAt||b.h>q.y+3.4)&&inB(b,q.x,q.z)&&(b.topAt?b.topAt(q.x,q.z):b.h)>q.y+3.4);
     // Firm ground under a point (thin decks, bridges and rails don't carry supports), or the gap floor.
-    const ground=(x,z,below)=>{let best=0,thin=false;for(const b of d.platforms){if(b===H.reeds.rim||b.orangeShell||b.broken||!inB(b,x,z))continue;const top=b.topAt?b.topAt(x,z):b.h;if(top<below&&top>=best){best=top;thin=(b.thickness||1.6)<2.5}}return thin?null:best};
+    const ground=(x,z,below)=>{let best=0,thin=false;for(const b of d.platforms){if(b===H.reeds.rim||b.orangeShell||b.broken||(!b.topAt&&!(b.h<below&&b.h>=best))||!inB(b,x,z))continue;const top=b.topAt?b.topAt(x,z):b.h;if(top<below&&top>=best){best=top;thin=(b.thickness||1.6)<2.5}}return thin?null:best};
     const legs=[d.orange,d.orange.next],B=d.orange.bowl;
     yield;for(const P of legs){
       const L=P.length,at=s=>P.path(Math.max(0,Math.min(1,s/L))),pts=(a,b,step=1)=>{const o=[];for(let s=a;s<=b+1e-6;s+=step)o.push(at(s));return o};

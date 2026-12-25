@@ -1,3 +1,4 @@
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
 import {ROCK,stoneSkin,bakeStone,rockPart} from './splash-sandstone.js?v=0.685.0-dev';
 import {pavingUV} from './sandstone-paving.js?v=0.655.0-dev';
 import {wheelEastRock} from './wheel-east-rock.js?v=0.801.0-dev';
@@ -204,7 +205,7 @@ function paving(parent,ld,cut,cn,pavers){
   for(let i=0;i<=ld.N;i++)edge(ld.riser(i),ld.top(i),.16,.092,0xffda9e);
   for(let i=0;i<20;i++)box(trim,i%3?0xd49868:0xedb980,33.095,21.39,-47.35+i*1.3,.61,.26,1.29);
   const stone=matte(trim);stone.material.side=T.DoubleSide;
-  if(stone.geometry.attributes.position.count===14844)indexStaticStone(stone,100000,160000);
+  if(stone.geometry.attributes.position.count===14844){stone.userData.exactTightFixture='West terrace stone trim';tightStaticFrustum(stone);indexStaticStone(stone,100000,160000);}
 }
 
 export function westTerrace(parent,d,pavers){
