@@ -131,6 +131,8 @@ export function pondFrog(root,asset,reflect){
   const rings=[0,1,2].map(()=>{const m=new T.Mesh(new T.RingGeometry(.90,1,40).rotateX(-Math.PI/2),foam.clone());m.renderOrder=2;return m});
   for(const m of [drops,bubbles]){m.frustumCulled=false;m.renderOrder=4}
   const stage=new T.Group();stage.name='West net frog';stage.add(actor,...pads,drops,bubbles,...rings);stage.visible=false;root.add(stage);
+  // No presentation or bone updates are submitted until the existing close test shows the stage.
+  stage.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force)};
 
   const e=new T.Euler(0,0,0,'YXZ'),q=new T.Quaternion(),v=new T.Vector3(),mat=new T.Matrix4();
   function turn(n,x,y=0){

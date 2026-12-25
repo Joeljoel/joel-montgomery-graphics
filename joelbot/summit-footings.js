@@ -1,3 +1,4 @@
+import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {cradleBounds,makeBlockedRay} from './cradle-bounds.js?v=0.891.0-dev';
 import {tuckGapEnd} from './wheel-east-rock.js?v=0.801.0-dev';
 import {carveEastPipe} from './east-pipe-rock.js?v=0.919.0-dev';
@@ -356,6 +357,8 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       }
       ready.visible=true;
       for(const p of placements)p.support.retire();
+      // Every fitted support and partition is fully installed and fixed.
+      ready.name='Summit fitted static supports';stationaryRoot(ready);
     }
     record();
     })().catch(error=>{if(trace)trace.failures.push({name:'SummitKit supports',error:String(error).slice(0,120)});console.warn('Keeping original Summit supports',error)})

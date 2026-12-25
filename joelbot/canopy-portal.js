@@ -1,3 +1,4 @@
+import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {bake,part} from './models.js?v=0.10.0';
@@ -51,6 +52,8 @@ export function canopyPortal(parent,r){
         model.position.set(mouth,21.5,center);
         parent.add(model);
         parent.remove(trim);
+        // Complete static arch planting: no animation or later additions.
+        parent.name='Canopy arch planting stationary';stationaryRoot(parent);
       },'0.282.0-dev');
     }
   }

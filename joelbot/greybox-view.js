@@ -41,7 +41,7 @@ import {worksUpperWall} from './works-upper-wall.js?v=0.1064.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.742.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.1067.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.1032.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.1071.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
 import {palmGardenBuild} from './palm-garden.js?v=0.1008.0-dev';
@@ -53,13 +53,13 @@ import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev';
 import {summitModel,bowlJets,laceInlet} from './orange-bowl.js?v=0.1059.0-dev';
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
 import {archRock} from './canopy-arch-rock.js?v=0.1047.0-dev';
-import {canopyPortal} from './canopy-portal.js?v=0.987.0-dev';
+import {canopyPortal} from './canopy-portal.js?v=0.1071.0-dev';
 import {canopyRim,rimSection} from './canopy-rim.js?v=0.971.0-dev';
 import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.982.0-dev';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
 import {pondTerminalCasing} from './pond-terminal.js?v=0.1062.0-dev';
-import {pondFrog} from './pond-frog.js?v=0.670.0-dev';
+import {pondFrog} from './pond-frog.js?v=0.1072.0-dev';
 import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds,roundGateReeds} from './pond-isles.js?v=0.1056.0-dev';
 import {wheelSkyline} from './wheel-skyline.js?v=0.1004.0-dev';
 import {ridgeFlowers} from './ridge-flowers.js?v=0.1038.0-dev';
@@ -2178,6 +2178,13 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;const gondolaCell=Object.create(d.cell,{carrying:{get:()=>R.relay.stage===4&&d.carrying==='battery'?'battery':null},transfer:{get:()=>d.transfer}});
   yield;const cellView=supplyView(supply,supply,gondolaCell,scene,player,{dockYaw:Math.PI/2,restYaw:Math.PI-.35});
   yield;const wetKit=group(supply);
+  // The relay presentation group is already hidden outside the pond and
+  // relayView returns before drawing the leads. Hidden cells cannot enter
+  // colour or shadow passes; recompute normally on the first visible frame.
+  wetKit.updateMatrixWorld=function(force){
+    if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force);
+  };
+
   // The slot has no lead of its own. The connector models stand in for the leads' docks.
   yield;const slotView=supplyView(wetKit,wetKit,R.relay.slot,scene,player);
   yield;const leadViews=[R.relay.first,R.relay.second].map((u,i)=>
@@ -6719,6 +6726,16 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     for(let x=Hs.x0+.7;x<Hs.x1-.2;x+=1.15)houseSlats.push(box(live,trim,x,(BANKH+top)/2,Hs.z1-.2,.1,top-BANKH,.1));
     for(let z=Hs.z0+.5;z<Hs.z1;z+=1.25)houseSlats.push(box(live,trim,(Hs.x0+Hs.x1)/2,top-.08,z,Hs.x1-Hs.x0+.4,.16,.32));
     hydroBoxBatch(live,houseSlats,'Turbine house slats');
+    // Shallow casing straps on the two solid walls: west outside, north inside. They stay within the roof overhang,
+    // clear of the pipe, fall and paddles. One instanced draw, no shadow pass.
+    const straps=[],strapY=(BANKH+top)/2-.05,strapH=top-BANKH-.34;
+    for(const z of [Hs.z0+.12,Hs.z0+2.45,Hs.z1-2.45,Hs.z1-.12])straps.push(box(live,trim,Hs.x0-.01,strapY,z,.1,strapH,.2));
+    for(const x of [Hs.x0+.5,Hs.x0+2.5,Hs.x0+4.4,Hs.x1-.1])straps.push(box(live,trim,x,strapY,Hs.z0+.41,.2,strapH,.1));
+    for(const y of [BANKH+4.6,BANKH+9.2]){
+      straps.push(box(live,trim,Hs.x0-.01,y,mid,.08,.2,Hs.z1-Hs.z0-.04));
+      straps.push(box(live,trim,(Hs.x0+.4+Hs.x1)/2,y,Hs.z0+.41,Hs.x1-Hs.x0-.4,.2,.08));
+    }
+    hydroBoxBatch(live,straps,'Turbine house casing straps');live.children.at(-1).castShadow=false;
     box(live,wallC,(Hs.x0+Hs.x1)/2,top+.05,Hs.z0+.2,Hs.x1-Hs.x0+.4,.3,.6);box(live,wallC,(Hs.x0+Hs.x1)/2,top+.05,Hs.z1-.2,Hs.x1-Hs.x0+.4,.3,.6);
     // Drive: bevel box on the house, a turning shaft on low bearings across the bank, the gearbox at the wheel's foot,
     // and a chain up the stand to the hub.
@@ -6728,8 +6745,15 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const spin=group(shaft);const sr=rod(spin,steel2,0,0,0,.2,sl);sr.rotation.x=Math.PI/2;
     const shaftKeys=[],bearings=[];
     for(let u=-sl/2+1;u<sl/2;u+=2)shaftKeys.push(box(spin,amber,0,.2,u,.12,.12,.5));
-    for(let u=-sl/2+2;u<sl/2-1;u+=4.5)bearings.push(box(shaft,navy,0,-.2,u,.6,.5,.4));
+    // Low pedestals inside the old .6 x .5 x .4 block: wide foot, narrow saddle, two steel flanges round the shaft.
+    for(let u=-sl/2+2;u<sl/2-1;u+=4.5)bearings.push(
+      box(shaft,steel2,0,-.39,u,.6,.12,.4),box(shaft,steel2,0,-.23,u,.34,.2,.18),
+      box(shaft,steel2,0,-.14,u-.12,.5,.38,.07),box(shaft,steel2,0,-.14,u+.12,.5,.38,.07));
     hydroBoxBatch(spin,shaftKeys,'Sun Wheel shaft keys');hydroBoxBatch(shaft,bearings,'Sun Wheel shaft bearings');
+    // Still one draw: foot and saddle are tinted from the shared steel to navy per instance.
+    const bearingBatch=shaft.children.at(-1),steelTint=new T.Color(1,1,1),navyTint=new T.Color(navy),steelBase=new T.Color(steel2);
+    navyTint.setRGB(navyTint.r/steelBase.r,navyTint.g/steelBase.g,navyTint.b/steelBase.b);
+    for(let i=0;i<bearings.length;i++)bearingBatch.setColorAt(i,i%4<2?navyTint:steelTint);
     box(live,navy,b[0],BANKH+.7,b[1],1.6,1.4,1.6);const gearDisc=group(live,b[0],BANKH+1.45,b[1]);ring(gearDisc,amber,0,0,0,.6,.12).rotation.x=Math.PI/2;box(gearDisc,amber,0,0,0,1.2,.1,.16);
     yield;for(const r of W.rails){
       if(r.topAt)continue;
@@ -10026,6 +10050,12 @@ function courtSources(live,cn,mouths,headwall,mayShow){
     headwall(o,h);
     const frame=group(live,px,0,pz);frame.rotation.y=o.yaw||0;frame.name=o.name+' culvert mouth';
     const cover=group(frame,0,h,0),water=courtJet(frame,h,length,film);
+    // Render-only bay and inner animated fractures. Visibility is set by
+    // the existing conservative bounds and jam state; explicit world
+    // queries for mayShow remain unaffected.
+    const sleep=o=>{o.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force)};return o};
+    sleep(frame);sleep(cover);
+
     const banked=group(frame,0,h,0);
     const sn=Math.sin(frame.rotation.y),cs=Math.cos(frame.rotation.y);
     const bed=(x,z)=>cn.geom.groundAt(px+cs*x+sn*z,pz-sn*x+cs*z)-h;
@@ -10050,6 +10080,7 @@ function courtSources(live,cn,mouths,headwall,mayShow){
       const whole=new T.Group(),shards=new T.Group(),settled=new T.Group();
       settled.position.y=h;
       whole.name='Sealed '+o.name;shards.name='Fracture '+o.name;settled.name='Settled '+o.name;
+      sleep(shards);
       const batches=new Map();
       const tracks=[];
       for(const [i,mesh] of pieces.entries()){
