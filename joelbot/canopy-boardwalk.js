@@ -1,3 +1,4 @@
+import {losslessTexture} from './lossless-texture.js?v=0.1229.0-dev';
 import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
@@ -20,7 +21,7 @@ function timber(){
   const map=new T.CanvasTexture(c);
   map.flipY=false;map.colorSpace=T.SRGBColorSpace;
   const finish=new T.MeshStandardMaterial({map,roughness:.91});
-  new T.TextureLoader().load(new URL('./assets/Cedar.png?v=435b',import.meta.url).href,texture=>{
+  losslessTexture(new URL('./assets/Cedar.webp?v=0.1229.0-dev',import.meta.url).href,new URL('./assets/Cedar.png?v=435b',import.meta.url).href,texture=>{
     texture.flipY=false;texture.colorSpace=T.SRGBColorSpace;
     finish.map=texture;map.dispose();
   });

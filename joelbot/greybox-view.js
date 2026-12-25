@@ -20,14 +20,14 @@ import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {shellBakeSteps} from './shell-bake-steps.js?v=0.1127.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
-import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.1202.0-dev';
+import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.1229.0-dev';
 import {waveFall} from './wave-fall.js?v=0.1187.0-dev';
 import {canopyWaterSteps} from './canopy-water.js?v=0.1129.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
-import {gapStone} from './gap-stone.js?v=0.468.0-dev';
+import {gapStone} from './gap-stone.js?v=0.1229.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.1195.0-dev';
-import {bankEntrance} from './bank-entrance.js?v=0.1073.0-dev';
+import {bankEntrance} from './bank-entrance.js?v=0.1230.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
 import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
@@ -68,7 +68,7 @@ import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds,roundGateReeds} f
 import {wheelSkyline} from './wheel-skyline.js?v=0.1004.0-dev';
 import {ridgeFlowers} from './ridge-flowers.js?v=0.1038.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.824.0-gapwest1';
-import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.883.0-hubcorner1';
+import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.1229.0-dev';
 import {sipsRock} from './sips-rock.js?v=0.824.0-gapwest1';
 import {sipsFoliage,flumeFoliage} from './sips-foliage.js?v=0.1102.0-dev';
 import {lagoonTrim} from './lagoon-trim.js?v=0.580.0-dev';
@@ -79,7 +79,7 @@ import {beachStone} from './beach-stone.js?v=0.491.0-dev';
 import {trailStone} from './trail-stone.js?v=0.491.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.491.0-dev';
 import {openingMontage} from './opening-montage.js?v=0.1152.0-dev-style1161-hull1162';
-import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev-style1161-hull1162';
+import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev-style1161-hull1162-patrol1230';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.1152.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.1199.0-dev';
@@ -5603,6 +5603,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         }
         #include <opaque_fragment>`);
     };
+    // Full GPU wave rendering retains the original CPU material and fallback.
+    // Allocate shader attributes lazily when the waves are active.
+    yield;let opticsMaterial=null,opticsUniforms=null,fullOpticsMaterial=null,fullOpticsUniforms=null,fullMask=null;
     yield;const sample={};
     yield;let wasActive;
     // v0.431: the same formulas as v0.430, with the per-vertex terms that never change (pool coordinates, scallop,
@@ -5644,6 +5647,28 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
       yield;box.expandByScalar(.004);yield;wavePatchBoxes.push({r,r1,j,j1,box});
     }
+    // Row slabs conservatively union the already certified moving-water patch bounds.
+    // Full GPU geometry can omit contiguous out-of-frustum rows without touching
+    // any vertex attribute, shader sample, triangle order or CPU fallback.
+    yield;const waveRowSlabs=[],waveRowBound=new T.Box3();
+    yield;for(const patch of wavePatchBoxes){
+      waveRowBound.union(patch.box);const last=waveRowSlabs[waveRowSlabs.length-1];
+      if(last&&last.r===patch.r)last.box.union(patch.box);
+      else waveRowSlabs.push({r:patch.r,r1:patch.r1,box:patch.box.clone()});
+    }
+    function fullWaveRange(camera){
+      if(!camera||surface.material!==fullOpticsMaterial||!fullOpticsMaterial||!regularWaveGrid||!(patchAmount>0&&patchAmount<=1)||!Number.isFinite(patchT)||Math.abs(patchT)>=1e7||globalThis.__waveDrawRange===false){skin.setDrawRange(0,Infinity);return}
+      surface.updateWorldMatrix(true,false);camera.updateMatrixWorld();
+      wavePatchMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(surface.matrixWorld);
+      if(!wavePatchMatrix.elements.every(Number.isFinite)){skin.setDrawRange(0,Infinity);return}
+      wavePatchFrustum.setFromProjectionMatrix(wavePatchMatrix);
+      if(!wavePatchFrustum.intersectsBox(waveRowBound)){skin.setDrawRange(0,0);return}
+      let lo=rows.length-1,hi=0;
+      for(const slab of waveRowSlabs)if(wavePatchFrustum.intersectsBox(slab.box)){lo=Math.min(lo,slab.r);hi=Math.max(hi,slab.r1)}
+      if(hi<=lo){skin.setDrawRange(0,0);return}
+      if(hi-lo>=(rows.length-1)*.8){skin.setDrawRange(0,Infinity);return}
+      skin.setDrawRange(lo*cols*6,(hi-lo)*cols*6);
+    }
     yield;const wavePatchActive=new Uint16Array(wavePatchBoxes.length);
     function wavePatchMask(camera){
       surface.updateWorldMatrix(true,false);camera.updateMatrixWorld();
@@ -5673,6 +5698,153 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const film=wash*fade(wet+.2)*(.053+.11*(1-patchBack)*Math.max(0,1-Math.abs(wet-.6)/1.5));
       return Math.fround(Math.max(surface0+swell,floorY+.015+film));
     }};
+    function startGpuOptics(full=false){
+      if(full?fullOpticsMaterial:opticsMaterial)return;
+      const gpuWave={flag:{value:1},time:{value:0},amount:{value:0},edge:{value:0},phase:{value:0},since:{value:0},stain:{value:1},
+        geometry:{value:new T.Vector4(o.waterU,W.start,W.end,W.spacing)},params:{value:new T.Vector4(W.speed,W.runUp,W.upShare,5.2)},
+        foam:{value:foam},aqua:{value:aqua},wetStone:{value:wetStone},wetSand:{value:new T.Color(0x52321a)},trig:{value:new T.Vector4()},local:{value:new T.Vector3()}};
+    const gpuOpticsShader=`
+      attribute vec4 wavePack0; attribute vec2 wavePack1; attribute vec3 waveTint;
+      uniform float waveGPU,waveTime,waveAmount,waveEdge,wavePhase,waveSince,waveStain;
+      uniform vec4 waveGeom,waveParams,waveTrig; uniform vec3 waveLocal;
+      uniform vec3 waveFoamColor,waveAqua,waveStone,waveSand;
+      float wf(float x){return clamp(x,0.,1.);}
+      float we(float x){x=wf(x);return x*x*(3.-2.*x);}
+      float wb(float v,float age){return .39*sin(.34*v+waveTrig.x-.83*age)+.14*sin(.66*v+waveTrig.y+.62*age);}
+      float ws(float u,float cross,float sc,float t,float p,float amount,float soak,float bend){
+        float R=waveParams.y*amount;
+        if(R<=0.)return 0.;
+        float b=bend,age=0.,reach=1.;
+        for(int i=0;i<2;i++){
+          float need=(-.3+waveGeom.x-u-sc*soak-b)/R;
+          if(need>=1.)return 0.;
+          if(need<=0.)return 1.;
+          reach=wf((1.-need)/.09);
+          float dry=1.-(1.-waveParams.z)*pow(need,1./1.7);
+          age=(p>=dry?p-dry:p+1.-dry)*(waveGeom.w/waveParams.x);
+          b=wb(cross,age);
+        }
+        if(age>waveLocal.z)return 0.;
+        float f=min(1.,age/waveParams.w);
+        return reach*(1.-f*f*(3.-2.*f));
+      }
+      vec4 waveOptics(out float froth){
+        float u=wavePack0.x,cross=wavePack0.y,v=wavePack0.z,sc=wavePack0.w,shine=wavePack1.x,t=waveTime,p=wavePhase,amount=waveAmount;
+        float bend=wb(cross,0.),delta=u-waveGeom.y+waveLocal.x+bend;
+        float d=delta-waveGeom.w*floor(delta/waveGeom.w+.5);
+        float crest=u-d,beach=crest-waveGeom.z;
+        float steep=we((9.-beach)/6.),breaks=steep*we((6.-beach)/3.),collapse=we((3.7-beach)/3.8);
+        float width=d<0.?1.93-.86*steep+.46*collapse:2.76;
+        float q=abs(d)/width,peak=q>=1.?0.:.5+.5*cos(3.141592653589793*wf(q));
+        float envelope=we((waveGeom.y-crest)/2.65)*we((beach+1.4)/2.5);
+        float wash=min(1.,(waveGeom.x-waveEdge)/1.2)*wf((waveGeom.x+1.6-u)/1.6);
+        float soak=1.-.58*amount,wet=u-waveEdge+sc*soak+bend*wash;
+        float toe=wf((wet+.69)*2.15),depth=wf(wet/6.4);
+        float returning=wf((p-.32)/.41),churnTime=max(wf(1.-p*2.4),wf((p-.83)/.17));
+        float churn=wf((u-waveGeom.x+1.)/1.1)*wf((waveGeom.x+4.-u)/3.)*churnTime;
+        float meniscus=max(0.,1.-abs(wet-.22)*2.35);
+        float fleck=(wash!=0.||churn!=0.||meniscus!=0.)?.5+.5*sin(2.4*v+waveTrig.z+u):0.;
+        float rag=(breaks!=0.||wash!=0.)?.16*sin(1.46*v+waveTrig.z)+.08*sin(3.83*v+waveTrig.w):0.;
+        float band=wf(1.-abs(d+.22+rag-.43*collapse)/(.86+collapse*1.46));
+        float roller=envelope*(.53*pow(peak,4.)+breaks*(1.14*band+.32*peak));
+        float swash=wash*(1.32-.57*returning+.27*fleck)*wf(1.-abs(wet-.39+rag*1.6)/(1.21-.48*returning));
+        froth=amount*max(roller,max(swash,churn*(1.02+.23*fleck)));
+        vec3 col=mix(waveTint,waveFoamColor,wf(froth*.28));
+        if(wet<6.4)col=mix(col,waveAqua,.65*(1.-depth));
+        col=mix(col,waveStone,1.-wf((wet+.20)*2.9));
+        col=mix(col,waveFoamColor,meniscus*(.32+.27*fleck))*shine;
+        float alpha=toe*(.48+.52*depth);
+        if(waveStain>.5&&wet<0.&&u<waveGeom.x+.5){
+          float stain=.6*(wet>=-.3?1.:ws(u,cross,sc,t,p,amount,soak,bend));
+          if(stain>alpha){col=mix(col,waveSand,1.-alpha/stain);alpha=stain;}
+        }
+        return vec4(col,alpha);
+      }
+    `;
+
+      const fullWaveShader=`
+        attribute vec2 waveGrid;
+        uniform sampler2D waveHeightPack,waveGeometryPack; uniform vec2 waveGridSize;
+        uniform float waveFull,waveBase,waveBack;
+        vec4 waveData(sampler2D tex,vec2 xy){return texture2D(tex,(xy+vec2(.5))/waveGridSize);}
+        float waveHeight(vec4 pk, float floorY){
+          float u=pk.x,v=pk.y,margin=pk.z,sc=pk.w,t=waveTime,amount=waveAmount;
+          float bend=wb(v,0.),delta=u-waveGeom.y+waveLocal.x+bend;
+          float d=delta-waveGeom.w*floor(delta/waveGeom.w+.5),crest=u-d,beach=crest-waveGeom.z;
+          float steep=we((9.-beach)/6.),breaks=steep*we((6.-beach)/3.);
+          float collapse=we((3.7-beach)/3.8),width=d<0.?1.93-.86*steep+.46*collapse:2.76;
+          float q=abs(d)/width,peak=q>=1.?0.:.5+.5*cos(3.141592653589793*wf(q));
+          float lipTerm=(d+.39)/.74;float lip=max(0.,1.-lipTerm*lipTerm); 
+          float envelope=we((waveGeom.y-crest)/2.65)*we((beach+1.4)/2.5);
+          float amp=.12+.88*pow(1.-wf((waveGeom.y-crest)/(waveGeom.y-waveGeom.z)),1.4);
+          float lift=(.82+1.66*amp)*(1.-.64*collapse)*envelope*(peak+.32*lip*lip*breaks*(1.-collapse))*(1.+.044*sin(.68*v+waveLocal.y));
+          lift-=max(0.,lift-1.43)*(1.-we(margin/2.3));
+          float wash=min(1.,(waveGeom.x-waveEdge)/1.2)*wf((waveGeom.x+1.6-u)/1.6);
+          float wet=u-waveEdge+sc*(1.-.58*amount)+bend*wash;
+          float film=wash*wf(wet+.2)*(.053+.11*(1.-waveBack)*max(0.,1.-abs(wet-.6)/1.5));
+          return max(waveBase+lift*amount,floorY+.015+film);
+        }
+        vec3 wavePosition(vec2 grid){
+          vec4 geom=waveData(waveGeometryPack,grid),pk=waveData(waveHeightPack,grid);
+          return vec3(geom.x,waveHeight(pk,geom.z),geom.y);
+        }
+        bool waveInside(vec2 q){return all(greaterThanEqual(q,vec2(0.)))&&all(lessThan(q,waveGridSize));}
+        vec3 waveFullNormal(vec2 q){
+          vec2 dirs[6];dirs[0]=vec2(-1.,-1.);dirs[1]=vec2(0.,-1.);dirs[2]=vec2(1.,0.);
+          dirs[3]=vec2(1.,1.);dirs[4]=vec2(0.,1.);dirs[5]=vec2(-1.,0.);
+          vec3 center=wavePosition(q),v[6];bool valid[6];
+          for(int i=0;i<6;i++){vec2 a=q+dirs[i];valid[i]=waveInside(a);v[i]=valid[i]?wavePosition(a)-center:vec3(0.);}
+          vec3 n=vec3(0.);
+          for(int i=0;i<6;i++){int j=(i+1)%6;if(valid[i]&&valid[j])n+=cross(v[i],v[j]);}
+          return normalize(n);
+        }
+      `;
+      if(!skin.getAttribute('wavePack0')){
+      const gpuPack0=new Float32Array(NV*4),gpuPack1=new Float32Array(NV*2),gpuTint=new Float32Array(NV*3);
+      for(let r=0;r<rows.length;r++)for(let j=0;j<=cols;j++){
+        const k=rows[r].base+j;gpuPack0.set([rows[r].u,crossAt[k],vAt[k],scallopAt[k]],k*4);
+        gpuPack1[2*k]=sheenAt[k];gpuPack1[2*k+1]=marginAt[k];gpuTint.set(tint[r],k*3);
+      }
+      skin.setAttribute('wavePack0',new T.BufferAttribute(gpuPack0,4));
+      skin.setAttribute('wavePack1',new T.BufferAttribute(gpuPack1,2));
+      skin.setAttribute('waveTint',new T.BufferAttribute(gpuTint,3));}
+      if(full){
+        const fullPk=new Float32Array(NV*4),fullGeom=new Float32Array(NV*4),fullGrid=new Float32Array(NV*2);
+        for(let r=0;r<rows.length;r++)for(let j=0;j<=cols;j++){
+          const k=rows[r].base+j;fullPk.set([rows[r].u,crossAt[k],marginAt[k],scallopAt[k]],4*k);
+          fullGeom.set([PX[3*k],PX[3*k+2],rows[r].floorY,0],4*k);fullGrid.set([j,r],2*k);
+        }
+        skin.setAttribute('waveGrid',new T.BufferAttribute(fullGrid,2));
+        const texture=data=>{const t=new T.DataTexture(data,cols+1,rows.length,T.RGBAFormat,T.FloatType);t.minFilter=t.magFilter=T.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true;return t};
+        Object.assign(gpuWave,{full:{value:1},base:{value:surface0},back:{value:0},grid:{value:new T.Vector2(cols+1,rows.length)},heightPack:{value:texture(fullPk)},geometryPack:{value:texture(fullGeom)}});
+        fullMask=new Uint8Array(NV);
+      }
+      const material=waterMat.clone();
+      material.name=full?'Wave Pool full GPU surface pilot':'Wave Pool GPU optics pilot';
+      material.customProgramCacheKey=()=>full?'wave-full-pilot-localphase-v2':'wave-optics-pilot-localphase-v2';
+      material.onBeforeCompile=shader=>{
+        // Reuse the identical turbulence/fragment path, change only the
+        // optical varying and vertex colour calculation.
+        waterMat.onBeforeCompile(shader);
+        shader.uniforms.waveGPU=gpuWave.flag;shader.uniforms.waveTime=gpuWave.time;shader.uniforms.waveAmount=gpuWave.amount;
+        shader.uniforms.waveEdge=gpuWave.edge;shader.uniforms.wavePhase=gpuWave.phase;shader.uniforms.waveSince=gpuWave.since;shader.uniforms.waveStain=gpuWave.stain;
+        shader.uniforms.waveGeom=gpuWave.geometry;shader.uniforms.waveParams=gpuWave.params;shader.uniforms.waveTrig=gpuWave.trig;shader.uniforms.waveLocal=gpuWave.local;shader.uniforms.waveFoamColor=gpuWave.foam;
+        shader.uniforms.waveAqua=gpuWave.aqua;shader.uniforms.waveStone=gpuWave.wetStone;shader.uniforms.waveSand=gpuWave.wetSand;
+        if(full){
+        shader.uniforms.waveFull=gpuWave.full;shader.uniforms.waveBase=gpuWave.base;shader.uniforms.waveBack=gpuWave.back;
+        shader.uniforms.waveGridSize=gpuWave.grid;shader.uniforms.waveHeightPack=gpuWave.heightPack;shader.uniforms.waveGeometryPack=gpuWave.geometryPack;
+        shader.vertexShader=gpuOpticsShader+fullWaveShader+shader.vertexShader.replace(
+          '#include <beginnormal_vertex>','#include <beginnormal_vertex>\n if(waveFull>.5)objectNormal=waveFullNormal(waveGrid);').replace(
+          'breaker=vec3(position.xz,aeration);',
+          'breaker=vec3(position.xz,aeration); if(waveFull>.5)transformed.y=wavePosition(waveGrid).y; float f; vColor=waveOptics(f); breaker.z=f;');
+        }else{
+        shader.vertexShader=gpuOpticsShader+shader.vertexShader.replace(
+          'breaker=vec3(position.xz,aeration);',
+          'breaker=vec3(position.xz,aeration); float f; vColor=waveOptics(f); breaker.z=f;');
+        }
+      };
+      if(full){fullOpticsMaterial=material;fullOpticsUniforms=gpuWave}else{opticsMaterial=material;opticsUniforms=gpuWave}
+    }
     yield;const IX=skin.index.array;
     // Certify the unchanged regular index order once. If a future pool
     // has custom triangles, retain the generic exact normal calculation.
@@ -5764,6 +5936,12 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     function surfaceTick(t,amount,camera=null){
       const on=amount>0;
+      let full=on&&globalThis.__waveGPU===true&&globalThis.__waveFullGPU===true&&!globalThis.__waveFullGPUFailed&&!globalThis.__waveGPUFailed&&regularWaveGrid;
+      let heightOnly=on&&globalThis.__waveGPU===true&&!globalThis.__waveGPUFailed;
+      if(full&&!fullOpticsMaterial)try{startGpuOptics(true)}catch(error){globalThis.__waveFullGPUFailed=true;globalThis.__waveGPUFailed=true;globalThis.__waveFullGPU=false;globalThis.__waveGPU=false;console.warn('Full GPU wave surface unavailable; using CPU',error);full=heightOnly=false}
+      if(heightOnly&&!full&&!opticsMaterial)try{startGpuOptics()}catch(error){globalThis.__waveGPUFailed=true;console.warn('GPU wave optics unavailable; using CPU',error);heightOnly=false}
+      surface.material=full?fullOpticsMaterial:heightOnly?opticsMaterial:waterMat;
+      if(!full)skin.setDrawRange(0,Infinity);
       // Only the shader clock changes while calm. Leave the level mesh cached.
       quietTime.value=on?-1:t;
       if(!on&&wasActive===false){patchMask=null;return}
@@ -5772,9 +5950,14 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const edge=on?o.waterU+(W.edge(t)-o.waterU)*amount:o.waterU;
       const p=W.phase(t),back=fade((p-W.upShare)/.56);
       const stainOn=globalThis.__wetShore!==false;  // test switch only
+      if(heightOnly){
+        const g=full?fullOpticsUniforms:opticsUniforms;g.time.value=t;g.amount.value=amount;g.edge.value=edge;g.phase.value=p;
+        g.since.value=Number.isFinite(wetSince)?wetSince:wetSince===-Infinity?-1e20:0;g.stain.value=stainOn?1:0;const TAU=Math.PI*2;g.trig.value.set((.83*t)%TAU,(-.62*t)%TAU,(3*t)%TAU,(-4*t)%TAU);g.local.value.set((W.speed*t)%W.spacing,t%TAU,t-g.since.value);if(full)g.back.value=back;
+      }
       const returning=fade((p-.32)/.41),churnTime=Math.max(fade(1-p*2.4),fade((p-.83)/.17)),soak=1-.58*amount;
-      patchMask=camera&&on&&amount<=1&&Number.isFinite(t)&&Math.abs(t)<1e7?wavePatchMask(camera):null;
+      patchMask=camera&&on&&amount<=1&&!heightOnly&&Number.isFinite(t)&&Math.abs(t)<1e7?wavePatchMask(camera):null;
       patchT=t;patchAmount=amount;patchEdge=edge;patchBack=back;patchSoak=soak;
+      if(full){patchMask=fullMask;return}
       const mask=patchMask;
       if(mask&&patchHi<=patchLo){
         if(prof){prof.terrainSkipped=(prof.terrainSkipped||0)+1;prof.surfaceFrames=(prof.surfaceFrames||0)+1}
@@ -5794,7 +5977,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
             const y=Math.max(surface0,floorY+.015);
             for(let j=0;j<=cols;j++){
               const k=base+j;if(mask&&!mask[k])continue;const q=k*4,shine=sheenAt[k];
-              PX[3*k+1]=PH[k]=y;PD[k]=0;PC[q]=tr*shine;PC[q+1]=tg*shine;PC[q+2]=tb*shine;PC[q+3]=1;
+              PX[3*k+1]=PH[k]=y;if(heightOnly)continue;PD[k]=0;PC[q]=tr*shine;PC[q+1]=tg*shine;PC[q+2]=tb*shine;PC[q+3]=1;
             }
             continue;
           }
@@ -5806,6 +5989,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
             for(let j=0;j<=cols;j++){
               const k=base+j;if(mask&&!mask[k])continue;const swell=W.sample(u,crossAt[k],t,amount,marginAt[k],sample,true);
               PX[3*k+1]=PH[k]=Math.max(surface0+swell,bed);
+              if(heightOnly)continue;
               const froth=amount*(sample.envelope*(.53*sample.peak**4));PD[k]=froth;
               c.r=tr;c.g=tg;c.b=tb;const foamMix=fade(froth*.28);if(foamMix)c.lerp(foam,foamMix);
               c.multiplyScalar(sheenAt[k]);const q=k*4;
@@ -5823,6 +6007,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
           const toe=on?fade((wet+.69)*2.15):1,depth=fade(wet/6.4);
           const film=wash*fade(wet+.2)*(.053+.11*(1-back)*Math.max(0,1-Math.abs(wet-.6)/1.5));
           PX[3*k+1]=PH[k]=Math.max(surface0+swell,floorY+.015+film);
+          if(heightOnly)continue;
           // The shore lighting terms are multiplied by zero throughout
           // the open deep basin. Skip only those provably irrelevant trigs.
           const meniscus=Math.max(0,1-Math.abs(wet-.22)*2.35);
@@ -5859,10 +6044,16 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         }
       }
       const lo=mask?patchLo:0,hi=mask?patchHi:NV;
-      waveRange(heights,lo,hi);waveRange(density,lo,hi);waveRange(rgb,lo,hi);
+      waveRange(heights,lo,hi);if(!heightOnly){waveRange(density,lo,hi);waveRange(rgb,lo,hi)}
       const t1=prof?performance.now():0;normals();
       if(prof){const t2=performance.now();prof.verts=(prof.verts||0)+t1-t0;prof.normals=(prof.normals||0)+t2-t1;prof.surfaceFrames=(prof.surfaceFrames||0)+1}
     }
+    yield;W.opticsPilot={cpu:()=>{globalThis.__waveGPU=false;globalThis.__waveFullGPU=false;skin.setDrawRange(0,Infinity);surface.material=waterMat;},
+      recover:()=>{globalThis.__waveGPU=false;globalThis.__waveFullGPU=false;skin.setDrawRange(0,Infinity);surfaceTick(patchT,patchAmount,null);},
+      drawRange:fullWaveRange,
+      fullActive:()=>surface.material===fullOpticsMaterial&&!!fullOpticsMaterial,
+      active:()=>surface.material===opticsMaterial&&!!opticsMaterial,
+      test:surfaceTick};
     yield;const rings=guestRings(live,W.rings.slice(0,spareHulls?4:W.rings.length).map(r=>r.color));
     yield;rings.name='Wave guest tubes';
     yield;const guestsByRing=[];
@@ -5944,7 +6135,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(seeFall)fallTick?.(t,cut?.spill??Number(W.on()),cut?.fallTail);
       if(prof){const n=P();prof.fall=(prof.fall||0)+n-q;prof.frames=(prof.frames||0)+1}
     };
-    yield;const foamHeight=(x,z)=>W.contact(x,z,0,heightAttribute);yield;foamHeight.fixed=(x,z)=>{const read=W.fixedContact(x,z);return ()=>read(0,heightAttribute)};
+    yield;const foamHeight=(x,z)=>W.contact(x,z,0,heightAttribute);yield;foamHeight.fixed=(x,z)=>{const read=W.fixedContact(x,z);return ()=>read(0,heightAttribute)};yield;W.opticsPilot.contact=foamHeight;
     yield;let fallTick=null;
     yield;{
       yield;const F=o.waterfall,fall=waveFall({fall:F,base:surface0,height:foamHeight}),{curtain,spray}=fall;
@@ -7630,7 +7821,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // the water presentation to the final camera. Warm/menu/cinematic poses
     // retain the original timing and fully refreshed mesh.
     const waveTime=s?.time||0,waveCut=age&&age<23.25?{swell:1,spill:1}:cut;
-    if(deferWave&&d.pools.wave.waves.on()&&!age&&!cut&&!s.free&&globalThis.__waveGate!==false){
+    if(deferWave&&d.pools.wave.waves.on()&&!globalThis.__waveGPU&&!age&&!cut&&!s.free&&globalThis.__waveGate!==false){
       pendingWave={t:waveTime,cut:waveCut,off:!!off?.wave};
     }else{
       if(!off?.wave)waveView?.(waveTime,waveCut,
@@ -7734,7 +7925,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   };
   yield;shell.tutorialOccluders=()=>d.active&&live.visible?tutorialProof():null;
   yield;shell.pondOccluders=()=>d.active&&live.visible?pondSpineProof():null;
-  yield;shell.chooseSpatial=(camera,renderer)=>{if(d.active)chooseSpatialBatches([...railCells,shellCells],camera,scene,renderer)};
+  yield;shell.chooseSpatial=(camera,renderer)=>{if(d.active){d.pools.wave.waves.opticsPilot?.drawRange(camera);chooseSpatialBatches([...railCells,shellCells],camera,scene,renderer)}};
   yield;galleryOccluders.sort((a,b)=>a.z-b.z);
   yield;shell.wallOccluders=()=>d.active&&g.visible&&galleryOccluders.length===2&&galleryOccluders.every(w=>!w.b.broken)&&
       shellBake?.parent===g&&(shellBake.visible||shellCells?.parent===g&&shellCells.visible)&&

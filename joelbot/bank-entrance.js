@@ -1,6 +1,7 @@
 // The shot owns its actors. A patrol rig here is never an enemy slot.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake,patrol} from './models.js?v=0.622.0-dev';
+import {group,part,box,bake} from './models.js?v=0.622.0-dev';
+import {patrol} from './models.js?v=0.1182.0-dev-patrol';
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
 
 const ease=(x,a,d)=>T.MathUtils.smoothstep((x-a)/d,0,1);

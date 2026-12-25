@@ -1,3 +1,4 @@
+import {losslessTexture} from './lossless-texture.js?v=0.1229.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // Only the north retaining face and the two existing Gap floor pads use
@@ -22,7 +23,7 @@ export function gapStone(d){
   const {floor,feed,round}=d;
   const marker=FALLBACK, floorRGB=glColor(new T.Color(marker)),wallRGB=glColor(new T.Color(0xb98c66));
   const ready={value:0};
-  const atlas=new T.TextureLoader().load('./assets/GapSandstone.png?v=0.468.0-dev',()=>{ready.value=1},undefined,()=>{ready.value=0});
+  const atlas=losslessTexture('./assets/GapSandstone.webp?v=0.1229.0-dev','./assets/GapSandstone.png?v=0.468.0-dev',()=>{ready.value=1},()=>{ready.value=0});
   atlas.name='Gap sandstone · basin and sandstone strata';
   atlas.colorSpace=T.SRGBColorSpace;
   atlas.anisotropy=2;

@@ -1,3 +1,4 @@
+import {losslessTexture} from './lossless-texture.js?v=0.1229.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part} from './models.js?v=0.10.0';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
@@ -188,7 +189,7 @@ function talus(d,sides,out){
 // World-space silt from the basin half of the Gap atlas, at two scales, with faint sand ripples.
 function siltMaterial(){
   const m=new T.MeshLambertMaterial({vertexColors:true}),ready={value:0};
-  const atlas=new T.TextureLoader().load('./assets/GapSandstone.png?v=0.468.0-dev',()=>{ready.value=1});
+  const atlas=losslessTexture('./assets/GapSandstone.webp?v=0.1229.0-dev','./assets/GapSandstone.png?v=0.468.0-dev',()=>{ready.value=1});
   atlas.colorSpace=T.SRGBColorSpace;atlas.anisotropy=4;
   m.onBeforeCompile=shader=>{
     shader.uniforms.siltAtlas={value:atlas};shader.uniforms.siltReady=ready;
