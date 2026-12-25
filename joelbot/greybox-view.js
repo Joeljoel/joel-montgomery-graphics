@@ -700,7 +700,7 @@ function* plazaBluffs(parent,outline,y,rim,oldBay,runoutOld,canyon,ticketRock){
     ledges.castShadow=false;
     if(sips)ledges.material.specular?.setHex(0x0b0e08);
     const bakedLedgeVertexCount=ledges.geometry.attributes.position.count;
-    if(!shore&&((lift&&bakedLedgeVertexCount===31344)||(!lift&&bakedLedgeVertexCount===31224)))indexStaticStone(ledges);
+    if(!shore&&((lift&&bakedLedgeVertexCount===31344)||(!lift&&([31224,50028].includes(bakedLedgeVertexCount)||(sips&&bakedLedgeVertexCount===47796)))))indexStaticStone(ledges);
     if(retire){
       // The seeded rocks only keep the planting where it was. The fitted face replaces them.
       retire.removeFromParent();retire.clear();

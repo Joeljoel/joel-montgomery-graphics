@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1142.0-dev';
+const buildVersion='0.1150.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -496,6 +496,14 @@ function rideTokens(r){
 // These nodes are fixed in the page; MediaQueryList.matches remains live
 // across orientation and viewport changes without allocating a query per step.
 const collectLandTitle=document.querySelector('#land-title'),collectSplashTitle=document.querySelector('#splash-title');
+// The Canyon-only artwork is 2.6 MB. It is never needed for Splash Heights
+// startup: warm the exact original image on the long Summit ride instead.
+const canyonTitleArt=collectLandTitle?.querySelector('img');
+let canyonTitleWarmed=false;
+function warmCanyonTitle(){
+  if(!canyonTitleArt||canyonTitleWarmed)return;
+  canyonTitleWarmed=true;canyonTitleArt.src=canyonTitleArt.dataset.src;
+}
 const collectTouchHint=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)');
 // Snacks are transient. Never share a slot or a timer with puzzle cargo.
 const snacks={held:null,drops:[]};
@@ -640,6 +648,7 @@ function collect(dt){
       const titleCard=collectLandTitle,splashCard=collectSplashTitle;
       if(titleCard){
         const show=demo.arrival>0&&demo.banner==='canyon';
+        if(show||!demo.greybox||demo.sliding?.orange||demo.parkSave?.testing==='orange')warmCanyonTitle();
         if(show&&titleCard.hidden)titleCard.setAttribute('data-park',demo.greybox?'greybox':'legacy');
         if(titleCard.hidden===show)titleCard.hidden=!show;
       }
@@ -4660,6 +4669,7 @@ function step(dt){
   const run=demo?.sliding;
   const conduit=demo?.land&&demo.conduit(player,dt,horizontal(),keys.has('Space'));
   if(run?.orange&&conduit){
+    warmCanyonTitle();
     hitPulse=Math.max(0,hitPulse-dt*6.8);
     rideTokens(run);
     if(conduit==='orangeLaunch'&&run.bankCoins)demo.parkSave.save();

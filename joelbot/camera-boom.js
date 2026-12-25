@@ -55,6 +55,7 @@ function solid(d,b,x,y,z,pad){
   }else if(Math.abs(x-b.x)>b.w/2||Math.abs(z-b.z)>b.d/2)return false;
   if(!b.topAt)return true;
   const top=b.topAt(x,z);
+  if(b.kind==='canopyRockFit')return y<=top+pad&&y>=b.bottomAt(x,z)-pad;
   return y<=top+pad&&(!b.flight||y>=top-b.thickness-pad);
 }
 

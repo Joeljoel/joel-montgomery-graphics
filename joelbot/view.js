@@ -1,7 +1,7 @@
 import {gateSceneryDepth} from './scenery-shadows.js?v=0.911.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {worksOccludedRender} from './works-occlusion.js?v=0.1141.0-dev';
-import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.1106.0-dev';
+import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.1144.0-dev';
 import {southArm,southPivot as southWall} from './pond-south.js?v=0.1095.0-dev';
 import {divideArm,dividePivot} from './pond-divide.js?v=0.1095.0-dev';
 // The pond's south and divide stone is art without a collider, so the boom checks it as well.
@@ -28,7 +28,10 @@ import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.1095.0-dev';
 import {deathView} from './death-view.js?v=0.834.0-dev';
-import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.1019.0-dev';
+import {robot,part,ring,rod,bake} from './models.js?v=0.1019.0-dev';
+// Share the same immutable patrol kit loader used by the park and opening cuts.
+// Per-actor shell materials, transforms, and animation state remain private.
+import {patrol} from './models.js?v=0.622.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1050.0-dev';
 import {bossEffects} from './boss-view.js?v=0.1050.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.1078.0-dev';
@@ -310,7 +313,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1141.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1150.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1120.0-worldB';
 import {slideParkView} from './demo.js?v=0.1120.0-dev';

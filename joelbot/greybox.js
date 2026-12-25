@@ -4586,6 +4586,10 @@ null].map((spot,i,spots)=>{
 
   // First-match order: spans, grate, debris and screens are tested before the landform beneath them.
   for(const b of [...rest.solid,...canopy.outcrop,...ridge.shell,...canopy.hedges,canopy.grate,...canopy.debris,...allPieces,pier].reverse()){platforms.splice(platforms.indexOf(b),1);platforms.unshift(b)}
+  canopy.rockFit=fitCanopyRock(bed,canopy,origin);
+  // Prefer authored features, then the surveyed rock surface, then terrain.
+  for(const b of canopy.rockFit)platforms.splice(platforms.indexOf(b),1);
+  platforms.splice(platforms.indexOf(canopy.floor),0,...canopy.rockFit);
   const stages=[0,.10,.27,1]; // first two below swim depth even on the lowest bed
   function clears(){return (canopy.mask&1)+((canopy.mask>>1)&1)+((canopy.mask>>2)&1)}
   function resetFights(active){
