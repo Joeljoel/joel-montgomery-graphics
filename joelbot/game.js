@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1182.0-dev';
+const buildVersion='0.1187.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -1887,6 +1887,7 @@ function throwRoom(x,y,z,solids){
   return !hits(wall)&&!footprintCandidates(x,z,demo.entryHeadlandFit?.wall).some(hits);
 }
 function throwGround(x,z,y,local=platforms,solids){
+  if(local===platforms&&solids===undefined)local=localProbeFootprints(x,z);
   let floor=null;
   for(const b of local){
     if(b.broken||b.car!==undefined||!inBounds(b,x,z,-.19))continue;
@@ -2302,7 +2303,7 @@ function wallJump(){
   launch(9.8,'kick');
 }
 function nearLanding(){
-  return player.vy<0&&platforms.some(b=>!b.broken&&inBounds(b,player.x,player.z)&&
+  return player.vy<0&&localProbeFootprints(player.x,player.z).some(b=>!b.broken&&inBounds(b,player.x,player.z)&&
     player.y>=b.h&&player.y-b.h<.6);
 }
 function jumpInput(fromTouch=false){
@@ -4384,7 +4385,7 @@ function endDeath(){
 // Highest open floor under a point, or the water over it.
 function deathFloor(x,z,y,drop=9){
   let best=null;
-  for(const b of platforms){
+  for(const b of localProbeFootprints(x,z)){
     if(b.broken||b.car!==undefined||!inBounds(b,x,z,-.12))continue;
     const top=b.topAt?b.topAt(x,z):b.h;
     if(top>y+.5||top<y-drop||best&&top<=best.y||!throwRoom(x,top+.055,z))continue;
@@ -4585,6 +4586,11 @@ function footprintCandidates(x,z,special){
     }
   }
   return indexed;
+}
+// Short input/ground probes use the already-certified ordered broadphase.
+// Their margins are all within the existing 1.17 footprint envelope.
+function localProbeFootprints(x,z){
+  return demo?.active&&demo.greybox&&footprintMode==='grid'&&!footprintFailed?footprintCandidates(x,z,demo.entryHeadlandFit?.wall):platforms;
 }
 function crowdContactFootprints(d,x,z){
   if(d!==demo||!d?.greybox||footprintMode!=='grid'||footprintFailed)return d.platforms;
@@ -5162,7 +5168,7 @@ function step(dt){
         if(barrier(x,z))return false;
         const water=demo.waterAt?.({x,y:p.y,z});
         if(water&&water.surface>p.y+.06)return false;
-        return demo.platforms.some(b=>!b.broken&&inBounds(b,x,z,0)&&
+        return crowdContactFootprints(demo,x,z).some(b=>!b.broken&&inBounds(b,x,z,0)&&
           Math.abs((b.topAt?b.topAt(x,z):b.h)-p.y)<.085);
       };
       for(const turn of [0,.68,-.68]){
@@ -5526,7 +5532,7 @@ function rareIdleAllowed(raft,kind){
     // A false start never plays at a real pool, ledge, drop-off or steep step.
     for(const [dx,dz] of [[1.15,0],[-1.15,0],[0,1.15],[0,-1.15]]){
       const x=p.x+dx,z=p.z+dz;
-      if(wet(x,z)||!platforms.some(b=>!b.broken&&inBounds(b,x,z,0)&&Math.abs((b.topAt?b.topAt(x,z):b.h)-p.y)<.24))return false;
+      if(wet(x,z)||!localProbeFootprints(x,z).some(b=>!b.broken&&inBounds(b,x,z,0)&&Math.abs((b.topAt?b.topAt(x,z):b.h)-p.y)<.24))return false;
     }
   }
   return true;

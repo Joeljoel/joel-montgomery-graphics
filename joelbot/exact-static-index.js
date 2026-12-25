@@ -31,14 +31,27 @@ export function indexStaticStoneBatch(mesh,root,maxVertices=200000){
 // still depend on original source vertex offsets and never enter here.
 export function indexSettledShell(mesh,root){
   const g=mesh?.geometry,p=g?.attributes.position,i=g?.index;
-  if(!mesh?.parent||mesh.name!=='Sandstone · Basin Plaza rock banking and wave toes'||p?.count!==337779||i?.count!==337599||
+  if(!mesh?.parent||mesh.name!=='Sandstone · Basin Plaza rock banking and wave toes'||!((p?.count===337779&&i?.count===337599)||(p?.count===312699&&i?.count===312519))||
      root?.spatialSource!==mesh||root.parent!==mesh.parent||root.userData.spatialTriangles*3!==i.count||g.groups.length||
      g.drawRange.start!==0||g.drawRange.count!==Infinity||Object.keys(g.morphAttributes).length)return;
   const owner=mesh.parent,trace=null;if(trace)trace.pending++;
   tail=tail.then(()=>pack(mesh,g,owner,root,2000000,i)).catch(error=>console.warn('Keep original settled shell',error)).finally(()=>{if(trace)trace.pending--});
   return tail;
 }
-async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null){
+// Only these two permanently trimmed Divide pieces: partition first, then
+// compact referenced vertices and swap all exact shared cell buffers at once.
+// Their original source sphere must survive the partitioner's bound rebuild.
+export function compactSettledDivide(mesh,root){
+  const g=mesh?.geometry,p=g?.attributes.position,i=g?.index;
+  if(!mesh?.parent||!((mesh.name==='Divide · reshaped Splash rock'&&p?.count===51798&&i?.count===76698)||
+     (mesh.name==='Foliage'&&mesh.parent.name==='Divide asset'&&p?.count===55194&&i?.count===58662))||
+     root?.spatialSource!==mesh||root.parent!==mesh.parent||root.userData.spatialTriangles*3!==i.count||
+     g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||Object.keys(g.morphAttributes).length)return;
+  const owner=mesh.parent,trace=globalThis.__assetTrace;if(trace)trace.pending++;
+  tail=tail.then(()=>pack(mesh,g,owner,root,200000,i,true)).catch(error=>console.warn('Keep original settled Divide',error)).finally(()=>{if(trace)trace.pending--});
+  return tail;
+}
+async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,referencedOnly=false){
   const N=g.attributes.position.count,attrs=Object.entries(g.attributes),versions=attrs.map(([,a])=>a.version);
   const sourceVersion=sourceIndex?.version;
   const cells=root?root.children.map(cell=>({cell,geo:cell.geometry,index:cell.geometry.index,version:cell.geometry.index?.version})):null;
@@ -54,10 +67,20 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null){
   let clock=performance.now();
   async function slice(){await pause();clock=performance.now();return valid()}
   if(!await slice())return;
+  let used=null;
+  if(referencedOnly){
+    if(!sourceIndex)return;
+    used=new Uint8Array(N);
+    for(let i=0;i<sourceIndex.count;i++){
+      if(i%2048===0&&performance.now()-clock>=4&&!await slice())return;
+      const v=sourceIndex.getX(i);if(v>=N)return;used[v]=1;
+    }
+  }
   let size=1;while(size<N*1.5)size<<=1;
   const table=new Int32Array(size),rep=new Uint32Array(N),ix=new Uint32Array(N);let n=0;
   for(let v=0;v<N;v++){
     if(v%512===0&&performance.now()-clock>=4&&!await slice())return;
+    if(used&&!used[v])continue;
     let hash=2166136261;
     for(const {raw,stride} of A){const j=v*stride;for(let k=0;k<stride;k++)hash=Math.imul(hash^raw[j+k],16777619)}
     let slot=hash&(size-1),id;
@@ -99,7 +122,7 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null){
     let max=0;
     for(let i=0;i<ids.length;i++){
       if(i%2048===0&&performance.now()-clock>=4&&!await slice())return;
-      const orig=index.getX(i);if(orig>=N)return;const q=ix[orig];ids[i]=q;max=Math.max(max,q);
+      const orig=index.getX(i);if(orig>=N||used&&!used[orig])return;const q=ix[orig];ids[i]=q;max=Math.max(max,q);
     }
     const child=new T.BufferGeometry();child.name=geo.name;child.userData={...geo.userData};
     for(const [key,a] of Object.entries(next.attributes))child.setAttribute(key,a);

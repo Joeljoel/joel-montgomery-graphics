@@ -16,12 +16,12 @@ import {hubSplashView} from './hub-splash-view.js?v=0.1095.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.1095.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.1061.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.911.0-dev';
-import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1141.0-dev';
+import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1184.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {shellBakeSteps} from './shell-bake-steps.js?v=0.1127.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
 import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.1098.0-dev';
-import {waveFall} from './wave-fall.js?v=wave-fall-1';
+import {waveFall} from './wave-fall.js?v=0.1187.0-dev';
 import {canopyWaterSteps} from './canopy-water.js?v=0.1129.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
@@ -109,7 +109,7 @@ import {pondNose} from './pond-nose.js?v=0.1099.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1058.0-dev';
-import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace} from './exact-static-index.js?v=0.1079.0-dev';
+import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide} from './exact-static-index.js?v=0.1184.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {tutorialGateView} from './tutorial-gate-view.js?v=0.1181.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.1141.0-dev';
@@ -4805,10 +4805,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       replaceRainRock(ridge,rainSide,originalRainGeometry,originalRainMaterial);
     }
     trimDivideAtTutorialGate(ridge);
-    trimDivideAtTutorialGate(asset.getObjectByName('Foliage'));
+    const divideFoliage=asset.getObjectByName('Foliage');
+    trimDivideAtTutorialGate(divideFoliage);
     live.add(asset);
     // Keep the complete authored foliage visible while its identical spatial cells are built.
-    void staticSpatialBatchSliced(asset.getObjectByName('Foliage'),24,'Divide foliage partition');
+    void staticSpatialBatchSliced(divideFoliage,24,'Divide foliage partition').then(root=>compactSettledDivide(divideFoliage,root));
     retireOwnedArtTree(original);
   },'0.376.0-dev');
   // Face the south approach. Keep both feet outside the playable lane.
@@ -5895,7 +5896,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       if(seeFall)fallTick?.(t,cut?.spill??Number(W.on()),cut?.fallTail);
       if(prof){const n=P();prof.fall=(prof.fall||0)+n-q;prof.frames=(prof.frames||0)+1}
     };
-    yield;const foamHeight=(x,z)=>W.contact(x,z,0,heightAttribute);
+    yield;const foamHeight=(x,z)=>W.contact(x,z,0,heightAttribute);yield;foamHeight.fixed=(x,z)=>{const read=W.fixedContact(x,z);return ()=>read(0,heightAttribute)};
     yield;let fallTick=null;
     yield;{
       yield;const F=o.waterfall,fall=waveFall({fall:F,base:surface0,height:foamHeight}),{curtain,spray}=fall;

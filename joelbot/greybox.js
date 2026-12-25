@@ -393,20 +393,52 @@ function createGreybox(){
       const v=row.lo+(row.hi-row.lo)*j/W.columns;
       return o.surface+W.sample(row.u,v,t,1,Math.min(v-row.lo,row.hi-v));
     }
+    // Row locations do not change after construction. Start from a
+    // half-metre lookup and correct against the real sorted coordinates;
+    // the exact enclosing row pair, including ties, remains unchanged.
+    const contactRows=W.rows,contactMin=contactRows[0].u,
+      contactLast=contactRows.length-2,contactMax=contactRows[contactLast+1].u;
+    const contactBins=new Uint16Array(Math.ceil((contactMax-contactMin)*2)+1);
+    for(let i=0,r=0;i<contactBins.length;i++){
+      const u=contactMin+i*.5;
+      while(r<contactLast&&contactRows[r+1].u<=u)r++;
+      contactBins[i]=r;
+    }
+    function contactRow(u){
+      if(u<=contactMin||Number.isNaN(u))return 0;
+      if(u>=contactMax)return contactLast;
+      let r=contactBins[Math.floor((u-contactMin)*2)];
+      // A rounding-edge lookup can start either side of the real row;
+      // repair in both directions before using the same interpolation.
+      while(r<contactLast&&contactRows[r+1].u<=u)r++;
+      while(r>0&&contactRows[r].u>u)r--;
+      return r;
+    }
     W.contact=(x,z,t,mesh)=>{
       if(!mesh&&!W.on())return o.surface;
-      const u=o.along(x,z),rows=W.rows;
-      let low=0,high=rows.length-1;
-      while(high-low>1){
-        const mid=(low+high)>>1;
-        if(rows[mid].u<=u)low=mid;else high=mid;
-      }
-      const a=rows[low],b=rows[high],f=clamp((u-a.u)/(b.u-a.u));
+      const u=o.along(x,z),rows=W.rows,low=contactRow(u);
+      const a=rows[low],b=rows[low+1],f=clamp((u-a.u)/(b.u-a.u));
       const offset=z-(a.z0+(b.z0-a.z0)*f),step=a.dz+(b.dz-a.dz)*f;
       const j=Math.max(0,Math.min(W.columns-1,Math.floor(offset/step)));
       const d=offset-j*step-f*b.dz,lo=level(a,j,t,mesh),hi=level(b,j+1,t,mesh);
       if(d<0)return lo*(1-f)+hi*f+(level(b,j,t,mesh)-hi)*Math.min(f,-d/b.dz);
       return lo*(1-f)+hi*f+(level(a,j+1,t,mesh)-lo)*Math.min(1-f,d/a.dz);
+    };
+    // The waterfall foam reads the same fixed horizontal samples each
+    // presentation frame. Resolve their triangle and weights once, keeping
+    // the exact contact interpolation and live Float32 height reads.
+    W.fixedContact=(x,z)=>{
+      const u=o.along(x,z),rows=W.rows,low=contactRow(u);
+      const a=rows[low],b=rows[low+1],f=clamp((u-a.u)/(b.u-a.u));
+      const offset=z-(a.z0+(b.z0-a.z0)*f),step=a.dz+(b.dz-a.dz)*f;
+      const j=Math.max(0,Math.min(W.columns-1,Math.floor(offset/step))),d=offset-j*step-f*b.dz;
+      const weight=d<0?Math.min(f,-d/b.dz):Math.min(1-f,d/a.dz);
+      return (t,mesh)=>{
+        if(!mesh&&!W.on())return o.surface;
+        const lo=level(a,j,t,mesh),hi=level(b,j+1,t,mesh);
+        if(d<0)return lo*(1-f)+hi*f+(level(b,j,t,mesh)-hi)*weight;
+        return lo*(1-f)+hi*f+(level(a,j+1,t,mesh)-lo)*weight;
+      };
     };
     // All full-size yellow rings have the same model pivot, 0.25 below
     // the water. The smaller passenger torus has its origin at the centre.
@@ -9213,10 +9245,23 @@ function canopyPursuit(C,O,platforms,works,room={}){
       const y=low+(head-.61)*k+.25*(1-k);
       const top=high+(p.y+head-high)*k;
       const sand=C.floor.topAt(x,z);
-      if(blocked(x,low,z,.03,0,true))return false;
       if(sand>low)torso=false;
-      if(visor&&(sand>y||blocked(x,y,z,.03,0,true)))visor=false;
-      if(over&&(sand>top||blocked(x,y,z,top-y+.03,0,true)))over=false;
+      if(visor&&sand>y)visor=false;
+      if(over&&sand>top)over=false;
+      // The three vision rays share this sample's horizontal footprint.
+      // Walk its existing ordered bin once; retain the exact individual
+      // height tests (including the over-ray's original FP expression).
+      for(const q of nearby(x,z)){
+        const bottom=q.h-(q.thickness||1.6);
+        const lo=!(q.h<=low+.015)&&!(bottom>=low+.03);
+        const upper=!(q.h<=y+.015);
+        const vi=visor&&upper&&!(bottom>=y+.03);
+        const ov=over&&upper&&!(bottom>=y+(top-y+.03));
+        if(!(lo||vi||ov)||!covers(q,x,z,0))continue;
+        const h=q.topAt?q.topAt(x,z):q.h;
+        if(lo&&!(h<=low+.015))return false;
+        if(!(h<=y+.015)){if(vi)visor=false;if(ov)over=false;}
+      }
       if(!torso&&!visor&&!over)return false;
     }
     if(torso||visor)return true;

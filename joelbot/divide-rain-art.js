@@ -1,3 +1,4 @@
+import {compactSettledDivide} from './exact-static-index.js?v=0.1184.0-dev';
 import {staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1095.0-dev';
 import {formedDivide as proof} from './divide-rain-mask.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -73,7 +74,7 @@ export function replaceRainRock(ridge,splash,original,material){
     ridge.name='Divide · reshaped Splash rock';
     // Assign metadata before creating cells, as in the other exact static batches.
     const shape={unchangedFaces:keep.length/3,retiredFaces:proof.remove,newFaces:sculpt.index.count/3,boundaryEdges:proof.edges};
-    void staticSpatialBatchSliced(ridge,24,'DivideRainSide partition').then(()=>{ridge.userData.divideShape=shape});
+    void staticSpatialBatchSliced(ridge,24,'DivideRainSide partition').then(root=>{ridge.userData.divideShape=shape;return compactSettledDivide(ridge,root)});
   },'0.491.0-dev');
 }
 function adapt(inGeo,index,matrix){
