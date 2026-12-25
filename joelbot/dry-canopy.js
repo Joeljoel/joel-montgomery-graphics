@@ -5,10 +5,10 @@ import {bedMarks} from './bed-marks.js?v=0.173.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {box,group,bake,part} from './models.js?v=0.10.0';
 
-export function dryCanopy(live,cn,fall,poolY,rim,pool){
+export function* dryCanopy(live,cn,fall,poolY,rim,pool){
   const {groundAt,channelAt,levels}=cn.geom;
   const details=group(live);
-  bedMarks(details,cn);
+  yield;bedMarks(details,cn);
   const hollows=[...cn.puddles,{x:73,z:-13,r:2.05},{x:84,z:-7,r:1.45},
     {x:204,z:-70,r:2.45},{x:213,z:-54,r:1.95}];
   // Uneven wet margins and a narrow sky reflection around the far lip.
@@ -18,6 +18,7 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
     tint.setHex(color);for(let i=0;i<3;i++)tones.push(tint.r,tint.g,tint.b);
   }
   for(const {x,z,r} of hollows){
+    yield;
     const y=groundAt(x,z)+.038;
     const point=(i,k,lift=0)=>{
       const a=i*Math.PI/16,f=k*r*(1+.14*Math.cos(3*a+x)+.07*Math.sin(5*a+z));
@@ -29,7 +30,7 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
       if(i>16&&i<29)triangle(a,point(i+1,.91,.012),b,0xb7e0d7);
     }
   }
-  const patches=new T.BufferGeometry();
+  yield;const patches=new T.BufferGeometry();
   patches.setAttribute('position',new T.Float32BufferAttribute(corners,3));
   patches.setAttribute('color',new T.Float32BufferAttribute(tones,3));
   patches.computeVertexNormals();
@@ -96,7 +97,7 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
   }
   // Trace both returns around the existing spill stations. Restrict the
   // relief under the running sheet, then build up the dry shoulders.
-  const verts=[],uv=[],idx=[],rockTint=[],stations=[];
+  yield;const verts=[],uv=[],idx=[],rockTint=[],stations=[];
   let length=0;
   for(let i=0;i<=14;i++){
     const [x,z]=rim[i],[a,b]=rim[i+1],l=Math.hypot(a-x,b-z);
@@ -124,7 +125,7 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
   // The north bridge-foot sits on the same bedrock as the spill. Extend in signed
   // station space: old >=0 values, texture sampling and tileEnds stay unchanged.
   // Ease the face into the older planted abutment; do not project into the path.
-  const [wx,wz]=rim[0],[ex,ez]=rim[1],northLen=Math.hypot(ex-wx,ez-wz)*.64;
+  yield;const [wx,wz]=rim[0],[ex,ez]=rim[1],northLen=Math.hypot(ex-wx,ez-wz)*.64;
   const north=[],returnLen=9.65,courseLen=northLen+returnLen;
   for(let i=0,n=Math.ceil(courseLen*4);i<n;i++){
     const s=-courseLen+courseLen*i/n,t=s+northLen;
@@ -138,7 +139,7 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
     const nx=-.82*(1-Math.exp(-8*u)),nz=Math.sqrt(1-nx*nx);
     north.push([x,z,nx,nz,s,.64+s/Math.hypot(ex-wx,ez-wz)]);
   }
-  stations.unshift(...north);
+  yield;stations.unshift(...north);
   const sat=x=>Math.max(0,Math.min(1,x)),soft=x=>sat(x)**2*(3-2*sat(x));
   const beds=[0,.095,.21,.285,.45,.555,.69,.77,.89,1];
   // Continue this face to the bed. Use the same station normals and a
@@ -168,7 +169,9 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
   }
   const parting=(j,s)=>j<=0||j>=beds.length-1?1:.12+.88*soft((wander(s/3.1,j+20)-.27)*3.2);
   const drift=(j,s)=>j<=0||j>=beds.length-1?0:.44*(wander(s/2.7,j+50)-.5);
+  let stationNo=0;
   for(const [x,z,nx,nz,s,k] of stations){
+    if((stationNo++&7)===0)yield;
     // The south shoulder picks the same courses up again and eases them into the
     // ledged return by the Filter Works. Only the middle of the spill stays plain.
     const carve=Math.max(soft((k-1.9)/.75)*soft((8.2-k)/1.9),soft((k-8.1)/1.5)*soft((12-k)/.9));
@@ -294,7 +297,7 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
   }
   // Weathering crosses the ledges. Vertical salts concentrate beneath
   // the spillway, while the bedding follows each undulating course.
-  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
+  yield;const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
   const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(1024,512);
   let seed=71;
   const grain=Float32Array.from({length:65536},()=>((seed=seed*16807%2147483647)/2147483647)-.5);
@@ -317,6 +320,7 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
   for(let j=0;j<512;j++){const at=j/85;driftRow[j]=Math.floor(at);driftWeight[j]=fraction(at-driftRow[j])}
   const data=pixels.data;
   for(let i=0;i<1024;i++){
+    if((i&15)===0)yield;
     const x=i/32,runFactor=.29-Math.abs(i/1024-.46);
     prepareColumn(x*.7,driftColumn,9);prepareColumn(i*.34,saltA,11);prepareColumn(i*.089,saltB,4);
     prepareColumn(x*1.1,saltC,3);prepareColumn(x*.47,lightA,29);prepareColumn(x*1.9,lightB,97);prepareColumn(x*.84,lightC);
@@ -331,11 +335,11 @@ export function dryCanopy(live,cn,fall,poolY,rim,pool){
       data[p]=221+light-wet*61;data[p+1]=160+light-wet*39;data[p+2]=110+light-wet*21;data[p+3]=255;
     }
   }
-  ctx.putImageData(pixels,0,0);
-  const face=new T.BufferGeometry();face.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+  yield;ctx.putImageData(pixels,0,0);
+  yield;const face=new T.BufferGeometry();face.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   face.setAttribute('uv',new T.Float32BufferAttribute(uv,2));face.setIndex(idx);face.computeVertexNormals();
   face.setAttribute('color',new T.Float32BufferAttribute(rockTint,3));
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.wrapS=T.MirroredRepeatWrapping;
+  yield;const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.wrapS=T.MirroredRepeatWrapping;
   const lining=part(live,face,new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide}));
   lining.name='Wave Pool sandstone reveal';lining.castShadow=false;lining.receiveShadow=true;
   if(face.index?.count===118296)void staticSpatialBatchSliced(lining,16,'Wave reveal cells');

@@ -1,12 +1,14 @@
 import {gateSceneryDepth} from './scenery-shadows.js?v=0.911.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {worksOccludedRender} from './works-occlusion.js?v=0.1016.0-dev';
-import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.968.0-dev';
+import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.1106.0-dev';
 import {southArm,southPivot as southWall} from './pond-south.js?v=0.1095.0-dev';
 import {divideArm,dividePivot} from './pond-divide.js?v=0.1095.0-dev';
 // The pond's south and divide stone is art without a collider, so the boom checks it as well.
 const southPivot=(a,pad,origin)=>{southWall(a,pad,origin);dividePivot(a,pad,origin)};
 const clearArm=(d,a,e,pad,candidates)=>{const t=solidArm(d,a,e,pad,candidates);return t&&Math.min(t,southArm(a,e,pad,d.origin),divideArm(a,e,pad,d.origin))};
+const cameraExpandedRequested=true;
+const cameraSmoothMode=()=>true;
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
 import {wonderAt} from './opening-montage.js?v=0.1054.0-dev';
 import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
@@ -30,7 +32,7 @@ import {robot,patrol,part,ring,rod,bake} from './models.js?v=0.1019.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1050.0-dev';
 import {bossEffects} from './boss-view.js?v=0.1050.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.1078.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.1095.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.1115.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
@@ -308,7 +310,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1102.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1115.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1086.0-worldB';
 import {slideParkView} from './demo.js?v=0.1086.0-dev';
@@ -952,6 +954,48 @@ export function createView(game){
     return 1-reach*(1-clear);
   }
   let boom=1,restoreSpeed=0;const lastAim=new T.Vector3();
+  const helmetBox=new T.Box3(),headMeshes=new Set();
+  let helmetNode=null,helmetAsset=null;
+  const findHelmet=()=>{const asset=model.getObjectByName("Joelbot asset")??model;if(asset!==helmetAsset||!helmetNode){helmetAsset=asset;helmetNode=asset.getObjectByName("Helmet");if(!helmetNode)asset.traverse(o=>{if(o.userData.name==="Helmet")helmetNode=o});headMeshes.clear();helmetNode?.traverse(o=>{if(o.isMesh)headMeshes.add(o)})}return helmetNode};
+  let predictedLimit=1,pilotOrbit=null,pilotPitch=null,holdOut=0,pilotReset=-1,towerBlend=0,towerReset=-1;const forecastEye=new T.Vector3(),forecastAim=new T.Vector3();
+  // Local colour cutaway: only the actual Palm tower meshes,
+  // only within the short sightline between the lens and Joelbot. No
+  // object is removed from collision, shadow or the surrounding scenery.
+  const palmClip={on:{value:0},eye:{value:new T.Vector3()},at:{value:new T.Vector3()}},palmClipObjects=new WeakSet();
+  function palmTowerClip(active){
+    palmClip.on.value=active?1:0;if(!active)return;
+    palmClip.eye.value.copy(camera.position);palmClip.at.value.set(player.x,player.y+.77,player.z);
+    const names=["Palm switchback fitted kit","Palm tower frame","Palm tower fallback panels","Palm station rail and roof"];
+    for(const name of names)scene.getObjectByName(name)?.traverse(o=>{
+      if(!o.isMesh||o.isInstancedMesh||palmClipObjects.has(o))return;
+      palmClipObjects.add(o);
+      function material(source){
+        if(!source?.isMaterial)return source;
+        const m=source.clone(),hook=source.onBeforeCompile,key=source.customProgramCacheKey();
+        m.onBeforeCompile=function(shader,renderer){
+          hook?.call(this,shader,renderer);
+          if(!shader.vertexShader.includes("#include <project_vertex>")||!shader.fragmentShader.includes("#include <clipping_planes_fragment>"))return;
+          shader.uniforms.jbPalmOn=palmClip.on;shader.uniforms.jbPalmEye=palmClip.eye;shader.uniforms.jbPalmAt=palmClip.at;
+          shader.vertexShader="varying vec3 jbPalmWorld;\n"+shader.vertexShader.replace("#include <project_vertex>","#include <project_vertex>\n jbPalmWorld=(modelMatrix*vec4(transformed,1.0)).xyz;");
+          shader.fragmentShader="uniform float jbPalmOn; uniform vec3 jbPalmEye; uniform vec3 jbPalmAt; varying vec3 jbPalmWorld;\n"+shader.fragmentShader.replace("#include <clipping_planes_fragment>",`#include <clipping_planes_fragment>
+            if(jbPalmOn>0.5){
+              vec3 ray=jbPalmAt-jbPalmEye, rel=jbPalmWorld-jbPalmEye;
+              float t=dot(rel,ray)/max(dot(ray,ray),0.0001);
+              if(t>=-0.12&&t<0.98){
+                float radius=length(rel-ray*clamp(t,0.0,1.0));
+                float nearLens=1.0-smoothstep(0.0,0.24,t);
+                float keep=smoothstep(0.54+nearLens*0.22,0.84+nearLens*0.22,radius);
+                float grain=fract(dot(floor(gl_FragCoord.xy),vec2(0.7548777,0.5698403)));
+                if(grain>=keep)discard;
+              }
+            }`);
+        };
+        m.customProgramCacheKey=()=>key+"|palm-local-cut2";
+        return m;
+      }
+      o.material=Array.isArray(o.material)?o.material.map(material):material(o.material);
+    });
+  }
   let updateBowlLab,updateAudioLab;const labAir=new T.Fog(0xd8eef2,70,170);
   let drawn=null;
   const overhead=overheadWater(scene);
@@ -970,14 +1014,26 @@ export function createView(game){
     practiceScenery.visible=!game.demo?.greybox;
     if(practiceScenery.visible)course??=buildPracticePark(practiceScenery,game,tide);
     const {cx,cy,cz,angle}=s;
-    let nook=null;
+    let nook=null,nearHideEligible=false;
     nookActive=false;
     if(nookReset!==s.resetId||(!s.free&&(!game.demo?.greybox||game.demo.sliding||s.fitAmount))){
       nookReset=s.resetId;inNook=false;nookTime=0;
     }
     const arrival=game.demo?.arrival||0;
     const reveal=Math.min(1,(4-arrival)*1.65,arrival*.95);
-    const r=s.cameraDistance+reveal*6;
+    const normalR=s.cameraDistance+reveal*6;
+    // Palm launch tower has five narrow flights and a different collision
+    // footprint from the hillside ramp. Blend in a close orbit only here.
+    const towerPark=game.demo,tx=player.x-(towerPark?.origin??0),tz=player.z;
+    const towerWanted=cameraSmoothMode()&&towerPark?.greybox&&!s.free&&!s.fitAmount&&!s.pipeAge&&!s.flume&&!s.soaring&&!towerPark.sliding&&!towerPark.transit&&!towerPark.opening&&!towerPark.works?.shot&&
+      player.y>11.5&&player.y<30.3&&tx>-148&&tx<-126&&tz>-3.7&&tz<14.2;
+    const towerTarget=towerWanted?smooth((tx+148)/1.7)*smooth((-126-tx)/1.7)*smooth((tz+3.7)/1.1)*smooth((14.2-tz)/1.2):0;
+    if(!cameraSmoothMode())towerBlend=0;
+    else if(towerReset!==s.resetId){towerReset=s.resetId;towerBlend=towerTarget}
+    else towerBlend+=(towerTarget-towerBlend)*(1-Math.exp(-Math.min(.05,s.elapsed)*8));
+    if(!towerWanted&&towerBlend<.001)towerBlend=0;
+    const tower=!!(towerWanted&&towerBlend>.1);
+    const r=T.MathUtils.lerp(normalR,Math.min(normalR,6.0),towerBlend);
     air.far=game.demo?.land?164:100;
     // Dip the camera with the swimmer while keeping the user's orbit setting.
     const waterBody=game.demo?.waterAt?.(player);
@@ -985,7 +1041,9 @@ export function createView(game){
     const diving=s.flight==='submerged'?smooth((level-player.y-.55)/1.52):0;
     diveBlend+=(diving-diveBlend)*(1-Math.exp(-13*s.elapsed));
     if(!Number.isFinite(diveBlend))diveBlend=0;  // v0.415: never keep a NaN from a bad frame
-    const pitch=s.pitch+(Math.min(.055,s.pitch)-s.pitch)*diveBlend;
+    const regularPitch=s.pitch+(Math.min(.055,s.pitch)-s.pitch)*diveBlend;
+    // Keep the normal player-controlled vertical orbit; the safe boom and local foreground cutaway handle obstruction.
+    const pitch=regularPitch;
     const riding=game.bowlLab?.ride?game.bowlLab.ride.course:game.demo?.sliding?.orange?game.demo.orange.current():game.demo?.sliding?(game.demo.sliding.course??game.demo.slide):game.demo?.wing?.ride?game.demo.wing:game.demo?.ride?game.demo:null;
     if(riding!==rideCamera){
       // Capture the live orbit, including the player's chosen zoom and yaw.
@@ -1092,6 +1150,7 @@ export function createView(game){
       // the ordinary Splash Heights follow arm, never Photo Flight or a ride.
       const follow=roaming&&!s.fitAmount&&!tight&&!climb&&focus<.0001&&
         !game.demo.opening&&!game.demo.canopy?.intro&&!game.demo.palmEntryGate?.beat&&game.demo.shop?.reveal==null;
+      nearHideEligible=follow;
       if(game.demo?.land){
         // Shorten the boom in front of raised decks and inside the bathing pools.
         // Pass above the low channel parapet during the entrance. Lift
@@ -1142,6 +1201,17 @@ export function createView(game){
           approachLimit=1-tight*(1-Math.min(1,allowance));
         }
         const pad=follow?lensRadius(camera.near,camera.aspect,nook?.fov??normalFov):0;
+        // Open stair mesh and handrails are see-through and should not
+        // collapse the camera arm. This filter never changes player collisions
+        // and leaves flights, decks, rock, shutter and gate solids intact.
+        const armCandidates=tower&&game.cameraCandidates?(d,x0,x1,z0,z1)=>game.cameraCandidates(d,x0,x1,z0,z1).filter(b=>{
+          const x=b.x-d.origin;
+          // Five flights and their turns are open fitted meshes with a local camera cutaway.
+          // Do not treat their abstract walkable ramp/slab colliders as solid camera blockers.
+          // Station deck, trays, surrounding terrain, gates and all player collision stay intact.
+          return !d.staff.stairs.slice(0,10).includes(b)&&!d.staff.tower.includes(b)&&!(b.kind==='railing'&&x>-147&&x<-128&&b.z>-3.5&&b.z<13.1&&b.h>12&&b.h<30.5);
+        }):game.cameraCandidates;
+        const testArm=(a,e)=>clearArm(game.demo,a,e,pad,armCandidates);
         if(follow){
           approachLimit=Math.min(approachLimit,eaveLimit(game.demo.staff.nook,aim,eye,pad));
           // Anticipate the closing glazed doors while the boom passes
@@ -1158,8 +1228,8 @@ export function createView(game){
             }
           }
           southPivot(aim,pad,game.demo.origin);
-          let fraction=clearArm(game.demo,aim,eye,pad,game.cameraCandidates);
-          if(!fraction&&freePivot(game.demo,aim,pad,game.cameraCandidates))fraction=clearArm(game.demo,aim,eye,pad,game.cameraCandidates);
+          let fraction=testArm(aim,eye);
+          if(!fraction&&freePivot(game.demo,aim,pad,armCandidates))fraction=testArm(aim,eye);
           camera.position.lerpVectors(aim,eye,fraction);
         }
         // The old ramp and elbow predictors only anticipate a lateral pass.
@@ -1197,19 +1267,54 @@ export function createView(game){
         lastAim.copy(aim);
         const span=full.distanceTo(aim),target=span>.001?Math.min(approachLimit,camera.position.distanceTo(aim)/span):1;
         const dt=Math.min(.05,s.elapsed);
-        if(target<=boom){
-          boom=target;restoreSpeed=0;
+        // Anticipate the next fraction of a second of the
+        // player's orbit in the Palm stairs area only. Actual physical limit wins.
+        // Forecast ordinary follow camera near three
+        // additional awkward routes. No blanket collision exemptions or changes to authored shots.
+        const extraZone=cameraExpandedRequested&&(
+          (tx>-146&&tx<-79&&tz>-38&&tz<7&&player.y>=7&&player.y<24) ||
+          (tx>40&&tx<75&&tz>15&&tz<50&&player.y>=7&&player.y<14) ||
+          (tx>44&&tx<125&&tz>-95&&tz<-31&&player.y>=17&&player.y<32)
+        );
+        const pilot=cameraSmoothMode()&&follow&&(ramp||tower||extraZone)&&!nook&&!s.airborne&&!game.demo.works?.chase?.holding;
+        if(pilotReset!==s.resetId||!pilot){pilotOrbit=null;pilotPitch=null;predictedLimit=1;holdOut=0;pilotReset=s.resetId}
+        let predicted=target;
+        if(pilot){
+          const turn=pilotOrbit==null?0:Math.max(-.62,Math.min(.62,wrap(orbit-pilotOrbit)*.19/Math.max(dt,.008)));
+          const tilt=pilotPitch==null?0:Math.max(-.18,Math.min(.18,(pitch-pilotPitch)*.19/Math.max(dt,.008)));
+          pilotOrbit=orbit;pilotPitch=pitch;
+          const dx=player.vx*.12,dz=player.vz*.12;
+          forecastAim.copy(aim);forecastAim.x+=dx;forecastAim.z+=dz;
+          // In a tight stairwell even beginning a turn can cross a wall edge.
+          // Keep a small safe orbit envelope on both sides at rest, then
+          // look further along the actual turn as it develops.
+          const offsets=Math.abs(turn)>.07?[turn,turn*.45]:[-.058,.058];
+          // In a new zone avoid additional ray work while motionless and the full arm is already clear.
+          if(extraZone&&!tower&&!ramp&&target>=.999&&Math.abs(turn)<.015&&Math.abs(tilt)<.015&&Math.hypot(dx,dz)<.01)offsets.length=0;
+          for(const offset of offsets){
+            forecastEye.set(forecastAim.x+span*Math.sin(orbit+offset)*Math.cos(pitch+tilt),forecastAim.y+span*Math.sin(pitch+tilt),forecastAim.z+span*Math.cos(orbit+offset)*Math.cos(pitch+tilt));
+            const k=testArm(forecastAim,forecastEye);
+            if(k>0)predicted=Math.min(predicted,k+.035*(1-k));
+          }
+          predictedLimit+=(predicted-predictedLimit)*(1-Math.exp(-dt*(predicted<predictedLimit?20:4)));
+          if(target<boom-.015||predictedLimit<boom-.015)holdOut=tower?.38:.22;
+          else holdOut=Math.max(0,holdOut-dt);
+        }
+        const desired=pilot?Math.min(target,predictedLimit):target;
+        if(target<=boom||pilot&&desired<boom){
+          boom=pilot?Math.min(target,boom+(desired-boom)*(1-Math.exp(-dt*20))):target;restoreSpeed=0;
+        }else if(pilot&&holdOut>0){restoreSpeed=0;
         }else if(roaming&&(!ramp||follow)&&span>.001){
           // A cleared corner can reveal the whole boom in a single frame.
           // Critically damp only outward travel, capped in world units per second.
-          const gap=target-boom,omega=9,decay=Math.exp(-omega*dt);
+          const gap=desired-boom,omega=tower?5.6:9,decay=Math.exp(-omega*dt);
           // Don't chase the brief gap above a low obstacle during a
           // stationary hop and then slam back into it on the descent.
           const hop=follow&&s.airborne&&pitch<.08&&Math.hypot(player.vx,player.vz)<1;
-          const slope=omega*gap-restoreSpeed,limit=(hop?2.4:18)/span;
+          const slope=omega*gap-restoreSpeed,limit=(tower?2.9:hop?2.4:18)/span;
           const advance=gap-(gap+slope*dt)*decay;
           boom+=Math.min(gap,limit*dt,Math.max(0,advance));
-          restoreSpeed=boom>=target?0:Math.min(limit,(restoreSpeed+omega*slope*dt)*decay);
+          restoreSpeed=boom>=desired?0:Math.min(limit,(restoreSpeed+omega*slope*dt)*decay);
         }else{
           restoreSpeed=0;boom+=(target-boom)*(1-Math.exp(-dt/.2));
         }
@@ -1240,7 +1345,7 @@ export function createView(game){
           c.x=Math.min(arena.x1-m,Math.max(arena.x0+m,c.x));
           c.z=Math.min(arena.z1-m,Math.max(arena.z0+m,c.z));
           c.y=Math.min(arena.y1-.45,c.y);
-          if(follow)c.lerpVectors(aim,c,clearArm(game.demo,aim,c,pad,game.cameraCandidates));
+          if(follow)c.lerpVectors(aim,c,testArm(aim,c));
         }
         if(follow){
           // Backed into a corner, rise just over the helmet. Check both the
@@ -1251,9 +1356,9 @@ export function createView(game){
             shoulderAim=.57*closeLook*smooth((c.distanceTo(aim)-.20)/.49)*smooth((pitch+.105)/.16);
             const raised=aim.clone();
             raised.y+=closeLook*.96;
-            lift=closeLook*.96*clearArm(game.demo,aim,raised,pad,game.cameraCandidates);
+            lift=closeLook*.96*testArm(aim,raised);
             aim.y+=lift;c.y+=lift;
-            c.lerpVectors(aim,c,clearArm(game.demo,aim,c,pad,game.cameraCandidates));
+            c.lerpVectors(aim,c,testArm(aim,c));
           }
         }
       }
@@ -1602,6 +1707,26 @@ export function createView(game){
       camera.position.lerp(goal,t);camera.lookAt(focus);camera.quaternion.slerp(from,1-t);
       lens+=(Math.min(75,49/Math.min(1,camera.aspect))-lens)*t;
     }
+    // Follow the nozzle's moving lid as well as Joelbot. The earlier lip shot
+    // followed his feet too tightly, cropping the cap above the grate.
+    const outlet=track&&game.demo.works,closing=outlet?.outletCloseAge;
+    const age=conduit?.age;
+    const capBeat=outlet&&!outlet.breach.capOff&&!outlet.shot&&s.health&&
+      (age!=null?smooth((age-1.42)/.30):Number.isFinite(closing)?
+        1-smooth((closing-1.02)/.56):0);
+    if(capBeat>0){
+      const d=outlet.drain,portrait=camera.aspect<.9;
+      // The clear south-west side of the riser, above the grate but under
+      // the service canopy. Keep the lid and the descending avatar together.
+      const eye=new T.Vector3(d.x-10.3,26.1,d.z+8.7+(portrait?1.0:0));
+      const focus=new T.Vector3(d.x+.35,
+        Math.max(23.6,(player.y+1.05+25.9)*.5),
+        d.z+Math.max(0,player.z-d.z)*.43);
+      const from=camera.quaternion.clone();
+      camera.position.lerp(eye,capBeat);camera.lookAt(focus);
+      camera.quaternion.slerp(from,1-capBeat);
+      lens+=(Math.min(76,portrait?66:54)-lens)*capBeat;
+    }
     // Looking down the intake shaft puts distant park cells behind the
     // sealed north wall. Keep the whole room, pit and adjacent gallery
     // inside the frustum. Leave falls, free flight and the pipe ride alone.
@@ -1722,8 +1847,21 @@ export function createView(game){
     shell?.finishWave?.(camera);
     shell?.chooseSpatial?.(camera,renderer);
     primeLightState();
-    worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.(),shell?.tutorialOccluders?.(),shell?.pressureOccluders?.());
-    model.visible=present;
+    // At near-zero clearance, do not turn the clipping helmet into a
+    // giant visor filling the screen. This affects only the primary color
+    // pass and neither the shadow nor the articulated rig's visibility.
+    let headCut=false;
+    const useSmooth=cameraSmoothMode();
+    if(useSmooth&&nearHideEligible&&s.health&&!tour&&!gallery&&!s.clawView&&!s.storeBlend&&!s.finale&&camera.position.distanceToSquared(player)<4){
+      const M=game.demo?.works?.chase,ownShot=M?.holding||["chase","grab","return","breach","breakout"].includes(M?.state)||M?.arena?.state==="freeze";
+      const head=ownShot?null:findHelmet();
+      if(head){helmetBox.setFromObject(head);headCut=helmetBox.expandByScalar(lensRadius(camera.near,camera.aspect,camera.fov)).containsPoint(camera.position);if(headCut){headMeshes.clear();head.traverse(o=>{if(o.isMesh)headMeshes.add(o)})}}
+    }
+    palmTowerClip(tower&&nearHideEligible&&!tour&&!gallery&&!s.clawView&&!s.storeBlend&&!s.finale);
+    const oldDraw=renderer.renderBufferDirect;
+    if(headCut)renderer.renderBufferDirect=function(cam,world,geometry,material,object,group){if(cam===camera&&headMeshes.has(object))return;return oldDraw.call(this,cam,world,geometry,material,object,group)};
+    try{worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.(),shell?.tutorialOccluders?.(),shell?.pressureOccluders?.())}
+    finally{if(headCut)renderer.renderBufferDirect=oldDraw;model.visible=present;}
   }
   // Main-menu preview. The same scene through its own lens: the follow camera,
   // player pose, enemies, crowd clock and simulation are never touched. A full

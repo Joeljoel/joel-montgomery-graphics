@@ -7594,7 +7594,7 @@ function pressureLine(w,d,block){
   w.flow=shortFlumePath(w.route.map(([x,z,y])=>[x+O,z+dz,y]));
   const stroke=t=>t<1.1?0:t<3.1?ease((t-1.1)/2):t<4.65?1:t<5?1-((t-4.65)/.35)**2:0;
   w.resetLine=()=>{
-    w.clock=0;w.pipe=null;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+shuttle.pivotZ;shuttle.h=17.4;shuttle.swing=0;jet.age=2;jet.charge=0;
+    w.clock=0;w.pipe=null;w.outletCloseAge=Infinity;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+shuttle.pivotZ;shuttle.h=17.4;shuttle.swing=0;jet.age=2;jet.charge=0;
     cascade.jet.age=2;cascade.jet.charge=cascade.rest=0;for(const s of cascade.streams){s.age=2;s.prime=0;for(const q of s.slugs){q.t=9;q.end=0}}
     for(const b of lifts){b.h=b.lo;b.audioMoving=false}
     express.phase='ready';express.age=express.charge=0;shuttle.audioMoving=false;upperRest();
@@ -7613,6 +7613,7 @@ function pressureLine(w,d,block){
   w.moveLine=(p,dt,sliding=false)=>{
     if(!w.tripped)return;
     w.clock+=dt;
+    if(Number.isFinite(w.outletCloseAge))w.outletCloseAge=Math.min(2,w.outletCloseAge+dt);
     const riding=d.aboard(p,shuttle),oldZ=shuttle.z;
     // Dwell at each hydraulic stop, accelerate through the trough.
     const cycle=w.clock%6;
@@ -7713,7 +7714,7 @@ function pressureLine(w,d,block){
     const m=w.mouth;
     if(!w.pipe){
       if(!w.tripped||d.carrying||p.vy>0||p.y<m.h-.01||p.y>m.h+.1||Math.hypot(p.x-m.x,p.z-m.z)>1.9)return false;
-      w.pipe={age:0,x:p.x,y:p.y,z:p.z};globalThis.sound?.('splash');
+      w.outletCloseAge=Infinity;w.pipe={age:0,x:p.x,y:p.y,z:p.z};globalThis.sound?.('splash');
     }
     const r=w.pipe,duration=2.4,t=r.age=Math.min(duration,r.age+dt);
     const u=ease(t/duration),at=w.flow.path(u),blend=ease(Math.min(1,t/.3));
@@ -7722,7 +7723,7 @@ function pressureLine(w,d,block){
     // is at the feet, 0.65 below the tumble pivot. Ease out at the nozzle.
     p.y-=.65*blend*ease(Math.min(1,(duration-t)/.36));
     p.face=at.face;
-    if(t>=duration){w.pipe=null;return 'pour'}
+    if(t>=duration){w.pipe=null;w.outletCloseAge=0;return 'pour'}
     return 'pipe';
   };
 }

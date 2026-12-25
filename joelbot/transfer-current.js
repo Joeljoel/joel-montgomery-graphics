@@ -1,6 +1,23 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
+// One shared presentation clock drives the hinged outlet and the falling water.
+// Opening begins before Joelbot reaches the vertical nozzle. Closing follows the
+// actual ejection, never a camera cue. The later crawler tear-off wins as before.
+export function outletMotion(works){
+  const ride=works.pipe?.age,close=works.outletCloseAge??Infinity;
+  if(works.breach.capOff)return {open:1,front:1,tail:0};
+  if(ride!=null)return {
+    open:T.MathUtils.smoothstep(ride,1.76,2.15),
+    front:T.MathUtils.smoothstep(ride,1.91,2.30),tail:0
+  };
+  if(Number.isFinite(close)){
+    const drain=Math.max(0,close-.55);
+    return {open:1-T.MathUtils.smoothstep(close,.42,.98),front:1,
+      tail:Math.min(1,(6.3*drain+4.9*drain*drain)/5.2)};
+  }
+  return {open:0,front:0,tail:1};
+}
 // One continuous stream, measured from the intake waterline to the nozzle.
 export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBand,feedCore,feedLength){
   const length=curve.getLength(),head=curve.getPointAt(0),end=curve.getPointAt(1);
@@ -27,7 +44,7 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
   for(const g of surfaces)g.dispose();
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    uniforms:{sealed:{value:0},seconds:{value:0},exitAt:{value:length},occupant:{value:new T.Vector3()}},
+    uniforms:{flowFront:{value:0},flowTail:{value:height},tubeClipEnd:{value:length-.85},fallHeight:{value:height},seconds:{value:0},exitAt:{value:length},occupant:{value:new T.Vector3()}},
     vertexShader:`
       attribute vec3 stream;
       varying vec3 flow,N,V,p;
@@ -45,7 +62,7 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
         V=-view.xyz;gl_Position=projectionMatrix*view;
       }`,
     fragmentShader:`
-      uniform float sealed;
+      uniform float flowFront,flowTail,fallHeight,tubeClipEnd;
       varying vec3 flow,N,V,p;
       uniform vec3 occupant;
       // Stagger entrained glints in axial cells. Ten integral columns wrap
@@ -61,6 +78,9 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
       uniform float seconds,exitAt;
       void main(){
         float s=flow.x,a=flow.y*6.283185,mode=flow.z;
+        // The last vertical section of the transparent bore must stop
+        // above the solid lid while closed, not draw through its underside.
+        if(mode<.5 && s>tubeClipEnd)discard;
         float t=seconds,edge=1.-abs(dot(normalize(N),normalize(V)));
         float jet=step(1.5,mode)*(1.-step(2.5,mode));
         if(mode>2.5){
@@ -87,7 +107,16 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
         // Looking down the elbow from inside, only the back of the film
         // is visible. Keep that layer faint and local to the camera.
         if(!gl_FrontFacing)alpha*=.46*(1.-smoothstep(1.,5.,length(V)));
-        if(flow.z>1.5&&flow.z<2.5&&sealed>.5)discard;
+        if(jet>.5){
+          float d=s-exitAt;
+          // The remaining water is carried downward. Break the retreating
+          // upper boundary into small uneven wisps, not a whole-column fade.
+          float breakup=.095*sin(13.*a-8.*t)+.055*sin(27.*a+6.*t);
+          if(flowFront<=.001||flowTail>=fallHeight-.001)discard;
+          if(flowTail>.001)alpha*=smoothstep(flowTail-.02,flowTail+.18,d+breakup);
+          if(flowFront<fallHeight-.001)alpha*=1.-smoothstep(flowFront-.15,flowFront+.04,d+breakup);
+          if(alpha<.008)discard;
+        }
         gl_FragColor=vec4(col,alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -106,7 +135,10 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
   return (cut,time,powered)=>{
     const opening=cut?.hall!=null;
     current.visible=opening?cut.power>.5:powered&&works.tripped;
-    material.uniforms.sealed.value=room.userData.forged&&!works.breach.capOff&&!works.pipe&&!cut?1:0;
+    const motion=outletMotion(works);
+    material.uniforms.flowFront.value=height*(opening?1:motion.front);
+    material.uniforms.flowTail.value=height*(opening?0:motion.tail);
+    material.uniforms.tubeClipEnd.value=length-(opening?0:.85*(1-motion.open));
     material.uniforms.seconds.value=opening?cut.hall:time;
     const t=works.pipe?.age||0;
     shell.opacity=.21-.14*T.MathUtils.smoothstep(t,0,.2);

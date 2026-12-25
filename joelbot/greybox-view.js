@@ -39,9 +39,9 @@ import {pressureKit} from './pressure-kit.js?v=0.1101.0-dev';
 import {waterOutlet} from './water-burst.js?v=0.1096.0-dev';
 import {worksPitView} from './works-pit-view.js?v=0.1095.0-dev';
 import {worksUpperWall} from './works-upper-wall.js?v=0.1064.0-dev';
-import {transferCurrent} from './transfer-current.js?v=0.818.0-dev';
+import {transferCurrent} from './transfer-current.js?v=0.1115.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.1095.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.1095.0-dev';
+import {worksChaseView} from './works-chase-view.js?v=0.1115.0-dev';
 import {dressSummit} from './summit-footings.js?v=0.1095.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
@@ -79,7 +79,7 @@ import {openingMontage} from './opening-montage.js?v=0.1054.0-dev';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.486.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=0.1095.0-dev';
+import {dryCanopy} from './dry-canopy.js?v=0.1112.0-dev';
 import {raftPanels,INSET} from './raft-panels.js?v=0.1008.0-dev';
 import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1040.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
@@ -3041,7 +3041,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   // same height grid the game collides with, lazy-river water, fenced side spillway and rock flume to the fall,
   // arched footbridges and low boardwalks on posts, entry deck, island landing, planting, choked culvert.
   yield;canopyBrick(live,CN);
-  yield;const dryReach=dryCanopy(live,CN,d.pools.wave.waterfall,d.wave.surface,d.recess.rim,d.pools.wave);
+  yield;const dryReach=yield* dryCanopy(live,CN,d.pools.wave.waterfall,d.wave.surface,d.recess.rim,d.pools.wave);
   yield;const GM=CN.geom,LVv=GM.levels,gAt=GM.groundAt;
   yield;const cv0=new T.Color(),cBed=new T.Color(0x8a7a55),cWet=new T.Color(0x6b6f4e),cGrass=new T.Color(0x4f8a33),cLush=new T.Color(0x356f2a),cTurf=new T.Color(),cCut=new T.Color(0x77756c),cWalk=new T.Color(0xcdb88a);
   // v0.87: route lines (A/B/C and the plaza link) are drawn into the ground as paths; they are real floor (the landform).
@@ -6144,7 +6144,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   })();
   yield;const works=d.works,{dx,dz}=works.site,room=group(g,dx,0,dz);
   // Cables use world positions. Only the fixtures and moving assemblies use room coordinates.
-  yield;const updateGallery=pumpGalleryView(room,group(live,dx,0,dz),supply,d,player,scene,finishAsset);
+  yield;const updateGallery=yield* pumpGalleryView(room,group(live,dx,0,dz),supply,d,player,scene,finishAsset);
   yield;const bakedWorksRoomStaticMesh=bake(room);
   yield;if([74064,91560,106140].includes(bakedWorksRoomStaticMesh?.geometry.attributes.position.count))indexStaticStone(bakedWorksRoomStaticMesh,140000);
   yield;worksDaylight(g,d);
@@ -8205,13 +8205,13 @@ function pumpOverloadView(room,w){
   };
 }
 
-function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
+function* pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
   const w=d.works,O=d.origin+w.site.dx,offsetZ=w.site.dz;
   const steel=0xa4b8c8,ink=0x193754,teal=0x2499af,yellow=0xffbc20,
     ice=0xc7fcff,orange=0xf56432,green=0x3bff9e;
-  const sightGlass=coolantSightGlass(live,w);
-  const overload=pumpOverloadView(live,w);
-  const gates=[],legacy=group(live),cabin=controlCabin(g,live,legacy);
+  yield;const sightGlass=coolantSightGlass(live,w);
+  yield;const overload=pumpOverloadView(live,w);
+  yield;const gates=[],legacy=group(live),cabin=controlCabin(g,live,legacy);
   for(const b of d.platforms){
     const x=b.x-O,z=(b.z-offsetZ);
     if(b.kind==='pumpGlass')cabin.pane(b,x,z);
@@ -8222,9 +8222,9 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
       bake(gate);gates.push([gate,b]);
     }
   }
-  cabin.finish();
+  yield;cabin.finish();
   // Glazed south exit and the west sash share the cabin's reflective finish.
-  const trim=group(g),sashes=[];
+  yield;const trim=group(g),sashes=[];
   for(const [x,z,width,west] of [[59.25,4,4.5,false],[54,.5,5,true]]){
     const surround=group(trim,x,20,z),sash=group(live,x,20,z);
     if(west)surround.rotation.y=sash.rotation.y=-Math.PI/2;
@@ -8242,7 +8242,7 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
     box(sash,west?yellow:steel,0,1.36,0,width-.25,.12,.14);
     bake(sash);bake(surround);sashes.push(sash);
   }
-  const L=w.ladder,edge=L.x-O,zL=L.z-offsetZ;
+  yield;const L=w.ladder,edge=L.x-O,zL=L.z-offsetZ;
   const rack=group(live,edge-.21,L.y1,zL);
   for(const side of [-1,1]){
     box(rack,yellow,0,-6,side*1.04,.18,12,.16);
@@ -8257,11 +8257,11 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
     rack.visible=w.drop>0;rack.scale.y=Math.max(.001,w.drop);
     lamp.visible=L.enabled;
   }
-  const compressors=southCompressors(g,live,w);
+  yield;const compressors=southCompressors(g,live,w);
   // The west ends of both compressor headers terminate at room x=79.
   // Wall kit origin is at the floor behind the return elbows.
   // v0.422 import-first: Enamel.001 and the emissive Amber diffuser both come from the GLB as authored.
-  parkAsset('PumpKit',kit=>{
+  yield;parkAsset('PumpKit',kit=>{
     kit.traverse(m=>{
       if(!m.isMesh)return;
       m.castShadow=false;
@@ -8269,15 +8269,15 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
     kit.position.set(74,8,30);
     live.add(kit);
   },'0.273.0-dev');
-  const hardware=pressureKit(live,finishAsset);
+  yield;const hardware=pressureKit(live,finishAsset);
   // The existing wall stays in place behind the optional folded steel lining.
-  const wall=pressureKit(live,finishAsset);
+  yield;const wall=pressureKit(live,finishAsset);
   wall.add('FoldedBays',new T.Object3D());
   wall.install('GalleryWall','0.395.0-dev','Gallery lining');
-  const updateLine=pressureLineView(g,live,d,hardware,player);
-  const chaseTick=worksChaseView(live,d,finishAsset,live.userData.capParts);
+  yield;const updateLine=pressureLineView(g,live,d,hardware,player);
+  yield;const chaseTick=worksChaseView(live,d,finishAsset,live.userData.capParts);
   // Steel roof trusses above the maintenance aisles. Leave skylights between bays.
-  const crown=group(live),bendLamp=group(legacy);
+  yield;const crown=group(live),bendLamp=group(legacy);
   for(let x=68;x<=152;x+=12){
     for(const y of [30,32])box(x===140&&y===30?crown:g,ink,x,y,4,.32,.32,52);
     for(let j=0;j<13;j++)box(x===140&&j>=1&&j<=5?crown:g,steel,x,31,-20+4*j,.16,.2,4.47).rotation.x=(j%2?1:-1)*.464;
@@ -8286,23 +8286,24 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
   }
   // The existing low chord at x=140 passes directly through the clear
   // bend. Keep its exact silhouette outside the short onboard view.
-  const chord=bake(crown);
+  yield;const chord=bake(crown);
   chord.material.transparent=true;
   for(const z of [-21,3,28])box(g,ink,104,32,z,78,.35,.52);
   for(let x=83;x<135;x+=8){
     box(g,steel,x,14,-5.94,.35,12,.15);
     box(g,ink,x,19.7,-5.8,.52,.62,.4);
   }
-  const leverBase=group(live,70,20,-2);leverBase.scale.setScalar(1.48);
+  yield;const leverBase=group(live,70,20,-2);leverBase.scale.setScalar(1.48);
   const lever=rocker(leverBase,{x:0,z:0,get reject(){return w.switch.reject}},false);
   bake(legacy).castShadow=false;
-  const panel=cabinetArt(live,legacy,leverBase,finishAsset);
+  yield;const panel=cabinetArt(live,legacy,leverBase,finishAsset);
   // Keep the procedural plant separate from moving fixtures and wall surfaces.
-  const plant=group(live);
-  coolantGallery(g,w,O,plant,hardware);
-  hardware.install('PressureKit','0.808.0-dev');
+  yield;const plant=group(live);
+  yield;coolantGallery(g,w,O,plant,hardware);
+  yield;hardware.install('PressureKit','0.808.0-dev');
   for(const z of [7.5,12.5])box(g,yellow,104,8.018,z,77,.03,.12);
-  const pumps=w.units.map(u=>{
+  const pumps=[];for(const u of w.units){
+    yield;
     const x=u.x;
     let storyboardPower=null;
     const drawCable=supplyView(supply,supply,u,scene,player,{style:'Works',powered:()=>storyboardPower??u.running});
@@ -8339,7 +8340,7 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
     const strip=box(live,ice,x,20.066,-10.6,.48,.05,8.8);
     const lamp=ball(live,yellow,x,10.94,2,.3);
     let staged=false;
-    return (t,cut,frame)=>{
+    pumps.push((t,cut,frame)=>{
       const stagedCable=cut?.hall!=null?openingCableIds.indexOf(u.id):-1;
       storyboardPower=cut?.hall!=null?stagedCable<0||cut.hall<openingDisconnectAt[stagedCable]:null;
       drawCable(1,undefined,undefined,stagedCable>=0,frame);
@@ -8352,10 +8353,10 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
       rotor.position.x=x+.042*shock*Math.sin(70*t+u.id);
       rotor.position.y=9.72+.031*shock*Math.cos(83*t+u.id);
       strip.material=paint(w.fill?0x19f7ff:steel);
-    };
-  });
-  const plantBake=bake(plant);
-  parkAsset('HallPlant',asset=>{
+    });
+  }
+  yield;const plantBake=bake(plant);
+  yield;parkAsset('HallPlant',asset=>{
     const skid=asset.getObjectByName('Skid'),tank=asset.getObjectByName('Reservoir');
     if(!skid||!tank||w.units.length!==6)return;
     finishAsset?.(asset);
@@ -8376,7 +8377,7 @@ function pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
     for(const batch of pumpBatches)staticInstanceBatch(batch,16);
     retireBakedFallback(plant,plantBake);
   },'0.290.0-dev');
-  const arenaTick=worksArenaView(g,live,d);
+  yield;const arenaTick=worksArenaView(g,live,d);
   return s=>{
     arenaTick(s.time);chaseTick(s.time,s);
     const cut=s.cut,elapsed=cut?.hall;
