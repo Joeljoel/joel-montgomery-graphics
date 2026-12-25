@@ -1,3 +1,4 @@
+import {exactStaticTransform} from './exact-static-transform.js?v=0.1222.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
@@ -106,10 +107,9 @@ export function canopyUnderstory(live){
           const entry=nest&&entryBed(it)?nest:court&&courtBed(it)?court:null,g=groups.get(id),close=plantMergeInput(entry??(shrub&&clumpShrub(it)?shrub:src[it.key].geometry),tier==='low',!!entry);
           if(entry)entryTint(close,it.x,it.z);
           if(tier==='low'){
-            close.attributes._far.applyMatrix4(m);
-            g.far.push(plantMergeInput(src[it.key+'Bed'].geometry).applyMatrix4(m));
+            g.far.push(exactStaticTransform(plantMergeInput(src[it.key+'Bed'].geometry),m));
           }else close.deleteAttribute('_far');
-          g.near.push(close.applyMatrix4(m));
+          g.near.push(exactStaticTransform(close,m,tier==='low'));
         }
         const kit=new T.Group();kit.name='Canopy understory';
         tiers=canopyTiers(kit,BAND);

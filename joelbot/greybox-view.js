@@ -9,7 +9,7 @@ import {tunnelLight,stripLights} from './summit-light.js?v=0.1194.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.907.0-dev-style1161-hull1162';
-import {plantedBanks} from './garden-kit.js?v=0.1199.0-dev';
+import {plantedBanks} from './garden-kit.js?v=0.1222.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.1012.0-dev-style1161-hull1162';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.1202.0-dev';
@@ -93,23 +93,23 @@ import {palmDeck,DECK_FINISH} from './palm-deck.js?v=0.1093.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.986.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
 import {hubFlumeRock} from './hub-flume-rock.js?v=0.1053.0-dev';
-import {canopyUnderstory} from './canopy-understory.js?v=0.1195.0-dev';
+import {canopyUnderstory} from './canopy-understory.js?v=0.1222.0-dev';
 import {canopyView} from './canopy-lod.js?v=0.1195.0-dev';
 import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.1192.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
-import {pondEntrance} from './pond-entrance.js?v=0.1095.0-dev';
-import {pondBank} from './pond-bank.js?v=0.1095.0-dev';
+import {pondEntrance} from './pond-entrance.js?v=0.1222.0-dev';
+import {pondBank} from './pond-bank.js?v=0.1222.0-dev';
 import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.1029.0-dev';
-import {pondSouth} from './pond-south.js?v=0.1095.0-dev';
-import {pondDivide} from './pond-divide.js?v=0.1095.0-dev';
-import {pondArch} from './pond-arch.js?v=0.1095.0-dev';
-import {pondNorthwest} from './pond-northwest.js?v=0.1216.0-dev';
-import {pondNose} from './pond-nose.js?v=0.1099.0-dev';
+import {pondSouth} from './pond-south.js?v=0.1222.0-dev';
+import {pondDivide} from './pond-divide.js?v=0.1222.0-dev';
+import {pondArch} from './pond-arch.js?v=0.1222.0-dev';
+import {pondNorthwest} from './pond-northwest.js?v=0.1222.0-dev';
+import {pondNose} from './pond-nose.js?v=0.1222.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1058.0-dev';
-import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1218.0-dev';
+import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1219.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {tutorialGateView} from './tutorial-gate-view.js?v=0.1214.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.1141.0-dev';
@@ -5685,12 +5685,16 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // Horizontal triangle edges and the accumulated normal Y component
     // never change when the water surface only displaces on Y.
     yield;const edge4=new Float64Array(IX.length/3*4),normalY=new Float32Array(NV);
+    // These arrays are private until construction completes. Retain every
+    // ordered numeric operation; yield once per 256 triangles instead of
+    // hopping through the generator for each individual stored component.
     yield;for(let i=0,n=0;i<IX.length;i+=3,n+=4){
-      yield;const ia=IX[i],ib=IX[i+1],ic=IX[i+2],a=ia*3,b=ib*3,c=ic*3;
-      yield;const cbx=PX[c]-PX[b],cbz=PX[c+2]-PX[b+2],abx=PX[a]-PX[b],abz=PX[a+2]-PX[b+2];
-      yield;edge4[n]=cbx;yield;edge4[n+1]=cbz;yield;edge4[n+2]=abx;yield;edge4[n+3]=abz;
-      yield;const ny=cbz*abx-cbx*abz;
-      yield;normalY[ia]+=ny;yield;normalY[ib]+=ny;yield;normalY[ic]+=ny;
+      if(i%768===0)yield;
+      const ia=IX[i],ib=IX[i+1],ic=IX[i+2],a=ia*3,b=ib*3,c=ic*3;
+      const cbx=PX[c]-PX[b],cbz=PX[c+2]-PX[b+2],abx=PX[a]-PX[b],abz=PX[a+2]-PX[b+2];
+      edge4[n]=cbx;edge4[n+1]=cbz;edge4[n+2]=abx;edge4[n+3]=abz;
+      const ny=cbz*abx-cbx*abz;
+      normalY[ia]+=ny;normalY[ib]+=ny;normalY[ic]+=ny;
     }
     // v0.432 lasting wet shore. Each exposed beach vertex finds, from the deterministic wash cycle, when the swash last
     // left it (W.runFrac falls as ((1-p)/(1-upShare))^1.7, with the crest bend of that moment) and keeps a darker
@@ -6454,7 +6458,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const tubeMat=new T.MeshPhongMaterial({color:0x0d2a5c,shininess:95,specular:0x6688cc,side:T.DoubleSide});
     const ringMat=new T.MeshPhongMaterial({color:0xffc21a,shininess:60}),wireMat=new T.MeshPhongMaterial({color:0xd6e6f0,transparent:true,opacity:.55,side:T.DoubleSide,wireframe:true});
 
-    const R=2.35,C=.8,g2=group(chuteRoot),inserts=[],cols=[0xffe11a,0x3bff5a,0xff8a1a,0xff4fa0,0x3a8cff];
+    const R=2.35,C=.8,g2=group(chuteRoot),inserts=[],safetyArcs=[],cols=[0xffe11a,0x3bff5a,0xff8a1a,0xff4fa0,0x3a8cff];
     const V=(q,dy=0)=>new T.Vector3(q.x,q.y+dy,q.z),frame=(q,n)=>{const t=V(n).sub(V(q)).normalize(),up=new T.Vector3(0,1,0),side=new T.Vector3().crossVectors(t,up).normalize(),u=new T.Vector3().crossVectors(side,t).normalize();return {t,side,u}};
     const inB=(b,x,z)=>b.contains?b.contains(x,z):Math.abs(x-b.x)<b.w/2&&Math.abs(z-b.z)<b.d/2;
     // Cheap vertical bounds first; custom horizontal predicates can be expensive.
@@ -6483,9 +6487,31 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
             for(let j=0;j<=seg;j++){const th=Math.PI*(.12+.76*j/seg),v=f.side.clone().multiplyScalar(Math.cos(th)*R).add(f.u.clone().multiplyScalar(Math.sin(th)*R)).add(V(q,C));pos.push(v.x,v.y,v.z)}
             if(i)for(let j=0;j<seg;j++){const A=(i-1)*(seg+1)+j,B2=i*(seg+1)+j;idx.push(A,B2,A+1,A+1,B2,B2+1)}});
           const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(idx);g2.add(new T.Mesh(geo,wireMat));
-          for(let s=a;s<=b;s+=3){const q=at(s),f=frame(q,at(s+.5));const arc=[];for(let j=0;j<=10;j++){const th=Math.PI*(.12+.76*j/10);const v=f.side.clone().multiplyScalar(Math.cos(th)*R).add(f.u.clone().multiplyScalar(Math.sin(th)*R)).add(V(q,C));arc.push([v.x,v.y,v.z])}tube(g2,0x2b4a7a,arc,.06)}}
+          for(let s=a;s<=b;s+=3){const q=at(s),f=frame(q,at(s+.5));const arc=[];for(let j=0;j<=10;j++){const th=Math.PI*(.12+.76*j/10);const v=f.side.clone().multiplyScalar(Math.cos(th)*R).add(f.u.clone().multiplyScalar(Math.sin(th)*R)).add(V(q,C));arc.push([v.x,v.y,v.z])}safetyArcs.push(tube(g2,0x2b4a7a,arc,.06))}}
         // Portals where a tunnel span enters or leaves solid rock.
         if(t==='t'){let was=solid(at(a));for(let s=a+.5;s<=b;s+=.5){const q=at(s),now=solid(q);if(now!==was){const f=frame(q,at(s+.5)),m=new T.Mesh(new T.TorusGeometry(R+.35,.32,10,28),ringMat);m.position.copy(V(q,C));m.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),f.t);g2.add(m);was=now}}}
+      }
+    }
+    // Nearby fixed safety arcs share the same slide-space vertex and index
+    // streams, material and shadow flags. No transformation or simplification.
+    yield;{
+      const cells=new Map();
+      for(const m of safetyArcs){
+        const geo=m.geometry;
+        if(m.parent!==g2||!m.visible||m.material.transparent||m.material.color?.getHex()!==0x2b4a7a||
+           geo.type!=='TubeGeometry'||geo.attributes.position.count!==616||geo.index?.count!==3300||
+           m.position.lengthSq()||!m.quaternion.equals(new T.Quaternion())||!m.scale.equals(new T.Vector3(1,1,1))||
+           !m.castShadow||!m.receiveShadow)continue;
+        geo.computeBoundingBox();
+        const c=geo.boundingBox.getCenter(new T.Vector3()),key=Math.floor(c.x/14)+','+Math.floor(c.z/14);
+        if(!cells.has(key))cells.set(key,[]);cells.get(key).push(m);
+      }
+      for(const [key,ms] of cells){
+        if(ms.length<2||ms.some(m=>m.material!==ms[0].material))continue;
+        yield;const geo=mergeGeometries(ms.map(m=>m.geometry),false);if(!geo)continue;
+        const batch=new T.Mesh(geo,ms[0].material);batch.name='Summit arc cell '+key;
+        batch.castShadow=batch.receiveShadow=true;g2.add(batch);
+        for(const m of ms){g2.remove(m);m.geometry.dispose()}
       }
     }
     yield;const light=tunnelLight(scene,d.orange,inserts);

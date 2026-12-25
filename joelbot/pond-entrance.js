@@ -1,3 +1,4 @@
+import {exactStaticTransform} from './exact-static-transform.js?v=0.1222.0-dev';
 import {groundIndex} from './plant-ground-index.js?v=0.888.0-dev';
 import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1095.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -210,7 +211,7 @@ export function pondEntrance(live,d,palmStone){
           let y=ground?.(x,z);
           if(y===undefined){ray.set(start.set(O+x,40,z),down);ray.far=24;y=ray.intersectObjects(rocks,false)[0]?.point.y??null}
           if(y===null)continue;pose.position.set(x,y-.05,z);pose.rotation.y=yaw;pose.scale.set(s,drop,s);pose.updateMatrix();
-          parts.push(kit.getObjectByName(key).geometry.clone().applyMatrix4(pose.matrix));
+          parts.push(exactStaticTransform(kit.getObjectByName(key).geometry.clone(),pose.matrix));
         }
         if(performance.now()-started>=4)await yieldSlice();
         if(!current()||!parts.length)return;

@@ -2,8 +2,8 @@ import {gateSceneryDepth} from './scenery-shadows.js?v=0.1191.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {worksOccludedRender} from './works-occlusion.js?v=0.1200.0-dev';
 import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.1144.0-dev';
-import {southArm,southPivot as southWall} from './pond-south.js?v=0.1095.0-dev';
-import {divideArm,dividePivot} from './pond-divide.js?v=0.1095.0-dev';
+import {southArm,southPivot as southWall} from './pond-south.js?v=0.1222.0-dev';
+import {divideArm,dividePivot} from './pond-divide.js?v=0.1222.0-dev';
 // The pond's south and divide stone is art without a collider, so the boom checks it as well.
 const southPivot=(a,pad,origin)=>{southWall(a,pad,origin);dividePivot(a,pad,origin)};
 const clearArm=(d,a,e,pad,candidates)=>{const t=solidArm(d,a,e,pad,candidates);return t&&Math.min(t,southArm(a,e,pad,d.origin),divideArm(a,e,pad,d.origin))};
@@ -339,7 +339,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177-banks1178-upload1179-gear1180-fixedindex1181-modelindex1182-basinindex1183-divide1184-wavefall1187-dividetrim1188-tight1189-shadowindex1190-staticroots1191-fountain1192-fixtureindex1193-borelight1194-canopydist1195-terrainindex1196-spatialslices1197-spatialmatrix1199-railfrustum1200-knownfrustum1201-latefrustum1202-anonymousfrustum1203-summitheight1207-courtcells1210-outletindex1214-detailindex1215-tight1216-packhash1217-maskhash1218';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177-banks1178-upload1179-gear1180-fixedindex1181-modelindex1182-basinindex1183-divide1184-wavefall1187-dividetrim1188-tight1189-shadowindex1190-staticroots1191-fountain1192-fixtureindex1193-borelight1194-canopydist1195-terrainindex1196-spatialslices1197-spatialmatrix1199-railfrustum1200-knownfrustum1201-latefrustum1202-anonymousfrustum1203-summitheight1207-courtcells1210-outletindex1214-detailindex1215-tight1216-packhash1217-maskhash1218-copy1219-arc1220-plant1221-garden1222-waveedges1223';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1120.0-worldB-rail1163';
 import {slideParkView} from './demo.js?v=0.1120.0-dev-rail1163';

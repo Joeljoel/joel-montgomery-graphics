@@ -101,13 +101,18 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
   let clock=performance.now();
   async function slice(){await pause();clock=performance.now();return valid()}
   if(!await slice())return;
+  // Direct index reads only when the standard non-normalized accessor
+  // is exactly the underlying unsigned integer element.
+  const rawIndex=i=>i&&!i.isInterleavedBufferAttribute&&!i.normalized&&i.itemSize===1&&
+    i.getX===T.BufferAttribute.prototype.getX&&(i.array instanceof Uint16Array||i.array instanceof Uint32Array)?i.array:null;
+  const sourceRaw=rawIndex(sourceIndex);
   let used=null;
   if(referencedOnly){
     if(!sourceIndex)return;
     used=new Uint8Array(N);
     for(let i=0;i<sourceIndex.count;i++){
       if(i%2048===0&&performance.now()-clock>=4&&!await slice())return;
-      const v=sourceIndex.getX(i);if(v>=N)return;used[v]=1;
+      const v=sourceRaw?sourceRaw[i]:sourceIndex.getX(i);if(v>=N)return;used[v]=1;
     }
   }
   let size=1;while(size<N*1.5)size<<=1;
@@ -152,7 +157,10 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
     const copy=new a.array.constructor(n*a.itemSize),dst=new (rawType(copy))(copy.buffer);
     for(let i=0;i<n;i++){
       if(i%512===0&&performance.now()-clock>=4&&!await slice())return;
-      const j=rep[i]*stride;for(let k=0;k<stride;k++)dst[i*stride+k]=raw[j+k];
+      const j=rep[i]*stride,k=i*stride;
+      if(stride===3){dst[k]=raw[j];dst[k+1]=raw[j+1];dst[k+2]=raw[j+2]}
+      else if(stride===1)dst[i]=raw[j];
+      else for(let a=0;a<stride;a++)dst[k+a]=raw[j+a];
     }
     const attr=new T.BufferAttribute(copy,a.itemSize,a.normalized);attr.name=a.name;attr.usage=a.usage;attr.gpuType=a.gpuType;next.setAttribute(key,attr);
   }
@@ -160,7 +168,7 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
     const ids=new (n<=65536?Uint16Array:Uint32Array)(sourceIndex.count);
     for(let i=0;i<ids.length;i++){
       if(i%2048===0&&performance.now()-clock>=4&&!await slice())return;
-      const orig=sourceIndex.getX(i);if(orig>=N)return;ids[i]=ix[orig];
+      const orig=sourceRaw?sourceRaw[i]:sourceIndex.getX(i);if(orig>=N)return;ids[i]=ix[orig];
     }
     next.setIndex(new T.BufferAttribute(ids,1));
   }else next.setIndex(new T.BufferAttribute(n<=65536?new Uint16Array(ix):ix,1));
@@ -171,10 +179,10 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
   if(cells)for(const {cell,geo,index} of cells){
     if(performance.now()-clock>=4&&!await slice())return;
     const ids=new (n<=65536?Uint16Array:Uint32Array)(index.count);
-    let max=0;
+    let max=0;const cellRaw=rawIndex(index);
     for(let i=0;i<ids.length;i++){
       if(i%2048===0&&performance.now()-clock>=4&&!await slice())return;
-      const orig=index.getX(i);if(orig>=N||used&&!used[orig])return;const q=ix[orig];ids[i]=q;max=Math.max(max,q);
+      const orig=cellRaw?cellRaw[i]:index.getX(i);if(orig>=N||used&&!used[orig])return;const q=ix[orig];ids[i]=q;max=Math.max(max,q);
     }
     const child=new T.BufferGeometry();child.name=geo.name;child.userData={...geo.userData};
     for(const [key,a] of Object.entries(next.attributes))child.setAttribute(key,a);

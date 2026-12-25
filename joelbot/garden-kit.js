@@ -1,3 +1,4 @@
+import {exactStaticTransform} from './exact-static-transform.js?v=0.1222.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1199.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -141,7 +142,7 @@ export function plantedBanks(parent){
             for(const [key,pose] of sites){
               if(performance.now()-started>=5)await yieldSlice();
               const unit=units.get(key).geometry;
-              parts.push((key==='Crown1'&&terraceCrown(pose)?leafCrown(unit):unit.clone()).applyMatrix4(pose));
+              parts.push(exactStaticTransform(key==='Crown1'&&terraceCrown(pose)?leafCrown(unit):unit.clone(),pose));
             }
             if(performance.now()-started>=5)await yieldSlice();
             const geo=mergeGeometries(parts);

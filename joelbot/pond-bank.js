@@ -1,4 +1,4 @@
-import {quarry} from './pond-entrance.js?v=0.1095.0-dev';
+import {quarry} from './pond-entrance.js?v=0.1222.0-dev';
 // Battery Pond north bank. The authored Scalloped_banks face is one smooth sheet with a full-width
 // wavy shelf. Set separate bedded blocks into that sheet: they lap one another, step back towards the
 // crown and break the bed lines. Art only; the pond's collision and the authored GLB are unchanged.
