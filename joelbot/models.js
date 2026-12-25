@@ -45,6 +45,38 @@ export function tube(g,c,points,r){
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
   return part(g,new T.TubeGeometry(path,points.length*5,r,10,false),c);
 }
+// Compact only the known rigid, freshly baked prototypes before any clones
+// or GPU upload. Compare all vertex bits, not rounded coordinates, and retain
+// the original ordered index stream and broad-phase bounds.
+function indexRigidModel(g,expected){
+  const N=g?.attributes.position?.count,attrs=Object.entries(g?.attributes??{});
+  if(N!==expected||g.index||N%3||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||
+     Object.keys(g.morphAttributes).length||attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.isInstancedBufferAttribute||a.count!==N||a.array.BYTES_PER_ELEMENT!==4))return g;
+  const A=attrs.map(([key,a])=>({key,a,raw:new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length),stride:a.itemSize}));
+  let size=1;while(size<N*1.5)size<<=1;
+  const table=new Int32Array(size),rep=new Uint32Array(N),ids=new Uint16Array(N);let n=0;
+  for(let v=0;v<N;v++){
+    let h=2166136261;
+    for(const {raw,stride} of A)for(let k=0;k<stride;k++)h=Math.imul(h^raw[v*stride+k],16777619);
+    let slot=h&(size-1);
+    for(;;){
+      const hit=table[slot];
+      if(!hit){table[slot]=n+1;rep[n]=v;ids[v]=n++;break}
+      const u=rep[hit-1];let same=true;
+      for(const {raw,stride} of A){for(let k=0;k<stride;k++)if(raw[v*stride+k]!==raw[u*stride+k]){same=false;break}if(!same)break}
+      if(same){ids[v]=hit-1;break}slot=(slot+1)&(size-1);
+    }
+  }
+  if((N-n)*A.reduce((sum,{stride})=>sum+stride*4,0)<=ids.byteLength)return g;
+  if(!g.boundingBox)g.computeBoundingBox();if(!g.boundingSphere)g.computeBoundingSphere();
+  for(const {key,a,raw,stride} of A){
+    const copy=new a.array.constructor(n*stride),dst=new Uint32Array(copy.buffer);
+    for(let i=0;i<n;i++)for(let k=0;k<stride;k++)dst[i*stride+k]=raw[rep[i]*stride+k];
+    const next=new T.BufferAttribute(copy,stride,a.normalized);next.name=a.name;next.usage=a.usage;next.gpuType=a.gpuType;g.setAttribute(key,next);
+  }
+  g.setIndex(new T.BufferAttribute(ids,1));return g;
+}
+
 // Bake fixed parts in local space, preserving movable joints as separate groups.
 export function bake(g){
   // Common solid geometry has only position/normal/UV (and optional
@@ -555,7 +587,7 @@ function buildPocketKit(){
   key(keys,ink,0,.015,.104,.176,.045,.013,.006);
   box(lights,0xffffff,0,.015,.111,.119,.012,.002);
   const controls=bake(keys),glow=bake(lights);
-  const geo=mergeGeometries([pocketShell(),controls.geometry]);
+  const geo=indexRigidModel(mergeGeometries([pocketShell(),controls.geometry]),10572);
   const body=new T.Mesh(geo,controls.material);
   body.material.shininess=32;body.material.specular.setHex(0x292b33);
   return [body,new T.Mesh(glow.geometry,new T.MeshBasicMaterial({color:0x63ffff}))];
@@ -673,7 +705,7 @@ export function robot(scene,skin){
     tube(head,shell,[[-.144,y,-.399],[-.07,y+.025,-.4],[.068,y-.022,-.4],[.144,y,-.399]],.015);
   }
   for(const x of [-.07,0,.07])box(head,0xa23810,x,-.154,-.388,.029,.077,.03,.014);
-  head.remove(visor);bake(head);head.add(visor);
+  head.remove(visor);const helmet=bake(head);indexRigidModel(helmet?.geometry,20340);head.add(visor);
   const torso=new T.LatheGeometry([
     [.12,-.23],[.215,-.19],[.25,-.12],[.31,.025],[.324,.112],[.29,.174],[.17,.224]
   ].map(([x,y])=>new T.Vector2(x,y)),32);
@@ -928,7 +960,7 @@ function splashSpecialistCostume(kind){
     for(const piece of [...patch.children])kit.attach(piece);
     kit.remove(patch);
   }
-  const mesh=bake(kit);
+  const mesh=bake(kit);indexRigidModel(mesh.geometry,13800);
   finish(mesh.material,'lacquer');
   splashTrim.set(kind,mesh);
   return mesh.clone();
@@ -970,7 +1002,7 @@ function waveShieldTrim(){
         tube(kit,shell,wave,y===.15?.021:.013);
       }
     }
-    splashShield=bake(kit);
+    splashShield=bake(kit);indexRigidModel(splashShield.geometry,10800);
     finish(splashShield.material,'lacquer');
   }
   return splashShield.clone();

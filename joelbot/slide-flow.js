@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 // Extra metres per second in the downstream texture coordinate only.
@@ -316,7 +317,7 @@ export function palmFlow(root,d,height){
     }
     spray.visible=spray.count>0;
     if(spray.visible){
-      spray.instanceMatrix.needsUpdate=true;
+      uploadPackedPrefix(spray.instanceMatrix,spray.count);
       spray.computeBoundingSphere();
     }
   }
@@ -666,7 +667,18 @@ export function pressureJets(root,stations){
   mist.renderOrder=3;root.add(water,mist);
   mist.instanceMatrix.setUsage(T.DynamicDrawUsage);
   geometry.computeBoundingSphere();mist.boundingSphere=geometry.boundingSphere.clone();mist.boundingSphere.radius+=.3;
-  const viewFrustum=new T.Frustum(),viewProjection=new T.Matrix4();
+  const viewFrustum=new T.Frustum(),viewProjection=new T.Matrix4(),bounds=new T.Sphere();
+  // Eight adjacent ports per certified sphere. Every mist centre lies on
+  // one of these sampled segments; its upward lift and largest radius sum
+  // to less than .16 m. A .25 m margin also covers instance float rounding.
+  // Keep the same single transparent draw and authored instance order.
+  const banks=[];
+  for(let first=0;first<count;first+=8){
+    const last=Math.min(count,first+8),box=new T.Box3();
+    for(let i=first*(rows+1);i<last*(rows+1);i++)box.expandByPoint(centres[i]);
+    const sphere=box.getBoundingSphere(new T.Sphere());sphere.radius+=.25;
+    banks.push({first,last,sphere});
+  }
   return (t,flow,camera)=>{
     water.visible=mist.visible=flow>0;
     if(!flow)return;
@@ -674,19 +686,25 @@ export function pressureJets(root,stations){
     // The mist has an immutable conservative bounding sphere and no
     // shadows. Match the renderer's own frustum decision before sampling
     // the time-driven particles. Re-entry samples the current phase.
-    if(camera?.isPerspectiveCamera&&mist.frustumCulled&&!mist.castShadow){
+    const culled=camera?.isPerspectiveCamera&&mist.frustumCulled&&!mist.castShadow&&t>=0;
+    if(culled){
       camera.updateMatrixWorld();mist.updateWorldMatrix(true,false);
       viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       if(!viewFrustum.intersectsObject(mist))return;
     }
-    for(let i=0;i<count;i++)for(let j=0;j<4;j++){
-      const u=(t*3.7+i*.317+j*.25)%1,r=.046*Math.sin(Math.PI*Math.sqrt(u));
-      const k=u*rows*.76,a=Math.floor(k),b=i*(rows+1)+a;
-      p.lerpVectors(centres[b],centres[b+1],k-a);
-      p.y+=r*(1+j*.43);
-      mist.setMatrixAt(i*4+j,drop.makeScale(r,r*.86,r).setPosition(p));
+    let used=0;
+    for(const bank of banks){
+      if(culled&&!viewFrustum.intersectsSphere(bounds.copy(bank.sphere).applyMatrix4(mist.matrixWorld)))continue;
+      for(let i=bank.first;i<bank.last;i++)for(let j=0;j<4;j++){
+        const u=(t*3.7+i*.317+j*.25)%1,r=.046*Math.sin(Math.PI*Math.sqrt(u));
+        const k=u*rows*.76,a=Math.floor(k),b=i*(rows+1)+a;
+        p.lerpVectors(centres[b],centres[b+1],k-a);
+        p.y+=r*(1+j*.43);
+        mist.setMatrixAt(used++,drop.makeScale(r,r*.86,r).setPosition(p));
+      }
     }
-    mist.instanceMatrix.needsUpdate=true;
+    mist.count=used;
+    if(used)uploadPackedPrefix(mist.instanceMatrix,used);
   };
 }
 
@@ -776,8 +794,8 @@ export function summitRunoff(root,leg,basin,profile){
     m.boundingSphere=new T.Sphere(new T.Vector3(hitX,y,hitZ),2);
     m.renderOrder=3;water.add(m);
   }
-  const matrix=new T.Matrix4();
-  return (time,flow,sceneAge,reveal=false)=>{
+  const matrix=new T.Matrix4(),viewFrustum=new T.Frustum(),viewProjection=new T.Matrix4();
+  return (time,flow,sceneAge,reveal=false,camera)=>{
     field.userData.flowTime.value=time;
     cinematic.value=+reveal;
     shot.value=sceneAge??-1;
@@ -785,6 +803,14 @@ export function summitRunoff(root,leg,basin,profile){
     water.visible=sceneAge==null?flow>0:sceneAge<29.11;
     if(!water.visible)return;
     sheet.opacity=sceneAge==null?flow:1;foam.opacity=.69*fall;
+    // Both splash batches have the same fixed local sphere and neither
+    // casts shadows. Their time-driven transforms are only needed when
+    // at least one can be submitted by this gameplay camera.
+    if(camera?.isPerspectiveCamera&&spray.frustumCulled&&rings.frustumCulled&&!spray.castShadow&&!rings.castShadow){
+      camera.updateMatrixWorld();spray.updateWorldMatrix(true,false);rings.updateWorldMatrix(true,false);
+      viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      if(!viewFrustum.intersectsObject(spray)&&!viewFrustum.intersectsObject(rings))return;
+    }
     for(let i=0;i<48;i++){
       const ring=i>=42,age=(time*(ring?1.65:3.1)+i*.618)%1;
       const across=ring?(i%3-1)*.69:Math.sin(i*48)*.96;

@@ -34,7 +34,7 @@ import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
 import {wheelRearRock} from './wheel-rear-rock.js?v=0.953.0-wheelrear';
 import {westTerrace} from './west-terrace.js?v=0.1152.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
-import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1177.0-filmB';
+import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1179.0-filmB';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1135.0-dev';
 import {waterOutlet} from './water-burst.js?v=0.1171.0-dev';
@@ -111,7 +111,7 @@ import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1058.0-dev';
 import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace} from './exact-static-index.js?v=0.1079.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
-import {tutorialGateView} from './tutorial-gate-view.js?v=0.1141.0-dev';
+import {tutorialGateView} from './tutorial-gate-view.js?v=0.1181.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.1141.0-dev';
 import {tutorialRockSliced} from './tutorial-rock.js?v=0.1141.0-dev';
 import {pressCasing,crusherDressing,crusherBushings} from './works-press-casing.js?v=0.1008.0-dev';
@@ -120,9 +120,9 @@ import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
 import {palmRidgeSteps} from './palm-ridge.js?v=0.1169.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev-style1161-hull1162';
-import {crowdView,viewCamera} from './crowd.js?v=0.1175.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.1180.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.1155.0-dev';
+import {patrol} from './models.js?v=0.1182.0-dev-patrol';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
 import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1120.0-dev-rail1163';
 import {palm,sunWheelFrame} from './world.js?v=0.1120.0-worldA-rail1163';
@@ -6689,7 +6689,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       animateBowl(t,flow);
       pump(t,flow,camera);
       swirl(flow);
-      spill(t,flow,sceneAge,openingFlow);
+      spill(t,flow,sceneAge,openingFlow,camera);
     };
   })();
   yield;const stationView=palmStationView(live,d,player);
@@ -9286,7 +9286,13 @@ function* pressureLineView(g,live,d,hardware,player){
   yield;fixed.updateMatrixWorld(true);
   const pieces=[];fixed.traverse(m=>{if(m.isMesh)pieces.push(m)});
   let attached=0;for(const mesh of pieces){if((attached++&15)===0)yield;fixed.attach(mesh)}
-  yield;const lineBake=bake(fixed);if(lineBake)indexStaticStone(lineBake,lineBake.geometry.attributes.position.count===130620?135000:100000);
+  yield;const lineBake=bake(fixed);
+  if(lineBake){
+    // The expanded fixed pressure room has the same immutable ownership as
+    // the older bake. Admit its exact authored size to the sliced indexer.
+    const n=lineBake.geometry.attributes.position.count;
+    indexStaticStone(lineBake,n===149004?155000:n===130620?135000:100000);
+  }
   yield;const rams=w.rams.map(b=>{
     const ram=group(live,b.x-O,0,(b.z-offsetZ));
     ram.rotation.y=-Math.PI/2;

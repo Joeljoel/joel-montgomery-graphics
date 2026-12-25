@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {indexStaticStone} from './exact-static-index.js?v=0.1079.0-dev';
 
 // Arched double timber gate and its stone surround, between the training arena
 // and the ticket lane. All sizes come from tutorialGate(), like the collision.
@@ -171,7 +172,11 @@ export function tutorialGateView(root,gate){
   const material=new T.MeshPhongMaterial({vertexColors:true,shininess:14,specular:0x2a2119});
   const leaves=[-1,1].map(side=>{
     const pin=new T.Group();pin.position.set(side*gate.half,0,gate.z);
-    pin.add(leaf(gate,side,material));root.add(pin);return {side,pin};
+    const panel=leaf(gate,side,material);pin.add(panel);root.add(pin);
+    // Only the rigid leaf's local vertices are compacted; the hinge and
+    // animation remain untouched. Changed artwork keeps the original mesh.
+    if([15504,15468].includes(panel.geometry.attributes.position.count))indexStaticStone(panel);
+    return {side,pin};
   });
   // Grit dragged along the floor by each bottom edge.
   const COUNT=14,puffs=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),

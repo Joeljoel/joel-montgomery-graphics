@@ -363,8 +363,8 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   // The existing distant pose refresh intentionally holds M for two frames.
   // Keep the packed slot's exact source and revision. If the roster shifts or
   // a source recomposes, rewrite both body buffers before uploading as usual.
-  const bodySlots=[],bodyRevs=[],clothesSlots=[],clothesRevs=[];
-  let bodyCount=-1,clothesCount=-1;
+  const bodySlots=[],bodyRevs=[],clothesSlots=[],clothesRevs=[],gearSlots=[],gearRevs=[];
+  let bodyCount=-1,clothesCount=-1,gearCount=-1;
   const changedSlot=(slots,revs,k,m,rev)=>{
     if(slots[k]===m&&revs[k]===rev)return false;
     slots[k]=m;revs[k]=rev;return true;
@@ -428,12 +428,12 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     candidates.length=0;
     if(proxies)proxies.batch.count=0;
     hats?.begin();
-    if(globalThis.crowdOff){bodyCount=clothesCount=-1;accentMesh.count=darkMesh.count=0;if(gear)gear.mesh.count=0;if(clothes)clothes.mesh.count=0;hats?.flush();for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
+    if(globalThis.crowdOff){bodyCount=clothesCount=gearCount=-1;accentMesh.count=darkMesh.count=0;if(gear)gear.mesh.count=0;if(clothes)clothes.mesh.count=0;hats?.flush();for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
     const dt=last===null?0:Math.min(.1,Math.max(0,time-last));last=time;
     ox=parent.position.x;const cx=camera.position.x-ox,cy=camera.position.y,cz=camera.position.z;
     PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);fr.setFromProjectionMatrix(PM);
     const radius=detailRadius();
-    let builds=0,k=0,kGear=0,kOutfit=0,animatedArms=0,bodyChanged=false,clothesChanged=false;
+    let builds=0,k=0,kGear=0,kOutfit=0,animatedArms=0,bodyChanged=false,clothesChanged=false,gearChanged=false;
     limit=compact?.matches?3:6;
     const age=d.evac.age, reveal=age!=null&&age<d.shop.revealEnd;
     if(reveal||d.evac.pending&&d.bruiser.hits>=3){
@@ -731,7 +731,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       if(changedSlot(bodySlots,bodyRevs,k,M,hold.matrixRev)){accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);bodyChanged=true}accentMesh.setColorAt(k,slotColor[i]);
       if(gear&&(f.dress||f.clip)){
         // The same accepted far slot: no detailed duplicates or offscreen uploads.
-        gear.mesh.setMatrixAt(kGear,M);
+        if(changedSlot(gearSlots,gearRevs,kGear,M,hold.matrixRev)){gear.mesh.setMatrixAt(kGear,M);gearChanged=true}
         gear.pose.setXYZW(kGear,pose.getX(k),pose.getY(k),pose.getZ(k),pose.getW(k));
         gear.dress.setXY(kGear,f.dress,Number(f.clip));
         kGear++;
@@ -763,7 +763,12 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     accentMesh.count=darkMesh.count=k;
     if(gear){
       gear.mesh.count=kGear;
-      if(kGear)gear.mesh.instanceMatrix.needsUpdate=gear.pose.needsUpdate=gear.dress.needsUpdate=true;
+      if(kGear){
+        if(gearChanged||kGear!==gearCount)uploadGuestPrefix(gear.mesh.instanceMatrix,kGear);
+        uploadGuestPrefix(gear.pose,kGear);
+        uploadStaticGuestPrefix(gear.dress,kGear);
+      }
+      gearCount=kGear;
     }
     if(clothes){
       clothes.mesh.count=kOutfit;

@@ -28,10 +28,10 @@ import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {playerArt} from './player-art.js?v=0.1095.0-dev';
 import {deathView} from './death-view.js?v=0.834.0-dev';
-import {robot,part,ring,rod,bake} from './models.js?v=0.1172.0-dev';
+import {robot,part,ring,rod,bake} from './models.js?v=0.1182.0-dev-robot';
 // Share the same immutable patrol kit loader used by the park and opening cuts.
 // Per-actor shell materials, transforms, and animation state remain private.
-import {patrol} from './models.js?v=0.1155.0-dev';
+import {patrol} from './models.js?v=0.1182.0-dev-patrol';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1173.0-dev';
 import {bossEffects} from './boss-view.js?v=0.1156.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.1156.0-dev';
@@ -316,7 +316,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1158.0-dev-style1161-hull1162-rail1163-wheel1164-raft1167-ridge1169-outlet1171-fallback1172-pressure1173-idle1175-fixtures1176-mist1177-banks1178-upload1179-gear1180-fixedindex1181-modelindex1182';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1120.0-worldB-rail1163';
 import {slideParkView} from './demo.js?v=0.1120.0-dev-rail1163';
