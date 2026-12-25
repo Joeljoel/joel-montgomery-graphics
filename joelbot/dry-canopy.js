@@ -1,4 +1,4 @@
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1197.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1199.0-dev';
 import {courtTide,COURT_LEVEL,COURT_REACH} from './canopy-water.js?v=0.1129.0-dev';
 import {bedMarks} from './bed-marks.js?v=0.173.0-dev';
 // Pre-refill finishes only. The river bed and the spillway share the playable

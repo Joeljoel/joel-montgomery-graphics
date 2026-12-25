@@ -1,3 +1,4 @@
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {restPlanter} from './canopy-rest-planter.js?v=0.1098.0-dev';
@@ -73,6 +74,7 @@ export function canopyBoardwalks(parent,canopy){
         if(pairs.some(([,m])=>!m?.geometry?.attributes.uv))return;
         for(const [old,m] of pairs){
           m.name=m.name.replaceAll('_',' ');m.material=material;m.receiveShadow=true;m.castShadow=false;old.removeFromParent();old.geometry.dispose();
+          if(m.name==='Canopy boardwalk 02'&&m.geometry.index?.count===8574)tightStaticFrustum(m);
         }
         parent.add(root);
       },"0.689.0-decks1");

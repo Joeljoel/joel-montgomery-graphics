@@ -1,3 +1,4 @@
+import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // Preserve every original triangle and all its attributes, but stop treating
@@ -130,7 +131,7 @@ export function staticSpatialBatch(mesh,cell=32){
 export function* staticSpatialBatchSteps(mesh,cell=32){
   if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version)return null;
   const root=yield* spatialBatchSteps(mesh,(mesh.name||"Scenery")+" cells",cell,true);
-  if(root)staticRoots.add(root);return root;
+  if(root)staticRoots.add(stationaryRoot(root));return root;
 }
 // Late-installed static assets remain visible as whole meshes until their
 // exact shared-buffer cells are ready. No partial partitions or LOD changes.
@@ -145,7 +146,7 @@ export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery parti
   try{
     await yieldSlice();
     const root=await spatialBatchDeferred(mesh,(mesh.name||"Scenery")+" cells",cell,true,yieldSlice,positionVersion);
-    if(root)staticRoots.add(root);return root;
+    if(root)staticRoots.add(stationaryRoot(root));return root;
   }catch(error){if(trace)trace.failures.push({name:label,error:String(error).slice(0,120)});console.warn(label,error);return null}
   finally{mark();if(trace)trace.pending--}
 }
@@ -181,7 +182,7 @@ export function staticInstanceBatch(source,cell=32){
     m.userData={...source.userData,spatialInstances:list.length,spatialTriangles:tri*list.length,spatialCell:key};root.add(m);
   }
   root.userData={spatialTriangles:tri*source.count,spatialCells:cells.size,staticInstances:true};
-  root.spatialSource=source;parent.add(root);source.visible=false;staticRoots.add(root);return root;
+  root.spatialSource=source;parent.add(root);source.visible=false;staticRoots.add(stationaryRoot(root));return root;
 }
 export function retireSpatialBatch(root){
   if(!root)return;
@@ -223,7 +224,11 @@ export function chooseSpatialBatches(batches,camera,scene,renderer){
     if(whole===0){root.visible=false;src.visible=true;continue}
     // No cell draw can beat a rejected whole mesh. Only resolve the
     // explicit cell transforms when their intersections will be tested.
-    root.updateWorldMatrix(true,true);
+    // These registered cell roots have only immutable, identity local
+    // transforms. Revalidate the parent/root matrices once; ordinary
+    // generated rails and the rebuilding shell retain the original path.
+    if(staticRoots.has(root)){root.parent.updateWorldMatrix(true,false);root.updateMatrixWorld(true)}
+    else root.updateWorldMatrix(true,true);
     const threshold=root.visible?2900:3900;
     let cells=0,cellDraws=0;
     for(const m of root.children){

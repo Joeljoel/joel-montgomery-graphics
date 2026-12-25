@@ -102,6 +102,23 @@ export function bake(g){
       // including normalization and Float32 rounding at the write.
       matrix.getNormalMatrix(m.matrix);
       const tint=m.material.color;
+      // Transform repeated indexed vertices once before expansion. The Float32
+      // write is exactly the same as the final buffer write on the old path.
+      if(index&&p.count>=48&&limit>=p.count*2){
+        const pv=new Float32Array(p.count*3),nv=new Float32Array(p.count*3);
+        for(let j=0,k=0;j<p.count;j++){
+          v.fromBufferAttribute(p,j).applyMatrix4(m.matrix);
+          n.fromBufferAttribute(q,j).applyNormalMatrix(matrix);
+          pv[k]=v.x;nv[k++]=n.x;pv[k]=v.y;nv[k++]=n.y;pv[k]=v.z;nv[k++]=n.z;
+        }
+        for(let i=0;i<limit;i++){
+          let k=index.getX(i)*3;
+          position[off]=pv[k];normal[off]=nv[k++];color[off++]=tint.r;
+          position[off]=pv[k];normal[off]=nv[k++];color[off++]=tint.g;
+          position[off]=pv[k];normal[off]=nv[k];color[off++]=tint.b;
+        }
+        g.remove(m);continue;
+      }
       for(let i=0;i<limit;i++){
         const at=index?index.getX(i):i;
         v.fromBufferAttribute(p,at).applyMatrix4(m.matrix);

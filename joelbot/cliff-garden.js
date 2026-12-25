@@ -1,4 +1,5 @@
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1197.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1199.0-dev';
 import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
 import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1095.0-dev';
 import {staffCorner,staffCornerBloom} from './staff-corner-bloom.js?v=0.907.0-staffcorner1';
@@ -162,6 +163,8 @@ export function cliffGarden(root){
             const {mesh,g,replacement,ids}=entry;
             if(replacement){mesh.geometry=replacement;g.dispose();if([65892,44982,14988].includes(replacement.attributes.position.count))indexStaticStone(mesh)}
             else g.setIndex(ids);
+            if(mesh.name==='Sandstone · Palm planted cliffs and garden retaining ledges'&&
+               (mesh.geometry.index?.count??mesh.geometry.attributes.position.count)===44982)tightStaticFrustum(mesh);
           }
           root.add(...foliage);
           // The settled opaque cliff plants are stationary. Keep complete
@@ -171,7 +174,12 @@ export function cliffGarden(root){
             const cell=m.name==="Crest541 Court"&&m.geometry.index?.count===116550?24:
               m.name==="Crest541 Upper"&&m.geometry.index?.count===53520?16:
               m.name==="Crest541 Lower"&&m.geometry.index?.count===25866?16:0;
-            if(cell&&!m.castShadow)void staticSpatialBatchSliced(m,cell,"Cliff foliage cells");
+            if((m.name==='Crest541 Spurs'&&m.geometry.index?.count===24168)||
+               (m.name==='Crest541 Lower'&&m.geometry.index?.count===25866))tightStaticFrustum(m);
+            if(cell&&!m.castShadow)void staticSpatialBatchSliced(m,cell,"Cliff foliage cells").then(batch=>{
+              if(!batch)return;
+              for(const o of batch.children)if(o.name==='Crest541 Court cells 11,-1'&&o.geometry.index?.count===26754)tightStaticFrustum(o,true);
+            });
           }
 
           cells.clear();batches.length=0;

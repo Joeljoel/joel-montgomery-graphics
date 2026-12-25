@@ -1,4 +1,4 @@
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1197.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1199.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {line} from './canopy-south-rock.js?v=0.955.0-canopysouth';

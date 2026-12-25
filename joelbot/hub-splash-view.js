@@ -1,3 +1,4 @@
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
 // Hub splash pad: the Blender kit, three GPU-driven water draws and one thin
 // wet film. Layout, colliders and the power state live in greybox.js; this
 // module only reads them, and submits no water while the pad is off or far away.
@@ -66,6 +67,7 @@ export function hubSplashView(live,d,finish){
       const kind=o.name.replace('HubSplash_','');
       o.castShadow=/^(dark|teal|yellow|coral|blue)$/.test(kind);
       if(/^(steel|teal|yellow|coral|blue|white)$/.test(kind)){finish?.visor?.(o.material);o.material.envMapIntensity=kind==='steel'?.9:.5}
+      if(o.name==='HubSplash_steel'&&o.geometry.index?.count===28920)tightStaticFrustum(o);
       if(kind==='floor'||kind==='band'){
         finish?.visor?.(o.material);o.material.envMapIntensity=0;
         rubber.push({m:o.material,rough:o.material.roughness});

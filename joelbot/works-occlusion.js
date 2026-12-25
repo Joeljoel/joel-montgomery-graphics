@@ -26,9 +26,14 @@ const rigid=Symbol.for('joelbot.occlusionRigid');
 // the same camera (including shadow cameras). No visibility/LOD changes.
 const tightBoxes=new WeakMap();
 let tightInstalled=false;
-export function tightStaticFrustum(mesh){
+export function tightStaticFrustum(mesh,cellBounds=false){
   if(!mesh?.isMesh||mesh.isInstancedMesh||mesh.isSkinnedMesh)return;
-  tightBoxes.set(mesh,{geometry:null,position:null,version:-1,matrix:new Float64Array(16).fill(NaN),box:new T.Box3()});
+  const g=mesh.geometry,p=g?.attributes.position,ix=g?.index;
+  // Spatial cells share the entire source attribute array. Their authored
+  // index-subset bounds are tighter than computeBoundingBox() on that array.
+  if(cellBounds&&(!g?.boundingBox||!p||!ix))return;
+  const cell=cellBounds?{g,p,ix,pv:p.version,iv:ix.version,box:g.boundingBox.clone()}:null;
+  tightBoxes.set(mesh,{geometry:null,position:null,version:-1,matrix:new Float64Array(16).fill(NaN),box:new T.Box3(),cell});
   if(tightInstalled)return;tightInstalled=true;
   const prior=T.Frustum.prototype.intersectsObject;
   T.Frustum.prototype.intersectsObject=function(o){
@@ -39,9 +44,10 @@ export function tightStaticFrustum(mesh){
        (m.onBeforeCompile!==T.Material.prototype.onBeforeCompile&&m.onBeforeCompile[rigid]!==true)||o.customDepthMaterial||o.customDistanceMaterial)return true;
     const a=o.matrixWorld.elements;
     let dirty=c.geometry!==g||c.position!==p||c.version!==p.version;
-    if(dirty){g.computeBoundingBox();c.geometry=g;c.position=p;c.version=p.version;}
+    if(c.cell&&(g!==c.cell.g||p!==c.cell.p||p.version!==c.cell.pv||g.index!==c.cell.ix||g.index.version!==c.cell.iv))return true;
+    if(dirty){if(!c.cell)g.computeBoundingBox();c.geometry=g;c.position=p;c.version=p.version;}
     if(!dirty)for(let i=0;i<16;i++)if(c.matrix[i]!==a[i]){dirty=true;break}
-    if(dirty){c.matrix.set(a);c.box.copy(g.boundingBox).applyMatrix4(o.matrixWorld).expandByScalar(.08);}
+    if(dirty){c.matrix.set(a);c.box.copy(c.cell?.box??g.boundingBox).applyMatrix4(o.matrixWorld).expandByScalar(.08);}
     return this.intersectsBox(c.box);
   };
 }
