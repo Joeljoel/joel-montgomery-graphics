@@ -13,6 +13,13 @@ export function recess(sheet,start=0,end=sheet.geometry.attributes.position.coun
   const p=sheet.geometry.attributes.position,n=sheet.geometry.attributes.normal;
   for(let i=start;i<Math.min(p.count,end);i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    // The shelf projects beyond the return. Round its hard lighting seam
+    // between beds without moving the certified face or its crest.
+    if(x>TO&&x< -40.5&&z< -105&&z> -113&&Math.abs(y-26.2)<.001&&i+1<p.count&&
+       p.getX(i+1)===x&&p.getY(i+1)===y&&p.getZ(i+1)===z){
+      const a=n.getX(i)+n.getX(i+1),b=n.getY(i)+n.getY(i+1),c=n.getZ(i)+n.getZ(i+1),l=Math.hypot(a,b,c);
+      if(l>0){n.setXYZ(i,a/l,b/l,c/l);n.setXYZ(i+1,a/l,b/l,c/l)}
+    }
     if(x<FROM||x>TO||y<22.5||y>30||z<-113.75||z>-112)continue;
     const t=smooth(Math.min(x-FROM,TO-x)/2);
     p.setZ(i,mix(z,-113.75,t));
@@ -41,13 +48,42 @@ const sheetAt=(y,z)=>{
 // The netted opening, with its authored lip. No block may enter it.
 const ARCH={z0:-102.72,z1:-95.95,top:26.6};
 
+// The north ledges turn round the last shoal. Stations ~1.3 m apart on
+// the inside of the bend, from the overlap to the reeds on the east wall.
+const TURN=[[-52.30,-112.91],[-50.94,-112.96],[-49.55,-113],[-48.19,-112.98],[-46.90,-112.84],
+  [-45.60,-112.50],[-44.47,-111.85],[-43.50,-110.98],[-42.67,-110],[-41.97,-108.95],
+  [-41.41,-107.78],[-41.03,-106.52],[-40.69,-105.28],[-40.36,-104.04],[-40.08,-102.80],
+  [-39.88,-101.55],[-39.81,-100.26],[-39.88,-98.94]];
+// One quarry block has eight rings and two cap centres.
+const blockSize=(l,d)=>8*Math.max(16,Math.min(34,2*Math.round((l+d)/.56)))+2;
+function turnBlocks(stone){
+  let count=0;
+  // Start, end, foot, rise and setback. The low feet step over the reeds.
+  // Thicker beds straddle the shelf, thinning into the existing east face.
+  for(const [a,b,y,h,back] of [
+    [1.7,6.1,22.16,1.83,.14],[3.8,7.4,23.65,1.16,.04],[6.6,10.9,24.02,1.55,.01],
+    [10.1,13.4,23.67,1.67,.05],[12.8,17.7,23.85,1.12,.02],[17.1,19.7,24.3,1.32,.14],
+    [1.6,4.6,23.66,1.27,.13],[3.3,7.9,24.64,1.85,.03],[7.4,10.2,25.39,1.37,.11],
+    [9.8,14.5,25.02,1.81,.02],[14.1,17.6,24.78,2.23,.09],[16.9,20.6,25.65,.79,.02],
+    [1.8,5.2,26.15,1.33,.08],[4.4,8.8,26.39,1.8,.02],[8.1,11.5,26.51,1.19,.08],
+    [10.8,15.7,26.54,1.57,.21],[15.3,19.6,26.84,1.07,.32],[18.3,21.3,26.31,.65,.16],
+    [.9,4.4,27.16,1.78,.21],[3.6,6.5,27.99,1.13,.08],[6,10.1,27.71,1.57,.04],
+    [9.6,12.8,27.49,1.17,.18],[12.2,16.6,27.85,.56,.48],[2.8,7.7,28.86,.84,.26]
+  ]){
+    const d=y>26?1.8:1.32;
+    stone((a+b)/2,y,-d/2-back,0,b-a,h,d,true);
+    count+=blockSize(b-a,d);
+  }
+  return count;
+}
+
 // Lay the blocks in a straightened wall (x=0 is the sheet); fitSpine bends them onto the real one.
 async function spineBlocks(stone,rand,work){
   let vertices=0;const over=[];
   const lay=(z,y,len,tall,front,arch=false)=>{
     const back=-.7,d=front-back;
     stone((front+back)/2,y,z,Math.PI/2,len,tall,d,true);
-    const n=8*Math.max(16,Math.min(34,2*Math.round((len+d)/.56)))+2;
+    const n=blockSize(len,d);
     vertices+=n;over.push([n,arch]);
   };
   // Broken voussoirs over the lip, then heavy blocks in front of the old brow slab.
@@ -75,7 +111,8 @@ async function spineBlocks(stone,rand,work){
     }
     y+=rise;
   }
-  return {vertices,over};
+  // Append last so the seeded cuts and colours of every earlier stone stay fixed.
+  return {vertices:vertices+turnBlocks(stone),over};
 }
 // How far the rock may stand out before it would swallow a vine that hangs against the sheet.
 async function vineRoom(live,work){
@@ -101,12 +138,12 @@ async function vineRoom(live,work){
   };
 }
 async function fitSpine(g,{vertices,over},vines,work){
-  const p=g.attributes.position,first=p.count-vertices,ids=[],flat=new Float32Array(p.count);
+  const p=g.attributes.position,first=p.count-vertices,ids=[],buried=new Uint8Array(p.count);
   let v=first;
   for(const [n,arch] of over)for(const end=v+n;v<end;v++){
     if(v%1024===0&&work.needed())await work("north fitting");
     const x=p.getX(v);let y=p.getY(v),z=p.getZ(v);
-    flat[v]=x;
+    buried[v]=x<-.12;
     if(y<ARCH.top&&z>ARCH.z0&&z<ARCH.z1){
       if(arch)y=ARCH.top;else z=z<(ARCH.z0+ARCH.z1)/2?ARCH.z0:ARCH.z1;
     }
@@ -116,6 +153,19 @@ async function fitSpine(g,{vertices,over},vines,work){
     const room=Math.max(.05,Math.min(vines(y,z),
       mix(.14,Math.max(.16,along(REACH,z)+.16-sheet),smooth((y-23.4)/2))*smooth((-90.4-z)/4.5)));
     p.setXYZ(v,-80+sheet+(x>0?room*(1-Math.exp(-1.6*x/room)):x),y,z);
+  }
+  // Bend the remaining stones along the return. Keep the closed sheet and
+  // its lip intact, with the rounded fronts set back inside the bank.
+  for(;v<p.count;v++){
+    if(v%1024===0&&work.needed())await work("north return");
+    const s=p.getX(v)/1.3,i=Math.floor(s),t=s-i,a=TURN[i],b=TURN[i+1];
+    const prev=TURN[i-1]||a,next=TURN[i+2]||b;
+    const dx=mix(b[0]-prev[0],next[0]-a[0],t),dz=mix(b[1]-prev[1],next[1]-a[1],t);
+    const y=p.getY(v),inset=Math.max(.065,.07-p.getZ(v)),r=inset/Math.hypot(dx,dz);
+    // The sheet recedes further behind the top course and the north toe.
+    const back=y>26.7?(s>7.5?1.08:.92):s<5?.76:.56;
+    buried[v]=inset>back;
+    p.setXYZ(v,mix(a[0],b[0],t)+dz*r,y,mix(a[1],b[1],t)-dx*r);
   }
   for(let t=0;t<g.index.count;t++){if(t%3072===0&&work.needed())await work("north indices");if(g.index.getX(t)>=first)ids.push(g.index.getX(t))}
   // Only the new blocks need new normals; the north bank keeps its own.
@@ -127,7 +177,7 @@ async function fitSpine(g,{vertices,over},vines,work){
   for(let i=first;i<p.count;i++)n.setXYZ(i,a.getX(i),a.getY(i),a.getZ(i));
   if(work.needed())await work('north fitted normals');
   fit.deleteAttribute('position');fit.dispose();g.boundingBox=g.boundingSphere=null;
-  return {first,sunk:q=>q.every(i=>flat[i]<-.12)};
+  return {first,sunk:q=>q.every(i=>buried[i])};
 }
 
 export async function pondBank(live,slice){

@@ -161,6 +161,8 @@ export function* dryCanopy(live,cn,fall,poolY,rim,pool){
   yield;stations.unshift(...north);
   const sat=x=>Math.max(0,Math.min(1,x)),soft=x=>sat(x)**2*(3-2*sat(x));
   const beds=[0,.095,.21,.285,.45,.555,.69,.77,.89,1];
+  // Stagger the joints in the four beds beside the north walk.
+  const walkJoints=[[-2.6,-.54],[-3.7,-1.3],[-2.1,.08],[-3.2,-.82]];
   // Continue this face to the bed. Use the same station normals and a
   // shared row at the toe, with shallow relief inside the existing reveal.
   const submerged=12,rows=(beds.length-1)*6+1+submerged;
@@ -276,10 +278,31 @@ export function* dryCanopy(live,cn,fall,poolY,rim,pool){
         rockTint.push(shade,shade,shade);
         continue;
       }
-      verts.push(x+nx*offset,y,z+nz*offset);
+      let px=x+nx*offset,py=y,pz=z+nz*offset,tone=1;
+      // North walk, last turn before the amber rail ends. Measure along a
+      // local tangent and set the lower beds back beyond its 48 m arc.
+      // Keep a rolled foot just under the paving and lap into the wet return.
+      if(s< -northLen&&r>=8&&j<=walkJoints.length){
+        const u=.6*(px-wx)+.8*(pz-wz),depth=.8*(px-wx)-.6*(pz-wz);
+        const fit=soft((u+5.5)/2.6)*soft((-northLen-s)/1.94)*soft((14-y)/3.85);
+        const [a,b]=walkJoints[j-1],v=u+.055*(q-3)*(j%2?1:-1);
+        const seam=1-soft(Math.min(Math.abs(v-a),Math.abs(v-b))/.42);
+        const bed=[1,.48,.12,0,.09,.54][q],middle=soft((v-a+.3)/.6)*soft((b+.3-v)/.6);
+        const back=.51+.33*bed+(1-bed)*(.34*seam+.13*(j%2?1-middle:middle));
+        // u² / (2R) follows the arc. Rows 8 and 9 straddle the paving.
+        const inset=fit*Math.max(0,(r===8?-.17:back)-u*u/96-depth);
+        px+=.8*inset;pz-=.6*inset;
+        if(r<=9)py+=fit*((r===8?7.99:8.105)-y);
+        else{
+          const t=(f-beds[j])/(beds[j+1]-beds[j]);
+          py+=fit*(drift(j,u)*(1-t)+drift(j+1,u)*t);
+        }
+        tone-=fit*(.23*bed+.34*seam*(1-bed)+.09*middle);
+      }
+      verts.push(px,py,pz);
       uv.push(s/length,(128+384*f)/512);
       const shade=(.74+.22*strata+.065*Math.cos(j*7.32+s*.7)+
-        .08*Math.sin(Math.floor((s+.35*Math.sin(s*1.7)+j*2)/3.3)*45+j*23))*(1-center*.12);
+        .08*Math.sin(Math.floor((s+.35*Math.sin(s*1.7)+j*2)/3.3)*45+j*23))*(1-center*.12)*tone;
       rockTint.push(shade,shade,shade);
 
     }

@@ -286,7 +286,17 @@ export function* palmGardenBuild(root,tufts=[],gate=null){
   yield* cliff(-111,-6,-108,-6,8,19,.64,4,.9);
   fold(gateFront,positions.length,2,-6.45);
   // Meadow lip, viewed from the plaza and the public stair.
+  // Tuck the last cross-section and its flat cap into the stair return.
+  // Keep the original section for the trailing plants and ground below.
+  const stairEnd=positions.length;
   yield* cliff(-110,17,-110,5,-8,12,1.24,6,1.14);
+  for(let i=stairEnd;i<positions.length;i+=3){
+    if(!isRock[i/3]||positions[i+2]!==5)continue;
+    const rise=Math.min(1,Math.max(0,(positions[i+1]-7)/.85));
+    positions[i+2]+=.56*rise;
+    positions[i]-=.16*rise;
+    positions[i+1]-=.38*Math.max(0,positions[i+1]-11.2);
+  }
   yield* cliff(-137,17,-110,17,-8,12,1.42,6,1.1);
   // Service recess. Keep the front clear below the teal fascia.
   yield* cliff(-99,-18,-88,-18,13.89,22.5,.65,3,1.14);

@@ -4,7 +4,7 @@ import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {southRock,line,crest} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {group,part} from './models.js?v=0.10.0';
-import {eastRock,eastRockFace} from './canopy-east-rock.js?v=0.1118.0-eastrim1';
+import {eastRock,eastRockFace} from './canopy-east-rock.js?v=0.1315.0-dev';
 import {westRock,westRockFace,northRock,northRockFace} from './canopy-west-rock.js?v=0.881.0-seam1';
 
 // Set the old cliff render back behind the east pipe's fitted stone. As
@@ -31,7 +31,7 @@ export function* canopyRimSteps(parent,d,forest,oldTurn){
     yield;
     const east=sector!=='south',nw=sector==='northwest';
     const bed=group(parent),inlet=sector==='east'?c.geom.sideInlets?.[0]:null;
-    const crowns=[],ledge=[],tufts=[],south=[],bank=[],bend=[],shelves=[];
+    const crowns=[],ledge=[],tufts=[],south=[],bank=[],bend=[],shelves=[],corner=[];
     let run=0;
     let i=0;
     for(const {a,b,ridgeBack} of east?c.rim:c.edgeRails){
@@ -63,6 +63,7 @@ export function* canopyRimSteps(parent,d,forest,oldTurn){
         // Long buried toes overlap neighbouring columns, even on the bends.
         // Keep the cross-wall turbine pipe clear, including tilted block corners.
         const foot=nw&&x===47&&Math.abs(z+105)<7.2?22.5:step-20;
+        const railEnd=sector==='east'&&a[0]===220&&b[0]===227&&j<3;
         // The west terrace has its own fitted strata beneath this same crown.
         if(nw&&northRock(a,b,j)){
           // Fitted ledges front these four columns. Same rear face as before.
@@ -82,9 +83,11 @@ export function* canopyRimSteps(parent,d,forest,oldTurn){
           south.push([run+t*len,top-.35]);
           layer(stone,shale[i%3],0,back+.54,(step+foot)/2,4.95,(step-foot)/2,2.6);
           layer(stone,sand[(i+1)%3],0,back+.54,(step+top)/2-.4,4.7,(top-step)/2+.4,2.54);
-        }else if(sector==='east'&&eastRock(a,b,j)){
-          // Fitted ledges front these five columns. Same rear face as before.
-          bend.push([x,z,top]);
+        }else if(railEnd||sector==='east'&&eastRock(a,b,j)){
+          // Seat the first three drums behind the return to the south rail.
+          // Keep the boardwalk stations and planted crowns independent.
+          if(railEnd)corner.push([t*len,top]);
+          else bend.push([x,z,top]);
           layer(stone,shale[i%3],0,back+.54,(step+foot)/2,4.95,(step-foot)/2,2.6);
           layer(stone,sand[(i+1)%3],0,back+.54,(step+top)/2-.4,4.7,(top-step)/2+.4,2.54);
         }else if(!shortcut){
@@ -102,7 +105,7 @@ export function* canopyRimSteps(parent,d,forest,oldTurn){
         if(i%3!==1&&!shortcut){
           if(nw&&northRock(a,b,j))tufts.push([x-.94,step+.13]);
           else if(sector==='east'&&eastRock(a,b,j))shelves.push([x+.94*dx/len,z+.94*dz/len,step+.13]);
-          else if(!west&&east)layer(mass,sand[i%3],1.15,back-1.82,step-.65,2.38,1.24,1.53);
+          else if(!west&&east&&!(railEnd&&j===0))layer(mass,sand[i%3],1.15,back-1.82,step-.65,2.38,1.24,1.53);
           layer(leaf,green[i%3],.94,back-(west?1.7:2),step+.13,2.07,.85,1.28);
         }
       }
@@ -111,14 +114,14 @@ export function* canopyRimSteps(parent,d,forest,oldTurn){
     yield;if(south.length)southFace(parent,c,bank,south);
     yield;const northShade=ledge.length?northRockFace(bed,ledge,tufts):null;
     yield;const shade=crowns.length?westRockFace(bed,crowns):null;
-    yield;const bendShade=bend.length?eastRockFace(bed,bend,shelves,c.geom.groundAt):null;
+    yield;const bendShade=bend.length?eastRockFace(bed,bend,shelves,c.geom.groundAt,corner):null;
     yield;const mesh=yield* shellBakeSteps(bed,'Canopy Court '+sector+' perimeter bluffs');
     yield;
     if(mesh){const after=shade?.(mesh)??0;northShade?.(mesh,after);bendShade?.(mesh)}
     if(mesh){mesh.castShadow=false;
       // Permanent, independently baked bluffs. Exact indexed payload only.
       const count=mesh.geometry.attributes.position.count;
-      if((sector==='south'&&count===26268)||count===({south:33396,east:35916,northwest:56208})[sector])indexStaticStone(mesh);
+      if((sector==='south'&&count===26268)||count===({south:33396,east:39804,northwest:56208})[sector])indexStaticStone(mesh);
     }
   }
 }
@@ -269,12 +272,14 @@ export function rimSection(parent,r,ridgeSegments,eastInlet){
   const count=Math.ceil(len/3.9),yaw=-Math.atan2(dz,dx);
   const colors=[0x806450,0x997557,0xb78c67];
   // Fitted stone fronts the west pipe shoulder at this panel's old reach.
-  const inset=Math.min(a[0],b[0])===108&&Math.max(a[0],b[0])===110?.5:0;
+  const shoulderInset=Math.min(a[0],b[0])===108&&Math.max(a[0],b[0])===110?.5:0;
   let prev;
   for(let i=0;i<=count;i++){
     const u=i/count,along=(len+1.2)*u-.6;
     const seed=a[0]*.27+a[1]+i*2.4,rough=Math.sin(seed),peak=h+.25+.44*Math.cos(seed*2);
     const edge=[16,23.2+.55*rough,25.5+.49*Math.cos(seed),peak];
+    // Recess the three front edges under the shallow beds at the south rail.
+    const inset=a[0]===220&&b[0]===227&&i<3?.29:shoulderInset;
     const offsets=[-.5+inset,-.35+.14*rough+inset,-.16+.16*Math.cos(seed)+inset,.1+.17*rough];
     if(prev)for(let k=0;k<colors.length;k++){
       const pts=[],face=(right,end,back)=>{

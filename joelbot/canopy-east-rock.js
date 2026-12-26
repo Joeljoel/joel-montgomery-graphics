@@ -1,17 +1,15 @@
 import {ROCK,rockPart} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {line} from './canopy-south-rock.js?v=0.955.0-canopysouth';
+import {line,crest as crown} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {part} from './models.js?v=0.10.0';
 
 // Fitted ledges behind the lagoon boardwalk and its benches, on the bend of the
-// east wall (227,-28). Five wide columns stood here as flat panels with straight
-// joints. Visual only: the rim collider, crowns and planting stay where they were,
-// and the stone keeps inside the reach of the drums and loose blocks it replaces.
+// east wall (227,-28) and its return to the last south rail post.
 export const eastRock=(a,b,j)=>a[0]===227&&b[0]===229||a[0]===220&&b[0]===227&&j===3;
 
 const WALL=1.12,SHELF=1.32,START=7,END=37; // reach from the rim line; run along the path
 // columns: [x, z, planted top]; tufts: [x, z, y] of the leaf clumps kept on the face.
-export function eastRockFace(parent,columns,tufts,ground){
+export function eastRockFace(parent,columns,tufts,ground,corner){
   const path=line([[220,-12],[227,-28],[229,-48],[229,-66]]),ease=T.MathUtils.smoothstep;
   // Distance along the path of a point on, or just off, the rim line.
   const along=(x,z)=>{
@@ -62,10 +60,12 @@ export function eastRockFace(parent,columns,tufts,ground){
   const profile=[[0,-.10,.40],[.10,.60,.66],[.25,.92,.91],[.68,1,1.02],[.86,.86,1.10],[.95,.48,1.06],[1,.02,.84]];
   // The tones of the columns either side, so the new stone joins them quietly.
   const palette=[0xbb936c,0xc69f78,0xb08c67,0xb48d68,0xc0986f];
-  function stone(low,high,s0,s1,out0,top=false,shelf=false){
-    const L=s1-s0,col=palette[Math.floor(5*rand())],lean=.24*(rand()-.5),twist=.24*(rand()-.5);
+  const south=[0xd08954,0xda9961,0xbf784b,0xdfa066,0xce8e62];
+  function stone(low,high,s0,s1,out0,{top=false,shelf=false,turn=false}={}){
+    const tones=turn&&s0<3?south:palette;
+    const L=s1-s0,col=tones[Math.floor(5*rand())],lean=.24*(rand()-.5),twist=.24*(rand()-.5);
     const reach=out0+.22*rand(),phase=6.3*rand(),skew=.4*(rand()-.5),blunt=1.3+1.7*rand();
-    const cuts=L>4.2?[0,.05,.17,.38,.63,.84,.95,1]:[0,.08,.28,.70,.92,1];
+    const cuts=L>(turn?5:4.2)?[0,.05,.17,.38,.63,.84,.95,1]:[0,.08,.28,.70,.92,1];
     skin(cuts.map(u=>{
       const e=Math.abs(2*u-1),end=1-.70*Math.pow(e,blunt*2),s=s0+L*u,close=1-.44*Math.pow(e,3.4);
       const lo=low(s)-.10,hi=high(s)+.10,mid=(lo+hi)/2;
@@ -74,6 +74,12 @@ export function eastRockFace(parent,columns,tufts,ground){
         const y=mid+(lo+(hi-lo)*v-mid)*close+lean*(u-.5),S=s+skew*(v-.5);
         let out=Math.min(shelf?SHELF:WALL,.4+(reach+twist*(u-.5)-.4)*relief*end*worn);
         if(!shelf)out-=pocket(S,y)*Math.max(0,out-.80);
+        if(turn){
+          // Keep the toe within the .55 m rim, opening out above head height
+          // and into the existing deeper boardwalk ledges.
+          const shallow=(1-ease(y,24.45,25.55))*(1-ease(S,7.6,9));
+          out+=shallow*(.25+.4*(out-.4)-out);
+        }
         const [x,z]=path.at(S,out);
         return [x,y,z,light*(.74+.26*end)];
       });
@@ -84,11 +90,13 @@ export function eastRockFace(parent,columns,tufts,ground){
   }
   // A few thick masses stand through two beds. The next course stops against
   // them and starts again at its own height on the other side.
+  const starts=[];
   let blocked=[];
   for(let j=0;j<last;j++){
     // Courses run out at different lengths into the old columns at each end.
     const next=[],finish=END-2*rand();
     let from=START+2*rand();
+    starts.push(from);
     for(const [a,b] of [...blocked,[finish,finish]]){
       let s=from;
       while(a-s>.05){
@@ -97,7 +105,7 @@ export function eastRockFace(parent,columns,tufts,ground){
         if(L>7.4)L*=.55;
         const tall=j<last-1&&L>2.6&&L<5.4&&s>START+2.2&&s+L<END-2.2&&rand()<.30&&(!next.length||s-next.at(-1)[1]>2);
         const k=tall?j+2:j+1;
-        stone(v=>level(j,v),v=>level(k,v),s-.34,s+L+.34,.90+set[j],k===last);
+        stone(v=>level(j,v),v=>level(k,v),s-.34,s+L+.34,.90+set[j],{top:k===last});
         if(tall)next.push([s+.28,s+L-.28]);
         s+=L;
       }
@@ -108,13 +116,38 @@ export function eastRockFace(parent,columns,tufts,ground){
   // Seat the leaf clumps as before: only their upper leaves show over the stone.
   for(const [c,Y] of clumps){
     const tip=.16*(rand()-.5);
-    stone(v=>Y-1.45+tip*(v-c),v=>Y+.40-tip*(v-c),c-2.2-.5*rand(),c+2.0+.6*rand(),1.14,false,true);
+    stone(v=>Y-1.45+tip*(v-c),v=>Y+.40-tip*(v-c),c-2.2-.5*rand(),c+2.0+.6*rand(),1.14,{shelf:true});
   }
   // Dark continuous backing behind the open joints, in front of the rim panels.
   const back=[],stops=path.stops.filter(s=>s>START+2&&s<END-2);
   for(let i=0;i<=14;i++)stops.push(START+2+(END-START-4)*i/14);
   for(const s of stops.sort((a,b)=>a-b))back.push([FOOT-.2,crest(s)-.4].map(y=>{const [x,z]=path.at(s,.56);return [x,y,z,.34]}));
   skin(back,0x967658);
+
+  // Work back from each staggered end after the boardwalk's last seeded
+  // stone. The buried ends cross behind the south face at the rail.
+  if(corner.length){
+    const top=crown(corner);
+    const rim=(j,s)=>level(j,s)+(1-ease(s,4,7))*
+      ((1-beds[j])*(21.75-FOOT)+beds[j]*(top(s)-crest(s)));
+    const joints=[[.9,4.8],[2.5,5.4],[.4,3.6],[1.8,5.9],[3.4],[.7,4],[2,5.3]];
+    const cleft=s=>rim(2,s)+.97+.16*Math.sin(s*1.6);
+    joints.forEach((row,j)=>{
+      let a=-2.4;
+      for(const b of [...row,starts[j]]){
+        // Split the deep bed into a thinner lip where it meets the lagoon.
+        if(j===2&&b===starts[j]){
+          stone(s=>rim(j,s),cleft,a-.38,b+.38,.94,{turn:true});
+          stone(cleft,s=>rim(j+1,s),a-.31,b+.33,.78,{turn:true});
+        }else stone(s=>rim(j,s),s=>rim(j+1,s),a-.38,b+.38,.9+set[j],{turn:true,top:j===last-1});
+        a=b;
+      }
+    });
+    skin([-2.6,0,2,4,6,7,8,9].map(s=>[21.1,rim(last,s)-.3].map(y=>{
+      const [x,z]=path.at(s,.30+.26*ease(s,7,9));
+      return [x,y,z,.34];
+    })),0x967658);
+  }
 
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(P,3));

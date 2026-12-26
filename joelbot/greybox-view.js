@@ -16,6 +16,7 @@ import {storeDoors} from './store-doors.js?v=0.637.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.1202.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.1272.0-dev-public';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.1061.0-dev';
+import {restParasol} from './canopy-rest-parasol.js?v=0.1315.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
 import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1295.0-dev-public';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
@@ -48,7 +49,7 @@ import {worksChaseView} from './works-chase-view.js?v=0.1246.0-dev-accessors1236
 import {dressSummit} from './summit-footings.js?v=0.1295.0-dev-public';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
-import {palmGardenBuild} from './palm-garden.js?v=0.1297.0-dev-public';
+import {palmGardenBuild} from './palm-garden.js?v=0.1315.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawnSteps,raftKerb} from './palm-lawn.js?v=0.1133.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.1250.0-dev';
@@ -58,7 +59,7 @@ import {summitModelSteps,bowlJets,laceInlet} from './orange-bowl.js?v=0.1247.0-d
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
 import {archRock} from './canopy-arch-rock.js?v=0.1199.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.1071.0-dev';
-import {canopyRimSteps,rimSection} from './canopy-rim.js?v=0.1295.0-dev-public';
+import {canopyRimSteps,rimSection} from './canopy-rim.js?v=0.1315.0-dev';
 import {turnRock} from './canopy-turn-rock.js?v=0.1126.0-eastturn1';
 import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.1199.0-dev';
@@ -83,7 +84,7 @@ import {openingMontage} from './opening-montage.js?v=0.1295.0-dev-public';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1274.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.1295.0-dev-public';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
-import {dryCanopy} from './dry-canopy.js?v=0.1199.0-dev';
+import {dryCanopy} from './dry-canopy.js?v=0.1315.0-dev';
 import {raftPanels,INSET} from './raft-panels.js?v=0.1241.0-dev';
 import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1040.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.948.0-staffrocks';
@@ -100,7 +101,7 @@ import {hubGarden} from './hub-garden.js?v=0.392.0-dev';
 import {fountainView as fountainWaterView,fountainArt} from './fountain-kit.js?v=0.1192.0-dev';
 import {worksDaylight} from "./works-daylight.js?v=0.136.0-dev";
 import {pondEntrance} from './pond-entrance.js?v=0.1222.0-dev';
-import {pondBank} from './pond-bank.js?v=0.1222.0-dev';
+import {pondBank} from './pond-bank.js?v=0.1315.0-dev';
 import {leafFig,SOUTH_FIG} from './pond-fig.js?v=0.1029.0-dev';
 import {pondSouth} from './pond-south.js?v=0.1222.0-dev';
 import {pondDivide} from './pond-divide.js?v=0.1222.0-dev';
@@ -2178,7 +2179,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       stage.add(await pondGrowth(R,O,slice));await slice('pondGrowth');
       stage.add(await isleGrass(root,R,O,slice));await slice('isleGrass');
       for(const m of meshes)if(/^Planting/.test(m.name)){await roundReeds(m,isles,slice);await slice(m.name+' round')}
-      const northBank=await pondBank(stage,slice);compactClippedStone(northBank,28822);await slice('pondBank');
+      const northBank=await pondBank(stage,slice);compactClippedStone(northBank,32598);await slice('pondBank');
       const crown=root.getObjectByName('Canopy_east');if(crown)await leafFig(crown,undefined,name=>slice("north "+name));await slice('leafFig north');
       if(crown)await leafFig(crown,SOUTH_FIG,name=>slice("south "+name));await slice('leafFig south');
       const south=await pondSouth(stage,slice);compactClippedStone(south,11232,2000);await slice('pondSouth');
@@ -2485,7 +2486,13 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     yield;for(const z of [st.z-st.d/2+.15,st.z+st.d/2-.15]){
       yield;const len=Math.hypot(6,4),rail=box(g,skyBlue,-111,11.05,z,len,.12,.12);yield;rail.rotation.z=-Math.atan2(4,6);
-      yield;for(const x of [-113.6,-111,-108.4])rod(g,skyBlue,x,st.topAt(O+x,0)+.55,z,.06,1.1);
+      yield;for(const x of [-113.6,-111,-108.4]){
+        // The south return now clears the foot post. Seat its top inside
+        // the sloping beam while keeping the base on the original kerb.
+        const base=st.topAt(O+x,0),dx=x-rail.position.x;
+        const h=z>st.z&&dx>0?rail.position.y+dx*Math.tan(rail.rotation.z)-base:1.1;
+        rod(g,skyBlue,x,base+h/2,z,.06,h);
+      }
     }
   }
   yield;const guestEdge=(t,v)=>{
@@ -2602,26 +2609,52 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const x=b.x-O;
     // The north face belongs to the near bank panels, the others to the staff gate ledges.
     yield;box(g,0xb4704b,x-INSET/2,(8+b.h)/2,b.z+.1-INSET/2,b.w-INSET,b.h-8,b.d-.2-INSET);
-    yield;const stone=new T.IcosahedronGeometry(1,1);
-    // Flatten the bedding planes while retaining worn, faceted corners.
-    yield;const pos=stone.attributes.position;
-    yield;for(let i=0;i<pos.count;i++){
-      yield;const scale=Math.pow(Math.abs(pos.getX(i))**5+Math.abs(pos.getY(i))**5+Math.abs(pos.getZ(i))**5,-.2);
-      yield;pos.setXYZ(i,pos.getX(i)*scale,pos.getY(i)*scale,pos.getZ(i)*scale);
-    }
-    yield;stone.computeVertexNormals();
-    yield;const colors=[0xe9a062,0xd88c52,0xf0b77d,0xd79861];
-    function ledge(x,y,z,w,h,d,k){
-      const slab=part(g,stone,colors[k%4],x,y,z);
-      slab.scale.set(w/2,h/2,d/2);slab.rotation.z=.048*Math.sin(k*3.7);
-      slab.rotation.y=.07*Math.cos(k);
+    // Guest stair, south return. Bond the meadow lip into the cliff behind
+    // the pickets. The two low stones carry the original planting at the foot.
+    // West, east, bed, crown, front, back, tilt and tint. The front steps
+    // back from Z 5 at the corner post to clear the low fence at Z 5.14.
+    const beds=[
+      [-109.18,-107.74,7.72,8.42,5.26,6.03,-.06,0xc48f64],
+      [-110.88,-108.76,7.68,9.10,5.25,6.44,-.08,0xb37a52],
+      [-111.77,-109.02,8.77,9.91,5.47,6.63,.06,0xc28a5e],
+      [-112.78,-110.49,9.58,10.62,5.12,6.31,.07,0xb57f57],
+      [-110.84,-108.79,9.72,10.79,5.26,6.56,-.06,0xb9835c],
+      [-113.67,-111.43,10.31,11.48,5.08,6.68,-.04,0xc08a62],
+      [-111.78,-109.67,10.46,11.24,5.29,6.47,.08,0xad754f],
+      [-109.96,-108.93,10.48,12.35,5.32,6.52,0,0xc18a5e],
+      [-114.14,-111.65,11.17,11.99,5.12,6.52,0,0xb9835c],
+      [-112.03,-109.66,10.99,11.99,5.26,6.59,0,0xc08a62]
+    ];
+    // Four rounded octagonal sections and two fans per stone. Keep the
+    // shell's original 640 triangles so its settled indexing still applies.
+    const rim=[[.12,0],[.86,0],[1,.18],[1,.76],[.87,1],[.16,1],[0,.82],[0,.23]];
+    for(const [k,[a,b,lo,hi,front,back,tilt,tint]] of beds.entries()){
+      const P=[],I=[],stone=new T.BufferGeometry();
+      const point=(u,v,t,inset)=>{
+        const wave=Math.sin(2.4*k+3*u+v);
+        const x=a+(b-a)*u+(1-2*u)*inset+.04*wave*(t-.5);
+        const z=front+(back-front)*v+(1-2*v)*inset+.028*(1+wave);
+        const y=lo+(hi-lo)*t+tilt*(2*u-1)-.035*wave*wave;
+        P.push(x,y,z);
+      };
+      for(const [t,cut] of [[.025,.105],[.20,0],[.79,.018],[.965,.11]]){
+        for(const [u,v] of rim)point(u,v,t,cut);
+      }
+      point(.5,.5,0,0);point(.5,.5,1,0);
+      for(let i=0;i<8;i++){
+        const j=(i+1)%8;
+        I.push(32,i,j,33,j+24,i+24);
+        for(let r=0;r<24;r+=8)I.push(r+i,r+i+8,r+j,r+j,r+i+8,r+j+8);
+      }
+      stone.setAttribute('position',new T.Float32BufferAttribute(P,3));
+      stone.setIndex(I);stone.computeVertexNormals();
+      yield;rockPart(part(g,stone,tint),ROCK.natural,'Palm guest stair return');
     }
     yield;const tufts=[];
     yield;const tuft=(...args)=>tufts.push(args);
     yield;for(let i=0;i<6;i++)tuft(-112,12,6+2*i,1.19,i);
     yield;for(let i=0;i<2;i++){
       yield;const u=-109.45+i*1.06;
-      yield;for(let j=0;j<4;j++)ledge(u,1.25+2.27*j,5.09,1.47,2.67,1.02,i+j);
       yield;tuft(u,9.02-i*.69,5.4,.82,i,4);
     }
     yield;for(let i=0;i<2;i++)tuft(-108.92,12,-8.44-i*1.7,.87,3*i);
@@ -3553,6 +3586,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;loadCourtPicnic(model=>{
       const parts=[],material=model.getObjectByName('Picnic')?.material;
       rest.tables.forEach(({x,z},i)=>{
+        const set=[];
         for(const name of ['Picnic',i?'Lagoon':'Mango']){
           const src=model.getObjectByName(name)?.geometry;
           if(!src?.attributes.color)continue;
@@ -3564,8 +3598,9 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
             geo.setAttribute(key,new T.BufferAttribute(flat,3));
           }
           geo.setIndex(Array.from(src.index.array));
-          parts.push(geo.translate(x,rest.h,z));
+          set.push(geo);
         }
+        if(set.length===2)for(const geo of restParasol(...set))parts.push(geo.translate(x,rest.h,z));
       });
       if(!material||parts.length!==4)return;
       const seats=new T.Mesh(mergeGeometries(parts),material);
@@ -5004,7 +5039,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
       // Seat the shaft masonry inside the berm, behind the platform's
       // swept corner. Preserve the outer radius and close the joints.
-      yield;const inset=i>=58&&i<69 ? .39 : 0;
+      // The last radial core backs the recessed north Wave Pool walk.
+      yield;const inset=i===324 ? 1.2 : i>=58&&i<69 ? .39 : 0;
       yield;const normalYaw=Math.atan2(x1-x0,z1-z0);
       // v0.248: the jamb beside the walking opening stays low so the tunnel mouth shows over it.
       yield;const jamb=i>=193&&i<199,hh=jamb?6.4+(i-193)*.5:12;
@@ -5020,12 +5056,26 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       // shutter frame, stop it inside the entry court's side walls (z 20 and 30).
       if(courtFit&&x>40&&Math.abs(z-25)<10){
         seg.updateMatrix();
-        const cut=seg.geometry.clone(),p=cut.attributes.position,back=seg.matrix.clone().invert(),v=new T.Vector3();
-        for(let k=0;k<p.count;k++){
-          v.fromBufferAttribute(p,k).applyMatrix4(seg.matrix);
-          if(v.x<46.9)continue;
-          v.z=z<25?Math.min(v.z,courtFit.z0-.1):Math.max(v.z,courtFit.z1+.1);
-          v.applyMatrix4(back);p.setXYZ(k,v.x,v.y,v.z);
+        const cut=seg.geometry.clone(),p=cut.attributes.position;
+        if(z<25){
+          // The weathered stone is rebuilt from local bounds. Cutting just
+          // the outer corner lets it grow back through the first two bays.
+          // Keep the pool-side end at -.5 and stop the whole opposite end
+          // 4 cm inside the north wall, measured at the furthest corner.
+          const m=seg.matrix.elements;
+          const end=(courtFit.z0-.04-z-Math.abs(m[2])*.5)/m[10];
+          if(end>-.5&&end<.5){
+            for(let k=0;k<p.count;k++)p.setZ(k,Math.min(p.getZ(k),end));
+            cut.computeBoundingBox(); // The shared unit cube can already have cached bounds.
+          }
+        }else{
+          const back=seg.matrix.clone().invert(),v=new T.Vector3();
+          for(let k=0;k<p.count;k++){
+            v.fromBufferAttribute(p,k).applyMatrix4(seg.matrix);
+            if(v.x<46.9)continue;
+            v.z=Math.max(v.z,courtFit.z1+.1);
+            v.applyMatrix4(back);p.setXYZ(k,v.x,v.y,v.z);
+          }
         }
         seg.geometry=cut;
       }
@@ -6270,11 +6320,13 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     // Seat the north bridge-foot backing behind the continuous layered face;
     // the original collision wall, cap, rails and pool liner remain as built.
     const behind=i===0?.42:0;
+    // End the straight backing inside the turn, keeping its far end fixed.
+    const shorten=i===0?.8:0;
     // Behind the carved courses of the spill face, trim the hidden backing's
     // front by .42. Its back, cap height and the collision wall do not move.
     const trim=i>=2&&i<=11?.42:0;
-    rockPart(box(g,i%2?0xa17959:0x926c52,b.x-O+Math.cos(b.angle)*trim/2,(20+bottom)/2,b.z-behind-Math.sin(b.angle)*trim/2,
-      1.1-trim,20-bottom,b.len+.35),ROCK.wet).rotation.y=b.angle;
+    rockPart(box(g,i%2?0xa17959:0x926c52,b.x-O+shorten/2+Math.cos(b.angle)*trim/2,(20+bottom)/2,b.z-behind-Math.sin(b.angle)*trim/2,
+      1.1-trim,20-bottom,b.len+.35-shorten),ROCK.wet).rotation.y=b.angle;
   });
   // Keep slide-only pieces out of the baked terrain so the photo
   // switch leaves the ground, stations and paths in place.
