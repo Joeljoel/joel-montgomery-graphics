@@ -339,7 +339,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1295.0-dev-public';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1297.0-dev-public';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1295.0-dev-public';
 import {slideParkView} from './demo.js?v=0.1295.0-dev-public';

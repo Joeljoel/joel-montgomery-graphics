@@ -170,7 +170,7 @@ export function cliffGarden(root){
                 // the same pack and lets us reuse its box after the geometry swap.
                 indexStaticStoneBatch(mesh,null)?.then(()=>{
                   const packed=mesh.geometry;
-                  if(mesh.parent===root&&!mesh.castShadow&&packed?.index?.count===65892&&packed.attributes.position.count===25518)
+                  if(mesh.parent===root&&!mesh.castShadow&&packed?.index?.count===65892&&[25518,23503].includes(packed.attributes.position.count))
                     tightStaticFrustum(mesh,true);
                 });
               }else if([65892,44982,14988].includes(count))indexStaticStone(mesh);

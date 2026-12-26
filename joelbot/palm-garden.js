@@ -1,4 +1,4 @@
-import {cliffGarden} from './cliff-garden.js?v=0.1295.0-dev-public';
+import {cliffGarden} from './cliff-garden.js?v=0.1297.0-dev-public';
 import {indexStaticStone} from './exact-static-index.js?v=0.1295.0-dev-public';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
 // Local Palm River scenery. Sweep each rock face as one sectioned surface.
@@ -96,6 +96,66 @@ export function* palmGardenBuild(root,tufts=[],gate=null){
     }
     mineral=0;
   }
+  // Food Court, between the picnic umbrella and the gate. Carry the rounded
+  // beds of the east wall past z=-30, widening towards the planted return.
+  // [north Z, south Z, bed, lip, reach, change in reach] in metres.
+  // A null lip follows the planted crown. Two slanted beds carry the
+  // existing pairs of low and high plants without moving their roots.
+  function* courtLedges(crown){
+    const beds=[
+      [-30.56,-23.3,7.87,9.62,.14],[-23.3,-15.2,7.87,9.38,.11],[-15.2,-8,7.87,9.58,.13],
+      [-30.41,-26.7,9.48,10.79,.24],[-26.7,-23.3,9.48,10.82,.35],
+      [-23.3,-15.2,9.38,10.82,.41,-.14],[-30.85,-26.7,10.79,12.92,.32],
+      [-26.7,-19.7,10.82,12.92,.43],[-19.7,-15.2,10.82,12.12,.33],[-15.2,-8,9.58,12.12,.29],
+      [-19.7,-8,12.12,13.63,.18],
+      [-30.82,-24.6,12.92,14.8,.42],[-24.6,-19.7,12.92,13.63,.29],
+      [-21.8,-12.1,13.63,16.1,.4],[-30.2,-21.8,14.8,16.9,.43,.25],
+      [-24.6,-21.8,13.63,14.8,.38],[-12.1,-8,13.63,16.1,.27],
+      [-21.8,-8,16.1,18.3,.39],[-30.81,-21.8,16.9,18.3,.31],
+      [-30.3,-17.2,18.3,null,.47],[-17.2,-8,18.3,null,.43]
+    ];
+    const pigment=[0xc48d66,0xbd865f,0xcb956d,0xc08a65,0xc79069,0xb98260];
+    // Height, projection, normal slope and light from undercut to rolled lip.
+    const section=[[0,0,-3,.28],[.17,.84,-.83,.56],[.47,1,0,1.02],[.85,.9,.32,1.21],[1,0,2,.88]];
+    const rise=(z,y)=>.21*Math.sin(.64*z+.52*y)+.1*Math.sin(1.12*z-.56*y);
+    const {lerp,smoothstep}=T.MathUtils;
+    function crownAt(z){
+      const j=Math.max(1,crown.findIndex(p=>p.z>=z)),a=crown[j-1],b=crown[j];
+      return lerp(a.y,b.y,(z-a.z)/(b.z-a.z))+.6;
+    }
+    const normals=[];
+    worn.push([positions.length/3,normals]);
+    for(const [i,[a,b,lo,hi,d,turn=0]] of beds.entries()){
+      yield;
+      const phase=i*2.39,span=b-a,tint=paint.setHex(pigment[i%pigment.length]);
+      const across=span<4?[-1,-.83,0,.83,1]:[-1,-.87,-.48,0,.48,.87,1],m=across.length;
+      const grid=[];
+      for(const [t,f,slope,k] of section)for(const u of across){
+        const side=Math.abs(u)**6;
+        const z=Math.min(-8,(a+b)/2+u*(span/2+.22)+.22*(t-.5)*Math.sin(phase)-u*(1-f)*.1);
+        // Increase the overlap where the ends turn into the perimeter.
+        const lap=.13+.14*smoothstep(-z,28,30),tuck=smoothstep(-z,30.04,31.02);
+        const low=lo<8?lo:lo+rise(z,lo)-lap+side*.08;
+        const top=hi===null?crownAt(z):hi+rise(z,hi)+lap-side*.1;
+        // Keep the first roll above head height. At the paving the toe
+        // stands at most 12 cm off the unchanged x=-49.8 backing.
+        const y=Math.max(lo>8&&t===.17?9.55:0,lerp(low,top,t));
+        const reach=(d+turn*u)*(1+.08*Math.sin(phase+u*3+t)+.085*u);
+        const limit=.12+.44*smoothstep(y,9.55,9.96);
+        const w=lerp(-.035,Math.min(reach,limit),(1-Math.abs(u)**14)*f);
+        const n=new v(-1,slope+.09*Math.sin(phase+u*5),.94*side*Math.sign(u)-tuck).normalize();
+        grid.push({x:-49.8-lerp(w,-.18,tuck),y,z,n,light:k*(1-.5*side)});
+      }
+      function put(j){
+        const {x,y,z,n,light}=grid[j];
+        positions.push(x,y,z);colors.push(tint.r*light,tint.g*light,tint.b*light);
+        isRock.push(ROCK.natural);normals.push(n.x,n.y,n.z);
+      }
+      for(let j=0;j<grid.length-m;j++)if(j%m!==m-1){
+        put(j);put(j+1);put(j+m);put(j+m);put(j+1);put(j+m+1);
+      }
+    }
+  }
   function* cliff(x,z,X,Z,base,top,depth,beds,green=1,permanent=true,recess=null){
     const len=Math.hypot(X-x,Z-z),u=(X-x)/len,w=(Z-z)/len,phase=rand()*7;
     const point=(t,y,d)=>new v(x+u*t-w*d,y,z+w*t+u*d);
@@ -126,18 +186,23 @@ export function* palmGardenBuild(root,tufts=[],gate=null){
     // Plants keep the original section for their roots.
     const staff=x===-88&&z===-7&&X===-83,rockFrom=positions.length;
     const face=recess?rows.map(col=>col.map(p=>recess(p.clone()))):rows;
+    // Replace five bands and their end caps with 21 ledges (960 triangles
+    // either way). Keep consuming the tint sequence for later planting.
+    const first=x===-49.8&&X===x&&z===-30&&Z===-8&&beds===6?5*4:0;
+    if(first)yield* courtLedges(rows.map(col=>col[first]));
     for(let i=1;i<=run;i++){yield;
       const a=face[i-1],b=face[i];
       for(let j=0;j<a.length-1;j++){
         const layer=Math.floor(j/4),band=j%4;
         const k=(.95+.06*Math.sin(phase+layer*2+i*.66)+rand()*.055);
+        if(j<first)continue;
         quad(a[j],b[j],b[j+1],a[j+1],stone[band],recess?.dim?k*recess.dim(b[j]):k);
       }
     }
     const capFace=recess?.dim?face:rows;
     for(const col of [capFace[0],capFace[run]]){
       const rear=col===capFace[0]?0:len;
-      for(let j=1;j<col.length;j++)quad(col[j-1],col[j],point(rear,col[j].y,-.13),point(rear,col[j-1].y,-.13),0xc47d51);
+      for(let j=first+1;j<col.length;j++)quad(col[j-1],col[j],point(rear,col[j].y,-.13),point(rear,col[j-1].y,-.13),0xc47d51);
     }
     mineral=0;
     if(staff)staffFace={rows,from:rockFrom,to:positions.length};
