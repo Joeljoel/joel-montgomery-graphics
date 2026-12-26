@@ -50,6 +50,6 @@ export function loadPalmGateway(parent,gate,backup,piers,dressPots){
     const visit=fallback.updateMatrixWorld;fallback.updateMatrixWorld=function retiredFallbackVisit(force){if(this.visible)visit.call(this,force)};
     backup.visible=false;piers.visible=false;
     dressPots?.(model);
-  },'0.1236.0-dev');
+  },'0.1250.0-dev');
   return update;
 }

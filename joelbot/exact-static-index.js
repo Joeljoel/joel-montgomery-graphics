@@ -162,7 +162,24 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
       else if(stride===1)dst[i]=raw[j];
       else for(let a=0;a<stride;a++)dst[k+a]=raw[j+a];
     }
-    const attr=new T.BufferAttribute(copy,a.itemSize,a.normalized);attr.name=a.name;attr.usage=a.usage;attr.gpuType=a.gpuType;next.setAttribute(key,attr);
+    // This authored Divide vegetation was loaded from normalized byte
+    // vertex colors and normals. After its final exact remap, restore that
+    // original representation only when every Float32 value round-trips.
+    // Source and cells retain a single shared immutable attribute each.
+    let data=copy,normalized=a.normalized;
+    if(mesh.name==='Foliage'&&owner.name==='Divide asset'&&mesh.material.name==='Plant colour'&&N===55194&&n===46704&&referencedOnly&&sourceIndex?.count===58662&&copy instanceof Float32Array&&!a.normalized&&
+       (key==='color'&&stride===4||key==='normal'&&stride===3)){
+      const signed=key==='normal',den=signed?127:255,bytes=new (signed?Int8Array:Uint8Array)(copy.length);
+      let exact=true;
+      for(let i=0;i<copy.length;i++){
+        if(i%8192===0&&performance.now()-clock>=4&&!await slice())return;
+        const v=copy[i],q=Math.round(v*den);
+        if(q<(signed?-den:0)||q>den||!Object.is(Math.fround(q/den),v)){exact=false;break}
+        bytes[i]=q;
+      }
+      if(exact){data=bytes;normalized=true;}
+    }
+    const attr=new T.BufferAttribute(data,a.itemSize,normalized);attr.name=a.name;attr.usage=a.usage;attr.gpuType=a.gpuType;next.setAttribute(key,attr);
   }
   if(sourceIndex){
     const ids=new (n<=65536?Uint16Array:Uint32Array)(sourceIndex.count);

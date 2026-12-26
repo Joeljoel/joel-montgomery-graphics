@@ -50,7 +50,7 @@ import {palmNook} from './palm-nook.js?v=0.913.0-dev';
 import {palmGardenBuild} from './palm-garden.js?v=0.1202.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawnSteps,raftKerb} from './palm-lawn.js?v=0.1133.0-dev';
-import {loadPalmGateway} from './palm-gateway.js?v=0.1172.0-dev-accessors1236';
+import {loadPalmGateway} from './palm-gateway.js?v=0.1250.0-dev';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1-accessors1236';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev-style1161-hull1162';
 import {summitModelSteps,bowlJets,laceInlet} from './orange-bowl.js?v=0.1247.0-dev';
@@ -109,7 +109,7 @@ import {pondNose} from './pond-nose.js?v=0.1222.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1058.0-dev';
-import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1219.0-dev';
+import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1249.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
 import {tutorialGateView} from './tutorial-gate-view.js?v=0.1214.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.1141.0-dev';
@@ -2575,7 +2575,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       flightBackup.geometry.dispose();flightBackup.material.dispose();
       // Only panel geometry is private. Wire is also used by the stair gate.
       for(const m of gateMesh.children)m.geometry.dispose();
-    },'switchback-v1');
+    },'0.1250.0-dev');
   }})();
   // The stair gate: wire-and-rail gate with a CLOSED sign; both go when the slide runs.
   yield;const stairGate=group(live,0,0,0);
@@ -2761,7 +2761,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     art.traverse(m=>{if(m.isMesh)m.castShadow=true});
     for(const mount of terminals){mount.clear();mount.add(terminal.clone())}
     feed.position.set(seat.x-O,seat.y,seat.z);live.add(feed);
-  });
+  },'0.1250.0-dev');
   // Identical eight-place gauge to the Hub Lift, with its own power source.
   function supplyDisplay(art,station){
       const cells=breakerGauge(art,[0,-breakerDrop,0]);
@@ -2880,7 +2880,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       shoe.rotation.y=Math.atan2(ex-gx,ST.end-ST.start);cabin.add(shoe);
     }
     updateService();
-  },'pond-service-1');
+  },'0.1250.0-dev');
   // v0.58 Canopy Court: hub lift, bridge over the plaza, tower stairs, shade decks, timber bridges,
   // rock landforms over shallow water, the creek and basin, and Pump 2.
   yield;const CN=d.canopy,timber=0xb48a5a,post=0x6e5134,shadeCloth=0x2fb79c,shallow=new T.MeshPhongMaterial({color:0x5fd6e0,transparent:true,opacity:.55,shininess:80,depthWrite:false});
