@@ -2,7 +2,7 @@
 // Swim Supplies and the pump hall. No door, dispatch or save state here.
 import * as T from './vendor/three.module.min.js';
 import {group,part,box} from './models.js?v=0.622.0-dev';
-import {patrol} from './models.js?v=0.1182.0-dev-patrol';
+import {patrol} from './models.js?v=0.1274.0-dev-patrol';
 import {guest} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {dressers} from './staff-crew.js?v=0.742.0-dev-style1161-hull1162';

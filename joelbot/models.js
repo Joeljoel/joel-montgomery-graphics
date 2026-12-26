@@ -1105,7 +1105,32 @@ function patrolTemplate(name){
   }
   return patrolTemplates.get(name);
 }
-function patrolShell(source){
+// A second enamel palette, not a new chassis. These are exact linear-RGB
+// slots from the authored Basic/Bounce/GuardKit/Flyer assets and baked fallback.
+// Keep every other attribute/index, finish, warning and optic slot shared.
+const forestGeometry=new WeakMap();
+const forestSlots=new Map([[0x2d0819,new T.Color(0x315b40)],[0x200716,new T.Color(0x315b40)],
+  [0x15081b,new T.Color(0x23372d)],[0x0f0817,new T.Color(0x334b39)]]);
+export function patrolForestGeometry(g){
+  if(forestGeometry.has(g))return forestGeometry.get(g);
+  const c=g.attributes.color;if(!c){forestGeometry.set(g,g);return g}
+  let recolored;
+  for(let i=0;i<c.count;i++){
+    const key=(Math.round(255*c.getX(i))<<16)|(Math.round(255*c.getY(i))<<8)|Math.round(255*c.getZ(i));
+    const next=forestSlots.get(key);if(!next)continue;
+    // Keep normalized storage/interleaved stride and alpha exactly as supplied.
+    recolored??=c.clone();recolored.setXYZ(i,next.r,next.g,next.b);
+  }
+  if(!recolored){forestGeometry.set(g,g);return g}
+  const v=new T.BufferGeometry();v.name=g.name;v.setIndex(g.index);
+  for(const [name,attr] of Object.entries(g.attributes))v.setAttribute(name,name==='color'?recolored:attr);
+  v.morphAttributes=g.morphAttributes;v.morphTargetsRelative=g.morphTargetsRelative;
+  for(const x of g.groups)v.addGroup(x.start,x.count,x.materialIndex);
+  v.setDrawRange(g.drawRange.start,g.drawRange.count);v.boundingBox=g.boundingBox;v.boundingSphere=g.boundingSphere;
+  v.userData=g.userData;forestGeometry.set(g,v);return v;
+}
+function forestPaint(o){o.traverse(m=>{if(m.isMesh&&m.material.vertexColors&&!m.material.transparent)m.geometry=patrolForestGeometry(m.geometry)})}
+function patrolShell(source,paint){
   const materials=new Map();
   return source.map(node=>{
     const part=node.clone();
@@ -1118,7 +1143,7 @@ function patrolShell(source){
           materials.set(original,finishBatch());
         }else materials.set(original,original.clone());
       }
-      if(original.name==='Enamel')coat(m,materials.get(original));
+      if(original.name==='Enamel'){coat(m,materials.get(original));if(paint==='forest')m.geometry=patrolForestGeometry(m.geometry)}
       else m.material=materials.get(original);
       m.castShadow=true;
     });
@@ -1130,7 +1155,7 @@ function patrolShell(source){
 
 // Immutable starter warning geometry; retain independent materials and poses.
 let patrolStarterRing,patrolStarterPoint;
-export function patrol(scene,kind,starter=false,costume,authored=true){
+export function patrol(scene,kind,starter=false,costume,authored=true,paint='purple'){
   const root=group(scene);root.name="Patrol";
   const torso=group(root);
   const guard=kind==='armour'||kind==='bulwark',flyer=kind==='flyer';
@@ -1169,7 +1194,7 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
       :[source.Hull,source.Port,source.Starboard];
     if(spike&&!guard)parts.push(source.Crown,source.Plough);
     const pivots=[torso,...feet,...plates.map(p=>p.shield)];
-    patrolShell(parts).forEach((part,i)=>{
+    patrolShell(parts,paint).forEach((part,i)=>{
       (pivots[i]??torso).add(part);
       if(flyer&&i===1){rotor=part;rotor.position.y=.872}
     });
@@ -1183,6 +1208,7 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
     if(flyer){rotor=joint.clone();rotor.position.y=.872;attach(torso,rotor)}
     for(const foot of feet)attach(foot,joint.clone());
     for(const p of plates)attach(p.shield,leaf.clone());
+    if(paint==='forest')for(const o of temporary)forestPaint(o);
     for(const o of temporary)o.traverse(m=>{if(m.isMesh)m.onBeforeRender=()=>{drawn=true}});
   }
   // Warm once per kit. A late network response cannot change a silhouette

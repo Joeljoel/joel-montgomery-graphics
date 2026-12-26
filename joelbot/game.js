@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1272.0-dev';
+const buildVersion='0.1283.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -2427,6 +2427,13 @@ distanceSlider.oninput=()=>{
   document.querySelector('#distance-value').textContent=cameraDistance.toFixed(1);
 };
 distanceSlider.onchange=()=>{if(!pauseMenu.open)distanceSlider.blur()};
+const framingSlider=document.querySelector('#framing'),framingValue=document.querySelector('#framing-value');
+let cameraFraming=8;const framingStore='joelbot.cameraFraming';
+try{const saved=localStorage.getItem(framingStore);if(saved!==null&&Number.isFinite(Number(saved)))cameraFraming=Math.max(-20,Math.min(20,Number(saved)))}catch{}
+function labelFraming(){
+  framingSlider.value=cameraFraming;framingValue.textContent=cameraFraming===0?'Centered':Math.abs(cameraFraming)+'% '+(cameraFraming>0?'lower':'higher');
+}
+if(framingSlider){labelFraming();framingSlider.oninput=()=>{cameraFraming=Math.max(-20,Math.min(20,Number(framingSlider.value)||0));labelFraming();try{localStorage.setItem(framingStore,String(cameraFraming))}catch{}};framingSlider.onchange=()=>{if(!pauseMenu.open)framingSlider.blur()}}
 let pitch, targetPitch;
 let manualLook=0;
 const stick={id:null,x:0,z:0},pad=document.querySelector('#stick'),padMove={x:0,z:0};
@@ -5611,7 +5618,7 @@ function render(elapsed,benchPose){
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,buttonPress:demo?.buttonPress,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     tutorialBindings:demo?.tutorial&&player.z>93?tutorialBindings():null,
-    free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle:chuteYaw,pitch:chutePitch,cameraDistance:chuteDistance,
+    free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle:chuteYaw,pitch:chutePitch,cameraDistance:chuteDistance,cameraFraming,
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,
     flight,floatRest:swimmerRest(raft),swimPropelling:!!((horizontal()||vertical())&&health&&!scout&&

@@ -27,7 +27,7 @@ import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev
 import {parkPaving,pondTerrace} from './sandstone-paving.js?v=0.1267.0-dev-public';
 import {gapStone} from './gap-stone.js?v=0.1229.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.1195.0-dev';
-import {bankEntrance} from './bank-entrance.js?v=0.1230.0-dev';
+import {bankEntrance} from './bank-entrance.js?v=0.1274.0-dev';
 import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
 import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
@@ -79,7 +79,7 @@ import {beachStone} from './beach-stone.js?v=0.491.0-dev';
 import {trailStone} from './trail-stone.js?v=0.491.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.491.0-dev';
 import {openingMontage} from './opening-montage.js?v=0.1152.0-dev-style1161-hull1162';
-import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1054.0-dev-style1161-hull1162-patrol1230-accessors1236';
+import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1274.0-dev';
 import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.1152.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.1199.0-dev';
@@ -122,11 +122,11 @@ import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev-style1161-hull1162';
 import {crowdView,viewCamera} from './crowd.js?v=0.1263.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.1182.0-dev-patrol';
+import {patrol} from './models.js?v=0.1274.0-dev-patrol';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
 import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1120.0-dev-rail1163-power1228-accessors1235';
 import {palm,sunWheelFrame} from './world.js?v=0.1120.0-worldA-rail1163-power1228-accessors1235';
-import {sunWheelCars} from './wheel-cars.js?v=0.1120.0-dev-rail1163-wheel1164-power1228-accessors1235';
+import {sunWheelCars} from './wheel-cars.js?v=0.1283.0-dev-public';
 
 
 
@@ -9641,7 +9641,7 @@ function* pressureLineView(g,live,d,hardware,player){
     // the older bake. Admit its exact authored size to the sliced indexer.
     const n=lineBake.geometry.attributes.position.count;
     if(n===149004||n===130620)tightStaticFrustum(lineBake);
-    indexStaticStone(lineBake,n===149004?155000:n===130620?135000:100000);
+    indexStaticStone(lineBake,n===149004||n===149364?155000:n===130620?135000:100000);
   }
   yield;const rams=w.rams.map(b=>{
     const ram=group(live,b.x-O,0,(b.z-offsetZ));

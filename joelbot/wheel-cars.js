@@ -94,11 +94,41 @@ function gondola(g,color){
   deckMarks(g,{car:0,d:4.8});
 }
 
+// Index this immutable prototype before creating the shared colour variants.
+function indexWheelShape(g,expected){
+  const N=g?.attributes.position?.count,attrs=Object.entries(g?.attributes??{});
+  if(N!==expected||g.index||N%3||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||
+     Object.keys(g.morphAttributes).length||attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.isInstancedBufferAttribute||a.count!==N||a.array.BYTES_PER_ELEMENT!==4))return g;
+  const A=attrs.map(([key,a])=>({key,a,raw:new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length),stride:a.itemSize}));
+  let size=1;while(size<N*1.5)size<<=1;
+  const table=new Int32Array(size),rep=new Uint32Array(N),ids=new Uint16Array(N);let n=0;
+  for(let v=0;v<N;v++){
+    let h=2166136261;
+    for(const {raw,stride} of A)for(let k=0;k<stride;k++)h=Math.imul(h^raw[v*stride+k],16777619);
+    let slot=h&(size-1);
+    for(;;){
+      const hit=table[slot];
+      if(!hit){table[slot]=n+1;rep[n]=v;ids[v]=n++;break}
+      const u=rep[hit-1];let same=true;
+      for(const {raw,stride} of A){for(let k=0;k<stride;k++)if(raw[v*stride+k]!==raw[u*stride+k]){same=false;break}if(!same)break}
+      if(same){ids[v]=hit-1;break}slot=(slot+1)&(size-1);
+    }
+  }
+  if((N-n)*A.reduce((sum,{stride})=>sum+stride*4,0)<=ids.byteLength)return g;
+  if(!g.boundingBox)g.computeBoundingBox();if(!g.boundingSphere)g.computeBoundingSphere();
+  for(const {key,a,raw,stride} of A){
+    const copy=new a.array.constructor(n*stride),dst=new Uint32Array(copy.buffer);
+    for(let i=0;i<n;i++)for(let k=0;k<stride;k++)dst[i*stride+k]=raw[rep[i]*stride+k];
+    const next=new T.BufferAttribute(copy,stride,a.normalized);next.name=a.name;next.usage=a.usage;next.gpuType=a.gpuType;g.setAttribute(key,next);
+  }
+  g.setIndex(new T.BufferAttribute(ids,1));return g;
+}
+
 // The paint mask is a colour unique to the authored tub and seat rays.
 export function sunWheelCars(parent,count,colors){
   const make=()=>{const g=new T.Group();parent.add(g);return g};
   const shape=make(),marker=0x010203;gondola(shape,marker);const mesh=bake(shape);parent.remove(shape);
-  const base=mesh.geometry,c=base.attributes.color,mark=new T.Color(marker),mr=Math.fround(mark.r),mg=Math.fround(mark.g),mb=Math.fround(mark.b),mask=[];
+  const base=indexWheelShape(mesh.geometry,5508),c=base.attributes.color,mark=new T.Color(marker),mr=Math.fround(mark.r),mg=Math.fround(mark.g),mb=Math.fround(mark.b),mask=[];
   for(let i=0;i<c.count;i++)if(Object.is(c.getX(i),mr)&&Object.is(c.getY(i),mg)&&Object.is(c.getZ(i),mb))mask.push(i);
   const material=mesh.material;material.shininess=48;material.specular.setHex(0x474747);
   const looks=colors.map(color=>{

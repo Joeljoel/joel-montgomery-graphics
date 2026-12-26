@@ -17,7 +17,7 @@ import {guestLighting} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
 import {disturbFilm} from './slide-flow.js?v=0.1086.0-filmC';
 import {moveTrails} from './motion.js?v=0.863.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1054.0-dev-style1161-hull1162-patrol1230-accessors1236';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1274.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.742.0-dev';
 import {propulsion} from './thrust.js?v=0.1175.0-dev';
 import {rideCourse,spinTrail} from './ride.js?v=0.918.0-dev';
@@ -31,7 +31,7 @@ import {deathView} from './death-view.js?v=0.834.0-dev';
 import {robot,part,ring,rod,bake} from './models.js?v=0.1182.0-dev-robot';
 // Share the same immutable patrol kit loader used by the park and opening cuts.
 // Per-actor shell materials, transforms, and animation state remain private.
-import {patrol} from './models.js?v=0.1182.0-dev-patrol';
+import {patrol} from './models.js?v=0.1274.0-dev-patrol';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1173.0-dev';
 import {bossEffects} from './boss-view.js?v=0.1248.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.1156.0-dev-accessors1236';
@@ -339,7 +339,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1272.0-dev-public';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1283.0-dev-public';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1120.0-worldA-rail1163-power1228-accessors1235';
 import {slideParkView} from './demo.js?v=0.1120.0-dev-rail1163-power1228-accessors1235';
@@ -798,8 +798,10 @@ export function createView(game){
     if(root)root.updateMatrixWorld=function(force){if(this.visible&&this.parent?.visible!==false)T.Group.prototype.updateMatrixWorld.call(this,force)};
     return root;
   }
+  // Stable per roster slot/actor: no random changes with retries or mounts.
+  function enemyPaint(e,i){const key=String(e.id??e.roster?.id??('actor-'+i));let h=2166136261;for(const c of key)h=Math.imul(h^c.charCodeAt(0),16777619);return (h>>>0)%10<4?'forest':'purple'}
   // Persistent bay slots change model only when a new crew actually deploys.
-  function bayRig(parent){
+  function bayRig(parent,paint){
     const rigs=new Map();let current,fx;
     const animate=(e,t)=>{
       if(e.escortGun?.active&&!fx)fx=throwerEffects(parent,e.escortGun);
@@ -810,7 +812,7 @@ export function createView(game){
         current=rigs.get(e.kind);
         if(!current){
           const group=sleepHiddenPatrol(new T.Group());parent.add(group);
-          current={kind:e.kind,group,animate:e.kind==='thrower'?throwerPatrol(group):patrol(group,e.kind==='basic'&&e.roster?undefined:e.kind,true)};
+          current={kind:e.kind,group,animate:e.kind==='thrower'?throwerPatrol(group):patrol(group,e.kind==='basic'&&e.roster?undefined:e.kind,true,undefined,true,paint)};
           sleepHiddenPatrol(group.children[0]);
           rigs.set(e.kind,current);
         }
@@ -823,10 +825,11 @@ export function createView(game){
   }
   const patrols=actors.map((e,i)=>{
     const parent=enemyParents[i];
-    if(e.escort||e.roster||e.escortGun)return bayRig(parent);
+    const paint=enemyPaint(e,i);
+    if(e.escort||e.roster||e.escortGun)return bayRig(parent,paint);
     const slot=parent.children.length;
     const animate=e.kind==='thrower'?throwerPatrol(parent):patrol(parent,e.kind,e.starter,
-      e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined);
+      e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined,true,paint);
     const root=sleepHiddenPatrol(parent.children[slot]);
     animate.breakRoot=()=>root;return animate;
   });
@@ -1844,7 +1847,21 @@ export function createView(game){
       camera.lookAt(player.x,player.y+.74,player.z);
       camera.quaternion.slerp(from,1-t);
       camera.setViewOffset(innerWidth,innerHeight,portrait?0:innerWidth*.206*t,portrait?Math.min(innerHeight*.25,152)*t:0,innerWidth,innerHeight);
-    }else if(camera.view?.enabled)camera.clearViewOffset();
+    }else{
+      // Vertical framing is an off-axis projection, not a moved orbit:
+      // the physical camera collision, manual tilt and movement axes stay intact.
+      // Authored/cinematic camera setups retain their own neutral projection.
+      const ordinaryFrame=!s.free&&!riding&&!s.finale&&!s.death&&!s.pipeAge&&!s.flume&&!s.soaring&&
+        !chase?.active&&!s.clawView&&!gallery&&!conduit&&!game.demo?.opening?.playing&&!game.demo?.canopy?.intro&&
+        !game.demo?.transit&&!game.demo?.works?.shot&&!game.demo?.wheelShot&&!game.demo?.basinShot&&scrub?.phase!=='climb'&&
+        (!game.demo?.greybox||nearHideEligible);
+      const framing=ordinaryFrame?T.MathUtils.clamp(s.cameraFraming??0,-20,20):0;
+      if(framing){
+        const W=canvas.clientWidth||innerWidth,H=canvas.clientHeight||innerHeight,Y=-H*framing/100,V=camera.view;
+        if(!V?.enabled||V.fullWidth!==W||V.fullHeight!==H||V.offsetX!==0||V.offsetY!==Y||V.width!==W||V.height!==H)
+          camera.setViewOffset(W,H,0,Y,W,H);
+      }else if(camera.view?.enabled)camera.clearViewOffset();
+    }
     if(chase?.active&&!s.free)bayCamera(camera,chase,player);
     if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player,s.time);
     if(!s.free)stage(s,player,canvas.clientWidth,canvas.clientHeight);
