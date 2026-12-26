@@ -70,29 +70,29 @@ function buildBoss(scene,v){
     part(leg,bossPlate(.95,1.0,1.0,.2),v.shell2,0,.55,0);part(leg,bossPlate(1.15,.26,1.25,.1),yellow,0,.12,.1);legs.push(leg);
   }
   const hull=group(body,0,0,0);
-  box(hull,v.shell,0,1.55,0,5.0,1.4,4.0,.35);
-  box(hull,v.trim,0,2.25,0,5.1,.2,4.1,.08);
-  box(hull,v.shell2,0,1.0,0,5.1,.34,4.1,.1);
+  part(hull,bossPlate(5.0,1.4,4.0,.35),v.shell,0,1.55,0);
+  part(hull,bossPlate(5.1,.2,4.1,.08),v.trim,0,2.25,0);
+  part(hull,bossPlate(5.1,.34,4.1,.1),v.shell2,0,1.0,0);
   const dome=group(hull,0,2.2,0);
   ball(dome,v.shell,0,.55,0,2.35,1.45,1.95);
   for(const s of [-1,1])part(dome,bossPlate(.35,.9,1.5,.1),v.shell2,s*1.9,.75,.1);   // shoulder plates
   // Head: visor dome on top of the shell.
   const head=group(dome,0,1.55,.1);
   ball(head,cream,0,.1,0,1.05,.82,.95);
-  const glass=box(head,dark,0,.39,.8,1.35,.62,.45,.16);
+  const glass=part(head,bossPlate(1.35,.62,.45,.16),dark,0,.39,.8);
   glass.name='Boss backup visor';
   const display=bossFace(glass,'carrierBackup',.02,.32);
   rod(head,v.trim,0,.9,0,.06,.3);ball(head,yellow,0,1.08,0,.09);
   // Carrier bay: arch frame, warm strips, recessed dark opening and a ramp (kept visible in every pose).
   const bay=group(hull,0,0,0);
   box(bay,dark,0,1.45,1.95,2.0,1.6,.2);
-  box(bay,v.trim,0,2.38,2.05,2.6,.32,.5,.08);
+  part(bay,bossPlate(2.6,.32,.5,.08),v.trim,0,2.38,2.05);
   for(const s of [-1,1])part(bay,bossPlate(.3,1.7,.5,.08),v.trim,s*1.2,1.6,2.05);
   const stripMat=new T.MeshBasicMaterial({color:0xffe6a0});
   for(const s of [-1,1]){const m=box(bay,stripMat,s*.55,2.1,2.12,.6,.1,.12);m.material=stripMat;m.castShadow=false}
   // Gate hinged at the bay sill: upright (shut) between waves, down as a ramp while a wave rolls out.
   const gate=group(bay,0,.55,2.1);
-  box(gate,v.shell2,0,0,.65,1.9,.14,1.3,.05);
+  part(gate,bossPlate(1.9,.14,1.3,.05),v.shell2,0,0,.65);
   for(const s of [-1,1])box(gate,yellow,s*.98,.02,.65,.1,.16,1.3);
   // Scoop arm (left): shoulder > upper arm > elbow > forearm > wide open palm bowl.
   const shoulder=group(body,-2.45,3.0,.2);
@@ -124,7 +124,7 @@ function buildBoss(scene,v){
   for(const [g,list] of [[cracks1,[[-1.2,3.05,1.62,.5],[.9,2.7,1.7,-.4],[-.4,3.5,1.1,.2]]],[cracks2,[[1.5,2.95,1.3,.7],[-1.7,2.6,1.2,-.6],[.4,3.8,.7,-.3],[-.9,2.2,1.85,.9]]]])
     for(const [x,y,z,r] of list){const m=box(g,crack,x,y,z,.15,1.1,.06);m.material=crack;m.rotation.z=r;m.castShadow=false;const b=box(g,crack,x+.2,y-.5,z,.12,.7,.06);b.material=crack;b.rotation.z=-r;b.castShadow=false;const sc=ball(g,0x3a2820,x,y-.1,z-.02,.55,.45,.04);sc.castShadow=false}
   cracks1.visible=cracks2.visible=false;
-  const hanging=box(hull,v.shell2,-2.55,1.7,.7,.2,1.1,1.5,.05);hanging.visible=false;   // plate knocked loose after hit one
+  const hanging=part(hull,bossPlate(.2,1.1,1.5,.05),v.shell2,-2.55,1.7,.7);hanging.visible=false;   // plate knocked loose after hit one
   const hole=box(hull,dark,2.52,2.4,.4,.12,1.0,1.3);hole.visible=false;                  // missing plate after hit two
   const fx=group(root);
   const puff=(col,op)=>{const s=new T.Sprite(new T.SpriteMaterial({map:puffTex,color:col,transparent:true,opacity:op,depthWrite:false}));fx.add(s);return s};

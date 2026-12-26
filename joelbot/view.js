@@ -33,9 +33,9 @@ import {robot,part,ring,rod,bake} from './models.js?v=0.1182.0-dev-robot';
 // Per-actor shell materials, transforms, and animation state remain private.
 import {patrol} from './models.js?v=0.1182.0-dev-patrol';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1173.0-dev';
-import {bossEffects} from './boss-view.js?v=0.1156.0-dev';
+import {bossEffects} from './boss-view.js?v=0.1248.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.1156.0-dev-accessors1236';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.1176.0-dev-accessors1236';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.1246.0-dev-accessors1236';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
 
@@ -339,7 +339,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1241.0-dev-public';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1248.0-dev-public';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1120.0-worldA-rail1163-power1228-accessors1235';
 import {slideParkView} from './demo.js?v=0.1120.0-dev-rail1163-power1228-accessors1235';

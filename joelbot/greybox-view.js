@@ -35,7 +35,7 @@ import {wheelRearRock} from './wheel-rear-rock.js?v=0.953.0-wheelrear';
 import {westTerrace} from './west-terrace.js?v=0.1203.0-dev';
 import {openingCast} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1179.0-filmB';
-import {cabinetArt,breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
+import {cabinetArt,breakerDrop,fitBreaker,breakerGauge,breakerSlice} from './control-kit.js?v=0.1246.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1135.0-dev';
 import {waterOutlet} from './water-burst.js?v=0.1171.0-dev';
 import {fitOutletCollar} from './gap-outlet-collar.js?v=0.1124.0-dev';
@@ -43,7 +43,7 @@ import {worksPitView} from './works-pit-view.js?v=0.1095.0-dev';
 import {worksUpperWallSteps} from './works-upper-wall.js?v=0.1131.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.1115.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.1176.0-dev';
-import {worksChaseView} from './works-chase-view.js?v=0.1176.0-dev-accessors1236';
+import {worksChaseView} from './works-chase-view.js?v=0.1246.0-dev-accessors1236';
 import {dressSummit} from './summit-footings.js?v=0.1216.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
@@ -53,7 +53,7 @@ import {palmLawnSteps,raftKerb} from './palm-lawn.js?v=0.1133.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.1172.0-dev-accessors1236';
 import {scrubArt} from './scrub-art.js?v=bruiser-soap-1-accessors1236';
 import {palmGateActors} from './palm-gateway-actors.js?v=0.742.0-dev-style1161-hull1162';
-import {summitModelSteps,bowlJets,laceInlet} from './orange-bowl.js?v=0.1125.0-dev';
+import {summitModelSteps,bowlJets,laceInlet} from './orange-bowl.js?v=0.1247.0-dev';
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
 import {archRock} from './canopy-arch-rock.js?v=0.1199.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.1071.0-dev';
@@ -1282,7 +1282,7 @@ function breakerBoxes(live,d,shade){
     }
     const anchors=steel.clone();
     anchors.name='Breaker anchors';
-    anchors.geometry=g.clone().setIndex(base);
+    anchors.geometry=breakerSlice(g,base);
     g.setIndex(shaft);
     model.add(anchors);
     const other=model.clone(true);
@@ -10568,9 +10568,23 @@ function courtSources(live,cn,mouths,headwall,mayShow){
         tracks.push(track);
       }
       for(const [mat,{intact,rubble}] of batches){
+        let sealed=null;
         for(const [parent,list] of [[whole,intact],[settled,rubble]]){
           if(slice.needed())await slice();
-          const fixed=new T.Mesh(mergeGeometries(list),mat);
+          const fixed=new T.Mesh(mergeGeometries(list),mat),g=fixed.geometry;
+          // Both merged meshes are rigid, and only their transforms/visibility
+          // differ afterward. Share colour and index only when their whole
+          // buffers and metadata match exactly; position/normal stay local.
+          if(sealed){
+            const same=(a,b)=>{
+              if(!a||!b||a.isInterleavedBufferAttribute||b.isInterleavedBufferAttribute||a.itemSize!==b.itemSize||a.normalized!==b.normalized||a.usage!==b.usage||a.array.constructor!==b.array.constructor||a.array.byteLength!==b.array.byteLength)return false;
+              const x=new Uint8Array(a.array.buffer,a.array.byteOffset,a.array.byteLength),y=new Uint8Array(b.array.buffer,b.array.byteOffset,b.array.byteLength);
+              for(let i=0;i<x.length;i++)if(x[i]!==y[i])return false;
+              return true;
+            };
+            if(same(sealed.attributes.color,g.attributes.color))g.setAttribute('color',sealed.attributes.color);
+            if(same(sealed.index,g.index))g.setIndex(sealed.index);
+          }else sealed=g;
           fixed.receiveShadow=true;parent.add(fixed);
           for(const geo of list)geo.dispose();
         }

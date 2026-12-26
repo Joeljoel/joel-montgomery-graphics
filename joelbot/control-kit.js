@@ -94,6 +94,19 @@ export function fitBreaker(root){
   }
 }
 
+// Fitted breaker parts are rigid: only their object transforms/materials animate.
+// Partition the index, not the already-fitted position/normal/colour/UV arrays.
+// Unknown exporter metadata or dynamic/morphed geometry keeps the old clone path.
+export function breakerSlice(g,indices){
+  if(g.type!=="BufferGeometry"||g.groups.length||Object.keys(g.morphAttributes).length||Object.keys(g.userData).length||
+    g.drawRange.start!==0||g.drawRange.count!==Infinity||Object.values(g.attributes).some(a=>a.isInterleavedBufferAttribute||a.usage===T.DynamicDrawUsage))
+    return g.clone().setIndex(indices);
+  const out=new T.BufferGeometry();out.name=g.name;
+  for(const [key,attribute] of Object.entries(g.attributes))out.setAttribute(key,attribute);
+  out.boundingBox=g.boundingBox?.clone()??null;out.boundingSphere=g.boundingSphere?.clone()??null;
+  return out.setIndex(indices);
+}
+
 // One draw, including the black divider ribs and raised edges of the lenses.
 export function breakerGauge(parent,origin=[0,0,0]){
   const pieces=[],labels=[],red=new T.Color(0xff251e),green=new T.Color(0x29ff70);

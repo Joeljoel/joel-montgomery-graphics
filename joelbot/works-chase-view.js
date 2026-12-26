@@ -4,7 +4,7 @@ import {outletMotion} from './transfer-current.js?v=0.1115.0-dev';
 // campaign mode, laid on a pad frame along the coolant catwalk), the burst guard-room door, the hinged
 // rail-edge grating, the transfer pipe's OUT end cap, telescoping grab stages, claw scrapes and wet drips.
 // Reads works-chase.js and greybox breach state only; nothing here decides gameplay.
-import {breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
+import {breakerDrop,fitBreaker,breakerGauge,breakerSlice} from './control-kit.js?v=0.1246.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
@@ -695,7 +695,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       }
       buckets.forEach((ids,i)=>{
         if(!ids.length)return;
-        const mesh=src.clone();mesh.geometry=geo.clone();mesh.geometry.setIndex(ids);
+        const mesh=src.clone();mesh.geometry=breakerSlice(geo,ids);
         if(i===4){mesh.material=mesh.material.clone();lens=mesh.material}
         let piece=parts[i];
         if(!piece){

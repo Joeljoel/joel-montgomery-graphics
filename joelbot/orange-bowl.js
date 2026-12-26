@@ -528,6 +528,10 @@ export async function laceInlet(sleeve,lead,bed,yieldSlice){
   // The raised collars sit on the outside only. Drawn apart, their feet
   // cannot speckle through the lining they rest on.
   const collars=sleeve.clone(false),bands=geo.clone();
+  // Both finished inlet pieces use exactly the same fitted vertex attributes;
+  // only their indices and material differ. Neither piece mutates vertices.
+  if(!Object.keys(geo.morphAttributes).length&&Object.values(geo.attributes).every(a=>!a.isInterleavedBufferAttribute&&a.usage!==T.DynamicDrawUsage))
+    for(const [key,attribute] of Object.entries(geo.attributes))bands.setAttribute(key,attribute);
   bands.setIndex(outside);collars.geometry=bands;collars.name='Inlet collars';
   sleeve.parent.add(collars);
   geo.setIndex(index);
