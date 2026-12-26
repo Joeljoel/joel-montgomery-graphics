@@ -16,7 +16,7 @@ export function indexStaticStone(mesh,maxVertices=100000,minSaved=256000){
 }
 // Explicitly fitted, completed scenery fixtures which are too small for the
 // general stone index threshold. Each has a private immutable vertex buffer.
-export function indexSmallFixed(mesh){
+export function indexSmallFixed(mesh,source){
   const g=mesh?.geometry,p=g?.attributes.position,owner=mesh?.parent;
   if(!owner||!g||!p||g.index||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||
      Object.keys(g.morphAttributes).length||p.count%3)return;
@@ -28,6 +28,22 @@ export function indexSmallFixed(mesh){
     (mesh.name==='Tutorial gate · stone surround'&&p.count===9180)||
     (mesh.userData.outletMasonry===true&&[11964,15420,15348].includes(p.count))||
     (mesh.userData.fixedDetailIndex===true&&[14328,11628,22716,11124].includes(p.count));
+  // Direct bake results only. The hatch animates its parent, never its vertices.
+  const fixture=(source==='Pond hatch door'&&p.count===6300)||
+    (source==='West terrace ironwork'&&p.count===7920)||
+    (source==='Canyon gate frame'&&p.count===11700)||
+    (source==='Pump cabin frame'&&p.count===8064)||
+    (source==='Pump hall roof'&&p.count===5868);
+  if(fixture){
+    if(owner.children.length!==1||owner.children[0]!==mesh||mesh.isInstancedMesh||mesh.isSkinnedMesh||
+       Object.keys(g.attributes).length!==3||['position','normal','color'].some(key=>{
+         const a=g.attributes[key];
+         return !a||a.version||a.usage!==T.StaticDrawUsage||a.itemSize!==3||!(a.array instanceof Float32Array)||a.normalized||a.isInstancedBufferAttribute;
+       }))return;
+    // At most 11,700 corners, inside the sliced builder. Finish before
+    // first upload, keeping the geometry identity and its lazy bounds.
+    return pack(mesh,g,owner,null,50000,null,false,true).catch(error=>console.warn('Keep original fixture bake',error));
+  }
   if(!allowed)return;
   const trace=globalThis.__assetTrace;if(trace)trace.pending++;
   tail=tail.then(()=>pack(mesh,g,owner,null,100000)).catch(error=>console.warn('Keep original fixed fixture',error)).finally(()=>{if(trace)trace.pending--});
@@ -83,7 +99,7 @@ export function compactSettledTerrain(mesh,root){
   tail=tail.then(()=>pack(mesh,g,owner,root,120000,i,true)).catch(error=>console.warn('Keep original terrain',error)).finally(()=>{if(trace)trace.pending--});
   return tail.then(()=>mesh.geometry!==g);
 }
-async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,referencedOnly=false){
+async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,referencedOnly=false,freshBake=false){
   const N=g.attributes.position.count,attrs=Object.entries(g.attributes),versions=attrs.map(([,a])=>a.version);
   const sourceVersion=sourceIndex?.version;
   const cells=root?root.children.map(cell=>({cell,geo:cell.geometry,index:cell.geometry.index,version:cell.geometry.index?.version})):null;
@@ -100,7 +116,7 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
   const A=attrs.map(([key,a])=>({key,a,raw:new (rawType(a.array))(a.array.buffer,a.array.byteOffset,a.array.length),stride:a.itemSize}));
   let clock=performance.now();
   async function slice(){await pause();clock=performance.now();return valid()}
-  if(!await slice())return;
+  if(!freshBake&&!await slice())return;
   // Direct index reads only when the standard non-normalized accessor
   // is exactly the underlying unsigned integer element.
   const rawIndex=i=>i&&!i.isInterleavedBufferAttribute&&!i.normalized&&i.itemSize===1&&
@@ -116,7 +132,7 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
     }
   }
   let size=1;while(size<N*1.5)size<<=1;
-  const table=new Int32Array(size),rep=new Uint32Array(N),ix=new Uint32Array(N);let n=0;
+  const table=new Int32Array(size),rep=new Uint32Array(N),ix=freshBake?new Uint16Array(N):new Uint32Array(N);let n=0;
   // Most fixed mesh bakes are three Float32 vec3 streams. Preserve the
   // existing attribute order, raw words, FNV operations and collision checks,
   // but avoid generic attribute/stride iteration for this exact layout.
@@ -125,7 +141,7 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
   const triple=(A.length===3||masked)&&A.slice(0,3).every(({raw,stride})=>raw instanceof Uint32Array&&stride===3);
   const P=triple?A[0].raw:null,Q=triple?A[1].raw:null,U=triple?A[2].raw:null,M=masked?A[3].raw:null;
   for(let v=0;v<N;v++){
-    if(v%512===0&&performance.now()-clock>=4&&!await slice())return;
+    if(v%512===0&&!freshBake&&performance.now()-clock>=4&&!await slice())return;
     if(used&&!used[v])continue;
     let hash=2166136261;
     if(triple){
@@ -151,12 +167,13 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
   }
   const before=A.reduce((s,{a})=>s+a.array.byteLength,0)+(sourceIndex?.array.byteLength??0),after=A.reduce((s,{a})=>s+n*a.itemSize*a.array.BYTES_PER_ELEMENT,0)+(sourceIndex?.count??N)*(n<=65536?2:4);
   if(before-after<minSaved||!valid())return;
-  if(!await slice())return;
-  const next=new T.BufferGeometry();next.name=g.name;next.userData={...g.userData};
+  if(!freshBake&&!await slice())return;
+  const next=freshBake?null:new T.BufferGeometry(),prepared=freshBake?{}:null;
+  if(next){next.name=g.name;next.userData={...g.userData}}
   for(const {key,a,raw,stride} of A){
     const copy=new a.array.constructor(n*a.itemSize),dst=new (rawType(copy))(copy.buffer);
     for(let i=0;i<n;i++){
-      if(i%512===0&&performance.now()-clock>=4&&!await slice())return;
+      if(i%512===0&&!freshBake&&performance.now()-clock>=4&&!await slice())return;
       const j=rep[i]*stride,k=i*stride;
       if(stride===3){dst[k]=raw[j];dst[k+1]=raw[j+1];dst[k+2]=raw[j+2]}
       else if(stride===1)dst[i]=raw[j];
@@ -179,7 +196,14 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
       }
       if(exact){data=bytes;normalized=true;}
     }
-    const attr=new T.BufferAttribute(data,a.itemSize,normalized);attr.name=a.name;attr.usage=a.usage;attr.gpuType=a.gpuType;next.setAttribute(key,attr);
+    const attr=new T.BufferAttribute(data,a.itemSize,normalized);attr.name=a.name;attr.usage=a.usage;attr.gpuType=a.gpuType;
+    if(freshBake)prepared[key]=attr;else next.setAttribute(key,attr);
+  }
+  if(freshBake){
+    const index=new T.BufferAttribute(ix,1);
+    if(!valid())return;
+    g.attributes=prepared;g.setIndex(index);
+    return;
   }
   if(sourceIndex){
     const ids=new (n<=65536?Uint16Array:Uint32Array)(sourceIndex.count);

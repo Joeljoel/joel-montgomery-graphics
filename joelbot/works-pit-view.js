@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1295.0-dev-public';
 
 // Machinery pit under the Filter Works east room. Room-local coordinates.
 // Three tiers from perimeter.pit.bays: raised press and gear shelves on open

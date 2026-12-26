@@ -3,7 +3,7 @@ import {ROCK,stoneSkin,bakeStone,rockPart} from './splash-sandstone.js?v=0.685.0
 import {pavingUV} from './sandstone-paving.js?v=0.655.0-dev';
 import {wheelEastRock} from './wheel-east-rock.js?v=0.801.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {indexStaticStone} from './exact-static-index.js?v=0.1079.0-dev';
+import {indexStaticStone,indexSmallFixed} from './exact-static-index.js?v=0.1295.0-dev-public';
 import {group,part,box,rod,bake} from './models.js?v=0.10.0';
 
 function matte(g){
@@ -64,7 +64,7 @@ function ironwork(parent,exit){
     box(hinge,iron,s*.158,1.38,L-.154,.02,.108,.045);
   }
   const bolt=box(parent,0xb78d52,exit.pivot[0],exit.pivot[1]+1.49,exit.pivot[2]+L,.09,.09,.35);
-  matte(fixed);matte(hinge);
+  indexSmallFixed(matte(fixed),'West terrace ironwork');matte(hinge);
   return ()=>{
     const open=!!exit.door.broken;
     hinge.rotation.y=open?Math.PI/2:0;
@@ -98,12 +98,25 @@ function paving(parent,ld,cut,cn,pavers){
   const mat=pavers.material.clone();
   mat.name='West sandstone';
   mat.polygonOffset=true;mat.polygonOffsetFactor=-1;mat.polygonOffsetUnits=-4;mat.side=T.DoubleSide;
-  mat.vertexColors=false;mat.color.multiply(new T.Color(0xe7b482));
-  const P=[],uv=[];
-  function add(geo){
-    const {position:p,normal:n}=geo.attributes;
+  mat.vertexColors=true;mat.color.multiply(new T.Color(0xe7b482));
+  const P=[],uv=[],index=[];
+  function add(geo,landing=false){
+    const {position:p,normal:n}=geo.attributes,flat=new Map();
     for(let i=0;i<p.count;i++){
+      // Spend only the buried underside of the entry slab on the sill. Keep
+      // the perimeter returns, the side walls and every stair face intact.
+      if(landing&&i%3===0&&n.getY(i)<-.99&&[i,i+1,i+2].every(j=>p.getX(j)>40&&p.getZ(j)<-21)){
+        i+=2;continue;
+      }
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      // Flat caps share their corners so the colour stream fits in the
+      // original batch budget. The arrises still have separate normals.
+      if(Math.abs(n.getY(i))===1){
+        const key=x+','+y+','+z;
+        if(flat.has(key)){index.push(flat.get(key));continue}
+        flat.set(key,P.length/3);
+      }
+      index.push(P.length/3);
       P.push(x,y,z);
       if(Math.abs(n.getY(i))>.6)uv.push(...pavingUV(x,z));
       else uv.push(...pavingUV(x*n.getZ(i)-z*n.getX(i),19.72-y));
@@ -112,7 +125,7 @@ function paving(parent,ld,cut,cn,pavers){
   }
   function slab(outline,base,top){
     const shape=new T.Shape(outline.map(([x,z])=>new T.Vector2(x,-z)));
-    add(new T.ExtrudeGeometry(shape,{bevelEnabled:false,depth:top-base}).rotateX(-Math.PI/2).translate(0,base,0));
+    add(new T.ExtrudeGeometry(shape,{bevelEnabled:false,depth:top-base}).rotateX(-Math.PI/2).translate(0,base,0),outline===ld.outline);
   }
   for(let i=0;i<ld.N;i++)slab([...ld.riser(i),...ld.riser(i+1.03).reverse()],19.6,ld.top(i));
   slab(ld.outline,19.6,ld.h);
@@ -152,18 +165,73 @@ function paving(parent,ld,cut,cn,pavers){
     }
   }
   margins[1].push(...foot.east.slice(1));
-  // Grade the last course across the joint, matching the angled timber sill.
-  const [south,north]=margins;
-  const apron=[...south.slice(0,13).reverse(),...north.slice(0,13),[54,J.z0],[54,J.z1]];
-  const face=new T.ShapeGeometry(new T.Shape(apron.map(([x,z])=>new T.Vector2(x,-z)))).toNonIndexed();
-  const v=face.attributes.position;
-  for(let i=0;i<v.count;i++){
-    const x=v.getX(i),z=-v.getY(i);
-    P.push(x,grade(x,z),z);uv.push(...pavingUV(x,z));
+  // The posts start .8 m into the bridge. Only the cheeks run out that
+  // far. Across the walk the stone stops at the first cedar bevel.
+  const [south,north]=margins,W=span.half,colors=new Array(P.length).fill(255);
+  const at=(u,v,h)=>[span.a[0]+u*span.ux-v*span.uz,span.a[1]+u*span.uz+v*span.ux,h];
+  const tint=new T.Color();
+  function face(points,col=0xffffff){
+    const start=P.length/3;
+    tint.setHex(col);
+    for(const [x,z,y=grade(x,z),tile=pavingUV(x,z)] of points){
+      P.push(x,y,z);uv.push(...tile);
+      colors.push(Math.round(255*tint.r),Math.round(255*tint.g),Math.round(255*tint.b));
+    }
+    for(let i=2;i<points.length;i++)index.push(start,start+i-1,start+i);
   }
-  face.dispose();
+  function field(path){
+    const plan=path.map(([x,z])=>new T.Vector2(x,-z));
+    for(const tri of T.ShapeUtils.triangulateShape(plan,[]))face(tri.map(i=>path[i]));
+  }
+  // Fan the cuts out to the two different tangents of the plaza. The
+  // last running bond and the dressed stones share the same curved seam.
+  const nCut=6,sCut=7;
+  const back=[north[nCut],at(-1.47,-1.83),at(-1.59,-1.06),at(-1.62,-.43),
+    at(-1.57,.42),at(-1.42,1.15),at(-1.16,1.98),south[sCut]];
+  const front=[-W,-1.59,-.94,-.4,.38,1.02,1.61,W+.24].map(v=>at(-.22,v));
+  field([...south.slice(sCut+1,13).reverse(),...back.slice().reverse(),...north.slice(nCut+1,13),[54,J.z0],[54,J.z1]]);
+  const blocks=[0xe8c096,0xffefd2,0xeecba8,0xfff8de,0xf5d9b5,0xe6b88e,0xffe8c3];
+  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  for(const [i,tone] of blocks.entries()){
+    // Keep each block inside one existing sandstone swatch. Bed the
+    // bevels in a narrow dark joint, shallower over the level plaza.
+    function ring(end,side,recess){
+      return [[end,side],[end,1-side],[1-end,1-side],[1-end,side]].map(([t,s])=>{
+        const [x,z]=mix(mix(back[i],back[i+1],s),mix(front[i],front[i+1],s),t);
+        const depth=recess ? .0015+.0017*t : 0;
+        return [x,z,grade(x,z)-depth,pavingUV(i*1.8+.1+1.6*t,.1+.92*s)];
+      });
+    }
+    const edge=ring(0,0,false),bed=ring(.017,.023,true),top=ring(.047,.071,false);
+    for(let j=0;j<4;j++){
+      const k=(j+1)%4;
+      face([edge[j],edge[k],bed[k],bed[j]],0x99684b);
+      face([bed[j],bed[k],top[k],top[j]],[0xd49668,0xfff9ec,0xffe7ae,0xc78a60][j]);
+    }
+    face(top,tone);
+  }
+  // Recessed iron expansion strip with a brass arris. Turn the ends
+  // into the original curved verges. The lip tucks under the plank.
+  const y=span.profile(0);
+  const profile=[[-.196,y-.005,0x603e2b],[-.17,y+.003,0x3f9dad],
+    [-.082,y+.003,0x247b96],[-.041,y+.003,0xffbf49],[-.017,y,0x286781],[.008,y-.025,0x443733]];
+  const left=[front[0]],right=[front.at(-1)];
+  for(const [u,h,col] of profile){
+    const a=at(u,-W,h),b=at(u,W+.24*Math.min(1,(.008-u)/.125),h);
+    const row=left.length===1?front:[left.at(-1),right.at(-1)];
+    face([a,...row,b].map(p=>[...p,pavingUV(.9,.5)]),col);
+    left.push(a);right.push(b);
+  }
+  // Each cheek shares every edge of the folded strip. Keep the short
+  // collinear cuts out of the plan triangulator.
+  for(const [path,end,v,last] of [[north,left,-W,nCut],[south,right,W,sCut]]){
+    field([...path.slice(3,last+1),end[0]]);
+    face([path[3],...(v<0?end:end.slice().reverse())]);
+    field([...path.slice(0,4),end.at(-1),toe(v)]);
+  }
   const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(P,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
+  geo.setAttribute('position',new T.Float32BufferAttribute(P,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setAttribute('color',new T.Uint8BufferAttribute(colors,3,true));geo.setIndex(index);geo.computeVertexNormals();
   part(parent,geo,mat).castShadow=false;
   // Chamfered limestone noses swept along the same curves used to define the steps.
   const trim=group(parent);

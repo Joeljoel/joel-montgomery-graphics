@@ -1,6 +1,6 @@
 import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
 import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1199.0-dev';
-import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
+import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.1295.0-dev-public';
 import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1095.0-dev';
 import {staffCorner,staffCornerBloom} from './staff-corner-bloom.js?v=0.907.0-staffcorner1';
 import {cornerTrail,cornerTrailGeometry} from './palm-corner-trails.js?v=0.917.0-dev';
@@ -161,10 +161,21 @@ export function cliffGarden(root){
           // All legacy rock and foliage remain intact until this atomic swap.
           for(const entry of indices){
             const {mesh,g,replacement,ids}=entry;
-            if(replacement){mesh.geometry=replacement;g.dispose();if([65892,44982,14988].includes(replacement.attributes.position.count))indexStaticStone(mesh)}
-            else g.setIndex(ids);
-            if(mesh.name==='Sandstone · Palm planted cliffs and garden retaining ledges'&&
-               (mesh.geometry.index?.count??mesh.geometry.attributes.position.count)===44982)tightStaticFrustum(mesh);
+            const palmWall=mesh.name==='Sandstone · Palm planted cliffs and garden retaining ledges';
+            if(replacement){
+              mesh.geometry=replacement;g.dispose();
+              const count=replacement.attributes.position.count;
+              if(palmWall&&count===65892){
+                // Palm Court wall behind the raft intake. With no cells this queues
+                // the same pack and lets us reuse its box after the geometry swap.
+                indexStaticStoneBatch(mesh,null)?.then(()=>{
+                  const packed=mesh.geometry;
+                  if(mesh.parent===root&&!mesh.castShadow&&packed?.index?.count===65892&&packed.attributes.position.count===25518)
+                    tightStaticFrustum(mesh,true);
+                });
+              }else if([65892,44982,14988].includes(count))indexStaticStone(mesh);
+            }else g.setIndex(ids);
+            if(palmWall&&(mesh.geometry.index?.count??mesh.geometry.attributes.position.count)===44982)tightStaticFrustum(mesh);
           }
           root.add(...foliage);
           // The settled opaque cliff plants are stationary. Keep complete

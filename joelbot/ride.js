@@ -1,4 +1,4 @@
-import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1295.0-dev-public';
 import * as T from './vendor/three.module.min.js';
 import {part,group,box,ring,rod,bake,tube} from './models.js?v=0.10.0';
 

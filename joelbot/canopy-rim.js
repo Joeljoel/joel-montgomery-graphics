@@ -1,5 +1,5 @@
 import {shellBakeSteps} from './shell-bake-steps.js?v=0.1127.0-dev';
-import {indexStaticStone} from './exact-static-index.js?v=0.918.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1295.0-dev-public';
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {southRock,line,crest} from './canopy-south-rock.js?v=0.955.0-canopysouth';

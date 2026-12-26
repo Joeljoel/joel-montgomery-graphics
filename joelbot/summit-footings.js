@@ -1,5 +1,5 @@
 import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
-import {compactSettledTerrain} from './exact-static-index.js?v=0.1196.0-dev';
+import {compactSettledTerrain} from './exact-static-index.js?v=0.1295.0-dev-public';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {cradleBounds,makeBlockedRay} from './cradle-bounds.js?v=0.891.0-dev';
 import {tuckGapEnd} from './wheel-east-rock.js?v=0.801.0-dev';

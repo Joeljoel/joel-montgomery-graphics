@@ -4,7 +4,7 @@
 // Visual only. The front and both sides stay open for boarding and dismounting.
 import * as T from './vendor/three.module.min.js';
 import {part,box,rod,bake} from './models.js?v=0.10.0';
-import {deckMarks} from './world.js?v=0.1120.0-worldA-rail1163-power1228-accessors1235';
+import {deckMarks} from './world.js?v=0.1295.0-dev-public';
 
 const navy=0x103866,cream=0xfff3d8,amber=0xffbd22;
 

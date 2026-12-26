@@ -5,6 +5,7 @@ import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788
 import {spatialBatch,spatialBatchSteps,staticSpatialBatchSteps,retireSpatialBatch,chooseSpatialBatches,staticSpatialBatch,staticSpatialBatchSliced,staticInstanceBatch} from './spatial-batch.js?v=0.1199.0-dev';
 import {shellSpatialBatch} from './shell-spatial.js?v=0.984.0-dev';
 import {pondSpineOccluders,tutorialRockOccluders,tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
+import {reedwaterRanges} from './reedwater-ranges.js?v=0.1295.0-dev-public';
 import {tunnelLight,stripLights} from './summit-light.js?v=0.1194.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
@@ -16,7 +17,7 @@ import {hubSplashView} from './hub-splash-view.js?v=0.1202.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.1272.0-dev-public';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.1061.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
-import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1199.0-dev';
+import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1295.0-dev-public';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {shellBakeSteps} from './shell-bake-steps.js?v=0.1127.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.685.0-dev';
@@ -32,22 +33,22 @@ import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.802.0-dev';
 import {wheelWestRock} from './wheel-west-rock.js?v=0.953.0-wheelrear';
 import {wheelRearRock} from './wheel-rear-rock.js?v=0.953.0-wheelrear';
-import {westTerrace} from './west-terrace.js?v=0.1203.0-dev';
+import {westTerrace} from './west-terrace.js?v=0.1295.0-dev-public';
 import {openingCast} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
 import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1179.0-filmB';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge,breakerSlice} from './control-kit.js?v=0.1246.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1135.0-dev';
 import {waterOutlet} from './water-burst.js?v=0.1171.0-dev';
 import {fitOutletCollar} from './gap-outlet-collar.js?v=0.1124.0-dev';
-import {worksPitView} from './works-pit-view.js?v=0.1095.0-dev';
+import {worksPitView} from './works-pit-view.js?v=0.1295.0-dev-public';
 import {worksUpperWallSteps} from './works-upper-wall.js?v=0.1131.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.1115.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.1176.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.1246.0-dev-accessors1236';
-import {dressSummit} from './summit-footings.js?v=0.1216.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.1295.0-dev-public';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {palmNook} from './palm-nook.js?v=0.913.0-dev';
-import {palmGardenBuild} from './palm-garden.js?v=0.1202.0-dev';
+import {palmGardenBuild} from './palm-garden.js?v=0.1295.0-dev-public';
 import {palmPlanter} from './palm-planter.js?v=0.810.0-dev';
 import {palmLawnSteps,raftKerb} from './palm-lawn.js?v=0.1133.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.1250.0-dev';
@@ -57,7 +58,7 @@ import {summitModelSteps,bowlJets,laceInlet} from './orange-bowl.js?v=0.1247.0-d
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.987.0-dev';
 import {archRock} from './canopy-arch-rock.js?v=0.1199.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.1071.0-dev';
-import {canopyRimSteps,rimSection} from './canopy-rim.js?v=0.1128.0-dev';
+import {canopyRimSteps,rimSection} from './canopy-rim.js?v=0.1295.0-dev-public';
 import {turnRock} from './canopy-turn-rock.js?v=0.1126.0-eastturn1';
 import {terraceRock} from './canopy-south-rock.js?v=0.955.0-canopysouth';
 import {canyonFloor} from './canyon-ridge.js?v=0.1199.0-dev';
@@ -78,9 +79,9 @@ import {palmHorizon} from './palm-horizon.js?v=0.539.0-dev';
 import {beachStone} from './beach-stone.js?v=0.491.0-dev';
 import {trailStone} from './trail-stone.js?v=0.491.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.491.0-dev';
-import {openingMontage} from './opening-montage.js?v=0.1152.0-dev-style1161-hull1162';
+import {openingMontage} from './opening-montage.js?v=0.1295.0-dev-public';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1274.0-dev';
-import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.1152.0-dev';
+import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt} from './palm-feed.js?v=0.1295.0-dev-public';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.1199.0-dev';
 import {raftPanels,INSET} from './raft-panels.js?v=0.1241.0-dev';
@@ -109,24 +110,24 @@ import {pondNose} from './pond-nose.js?v=0.1222.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1058.0-dev';
-import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1249.0-dev';
+import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1295.0-dev-public';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
-import {tutorialGateView} from './tutorial-gate-view.js?v=0.1214.0-dev';
+import {tutorialGateView} from './tutorial-gate-view.js?v=0.1295.0-dev-public';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.1141.0-dev';
 import {tutorialRockSliced} from './tutorial-rock.js?v=0.1141.0-dev';
 import {pressCasing,crusherDressing,crusherBushings} from './works-press-casing.js?v=0.1008.0-dev';
 import {intakeHousing} from './works-intake-housing.js?v=0.997.0-dev';
 import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
-import {palmRidgeSteps} from './palm-ridge.js?v=0.1169.0-dev';
+import {palmRidgeSteps} from './palm-ridge.js?v=0.1295.0-dev-public';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev-style1161-hull1162';
 import {crowdView,viewCamera} from './crowd.js?v=0.1263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.1274.0-dev-patrol';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
-import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1120.0-dev-rail1163-power1228-accessors1235';
-import {palm,sunWheelFrame} from './world.js?v=0.1120.0-worldA-rail1163-power1228-accessors1235';
-import {sunWheelCars} from './wheel-cars.js?v=0.1283.0-dev-public';
+import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1295.0-dev-public';
+import {palm,sunWheelFrame} from './world.js?v=0.1295.0-dev-public';
+import {sunWheelCars} from './wheel-cars.js?v=0.1295.0-dev-public';
 
 
 
@@ -2200,8 +2201,15 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       // Their whole source geometry remains the adaptive fallback.
       for(const [name,count,size] of [["Shoals_route",105402,32],["Canopy_east",86400,32],["Planting_east",80043,24],["Planting_west",79188,16]]){
         const m=root.getObjectByName(name);
-        if(m?.parent===root&&m.geometry.index?.count===count&&!m.castShadow)
-          void staticSpatialBatchSliced(m,size,"Reedwater settled cells");
+        if(m?.parent===root&&m.geometry.index?.count===count&&!m.castShadow){
+          const ready=staticSpatialBatchSliced(m,size,"Reedwater settled cells");
+          if(name==='Canopy_east')void ready.then(cells=>cells?.children.forEach(reedwaterRanges));
+        }
+      }
+      // Measure only final, stationary index streams. Keep the existing whole/cell decision.
+      for(const m of meshes){
+        if(performance.now()-started>=5)await slice('range bounds');
+        if(m.parent===root)reedwaterRanges(m);
       }
 
     })().catch(error=>{if(trace)trace.failures.push({name:'Reedwater staged install',error:String(error).slice(0,120)});console.warn('Keeping procedural Reedwater',error)})
@@ -2271,7 +2279,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   yield;const door=group(live,chuteX,mouth.y+.46,mouth.z+.12);
   yield;for(let i=0;i<7;i++)box(door,i%2?0x748ca0:steel,0,(i-3)*.34,0,3.05,.33,.14,.035);
   yield;const beacon=ball(live,amber,chuteX,mouth.y+2.6,mouth.z,.23,.29,.23);
-  yield;bake(hatch);yield;bake(door);
+  yield;bake(hatch);yield;indexSmallFixed(bake(door),'Pond hatch door');
   function updateHatch(){
     const {age,released}=R.encounter;
     const open=released?Math.min(1,age/.5,Math.max(0,(2.4-age)/.55)):0;
@@ -8034,6 +8042,7 @@ function hallFinishes(room,bays){
     const m=bake(g);
     m.material=new T.MeshBasicMaterial({vertexColors:true});
     m.castShadow=m.receiveShadow=false;
+    if(g===roof)indexSmallFixed(m,'Pump hall roof');
     if(m.geometry.attributes.position.count===11124){m.userData.fixedDetailIndex=true;indexSmallFixed(m);}
   }
   const roof=group(room);
@@ -8345,7 +8354,7 @@ function controlCabin(g,live,legacy){
   serviceBay(69,-6.5,Math.PI,9,true);
   serviceBay(57,-6.5,Math.PI,4);
   // Bake after all the pane runs have contributed their steelwork.
-  return {pane,glass,finish(){bake(frame).castShadow=false}};
+  return {pane,glass,finish(){const m=bake(frame);m.castShadow=false;indexSmallFixed(m,'Pump cabin frame')}};
 }
 
 // The header and its six tees are fixed. Leave the middle of the gallery
@@ -9805,7 +9814,7 @@ function canyonGateView(live,d){
     const panel=part(root,new T.PlaneGeometry(10.8,2.7),sign,0,18.05,hinge+side*1.92);
     panel.rotation.y=side<0?Math.PI:0;panel.castShadow=false;
   }
-  bake(fixed);
+  indexSmallFixed(bake(fixed),'Canyon gate frame');
   const sw=C.switch,socket=group(live,sw.x-d.origin,sw.y,sw.z);
   socket.rotation.y=Math.PI/2;socket.scale.setScalar(1.18);
   const flip=rocker(socket,{x:0,z:0},false);
