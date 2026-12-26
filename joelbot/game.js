@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1254.0-dev';
+const buildVersion='0.1260.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -917,6 +917,7 @@ function updatePlazaStarter(e,dt,pack){
   if(e.alert)return;
   const stride=Math.min(distance,dt*(e.hunting?starterPace[e.kind]??5.1:3.05));
   let nx=e.x+dx*stride/distance,nz=e.z+dz*stride/distance;
+  let sideClear=false;
   if(e.hunting&&!next&&range>1.3){
     // Pass on open ground, with a deterministic choice of side. Narrow
     // walkways continue to use the same fitted route and step clearance.
@@ -924,10 +925,10 @@ function updatePlazaStarter(e,dt,pack){
     if(neighbor){
       const side=(e.group-neighbor.group||e.bit-neighbor.bit)<0?-1:1;
       const x=nx+side*dz/distance*dt*1.45,z=nz-side*dx/distance*dt*1.45;
-      if(walk(e.x,e.z,x,z)){nx=x;nz=z}
+      if(walk(e.x,e.z,x,z)){nx=x;nz=z;sideClear=true}
     }
   }
-  if(!walk(e.x,e.z,nx,nz)){
+  if(!sideClear&&!walk(e.x,e.z,nx,nz)){
     if(e.returning&&waterClock>=evac.nextRoute){
       if(route(e,{x:homeX,z:homeZ},'return'))evac.nextRoute=waterClock+.095;
     }else if(e.hunting&&e.starterIndirect)e.goal=null;

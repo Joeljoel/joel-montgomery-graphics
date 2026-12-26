@@ -1435,8 +1435,11 @@ null].map((spot,i,spots)=>{
   const ridgePlan=pondRidgePlan();
   const ridgePart=(outline,[cx,cz],extra)=>{
     const w=2*Math.max(...outline.map(q=>Math.abs(q[0]-cx))),deep=2*Math.max(...outline.map(q=>Math.abs(q[1]-cz)));
+    // Fixed ridge and landing outlines. Retain the bounds and exact ray crossings,
+    // visiting only edges in the probe's Z band.
+    const inside=polygonBands(outline,.25);
     return {x:origin+cx,z:cz,w,d:deep,footprintBox:true,h:22,kind:'isle',pondPart:true,noClimb:true,demo:true,outline,
-      contains:(X,Z)=>Math.abs(X-origin-cx)<=w/2&&Math.abs(Z-cz)<=deep/2&&inPoly(outline,X-origin,Z),...extra};
+      contains:(X,Z)=>Math.abs(X-origin-cx)<=w/2&&Math.abs(Z-cz)<=deep/2&&inside(X-origin,Z),...extra};
   };
   const lowLanding=ridgePart(ridgePlan.landing,ridgePlan.low,{thickness:3.5,radius:2.7});
   const pondRidge=ridgePart(ridgePlan.hill,ridgePlan.middle,{h:22+ridgePlan.rise,thickness:3.5+ridgePlan.rise,
@@ -3175,7 +3178,7 @@ null].map((spot,i,spots)=>{
     for(const b of [deck,f2,land,f1]){platforms.splice(platforms.indexOf(b),1);platforms.unshift(b)}
   }
   orange.pad=bed(-58,63,25,25,9.5,'landing');
-  canyonGateway(d,bed,shaped,CZ,inPoly);
+  canyonGateway(d,bed,shaped,CZ,polygonBands);
   // Trail-level turf meets the upper meadow toe and stops inside the Canyon ridge.
   const lawnEdge=[[-164,12],[-150,12],[-150,17],[-110,17],[-110,5],[-52,5],[-52,26],[-49,26],
     ...d.canyon.north.slice(0,12).reverse().map(([x,z])=>[x,z])];
@@ -4170,7 +4173,7 @@ null].map((spot,i,spots)=>{
   const edge=[[75,-35],[84,-35],[88,-28],[91,-27],[98,-32.6],[106,-39.3],
     [114,-46],[117,-46],[118,-43],[115,-40],[105,-31],[97,-24],[90,-18],
     [86,-15],[79,-16],[74,-21],[73,-26],[73,-32]];
-  const pier=canopy.pier=shaped(95.5,-30.5,45,31,22.6,'canopyPlank',(x,z)=>inPoly(edge,x,z),.44);
+  const pier=canopy.pier=shaped(95.5,-30.5,45,31,22.6,'canopyPlank',polygonBands(edge),.44);
   pier.guards=[];
   // Leave the west bridge throat, north walk and bank side open.
   for(let i=6;i<16;i++){
@@ -7807,7 +7810,7 @@ function pressureLine(w,d,block){
 
 // Canyon Passage landing. u runs from the plaza centre out to the pad,
 // v across the opening. The renderer uses the same frame and hinge angle.
-function canyonGateway(d,bed,shaped,hubZ,inPoly){
+function canyonGateway(d,bed,shaped,hubZ,polygonBands){
   const boundedTerrainShape=(...args)=>{const b=shaped(...args);b.footprintBox='authored-terrain-bounds';return b};
   const O=d.origin,pad=d.orange.pad,D=Math.hypot(pad.x-O,pad.z-hubZ);
   const nx=(pad.x-O)/D,nz=(pad.z-hubZ)/D;
@@ -7845,7 +7848,7 @@ function canyonGateway(d,bed,shaped,hubZ,inPoly){
   const fan=gate.fan=[...north.slice(6),point(61,-7.3),...toe,...outer.slice(1,-1)];
   // The original pad remains the launch and save target. A shaped slab
   // extends its support without changing the pad's centre or dimensions.
-  gate.ground=shaped(-68,60,76,72,pad.h,'canyon',(x,z)=>inPoly(fan,x,z));
+  gate.ground=shaped(-68,60,76,72,pad.h,'canyon',polygonBands(fan));
   function border(line,r){
     for(let i=1;i<line.length;i++){
       const [x,z,h]=line[i-1],[X,Z,H]=line[i],dx=X-x,dz=Z-z,l=dx*dx+dz*dz;

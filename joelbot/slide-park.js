@@ -536,18 +536,25 @@ function attachSupply(park){
     const nodes=park.rope,last=nodes.length-1,link=cableLength/last;
     if(last<1)return;
     const tip=nodes[last];
+    // Pond terrain is fixed throughout this call. Reuse a height only
+    // for the identical horizontal point, even when pins reset a link.
+    const samples=ground?new Float64Array(last*3):null;
     // Contacts first, from where the end is now; the nodes they cover are laid on the route.
     const legs=updateWraps(end);
     const pins=legs?wrapPins(legs,link).slice(0,last-1):[];
     const pin=()=>pins.forEach((q,i)=>{const n=nodes[i+1];n.x=n.px=q.x;n.z=n.pz=q.z;n.y=n.py=q.y});
     for(let i=1;i<last;i++){
-      const n=nodes[i],damp=n.y<(ground?ground(n.x,n.z):floor)+.11?.85:.987;
+      const n=nodes[i],h=ground?ground(n.x,n.z):floor,damp=n.y<h+.11?.85:.987;
+      if(samples){samples[3*i]=n.x;samples[3*i+1]=n.z;samples[3*i+2]=h}
       const {x,y,z}=n;
       n.x+=(x-n.px)*damp;n.z+=(z-n.pz)*damp;n.y+=(y-n.py)*.975-18*dt*dt;
       n.px=x;n.py=y;n.pz=z;
     }
     Object.assign(tip,{x:end.x,y:end.y,z:end.z});
     pin();
+    // Each internal node is independent between the length sweep and pin(). Keep
+    // the same obstacle order, but read each circle once per sweep.
+    const obstacles=!posts.length?blockers:!blockers.length?posts:posts.concat(blockers);
     for(let k=0;k<20;k++){
       for(let j=0;j<last;j++){
         const i=k%2?last-1-j:j,a=nodes[i],b=nodes[i+1];
@@ -561,21 +568,24 @@ function attachSupply(park){
       for(let i=1;i<last;i++){
         const n=nodes[i];
         if(ground){
-          const h=ground(n.x,n.z);
+          const at=3*i;
+          if(!Object.is(samples[at],n.x)||!Object.is(samples[at+1],n.z)){
+            samples[at]=n.x;samples[at+1]=n.z;samples[at+2]=ground(n.x,n.z);
+          }
+          const h=samples[at+2];
           // A link swinging into a sheer side stops there. Only a link from above lands on top.
           if(h-n.y>.45&&ground(n.px,n.pz)<h-.45){n.x=n.px;n.z=n.pz;n.y=Math.max(floor+.075,n.y)}
           else n.y=Math.max(h+.075,n.y);
         }else n.y=Math.max(floor+.075,n.y);
-        for(const b of posts){
-          const dx=n.x-b.x,dz=n.z-b.z,d2=dx*dx+dz*dz;
-          if(d2<(b.r+.09)**2){
-            const s=(b.r+.09)/Math.sqrt(d2||.0001);
-            n.x=b.x+dx*s;n.z=b.z+dz*s;
+      }
+      for(let j=0;j<obstacles.length;j++){
+        const b=obstacles[j],bx=b.x,bz=b.z,r=b.r+.09,r2=r**2;
+        for(let i=1;i<last;i++){
+          const n=nodes[i],dx=n.x-bx,dz=n.z-bz,d2=dx*dx+dz*dz;
+          if(d2<r2){
+            const s=r/Math.sqrt(d2||.0001);
+            n.x=bx+dx*s;n.z=bz+dz*s;
           }
-        }
-        for(const b of blockers){
-          const dx=n.x-b.x,dz=n.z-b.z,d2=dx*dx+dz*dz;
-          if(d2<(b.r+.09)**2){const s=(b.r+.09)/Math.sqrt(d2||.0001);n.x=b.x+dx*s;n.z=b.z+dz*s}
         }
       }
       pin();
@@ -588,7 +598,7 @@ function attachSupply(park){
       // Explicit blockers: the taut route through the ordered contacts, arcs included.
       used=wrapUsed(legs);
       const o=legs[park.wraps.length][0];prev={x:o.x,y:reelCentre.y,z:o.z};
-    }else for(let i=1;i<last;i++){
+    }else if(posts.length)for(let i=1;i<last;i++){
       const n=nodes[i];
       if(posts.some(b=>near(n,b)<b.r+.14)){
         used+=near(prev,n);prev=n;
