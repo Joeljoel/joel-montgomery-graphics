@@ -2061,7 +2061,7 @@ null].map((spot,i,spots)=>{
   }
   // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.pending||bruiser.cleanup||undefined,scrubSurvivors:bruiser.cleanup?bruiser.remaining:undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?3:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,splashComplete:landComplete||undefined,coins:coinMask()||undefined,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),enemies:d.roster?.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
+  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.retryPending||undefined,scrubSurvivors:bruiser.cleanup&&bruiser.remaining||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?3:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,splashComplete:landComplete||undefined,coins:coinMask()||undefined,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),enemies:d.roster?.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -2399,7 +2399,7 @@ null].map((spot,i,spots)=>{
           healthUpgrade=s.healthUpgrade===true;shopGreeted=s.shopGreeted===true;roll=s.enemies;
           terraceGreeted=s.terraceGreeted===true;healthRegen=s.healthRegen===true;
           regenAvailable=healthRegen||s.regenAvailable===true;
-          evac.restore(s.plazaDefeats,s.scrubPending===true&&!s.pumps&&!s.cable&&!s.staffGate&&!s.gondola&&['entry','hub'].includes(s.stop),s.scrubSurvivors,s.plazaGroups,s.plazaRoster);openingComplete=s.openingComplete===true||evac.offline;stop=s.stop;d.pumps=s.pumps;gapLevel=s.gapLevel;palm.clear.cancel();d.canyon.restore(s.canyonGate,s.canyonVisited);
+          evac.restore(s.plazaDefeats,s.scrubPending===true&&s.scrubSurvivors!==0&&!s.pumps&&!s.cable&&!s.staffGate&&!s.gondola&&['entry','hub'].includes(s.stop),s.scrubSurvivors,s.plazaGroups,s.plazaRoster);openingComplete=s.openingComplete===true||evac.offline;stop=s.stop;d.pumps=s.pumps;gapLevel=s.gapLevel;palm.clear.cancel();d.canyon.restore(s.canyonGate,s.canyonVisited);
           // A started reveal is already consumed. Older saves have no promise
           // of a reveal and must not replay a gate that was already open.
           resetWorksCue(!testing&&d.pumps===1&&s.worksArrival===true&&
@@ -2494,7 +2494,7 @@ null].map((spot,i,spots)=>{
   d.reset=function(p,active){
     d.buttonPress=null;
     d.canyon.resetLocation();d.salvage.reset();
-    evac.restore(evac.mask,bruiser.pending||bruiser.cleanup,bruiser.cleanup?bruiser.remaining:0,evac.groups,3);
+    evac.restore(evac.mask,bruiser.retryPending,bruiser.cleanup?bruiser.remaining:0,evac.groups,3);
     lastBatteryIsland=null;
     palm.raft=null;palm.clear.cancel();palm.queue.reset();palm.dispatch?.reset();works.release();
     if(d.roster.fell)d.roster.recover(stop);
@@ -7555,7 +7555,7 @@ function pressureLine(w,d,block){
     // The dive finishes inside the intake collar, never behind it.
     if(diving(p))p.z=Math.max(p.z,dz-3.7);
   };
-  const diving=p=>p.x<O+171.2&&p.z<dz+4.9&&p.y>30.52&&!w.pipe;
+  const diving=p=>p.x>O+165&&p.x<O+171.2&&p.z>=north-3.5&&p.z<dz+4.9&&p.y>30.52&&!w.pipe;
   // Project onto a rounded centreline. A wider, concentric easing zone
   // turns the camera before the feet enter each quarter circle.
   const south=turn1.z,north=turn2.z,east=line.x,r=2.35;
@@ -8321,14 +8321,29 @@ function scrubEncounter(d,win){
   const startX=-41,startZ=1,homeY=d.heights.plaza;
   const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)};
   const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-  const hub=(x,z)=>d.plaza.contains(x+d.origin,z)||d.bayPaving.contains(x+d.origin,z)||d.recess.path.contains(x+d.origin,z);
+  const paved=(x,z)=>d.plaza.contains(x+d.origin,z)||d.bayPaving.contains(x+d.origin,z);
+  const hub=(x,z)=>paved(x,z)||d.recess.path.contains(x+d.origin,z);
   // Keep permanent scenery and physical walls in every travel query.
-  const scenery=[[0,8,6.35,'fountain'],...d.reserves.filter(e=>e.kind!=='stalls').map(e=>[e.x,e.z,e.r,e.kind]),
+  const scenery=[{x:0,z:8,r:6.35,kind:'fountain'},...d.reserves.filter(e=>e.kind!=='stalls').map(({x,z,r,kind})=>({x,z,r,kind})),
     // The wide machine drives around the splash hoops. Small bots only avoid the real posts.
-    ...d.splashPad.plan.keepout.map(([x,z,r])=>[x,z,r,'splash'])];
+    ...d.splashPad.plan.keepout.map(([x,z,r])=>({x,z,r,kind:'splash'}))];
   let colliders,nav=null,leaving=0;
   const routeJobs=new Map();
   const salvage=d.salvage=plazaSalvage(d,()=>{nav=null;leaving=0;paths.fill(0);links.fill(0);for(const [e,q] of routeJobs){if(q.kind==='starter')e.goal=null;else e.routeDue=0}routeJobs.clear()});
+  // Fixed circle centres and radii. Bin in authored order, including the
+  // wider dry-ground test. Breakage and clearance rules stay live per point.
+  function circleBands(items,pad){
+    const band=x=>Math.floor(x/4);
+    const first=Math.min(...items.map(q=>band(q.x-q.r-pad-1e-7)));
+    const last=Math.max(...items.map(q=>band(q.x+q.r+pad+1e-7)));
+    const bins=Array.from({length:last-first+1},()=>[]),empty=[];
+    for(const q of items){
+      const end=band(q.x+q.r+pad+1e-7);
+      for(let i=band(q.x-q.r-pad-1e-7);i<=end;i++)bins[i-first].push(q);
+    }
+    return x=>{const i=band(x);return i>=first&&i<=last?bins[i-first]:empty};
+  }
+  const sceneryAt=circleBands(scenery,0),sitesAt=circleBands(salvage.sites,.75);
   function plazaColliders(){
     // Local attached floor, gate jambs/panels, portal walls, slide columns,
     // children's steps, terrace/elevator structures. Unrelated terrain
@@ -8344,9 +8359,12 @@ function scrubEncounter(d,win){
     const near=Math.min(z,Z)-r-.041,far=Math.max(z,Z)+r+.041;
     return plazaColliders().filter(p=>p.x+p.w/2>=left&&p.x-p.w/2<=right&&p.z+p.d/2>=near&&p.z-p.d/2<=far);
   }
-  function obstruction(x,z,low,high,face=false,nearby=plazaColliders()){
+  function obstruction(x,z,low,high,face=false,nearby=plazaColliders(),onPaving=false){
     const X=x+d.origin;
     for(const p of nearby){
+      // Both paving predicates imply negative hubSdf and exclude the
+      // back wall. The recess path alone gives no such guarantee.
+      if(onPaving&&p===d.berm)continue;
       if(p.broken||Math.abs(X-p.x)>p.w/2+.04||Math.abs(z-p.z)>p.d/2+.04)continue;
       if((p.topAt?p.topAt(X,z):p.h)<=low||undersideAt(p,X,z)>=high)continue;
       if(inBounds(p,X,z,0))return face?p.kind:p.kind||'wall';
@@ -8354,7 +8372,8 @@ function scrubEncounter(d,win){
     return '';
   }
   function hazard(x,z,clearance='walk',nearby){
-    if(!hub(x,z)){
+    const onPaving=paved(x,z);
+    if(!onPaving&&!d.recess.path.contains(x+d.origin,z)){
       const p=d.pools.runout;
       if(Math.abs(x-p.cx)<=p.w/2+.20&&Math.abs(z-p.cz)<=p.d/2+.20)return 'runout';
       if(d.pools.wave.contains(x,z))return 'wave';
@@ -8363,17 +8382,17 @@ function scrubEncounter(d,win){
     // Leave a playable margin to the closed west entrance. A full path
     // around the hub never follows Joelbot into the flumes or through a nave.
     if(x<-47.5)return 'gate';
-    for(const [a,c,r,tag] of scenery)if((x-a)**2+(z-c)**2<r*r&&!(tag==='splash'&&clearance==='small'))return tag;
+    for(const q of sceneryAt(x))if((x-q.x)**2+(z-q.z)**2<q.r*q.r&&!(q.kind==='splash'&&clearance==='small'))return q.kind;
     // A committed run and its skid need the real hard limits, not a
     // pre-emptive stop at an umbrella canopy. Only rush travel breaks it.
     if(clearance!=='hard'&&b.phase!=='rush'&&b.phase!=='spinout'){
-      for(const q of salvage.sites){
+      for(const q of sitesAt(x)){
         if((salvage.mask|leaving)&q.bit)continue;
         if(clearance==='lane'&&q.kind==='pot')continue;
         if((x-q.x)**2+(z-q.z)**2<q.r*q.r)return q.kind;
       }
     }
-    return obstruction(x,z,homeY+.15,homeY+2.36,false,nearby);
+    return obstruction(x,z,homeY+.15,homeY+2.36,false,nearby,onPaving);
   }
   const hull=[[-1.53,-1.58],[0,-1.77],[1.53,-1.58],[-1.60,-.55],[1.60,-.55],
     [-1.61,.68],[1.61,.68],[-1.54,1.65],[1.54,1.65],[-1.27,2.21],[0,2.28],[1.27,2.21],[0,0]];
@@ -8400,8 +8419,7 @@ function scrubEncounter(d,win){
   // A broad skid sweeps both bristle ends between the navigation
   // ring's samples. Only the skid needs this denser clearance test.
   const tyreRing=Array.from({length:72},(_,j)=>[Math.sin(j*Math.PI/36)*2.62,Math.cos(j*Math.PI/36)*2.62]);
-  function spinClear(x,z){
-    const nearby=nearPlaza(x,z,x,z,2.65);
+  function spinClear(x,z,nearby){
     return safeCentre(x,z,'walk',nearby)&&tyreRing.every(([a,b])=>!hazard(x+a,z+b,'walk',nearby));
   }
   function safeCentre(x,z,clearance='walk',nearby=nearPlaza(x,z,x,z,2.65)){
@@ -8512,7 +8530,9 @@ function scrubEncounter(d,win){
   let paths=new Int8Array(N),links=new Int16Array(N);
   const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]];
   function dry(x,z,nearby){
-    return !salvage.sites.some(q=>!(salvage.mask&q.bit)&&(x-d.origin-q.x)**2+(z-q.z)**2<(q.r+.75)**2)&&clearPad(x,z,false,nearby);
+    const local=x-d.origin;
+    for(const q of sitesAt(local))if(!(salvage.mask&q.bit)&&(local-q.x)**2+(z-q.z)**2<(q.r+.75)**2)return false;
+    return clearPad(x,z,false,nearby);
   }
   function walkable(x,z,X,Z){
     const n=Math.max(1,Math.ceil(Math.hypot(X-x,Z-z)/.17));
@@ -8740,6 +8760,8 @@ function scrubEncounter(d,win){
     },
     get remaining(){return this.restoreMask||backup.reduce((n,e,i)=>e.dead?n:n|(1<<i),0)},
     get cleanup(){return this.phase==='cleanup'},
+    // A final hit can land after tick() and before a save or checkpoint retry.
+    get retryPending(){return this.pending||(this.cleanup&&this.remaining!==0)},
     get target(){return backup.find(e=>!e.dead)||{x:d.origin,y:homeY,z:8}},
     get task(){const n=backup.filter(e=>!e.dead).length;return n===1?'Defeat the last bot':('Clear the remaining bots · '+n)},
     x:startX,z:startZ,y:homeY,yaw:Math.PI/2,phase:'off',age:0,hits:0,roll:0,
@@ -8795,7 +8817,9 @@ function scrubEncounter(d,win){
     },
     move(ds){
       const u=Math.sin(this.yaw),v=Math.cos(this.yaw),x=this.x+u*ds,z=this.z+v*ds;
-      const hit=blockedBody(x,z,u,v)||(!(this.phase==='rush'&&this.journey>1?spinClear(x,z):safeCentre(x,z))&&'clearance');
+      const nearby=nearPlaza(x,z,x,z,2.65);
+      const hit=blockedBody(x,z,u,v,'walk',nearby)||(!(this.phase==='rush'&&this.journey>1?
+        spinClear(x,z,nearby):safeCentre(x,z,'walk',nearby))&&'clearance');
       if(hit){this.edgeName=hit;return false}
       this.x=x;this.z=z;this.roll+=ds/.47;this.axle+=ds/.466;return true;
     },
@@ -9088,7 +9112,8 @@ function scrubEncounter(d,win){
         const slide=ds*Math.sin(slip);
         if(!this.brakeAt&&ds>0){
           const x=this.x+U*push+V*slide,z=this.z+V*push-U*slide;
-          if(straight&&blockedBody(x,z,U,V)){
+          const nearby=nearPlaza(x,z,x,z,2.65);
+          if(straight&&blockedBody(x,z,U,V,'walk',nearby)){
             let lo=0,hi=push;
             for(let i=0;i<10;i++){
               const mid=(lo+hi)/2;
@@ -9098,13 +9123,13 @@ function scrubEncounter(d,win){
             if(contact)this.wallHit={...contact,at:t};
             this.x+=U*lo;this.z+=V*lo;this.skid+=lo;this.brakeAt=t;
           }else{
-            const room=spinClear(x,z);
+            const room=spinClear(x,z,nearby);
             // Do not sweep an unbroken stool or kiosk into a spinning body.
             const crowded=salvage.sites.some(q=>!(salvage.mask&q.bit)&&q.parts.some(p=>{
               const r=2.57+Math.hypot(p.w,p.h),old=(this.x-p.x)**2+(this.z-p.z)**2;
               return (x-p.x)**2+(z-p.z)**2<Math.min(old,r*r);
             }));
-            if(straight||room&&!crowded&&!blockedBody(x,z,Math.sin(this.yaw),Math.cos(this.yaw))){
+            if(straight||room&&!crowded&&!blockedBody(x,z,Math.sin(this.yaw),Math.cos(this.yaw),'walk',nearby)){
               this.x=x;this.z=z;this.skid+=push;this.shear+=slide;
               if(room)this.turnSpace=this.skid;
             }else this.brakeAt=t;
