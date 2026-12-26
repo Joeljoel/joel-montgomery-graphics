@@ -119,7 +119,7 @@ test('editing guide tracks Joel rendered glyph width as its letters stretch', ()
 
 test('featured title Echo effect samples past positions with no lead scaling', () => {
   const headings = [...home.matchAll(/<h3><span class="title-label">([^<]+) <svg class="tile-arrow"[^>]*>[\s\S]*?<\/svg><\/span><\/h3>/g)];
-  assert.equal(headings.length, 3);
+  assert.deepEqual(headings.map(match => match[1]), ['Design Utilities', 'Joeldle', 'Joelsketball', 'Joelbot']);
   assert.doesNotMatch(home, /id="title-elastic-|title-velocity-blur|title-smear/);
   assert.match(animations, /const enterDuration=385,exitDuration=470,spacing=7,echoCount=40/);
   assert.match(animations, /const duration=next>from\?enterDuration:exitDuration/);
@@ -160,8 +160,8 @@ test('featured title Echo effect samples past positions with no lead scaling', (
 });
 
 test('featured tile arrows are vector icons and appear in Echo copies', () => {
-  assert.equal((home.match(/<svg class="tile-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">/g)||[]).length,3);
-  assert.equal((home.match(/<path d="M5 19L19 5M9 5H19V15"\/>/g)||[]).length,3);
+  assert.equal((home.match(/<svg class="tile-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">/g)||[]).length,4);
+  assert.equal((home.match(/<path d="M5 19L19 5M9 5H19V15"\/>/g)||[]).length,4);
   assert.doesNotMatch(home, /<h3>[^<]*↗|<span class="title-label">[^<]*↗/);
   assert.match(styles, /\.work h3 \.tile-arrow\{/);
   assert.match(styles, /stroke:currentColor/);
@@ -302,4 +302,10 @@ test('scrub-mode letter inspector follows live glyph geometry and neighbours', (
   assert.match(styles, /\.glyph-inspector\[hidden\],\.glyph-inspector-tag\[hidden\]\{display:none\}/);
   assert.match(styles, /\.glyph-inspector-pin\{/);
   assert.match(animations, /const WARP_SWIRL=\.9,WARP_STRENGTH=88,GRID_SWIRL=\.5/);
+});
+
+test('Joelbot uses the responsive branded gameplay tile', () => {
+  assert.match(home, /images\/joelbot-ivory\.svg/);
+  assert.match(home, /images\/joelbot-wave\.webp/);
+  assert.match(styles, /grid-column: 1 \/ -1/);
 });

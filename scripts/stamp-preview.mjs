@@ -1,3 +1,4 @@
+import { packJoelbotModels } from './pack-joelbot-models.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -22,3 +23,6 @@ for (const file of files.split('\0').filter(Boolean)) {
   const result = stamp ? html.replace(/<\/head\s*>/i, match => stamp + match) : html;
   if (result !== original) writeFileSync(file, result);
 }
+
+// Only the public game model directory, if present in this branch.
+packJoelbotModels('joelbot');

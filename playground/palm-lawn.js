@@ -1,0 +1,162 @@
+// Palm River lower grove lawn. One matte cap over the grove bed and the four
+// strips that continue it at the same height. The blades are drawn, not
+// modelled: a small tile of tufts, plus one coarse map of where the lawn is
+// lush, dry or bare. Collision beds, heights and outlines are untouched.
+import * as T from './vendor/three.module.min.js';
+
+const X0=-150,Z0=-21,W=42,D=38,PX=8,TILE=2.7;
+
+function randomizer(seed){
+  return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+}
+
+// Combed, overlapping tufts seen from above, wrapped on all four sides.
+// Red is blade height, green a hue for each blade, blue the crumbs in the soil.
+function bladeTile(){
+  const n=512,canvas=document.createElement('canvas');canvas.width=canvas.height=n;
+  const c=canvas.getContext('2d',{alpha:false}),rnd=randomizer(8053);
+  c.fillStyle='rgb(52,120,0)';c.fillRect(0,0,n,n);
+  function wrapped(x,y,r,draw){
+    for(const ox of [-n,0,n])for(const oy of [-n,0,n]){
+      const u=x+ox,v=y+oy;
+      if(u>-r&&u<n+r&&v>-r&&v<n+r)draw(u,v);
+    }
+  }
+  const tufts=720;
+  for(let i=0;i<tufts;i++){
+    const x=rnd()*n,y=rnd()*n,level=i/tufts,turn=rnd()*6.283,hue=70+rnd()*110,count=5+Math.floor(rnd()*3);
+    for(let k=0;k<count;k++){
+      const a=turn+(k/(count-1)-.5)*2.1+(rnd()-.5)*.6,len=12+rnd()*17,wide=1.7+rnd()*1.3,bend=(rnd()-.5)*.8;
+      const tone=62+level*72+rnd()*62,tint=Math.round(hue+(rnd()-.5)*60);
+      const dx=Math.cos(a),dy=Math.sin(a),ex=Math.cos(a+bend)*len,ey=Math.sin(a+bend)*len;
+      const mx=dx*len*.52,my=dy*len*.52;
+      wrapped(x,y,len+4,(u,v)=>{
+        // The shaded half first, then the half that faces the light.
+        for(const side of [-1,1]){
+          c.fillStyle='rgb('+Math.round(tone*(side<0?.74:1.16))+','+tint+',0)';
+          c.beginPath();c.moveTo(u,v);
+          c.quadraticCurveTo(u+mx-dy*side*wide*1.7,v+my+dx*side*wide*1.7,u+ex,v+ey);
+          c.quadraticCurveTo(u+mx,v+my,u,v);c.fill();
+        }
+      });
+    }
+  }
+  c.globalCompositeOperation='lighter';
+  for(let i=0;i<900;i++){
+    const r=1.4+rnd()*rnd()*7,tone=Math.round(40+rnd()*100);
+    wrapped(rnd()*n,rnd()*n,r,(u,v)=>{
+      c.fillStyle='rgb(0,0,'+tone+')';
+      c.beginPath();c.ellipse(u,v,r,r*.72,i,0,6.3);c.fill();
+    });
+  }
+  const map=new T.CanvasTexture(canvas);
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4;return map;
+}
+
+// Red lush, green distance to bare soil, blue sun-dried, alpha the tile blend.
+function lawnField(guestEdge){
+  const w=W*PX,h=D*PX,data=new Uint8Array(w*h*4),rnd=randomizer(4117);
+  const table=Float32Array.from({length:4096},rnd);
+  function noise(x,z){
+    const i=Math.floor(x),j=Math.floor(z);let u=x-i,v=z-j;
+    u*=u*(3-2*u);v*=v*(3-2*v);
+    const a=(j&63)*64,b=(j+1&63)*64,p=i&63,q=i+1&63;
+    return (table[a+p]*(1-u)+table[a+q]*u)*(1-v)+(table[b+p]*(1-u)+table[b+q]*u)*v;
+  }
+  // Beds follow the planting already standing here: [x,z, X,Z, radius].
+  const beds=[
+    [-118.3,-5.4,-118.3,-5.4,3.5],            // ringed palm beside the steps
+    [-124.4,-11.2,-109,-11,1.9],              // foot of the north rock
+    [-122.6,7.1,-112,7,1.15],[-110.5,8,-110.2,16,1.1], // path verge and fence
+    [-150,-20.4,-130,-20.4,1.7],[-149.6,-21,-149.6,-6.5,1.5], // cliff toes
+    [-150,17,-110,17,1],                      // south lip
+    [-146.1,-6.2,-146.1,-6.2,1],[-133.7,-6,-133.2,-6,1.05],[-137.7,-8.4,-137.7,-8.4,.6]
+  ];
+  const clamp=v=>Math.max(0,Math.min(1,v));
+  // The path edge depends only on the texture column. Keep the original
+  // arithmetic, with both slopes evaluated once per column.
+  const cols=Array.from({length:w},(_,i)=>{
+    const x=X0+(i+.5)/PX,t=clamp((-114-x)/14.4),[,near]=guestEdge(t,0),[,far]=guestEdge(t,1),e=.02;
+    const denom=v=>Math.hypot(1,(guestEdge(Math.min(1,t+e),v)[1]-guestEdge(Math.max(0,t-e),v)[1])/(28.8*e));
+    return {near,far,nearDen:denom(0),farDen:denom(1)};
+  });
+  const bedSegs=beds.map(([ax,az,bx,bz,r])=>{
+    const dx=bx-ax,dz=bz-az;
+    return {ax,az,dx,dz,r,l2:dx*dx+dz*dz||1,minX:Math.min(ax,bx),maxX:Math.max(ax,bx),minZ:Math.min(az,bz),maxZ:Math.max(az,bz)};
+  });
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const x=X0+(i+.5)/PX,z=Z0+(j+.5)/PX;
+    const broad=noise(x*.17+9,z*.17+3),mid=noise(x*.47+31,z*.47+17),fine=noise(x*1.35+5,z*1.35+41);
+    let bed=9;
+    for(const {ax,az,dx,dz,r,l2,minX,maxX,minZ,maxZ} of bedSegs){
+      // This conservative AABB lower bound cannot improve the current distance.
+      if(Math.max(minX-x,x-maxX,minZ-z,z-maxZ,0)-r>bed+1e-9)continue;
+      const t=clamp(((x-ax)*dx+(z-az)*dz)/l2);
+      bed=Math.min(bed,Math.hypot(x-ax-t*dx,z-az-t*dz)-r);
+    }
+    bed+=(mid-.5)*1.1+(fine-.5)*.7;
+    // Outside the curved kerb. A thin crumbly joint, not another drawn stripe.
+    const {near,far,nearDen,farDen}=cols[i];
+    const across=Math.max(near-z,z-far)/(near-z>0?nearDen:farDen);
+    const path=Math.hypot(Math.max(0,across),Math.max(0,-128.4-x))-.12+(fine-.5)*.2;
+    const k=(j*w+i)*4;
+    data[k]=255*clamp((broad*.6+mid*.4-.5)*1.9+.5);
+    data[k+1]=255*clamp(.5-Math.min(bed,path)/1.8);
+    data[k+2]=255*clamp((noise(x*.23+47,z*.23+23)*.62+noise(x*.8+3,z*.8+11)*.38-.5)*2.1+.5);
+    data[k+3]=255*clamp((noise(x*.62+19,z*.62+53)-.5)*2.4+.5);
+  }
+  const map=new T.DataTexture(data,w,h);
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;return map;
+}
+
+// Tops and rims only, in park coordinates. The solid beds close the underside.
+function caps(rects){
+  const position=[],normal=[];
+  const quad=(n,...p)=>{for(const i of [0,1,2,0,2,3]){position.push(...p[i]);normal.push(...n)}};
+  for(const [a,b,c,d,y] of rects){
+    const l=y-.14;
+    quad([0,1,0],[a,y,c],[a,y,d],[b,y,d],[b,y,c]);
+    quad([0,0,1],[a,l,d],[b,l,d],[b,y,d],[a,y,d]);
+    quad([0,0,-1],[b,l,c],[a,l,c],[a,y,c],[b,y,c]);
+    quad([1,0,0],[b,l,d],[b,l,c],[b,y,c],[b,y,d]);
+    quad([-1,0,0],[a,l,c],[a,l,d],[a,y,d],[a,y,c]);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(position,3));
+  geo.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
+  return geo;
+}
+
+export function palmLawn(live,beds,O,guestEdge){
+  const blades=bladeTile(),field=lawnField(guestEdge);
+  const material=new T.MeshPhongMaterial({shininess:5,specular:0x0a0c06});
+  material.name='Palm lawn';
+  material.customProgramCacheKey=()=>'palm-lawn-v1';
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.lawnBlades={value:blades};shader.uniforms.lawnField={value:field};
+    shader.vertexShader='varying vec2 lawnPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n lawnPoint=position.xz;');
+    shader.fragmentShader='varying vec2 lawnPoint; uniform sampler2D lawnBlades; uniform sampler2D lawnField;\n'+
+      shader.fragmentShader.replace('#include <map_fragment>',`
+        vec4 lawn=texture2D(lawnField,(lawnPoint-vec2(${X0}.,${Z0}.))/vec2(${W}.,${D}.));
+        // Two turns of the same tile trade places, so no row ever repeats.
+        vec3 one=texture2D(lawnBlades,lawnPoint/${TILE}).rgb;
+        vec3 two=texture2D(lawnBlades,mat2(.788,-.616,.616,.788)*lawnPoint/${(TILE*1.31).toFixed(3)}+.37).rgb;
+        vec3 leaf=mix(one,two,smoothstep(.36,.64,lawn.a+(one.r-two.r)*.4));
+        float tall=smoothstep(.16,.86,leaf.r);
+        float near=(lawn.g-.5)*1.8;
+        float soil=smoothstep(-.09,.13,near-(tall-.42)*.42);
+        float verge=smoothstep(-.8,-.05,near);
+        float dry=clamp(lawn.b*.95-.12+(leaf.g-.47)*.75-verge*.55,0.,1.);
+        vec3 tip=mix(mix(vec3(.455,.610,.120),vec3(.265,.490,.095),lawn.r),vec3(.700,.625,.190),dry*.7);
+        tip=mix(tip,vec3(.200,.400,.080),verge*.6);
+        vec3 root=mix(vec3(.170,.305,.060),vec3(.290,.315,.085),dry*.6);
+        vec3 turf=mix(root,tip,tall);
+        vec3 earth=mix(vec3(.165,.082,.042),vec3(.360,.195,.100),clamp(leaf.b*1.25+lawn.a*.25,0.,1.));
+        diffuseColor.rgb=mix(turf,earth,soil);
+      `);
+  };
+  const mesh=new T.Mesh(caps(beds.map(b=>[b.x-O-b.w/2,b.x-O+b.w/2,b.z-b.d/2,b.z+b.d/2,b.h])),material);
+  mesh.name='Palm meadow turf';mesh.castShadow=mesh.receiveShadow=true;live.add(mesh);
+}
