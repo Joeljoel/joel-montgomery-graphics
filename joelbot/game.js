@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1260.0-dev';
+const buildVersion='0.1270.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -4043,6 +4043,8 @@ function advancePlunge(dt){
 }
 function handleFace(b,nx,nz,toward){
   if(demo?.carrying||!airborne||flight==='dive'||flight==='submerged'||grip||vault||kickTime>0)return;
+  if(b.wallGripNX!==undefined&&(nx!==b.wallGripNX||nz!==0))return;
+  const wallKey=b.wallGripGroup??b;
   const gap=b.h-player.y;
   const poolLip=b.noClimb&&waveHop&&flight==='ordinary'&&b===demo.plaza;
   if(b.noClimb){
@@ -4067,9 +4069,9 @@ function handleFace(b,nx,nz,toward){
     dashTime=flipTime=0;
     return;
   }
-  if(b===lastWall||gap<=1.12||player.vy>2)return;
+  if(wallKey===lastWall||gap<=1.12||player.vy>2)return;
   grip={b,nx,nz,time:1,away:0};
-  lastWall=b;
+  lastWall=wallKey;
   dashTime=flipTime=0;
   player.face=Math.atan2(-nx,-nz);
   player.vx=player.vz=player.vy=0;
@@ -5494,9 +5496,9 @@ function approachingWall(){
     if(b.noClimb||b.broken||p.y>=b.h-.01||p.y+1<b.h-(b.thickness||1.6))continue;
     const x=p.x-b.x,z=p.z-b.z;
     const dx=Math.abs(x)-b.w/2,dz=Math.abs(z)-b.d/2;
-    const catchable=airborne&&flight!=='dive'&&p.vy<=3&&b.h-p.y>1.12&&b!==lastWall;
-    if(dz<=.16&&dx>=.15&&dx<.91)return {b,nx:Math.sign(x),nz:0,catchable:catchable&&p.vx*x<=0};
-    if(dx<=.16&&dz>=.15&&dz<.91)return {b,nx:0,nz:Math.sign(z),catchable:catchable&&p.vz*z<=0};
+    const catchable=airborne&&flight!=='dive'&&p.vy<=3&&b.h-p.y>1.12&&(b.wallGripGroup??b)!==lastWall;
+    if(dz<=.16&&dx>=.15&&dx<.91&&(b.wallGripNX===undefined||Math.sign(x)===b.wallGripNX))return {b,nx:Math.sign(x),nz:0,catchable:catchable&&p.vx*x<=0};
+    if(dx<=.16&&dz>=.15&&dz<.91&&b.wallGripNX===undefined)return {b,nx:0,nz:Math.sign(z),catchable:catchable&&p.vz*z<=0};
   }
   return null;
 }

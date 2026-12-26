@@ -1,8 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {group,part,box,bake} from './models.js?v=0.10.0';
 
-// The spring passes through the southern reveal at x146 z-101.
-// Leave the entire water throat below the existing stone soffit clear.
+// Keep the spring's west-facing steps and the channel below them open.
 export function canopyGarden(parent,d,O,bluffs,forest,archStones){
   const c=d.canopy;
   if(!c?.outcrop)return;
@@ -55,12 +54,13 @@ export function canopyGarden(parent,d,O,bluffs,forest,archStones){
     cascade(x-4.15,28.45,z-dir*2,12);
     cluster(x+2.25,28.61,z-dir*1.35,1.6);
   }
-  // Offset the crown planting towards the sides of the arch.
-  for(const side of [-1,1]){
-    cluster(146+side*2.76,29.69,-103.75,1.46);
-    cluster(146+side*2.83,29.22,-108,1.35,false);
-    cascade(side<0?141.85:149.75,29.0,-106.85,9);
-  }
+  // Root the trailing plants on the projecting beds below the crown.
+  cluster(141.57,28.37,-108.75,1.35,false);
+  cluster(148.83,28.39,-108,1.35,false);
+  cluster(143.98,29.92,-104.37,1.46);
+  cluster(148.22,29.9,-103.75,1.46);
+  cascade(142.21,28.28,-107.04,9);
+  cascade(149.12,28.32,-107.24,9);
   for(const [x,y,z,s] of [[136,26,-113,1.6],[139,23.1,-110,1.13],[141,22.15,-96,1.35],
     [149,26,-117,1.42],[151,23,-98,1.3],[155,22.31,-98,1.5],[160,23.6,-115,1.63],
     [165,26.92,-116,1.76],[170,25.24,-114,1.95],[174,24.15,-110,1.62]]){
@@ -105,8 +105,8 @@ export function canopyGarden(parent,d,O,bluffs,forest,archStones){
   }
 
   // Short trailing clusters frame the opening above the swimmer lane.
-  for(const [x,y,z,n] of [[142.8,29.4,-103.2,9],[142.5,28.4,-109,12],
-      [149.2,29.4,-106,9],[146.6,27.9,-96.9,10],[141.1,26.6,-114.5,9]]){
+  for(const [x,y,z,n] of [[142.62,28.68,-103.86,9],[142.5,28.4,-109,12],
+      [149.33,28.89,-104.68,9],[146.6,27.9,-96.9,10],[141.1,26.6,-114.5,9]]){
     cascade(x,y,z,n);
   }
   // A short honey-timber lookout on the existing north lawn spur.

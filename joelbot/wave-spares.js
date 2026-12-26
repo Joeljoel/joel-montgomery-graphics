@@ -13,7 +13,7 @@ function waveSpares(d){
     count:slots.length,
     active:()=>true,
     color:i=>W.rings[4+i].color,
-    at:(i,t)=>W.ringAt(4+i,t),
+    at:(i,t,p,dist)=>W.ringAt(4+i,t,p,dist),
     contains(x,z,margin=0){
       const apron=7+margin;
       return Math.abs(x-o.cx)<=o.w/2+apron&&Math.abs(z-o.cz)<=o.d/2+apron;

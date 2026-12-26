@@ -11,7 +11,7 @@ function spareFleet(d,reachCandidates){
     at:(i,t)=>{const q=C.guestAt(i,t);return {x:q.x,y:C.river.surface+.08,z:q.z}},contains:(x,z,m)=>lazy.contains(x,z,m)};
   const vacWave={count:Math.max(0,...riders.filter(a=>a.fate==='ring').map(a=>a.ringIndex+1)),vacated:'wave',
     active:i=>!!W.vacancies?.has(i),color:i=>W.rings[i]?.color??0xffd84a,
-    at:(i,t)=>W.ringAt(i,t),contains:(x,z,m)=>wave.contains(x,z,m)};
+    at:(i,t,p,dist)=>W.ringAt(i,t,p,dist),contains:(x,z,m)=>wave.contains(x,z,m)};
   for(const zone of [wave,lazy,vacRiver,vacWave]){
     for(let i=0;i<zone.count;i++)boats.push({zone,i,color:zone.color(i),ringFit:1,mounted:false,parked:false,seat:0});
   }
@@ -101,9 +101,10 @@ function spareFleet(d,reachCandidates){
   }
   let rider=null,exiting=false;
   function reset(){rider=null;exiting=false;for(const b of boats)b.mounted=b.parked=false;C.restoreRing?.()}
-  function position(b,t){
+  function position(b,t,p,dist){
     if(!b.parked&&!b.mounted){
-      const q=b.zone.at(b.i,t);
+      const q=b.zone.at(b.i,t,p,dist);
+      if(!q)return null;
       return {x:q.x,y:q.y-.30,z:q.z,face:0};
     }
     const o=d.pools.wave;
@@ -150,7 +151,9 @@ function spareFleet(d,reachCandidates){
       const water=b.zone===palm?b.pool:b.zone===wave||b.zone===vacWave?d.wave:d.canopy.river;
       const floating=!b.parked||b.afloat;
       if(b.inside||!b.zone.active(b.i)||(floating&&pool!==water))continue;
-      const q=position(b,t),r=Math.hypot(p.x-d.origin-q.x,p.z-q.z);
+      const q=position(b,t,p,dist);
+      if(!q)continue;
+      const r=Math.hypot(p.x-d.origin-q.x,p.z-q.z);
       // Two surface swimmers can be on opposite slopes of a tall crest.
       // Keep the vertical reach limit for a player on a deck or bank.
       if(r>=dist||(!(wet&&floating)&&Math.abs(p.y-q.y)>=1.75))continue;

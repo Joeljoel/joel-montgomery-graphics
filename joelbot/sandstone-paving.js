@@ -185,8 +185,24 @@ export function parkPaving(){
       }
       geo.clearGroups();geo.setIndex(keep);m.geometry=geo;
     }
-    function draw(parent){
+    function draw(parent,detail){
       const geo=new T.BufferGeometry();
+      if(detail){
+        // Keep the original flat vertices intact. Index the fitted faces in the
+        // same material, sampling inside one tile for surfaces without joints.
+        const indices=Array.from({length:pos.length/3},(_,i)=>i);
+        detail((col,points,laid=false)=>{
+          const first=pos.length/3;
+          for(const [x,y,z,tone=col] of points){
+            c.setHex(tone);
+            pos.push(x,y,z);tint.push(c.r,c.g,c.b);
+            if(laid)uv.push(x/dx,-z/dz);
+            else uv.push(.5/across,1-.5/rows);
+          }
+          for(let j=2;j<points.length;j++)indices.push(first,first+j-1,first+j);
+        });
+        geo.setIndex(indices);
+      }
       for(const [key,data,count] of [['position',pos,3],['uv',uv,2],['color',tint,3]])
         geo.setAttribute(key,new T.Float32BufferAttribute(data,count));
       geo.computeVertexNormals();
@@ -195,4 +211,116 @@ export function parkPaving(){
     return {triangle,quad,rect,cap,draw};
   }
   return {material,plaza,batch};
+}
+
+// The upper Palm landing between the lift, gondola and Battery Pond. Cut
+// the four openings from the running bond itself. The box underneath has
+// no top face. All coordinates are local to the park, in metres.
+export function pondTerrace(face){
+  const y=22,holes=[];
+  const at=([x,z],h=y)=>[x,h,z];
+  const join=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+  // Clockwise on plan, starting at the north-west chamfer.
+  const outline=(x,z,w,d,k)=>[
+    [x-w+k,z-d],[x+w-k,z-d],[x+w,z-d+k],[x+w,z+d-k],
+    [x+w-k,z+d],[x-w+k,z+d],[x-w,z+d-k],[x-w,z-d+k]
+  ];
+  const band=(outer,inner,tone)=>{
+    for(let i=0;i<8;i++){
+      const j=(i+1)%8;
+      face(tone,[outer[i],inner[i],inner[j],outer[j]]);
+    }
+  };
+
+  // The spreading fig has a broader collar than the spire. A thin mortar
+  // reveal separates eight cut sandstone blocks from the surrounding
+  // field. The bevel drops inwards, keeping the walking edge flush.
+  function well(x,z,w,d,k,seed){
+    const loop=(s,h=0)=>outline(x,z,w-s,d-s,k-(2-Math.SQRT2)*s).map(p=>at(p,y+h));
+    const edge=loop(0),rim=loop(.04),lip=loop(.245),liner=loop(.29,-.03),toe=loop(.298,-.066);
+    holes.push(edge);
+    const joint=(a,b)=>join(a,b,.032/Math.hypot(a[0]-b[0],a[2]-b[2]));
+    const stone=[0xffd99e,0xe9ad76,0xf8c98b,0xeeb379,0xffd69b,0xe8a86f,0xfbd199,0xedb77e];
+    for(let i=0;i<8;i++){
+      const j=(i+1)%8;
+      // Carry the end of each mortar joint into the two adjacent strips.
+      const a=joint(rim[i],rim[j]),b=joint(lip[i],lip[j]);
+      face(0x966243,[edge[i],rim[i],a,rim[j],edge[j]]);
+      face(0x966243,[rim[i],lip[i],b,a]);
+      face(stone[(i+seed)%8],[a,b,lip[j],rim[j]]);
+      face(0xb77349,[liner[j],lip[j],b,lip[i],liner[i]]);
+    }
+    band(liner,toe,0x593723);
+
+    // Sloped loam, shaded under the lip and highest at the trunk. Keep a
+    // level centre for both Forest tiers and the cold-load trunk.
+    const centre=[x,y,z],core=[],earth=[];
+    const soil=[0x79462a,0x633820,0x875233,0x714025,0x905c36];
+    for(let i=0;i<8;i++){
+      const a=toe[i],b=toe[(i+1)%8];
+      for(let j=0;j<2;j++){
+        const n=i*2+j,t=n*2.39+seed,pt=join(a,b,j*(.47+.11*Math.sin(t)));
+        earth.push(join(centre,pt,.74+.065*Math.cos(t*3)));
+        earth[n][1]=y-.042+.014*Math.sin(t*4);
+        earth[n].push(soil[(n+seed)%5]);
+        const base=join(centre,pt,.51+.04*Math.sin(t*2));
+        core.push([base[0],y,base[2],soil[(3*n+seed)%5]]);
+      }
+    }
+    centre.push(0x3f261a);
+    for(let i=0;i<16;i++){
+      const j=(i+1)%16,a=toe[i>>1],b=toe[((i>>1)+1)%8];
+      if(i%2===0)face(0x50301e,[a,earth[i],earth[j]]);
+      else{
+        face(0x5f3922,[a,earth[i],b]);
+        face(0x4f2d1b,[b,earth[i],earth[j]]);
+      }
+      face(0x633820,[earth[i],core[i],core[j],earth[j]]);
+      face(0x633820,[core[i],centre,core[j]]);
+    }
+  }
+  well(-118,-62,1.72,1.48,.78,2);
+  well(-104,-52,1.36,1.24,.43,0);
+
+  // Two flush shoe scrapers match the clear openings, set back from the
+  // actual sill and gate. Powder-coated returns, a brass safety edge and
+  // crosswise metal treads alternate with the dark drainage slots.
+  function threshold(x,w,end){
+    const start=-51.52,mid=(start+end)/2,d=(end-start)/2;
+    const loop=(s,k)=>outline(x,mid,w-s,d-s,k).map(p=>at(p));
+    const cut=loop(0,.26),frame=loop(.042,.23),trim=loop(.125,.18),lip=loop(.174,.15);
+    holes.push(cut);
+    band(cut,frame,0x614334);
+    band(frame,trim,0x225467);
+    band(trim,lip,0x83b8ba);
+    const l=x-w+.27,r=x+w-.27,n=start+.27,s=end-.27;
+    const left=[[l,y,n]],right=[[r,y,n]];
+    const strip=(z,h,col)=>{
+      const a=[l,y+h,z],b=[r,y+h,z];
+      face(col,[left.at(-1),a,b,right.at(-1)]);
+      left.push(a);right.push(b);
+    };
+    const step=(s-.21-n)/8;
+    for(let i=0;i<8;i++){
+      strip(n+(i+.24)*step,-.012,0x254554);
+      strip(n+(i+.42)*step,0,0xafcace);
+      strip(n+(i+1)*step,0,0x678e9b);
+    }
+    strip(s-.15,0,0x143446);
+    strip(s,0,0xffbc28);
+    // The two inner cheeks follow every tread, including the shallow slots.
+    const sides=[[left[0],right[0]],right,[right.at(-1),left.at(-1)],left.reverse()];
+    for(let i=0;i<4;i++){
+      face(0x143446,[lip[2*i],...sides[i],lip[2*i+1]]);
+      face(0x143446,[lip[2*i+1],sides[i].at(-1),lip[(2*i+2)%8]]);
+    }
+  }
+  threshold(-117.5,1.94,-49.56);
+  threshold(-112,1.8,-49.56);
+
+  const border=[[-124,-65],[-100,-65],[-100,-49],[-124,-49]].map(p=>at(p));
+  const plan=loop=>loop.map(([x,,z])=>new T.Vector2(x,z));
+  const points=border.concat(...holes);
+  for(const [a,b,c] of T.ShapeUtils.triangulateShape(plan(border),holes.map(plan)))
+    face(0xe7bb89,[points[a],points[c],points[b]],true);
 }

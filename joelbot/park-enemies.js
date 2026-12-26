@@ -313,16 +313,21 @@
     const turn=(e,yaw,rate,dt)=>{const q=yaw-e.heading;e.heading+=Math.atan2(Math.sin(q),Math.cos(q))*(1-Math.exp(-rate*dt))};
     function walk(e,to,dt,env){
       const {nav}=e.zone,x=e.x,z=e.z;
-      const goal={x:to.x,z:to.z,y:to.y??e.y};
-      nav.follow(e,goal,dt,env.time,e.zone.court?peers():e.zone.units);
-      const y=nav.surface(e.x,e.z,e.y+.32);if(y>-50)e.y=y;
+      // Keep the support proof local to this walk. A rejected sidestep,
+      // a new deck in range or a deferred patrol must still settle exactly.
+      const goal={x:to.x,z:to.z,y:to.y??e.y,next:Infinity,support:undefined};
+      nav.follow(e,goal,dt,env.time,e.zone.court?peers():e.zone.units,goal);
+      const y=goal.support??nav.surface(e.x,e.z,e.y+.32);if(y>-50)e.y=y;
       if(e.zone.court&&court.fill>0&&court.river.contains(e.x,e.z))e.y=Math.max(y,court.river.surface-.42);
       e.ground=e.y;
       return e.x!==x||e.z!==z;
     }
     let crowd=null,crowdAt=-1;
     function peers(){
-      if(crowdAt!==clockId){crowdAt=clockId;crowd=[...zones.court.units,...court.outlets.flatMap(o=>o.station.units)]}
+      if(crowdAt!==clockId){
+        crowdAt=clockId;crowd=zones.court.units.slice();
+        for(const o of court.outlets)for(const unit of o.station.units)crowd.push(unit);
+      }
       return crowd;
     }
     // Flyers keep their hover and close by air. A short dip brings the hull down to Joelbot, then it climbs away.

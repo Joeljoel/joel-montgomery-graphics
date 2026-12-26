@@ -469,8 +469,12 @@ function createGreybox(){
     // wanders slowly. Keep the original .62 navigation probe independent of shell width.
     W.rings=[[34,-4,0xff7aa8],[37,8,0xffd84a],[35,-13,0x2fd49c],[45,-3,0xf16d45],[53,-8,0x3fa9f5],[60,-5,0xffd84a]].map(([x,z,c],i)=>({x,z,color:c,seed:i*1.7}));
     W.ringR=.62;
-    W.ringAt=(i,t)=>{const r=W.rings[i],sway=Math.sin(t*.37+r.seed),ru=o.along(r.x,r.z),surge=W.influence(ru,t)*(.4+.6*W.amp(ru));
+    W.ringAt=(i,t,p,dist)=>{const r=W.rings[i],sway=Math.sin(t*.37+r.seed),ru=o.along(r.x,r.z),surge=W.influence(ru,t)*(.4+.6*W.amp(ru));
       let x=r.x+o.waveDir[0]*.55*surge+.35*Math.sin(t*.23+r.seed*2),z=r.z+o.waveDir[1]*.55*surge+.45*sway;
+      // For a fleet search only: the bank probe chooses exactly one of
+      // drift and mooring. Skip it and the height sample if neither can
+      // beat the current best, using nearest's exact distance and tie rule.
+      if(p&&Math.hypot(p.x-origin-x,p.z-z)>=dist&&Math.hypot(p.x-origin-r.x,p.z-r.z)>=dist)return null;
       const ok=(x,z)=>[[0,0],[W.ringR,0],[-W.ringR,0],[0,W.ringR],[0,-W.ringR]].every(([a,b])=>poolContains(o,x+a,z+b));
       if(!ok(x,z)){x=r.x;z=r.z}
       return {x,z,y:W.contact(x,z,t)+.05,tilt:.2*surge}};
@@ -1413,10 +1417,11 @@ null].map((spot,i,spots)=>{
     // Rising ground is its own solid block, like the ridge below. The low ground stops at its foot.
     // The first island runs in under the terrace. It is drawn only as far as the paved edge.
     if(i===0)plan.seam=pondStart;
-    const shore=(X,Z)=>{
+    if(plan.rise)plan.reach=lastPoint(plan.reach);
+    const shore=lastPoint((X,Z)=>{
       const dx=X-origin-x,dz=Z-z;if(Math.abs(dx)>1.25*radius||Math.abs(dz)>1.25*radius)return false;
       return hyp(dx,dz)<=plan.rim(Math.atan2(dz,dx));
-    };
+    });
     const raised=(X,Z)=>plan.reach(X-origin,Z)<1&&shore(X,Z);
     const isle={x:origin+x,z,radius,plan,shore,w:2.5*radius,d:2.5*radius,footprintBox:true,h:22,thickness:3.5,
       kind:island?'isle':'stone',pondPart:true,noClimb:true,demo:true,
@@ -1428,6 +1433,15 @@ null].map((spot,i,spots)=>{
     }
     return isle;
   }).filter(Boolean);
+  // Pond outlines and hill profiles are fixed. The low ground, the
+  // hill and water often test the very same point in succession.
+  function lastPoint(test){
+    let x,z,value,valid=false;
+    return (X,Z)=>{
+      if(valid&&Object.is(x,X)&&Object.is(z,Z))return value;
+      value=test(X,Z);x=X;z=Z;valid=true;return value;
+    };
+  }
   const pondHills=dry.map(s=>s.hill).filter(Boolean);
   // The ridge island stands where two shoals used to. Its low ground joins the dry list like any
   // isle: the landing under the lip and the walk back round to the ramp. The hill is a solid
@@ -4737,7 +4751,10 @@ null].map((spot,i,spots)=>{
     const below=(p,s)=>p.y<=s-.12+1e-6;
     d.enemyWaterPossible=p=>{
       if(d.waterAt!==currentWaterAt)return true;
-      // Tutorial and the irregular gap are conservatively unbounded here.
+      // The chute crossing is the westernmost water (local x = -126).
+      // Pond starts at -124, runout at -49, and even the Gap recess,
+      // tutorial, Wave and Canopy are farther east. Keep the edge itself.
+      if(p.x<crossingWater.x-crossingWater.w/2)return false;
       if(below(p,trainingTop)||water.surface>.05&&below(p,water.surface))return true;
       if(below(p,runout.surface)&&close(p,runout))return true;
       // The crest is <= (0.82+1.66) * 1.32 * 1.044 < 3.5;
@@ -7311,15 +7328,16 @@ function pressureLine(w,d,block){
   const descent=deck(175,26.45,3.9,4.7,19.45,5);
   // The south run ducks under a hung panel into a climbing shaft. Its two
   // cleated faces look along the lane, 3.7 apart, so each wall kick carries
-  // straight across to the other. The pier's smooth steel cap keeps a single
-  // wall from being enough; the last kick comes off the panel, over the cap.
+  // straight across to the other. The raised cap is grip-coated on the
+  // shaft side and shares the pier's logical wall; alternating kicks can
+  // re-grab it, but a single wall cannot reset its own grip.
   const shelf=deck(180.7,26.45,6.4,4.7,17.45);
   deck(186.9,26.45,1.6,4.7,17.45);
   const shaft={x0:180.2,x1:183.9,floor:17.45,cap:23.4};
   // Park blocks default to noClimb. Only these two faces opt back in.
   // Cap before pier: it stands .08 proud and must win a shared contact.
-  shaft.lip=Object.assign(block(184.01,26.45,.38,4.7,25.2,'climbCap',shaft.cap),{gallery:true,noClimb:true});
-  shaft.pier=Object.assign(block(185,26.45,2.2,4.7,25.2,'climbPier',16.2),{gallery:true,noClimb:false});
+  shaft.lip=Object.assign(block(184.01,26.45,.38,4.7,25.2,'climbCap',shaft.cap),{gallery:true,noClimb:false,wallGripGroup:'filterShaftPier',wallGripNX:-1});
+  shaft.pier=Object.assign(block(185,26.45,2.2,4.7,25.2,'climbPier',16.2),{gallery:true,noClimb:false,wallGripGroup:'filterShaftPier'});
   shaft.panel=Object.assign(block(180,26.45,.4,4.8,33,'climbPanel',19.85),{gallery:true,noClimb:false});
   // The lift side of the panel is plain plate, not a way round.
   shaft.back=Object.assign(block(179.65,26.45,.3,4.8,33,'climbPanel',19.85),{gallery:true,noClimb:true});
@@ -9211,8 +9229,14 @@ function canopyPursuit(C,O,platforms,works,room={}){
   const cell=(x,z)=>Math.floor(x/6)*1024+Math.floor(z/6);
   const bins=new Map(),graph=new Map(),empty=[];
   let epoch='',count=-1,stamp=-1,budget=0;
+  let intros,mask,broken,full;
   function refresh(){
-    const id=C.intros+'/'+C.mask+'/'+!!C.exit?.door?.broken+'/'+(C.fill===1);
+    // Avoid building the same epoch string for every active unit.
+    // Retain both the original key and the platform count check.
+    const i=C.intros,m=C.mask,b=!!C.exit?.door?.broken,f=C.fill===1;
+    if(count===platforms.length&&i===intros&&m===mask&&b===broken&&f===full)return;
+    intros=i;mask=m;broken=b;full=f;
+    const id=i+'/'+m+'/'+b+'/'+f;
     if(id===epoch&&count===platforms.length)return;
     count=platforms.length;epoch=id;bins.clear();graph.clear();
     for(const b of platforms){
@@ -9232,16 +9256,24 @@ function canopyPursuit(C,O,platforms,works,room={}){
   }
   // Pick the nearest supporting surface below the feet. Approaching
   // stairs can step up one riser, never from the bed onto a high span.
-  function surface(x,z,limit){
+  function surface(x,z,limit,probe){
     let y=x<O+39&&Math.abs(z-C.exit.door.z)<1.5?C.exit.floor.h:C.floor.topAt(x,z);
+    let next=Infinity;
     for(const b of nearby(x,z))if(deck(b)){
       // A flat deck outside the permitted height interval cannot change
       // this supporting surface, regardless of its horizontal footprint.
-      if(!b.topAt&&(b.h<=y||b.h>limit))continue;
+      if(!b.topAt){
+        if(b.h<=y)continue;
+        if(b.h>limit){if(b.h<next)next=b.h;continue}
+      }
       if(!covers(b,x,z,0))continue;
       const h=b.topAt?b.topAt(x,z):b.h;
       if(h<=limit&&h>y)y=h;
+      else if(h>limit&&h<next)next=h;
     }
+    // A higher limit below next cannot admit a new deck. Flat decks
+    // count even when their footprint was skipped above.
+    if(probe)probe.next=next;
     return y;
   }
   function floor(p){
@@ -9316,8 +9348,8 @@ function canopyPursuit(C,O,platforms,works,room={}){
   function open(x,y,z){
     return inside(x,z)&&!blocked(x,y+.035,z,1.42,.38)&&!room.wet?.(x,y,z);
   }
-  function step(x,z,y){
-    const h=surface(x,z,y+.31);
+  function step(x,z,y,probe){
+    const h=surface(x,z,y+.31,probe);
     return Math.abs(y-h)<=.31&&open(x,h,z)?h:null;
   }
   function link(a,b){
@@ -9425,15 +9457,26 @@ function canopyPursuit(C,O,platforms,works,room={}){
       if(blocked(a.x+(b.x-a.x)*i/n,Math.max(a.y,b.y)+.02,a.z+(b.z-a.z)*i/n,1,0))return false;
     return true;
   }
-  function follow(e,p,dt,time,peers){
+  function follow(e,p,dt,time,peers,foot){
     if(time!==stamp){stamp=time;budget=room.budget??48}
     let n=e.nav;
     const departing=!n&&e.hunting;
     if(!n||n.epoch!==epoch||n.hunt!==e.hunting)n=e.nav={epoch,hunt:e.hunting,path:[],retry:0,scan:0,stall:0};
-    const target={x:p.x,z:p.z,y:surface(p.x,p.z,p.y+.28)};
-    const start={x:e.x,y:surface(e.x,e.z,e.y+.28),z:e.z};
-    const d=metric(target,start);
     n.pass=Math.max(0,(n.pass||0)-dt);n.retry-=dt;n.scan-=dt;n.safe=Math.max(0,(n.safe||0)-dt);
+    const strike=e.roster&&e.hunting&&e.kind!=='thrower';
+    // Between scans a patrol waiting for retry has no route work.
+    // A hunter can still lunge or set departing, and jobs must tick.
+    if(!e.hunting&&n.scan>0&&!n.direct&&!n.job&&n.retry>0&&!n.path.length)return;
+    // Between scans, only a new search, lunge, firing or contact
+    // decision needs the target height. A direct non-thrower outside
+    // the one-metre square cannot meet either contact threshold.
+    const flat=foot&&n.scan>0&&(n.direct?
+      e.kind!=='thrower'&&(Math.abs(p.x-e.x)>1||Math.abs(p.z-e.z)>1):
+      !strike&&(n.job||n.retry>0));
+    const target=flat?p:{x:p.x,z:p.z,y:surface(p.x,p.z,p.y+.28)};
+    const start={x:e.x,y:surface(e.x,e.z,e.y+.28,foot),z:e.z};
+    if(foot&&e.y+.32<foot.next)foot.support=start.y;
+    const d=flat?Infinity:metric(target,start);
     if(n.scan<=0){
       n.scan=.14;
       n.direct=!n.safe&&d<9&&link(start,target);
@@ -9444,7 +9487,7 @@ function canopyPursuit(C,O,platforms,works,room={}){
       if(n.direct){n.job=null;n.path=[];n.goal=null}
     }
     let goal=target;
-    const strike=e.roster&&e.hunting&&e.kind!=='thrower',lunge=strike&&!n.direct&&closeBy(start,target,d);
+    const lunge=strike&&!n.direct&&closeBy(start,target,d);
     if(lunge){n.job=null;n.path=[];n.goal=null}
     else if(!n.direct){
       if(!n.job&&n.retry<=0&&(!n.path.length||!n.goal||metric(n.goal,target)>Math.min(7,1+d*.13))){
@@ -9482,17 +9525,21 @@ function canopyPursuit(C,O,platforms,works,room={}){
     const stride=Math.min(len,dt*(e.hunting?e.chase||3.15:2)),yaw=Math.atan2(dx,dz)+(fire?Math.PI:0);
     const sign=e.slot===0?-1:1;
     for(const a of n.direct||lunge?[0,.54,-.54,1.06,-1.06,1.67,-1.67]:[0]){
-      const x=e.x+stride*Math.sin(yaw+a*sign),z=e.z+stride*Math.cos(yaw+a*sign),y=step(x,z,start.y);
+      const x=e.x+stride*Math.sin(yaw+a*sign),z=e.z+stride*Math.cos(yaw+a*sign),y=step(x,z,start.y,foot);
       if(y==null||used(e,x,z))continue;
       if(lunge&&Math.hypot(x-p.x,z-p.z)>len-stride*.2)continue;
       if(!n.pass&&peers.some(v=>{
         if(v===e||v.dead||!(Math.abs(v.y-e.y)<1.25))return false;
+        if(Math.abs(x-v.x)>1||Math.abs(z-v.z)>1)return false;
         const d=Math.hypot(x-v.x,z-v.z);
         return d<(n.direct||lunge?.84:.71)&&d<Math.hypot(e.x-v.x,e.z-v.z);
       })){
         if(!n.direct&&!lunge){if((n.stall+=dt)>.45){n.pass=.54;n.stall=0}return}
         continue;
       }
+      // Only an accepted stride replaces the stationary support. The
+      // final limit is now relative to the selected step, not start.y.
+      if(foot)foot.support=y+.32<foot.next?y:undefined;
       e.travel+=stride;e.x=x;e.z=z;e.y=y;n.stall=0;return;
     }
     if(lunge)return;

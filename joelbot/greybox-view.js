@@ -24,7 +24,7 @@ import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.1229.0-dev';
 import {waveFall} from './wave-fall.js?v=0.1187.0-dev';
 import {canopyWaterSteps} from './canopy-water.js?v=0.1129.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.878.0-dev';
-import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
+import {parkPaving,pondTerrace} from './sandstone-paving.js?v=0.1267.0-dev-public';
 import {gapStone} from './gap-stone.js?v=0.1229.0-dev';
 import {canopyGrove} from './canopy-grove.js?v=0.1195.0-dev';
 import {bankEntrance} from './bank-entrance.js?v=0.1230.0-dev';
@@ -90,7 +90,7 @@ import {palmSteps} from './palm-steps.js?v=0.949.0-palmsteps';
 import {palmReturnFrame} from './palm-return-frame.js?v=0.1055.0-dev';
 import {palmTower,gardenWall} from './palm-tower.js?v=0.948.0-dev';
 import {palmDeck,DECK_FINISH} from './palm-deck.js?v=0.1093.0-dev';
-import {canopyGarden} from './canopy-garden.js?v=0.986.0-dev';
+import {canopyGarden} from './canopy-garden.js?v=0.1270.0-dev-public';
 import {plazaEdging} from './canopy-edge.js?v=0.753.0-dev';
 import {hubFlumeRock} from './hub-flume-rock.js?v=0.1053.0-dev';
 import {canopyUnderstory} from './canopy-understory.js?v=0.1222.0-dev-farDraw1237';
@@ -120,7 +120,7 @@ import {paintTutorialSign} from './tutorial-signs.js?v=0.945.0-dev';
 import {palmRidgeSteps} from './palm-ridge.js?v=0.1169.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
 import {staffCrew} from './staff-crew.js?v=0.742.0-dev-style1161-hull1162';
-import {crowdView,viewCamera} from './crowd.js?v=0.1180.0-dev';
+import {crowdView,viewCamera} from './crowd.js?v=0.1263.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {patrol} from './models.js?v=0.1182.0-dev-patrol';
 import {group,part,box,rod,ring,ball,tube,paint} from './models.js?v=0.10.0';
@@ -1634,8 +1634,10 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;if(b.kind==='wall'&&((b.x-O===-12.5&&b.z===82)||(b.x-O===-10&&b.z===90)||(b.x-O===0&&b.z===98)))
       rockPart(platform,ROCK.natural,'Practice approach sandstone rock cores');
 
-    yield;if(b===d.hillside.terrace||b===d.palm.court.apron)palmStone.cap(platform,0xe7bb89);
+    yield;if(b===d.palm.court.apron)palmStone.cap(platform,0xe7bb89);
     yield;if(b===d.hillside.terrace){
+      // Replace just the terrace lid in the Palm paving draw, before insetting the wall.
+      yield;palmStone.cap(platform,0,true);
       // The panels stand in front of the south face. Keep it solid behind the lift.
       yield;const p=platform.geometry.attributes.position;
       yield;for(let i=0;i<p.count;i++)if(p.getZ(i)>0)p.setZ(i,.5-INSET/b.d);
@@ -2497,7 +2499,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }
     yield;pondEntrance(live,d,palmStone);compactClippedStone(live.getObjectByName('Food Court · upper sandstone relief'),27030);
     yield;raftKerb(palmStone);
-    yield;palmStone.draw(g);
+    yield;palmStone.draw(g,pondTerrace);
     yield;yield* palmLawnSteps(live,lawnBeds,O,guestEdge,d.hillside.lawn);
   }
   // Stair tower (reference: open switchback flights, small landings, light-blue stringers and
@@ -3441,17 +3443,60 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       const shape=new T.Shape(corners.map(([x,z])=>new T.Vector2(x,-z)));
       part(links,new T.ExtrudeGeometry(shape,{depth:.35,bevelEnabled:false}),0xae7549,0,height-.35,0).rotation.x=-Math.PI/2;
     }
+    // Fixed deck rails only. Turn one set of fittings for both decks. Each
+    // course has its own normals at the arris, with no hidden discs between
+    // courses. Keep the original 128 triangles per post and 12 per rail.
+    function fitting(profile){
+      const p=[],normal=[],index=[];
+      for(let j=1;j<profile.length;j++){
+        const [r,y]=profile[j-1],[R,Y]=profile[j],len=Math.hypot(Y-y,R-r),base=p.length/3;
+        for(let i=0;i<8;i++){
+          const a=i*Math.PI/4,x=Math.sin(a),z=Math.cos(a);
+          p.push(r*x,y,r*z,R*x,Y,R*z);
+          for(let k=0;k<2;k++)normal.push(x*(Y-y)/len,(r-R)/len,z*(Y-y)/len);
+          const b=base+2*i,c=base+2*((i+1)%8);
+          if(r)index.push(b,c,b+1);
+          if(R)index.push(b+1,c,c+1);
+        }
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+      g.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
+      return g.setIndex(index);
+    }
+    const shoe=fitting([[0,-.29],[.096,-.29],[.13,.058],[.096,.106]]);
+    const shaft=fitting([[.096,.106],[.096,.96]]);
+    const band=fitting([[.096,.96],[.119,1.023]]);
+    const socket=fitting([[.119,1.023],[.119,1.192],[.133,1.206],[.069,1.2415],[0,1.2415]]);
+    function deckPost(x,y,z){
+      part(dec,shoe,capBlue,x,y,z);
+      part(dec,shaft,post,x,y,z);
+      part(dec,band,brass,x,y,z);
+      part(dec,socket,capBlue,x,y,z);
+    }
+    // Plane both top edges of the cedar. The ends terminate inside
+    // the sockets, clear of the brass below and the sloping lids above.
+    const stock=new T.BufferGeometry(),faces=[];
+    const section=[[-1,-1],[1,-1],[1,.62],[.62,1],[-.62,1],[-1,.62]];
+    for(let i=0;i<section.length;i++){
+      const a=section[i],b=section[(i+1)%section.length];
+      faces.push(...a,-.5,...b,-.5,...b,.5,...a,-.5,...b,.5,...a,.5);
+    }
+    stock.setAttribute('position',new T.Float32BufferAttribute(faces,3));
+    stock.computeVertexNormals();
+    function deckRails(x,y,z,dx,dz,L){
+      for(const [h,r,c] of [[1.11,.0775,0x955831],[.49,.046,0xb88051]]){
+        const beam=part(dec,stock,c,x+dx/2,y+h,z+dz/2);
+        beam.scale.set(r,r,L);beam.rotation.y=Math.atan2(dx,dz);
+      }
+    }
     yield;for(const guard of pier.guards){
       yield;const {a:[x,z],b:[u,v]}=guard;
       yield;const dx=u-x,dz=v-z,L=Math.hypot(dx,dz),n=Math.ceil(L/1.61);
-      yield;for(const [h,w,c] of [[1.11,.155,0x955831],[.49,.092,0xb88051]])
-        box(dec,c,x+dx/2,pier.h+h,z+dz/2,w,w,L+.03).rotation.y=Math.atan2(dx,dz);
+      yield;deckRails(x,pier.h,z,dx,dz,L);
       yield;for(let k=0;k<n+Number(guard===pier.guards.at(-1));k++){
         yield;const X=x+dx*k/n,Z=z+dz*k/n;
-        yield;pin(X,pier.h+.45,Z,.096,1.48,post,8);
-        yield;pin(X,pier.h+1.19,Z,.133,.105,capBlue,8);
-        yield;pin(X,pier.h+1.04,Z,.11,.068,brass,8);
-        yield;pin(X,pier.h-.05,Z,.13,.18,capBlue,8);
+        yield;deckPost(X,pier.h,Z);
         yield;if(k%2===0){
           yield;const floor=gAt(X,Z);
           yield;if(floor<pier.h-.35)box(fallbacks.get('pier'),post,X,(floor+pier.h-.3)/2,Z,.3,pier.h-.3-floor,.3);
@@ -3465,16 +3510,12 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     yield;const rest=CN.rest,family='Canopy timber platforms';
     yield;for(const {a:[x,z],b:[u,v]} of rest.guards){
       yield;const dx=u-x,dz=v-z,L=Math.hypot(dx,dz),n=Math.ceil(L/1.61);
-      yield;for(const [h,w,c] of [[1.11,.155,0x955831],[.49,.092,0xb88051]])
-        box(dec,c,x+dx/2,rest.h+h,z+dz/2,w,w,L+.03).rotation.y=Math.atan2(dx,dz);
+      yield;deckRails(x,rest.h,z,dx,dz,L);
       yield;for(let k=0;k<=n;k++){
         yield;const X=x+dx*k/n,Z=z+dz*k/n;
         // Neighbouring runs share a corner post.
         yield;if(k===n&&rest.guards.some(g=>g.a[0]===u&&g.a[1]===v))continue;
-        yield;pin(X,rest.h+.45,Z,.096,1.48,post,8);
-        yield;pin(X,rest.h+1.19,Z,.133,.105,capBlue,8);
-        yield;pin(X,rest.h+1.04,Z,.11,.068,brass,8);
-        yield;pin(X,rest.h-.05,Z,.13,.18,capBlue,8);
+        yield;deckPost(X,rest.h,Z);
       }
     }
     // One shade tree grows through the deck. Its clear trunk keeps the crown
@@ -3768,8 +3809,8 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     live.add(model);
     retireBakedFallback(oldTurn,oldTurnBake);
   },'join-a');
-  // A narrow spring in the south seam of the north arch. Only the restored
-  // river feeds it. Stretched UV rows accelerate the streaks toward the pool.
+  // The north arch spring runs west over two sandstone courses. Keep the
+  // whole ribbon in one mesh so overheadWater samples the visible fall.
   yield;const archSpring=(()=>{
     const tex=document.createElement('canvas');tex.width=128;tex.height=256;
     const ctx=tex.getContext('2d');
@@ -3786,12 +3827,39 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
       }
     }
     const flow=new T.CanvasTexture(tex);flow.colorSpace=T.SRGBColorSpace;flow.wrapT=T.RepeatWrapping;
-    const sheet=new T.PlaneGeometry(1,1,12,14),{position,uv}=sheet.attributes;
-    const x=146,z=-100.7,y=LVv.water;
-    for(let i=0;i<position.count;i++){
-      const u=uv.getX(i)-.5,t=1-uv.getY(i),a=u*(1.8+.38*t)+.08*Math.sin(u*23+t*4);
-      position.setXYZ(i,x+.48*(1-t)+a*.81,y+7.25*(1-t*t)-.09,z+.64*(1-t)-a*.58+.09*Math.sin(u*14));
-      uv.setY(i,1-t);
+    // Cross sections from the cap seam to the lower lip, fitted to archRock.
+    // Centre XYZ, then the offset to the south edge of each sloping bed.
+    const beds=[
+      [145.00,29.82,-101.60,.06,-.04,.38],
+      [144.91,30.025,-101.59,.09,-.05,.53],
+      [144.67,30.015,-101.55,.21,-.06,.67],
+      [144.42,29.98,-101.52,.29,-.07,.74],
+      [144.14,29.88,-101.49,.32,-.08,.77],
+      [143.94,29.71,-101.45,.32,-.08,.78],
+      [143.79,29.42,-101.41,.31,-.10,.79],
+      [143.69,29.12,-101.37,.30,-.13,.81],
+      [143.51,29.06,-101.34,.29,-.16,.84],
+      [143.27,29.05,-101.31,.25,-.17,.86],
+      [143.04,29.03,-101.28,.21,-.17,.88]
+    ];
+    const x=140.95,z=-100.32,y=LVv.water,cols=6,steps=16,lip=beds.length-1;
+    const sheet=new T.PlaneGeometry(1,1,cols,lip+steps),{position,uv}=sheet.attributes;
+    for(let j=0;j<=cols;j++){
+      const u=2*j/cols-1,northRise=.09*Math.max(0,-u-.65);
+      for(let k=0;k<=lip;k++){
+        const i=k*(cols+1)+j,[a,b,c,dx,dy,dz]=beds[k];
+        position.setXYZ(i,a+u*dx,b+u*dy+northRise,c+u*dz);
+        uv.setY(i,1+(lip-k)*.05);
+      }
+      // Constant time intervals give the falling strands a parabolic arc.
+      const start=lip*(cols+1)+j;
+      for(let k=1;k<=steps;k++){
+        const t=k/steps,i=start+k*(cols+1),r=.07*Math.sin(11*u+4*t)*t;
+        position.setXYZ(i,T.MathUtils.lerp(position.getX(start),x+.29*u,t)+r,
+          T.MathUtils.lerp(position.getY(start),y-.09,t*t),
+          T.MathUtils.lerp(position.getZ(start),z+1.04*u,t)+r*.5);
+        uv.setY(i,1-t);
+      }
     }
     const mat=new T.MeshBasicMaterial({map:flow,side:T.DoubleSide,transparent:true,depthWrite:false});
     mat.forceSinglePass=true;
@@ -3810,7 +3878,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
         const a=i*2.4,f=(t*1.85+i*.618)%1;
         if(i<8){
           const r=.33+.065*Math.sin(7*t+a),u=(i-3.5)*.21;
-          axis.position.set(x+u,y+.038,z-u*.65+.15*Math.cos(a));axis.scale.set(r,.12,r);
+          axis.position.set(x+u*.28+.15*Math.cos(a),y+.038,z+u);axis.scale.set(r,.12,r);
         }else{
           const r=.054*(1-.6*f);
           axis.position.set(x+Math.cos(a)*f,y+.07+f*(1-f)*(1.2+i*.092),z+Math.sin(a)*f);
@@ -9480,7 +9548,7 @@ function* pressureLineView(g,live,d,hardware,player){
     });
   }
   // Climbing shaft: a hung panel and a wall pier. Pale cleats on dark rubber
-  // mark exactly the two faces that grip; the cap and lift side are bare steel.
+  // mark the two grip faces, including the shaft-side upper cap.
   {
     yield;const {shaft,shelf}=w.perimeter,{pier,panel,back,lip}=shaft,z=pier.z-offsetZ,D=pier.d,front=z-D/2;
     const rubber=0x20303d,cleat=0xd3e5e4,plate=0x58738a,wall=30;
@@ -9507,6 +9575,7 @@ function* pressureLineView(g,live,d,hardware,player){
     // Rolled steel cap, .08 proud of the cleated face like its collision.
     box(fixed,steel,lip.x-O,(shaft.cap+lip.h)/2-.03,z,lip.w,lip.h-shaft.cap-.06,D+.06);
     const roll=rod(fixed,steel,lip.x-O-.05,shaft.cap+.14,z,.14,D+.06);roll.rotation.x=Math.PI/2;
+    face(lip.x-O-lip.w/2,-1,shaft.cap+.25,lip.h-.08,D);
     box(fixed,teal,px,pier.h-.08,z,pier.w,.14,D);
     for(let j=0;j<17;j++)box(fixed,0x25445a,px+.17,pier.h-.012,z-D/2+(j+.5)*D/17,pier.w-.74,.03,.2);
     for(const sign of [-1,1])box(fixed,safety,px+.1,pier.h-.008,z+sign*(D/2-.1),pier.w-.3,.03,.2);
