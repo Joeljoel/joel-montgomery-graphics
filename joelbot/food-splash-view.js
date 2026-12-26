@@ -82,7 +82,7 @@ export function foodSplashView(root,court,finish){
       }
       group.add(scene);pivot.add(bucketWet);waterFill=bucketWet;
       group.remove(waiting);waiting.geometry.dispose();waiting.material.dispose();ready=true;
-    },'0.698.0-dev');
+    },'0.1272.0-dev');
   }
 
   // ---- water. One seeded, closed-form throw per droplet ----
