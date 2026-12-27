@@ -1,41 +1,60 @@
-import {indexStaticStone} from './exact-static-index.js?v=0.764.0-dev';
-import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.522.0-dev';
-import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.399.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1292.0-dev';
+import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.1235.0-dev';
+import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.1314.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
+import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.1314.0-dev';
 
 const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
   coral=0xf93b35,lime=0x57ed84;
 // Bounded static rail reduction: keep exact original circular cross-sections and normals;
 // remove longitudinal rings only where the original vertex path differs from interpolation by <=2mm.
-function railTube(g,c,points,r){
+const railParams=new URLSearchParams(location.search);
+const railPilotEnabled=!(railParams.has('bench')&&railParams.get('rails')==='original');
+function* railTube(g,c,points,r){
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),geo=new T.TubeGeometry(path,points.length*5,r,10,false);
   const p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv,I=geo.index,rows=p.count/11,keep=new Uint8Array(rows),normalLimit=Math.cos(Math.PI/180),tol2=.002*.002;
   if(!Number.isInteger(rows)||rows<3||[0,11,1,11,12,1].some((v,j)=>I.getX(j)!==v))return part(g,geo,c);
-  keep[0]=keep[rows-1]=1;
-  const stack=[[0,rows-1]];
-  while(stack.length){const [a,b]=stack.pop();if(b-a<2)continue;let worst=1,split=-1;
-    for(let i=a+1;i<b;i++){const t=(i-a)/(b-a);let err=0;for(let j=0;j<11;j++){
-      const q=(a*11+j)*3,w=(b*11+j)*3,k=(i*11+j)*3;
-      const dx=p.array[k]-T.MathUtils.lerp(p.array[q],p.array[w],t),dy=p.array[k+1]-T.MathUtils.lerp(p.array[q+1],p.array[w+1],t),dz=p.array[k+2]-T.MathUtils.lerp(p.array[q+2],p.array[w+2],t);
-      const nx=T.MathUtils.lerp(n.array[q],n.array[w],t),ny=T.MathUtils.lerp(n.array[q+1],n.array[w+1],t),nz=T.MathUtils.lerp(n.array[q+2],n.array[w+2],t),l=Math.hypot(nx,ny,nz)||1;
-      const dot=(nx*n.array[k]+ny*n.array[k+1]+nz*n.array[k+2])/l;
-      err=Math.max(err,(dx*dx+dy*dy+dz*dz)/tol2,(1-dot)/(1-normalLimit));
-    }if(err>worst){worst=err;split=i}}
-    if(split>=0){keep[split]=1;stack.push([a,split],[split,b])}
+  function* simplifyFast(keep){
+    keep[0]=keep[rows-1]=1;
+    const pa=p.array,na=n.array,stack=[[0,rows-1]],den=1-normalLimit;
+    while(stack.length){yield;
+      const [a,b]=stack.pop();if(b-a<2)continue;let worst=1,split=-1;
+      for(let i=a+1;i<b;i++){if((i-a)%64===0)yield;
+        const t=(i-a)/(b-a),u=1-t;let err=0;
+        for(let j=0;j<11;j++){
+          const q=(a*11+j)*3,w=(b*11+j)*3,k=(i*11+j)*3;
+          const dx=pa[k]-(u*pa[q]+t*pa[w]),dy=pa[k+1]-(u*pa[q+1]+t*pa[w+1]),dz=pa[k+2]-(u*pa[q+2]+t*pa[w+2]);
+          const nx=u*na[q]+t*na[w],ny=u*na[q+1]+t*na[w+1],nz=u*na[q+2]+t*na[w+2];
+          err=Math.max(err,(dx*dx+dy*dy+dz*dz)/tol2);
+          // A normal error below the current split threshold cannot affect
+          // this decision. Only avoid exact Math.hypot when a conservative
+          // approximate angle is clearly below it; uncertain cases retain
+          // the original arithmetic and bit-identical winning error.
+          const target=1-Math.max(worst,err)*den,dot0=nx*na[k]+ny*na[k+1]+nz*na[k+2],l2=nx*nx+ny*ny+nz*nz;
+          // For a nonnegative numerator the sign test is exact. Otherwise
+          // compare squared positive terms with a wide roundoff guard.
+          if(l2>1e-12&&dot0>=0&&(target< -1e-10||target>=0&&dot0*dot0>(target+1e-10)**2*l2)){continue;}
+          const l=Math.hypot(nx,ny,nz)||1,dot=dot0/l;
+          err=Math.max(err,(1-dot)/den);
+        }
+        if(err>worst){worst=err;split=i}
+      }
+      if(split>=0){keep[split]=1;stack.push([a,split],[split,b])}
+    }
   }
+  yield* simplifyFast(keep);
   const positions=[],normals=[],uv=[],idx=[];let count=0;
   for(let i=0;i<rows;i++)if(keep[i]){positions.push(...p.array.subarray(i*33,(i+1)*33));normals.push(...n.array.subarray(i*33,(i+1)*33));uv.push(...u.array.subarray(i*22,(i+1)*22));if(count)for(let j=0;j<10;j++){const a=(count-1)*11+j,b=count*11+j;idx.push(a,b,a+1,b,b+1,a+1)}count++}
   if(count===rows)return part(g,geo,c);
   const reduced=new T.BufferGeometry();reduced.setAttribute('position',new T.Float32BufferAttribute(positions,3));reduced.setAttribute('normal',new T.Float32BufferAttribute(normals,3));reduced.setAttribute('uv',new T.Float32BufferAttribute(uv,2));reduced.setIndex(idx);
-  geo.dispose();return part(g,reduced,c);
+  (globalThis.__railBoundPilot??=[]).push({rows,kept:count,r,triBefore:geo.index.count/3,triAfter:idx.length/3});geo.dispose();return part(g,reduced,c);
 }
 const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.PI/2;return m};
 
 // Static slide rails contain many smooth indexed tubes. Preserve their authored
 // index order and exact vertex attributes instead of expanding every face.
-function bakeRailFrame(g){
+function bakeRailFrameLegacy(g){
   const parts=[],meshes=[];
   for(const m of [...g.children]){
     if(!m.isMesh||m.material.map||m.material.isMeshBasicMaterial)continue;
@@ -52,10 +71,57 @@ function bakeRailFrame(g){
   return part(g,merged,new T.MeshPhongMaterial({vertexColors:true,shininess:50,specular:0x444444}));
 }
 
+// Assemble the indexed rail buffers directly. Transforms and Float32 rounding
+// match the original clone/apply/merge operations, including index order.
+function directRailGeometry(sources){
+  if(!sources.length)return null;
+  const plain=a=>a&&!a.isInterleavedBufferAttribute&&!a.normalized&&a.itemSize===3&&a.array instanceof Float32Array;
+  if(!sources.every(m=>{
+    const geo=m.geometry,a=geo.attributes;
+    return plain(a.position)&&plain(a.normal)&&a.position.count===a.normal.count&&
+      !Object.keys(geo.morphAttributes).length&&Object.keys(a).every(k=>['position','normal','uv','color'].includes(k))&&
+      (!geo.index||!geo.index.normalized&&!geo.index.isInterleavedBufferAttribute)&&m.material.color?.isColor;
+  }))return null;
+  let vertices=0,indices=0,maxIndex=-1;
+  for(const m of sources){
+    const geo=m.geometry,n=geo.attributes.position.count,ix=geo.index;
+    if(ix){for(let i=0;i<ix.count;i++)maxIndex=Math.max(maxIndex,vertices+ix.getX(i));indices+=ix.count}
+    else {maxIndex=Math.max(maxIndex,vertices+n-1);indices+=n}
+    vertices+=n;
+  }
+  const position=new Float32Array(vertices*3),normal=new Float32Array(vertices*3),color=new Float32Array(vertices*3),
+    index=maxIndex>=65535?new Uint32Array(indices):new Uint16Array(indices);
+  const v=new T.Vector3(),n=new T.Vector3(),matrix=new T.Matrix3();
+  let off=0,at=0,base=0;
+  for(const m of sources){
+    m.updateMatrix();const geo=m.geometry,p=geo.attributes.position,q=geo.attributes.normal,ix=geo.index,tint=m.material.color;
+    matrix.getNormalMatrix(m.matrix);
+    for(let j=0;j<p.count;j++){
+      v.fromBufferAttribute(p,j).applyMatrix4(m.matrix);
+      n.fromBufferAttribute(q,j).applyNormalMatrix(matrix);
+      position[off]=v.x;normal[off]=n.x;color[off++]=tint.r;
+      position[off]=v.y;normal[off]=n.y;color[off++]=tint.g;
+      position[off]=v.z;normal[off]=n.z;color[off++]=tint.b;
+    }
+    const length=ix?.count??p.count;
+    for(let j=0;j<length;j++)index[at++]=base+(ix?ix.getX(j):j);
+    base+=p.count;
+  }
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(position,3));geo.setAttribute('normal',new T.BufferAttribute(normal,3));geo.setAttribute('color',new T.BufferAttribute(color,3));geo.setIndex(new T.BufferAttribute(index,1));return geo;
+}
+function bakeRailFrame(g){
+  const sources=g.children.filter(m=>m.isMesh&&!m.material.map&&!m.material.isMeshBasicMaterial);
+  const merged=directRailGeometry(sources);
+  if(!merged)return bakeRailFrameLegacy(g);
+  for(const m of sources)g.remove(m);
+  return part(g,merged,new T.MeshPhongMaterial({vertexColors:true,shininess:50,specular:0x444444}));
+}
 // Sweep both the shell and the moving water along the same line as the ride.
 export const flumeFilmProfile=[[-1.42,.25],[-1,.05],[1,.05],[1.42,.25]];
 const legacyFilm=[[-1.5,.48],[-1,.05],[1,.05],[1.5,.48]];
-export function flume(root,d,waterKey,jets,phase=0,palm=null){
+export function flume(...args){const build=flumeSteps(...args);for(;;){const next=build.next();if(next.done)return next.value}}
+// Ordered construction; the full park builder can yield without changing the synchronous demo API.
+export function* flumeSteps(root,d,waterKey,jets,phase=0,palm=null){
   const map=waterKey&&filmMap(waterKey);
   const fixed=group(root),wet=group(root);
   const width=d.widthScale??1,shell=d.shellColor??coral;
@@ -64,12 +130,12 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
   const waterTint=d.nearMouthWater?new T.Color(0xffb86d):null;
   const ordinaryWater=new T.Color(d.waterColor??aqua);
   const paintColor=new T.Color();
-  function sweep(parent,color,profile,section=d.track){
+  function* sweep(parent,color,profile,section=d.track){
     const points=[],indices=[],tints=[],stride=profile.length;
     const flowUV=parent===wet&&map?[]:null;
     const banks=!!(flowUV&&map.userData.flowTime&&(palm||jets));
     const tint=!flowUV&&parent===wet&&waterTint;
-    for(let i=0;i<section.length;i++){
+    for(let i=0;i<section.length;i++){if(i%32===0)yield;
       const p=section[i];
       for(const [offset,y] of profile){
         const x=offset*width;
@@ -100,11 +166,11 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     // Extend the existing wet toes a short way up the actual rolled lining.
     // Append after the four-point rows so the splash sampler keeps its indices.
     if(banks){
-      for(let i=0;i<section.length;i++){
+      for(let i=0;i<section.length;i++){if(i%32===0)yield;
         const p=section[i],s=i*d.length/(section.length-1);
         // Ease to the fitted bowl lofts, nozzle seats and runoff cross-sections.
         const fade=T.MathUtils.smoothstep(Math.min(i-first,last-i),0,4);
-        const jetsHere=jets&&d.spans.some(([a,b,t])=>t==='b'&&s>a-1&&s<b+1);
+        const jetsHere=jets&&d.jetRuns.some(([a,b])=>s>a-1&&s<b+1);
         const climb=fade*(jetsHere ? .027 : .25);
         for(const side of [-1,1]){
           const x=side*width*(1.42+.54*climb*.91),h=.25+.88*climb;
@@ -114,8 +180,8 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
         }
       }
     }
-    const finishPockets=jets&&profile===lining&&jetPockets(d,points,indices,jets);
-    const geo=new T.BufferGeometry();
+    yield;const finishPockets=jets&&profile===lining&&jetPockets(d,points,indices,jets);
+    yield;const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
     geo.setIndex(indices);geo.computeVertexNormals();
     if(finishPockets)finishPockets(geo.attributes.normal);
@@ -129,9 +195,9 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     return geo;
   }
   const lining=[[-1.96,1.13],[-1.42,.25],[-1,-.09],[1,-.09],[1.42,.25],[1.96,1.13]];
-  sweep(fixed,navy,[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]]);
-  sweep(fixed,shell,lining);
-  const film=sweep(wet,d.waterColor??aqua,map?flumeFilmProfile:legacyFilm);
+  yield* sweep(fixed,navy,[[-1.96,1.13],[-1.7,.07],[-1.08,-.39],[1.08,-.39],[1.7,.07],[1.96,1.13]]);
+  yield* sweep(fixed,shell,lining);
+  const film=yield* sweep(wet,d.waterColor??aqua,map?flumeFilmProfile:legacyFilm);
   if(d.cover){
     // Complete the trough at the two banked lips. Keep its water, rails and
     // lower hull continuous through the portals. Opaque with a lit inside.
@@ -143,7 +209,7 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     const section=[d.path(start),...d.track.filter((_,i)=>{
       const u=i/(d.track.length-1);return u>start&&u<end;
     }),d.path(end)];
-    sweep(fixed,shell,hood,section);
+    yield* sweep(fixed,shell,hood,section);
     // Small raised couplings outline the openings and show speed inside.
     const span=(end-start)*d.length,n=Math.ceil(span/7),collars=[];
     for(let i=0;i<=n;i++){
@@ -172,12 +238,14 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     });
     const railSections=d.short?[rail.slice(first,last+1)]:[rail.slice(0,141),rail.slice(164)];
     for(const section of railSections){
-      ((waterKey==='palm'||waterKey==='summit')?railTube:tube)(frame,shell,section,.235*width);
-      ((waterKey==='palm'||waterKey==='summit')?railTube:tube)(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
+      yield;
+      if(railPilotEnabled&&(waterKey==='palm'||waterKey==='summit'))yield* railTube(frame,shell,section,.235*width);else tube(frame,shell,section,.235*width);
+      yield;
+      if(railPilotEnabled&&(waterKey==='palm'||waterKey==='summit'))yield* railTube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);else tube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
     }
     // Contrasting lane stripes carry the eye over the crest and around the bend.
     const x1=side*.81,x2=side*.986;
-    sweep(fixed,cream,[[x1,-.065],[x2,-.065]]);
+    yield* sweep(fixed,cream,[[x1,-.065],[x2,-.065]]);
     for(const i of (rail.length<200?[2,Math.floor(rail.length/2),rail.length-2]:[3,16,29,42,55,68,81,94,107,120,133,140,164,177,190,199])){
       if(i<first+(d.bowlFloor?4:0)||i>last)continue;
       const [x,y,z]=rail[i];
@@ -207,7 +275,7 @@ export function flume(root,d,waterKey,jets,phase=0,palm=null){
     rod(frame,navy,p.x,(p.y-.33)/2,p.z,.37,p.y-.33);
   }
   if(!d.land&&!d.short)box(frame,blue,d.lift.x,25,-53,4.56,.65,.44,.18);
-  if(waterKey==='palm'||waterKey==='summit')bakeRailFrame(frame);else bake(frame);
+  yield;if(waterKey==='palm'||waterKey==='summit')bakeRailFrame(frame);else bake(frame);
   const foam=Array.from({length:map?0:d.track.length<200?6:40},(_,i)=>ball(wet,cream,0,0,0,.032,.024,.09+.06*(i%4)));
   const spray=Array.from({length:jets||palm?0:d.track.length<200?8:24},()=>ball(wet,0xbfffff,0,0,0,.065));
   // Optional presentation-only drain. Use the actual index count per station. Leave the shell and ride path intact.
@@ -326,7 +394,13 @@ export function rocker(parent,point,back){
   const lever=group(housing,0,1.24,.74);
   const lens=new T.MeshPhongMaterial({shininess:105,specular:0xffffff});
   box(lever,lens,0,0,0,1.13,1.81,.39,.095);
-  for(let i=-6;i<=6;i++)box(lever,lens,i*.078,0,.196,.027,1.62,.016);
+  const ribs=[];
+  for(let i=-6;i<=6;i++)ribs.push(box(lever,lens,i*.078,0,.196,.027,1.62,.016));
+  const ribBatch=new T.InstancedMesh(ribs[0].geometry,lens,ribs.length);
+  ribBatch.name='Rocker lens ribs';ribBatch.castShadow=ribBatch.receiveShadow=true;
+  ribs.forEach((m,i)=>{m.updateMatrix();ribBatch.setMatrixAt(i,m.matrix)});
+  ribBatch.instanceMatrix.needsUpdate=true;ribBatch.computeBoundingSphere();lever.add(ribBatch);
+  for(const m of ribs)lever.remove(m);
   const marks=new T.MeshBasicMaterial({color:0xfffbea});
   box(lever,marks,0,.46,.222,.085,.41,.032);
   ring(lever,marks,0,-.42,.23,.203,.042);
@@ -547,16 +621,124 @@ export function supplyView(root,g,d,scene,p,view={}){
     }
     src=recv=null;
   });
+  // A wet release commits its safe pickup immediately. Only the display
+  // follows the discarded tail, backwards by distance along the laid bends.
+  let pull=null,wasHeld=false,lastDraw,crank=null;
+  const easePull=t=>T.MathUtils.smoothstep(t,0,1);
+  function pullStart(end,now){
+    const {nodes,cut}=end.returnPath;
+    const path=nodes.map(n=>new T.Vector3().copy(n)),last=path.length-1;
+    path[last].copy(plug.position);
+    // Stop at the nearest part of the first bank contact, not a later
+    // crossing of the same patch by a loop.
+    let stop=cut;
+    const gap=i=>Math.hypot(path[i].x-end.x,path[i].z-end.z);
+    while(stop<last-1&&gap(stop+1)<gap(stop))stop++;
+    const dist=[0];
+    for(let i=1;i<=last;i++)dist.push(dist[i-1]+path[i].distanceTo(path[i-1]));
+    const length=dist[last]-dist[stop];
+    return {end,path,dist,length,stop,start:now,duration:Math.min(1.15,.37+length/14),
+      rotation:plug.quaternion.clone(),links:path.map(n=>n.clone())};
+  }
+  function drawPull(r,now,rope){
+    const {end,path,dist,length,stop,links}=r,last=path.length-1;
+    const u=(now-r.start)/r.duration,travel=easePull(u/.91),settle=easePull((u-.74)/.26);
+    const s=dist[last]-travel*length;
+    let j=last-1;
+    while(j>stop&&dist[j]>s)j--;
+    const f=T.MathUtils.clamp((s-dist[j])/(dist[j+1]-dist[j]||1),0,1);
+    const catchUp=easePull(u/.21),load=Math.sin(Math.PI*travel);
+    const height=Math.min(.56,.11+length*.11)*load;
+    plug.position.lerpVectors(path[j],path[j+1],f);
+    const ground=d.cableGround?.(plug.position.x,plug.position.z)??y0;
+    plug.position.y+=(Math.max(ground+PLUG.lie,plug.position.y)-plug.position.y)*catchUp+height;
+    plug.position.lerp(seat.set(end.x,end.y+PLUG.lie,end.z),settle);
+    plug.quaternion.copy(r.rotation).slerp(qb.setFromAxisAngle(yAxis,end.yaw),travel);
+    plug.rotateX(.19*load);plug.rotateZ(lieRoll*travel+.14*load);
+    plug.scale.setScalar(.78+.22*catchUp);
+    // Keep each laid bend until the tail actually passes it. Remap only
+    // the visible prefix into the fixed 40 links, lifting the last metre.
+    const reach=j+f;
+    for(let i=1;i<=last;i++){
+      const k=reach*i/last,l=Math.min(last-1,Math.floor(k));
+      const n=links[i].lerpVectors(path[l],path[l+1],k-l);
+      const tension=easePull(1-(s-dist[l]-(dist[l+1]-dist[l])*(k-l))/1.45);
+      n.y+=tension*height;
+      n.lerp(rope[i],settle);
+    }
+    return links;
+  }
   const lieRoll=.32;
+  // The transfer keeps the collision/routing solver authoritative. This
+  // render-only strand lifts exactly the selected point on its laid path,
+  // threads it through the guiding hand and then the pulling hand.
+  const gatherA=new T.Vector3(),gatherB=new T.Vector3();
+  let reelWristA,reelWristB;
+  function gatherRope(tr,raw){
+    const lift=easePull((tr.u-tr.liftAt*.38)/(tr.liftAt*.72));
+    if(lift<=0||!raw?.length||!tr.arc||!tr.grabPoint)return raw;
+    const settle=easePull((tr.u-.89)/.11);
+    // The imported avatar has actual wrists; the procedural elbows are
+    // the same fallback used for the other carried objects.
+    reelWristA??=scene.getObjectByName('LeftWrist');
+    reelWristB??=scene.getObjectByName('RightWrist');
+    if(reelWristA&&reelWristB){
+      reelWristA.localToWorld(gatherA.set(0,-.134,0));
+      reelWristB.localToWorld(gatherB.set(0,-.134,0));
+    }else if(left&&right){
+      left.localToWorld(gatherA.set(0,-.143,.027));
+      right.localToWorld(gatherB.set(0,-.143,.027));
+    }else{gatherA.copy(hand);gatherB.copy(hand)}
+    const {at,path,to,arc}=tr,last=raw.length-1;
+    const links=crank.links??=Array.from({length:raw.length},()=>new T.Vector3());
+    const knot=Math.max(2,Math.min(last-5,Math.round(last*to/arc)));
+    let j=0;
+    for(let i=0;i<=last;i++){
+      const s=i<=knot?to*i/knot:to+(arc-to)*(i-knot)/(last-knot);
+      while(j<path.length-2&&at[j+1]<s)j++;
+      const f=T.MathUtils.clamp((s-at[j])/(at[j+1]-at[j]||1),0,1);
+      const v=links[i].set(path[j].x,path[j].y,path[j].z).lerp(ready.set(path[j+1].x,path[j+1].y,path[j+1].z),f);
+      const weight=lift*easePull(1-Math.abs(s-to)/1.05);
+      v.lerp(gatherA,weight);
+      if(i>knot){
+        const span=Math.min(.43,(arc-to)*.56);
+        const guide=lift*easePull(1-Math.abs(s-to-span)/.30)*easePull((s-to)/.13);
+        v.lerp(gatherB,guide);
+      }
+      v.lerp(raw[i],settle);
+    }
+    // Keep the connection at the guiding palm even when sample spacing
+    // changes; at the very end it smoothly rejoins the held plug strand.
+    links[knot].copy(tr.grabPoint).lerp(gatherA,lift).lerp(raw[knot],settle);
+    // A short slack bight hangs between the two moving gloves. Draw the
+    // leading approach around the near hip rather than across the torso.
+    const fwdX=Math.sin(p.face),fwdZ=Math.cos(p.face),sideX=Math.cos(p.face),sideZ=-Math.sin(p.face);
+    const loop=lift*(1-settle)*easePull((arc-to)/.72);
+    const sideSign=(gatherA.x-p.x)*sideX+(gatherA.z-p.z)*sideZ>=0?1:-1;
+    ready.set(p.x+sideSign*.48*sideX+.10*fwdX,gatherA.y-.09,p.z+sideSign*.48*sideZ+.10*fwdZ);
+    links[knot-1].lerp(ready,loop*.83);
+    for(let k=1;k<=3;k++){
+      const v=k/3;
+      ready.copy(gatherA).lerp(gatherB,v);
+      const sag=Math.sin(Math.PI*v);
+      ready.y-=.20*sag;ready.x+=.18*fwdX*sag;ready.z+=.18*fwdZ*sag;
+      links[knot+k].lerp(ready,loop);
+    }
+    return links;
+  }
   function pose(pos,yaw,roll=0){plug.position.copy(pos);plug.rotation.set(0,yaw,roll)}
   const draw=(a=1,arm,length,cinemaCable=false,frame)=>{
     const owned=d.transfer?.owner&&d.transfer.owner!==d.self?null:d.transfer;
     // A plug-in or a reel never moves the battery cell (v0.374 reel is the plug's own run).
     const tr=owned?.kind==='insert'||owned?.kind==='reel'?null:owned,inserting=owned?.kind==='insert'?owned:null;
+    const reeling=owned?.kind==='reel';
     const place=tr?.kind==='place';
     const powered=!!(view.powered?.()??(d.installed&&!place&&(d.noCable||d.connected)));
     const seated=!!(d.installed&&!place&&(d.noCable||d.connected));
     const preview=frame?.cut?.hall!=null,now=frame?.time;
+    const continuous=lastReset===frame?.resetId&&Number.isFinite(now)&&Number.isFinite(lastDraw)&&now>=lastDraw&&now-lastDraw<.25;
+    const elapsed=continuous?now-lastDraw:0;
+    lastDraw=now;
     // Start only on this supply's real seating edge. Restore/reset and the
     // scripted opening presentation show their existing steady power state.
     if(!Number.isFinite(now)||lastReset!==frame?.resetId||preview||wasPreview||!powered)
@@ -567,13 +749,16 @@ export function supplyView(root,g,d,scene,p,view={}){
     if(lights>=4)trailAt=null;
     const u=tr?tr.u*tr.u*(3-2*tr.u):0;
     const held=tr?(tr.kind==='grab'?u:1-u):Number(d.carrying==='battery');
-    const dx=Math.sin(p.face),dz=Math.cos(p.face);
-    if(left&&right){
-      left.localToWorld(hand.set(0,-.143,.027));
-      right.localToWorld(other.set(0,-.143,.027));
-      hand.lerp(other,.5);
-      hand.x+=.13*dx;hand.z+=.13*dz;hand.y+=.028;
-    }else hand.set(p.x+.49*dx,p.y+.73,p.z+.49*dz);
+    // Only transform the hands when this supply actually draws a carried object.
+    if(held||(!d.noCable&&!d.connected&&(inserting||reeling||d.carrying==='plug'))){
+      const dx=Math.sin(p.face),dz=Math.cos(p.face);
+      if(left&&right){
+        left.localToWorld(hand.set(0,-.143,.027));
+        right.localToWorld(other.set(0,-.143,.027));
+        hand.lerp(other,.5);
+        hand.x+=.13*dx;hand.z+=.13*dz;hand.y+=.028;
+      }else hand.set(p.x+.49*dx,p.y+.73,p.z+.49*dz);
+    }
     if(d.installed&&seatLoc){
       seatLoc.getWorldPosition(drawSeat);root.worldToLocal(drawSeat);cell.position.copy(drawSeat);
     }else if(d.installed)cell.position.set(d.bank.x,y0+1.67,d.bank.z);
@@ -608,6 +793,11 @@ export function supplyView(root,g,d,scene,p,view={}){
     const m=ports.mate,end=d.plugAt?.();
     seat.set(m.body.x,m.body.y,m.body.z);
     let rope=d.rope;
+    const free=continuous&&plug.visible&&!preview&&!d.connected&&!frame?.carrying&&!d.transfer;
+    if(!free||pull?.end!==end)pull=null;
+    if(free&&wasHeld&&end?.returnPath)pull=pullStart(end,now-elapsed);
+    wasHeld=plug.visible&&d.carrying==='plug'&&!inserting;
+    if(!reeling)crank=null;
     if(d.connected)pose(seat,m.yaw);
     else if(inserting||d.carrying==='plug'){
       // In the hands, pins forward. Then lift level with the openings and push them home.
@@ -623,9 +813,25 @@ export function supplyView(root,g,d,scene,p,view={}){
         plug.quaternion.copy(qa).slerp(qb,lift);
         plug.scale.setScalar(scale+(1-scale)*lift);
       }else{pose(hand,handYaw);plug.scale.setScalar(scale)}
+    }else if(pull&&now-pull.start<pull.duration){
+      rope=drawPull(pull,now,rope);
     }else if(end){
-      // Lying on the floor where the simulation put it, rolled a little onto one side.
-      pose(seat.set(end.x,y0+PLUG.lie,end.z),end.yaw,lieRoll);
+      pull=null;
+      if(reeling){
+        // The solver still retraces every wrap. Dampen link-to-link
+        // heading changes and take the last reach into the actual gloves.
+        if(crank?.transfer!==owned)crank={transfer:owned,from:plug.position.clone(),rotation:plug.quaternion.clone()};
+        const t=owned.u,lift=easePull((t-.72)/.28),start=easePull(Math.max(0,t-owned.liftAt)/.16);
+        const skid=Math.sin(Math.PI*t);
+        plug.position.copy(crank.from).lerp(seat.set(end.x,end.y+PLUG.lie,end.z),start);
+        plug.position.y+=.085*skid+.035*Math.sin(owned.turns*2*Math.PI*t)*skid;
+        plug.position.lerp(hand,lift);
+        qb.setFromEuler(seatEuler.set(0,end.yaw,lieRoll*(1-skid)));
+        crank.rotation.slerp(qb,1-Math.exp(-22*elapsed));
+        plug.quaternion.copy(crank.rotation).slerp(qa.setFromAxisAngle(yAxis,p.face+Math.PI),lift);
+        plug.scale.setScalar(1-.22*lift);
+        rope=gatherRope(owned,rope);
+      }else pose(seat.set(end.x,end.y+PLUG.lie,end.z),end.yaw,lieRoll);
       if(end.rest)rope=d.restRope;
     }
     plug.updateMatrixWorld();

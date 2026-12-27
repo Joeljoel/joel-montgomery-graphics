@@ -1,9 +1,9 @@
 import {advanceWalk,plantSteps,reactRig,resetReactionRig} from './guest-walk.js?v=0.479.0-dev';
-import {visitorArt} from './guest-art.js?v=0.742.0-dev';
+import {visitorArt} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part,bake} from './models.js?v=0.10.0';
-import {detailed} from './crowd.js?v=0.742.0-dev';
+import {group,part,bake} from './models.js?v=0.1314.0-dev';
+import {detailed} from './crowd.js?v=0.1368.0-dev';
 
 // Simplified Joelbot proportions. Bake by joint rather than animating a
 // second player rig. Nothing here registers as a platform, actor or pickup.
@@ -98,13 +98,16 @@ export function plazaGuests(parent,height,evac){
   const step=(time,camera)=>{
     // The close rigs must follow the same interrupted exit and catch-up
     // as their distance models, including the two older plaza visitors.
-    if(evac?.pending||evac?.age!=null||step.far[0].contact?.react||walker.reacting||child.reacting){
+    if(evac?.pending||evac?.age!=null||step.far[0].blastClock?.()||walker.hiding||step.far[0].contact?.react||walker.reacting||child.reacting){
       patch.visible=true;
       for(const [i,b] of [walker,child].entries()){
         const q=step.far[i].pose(time),p=b.root;
         p.visible=near[i]=detailed(Math.hypot(camera.position.x-parent.position.x-q.x,camera.position.z-q.z,camera.position.y-q.y-.6),near[i]);
         p.position.set(q.x-patch.position.x,.045*q.v*Math.abs(Math.sin(q.s*4)),q.z-patch.position.z);
         if(!q.react?.motion)resetReactionRig(b);
+        if(b.hiding){
+          b.hiding=false;b.body.position.y=b.body.rotation.x=b.head.rotation.x=0;
+        }
         if(q.react){
           b.reacting=true;p.position.y=q.y-height;reactRig(b,q,q.h);continue;
         }
@@ -117,6 +120,16 @@ export function plazaGuests(parent,height,evac){
           p.position.y=0;
           advanceWalk(b,p.position.x,p.position.z,time,false);
           plantSteps(b,b);
+        }
+        if(q.panic){
+          b.hiding=true;
+          b.body.rotation.x=.28*q.v+.47*q.duck-.19*q.flinch;
+          b.body.position.y-=.18*q.duck;
+          b.head.rotation.set(.19*q.duck-.41*q.flinch,q.look,0);
+          for(const leg of b.legs)if(q.duck){
+            leg.rotation.x=-.92*q.duck;
+            leg.position.y=.37*Math.cos(leg.rotation.x)-.085*Math.sin(leg.rotation.x);
+          }
         }
       }
       return;

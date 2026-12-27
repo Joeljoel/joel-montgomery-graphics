@@ -1,8 +1,37 @@
 // Palm River roof transfer. Static rollers, transfer table and hangers share
 // one batch. The caller owns all lane timing and all boats on the slides.
 import * as T from './vendor/three.module.min.js';
-import {indexStaticStone} from './exact-static-index.js?v=0.1295.0-dev-public';
-import {box,part,group,bake} from './models.js?v=0.10.0';
+import {indexStaticStone} from './exact-static-index.js?v=0.1292.0-dev';
+import {box,part,group,bake} from './models.js?v=0.1314.0-dev';
+// The seatless dispatch shell uses bit-identical tuple indexing; keep bounds lazy for translated guest clones.
+function indexOpenRing(g){
+  const N=g?.attributes.position?.count,attrs=Object.entries(g?.attributes??{});
+  if(N!==3168||g.index||N%3||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||
+     Object.keys(g.morphAttributes).length||attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.isInstancedBufferAttribute||a.count!==N||a.array.BYTES_PER_ELEMENT!==4))return g;
+  const A=attrs.map(([key,a])=>({key,a,raw:new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length),stride:a.itemSize}));
+  let size=1;while(size<N*1.5)size<<=1;
+  const table=new Int32Array(size),rep=new Uint32Array(N),ids=new Uint16Array(N);let n=0;
+  for(let v=0;v<N;v++){
+    let h=2166136261;
+    for(const {raw,stride} of A)for(let k=0;k<stride;k++)h=Math.imul(h^raw[v*stride+k],16777619);
+    let slot=h&(size-1);
+    for(;;){
+      const hit=table[slot];
+      if(!hit){table[slot]=n+1;rep[n]=v;ids[v]=n++;break}
+      const u=rep[hit-1];let same=true;
+      for(const {raw,stride} of A){for(let k=0;k<stride;k++)if(raw[v*stride+k]!==raw[u*stride+k]){same=false;break}if(!same)break}
+      if(same){ids[v]=hit-1;break}slot=(slot+1)&(size-1);
+    }
+  }
+  if((N-n)*A.reduce((sum,{stride})=>sum+stride*4,0)<=ids.byteLength)return g;
+  for(const {key,a,raw,stride} of A){
+    const copy=new a.array.constructor(n*stride),dst=new Uint32Array(copy.buffer);
+    for(let i=0;i<n;i++)for(let k=0;k<stride;k++)dst[i*stride+k]=raw[rep[i]*stride+k];
+    const next=new T.BufferAttribute(copy,stride,a.normalized);next.name=a.name;next.usage=a.usage;next.gpuType=a.gpuType;g.setAttribute(key,next);
+  }
+  g.setIndex(new T.BufferAttribute(ids,1));return g;
+}
+
 const navy=0x183953, steel=0x93b5c5, amber=0xffb827, cream=0xffefc8;
 
 // Shorter than the flat crossing rafts to fit the swept trough. Pivot is
@@ -36,7 +65,8 @@ export function palmRaft(parent,scale=.83){
   const mesh=bake(g);
   const hollow=new T.Group();
   hollow.add(...ringParts);
-  openRing=bake(hollow).geometry;
+  // Index once before sharing. Tint and vinyl depend only on baked colour.
+  openRing=indexOpenRing(bake(hollow).geometry);
   // Keep the .36 grip axis fixed, including on tilted drag poses. Preserve
   // the tray seat and lower contact patch so rollers don't need new offsets.
   mesh.userData.raftHull=true;

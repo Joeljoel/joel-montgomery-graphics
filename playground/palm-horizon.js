@@ -1,6 +1,6 @@
-import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1314.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.10.0';
+import {group,part} from './models.js?v=0.1314.0-dev';
 
 // Turn the west ridge behind the north end of Battery Pond (z=-115.2).
 export function palmHorizon(parent,nursery){

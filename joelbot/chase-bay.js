@@ -1,7 +1,7 @@
 // The service deck is local to the chase station. One fixed-step clock
 // drives the live marker, fracture, spray, ice front and camera cuts.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ring,bake} from './models.js?v=0.410.0-dev';
+import {group,part,box,rod,ring,bake} from './models.js?v=0.1314.0-dev';
 
 const {sin,cos,PI}=Math,tau=2*PI;
 const smooth=t=>T.MathUtils.smoothstep(t,0,1);

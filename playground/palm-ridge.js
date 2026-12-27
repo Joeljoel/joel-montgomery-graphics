@@ -1,10 +1,13 @@
-import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1292.0-dev';
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1314.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.10.0';
+import {group,part} from './models.js?v=0.1314.0-dev';
+import {ridgeLedges,tintLedges,TALL,LIFT,SHOULDER,BROAD} from './ridge-ledges.js?v=0.1006.0-dev';
 
 // Local to the same origin as the staff crossing. Follow the outer radius of
 // the netted turn, with a second row of green shoulders behind the saddles.
-export function palmRidge(parent,loadAsset,nursery){
+export function palmRidge(...args){const build=palmRidgeSteps(...args);for(;;){const q=build.next();if(q.done)return q.value}}
+export function* palmRidgeSteps(parent,loadAsset,nursery){
   const fallback=group(parent);
   const formed=group(parent);
   const leaf=new T.IcosahedronGeometry(1,1);
@@ -36,6 +39,7 @@ export function palmRidge(parent,loadAsset,nursery){
   underside.setIndex(faces);underside.computeVertexNormals();
   let n=0;
   for(const [rowIndex,row] of rows.entries()){
+    yield;
     const g=nursery.backup,stone=group(parent),old=rowIndex===2?fallback:stone;
     function lump(shape,c,x,y,z,w,h,b,a,target=g){
       const m=part(target,shape,c,x,y,z);
@@ -57,6 +61,7 @@ export function palmRidge(parent,loadAsset,nursery){
       }
     }
     for(const [x,z,h] of row){
+      yield;
       nursery.ridge('Ridge '+rowIndex,n,x,z,h);
       const k=n++,a=k*2.4,dx=Math.cos(a),dz=Math.sin(a);
       // Long-distance folds extend down under the water plane.
@@ -82,12 +87,20 @@ export function palmRidge(parent,loadAsset,nursery){
       }
     }
     if(!stone.children.length)continue;
-    const mesh=bakeStone(stone,'Palm River west ridge');
+    // Fitted ledges on the tall stack facing the gondola terrace, the lower one beside it above the intake
+    // pipe, and the two behind the river breaker, baked last in the same draw as their row.
+    const ledges=[];
+    for(const [stack,[lx,lz]] of [[[TALL,row[4]]],[[LIFT,row[0]],[SHOULDER,row[2]],[BROAD,row[3]]],[]][rowIndex]){
+      for(const l of ridgeLedges(stack)){rockPart(part(stone,l.geometry,sand[l.tone],lx,0,lz),ROCK.high);ledges.push(l)}
+    }
+    yield;const mesh=bakeStone(stone,'Palm River west ridge');
+    if(ledges.length)tintLedges(mesh,ledges);
     mesh.castShadow=mesh.receiveShadow=false;
     mesh.material.shininess=6;
     mesh.material.specular.setHex(0x101010);
+    if(rowIndex<2){yield;indexStaticStone(mesh)}
   }
-  const old=bakeStone(fallback,'Palm River west return legacy fallback');
+  yield;const old=bakeStone(fallback,'Palm River west return legacy fallback');
   old.castShadow=old.receiveShadow=false;
   old.material.shininess=6;old.material.specular.setHex(0x101010);
   loadAsset('PalmWestReturn',asset=>{

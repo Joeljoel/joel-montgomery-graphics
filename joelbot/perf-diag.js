@@ -1,4 +1,4 @@
-// v0.423 opt-in phone performance diagnostic. Inert unless the URL has ?perf (desktop and phone defaults unchanged).
+// Opt-in local performance display. ?analytics=true is a convenience alias for ?perf&bench; it does not track users.
 // One factor at a time, read once at load:  ?perf  (baseline overlay only)
 //   &pr=1 | &pr=0.75      backing pixel ratio instead of min(devicePixelRatio, 1.5); HUD is CSS and unaffected
 //   &aa=0                 no MSAA (antialias is fixed at context creation)
@@ -6,7 +6,8 @@
 // Overlay: frame interval median/p95 (true on-device frame pacing), render() submit median (CPU wall time around
 // renderer.render, NOT GPU time; iOS Safari has no GPU timer query), draw calls, triangles, pixel ratio, backing size.
 const q=new URLSearchParams(location.search);
-export const perf={on:q.has('perf')};
+const analytics=q.get('analytics')==='true';
+export const perf={on:q.has('perf')||analytics||q.get('outfitBench')==='1'};
 if(perf.on){
   const pr=parseFloat(q.get('pr'));
   if(pr>0&&pr<=3)perf.pr=pr;
@@ -15,6 +16,9 @@ if(perf.on){
 }
 export function perfRenderer(renderer){
   if(!perf.on)return;
+  perf.renderer=renderer;
+  // Both entry points expose the same manual Start button; neither starts the benchmark on load.
+  if(q.get('outfitBench')!=='1'&&(q.has('bench')||analytics))import('./perf-bench.js?v=0.1344.0-dev').then(m=>m.installBench(perf)).catch(e=>console.warn('perf bench',e));
   const gaps=[],subs=[],calls=[],tris=[];let last=0,shown=0,box;
   const render=renderer.render.bind(renderer);
   const flags=['pr='+(perf.pr??'default'),'aa='+(perf.aa===false?'off':'on'),'shadow='+(perf.shadow||'soft')].join(' ');
@@ -24,7 +28,7 @@ export function perfRenderer(renderer){
     render(scene,camera);
     subs.push(performance.now()-t0);calls.push(renderer.info.render.calls);tris.push(renderer.info.render.triangles);
     for(const a of [gaps,subs,calls,tris])if(a.length>240)a.shift();
-    if(t0-shown<500||gaps.length<10)return;
+    if(t0-shown<500||gaps.length<10||perf.benchActive)return;
     shown=t0;
     if(!box){box=document.createElement('div');box.id='perf-diag';
       box.style.cssText='position:fixed;left:4px;bottom:4px;z-index:99999;pointer-events:none;font:11px/1.3 ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.62);padding:4px 6px;border-radius:6px;white-space:pre';

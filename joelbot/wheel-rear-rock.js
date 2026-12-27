@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.10.0';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
-import {geometry,planting,relief} from './wheel-west-rock.js?v=0.953.0-wheelrear';
+import {part} from './models.js?v=0.1314.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
+import {geometry,planting,relief} from './wheel-west-rock.js?v=0.1314.0-dev';
 
 // Sun Wheel rear wall: the tall face behind the wheel, from the striped terrace to the turbine turn.
 // Laid like the fitted walls either side: each ledge sits on the lowest open bed, so joints step and

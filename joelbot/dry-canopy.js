@@ -1,10 +1,11 @@
+import {courtLoam,courtGrass} from './court-loam.js?v=0.1347.0-dev';
 import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1199.0-dev';
-import {courtTide,COURT_LEVEL,COURT_REACH} from './canopy-water.js?v=0.1129.0-dev';
+import {courtTide,COURT_LEVEL,COURT_REACH} from './canopy-water.js?v=0.1369.0-dev';
 import {bedMarks} from './bed-marks.js?v=0.173.0-dev';
 // Pre-refill finishes only. The river bed and the spillway share the playable
 // contours. Switching the colour buffer does not displace any vertices.
 import * as T from './vendor/three.module.min.js';
-import {box,group,bake,part} from './models.js?v=0.10.0';
+import {box,group,bake,part} from './models.js?v=0.1314.0-dev';
 
 export function* dryCanopy(live,cn,fall,poolY,rim,pool){
   const {groundAt,channelAt,levels}=cn.geom;
@@ -64,14 +65,9 @@ export function* dryCanopy(live,cn,fall,poolY,rim,pool){
     };
   }
   function shoreline(material){
-    // Linear packed red relief, green soil mask and blue leaf litter.
-    // Both samples are world anchored. Mip filtering takes out the small
-    // strokes at distance, independently of the one-metre terrain grid.
-    const soil={value:0},detail=new T.TextureLoader().load(new URL('./assets/CourtLoam.png',import.meta.url).href,()=>soil.value=1);
-    detail.wrapS=detail.wrapT=T.RepeatWrapping;
+    const loam=courtLoam();
     material.onBeforeCompile=shader=>{
-      shader.uniforms.grassKit={value:detail};
-      shader.uniforms.grassReady=soil;
+      Object.assign(shader.uniforms,loam);
       shader.uniforms.courtSurface=waterline;Object.assign(shader.uniforms,tide.uniforms);
       const vary='varying vec2 courtUV; varying vec3 submerged; varying float bankHeight;\n';
       shader.vertexShader=vary+'attribute vec3 wetTint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -81,15 +77,7 @@ export function* dryCanopy(live,cn,fall,poolY,rim,pool){
         float shore=courtSurface;
         if(surge>0.){vec2 spot=courtUV/.128;shore=courtLevel(courtBehind(spot),spot);}
         float immersed=1.-smoothstep(shore-.055,shore,bankHeight);
-        vec3 turf=texture2D(grassKit,courtUV).rgb;
-        float fleck=texture2D(grassKit,mat2(.38,.29,-.29,.38)*courtUV).g;
-        vec3 base=diffuseColor.rgb;
-        float grass=smoothstep(-.055,.065,base.g-base.r+.085*(turf.g-.5));
-        float wear=smoothstep(.62,.87,.64*turf.g+.36*fleck);
-        vec3 lawn=mix(base,vec3(.22,.153,.056),wear*.58);
-        lawn=mix(lawn,vec3(.51,.315,.057),turf.b*smoothstep(.28,.65,fleck)*.77);
-        vec3 ground=mix(base,lawn,grass);
-        ground*=1.+(.24+.62*grass)*(turf.r-.5)+.22*(fleck-.5);
+${courtGrass}
         diffuseColor.rgb=mix(base,ground,grassReady*smoothstep(20.35,21.28,bankHeight));
         diffuseColor.rgb=mix(diffuseColor.rgb,submerged*.78,immersed);`)
         .replace('#include <specularmap_fragment>','#include <specularmap_fragment>\nspecularStrength*=1.+immersed*.6;');

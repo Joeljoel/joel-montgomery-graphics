@@ -13,22 +13,59 @@
   // The approach owns only the music. Movement, guests and ambience stay live
   // until the walk claims the full opening mix.
   let approaching=false,signError=null;
-  const scoreHeld=()=>openingAudio||approaching;
+  let clubAudioActive=false,liftMix;
+  const scoreHeld=()=>openingAudio||approaching||clubAudioActive;
   // The approved soundtrack (park-score.js). 'absent' means its files aren't in this build: everything
   // below then runs the earlier score exactly as before. Otherwise only the Canyon bed still comes from there.
   let songs=null,songState='';
   const legacy=()=>songState==='absent';
   const audible=()=>ctx&&ctx.state==='running'&&!paused&&!hushed&&!document.hidden;
+  let wardenBank=null,wardenOpening=null,wardenWanted=false,wardenHits=0,wardenFinaleState=null,wardenTimeline=null;
+  function wardenStop(reset=false){wardenWanted=false;wardenBank?.stop(reset);if(reset){wardenFinaleState?.reset();wardenTimeline?.reset()}else wardenFinaleState?.clearTail()}
+  function wardenScope(w,p,eligible){
+    const l=w?.d?.summitLayout,wide=!!l?.wide,canAudio=!!(eligible&&l&&w.d.active&&audible()&&!muted&&!openingAudio);
+    const tail=wide&&wardenFinaleState?.tail(w,canAudio);
+    const desired=!!(canAudio&&(p.y>l.H[0]-1.2&&l.within(p.x-w.d.origin,p.z)&&!w.d.sliding||wide&&(w.cinematic?.active||tail||!!w.d.sliding?.escape)));
+    if(!desired){
+      // Consume only fresh events while audible; skipped events never replay after mute/pause/death.
+      if(wide){wardenFinaleState?.gates(w,false,()=>false);wardenTimeline?.tick(w,false,()=>false,()=>{})}
+      if(wardenWanted)wardenStop();return
+    }
+    wardenWanted=true;wardenHits=w.boss.hits;
+    if(wardenBank){
+      wardenBank.scope(true,wardenHits);
+      if(wide){
+        wardenFinaleState?.gates(w,true,id=>wardenBank.play(id));
+        // The exact fixed-step cinematic owns initial chip and first blast directly.
+        // The remaining events are read from the real cinematic ledger and clock.
+        wardenTimeline?.tick(w,true,(id,fallback)=>{
+          if(['finale_chip_eject','finale_chip_land','finale_rupture'].includes(id))return false;
+          const ok=wardenBank.play(id);if(!ok&&fallback)play(fallback);return ok;
+        },(group,fade)=>wardenBank.cutGroup(group,fade));
+      }
+      return
+    }
+    if(!wardenOpening)wardenOpening=import('./warden-sfx.js?v=0.1299.0-dev').then(m=>{
+      wardenBank=m.createWardenSfx(ctx,bus,{wide,duck:(g,t)=>songs?.wardenDuck(g,t),unduck:()=>songs?.wardenUnduck()});
+      if(wide){wardenFinaleState=m.createFinaleAudioState();wardenTimeline=m.createFinaleAudioTimeline()}
+      if(wardenWanted&&audible()&&!muted)wardenBank.scope(true,wardenHits);
+    }).catch(e=>console.warn('Warden audio unavailable',e));
+  }
+  function wardenCue(id,opt){
+    return !!(wardenWanted&&audible()&&!muted&&!openingAudio&&wardenBank?.play(id,opt));
+  }
+  function wardenCut(group){wardenBank?.cutGroup(group)}
+  const wardenState=()=>wardenBank?.state??null;
   function openSongs(){
     if(songState||!ctx||hushed)return;
     songState='loading';
-    import('./park-score.js?v=palm-ambush-831').then(m=>m.parkScore(ctx,bus,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
+    import('./park-score.js?v=club-lift-1354').then(m=>m.parkScore(ctx,liftMix.park,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
       songs=s;songState=s?'ready':'absent';
       if(s&&openingAudio&&musicOn)s.warmOpening();
     });
   }
   function loadOpeningMusic(){
-    if(!openingMusicLoad&&musicOn)openingMusicLoad=import('./opening-score.js?v=0.636.0-dev').then(m=>{
+    if(!openingMusicLoad&&musicOn)openingMusicLoad=import('./opening-score.js?v=cannonball-opening-v1').then(m=>{
       openingMusic=m.openingScore(ctx,bus);return openingMusic.prewarm();
     }).catch(()=>{});
   }
@@ -237,7 +274,7 @@
     return bank?.rotor(action);
   }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
+    if(document.hidden){wardenStop();stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
     // Freeze the clock with the picture, so music and any running cue continue from the same place.
     if(!songs||!ctx)return;
     if(document.hidden)ctx.suspend?.().catch(()=>{});
@@ -329,9 +366,42 @@
     bank?.parkStep(actor,beat,time,x,y,z,id);
   }
   let hushed=false;
-  function hush(value){hushed=!!value;if(hushed){stopPressure();stopVoices();bank?.reset();openingStop();songs?.stop()}else{openSongs();openBank()}if(ctx)scoreBus.gain.setTargetAtTime(hushed||scoreHeld()||!musicOn?0:1,ctx.currentTime,.03)}
+  // Blend the two recorded beds. Car and player effects and the three
+  // combat phases still feed the gesture-owned bus directly.
+  function createLiftMix(){
+    const open=ctx.sampleRate/2;
+    function path(initial){
+      const filter=ctx.createBiquadFilter(),level=ctx.createGain();
+      filter.type='lowpass';filter.Q.value=-3;
+      filter.connect(level);level.connect(bus);
+      const cutoff=g=>430*(open/430)**(g*g);
+      filter.frequency.value=cutoff(initial);level.gain.value=initial;
+      let last=initial;
+      return {filter,set(g,now){
+        if(g===last)return;
+        last=g;
+        level.gain.setTargetAtTime(g,now,.045);
+        filter.frequency.setTargetAtTime(cutoff(g),now,.045);
+      }};
+    }
+    const park=path(1),club=path(0);
+    return {park:park.filter,club:club.filter,update(pos){
+      // The doors start the fade before the actual car leaves either landing.
+      const d=pos?.depth??0,x=d+(pos?.shut??0)*.07*(1-2*d),now=ctx.currentTime;
+      park.set(pos?.paused?0:1-x,now);club.set(x,now);
+      if(pos?.ride&&musicOn&&audible()&&!pos.paused)songs?.lift();
+    }};
+  }
+  function clubScope(on){
+    on=!!on;if(clubAudioActive===on)return;clubAudioActive=on;
+    globalThis.joelClubScore?.scope(on);
+    if(on){wardenStop();stopPressure();stopVoices();bank?.reset();openingStop()}
+    else{liftMix?.update(null);openSongs();openBank()}
+    if(ctx)scoreBus.gain.setTargetAtTime(hushed||scoreHeld()||!musicOn?0:1,ctx.currentTime,.03);
+  }
+  function hush(value){hushed=!!value;if(hushed){wardenStop();stopPressure();stopVoices();bank?.reset();openingStop();songs?.stop()}else{openSongs();openBank()}if(ctx)scoreBus.gain.setTargetAtTime(hushed||scoreHeld()||!musicOn?0:1,ctx.currentTime,.03)}
   function pause(value){
-    paused=value;if(value){stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
+    paused=value;if(value){wardenStop();stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
     if(!ctx)return;
     if(value)ctx.suspend?.().catch(()=>{});
     else if(!muted)ctx.resume?.().catch(()=>{});
@@ -408,7 +478,9 @@
         button.hidden=music.hidden=true;return;
       }
       bus=ctx.createGain();bus.gain.value=.45;bus.connect(ctx.destination);
+      liftMix=createLiftMix();
       scoreBus=ctx.createGain();scoreBus.gain.value=musicOn&&!scoreHeld()?1:0;scoreBus.connect(bus);
+      globalThis.joelClubScore?.configure(ctx,bus,()=>musicOn&&clubAudioActive&&!muted&&!paused&&!hushed&&!document.hidden,()=>clubAudioActive&&!muted&&!paused&&!hushed&&!document.hidden,liftMix);
       // Unlock output within the same iOS gesture, before any async decode.
       const silent=ctx.createBufferSource();
       silent.buffer=ctx.createBuffer(1,1,ctx.sampleRate);silent.connect(bus);silent.start();silent.stop(ctx.currentTime+1/ctx.sampleRate);
@@ -425,7 +497,7 @@
   }
   function toggle(){
     muted=!muted;
-    if(muted){grind(0);stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
+    if(muted){wardenStop();grind(0);stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
     (button.querySelector('.pause-label-copy')||button).textContent=muted?'Sound off':'Sound on';
     button.setAttribute('aria-pressed',String(!muted));
     unlock();
@@ -776,7 +848,7 @@
   let area='park',pendingArea=area,areaAge=0,attackAge=0,fightHold=0;
   let request='park',part='park',phase=0,partStart=0,launchEnd=0;
   function resetScore(){
-    stopVoices();screamAt=landedAt=-10;ownLast=[];bank?.reset();songs?.reset();signError=null;openingEngaged=false;lastDistrict=district=lastPhase='';lastBoost=false;
+    wardenStop(true);stopVoices();screamAt=landedAt=-10;ownLast=[];bank?.reset();songs?.reset();signError=null;openingEngaged=false;lastDistrict=district=lastPhase='';lastBoost=false;
     drive=danger=coast=alertHold=attackAge=fightHold=areaAge=phase=launchEnd=0;
     area=pendingArea=request=part='park';partStart=beat;
   }
@@ -990,5 +1062,5 @@
   function completion(){return songs&&musicOn&&!muted&&audible()?songs.completion():null}
   addEventListener('joelbot:splash-heights-complete',completion);
   const musicState=()=>({soundtrack:songState,on:musicOn,muted,held:scoreHeld(),signError,context:ctx?.state,...songs?.state});
-  window.joelAudio={menuUnlock,soundtrack,completion,finale,warmFinale,musicState,get songs(){return songs},reaction,pain,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue};
+  window.joelAudio={menuUnlock,clubScope,soundtrack,completion,finale,warmFinale,musicState,get songs(){return songs},reaction,pain,pulse:pressureAudio,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue,wardenScope,wardenCue,wardenCut,wardenStop,wardenState};
 })();

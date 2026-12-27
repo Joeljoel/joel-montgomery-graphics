@@ -1,16 +1,34 @@
 import {uploadGuestPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.559.0-dev';
-import {bowHats,wearsBowHat} from './bow-hat.js?v=0.788.0-dev';
-import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.742.0-dev';
+// Palette and wardrobe slots only change when the accepted far roster changes.
+// Equal-length exact bit prefixes can keep the existing GPU update/version;
+// a new count or replacement array always queues the entire active prefix.
+const staticPrefixes=new WeakMap();
+function uploadStaticGuestPrefix(a,count){
+  if(!(a.array instanceof Float32Array)){uploadGuestPrefix(a,count);return}
+  const n=count*a.itemSize;
+  let prev=staticPrefixes.get(a);
+  if(!prev||prev.source!==a.array){
+    prev={source:a.array,bits:new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length),last:new Uint32Array(a.array.length),n:-1};
+    staticPrefixes.set(a,prev);
+  }
+  let same=prev.n===n;
+  if(same)for(let i=0;i<n;i++)if(prev.last[i]!==prev.bits[i]){same=false;break}
+  if(same)return;
+  prev.last.set(prev.bits.subarray(0,n),0);prev.n=n;uploadGuestPrefix(a,count);
+}
+
+import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.1368.0-dev';
+import {bowHats,wearsBowHat} from './bow-hat.js?v=0.1175.0-dev';
+import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.742.0-dev-style1161-hull1162';
 import {guestShadows} from './guest-shadows.js?v=0.788.0-dev';
-import {guestMaterial,guestSlot} from './guest-art.js?v=0.742.0-dev';
+import {guestMaterial,guestSlot} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
 import {advanceWalk,plantSteps,reactRig,resetReactionRig,reactionLean,reactionRootY} from './guest-walk.js?v=0.479.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part} from './models.js?v=0.10.0';
-import {guest} from './plaza-guests.js?v=0.742.0-dev';
-import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.742.0-dev';
+import {group,part} from './models.js?v=0.1314.0-dev';
+import {guest} from './plaza-guests.js?v=0.1368.0-dev';
+import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.1368.0-dev';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -132,16 +150,25 @@ function posedMaterial(gear=false,clothes=false){
         float kid=step(.5,guestPose.x), seat=abs(guestPose.y);
         // The ordinary stride is always in [-1,1]; reserve >=3 for a
         // reaction brace, so both slim tiers still share just two draws.
-        float hit=step(2.,guestPose.z), brace=max(0.,guestPose.z-3.);
-        float angle=abs(region)==2. ? -1.42*seat+mix(sign(region)*.46*guestPose.z*(1.-seat),-.60*guestPose.w,hit) : (1.-hit)*guestPose.w;
+        // Below -2 is the sprint gait. From 6 up, fold arms over the
+        // visor, leaving the existing contact brace range untouched.
+        bool fleeing=guestPose.z < -2., shielding=guestPose.z >= 6.;
+        float hit=step(2.,guestPose.z), brace=max(0.,guestPose.z-(shielding ? 6. : 3.));
+        float gait=fleeing ? guestPose.z+4. : guestPose.z;
+        float angle=abs(region)==2. ? -1.42*seat+mix(sign(region)*(fleeing ? .69 : .46)*gait*(1.-seat),-.60*guestPose.w,hit) : (1.-hit)*guestPose.w;
+        if(fleeing&&abs(region)==3.)angle=-sign(region)*gait*1.16-.32;
+        if(shielding&&abs(region)==3.)angle=-2.25*brace;
         float c=cos(angle),a=sin(angle);
-        float ar=sign(region)*brace*1.13, ca=cos(ar),sa=sin(ar);
+        float ar=sign(region)*brace*(shielding ? .58 : 1.13), ca=cos(ar),sa=sin(ar);
         if(abs(region)==2.)objectNormal.yz=mat2(c,a,-a,c)*objectNormal.yz;
         else if(region==1.||region==4.||region==5.||region==6.){
           objectNormal.xz=mat2(c,-a,a,c)*objectNormal.xz;
           objectNormal.y/=1.+.075*kid;
         }else{
-          if(abs(region)==3.)objectNormal.xy=mat2(ca,sa,-sa,ca)*objectNormal.xy;
+          if(abs(region)==3.){
+            objectNormal.xy=mat2(ca,sa,-sa,ca)*objectNormal.xy;
+            if(fleeing||shielding)objectNormal.yz=mat2(c,a,-a,c)*objectNormal.yz;
+          }
           objectNormal.xz/=1.-.095*kid;
           objectNormal.y/=1.-.12*kid;
         }
@@ -158,6 +185,7 @@ function posedMaterial(gear=false,clothes=false){
           if(abs(region)==3.){
             vec2 shoulder=vec2(sign(region)*.25,.62);
             transformed.xy=shoulder+mat2(ca,sa,-sa,ca)*(position.xy-shoulder);
+            if(fleeing||shielding)transformed.yz=vec2(.62,0.)+mat2(c,a,-a,c)*vec2(transformed.y-.62,transformed.z);
           }
           transformed.xz*=1.-.095*kid;
           transformed.y-=.25*seat+.12*kid*(position.y-.31);
@@ -324,6 +352,15 @@ function inspectCrawler(b,k,time){
   }
 }
 
+// Resolve seating only for a shadow candidate or an accepted far instance.
+// A rider can sit on a standing rig, but ejection always wins.
+function guestSeated(f,q){
+  return !q.ejected&&!!(q.seated||(f.src?f.src.a.seated:f.extra.seated));
+}
+function guestLounge(q){
+  return q.lounge&&!q.react&&!q.ejected&&!q.swim?q.lounge:0;
+}
+
 export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   const C=d.crowd;if(!C)return ()=>{};
   const Z=C.zones.works,inWorks=(x,y,z,m=0)=>x>Z.x0-m&&x<Z.x1+m&&z>Z.z0-m&&z<Z.z1+m&&y<Z.roof;
@@ -342,6 +379,16 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   const far=[...agents.map(x=>({src:x})),...extra.map(e=>({extra:e,M:new T.Matrix4(),tick:0}))];
   const n=far.length,pose=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
   const [accentMesh,darkMesh]=farParts(n,pose);
+  // The existing distant pose refresh intentionally holds M for two frames.
+  // Keep the packed slot's exact source and revision. If the roster shifts or
+  // a source recomposes, rewrite both body buffers before uploading as usual.
+  const bodySlots=[],bodyRevs=[],clothesSlots=[],clothesRevs=[],gearSlots=[],gearRevs=[];
+  let bodyCount=-1,clothesCount=-1,gearCount=-1;
+  const changedSlot=(slots,revs,k,m,rev)=>{
+    if(slots[k]===m&&revs[k]===rev)return false;
+    slots[k]=m;revs[k]=rev;return true;
+  };
+
   for(const f of far){
     f.dress=farDress[f.src?.a.dress??f.extra?.role]||0;
     f.clip=!!f.src?.a.clip;
@@ -363,12 +410,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   // previous shadow projection with a margin for tracking between frames.
   const proxies=guestShadows(parent,d,n),candidates=[];
   const picks=[],previous=[],projected=new T.Vector3();
-  function offer(f,b,q,dist){
-    if(!b||dist>(b.casting?27:26))return;
-    S.center.set(q.x+ox,q.y+.6,q.z);
-    if(!fr.intersectsSphere(S))return;
+  function offer(f,b,q,dist,inView){
+    if(!b||dist>(b.casting?27:26)||!inView)return;
     if(shadowCamera){
-      projected.copy(S.center).project(shadowCamera);
+      projected.set(q.x+ox,q.y+.6,q.z).project(shadowCamera);
       if(Math.max(Math.abs(projected.x),Math.abs(projected.y))>1.04)return;
     }
     f.bot=b;
@@ -380,7 +425,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     picks.splice(i,0,f);
   }
   let ox,limit;
-  let built=0,last=null;
+  let built=0,last=null,frame=0;
   Object.defineProperty(crowdStats,'agents',{value:agents,configurable:true});
   function rigFor(x){
     const a=x.a,dress=a.dress?dressers[a.dress]:null,clip=a.clip?dressers.clipboard:null;
@@ -400,24 +445,27 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     candidates.length=0;
     if(proxies)proxies.batch.count=0;
     hats?.begin();
-    if(globalThis.crowdOff){accentMesh.count=darkMesh.count=0;if(gear)gear.mesh.count=0;if(clothes)clothes.mesh.count=0;hats?.flush();for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
+    if(globalThis.crowdOff){bodyCount=clothesCount=gearCount=-1;accentMesh.count=darkMesh.count=0;if(gear)gear.mesh.count=0;if(clothes)clothes.mesh.count=0;hats?.flush();for(const x of agents)if(x.rig)x.rig.spot.visible=false;return}
     const dt=last===null?0:Math.min(.1,Math.max(0,time-last));last=time;
+    frame++;
     ox=parent.position.x;const cx=camera.position.x-ox,cy=camera.position.y,cz=camera.position.z;
     PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);fr.setFromProjectionMatrix(PM);
     const radius=detailRadius();
-    let builds=0,k=0,kGear=0,kOutfit=0,animatedArms=0;
+    let builds=0,near=0,k=0,kGear=0,kOutfit=0,animatedArms=0,bodyChanged=false,clothesChanged=false,gearChanged=false;
     limit=compact?.matches?3:6;
-    const age=d.evac.age, reveal=age!=null&&age<d.shop.revealEnd;
-    if(reveal||d.evac.pending&&d.bruiser.hits>=3){
+    // Fixed for this synchronous draw. The routes still sample their own state.
+    const age=d.evac.age,pending=d.evac.pending,reveal=age!=null&&age<d.shop.revealEnd;
+    const walkTurn=1-Math.exp(-dt*9),turn=Math.min(1,dt*5);
+    if(reveal||pending&&d.bruiser.hits>=3){
       for(const x of returning)if(!x.rig&&builds<2){rigFor(x);builds++}
     }
     picks.length=0;
     for(let i=0;i<far.length;i++){
-      const f=far[i];let q,x=null,shown,zone,seated=false;
-      if(f.src){x=f.src;shown=x.a.shown();zone=x.a.zone;seated=x.a.seated}else{shown=f.extra.shown();zone=f.extra.zone;seated=!!f.extra.seated}
+      const f=far[i];let x=null,shown,zone,seated;
+      if(f.src){x=f.src;shown=x.a.shown();zone=x.a.zone}else{shown=f.extra.shown();zone=f.extra.zone}
       // Sheltered hub poses are inside the glass, never on the walking circuit.
-      if(zone==='hub'&&d.evac?.pending&&!x?.a.courtActivity)shown=true;
-      if(x?.a.shelter?.fromGate&&(d.evac.pending||d.evac.age!=null&&d.evac.age<d.palmEntryGate.revealTo))shown=false;
+      if(zone==='hub'&&pending&&!x?.a.courtActivity)shown=true;
+      if(x?.a.shelter?.fromGate&&(pending||age!=null&&age<d.palmEntryGate.revealTo))shown=false;
       const featured=reveal&&x?.a.shelter&&age>=d.palmEntryGate.revealTo&&
         (x.a.shelter.fromGate?age<d.shop.slideAt:age>=d.shop.slideAt);
       if(hideSlides&&zone==='palm'&&x?.a.phase==='ride')shown=false;
@@ -425,39 +473,45 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       const arena=shown&&x?.a.inspecting?.()&&d.works.arena413.camera;
       const inside=arena&&cx+ox>=arena.x0-2&&cx+ox<=arena.x1+2&&cz>=arena.z0-2&&cz<=arena.z1+2;
       if(!featured&&(!shown||!inside&&!zoneOk[zone](cx,cy,cz))){if(x?.rig)x.rig.spot.visible=false;if(x)x.near=false;continue}
-      q=x?x.a.pose(time):f.extra.pose(time);if(q.seated)seated=true;if(q.ejected)seated=false;
+      const q=x?x.a.pose(time):f.extra.pose(time);
       const dx=q.x-cx,dy=q.y+.6-cy,dz=q.z-cz,dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
       // NPC follow-up: contact helpers: the last drawn pose (cheap distance pre-filter) and when a camera last had them in view
       // (an ejected rider only climbs back onto their ring once nobody can see them).
-      {const c=x?x.a:f.extra.contact;if(c){c.lastQ=q;if(dist<FAR){S.center.set(q.x+ox,q.y+.6,q.z);if(fr.intersectsSphere(S))c.seenAt=time}}}
-      if(proxies&&dist>8&&dist<63&&!q.swim&&!q.wade&&!q.stroke&&!q.bank&&!q.splash&&
+      const contact=x?x.a:f.extra.contact;
+      if(contact)contact.lastQ=q;
+      // Contact, proxy and caster use the same 1.2 sphere at +.6. Both shadow
+      // ranges end inside FAR. Keep the separate +.65 and +.7 tests below.
+      let inView=false;
+      if(dist<FAR){
+        S.center.set(q.x+ox,q.y+.6,q.z);
+        inView=fr.intersectsSphere(S);
+        if(contact&&inView)contact.seenAt=time;
+      }
+      if(proxies&&inView&&dist>8&&dist<63&&!q.swim&&!q.wade&&!q.stroke&&!q.bank&&!q.splash&&
          !(x?.a.wavePool&&x.a.fate!=='deck'&&d.pools.wave.waves.on())&&
          !(zone==='palm'&&['ride','skim','swim'].includes(x?.a.phase))){
-        S.center.set(q.x+ox,q.y+.6,q.z);
-        if(fr.intersectsSphere(S)){
-          const v=f.shadow??={};
-          v.x=q.x;v.y=q.y;v.z=q.z;v.h=x?.h??q.h;v.dist=dist;
-          v.kid=x?x.kid:f.extra.kid;v.seat=q.seat??(seated?1:0);
-          candidates.push(f);
-        }
+        const v=f.shadow??={};
+        v.x=q.x;v.y=q.y;v.z=q.z;v.h=x?.h??q.h;v.dist=dist;
+        seated=guestSeated(f,q);
+        v.kid=x?x.kid:f.extra.kid;v.seat=q.seat??(seated?1:0);
+        candidates.push(f);
       }
       if(x?.bowHat&&dist<FAR+PRE_MARGIN)hats.request();
       if(x&&dist<46)raftGuest?.(x.a,q,x.kid);
-      const gait=x?.a.gait,lounge=q.react||q.ejected||q.swim?0:(q.lounge||0);
-      const seatRest=q.restSeat?q.rest:0;
+      const gait=x?.a.gait;
       // Snapshot the pre-build seed. Only visible rigs need the original
       // glance/bob calculation; rig creation must not change its first pose.
       const gazeSeed=x?.rig?.seed||0;
       if(x){
         if(!x.rig&&(featured||dist<radius+PRE_MARGIN&&builds<2)){rigFor(x);builds++}
         x.near=!!featured||!!x.rig&&(!x.wardrobe||!!x.rig.bot.root.userData.visitor)&&detailed(dist,x.near,radius);
-        const roaming=q.returning||x.a.roaming&&!(zone==='hub'&&d.evac.pending);
+        const roaming=q.returning||q.flee||x.a.roaming&&!(zone==='hub'&&pending);
         // Distance along the route is authoritative even on a camera
         // cut, a repeated render, or a long gap between draws. Hand the
         // final phase and position back to the normal walking solver.
-        if(q.returning){
+        if(q.returning||q.flee){
           x.halfStride=(x.kid?.274:.336)*q.stride;
-          x.cycle=(q.s/(2*x.halfStride)+x.a.gait.phase/(2*Math.PI))%1;
+          x.cycle=(q.s/(2*x.halfStride)+(gait?.phase??x.a.offset*12)/(2*Math.PI))%1;
           x.weight=q.v;x.walkPace=q.pace;x.walkTime=time;x.walkX=q.x;x.walkZ=q.z;
           if(reveal&&q.s<.08)x.h=q.h;
         }else if(roaming)advanceWalk(x,q.x,q.z,time,x.kid,x.a.gait?.stride,(x.a.offset||0)+.11);
@@ -473,10 +527,11 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         if(x.a.inspecting&&x.station!==q.inspection){x.station=q.inspection;x.h=null}
         if(x.h===null)x.h=q.h;
         // Turn toward the walking heading at a human pace (no snapping at corners or pauses).
-        let dh=((q.h-x.h+Math.PI*3)%(Math.PI*2))-Math.PI;x.h+=dh*(roaming?1-Math.exp(-dt*9):Math.min(1,dt*5));
+        let dh=((q.h-x.h+Math.PI*3)%(Math.PI*2))-Math.PI;x.h+=dh*(roaming?walkTurn:turn);
         // Follow the actual flume tangent. Keep the normal turn blend on the pad.
         if(q.bank!==undefined||q.splash!==undefined||q.style)x.h=q.h;
         if(x.near){
+          near++;
           const r=x.rig,b=r.bot,t=time+r.seed;
           // Route/contact, footfall, heading and gait clocks above always
           // run. Only skip the complex presentation rig when its entire
@@ -487,34 +542,37 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
           if(!featured&&dist>9&&!fr.intersectsSphere(poseBounds)){
             r.spot.visible=false;continue;
           }
-          const loungeBob=lounge*.034*Math.sin(time*1.6+(x.a.ringIndex||0)*1.7);
-          const glance=(q.look||0)+(q.v?.12:.42)*Math.sin((time+gazeSeed)*.45*(gait?.look??1)+(gait?.phase??0));
-          r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);b.root.rotation.y=x.h;
+          r.spot.visible=true;r.spot.position.set(q.x,q.y,q.z);
           if(x.bowHat)hats.near(b);
-          offer(f,b,q,dist);
+          offer(f,b,q,dist,inView);
           if(!q.react?.motion)resetReactionRig(b);
-          if(x.a.shelter)b.head.rotation.z=0;
+          if(x.a.shelter&&!Object.is(b.head.rotation.z,0))b.head.rotation.z=0;
           resetVisitorShoulders(b);
           if(r.tools){
             r.tools.root.visible=false;b.head.rotation.z=0;b.body.rotation.x=b.body.rotation.z=0;
             for(const arm of b.arms)arm.scale.y=1;
           }
+          const lounge=guestLounge(q);
           if(x.a.zone==='canopy'&&x.a.ringIndex!==undefined)visitorLids(b,lounge>.58);
 
-          const step=q.v?Math.sin(q.s*Math.PI*1.25*(gait?.stride??1)+(gait?.phase??0))*q.v:0;
-          b.body.position.y=.024*step*step;b.body.rotation.y=-.1*step;
+          // plantSteps supplies the final leg pitch, body lift and yaw on land.
+          // Avoid converting temporary Euler angles to quaternions first.
+          const swimmer=x.a.wavePool&&x.a.fate==='swim'&&!q.flee||q.ejected==='swim';
+          const planted=roaming&&zone!=='palm'&&!swimmer;
+          const step=!planted&&q.v?Math.sin(q.s*Math.PI*1.25*(gait?.stride??1)+(gait?.phase??0))*q.v:0;
+          if(!planted){b.body.position.y=.024*step*step;b.body.rotation.y=-.1*step}
           if(zone==='palm'){
             // Pitch in local space so the swimmer stays aligned with the channel.
             const seat=q.seat||0,stroke=q.stroke||0,cheer=q.cheer||0,phase=time*5.5+x.a.offset*12;
             b.root.rotation.set(.38*stroke-.14*seat,x.h,-.48*(q.bank||0)+.11*stroke*Math.sin(phase),'YXZ');
             b.root.position.y=-.36*seat;
-            b.head.rotation.x=-.27*stroke-.09*cheer+(q.reach||0)*(.35-.51*(q.carry||0));
-            b.head.rotation.y=.14*Math.sin(t*1.7)+.27*stroke*Math.sin(phase);
+            b.head.rotation.set(-.27*stroke-.09*cheer+(q.reach||0)*(.35-.51*(q.carry||0)),
+              .14*Math.sin(t*1.7)+.27*stroke*Math.sin(phase),b.head.rotation.z);
             for(let j=0;j<2;j++){
               const dir=j?1:-1,arm=b.arms[j],lift=(Math.round(x.a.offset*12)%3===j?.48:1)*cheer;
               arm.scale.y=1+.65*lift+.48*stroke;
-              arm.rotation.z=dir*(lift*(2.09+.13*Math.sin(t*6))+stroke*(.53+dir*.26*Math.cos(phase)));
-              arm.rotation.x=-.34*dir*step+stroke*(Math.PI+dir*1.65*Math.sin(phase));
+              arm.rotation.set(-.34*dir*step+stroke*(Math.PI+dir*1.65*Math.sin(phase)),arm.rotation.y,
+                dir*(lift*(2.09+.13*Math.sin(t*6))+stroke*(.53+dir*.26*Math.cos(phase))));
               if(q.reach||q.toss){
                 // Rotate rigid arms. Hook both hands over the near edge,
                 // leave one behind for a tow, or balance hands-free.
@@ -544,7 +602,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
             }else if(q.react)reactRig(b,q,x.h);
             continue;
           }
-          if(x.a.wavePool&&x.a.fate==='swim'||q.ejected==='swim'){
+          // Walking guests get their complete head and root angles from the personality pose.
+          const personality=roaming&&x.a.role==='guest'&&!q.returning&&!q.panic&&!q.react&&!q.ejected&&!lounge&&!swimmer;
+          const glance=personality?0:(q.look||0)+(q.v?.12:.42)*Math.sin((time+gazeSeed)*.45*(gait?.look??1)+(gait?.phase??0));
+          if(swimmer){
             // Pitch about local X after heading. Counter-rotate the helmet
             // to keep the eyes above water as the shoulders alternate.
             const wet=q.paddle??(q.swim?1:0),surf=q.ride||0,jump=q.leap||0;
@@ -552,7 +613,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
             const roll=Math.sin(phase),pitch=.75*wet+.16*surf+.16*jump;
             b.root.rotation.set(pitch,x.h,.075*wet*roll,'YXZ');
             b.root.position.y=wet*(.025+.018*Math.cos(2*phase));
-            b.head.rotation.set(-.05-.86*pitch,glance*.38,0);
+            b.head.rotation.set(-.05-.86*pitch-.32*(q.flinch||0),glance*.38,0);
             for(let j=0;j<2;j++){
               const dir=j?1:-1,stroke=dir*roll;
               b.arms[j].rotation.set(-.49*dir*step-2.08*wet+.68*wet*stroke-.47*surf-1.9*jump,
@@ -565,10 +626,18 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
           // Riding or floating on a standing rig: legs forward, sitting lower.
           const sit=q.seated&&!x.a.seated;b.root.position.y=sit?-.28:0;
           // v1.00 swim: tipped forward onto the front, low in the water, flutter kick.
-          b.root.rotation.x=q.swim?1.3:0;if(q.swim)b.root.position.y=-.1;
+          if(!personality&&!lounge)b.root.rotation.set(q.swim?1.3:0,x.h,q.react||q.ejected?b.root.rotation.z:0);
+          if(q.swim)b.root.position.y=-.1;
           // v0.428 contact knockdown (greybox npcContact): tip over along the push, relative to the body heading.
-          for(let j=0;j<b.legs.length;j++){const dir=j?1:-1;b.legs[j].rotation.x=q.swim?dir*.35*Math.sin(t*7):sit?-1.35:dir*.5*step;b.legs[j].rotation.z=0}
+          for(let j=0;j<b.legs.length;j++){
+            const dir=j?1:-1,rot=b.legs[j].rotation;
+            // The planted and resting solvers write X below. Clear even a signed -0 roll.
+            if(roaming||q.restSeat){
+              if(!Object.is(rot.z,0))rot.z=0;
+            }else rot.set(q.swim?dir*.35*Math.sin(t*7):sit?-1.35:dir*.5*step,rot.y,0);
+          }
           if(q.restSeat){
+            const seatRest=q.rest;
             b.root.position.y=seatRest*(q.seatH-.34);
             b.body.rotation.x=.10*Math.sin(Math.PI*seatRest);b.body.rotation.z=0;
             for(const leg of b.legs){leg.rotation.x=-1.14*seatRest;leg.position.z=.031*seatRest;leg.position.y=.37-.036*seatRest}
@@ -579,17 +648,47 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
             b.body.rotation.z=0;
             if(x.a.shelter)b.body.rotation.x=0;
           }
-          b.head.rotation.y=glance;b.head.rotation.x=-.05+.05*Math.sin(t*.9);
-          b.body.position.y=q.react?0:b.body.position.y;
-          if(q.react){x.h=q.h;reactRig(b,q,x.h)}
-          else if(b.arms?.length&&!q.swim)for(const arm of b.arms){arm.rotation.x=0;arm.rotation.y=0;arm.rotation.z=0}
+          if(!personality&&!lounge)b.head.rotation.set(-.05+.05*Math.sin(t*.9),glance,b.head.rotation.z);
+          if(q.react){b.body.position.y=0;x.h=q.h;reactRig(b,q,x.h)}
+          else if(b.arms?.length&&!q.swim&&!lounge)for(const arm of b.arms)arm.rotation.set(0,0,0);
           if(!q.react&&!q.ejected){
-            b.root.rotation.z=0;
             if(lounge){
+              const loungeBob=lounge*.034*Math.sin(time*1.6+(x.a.ringIndex||0)*1.7);
               b.root.rotation.set(-.68*lounge,x.h,.033*lounge*Math.sin(time*1.2+x.a.ringIndex),'YXZ');
               b.root.position.y=loungeBob;
               b.head.rotation.set(.15*lounge,.16*glance,0);
               for(let j=0;j<b.arms.length;j++)b.arms[j].rotation.set(-.2*lounge,0,(j?1:-1)*.62*lounge);
+            }else if(q.panic){
+              // Keep the feet on their distance clock. Recoil, drive the
+              // shoulders, then fold the hull and shield the face in cover.
+              const run=q.flee?q.v:0,duck=q.duck,jolt=q.flinch,guard=Math.max(duck,jolt);
+              const phase=2*Math.PI*(x.cycle||0);
+              b.body.rotation.x=.28*run+.47*duck-.19*jolt;
+              b.body.position.y-=.18*duck;
+              b.head.rotation.set(-.17*run+.19*duck-.41*jolt,q.look||0,0);
+              // Match the loaded boot's rear and front edges at the higher
+              // pitch of a sprint. Keep the planted solver's swing lift.
+              if(q.sit)b.root.position.y=-.28*q.sit;
+              if(q.flee)for(const leg of b.legs){
+                if(q.sit)leg.rotation.x=-1.35*q.sit;
+                else if(duck){
+                  leg.rotation.x=-.92*duck;
+                  leg.position.y=.37*Math.cos(leg.rotation.x)-.085*Math.sin(leg.rotation.x);
+                }else if(run){
+                  const pitch=leg.rotation.x;
+                  leg.position.y+=(pitch<0 ? .065 : .075)*Math.abs(Math.sin(pitch));
+                }
+              }
+              if(b.arms.length||dist<23&&inView&&animatedArms<(compact?.matches?5:8)){
+                visitorShoulders(b,phase,1,{shade:0},0);
+                const arms=b.personalityArms||b.arms;
+                for(let j=0;j<arms.length;j++){
+                  const side=j?1:-1;
+                  arms[j].rotation.set((-side*1.15*Math.cos(phase)-.32)*run-2.25*guard,
+                    -.24*side*guard,side*(.27*run+.58*guard));
+                }
+                if(!b.arms.length)animatedArms++;
+              }
             }else if(q.returning){
               b.root.rotation.x=0;b.root.position.y=0;
               // Lean the upper assembly, never rotate the planted boots.
@@ -608,16 +707,15 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
                   arm.rotation.z+=(j?1:-1)*.22*care;
                 }
               }
-            }else if(roaming&&x.a.role==='guest'){
+            }else if(personality){
               const desc=x.a.personality,seed=desc?.seed??Math.round(x.a.offset*50+19);
               const pace=Math.max(0,Math.min(1,((q.pace??0)-1.24)/1.26));
               const walking=q.v>.42;
               const sunny=!!(desc?.sun&&walking&&q.x>-37&&q.x<38&&q.z>-19&&q.z<39&&q.y>7.93&&!q.skip);
               const look=visitorLook(time,seed,walking,sunny);
               const beat=2*Math.PI*(x.cycle||0),weight=x.weight||0;
-              b.root.position.y=q.skip||0;b.root.rotation.x=.13*pace*weight;
-              b.body.rotation.x=.03*Math.cos(2*beat)*weight;
-              b.body.rotation.z=.058*Math.sin(beat)*weight;
+              b.root.position.y=q.skip||0;b.root.rotation.set(.13*pace*weight,x.h,0);
+              b.body.rotation.set(.03*Math.cos(2*beat)*weight,b.body.rotation.y,.058*Math.sin(beat)*weight);
               b.head.rotation.set(look.pitch,look.yaw,0);
               S.center.set(q.x+ox,q.y+.65,q.z);
               if(animatedArms<(compact?.matches?3:5)&&dist<23&&walking&&fr.intersectsSphere(S)){
@@ -625,7 +723,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
               }
             }
           } 
-          if(x.a.courtActivity&&!q.react&&!q.v&&dist<23&&animatedArms<(compact?.matches?6:10)){
+          if(x.a.courtActivity&&!q.panic&&!q.react&&!q.v&&dist<23&&animatedArms<(compact?.matches?6:10)){
             S.center.set(q.x+ox,q.y+.65,q.z);
             if(fr.intersectsSphere(S)){
               visitorShoulders(b,0,0,{shade:0},0);animatedArms++;
@@ -661,12 +759,19 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       // group anchor, so an individual cannot appear twice or lose both representations.
       if(dist>FAR)continue;
       if(!x&&(f.extra.hasDetail?.()??(dist<radius))){
-        offer(f,f.extra.bot,q,dist);continue;
+        offer(f,f.extra.bot,q,dist,inView);continue;
       }
       S.center.set(q.x+ox,q.y+.7,q.z);if(!fr.intersectsSphere(S))continue;
+      seated??=guestSeated(f,q);
+      const lounge=guestLounge(q),seatRest=q.restSeat?q.rest:0;
       const M=x?x.M:f.M,hold=x||f;
       // Throttle: beyond SLOW the far matrix refreshes every third frame (positions are time-derived, so nothing drifts).
-      if(q.seat!==undefined||q.react?.motion||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.fresh!==true){
+      const panic=q.panic&&!q.react,fold=panic&&!seated ? .56*q.duck : 0;
+      const seat=q.restSeat?seatRest:q.seat??(seated?q.sit||1:fold);
+      // A first frame back in view can be many metres from the last draw.
+      const resume=panic ? hold.panicFrame!==frame-1 : hold.panicFrame!=null;
+      if(panic||resume)hold.panicFrame=panic?frame:null;
+      if(resume||q.seat!==undefined||q.react?.motion||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.fresh!==true){
         const loungeBob=lounge*.034*Math.sin(time*1.6+(x?.a.ringIndex||0)*1.7);
         const bob=x?.planted&&x.cycle!==undefined
           ? .022*x.weight*Math.sin(2*Math.PI*x.cycle)**2
@@ -684,36 +789,38 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         }
         if(lounge)Q.multiply(tilt.setFromAxisAngle(axis,-.68*lounge));
         if(q.care&&!q.react)Q.multiply(tilt.setFromAxisAngle(axis,.12*q.care));
-        if(q.run||x?.a.personality?.jog&&!q.react&&!q.returning)Q.multiply(tilt.setFromAxisAngle(axis,.11*Math.min(1,q.v)));
+        if(panic)Q.multiply(tilt.setFromAxisAngle(axis,.28*(q.flee?q.v:0)+(seated?.28:.47)*q.duck-.26*q.flinch));
+        else if(q.run||x?.a.personality?.jog&&!q.react&&!q.returning)Q.multiply(tilt.setFromAxisAngle(axis,.11*Math.min(1,q.v)));
         if(q.react&&!q.react.motion&&q.react.tilt)
           Q.multiply(tilt.setFromAxisAngle(q.react.kind==='brush'?forward:axis,q.react.tilt));
-        const scale=q.restSeat?size.set(1,1-.28*seatRest,1):q.seat!==undefined?size.set(1,1-.28*q.seat,1):seated?SEAT:ONE;
+        const scale=q.restSeat||q.seat!==undefined||fold||q.sit?size.set(1,1-.28*seat,1):seated?SEAT:ONE;
         // Retain the junior's wider head-to-height ratio in the two shared batches.
         const junior=x?x.kid:f.extra.kid;
         if(junior)size.set(.915,scale.y*.83,.875);
-        M.compose(P.set(q.x,q.y+(q.react?.motion?reactionRootY(q.react):bob+(q.skip||0)+loungeBob)+seatRest*(q.seatH-.34||0),q.z),Q,junior?size:scale);hold.fresh=true;
+        M.compose(P.set(q.x,q.y+(q.react?.motion?reactionRootY(q.react):bob+(q.skip||0)+loungeBob+.105*fold)+seatRest*(q.seatH-.34||0),q.z),Q,junior?size:scale);hold.fresh=true;hold.matrixRev=(hold.matrixRev||0)+1;
       }
-      const seat=q.restSeat?seatRest:q.seat??(seated?1:0);
-      const stride=x?.planted&&x.cycle!==undefined?x.weight*Math.sin(2*Math.PI*x.cycle):
+      const stride=x?.planted&&x.cycle!==undefined?x.weight*(q.flee?Math.cos:Math.sin)(2*Math.PI*x.cycle):
         q.v?Math.sin(q.s*Math.PI*1.25)*q.v:
         (x?.a.wavePool&&x.a.fate==='swim'&&q.swim) ? .8*Math.sin(time*13) : 0;
-      const reaction=q.react?.motion;
+      const reaction=q.react?.motion,guard=panic?Math.max(q.duck,q.flinch):0;
       const glance=!reaction&&x&&zone!=='palm'?(q.look||0)+(q.v?.12:.42)*Math.sin((time+gazeSeed)*.45*(gait?.look??1)+(gait?.phase??0)):0;
-      pose.setXYZW(k,(x?x.kid:f.extra.kid)?(x?.wardrobe?.[0]?1:2):0,lounge>.58?-seat:seat,reaction?3+reaction.brace:stride,reaction?q.react.crouch:x&&zone!=='palm'?glance:f.extra?.role?(q.look||0):0);
-      accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);accentMesh.setColorAt(k,slotColor[i]);
+      const beat=reaction?3+reaction.brace:guard?6+guard:panic&&q.flee?stride-4:stride;
+      const turnOrTuck=reaction?q.react.crouch:panic?2.67*fold:x&&zone!=='palm'?glance:f.extra?.role?(q.look||0):0;
+      pose.setXYZW(k,(x?x.kid:f.extra.kid)?(x?.wardrobe?.[0]?1:2):0,lounge>.58?-seat:seat,beat,turnOrTuck);
+      if(changedSlot(bodySlots,bodyRevs,k,M,hold.matrixRev)){accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);bodyChanged=true}accentMesh.setColorAt(k,slotColor[i]);
       if(gear&&(f.dress||f.clip)){
         // The same accepted far slot: no detailed duplicates or offscreen uploads.
-        gear.mesh.setMatrixAt(kGear,M);
+        if(changedSlot(gearSlots,gearRevs,kGear,M,hold.matrixRev)){gear.mesh.setMatrixAt(kGear,M);gearChanged=true}
         gear.pose.setXYZW(kGear,pose.getX(k),pose.getY(k),pose.getZ(k),pose.getW(k));
         gear.dress.setXY(kGear,f.dress,Number(f.clip));
         kGear++;
       }
       if(clothes&&f.outfit){
-        clothes.mesh.setMatrixAt(kOutfit,M);
+        if(changedSlot(clothesSlots,clothesRevs,kOutfit,M,hold.matrixRev)){clothes.mesh.setMatrixAt(kOutfit,M);clothesChanged=true}
         clothes.pose.setXYZW(kOutfit,pose.getX(k),pose.getY(k),pose.getZ(k),pose.getW(k));
         clothes.selection.setXYZW(kOutfit,...f.outfit);kOutfit++;
       }
-      if(x?.bowHat)hats.far(M,Math.abs(pose.getY(k)),reaction?0:pose.getW(k));
+      if(x?.bowHat)hats.far(M,Math.abs(pose.getY(k)),reaction||guard?0:pose.getW(k));
       k++;
     }
     hats?.flush();
@@ -735,15 +842,20 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     accentMesh.count=darkMesh.count=k;
     if(gear){
       gear.mesh.count=kGear;
-      if(kGear)gear.mesh.instanceMatrix.needsUpdate=gear.pose.needsUpdate=gear.dress.needsUpdate=true;
+      if(kGear){
+        if(gearChanged||kGear!==gearCount)uploadGuestPrefix(gear.mesh.instanceMatrix,kGear);
+        uploadGuestPrefix(gear.pose,kGear);
+        uploadStaticGuestPrefix(gear.dress,kGear);
+      }
+      gearCount=kGear;
     }
     if(clothes){
       clothes.mesh.count=kOutfit;
-      if(kOutfit){uploadGuestPrefix(clothes.mesh.instanceMatrix,kOutfit);uploadGuestPrefix(clothes.pose,kOutfit);uploadGuestPrefix(clothes.selection,kOutfit)}
+      if(kOutfit){if(clothesChanged||kOutfit!==clothesCount)uploadGuestPrefix(clothes.mesh.instanceMatrix,kOutfit);uploadGuestPrefix(clothes.pose,kOutfit);uploadStaticGuestPrefix(clothes.selection,kOutfit)}clothesCount=kOutfit;
     }
-    if(k){uploadGuestPrefix(pose,k);uploadGuestPrefix(accentMesh.instanceMatrix,k);uploadGuestPrefix(darkMesh.instanceMatrix,k);uploadGuestPrefix(accentMesh.instanceColor,k)}
+    if(k){uploadGuestPrefix(pose,k);if(bodyChanged||k!==bodyCount){uploadGuestPrefix(accentMesh.instanceMatrix,k);uploadGuestPrefix(darkMesh.instanceMatrix,k)}uploadStaticGuestPrefix(accentMesh.instanceColor,k)}bodyCount=k;
     // Read-only handle for checks and cost sampling.
-    crowdStats.near=agents.filter(x=>x.near).length;crowdStats.far=k;crowdStats.rigs=built;
+    crowdStats.near=near;crowdStats.far=k;crowdStats.rigs=built;
   };
 }
 export const crowdStats=globalThis.crowdStats={near:0,far:0,rigs:0};

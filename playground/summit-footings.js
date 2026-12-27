@@ -1,9 +1,13 @@
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1372.0-dev';
+import {compactSettledTerrain} from './exact-static-index.js?v=0.1292.0-dev';
+import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {cradleBounds,makeBlockedRay} from './cradle-bounds.js?v=0.891.0-dev';
-import {tuckGapEnd} from './wheel-east-rock.js?v=0.801.0-dev';
-import {carveEastPipe} from './east-pipe-rock.js?v=east-pipe-877';
-import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.775.0-dev';
-import {sceneryShadows} from './scenery-shadows.js?v=0.911.0-dev';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
+import {tuckGapEnd} from './wheel-east-rock.js?v=0.1314.0-dev';
+import {carveEastPipe} from './east-pipe-rock.js?v=0.919.0-dev';
+import {carveEastWall} from './east-wall-rock.js?v=0.924.0-dev';
+import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.1199.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
@@ -12,20 +16,40 @@ import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 // In the bracket frame Y points into the slide and Z follows the flume.
 // Collect only triangles crossing the shoe footprint, once at load time.
 // Reprofile the Blender shell at each vertex, leaving the pivot fixed.
-function cradle(source,hull,pose,frame,width,points){
+function cradle(source,hull,pose,frame,width,points,blocks){
   const toLocal=pose.clone().invert().multiply(frame.matrixWorld.clone().invert()).multiply(hull.matrixWorld);
   const {index,attributes:{position:vertices}}=hull.geometry;
   const faces=[];
-  // The support fit is synchronous and returns only its new geometry.
-  // Reuse temporary position vectors across this one installation.
-  for(let i=0;i<vertices.count;i++)(points[i]??=new T.Vector3()).fromBufferAttribute(vertices,i).applyMatrix4(toLocal);
-  for(let i=0;i<(index?.count??vertices.count);i+=3){
-    const a=points[index?index.getX(i):i],b=points[index?index.getX(i+1):i+1],c=points[index?index.getX(i+2):i+2];
-    if(Math.max(a.x,b.x,c.x)<-1.8||Math.min(a.x,b.x,c.x)>1.8||
-       Math.max(a.z,b.z,c.z)<-.5||Math.min(a.z,b.z,c.z)>.5)continue;
-    const bx=b.x-a.x,bz=b.z-a.z,cx=c.x-a.x,cz=c.z-a.z,det=bx*cz-bz*cx;
-    if(Math.abs(det)>1e-9)faces.push({a,b,c,bx,bz,cx,cz,det});
-  }
+  // The same certified source triangle blocks that serve the vertical
+  // support ray also bound the shoe footprint in its local frame.
+  // Keep original face order and exact Three vertex transformation.
+  const count=index?.count??vertices.count,mt=toLocal.elements;
+  const affine=blocks?.length&&mt.every(v=>Number.isFinite(v)&&Math.abs(v)<10000)&&mt[3]===0&&mt[7]===0&&mt[11]===0&&mt[15]===1&&
+    blocks.every(q=>[q.x0,q.y0,q.z0,q.x1,q.y1,q.z1].every(v=>Number.isFinite(v)&&Math.abs(v)<10000));
+  const touched=affine?new Uint8Array(vertices.count):null;
+  const transform=k=>{
+    if(touched&&!touched[k]){touched[k]=1;(points[k]??=new T.Vector3()).fromBufferAttribute(vertices,k).applyMatrix4(toLocal)}
+    return points[k];
+  };
+  if(!affine)for(let i=0;i<vertices.count;i++)(points[i]??=new T.Vector3()).fromBufferAttribute(vertices,i).applyMatrix4(toLocal);
+  const scan=(first,end)=>{
+    for(let i=first;i<end;i+=3){
+      const a=transform(index?index.getX(i):i),b=transform(index?index.getX(i+1):i+1),c=transform(index?index.getX(i+2):i+2);
+      if(Math.max(a.x,b.x,c.x)<-1.8||Math.min(a.x,b.x,c.x)>1.8||
+         Math.max(a.z,b.z,c.z)<-.5||Math.min(a.z,b.z,c.z)>.5)continue;
+      const bx=b.x-a.x,bz=b.z-a.z,cx=c.x-a.x,cz=c.z-a.z,det=bx*cz-bz*cx;
+      if(Math.abs(det)>1e-9)faces.push({a,b,c,bx,bz,cx,cz,det});
+    }
+  };
+  if(affine){
+    const bound=new T.Box3();
+    for(const block of blocks){
+      bound.min.set(block.x0,block.y0,block.z0);bound.max.set(block.x1,block.y1,block.z1);
+      bound.applyMatrix4(toLocal).expandByScalar(.0001);
+      if(bound.max.x< -1.8||bound.min.x>1.8||bound.max.z< -.5||bound.min.z>.5)continue;
+      scan(block.first,block.end);
+    }
+  }else scan(0,count);
   // All samples are evaluated against the exact original triangles. Bin the
   // footprint first, in original face order, to avoid re-testing unrelated
   // triangles at every saddle vertex and triangle centre.
@@ -151,6 +175,9 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       }
       leaves.needsUpdate=true;
       Cascades.geometry.computeBoundingSphere();
+      // Exact settled foliage after the final authored in-place seating.
+      if(leaves.count===29052&&Cascades.geometry.index?.count===106212&&leaves.version===1)
+        void staticSpatialBatchSliced(Cascades,24,"Summit cascade cells",1);
       // Stage only. The original merged draw is the fallback. Its second index
       // span is Gap_Bank, with its existing transform, normals and material.
       const west=shapes[0].geometry.index?.count,bank=shapes[1].geometry.index?.count;
@@ -158,11 +185,12 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
       parkAsset('WestOutcrop',art=>{
         const outcrop=art.getObjectByName('WestOutcrop');
         if(!outcrop?.isMesh||outcrop.parent!==art)return;
-        const baked=outcrop.userData.revision==='west-501-cut-baked';
+        const final=outcrop.userData.revision==='west-501-cut-final';
+        const baked=final||outcrop.userData.revision==='west-501-cut-baked';
         if(!baked&&outcrop.userData.revision!=='west-501-cut')return;
         const g=outcrop.geometry,{position,normal,uv,color}=g.attributes,map=outcrop.material.map;
-        if(position?.count!==(baked?16302:12078)||normal?.count!==position.count||uv?.count!==position.count||
-           color?.count!==position.count||g.index?.count!==(baked?90984:71148)||!map?.image?.width)return;
+        if(position?.count!==(final?24078:baked?16302:12078)||normal?.count!==position.count||uv?.count!==position.count||
+           color?.count!==position.count||g.index?.count!==(final?119064:baked?90984:71148)||!map?.image?.width)return;
         g.computeBoundingBox();
         const {min,max}=g.boundingBox;
         if(!(min.x>30&&min.x<33&&max.x>35&&max.x<37&&min.y<0&&min.y> -1.2&&
@@ -171,7 +199,10 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         outcrop.receiveShadow=true;outcrop.castShadow=false;
         if(!seatWest())return;
         if(!baked){tuckGapEnd(g);carveEastPipe(g)}
+        if(!final)carveEastWall(g);
         live.add(outcrop);
+        if(final&&position.count===24078&&g.index?.count===119064&&!position.version)
+          void staticSpatialBatchSliced(outcrop,32,"WestOutcrop cells").then(root=>compactSettledTerrain(outcrop,root));
         // The old gap bank was intentionally folded to a single point
         // when gap-banks.js replaced it. After the validated WestOutcrop
         // takes over the Wave_Wall span, every remaining triangle is
@@ -201,11 +232,11 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
           m.geometry=compact;geo.dispose();
         }
         d.enableWaveWestFit();
-      },'west-501-cut-baked');
+      },'west-501-cut-final');
     },'0.585.0-dev');
     // Use the exact swept underside, even when the opaque GLB replaces its
     // draw. Never discover supports by scanning the other rides at crossings.
-    const trace=null;
+    const trace=globalThis.__assetTrace;
     if(trace)trace.pending++;
     void (async()=>{
     let sliceStart=performance.now();
@@ -265,7 +296,7 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         const h=frame.worldToLocal(hit.point).y;
         const pivot=h-.327/normal.y;
         const mount=basis.setPosition(x,h,z);
-        const fit=cradle(Saddle.geometry,hit.object,mount,frame,c.dish ? .62 : .945*(c.width||1),scratch);
+        const fit=cradle(Saddle.geometry,hit.object,mount,frame,c.dish ? .62 : .945*(c.width||1),scratch,blockLookup(hit.object.geometry));
         if(fit.missed||fit.min<0){console.warn('Summit contact skipped',x,z,fit.missed,fit.min);continue}
         // Cluster the individually bent steel by area for frustum culling.
         const sector=z< -65?'Summit':x-d.origin< -110?'West':x-d.origin< -45?'River':x-d.origin>39?'Court':'Plaza';
@@ -327,12 +358,15 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
           // The run stays hidden until every exact saddle cell is ready.
           // Keep its expensive static partition in bounded separate slices.
           record();
-          await staticSpatialBatchSliced(m,24,'Summit saddle partition');
+          const cells=await staticSpatialBatchSliced(m,24,'Summit saddle partition');
+          for(const cell of cells?.children??[])if(cell.name==='Summit Saddle Plaza cells 13,-2'&&cell.geometry.index?.count===19872){cell.userData.exactTight1216=cell.name;tightStaticFrustum(cell,true);}
           sliceStart=performance.now();
         }else if(m.isInstancedMesh)staticInstanceBatch(m,32);
       }
       ready.visible=true;
       for(const p of placements)p.support.retire();
+      // Every fitted support and partition is fully installed and fixed.
+      ready.name='Summit fitted static supports';stationaryRoot(ready);
     }
     record();
     })().catch(error=>{if(trace)trace.failures.push({name:'SummitKit supports',error:String(error).slice(0,120)});console.warn('Keeping original Summit supports',error)})

@@ -1,5 +1,8 @@
+import {losslessTexture} from './lossless-texture.js?v=0.1229.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1372.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {restPlanter} from './canopy-rest-planter.js?v=0.1098.0-dev';
 
 // Atlas bands 0–7 run across the walk. Keep the cut ends, risers and iron
 // collars in the same draw as the planks and bearer assembly.
@@ -18,7 +21,7 @@ function timber(){
   const map=new T.CanvasTexture(c);
   map.flipY=false;map.colorSpace=T.SRGBColorSpace;
   const finish=new T.MeshStandardMaterial({map,roughness:.91});
-  new T.TextureLoader().load(new URL('./assets/Cedar.png?v=435b',import.meta.url).href,texture=>{
+  losslessTexture(new URL('./assets/Cedar.webp?v=0.1229.0-dev',import.meta.url).href,new URL('./assets/Cedar.png?v=435b',import.meta.url).href,texture=>{
     texture.flipY=false;texture.colorSpace=T.SRGBColorSpace;
     finish.map=texture;map.dispose();
   });
@@ -39,6 +42,7 @@ export function canopyBoardwalks(parent,canopy){
         palette.colorSpace=T.SRGBColorSpace;palette.needsUpdate=true;
         const planting=new T.MeshStandardMaterial({map:palette,roughness:.94,side:T.DoubleSide});
         for(const [old,m] of parts){
+          if(m.name==='Timber_pavilion'){const kit=m.geometry;m.geometry=restPlanter(kit);if(m.geometry!==kit)kit.dispose()}
           m.material=m.name==='Timber_planters'?planting:material;m.receiveShadow=true;m.castShadow=false;old.parent.add(m);old.removeFromParent();
           old.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
         }
@@ -71,6 +75,7 @@ export function canopyBoardwalks(parent,canopy){
         if(pairs.some(([,m])=>!m?.geometry?.attributes.uv))return;
         for(const [old,m] of pairs){
           m.name=m.name.replaceAll('_',' ');m.material=material;m.receiveShadow=true;m.castShadow=false;old.removeFromParent();old.geometry.dispose();
+          if(m.name==='Canopy boardwalk 02'&&m.geometry.index?.count===8574)tightStaticFrustum(m);
         }
         parent.add(root);
       },"0.689.0-decks1");

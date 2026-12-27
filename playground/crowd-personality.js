@@ -1,7 +1,7 @@
 // Near-camera rendering only. Simulation routes and ring ownership are unaffected.
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {guestSlot} from './guest-art.js?v=0.742.0-dev';
+import {guestSlot} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
 
 const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
 const mix=(a,b,u)=>a+(b-a)*u;

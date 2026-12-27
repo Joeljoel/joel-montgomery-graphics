@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.10.0';
+import {group,part,box,bake} from './models.js?v=0.1314.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 // Visual only. The seat plane is 0.50 above the original pad. Keep the

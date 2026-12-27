@@ -119,6 +119,7 @@ async function ledges(yieldSlice){
   const ragged=y=>2.1+1.7*Math.sin(1.35*y+.6)+.6*Math.sin(3.1*y);
   let last=0;
   const fitted=[];
+  let toeStart=0,toeEnd=0;
   for(let guard=0;guard<400;guard++){
     if(yieldSlice.needed())await yieldSlice();
     let low=-1;
@@ -147,7 +148,9 @@ async function ledges(yieldSlice){
     if(Math.abs(D-last)<.14)D=D>.55?D-.2:D+.16;
     D=Math.min(D,reach(bed));last=D;
     if(mid>ragged(bed)){
+      const start=P.length/3;
       rock(mid,bed-.13,cells*step+.62,h+.3,D,top);
+      if(from+cells===N&&bed<0){toeStart=start;toeEnd=P.length/3}
       if(from*step<9)fitted.push([from*step,(from+cells)*step,bed,bed+h]);
     }
     for(let i=from;i<from+cells;i++)sky[i]=bed+h;
@@ -249,6 +252,25 @@ async function ledges(yieldSlice){
   g.setAttribute('position',new T.Float32BufferAttribute(P,3));
   g.setAttribute('color',new T.Float32BufferAttribute(C,3));
   g.setIndex(I);g.computeVertexNormals();
+  // The last bed meets the planted wall beside the picnic table. Its lower
+  // roll is buried, so ease the exposed face into the adjacent toe's
+  // downturned normals and contact shade at paving level (palm-garden.js).
+  const {normal,color}=g.attributes;
+  for(let i=toeStart;i<toeEnd;i++){
+    const x=P[3*i],y=P[3*i+1],z=P[3*i+2];
+    if(x> -49.6||y>=1.4||z<=-32.5)continue;
+    // The neighbouring roll turns upright 65 cm above the plaza and
+    // recedes toward -Z. Fade back to the cut stone before its upper lip.
+    const lap=smooth((z+32.5)/2.1),rise=y-.65;
+    const weight=lap*smooth((1.4-y)/.35);
+    const slope=rise*(rise<0?1.55:.68);
+    const turn=mix(-.72,-.35,clamp((z+30.6)/.8));
+    const nx=mix(normal.getX(i),-1,weight),ny=mix(normal.getY(i),slope,weight),nz=mix(normal.getZ(i),turn,weight);
+    const length=Math.hypot(nx,ny,nz);
+    normal.setXYZ(i,nx/length,ny/length,nz/length);
+    const shade=1-.6*lap*clamp(-rise/.65);
+    color.setXYZ(i,color.getX(i)*shade,color.getY(i)*shade,color.getZ(i)*shade);
+  }
   g.userData.returnTriangles=returnIndices/3;g.userData.northTriangles=(northIndices-returnIndices)/3;
   g.userData.westTriangles=(I.length-northIndices)/3;
   return g;

@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.10.0';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
+import {part} from './models.js?v=0.1314.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
 
 // Sun Wheel east wall, turbine house to the Gap end, plaza floor to the planted rim.
 // Replaces six level courses. Each ledge is laid on the lowest open bed, so joints step

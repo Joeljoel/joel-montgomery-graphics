@@ -74,7 +74,7 @@
     if(next!==key){
      key=next;
      // Keep descriptions where a choice or conversation needs context.
-     // Ordinary mechanical actions are just the bound-button glyph.
+     // Ordinary mechanical actions are always icon-only: new interactions cannot opt into text.
      const descriptive=/^(?:Grab a burger$|Grab an ice cream$|Grab a drink$|Discard (?:burger|ice cream|drink)$|Talk to |Upgrades$|Change outfit$|Shop|Buy |Browse )/i.test(label);
      node.classList.toggle('icon-only',!descriptive);
      node.setAttribute('aria-label',label);

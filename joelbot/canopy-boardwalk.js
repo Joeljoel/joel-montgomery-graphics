@@ -1,5 +1,5 @@
 import {losslessTexture} from './lossless-texture.js?v=0.1229.0-dev';
-import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1372.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {restPlanter} from './canopy-rest-planter.js?v=0.1098.0-dev';

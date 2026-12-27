@@ -10,6 +10,24 @@ import * as T from './vendor/three.module.min.js';
 // onto the distant blade that replaces it, so both tiers are the same shape when they are exchanged.
 const eye={value:new T.Vector3()},actor={value:new T.Vector3()};
 const LENS=15.5,PIVOT=3,SPLIT=138,FEW=5;
+// Only classify the existing thresholds. Away from their boundaries the
+// squared distance is equivalent; use the original hypot near every
+// boundary and for unexpected/non-finite bands or coordinates.
+export function canopyTierThresholds(near,far){
+  const a=LENS*LENS,b=(near-1)**2,c=(far+1)**2;
+  return near-1>LENS&&far+1>near-1&&Number.isFinite(c)?{a,b,c,e:Math.max(1,c)*1e-9,near,far}:null;
+}
+export function canopyTierState(x,y,z,near,far,limits){
+  if(limits){
+    const s=x*x+y*y+z*z,{a,b,c,e}=limits;
+    if(s>c+e)return 3;
+    if(s<a-e)return 1;
+    if(s>a+e&&s<b-e)return 0;
+    if(s>b+e&&s<c-e)return 2;
+  }
+  const d=Math.hypot(x,y,z);
+  return d<LENS?1:d<near-1?0:d>far+1?3:2;
+}
 // Call once a frame, before the tiers update.
 export function canopyView(position,player){eye.value.copy(position);actor.value.copy(player||position);if(player)actor.value.y+=.85}
 
@@ -51,6 +69,7 @@ export function slidingTree(base,band){return {near:mixed(base,band,'near',true)
 export function canopyTiers(parent,band){
   const rows=[],last=new T.Vector3(Infinity,0,0);
   let warm=3;
+  const limits=canopyTierThresholds(band[0],band[1]);
   return {
     rows,
     add({name,near,far,material,blend,items,casts}){
@@ -87,12 +106,12 @@ export function canopyTiers(parent,band){
       if(last.distanceToSquared(from)<.36)return;
       last.copy(from);
       const ex=from.x-origin.x,ey=from.y-origin.y,ez=from.z-origin.z,[near,far]=band;
+      const fastLimits=limits?.near===near&&limits.far===far?limits:null;
       for(const {items,meshes} of rows){
         let changed=false,plain=0;
         for(const it of items){
-          const d=Math.hypot(ex-it.x,ey-it.y,ez-it.z);
           // One metre of margin covers the eye's travel between these checks.
-          const state=d<LENS?1:d<near-1?0:d>far+1?3:2;
+          const state=canopyTierState(ex-it.x,ey-it.y,ez-it.z,near,far,fastLimits);
           if(state!==it.state){it.state=state;changed=true}
           if(!state)plain++;
         }

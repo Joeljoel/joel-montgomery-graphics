@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
 
 // The two Palm River flights: the staff stair behind the gate and the guest steps to the meadow.
 // Stretched boxes with a painted stripe are now laid stone. Worn slabs with a rolled, slightly

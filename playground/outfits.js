@@ -1,11 +1,12 @@
+import {discoGroove} from './disco-groove.js?v=0.1381.0-dev';
 import {journeys} from './journeys.js?v=0.689.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {finish} from './lighting.js';
 import {fitPoncho} from './poncho.js?v=0.270.0-dev';
-import {standaloneWardrobe} from './standalone-wardrobe.js?v=0.481.0-dev';
+import {standaloneWardrobe} from './standalone-wardrobe.js?v=0.1035.0-dev';
 import {vintageSurfTee} from './surf-tee.js?v=raglan-1';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,bake} from './models.js?v=0.133.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1314.0-dev';
 
 const cream=0xffedc3, ink=0x153150, aqua=0x10ddcf, yellow=0xffbf23;
 const leather=0x8c4323, dark=0x492528, ochre=0xe39848, red=0xea2443;
@@ -170,7 +171,7 @@ export function outfitModel(root,tailored=false){
   const travel=tailored?journeys(root):null;
   const standalone=tailored?standaloneWardrobe(root):null;
   const surfTee=tailored?vintageSurfTee(root):null;
-  let hem,swim,western,shorts;
+  let hem,swim,western,shorts,groove;
   // Fetch once on first use. Each piece retains its own wardrobe visibility
   // and the existing procedural gear stays in place until the kit is ready.
   function swimPiece(piece,joint){
@@ -271,7 +272,12 @@ export function outfitModel(root,tailored=false){
     attach('feet',1,name+'Boot',fin);
     attach('feet',2,name+'Boot',boot,side);
   }
-  const dress=selection=>{for(const update of pieces)update(selection);travel?.(selection);standalone?.set(selection);surfTee?.(selection.torso)};
-  dress.tick=(p,s,pose)=>{hem?.(p,s);shorts?.();travel?.tick(p,s,pose);standalone?.tick(p,s);surfTee?.tick?.()};
+  const dress=selection=>{
+    for(const update of pieces)update(selection);
+    travel?.(selection);standalone?.set(selection);surfTee?.(selection.torso);
+    if(tailored&&selection.torso===8)groove??=discoGroove(root);
+    groove?.(selection.torso===8);
+  };
+  dress.tick=(p,s,pose)=>{hem?.(p,s);shorts?.();travel?.tick(p,s,pose);standalone?.tick(p,s);surfTee?.tick?.();groove?.tick()};
   return dress;
 }

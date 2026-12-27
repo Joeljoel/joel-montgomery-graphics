@@ -9,13 +9,14 @@ function tutorialArena(d,terrain){
   // Each guard waits on a different seat: opening index, then seat.
   const perch=(k,seat)=>{
     const a=k*bowl.pitch,r=bowl.rings[seat]+.92,h=bowl.tops[seat];
-    return {x:home.x+r*Math.cos(a),z:bowl.z+r*Math.sin(a),h,w:1.7,d:1.7};
+    const [x,z]=bowl.world(bowl.x+r*Math.cos(a),bowl.z+r*Math.sin(a));
+    return {x:d.origin+x,z,h,w:1.7,d:1.7};
   };
   for(const row of [
-    [['basic',4,-1.6,.15,perch(-11,1),1],['basic',1,1.6,1.55,perch(11,1),1]],
+    [['basic',1.6,4,.15,perch(-11,1),1],['basic',-1.6,1,1.55,perch(11,1),1]],
     [['spring',0,0,.3,perch(-9,2),1]],
-    [['helmet',-2,-.6,.3,perch(9,3),0]],
-    [['armour',-4,.5,.3,perch(-8,3),0]]
+    [['helmet',.6,-2,.3,perch(9,3),0]],
+    [['armour',-.5,-4,.3,perch(-8,3),0]]
   ]){
     const group=row.map(([kind,dx,lane,delay,post,tumble])=>{
       const e={home,kind,dx,lane,delay,post,mark:[dx,lane],ambush:{tumble},range:1.55,phase:.94,
@@ -118,13 +119,14 @@ function tutorialArena(d,terrain){
       // Either basic can go first, then each subsequent wave is sequential.
       mask=[0,1,2,3,7,15,31].includes(bits)?bits:null;
       entered=mask!=null&&(reached===true||mask>0);
-      refill=false;reset();
+      refill=false;reset();terrain.gate.settle(mask===31);
     },
     tick(p,dt){
       if(!(dt>0))return false;
+      terrain.gate.tick(p,dt);
       visitor=p;
       if(refill){
-        refill=false;
+        refill=false;terrain.gate.start();
         d.message='Yard clear · Gate open';d.notice=2.4;
         return true;
       }

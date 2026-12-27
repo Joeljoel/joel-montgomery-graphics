@@ -1,6 +1,6 @@
-import {cliffGarden} from './cliff-garden.js?v=0.1297.0-dev-public';
-import {indexStaticStone} from './exact-static-index.js?v=0.1295.0-dev-public';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
+import {cliffGarden} from './cliff-garden.js?v=0.1372.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1292.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
 // Local Palm River scenery. Sweep each rock face as one sectioned surface.
 // Coordinates are local to the park; the ledges have no collision of their own.
 import {palmBank,wallLedges,wallRecess} from './palm-bank.js?v=0.809.0-dev';
@@ -209,7 +209,7 @@ export function* palmGardenBuild(root,tufts=[],gate=null){
     const beforePlants=positions.length,normal=Math.atan2(-w,u);
     // The east cheek is recessed after tessellation. Its roots use the same
     // section as the cut rock, never the old position inside the slide.
-    const cheek=x===-88&&(z===-18||z===-7);
+    const cheek=x===-88&&(z===-18||z===-7)||x===-83&&z===-7&&X===-83&&Z===-18;
     const plantPoint=p=>cheek&&gate?.relief?new v(p.x,p.y,cutZ(p)):p;
     let section=1;
     function rootAt(t){
@@ -500,7 +500,37 @@ export function* palmGardenBuild(root,tufts=[],gate=null){
     for(let i=end;i<positions.length;i+=3)if(isRock[i/3])positions[i]=Math.max(positions[i],-96.55);
     yield* cliff(-83,-20,-94,-20,8,22.5,.5,6,.9,true,shoulderRecess.north);
     yield* cliff(-83,-18,-83,-20,8,22.5,.44,6,.9,true,shoulderRecess.east);
+    // The later east shoulder return was authored after the original
+    // nook cut, leaving its flat end cap inside the teal flume. Apply the
+    // same existing height profile to this one return, including its cap
+    // and fallback foliage. Split at each profile breakpoint; preserve
+    // original tint/material mask and the preceding authored batches.
+    const cheekReturn=positions.length;
     yield* cliff(-83,-7,-83,-18,8,20,.46,5,.85,true,shoulderRecess.east);
+    yield;if(gate?.relief){
+      const src=positions.splice(cheekReturn),rgb=colors.splice(cheekReturn),
+        masks=isRock.splice(cheekReturn/3),remap=plants.cut(cheekReturn);
+      const emit=(p,col,mask)=>{positions.push(p.x,p.y,cutZ(p));colors.push(...col);isRock.push(mask)};
+      for(let i=0;i<src.length;i+=9){
+        remap(cheekReturn+i,positions.length);
+        const points=[0,3,6].map(j=>new v().fromArray(src,i+j));
+        const col=rgb.slice(i,i+3),mask=masks[i/3];
+        const polygon=ps=>{for(let j=2;j<ps.length;j++)for(const p of [ps[0],ps[j-1],ps[j]])emit(p,col,mask)};
+        let rest=points;
+        for(const [y] of gate.relief){
+          if(!rest.some(p=>p.y<y)||!rest.some(p=>p.y>y))continue;
+          const lower=[],upper=[];
+          for(let j=0;j<rest.length;j++){
+            const a=rest[j],b=rest[(j+1)%rest.length];
+            if(a.y<=y)lower.push(a);if(a.y>=y)upper.push(a);
+            if((a.y-y)*(b.y-y)<0){const seam=a.clone().lerp(b,(y-a.y)/(b.y-a.y));lower.push(seam);upper.push(seam)}
+          }
+          polygon(lower);rest=upper;
+        }
+        polygon(rest);
+      }
+      remap(cheekReturn+src.length,positions.length);
+    }
     yield;lay(palmShoulder());
     yield* finish();
     // Separate the old jamb from the hill so the imported return can replace it.

@@ -4,7 +4,7 @@ import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.1087.0-gardenatlas';
-import {group,bake} from './models.js?v=0.10.0';
+import {group,bake} from './models.js?v=0.1314.0-dev';
 import {terraceCrown,leafCrown} from './terrace-crown.js?v=0.926.0-dev';
 
 // Coordinates stay in park space. Each small set of repeated Blender modules
@@ -128,7 +128,7 @@ export function plantedBanks(parent){
         map:atlas,side:T.DoubleSide});
       // Keep the existing garden visible while flattening the same authored
       // modules and assembling their exact culling cells in short slices.
-      const trace=null;
+      const trace=globalThis.__assetTrace;
       if(trace)trace.pending++;
       void (async()=>{
         let started=performance.now(),committed=false;

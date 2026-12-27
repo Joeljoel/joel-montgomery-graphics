@@ -1,8 +1,8 @@
-import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1314.0-dev';
 // Structural finish above the live Palm River queue. Local X/Z, world Y.
 // The feeder will enter below the north eave. The three shallow beds are dry.
 import * as T from './vendor/three.module.min.js';
-import {box,group,bake,part} from './models.js?v=0.10.0';
+import {box,group,bake,part} from './models.js?v=0.1314.0-dev';
 export function palmTower(root,s,O,label){
   const g=group(root,0,0,0), y=s.stationDeck.h, steel=0x83b9d9, light=0xc4e6ef, blue=0x327296, gold=0xffbc38;
   const beam=(a,b,c,w=.13,h=w)=>{
@@ -52,7 +52,7 @@ export function palmTower(root,s,O,label){
   for(const x of [-145.8,-134.2,-128.8,-127.46])beam([x,e,mid-7.25],[x,e,mid+7.25],steel,.24);
   box(g,gold,-127.33,e+.42,mid,.18,1.55,6.95);
   label(root,'PALM RIVER',-127.21,e+.42,mid,6.65,1.32,'#086451').rotation.y=Math.PI/2;
-  bake(g).castShadow=false;
+  g.name="Palm station rail and roof";bake(g).castShadow=false;
 }
 
 // Shallow relief only on the two guest-facing walls. Keep reel and staff gate clear.

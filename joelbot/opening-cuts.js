@@ -1,12 +1,12 @@
 // View-only doubles. Coordinates below are in the same local frames as
 // Swim Supplies and the pump hall. No door, dispatch or save state here.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box} from './models.js?v=0.622.0-dev';
-import {patrol} from './models.js?v=0.1274.0-dev-patrol';
-import {guest} from './plaza-guests.js?v=0.742.0-dev-style1161-hull1162';
+import {group,part,box} from './models.js?v=0.1314.0-dev';
+import {patrol} from './models.js?v=0.1314.0-dev';
+import {guest} from './plaza-guests.js?v=0.1368.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {dressers} from './staff-crew.js?v=0.742.0-dev-style1161-hull1162';
-import {palmEvacMark} from './palm-gateway-actors.js?v=0.742.0-dev-style1161-hull1162';
+import {dressers} from './staff-crew.js?v=0.1368.0-dev';
+import {palmEvacMark} from './palm-gateway-actors.js?v=0.1368.0-dev';
 
 const clamp=x=>Math.min(1,Math.max(0,x));
 const smooth=x=>clamp(x)**2*(3-2*clamp(x));

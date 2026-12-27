@@ -92,11 +92,13 @@ export function bowlShell(bowl){
     quad(stone,[x0,ay,a],[x0,by,b],[x1,by,b],[x1,ay,a],0,-1,(mid-(a+b)/2)*.2);
   }
   quad(stone,[x0,top,z0],[x1,top,z0],[x1,top,z1],[x0,top,z1],0,1,0);
+  // Everything above is in the authored axes. Turn it to face the park entrance.
+  const [ox,oz]=bowl.world(0,0),turn=new T.Matrix4().set(0,0,-1,ox, 0,1,0,0, 1,0,0,oz, 0,0,0,1);
   return [[0xd1b08a,stone],[0x185370,navy],[0x24b6ac,mint],[0xffe1ad,floor],[0x8d7152,shade]].map(([color,points])=>{
     const g=new T.BufferGeometry(),n=points.length/3;
     g.setAttribute('position',new T.Float32BufferAttribute(points,3));
     g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(n*2),2));
-    g.computeVertexNormals();
+    g.applyMatrix4(turn);g.computeVertexNormals();
     return [color,g];
   });
 }

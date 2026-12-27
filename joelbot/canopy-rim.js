@@ -1,11 +1,11 @@
-import {shellBakeSteps} from './shell-bake-steps.js?v=0.1127.0-dev';
-import {indexStaticStone} from './exact-static-index.js?v=0.1295.0-dev-public';
-import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
+import {shellBakeSteps} from './shell-bake-steps.js?v=0.1314.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1292.0-dev';
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1314.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {southRock,line,crest} from './canopy-south-rock.js?v=0.955.0-canopysouth';
-import {group,part} from './models.js?v=0.10.0';
-import {eastRock,eastRockFace} from './canopy-east-rock.js?v=0.1315.0-dev';
-import {westRock,westRockFace,northRock,northRockFace} from './canopy-west-rock.js?v=0.881.0-seam1';
+import {southRock,line,crest} from './canopy-south-rock.js?v=0.1314.0-dev';
+import {group,part} from './models.js?v=0.1314.0-dev';
+import {eastRock,eastRockFace} from './canopy-east-rock.js?v=0.1314.0-dev';
+import {westRock,westRockFace,northRock,northRockFace} from './canopy-west-rock.js?v=0.1314.0-dev';
 
 // Set the old cliff render back behind the east pipe's fitted stone. As
 // with the core, leave the existing perimeter collider and skyline intact.

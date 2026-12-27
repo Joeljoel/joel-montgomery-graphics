@@ -37,18 +37,27 @@ function tailoringNormals(g){
   // Non-indexed triangles retain their exported cloth inks. Weld only by
   // coincident positions to round the large cloth panels without blurring
   // hard lapel/brim breaks into the rest of the outfit.
-  const pos=g.attributes.position,n=g.attributes.normal,pools=new Map(),keys=[];
-  const ord=(v)=>Math.round(v*1e5);
-  for(let i=0;i<pos.count;i++){
-    const key=[ord(pos.getX(i)),ord(pos.getY(i)),ord(pos.getZ(i))].join(':');
-    const normal=[n.getX(i),n.getY(i),n.getZ(i)];
-    keys.push([key,normal]);(pools.get(key)??pools.set(key,[]).get(key)).push(normal);
+  const pos=g.attributes.position,n=g.attributes.normal,src=n.array.slice();
+  const heads=new Map(),next=new Int32Array(pos.count);
+  // Prepend backwards to preserve the original summation order. A packed
+  // base-200000 key fits exactly below 2^53 for local coordinates in range.
+  for(let i=pos.count-1;i>=0;i--){
+    const x=Math.round(pos.getX(i)*1e5),y=Math.round(pos.getY(i)*1e5),z=Math.round(pos.getZ(i)*1e5);
+    const key=x>=-100000&&x<100000&&y>=-100000&&y<100000&&z>=-100000&&z<100000
+      ?((x+100000)*200000+y+100000)*200000+z+100000:[x,y,z].join(':');
+    next[i]=heads.get(key)??-1;
+    heads.set(key,i);
   }
-  keys.forEach(([k,src],i)=>{
+  // Read the original Float32 face normals even after earlier writes.
+  for(const first of heads.values())for(let i=first;i>=0;i=next[i]){
+    const a=src[3*i],b=src[3*i+1],c=src[3*i+2];
     let x=0,y=0,z=0;
-    for(const q of pools.get(k))if(src[0]*q[0]+src[1]*q[1]+src[2]*q[2]>=.76){x+=q[0];y+=q[1];z+=q[2]}
+    for(let j=first;j>=0;j=next[j]){
+      const u=src[3*j],v=src[3*j+1],w=src[3*j+2];
+      if(a*u+b*v+c*w>=.76){x+=u;y+=v;z+=w}
+    }
     const len=Math.hypot(x,y,z)||1;n.setXYZ(i,x/len,y/len,z/len);
-  });
+  }
 }
 function geometry([pos,palette],rough){
   const g=new T.BufferGeometry();

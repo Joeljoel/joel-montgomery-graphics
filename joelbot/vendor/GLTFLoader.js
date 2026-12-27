@@ -328,7 +328,7 @@ class GLTFLoader extends Loader {
 
 				try {
 
-					extensions[ EXTENSIONS.KHR_BINARY_GLTF ] = new GLTFBinaryExtension( data );
+					extensions[ EXTENSIONS.KHR_BINARY_GLTF ] = new GLTFBinaryExtension( data, this.borrowGLBBuffer === true );
 
 				} catch ( error ) {
 
@@ -1800,7 +1800,7 @@ const BINARY_EXTENSION_CHUNK_TYPES = { JSON: 0x4E4F534A, BIN: 0x004E4942 };
 
 class GLTFBinaryExtension {
 
-	constructor( data ) {
+	constructor( data, borrowBuffer ) {
 
 		this.name = EXTENSIONS.KHR_BINARY_GLTF;
 		this.content = null;
@@ -1845,7 +1845,32 @@ class GLTFBinaryExtension {
 			} else if ( chunkType === BINARY_EXTENSION_CHUNK_TYPES.BIN ) {
 
 				const byteOffset = BINARY_EXTENSION_HEADER_LENGTH + chunkIndex;
-				this.body = data.slice( byteOffset, byteOffset + chunkLength );
+				if ( borrowBuffer ) {
+
+					// Park loads own the input. Bound all view slices to this chunk,
+					// including when the response is truncated or has trailing data.
+					const bytes = new Uint8Array( data ).subarray( byteOffset, byteOffset + chunkLength );
+					this.viewSource = Promise.resolve( bytes );
+
+					// Only explicit full buffer dependencies (e.g. meshopt) need
+					// the original standalone ArrayBuffer. Materialize it once.
+					Object.defineProperty( this, 'body', {
+						configurable: true,
+						get() {
+
+							const body = bytes.slice().buffer;
+							this.viewSource = null;
+							Object.defineProperty( this, 'body', { value: body, writable: true } );
+							return body;
+
+						}
+					} );
+
+				} else {
+
+					this.body = data.slice( byteOffset, byteOffset + chunkLength );
+
+				}
 
 			}
 
@@ -2963,12 +2988,18 @@ class GLTFParser {
 	loadBufferView( bufferViewIndex ) {
 
 		const bufferViewDef = this.json.bufferViews[ bufferViewIndex ];
+		const binary = this.extensions[ EXTENSIONS.KHR_BINARY_GLTF ];
+		const first = this.json.buffers && this.json.buffers[ 0 ];
+		const embedded = binary && binary.viewSource && bufferViewDef.buffer === 0 &&
+			first && first.uri === undefined && ! first.type;
+		const source = embedded ? binary.viewSource : this.getDependency( 'buffer', bufferViewDef.buffer );
 
-		return this.getDependency( 'buffer', bufferViewDef.buffer ).then( function ( buffer ) {
+		return source.then( function ( buffer ) {
 
 			const byteLength = bufferViewDef.byteLength || 0;
 			const byteOffset = bufferViewDef.byteOffset || 0;
-			return buffer.slice( byteOffset, byteOffset + byteLength );
+			const slice = buffer.slice( byteOffset, byteOffset + byteLength );
+			return embedded ? slice.buffer : slice;
 
 		} );
 

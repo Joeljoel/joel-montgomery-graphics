@@ -3,7 +3,7 @@ import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {bake} from './models.js?v=0.10.0';
+import {bake} from './models.js?v=0.1314.0-dev';
 import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.1195.0-dev';
 import {courtBed,courtStyle,entryBed,entryFern,entryTint} from './entry-fern.js?v=0.880.0-dev';
 import {clumpShrub,courtShrub} from './canopy-shrub.js?v=0.882.0-dev';
@@ -68,7 +68,7 @@ function farLowBatch(cells,kit,material){
   g.setIndex(attr);g.setDrawRange(0,0);const mesh=new T.Mesh(g,material);mesh.name='Understory far low combined exact draw';mesh.castShadow=false;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.visible=false;kit.add(mesh);
   const f=new T.Frustum(),mat=new T.Matrix4(),world=new T.Matrix4(),bounds=cells.map(()=>new T.Sphere()),prior=new Uint8Array(cells.length),next=new Uint8Array(cells.length);let valid=false,worldValid=false;
   return camera=>{
-    if(!camera){mesh.visible=false;for(const c of cells)c.far.visible=c.wantFar;valid=false;return}
+    if(globalThis.__underFarBatch===false||!camera){mesh.visible=false;for(const c of cells)c.far.visible=c.wantFar;valid=false;return}
     camera.updateMatrixWorld();kit.updateWorldMatrix(true,false);
     mat.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     if(!mat.elements.every(Number.isFinite)||!kit.matrixWorld.elements.every(Number.isFinite)){mesh.visible=false;for(const c of cells)c.far.visible=c.wantFar;valid=worldValid=false;return}
@@ -109,7 +109,7 @@ export function canopyUnderstory(live){
         // The iPhone measured 1.18 s in this synchronous installation.
         // Keep the complete fallback visible while building the exact same
         // foliage cells and LODs in small event-loop slices.
-        const trace=null;
+        const trace=globalThis.__assetTrace;
         if(trace)trace.pending++;
         void (async()=>{
         let started=performance.now();
@@ -196,7 +196,7 @@ export function canopyUnderstory(live){
       last.copy(eye);
       for(const c of cells){
         c.mesh.visible=Math.hypot(c.centre.x-eye.x,c.centre.z-eye.z)-c.radius<BED[1]+1;
-        c.wantFar=!c.mesh.visible;c.far.visible=chooseFar?false:c.wantFar;
+        c.wantFar=!c.mesh.visible;c.far.visible=chooseFar&&globalThis.__underFarBatch!==false?false:c.wantFar;
       }
     },
     chooseFar(camera){chooseFar?.(camera)},

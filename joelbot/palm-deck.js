@@ -1,11 +1,10 @@
 // Palm River launch deck: fitted anti-slip panels, joints and drains.
-// One flat, single-material surface at the original deck height. The slab
-// behind it, its silhouette and its collision are still the plain station bed.
+// The rim and joists share its mesh. The walking surface stays flat.
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.10.0';
+import {part,box} from './models.js?v=0.1314.0-dev';
 
 // The slab top sits this far below the finish, so the two never share a plane.
-export const DECK_FINISH=.012;
+const DECK_FINISH=.012;
 
 const PANEL=[0xb3c8d3,0xbccfd8],MARGIN=0xc9d9e0,JOINT=0x557689,EDGE=0x83b9d9,SUMP=0x1f3b55,BAR=0x9cc3d8;
 const TILE=.72; // metres per tread repeat
@@ -26,6 +25,87 @@ function treadMap(){
   map.name='Palm River deck tread';map.colorSpace=T.SRGBColorSpace;
   map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4;
   return map;
+}
+
+// Retain the two box slots in the tower cutaway. The recessed pan and
+// centre bearer leave room for the folded rim in the old .55-deep band.
+export function palmDeckBed(root,b,O){
+  const x=b.x-O;
+  box(root,0xd9dee3,x,b.h-(b.thickness+DECK_FINISH)/2,b.z,b.w-.16,b.thickness-DECK_FINISH,b.d-.16);
+  box(root,0x547f99,x,b.h-.47,b.z,.32,.16,b.d-.56);
+}
+
+function underframe(quad,x0,x1,z0,z1,y,bays){
+  const dark=0x294965,web=0x497f9f,steel=0x87b6d2,edge=0xc7e2ec,sole=0x557e97;
+  const face=(a,b,c,d,col)=>{
+    const n=T.Triangle.getNormal(new T.Vector3(...a),new T.Vector3(...b),new T.Vector3(...c),new T.Vector3());
+    quad([a,b,c,d],n.toArray(),col);
+  };
+  // Down from the lip, out from the slab. Recess the stair and turn
+  // faces, returning to the original two-tone band on the blind sides.
+  const flange=[[.41,.03,steel],[.49,.03,0x6998b4],[.55,-.025,sole],[.55,-.30,dark],[.39,-.30]];
+  const open=[[DECK_FINISH,0,EDGE],[.055,.025,edge],[.10,.025,dark],[.12,-.045,0x325674],
+    [.19,-.045,web],[.39,-.045,edge],...flange];
+  // Same folds on both sides of every joint, even where the paint changes.
+  const plain=open.map(([h,v,c])=>[h,v,h===.12||h===.19?0xd9dee3:c]);
+  // Wind around the deck. Mitre each flange into the next at both ends.
+  function rim(x,z,dx,dz,length,section){
+    const at=(u,h,v)=>[x+dx*u+dz*v,y-h,z+dz*u-dx*v];
+    const strip=(a,b,c,d,col)=>face(at(...a),at(...b),at(...c),at(...d),col);
+    for(let i=1;i<section.length;i++){
+      const [h,v,col]=section[i-1],[H,V]=section[i];
+      strip([-v,h,v],[length+v,h,v],[length+V,H,V],[-V,H,V],col);
+    }
+    return strip;
+  }
+  const w=x1-x0,d=z1-z0;
+  const north=rim(x0,z0,1,0,w,open),east=rim(x1,z0,0,1,d,open);
+  rim(x1,z1,-1,0,w,plain);
+  const west=rim(x0,z1,0,-1,d,plain);
+
+  // Folded stiffeners seat on the web between the two lips.
+  function fin(strip,u){
+    strip([u-.09,.098,-.045],[u-.045,.098,.009],[u-.045,.413,.009],[u-.09,.413,-.045],sole);
+    strip([u-.045,.098,.009],[u+.045,.098,.009],[u+.045,.413,.009],[u-.045,.413,.009],steel);
+    strip([u+.045,.098,.009],[u+.09,.098,-.045],[u+.09,.413,-.045],[u+.045,.413,.009],dark);
+  }
+  // Wrap the existing .40 square post collar. Bevelled hex heads
+  // sit inside the flange instead of floating clear of the steel.
+  function plate(strip,u,dir,bolts=true){
+    const a=u-dir*.014,b=u+dir*.57,c=u+dir*.64;
+    const band=(l,r,v,V,col)=>{
+      if(l>r){[l,r]=[r,l];[v,V]=[V,v]}
+      strip([l,.098,v],[r,.098,V],[r,.413,V],[l,.413,v],col);
+    };
+    band(a,b,.014,.014,0x286783);band(b,c,.014,-.045,0x1e4b69);
+    if(!bolts)return;
+    for(const col of [.135,.43])for(const h of [.177,.333]){
+      const hex=(r,v)=>Array.from({length:6},(_,i)=>{
+        const t=i*Math.PI/3;return [u+dir*col+Math.cos(t)*r,h+Math.sin(t)*r,v];
+      });
+      const seat=hex(.054,.012),head=hex(.039,.029);
+      for(let i=0;i<6;i++){
+        const j=(i+1)%6;
+        strip(seat[i],seat[j],head[j],head[i],i<3?dark:steel);
+      }
+      strip(head[0],head[1],head[2],head[3],edge);
+      strip(head[3],head[4],head[5],head[0],edge);
+    }
+  }
+  plate(north,w,-1);plate(east,0,1);
+  plate(north,0,1);plate(west,d,-1,false);
+  // Two stiffeners on the return, stopping at the top landing.
+  for(let i=1;i<3;i++)fin(east,5.5*i/3);
+  const channel=[[-.115,.39,dark],[-.115,.507,web],[-.075,.546,steel],[.075,.546,web],[.115,.507,dark],[.115,.39]];
+  for(let i=1;i<bays;i++){
+    const u=w*i/bays,x=x0+u;
+    fin(north,u);
+    if(2*i===bays)continue; // Full-depth centre bearer in palmDeckBed.
+    for(let k=1;k<channel.length;k++){
+      const [r,h,c]=channel[k-1],[R,H]=channel[k];
+      face([x+r,y-h,z0+.26],[x+R,y-H,z0+.26],[x+R,y-H,z1-.26],[x+r,y-h,z1-.26],c);
+    }
+  }
 }
 
 export function palmDeck(root,b,O){
@@ -84,6 +164,7 @@ export function palmDeck(root,b,O){
     }
   };
   field(rear,front,3,false);field(front+.2,z1-f,1,true);
+  underframe(quad,x0,x1,z0,z1,y,bays);
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(position,3));
   geo.setAttribute('normal',new T.Float32BufferAttribute(normal,3));

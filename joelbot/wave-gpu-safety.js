@@ -1,4 +1,4 @@
-// Full-wave rendering. A failed wave shader is abandoned once and the
+// Opt-in full-wave rendering. A failed wave shader is abandoned once and the
 // current CPU mesh is rebuilt before resubmitting the same presentation frame.
 export function installWaveGPU(renderer,getWave,enabled){
   if(!enabled)return;

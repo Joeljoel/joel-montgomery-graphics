@@ -1,10 +1,14 @@
-import {filmMap,flowingSurface} from './slide-flow.js?v=0.399.0-dev';
-import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
+import {filmMap,flowingSurface} from './slide-flow.js?v=0.1314.0-dev';
+import {bowlLabViewSteps} from './bowl-lab-view.js?v=0.1314.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // The same machined lip, riding surface, tube and moving water as C.
 // Everything on the mount uses the rider's local-to-world basis.
 export function summitModel(root,approach,filmProfile,outletRim){
+  const work=summitModelSteps(root,approach,filmProfile,outletRim);
+  for(;;){const v=work.next();if(v.done)return v.value;}
+}
+export function* summitModelSteps(root,approach,filmProfile,outletRim){
   const bowl=approach.bowl;
   const mount=new T.Group(),sections={};
   const origin=new T.Vector3().copy(bowl.world({x:0,y:0,z:0}));
@@ -19,27 +23,41 @@ export function summitModel(root,approach,filmProfile,outletRim){
   // From the exact lip, round out the bore under the dish. Rotate the
   // whole cross-section back to upright during the bend, so both spring
   // lines are at flume height when the cover rolls away.
+  const stationCache=new WeakMap();
   sections.section=(q,t,roof,c,length)=>{
     const side=-Math.cos(Math.PI*t),arc=Math.sin(Math.PI*t);
-    const round=smooth(q.d,0,6),out=smooth(q.d,8,18);
-    const wide=smooth(q.d,length-8,length);
-    const reach=mix(c.opening,1.58,wide),h=mix(c.mouth.side,1.23,round);
-    const top=mix(c.mouth.h,2.46,round)+.16*wide;
+    let station=stationCache.get(q);
+    if(!station){
+      const round=smooth(q.d,0,6),out=smooth(q.d,8,18);
+      const wide=smooth(q.d,length-8,length);
+      const reach=mix(c.opening,1.58,wide),h=mix(c.mouth.side,1.23,round);
+      const top=mix(c.mouth.h,2.46,round)+.16*wide;
+      let centre,cos,sin;
+      if(out>0){
+        const point=d=>bowl.world(c.path(Math.min(1,(c.throat+d)/c.route.length)));
+        const a=point(q.d-.12),b=point(q.d+.12);centre=bowl.world(q);
+        const face=Math.atan2(b.x-a.x,b.z-a.z);
+        cos=Math.cos(face);sin=Math.sin(face);
+      }
+      const color=gold.clone().lerp(blue,smooth(q.d,0,1.9));
+      const blend=smooth(q.d,6,15);
+      station={round,out,reach,h,top,centre,cos,sin,
+        floor:color.clone().lerp(navy,blend),roof:color.clone().lerp(sun,blend)};
+      stationCache.set(q,station);
+    }
+    const {round,out,reach,h,top,centre,cos,sin}=station;
     const rise=roof?h+(top-h)*arc:h*mix(side*side,1-arc,round);
     const p={x:q.x+reach*side*q.nx,y:q.y-.10+rise,z:q.z+reach*side*q.nz};
     if(out>0){
-      const point=d=>bowl.world(c.path(Math.min(1,(c.throat+d)/c.route.length)));
-      const a=point(q.d-.12),b=point(q.d+.12),centre=bowl.world(q);
-      const face=Math.atan2(b.x-a.x,b.z-a.z);
-      const upright=bowl.local({x:centre.x+reach*side*Math.cos(face),
-        y:centre.y-.10+rise,z:centre.z-reach*side*Math.sin(face)});
+      const upright=bowl.local({x:centre.x+reach*side*cos,
+        y:centre.y-.10+rise,z:centre.z-reach*side*sin});
       for(const key of ['x','y','z'])p[key]=mix(p[key],upright[key],out);
     }
-    p.color=gold.clone().lerp(blue,smooth(q.d,0,1.9))
-      .lerp(roof?sun:navy,smooth(q.d,6,15));
+    p.color=(roof?station.roof:station.floor).clone();
     return p;
   };
-  bowlLabView(mount,bowl.rig,sections);
+  yield* bowlLabViewSteps(mount,bowl.rig,sections);
+  yield;
   const water=sections.water;
   const wetPosition=water.geometry.attributes.position;
   // One distance clock across approach, both lofts, the bowl and return.
@@ -62,6 +80,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
   // collector. Evaluate the curved invert at the new width itself.
   const c=bowl.course;
   for(let i=0;i<=rows;i++){
+    if(i%16===0)yield;
     const distance=i*length/rows,q=c.path(i/rows);
     const half=1.42-.31*smooth(distance,0,16)-.18*smooth(distance,c.throat-12,c.throat);
     for(let j=0;j<=16;j++){
@@ -84,7 +103,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
       coverage.setW(index,strength);
     }
   }
-  const active=[],triangles=water.geometry.index.array;
+  yield;const active=[],triangles=water.geometry.index.array;
   for(let k=0;k<triangles.length;k+=3){
     const a=triangles[k],b=triangles[k+1],d=triangles[k+2];
     if(coverage.getW(a)||coverage.getW(b)||coverage.getW(d))active.push(a,b,d);
@@ -96,6 +115,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
   const orbit=new T.BufferGeometry(),pos=[],uv=[],colors=[],faces=[];
   const sectors=180,bands=28;
   for(let i=0;i<=sectors;i++){
+    if(i%8===0)yield;
     const turn=i/sectors,angle=turn*2*Math.PI;
     for(let j=0;j<=bands;j++){
       const r=mix(c.radius,10.60,j/bands);
@@ -117,7 +137,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
       if(i&&j)faces.push(k-bands-2,k-1,k,k-bands-2,k,k-bands-1);
     }
   }
-  orbit.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  yield;orbit.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   orbit.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   orbit.setAttribute('color',new T.Float32BufferAttribute(colors,4));
   orbit.userData.stride=bands+1;
@@ -159,7 +179,7 @@ export function summitModel(root,approach,filmProfile,outletRim){
     }
     return result;
   }
-  function connector(leg,section,incoming){
+  function* connector(leg,section,incoming){
     const cut=leg.bowlCut*leg.length/(leg.track.length-1);
     const end=incoming?leg.length:0;
     const finalRing=section.map(({point,fraction})=>({point:bowl.world(point),fraction}));
@@ -260,11 +280,12 @@ export function summitModel(root,approach,filmProfile,outletRim){
       geometry.userData.stride=stride;
       lining=geometry;
     }
-    function sheet(profile,color,last,film){
+    function* sheet(profile,color,last,film){
       const start=new T.Color(color);
       const finish=new T.Color(incoming&&profile!==hull?0xd74631:0x174078);
       const pos=[],colors=[],index=[],uv=[],stride=last.length;
       for(let i=0;i<=steps;i++){
+        if(i%8===0)yield;
         const t=i/steps,w=t*t*(3-2*t);
         const q=leg.path(mix(cut,end,t)/leg.length);
         const tint=start.clone().lerp(finish,w);
@@ -305,10 +326,11 @@ export function summitModel(root,approach,filmProfile,outletRim){
         joinFilms.push(m);
       }
     }
-    sheet(bed,leg.shellColor,skin,false);
-    sheet(hull,0x174078,skin,false);
-    sheet(filmProfile,0x19d9df,subdivide(waterRing,[filmProfile]),true);
+    yield* sheet(bed,leg.shellColor,skin,false);
+    yield* sheet(hull,0x174078,skin,false);
+    yield* sheet(filmProfile,0x19d9df,subdivide(waterRing,[filmProfile]),true);
 
+    yield;
     // One continuous rolled edge: the two rail ends are also the
     // two spring points of the arch. No terminal caps on the walls.
     const toWorld=p=>new T.Vector3().copy(bowl.world(p));
@@ -398,9 +420,9 @@ export function summitModel(root,approach,filmProfile,outletRim){
     cap(line,false);
     for(const rail of rails)cap(rail,true);
   }
-  connector(approach,sections.inlet,true);
-  connector(approach.next,sections.exit,false);
-  water.geometry.computeVertexNormals();
+  yield* connector(approach,sections.inlet,true);
+  yield* connector(approach.next,sections.exit,false);
+  yield;water.geometry.computeVertexNormals();
   return (t,flow)=>{
     wash.visible=water.visible=flow>0;
     water.material.opacity=flow;
@@ -417,12 +439,15 @@ export async function laceInlet(sleeve,lead,bed,yieldSlice){
   const geo=sleeve.geometry,{position,normal,color}=geo.attributes;
   let index=[...geo.index.array];
   for(const m of [sleeve,lead,bed])m.updateWorldMatrix(true,false);
-  const local=(mesh,k)=>sleeve.worldToLocal(mesh.localToWorld(new T.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,k)));
+  // Capture the exact two original transforms just before collecting
+  // each side (no yield within that synchronous point collection).
+  const inv=new T.Matrix4();
+  const local=(mesh,k)=>new T.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,k).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv);
   // Weld split normals, then keep only the free edges of the main shell.
   const keys=new Map(),weld=[],parent=[];
   for(let i=0;i<position.count;i++){
     if(i%512===0&&yieldSlice.needed())await yieldSlice();
-    const key=[position.getX(i),position.getY(i),position.getZ(i)].map(v=>Math.round(v*2000)).join();
+    const key=Math.round(position.getX(i)*2000)+","+Math.round(position.getY(i)*2000)+","+Math.round(position.getZ(i)*2000);
     if(!keys.has(key))keys.set(key,i);
     weld[i]=keys.get(key);parent[i]=i;
   }
@@ -441,21 +466,30 @@ export async function laceInlet(sleeve,lead,bed,yieldSlice){
   const main=[...size].sort((a,b)=>b[1]-a[1])[0][0],free=new Set();
   for(const e of edges.values())if(e&&find(e[0])===main)for(const i of e)free.add(i);
   const outside=[],shell=[];
-  for(let k=0;k<index.length;k+=3){if(k%1536===0&&yieldSlice.needed())await yieldSlice();(find(weld[index[k]])===main?shell:outside).push(...index.slice(k,k+3));}
+  for(let k=0;k<index.length;k+=3){if(k%1536===0&&yieldSlice.needed())await yieldSlice();(find(weld[index[k]])===main?shell:outside).push(index[k],index[k+1],index[k+2]);}
   index=shell;
   const pos=[...position.array],nor=[...normal.array],tint=[];
   for(let i=0;i<position.count;i++)tint.push(color.getX(i),color.getY(i),color.getZ(i));
   const width=bed.geometry.userData.stride,line=new T.Line3(),near=new T.Vector3();
   for(const side of [0,1]){
-    const wall=[],run=[0],edge=[];
+    const wall=[],run=[0],edge=[],bounds=[];
+    for(const m of [sleeve,lead,bed])m.updateWorldMatrix(true,false);
+    inv.copy(sleeve.matrixWorld).invert();
     for(let i=0;i<33;i++)wall.push(local(bed,i*width+side*(width-1)));
     for(let j=1;j<65;j++)wall.push(local(lead,side*64*65+j));
-    for(let i=1;i<wall.length;i++)run.push(run[i-1]+wall[i].distanceTo(wall[i-1]));
+    for(let i=1;i<wall.length;i++){
+      const a=wall[i-1],b=wall[i],pad=.060001;
+      run.push(run[i-1]+b.distanceTo(a));
+      bounds[i]=[Math.min(a.x,b.x)-pad,Math.max(a.x,b.x)+pad,Math.min(a.y,b.y)-pad,Math.max(a.y,b.y)+pad,Math.min(a.z,b.z)-pad,Math.max(a.z,b.z)+pad];
+    }
     for(const i of free){
       if(yieldSlice.needed())await yieldSlice();
       const p=new T.Vector3().fromBufferAttribute(position,i);
       let best=.06,s;
       for(let k=1;k<wall.length;k++){
+        // Outside the expanded segment box, a gap under .06 is impossible.
+        // Keep the original Line3, distance, order and strict comparison.
+        const b=bounds[k];if(p.x<b[0]||p.x>b[1]||p.y<b[2]||p.y>b[3]||p.z<b[4]||p.z>b[5])continue;
         line.set(wall[k-1],wall[k]);
         const t=line.closestPointToPointParameter(p,true),gap=line.at(t,near).distanceTo(p);
         if(gap<best){best=gap;s=T.MathUtils.lerp(run[k-1],run[k],t)}
@@ -494,6 +528,10 @@ export async function laceInlet(sleeve,lead,bed,yieldSlice){
   // The raised collars sit on the outside only. Drawn apart, their feet
   // cannot speckle through the lining they rest on.
   const collars=sleeve.clone(false),bands=geo.clone();
+  // Both finished inlet pieces use exactly the same fitted vertex attributes;
+  // only their indices and material differ. Neither piece mutates vertices.
+  if(!Object.keys(geo.morphAttributes).length&&Object.values(geo.attributes).every(a=>!a.isInterleavedBufferAttribute&&a.usage!==T.DynamicDrawUsage))
+    for(const [key,attribute] of Object.entries(geo.attributes))bands.setAttribute(key,attribute);
   bands.setIndex(outside);collars.geometry=bands;collars.name='Inlet collars';
   sleeve.parent.add(collars);
   geo.setIndex(index);

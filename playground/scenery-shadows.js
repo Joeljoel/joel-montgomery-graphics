@@ -1,3 +1,4 @@
+import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // Only large, solid silhouettes: no extra shadow lights, material passes in
@@ -87,6 +88,24 @@ export function sceneryShadows(parent){
       for(const [key,{v,families}] of cells){
         const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));
         geo.computeBoundingSphere();
+        // Position-only depth proxies: compact exact Float32 words, keeping
+        // original triangle order and the sphere computed on expanded data.
+        const source=geo.attributes.position.array,n=source.length/3;
+        if(n<=65536){
+          const raw=new Uint32Array(source.buffer,source.byteOffset,source.length);
+          const packed=new Uint32Array(source.length),index=new Uint16Array(n),seen=new Map();
+          let count=0;
+          for(let i=0;i<n;i++){
+            const j=i*3,key=raw[j]+','+raw[j+1]+','+raw[j+2];
+            let k=seen.get(key);
+            if(k===undefined){k=count++;seen.set(key,k);packed[k*3]=raw[j];packed[k*3+1]=raw[j+1];packed[k*3+2]=raw[j+2]}
+            index[i]=k;
+          }
+          if(count*12+index.byteLength<source.byteLength){
+            geo.setAttribute('position',new T.BufferAttribute(new Float32Array(packed.slice(0,count*3).buffer),3));
+            geo.setIndex(new T.BufferAttribute(index,1));
+          }
+        }
         geo.setDrawRange(0,-1);
         const m=new T.Mesh(geo,lite);
         m.name='Sun silhouettes '+key;
@@ -100,7 +119,7 @@ export function sceneryShadows(parent){
         m.matrixAutoUpdate=false;root.add(m);
       }
       cells.clear();
-      return root;
+      return stationaryRoot(root);
     }
   };
   return api;

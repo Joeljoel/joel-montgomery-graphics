@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.10.0';
+import {group,part,box,bake} from './models.js?v=0.1314.0-dev';
 
 // Local trim for the existing four diagonal beds and the round walkable
 // fountain. Nothing in the cardinal gaps, jets or guest circuit.

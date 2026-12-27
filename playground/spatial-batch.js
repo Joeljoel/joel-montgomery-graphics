@@ -1,3 +1,4 @@
+import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // Preserve every original triangle and all its attributes, but stop treating
@@ -5,6 +6,12 @@ import * as T from './vendor/three.module.min.js';
 // vertex buffers: only small per-cell index buffers and tight bounds are new.
 // Both the main camera and the actual sun cameras cull these independently.
 export function spatialBatch(source,label,cell=32,world=false){
+  const build=spatialBatchSteps(source,label,cell,world);
+  for(;;){const next=build.next();if(next.done)return next.value}
+}
+// Startup callers can yield through the exact same partition, preserving
+// order, source buffers and fallback visibility until every cell is ready.
+export function* spatialBatchSteps(source,label,cell=32,world=false){
   const original=source?.geometry,parent=source?.parent;
   if(!original||!parent||original.groups.length||source.isInstancedMesh||
      Array.isArray(source.material)||source.material.transparent||original.morphAttributes.position?.length||
@@ -13,6 +20,7 @@ export function spatialBatch(source,label,cell=32,world=false){
   const count=original.index?.count??p?.count??0;
   if(!p||count<9000||count%3)return null;
   original.computeBoundingSphere();
+  yield;
   const sourceRadius=original.boundingSphere.radius;
   const root=new T.Group();root.name=label;root.position.copy(source.position);
   root.quaternion.copy(source.quaternion);root.scale.copy(source.scale);
@@ -25,6 +33,7 @@ export function spatialBatch(source,label,cell=32,world=false){
   // a cell, so avoid rebuilding its string key unless the cell changes.
   let lastX=NaN,lastZ=NaN,b=null;
   for(let i=0;i<count;i+=3){
+    if(i%1536===0)yield;
     const ia=at(i),ib=at(i+1),ic=at(i+2);
     const ax=p.getX(ia),ay=p.getY(ia),az=p.getZ(ia),bx=p.getX(ib),by=p.getY(ib),bz=p.getZ(ib),cx=p.getX(ic),cy=p.getY(ic),cz=p.getZ(ic);
     mid.set((ax+bx+cx)/3,(ay+by+cy)/3,(az+bz+cz)/3);
@@ -42,6 +51,7 @@ export function spatialBatch(source,label,cell=32,world=false){
   }
   if(cells.size<2)return null;
   for(const [key,b] of cells){
+    yield;
     const g=new T.BufferGeometry();
     for(const [name,a] of Object.entries(original.attributes))g.setAttribute(name,a);
     g.setIndex(b.indices);
@@ -57,14 +67,14 @@ export function spatialBatch(source,label,cell=32,world=false){
   root.spatialSource=source;parent.add(root);source.visible=false;
   return root;
 }
-async function spatialBatchDeferred(source,label,cell,world,yieldSlice){
+async function spatialBatchDeferred(source,label,cell,world,yieldSlice,positionVersion=0){
   const original=source?.geometry,parent=source?.parent;
   if(!original||!parent||original.groups.length||source.isInstancedMesh||
      Array.isArray(source.material)||source.material.transparent||original.morphAttributes.position?.length||
      original.drawRange.start!==0||original.drawRange.count!==Infinity)return null;
   const p=original.attributes.position;
   const count=original.index?.count??p?.count??0;
-  if(!p||count<9000||count%3)return null;
+  if(!p||p.version!==positionVersion||count<9000||count%3)return null;
   original.computeBoundingSphere();
   const sourceRadius=original.boundingSphere.radius;
   const root=new T.Group();root.name=label;root.position.copy(source.position);
@@ -74,17 +84,23 @@ async function spatialBatchDeferred(source,label,cell,world,yieldSlice){
   const at=i=>original.index?original.index.getX(i):i;
   source.updateWorldMatrix(true,false);
   const worldMatrix=source.matrixWorld.clone();
+  let lastX=NaN,lastZ=NaN,b=null;
   for(let i=0;i<count;i+=3){
     if(i%1536===0&&yieldSlice.needed())await yieldSlice();
     const ia=at(i),ib=at(i+1),ic=at(i+2);
-    mid.set((p.getX(ia)+p.getX(ib)+p.getX(ic))/3,(p.getY(ia)+p.getY(ib)+p.getY(ic))/3,(p.getZ(ia)+p.getZ(ib)+p.getZ(ic))/3);
+    const ax=p.getX(ia),ay=p.getY(ia),az=p.getZ(ia),bx=p.getX(ib),by=p.getY(ib),bz=p.getZ(ib),cx=p.getX(ic),cy=p.getY(ic),cz=p.getZ(ic);
+    mid.set((ax+bx+cx)/3,(ay+by+cy)/3,(az+bz+cz)/3);
     if(world)mid.applyMatrix4(worldMatrix);
-    const x=mid.x,z=mid.z;
-    const key=Math.floor(x/cell)+','+Math.floor(z/cell);
-    let b=cells.get(key);
-    if(!b){b={indices:[],box:new T.Box3()};cells.set(key,b);}
+    const x=Math.floor(mid.x/cell),z=Math.floor(mid.z/cell);
+    if(x!==lastX||z!==lastZ){
+      const key=x+','+z;b=cells.get(key);
+      if(!b){b={indices:[],box:new T.Box3()};cells.set(key,b)}
+      lastX=x;lastZ=z;
+    }
     b.indices.push(ia,ib,ic);
-    for(const j of [ia,ib,ic])b.box.expandByPoint(v.fromBufferAttribute(p,j));
+    const min=b.box.min,max=b.box.max;
+    min.x=Math.min(min.x,ax,bx,cx);min.y=Math.min(min.y,ay,by,cy);min.z=Math.min(min.z,az,bz,cz);
+    max.x=Math.max(max.x,ax,bx,cx);max.y=Math.max(max.y,ay,by,cy);max.z=Math.max(max.z,az,bz,cz);
   }
   if(cells.size<2)return null;
   for(const [key,b] of cells){
@@ -101,7 +117,7 @@ async function spatialBatchDeferred(source,label,cell,world,yieldSlice){
     m.updateMatrix();m.matrixAutoUpdate=false;root.add(m);
   }
   source.updateWorldMatrix(true,false);
-  if(source.parent!==parent||source.geometry!==original||!source.visible||!source.matrixWorld.equals(worldMatrix)){for(const m of root.children)m.geometry.dispose();return null}
+  if(source.parent!==parent||source.geometry!==original||original.attributes.position!==p||p.version!==positionVersion||!source.visible||!source.matrixWorld.equals(worldMatrix)){for(const m of root.children)m.geometry.dispose();return null}
   root.userData={spatialTriangles:count/3,spatialCells:cells.size};
   root.spatialSource=source;parent.add(root);source.visible=false;
   return root;
@@ -109,15 +125,19 @@ async function spatialBatchDeferred(source,label,cell,world,yieldSlice){
 const staticRoots=new Set();
 // Explicit registrations only, for authored stationary scenery. No dynamic LOD groups.
 export function staticSpatialBatch(mesh,cell=32){
+  const build=staticSpatialBatchSteps(mesh,cell);
+  for(;;){const next=build.next();if(next.done)return next.value}
+}
+export function* staticSpatialBatchSteps(mesh,cell=32){
   if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version)return null;
-  const root=spatialBatch(mesh,(mesh.name||"Scenery")+" cells",cell,true);
-  if(root)staticRoots.add(root);return root;
+  const root=yield* spatialBatchSteps(mesh,(mesh.name||"Scenery")+" cells",cell,true);
+  if(root)staticRoots.add(stationaryRoot(root));return root;
 }
 // Late-installed static assets remain visible as whole meshes until their
 // exact shared-buffer cells are ready. No partial partitions or LOD changes.
-export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery partition'){
-  if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version)return null;
-  const trace=null;
+export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery partition',positionVersion=0){
+  if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version!==positionVersion)return null;
+  const trace=globalThis.__assetTrace;
   if(trace)trace.pending++;
   let start=performance.now();
   const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:label,phase:'install',start,end,ms:end-start});if(trace.events.length>600)trace.events.shift()}};
@@ -125,8 +145,8 @@ export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery parti
   yieldSlice.needed=()=>performance.now()-start>=5;
   try{
     await yieldSlice();
-    const root=await spatialBatchDeferred(mesh,(mesh.name||"Scenery")+" cells",cell,true,yieldSlice);
-    if(root)staticRoots.add(root);return root;
+    const root=await spatialBatchDeferred(mesh,(mesh.name||"Scenery")+" cells",cell,true,yieldSlice,positionVersion);
+    if(root)staticRoots.add(stationaryRoot(root));return root;
   }catch(error){if(trace)trace.failures.push({name:label,error:String(error).slice(0,120)});console.warn(label,error);return null}
   finally{mark();if(trace)trace.pending--}
 }
@@ -162,7 +182,7 @@ export function staticInstanceBatch(source,cell=32){
     m.userData={...source.userData,spatialInstances:list.length,spatialTriangles:tri*list.length,spatialCell:key};root.add(m);
   }
   root.userData={spatialTriangles:tri*source.count,spatialCells:cells.size,staticInstances:true};
-  root.spatialSource=source;parent.add(root);source.visible=false;staticRoots.add(root);return root;
+  root.spatialSource=source;parent.add(root);source.visible=false;staticRoots.add(stationaryRoot(root));return root;
 }
 export function retireSpatialBatch(root){
   if(!root)return;
@@ -197,11 +217,18 @@ export function chooseSpatialBatches(batches,camera,scene,renderer){
     if(!attached)continue;
     if(!root?.parent)continue;
     const src=root.spatialSource;if(!src?.parent)continue;
-    src.updateWorldMatrix(true,false);root.updateWorldMatrix(true,true);
+    src.updateWorldMatrix(true,false);
     const count=src.castShadow?frusta.length:1;
     const wholeDraws=intersections(src,count),whole=wholeDraws*root.userData.spatialTriangles;
     // If the full mesh misses both frusta, cells cannot improve its cost.
     if(whole===0){root.visible=false;src.visible=true;continue}
+    // No cell draw can beat a rejected whole mesh. Only resolve the
+    // explicit cell transforms when their intersections will be tested.
+    // These registered cell roots have only immutable, identity local
+    // transforms. Revalidate the parent/root matrices once; ordinary
+    // generated rails and the rebuilding shell retain the original path.
+    if(staticRoots.has(root)){root.parent.updateWorldMatrix(true,false);root.updateMatrixWorld(true)}
+    else root.updateWorldMatrix(true,true);
     const threshold=root.visible?2900:3900;
     let cells=0,cellDraws=0;
     for(const m of root.children){

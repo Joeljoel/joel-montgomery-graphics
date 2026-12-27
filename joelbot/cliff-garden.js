@@ -1,6 +1,6 @@
-import {tightStaticFrustum} from './works-occlusion.js?v=0.1200.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1372.0-dev';
 import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1199.0-dev';
-import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.1295.0-dev-public';
+import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.1292.0-dev';
 import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1095.0-dev';
 import {staffCorner,staffCornerBloom} from './staff-corner-bloom.js?v=0.907.0-staffcorner1';
 import {cornerTrail,cornerTrailGeometry} from './palm-corner-trails.js?v=0.917.0-dev';
@@ -87,7 +87,7 @@ export function cliffGarden(root){
       }
       // Build the same plants and rock index masks in bounded event-loop slices.
       // Do not publish any part of the replacement until all regions are ready.
-      const trace=null;
+      const trace=globalThis.__assetTrace;
       if(trace)trace.pending++;
       void (async()=>{
         let started=performance.now(),committed=false;

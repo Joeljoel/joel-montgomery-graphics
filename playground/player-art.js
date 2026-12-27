@@ -1,3 +1,4 @@
+import {snackArt} from './snack-art.js?v=0.1199.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
@@ -34,15 +35,18 @@ function cooler(root){
 }
 
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {outfitModel} from './outfits.js?v=0.689.0-dev';
+import {outfitModel} from './outfits.js?v=0.1381.0-dev';
+import {hoodReach} from './poncho-hood.js?v=0.1035.0-dev';
 import {rareProps} from './rare-idle-props.js?v=0.689.0-dev';
 import {contactIdle} from './rare-idles.js?v=0.689.0-dev';
 
 // Keep the original pose solver, effect sockets and hologram. The GLB already
 // incorporates the rest scales of the old helmet, torso and hands.
 export function playerArt(rig,animate,finish){
-  let drink,wrist;
-  const rare=rareProps(rig);
+  let drink,wrist,rightWrist;
+  const food=snackArt(rig.root);
+  const left=rig.limbs.find(q=>q.side>0);
+  const rare=rareProps(rig),hood=hoodReach(rig);
   const fallback=rig.limbs.find(q=>q.side>0).elbow;
   let update,display,selection,skin,dress=outfitModel(rig.root);
   parkAsset('Joelbot',asset=>{
@@ -53,14 +57,32 @@ export function playerArt(rig,animate,finish){
     if(selection)fit(selection);
     rig.root.add(asset);
     rig.pivot.visible=false;
-    wrist=asset.getObjectByName('LeftWrist');
+    wrist=asset.getObjectByName('LeftWrist');rightWrist=asset.getObjectByName('RightWrist');
     rare.avatar(asset);skin=asset;
     dress=fit;update=follow;
   },'0.310.0-dev');
   return (p,s,smooth)=>{
     if(selection!==s.outfit){selection=s.outfit;dress(selection)}
     const frame=animate(p,s,smooth);
+    const held=s.snacks?.held||s.snacks?.finish;
+    if(held){
+      const up=held.lift,raise=held.kind==='drink'?.62:held.kind==='burger'?.70:.26+.08*(held.bites||0);
+      const sway=.045*Math.sin(9*s.time)*(1-up);
+      const weight=held.release?smooth(held.release/.32):smooth(held.age/.22);
+      function pose(joint,x,y,z){
+        const r=joint.rotation;
+        r.set(r.x+(x-r.x)*weight,r.y+(y-r.y)*weight,r.z+(z-r.z)*weight);
+      }
+      pose(left.arm,-.68-raise*up+sway,-.04-.37*up,.26-.27*up);
+      pose(left.elbow,-1.03+.13*up,0,-.14*up);
+      left.arm.scale.y+=(1.2+.24*up-left.arm.scale.y)*weight;
+      rig.head.rotation.x+=weight*up*(held.kind==='drink'?-.10:.11);
+      rig.head.rotation.y+=weight*.17*up;
+    }
+    s.rainHood=hood.update(p,s,frame);
     update?.(p,s);if(skin&&frame.rare)contactIdle(skin,rig,frame.rare);
+    rig.pocket.fitHands(rightWrist,wrist);
+    food(s,wrist||fallback,!!wrist);
     if(rig.lounge>0){
       drink??=cooler(rig.root);
       drink.visible=true;
@@ -165,7 +187,7 @@ export function bindPlayer(asset,rig){
     const target=s.dashTime>0||s.waterJet?215:9+(running?Math.min(148,speed*13):0);
     omega=fresh?target:omega+(target-omega)*(1-Math.exp(-dt*(target>omega?7:3.8)));
     fan.rotation.z=(fan.rotation.z+omega*dt*Math.PI/180)%(2*Math.PI);
-    const close=(s.carrying||s.grip||s.attack||s.raft?.mounted) ? .22:
+    const close=(s.carrying||s.grip||s.attack||s.raft?.mounted||s.rainHood?.hands>.5) ? .22:
       s.flight==='submerged'?-.09:Math.min(.13,speed*.014);
     grasp=fresh?close:grasp+(close-grasp)*(1-Math.exp(-18*dt));
     flip.position.copy(rig.pivot.position);flip.quaternion.copy(rig.pivot.quaternion);flip.scale.copy(rig.pivot.scale);
@@ -192,8 +214,10 @@ export function bindPlayer(asset,rig){
       }
       arm.scale.set(1,q.arm.scale.y/1.2,q.arm.scale.z/.82);
       elbow.quaternion.copy(q.elbow.quaternion);
-      wrist.rotation.y=side*(.38-.95*grasp);
-      front.rotation.z=back.rotation.z=-side*grasp;thumb.rotation.z=side*grasp;
+      const curl=s.snacks?.held&&side>0?.43:grasp;
+      const gesture=q.discoGrip||0;
+      wrist.rotation.y=side*(.38-.95*curl+gesture);
+      front.rotation.z=back.rotation.z=-side*(curl+gesture);thumb.rotation.z=side*(curl+gesture);
       leg.position.copy(q.leg.position);leg.quaternion.copy(q.leg.quaternion);
       knee.position.copy(q.knee.position);knee.quaternion.copy(q.knee.quaternion);
       boot.position.copy(q.ankle.position);boot.quaternion.copy(q.ankle.quaternion);

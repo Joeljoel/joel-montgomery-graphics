@@ -2,14 +2,72 @@
 // save selection and preload state belong to the title, not the simulation.
 (()=>{
   const q=new URLSearchParams(location.search),dialog=document.querySelector('#title-menu'),loading=document.querySelector('#loading');
-  const direct=['demo','practice','openingReplay','patrolPreview','perf'].some(k=>q.has(k));
-  const allowed=!q.has('openingReplay')&&!q.has('demo')&&!q.has('practice')&&(!q.get('map')||q.get('map')==='greybox');
+  const direct=['demo','practice','openingReplay','outfitBench','patrolPreview','perf','bench','sweep','trace','analytics','shadows','capture','tour'].some(k=>q.has(k));
+  const allowed=q.get('summitlayout')!=='wide'&&!q.has('openingReplay')&&!q.has('outfitBench')&&!q.has('demo')&&!q.has('practice')&&(!q.get('map')||q.get('map')==='greybox');
   let active=allowed&&q.get('menu')!=='0'&&(q.get('menu')==='1'||!direct);
   let submenu=false,requested=null,failed=false,start=null,subHooks=null,subPending=null,subOrigin=null,starting=false,clickedAt=0,lastInput=performance.now();
   const status=document.querySelector('#title-status'),retry=document.querySelector('#title-retry');
   const main=document.querySelector('#title-main'),confirm=document.querySelector('#title-confirm');
   const resume=document.querySelector('#title-continue'),newGame=document.querySelector('#title-new');
   let raw=null,saved=null;
+  // Private opt-in: quantify main-thread load gaps on real devices without
+  // changing the game, save, pacing, visual settings or ordinary menu.
+  const loadBench=q.get('loadbench')==='1'?(()=>{
+    let run=null,frame=0;
+    performance.setResourceTimingBufferSize?.(1600);
+    const marks=[];
+    globalThis.__loadingBenchMark=name=>marks.push({name,at:performance.now()});
+    const round=n=>Math.round(n*10)/10;
+    const stats=a=>{
+      const s=[...a].sort((x,y)=>x-y),pct=p=>s[Math.max(0,Math.ceil(s.length*p)-1)]??0;
+      return {frames:s.length,median:round(pct(.5)),p95:round(pct(.95)),max:round(s.at(-1)??0),over50:s.filter(n=>n>50).length,over100:s.filter(n=>n>100).length,over250:s.filter(n=>n>250).length};
+    };
+    function tick(t){
+      if(!run)return;
+      if(document.hidden)run.hidden=true;
+      const d=t-run.last;if(d>=0)(run.reveal===null?run.loading:run.after).push(d);
+      if(d>50&&run.reveal===null)run.hitches.push({at:round(t-run.clicked),gap:round(d)});
+      run.last=t;
+      if(run.reveal!==null&&t-run.reveal>=2000){show();return}
+      frame=requestAnimationFrame(tick);
+    }
+    function start(choice,clicked,stop){
+      cancelAnimationFrame(frame);
+      run={choice,clicked,stop:stop??null,last:clicked,loading:[],after:[],hitches:[],reveal:null,hidden:document.hidden};
+      frame=requestAnimationFrame(tick);
+    }
+    function revealed(){if(run)run.reveal=performance.now()}
+    function show(){
+      const r=run;run=null;cancelAnimationFrame(frame);if(!r)return;
+      const resources=performance.getEntriesByType('resource').filter(e=>{
+        try{return new URL(e.name).origin===location.origin}catch{return false}
+      }),before=resources.filter(e=>e.responseEnd<=r.reveal),sum=before.reduce((n,e)=>n+(e.transferSize||0),0);
+      const slow=before.filter(e=>e.duration>50).sort((a,b)=>b.duration-a.duration).slice(0,18).map(e=>({
+        asset:new URL(e.name).pathname.split('/').at(-1),start:round(e.startTime-r.clicked),
+        end:round(e.responseEnd-r.clicked),ms:round(e.duration),bytes:e.transferSize||0
+      }));
+      const phases=marks.map(m=>({phase:m.name,at:round(m.at-r.clicked)}));
+      const trace=globalThis.__assetTrace;
+      const installs=(trace?.events||[]).filter(e=>e.phase==='install'&&e.end<=r.reveal).sort((a,b)=>b.ms-a.ms).slice(0,12).map(e=>({asset:e.name,ms:round(e.ms),at:round(e.end-r.clicked)}));
+      const resourceBytes={};for(const e of before){const ext=new URL(e.name).pathname.split('.').at(-1);const key=ext.length<9?ext:'other';const q=resourceBytes[key]??={n:0,bytes:0};q.n++;q.bytes+=e.transferSize||0}
+      const report={build:typeof buildVersion==='undefined'?null:buildVersion,mode:'loading',choice:r.choice,stop:r.stop,
+        urlMode:location.pathname.includes('playground-cold')?'fresh-cache':'regular',ua:navigator.userAgent,viewport:innerWidth+'x'+innerHeight,dpr:devicePixelRatio,
+        clickToRevealMs:round(r.reveal-r.clicked),pageToRevealMs:round(r.reveal),hiddenDuringTest:r.hidden,
+        loadingFrameGaps:stats(r.loading),postRevealFrameGaps:stats(r.after),hitches:r.hitches.sort((a,b)=>b.gap-a.gap).slice(0,15),
+        resources:before.length,transferBytes:sum,resourceBytes,resourceSlowest:slow,phases,installs,assetsPending:globalThis.joelParkAssets?.pending??null,note:'rAF main-thread gaps; compositor animation may still move. Cold HTTP path bypasses normal browser cache.'};
+      const box=document.createElement('section');box.id='loading-bench-report';box.style.cssText='position:fixed;z-index:10020;left:50%;bottom:18px;transform:translateX(-50%);max-width:calc(100vw - 22px);background:#122a4b;color:white;padding:12px 14px;border-radius:12px;font:600 13px system-ui;box-shadow:0 4px 12px #0009;display:flex;flex-wrap:wrap;align-items:center;gap:8px;touch-action:manipulation';
+      const title=document.createElement('span');title.textContent='Load '+(report.clickToRevealMs/1000).toFixed(1)+'s · worst gap '+report.loadingFrameGaps.max+'ms';box.append(title);
+      const copy=document.createElement('button'),close=document.createElement('button');copy.textContent='Copy JSON';close.textContent='Close';
+      for(const button of [copy,close]){button.type='button';button.style.cssText='border:0;border-radius:6px;background:#266ab4;color:white;padding:8px 12px;font:600 14px system-ui;touch-action:manipulation';box.append(button)}
+      for(const event of ['pointerdown','pointerup','touchstart','touchend','click'])box.addEventListener(event,e=>e.stopPropagation());
+      copy.onclick=async()=>{const text=JSON.stringify(report,null,1);let ok=false;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);ok=true}}catch{}
+        if(!ok){const field=document.createElement('textarea');field.value=text;field.readOnly=true;field.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:.01';box.append(field);field.select();field.setSelectionRange(0,text.length);try{ok=document.execCommand('copy')}catch{}field.remove()}
+        if(ok)copy.textContent='Copied!';else{const field=document.createElement('textarea');field.value=text;field.readOnly=true;field.style.cssText='width:100%;height:90px';box.append(field);field.select();copy.textContent='Select and copy'}};
+      close.onclick=()=>box.remove();document.body.append(box);
+    }
+    return {start,revealed};
+  })():null;
+
   // Solid black LOADING… cover. It answers an accepted New Game or Continue in
   // the same task, then outlives the dialog over the checkpoint's first draw.
   const veil=document.querySelector('#title-veil');
@@ -116,7 +174,7 @@
       dialog.close();loading.hidden=true;
       veil.classList.remove('covered');
       await new Promise(resolve=>{clearTimeout(veilTimer);veilTimer=setTimeout(resolve,340)});
-      art('stop');starting=false;return true;
+      art('stop');starting=false;loadBench?.revealed();return true;
     }
     Promise.resolve().then(()=>start(choice,{clickedAt,reveal})).catch(error=>{
       if(active){globalThis.joelTitle.fail(error);return}
@@ -127,6 +185,7 @@
     if(requested||starting)return;
     if(failed){focus(retry);return}
     requested=choice;clickedAt=lastInput=performance.now();message('');
+    loadBench?.start(choice,clickedAt,saved?.stop);
     clearTimeout(veilTimer);dialog.append(veil);veil.classList.add('covered');
     stage?.stop();art('play');
     for(const b of dialog.querySelectorAll('button'))if(b!==retry)b.disabled=true;

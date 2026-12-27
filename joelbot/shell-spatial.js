@@ -10,7 +10,7 @@ export async function shellSpatialBatch(source,label,cell,current){
      original.drawRange.count!==Infinity)return null;
   const p=original.attributes.position,count=original.index?.count??p?.count??0;
   if(!p||count<9000||count%3||!current())return null;
-  const trace=null;
+  const trace=globalThis.__assetTrace;
   if(trace)trace.pending++;
   let started=performance.now(),root=null,finished=false;
   const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'Basin shell cells',phase:'install',start:started,end,ms:end-started});if(trace.events.length>600)trace.events.shift()}};

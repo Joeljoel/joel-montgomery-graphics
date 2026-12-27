@@ -15,7 +15,7 @@ function independent(model){
   return copy;
 }
 function schedule(install,model){
-  const trace=null;
+  const trace=globalThis.__assetTrace;
   if(trace)trace.pending++;
   setTimeout(()=>{
     const start=performance.now();

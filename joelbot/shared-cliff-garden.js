@@ -4,7 +4,7 @@ import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 let model=null,requested=false;
 const waiters=[];
 function schedule(install){
-  const trace=null;
+  const trace=globalThis.__assetTrace;
   if(trace)trace.pending++;
   setTimeout(()=>{
     const start=performance.now();

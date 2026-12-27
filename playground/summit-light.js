@@ -16,12 +16,25 @@ export function tunnelLight(scene,course,lamps){
   const points=[];
   for(const [a,b] of spans)for(let s=a-4;s<=b+4;s+=.45){
     const q=course.path(s/course.length);
-    points.push({s,x:q.x,y:q.y+.8,z:q.z,lights:lamps.filter(l=>Math.abs(s-l.s)<5)});
+    // The nearest-point radius, cover and each light's longitudinal
+    // weight depend only on the authored path and lamps, not a vertex.
+    const lights=lamps.filter(l=>Math.abs(s-l.s)<5).map(l=>{
+      const along=Math.max(0,Math.abs(l.s-s)-l.len*.46);
+      return {l,base:Math.exp(-.58*along*along),reflection:Math.round(255*(.5-.39*Math.cos(l.ang)))};
+    });
+    points.push({s,x:q.x,y:q.y+.8,z:q.z,cover:shade(s),lights});
   }
-  const bins=new Map();
+  const bins=new Map(),ZCELL=4;
   for(const q of points)for(let i=Math.floor(q.x)-3;i<=Math.floor(q.x)+3;i++){
-    if(!bins.has(i))bins.set(i,[]);
-    bins.get(i).push(q);
+    if(!bins.has(i))bins.set(i,new Map());
+    const row=bins.get(i);
+    // Original nearest search only accepts squared distance < 9. Include
+    // a conservative margin at every +/-3 boundary and preserve traversal
+    // order, including ties, while omitting impossible distant Z bins.
+    for(let j=Math.floor((q.z-3.000001)/ZCELL);j<=Math.floor((q.z+3.000001)/ZCELL);j++){
+      if(!row.has(j))row.set(j,[]);
+      row.get(j).push(q);
+    }
   }
   const installed=new WeakSet();
   function hook(mat,key,apply){
@@ -44,7 +57,7 @@ export function tunnelLight(scene,course,lamps){
       const reflection=kind==='film'&&mat.defines?.CHANNEL_WASH?new Uint8Array(p.count):null;
       for(let i=0;i<p.count;i++){
         const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-        const nearby=bins.get(Math.floor(x));
+        const nearby=bins.get(Math.floor(x))?.get(Math.floor(z/ZCELL));
         if(!nearby)continue;
         let best=9,q;
         for(const r of nearby){
@@ -52,22 +65,21 @@ export function tunnelLight(scene,course,lamps){
           if(dist<best){q=r;best=dist}
         }
         if(!q)continue;
-        const cover=shade(q.s);
+        const cover=q.cover;
         if(!cover)continue;
         dye.setRGB(0,0,0);
         let strongest=0;
-        for(const l of q.lights){
-          const along=Math.max(0,Math.abs(l.s-q.s)-l.len*.46);
+        for(const {l,base,reflection:reflect} of q.lights){
           const side2=(x-l.p.x)**2+(y-l.p.y)**2+(z-l.p.z)**2;
-          const energy=Math.exp(-.58*along*along)/(1+1.4*side2);
+          const energy=base/(1+1.4*side2);
           if(reflection&&energy>strongest){
             strongest=energy;
-            reflection[i]=Math.round(255*(.5-.39*Math.cos(l.ang)));
+            reflection[i]=reflect;
           }
           dye.r+=l.rgb.r*energy;dye.g+=l.rgb.g*energy;dye.b+=l.rgb.b*energy;
         }
         const scale=kind==='film'?3.2:1;
-        light.set([Math.min(255,255*dye.r*scale),Math.min(255,255*dye.g*scale),Math.min(255,255*dye.b*scale),255*cover],4*i);
+        const at=4*i;light[at]=Math.min(255,255*dye.r*scale);light[at+1]=Math.min(255,255*dye.g*scale);light[at+2]=Math.min(255,255*dye.b*scale);light[at+3]=255*cover;
       }
       if(reflection)g.setAttribute('stripX',new T.BufferAttribute(reflection,1,true));
       g.setAttribute('boreLight',new T.BufferAttribute(light,4,true));

@@ -1,6 +1,15 @@
 // Optional local art. Keep the procedural view until the entire replacement is ready.
-// Title preview waits until park assets settle.
+// The full-park diagnostic measures loader timing without changing the load order.
+const trace=new URLSearchParams(globalThis.location?.search).get('sweep')==='1';
+// Read by the main-menu preview: go live only on a settled park.
 const loads=globalThis.joelParkAssets??={pending:0,done:0};
+const events=trace?(globalThis.__assetTrace??={pending:0,events:[],failures:[]}):null;
+function mark(name,phase,start){
+  if(!events)return;
+  const end=performance.now();
+  events.events.push({name,phase,start,end,ms:end-start});
+  if(events.events.length>600)events.events.shift();
+}
 // On HTTPS deployments the build may provide content-addressed, losslessly
 // compressed copies. Local HTTP uses its ordinary server-side compression.
 // The source GLB is always the fallback, including unsupported browsers,
@@ -55,11 +64,16 @@ async function shareGardenAtlas(name,gltf){
 }
 export async function parkAsset(name, install, revision){
   loads.pending++;
+  const request=trace?performance.now():0;if(events)events.pending++;
   try {
     const {GLTFLoader}=await import('./vendor/GLTFLoader.js');
     const url=new URL('./assets/'+name+'.glb',import.meta.url);
     if(revision)url.searchParams.set('v',revision);
     const loader=new GLTFLoader();
+    // Both load paths leave the input intact for the parser. Each bufferView
+    // still gets its own writable bytes for the installers.
+    loader.borrowGLBBuffer=true;
+    if(trace){const parse=loader.parse;loader.parse=function(...a){const t=performance.now();try{return parse.apply(this,a)}finally{mark(name,'parse-sync',t)}}}
     const packed=packMode?await modelBuffer(name):null;
     let gltf;
     if(packed){try{gltf=await loader.parseAsync(packed,new URL('.',url).href)}catch{}}
@@ -68,9 +82,11 @@ export async function parkAsset(name, install, revision){
     if(gardenAtlasNames[name])await shareGardenAtlas(name,gltf);
     // Let requests/decode overlap construction, but never install into a partial park.
     if(globalThis.__parkBuildGate)await globalThis.__parkBuildGate;
+    mark(name,'fetch+decode',request);
+    const installStart=trace?performance.now():0;
     scene.name=name+' asset';
-    scene.traverse(o=>{if(o.isMesh)o.receiveShadow=true});
-    install(scene);
-  } catch(error){ console.warn('Keeping procedural '+name,error) }
-  finally{loads.pending--;loads.done++;}
+    try{scene.traverse(o=>{if(o.isMesh)o.receiveShadow=true});install(scene)}
+    finally{mark(name,'install',installStart)}
+  } catch(error){ if(events)events.failures.push({name,error:String(error).slice(0,120)});console.warn('Keeping procedural '+name,error) }
+  finally{loads.pending--;loads.done++;if(events)events.pending--;}
 }

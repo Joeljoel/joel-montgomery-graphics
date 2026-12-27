@@ -209,6 +209,16 @@ export function waveFall({fall:F,base,height}){
   const spray=new T.Mesh(foamGeo,froth);spray.name='Wave Pool waterfall foam';spray.renderOrder=1;
   const smooth=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
   const levels=new Float32Array(stations+1);
+  const foamY=foamPos.array,curtainXYZ=curtainPos.array,poolY=pool.array;
+  const queries=typeof height.fixed==='function'?Array.from({length:(stations+1)*R},(_,n)=>height.fixed(place[n*3],place[n*3+2])):null;
+  // Store invariant terms in double precision, with the original
+  // multiplication and addition order; only time and water height vary.
+  const profiles=columns.map(({dx,dz},i)=>{
+    const g=i*per/steps,a=Math.min(stations-1,g|0),phase=i*.73;
+    return {dx,dz,a,f:g-a,tailFactor:1+.09*Math.sin(i*.25),
+      rows:Array.from({length:rows},(_,j)=>{const v=j/rows;return {phase:phase+v*10.996,ripple:.76*v*(1-v),drop:1-v*v}})};
+  });
+
   function tick(t,amount,cutAge){
     const staged=cutAge!=null;
     tailClock.value=staged?cutAge:-10;clock.value=t%100;
@@ -220,28 +230,29 @@ export function waveFall({fall:F,base,height}){
     if(!curtain.visible&&!spray.visible)return;
     for(let i=0;i<=stations;i++){
       for(let j=0;j<R;j++){
-        const n=i*R+j,y=height(place[n*3],place[n*3+2]);
-        foamPos.setY(n,y+.055+(j===1?.10:j===2?.05:0));
+        const n=i*R+j,y=queries?queries[n]():height(place[n*3],place[n*3+2]);
+        foamY[n*3+1]=y+.055+(j===1?.10:j===2?.05:0);
         if(j===1)levels[i]=y;
       }
     }
     for(const {n,i,f} of cards){
       const y=levels[i]*(1-f)+levels[i+1]*f;
-      for(let k=0;k<4;k++)foamPos.setY(n+k,y);
+      for(let k=0;k<4;k++)foamY[(n+k)*3+1]=y;
     }
     foamPos.needsUpdate=true;
     if(!curtain.visible)return;
     // Corrugations travel with the flow. Keep the lip and foot pinned.
-    for(let i=0;i<columns.length;i++){
-      const {dx,dz}=columns[i],g=i*per/steps,a=Math.min(stations-1,g|0),y=levels[a]+(levels[a+1]-levels[a])*(g-a);
-      const tail=Math.min(1,shutdown*(1+.09*Math.sin(i*.25)));
+    const phase=t*7.98;
+    for(let i=0;i<profiles.length;i++){
+      const q=profiles[i],{dx,dz,a,f}=q,y=levels[a]+(levels[a+1]-levels[a])*f;
+      const tail=Math.min(1,shutdown*q.tailFactor),drop=hgt*tail*tail;
       for(let j=0;j<=rows;j++){
-        const n=i*(rows+1)+j,v=j/rows;
-        pool.setX(n,y);if(j===rows)continue;
-        curtainPos.setY(n,verts[3*n+1]-hgt*tail*tail*(1-v*v));
-        const ripple=.76*v*(1-v)*Math.sin(i*.73+v*10.996-t*7.98);
-        curtainPos.setX(n,verts[3*n]+dx*ripple);
-        curtainPos.setZ(n,verts[3*n+2]+dz*ripple);
+        const n=i*(rows+1)+j,k=3*n;
+        poolY[n]=y;if(j===rows)continue;
+        const r=q.rows[j],ripple=r.ripple*Math.sin(r.phase-phase);
+        curtainXYZ[k+1]=verts[k+1]-drop*r.drop;
+        curtainXYZ[k]=verts[k]+dx*ripple;
+        curtainXYZ[k+2]=verts[k+2]+dz*ripple;
       }
     }
     curtainPos.needsUpdate=true;pool.needsUpdate=true;

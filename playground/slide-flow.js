@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 // Extra metres per second in the downstream texture coordinate only.
@@ -33,14 +34,31 @@ const recedingFilm=`
 // Share the ripple field. Palm coasts to a stop on its own clock.
 // One tile in metres, sampled along the track rather than in world space.
 const films=new Map();
+// Different cache-busted importers retain their own texture objects and clocks.
+// The generated image bytes alone are immutable and identical.
+const imageKey=Symbol.for("joelbot.slide-film-images.1"),images=globalThis[imageKey]??=new Map();
+// Keep the Texture and animated transform/clock per importer. Only the
+// immutable image source is interned, so matching WebGL samplers can reuse
+// their GPU texture allocation rather than uploading the same canvas again.
+const sourceKey=Symbol.for("joelbot.slide-film-sources.1"),sources=globalThis[sourceKey]??=new Map();
+function shareFilmSource(key,map){
+  const source=sources.get(key),data=map.source.data;
+  if(source&&(source.data===data||key==="summit"&&source.data?.data===data?.data&&
+      source.data.width===data.width&&source.data.height===data.height))map.source=source;
+  else sources.set(key,map.source);
+  return map;
+}
+
 export function filmMap(key){
   if(key==='palm')key='summit';
   if(films.has(key))return films.get(key);
   if(key==='summit'){
-    const map=rippleField();
+    const map=shareFilmSource(key,rippleField());
     films.set(key,map);
     return map;
   }
+  const cached=images.get(key);
+  if(cached){const map=shareFilmSource(key,new T.CanvasTexture(cached));map.colorSpace=T.SRGBColorSpace;map.wrapT=T.RepeatWrapping;films.set(key,map);return map;}
   const c=document.createElement('canvas'),w=c.width=256,h=c.height=768;
   const center='#70ddff83';
   const g=c.getContext('2d'),wash=g.createLinearGradient(0,0,w,0);
@@ -76,14 +94,16 @@ export function filmMap(key){
       }
     }
   }
-  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapT=T.RepeatWrapping;
+  images.set(key,c);
+  const map=shareFilmSource(key,new T.CanvasTexture(c));map.colorSpace=T.SRGBColorSpace;map.wrapT=T.RepeatWrapping;
   films.set(key,map);return map;
 }
 
 // Periodic slope field in linear data space. Mips average out the small
 // waves at distance. All five Orange sections sample the same moving field.
 function rippleField(){
-  const n=128,heights=new Float32Array(n*n),data=new Uint8Array(n*n*4);
+  const n=128;let data=images.get("summit");
+  if(!data){const heights=new Float32Array(n*n);data=new Uint8Array(n*n*4);
   let seed=981;
   const fade=x=>x*x*(3-2*x);
   for(const [cells,weight] of [[5,1],[12,.52],[27,.23]]){
@@ -104,6 +124,7 @@ function rippleField(){
     data[k+1]=encode(h(x,y-1)-h(x,y+1));
     data[k+2]=data[k+3]=255;
   }
+  images.set("summit",data);}
   const map=new T.DataTexture(data,n,n);
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.generateMipmaps=true;
@@ -296,7 +317,7 @@ export function palmFlow(root,d,height){
     }
     spray.visible=spray.count>0;
     if(spray.visible){
-      spray.instanceMatrix.needsUpdate=true;
+      uploadPackedPrefix(spray.instanceMatrix,spray.count);
       spray.computeBoundingSphere();
     }
   }
@@ -314,7 +335,12 @@ export function flowingSurface(map,feather=false,palm=null){
       mat.userData.palmFilm=palm;
     }
     if(!feather)mat.defines={...mat.defines,CHANNEL_WASH:1};
-    mat.customProgramCacheKey=()=>palm?'palm-film-4':feather?'bowl-film-3':'summit-film-4';
+    if(!palm&&!feather){
+      mat.defines.JET_FILM=1;
+      // The bowl connectors use the same finish without any ports.
+      mat.defaultAttributeValues={jetWash:[0,0]};
+    }
+    mat.customProgramCacheKey=()=>palm?'palm-film-4':feather?'bowl-film-3':'summit-film-5';
     mat.onBeforeCompile=shader=>{
       shader.uniforms.uFlow=palm?.flowTime??map.userData.flowTime;
       if(palm){
@@ -326,8 +352,18 @@ export function flowingSurface(map,feather=false,palm=null){
       shader.uniforms.uSeat={value:seat};
       shader.uniforms.uBend={value:bend};
       shader.uniforms.uTail={value:tail};
-      shader.vertexShader='varying vec3 vWet;\nuniform float uTailMetres;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      shader.vertexShader=`
+        varying vec3 vWet;
+        uniform float uTailMetres;
+        #ifdef JET_FILM
+        attribute vec2 jetWash;
+        varying vec2 vJetWash;
+        #endif
+      `+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
+        #ifdef JET_FILM
+        vJetWash=jetWash;
+        #endif
         #ifdef PALM_FILM
         // Lose depth against the actual invert. At the front edge of
         // the launch shoe there is almost no depth to lose.
@@ -339,6 +375,9 @@ export function flowingSurface(map,feather=false,palm=null){
       `);
       shader.fragmentShader=`
         uniform float uFlow;
+        #ifdef JET_FILM
+        varying vec2 vJetWash;
+        #endif
         #ifdef PALM_FILM
         ${recedingFilm}
         uniform vec4 uContact; // (metres along channel, intensity) for player and guest
@@ -423,6 +462,22 @@ export function flowingSurface(map,feather=false,palm=null){
           froth=max(froth,curl*(.045+.43*flecks));
           slopes+=wetSide*(.63*chop+.34*wave.yx);
           diffuseColor.a*=wash*(1.+.14*wetSide);
+          #ifdef JET_FILM
+          // Carry broken crests across the bed on the same two travelling
+          // waves. Stir the banks most where the fans meet the surface.
+          if(vJetWash.x>.025){
+            // Let the fine glints die away before they alias at a distance.
+            float load=smoothstep(.025,.94,vJetWash.x)*(1.-smoothstep(12.,36.,vViewPosition.z));
+            float fan=1.-smoothstep(.12,.49,abs(bank-.49+.13*wave.x+.085*ripple));
+            float strike=load*fan*vJetWash.y;
+            float lift=surge+.72*wave.y-.46*chop.x;
+            slopes+=load*(.83*chop+.44*wave+vec2(.09*ripple,.16*lift))
+                   +strike*(.76*chop-.54*wave.yx);
+            float crest=smoothstep(.31,1.04,lift+.42*chop.y);
+            float lace=smoothstep(-.09,.35,wave.x+chop.y+.19*ripple);
+            froth=max(froth,load*.34*crest*lace+strike*(.06+.34*flecks));
+          }
+          #endif
           #endif
           normal=normalize(tbn*vec3(slopes*faceDirection,1.));
         `)
@@ -468,15 +523,11 @@ export function jetPockets(course,points,indices,jets){
   smooth.setIndex(indices);
   smooth.computeVertexNormals();
   const original=i=>new T.Vector3().fromBufferAttribute(smooth.attributes.normal,i);
-  for(const [a,b,tag] of course.spans){
-    if(tag!=='b')continue;
-    // Retain the existing along-track spacing of the steep return.
-    const steep=course.leg==='b'&&a<60;
-    const count=Math.ceil((b-a-1)/3.2);
+  for(const [a,b] of course.jetRuns){
+    // Start clear of the bowl seam and leave room for the last plume.
+    const first=a+1,last=b-2.85,count=1+Math.round((last-first)/3.2);
     for(let pair=0;pair<count;pair++)for(const side of [-1,1]){
-      const stagger=steep&&pair>0;
-      const s=stagger?T.MathUtils.lerp(a+6.1,b-2.88,(pair-1)/(count-2))
-        :T.MathUtils.lerp(a+1,b-2.25,pair/(count-1));
+      const s=T.MathUtils.lerp(first,last,pair/(count-1));
       const start=Math.floor((s-.44)/step),end=Math.ceil((s+.94)/step);
       const toe=i=>i*6+(side>0?4:1),lip=i=>toe(i)+side;
       for(let i=start;i<end;i++)omit.add(Math.min(toe(i),lip(i)));
@@ -500,7 +551,7 @@ export function jetPockets(course,points,indices,jets){
       const up=normal.clone().cross(along).multiplyScalar(side).projectOnPlane(dir).normalize();
       const base=center.clone().addScaledVector(normal,-.081);
       const across=up.clone().cross(dir).normalize();
-      jets.push({base,dir,up,course,s,side});
+      jets.push({base,dir,up,course,s,side,end:b});
 
       // Wind from the short upstream cheek around the longer downstream
       // scallop. The last ring is welded to both edges of the channel.
@@ -514,6 +565,15 @@ export function jetPockets(course,points,indices,jets){
       for(let j=0;j<4;j++)border.push([end,j/4]);
       for(let j=0;j<8;j++)border.push([end-split(j),1]);
       for(let j=0;j<4;j++)border.push([start,1-j/4]);
+      // The machined rim, wall cheek and depth depend on the station
+      // and angular sample, not on the seven interpolation rings.
+      const rimCache=[],outerCache=[],depthCache=[];
+      for(let j=0;j<24;j++){
+        const angle=(j-10)*Math.PI/12,cs=Math.cos(angle),sn=Math.sin(angle);
+        const rim=base.clone().addScaledVector(across,side*cs*.03818).addScaledVector(up,sn*.03818);
+        const outer=wall(k+cs*(cs>0?.58:.28)/step,v+(sn<0?v-.023:.22)*sn);
+        rimCache.push(rim);outerCache.push(outer);depthCache.push(outer.clone().sub(rim).dot(normal));
+      }
       const rings=[];
       for(let row=0;row<=7;row++){
         const ids=[];
@@ -525,13 +585,9 @@ export function jetPockets(course,points,indices,jets){
           }
           // Match the 24-sided machined bezel. Local X is reversed
           // on the opposite bank so both scallops point uphill.
-          const angle=(j-10)*Math.PI/12,cs=Math.cos(angle),sn=Math.sin(angle);
-          const rim=base.clone().addScaledVector(across,side*cs*.03818).addScaledVector(up,sn*.03818);
-          const t=row/6;
-          const outer=wall(k+cs*(cs>0?.58:.28)/step,v+(sn<0?v-.023:.22)*sn);
-          // Ease the pressed cheek back to the original wall tangent.
-          const depth=outer.clone().sub(rim).dot(normal);
-          const p=rim.lerp(outer,t).addScaledVector(normal,depth*t*(1-t)*(2*t-1));
+          const t=row/6,depth=depthCache[j];
+          // Clone the cached rim; identical interpolation and depth terms.
+          const p=rimCache[j].clone().lerp(outerCache[j],t).addScaledVector(normal,depth*t*(1-t)*(2*t-1));
           ids.push(add(p));
         }
         rings.push(ids);
@@ -575,6 +631,7 @@ export function jetPockets(course,points,indices,jets){
   };
 }
 
+
 export function pressureJets(root,stations){
   const count=stations.length;
   const fallback=new T.CylinderGeometry(.082,.083,.01,24).rotateX(Math.PI/2).translate(0,0,-.005);
@@ -592,66 +649,188 @@ export function pressureJets(root,stations){
     metal.vertexColors=true;metal.color.set(0xffffff);metal.needsUpdate=true;
     fallback.dispose();
   },'0.319.0-dev');
-  // Pre-sweep each plume over the actual bank. The first few centimetres
-  // follow the bore, then spread across the water in the bank frame.
-  const pos=[],uv=[],idx=[],colors=[],centres=[];
+  // Shape the free stream, impact and skimming tail in the same sweep.
+  // The first leg owns the shared pressure curve for both legs.
+  const pressure=stations.find(({course})=>course.pressure)?.course.pressure;
+  // Bake pressure and where each actual fan rejoins the film. The two
+  // legs have different UV origins, so work in local track metres.
+  const washes=new Map();
+  for(const {course} of stations)if(!washes.has(course)){
+    const n=course.track.length,step=course.length/(n-1);
+    const rows=new Uint8Array(n*2);
+    for(let j=0;j<n;j++)rows[2*j]=Math.round(255*(pressure?.(course,j*step)??0));
+    washes.set(course,{step,rows});
+  }
+  const pos=[],uv=[],idx=[],jet=[],centres=[],axes=[];
   const matrix=new T.Matrix4(),drop=new T.Matrix4(),p=new T.Vector3();
+  const size=new T.Vector3();
   const rows=16,cols=6;
-  stations.forEach(({base,dir,up,course,s,side},i)=>{
+  const normals=new T.Int8BufferAttribute(count*(rows+1)*(cols+1)*3,3,true);
+  stations.forEach(({base,dir,up,course,s,side,end},i)=>{
     const x=up.clone().cross(dir).normalize(),y=dir.clone().cross(x);
     matrix.makeBasis(x,y,dir).setPosition(base);
     batches[i>>4].setMatrixAt(i%16,matrix.scale(new T.Vector3(.46,.46,.46)));
-    const span=Math.min(2.85+.25*Math.sin(i*3),course.length-s-.04);
+    const power=pressure?.(course,s)??1,phase=i*.618034%1;
+    const span=Math.min(3.55+.83*power+.18*Math.sin(i*4.7),end-s);
+    const {step,rows:bed}=washes.get(course);
+    for(let k=Math.ceil(s/step);k*step<s+span;k++){
+      const t=(k*step-s)/span;
+      const impact=T.MathUtils.smoothstep(t,.32,.66)*(1-T.MathUtils.smoothstep(t,.66,1));
+      bed[2*k+1]=Math.max(bed[2*k+1],Math.round(255*impact));
+    }
     for(let j=0;j<=rows;j++){
-      const t=j/rows,dist=t*span;
+      // Reserve the first strip for the bore axis before turning inboard.
+      const row=Math.max(0,j-1),t=j===1?.005:row/(rows-1),dist=t*span;
       const q=course.path((s+dist)/course.length);
-      const width=.032+.29*(1-Math.exp(-5*t))*(1-.24*t);
+      const fan=T.MathUtils.smoothstep(t,.08,.64);
+      const width=.09+.34*fan+.042*Math.sin(i+14*t)*fan;
+      const arc=T.MathUtils.smoothstep(t,.05,.24)*(1-T.MathUtils.smoothstep(t,.26,.69));
+      const crest=(.145+.105*power+.024*Math.sin(19*t+i))*arc;
       for(let h=0;h<=cols;h++){
-        const u=h/cols,lateral=2*u-1;
-        const at=1.42-.72*t+width*lateral;
+        const lateral=2*h/cols-1;
+        const at=1.42-t*(1.34-.61*t)-.07*fan+width*lateral;
         const dx=side*at;
-        const z=.05+.20*T.MathUtils.clamp((at-1)/.42,0,1)+.88*Math.max(0,at-1.42)/.54;
-        const crest=(1-lateral*lateral)*(.042+.016*Math.sin(21*t+i))*(1-t);
-        const height=z+.022+crest;
+        const bed=.05+.20*Math.max(0,at-1)/.42;
+        const crown=1-lateral*lateral;
+        const height=bed+.036+crest*(.24+.76*crown)+.04*crown*(1-t);
         if(q.roll)p.fromArray(course.section(q,dx,height));
         else p.set(q.x+dx*Math.cos(q.face),q.y+height+.26*dx*q.bank,q.z-dx*Math.sin(q.face));
-        if(j<3){
-          const bore=base.clone().addScaledVector(up,.029*lateral).addScaledVector(dir,.008+dist);
-          p.lerp(bore,1-T.MathUtils.smoothstep(t,0,.17));
+        if(j<4){
+          // Clear the recessed lip in the rolled frame.
+          const bore=base.clone().addScaledVector(up,.020*lateral+.018*row*(1+lateral))
+            .addScaledVector(dir,dist).addScaledVector(x,-side*.091*row);
+          p.lerp(bore,1-T.MathUtils.smoothstep(t,.07,.18));
         }
         if(h===cols/2)centres.push(p.clone());
-        const k=pos.length/3;
-        pos.push(p.x,p.y,p.z);uv.push(u,t*1.23+i*.31);
-        colors.push(1,1,1,(1-lateral*lateral)*(1-t*t)*(1-.68*t));
+        pos.push(p.x,p.y,p.z);uv.push(lateral,t);jet.push(dist,phase);
+        const k=pos.length/3-1;
         if(j&&h)idx.push(k-cols-2,k-cols-1,k,k-cols-2,k,k-1);
       }
     }
+    // Use the last cross-section and the line from the crest to the tail
+    // to throw the beads along the stream, even in the rolled guard.
+    const n=centres.length-1;
+    const forward=centres[n].clone().sub(centres[n-rows+4]).normalize();
+    const edge=new T.Vector3().fromArray(pos,pos.length-3*(cols+1));
+    const lift=forward.clone().cross(p.sub(edge)).multiplyScalar(side).normalize();
+    axes.push({forward,across:lift.clone().cross(forward),lift});
+    for(let k=i*(rows+1)*(cols+1);k<pos.length/3;k++)normals.setXYZ(k,lift.x,lift.y,lift.z);
   });
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,4));geometry.setIndex(idx);
-  const map=filmMap('spray');
-  const water=new T.Mesh(geometry,new T.MeshBasicMaterial({map,vertexColors:true,transparent:true,
+  geometry.setAttribute('normal',normals);
+  geometry.setAttribute('jet',new T.Float32BufferAttribute(jet,2));geometry.setIndex(idx);
+  const clock={value:0},bubbles=filmMap('spray');
+  const water=new T.Mesh(geometry,new T.MeshBasicMaterial({map:filmMap('summit'),transparent:true,
     depthWrite:false,side:T.DoubleSide,forceSinglePass:true}));
+  // Reuse the filtered wave field without scrolling the shared film map.
+  // Measure travel in metres so even the clipped last ports fire forwards.
+  water.material.customProgramCacheKey=()=>'summit-pressure';
+  water.material.onBeforeCompile=shader=>{
+    shader.uniforms.uJetTime=clock;
+    shader.uniforms.uBubbles={value:bubbles};
+    // Keep the near spurts bright. When looking through several fans
+    // across a crest, thin the distant, edge-on ones behind them.
+    shader.vertexShader='attribute vec2 jet; varying vec3 vJet;\n'+shader.vertexShader
+      .replace('#include <project_vertex>',`
+        #include <project_vertex>
+        vJet=vec3(jet,dot(normalize(normalMatrix*normal),normalize(-mvPosition.xyz)));
+      `);
+    shader.fragmentShader='uniform float uJetTime; uniform sampler2D uBubbles; varying vec3 vJet;\n'+shader.fragmentShader
+      .replace('#include <map_fragment>',`
+        float x=vMapUv.x,t=vMapUv.y,d=vJet.x,seed=vJet.y;
+        vec2 rush=texture2D(map,vec2(.32*x+seed,.085*d-2.75*uJetTime+seed)).rg-.5;
+        vec2 fizz=texture2D(map,vec2(.83*x-seed,.47*d-5.*uJetTime+seed)+.22*rush).rg-.5;
+        vec2 uvFoam=vec2(.5+.38*x,.225*d-2.75*uJetTime+seed)+.06*rush;
+        float beads=smoothstep(.68,.93,texture2D(uBubbles,uvFoam).a);
+        float spray=smoothstep(.08,.68,t);
+        float side=abs(x+(.26+.56*spray)*rush.x+.56*spray*fizz.y);
+        float shaft=1.-smoothstep(.24,.69,t);
+        float core=1.-smoothstep(.08+.18*shaft,.36+.21*shaft,side);
+        float crest=smoothstep(.08,.25,rush.y+.64*fizz.y);
+        float lace=smoothstep(-.08,.14,rush.x+fizz.x+.13*core);
+        float rim=1.-smoothstep(.52,.96,side+.37*spray*fizz.x);
+        float tail=1.-smoothstep(.55,.96,t-.46*rush.y-.56*fizz.x);
+        float fleck=beads*smoothstep(.03,.42,t);
+        float foam=clamp(core*(.58*shaft+.37*lace)+.75*crest+.24*spray*lace+.85*fleck,0.,1.);
+        vec3 aqua=mix(vec3(.002,.38,.85),vec3(.024,.93,1.),core);
+        diffuseColor.rgb=mix(aqua,vec3(.97,1.,1.),foam*foam);
+        float sheet=rim*mix(.84+.13*core,.08+.68*lace+.22*crest,spray);
+        float edge=1.-smoothstep(.78,1.,abs(x));
+        float clarity=max(smoothstep(-.02,.08,vJet.z),smoothstep(.05,.113,gl_FragCoord.w));
+        diffuseColor.a*=max(sheet,.86*fleck)*edge*tail*(1.-smoothstep(.89,1.,t))*(.12+.88*clarity);
+      `);
+  };
   water.renderOrder=2;
   const mist=new T.InstancedMesh(new T.OctahedronGeometry(1,0),new T.MeshBasicMaterial({
     color:0xe8ffff,transparent:true,opacity:.6,depthWrite:false}),count*4);
-  mist.renderOrder=3;root.add(water,mist);
+  mist.material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      diffuseColor.a*=.12+.88*smoothstep(.05,.113,gl_FragCoord.w);
+      #include <opaque_fragment>
+    `);
+  };
+  mist.renderOrder=2.5; // Leave the falling panel shadows on top at 3.
+  root.add(water,mist);
   mist.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  geometry.computeBoundingSphere();mist.boundingSphere=geometry.boundingSphere.clone();mist.boundingSphere.radius+=.3;
-  return (t,flow)=>{
+  const margin=.44;
+  geometry.computeBoundingSphere();mist.boundingSphere=geometry.boundingSphere.clone();mist.boundingSphere.radius+=margin;
+  const viewFrustum=new T.Frustum(),viewProjection=new T.Matrix4(),bounds=new T.Sphere();
+  // Eight adjacent ports per sphere. Offsets in the two perpendicular
+  // axes plus the longest bead stay within hypot(.22,.18)+.046*3.1 m.
+  // Keep the same single transparent draw and authored instance order.
+  const banks=[];
+  for(let first=0;first<count;first+=8){
+    const last=Math.min(count,first+8),box=new T.Box3();
+    for(let i=first*(rows+1);i<last*(rows+1);i++)box.expandByPoint(centres[i]);
+    const sphere=box.getBoundingSphere(new T.Sphere());sphere.radius+=margin;
+    banks.push({first,last,sphere});
+  }
+  return (t,flow,camera)=>{
+    // flumeSteps exposes the wet geometry on first show. Bind once, including
+    // the two outer bank vertices, then leave it alone across drains/resets.
+    if(washes.size)for(const [course,{step,rows}] of washes){
+      const film=course.wakeFilm;
+      if(!film)continue;
+      const uv=film.attributes.uv,data=new Uint8Array(uv.count*2);
+      for(let i=0;i<uv.count;i++){
+        const k=2*Math.round((uv.getY(i)-uv.getY(0))*9/step);
+        data[2*i]=rows[k];data[2*i+1]=rows[k+1];
+      }
+      film.setAttribute('jetWash',new T.BufferAttribute(data,2,true));
+      washes.delete(course);
+    }
     water.visible=mist.visible=flow>0;
     if(!flow)return;
-    map.offset.y=-t*3.3%1;water.material.opacity=flow;mist.material.opacity=.73*flow;
-    for(let i=0;i<count;i++)for(let j=0;j<4;j++){
-      const u=(t*3.7+i*.317+j*.25)%1,r=.046*Math.sin(Math.PI*Math.sqrt(u));
-      const k=u*rows*.76,a=Math.floor(k),b=i*(rows+1)+a;
-      p.lerpVectors(centres[b],centres[b+1],k-a);
-      p.y+=r*(1+j*.43);
-      mist.setMatrixAt(i*4+j,drop.makeScale(r,r*.86,r).setPosition(p));
+    // All three texture layers repeat after four seconds.
+    clock.value=t%4;water.material.opacity=flow;mist.material.opacity=.89*flow;
+    // The mist has an immutable conservative bounding sphere and no
+    // shadows. Match the renderer's own frustum decision before sampling
+    // the time-driven particles. Re-entry samples the current phase.
+    const culled=camera?.isPerspectiveCamera&&mist.frustumCulled&&!mist.castShadow&&t>=0;
+    if(culled){
+      camera.updateMatrixWorld();mist.updateWorldMatrix(true,false);
+      viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      if(!viewFrustum.intersectsObject(mist))return;
     }
-    mist.instanceMatrix.needsUpdate=true;
+    let used=0;
+    for(const bank of banks){
+      if(culled&&!viewFrustum.intersectsSphere(bounds.copy(bank.sphere).applyMatrix4(mist.matrixWorld)))continue;
+      for(let i=bank.first;i<bank.last;i++)for(let j=0;j<4;j++){
+        const phase=t*(4.8+.31*j)+i*.317+j*.25;
+        const u=phase-Math.floor(phase),arc=4*u*(1-u);
+        const r=(.028+.006*j)*arc;
+        const k=4+u*(rows-4)*.88,a=Math.floor(k),b=i*(rows+1)+a;
+        const {across,lift,forward}=axes[i];
+        p.lerpVectors(centres[b],centres[b+1],k-a);
+        p.addScaledVector(lift,arc*(.22-.029*j)).addScaledVector(across,arc*(j-1.5)*.12);
+        drop.makeBasis(across,lift,forward).scale(size.set(r,r,3.1*r));
+        mist.setMatrixAt(used++,drop.setPosition(p));
+      }
+    }
+    mist.count=used;
+    if(used)uploadPackedPrefix(mist.instanceMatrix,used);
   };
 }
 
@@ -741,8 +920,8 @@ export function summitRunoff(root,leg,basin,profile){
     m.boundingSphere=new T.Sphere(new T.Vector3(hitX,y,hitZ),2);
     m.renderOrder=3;water.add(m);
   }
-  const matrix=new T.Matrix4();
-  return (time,flow,sceneAge,reveal=false)=>{
+  const matrix=new T.Matrix4(),viewFrustum=new T.Frustum(),viewProjection=new T.Matrix4();
+  return (time,flow,sceneAge,reveal=false,camera)=>{
     field.userData.flowTime.value=time;
     cinematic.value=+reveal;
     shot.value=sceneAge??-1;
@@ -750,6 +929,14 @@ export function summitRunoff(root,leg,basin,profile){
     water.visible=sceneAge==null?flow>0:sceneAge<29.11;
     if(!water.visible)return;
     sheet.opacity=sceneAge==null?flow:1;foam.opacity=.69*fall;
+    // Both splash batches have the same fixed local sphere and neither
+    // casts shadows. Their time-driven transforms are only needed when
+    // at least one can be submitted by this gameplay camera.
+    if(camera?.isPerspectiveCamera&&spray.frustumCulled&&rings.frustumCulled&&!spray.castShadow&&!rings.castShadow){
+      camera.updateMatrixWorld();spray.updateWorldMatrix(true,false);rings.updateWorldMatrix(true,false);
+      viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      if(!viewFrustum.intersectsObject(spray)&&!viewFrustum.intersectsObject(rings))return;
+    }
     for(let i=0;i<48;i++){
       const ring=i>=42,age=(time*(ring?1.65:3.1)+i*.618)%1;
       const across=ring?(i%3-1)*.69:Math.sin(i*48)*.96;

@@ -1,8 +1,11 @@
-import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.775.0-dev';
+import {exactStaticTransform} from './exact-static-transform.js?v=0.1222.0-dev';
+import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
+import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1199.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {group,bake} from './models.js?v=0.10.0';
+import {parkAsset} from './park-assets.js?v=0.1087.0-gardenatlas';
+import {group,bake} from './models.js?v=0.1314.0-dev';
+import {terraceCrown,leafCrown} from './terrace-crown.js?v=0.926.0-dev';
 
 // Coordinates stay in park space. Each small set of repeated Blender modules
 // is flattened once for culling. Only the old planting goes into backup.
@@ -125,7 +128,7 @@ export function plantedBanks(parent){
         map:atlas,side:T.DoubleSide});
       // Keep the existing garden visible while flattening the same authored
       // modules and assembling their exact culling cells in short slices.
-      const trace=null;
+      const trace=globalThis.__assetTrace;
       if(trace)trace.pending++;
       void (async()=>{
         let started=performance.now(),committed=false;
@@ -138,7 +141,8 @@ export function plantedBanks(parent){
             const parts=[];
             for(const [key,pose] of sites){
               if(performance.now()-started>=5)await yieldSlice();
-              parts.push(units.get(key).geometry.clone().applyMatrix4(pose));
+              const unit=units.get(key).geometry;
+              parts.push(exactStaticTransform(key==='Crown1'&&terraceCrown(pose)?leafCrown(unit):unit.clone(),pose));
             }
             if(performance.now()-started>=5)await yieldSlice();
             const geo=mergeGeometries(parts);
@@ -161,7 +165,7 @@ export function plantedBanks(parent){
           // bank or duplicate foliage draw while assets are being installed.
           retireSpatialBatch(oldCells);backup.removeFromParent();previous.geometry.dispose();previous.material.dispose();
           for(const m of extra){m.removeFromParent();m.geometry.dispose()}
-          next.visible=true;committed=true;
+          stationaryRoot(next);next.visible=true;committed=true;
         }finally{
           mark();if(trace)trace.pending--;
           if(!committed){for(const root of spatial)retireSpatialBatch(root);next.removeFromParent();for(const m of next.children)if(m.isMesh)m.geometry.dispose();matte.dispose()}

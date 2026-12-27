@@ -1,7 +1,7 @@
 // Canopy shares the flumes' small mipmapped ripple field, never their clock.
 // The vertex data comes from the *existing* river bed and current grid.
 import * as T from './vendor/three.module.min.js';
-import {filmMap} from './slide-flow.js?v=0.1086.0-filmA';
+import {filmMap} from './slide-flow.js?v=0.1314.0-dev';
 
 // Local river height while a refill front is running. Ahead of every front the
 // river keeps its previous height; each front lifts it to its own new one. The
@@ -86,16 +86,21 @@ export function* canopyWaterSteps(parent,cn,fall,origin,tide=courtTide()){
   }
   // Match the unit grid and diagonal of the rendered terrain. Vertices
   // are shared at bends so depth and advection interpolate across cells.
+  const rows=[];
   for(let z=Math.floor(P.z0);z<P.z1;z++){
-    yield;for(let x=Math.floor(P.x0);x<P.x1;x++){
-    const ch=G.channelAt(x+.5,z+.5);
-    if(!ch||ch===3||!G.onPlateau(x+.5,z+.5))continue;
-    if(Math.min(G.groundAt(x,z),G.groundAt(x+1,z),G.groundAt(x,z+1),G.groundAt(x+1,z+1))>=level)continue;
-    const a=vertex(x,z),b=vertex(x+1,z),c=vertex(x,z+1),e=vertex(x+1,z+1);
-    index.push(a,c,b,b,c,e);
+    yield;const start=index.length;
+    for(let x=Math.floor(P.x0);x<P.x1;x++){
+      const ch=G.channelAt(x+.5,z+.5);
+      if(!ch||ch===3||!G.onPlateau(x+.5,z+.5))continue;
+      if(Math.min(G.groundAt(x,z),G.groundAt(x+1,z),G.groundAt(x,z+1),G.groundAt(x+1,z+1))>=level)continue;
+      const a=vertex(x,z),b=vertex(x+1,z),c=vertex(x,z+1),e=vertex(x+1,z+1);
+      index.push(a,c,b,b,c,e);
+    }
+    // Cells are emitted west to east. Include the gaps between bends.
+    if(index.length>start)rows.push({start,box:new T.Box3(
+      new T.Vector3(pos[3*index[start]],0,z),new T.Vector3(pos[3*index.at(-1)],0,z+1))});
   }
-  }
-  yield;const riverEnd=index.length;
+  yield;const riverEnd=index.length,lipStart=pos.length;
   for(let i=0;i<grate.length;i++){
     const [x,z]=grate[i],[a,b]=fall.path[i];
     const j=vertex(x,z,0,true);
@@ -200,6 +205,9 @@ export function* canopyWaterSteps(parent,cn,fall,origin,tide=courtTide()){
   };
   const mesh=new T.Mesh(geo,mat);
   mesh.name='Canopy current';mesh.receiveShadow=true;parent.add(mesh);
+  const lipBox=new T.Box3().setFromArray(geo.attributes.position.array.subarray(lipStart));
+  rows.push({start:riverEnd,box:lipBox});
+  const restoreRange=riverRanges(mesh,rows,P,tide.uniforms,line);
   // Break bits drive the origin. A restored outlet already has jam=1, so a
   // reload or reset settles at once; only a live break is between 0 and 1.
   let seen=cn.mask,last=cn.river.surface,lastFill=cn.fill;
@@ -286,6 +294,7 @@ export function* canopyWaterSteps(parent,cn,fall,origin,tide=courtTide()){
     swim.value.set(x,p.z,w,S);
   }
   return {mouths,levelAt,update(t,player){
+    restoreRange();
     if(cn.mask!==seen)noteClears();
     if(surge.value)runSurge(t);
     if(surge.value)carry(player);
@@ -296,6 +305,66 @@ export function* canopyWaterSteps(parent,cn,fall,origin,tide=courtTide()){
     geo.setDrawRange(0,cn.fill>=1?total:riverEnd);
     for(let i=0;i<mouths.length;i++)running.value.setComponent(i,T.MathUtils.smoothstep(mouths[i].o.jam,.5,.96));
   }};
+}
+
+// Keep the transparent river in its original sort slot, with one contiguous
+// index range. Only drop whole end rows outside this draw's clip volume.
+function riverRanges(mesh,rows,P,{surge,courtRise,courtSwim},line){
+  const g=mesh.geometry,m=mesh.material,p=g.attributes.position,i=g.index,xyz=p.array,ids=i.array;
+  const total=i.count,apron=rows.at(-1),riverEnd=apron.start;
+  // Bound all grid positions, keep the 512-wide vertex keys unique, and
+  // check the separately appended apron in its actual Float32 coordinates.
+  const {min,max}=apron.box;
+  if(T.REVISION!=='160'||!riverEnd||total<=riverEnd||
+     !(P.x0>=-255&&P.x1<=255&&P.z0>=-255&&P.z1<=255&&
+       min.x>=-256&&max.x<=256&&min.z>=-256&&max.z<=256&&min.y>=-1&&max.y<=1))return ()=>{};
+  const mv=new T.Matrix4(),clip=new T.Matrix4(),frustum=new T.Frustum(),compile=m.onBeforeCompile;
+  const viewBound=(v,k)=>Math.abs(v)<=(k<12?2:1024),projectionBound=v=>Math.abs(v)<=8;
+  const level=v=>v>=18&&v<=21;
+  let saved=0;
+  function restore(){
+    if(saved){g.setDrawRange(0,saved);saved=0}
+  }
+  mesh.onBeforeRender=function(renderer,scene,camera,geometry,material,group){
+    restore(); // Also recover after an interrupted draw, before another eye or update.
+    const {start,count}=g.drawRange,caps=renderer.capabilities;
+    if(this!==mesh||mesh.onAfterRender!==restore||geometry!==g||material!==m||group||scene.overrideMaterial||
+       !caps.isWebGL2||caps.precision!=='highp'||caps.logarithmicDepthBuffer||renderer.xr.isPresenting||
+       !camera.isPerspectiveCamera||camera.isArrayCamera||m.precision||m.wireframe||m.displacementMap||
+       m.onBeforeCompile!==compile||m.onBeforeRender!==T.Material.prototype.onBeforeRender||
+       mesh.castShadow||g.isInstancedBufferGeometry||g.groups.length||g.morphAttributes.position||
+       g.attributes.position!==p||p.version||p.array!==xyz||p.itemSize!==3||p.normalized||
+       g.index!==i||i.version||i.array!==ids||i.itemSize!==1||i.normalized||i.count!==total||
+       start!==0||(count!==total&&count!==riverEnd))return;
+    mv.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld);
+    const projection=camera.projectionMatrix;
+    if(!mv.elements.every(viewBound)||!projection.elements.every(projectionBound))return;
+    // Test w +/- x, w +/- y and w only. Ignore near/far and pad by one
+    // clip unit for highp rounding in both matrix products (local xyz <= 256).
+    const e=clip.multiplyMatrices(projection,mv).elements;
+    e[2]=e[6]=e[10]=e[14]=0;e[15]+=1;
+    frustum.setFromProjectionMatrix(clip);
+    if(surge.value){
+      // courtLevel interpolates the rise heights and optional swim height.
+      // Relative to riverLevel this is within +/-3 m, plus at most .24
+      // of hump. Expand every plane for +/-4 m, including the spill lip.
+      const r=courtRise.value,s=courtSwim.value;
+      if(!level(line.value)||!level(r.x)||!level(r.y)||!level(r.z)||!level(r.w)||
+         !(s.z>=0&&s.z<=1)||s.z&&!level(s.w))return;
+      for(const plane of frustum.planes)plane.constant+=4*Math.abs(plane.normal.y);
+    }
+    let a=0,b=count===total?rows.length:rows.length-1;
+    while(a<b&&!frustum.intersectsBox(rows[a].box))a++;
+    while(b>a&&!frustum.intersectsBox(rows[b-1].box))b--;
+    const end=b===rows.length?total:rows[b].start;
+    if(a===0&&end===count)return;
+    saved=count;
+    // Three r160 skips a negative count after the normal material setup.
+    if(a===b)g.setDrawRange(0,-1);
+    else g.setDrawRange(rows[a].start,end-rows[a].start);
+  };
+  mesh.onAfterRender=restore;
+  return restore;
 }
 
 // The same channel distances on a one-metre grid, for the banks and dry bed.

@@ -1,14 +1,16 @@
-import {indexStaticStone} from './exact-static-index.js?v=0.1295.0-dev-public';
+import {indexStaticStone} from './exact-static-index.js?v=0.1292.0-dev';
 import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.1235.0-dev';
-import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.1086.0-filmA';
+import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.1314.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.10.0';
+import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.1314.0-dev';
 
 const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
   coral=0xf93b35,lime=0x57ed84;
 // Bounded static rail reduction: keep exact original circular cross-sections and normals;
 // remove longitudinal rings only where the original vertex path differs from interpolation by <=2mm.
+const railParams=new URLSearchParams(location.search);
+const railPilotEnabled=!(railParams.has('bench')&&railParams.get('rails')==='original');
 function* railTube(g,c,points,r){
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),geo=new T.TubeGeometry(path,points.length*5,r,10,false);
   const p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv,I=geo.index,rows=p.count/11,keep=new Uint8Array(rows),normalLimit=Math.cos(Math.PI/180),tol2=.002*.002;
@@ -46,7 +48,7 @@ function* railTube(g,c,points,r){
   for(let i=0;i<rows;i++)if(keep[i]){positions.push(...p.array.subarray(i*33,(i+1)*33));normals.push(...n.array.subarray(i*33,(i+1)*33));uv.push(...u.array.subarray(i*22,(i+1)*22));if(count)for(let j=0;j<10;j++){const a=(count-1)*11+j,b=count*11+j;idx.push(a,b,a+1,b,b+1,a+1)}count++}
   if(count===rows)return part(g,geo,c);
   const reduced=new T.BufferGeometry();reduced.setAttribute('position',new T.Float32BufferAttribute(positions,3));reduced.setAttribute('normal',new T.Float32BufferAttribute(normals,3));reduced.setAttribute('uv',new T.Float32BufferAttribute(uv,2));reduced.setIndex(idx);
-  geo.dispose();return part(g,reduced,c);
+  (globalThis.__railBoundPilot??=[]).push({rows,kept:count,r,triBefore:geo.index.count/3,triAfter:idx.length/3});geo.dispose();return part(g,reduced,c);
 }
 const flatRing=(g,c,x,y,z,r,t)=>{const m=ring(g,c,x,y,z,r,t);m.rotation.x=Math.PI/2;return m};
 
@@ -168,7 +170,7 @@ export function* flumeSteps(root,d,waterKey,jets,phase=0,palm=null){
         const p=section[i],s=i*d.length/(section.length-1);
         // Ease to the fitted bowl lofts, nozzle seats and runoff cross-sections.
         const fade=T.MathUtils.smoothstep(Math.min(i-first,last-i),0,4);
-        const jetsHere=jets&&d.spans.some(([a,b,t])=>t==='b'&&s>a-1&&s<b+1);
+        const jetsHere=jets&&d.jetRuns.some(([a,b])=>s>a-1&&s<b+1);
         const climb=fade*(jetsHere ? .027 : .25);
         for(const side of [-1,1]){
           const x=side*width*(1.42+.54*climb*.91),h=.25+.88*climb;
@@ -237,9 +239,9 @@ export function* flumeSteps(root,d,waterKey,jets,phase=0,palm=null){
     const railSections=d.short?[rail.slice(first,last+1)]:[rail.slice(0,141),rail.slice(164)];
     for(const section of railSections){
       yield;
-      if((waterKey==='palm'||waterKey==='summit'))yield* railTube(frame,shell,section,.235*width);else tube(frame,shell,section,.235*width);
+      if(railPilotEnabled&&(waterKey==='palm'||waterKey==='summit'))yield* railTube(frame,shell,section,.235*width);else tube(frame,shell,section,.235*width);
       yield;
-      if((waterKey==='palm'||waterKey==='summit'))yield* railTube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);else tube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
+      if(railPilotEnabled&&(waterKey==='palm'||waterKey==='summit'))yield* railTube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);else tube(frame,cream,section.map(([x,y,z])=>[x,y+.225*width,z]),.089*width);
     }
     // Contrasting lane stripes carry the eye over the crest and around the bend.
     const x1=side*.81,x2=side*.986;

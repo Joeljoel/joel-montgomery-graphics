@@ -1,7 +1,7 @@
 // Palm River dispatch. All measurements in station coordinates except
 // the wet extension, which shares the live flume's world-space material.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.10.0';
+import {group,part,box,bake} from './models.js?v=0.1314.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 
 const steel=0x99bdd1,navy=0x174078,cream=0xfff7df,gold=0xffbe19;
@@ -204,7 +204,9 @@ export function launchBays(root,d){
     for(const [i,shell] of shells.entries()){
       const a=slots[i],summit=i===3,p=a.course.track[0],deck=summit?d.orange.summit.deck:d.staff.trays[i];
       const bay=group(root,p.x,deck.h,p.z);
-      bay.rotation.y=summit?-Math.PI/2:0;bay.name=names[i]+' bay';
+      // The private climb can now board from the south-facing extension.
+      // Its authored bay and feed must share the actual first track tangent.
+      bay.rotation.y=summit?(d.summitLayout?.climb?p.face:-Math.PI/2):0;bay.name=names[i]+' bay';
       bay.add(shell);shell.castShadow=true;
       a.tick=feed(bay,a.course,a.film,summit);
       a.fallback?.();

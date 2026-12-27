@@ -1,6 +1,6 @@
 import {coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {animateRobot} from './animation.js?v=0.821.0-dev';
+import {animateRobot} from './animation.js?v=0.1356.0-dev';
 import {finish} from './lighting.js';
 import {glbFace,proceduralVisor} from './enemy-face.js?v=0.323.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -45,6 +45,38 @@ export function tube(g,c,points,r){
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
   return part(g,new T.TubeGeometry(path,points.length*5,r,10,false),c);
 }
+// Compact only the known rigid, freshly baked prototypes before any clones
+// or GPU upload. Compare all vertex bits, not rounded coordinates, and retain
+// the original ordered index stream and broad-phase bounds.
+function indexRigidModel(g,expected){
+  const N=g?.attributes.position?.count,attrs=Object.entries(g?.attributes??{});
+  if(N!==expected||g.index||N%3||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||
+     Object.keys(g.morphAttributes).length||attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.isInstancedBufferAttribute||a.count!==N||a.array.BYTES_PER_ELEMENT!==4))return g;
+  const A=attrs.map(([key,a])=>({key,a,raw:new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length),stride:a.itemSize}));
+  let size=1;while(size<N*1.5)size<<=1;
+  const table=new Int32Array(size),rep=new Uint32Array(N),ids=new Uint16Array(N);let n=0;
+  for(let v=0;v<N;v++){
+    let h=2166136261;
+    for(const {raw,stride} of A)for(let k=0;k<stride;k++)h=Math.imul(h^raw[v*stride+k],16777619);
+    let slot=h&(size-1);
+    for(;;){
+      const hit=table[slot];
+      if(!hit){table[slot]=n+1;rep[n]=v;ids[v]=n++;break}
+      const u=rep[hit-1];let same=true;
+      for(const {raw,stride} of A){for(let k=0;k<stride;k++)if(raw[v*stride+k]!==raw[u*stride+k]){same=false;break}if(!same)break}
+      if(same){ids[v]=hit-1;break}slot=(slot+1)&(size-1);
+    }
+  }
+  if((N-n)*A.reduce((sum,{stride})=>sum+stride*4,0)<=ids.byteLength)return g;
+  if(!g.boundingBox)g.computeBoundingBox();if(!g.boundingSphere)g.computeBoundingSphere();
+  for(const {key,a,raw,stride} of A){
+    const copy=new a.array.constructor(n*stride),dst=new Uint32Array(copy.buffer);
+    for(let i=0;i<n;i++)for(let k=0;k<stride;k++)dst[i*stride+k]=raw[rep[i]*stride+k];
+    const next=new T.BufferAttribute(copy,stride,a.normalized);next.name=a.name;next.usage=a.usage;next.gpuType=a.gpuType;g.setAttribute(key,next);
+  }
+  g.setIndex(new T.BufferAttribute(ids,1));return g;
+}
+
 // Bake fixed parts in local space, preserving movable joints as separate groups.
 export function bake(g){
   // Common solid geometry has only position/normal/UV (and optional
@@ -70,6 +102,50 @@ export function bake(g){
       // including normalization and Float32 rounding at the write.
       matrix.getNormalMatrix(m.matrix);
       const tint=m.material.color;
+      const ordinary=a=>!a.isInterleavedBufferAttribute&&!a.normalized&&a.itemSize===3&&a.array instanceof Float32Array&&a.array.length===a.count*3&&a.getX===T.BufferAttribute.prototype.getX&&a.getY===T.BufferAttribute.prototype.getY&&a.getZ===T.BufferAttribute.prototype.getZ;
+      const rawIndex=index&&!index.normalized&&!index.isInterleavedBufferAttribute&&index.itemSize===1&&index.getX===T.BufferAttribute.prototype.getX&&(index.array instanceof Uint16Array||index.array instanceof Uint32Array)?index.array:null;
+      if(ordinary(p)&&ordinary(q)&&(!index||rawIndex)){
+        const E=m.matrix.elements,F=matrix.elements,P=p.array,Q=q.array;
+        const cached=!!index&&p.count>=48&&limit>=p.count*2;
+        const pv=cached?new Float32Array(p.count*3):position,nv=cached?new Float32Array(p.count*3):normal;
+        const vertices=cached?p.count:limit;
+        for(let j=0;j<vertices;j++){
+          const a=(cached||!rawIndex?j:rawIndex[j])*3,b=cached?j*3:off;
+          const x=P[a],y=P[a+1],z=P[a+2],w=1/(E[3]*x+E[7]*y+E[11]*z+E[15]);
+          pv[b]=(E[0]*x+E[4]*y+E[8]*z+E[12])*w;
+          pv[b+1]=(E[1]*x+E[5]*y+E[9]*z+E[13])*w;
+          pv[b+2]=(E[2]*x+E[6]*y+E[10]*z+E[14])*w;
+          const nx=Q[a],ny=Q[a+1],nz=Q[a+2],u=F[0]*nx+F[3]*ny+F[6]*nz,vv=F[1]*nx+F[4]*ny+F[7]*nz,qq=F[2]*nx+F[5]*ny+F[8]*nz;
+          const k=1/(Math.sqrt(u*u+vv*vv+qq*qq)||1);
+          nv[b]=u*k;nv[b+1]=vv*k;nv[b+2]=qq*k;
+          if(!cached){color[off++]=tint.r;color[off++]=tint.g;color[off++]=tint.b}
+        }
+        if(cached)for(let i=0;i<limit;i++){
+          let k=rawIndex[i]*3;
+          position[off]=pv[k];normal[off]=nv[k++];color[off++]=tint.r;
+          position[off]=pv[k];normal[off]=nv[k++];color[off++]=tint.g;
+          position[off]=pv[k];normal[off]=nv[k];color[off++]=tint.b;
+        }
+        g.remove(m);continue;
+      }
+
+      // Transform repeated indexed vertices once before expansion. The Float32
+      // write is exactly the same as the final buffer write on the old path.
+      if(index&&p.count>=48&&limit>=p.count*2){
+        const pv=new Float32Array(p.count*3),nv=new Float32Array(p.count*3);
+        for(let j=0,k=0;j<p.count;j++){
+          v.fromBufferAttribute(p,j).applyMatrix4(m.matrix);
+          n.fromBufferAttribute(q,j).applyNormalMatrix(matrix);
+          pv[k]=v.x;nv[k++]=n.x;pv[k]=v.y;nv[k++]=n.y;pv[k]=v.z;nv[k++]=n.z;
+        }
+        for(let i=0;i<limit;i++){
+          let k=index.getX(i)*3;
+          position[off]=pv[k];normal[off]=nv[k++];color[off++]=tint.r;
+          position[off]=pv[k];normal[off]=nv[k++];color[off++]=tint.g;
+          position[off]=pv[k];normal[off]=nv[k];color[off++]=tint.b;
+        }
+        g.remove(m);continue;
+      }
       for(let i=0;i<limit;i++){
         const at=index?index.getX(i):i;
         v.fromBufferAttribute(p,at).applyMatrix4(m.matrix);
@@ -472,15 +548,102 @@ export function hatArcade(screen){
 }
 export const hatScenes=[1,2,3,4,5];
 
+// Pocket arcade. A mirrored shoulder flows into each swept palm rest.
+// Profiles run in X/Z from the player-facing edge to the projector lip.
+let pocketKit;
+function pocketShell(){
+  const edge=[[0,-110],[110,-110],[145,-113],[164,-120],[185,-138],[201,-151],
+    [219,-157],[236,-157],[250,-152],[263,-143],[274,-129],[280,-113],
+    [282,-92],[278,-52],[270,-7],[259,39],[250,65],[238,83],[221,96],
+    [202,103],[180,106],[153,106],[111,103],[0,103]];
+  const outline=edge.concat(edge.slice(1,-1).reverse().map(([x,z])=>[-x,z]));
+  const navy=0x10213d,ivory=0xffebc3,amber=0xff7315,N=outline.length;
+  // Height, inset and bevel normal angle. The narrow waist is a rubber seam.
+  const rows=[[-59,34,-90],[-55,18,-58],[-45,7,-33],[-31,1,-12],
+    [-13,0,0],[-8,3,0],[1,3,0],[6,0,0],[23,1,9],[37,6,32],[47,15,56],[51,28,90]];
+  const positions=[],normals=[],colors=[],tint=new T.Color();
+  const points=outline.map(([x,z],i)=>{
+    const a=outline[(i+N-1)%N],b=outline[(i+1)%N];
+    const n=new T.Vector2(b[1]-a[1],a[0]-b[0]).normalize();
+    return rows.map(([h,r,angle])=>{
+      const t=angle*Math.PI/180;
+      return [(x-n.x*r)/1000,h/1000,(z-n.y*r)/1000,n.x*Math.cos(t),Math.sin(t),n.y*Math.cos(t)];
+    });
+  });
+  function tri(c,a,b,d){
+    tint.setHex(c);
+    for(const v of [a,b,d]){
+      positions.push(v[0],v[1],v[2]);normals.push(v[3],v[4],v[5]);
+      colors.push(tint.r,tint.g,tint.b);
+    }
+  }
+  for(let i=0;i<N;i++){
+    const a=points[i],b=points[(i+1)%N],wing=Math.abs(outline[i][0]+outline[(i+1)%N][0])>346;
+    for(let j=1;j<rows.length;j++){
+      const color=j<=4?boot:j<=6?navy:wing?amber:ivory;
+      tri(color,a[j-1],a[j],b[j]);tri(color,a[j-1],b[j],b[j-1]);
+    }
+  }
+  // Triangulate the concave grip cut-ins rather than capping with a fan.
+  for(const j of [0,rows.length-1]){
+    const cap=points.map(row=>row[j]);
+    for(const [a,b,c] of T.ShapeUtils.triangulateShape(cap.map(v=>new T.Vector2(v[0],v[2])),[])){
+      tri(j?ivory:boot,cap[a],cap[j?c:b],cap[j?b:c]);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  for(const [key,data] of Object.entries({position:positions,normal:normals,color:colors}))
+    geo.setAttribute(key,new T.Float32BufferAttribute(data,3));
+  return geo;
+}
+const projectorX=.043,projectorY=.070,projectorZ=.053;
+function buildPocketKit(){
+  const keys=new T.Group(),lights=new T.Group(),ink=0x0c1d36,slate=0x395270;
+  const key=(g,c,x,y,z,w,h,d,r)=>part(g,new RoundedBoxGeometry(w,h,d,1,r),c,x,y,z);
+  function disc(c,x,z,y,r,h,base=r){
+    part(keys,new T.CylinderGeometry(r,base,h,16),c,x,y,z);
+  }
+  for(const s of [-1,1]){
+    // Raised control beds and a grippy orange shoulder over each glove.
+    disc(boot,s*.162,-.004,.052,.069,.009,.075);
+    key(keys,orange,s*.221,.042,-.067,.073,.043,.147,.021).rotation.y=-s*.17;
+    key(keys,ink,s*.204,.002,.097,.076,.039,.026,.012).rotation.y=s*.25;
+    disc(ink,s*projectorX,projectorZ,.058,.032,.016,.037);
+    disc(slate,s*projectorX,projectorZ,.067,.026,.006);
+    disc(ink,s*projectorX,projectorZ,.070,.021,.003);
+    part(lights,new T.CylinderGeometry(.016,.016,.002,16),0xffffff,s*projectorX,projectorY+.002,projectorZ);
+  }
+  // Recessed four-way rocker under the left thumb, stepped analogue stick below.
+  key(keys,shell,.162,.068,-.004,.102,.023,.035,.007);
+  key(keys,shell,.162,.069,-.004,.035,.023,.102,.007);
+  disc(slate,.162,-.004,.081,.012,.003);
+  disc(ink,.084,-.053,.056,.037,.011,.042);
+  disc(slate,.084,-.053,.070,.018,.021);
+  disc(boot,.084,-.053,.086,.032,.015,.026);
+  disc(orange,.084,-.053,.094,.024,.004);
+  for(const [x,z,c] of [[0,.034,gold],[-.034,0,orange],[0,-.034,0x13deeb],[.034,0,shell]]){
+    disc(ink,x-.162,z-.004,.058,.022,.006);
+    disc(c,x-.162,z-.004,.069,.016,.018,.019);
+  }
+  key(keys,boot,0,.054,.051,.159,.014,.085,.007);
+  key(keys,ink,0,.054,-.044,.058,.012,.032,.006);
+  key(keys,orange,0,.062,-.044,.041,.008,.018,.004);
+  key(keys,ink,0,.015,.104,.176,.045,.013,.006);
+  box(lights,0xffffff,0,.015,.111,.119,.012,.002);
+  const controls=bake(keys),glow=bake(lights);
+  const geo=indexRigidModel(mergeGeometries([pocketShell(),controls.geometry]),10572);
+  const body=new T.Mesh(geo,controls.material);
+  body.material.shininess=32;body.material.specular.setHex(0x292b33);
+  return [body,new T.Mesh(glow.geometry,new T.MeshBasicMaterial({color:0x63ffff}))];
+}
+
 // A flat arcade scene projected above the controller, chosen by headwear.
 function pocketGame(root){
   const pad=group(root),screen=group(root);
   pad.name='Controller';screen.name='Hologram';
-  box(pad,boot,0,0,0,.41,.11,.21,.046);
-  for(const side of [-1,1]){
-    ball(pad,side>0?0xff3981:0x37e5ff,.19*side,-.01,.02,.093,.077,.14);
-    rod(pad,shell,.115*side,.062,0,.048,.036);
-  }
+  pocketKit??=buildPocketKit();
+  for(const mesh of pocketKit)pad.add(mesh.clone());
+  const origin=new T.Vector3(),ray=new T.Vector3(),up=new T.Vector3(0,1,0);
   const neon=new T.MeshBasicMaterial({color:0x74ffff});
   const sky=new T.MeshBasicMaterial({color:0x21caff});
   for(const side of [-1,1]){
@@ -495,7 +658,23 @@ function pocketGame(root){
     beam.castShadow=false;beams.push(beam);
   }
   let arcade;
-  return (sit,age,time,head)=>{
+  const palms=[new T.Vector3(),new T.Vector3()],wrists=[new T.Vector3(),new T.Vector3()];
+  const xAxis=new T.Vector3(),yAxis=new T.Vector3(),zAxis=new T.Vector3(),centre=new T.Vector3();
+  const target=new T.Quaternion(),basis=new T.Matrix4();
+  function beamPose(){
+    for(let i=0;i<2;i++){
+      const beam=beams[i],dx=(i?1:-1)*.4;
+      beam.visible=screen.visible;
+      if(!beam.visible)continue;
+      origin.set(i?projectorX:-projectorX,projectorY+.003,projectorZ)
+        .multiply(pad.scale).applyQuaternion(pad.quaternion).add(pad.position);
+      ray.set(dx,screen.position.y-.41,1.13).sub(origin);
+      beam.position.copy(origin).addScaledVector(ray,.5);
+      beam.scale.y=ray.length();
+      beam.quaternion.setFromUnitVectors(up,ray.normalize());
+    }
+  }
+  const update=(sit,age,time,head)=>{
     const show=Math.min(1,Math.max(0,(age-8.5)*3));
     pad.visible=sit>.25;screen.visible=show>0;
     pad.position.set(0,.37+.018*Math.sin(time*15),.39);
@@ -504,19 +683,36 @@ function pocketGame(root){
     screen.position.set(0,1.14+.025*Math.sin(time*4),1.18);
     screen.rotation.x=.12;
     screen.scale.set(show,show*show,show);
-    for(let i=0;i<2;i++){
-      const beam=beams[i],dx=(i?1:-1)*.4;
-      beam.visible=screen.visible;
-      if(!beam.visible)continue;
-      const dy=screen.position.y-.41-pad.position.y;
-      beam.position.set(dx/2,pad.position.y+dy/2,.76);
-      beam.scale.y=Math.hypot(dx,dy,.74);
-      beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(dx,dy,.74).normalize());
-    }
+    beamPose();
     if(!screen.visible)return;
     if(!arcade&&typeof document!=='undefined')arcade=hatArcade(screen);
     arcade?.(hatScenes.includes(head)?head:0,age-8.5);
   };
+  // Fit the rigid device to the imported avatar's actual two palms after
+  // its pose is copied. Both the midpoint and the basis track the hands.
+  // Use a fixed width, not a continuously stretching mesh.
+  update.fitHands=(right,left)=>{
+    if(!pad.visible||!right||!left)return;
+    const sit=pad.scale.y,w=Math.min(1,Math.max(0,(sit-.25)/.5));
+    for(let i=0;i<2;i++){
+      const hand=i?left:right;
+      root.worldToLocal(hand.localToWorld(palms[i].set(0,-.134,0)));
+      root.worldToLocal(hand.localToWorld(wrists[i].set(0,0,0)));
+    }
+    xAxis.subVectors(palms[1],palms[0]).normalize();
+    zAxis.copy(palms[0]).add(palms[1]).sub(wrists[0]).sub(wrists[1]);
+    zAxis.addScaledVector(xAxis,-zAxis.dot(xAxis));
+    if(zAxis.lengthSq()<1e-5)return;
+    zAxis.normalize();yAxis.crossVectors(zAxis,xAxis).normalize();
+    if(yAxis.y<0){yAxis.negate();zAxis.negate()}
+    target.setFromRotationMatrix(basis.makeBasis(xAxis,yAxis,zAxis));
+    centre.copy(palms[0]).lerp(palms[1],.5).addScaledVector(zAxis,.075*sit);
+    pad.position.lerp(centre,w);
+    pad.quaternion.slerp(target,w);
+    pad.scale.x=sit*(1+.10*w);
+    beamPose();
+  };
+  return update;
 }
 
 export function robot(scene,skin){
@@ -553,7 +749,7 @@ export function robot(scene,skin){
     tube(head,shell,[[-.144,y,-.399],[-.07,y+.025,-.4],[.068,y-.022,-.4],[.144,y,-.399]],.015);
   }
   for(const x of [-.07,0,.07])box(head,0xa23810,x,-.154,-.388,.029,.077,.03,.014);
-  head.remove(visor);bake(head);head.add(visor);
+  head.remove(visor);const helmet=bake(head);indexRigidModel(helmet?.geometry,20340);head.add(visor);
   const torso=new T.LatheGeometry([
     [.12,-.23],[.215,-.19],[.25,-.12],[.31,.025],[.324,.112],[.29,.174],[.17,.224]
   ].map(([x,y])=>new T.Vector2(x,y)),32);
@@ -566,7 +762,24 @@ export function robot(scene,skin){
   const lamp=ball(body,led.clone(),0,.49,-.303,.094,.094,.012);
   const iris=part(body,new T.CircleGeometry(1,36),new T.MeshBasicMaterial({color:boot}),0,.49,-.316);
   iris.rotation.y=Math.PI;iris.name='Thrust inset';
-  const limbs=[];
+  const limbs=[],fixedShells=new Map();
+  // The three bilateral rigid shells have matching local-space meshes.
+  // Keep all materials and joint transforms independent; verify exact buffers
+  // before reusing, so future asymmetric designs still work.
+  function shareFixedShell(key,mesh){
+    const g=mesh?.geometry,prior=fixedShells.get(key);
+    if(!g)return;
+    if(!prior){fixedShells.set(key,g);return}
+    if(g.index||prior.index||g.groups.length||prior.groups.length||Object.keys(g.morphAttributes).length||Object.keys(prior.morphAttributes).length)return;
+    const a=g.attributes,b=prior.attributes,keys=Object.keys(a);
+    if(keys.length!==Object.keys(b).length||!keys.every(k=>{
+      const x=a[k],y=b[k];
+      if(!y||x.itemSize!==y.itemSize||x.normalized!==y.normalized||x.array.constructor!==y.array.constructor||x.array.byteLength!==y.array.byteLength)return false;
+      const u=new Uint8Array(x.array.buffer,x.array.byteOffset,x.array.byteLength),v=new Uint8Array(y.array.buffer,y.array.byteOffset,y.array.byteLength);
+      return u.every((n,i)=>n===v[i]);
+    }))return;
+    mesh.geometry=prior;g.dispose();
+  }
   for(const side of [-1,1]){
     const arm=group(body,.308*side,.567,0),leg=group(body,.127*side,.443,0);
     const elbow=group(arm,0,-.123,0),knee=group(leg,0,-.153,0),ankle=group(knee,0,-.153,0);
@@ -588,7 +801,7 @@ export function robot(scene,skin){
     ball(knee,boot,0,0,0,.079);
     rod(knee,rubber,0,-.077,0,.059,.156);
     rod(knee,orange,0,-.113,0,.083,.053);
-    bake(knee);
+    shareFixedShell("knee",bake(knee));
     box(leg,boot,0,-.19,.048,.29,.24,.418,.111);
     box(leg,0x405372,0,-.264,.044,.283,.101,.41,.049);
     rod(leg,orange,0,-.104,0,.136,.086);
@@ -602,7 +815,9 @@ export function robot(scene,skin){
         if(!m.isMesh||m.position.y>=(joint===arm?-.13:-.09))continue;
         m.position.y+=joint===arm?.123:.12;end.add(m);
       }
-      bake(joint);bake(end);
+      const fixed=bake(joint),tip=bake(end);
+      if(joint===arm)shareFixedShell("arm",fixed);
+      else shareFixedShell("boot",tip);
     }
     pivot.add(leg);
     limbs.push({side,arm,leg,elbow,knee,ankle});
@@ -789,7 +1004,7 @@ function splashSpecialistCostume(kind){
     for(const piece of [...patch.children])kit.attach(piece);
     kit.remove(patch);
   }
-  const mesh=bake(kit);
+  const mesh=bake(kit);indexRigidModel(mesh.geometry,13800);
   finish(mesh.material,'lacquer');
   splashTrim.set(kind,mesh);
   return mesh.clone();
@@ -831,7 +1046,7 @@ function waveShieldTrim(){
         tube(kit,shell,wave,y===.15?.021:.013);
       }
     }
-    splashShield=bake(kit);
+    splashShield=bake(kit);indexRigidModel(splashShield.geometry,10800);
     finish(splashShield.material,'lacquer');
   }
   return splashShield.clone();
@@ -890,7 +1105,32 @@ function patrolTemplate(name){
   }
   return patrolTemplates.get(name);
 }
-function patrolShell(source){
+// A second enamel palette, not a new chassis. These are exact linear-RGB
+// slots from the authored Basic/Bounce/GuardKit/Flyer assets and baked fallback.
+// Keep every other attribute/index, finish, warning and optic slot shared.
+const forestGeometry=new WeakMap();
+const forestSlots=new Map([[0x2d0819,new T.Color(0x315b40)],[0x200716,new T.Color(0x315b40)],
+  [0x15081b,new T.Color(0x23372d)],[0x0f0817,new T.Color(0x334b39)]]);
+export function patrolForestGeometry(g){
+  if(forestGeometry.has(g))return forestGeometry.get(g);
+  const c=g.attributes.color;if(!c){forestGeometry.set(g,g);return g}
+  let recolored;
+  for(let i=0;i<c.count;i++){
+    const key=(Math.round(255*c.getX(i))<<16)|(Math.round(255*c.getY(i))<<8)|Math.round(255*c.getZ(i));
+    const next=forestSlots.get(key);if(!next)continue;
+    // Keep normalized storage/interleaved stride and alpha exactly as supplied.
+    recolored??=c.clone();recolored.setXYZ(i,next.r,next.g,next.b);
+  }
+  if(!recolored){forestGeometry.set(g,g);return g}
+  const v=new T.BufferGeometry();v.name=g.name;v.setIndex(g.index);
+  for(const [name,attr] of Object.entries(g.attributes))v.setAttribute(name,name==='color'?recolored:attr);
+  v.morphAttributes=g.morphAttributes;v.morphTargetsRelative=g.morphTargetsRelative;
+  for(const x of g.groups)v.addGroup(x.start,x.count,x.materialIndex);
+  v.setDrawRange(g.drawRange.start,g.drawRange.count);v.boundingBox=g.boundingBox;v.boundingSphere=g.boundingSphere;
+  v.userData=g.userData;forestGeometry.set(g,v);return v;
+}
+function forestPaint(o){o.traverse(m=>{if(m.isMesh&&m.material.vertexColors&&!m.material.transparent)m.geometry=patrolForestGeometry(m.geometry)})}
+function patrolShell(source,paint){
   const materials=new Map();
   return source.map(node=>{
     const part=node.clone();
@@ -903,7 +1143,7 @@ function patrolShell(source){
           materials.set(original,finishBatch());
         }else materials.set(original,original.clone());
       }
-      if(original.name==='Enamel')coat(m,materials.get(original));
+      if(original.name==='Enamel'){coat(m,materials.get(original));if(paint==='forest')m.geometry=patrolForestGeometry(m.geometry)}
       else m.material=materials.get(original);
       m.castShadow=true;
     });
@@ -913,7 +1153,9 @@ function patrolShell(source){
   });
 }
 
-export function patrol(scene,kind,starter=false,costume,authored=true){
+// Immutable starter warning geometry; retain independent materials and poses.
+let patrolStarterRing,patrolStarterPoint;
+export function patrol(scene,kind,starter=false,costume,authored=true,paint='purple'){
   const root=group(scene);root.name="Patrol";
   const torso=group(root);
   const guard=kind==='armour'||kind==='bulwark',flyer=kind==='flyer';
@@ -938,6 +1180,9 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
     feet.push(group(root,side*.368,.14,0));
   }
   function install(source){
+    // A ready template can be mounted by the animation before the promise
+    // continuation runs. Never append the same authored chassis twice.
+    if(mounted)return;
     if(temporary){
       for(const m of temporary)m.removeFromParent();
       temporary[1].material.dispose(); // Private visor only. Chassis geometry is pooled.
@@ -949,7 +1194,7 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
       :[source.Hull,source.Port,source.Starboard];
     if(spike&&!guard)parts.push(source.Crown,source.Plough);
     const pivots=[torso,...feet,...plates.map(p=>p.shield)];
-    patrolShell(parts).forEach((part,i)=>{
+    patrolShell(parts,paint).forEach((part,i)=>{
       (pivots[i]??torso).add(part);
       if(flyer&&i===1){rotor=part;rotor.position.y=.872}
     });
@@ -963,6 +1208,7 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
     if(flyer){rotor=joint.clone();rotor.position.y=.872;attach(torso,rotor)}
     for(const foot of feet)attach(foot,joint.clone());
     for(const p of plates)attach(p.shield,leaf.clone());
+    if(paint==='forest')for(const o of temporary)forestPaint(o);
     for(const o of temporary)o.traverse(m=>{if(m.isMesh)m.onBeforeRender=()=>{drawn=true}});
   }
   // Warm once per kit. A late network response cannot change a silhouette
@@ -975,9 +1221,9 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
   const warning=starter?group(root):null;
   if(warning){
     const gold=new T.MeshBasicMaterial({color:0xffba16});
-    ring(warning,gold,0,.045,0,.72,.044).rotation.x=Math.PI/2;
+    part(warning,patrolStarterRing??=new T.TorusGeometry(.72,.044,10,36),gold,0,.045,0).rotation.x=Math.PI/2;
     const hot=new T.MeshBasicMaterial({color:0xff4319});
-    part(warning,new T.CylinderGeometry(.109,.065,.44,8),hot,0,1.77,0);
+    part(warning,patrolStarterPoint??=new T.CylinderGeometry(.109,.065,.44,8),hot,0,1.77,0);
     ball(warning,gold,0,1.36,0,.096);
     warning.traverse(m=>{m.castShadow=false});
   }
@@ -999,10 +1245,12 @@ export function patrol(scene,kind,starter=false,costume,authored=true){
     if(reset){
       generation=e.generation;planted.fill(false);recovery=-1;stunned=false;
     }
-    if(stunned&&!e.stun)recovery=t;
-    stunned=e.stun>0;
+    // A Warden safety pause has no compression or rebound of its own.
+    const stun=e.raidVisualStun??e.stun;
+    if(stunned&&!stun)recovery=t;
+    stunned=stun>0;
     const spring=Math.max(0,1-(t-recovery)/.34)*Math.sin((t-recovery)*22);
-    const flat=Math.min(1,e.stun*8);
+    const flat=Math.min(1,stun*8);
     const phase=e.travel/.94*2*Math.PI;
     const step=Math.sin(phase)*(1-flat);
     const fling=death&&(e.launchX||e.launchZ)?1:0;

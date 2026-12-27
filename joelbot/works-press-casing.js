@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,bake} from './models.js?v=0.10.0';
+import {group,part,box,rod,bake} from './models.js?v=0.1314.0-dev';
 
 // Constructed casing for the press runway and the dressing on its two lateral
 // crusher heads. View only. Every plate stays on or behind the collision planes:

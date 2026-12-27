@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.911.0-dev';
+const buildVersion='0.1381.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -71,7 +71,10 @@ platforms.push(launchDeck,{x:0,z:-153.75,w:8,d:5.5,h:3.35},...cracked.tiles,aren
 const player = {};
 const practicePark=globalThis.createSlidePark?.(),lands=globalThis.createLands?.();
 const greybox=globalThis.createGreybox?.();
-if(greybox&&typeof spareFleet==='function')greybox.spares=spareFleet(greybox);
+// Guest reaction checks keep the original greybox-only body order and
+// exact support/wall predicates; reuse the conservative player grid.
+if(greybox)greybox.contactFootprints=(x,z)=>crowdContactFootprints(greybox,x,z);
+if(greybox&&typeof spareFleet==='function')greybox.spares=spareFleet(greybox,(cx,cz,rx,rz)=>{const pad=1e-7;return footprintCameraBounds(greybox,cx-rx-pad,cx+rx+pad,cz-rz-pad,cz+rz+pad)});
 const bowlLab=globalThis.createBowlLab?.();
 // v0.430 Audio Lab: an opt-in listening hall east of the practice decks. Its module, manifest and audio are
 // fetched only when the lab is chosen (Jump to > Audio Lab or ?map=audio-lab). This floor lets the player stand
@@ -87,7 +90,21 @@ function openAudioLab(){
 const selector=document.querySelector('#practice');
 const replayRequest=new URLSearchParams(location.search).get('openingReplay');
 const openingReplay=window.parent!==window&&/^[a-z0-9-]{6,60}$/.test(replayRequest||'');
-const isolatedGame=openingReplay;
+const outfitBenchRunner=window.parent===window&&new URLSearchParams(location.search).get('outfitBench')==='1';
+const playMode=(()=>{
+  const q=new URLSearchParams(location.search);
+  if(window.parent===window&&q.get('dev')==='1'&&!outfitBenchRunner)return q.get('playbench');
+})();
+const playHub=playMode==='hub';
+const isolatedGame=openingReplay||outfitBenchRunner||playHub;
+const devAccess=!isolatedGame&&new URLSearchParams(location.search).get('dev')==='1';
+// An explicit preview is unsaved. The layout itself is shared with the saved park.
+const orangePreview=new URLSearchParams(location.search).get('summitlayout')==='wide';
+const summitAscent=!isolatedGame&&greybox?.summitLayout?.wide?globalThis.createSummitAscent?.(greybox,sound,{
+  play:(id,opt)=>globalThis.joelAudio?.wardenCue?.(id,opt),
+  cut:group=>globalThis.joelAudio?.wardenCut?.(group),
+  stop:()=>globalThis.joelAudio?.wardenStop?.(true)
+})??null:null;
 let replayPreview=null,pauseSavePending=false;
 const replayModal=document.querySelector('#opening-replay-modal');
 function openOpeningReplay(){
@@ -279,6 +296,7 @@ function syncVitality(inPark){
   updateHud();
 }
 const chat=document.querySelector('#shop-chat');
+let devCounter=false;
 let speaker=null,lines=[],lineIndex=0,upgradePage='capacity';
 const upgradeMenu=document.querySelector('#upgrades'),upgradeList=['capacity','regen','pulse'];
 let storeBlend=0,storeHeading=0,waitForNeutral=false,storeAxis=false;
@@ -290,11 +308,18 @@ function clearShopInput(){
   cancelPulse();sprinting=running=false;sprintKick=0;
   player.vx=player.vz=0;
 }
+function upgradeStatus(shop){
+  return {
+    capacity:shop.upgraded?'Owned':'Free',
+    regen:shop.regen?'Owned':(devCounter||shop.regenAvailable)?'Free':'Locked',
+    pulse:'Owned'
+  };
+}
 function selectUpgrade(offer,focus=false){
   if(speaker!=='counter'||!upgradeList.includes(offer))return;
   const shop=demo.shop;
   upgradePage=offer;
-  const status={capacity:shop.upgraded?'Owned':'Free',regen:shop.regen?'Owned':shop.regenAvailable?'Free':'Locked',pulse:'Owned'};
+  const status=upgradeStatus(shop);
   for(const id of upgradeList){
     const row=document.querySelector('#page-'+id);
     row.setAttribute('aria-pressed',String(id===offer));
@@ -305,9 +330,9 @@ function selectUpgrade(offer,focus=false){
   claim.textContent=claim.disabled?status[offer]:'Claim free';
   document.querySelector('#up-detail').textContent=offer==='pulse'?'Hold and release to fire a jet. Charge it for a stronger push.':
     offer==='capacity'?shop.upgraded?'Four health segments installed.':'Add a fourth health segment and refill your health.':
-    shop.regenAvailable?'Restore one segment after 5 seconds out of combat, then one every 3 seconds.':'Visit Rivet’s upper terrace store to unlock Health Regen.';
+    status.regen!=='Locked'?'Restore one segment after 5 seconds out of combat, then one every 3 seconds.':'Visit Rivet’s upper terrace store to unlock Health Regen.';
   document.querySelector('#up-guide').textContent=document.body.classList.contains('pad')?'D-pad  ·  Select     Cross  ·  Claim     Circle  ·  Back':
-    matchMedia('(pointer:coarse)').matches?'Tap an upgrade to see details':'W / S  ·  Select     E  ·  Claim     Esc  ·  Back';
+    matchMedia('(pointer:coarse)').matches?'Tap an upgrade to see details':keyWords('W / S  ·  Select     E  ·  Claim     Esc  ·  Back');
   if(focus){
     const row=document.querySelector('#page-'+offer);
     row.focus({preventScroll:true});
@@ -323,7 +348,11 @@ function closeChat(relock=false){
   demo.shop.talking=speaker=null;
   chat.hidden=true;
   if(counter){
-    upgradeMenu.close();clearShopInput();waitForNeutral=true;
+    upgradeMenu.close();
+    if(devCounter){
+      devCounter=false;gamepad.repeat=.28;devUpgrades.focus({preventScroll:true});return;
+    }
+    clearShopInput();waitForNeutral=true;
     if(relock)captureMouse();
   }
 }
@@ -331,6 +360,7 @@ function canTalk(){
   return health&&!scout&&!paused&&!fitting&&!airborne&&!attack&&!slide&&!hero&&!dazed&&flight==='ordinary'&&demo?.shop?.at?.(player);
 }
 function inConversation(){
+  if(devCounter)return devAccess&&paused&&pauseMenu.open&&demo===greybox;
   const near=canTalk();
   return speaker==='Pip'||speaker==='Bolt'?near==='Pip'||near==='Bolt':!!near&&speaker===near;
 }
@@ -350,10 +380,14 @@ function showChat(id){
   const shop=demo.shop;
   speaker=id;lineIndex=0;
   if(id==='counter'){
-    clearShopInput();releaseMouse();storeAxis=true;shop.talking=id;
-    storeHeading=player.y>19?shop.terrace.room.yaw:shop.row[1].angle;
+    storeAxis=true;shop.talking=id;
+    if(!devCounter){
+      clearShopInput();releaseMouse();
+      storeHeading=player.y>19?shop.terrace.room.yaw:shop.row[1].angle;
+    }
     upgradeMenu.showModal();
-    upgradePage=shop.regenAvailable&&!shop.regen&&(shop.upgraded||player.y>19&&shop.terrace.inside(player))?'regen':'capacity';
+    const preferRegen=shop.upgraded||(!devCounter&&player.y>19&&shop.terrace.inside(player));
+    upgradePage=preferRegen&&upgradeStatus(shop).regen==='Free'?'regen':'capacity';
     selectUpgrade(upgradePage,true);return;
   }else if(id==='Rivet'){
     lines=[['Rivet',shop.terraceGreeted?'Come on in!':
@@ -374,8 +408,8 @@ function answerChat(){
     if(++lineIndex<lines.length)showLine();else closeChat();
     return;
   }
-  if(upgradePage==='pulse'||(upgradePage==='regen'?demo.shop.regen||!demo.shop.regenAvailable:demo.shop.upgraded))return;
-  if(!demo.shop.claim(player,upgradePage)){
+  if(upgradeStatus(demo.shop)[upgradePage]!=='Free')return;
+  if(!demo.shop.claim(player,upgradePage,devCounter)){
     document.querySelector('#up-detail').textContent='Couldn’t save your upgrade. Please try again.';
     return;
   }
@@ -401,7 +435,7 @@ function objectiveContext(task,ringHelp){
   if(ringHelp||demo.opening?.playing||demo.bruiser?.fighting||demo.bruiser?.cleanup)return task;
   if(task.includes('Spin the coolant switch'))return 'E · Press or Spin/Pulse the coolant switch';
   if(task.includes('Switch powered')||task.includes('Spin · Switch on the staff gate'))return 'E · Press or Spin/Pulse the staff switch';
-  if(demo.tutorial?.arenaControl?.active&&player.z>=98)return task;
+  if(demo.tutorial?.arenaControl?.active&&player.z>=93)return task;
   if(task==='Palm River · Spin the pump')return 'E / Spin / Pulse · Start Pump 1';
   if(task==='Canyon Passage · Spin the red switch to open the gate')return 'E / Spin / Pulse · Open the gate';
   if(task==='Summit · Walk into the orange slide')return 'Walk into the slide';
@@ -496,9 +530,93 @@ function rideTokens(r){
 // These nodes are fixed in the page; MediaQueryList.matches remains live
 // across orientation and viewport changes without allocating a query per step.
 const collectLandTitle=document.querySelector('#land-title'),collectSplashTitle=document.querySelector('#splash-title');
+// The lossless Canyon-only artwork is 1.9 MB. Warm it on the long Summit
+// ride, with the original PNG retained as a decode/network fallback.
+const canyonTitleArt=collectLandTitle?.querySelector('img');
+let canyonTitleWarmed=false;
+function warmCanyonTitle(){
+  if(!canyonTitleArt||canyonTitleWarmed)return;
+  canyonTitleWarmed=true;
+  canyonTitleArt.addEventListener('error',()=>{if(canyonTitleArt.dataset.fallback)canyonTitleArt.src=canyonTitleArt.dataset.fallback},{once:true});
+  canyonTitleArt.src=canyonTitleArt.dataset.src;
+}
+
 const collectTouchHint=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)');
+// Snacks are transient. Never share a slot or a timer with puzzle cargo.
+const snacks={held:null,drops:[]};
+const foodCounters=['burger','ice cream','drink'].map((kind,i)=>({kind,x:-80+i*11.3}));
+function snackTarget(){
+  if(!demo?.greybox||!demo.active||demo.carrying||demo.transfer||demo.buttonPress||demo.opening?.playing||
+     flight!=='ordinary'||onLadder||grinding||grip||vault||!health||pulse.source)return;
+  const x=player.x-demo.origin,z=player.z;
+  if(snacks.held){
+    const bin=demo.bins.find(b=>Math.abs(player.y-b.y)<.45&&Math.hypot(b.x-player.x,b.z-z)<1.7);
+    if(bin)return {action:'use',label:'Discard '+snacks.held.kind,anchor:bin,bin};
+  }else if(Math.abs(player.y-8)<.28&&z>=-53.81&&z< -52.02){
+    const stall=foodCounters.find(q=>Math.abs(x-q.x)<2.38);
+    if(stall)return {action:'use',label:'Grab '+(stall.kind==='ice cream'?'an ':'a ')+stall.kind,kind:stall.kind,
+      anchor:{x:demo.origin+stall.x,y:8,z:-53.97,promptLift:1.72}};
+  }
+}
+function useSnack(){
+  const q=snackTarget();
+  if(!q||!useOffer?.snack||q.label!==useOffer.label)return false;
+  if(q.bin)dropSnack(q.bin);
+  else snacks.held={kind:q.kind,age:0,bites:0,lift:0};
+  useOffer=null;useChip.hide(performance.now(),true);
+  return true;
+}
+function clearSnacks(){snacks.held=null;snacks.finish=null;snacks.drops.length=0}
+function dropSnack(bin){
+  const f=snacks.held;if(!f)return;
+  snacks.held=null;
+  const a=player.face+.68,start=f.hand||{x:player.x,y:player.y+.72,z:player.z};
+  let end=bin&&{x:bin.x,y:bin.y+.91,z:bin.z};
+  if(!end){
+    // Shorten the throw at solid walls. Query the actual deck only on release.
+    for(const d of [1.58,1.05,.55,0]){
+      const x=player.x+d*Math.sin(a),z=player.z+d*Math.cos(a);
+      if(d&&(!throwRoom(x,player.y+.12,z)||!throwRoom((x+player.x)/2,player.y+.12,(z+player.z)/2)))continue;
+      end=deathFloor(x,z,player.y,7);
+      if(end)break;
+    }
+    if(end)end.y+=f.kind==='drink'?.094:f.kind==='burger'?.127:.074;
+    else end={x:start.x,y:player.y-5,z:start.z,water:true};
+  }
+  const v=bin?4.4:3.25,t=(v+Math.sqrt(Math.max(0,v*v+36*(start.y-end.y))))/18;
+  if(snacks.drops.length>=3)snacks.drops.shift();
+  snacks.drops.push({kind:f.kind,bites:f.bites,start,end,t,age:0,bin:!!bin,life:t+((bin||end.water) ? .12 : 3.2)});
+}
+function tickSnacks(dt){
+  if(!demo?.greybox||!demo.active||!health){clearSnacks();return}
+  if(speaker||fitting||scout||paused)return;
+  for(let i=snacks.drops.length-1;i>=0;i--){
+    const d=snacks.drops[i];if((d.age+=dt)>=d.life)snacks.drops.splice(i,1);
+  }
+  if(snacks.finish){
+    const end=snacks.finish;
+    end.release-=dt;
+    if(end.release<=0||attack||dazed||demo.carrying||demo.transfer||flight!=='ordinary'||onLadder||grip||vault||grinding||demo.sliding||demo.ride||pulse.source||snacks.held)snacks.finish=null;
+  }
+  const f=snacks.held;if(!f)return;
+  if(demo.carrying||demo.transfer||demo.sliding||demo.spares?.rider||demo.palm?.raft?.mounted||demo.ride||demo.launch||demo.transit||
+     demo.wing?.ride||demo.ascent||demo.buttonPress||onLadder||grip||vault||chute||grinding||clawOwnsPlayer()||
+     flight==='float'||flight==='submerged'||flight==='dive'||demo.opening?.playing){dropSnack();return}
+  f.age+=dt;
+  const phase=f.age%3.9;
+  f.lift=smooth((phase-2.61)/.48)*smooth((3.86-phase)/.47);
+  f.bites=Math.floor((f.age+.55)/3.9);
+  if(f.bites>=3){snacks.finish={kind:f.kind,lift:f.lift,release:.32};snacks.held=null}
+}
+
 function collect(dt){
   useOffer=null;
+  if(demo?.club?.inside){
+    if(compassGoal)clearObjectiveHud();
+    const anchor=flight==='ordinary'&&demo.club.deckTarget(player);
+    if(anchor)useOffer={action:'use',label:'Change track',anchor};
+    return;
+  }
   if(labOn){
     const message=audioLab?.hint()||'Loading the Audio Lab…';
     if(hint.textContent!==message)hint.textContent=message;
@@ -517,8 +635,9 @@ function collect(dt){
     const title=demo.greybox?'':(demo.land?(demo.across?'Canyon Passage':'Splash Heights Demo'):'Slide repair')+' · '+demo.count+' / '+(demo.total??demo.coins.length);
     if(score.textContent!==title)score.textContent=title;
     const fleet=demo.spares;
-    const ringHelp=fleet&&(flight==='ordinary'||flight==='float')&&!airborne&&!scout&&!demo.opening?.playing&&(
-      fleet.rider?'Space or Ctrl · Leave raft':fleet.nearest(player,waterClock,flight==='float')?'E · Board raft':null);
+    const ringEligible=fleet&&(flight==='ordinary'||flight==='float')&&!airborne&&!scout&&!demo.opening?.playing;
+    const nearbyRing=ringEligible&&!fleet.rider?fleet.nearest(player,waterClock,flight==='float'):null;
+    const ringHelp=ringEligible&&(fleet.rider?'Space or Ctrl · Leave raft':nearbyRing?'E · Board raft':null);
     objectiveHud();
     const goal=ringHelp||demo.opening?.playing?null:demo.objective(player);
     let task=objectiveContext(ringHelp||(goal?goal[0]:'Space · Skip'),ringHelp);
@@ -540,10 +659,29 @@ function collect(dt){
           offer={action:'use',label:'Take the short cable',ready:true,anchor,rest:''};
         }
       }
+      if(!offer?.ready&&!shopTarget&&!ringHelp){
+        const snack=snackTarget();
+        if(snack)offer={...snack,ready:true,snack:true,rest:''};
+      }
+      if(demo.summitAscent&&!demo.carrying&&!snacks.held)offer=demo.summitAscent.offer(player)??offer;
       if(offer){
         if(offer.ready){
           const merchant=shopTarget&&shopTarget!=='counter'?demo.shop?.merchants?.find(m=>m.name===shopTarget):null;
-          if(merchant)offer.anchor={x:demo.origin+merchant.x,y:merchant.y??player.y,z:merchant.z};
+          if(nearbyRing&&ringHelp==='E · Board raft'){
+            // The board action and glyph refer to the same selected ring.
+            offer.ring=nearbyRing;
+            const q=fleet.position(nearbyRing,waterClock);
+            offer.anchor={x:demo.origin+q.x,y:q.y,z:q.z,promptLift:.75};
+          }else if(merchant){
+            const q=merchant.pose?.()||merchant;
+            offer.anchor={x:demo.origin+q.x,y:q.y??player.y,z:q.z,promptLift:1.75};
+          }else if(shopTarget==='counter'){
+            const upper=demo.shop.terrace?.open(player)&&demo.shop.terrace.inside(player);
+            const q=upper?demo.shop.terrace.point(0,-3.32):demo.shop.row[1].point(0,-4.57);
+            offer.anchor={x:demo.origin+(upper?q.x:q[0]),y:upper?20:8,z:upper?q.z:q[1],promptLift:upper?1.75:2.0};
+          }else if(offer.label==='Change outfit'&&demo.shop?.target){
+            offer.anchor={...demo.shop.target,y:player.y,promptLift:.65};
+          }
           useOffer=offer;
         }
         if(task)task=offer.rest;
@@ -554,6 +692,8 @@ function collect(dt){
       const titleCard=collectLandTitle,splashCard=collectSplashTitle;
       if(titleCard){
         const show=demo.arrival>0&&demo.banner==='canyon';
+        if(show||!demo.greybox||demo.sliding?.orange||demo.parkSave?.testing==='orange')warmCanyonTitle();
+
         if(show&&titleCard.hidden)titleCard.setAttribute('data-park',demo.greybox?'greybox':'legacy');
         if(titleCard.hidden===show)titleCard.hidden=!show;
       }
@@ -567,7 +707,7 @@ function collect(dt){
     // Keep task internally for offer selection and leave lab/practice alone.
     if(demo.land){if(hint.textContent)hint.textContent='';return}
     const device=promptDevice();
-    let message=!['keyboard','touch'].includes(device)?padWords(task):device==='touch'?
+    let message=!['keyboard','touch'].includes(device)?padWords(task):device==='keyboard'?keyWords(task):device==='touch'?
       task.replace('WASD','Stick').replaceAll('Ctrl','Dive').replaceAll('Space','Jump').replace('F · Spin','Spin').replace('Hold Shift','Hold Dash').replace('Shift','Dash').replace(/\bE\b/g,'Use'):task;
     if(hint.textContent!==message)hint.textContent=message;
     return;
@@ -612,7 +752,8 @@ function collect(dt){
     player.z< -121?'Space jumps off the rail':
     player.z< -103?'Ctrl to slide · Hold forward':null;
   let message=tip&&next?tip:!next?'All coins collected!':(next.move||'Next coin')+' · '+Math.ceil(nearest)+' m';
-  if(!['keyboard','touch'].includes(promptDevice()))message=padWords(message);
+  if(promptDevice()==='keyboard')message=keyWords(message);
+  else if(promptDevice()!=='touch')message=padWords(message);
   if(hint.textContent!==message)hint.textContent=message;
 }
 // Only ordinary pursuers use this leash. Escorts and stationary throwers
@@ -714,17 +855,27 @@ function calledGroup(){
   const evac=greybox.evac;
   if(plazaCall.reset!==resetId)plazaCall={group:-1,at:0,reset:resetId};
   if(greybox.opening?.playing||!greybox.inPlaza(player))return -1;
-  const left=greybox.starters.filter(e=>evac.remaining(e));
-  if(left.some(e=>e.group===plazaCall.group))return plazaCall.group;
-  if(plazaCall.group>=0){plazaCall.group=-1;plazaCall.at=waterClock+.6}
-  const chasing=left.filter(e=>e.hunting&&!e.dead);
-  if(!chasing.length&&waterClock<plazaCall.at)return -1;
-  let best=Infinity;
-  for(const e of chasing.length?chasing:left){
+  return chooseCalledGroup(greybox.starters,evac,plazaCall,player,waterClock);
+}
+// Keep the live call without allocating two filtered arrays.
+// If the existing call survives, the other distances are irrelevant.
+function chooseCalledGroup(starters,evac,call,player,clock){
+  for(const e of starters)if(e.group===call.group&&evac.remaining(e))return call.group;
+  let anyChasing=false,bestAny=Infinity,bestChasing=Infinity,nearest=-1,nearestChasing=-1;
+  for(const e of starters){
+    if(!evac.remaining(e))continue;
     const x=e.dead?e.home.x+e.dx:e.x,z=e.dead?e.home.z+e.lane:e.z,gap=(player.x-x)**2+(player.z-z)**2;
-    if(gap<best){best=gap;plazaCall.group=e.group}
+    if(gap<bestAny){bestAny=gap;nearest=e.group}
+    if(e.hunting&&!e.dead){
+      anyChasing=true;
+      if(gap<bestChasing){bestChasing=gap;nearestChasing=e.group}
+    }
   }
-  return plazaCall.group;
+  if(call.group>=0){call.group=-1;call.at=clock+.6}
+  if(!anyChasing&&clock<call.at)return -1;
+  const next=anyChasing?nearestChasing:nearest;
+  if(next>=0)call.group=next;
+  return call.group;
 }
 
 function updatePlazaStarter(e,dt,pack){
@@ -806,17 +957,18 @@ function updatePlazaStarter(e,dt,pack){
   if(e.alert)return;
   const stride=Math.min(distance,dt*(e.hunting?starterPace[e.kind]??5.1:3.05));
   let nx=e.x+dx*stride/distance,nz=e.z+dz*stride/distance;
+  let sideClear=false;
   if(e.hunting&&!next&&range>1.3){
     // Pass on open ground, with a deterministic choice of side. Narrow
     // walkways continue to use the same fitted route and step clearance.
-    const neighbor=greybox.starters.find(q=>q!==e&&!q.dead&&Math.hypot(q.x-nx,q.z-nz)<1.06);
+    const neighbor=greybox.starters.find(q=>q!==e&&!q.dead&&Math.abs(q.x-nx)<=1.06&&Math.abs(q.z-nz)<=1.06&&Math.hypot(q.x-nx,q.z-nz)<1.06);
     if(neighbor){
       const side=(e.group-neighbor.group||e.bit-neighbor.bit)<0?-1:1;
       const x=nx+side*dz/distance*dt*1.45,z=nz-side*dx/distance*dt*1.45;
-      if(walk(e.x,e.z,x,z)){nx=x;nz=z}
+      if(walk(e.x,e.z,x,z)){nx=x;nz=z;sideClear=true}
     }
   }
-  if(!walk(e.x,e.z,nx,nz)){
+  if(!sideClear&&!walk(e.x,e.z,nx,nz)){
     if(e.returning&&waterClock>=evac.nextRoute){
       if(route(e,{x:homeX,z:homeZ},'return'))evac.nextRoute=waterClock+.095;
     }else if(e.hunting&&e.starterIndirect)e.goal=null;
@@ -826,12 +978,13 @@ function updatePlazaStarter(e,dt,pack){
 }
 
 function updateEnemies(dt){
-  const starters=dt&&greybox.active&&greybox.evac.startersPending?{
-    regroup:greybox.inPlaza(player)&&greybox.evac.lastStand(),
-    called:calledGroup(),
-    hunting:greybox.starters.filter(e=>e.hunting&&!e.dead).length,
-    special:greybox.starters.filter(e=>e.hunting&&!e.dead&&specialStarter(e)).length
-  }:null;
+  let starters=null;
+  if(dt&&greybox.active&&greybox.evac.startersPending){
+    starters={regroup:greybox.inPlaza(player)&&greybox.evac.lastStand(),called:calledGroup(),hunting:0,special:0};
+    for(const e of greybox.starters)if(e.hunting&&!e.dead){
+      starters.hunting++;if(specialStarter(e))starters.special++;
+    }
+  }
   const roster=greybox?.active&&greybox.roster;
   if(roster&&dt)roster.tick(dt,rosterEnv);
   for(const e of enemies){
@@ -861,7 +1014,7 @@ function updateEnemies(dt){
         if(t>=1){
           if(!greybox.bruiser.clearPad(e.x,e.z,true)||
             greybox.bruiser.hits<3&&Math.hypot(e.x-greybox.origin-greybox.bruiser.x,e.z-greybox.bruiser.z)<2.9||
-            enemies.some(q=>q!==e&&!q.dead&&Math.hypot(q.x-e.x,q.z-e.z)<1.25)){
+            enemies.some(q=>q!==e&&!q.dead&&Math.abs(q.x-e.x)<=1.25&&Math.abs(q.z-e.z)<=1.25&&Math.hypot(q.x-e.x,q.z-e.z)<1.25)){
             if(!greybox.bruiser.redeploy(e,player))e.dropAge=.15;continue;
           }
           e.entering=false;e.safeUntil=waterClock+.95;e.stun=.26;sound('scrubGrip');
@@ -977,6 +1130,7 @@ function clearTouchCombos(){touchSpinUntil=touchCrouchUntil=0;touchChargedJump=f
 function setTouchSprint(on){touchSprint=!!on;touchSprintKick=!!on;touchSprintStarted=false;const b=document.querySelector('.controls [data-key=ShiftLeft]');if(b){b.toggleAttribute('data-latched',touchSprint);b.setAttribute('aria-pressed',String(touchSprint))}}
 
 function daze(duration=.55){
+  slideHold=null;
   clearTouchCombos();setTouchSprint(false);
   if(!overheated||attack)globalThis.joelAudio?.rotor?.('cancel');
   tumble=duration===tumbleDuration;
@@ -1010,13 +1164,15 @@ function updateAttack(dt){
 }
 function crawlerLock(){return demo?.active&&demo.greybox&&demo.works.chase?.holding&&health}
 function spinAttack(){
+  if(demo?.summitAscent?.cinematic?.active)return;
   if(crawlerLock()){demo.works.chase.escape();return}
   if(demo?.opening?.playing||demo?.canopy?.intro)return;
   if(demo?.wing?.ride||demo?.transfer||demo?.carrying||demo?.ascent||demo?.ride||demo?.launch)return;
   if(dazed||hero||chute||flight==='dive'||throwCounter)return;
   if(!health||attack>0||grip||vault||flight==='submerged')return;
-  touchSpinUntil=0;
+  slideHold=null;touchSpinUntil=0;
   demo?.finishPress?.();
+  dropSnack();
   npcSpinId++;
   rotorTime=spinHeld=extraTurns=0;overheated=false;attack=spinDuration;if(!globalThis.joelAudio?.rotor?.('start'))sound('spin');
 }
@@ -1026,10 +1182,19 @@ function strike(force){
 }
 function damage(x,z){
   if(protection>0||!health||clawOwnsPlayer())return;
+  if(demo?.club?.inside&&demo.club.clear)return;
   // A committed Works fall ends on the machinery. Nothing else may take the last heart on the way down.
   if(health===1&&demo?.greybox&&demo.works.perimeter?.fall&&!demo.works.perimeter.fall.hit)return;
   regenWait=5;rechargeFlash=0;
+  dropSnack();demo?.summitAscent?.drop();
   cancelPulse();pulse.kick=0;health--;sound('hurt');globalThis.joelAudio?.pain?.();protection=1.5;
+  // Stay in the flume. The seat owns position and the next input, including
+  // on the last heart where the normal death screen will offer Retry.
+  if(demo?.sliding?.escape){
+    demo.sliding.daze=.6;
+    updateHud();strike(.75);splash(1,player.y);
+    return;
+  }
   if(demo?.greybox&&demo.carrying){
     const ground=demo.carrying==='battery'&&throwGround(player.x,player.z,player.y);
     demo.dropOnDamage(player,ground);
@@ -1039,6 +1204,7 @@ function damage(x,z){
   const dx=player.x-x,dz=player.z-z,d=Math.hypot(dx,dz);
   player.vx=5*dx/Math.max(.01,d);
   player.vz=d<.01?5:5*dz/d;
+  if(demo?.club?.mode==='fight')demo.club.limitRecoil(player);
 }
 function defeat(e,spun=false,impactYaw=null){
   if(e.dead)return;
@@ -1068,7 +1234,7 @@ const pulse={source:null,held:0,lock:0,shot:null,kick:0,airUsed:false,hover:0,wa
 const pulseShove=new Map();
 const pulseCue=(cue,q=0)=>globalThis.joelAudio?.pulse?.(cue,q);
 function canPulse(){
-  return !paused&&!fitting&&!speaker&&!gamepad.away&&!document.hidden&&
+  return !paused&&!fitting&&!speaker&&!outfitBenchRunner&&!gamepad.away&&!document.hidden&&
     !replayPreview&&!replayLeaving&&(!openingReplay||replayStarted)&&!labOn&&!scout&&!padInTransit()&&
     !grinding&&!onLadder&&!chute&&!grip&&!vault&&!demo?.ascent&&!demo?.carrying&&!demo?.opening?.assembled&&
     !scrubFramesDrop()&&!slide&&!skim&&flight!=='dive'&&flight!=='hurt';
@@ -1114,7 +1280,7 @@ function pulseWall(a,dx,dy,dz,max,r,blocks=platforms,impact=null){
     }
   }
   test(wall);
-  for(const b of blocks){
+  for(const b of blocks===platforms?pulseCandidates(a.x,a.z,max*Math.abs(dx)+r,max*Math.abs(dz)+r):blocks){
     const before=limit;
     test(b);
     if(impact&&before>limit)impact.first=b;
@@ -1164,9 +1330,52 @@ function releasePulse(source){
 }
 // Use the local surface profile, including decks over water. An empty drop
 // is not water. The pulse may not retire a bot just because a path ends.
+let pulseGridDisabled=false;
 function pulseRegion(x,z,r){
-  return platforms.filter(b=>!b.broken&&Math.abs(b.x-x)<r+(b.w/2||b.radius||0)&&
+  const allowed=pulseCandidates(x,z,r,r);
+  return allowed.filter(b=>!b.broken&&Math.abs(b.x-x)<r+(b.w/2||b.radius||0)&&
     Math.abs(b.z-z)<r+(b.d/2||b.radius||0));
+}
+function pulseCandidates(x,z,rx,rz){
+  if(pulseGridDisabled)return platforms;
+  try{return pulseIndexed(x,z,rx,rz)}catch(error){
+    pulseGridDisabled=true;console.warn('Pulse grid unavailable; using original bodies',error);return platforms;
+  }
+}
+function pulseIndexed(x,z,rx,rz){
+  if(pulseGridDisabled||!demo?.greybox||footprintMode!=='grid'||footprintFailed||
+    ![x,z,rx,rz].every(Number.isFinite)||rx<0||rz<0)return platforms;
+  const special=demo.entryHeadlandFit?.wall;
+  if(footprintDirty||!footprintGrid||footprintGrid.reset!==resetId||footprintGrid.count!==platforms.length||footprintGrid.special!==special)footprintGrid=buildFootprintGrid(special);
+  // The wall solver adds the body radius before travel. Expand the query
+  // slightly so floating-point reassociation at exact edges cannot omit a hit.
+  const pad=1e-7+Number.EPSILON*8*Math.max(Math.abs(x),Math.abs(z),rx,rz);
+  rx+=pad;rz+=pad;
+  const G=footprintGrid,u0=Math.floor((x-rx)/footprintCell),u1=Math.floor((x+rx)/footprintCell),
+    v0=Math.floor((z-rz)/footprintCell),v1=Math.floor((z+rz)/footprintCell);
+  if(![u0,u1,v0,v1].every(Number.isSafeInteger)||(u1-u0+1)*(v1-v0+1)>64)return platforms;
+  const marks=G.pulseMarks??=new Uint32Array(platforms.length),id=G.pulseStamp=(G.pulseStamp||0)+1;
+  if(id>=0xffffffff){marks.fill(0);G.pulseStamp=0;return platforms}
+  // The wall solver uses radius when a dimension is zero. Include such
+  // unusual static bodies independently, alongside all dynamic bodies.
+  const extras=G.pulseExtras??=G.fixed.filter(({b})=>b.radius&&(!b.w||!b.d)).map(({i})=>i);
+  const indices=[];
+  const possible=b=>!(Math.abs(b.x-x)>rx+(b.w/2||b.radius||0)||Math.abs(b.z-z)>rz+(b.d/2||b.radius||0));
+  const include=k=>{if(marks[k]===id)return;marks[k]=id;if(possible(platforms[k]))indices.push(k)};
+  for(const k of G.fresh)include(k);
+  for(const k of extras)include(k);
+  for(let u=u0;u<=u1;u++)for(let v=v0;v<=v1;v++){const list=G.bins.get(u+','+v);if(list)for(const k of list)include(k)}
+  indices.sort((a,b)=>a-b);const result=indices.map(k=>platforms[k]);
+  // Check ordered candidate membership against the original body array
+  // after each rebuild and periodically in normal play. Fail open immediately.
+  const check=G.pulseChecks=(G.pulseChecks||0)+1;
+  if(footprintAudit||check<=4||check%120===0){
+    const original=platforms.filter(possible);
+    if(original.length!==result.length||original.some((b,i)=>b!==result[i])){
+      pulseGridDisabled=true;console.warn('Pulse grid mismatch; using original bodies');return platforms;
+    }
+  }
+  return result;
 }
 function pulseBed(blocks,x,z,ceiling){
   let h=-Infinity;
@@ -1259,6 +1468,7 @@ function lethalEnemyDepth(body,surface,support){
 }
 function submergedEnemySurface(e){
   if(enemySwims(e)||!Number.isFinite(e.x+e.y+e.z))return null;
+  if(demo?.greybox&&demo.enemyWaterPossible&&!demo.enemyWaterPossible(e))return null;
   const body=pulsePool(e.x,e.y,e.z);
   if(!body)return null;
   const surface=pulseLevel(body,e.x,e.z);
@@ -1297,7 +1507,8 @@ function staggerPulse(e,dt){
     endShove(e);return false;
   }
   const t=f.age,push=1-(1-Math.min(1,t/f.pushTime))**3;
-  e.x=f.x+push*f.dx;e.z=f.z+push*f.dz;
+  if(e.club)greybox.club.pushCrew(e,f,push);
+  else{e.x=f.x+push*f.dx;e.z=f.z+push*f.dz}
   const turn=Math.atan2(Math.sin(f.face-f.heading),Math.cos(f.face-f.heading));
   e.heading=f.heading+turn*smooth(t/.16);
   if(f.sink){
@@ -1309,7 +1520,7 @@ function staggerPulse(e,dt){
     }
     return true;
   }
-  e.y=f.y+push*(f.ground-f.y);
+  if(!e.club)e.y=f.y+push*(f.ground-f.y);
   if(updateWaterDefeat(e))return true;
   if(t<f.duration)return true;
   // Patrol motion is parametric. Walk the actor back to its interrupted
@@ -1663,6 +1874,13 @@ function advancePulse(dt){
 
 function spinHits(){
   if(attack<.045)return;
+  if(demo?.club?.vulnerable&&health&&!corkscrew&&attack<spinDuration-.045&&demo.club.spin(player)){
+    strike(1);puff();protection=Math.max(protection,1.15);
+    const yaw=demo.club.site.angle;
+    player.vx=5*Math.sin(yaw);player.vz=5*Math.cos(yaw);kickTime=.27;
+    launch(5.6,'rebound');finishTwist();
+    return;
+  }
   if(demo?.active&&attack<spinDuration-.045)demo.spin(player);
   for(const e of enemies){
     if(e.escortGun?.active)e.escortGun.spin(player);
@@ -1731,9 +1949,12 @@ function throwRoom(x,y,z,solids){
   return !hits(wall)&&!footprintCandidates(x,z,demo.entryHeadlandFit?.wall).some(hits);
 }
 function throwGround(x,z,y,local=platforms,solids){
+  if(local===platforms&&solids===undefined)local=localProbeFootprints(x,z);
   let floor=null;
   for(const b of local){
-    if(b.broken||b.car!==undefined||!inBounds(b,x,z,-.19))continue;
+    // Plain platforms outside the bounded landing height cannot qualify.
+    // Retain original shaped-height and clearance/water checks.
+    if(b.broken||b.car!==undefined||(!b.topAt&&(b.h>y+.45||b.h<y-1.55||floor!==null&&b.h<floor))||!inBounds(b,x,z,-.19))continue;
     const top=b.topAt?b.topAt(x,z):b.h;
     // Canopy escorts step out above the dry bed. A bounded drop to an
     // actual dry surface is safe; a ledge, water or deep void is not.
@@ -2001,7 +2222,8 @@ function ladderStep(p,mx,mz,dt){
     // Walkers and swimmers (a ladder out of the water) can grab on.
     // The gap's surface spring may settle with a tiny positive residual.
     // Accept a settled swimmer at either wall without grabbing during a jump.
-    const settled=flight==='float'&&demo.greybox&&basin()===demo.water&&p.vy<.001;
+    const settled=flight==='float'&&demo.greybox&&p.vy<.001&&
+      (basin()===demo.water||summitAscent&&basin()===summitAscent.pool);
     if(flight!=='ordinary'&&flight!=='float'||demo.carrying||p.vy>0&&!settled)return false;
     const found=demo.ladders.find(l=>{
       const dx=p.x-l.x,dz=p.z-l.z,out=dx*l.nx+dz*l.nz,side=Math.abs(-dx*l.nz+dz*l.nx);
@@ -2093,6 +2315,7 @@ function refreshMoves(){
   lastWall=null;
 }
 function resetMoves(){
+  slideHold=null;
   clearTouchCombos();setTouchSprint(false);
   refreshMoves();
   chargedLaunch=mega=sprinting=false;
@@ -2123,6 +2346,7 @@ function exhaust(direction,force=1){
 // Photo Flight's key release cannot change the kind of exhaust.
 let combinedBoost=false;
 function launch(speed,kind,sfx){
+  slideHold=null;
   // The same bank can be reached while swimming or standing on the
   // shelf as a wave passes. A fall from the deck never arms a pull-up.
   waveHop=kind==='ordinary'&&!airborne&&demo?.greybox&&basin()===demo.wave;
@@ -2146,8 +2370,8 @@ function wallJump(){
   launch(9.8,'kick');
 }
 function nearLanding(){
-  return player.vy<0&&platforms.some(b=>!b.broken&&inBounds(b,player.x,player.z)&&
-    player.y>=b.h&&player.y-b.h<.6);
+  return player.vy<0&&localProbeFootprints(player.x,player.z).some(b=>!b.broken&&player.y>=b.h&&player.y-b.h<.6&&
+    inBounds(b,player.x,player.z));
 }
 function jumpInput(fromTouch=false){
   if(throwCounter)return;
@@ -2214,8 +2438,19 @@ function startDash(fromPad=false){
   player.vz=Math.cos(player.face)*13;
 }
 function ctrlHeld(){return keys.has('ControlLeft')||keys.has('ControlRight')}
+// Only a continuous Dive press through a ground slide can override the speed gate.
+let slideHold=null;
+function canHoldSlide(){
+  return ctrlHeld()&&!airborne&&flight==='ordinary'&&!grinding&&!skim&&!chute&&!onLadder&&
+    !grip&&!vault&&!attack&&!demo?.carrying&&!demo?.palm?.raft?.mounted&&!demo?.spares?.rider&&!padInTransit();
+}
 function crouching(){
-  return !demo?.carrying&&!chute&&ctrlHeld()&&!airborne&&!grinding&&!slide&&flight==='ordinary'&&Math.hypot(player.vx,player.vz)<.65;
+  return !demo?.carrying&&!chute&&ctrlHeld()&&!airborne&&!grinding&&!slide&&flight==='ordinary'&&
+    (Math.hypot(player.vx,player.vz)<.65||slideHold==='crouch'&&canHoldSlide());
+}
+function ridingGantry(){
+  const c=demo?.active&&demo.greybox&&demo.works.perimeter.carriage;
+  return c&&Math.abs(c.v)>.1&&demo.aboard(player,c)?c:null;
 }
 function startDive(fromPad=false,fromTouch=false){
   if(demo?.carrying)return;
@@ -2229,8 +2464,12 @@ function startDive(fromPad=false,fromTouch=false){
     if(!wet&&!airborne)return;
   }
   if(!airborne&&flight==='ordinary'&&!grinding&&slide<=0){
-    if(Math.hypot(player.vx,player.vz)<.65&&!stick.x&&!stick.z&&!padMoving()&&
+    // The moving deck supplies forward motion even with the stick centred.
+    const ride=ridingGantry();
+    if(!ride&&Math.hypot(player.vx,player.vz)<.65&&!stick.x&&!stick.z&&!padMoving()&&
       !['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].some(k=>keys.has(k)))return;
+    slideHold='slide';
+    if(ride){player.face=ride.v>0?0:Math.PI;slide=.83;sound('skim');puff();return}
     if(fromPad&&padMoving())player.face=aimPad();
     slide=.83;sound('skim');
     const speed=Math.max(9,Math.hypot(player.vx,player.vz)+1.3);
@@ -2258,6 +2497,14 @@ distanceSlider.oninput=()=>{
   document.querySelector('#distance-value').textContent=cameraDistance.toFixed(1);
 };
 distanceSlider.onchange=()=>{if(!pauseMenu.open)distanceSlider.blur()};
+const framingSlider=document.querySelector('#framing'),framingValue=document.querySelector('#framing-value');
+let cameraFraming=8;const framingStore='joelbot.cameraFraming';
+try{const saved=localStorage.getItem(framingStore);if(saved!==null&&Number.isFinite(Number(saved)))cameraFraming=Math.max(-20,Math.min(20,Number(saved)))}catch{}
+function labelFraming(){
+  framingSlider.value=cameraFraming;framingValue.textContent=cameraFraming===0?'Centered':Math.abs(cameraFraming)+'% '+(cameraFraming>0?'lower':'higher');
+}
+if(framingSlider){labelFraming();framingSlider.oninput=()=>{cameraFraming=Math.max(-20,Math.min(20,Number(framingSlider.value)||0));labelFraming();try{localStorage.setItem(framingStore,String(cameraFraming))}catch{}};framingSlider.onchange=()=>{if(!pauseMenu.open)framingSlider.blur()}}
+
 let pitch, targetPitch;
 let manualLook=0;
 const stick={id:null,x:0,z:0},pad=document.querySelector('#stick'),padMove={x:0,z:0};
@@ -2265,7 +2512,8 @@ function horizontal(){return stick.x+padMove.x+Number(keys.has('KeyD')||keys.has
 function vertical(){return stick.z+padMove.z+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))}
 // One pointer owns a hold until it ends, even outside the original target.
 // Window listeners also handle WebKit losing the ability to capture on down.
-const fingers=new Map(),physicalKeys=new Set();
+// physicalKeys: held key or mouse button -> the action token it pressed, so a release always matches its press.
+const fingers=new Map(),physicalKeys=new Map();
 let swipe=null;
 const followButton=document.querySelector('#touch-follow');
 let followTouch=true;
@@ -2443,7 +2691,12 @@ function scoutStep(dt){
   const fx=-Math.sin(s.yaw)*cp,fy=Math.sin(s.pitch),fz=-Math.cos(s.yaw)*cp,rx=Math.cos(s.yaw),rz=-Math.sin(s.yaw);
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
-function reset(area=false){
+function reset(area=false,djStart=false){
+  const retryClub=djStart||!!(deathRun&&area==='greybox'&&demo===greybox&&demo?.club?.checkpoint);
+  if(greybox?.club.inside&&area!=='greybox')greybox.shop.arcade.reset(false);
+  clubScope(retryClub);
+  document.body.classList.remove("warden-cinematic");
+  clearSnacks();
   endDeath();endKnock();
   finale?.cancel();
   clearTouches();
@@ -2472,8 +2725,10 @@ function reset(area=false){
   for(const id of ['#land-title','#splash-title']){
     const card=document.querySelector(id);if(card)card.hidden=true;
   }
-  if(demo?.land&&area!== (demo.greybox?'greybox':'park'))demo.parkSave.save();
+  if(!djStart&&demo?.land&&area!== (demo.greybox?'greybox':'park'))demo.parkSave.save();
   if(area!=='greybox')greybox?.parkSave.resumeSave();
+  syncWardrobe();
+  secretBanner.hidden=true;
   syncVitality(area==='greybox');
   selector.value=area==='greybox'&&greybox.parkSave.testing?'skip:'+greybox.parkSave.testing:
     area==='park'||area==='greybox'||area==='thrower'||area==='chase'||(typeof area==='string'&&area.startsWith('boss-'))?area:'';
@@ -2494,8 +2749,9 @@ function reset(area=false){
   if(demo)demo.active=false;
   demo=area==='greybox'?greybox:area==='park'?lands:practicePark;
   // Only a retry on the same map is a defeat. Loading or travelling back keeps every bot as it was.
-  if(greybox)greybox.roster.fell=retried;
-  demo?.reset(player,area==='demo'||area==='park'||area==='greybox');
+  if(greybox)greybox.roster.fell=retried&&!retryClub;
+  demo?.reset(player,area==='demo'||area==='park'||area==='greybox',retryClub);
+  if(demo===greybox&&summitAscent&&summitAscent.reached<4)resetAscentLook();
   if(demo?.active)score.textContent=demo.greybox?'':demo.land?'Splash Heights Demo':'Slide repair';
   if(area===true){player.y=dock.h;player.z=dock.z}
   if(area==='walls')Object.assign(player,{x:-9.1,z:1});
@@ -2517,8 +2773,11 @@ function reset(area=false){
   resetMoves();dust.length=0;
   plunge=null;drops.length=0;ripples.length=0;
   cx=player.x; cy=player.y+.85; cz=player.z; angle=targetAngle=area==='incline'?Math.PI:0;
+  if(retryClub)angle=targetAngle=demo.club.site.angle;
   if(demo?.active&&demo.tutorial?.arenaControl.active&&player.z>=98){
-    angle=targetAngle=Math.PI/2;player.face=-Math.PI/2;
+    // West along the training arm, or north through the arena from its checkpoint.
+    const north=demo.tutorial.arenaControl.entered;
+    angle=targetAngle=north?0:Math.PI/2;player.face=north?Math.PI:-Math.PI/2;
   }
   if(labIndex>=0&&bowlLab){
     bowlLab.active=true;
@@ -2556,13 +2815,44 @@ function resize(){
 const outfitKey='joelbot.outfit.v1';
 function loadOutfit(){
   const value={head:0,torso:0,feet:0};
+  if(outfitBenchRunner)return value;
   try{
     const raw=JSON.parse(localStorage.getItem(outfitKey));
-    for(const k of Object.keys(value))if(Number.isInteger(raw?.[k])&&raw[k]>=1&&raw[k]<=(k==='torso'?7:6))value[k]=raw[k];
+    for(const k of Object.keys(value))if(Number.isInteger(raw?.[k])&&raw[k]>=1&&raw[k]<=(k==='torso'?8:6))value[k]=raw[k];
   }catch{}
   return value;
 }
 let equipped=loadOutfit(),outfit=equipped,fitting=false,wardrobe,fitAmount=0;
+const secretBanner=document.querySelector('#secret-banner');
+function discoOwned(){return !isolatedGame&&!!greybox?.discoGroove?.found}
+function showDiscoReward(club){
+  // Only live third contact runs the finale. Restore and retry enter dance
+  // directly. Follow its clock so a pause can't eat the announcement.
+  const age=club.cheer-club.finale.victory;
+  const show=club.inside&&club.mode==='finale'&&age>=0&&age<3.1&&discoOwned();
+  if(show){
+    if(secretBanner.hidden)secretBanner.hidden=false;
+    if(age>2.85)secretBanner.style.opacity=String((3.1-age)/.25);
+    else if(secretBanner.style.opacity)secretBanner.style.opacity='';
+  }else if(!secretBanner.hidden)secretBanner.hidden=true;
+}
+let parkedOutfit=null;
+function saveOutfit(value){
+  equipped=value;
+  if(!isolatedGame&&!parkedOutfit)try{localStorage.setItem(outfitKey,JSON.stringify(value))}catch{}
+}
+function syncWardrobe(){
+  // A practice checkpoint masks a real reward. Preserve its selection even
+  // if the player applies something else while the real run is parked.
+  const testing=isolatedGame||greybox?.parkSave.testing;
+  if(parkedOutfit&&!testing){equipped=parkedOutfit;parkedOutfit=null}
+  if(equipped.torso===8&&!discoOwned()){
+    // Retire a previous run's selection so a new win never auto-equips it.
+    if(testing)parkedOutfit=equipped;
+    saveOutfit({...equipped,torso:0});
+  }
+  outfit=equipped;
+}
 let costumeUse=0,lastCostumeUse=0;
 function releaseWardrobeInputs(){
   physicalKeys.clear();keys.clear();padReleaseAll();clearTouches();endLook();
@@ -2570,10 +2860,7 @@ function releaseWardrobeInputs(){
 }
 function openWardrobe(){
   wardrobe??=wardrobeUI(value=>{outfit=value},value=>{
-    if(value){
-      equipped=value;
-      if(!isolatedGame)try{localStorage.setItem(outfitKey,JSON.stringify(value))}catch{}
-    }
+    if(value)saveOutfit(value);
     outfit=equipped;
     const down=new Set(gamepad.down);
     releaseWardrobeInputs();gamepad.down=down;
@@ -2584,11 +2871,13 @@ function openWardrobe(){
   player.vx=player.vz=0;sprinting=false;
   releaseMouse();
   document.body.classList.add('fitting');
-  wardrobe.open(equipped);
+  wardrobe.open(outfit,discoOwned());
+  const guide=document.querySelector('#wardrobe .guide');
+  if(guide)guide.textContent='↑ ↓ Slot   ← → Item   Enter / E / A Apply   '+(JoelBindings.keyNames('pause')[0])+' / B Back';
 }
 function press(key,fromTouch=false){
   if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling)return;
-  if(finale?.active)return;
+  if(outfitBenchRunner||finale?.active||demo?.summitAscent?.cinematic?.active)return;
   // E can return without entering the held-key set: consume its edge for visuals too.
   if(key==='KeyE')costumeUse++;
   if(openingReplay&&(!replayStarted||replayLeaving||key==='KeyP'))return;
@@ -2641,17 +2930,26 @@ function press(key,fromTouch=false){
     demo.basinShot=0;
     if(key==='Space')return;
   }
-  if(key==='KeyP'){reset(true);return}
+  if(key==='KeyP'){
+    // Keep the legacy practice jump elsewhere. The bank and climb own retries.
+    const summit=demo===greybox&&summitAscent&&(summitAscent.ownsRetry||greybox.parkSave.stop==='bank');
+    reset(summit?'greybox':true);return;
+  }
   if(demo?.ride&&key==='Space'){demo.jumpGap();return}
   if((demo?.wing?.ride||demo?.ride||demo?.launch)&&!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(key))return;
   if(demo?.active&&key==='KeyE'){
+    if(demo.club?.inside){
+      if(!airborne&&!attack&&!slide&&!hero&&!dazed&&!demo.transfer&&flight==='ordinary')demo.club.useDeck(player);
+      return;
+    }
     if(speaker){answerChat();return}
     const target=canTalk();
     if(target){showChat(target);return}
     if(!airborne&&!attack&&!slide&&!hero&&!dazed){
+      if(demo.summitAscent&&!demo.carrying&&!snacks.held&&demo.summitAscent.use(player))return;
       if((flight==='ordinary'||flight==='float')&&demo.spares?.board(player,waterClock,flight==='float'))return;
       if(demo.shop?.near(player)&&!demo.carrying&&!demo.transfer&&flight==='ordinary')openWardrobe();
-      else demo.interact(player);
+      else if(!useSnack())demo.interact(player);
     }
     return;
   }
@@ -2669,23 +2967,26 @@ function press(key,fromTouch=false){
   if((key==='ControlLeft'||key==='ControlRight')&&crouching())globalThis.joelAudio?.warmChargedJump?.();
 }
 function release(key){
-  if(physicalKeys.has(key)||gamepad.keys.has(key))return;
+  for(const held of physicalKeys.values())if(held===key)return;
+  if(gamepad.keys.has(key))return;
   for(const h of fingers.values())if(h.key===key)return;
   if(scout){scoutKeys.delete(key);return}
   keys.delete(key);
+  if(!ctrlHeld())slideHold=null;
   if(key==='Space'&&flight==='ordinary'&&combo<=1&&player.vy>6.7)player.vy=6.7;
 }
+// Keys the page never handles itself during play, bound or not.
 const allowed=new Set(['KeyF','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyP','KeyQ','KeyE']);
-// Keyboard and mouse sources for each action, in the order prompts prefer them.
-// Left mouse only spins while the pointer is captured (see spinMouseDown).
+// Action tokens carried by the touch buttons. Physical sources live in control-bindings.js.
 const actionCodes={use:'KeyE',spin:'KeyF',jump:'Space',dive:'ControlLeft',dash:'ShiftLeft'};
-const keyActions={use:[{key:actionCodes.use}],spin:[{mouse:0},{key:actionCodes.spin}],pulse:[{mouse:2}],
-  jump:[{key:actionCodes.jump}],dive:[{key:actionCodes.dive}],dash:[{key:actionCodes.dash}]};
+JoelBindings.persist=!isolatedGame;
 const pauseMenu=document.querySelector('#pause-menu'),pauseMain=document.querySelector('#pause-main');
 const creditPage=document.querySelector('#credit-page'),creditsButton=document.querySelector('#credits');
 const optionsPage=document.querySelector('#pause-options'),cameraPage=document.querySelector('#pause-camera');
 const optionsButton=document.querySelector('#options-open'),cameraButton=document.querySelector('#camera-open');
 const controlsPage=document.querySelector('#controls-page'),controlsButton=document.querySelector('#controls-disabled'),controlsDevice=document.querySelector('#controls-device'),controlsSettings=document.querySelector('#controls-settings');
+const bindingsPage=document.querySelector('#bindings-page'),editButton=document.querySelector('#controls-edit'),controlsOpen=document.querySelector('#controls-open');
+let controlsOrigin='main';
 let diagramDevice='auto',lastControlInput='auto',controlDiagramKey='',padSettingsOrigin='options';
 const diagramStore='joelbot.controls-diagram.v1';
 try{const v=localStorage.getItem(diagramStore);if(JoelControls.devices.includes(v))diagramDevice=v}catch{}
@@ -2702,9 +3003,13 @@ function actionSource(action,type=promptDevice()){
     const button=document.querySelector(action==='pulse'?'#water-pulse':'[data-key="'+code+'"]');
     return {touch:button?.textContent.trim()||action};
   }
-  if(type==='keyboard')return keyActions[action].find(s=>s.mouse!==0||locked)||null;
-  const pad=action==='use'?padUse:action==='pulse'?PAD.l2:action==='dash'?boostButtons[0]:padKeys.get(code)?.[0];
-  return pad===undefined?null:{pad};
+  if(type==='keyboard'){
+    // Mouse buttons other than Pulse and Pause only act while the pointer is captured.
+    const list=JoelBindings.keyboard[action],s=list.find(s=>!s.startsWith('Mouse')||locked||action==='pulse')||list[0];
+    return !s?{unset:true}:s.startsWith('Mouse')?{mouse:Number(s.slice(5))}:{key:s};
+  }
+  const pad=padBind[action][0];
+  return pad===undefined?{unset:true}:{pad};
 }
 function actionGlyph(action){
   const type=promptDevice(),pad=type!=='keyboard'&&type!=='touch';
@@ -2715,34 +3020,50 @@ const useNode=document.querySelector('#use-prompt'),useChip=JoelPrompts.chip(use
 function syncUsePrompt(){
   const now=performance.now();
   const off=paused||document.hidden||!health||speaker||fitting||scout||labOn||finale?.active||globalThis.joelTitle?.active||
-    clawOwnsPlayer()||crawlerLock()||!demo?.active||demo.transfer||demo.opening?.playing;
+    clawOwnsPlayer()||crawlerLock()||!demo?.active||demo.transfer||demo.opening?.playing||demo.summitAscent?.cinematic?.active;
   // Mirror the states in which press() and spinAttack() refuse the action.
   const busy=useOffer?.action==='spin'?dazed||hero||demo?.carrying:airborne||attack||slide||hero||dazed;
-  if(off||!useOffer||busy)useChip.hide(now,!!off);
-  else useChip.show(actionGlyph(useOffer.action),useOffer.label,now);
-  if(useNode.hidden||!useOffer)return;
-  // Float over the object, or over Joelbot when the offer has no fixed point.
-  const a=useOffer.anchor,spot=view?.screenPoint?.(a?a.x:player.x,(a?.y??player.y)+1.7,a?a.z:player.z);
-  const x=spot?Math.max(.2,Math.min(.8,spot.x)):.5,y=spot?Math.max(.24,Math.min(.62,spot.y)):.6;
-  useNode.style.transform='translate(-50%,-100%) translate('+(x*innerWidth).toFixed(1)+'px,'+(y*innerHeight).toFixed(1)+'px)';
+  if(off||!useOffer||busy){useChip.hide(now,!!off);return}
+  // Project the actual target; a moving ring stays attached to its own world position.
+  let a=useOffer.anchor;
+  if(useOffer.ring&&demo.spares){
+    const q=demo.spares.position(useOffer.ring,waterClock);
+    a={x:demo.origin+q.x,y:q.y,z:q.z,promptLift:.75};
+  }
+  const spot=view?.screenPoint?.(a?a.x:player.x,(a?.y??player.y)+(a?.promptLift??1.3),a?a.z:player.z);
+  if(!spot||spot.x<0||spot.x>1||spot.y<0||spot.y>1){useChip.hide(now,true);return}
+  // A compound move can show both live bindings on the same small chip.
+  const lead=useOffer.leadAction?actionGlyph(useOffer.leadAction)+'&#8239;›&#8239;':'';
+  useChip.show(lead+actionGlyph(useOffer.action),useOffer.label,now);
+  // Prevent only the chip itself from clipping, not the target moving across the screen.
+  const half=useNode.offsetWidth/2+4,top=useNode.offsetHeight+4;
+  const x=Math.max(half,Math.min(innerWidth-half,spot.x*innerWidth));
+  const y=Math.max(top,Math.min(innerHeight-4,spot.y*innerHeight));
+  useNode.style.transform='translate(-50%,-100%) translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';
 }
 function refreshControlDiagram(){
   if(controlsPage.hidden)return;
   const gp=readPads().find(g=>g.index===gamepad.index)||null;
   const type=controlDevice(gp);
-  const key=[type,diagramDevice,padPrefs.shoulder,padPrefs.square,gp?.id||'',gp?.mapping||''].join('/');
+  const key=[type,diagramDevice,padPrefs.shoulder,padPrefs.square,JoelBindings.revision,gp?.id||'',gp?.mapping||''].join('/');
   if(key===controlDiagramKey)return;
   controlDiagramKey=key;
   document.querySelector('#controls-device-title').textContent=JoelControls.titles[type];
   controlsDevice.replaceChildren(document.createTextNode(JoelControls.titles[diagramDevice]+' '),Object.assign(document.createElement('b'),{textContent:'›'}));
   const pad=!['keyboard','touch'].includes(type),note=document.querySelector('#controls-device-note');
-  note.textContent=pad?(padPrefs.shoulder?'Shoulder layout':'Classic layout')+(diagramDevice==='auto'?(gp&&gp.mapping!=='standard'?' · Browser reports a nonstandard mapping':type==='generic'?' · Controller family not reported':' · Device reported by browser'):' · Manual diagram'):'';
-  controlsSettings.hidden=!pad;
+  note.textContent=pad?layoutName()+' layout'+(diagramDevice==='auto'?(gp&&gp.mapping!=='standard'?' · Browser reports a nonstandard mapping':type==='generic'?' · Controller family not reported':' · Device reported by browser'):' · Manual diagram')+JoelControls.extras(type,padPrefs):'';
+  controlsSettings.hidden=!pad;editButton.hidden=type==='touch';
   document.querySelector('#controls-diagram').innerHTML=JoelControls.render(type,padPrefs);
-  const map=pad?JoelControls.inputNames(type,padPrefs):type==='keyboard'?{move:'WASD / arrow keys',look:'Mouse',dash:'Shift',pulse:'Right mouse (hold/release)',jump:'Space',spin:'F / left mouse',dive:'Ctrl',use:'E',pause:'Esc'}:{move:'Left joystick',look:'Swipe / auto follow',dash:'Dash',pulse:'Pulse (hold/release)',jump:'Jump',spin:'Spin',dive:'Dive',use:'Use',pause:'Pause'};
-  const actions={move:'Move',look:'Look / centre camera',dash:'Sprint / dash',pulse:'Pulse charge',jump:'Jump / double jump',spin:'Spin / hover',dive:'Crouch / slide / dive / pound',use:'Interact',pause:'Pause'};
+  const map=pad?JoelControls.inputNames(type,padPrefs):type==='keyboard'?{...keyboardNames(),look:'Mouse',pulse:keyboardNames().pulse+' (hold/release)'}:{move:'Left joystick',look:'Swipe / auto follow',dash:'Dash',pulse:'Pulse (hold/release)',jump:'Jump',spin:'Spin',dive:'Dive',use:'Use',pause:'Pause'};
+  const actions={move:'Move',look:'Look / centre camera',dash:'Sprint / dash',pulse:'Pulse charge',jump:'Jump / double jump',spin:'Spin / hover',dive:'Crouch / slide / dive / pound',use:'Interact',pause:'Pause',...(type==='keyboard'?{turn:'Turn camera left',restart:'Restart area'}:{})};
   const list=document.querySelector('#controls-readable');list.replaceChildren(...Object.entries(actions).flatMap(([k,label])=>[Object.assign(document.createElement('dt'),{textContent:label}),Object.assign(document.createElement('dd'),{textContent:map[k]})]));
 }
+function keyboardNames(){
+  const names=Object.fromEntries(Object.keys(JoelBindings.keyboard).map(a=>[a,JoelBindings.keyNames(a).join(' / ')||'Not set']));
+  names.move=JoelControls.moveNames();
+  return names;
+}
+function layoutName(){return JoelBindings.padCustom?'Custom':padPrefs.shoulder?'Shoulder':'Classic'}
 function cycleDiagram(step=1){
   const ds=JoelControls.devices;diagramDevice=ds[(ds.indexOf(diagramDevice)+step+ds.length)%ds.length];
   if(!isolatedGame)try{localStorage.setItem(diagramStore,diagramDevice)}catch{}
@@ -2758,7 +3079,7 @@ function fitPause(){
   const left=portrait?14:Math.max(13,w*.055);
   // Fill a predictable portion of the viewport, with no arbitrary desktop cap.
   // Respect the actual stack height on short screens and width on portrait.
-  const shellHeight=pauseMenu.dataset.page==='main'&&!titleButton.hidden?680:610;
+  const shellHeight=pauseMenu.dataset.page==='options'||pauseMenu.dataset.page==='main'&&!titleButton.hidden?680:610;
   const responsive=Math.min(Math.max(.38,(h-(h<500?52:75))/(shellHeight+15)),(w-left-16)/352,portrait?Infinity:w/1140);
   const scale=responsive>1.2?1.2+(responsive-1.2)*.50:responsive;
   pauseMenu.style.setProperty('--pause-scale',String(scale));
@@ -2774,10 +3095,11 @@ function cancelMenuPress(){
 }
 function showPausePage(page,focus=true,target=null){
   cancelMenuPress();
-  const pages={main:pauseMain,options:optionsPage,camera:cameraPage,controls:controlsPage,controller:document.querySelector('#controller-page'),credits:creditPage};
+  const pages={main:pauseMain,options:optionsPage,camera:cameraPage,controls:controlsPage,bindings:bindingsPage,controller:document.querySelector('#controller-page'),credits:creditPage};
   for(const [key,element] of Object.entries(pages))element.hidden=key!==page;
+  bindEditor.cancel();
   pauseMenu.dataset.page=page;
-  pauseMenu.setAttribute('aria-labelledby',({main:'menu-title',options:'options-title',camera:'camera-title',controls:'controls-title',controller:'controller-title',credits:'credits-title'})[page]);
+  pauseMenu.setAttribute('aria-labelledby',({main:'menu-title',options:'options-title',camera:'camera-title',controls:'controls-title',bindings:'bindings-title',controller:'controller-title',credits:'credits-title'})[page]);
   if(page==='controls')refreshControlDiagram();
   fitPause();
   if(focus){(target||pages[page].querySelector('button:not(:disabled):not([hidden]),input')).focus({preventScroll:true});markMenuFocus()}
@@ -2814,8 +3136,9 @@ function showCredits(open){
 function pauseGame(){
   if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling||deathRun)return;
   closeChat();
-  if(paused||openingReplay&&(!replayStarted||replayLeaving||demo?.opening?.playing))return;
-  padStop();gamepad.repeat=.28;paused=true;
+  if(outfitBenchRunner||paused||openingReplay&&(!replayStarted||replayLeaving||demo?.opening?.playing))return;
+  padStop();gamepad.repeat=.28;paused=true;slideHold=null;
+  demo?.club?.suspend(true);
   // Draw a single half-resolution still for the masked blur. The normal
   // game scene remains untouched on the right. No second renderer or frame loop.
   const still=document.querySelector('#pause-blurred-scene');
@@ -2846,6 +3169,7 @@ function pauseGame(){
   clearTimeout(pauseExitTimer);pauseExitTimer=0;pauseMenu.classList.remove('closing');
   titleButton.hidden=!demo?.greybox||isolatedGame||!globalThis.joelTitle?.allowed;
   showPausePage('main',false);fitPause();
+  if(devUpgrades)devUpgrades.hidden=demo!==greybox||!health;
   devTools.open=!(innerWidth<640&&innerHeight>innerWidth);
   pauseMenu.showModal();
   document.querySelector('#resume').focus({preventScroll:true});markMenuFocus();
@@ -2862,10 +3186,11 @@ function beginPauseExit(relock=true,pressed=false){
 }
 function resumeGame(relock=true){
   if(globalThis.joelTitle?.active)return;
-  if(!paused||replayPreview||openingReplay&&(!replayStarted||replayLeaving))return;
+  if(outfitBenchRunner||!paused||replayPreview||openingReplay&&(!replayStarted||replayLeaving))return;
   flushPauseSave();
   clearTimeout(pauseExitTimer);pauseExitTimer=0;pauseMenu.classList.remove('closing');
   cancelMenuPress();
+  demo?.club?.suspend(!!scout||document.hidden);
   paused=false;if(pauseMenu.open!==false)pauseMenu.close();previous=0;
   const still=document.querySelector('#pause-blurred-scene');still.hidden=true;still.width=still.height=1;
   globalThis.joelAudio?.pause?.(false);audioLab?.pause(false);
@@ -2881,6 +3206,15 @@ function flushPauseSave(){
   if(!isolatedGame&&!replayPreview&&demo?.greybox)demo.parkSave.save();
 }
 document.querySelector('#pause').onclick=pauseGame;
+const devUpgrades=devAccess?document.createElement('button'):null;
+if(devUpgrades){
+  devUpgrades.type='button';devUpgrades.textContent='Upgrades';
+  document.querySelector('#skip-note').after(devUpgrades);
+  devUpgrades.onclick=()=>{
+    if(!paused||!pauseMenu.open||pauseExitTimer||demo!==greybox||!health||speaker)return;
+    devCounter=true;showChat('counter');
+  };
+}
 {
   const toggle=document.querySelector('#hide-slides');
   toggle.onclick=()=>{
@@ -2901,6 +3235,8 @@ function leaveForTitle(){
   if(!demo.parkSave.testing&&!demo.parkSave.save())return 'unsaved';
   returningToTitle=true;
   if(!title.enter()){returningToTitle=false;return 'unavailable'}
+  if(demo.club.inside){demo.shop.arcade.reset(false);clubScope(false);secretBanner.hidden=true}
+  clearSnacks();
   paused=true;
   cancelAnimationFrame(frameRequest);frameRequest=0;fpsReset();cancelMenuPress();
   globalThis.joelAudio?.pause?.(true);audioLab?.pause(true);
@@ -2915,10 +3251,18 @@ titleButton.onclick=()=>{
   const still=document.querySelector('#pause-blurred-scene');still.hidden=true;still.width=still.height=1;
 };
 optionsButton.onclick=()=>showPausePage('options');
-controlsButton.onclick=()=>showPausePage('controls');
+function openControls(origin){controlsOrigin=origin;showPausePage('controls')}
+function leaveControls(){showPausePage(controlsOrigin,true,controlsOrigin==='options'?controlsOpen:controlsButton)}
+controlsButton.onclick=()=>openControls('main');
+controlsOpen.onclick=()=>openControls('options');
+editButton.onclick=()=>{
+  const type=controlDevice(gamepad.index===null?null:gamepad);
+  bindEditor.open(type==='keyboard'||type==='touch'?'keyboard':'pad');showPausePage('bindings');
+};
+document.querySelector('#bind-back').onclick=()=>showPausePage('controls',true,editButton);
 controlsDevice.onclick=()=>cycleDiagram(1);
 controlsSettings.onclick=()=>padSetup(true,'controls');
-document.querySelector('#controls-back').onclick=()=>showPausePage('main',true,controlsButton);
+document.querySelector('#controls-back').onclick=leaveControls;
 document.querySelector('#options-back').onclick=()=>{if(!closeTitleSubmenu())showPausePage('main',true,optionsButton)};
 cameraButton.onclick=()=>showPausePage('camera');
 document.querySelector('#camera-back').onclick=()=>showPausePage('options',true,cameraButton);
@@ -2932,7 +3276,6 @@ pauseMenu.oncancel=e=>{
 pauseMenu.onclose=()=>{if(!pauseMenu.open&&!globalThis.joelTitle?.active)resumeGame(false)};
 // Keep physical boost edges separate from the held actions and from Shift.
 const PAD={cross:0,circle:1,square:2,triangle:3,l1:4,r1:5,l2:6,r2:7,options:9,l3:10,r3:11,up:12,down:13,left:14,right:15};
-const padUse=PAD.triangle;
 const gamepad={id:'',index:null,down:new Set(),keys:new Set(),blocked:false,last:0,repeat:0,
   sprint:false,kick:false,fast:false,away:false,baseline:false,lookX:0,lookY:0};
 const padHint=document.querySelector('#pad-hint'),padMenu=document.querySelector('#pad-menu');
@@ -2948,27 +3291,26 @@ try{
     if(Number.isInteger(saved.speed)&&saved.speed>=50&&saved.speed<=200)padPrefs.speed=saved.speed;
   }
 }catch{}
-let padKeys,boostButtons;
+let padBind,padKeys,boostButtons;
 function configurePad(save=false){
-  const {shoulder,invert,square,speed}=padPrefs,alternate=shoulder&&square;
+  const {invert,square,speed}=padPrefs,custom=JoelBindings.padCustom,shoulder=padPrefs.shoulder&&!custom;
+  // The built-in layout, or the player's Custom one.
+  padBind=JoelBindings.pad(padPrefs);
   // Order matters for a simultaneous R2 + Circle corkscrew.
-  padKeys=new Map([['Space',shoulder?[PAD.r1,PAD.cross]:[PAD.cross]],
-    ['KeyF',shoulder?[PAD.r2]:[PAD.square,PAD.r2]],
-    ['ControlLeft',[PAD.circle]]]);
-  boostButtons=alternate?[PAD.l1,PAD.l3,PAD.square]:[PAD.l1,PAD.l3];
-  const jump=shoulder?'R1 / Cross':'Cross',spin=shoulder?'R2':'Square / R2',dive='Circle';
-  const boost=alternate?'L1 / L3 / Square':'L1 / L3';
-  if(padHint)padHint.textContent='Left stick move · Right stick look · R3 center · '+jump+' jump · '+spin+' spin · '+dive+' slide / dive · Triangle use · Tap '+boost+' sprint / dash · Hold L2 to charge Pulse · Options pause';
-  if(padMenu)padMenu.textContent='D-pad or stick to choose · Cross to confirm · Circle to go back · Options to resume';
+  padKeys=new Map([['Space',padBind.jump],['KeyF',padBind.spin],['ControlLeft',padBind.dive]]);
+  boostButtons=padBind.dash;
+  const {jump,spin,dive,dash:boost,use,pulse,pause,center}=JoelControls.inputNames('dualsense',padPrefs);
+  if(padHint)padHint.textContent='Left stick move · Right stick look · '+center+' center · '+jump+' jump · '+spin+' spin · '+dive+' slide / dive · '+use+' use · Tap '+boost+' sprint / dash · Hold '+pulse+' to charge Pulse · '+pause+' pause';
+  if(padMenu)padMenu.textContent='D-pad or stick to choose · Cross to confirm · Circle to go back · '+pause+' to resume';
   if(padPage){
-    layoutButton.querySelector?.('b')?.replaceChildren(shoulder?'Shoulder':'Classic');
+    layoutButton.querySelector?.('b')?.replaceChildren(layoutName());
     squareButton.hidden=!shoulder;
     for(const [button,on] of [[squareButton,square],[invertButton,invert]]){
       button.setAttribute('aria-pressed',String(on));
       button.querySelector?.('b')?.replaceChildren(on?'On':'Off');
     }
     sensitivity.value=String(speed);
-    for(const [id,label] of Object.entries({jump,spin,dive,boost,value:speed+'%'}))document.querySelector('#pad-'+id).textContent=label;
+    for(const [id,label] of Object.entries({jump,spin,dive,boost,use,pulse,pause,center,value:speed+'%'}))document.querySelector('#pad-'+id).textContent=label;
   }
   if(save&&!isolatedGame)try{localStorage.setItem(padStore,JSON.stringify(padPrefs))}catch{}
   refreshControlDiagram();
@@ -2980,14 +3322,19 @@ function tutorialBindings(){
   const usingPad=gp&&lastControlInput!=='keyboard'&&lastControlInput!=='touch';
   const device=usingPad?(['dualsense','xbox','deck','generic'].includes(diagramDevice)?diagramDevice:JoelControls.identify(gp.id)):
     lastControlInput==='touch'||lastControlInput==='auto'&&matchMedia('(pointer:coarse)').matches?'touch':'keyboard';
-  const key=device+'/'+padPrefs.shoulder+'/'+padPrefs.square;
+  const key=device+'/'+padPrefs.shoulder+'/'+padPrefs.square+'/'+JoelBindings.revision;
   if(key===tutorialSignKey&&tutorialSignBindings)return tutorialSignBindings;
   tutorialSignKey=key;
   const controller=!['keyboard','touch'].includes(device);
-  const names=controller?JoelControls.inputNames(device,padPrefs):device==='touch'?{jump:'JUMP',spin:'SPIN',dive:'DIVE'}:{jump:'SPACE',spin:'L CLICK / F',dive:'CTRL'};
+  const names=controller?JoelControls.inputNames(device,padPrefs):device==='touch'?{jump:'JUMP',spin:'SPIN',dive:'DIVE'}:signKeys();
   const glyph=v=>v.replace(/Cross/g,'×').replace(/Square/g,'□').replace(/Circle/g,'○');
   tutorialSignBindings={key,jump:glyph(names.jump),spin:glyph(names.spin),dive:glyph(names.dive)};
   return tutorialSignBindings;
+}
+// The sign painter turns MOUSE:n into a mouse picture. Two alternatives stay readable from the path.
+function signKeys(){
+  const sign=action=>[...new Set(JoelBindings.keyboard[action].map(s=>s.startsWith('Mouse')?'MOUSE:'+s.slice(5):JoelBindings.keyName(s).toUpperCase()))].slice(0,2).join(' / ')||'NOT SET';
+  return {jump:sign('jump'),spin:sign('spin'),dive:sign('dive')};
 }
 function padSetup(open,origin='options'){
   if(open){padSettingsOrigin=origin;showPausePage('controller',true,layoutButton)}
@@ -2996,12 +3343,40 @@ function padSetup(open,origin='options'){
 if(padPage){
   padOpen.onclick=()=>padSetup(true);
   document.querySelector('#pad-back').onclick=()=>padSetup(false);
-  for(const [e,k] of [[layoutButton,'shoulder'],[squareButton,'square'],[invertButton,'invert']]){
+  // Classic, Shoulder, then Custom once one has been made on the Edit bindings page.
+  layoutButton.onclick=()=>{
+    if(JoelBindings.padCustom){JoelBindings.usePad(false);padPrefs.shoulder=false}
+    else if(padPrefs.shoulder&&JoelBindings.hasCustomPad)JoelBindings.usePad(true);
+    else padPrefs.shoulder=!padPrefs.shoulder;
+    configurePad(true);
+  };
+  for(const [e,k] of [[squareButton,'square'],[invertButton,'invert']]){
     e.onclick=()=>{padPrefs[k]=!padPrefs[k];configurePad(true)};
   }
   sensitivity.oninput=()=>{padPrefs.speed=Number(sensitivity.value);configurePad(true)};
 }
 configurePad();
+const bindEditor=bindingsEditor({page:bindingsPage,prefs:()=>padPrefs,
+  padName:i=>{const t=controlDevice(gamepad.index===null?null:gamepad);return JoelControls.buttonName(t==='keyboard'||t==='touch'?JoelControls.identify(gamepad.id):t,i)},
+  padConnected:()=>gamepad.index!==null,
+  changed(){configurePad();syncControlText()}});
+// Written help outside the diagram: pause button, menu footer, mouse hint and photo flight.
+function syncControlText(){
+  const n=keyboardNames(),first=a=>JoelBindings.keyNames(a)[0]||'Not set';
+  const pauseKey=first('pause'),button=document.querySelector('#pause');
+  button.title='Pause ('+pauseKey+')';
+  document.querySelector('#pause-key-help').lastElementChild.textContent=pauseKey.toUpperCase();
+  document.querySelector('#scout-hint').textContent='Photo flight · '+n.move+' move (where you look) · Mouse look · '+n.jump+' up · '+n.dive+(JoelBindings.actionOf('KeyC')?'':'/C')+' down · '+n.dash+' fast'+(JoelBindings.actionOf('KeyH')?'':' · H hide HUD')+' · '+pauseKey+' menu to turn off';
+  canvas.setAttribute('aria-label','Floating 3D playground. Move with '+n.move+', jump with '+n.jump+', double jump with '+n.jump+' again, sprint or dash with '+n.dash+', slide or dive with '+n.dive+', spin with '+n.spin+', interact with '+n.use+', and turn the camera with mouse movement or a touch swipe. Press '+n.pause+' to pause.');
+  updateMouseHint();
+}
+// Objective text is written with the default keys. Only a changed keyboard needs translating.
+function keyWords(t){
+  if(JoelBindings.isDefaultKeys())return t;
+  const first=a=>JoelBindings.keyNames(a)[0]||'Not set';
+  const words={WASD:JoelControls.moveNames(),Ctrl:first('dive'),F:first('spin'),Shift:first('dash'),Space:first('jump'),E:first('use'),Esc:first('pause')};
+  return t.replace(/WASD|Ctrl|Shift|Space|Esc|\b[FE]\b/g,w=>words[w]);
+}
 function padWords(t){
   const type=promptDevice(),n=JoelControls.controlNames(type),names=JoelControls.inputNames(type,padPrefs);
   if(speaker){
@@ -3031,7 +3406,7 @@ function padLostFocus(){
 }
 function padInTransit(){
   const d=demo,w=d?.works;
-  return !health||finale?.active||dazed||hero||clawOwnsPlayer()||d?.opening?.playing||d?.canopy?.intro||
+  return !health||finale?.active||d?.summitAscent?.cinematic?.active||dazed||hero||clawOwnsPlayer()||d?.opening?.playing||d?.canopy?.intro||
     d?.sliding||d?.ride||d?.wing?.ride||d?.transfer||d?.launch||d?.transit||d?.onRail||
     d?.palmEntryGate?.beat||d?.shop?.reveal!=null||d?.wheelShot||d?.basinShot||
     w?.shot||w?.pipe||w?.breach?.lock||w?.chase?.holding||w?.chase?.arena?.state==='freeze'||
@@ -3103,6 +3478,14 @@ function menuItems(){
   return [...(page||pauseMenu).querySelectorAll('button,select,input,summary')].filter(e=>!e.disabled&&!e.hidden&&!e.closest('[hidden]')&&e.getClientRects().length);
 }
 function menuMove(step){
+  // Bindings are a grid: up and down change action, left and right change slot.
+  const row=document.activeElement?.closest?.('.bind-row');
+  if(row){
+    const rows=[...bindingsPage.querySelectorAll('.bind-row')],next=rows[rows.indexOf(row)+step];
+    const at=[...row.querySelectorAll('button')].indexOf(document.activeElement),chips=next&&[...next.querySelectorAll('button')];
+    (chips?chips[Math.min(at,chips.length-1)]:document.querySelector(step<0?'#bindings-page [aria-pressed=true]':'#bind-reset')).focus();
+    return;
+  }
   const items=menuItems();if(!items.length)return;
   const i=items.indexOf(document.activeElement);
   items[((i<0?(step>0?-1:0):i)+step+items.length)%items.length].focus();
@@ -3112,6 +3495,11 @@ function menuAdjust(step){
   if(pauseMenu.dataset.page==='main'&&!devTools.contains(e)&&step>0){devTools.open=true;selector.focus();return}
   if(devTools.contains(e)&&step<0&&e?.tagName!=='SELECT'){document.querySelector('#resume').focus();return}
   if(e===controlsDevice){cycleDiagram(step);return}
+  if(e?.closest?.('#bindings-page')&&e.tagName==='BUTTON'){
+    const near=[...e.parentElement.querySelectorAll('button')].filter(b=>!b.hidden),to=near[near.indexOf(e)+step];
+    if(to){to.focus();if(to.parentElement.id==='bind-tabs')to.click()}
+    return;
+  }
   if(e===layoutButton||e===squareButton||e===invertButton)e.click();
   else if(e?.tagName==='SELECT'){
     const i=Math.max(0,Math.min(e.options.length-1,e.selectedIndex+step));
@@ -3129,10 +3517,12 @@ function closeTitleSubmenu(){
 function menuBack(relock=true){
   if(pauseExitTimer)return;
   if(globalThis.joelTitle?.active&&(!optionsPage.hidden||!creditPage.hidden)){closeTitleSubmenu();return}
+  if(bindEditor.busy){bindEditor.cancel();return}
   cancelMenuPress();
   if(padPage&&!padPage.hidden)padSetup(false);
+  else if(!bindingsPage.hidden)showPausePage('controls',true,editButton);
   else if(!cameraPage.hidden)showPausePage('options',true,cameraButton);
-  else if(!controlsPage.hidden)showPausePage('main',true,controlsButton);
+  else if(!controlsPage.hidden)leaveControls();
   else if(!creditPage.hidden)showCredits(false);
   else if(!optionsPage.hidden)showPausePage('main',true,optionsButton);
   else if(confirmingReset){
@@ -3158,6 +3548,10 @@ function pollGamepads(dt){
   const was=gamepad.down;
   gamepad.down=now;
   const went=i=>now.has(i)&&!was.has(i),ax=i=>Number(gp.axes[i])||0;
+  const hit=action=>padBind[action].some(went),held=action=>padBind[action].some(i=>now.has(i));
+  // Menus keep fixed confirm, back and D-pad buttons, whatever those do in play.
+  const menuPause=()=>went(PAD.options)||padBind.pause.some(i=>i>PAD.circle&&(i<PAD.up||i>PAD.right)&&went(i));
+  if(bindEditor.listening){padStop();bindEditor.padPress([...now].filter(went));return}
   if(deathRun){
     padStop();
     const [sx,sy]=deadzone(ax(0),ax(1),.5);
@@ -3174,16 +3568,16 @@ function pollGamepads(dt){
     const tilt=Math.abs(ax(1))>.52?ax(1):Math.abs(ax(0))>.52?ax(0):0;
     const dir=went(PAD.up)||went(PAD.left)?-1:went(PAD.down)||went(PAD.right)?1:!storeAxis?Math.sign(tilt):0;
     storeAxis=!!tilt;
-    if(went(PAD.circle)||went(PAD.options))closeChat(true);
+    if(went(PAD.circle)||menuPause())closeChat(true);
     else if(dir)moveUpgrade(dir);
     else if(went(PAD.cross))answerChat();
     return;
   }
   if(speaker){
     padStop();
-    if(went(PAD.options))pauseGame();
+    if(menuPause())pauseGame();
     else if(went(PAD.circle))closeChat();
-    else if(went(PAD.cross)||went(PAD.triangle))answerChat();
+    else if(went(PAD.cross)||hit('use'))answerChat();
     return;
   }
   if(paused||fitting){
@@ -3193,7 +3587,7 @@ function pollGamepads(dt){
     gamepad.repeat=Math.max(0,gamepad.repeat-dt);
     const sv=!gamepad.repeat&&Math.abs(sy)>Math.abs(sx)?Math.sign(sy):0,sh=!gamepad.repeat&&Math.abs(sx)>Math.abs(sy)?Math.sign(sx):0;
     if(sv||sh)gamepad.repeat=.28;else if(!sy&&!sx)gamepad.repeat=0;
-    const back=went(PAD.circle)||went(PAD.options);
+    const back=went(PAD.circle)||menuPause();
     if(fitting){
       if(back)wardrobe.cancel();
       else if(went(PAD.cross))wardrobe.apply();
@@ -3212,7 +3606,7 @@ function pollGamepads(dt){
     }
     return;
   }
-  if(went(PAD.options)){pauseGame();return}
+  if(finale?.active?menuPause():hit('pause')){pauseGame();return}
   if(finale?.active){padStop();if(went(PAD.cross))finale.confirm();return}
   if(openingReplay&&demo?.opening?.playing&&went(PAD.circle)){leaveOpeningReplay();return}
   if(waitForNeutral){
@@ -3222,20 +3616,20 @@ function pollGamepads(dt){
   const [mx,mz]=deadzone(ax(0),ax(1));
   padMove.x=mx;padMove.z=mz;
   if(!padMoving()||padInTransit())stopPadSprint();
-  padAim(ax(2),ax(3),went(PAD.r3),dt);
+  padAim(ax(2),ax(3),hit('center'),dt);
   // Consume an interaction that opens a panel before dispatching any
   // simultaneous gameplay buttons, including jump and boost.
-  if(went(padUse)){
+  if(hit('use')){
     gamepad.keys.add('KeyE');press('KeyE');
     if(speaker||fitting){padStop();gamepad.down=now;return}
-  }else if(!now.has(padUse)&&gamepad.keys.delete('KeyE'))release('KeyE');
+  }else if(!held('use')&&gamepad.keys.delete('KeyE'))release('KeyE');
   for(const [k,sources] of padKeys){
     const on=sources.some(i=>now.has(i)),held=gamepad.keys.has(k);
     if(on&&!held&&sources.some(went)){gamepad.keys.add(k);press(k)}
     else if(!on&&held){gamepad.keys.delete(k);release(k)}
   }
-  if(went(PAD.l2))primePulse('pad');
-  if(was.has(PAD.l2)&&!now.has(PAD.l2))releasePulse('pad');
+  if(hit('pulse'))primePulse('pad');
+  if(!held('pulse')&&padBind.pulse.some(i=>was.has(i)))releasePulse('pad');
   if(scout){
     gamepad.fast=boostButtons.some(i=>now.has(i));
   }else if(boostButtons.some(went))boostPad(boostButtons.some(i=>was.has(i)&&now.has(i)));
@@ -3246,39 +3640,43 @@ addEventListener('gamepaddisconnected',e=>{if(e.gamepad?.index===gamepad.index){
 // a keydown; it must not also resume.
 let lockPauseAt=-1e9;
 onkeydown=e=>{
+  if(playHub)return;
   if(globalThis.joelTitle?.settling||globalThis.joelTitle?.active&&!globalThis.joelTitle.submenu)return;
   if(deathRun){deathScreen.key(e);return}
+  // Esc always goes back: the browser itself uses it to release the mouse. A bound Pause key does the same.
+  const back=e.code==='Escape'||JoelBindings.is('pause',e.code)&&!e.metaKey&&!e.altKey,use=e.code==='KeyE'||JoelBindings.is('use',e.code);
   if(speaker==='counter'){
     if(e.code==='Tab')return;
     e.preventDefault();
     if(e.repeat)return;
-    if(e.code==='Escape')closeChat(true);
+    if(back)closeChat(true);
     else if(['KeyW','KeyA','ArrowLeft','ArrowUp'].includes(e.code))moveUpgrade(-1);
     else if(['KeyS','KeyD','ArrowDown','ArrowRight'].includes(e.code))moveUpgrade(1);
-    else if(e.code==='KeyE')answerChat();
+    else if(use)answerChat();
     else if(e.code==='Enter'||e.code==='Space'){
       if(e.target?.id==='up-back'||e.target?.id==='up-exit')closeChat(true);
       else answerChat();
     }
     return;
   }
-  if(speaker&&(e.code==='Escape'||e.code==='Enter')){
+  if(speaker&&(back||e.code==='Enter')){
     e.preventDefault();
     if(!e.repeat){
-      if(e.code==='Escape')closeChat();
+      if(back)closeChat();
       else answerChat();
     }
     return;
   }
-  if(e.code==='Escape'&&!e.repeat&&(replayPreview||openingReplay&&(!replayStarted||demo?.opening?.playing))){
+  if(outfitBenchRunner)return;
+  if(back&&!e.repeat&&(replayPreview||openingReplay&&(!replayStarted||demo?.opening?.playing))){
     e.preventDefault();openingReplay?leaveOpeningReplay():closeOpeningReplay();return;
   }
   if(fitting){
     if(e.code==='Tab')return;
     e.preventDefault();
     if(e.repeat)return;
-    if(e.code==='Escape')wardrobe.cancel();
-    else if(e.code==='KeyE')wardrobe.apply();
+    if(back)wardrobe.cancel();
+    else if(use)wardrobe.apply();
     else if(e.code==='Enter'||e.code==='Space'){
       if(e.target?.tagName==='BUTTON')e.target.click();else wardrobe.apply();
     }else if(['KeyW','ArrowUp'].includes(e.code))wardrobe.move(0,-1);
@@ -3288,19 +3686,21 @@ onkeydown=e=>{
     return;
   }
   // The completion screen owns every key but Escape. A held key never counts as a press.
-  if(finale?.active&&!paused&&e.code!=='Escape'){
+  if(finale?.active&&!paused&&!back){
     if(e.metaKey||e.ctrlKey&&!e.code.startsWith('Control')||e.altKey)return;
     e.preventDefault();
     if(e.code==='Tab')finale.focus();
-    else if(!e.repeat&&['Enter','NumpadEnter','Space','KeyE'].includes(e.code))finale.confirm();
+    else if(!e.repeat&&(use||['Enter','NumpadEnter','Space'].includes(e.code)))finale.confirm();
     return;
   }
-  // Esc toggles pause once per press and ignores key repeat. Its default (the browser's
+  // Pause toggles once per press and ignores key repeat. Its default (the browser's
   // own dialog close) is suppressed so a press can't toggle twice.
-  if(e.code==='Escape'){
+  if(back){
     e.preventDefault();
     if(e.repeat)return;
     if(!paused)pauseGame();
+    // The browser refuses a new mouse capture straight after its own Esc release, but not after other keys.
+    else if(e.code!=='Escape')menuBack(true);
     else if(!(e.timeStamp-lockPauseAt<350)){menuBack(false)}
     return;
   }
@@ -3318,14 +3718,23 @@ onkeydown=e=>{
     return;
   }
   if(e.target===distanceSlider&&e.code.startsWith('Arrow'))return;
-  if(!(allowed.has(e.code)||scout&&(e.code==='KeyC'||e.code==='KeyH'))||e.target.tagName==='BUTTON'&&e.code==='Space')return;
+  if(e.metaKey||e.target.tagName==='BUTTON'&&e.code==='Space')return;
+  const key=JoelBindings.token(e.code)||(scout&&(e.code==='KeyC'||e.code==='KeyH')?e.code:null);
+  if(!key||key==='Pause'){if(allowed.has(e.code))e.preventDefault();return}
   e.preventDefault();if(!e.repeat){
     // An interact key opening a menu must not request a new canvas lock.
-    if(e.code!=='KeyE'||!canTalk())captureMouse();
-    physicalKeys.add(e.code);press(e.code);
+    if(key!=='KeyE'||!canTalk())captureMouse();
+    physicalKeys.set(e.code,key);
+    if(key==='Pulse')primePulse('key:'+e.code);else press(key);
   }
 };
-onkeyup=e=>{if(globalThis.joelTitle?.active)return;if(deathRun)deathScreen.keyup(e);if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();physicalKeys.delete(e.code);release(e.code)};
+onkeyup=e=>{if(playHub||globalThis.joelTitle?.active)return;if(deathRun)deathScreen.keyup(e);if(finale?.active&&!paused&&e.code==='Space')e.preventDefault();if(!outfitBenchRunner)letGo(e.code)};
+// Ends exactly the action this source began, even if its binding has changed since.
+function letGo(source){
+  const key=physicalKeys.get(source)||JoelBindings.token(source)||(scout?source:null);
+  physicalKeys.delete(source);
+  if(key==='Pulse')releasePulse('key:'+source);else if(key)release(key);
+}
 function tapTouchDash(){
   if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling||padInTransit()||demo?.carrying||fitting||speaker)return;
   if(scout){press('ShiftLeft',true);return}
@@ -3346,8 +3755,10 @@ function beginLook(e){
 canvas.onpointerenter=e=>{if(swipe===null&&!labOn&&e.pointerType==='mouse')beginLook(e)};
 const mouseHint=document.querySelector('#mouse-hint');
 function updateMouseHint(){
-  if(mouseHint)mouseHint.textContent=labOn?'Drag to look · Esc to pause':locked?'Hold right mouse · Release Pulse · Esc to pause':'Click to capture · Right mouse Pulse · Esc to pause';
+  const pulse=JoelBindings.keyNames('pulse')[0]||'Not set',end=(JoelBindings.keyNames('pause')[0])+' to pause';
+  if(mouseHint)mouseHint.textContent=labOn?'Drag to look · '+end:locked?'Hold '+(/mouse$/.test(pulse)?pulse.toLowerCase():pulse)+' · Release Pulse · '+end:'Click to capture · '+pulse+' Pulse · '+end;
 }
+syncControlText();
 function lockFailed(){
   requesting=false;discardLock=false;
   if(!locked)updateMouseHint();
@@ -3409,24 +3820,42 @@ function rotateView(dx,dy){
 document.addEventListener('mousemove',e=>{
   if(!labOn&&document.pointerLockElement===canvas)rotateView(e.movementX,e.movementY);
 });
-document.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'&&e.button===0)mouseSpin=false;if(e.pointerId===labLookPointer)endLook()});
+document.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'&&e.button===mouseSpinButton)mouseSpin=false;if(e.pointerId===labLookPointer)endLook()});
 document.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse'){mouseSpin=false;if(pulse.source==='mouse')cancelPulse()}if(e.pointerId===labLookPointer)endLook()});
 // Pointer events only bracket the first and last button of a mouse chord.
 // Compatibility mouse events supply the two independent intermediate edges.
-function spinMouseDown(){
-  if(mouseSpin||paused||finale?.active||speaker||fitting||scout||labOn||demo?.opening?.playing||
+let mouseSpinButton=0,mousePulseButton=2;
+function spinMouseDown(button){
+  if(mouseSpin||paused||finale?.active||demo?.summitAscent?.cinematic?.active||speaker||fitting||scout||labOn||demo?.opening?.playing||
      document.pointerLockElement!==canvas||gamepad.away)return;
-  mouseSpin=true;
+  mouseSpin=true;mouseSpinButton=button;
   if(clawOwnsPlayer())escapeClaw();else spinAttack();
 }
 canvas.addEventListener('mousedown',e=>{
-  if(e.button===0)spinMouseDown();
-  if(e.button===2&&!labOn&&!scout){e.preventDefault();primePulse('mouse')}
+  const source='Mouse'+e.button,key=JoelBindings.token(source);
+  // Middle and side buttons would otherwise scroll the page or leave it.
+  if(e.button===1||e.button>2)e.preventDefault();
+  if(key==='KeyF')spinMouseDown(e.button);
+  else if(key==='Pulse'){
+    if(!labOn&&!scout){e.preventDefault();if(pulse.source===null)mousePulseButton=e.button;primePulse('mouse')}
+  }else if(key==='Pause'){
+    e.preventDefault();if(speaker)closeChat(speaker==='counter');else pauseGame();
+  }else if(key&&!paused&&!labOn&&!fitting&&!gamepad.away&&(locked||speaker)){
+    physicalKeys.set(source,key);press(key);
+  }
 });
 document.addEventListener('mouseup',e=>{
-  if(e.button===0)mouseSpin=false;
-  if(e.button===2)releasePulse('mouse');
+  const source='Mouse'+e.button;
+  if(e.button>2)e.preventDefault();
+  if(e.button===mouseSpinButton)mouseSpin=false;
+  if(e.button===mousePulseButton)releasePulse('mouse');
+  if(physicalKeys.has(source))letGo(source);
 });
+// A mouse button bound to Pause also closes the menu, like a Pause key.
+pauseMenu.addEventListener('mousedown',e=>{
+  if(e.button&&!bindEditor.busy&&JoelBindings.is('pause','Mouse'+e.button)){e.preventDefault();menuBack(true)}
+});
+pauseMenu.addEventListener('contextmenu',e=>{if(JoelBindings.is('pause','Mouse2'))e.preventDefault()});
 canvas.addEventListener('contextmenu',e=>{if(!labOn)e.preventDefault()});
 const jetButton=document.querySelector('#water-pulse');
 if(jetButton){
@@ -3470,7 +3899,7 @@ canvas.onpointerdown=e=>{
     labLookPointer=e.pointerId;beginLook(e);
     return;
   }
-  if(e.button===0&&e.pointerType==='mouse')spinMouseDown();
+  if(e.pointerType==='mouse'&&JoelBindings.is('spin','Mouse'+e.button))spinMouseDown(e.button);
   if(e.button===2&&e.pointerType==='mouse')return;
   lastPointerType=e.pointerType;
   beginLook(e);
@@ -3507,18 +3936,33 @@ canvas.onpointerleave=canvas.onlostpointercapture=e=>{
   if(e.pointerId===lookPointer&&swipe===null)endLook();
 };
 function startTest(id){
+  if(id==='dj'&&!devAccess)return;
   greybox.parkSave.skip(id);
   health=maxHealth;
-  reset('greybox');
+  reset('greybox',id==='dj');
   angle=targetAngle=greybox.placeTestStart(player);
   cx=player.x;cy=player.y+.85;cz=player.z;
   player.face=angle+Math.PI;
 }
+function startWardenFinalBlow(){
+  if(!(new URLSearchParams(location.search).get('dev')==='1'||orangePreview))return false;
+  if(!greybox?.summitLayout?.wide){
+    const u=new URL(location.href);u.search='?map=greybox&dev=1&summitlayout=wide&menu=0&wardenfinal=1';location.assign(u.href);return false;
+  }
+  startTest('orange');
+  if(!greybox.summitAscent?.devFinalBlow(player))return false;
+  angle=targetAngle=0;pitch=targetPitch=.29;cx=player.x;cy=player.y+.85;cz=player.z;
+  return true;
+}
 selector.onchange=e=>{
   if(isolatedGame)return;
   const value=e.target.value;
+  if(value==='warden:final-blow'){if(startWardenFinalBlow()){resumeGame();e.target.blur()}return}
   if(value==='replay:opening'){openOpeningReplay();e.target.blur();return}
-  flushPauseSave();
+  if(value==='skip:dj'){
+    if(!devAccess)return;
+    pauseSavePending=false; // skip parks the current run in memory
+  }else flushPauseSave();
   if(value.startsWith('skip:'))startTest(value.slice(5));
   else{
     if(value==='greybox')greybox.parkSave.resumeSave();
@@ -3533,6 +3977,7 @@ document.querySelector('#recover').onclick=()=>{
   reset(checkpoint);resumeGame();
 };
 document.querySelector('#reset').onclick=e=>{
+  if(outfitBenchRunner)return;
   if(openingReplay){
     health=maxHealth;greybox.parkSave.skip('opening-replay');reset('greybox');
     startOpeningPlaytest();return;
@@ -3755,6 +4200,8 @@ function advancePlunge(dt){
 }
 function handleFace(b,nx,nz,toward){
   if(demo?.carrying||!airborne||flight==='dive'||flight==='submerged'||grip||vault||kickTime>0)return;
+  if(b.wallGripNX!==undefined&&(nx!==b.wallGripNX||nz!==0))return;
+  const wallKey=b.wallGripGroup??b;
   const gap=b.h-player.y;
   const poolLip=b.noClimb&&waveHop&&flight==='ordinary'&&b===demo.plaza;
   if(b.noClimb){
@@ -3779,9 +4226,9 @@ function handleFace(b,nx,nz,toward){
     dashTime=flipTime=0;
     return;
   }
-  if(b===lastWall||gap<=1.12||player.vy>2)return;
+  if(wallKey===lastWall||gap<=1.12||player.vy>2)return;
   grip={b,nx,nz,time:1,away:0};
-  lastWall=b;
+  lastWall=wallKey;
   dashTime=flipTime=0;
   player.face=Math.atan2(-nx,-nz);
   player.vx=player.vz=player.vy=0;
@@ -3918,17 +4365,19 @@ function beginWalkIn(x,z,replay=false){
 // The SPLASH HEIGHTS sign, shared with its post collision and its mesh. The
 // score's downbeat belongs to this plane, not to the start of the walk.
 const SIGN_Z=54.5,BUILDUP=7.29,WALK_TO_SIGN=2.12;
-// Ground left before the walk begins: gate, ticket corridor, then the lane.
+// Ground left before the walk begins: arena, gate, then straight up the lane.
 function entryDistance(p){
   let x=p.x-demo.origin,z=p.z,d=0;
-  if(z>94.5){d=Math.hypot(Math.max(0,x-32),z-93.5);x=Math.min(x,32);z=93.5}
-  return d+(x>5.5?15.85+Math.hypot(x-5.5,Math.max(0,z-84.6)):z-69);
+  if(z>94){d=Math.hypot(Math.max(0,Math.abs(x)-3.4),z-94);z=94}
+  return d+z-69;
 }
 // The buildup starts where an uninterrupted run reaches the sign as it ends.
 // Afterwards the same clock keeps running and the score holds for a late player.
 function cueApproach(startX,startZ,dt){
   const shot=demo.opening,save=demo.parkSave;
   if(scout||save.testing||save.stop!=='entry')return;
+  // Waiting on the gate isn't an uninterrupted run yet.
+  if(shot.approach==null&&player.z>93&&demo.tutorial&&!demo.tutorial.gate.passable)return;
   if(shot.approach!=null){shot.approach+=dt;globalThis.joelAudio?.openingApproach?.(shot.approach);return}
   globalThis.joelAudio?.openingPrefetch?.();
   const left=entryDistance(player),pace=(entryDistance({x:startX,z:startZ})-left)/dt;
@@ -4031,7 +4480,7 @@ function walkIn(dt){
 let regenWait=5,rechargeFlash=0;
 function underPressure(d){
   const c=d.works.chase,a=c?.arena;
-  if(d.bruiser?.pending||d.bruiser?.cleanup||d.canopy.intro||
+  if(d.club?.active||d.bruiser?.pending||d.bruiser?.cleanup||d.canopy.intro||
     c&&!d.works.cleared&&(c.state!=='idle'&&c.state!=='parked'||a&&a.state!=='off'&&a.state!=='frozen'&&!(c.state==='parked'&&a.state==='wait')))return true;
   for(const outlet of d.canopy.outlets){
     const st=outlet.station,b=st?.boss;
@@ -4100,8 +4549,8 @@ function endDeath(){
 // Highest open floor under a point, or the water over it.
 function deathFloor(x,z,y,drop=9){
   let best=null;
-  for(const b of platforms){
-    if(b.broken||b.car!==undefined||!inBounds(b,x,z,-.12))continue;
+  for(const b of localProbeFootprints(x,z)){
+    if(b.broken||b.car!==undefined||(!b.topAt&&(b.h>y+.5||b.h<y-drop||best&&b.h<=best.y))||!inBounds(b,x,z,-.12))continue;
     const top=b.topAt?b.topAt(x,z):b.h;
     if(top>y+.5||top<y-drop||best&&top<=best.y||!throwRoom(x,top+.055,z))continue;
     best={x,y:top,z,water:false};
@@ -4111,9 +4560,12 @@ function deathFloor(x,z,y,drop=9){
   return best;
 }
 function beginDeath(){
+  demo?.club?.suspend(true);
+  clearSnacks();
   const p=player,g=20,pace=Math.hypot(p.vx,p.vz),ux=pace?p.vx/pace:0,uz=pace?p.vz/pace:0;
-  let cut=deathCut,rest=null,vy=p.vy>0?Math.min(p.vy,3.6):0;
-  for(const r of pace>.5?[1.1,.75,.4,0]:[0]){
+  const seat=demo?.sliding?.escape?demo.sliding:null;
+  let cut=deathCut,rest=seat?{x:p.x,y:p.y-seat.lift,z:p.z,water:false}:null,vy=p.vy>0?Math.min(p.vy,3.6):0;
+  for(const r of seat?[]:pace>.5?[1.1,.75,.4,0]:[0]){
     const x=p.x+ux*r,z=p.z+uz*r,spot=deathFloor(x,z,p.y);
     if(spot&&(!r||throwRoom(p.x+ux*r/2,Math.max(p.y,spot.y)+.12,p.z+uz*r/2))){rest=spot;break}
   }
@@ -4126,9 +4578,9 @@ function beginDeath(){
   rest??={x:p.x,y:p.y,z:p.z,water:false};
   const drop=Math.max(0,p.y-rest.y),land=drop<.06&&!vy?0:(vy+Math.sqrt(vy*vy+2*g*drop))/g;
   deathRun={id:++deathCount,t:0,land,rest,cut,water:rest.water,x:p.x,y:p.y,z:p.z,vy,g,
-    support(x,z){const f=deathFloor(x,z,rest.y+.1,.4);return !!f&&!f.water}};
+    support(x,z){if(seat)return true;const f=deathFloor(x,z,rest.y+.1,.4);return !!f&&!f.water}};
   closeChat();cancelPulse(true);clearTouches();padStop();endLook();releaseMouse();
-  deathScreen.begin(physicalKeys);
+  deathScreen.begin(physicalKeys.keys());
   physicalKeys.clear();keys.clear();scoutKeys.clear();mouseSpin=false;jumpBuffer=0;
   protection=dazed=0;p.vx=p.vy=p.vz=0;
   cx=p.x;cy=p.y+.85;cz=p.z;
@@ -4243,8 +4695,7 @@ function watchFootprint(b){
 }
 function footprintDynamic(b,special){
   // Moving or dynamically reshaped pieces are considered fresh. The newly
-  // added Filter Works shuttle is in this explicit moving set even though
-  // its height is fixed. Its other movable decks retain the original tests.
+  // added Filter Works cradle moves in both height and depth.
   const per=demo?.works?.perimeter;
   return footprintAlways(b,special)||b.w<0||b.d<0||
     b.kind==='gondola'||b.kind==='serviceFrame'||b.kind==='cooler'||b.kind==='pumpWalk'||
@@ -4302,8 +4753,127 @@ function footprintCandidates(x,z,special){
   }
   return indexed;
 }
+// Short input/ground probes use the already-certified ordered broadphase.
+// Their margins are all within the existing 1.17 footprint envelope.
+function localProbeFootprints(x,z){
+  return demo?.active&&demo.greybox&&footprintMode==='grid'&&!footprintFailed?footprintCandidates(x,z,demo.entryHeadlandFit?.wall):platforms;
+}
+function crowdContactFootprints(d,x,z){
+  if(d!==demo||!d?.greybox||footprintMode!=='grid'||footprintFailed)return d.platforms;
+  const candidates=footprintCandidates(x,z,d.entryHeadlandFit?.wall),G=footprintGrid;
+  if(!G||footprintFailed)return d.platforms;
+  const base=platforms.length-d.platforms.length;
+  if(G.contactMap!==d||G.contactBase!==base){
+    G.contactMap=d;G.contactBase=base;
+    G.contactSuffix=base>=0&&d.platforms.every((b,i)=>platforms[base+i]===b);
+    G.contactSet=G.contactSuffix?new Set(d.platforms):null;
+  }
+  return G.contactSuffix?candidates.filter(b=>G.contactSet.has(b)):d.platforms;
+}
+// Camera broadphase uses the existing watched conservative footprint bins.
+// The camera iterates only the greybox suffix, not unrelated game platforms.
+let cameraGridDisabled=false;
+function footprintCameraBounds(d,xmin,xmax,zmin,zmax){
+  if(cameraGridDisabled)return d.platforms;
+  try{return footprintCameraIndexed(d,xmin,xmax,zmin,zmax)}catch(error){cameraGridDisabled=true;console.warn('Camera broadphase unavailable; using original arm checks',error);return d.platforms}
+}
+function footprintCameraIndexed(d,xmin,xmax,zmin,zmax){
+  if(d!==demo||!d?.greybox||footprintMode!=='grid'||footprintFailed||![xmin,xmax,zmin,zmax].every(Number.isFinite))return d.platforms;
+  const special=d.entryHeadlandFit?.wall;
+  if(footprintDirty||!footprintGrid||footprintGrid.reset!==resetId||footprintGrid.count!==platforms.length||footprintGrid.special!==special)footprintGrid=buildFootprintGrid(special);
+  const G=footprintGrid,base=platforms.length-d.platforms.length;
+  if(G.cameraMap!==d){G.cameraMap=d;G.cameraBase=base;G.cameraSuffix=base>=0&&d.platforms.every((b,i)=>platforms[base+i]===b)}
+  if(!G.cameraSuffix||G.cameraBase!==base)return d.platforms;
+  const u0=Math.floor(xmin/footprintCell),u1=Math.floor(xmax/footprintCell),v0=Math.floor(zmin/footprintCell),v1=Math.floor(zmax/footprintCell);
+  if((u1-u0+1)*(v1-v0+1)>64)return d.platforms;
+  const marks=G.cameraMarks??=new Uint32Array(platforms.length),id=G.cameraStamp=(G.cameraStamp||0)+1;
+  if(id>=0xffffffff){marks.fill(0);G.cameraStamp=0;return d.platforms}
+  const indices=[];
+  const include=k=>{if(k<base||marks[k]===id)return;marks[k]=id;const b=platforms[k],w=b.w*.5,h=b.d*.5;if(b.x+w<xmin||b.x-w>xmax||b.z+h<zmin||b.z-h>zmax)return;indices.push(k)};
+  for(const k of G.fresh)include(k);
+  for(let u=u0;u<=u1;u++)for(let v=v0;v<=v1;v++){const list=G.bins.get(u+','+v);if(list)for(const k of list)include(k)}
+  indices.sort((a,b)=>a-b);const result=indices.map(k=>platforms[k]);
+  // Audit after rebuild and periodically thereafter, with the same nominal
+  // arm bounds used by the untouched exact collision solver. Fail open.
+  const check=G.cameraChecks=(G.cameraChecks||0)+1;
+  if(footprintAudit||check<=4||check%120===0){
+    const original=d.platforms.filter(b=>!(b.x+b.w*.5<xmin||b.x-b.w*.5>xmax||b.z+b.d*.5<zmin||b.z-b.d*.5>zmax));
+    if(original.length!==result.length||original.some((b,i)=>b!==result[i])){cameraGridDisabled=true;console.warn('Camera broadphase mismatch; using original arm checks');return d.platforms}
+  }
+  return result;
+}
+let wardenLook=null,wardenLookHold=0;
+function resetAscentLook(){
+  // A checkpoint bearing is not a manual turn from the previous attempt.
+  wardenLook=null;wardenLookHold=0;
+}
+const wardenEnv={
+  gravity,get protection(){return protection},get airborne(){return airborne},get flight(){return flight},
+  get heading(){return targetAngle},
+  get attack(){return attack},get shot(){return pulse.shot},damage,defeat,
+  get spinStart(){return attack>.045&&!corkscrew&&spinHeld+rotorTime<.23},
+  get spinId(){return npcSpinId},
+  heal(){if(health&&health<maxHealth){health++;updateHud()}},
+  impact(){strike(1);puff();hitPulse=.5},
+  jet(vy,vx,vz,travel){
+    resetMoves();finishTwist();slide=skim=0;impact=plunge=null;
+    player.vx=vx;player.vz=vz;player.face=Math.atan2(vx,vz);kickTime=travel;
+    launch(vy,'jet');sound('boost');exhaust('down');hitPulse=.36;
+  },
+  recover(place,keepHeading=false){
+    place();resetMoves();finishTwist();clearSurf();slide=skim=jumpBuffer=0;impact=plunge=null;
+    airborne=false;flight='ordinary';grace=.11;protection=Math.max(protection,1.2);
+    if(!keepHeading){
+      angle=targetAngle=0;
+      if(summitAscent.reached<4)resetAscentLook();
+    }
+    cx=player.x;cy=player.y+.85;cz=player.z;
+    pitFade.style.transition='none';pitFade.style.opacity=keepHeading ? .38 : 1;
+    setTimeout(()=>{pitFade.style.transition='opacity .35s linear';pitFade.style.opacity=0},140);
+  },
+  // The Works throw arc, onto a landing's mat. No heart is taken.
+  knock(at){startKnock('press',at);strike(.7);puff();sound('splash');protection=Math.max(protection,.9)},
+  holdLaunchBearing(){
+    // Steering uses angle, one ease behind the Warden's target. Discard
+    // only our own unfinished turn. Even a new look this tick takes priority.
+    if(targetAngle===wardenLook&&!wardenLookHold&&!manualLook&&lookPointer===null)
+      wardenLook=targetAngle=angle;
+  },
+  look(yaw,dt){
+    // Any other change to the heading is the player's (mouse, pad, keys or touch), so stand back.
+    if(wardenLook!==null&&Math.abs(targetAngle-wardenLook)>1e-6)wardenLookHold=1.6;
+    wardenLookHold=Math.max(0,wardenLookHold-dt);
+    if(!wardenLookHold&&!manualLook&&lookPointer===null)
+      targetAngle+=Math.atan2(Math.sin(yaw-targetAngle),Math.cos(yaw-targetAngle))*(1-Math.exp(-1.7*dt));
+    wardenLook=targetAngle;
+  }
+};
 function step(dt){
+  if(slideHold&&(!canHoldSlide()||slideHold==='slide'&&!slide))slideHold=null;
+  const wc=demo===greybox?summitAscent?.cinematic:null;
+  if(wc?.active&&health){
+    if(!wc.started){wc.started=true;cancelPulse(true);clearTouches();padStop();endLook();mouseSpin=false;physicalKeys.clear();keys.clear();jumpBuffer=0;resetMoves();finishTwist();clearSurf();slide=skim=dazed=hero=0;knock=null;grinding=false;protection=0}
+    const beforeX=player.x,beforeZ=player.z,out=summitAscent.cinematicStep(player,dt);
+    waterClock+=dt;moveAge+=dt;running=wc.running;sprinting=wc.running;airborne=wc.airborne;flight='ordinary';grace=airborne?0:.12;
+    if(!airborne)gait+=Math.hypot(player.x-beforeX,player.z-beforeZ);
+    if(wc.t<.42){updateAttack(dt);if(attack<.04&&wc.t<.19)attack=.12}
+    else attack=spinHeld=extraTurns=0;
+    hitPulse=Math.max(0,hitPulse-dt*3);cx=player.x;cy=player.y+.85;cz=player.z;
+    if(out==='handoff'){
+      // The normal conduit owns the actual ride from this same position.
+      // No fabricated ride object, no duplicate completion/save path.
+      resetMoves();finishTwist();running=sprinting=airborne=false;player.vy=0;flight='ordinary';attack=spinHeld=extraTurns=0;
+      physicalKeys.clear();keys.clear();clearTouches();jumpBuffer=slide=skim=0;angle=targetAngle=player.face+Math.PI;pitch=targetPitch=.29;
+      const entered=demo.conduit(player,dt,0,false);wc.handedOff=!!(entered&&demo.sliding?.orange);
+      if(wc.handedOff){
+        summitAscent.escape?.start(demo.sliding);
+        player.vx=player.vz=0;cx=player.x;cy=player.y+.85;cz=player.z;
+      }
+    }
+    return;
+  }
   if(speaker==='counter')return;
+  tickSnacks(dt);
   tickUpgrades(dt);
   if(knock){stepKnock(dt);return}
   if(pulse.source&&!canPulse())cancelPulse();
@@ -4351,6 +4921,7 @@ function step(dt){
     jumpBuffer=0;mouseSpin=false;
     return;
   }
+  if(demo?.bossCoins?.flights.length)demo.bossCoins.step(dt,player,takeToken);
   if(demo?.greybox&&demo.arrival>0)demo.arrival=Math.max(0,demo.arrival-dt);
   if(bowlLab?.active&&bowlLab.advance(player,dt,horizontal())){
     resetMoves();finishTwist();airborne=false;flight='ordinary';
@@ -4367,8 +4938,13 @@ function step(dt){
   const run=demo?.sliding;
   const conduit=demo?.land&&demo.conduit(player,dt,horizontal(),keys.has('Space'));
   if(run?.orange&&conduit){
+    warmCanyonTitle();
     hitPulse=Math.max(0,hitPulse-dt*6.8);
     rideTokens(run);
+    if(run.escape){
+      protection=Math.max(0,protection-dt);
+      if(run.escape.advance(run,dt))damage(player.x,player.z);
+    }
     if(conduit==='orangeLaunch'&&run.bankCoins)demo.parkSave.save();
   }
   if(conduit){
@@ -4388,7 +4964,8 @@ function step(dt){
       // Out of a down-facing nozzle: fall with the water onto whatever is below, steering as normal.
       if(conduit==='pour'){
         airborne=true;grace=0;p.vy=-3.2;canDouble=false;splash(.6);
-        angle=targetAngle=Math.PI/2;pitch=targetPitch=.42;
+        // Keep the oblique heading the pipe lens has already reached.
+        angle=targetAngle=demo.works.outletYaw;pitch=targetPitch=.36;
       }
       if(conduit==='eject'){
         angle=targetAngle=0;pitch=targetPitch=.29;
@@ -4444,6 +5021,15 @@ function step(dt){
   const tutorialSlide=demo?.tutorial?.slideFence;
   if(wasSliding&&tutorialSlide&&!airborne&&flight==='ordinary'&&player.y<tutorialSlide.base&&inBounds(tutorialSlide,player.x,player.z,.24))
     slide=Math.max(slide,.10);
+  // Same rule under the intake shaft baffle. A jump waits until he is clear
+  // of it, and nothing that ends a slide can leave him standing inside.
+  const baffle=demo?.greybox&&(player.y>44?demo.works.perimeter.duct:demo.works.perimeter.baffle);
+  if(baffle&&!airborne&&flight==='ordinary'&&player.y<baffle.base&&player.y>baffle.base-1.5&&
+     inBounds(baffle,player.x,player.z,wasSliding?.24:0)){
+    slide=Math.max(slide,.10);jumpBuffer=0;
+  }
+  // Both low-clearance extensions take precedence over the handoff.
+  if(wasSliding&&!slide&&slideHold==='slide')slideHold='crouch';
   jetDelay=Math.max(0,jetDelay-dt);
   if(Math.abs(player.z-cracked.z)>26)restoreFloor();
   if(skim>0){
@@ -4464,7 +5050,13 @@ function step(dt){
       health=maxHealth;updateHud();
       demo.opening={armed:true,age:0,weight:0};
     }
-    const mode=demo.advance(player,dt,Math.max(-1,Math.min(1,horizontal())),!airborne&&flight==='ordinary');
+    const mode=demo.advance(player,dt,Math.max(-1,Math.min(1,horizontal())),!airborne&&flight==='ordinary',slide>0);
+    if(demo.club&&demo.shop.arcade.lift>0&&health){
+      const grounded=!airborne&&flight==='ordinary';
+      demo.club.advance(player,dt,grounded,damage,grounded&&slide>0?.61:crouching()?.91:1.30);
+      clubScope(demo.club.inside);
+      showDiscoReward(demo.club);
+    }
     if(demo.land){
       const water=basin();
       if(water)floatY=water.surface-.58;
@@ -4482,6 +5074,22 @@ function step(dt){
       resetMoves();finishTwist();slide=0;
       player.vx*=.2;player.vz*=.2;
       launch(18.6,'jet');sound('splash');splash(1.24,player.y+.09);
+    }
+    if(mode==='waterChain'){
+      // Each jet replaces most of the old momentum with its own. A short
+      // push, then the same gravity, steering and second jump as any arc.
+      const o=demo.works.perimeter.cascade.out,p=player;
+      resetMoves();finishTwist();slide=0;
+      p.vx=p.vx*o.keep+o.vx;p.vz=p.vz*o.keep+o.vz;
+      launch(o.vy,'jet');kickTime=o.kick;sound('splash');
+      if(o.kick){p.face=Math.atan2(p.vx,p.vz);hitPulse=.36;splash(.9,p.y+.7)}
+      else splash(1.24,p.y+.09);
+    }
+    if(mode==='liftToss'){
+      // The express lift stops, Joelbot does not. Ordinary gravity and air
+      // steering from here, over the deck he left or the one beside it.
+      resetMoves();finishTwist();
+      launch(demo.works.perimeter.express.out,'jet');puff();hitPulse=.36;
     }
     if(mode==='brake'){
       finishTwist();refreshMoves();launch(5.8,'jet');hitPulse=.48;
@@ -4521,7 +5129,8 @@ function step(dt){
   // Joelbot holds the last frame of his walk while the camera is away.
   if(demo?.opening?.montage||demo?.opening?.notice)return;
   const relayLoad=demo?.greybox&&(demo.carrying==='battery'||demo.plugFrom?.startsWith('pond'));
-  if(relayLoad){sprinting=false;sprintKick=0}
+  const braking=slideHold==='crouch'&&!slide&&canHoldSlide();
+  if(relayLoad||braking){sprinting=false;sprintKick=0}
   else if(!airborne)sprinting=!entering&&flight==='ordinary'&&(touchSprint||gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'));
   updateSplashes(dt);
   for(let i=dust.length-1;i>=0;i--){
@@ -4588,6 +5197,7 @@ function step(dt){
     x=side*c+s;z=side*s-c;
     if(p.z<=47||demo.opening.age>4.2)x=z=0;
   }
+  if(braking){x=z=0;touchSprintKick=false}
   if(dazed||hero||demo?.launch||demo?.transfer||demo?.works?.breach?.lock)x=z=0;
   // A breaker press holds his feet only until the hand lands.
   if(demo?.buttonPress&&!demo.buttonPress.fired){x=z=0;p.vx=p.vz=0}
@@ -4614,7 +5224,8 @@ function step(dt){
   if(startRun&&!airborne&&ignite&&!sprintLock){
     sprintKick=.30;sprintLock=.85;sound('sprint');exhaust('back',.86);
   }
-  running=startRun;
+  // Keep a held keyboard sprint consumed while braking, including the release frame.
+  running=startRun||!!(braking&&(keys.has('ShiftLeft')||keys.has('ShiftRight')));
   sprintKick=running&&!airborne?Math.max(0,sprintKick-dt):0;
   // Briefly pick up pace under the sign, easing back to normal before
   // braking at the same plaza mark. This only runs in the scripted walk.
@@ -4670,7 +5281,9 @@ function step(dt){
       const steer=x||z?1-Math.exp(-dt*5):0;
       const goal=Math.atan2(inputX,inputZ);
       p.face+=Math.atan2(Math.sin(goal-p.face),Math.cos(goal-p.face))*steer;
-      pace=skim>0?11.5:downhill?Math.min(15,Math.hypot(p.vx,p.vz)+10*dt):6+4*slide;
+      const ride=slide>0&&ridingGantry();
+      if(ride)p.face=ride.v>0?0:Math.PI;
+      pace=ride?1.6*slide:skim>0?11.5:downhill?Math.min(15,Math.hypot(p.vx,p.vz)+10*dt):6+4*slide;
     }
     p.vx=Math.sin(p.face)*pace;p.vz=Math.cos(p.face)*pace;
   }
@@ -4720,6 +5333,7 @@ function step(dt){
   const swimming=flight==='float'||flight==='submerged'||skim>0;
   const currentPool=swimming?basin():null;
   const planing=followBreaker(dt,currentPool,inputX,inputZ);
+  if(summitAscent&&demo===greybox&&!demo.sliding&&summitAscent.step(p,dt,wardenEnv))return;
   // The horizontal axis sweeps and floor search occur in the same fixed
   // step, after the park has advanced its moving platforms. Reuse an
   // ordered list of rectangular footprints near those probes. Custom
@@ -4728,6 +5342,9 @@ function step(dt){
   let footprintList=null,footprintX=0,footprintZ=0;
   function collisionCandidates(x,z){
     if(!demo?.greybox)return platforms;
+    // The park's circular seats admit a grounded step at any height.
+    // Below the closed car doors only the club can support the rider.
+    if(demo.club.buried)return demo.club.playerShapes;
     if(!footprintList||Math.abs(x-footprintX)>1||Math.abs(z-footprintZ)>1){
       footprintX=x;footprintZ=z;
       footprintList=footprintCandidates(x,z,demo.entryHeadlandFit?.wall);
@@ -4747,9 +5364,13 @@ function step(dt){
     for(const b of collisionCandidates(x,z)){
       if((recessed===true&&fit.owns(b))||b.oneWay||b.radius||b.car!==undefined||
         b===upperStop&&grinding===incline||b===launchDeck&&z<=ramp.from+.16&&Math.abs(x)<=3&&p.z<=ramp.from||b.broken)continue;
+      const stand=(b===demo?.tutorial?.slideFence||b===demo?.works?.perimeter?.baffle||b===demo?.works?.perimeter?.duct)&&slide>0&&!airborne&&flight==='ordinary'?.61:b.stand||(b.arrival||b.riverPart?1.12:1);
+      // Plain vertical bounds can reject before a custom footprint test.
+      // Keep all authored dynamic surface and underside predicates below.
+      if((!b.topAt&&!(p.y<b.h-.001))||(!b.bottomAt&&!(b.flight&&b.topAt)&&!(p.y+stand>b.h-(b.thickness||1.6))))continue;
       if(!(entryFit?.wall===b?entryFit.inside(x,z):inBounds(b,x,z)))continue;
-      if(p.y<(b.topAt?b.topAt(x,z):b.h)-surfaceSlack(b,airborne,x,z)&&
-         p.y+(b===demo?.tutorial?.slideFence&&slide>0&&!airborne&&flight==='ordinary'?.61:b.arrival||b.riverPart?1.12:1)>undersideAt(b,x,z))return b;
+      if(b.club==='floor'&&demo.club.bankWall(p,x,z,airborne))return b;
+      if(p.y<(b.topAt?b.topAt(x,z):b.h)-surfaceSlack(b,airborne,x,z)&&p.y+stand>undersideAt(b,x,z))return b;
     }
     return undefined;
   }
@@ -4772,7 +5393,10 @@ function step(dt){
       // v0.83: a gentle up-and-back push for a grounded wader standing in the beach wash (never the paving).
       flight==='ordinary'&&!airborne&&demo?.wave?.wash&&p.y<demo.wave.surface+1.7?demo.wave.wash(p.x,p.z,waterClock):null;
     // v0.86: the Canopy current carries swimmers as well as waders round the loop (capped well under swim speed).
-    const flow=!surf&&!airborne&&demo?.canopy?.flow&&(flight==='ordinary'||flight==='float'&&currentPool===demo.canopy.river)?demo.canopy.flow(p.x,p.z,p.y):null;
+    // The wide Summit race also entrains a diver. Keep both components inside
+    // the normal swept wall tests, independent of stored swim / launch speed.
+    const flow=summitAscent&&currentPool===summitAscent.pool?summitAscent.current(p):
+      !surf&&!airborne&&demo?.canopy?.flow&&(flight==='ordinary'||flight==='float'&&currentPool===demo.canopy.river)?demo.canopy.flow(p.x,p.z,p.y):null;
     // Moving floor displacement, never stored in launch or walk velocity.
     const belt=demo?.palm?.queue?.belt;
     const carry=belt&&!airborne&&flight==='ordinary'&&Math.abs(p.y-belt.height)<.001&&
@@ -4784,7 +5408,11 @@ function step(dt){
       const inward=Math.max(-5,Math.min(5,-error*9));
       p.vx=tx*along-tz*inward;p.vz=tz*along+tx*inward;
     }
-    const nx=p.x+(p.vx-carry+(recoil?pulse.rx*recoil:0)+Math.sin(waterHeading)*jetSpeed+(assist?.x||0)+(surf?.x||flow?.x||0))*dt,nz=p.z+(p.vz+(recoil?pulse.rz*recoil:0)+Math.cos(waterHeading)*jetSpeed+(assist?.z||0)+(surf?.z||flow?.z||0))*dt;
+    // Terrace 2 water pressure tapers inside the usual wall tests, independent of traction.
+    const wash=summitAscent&&demo===greybox&&!demo.sliding&&summitAscent.sluiceShove;
+    const pressure=wash?Math.min(1,wash.left/.08):0;
+    const nx=p.x+(p.vx-carry+(pressure?wash.x*pressure:0)+(recoil?pulse.rx*recoil:0)+Math.sin(waterHeading)*jetSpeed+(assist?.x||0)+(surf?.x||flow?.x||0))*dt;
+    const nz=p.z+(p.vz+(pressure?wash.z*pressure:0)+(recoil?pulse.rz*recoil:0)+Math.cos(waterHeading)*jetSpeed+(assist?.z||0)+(surf?.z||flow?.z||0))*dt;
     const frozen=chaseStation?.state==='frozen'&&chaseStation;
     const side=frozen&&frozen.frozenTop(nx,p.z)>Math.max(0,p.y+.08)?frozen.end:barrier(nx,p.z);
     if(!side){if(!demo?.bruiser?.blocks(p,nx,p.z))p.x=nx}
@@ -4806,7 +5434,7 @@ function step(dt){
         if(barrier(x,z))return false;
         const water=demo.waterAt?.({x,y:p.y,z});
         if(water&&water.surface>p.y+.06)return false;
-        return demo.platforms.some(b=>!b.broken&&inBounds(b,x,z,0)&&
+        return crowdContactFootprints(demo,x,z).some(b=>!b.broken&&inBounds(b,x,z,0)&&
           Math.abs((b.topAt?b.topAt(x,z):b.h)-p.y)<.085);
       };
       for(const turn of [0,.68,-.68]){
@@ -4869,7 +5497,7 @@ function step(dt){
   else if(flight==='submerged')advancePlunge(dt);
   else if(dashTime<=0&&!hanging&&!compressing)moveVertically(dt,inputZ,startX,startZ,collisionCandidates);
   // The Filter Works pit is deeper than the world's catch-all and ends in its own hit.
-  if(p.y<(demo?.works?.perimeter?.fall?demo.works.perimeter.pit.floor-3:-5)&&flight!=='submerged'){reset(labOn?'audio-lab':bowlLab?.active?checkpoint:demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
+  if(p.y<(demo?.works?.perimeter?.fall?demo.works.perimeter.pit.floor-3:(demo?.club?.catchY??-5))&&flight!=='submerged'){reset(labOn?'audio-lab':bowlLab?.active?checkpoint:demo?.land?checkpoint:p.z< -102?(p.z< -161?'arena':checkpoint==='incline'?'incline':'ride'):checkpoint||p.z< -20);return}
 
   if(!hanging&&!vault&&!grip&&!onLadder&&demo?.greybox&&
      demo.palm.enter(p,{x:startX,y:startY,z:startZ},waterClock)){
@@ -4896,13 +5524,13 @@ function step(dt){
     tube.rest=resting?Math.min(3,(tube.rest||0)+dt):0;
     tube.doze=Math.max(0,Math.min(1,(tube.doze||0)+dt*(tube.rest>2.25?1/.48:-1/.25)));
   }
-  if(demo?.greybox&&!airborne&&flight==='ordinary'&&!scout)demo.canyon.locate(p);
+  if(demo?.greybox&&!demo.club.inside&&!airborne&&flight==='ordinary'&&!scout)demo.canyon.locate(p);
   if(demo?.greybox&&demo.opening?.armed){
     beginWalkIn(startX,startZ);
     if(demo.opening.armed)cueApproach(startX,startZ,dt);
   }else if(demo?.greybox&&demo.opening?.playing)crossSign(startZ);
-  if(demo?.land)demo.parkSave.tick(p,dt);
-  if(airborne)slide=0;
+  if(demo?.land&&!demo.club?.inside)demo.parkSave.tick(p,dt);
+  if(airborne){slide=0;slideHold=null}
   // Presentation reads completed displacement, not the held modifier or pre-collision velocity.
   if(running&&!entering&&!airborne&&flight==='ordinary'&&!dashTime&&!grip&&!vault&&!grinding&&
      !slide&&!skim&&!kickTime&&!dazed&&!hero&&!overheated&&!demo?.transfer&&!demo?.opening?.playing){
@@ -5035,6 +5663,10 @@ function moveVertically(dt,inputZ,startX,startZ,collisionCandidates){
     // Every remaining landing and ceiling branch ultimately requires the
     // same exact footprint. Do that first so a distant slope, curved stair
     // or bowl never runs its height solver for this player step.
+    // A plain top that cannot meet the boot has no landing or slope-follow
+    // branch. Preserve every possible upward head hit and authored special.
+    if(!b.topAt&&b.kind!=='bowlGuard'&&!(p.vy>0&&((!b.oneWay&&(b.arrival||b.riverPart)&&b.base>0)||(b.flight||b.bottomAt)))&&
+      (!(p.y<=b.h)||!(oldY>=(wasAirborne&&b.previousH!==undefined?b.previousH:b.h)-.001||b.radius&&!wasAirborne)))continue;
     if(!inBounds(b,p.x,p.z))continue;
     // Low canopies must stop upward motion without snapping onto the roof.
     if(!b.oneWay&&(b.arrival||b.riverPart)&&b.base>0&&p.vy>0&&oldY+1.12<=b.base&&p.y+1.12>b.base){
@@ -5077,6 +5709,7 @@ function moveVertically(dt,inputZ,startX,startZ,collisionCandidates){
         p.vx+=out*nx;p.vz+=out*nz;p.vy=0;
         return;
       }
+      if(flight==='dive'&&wasAirborne&&b.strikePlate)b.strikePlate();
       if(flight==='dive'&&b.pound){b.pound();raftSplash(b)}
       groundImpact(wasAirborne);
       break;
@@ -5119,9 +5752,9 @@ function approachingWall(){
     if(b.noClimb||b.broken||p.y>=b.h-.01||p.y+1<b.h-(b.thickness||1.6))continue;
     const x=p.x-b.x,z=p.z-b.z;
     const dx=Math.abs(x)-b.w/2,dz=Math.abs(z)-b.d/2;
-    const catchable=airborne&&flight!=='dive'&&p.vy<=3&&b.h-p.y>1.12&&b!==lastWall;
-    if(dz<=.16&&dx>=.15&&dx<.91)return {b,nx:Math.sign(x),nz:0,catchable:catchable&&p.vx*x<=0};
-    if(dx<=.16&&dz>=.15&&dz<.91)return {b,nx:0,nz:Math.sign(z),catchable:catchable&&p.vz*z<=0};
+    const catchable=airborne&&flight!=='dive'&&p.vy<=3&&b.h-p.y>1.12&&(b.wallGripGroup??b)!==lastWall;
+    if(dz<=.16&&dx>=.15&&dx<.91&&(b.wallGripNX===undefined||Math.sign(x)===b.wallGripNX))return {b,nx:Math.sign(x),nz:0,catchable:catchable&&p.vx*x<=0};
+    if(dx<=.16&&dz>=.15&&dz<.91&&b.wallGripNX===undefined)return {b,nx:0,nz:Math.sign(z),catchable:catchable&&p.vz*z<=0};
   }
   return null;
 }
@@ -5169,7 +5802,7 @@ function rareIdleAllowed(raft,kind){
     // A false start never plays at a real pool, ledge, drop-off or steep step.
     for(const [dx,dz] of [[1.15,0],[-1.15,0],[0,1.15],[0,-1.15]]){
       const x=p.x+dx,z=p.z+dz;
-      if(wet(x,z)||!platforms.some(b=>!b.broken&&inBounds(b,x,z,0)&&Math.abs((b.topAt?b.topAt(x,z):b.h)-p.y)<.24))return false;
+      if(wet(x,z)||!localProbeFootprints(x,z).some(b=>!b.broken&&(b.topAt||Math.abs(b.h-p.y)<.24)&&inBounds(b,x,z,0)&&Math.abs((b.topAt?b.topAt(x,z):b.h)-p.y)<.24))return false;
     }
   }
   return true;
@@ -5178,12 +5811,12 @@ function drawObjectiveCompass(benchPose){
   const ui=globalThis.joelObjectiveCompass;
   if(!ui)return;
   const d=demo,works=d?.works,arena=works?.chase?.arena;
-  const hidden=paused||finale?.active||scout||fitting||fitAmount||!health||labOn||bowlLab?.active||openingReplay||
-    replayPreview||benchPose||
+  const hidden=paused||finale?.active||d?.summitAscent?.cinematic?.active||scout||fitting||fitAmount||!health||labOn||bowlLab?.active||openingReplay||
+    replayPreview||outfitBenchRunner||benchPose||((perfSearch.has('bench')||perfSearch.get('analytics')==='true')&&perfSearch.get('trace')!=='1')||
     d?.opening?.playing||d?.opening?.weight||d?.opening?.assembled||d?.canopy?.intro||
     d?.palmEntryGate?.beat||d?.shop?.reveal!=null||speaker||d?.transit||d?.wheelShot||d?.basinShot||works?.shot||works?.pipe||
     works?.chase?.holding||works?.breach?.lock||arena?.state==='freeze'||chaseStation?.state==='freeze'||d?.sliding;
-  if(hidden||!d?.active){ui.clear();return}
+  if(hidden||!d?.active||d.club?.inside){ui.clear();return}
   ui.draw(true,view.compassHeading(),compassInZone?null:compassGoal?.anchor,player.x,player.y,player.z,airborne,resetId,compassInZone);
 }
 const gripPrompt=document.getElementById('crawler-escape'),gripGlyph=gripPrompt.querySelector('.prompt-glyph'),gripBar=gripPrompt.querySelector('i');
@@ -5195,6 +5828,7 @@ function showGrip(){
   if(!gripPrompt.hidden)gripBar.style.transform='scaleX('+Math.max(0,1-g.age/1.66)+')';
 }
 function render(elapsed,benchPose){
+  document.body.classList.toggle("warden-cinematic",!!(demo===greybox&&summitAscent?.cinematic?.active));
   showGrip();
   // Scripted carry has zero world velocity. Keep the ordinary idle timer
   // out of it, and reuse the articulated counter hold only in the pose.
@@ -5228,13 +5862,15 @@ function render(elapsed,benchPose){
   if(!chute&&chuteCameraMix<.002)chuteCameraMix=0;
   const chuteYaw=angle+Math.atan2(Math.sin(chuteCameraYaw-angle),Math.cos(chuteCameraYaw-angle))*chuteCameraMix;
   const chutePitch=pitch+(.48-pitch)*chuteCameraMix,chuteDistance=cameraDistance+(4.35-cameraDistance)*chuteCameraMix;
-  view.draw({storeBlend,storeHeading,pulse,clawView,raftResting,breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,equippedOutfit:equipped,rareAllowed:kind=>!costumeInterrupted&&rareIdleAllowed(raft,kind),fitAmount,raft,finale:finale?.active?finale.view:null,
+  view.draw({snacks,bins:demo?.active&&demo.greybox?demo.bins:null,storeBlend,storeHeading,pulse,clawView,raftResting,breaker:bodySurf.age,beachBlend:bodySurf.age?smooth((player.y-floatY-bodySurf.lift)/.58):0,running,combinedBoost,outfit,equippedHead:equipped.head,equippedOutfit:equipped,rareAllowed:kind=>!snacks.held&&!costumeInterrupted&&rareIdleAllowed(raft,kind),fitAmount,raft,finale:finale?.active?finale.view:null,
     palmBody:!!demo?.sliding?.body||!!chute,chutePitch:chute?chute.pitch:null,
     worksStartle:demo?.works?.surge&&!airborne&&flight==='ordinary'&&!demo.transfer?1.45-demo.works.fault:0,
+    sluiceLadder:!!onLadder&&onLadder===demo?.summitLayout?.channel?.ladder,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
     transfer:demo?.transfer,buttonPress:demo?.buttonPress,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
-    tutorialBindings:demo?.tutorial&&player.x>demo.origin+38&&player.z>97?tutorialBindings():null,
-    free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle:chuteYaw,pitch:chutePitch,cameraDistance:chuteDistance,
+    tutorialBindings:demo?.tutorial&&player.z>93?tutorialBindings():null,
+    free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle:chuteYaw,pitch:chutePitch,cameraDistance:chuteDistance,cameraFraming,
+    wardenManual:!!(manualLook||lookPointer!==null||wardenLookHold||wardenLook!==null&&Math.abs(targetAngle-wardenLook)>1e-6),
     waterJet:waterBurst?waterBurst/.24:plunge?.burst?plunge.burst/.115:0,
     wake:skim>0&&demo?.greybox?demo.runout:null,
     flight,floatRest:swimmerRest(raft),swimPropelling:!!((horizontal()||vertical())&&health&&!scout&&
@@ -5255,7 +5891,7 @@ function render(elapsed,benchPose){
 }
 const meter=document.querySelector('output'), samples=[];
 const perfSearch=new URLSearchParams(location.search);
-meter.hidden=!(perfSearch.has('perf'));
+meter.hidden=!(perfSearch.has('perf')||perfSearch.get('analytics')==='true');
 let previous=0,accumulator=0;
 // Frame-rate readout beside Pause: cadence of presented frames from the rAF time stamps of this
 // one loop (every callback renders once). Averaged over windows of at least 500 ms, then eased.
@@ -5273,7 +5909,16 @@ function fpsTick(now){
 }
 // Read the same encounter and ride state as the controller. No music
 // trigger volumes, saved flags or extra timers on the simulation clock.
+// Hold park routing while the car blends the two music streams.
+let clubMuted=false;
+function clubScope(on){
+  if(clubMuted===on)return;
+  clubMuted=on;globalThis.joelAudio?.clubScope?.(on);
+}
 function updateScore(elapsed){
+  // Warm only as Joelbot approaches the secret lift; no global startup fetches.
+  if(demo?.club&&!demo.club.inside&&demo.shop?.arcade?.lift>0&&Math.abs(demo.club.U(player))<9&&demo.club.V(player)<4&&demo.club.V(player)>demo.club.shaft.near-3)globalThis.joelClubScore?.prewarm?.(demo.club.clear,demo.club.deck);
+  if(demo?.club?.inside){demo.club.suspend(!!(document.hidden||paused||deathRun||scout));demo.club.sync();return}
   if(labOn){audioLab?.update(player,elapsed);return}
   const audio=globalThis.joelAudio;
   if(!audio?.score)return;
@@ -5314,15 +5959,17 @@ function updateScore(elapsed){
   audio.sprintExhaust?.(play&&!paused&&!fitting&&!riding&&!airborne&&flight==='ordinary'&&
     (touchSprint||gamepad.sprint||keys.has('ShiftLeft')||keys.has('ShiftRight'))&&(horizontal()||vertical())?sprintSoundDrive:0);
   if(demo?.greybox&&demo.sliding?.orange&&finale&&!demo.completion.done)audio.warmFinale?.();
+  if(summitAscent)audio.wardenScope?.(demo===greybox?summitAscent:null,player,!!play&&(!riding||!!summitAscent.d?.summitLayout?.wide&&!!demo?.sliding?.escape));
   audio.soundtrack?.(demo,player,{play:!!play,west,danger:!!danger,riding:!!riding,bossStation,chaseStation},elapsed);
   audio.score(pace,danger,elapsed,west,scene,phase);
   audio.location?.(demo,player,flight,chaseStation?.active?chaseStation.state:'',attack>0&&!corkscrew&&health,play,waterClock,handoff);
   audio.throwers?.(bossStation,demo?.active&&demo.greybox&&demo.works.online?demo.canopy.outlets:null,player,play&&!!health);
 }
 function frame(now){
-  if(globalThis.joelTitle?.active)return;
-  if(!replayPreview&&!replayLeaving)pollGamepads(Math.min(.05,Math.max(0,(now-(gamepad.last||now))/1000)));gamepad.last=now;
+  if(outfitBenchRunner||globalThis.joelTitle?.active)return;
+  if(!playHub&&!replayPreview&&!replayLeaving)pollGamepads(Math.min(.05,Math.max(0,(now-(gamepad.last||now))/1000)));gamepad.last=now;
   if(paused){fpsReset();frameRequest=requestAnimationFrame(frame);return}
+  if(document.hidden&&demo?.club?.inside){previous=accumulator=0;frameRequest=requestAnimationFrame(frame);return}
   fpsTick(now);
   const elapsed=previous?(now-previous)/1000:0;previous=now;
   // The screen keeps real time. The park and the flight slow with it, down to a complete stop.
@@ -5348,9 +5995,14 @@ function frame(now){
   frameRequest=requestAnimationFrame(frame);
 }
 addEventListener('focus',()=>{gamepad.away=false});
-onblur=()=>{gamepad.away=true;padLostFocus();clearTouches();mouseSpin=false;physicalKeys.clear();keys.clear();scoutKeys.clear();jumpBuffer=0;endLook();padMove.x=padMove.z=0};
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTouches();padLostFocus();syncClawCue(false)}previous=0;accumulator=0;samples.length=0;fpsReset();globalThis.joelAudio?.grind(0)});
-if(openingReplay)greybox.parkSave.skip('opening-replay');
+onblur=()=>{slideHold=null;gamepad.away=true;padLostFocus();clearTouches();mouseSpin=false;physicalKeys.clear();keys.clear();scoutKeys.clear();jumpBuffer=0;endLook();padMove.x=padMove.z=0};
+document.addEventListener('visibilitychange',()=>{demo?.club?.suspend(!!(document.hidden||paused||deathRun||scout));if(document.hidden){slideHold=null;clearTouches();padLostFocus();syncClawCue(false)}previous=0;accumulator=0;samples.length=0;fpsReset();globalThis.joelAudio?.grind(0)});
+if(playHub){
+  // Enter testing BEFORE loading the post-opening checkpoint. Never load or resume a personal run.
+  greybox.parkSave.skip('plaza');
+  greybox.parkSave.load(JSON.stringify({stop:'hub',pumps:0,openingComplete:true,plazaDefeats:0,plazaGroups:0,plazaRoster:3}));
+}else if(outfitBenchRunner)greybox.parkSave.skip('plaza');
+else if(openingReplay)greybox.parkSave.skip('opening-replay');
 else {lands?.parkSave.load();greybox?.parkSave.load()}
 const saveRealRun=()=>{if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling)return;if(!isolatedGame&&!replayPreview&&demo?.land)demo.parkSave.save({existingOnly:!!demo.greybox})};
 addEventListener('pagehide',saveRealRun);
@@ -5360,8 +6012,26 @@ const params=new URLSearchParams(location.search);
 // playground, or the older ?demo and ?practice. Each map keeps its own save.
 const maps={park:'park',greybox:'greybox','audio-lab':'audio-lab',playground:['basic-art','bounce-art'].includes(params.get('patrolPreview'))?'arena':false};
 reset(isolatedGame?'greybox':params.has('demo')?'demo':params.has('practice')?false:Object.hasOwn(maps,params.get('map')??'')?maps[params.get('map')]:'greybox');
-if(isolatedGame){paused=true;document.body.classList.add('opening-replay')}
-if(globalThis.joelTitle?.allowed){
+if(!isolatedGame&&orangePreview&&summitAscent&&demo===greybox)startTest('orange');
+if(!isolatedGame&&(params.get('dev')==='1'||orangePreview)){
+  const opt=document.createElement('option');opt.value='warden:final-blow';opt.textContent='Summit Warden · Final blow';
+  (selector.querySelector('optgroup[label="Basin Plaza · Return"]')??selector).append(opt);
+  if(orangePreview&&params.get('wardenfinal')==='1'&&params.get('dev')==='1'&&greybox?.summitLayout?.wide)startWardenFinalBlow();
+}
+if(devAccess){
+  const opt=document.createElement('option');opt.value='skip:dj';opt.textContent='DJ fight';
+  (selector.querySelector('optgroup[label="Basin Plaza · Return"]')??selector).append(opt);
+  if(demo===greybox){
+    if(params.get('dj')==='1')startTest('dj');
+    else if(params.get('club')==='1')startTest('club');
+  }
+}
+// Dev camera comparison shortcuts never write the normal save.
+const cameraTest=params.get('camtest');
+if(!playHub&&params.get('camera')==='expanded'&&demo===greybox&&['staff','rafts','works','canopy'].includes(cameraTest))startTest(cameraTest);
+if(playHub)paused=true;
+else if(isolatedGame){paused=true;document.body.classList.add('opening-replay');if(outfitBenchRunner)document.body.classList.add('outfit-bench-runner')}
+if(!playHub&&globalThis.joelTitle?.allowed){
   if(globalThis.joelTitle.active){paused=true;globalThis.joelAudio?.pause?.(true)}
   globalThis.joelTitle.bindSubmenus({
     open(page){
@@ -5381,12 +6051,16 @@ function startupFrame(){
   });
 }
 async function startGame(createView,sceneReady){
-  view=createView({get demo(){return demo},get audioLab(){return labOn?audioLab:null},throwerStation,bossStation,chaseStation,bowlLab,ride,canvas,platforms,deckCandidates:(x,z)=>demo?.greybox&&demo.active?footprintCandidates(x,z,demo.entryHeadlandFit?.wall):platforms,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[]),...(greybox?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
+  globalThis.__loadingBenchMark?.('createView begin');
+  view=createView({get demo(){return demo},get audioLab(){return labOn?audioLab:null},throwerStation,bossStation,chaseStation,bowlLab,ride,canvas,platforms,deckCandidates:(x,z)=>demo?.greybox&&demo.active?footprintCandidates(x,z,demo.entryHeadlandFit?.wall):platforms,cameraCandidates:footprintCameraBounds,pool,wall,player,enemies,sentryMaps:[lands,greybox].filter(m=>m?.sentries),pickups:[...pickups,...(lands?.tokens||[]),...(greybox?.tokens||[])],drops,ripples,dust,blocksCamera,smooth});
   resize();
   addEventListener('resize',resize);
+  globalThis.__loadingBenchMark?.('createView end');
   sceneReady();
   await startupFrame();
+  globalThis.__loadingBenchMark?.('world build begin');
   if(demo?.greybox)await view.prepareWorld?.();
+  globalThis.__loadingBenchMark?.('world build end');
   if(view.warmPool&&!demo?.active){
     // Run the complete pool render path while the loading card covers the
     // canvas. This includes the splash instances and transmission pass.
@@ -5397,22 +6071,41 @@ async function startGame(createView,sceneReady){
   }
   const earlyHubContinue=globalThis.joelTitle?.requestedChoice==='continue'&&globalThis.joelTitle?.savedStop==='hub'&&demo?.greybox;
   if(demo?.land&&!earlyHubContinue){
+    globalThis.__loadingBenchMark?.('hub warmup begin');
     // Basin Plaza is first seen after the entry path. Render it once under the
     // loading card so its shaders link now, not as a long frame on first arrival.
     const keep={x:player.x,y:player.y,z:player.z,cx,cy,cz,angle};
     if(demo.greybox){
       player.x=cx=demo.origin;player.y=8;cy=8.85;player.z=cz=20;angle=0;
     }else{player.x=cx=-80;player.y=0;cy=.85;player.z=cz=60;angle=0;}
+    if(demo.greybox&&globalThis.joelTitle?.active){
+      try{
+        if(view.captureStartupPose?.(()=>render(0))){
+          await startupFrame();
+          await view.compileStartupPose?.();
+        }
+      }catch(error){console.warn('Optional first-view shader warmup',error)}
+    }
     render(0);
     Object.assign(player,{x:keep.x,y:keep.y,z:keep.z});cx=keep.cx;cy=keep.cy;cz=keep.cz;angle=keep.angle;
+    globalThis.__loadingBenchMark?.('hub warmup end');
   }
   const now=await startupFrame();
   const title=globalThis.joelTitle;
   const bootTitle=!!title?.active;
+  if(playHub||playMode==='manual'){
+    if(bootTitle||!perfSearch.has('perf')||perfSearch.has('bench')||perfSearch.has('analytics'))
+      throw Error('Open Playbench from DEV with menu=0, perf and sweep=1, without other benchmarks');
+    const {installPlaybench}=await import('./playbench.js?v=0.1381.0-dev');
+    installPlaybench(playHub,(await import('./perf-diag.js?v=0.1344.0-dev')).perf.renderer);
+    if(playHub)return;
+  }
   if(title?.allowed){
     // The menu backdrop is this park through its own camera, once it is ready.
     title.bindStage?.(async()=>(await import('./title-scene.js?v=0.828.0-dev-hub1')).titleStage({view,clock:()=>waterClock,allowed:()=>!demo?.opening?.playing}));
     title.ready(async (choice,transition)=>{
+      globalThis.__loadingBenchMark?.('checkpoint begin');
+      const firstCheckpoint=!returningToTitle;
       if(returningToTitle){
         // Re-enter through the real saved checkpoint, with no stale combat or
         // test state; retain current options and the already-warmed renderer.
@@ -5427,16 +6120,23 @@ async function startGame(createView,sceneReady){
       paused=true;previous=accumulator=0;
       clearTouches();keys.clear();physicalKeys.clear();padStop();gamepad.baseline=true;
       const readyAt=performance.now(),minUntil=Math.max((transition?.clickedAt??readyAt)+1500,readyAt+900),maxUntil=Math.max(minUntil,readyAt+2200);
-      let lastDone=-1,quietAt=readyAt;
+      let lastDone=-1,quietAt=readyAt,warmCheckpoint=firstCheckpoint&&demo?.greybox;
       for(;;){
         await startupFrame();
+        if(warmCheckpoint){
+          warmCheckpoint=false;
+          try{if(view.captureStartupPose?.(()=>render(0)))await view.compileStartupPose?.()}
+          catch(error){console.warn('Optional checkpoint shader warmup',error)}
+        }
         render(0);
         const now=performance.now(),loads=globalThis.joelParkAssets,done=loads?.done??0;
         if(done!==lastDone){quietAt=now;lastDone=done}
         if(now>=maxUntil||now>=minUntil&&(!loads?.pending||now-quietAt>=350))break;
         await new Promise(resolve=>setTimeout(resolve,200));
       }
+      globalThis.__loadingBenchMark?.('checkpoint ready');
       if(transition?.reveal&&!(await transition.reveal()))return;
+      globalThis.__loadingBenchMark?.('revealed');
       clearTouches();keys.clear();physicalKeys.clear();padStop();gamepad.baseline=true;
       paused=false;previous=accumulator=0;
       globalThis.joelAudio?.pause?.(false);audioLab?.pause(false);
@@ -5453,6 +6153,17 @@ async function startGame(createView,sceneReady){
     return;
   }
   frame(now);
+  if(outfitBenchRunner){
+    const {installOutfitRunner}=await import('./perf-outfit.js?v=0.1319.0-dev');
+    startTest('plaza');globalThis.joelAudio?.pause?.(true);
+    installOutfitRunner((choice,stride,time,reset)=>{
+      const keep=player.vz;
+      player.vz=stride?-5.7:0;
+      try{render(1/60,{time,gait:stride?(time-12)*5.7:0,resetId:reset,outfit:choice,equippedHead:0,
+        equippedOutfit:choice,rareAllowed:()=>false,running:stride,flight:'ordinary',airborne:false})}finally{player.vz=keep}
+    });
+    return;
+  }
   if(!openingReplay){captureMouse();return}
   // Match the parent session's options, but subsequent input is child-only.
   try{

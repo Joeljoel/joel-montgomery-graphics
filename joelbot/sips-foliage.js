@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.10.0';
+import {part} from './models.js?v=0.1314.0-dev';
 
 // Leaves for the settled planting on the berm above Splash Sips (the plazaBluffs run at 242-249 degrees).
 // Every seeded green lump keeps its place, size and turn, but is drawn as a shaded core under folded,

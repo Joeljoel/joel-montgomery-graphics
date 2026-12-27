@@ -11,8 +11,7 @@ const round=t=>{t=clamp(t);return Math.sqrt(1-(1-t)*(1-t))};
 
 // s = metres south from the pipe-side border, y = park height. Each ledge is laid on the lowest open bed,
 // so joints step and stop where rocks meet, as on the fitted walls around it.
-function layout(length,y0,y1){
-  let seed=48271;
+export function layout(length,y0,y1,seed=48271){
   const rand=()=>((seed=seed*16807%2147483647)/2147483647),STEP=.4,FROM=-1.2;
   const cells=Math.ceil((length+2.4)/STEP),rocks=[],sky=Array.from({length:cells},(_,i)=>y0-1.1+.45*Math.sin(i*.55+1));
   let last=0;
@@ -43,7 +42,7 @@ function layout(length,y0,y1){
 }
 
 // Depth in front of the joint line, and shade, of the outermost rock at (s,y).
-function carve(rocks,s,y){
+export function carve(rocks,s,y){
   const Y=y-.13*Math.sin(.62*s+.35*y+.8)-.06*Math.sin(1.5*s-.5*y+2);
   let depth=0,shade=.2;
   for(const r of rocks){

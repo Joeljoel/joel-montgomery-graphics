@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {indexStaticStone} from './exact-static-index.js?v=0.1292.0-dev';
 
 // Machinery pit under the Filter Works east room. Room-local coordinates.
 // Three tiers from perimeter.pit.bays: raised press and gear shelves on open
@@ -254,7 +255,9 @@ export function worksPitView(live,w,vaporBank,player,originX){
   }
   const metal=new T.MeshLambertMaterial({vertexColors:true,emissive:0x14202a});
   const heat=new T.MeshBasicMaterial({vertexColors:true});
-  root.add(new T.Mesh(solid.build(),metal),new T.Mesh(glow.build(),heat));
+  const solids=new T.Mesh(solid.build(),metal);
+  root.add(solids,new T.Mesh(glow.build(),heat));
+  if(solids.geometry.attributes.position.count===101382)indexStaticStone(solids,110000);
   const bounds=new T.Sphere(new T.Vector3(179,-1.5,12),26);
   const machine=(geo,count)=>{
     const mesh=new T.InstancedMesh(geo,metal,count);mesh.boundingSphere=bounds.clone();

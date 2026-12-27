@@ -35,7 +35,7 @@ function cooler(root){
 }
 
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {outfitModel} from './outfits.js?v=0.1035.0-dev';
+import {outfitModel} from './outfits.js?v=0.1381.0-dev';
 import {hoodReach} from './poncho-hood.js?v=0.1035.0-dev';
 import {rareProps} from './rare-idle-props.js?v=0.689.0-dev';
 import {contactIdle} from './rare-idles.js?v=0.689.0-dev';
@@ -215,8 +215,9 @@ export function bindPlayer(asset,rig){
       arm.scale.set(1,q.arm.scale.y/1.2,q.arm.scale.z/.82);
       elbow.quaternion.copy(q.elbow.quaternion);
       const curl=s.snacks?.held&&side>0?.43:grasp;
-      wrist.rotation.y=side*(.38-.95*curl);
-      front.rotation.z=back.rotation.z=-side*curl;thumb.rotation.z=side*curl;
+      const gesture=q.discoGrip||0;
+      wrist.rotation.y=side*(.38-.95*curl+gesture);
+      front.rotation.z=back.rotation.z=-side*(curl+gesture);thumb.rotation.z=side*(curl+gesture);
       leg.position.copy(q.leg.position);leg.quaternion.copy(q.leg.quaternion);
       knee.position.copy(q.knee.position);knee.quaternion.copy(q.knee.quaternion);
       boot.position.copy(q.ankle.position);boot.quaternion.copy(q.ankle.quaternion);

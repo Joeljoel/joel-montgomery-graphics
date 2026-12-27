@@ -106,7 +106,7 @@
   // Reuse the Canopy pathfinder on a plain rectangular room.
   function zoneNav(zone,d,platforms){
     const [x0,x1,z0,z1]=zone.box;
-    const room={geom:{onPlateau:(x,z)=>x>=x0&&x<=x1&&z>=z0&&z<=z1},levels:{lagoonBed:zone.y0-.5},
+    const room={geom:{onPlateau:zone.contains??((x,z)=>x>=x0&&x<=x1&&z>=z0&&z<=z1)},levels:{lagoonBed:zone.y0-.5},
       exit:{door:{x:1e9,z:1e9,w:0},floor:{h:0}},floor:{topAt:()=>-99},fill:0,outlets:[]};
     const X0=x0+d.origin-3,X1=x1+d.origin+3;
     return canopyPursuit(room,d.origin,platforms,{online:true},{
@@ -123,11 +123,12 @@
     let mark='',store=false,storeAge=0,finale=null,crawler=false,clockId=0;
     let sprung=false,sprungFor=0,engaged=false; // engaged: the entrance was seen this session and someone from it still stands
     const zones={};
-    for(const [name,z] of Object.entries(ZONES)){
+    const arcade=shop.arcade;
+    for(const [name,z] of Object.entries({...ZONES,arcade:arcade.zone})){
       const zone=zones[name]={name,...z,units:[]};
       Object.defineProperty(zone,'nav',{get(){return this.map??=z.court?court.hunt:zoneNav(z,d,platforms)}});
       zone.has=z.court?p=>zone.nav.court(p):p=>p.x>=O+z.box[0]&&p.x<=O+z.box[1]&&p.z>=z.box[2]&&p.z<=z.box[3]&&
-        p.y>z.y0-1.2&&p.y<z.y1+4.4;
+        p.y>z.y0-1.2&&p.y<z.y1+4.4&&(!z.contains||z.contains(p.x-O,p.z));
     }
     const units=[];
     function enlist(e,id,zone,kind,x,z,rank,range){
@@ -137,7 +138,7 @@
       e.shade={x:O+x,z,w:9,d:9,h:0};
       e.floorAt=(a,b)=>e.shade.h;
       const clear=e.onDefeat;
-      e.onDefeat=()=>{
+      e.onDefeat=zone==='arcade'?()=>{e.cleared=true}:()=>{
         down.add(id);clear?.();
         if(zone==='store'&&!store&&zones.store.units.every(u=>u.dead||down.has(u.id))){store=true;storeAge=0}
         d.parkSave.save();
@@ -161,6 +162,18 @@
       }else if(row[2]!=='thrower')enlist(e,...row);
     }
     const byId=new Map(units.map(e=>[e.id,e]));
+    // Local encounter, deliberately outside the persistent id table. These
+    // slots sleep behind the shutter and never join the plaza evacuation.
+    const crew=zones.arcade.units;
+    let deployed=0;
+    for(const [kind,u,v] of [['basic',-10,-48],['helmet',10,-41],['spring',7,-57]]){
+      const [x,z]=arcade.site.point(u,v);
+      const e=enlist({},'arcade-'+kind,'arcade',kind,x,z,1,1.1);
+      e.club=true;
+      // Shared robot rendering expects an entrance progress source while a crew member drops.
+      e.entrance={progress:q=>q.arrival??0};
+      e.carrierBlocks=(X,Z)=>!arcade.zone.contains(X-O,Z); // pulse knockback uses the same boundary
+    }
     const ambushers=Object.keys(AMBUSH).map(id=>byId.get(id)).filter(Boolean);
     const airborne={progress:e=>e.leap?.phase==='air'?Math.min(1,e.leap.t/e.ambush.air):0};
     for(const e of ambushers){e.ambush=AMBUSH[e.id];e.entrance=airborne}
@@ -171,7 +184,8 @@
       e.siege={x:O+at.x,z:at.z,u};Object.assign(e.spot,{x:O+at.x,z:at.z});
     }
 
-    const present=e=>!down.has(e.id)&&!e.cleared&&!(e.ambush&&!sprung)&&!(e.guard&&e.delay&&!e.entrance.released);
+    const present=e=>!down.has(e.id)&&!e.cleared&&!(e.ambush&&!sprung)&&!(e.guard&&e.delay&&!e.entrance.released)&&
+      (e.zone!==zones.arcade||deployed);
     function seat(e){
       const {nav}=e.zone;nav.refresh();
       const y=nav.surface(e.spot.x,e.spot.z,e.zone.court?1e9:e.zone.y1);
@@ -191,6 +205,11 @@
     }
     // Reset, reload or a map change: everyone standing returns to a post. The fallen stay down.
     function place(e,id,time){
+      if(e.zone===zones.arcade){
+        deployed=0;
+        Object.assign(e,{dead:true,cleared:false,hunting:false,defeatedAt:-99,generation:id,x:e.spot.x,z:e.spot.z,y:d.club.floor,entering:false,stun:0});
+        return;
+      }
       const live=present(e);
       seat(e);e.dead=!live;e.generation=id;
       if(live)e.safeUntil=time+1.2;else{e.defeatedAt=-99;if(e.escortGun)e.escortGun.active=false}
@@ -386,6 +405,18 @@
     }
     function update(e,step,p,env){
       if(e.dead)return;
+      if(e.club){
+        // The home, shade and stun pose ride the same pistons as the player.
+        e.home.h=e.shade.h=e.ground=d.club.floor+d.club.support(d.club.U(e),d.club.V(e));
+        e.y=e.ground;
+        if(e.entering){
+          e.arrival=Math.min(1,e.arrival+step/.82);
+          e.y=e.ground+5*(1-e.arrival**2);
+          if(e.arrival===1)e.entering=false;
+          return;
+        }
+        if(d.club.mode!=='fight'){e.hunting=false;e.stun=.22;return}
+      }
       if(e.leap){leap(e,step,p,env);return}
       if(e.entering){
         // Relay reinforcements still ride the chute to their islets before joining the hunt.
@@ -433,6 +464,30 @@
       get besieged(){return !store},get storeAge(){return storeAge},
       tick(dt,env){
         clockId++;
+        // The existing local crew drop in from the club rig. At most one
+        // of each build, never a kill prerequisite or a campaign kill ID.
+        const club=arcade.club;
+        if(club.active){
+          if(deployed!==club.serial){
+            deployed=club.serial;
+            for(const e of crew)e.due=e.dead;
+          }
+          for(const [i,e] of crew.entries()){
+            if(!e.due||club.mode!=='fight'||club.beat>46||
+              club.beat<club.track.crewAt[i]||
+              Math.hypot(e.spot.x-env.player.x,e.spot.z-env.player.z)<3)continue;
+            seat(e);e.generation++;e.senseIn=.1;
+            Object.assign(e,{due:false,dead:false,cleared:false,defeatBreak:null,entering:true,arrival:0,
+              safeUntil:env.time+1.23,defeatedAt:-99});
+          }
+        }else if(deployed){
+          deployed=0;
+          for(const e of crew)if(!e.dead){
+            e.hunting=e.entering=false;
+            if(club.clear)env.shortOut(e,true);
+            else{e.dead=true;e.defeatedAt=-99}
+          }
+        }
         if(!sprung&&!env.quiet&&atGate(env.player))spring();
         if(engaged&&ambushers.every(e=>down.has(e.id)))engaged=false;
         if(sprung&&sprungFor<9){

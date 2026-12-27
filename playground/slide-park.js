@@ -481,6 +481,9 @@ function attachSupply(park){
     retrace(nodes,Math.max(1,k),to);
     const line=[...nodes.slice(0,Math.max(1,k)),{x:to.x,y:floor+.075,z:to.z}];
     resample(line);
+    // Resampling replaced the array. Retain its old nodes only for the
+    // released plug's visual recovery, never for collision or pickup.
+    return {nodes,cut:Math.max(0,k-1)};
   }
   // Lay 41 nodes evenly along `line` as the new rope. Contacts carry over (see retrace).
   function resample(line){
@@ -510,9 +513,10 @@ function attachSupply(park){
     if(dry)end={...(park.cableDry(forward)&&free?forward:{x:p.x,z:p.z}),yaw:p.face+Math.PI};
     else{
       const to=park.lastDry||{x:restAt.x,z:restAt.z};
-      if(park.rope.length)retract(to);
+      const path=park.rope.length&&retract(to);
       const back=park.rope[Math.max(0,park.rope.length-6)]||source.face;
       end={x:to.x,z:to.z,yaw:Math.atan2(back.x-to.x,back.z-to.z)};
+      if(path)Object.defineProperty(end,'returnPath',{value:path});
     }
     end.y=ground?ground(end.x,end.z):floor;
     if(!park.rope.length)coil(end);
@@ -532,18 +536,25 @@ function attachSupply(park){
     const nodes=park.rope,last=nodes.length-1,link=cableLength/last;
     if(last<1)return;
     const tip=nodes[last];
+    // Pond terrain is fixed throughout this call. Reuse a height only
+    // for the identical horizontal point, even when pins reset a link.
+    const samples=ground?new Float64Array(last*3):null;
     // Contacts first, from where the end is now; the nodes they cover are laid on the route.
     const legs=updateWraps(end);
     const pins=legs?wrapPins(legs,link).slice(0,last-1):[];
     const pin=()=>pins.forEach((q,i)=>{const n=nodes[i+1];n.x=n.px=q.x;n.z=n.pz=q.z;n.y=n.py=q.y});
     for(let i=1;i<last;i++){
-      const n=nodes[i],damp=n.y<(ground?ground(n.x,n.z):floor)+.11?.85:.987;
+      const n=nodes[i],h=ground?ground(n.x,n.z):floor,damp=n.y<h+.11?.85:.987;
+      if(samples){samples[3*i]=n.x;samples[3*i+1]=n.z;samples[3*i+2]=h}
       const {x,y,z}=n;
       n.x+=(x-n.px)*damp;n.z+=(z-n.pz)*damp;n.y+=(y-n.py)*.975-18*dt*dt;
       n.px=x;n.py=y;n.pz=z;
     }
     Object.assign(tip,{x:end.x,y:end.y,z:end.z});
     pin();
+    // Each internal node is independent between the length sweep and pin(). Keep
+    // the same obstacle order, but read each circle once per sweep.
+    const obstacles=!posts.length?blockers:!blockers.length?posts:posts.concat(blockers);
     for(let k=0;k<20;k++){
       for(let j=0;j<last;j++){
         const i=k%2?last-1-j:j,a=nodes[i],b=nodes[i+1];
@@ -557,21 +568,24 @@ function attachSupply(park){
       for(let i=1;i<last;i++){
         const n=nodes[i];
         if(ground){
-          const h=ground(n.x,n.z);
+          const at=3*i;
+          if(!Object.is(samples[at],n.x)||!Object.is(samples[at+1],n.z)){
+            samples[at]=n.x;samples[at+1]=n.z;samples[at+2]=ground(n.x,n.z);
+          }
+          const h=samples[at+2];
           // A link swinging into a sheer side stops there. Only a link from above lands on top.
           if(h-n.y>.45&&ground(n.px,n.pz)<h-.45){n.x=n.px;n.z=n.pz;n.y=Math.max(floor+.075,n.y)}
           else n.y=Math.max(h+.075,n.y);
         }else n.y=Math.max(floor+.075,n.y);
-        for(const b of posts){
-          const dx=n.x-b.x,dz=n.z-b.z,d2=dx*dx+dz*dz;
-          if(d2<(b.r+.09)**2){
-            const s=(b.r+.09)/Math.sqrt(d2||.0001);
-            n.x=b.x+dx*s;n.z=b.z+dz*s;
+      }
+      for(let j=0;j<obstacles.length;j++){
+        const b=obstacles[j],bx=b.x,bz=b.z,r=b.r+.09,r2=r**2;
+        for(let i=1;i<last;i++){
+          const n=nodes[i],dx=n.x-bx,dz=n.z-bz,d2=dx*dx+dz*dz;
+          if(d2<r2){
+            const s=r/Math.sqrt(d2||.0001);
+            n.x=bx+dx*s;n.z=bz+dz*s;
           }
-        }
-        for(const b of blockers){
-          const dx=n.x-b.x,dz=n.z-b.z,d2=dx*dx+dz*dz;
-          if(d2<(b.r+.09)**2){const s=(b.r+.09)/Math.sqrt(d2||.0001);n.x=b.x+dx*s;n.z=b.z+dz*s}
         }
       }
       pin();
@@ -584,7 +598,7 @@ function attachSupply(park){
       // Explicit blockers: the taut route through the ordered contacts, arcs included.
       used=wrapUsed(legs);
       const o=legs[park.wraps.length][0];prev={x:o.x,y:reelCentre.y,z:o.z};
-    }else for(let i=1;i<last;i++){
+    }else if(posts.length)for(let i=1;i<last;i++){
       const n=nodes[i];
       if(posts.some(b=>near(n,b)<b.r+.14)){
         used+=near(prev,n);prev=n;
@@ -631,9 +645,15 @@ function attachSupply(park){
     const path=park.rope.map(n=>({x:n.x,y:n.y,z:n.z})),from=h.at.at(-1),to=h.s,length=from-to;
     const dx=h.q.x-p.x,dz=h.q.z-p.z;
     if(Math.hypot(dx,dz)>.05)p.face=Math.atan2(dx,dz);
-    const duration=Math.max(.36,Math.min(1.05,.16+length/WRAP.reelSpeed));
-    park.transfer=owned({kind:'reel',u:0,duration,approach:0,turns:Math.max(1.5,Math.min(5,duration*4.6)),
-      path,at:h.at,from,to,stand:{x:p.x,y:p.y,z:p.z}});
+    else {
+      // Directly astride the strand: turn toward the trailing end instead
+      // of keeping an unrelated heading through the player's body.
+      const next=path[Math.min(path.length-1,h.i+2)];
+      if(Math.hypot(next.x-h.q.x,next.z-h.q.z)>.05)p.face=Math.atan2(next.x-h.q.x,next.z-h.q.z);
+    }
+    const haul=Math.max(.36,Math.min(1.05,.16+length/WRAP.reelSpeed)),duration=haul+.32;
+    park.transfer=owned({kind:'reel',u:0,duration,approach:0,turns:Math.max(1.5,Math.min(5,haul*4.6)),
+      liftAt:.32/duration,grabPoint:h.q,arc:from,path,at:h.at,from,to,stand:{x:p.x,y:p.y,z:p.z}});
     sound('reel');
   }
   // Lay the rope along the snapshot path up to arc length s; the plug lies at s facing back up it.
@@ -706,7 +726,9 @@ function attachSupply(park){
       // plug stays wherever it had reeled to, still a dropped lead that can be picked up.
       if(park.ownsPlug()||park.connected||park.rope.length<2||Math.abs(p.y-tr.stand.y)>.3||near(p,tr.stand)>.35){park.transfer=null;return}
       tr.u=Math.min(1,tr.u+dt/tr.duration);
-      reelTo(tr,tr.from+(tr.to-tr.from)*smooth(tr.u));
+      // Reach for the actual nearby section before winding the tail toward it.
+      const haul=Math.max(0,(tr.u-tr.liftAt)/(1-tr.liftAt));
+      if(haul>0){tr.arc=tr.from+(tr.to-tr.from)*smooth(haul);reelTo(tr,tr.arc)}
       if(tr.u===1){
         park.transfer=null;park.loose=null;park.carrying='plug';
         park.lastDry=park.cableDry(p)?{x:p.x,z:p.z}:{x:restAt.x,z:restAt.z};

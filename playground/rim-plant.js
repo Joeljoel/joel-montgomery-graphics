@@ -1,6 +1,6 @@
-import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1314.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.10.0';
+import {group,part} from './models.js?v=0.1314.0-dev';
 
 // Wrap the end of the berm beside Splash Sips, west of the channel.
 export function rimPlant(parent,d){

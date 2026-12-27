@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
-import {ledges} from './raft-rock.js?v=0.948.0-staffrocks';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
+import {ledges} from './raft-rock.js?v=0.1314.0-dev';
 
 // The rock either side of the Staff Gate. A slab sheet with two lumps, flattened balls on a green
 // box and a flat orange panel used to meet at the gate posts. The raft crossing's ledges now carry

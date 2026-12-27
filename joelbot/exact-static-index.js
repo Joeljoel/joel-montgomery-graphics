@@ -69,7 +69,7 @@ export function indexSettledShell(mesh,root){
   if(!mesh?.parent||mesh.name!=='Sandstone · Basin Plaza rock banking and wave toes'||!((p?.count===337779&&i?.count===337599)||(p?.count===312699&&i?.count===312519))||
      root?.spatialSource!==mesh||root.parent!==mesh.parent||root.userData.spatialTriangles*3!==i.count||g.groups.length||
      g.drawRange.start!==0||g.drawRange.count!==Infinity||Object.keys(g.morphAttributes).length)return;
-  const owner=mesh.parent,trace=null;if(trace)trace.pending++;
+  const owner=mesh.parent,trace=globalThis.__assetTrace;if(trace)trace.pending++;
   tail=tail.then(()=>pack(mesh,g,owner,root,2000000,i)).catch(error=>console.warn('Keep original settled shell',error)).finally(()=>{if(trace)trace.pending--});
   return tail;
 }
@@ -276,7 +276,7 @@ export function trimSettledTerrace(mesh,cutoff){
   const g=mesh?.geometry,p=g?.attributes.position,owner=mesh?.parent;
   if(!owner||mesh.name!=="West terrace · planted sandstone"||p?.count!==134028||cutoff!==117072||
      g.index||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==cutoff||Object.keys(g.morphAttributes).length)return;
-  const attrs=Object.entries(g.attributes),versions=attrs.map(([,a])=>a.version),trace=null;
+  const attrs=Object.entries(g.attributes),versions=attrs.map(([,a])=>a.version),trace=globalThis.__assetTrace;
   if(attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.count!==p.count))return;
   const valid=()=>mesh.parent===owner&&mesh.geometry===g&&!g.index&&!g.groups.length&&g.drawRange.start===0&&
     g.drawRange.count===cutoff&&attrs.every(([k,a],i)=>g.attributes[k]===a&&a.version===versions[i]);

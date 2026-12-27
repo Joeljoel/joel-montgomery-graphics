@@ -16,6 +16,9 @@ function wardrobeUI(onPreview, onClose) {
     ['Nightshift', {head:5,torso:5,feet:4}, 'set-nightshift'],
     ['Arabian', {head:4,torso:4,feet:5}, 'set-arabian']
   ];
+  // Rebuild the available choices on every visit, including after New Game.
+  const torsos=pieces[1],setCount=presets.length;
+  const groove=['Disco Groove','torso-disco-groove'];
   const preset = () => presets.findIndex(([, set]) =>
     Object.keys(set).every(k => outfit[k] === set[k]));
   const panel = document.createElement('dialog');
@@ -91,7 +94,10 @@ function wardrobeUI(onPreview, onClose) {
       el.querySelector('span[aria-live]').textContent = label;
     });
   }
-  function open(value) {
+  function open(value,disco=false) {
+    pieces[1]=disco?[...torsos,groove]:torsos;
+    presets.length=setCount;
+    if(disco)presets.push([groove[0],{head:0,torso:torsos.length,feet:0},groove[1]]);
     outfit = {...value};
     row = 0;
     render();

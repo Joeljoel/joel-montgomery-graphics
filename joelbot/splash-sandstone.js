@@ -1,6 +1,7 @@
+import {courtLoam,courtGrass} from './court-loam.js?v=0.1347.0-dev';
 import {replaceStoneForm} from './weathered-stone.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {bake as plainBake} from './models.js?v=0.10.0';
+import {bake as plainBake} from './models.js?v=0.1314.0-dev';
 
 // Coverage is semantic, not a whole-scene material override. Four related
 // treatments: weathered cliffs, laid/cut courses, damp toes, distant strata.
@@ -45,20 +46,93 @@ function mineralTile(){
   tile.wrapS=tile.wrapT=T.RepeatWrapping;tile.anisotropy=2;tile.needsUpdate=true;
   return tile;
 }
-const hooks=new WeakMap();
-function finish(old){
-  if(hooks.has(old))return hooks.get(old);
+// ReedwaterPassage splits the spring island's top at the turf line and
+// again at the cliff. Only the upward, warm sand inside this local footprint
+// gets soil. Keep the ordinary wet stone on the face and the shore rocks.
+function islandTops(g,mask,firstIsland){
+  if(g.index?.count!==105402||!Number.isInteger(firstIsland))return false;
+  const {position:p,normal:n,color:c}=g.attributes,soil=[],turf=[];
+  for(let i=0;i<firstIsland;i++){
+    const x=p.getX(i),z=p.getZ(i);
+    if(x< -102||x> -92||z< -108||z> -96||p.getY(i)<22||n.getY(i)<.89)continue;
+    if(!mask[i])turf.push(i);
+    else if(c.getX(i)>.49)soil.push(i);
+  }
+  // Check the fitted vertex count. The 474 authored soil triangles
+  // have no shared indices with any other surface.
+  if(soil.length!==358)return false;
+  for(const i of soil){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    let d2=.75*.75;
+    for(const j of turf){
+      const dx=p.getX(j)-x,dz=p.getZ(j)-z,dy=p.getY(j)-y;
+      d2=Math.min(d2,dx*dx+dz*dz+dy*dy);
+    }
+    // Store a soft, broken moisture field in the existing byte. The
+    // distance includes height so the lip can't wet the ground below.
+    const edge=1-Math.sqrt(d2)/.75;
+    const patch=.5+.28*Math.sin(2.7*x+1.3*z)+.22*Math.sin(3.6*z-1.9*x);
+    mask[i]=16+Math.round(220*(.20*patch+edge*(.29+.51*patch)));
+  }
+  // The retained ridge is separate from bendIsles' fitted rings. Tag only
+  // its original turf and the dry rings, including the trimmed first isle.
+  // The first submerged bank ring is at 21.88. Never classify by hue here:
+  // the sand and grass are deliberately tinted towards each other.
+  for(const i of turf)mask[i]=254;
+  for(let i=firstIsland;i<p.count;i++){
+    if(p.getY(i)>=22)mask[i]=mask[i]?255:254;
+  }
+  return true;
+}
+// The last sand ring shares indices with the rock face. Restore the original
+// wet rock / unmarked kinds BEFORE interpolation. Only zero off-top weight
+// gets the new finish, so the bank retains its old shading and specularity.
+const topVertex=`
+      vOffTop=1.-step(253.5,ssKind);
+      if(vOffTop<.5)vSKind=ssKind>254.5?3.:0.;`;
+const soilFinish=`
+      if(vOffTop==0. && sMask<.5){
+        vec2 courtUV=vSWorld.xz*.128;
+${courtGrass}
+        diffuseColor.rgb=mix(base,ground,grassReady);
+      }else if(vSKind>8. || vOffTop==0.){
+        // Project onto the ground in metres. Use the mineral tile's fine
+        // grain and mottling only, skipping the directional bedding.
+        vec2 ground=vSWorld.xz;
+        vec2 uvSoil=vec2(dot(ground,vec2(.34,.19)),dot(ground,vec2(-.19,.34)));
+        vec2 earth=texture2D(ssMineral,uvSoil).rb-.5;
+        if(vSKind>8.){
+          float wet=smoothstep(.04,.86,(vSKind-16.)/220.+earth.y*.71);
+          vec3 sand=mix(diffuseColor.rgb,vec3(.632,.356,.185),.56);
+          diffuseColor.rgb=sand*mix(vec3(1.),vec3(.66,.69,.65),wet)
+                           *(1.+earth.x*.72+earth.y*.23);
+        }else{
+          // Retain the fitted sand's tone. Its green admixture peaks at
+          // the turf seam, where sheltered pockets hold a little moisture.
+          float edge=smoothstep(.61,.74,diffuseColor.g/diffuseColor.r);
+          float damp=edge*clamp(.12+.42*earth.y,0.,.23);
+          diffuseColor.rgb*=vec3(1.)-vec3(1.,.90,1.)*damp;
+          diffuseColor.rgb*=1.+earth.x*.72+earth.y*.23;
+        }
+      }else`;
+const hooks=new WeakMap(),soilHooks=new WeakMap();
+function finish(old,soil=false){
+  const hooksForMesh=soil?soilHooks:hooks;
+  if(hooksForMesh.has(old))return hooksForMesh.get(old);
   const m=old.clone(),previous=old.onBeforeCompile,key=old.customProgramCacheKey();
+  const loam=soil&&courtLoam();
   m.onBeforeCompile=(shader,renderer)=>{
     previous.call(m,shader,renderer);
     shader.uniforms.ssMineral={value:mineralTile()};
-    shader.vertexShader='attribute float ssKind;varying float vSKind;varying vec3 vSWorld;\n'+shader.vertexShader
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvSKind=ssKind;vSWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
-    shader.fragmentShader=`uniform sampler2D ssMineral;varying float vSKind;varying vec3 vSWorld;
+    if(loam)Object.assign(shader.uniforms,loam);
+    const top=soil?'varying float vOffTop;\n':'';
+    shader.vertexShader=top+'attribute float ssKind;varying float vSKind;varying vec3 vSWorld;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvSKind=ssKind;vSWorld=(modelMatrix*vec4(transformed,1.)).xyz;'+(soil?topVertex:''));
+    shader.fragmentShader=top+(soil?'uniform sampler2D grassKit;uniform float grassReady;\n':'')+`uniform sampler2D ssMineral;varying float vSKind;varying vec3 vSWorld;
     `+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       float sMask=step(.41,vSKind);
-      if(sMask>.5){
+      ${soil?soilFinish+' ':''}if(sMask>.5){
         vec3 p=vSWorld;
         float crest=step(3.5,vSKind),damp=step(2.5,vSKind)*(1.-crest);
         float dressed=step(1.5,vSKind)*(1.-step(2.5,vSKind));
@@ -86,8 +160,8 @@ function finish(old){
   };
   // This hook adds only varyings and fragment shading, never vertex displacement.
   if(previous===T.Material.prototype.onBeforeCompile||previous[Symbol.for('joelbot.occlusionRigid')]===true)m.onBeforeCompile[Symbol.for('joelbot.occlusionRigid')]=true;
-  m.customProgramCacheKey=()=>key+'|'+REV;
-  hooks.set(old,m);return m;
+  m.customProgramCacheKey=()=>key+'|'+REV+(soil?'|pond-tops-1':'');
+  hooksForMesh.set(old,m);return m;
 }
 export function rockPart(mesh,kind,family,sidesOnly=false){
   mesh.userData.splashRock=kind;mesh.userData.splashRockSides=sidesOnly;
@@ -145,7 +219,8 @@ export function stoneSkin(mesh,kind,family,filter,soften=.52,own=false,normalLim
   if(!count){if(!own)g.dispose();return mesh;}
   g.setAttribute('ssKind',new T.BufferAttribute(mask,1));
   wornNormals(g,mask,soften,normalLimit);
-  mesh.geometry=g;mesh.material=finish(mesh.material);
+  const soil=family==='Reedwater'&&mesh.name==='Shoals_route'&&kind===ROCK.wet&&islandTops(g,mask,mesh.userData.pondIsles?.firstIsland);
+  mesh.geometry=g;mesh.material=finish(mesh.material,soil);
   mesh.userData.stoneFamily=family;mesh.userData.stoneSamples=count;
   if(!mesh.name)mesh.name='Sandstone · '+family;
   return mesh;

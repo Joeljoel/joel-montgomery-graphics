@@ -55,6 +55,7 @@ function solid(d,b,x,y,z,pad){
   }else if(Math.abs(x-b.x)>b.w/2||Math.abs(z-b.z)>b.d/2)return false;
   if(!b.topAt)return true;
   const top=b.topAt(x,z);
+  if(b.kind==='canopyRockFit')return y<=top+pad&&y>=b.bottomAt(x,z)-pad;
   return y<=top+pad&&(!b.flight||y>=top-b.thickness-pad);
 }
 
@@ -67,7 +68,7 @@ function touches(d,b,x,y,z,p){
 }
 
 let lastFloor,deckTop,deckBottom;
-export function clearArm(d,a,e,p){
+export function clearArm(d,a,e,p,candidates=null){
   const x=a.x,y=a.y,z=a.z,dx=e.x-x,dy=e.y-y,dz=e.z-z;
   const length=Math.hypot(dx,dy,dz);
   const xmin=Math.min(x,e.x)-p,xmax=Math.max(x,e.x)+p;
@@ -79,14 +80,16 @@ export function clearArm(d,a,e,p){
   const inCage=lift?.frontScreen&&dz>0&&Math.abs(x-lift.x)<1.92&&Math.abs(z-lift.z)<2&&
     y>=lift.h&&y<lift.h+2.95;
   let end=1;
-  for(const b of d.platforms){
+  for(const b of candidates?candidates(d,xmin,xmax,zmin,zmax):d.platforms){
     if(inCage&&(b===lift.frontScreen||b===lift.frontGuard||b===lift.gates[0]))continue;
-    if(b.broken||b.car!==undefined||b.kind==='tutorialSlideFence')continue; // Spinning wheel cars use the existing rim test.
+    if(b.broken||b.car!==undefined||b.kind==='tutorialSlideFence'||b.kind==='wardenRail')continue; // Spinning wheel cars use the existing rim test.
     const w=b.w*.5,h=b.d*.5;
     if(b.x+w<xmin||b.x-w>xmax||b.z+h<zmin||b.z-h>zmax)continue;
     // The runout and other ramps can rise above their nominal bed height.
     const floor=b.flight?-Infinity:b.h-(b.thickness??1.6);
     if(floor>ymax||(!b.topAt&&b.h<ymin))continue;
+    // Explicit static island bound from its analytic height profile. Never infer from an arbitrary platform h.
+    if(b.cameraCeiling!==undefined&&ymin>b.cameraCeiling+1e-9)continue;
     // Cache the actual highest board, which can be above the terrain box.
     if(b===d.canopy.floor){
       if(lastFloor!==b){
@@ -151,19 +154,19 @@ export function clearArm(d,a,e,p){
 // Some curved contacts are defined for the player's centre, without the
 // rectangular wall skin. When touching one, find room for the lens on the
 // player's side instead of pinning the arm to zero even while looking away.
-export function freePivot(d,a,p){
+export function freePivot(d,a,p,candidates=null){
   const q=a.clone();
   for(let i=0;i<10;i++){
     const turn=i*Math.PI/4;
     if(i<8)q.set(a.x+Math.cos(turn)*p*1.5,a.y,a.z+Math.sin(turn)*p*1.5);
     else q.set(a.x,a.y+(i===8?.24:-.24),a.z);
-    if(clearArm(d,q,q,p)){
+    if(clearArm(d,q,q,p,candidates)){
       let lo=0,hi=1;
       const probe=a.clone();
       for(let j=0;j<5;j++){
         const m=(lo+hi)/2;
         probe.lerpVectors(a,q,m);
-        if(clearArm(d,probe,probe,p))hi=m;
+        if(clearArm(d,probe,probe,p,candidates))hi=m;
         else lo=m;
       }
       a.lerp(q,hi);

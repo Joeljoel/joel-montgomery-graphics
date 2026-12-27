@@ -3,7 +3,7 @@
 // live caged-lamp bulbs that pulse until the existing puzzle has plug AND switch, then stay lit.
 // Nothing here collides or changes puzzle state; it only reads d.service.connected and d.staff.open.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ball,tube} from './models.js?v=0.10.0';
+import {group,part,box,rod,ball,tube} from './models.js?v=0.1314.0-dev';
 
 export function palmNook(g,live,d){
   const iron=0x1d2a35,slate=0x8493a1,slateLt=0xb3bfc9,rim=0x2c3944,plate=0x39434c,hazard=0xffc21a;

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
 
 // Rock between the splash runout wall and the timber gate, plaza side only. Nine faceted lumps stood here in
 // front of the layered cliff. They are now one run of worn, fitted ledges cut INTO those lumps. fit() holds whole

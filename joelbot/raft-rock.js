@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
 
 // The rock around the Palm River raft crossing: intake wall, stair cheek, lift terrace and the garden
 // walls of the near bank. Blurred concrete panels, tile, cut ashlar and one swept sheet used to meet

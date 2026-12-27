@@ -1,43 +1,79 @@
+import {wheelObstructs} from './wheel-camera-cutaway.js?v=0.1278.0-dev';
 import {gateSceneryDepth} from './scenery-shadows.js?v=0.1191.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {worksOccludedRender} from './works-occlusion.js?v=0.1200.0-dev';
+import {worksOccludedRender} from './works-occlusion.js?v=0.1372.0-dev';
 import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.1144.0-dev';
-import {southArm,southPivot as southWall} from './pond-south.js?v=0.1222.0-dev';
-import {divideArm,dividePivot} from './pond-divide.js?v=0.1222.0-dev';
+import {southArm,southPivot as southWall} from './pond-south.js?v=0.1314.0-dev';
+import {divideArm,dividePivot} from './pond-divide.js?v=0.1314.0-dev';
 // The pond's south and divide stone is art without a collider, so the boom checks it as well.
 const southPivot=(a,pad,origin)=>{southWall(a,pad,origin);dividePivot(a,pad,origin)};
 const clearArm=(d,a,e,pad,candidates)=>{const t=solidArm(d,a,e,pad,candidates);return t&&Math.min(t,southArm(a,e,pad,d.origin),divideArm(a,e,pad,d.origin))};
-const cameraExpandedRequested=true;
-const cameraSmoothMode=()=>true;
+const cameraChoice=new URLSearchParams(location.search).get("camera");
+// Approved production camera. Legacy and Palm-only remain private comparison modes.
+const cameraExpandedRequested=cameraChoice!=="legacy"&&cameraChoice!=="smooth";
+const cameraSmoothRequested=cameraChoice!=="legacy";
+const cameraSmoothMode=()=>globalThis.__cameraSmoothPilot??cameraSmoothRequested;
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
-import {wonderAt} from './opening-montage.js?v=0.1295.0-dev-public';
-import {bayCamera} from './chase-bay.js?v=0.622.0-dev';
+import {wonderAt} from './opening-montage.js?v=0.1368.0-dev';
+import {bayCamera} from './chase-bay.js?v=0.1314.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
-import {disturbFilm} from './slide-flow.js?v=0.1086.0-filmC';
+import {disturbFilm} from './slide-flow.js?v=0.1314.0-dev';
 import {moveTrails} from './motion.js?v=0.863.0-dev';
-import {bowlLabView} from './bowl-lab-view.js?v=0.742.0-dev';
-import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1274.0-dev';
+import {bowlLabView} from './bowl-lab-view.js?v=0.1314.0-dev';
+import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1368.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.742.0-dev';
-import {propulsion} from './thrust.js?v=0.1175.0-dev';
-import {rideCourse,spinTrail} from './ride.js?v=0.1295.0-dev-public';
+import {propulsion} from './thrust.js?v=0.1314.0-dev';
+import {rideCourse,spinTrail} from './ride.js?v=0.1314.0-dev';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.699.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {splashSky} from './splash-sky.js?v=0.828.0-dev-hub1';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.1199.0-dev';
+import {playerArt} from './player-art.js?v=0.1381.0-dev';
 import {deathView} from './death-view.js?v=0.834.0-dev';
-import {robot,part,ring,rod,bake} from './models.js?v=0.1182.0-dev-robot';
+import {robot,part,ring,rod,bake} from './models.js?v=0.1314.0-dev';
 // Share the same immutable patrol kit loader used by the park and opening cuts.
 // Per-actor shell materials, transforms, and animation state remain private.
-import {patrol} from './models.js?v=0.1274.0-dev-patrol';
-import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1173.0-dev';
-import {bossEffects} from './boss-view.js?v=0.1248.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.1156.0-dev-accessors1236';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.1246.0-dev-accessors1236';
+import {patrol} from './models.js?v=0.1314.0-dev';
+import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1314.0-dev';
+import {bossEffects} from './boss-view.js?v=0.1314.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.1314.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.1314.0-dev';
+import {clubCloseup} from './club-closeup.js?v=0.1353.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.700.0-dev';
-import {park as buildPracticePark} from './park.js?v=0.25.0-dev';
+import {park as buildPracticePark} from './park.js?v=0.1314.0-dev';
+
+// Raise the collision pivot above the glass. Pitch up the boom only
+// when a nearby bank lies between the lens and a player below its lip.
+function bankCamera(club,p,aim,eye,pad,previous,dt){
+  const u=club.U(p),v=club.V(p),du=club.U(eye)-u,dv=club.V(eye)-v;
+  const length=Math.hypot(du,dv)||1,feet=Math.max(p.y,club.floor+.22);
+  aim.y=Math.max(aim.y,club.floor+club.grid.clearance+.265+pad);
+  let rise=0;
+  for(const b of club.grid.banks){
+    const top=club.floor+b.travel+.235;
+    if(top<=feet+.5)continue;
+    const x=b.u-u,z=b.v-v;
+    const t=T.MathUtils.clamp((x*du+z*dv)/(length*length),0,1);
+    const miss=Math.max(Math.abs(x-t*du)-b.rx,Math.abs(z-t*dv)-b.rz);
+    const near=Math.max(Math.abs(x)-b.rx,Math.abs(z)-b.rz);
+    const blend=T.MathUtils.smoothstep(t*length,0,1.3)*(1-T.MathUtils.smoothstep(miss,0,1.5))*
+      (1-T.MathUtils.smoothstep(near,.4,5));
+    rise=Math.max(rise,(top-feet-.5)*blend);
+  }
+  // Release more slowly on takeoff. The collision pivot above always
+  // follows the live stroke, even while the viewing angle eases out.
+  rise+=(previous-rise)*Math.exp(-dt*(rise>previous?20:8));
+  // Swing around the player without stretching the selected boom length.
+  const y=feet+.85,dy=eye.y-y;
+  const tilt=rise*1.26-.105;
+  if(rise&&tilt>Math.atan2(dy,length)){
+    const r=Math.hypot(length,dy),scale=r*Math.cos(tilt)/length;
+    eye.set(p.x+(eye.x-p.x)*scale,y+r*Math.sin(tilt),p.z+(eye.z-p.z)*scale);
+  }
+  return rise;
+}
 
 function createToken(heart,special){
   const g=new T.Group(),c=heart?0xff2452:0xffb009;
@@ -83,8 +119,8 @@ export function clearClawRay(game,aim,eye){
     if(blocked(aim.x+(eye.x-aim.x)*u,aim.y+(eye.y-aim.y)*u,aim.z+(eye.z-aim.z)*u))return false}
   return true;
 }
-function collectibles(scene,items){
-  const templates=[createToken(false,false),createToken(false,true),createToken(true,false)];
+function collectibles(scene,items,coin){
+  const templates=[coin,createToken(false,true),createToken(true,false)];
   const tokens=items.map(item=>{
     const m=templates[item.heart?2:item.move?1:0].clone();
     if(item.summit&&item.high)m.scale.setScalar(1.35);
@@ -99,7 +135,53 @@ function collectibles(scene,items){
     m.rotation.y=o.summit?o.face+Math.PI+.47*Math.sin(3*t+o.s):o.heart?.38*Math.sin(t*2):2.1*t+o.z;
   });
 }
-function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyParents){
+// Share the ordinary brass star and pickup glint. Two bounded batches, no
+// shadow pass or scene objects per drop, even with overlapping explosions.
+function bossCoinEffects(scene,coin,glint,park){
+  if(!park?.bossCoins)return;
+  const {capacity,flights}=park.bossCoins,pose=new T.Object3D();
+  const gold=new T.InstancedMesh(coin.geometry,coin.material,capacity);
+  const stars=new T.InstancedMesh(glint,new T.MeshBasicMaterial({color:0xfffbc5}),capacity*3);
+  gold.name='Boss coins';stars.name='Boss coin sparkles';
+  const batches=[gold,stars];
+  for(const mesh of batches){
+    mesh.visible=mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    scene.add(mesh);
+  }
+  function stamp(mesh,x,y,z,size){
+    pose.position.set(x,y,z);pose.scale.setScalar(size);pose.updateMatrix();
+    mesh.setMatrixAt(mesh.count++,pose.matrix);
+  }
+  return (s,camera,dot,pickup)=>{
+    if(!park.active||!s.health||!flights.length){gold.visible=stars.visible=false;return}
+    gold.count=stars.count=0;
+    for(const c of flights){
+      if(c.age<0)continue;
+      if(c.taken){pickup(c);continue}
+      const u=Math.min(1,c.age/c.arc),v=Math.max(0,(c.age-c.arc)/c.pull);
+      const size=1.42*Math.min(1,u*5,(1-v)*6);
+      // Spin out, show the minted face at the crest, then tumble home.
+      pose.quaternion.copy(camera.quaternion);
+      pose.rotateY(Math.PI*2*(1-u)**2+.47*Math.sin(3*c.age+c.dx)+Math.PI*2*v*v);
+      pose.rotateZ(.23*c.dx);
+      stamp(gold,c.x,c.y,c.z,size);
+      pose.quaternion.copy(camera.quaternion);
+      pose.rotateZ(c.age*2);
+      const pulse=.5+.5*Math.sin(c.age*21+c.dz*3);
+      stamp(stars,c.x+.15*size,c.y+.16*size,c.z,(.06+.12*pulse)*size);
+      for(let j=0;j<c.samples;j++){
+        const k=j*3,x=c.trail[k],y=c.trail[k+1],z=c.trail[k+2],fade=1-j/6;
+        dot(x,y,z,.082*fade,j%2?0xffb009:0xfff19b);
+        if(j===1||j===4)stamp(stars,x,y,z,(.11+.13*(1-pulse))*fade);
+      }
+    }
+    for(const mesh of batches){
+      mesh.visible=mesh.count>0;
+      if(mesh.visible)uploadPackedPrefix(mesh.instanceMatrix,mesh.count);
+    }
+  };
+}
+function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyParents,coin,park){
   const dots=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial(),300);
   dots.frustumCulled=false;
   // Allow the original first submit to warm the shader; skip empty draws thereafter.
@@ -119,6 +201,7 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyPar
     star[i?'lineTo':'moveTo'](r*Math.cos(a),r*Math.sin(a));
   }
   const glint=new T.ShapeGeometry(star),halo=new T.RingGeometry(.91,1,36);
+  const rewards=bossCoinEffects(scene,coin,glint,park);
   const flashes=Array.from({length:6},()=>[glint,halo].map(geometry=>{
     const m=part(scene,geometry,new T.MeshBasicMaterial({transparent:true,depthWrite:false,
       depthTest:false}),0,0,0);
@@ -192,15 +275,17 @@ function effects(scene,{drops,dust,pickups,ripples,player,enemies,ride},enemyPar
       if(d.smoke)dot(d.x,d.y,d.z,d.smoke*(.055+.31*Math.sqrt(t))*(1-t),t<.19?0xadfaff:0xf5ffff);
       else dot(d.x,d.y,d.z,.13*(1-t),0xfff2d9);
     }
-    for(const o of pickups){
+    function pickup(o){
       const a=(s.time-o.pickedAt)/.29;
-      if(!o.taken||!(a<1))continue;
+      if(!o.taken||!(a<1))return;
       flash(o.x,o.y,o.z,a*1.38,o.heart?0xff4177:0xffc114);
       for(let j=0;j<12;j++){
         const k=j*2.4,r=.32+.62*Math.sqrt(a);
         dot(o.x+Math.cos(k)*r,o.y+Math.sin(k)*r+a*.5,o.z+Math.cos(k*2)*r,.061*(1-a),j%2?0xffffaa:o.heart?0xff3763:0xffba15);
       }
     }
+    for(const o of pickups)pickup(o);
+    rewards?.(s,camera,dot,pickup);
     if(s.flight==='submerged')for(let i=0;i<12;i++){
       const a=(s.time*4+i)%12;
       dot(player.x-player.vx*a*.038+Math.sin(i)*.21,player.y+.4+a*.2,player.z-player.vz*a*.038,.03+i%3*.013,0xb2ffff);
@@ -339,12 +424,13 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1315.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1378.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
-import {landView} from './world.js?v=0.1295.0-dev-public';
-import {slideParkView} from './demo.js?v=0.1295.0-dev-public';
-import {perf,perfRenderer} from './perf-diag.js?v=0.857.0-dev';
-import {installWaveGPU} from './wave-gpu-safety.js?v=0.1231.0-dev';
+import {landView} from './world.js?v=0.1314.0-dev';
+import {slideParkView} from './demo.js?v=0.1314.0-dev';
+import {perf,perfRenderer} from './perf-diag.js?v=0.1344.0-dev';
+let layoutStage=null; // ?summitlayout=wide only
+import {installWaveGPU} from './wave-gpu-safety.js?v=0.1039.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
 // for the intake and the simulated swept segment for the travelling crest.
 // Temporary telescoping rescue arms are attached behind the side plates.
@@ -694,6 +780,7 @@ export function createView(game){
   gateSceneryDepth(renderer);
   renderer.shadowMap.enabled=perf.shadow!=='off';
   renderer.shadowMap.type=perf.shadow==='hard'?T.PCFShadowMap:T.PCFSoftShadowMap;
+  // Full GPU geometry is the normal path; the CPU diagnostic and shader recovery remain available.
   installWaveGPU(renderer,()=>game.demo?.pools?.wave?.waves,!['cpu','off'].includes(new URLSearchParams(location.search).get('wavegpu')));
   perfRenderer(renderer);  // no-op unless ?perf
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.06,235);
@@ -765,7 +852,9 @@ export function createView(game){
   const sea=part(scene,new T.ShapeGeometry(outline),0x07aece,0,-5.7,0);
   sea.rotation.x=-Math.PI/2;sea.castShadow=false;
   const plaza=game.sentryMaps.find(map=>map.greybox);
-  const daylight=lightPark(scene,renderer,plaza&&new T.Vector3(plaza.origin+15.5,8,-17)),tide={value:0};
+  const shadowQuery=new URLSearchParams(location.search);
+  const waveShadowTest=shadowQuery.get('dev')==='1'&&shadowQuery.get('shadowzone')==='wave'&&shadowQuery.get('shadows')==='pilot';
+  const daylight=lightPark(scene,renderer,plaza&&new T.Vector3(plaza.origin+(waveShadowTest?69.2:15.5),waveShadowTest?20.1:8,waveShadowTest?-3:-17)),tide={value:0};
   lagoon(sea.material,tide);
   // Match each patrol to its terrain. Practice decks stay in the base scene.
   const layers=game.sentryMaps.map(map=>{
@@ -897,19 +986,28 @@ export function createView(game){
   guestLighting(finishAsset.visor);
   const jet=pulseEffects(scene),recover=patrolRecovery();
   const death=deathView(camera,game);
-  const pose=robot(scene,(rig,animate)=>playerArt(rig,death.pose(rig,finalePose(rig,jet.bind(rig,animate))),finishAsset));
+  const pose=robot(scene,(rig,animate)=>{
+    const solve=death.pose(rig,finalePose(rig,jet.bind(rig,animate)));
+    // Private ascent can pose the throwing arm before the skin follows it.
+    return playerArt(rig,(p,s,smooth)=>{
+      const frame=solve(p,s,smooth);
+      if(game.demo?.summitAscent)layoutStage?.ascent?.poseThrow(rig);
+      return frame;
+    },finishAsset);
+  });
   // The old practice course is physically separate from Splash Heights.
   // Keep it available for legacy checkpoints, not drawing/animating in greybox.
   const practiceScenery=new T.Group();practiceScenery.name='Legacy practice scenery';scene.add(practiceScenery);
   // Do not allocate the separate course unless that mode is actually visited.
   let course=null;
-  const animateTokens=collectibles(scene,game.pickups),pool=water(scene,game.pool),particles=effects(scene,game,enemyParents);
+  const coin=createToken(false,false);
+  const animateTokens=collectibles(scene,game.pickups,coin),pool=water(scene,game.pool),particles=effects(scene,game,enemyParents,coin,court?.map);
   const ride=rideCourse(scene,game.ride),wavePool=water(scene,game.ride.lagoon),attack=moveTrails(scene,spinTrail);
   const marker=part(scene,new T.RingGeometry(.19,.244,32),
     new T.MeshBasicMaterial({color:0x025578,transparent:true,opacity:.57,depthWrite:false}));
   marker.rotation.x=-Math.PI/2;marker.castShadow=false;
   const normalFar=camera.far;
-  let normalFov=camera.fov;
+  let normalFov=camera.fov,bankRise=0;
   function resize(w,h){
     renderer.setPixelRatio(perf.pr??Math.min(devicePixelRatio,1.5));
     renderer.setSize(w,h,false);
@@ -988,24 +1086,50 @@ export function createView(game){
     return 1-reach*(1-clear);
   }
   let boom=1,restoreSpeed=0;const lastAim=new T.Vector3();
+  let waveWidth=0;
   const helmetBox=new T.Box3(),headMeshes=new Set();
   let helmetNode=null,helmetAsset=null;
   const findHelmet=()=>{const asset=model.getObjectByName("Joelbot asset")??model;if(asset!==helmetAsset||!helmetNode){helmetAsset=asset;helmetNode=asset.getObjectByName("Helmet");if(!helmetNode)asset.traverse(o=>{if(o.userData.name==="Helmet")helmetNode=o});headMeshes.clear();helmetNode?.traverse(o=>{if(o.isMesh)headMeshes.add(o)})}return helmetNode};
-  let predictedLimit=1,pilotOrbit=null,pilotPitch=null,holdOut=0,pilotReset=-1,towerBlend=0,towerReset=-1;const forecastEye=new T.Vector3(),forecastAim=new T.Vector3();
-  // Local colour cutaway: only the actual Palm tower meshes,
+  let predictedLimit=1,pilotOrbit=null,pilotPitch=null,holdOut=0,pilotReset=-1,towerBlend=0,towerReset=-1,wardenRoofZoom=0,wheelArt=null,wheelHidden=false;const forecastEye=new T.Vector3(),forecastAim=new T.Vector3();
+  // Local colour cutaway on specified meshes,
   // only within the short sightline between the lens and Joelbot. No
   // object is removed from collision, shadow or the surrounding scenery.
-  const palmClip={on:{value:0},eye:{value:new T.Vector3()},at:{value:new T.Vector3()}},palmClipObjects=new WeakSet();
-  function palmTowerClip(active){
+  const clipState=()=>({on:{value:0},eye:{value:new T.Vector3()},at:{value:new T.Vector3()}});
+  const towerClip=clipState(),wardenClip=clipState(),gantryClip=clipState(),clippedMeshes=new WeakSet();
+  const sluiceClip=clipState(),valveClip=clipState(),sluiceParts=[];
+  const sluiceShell=['Sun Wheel skyline foliage','Summit climb · fixed parts','Summit climb paving'];
+  function sluiceForeground(){
+    // Both pontoons use the same batch names. The climb shell and wheel
+    // planting load independently, so keep looking only for missing parts.
+    if(!sluiceParts.length){
+      scene.getObjectByName('Summit Warden ascent pilot')?.traverse(o=>{
+        if(o.name==='Timber grid and twin hulls'||o.name==='Captured guide rollers'||o.name==='Sluice plant')sluiceParts.push(o);
+      });
+    }
+    for(let i=sluiceShell.length-1;i>=0;i--){
+      const mesh=scene.getObjectByName(sluiceShell[i]);
+      if(mesh){sluiceParts.push(mesh);sluiceShell.splice(i,1)}
+    }
+    return sluiceParts;
+  }
+  function sightlineClip(active,palmClip,parts){
     palmClip.on.value=active?1:0;if(!active)return;
     palmClip.eye.value.copy(camera.position);palmClip.at.value.set(player.x,player.y+.77,player.z);
+    // The builder tracks the switchback swap. Avoid four scene walks per active frame.
+    if(palmClip===towerClip)parts=shell?.palmTowerParts?.();
     const names=["Palm switchback fitted kit","Palm tower frame","Palm tower fallback panels","Palm station rail and roof"];
-    for(const name of names)scene.getObjectByName(name)?.traverse(o=>{
-      if(!o.isMesh||o.isInstancedMesh||palmClipObjects.has(o))return;
-      palmClipObjects.add(o);
+    for(const part of parts??names)(parts?part:scene.getObjectByName(part))?.traverse(o=>{
+      if(!o.isMesh||o.isInstancedMesh||clippedMeshes.has(o))return;
+      clippedMeshes.add(o);
       function material(source){
         if(!source?.isMaterial)return source;
         const m=source.clone(),hook=source.onBeforeCompile,key=source.customProgramCacheKey();
+        // The large pressure galleries share one batch. Cut only the
+        // lens-side section crossing the player, keeping the tread under
+        // foot and the facing wall on the far side of the slot intact.
+        if(palmClip===gantryClip)m.defines={...source.defines,JB_GANTRY:1};
+        if(palmClip===valveClip)m.defines={...source.defines,JB_VALVE:1};
+        if(palmClip===sluiceClip)m.defines={...m.defines,JB_SLUICE:1};
         m.onBeforeCompile=function(shader,renderer){
           hook?.call(this,shader,renderer);
           if(!shader.vertexShader.includes("#include <project_vertex>")||!shader.fragmentShader.includes("#include <clipping_planes_fragment>"))return;
@@ -1015,6 +1139,33 @@ export function createView(game){
             if(jbPalmOn>0.5){
               vec3 ray=jbPalmAt-jbPalmEye, rel=jbPalmWorld-jbPalmEye;
               float t=dot(rel,ray)/max(dot(ray,ray),0.0001);
+              #ifdef JB_SLUICE
+              // Only between the eye and swimmer. Leave the far hull,
+              // the rest of the ladder and the water itself untouched.
+              float radius=length(rel-ray*t);
+              float depth=(1.0-t)*length(ray);
+              float cut=smoothstep(0.0,0.16,depth)*(1.0-smoothstep(0.77,1.23,radius));
+              if(t>=0.0&&fract(dot(floor(gl_FragCoord.xy),vec2(0.7548777,0.5698403)))<cut)discard;
+              #elif defined(JB_GANTRY) || defined(JB_VALVE)
+              vec3 offset=jbPalmWorld-jbPalmAt;
+              float depth=-dot(offset.xz,ray.xz)/max(length(ray.xz),0.001);
+              float radius=length(rel-ray*clamp(t,0.0,1.0));
+              #ifdef JB_VALVE
+              // At a flush side contact even the lower spokes can be
+              // closer than the boots. Keep the far side of the wheel.
+              float cut=smoothstep(0.0,0.04,depth)*(1.0-smoothstep(0.56,0.86,radius));
+              cut*=1.0-smoothstep(2.4,3.3,length(offset.xz));
+              #else
+              float cut=smoothstep(0.0,0.22,depth)*smoothstep(-0.76,-0.57,offset.y);
+              #ifdef JB_SIGHT_SEAL
+              // Leave the two fine gasket edges, except over Joelbot.
+              cut*=1.0-smoothstep(0.34,0.59,radius);
+              #else
+              cut*=1.0-smoothstep(1.35,2.18,radius);
+              #endif
+              #endif
+              if(fract(dot(floor(gl_FragCoord.xy),vec2(0.7548777,0.5698403)))<cut)discard;
+              #else
               if(t>=-0.12&&t<0.98){
                 float radius=length(rel-ray*clamp(t,0.0,1.0));
                 float nearLens=1.0-smoothstep(0.0,0.24,t);
@@ -1022,6 +1173,7 @@ export function createView(game){
                 float grain=fract(dot(floor(gl_FragCoord.xy),vec2(0.7548777,0.5698403)));
                 if(grain>=keep)discard;
               }
+              #endif
             }`);
         };
         m.customProgramCacheKey=()=>key+"|palm-local-cut2";
@@ -1079,20 +1231,35 @@ export function createView(game){
     if(game.audioLab)updateAudioLab??=game.audioLab.view(scene);
     updateAudioLab?.(!!game.audioLab,s.elapsed);
     if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water,finishAsset,warmGhost);
+    if(game.demo?.summitLayout?.wide&&!layoutStage){
+      layoutStage={};
+      import('./summit-climb-wide-view.js?v=0.1349.0-dev').then(m=>Object.assign(layoutStage,m.summitLayoutView(scene,game.demo))).catch(e=>console.error('Summit layout view',e));
+      if(game.demo.summitAscent)import('./summit-ascent-wide-view.js?v=0.1378.0-dev').then(m=>{layoutStage.ascent=m.summitAscentView(scene,game.demo.summitAscent)}).catch(e=>console.error('Summit ascent view',e));
+    }
+    if(game.demo?.greybox)layoutStage?.ascent?.update(s.elapsed);
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
     if(game.demo?.active&&!game.demo.land&&!repair)repair=slideParkView(scene,game.demo,player,game.blocksCamera);
 
     practiceScenery.visible=!game.demo?.greybox;
     if(practiceScenery.visible)course??=buildPracticePark(practiceScenery,game,tide);
     const {cx,cy,cz,angle}=s;
-    let nook=null,nearHideEligible=false;
+    let nook=null,nearHideEligible=false,breaker=0,wardenParts,sluice=false;
+    const wardenCinema=game.demo?.summitAscent?.cinematic?.active&&!s.free?game.demo.summitAscent.cinematic:null;
     nookActive=false;
     if(nookReset!==s.resetId||(!s.free&&(!game.demo?.greybox||game.demo.sliding||s.fitAmount))){
       nookReset=s.resetId;inNook=false;nookTime=0;
     }
     const arrival=game.demo?.arrival||0;
     const reveal=Math.min(1,(4-arrival)*1.65,arrival*.95);
-    const normalR=s.cameraDistance+reveal*6;
+    // The wide Warden arena uses the maximum normal follow distance during combat,
+    // without changing the saved slider or the subsequent cinematic/slide framing.
+    const summit=game.demo?.summitAscent;
+    const roofFight=!!(game.demo?.summitLayout?.wide&&summit?.rooftop?.arrived&&!summit.cleared&&!wardenCinema&&!game.demo.sliding&&!s.free&&s.health>0&&player.y>summit.boss.y-1);
+    if(wardenCinema||game.demo?.sliding||s.free||!s.health)wardenRoofZoom=0;
+    else wardenRoofZoom+=((roofFight?1:0)-wardenRoofZoom)*(1-Math.exp(-8*Math.min(.05,s.elapsed)));
+    if(!roofFight&&wardenRoofZoom<.001)wardenRoofZoom=0;
+    const normalR=T.MathUtils.lerp(s.cameraDistance,13,wardenRoofZoom)+reveal*6;
+    let followFov=normalFov;
     // Palm launch tower has five narrow flights and a different collision
     // footprint from the hillside ramp. Blend in a close orbit only here.
     const towerPark=game.demo,tx=player.x-(towerPark?.origin??0),tz=player.z;
@@ -1132,7 +1299,8 @@ export function createView(game){
     // Look along the long axis of the Works hatch as the camera passes
     // the collar. Keep the existing side view farther down the ladder.
     const collar=s.ladderY==null?0:smooth((s.ladderY-13)/3);
-    const side=s.ladderY!=null||nearFoot?-(1.93+.91*collar)*smooth((Math.sin(angle)+.12)/1.12):0;
+    // Keep the sluice lip animation in the player's own orbit.
+    const side=(s.ladderY!=null&&!s.sluiceLadder)||nearFoot?-(1.93+.91*collar)*smooth((Math.sin(angle)+.12)/1.12):0;
     ladderOrbit+=(side-ladderOrbit)*(1-Math.exp(-(side?9:3.6)*Math.min(.05,s.elapsed)));
     if(!side&&Math.abs(ladderOrbit)<.001)ladderOrbit=0;
     if(!Number.isFinite(ladderOrbit))ladderOrbit=0;
@@ -1216,21 +1384,25 @@ export function createView(game){
       if(outletBlend)look.lerp(new T.Vector3(outlet.lx,outlet.ly,outlet.lz),outletBlend);
       camera.lookAt(look);
     }else{
-      let ramp=null,lift=0,closeLook=0,shoulderAim=0;
+      let ramp=null,lift=0,closeLook=0,shoulderAim=0,screenLook=0;
       const roaming=game.demo?.greybox&&!s.free&&!s.pipeAge&&!s.flume&&!riding&&!s.soaring&&
         !game.demo.transit&&!game.demo.works.shot&&!game.demo.wheelShot&&!game.demo.basinShot&&zoomAge>=.36;
       // The authored shots keep their own anchors and blends. Only solve
       // the ordinary Splash Heights follow arm, never Photo Flight or a ride.
       const follow=roaming&&!s.fitAmount&&!tight&&!climb&&focus<.0001&&
         !game.demo.opening&&!game.demo.canopy?.intro&&!game.demo.palmEntryGate?.beat&&game.demo.shop?.reveal==null;
-      nearHideEligible=follow;
+      nearHideEligible=follow&&!wardenCinema;
       if(game.demo?.land){
         // Shorten the boom in front of raised decks and inside the bathing pools.
         // Pass above the low channel parapet during the entrance. Lift
         // both ends before the normal wall, post and overhead tests.
         const shoulder=roaming?tight:0;
+        const ascent=follow&&game.demo.summitAscent&&layoutStage?.ascent;
         const aim=new T.Vector3(player.x,player.y+(follow?.85:.88)+.96*shoulder,player.z);
         camera.position.y+=.96*shoulder;
+        const club=game.demo.club;
+        bankRise=club?.grid.clearance&&!s.free?
+          bankCamera(club,player,aim,camera.position,lensRadius(camera.near,camera.aspect,followFov),bankRise,dtLook):0;
         // The zero-entry beach is a slope, not a solid box. Lift the end of
         // the boom above its actual floor before testing the sightline. This
         // keeps the long view when wading, and still allows underwater orbits.
@@ -1240,6 +1412,42 @@ export function createView(game){
         if(inBasin&&!follow){
           const eye=camera.position;
           eye.y=Math.max(eye.y,basin.floorAt(eye.x,eye.z)+.24);
+        }
+        // Give the side entries room without moving the eye. The call and
+        // recovery clocks freeze on pause and clear on checkpoint restore.
+        const guard=ascent&&roofFight&&!s.death&&!s.finale;
+        if(guard&&summit.waves.on){
+          const {t,calm}=summit.waves;
+          // Estimate the separation on the unmodified boom. Don't chase
+          // the guard lift or the pan itself when retreating past a post.
+          const dx=camera.position.x-game.demo.origin-summit.boss.x,dz=camera.position.z-summit.boss.z;
+          const side=Math.abs(dx*Math.cos(orbit)-dz*Math.sin(orbit));
+          const angle=Math.atan2(side,dx*Math.sin(orbit)+dz*Math.cos(orbit));
+          const wanted=s.wardenManual?0:6+12*smooth((angle-.33)/.8);
+          waveWidth+=T.MathUtils.clamp((wanted-waveWidth)*(1-Math.exp(-6*dtLook)),-12*dtLook,16*dtLook);
+          const width=T.MathUtils.clamp(84-normalFov,0,waveWidth);
+          followFov+=width*smooth((t-.35)/1.2)*(1-smooth(calm/summit.waveRules.calm));
+        }else waveWidth=0;
+        sluice=ascent&&nearHideEligible&&s.health&&!s.death&&!s.finale&&
+          player.y<summit.cannons[1].y-.05&&player.y>summit.pool.h&&summit.pool.contains(player.x,player.z);
+        if(ascent)ascent.frame(player,aim,camera.position,pitch,guard?{
+          pad:lensRadius(camera.near,camera.aspect,followFov),aspect:camera.aspect,dt:dtLook,
+          manual:s.wardenManual,fov:normalFov
+        }:null,sluice?s:null,s);
+        if(ascent&&nearHideEligible&&game.demo.summitLayout?.wide&&s.health&&!s.death&&!s.finale){
+          const {decks}=game.demo.summitLayout,first=summit.cannons[0],y=first.y;
+          const c=camera.position,p=player;
+          if(tz>=decks.t1[2]&&tz<=decks.t1[3]&&p.y>y-5&&p.y<y+2){
+            // Clear the cabinet before the sweep, including while the
+            // stair reveal is looking up. Keep the player's orbit.
+            const box=first.breaker;
+            const distance=Math.hypot(p.x-box.x,tz-box.z),near=smooth((3.9-distance)/1.6);
+            breaker=smooth((7-distance)/3);
+            if(near){
+              wardenParts=ascent.cabinet;
+              aim.y+=near*Math.max(0,y+2.42-aim.y);
+            }
+          }
         }
         if(!s.free)nook=nookFrame(s,follow,aim);
         const eye=camera.position.clone();
@@ -1273,7 +1481,7 @@ export function createView(game){
           const allowance=Math.max(.52,near-aim.z)/(eye.z-aim.z);
           approachLimit=1-tight*(1-Math.min(1,allowance));
         }
-        const pad=follow?lensRadius(camera.near,camera.aspect,nook?.fov??normalFov):0;
+        const pad=follow?lensRadius(camera.near,camera.aspect,nook?.fov??followFov):0;
         // Open stair mesh and handrails are see-through and should not
         // collapse the camera arm. This filter never changes player collisions
         // and leaves flights, decks, rock, shutter and gate solids intact.
@@ -1341,9 +1549,9 @@ export function createView(game){
         lastAim.copy(aim);
         const span=full.distanceTo(aim),target=span>.001?Math.min(approachLimit,camera.position.distanceTo(aim)/span):1;
         const dt=Math.min(.05,s.elapsed);
-        // Anticipate the next fraction of a second of the
+        // Private pilot: anticipate the next fraction of a second of the
         // player's orbit in the Palm stairs area only. Actual physical limit wins.
-        // Forecast ordinary follow camera near three
+        // Expanded opt-in pilot: forecast ordinary follow camera near three
         // additional awkward routes. No blanket collision exemptions or changes to authored shots.
         const extraZone=cameraExpandedRequested&&(
           (tx>-146&&tx<-79&&tz>-38&&tz<7&&player.y>=7&&player.y<24) ||
@@ -1385,7 +1593,8 @@ export function createView(game){
           // Don't chase the brief gap above a low obstacle during a
           // stationary hop and then slam back into it on the descent.
           const hop=follow&&s.airborne&&pitch<.08&&Math.hypot(player.vx,player.vz)<1;
-          const slope=omega*gap-restoreSpeed,limit=(tower?2.9:hop?2.4:18)/span;
+          // Ease out of the overhead swim view as the rungs clear the bank.
+          const slope=omega*gap-restoreSpeed,limit=(tower?2.9:hop?2.4:s.sluiceLadder?12:18)/span;
           const advance=gap-(gap+slope*dt)*decay;
           boom+=Math.min(gap,limit*dt,Math.max(0,advance));
           restoreSpeed=boom>=desired?0:Math.min(limit,(restoreSpeed+omega*slope*dt)*decay);
@@ -1426,7 +1635,9 @@ export function createView(game){
           // vertical path and the raised arm so this also works under a lintel.
           const c=camera.position;
           closeLook=smooth((1.72-c.distanceTo(aim))/1.19);
-          if(closeLook){
+          if(ascent&&closeLook&&ascent.overScreen(player,aim,c,testArm,closeLook)){
+            screenLook=closeLook;closeLook=0;
+          }else if(closeLook){
             shoulderAim=.57*closeLook*smooth((c.distanceTo(aim)-.20)/.49)*smooth((pitch+.105)/.16);
             const raised=aim.clone();
             raised.y+=closeLook*.96;
@@ -1458,13 +1669,33 @@ export function createView(game){
           const focusZ=T.MathUtils.lerp(player.z+(cz-player.z)*far,nookTarget.z,t);
           camera.lookAt(focusX-closeLook*Math.sin(nook.bearing),
             focusY+lift-shoulderAim+closeLook*(.05-Math.tan(pitch)),focusZ-closeLook*Math.cos(nook.bearing));
-        }else if(closeLook)camera.lookAt(player.x-closeLook*Math.sin(orbit),
+        }else if(screenLook)camera.lookAt(player.x-screenLook*.7*Math.sin(orbit),player.y+.78,player.z-screenLook*.7*Math.cos(orbit));
+        else if(closeLook)camera.lookAt(player.x-closeLook*Math.sin(orbit),
           player.y+.8+lift-shoulderAim+closeLook*(.05-Math.tan(pitch)),player.z-closeLook*Math.cos(orbit));
         else camera.lookAt(player.x+(cx-player.x)*far+shift-forward*Math.sin(orbit),
           player.y+.8+(cy-player.y-.8)*far+.66*over-.30*rise,
           player.z+(cz-player.z)*far-forward*Math.cos(orbit));
       }else if(game.demo?.land&&camera.position.distanceToSquared(player)<20)camera.lookAt(player.x,player.y+.8,player.z);
       else camera.lookAt(cx,cy,cz);
+    }
+    // On the wide lower terrace, retain the chosen long orbit instead of
+    // moving it around the wheel. Keep all physics and the real ride visible.
+    const wp=game.demo,W=wp?.canopy?.hydro?.wheel,lower=wp?.summitLayout?.decks?.t1;
+    const wx=player.x-(wp?.origin??0),wz=player.z;
+    const wheelCut=!!(nearHideEligible&&wp?.summitLayout?.wide&&W&&lower&&
+      player.y>lower[4]-1.25&&player.y<wp.summitLayout.H[2]-1&&wx>lower[0]-1&&wx<lower[1]+1&&wz>lower[2]-1&&wz<lower[3]+1&&
+      !W.decks.some(b=>!b.broken&&wp.aboard(player,b)));
+    if(wheelCut&&!wheelArt)wheelArt=scene.getObjectByName('Sun Wheel camera cutaway assembly');
+    if(wheelArt){const hide=wheelCut&&wheelObstructs(camera.position,player,W,wp.origin,wheelHidden);wheelArt.visible=!hide;wheelHidden=hide}
+    if(game.demo?.summitAscent){
+      if(nearHideEligible)layoutStage?.ascent?.compose(camera,player,orbit,pitch,s.elapsed);
+      if(breaker){
+        const t=summit.cannons[0].openT;
+        const level=1-smooth((Math.abs(pitch-.14)-.09)/.31);
+        if(t)camera.rotateX(-.14*breaker*level*smooth((t-.14)/.8)*(1-smooth((t-1.85)/1.25)));
+      }
+      const cameraSide=layoutStage?.ascent?.cutaways(camera.position,player,nearHideEligible);
+      layoutStage?.clearPosts?.(camera.position,player,nearHideEligible,cameraSide);
     }
     const onBowl=riding?.leg==='bowl'||(riding?.bowlFloor&&riding.ride*riding.length<13);
     const duration=onBowl||game.bowlLab?.active?0:riding?.49:.36;
@@ -1551,7 +1782,20 @@ export function createView(game){
     // Seconds into Joelbot's own shot. Negative through the park shots, so he has settled by the cut to him.
     {const o=game.demo?.opening;s.openingWonder=o?.playing&&o.montage?o.montage.time-wonderAt:null;
       s.openingNotice=o?.playing&&o.notice?o.notice.time:null}
+    if(wardenCinema){
+      // Real robot acting while the outgoing lens tracks the threat,
+      // then normal articulated run/jump poses on the scripted path.
+      const w=game.demo.summitAscent,t=wardenCinema.t,b=w.boss,stage=w.finaleStaging;
+      if(t>=stage.alarm&&t<stage.escape){
+        const dx=game.demo.origin+b.x-player.x,dz=b.z-player.z,k=smooth((t-stage.alarm)/.27)*(1-smooth((t-(stage.escape-.35))/.35));
+        s.clawFear={k,yaw:Math.atan2(dx,dz),pitch:Math.atan2(b.y+4.7-player.y-1.05,Math.hypot(dx,dz)+.35),load:.45,jolt:.35+.25*Math.abs(Math.sin(t*9))}
+      }
+      const f=layoutStage?.ascent?.cinemaCamera(camera,player,normalFov);
+      if(f){camera.fov=f;camera.updateProjectionMatrix()}
+    }
+    s.club=game.demo?.club;
     const poseFrame=pose(player,s,smooth);
+    if(game.demo?.summitAscent)layoutStage?.ascent?.fitGrenade();
     // The happy park shots own the lens before the world draws, so detail and culling follow it.
     const happy=game.demo?.opening,showing=!!(happy?.playing&&happy.montage&&!s.free);
     warmMontage(s,happy);
@@ -1569,7 +1813,7 @@ export function createView(game){
     // Ease down to the follow height once. The lens and upward tilt
     // overlap the walk through the arch, independent of the flyby guest.
     const intro=game.demo?.opening;
-    let lens=nook?.fov??normalFov;
+    let lens=nook?.fov??followFov;
     if(s.pipeAge)lens+=(Math.min(75,49/Math.min(1,camera.aspect))-lens)*(1-smooth(s.pipeAge/.48));
     if(intro?.assembled&&!s.free){
       // Unwind toward the real follow bearing while opening the lens.
@@ -1801,6 +2045,8 @@ export function createView(game){
     // Looking down the intake shaft puts distant park cells behind the
     // sealed north wall. Keep the whole room, pit and adjacent gallery
     // inside the frustum. Leave falls, free flight and the pipe ride alone.
+    if(run?.escape&&!s.free)lens=layoutStage?.ascent?.escapeCamera?.(camera,run,player,lens)??lens;
+    if(wardenCinema){const f=layoutStage?.ascent?.cinemaCamera(camera,player,normalFov);if(f)lens=f;}
     const far=gallery?.intakeLook>0&&!track.fall&&!pipeView?84:normalFar;
     if(camera.fov!==lens||camera.far!==far){camera.fov=lens;camera.far=far;camera.updateProjectionMatrix()}
     // Photo flight (local dev): the free camera replaces the follow camera for this frame.
@@ -1851,11 +2097,11 @@ export function createView(game){
       // Vertical framing is an off-axis projection, not a moved orbit:
       // the physical camera collision, manual tilt and movement axes stay intact.
       // Authored/cinematic camera setups retain their own neutral projection.
-      const ordinaryFrame=!s.free&&!riding&&!s.finale&&!s.death&&!s.pipeAge&&!s.flume&&!s.soaring&&
+      const ordinaryFrame=!s.free&&!riding&&!s.finale&&!s.death&&!wardenCinema&&!s.pipeAge&&!s.flume&&!s.soaring&&
         !chase?.active&&!s.clawView&&!gallery&&!conduit&&!game.demo?.opening?.playing&&!game.demo?.canopy?.intro&&
         !game.demo?.transit&&!game.demo?.works?.shot&&!game.demo?.wheelShot&&!game.demo?.basinShot&&scrub?.phase!=='climb'&&
         (!game.demo?.greybox||nearHideEligible);
-      const framing=ordinaryFrame?T.MathUtils.clamp(s.cameraFraming??0,-20,20):0;
+      const framing=ordinaryFrame?T.MathUtils.clamp(globalThis.__benchCameraFraming??s.cameraFraming??0,-20,20):0;
       if(framing){
         const W=canvas.clientWidth||innerWidth,H=canvas.clientHeight||innerHeight,Y=-H*framing/100,V=camera.view;
         if(!V?.enabled||V.fullWidth!==W||V.fullHeight!==H||V.offsetX!==0||V.offsetY!==Y||V.width!==W||V.height!==H)
@@ -1866,10 +2112,27 @@ export function createView(game){
     if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player,s.time);
     if(!s.free)stage(s,player,canvas.clientWidth,canvas.clientHeight);
     death.stage(s,player,canvas.clientWidth,canvas.clientHeight);
+    // The defeat camera orbits after the follow solver. Keep its near shutter clear too.
+    if(s.death&&game.demo?.summitLayout?.wide&&game.demo.summitAscent?.rooftop?.arrived)
+      layoutStage?.ascent?.cutaways(camera.position,player,true);
     const deep=s.flight==='submerged'&&camera.position.y<level;
     const park=game.demo?.greybox?game.demo:null;
     const hall=park?.crowd?.zones.works;
-    const indoor=park&&(riding?inBore:gallery||s.pipeAge||s.fitAmount||
+    const inClub=park?.club?.buried&&!s.free;
+    // Recheck after shake and defeat staging. A short orbit at the foot
+    // of the lift must stay on the same side of the wall as the player.
+    if(park?.club.inside&&!s.free){
+      const anchor=new T.Vector3(player.x,player.y+.85,player.z);
+      const pad=lensRadius(camera.near,camera.aspect,camera.fov);
+      if(park.club.grid.clearance)anchor.y=Math.max(anchor.y,park.club.floor+park.club.grid.clearance+.265+pad);
+      const nearby=inClub?d=>d.club.shapes:game.cameraCandidates;
+      let limit=solidArm(park,anchor,camera.position,pad,nearby);
+      if(!limit&&freePivot(park,anchor,pad,nearby))limit=solidArm(park,anchor,camera.position,pad,nearby);
+      if(limit<1)camera.position.lerp(anchor,1-limit);
+      const club=park.club;
+      if(club.mode==='finale'&&club.shotSide&&!s.death)clubCloseup(camera,club,player);
+    }
+    const indoor=park&&(riding?inBore:inClub||gallery||s.pipeAge||s.fitAmount||
       (hall&&player.y<hall.roof&&player.x-park.origin>=hall.x0&&player.x-park.origin<=hall.x1&&player.z>=hall.z0&&player.z<=hall.z1)||
       (player.y<13&&park.shop.inside(player,4.6,0)));
     scene.fog=deep?submerged:globalThis.captureNoFog?null:park?(indoor?parkAir:outdoorAir):game.audioLab?labAir:air;drawSky(camera,s.time,!deep,!!park);
@@ -1884,7 +2147,7 @@ export function createView(game){
       const e=actors[i];
       if(e.scrubDrop||e.deckCrew||e.ambush&&e.kind!=='flyer')landingPad(e);
       if(!enemyParents[i].visible)return;
-      if(tour){const root=animate.breakRoot();if(root)root.visible=false;enemyShades[i](0,0,0,null);return}
+      if(tour||inClub&&!e.club){const root=animate.breakRoot();if(root)root.visible=false;enemyShades[i](0,0,0,null);return}
       // Roster bots build on first approach and stop animating and drawing once well out of reach.
       if(e.roster){
         const root=animate.breakRoot(),far=(e.x-camera.position.x)**2+(e.z-camera.position.z)**2>76*76;
@@ -1942,10 +2205,18 @@ export function createView(game){
       const head=ownShot?null:findHelmet();
       if(head){helmetBox.setFromObject(head);headCut=helmetBox.expandByScalar(lensRadius(camera.near,camera.aspect,camera.fov)).containsPoint(camera.position);if(headCut){headMeshes.clear();head.traverse(o=>{if(o.isMesh)headMeshes.add(o)})}}
     }
-    palmTowerClip(tower&&nearHideEligible&&!tour&&!gallery&&!s.clawView&&!s.storeBlend&&!s.finale);
+    const clearView=nearHideEligible&&!tour&&!gallery&&!s.clawView&&!s.storeBlend&&!s.finale;
+    sightlineClip(tower&&clearView,towerClip);
+    if(wardenParts||wardenClip.on.value)sightlineClip(wardenParts&&clearView,wardenClip,wardenParts);
+    const upper=layoutStage?.ascent?.upperForeground;
+    if(upper||gantryClip.on.value)sightlineClip(upper&&clearView&&s.health&&!s.death,gantryClip,upper);
+    const valve=layoutStage?.ascent?.valveForeground;
+    if(valve||valveClip.on.value)sightlineClip(valve&&clearView&&s.health&&!s.death,valveClip,valve);
+    if(sluice||sluiceClip.on.value)sightlineClip(sluice&&clearView,sluiceClip,sluice&&sluiceForeground());
     entranceClip(useSmooth&&nearHideEligible&&s.health&&!tour&&!gallery&&!s.clawView&&!s.storeBlend&&!s.finale,s);
     const oldDraw=renderer.renderBufferDirect;
     if(headCut)renderer.renderBufferDirect=function(cam,world,geometry,material,object,group){if(cam===camera&&headMeshes.has(object))return;return oldDraw.call(this,cam,world,geometry,material,object,group)};
+    if(useSmooth)globalThis.__cameraHeadCutActive=headCut;
     try{worksOccludedRender(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.(),shell?.tutorialOccluders?.(),shell?.pressureOccluders?.())}
     finally{if(headCut)renderer.renderBufferDirect=oldDraw;model.visible=present;}
   }

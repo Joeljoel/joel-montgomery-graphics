@@ -164,7 +164,8 @@ export function ponchoHood(body,hat,poncho,folds){
   return (k,shown)=>{
     const up=shown&&k>.02;
     for(const f of folds)f.visible=!up;
-    cloth.visible=rim.visible=up;
+    // With the camera inside the helmet the view cuts the head; the hood goes with it.
+    cloth.visible=rim.visible=up&&!globalThis.__cameraHeadCutActive;
     if(up)shape(k);
   };
 }

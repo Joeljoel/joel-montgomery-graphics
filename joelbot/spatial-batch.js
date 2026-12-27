@@ -137,7 +137,7 @@ export function* staticSpatialBatchSteps(mesh,cell=32){
 // exact shared-buffer cells are ready. No partial partitions or LOD changes.
 export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery partition',positionVersion=0){
   if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version!==positionVersion)return null;
-  const trace=null;
+  const trace=globalThis.__assetTrace;
   if(trace)trace.pending++;
   let start=performance.now();
   const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:label,phase:'install',start,end,ms:end-start});if(trace.events.length>600)trace.events.shift()}};

@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.10.0';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
+import {group,part} from './models.js?v=0.1314.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
 
 // One fitted sandstone face behind Splash Sips and the Restoration Status board. It runs from the
 // shop shoulder, round the end of the berm and back along the channel, in place of the smooth crag,

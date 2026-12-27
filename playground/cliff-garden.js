@@ -1,5 +1,9 @@
-import {loadCliffGarden} from './shared-cliff-garden.js?v=0.785.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1372.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1199.0-dev';
+import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.1292.0-dev';
+import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1095.0-dev';
 import {staffCorner,staffCornerBloom} from './staff-corner-bloom.js?v=0.907.0-staffcorner1';
+import {cornerTrail,cornerTrailGeometry} from './palm-corner-trails.js?v=0.917.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
@@ -48,7 +52,8 @@ export function cliffGarden(root){
     return (before,after)=>edges.get(before/3)?.(after/3);
   }
   function finish(mesh){
-    if(ranges.length)batches.push([mesh,ranges.splice(0)]);
+    if(ranges.length){batches.push([mesh,ranges.splice(0)]);return true}
+    return false;
   }
   function build(name,sites){
     const parts=sites.map(([key,pose])=>kit.getObjectByName(key).geometry.clone().applyMatrix4(pose));
@@ -82,7 +87,7 @@ export function cliffGarden(root){
       }
       // Build the same plants and rock index masks in bounded event-loop slices.
       // Do not publish any part of the replacement until all regions are ready.
-      const trace=null;
+      const trace=globalThis.__assetTrace;
       if(trace)trace.pending++;
       void (async()=>{
         let started=performance.now(),committed=false;
@@ -96,6 +101,7 @@ export function cliffGarden(root){
             for(const [key,pose] of sites){
               if(performance.now()-started>=5)await yieldSlice();
               const part=key==='StaffBloom'?staffCornerBloom(model.getObjectByName('Bloom').geometry,pose.elements[12]):
+                key.startsWith('Trail')&&cornerTrail(...pose.elements.slice(12,15))?cornerTrailGeometry(model.getObjectByName(key).geometry,pose):
                 model.getObjectByName(key).geometry.clone();
               parts.push(part.applyMatrix4(pose));
             }
@@ -155,10 +161,38 @@ export function cliffGarden(root){
           // All legacy rock and foliage remain intact until this atomic swap.
           for(const entry of indices){
             const {mesh,g,replacement,ids}=entry;
-            if(replacement){mesh.geometry=replacement;g.dispose()}
-            else g.setIndex(ids);
+            const palmWall=mesh.name==='Sandstone · Palm planted cliffs and garden retaining ledges';
+            if(replacement){
+              mesh.geometry=replacement;g.dispose();
+              const count=replacement.attributes.position.count;
+              if(palmWall&&count===65892){
+                // Palm Court wall behind the raft intake. With no cells this queues
+                // the same pack and lets us reuse its box after the geometry swap.
+                indexStaticStoneBatch(mesh,null)?.then(()=>{
+                  const packed=mesh.geometry;
+                  if(mesh.parent===root&&!mesh.castShadow&&packed?.index?.count===65892&&[25518,23503].includes(packed.attributes.position.count))
+                    tightStaticFrustum(mesh,true);
+                });
+              }else if([65892,44982,14988].includes(count))indexStaticStone(mesh);
+            }else g.setIndex(ids);
+            if(palmWall&&(mesh.geometry.index?.count??mesh.geometry.attributes.position.count)===44982)tightStaticFrustum(mesh);
           }
           root.add(...foliage);
+          // The settled opaque cliff plants are stationary. Keep complete
+          // source draws as fallbacks, partition only the three measured
+          // regions that cross the frustum during ordinary park traversal.
+          for(const m of foliage){
+            const cell=m.name==="Crest541 Court"&&m.geometry.index?.count===116550?24:
+              m.name==="Crest541 Upper"&&m.geometry.index?.count===53520?16:
+              m.name==="Crest541 Lower"&&m.geometry.index?.count===25866?16:0;
+            if((m.name==='Crest541 Spurs'&&m.geometry.index?.count===24168)||
+               (m.name==='Crest541 Lower'&&m.geometry.index?.count===25866))tightStaticFrustum(m);
+            if(cell&&!m.castShadow)void staticSpatialBatchSliced(m,cell,"Cliff foliage cells").then(batch=>{
+              if(!batch)return;
+              for(const o of batch.children)if(o.name==='Crest541 Court cells 11,-1'&&o.geometry.index?.count===26754)tightStaticFrustum(o,true);
+            });
+          }
+
           cells.clear();batches.length=0;
           kit=model;committed=true;pots();
         }finally{

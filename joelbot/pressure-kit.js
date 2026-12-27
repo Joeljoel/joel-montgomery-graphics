@@ -14,7 +14,7 @@ export function pressureKit(room,finish){
   }
   function install(asset='PressureKit',revision='0.292.0-dev',label){
     parkAsset(asset,kit=>{
-      const loads=globalThis.joelParkAssets,trace=null;
+      const loads=globalThis.joelParkAssets,trace=globalThis.__assetTrace;
       if(loads)loads.pending++;if(trace)trace.pending++;
       const pendingSync=[];
       let stamp=performance.now();

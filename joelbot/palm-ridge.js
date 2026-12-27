@@ -1,7 +1,7 @@
-import {indexStaticStone} from './exact-static-index.js?v=0.1295.0-dev-public';
-import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.685.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1292.0-dev';
+import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1314.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.10.0';
+import {group,part} from './models.js?v=0.1314.0-dev';
 import {ridgeLedges,tintLedges,TALL,LIFT,SHOULDER,BROAD} from './ridge-ledges.js?v=0.1006.0-dev';
 
 // Local to the same origin as the staff crossing. Follow the outer radius of

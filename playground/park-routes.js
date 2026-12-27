@@ -12,6 +12,8 @@ export const COMBAT={tutorial:['tutorial-combat'],hub:['hub-combat','shared-a','
 export const WATER=['canopy-dry','canopy-mid','canopy-full'];
 // Bosses whose theme changes gear mid-fight, one entry per stage.
 export const STAGES={bruiser:['bruiser','bruiser-2','bruiser-3'],crawler:['crawler','crawler-arena']};
+export const WARDEN=['summit-warden','summit-warden-arm-sweep','summit-warden-grenades','summit-warden-water-supply','summit-warden-overload'];
+export const ESCAPE='summit-escape';
 const ARENA=new Set(['wake','prowl','tobay','bay','slam','freeze','retrieve','frozen']);
 
 const inside=(b,x,z)=>!!b&&(b.contains?b.contains(x,z):Math.abs(x-b.x)<=b.w/2&&Math.abs(z-b.z)<=b.d/2);
@@ -55,9 +57,24 @@ export function readScene(d,p,info,current=null){
   const s={play:!!info.play,west:!!info.west,danger:!!info.danger,region:regionOf(d,p),boss:null,stage:null,cleared:null,
     level:1,ride:null,starters:false,ambush:false,drop:false,water:0,warm:[]};
   const grey=!!d?.greybox;
+  if(grey&&d.active&&d.sliding?.orange&&d.sliding.escape){
+    s.ride=ESCAPE;s.escape=d.sliding.escape;s.leg=d.sliding.leg;
+    s.warm.push('summit-launch','completion');return s;
+  }
   if(info.riding)s.ride=grey?(d.sliding?.orange?'summit-ride':d.sliding?laneOf(d,d.sliding.course):null):
     d?.sliding&&!d.sliding.orange||d?.ride?'palm-ride':'summit-ride';
   if(LANES.includes(s.ride))s.left=rideLeft(d.sliding);
+  // Only the private climb. Checkpoints and main hits survive retries. The last
+  // hit sets cleared before the escape, while the slide still has to take over.
+  const w=d?.summitAscent,lay=d?.summitLayout;
+  if(grey&&d.active&&w?.pilot&&lay){
+    if(d.sliding?.orange)s.ride='summit-ride';
+    const film=w.cinematic,finale=film?.active||film?.done&&!film.handedOff;
+    if(!s.ride&&!s.west&&(!w.cleared||finale)&&lay.within(p.x-d.origin,p.z)&&p.y>=lay.H[0]-.6){
+      s.warden=finale?4:w.reached>=4?1+Math.min(3,w.boss.hits):0;
+      s.escapeFinale=!!w.escape;
+    }
+  }
   const demo=info.chaseStation;
   if(info.crawler>=0||demo?.active&&['countdown','chasing','closing','slam','freeze'].includes(demo.state)){
     s.boss='crawler';s.level=info.crawler>=0&&info.crawler<.5&&info.crawler>0?.55:1;
@@ -159,6 +176,12 @@ export function createRouter(){
     // From the opening until the Bruiser lands, the plaza battle owns the music: by progress, not distance or danger.
     if(!boss&&(s.starters||s.drop&&fight)){fight=s.starters?'opening-battle':fight;danger=calm=0;return {...out,kind:'combat',track:fight}}
     if(s.drop)return {...out,kind:'combat'};
+    if(s.warden!=null&&!s.ride&&!boss&&!s.west){
+      fight=null;danger=calm=0;
+      const next=WARDEN[s.warden+1];
+      return {...out,kind:'boss',track:WARDEN[s.warden],cut:true,warm:next?[next]:[s.escapeFinale?ESCAPE:'summit-ride','summit-launch']};
+    }
+    if(s.escape){out.escape=s.escape;out.leg=s.leg}
     if(s.ride&&!scripted){riding=s.ride;fight=null;danger=0;return {...out,kind:'ride',track:s.ride,left:s.left}}
     if(riding){out.rideOut=riding;riding=null}
     if(s.west){fight=null;danger=0;return {...out,kind:'explore',track:'canyon-main',region:'canyon',warm:[]}}

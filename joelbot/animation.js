@@ -1,4 +1,5 @@
 import {fullIdle,idleEpisode,applyRarePose} from './rare-idles.js?v=0.689.0-dev';
+import {danceFloor,discoPose} from './disco-pose.js?v=0.1356.0-dev';
 // Visual pose only. The simulation owns movement, contact times and facing.
 const tau=Math.PI*2;
 const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -7,7 +8,7 @@ const pulse=(t,start,end)=>t<=start||t>=end?0:Math.sin(Math.PI*(t-start)/(end-st
 
 export function animateRobot(rig){
   const {root,pivot,body,head,eyes,limbs,lamp,chassis}=rig;
-  const weights={},episode=idleEpisode();
+  const weights={},episode=idleEpisode(),disco=discoPose(rig);
   let rareWasSuppressed=false;
   const tilt=body.quaternion.clone(),axis=body.position.clone();
   let yaw,previous,swimPhase=0,phase=0,idle=0,lead=1,launchAge=1,spin=0;
@@ -142,7 +143,8 @@ export function animateRobot(rig){
     const ease=blend('idle',grounded&&speed<.35?1:0,9);
     const recoil=blend('hurt',hurt?1:s.pitFall?.72:0,24);
     const kick=blend('kick',s.flight==='kick'?1-smooth(launchAge/.35):0,32);
-    if(!s.buttonPress&&!s.openingAge&&!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
+    const dance=danceFloor(s.club,p,s,smooth);
+    if(!dance&&!s.buttonPress&&!s.openingAge&&!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
     else idle=0;
     const choice=fullIdle(s.equippedOutfit);
     const rare=episode(choice,!!(idle>0&&choice&&s.rareAllowed?.(choice)),dt,s.resetId);
@@ -461,6 +463,7 @@ export function animateRobot(rig){
       // Stretch the links on a long step without resizing the boot.
       knee.position.y=ankle.position.y=-link;
       knee.rotation.x=mix(2*bend,.23,sit);
+      ankle.rotation.y=0;
       ankle.rotation.x=toe-thigh-2*bend-.69*grade;
       ankle.rotation.x=mix(ankle.rotation.x,.64,sit);
       ankle.rotation.z=-leg.rotation.z-.72*grade;
@@ -560,7 +563,7 @@ export function animateRobot(rig){
     // Keep the regular steering pose through all other stretches.
     let guard=0;
     if(s.chute){
-      for(const [a,b,tag] of s.chute.spans)if(tag==='b'){
+      for(const [a,b] of s.chute.jetRuns){
         const outside=Math.max(a-s.summit.s,s.summit.s-b);
         guard=Math.max(guard,smooth(Math.max(0,Math.min(1,(7-outside)/6))));
       }
@@ -872,6 +875,7 @@ export function animateRobot(rig){
         ankle.rotation.x=-.5*weight;
       }
     }
+    disco(s,dt,fresh,dance,travel,phase,cycle,smooth);
     const rarePose=applyRarePose(rig,rare);
     return {rare:rarePose,barrel,roll,heading:root.rotation.y,sweepOut,flare,hand,handEffort:effort,foot:foot?(phase<Math.PI?1:-1):0};
   };

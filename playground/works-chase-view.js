@@ -1,15 +1,16 @@
 import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
+import {outletMotion} from './transfer-current.js?v=0.1115.0-dev';
 // v0.414 Filter Works milestone 2 view: the campaign crawler (the verified chase rig through chaseEffects in
 // campaign mode, laid on a pad frame along the coolant catwalk), the burst guard-room door, the hinged
 // rail-edge grating, the transfer pipe's OUT end cap, telescoping grab stages, claw scrapes and wet drips.
 // Reads works-chase.js and greybox breach state only; nothing here decides gameplay.
-import {breakerDrop,fitBreaker,breakerGauge} from './control-kit.js?v=0.569.0-dev';
+import {breakerDrop,fitBreaker,breakerGauge,breakerSlice} from './control-kit.js?v=0.1246.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.10.0';
+import {group,part,box,bake} from './models.js?v=0.1314.0-dev';
 import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.742.0-dev';
-import {serviceBay,bayCamera} from './chase-bay.js?v=0.622.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.1314.0-dev';
+import {serviceBay,bayCamera} from './chase-bay.js?v=0.1314.0-dev';
 import {clearArm,lensRadius} from './camera-boom.js?v=0.548.1-dev';
 
 // v0.415 finale camera: the demo's five-shot bay camera, solved in the arena pad frame and mapped back.
@@ -375,6 +376,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   for(const s of [-1,1]){box(hinge,navyDark,0,24,s*(dw/2-.1),.3,2.2,.25).rotation.y=s*.7;box(hinge,yellow,.1,28.5,s*(dw/2-.1),.3,1.4,.22).rotation.y=-s*.5}
   bake(hinge);
   // ---------- hinged rail-edge grating (transparent, framed) ----------
+  const panelFrames=new Map();
   const panels=B.panels.map(b=>{
     const x0=b.x0,x1=b.x1,len=b.hinge-20,wd=x1-x0;
     const pivot=group(live,(x0+x1)/2,b.kind2==='riser'?20:b.hinge,-6.29);
@@ -383,13 +385,16 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     // hanging supply lines. It reaches the same sill at the same beat.
     const nested=b.x0<99&&b.x1>99;
     function section(parent,len){
-    const body=group(parent);
+    const body=group(parent),key=[wd,len].join("/"),prior=panelFrames.get(key);
+    if(prior)part(body,prior.geometry,prior.material.clone());
+    else{
     box(body,navyDark,0,-len+.12,0,wd,.24,.16);box(body,navyDark,0,-.12,0,wd,.24,.16);
     for(const s of [-1,1])box(body,navyDark,s*(wd/2-.1),-len/2,0,.2,len,.16);
     for(let x=-wd/2+.6;x<wd/2-.3;x+=.6)box(body,steel,x,-len/2,0,.05,len-.3,.05);
     for(let y=-1.2;y>-len+.4;y-=1.2)box(body,steel,0,y,0,wd-.3,.05,.05);
     box(body,yellow,0,-len+.05,0,wd,.1,.18);
-    bake(body);
+    panelFrames.set(key,bake(body));
+    }
     const pane=part(parent,new T.BoxGeometry(wd-.35,len-.4,.03),new T.MeshPhongMaterial({color:glass,transparent:true,opacity:.22,depthWrite:false,shininess:80}),0,-len/2,0);
     pane.castShadow=false;pane.renderOrder=2;
     }
@@ -402,6 +407,16 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   const slot=box(live,black,140.75,20.015,-6.29,4.5,.02,.32);
   // ---------- transfer pipe OUT end cap ----------
   const capHome=nozzle?{pos:nozzle.position.clone(),rimPos:rim.position.clone(),rimRot:rim.rotation.clone()}:null;
+  // The fixed hinge knuckles remain on the outlet when the crawler
+  // later breaks away the lid. The plate rotates about this visible pin.
+  const capHinge=group(live,138.24,25.545,-13);
+  capHinge.name='Transfer outlet hinge';
+  for(const z of [-.39,.39]){
+    box(capHinge,navyDark,.16,.23,z,.44,.58,.24);
+    part(capHinge,new T.CylinderGeometry(.19,.19,.27,12),steel,0,0,z).rotation.x=Math.PI/2;
+  }
+  part(capHinge,new T.CylinderGeometry(.115,.115,1.18,12),yellow,0,0,0).rotation.x=Math.PI/2;
+  bake(capHinge);
   const capRest={x:135.4,y:20.62,z:-7.35};
   // Extra discharge once the cap is off: same vertical axis, same drain.
   const gushMat=new T.MeshPhongMaterial({color:0x7fe6ff,transparent:true,opacity:.42,depthWrite:false,shininess:90,side:T.DoubleSide});
@@ -680,7 +695,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       }
       buckets.forEach((ids,i)=>{
         if(!ids.length)return;
-        const mesh=src.clone();mesh.geometry=geo.clone();mesh.geometry.setIndex(ids);
+        const mesh=src.clone();mesh.geometry=breakerSlice(geo,ids);
         if(i===4){mesh.material=mesh.material.clone();lens=mesh.material}
         let piece=parts[i];
         if(!piece){
@@ -735,11 +750,18 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       kit.Door.visible=intact;
       kit.Liquid.visible=!kit.burst;
       kit.Liquid.material.color.setScalar(1.12+.18*Math.sin(4*time));
-      // Clear the physical transfer route for the original pipe ride.
-      kit.Cap.visible=!w.pipe;
-      const p=B.capOff?Math.min(1,(M.capFall?.t??1)/.88):0;
-      kit.Cap.position.set(140-4.4*p,25.545-5.165*p*p+1.02*Math.sin(Math.PI*p),-13+4.12*p);
-      kit.Cap.rotation.set(p*2*Math.PI,0,p*.076);
+      // Hinged endcap swings out of the bore before the real ejection.
+      // Keep the original crawler knock-off, using its own authored trajectory.
+      kit.Cap.visible=true;
+      if(B.capOff){
+        const p=Math.min(1,(M.capFall?.t??1)/.88);
+        kit.Cap.position.set(140-4.4*p,25.545-5.165*p*p+1.02*Math.sin(Math.PI*p),-13+4.12*p);
+        kit.Cap.rotation.set(p*2*Math.PI,0,p*.076);
+      }else{
+        const a=-outletMotion(w).open*Math.PI*.54,r=1.76;
+        kit.Cap.position.set(140-r*(1-Math.cos(a)),25.545+r*Math.sin(a),-13);
+        kit.Cap.rotation.set(0,0,a);
+      }
     }
     if(fx.crawler){
       const head=fx.crawler.head;
@@ -823,8 +845,12 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
         rim.position.set(nozzle.position.x,nozzle.position.y-.55*Math.cos(1.9*u),nozzle.position.z+.55*Math.sin(1.9*u));
         rim.rotation.set(capHome.rimRot.x+1.9*u,0,.8*u);
       }else{
-        nozzle.position.copy(capHome.pos);nozzle.rotation.set(0,0,0);
-        rim.position.copy(capHome.rimPos);rim.rotation.copy(capHome.rimRot);
+        const a=-outletMotion(w).open*Math.PI*.54,r=1.76,hinge=capHome.pos.x-r;
+        const c=Math.cos(a),sin=Math.sin(a),pivotY=capHome.pos.y;
+        const hingePoint=(out,at)=>{const x=at.x-hinge,y=at.y-pivotY;out.set(hinge+c*x-sin*y,pivotY+sin*x+c*y,at.z)};
+        hingePoint(nozzle.position,capHome.pos);nozzle.rotation.set(0,0,a);
+        hingePoint(rim.position,capHome.rimPos);
+        rim.rotation.copy(capHome.rimRot);rim.rotateOnWorldAxis(new T.Vector3(0,0,1),a);
       }
     }
     gush.visible=!!B.capOff&&w.tripped;
@@ -855,7 +881,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
         dummy.scale.set(.07*k,1,len*k);dummy.updateMatrix();scrapes.setMatrixAt(n++,dummy.matrix);
       }
     }
-    scrapes.count=n;scrapes.instanceMatrix.needsUpdate=true;
+    scrapes.count=n;if(n)scrapes.instanceMatrix.needsUpdate=true;
     // Grab: four telescoping sleeves slide out along elbow→wrist; the stock piston rod is hidden meanwhile.
     const art=fx.crawler;
     const g=M.grab;

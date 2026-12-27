@@ -1,9 +1,10 @@
+import {behindCorner,galleryExtra} from './gallery-corner.js?v=0.1372.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // Authored solid gallery/arena walls and the certified three closed rock
-// components of the Pond spine are occluders. A candidate must be wholly behind ONE rectangle and
-// its full conservative world-space bounds must project inside the
-// opaque rectangle. No previous-frame guesses, distance or LOD changes.
+// components of the Pond spine are occluders. The entire conservative
+// box must be covered by one rectangle or the certified gallery corner.
+// No previous-frame guesses, distance or LOD changes.
 // The regular shadow passes, other cameras, and transparent/deformed
 // geometry remain untouched.
 const box=new T.Box3(), sphere=new T.Sphere(),cachedBounds=new WeakMap();
@@ -11,14 +12,17 @@ const box=new T.Box3(), sphere=new T.Sphere(),cachedBounds=new WeakMap();
 // world bounds; invalidate on any matrix, geometry or instance update.
 function worldBounds(o,g){
   const m=o.matrixWorld.elements,version=o.instanceMatrix?.version??0,count=o.count??0;
-  let c=cachedBounds.get(o),same=!!c&&c.g===g&&c.version===version&&c.count===count;
+  let c=cachedBounds.get(o),same=!!c&&c.g===g&&c.version===version&&c.count===count&&
+    c.p===g.attributes.position&&c.index===g.index&&c.instances===o.instanceMatrix;
   if(same)for(let i=0;i<16;i++)if(c.matrix[i]!==m[i]){same=false;break}
   if(same)return c.box;
   if(o.isInstancedMesh){if(!o.boundingSphere)return null;sphere.copy(o.boundingSphere).applyMatrix4(o.matrixWorld);sphere.getBoundingBox(box);}
   else if(g.boundingBox)box.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
   else if(g.boundingSphere){sphere.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);sphere.getBoundingBox(box);}
   else return null;
-  c??={box:new T.Box3(),matrix:new Float64Array(16)};c.g=g;c.version=version;c.count=count;c.matrix.set(m);c.box.copy(box);cachedBounds.set(o,c);return c.box;
+  c??={box:new T.Box3(),matrix:new Float64Array(16)};c.g=g;c.version=version;c.count=count;
+  c.p=g.attributes.position;c.index=g.index;c.instances=o.instanceMatrix;
+  c.matrix.set(m);c.box.copy(box);cachedBounds.set(o,c);return c.box;
 }
 const rigid=Symbol.for('joelbot.occlusionRigid');
 // Explicitly certified rigid room/art meshes only. Keep Three's original
@@ -161,6 +165,7 @@ export function tutorialRockOccluders(rock,origin){
   };
 }
 export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutorial,pressure){
+  globalThis.__tutorialOcclusionActive=0;
   const eye=camera.position,bounds=arena?.bounds;
   const insidePond=pond&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&eye.x>pond.x0&&eye.x<pond.x1&&
     eye.y>pond.y0&&eye.y<pond.y1&&eye.z>pond.z0&&eye.z<pond.z1;
@@ -175,11 +180,11 @@ export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutor
   // solid gallery shell. Extend the eye guard only toward that approach;
   // every candidate still has to project wholly behind an opaque rectangle.
   // A west-facing eye already west of the west cheek cannot benefit.
-  const pumpWest=walls?.length&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&
+  const pumpWest=globalThis.__pumpOcclusionPilot!==false&&walls?.length&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&
     !(eye.x<walls[0].x0-8.2&&camera.matrixWorld.elements[8]>.1)?17:0;
   // Benefit only on the north-facing leg of the jump-room camera; the
   // opaque certified wall blocks outside scenery without changing shadows.
-  const insidePressure=pressure&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&!scene.overrideMaterial&&
+  const insidePressure=globalThis.__pressureOcclusionPilot!==false&&pressure&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&!scene.overrideMaterial&&
     camera.matrixWorld.elements[10]>.38&&eye.x>pressure.x0+.8&&eye.x<pressure.x1-.8&&eye.z>pressure.z0+.8&&eye.z<pressure.z1-.8&&eye.y>.8&&eye.y<39.2;
   if(insidePressure)walls=pressure.walls;
   else if(insideTutorial)walls=tutorial.walls.filter((w,k)=>k===0?eye.z>w.z+.75:k===1?eye.z<w.z-.75:k===2?eye.x<w.x-.75:k===3?eye.x>w.x+.75:eye.x<w.x-.75);
@@ -192,19 +197,26 @@ export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutor
   }
   // Small rigid draws hidden behind the existing certified gallery or Pond walls
   // also waste CPU/GPU submission. Preserve the former threshold in the Crawler arena.
-  const minVerts=insideArena?4800:24;
+  const minVerts=insideArena?4800:24;if(insideTutorial)globalThis.__tutorialOcclusionActive=walls.length;else globalThis.__tutorialOcclusionActive=0;
+  const corner=walls[0]?.corner?.(scene,camera,renderer);
   const renderDirect=renderer.renderBufferDirect;
   renderer.renderBufferDirect=function(cam,world,g,m,o,group){
     const p=g.attributes.position,verts=g.index?.count??p?.count??0;
-    if(cam===camera&&verts>=minVerts&&p?.version===0&&(!o.isInstancedMesh||o.parent?.userData.staticInstances===true||o.parent?.name==='Summit descent hoops')&&!o.isSkinnedMesh&&!o.isBatchedMesh&&
+    if(cam===camera&&verts>=minVerts&&p?.version===0&&!o.isSkinnedMesh&&!o.isBatchedMesh&&
        !m.transparent&&m.depthTest&&m.depthWrite&&m.colorWrite&&!m.displacementMap&&
        !g.morphAttributes.position?.length&&!m.clippingPlanes?.length&&
-       (m.onBeforeCompile===T.Material.prototype.onBeforeCompile||m.onBeforeCompile[rigid]===true)&&
        (m.isMeshPhongMaterial||m.isMeshStandardMaterial||m.isMeshLambertMaterial)){
       // Renderer already has a bounding sphere for frustum-tested draws.
       // Never calculate a large buffer's bounds on the first indoor frame.
-      const bounds=worldBounds(o,g);
-      if(bounds&&walls.some(w=>within(w,eye,bounds)))return;
+      const ordinary=(!o.isInstancedMesh||o.parent?.userData.staticInstances===true||o.parent?.name==='Summit descent hoops')&&
+        (m.onBeforeCompile===T.Material.prototype.onBeforeCompile||m.onBeforeCompile[rigid]===true);
+      if(ordinary||corner&&galleryExtra(o,m,corner)){
+        const bounds=worldBounds(o,g);
+        if(bounds&&ordinary&&walls.some(w=>within(w,eye,bounds)))return;
+        if(bounds&&corner&&o.isMesh&&!g.isInstancedBufferGeometry&&!g.index?.version&&
+           !m.polygonOffset&&!m.stencilWrite&&!m.wireframe&&!m.transmission&&
+           m.depthFunc===T.LessEqualDepth&&behindCorner(corner,eye,bounds))return;
+      }
     }
     return renderDirect.call(this,cam,world,g,m,o,group);
   };

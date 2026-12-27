@@ -101,6 +101,7 @@ export async function bendIsles(mesh,isles,bed,ridge,slice){
     if(t%3072===0&&checkpoint.needed())await checkpoint("retained faces");
     const q=[0,1,2].map(k=>at[index.getX(t+k)]);if(q[0]>=0)out.push(...q);
   }
+  const firstIsland=P.length;
   // Rings from the inside out, sewn into one sheet with soft normals.
   const sheet=(rings,centre)=>{
     const first=P.length,m=rings[0].length;
@@ -184,7 +185,7 @@ export async function bendIsles(mesh,isles,bed,ridge,slice){
   const flat=list=>new T.BufferAttribute(new Float32Array(list.flat()),3);
   g.setAttribute('position',flat(P));g.setAttribute('normal',flat(N));g.setAttribute('color',flat(C));g.setIndex(out);
   g.computeBoundingSphere();g.computeBoundingBox();
-  mesh.userData.pondIsles={before:index.count/3,after:out.length/3,replaced:old.size};mesh.userData.rock=rock;
+  mesh.userData.pondIsles={before:index.count/3,after:out.length/3,replaced:old.size,firstIsland};mesh.userData.rock=rock;
 }
 // The drawn floor and its growth. Each quarter of the pond is dropped entirely once the camera is
 // well away; the plain floor underneath closes the view from there.

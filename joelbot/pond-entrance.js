@@ -3,8 +3,8 @@ import {groundIndex} from './plant-ground-index.js?v=0.888.0-dev';
 import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1095.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {paint} from './models.js?v=0.10.0';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.685.0-dev';
+import {paint} from './models.js?v=0.1314.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
 
 // Battery Pond entrance. The deck edge, divider path and divider crest come from
 // d.hillside.entrance in greybox.js, so the stone and its collision share one plan.
@@ -189,7 +189,7 @@ export function pondEntrance(live,d,palmStone){
     // Keep the exact same surface rays and planting order, but don't spend a
     // whole asset-install frame intersecting the new stone geometry. Publish
     // the entire planting only after every placement has been resolved.
-    const trace=null;
+    const trace=globalThis.__assetTrace;
     if(trace)trace.pending++;
     const parent=live.parent,assets=rocks.map(o=>[o,o.geometry,o.geometry.attributes.position.version]);
     const current=()=>live.parent===parent&&assets.every(([o,g,v])=>o.parent===live&&o.geometry===g&&g.attributes.position.version===v);

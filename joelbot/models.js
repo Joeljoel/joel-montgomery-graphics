@@ -1,6 +1,6 @@
 import {coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {animateRobot} from './animation.js?v=0.1019.0-dev';
+import {animateRobot} from './animation.js?v=0.1356.0-dev';
 import {finish} from './lighting.js';
 import {glbFace,proceduralVisor} from './enemy-face.js?v=0.323.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -1245,10 +1245,12 @@ export function patrol(scene,kind,starter=false,costume,authored=true,paint='pur
     if(reset){
       generation=e.generation;planted.fill(false);recovery=-1;stunned=false;
     }
-    if(stunned&&!e.stun)recovery=t;
-    stunned=e.stun>0;
+    // A Warden safety pause has no compression or rebound of its own.
+    const stun=e.raidVisualStun??e.stun;
+    if(stunned&&!stun)recovery=t;
+    stunned=stun>0;
     const spring=Math.max(0,1-(t-recovery)/.34)*Math.sin((t-recovery)*22);
-    const flat=Math.min(1,e.stun*8);
+    const flat=Math.min(1,stun*8);
     const phase=e.travel/.94*2*Math.PI;
     const step=Math.sin(phase)*(1-flat);
     const fling=death&&(e.launchX||e.launchZ)?1:0;
