@@ -424,7 +424,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1378.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1385.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1314.0-dev';
 import {slideParkView} from './demo.js?v=0.1314.0-dev';
@@ -1271,7 +1271,15 @@ export function createView(game){
     else towerBlend+=(towerTarget-towerBlend)*(1-Math.exp(-Math.min(.05,s.elapsed)*8));
     if(!towerWanted&&towerBlend<.001)towerBlend=0;
     const tower=!!(towerWanted&&towerBlend>.1);
-    const r=T.MathUtils.lerp(normalR,Math.min(normalR,6.0),towerBlend);
+    let r=T.MathUtils.lerp(normalR,Math.min(normalR,6.0),towerBlend);
+    // Bring the normal orbit through the doorway with the player, keeping
+    // manual look, movement axes, wall tests and the near-helmet cutaway.
+    const house=game.demo?.club;
+    if(house?.buried&&house.clear&&!s.free){
+      const v=house.V(player)-house.back,u=Math.abs(house.U(player)-house.bath.u);
+      const approach=smooth((3.6-v)/5.2)*smooth((4.1-u)/1.4);
+      r=T.MathUtils.lerp(r,Math.min(r,3.04),approach);
+    }
     air.far=game.demo?.land?164:100;
     // Dip the camera with the swimmer while keeping the user's orbit setting.
     const waterBody=game.demo?.waterAt?.(player);
@@ -2074,24 +2082,31 @@ export function createView(game){
       // Ease around the live avatar. Hold the feet on the floor and shift
       // the projection so the character stays clear of the dialog.
       const shop=game.demo.shop,rotation=shop.angle-Math.PI/2;
-      const a=1.32+rotation,range=portrait?Math.max(2.36,1.7/(1-300/Math.max(420,innerHeight))):2.15;
-      const yaw=1.63+rotation-model.rotation.y;
+      const stall=game.demo.club?.buried;
+      const a=stall?game.demo.club.site.angle:1.32+rotation;
+      const range=portrait?Math.max(2.36,1.7/(1-300/Math.max(420,innerHeight))):2.15;
+      const yaw=(stall?a:1.63+rotation)-model.rotation.y;
       model.rotation.y+=t*Math.atan2(Math.sin(yaw),Math.cos(yaw));
       const dx=camera.position.x-player.x,dz=camera.position.z-player.z;
       const start=Math.atan2(dx,dz),turn=Math.atan2(Math.sin(a-start),Math.cos(a-start));
-      const orbit=start+t*turn;
-      // During a reverse approach, pass close to the player before
-      // swinging away from the curtain. Stay inside the display racks.
-      const localOrbit=orbit-rotation,x=player.x-game.demo.origin;
-      const rear=shop.v(x,player.z)+shop.depth-1.22;
-      const side=shop.w/2-1.26+Math.sign(Math.cos(localOrbit))*shop.u(x,player.z);
-      const r=Math.min(Math.hypot(dx,dz)*(1-t)+range*t,
-        Math.max(.2,rear)/Math.max(.001,-Math.sin(localOrbit)),
-        Math.max(.2,side)/Math.max(.001,Math.abs(Math.cos(localOrbit))));
-      camera.position.set(player.x+Math.sin(orbit)*r,camera.position.y*(1-t)+(player.y+.94)*t,player.z+Math.cos(orbit)*r);
+      // Cut to the open side of the cubicle, then dolly in. Orbiting from
+      // a reverse view would pass the lens through the divider or helmet.
+      const orbit=stall?a:start+t*turn;
+      // The stall opens straight down the aisle. Its partition and doorway
+      // are tested by the final club arm below, independent of the shop.
+      let r=stall?Math.min(range,2.52)+.41*(1-t):Math.hypot(dx,dz)*(1-t)+range*t;
+      if(!stall){
+        const localOrbit=orbit-rotation,x=player.x-game.demo.origin;
+        const rear=shop.v(x,player.z)+shop.depth-1.22;
+        const side=shop.w/2-1.26+Math.sign(Math.cos(localOrbit))*shop.u(x,player.z);
+        r=Math.min(r,Math.max(.2,rear)/Math.max(.001,-Math.sin(localOrbit)),
+          Math.max(.2,side)/Math.max(.001,Math.abs(Math.cos(localOrbit))));
+      }
+      const y=stall?player.y+.94+.28*(1-t):camera.position.y*(1-t)+(player.y+.94)*t;
+      camera.position.set(player.x+Math.sin(orbit)*r,y,player.z+Math.cos(orbit)*r);
       const from=camera.quaternion.clone();
       camera.lookAt(player.x,player.y+.74,player.z);
-      camera.quaternion.slerp(from,1-t);
+      if(!stall)camera.quaternion.slerp(from,1-t);
       camera.setViewOffset(innerWidth,innerHeight,portrait?0:innerWidth*.206*t,portrait?Math.min(innerHeight*.25,152)*t:0,innerWidth,innerHeight);
     }else{
       // Vertical framing is an off-axis projection, not a moved orbit:

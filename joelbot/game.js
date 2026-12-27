@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1381.0-dev';
+const buildVersion='0.1385.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -613,8 +613,11 @@ function collect(dt){
   useOffer=null;
   if(demo?.club?.inside){
     if(compassGoal)clearObjectiveHud();
-    const anchor=flight==='ordinary'&&demo.club.deckTarget(player);
-    if(anchor)useOffer={action:'use',label:'Change track',anchor};
+    if(flight==='ordinary'){
+      const stall=!demo.carrying&&demo.club.stallTarget(player);
+      const anchor=stall||demo.club.deckTarget(player);
+      if(anchor)useOffer={action:'use',label:stall?'Wardrobe':'Change track',anchor};
+    }
     return;
   }
   if(labOn){
@@ -2370,7 +2373,16 @@ function wallJump(){
   launch(9.8,'kick');
 }
 function nearLanding(){
-  return player.vy<0&&localProbeFootprints(player.x,player.z).some(b=>!b.broken&&player.y>=b.h&&player.y-b.h<.6&&
+  if(player.vy>=0)return false;
+  // The club slab's h is the maximum possible bank height, not the
+  // current tile's contact plane. Use the same local surfaces as the
+  // actual underground landing sweep, including the animated top.
+  if(demo?.club?.buried)return demo.club.playerShapes.some(b=>{
+    if(b.broken||!inBounds(b,player.x,player.z))return false;
+    const h=b.topAt?b.topAt(player.x,player.z):b.h;
+    return player.y>=h&&player.y-h<.6;
+  });
+  return localProbeFootprints(player.x,player.z).some(b=>!b.broken&&player.y>=b.h&&player.y-b.h<.6&&
     inBounds(b,player.x,player.z));
 }
 function jumpInput(fromTouch=false){
@@ -2825,11 +2837,19 @@ function loadOutfit(){
 let equipped=loadOutfit(),outfit=equipped,fitting=false,wardrobe,fitAmount=0;
 const secretBanner=document.querySelector('#secret-banner');
 function discoOwned(){return !isolatedGame&&!!greybox?.discoGroove?.found}
+// Today's starter inventory. New catalogue entries must opt in here,
+// including when selected indirectly through a complete set.
+function ownsPiece(slot,id){
+  if(slot==='torso'&&id===8)return discoOwned();
+  return Number.isInteger(id)&&id>=0&&id<=(slot==='torso'?7:6);
+}
 function showDiscoReward(club){
   // Only live third contact runs the finale. Restore and retry enter dance
   // directly. Follow its clock so a pause can't eat the announcement.
   const age=club.cheer-club.finale.victory;
-  const show=club.inside&&club.mode==='finale'&&age>=0&&age<3.1&&discoOwned();
+  // Unsaved DJ tests show the same ceremony without granting profile ownership.
+  const preview=devAccess&&['dj','dj-final'].includes(greybox?.parkSave.testing);
+  const show=club.inside&&club.mode==='finale'&&age>=0&&age<3.1&&(discoOwned()||preview);
   if(show){
     if(secretBanner.hidden)secretBanner.hidden=false;
     if(age>2.85)secretBanner.style.opacity=String((3.1-age)/.25);
@@ -2839,16 +2859,16 @@ function showDiscoReward(club){
 let parkedOutfit=null;
 function saveOutfit(value){
   equipped=value;
-  if(!isolatedGame&&!parkedOutfit)try{localStorage.setItem(outfitKey,JSON.stringify(value))}catch{}
+  if(!isolatedGame&&!parkedOutfit&&!greybox?.parkSave.testing)try{localStorage.setItem(outfitKey,JSON.stringify(value))}catch{}
 }
 function syncWardrobe(){
-  // A practice checkpoint masks a real reward. Preserve its selection even
-  // if the player applies something else while the real run is parked.
+  // Park once for the whole Jump To session, before masking any reward.
+  // Retrying or jumping again must never park the temporary selection.
   const testing=isolatedGame||greybox?.parkSave.testing;
+  if(testing&&!parkedOutfit)parkedOutfit={...equipped};
   if(parkedOutfit&&!testing){equipped=parkedOutfit;parkedOutfit=null}
   if(equipped.torso===8&&!discoOwned()){
     // Retire a previous run's selection so a new win never auto-equips it.
-    if(testing)parkedOutfit=equipped;
     saveOutfit({...equipped,torso:0});
   }
   outfit=equipped;
@@ -2858,9 +2878,9 @@ function releaseWardrobeInputs(){
   physicalKeys.clear();keys.clear();padReleaseAll();clearTouches();endLook();
   mouseSpin=false;jumpBuffer=0;
 }
-function openWardrobe(){
+function openWardrobe(inStall=false){
   wardrobe??=wardrobeUI(value=>{outfit=value},value=>{
-    if(value)saveOutfit(value);
+    if(value&&['head','torso','feet'].every(slot=>ownsPiece(slot,value[slot])))saveOutfit(value);
     outfit=equipped;
     const down=new Set(gamepad.down);
     releaseWardrobeInputs();gamepad.down=down;
@@ -2871,7 +2891,7 @@ function openWardrobe(){
   player.vx=player.vz=0;sprinting=false;
   releaseMouse();
   document.body.classList.add('fitting');
-  wardrobe.open(outfit,discoOwned());
+  wardrobe.open(outfit,ownsPiece,inStall);
   const guide=document.querySelector('#wardrobe .guide');
   if(guide)guide.textContent='↑ ↓ Slot   ← → Item   Enter / E / A Apply   '+(JoelBindings.keyNames('pause')[0])+' / B Back';
 }
@@ -2939,7 +2959,10 @@ function press(key,fromTouch=false){
   if((demo?.wing?.ride||demo?.ride||demo?.launch)&&!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(key))return;
   if(demo?.active&&key==='KeyE'){
     if(demo.club?.inside){
-      if(!airborne&&!attack&&!slide&&!hero&&!dazed&&!demo.transfer&&flight==='ordinary')demo.club.useDeck(player);
+      if(!airborne&&!attack&&!slide&&!hero&&!dazed&&!demo.transfer&&flight==='ordinary'){
+        if(!demo.carrying&&demo.club.stallTarget(player))openWardrobe(true);
+        else demo.club.useDeck(player);
+      }
       return;
     }
     if(speaker){answerChat();return}
@@ -3936,11 +3959,15 @@ canvas.onpointerleave=canvas.onlostpointercapture=e=>{
   if(e.pointerId===lookPointer&&swipe===null)endLook();
 };
 function startTest(id){
-  if(id==='dj'&&!devAccess)return;
+  const djTest=id==='dj'||id==='dj-final';
+  if(djTest&&!devAccess)return;
   greybox.parkSave.skip(id);
   health=maxHealth;
-  reset('greybox',id==='dj');
+  reset('greybox',djTest);
   angle=targetAngle=greybox.placeTestStart(player);
+  if(id==='dj-final'&&greybox.club.devFinalBlow(player)){
+    angle=targetAngle=greybox.club.site.angle;pitch=targetPitch=.1;
+  }
   cx=player.x;cy=player.y+.85;cz=player.z;
   player.face=angle+Math.PI;
 }
@@ -3959,7 +3986,7 @@ selector.onchange=e=>{
   const value=e.target.value;
   if(value==='warden:final-blow'){if(startWardenFinalBlow()){resumeGame();e.target.blur()}return}
   if(value==='replay:opening'){openOpeningReplay();e.target.blur();return}
-  if(value==='skip:dj'){
+  if(value==='skip:dj'||value==='skip:dj-final'){
     if(!devAccess)return;
     pauseSavePending=false; // skip parks the current run in memory
   }else flushPauseSave();
@@ -6021,8 +6048,11 @@ if(!isolatedGame&&(params.get('dev')==='1'||orangePreview)){
 if(devAccess){
   const opt=document.createElement('option');opt.value='skip:dj';opt.textContent='DJ fight';
   (selector.querySelector('optgroup[label="Basin Plaza · Return"]')??selector).append(opt);
+  const last=document.createElement('option');last.value='skip:dj-final';last.textContent='DJ · Final blow';
+  (selector.querySelector('optgroup[label="Basin Plaza · Return"]')??selector).append(last);
   if(demo===greybox){
-    if(params.get('dj')==='1')startTest('dj');
+    if(params.get('djfinal')==='1')startTest('dj-final');
+    else if(params.get('dj')==='1')startTest('dj');
     else if(params.get('club')==='1')startTest('club');
   }
 }
@@ -6096,7 +6126,7 @@ async function startGame(createView,sceneReady){
   if(playHub||playMode==='manual'){
     if(bootTitle||!perfSearch.has('perf')||perfSearch.has('bench')||perfSearch.has('analytics'))
       throw Error('Open Playbench from DEV with menu=0, perf and sweep=1, without other benchmarks');
-    const {installPlaybench}=await import('./playbench.js?v=0.1381.0-dev');
+    const {installPlaybench}=await import('./playbench.js?v=0.1385.0-dev');
     installPlaybench(playHub,(await import('./perf-diag.js?v=0.1344.0-dev')).perf.renderer);
     if(playHub)return;
   }

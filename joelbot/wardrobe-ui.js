@@ -7,7 +7,7 @@ function wardrobeUI(onPreview, onClose) {
     [['Default', 'feet-default'], ['Swim flippers', 'feet-flippers'], ['Cowboy boots', 'feet-cowboy'], ['Wooden geta', 'feet-geta'], ['Arc boots', 'feet-arc'], ['Leather sandals', 'feet-sandals'], ['Roller skates', 'skates']]
   ];
   const approvedIcons = {bell:'wardrobe-head.svg', rain:'wardrobe-torso.svg', skates:'wardrobe-feet.svg'};
-  const presets = [
+  const sets = [
     ['Default', {head:0,torso:0,feet:0}, 'set-default'],
     // v0.427: matching sets for the three full collections.
     ['Swim', {head:1,torso:1,feet:1}, 'set-swim'],
@@ -16,9 +16,10 @@ function wardrobeUI(onPreview, onClose) {
     ['Nightshift', {head:5,torso:5,feet:4}, 'set-nightshift'],
     ['Arabian', {head:4,torso:4,feet:5}, 'set-arabian']
   ];
-  // Rebuild the available choices on every visit, including after New Game.
-  const torsos=pieces[1],setCount=presets.length;
   const groove=['Disco Groove','torso-disco-groove'];
+  sets.push([groove[0],{head:0,torso:pieces[1].length,feet:0},groove[1]]);
+  pieces[1].push(groove);
+  let choices,presets;
   const preset = () => presets.findIndex(([, set]) =>
     Object.keys(set).every(k => outfit[k] === set[k]));
   const panel = document.createElement('dialog');
@@ -94,11 +95,13 @@ function wardrobeUI(onPreview, onClose) {
       el.querySelector('span[aria-live]').textContent = label;
     });
   }
-  function open(value,disco=false) {
-    pieces[1]=disco?[...torsos,groove]:torsos;
-    presets.length=setCount;
-    if(disco)presets.push([groove[0],{head:0,torso:torsos.length,feet:0},groove[1]]);
+  function open(value,owns,inStall=false) {
+    // Keep the original model IDs even when inventory has holes.
+    choices=pieces.map((list,i)=>list.map((_,id)=>id).filter(id=>owns(slots[i],id)));
+    presets=sets.filter(([,set])=>choices.every((ids,i)=>ids.includes(set[slots[i]])));
+    panel.querySelector('#wardrobe-title small').style.display=inStall?'none':'';
     outfit = {...value};
+    choices.forEach((ids,i)=>{if(!ids.includes(outfit[slots[i]]))outfit[slots[i]]=ids[0]});
     row = 0;
     render();
     panel.showModal();
@@ -110,9 +113,12 @@ function wardrobeUI(onPreview, onClose) {
     if (dx) {
       if (key === 'set') {
         const current = preset();
-        const next = current < 0 ? (dx > 0 ? 1 : 0) : (current + Math.sign(dx) + presets.length) % presets.length;
+        const next = current < 0 ? (dx > 0 && presets.length>1 ? 1 : 0) : (current + Math.sign(dx) + presets.length) % presets.length;
         outfit = {...presets[next][1]};
-      } else outfit[key] = (outfit[key] + Math.sign(dx) + pieces[row].length) % pieces[row].length;
+      } else {
+        const ids=choices[row];
+        outfit[key]=ids[(ids.indexOf(outfit[key])+Math.sign(dx)+ids.length)%ids.length];
+      }
       onPreview({...outfit});
     }
     render();

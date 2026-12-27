@@ -644,7 +644,11 @@ function* structure(parent,s){
   for(const b of s.cabinets)roadCase(g,b);
   yield;
   g.box(ink,0,15.19,-47.75,31,.39,51.5);
-  g.box(ink,0,7.56,-73.2,30.6,15.21,.42);
+  const {u,opening,lintel}=s.bath;
+  const top=s.stage+lintel;
+  for(const [l,r] of [[-15.3,u-opening],[u+opening,15.3]])
+    g.box(ink,(l+r)/2,7.56,s.back-.2,r-l,15.21,.42);
+  g.box(ink,u,(top+15.16)/2,s.back-.2,opening*2,15.16-top,.42);
   g.box(navy,0,10.5,s.front+.16,30.4,9.44,.346);
   for(const dir of sides){
     lounge(parent,dir,(s.front+s.apron)/2);pipeGallery(g,dir);banks.push(sideBank(parent,s,dir));
@@ -675,7 +679,8 @@ function* structure(parent,s){
       g.box(steel,x*dir,7.5,-72.223,.166,14.93,.08);
     }
     for(const x of [1,2.27,3.54,4.81]){
-      g.box(navy,x*dir,9.2,-72.523,1.11,6.3,.26);
+      const above=dir>0&&(x===2.27||x===3.54);
+      g.box(navy,x*dir,above?10.82:9.2,-72.523,1.11,above?3.06:6.3,.26);
       glow.pool(x*dir,9.37,-72.08,2.64,4.532,dir>0?pink:aqua,.079);
     }
     // The backstage risers sit in the same enamel tiled surround.
@@ -950,7 +955,8 @@ function spectrum(parent,s){
       const x=sign*(1+1.27*k);
       const band=makeBatch();
       for(let i=0;i<13;i++)band.box(i<5?aqua:i<9?purple:pink,0,.191+.445*i,0,1.011,.39,.13);
-      const v=band.mesh(parent,'Rear spectrum');v.position.set(x,6.24,-54.254);beatLights.push(v);
+      const above=sign>0&&(k===1||k===2);
+      const v=band.mesh(parent,'Rear spectrum');v.position.set(x,above?9.48:6.24,-54.254);beatLights.push(v);
     }
     const x=sign*6.75;
     const cone=makeBatch();
@@ -979,6 +985,7 @@ function spectrum(parent,s){
     for(const [i,v] of beatLights.entries()){
       v.scale.y=.22+.43*(.5+.5*Math.sin(beat*1.57+i*2.791))+.211*press+.166*wind;
       if(s.vulnerable)v.scale.y=.132+.04*Math.sin(beat*6.28+i*1.86);
+      if(v.position.y>9)v.scale.y*=.53;
     }
     for(const [i,a] of pulses.entries()){
       const k=i%4;
@@ -1030,10 +1037,13 @@ export function* installClub(parent,s){
   yield;
   const gate=barricade(parent,s),equalizer=spectrum(proscenium,s),rearGate=entranceGrille(parent,s);
   yield;
+  const bathroom=backstageBathroom(parent,s);
+  yield;
   const dj=discJockey(parent,s),waves=Array.from({length:4},()=>ribbon(parent,s));
   let guests;
   return (eye,player)=>{
     rearGate(eye,player);
+    bathroom();
     const show=s.mode==='finale',t=s.age,joy=ease((s.cheer-s.finale.victory)/2.0685);
     // Brake to a stop in the blackout. The last eight victory beats feed
     // straight into the downbeat of the loop.
@@ -1049,5 +1059,191 @@ export function* installClub(parent,s){
     dj(beat,t,press,wind,punch);
     if(s.clear&&!guests)guests=danceGuests(parent,s);
     guests?.();
+  };
+}
+
+// The service bay shares the stage's enamel, speaker rings and baked
+// neon. Local zero is the sill. The door retracts into the solid header.
+function backstageBathroom(parent,s){
+  const {u,opening:w,lintel:h,half:B,depth:D,height:H}=s.bath;
+  const root=joint(parent,'Backstage washroom',u,s.stage,s.back);
+  const frame=makeBatch(),leaf=makeBatch(),spill=makeBatch();
+  const teal=0x187d89,chrome=0xabc9db,china=0xf9f3e5;
+  for(const k of sides){
+    const x=k*(w+.086);
+    frame.box(iron,x,h/2,0,.18,h,1.01);
+    frame.box(steel,x,h/2,.49,.224,h,.14,.035);
+    frame.box(brass,x,.22,.5,.24,.44,.18,.032);
+    frame.box(k<0?aqua:pink,x,1.79,.573,.042,2.49,.04);
+    frame.box(brass,x,1.54,-.52,.083,3.08,.038);
+    for(const y of [.14,.32,h-.1])frame.drum(ink,x,y,.601,.028,.024,forward,1,6);
+  }
+  frame.box(iron,0,h+.119,0,w*2+.4,.24,1.04);
+  frame.box(ice,0,h-.008,.36,1.96,.036,.11);
+  frame.box(brass,0,.014,-.04,2*w,.032,1.14);
+  frame.box(ink,0,h+.405,.36,2*w+.43,.735,.34,.095);
+  // Enamel restroom pictograms, visible with the door up or down.
+  for(const k of sides){
+    const x=k*.216,y=h+.39,c=k<0?aqua:pink;
+    frame.drum(c,x,y+.195,.544,.068,.048,forward);
+    frame.box(c,x,y+.016,.544,.134,.187,.05,.02);
+    if(k>0)frame.quad([x-.066,y+.074,.573],[x+.066,y+.074,.573],
+      [x+.136,y-.107,.573],[x-.136,y-.107,.573],c);
+    for(const a of sides){
+      frame.rod(c,[x+a*.05,y+.09,.55],[x+a*.138,y-.045,.55],.025);
+      frame.box(c,x+a*.041,y-.146,.544,.054,.186,.05,.017);
+    }
+    frame.box(brass,k*.819,y,.535,.638,.025,.023);
+  }
+  frame.box(steel,0,h+.381,.54,.02,.483,.04);
+  frame.mesh(root,'Brass sill and washroom marquee');
+  leaf.box(navy,0,h/2,-.12,2*w+.02,h+.02,.18);
+  leaf.box(teal,0,h/2,-.02,2*w-.14,h-.2,.07,.032);
+  leaf.box(iron,0,h/2,.016,2*w-.29,h-.4,.045);
+  for(let i=0;i<14;i++)leaf.box(navy,0,.34+i*.187,.048,1.85,.132,.036);
+  leaf.box(brass,0,.187,.064,2*w-.23,.198,.061,.026);
+  leaf.drum(ink,0,1.57,.081,.379,.073,forward);
+  leaf.ring(brass,0,1.57,.117,.351,.028);
+  leaf.box(pink,0,1.57,.129,.4,.072,.035,.017);
+  const door=leaf.mesh(root,'Pocket shutter');door.position.z=-.18;
+  spill.pool(0,.038,.53,1.55,1.88,aqua,.33,'y');
+  const welcome=spill.mesh(root,'Light through doorway',true);
+
+  const g=makeBatch(),light=makeBatch();
+  // Lap the glazing behind the house wall, with a continuous opaque backing
+  // under the grout. Lighting gradients follow the vanity and cubicle tubes.
+  g.box(ink,0,-.16,-D/2,2*B+.4,.32,D+.02);
+  g.box(navy,0,H+.14,-D/2,2*B+.48,.28,D+.26);
+  g.box(ink,0,H/2,-D-.094,2*B+.4,H,.2);
+  for(const k of sides){
+    g.box(ink,k*(B+.097),H/2,-D/2,.2,H,D+.15);
+    g.box(iron,k*(B+w)/2,H/2,-.426,B-w,H,.096);
+    g.box(steel,k*(B+w)/2,.118,-.49,B-w,.23,.061);
+    g.box(brass,k*(B+w)/2,1.04,-.49,B-w,.051,.04);
+    const x=k*1.54,c=k<0?aqua:pink;
+    g.box(ink,x,H-.038,-3.43,.42,.078,3.89);
+    g.box(c,x,H-.08,-3.43,.23,.04,3.73);
+    g.box(ice,x,H-.103,-3.43,.112,.021,3.58);
+    light.pool(x,H-.12,-3.38,1.29,3.32,c,.51,'y');
+    light.pool(k*(B-.055),2.81,-3.55,3.14,1.65,c,.31,'x');
+  }
+  g.box(iron,0,(h+H)/2,-.42,2*w,H-h,.125);
+  const glazes=[0x26607a,0x265e78,0x24617d,0x255876,0x246980];
+  for(let j=0;j<8;j++)for(let i=0;i<12;i++){
+    const x=-B+.25+i*.5,y=.24+j*.48,z=x-B;
+    const col=j===0?iron:j===2?0x35afba:j>5?navy:glazes[(j*7+i*i+3*i*j)%5];
+    g.box(col,x,y,-D+.01,.485,.467,.05);
+    for(const k of sides)if(i!==11)g.box(col,k*(B-.01),y,z,.05,.467,.485);
+    if(j===2){
+      g.box(brass,x,y+.19,-D+.043,.5,.035,.016);
+      for(const k of sides)if(i!==11)g.box(brass,k*(B-.044),y,z,.017,.035,.5);
+    }
+  }
+  for(let i=0;i<10;i++)for(let j=0;j<10;j++){
+    const x=-B+.3+i*.6,z=-D+.3+j*.6;
+    const tile=(dx,dz)=>[x+dx,.007,z+dz];
+    const gain=(a,b)=>{
+      const edge=Math.min(B-Math.abs(a),b+D,-b);
+      const contact=Math.hypot(a-.76,b+5.14);
+      return (.56+.39*Math.cos(a*.85)**2+.38*Math.cos(b*.94)**2)*
+        (.41+.59*ease(edge/.89))*(.22+.78*ease(contact/.98));
+    };
+    g.quad(tile(-.293,-.293),tile(.293,-.293),tile(.293,.293),tile(-.293,.293),
+      (i+j)%2?0x374366:0x414f73,[-1,1,1,-1].map((k,n)=>gain(x+k*.3,z+(n<2?-.3:.3))));
+  }
+  // Soft elongated images of the ceiling tubes in the glazed floor.
+  for(const k of sides)light.pool(k*1.54,.013,-3.64,.25,2.16,k<0?aqua:pink,.48,'y');
+  light.pool(-1.66,.017,-3.55,1.32,2.8,aqua,.35,'y');
+  light.pool(1.68,.018,-3.38,1.49,2.72,pink,.38,'y');
+  // Spun porcelain profiles. Continue over the lip and down the inside
+  // to the drain so the bowl reads from the raised follow camera too.
+  function bowl(x,z,aspect,profile){
+    const pt=(i,r,y)=>[x+aspect*r*Math.cos(i*tau/32),y,z+r*Math.sin(i*tau/32)];
+    for(let i=0;i<32;i++)for(let j=1;j<profile.length;j++){
+      const [r,y]=profile[j-1],[R,Y,c,gain]=profile[j];
+      const shade=k=>gain*(.77+.2*Math.sin((k-3)*tau/32));
+      g.quad(pt(i,r,y),pt(i+1,r,y),pt(i+1,R,Y),pt(i,R,Y),c,
+        [shade(i),shade(i+1),shade(i+1)*1.17,shade(i)*1.17]);
+    }
+  }
+  const sink=-1.806;
+  g.box(ink,sink,.44,-5.51,1.88,.74,.86,.07);
+  g.box(steel,sink,.81,-5.46,2.16,.166,1.075,.066);
+  for(const k of sides){
+    g.box(teal,sink+k*.459,.453,-5.071,.87,.61,.096,.04);
+    g.box(brass,sink+k*.239,.65,-5.006,.29,.04,.064,.019);
+  }
+  g.box(aqua,sink,.769,-4.94,1.94,.025,.056);
+  bowl(sink,-5.387,1.45,[[.29,.883],[.37,.979,chrome,.86],[.37,1.027,china,1],
+    [.31,1.036,china,1.39],[.26,.954,chrome,.93],[.10,.901,china,.86],[0,.9,iron,.49]]);
+  g.drum(steel,sink,.908,-5.387,.073,.012);
+  for(const x of [sink-.19,sink+.19])g.drum(brass,x,.937,-5.811,.069,.112);
+  g.rod(brass,[sink,.881,-5.81],[sink,1.273,-5.81],.048);
+  g.rod(brass,[sink,1.273,-5.81],[sink,1.273,-5.516],.048);
+  g.ball(brass,sink,1.273,-5.81,.051);
+  g.drum(chrome,sink,1.238,-5.516,.055,.114);
+  g.box(pink,-.943,1.015,-5.598,.174,.24,.143,.043);
+  g.drum(brass,-.943,1.166,-5.598,.028,.082);
+  g.box(chrome,-.981,1.21,-5.598,.137,.025,.049);
+  // Backlit mirror with a bevel and streaks of reflected tube light.
+  const my=2.15;
+  g.drum(ink,sink,my,-5.887,.87,.14,forward,1,48);
+  g.ring(aqua,sink,my,-5.816,.846,.042);
+  g.ring(brass,sink,my,-5.787,.77,.029);
+  // A tinted glass gradient and a reflected band of the opposite wall.
+  for(let i=0;i<48;i++){
+    const edge=(j,k)=>[sink+k*.749*Math.sin(Math.PI*j/48),my+.749*Math.cos(Math.PI*j/48),-5.784];
+    const f=j=>.26+1.09*(1-j/48)**2;
+    g.quad(edge(i,-1),edge(i,1),edge(i+1,1),edge(i+1,-1),
+      i===28||i===29?0xa780bf:0x72c6ec,[f(i),f(i),f(i+1),f(i+1)]);
+  }
+  for(const [x,y,len,width] of [[-.19,.093,1.28,.133],[.017,.107,1.38,.037],[.27,-.233,1,.071]])
+    g.box(0x9fd8eb,sink+x,my+y,-5.772,width,len,.012,0,[0,0,-.432]);
+  light.pool(sink,my,-5.944,1.68,1.64,aqua,1.85);
+  light.pool(sink,my,-5.745,1.52,1.56,aqua,.23);
+  // Open cubicle with an enamel divider, a hinged half leaf and a
+  // bent-brass clothes hanger on the panel, facing the entrance.
+  g.box(0x305679,-.61,H/2,-4.703,.143,H,2.594);
+  g.box(0x304461,2.29,H/2,-3.411,1.42,H,.152);
+  for(const x of [-.61,1.585,2.914]){
+    g.box(steel,x,H/2,-3.4,.14,H,.188,.029);
+    g.box(brass,x,.18,-3.4,.157,.359,.212,.03);
+    g.box(x<0?aqua:pink,x,1.57,-3.289,.043,2.316,.028);
+  }
+  g.box(0x833877,2.249,1.472,-3.303,1.15,2.545,.109,.047);
+  for(const y of [.475,2.465])g.drum(brass,2.84,y,-3.24,.055,.212);
+  g.rod(brass,[1.799,.97,-3.18],[1.799,1.41,-3.18],.035);
+  for(const y of [.97,1.41])g.drum(brass,1.799,y,-3.234,.043,.119,forward);
+  g.box(navy,2.246,1.982,-3.24,1.014,.921,.064,.09);
+  g.ring(gold,2.246,2.181,-3.184,.094,.022,undefined,Math.PI*1.5,-Math.PI/2);
+  for(const k of sides)g.rod(gold,[2.246,2.087,-3.184],[2.246+.39*k,1.817,-3.184],.024);
+  g.rod(gold,[1.856,1.817,-3.184],[2.636,1.817,-3.184],.024);
+  light.pool(2.246,1.979,-3.15,.78,.703,pink,.39);
+  const wc=.758;
+  g.box(china,wc,.777,-5.73,.857,.738,.414,.087);
+  g.box(chrome,wc,1.132,-5.728,.872,.115,.44,.049);
+  g.drum(brass,wc,1.192,-5.7,.078,.023);
+  bowl(wc,-5.136,.83,[[.318,.013],[.298,.094,china,.66],[.229,.266,chrome,.84],
+    [.431,.421,china,.82],[.518,.552,china,1],[.517,.599,navy,1],
+    [.5,.641,china,1.4],[.363,.641,china,1.32],[.33,.548,chrome,.77],[.166,.385,teal,.55],[0,.379,aqua,.48]]);
+  g.box(steel,-.519,.85,-4.966,.128,.336,.46,.051);
+  g.drum(china,-.346,.863,-4.965,.147,.285,forward);
+  g.drum(ink,-.346,.863,-4.966,.058,.297,forward);
+  g.box(china,-.211,.735,-4.98,.024,.268,.251);
+  // Cornice, brass skirting and the ends of the two pools of light.
+  for(const k of sides){
+    g.box(steel,k*2.94,H-.107,-3.2,.12,.182,5.51);
+    g.box(brass,k*2.938,.145,-3.2,.086,.038,5.51);
+    light.pool(k*1.51,3.08,-5.94,1.83,1.43,k<0?aqua:pink,.5);
+  }
+  g.box(steel,0,H-.108,-5.911,5.93,.18,.12);
+  g.box(brass,0,.145,-5.93,5.92,.038,.048);
+  const interior=g.mesh(root,'Glazed tile, vanity and open changing stall');
+  const glow=light.mesh(root,'Vanity halo and reflected tubes',true);
+  return ()=>{
+    const k=s.bath.open;
+    door.position.y=k*(h+.08);door.visible=k<1;
+    interior.visible=glow.visible=welcome.visible=k>0;
+    if(k>0)welcome.scale.z=k;
   };
 }

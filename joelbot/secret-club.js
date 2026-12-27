@@ -54,7 +54,43 @@ function createSecretClub(d,site,solid,plaza){
   block(-w,w,front-.15,far+.12,floor-.8,floor,'foyer');
   block(-w,w,front-.05,far,floor+5.8,floor+6.3,'foyer').bottomAt=()=>floor+5.8;
   block(-half,half,back,front,floor+roof,floor+roof+.45,'roof').bottomAt=()=>floor+roof;
-  below(-half,half,back-.5,back+.4,roof,'rear wall');
+  // A pocket doorway in the first bay to the right of the booth. Use
+  // the stage top as the sill, including through the full wall thickness.
+  const bath={u:3.08,opening:1.18,lintel:3.12,half:3,depth:6,height:3.84,open:0};
+  const left=bath.u-bath.opening,right=bath.u+bath.opening,deck=floor+stage;
+  const jambs=[below(-half,left,back-.5,back+.4,roof,'rear wall'),
+    below(right,half,back-.5,back+.4,roof,'rear wall')];
+  // The rising contact probe is one metre above the boots. Reserve the
+  // remaining height of the helmet without lowering the camera ceiling.
+  const headroom=.43;
+  block(left,right,back-.5,back+.4,deck+bath.lintel,floor+roof,'door head').bottomAt=()=>deck+bath.lintel-headroom;
+  const door=block(left,right,back-.5,back+.4,deck-.2,deck+bath.lintel,'bathroom door');
+  const room=(l,r,b,f,lo,hi,name)=>block(bath.u+l,bath.u+r,back+b,back+f,deck+lo,deck+hi,name);
+  const B=bath.half,D=bath.depth,H=bath.height;
+  room(-B,B,-D-.2,.1,-.55,0,'bathroom floor');
+  room(-B,B,-D-.2,0,H,H+.35,'bathroom roof').bottomAt=()=>deck+H-headroom;
+  room(-B-.2,B+.2,-D-.3,-D+.29,-.3,H,'tile wall');
+  room(-B-.3,-B+.29,-D,0,-.3,H,'tile wall');
+  room(B-.29,B+.3,-D,0,-.3,H,'tile wall');
+  // The camera uses the actual panel faces. Keep an extra shoulder of
+  // clearance for the player, including at the corners of both openings.
+  const divider=room(-.7,-.52,-D,-3.29,0,H,'stall divider');
+  const panel=room(1.5,B,-3.51,-3.19,0,H,'stall return');
+  const aisle={left:-.08,right:1.06,front:-3.19,rear:-4.29};
+  room(-B,-.94,-D,-4.69,0,1.04,'vanity');
+  room(-.52,1.45,-D,aisle.rear,0,.64,'toilet');
+  room(-.52,1.45,-D,-5.28,0,1.19,'cistern');
+  room(-.52,.06,-5.28,-4.63,0,1.02,'paper holder');
+  const stall={...point(bath.u+.49,back-3.93),y:deck,promptLift:1.74};
+  function stallTarget(p){
+    if(paused||!state.clear||!state.inside||!state.lowered||state.ride||bath.open<1||Math.abs(p.y-deck)>.05)return null;
+    const x=U(p)-bath.u,z=V(p)-back;
+    return x>aisle.left&&x<aisle.right&&z<aisle.front&&z>=aisle.rear?stall:null;
+  }
+  function slideDoor(){
+    bath.open=state.clear?ease(state.cheer/.52):0;
+    door.broken=bath.open===1;
+  }
   for(const s of [-1,1]){
     const side=(a,b,...rest)=>block(s<0?-b:a,s<0?-a:b,...rest);
     side(w-.26,w+.19,far-.3,near+.19,floor-.6,plaza+6.6,'lift rail');
@@ -97,6 +133,23 @@ function createSecretClub(d,site,solid,plaza){
     contains:(x,z)=>{const u=site.u(x-d.origin,z),v=site.v(x-d.origin,z);
       return Math.abs(u)<half+.3&&v>=apron-.26&&v<=apron+.26;}};
   const playerShapes=shapes.map(b=>{
+    if(b===divider||b===panel){
+      return {...b,contains:(x,z)=>{
+        const u=site.u(x-d.origin,z)-bath.u,v=site.v(x-d.origin,z)-back;
+        return b===divider?u>=-1.08&&u<=aisle.left&&v>=-D&&v<=-2.91:
+          u>=aisle.right&&u<=B&&v>=-3.93&&v<=-2.82;
+      }};
+    }
+    if(jambs.includes(b)){
+      const side=b===jambs[0]?-1:1;
+      return {...b,contains:(x,z)=>{
+        if(b.contains(x,z))return true;
+        if(!bath.open)return false;
+        const u=side*(site.u(x-d.origin,z)-bath.u),v=site.v(x-d.origin,z)-back;
+        const frontEdge=u<bath.opening+.62 ? .99 : .4;
+        return u>=bath.opening-.43&&u<=B&&v>=-.93&&v<=frontEdge;
+      }};
+    }
     if(b.club!=='house wall')return b;
     const sign=Math.sign(site.u(b.x-d.origin,b.z));
     return {...b,contains:(x,z)=>{
@@ -216,8 +269,8 @@ function createSecretClub(d,site,solid,plaza){
     get vulnerable(){return state.mode==='stun'},
     get buried(){return state.inside&&car.h<plaza-6},
     get catchY(){return state.inside?floor-3:-5},
-    deck:0,deckAt:-Infinity,deckTarget,useDeck,
-    reset,restore,advance,spin,position,suspend,sync,distance,band,limitRecoil,pushCrew,bankWall
+    deck:0,deckAt:-Infinity,deckTarget,useDeck,bath,stallTarget,
+    reset,restore,advance,spin,position,suspend,sync,distance,band,limitRecoil,pushCrew,bankWall,devFinalBlow
   };
   let armed=true,dwell=0,elapsed=0,transition=end,cursor=0,windIndex=0,returnTime=0,paused=false,trim=1;
   let clockSource=null,seekAfter=0,returnDuration=0;
@@ -288,6 +341,18 @@ function createSecretClub(d,site,solid,plaza){
     cue('downbeat',0);
     if(t===dance)cue('club-dance-start',0);
   }
+  // Unsaved developer checkpoint. Seat Joelbot on the mixer at the real
+  // third vulnerability window; only a real spin can start the finale.
+  function devFinalBlow(p){
+    if(d.parkSave?.testing!=='dj-final'||!state.inside||state.clear)return false;
+    state.hits=2;
+    start(phrases[2],overload*phrases[2].unit);
+    cursor=windIndex=state.track.pulses.length;
+    state.mode='stun';state.flash=0;state.curtain=0;state.entryGateClose=1;
+    bars.broken=true;
+    Object.assign(p,point(0,chest.v+.19),{y:floor+stage+.74,vx:0,vy:0,vz:0});
+    return true;
+  }
   function playFinale(){
     state.cheer=state.seconds;
     while(cursor<marks.length&&state.seconds+1e-9>=marks[cursor][0]){
@@ -314,6 +379,7 @@ function createSecretClub(d,site,solid,plaza){
     for(const pad of Object.values(pads))pad.h=0;
     state.checkpoint=retry;state.warnings.length=state.waves.length=0;bars.broken=state.clear;entranceGate.broken=true;state.entryGateClose=0;elapsed=dwell=returnTime=0;
     dock(retry);armed=!retry;
+    slideDoor();
     if(retry&&state.clear)start(dance);
   }
   function restore(flag){state.clear=flag===true;reset()}
@@ -542,10 +608,11 @@ function createSecretClub(d,site,solid,plaza){
     moveDeck(p,grounded);
     if(s.clear){
       if(s.track===finale){
-        if(s.seconds>=4.63||Math.hypot(U(p),v-dj)>4.5||p.y<floor+stage-.5)s.shotSide=0;
+        if(s.seconds>=4.63||Math.hypot(U(p),v-dj)>4.5||v<back+.95||p.y<floor+stage-.5)s.shotSide=0;
         playFinale();
       }
       else s.cheer=finale.loop+s.seconds;
+      if(bath.open<1)slideDoor();
       return;
     }
     if(s.mode==='fight'){
@@ -568,10 +635,11 @@ function createSecretClub(d,site,solid,plaza){
         cue('overload',overload);
       }else attacks(p,bodyHeight,damage);
     }
-    if(s.vulnerable&&s.beat>=close-1e-8)release(close);
+    const holdFinalPreview=d.parkSave?.testing==='dj-final'&&s.vulnerable;
+    if(!holdFinalPreview&&s.vulnerable&&s.beat>=close-1e-8)release(close);
     if(s.returnV!==null)sweep(p,dt);
     s.curtain=sat(s.curtain+(bars.broken?-7:3.9)*dt);
-    if(s.beat>=transition-1e-8)start(phrases[s.hits],Math.max(0,s.seconds-transition*s.track.unit));
+    if(!holdFinalPreview&&s.beat>=transition-1e-8)start(phrases[s.hits],Math.max(0,s.seconds-transition*s.track.unit));
   }
   reset();
   return state;

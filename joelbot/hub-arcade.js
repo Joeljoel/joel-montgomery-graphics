@@ -1,4 +1,4 @@
-import {serviceHoist,installClub} from './club-room.js?v=0.1368.0-dev';
+import {serviceHoist,installClub} from './club-room.js?v=0.1385.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {group,box,part,bake} from './models.js?v=0.1314.0-dev';
 

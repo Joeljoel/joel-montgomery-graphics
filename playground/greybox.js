@@ -2030,6 +2030,7 @@ null].map((spot,i,spots)=>{
     'opening-replay':['entry',{}],
     club:['hub',{openingComplete:true,plazaDefeats:63},null,shop.row[2].angle],
     dj:['hub',{openingComplete:true,plazaDefeats:63},null,shop.row[2].angle],
+    'dj-final':['hub',{openingComplete:true,plazaDefeats:63},null,shop.row[2].angle],
     orange:['entry',{},[-33,40.56,-102.25],Math.PI/2],entrance:['entry',{}],plaza:['hub',{}],
     staff:['hub',{},[-87,8,1]],rafts:['meadow',{},[-116.5,12,-21.6]],
     lift:['outlet',connected,null,.52],pond:['terrace',connected],
