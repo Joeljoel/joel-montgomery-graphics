@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="light only">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0b1528">
@@ -13,7 +14,7 @@
   <link rel="icon" href="assets/icon.png?v=standard" type="image/png">
   <link rel="icon" href="assets/favicon.svg?v=standard" type="image/svg+xml" sizes="any">
   <link rel="apple-touch-icon" href="assets/icon.png?v=standard" sizes="180x180">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=park-brochure-13">
   <script src="gallery.js" defer></script>
 </head>
 <body>
@@ -27,35 +28,52 @@
     <p class="description">Spin, dive and rocket your way through colourful themed lands, from twisting waterslides to towering boss battles, in this playful 3D action platformer.</p>
 </div>
 <main id="main">
-  <div class="wrap park">
-    <section class="welcome" aria-labelledby="welcome-title">
+  <section class="welcome-spread" aria-labelledby="welcome-title">
+    <div class="wrap welcome-layout">
       <div class="welcome-copy">
-        <h2 id="welcome-title">Welcome to Splash Heights</h2>
+        <h2 id="welcome-title">Welcome to<br>Splash Heights</h2>
         <p>Joelbot’s first stop is a waterpark tucked between towering canyon walls, full of attractions to explore.</p>
+        <img class="scenery wheel-art" src="assets/wheel.webp" alt="" width="1050" height="1050" decoding="async">
       </div>
-      <video class="loop" aria-label="Joelbot boosts over the fountain with Splash Heights spread out below him" src="assets/park-reveal.mp4" poster="assets/shot-01.webp" width="800" height="450" muted loop playsinline preload="none"></video>
-    </section>
-    <div class="attractions">
-      <section class="attraction palm">
-        <video class="loop" aria-label="Joelbot rides a raft through a banked turn on Palm River" src="assets/palm-river.mp4" poster="assets/shot-02.webp" width="800" height="450" muted loop playsinline preload="none"></video>
-        <h2>Palm River</h2>
-        <p>Hop into a yellow raft for a ride down Palm River and hang on as the slide twists back on itself high above the park.</p>
-      </section>
-      <section class="attraction works">
-        <video class="loop" aria-label="Joelbot jumps across moving platforms, avoids the Crawler and spins in its grip" src="assets/filter-works.mp4" poster="assets/shot-04.webp" width="800" height="450" muted loop playsinline preload="none"></video>
-        <h2>Staff only</h2>
-        <p>Behind the rides lies the Filter Works. A quick spin will send the smaller bots flying, but when the giant Crawler comes barrelling down the walkway, your best bet is to run.</p>
-      </section>
+      <div class="welcome-visual">
+        <video class="loop reveal-video" aria-label="Joelbot boosts over the fountain with Splash Heights spread out below him" src="assets/park-reveal.mp4" poster="assets/shot-01.webp" width="800" height="450" muted loop playsinline preload="none"></video>
+      </div>
     </div>
-  </div>
-  <section class="summit" aria-labelledby="summit-title">
-    <div class="wrap summit-grid">
-      <video class="loop" aria-label="Joelbot dodges the Summit Warden's attack and races down the neon slide tunnel" src="assets/summit-slide.mp4" poster="assets/shot-12.webp" width="800" height="450" muted loop playsinline preload="none"></video>
-      <div>
+  </section>
+  <section class="palm-spread attraction" aria-labelledby="palm-title">
+    <div class="wrap feature-grid palm-layout">
+      <div class="feature-visual palm-visual">
+        <img class="scenery palm-art" src="assets/palm-tree.webp" alt="" width="650" height="850" loading="lazy" decoding="async">
+        <video class="loop" aria-label="Joelbot rides a raft through a banked turn on Palm River" src="assets/palm-river.mp4" poster="assets/shot-02.webp" width="800" height="450" muted loop playsinline preload="none"></video>
+        <img class="scenery raft-art" src="assets/raft.webp" alt="" width="1060" height="680" loading="lazy" decoding="async">
+      </div>
+      <div class="feature-copy">
+        <h2 id="palm-title">Palm River</h2>
+        <p>Hop into a yellow raft for a ride down Palm River and hang on as the slide twists back on itself high above the park.</p>
+      </div>
+    </div>
+  </section>
+  <section class="works-spread attraction" aria-labelledby="works-title">
+    <div class="wrap feature-grid works-layout">
+      <div class="feature-copy">
+        <h2 id="works-title">Staff only</h2>
+        <p>Behind the rides lies the Filter Works. A quick spin will send the smaller bots flying, but when the giant Crawler comes barrelling down the walkway, your best bet is to run.</p>
+        <img class="scenery crawler-art" src="assets/crawler-eyes.webp" alt="" width="1200" height="1040" loading="lazy" decoding="async">
+      </div>
+      <div class="feature-visual works-visual">
+        <video class="loop" aria-label="Joelbot jumps across moving platforms, avoids the Crawler and spins in its grip" src="assets/filter-works.mp4" poster="assets/shot-04.webp" width="800" height="450" muted loop playsinline preload="none"></video>
+      </div>
+    </div>
+  </section>
+  <section class="summit-spread" aria-labelledby="summit-title">
+    <div class="wrap summit-layout">
+      <div class="summit-copy">
         <h2 id="summit-title">One last ride</h2>
         <p>The biggest waterslide in Splash Heights is guarded by an enormous machine with a mean right hook. Take on the Summit Warden for a shot at the wildest ride in the park.</p>
       </div>
+      <video class="loop summit-video" aria-label="Joelbot dodges the Summit Warden's attack and races down the neon slide tunnel" src="assets/summit-slide.mp4" poster="assets/shot-12.webp" width="800" height="450" muted loop playsinline preload="none"></video>
     </div>
+    <img class="scenery park-skyline" src="assets/park-skyline.webp" alt="" width="1800" height="650" loading="lazy" decoding="async">
   </section>
   <section class="gallery-section wrap" id="gallery" aria-labelledby="gallery-title">
     <h2 id="gallery-title">Screenshots</h2>
@@ -69,7 +87,7 @@
     </div>
   </section>
 </main>
-<footer><p>Developed by <a href="https://joelmontgomery.graphics/">Joel Montgomery</a></p></footer>
+<footer class="finish"><div class="wrap finish-layout"><img class="scenery finish-bot" src="assets/joelbot.webp" alt="" width="850" height="950" loading="lazy" decoding="async"><div class="finish-copy"><img class="finish-logo" src="assets/joelbot-logo.svg" alt="Joelbot" width="2184" height="490"><p class="finish-year">Coming 2027</p><p class="credit">Developed by <a href="https://joelmontgomery.graphics/">Joel Montgomery</a></p></div></div></footer>
 <dialog id="viewer" aria-label="Enlarged screenshot">
   <div class="viewer-top"><p id="viewer-label"></p><button class="close" aria-label="Close screenshot" type="button">×</button></div>
   <img id="viewer-image" alt="">
