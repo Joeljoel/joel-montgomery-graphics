@@ -112,6 +112,77 @@ export function* worksUpperWallSteps(parent){
       else{disc(u,y,.07,v+.004,0x39536a);disc(u,y,.045,v+.01,STEEL)}
     }
   }
+  // South counterweight run. Two jacketed risers in open chases, the west
+  // one directly below the crossing jet feed (room x=176.1). Reuse the nine
+  // plates' 333 quads so the lining still fits its exact static index job.
+  function serviceBays(){
+    const lo=44.5,hi=53.5;
+    du=.21;dv=.65;
+    for(const u of [-9,2.9]){
+      // Only the exposed half of each pipe. Turn out the shoulders of the
+      // two clamp bands and bury both ends in the header and sill sockets.
+      // Height, radius, finish of the strip below, contact shade.
+      const pipe=0x32869a,band=0x8da2b0,lip=0x385268;
+      const rings=[[lo+.32,.29,pipe,.56],[46.86,.29,pipe,.82],
+        [46.91,.38,lip,1],[47.15,.38,band,1],[47.2,.29,lip,1],
+        [47.32,.29,pipe,1],[51.05,.29,pipe,.97],[51.18,.29,pipe,.46],
+        [51.23,.38,lip,1],[51.47,.38,band,1],[51.52,.29,lip,1],[hi-.63,.29,pipe,.58]];
+      const point=([y,r],i)=>[u-r*Math.cos(i*Math.PI/6),y,.01+r*Math.sin(i*Math.PI/6)];
+      const sheen=[.26,.58,1.32,1.04,.77,.53,.28];
+      for(let k=1;k<rings.length;k++){
+        const a=rings[k-1],b=rings[k],low=a[3],high=b[3];
+        for(let i=0;i<6;i++){
+          const s=sheen[i],t=sheen[i+1];
+          quad([point(a,i),point(a,i+1),point(b,i+1),point(b,i)],b[2],
+            [s*low,t*low,t*high,s*high]);
+        }
+      }
+      for(const y of [lo+.09,hi-.96])leaf(u-.54,u+.54,y,y+.44,.01,.44,0x426177,.09);
+      rect(u-.44,u+.44,hi-.85,hi-.62,.452,0x5a788b,[.6,.6,1,1]);
+    }
+    // Keep the end returns behind both deck brackets (v=.115) and the
+    // top rail flush with the old skin under the nozzle brace.
+    for(const u of [-11.82,-6,0,5.82])
+      leaf(u-.18,u+.18,lo,hi-.45,.01,(u===-6||u===0) ? .26 : .09,0x42627a,.075);
+    bar(-12,6,lo,lo+.22,.075,0x324c63);
+    bar(-12,6,hi-.42,hi-.03,.05,0x304a61);
+
+    // Folded steel covers. Taper the vertex tint from the pressed edge into
+    // the face, keeping the broad expanse behind the jumping lane quiet.
+    const bays=[[-11.62,-9.55],[-8.45,-6.2],[-5.8,-.2],[.2,2.35],[3.45,5.62]];
+    for(const [i,[a,b]] of bays.entries()){
+      du=i*.37;dv=i*.61;
+      const end=i===0||i===4,joint=i===2?46.3:47.94,depth=end ? .082 : .135;
+      for(const [l,h] of [[lo+.25,joint-.03],[joint+.03,hi-.48]]){
+        const c=PLATE[(i+(l>joint?1:0))%3];
+        const rim=(d,z)=>[[a+d,l+d,z],[b-d,l+d,z],[b-d,h-d,z],[a+d,h-d,z]];
+        const back=rim(0,.01),fold=rim(.085,depth),face=rim(.36,depth);
+        const light=[.84,.84,1.08,1.08];
+        for(let j=0;j<4;j++){
+          const k=(j+1)%4;
+          quad([back[j],back[k],fold[k],fold[j]],c);
+          quad([fold[j],fold[k],face[k],face[j]],c,[.48,.48,light[k],light[j]]);
+        }
+        quad(face,c,light);
+      }
+      // Paired draw catches bridging the removable cover seam.
+      for(const x of [a+.34,b-.34]){
+        const L=x-.11,R=x+.11,y=joint+.10,v=depth+.03;
+        rect(L,R,joint-.15,y,v,0x547082,[.45,.45,1,1]);
+        quad([[L,y,v],[R,y,v],[R,y+.06,depth],[L,y+.06,depth]],0x93a5af);
+      }
+      if(end)continue;
+      const mid=(a+b)/2,r=i===2?1.86:.86,base=i===2?50.7:50.88;
+      leaf(mid-r,mid+r,base,base+1.28,.135,.24,0x6f889c,.075);
+      const L=mid-r+.12,R=mid+r-.12;
+      rect(L,R,base+.12,base+1.16,.254,INK);
+      for(const y of [base+.21,base+.51,base+.81]){
+        quad([[L,y,.34],[R,y,.34],[R,y+.17,.254],[L,y+.17,.254]],0x57768b,[1,1,.51,.51]);
+        rect(L,R,y-.05,y,.34,0x345066);
+      }
+      rect(L,R,base+.07,base+.12,.254,0x90a7b3);
+    }
+  }
   const place=(x,z,turn)=>frame.makeRotationY(turn).setPosition(x,0,z);
 
   let seed=1;
@@ -149,6 +220,12 @@ export function* worksUpperWallSteps(parent){
     const ribs=[-half,...[-12,-6,0,6,12].filter(u=>Math.abs(u)<half),half];
     for(let j=1;j<STOREY.length;j++)for(let i=1;i<ribs.length;i++){
       const a=ribs[i-1],b=ribs[i],lo=STOREY[j-1],hi=STOREY[j];
+      if(z===30&&a>=-12&&b<=6&&(j===2||j===3)){
+        if(a===-12&&j===2)serviceBays();
+        // Keep wear offsets and plate choices identical outside the bays.
+        seed+=(i+j)%2 ? 2 : 1;
+        continue;
+      }
       if(b-a>3&&(i+j)%2){panel(a,(a+b)/2,lo,hi,seed++,false,.01,.05);panel((a+b)/2,b,lo,hi,seed++,false,.01,.05)}
       else panel(a,b,lo,hi,seed++,false,.01,.05);
     }

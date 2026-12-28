@@ -1,6 +1,6 @@
 // Effects and fixtures for the wide-terrace Warden ascent (?summitlayout=wide only). Reads summit-ascent-wide.js, never
 // changes it. summit-ascent-view.js still draws ?summitlayout=ascent.
-import {upperWorks} from './summit-upper-view.js?v=0.1386.0-dev';
+import {upperWorks} from './summit-upper-view.js?v=0.1390.0-dev';
 import {railCannon,baffle} from './summit-rail-view.js?v=0.1370.0-dev';
 import {createCannon} from './summit-cannon-art.js?v=0.1338.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -12,7 +12,7 @@ import {summitVault} from './summit-vault-wide.js?v=0.1290.0-dev';
 import {summitEscapeView} from './summit-escape-wide-view.js?v=0.1370.0-dev';
 import {createWardenRig} from './summit-warden-rig.js?v=0.1376.0-dev';
 import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
-import {breakerDrop,breakerGauge,fitBreaker} from './control-kit.js?v=0.1246.0-dev';
+import {breakerDrop,fitBreaker} from './control-kit.js?v=0.1246.0-dev';
 import {summitPortDamage} from './summit-finale-arena-damage.js?v=0.1317.0-dev';
 
 const navy=0x163854,gold=0xffb52d,steel=0x456f89,orange=0xff7a1f,cream=0xf3ecdc;
@@ -436,6 +436,31 @@ export function summitAscentView(scene,w){
     sync();
     return sync;
   }
+  // Two little sight glasses in gallery order. A drained feed goes dark
+  // with its bank on the post. Both lamps come up together on interlock.
+  function pressureGauge(body){
+    const plate=group(body,0,2.035-breakerDrop,.36);
+    plate.name='Gantry pressure pair';plate.rotation.x=-.29;
+    box(plate,navy,0,0,0,1.08,.43,.18,.04);
+    box(plate,steel,0,0,.09,1.01,.35,.03);
+    const lenses=w.joints.map(j=>{
+      const x=j.id?.25:-.25;
+      box(plate,0x091927,x,0,.11,.47,.30,.045,.018);
+      for(const side of [-1,1]){
+        rod(plate,gold,x+side*.195,0,.148,.136,.074).rotation.z=Math.PI/2;
+        rod(plate,navy,x+side*.159,0,.148,.124,.024).rotation.z=Math.PI/2;
+      }
+      const lens=rod(plate,glow(0x4ef5ff),x,0,.148,.106,.31);
+      lens.rotation.z=Math.PI/2;lens.castShadow=false;
+      box(plate,cream,x,.068,.232,.268,.016,.012);
+      return lens;
+    });
+    bake(plate);
+    return ()=>{
+      const ready=k3.breaker.ready;
+      for(const j of w.joints)lenses[j.id].material.color.setHex(ready?0x32ff73:j.dead?0x14293a:0x4ef5ff);
+    };
+  }
   // The beacon and mushroom still follow the actual breaker interlock.
   function stairBox(c){
     const q=c.breaker,u=Math.sin(q.yaw),v=Math.cos(q.yaw),g=group(root,q.x-O-.36*u,q.y,q.z-.36*v),body=group(g);
@@ -443,24 +468,31 @@ export function summitAscentView(scene,w){
     const foot=c.flight.x-O+(c===k1?-1:1)*c.flight.w/2;
     box(fix,navy,(q.x-O+foot)/2,q.y+.05,q.z-.75,Math.abs(foot-q.x+O)+.2,.1,.26);box(fix,gold,(q.x-O+foot)/2,q.y+.11,q.z-.75,Math.abs(foot-q.x+O)+.1,.03,.1);
     const lens=new T.MeshStandardMaterial({color:0x831024,emissive:0xff2210,emissiveIntensity:0}),paint=new T.MeshLambertMaterial({color:0xec3022});
-    const gauge=c===k1?feedGauge(body,c.rail.boards):breakerGauge(body),spare=group(body,0,-breakerDrop,0);
+    const gauge=c===k1?feedGauge(body,c.rail.boards):pressureGauge(body),spare=group(body,0,-breakerDrop,0);
     box(spare,0x455b72,0,breakerDrop+.4,0,.29,.8,.29);box(spare,0xffdfa5,0,1.59,0,1.08,1.25,.48);box(spare,0x22374c,0,1.59,.248,.88,1.06,.04);
     box(spare,0x238991,-1.04,1.59,.415,.98,1.2,.08).rotation.y=.285;
     let beacon=rod(spare,lens,0,2.45,0,.168,.46),button=rod(spare,paint,0,1.326,.41,.175,.18),home=.41;button.rotation.x=Math.PI/2;
-    const halo=new T.Sprite(new T.SpriteMaterial({color:0xff2412,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
+    const halo=new T.Sprite(new T.SpriteMaterial({color:c===k3?0x24ff69:0xff2412,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
     halo.position.set(0,2.51-breakerDrop,0);halo.scale.setScalar(1.3);halo.visible=false;body.add(halo);
     loadBreakerBox(model=>{
       fitBreaker(model);
       const lamp=model.getObjectByName('Beacon'),cap=model.getObjectByName('Mushroom');
       if(!lamp?.isMesh||!cap?.isMesh)return;
       lamp.material=lamp.material.clone();lamp.material.emissiveIntensity=0;
+      // The kit bakes ruby red into both its vertices and filament map.
+      // Only this dual-colour beacon uses the interlock's own tints.
+      if(c===k3){lamp.material.emissiveMap=null;lamp.material.vertexColors=false}
       spare.removeFromParent();body.add(model);model.traverse(m=>{if(m.isMesh)m.castShadow=true});beacon=lamp;button=cap;home=cap.position.z;
     });
     return {halo,update(t){
       const beat=q.ready&&!q.on?Math.max(0,Math.cos(t*1.45*Math.PI*2))**.56:0,e=q.on?q.t*1.85:0,at=T.MathUtils.smoothstep;
-      beacon.material.emissiveIntensity=beat*2.3;halo.visible=beat>.01;halo.material.opacity=beat*.84;
+      if(c===k3){
+        beacon.material.color.setHex(q.ready?0x12854b:0x831024);
+        beacon.material.emissive.setHex(q.ready?0x24ff69:0xff2210);
+      }
+      beacon.material.emissiveIntensity=beat*2.3+(c===k3&&q.ready?.72:0);halo.visible=beat>.01;halo.material.opacity=beat*.84;
       button.position.z=home-.112*(at(e,0,.068)-at(e,.17,.305));
-      gauge(e<.065?0:Math.min(4,1+Math.floor((e-.065)/.18)));
+      gauge();
     }};
   }
   const L=w.d.summitLayout,box1=stairBox(k1),box3=stairBox(k3);
@@ -511,6 +543,50 @@ export function summitAscentView(scene,w){
   for(const k of [-1,1]){
     box(target,spotMat,k*.76,0,0,.58,.12,.02);
     box(target,spotMat,0,k*.76,0,.12,.58,.02);
+  }
+  // The uncharged sight ends at cover. Light scattered in a water-filled
+  // tube is visible from the back, without continuing the ray to the player.
+  const muzzle=root.getObjectByName('Summit swivel cannon').getObjectByName('Muzzle');
+  const bore=new T.CylinderGeometry(1,1,1,12,1,true),origin=new T.Vector3(),axis=new T.Vector3();
+  const sightLine=new T.Mesh(bore,glow(0xff3045,.72)),rim=new T.Mesh(bore,glow(0xff3426));
+  rim.material.side=T.BackSide;
+  const dot=new T.Mesh(new T.SphereGeometry(.116,12,8),glow(0xff4228));
+  // A soft patch wrapped over the crown, centred on the entry section.
+  const patch=new T.CylinderGeometry(1,1,1,20,8,true,-1.64,3.28),rgba=[];
+  for(let i=0;i<patch.attributes.uv.count;i++){
+    const u=patch.attributes.uv.getX(i)-.5,v=patch.attributes.uv.getY(i)-.5;
+    rgba.push(1,1,1,1-T.MathUtils.smoothstep(Math.hypot(u,v),.13,.5));
+  }
+  patch.setAttribute('color',new T.Float32BufferAttribute(rgba,4));
+  const scatter=new T.Mesh(patch,new T.MeshBasicMaterial({color:0xff2535,vertexColors:true,transparent:true,depthWrite:false}));
+  scatter.rotation.x=-Math.PI/2;scatter.renderOrder=1;
+  root.add(sightLine,dot,scatter,rim);
+  function swivelSight(){
+    sightLine.visible=dot.visible=scatter.visible=rim.visible=false;
+    const {aim,preview,mode}=k3;
+    if(aim&&!preview?.blocked){
+      // Keep the exact frozen bore, even as the player leaves it.
+      const m=k3.muzzle,end=preview?.joint?preview:aim,locked=mode!=='tell';
+      span(sightLine,[m.x,m.y,m.z],[end.x,end.y,end.z],locked?.047:.041);
+      sightLine.material.color.setHex(locked?0xffffff:0xff9912);
+      sightLine.material.opacity=.97;
+      if(locked)span(rim,[m.x,m.y,m.z],[end.x,end.y,end.z],.083);
+      return;
+    }
+    if(!viewer||w.deck!==k3||k3.off||k3.act.done||(!k3.t&&!aim)||w.shots.length)return;
+    muzzle.getWorldPosition(origin);origin.x-=O;muzzle.getWorldDirection(axis);
+    const h=w.swivelSearch(viewer,origin,axis);
+    if(!h)return;
+    span(sightLine,[origin.x,origin.y,origin.z],[h.x,h.y,h.z],.025);
+    sightLine.material.color.setHex(0xff3045);sightLine.material.opacity=.68;
+    dot.visible=true;dot.position.copy(h);
+    const j=h.joint;
+    if(j){
+      scatter.visible=true;
+      scatter.position.set(j.x,j.y,T.MathUtils.clamp(h.z,j.z-j.half+.28,j.z+j.half-.28));
+      scatter.scale.set(j.r+.022,.56,j.r+.022);
+      scatter.material.opacity=.84+.15*Math.sin(time*7);
+    }
   }
   const rooftop=summitRooftopView(root,w);
   const buoySkin=rollingBuoyGeometry();
@@ -1022,7 +1098,7 @@ export function summitAscentView(scene,w){
   const smokeMat=new T.MeshBasicMaterial({color:0x2a2f36,transparent:true,opacity:.42,depthWrite:false}),smoke=new T.InstancedMesh(new T.SphereGeometry(.2,8,6),smokeMat,48),puffs=[];smoke.frustumCulled=false;root.add(smoke);
   const bolts=new T.InstancedMesh(new T.BoxGeometry(.045,.045,1),glow(0xfff3a6),18),bq=new T.Quaternion(),bs=new T.Vector3(),fwd=new T.Vector3(0,0,1);bolts.frustumCulled=false;root.add(bolts);
   const haze=document.createElement('canvas');haze.width=haze.height=64;{const c=haze.getContext('2d'),r=c.createRadialGradient(32,32,2,32,32,32);r.addColorStop(0,'rgba(255,255,255,.9)');r.addColorStop(.35,'rgba(255,255,255,.35)');r.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=r;c.fillRect(0,0,64,64)}
-  const hazeMap=box1.halo.material.map=new T.CanvasTexture(haze),lights=w.boss.panels.map(q=>{const s=new T.Sprite(new T.SpriteMaterial({map:hazeMap,color:0x45e4ff,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));s.position.set(q.x,q.y,q.z+.35);station.add(s);return s});
+  const hazeMap=box3.halo.material.map=box1.halo.material.map=new T.CanvasTexture(haze),lights=w.boss.panels.map(q=>{const s=new T.Sprite(new T.SpriteMaterial({map:hazeMap,color:0x45e4ff,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));s.position.set(q.x,q.y,q.z+.35);station.add(s);return s});
   const drawBottles=roofBottles(root,w,rig.sockets.hand,lobs.length,hazeMap),drawPanel=contactor(station,w);
   // The back wall and each gun have different sightlines. Never cut a
   // whole hydraulic bank just because the lens has crossed the shutter.
@@ -2424,20 +2500,21 @@ export function summitAscentView(scene,w){
       if(c.off&&t<1.24&&Math.random()<dt*46)burst(c.x,c.y+c.riser+1,c.z,2,1.8);
     }
     box1.update(time);box3.update(time);
-    aimLine.visible=target.visible=!!live;
+    swivelSight();
+    aimLine.visible=false;target.visible=!!live;
     if(live){
       const {aim:q,muzzle:m}=live,set=live.mode!=='tell';
       const h=live.rail?.preview??live.preview;
-      // On the galleries show the projected run past the runner to the
-      // glass. Keep the danger ring and the amber-to-white lock change.
       const blocked=h&&(live===k3?h.blocked:h.bay||h.t*live.beat.range<=Math.hypot(q.x-m.x,q.y-m.y,q.z-m.z));
-      const tip=blocked||h?.joint?h:q,glass=h?.bay;
-      span(aimLine,[m.x,m.y,m.z],[tip.x,tip.y,tip.z],glass?(set?.073:.05):set?.05:.025);
-      aimMat.color.setHex(glass?0x59ffbd:set?0xffffff:0xffa21c);aimMat.opacity=glass?.95:set?.75:.4;
+      if(live!==k3){
+        const tip=blocked?h:q,glass=h?.bay;
+        span(aimLine,[m.x,m.y,m.z],[tip.x,tip.y,tip.z],glass?(set?.073:.05):set?.05:.025);
+        aimMat.color.setHex(glass?0x59ffbd:set?0xffffff:0xffa21c);aimMat.opacity=glass?.95:set?.75:.4;
+      }
       target.visible=!blocked;
       target.position.set(q.x,q.y-(live===k1?.6:.57),q.z);
       target.scale.setScalar(set?1:1.9-.9*live.warn);spotMat.color.setHex(set?(blink?0xffffff:0xff3b2c):0xffa21c);
-      if(!set&&Math.random()<dt*22)burst(m.x,m.y,m.z,1,1.2);
+      if(!set&&!(live===k3&&blocked)&&Math.random()<dt*22)burst(m.x,m.y,m.z,1,1.2);
     }
     const front=w.splash,tail=front?.tail;
     const tailLength=tail?Math.min(entryTrail,tail.far)-(w.clock-tail.at)*k1.beat.speed:0;

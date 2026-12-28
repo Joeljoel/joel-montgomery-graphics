@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1389.0-dev';
+const buildVersion='0.1390.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -6131,7 +6131,7 @@ async function startGame(createView,sceneReady){
   if(playHub||playMode==='manual'){
     if(bootTitle||!perfSearch.has('perf')||perfSearch.has('bench')||perfSearch.has('analytics'))
       throw Error('Open Playbench from DEV with menu=0, perf and sweep=1, without other benchmarks');
-    const {installPlaybench}=await import('./playbench.js?v=0.1389.0-dev');
+    const {installPlaybench}=await import('./playbench.js?v=0.1390.0-dev');
     installPlaybench(playHub,(await import('./perf-diag.js?v=0.1344.0-dev')).perf.renderer);
     if(playHub)return;
   }

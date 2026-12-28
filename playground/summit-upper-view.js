@@ -342,6 +342,21 @@ function jointView(root,fix,c,j,fx,Y,O){
     box(glass,0x29b0c8,i*.54,-.16,0,.042,.046,half*2-.14);
   }
   cast(glass,'Glass highlights');
+  // Light the collar inserts and the two top seams as one circuit. Use
+  // the narrow seal cut so the fittings survive the broad foreground fade
+  // but still clear the silhouette when looking straight along a tube.
+  const trim=group(glass);
+  for(const end of sides){
+    const band=new T.CylinderGeometry(.73,.73,.19,28,1,true);
+    part(trim,band,ivory,0,0,end*(half+.24)).rotation.x=Math.PI/2;
+    part(trim,new T.CylinderGeometry(r+.025,r+.025,2*half,3,1,true,end*.57-.088,.176),
+      ivory,0,0,0).rotation.x=-Math.PI/2;
+  }
+  const circuit=bake(trim);
+  circuit.name='Pressure interlock '+j.id;
+  circuit.castShadow=circuit.receiveShadow=false;
+  circuit.material=glow(0x36ff82);
+  circuit.material.defines={JB_SIGHT_SEAL:1};
   // The east sight glass has a longitudinal seal seated in its two
   // flanges. Give only this thin edge a tighter foreground cut.
   let seal;
@@ -371,10 +386,19 @@ function jointView(root,fix,c,j,fx,Y,O){
   }
   cast(wreck,'Sheared pipe lips');
   const spill=rod(root,glow(0x41dffc,.47),x,h+.034,z,1,.015);
-  return (dt,t,burst)=>{
+  // The head can start to turn home while the last pulse is still
+  // crossing the east gallery. Hold the fittings until impact or interception.
+  let contact=false;
+  return (dt,t,burst,inFlight)=>{
     const a=j.t;
-    const contact=c.preview?.joint===j&&!c.preview.blocked&&!j.dead;
+    contact=!j.dead&&(c.aim?c.preview?.joint===j&&!c.preview.blocked:inFlight&&contact);
     glass.visible=!j.dead;wreck.visible=spill.visible=j.dead;
+    circuit.visible=contact;
+    if(contact){
+      const tracking=c.mode==='tell';
+      circuit.material.color.setHex(tracking?0x24ff82:0x83ff32);
+      if(tracking)circuit.material.color.multiplyScalar(.75+.25*Math.sin(t*12));
+    }
     if(seal)seal.material.color.setHex(contact?0xcaff99:0xffffff);
     // The gallery sightline cutaway installs a private material on first use.
     shell.material.color.setHex(contact?0xecffb6:0x82faff);
@@ -412,10 +436,11 @@ export function upperWorks(root,w,fx){
   cast(low,'Sluice plant');cast(high,'Pressure galleries');
   return (dt,t,burst)=>{
     move(dt);turn(t);
+    const inFlight=w.shots.some(s=>s.c===swivel);
     for(let i=0;i<feeds.length;i++){
       const j=w.joints[i];
       bands[i].material.color.setHex(!j.dead?0x4ef5ff:j.t<.88&&Math.cos(j.t*25)>0?0xffbd3f:ink);
-      feeds[i](dt,t,burst);
+      feeds[i](dt,t,burst,inFlight);
     }
   };
 }

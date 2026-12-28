@@ -1,5 +1,5 @@
 import {filmMap,flowingSurface} from './slide-flow.js?v=0.1314.0-dev';
-import {bowlLabViewSteps} from './bowl-lab-view.js?v=0.1389.0-dev';
+import {bowlLabViewSteps} from './bowl-lab-view.js?v=0.1390.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // The same machined lip, riding surface, tube and moving water as C.

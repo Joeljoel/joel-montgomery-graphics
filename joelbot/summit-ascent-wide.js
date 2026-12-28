@@ -1501,8 +1501,8 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     const g=c.gate,bar=(x,z,w,d)=>({x,z,w,d,h:c.y+1.01,thickness:.3});
     c.steel=[bar(g.x,c.front,g.w,.12),...[-1,1].map(k=>bar(g.x+k*(g.w/2+.08),g.z,.12,g.d))];
   }
-  function upperTrace(c,m,dx,dy,dz){
-    const {x,y,z}=m,r=c.beat.jet;
+  function upperTrace(c,m,dx,dy,dz,r=c.beat.jet){
+    const {x,y,z}=m;
     let t=Infinity,kind,joint=null;
     function hit(v,what,q=null){
       if(v>=0&&v<=1&&v<t){t=v;kind=what;joint=q}
@@ -1534,6 +1534,12 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
   // Check the live body as well as the lagging sight so ducking behind a
   // collar on the last tick drops the tell. Never retest after commitment.
   const upperBody=.72; // Water front plus player radius, shared with upperBurst.
+  // Optical spot only. The idle barrel damps separately from the servo.
+  // Trace its visible axis to the actual surface, without water clearance.
+  w.swivelSearch=(p,m,dir)=>{
+    const length=Math.hypot(p.x-O-m.x,p.y+.62-m.y,p.z-m.z)-upperBody;
+    return length>0?upperTrace(swivelDeck,m,length*dir.x,length*dir.y,length*dir.z,0):null;
+  };
   function swivelObscured(c,p,x){
     const m=c.muzzle,dx=x-m.x,dy=p.y+.62-m.y,dz=p.z-m.z;
     const k=1-upperBody/Math.hypot(dx,dy,dz);
