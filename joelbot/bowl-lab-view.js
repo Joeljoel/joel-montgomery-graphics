@@ -126,21 +126,32 @@ export function* bowlLabViewSteps(scene,lab,installation=null){
       const [a,b,v]=edges[i];
       return rimPoint(mix(a,b,t),v);
     });
-    const lead=yield* mesh(nose-tip,64,(_,t,i)=>{
+    // On Summit, use the actual cover stations on both spring lines.
+    // Nine connector spans, 48 sleeve spans, then one to the fillet.
+    // Keep the same transverse profile and the final twelve cells.
+    const tubeStart=-19.8,tubeEnd=cu-.18;
+    const covered=installation?58:52;
+    const lead=yield* mesh(nose-tip,covered+12,(_,t,i,j)=>{
       let [,b,v]=edges[i+tip];
+      let u;
+      if(installation&&j<covered){
+        u=j<=9?mix(-22,tubeStart,j/9):mix(tubeStart,tubeEnd,(j-9)/48);
+        t=(u+22)/(cu+22)*52/64;
+      }else{
+        const split=covered/(covered+12);
+        u=t<=split?mix(-22,cu,t/split):mix(cu,b,(t-split)/(1-split));
+      }
       // Resolve the vertical tangents of the installed circular invert
       // without changing the ordered samples on the far bank seam.
       if(installation){
         const curved=lane-(c.rim-lane)*Math.cos(Math.PI*i/(nose-tip));
         v=mix(curved,v,smooth((t-.49)/.31));
       }
-      // Last 12 columns meet the 12 fillet cells exactly.
-      const split=52/64;
-      const u=t<=split?mix(-22,cu,t/split):mix(cu,b,(t-split)/(1-split));
       return rimPoint(u,v);
     });
     if(installation){
       installation.lead=lead;
+      lead.geometry.userData.stride=covered+13;
       // Same ordered vertices as the last open inlet, including the
       // vertical and fore/aft shift from pitching the whole assembly.
       installation.inlet=edges.slice(tip,nose+1).map((_,j)=>{
@@ -153,8 +164,6 @@ export function* bowlLabViewSteps(scene,lab,installation=null){
     // Rolled perimeter, continuous from the outer rail round to the
     // short internal return. There is no rail across the riding lane.
     const tubeRadius=installation?c.rim-lane:3.09;
-    const tubeStart=-19.8;
-    const tubeEnd=cu-.18;
     const edge=[];
     for(let i=0;i<=64;i++)edge.push(rimPoint(mix(-22,0,i/64),c.rim));
     for(let i=nose+1;i<=n;i++)edge.push(rimPoint(c.rim*Math.sin(angles[i]-origin),c.rim*Math.cos(angles[i]-origin)));
@@ -198,7 +207,15 @@ export function* bowlLabViewSteps(scene,lab,installation=null){
       const openY=upper
         ?mix(left,right,(1+shoulder)*.5)+2.05*arch
         :c.floor(u,v)-.10-.13*arch;
-      return {...c.point(u,v,mix(circularY,openY,opening)),color:base};
+      let y=mix(circularY,openY,opening);
+      if(installation&&upper){
+        // The installed floor already peels from circle to bank. A second
+        // blend at the spring opens the lining. Ease the correction out
+        // across the haunch and leave the crown and exposed lip intact.
+        const wall=mix(left,right,(1+shoulder)*.5);
+        y+=(wall-springLine)*(1-opening)*(1-arch)**2;
+      }
+      return {...c.point(u,v,y),color:base};
     }
     function feedRoof(s,t){
       if(c.spiral){
@@ -218,7 +235,23 @@ export function* bowlLabViewSteps(scene,lab,installation=null){
       installation.archIn=Array.from({length:49},(_,i)=>feedRoof(0,i/48));
       installation.sidesIn=[inner,c.rim].map(v=>Array.from({length:10},(_,i)=>rimPoint(mix(-22,tubeStart,i/9),v)));
     }
-    yield* mesh(48,48,feedRoof);
+    const cover=yield* mesh(48,48,feedRoof);
+    if(installation){
+      const lower=lead.geometry.attributes,upper=cover.geometry.attributes;
+      const n=new T.Vector3(),m=new T.Vector3();
+      for(const side of [0,1])for(let i=0;i<=48;i++){
+        const a=side*64*lead.geometry.userData.stride+9+i,b=i*49+side*48;
+        upper.position.copyAt(b,lower.position,a);
+        // Smooth the round bore, retaining the crease where the roof
+        // rolls away from the bank. Both grids are wound outwards.
+        n.fromBufferAttribute(lower.normal,a);
+        m.fromBufferAttribute(upper.normal,b);
+        const w=.5*(1-peel(i/48)),shared=n.clone().lerp(m,w).normalize();
+        m.lerp(n,w).normalize();
+        lower.normal.setXYZ(a,shared.x,shared.y,shared.z);
+        upper.normal.setXYZ(b,m.x,m.y,m.z);
+      }
+    }
     // Roll the exposed edge back into the shell.
     yield* mesh(48,8,(_,t,i)=>{
       const a=feedRoof(1,i/48);

@@ -8,8 +8,8 @@ import {joint,ease,clamp,tau} from './club-kit.js?v=0.1350.0-dev';
 // across the settled deck in the shutter frame, independent of tile IDs.
 // [end u, entry depth from front, end depth, facing, routine, hub slot, junior, enamel]
 const cast=[
-  [-3.2,1.55,1.79,.84,0,6,false,0x18afa8],
-  [-7.5,2.91,2.91,2.31,2,7,true,0x8c68d4],
+  [-4.05,1.55,2.28,.84,0,6,false,0x18afa8],
+  [-5.78,3.34,3.03,2.31,2,7,true,0x8c68d4],
   [-8.4,6.9,7.3,.91,1,3,false,0x4094d6],
   [-3.4,9.42,9.97,1.89,1,7,false,0xe3a53c],
   [-6.3,12,11.5,.58,3,1,true,0x14b49f],
@@ -17,9 +17,9 @@ const cast=[
   [-3.45,17.22,16.99,.48,2,5,false,0x229dcc],
   [7.6,2.15,2.86,-1.94,3,11,false,0x41b4bb],
   [3.56,4.22,4.79,-.57,1,2,true,0x9cac43],
-  [8.55,6.36,6.79,-1.01,2,17,false,0xbb83dc],
-  [3.42,11.04,10.5,-.84,0,9,false,0x37b793],
-  [11.96,13.23,12.53,-2.34,1,4,true,0x4393ce],
+  [6.75,7.42,8.08,-1.01,2,17,false,0xbb83dc],
+  [5.18,9.14,9.06,-.84,0,9,false,0x37b793],
+  [7.05,10.82,9.81,-2.34,1,4,true,0x4393ce],
   [3.27,15.56,15.81,-1.95,3,2,false,0xca8edc],
   [7.56,17.12,16.97,-.61,2,6,false,0xe2af43]
 ];
@@ -74,16 +74,78 @@ function flex(leg,hip){
   p.needsUpdate=true;
 }
 
-function dancer(group,s,row,i,lanes){
-  const [u,entry,depth,facing,style,slot,kid,accent]=row,path=lane(s,u,entry,depth,lanes);
+// Use the actual landing marks, including any lane adjustments. Face
+// between both neighbours, taking the short turn from the walk-in yaw.
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+function partners(paths,ids){
+  if(ids.some(i=>!paths[i]))return;
+  const trio=ids.length===3;
+  const cue=role=>1+(trio?2:4)*role;
+  const eye=j=>cast[j][6] ? .74 : .96;
+  ids.forEach((i,role)=>{
+    const path=paths[i],{x,end,yaw}=path;
+    const bearing=j=>Math.atan2(paths[j].x-x,paths[j].end-end);
+    const previous=(role+ids.length-1)%ids.length;
+    const next=ids[(role+1)%ids.length],prev=ids[previous];
+    const arc=wrap(bearing(next)-bearing(prev))/2;
+    const pitch=j=>Math.atan2(eye(i)-eye(j),Math.hypot(paths[j].x-x,paths[j].end-end));
+    path.social={trio,style:cast[i][4],mirror:!trio&&role===1?-1:1,
+      send:cue(role),receive:cue(previous),watch:cue((role+1)%ids.length),
+      facing:yaw+wrap(bearing(prev)+arc-yaw),arc,inPitch:pitch(prev),outPitch:pitch(next)};
+  });
+}
+
+// The duet trades the lead every four beats. In the triangle a gesture
+// travels from visor to visor, then all three open out on the last accent.
+function exchange(rig,p,look,b,note,first,swing){
+  const {body,head,arms}=rig,{trio,style,mirror,arc,inPitch,outPitch,send,receive,watch}=p;
+  const dance=ease(1+b/.64),walk=ease(note-first)*(1-dance);
+  const stride=mirror*walk*Math.sin(Math.PI*note);
+  const t=Math.max(0,b)%8,delay=style===1 ? .085 : style===2 ? .04 : 0;
+  const call=phrase(t,send-.74,send-.06,send+.13,send+.8);
+  const r=t-receive-delay;
+  const reply=phrase(r,.07,.76,1,1.62);
+  const nod=phrase(r,-.17,.23,.35,.83);
+  const open=trio?phrase(t,6.15,6.94,7.3,8):phrase(t%4,2.58,3.17,3.41,4);
+  // The third dancer follows the pass before turning to receive it.
+  const focus=trio?phrase(t,send-1,send-.45,send+.57,send+1.42)
+    -phrase(t,receive-1,receive-.49,receive+.91,receive+1.6)
+    +.68*phrase(t,watch-.86,watch-.26,watch+.08,watch+.93):0;
+  // The duet switches hands with the lead, readable from either side.
+  const hand=!trio&&t>=4?-mirror:mirror;
+  const pulse=Math.cos(tau*(b-delay)),rock=mirror*Math.sin(Math.PI*(b-delay));
+  const turn=arc*focus,twist=(.64*turn+.18*rock+hand*.18*(reply-call))*dance;
+  const roll=(.12*rock+hand*.105*(call-reply))*dance+.042*stride;
+  const lean=.053*walk+(.07+.055*pulse+.13*call-.09*reply+.08*nod)*dance;
+  const gaze=mix(inPitch,outPitch,.5+.5*focus);
+  body.rotation.set(lean,twist+.116*stride,roll,'YXZ');
+  const dip=(.038+.009*style)*(.5+.5*pulse)+.04*nod;
+  body.position.set(.36*roll,.022*walk*swing-dip*dance,-.36*lean);
+  head.rotation.set(mix(look.pitch,gaze-lean+.17*nod+.055*pulse+look.pitch*.36,dance),
+    mix(look.yaw,turn-twist+.11*rock+.36*look.yaw,dance),-.55*roll,'YXZ');
+  // Rotate only. A late GLB install owns the shoulder socket height.
+  const armSwing=-.54*mirror*walk*Math.cos(Math.PI*note);
+  for(let j=0;j<2;j++){
+    const dir=j?1:-1;
+    const point=dir===hand?call:0,wave=dir===(trio?-1:hand)?reply:0;
+    const raise=-.43-.24*dir*rock-.94*point-.23*wave-.62*(reply-wave);
+    const spread=.39+.18*dir*rock+1.8*wave+(1.29+.23*style)*open+.35*point;
+    arms[j].rotation.set(mix(dir*armSwing,raise,dance),-.17*dir*dance,dir*mix(.09,spread,dance),'ZXY');
+  }
+}
+
+function dancer(group,s,row,i,path){
   if(!path)return;
+  const [,,,solo,style,slot,kid,accent]=row,{social}=path;
   const outfit=visitorWardrobe({role:'guest',zone:'hub'},kid,slot);
   const rig=guest(group,accent,false,null,true,{kid,wardrobe:outfit?.join('.')??'',clothes:wardrobeParts(outfit,kid)});
   const {root,body,head,legs,arms}=rig,k=root.scale.x,seed=19+i*7;
   root.name=['Groove','Shuffle','Bounce','Point'][style]+' '+i;
   const {x,edge,start,end,yaw}=path,length=Math.hypot(x-edge,end-start);
-  const steps=Math.ceil(length/(.34*k)),turn=3;
-  const phase=[0,.25,.5,.125,.75][i%5],fast=style===1?2:1;
+  const steps=Math.ceil(length/(.34*k)),turn=social?6:3;
+  const facing=social?.facing??solo,mirror=social?.mirror??1;
+  const phase=social?(social.trio ? .5 : 0):[0,.25,.5,.125,.75][i%5];
+  const fast=!social&&style===1?2:1;
   // Half-beat walking or triplets for the long entrances. On a still
   // wider deck use the next subdivision that fits the same downbeat.
   const travel=1/Math.max(2,Math.ceil((steps+turn+1)/(17.44+phase)));
@@ -95,9 +157,25 @@ function dancer(group,s,row,i,lanes){
   // partner stays locked in room coordinates, including through turns.
   function contact(n,side){
     const a=clamp(1+(n+turn)/steps);
-    const angle=mix(yaw,facing,ease((n+turn)/turn));
-    let dx=side*.134,dz=0,toe=0;
-    if(n>0){
+    const angle=mix(yaw,facing,ease((n+turn)/(social?turn-1:turn)));
+    // Open the stance during the entrance pivot so the inside boot
+    // clears the planted toe, even when turning nearly half a circle.
+    const pivot=n>=-turn&&n< -1;
+    let dx=side*(social ? (pivot ? .183 : .15) : .134),dz=0,toe=0;
+    if(social&&n>0){
+      const count=n%8;
+      if(social.trio){
+        // Step into the pass, rock back for the catch.
+        if(count===social.send){dz=.17;toe=.22}
+        if(count===social.receive+1){dz=-.114;toe=-.19}
+        if(count===7){dx+=.14;toe=.16}
+      }else{
+        // Mirrored support feet travel together across the room.
+        if(count===1||count===4){dx+=side*(.145+.017*style);toe=side*.18}
+        if(count===2||count===5)dz=.14;
+        if(count===7)dz=-.09;
+      }
+    }else if(n>0){
       const bar=n%4;
       if(style===0){dx+=side*(bar<2?.103:0);dz=.055*side}
       if(style===1){dz=bar===1||bar===2?.151:-.096;toe=side*(bar<2?.26:.07)}
@@ -107,13 +185,14 @@ function dancer(group,s,row,i,lanes){
     const sn=Math.sin(angle),cs=Math.cos(angle);
     return {x:mix(edge,x,a)+k*(dx*cs+dz*sn),z:mix(start,end,a)+k*(dz*cs-dx*sn),yaw:angle+toe};
   }
-  // Cache the finite approach and the repeating four-count.
-  const first=-steps-turn-1;
-  const contacts=Array.from({length:6-first},(_,j)=>contact(first-1+j,(first-1+j)%2?1:-1));
-  const at=n=>contacts[(n>4?1+(n-1)%4:n)-first+1];
+  // Cache the approach once. All footfalls can be sampled directly after a reset.
+  const first=-steps-turn-1,cycle=social?8:4;
+  const sideAt=n=>n%2?mirror:-mirror;
+  const contacts=Array.from({length:cycle+2-first},(_,j)=>contact(first-1+j,sideAt(first-1+j)));
+  const at=n=>contacts[(n>cycle?1+(n-1)%cycle:n)-first+1];
   return (beat,seconds,shadow)=>{
     const b=beat-phase,walk=b<0,note=walk?Math.max(first,b/travel):b*fast;
-    const n=Math.floor(note),u=note-n,side=n%2?1:-1;
+    const n=Math.floor(note),u=note-n,side=sideAt(n);
     const f=ease((u-.083)/.834),swing=4*f*(1-f);
     const stance=at(n),from=at(n-1),to=at(n+1);
     const support=feet[side>0?1:0],moving=feet[side>0?0:1];
@@ -129,31 +208,38 @@ function dancer(group,s,row,i,lanes){
     for(const foot of feet)foot.y=s.danceHeight?.(foot.x,foot.z,foot.yaw,k)??.014;
     const Y=mix(moving.y,support.y,weight);
     root.position.set(X,Y,Z);root.rotation.y=h;
-    const look=visitorLook(seconds,seed,walk,false);
-    const rock=Math.sin(Math.PI*note),pulse=Math.cos(tau*b),sway=Math.sin(Math.PI*b);
-    const dance=ease((b+.64)/.94),walking=ease(note-first)*(1-dance);
-    const roll=lean*rock*dance+.042*walking*rock;
-    const pitch=(style===1?.17:.065)*dance+.053*walking+.065*pulse*dance;
-    body.rotation.set(pitch,twist*sway*dance+.116*walking*rock,roll,'YXZ');
-    // Rotate around the pelvis, not a point on the ground.
-    body.position.set(.36*roll,-dip*(.48+.52*pulse)*dance+.022*walking*swing,-.36*pitch);
+    const look=visitorLook(seconds,seed,walk&&!social,false);
+    if(social){
+      exchange(rig,social,look,b,note,first,swing);
+    }else{
+      const rock=Math.sin(Math.PI*note),pulse=Math.cos(tau*b),sway=Math.sin(Math.PI*b);
+      const dance=ease((b+.64)/.94),walking=ease(note-first)*(1-dance);
+      visitorShoulders(rig,Math.PI*(note-.5),walking,look,seed);
+      const roll=lean*rock*dance+.042*walking*rock;
+      const pitch=(style===1?.17:.065)*dance+.053*walking+.065*pulse*dance;
+      body.rotation.set(pitch,twist*sway*dance+.116*walking*rock,roll,'YXZ');
+      // Rotate around the pelvis, not a point on the ground.
+      body.position.set(.36*roll,-dip*(.48+.52*pulse)*dance+.022*walking*swing,-.36*pitch);
+      head.rotation.set(look.pitch+(.139*pulse-.035)*dance,look.yaw-.18*sway*dance,-.48*roll);
+      for(let j=0;j<2;j++){
+        const dir=j?1:-1;
+        const arm=arms[j],reach=.5+.5*dir*sway;
+        let raise,spread;
+        if(style===0){raise=-.82-.71*dir*sway;spread=.69+.49*Math.cos(Math.PI*b)}
+        if(style===1){raise=-.45+dir*1.08*Math.cos(Math.PI*note);spread=.18+.14*sway}
+        if(style===2){raise=-.4-.17*pulse;spread=1.31-1.08*pulse}
+        if(style===3){raise=-.74+.58*reach;spread=.36+2.04*reach**2}
+        arm.rotation.set(mix(arm.rotation.x*walking,raise,dance),-.21*dir*dance,
+          dir*mix(.09,spread,dance),'ZXY');
+      }
+    }
     body.updateMatrix();
-    head.rotation.set(look.pitch+(.139*pulse-.035)*dance,look.yaw-.18*sway*dance,-.48*roll);
-    visitorShoulders(rig,Math.PI*(note-.5),walking,look,seed);
     for(let j=0;j<2;j++){
       const dir=j?1:-1,leg=legs[j],foot=feet[j],dx=(foot.x-X)/k,dz=(foot.z-Z)/k;
       leg.position.set(dx*cs-dz*sn,.37+foot.lift+(foot.y-Y)/k,dx*sn+dz*cs);
       leg.rotation.y=foot.yaw-h;
       flex(leg,hip.set(dir*.107,.37,0).applyMatrix4(body.matrix));
       shadow(foot,k);
-      const arm=arms[j],reach=.5+.5*dir*sway;
-      let raise,spread;
-      if(style===0){raise=-.82-.71*dir*sway;spread=.69+.49*Math.cos(Math.PI*b)}
-      if(style===1){raise=-.45+dir*1.08*Math.cos(Math.PI*note);spread=.18+.14*sway}
-      if(style===2){raise=-.4-.17*pulse;spread=1.31-1.08*pulse}
-      if(style===3){raise=-.74+.58*reach;spread=.36+2.04*reach**2}
-      arm.rotation.set(mix(arm.rotation.x*walking,raise,dance),-.21*dir*dance,
-        dir*mix(.09,spread,dance),'ZXY');
     }
   };
 }
@@ -252,7 +338,10 @@ function bystanders(group,s){
 
 export function danceGuests(parent,s){
   const group=joint(parent,'Afterparty');
-  const lanes=[],actors=cast.map((row,i)=>dancer(group,s,row,i,lanes)).filter(Boolean);
+  const lanes=[],paths=cast.map(([u,entry,depth])=>lane(s,u,entry,depth,lanes));
+  partners(paths,[0,1]);      // Booth side, teal and lavender
+  partners(paths,[9,10,11]); // Soda side, lilac to jade to blue
+  const actors=cast.map((row,i)=>dancer(group,s,row,i,paths[i])).filter(Boolean);
   const {contacts,updates}=bystanders(group,s);
   const shade=new T.InstancedMesh(new T.CircleGeometry(1,14).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({color:0x110c28,transparent:true,opacity:.49,depthWrite:false,fog:false}),cast.length*2+contacts.length);

@@ -17,8 +17,9 @@ function wardrobeUI(onPreview, onClose) {
     ['Arabian', {head:4,torso:4,feet:5}, 'set-arabian']
   ];
   const groove=['Disco Groove','torso-disco-groove'];
-  sets.push([groove[0],{head:0,torso:pieces[1].length,feet:0},groove[1]]);
+  sets.push([groove[0],{head:0,torso:pieces[1].length,feet:pieces[2].length},groove[1]]);
   pieces[1].push(groove);
+  pieces[2].push(['Black dress shoes','feet-dress']);
   let choices,presets;
   const preset = () => presets.findIndex(([, set]) =>
     Object.keys(set).every(k => outfit[k] === set[k]));

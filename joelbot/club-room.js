@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {makeBatch,joint,driver,forward,across,sides,clamp,ease,tau,
   black,ink,iron,steel,navy,pearl,brass,aqua,pink,gold,ice,purple} from './club-kit.js?v=0.1350.0-dev';
 import {discJockey} from './club-dj.js?v=0.1357.0-dev';
-import {danceGuests} from './club-guests.js?v=0.1368.0-dev';
+import {danceGuests} from './club-guests.js?v=0.1389.0-dev';
 
 // A through car. The old extractor remains visible from the top landing;
 // the solid lower landing opens onto the stage at the foot of the shaft.

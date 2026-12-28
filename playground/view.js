@@ -20,7 +20,7 @@ import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
 import {disturbFilm} from './slide-flow.js?v=0.1314.0-dev';
 import {moveTrails} from './motion.js?v=0.863.0-dev';
-import {bowlLabView} from './bowl-lab-view.js?v=0.1314.0-dev';
+import {bowlLabView} from './bowl-lab-view.js?v=0.1389.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1368.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.742.0-dev';
 import {propulsion} from './thrust.js?v=0.1314.0-dev';
@@ -30,7 +30,7 @@ import * as T from './vendor/three.module.min.js';
 import {splashSky} from './splash-sky.js?v=0.828.0-dev-hub1';
 import {parkFinishes} from './park-finishes.js?v=0.386.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {playerArt} from './player-art.js?v=0.1381.0-dev';
+import {playerArt} from './player-art.js?v=0.1389.0-dev';
 import {deathView} from './death-view.js?v=0.834.0-dev';
 import {robot,part,ring,rod,bake} from './models.js?v=0.1314.0-dev';
 // Share the same immutable patrol kit loader used by the park and opening cuts.
@@ -424,7 +424,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1387.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1389.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1314.0-dev';
 import {slideParkView} from './demo.js?v=0.1314.0-dev';
@@ -1234,7 +1234,7 @@ export function createView(game){
     if(game.demo?.summitLayout?.wide&&!layoutStage){
       layoutStage={};
       import('./summit-climb-wide-view.js?v=0.1349.0-dev').then(m=>Object.assign(layoutStage,m.summitLayoutView(scene,game.demo))).catch(e=>console.error('Summit layout view',e));
-      if(game.demo.summitAscent)import('./summit-ascent-wide-view.js?v=0.1386.0-dev').then(m=>{layoutStage.ascent=m.summitAscentView(scene,game.demo.summitAscent)}).catch(e=>console.error('Summit ascent view',e));
+      if(game.demo.summitAscent)import('./summit-ascent-wide-view.js?v=0.1389.0-dev').then(m=>{layoutStage.ascent=m.summitAscentView(scene,game.demo.summitAscent)}).catch(e=>console.error('Summit ascent view',e));
     }
     if(game.demo?.greybox)layoutStage?.ascent?.update(s.elapsed);
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);

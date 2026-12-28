@@ -35,7 +35,7 @@ function cooler(root){
 }
 
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {outfitModel} from './outfits.js?v=0.1381.0-dev';
+import {outfitModel} from './outfits.js?v=0.1389.0-dev';
 import {hoodReach} from './poncho-hood.js?v=0.1035.0-dev';
 import {rareProps} from './rare-idle-props.js?v=0.689.0-dev';
 import {contactIdle} from './rare-idles.js?v=0.689.0-dev';

@@ -1,5 +1,6 @@
 import {discoGroove} from './disco-groove.js?v=0.1381.0-dev';
-import {journeys} from './journeys.js?v=0.689.0-dev';
+import {dressShoe} from './dress-shoes.js?v=0.1389.0-dev';
+import {journeys} from './journeys.js?v=0.1389.0-dev';
 import {parkAsset} from './park-assets.js?v=0.263.0-dev';
 import {finish} from './lighting.js';
 import {fitPoncho} from './poncho.js?v=0.270.0-dev';
@@ -256,7 +257,7 @@ export function outfitModel(root,tailored=false){
         if(tailored&&build===poncho)hem=fitPoncho(piece,mesh);
       }
       if(piece)piece.visible=active;
-      if(shoe)shoe.visible=!active;
+      if(shoe)shoe.visible=!active&&selection.feet!==7;
     });
   }
   attach('head',1,'Helmet',mask);
@@ -271,6 +272,12 @@ export function outfitModel(root,tailored=false){
     });
     attach('feet',1,name+'Boot',fin);
     attach('feet',2,name+'Boot',boot,side);
+    const ankle=root.getObjectByName(name+'Boot');
+    let oxford;
+    pieces.push(selection=>{
+      if(selection.feet===7)oxford??=dressShoe(ankle,tailored,side);
+      if(oxford)oxford.visible=selection.feet===7;
+    });
   }
   const dress=selection=>{
     for(const update of pieces)update(selection);

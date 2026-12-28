@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1387.0-dev';
+const buildVersion='0.1389.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -2830,7 +2830,8 @@ function loadOutfit(){
   if(outfitBenchRunner)return value;
   try{
     const raw=JSON.parse(localStorage.getItem(outfitKey));
-    for(const k of Object.keys(value))if(Number.isInteger(raw?.[k])&&raw[k]>=1&&raw[k]<=(k==='torso'?8:6))value[k]=raw[k];
+    const limits={head:6,torso:8,feet:7};
+    for(const k of Object.keys(value))if(Number.isInteger(raw?.[k])&&raw[k]>=1&&raw[k]<=limits[k])value[k]=raw[k];
   }catch{}
   return value;
 }
@@ -2844,7 +2845,7 @@ function discoAvailable(){
 // Today's starter inventory. New catalogue entries must opt in here,
 // including when selected indirectly through a complete set.
 function ownsPiece(slot,id){
-  if(slot==='torso'&&id===8)return discoAvailable();
+  if((slot==='torso'&&id===8)||(slot==='feet'&&id===7))return discoAvailable();
   return Number.isInteger(id)&&id>=0&&id<=(slot==='torso'?7:6);
 }
 function showDiscoReward(club){
@@ -2869,11 +2870,11 @@ function syncWardrobe(){
   const testing=isolatedGame||greybox?.parkSave.testing;
   if(testing&&!parkedOutfit)parkedOutfit={...equipped};
   if(parkedOutfit&&!testing){equipped=parkedOutfit;parkedOutfit=null}
-  if(equipped.torso===8&&!discoAvailable()){
-    // Retire the entire temporary set on a fresh test, including its
-    // default head and feet. Keep ordinary test changes on ordinary outfits.
+  if((equipped.torso===8||equipped.feet===7)&&!discoAvailable()){
+    // Retire a temporary selection together, then mask only unearned
+    // pieces in the original outfit. Never write the test mask to disk.
     const base=parkedOutfit??equipped;
-    saveOutfit({...base,torso:base.torso===8?0:base.torso});
+    saveOutfit({...base,torso:base.torso===8?0:base.torso,feet:base.feet===7?0:base.feet});
   }
   outfit=equipped;
 }
@@ -6130,7 +6131,7 @@ async function startGame(createView,sceneReady){
   if(playHub||playMode==='manual'){
     if(bootTitle||!perfSearch.has('perf')||perfSearch.has('bench')||perfSearch.has('analytics'))
       throw Error('Open Playbench from DEV with menu=0, perf and sweep=1, without other benchmarks');
-    const {installPlaybench}=await import('./playbench.js?v=0.1387.0-dev');
+    const {installPlaybench}=await import('./playbench.js?v=0.1389.0-dev');
     installPlaybench(playHub,(await import('./perf-diag.js?v=0.1344.0-dev')).perf.renderer);
     if(playHub)return;
   }

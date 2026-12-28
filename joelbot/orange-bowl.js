@@ -1,5 +1,5 @@
 import {filmMap,flowingSurface} from './slide-flow.js?v=0.1314.0-dev';
-import {bowlLabViewSteps} from './bowl-lab-view.js?v=0.1314.0-dev';
+import {bowlLabViewSteps} from './bowl-lab-view.js?v=0.1389.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // The same machined lip, riding surface, tube and moving water as C.
@@ -193,7 +193,7 @@ export function* summitModelSteps(root,approach,filmProfile,outletRim){
     // The fixed bowl skin meets this loft on the same ordered ring. Take its
     // vertex normals, and its next station in, straight from that mesh.
     const fixed=(incoming?sections.lead:sections.invert).geometry.attributes;
-    const ringAt=i=>incoming?i*65:fixed.position.count-49+i,next=incoming?1:-49;
+    const ringAt=i=>incoming?i*sections.lead.geometry.userData.stride:fixed.position.count-49+i,next=incoming?1:-49;
     const turned=new T.Matrix3().setFromMatrix4(mount.matrix);
     const matched=sample=>subdivide(section.map(({fraction},i)=>({fraction,point:sample(ringAt(i))})),[bed,hull]);
     const ringNormal=matched(k=>new T.Vector3().fromBufferAttribute(fixed.normal,k).applyMatrix3(turned));
@@ -432,9 +432,8 @@ export function* summitModelSteps(root,approach,filmProfile,outletRim){
   };
 }
 
-// The authored sleeve and the riding skin sample their common spring lines
-// at different stations. Lace the two edges together, vertex to vertex, in
-// the sleeve's own mesh so its wall has no opening along either side.
+// Seat the authored sleeve on the same spring lines as the procedural
+// cover. Retain the boundary walk for art with different sampling.
 export async function laceInlet(sleeve,lead,bed,yieldSlice){
   const geo=sleeve.geometry,{position,normal,color}=geo.attributes;
   let index=[...geo.index.array];
@@ -476,7 +475,24 @@ export async function laceInlet(sleeve,lead,bed,yieldSlice){
     for(const m of [sleeve,lead,bed])m.updateWorldMatrix(true,false);
     inv.copy(sleeve.matrixWorld).invert();
     for(let i=0;i<33;i++)wall.push(local(bed,i*width+side*(width-1)));
-    for(let j=1;j<65;j++)wall.push(local(lead,side*64*65+j));
+    const stride=lead.geometry.userData.stride;
+    for(let j=1;j<stride;j++)wall.push(local(lead,side*64*stride+j));
+    // SummitFlume 311 begins with 70 rings of 49 vertices. Its first
+    // ring sits twelve spans before the lead. Refit the actual shell,
+    // leaving the exterior hardware and split shading normals intact.
+    const spring=i=>49*i+48*side;
+    if(position.count===5390&&stride===71&&wall.slice(20,90).every((p,i)=>
+      near.fromBufferAttribute(position,spring(i)).distanceTo(p)<.05)){
+      for(let i=0;i<70;i++){
+        const k=spring(i),p=wall[20+i];
+        const delta=p.clone().sub(near.fromBufferAttribute(position,k));
+        for(let j=0;j<24;j++){
+          const at=k+(side?-j:j);
+          near.fromBufferAttribute(position,at).addScaledVector(delta,(1-Math.sin(j*Math.PI/48))**2).toArray(pos,3*at);
+        }
+      }
+      continue;
+    }
     for(let i=1;i<wall.length;i++){
       const a=wall[i-1],b=wall[i],pad=.060001;
       run.push(run[i-1]+b.distanceTo(a));
@@ -564,7 +580,7 @@ export function bowlJets(root){
     p.y+=h;
     return p;
   }
-  const ports=[],paint=[],faces=[],wash=[],rgba=[],uv=[],tri=[];
+  const ports=[],paint=[],faces=[],wash=[],jet=[],uv=[],tri=[];
   // pi is the physically low point of the installed, pitched dish.
   const angles=[-54,-27,0,27,54].map(deg=>Math.PI+deg*Math.PI/180);
   for(const [id,a] of angles.entries()){
@@ -586,27 +602,65 @@ export function bowlJets(root){
         if(j)faces.push(k-20,k,next,...(j>1?[k-20,next,next-20]:[]));
       }
     }
-    // Increasing polar angle follows the clockwise orbit. Fan the stream
-    // slightly inward and feather both sides on the existing wet surface.
-    for(let j=0;j<=24;j++){
-      const t=j/24,angle=a+t*(.34+.014*Math.sin(id*4));
-      const spread=.064+.39*(1-Math.exp(-4*t));
-      for(let i=0;i<=8;i++){
-        const side=i/4-1;
-        const cross=r-1.34*t+spread*side+.04*Math.sin(23*t+id)*t;
-        const h=.022+.044*Math.exp(-10*t)+.022*(1-side*side)*(1-t);
-        const p=sample(angle,cross,h),k=wash.length/3;
-        wash.push(p.x,p.y,p.z);
-        uv.push(i/8,t*1.4+.07*side*Math.sin(14*t+id)+id*.38);
-        rgba.push(1,1,1,(1-side*side)*(1-smoothstep(t,.07,1))*(1-.53*t));
-        if(j&&i)tri.push(k-10,k-1,k,k-10,k,k-9);
+    // Travel in increasing angle, pitching in from the existing bore to
+    // the wet bank. Continue the tangent through impact into a widening
+    // wake. Sample both flanks on the real triangles, including the slope.
+    const run=.198+.016*Math.sin(4*id),inset=.83+.085*Math.cos(2*id);
+    const seed=id*.381966;
+    // Hold the crest farther up the bank to clear the fully steered
+    // rider. Ease back to the wake tangent as the water lands.
+    const along=(t,x,h)=>sample(a+run*t,r-inset*t+x+.13*Math.sin(Math.PI*Math.min(1,t))**2,h);
+    const height=.465+.045*Math.sin(id*2.5);
+    // uv stores cross-section and age. jet stores phase, layer, distance
+    // and lift. Use a pair of shorter broken crests beside the main flow.
+    function fan(rows,wake,flank=0){
+      const cols=flank?2:6,layer=wake ? 1 : flank ? (flank<0?-1:-2) : 0;
+      for(let j=0;j<=rows;j++){
+        const t=j/rows;
+        const station=wake ? .68+1.39*t : flank ? .3+.7*t : t;
+        const spread=wake ? .18+.54*Math.sqrt(t) : flank ? .083 : .058+.31*t+.066*Math.sin(Math.PI*t);
+        for(let i=0;i<=cols;i++){
+          const x=i*2/cols-1,dome=1-x*x;
+          const offset=spread*x+flank*(.056+.22*t);
+          // Begin inside the bevel, at the forward centre of ring zero.
+          const h=wake ? .026+dome*.046*(1-t) :
+            lerp(rings[0][2]*.57*(1-.53),.015,station)+(.048+.105*dome)*Math.sin(Math.PI*station);
+          const p=along(station,offset,h),k=wash.length/3;
+          wash.push(p.x,p.y,p.z);
+          uv.push(x,t);
+          const lift=wake ? height*t*(1-t)**2*dome :
+            height*4*station*(1-station)*(1+.22*flank*t+.23*Math.min(x,0));
+          jet.push(seed,layer,run*r*station,lift);
+          if(j&&i)tri.push(k-cols-2,k-1,k,k-cols-2,k,k-cols-1);
+        }
       }
+    }
+    fan(17,true);
+    fan(15,false);
+    for(const side of [-1,1])fan(8,false,side);
+    // Small torn-off lobes rebound from the strike and fall back onto
+    // the bank. Bake each flight chord once, all in the same wash draw.
+    for(let j=0;j<12;j++){
+      const phase=(j*.618+seed)%1,side=j%2?1:-1;
+      const from=along(.91+.15*phase,.15*side,.055);
+      const to=along(1.18+.36*Math.sin(j*7+id)**2,side*(.19+.32*phase),.02);
+      const flight=to.clone().sub(from),axis=flight.clone().normalize();
+      const across=new T.Vector3(-axis.z,0,axis.x).normalize();
+      const up=across.clone().cross(axis);
+      const size=.014+.017*phase,k=wash.length/3;
+      for(const dir of [axis.multiplyScalar(1.64),across,up])for(const sign of [-1,1]){
+        const p=from.clone().addScaledVector(dir,sign*size);
+        wash.push(p.x,p.y,p.z);
+        uv.push(phase,2.35+.9*Math.sin(3*j+id)**2);
+        jet.push(flight.x,flight.y,flight.z,2+.15+.28*phase);
+      }
+      for(const [b,c] of [[2,4],[4,3],[3,5],[5,2]])tri.push(k,k+b,k+c,k+1,k+c,k+b);
     }
   }
   function attach(name,points,indices,tints,finish){
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
-    geo.setAttribute('color',new T.Float32BufferAttribute(tints,finish.transparent?4:3));
+    geo.setAttribute(finish.transparent?'jet':'color',new T.Float32BufferAttribute(tints,finish.transparent?4:3));
     geo.setIndex(indices);
     if(finish.transparent)geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     else geo.computeVertexNormals();
@@ -616,10 +670,78 @@ export function bowlJets(root){
   }
   attach('Bowl pressure ports',ports,faces,paint,new T.MeshStandardMaterial({
     vertexColors:true,metalness:.32,roughness:.37,side:T.DoubleSide}));
-  // Share the flume ports' already animated foam texture and clock.
-  const plume=attach('Bowl jet wash',wash,tri,rgba,new T.MeshBasicMaterial({
-    map:filmMap('spray'),transparent:true,vertexColors:true,depthWrite:false,
-    side:T.DoubleSide,forceSinglePass:true}));
+  const field=film.material.normalMap,bubbles=filmMap('spray');
+  const finish=new T.MeshBasicMaterial({map:field,transparent:true,depthWrite:false,
+    side:T.DoubleSide,forceSinglePass:true});
+  finish.customProgramCacheKey=()=>'summit-bowl-spurts';
+  finish.onBeforeCompile=shader=>{
+    shader.uniforms.uFlow=field.userData.flowTime;
+    shader.uniforms.uBubbles={value:bubbles};
+    const shared='uniform float uFlow; varying vec4 vSpurt;\n';
+    shader.vertexShader=shared+'attribute vec4 jet;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float x=uv.x,t=uv.y;
+      if(jet.w>2.){
+        float age=fract(t*uFlow+x);
+        transformed+=jet.xyz*age;
+        transformed.y+=(jet.w-2.)*4.*age*(1.-age);
+        vSpurt=vec4(0.,2.,age,0.);
+      }else{
+        float d=jet.z;
+        float travel=uFlow-.092*d;
+        float beat=jet.x*6.283+travel*(8.7+jet.x);
+        float pulse=sin(beat+.82*sin(beat*.54));
+        float chop=sin(beat*2.67+5.*x-1.6*d+jet.y*2.);
+        transformed.y+=jet.w*(.92+.28*pulse+.15*chop);
+        vSpurt=vec4(jet.xy,d,pulse);
+      }
+    `);
+    shader.fragmentShader=shared+'uniform sampler2D uBubbles;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      float seed=vSpurt.x,d=vSpurt.z;
+      if(vSpurt.y>1.5){
+        diffuseColor.rgb=vec3(.78,.98,1.);
+        diffuseColor.a*=.65*smoothstep(0.,.14,d)*(1.-smoothstep(.61,1.,d));
+      }else{
+        float x=vMapUv.x,t=vMapUv.y;
+        bool wake=vSpurt.y>.5,flank=vSpurt.y<0.;
+        float run=d-(wake?7.5:10.8)*uFlow;
+        vec2 wave=texture2D(map,vec2(.29*x+seed,.135*run+seed)).rg-.5;
+        vec2 fizz=texture2D(map,vec2(.72*x-seed,.24*run+seed)+.21*wave,.65).rg-.5;
+        float bubbles=texture2D(uBubbles,vec2(.5+.4*x,.14*run+seed)+.07*wave,.7).a;
+        float white=smoothstep(.6,.94,bubbles);
+        float ripple=wave.y+.55*fizz.x;
+        float turbulence=wake?1.:smoothstep(.03,.68,t);
+        float side=abs(x+(.13+.5*turbulence)*wave.x+.29*turbulence*fizz.y);
+        float edge=(1.-smoothstep(.5,1.,side))*(1.-smoothstep(.78,1.,abs(x)));
+        float lace=smoothstep(-.15,.21,ripple+.17*vSpurt.w);
+        float core=1.-smoothstep(.08,.57,side);
+        float foam,coverage;
+        if(wake){
+          float impact=1.-smoothstep(.07,.49,abs(t-.26+.21*wave.x));
+          float curl=1.-smoothstep(.025,.21,abs(side-.53-.28*ripple));
+          float fade=smoothstep(.0,.19,t)*(1.-smoothstep(.35,1.,t));
+          foam=.29*impact+.49*lace+.38*white+.31*curl;
+          coverage=fade*(.17+.28*impact+.42*lace+.35*white+.29*curl);
+        }else{
+          float shaft=1.-smoothstep(.14,.84,t);
+          foam=.39*core*shaft+.46*lace+.47*white*turbulence+.18*t;
+          coverage=mix(.96,.28+.63*lace+.54*white,turbulence)
+                  *(1.-smoothstep(.81,1.,t));
+          if(flank){
+            foam+=.38;
+            coverage*=smoothstep(.0,.28,t)*(.18+.61*white+.19*lace);
+          }
+        }
+        vec3 aqua=mix(vec3(.002,.33,.88),vec3(.02,.86,1.),core);
+        diffuseColor.rgb=mix(aqua,vec3(.95,1.,1.),smoothstep(.19,1.05,foam));
+        diffuseColor.a*=edge*min(1.,coverage);
+      }
+    `);
+  };
+  const plume=attach('Bowl jet wash',wash,tri,jet,finish);
+  // Allow for vertex displacement, including the longest spray chord.
+  plume.geometry.computeBoundingSphere();
+  plume.geometry.boundingSphere.radius+=2;
   plume.renderOrder=2;
   return flow=>{plume.visible=flow>0;plume.material.opacity=flow};
 }

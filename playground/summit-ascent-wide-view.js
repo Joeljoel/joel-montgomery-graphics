@@ -259,6 +259,96 @@ function portCutaway(bank){
   };
 }
 
+// One closed skin for the hand and the entire pool. Three pairs of welded
+// vinyl gores twist into the end fittings, all inside the .7 hit radius.
+function rollingBuoyGeometry(){
+  const {sin,cos,PI}=Math,rad=PI/180,R=.7;
+  const positions=[],normals=[],colors=[],indices=[],tint=new T.Color();
+  function vertex(x,y,z,nx,ny,nz,paint){
+    positions.push(x,y,z);
+    const len=Math.hypot(nx,ny,nz);
+    normals.push(nx/len,ny/len,nz/len);
+    tint.setHex(paint).toArray(colors,colors.length);
+  }
+  // Each weld has a dark root and two rounded shoulders. Spend samples
+  // there instead of subdividing the whole sphere at the same density.
+  const columns=[];
+  function gore(start,width,steps,paint,edge){
+    columns.push([start,0x882f19,0,.009],[start+1,edge,-.33,.004],[start+2.6,paint,-.06,0]);
+    for(let i=1;i<steps;i++)columns.push([start+2.6+(width-5.2)*i/steps,paint,0,0]);
+    columns.push([start+width-2.6,paint,.06,0],[start+width-1,edge,.33,.004]);
+  }
+  for(let i=0;i<3;i++){
+    gore(i*120-44,88,8,0xff751c,0xe95312);
+    gore(i*120+44,32,2,cream,0xd8b998);
+  }
+  function join(a,b,count){
+    for(let i=0;i<count;i++){
+      const j=(i+1)%count;
+      indices.push(a+i,a+j,b+i,b+i,a+j,b+j);
+    }
+  }
+  const count=columns.length,rows=20,twist=.58,limit=74*rad,phase=22*rad;
+  for(let j=0;j<=rows;j++){
+    const lat=limit*(2*j/rows-1),h=sin(lat),w=cos(lat);
+    for(const [deg,paint,slope,depth] of columns){
+      const lon=phase+deg*rad+twist*h,s=sin(lon),c=cos(lon),r=R-depth*w;
+      // Tilt across the weld, accounting for its changing bearing.
+      const k=slope*twist*w*w;
+      vertex(r*w*s,r*h,r*w*c,w*s+slope*c+k*h*s,h-k*w,w*c-slope*s+k*h*c,paint);
+    }
+    if(j)join((j-1)*count,j*count,count);
+  }
+  // A rolled rubber seat, alloy ferrule and a recessed hex drive. Continue
+  // the same loops through the plug so no disks intersect the panel ends.
+  const sides=24,step=2*PI/sides;
+  // Collapse the closely spaced weld samples onto a coarser circular
+  // section. No interval between columns spans a full fitting segment.
+  const rim=columns.map(([deg])=>Math.round((deg-columns[0][0])*rad/step)%sides);
+  for(const pole of [-1,1]){
+    const end=pole>0?rows*count:0,offset=phase+columns[0][0]*rad+pole*twist*sin(limit);
+    const face=(a,b,c)=>pole>0?indices.push(a,b,c):indices.push(b,a,c);
+    let last=positions.length/3;
+    for(let i=0;i<count;i++){
+      const j=(i+1)%count;
+      face(end+i,end+j,last+rim[i]);
+      if(rim[i]!==rim[j])face(last+rim[i],end+j,last+rim[j]);
+    }
+    function lip(radius,height,tilt,paint,hex=false){
+      const next=positions.length/3;
+      for(let i=0;i<sides;i++){
+        const a=offset+i*step,s=sin(a),c=cos(a);
+        const r=hex?radius/cos((i%(sides/6))*step-PI/6):radius;
+        vertex(r*s,pole*height,r*c,s*sin(tilt),pole*cos(tilt),c*sin(tilt),paint);
+      }
+      if(next!==last)join(pole>0?last:next,pole>0?next:last,sides);
+      last=next;
+    }
+    lip(.179,.671,.1,0x0b2132);
+    lip(.168,.678,.48,navy);
+    lip(.14,.684,0,navy);
+    lip(.129,.677,-.75,0x081c2c);
+    lip(.12,.683,.78,0x7499a7);
+    lip(.109,.687,0,0xc4dce0);
+    lip(.095,.682,-.4,0x314f61);
+    lip(.085,.688,.58,gold);
+    lip(.045,.688,0,0xffc555,true);
+    lip(.039,.68,-1,navy,true);
+    lip(.035,.664,0,0x091929,true);
+    const centre=positions.length/3;
+    vertex(0,pole*.664,0,0,pole,0,0x091929);
+    for(let i=0;i<sides;i++)face(last+i,last+(i+1)%sides,centre);
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setIndex(indices);
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  // Keep the culling centre on the spin axis despite uneven seam spacing.
+  geometry.boundingSphere=new T.Sphere(new T.Vector3(),R+1e-7);
+  return geometry;
+}
+
 export function summitAscentView(scene,w){
   const O=w.d.origin,root=group(scene,O,0,0);root.name='Summit Warden ascent pilot';
   const glow=(c,o=1)=>new T.MeshBasicMaterial({color:c,transparent:o<1,opacity:o,depthWrite:o===1,side:T.DoubleSide});
@@ -423,10 +513,9 @@ export function summitAscentView(scene,w){
     box(target,spotMat,0,k*.76,0,.12,.58,.02);
   }
   const rooftop=summitRooftopView(root,w);
-  const buoy=parent=>{
-    const g=group(parent);ball(g,orange,0,0,0,.7);for(const a of [0,Math.PI/2])ring(g,cream,0,0,0,.66,.13).rotation.y=a;
-    rod(g,navy,0,.7,0,.16,.14);return g;
-  };
+  const buoySkin=rollingBuoyGeometry();
+  const vinyl=new T.MeshPhongMaterial({vertexColors:true,shininess:60,specular:0x585652});
+  const buoy=parent=>part(parent,buoySkin,vinyl);
   const pool=Array.from({length:7},()=>{
     const g=buoy(root),spot=new T.Mesh(new T.CircleGeometry(.62,24),glow(0x0c1b2c,.4));spot.rotation.x=-Math.PI/2;root.add(spot);g.visible=spot.visible=false;return {g,spot};
   });

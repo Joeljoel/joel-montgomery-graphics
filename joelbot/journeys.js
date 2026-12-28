@@ -179,7 +179,8 @@ export function journeys(root){
   const pieces=[],mat=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:5,specular:0x13100e});
   let drape,draped=false,rareDrapeLast=false,requested=false,selection,heading,reset,wind=0,turn=0,sit=0;
   function show(){
-    const swap=selection.feet===2||pieces.some(item=>item.shoe&&item.id===selection.feet);
+    // Late kit loads must also respect the synchronous cowboy and dress shoes.
+    const swap=selection.feet===2||selection.feet===7||pieces.some(item=>item.shoe&&item.id===selection.feet);
     for(const item of pieces){
       item.mesh.visible=selection[item.slot]===item.id;
       if(item.shoe)item.shoe.visible=!swap;
