@@ -13,7 +13,7 @@ test('orange glass toggle sits left of Selected Work and preserves manual scrub'
  assert.ok(nav);
  assert.ok(nav.indexOf('id="ui-overlay-toggle"')<nav.indexOf('href="#work"'));
  assert.match(nav,/id="ui-overlay-toggle"[^>]*aria-pressed="false"/);
- assert.match(html,/src="js\/ui-overlay\.js"/);
+ assert.match(html,/src="js\/ui-overlay\.js(?:\?v=[\w-]+)?"/);
  assert.match(css,/\.sticky-bar #ui-overlay-toggle\{/);
  assert.match(css,/font:inherit;letter-spacing:inherit/);
  assert.match(css,/#a95729b5/);

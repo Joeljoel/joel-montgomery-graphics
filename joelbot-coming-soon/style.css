@@ -14,3 +14,22 @@ body{overflow-x:clip;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Seg
 @media(max-width:900px){.welcome-copy .wheel-art{width:clamp(180px,33vw,260px)}.crawler-art{margin:-10px 0 -32px -6%;width:100%}.palm-art{bottom:-50px;top:auto}}
 @media(max-width:640px){.welcome-spread{padding:32px 0 35px}.welcome-copy h2{font-size:clamp(39px,10vw,54px)}.welcome-copy .wheel-art{position:absolute;top:auto;bottom:-95px;right:-13%;left:auto;width:205px;margin:0;z-index:0}.welcome-visual{padding-top:86px;z-index:2}.palm-art{width:150px;top:auto;bottom:-25px;left:-61px}.works-spread .feature-copy h2,.palm-spread .feature-copy h2{font-size:44px;margin:0 0 12px}.crawler-art{width:min(270px,76%);margin:-8px 0 -31px auto}.works-spread{padding:36px 0 42px}}
 @media(max-width:640px){.welcome-copy .wheel-art{position:relative;display:block;top:auto;right:auto;bottom:auto;left:auto;width:175px;margin:7px -7px -48px auto;z-index:0}.welcome-visual{padding-top:34px;margin-top:0}}
+
+/* The helmet and navy come from the Joelbot wordmark. */
+html { --bar-height: 54px; scroll-padding-top: var(--bar-height) }
+.park-nav { position: sticky; top: 0; z-index: 20; background: #081930; color: var(--cream) }
+.park-links { display: flex; align-items: center; height: var(--bar-height); gap: clamp(18px, 2.6vw, 42px); width: min(1440px, 92%); margin: auto }
+.park-links a { position: relative; display: block; text-decoration: none; white-space: nowrap; font: 650 14px/var(--bar-height) system-ui, sans-serif }
+.park-links .park-home { display: grid; place-items: center; margin-right: auto; height: 100%; min-width: 40px }
+.park-links a:hover, .park-links a:focus-visible { color: #78ddeb }
+.park-links a:focus-visible { outline: 2px solid #78ddeb; outline-offset: -2px }
+.park-links .short { display: none }
+@media (max-width: 720px) {
+  html { --bar-height: 48px }
+  .park-links { width: 94%; gap: 0; justify-content: space-between }
+  .park-links a { font-size: clamp(11px, 3.35vw, 14px) }
+  .park-links .park-home { margin: 0; min-width: 32px }
+  .park-home svg { width: 29px; height: 28px }
+  .park-links .short { display: inline }
+  .park-links .long { display: none }
+}
