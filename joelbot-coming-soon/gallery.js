@@ -30,3 +30,34 @@
   });
   viewer.addEventListener("click", e => { if(e.target === viewer) viewer.close(); });
 })();
+
+(() => {
+  const videos = [...document.querySelectorAll("video.loop")];
+  const toggle = document.getElementById("motion-toggle");
+  if (!videos.length || !toggle) return;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let enabled = !reduced.matches;
+  const visible = new Set();
+  const sync = () => {
+    toggle.textContent = enabled ? "Pause animations" : "Play animations";
+    for (const video of videos) {
+      if (enabled && !document.hidden && visible.has(video)) {
+        video.muted = true;
+        video.play().catch(() => { video.controls = true; });
+      } else video.pause();
+    }
+  };
+  toggle.hidden = false;
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if(entry.isIntersecting) visible.add(entry.target);
+      else visible.delete(entry.target);
+    }
+    sync();
+  }, {threshold: .15});
+  videos.forEach(video => observer.observe(video));
+  toggle.addEventListener("click", () => { enabled = !enabled; sync(); });
+  reduced.addEventListener("change", event => { enabled = !event.matches; sync(); });
+  document.addEventListener("visibilitychange", sync);
+  sync();
+})();
