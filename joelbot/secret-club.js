@@ -54,21 +54,25 @@ function createSecretClub(d,site,solid,plaza){
   block(-w,w,front-.15,far+.12,floor-.8,floor,'foyer');
   block(-w,w,front-.05,far,floor+5.8,floor+6.3,'foyer').bottomAt=()=>floor+5.8;
   block(-half,half,back,front,floor+roof,floor+roof+.45,'roof').bottomAt=()=>floor+roof;
-  // A pocket doorway in the first bay to the right of the booth. Use
-  // the stage top as the sill, including through the full wall thickness.
-  const bath={u:3.08,opening:1.18,lintel:3.12,half:3,depth:6,height:3.84,open:0};
-  const left=bath.u-bath.opening,right=bath.u+bath.opening,deck=floor+stage;
-  const jambs=[below(-half,left,back-.5,back+.4,roof,'rear wall'),
-    below(right,half,back-.5,back+.4,roof,'rear wall')];
+  // The spectrum and steel uprights stand proud of the backing sheet.
+  const rearFace=back+.83;
+  const rearWall=below(-half,half,back-.5,rearFace,roof,'rear wall');
+  // Booth side of the lift, outside the fight grille. Rotate both local
+  // axes half a turn about the flush sill, just like the room mesh.
+  const bath={u:-6.7,opening:1.18,lintel:3.12,half:3,depth:6,height:3.84,open:0};
+  const left=bath.u-bath.opening,right=bath.u+bath.opening;
+  const entry=(l,r)=>below(l,r,front-.65,front+.5,roof,'entry return');
+  const jambs=[entry(-half-.2,left),entry(right,-w+.26)];
+  entry(w-.26,half+.2);
   // The rising contact probe is one metre above the boots. Reserve the
   // remaining height of the helmet without lowering the camera ceiling.
   const headroom=.43;
-  block(left,right,back-.5,back+.4,deck+bath.lintel,floor+roof,'door head').bottomAt=()=>deck+bath.lintel-headroom;
-  const door=block(left,right,back-.5,back+.4,deck-.2,deck+bath.lintel,'bathroom door');
-  const room=(l,r,b,f,lo,hi,name)=>block(bath.u+l,bath.u+r,back+b,back+f,deck+lo,deck+hi,name);
+  block(left,right,front-.65,front+.5,floor+bath.lintel,floor+roof,'door head').bottomAt=()=>floor+bath.lintel-headroom;
+  const door=block(left,right,front-.65,front+.5,floor-.2,floor+bath.lintel,'bathroom door');
+  const room=(l,r,b,f,lo,hi,name)=>block(bath.u-r,bath.u-l,front-f,front-b,floor+lo,floor+hi,name);
   const B=bath.half,D=bath.depth,H=bath.height;
   room(-B,B,-D-.2,.1,-.55,0,'bathroom floor');
-  room(-B,B,-D-.2,0,H,H+.35,'bathroom roof').bottomAt=()=>deck+H-headroom;
+  room(-B,B,-D-.2,0,H,H+.35,'bathroom roof').bottomAt=()=>floor+H-headroom;
   room(-B-.2,B+.2,-D-.3,-D+.29,-.3,H,'tile wall');
   room(-B-.3,-B+.29,-D,0,-.3,H,'tile wall');
   room(B-.29,B+.3,-D,0,-.3,H,'tile wall');
@@ -81,10 +85,10 @@ function createSecretClub(d,site,solid,plaza){
   room(-.52,1.45,-D,aisle.rear,0,.64,'toilet');
   room(-.52,1.45,-D,-5.28,0,1.19,'cistern');
   room(-.52,.06,-5.28,-4.63,0,1.02,'paper holder');
-  const stall={...point(bath.u+.49,back-3.93),y:deck,promptLift:1.74};
+  const stall={...point(bath.u-.49,front+3.93),y:floor,promptLift:1.74};
   function stallTarget(p){
-    if(paused||!state.clear||!state.inside||!state.lowered||state.ride||bath.open<1||Math.abs(p.y-deck)>.05)return null;
-    const x=U(p)-bath.u,z=V(p)-back;
+    if(paused||!state.clear||!state.inside||!state.lowered||state.ride||bath.open<1||Math.abs(p.y-floor)>.05)return null;
+    const x=bath.u-U(p),z=front-V(p);
     return x>aisle.left&&x<aisle.right&&z<aisle.front&&z>=aisle.rear?stall:null;
   }
   function slideDoor(){
@@ -95,7 +99,6 @@ function createSecretClub(d,site,solid,plaza){
     const side=(a,b,...rest)=>block(s<0?-b:a,s<0?-a:b,...rest);
     side(w-.26,w+.19,far-.3,near+.19,floor-.6,plaza+6.6,'lift rail');
     side(w-.26,w+.36,front-.87,far+.1,floor,floor+6,'foyer');
-    side(w-.26,half+.2,front-.65,front+.4,floor,floor+roof,'entry return');
     side(half-.4,half+.5,back-.2,front+.3,floor,floor+roof,'house wall');
   }
   // Above the doorway the wall is solid all the way up to the truss.
@@ -133,9 +136,13 @@ function createSecretClub(d,site,solid,plaza){
     contains:(x,z)=>{const u=site.u(x-d.origin,z),v=site.v(x-d.origin,z);
       return Math.abs(u)<half+.3&&v>=apron-.26&&v<=apron+.26;}};
   const playerShapes=shapes.map(b=>{
+    if(b===rearWall)return {...b,contains:(x,z)=>{
+      const v=site.v(x-d.origin,z);
+      return v>=back-.5&&v<=rearFace+.43&&Math.abs(site.u(x-d.origin,z))<=half;
+    }};
     if(b===divider||b===panel){
       return {...b,contains:(x,z)=>{
-        const u=site.u(x-d.origin,z)-bath.u,v=site.v(x-d.origin,z)-back;
+        const u=bath.u-site.u(x-d.origin,z),v=front-site.v(x-d.origin,z);
         return b===divider?u>=-1.08&&u<=aisle.left&&v>=-D&&v<=-2.91:
           u>=aisle.right&&u<=B&&v>=-3.93&&v<=-2.82;
       }};
@@ -144,9 +151,8 @@ function createSecretClub(d,site,solid,plaza){
       const side=b===jambs[0]?-1:1;
       return {...b,contains:(x,z)=>{
         if(b.contains(x,z))return true;
-        if(!bath.open)return false;
-        const u=side*(site.u(x-d.origin,z)-bath.u),v=site.v(x-d.origin,z)-back;
-        const frontEdge=u<bath.opening+.62 ? .99 : .4;
+        const u=side*(site.u(x-d.origin,z)-bath.u),v=front-site.v(x-d.origin,z);
+        const frontEdge=u<bath.opening+.62 ? .99 : .65;
         return u>=bath.opening-.43&&u<=B&&v>=-.93&&v<=frontEdge;
       }};
     }
@@ -269,7 +275,7 @@ function createSecretClub(d,site,solid,plaza){
     get vulnerable(){return state.mode==='stun'},
     get buried(){return state.inside&&car.h<plaza-6},
     get catchY(){return state.inside?floor-3:-5},
-    deck:0,deckAt:-Infinity,deckTarget,useDeck,bath,stallTarget,
+    deck:0,deckAt:-Infinity,deckTarget,useDeck,bath,stallTarget,testGroove:false,
     reset,restore,advance,spin,position,suspend,sync,distance,band,limitRecoil,pushCrew,bankWall,devFinalBlow
   };
   let armed=true,dwell=0,elapsed=0,transition=end,cursor=0,windIndex=0,returnTime=0,paused=false,trim=1;
@@ -382,7 +388,12 @@ function createSecretClub(d,site,solid,plaza){
     slideDoor();
     if(retry&&state.clear)start(dance);
   }
-  function restore(flag){state.clear=flag===true;reset()}
+  function restore(flag){
+    // Every Jump To (even the same stop) and return to the save loads
+    // a new run. A ride or checkpoint reset within the run does not.
+    state.testGroove=false;
+    state.clear=flag===true;reset();
+  }
   function travel(p,dt,v,grounded){
     if(!state.ride){
       if(state.lowered?v<far-.6:v>near+.6)armed=true;
@@ -573,6 +584,8 @@ function createSecretClub(d,site,solid,plaza){
     cue('strike');
     if(state.hits===3){
       state.clear=true;state.cheer=state.curtain=state.flash=0;entranceGate.broken=true;
+      const test=d.parkSave.testing;
+      state.testGroove=test==='dj'||test==='dj-final';
       state.warnings.length=state.waves.length=0;state.warning=null;state.returnV=null;bars.broken=true;
       state.shotSide=U(p)>0?-1:1;
       d.bossCoins.bankDJ();
@@ -608,7 +621,7 @@ function createSecretClub(d,site,solid,plaza){
     moveDeck(p,grounded);
     if(s.clear){
       if(s.track===finale){
-        if(s.seconds>=4.63||Math.hypot(U(p),v-dj)>4.5||v<back+.95||p.y<floor+stage-.5)s.shotSide=0;
+        if(s.seconds>=4.63||Math.hypot(U(p),v-dj)>4.5||v<rearFace+.55||p.y<floor+stage-.5)s.shotSide=0;
         playFinale();
       }
       else s.cheer=finale.loop+s.seconds;

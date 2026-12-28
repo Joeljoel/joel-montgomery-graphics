@@ -1,6 +1,6 @@
 // Effects and fixtures for the wide-terrace Warden ascent (?summitlayout=wide only). Reads summit-ascent-wide.js, never
 // changes it. summit-ascent-view.js still draws ?summitlayout=ascent.
-import {upperWorks} from './summit-upper-view.js?v=0.1376.0-dev';
+import {upperWorks} from './summit-upper-view.js?v=0.1386.0-dev';
 import {railCannon,baffle} from './summit-rail-view.js?v=0.1370.0-dev';
 import {createCannon} from './summit-cannon-art.js?v=0.1338.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -2339,8 +2339,10 @@ export function summitAscentView(scene,w){
     if(live){
       const {aim:q,muzzle:m}=live,set=live.mode!=='tell';
       const h=live.rail?.preview??live.preview;
-      const blocked=h&&(h.bay||h.t*live.beat.range<=Math.hypot(q.x-m.x,q.y-m.y,q.z-m.z));
-      const tip=blocked?h:q,glass=h?.bay||blocked&&h?.joint;
+      // On the galleries show the projected run past the runner to the
+      // glass. Keep the danger ring and the amber-to-white lock change.
+      const blocked=h&&(live===k3?h.blocked:h.bay||h.t*live.beat.range<=Math.hypot(q.x-m.x,q.y-m.y,q.z-m.z));
+      const tip=blocked||h?.joint?h:q,glass=h?.bay;
       span(aimLine,[m.x,m.y,m.z],[tip.x,tip.y,tip.z],glass?(set?.073:.05):set?.05:.025);
       aimMat.color.setHex(glass?0x59ffbd:set?0xffffff:0xffa21c);aimMat.opacity=glass?.95:set?.75:.4;
       target.visible=!blocked;

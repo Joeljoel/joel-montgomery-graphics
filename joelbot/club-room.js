@@ -532,6 +532,7 @@ function gallery(parent,s,g){
     for(const x of [2.17,2.33,13.78])g.box(brass,sign*x,.004,mid,.033,.009,13.44);
     for(const x of [4,6,8,10,12]){
       for(const z of [-35.54,s.front-.66]){
+        if(z>s.front-1&&Math.abs(sign*x-s.bath.u)<s.bath.opening+.94)continue;
         g.box(steel,sign*x,.011,z,1.88,.025,.293);
         for(let i=-6;i<=6;i++)g.box(black,sign*x+i*.134,.027,z,.064,.01,.224);
       }
@@ -645,11 +646,12 @@ function* structure(parent,s){
   yield;
   g.box(ink,0,15.19,-47.75,31,.39,51.5);
   const {u,opening,lintel}=s.bath;
-  const top=s.stage+lintel;
-  for(const [l,r] of [[-15.3,u-opening],[u+opening,15.3]])
-    g.box(ink,(l+r)/2,7.56,s.back-.2,r-l,15.21,.42);
-  g.box(ink,u,(top+15.16)/2,s.back-.2,opening*2,15.16-top,.42);
+  g.box(ink,0,7.56,s.back-.2,30.6,15.21,.42);
   g.box(navy,0,10.5,s.front+.16,30.4,9.44,.346);
+  // Keep the lift surround intact. Only the booth-side return has a sill.
+  for(const [l,r] of [[-15.005,u-opening],[u+opening,-s.shaft.half],[s.shaft.half,15.005]])
+    g.box(iron,(l+r)/2,2.884,s.front+.11,r-l,5.844,.268);
+  g.box(iron,u,(lintel+5.806)/2,s.front+.11,opening*2,5.806-lintel,.268);
   for(const dir of sides){
     lounge(parent,dir,(s.front+s.apron)/2);pipeGallery(g,dir);banks.push(sideBank(parent,s,dir));
     // Back the two recesses, including their floor and roof reveals.
@@ -658,13 +660,14 @@ function* structure(parent,s){
     yield;
     g.box(ink,15.12*dir,7.5,-66.72,.41,15.1,12.57);
     g.box(ink,15.15*dir,12.1,-29.25,.45,6.26,14.1);
-    g.box(iron,8.9*dir,2.884,s.front+.11,12.21,5.844,.268);
     g.box(steel,2.9*dir,2.88,s.front-.34,.501,5.9,.759);
     g.box(brass,2.911*dir,2.731,s.front-.742,.314,5.43,.085);
     g.box(gold,2.911*dir,3.137,s.front-.82,.089,3.46,.043);
-    for(const x of [5,8.2,11.4]){
-      g.box(navy,x*dir,2.86,s.front-.13,3.09,5.542,.114);
-      for(let j=0;j<7;j++)g.box(iron,x*dir,2+j*.155,s.front-.221,1.756,.078,.18);
+    // Narrow the two vent panels flanking the pocket shutter.
+    for(const x of dir<0?[4.34,8.98,11.4]:[5,8.2,11.4]){
+      const narrow=dir<0&&x<11;
+      g.box(navy,x*dir,2.86,s.front-.13,narrow?1.68:3.09,5.542,.114);
+      for(let j=0;j<7;j++)g.box(iron,x*dir,2+j*.155,s.front-.221,narrow?1.18:1.756,.078,.18);
       g.drum(brass,x*dir,4.408,s.front-.345,.248,.77);
       g.drum(gold,x*dir,4.408,s.front-.345,.253,.482);
       glow.pool(x*dir,4.408,s.front-.626,.856,.935,gold,.229);
@@ -679,8 +682,7 @@ function* structure(parent,s){
       g.box(steel,x*dir,7.5,-72.223,.166,14.93,.08);
     }
     for(const x of [1,2.27,3.54,4.81]){
-      const above=dir>0&&(x===2.27||x===3.54);
-      g.box(navy,x*dir,above?10.82:9.2,-72.523,1.11,above?3.06:6.3,.26);
+      g.box(navy,x*dir,9.2,-72.523,1.11,6.3,.26);
       glow.pool(x*dir,9.37,-72.08,2.64,4.532,dir>0?pink:aqua,.079);
     }
     // The backstage risers sit in the same enamel tiled surround.
@@ -955,8 +957,7 @@ function spectrum(parent,s){
       const x=sign*(1+1.27*k);
       const band=makeBatch();
       for(let i=0;i<13;i++)band.box(i<5?aqua:i<9?purple:pink,0,.191+.445*i,0,1.011,.39,.13);
-      const above=sign>0&&(k===1||k===2);
-      const v=band.mesh(parent,'Rear spectrum');v.position.set(x,above?9.48:6.24,-54.254);beatLights.push(v);
+      const v=band.mesh(parent,'Rear spectrum');v.position.set(x,6.24,-54.254);beatLights.push(v);
     }
     const x=sign*6.75;
     const cone=makeBatch();
@@ -985,7 +986,6 @@ function spectrum(parent,s){
     for(const [i,v] of beatLights.entries()){
       v.scale.y=.22+.43*(.5+.5*Math.sin(beat*1.57+i*2.791))+.211*press+.166*wind;
       if(s.vulnerable)v.scale.y=.132+.04*Math.sin(beat*6.28+i*1.86);
-      if(v.position.y>9)v.scale.y*=.53;
     }
     for(const [i,a] of pulses.entries()){
       const k=i%4;
@@ -1037,7 +1037,7 @@ export function* installClub(parent,s){
   yield;
   const gate=barricade(parent,s),equalizer=spectrum(proscenium,s),rearGate=entranceGrille(parent,s);
   yield;
-  const bathroom=backstageBathroom(parent,s);
+  const bathroom=galleryBathroom(parent,s);
   yield;
   const dj=discJockey(parent,s),waves=Array.from({length:4},()=>ribbon(parent,s));
   let guests;
@@ -1064,9 +1064,10 @@ export function* installClub(parent,s){
 
 // The service bay shares the stage's enamel, speaker rings and baked
 // neon. Local zero is the sill. The door retracts into the solid header.
-function backstageBathroom(parent,s){
+function galleryBathroom(parent,s){
   const {u,opening:w,lintel:h,half:B,depth:D,height:H}=s.bath;
-  const root=joint(parent,'Backstage washroom',u,s.stage,s.back);
+  const root=joint(parent,'Gallery washroom',u,0,s.front);
+  root.rotation.y=Math.PI;
   const frame=makeBatch(),leaf=makeBatch(),spill=makeBatch();
   const teal=0x187d89,chrome=0xabc9db,china=0xf9f3e5;
   for(const k of sides){

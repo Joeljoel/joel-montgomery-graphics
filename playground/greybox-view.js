@@ -12,7 +12,7 @@ import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {targetOutline} from './target-outline.js?v=0.837.0-dev';
 import {concessionPaving,concessionPot} from './hub-concession-tile.js?v=0.1325.0-dev';
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.1368.0-dev';
-import {arcadeView} from './hub-arcade.js?v=0.1385.0-dev';
+import {arcadeView} from './hub-arcade.js?v=0.1387.0-dev';
 import {plantedBanks} from './garden-kit.js?v=0.1314.0-dev';
 import {shopkeepers} from './shopkeepers.js?v=0.1368.0-dev';
 import {storeDoors} from './store-doors.js?v=0.637.0-dev';

@@ -302,7 +302,7 @@ function wheel(root,plant,c,fx,O){
     if(v>0)span(bleed,[c.x+1.03,c.y+.55,c.z],[c.x+1.75,c.y,c.z+Math.sin(t*17)*.21],.2*v);
   };
 }
-function jointView(root,fix,c,j,fx,Y){
+function jointView(root,fix,c,j,fx,Y,O){
   const {glow,stream,span,flow}=fx,{x,y,z,r,half,deck}=j,h=deck.h,k=j.id?1:-1;
   const ringAt=(C,Z,R,H)=>{rod(fix,C,x,y,Z,R,H).rotation.x=Math.PI/2};
   // The upstream union rises out of the terrace. The downstream elbow
@@ -329,7 +329,7 @@ function jointView(root,fix,c,j,fx,Y){
   rod(fix,steel,x,h+.024,back,.395,.09);
   rod(fix,gold,x,h+.089,back,.31,.061);
   // Narrow recess exposes the connection across the edge of the bay.
-  const edge=x-k*(j.id?1.04:.90);
+  const edge=deck.x-O-k*deck.w/2;
   const drain=run(root,fix,[[x,h+.012,Z],[edge,h+.012,Z],[edge,Y+.02,Z],
     [edge,Y+.02,c.z],[c.x+k*.78,Y+.02,c.z],[c.x+k*.78,Y+.52,c.z]],.181,glow);
   const glass=group(root,x,y,z);glass.name='Pressure glass '+(j.id+1);
@@ -373,12 +373,12 @@ function jointView(root,fix,c,j,fx,Y){
   const spill=rod(root,glow(0x41dffc,.47),x,h+.034,z,1,.015);
   return (dt,t,burst)=>{
     const a=j.t;
-    const contact=c.preview?.joint===j&&!j.dead;
+    const contact=c.preview?.joint===j&&!c.preview.blocked&&!j.dead;
     glass.visible=!j.dead;wreck.visible=spill.visible=j.dead;
     if(seal)seal.material.color.setHex(contact?0xcaff99:0xffffff);
     // The gallery sightline cutaway installs a private material on first use.
     shell.material.color.setHex(contact?0xecffb6:0x82faff);
-    shell.material.opacity=contact?.64+.15*Math.sin(t*18):.3;
+    shell.material.opacity=contact?(c.mode==='tell'?.64+.15*Math.sin(t*18):.8):.3;
     drain(ease(a,.08,.88));
     if(j.dead){
       const live=1-ease(a,.54,2.1);
@@ -408,7 +408,7 @@ export function upperWorks(root,w,fx){
     const band=rod(g,fx.glow(0x4ef5ff),0,0,0,1.18,.205);
     cast(g,'Pressure bank '+i);return band;
   });
-  const feeds=w.joints.map(j=>jointView(root,high,swivel,j,fx,swivel.y));
+  const feeds=w.joints.map(j=>jointView(root,high,swivel,j,fx,swivel.y,O));
   cast(low,'Sluice plant');cast(high,'Pressure galleries');
   return (dt,t,burst)=>{
     move(dt);turn(t);

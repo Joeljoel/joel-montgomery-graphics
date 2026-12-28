@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1385.0-dev';
+const buildVersion='0.1387.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -2836,20 +2836,22 @@ function loadOutfit(){
 }
 let equipped=loadOutfit(),outfit=equipped,fitting=false,wardrobe,fitAmount=0;
 const secretBanner=document.querySelector('#secret-banner');
-function discoOwned(){return !isolatedGame&&!!greybox?.discoGroove?.found}
+// The ceremony and both wardrobe lists share the live run's entitlement.
+// Only the normal secret contributes to the saved completion count.
+function discoAvailable(){
+  return !isolatedGame&&(!!greybox?.discoGroove?.found||devAccess&&!!greybox?.club.testGroove);
+}
 // Today's starter inventory. New catalogue entries must opt in here,
 // including when selected indirectly through a complete set.
 function ownsPiece(slot,id){
-  if(slot==='torso'&&id===8)return discoOwned();
+  if(slot==='torso'&&id===8)return discoAvailable();
   return Number.isInteger(id)&&id>=0&&id<=(slot==='torso'?7:6);
 }
 function showDiscoReward(club){
   // Only live third contact runs the finale. Restore and retry enter dance
   // directly. Follow its clock so a pause can't eat the announcement.
   const age=club.cheer-club.finale.victory;
-  // Unsaved DJ tests show the same ceremony without granting profile ownership.
-  const preview=devAccess&&['dj','dj-final'].includes(greybox?.parkSave.testing);
-  const show=club.inside&&club.mode==='finale'&&age>=0&&age<3.1&&(discoOwned()||preview);
+  const show=club.inside&&club.mode==='finale'&&age>=0&&age<3.1&&discoAvailable();
   if(show){
     if(secretBanner.hidden)secretBanner.hidden=false;
     if(age>2.85)secretBanner.style.opacity=String((3.1-age)/.25);
@@ -2867,9 +2869,11 @@ function syncWardrobe(){
   const testing=isolatedGame||greybox?.parkSave.testing;
   if(testing&&!parkedOutfit)parkedOutfit={...equipped};
   if(parkedOutfit&&!testing){equipped=parkedOutfit;parkedOutfit=null}
-  if(equipped.torso===8&&!discoOwned()){
-    // Retire a previous run's selection so a new win never auto-equips it.
-    saveOutfit({...equipped,torso:0});
+  if(equipped.torso===8&&!discoAvailable()){
+    // Retire the entire temporary set on a fresh test, including its
+    // default head and feet. Keep ordinary test changes on ordinary outfits.
+    const base=parkedOutfit??equipped;
+    saveOutfit({...base,torso:base.torso===8?0:base.torso});
   }
   outfit=equipped;
 }
@@ -6126,7 +6130,7 @@ async function startGame(createView,sceneReady){
   if(playHub||playMode==='manual'){
     if(bootTitle||!perfSearch.has('perf')||perfSearch.has('bench')||perfSearch.has('analytics'))
       throw Error('Open Playbench from DEV with menu=0, perf and sweep=1, without other benchmarks');
-    const {installPlaybench}=await import('./playbench.js?v=0.1385.0-dev');
+    const {installPlaybench}=await import('./playbench.js?v=0.1387.0-dev');
     installPlaybench(playHub,(await import('./perf-diag.js?v=0.1344.0-dev')).perf.renderer);
     if(playHub)return;
   }

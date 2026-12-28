@@ -424,7 +424,7 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1385.0-dev';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1387.0-dev';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
 import {landView} from './world.js?v=0.1314.0-dev';
 import {slideParkView} from './demo.js?v=0.1314.0-dev';
@@ -1234,7 +1234,7 @@ export function createView(game){
     if(game.demo?.summitLayout?.wide&&!layoutStage){
       layoutStage={};
       import('./summit-climb-wide-view.js?v=0.1349.0-dev').then(m=>Object.assign(layoutStage,m.summitLayoutView(scene,game.demo))).catch(e=>console.error('Summit layout view',e));
-      if(game.demo.summitAscent)import('./summit-ascent-wide-view.js?v=0.1378.0-dev').then(m=>{layoutStage.ascent=m.summitAscentView(scene,game.demo.summitAscent)}).catch(e=>console.error('Summit ascent view',e));
+      if(game.demo.summitAscent)import('./summit-ascent-wide-view.js?v=0.1386.0-dev').then(m=>{layoutStage.ascent=m.summitAscentView(scene,game.demo.summitAscent)}).catch(e=>console.error('Summit ascent view',e));
     }
     if(game.demo?.greybox)layoutStage?.ascent?.update(s.elapsed);
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
@@ -1276,7 +1276,7 @@ export function createView(game){
     // manual look, movement axes, wall tests and the near-helmet cutaway.
     const house=game.demo?.club;
     if(house?.buried&&house.clear&&!s.free){
-      const v=house.V(player)-house.back,u=Math.abs(house.U(player)-house.bath.u);
+      const v=house.front-house.V(player),u=Math.abs(house.U(player)-house.bath.u);
       const approach=smooth((3.6-v)/5.2)*smooth((4.1-u)/1.4);
       r=T.MathUtils.lerp(r,Math.min(r,3.04),approach);
     }
@@ -2083,7 +2083,7 @@ export function createView(game){
       // the projection so the character stays clear of the dialog.
       const shop=game.demo.shop,rotation=shop.angle-Math.PI/2;
       const stall=game.demo.club?.buried;
-      const a=stall?game.demo.club.site.angle:1.32+rotation;
+      const a=stall?game.demo.club.site.angle+Math.PI:1.32+rotation;
       const range=portrait?Math.max(2.36,1.7/(1-300/Math.max(420,innerHeight))):2.15;
       const yaw=(stall?a:1.63+rotation)-model.rotation.y;
       model.rotation.y+=t*Math.atan2(Math.sin(yaw),Math.cos(yaw));

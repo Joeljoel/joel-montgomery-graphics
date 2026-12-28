@@ -338,7 +338,7 @@ export function installPlaybench(hub,R){
   panel.append('Hub combat replay · unsaved');
   button(document.createElement('button'),'Run recorded fight',async()=>{
     try{
-      const {default:recordedRoute}=await import('./playbench-hub-route.js?v=0.1385.0-dev');
+      const {default:recordedRoute}=await import('./playbench-hub-route.js?v=0.1387.0-dev');
       start(JSON.stringify(recordedRoute));
     }catch(e){status.textContent=e.message}
   });

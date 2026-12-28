@@ -178,9 +178,9 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     [8.57,-139.18,5.3,4.65,3.48],
     [8.63,-148.13,9.32,8.64,3.48]
   ].map(([x,z,w,d,h])=>solid(x,z,w,d,T3,h));
-  // Z-axis glass, with fixed shoulders at both ends. A hit opens a real
-  // gap. The lower saddle sits below the flight line to the outboard deck.
-  const joints=[[-28.55,-145.2,gantry[0]], [5.01,-147.46,gantry[4]]].map(([x,z,deck],id)=>{
+  // Leave a running lane between each glass and the cannon-facing edge.
+  // The east jump still lands clear of the south collar on the centre line.
+  const joints=[[-30.85,-145.2,gantry[0]], [6.95,-147.46,gantry[4]]].map(([x,z,deck],id)=>{
     const half=1.98,r=.58,y=deck.h+.95,body=solid(x,z,r*2,half*2,deck.h,y+r-deck.h);
     const ends=[-1,1].map(k=>solid(x,z+k*(half+.24),1.42,.48,deck.h,1.66));
     return {id,x,y,z,r,half,body,ends,dead:false,t:0,deck};
@@ -1530,6 +1530,15 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     }
     return t===Infinity?null:{t,kind,joint,x:x+dx*t,y:y+dy*t,z:z+dz*t};
   }
+  // The swivel needs an open bore up to the near side of the runner.
+  // Check the live body as well as the lagging sight so ducking behind a
+  // collar on the last tick drops the tell. Never retest after commitment.
+  const upperBody=.72; // Water front plus player radius, shared with upperBurst.
+  function swivelObscured(c,p,x){
+    const m=c.muzzle,dx=x-m.x,dy=p.y+.62-m.y,dz=p.z-m.z;
+    const k=1-upperBody/Math.hypot(dx,dy,dz);
+    return k>0&&upperTrace(c,m,k*dx,k*dy,k*dz)!==null;
+  }
   function train(c,p,x,dt){
     // Slew continuously in angle even if the player crosses behind the
     // post. The pose, sight and all pulses share the resulting exit plane.
@@ -1542,6 +1551,7 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     c.aim={x:m.x+range*u,y:m.y-Math.tan(c.pitch)*range,z:m.z+range*v};
     const l=c.beat.range;
     c.preview=upperTrace(c,m,l*u*Math.cos(c.pitch),-l*Math.sin(c.pitch),l*v*Math.cos(c.pitch));
+    if(c===swivelDeck&&c.preview)c.preview.blocked=c.preview.t*l<=range/Math.cos(c.pitch)-upperBody;
   }
   function upperFire(c,p,x,dt){
     const B=c.beat,weak=c===swivelDeck&&joints.some(j=>j.dead);
@@ -1550,9 +1560,15 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
       go('rest');c.warn=0;c.left=0;c.aim=c.preview=null;return;
     }
     c.t+=dt;
-    if(c.mode==='rest'&&c.t>=B.rest+(weak?.42:0)){go('tell');sound('iceTap')}
     if(c.mode==='rest'||c.mode==='tell'){
-      if(c.t>=B.tell&&c.aim){
+      const tracking=c.mode==='tell',ready=tracking||c.t>=B.rest+(weak?.42:0);
+      const commit=tracking&&c.t>=B.tell&&c.aim;
+      if(c===swivelDeck&&ready&&(swivelObscured(c,p,x)||commit&&c.preview?.blocked)){
+        if(tracking){go('rest');c.warn=0;c.aim=c.preview=null}
+        train(c,p,x,dt);return;
+      }
+      if(!tracking&&ready){go('tell');sound('iceTap')}
+      if(commit){
         go('lock');c.warn=1;sound('iceTap');note('cannon '+c.id+' lock');return;
       }
       train(c,p,x,dt);c.warn=c.mode==='tell'?clamp(c.t/B.tell):0;
@@ -1640,7 +1656,7 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     const c=s.c,l=Math.min(s.speed*dt,c.beat.range-s.far);
     const dx=l*s.dx,dy=l*s.dy,dz=l*s.dz,h=upperTrace(c,s,dx,dy,dz);
     const X=s.x-x,Y=s.y-p.y-.62,Z=s.z-p.z,k=X*s.dx+Y*s.dy+Z*s.dz;
-    const disc=k*k-X*X-Y*Y-Z*Z+.72*.72;
+    const disc=k*k-X*X-Y*Y-Z*Z+upperBody*upperBody;
     const body=disc>=0&&k<=Math.sqrt(disc)?Math.max(0,-k-Math.sqrt(disc)):Infinity;
     const player=body<=l&&body<(h?.t??Infinity)*l;
     const d=player?body:h?h.t*l:l;
