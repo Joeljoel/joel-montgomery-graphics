@@ -10,7 +10,9 @@
   <meta property="og:description" content="An upcoming 3D action platformer by Joel Montgomery.">
   <meta property="og:image" content="https://joelmontgomery.graphics/joelbot-coming-soon/assets/hero.webp">
   <title>Joelbot — Coming Soon</title>
-  <link rel="icon" href="assets/icon.png" type="image/png">
+  <link rel="icon" href="assets/icon.png?v=standard" type="image/png">
+  <link rel="icon" href="assets/favicon.svg?v=standard" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="assets/icon.png?v=standard" sizes="180x180">
   <link rel="stylesheet" href="style.css">
   <script src="gallery.js" defer></script>
 </head>
@@ -18,19 +20,18 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="hero">
   <div class="hero-art"><img src="assets/hero.webp" alt="Joelbot sails through the air over a waterslide at Splash Heights" width="2400" height="775" fetchpriority="high"></div>
-  <div class="hero-copy">
-    <h1><img src="assets/joelbot-logo.svg" alt="Joelbot" width="2112" height="396"></h1>
+  <h1><img src="assets/joelbot-logo.svg" alt="Joelbot" width="2112" height="396"></h1>
+</header>
+<div class="hero-copy">
     <p class="release">Coming 2027</p>
     <p class="description">Spin, dive and rocket your way through colourful themed lands, from twisting waterslides to towering boss battles, in this playful 3D action platformer.</p>
-  </div>
-</header>
+</div>
 <main id="main">
   <div class="wrap park">
     <section class="welcome" aria-labelledby="welcome-title">
       <div class="welcome-copy">
         <h2 id="welcome-title">Welcome to Splash Heights</h2>
         <p>Joelbot’s first stop is a waterpark tucked between towering canyon walls, full of attractions to explore.</p>
-        <button id="motion-toggle" type="button" hidden>Pause animations</button>
       </div>
       <video class="loop" aria-label="Joelbot boosts over the fountain with Splash Heights spread out below him" src="assets/park-reveal.mp4" poster="assets/shot-01.webp" width="800" height="450" muted loop playsinline preload="none"></video>
     </section>

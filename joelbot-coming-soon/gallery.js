@@ -33,31 +33,45 @@
 
 (() => {
   const videos = [...document.querySelectorAll("video.loop")];
-  const toggle = document.getElementById("motion-toggle");
-  if (!videos.length || !toggle) return;
+  if (!videos.length) return;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let enabled = !reduced.matches;
   const visible = new Set();
+  const choices = new Map();
   const sync = () => {
-    toggle.textContent = enabled ? "Pause animations" : "Play animations";
     for (const video of videos) {
+      const enabled = choices.get(video) ?? !reduced.matches;
+      video.setAttribute("aria-pressed", String(enabled));
       if (enabled && !document.hidden && visible.has(video)) {
         video.muted = true;
         video.play().catch(() => { video.controls = true; });
       } else video.pause();
     }
   };
-  toggle.hidden = false;
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
-      if(entry.isIntersecting) visible.add(entry.target);
+      if (entry.isIntersecting) visible.add(entry.target);
       else visible.delete(entry.target);
     }
     sync();
   }, {threshold: .15});
-  videos.forEach(video => observer.observe(video));
-  toggle.addEventListener("click", () => { enabled = !enabled; sync(); });
-  reduced.addEventListener("change", event => { enabled = !event.matches; sync(); });
+  videos.forEach(video => {
+    video.tabIndex = 0;
+    video.setAttribute("role", "button");
+    video.setAttribute("aria-label", "Play or pause: " + video.getAttribute("aria-label"));
+    const toggle = () => {
+      choices.set(video, !(choices.get(video) ?? !reduced.matches));
+      sync();
+    };
+    video.addEventListener("click", () => { if (!video.controls) toggle(); });
+    video.addEventListener("keydown", event => {
+      if (!video.controls && (event.key === " " || event.key === "Enter")) {
+        event.preventDefault();
+        toggle();
+      }
+    });
+    observer.observe(video);
+  });
+  reduced.addEventListener("change", () => { choices.clear(); sync(); });
   document.addEventListener("visibilitychange", sync);
   sync();
 })();
