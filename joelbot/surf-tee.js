@@ -1,4 +1,4 @@
-import {parkAsset} from './park-assets.js?v=0.1565.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1566.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 let kit;

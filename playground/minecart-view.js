@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {endingView} from './canyon-crash-view.js?v=1';
-import {sector,sectorSize,entrance,wagon,bandit,passenger} from './minecart-geometry.js?v=0.1565.0-dev&crash=1';
+import {sector,sectorSize,entrance,wagon,bandit,passenger} from './minecart-geometry.js?v=0.1566.0-dev&crash=1';
 
 function finish(){
   return [new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),

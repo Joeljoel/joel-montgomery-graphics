@@ -1,13 +1,14 @@
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,bake} from './models.js?v=0.1565.0-dev';
+import {group,box,rod,bake} from './models.js?v=0.1566.0-dev';
 
-import {parkAsset} from './park-assets.js?v=0.1565.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1566.0-dev';
 
 // The boardwalk owns the shared cedar finish for the three new frames.
 // Authored pivot at the hotel sill. live already carries the greybox X origin.
 export function canyonTown(live,d){
   const {x,y,z,solids}=d.canyon.town;
   const wood=joinery(live,d);
+  souvenirFront(live);
   let mounted=false;
   return parkAsset('CanyonBoardwalk',asset=>{
     asset.position.set(x,y,z);
@@ -24,6 +25,47 @@ export function canyonTown(live,d){
     // dirt fan playable in that case, with no invisible shop walls.
     for(const b of solids)b.broken=!mounted;
   });
+}
+
+// Authored storefront and upper storey in the stand's own frame. Bandanas,
+// toys, hats and both hinge groups stay live. Check everything first: a missing
+// or misfitting file leaves the complete procedural shop and loft in place.
+const SOUVENIRS_REVISION='278d684111df';
+function souvenirFront(live){
+  const stand=live.getObjectByName('Canyon souvenirs'),loft=live.getObjectByName('Souvenirs loft');
+  const fixed=stand?.getObjectByName('Souvenirs fixed shell');
+  const hinges=['left','right'].map(side=>stand?.getObjectByName('Souvenirs hinge '+side));
+  if(!loft||!fixed||hinges.some(o=>!o))return;
+  return parkAsset('CanyonSouvenirs',asset=>{
+    const shell=asset.getObjectByName('Shopfront');
+    const leaves=['SwingLeft','SwingRight'].map(name=>asset.getObjectByName(name));
+    if(!shell||leaves.some(o=>!o))throw Error('Souvenirs asset roots missing');
+    let meshes=0,triangles=0;
+    asset.traverse(o=>{
+      if(!o.isMesh)return;
+      if(!o.material?.isMeshStandardMaterial)throw Error('Souvenirs requires PBR material');
+      meshes++;triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;
+    });
+    if(meshes>7||triangles>45000)throw Error('Souvenirs mesh budget');
+    // Same envelope as shop.wall, fascia, loft and crown in greybox.js.
+    const fit=new T.Box3().setFromObject(shell,true);
+    if(fit.min.x<-5.94||fit.max.x>5.94||fit.min.y<-.1||fit.max.y>9.07||fit.min.z<-4.66||fit.max.z>1.48)
+      throw Error('Souvenirs shell fit');
+    for(const [i,leaf] of leaves.entries()){
+      const s=i?1:-1,box=new T.Box3().setFromObject(leaf,true);
+      if(Math.hypot(leaf.position.x-s*1.945,leaf.position.y,leaf.position.z-.18)>.001||
+         box.min.y<.2||box.max.y>1.75||Math.min(s*box.min.x,s*box.max.x)<0||
+         Math.max(s*box.min.x,s*box.max.x)>2.05)throw Error('Souvenirs leaf pivot or sweep fit');
+    }
+    asset.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true});
+    // Commit in one step. Shared materials may already belong to the town.
+    const retire=o=>{o.removeFromParent();o.traverse(m=>{if(m.isMesh)m.geometry.dispose()})};
+    for(const [i,hinge] of hinges.entries()){
+      for(const old of hinge.children.slice())retire(old);
+      leaves[i].position.set(0,0,0);hinge.add(leaves[i]);
+    }
+    retire(fixed);retire(loft);stand.add(asset);
+  },SOUVENIRS_REVISION);
 }
 
 // Keep the shoot's lower set independent. The loft, like the other town

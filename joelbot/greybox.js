@@ -2708,6 +2708,9 @@ null].map((spot,i,spots)=>{
       // Returning to a checkpoint within a run uses reset(), not skip().
       const cleared=stop==='entry'?{}:{openingComplete:true,plazaDefeats:63};
       this.load(JSON.stringify({stop,pumps:0,...cleared,...state}));
+      // These starts are past the fill and spin-up. The Warden film and
+      // conduit can take over before another park tick runs.
+      if(state===fullGap)hydroTick(null,0,true);
     },
     resumeSave(){
       if(!testing)return;
@@ -5131,8 +5134,9 @@ null].map((spot,i,spots)=>{
       const a=W.angle+b.car*2*Math.PI/W.cars;
       const [x,z]=W.toWorld(W.r*Math.sin(a),3.02),h=W.y-W.r*Math.cos(a);
       const dx=x+origin-b.x,dz=z-b.z;
-      const riding=live&&!b.broken&&!carried&&d.aboard(p,b);
-      b.previousH=b.h;b.x=x+origin;b.z=z;b.h=h;b.broken=!live;
+      const riding=p&&live&&!b.broken&&!carried&&d.aboard(p,b);
+      b.previousH=p?b.h:h;b.x=x+origin;b.z=z;b.h=h;b.broken=!live;
+      if(!p)continue;
       const scoop=live&&!carried&&h<BANK+.21&&d.aboard(p,bank)&&b.contains(p.x,p.z)&&
         Math.hypot(p.x-W.board.x,p.z-W.board.z)<1.9&&Math.abs(b.x-W.board.x)<.38;
       if(riding||scoop){
@@ -5149,10 +5153,10 @@ null].map((spot,i,spots)=>{
       }
     }
   }
-  function hydroTick(p,dt){
+  function hydroTick(p,dt,settled=false){
     const H=canopy.hydro,Tb=H.turbine,W=H.wheel;H.q=canopy.fill>=1?clamp((canopy.river.surface-H.lip)/.6):0;
-    Tb.speed+=(H.q-Tb.speed)*Math.min(1,dt/1.4);if(Tb.speed<.002&&!H.q)Tb.speed=0;Tb.spin+=dt*Tb.speed*3.2;
-    const drive=Tb.speed>.8?Tb.speed:0;W.speed+=(drive-W.speed)*Math.min(1,dt/2.6);if(W.speed<.002&&!drive)W.speed=0;
+    Tb.speed+=(H.q-Tb.speed)*(settled?1:Math.min(1,dt/1.4));if(Tb.speed<.002&&!H.q)Tb.speed=0;Tb.spin+=dt*Tb.speed*3.2;
+    const drive=Tb.speed>.8?Tb.speed:0;W.speed+=(drive-W.speed)*(settled?1:Math.min(1,dt/2.6));if(W.speed<.002&&!drive)W.speed=0;
     // The original Sun Wheel motion (lands.js): slow through each car position, never stopping while driven.
     const pitch=2*Math.PI/W.cars;W.turn=(W.turn+dt/W.period*W.speed)%W.cars;W.angle=-pitch*(W.turn-.87*Math.sin(2*Math.PI*W.turn)/(2*Math.PI));
     rideWheel(W,p);

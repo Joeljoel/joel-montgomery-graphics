@@ -188,7 +188,7 @@ export async function parkAsset(name, install, revision){
     gltf??=await loader.loadAsync(url.href);
     const {scene}=gltf;
     if(gardenAtlasNames[name])await shareGardenAtlas(name,gltf);
-    if(name==='CanyonBoardwalk'||name==='CanyonGallery'||name==='OreTram')await shareCanyonSources(gltf);
+    if(name==='CanyonBoardwalk'||name==='CanyonGallery'||name==='CanyonSouvenirs'||name==='OreTram')await shareCanyonSources(gltf);
     // Let requests/decode overlap construction, but never install into a partial park.
     if(globalThis.__parkBuildGate)await globalThis.__parkBuildGate;
     mark(name,'fetch+decode',request);

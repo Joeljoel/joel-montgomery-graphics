@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {indexStaticStone,indexSmallFixed} from './exact-static-index.js?v=0.1565.0-dev';
+import {indexStaticStone,indexSmallFixed} from './exact-static-index.js?v=0.1566.0-dev';
 
 // Arched double timber gate and its stone surround, between the training arena
 // and the ticket lane. All sizes come from tutorialGate(), like the collision.

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.1565.0-dev';
+import {group,part} from './models.js?v=0.1566.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 
 // One fitted sandstone face behind Splash Sips and the Restoration Status board. It runs from the

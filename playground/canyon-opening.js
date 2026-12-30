@@ -1,7 +1,7 @@
 // Canyon Passage, picture cut. All marks are seconds after the completion
 // board clears. The stage lives at the original Summit pad, +Z to the shop.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,ball,rod,bake,patrol} from './models.js?v=0.1565.0-dev';
+import {group,part,box,ball,rod,bake,patrol} from './models.js?v=0.1566.0-dev';
 import {createCanyonCowboyProps} from './canyon-cowboy-props.js';
 
 const PI=Math.PI, V=T.Vector3, lerp=T.MathUtils.lerp;
@@ -179,6 +179,10 @@ function souvenirStand(live,d){
     part(trim,geo,cream,x,y,.644).rotation.z=-.019*k;
   }
   const fixed=bake(trim);fixed.material.shininess=7;
+  // canyon-town.js swaps in the authored shell and leaf skins. The hinge
+  // groups below keep their transforms and choreography either way.
+  fixed.name='Souvenirs fixed shell';
+  for(const {door,s} of doors)door.name='Souvenirs hinge '+(s<0?'left':'right');
   function pose(time){
     const u=time-.48;
     const jostle=pulse(u,5.44,5.59,5.94)+pulse(u,6.08,6.2,6.62)+pulse(u,8,8.09,8.3);
