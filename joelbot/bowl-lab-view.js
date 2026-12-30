@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {box} from './models.js?v=0.1566.0-dev';
+import {box} from './models.js?v=0.1567.0-dev';
 
 export function bowlLabView(scene,lab,installation=null){
   const work=bowlLabViewSteps(scene,lab,installation);

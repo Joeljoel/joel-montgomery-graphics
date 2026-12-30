@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1566.0-dev';
+const buildVersion='0.1567.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -4767,6 +4767,7 @@ function startTest(id){
   greybox.active=false; // Entering a new fixture is not a defeat.
   health=maxHealth;
   reset('greybox',djTest);
+  if(id==='canyon-intro')return; // Keep the Canyon checkpoint pose.
   angle=targetAngle=greybox.placeTestStart(player);
   if(id==='dj-final'&&greybox.club.devFinalBlow(player)){
     angle=targetAngle=greybox.club.site.angle;pitch=targetPitch=.1;
@@ -5395,7 +5396,11 @@ function resumeCanyonIntro(){
      !(greybox.aboard(player,greybox.orange.pad)||greybox.aboard(player,greybox.canyon.ground)))return false;
   warmCanyonTitle();cancelPulse(true);clearTouches();padStop();endLook();
   physicalKeys.clear();keys.clear();mouseSpin=false;jumpBuffer=0;
-  canyonAward=finale.resumeCanyon();
+  if(greybox.parkSave.testing==='canyon-intro'){
+    // The checkpoint already owns the landing. Arm the normal reveal at black.
+    canyonAward=finale.start({canyonReveal:true},()=>{});
+    if(canyonAward)finale.touchdown();
+  }else canyonAward=finale.resumeCanyon();
   return canyonAward;
 }
 // Only the live grant arms this clock. Keep the outfit ceremony independent.
@@ -7238,7 +7243,8 @@ if(devAccess){
   globalThis.joelDev?.mount();
   // Preserve the opt-in semantics of automatic test starts on old bookmarks.
   if(params.get('dev')==='1'&&demo===greybox){
-    if(params.get('djfinal')==='1')startTest('dj-final');
+    if(params.get('canyonintro')==='1')startTest('canyon-intro');
+    else if(params.get('djfinal')==='1')startTest('dj-final');
     else if(params.get('dj')==='1')startTest('dj');
     else if(params.get('club')==='1')startTest('club');
   }

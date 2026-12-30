@@ -1,13 +1,13 @@
 // Effects and fixtures for the wide-terrace Warden ascent (?summitlayout=wide only). Reads summit-ascent-wide.js, never
 // changes it. summit-ascent-view.js still draws ?summitlayout=ascent.
-import {wrappedBeam} from './summit-climb-wide-view.js?v=0.1566.0-dev';
+import {wrappedBeam} from './summit-climb-wide-view.js?v=0.1567.0-dev';
 import {upperWorks} from './summit-upper-view.js?v=0.1513.0-dev';
 import {railCannon,baffle} from './summit-rail-view.js?v=0.1513.0-dev';
 import {createCannon} from './summit-cannon-art.js?v=0.1338.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {roofBottles,contactor,shoulderValves,tieRods,lockingDogs,seizedCoupling,reliefValve,sightBubbles,bubblesPerPane} from './summit-rooftop-fixtures.js?v=0.1513.0-dev';
 import {summitRooftopView,roomImpulse} from './summit-rooftop-view.js?v=0.1513.0-dev';
-import {group,part,ball,box,rod,ring,bake} from './models.js?v=0.1566.0-dev';
+import {group,part,ball,box,rod,ring,bake} from './models.js?v=0.1567.0-dev';
 import {summitFinaleView} from './summit-finale-wide-view.js?v=0.1513.0-dev';
 import {summitVault} from './summit-vault-wide.js?v=0.1290.0-dev';
 import {summitEscapeView} from './summit-escape-wide-view.js?v=0.1441.0-dev';

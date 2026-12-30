@@ -280,6 +280,15 @@ body.finale :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#la
       start(stats,onContinue){
         if(phase!=='idle')return false;
         if(!ui)build();
+        // Jump To starts at the opaque sample before wind and the clear hold.
+        if(stats.canyonReveal){
+          phase='leave';t=age=0;out=BLACK;view.fromCheer=0;
+          put(ui.canvas,'opacity','0');put(ui.board,'opacity','0');
+          ui.go.hidden=true;ui.said.textContent='';
+          ui.root.classList.add('leaving');ui.root.style.setProperty('--black','1');
+          document.body.classList.add('finale');ui.root.hidden=false;
+          onContinue();return true;
+        }
         phase='show';t=age=out=armed=0;hooks={onContinue};done=new Set();bits.length=0;
         rows=ROWS.map(r=>{
           const {got,total}=stats[r.id],full=total>0&&got>=total;

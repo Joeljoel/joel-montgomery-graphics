@@ -2031,6 +2031,7 @@ null].map((spot,i,spots)=>{
     club:['hub',{openingComplete:true,plazaDefeats:63},null,shop.row[2].angle],
     dj:['hub',{openingComplete:true,plazaDefeats:63},null,shop.row[2].angle],
     'dj-final':['hub',{openingComplete:true,plazaDefeats:63},null,shop.row[2].angle],
+    'canyon-intro':['canyon',{...fullGap,splashComplete:true,canyonVisited:true}],
     orange:['bank',fullGap,[-33,40.56,-102.25],Math.PI/2],
     entrance:['entry',{}],plaza:['hub',{plazaDefeats:0,plazaGroups:0,plazaRoster:3}],
     staff:['hub',{},[-87,8,1]],rafts:['meadow',{},[-116.5,12,-21.6]],
@@ -2710,7 +2711,7 @@ null].map((spot,i,spots)=>{
       this.load(JSON.stringify({stop,pumps:0,...cleared,...state}));
       // These starts are past the fill and spin-up. The Warden film and
       // conduit can take over before another park tick runs.
-      if(state===fullGap)hydroTick(null,0,true);
+      if(state.pumps===2)hydroTick(null,0,true);
     },
     resumeSave(){
       if(!testing)return;

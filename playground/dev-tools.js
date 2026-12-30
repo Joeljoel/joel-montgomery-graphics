@@ -24,6 +24,7 @@ const groups=[
   ['Legacy camera comparison','Original camera behavior',normal+'&camera=legacy'],
   ['Summit Warden wide terraces','Unsaved checkpoint on the regular wide layout',normal+'&summitlayout=wide&menu=0'],
   ['Summit Warden · Final blow','Unsaved final attack checkpoint; land the hit to start the cutscene',normal+'&summitlayout=wide&menu=0&wardenfinal=1'],
+  ['Canyon Passage · Intro cutscene','Unsaved arrival checkpoint',normal+'&canyonintro=1&menu=0'],
   ['Secret disco · Entrance','Unsaved storefront checkpoint; enter the lift to reach the optional boss',normal+'&club=1&menu=0'],
   ['Secret disco · Final blow','Unsaved last hit',normal+'&djfinal=1&menu=0'],
   ['Secret disco · Before DJ fight','Unsaved checkpoint inside the club, before the encounter begins',normal+'&dj=1&menu=0'],
