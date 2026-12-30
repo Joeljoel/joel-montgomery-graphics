@@ -1,10 +1,11 @@
-import {compactSettledDivide,compactClippedStone} from './exact-static-index.js?v=0.1573.0-dev';
+import {compactSettledDivide,compactClippedStone} from './exact-static-index.js?v=0.1574.0-dev';
 import {staticSpatialBatchSliced,retireSpatialBatch,measuredCell} from './spatial-batch.js?v=0.1494.0-dev';
 import {formedDivide as proof} from './divide-rain-mask.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1573.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1574.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
+import {rockShadows} from './terrain-shadow-art.js?v=0.1574.0-dev';
 
 // The relocated tutorial arena now occupies the old rear crag. Clip the
 // imported Divide and its foliage at the same north-side gate plane as the
@@ -104,6 +105,7 @@ export function replaceRainRock(ridge,splash,original,material,hold){
     // Assign metadata before creating cells, as in the other exact static batches.
     const shape={unchangedFaces:keep.length/3,retiredFaces:proof.remove,newFaces:sculpt.index.count/3,boundaryEdges:proof.edges};
     return highDesert(ridge).catch(error=>console.warn('Keep original high mesa',error)).then(()=>{
+      if(ridge.parent?.parent)rockShadows(ridge.parent,ridge.parent.parent,[ridge],'Divide lower rock');
       void staticSpatialBatchSliced(ridge,24,'DivideRainSide partition').then(async root=>{ridge.userData.divideShape=shape;await compactSettledDivide(ridge,root);if(root?.spatialSource===ridge)for(const cell of root.children)measuredCell(cell,true)});
     });
   },'0.491.0-dev');
@@ -170,6 +172,7 @@ async function highDesert(ridge){
       live.add(kit);
       spurs.removeFromParent();spurs.geometry.dispose();
       backup.removeFromParent();backup.geometry.dispose();
+      rockShadows(kit,live,[mesa,saddle],'High Desert lower rock');
       void staticSpatialBatchSliced(saddle,32,'High Desert return');
     }
     ridge.geometry=retained;original.dispose();

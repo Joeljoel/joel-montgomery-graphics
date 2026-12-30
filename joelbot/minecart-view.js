@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {endingView} from './canyon-crash-view.js?v=2';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon} from './minecart-geometry.js?v=0.1573.0-dev&crash=1';
+import {sector,sectorSize,entrance,wagon} from './minecart-geometry.js?v=0.1574.0-dev&crash=1';
 
 function finish(){
   return [new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),

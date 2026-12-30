@@ -1,6 +1,6 @@
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.1573.0-dev';
+import {group,part} from './models.js?v=0.1574.0-dev';
 
 // North lookout: planting stays behind the timber rails and on the
 // retaining face, leaving both the end of the spur and route C clear.

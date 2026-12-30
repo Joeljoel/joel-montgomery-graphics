@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {staticInstanceBatch} from './spatial-batch.js?v=0.1494.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
 
 // One vertex-coloured draw per serving. The two partial servings share
 // the same grip point, so a bite never makes the remaining food jump.
@@ -110,7 +111,18 @@ export function snackArt(root){
       bins=new T.Group();bins.name='Park litter bin visibility';scene.add(bins);
       const source=new T.InstancedMesh(geometry('bin',0),mat,s.bins.length);
       s.bins.forEach((b,i)=>source.setMatrixAt(i,new T.Matrix4().makeTranslation(b.x,b.y,b.z)));
-      source.name='Park litter bins';bins.add(source);
+      source.name='Park litter bins';source.receiveShadow=true;bins.add(source);
+      // Depth cells follow the same wrapper as either visible instance
+      // representation. Reuse one low-sided profile inside the ribbed
+      // body, with the opening and recessed liner left in the silhouette.
+      const shade=sceneryShadows(bins),matrix=new T.Matrix4();
+      const barrel=new T.LatheGeometry([
+        [.248,0],[.275,.86],[.309,.90],[.283,1.052],
+        [.196,1.052],[.172,.98],[.161,.87],[0,.87]
+      ].map(([r,y])=>new T.Vector2(r,y)),8);
+      for(const {x,y,z} of s.bins)
+        shade.mesh(barrel,matrix.makeTranslation(x,y,z),'Park litter bins');
+      shade.build();
       // The wrapper preserves the original gameplay visibility; the exact
       // static chooser may then select intact or spatial instance batches.
       staticInstanceBatch(source,24);

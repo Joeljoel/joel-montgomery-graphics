@@ -1,0 +1,159 @@
+import * as T from './vendor/three.module.min.js';
+import {sunDirection} from './lighting.js';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
+
+// Park-local footprints on the route past the return, Canyon Passage and
+// the entrance. Use the existing sun's ground projection at y=8.
+const rockFootprints=[[-112,-80,42,74],[-80,-32,49,81],[-26,20,56,91]];
+const rockBase=7,rockCeiling=31,rockCell=24,rockBudget=1100;
+
+function trimHeight(polygon,height,upper){
+  const kept=[];
+  for(let i=0;i<polygon.length;i++){
+    const a=polygon[i],b=polygon[(i+1)%polygon.length];
+    const inside=upper?a.y<=height:a.y>=height;
+    const next=upper?b.y<=height:b.y>=height;
+    if(inside)kept.push(a);
+    if(inside!==next)kept.push(a.clone().lerp(b,(height-a.y)/(b.y-a.y)));
+  }
+  return kept;
+}
+
+export function rockShadows(owner,park,meshes,family,socket){
+  const shade=sceneryShadows(owner),cells=new Map();
+  park.updateWorldMatrix(true,false);
+  owner.updateWorldMatrix(true,false);
+  const parkFromWorld=park.matrixWorld.clone().invert();
+  const sun=sunDirection.clone().transformDirection(parkFromWorld);
+  const groundX=-sun.x/sun.y,groundZ=-sun.z/sun.y;
+  const ownerFromPark=owner.matrixWorld.clone().invert().multiply(park.matrixWorld);
+  const triangle=Array.from({length:3},()=>new T.Vector3());
+  function face(a,b,c){
+    const x=(a.x+b.x+c.x)/3,y=(a.y+b.y+c.y)/3,z=(a.z+b.z+c.z)/3;
+    
+    const x0=Math.min(a.x+groundX*(a.y-8),b.x+groundX*(b.y-8),c.x+groundX*(c.y-8)),
+      x1=Math.max(a.x+groundX*(a.y-8),b.x+groundX*(b.y-8),c.x+groundX*(c.y-8)),
+      z0=Math.min(a.z+groundZ*(a.y-8),b.z+groundZ*(b.y-8),c.z+groundZ*(c.y-8)),
+      z1=Math.max(a.z+groundZ*(a.y-8),b.z+groundZ*(b.y-8),c.z+groundZ*(c.y-8));
+    if(!rockFootprints.some(([l,r,n,s])=>x1>=l-2&&x0<=r+2&&z1>=n-2&&z0<=s+2))return;
+    const by=b.y-a.y,cy=c.y-a.y;
+    const area=Math.abs((b.x-a.x+groundX*by)*(c.z-a.z+groundZ*cy)-
+      (c.x-a.x+groundX*cy)*(b.z-a.z+groundZ*by));
+    if(area<1e-8)return;
+    const i=Math.floor(x/rockCell),j=Math.floor(z/rockCell),key=i+','+j;
+    if(!cells.has(key))cells.set(key,{x:(i+.5)*rockCell,z:(j+.5)*rockCell,faces:[]});
+    cells.get(key).faces.push({area,xyz:[a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z]});
+  }
+  for(const mesh of meshes){
+    const g=mesh.geometry,p=g.attributes.position,index=g.index;
+    mesh.updateWorldMatrix(true,false);
+    const matrix=parkFromWorld.clone().multiply(mesh.matrixWorld);
+    const {start,count}=g.drawRange,end=Math.min(start+count,index?.count??p.count);
+    for(let i=start;i+2<end;i+=3){
+      for(let j=0;j<3;j++)triangle[j].fromBufferAttribute(p,index?index.getX(i+j):i+j).applyMatrix4(matrix);
+      const [a,b,c]=triangle;
+      const low=Math.min(a.y,b.y,c.y),high=Math.max(a.y,b.y,c.y);
+      if(low>rockCeiling||high<rockBase)continue;
+      let poly=triangle;
+      if(high>rockCeiling)poly=trimHeight(poly,rockCeiling,true);
+      if(low<rockBase)poly=trimHeight(poly,rockBase,false);
+      for(let j=1;j<poly.length-1;j++)face(poly[0],poly[j],poly[j+1]);
+    }
+  }
+  if(!cells.size)return;
+  // Cluster vertices globally, independently of depth-cell ownership. This
+  // simplifies a continuous surface rather than removing individual faces,
+  // so shared edges remain connected and don't cast detached triangle specks.
+  // Coarsen the grid as one unit if any cell needs a tighter triangle budget.
+  function cluster(step){
+    const result=new Map();
+    for(const [key,{x,z,faces}] of cells){
+      const seen=new Set(),triangles=[];
+      for(const {xyz:v} of faces){
+        const corners=[];
+        for(let i=0;i<9;i+=3)corners.push([Math.round(v[i]/step),Math.round(v[i+1]/step),Math.round(v[i+2]/step)]);
+        const ids=corners.map(q=>q.join(','));
+        if(new Set(ids).size!==3)continue;
+        const [a,b,c]=corners,ab=b.map((n,i)=>n-a[i]),ac=c.map((n,i)=>n-a[i]);
+        if(ab[1]*ac[2]===ab[2]*ac[1]&&ab[2]*ac[0]===ab[0]*ac[2]&&ab[0]*ac[1]===ab[1]*ac[0])continue;
+        const id=ids.sort().join(';');if(seen.has(id))continue;seen.add(id);
+        triangles.push(corners.flat().map(n=>n*step));
+      }
+      if(triangles.length)result.set(key,{x,z,triangles});
+    }
+    return result;
+  }
+  let packed;
+  for(const step of [.5,.7,.9,1.15,1.5,2,2.6,3.4,4.5]){
+    packed=cluster(step);
+    if([...packed.values()].every(c=>c.triangles.length<=rockBudget))break;
+  }
+  const anchor=new T.Vector3(),point=new T.Vector3(),matrix=new T.Matrix4();
+  for(const {x,z,triangles} of packed.values()){
+    anchor.set(x,0,z).applyMatrix4(ownerFromPark);
+    const xyz=[];
+    for(const vertices of triangles){
+      for(let i=0;i<9;i+=3){
+        point.fromArray(vertices,i).applyMatrix4(ownerFromPark).sub(anchor);
+        xyz.push(point.x,point.y,point.z);
+      }
+    }
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+    shade.mesh(geometry,matrix.makeTranslation(anchor.x,anchor.y,anchor.z),family);
+  }
+  const root=shade.build();
+  if(socket&&root.children.length){
+    // Keep the full socket pocket clear in depth at every gate state.
+    // The visible material retains its original camera-dependent opening.
+    const depth=root.children[0].customDepthMaterial.clone();
+    depth.customProgramCacheKey=()=> 'monument-socket-depth';
+    depth.onBeforeCompile=shader=>{
+      shader.uniforms.westSocket=socket;
+      shader.vertexShader='varying vec3 rockWorld;\n'+shader.vertexShader.replace(
+        '#include <project_vertex>','#include <project_vertex>\nrockWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+      shader.fragmentShader='varying vec3 rockWorld; uniform vec4 westSocket;\n'+shader.fragmentShader.replace(
+        '#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+        vec3 drift=rockWorld-westSocket.xyz;
+        if(drift.x < -4.0 && drift.x > -20.0 && abs(drift.z)<4.3 &&
+           drift.y > -2.8 && drift.y < 6.5) discard;`);
+    };
+    for(const cell of root.children)cell.customDepthMaterial=depth;
+  }
+  return root;
+}
+
+export function reedwaterCrownShadows(root){
+  const shade=sceneryShadows(root),inverse=new T.Matrix4(),matrix=new T.Matrix4();
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),center=new T.Vector3();
+  root.updateWorldMatrix(true,true);
+  inverse.copy(root.matrixWorld).invert();
+  let lobes=0;
+  for(const [name,limit] of [['Canopy_east',12],['Canopy_west',12],['Canopy_feed_fig',8],['Canopy_feed_rim',6]]){
+    const mesh=root.getObjectByName(name);
+    if(!mesh?.isMesh||mesh.castShadow)continue;
+    const {index,attributes:{position:p}}=mesh.geometry,patches=new Map();
+    matrix.multiplyMatrices(inverse,mesh.matrixWorld);
+    const vertex=(v,i)=>v.fromBufferAttribute(p,index?index.getX(i):i).applyMatrix4(matrix);
+    for(let i=0,n=index?.count??p.count;i+2<n;i+=3){
+      vertex(a,i);vertex(b,i+1);vertex(c,i+2);
+      const area=Math.abs((b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z))*.5;
+      if(area<.001)continue;
+      center.copy(a).add(b).add(c).multiplyScalar(1/3);
+      const key=Math.floor(center.x/7)+','+Math.floor(center.z/7);
+      if(!patches.has(key))patches.set(key,{area:0,sum:new T.Vector3(),bounds:new T.Box3()});
+      const patch=patches.get(key);
+      patch.area+=area;patch.sum.addScaledVector(center,area);patch.bounds.expandByPoint(center);
+    }
+    const dense=[...patches.values()].filter(p=>p.area>=1.4).sort((a,b)=>b.area-a.area);
+    for(const {area,sum,bounds} of dense.slice(0,limit)){
+      bounds.getSize(a);
+      if(a.x<1.4||a.z<1.4)continue;
+      center.copy(sum).divideScalar(area);
+      shade.lobe(center.x,center.y,center.z,Math.min(2.8,a.x*.42),
+        T.MathUtils.clamp(a.y*.32,.45,1.25),Math.min(2.8,a.z*.42),'Reedwater tree crowns',.4);
+      lobes++;
+    }
+  }
+  if(lobes)return shade.build();
+}

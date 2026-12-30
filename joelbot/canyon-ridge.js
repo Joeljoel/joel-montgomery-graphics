@@ -1,8 +1,9 @@
 import {stoneSkin,ROCK} from './splash-sandstone.js?v=0.1513.0-dev';
 import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1494.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1573.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1574.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1573.0-dev';
+import {part} from './models.js?v=0.1574.0-dev';
+import {rockShadows} from './terrain-shadow-art.js?v=0.1574.0-dev';
 
 const stone=new T.MeshStandardMaterial({vertexColors:true,flatShading:false,roughness:.94,metalness:0});
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -546,6 +547,7 @@ export function canyonRidge(parent,d){
       for(const m of retiring)m.visible=false;
       provisional.removeFromParent();
       provisional.traverse(m=>{if(m.isMesh)m.geometry.dispose()});
+      rockShadows(asset,parent,[...cliffs.slice(0,4),cliffs[5]],'Monument lower cliffs',d.mine.socket);
       for(const m of cliffs.slice(0,2))void staticSpatialBatchSliced(m,40,'Watershed partition');
     }
     parent.addEventListener('ore-ready',settle);

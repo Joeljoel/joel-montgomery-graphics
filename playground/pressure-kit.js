@@ -1,7 +1,11 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1573.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1574.0-dev';
 import {drainGrate} from './drain-grate.js?v=0.1101.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
+
+const movingDepth={Column:'Alloy',Table:'Coating',Press:'Coating',Ram:'Coating'};
+const staticDepth={Tower:'Alloy',Intake:'Coating'};
 
 // The exported parts are in local pivot space. Reuse the room's existing
 // animation anchors and batch by optical finish, never by individual bolt.
@@ -21,6 +25,7 @@ export function pressureKit(room,finish){
       const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:asset+' build',phase:'install',start:stamp,end,ms:end-stamp});if(trace.events.length>600)trace.events.shift()}};
       const work=function*(){
       const display=new T.Group(),halfTurn=new T.Matrix4().makeRotationY(Math.PI);
+      const shade=asset==='PressureKit'?sceneryShadows(display):null,placement=new T.Matrix4();
       display.name='Pressure machinery';
       kit.updateMatrixWorld(true);
       for(const [name,places] of modules){
@@ -69,12 +74,26 @@ export function pressureKit(room,finish){
             initialized=true;
           };
           update();
+          // Moving solids use the same instance buffer and bounds as the
+          // colour pass. Only rigid placements can enter the static cells.
+          if(shade){
+            batch.castShadow=movingDepth[name]===material.name;
+            if(staticDepth[name]===material.name)for(let i=0;i<places.length;i++){
+              batch.getMatrixAt(i,placement);
+              shade.mesh(geometry,placement,'Pressure fixed machinery');
+            }
+            if(name==='Foot'&&material.name==='Coating')for(const {anchor} of places){
+              const {x,y,z}=anchor.position;
+              shade.round(x,y+.16,z,2.32,2.32,.26,'Pressure fixed machinery',8);
+            }
+          }
           if(['Column','Table','Press','Ram','Drive'].includes(name))pendingSync.push(update);
           display.add(batch);
           yield;
         }
       }
       finish(display);
+      shade?.build();
       yield;
       for(const update of pendingSync)update();sync.push(...pendingSync);
       if(label)display.name=label;

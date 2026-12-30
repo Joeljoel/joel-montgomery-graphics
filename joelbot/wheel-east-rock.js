@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1573.0-dev';
+import {part} from './models.js?v=0.1574.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 
 // Sun Wheel east wall, turbine house to the Gap end, plaza floor to the planted rim.

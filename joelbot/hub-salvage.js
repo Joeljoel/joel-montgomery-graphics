@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {supportIndices} from './hub-salvage-support.js?v=0.905.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1573.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1574.0-dev';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {dressers} from './staff-crew.js?v=0.1517.0-dev&npc=1';
 
