@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1562.0-dev';
+const buildVersion='0.1565.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -7099,8 +7099,8 @@ function updateScore(elapsed){
   if(labOn){audioLab?.update(player,elapsed);return}
   const audio=globalThis.joelAudio;
   if(!audio?.score)return;
-  const west=demo?.greybox?demo.canyon.inside:!!(demo?.land&&player.z<demo.fence);
   const play=health&&!admission&&!demo?.opening?.playing&&!scout;
+  const west=demo?.greybox?(play?demo.canyon.musicAt(player):demo.canyon.inside):!!(demo?.land&&player.z<demo.fence);
   const riding=demo?.sliding||demo?.ride||demo?.wing?.ride||bowlLab?.ride;
   let scene='park',phase=0;
   if(!play)scene='quiet';

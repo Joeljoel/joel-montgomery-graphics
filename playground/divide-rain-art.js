@@ -1,9 +1,9 @@
-import {compactSettledDivide,compactClippedStone} from './exact-static-index.js?v=0.1562.0-dev';
+import {compactSettledDivide,compactClippedStone} from './exact-static-index.js?v=0.1565.0-dev';
 import {staticSpatialBatchSliced,retireSpatialBatch,measuredCell} from './spatial-batch.js?v=0.1494.0-dev';
 import {formedDivide as proof} from './divide-rain-mask.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1562.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1565.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 
 // The relocated tutorial arena now occupies the old rear crag. Clip the
@@ -166,6 +166,7 @@ async function highDesert(ridge){
       for(const m of [mesa,saddle]){
         m.material=sand;m.receiveShadow=true;m.castShadow=false;
       }
+      live.userData.fitWestSaddle?.(saddle);
       live.add(kit);
       spurs.removeFromParent();spurs.geometry.dispose();
       backup.removeFromParent();backup.geometry.dispose();

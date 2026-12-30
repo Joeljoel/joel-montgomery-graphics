@@ -3,7 +3,7 @@
 // round. canyon-gallery-view.js draws it, pop-star.js still chooses the hits.
 // Local metres: u along the counter, v out towards the player, y above grade.
 {
-  const SITE={x:-49.5,z:86,yaw:2.74};
+  const SITE={x:-88.198328,z:90.258221,yaw:2.32965205};
   // The reward is Joel's to tune. Its land id in the shared purse is the
   // receipt, so changing the amount never pays an old save again.
   const LAND='canyon-gallery',REWARD=12;

@@ -10,7 +10,7 @@ export function readLightingTrial(search) {
   const porch = query.get('lightingao') === '1';
   if (!tone && !environment && !porch) return null;
   const exposure = tone === T.AgXToneMapping ? .81 :
-    tone === T.ACESFilmicToneMapping ? .878 : 1;
+    tone === T.ACESFilmicToneMapping ? (environment ? .85 : .878) : 1;
   return {tone, exposure, environment, porch};
 }
 
@@ -86,12 +86,13 @@ export function createLightingTrial(renderer, options = lightingTrialOptions) {
       canyon: profile(3.90, .72, .32, 0xffce96, 0xb4cbec, 0xc19369, 0xffd1a3, .80),
       interior: profile(2.05, .56, .14, 0xffddba, 0xc0d4ee, 0x909da6, 0xd0d7df, .62)
     };
-    // ACES crushes low values, so its regions need more fill than AgX. Exposure
-    // stays put and the canyon's warm tints ease back to keep fill neutral.
+    // ACES crushes low values and turns lit orange towards yellow. Less sun and
+    // more hemisphere ease the contrast; less green and blue in the key and
+    // fill hold the park's warm paving, sand and timber. The hall stays cool.
     if (options.tone === T.ACESFilmicToneMapping) Object.assign(profiles, {
-      splash: profile(3.50, 1.08, .30, 0xffdfad, 0xb6e0ff, 0x94b29a, 0xffebcc, .93),
-      canyon: profile(3.65, 1.08, .32, 0xffd4a0, 0xbccfe8, 0xbd9f82, 0xffd9b4, .80),
-      interior: profile(2.25, .88, .20, 0xffddba, 0xc0d4ee, 0x909da6, 0xd0d7df, .70)
+      splash: profile(3.15, 1.28, .30, 0xffcfa5, 0xc8d8e8, 0xb4a88e, 0xffe2bc, .93),
+      canyon: profile(3.25, 1.42, .32, 0xffc292, 0xc8ccd8, 0xc49c78, 0xffd4aa, .80),
+      interior: profile(2.05, 1.22, .20, 0xffd8ae, 0xc4d4ea, 0x989c9e, 0xd0d7df, .70)
     });
     current = profile(base.sun, base.hemi, base.bounce, base.key, base.sky, base.ground, base.kicker);
     apply(current);

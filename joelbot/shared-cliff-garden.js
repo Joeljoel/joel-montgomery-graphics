@@ -1,6 +1,6 @@
 // Two read-only placements of the same authored cliff foliage kit.
 // Keep the original geometry pristine and material identities separate.
-import {parkAsset} from './park-assets.js?v=0.1562.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1565.0-dev';
 let model=null,requested=false;
 const waiters=[];
 function schedule(install){

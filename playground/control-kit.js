@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1562.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1565.0-dev';
 
 // One draw for all three readouts. The two inner lamps straddle the E prompt.
 function statusLamps(room,centers,w){

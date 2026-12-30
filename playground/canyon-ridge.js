@@ -1,8 +1,8 @@
 import {stoneSkin,ROCK} from './splash-sandstone.js?v=0.1513.0-dev';
 import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1494.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1562.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1565.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1562.0-dev';
+import {part} from './models.js?v=0.1565.0-dev';
 
 const stone=new T.MeshStandardMaterial({vertexColors:true,flatShading:false,roughness:.94,metalness:0});
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -467,6 +467,34 @@ function divide(parent,C,line,wet,rockParent=parent){
     new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.86,metalness:0}),rockParent.userData.driftMine);
 }
 
+// Same transverse shear as the survey. Transform the authored normals
+// by the inverse transpose, preserving split UV seams and smooth bedding.
+// The wet divide, adit and socket are all outside this operation.
+function extendReturn(mesh,C,course=false,vertices=null){
+  const g=mesh.geometry,{position:p,normal:n}=g.attributes;
+  const {nx,nz,across,reach}=C,N=new T.Vector3();
+  for(let i=0;i<p.count;i++){
+    if(vertices&&!vertices.has(i))continue;
+    const x=p.getX(i),z=p.getZ(i),v=across(x,z),r=reach(v);
+    // Monument Return runs U along the survey (~.10 repeats/m).
+    // Add three whole repeats over the two lengthened flanks, preserving
+    // phase at the ore end. WestRim uses a separate island layout.
+    if(course){
+      const uv=g.attributes.uv,u=uv.getX(i);
+      const run=(a,b)=>min(1,max(0,(u-a)/(b-a)));
+      uv.setX(i,u+1.72*run(1,2.65)+1.28*run(4.48,5.88));
+    }
+    if(!r)continue;
+    p.setXYZ(i,x+nx*r,p.getY(i),z+nz*r);
+    N.fromBufferAttribute(n,i);
+    const k=(N.x*nx+N.z*nz)*(reach(v+.01)-reach(v-.01))*50;
+    N.set(N.x-nz*k,N.y,N.z+nx*k).normalize();
+    n.setXYZ(i,N.x,N.y,N.z);
+  }
+  // Before first upload. Keep version zero for staticSpatialBatchSliced.
+  g.computeBoundingBox();g.computeBoundingSphere();
+}
+
 export function canyonRidge(parent,d){
   const C=d.canyon;
   const provisional=new T.Group();
@@ -474,7 +502,8 @@ export function canyonRidge(parent,d){
   parent.add(provisional);
   provisional.userData.driftMine=d.mine;
   divide(parent,C,C.north,true,provisional);
-  divide(parent,C,C.outer,false,provisional);
+  divide(parent,C,C.returnSurvey,false,provisional);
+  extendReturn(provisional.getObjectByName('Canyon return'),C);
   delete provisional.userData.driftMine;
   mineCliff(provisional);
   // The fronds stay on their original ledges. Wait for the timberwork
@@ -500,8 +529,17 @@ export function canyonRidge(parent,d){
         m.name=['Splash watershed','Canyon return','Mine • cross-bedded cut','Canyon gate shoulders','West skyline','Plaza gate garden'][i];
         m.receiveShadow=true;m.castShadow=false;
       });
+      extendReturn(cliffs[1],C,true);
+      extendReturn(cliffs[4],C);
       for(const cliff of cliffs.slice(0,2))socket(cliff,d.mine);
       parent.add(asset);
+      // HighDesert can settle on either side of the junction event.
+      // Only the last detached spur backs the expanded return. The other
+      // four belong to the ticket mountain, even where their spans overlap.
+      parent.userData.fitWestSaddle=mesh=>{
+        const ids=new Set(mesh.geometry.index.array.subarray(4760*3));
+        extendReturn(mesh,C,false,ids);
+      };
       parent.userData.canyonJunction=true;
       parent.dispatchEvent({type:'canyon-junction'});
       parent.getObjectByName('West rim fallback')?.removeFromParent();
@@ -738,8 +776,8 @@ function landingFan(parent,d){
   // Skip the tram and gate throat. Break the line behind the sign.
   for(const [i,t,w,h,plant] of [
     [0,.57,2.2,.81,1],[2,.28,2.6,1.2,-1],[3,.84,1.65,.51,1],[5,.39,1.7,.76,-1],
-    [15,.69,2.65,1.1,1],[16,.26,2.3,.86,-1],[16,.74,1.65,.54,1],
-    [17,.82,2.1,.96,-1],[18,.31,2.6,1.32,1],[18,.79,1.88,.62,-1],[20,.38,1.9,.82,1]
+    [15,.69,2.65,1.1,1],[16,.26,2.3,.86,-1],[16,.84,1.65,.54,1],
+    [17,.82,2.1,.96,-1],[18,.14,2.6,1.32,1],[18,.79,1.88,.62,-1],[20,.38,1.9,.82,1]
   ]){
     const [x,z]=fan[i],[X,Z]=fan[(i+1)%fan.length],a=Math.atan2(Z-z,X-x);
     const at=(u,v)=>[x+t*(X-x)+u*Math.cos(a)-v*Math.sin(a),z+t*(Z-z)+u*Math.sin(a)+v*Math.cos(a)];
@@ -790,6 +828,7 @@ function landingFan(parent,d){
   dryReturn((x,y,z,c)=>spurs.rock([x,y,z],c,1),spurs.I,0,west);
   west.finish(parent,'West rim fallback');
   spurs.finish(parent,'Sunset spurs');
+  for(const name of ['Sunset spurs','West rim fallback'])extendReturn(parent.getObjectByName(name),d.canyon);
 }
 
 export function canyonFloor(parent,d){

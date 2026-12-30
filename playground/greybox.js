@@ -2048,7 +2048,9 @@ null].map((spot,i,spots)=>{
     floats:['hub',fullGap,[5,8,SEAM+6]],bank:['bank',fullGap]
   };
   d.inPlaza=p=>inHub(p.x-origin,p.z)||inRecess(p.x-origin,p.z);
-  d.aboard=(p,b)=>(b.contains?b.contains(p.x,p.z):b.radius?Math.hypot(p.x-b.x,p.z-b.z)<b.radius+.16:Math.abs(p.x-b.x)<b.w/2+.16&&Math.abs(p.z-b.z)<b.d/2+.16)&&
+  const onFootprint=(p,b)=>b.contains?b.contains(p.x,p.z):b.radius?Math.hypot(p.x-b.x,p.z-b.z)<b.radius+.16:
+    Math.abs(p.x-b.x)<b.w/2+.16&&Math.abs(p.z-b.z)<b.d/2+.16;
+  d.aboard=(p,b)=>onFootprint(p,b)&&
     Math.abs(p.y-(b.topAt?b.topAt(p.x,p.z):b.h))<.012&&p.vy===0;
   pumpGallery(d,bed);
   // Flush wall exits use the same ladder movement as Works. A swim jump
@@ -3643,6 +3645,7 @@ null].map((spot,i,spots)=>{
     for(const b of [deck,f2,land,f1]){platforms.splice(platforms.indexOf(b),1);platforms.unshift(b)}
   }
   orange.pad=bed(-58,63,25,25,9.5,'landing');
+  const canyonStart=platforms.length;
   canyonGateway(d,bed,shaped,CZ,polygonBands);
   // One authored asset, three frames: the original row, the miners' supply
   // beside the drift, and the barber and stables across the street. Sizes
@@ -3727,7 +3730,19 @@ null].map((spot,i,spots)=>{
   }
   globalThis.CanyonRail.install(d,bed);
   globalThis.CanyonGallery?.install(d,boundedTerrainShape);
-  const arrivalPad=orange.pad;
+  const arrivalPad=orange.pad,gate=d.canyon;
+  // Use the actual surface footprints for the score, including any installed
+  // town, shop or gallery roofs beyond the pad. Below a surface its footprint
+  // alone cannot claim the adjacent hillside or the underground route.
+  const canyonSurfaces=[arrivalPad,...platforms.slice(canyonStart).filter(b=>b!==gate.path&&b!==d.mine.platform)];
+  const above=(p,b)=>!b.broken&&onFootprint(p,b)&&p.y>=(b.topAt?.(p.x,p.z)??b.h)-.05;
+  gate.musicAt=p=>{
+    // Keep the existing rail and Ore Exchange score handoffs.
+    if(d.mine.run||d.mine.station)return gate.inside;
+    const x=p.x-origin,u=gate.along(x,p.z);
+    return u>gate.hinge&&Math.abs(gate.across(x,p.z))<gate.half&&above(p,gate.path)||
+      canyonSurfaces.some(b=>above(p,b));
+  };
   spawns.canyon={x:arrivalPad.x,y:arrivalPad.h,z:arrivalPad.z,
     face:d.canyon.arrivalYaw};
   // Trail-level turf meets the upper meadow toe and stops inside the Canyon ridge.
@@ -8765,16 +8780,28 @@ function canyonGateway(d,bed,shaped,hubZ,polygonBands){
   ];
   // The southern return dies into the ticket mountain. Only the collision
   // follows its existing mine face; no second wall in front of the tram.
-  const outer=gate.outer=[[-39,88,25],[-47,93,32],[-59,92,28],[-74,84,24],
+  const survey=gate.returnSurvey=[[-39,88,25],[-47,93,32],[-59,92,28],[-74,84,24],
     [-88,71,31],[-99,60,34],[-102,52,28],north[6]];
+  // Push only the dry return along the gate axis. Every transverse
+  // slice remains one interval, including the original approach and grade.
+  const [a,b,knee,e]=survey.slice(2,6).map(([x,z])=>across(x,z));
+  gate.reach=v=>v>=a||v<=e?0:v>b?25*(a-v)/(a-b):v>knee?24+(v-knee)/(b-knee):24*(v-e)/(knee-e);
+  const outer=gate.outer=survey.map(([x,z,h])=>{
+    const r=gate.reach(across(x,z));
+    return [x+nx*r,z+nz*r,h];
+  });
   const toe=[[...point(61,7.3),20],[-34,60,22],[-37,66,28],[-42,73,30],[-43,81,30],outer[0]];
   const fan=gate.fan=[...north.slice(6),point(61,-7.3),...toe,...outer.slice(1,-1)];
   // The original pad remains the launch and save target. A shaped slab
   // extends its support without changing the pad's centre or dimensions.
-  gate.ground=shaped(-68,60,76,72,pad.h,'canyon',polygonBands(fan));
+  const xs=fan.map(p=>p[0]),zs=fan.map(p=>p[1]);
+  const left=Math.min(...xs),right=Math.max(...xs),near=Math.min(...zs),far=Math.max(...zs);
+  gate.ground=boundedTerrainShape((left+right)/2,(near+far)/2,right-left,far-near,pad.h,'canyon',polygonBands(fan));
   gate.ground.topAt=(X,z)=>gate.floorAt(along(X-O,z),across(X-O,z));
-  function border(line,r){
+  function border(line,radius){
     for(let i=1;i<line.length;i++){
+      // Shear narrows the visible toe perpendicular to the two side cuts.
+      const r=line===outer&&(i===3||i===5)?1.19:radius;
       const [x,z,h]=line[i-1],[X,Z,H]=line[i],dx=X-x,dz=Z-z,l=dx*dx+dz*dz;
       const b=boundedTerrainShape((x+X)/2,(z+Z)/2,Math.abs(dx)+2*r,Math.abs(dz)+2*r,Math.max(h,H),'canyon',(a,c)=>{
         if(a<Math.min(x,X)-r||a>Math.max(x,X)+r||c<Math.min(z,Z)-r||c>Math.max(z,Z)+r)return false;
@@ -8786,6 +8813,18 @@ function canyonGateway(d,bed,shaped,hubZ,polygonBands){
     }
   }
   border(north,1.94);border(outer,1.94);border(toe,1);
+  // Shut timber leaves bedded into the two side cuts. No triggers.
+  gate.sideGates=[[2,.47],[4,.48]].map(([i,t])=>{
+    const [x,z]=outer[i],[X,Z]=outer[i+1],yaw=Math.atan2(z-Z,X-x);
+    const s=Math.sin(yaw),c=Math.cos(yaw),cx=x+t*(X-x)+2.9*s,cz=z+t*(Z-z)+2.9*c;
+    const solid=boundedTerrainShape(cx-.95*s,cz-.95*c,9.6*Math.abs(c)+3.5*Math.abs(s),
+      9.6*Math.abs(s)+3.5*Math.abs(c),pad.h+7.6,'canyon',(u,v)=>{
+        const dx=u-cx,dz=v-cz,w=Math.abs(dx*c-dz*s),r=dx*s+dz*c;
+        return w<=4.8&&r>=-2.7&&r<=(w>3.46?.8:.43);
+      },7.6);
+    solid.camera=true;
+    return {x:cx,z:cz,yaw,solid};
+  });
   const header=block(hinge,0,13,2,roof,(u,v)=>Math.abs(u-hinge)<1&&Math.abs(v)<6.5,4);
   header.base=16;header.riverPart=true;
   // Thin moving slabs, not a second static blocker. Door leaves swing
@@ -8814,8 +8853,15 @@ function canyonGateway(d,bed,shaped,hubZ,polygonBands){
     return part;
   }
   shop.wall=shopPart(5.94,1.12,4.66,0,3.16);
-  // A double jump can reach the roof. Keep the raised sign solid there.
+  // Keep the original sill and ground footprint. The upper floor is
+  // set back behind the sign, with a stepped parapet above the roof.
   shop.fascia=shopPart(5.86,1.04,.96,3.16,4.26);
+  shop.loft=shopPart(5.64,-.4,4.52,3.16,7.48);
+  shop.crown=shopPart(5.68,-.27,1.05,7.48,9.06);
+  shop.crown.topAt=(X,z)=>{
+    const w=Math.abs(cos*(X-O-shop.x)-sin*(z-shop.z));
+    return pad.h+(w<2.45?9.06:w<3.4?8.56:8.04);
+  };
   // Beyond the southwest runout. The trestle has a walk-through opening.
   const frame=gate.preview={x:-74.8,z:76.3,yaw:Math.atan2(16.8,-13.3),scale:.69};
   const k=frame.scale,c=Math.cos(frame.yaw),s=Math.sin(frame.yaw);
