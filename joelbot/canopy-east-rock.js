@@ -1,7 +1,7 @@
 import {ROCK,rockPart} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {line,crest as crown} from './canopy-south-rock.js?v=0.1513.0-dev';
-import {part} from './models.js?v=0.1572.0-dev';
+import {part} from './models.js?v=0.1573.0-dev';
 
 // Fitted ledges behind the lagoon boardwalk and its benches, on the bend of the
 // east wall (227,-28) and its return to the last south rail post.

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1572.0-dev';
+const buildVersion='0.1573.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -1240,7 +1240,7 @@ let hitPulse=0;
 function strike(force){
   hitPulse=force;contact(force);
 }
-function damage(x,z){
+function damage(x,z,cartImpact=false){
   if(demo?.mine?.run?.crash)return;
   if(protection>0||!health||clawOwnsPlayer())return;
   if(demo?.club?.inside&&demo.club.clear)return;
@@ -1249,7 +1249,7 @@ function damage(x,z){
   regenWait=5;rechargeFlash=0;
   dropSnack();demo?.summitAscent?.drop();
   if(health===1&&pulse.toy)globalThis.joelAudio?.stopPopStar?.();
-  cancelPulse();pulse.kick=0;health--;sound('hurt');globalThis.joelAudio?.pain?.();protection=1.5;
+  cancelPulse();pulse.kick=0;health--;if(!cartImpact)sound('hurt');globalThis.joelAudio?.pain?.();protection=1.5;
   if(demo?.mine?.run){
     // Retry owns the handoff. Keep the struck carriage and chase camera
     // alive while the death screen runs on its own clock.
@@ -3130,6 +3130,7 @@ function scoutStep(dt){
   s.x+=(fx*-mz+rx*mx)*speed*dt;s.y+=(fy*-mz+up)*speed*dt;s.z+=(fz*-mz+rz*mx)*speed*dt;
 }
 function reset(area=false,djStart=false){
+  globalThis.joelAudio?.minecartStop?.();
   if(admission)endAdmission(true);
   const retryClub=djStart||!!(deathRun&&area==='greybox'&&demo===greybox&&demo?.club?.checkpoint);
   if(greybox?.club.inside&&area!=='greybox')greybox.shop.arcade.reset(false);
@@ -3370,7 +3371,9 @@ function press(key,fromTouch=false,e){
   const trace=fromTouch?(key==='Space'?jumpTrace:jumpTrace?.actionPress(e)):null;
   if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling)return trace?.gate('title');
   if(demo?.mine?.run?.crash){
-    if(key==='Space'&&!paused&&!document.hidden&&health)globalThis.CanyonCrash.skip(demo.mine.run);
+    if(key==='Space'&&!paused&&!document.hidden&&health&&globalThis.CanyonCrash.skip(demo.mine.run)){
+      globalThis.joelAudio?.minecartStop?.();
+    }
     return trace?.gate('mine crash');
   }
   if(abilityWheel.open&&key==='KeyF')return trace?.gate('wheel');
@@ -3906,6 +3909,7 @@ function leaveForTitle(){
   globalThis.__playbench?.stop();
   returningToTitle=true;
   if(!title.enter()){returningToTitle=false;return 'unavailable'}
+  globalThis.joelAudio?.minecartStop?.();
   if(abilityTest){abilityTest=null;cancelPulse(true)}
   if(admission)endAdmission(true);
   secretBanner.hidden=true;
@@ -5516,6 +5520,7 @@ function deathFloor(x,z,y,drop=9){
   return best;
 }
 function beginDeath(){
+  globalThis.joelAudio?.minecartStop?.();
   demo?.club?.suspend(true);
   clearSnacks();
   const p=player,g=20,pace=Math.hypot(p.vx,p.vz),ux=pace?p.vx/pace:0,uz=pace?p.vz/pace:0;
@@ -5904,12 +5909,23 @@ function boardMine(landed){
   mineHandoff({});
   demo.arrival=0;
 }
+function mineAudioFrame(){
+  const m=demo?.active&&health&&!deathRun&&!scout&&!admission&&demo.mine;
+  const run=m?.run;
+  const near=!!(m&&!run&&!m.station&&demo.canyon.inside&&m.accessible()&&
+    Math.hypot(player.x-m.cart.x,player.y-m.cart.y,player.z-m.cart.z)<55);
+  globalThis.joelAudio?.minecartScope?.(near,run);
+}
 function mineStep(dt,m){
   // A frame can contain several physics ticks before beginDeath.
   if(paused||document.hidden||!health)return;
+  const audio=globalThis.joelAudio;
   if(m.run.crash){
     waterClock+=dt;moveAge+=dt;
-    if(globalThis.CanyonCrash.tick(m,dt)){
+    const arrived=globalThis.CanyonCrash.tick(m,dt);
+    audio?.minecartTick?.(m.run);
+    if(arrived){
+      audio?.minecartStop?.();
       clearTouches();padStop();mineHandoff(m.spawn);
       demo.canyon.resetLocation();
       demo.parkSave.station(true);
@@ -5927,11 +5943,13 @@ function mineStep(dt,m){
   const at=globalThis.CanyonRail.rider(m,m.run);
   player.vy=m.run.phase==='board'?(at.y-player.y)/dt:0;
   Object.assign(player,at);
-  if(signal==='hit')damage(player.x,player.z);
+  const cartImpact=audio?.minecartTick?.(m.run,signal,health>1);
+  if(signal==='hit')damage(player.x,player.z,cartImpact);
   if(signal==='retry')finishTwist();
   // A mismatched route that never grants the clear approach must not
   // strand controls in "done" or grant a station without its wake.
   if(signal==='arrived'){
+    audio?.minecartStop?.();
     mineHandoff({x:demo.origin-84,y:m.cart.y,z:56,face:Math.PI/2});
     m.reset();demo.canyon.locate(player);
   }else if(!signal&&health&&globalThis.CanyonCrash.begin(m,globalThis.CanyonRail)){
@@ -7166,6 +7184,7 @@ function frame(now){
   if(!playHub&&!replayPreview&&!replayLeaving)pollGamepads(Math.min(.05,Math.max(0,(now-(gamepad.last||now))/1000)));gamepad.last=now;
   if(paused){if(pauseMenu.open)prepareRidge(now);fpsReset();frameRequest=requestAnimationFrame(frame);return}
   if(document.hidden&&(admission||demo?.club?.inside||demo?.mine?.run)){previous=accumulator=0;frameRequest=requestAnimationFrame(frame);return}
+  mineAudioFrame();
   if(!fpsEl.hidden)fpsTick(now);
   jumpTrace?.frame(previous?now-previous:null);
   const elapsed=previous?(now-previous)/1000:0;previous=now;

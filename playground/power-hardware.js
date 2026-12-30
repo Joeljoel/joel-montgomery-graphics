@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1572.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1573.0-dev';
 export const powerLocator=(root,id)=>root?.children.find(o=>o.userData.power_locator===id);
 let model=null,starting=false;
 const awaiting=[];

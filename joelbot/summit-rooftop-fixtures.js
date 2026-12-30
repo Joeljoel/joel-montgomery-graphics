@@ -1,7 +1,7 @@
 // Visual fittings for the wide rooftop. All motion samples the encounter
 // clocks. No extra game events, attack windows, random draws or save state.
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,part,bake} from './models.js?v=0.1572.0-dev';
+import {group,box,rod,part,bake} from './models.js?v=0.1573.0-dev';
 
 const ink=0x091e32,navy=0x163e5c,steel=0x88afbf,ivory=0xfff4ce,orange=0xff5a0d,gold=0xffb129;
 const step=T.MathUtils.smoothstep,tau=2*Math.PI;

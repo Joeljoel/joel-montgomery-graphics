@@ -31,6 +31,7 @@
     if(persist)saveVolumes();
     const level=percent/100;
     if(ctx)(channel==='music'?musicBus:bus).gain.setTargetAtTime(level,ctx.currentTime,.015);
+    if(channel==='sound'&&!level)minecartBank?.silence();
     if(channel==='sound'&&menuBus)menuBus.gain.setTargetAtTime(muted?0:level,menuContext.currentTime,.015);
     settingsChanged();
   }
@@ -50,6 +51,19 @@
   let songs=null,songState='';
   const legacy=()=>songState==='absent';
   const audible=()=>ctx&&ctx.state==='running'&&!paused&&!hushed&&!document.hidden;
+  let minecartBank, minecartImport;
+  const minecartEnabled=()=>!!(audible()&&!muted&&volumes.sound&&!openingAudio);
+  function minecartScope(near,run){
+    if((near||run)&&minecartEnabled()&&!minecartImport){
+      minecartImport=import('./minecart-sfx.js?v=1572-1').then(m=>{
+        minecartBank=m.createMinecartSfx(ctx,bus,globalThis.CanyonRail,globalThis.CanyonCrash,minecartEnabled);
+      }).catch(()=>{});
+    }
+    minecartBank?.scope(near,run);
+  }
+  function minecartTick(run,signal,canReplaceHurt){return minecartBank?.tick(run,signal,canReplaceHurt)}
+  function minecartStop(){minecartBank?.stop()}
+  addEventListener('pagehide',minecartStop);
   let wardenBank=null,wardenOpening=null,wardenWanted=false,wardenHits=0,wardenFinaleState=null,wardenTimeline=null;
   function wardenStop(reset=false){wardenWanted=false;wardenBank?.stop(reset);if(reset){wardenFinaleState?.reset();wardenTimeline?.reset()}else wardenFinaleState?.clearTail()}
   function wardenScope(w,p,eligible){
@@ -306,7 +320,7 @@
     return bank?.rotor(action);
   }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){if(canyonActive)quietCanyon();wardenStop();stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
+    if(document.hidden){minecartBank?.silence();if(canyonActive)quietCanyon();wardenStop();stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
     // Freeze the clock with the picture, so music and any running cue continue from the same place.
     if(!songs||!ctx)return;
     if(document.hidden)ctx.suspend?.().catch(()=>{});
@@ -430,9 +444,9 @@
     else{liftMix?.update(null);openSongs();openBank()}
     if(ctx)scoreBus.gain.setTargetAtTime(hushed||scoreHeld()?0:1,ctx.currentTime,.03);
   }
-  function hush(value){hushed=!!value;if(hushed){wardenStop();stopPressure();stopVoices();bank?.reset();openingStop();songs?.stop()}else{openSongs();openBank()}if(ctx)scoreBus.gain.setTargetAtTime(hushed||scoreHeld()?0:1,ctx.currentTime,.03)}
+  function hush(value){hushed=!!value;if(hushed){minecartBank?.silence();wardenStop();stopPressure();stopVoices();bank?.reset();openingStop();songs?.stop()}else{openSongs();openBank()}if(ctx)scoreBus.gain.setTargetAtTime(hushed||scoreHeld()?0:1,ctx.currentTime,.03)}
   function pause(value){
-    paused=value;if(value){if(canyonActive)quietCanyon();wardenStop();stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
+    paused=value;if(value){minecartBank?.silence();if(canyonActive)quietCanyon();wardenStop();stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
     if(!ctx)return;
     if(value)ctx.suspend?.().catch(()=>{});
     else if(!muted)ctx.resume?.().catch(()=>{});
@@ -635,7 +649,7 @@
       // Keep scene envelopes and ducking upstream of the two user gains.
       bus=ctx.createGain();bus.gain.value=volumes.sound/100;bus.connect(master);
       musicBus=ctx.createGain();musicBus.gain.value=volumes.music/100;musicBus.connect(master);
-      ctx.addEventListener?.('statechange',()=>{if(ctx.state!=='running'){stopPopStar();if(canyonActive)quietCanyon()}});
+      ctx.addEventListener?.('statechange',()=>{if(ctx.state!=='running'){minecartBank?.silence();stopPopStar();if(canyonActive)quietCanyon()}});
       liftMix=createLiftMix();
       scoreBus=ctx.createGain();scoreBus.gain.value=scoreHeld()?0:1;scoreBus.connect(musicBus);
       globalThis.joelClubScore?.configure(ctx,bus,musicBus,()=>clubAudioActive&&!muted&&!paused&&!hushed&&!document.hidden,()=>clubAudioActive&&!muted&&!paused&&!hushed&&!document.hidden,liftMix);
@@ -656,7 +670,7 @@
   }
   function toggleMute(){
     muted=!muted;
-    if(muted){if(canyonActive)quietCanyon();wardenStop();grind(0);stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
+    if(muted){minecartBank?.silence();if(canyonActive)quietCanyon();wardenStop();grind(0);stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
     else unlock();
     if(master)master.gain.setTargetAtTime(muted?0:.45,ctx.currentTime,.008);
     if(menuBus)menuBus.gain.setTargetAtTime(muted?0:volumes.sound/100,menuContext.currentTime,.008);
@@ -1331,5 +1345,5 @@
   function departure(){songs?.departure(!muted&&audible())}
   addEventListener('joelbot:splash-heights-complete',completion);
   const musicState=()=>({soundtrack:songState,on:volumes.music>0,muted,held:scoreHeld(),signError,context:ctx?.state,...songs?.state});
-  window.joelAudio={get volumes(){return volumes},get muted(){return muted},setVolume,migrateVolumes,toggleMute,warmCanyon,canyonShow,canyonWind,canyonStep,menuUnlock,clubScope,soundtrack,completion,departure,finale,warmFinale,musicState,get songs(){return songs},reaction,pain,pulse:pressureAudio,popStar,popStarScope,stopPopStar,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue,wardenScope,wardenCue,wardenCut,wardenStop,wardenState};
+  window.joelAudio={get volumes(){return volumes},get muted(){return muted},setVolume,migrateVolumes,toggleMute,minecartScope,minecartTick,minecartStop,warmCanyon,canyonShow,canyonWind,canyonStep,menuUnlock,clubScope,soundtrack,completion,departure,finale,warmFinale,musicState,get songs(){return songs},reaction,pain,pulse:pressureAudio,popStar,popStarScope,stopPopStar,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue,wardenScope,wardenCue,wardenCut,wardenStop,wardenState};
 })();
