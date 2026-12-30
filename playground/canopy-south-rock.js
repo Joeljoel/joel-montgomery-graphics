@@ -1,6 +1,6 @@
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.1570.0-dev';
+import {group,part} from './models.js?v=0.1572.0-dev';
 
 // The long wall south of Canopy Court: the bluff behind the railing, its turn
 // beside the falls, and the returns and coping of the upper shop terrace. One

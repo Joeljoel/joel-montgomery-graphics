@@ -1,7 +1,7 @@
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {line} from './canopy-south-rock.js?v=0.1513.0-dev';
-import {group,part} from './models.js?v=0.1570.0-dev';
+import {group,part} from './models.js?v=0.1572.0-dev';
 
 // The dry arch under the upper Canopy Court walk: both faces, the two flanks,
 // the cap and the passage lining. Same tones and coursing as the river arch.

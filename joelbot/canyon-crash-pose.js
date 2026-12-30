@@ -110,8 +110,8 @@ export function positionActor(model,w,rig,b,enemy){
       const offset=V(0,0,-v*.176).applyEuler(new T.Euler(l.angle,0,l.tilt,'ZXY'));
       reach(arm,elbow,wrist,w.localToWorld(offset.add(l.grip)),v,a.hands);
     }else{
-      const fist=enemy.limbs.find(l=>l.v===-v);
-      const target=fist.arm.localToWorld(V(-v*.21,-.08,.38));
+      // Grab the Basic's shoulder plates during the wrestle.
+      const target=enemy.hull.localToWorld(V(-v*.42,.52,.15));
       reach(arm,elbow,wrist,target,v,grapple);
     }
     if(wrist){
@@ -124,17 +124,30 @@ export function positionActor(model,w,rig,b,enemy){
     }
   }
 }
-export function opponent(enemy,b){
-  const {root,head,body,limbs}=enemy,r=b.raider;
+export function opponent(enemy,b,crash){
+  const {root,hull,treads}=enemy,r=b.raider;
   root.visible=r.visible;
   if(!r.visible)return;
+  enemy.reset(b.t,crash);
   root.position.copy(r.position);
   root.rotation.set(0,r.yaw,r.roll,'YXZ');
-  root.scale.set(.93,r.size-.24*r.coil,.93);
-  body.position.set(0,.3,0);body.rotation.x=r.pitch+.35*r.coil;
-  head.rotation.x=-.53*r.pitch+.23*r.flail;
-  for(const {arm,leg,v} of limbs){
-    arm.rotation.set(.38+.4*v*r.punch-.8*r.flail, v*(.44*r.flail-.24),v*r.flail);
-    leg.rotation.x=v*(.24+r.coil+1.27*r.flail);
+  const tuck=4*r.flight*(1-r.flight);
+  if(r.contact){
+    // Keep the tread footprint on the rim while the hull sways in the grapple.
+    root.position.lerp(r.rim,r.contact);
+    const frame=new T.Quaternion().setFromEuler(new T.Euler(
+      b.body.pitch,b.body.yaw,b.body.bank,'YXZ'));
+    frame.multiply(new T.Quaternion().setFromAxisAngle(V(0,1,0),r.yaw-b.body.yaw));
+    root.quaternion.slerp(frame,r.contact);
+  }
+  hull.position.copy(root.worldToLocal(r.position.clone()));
+  hull.position.y-=.31*(1-r.size)+.11*r.coil;
+  hull.rotation.set(.67*r.pitch+.29*r.coil-.42*r.flail,.34*r.punch,.18*r.punch);
+  hull.scale.y=r.size+.08-.24*r.coil;
+  for(let i=0;i<treads.length;i++){
+    const v=i*2-1,tread=treads[i];
+    tread.position.y+=.12*tuck+.1*r.flail;
+    tread.position.z+=v*(.13*r.punch+.12*r.flail);
+    tread.rotation.x=v*(.78*tuck+1.11*r.flail);
   }
 }

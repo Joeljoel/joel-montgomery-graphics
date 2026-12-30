@@ -96,6 +96,7 @@ export function block(R,m,q,t){
     const takeoff=q.travel(.2),landing=q.travel(.68),ledge=m.line.frame(takeoff.s+3.1);
     const u=clamp((t-.2)/.48),h=max(0,t-2.26),fold=pulse(.68,.74,.76,.91);
     const from=point(ledge,-2.76,.58,0);
+    from.y=ledge.y+.58;
     const to=point(m.line.frame(landing.s),-.68,1.25,-.31);
     const rim=point(body,-.68+.22*load+.12*wind,1.25-.24*wind,-.31+.12*load);
     const pos=from.lerp(to,u).lerp(rim,e(.54,.68));
@@ -107,6 +108,7 @@ export function block(R,m,q,t){
     }
     Object.assign(raider,{ledge,position:pos,yaw:track.yaw+1.13+h*4,roll:-h*8+.18*counter,
       size:.92-.32*fold-.17*wind,pitch:.32+.57*fold-.46*counter+.35*load+.4*wind,
+      flight:u,contact:e(.6,.68)*(1-e(2.2,2.26)),rim:point(body,-.68,1.25,-.31),
       flail:min(1,h*9),punch:load-counter,coil:pulse(0,.12,.16,.28)});
   }
   return {t,shot:C().shot(t),motion,track,body,actor,lever,raider,over,after,black:t>=C().black&&!after};

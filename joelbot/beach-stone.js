@@ -1,6 +1,6 @@
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box} from './models.js?v=0.1570.0-dev';
+import {group,part,box} from './models.js?v=0.1572.0-dev';
 
 // Recessed sandstone behind the elevator. Keep the podium's outer corner
 // (62.6 degrees) clear and confine the trailing plants to the far margin.

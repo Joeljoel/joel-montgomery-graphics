@@ -164,7 +164,7 @@
   function start(s=0){
     // Faults carry neither buffered jumps nor accumulated sway forward.
     return {s,phase:'run',elapsed:0,speed:s?18:0,age:0,lean:0,velocity:0,lane:rails(s)[0]??0,
-      held:0,steer:0,sway:0,brace:0,dodged:0,spans:0,
+      held:0,steer:0,saveRock:null,brace:0,dodged:0,spans:0,
       target:0,air:0,lift:0,land:0,buffer:0,bump:0,enemy:null,next:boarders.findIndex(e=>e.at>=s),
       faults:0,cleared:0,transfers:0,misses:0,high:false};
   }
@@ -222,16 +222,36 @@
     r.phase='fault';r.age=0;r.reason=reason;r.faults++;
     r.retry=retry;
   }
-  // Count a sustained deliberate stick deflection. Releasing or reversing
-  // clears the clock immediately but lets the chassis spring back.
+  // Absolute hold time drives the beats. The stick clock is independent
+  // of the recovery, including a reversal on the very next tick.
   function balance(r,dt,axis){
     const dir=abs(axis)>=.39?Math.sign(axis):0;
+    if(dir!==r.steer&&r.held>1.06)r.saveRock={...rock(r),time:0};
+    if(r.saveRock&&(r.saveRock.time+=dt)>=.35)r.saveRock=null;
     r.held=dir?(dir===r.steer?r.held:0)+dt:0;
     r.steer=dir;
-    const t=max(0,r.held-1.06);
-    const wobble=dir*ease(t/1.55)*(.48*sin(t*(9+2*t))-.16);
-    r.sway+=(wobble-r.sway)*(1-Math.exp(-28*dt));
     return r.held>=2.86;
+  }
+  function rock(r){
+    const normal=-.03*r.lean,a=r.saveRock;
+    if(a){
+      const t=a.time,hit=clamp(t/.155)**3;
+      const rebound=ease((t-.155)/.055)*(1-ease((t-.21)/.14));
+      const follow=1-ease((t-.055)/.18);
+      return {roll:a.roll*(1-hit-.19*rebound)+normal*ease((t-.19)/.16),
+        look:a.look*follow,counter:a.counter*follow,slip:a.slip*(1-ease(t/.15)),
+        bank:a.bank*(1-ease(t/.31)),slam:abs(a.roll)*1.75*ease((t-.12)/.065)*(1-ease((t-.185)/.165))};
+    }
+    const t=max(0,r.held-1.06),v=r.steer;
+    const start=ease(t/.065),load=ease((t-.46)/.29),hang=ease((t-1.19)/.19);
+    // Three short rattles, a false save, a hard second heave and a
+    // suspended beat before the last lurch. Keep high frequencies off the lens.
+    const chatter=.034*sin(43*t)*start*(1-load);
+    const lift=.079*start+.289*load-.205*ease((t-.78)/.19)+.16*ease((t-.97)/.12)
+      +.158*hang-.058*ease((t-1.4)/.19)+.115*ease((t-1.66)/.18);
+    return {roll:normal-v*(lift+chatter),look:v*ease(t/.085)*(1-ease((t-.31)/.25)),
+      counter:v*(.82*ease((t-.39)/.22)-.54*ease((t-.81)/.24)+.72*hang),
+      slip:v*ease((t-1.26)/.105),bank:v*(.019*load+.021*hang),slam:0};
   }
   // Tension builds on the rails. The shoulders then lead the wheels by
   // two ticks. Catch the load on bent knees, rebound once and be still.
@@ -337,7 +357,7 @@
   // Cart origin, body angles and foot point are computed by the same
   // fixed-step solver used for rendering. The pose solver adds only gestures.
   function carriage(line,r){
-    const fail=r?.phase==='fault'?ease(r.age/.72):0;
+    const t=r?.phase==='fault'?r.age:0;
     const jump=r?.air?1-r.air/hop:0;
     const lane=r?.target?ease(jump):r?.lane||0;
     const q=line.frame(r?.s??end,lane);
@@ -346,14 +366,37 @@
     const shock=r?.bump ? r.hitSide*.33*sin(43*(.72-r.bump))*Math.exp(-8*(.72-r.bump)) : 0;
     const rider=r?.enemy,impulse=t=>sin(32*t)*Math.exp(-13*t);
     const kick=rider?.spun ? .15*impulse(rider.out) : -.11*impulse(rider?.held||0);
-    const tip=r?.reason==='derail'?r.steer:0;
-    const roll=-.34*(r?.lean||0)+(r?.sway||0)+shock+(rider?.event.side||0)*kick+
-      fail*(tip?-tip*1.9:.67);
+    const motion=r?rock(r):{roll:0};
+    const roll=motion.roll+shock+(rider?.event.side||0)*kick;
     const pivot=-Math.sign(roll)*.61;
-    const origin=transform(q,pivot*(1-cos(roll))+tip*fail*3.6,abs(pivot*sin(roll)),0);
-    origin.y+=(r?.lift||0)-bounce-fail*5;
-    const body={...origin,yaw:q.yaw,bank:q.bank+roll,pitch:q.pitch+.22*sin(jump*Math.PI*2)-fail*.8};
-    return {q,body,lane,jump};
+    const origin=transform(q,pivot*(1-cos(roll)),abs(pivot*sin(roll)),0);
+    origin.y+=(r?.lift||0)-bounce-.047*(motion.slam||0);
+    const body={...origin,yaw:q.yaw,bank:q.bank+roll,pitch:q.pitch+.22*sin(jump*Math.PI*2)};
+    const seat=transform(body,0,.46,.13);
+    let release=0,travel=0;
+    if(t){
+      // Keep the scored metre frozen. Leave on its tangent at entry speed,
+      // braking inside short broken spans before the far abutment.
+      const tip=r.reason==='derail'?r.steer:0;
+      const reach=tip?8.6:r.reason==='gap'?7:4.35;
+      travel=reach*(1-Math.exp(-r.speed*t/reach));
+      const side=tip*(.74+1.18*aperture(r.s))*ease(t/.37);
+      const drop=17*t*t+.48*ease(t/.21);
+      const dx=side*cos(q.yaw)-travel*sin(q.yaw)*cos(q.pitch);
+      const dz=-side*sin(q.yaw)-travel*cos(q.yaw)*cos(q.pitch);
+      const dy=travel*sin(q.pitch)-drop;
+      body.x+=dx;body.y+=dy;body.z+=dz;
+      const plunge=ease((t-.08)/.62);
+      body.pitch-=tip ? .92*plunge : .22*ease(t/.13)+1.19*plunge;
+      body.bank+=tip?-tip*(.51*ease(t/.16)+1.68*plunge):.84*ease((t-.12)/.61);
+      // Feet follow the bucket through anticipation, then fly free.
+      release=ease((t-.055)/.26);
+      const planted=transform(body,0,.46,.13);
+      seat.x=mix(planted.x,seat.x+dx-side*.58*cos(q.yaw),release);
+      seat.z=mix(planted.z,seat.z+dz+side*.58*sin(q.yaw),release);
+      seat.y=mix(planted.y,seat.y+dy+1.27-.54*plunge,release);
+    }
+    return {q,body,lane,jump,motion,seat,release,travel};
   }
   function transform(f,x,y,z){
     const u=x*cos(f.bank)-y*sin(f.bank),v=x*sin(f.bank)+y*cos(f.bank);
@@ -362,7 +405,7 @@
       z:f.z-u*sin(f.yaw)+w*cos(f.yaw)};
   }
   function rider(m,r){
-    const {body}=carriage(m.line,r),p=transform(body,0,.46,.13);
+    const {body,seat:p}=carriage(m.line,r);
     p.face=body.yaw-Math.PI;
     if(r.phase==='board'){
       const a=r.board,t=clamp(r.age/a.duration),k=ease(t);

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {box,part} from './models.js?v=0.1570.0-dev';
+import {box,part} from './models.js?v=0.1572.0-dev';
 
 // The tree pit in the far bank of the Palm River raft crossing. The hole is really cut: the bank core
 // and the paving slab over it are both drawn as four pieces round it, so nothing lies under the soil to

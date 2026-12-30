@@ -1,6 +1,6 @@
 // Authored entrance leaves, driven by the same angle used by the plaza collision slats.
-import {group,box,part} from './models.js?v=0.1570.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1570.0-dev';
+import {group,box,part} from './models.js?v=0.1572.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1572.0-dev';
 const rightAngle=Math.PI/2;
 export function palmGatewayPose(model){
   const left=model.getObjectByName('Hinge_Left'),right=model.getObjectByName('Hinge_Right');

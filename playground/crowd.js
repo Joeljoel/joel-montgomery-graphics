@@ -26,7 +26,7 @@ import {advanceWalk,plantSteps,reactRig,resetReactionRig,reactionLean,reactionRo
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part} from './models.js?v=0.1570.0-dev';
+import {group,part} from './models.js?v=0.1572.0-dev';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.1517.0-dev&npc=1';
 

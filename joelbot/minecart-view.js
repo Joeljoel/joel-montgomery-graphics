@@ -1,12 +1,13 @@
 import * as T from './vendor/three.module.min.js';
-import {endingView} from './canyon-crash-view.js?v=1';
-import {sector,sectorSize,entrance,wagon,bandit,passenger} from './minecart-geometry.js?v=0.1570.0-dev&crash=1';
+import {endingView} from './canyon-crash-view.js?v=2';
+import {railRaider} from './minecart-raider.js';
+import {sector,sectorSize,entrance,wagon} from './minecart-geometry.js?v=0.1572.0-dev&crash=1';
 
 function finish(){
   return [new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),
     new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})];
 }
-const colors=new Map();
+const colors=new Map(),mineCrews=new WeakMap();
 function mount(parent,materials,batch){
   const group=new T.Group();parent.add(group);
   batch.layers.forEach(({p,c,i},layer)=>{
@@ -61,18 +62,32 @@ function lining(materials,m){
     return mat;
   });
 }
-function raiderRig(scene,materials){
-  const parts=bandit(),root=new T.Group();
-  scene.add(root);
-  const body=mount(root,materials,parts.body),head=mount(body,materials,parts.head);
-  head.position.y=.43;
-  const limbs=parts.limbs.map(part=>{
-    const {v}=part,arm=mount(body,materials,part.arm),leg=mount(root,materials,part.leg);
-    arm.position.set(v*.23,.3,0);
-    leg.position.set(v*.11,.3,0);
-    return {arm,leg,v};
-  });
-  return {root,body,head,limbs};
+function raiderRig(parent,crew,index){
+  const actor=crew[index]??=railRaider();
+  parent.add(actor.root);
+  return actor;
+}
+// A frozen rail or a shallow tunnel floor can mask the entire fall.
+// Open a feathered sightline through streamed scenery only. Keep the
+// same program warm during play and clear the radius on every retry.
+function sceneryMaterials(sight){
+  const pair=finish();
+  for(const mat of pair)mat.onBeforeCompile=shader=>{
+    shader.uniforms.fallSight=sight;
+    shader.vertexShader='varying vec3 railPoint;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',`#include <project_vertex>
+      railPoint=(modelMatrix*vec4(transformed,1.)).xyz;`);
+    shader.fragmentShader='varying vec3 railPoint; uniform vec4 fallSight;\n'+shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+      if(fallSight.w>0.){
+        vec3 ray=fallSight.xyz-cameraPosition, p=railPoint-cameraPosition;
+        float u=clamp(dot(p,ray)/dot(ray,ray),0.,1.);
+        float edge=length(p-u*ray)-fallSight.w*mix(.24,1.,u);
+        float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+        if(edge<.42*(grain-1.))discard;
+      }`);
+  };
+  return pair;
 }
 function compartment(m){
   const R=globalThis.CanyonRail,line=m.line;
@@ -83,10 +98,14 @@ function compartment(m){
   scene.add(sky);
   const light=new T.DirectionalLight(0xffdcac,2.1);
   light.position.set(8,13,6);scene.add(light);
+  const sight={value:new T.Vector4(0,0,0,0)},scenery=sceneryMaterials(sight);
   const train=new T.Group(),throat=lining(materials,m);
   train.name='West drift • rail stream';
   scene.add(train);
-  const wagonRoot=mount(train,materials,wagon()),enemy=raiderRig(train,materials);
+  // The mine controller outlives the stream when the view returns to the park.
+  const crew=mineCrews.get(m)??[];
+  mineCrews.set(m,crew);
+  const wagonRoot=mount(train,materials,wagon()),enemy=raiderRig(train,crew,0);
   wagonRoot.name='West drift • wagon';
   const gate=mount(train,materials,entrance());
   gate.position.set(m.cart.x-2.2,m.cart.y,m.cart.z);
@@ -108,9 +127,7 @@ function compartment(m){
       const root=mount(train,materials,wagon(true));
       root.name='Raider cart';
       const riders=R.boarders.filter(e=>e.seat!=null).map(e=>{
-        const rider=mount(root,materials,passenger());
-        rider.rotation.y=-e.side*1.25;
-        rider.scale.setScalar(.94);
+        const rider=raiderRig(root,crew,e.seat+1);
         return {e,rider};
       });
       gang={root,riders};
@@ -119,9 +136,12 @@ function compartment(m){
     root.visible=true;root.position.copy(q);
     root.rotation.set(q.pitch,q.yaw,q.bank,'YXZ');
     for(const {e,rider} of riders){
-      rider.visible=r.s<e.at&&r.enemy?.event!==e;
-      rider.position.set(0,.91,seatZ(e));
-      rider.rotation.x=.13+.055*Math.sin(r.elapsed*7+e.seat*1.7);
+      rider.root.visible=r.s<e.at&&r.enemy?.event!==e;
+      if(!rider.root.visible)continue;
+      rider.reset(r.elapsed,r);
+      rider.root.position.set(0,.91,seatZ(e));
+      rider.root.rotation.y=-e.side*1.25;
+      rider.hull.rotation.x=.13+.055*Math.sin(r.elapsed*7+e.seat*1.7);
     }
   }
   function stream(s,approach=false){
@@ -137,20 +157,21 @@ function compartment(m){
     ending.prepare(s);
   }
   function dispose(){
+    for(const actor of crew)actor.root.removeFromParent();
     ending.dispose();
     scene.add(train);retire(scene);
-    for(const mat of [...materials,...throat,disc.material,sweep.material])mat.dispose();
+    for(const mat of [...materials,...scenery,...throat,disc.material,sweep.material])mat.dispose();
   }
   function place(parent){
     if(train.parent!==parent)parent.add(train);
     gate.visible=parent!==scene;
     for(const [i,part] of chunks){
       part.visible=!gate.visible||i<=sectorSize;
-      const pair=gate.visible&&i>=0?throat:materials;
+      const pair=gate.visible&&i>=0?throat:scenery;
       part.children.forEach((mesh,k)=>mesh.material=pair[k]);
     }
   }
-  return {R,line,scene,train,ending,place,sky,light,stream,raiders,wagonRoot,enemy,disc,rim,sweep,dispose};
+  return {R,line,scene,sight,train,ending,place,sky,light,stream,raiders,wagonRoot,enemy,disc,rim,sweep,dispose};
 }
 const seatZ=e=>1.74-e.seat*1.16;
 const vec=q=>new T.Vector3(q.x,q.y,q.z);
@@ -175,17 +196,18 @@ function raiderPose(R,r,m){
     tumble:power*8.8*(1-(1-m.out/.48)**2)};
 }
 function boarder(c,r,axle){
-  const {enemy,line,wagonRoot:w,R}=c,{root,body,head,limbs}=enemy;
+  const {enemy,line,wagonRoot:w,R}=c,{root,hull,treads}=enemy;
   const m=r.enemy;
   root.visible=!!m;
   if(!m)return;
+  enemy.reset(r.elapsed,m);
   const e=m.event,v=e.side,lane=R.boardingLane(e),base=e.at-R.ledge;
   const a=raiderPose(R,r,m),{t,brace,tuck,extend,compression,kick}=a;
   const truck=e.seat!=null?line.frame(m.launch??R.pursuit(r.s),2):null;
   const from=truck?new T.Vector3(0,.91,seatZ(e))
     .applyEuler(new T.Euler(truck.pitch,truck.yaw,truck.bank,'YXZ')).add(vec(truck)):
     vec(line.track(base,lane,v*3.39,.525));
-  const rim=w.localToWorld(new T.Vector3(v*(.71+a.reach),1.25,-.34));
+  const rim=w.localToWorld(new T.Vector3(v*.71,1.25,-.34));
   if(t<1){
     // Ballistic flight to the predicted intercept. Only tow the feet
     // with the moving rim after contact.
@@ -211,22 +233,28 @@ function boarder(c,r,axle){
   root.rotation.set(seated*(.13-v*(truck?.bank||0)),facing,
     seated*(truck?.pitch||0)*v+v*(.12*brace+.21*tuck+a.tumble),'YXZ');
   root.position.add(new T.Vector3(v*a.throwX,a.throwY,m.out*6).applyAxisAngle(new T.Vector3(0,1,0),w.rotation.y));
-  root.scale.set(.94+.12*compression,.94-.94*compression,.94+.09*compression);
-  body.position.set(0,.3,-.18*brace);
-  body.rotation.x=a.pitch;
-  head.rotation.x=-a.pitch*.61-.28*extend+.34*kick;
-  for(const part of limbs){
-    const lead=part.v===v?1:-1;
-    part.arm.rotation.x=.13+1.46*brace-1.07*extend-.6*tuck+lead*(.4*tuck+1.3*kick);
-    part.arm.rotation.y=part.v*(.18+brace*.41+kick*.88);
-    part.leg.rotation.x=lead*(.93*extend+1.24*tuck+.64*kick);
+  if(t===1&&!m.out){
+    // The treads follow the rolled rim. The hull pitches into the lunge
+    // independently, with the same wind-up and strike as the old reach.
+    root.quaternion.copy(w.quaternion);root.rotateY(-v*1.42);
+  }
+  hull.position.set(0,-.12*compression,-.14*brace-a.reach);
+  hull.rotation.set(.6*a.pitch-.22*extend+.24*kick,v*.24*kick,v*.24*tuck);
+  hull.scale.y=1-compression*.82;
+  for(let i=0;i<treads.length;i++){
+    const lead=(i*2-1)*v,tread=treads[i];
+    tread.position.y+=.13*tuck+.1*kick;
+    tread.position.z+=lead*(.09*extend+.08*kick);
+    tread.rotation.x=lead*(.66*extend+.81*tuck+.74*kick);
   }
 }
 function follow(c,r,camera,s,fov,m){
   const {R,line,wagonRoot:w,disc,enemy,sweep,rim}=c;
   const d=r?.s??R.end;
   c.stream(d,d<handoff);
-  const {body,q,lane,jump}=R.carriage(line,r);
+  const {body,q,lane,jump,motion,seat,release,travel}=R.carriage(line,r);
+  const fall=r?.phase==='fault'?r.age:0;
+  c.sight.value.w=0;
   w.position.copy(body);
   w.rotation.set(body.pitch,body.yaw,body.bank,'YXZ');
   w.updateMatrixWorld(true);
@@ -248,6 +276,22 @@ function follow(c,r,camera,s,fov,m){
     const pan=R.convoy.side*1.49*chase;
     eye.copy(vec(line.track(d-back-1.3*chase,camLane,pan,3.86+.56*space+.21*r.lift-.72*(1-R.ease((d-10)/9)))));
     aim.copy(vec(line.track(d+8,lane,pan,.83+.25*r.lift)));
+    // Buy a little lower-frame margin before tipping on convex grades.
+    if(motion.bank)aim.y-=20*Math.abs(motion.bank);
+    if(fall){
+      // Ride the initial tangent, coast to rest, then look down between
+      // the separating subjects. Blend directions, not unequal aim distances.
+      const center=vec(body).lerp(vec(seat),.5);
+      center.y+=.53;
+      aim.sub(eye).normalize();
+      const lead=travel*.82;
+      eye.x-=lead*Math.sin(q.yaw)*Math.cos(q.pitch);
+      eye.z-=lead*Math.cos(q.yaw)*Math.cos(q.pitch);
+      eye.y+=lead*Math.sin(q.pitch)-.74*R.ease(fall/.55);
+      aim.lerp(center.clone().sub(eye).normalize(),R.ease(fall/.27));
+      aim.add(eye);
+      c.sight.value.set(center.x,center.y,center.z,2.42*R.ease(fall/.24));
+    }
     rim.position.copy(w.position).add(new T.Vector3(1.32,2.65,0));
   }
   if(exit){
@@ -266,11 +310,12 @@ function follow(c,r,camera,s,fov,m){
     disc.position.set(s.cx,y+.035,s.cz);
   }
   camera.position.copy(eye);camera.lookAt(aim);
+  if(motion.bank)camera.rotateZ(-motion.bank*(1-R.ease(fall/.42)));
   camera.fov=R.mix(Math.max(62,fov)+7*rush,fov,blend);
   camera.far=150;
   if(camera.view?.enabled)camera.clearViewOffset();
   camera.updateProjectionMatrix();
-  return {stride,exit};
+  return {stride,exit,motion,release,fall};
 }
 function addHeight(p,h){return p.clone().add(new T.Vector3(0,h,0))}
 
@@ -378,7 +423,8 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
         for(const {arm} of limbs)arm.rotation.x+=.65*slump;
       }};
     }
-    const {stride,exit}=follow(c,r,camera,s,fov,m);
+    if(r?.phase==='fault')s={...s,attack:0};
+    const {stride,exit,motion,release,fall}=follow(c,r,camera,s,fov,m);
     c.place(scene);
     if(surface&&c.home){
       camera.far=R.mix(c.home.far,150,R.ease((r.s-10)/7));
@@ -387,8 +433,8 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
     if(r?.board&&r.s<8)launchCamera(c,camera,r,m);
     c.rim.intensity=r?24*R.ease((r.s-handoff)/12):24;
     // Only a hard failure can use the checkpoint veil, in either direction.
-    fade.style.opacity=String(r?.phase==='fault'?R.ease((r.age-.32)/.48):
-      r?.phase==='run'&&r.faults ? 1-R.ease(r.age/.46) : 0);
+    fade.style.opacity=String(r?.phase==='fault'?R.ease((r.age-.65)/.25):
+      r?.phase==='run'&&r.faults ? 1-R.ease(r.age/.28) : 0);
     const p={...player};
     if(r){
       const seated=r.phase==='board'?R.ease(r.age/r.board.duration):1;
@@ -397,7 +443,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       s.mineMotion=null;
       if(s.mineGrip&&(r.phase==='run'||r.phase==='fault')){
         const weight=R.ease((r.s-10)/8)*R.ease((R.end-32-r.s)/22);
-        if(weight)s.mineMotion={...R.effort(r),weight};
+        if(weight)s.mineMotion={...R.effort(r),weight,motion,release,fall};
       }
       s.airborne=seated<1||exit>0&&stride<1;
       if(exit)p.vy=6-12*stride;
@@ -417,7 +463,13 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
         // The solver already owns world translation and yaw. Apply
         // only the remaining pitch and roll about the planted feet.
         model.rotateOnWorldAxis(new T.Vector3(0,1,0),-w.rotation.y);
-        model.quaternion.premultiply(w.quaternion);
+        const seatRotation=w.quaternion;
+        if(release){
+          const loose=new T.Quaternion().setFromEuler(new T.Euler(
+            -.27+.93*R.ease((fall-.24)/.55),w.rotation.y,
+            (r.reason==='derail'?r.steer:-1)*.38,'YXZ'));
+          model.quaternion.premultiply(seatRotation.clone().slerp(loose,release));
+        }else model.quaternion.premultiply(seatRotation);
       }
       dial?.prepare(s,player,!surface,false,false,false,true,scene);
       renderer.render(scene,camera);
@@ -437,8 +489,18 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
 export function haul(rig,s){
   const {body,head,pivot,limbs}=rig,k=s.mineGrip*s.mineMotion.weight;
   const {coil,yank,tuck,catch:land,rebound}=s.mineMotion;
-  const squat=coil+.79*land+.44*tuck;
-  const pitch=.17+.51*coil-.43*yank+.14*tuck+.34*land-.13*rebound;
+  const {motion:{look,counter,slip,slam},release,fall}=s.mineMotion;
+  const brace=k*(1-release);
+  const squat=coil+.79*land+.44*tuck+.88*slam+.38*Math.abs(counter);
+  // Local +X is rider left. Look down at the light wheels, drive the
+  // shoulders uphill and let the helmet trail the change of direction.
+  body.rotation.z-=brace*(.62*counter+.11*look);
+  body.position.x+=brace*.09*counter;
+  head.rotation.y+=brace*.72*look;
+  head.rotation.x+=brace*(.43*look+.31*slam)-k*.33*release;
+  head.rotation.z+=brace*(.19*counter-.22*slip);
+  body.position.y-=brace*.04*slam;
+  const pitch=.17+.51*coil-.43*yank+.14*tuck+.34*land-.13*rebound+.53*slam-.42*release;
   body.position.y+=k*(-.122*squat+.126*yank+.036*rebound);
   body.position.z+=k*(.046*coil-.043*yank);
   body.rotation.x+=(pitch-body.rotation.x)*k;
@@ -449,6 +511,8 @@ export function haul(rig,s){
     leg.rotation.x+=k*(-.27-.85*squat+.31*yank-leg.rotation.x);
     knee.rotation.x+=k*(.48+1.05*squat-.43*yank-knee.rotation.x);
     ankle.rotation.x+=k*(-.21-.2*squat-ankle.rotation.x);
+    leg.rotation.x+=k*release*side*.54;
+    knee.rotation.x+=k*release*(side>0?.87:.28);
     // GLB shoulder, elbow and palm centres. Fold the elbow first, then
     // orient the resulting vector so the glove stays on the steel.
     const goal=new T.Vector3(side*.55,.76,.13)
@@ -462,5 +526,12 @@ export function haul(rig,s){
     const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,y,z).normalize(),goal.normalize());
     arm.quaternion.slerp(q,k);
     elbow.quaternion.slerp(q.setFromAxisAngle(new T.Vector3(1,0,0),-bend),k);
+    const free=k*Math.max(release,side*slip);
+    if(free){
+      arm.scale.y+=(1-arm.scale.y)*free;
+      const reach=1.91+.36*Math.sin(14*fall+side)*release;
+      arm.quaternion.slerp(q.setFromEuler(new T.Euler(-.48,0,side*reach)),free);
+      elbow.quaternion.slerp(q.setFromEuler(new T.Euler(-.32,0,side*.28)),free);
+    }
   }
 }

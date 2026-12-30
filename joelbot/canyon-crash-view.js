@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {block,compose,orbit} from './canyon-crash-direction.js?v=1';
-import {direct,positionActor,opponent} from './canyon-crash-pose.js?v=1';
+import {block,compose,orbit} from './canyon-crash-direction.js?v=2';
+import {direct,positionActor,opponent} from './canyon-crash-pose.js?v=2';
 import {brake,build} from './canyon-crash-set.js?v=1';
 
 // Scope the cut to one render. Keep the chase camera and its crop intact.
@@ -57,7 +57,7 @@ export function endingView(m,wagon,scene){
         const w=b.body;
         wagon.position.copy(w);wagon.rotation.set(w.pitch,w.yaw,w.bank,'YXZ');
         wagon.updateMatrixWorld(true);
-        handle(b);opponent(enemy,b);
+        handle(b);opponent(enemy,b,q);
       }
       set.update(b,cam,s.time);
       const p=b?{...player,...b.actor.feet,face:b.actor.yaw,vx:0,vy:0,vz:0}:player;
