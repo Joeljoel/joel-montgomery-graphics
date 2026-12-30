@@ -2,7 +2,7 @@
 // across aim changes so moving the stick never reloads either image.
 function createAbilityWheel(root,button,available,equip){
   const abilities=[
-    {id:'pulse',name:'Pulse Cannon',owned:()=>true,icon:'wheel-pulse-cannon.png?v=0.1575.0-dev'},
+    {id:'pulse',name:'Pulse Cannon',owned:()=>true,icon:'wheel-pulse-cannon.png?v=0.1579.0-dev'},
     {id:'toy',name:'Pop Star',owned:run=>run.hasPopStar,icon:'wheel-pop-star.png'}
   ];
   const tau=2*Math.PI;

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1575.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1579.0-dev';
 
 // Closed tapered sections sweep back from each live joint in waist space.
 // One dynamic batch. No historical poses or lower-body copies.

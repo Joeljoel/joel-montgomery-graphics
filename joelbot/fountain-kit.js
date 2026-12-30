@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1575.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1579.0-dev';
 
 // Basin Plaza fountain: clear water and the optional Blender kit (Fountain.glb).
 // Visual only. The 3.5 round collider, walkable top, guest routes and the Summit

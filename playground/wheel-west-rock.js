@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1575.0-dev';
+import {part} from './models.js?v=0.1579.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 
 // Sun Wheel west wall: the tall face under the striped terrace, from the rear rock round to the Gap wall.

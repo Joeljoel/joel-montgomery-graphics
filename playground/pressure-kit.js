@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1575.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1579.0-dev';
 import {drainGrate} from './drain-grate.js?v=0.1101.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
 

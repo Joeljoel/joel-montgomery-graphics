@@ -7,7 +7,7 @@ import {bossFace} from './boss-face.js?v=0.337.0-dev';
 // COMBAT-TEST 03 view: the lumbering Filter Works claw-arm robot, corridor dressing (start line, distance chevrons, service deck)
 // and the claw-swing warning zone. Reads chase.js state only. Local +z is the direction the robot drags itself (toward the exit).
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ball,ring} from './models.js?v=0.1575.0-dev';
+import {group,part,box,rod,ball,ring} from './models.js?v=0.1579.0-dev';
 
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const maroon=0x7a2d4d,maroon2=0x5c2038,cream=0xe9d6ad,yellow=0xf2b81a,dark=0x1b1626,teal=0x2e8a8a;

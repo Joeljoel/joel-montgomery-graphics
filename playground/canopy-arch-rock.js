@@ -2,7 +2,7 @@ import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1494.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {line} from './canopy-south-rock.js?v=0.1513.0-dev';
-import {group,part} from './models.js?v=0.1575.0-dev';
+import {group,part} from './models.js?v=0.1579.0-dev';
 
 // The rock that carries the ridge across the river, with both abutments and
 // the shelves stepping down the banks. One mason, one tone, one skin.

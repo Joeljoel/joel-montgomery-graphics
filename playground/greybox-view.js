@@ -1,4 +1,4 @@
-import {finishShader} from './park-finishes.js?v=0.1575.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1579.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {waveTerrainCover} from './wave-terrain-cover.js?v=0.1196.0-dev';
 import {loadBreakerBox} from './shared-breaker.js?v=0.1513.0-dev';
@@ -23,8 +23,8 @@ import {foodSplashView} from './food-splash-view.js?v=0.1513.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.1513.0-dev';
 import {restParasol} from './canopy-rest-parasol.js?v=0.1315.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
-import {reedwaterCrownShadows} from './terrain-shadow-art.js?v=0.1575.0-dev';
-import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1575.0-dev';
+import {reedwaterCrownShadows} from './terrain-shadow-art.js?v=0.1579.0-dev';
+import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1579.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {shellBakeSteps} from './shell-bake-steps.js?v=0.1513.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.1513.0-dev';
@@ -41,23 +41,23 @@ import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.1513.0-dev';
 import {wheelWestRock} from './wheel-west-rock.js?v=0.1513.0-dev';
 import {wheelRearRock} from './wheel-rear-rock.js?v=0.1513.0-dev';
-import {westTerrace} from './west-terrace.js?v=0.1575.0-dev';
+import {westTerrace} from './west-terrace.js?v=0.1579.0-dev';
 import {openingCast} from './guest-art.js?v=0.1513.0-dev-style1161-hull1162';
-import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1575.0-dev';
+import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1579.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge,breakerSlice} from './control-kit.js?v=0.1513.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1513.0-dev';
 import {waterOutlet} from './water-burst.js?v=0.1171.0-dev';
 import {gapOutletPipes,openOutletRock,outletCrown,outletFaces,recessOutletCore} from './gap-outlet-collar.js?v=0.1517.0-dev';
 import {gapOutletWater} from './gap-outlet-water.js?v=0.1532.0-dev';
-import {worksPitView} from './works-pit-view.js?v=0.1575.0-dev';
+import {worksPitView} from './works-pit-view.js?v=0.1579.0-dev';
 import {worksUpperWallSteps} from './works-upper-wall.js?v=0.1508.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.1514.0-dev';
 import {worksArenaView} from './works-arena-view.js?v=0.1513.0-dev';
 import {worksChaseView} from './works-chase-view.js?v=0.1514.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.1575.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1575.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.1579.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1579.0-dev';
 import {palmNook} from './palm-nook.js?v=0.1513.0-dev';
-import {palmGardenBuild} from './palm-garden.js?v=0.1575.0-dev';
+import {palmGardenBuild} from './palm-garden.js?v=0.1579.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.1513.0-dev';
 import {palmLawnSteps,raftKerb} from './palm-lawn.js?v=0.1489.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.1513.0-dev';
@@ -67,12 +67,12 @@ import {summitModelSteps,bowlJets,laceInlet} from './orange-bowl.js?v=0.1513.0-d
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.1513.0-dev';
 import {archRock} from './canopy-arch-rock.js?v=0.1513.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.1513.0-dev';
-import {canopyRimSteps,rimSection} from './canopy-rim.js?v=0.1575.0-dev';
+import {canopyRimSteps,rimSection} from './canopy-rim.js?v=0.1579.0-dev';
 import {turnRock} from './canopy-turn-rock.js?v=0.1513.0-dev';
 import {terraceRock} from './canopy-south-rock.js?v=0.1513.0-dev';
-import {canyonFloor,socket as mineSocket} from './canyon-ridge.js?v=0.1575.0-dev';
+import {canyonFloor,socket as mineSocket} from './canyon-ridge.js?v=0.1579.0-dev';
 import {canyonScenery} from './canyon-opening.js?v=0.1537.0-dev&canyon=4&departure=1';
-import {canyonTown} from './canyon-town.js?v=0.1575.0-dev';
+import {canyonTown} from './canyon-town.js?v=0.1579.0-dev';
 import {canyonGallery} from './canyon-gallery-view.js?v=1';
 import {preserveTrialColor} from './lighting-trial.js';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
@@ -94,9 +94,9 @@ import {palmHorizon} from './palm-horizon.js?v=0.1513.0-dev';
 import {beachStone} from './beach-stone.js?v=0.1513.0-dev';
 import {trailStone} from './trail-stone.js?v=0.1513.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.1513.0-dev';
-import {openingMontage} from './opening-montage.js?v=0.1575.0-dev&npc=1';
+import {openingMontage} from './opening-montage.js?v=0.1579.0-dev&npc=1';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,fountainActorMark,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1537.0-dev&npc=1';
-import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt,safetyBand} from './palm-feed.js?v=0.1575.0-dev';
+import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt,safetyBand} from './palm-feed.js?v=0.1579.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.1513.0-dev';
 import {gapPontoonView} from './summit-upper-view.js?v=0.1513.0-dev';
@@ -110,7 +110,7 @@ import {palmDeck,palmDeckBed} from './palm-deck.js?v=0.1513.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.1513.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.1513.0-dev';
 import {hubFlumeRock} from './hub-flume-rock.js?v=0.1513.0-dev';
-import {canyonGateRock,canyonGateShoulders,fitCanyonBerm} from './canyon-gate-rock.js?v=0.1575.0-dev';
+import {canyonGateRock,canyonGateShoulders,fitCanyonBerm} from './canyon-gate-rock.js?v=0.1579.0-dev';
 import {splashFollow} from './splash-follow.js?v=0.1465.0-dev';
 import {gateBlades} from './splash-planting.js?v=0.1461.0-dev';
 import {canopyUnderstory} from './canopy-understory.js?v=0.1513.0-dev';
@@ -129,27 +129,27 @@ import {pondNose} from './pond-nose.js?v=0.1513.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1377.0-dev';
-import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1575.0-dev';
+import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1579.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
-import {tutorialGateView} from './tutorial-gate-view.js?v=0.1575.0-dev';
+import {tutorialGateView} from './tutorial-gate-view.js?v=0.1579.0-dev';
 import {ticketForecourt,forecourtPaving} from './ticket-forecourt.js?v=0.1513.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.1441.0-dev';
 import {trainingMill,retainYard} from './tutorial-mill-view.js?mill=2&v=0.1513.0-dev';
 import {villageGuests} from './tutorial-village-guests.js?v=0.1517.0-dev&npc=1';
 import {pressCasing,crusherDressing,crusherBushings} from './works-press-casing.js?v=0.1513.0-dev';
-import {intakeHousing} from './works-intake-housing.js?v=0.1513.0-dev';
+import {intakeHousing} from './works-intake-housing.js?v=0.1579.0-dev';
 import {paintTutorialSign} from './tutorial-signs.js?v=0.1438.0-dev&mill=1';
-import {palmRidgeSteps} from './palm-ridge.js?v=0.1575.0-dev';
+import {palmRidgeSteps} from './palm-ridge.js?v=0.1579.0-dev';
 import {palmWestBank} from './palm-west-bank.js?v=0.1513.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {staffCrew} from './staff-crew.js?v=0.1517.0-dev&npc=1';
 import {crowdView,viewCamera} from './crowd.js?v=0.1517.0-dev&npc=1';
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.1575.0-dev';
-import {group,part,box,rod,ring,ball,tube,paint,indexRigidModel} from './models.js?v=0.1575.0-dev';
-import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1575.0-dev';
-import {palm,sunWheelFrame} from './world.js?v=0.1575.0-dev';
-import {sunWheelCars} from './wheel-cars.js?v=0.1575.0-dev';
+import {patrol} from './models.js?v=0.1579.0-dev';
+import {group,part,box,rod,ring,ball,tube,paint,indexRigidModel} from './models.js?v=0.1579.0-dev';
+import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1579.0-dev';
+import {palm,sunWheelFrame} from './world.js?v=0.1579.0-dev';
+import {sunWheelCars} from './wheel-cars.js?v=0.1579.0-dev';
 
 
 
@@ -9354,6 +9354,7 @@ function coolantGallery(g,w,O,plant,hardware){
     return m;
   };
   const rail=w.coolantRail,trim=group(g);
+  const coolerShade=sceneryShadows(g);
   hardware.add('Handrail',trim,trim);
   if(rail){
     const a=rail.x-O-rail.w/2,b=a+rail.w,z=rail.z-w.site.dz;
@@ -9415,7 +9416,10 @@ function coolantGallery(g,w,O,plant,hardware){
     collar(x,24.52,-18,.76,.15,steel,false,plant);
     collar(x,25.74,-18,.57,.12,silver,false,plant);
     // Flush dark louvres with slanted blades, upper casing and side seams.
-    intakeHousing(kit,x,{teal,petrol,navy,deep,steel,silver,amber});
+    for(const solid of intakeHousing(kit,x,{teal,petrol,navy,deep,steel,silver,amber})){
+      solid.updateMatrix();
+      coolerShade.mesh(solid.geometry,solid.matrix,'Coolant cooler cabinet');
+    }
     hardware.add('Intake',group(g,x,21.58,-15.013),trim);
     box(trim,deep,x,21.58,-15.013,3.54,1.98,.095);
     for(let j=0;j<6;j++)
@@ -9443,6 +9447,9 @@ function coolantGallery(g,w,O,plant,hardware){
   for(let x=82;x<133;x+=4)box(kit,steel,x,29.1,-21.09,.21,.63,.21);
   const bakedCoolantStaticRail=bake(trim),bakedCoolantStaticKit=bake(kit);
   bakedCoolantStaticRail.castShadow=bakedCoolantStaticKit.castShadow=false;
+  // Keep the efficient baked colour mesh, but cast the full solid cabinet
+  // silhouette rather than only the separately authored louvre cassette.
+  coolerShade.build();
   if(bakedCoolantStaticRail.geometry.attributes.position.count===23184)indexStaticStone(bakedCoolantStaticRail);
   if(bakedCoolantStaticKit.geometry.attributes.position.count===18828)indexStaticStone(bakedCoolantStaticKit,100000,196608);
 }
@@ -9793,11 +9800,29 @@ function* pumpGalleryView(g,live,supply,d,player,scene,finishAsset){
       // coupling, sight glass and independently animated rotor alone.
       plantShade.rod([x,9.72,.36],[x,9.72,2.96],.9,'HallPlant skid',8);
       plantShade.rod([x,9.72,-2.45],[x,9.72,-.7],1.06,'HallPlant skid',8);
+      // Opaque pump risers and collars, not the clear sight-glass span.
+      plantShade.rod([x,9.74,-1.7],[x,9.74,-3],.62,'Coolant pipework',10);
+      plantShade.rod([x,9.74,-3],[x,10.2,-3.5],.62,'Coolant pipework',10);
+      plantShade.rod([x,10.2,-3.5],[x,12,-3.5],.62,'Coolant pipework',10);
+      plantShade.rod([x,17.6,-3.5],[x,19.8,-3.5],.64,'Coolant pipework',10);
+      plantShade.rod([x,19.8,-3.5],[x,20.3,-4],.43,'Coolant pipework',10);
+      plantShade.rod([x,20.3,-4],[x,20.3,-5.4],.43,'Coolant pipework',10);
+      plantShade.rod([x,20.3,-5.4],[x,19.5,-6.4],.43,'Coolant pipework',10);
+      for(const y of [11.4,12,17.6,19.8])plantShade.round(x,y,-3.5,.92,.92,.23,'Coolant pipework',10);
     });
     bank.updateWorldMatrix(true,true);
     tank.traverse(mesh=>{
-      if(mesh.isMesh&&!mesh.castShadow&&!mesh.material.transparent&&!mesh.material.alphaTest&&
-        ['Marine','Lagoon'].includes(mesh.material.name))
+      if(!mesh.isMesh||mesh.material.transparent||mesh.material.alphaTest)return;
+      // The upper header is the actual authored BrushedSteel mesh. Its full
+      // silhouette includes the flared tees, end cap, collar and bolt profiles.
+      // Cast the genuine metal surface, not the undersized centreline proxies.
+      mesh.receiveShadow=true;
+      if(mesh.material.name==='BrushedSteel'){
+        mesh.name='HallPlant upper coolant manifold';
+        mesh.castShadow=true;
+        return;
+      }
+      if(!mesh.castShadow&&['Marine','Lagoon'].includes(mesh.material.name))
         plantShade.mesh(mesh.geometry,mesh.matrixWorld,'HallPlant reservoir');
     });
     plantShade.build();
@@ -10097,7 +10122,8 @@ function* pressureLineView(g,live,d,hardware,player){
     const x=140,z=-13;
     nozzle=part(live,new T.CylinderGeometry(1.32,1.9,1.1,28,1,true),paint(teal),x,24.7,z);
     rim=ring(live,safety,x,24.15,z,1.9,.14);rim.rotation.x=Math.PI/2;
-    nozzle.castShadow=rim.castShadow=false;
+    // Opaque outlet and rim follow the real moving cap until the authored replacement loads.
+    nozzle.castShadow=rim.castShadow=true;
     rod(g,0xffb020,x+1.6,25.6,z,.22,.3);
   }
   yield;const current=transferCurrent(live,curve,w,player,nozzle,rim,shell,elbowBand,feedCore,feedLength);

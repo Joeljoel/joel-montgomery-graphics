@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {endingView} from './canyon-crash-view.js?v=2';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1575.0-dev&crash=1&art=1';
+import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1579.0-dev&crash=1&art=2';
 
 // Shared surfaces for every mine batch. Rock detail comes from the approved
 // GapSandstone atlas (mirror-tiled, so no seams), timber from the Canyon
@@ -12,6 +12,7 @@ const CEDAR_ALONG_U=true;
 const surface={sand:{value:null},cedar:{value:null},cedarN:{value:null},cedarR:{value:null},
   ready:{value:new T.Vector2(0,0)},glow:{value:1.05},fade:{value:new T.Vector2(39,126)}};
 let sandRequested=false;
+const waterClock={value:0};
 function pixel(rgb){
   const t=new T.DataTexture(new Uint8Array([...rgb,255]),1,1);
   t.needsUpdate=true;
@@ -43,7 +44,7 @@ function prepareSurfaces(park){
 }
 const PRELUDE=`
 uniform sampler2D mineSand,mineCedar,mineCedarN,mineCedarR;
-uniform vec2 mineReady;uniform float mineGlow;
+uniform vec2 mineReady;uniform float mineGlow,mineClock;
 varying vec3 vMineGlow;varying vec3 vMineWorld;varying vec3 vMineNormal;varying vec2 vMineUv;varying float vMineKind;
 float mineHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float mineNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -65,10 +66,10 @@ if(mineK<.5){
   vec3 aw=abs(mineN);
   float wall=smoothstep(.45,.75,1.-aw.y),bx=aw.x/(aw.x+aw.z+1e-4);
   float wob=mineNoise(mineW.xz*.045);
-  vec2 sc=vec2(.085,.12);
+  vec2 sc=vec2(.22,.31);
   float sx=mineSandAt(vec2(mineW.z,mineW.y+2.*wob)*sc,1.);
   float sz=mineSandAt(vec2(mineW.x,mineW.y+2.*wob)*sc,1.);
-  float st=mineSandAt(mineW.xz*.06+wob,0.);
+  float st=mineSandAt(mineW.xz*.21+wob,0.);
   float lum=mix(st,mix(sz,sx,smoothstep(.3,.7,bx)),wall);
   float detail=mix(1.,clamp(lum/.52,.62,1.38),mineReady.x);
   float bedY=mineW.y+1.3*mineNoise(mineW.xz*.06)+.45*mineNoise(mineW.xz*.23+7.);
@@ -77,28 +78,61 @@ if(mineK<.5){
   // continuous sandstone texture rather than a stippled stripe grid.
   float seam=wall*smoothstep(.67,.92,mineNoise(vec2(bedY*.42,mineW.x*.045+mineW.z*.039)));
   float speck=mineNoise(mineW.xz*.53+mineW.y*.42);
-  diffuseColor.rgb*=detail*(1.-.19*seam)*(.86+.27*speck);
+  float fleck=mineNoise(vec2(1.3*mineW.x+1.7*mineW.z,bedY*8.+speck));
+  float crack=1.-smoothstep(.012,.08,abs(fleck-.39));
+  crack*=smoothstep(.47,.8,speck)*(1.-smoothstep(.03,.26,fwidth(fleck)));
+  diffuseColor.rgb*=detail*(1.-.29*seam)*(.64+.42*speck+.26*fleck-.45*crack);
   mineRough=clamp(.95-.1*detail,.78,.97);
-  mineH=.45*lum*mineReady.x-.28*seam+.14*speck;mineBumpK=.32;
+  mineH=.74*lum*mineReady.x-.28*seam+.31*fleck-.36*crack;mineBumpK=.66;
 }else if(mineK<1.5){
   // Timber: u runs along the member in metres, v around its section.
   vec2 uv=vMineUv;
   float fib=.55*mineNoise(vec2(uv.x*.8,uv.y*30.))+.3*mineNoise(vec2(uv.x*2.7,uv.y*85.));
   float late=.5+.5*sin(uv.y*24.+3.2*mineNoise(vec2(uv.x*.3,uv.y*3.)));
   float knot=smoothstep(.8,.95,mineNoise(uv*vec2(1.1,7.)));
-  float grain=.8+.17*late+.22*(fib-.42)-.25*knot;
+  float split=(1.-smoothstep(.14,.24,fib))*(1.-smoothstep(.06,.24,fwidth(fib)));
+  float grain=.74+.26*late+.61*(fib-.42)-.36*knot-.32*split;
   mineCuv=${CEDAR_ALONG_U?'vec2(uv.x*.5,uv.y*1.6)':'vec2(uv.y*1.6,uv.x*.5)'};
   vec3 ced=texture2D(mineCedar,mineCuv).rgb,avg=texture2D(mineCedar,mineCuv,12.).rgb;
   float cd=clamp(mineLum(ced)/max(.03,mineLum(avg)),.55,1.45);
-  diffuseColor.rgb*=mix(grain,.4*grain+.6*cd,mineReady.y);
+  diffuseColor.rgb*=mix(grain,.76*grain+.24*cd,mineReady.y);
   mineRough=mix(.8+.1*fib,texture2D(mineCedarR,mineCuv).g,.75*mineReady.y);
   mineMapped=mineReady.y>.5;
   mineH=.5*late+.3*fib-.6*knot;mineBumpK=mineMapped?0.:.6;
+}else if(mineK>5.5){
+  // Centred wheel polish, oxidised shoulders. Keep a broad readable
+  // stripe where the 14 cm crown falls below one pixel.
+  float v=abs(vMineUv.y-.5);
+  float worn=mix(1.-smoothstep(.20,.47,v),.8,smoothstep(.12,.65,fwidth(vMineUv.y)));
+  float score=mineNoise(vMineUv*vec2(.66,14.));
+  diffuseColor.rgb*=mix(vec3(.41,.29,.24),vec3(1.),worn)*(.91+.18*score);
+  mineRough=mix(.64,.26,worn);mineMetal=.62;
+  mineH=.17*score;mineBumpK=.32;
 }else if(mineK>4.5){
-  float flow=mineNoise(vec2(mineW.x*2.7+mineW.z*1.8,mineW.y*.09));
-  float ripple=mineNoise(vec2(mineW.x*.6+mineW.z*.9,mineW.y*.26));
-  diffuseColor.rgb*=.72+.24*flow+.12*ripple;
-  mineRough=.37;mineMetal=.03;mineH=.21*flow+.17*ripple;mineBumpK=.22;
+  if(vMineUv.y>1.9){
+    // Aeration travels down the entire fall in stretched turbulent eddies.
+    // Broadband moving foam, rather than painted solid blue ribbons.
+    vec2 uv=vec2(vMineUv.x,vMineUv.y-2.);
+    float speed=mineClock*.52,edge=1.-smoothstep(.01,.115,min(uv.x,1.-uv.x));
+    float bend=mineNoise(vec2(uv.x*9.,uv.y*5.-speed*1.4));
+    float flow=mineNoise(vec2(uv.x*37.+bend*4.,uv.y*9.-speed*3.));
+    float silk=mineNoise(vec2(uv.x*91.+bend*5.,uv.y*19.-speed*6.));
+    float plume=mineNoise(vec2(uv.x*18.,uv.y*46.-speed*11.));
+    float foam=smoothstep(.43,.79,.56*flow+.29*silk+.23*plume+edge*.18+.24*smoothstep(.74,1.,uv.y));
+    float clear=mix(.48,.82,flow);
+    vec3 stream=mix(vec3(.16,.30,.34),vec3(.53,.66,.68),clear);
+    diffuseColor.rgb=mix(stream,vec3(.83,.90,.91),foam*.92);
+    diffuseColor.rgb*=.82+.18*bend;
+    mineRough=mix(.22,.64,foam);mineMetal=0.;
+    mineH=(flow+.22*silk)*.13;mineBumpK=.14;
+  }else{
+    vec2 q=mineW.xz;
+    float ripple=mineNoise(q*.63+vec2(mineClock*.22,-mineClock*.33));
+    float cap=mineNoise(q*2.1+vec2(-mineClock*.4,mineClock*.25));
+    diffuseColor.rgb*=.72+.3*ripple;
+    diffuseColor.rgb+=vec3(.018,.038,.041)*smoothstep(.55,.93,cap);
+    mineRough=.23+.12*ripple;mineMetal=0.;mineH=.13*ripple+.05*cap;mineBumpK=.22;
+  }
 }else if(mineK>3.5){
   // End grain: growth rings and drying checks about the pith.
   vec2 c=vMineUv;
@@ -124,7 +158,7 @@ const NORMALS=`#include <normal_fragment_maps>
     vec3 q1=cross(dpy,normal),q0=cross(normal,dpx);
     vec3 Tt=q1*du.x+q0*dv.x,Bt=q1*du.y+q0*dv.y;
     float s=inversesqrt(max(max(dot(Tt,Tt),dot(Bt,Bt)),1e-12));
-    vec3 mapN=texture2D(mineCedarN,mineCuv).xyz*2.-1.;mapN.xy*=.65;
+    vec3 mapN=texture2D(mineCedarN,mineCuv).xyz*2.-1.;mapN.xy*=.88;
     normal=normalize(mat3(Tt*s,Bt*s,normal)*mapN);
   }else if(mineBumpK>0.){
     vec3 sx=normalize(dpx),sy=normalize(dpy),r1=cross(sy,normal),r2=cross(normal,sx);
@@ -137,7 +171,7 @@ const NORMALS=`#include <normal_fragment_maps>
 // the surface albedo, so it reveals grain rather than flattening it.
 function pbr(shader){
   Object.assign(shader.uniforms,{mineSand:surface.sand,mineCedar:surface.cedar,mineCedarN:surface.cedarN,
-    mineCedarR:surface.cedarR,mineReady:surface.ready,mineGlow:surface.glow});
+    mineCedarR:surface.cedarR,mineReady:surface.ready,mineGlow:surface.glow,mineClock:waterClock});
   shader.vertexShader=`attribute vec3 glow;attribute vec2 mineUv;attribute float kind;
 varying vec3 vMineGlow;varying vec3 vMineWorld;varying vec3 vMineNormal;varying vec2 vMineUv;varying float vMineKind;
 `+shader.vertexShader.replace('#include <fog_vertex>',`#include <fog_vertex>
@@ -150,21 +184,25 @@ varying vec3 vMineGlow;varying vec3 vMineWorld;varying vec3 vMineNormal;varying 
   roughnessFactor=mineRough;metalnessFactor=mineMetal;`)
     .replace('#include <normal_fragment_maps>',NORMALS)
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-  totalEmissiveRadiance+=vMineGlow*mineGlow*diffuseColor.rgb;`);
+  totalEmissiveRadiance+=vMineGlow*mineGlow*diffuseColor.rgb;
+  // Cold sky reflection on the rail crown, visible through lights-out.
+  if(mineK==6.)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.54,.62,.76);
+  if(mineK==3.)totalEmissiveRadiance+=diffuseColor.rgb*.12;
+  if(mineK==5.&&vMineUv.y>1.9)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.06,.09,.10);`);
 }
-// Camera-facing lantern glows and world-fixed skylight sheets. Additive,
-// no depth write, faded by the mine fog range and near the lens.
+// The only additive surfaces are fixed curtains of shaft light. Modulate
+// alpha after colour conversion so the feather stays soft on sRGB output.
 function glow(shader){
   shader.uniforms.haloFade=surface.fade;
   shader.vertexShader='attribute vec3 corner;varying vec3 vHalo;varying float vHaloDepth;\n'+
     shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
-    if(corner.z>0.)mvPosition.xy+=corner.xy;gl_Position=projectionMatrix*mvPosition;
-    vHalo=corner.z>0.?vec3(corner.xy/corner.z,corner.z):corner;vHaloDepth=-mvPosition.z;`);
+    vHalo=corner;vHaloDepth=-mvPosition.z;`);
   shader.fragmentShader='uniform vec2 haloFade;varying vec3 vHalo;varying float vHaloDepth;\n'+
-    shader.fragmentShader.replace('#include <tonemapping_fragment>',`
-    float haloA=vHalo.z>0.?pow(max(0.,1.-dot(vHalo.xy,vHalo.xy)),2.):.48*pow(max(0.,1.-abs(vHalo.x)),2.)*smoothstep(0.,.28,vHalo.y);
-    gl_FragColor.rgb*=haloA*(1.-smoothstep(haloFade.x,haloFade.y,vHaloDepth))*smoothstep(1.2,4.5,vHaloDepth);
-    #include <tonemapping_fragment>`);
+    shader.fragmentShader.replace('#include <colorspace_fragment>',`#include <colorspace_fragment>
+    float edgeX=abs(vHalo.x);
+    float streak=.8+.12*sin(vHalo.x*14.)+.08*sin(29.*vHalo.x+.8*vHalo.y);
+    gl_FragColor.a*=.25*streak*pow(max(0.,1.-edgeX*edgeX),3.)*smoothstep(0.,.68,vHalo.y)
+      *(1.-smoothstep(haloFade.x,haloFade.y,vHaloDepth))*smoothstep(1.2,5.,vHaloDepth);`);
 }
 // [matte PBR, unlit paint, additive glow]. The optional hook (portal
 // lining or fall sightline) runs first; each variant has its own key.
@@ -177,7 +215,7 @@ function finish(variant='',hook){
   halo.onBeforeCompile=shader=>{hook?.(shader);glow(shader)};
   if(hook)lit.onBeforeCompile=hook;
   for(const [mat,name] of [[matte,'matte'],[lit,'lit'],[halo,'halo']])
-    mat.customProgramCacheKey=()=>'west-drift-'+name+'-1|'+variant;
+    mat.customProgramCacheKey=()=>'west-drift-'+name+'-3|'+variant;
   return [matte,lit,halo];
 }
 const colors=new Map(),mineCrews=new WeakMap();
@@ -218,11 +256,7 @@ function mount(parent,materials,batch){
     g.setAttribute('color',new T.Float32BufferAttribute(H.c,3));
     g.setAttribute('corner',new T.Float32BufferAttribute(H.q,3));
     g.setIndex(H.i);
-    // Billboards grow by at most their radius about each centre.
     g.computeBoundingSphere();
-    let reach=0;
-    for(let j=2;j<H.q.length;j+=3)reach=Math.max(reach,H.q[j]);
-    g.boundingSphere.radius+=reach*1.42;
     const mesh=new T.Mesh(g,materials[2]);
     mesh.userData.layer=2;group.add(mesh);
   }
@@ -290,8 +324,8 @@ function rig(fog,near,far,sky,ground,skyI,sun,sunI){
   return {fog:new T.Color(fog),near,far,sky:new T.Color(sky),ground:new T.Color(ground),skyI,sun:new T.Color(sun),sunI};
 }
 const PARK=rig(0x24374e,39,126,0xffe0c6,0x9dafff,1.66,0xffdcac,2.1);
-const BORE=rig(0x2a1d1b,21,104,0xffddbb,0x4b362e,1.32,0xffc99d,1.28);
-const CAVE=rig(0x2a587f,36,142,0xb3d4ff,0x8c4c38,1.8,0xc6ddff,2.25);
+const BORE=rig(0x201c2b,16,86,0xcad7fd,0x685268,1.17,0xffd8b4,1.33);
+const CAVE=rig(0x214b76,19,121,0x92bfff,0x784d55,1.74,0xffe1cb,2.14);
 const DARK=rig(0x121420,17,86,0xa596b8,0x2b2232,1.08,0x9aa0c8,1);
 const zone=rig(0,0,0,0,0,0,0,0),graded=rig(0,0,0,0,0,0,0,0);
 // out must not alias b (colours are copied from a before the lerp).
@@ -597,6 +631,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
   let c,active;
   const fade=document.querySelector('#basin-fade');
   return (d,player,s,fov,dial)=>{
+    waterClock.value=s.time||0;
     const m=d?.active&&d.mine,r=m?.run;
     const distance=m&&!m.station&&!r?Math.hypot(player.x-m.cart.x,player.z-m.cart.z):Infinity;
     const approach=distance<76&&!m.bin.broken&&!s.canyonCut&&!s.finale;
