@@ -1,0 +1,134 @@
+import * as T from './vendor/three.module.min.js';
+
+export function readLightingTrial(search) {
+  const query = new URLSearchParams(search);
+  if (query.get('dev') !== '1') return null;
+  const mode = query.get('lighting');
+  const tone = mode === 'agx' ? T.AgXToneMapping :
+    mode === 'aces' ? T.ACESFilmicToneMapping : T.NoToneMapping;
+  const environment = query.get('lightingenv') === '1';
+  const porch = query.get('lightingao') === '1';
+  if (!tone && !environment && !porch) return null;
+  const exposure = tone === T.AgXToneMapping ? .81 :
+    tone === T.ACESFilmicToneMapping ? .878 : 1;
+  return {tone, exposure, environment, porch};
+}
+
+export const lightingTrialOptions = readLightingTrial(globalThis.location?.search);
+
+// Only named display art and emissive materials opt out. Keep their normal
+// color-space conversion, alpha, depth and any existing custom callbacks.
+export function preserveTrialColor(material, options = lightingTrialOptions) {
+  if (options?.tone) material.toneMapped = false;
+}
+
+// Sun, hemisphere and fill-direction intensities, then their linear tints
+// and the gain on materials already using the shared reflection cards.
+function profile(sun, hemi, bounce, key, sky, ground, kicker, probe = 1) {
+  return {sun, hemi, bounce, key: new T.Color(key), sky: new T.Color(sky),
+    ground: new T.Color(ground), kicker: new T.Color(kicker), probe};
+}
+
+function canyonAt(park, point) {
+  const gate = park.canyon;
+  if (!gate) return false;
+  const x = point.x - park.origin;
+  return !!(gate.ground?.contains(point.x, point.z) ||
+    gate.shoulderSurfaces?.some(surface => surface.contains(point.x, point.z)) ||
+    gate.openApron?.(gate.along(x, point.z), gate.across(x, point.z)));
+}
+
+export function trialRegion(park, indoor, point, free, canyonCut) {
+  if (indoor) return 'interior';
+  if (!park) return 'base';
+  if (free) {
+    const hall = park.crowd?.zones.works;
+    const x = point.x - park.origin;
+    if (hall && x >= hall.x0 && x <= hall.x1 && point.z >= hall.z0 &&
+        point.z <= hall.z1 && point.y < hall.roof) return 'interior';
+  }
+  return (canyonCut || (free ? canyonAt(park, point) : park.canyon?.inside)) ? 'canyon' : 'splash';
+}
+
+export function createLightingTrial(renderer, options = lightingTrialOptions) {
+  if (!options) return null;
+  const tone = renderer.toneMapping;
+  const exposure = renderer.toneMappingExposure;
+  if (options.tone) {
+    renderer.toneMapping = options.tone;
+    renderer.toneMappingExposure = options.exposure;
+  }
+  const probes = new Map();
+  let lights, baseline, current, profiles, lastReset, lastRegion, settle;
+  function apply(values, inMenu = false) {
+    if (lights) {
+      const [sun, fill, bounce] = lights;
+      sun.intensity = values.sun;
+      fill.intensity = values.hemi;
+      bounce.intensity = values.bounce;
+      sun.color.copy(values.key);
+      fill.color.copy(values.sky);
+      fill.groundColor.copy(values.ground);
+      bounce.color.copy(values.kicker);
+    }
+    for (const [material, gains] of probes) {
+      material.envMapIntensity = inMenu ? gains.menu : gains.play * values.probe;
+    }
+  }
+  function attach(sun, fill, bounce) {
+    lights = [sun, fill, bounce];
+    baseline = profile(sun.intensity, fill.intensity, bounce.intensity,
+      sun.color, fill.color, fill.groundColor, bounce.color);
+    const base = options.tone ? profile(3.65, .83, .28, 0xffd8ad, 0xb6d9ff, 0x9bb6c5, 0xffebcc) : baseline;
+    profiles = {
+      base,
+      splash: profile(3.55, .94, .30, 0xffdfad, 0xb6e0ff, 0x94b29a, 0xffebcc, .93),
+      canyon: profile(3.90, .72, .32, 0xffce96, 0xb4cbec, 0xc19369, 0xffd1a3, .80),
+      interior: profile(2.05, .56, .14, 0xffddba, 0xc0d4ee, 0x909da6, 0xd0d7df, .62)
+    };
+    // ACES crushes low values, so its regions need more fill than AgX. Exposure
+    // stays put and the canyon's warm tints ease back to keep fill neutral.
+    if (options.tone === T.ACESFilmicToneMapping) Object.assign(profiles, {
+      splash: profile(3.50, 1.08, .30, 0xffdfad, 0xb6e0ff, 0x94b29a, 0xffebcc, .93),
+      canyon: profile(3.65, 1.08, .32, 0xffd4a0, 0xbccfe8, 0xbd9f82, 0xffd9b4, .80),
+      interior: profile(2.25, .88, .20, 0xffddba, 0xc0d4ee, 0x909da6, 0xd0d7df, .70)
+    });
+    current = profile(base.sun, base.hemi, base.bounce, base.key, base.sky, base.ground, base.kicker);
+    apply(current);
+  }
+  function update(region, elapsed, resetId) {
+    if (!options.environment || !current) return;
+    const next = profiles[region];
+    if (region !== lastRegion) settle = 1;
+    if (region === lastRegion && resetId === lastReset && settle === 0) return;
+    const dt = Math.max(0, Math.min(.1, elapsed || 0));
+    settle = Math.max(0, settle - dt);
+    const weight = lastReset !== resetId || !settle ? 1 : 1 - Math.exp(-5 * dt);
+    if (weight === 1) settle = 0;
+    lastReset = resetId;
+    lastRegion = region;
+    for (const key of ['sun', 'hemi', 'bounce', 'probe']) current[key] += (next[key] - current[key]) * weight;
+    for (const key of ['key', 'sky', 'ground', 'kicker']) current[key].lerp(next[key], weight);
+    apply(current);
+  }
+  function trackProbe(material, baselineGain, menuGain = baselineGain) {
+    if (!options.environment) return;
+    // parkFinishes supplies the original gain, including on repeated visits.
+    probes.set(material, {play: baselineGain, menu: menuGain});
+    material.envMapIntensity = baselineGain * (current?.probe ?? 1);
+  }
+  function menu(draw) {
+    const mode = renderer.toneMapping, gain = renderer.toneMappingExposure;
+    renderer.toneMapping = tone;
+    renderer.toneMappingExposure = exposure;
+    if (baseline) apply(baseline, true);
+    try {
+      return draw();
+    } finally {
+      renderer.toneMapping = mode;
+      renderer.toneMappingExposure = gain;
+      if (current) apply(current);
+    }
+  }
+  return {attach, update, trackProbe, menu};
+}

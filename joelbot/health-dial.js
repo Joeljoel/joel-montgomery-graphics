@@ -406,7 +406,7 @@ function dialMotion(face){
   };
 }
 
-export function healthDial(renderer,scene,asset){
+export function healthDial(renderer,scene,asset,displayColors=false){
   const svg=document.querySelector('#health'),canvas=renderer.domElement;
   if(!svg||!renderer.capabilities.isWebGL2)return;
   let shield;
@@ -427,7 +427,7 @@ export function healthDial(renderer,scene,asset){
     envMap:shield.envMap,envMapIntensity:shield.envMapIntensity,
     metalness:shield.metalness,roughness:shield.roughness,
     clearcoat:shield.clearcoat??.24,clearcoatRoughness:shield.clearcoatRoughness??0,
-    transparent:true,depthTest:false,depthWrite:false,fog:false
+    transparent:true,depthTest:false,depthWrite:false,fog:false,toneMapped:!displayColors
   });
   material.customProgramCacheKey=()=>'joel-health-coin-visor-6';
   material.onBeforeCompile=shader=>{

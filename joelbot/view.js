@@ -1,7 +1,7 @@
-import {mineView,haul} from './minecart-view.js?v=0.1560.0-dev&crash=1';
+import {mineView,haul} from './minecart-view.js?v=0.1562.0-dev&crash=1';
 import {poolLockers} from './coin-lockers.js?v=1';
 import {canyonController,canyonSet,splashPaint} from './canyon-opening.js?v=0.1537.0-dev&canyon=3&departure=1&grip=1&flourish=2';
-import {entryBeats} from './animation.js?v=0.1560.0-dev';
+import {entryBeats} from './animation.js?v=0.1562.0-dev';
 import {wheelObstructs} from './wheel-camera-cutaway.js?v=0.1278.0-dev';
 import {gateSceneryDepth} from './scenery-shadows.js?v=0.1191.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
@@ -18,31 +18,32 @@ const cameraExpandedRequested=cameraChoice!=="legacy"&&cameraChoice!=="smooth";
 const cameraSmoothRequested=cameraChoice!=="legacy";
 const cameraSmoothMode=()=>globalThis.__cameraSmoothPilot??cameraSmoothRequested;
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
-import {wonderAt} from './opening-montage.js?v=0.1560.0-dev&npc=1';
+import {wonderAt} from './opening-montage.js?v=0.1562.0-dev&npc=1';
 import {bayCamera} from './chase-bay.js?v=0.1513.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.1513.0-dev-style1161-hull1162';
-import {disturbFilm} from './slide-flow.js?v=0.1560.0-dev';
-import {rideCue,rideGrip} from './summit-ride-pose.js?v=0.1560.0-dev';
+import {disturbFilm} from './slide-flow.js?v=0.1562.0-dev';
+import {rideCue,rideGrip} from './summit-ride-pose.js?v=0.1562.0-dev';
 import {moveTrails} from './motion.js?v=0.1513.0-dev';
 import {bowlLabView} from './bowl-lab-view.js?v=0.1513.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1537.0-dev&npc=1';
 import {arrivalSet,streetInView} from './robotopia-arrival.js?v=0.1513.0-dev';
 import {finalePose,finaleStage} from './completion-view.js?v=0.1441.0-dev&departure=6';
 import {propulsion} from './thrust.js?v=0.1513.0-dev&departure=7';
-import {rideCourse,spinTrail} from './ride.js?v=0.1560.0-dev';
+import {rideCourse,spinTrail} from './ride.js?v=0.1562.0-dev';
 import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.1525.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {splashSky} from './splash-sky.js?v=0.1517.0-dev-hub1';
-import {parkFinishes} from './park-finishes.js?v=0.1560.0-dev';
+import {createLightingTrial,lightingTrialOptions,preserveTrialColor,trialRegion} from './lighting-trial.js';
+import {parkFinishes} from './park-finishes.js?v=0.1562.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
 import {popStarView,posePopStar} from './pop-star-view.js?v=2';
-import {playerArt} from './player-art.js?v=0.1560.0-dev&cap=1';
+import {playerArt} from './player-art.js?v=0.1562.0-dev&cap=1';
 import {deathView} from './death-view.js?v=0.1441.0-dev';
-import {robot,part,box,ring,rod,bake} from './models.js?v=0.1560.0-dev';
+import {robot,part,box,ring,rod,bake} from './models.js?v=0.1562.0-dev';
 // Share the same immutable patrol kit loader used by the park and opening cuts.
 // Per-actor shell materials, transforms, and animation state remain private.
-import {patrol} from './models.js?v=0.1560.0-dev';
+import {patrol} from './models.js?v=0.1562.0-dev';
 import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1513.0-dev';
 import {bossEffects} from './boss-view.js?v=0.1518.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.1513.0-dev';
@@ -101,6 +102,7 @@ function createToken(heart,special){
   part(g,geo,heart?c:0xfff19b,0,0,-.042);
   const token=bake(g);
   finish(token.material,heart?'lacquer':'brass');
+  preserveTrialColor(token.material);
   return token;
 }
 // The claw cinematic probes several points along each candidate shoulder
@@ -461,10 +463,10 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1560.0-dev&mill=3&npc=1&canyon=3&departure=2&swim=af6c38491d90';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1562.0-dev&mill=3&npc=1&canyon=3&departure=2&swim=af6c38491d90';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
-import {landView} from './world.js?v=0.1560.0-dev';
-import {slideParkView} from './demo.js?v=0.1560.0-dev';
+import {landView} from './world.js?v=0.1562.0-dev';
+import {slideParkView} from './demo.js?v=0.1562.0-dev';
 import {perf,perfRenderer} from './perf-diag.js?v=0.1520.0-dev&pause=1&stall=1';
 let layoutStage=null; // ?summitlayout=wide only
 import {installWaveGPU} from './wave-gpu-safety.js?v=0.1039.0-dev';
@@ -1011,6 +1013,7 @@ export function createView(game){
   const {canvas,player,enemies,smooth}=game;
   const basinFade=document.querySelector('#basin-fade');
   const renderer=new T.WebGLRenderer({canvas,antialias:perf.aa??true,alpha:false,powerPreference:'high-performance'});
+  const lightingTrial=createLightingTrial(renderer);
   gateSceneryDepth(renderer);
   renderer.shadowMap.enabled=perf.shadow!=='off';
   renderer.shadowMap.type=perf.shadow==='hard'?T.PCFShadowMap:T.PCFSoftShadowMap;
@@ -1088,7 +1091,7 @@ export function createView(game){
   const plaza=game.sentryMaps.find(map=>map.greybox);
   const shadowQuery=new URLSearchParams(location.search);
   const waveShadowTest=shadowQuery.get('dev')==='1'&&shadowQuery.get('shadowzone')==='wave'&&shadowQuery.get('shadows')==='pilot';
-  const daylight=lightPark(scene,renderer,plaza&&new T.Vector3(plaza.origin+(waveShadowTest?69.2:15.5),waveShadowTest?20.1:8,waveShadowTest?-3:-17)),tide={value:0};
+  const daylight=lightPark(scene,renderer,plaza&&new T.Vector3(plaza.origin+(waveShadowTest?69.2:15.5),waveShadowTest?20.1:8,waveShadowTest?-3:-17),lightingTrial),tide={value:0};
   lagoon(sea.material,tide);
   // Match each patrol to its terrain. Practice decks stay in the base scene.
   const layers=game.sentryMaps.map(map=>{
@@ -1213,7 +1216,7 @@ export function createView(game){
       c.fx?.(t,cut?.o===c.o?cut:null,c);
     }
   }
-  const finishAsset=parkFinishes(renderer);
+  const finishAsset=parkFinishes(renderer,lightingTrial);
   const chaseFx=chaseEffects(scene,game.chaseStation,finishAsset.visor);
   setEnemyLight(finishAsset.visor);
   setFaceGloss(finishAsset.visor);
@@ -1248,7 +1251,7 @@ export function createView(game){
       // Optional art. Reuse the finished helmet and its existing probe.
       if(renderer.capabilities.isWebGL2&&shadowQuery.get('health')!=='svg')
         import('./health-dial.js?v=0.1434.0-dev&dial=4').then(({healthDial})=>{
-          dial=healthDial(renderer,scene,asset);
+          dial=healthDial(renderer,scene,asset,!!lightingTrialOptions?.tone);
         }).catch(error=>console.warn('Keeping SVG health',error));
     });
   });
@@ -1297,6 +1300,7 @@ export function createView(game){
       street.frame(s.admission,camera,model);
       scene.fog=outdoorAir;scene.background.set(0x72cfff);
       drawSky(camera,s.time,true,true);
+      lightingTrial?.update('splash',s.elapsed,s.resetId);
       daylight(model.position,s);
       const {x,y,z}=model.position;
       shade(x,y,z,floor);
@@ -1586,8 +1590,8 @@ export function createView(game){
     if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water,finishAsset,warmGhost);
     if(game.demo?.summitLayout?.wide&&!layoutStage){
       layoutStage={};
-      import('./summit-climb-wide-view.js?v=0.1560.0-dev').then(m=>Object.assign(layoutStage,m.summitLayoutView(scene,game.demo))).catch(e=>console.error('Summit layout view',e));
-      if(game.demo.summitAscent)import('./summit-ascent-wide-view.js?v=0.1560.0-dev').then(m=>{layoutStage.ascent=m.summitAscentView(scene,game.demo.summitAscent)}).catch(e=>console.error('Summit ascent view',e));
+      import('./summit-climb-wide-view.js?v=0.1562.0-dev').then(m=>Object.assign(layoutStage,m.summitLayoutView(scene,game.demo))).catch(e=>console.error('Summit layout view',e));
+      if(game.demo.summitAscent)import('./summit-ascent-wide-view.js?v=0.1562.0-dev').then(m=>{layoutStage.ascent=m.summitAscentView(scene,game.demo.summitAscent)}).catch(e=>console.error('Summit ascent view',e));
     }
     if(game.demo?.greybox)layoutStage?.ascent?.update(s.elapsed);
     if(game.demo?.land&&!game.demo.greybox&&!world)world=landView(scene,game.demo,player,game.blocksCamera,water);
@@ -2590,6 +2594,10 @@ export function createView(game){
       (player.y<13&&park.shop.inside(player,4.6,0)));
     scene.fog=deep?submerged:globalThis.captureNoFog?null:park?(indoor?parkAir:outdoorAir):game.audioLab?labAir:air;drawSky(camera,s.time,!deep,!!park);
     scene.background.set(deep?0x0884b0:0x72cfff);
+    if(lightingTrialOptions?.environment){
+      const focus=s.free?camera.position:tour?tour.focus:player;
+      lightingTrial.update(trialRegion(park,!!(deep||(!s.free&&!tour&&indoor)),focus,!!(s.free||tour),s.canyonCut),s.elapsed,s.resetId);
+    }
     daylight(s.free?camera.position:tour?tour.focus:player,s);tide.value=s.time;
     jet.draw(player,s,enemies,camera);
     attack(player,poseFrame,s);
@@ -2747,7 +2755,11 @@ export function createView(game){
     const hidden=[model,marker,...layers.map(l=>l.group)].filter(o=>o.visible);
     for(const o of hidden)o.visible=false;
     shade(0,0,0,null);
-    try{shell.chooseSpatial(menuCamera,renderer);renderer.render(scene,menuCamera)}
+    try{
+      shell.chooseSpatial(menuCamera,renderer);
+      if(lightingTrial)lightingTrial.menu(()=>renderer.render(scene,menuCamera));
+      else renderer.render(scene,menuCamera);
+    }
     finally{for(const o of hidden)o.visible=true}
     return sky;
   }

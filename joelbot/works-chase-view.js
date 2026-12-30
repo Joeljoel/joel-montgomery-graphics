@@ -5,9 +5,9 @@ import {outletMotion} from './transfer-current.js?v=0.1514.0-dev';
 // rail-edge grating, the transfer pipe's OUT end cap, telescoping grab stages, claw scrapes and wet drips.
 // Reads works-chase.js and greybox breach state only; nothing here decides gameplay.
 import {breakerDrop,fitBreaker,breakerGauge,breakerSlice} from './control-kit.js?v=0.1513.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1562.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1560.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1562.0-dev';
 import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.1513.0-dev';
 import {serviceBay,bayCamera} from './chase-bay.js?v=0.1513.0-dev';

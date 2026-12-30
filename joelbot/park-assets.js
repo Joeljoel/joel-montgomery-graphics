@@ -66,7 +66,7 @@ async function shareGardenAtlas(name,gltf){
     t.source=gardenAtlas.source;
   }catch{/* Any unsupported or changed art keeps its original texture. */}
 }
-// The two Canyon GLBs use these same six embedded PNGs at these image indices.
+// The Canyon GLBs use these same six embedded PNGs at these image indices.
 const canyonPngs=[
   ['Cedar-normal',5,46498,'f568992605efc702d39203d3ee53b14e63d64c1022b9c7785e9c49a3b9fa4c52'],
   ['Cedar-color',6,65404,'8112f2273f1a870070c265cad42c7c09b26859630613e4dc441f0350a01ef16b'],
@@ -188,7 +188,7 @@ export async function parkAsset(name, install, revision){
     gltf??=await loader.loadAsync(url.href);
     const {scene}=gltf;
     if(gardenAtlasNames[name])await shareGardenAtlas(name,gltf);
-    if(name==='CanyonBoardwalk'||name==='OreTram')await shareCanyonSources(gltf);
+    if(name==='CanyonBoardwalk'||name==='CanyonGallery'||name==='OreTram')await shareCanyonSources(gltf);
     // Let requests/decode overlap construction, but never install into a partial park.
     if(globalThis.__parkBuildGate)await globalThis.__parkBuildGate;
     mark(name,'fetch+decode',request);

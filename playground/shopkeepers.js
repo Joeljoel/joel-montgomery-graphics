@@ -2,7 +2,7 @@ import {loadShopkeepers} from './shared-shopkeepers.js?v=0.1513.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import * as T from './vendor/three.module.min.js';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
-import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1562.0-dev';
 import {wardrobeParts} from './npc-wardrobe.js?v=0.1368.0-dev';
 
 function uncovered(g,inside){

@@ -2439,13 +2439,15 @@ null].map((spot,i,spots)=>{
   // The five one-time bonuses are independent of the 52 physical pickup bits.
   // Bits 1/2/4 match the Court outlets. The Bruiser can die before its crew.
   const scrubBit=8,djBit=16,perBoss=5,flights=[];
+  // Bonus coins banked by another land but still in the air.
+  let landFlights=0;
   let bossRewards=0,legacyClears=0,djPending=false;
   function coinTotal(){
     d.total=d.tokens.length-tutorialCoins.length+contents.length;
     for(let bit=1;bit<=djBit;bit*=2)if(!(legacyClears&bit)||bossRewards&bit)d.total+=perBoss;
   }
   function settleCoins(){
-    flights.length=0;djPending=false;
+    flights.length=landFlights=0;djPending=false;
     for(const c of lockers)c.pop=null;
     d.count=d.tokens.filter(c=>!c.tutorial&&c.taken).length+contents.filter(c=>c.taken).length;
     for(let bit=1;bit<=djBit;bit*=2)if(bossRewards&bit)d.count+=perBoss;
@@ -2486,7 +2488,7 @@ null].map((spot,i,spots)=>{
     if(e.roster&&!e.club)return e.id;
   }
   function lifetime(){
-    return d.count+defeated.size+Object.values(otherLands).reduce((a,b)=>a+b,0);
+    return d.count+defeated.size+Object.values(otherLands).reduce((a,b)=>a+b,0)-landFlights;
   }
   const balance=()=>Math.max(0,lifetime()-spent);
   function piece(slot,id){
@@ -2574,7 +2576,23 @@ null].map((spot,i,spots)=>{
     globalThis.sound?.('snap');
     return true;
   };
-  d.bossCoins={flights,capacity:5*perBoss+contents.length,
+  // One bonus per land and save. The purse entry is the receipt, and stays out
+  // of the Splash tally. Commit first, as for the lockers. Arrivals show it.
+  d.landCoins=(land,n,{x,y,z},p)=>{
+    if(!d.active||Object.hasOwn(otherLands,land)||!Number.isSafeInteger(n)||n<1)return false;
+    otherLands[land]=n;
+    if(!testing&&!parkSave.save()){delete otherLands[land];return false}
+    landFlights+=n;
+    const bearing=Math.atan2(p.x-x,p.z-z);
+    for(let i=0;i<n;i++){
+      const a=bearing+i*2.4,r=.7+.95*Math.sqrt((i+.5)/n);
+      flights.push({land:true,x,y,z,ox:x,oy:y,oz:z,dx:r*Math.sin(a),dz:r*Math.cos(a),
+        rise:1.2+.42*Math.cos(i*1.7),age:-.045*i,arc:.42+.02*i,pull:.42+.035*i,
+        trail:new Float32Array(18),samples:0,next:0});
+    }
+    return true;
+  };
+  d.bossCoins={flights,capacity:5*perBoss+contents.length+(globalThis.CanyonGallery?.REWARD??0),
     // The controller saves clubClear and this bit together on contact. Only
     // the live presentation is delayed. Loading never arms a second burst.
     bankDJ(){djPending=bankBonus(djBit)},
@@ -2614,7 +2632,7 @@ null].map((spot,i,spots)=>{
       c.x=(c.ox+c.dx*out)*(1-magnet)+p.x*magnet;
       c.y=(c.oy+c.rise*height)*(1-magnet)+(p.y+.92)*magnet;
       c.z=(c.oz+c.dz*out)*(1-magnet)+p.z*magnet;
-      if(magnet===1)take(c);
+      if(magnet===1){if(c.land)landFlights--;take(c)}
     }
   }
   // The third hit already commits clubClear. Derive both the wardrobe and the
@@ -2865,7 +2883,7 @@ null].map((spot,i,spots)=>{
     if(flights.length)settleCoins();
     shop.arcade.reset(clubRetry);
     d.buttonPress=null;
-    d.canyon.resetLocation();d.salvage.reset();
+    d.canyon.resetLocation();d.canyon.gallery?.reset();d.salvage.reset();
     d.mine.reset(active&&atStation&&stop==='canyon'&&!clubRetry);
     evac.restore(evac.mask,bruiser.retryPending,bruiser.cleanup?bruiser.remaining:0,evac.groups,3);
     lastBatteryIsland=null;
@@ -3708,6 +3726,7 @@ null].map((spot,i,spots)=>{
     d.canyon.town={x:row[0],z:row[1],y,K,V,solids,walk,fronts,ell,flue,tank,crown,hat,porch,wings,cases,posts,rail,miners,barber,stables};
   }
   globalThis.CanyonRail.install(d,bed);
+  globalThis.CanyonGallery?.install(d,boundedTerrainShape);
   const arrivalPad=orange.pad;
   spawns.canyon={x:arrivalPad.x,y:arrivalPad.h,z:arrivalPad.z,
     face:d.canyon.arrivalYaw};

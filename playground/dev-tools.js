@@ -11,6 +11,8 @@ const routes={
  shadows:normal+'&perf&bench&shadows=pilot',
  waveshadows:normal+'&perf&bench&shadows=pilot&shadowzone=wave',
  hud:normal+'&perf',
+ aces:normal+'&lighting=aces&lightingenv=1',
+ lightingbase:normal,
  fresh:cold+'&menu=1',
  cold:cold+'&menu=1&loadbench=1&sweep=1',
  warm:normal+'&menu=1&loadbench=1&sweep=1'
@@ -40,6 +42,7 @@ const groups=[
   ['Duo · Upload and shader trace','Pond approach · Pause → Dev Tools → Performance → Copy performance trace',routes.shaders],
   ['Shadow comparison','Fixed-shadow pilot benchmark',routes.shadows],
   ['Wave Pool shadow comparison','Optional cached/live A/B; no save changes',routes.waveshadows],
+  ['ACES lighting trial','Adjusted regional lighting · optional',routes.aces],
   ['FPS / performance HUD','Play with performance diagnostics',routes.hud],
  ]],
  ['Audio',[
@@ -242,6 +245,8 @@ function mount(){
  for(const [key,label] of [['manual','Live trace with asset timing'],['trace','Hitch capture'],['shaders','Upload & shader trace'],['replay','Hub fight replay · unsaved']]){
   button(tools,label+' ↻',()=>location.assign(routes[key]));
  }
+ button(panel,'ACES lighting trial ↻',()=>location.assign(routes.aces));
+ if(q.get('lighting')==='aces')button(panel,'Return to current lighting ↻',()=>location.assign(routes.lightingbase));
  if(!hud)button(panel,'Detailed performance HUD ↻',()=>location.assign(routes.hud));
  const startup=group(panel,'Loading tests');
  add(startup,'p','Choose Continue to keep your save. Pause here after 2 s to copy results.');

@@ -1,4 +1,4 @@
-import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1562.0-dev';
 
 // One static mesh: the enlarged row and the three fronts around the street.
 // Authored pivot at the hotel sill. live already carries the greybox X origin.

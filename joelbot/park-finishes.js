@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {lightingTrialOptions,preserveTrialColor} from './lighting-trial.js';
 
 // Fixed reflection cards from the Sunlit Honey material comparison.
 // One filtered texture per renderer, never installed as the scene environment.
@@ -36,6 +37,7 @@ function heroFinish(o,texture){
   const m=charge?base:base.clone();
   m.envMap=texture;m.envMapIntensity=.65;
   if(m.name==='Ice cyan'){
+    preserveTrialColor(m);
     m.roughness=0;
     if(!charge)m.emissive.setHex(0x49dfed);
     m.emissiveIntensity=1.36;
@@ -75,8 +77,14 @@ export function finishShader(shader){
     .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n metalnessFactor=vParkMR.x; roughnessFactor=vParkMR.y;');
 }
 
-export function parkFinishes(renderer){
+export function parkFinishes(renderer,lightingTrial){
   let probe;
+  function applyProbe(material,gain,landGain=false,menuGain=gain){
+    probe??=reflections(renderer);
+    material.envMap=probe.texture;
+    material.envMapIntensity=gain;
+    if(landGain)lightingTrial?.trackProbe(material,gain,menuGain);
+  }
   const run=root=>{
     if(root.name==='Pressure machinery'||root.name==='Operator hardware'){
       for(const {material:m} of root.children){
@@ -84,8 +92,7 @@ export function parkFinishes(renderer){
         m.onBeforeCompile=finishShader;
         m.customProgramCacheKey=()=>'park-mr-1';
         if(m.name==='Alloy'){
-          probe??=reflections(renderer);
-          m.envMap=probe.texture;m.envMapIntensity=1.16;
+          applyProbe(m,1.16,true);
         }
       }
       return;
@@ -94,9 +101,7 @@ export function parkFinishes(renderer){
       // The same filtered reflection cards, local to unpainted fittings only.
       root.traverse(o=>{
         if(!o.isMesh||!['BrushedSteel','Copper','Brass'].includes(o.material.name))return;
-        probe??=reflections(renderer);
-        o.material.envMap=probe.texture;
-        o.material.envMapIntensity=1.16;
+        applyProbe(o.material,1.16,true);
       });
       return;
     }
@@ -109,7 +114,10 @@ export function parkFinishes(renderer){
       const name=o.name+' '+o.parent.name;
       if(hero){
         probe??=reflections(renderer);
-        return heroFinish(o,probe.texture);
+        heroFinish(o,probe.texture);
+        if(o.material.name!=='Ice cyan'&&o.material.name!=='Optical shield')
+          lightingTrial?.trackProbe(o.material,.65);
+        return;
       }
       const panel=/Pool_straight|Market_arc|Reveal|Door_kit|East_line|West_line|East_lamp|West_lamp/.test(name);
       if(!panel||base.name!=='Paint'||!color)return;
@@ -127,13 +135,15 @@ export function parkFinishes(renderer){
       geo.setAttribute('parkMR',new T.BufferAttribute(mr,2));
       m.customProgramCacheKey=()=>'park-mr-1';
       m.onBeforeCompile=finishShader;
-      probe??=reflections(renderer);
-      m.envMap=probe.texture;m.envMapIntensity=.54;
+      applyProbe(m,.54,true);
       o.material=m;
     });
   };
   // Regular enemy visors: the hero glass settings, one shared reflection probe.
-  run.visor=m=>{probe??=reflections(renderer);m.envMap=probe.texture;m.envMapIntensity=.65};
+  run.visor=m=>applyProbe(m,.65);
+  if(lightingTrialOptions?.environment)run.canyon=root=>root.traverse(o=>{
+    if(o.isMesh&&o.material.name==='Foundry')applyProbe(o.material,.46,true,0);
+  });
   // For callers that can use the shared cards but must never build them.
   run.existingProbe=()=>probe?.texture;
   return run;

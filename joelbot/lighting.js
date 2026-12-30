@@ -99,12 +99,13 @@ function featherSun(half){
 // World-space unit vector from the receiver towards the sun.
 export const sunDirection=new T.Vector3(-10,17,6).normalize();
 // pilot: world position of the one section with cached fixed scenery depth.
-export function lightPark(scene,renderer,pilot){
+export function lightPark(scene,renderer,pilot,lightingTrial){
   const sun=new T.DirectionalLight(0xffd09a,3.22);
   const fill=new T.HemisphereLight(0xb1d8ff,0x8faded,1.27);
   const bounce=new T.DirectionalLight(0xffebcc,.5);
   bounce.position.set(4,1,-5);
   scene.add(fill,sun,sun.target,bounce);
+  lightingTrial?.attach(sun,fill,bounce);
   sun.castShadow=true;
   const compact=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)').matches;
   const half=compact?16.5:18;

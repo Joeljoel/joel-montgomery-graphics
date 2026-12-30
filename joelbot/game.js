@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1560.0-dev';
+const buildVersion='0.1562.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -534,7 +534,7 @@ function coinBalanceChanged(scope,balance,delta){
 function takeToken(token){
   if(token.taken)return;
   token.taken=true;token.pickedAt=waterClock;
-  if(!token.tutorial)demo.count++;
+  if(!token.tutorial&&!token.land)demo.count++; // Another land's bonus is purse only.
   if(demo.greybox){
     // Read the same physical bits as the tutorial completion tally, only
     // on pickup. The park counter already includes arriving boss coins.
@@ -1314,9 +1314,11 @@ function defeat(e,spun=false,impactYaw=null,cue='pop',openingStrike=false){
 // picture hands back control. Transient charges and volleys are never saved.
 const pulse={source:null,held:0,lock:0,shot:null,kick:0,airUsed:false,hover:0,wave:null,waves:[],serial:0};
 const popStarCrowd=()=>demo?.greybox&&demo.active?demo.crowd?.contact:null;
+const popStarBooth=()=>demo?.greybox&&demo.active?demo.canyon.gallery:null;
 const popStar=createPopStar({
   player,enemies,aim:aimPad,wall:pulseWall,
   guests(visit,range){
+    popStarBooth()?.visit(player,visit);
     const crowd=popStarCrowd();
     if(!crowd)return;
     for(const pair of crowd.pulseNear(player.x,player.z,range,waterClock)){
@@ -1325,6 +1327,7 @@ const popStar=createPopStar({
     }
   },
   refreshGuest(e){
+    if(e.booth)return popStarBooth()===e.booth&&e.booth.valid(e,player);
     const crowd=popStarCrowd();
     return crowd?.all.includes(e.guest)&&crowd.cupTarget(e.guest,waterClock)===e;
   },
@@ -1339,6 +1342,7 @@ const popStar=createPopStar({
   cue(event,level,index=0){globalThis.joelAudio?.popStar?.(event,level,index)},
   launch(){pulse.serial++},
   hit(e,yaw){
+    if(e.booth)return e.booth.hit(e,player);
     if(!e.guest)return defeat(e,true,yaw);
     // One tap-strength reaction on this actor only, with no jet, wave or defeat.
     const tap={x:player.x,z:player.z,q:0,guests:[e.guest],touched:new Set()};
@@ -6012,6 +6016,7 @@ function stepPlayer(dt){
     return;
   }
   if(demo?.bossCoins?.flights.length)demo.bossCoins.step(dt,player,takeToken);
+  popStarBooth()?.step(dt);
   if(demo?.greybox&&demo.arrival>0)demo.arrival=Math.max(0,demo.arrival-dt);
   if(bowlLab?.active&&bowlLab.advance(player,dt,horizontal())){
     resetMoves();finishTwist();airborne=false;flight='ordinary';
