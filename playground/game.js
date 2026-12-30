@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1568.0-dev';
+const buildVersion='0.1570.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -1251,15 +1251,10 @@ function damage(x,z){
   if(health===1&&pulse.toy)globalThis.joelAudio?.stopPopStar?.();
   cancelPulse();pulse.kick=0;health--;sound('hurt');globalThis.joelAudio?.pain?.();protection=1.5;
   if(demo?.mine?.run){
-    // Keep the seated controls live. Only the last heart releases the
-    // compartment so the park can present death at the boarding spot.
+    // Retry owns the handoff. Keep the struck carriage and chase camera
+    // alive while the death screen runs on its own clock.
     protection=.72;
     updateHud();strike(.7);
-    if(!health){
-      const {cart}=demo.mine;
-      mineHandoff({x:cart.x+2.6,y:cart.y,z:cart.z,face:-Math.PI/2});
-      demo.mine.reset();
-    }
     return;
   }
   // Stay in the flume. The seat owns position and the next input, including
@@ -5524,7 +5519,7 @@ function beginDeath(){
   demo?.club?.suspend(true);
   clearSnacks();
   const p=player,g=20,pace=Math.hypot(p.vx,p.vz),ux=pace?p.vx/pace:0,uz=pace?p.vz/pace:0;
-  const seat=demo?.sliding?.escape?demo.sliding:null;
+  const seat=demo?.mine?.run?{lift:0}:demo?.sliding?.escape?demo.sliding:null;
   let cut=deathCut,rest=seat?{x:p.x,y:p.y-seat.lift,z:p.z,water:false}:null,vy=p.vy>0?Math.min(p.vy,3.6):0;
   for(const r of seat?[]:pace>.5?[1.1,.75,.4,0]:[0]){
     const x=p.x+ux*r,z=p.z+uz*r,spot=deathFloor(x,z,p.y);
@@ -5910,8 +5905,9 @@ function boardMine(landed){
   demo.arrival=0;
 }
 function mineStep(dt,m){
+  // A frame can contain several physics ticks before beginDeath.
+  if(paused||document.hidden||!health)return;
   if(m.run.crash){
-    if(paused||document.hidden||!health)return;
     waterClock+=dt;moveAge+=dt;
     if(globalThis.CanyonCrash.tick(m,dt)){
       clearTouches();padStop();mineHandoff(m.spawn);
@@ -6989,7 +6985,7 @@ function showGrip(){
 // The pause still is drawn *before* showModal(). Keep both representations
 // out of that capture, including when a film or a shop is already open.
 function showHealth(){
-  return !(demo?.mine?.run||paused||globalThis.joelTitle?.active||admission||fitting||upgradeMenu.open||
+  return !(demo?.mine?.run?.crash||paused||globalThis.joelTitle?.active||admission||fitting||upgradeMenu.open||
     finale?.active||demo===greybox&&summitAscent?.cinematic?.active||
     demo?.opening?.playing||demo?.canopy?.intro||outfitBenchRunner||
     openingReplay&&(!replayStarted||replayLeaving)||

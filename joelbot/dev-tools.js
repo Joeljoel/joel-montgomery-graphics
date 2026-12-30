@@ -12,6 +12,7 @@ const routes={
  waveshadows:normal+'&perf&bench&shadows=pilot&shadowzone=wave',
  hud:normal+'&perf',
  aces:normal+'&lighting=aces&lightingenv=1',
+ porch:normal+'&lighting=aces&lightingenv=1&lightingao=1',
  lightingbase:normal,
  fresh:cold+'&menu=1',
  cold:cold+'&menu=1&loadbench=1&sweep=1',
@@ -44,6 +45,7 @@ const groups=[
   ['Shadow comparison','Fixed-shadow pilot benchmark',routes.shadows],
   ['Wave Pool shadow comparison','Optional cached/live A/B; no save changes',routes.waveshadows],
   ['ACES lighting trial','Adjusted regional lighting · optional',routes.aces],
+  ['ACES + hotel porch bake','Canyon Boardwalk · ambient occlusion and timber bounce',routes.porch],
   ['FPS / performance HUD','Play with performance diagnostics',routes.hud],
  ]],
  ['Audio',[
@@ -247,6 +249,7 @@ function mount(){
   button(tools,label+' ↻',()=>location.assign(routes[key]));
  }
  button(panel,'ACES lighting trial ↻',()=>location.assign(routes.aces));
+ button(panel,'ACES + hotel porch bake ↻',()=>location.assign(routes.porch));
  if(q.get('lighting')==='aces')button(panel,'Return to current lighting ↻',()=>location.assign(routes.lightingbase));
  if(!hud)button(panel,'Detailed performance HUD ↻',()=>location.assign(routes.hud));
  const startup=group(panel,'Loading tests');

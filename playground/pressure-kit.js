@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1568.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1570.0-dev';
 import {drainGrate} from './drain-grate.js?v=0.1101.0-dev';
 
 // The exported parts are in local pivot space. Reuse the room's existing

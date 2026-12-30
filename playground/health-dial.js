@@ -553,11 +553,14 @@ export function healthDial(renderer,scene,asset,displayColors=false){
     dirty=false;
   }
   const cyan=new T.Color(0x30f4ff),pink=new T.Color(0xff439e),spill=new T.Color();
-  function prepare(s,player,indoor,inClub,deep,cut,coinCut=cut){
+  function prepare(s,player,indoor,inClub,deep,cut,coinCut=cut,target=scene){
     drawn=false;
     if(failed||lost)return;
     try{
-      if(!renderer.getRenderTarget()&&!scene.overrideMaterial)update(s,player,indoor,inClub,deep,cut,coinCut);
+      if(renderer.getRenderTarget()||target.overrideMaterial)return;
+      update(s,player,indoor,inClub,deep,cut,coinCut);
+      // Borrow the same visor for the mine scene, including its draw checks.
+      if(face.visible&&face.parent!==target)target.add(face);
     }catch(error){fallback(error)}
   }
   function update(s,player,indoor,inClub,deep,cut,coinCut){
@@ -592,6 +595,7 @@ export function healthDial(renderer,scene,asset,displayColors=false){
   }
   function finish(){
     face.visible=false;
+    if(face.parent!==scene)scene.add(face);
     cover(drawn&&!lost);
   }
   return {prepare,finish,invalidate};

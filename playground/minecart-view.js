@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {endingView} from './canyon-crash-view.js?v=1';
-import {sector,sectorSize,entrance,wagon,bandit,passenger} from './minecart-geometry.js?v=0.1568.0-dev&crash=1';
+import {sector,sectorSize,entrance,wagon,bandit,passenger} from './minecart-geometry.js?v=0.1570.0-dev&crash=1';
 
 function finish(){
   return [new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),
@@ -244,7 +244,7 @@ function follow(c,r,camera,s,fov,m){
     const camLane=r.target?R.ease((jump-.09)/.91):lane;
     const space=R.aperture(d-5),back=5.15+1.13*space+.38*rush;
     // Open the shot to include the whole loaded car as it pulls ahead.
-    const chase=R.ease((d-1424)/38)*(1-R.ease((d-1778)/32));
+    const chase=R.ease((d-R.convoy.panIn)/38)*(1-R.ease((d-R.convoy.panOut)/32));
     const pan=R.convoy.side*1.49*chase;
     eye.copy(vec(line.track(d-back-1.3*chase,camLane,pan,3.86+.56*space+.21*r.lift-.72*(1-R.ease((d-10)/9)))));
     aim.copy(vec(line.track(d+8,lane,pan,.83+.25*r.lift)));
@@ -323,7 +323,7 @@ const handoff=18;
 export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
   let c,active;
   const fade=document.querySelector('#basin-fade');
-  return (d,player,s,fov)=>{
+  return (d,player,s,fov,dial)=>{
     const m=d?.active&&d.mine,r=m?.run;
     const distance=m&&!m.station&&!r?Math.hypot(player.x-m.cart.x,player.z-m.cart.z):Infinity;
     const approach=distance<76&&!m.bin.broken&&!s.canyonCut&&!s.finale;
@@ -359,7 +359,24 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
     active=r;
     if(r?.crash||m.station){
       fade.style.opacity='0';
-      return c.ending.draw(c,renderer,camera,model,pose,smooth,player,{...s,club:d.club},fov);
+      dial?.prepare(s,player,true,false,false,!!r,true,scene);
+      try{return c.ending.draw(c,renderer,camera,model,pose,smooth,player,{...s,club:d.club},fov)}
+      finally{dial?.finish()}
+    }
+    // The ordinary floor flop would put him through the wagon. Keep the
+    // seat transform and fold over the bars on the death screen clock.
+    if(s.death){
+      const t=s.death.t,side=r.hitSide||1;
+      const recoil=Math.sin(Math.PI*R.clamp(t/.15))*Math.exp(-5*t);
+      const slump=R.ease((t-.1)/.48),after=Math.max(0,t-.58);
+      const settle=Math.sin(17*after)*Math.exp(-9*after);
+      s={...s,death:null,attack:0,minePose({body,head,limbs}){
+        body.rotation.x+=-.48*recoil+.74*slump+.16*settle;
+        body.rotation.z+=side*(.29*recoil+.24*slump);
+        body.position.y-=.2*slump;
+        head.rotation.x+=.42*slump+.18*settle;
+        for(const {arm} of limbs)arm.rotation.x+=.65*slump;
+      }};
     }
     const {stride,exit}=follow(c,r,camera,s,fov,m);
     c.place(scene);
@@ -402,8 +419,10 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
         model.rotateOnWorldAxis(new T.Vector3(0,1,0),-w.rotation.y);
         model.quaternion.premultiply(w.quaternion);
       }
+      dial?.prepare(s,player,!surface,false,false,false,true,scene);
       renderer.render(scene,camera);
     }finally{
+      dial?.finish();
       restore?.();
       model.visible=visibleBefore;model.position.copy(pos);model.rotation.copy(rot);
       parent.add(model);

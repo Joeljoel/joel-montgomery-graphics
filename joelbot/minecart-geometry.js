@@ -92,13 +92,31 @@ export function entrance(){
   box(dark,P(0,4.7,.31),4.44,1.03,.18);
   return b;
 }
+// The side cut opens across the sump. The short return window looks
+// the other way, across the two broken spans. Keep the crown over both.
+const gallery=s=>s>=724&&s<=1716;
+const oldMark=s=>s>=1716?s-768:s;
+const blackout=s=>s>=1360&&s<=1412;
+function windowAt(R,s,a,b){
+  return R.ease((s-a)/16)*R.ease((b-s)/16);
+}
+// Lift the cap through concave transitions so the chase eye can
+// see the next striped arm across the bottom of the dip.
+function crown(R,s){
+  return 5.2*windowAt(R,s,868,928)+3.6*windowAt(R,s,1140,1220)+
+    1.4*windowAt(R,s,1544,1604)+3*windowAt(R,s,1672,1716);
+}
 function wall(R,line,s){
   const k=R.aperture(s),q=R.ease((s-R.approach)/60);
   const close=s>100?1-k:0;
   // In the climbing gallery the ceiling stays tight as the floor drops
   // into a winze. The abutments stand in a real pit, even in the bore.
-  const pit=R.ease((s-740)/24)*R.ease((816-s)/24);
-  const w=3.8+31*k+19*q-.48*close,h=5.55+32*k-.85*close,l=-1.8-31*k-27*pit;
+  let pit=0;
+  if(gallery(s))for(const {at,resume} of R.breaks)
+    pit=Math.max(pit,R.ease((s-at+26)/20)*R.ease((resume+26-s)/20));
+  const lake=windowAt(R,s,1100,1176),rift=windowAt(R,s,1280,1356);
+  const w=3.8+31*k+19*q-.48*close,h=5.55+32*k-.85*close+crown(R,s),l=-1.8-31*k-27*pit;
+  const floor=lake?R.mix(l,line.point(1180).y-line.point(s).y-21,lake):l-13*rift;
   const p=(x,y)=>line.point(s,x,y);
   if(s===4){
     const side=v=>[p(v*2.23,-.15),p(v*2.23,0),p(v*2.23,.6),p(v*2.23,2),
@@ -106,9 +124,11 @@ function wall(R,line,s){
     return [...side(-1),p(0,4.55),...side(1).reverse()];
   }
   function side(v){
-    const t=w*v*(1+.055*sin(.17*s+v));
-    return [p(t*.7,l),p(t*.9,l*.7),p(t,l*.18),p(t*.9,h*.28),
-      p(t,h*.61),p(t*.82,h*.85),p(t*.5,h*(1+.08*cos(s*.13)))];
+    const seed=oldMark(s);
+    const open=v<0?lake:rift,t=w*v*(1+.055*sin(.17*seed+v));
+    const x=t+v*22*open;
+    return [p(x*.7,floor),p(x*.9,floor*.7),p(x,floor*.18),p(x*.9,h*.28),
+      p(x,h*.61+9*open),p(x*.82,h*.85+10*open),p(t*.5,h*(1+.08*cos(seed*.13))+3*open)];
   }
   return [...side(-1),p(0,h*1.12),...side(1).reverse()];
 }
@@ -124,19 +144,61 @@ function stone(b,at,x,low,high,r,seed){
     b.quad(0xca8861,point(j,3),point(j+1,3),at(x,high,0),at(x,high,0));
   }
 }
+function timber(R,line,b,s){
+  const {beam,lamp,quad}=b,p=(x,y,d=0)=>line.point(s+d,x,y);
+  const darkRun=blackout(s),frame=darkRun?ink:s<948?iron:oak;
+  const bay=s%8===0,cap=4.68+crown(R,s);
+  for(const v of [-1,1]){
+    const x=v*2.68;
+    // Cap, jambs and continuous ledgers. Leave the ledge launch clear.
+    const window=v<0?s>=1112&&s<=1160:s>=1292&&s<=1344;
+    if(window){
+      beam(iron,p(x,cap),p(x,4.68+crown(R,s+4),4),.29);
+      if(s%16||v<0&&Math.abs(s-1145)<6)continue;
+      beam(iron,p(x,-48),p(x,cap),.24);
+      beam(wood,p(x,cap-1.56),p(v*1.46,cap),.21);
+      continue;
+    }
+    const deep=(s>=1100&&s<=1176)||(s>=1280&&s<=1356);
+    beam(frame,p(x,deep?-48:-2),p(x,cap),.25);
+    if(bay)beam(darkRun?ink:wood,p(x,cap-1.56),p(v*1.46,cap),.21);
+    beam(darkRun?ink:dark,p(x,.62),p(x,.62,4),.2);
+    if(!darkRun&&s%16===(v<0?8:0))lamp(p(v*2.49,2.87),.73);
+  }
+  beam(frame,p(-2.86,cap),p(2.86,cap),.24);
+  if(s>=1116&&s<=1156){
+    // Level water datum under the falling track, with a sheet of water
+    // between the far rock shelf and pool. All faces share sector batches.
+    const y=line.point(1180).y-20.8;
+    const pool=(x,d)=>({...p(x,0,d),y});
+    quad(0x197696,pool(-16,0),pool(2,0),pool(2,4),pool(-16,4),true);
+    if(s<1136){
+      quad(s%8?0x52afd2:0x7de2ff,p(-15,10),p(-15,10,4),pool(-12,4),pool(-12,0),true);
+      beam(steel,p(-15,10),p(-15,10,4),.55);
+    }
+  }
+  if(s>=1296&&s<=1340&&s%12===0){
+    const a=p(6,-3),c=p(26,-3);
+    beam(iron,a,c,.4);
+    beam(oak,p(6,-44),a,.5);
+    beam(wood,p(6,-9),p(12,-3),.32);
+    lamp(p(6,-2.6),1.3);
+  }
+}
 function scenery(R,line,b,s){
-  const {beam,lamp,quad}=b,v=(s/24)%2?-1:1;
+  const mark=oldMark(s);
+  const {beam,lamp,quad}=b,v=(mark/24)%2?-1:1;
   const p=(x,y,z=0)=>line.point(s-z,x,y);
   if(s>100&&R.aperture(s)<.58){
     // Drop shaft, steel climbing gallery, then a bank of closely spaced
     // hoop frames with an ore pipe racing the rider through the last dive.
-    const gallery=s>710&&s<1000,shaft=s>1800;
-    const frame=gallery?iron:oak;
+    const steelwork=mark>710&&mark<1000,shaft=mark>1800;
+    const frame=steelwork?iron:oak;
     for(const side of [-1,1]){
       beam(frame,p(side*2.82,-2),p(side*2.82,4.69),.28);
-      beam(gallery?steel:wood,p(side*2.8,3.23),p(side*1.5,4.69),.23);
+      beam(steelwork?steel:wood,p(side*2.8,3.23),p(side*1.5,4.69),.23);
       if(!shaft||side>0)lamp(p(side*2.56,3.02),.77);
-      if(gallery||shaft)beam(iron,p(side*2.48,1.05),p(side*2.48,1.05,-8),shaft?.38:.17);
+      if(steelwork||shaft)beam(iron,p(side*2.48,1.05),p(side*2.48,1.05,-8),shaft?.38:.17);
       if(shaft&&side<0)beam(flame,p(-2.48,2),p(-2.48,2,-3),.12,.12,true);
     }
     beam(frame,p(-2.9,4.78),p(2.9,4.78),.24);
@@ -147,13 +209,13 @@ function scenery(R,line,b,s){
       lamp(p(side*2.71,3.33),.91);
     }
     beam(oak,p(-3.2,5.29),p(3.2,5.29),.36);
-  }else if(s<2352){
-    stone(b,p,24*v,-34,7+9*sin(.06*s),4+2*cos(s),s);
-    stone(b,p,17*v,-34,-7,4,s+1);
+  }else if(mark<2352){
+    stone(b,p,24*v,-34,7+9*sin(.06*mark),4+2*cos(mark),mark);
+    stone(b,p,17*v,-34,-7,4,mark+1);
   }
   // At the fork, the upper line skirts a row of hanging stone hoppers.
   // The lower line actually threads the open legs beneath them.
-  if(s>=1224&&s<=1272){
+  if(mark>=1224&&mark<=1272){
     for(const x of [-4,4]){
       beam(iron,p(x,-28),p(x,12),.64);
       beam(wood,p(x,2),p(x*.52,5.7),.48);
@@ -165,10 +227,10 @@ function scenery(R,line,b,s){
   }
   // Mill villages above the plunge. Windows follow the bend and give
   // the far face a common scale with the lookout platforms.
-  if([240,576,696,1080,1272,1560,2160].includes(s)){
-    const side=s===1080?1:-1;
+  if([240,576,696,1080,1272,1560,2160].includes(mark)){
+    const side=mark===1080?1:-1;
     for(const z of [-6,0,6]){
-      const h=3.8+2.1*cos(z*.64+s),x=side*22;
+      const h=3.8+2.1*cos(z*.64+mark),x=side*22;
       beam(dark,p(x,-12,z),p(x,h,z),4.8,5.4);
       beam(oak,p(x-3,h,z),p(x+3,h,z),5.8,.54);
       for(const v of [-1,1]){
@@ -179,9 +241,9 @@ function scenery(R,line,b,s){
       beam(iron,p(x,h+.33,z-3),p(x,h+.33,z+3),4.8,.21);
     }
   }
-  if([120,312,600,1008,1200,1704,2136,2256,2400].includes(s)){
+  if([120,312,600,1008,1200,1704,2136,2256,2400].includes(mark)){
     // Sheet falls and plunge pool against the far shelf.
-    const f=s===2400?-1:v;
+    const f=mark===2400?-1:v;
     for(let i=-4;i<=4;i++){
       const x=f*(23+.42*cos(i)),h=14+cos(i*4);
       quad(i%2?0x52afd2:0x7de2ff,p(x,h,i*1.6),p(x,h,i*1.6+1.65),p(x-f*3,-31,i*1.6+2),p(x-f*3,-31,i*1.6));
@@ -189,8 +251,8 @@ function scenery(R,line,b,s){
     }
     beam(0x64353b,p(f*23,14,-9),p(f*23,14,9),4,1);
   }
-  if([168,336,672,1128,1296,1752,1992,2184].includes(s)){
-    const y=s===1128?16:(s/24)%2?10:-10;
+  if([168,336,672,1128,1296,1752,1992,2184].includes(mark)){
+    const y=mark===1128?16:(s/24)%2?10:-10;
     for(const z of [-.65,.65])beam(steel,p(-34,y,z),p(34,y,z),.16);
     for(let i=-32;i<=32;i+=2)beam(oak,p(i,y-.25,-1.3),p(i,y-.25,1.3),.39);
     beam(dark,p(-34,y-.65),p(34,y-.65),1.7,.6);
@@ -214,14 +276,15 @@ export function sector(R,line,from){
     const a=wall(R,line,s),c=wall(R,line,s+4);
     for(let j=0;j<a.length;j++){
       const k=(j+1)%a.length;
-      quad(palette[j],a[j],a[k],c[k],c[j]);
+      quad(blackout(s)?0x111323:palette[j],a[j],a[k],c[k],c[j]);
     }
     if(s===R.end+92){
       const edge=c;
       for(let j=1;j<edge.length-1;j++)quad(ink,edge[0],edge[j],edge[j+1],edge[0]);
     }
     const spacing=s<=100?12:8;
-    if(s%24===0||s%spacing===0&&R.aperture(s)<.25)scenery(R,line,b,s);
+    if(gallery(s))timber(R,line,b,s);
+    else if(s%24===0||s%spacing===0&&R.aperture(s)<.25)scenery(R,line,b,s);
   }
   for(let s=Math.max(-4,from);s<Math.min(R.end,from+sectorSize);s++){
     const e=R.turnout(s);
@@ -241,7 +304,8 @@ export function sector(R,line,from){
         beam(iron,edge(-1.18,-.37),edge(1.18,-.37),.3,.62);
         for(const v of [-1,1]){
           beam(red,edge(v*.94,-.21),edge(v*1.17,-.21),.32,.34,true);
-          beam(wood,edge(v*.85,-.7),edge(v*.85,-17),.51);
+          const foot=edge(v*.85,-.7);
+          beam(wood,foot,gallery(s)?add(foot,0,-44,0):edge(v*.85,-17),.51);
           lamp(edge(v*1.38,.31),.8);
         }
       }
@@ -268,7 +332,12 @@ export function sector(R,line,from){
         if(code)beam(code,p(v*.71,-.075),p(v*1.1,-.075),.26,.08,true);
         if(broken&&s===e.at-1)
           beam(red,p(x,-.055),next(x,-.055),.19,.15,true);
-        if(s>0&&s%12===0){
+        if(gallery(s)&&s%8===0){
+          // Bent caps sit directly below both longitudinal stringers.
+          if(v===1)beam(oak,p(-1.18,-.77),p(1.18,-.77),.36);
+          beam(oak,p(v*.82,-.77),line.track(s,lane,v*1.34,-54),.34);
+          beam(wood,p(v*.82,-1),line.track(s,lane,-v*.92,-7),.22);
+        }else if(!gallery(s)&&s>0&&s%12===0){
           beam(oak,p(v*.8,-.53),line.track(s,lane,v*1.52,-34),.36);
           beam(wood,p(v*.86,-1),line.track(s,lane,-v*1.13,-9),.23);
         }
@@ -295,7 +364,11 @@ export function sector(R,line,from){
     const v=e.side,lane=R.boardingLane(e),s=e.at-R.ledge;
     if(!inside(s))continue;
     const p=(x,y,z=0)=>({...line.track(s-z,lane,v*x),y:line.track(s,lane).y+y});
-    beam(oak,p(3.5,-4),p(3.5,.44),.41);
+    beam(oak,p(3.5,gallery(s)?-42:-4),p(3.5,.44),.41);
+    if(gallery(s)){
+      beam(dark,p(3.5,.25,-1.3),p(3.5,.25,1.3),.26);
+      for(const v of [-1,1])beam(wood,p(3.5,-1.3),p(3.5,.24,v*1.16),.18);
+    }
     for(let i=-3;i<=3;i++)beam(wood,p(2.39,.43,i*.36),p(4.44,.43,i*.36),.335,.19);
     lamp(p(4.17,.91,1),1.17);
   }

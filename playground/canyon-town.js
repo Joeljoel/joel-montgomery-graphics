@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,bake} from './models.js?v=0.1568.0-dev';
+import {group,box,rod,bake} from './models.js?v=0.1570.0-dev';
 
-import {parkAsset} from './park-assets.js?v=0.1568.0-dev';
+import {lightingTrialOptions} from './lighting-trial.js';
+import {parkAsset} from './park-assets.js?v=0.1570.0-dev';
 
 // The boardwalk owns the shared cedar finish for the three new frames.
 // Authored pivot at the hotel sill. live already carries the greybox X origin.
@@ -20,6 +21,10 @@ export function canyonTown(live,d){
       o.receiveShadow=o.castShadow=true;
     });
     live.add(asset);mounted=true;
+    // Bind after the detached joinery has inherited the original material.
+    if(lightingTrialOptions?.porch)import('./porch-bake.js')
+      .then(({applyPorch})=>applyPorch(asset))
+      .catch(error=>console.warn('Keeping unbaked boardwalk',error));
   },'8f4c1549b3b4').then(()=>{
     // parkAsset resolves even on fetch/decode failure. Keep the v1545
     // dirt fan playable in that case, with no invisible shop walls.
