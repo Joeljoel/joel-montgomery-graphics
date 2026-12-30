@@ -1,31 +1,231 @@
 import * as T from './vendor/three.module.min.js';
 import {endingView} from './canyon-crash-view.js?v=2';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon} from './minecart-geometry.js?v=0.1574.0-dev&crash=1';
+import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1575.0-dev&crash=1&art=1';
 
-function finish(){
-  return [new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),
-    new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})];
+// Shared surfaces for every mine batch. Rock detail comes from the approved
+// GapSandstone atlas (mirror-tiled, so no seams), timber from the Canyon
+// boardwalk's own Cedar PBR maps when that GLB is in the park. Either may
+// be missing: each has a procedural fallback selected by mineReady.
+// Set false if a native frame shows the Cedar grain running across beams.
+const CEDAR_ALONG_U=true;
+const surface={sand:{value:null},cedar:{value:null},cedarN:{value:null},cedarR:{value:null},
+  ready:{value:new T.Vector2(0,0)},glow:{value:1.05},fade:{value:new T.Vector2(39,126)}};
+let sandRequested=false;
+function pixel(rgb){
+  const t=new T.DataTexture(new Uint8Array([...rgb,255]),1,1);
+  t.needsUpdate=true;
+  return t;
+}
+function prepareSurfaces(park){
+  if(!surface.sand.value){
+    const white=pixel([255,255,255]);
+    surface.sand.value=surface.cedar.value=surface.cedarR.value=white;
+    surface.cedarN.value=pixel([128,128,255]);
+  }
+  if(!sandRequested){
+    sandRequested=true;
+    new T.TextureLoader().load(new URL('./assets/GapSandstone.webp',import.meta.url).href,t=>{
+      t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;
+      surface.sand.value=t;surface.ready.value.x=1;
+    },undefined,()=>{});
+  }
+  if(!surface.ready.value.y)park?.traverse(o=>{
+    if(surface.ready.value.y||!o.isMesh)return;
+    for(const m of Array.isArray(o.material)?o.material:[o.material]){
+      if(m?.name!=='Cedar'||!m.map||!m.normalMap||!m.roughnessMap)continue;
+      // Borrow the decoded boardwalk maps; never dispose them here.
+      surface.cedar.value=m.map;surface.cedarN.value=m.normalMap;surface.cedarR.value=m.roughnessMap;
+      surface.ready.value.y=1;
+      return;
+    }
+  });
+}
+const PRELUDE=`
+uniform sampler2D mineSand,mineCedar,mineCedarN,mineCedarR;
+uniform vec2 mineReady;uniform float mineGlow;
+varying vec3 vMineGlow;varying vec3 vMineWorld;varying vec3 vMineNormal;varying vec2 vMineUv;varying float vMineKind;
+float mineHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float mineNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(mineHash(i),mineHash(i+vec2(1.,0.)),f.x),mix(mineHash(i+vec2(0.,1.)),mineHash(i+vec2(1.,1.)),f.x),f.y);}
+float mineLum(vec3 c){return dot(c,vec3(.299,.587,.114));}
+float mineTri(float x){return abs(fract(x*.5)*2.-1.);}
+// Mirror-tiled half of the atlas (0 mottle, 1 strata): continuous everywhere.
+float mineSandAt(vec2 p,float atlasHalf){
+  return mineLum(texture2D(mineSand,vec2(.02+.46*mineTri(p.x)+.5*atlasHalf,mineTri(p.y))).rgb);
+}
+`;
+const SURFACE=`#include <color_fragment>
+float mineK=floor(vMineKind+.5),mineRough=.86,mineMetal=0.,mineH=0.,mineBumpK=0.;
+bool mineMapped=false;vec2 mineCuv=vec2(0.);
+vec3 mineN=normalize(vMineNormal),mineW=vMineWorld;
+if(mineK<.5){
+  // Rock: triplanar sandstone detail on the baked mineral tint, plus
+  // continuous bedding partings that never repeat.
+  vec3 aw=abs(mineN);
+  float wall=smoothstep(.45,.75,1.-aw.y),bx=aw.x/(aw.x+aw.z+1e-4);
+  float wob=mineNoise(mineW.xz*.045);
+  vec2 sc=vec2(.085,.12);
+  float sx=mineSandAt(vec2(mineW.z,mineW.y+2.*wob)*sc,1.);
+  float sz=mineSandAt(vec2(mineW.x,mineW.y+2.*wob)*sc,1.);
+  float st=mineSandAt(mineW.xz*.06+wob,0.);
+  float lum=mix(st,mix(sz,sx,smoothstep(.3,.7,bx)),wall);
+  float detail=mix(1.,clamp(lum/.52,.62,1.38),mineReady.x);
+  float bedY=mineW.y+1.3*mineNoise(mineW.xz*.06)+.45*mineNoise(mineW.xz*.23+7.);
+  // Broad, irregular layers and mottle. The earlier periodic micro-lines
+  // aliased on the distant cavern walls; surface relief comes from the
+  // continuous sandstone texture rather than a stippled stripe grid.
+  float seam=wall*smoothstep(.67,.92,mineNoise(vec2(bedY*.42,mineW.x*.045+mineW.z*.039)));
+  float speck=mineNoise(mineW.xz*.53+mineW.y*.42);
+  diffuseColor.rgb*=detail*(1.-.19*seam)*(.86+.27*speck);
+  mineRough=clamp(.95-.1*detail,.78,.97);
+  mineH=.45*lum*mineReady.x-.28*seam+.14*speck;mineBumpK=.32;
+}else if(mineK<1.5){
+  // Timber: u runs along the member in metres, v around its section.
+  vec2 uv=vMineUv;
+  float fib=.55*mineNoise(vec2(uv.x*.8,uv.y*30.))+.3*mineNoise(vec2(uv.x*2.7,uv.y*85.));
+  float late=.5+.5*sin(uv.y*24.+3.2*mineNoise(vec2(uv.x*.3,uv.y*3.)));
+  float knot=smoothstep(.8,.95,mineNoise(uv*vec2(1.1,7.)));
+  float grain=.8+.17*late+.22*(fib-.42)-.25*knot;
+  mineCuv=${CEDAR_ALONG_U?'vec2(uv.x*.5,uv.y*1.6)':'vec2(uv.y*1.6,uv.x*.5)'};
+  vec3 ced=texture2D(mineCedar,mineCuv).rgb,avg=texture2D(mineCedar,mineCuv,12.).rgb;
+  float cd=clamp(mineLum(ced)/max(.03,mineLum(avg)),.55,1.45);
+  diffuseColor.rgb*=mix(grain,.4*grain+.6*cd,mineReady.y);
+  mineRough=mix(.8+.1*fib,texture2D(mineCedarR,mineCuv).g,.75*mineReady.y);
+  mineMapped=mineReady.y>.5;
+  mineH=.5*late+.3*fib-.6*knot;mineBumpK=mineMapped?0.:.6;
+}else if(mineK>4.5){
+  float flow=mineNoise(vec2(mineW.x*2.7+mineW.z*1.8,mineW.y*.09));
+  float ripple=mineNoise(vec2(mineW.x*.6+mineW.z*.9,mineW.y*.26));
+  diffuseColor.rgb*=.72+.24*flow+.12*ripple;
+  mineRough=.37;mineMetal=.03;mineH=.21*flow+.17*ripple;mineBumpK=.22;
+}else if(mineK>3.5){
+  // End grain: growth rings and drying checks about the pith.
+  vec2 c=vMineUv;
+  float r=length(c)*58.+2.2*mineNoise(c*24.);
+  float rings=smoothstep(.5,.95,.5+.5*sin(r));
+  float chk=smoothstep(.9,.99,mineNoise(vec2(atan(c.y,c.x)*2.6,length(c)*5.)));
+  diffuseColor.rgb*=(.7-.15*rings)*(1.-.5*chk);
+  mineRough=.92;mineH=-.35*rings-.7*chk;mineBumpK=.8;
+}else{
+  // Wrought iron (2) and worn steel (3): hammer marks and rust bloom.
+  float hm=.6*mineNoise(mineW.xz*7.3+mineW.y*5.1)+.4*mineNoise(mineW.zy*19.+mineW.x*3.);
+  float rust=smoothstep(.62,.82,mineNoise(mineW.xz*1.9+mineW.y*1.3))*(mineK<2.5?1.:.35);
+  diffuseColor.rgb*=(.8+.32*hm)*mix(vec3(1.),vec3(1.55,.92,.62),.55*rust);
+  mineRough=mineK<2.5?.5+.22*hm+.2*rust:.32+.12*hm;
+  mineMetal=(mineK<2.5?.42:.68)*(1.-.7*rust);
+  mineH=.35*hm;mineBumpK=.5;
+}`;
+const NORMALS=`#include <normal_fragment_maps>
+{
+  vec3 dpx=dFdx(-vViewPosition),dpy=dFdy(-vViewPosition);
+  if(mineMapped){
+    vec2 du=dFdx(mineCuv),dv=dFdy(mineCuv);
+    vec3 q1=cross(dpy,normal),q0=cross(normal,dpx);
+    vec3 Tt=q1*du.x+q0*dv.x,Bt=q1*du.y+q0*dv.y;
+    float s=inversesqrt(max(max(dot(Tt,Tt),dot(Bt,Bt)),1e-12));
+    vec3 mapN=texture2D(mineCedarN,mineCuv).xyz*2.-1.;mapN.xy*=.65;
+    normal=normalize(mat3(Tt*s,Bt*s,normal)*mapN);
+  }else if(mineBumpK>0.){
+    vec3 sx=normalize(dpx),sy=normalize(dpy),r1=cross(sy,normal),r2=cross(normal,sx);
+    float det=dot(sx,r1)*faceDirection;
+    vec2 dh=vec2(dFdx(mineH),dFdy(mineH))*mineBumpK*.9;
+    normal=normalize(abs(det)*normal-sign(det)*(dh.x*r1+dh.y*r2));
+  }
+}`;
+// Shared matte PBR program. Baked lantern/skylight bounce is reflected by
+// the surface albedo, so it reveals grain rather than flattening it.
+function pbr(shader){
+  Object.assign(shader.uniforms,{mineSand:surface.sand,mineCedar:surface.cedar,mineCedarN:surface.cedarN,
+    mineCedarR:surface.cedarR,mineReady:surface.ready,mineGlow:surface.glow});
+  shader.vertexShader=`attribute vec3 glow;attribute vec2 mineUv;attribute float kind;
+varying vec3 vMineGlow;varying vec3 vMineWorld;varying vec3 vMineNormal;varying vec2 vMineUv;varying float vMineKind;
+`+shader.vertexShader.replace('#include <fog_vertex>',`#include <fog_vertex>
+  vMineGlow=glow;vMineUv=mineUv;vMineKind=kind;
+  vMineWorld=(modelMatrix*vec4(transformed,1.)).xyz;
+  vMineNormal=normalize(mat3(modelMatrix)*objectNormal);`);
+  shader.fragmentShader=PRELUDE+shader.fragmentShader
+    .replace('#include <color_fragment>',SURFACE)
+    .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
+  roughnessFactor=mineRough;metalnessFactor=mineMetal;`)
+    .replace('#include <normal_fragment_maps>',NORMALS)
+    .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+  totalEmissiveRadiance+=vMineGlow*mineGlow*diffuseColor.rgb;`);
+}
+// Camera-facing lantern glows and world-fixed skylight sheets. Additive,
+// no depth write, faded by the mine fog range and near the lens.
+function glow(shader){
+  shader.uniforms.haloFade=surface.fade;
+  shader.vertexShader='attribute vec3 corner;varying vec3 vHalo;varying float vHaloDepth;\n'+
+    shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+    if(corner.z>0.)mvPosition.xy+=corner.xy;gl_Position=projectionMatrix*mvPosition;
+    vHalo=corner.z>0.?vec3(corner.xy/corner.z,corner.z):corner;vHaloDepth=-mvPosition.z;`);
+  shader.fragmentShader='uniform vec2 haloFade;varying vec3 vHalo;varying float vHaloDepth;\n'+
+    shader.fragmentShader.replace('#include <tonemapping_fragment>',`
+    float haloA=vHalo.z>0.?pow(max(0.,1.-dot(vHalo.xy,vHalo.xy)),2.):.48*pow(max(0.,1.-abs(vHalo.x)),2.)*smoothstep(0.,.28,vHalo.y);
+    gl_FragColor.rgb*=haloA*(1.-smoothstep(haloFade.x,haloFade.y,vHaloDepth))*smoothstep(1.2,4.5,vHaloDepth);
+    #include <tonemapping_fragment>`);
+}
+// [matte PBR, unlit paint, additive glow]. The optional hook (portal
+// lining or fall sightline) runs first; each variant has its own key.
+function finish(variant='',hook){
+  const matte=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.86,metalness:0});
+  const lit=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true});
+  const halo=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,transparent:true,depthWrite:false,
+    blending:T.AdditiveBlending,fog:false});
+  matte.onBeforeCompile=shader=>{hook?.(shader);pbr(shader)};
+  halo.onBeforeCompile=shader=>{hook?.(shader);glow(shader)};
+  if(hook)lit.onBeforeCompile=hook;
+  for(const [mat,name] of [[matte,'matte'],[lit,'lit'],[halo,'halo']])
+    mat.customProgramCacheKey=()=>'west-drift-'+name+'-1|'+variant;
+  return [matte,lit,halo];
 }
 const colors=new Map(),mineCrews=new WeakMap();
+function linear(hex){
+  if(!colors.has(hex)){
+    const t=new T.Color(hex);
+    colors.set(hex,[t.r,t.g,t.b].map(x=>255*x));
+  }
+  return colors.get(hex);
+}
 function mount(parent,materials,batch){
   const group=new T.Group();parent.add(group);
-  batch.layers.forEach(({p,c,i},layer)=>{
+  batch.layers.forEach((L,layer)=>{
+    const {p,c,i}=L;
     if(!i.length)return;
-    const g=new T.BufferGeometry(),rgb=new Uint8Array(c.length*3);
-    for(let j=0;j<c.length;j++){
-      if(!colors.has(c[j])){
-        const t=new T.Color(c[j]);
-        colors.set(c[j],[t.r,t.g,t.b].map(x=>Math.round(255*x)));
-      }
-      rgb.set(colors.get(c[j]),3*j);
+    const g=new T.BufferGeometry(),n=c.length,rgb=new Uint8Array(n*3);
+    for(let j=0;j<n;j++){
+      const [r,gg,b]=linear(c[j]),k=layer?1:(L.s?.[j]??1);
+      rgb[3*j]=Math.min(255,Math.round(r*k));rgb[3*j+1]=Math.min(255,Math.round(gg*k));rgb[3*j+2]=Math.min(255,Math.round(b*k));
     }
     g.setAttribute('position',new T.Float32BufferAttribute(p,3));
     g.setAttribute('color',new T.Uint8BufferAttribute(rgb,3,true));
     g.setIndex(i);
-    if(!layer)g.computeVertexNormals();
-    group.add(new T.Mesh(g,materials[layer]));
+    if(!layer){
+      if(L.n?.length===p.length)g.setAttribute('normal',new T.Float32BufferAttribute(L.n,3));
+      else g.computeVertexNormals();
+      g.setAttribute('glow',new T.Float32BufferAttribute(L.g??new Float32Array(n*3),3));
+      g.setAttribute('mineUv',new T.Float32BufferAttribute(L.t??new Float32Array(n*2),2));
+      g.setAttribute('kind',new T.Uint8BufferAttribute(new Uint8Array(L.k??n),1));
+    }
+    const mesh=new T.Mesh(g,materials[layer]);
+    mesh.userData.layer=layer;group.add(mesh);
   });
+  const H=batch.halo;
+  if(H?.i.length&&materials[2]){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(H.p,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(H.c,3));
+    g.setAttribute('corner',new T.Float32BufferAttribute(H.q,3));
+    g.setIndex(H.i);
+    // Billboards grow by at most their radius about each centre.
+    g.computeBoundingSphere();
+    let reach=0;
+    for(let j=2;j<H.q.length;j+=3)reach=Math.max(reach,H.q[j]);
+    g.boundingSphere.radius+=reach*1.42;
+    const mesh=new T.Mesh(g,materials[2]);
+    mesh.userData.layer=2;group.add(mesh);
+  }
   return group;
 }
 function retire(group){
@@ -36,31 +236,27 @@ function retire(group){
 // socket in the fan and cliffs. Keep the distant interior behind the
 // wagon but in front of unrelated buried turf beyond that socket.
 // Clip depth only, never world positions, lighting, UVs or screen XY.
-function lining(materials,m){
-  return materials.map(source=>{
-    const mat=source.clone();
-    mat.onBeforeCompile=shader=>{
-      shader.uniforms.mouth=m.socket;
-      shader.vertexShader='varying vec3 driftPoint; uniform vec4 mouth;\n'+shader.vertexShader.replace(
-        '#include <project_vertex>',`#include <project_vertex>
-        driftPoint=(modelMatrix*vec4(transformed,1.)).xyz;
-        float depth=mouth.x-driftPoint.x;
-        if(depth>19.4){
-          float u=(cameraPosition.x-mouth.x+19.4+.55*(1.-19.4/depth))/(cameraPosition.x-driftPoint.x);
-          vec4 nearPoint=projectionMatrix*vec4(mvPosition.xyz*u,1.);
-          gl_Position.z=nearPoint.z/nearPoint.w*gl_Position.w;
-        }`);
-      shader.fragmentShader='varying vec3 driftPoint; uniform vec4 mouth;\n'+shader.fragmentShader.replace(
-        '#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
-        if(mouth.w<.5 && cameraPosition.x<=mouth.x-4. && driftPoint.x<mouth.x-4.) discard;
-        if(cameraPosition.x>mouth.x-4. && driftPoint.x<mouth.x-4.){
-          float k=(cameraPosition.x-mouth.x+4.)/(cameraPosition.x-driftPoint.x);
-          vec3 p=mix(cameraPosition,driftPoint,k)-mouth.xyz;
-          if(abs(p.z)>2.22 || p.y<-.02 || p.y>4.58) discard;
-        }`);
-    };
-    return mat;
-  });
+function lining(m){
+  return shader=>{
+    shader.uniforms.mouth=m.socket;
+    shader.vertexShader='varying vec3 driftPoint; uniform vec4 mouth;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',`#include <project_vertex>
+      driftPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+      float depth=mouth.x-driftPoint.x;
+      if(depth>19.4){
+        float u=(cameraPosition.x-mouth.x+19.4+.55*(1.-19.4/depth))/(cameraPosition.x-driftPoint.x);
+        vec4 nearPoint=projectionMatrix*vec4(mvPosition.xyz*u,1.);
+        gl_Position.z=nearPoint.z/nearPoint.w*gl_Position.w;
+      }`);
+    shader.fragmentShader='varying vec3 driftPoint; uniform vec4 mouth;\n'+shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+      if(mouth.w<.5 && cameraPosition.x<=mouth.x-4. && driftPoint.x<mouth.x-4.) discard;
+      if(cameraPosition.x>mouth.x-4. && driftPoint.x<mouth.x-4.){
+        float k=(cameraPosition.x-mouth.x+4.)/(cameraPosition.x-driftPoint.x);
+        vec3 p=mix(cameraPosition,driftPoint,k)-mouth.xyz;
+        if(abs(p.z)>2.22 || p.y<-.02 || p.y>4.58) discard;
+      }`);
+  };
 }
 function raiderRig(parent,crew,index){
   const actor=crew[index]??=railRaider();
@@ -70,9 +266,8 @@ function raiderRig(parent,crew,index){
 // A frozen rail or a shallow tunnel floor can mask the entire fall.
 // Open a feathered sightline through streamed scenery only. Keep the
 // same program warm during play and clear the radius on every retry.
-function sceneryMaterials(sight){
-  const pair=finish();
-  for(const mat of pair)mat.onBeforeCompile=shader=>{
+function fallSight(sight){
+  return shader=>{
     shader.uniforms.fallSight=sight;
     shader.vertexShader='varying vec3 railPoint;\n'+shader.vertexShader.replace(
       '#include <project_vertex>',`#include <project_vertex>
@@ -87,10 +282,42 @@ function sceneryMaterials(sight){
         if(edge<.42*(grain-1.))discard;
       }`);
   };
-  return pair;
 }
-function compartment(m){
+// Mine light rig by zone. PARK is the exact v1573 rig: it holds through
+// the portal handoff and returns before the platform, crash and station.
+// Timbered bores run warm and close, caverns cool and deep.
+function rig(fog,near,far,sky,ground,skyI,sun,sunI){
+  return {fog:new T.Color(fog),near,far,sky:new T.Color(sky),ground:new T.Color(ground),skyI,sun:new T.Color(sun),sunI};
+}
+const PARK=rig(0x24374e,39,126,0xffe0c6,0x9dafff,1.66,0xffdcac,2.1);
+const BORE=rig(0x2a1d1b,21,104,0xffddbb,0x4b362e,1.32,0xffc99d,1.28);
+const CAVE=rig(0x2a587f,36,142,0xb3d4ff,0x8c4c38,1.8,0xc6ddff,2.25);
+const DARK=rig(0x121420,17,86,0xa596b8,0x2b2232,1.08,0x9aa0c8,1);
+const zone=rig(0,0,0,0,0,0,0,0),graded=rig(0,0,0,0,0,0,0,0);
+// out must not alias b (colours are copied from a before the lerp).
+function blend(out,a,b,t){
+  for(const k of ['fog','sky','ground','sun'])out[k].copy(a[k]).lerp(b[k],t);
+  for(const k of ['near','far','skyI','sunI'])out[k]=a[k]+(b[k]-a[k])*t;
+  return out;
+}
+function grade(c,d){
+  const {R,scene,sky,light}=c,f=scene.fog;
+  const w=d==null?0:R.ease((d-22)/20)*(1-R.ease((d-R.end+140)/100));
+  let g=PARK;
+  if(w>0){
+    const {open,dark}=atmosphere(R,d);
+    blend(zone,BORE,CAVE,open);
+    if(dark)blend(zone,zone,DARK,dark);
+    g=blend(graded,PARK,zone,w);
+  }
+  f.color.copy(g.fog);f.near=g.near;f.far=g.far;scene.background.copy(g.fog);
+  sky.color.copy(g.sky);sky.groundColor.copy(g.ground);sky.intensity=g.skyI;
+  light.color.copy(g.sun);light.intensity=g.sunI;
+  surface.fade.value.set(g.near,g.far);
+}
+function compartment(m,park){
   const R=globalThis.CanyonRail,line=m.line;
+  prepareSurfaces(park);
   const scene=new T.Scene(),materials=finish(),chunks=new Map();
   scene.background=new T.Color(0x24374e);
   scene.fog=new T.Fog(0x24374e,39,126);
@@ -98,8 +325,8 @@ function compartment(m){
   scene.add(sky);
   const light=new T.DirectionalLight(0xffdcac,2.1);
   light.position.set(8,13,6);scene.add(light);
-  const sight={value:new T.Vector4(0,0,0,0)},scenery=sceneryMaterials(sight);
-  const train=new T.Group(),throat=lining(materials,m);
+  const sight={value:new T.Vector4(0,0,0,0)},scenery=finish('sight',fallSight(sight));
+  const train=new T.Group(),throat=finish('throat',lining(m));
   train.name='West drift • rail stream';
   scene.add(train);
   // The mine controller outlives the stream when the view returns to the park.
@@ -167,8 +394,8 @@ function compartment(m){
     gate.visible=parent!==scene;
     for(const [i,part] of chunks){
       part.visible=!gate.visible||i<=sectorSize;
-      const pair=gate.visible&&i>=0?throat:scenery;
-      part.children.forEach((mesh,k)=>mesh.material=pair[k]);
+      const set=gate.visible&&i>=0?throat:scenery;
+      part.children.forEach(mesh=>mesh.material=set[mesh.userData.layer]);
     }
   }
   return {R,line,scene,sight,train,ending,place,sky,light,stream,raiders,wagonRoot,enemy,disc,rim,sweep,dispose};
@@ -251,6 +478,7 @@ function boarder(c,r,axle){
 function follow(c,r,camera,s,fov,m){
   const {R,line,wagonRoot:w,disc,enemy,sweep,rim}=c;
   const d=r?.s??R.end;
+  grade(c,r?d:null);
   c.stream(d,d<handoff);
   const {body,q,lane,jump,motion,seat,release,travel}=R.carriage(line,r);
   const fall=r?.phase==='fault'?r.age:0;
@@ -378,10 +606,11 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       if(c){c.dispose();c=null;active=null;fade.style.opacity='0'}
       return false;
     }
-    c??=compartment(m);
+    c??=compartment(m,park);
     const {R,wagonRoot:w}=c,scene=surface?park:c.scene;
     if(approach){
       if(active||c.train.parent!==park){
+        grade(c,null);
         c.stream(0,true);c.place(park);
         const {body}=R.carriage(m.line,R.start());
         w.position.copy(body);w.rotation.set(body.pitch,body.yaw,body.bank,'YXZ');
@@ -403,6 +632,8 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       fov:camera.fov,far:camera.far,crop:camera.view?.enabled?{...camera.view}:null};
     active=r;
     if(r?.crash||m.station){
+      // The ending owns its own fog and intensities over the v1573 rig.
+      grade(c,null);
       fade.style.opacity='0';
       dial?.prepare(s,player,true,false,false,!!r,true,scene);
       try{return c.ending.draw(c,renderer,camera,model,pose,smooth,player,{...s,club:d.club},fov)}

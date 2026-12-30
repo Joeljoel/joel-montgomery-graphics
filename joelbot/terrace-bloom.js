@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1574.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1575.0-dev';
 
 // Fresh fruit between the drink displays, entirely within the counter.
 export function terraceBloom(parent,d){

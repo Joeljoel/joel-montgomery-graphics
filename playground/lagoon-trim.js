@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1574.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1574.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1575.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1575.0-dev';
 
 // Visual only. The seat plane is 0.50 above the original pad. Keep the
 // existing guest anchors, shed the temporary furniture only as a complete set.

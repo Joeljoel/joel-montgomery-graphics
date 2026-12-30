@@ -1,8 +1,8 @@
 // Palm River dispatch. All measurements in station coordinates except
 // the wet extension, which shares the live flume's world-space material.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1574.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1574.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1575.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1575.0-dev';
 
 const steel=0x99bdd1,navy=0x174078,cream=0xfff7df,gold=0xffbe19;
 const mix=T.MathUtils.lerp, ease=x=>x*x*(3-2*x);
