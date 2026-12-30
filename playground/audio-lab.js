@@ -54,18 +54,21 @@ export function createAudioLab(env){
       const C=window.AudioContext||window.webkitAudioContext;
       if(!C){say('This browser has no Web Audio.');return}
       try{ctx=new C()}catch(e){say('Couldn’t start audio: '+e.message);return}
+      const volumes=globalThis.joelAudio?.volumes;
+      const music=(volumes?.music??100)/100,sound=(volumes?.sound??100)/100;
       master=ctx.createGain();master.gain.value=0;
       const limit=ctx.createDynamicsCompressor();
       limit.threshold.value=-6;limit.knee.value=4;limit.ratio.value=12;limit.attack.value=.003;limit.release.value=.25;
       master.connect(limit);limit.connect(ctx.destination);
-      musicBus=ctx.createGain();musicBus.gain.value=.62;duck=ctx.createGain();musicBus.connect(duck);duck.connect(master);
-      stingBus=ctx.createGain();stingBus.gain.value=.62;stingBus.connect(master);
-      sfxBus=ctx.createGain();sfxBus.gain.value=.85;sfxBus.connect(master);
+      musicBus=ctx.createGain();musicBus.gain.value=.62*music;duck=ctx.createGain();musicBus.connect(duck);duck.connect(master);
+      stingBus=ctx.createGain();stingBus.gain.value=.62*music;stingBus.connect(master);
+      sfxBus=ctx.createGain();sfxBus.gain.value=.85*sound;sfxBus.connect(master);
       say('Sound started · '+ctx.sampleRate+' Hz');
     }
     if(!unlockedOnce){ // iOS: a silent buffer started inside the gesture unlocks output
       const b=ctx.createBufferSource();b.buffer=ctx.createBuffer(1,1,ctx.sampleRate);b.connect(ctx.destination);b.start();unlockedOnce=true;
     }
+    syncMix();
     if(!held()&&ctx.state==='suspended')ctx.resume().catch(()=>{});
   }
   const gesture=e=>{if(active&&!(e.type==='keydown'&&e.code==='KeyM'))unlock()};
@@ -375,6 +378,18 @@ export function createAudioLab(env){
   // Bus levels: schedule only when a target changes, never one automation event per frame.
   const targets=new WeakMap();
   function level(param,to,tau){if(targets.get(param)===to)return;targets.set(param,to);param.setTargetAtTime(to,ctx.currentTime,tau)}
+  function syncMix(){
+    if(!ctx||ctx.state==='closed')return;
+    // Keep the booth's music mode and ducking relative to the player's levels.
+    const audio=globalThis.joelAudio;
+    const music=(audio?.volumes.music??100)/100,sound=(audio?.volumes.sound??100)/100;
+    const mm=place.kind==='sfx'?musicMode:'full';
+    const mg=mm==='muted'?0:mm==='ducked'?.3:1;
+    level(master.gain,audio?.muted?0:1,.03);
+    level(musicBus.gain,.62*mg*music,.08);level(stingBus.gain,.62*music,.05);
+    level(sfxBus.gain,.85*sound,.03);
+  }
+  addEventListener('joelbot:audio-settings',syncMix);
   // ---------- per frame
   let renderClock=0,finaleBusy=false,finaleRun=0;
   function update(p,dt){
@@ -392,12 +407,7 @@ export function createAudioLab(env){
     }
     if(moved)render(true);
     if(!ctx||ctx.state==='closed'||!M)return tick(dt);
-    // master / music / duck follow the game's own Sound and Music toggles
-    const muted=document.querySelector('#sound')?.getAttribute('aria-pressed')==='false';
-    const musicOff=document.querySelector('#music')?.getAttribute('aria-pressed')==='false';
-    const mm=place.kind==='sfx'?musicMode:'full';
-    const mg=musicOff?0:mm==='muted'?0:mm==='ducked'?.3:1;
-    level(master.gain,muted?0:1,.03);level(musicBus.gain,.62*mg,.08);level(stingBus.gain,musicOff?0:.62,.05);
+    syncMix();
     // music wanted here
     let w=lobbyTheme,lay=false;
     if((where.kind==='music'||where.kind==='apron')&&where.booth.theme){w=where.booth.theme;lay=w!=='dust'&&!!where.pad}
@@ -537,13 +547,6 @@ export function createAudioLab(env){
     update,
     state,
     view,
-    hint(){
-      if(!ctx)return 'Audio Lab · tap ▶ Start sound or press any key';
-      if(place.kind==='sfx')return 'R replay · N / B variant · T group · Y music · L list';
-      if(place.kind==='desk')return 'N / B choose · R play · G layer · L list';
-      if(place.kind==='music'||place.kind==='apron')return 'Stand on the glowing pad to add the layer';
-      return 'Walk into a booth · music north, sound effects south';
-    },
     debug:{get master(){return master},get musicBus(){return musicBus},get duck(){return duck},get loop(){return loopVoice},get sting(){return stingVoice},get ctx(){return ctx},get cur(){return cur},log,stats,cache,get voices(){return voices.length},get manifest(){return M},transport,playClip,playSting,locate,act,get place(){return place}},
   };
 }

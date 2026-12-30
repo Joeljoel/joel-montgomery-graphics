@@ -9,9 +9,6 @@ globalThis.createChase=function(pad){
   const topZ=pad.z-pad.d/2,botZ=pad.z+pad.d/2;
   const boss={x:pad.x,y:pad.h,z:topZ+6,mode:'idle',gait:0,pulling:false,swingT:0,side:1,zone:null,staggerT:0,cd:1.5,
     caughtAt:-99,generation:0,r:C.BODY_R,height:3.8,planted:0};
-  const banner=()=>{try{return globalThis.document?.querySelector('#chase-banner')}catch{return null}};
-  // v0.414: the campaign reuse (works-chase.js) passes a quiet pad and writes its own hints.
-  const say=(t)=>{if(pad.quiet)return;const el=banner();if(!el)return;if(!t){el.hidden=true;return}el.hidden=false;el.textContent=t};
   // The fixed step owns the arm targets, including the fallback rig. All
   // joints are relative to the chassis except the pinned deck coordinate.
   const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u);
@@ -265,7 +262,7 @@ globalThis.createChase=function(pad){
   function burst(p,env){
     const f=end;
     st.state='freeze';st.stateT=0;boss.mode='ice';f.time=0;
-    f.start={x:p.x,y:p.y,z:p.z,face:p.face};say('');env.sound('burst');
+    f.start={x:p.x,y:p.y,z:p.z,face:p.face};env.sound('burst');
   }
   function finale(dt,env){
     const f=end,p=env.player,t=f.time+=dt,start=f.start;
@@ -302,19 +299,17 @@ globalThis.createChase=function(pad){
     if(t>=5.58&&t-dt<5.58)env.sound('crawlerIceSettle');
     if(t>=f.duration){
       st.state='frozen';st.stateT=0;boss.mode='frozen';
-      if(saveKey)try{localStorage.setItem(saveKey,'1')}catch{}
+      if(saveKey&&!pad.testing)try{localStorage.setItem(saveKey,'1')}catch{}
     }
   }
   function bay(dt,env){
     const b=boss,f=end,p=env.player;
     if(st.state==='frozen'){
-      if(st.stateT-dt<=0)say('FROZEN · Reset to replay');else if(st.stateT>=3&&st.stateT-dt<3)say('');
       return;
     }
     if(st.state==='closing'){
       // Continue the actual planted haul to the end stop, including after
       // a boosted run leaves the crawler several strokes behind.
-      if(st.stateT===0)say('Lure the claw onto the blue coolant pipe · dodge the ring');
       if(b.z<stopZ){
         b.age+=dt;
         b.z=Math.min(stopZ,b.z+haul(dt,env,Math.min(2,1.12+(stopZ-b.z)*.08)));
@@ -329,19 +324,17 @@ globalThis.createChase=function(pad){
       for(const a of arms)for(const key of joints)a[key]=mix(a.from[key],a[key],ease((t+.64)/.44));
       return;
     }
-    if(t>.48&&t-dt<=.48)say('');
     if(!f.mark){
       f.x=p.x;f.z=p.z;f.mark=true;f.struck=false;
       f.bait=Math.hypot(f.x-f.pipeX,f.z-f.pipeZ)<=f.port;
       b.side=f.x===pad.x?-b.side:Math.sign(f.x-pad.x);b.mode='aim';
-      env.sound('rail');say(f.bait?'Locked on coolant · move!':'SLAM · dodge the ring');
+      env.sound('rail');
     }
     slamPose(t);
     if(!f.struck&&t>=f.lock){
       f.struck=true;b.mode='impact';env.sound('impact');
       if(f.bait){burst(p,env);return}
       if(Math.hypot(p.x-f.x,p.z-f.z)<f.radius&&p.y<pad.h+1.04&&(!pad.works||p.y>=pad.h-.25))env.damage(f.x,f.z);
-      say('Stand on the blue pipe until the ring locks');
     }
     if(t>1.51)b.mode='recover';
     if(t>=f.cycle){f.time=0;f.mark=false}
@@ -383,7 +376,7 @@ globalThis.createChase=function(pad){
         }
       }catch{}
     },
-    replay(){if(saveKey)try{localStorage.setItem(saveKey,'0')}catch{}},
+    replay(){if(saveKey&&!pad.testing)try{localStorage.setItem(saveKey,'0')}catch{}},
     // The campaign arena aims and swings its own claw; this breaks the port on that claw's contact.
     rupture(p,env){this.active=true;burst(p,env)},
     // v0.415 campaign: restore the finished frozen pose without any storage.
@@ -408,14 +401,14 @@ globalThis.createChase=function(pad){
         p.z=stopZ+3.7;p.vz=0;
       }
     },
-    stop(){this.active=false;this.state='off';say('')},
+    stop(){this.active=false;this.state='off'},
     reset(){
       for(const d of drums)Object.assign(d,{phase:'ready',age:0,flight:0});
       Object.assign(end,{time:0,mark:false,struck:false,bait:false,start:null});
       oil.hit=-1;amber.bind=0;
       Object.assign(boss,{x:pad.x,y:pad.h,z:topZ+6,mode:'idle',gait:0,pulling:false,swingT:0,zone:null,staggerT:0,cd:1.5,caughtAt:-99,
         age:0,blend:false,side:1,rear:.43,pin:0,struck:false,generation:boss.generation+1,planted:0});
-      this.state='countdown';this.stateT=0;this.msg='';pose();
+      this.state='countdown';this.stateT=0;pose();
     },
     onPad(p){return Math.abs(p.x-pad.x)<pad.w/2+.4&&p.z>topZ-.4&&p.z<botZ+.4},
     gap(p){return p.z-boss.z},
@@ -425,7 +418,6 @@ globalThis.createChase=function(pad){
       if(this.state==='freeze'){finale(dt,env);return}
       for(const d of drums)advanceDrum(d,dt,env);
       if(this.state==='countdown'){
-        say(oil.phase==='ready'&&amber.phase==='ready'?'GET READY '+Math.max(1,Math.ceil(C.COUNT-this.stateT))+' · it wakes up behind you · hold S to run toward the camera':'');
         if(boss.mode==='blind')panicPose();else pose();
         if(this.stateT>=C.COUNT){this.state='chasing';this.stateT=0;if(boss.mode!=='blind')boss.mode='drag';env.sound('rail')}
         return;
@@ -439,14 +431,6 @@ globalThis.createChase=function(pad){
         if(boss.mode!=='drag')recover();
         this.contain(p);bay(dt,env);return;
       }
-      // Keep the sightline to the lens free once the drum bursts.
-      const incoming=oil.phase==='flight'&&(boss.mode!=='tele'||oil.flight-oil.age<C.TELE-boss.swingT);
-      if(boss.mode==='blind'||incoming)say('');
-      else if(boss.mode==='tele')say('CLAW SWING! jump it or keep running');
-      else if(amber.phase==='ready'&&Math.hypot(p.x-amber.x,p.z-amber.z)<2.8)say('Spin to break the amber drum · gum up the claws!');
-      else if(amber.phase==='flight'||amber.phase==='stuck')say('');
-      else if(oil.phase==='ready'&&Math.hypot(p.x-oil.x,p.z-oil.z)<2.8)say('Spin to break the oil drum · then run!');
-      else say('RUN! hold S (toward the camera) · Shift sprints · jump the claw swing');
       // Only the crawler's haul and normal arm clock slow down.
       // Countdown, cooldown, protection and both spill timers stay real-time.
       const motion=dt*(1-.39*amber.bind);

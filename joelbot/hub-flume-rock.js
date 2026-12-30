@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
+import {splashPlanting} from './splash-planting.js?v=0.1461.0-dev';
 
 // Rock between the splash runout wall and the timber gate, plaza side only. Nine faceted lumps stood here in
 // front of the layered cliff. They are now one run of worn, fitted ledges cut INTO those lumps. fit() holds whole
@@ -232,12 +233,22 @@ export function hubFlumeRock(root,lumps){
     }
     strip(first,us.length,rows.length);
   }
-  const index=fit(P,K,I,front),g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('color',new T.Float32BufferAttribute(K,3));
-  g.setIndex(index);g.computeVertexNormals();
+  const index=fit(P,K,I,front),bare=new T.BufferGeometry(),stone=P.length/3;
+  bare.setAttribute('position',new T.Float32BufferAttribute(P,3));bare.setIndex(index);bare.computeVertexNormals();
+  // The corner planting shares this mesh and its draw. The stone comes first, unchanged, and keeps its own normals.
+  root.updateMatrix();
+  const plants=splashPlanting(root.matrix),shift=plants.I.map(i=>i+stone),g=new T.BufferGeometry();
+  const join=(a,b)=>{const out=new Float32Array(a.length+b.length);out.set(a);out.set(b,a.length);return new T.BufferAttribute(out,3)};
+  const settle=(a,normal)=>{
+    const b=new T.Float32BufferAttribute(a,3),back=root.matrix.clone().invert();
+    return (normal?b.applyNormalMatrix(new T.Matrix3().getNormalMatrix(back)):b.applyMatrix4(back)).array;
+  };
+  g.setAttribute('position',join(P,settle(plants.P)));g.setAttribute('normal',join(bare.attributes.normal.array,settle(plants.N,true)));
+  g.setAttribute('color',join(K,plants.K));g.setIndex(index.concat(shift));
+  const kinds=new Uint8Array(stone+plants.P.length/3).fill(ROCK.natural,0,stone);
   const m=new T.Mesh(g,new T.MeshPhongMaterial({vertexColors:true,shininess:50,specular:0x444444}));
   m.name='Hub flume · fitted ledges';m.castShadow=false;m.receiveShadow=true;root.add(m);
   // The lumps stay behind the ledges as a core, so the gate batch and the shadow pass keep the same triangles.
   for(const o of lumps){o.position.z+=1.4;o.scale.multiplyScalar(.72)}
-  return stoneSkin(m,ROCK.natural,'Hub flume · fitted ledges',undefined,.24,true);
+  return stoneSkin(m,kinds,'Hub flume · fitted ledges',undefined,.24,true);
 }

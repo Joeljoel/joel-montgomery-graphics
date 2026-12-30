@@ -2,6 +2,10 @@
 // save selection and preload state belong to the title, not the simulation.
 (()=>{
   const q=new URLSearchParams(location.search),dialog=document.querySelector('#title-menu'),loading=document.querySelector('#loading');
+  if(q.get('dev')==='1'&&['play','frame'].includes(q.get('canyonCut'))){
+    globalThis.canyonPreviewMode=q.get('canyonCut');
+    return;
+  }
   const direct=['demo','practice','openingReplay','outfitBench','patrolPreview','perf','bench','sweep','trace','analytics','shadows','capture','tour'].some(k=>q.has(k));
   const allowed=q.get('summitlayout')!=='wide'&&!q.has('openingReplay')&&!q.has('outfitBench')&&!q.has('demo')&&!q.has('practice')&&(!q.get('map')||q.get('map')==='greybox');
   let active=allowed&&q.get('menu')!=='0'&&(q.get('menu')==='1'||!direct);
@@ -55,15 +59,18 @@
         clickToRevealMs:round(r.reveal-r.clicked),pageToRevealMs:round(r.reveal),hiddenDuringTest:r.hidden,
         loadingFrameGaps:stats(r.loading),postRevealFrameGaps:stats(r.after),hitches:r.hitches.sort((a,b)=>b.gap-a.gap).slice(0,15),
         resources:before.length,transferBytes:sum,resourceBytes,resourceSlowest:slow,phases,installs,assetsPending:globalThis.joelParkAssets?.pending??null,note:'rAF main-thread gaps; compositor animation may still move. Cold HTTP path bypasses normal browser cache.'};
-      const box=document.createElement('section');box.id='loading-bench-report';box.style.cssText='position:fixed;z-index:10020;left:50%;bottom:18px;transform:translateX(-50%);max-width:calc(100vw - 22px);background:#122a4b;color:white;padding:12px 14px;border-radius:12px;font:600 13px system-ui;box-shadow:0 4px 12px #0009;display:flex;flex-wrap:wrap;align-items:center;gap:8px;touch-action:manipulation';
+      const host=globalThis.joelDev?.active;
+      if(!host)return;
+      host.querySelector('#loading-bench-report')?.remove();
+      host.querySelector('p').textContent=host.dataset.mode+' · complete';
+      const box=document.createElement('div');box.id='loading-bench-report';box.className='dev-stack';
       const title=document.createElement('span');title.textContent='Load '+(report.clickToRevealMs/1000).toFixed(1)+'s · worst gap '+report.loadingFrameGaps.max+'ms';box.append(title);
       const copy=document.createElement('button'),close=document.createElement('button');copy.textContent='Copy JSON';close.textContent='Close';
-      for(const button of [copy,close]){button.type='button';button.style.cssText='border:0;border-radius:6px;background:#266ab4;color:white;padding:8px 12px;font:600 14px system-ui;touch-action:manipulation';box.append(button)}
-      for(const event of ['pointerdown','pointerup','touchstart','touchend','click'])box.addEventListener(event,e=>e.stopPropagation());
+      box.append(copy,close);
       copy.onclick=async()=>{const text=JSON.stringify(report,null,1);let ok=false;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);ok=true}}catch{}
         if(!ok){const field=document.createElement('textarea');field.value=text;field.readOnly=true;field.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:.01';box.append(field);field.select();field.setSelectionRange(0,text.length);try{ok=document.execCommand('copy')}catch{}field.remove()}
         if(ok)copy.textContent='Copied!';else{const field=document.createElement('textarea');field.value=text;field.readOnly=true;field.style.cssText='width:100%;height:90px';box.append(field);field.select();copy.textContent='Select and copy'}};
-      close.onclick=()=>box.remove();document.body.append(box);
+      close.onclick=()=>{box.remove();host.querySelector('button')?.focus()};host.append(box);
     }
     return {start,revealed};
   })():null;
@@ -113,7 +120,7 @@
   function readSave(){
     raw=saved=null;try{raw=localStorage.getItem('joelbot.greybox-v2.splash.v1')}catch{}
     if(raw==='entry'||raw==='hub')saved={stop:raw,pumps:0};
-    else try{const s=JSON.parse(raw);if(s&&['entry','hub','palm','meadow','outlet','terrace','overlook','works','coolant','canopy','bank'].includes(s.stop)&&[0,1,2].includes(s.pumps)&&!(s.stop==='bank'&&s.pumps<2))saved=s}catch{}
+    else try{const s=JSON.parse(raw);if(s&&['entry','hub','palm','meadow','outlet','terrace','overlook','works','coolant','canopy','bank','canyon'].includes(s.stop)&&[0,1,2].includes(s.pumps)&&!(['bank','canyon'].includes(s.stop)&&s.pumps<2))saved=s}catch{}
   }
   const warm=new Map(),warmBase=new URL('./soundtrack/',location.href);
   function fetchWarm(url){
@@ -142,10 +149,10 @@
   function preloadScores(){
     const run=async()=>{
       if(!idle())return;
-      const cat=await fetchWarm(new URL('catalog.txt?v=soundtrack-675',warmBase));
+      const cat=await fetchWarm(new URL('catalog.txt?v=canyon-intro-2&sting=1&ride=1482',warmBase));
       if(!cat||!active)return;
       let tracks;try{tracks=JSON.parse(new TextDecoder().decode(cat.bytes)).tracks}catch{return}
-      const region={entry:['tutorial','tutorial-combat'],hub:['hub-main','hub-combat'],palm:['palm','palm-combat'],meadow:['palm','palm-combat'],outlet:['pond','pond-combat'],terrace:['pond','pond-combat'],overlook:['palm','palm-combat'],works:['filter','filter-combat'],coolant:['filter','crawler'],canopy:['canopy','canopy-combat'],bank:['summit','summit-combat']};
+      const region={entry:['tutorial','tutorial-combat'],hub:['hub-main','hub-combat'],palm:['palm','palm-combat'],meadow:['palm','palm-combat'],outlet:['pond','pond-combat'],terrace:['pond','pond-combat'],overlook:['palm','palm-combat'],works:['filter','filter-combat'],coolant:['filter','crawler'],canopy:['canopy','canopy-combat'],bank:['summit','summit-combat'],canyon:['canyon-ride-the-long-canyon']};
       for(const id of region[saved?.stop||'entry']||region.entry){
         if(!active||requested||document.hidden||!tracks?.[id])break;
         await fetchWarm(new URL(id+'.mp3?v=soundtrack-'+(tracks[id].v??1),warmBase));
@@ -156,7 +163,16 @@
   }
   function message(s){status.textContent=s||'';status.hidden=!s}
   function fit(){const portrait=innerHeight>innerWidth,scale=Math.max(.45,Math.min(1.5,(innerHeight-24)/(portrait?660:505),(innerWidth*(portrait?.88:.48))/420));dialog.style.setProperty('--title-scale',String(scale))}
-  function items(){return [...dialog.querySelectorAll('section:not([hidden]) button:not([disabled]):not([hidden])')].filter(b=>b.getClientRects().length)}
+  // A cold start has no pause dialog until Continue. Offer a way out
+  // without requiring a New Game or a second home-screen shortcut.
+  if(allowed&&(loadBench||location.pathname.startsWith('/playground-cold/'))){
+    const exit=document.createElement('button');exit.type='button';exit.id='load-exit';
+    exit.textContent='Return to regular game';
+    exit.style.cssText='position:absolute;z-index:3;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));min-height:44px;padding:8px 12px;color:white;background:#132430ed;font:650 13px system-ui';
+    exit.onclick=e=>{e.stopPropagation();location.replace('/playground/')};
+    dialog.append(exit);
+  }
+  function items(){return [...dialog.querySelectorAll('section:not([hidden]) button:not([disabled]):not([hidden]), #load-exit:enabled')].filter(b=>b.getClientRects().length)}
   function mark(){for(const c of dialog.querySelectorAll('.pause-cap.selected'))c.classList.remove('selected');const b=document.activeElement;if(dialog.contains(b)&&!b.disabled)b.closest('.pause-cap')?.classList.add('selected')}
   function focus(b){b?.focus({preventScroll:true});mark()}
   function move(n){const v=items(),i=v.indexOf(document.activeElement);if(v.length)focus(v[(i<0?0:(i+n+v.length)%v.length)])}
@@ -262,6 +278,7 @@
     globalThis.joelAudio?.menuUnlock?.();
     e.stopImmediatePropagation();
     if(e.code==='Tab')return;
+    if(e.code==='KeyM'){e.preventDefault();if(!e.repeat)globalThis.joelAudio?.toggleMute?.();return}
     if(['ArrowUp','ArrowLeft','KeyW','KeyA'].includes(e.code)){e.preventDefault();move(-1)}
     else if(['ArrowDown','ArrowRight','KeyS','KeyD'].includes(e.code)){e.preventDefault();move(1)}
     else if(['Enter','NumpadEnter','Space','KeyE'].includes(e.code)){e.preventDefault();if(!e.repeat)document.activeElement?.click?.()}

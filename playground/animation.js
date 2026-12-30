@@ -1,25 +1,122 @@
 import {fullIdle,idleEpisode,applyRarePose} from './rare-idles.js?v=0.689.0-dev';
 import {danceFloor,discoPose} from './disco-pose.js?v=0.1356.0-dev';
+import {summitRider} from './summit-ride-pose.js?v=0.1560.0-dev';
 // Visual pose only. The simulation owns movement, contact times and facing.
 const tau=Math.PI*2;
 const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const mix=(a,b,t)=>a+(b-a)*t;
+const smoothed=x=>{const u=Math.min(1,Math.max(0,x));return u*u*(3-2*u)};
 const pulse=(t,start,end)=>t<=start||t>=end?0:Math.sin(Math.PI*(t-start)/(end-start));
+
+// Splash entrance, seconds after the cut at 31.8. Shared by the pose, lens and paint.
+// Slow coil, .2 s strike, stillness, then release on the battle downbeat at 3.35.
+export function entryBeats(age){
+  const t=age-31.8,r=(a,b)=>Math.min(1,Math.max(0,(t-a)/(b-a)));
+  const soft=u=>u*u*(3-2*u),ease=(a,b)=>soft(r(a,b));
+  // Leave hard, peak early, brake late. The echo carries momentum past the
+  // mark and dies with zero speed, so the held frame is truly still.
+  const whip=(a,b)=>soft(1-(1-r(a,b))**1.7);
+  const echo=(a,b)=>{const u=r(a,b);return Math.sin(Math.PI*u)*(1-u)**2};
+  const u=r(0,.95),spin=r(3.42,3.92);
+  return {t,spin,
+    coil:ease(0,.86),                                   // sink and wind away from the strike
+    back:ease(.20,.74),backLift:Math.sin(Math.PI*r(.20,.74)),
+    step:whip(.92,1.12),stepLift:Math.sin(Math.PI*r(.92,1.12)),
+    torso:whip(.93,1.15),trail:whip(.96,1.20),lead:whip(.99,1.23),
+    jolt:echo(1.12,1.34),carry:echo(1.22,1.44),
+    beckon:ease(1.40,1.48)*(1-ease(1.48,1.62)),
+    glare:ease(1.04,1.18)*(1-ease(3.36,3.46)),
+    load:ease(3.35,3.42)*(1-ease(3.42,3.56)),           // one last wind, opposite the spin
+    hold:1-ease(3.42,3.58),legs:1-ease(3.56,4.0),
+    push:.35*u+.65*u*u,surge:1-(1-r(.95,1.36))**3,
+    dive:ease(3.35,3.55),swing:whip(3.41,4.2),
+    paint:r(1.66,2.12)**1.5,clear:r(2.94,3.34)**1.7};
+}
 
 export function animateRobot(rig){
   const {root,pivot,body,head,eyes,limbs,lamp,chassis}=rig;
-  const weights={},episode=idleEpisode(),disco=discoPose(rig);
+  const weights={},episode=idleEpisode(),disco=discoPose(rig),rider=summitRider(rig);
   let rareWasSuppressed=false;
   const tilt=body.quaternion.clone(),axis=body.position.clone();
   let yaw,previous,swimPhase=0,phase=0,idle=0,lead=1,launchAge=1,spin=0;
   let coast=null,spinTrace=null,backFloatSince=null,backFloat=0,swimArmed=false;
   const aim=body.position.clone(),hangs=body.position.clone().set(0,-1,0),aimed=body.quaternion.clone();
+  let release=null;
   let pressing=0,pressed=null;
+  // ZXY arms: pitch, twist, outward swing, then elbow bend and forearm roll.
+  // Right gathers at the chest, then opens palm-up toward the lens. Left sweeps
+  // out behind the shoulder as its counterweight.
+  const gather={'-1':[-.62,-.50,-.90,-1.32,-.35],1:[-.22,.42,.90,-1.18,.20]};
+  const invite={'-1':[-.70,-1.25,-1.45,-.52,-1.30],1:[-.28,1.25,1.20,-.62,.35]};
+  const turnTo=body.rotation.clone(),mixed=body.quaternion.clone(),tilted=body.quaternion.clone();
+  let entered=false;
+  function entryStance(age){
+    const b=entryBeats(age),{coil,torso,hold,legs,load,carry,jolt}=b;
+    const settled=smoothed(b.t/.12)*(1-smoothed((b.t-4.02)/.16));
+    const low=(mix(.045*coil,.125,b.step)+.05*jolt+.035*load)*legs;
+    const px=(.050*coil-.026*b.step)*legs,pz=(-.030*coil-.022*b.step+.03*carry)*legs;
+    pivot.position.x=mix(pivot.position.x,px,settled);
+    pivot.position.y=mix(pivot.position.y,.65-low,settled);
+    pivot.position.z=mix(pivot.position.z,pz,settled);
+    body.position.y=mix(body.position.y,-.215,settled*hold);
+    // Add yaw to the running spin. Replace pitch and roll so breathing stops in the hold.
+    const yaw=(-.36*coil*(1-torso)+.58*torso+.20*jolt)*hold+.30*load;
+    const still=settled*hold;
+    body.rotation.x=mix(body.rotation.x,.07*coil*(1-torso)+.13*torso+.10*jolt+.05*load,still);
+    body.rotation.z=mix(body.rotation.z,-.05*coil*(1-torso)+.085*torso,still);
+    body.rotation.y+=yaw;
+    head.rotation.x=mix(head.rotation.x,.10*coil*(1-torso)-.02*torso-.07*jolt,still);
+    head.rotation.y=mix(head.rotation.y,-.97*yaw,still);
+    head.rotation.z=mix(head.rotation.z,.04*coil*(1-torso)-.10*torso,still);
+    head.position.y=mix(head.position.y,.739-.035*jolt,still);
+    for(const eye of eyes){
+      eye.scale.x=mix(eye.scale.x,1+.16*b.glare,still);
+      eye.scale.y=mix(eye.scale.y,1-.44*b.glare+.10*load,still);
+    }
+    for(const limb of limbs){
+      const {side,arm,elbow,leg,knee,ankle}=limb,right=side<0;
+      const go=right?b.lead:b.trail,over=(right?carry:.6*carry),flick=right?b.beckon:0;
+      const weight=smoothed((b.t-.03)/.42)*hold,from=gather[side],to=invite[side];
+      mixed.setFromEuler(turnTo.set(from[0],from[1],from[2],'ZXY'));
+      mixed.slerp(aimed.setFromEuler(turnTo.set(to[0]-.10*over,to[1],to[2],'ZXY')),go);
+      arm.quaternion.slerp(mixed,weight);
+      mixed.setFromEuler(turnTo.set(from[3],from[4],0,'XYZ'));
+      mixed.slerp(aimed.setFromEuler(turnTo.set(to[3]+.42*over-.20*flick,to[4],0,'XYZ')),go);
+      elbow.quaternion.slerp(mixed,weight);
+      arm.scale.y=mix(arm.scale.y,1.2-.06*coil*(1-go)+(right?.17:.10)*go+.20*over,weight);
+      // Existing glove hook: negative opens the claw, one dry curl beckons.
+      limb.discoGrip=weight*(.16*coil*(1-go)-(right?.26:.18)*go+.62*flick);
+      // Solve each sole from its floor mark. The rear boot steps out during
+      // the coil; the front boot stamps on the strike.
+      const step=right?b.step:b.back,lift=(right?.080*b.stepLift:.026*b.backLift);
+      const out=side*(.130+(right?.125:.165)*step*legs)-px;
+      const ahead=(right?.135:-.155)*step*legs-pz,down=.2696-low-lift;
+      const lateral=out-side*.118,plane=Math.hypot(down,lateral),span=Math.hypot(plane,ahead);
+      const link=Math.max(.153,span*.503),bend=Math.acos(Math.min(1,span/(2*link)));
+      leg.position.set(mix(leg.position.x,side*.118,settled),mix(leg.position.y,-.207,settled),mix(leg.position.z,0,settled));
+      knee.position.y=ankle.position.y=mix(knee.position.y,-link,settled);
+      mixed.setFromEuler(turnTo.set(-Math.atan2(ahead,plane)-bend,0,Math.atan2(lateral,down),'ZXY'));
+      leg.quaternion.slerp(mixed,settled);
+      knee.rotation.x=mix(knee.rotation.x,2*bend,settled);
+      // Undo the leg at the ankle: flat sole, toes opened outward.
+      tilted.setFromEuler(turnTo.set(2*bend,0,0,'XYZ'));mixed.multiply(tilted).invert();
+      tilted.setFromEuler(turnTo.set(right?-.22*b.stepLift:0,side*(right?.16:.52)*step*legs,0,'YXZ'));
+      ankle.quaternion.slerp(mixed.multiply(tilted),settled);
+    }
+  }
   let offsetX=0,offsetZ=0,previousSpeed=0,braking=0,crankAngle=0,chuteAngle=0;
   return (p,s,smooth)=>{
-    const time=s.time,dt=Math.min(.08,Math.max(0,time-(previous?.time??time)));
-    const fresh=!previous||previous.resetId!==s.resetId;
-    const speed=s.openingWonder!=null||s.openingNotice!=null?0:s.transfer?.approach>0?6:s.buttonPress?.approach>.01?s.buttonPress.pace:Math.hypot(p.vx,p.vz);
+    const time=s.time,dt=Math.min(.08,Math.max(0,s.stillShot?s.elapsed:time-(previous?.time??time)));
+    const fresh=!previous||previous.resetId!==s.resetId||
+      (previous.walking&&!s.admission&&previous.gait>(s.gait??0));
+    // Remove the trail immediately. Ease just the outgoing rotations back
+    // to the live pose, never the stretched gloves or world transform.
+    if(fresh||!s.shotBase)release=null;
+    else if(!previous.shotBase){
+      if(previous.twisting)release={age:0,joints:[pivot,body,...limbs.flatMap(l=>[l.arm,l.elbow])].map(o=>[o,o.quaternion.clone()])};
+      coast=spinTrace=null;
+    }
+    const speed=s.stillShot||s.openingWonder!=null||s.openingNotice!=null?0:s.transfer?.approach>0?6:s.buttonPress?.approach>.01?s.buttonPress.pace:Math.hypot(p.vx,p.vz);
     const contact=s.grip||s.vault;
     const grounded=!s.airborne&&s.flight==='ordinary';
     const swim=s.flight==='submerged',floating=s.flight==='float'&&!s.raft;
@@ -46,7 +143,8 @@ export function animateRobot(rig){
     }
     launchAge+=dt;
     const travel=fresh?0:Math.max(0,(s.gait??0)-previous.gait);
-    previous={air,flight:s.flight,vy:p.vy,time,resetId:s.resetId,gait:s.gait??0};
+    const lastGait=fresh?s.gait:previous.gait;
+    previous={shotBase:s.shotBase,twisting:!!(s.attack||coast),air,flight:s.flight,vy:p.vy,time,resetId:s.resetId,gait:s.gait??0,walking:!!s.admission};
     const delta=shortest(p.face-yaw);
     yaw+=delta*(1-Math.exp(-dt*(contact||s.dashTime>0||s.buttonPress?38:22)));
     const bank=blend('bank',Math.sin(delta)*Math.min(1,speed/4),14);
@@ -144,13 +242,13 @@ export function animateRobot(rig){
     const recoil=blend('hurt',hurt?1:s.pitFall?.72:0,24);
     const kick=blend('kick',s.flight==='kick'?1-smooth(launchAge/.35):0,32);
     const dance=danceFloor(s.club,p,s,smooth);
-    if(!dance&&!s.buttonPress&&!s.openingAge&&!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
+    if(!s.mineControl&&!dance&&!s.buttonPress&&!s.openingAge&&!s.raft&&!s.fitAmount&&!s.carrying&&grounded&&speed<.22&&!s.attack&&!s.crouch&&!s.dazed&&!s.hero&&!s.grinding&&!s.slide)idle+=dt;
     else idle=0;
     const choice=fullIdle(s.equippedOutfit);
     const rare=episode(choice,!!(idle>0&&choice&&s.rareAllowed?.(choice)),dt,s.resetId);
     if(rareWasSuppressed&&!rare?.suppress)idle=0;
     rareWasSuppressed=!!rare?.suppress;
-    const sit=blend('sit',rare?.suppress?0:smooth((idle-7.65)/.62),26);
+    const sitBlend=blend('sit',rare?.suppress?0:smooth((idle-7.65)/.62),26),sit=s.mineControl?0:sitBlend;
     rig.pocket(sit,rare?.suppress?0:idle,time,s.equippedHead);
     const look=ease*(pulse(idle%8,1.6,3.5)-.73*pulse(idle%8,3.6,5.3));
     const breath=Math.sin(time*3.45)*ease;
@@ -186,12 +284,17 @@ export function animateRobot(rig){
     // back of its planted travel. The remainder includes a real flight phase.
     // Add distance mostly in flight. Keeping plant travel separate keeps
     // the sole moving at ground speed without overextending the legs.
-    const cycle=mix(1.98,3.38,sprint);
-    const plantDistance=mix(1.98*.274,.64,sprint);
-    // The boots plant at phase 0 and pi. Detect crossings even on slow frames.
-    const nextPhase=phase+travel*tau/cycle;
+    // On the admission walk one boot stays down through each
+    // weight transfer. Keep the normal run's airborne beat out of it.
+    const walking=s.admission;
+    const cycle=walking?2*walking.stepLength:mix(1.98,3.38,sprint);
+    const plantDistance=walking?cycle*.5:mix(1.98*.274,.64,sprint);
+    // Start admission with both feet level. Anchor both samples to
+    // distance so the mid-stance cuts don't depend on render rate.
+    const fromPhase=walking?(.25+lastGait/cycle)*tau:phase;
+    const nextPhase=walking?(.25+s.gait/cycle)*tau:phase+travel*tau/cycle;
     const foot=grounded&&!seated&&run>.24&&!s.grinding&&!s.slide&&s.landingAge>.085&&
-      Math.floor(nextPhase/Math.PI)!==Math.floor(phase/Math.PI);
+      Math.floor(nextPhase/Math.PI)!==Math.floor(fromPhase/Math.PI);
     phase=nextPhase%tau;
     const stride=phase/tau;
     const stance=plantDistance/cycle;
@@ -273,6 +376,16 @@ export function animateRobot(rig){
       .183*step+.31*lead*bound+.35*look,-.019*pass-.2*bank+.021*breath+.073*wall);
     head.rotation.set(-.32*squat-1.16*burst-.185*run-.13*sprint-.07*lean-.026*absorb+.018*drive-.18*reach+.16*fall+.24*compression+.065*breath+.3*curl,
       -.164*step+.24*wind+.45*look+.33*bank-.62*surf,-body.rotation.z*.49+.011*Math.sin(phase-.6)*run-.12*look);
+    if(walking){
+      // Look up at the clock, acknowledge the waving guest on the left,
+      // then follow the reader light down and lift the visor to the tower.
+      const {age:t,reverseAt,insideAt,readerAt}=walking;
+      const hello=pulse(t,reverseAt-.65,reverseAt+.56);
+      const scan=pulse(t,insideAt-.51,readerAt-.08);
+      head.rotation.x+=.15*scan-.27*pulse(t,0,reverseAt)-.18*pulse(t,readerAt,readerAt+1.65);
+      head.rotation.y+=.42*scan-.56*hello;
+      head.rotation.z+=.09*hello-.07*scan;
+    }
     const rollStroke=Math.sin(swimPhase);
     pivot.rotation.x+=1.04*crawl+.12*tread;
     // Sink the shoulders while sculling. The pitched crawl needs less
@@ -437,9 +550,15 @@ export function animateRobot(rig){
       // then extend past the contact point to sweep back into the plant.
       const heel=pulse(swing,0,.61);
       const reachFoot=pulse(swing,.57,1);
-      const lift=run*smooth(swing/.33)*(1-smooth((swing-.50)/.5));
+      // Clear the long tread at toe-off and heel strike, even at walk speed.
+      const clearance=walking?run*(.44*heel+.24*reachFoot):0;
+      const lift=run*smooth(swing/.33)*(1-smooth((swing-.50)/.5))+clearance;
       const sweep=f<stance?.5-f/stance:smooth((swing-.22)/.58)-.5;
-      const footZ=run*(plantDistance*sweep-(.085+.045*sprint)*heel+(.052+.043*sprint)*reachFoot);
+      // In stance the boot retreats exactly one metre per metre walked,
+      // even during acceleration and braking. Return it with a smooth
+      // world-space swing between plants, including the two half steps.
+      const footZ=walking?plantDistance*(.5-2*f+2*smooth(swing)):
+        run*(plantDistance*sweep-(.085+.045*sprint)*heel+(.052+.043*sprint)*reachFoot);
       const kneeUp=-.08*rocket+.155*fold+.068*water+.071*stroke*side;
       const airborneZ=.16*side*barrel+.21*fold-.194*bound*(1-high)-.083*fall-.11*burst;
       const plant=wall*(1-vault);
@@ -447,7 +566,7 @@ export function animateRobot(rig){
       const down=mix(Math.max(.034,.269-lift*(.148+.052*sprint)-kneeUp-.036*jump
         -.18*squat-.13*slide-.068*surf+.052*pound-.022*absorb+.19*side*grade),side>0?.111:.202,plant);
       // Advance the hip opposite the shoulder without dragging a planted foot.
-      const hipZ=.044*side*Math.cos(phase-.32)*strideWeight;
+      const hipZ=walking?.062*side*Math.cos(phase):.044*side*Math.cos(phase-.32)*strideWeight;
       const hipY=.018*side*pass;
       const ahead=mix(-side*.255*pose+footZ-hipZ+airborneZ+.22*slide+side*(.16*surf-.30*grind),.207,plant);
       // A soft extension limit removes the snap at a fully straight knee.
@@ -456,10 +575,12 @@ export function animateRobot(rig){
       const link=length+.5*(excess+Math.hypot(excess,.023*strideWeight));
       const bend=Math.acos(Math.min(1,span/(2*link)));
       const thigh=-Math.atan2(ahead,down+hipY)-bend;
-      const toe=mix(run*(.89*heel-.33*reachFoot)+.36*fold+.34*fall+.65*burst,-Math.PI/2,plant);
+      const toe=mix(run*((walking?.48:.89)*heel-.33*reachFoot)+.36*fold+.34*fall+.65*burst,-Math.PI/2,plant);
       leg.position.set(side*.118,.443-.65-.022*absorb-.18*squat-.13*slide-.068*surf+hipY,hipZ);
       leg.position.y-=.282*sit;
-      leg.rotation.set(mix(thigh,-1.66,sit),0,side*(.045+.15*fall+.18*load+.11*water));
+      // Splay the whole walking leg about the hip, so bending the knee
+      // doesn't sweep a planted boot sideways. Restore the usual order on exit.
+      leg.rotation.set(mix(thigh,-1.66,sit),0,side*(.045+.15*fall+.18*load+.11*water),walking?'ZXY':'XYZ');
       // Stretch the links on a long step without resizing the boot.
       knee.position.y=ankle.position.y=-link;
       knee.rotation.x=mix(2*bend,.23,sit);
@@ -511,7 +632,9 @@ export function animateRobot(rig){
     body.position.y-=handling*(place?.025:.16);
     head.rotation.x+=handling*(place?-.39:.25);
     const bankAngle=(s.bankAngle||0)*riding;
-    pivot.rotation.x+=riding*(.76*Math.sin(Math.PI*Math.min(1,(s.flume||0)/.31))-.56*smooth(((s.flume||0)-.84)/.16));
+    // This authored tip follows the old flume's fixed drop. On Summit it threw
+    // him forward on the second leg's climb; that course reads its real grade.
+    if(!s.summit)pivot.rotation.x+=riding*(.76*Math.sin(Math.PI*Math.min(1,(s.flume||0)/.31))-.56*smooth(((s.flume||0)-.84)/.16));
     if(chute>.001){
       // Turn about the seat rather than the waist, so the hull stays on the chute.
       const a=chute*chuteAngle;
@@ -528,6 +651,7 @@ export function animateRobot(rig){
     head.rotation.x+=.29*palmBody;
     // Fold at the waist before the jets, then absorb their push with bent arms.
     const summit=s.summit?riding:0;
+    const ridden=rider.step(p,s,dt,fresh,summit);
     const jetForce=blend('pressure',s.jetLoad||0,14)*summit;
     const ready=blend('braceAhead',s.braceAhead||0,14)*summit;
     const flumeJump=s.summit?.hop;
@@ -569,8 +693,8 @@ export function animateRobot(rig){
       }
       const tuck=(s.chute.leg==='b'?.33+.03*guard:.18+.065*guard)*line*line*line;
       s.seatTuck=tuck;
+      // The root already carries the trough's crossfall.
       root.translateX(tuck);
-      root.position.y+=.26*tuck*bankAngle;
     }
     for(const {side,arm,elbow,leg,knee,ankle} of limbs){
       arm.rotation.x=mix(arm.rotation.x,-1.36+handling*(place?-1.04:.22),cargo);
@@ -637,6 +761,7 @@ export function animateRobot(rig){
         arm.scale.y+=.10*reelBend*crank;
       }
     }
+    if(ridden)rider.pose(s,{line,hop:slideHop,flop});
     if(s.ladderY!=null){
       const reach=Math.sin(s.ladderY*Math.PI/.68),weight=smooth((s.ladderY-8)*3)*smooth((20.65-s.ladderY)*2);
       for(const {leg,knee,arm,elbow,side} of limbs){
@@ -708,9 +833,14 @@ export function animateRobot(rig){
       elbow.rotation.x-=.89*alarm;
       leg.rotation.z+=side*.19*alarm;knee.rotation.x+=.28*alarm;
     }
-    // Plant wide and bring both gloves up. Release the pose before input.
-    if(s.openingAge>=31.8||s.iceGuard){
-      const ready=s.iceGuard||smooth((s.openingAge-31.8)/.32)*(1-smooth((s.openingAge-34.68)/.47));
+    if(s.openingAge>=31.8){entered=true;entryStance(s.openingAge)}
+    else if(entered){
+      entered=false;pivot.position.x=pivot.position.z=0;
+      for(const limb of limbs)limb.discoGrip=0;
+    }
+    // Plant wide and bring both gloves up for the freeze.
+    if(s.iceGuard){
+      const ready=s.iceGuard;
       pivot.position.y-=.079*ready;
       body.rotation.y+=.29*ready;head.rotation.y-=.29*ready;
       head.rotation.x+=.09*ready;
@@ -877,6 +1007,12 @@ export function animateRobot(rig){
     }
     disco(s,dt,fresh,dance,travel,phase,cycle,smooth);
     const rarePose=applyRarePose(rig,rare);
+    if(release){
+      release.age+=dt;
+      const weight=1-smooth(release.age/.12);
+      for(const [joint,from] of release.joints)joint.quaternion.slerp(from,weight);
+      if(!weight)release=null;
+    }
     return {rare:rarePose,barrel,roll,heading:root.rotation.y,sweepOut,flare,hand,handEffort:effort,foot:foot?(phase<Math.PI?1:-1):0};
   };
 }

@@ -1,11 +1,30 @@
 import * as T from './vendor/three.module.min.js';
-// Renderer half of the Splash Heights completion screen. Every weight comes from completion.js, so at zero
-// the pose, camera, lights and projection are exactly those of the ordinary flight.
+// Renderer half of the Splash Heights completion screen.
 const mix=(a,b,k)=>a+(b-a)*k;
+const PUSH=.415,TAKEOFF=.505,BLACK=1.85,SETTLE=1.66;
+const LIFT=19,GRAVITY=16,BRAKE=1.10;
+const STANDOFF=28.5,PLAZA_EYE=.55;
+const clamp=T.MathUtils.clamp;
+function ease(u,a,b){
+  const x=clamp((u-a)/(b-a),0,1);
+  return x*x*x*(10+x*(6*x-15));
+}
+// Integral of a smoothstep velocity ramp. Subtract a second ramp to
+// decelerate to rest, with zero acceleration at both ends.
+function ramp(u,a,b){
+  const x=clamp((u-a)/(b-a),0,1);
+  return (b-a)*x*x*x*(1-.5*x)+Math.max(0,u-b);
+}
+function travel(u,a,b,c,d){
+  if(u>=d)return 1;
+  return (ramp(u,a,b)-ramp(u,c,d))/((c+d-a-b)/2);
+}
 const near=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
 // Left arm thrown up towards the title, right arm swung out low, one knee driven up and the other leg trailing.
-export function finalePose(rig,solve){
+export function finalePose(rig,solve,entrance){
+  const start=new T.Vector3(),gate=new T.Vector3(),normal=new T.Vector3();
+  let facing=0;
   return (p,s,smooth)=>{
     const frame=solve(p,s,smooth),f=s.finale,k=f?.pose||0;
     if(!k)return frame;
@@ -53,6 +72,67 @@ export function finalePose(rig,solve){
         ankle.rotation.z+=side*.29*h.roll*w;
       }
     }
+    const {root}=rig;
+    if(!f.departing){
+      start.copy(root.position);facing=root.rotation.y;
+    }else{
+      const u=f.out;
+      const panel=entrance();
+      panel.getWorldPosition(gate);
+      panel.getWorldDirection(normal);
+      const dx=gate.x-start.x,dz=gate.z-start.z,distance=Math.hypot(dx,dz);
+      const course=Math.atan2(dx,dz);
+      // A single push through the boot extension. Coast over the lintel
+      // towards the landing pad, with constant gravity after release.
+      const flight=ramp(u,PUSH,TAKEOFF),air=Math.max(0,u-TAKEOFF);
+      const speed=(distance+6.5)/ramp(BLACK,PUSH,TAKEOFF);
+      root.position.copy(start);
+      root.position.x+=speed*flight*dx/distance;
+      root.position.z+=speed*flight*dz/distance;
+      root.position.y+=LIFT*flight-.5*GRAVITY*air*air;
+      f.launch=start;f.course=course;f.speed=speed;f.range=distance;f.gate=gate;f.normal=normal;
+
+      // Fold at the hips and gather both boots. Hold the compression
+      // while the visor picks up the destination, then drive hands first.
+      const load=smooth(u/.265),push=smooth((u-.375)/.09);
+      const reach=smooth((u-.355)/.155),float=smooth((u-.61)/.65);
+      const fall=smooth((u-1.18)/.66),spot=smooth((u-.81)/.84);
+      f.heading=root.rotation.y=facing+near(course-facing)*load-.12*load+.58*reach-.46*float;
+      pivot.position.y=mix(pivot.position.y,.375,load)+.275*push;
+      pivot.rotation.set(mix(pivot.rotation.x,.14,load)+.05*push+.16*float-.13*fall,
+        0,mix(pivot.rotation.z,-.045,load)+.115*reach-.16*float+.13*fall);
+      body.rotation.set(mix(body.rotation.x,.56,load)-.67*reach+.16*float+.055*fall,
+        mix(body.rotation.y,-.12,load)+.30*reach-.29*float+.13*fall,
+        mix(body.rotation.z,.04,load)-.09*reach+.10*float-.05*fall);
+      head.rotation.set(mix(head.rotation.x,-.56,load)-.41*smooth((u-.24)/.125)+.53*reach+.57*spot+.12*fall,
+        mix(head.rotation.y,-.06,load)-.08*reach-.11*spot,mix(head.rotation.z,0,load));
+      for(const {side,arm,elbow,leg,knee,ankle} of limbs){
+        const lead=side>0;
+        const kick=smooth((u-(lead?.392:.378))/.084);
+        const tuck=smooth((u-(lead?.61:.68))/.53);
+        const extend=smooth((u-(lead?1.29:1.17))/.62);
+        const coil=load*(1-kick);
+        leg.position.x+=side*.043*coil;
+        leg.position.z+=.065*coil;
+        knee.position.y=ankle.position.y=-.165-.027*coil;
+        // Split the knees and keep the soles level under the crouch.
+        leg.rotation.set(mix(leg.rotation.x,lead?-1.51:-1.32,load)+(lead?1.24:1.58)*kick
+          -(lead?1.25:.36)*tuck+(lead?.91:.28)*extend,0,
+          mix(leg.rotation.z,side*.38,load)+side*(-.07*kick+.105*tuck-.13*extend));
+        knee.rotation.set(mix(knee.rotation.x,lead?2.26:2.33,load)-(lead?2.13:2.25)*kick
+          +(lead?1.42:.89)*tuck-(lead?1.18:.49)*extend,0,0);
+        ankle.rotation.set(mix(ankle.rotation.x,lead?-.89:-1.15,load)+(lead?1.10:1.22)*kick
+          -(lead?.39:.63)*tuck+(lead?.23:.33)*extend,0,mix(ankle.rotation.z,-side*.19,load)*(1-kick));
+        const swing=smooth((u-(lead?.35:.38))/.15);
+        const spread=smooth((u-.60)/.74);
+        arm.rotation.set(mix(arm.rotation.x,.75,load)-(lead?2.05:.38)*swing
+          +(lead?1.18:-.32)*spread-(lead?.21:.44)*fall,0,
+          mix(arm.rotation.z,side*.82,load)+side*((lead?.48:.07)*swing+(lead?.56:.20)*spread+(lead?-.58:.98)*fall));
+        elbow.rotation.set(mix(elbow.rotation.x,-.83,load)-(lead?.09:-.13)*swing
+          +(lead?.75:.46)*spread+.10*fall,0,mix(elbow.rotation.z,-side*.16,load)+side*.23*spread);
+        arm.scale.y=mix(arm.scale.y,1.21,load)+.10*swing;
+      }
+    }
     return frame;
   };
 }
@@ -87,6 +167,8 @@ export function finaleStage(scene,camera,renderer){
   const fill=scene.children.find(o=>o.isHemisphereLight),key=scene.children.find(o=>o.isDirectionalLight&&!o.castShadow);
   const rest={fill:fill.intensity,key:key.intensity,at:key.position.clone()};
   const home=new T.Vector3(),aim=new T.Vector3(),ahead=new T.Vector3(),from=new T.Quaternion();
+  const portrait=camera.clone(false);
+  const level=new T.Euler(0,0,0,'YXZ');
   const lifted=new Map();let lit=false,primed=false;
   // Transparent parts of the figure don't write depth, so draw them after the card.
   function lift(on){
@@ -98,10 +180,61 @@ export function finaleStage(scene,camera,renderer){
   return (s,player,w,h)=>{
     const f=s.finale;
     if(!f||!(f.cam>0||f.dim>0)){
-      if(lit){lit=false;lift(false);fill.intensity=rest.fill;key.intensity=rest.key;key.position.copy(rest.at)}
+      if(lit){
+        lit=false;lift(false);fill.intensity=rest.fill;key.intensity=rest.key;key.position.copy(rest.at);
+        // A resize during the lock must not leave the old aspect on the next shot.
+        if(w&&h&&camera.aspect!==w/h){camera.aspect=w/h;camera.updateProjectionMatrix()}
+      }
       // Link the card's shader early in the ride instead of in the launch frame.
       card.visible=!!s.summit&&!primed;
       if(card.visible){primed=true;uniforms.amount.value=0;card.position.set(0,0,-3).applyMatrix4(camera.matrixWorld)}
+      return;
+    }
+    if(f.departing){
+      // Begin at the exact asymmetric results lens.
+      camera.copy(portrait,false);
+      // Keep the portrait grade covering the full viewport until it clears.
+      const u=f.out,open=T.MathUtils.smoothstep(u,0,.21);
+      uniforms.amount.value=f.dim*(1-open);
+      card.visible=uniforms.amount.value>.002;
+      if(u>0){
+        const start=f.launch,eye=portrait.position,{gate,normal}=f;
+        const dx=eye.x-start.x,dz=eye.z-start.z,r0=Math.hypot(dx,dz);
+        // Take the same short way round as the original eye-to-gate pan.
+        // Start on the brace, build speed through release, coast to rest.
+        const from=Math.atan2(dx,dz),turn=travel(u,0,.33,1.01,SETTLE);
+        const yaw=from+near(Math.atan2(normal.x,normal.z)-from)*turn;
+        const dolly=f.speed*(BRAKE+SETTLE-PUSH-TAKEOFF)/2;
+        const along=dolly*travel(u,PUSH,TAKEOFF,BRAKE,SETTLE);
+        const pull=travel(u,.21,.66,1.12,1.39);
+        const run=f.range-dolly,radius=mix(r0,STANDOFF-run,pull);
+        // End square to the actual panel, even after an off-centre exit.
+        const square=ease(u,.75,SETTLE),drop=travel(u,.28,.90,1.04,SETTLE);
+        const low=gate.y-10.05+PLAZA_EYE; // sign at 18.05, plaza at 8
+        camera.position.set(start.x+along*Math.sin(f.course)+radius*Math.sin(yaw),
+          mix(eye.y,low,drop),start.z+along*Math.cos(f.course)+radius*Math.cos(yaw));
+        camera.position.x+=square*run*(normal.x+Math.sin(f.course));
+        camera.position.z+=square*run*(normal.z+Math.cos(f.course));
+
+        // Look up into the burst. Finish with the threshold just above
+        // the bottom edge and enough horizontal space for both lanterns.
+        const half=Math.max(Math.tan(27*Math.PI/180),8.55/(STANDOFF*camera.aspect));
+        const endPitch=Math.atan(.905*half)-Math.atan2(PLAZA_EYE,STANDOFF+1.92);
+        const tilt=travel(u,.29,.46,.48,1.14),finish=ease(u,1.08,SETTLE);
+        const pitch=mix(mix(Math.atan2(.30-.115*ease(u,0,.16),r0),.49,tilt),endPitch,finish);
+        camera.quaternion.setFromEuler(level.set(pitch,yaw,0));
+        const wide=ease(u,.205,.84),frame=.50*ease(u,0,.54)+.50*ease(u,.47,1.36);
+        camera.fov=mix(36+28*wide,2*Math.atan(half)*180/Math.PI,finish);
+        const v=portrait.view;
+        camera.setViewOffset(v.fullWidth,v.fullHeight,v.offsetX*(1-frame),
+          v.offsetY*(1-ease(u,0,.57)),v.width,v.height);
+      }
+      camera.updateMatrixWorld();
+      if(card.visible){
+        card.position.set(0,0,-f.cardDepth).applyMatrix4(camera.matrixWorld);
+        card.quaternion.copy(camera.quaternion);
+      }
+      renderer.getDrawingBufferSize(uniforms.size.value);
       return;
     }
     const k=f.cam,tall=camera.aspect<1,a=camera.aspect;
@@ -120,9 +253,12 @@ export function finaleStage(scene,camera,renderer){
     camera.quaternion.slerp(from,(1-k)**4);
     if(f.hit>.01)camera.rotateZ(.012*f.hit*Math.sin(f.t*63));
     camera.fov=mix(camera.fov,lens,k);
-    camera.setViewOffset(w,h,tall?0:.222*w*f.side,tall?.262*h*f.side:-.015*h*k,w,h);
+    const boardY=tall?.262*h*f.side:-.015*h*k;
+    camera.setViewOffset(w,h,tall?0:.222*w*f.side,boardY,w,h);
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
+    if(k===1)f.portrait=portrait.copy(camera,false);
     const depth=home.copy(aim).sub(camera.position).length()+1.250;
+    f.cardDepth=depth;
     camera.getWorldDirection(ahead);
     card.visible=f.dim>.002;
     card.position.copy(camera.position).addScaledVector(ahead,depth);card.quaternion.copy(camera.quaternion);

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 
 // Fitted sandstone for the tutorial entry corridor, from the spawn wall round to the dive screen, and down both
 // sides of the lane to the arena arch.

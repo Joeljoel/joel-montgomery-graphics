@@ -54,13 +54,121 @@ async function shareGardenAtlas(name,gltf){
     });
     if(maps.size!==1)return;
     const t=[...maps][0],image=t.image;
-    if(typeof ImageBitmap==="undefined"||!(image instanceof ImageBitmap)||image.width!==256||image.height!==256)return;
+    const bitmap=typeof ImageBitmap!=="undefined"&&image instanceof ImageBitmap&&image.width===256&&image.height===256;
+    // GLTFLoader deliberately uses decoded HTML images in Safari. Keep source types separate.
+    const html=typeof HTMLImageElement!=="undefined"&&image instanceof HTMLImageElement&&image.complete&&image.naturalWidth===256&&image.naturalHeight===256&&image.width===256&&image.height===256;
+    if(!bitmap&&!html)return;
+    const kind=bitmap?"bitmap":"html";
     const key=[t.wrapS,t.wrapT,t.minFilter,t.magFilter,t.anisotropy,t.format,t.type,t.colorSpace,t.generateMipmaps,t.flipY,t.premultiplyAlpha,t.unpackAlignment,t.internalFormat].join("/");
-    if(!gardenAtlas){gardenAtlas={bytes:bytes.slice(),source:t.source,image,key};return}
-    if(gardenAtlas.key!==key||gardenAtlas.source.data!==gardenAtlas.image||
+    if(!gardenAtlas){gardenAtlas={bytes:bytes.slice(),source:t.source,image,key,kind};return}
+    if(gardenAtlas.kind!==kind||gardenAtlas.key!==key||gardenAtlas.source.data!==gardenAtlas.image||
        !bytes.every((v,i)=>v===gardenAtlas.bytes[i]))return;
     t.source=gardenAtlas.source;
   }catch{/* Any unsupported or changed art keeps its original texture. */}
+}
+// The two Canyon GLBs use these same six embedded PNGs at these image indices.
+const canyonPngs=[
+  ['Cedar-normal',5,46498,'f568992605efc702d39203d3ee53b14e63d64c1022b9c7785e9c49a3b9fa4c52'],
+  ['Cedar-color',6,65404,'8112f2273f1a870070c265cad42c7c09b26859630613e4dc441f0350a01ef16b'],
+  ['Cedar-mr',7,75682,'476bd915fb92fc82ecae9206ceb816425219efeabc03d154cd350d3d15857f36'],
+  ['Zinc-normal',13,108141,'40c740447f3170d16ce2edd33fe15dee8d6784c59cc01ce7d299c513d5fb69a2'],
+  ['Zinc-color',14,66775,'d3a5c34d9b3dc6a6a2912cc37806d1d626d233853cbd4bb2c4798763f225e5ac'],
+  ['Zinc-mr',15,68930,'c0480e475f0e17163eb828d197b3f25b185e4a45b0e18006f95364553cd8c5c7'],
+];
+const canyonSources=canyonPngs.map(()=>Object.create(null));
+function canyonImageKind(image){
+  if(image?.width!==512||image.height!==512)return;
+  if(typeof ImageBitmap!=='undefined'&&image instanceof ImageBitmap)return 'bitmap';
+  if(typeof HTMLImageElement!=='undefined'&&image instanceof HTMLImageElement&&image.complete&&
+     image.naturalWidth===512&&image.naturalHeight===512)return 'html';
+}
+function canyonTextureKey(t){
+  // WebGLTextures.getTextureCacheKey in the bundled Three r160.
+  return [t.wrapS,t.wrapT,t.wrapR||0,t.magFilter,t.minFilter,t.anisotropy,t.internalFormat,
+    t.format,t.type,t.generateMipmaps,t.premultiplyAlpha,t.flipY,t.unpackAlignment,t.colorSpace].join();
+}
+function canyonMapIndex(json,materialIndex,prop,imageIndex){
+  const material=json.materials?.[materialIndex];
+  const pbr=material?.pbrMetallicRoughness;
+  const info=imageIndex%3===0&&prop==='normalMap'?material?.normalTexture:
+    imageIndex%3===1&&prop==='map'?pbr?.baseColorTexture:
+    imageIndex%3===2&&(prop==='metalnessMap'||prop==='roughnessMap')?pbr?.metallicRoughnessTexture:null;
+  return info?.index;
+}
+async function shareCanyonSources(gltf){
+  if(!globalThis.crypto?.subtle)return;
+  try{
+    const {parser,scene}=gltf;
+    const {json,associations,sourceCache}=parser;
+    const uses=new Map(),materials=new Set();
+    scene.traverse(o=>{
+      if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);
+    });
+    for(const material of materials){
+      for(const [prop,texture] of Object.entries(material??{})){
+        if(!texture?.isTexture)continue;
+        const source=texture.source;
+        if(!source?.isSource)continue;
+        if(!uses.has(source)){
+          const image=source.data,kind=canyonImageKind(image);
+          if(!kind)continue;
+          uses.set(source,{image,kind,version:source.version,key:canyonTextureKey(texture),bindings:[],
+            imageURL:kind==='html'?image.currentSrc:undefined,imageSrc:kind==='html'?image.src:undefined});
+        }
+        uses.get(source).bindings.push({material,prop,texture});
+      }
+    }
+
+    await Promise.all(canyonPngs.map(async ([label,view,length,sha256],index)=>{
+      try{
+        const def=json.images?.[index],sampler=json.samplers?.[0],bufferView=json.bufferViews?.[view];
+        if(def?.name!==label||def.mimeType!=='image/png'||def.uri!==undefined||def.bufferView!==view||
+           bufferView?.buffer!==0||bufferView.byteLength!==length||json.buffers?.[0]?.uri!==undefined||
+           sampler?.magFilter!==9729||sampler.minFilter!==9987||
+           (sampler.wrapS??10497)!==10497||(sampler.wrapT??10497)!==10497)return;
+
+        // The loader's decoded source links the parser image to its texture aliases
+        // and to UV clones that have no texture association of their own.
+        const decoded=await sourceCache?.[index];
+        const source=decoded?.source,observed=uses.get(source);
+        if(!observed)return;
+        const {image,kind,key,imageURL,imageSrc,version,bindings}=observed;
+        const validBindings=()=>decoded.source===source&&source.data===image&&source.version===version&&
+          canyonImageKind(image)===kind&&
+          (kind!=='html'||(image.currentSrc===imageURL&&image.src===imageSrc))&&
+          bindings.every(({material,prop,texture})=>{
+            const materialIndex=associations.get(material)?.materials;
+            const textureIndex=canyonMapIndex(json,materialIndex,prop,index);
+            const actualIndex=associations.get(texture)?.textures??textureIndex;
+            const matches=i=>{
+              const t=json.textures?.[i];
+              return t?.source===index&&t.sampler===0&&t.extensions===undefined;
+            };
+            return material[prop]===texture&&texture.source===source&&texture.version>0&&
+              texture.mipmaps.length===0&&canyonTextureKey(texture)===key&&matches(textureIndex)&&matches(actualIndex);
+          });
+        if(!validBindings())return;
+        const encoded=new Uint8Array(await parser.getDependency('bufferView',view));
+        if(encoded.length!==length)return;
+        const bytes=encoded.slice();
+        const digest=await crypto.subtle.digest('SHA-256',bytes);
+        if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!==sha256||
+           !bytes.every((v,i)=>v===encoded[i])||!validBindings())return;
+
+        // Commit synchronously after decode and verification. An installed scene
+        // can supply the source, but only textures in this new scene are rebound.
+        const pool=canyonSources[index];
+        const shared=pool[kind];
+        if(!shared||shared.source.data!==shared.image||canyonImageKind(shared.image)!==kind||
+           (kind==='html'&&(shared.image.currentSrc!==shared.imageURL||shared.image.src!==shared.imageSrc))){
+          pool[kind]={bytes,source,image,key,imageURL,imageSrc};
+          return;
+        }
+        if(shared.key!==key||!bytes.every((v,i)=>v===shared.bytes[i]))return;
+        for(const {texture} of bindings)texture.source=shared.source;
+      }catch{/* Keep this image's original source if it cannot be verified. */}
+    }));
+  }catch{/* Keep the decoded scene if the parser does not expose its sources. */}
 }
 export async function parkAsset(name, install, revision){
   loads.pending++;
@@ -80,6 +188,7 @@ export async function parkAsset(name, install, revision){
     gltf??=await loader.loadAsync(url.href);
     const {scene}=gltf;
     if(gardenAtlasNames[name])await shareGardenAtlas(name,gltf);
+    if(name==='CanyonBoardwalk'||name==='OreTram')await shareCanyonSources(gltf);
     // Let requests/decode overlap construction, but never install into a partial park.
     if(globalThis.__parkBuildGate)await globalThis.__parkBuildGate;
     mark(name,'fetch+decode',request);

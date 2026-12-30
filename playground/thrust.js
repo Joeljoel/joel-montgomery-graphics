@@ -1,6 +1,7 @@
-import {turbineJet} from './turbine-jet.js?v=0.302.0-dev';
+import {turbineJet} from './turbine-jet.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.1314.0-dev';
+import {rideExhaust} from './summit-ride-pose.js?v=0.1560.0-dev';
+import {group,part} from './models.js?v=0.1560.0-dev';
 
 function flame(){
   // Rounded ignition cap, narrow neck, then a tapered stream with a blue tip.
@@ -82,7 +83,13 @@ export function propulsion(scene){
     let power=0,angle=0,feet=false;
     // The level-exit pose burns both boots on its own real-time clock while simulated time stands still.
     const show=s.finale?.thrust||0,flick=show?s.finale.t:s.time;
-    if(show){
+    const departing=s.finale?.departing;
+    if(departing){
+      // The simulation clock is frozen. Discard the last hover flecks
+      // and suppress dormant gameplay tails, even when show reaches zero.
+      bits.length=0;backKind=null;peakBack=0;
+    }
+    if(show||departing){
       power=1.5*show;feet=true;
     }else if(s.waterJet){
       power=1.94*pulse(1-s.waterJet);angle=Math.PI/2;
@@ -93,18 +100,22 @@ export function propulsion(scene){
       power=(mega?2.15:1.43)*pulse(s.moveAge/(mega?.29:.22));feet=true;
     }else if(s.dashTime>0){
       kind='dash';power=1.6*pulse(1-s.dashTime/s.dashDuration);
+    }else if(s.rideBoost>.01){
+      kind='ride';power=1.5*s.rideBoost;
     }else if(sprint){
       kind='sprint';power=.39+1.3*kick;
     }
-    length=kind==='sprint'?.51+.88*kick:kind==='dash'?power*1.18:power*.92;
+    length=kind==='sprint'?.51+.88*kick:kind==='dash'?power*1.18:kind==='ride'?power:power*.92;
     const pullback=sprint?.4*kick:mega?.19*power:0;
     const bNow=feet?power:0, rNow=kind?length:0;
-    const bBurst=dt&&bootLevel>.25&&bNow<bootLevel-.012&&clock>=nextBoot;
+    // Continue has its own tapered burn. Don't shed debris or leave a
+    // world-space afterburn on the hidden rig in the ground-toy shot.
+    const bBurst=!departing&&dt&&bootLevel>.25&&bNow<bootLevel-.012&&clock>=nextBoot;
     const rBurst=dt&&backKind&&backLevel>.27&&rNow<backLevel-.012&&clock>=nextBack;
     if(bNow>.012&&bNow>=peakBoot*.30){bootAge=0;peakBoot=Math.max(peakBoot,bNow)}else{bootAge+=dt}
     if(rNow>.012&&rNow>=peakBack*.29){backAge=0;backKind=kind;peakBack=Math.max(peakBack,rNow)}else{backAge+=dt}
     const fade=(a,d)=>Math.max(0,1-a/d)**1.6;
-    if(bootAge>=.22)peakBoot=0;
+    if(bootAge>=.22||departing)peakBoot=0;
     if(backAge>=.22){peakBack=0;backKind=null;}
     const bootTail=bootAge>0&&bootAge<.22?peakBoot*.30*fade(bootAge,.22):0;
     if(backAge>0&&backKind){kind??=backKind;length=Math.max(rNow,peakBack*.29*fade(backAge,.22));}
@@ -115,7 +126,7 @@ export function propulsion(scene){
       const body=scene.getObjectByName('Joelbot');
       if(body&&chassis){
         backSocket??=body.getObjectByName('Charge');
-        axis.copy(rear).transformDirection(body.matrixWorld);
+        (kind==='ride'?rideExhaust(axis,s.rideSlope):axis.copy(rear)).transformDirection(body.matrixWorld);
         (backSocket||chassis).localToWorld(backSocket?anchor.set(0,0,-.012):anchor.set(0,.49,-.317));
         anchor.addScaledVector(axis,.19);shed(anchor,axis.clone(),3,rNow>.07||backAge<.065);
       }
@@ -124,7 +135,10 @@ export function propulsion(scene){
     const visualPower=bootVisual?Math.max(bNow,bootTail):power;
     root.visible=(bootVisual||!kind)&&visualPower>.01;
     if(!root.visible){paint();return pullback;}
-    root.position.set(p.x,p.y,p.z);root.rotation.y=p.face;
+    root.position.set(p.x,p.y,p.z);root.rotation.y=departing?s.finale.heading:p.face;
+    // Open the nozzles only for the kick. Fan the cores apart slightly
+    // so the two streams stay distinct as the camera passes broadside.
+    const flare=departing?T.MathUtils.smoothstep(visualPower,1,2.8):0;
     for(const emitter of pair){
       const {plume,side,boot}=emitter;
       // Track the animated sockets while the exhaust direction stays in world space.
@@ -136,10 +150,12 @@ export function propulsion(scene){
         else chassis.localToWorld(anchor.set(side*.218,.125,-.17));
         plume.position.copy(root.worldToLocal(anchor));
       }else plume.position.set(side*.19,.67,0);
-      plume.rotation.x=angle;
+      plume.rotation.x=departing?.48*T.MathUtils.smoothstep(s.finale.out,.40,.49):angle;
+      plume.rotation.z=side*.085*flare;
       const h=show&&s.finale.hover;
       const burn=h?1+h.weight*(side===h.side?.76*h.fire-h.cut:.24*h.fire-.16*h.cut):1;
-      const radius=(.48+.52*Math.min(1,visualPower))*Math.sqrt(burn);
+      const aperture=departing?Math.sqrt(Math.min(1,visualPower/.84)):1;
+      const radius=(1+.90*flare)*aperture*(.48+.52*Math.min(1,visualPower))*Math.sqrt(burn);
       plume.scale.set(radius,burn*visualPower*(1+.082*Math.sin(flick*65+side)),radius);
       if(bBurst&&boot&&chassis)shed(plume.getWorldPosition(anchor),down,2,bNow>.08||bootAge<.063);
     }

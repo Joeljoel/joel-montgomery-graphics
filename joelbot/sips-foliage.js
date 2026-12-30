@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1314.0-dev';
+import {part} from './models.js?v=0.1560.0-dev';
+import {splashPocket} from './splash-planting.js?v=0.1461.0-dev';
 
 // Leaves for the settled planting on the berm above Splash Sips (the plazaBluffs run at 242-249 degrees).
 // Every seeded green lump keeps its place, size and turn, but is drawn as a shaded core under folded,
@@ -148,6 +149,8 @@ export function flumeFoliage(batch,greens){
     if(hex===0xffec7b){put(blooms[n%3],petal).scale.setScalar(1);continue}
     if(!known.has(hex)||type==='SphereGeometry')continue;
     const i=n++;
+    // Beside the raft return the greens are drawn by splash-planting.js; the count still runs for later plants.
+    if(splashPocket(m.position.x,batch.position.y+m.position.y)){m.removeFromParent();continue}
     if(type==='OctahedronGeometry'){
       if(m.scale.x<m.scale.y*.4)put(spear,paint(hex,.3,.95));
       else put(sprigs[i%VARIANTS],paint(hex,.34,.88+.2*Math.sin(i*2.1)),1.12);

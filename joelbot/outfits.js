@@ -1,13 +1,14 @@
+import {robotopiaCap} from './robotopia-cap.js';
 import {discoGroove} from './disco-groove.js?v=0.1381.0-dev';
-import {dressShoe} from './dress-shoes.js?v=0.1390.0-dev';
-import {journeys} from './journeys.js?v=0.1390.0-dev';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {dressShoe} from './dress-shoes.js?v=0.1406.0-dev';
+import {journeys} from './journeys.js?v=0.1513.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
 import {finish} from './lighting.js';
-import {fitPoncho} from './poncho.js?v=0.270.0-dev';
-import {standaloneWardrobe} from './standalone-wardrobe.js?v=0.1035.0-dev';
+import {fitPoncho} from './poncho.js?v=0.1513.0-dev';
+import {standaloneWardrobe} from './standalone-wardrobe.js?v=0.1513.0-dev';
 import {vintageSurfTee} from './surf-tee.js?v=raglan-1';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,bake} from './models.js?v=0.1314.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1560.0-dev';
 
 const cream=0xffedc3, ink=0x153150, aqua=0x10ddcf, yellow=0xffbf23;
 const leather=0x8c4323, dark=0x492528, ochre=0xe39848, red=0xea2443;
@@ -241,6 +242,7 @@ export function outfitModel(root,tailored=false){
       if(active&&!piece){
         piece=group(parent);
         piece.name='Outfit '+joint+' '+id;
+        if(!tailored&&build===robotopiaCap)piece.scale.set(1.3,1.31,1.32);
         if(tailored){
           if(build===mask)piece.scale.set(.79,.8,.8);
           if(build===stetson)piece.scale.set(.75,.78,.75);
@@ -262,6 +264,7 @@ export function outfitModel(root,tailored=false){
   }
   attach('head',1,'Helmet',mask);
   attach('head',2,'Helmet',stetson);
+  attach('head',7,'Helmet',robotopiaCap);
   attach('torso',1,'Chassis',trunks);
   attach('torso',2,'Chassis',poncho);
   for(const [name,side] of [['Left',1],['Right',-1]]){

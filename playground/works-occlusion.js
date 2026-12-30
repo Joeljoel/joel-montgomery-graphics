@@ -8,6 +8,7 @@ import * as T from './vendor/three.module.min.js';
 // The regular shadow passes, other cameras, and transparent/deformed
 // geometry remain untouched.
 const box=new T.Box3(), sphere=new T.Sphere(),cachedBounds=new WeakMap();
+const rejectUploadKey=Symbol.for('joelbot.occludedUploadTrace');
 // Most eligible meshes are rigid static batches. Reuse their conservative
 // world bounds; invalidate on any matrix, geometry or instance update.
 function worldBounds(o,g){
@@ -164,6 +165,63 @@ export function tutorialRockOccluders(rock,origin){
     return {walls,origin,rock};
   };
 }
+// T2 is an open-topped ring. These exact
+// non-indexed triangles wrap [-38.4,18.5] x [-134,-111] from -8 to 36.5.
+// Only use its depth after this camera actually submits the opaque ridge.
+const raceWalls=new WeakMap(),outlets=new WeakMap(),streamBox=new T.Box3();
+export function registerRaceWall(scene,o,x){
+  const g=o.geometry,p=g.attributes.position,m=o.material;
+  if(!(p.array instanceof Float32Array)||p.itemSize!==3||p.normalized||p.isInterleavedBufferAttribute||
+     byteHash(p.array.subarray(22032,75384))!==233424580)return;
+  const inside=new T.Box3(new T.Vector3(x-21,33,-133.5),new T.Vector3(x+6,36.2,-130));
+  raceWalls.set(scene,{o,g,p,m,x,inside,compile:m.onBeforeCompile});
+}
+export function registerRaceStream(o){
+  const g=o.geometry,p=g.attributes.position;
+  outlets.set(o,{g,p,m:o.material,local:new T.Box3().setFromBufferAttribute(p)});
+}
+function raceCover(scene,camera,renderer){
+  const r=raceWalls.get(scene),eye=camera.position;
+  if(!r||!(eye.y>0&&eye.y<35))return;
+  const x=eye.x-r.x;
+  // Eye outside the climb. Every ray into 'inside' crosses a side
+  // before 89% of its length, well clear of both open ends and depth ties.
+  if(!(x>40&&x-18.5<.89*(x-6)||x< -64&&-38.4-x<.89*(-21-x)||
+       eye.z> -60&&eye.z+111<.89*(eye.z+130)))return;
+  const a=camera.projectionMatrix.elements;
+  if(scene.overrideMaterial||camera.parent||!camera.isPerspectiveCamera||camera.isArrayCamera||
+     camera.scale.x!==1||camera.scale.y!==1||camera.scale.z!==1||
+     a[2]||a[6]||a[3]||a[7]||a[11]!==-1||a[15]||a[10]!==-(235+.06)/(235-.06)||a[14]!==-2*235*.06/(235-.06)||
+     camera.near!==.06||camera.far!==235||camera.fov>100||camera.aspect>3||camera.zoom!==1||
+     renderer.xr.isPresenting||renderer.getRenderTarget()||renderer.clippingPlanes.length||
+     renderer.capabilities.precision!=='highp'||renderer.capabilities.logarithmicDepthBuffer)return;
+  // A stale camera here can only forgo a saving. Never infer cover from it.
+  const v=camera.matrixWorldInverse.elements;
+  if(v[2]*(r.x-8)+v[6]*35-v[10]*132+v[14]>15)return;
+  return r;
+}
+function raceDepth(r,o,g,m){
+  if(o.constructor!==T.Mesh||o.onBeforeRender!==T.Object3D.prototype.onBeforeRender||
+     m.onBeforeRender!==T.Material.prototype.onBeforeRender||m.precision||g.isInstancedBufferGeometry||
+     g!==r.g||m!==r.m||g.attributes.position!==r.p||r.p.version||g.index||g.groups.length||
+     g.drawRange.start!==0||g.drawRange.count!==Infinity||g.morphAttributes.position||
+     !m.isMeshLambertMaterial||m.onBeforeCompile!==r.compile||!r.compile[rigid]||
+     m.transparent||m.opacity!==1||m.alphaTest||m.alphaHash||m.alphaToCoverage||m.side!==T.FrontSide||
+     !m.depthTest||!m.depthWrite||m.depthFunc!==T.LessEqualDepth||m.stencilWrite||m.wireframe||
+     m.polygonOffset||m.displacementMap||m.clippingPlanes?.length)return false;
+  const a=o.matrixWorld.elements;
+  for(let i=0;i<16;i++)if(a[i]!== (i===12?r.x:i%5===0?1:0))return false;
+  return true;
+}
+function coveredStream(r,o,g,m){
+  const s=outlets.get(o);
+  return s&&g===s.g&&m===s.m&&g.attributes.position===s.p&&!s.p.version&&!g.morphAttributes.position&&
+    o.constructor===T.Mesh&&!o.castShadow&&!o.receiveShadow&&m.isMeshBasicMaterial&&!m.precision&&
+    o.onBeforeRender===T.Object3D.prototype.onBeforeRender&&m.onBeforeRender===T.Material.prototype.onBeforeRender&&
+    m.depthTest&&!m.depthWrite&&m.depthFunc===T.LessEqualDepth&&!m.polygonOffset&&!m.stencilWrite&&
+    m.onBeforeCompile===T.Material.prototype.onBeforeCompile&&
+    r.inside.containsBox(streamBox.copy(s.local).applyMatrix4(o.matrixWorld));
+}
 export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutorial,pressure){
   globalThis.__tutorialOcclusionActive=0;
   const eye=camera.position,bounds=arena?.bounds;
@@ -186,6 +244,7 @@ export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutor
   // opaque certified wall blocks outside scenery without changing shadows.
   const insidePressure=globalThis.__pressureOcclusionPilot!==false&&pressure&&camera.near<=.1&&camera.fov<=100&&camera.aspect<=3&&!scene.overrideMaterial&&
     camera.matrixWorld.elements[10]>.38&&eye.x>pressure.x0+.8&&eye.x<pressure.x1-.8&&eye.z>pressure.z0+.8&&eye.z<pressure.z1-.8&&eye.y>.8&&eye.y<39.2;
+  const race=raceCover(scene,camera,renderer);
   if(insidePressure)walls=pressure.walls;
   else if(insideTutorial)walls=tutorial.walls.filter((w,k)=>k===0?eye.z>w.z+.75:k===1?eye.z<w.z-.75:k===2?eye.x<w.x-.75:k===3?eye.x>w.x+.75:eye.x<w.x-.75);
   else if(insidePond)walls=pond.walls;
@@ -193,16 +252,21 @@ export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutor
   else if(!walls?.length||eye.x<=walls[0].x0-pumpWest||eye.x>=walls[0].x1||
      eye.y<=walls[0].y0||eye.y>=walls[0].y1||
      eye.z<=walls[0].z+.75||eye.z>=walls[1].z-.75){
-    renderer.render(scene,camera);return;
+    if(!race){renderer.render(scene,camera);return}
+    walls=null;
   }
   // Small rigid draws hidden behind the existing certified gallery or Pond walls
   // also waste CPU/GPU submission. Preserve the former threshold in the Crawler arena.
   const minVerts=insideArena?4800:24;if(insideTutorial)globalThis.__tutorialOcclusionActive=walls.length;else globalThis.__tutorialOcclusionActive=0;
-  const corner=walls[0]?.corner?.(scene,camera,renderer);
+  const corner=walls?.[0]?.corner?.(scene,camera,renderer);
+  let covered=race&&corner&&behindCorner(corner,eye,race.inside);
   const renderDirect=renderer.renderBufferDirect;
+  const hook=Object.getOwnPropertyDescriptor(renderer,rejectUploadKey)?.value;
+  const rejectUpload=typeof hook==='function'&&Object.getOwnPropertyDescriptor(hook,rejectUploadKey)?.value===true?hook:null;
   renderer.renderBufferDirect=function(cam,world,g,m,o,group){
+    if(covered&&cam===camera&&world===scene&&m.transparent&&coveredStream(race,o,g,m))return;
     const p=g.attributes.position,verts=g.index?.count??p?.count??0;
-    if(cam===camera&&verts>=minVerts&&p?.version===0&&!o.isSkinnedMesh&&!o.isBatchedMesh&&
+    if(walls&&cam===camera&&verts>=minVerts&&p?.version===0&&!o.isSkinnedMesh&&!o.isBatchedMesh&&
        !m.transparent&&m.depthTest&&m.depthWrite&&m.colorWrite&&!m.displacementMap&&
        !g.morphAttributes.position?.length&&!m.clippingPlanes?.length&&
        (m.isMeshPhongMaterial||m.isMeshStandardMaterial||m.isMeshLambertMaterial)){
@@ -212,11 +276,17 @@ export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutor
         (m.onBeforeCompile===T.Material.prototype.onBeforeCompile||m.onBeforeCompile[rigid]===true);
       if(ordinary||corner&&galleryExtra(o,m,corner)){
         const bounds=worldBounds(o,g);
-        if(bounds&&ordinary&&walls.some(w=>within(w,eye,bounds)))return;
+        if(bounds&&ordinary&&walls.some(w=>within(w,eye,bounds))){rejectUpload?.(g,o);return;}
         if(bounds&&corner&&o.isMesh&&!g.isInstancedBufferGeometry&&!g.index?.version&&
            !m.polygonOffset&&!m.stencilWrite&&!m.wireframe&&!m.transmission&&
-           m.depthFunc===T.LessEqualDepth&&behindCorner(corner,eye,bounds))return;
+           m.depthFunc===T.LessEqualDepth&&behindCorner(corner,eye,bounds)){rejectUpload?.(g,o);return;}
       }
+    }
+    if(race&&o===race.o&&cam===camera&&world===scene&&raceDepth(race,o,g,m)){
+      const before=renderer.info.render.calls;
+      const value=renderDirect.call(this,cam,world,g,m,o,group);
+      if(renderer.info.render.calls>before)covered=true;
+      return value;
     }
     return renderDirect.call(this,cam,world,g,m,o,group);
   };

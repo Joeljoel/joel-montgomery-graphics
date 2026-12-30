@@ -31,7 +31,9 @@
   // Observe only HUD/layout changes, never force layout from the render loop.
   function layout(){
     const h=header.getBoundingClientRect(),w=innerWidth,c=Math.min(420,w*.89);
-    const top=h.right+12>(w-c)/2?Math.ceil(h.bottom+8):0;
+    // Reserve the expanded visor through its last pixel and recoil. Keep
+    // heading and marker positions stable through a run of pickups.
+    const top=h.left+2.16*h.width+12>(w-c)/2?Math.ceil(h.bottom+8):0;
     if(top!==offset){offset=top;compass.style.setProperty('--compass-clear',top+'px')}
   }
   addEventListener('resize',layout,{passive:true});

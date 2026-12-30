@@ -1,147 +1,232 @@
 'use strict';
-// Keep the entry checkpoint separate from the hub encounter. Only real
-// defeats count, never a transient launch, proximity or respawn timer.
-function tutorialArena(d,terrain){
-  const home=terrain.arena,bowl=terrain.bowl,guards=[],waves=[];
-  let mask=null,entered=false,refill=false,visitor=null;
-  const hints=['Spin or stomp the patrol','Bounce on its head · Spin to clear it',
-    'Spikes · Spin from the side','Shield · Jump on its head'];
-  // Each guard waits on a different seat: opening index, then seat.
-  const perch=(k,seat)=>{
-    const a=k*bowl.pitch,r=bowl.rings[seat]+.92,h=bowl.tops[seat];
-    const [x,z]=bowl.world(bowl.x+r*Math.cos(a),bowl.z+r*Math.sin(a));
-    return {x:d.origin+x,z,h,w:1.7,d:1.7};
-  };
-  for(const row of [
-    [['basic',1.6,4,.15,perch(-11,1),1],['basic',-1.6,1,1.55,perch(11,1),1]],
-    [['spring',0,0,.3,perch(-9,2),1]],
-    [['helmet',.6,-2,.3,perch(9,3),0]],
-    [['armour',-.5,-4,.3,perch(-8,3),0]]
-  ]){
-    const group=row.map(([kind,dx,lane,delay,post,tumble])=>{
-      const e={home,kind,dx,lane,delay,post,mark:[dx,lane],ambush:{tumble},range:1.55,phase:.94,
-        bit:1<<guards.length,tutorial:true,get hunts(){return !this.entering}};
+// Wave and seat order are part of the v2 entry save. Each tuple is a tier,
+// signed bay and optional specialist. Within each bay the closest actors
+// jump first, leaving a clear path for the longer jumps from above.
+function tutorialArena(d,terrain,onClear){
+  const home=terrain.arena,bowl=terrain.bowl,guards=[];
+  const rows=[
+    [[0,-11],[0,11]],
+    [[0,-8,'spring'],[0,8],[0,12]],
+    [[0,-12,'helmet'],[0,6],[0,-5],[0,9]],
+    [[0,-9,'flyer'],[1,11],[1,-11],[1,5],[1,-6]],
+    [[1,-8],[1,8],[1,-12,'armour'],[1,12],[1,9],[1,-9]],
+    [[2,-11,'thrower'],[2,11],[0,13],[0,-13],[2,9],[2,-9]],
+    [[2,8,'helmet'],[2,-8],[2,12],[2,-12,'helmet'],[2,6],[2,-6],[3,9]],
+    [[3,-11,'flyer'],[3,11],[3,6],[3,-6],[3,8,'flyer'],[3,-8],[3,-9]]
+  ];
+  let wave=null,down=new Set(),entered=false,refill=false,pause=0;
+  const waves=rows.map((seats,index)=>{
+    const group=seats.map(([tier,bay,kind='basic'],slot)=>{
+      const a=bay*bowl.pitch,r=bowl.rings[tier]+(kind==='armour'?1.08:.86);
+      const [x,z]=bowl.world(bowl.x+r*Math.cos(a),bowl.z+r*Math.sin(a));
+      const post={x:d.origin+x,z,h:bowl.tops[tier],w:1.7,d:1.7,tier,bay};
+      // Use the real escort and projectile hooks in updateEnemies, spinHits
+      // and bayRig. Never borrow the practice station or its revive timer.
+      const gun=kind==='thrower'?globalThis.createThrower(home):null;
+      const e=Object.assign(gun?gun.enemy:{},{home,kind,post,slot,tutorial:true,
+        ambush:{tumble:kind==='basic'||kind==='spring'?1:0},range:1,phase:0,
+        escort:fight});
+      if(gun){
+        e.escortGun=gun;gun.returns=true;
+        gun.onPad=p=>inside(p)&&!group.some(q=>!q.dead&&q.entering);
+      }
       guards.push(e);
       return e;
     });
     const entrance=seatEntrance(group);
-    for(const e of group)e.onDefeat=()=>{
-      if(mask==null||!e.dead||!entrance.released||e.entering||e.cleared)return;
-      e.cleared=true;
-      mask|=e.bit;
-      if(mask===31)refill=true;
-      d.parkSave.save();
-    };
-    waves.push(entrance);
-  }
-  // Wait in view, load the springs, then follow one arc to a marked landing.
-  // The enemy update owns the clock, so a pause or a cutscene holds the jump.
-  function seatEntrance(group){
-    const CROUCH=.6,AIR=1.2,LAND=.26,RISE=12;
-    let released=false;
-    const turn=(from,to,u)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*u;
-    // Never come down on Joelbot or on another patrol. Try the lesson's own
-    // mark first, then the other clear marks around the middle of the floor.
-    function aim(e,ox,oz){
-      let best=null,room=-1;
-      for(const [dx,lane] of [e.mark,[-4,-4],[4,4],[-4,4],[4,-4]]){
-        const x=home.x+dx+ox,z=home.z+lane+oz;
-        let gap=visitor?Math.hypot(visitor.x-x,visitor.z-z):9;
-        for(const q of guards)if(q!==e&&!q.dead&&!q.entering)gap=Math.min(gap,Math.hypot(q.x-x,q.z-z)+1);
-        if(gap>room){room=gap;best={dx,lane,x,z}}
-        if(gap>=4)break;
-      }
-      e.dx=best.dx;e.lane=best.lane;
-      e.landing={x:best.x,y:home.h,z:best.z};
+    for(const e of group){
+      e.entrance=entrance;
+      e.onDefeat=()=>{
+        if(wave!==index||!e.dead||!entrance.released||e.entering||e.cleared)return;
+        e.cleared=true;down.add(e.slot);
+        // No live bomb in the next lesson, even on a close-range finish.
+        e.escortGun?.stop();
+        if(down.size===group.length){
+          wave++;down.clear();pause=.85;
+          if(wave===rows.length){refill=true;onClear()}
+        }
+        d.parkSave.save();
+      };
     }
-    const entrance={guards:group,
-      get released(){return released},
-      release(){if(released)return false;released=true;return true},
-      restore(){
-        released=false;
-        for(const e of group){
-          e.cleared=mask!=null&&!!(mask&e.bit);
-          e.dead=mask==null||e.cleared;
-          e.defeatedAt=-Infinity;e.safeUntil=0;e.launchX=e.launchZ=0;
-          [e.dx,e.lane]=e.mark;
-          e.entering=!e.dead;e.landing=null;e.wait=0;
-          e.leap=e.dead?null:{phase:'wait',t:1,roll:0};
-          e.shade=e.dead?null:e.post;
-          e.x=e.post.x;e.y=e.post.h;e.z=e.post.z;
-          e.heading=Math.atan2(home.x-e.x,home.z-e.z);
-        }
-      },
+    return {group,entrance};
+  });
+  d.sentries.push(...guards);
+
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  const inside=p=>home.contains(p.x,p.z)&&p.y>=home.h-.25;
+  const floor=(x,z)=>Math.hypot(x-home.x,z-home.z)<14;
+  // Prefer a radial jump. Reserve the actual destination through touchdown,
+  // including other bots still in the air. Lock the telegraph at takeoff.
+  function aim(e,p){
+    const angle=Math.atan2(e.z-home.z,e.x-home.x);
+    let best,score=-Infinity;
+    for(const r of [5.2,8.8])for(let i=0;i<24;i++){
+      const a=angle+i*Math.PI/12;
+      const mark={x:home.x+r*Math.cos(a),y:home.h,z:home.z+r*Math.sin(a)};
+      let gap=12;
+      for(const q of e.entrance.guards){
+        if(q===e||q.dead)continue;
+        const at=q.landing||(!q.entering&&q);
+        if(at)gap=Math.min(gap,distance(mark,at));
+      }
+      const room=Math.min(distance(mark,p)-1,gap);
+      // Rank safe positions ahead of any fallback, then bias toward
+      // alternating depths so adjacent launches fan out.
+      const value=(room>=3.5?100:0)+Math.min(room,3.6)*10+Math.cos(a-angle)*3+
+        ((e.kind==='thrower'||e.slot%2)?r:-r)*.16;
+      if(value>score){score=value;best=mark}
+    }
+    return best;
+  }
+
+  function seatEntrance(group){
+    const AIR=1.12;
+    return {guards:group,released:false,nextRush:0,
       progress:e=>e.leap?.phase==='air'?Math.min(1,e.leap.t/AIR):0,
-      // On entry x, z and heading are the first step of the normal patrol.
       launch(e,dt,env){
-        const l=e.leap,ox=e.x-home.x-e.dx,oz=e.z-home.z-e.lane,patrol=e.heading,post=e.post;
-        l.t+=dt;
-        if(l.phase==='wait'&&released&&(e.wait+=dt)>=e.delay){aim(e,ox,oz);l.phase='crouch';l.t=0}
-        else if(l.phase==='crouch'&&l.t>=CROUCH){
-          aim(e,ox,oz);l.phase='air';l.t=0;e.shade=null;
-          globalThis.sound?.('jet');
-        }else if(l.phase==='air'&&l.t>=AIR){l.phase='land';l.t=0;env?.sound?.('land')}
-        const to=e.landing,u=l.phase==='land'?1:this.progress(e);
-        if(to){
-          e.x=post.x+(to.x-post.x)*u;e.z=post.z+(to.z-post.z)*u;
-          e.y=post.h+(home.h-post.h)*u+RISE*u*(1-u);
-          e.heading=Math.atan2(to.x-post.x,to.z-post.z);
-        }else{
-          e.x=post.x;e.y=post.h;e.z=post.z;
-          e.heading=Math.atan2(home.x-e.x,home.z-e.z);
+        const l=e.leap,post=e.post;
+        // The patrol driver has just sampled its normal path. Keep this
+        // same actor on the seat until the group is called.
+        e.x=post.x;e.y=post.h;e.z=post.z;
+        e.heading=Math.atan2(home.x-e.x,home.z-e.z);
+        if(l.phase==='wait'){
+          if(!this.released||(e.wait+=dt)<e.delay||!dt)return false;
+          l.phase='crouch';l.t=0;
         }
-        if(l.phase!=='land')return false;
-        e.heading=turn(e.heading,patrol,Math.min(1,l.t/LAND));
-        if(l.t<LAND)return false;
-        e.leap=e.landing=null;e.entering=false;e.generation=(e.generation||0)+1;
+        l.t+=dt;
+        if(l.phase==='crouch'){
+          if(l.t<.30)return false;
+          e.landing=aim(e,env.player);e.shade=null;
+          l.phase='air';l.t=0;globalThis.sound?.('jet');
+        }
+        const to=e.landing,u=l.phase==='land'?1:this.progress(e);
+        e.x+=(to.x-e.x)*u;e.z+=(to.z-e.z)*u;
+        e.y+=(home.h-e.y)*u+15*u*(1-u);
+        e.heading=Math.atan2(to.x-post.x,to.z-post.z);
+        if(l.phase==='air'){
+          if(u<1)return false;
+          l.phase='land';l.t=0;e.generation++;env.sound('land');
+        }
+        if(l.t<.30)return false;
+        e.mark=to;e.leap=e.landing=null;e.entering=false;
+        e.ready=env.time+.85; // same protection as the patrol driver
         return true;
       }
     };
-    for(const e of group)e.entrance=entrance;
-    return entrance;
   }
-  d.sentries.push(...guards);
+
+  const canDive=(_x,_z,x,z)=>floor(x,z);
+  // Only two ground pursuers get a turn, with staggered starts. The rest
+  // hold their flanks, vulnerable to a proactive spin. Keep shields for
+  // the end of their group so a first stomp has a clean approach.
+  function fight(e,dt,env){
+    const p=env.player,team=e.entrance,air=e.kind==='flyer';
+    if(air)hoverStarter(e,dt);
+    if(env.time<e.ready)return;
+    if(e.escortGun){
+      e.escortGun.active=true;e.escortGun.update(e,dt,env);
+      return;
+    }
+    const range=distance(e,p);
+    if(!inside(p)){e.hunting=false;e.alert=0}
+    else if(!e.hunting){
+      let ground=0,rushing=0;
+      for(const q of team.guards)if(!q.dead&&q.kind!=='flyer'&&!q.escortGun){
+        ground++;if(q.hunting)rushing++;
+      }
+      const turn=env.time>=team.nextRush&&rushing<2&&(e.kind!=='armour'||ground===1);
+      if(air||turn){
+        e.hunting=true;e.alert=.42;
+        if(!air)team.nextRush=env.time+.68;
+      }
+    }
+    if(air&&flyStarter(e,dt,range,canDive,team.guards))return;
+    const goal=e.hunting?p:e.mark,dist=distance(goal,e);
+    e.heading=Math.atan2(p.x-e.x,p.z-e.z);
+    e.alert=Math.max(0,e.alert-dt);
+    if(e.alert||dist<.03)return;
+    const speed=!e.hunting?2:air?4.6:wave<3?3.25:4.05;
+    const step=Math.min(1,dt*speed/dist);
+    let dx=(goal.x-e.x)*step,dz=(goal.z-e.z)*step;
+    // Split around a teammate instead of stacking on one contact point.
+    for(const q of team.guards){
+      if(q===e||q.dead||q.entering||Math.abs(q.y-e.y)>1.2)continue;
+      const gap=distance(q,e);
+      if(gap>=1.65||gap<.001)continue;
+      const push=(1.65-gap)*dt*10/gap;
+      dx+=(e.x-q.x)*push;dz+=(e.z-q.z)*push;
+    }
+    if(floor(e.x+dx,e.z+dz)||Math.hypot(e.x+dx-home.x,e.z+dz-home.z)<distance(e,home)){
+      e.x+=dx;e.z+=dz;e.travel+=Math.hypot(dx,dz);
+    }
+  }
+
   function reset(){
-    visitor=null;
-    for(const e of guards)Object.assign(e,{stun:0,laugh:0,brace:0,alert:0,hunting:false,returning:false,travel:0});
-    for(const w of waves)w.restore();
+    pause=wave===0?.65:0;
+    waves.forEach(({group,entrance},index)=>{
+      entrance.released=false;entrance.nextRush=0;
+      const interval=index===0?.95:index<3?.39:.26;
+      let order=0;
+      for(const e of group){
+        e.escortGun?.stop();e.escortGun?.reset();
+        const cleared=wave!=null&&(index<wave||index===wave&&down.has(e.slot));
+        const dead=wave==null||cleared;
+        Object.assign(e,{cleared,dead,entering:!dead,defeatedAt:-Infinity,safeUntil:0,
+          launchX:0,launchZ:0,stun:0,laugh:0,brace:0,alert:0,hunting:false,travel:0,
+          rest:.5,swoop:0,windup:false,landing:null,mark:null,wait:0,
+          delay:dead?0:order++*interval,
+          leap:dead?null:{phase:'wait',t:1,roll:0},shade:dead?null:e.post,
+          x:e.post.x,y:e.post.h,z:e.post.z,heading:Math.atan2(home.x-e.post.x,home.z-e.post.z)});
+      }
+    });
+  }
+  // Complete waves are implicit. Only unique, in-range slots in the current
+  // wave may be down. A cleared record is canonical and has no pending slots.
+  function decode(s){
+    // Legacy masks represent the opening pair, spring, spikes, shield.
+    // Credit each finished lesson including its new supporting patrols.
+    if(s.v===undefined&&[0,1,2,3,7,15,31].includes(s.mask)){
+      const n=s.mask,credit={0:0,1:0,2:0,3:1,7:2,15:3,31:waves.length};
+      return {wave:credit[n],
+        down:n===1?[0]:n===2?[1]:[],entered:s.entered===true||n>0};
+    }
+    const {v,wave:i,down:slots,entered:reached}=s;
+    if(v===2&&Number.isInteger(i)&&i>=0&&i<=waves.length&&typeof reached==='boolean'&&
+       Array.isArray(slots)&&slots.length<(waves[i]?.group.length??1)&&
+       slots.every(n=>Number.isInteger(n)&&n>=0&&n<waves[i].group.length)&&
+       new Set(slots).size===slots.length&&(reached||!i&&!slots.length))return s;
+    return {wave:0,down:[],entered:false};
   }
   reset();
   return {
     guards,reset,
-    get mask(){return mask},
+    get present(){return wave!=null},
     get entered(){return entered},
-    get active(){return mask!=null&&mask!==31},
-    get clear(){return mask===31},
-    // A guard still sitting in the stands is not an objective yet.
-    get target(){return guards.find(e=>!e.dead&&e.leap?.phase!=='wait')||home},
-    restore(bits,reached){
-      // Either basic can go first, then each subsequent wave is sequential.
-      mask=[0,1,2,3,7,15,31].includes(bits)?bits:null;
-      entered=mask!=null&&(reached===true||mask>0);
-      refill=false;reset();terrain.gate.settle(mask===31);
+    get active(){return wave!=null&&wave<waves.length},
+    get clear(){return wave===waves.length},
+    snapshot(){return wave==null?undefined:{v:2,wave,down:[...down],entered}},
+    start(){this.restore({v:2,wave:0,down:[],entered:false})},
+    restore(s){
+      const state=s==null?null:decode(s);
+      wave=state?.wave??null;down=new Set(state?.down);entered=!!state?.entered;
+      refill=false;reset();terrain.gate.settle(this.clear);
     },
     tick(p,dt){
       if(!(dt>0))return false;
       terrain.gate.tick(p,dt);
-      visitor=p;
       if(refill){
         refill=false;terrain.gate.start();
         d.message='Yard clear · Gate open';d.notice=2.4;
         return true;
       }
       if(!this.active)return false;
-      const index=waves.findIndex(w=>w.guards.some(e=>!e.cleared));
-      const wave=waves[index];
-      // A released wave finishes its entrance even if the player retreats onto the apron.
-      if(wave.released)return false;
-      if(!home.contains(p.x,p.z)||p.y<home.h-.25)return false;
+      const lesson=waves[wave];
+      if(lesson.entrance.released||!inside(p))return false;
       if(!entered){entered=true;d.parkSave.save()}
-      if(wave.release()){
-        d.message=hints[index];d.notice=3;
-      }
+      pause-=dt;
+      if(pause>0)return false;
+      lesson.entrance.released=true;
       return false;
     }
   };
 }
-

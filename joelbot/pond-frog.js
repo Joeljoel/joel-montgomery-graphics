@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 // Ambient robot frog at the west net. It waits, dives under the net, hops out on the
-// other side and comes back. No collision, no progress, no input: only a drawn loop.
+// other side and comes back. A startle never moves a perch or changes the crossing.
 export const SCALE=.67;
 const DEG=Math.PI/180,G=13,PIVOT={y:.47,z:-.06},TOP=.075;
 const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
@@ -120,7 +120,7 @@ function frogSkinBound(rig,mesh,body){
   return Number.isFinite(radius)?new T.Sphere(new T.Vector3().applyMatrix4(back),radius):null;
 }
 
-export function pondFrog(root,asset,reflect){
+export function pondFrog(root,asset,reflect,registry){
   const node=n=>asset.getObjectByName(n),bones={},rest={},frames={};
   for(const n of ['root','body','head','face','armR','armL','handR','handL','thighR','thighL','shinR','shinL','footR','footL']){
     const b=node(n);if(!b?.isBone)throw Error('Pond frog joint missing: '+n);
@@ -170,6 +170,11 @@ export function pondFrog(root,asset,reflect){
   const stage=new T.Group();stage.name='West net frog';stage.add(actor,...pads,drops,bubbles,...rings);stage.visible=false;root.add(stage);
   // No presentation or bone updates are submitted until the existing close test shows the stage.
   stage.updateMatrixWorld=function(force){if(this.visible)T.Group.prototype.updateMatrixWorld.call(this,force)};
+  // The pads dip under a swimmer. Use the actual displayed base after
+  // that adjustment, not the undipped path or the surface effects.
+  const frog={zone:'pond',role:'frog',anchored:true,shown:()=>stage.visible,
+    pose:()=>({x:actor.position.x,y:actor.position.y,z:actor.position.z,h:actor.rotation.y,contactHeight:.64})};
+  registry?.register(frog);
 
   const e=new T.Euler(0,0,0,'YXZ'),q=new T.Quaternion(),v=new T.Vector3(),mat=new T.Matrix4();
   function turn(n,x,y=0){
@@ -251,6 +256,13 @@ export function pondFrog(root,asset,reflect){
     // A swimmer at the occupied perch sends the frog off early; the pad gives under him.
     const gap=i=>Math.hypot(px-PERCHES[i].x,pz-PERCHES[i].z);
     if(o.phase==='idle'&&py<22.8&&gap(o.perch)<1.7){clock+=Math.min(dt*3,START.away-(clock%LEG));o=frogPose(clock)}
+    const r=frog.contact?.react&&frog.pose(time).react;
+    if(r){
+      const k=Math.min(1,r.stagger);
+      o.blink=Math.max(o.blink,k);
+      o.head+=.3*k;o.look+=r.side*.22*k;
+      if(o.phase==='idle')o.y-=.067*k;
+    }
     articulate(o);
     pads.forEach((m,i)=>{
       const dip=.34*smooth((1.05-gap(i))/.5)*(py<22.8?1:0),load=o.ground&&o.perch===i?.012+Math.max(0,restY-o.y)*.22:0;

@@ -7,7 +7,7 @@
 // rank orders an encounter along the campaign. Dying revives only what fell since the last checkpoint or
 // milestone and lies ahead of the restored stop. Distance never revives anything; it only thins simulation.
 (function(){
-  const STOPS={entry:0,hub:1,palm:1.5,meadow:2,outlet:3,terrace:4,overlook:5,works:6,coolant:7,canopy:8,bank:9};
+  const STOPS={entry:0,hub:1,palm:1.5,meadow:2,outlet:3,terrace:4,overlook:5,works:6,coolant:7,canopy:8,bank:9,canyon:10};
   // Simulation tiers around the player: full rate, ten updates a second, asleep.
   const FULL=30,SLEEP=54,SLICE=.1;
   const NOTICE=20,RELEASE=31,FORGET=1.6;
@@ -214,11 +214,11 @@
       seat(e);e.dead=!live;e.generation=id;
       if(live)e.safeUntil=time+1.2;else{e.defeatedAt=-99;if(e.escortGun)e.escortGun.active=false}
     }
-    // The cue: guests are home, the gate leaves are at rest and Joelbot is on the last stretch of the plaza,
-    // or already past the gate by some other way in.
+    // The first fence jump is a one-shot entrance. Wait for the shop camera
+    // to hand back control of the view, even if Joelbot cleared the plaza here.
     function atGate(p){
       const x=p.x-O;
-      if(d.evac.pending||d.evac.age!=null&&d.evac.age<8||p.y<6.5||p.y>14)return false;
+      if(d.evac.pending||d.evac.age!=null&&d.evac.age<shop.revealEnd||p.y<6.5||p.y>14)return false;
       return x<-39.5&&x>-49&&Math.abs(p.z-1)<6.2||x<=-49&&x>-101&&p.z>-44&&p.z<5.1;
     }
     function spring(){

@@ -1,15 +1,15 @@
 import {bossPlate} from './boss-rigid-geometry.js?v=0.1156.0-dev';
 import {backupFinish} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
-import {loadCarrier} from './canopy-boss-art.js?v=0.634.0-dev';
+import {loadCarrier} from './canopy-boss-art.js?v=0.1513.0-dev';
 import {carrierSteps} from './carrier-steps.js?v=0.634.0-dev';
 import {bombBlasts} from './bomb-blast.js?v=0.1050.0-dev';
 import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
-import {wreckFx} from './canopy-boss-wreck.js?v=0.558.0-dev';
+import {wreckFx} from './canopy-boss-wreck.js?v=0.1518.0-dev';
 // COMBAT-TEST 02 view: Canopy boss (one shared silhouette, three related variants), its damage stages and bombs.
 // Reads state from boss.js only; owns no game logic. Local +z faces the player. ball() sizes are radii.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ball,ring} from './models.js?v=0.1314.0-dev';
+import {group,part,box,rod,ball,ring} from './models.js?v=0.1560.0-dev';
 
 const smooth=u=>u*u*(3-2*u),clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const dark=0x1b1626,purple=0x5c2a4a,yellow=0xf6c21a,cream=0xf1e3c6,copper=0xb8683c;
@@ -44,12 +44,8 @@ function starShape(r=1,ri=.45){
   s.closePath();return s;
 }
 const starGeo=new T.ShapeGeometry(starShape());
-function starBall(parent,r=.5,col=purple){
-  const g=group(parent);ball(g,col,0,0,0,r,r,r);
-  const mat=new T.MeshBasicMaterial({color:0xffd23a,side:T.DoubleSide});
-  for(const [x,y,z,ry] of [[0,0,r,0],[0,0,-r,Math.PI],[r,0,0,Math.PI/2],[-r,0,0,-Math.PI/2]]){
-    const m=new T.Mesh(starGeo,mat);m.position.set(x*1.03,y,z*1.03);m.rotation.y=ry;m.scale.setScalar(r*.62);g.add(m);m.castShadow=false;
-  }
+function fallbackBomb(parent,r){
+  const g=group(parent);ball(g,purple,0,0,0,r);
   return g;
 }
 const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),gr=x.createRadialGradient(32,32,0,32,32,32);
@@ -109,7 +105,7 @@ function buildBoss(scene,v){
   lining.rotation.x=Math.PI;lining.position.y=.05;palm.add(lining);
   const rim=ring(palm,v.trim,0,.53,0,.78,.1);rim.rotation.x=Math.PI/2;
   for(let i=0;i<8;i++){const a=i/8*Math.PI*2;box(palm,yellow,Math.cos(a)*.82,.4,Math.sin(a)*.82,.16,.34,.16)}   // bands
-  const held=starBall(wrist,.5);held.position.set(0,.52,0);
+  const held=fallbackBomb(wrist,.5);held.position.set(0,.52,0);
   const glow=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));
   glow.scale.set(2.6,2.6,1);glow.position.set(0,.55,0);wrist.add(glow);
   // Claw arm (right): hangs low at the side.
@@ -186,16 +182,15 @@ export function bossEffects(scene,station,contact=()=>{}){
   sweepG.traverse(m=>{m.castShadow=false});sweepG.visible=false;
   const pool=Array.from({length:3},()=>{
     const g=group(scene);
-    const b=starBall(g,station.t.BOMB_R);
+    const b=fallbackBomb(g,station.t.BOMB_R);
     const fuse=ball(b,0xffb347,0,station.t.BOMB_R+.12,0,.1);
     const hot=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));hot.scale.set(2.2,2.2,1);g.add(hot);
     const blast=ring(g,new T.MeshBasicMaterial({color:0xff4a2a,transparent:true,opacity:.7,depthWrite:false}),0,.05,0,R,.07);blast.rotation.x=-Math.PI/2;
     const fill=part(g,new T.CircleGeometry(R,32),new T.MeshBasicMaterial({color:0xff6a2a,transparent:true,opacity:.18,depthWrite:false}),0,.045,0);fill.rotation.x=-Math.PI/2;
     const cue=impactRing(g);
     const shadow=part(g,new T.CircleGeometry(.6,16),new T.MeshBasicMaterial({color:0x2a1a30,transparent:true,opacity:.3,depthWrite:false}),0,.05,0);shadow.rotation.x=-Math.PI/2;
-    const trail=Array.from({length:3},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0x6af0ff,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.24);g.add(m);return m});
     g.traverse(m=>{m.castShadow=false});g.visible=false;
-    return {g,b,fuse,hot,blast,fill,cue,shadow,trail};
+    return {g,b,fuse,hot,blast,fill,cue,shadow};
   });
   const blasts=bombBlasts(scene,3,1);
   const tmp=new T.Vector3();
@@ -401,7 +396,7 @@ export function bossEffects(scene,station,contact=()=>{}){
       p.g.position.set(0,0,0);
       p.b.visible=!boom&&!burst;
       const hop=ground?Math.max(0,.35*Math.sin(clamp(b.hop/.35)*Math.PI)):0;
-      // Use the carrier's cartoon pod once its art has loaded (the star ball is the fallback).
+      // Use the carrier's cartoon pod once its art has loaded.
       if(m.pod&&!p.pod){p.pod=m.pod.clone();p.pod.position.y=-.05;p.b.children.forEach(c=>{if(c!==p.fuse)c.visible=false});p.b.add(p.pod);p.fuse.position.y=.73}
       p.b.position.set(b.x,b.y+hop,b.z);p.b.rotation.set(ground&&p.pod?0:b.spin*.5,b.spin,0);
       p.b.scale.setScalar(ground?1+.06*Math.sin(t*(8+14*b.fuse/F)):1);
@@ -418,7 +413,6 @@ export function bossEffects(scene,station,contact=()=>{}){
         p.blast.material.opacity=.45+.4*Math.abs(Math.sin(t*(6+14*k)));
       }
       p.shadow.visible=fl||ret2;p.shadow.position.set(b.x,b.ground+.05,b.z);p.shadow.scale.setScalar(.7+.5*clamp(1-(b.y-b.ground)/6));
-      p.trail.forEach((s,j)=>{s.visible=ret2;if(ret2){const d=(j+1)*.09;s.position.set(b.x-b.vx*d,b.y-b.vy*d,b.z-b.vz*d);s.rotation.set(0,0,t*10+j);s.material.opacity=1-j*.28}});
     });
   };
 }

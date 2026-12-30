@@ -15,10 +15,16 @@ if(perf.on){
   if(['off','hard'].includes(q.get('shadow')))perf.shadow=q.get('shadow');
 }
 export function perfRenderer(renderer){
-  if(!perf.on)return;
+  // A manual recording can attach later. The ordinary render path stays untouched.
   perf.renderer=renderer;
+  if(!perf.on)return;
   // Both entry points expose the same manual Start button; neither starts the benchmark on load.
-  if(q.get('outfitBench')!=='1'&&(q.has('bench')||analytics))import('./perf-bench.js?v=0.1344.0-dev').then(m=>m.installBench(perf)).catch(e=>console.warn('perf bench',e));
+  if(globalThis.joelDev?.active&&(q.has('bench')||analytics)){
+    import('./perf-bench.js?v=0.1520.0-dev&pause=1&stall=1').then(m=>m.installBench(perf)).catch(e=>{
+      console.warn('perf bench',e);
+      globalThis.joelDev.active.append('Could not load diagnostics.');
+    });
+  }
   const gaps=[],subs=[],calls=[],tris=[];let last=0,shown=0,box;
   const render=renderer.render.bind(renderer);
   const flags=['pr='+(perf.pr??'default'),'aa='+(perf.aa===false?'off':'on'),'shadow='+(perf.shadow||'soft')].join(' ');

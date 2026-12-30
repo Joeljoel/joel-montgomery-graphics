@@ -13,7 +13,7 @@ const UPSTREAM=84,NEAR=.5,FAR=130,SETTLE=20;
 const permanent=new Set(['Slide support beams','Palm stair tower treads','Palm stair tower landings',
   'Wave Pool bridge deck','Wave Pool bridge rails','Wave Pool bridge beams','Upper Canopy terrace junction',
   'Canopy boardwalk decks','Canopy timber platforms','Fountain basin','Fountain pedestal',
-  'Fountain lower cup','Fountain stem','Fountain upper cup']);
+  'Fountain lower cup','Fountain stem','Fountain upper cup','Hub gap deck']);
 export function isFixed(o){
   if(!o.isMesh||o.isSkinnedMesh||o.isInstancedMesh||o.isBatchedMesh||Array.isArray(o.material))return false;
   const f=o.userData.casterFamilies;

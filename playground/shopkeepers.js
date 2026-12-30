@@ -1,10 +1,9 @@
-import {loadShopkeepers} from './shared-shopkeepers.js?v=0.786.0-dev';
+import {loadShopkeepers} from './shared-shopkeepers.js?v=0.1513.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import * as T from './vendor/three.module.min.js';
-import {guest} from './plaza-guests.js?v=0.1368.0-dev';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
 import {wardrobeParts} from './npc-wardrobe.js?v=0.1368.0-dev';
-import {reactRig,resetReactionRig} from './guest-walk.js?v=0.479.0-dev';
 
 function uncovered(g,inside){
   const p=g.attributes.position,kept=[];
@@ -158,11 +157,6 @@ export function shopkeepers(parent,d){
       const q=m.pose(s.time),dx=p.x-d.origin-q.x,dz=p.z-q.z;
       const t=s.time+i*.56,side=i?1:-1;
       root.position.set(q.x,q.y,q.z);
-      if(q.react){
-        const y=root.position.y;root.position.y=0;
-        reactRig(b,q,q.h);root.position.y+=y;if(!i)drape?.();continue;
-      }
-      resetReactionRig(b);
       const yaw=Math.atan2(dx,dz)-q.h;
       const follow=Math.max(0,Math.min(1,(5-Math.hypot(dx,dz))*.5));
       const waving=!q.cower&&!q.walk&&(upper?!shop.terraceGreeted:!shop.greeted), speaking=shop.talking===m.name;
@@ -191,6 +185,15 @@ export function shopkeepers(parent,d){
         root.position.y-=.09*q.cower;root.position.x+=shake;
         b.body.rotation.x=.13*q.cower;b.body.rotation.z=shake;
         b.head.rotation.set(.1*q.cower+shake,.3*Math.sin(s.time*1.7)*q.cower,shake*2);
+      }
+      // Recoil at the counter without moving the conversation target,
+      // hiding its prompt or interrupting Rivet's trip through the door.
+      if(q.react){
+        const k=Math.min(1,q.react.stagger);
+        b.body.rotation.x+=.54*q.react.tilt;
+        b.head.rotation.x+=.23*k;
+        b.head.rotation.z+=.11*k*q.react.side;
+        for(const arm of b.arms)arm.rotation.x-=.52*k;
       }
       if(!i)drape?.();
       mark.visible=waving&&distance<27&&!s.fitAmount&&!s.free&&!shop.talking;

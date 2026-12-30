@@ -9,7 +9,7 @@ globalThis.createWorksChase=function(d,w){
   if(!globalThis.createChase)return null;
   const B=w.breach,A=w.arena413,H=20,ZC=-10.65;
   const OX=()=>d.origin+w.site.dx,DZ=w.site.dz;
-  const pad={works:true,x:0,z:200,w:8.6,d:400,h:H,quiet:true};
+  const pad={works:true,x:0,z:200,w:8.6,d:400,h:H};
   const st=globalThis.createChase(pad);
   const {boss,arms,oil,amber}=st;
   // The demo checks only longitudinal separation for a damaging catch.
@@ -40,7 +40,7 @@ globalThis.createWorksChase=function(d,w){
   // One-shot score hooks. Each is raised by the state change or contact itself, so it follows a late
   // Spin or a repeated slam. audio.js decides whether a hook has music; most are reserved and silent.
   const musicHit=name=>globalThis.joelAudio?.crawlerCue?.(name);
-  // Cues use the gallery's existing notice line; the demo banner stays quiet.
+  // Only encounter status is recorded here.
   const say=(m,t=2.6)=>{d.message=m;d.notice=t};
   const penv={get player(){return P},get time(){return env.time},
     damage:(x,z)=>{
@@ -190,7 +190,7 @@ globalThis.createWorksChase=function(d,w){
         (g.phase!=='rest'&&g.phase!=='plant')||bot.entering)return false;
       g.pull={age:0,from:{...a},lean:boss.lean};
       M.grab={side:-1,stage:'reach',age:0};st.worksGrip=true;
-      env.sound('rail');say('Watch the claw!',.72);
+      env.sound('rail');
     }
     const r=g.pull,t=r.age+=dt;
     // Reach .06-.67, reel to 1.89, cock to 2.12, cast to 2.32, fly .70 s,
@@ -321,7 +321,7 @@ globalThis.createWorksChase=function(d,w){
         if(Math.hypot(P.x,gap)<=7.4&&P.x<oil.x-1.36){
           guardPhase('slam');st.state='slam';boss.side=-1;boss.mode='aim';
           Object.assign(st.end,{x:P.x,z:P.z,time:0,mark:true,struck:false,bait:false});
-          env.sound('rail');say('Dodge the marked claw!',1.26);
+          env.sound('rail');
         }else if(gap>=8.35&&g.total<2&&bot.dead&&env.time-bot.defeatedAt>1.4){
           // Aim once, while the player is still in the exposed lane.
           // Even at minimum range leave room for the complete roll.
@@ -343,7 +343,7 @@ globalThis.createWorksChase=function(d,w){
   }
   // Fresh chase objects every attempt: oil drum ready between Coolant 2 and 3, no amber drum in the campaign.
   function arm(){
-    resetGuard();st.reset();st.state='chasing';M.barrelCue=false;
+    resetGuard();st.reset();st.state='chasing';
     const [ox,oz]=toPad(OX()+S.barrelX,DZ+S.barrelZ);
     Object.assign(oil,{x:ox,z:oz,phase:'ready',age:0,flight:0});
     Object.assign(amber,{phase:'spent',age:10,bind:0,x:99,z:-999});
@@ -384,12 +384,15 @@ globalThis.createWorksChase=function(d,w){
     }
     return true;
   }
+  // A notice can outlast proximity. Match the strike in chase.js without mutating the pad player.
+  M.canSpinOil=p=>!!env&&M.canRupture()&&Math.abs(p.y-H)<=oil.tall&&
+    Math.hypot(ZC-(p.z-DZ)-oil.x,p.x-OX()-oil.z)<=oil.strike&&openStrike(p);
   M.spin=p=>{
     if(!env||!M.canRupture()||!openStrike(p))return false;
     const state=st.state;real=p;
     st.state='chasing';st.spin(P,penv);
     if(oil.phase==='ready'){st.state=state;return false}
-    musicHit('oil');say('Oil on the visor · Run for the transfer pipe',1.6);
+    musicHit('oil');say('Oil on the visor',1.6);
     if(guard.pull){guard.pull=null;M.grab=null;st.worksGrip=false;arms[0].grip=0}
     if(guard.phase!=='off'){
       // Interrupt the unreleased attack only. A committed throw still lands.
@@ -399,23 +402,6 @@ globalThis.createWorksChase=function(d,w){
       boss.mode='stagger';boss.staggerT=oil.flight+.1;boss.pulling=false;
     }
     return true;
-  };
-  M.hint=p=>{
-    if(B.done||M.state==='idle')return null;
-    if(M.state==='breach')return ['The crawler breaks out!',null];
-    if(M.state==='grab'){
-      if(M.grab.stage==='hold')return ['SPIN NOW · Strike the visor!',null];
-      if(M.leash&&M.grab.stage==='reach')return null;
-      return [M.grab.stage==='floor'?'Spin when lifted again!':'Caught · Get ready to Spin',null];
-    }
-    if(M.state==='breakout')return [M.t<.40?'Visor hit!':M.t<1.07?'Brace for impact!':'Water in the drive!',null];
-    if(oil.phase==='ready'){
-      const [ox,oz]=[oil.x,oil.z];real=p;
-      if(Math.hypot(P.x-ox,P.z-oz)<3)return ['Spin to break the oil tank',null];
-      return boss.z>oil.z-S.hold-.4?['It will not pass the oil tank · Spin it between Coolant 2 and 3',null]:['RUN! · Jump the claw swing · Oil tank between Coolant 2 and 3',null];
-    }
-    if(boss.mode==='blind')return ['Blinded · Run for the transfer pipe',null];
-    return ['RUN! · Jump the claw swing · Head for the drain',null];
   };
   // ---------- scripted beats ----------
   function breach(dt){
@@ -466,7 +452,7 @@ globalThis.createWorksChase=function(d,w){
       // Enter the chase on the recovery beat of a normal pull.
       boss.planted=1;boss.gait=st.t.PULL;boss.rear=.43;boss.pin=boss.z+.43;boss.age=0;boss.blend=true;
       for(const a of arms)for(const k of ['x','y','z','pitch','yaw','open','ex','ey','ez'])a.from[k]=a[k];
-      boss.cd=1.6;say('RUN! · Jump the claw swing · Spin the oil tank between Coolant 2 and 3',3.4);  // a fair start: no catch straight out of the knockdown
+      boss.cd=1.6;  // a fair start: no catch straight out of the knockdown
     }
   }
   function poseBreach(t){
@@ -548,7 +534,7 @@ globalThis.createWorksChase=function(d,w){
     // Contact. A few centimetres of give take up his speed, then the usual reel takes over.
     g.from={x:P.x,y:P.y-H,z:P.z};g.give={x:P.vx,y:P.vy,z:P.vz};g.recoil=boss.lean;
     B.lock=M.holding=true;env.capture();
-    env.sound('grab');stage('hoist');musicHit('catch');say('Caught! Spin when lifted',1.25);
+    env.sound('grab');stage('hoist');musicHit('catch');
   }
   function grab(dt){
     if(M.leash&&M.grab.stage==='reach'){snatch(dt);return}
@@ -587,7 +573,7 @@ globalThis.createWorksChase=function(d,w){
               mix(from.z+v.z*give,boss.z+radius*Math.cos(angle),through));
           }
         }else carry(mix(from.x,lift.x,u),mix(from.y,lift.y,u)+.59*Math.sin(u*Math.PI),mix(from.z,boss.z+lift.z,u));
-        if(t>=.73){stage('hold');env.sound('rail');musicHit('hold');say('Spin to hit the visor!',1.7)}
+        if(t>=.73){stage('hold');env.sound('rail');musicHit('hold');}
       }else if(g.stage==='hold'){
         const u=span(t,1.4,.26);
         heldAt(lift.x,lift.y+.045*Math.sin(7*t)+.54*u,lift.z+.27*u);
@@ -601,7 +587,7 @@ globalThis.createWorksChase=function(d,w){
           g.slams++;stage('floor');env.deckHit();env.sound('impact');musicHit('failed-slam');env.pain(OX()+boss.z,DZ+ZC-boss.x);
           M.scrapes.push({x:P.x,z:P.z,age:0,big:true});
           if(!env.health()){M.holding=B.lock=st.worksGrip=false;M.grab=null;M.state='defeat';return}
-          heldAt(ground.x,0,ground.z);env.capture();say('Caught again · Spin when lifted',1.2);
+          heldAt(ground.x,0,ground.z);env.capture();
         }
       }else{
         heldAt(ground.x,0,ground.z);boss.lean=.29-.355*span(t,0,.34);boss.heave=-.25*(1-span(t,0,.22));
@@ -703,7 +689,7 @@ globalThis.createWorksChase=function(d,w){
     }
     if(t>=4.76){
       M.state='enter';M.t=0;boss.mode='drag';boss.gait=0;
-      B.startArrivals();env.sound('rail');musicHit('enter');say('Bait a slam on the blue coolant window',3);
+      B.startArrivals();env.sound('rail');musicHit('enter');
     }
   }
   // Steer toward the live target as the hull clears the two jambs.
@@ -759,7 +745,7 @@ globalThis.createWorksChase=function(d,w){
     guard.pull=null;
     if(bot.carry==='pickup'||bot.carry==='held')retire();
     if(guard.phase!=='off'){st.end.mark=false;st.state='chasing';guardPhase('rest')}
-    env.capture();env.sound('rail');say('Caught! Run toward the transfer pipe',1.55);
+    env.capture();env.sound('rail');
   }
   function sendForward(dt){
     const r=M.pass,t=r.age+=dt,a=r.a,g=M.grab;
@@ -882,7 +868,6 @@ globalThis.createWorksChase=function(d,w){
     }
     if(boss.z>S.stop)boss.z=S.stop;
 
-    if(oil.phase==='ready'&&!M.barrelCue&&Math.hypot(P.x-oil.x,P.z-oil.z)<3.2){M.barrelCue=true;say('Spin to break the oil tank',2.6)}
     
   };
   function recoil(){
@@ -914,7 +899,7 @@ globalThis.createWorksChase=function(d,w){
   // 7.25 s freeze with the visor tap and the demo camera) is reused as is. Its crawler state is mirrored
   // into the campaign crawler every tick, so there is only ever one rig.
   const F=B.finale,ZC2=F.ZC;
-  const pad2={works:true,x:0,z:(146+F.botZ)/2,w:24,d:F.botZ-146,h:H,quiet:true,saveKey:null};
+  const pad2={works:true,x:0,z:(146+F.botZ)/2,w:24,d:F.botZ-146,h:H,saveKey:null};
   const s2=globalThis.createChase(pad2),b2=s2.boss,arms2=s2.arms,end2=s2.end;
   const toPad2=(x,z)=>[ZC2-(z-DZ),x-OX()];
   const P2={
@@ -1056,7 +1041,7 @@ globalThis.createWorksChase=function(d,w){
       b2.mode='drag';b2.gait=0;b2.pulling=false;
       M.state='parked';M.holding=B.lock=st.worksGrip=false;
       M.leash=null;M.cast=null;M.landed=false;
-      env.land(true);say('Bait a slam on the blue coolant window',2.6);
+      env.land(true);
     }
   }
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -1193,7 +1178,6 @@ globalThis.createWorksChase=function(d,w){
         if(port&&b2.side<0){b2.side=1;end2.time=-WIND;ease2();slamArms(dt);return}
         Object.assign(end2,{x:P2.x,z:P2.z,mark:true,bait:port});
         b2.mode='aim';env.sound('crawlerRiser');
-        say(port?'Locked on coolant · move!':'SLAM · dodge the ring',1.1);
       }
       slamArms(dt);return;
     }
@@ -1232,7 +1216,7 @@ globalThis.createWorksChase=function(d,w){
     if(A2.state==='frozen'){mirror();return true}
     if(A2.state==='wait'){
       if(!inArena(real)){mirror();return true}
-      A2.state='wake';A2.t=0;B.startArrivals();env.sound('rail');musicHit('wake');say('It wakes! · Bait a slam on the blue coolant window',3.6);
+      A2.state='wake';A2.t=0;B.startArrivals();env.sound('rail');musicHit('wake');say('It wakes!',3.6);
     }
     if(A2.state==='wake'){
       const q=sight();turnTo(q.h,dt,2.8,q.rate);
@@ -1246,7 +1230,7 @@ globalThis.createWorksChase=function(d,w){
       const hold=here&&(port<end2.port+1.1||(A2.state==='prowl'?inBay(real)&&home<8.6:home<9.3));
       if(hold){
         const d=Math.hypot(b2.x,b2.z-F.stopZ);
-        if(d<.03&&A2.state!=='bay'){A2.state='bay';A2.t=0;say('Bait a slam on the blue window · dodge the ring!',2.6)}
+        if(d<.03&&A2.state!=='bay'){A2.state='bay';A2.t=0;}
         else if(d>=.03)A2.state='tobay';
         // Drag most of the way nose first, then swing round to him for the last couple of metres.
         const go=Math.atan2(-b2.x,F.stopZ-b2.z);

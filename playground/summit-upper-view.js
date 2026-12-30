@@ -1,7 +1,8 @@
 // Physical plant above the rail. Positions, rail limits, pressure and broken
 // glass are all read from the encounter. No view timers drive gameplay.
+import {registerRaceStream} from './works-occlusion.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1314.0-dev';
+import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1560.0-dev';
 
 const navy=0x19364e,ink=0x10273a,steel=0x466c84,alloy=0xb4ced4,ivory=0xfff0ce,
   gold=0xffb51e,ochre=0xd77912,red=0xe94423,teal=0x087387,blue=0x199eb0;
@@ -46,20 +47,27 @@ function run(parent,fix,points,r,glow){
     }
   };
 }
-function pontoon(root,fix,b,O,y,level){
-  const g=group(root),x=b.x-O,w=b.w/2,d=b.d/2,mid=(b.min+b.max)/2,len=b.max-b.min+b.d+1;
-  g.name='Guided pontoon';
+function pontoonDeck(g,boards,b,count=11){
+  const w=b.w/2,half=(count-1)/2;
   box(g,navy,0,-.3,0,b.w,.44,b.d,.11);
   box(g,ochre,0,-.125,0,b.w+.01,.2,b.d+.01,.07);
   box(g,steel,0,-.052,0,b.w-.33,.085,b.d-.27);
-  for(let i=-5;i<=5;i++){
+  for(let i=-half;i<=half;i++){
     const z=i*.397;
-    box(g,[0xffca82,0xf5ae62,0xf9b970,0xffcc8b][(i+5)%4],0,-.024,z,b.w-.86,.048,.369);
+    box(boards,[0xffca82,0xf5ae62,0xf9b970,0xffcc8b][(i+half)%4],0,-.024,z,b.w-.86,.048,.369);
     for(const k of sides)rod(g,steel,k*(w-.63),.003,z,.044,.012);
   }
+}
+function pontoonEdging(g,b,k){
+  box(g,gold,0,-.016,k*(b.d/2-.165),b.w-.1,.04,.31);
+  box(g,gold,k*(b.w/2-.18),-.014,0,.33,.04,b.d-.42);
+}
+function pontoon(root,fix,b,O,y,level){
+  const g=group(root),x=b.x-O,w=b.w/2,d=b.d/2,mid=(b.min+b.max)/2,len=b.max-b.min+b.d+1;
+  g.name='Guided pontoon';
+  pontoonDeck(g,g,b);
   for(const k of sides){
-    box(g,gold,0,-.016,k*(d-.165),b.w-.1,.04,.31);
-    box(g,gold,k*(w-.18),-.014,0,.33,.04,b.d-.42);
+    pontoonEdging(g,b,k);
     const X=x+k*(w+.18),z0=mid-len/2,z1=mid+len/2;
     between(fix,navy,[X,y+.61,z0],[X,y+.61,z1],.12);
     between(fix,alloy,[X,y+.693,z0],[X,y+.693,z1],.064);
@@ -96,6 +104,68 @@ function pontoon(root,fix,b,O,y,level){
   }
   cast(shoes,'Captured guide rollers');
   return ()=>{g.position.set(x,b.h,b.z);shoes.position.set(x,y+.61,b.z)};
+}
+
+// The Gap pontoons use the Summit plant's timber treads and twin drums.
+// The pile feet stay on the bed while the nested sections extend under the decks.
+export function gapPontoonView(live,d){
+  const root=group(live),O=d.origin;
+  root.name='Canopy Gap guide pontoons';
+  const finish=(roughness,metalness)=>new T.MeshStandardMaterial({vertexColors:true,roughness,metalness});
+  const timber=finish(.77,0),frame=finish(.52,.29),enamel=finish(.43,.13);
+  const updates=d.gapPontoons.map(({deck,guides,freeboard,dryLift,drumScale})=>{
+    const berth=group(root,deck.x-O,0,deck.z);
+    const hull=group(berth),footings=group(berth);
+    const metal=group(hull),boards=group(hull),chassis=group(hull),braces=group(hull,0,-.49,0);
+    const drums=group(chassis),bands=group(chassis);
+    pontoonDeck(metal,boards,deck,Math.floor((deck.d-.40)/.397));
+    const end=deck.d/2-.44,y=-freeboard-.11;
+    const shafts=guides.map((pile,i)=>{
+      const x=pile.x-deck.x;
+      pontoonEdging(metal,deck,sides[i]);
+      rod(footings,navy,x,pile.base+.055,0,pile.r+.07,.11);
+      const shaft=group(berth,x,pile.base,0);
+      for(const [bottom,top,r,c] of [[0,.38,1,navy],[.36,.73,.94,steel],[.71,1,.88,alloy]])
+        rod(shaft,c,0,(bottom+top)/2,0,pile.r*r,top-bottom);
+      cast(shaft,'Telescoping pile').material=frame;
+      rod(drums,blue,x,0,0,.465,deck.d-.06).rotation.x=Math.PI/2;
+      rod(bands,steel,x,.47*drumScale,0,.295,.17);
+      // Recess the low deck's upper collar into the shallow skirt.
+      rod(metal,alloy,x,freeboard>1?-.54:-.44,0,.285,freeboard>1?.24:.16);
+      for(const side of sides){
+        const z=side*end;
+        rod(drums,navy,x,0,z,.504,.26).rotation.x=Math.PI/2;
+        rod(drums,gold,x,0,z+side*.34,.38,.17).rotation.x=Math.PI/2;
+        box(metal,steel,x,freeboard>1?-.49:-.445,z,.54,.15,.42,.045);
+        if(freeboard>1){
+          between(braces,teal,[x,y+.80,z],[x,.07,z],.14);
+          between(braces,alloy,[x,y+.80,z],[x,-.05,0],.083);
+        }
+      }
+      return shaft;
+    });
+    drums.scale.y=drumScale;
+    cast(boards,'Pontoon treads').material=timber;
+    cast(metal,'Pontoon frame and upper collars').material=frame;
+    cast(footings,'Pontoon pile footings').material=frame;
+    cast(bands,'Pontoon float collars').material=frame;
+    if(freeboard>1)cast(braces,'Pontoon struts and braces').material=frame;
+    cast(drums,'Pontoon float drums').material=enamel;
+    return settleDrums=>{
+      const lift=dryLift*settleDrums;
+      hull.position.y=deck.h;
+      chassis.position.y=y+lift;
+      if(freeboard>1)braces.scale.y=1-lift/(-y-.80);
+      for(const [i,pile] of guides.entries())shafts[i].scale.y=pile.thickness;
+    };
+  });
+  const sync=()=>{
+    // The drums rise out of their dry stops and settle to operating draft.
+    const settleDrums=1-ease(d.water.surface,0,1.5);
+    for(const update of updates)update(settleDrums);
+  };
+  sync();
+  return sync;
 }
 function race(root,fix,w,{glow,flow,span,stream}){
   const O=w.d.origin,C=w.d.summitLayout.channel,{x0,x1,z0,z1,water:y,ladder:l}=C;
@@ -141,6 +211,12 @@ function race(root,fix,w,{glow,flow,span,stream}){
     for(let j=0;j<3;j++)box(fix,steel,x1-.18,l.y1-.25-j*1.3,Z,.52,.18,.14);
   }
   for(let i=0;i<11;i++)rod(fix,i%3?ivory:gold,X,l.y1-.13-.38*i,l.z,.074,l.half*2).rotation.x=Math.PI/2;
+  // Only the two fixed spans at each outlet. Bleed and rupture jets move.
+  function outlet(){
+    const g=stream();
+    for(const m of g.children)registerRaceStream(m);
+    return g;
+  }
   for(const b of w.floats){
     const x=b.x-O;
     for(const end of sides){
@@ -157,8 +233,8 @@ function race(root,fix,w,{glow,flow,span,stream}){
       rod(fix,steel,a,y+1.75,z0+.57,.68,.67).rotation.x=Math.PI/2;
       rod(fix,ink,a,y+1.75,z0+.89,.565,.11).rotation.x=Math.PI/2;
       ring(fix,ivory,a,y+1.75,z0+.94,.566,.065);
-      span(stream(),[a,y+1.75,z0+.81],[a,y+1.31,z0+1.88],.58);
-      span(stream(),[a,y+1.32,z0+1.86],[a,y-.28,z0+2.86],.55);
+      span(outlet(),[a,y+1.75,z0+.81],[a,y+1.31,z0+1.88],.58);
+      span(outlet(),[a,y+1.32,z0+1.86],[a,y-.28,z0+2.86],.55);
       ball(fix,0xbbefff,a,y+.03,z0+2.71,.59,.105,.79);
     }
   }
@@ -329,9 +405,11 @@ function jointView(root,fix,c,j,fx,Y,O){
   rod(fix,steel,x,h+.024,back,.395,.09);
   rod(fix,gold,x,h+.089,back,.31,.061);
   // Narrow recess exposes the connection across the edge of the bay.
-  const edge=deck.x-O-k*deck.w/2;
+  // Return the high line into the rear quarter of the same post so
+  // the bend and its couplings clear the last jump bay's steel foot.
+  const edge=deck.x-O-k*deck.w/2,returnZ=c.z-(j.id?.4:0);
   const drain=run(root,fix,[[x,h+.012,Z],[edge,h+.012,Z],[edge,Y+.02,Z],
-    [edge,Y+.02,c.z],[c.x+k*.78,Y+.02,c.z],[c.x+k*.78,Y+.52,c.z]],.181,glow);
+    [edge,Y+.02,returnZ],[c.x+k*.78,Y+.02,returnZ],[c.x+k*.78,Y+.52,returnZ]],.181,glow);
   const glass=group(root,x,y,z);glass.name='Pressure glass '+(j.id+1);
   const skin=glow(0x82faff,.38);
   const shell=rod(glass,skin,0,0,0,r,2*half);shell.rotation.x=Math.PI/2;shell.name='Exposed feed '+j.id;

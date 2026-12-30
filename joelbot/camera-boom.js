@@ -82,7 +82,8 @@ export function clearArm(d,a,e,p,candidates=null){
   let end=1;
   for(const b of candidates?candidates(d,xmin,xmax,zmin,zmax):d.platforms){
     if(inCage&&(b===lift.frontScreen||b===lift.frontGuard||b===lift.gates[0]))continue;
-    if(b.broken||b.car!==undefined||b.kind==='tutorialSlideFence'||b.kind==='wardenRail')continue; // Spinning wheel cars use the existing rim test.
+    if(b.broken||b.car!==undefined||b.kind==='tutorialSlideFence'||b.kind==='tutorialFence'||
+       b.kind==='tutorialFront'||b.kind==='wardenRail')continue; // Spinning wheel cars use the existing rim test.
     const w=b.w*.5,h=b.d*.5;
     if(b.x+w<xmin||b.x-w>xmax||b.z+h<zmin||b.z-h>zmax)continue;
     // The runout and other ramps can rise above their nominal bed height.
@@ -130,6 +131,18 @@ export function clearArm(d,a,e,p,candidates=null){
     if(lo>hi)continue;
     if(!b.contains&&!b.topAt&&!b.radius&&b!==d.entryHeadlandFit?.wall){
       end=lo;
+    }else if(b.kind==='rocker'&&b.radius&&!b.contains&&!b.topAt){
+      // The two circular Pump/Staff switch bases are true cylinders, not
+      // arbitrary outlines. Intersect their padded radius analytically.
+      // Four axial probes can miss a lens grazing the rounded 45° edge.
+      const u=x-b.x,v=z-b.z,R=b.radius+p;
+      const A=dx*dx+dz*dz,B=u*dx+v*dz,C=u*u+v*v-R*R;
+      if(A){
+        const D=B*B-A*C;
+        if(D<0)continue;
+        const root=Math.sqrt(D),hit=Math.max(lo,(-B-root)/A);
+        if(hit<=Math.min(hi,(-B+root)/A))end=hit;
+      }else if(C<=0)end=lo;
     }else{
       // Fixed world spacing, independent of zoom and frame time. Refine the
       // first contact so moving along a curved wall doesn't step by a sample.

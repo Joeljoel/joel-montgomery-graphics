@@ -1,5 +1,27 @@
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1494.0-dev';
+
+// Measured sphere false positives on the actual six-stop current park scene.
+// Exact named static cells only; shared index-subset box, no LOD or geometry change.
+const tightParkCells=new Map([
+  ['Wave Pool sandstone reveal cells 23,-2',23916],
+  ['Divide · reshaped Splash rock cells 11,3',13197],
+  ['Divide · reshaped Splash rock cells 12,3',13191],
+  ['Divide · reshaped Splash rock cells 11,2',4308],
+  ['Summit Saddle West cells 7,0',13035],
+  ['Summit Saddle West cells 8,0',12201],
+  ['Summit Saddle West cells 7,1',7209],
+  ['Crest541 Lower cells 12,1',10125],
+  ['Garden539 Staff meadow cells 6,0',8481],
+  ['Summit Saddle Plaza cells 12,-2',25368]
+]);
+export function measuredCell(m,postCompaction=false){
+  // Divide packing replaces immutable position/index attributes; register only after it settles.
+  if(m.name.startsWith('Divide · reshaped Splash rock cells ')&&!postCompaction)return;
+  if(m.geometry.index?.count===tightParkCells.get(m.name)&&m.geometry.index.count>0)
+    tightStaticFrustum(m,true);
+}
 
 // Preserve every original triangle and all its attributes, but stop treating
 // a whole 100+ metre course as one frustum object. Chunks share the source
@@ -61,7 +83,7 @@ export function* spatialBatchSteps(source,label,cell=32,world=false){
     m.customDepthMaterial=source.customDepthMaterial;m.customDistanceMaterial=source.customDistanceMaterial;
     m.renderOrder=source.renderOrder;m.layers.mask=source.layers.mask;
     m.userData={...source.userData,shadowSourceRadius:sourceRadius,spatialCell:key};
-    m.updateMatrix();m.matrixAutoUpdate=false;root.add(m);
+    m.updateMatrix();m.matrixAutoUpdate=false;root.add(m);measuredCell(m);
   }
   root.userData={spatialTriangles:count/3,spatialCells:cells.size};
   root.spatialSource=source;parent.add(root);source.visible=false;
@@ -114,7 +136,7 @@ async function spatialBatchDeferred(source,label,cell,world,yieldSlice,positionV
     m.customDepthMaterial=source.customDepthMaterial;m.customDistanceMaterial=source.customDistanceMaterial;
     m.renderOrder=source.renderOrder;m.layers.mask=source.layers.mask;
     m.userData={...source.userData,shadowSourceRadius:sourceRadius,spatialCell:key};
-    m.updateMatrix();m.matrixAutoUpdate=false;root.add(m);
+    m.updateMatrix();m.matrixAutoUpdate=false;root.add(m);measuredCell(m);
   }
   source.updateWorldMatrix(true,false);
   if(source.parent!==parent||source.geometry!==original||original.attributes.position!==p||p.version!==positionVersion||!source.visible||!source.matrixWorld.equals(worldMatrix)){for(const m of root.children)m.geometry.dispose();return null}

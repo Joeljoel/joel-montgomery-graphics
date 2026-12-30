@@ -7,12 +7,13 @@ import * as T from './vendor/three.module.min.js';
 // buffers at once.
 let tail=Promise.resolve();
 const pause=()=>new Promise(r=>setTimeout(r,0));
-export function indexStaticStone(mesh,maxVertices=100000,minSaved=256000){
+export function indexStaticStone(mesh,maxVertices=100000,minSaved=256000,{keepLazyBox=false}={}){
   const g=mesh?.geometry,p=g?.attributes.position;
   if(!g||!p||g.index||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||
      Object.keys(g.morphAttributes).length||p.count<10000||p.count>maxVertices||p.count%3)return;
   const owner=mesh.parent;if(!owner)return;
-  tail=tail.then(()=>pack(mesh,g,owner,null,minSaved)).catch(error=>console.warn('Keep original static stone',error));
+  tail=tail.then(()=>pack(mesh,g,owner,null,minSaved,null,false,false,keepLazyBox)).catch(error=>console.warn('Keep original static stone',error));
+  return tail;
 }
 // Explicitly fitted, completed scenery fixtures which are too small for the
 // general stone index threshold. Each has a private immutable vertex buffer.
@@ -31,7 +32,7 @@ export function indexSmallFixed(mesh,source){
   // Direct bake results only. The hatch animates its parent, never its vertices.
   const fixture=(source==='Pond hatch door'&&p.count===6300)||
     (source==='West terrace ironwork'&&p.count===7920)||
-    (source==='Canyon gate frame'&&p.count===11700)||
+    (source==='Canyon gate frame'&&[7056,11700].includes(p.count))||
     (source==='Pump cabin frame'&&p.count===8064)||
     (source==='Pump hall roof'&&p.count===5868);
   if(fixture){
@@ -99,7 +100,7 @@ export function compactSettledTerrain(mesh,root){
   tail=tail.then(()=>pack(mesh,g,owner,root,120000,i,true)).catch(error=>console.warn('Keep original terrain',error)).finally(()=>{if(trace)trace.pending--});
   return tail.then(()=>mesh.geometry!==g);
 }
-async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,referencedOnly=false,freshBake=false){
+async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,referencedOnly=false,freshBake=false,keepLazyBox=false){
   const N=g.attributes.position.count,attrs=Object.entries(g.attributes),versions=attrs.map(([,a])=>a.version);
   const sourceVersion=sourceIndex?.version;
   const cells=root?root.children.map(cell=>({cell,geo:cell.geometry,index:cell.geometry.index,version:cell.geometry.index?.version})):null;
@@ -213,7 +214,9 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
     }
     next.setIndex(new T.BufferAttribute(ids,1));
   }else next.setIndex(new T.BufferAttribute(n<=65536?new Uint16Array(ix):ix,1));
-  if(!g.boundingSphere)g.computeBoundingSphere();if(!g.boundingBox&&!sourceIndex)g.computeBoundingBox();
+  if(!g.boundingSphere)g.computeBoundingSphere();
+  // A new box would change works-occlusion's choice of world bounds.
+  if(!g.boundingBox&&!sourceIndex&&!keepLazyBox)g.computeBoundingBox();
   next.boundingSphere=g.boundingSphere.clone();next.boundingBox=g.boundingBox?.clone()??null;
   if(!valid())return;
   const replacements=[];

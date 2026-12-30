@@ -42,16 +42,28 @@ function supported(renderer,camera,depthBits){
   return depthBits>=24&&gl.drawingBufferWidth>=640&&gl.drawingBufferHeight>=360;
 }
 
-function certified({mesh:o,material:m,compile,origin},scene,camera){
+function wallDraw({mesh:source,material:m,compile,origin},scene,camera){
+  // In wide Summit mode the source is retained but hidden. Only the independently certified live cell carries all four faces.
+  if(source.parent?.parent!==scene||source.material!==m)return null;
+  const roots=source.parent.children.filter(root=>root.spatialSource===source&&root.visible);
+  let o=source,starts=[16734,16737,17295,17334],count=312663;
+  if(!source.visible){
+    if(source.geometry.index?.count!==352503||roots.length!==1)return null;
+    const cells=roots[0].children.filter(c=>c.name==='Basin sandstone cell -3,-1');
+    if(cells.length!==1)return null;
+    o=cells[0];starts=[135,138,690,729];count=140445;
+    if(o.parent!==roots[0]||o.geometry.attributes.position!==source.geometry.attributes.position||o.material!==m)return null;
+  }
+  else if(roots.length)return null;
   const g=o.geometry,p=g.attributes.position,ix=g.index;
-  if(!o.visible||!o.parent?.visible||o.parent.parent!==scene||!scene.visible||scene.overrideMaterial||
+  if(!o.visible||!o.parent?.visible||!source.parent.visible||!scene.visible||scene.overrideMaterial||
      !camera.layers.test(o.layers)||!intact(o,m)||!m.isMeshPhongMaterial||m.side!==T.FrontSide||
      m.onBeforeCompile!==compile||o.boundingSphere||!g.boundingSphere||g.groups.length||g.morphAttributes.position||g.drawRange.start!==0||
-     g.drawRange.count!==Infinity||ix?.count!==312519||ix.version||!(ix.array instanceof Uint32Array)||
-     !p||p.version||p.itemSize!==3||p.normalized||!(p.array instanceof Float32Array)||p.isInterleavedBufferAttribute)return false;
+     g.drawRange.count!==Infinity||ix?.count!==count||ix.version||!(ix.array instanceof Uint32Array)||
+     !p||p.version!==1||p.itemSize!==3||p.normalized||!(p.array instanceof Float32Array)||p.isInterleavedBufferAttribute)return null;
   o.updateWorldMatrix(true,false);
   const e=o.matrixWorld.elements;
-  for(let i=0;i<16;i++)if(e[i]!== (i===12?origin:i%5===0?1:0))return false;
+  for(let i=0;i<16;i++)if(e[i]!== (i===12?origin:i%5===0?1:0))return null;
   // summit-light's bore discard only applies at z=-65. Both complete
   // pairs lie at z>=-45. Check the actual post-compaction corners and
   // require both faces well within this unparented perspective camera.
@@ -60,15 +72,15 @@ function certified({mesh:o,material:m,compile,origin},scene,camera){
   function face(start,n,xyz){
     for(let j=0;j<3;j++){
       const i=3*ix.array[start+j],k=n+3*j;
-      if(p.array[i]!==xyz[k]||p.array[i+1]!==xyz[k+1]||p.array[i+2]!==xyz[k+2])return false;
+      if(p.array[i]!==xyz[k]||p.array[i+1]!==xyz[k+1]||p.array[i+2]!==xyz[k+2])return null;
       const v=point.set(xyz[k],xyz[k+1],xyz[k+2],1);
-      if(!(g.boundingSphere.center.distanceToSquared(v)<g.boundingSphere.radius**2))return false;
+      if(!(g.boundingSphere.center.distanceToSquared(v)<g.boundingSphere.radius**2))return null;
       v.applyMatrix4(clip);
-      if(!(v.w>90&&v.w<210&&Math.abs(v.x)<.94*v.w&&Math.abs(v.y)<.94*v.w))return false;
+      if(!(v.w>90&&v.w<210&&Math.abs(v.x)<.94*v.w&&Math.abs(v.y)<.94*v.w))return null;
     }
     return true;
   }
-  return face(16734,0,first)&&face(16737,9,first)&&face(17295,0,second)&&face(17334,9,second);
+  return face(starts[0],0,first)&&face(starts[1],9,first)&&face(starts[2],0,second)&&face(starts[3],9,second)?o:null;
 }
 
 // Only the small rigid meshes in the intake. Scan their immutable local
@@ -141,11 +153,13 @@ export function bindOverlook(renderer,scene,origin){
     const eye=camera.position,x=eye.x-proof.origin;
     if(enabled!==true||!(x>50&&x<92&&eye.y>16&&eye.y<32&&eye.z> -22&&eye.z<12&&camera.matrixWorld.elements[8]>.92)||
        !camera.isPerspectiveCamera||camera.parent||camera.isArrayCamera||camera.near!==.06||camera.far!==235||
-       renderer.getContext()!==gl||!supported(renderer,camera,depthBits)||!certified(proof,scene,camera))return render.call(renderer,scene,camera);
-    row.certified=true;
+       renderer.getContext()!==gl||!supported(renderer,camera,depthBits))return render.call(renderer,scene,camera);
+    const wall=wallDraw(proof,scene,camera);if(!wall)return render.call(renderer,scene,camera);
+    let drawn=false;
     const draw=renderer.renderBufferDirect;
     renderer.renderBufferDirect=function(cam,s,g,m,o,group){
-      if(cam===camera&&s===scene&&hidden(o,g,m,eye,proof,within)){row.omitted++;return}
+      if(cam===camera&&s===scene&&o===wall&&g===wall.geometry&&m===wall.material){const result=draw.call(this,cam,s,g,m,o,group);drawn=true;row.certified=true;return result}
+      if(drawn&&cam===camera&&s===scene&&hidden(o,g,m,eye,proof,within)){row.omitted++;return}
       return draw.call(this,cam,s,g,m,o,group);
     };
     try{return render.call(renderer,scene,camera)}finally{renderer.renderBufferDirect=draw}

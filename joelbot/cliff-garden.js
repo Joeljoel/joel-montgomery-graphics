@@ -1,7 +1,7 @@
-import {tightStaticFrustum} from './works-occlusion.js?v=0.1372.0-dev';
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1199.0-dev';
-import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.1292.0-dev';
-import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1095.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1494.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1494.0-dev';
+import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.1560.0-dev';
+import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1513.0-dev';
 import {staffCorner,staffCornerBloom} from './staff-corner-bloom.js?v=0.907.0-staffcorner1';
 import {cornerTrail,cornerTrailGeometry} from './palm-corner-trails.js?v=0.917.0-dev';
 import * as T from './vendor/three.module.min.js';

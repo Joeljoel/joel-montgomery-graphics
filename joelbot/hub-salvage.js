@@ -1,9 +1,9 @@
 import * as T from './vendor/three.module.min.js';
 import {supportIndices} from './hub-salvage-support.js?v=0.905.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {guest} from './plaza-guests.js?v=0.1368.0-dev';
-import {dressers} from './staff-crew.js?v=0.1368.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
+import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
+import {dressers} from './staff-crew.js?v=0.1517.0-dev&npc=1';
 
 // The two picnic tables ship as one vertex-coloured mesh. Keep the original
 // positions and pigments, but give each table its own visibility and shadow.
@@ -237,7 +237,19 @@ export function hubSalvage(parent,d){
       b.root.position.set(sign*.61,0,.99);b.root.rotation.y=Math.PI+sign*.24;
       const hand=node(b.arms[k],'Mallet socket',sign*.04,-.255,.073);
       const hammer=piece(hand,'Mallet',i,0,-.056,0);
-      return {b,sign,hammer,k};
+      // The art can be rebuilt after a late kit install or a restore.
+      // Keep one contact per work station, independent of those meshes.
+      const slot=slots[i],posts=slot.posts??=[];
+      if(!posts[k]){
+        const {x,z,yaw}=slot.q,h=yaw+zone.rotation.y,c=Math.cos(h),s=Math.sin(h);
+        const q={x:x+c*sign*.61+s*.99,z:z-s*sign*.61+c*.99,y:w.root.position.y,h:h+b.root.rotation.y,v:0,s:0};
+        const entry=posts[k]={zone:'hub',role:'engineer',anchored:true,pose:()=>q,shown:()=>{
+          const team=slot.damage?.crew;
+          return !!(state.crew&&(state.mask&slot.q.bit)&&team?.zone.visible&&team.workers[k].b.root.visible);
+        }};
+        d.crowd.contact.register(entry);
+      }
+      return {b,sign,hammer,k,entry:posts[k]};
     });
     return {zone,workers};
   }
@@ -245,7 +257,7 @@ export function hubSalvage(parent,d){
     const show=state.crew&&range<43&&!(i>=7&&(state.mask&slots[i-2].q.bit));
     if(!show){if(w.crew)w.crew.zone.visible=false;return}
     w.crew??=crew(w,i);w.crew.zone.visible=true;
-    for(const {b,sign,hammer,k} of w.crew.workers){
+    for(const {b,sign,hammer,k,entry} of w.crew.workers){
       b.root.visible=!k||range<29;
       if(!b.root.visible)continue;
       const t=s.time*(k?4.8:3.65)+i*2.3+k*2.91;
@@ -254,6 +266,15 @@ export function hubSalvage(parent,d){
       b.arms[k].rotation.x=-2.14+hit*.47;
       b.arms[1-k].rotation.x=-1.03+hit*.16;
       hammer.rotation.x=2.68+.40*hit;
+      const r=entry.contact.react&&entry.pose(s.time).react;
+      if(r){
+        const weight=Math.min(1,r.stagger);
+        b.body.rotation.x=b.body.rotation.x*(1-weight)+.64*r.tilt;
+        b.head.rotation.x+=.19*weight;
+        b.arms[k].rotation.x+=(-1.06-b.arms[k].rotation.x)*weight;
+        b.arms[1-k].rotation.x-=.58*weight;
+        hammer.rotation.x+=(2.68-hammer.rotation.x)*weight;
+      }
       b.cast(range<18);
     }
   }

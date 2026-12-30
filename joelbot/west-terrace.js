@@ -1,10 +1,11 @@
-import {tightStaticFrustum} from './works-occlusion.js?v=0.1372.0-dev';
-import {ROCK,stoneSkin,bakeStone,rockPart} from './splash-sandstone.js?v=0.1314.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1494.0-dev';
+import {ROCK,stoneSkin,bakeStone,rockPart} from './splash-sandstone.js?v=0.1513.0-dev';
 import {pavingUV} from './sandstone-paving.js?v=0.655.0-dev';
-import {wheelEastRock} from './wheel-east-rock.js?v=0.1314.0-dev';
+import {wheelEastRock} from './wheel-east-rock.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {indexStaticStone,indexSmallFixed} from './exact-static-index.js?v=0.1292.0-dev';
-import {group,part,box,rod,bake} from './models.js?v=0.1314.0-dev';
+import {outletFaces,partOutletFronds} from './gap-outlet-collar.js?v=0.1517.0-dev';
+import {indexStaticStone,indexSmallFixed} from './exact-static-index.js?v=0.1560.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1560.0-dev';
 
 function matte(g){
   const m=bake(g);
@@ -481,7 +482,10 @@ function sandstone(parent,d){
   rockPart(box(core,0x915337,36.8,25.12,-67.4,3.4,7.7,38.6),ROCK.natural);
   bakeStone(core,'West terrace rock joint backing').castShadow=false;
   for(const z of [-96,-90,-83,-76,-67,-61,-54,-49.3]){
+    const first=P.length;
     plant(33.44,21.43,z,.95+.25*Math.cos(z),2.5+rand()*2,z>-62);
+    // This one trails down behind the wall into the Canopy outlet's tunnel. Part those leaves round the pipe.
+    if(z===-49.3)partOutletFronds(P,first,outletFaces(d.feed).canopy);
     if(z>-90)plant(34.98,29.70,z-1.5,1.19+.24*Math.sin(z),3.14+.93*Math.cos(z),z<-72);
   }
   for(const z of [-89,-75,-65,-56.4,-49.4])plant(34.09,24.62,z,1.2,2.5,true);

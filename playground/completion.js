@@ -5,7 +5,7 @@
 (()=>{
   // Beats of "One Last Cannonball" v2, seconds from the title. Must match COMPLETION in park-score.js.
   const STAMP=2.51,COUNT=3.34,BAR=1.6675,TALLIED=10.01,CELEBRATE=11.68,CHORD=15.01;
-  const SKIP_FROM=2.95,READY=TALLIED+.2,OUT=1.45;
+  const SKIP_FROM=2.95,READY=TALLIED+.2,EXTRA=.60,FADE=1.08+EXTRA,BLACK=1.25+EXTRA,BLACK_HOLD=.30,CLEAR=1.45+EXTRA+BLACK_HOLD,HOLD=1.20;
   const clamp=x=>Math.max(0,Math.min(1,x));
   const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
   const glide=x=>{x=clamp(x);return x*x*x*(x*(6*x-15)+10)};
@@ -21,11 +21,12 @@
     {id:'secrets',label:'Secrets found',from:COUNT+3*BAR,to:TALLIED}
   ];
   const STYLE=`
-body.finale :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#land-title,#splash-title,#scout-hint,#chase-banner,#objective-compass,.touch){display:none!important}
+body.finale :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#land-title,#splash-title,#scout-hint,#objective-compass,.touch,output){display:none!important}
 #finale{position:fixed;inset:0;z-index:9;overflow:hidden;outline:0;color:#fff;font-family:"Avenir Next",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
   --u:min(1vw,1.78dvh);--safe-r:max(3.6vw,env(safe-area-inset-right));--safe-b:max(4.5dvh,env(safe-area-inset-bottom))}
 #finale[hidden]{display:none}
 #finale.leaving{pointer-events:none}
+#finale.leaving::after{content:"";position:absolute;inset:0;z-index:1;background:black;opacity:var(--black,0)}
 #finale canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;cursor:default}
 #finale .board{position:absolute;right:var(--safe-r);top:max(5dvh,env(safe-area-inset-top));bottom:var(--safe-b);width:50vw;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:1.6dvh}
 #finale h2{position:relative;margin:auto 0;font:italic 1000 calc(10.4*var(--u))/.84 "Avenir Next",system-ui,sans-serif;letter-spacing:-.045em;text-align:center;text-transform:uppercase;rotate:-4deg}
@@ -72,7 +73,8 @@ body.finale :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#la
     const compact=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)').matches;
     let ui=null,phase='idle',t=0,age=0,out=0,armed=0,hooks=null,rows=[],everything=false,done=new Set();
     const bits=[],LIMIT=compact?110:200;
-    const view={t:0,cam:0,side:0,dim:0,pose:0,thrust:0,hit:0,cheer:0};
+    const view={t:0,cam:0,side:0,dim:0,pose:0,thrust:0,hit:0,cheer:0,
+      get departing(){return phase==='leave'},get out(){return out},get revealing(){return out>=BLACK}};
     const sfx=(name,q)=>globalThis.joelAudio?.finale?.(name,q);
     const put=(e,key,value)=>{const c=e._c??={};if(c[key]!==value){c[key]=value;e.style[key]=value}};
 
@@ -253,15 +255,16 @@ body.finale :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#la
     }
     function close(){
       view.hover=null;
-      phase='idle';hooks=null;bits.length=0;
+      phase='idle';hooks=null;bits.length=0;out=0;
       Object.assign(view,{cam:0,side:0,dim:0,pose:0,thrust:0,hit:0,cheer:0});
       document.body.classList.remove('finale');
       if(!ui)return;
       if(ui.root.contains(document.activeElement))document.activeElement.blur();
       ui.root.hidden=true;ui.root.classList.remove('leaving');
+      ui.root.style.removeProperty('--black');
     }
     const api={
-      // True from the launch until the ride camera and full speed are back.
+      // Keep input through the reveal and the extra clear view of the toy.
       get active(){return phase!=='idle'},
       get waiting(){return phase==='show'},
       get ready(){return phase==='show'&&t>=READY&&age>=armed},
@@ -270,7 +273,9 @@ body.finale :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#la
       // Multiplier for simulated time. Exactly zero while the board is up.
       get scale(){
         if(phase==='show')return (1-clamp((t-.2)/.9))**2.200;
-        return phase==='leave'?ease((out-.4)/(OUT-.45)):1;
+        // Defer the ramp through the extra takeoff time. The world is already
+        // moving under the reveal, with the same flight budget at picture zero.
+        return phase==='leave'?ease((out-EXTRA-HOLD-.4)/(CLEAR-EXTRA-.45)):1;
       },
       start(stats,onContinue){
         if(phase!=='idle')return false;
@@ -284,13 +289,15 @@ body.finale :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#la
         everything=rows.some(r=>r.total)&&rows.every(r=>!r.total||r.full);
         rows.forEach((r,i)=>{const c=ui.cards[i];c.li.classList.remove('full');c.got.textContent='0';c.of.textContent='/'+r.total;c.note.textContent=''});
         ui.go.hidden=ui.all.hidden=true;ui.said.textContent=ui.skip.textContent='';
-        put(ui.board,'opacity','1');ui.root.classList.remove('leaving');
+        put(ui.canvas,'opacity','1');put(ui.board,'opacity','1');ui.root.classList.remove('leaving');
         document.body.classList.add('finale');ui.root.hidden=false;ui.root.focus({preventScroll:true});
         board();return true;
       },
       // Real seconds. game.js stops calling this while paused, which also suspends the music clock.
       tick(dt){
         if(phase==='idle'||!(dt>0))return;
+        // Don't let stage construction or a slow frame swallow the launch or the cut.
+        if(phase==='leave')dt=Math.min(.05,dt);
         age+=dt;t+=dt;hover(dt);
         const swing=glide((t-.1)/2.050);
         view.t=age;view.hit=t>=STAMP&&!calm?Math.exp(-9*(t-STAMP)):0;
@@ -299,12 +306,18 @@ body.finale :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#la
           view.cam=swing;view.side=glide(t/.62);view.dim=ease((t-.35)/1.300);view.pose=ease((t-.3)/1.100);view.thrust=ease(t/.12)*(1-.42*ease((t-1.100)/1.200));
           board();
         }else{
-          out+=dt;
-          const gone=ease(out/.42);
+          // Present frame zero under exactly one opaque sample, even at uneven rates.
+          out=out<BLACK&&out+dt>=BLACK-1e-9?BLACK:out+dt;
+          const gone=ease(out/.32);
+          put(ui.canvas,'opacity',(1-gone).toFixed(3));
           put(ui.board,'opacity',(1-gone).toFixed(3));put(ui.board,'transform','translateX('+(gone*gone*60).toFixed(1)+'px) scale('+(1-.05*gone).toFixed(3)+')');
-          const k=1-glide((out-.08)/(OUT-.12));
-          view.cam=view.from*k;view.side=view.fromSide*k;view.dim=view.fromDim*(1-ease(out/.95));view.pose=1-ease((out-.1)/.95);view.thrust=.58*(1-ease((out-.5)/.9));view.cheer=0;
-          if(out>=OUT){close();return}
+          view.cheer=view.fromCheer*(1-ease(out/.24));
+          // Quench the results hover, then one short kick on the Continue beat.
+          view.thrust=.58*(1-ease(out/.18))+2.85*ease((out-.40)/.055)*(1-ease((out-.61)/.16));
+          if(out+1e-9>=CLEAR+HOLD){close();return}
+          if(out>BLACK)globalThis.joelAudio?.canyonWind?.(CLEAR+HOLD-out);
+          const black=out<BLACK?ease((out-FADE)/(BLACK-FADE)):1-ease((out-BLACK-BLACK_HOLD)/(CLEAR-BLACK-BLACK_HOLD));
+          ui.root.style.setProperty('--black',black.toFixed(5));
         }
         paint(Math.min(dt,.05));
       },
@@ -317,7 +330,8 @@ body.finale :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#la
       },
       confirm(){
         if(api.skip()||!api.ready)return false;
-        phase='leave';out=0;view.from=view.cam;view.fromSide=view.side;view.fromDim=view.dim;ui.root.classList.add('leaving');
+        phase='leave';out=0;view.fromCheer=view.cheer;ui.root.classList.add('leaving');
+        globalThis.joelAudio?.departure?.();
         sfx('go');hooks.onContinue?.();return true;
       },
       focus(){(ui.go.hidden?ui.root:ui.go).focus({preventScroll:true})},

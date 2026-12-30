@@ -29,4 +29,4 @@
 }
 @media(prefers-reduced-motion:reduce){#death-screen,#death-screen *{animation:none!important;transition:none!important}}
 @media(forced-colors:active){#death-screen .pause-cap button{outline:1px solid ButtonText}#death-screen .pause-cap.selected button{outline:3px solid Highlight}}
-body.joel-down>:is(header,footer,.touch,#pause,#fps,#version,#camera-control,#camera,#splash-title,#land-title,#scout-hint,#pad-hint,#mouse-hint,#objective-compass,#chase-banner,#crawler-escape,#carrier-escape,#use-prompt){visibility:hidden}
+body.joel-down>:is(header,footer,.touch,#pause,#fps,#version,#camera-control,#camera,#splash-title,#land-title,#scout-hint,#pad-hint,#mouse-hint,#objective-compass,#crawler-escape,#carrier-escape,#use-prompt){visibility:hidden}

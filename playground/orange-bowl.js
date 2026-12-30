@@ -1,5 +1,5 @@
-import {filmMap,flowingSurface} from './slide-flow.js?v=0.1314.0-dev';
-import {bowlLabViewSteps} from './bowl-lab-view.js?v=0.1390.0-dev';
+import {filmMap,flowingSurface} from './slide-flow.js?v=0.1560.0-dev';
+import {bowlLabViewSteps} from './bowl-lab-view.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // The same machined lip, riding surface, tube and moving water as C.
@@ -581,69 +581,116 @@ export function bowlJets(root){
     return p;
   }
   const ports=[],paint=[],faces=[],wash=[],jet=[],uv=[],tri=[];
+  // Load and impact on the circulating film itself.
+  const froth=new Uint8Array(position.count*2);
+  const yaw=26.5*Math.PI/180,inward=Math.sin(yaw),forward=Math.cos(yaw);
   // pi is the physically low point of the installed, pitched dish.
   const angles=[-54,-27,0,27,54].map(deg=>Math.PI+deg*Math.PI/180);
   for(const [id,a] of angles.entries()){
     const row=Math.floor(rowAt(a)),r=lerp(edge(row),edge(row+1),rowAt(a)-row);
-    // Dark inset bore, brushed inner bevel and a swept outer flange
-    // pressed back into the bank. All radii are measured across the film.
-    const rings=[[0,0,.014,0x091932],[.108,.068,.021,0x10243a],
-      [.127,.084,.087,0x243e54],[.144,.097,.101,0xe4e8dc],
-      [.166,.115,.081,0x708997],[.20,.15,.04,0x29485e],[.24,.19,-.04,0x152d47]];
-    for(const [j,[length,width,height,tint]] of rings.entries()){
+    // Constant plan bearing into the dish. For each metre of travel the
+    // radius falls by sin(yaw) and the angular rate is cos(yaw)/radius.
+    const start=a+.06/r,lipRadius=r-.17,clearance=.19;
+    const length=3.16+.12*Math.sin(4*id),steps=15;
+    const angleAt=d=>start-forward/inward*Math.log1p(-inward*d/lipRadius);
+    function along(t,x,h){
+      const d=length*t,rad=lipRadius-inward*d;
+      return sample(angleAt(d)+inward*x/rad,rad+forward*x,h);
+    }
+    const height=t=>lerp(clearance,.022,t);
+    const mouth=along(0,0,clearance);
+    const drive=along(1/steps,0,height(1/steps)).sub(mouth);
+    const exitLength=drive.length();
+    drive.normalize();
+    const bank=sample(start,lipRadius+.04,0).sub(sample(start,lipRadius-.04,0));
+    const normal=drive.clone().cross(bank).normalize();
+    const across=normal.clone().cross(drive);
+    // Section perpendicular to the shot, from recessed bore to rolled lip.
+    // Project the turned housing onto the bank beneath the lip.
+    const radial=new T.Vector3(mouth.x,0,mouth.z).normalize();
+    const tangent=new T.Vector3(-radial.z,0,radial.x);
+    const rings=[[-.06,0,0,0x091932],[-.05,.075,.09,0x10243a],
+      [-.009,.083,.10,0x243e54],[0,.093,.11,0xe4e8dc],
+      [-.025,.102,.12,0x708997],[0,0,0,0x29485e],[0,0,0,0x152d47]];
+    for(const [j,[depth,height,width,tint]] of rings.entries()){
       const c=new T.Color(tint);
       for(let i=0;i<20;i++){
         const theta=i*Math.PI/10,x=Math.cos(theta),z=Math.sin(theta);
-        const back=Math.max(0,-x);
-        const p=sample(a+(length*x-.12*back**2*smoothstep(j,2,6))/r,
-          r+width*z*.64,height*.57*(1-.53*x));
         const k=ports.length/3,next=k+(i===19?-19:1);
+        let p;
+        if(j<5){
+          p=mouth.clone().addScaledVector(drive,depth).addScaledVector(normal,-height*x)
+            .addScaledVector(across,width*z);
+        }else{
+          const back=Math.max(0,-x);
+          const foot=drive.clone().multiplyScalar(.16*x-.18*back**2).addScaledVector(across,.22*z+.04);
+          p=sample(start+(foot.dot(tangent)-.05)/r,lipRadius+.09+foot.dot(radial),-.062+.012*x);
+          if(j===5)p.lerp(new T.Vector3().fromArray(ports,3*(k-20)),.56);
+        }
         ports.push(p.x,p.y,p.z);paint.push(c.r,c.g,c.b);
         if(j)faces.push(k-20,k,next,...(j>1?[k-20,next,next-20]:[]));
       }
     }
-    // Travel in increasing angle, pitching in from the existing bore to
-    // the wet bank. Continue the tangent through impact into a widening
-    // wake. Sample both flanks on the real triangles, including the slope.
-    const run=.198+.016*Math.sin(4*id),inset=.83+.085*Math.cos(2*id);
+    // Bake the strike and trailing eddies in metres, not texture repeats.
+    // Overlap successive tails without adding their opacities together.
+    const lastRow=Math.ceil(rowAt(angleAt(7)));
+    for(let i=row;i<=lastRow;i++){
+      const turn=i*2*Math.PI/rows-start;
+      const d=-lipRadius/inward*Math.expm1(-turn*inward/forward);
+      // Follow the same diagonal to impact, then let the foam circulate.
+      const tail=Math.min(1,Math.max(0,(d-length)/2.4));
+      const drift=inward*(Math.min(d,length)+1.2*tail*(2-tail));
+      const age=smoothstep(d,0,4.6);
+      const reach=smoothstep(d,.04,1.6)*(1-smoothstep(d,3.6,7));
+      const impact=smoothstep(d,.8,length)*(1-smoothstep(d,length,4.8));
+      for(let k=i*stride;k<(i+1)*stride;k++){
+        const side=Math.abs(lipRadius-drift-radius(k));
+        const width=1-smoothstep(side,.19+.31*age,.62+1.13*age);
+        const center=1-smoothstep(side,.18,.87);
+        froth[2*k]=Math.max(froth[2*k],Math.round(255*reach*width));
+        froth[2*k+1]=Math.max(froth[2*k+1],Math.round(255*impact*center));
+      }
+    }
     const seed=id*.381966;
-    // Hold the crest farther up the bank to clear the fully steered
-    // rider. Ease back to the wake tangent as the water lands.
-    const along=(t,x,h)=>sample(a+run*t,r-inset*t+x+.13*Math.sin(Math.PI*Math.min(1,t))**2,h);
-    const height=.465+.045*Math.sin(id*2.5);
     // uv stores cross-section and age. jet stores phase, layer, distance
     // and lift. Use a pair of shorter broken crests beside the main flow.
     function fan(rows,wake,flank=0){
       const cols=flank?2:6,layer=wake ? 1 : flank ? (flank<0?-1:-2) : 0;
       for(let j=0;j<=rows;j++){
         const t=j/rows;
-        const station=wake ? .68+1.39*t : flank ? .3+.7*t : t;
-        const spread=wake ? .18+.54*Math.sqrt(t) : flank ? .083 : .058+.31*t+.066*Math.sin(Math.PI*t);
+        const station=wake ? .61+.86*t : flank ? .28+.72*t : t;
+        const spread=wake ? .19+.29*t*(1.7-.7*t) : flank ? .072 : .056+.089*smoothstep(t,.065,.34)+.12*smoothstep(t,.24,.94);
+        // Keep the fan's physical width as the steep bank flattens below the port.
+        const scale=wake ? 1.5 : 1+.66*smoothstep(station,.1,.85);
+        const shaft=!wake&&!flank;
         for(let i=0;i<=cols;i++){
           const x=i*2/cols-1,dome=1-x*x;
-          const offset=spread*x+flank*(.056+.22*t);
-          // Begin inside the bevel, at the forward centre of ring zero.
-          const h=wake ? .026+dome*.046*(1-t) :
-            lerp(rings[0][2]*.57*(1-.53),.015,station)+(.048+.105*dome)*Math.sin(Math.PI*station);
-          const p=along(station,offset,h),k=wash.length/3;
+          const offset=(spread*x+flank*(.099+.114*t))*scale;
+          const h=wake ? .032+dome*.037*(1-t) : height(station);
+          // Both rings of the exit strip match the machined bore. Keep
+          // motion in the edges and surface texture, off the thrust axis.
+          const p=shaft&&j<=1 ? mouth.clone().addScaledVector(drive,j*exitLength)
+            .addScaledVector(across,.09*x) : along(station,offset,h);
+          if(shaft)p.addScaledVector(normal,-.042*x*x*(1-smoothstep(station,.07,.35)));
+          const k=wash.length/3;
           wash.push(p.x,p.y,p.z);
           uv.push(x,t);
-          const lift=wake ? height*t*(1-t)**2*dome :
-            height*4*station*(1-station)*(1+.22*flank*t+.23*Math.min(x,0));
-          jet.push(seed,layer,run*r*station,lift);
+          const lift=wake ? .027*4*t*(1-t)*dome :
+            .021*smoothstep(t,.1,.55)*(1-t)*(flank?2:x*x);
+          jet.push(seed,layer,length*station,lift);
           if(j&&i)tri.push(k-cols-2,k-1,k,k-cols-2,k,k-cols-1);
         }
       }
     }
     fan(17,true);
-    fan(15,false);
+    fan(steps,false);
     for(const side of [-1,1])fan(8,false,side);
     // Small torn-off lobes rebound from the strike and fall back onto
     // the bank. Bake each flight chord once, all in the same wash draw.
     for(let j=0;j<12;j++){
       const phase=(j*.618+seed)%1,side=j%2?1:-1;
       const from=along(.91+.15*phase,.15*side,.055);
-      const to=along(1.18+.36*Math.sin(j*7+id)**2,side*(.19+.32*phase),.02);
+      const to=along(1.18+.36*Math.sin(j*7+id)**2,side*(.16+.23*phase),.02);
       const flight=to.clone().sub(from),axis=flight.clone().normalize();
       const across=new T.Vector3(-axis.z,0,axis.x).normalize();
       const up=across.clone().cross(axis);
@@ -652,11 +699,12 @@ export function bowlJets(root){
         const p=from.clone().addScaledVector(dir,sign*size);
         wash.push(p.x,p.y,p.z);
         uv.push(phase,2.35+.9*Math.sin(3*j+id)**2);
-        jet.push(flight.x,flight.y,flight.z,2+.15+.28*phase);
+        jet.push(flight.x,flight.y,flight.z,2+.10+.17*phase);
       }
       for(const [b,c] of [[2,4],[4,3],[3,5],[5,2]])tri.push(k,k+b,k+c,k+1,k+c,k+b);
     }
   }
+  film.geometry.setAttribute('jetWash',new T.BufferAttribute(froth,2,true));
   function attach(name,points,indices,tints,finish){
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
@@ -710,7 +758,7 @@ export function bowlJets(root){
         float bubbles=texture2D(uBubbles,vec2(.5+.4*x,.14*run+seed)+.07*wave,.7).a;
         float white=smoothstep(.6,.94,bubbles);
         float ripple=wave.y+.55*fizz.x;
-        float turbulence=wake?1.:smoothstep(.03,.68,t);
+        float turbulence=wake?1.:smoothstep(.02,.56,t);
         float side=abs(x+(.13+.5*turbulence)*wave.x+.29*turbulence*fizz.y);
         float edge=(1.-smoothstep(.5,1.,side))*(1.-smoothstep(.78,1.,abs(x)));
         float lace=smoothstep(-.15,.21,ripple+.17*vSpurt.w);
@@ -724,8 +772,8 @@ export function bowlJets(root){
           coverage=fade*(.17+.28*impact+.42*lace+.35*white+.29*curl);
         }else{
           float shaft=1.-smoothstep(.14,.84,t);
-          foam=.39*core*shaft+.46*lace+.47*white*turbulence+.18*t;
-          coverage=mix(.96,.28+.63*lace+.54*white,turbulence)
+          foam=.52*core*(.68+.32*shaft)+.42*lace+.47*white*turbulence+.15*t;
+          coverage=mix(.98,.43+.35*core+.47*lace+.46*white,turbulence)
                   *(1.-smoothstep(.81,1.,t));
           if(flank){
             foam+=.38;

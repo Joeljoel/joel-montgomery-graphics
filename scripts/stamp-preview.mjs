@@ -1,4 +1,5 @@
 import { packJoelbotModels } from './pack-joelbot-models.mjs';
+import { packTrailer, removeOldTrailer, trailerSources } from './pack-trailer.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -26,3 +27,7 @@ for (const file of files.split('\0').filter(Boolean)) {
 
 // Only the public game model directory, if present in this branch.
 packJoelbotModels('joelbot');
+
+const sources = trailerSources();
+if (sources.length) await packTrailer(sources);
+else removeOldTrailer();

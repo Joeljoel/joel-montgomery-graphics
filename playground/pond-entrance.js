@@ -1,10 +1,10 @@
 import {exactStaticTransform} from './exact-static-transform.js?v=0.1222.0-dev';
 import {groundIndex} from './plant-ground-index.js?v=0.888.0-dev';
-import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1095.0-dev';
+import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {paint} from './models.js?v=0.1314.0-dev';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
+import {paint} from './models.js?v=0.1560.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 
 // Battery Pond entrance. The deck edge, divider path and divider crest come from
 // d.hillside.entrance in greybox.js, so the stone and its collision share one plan.

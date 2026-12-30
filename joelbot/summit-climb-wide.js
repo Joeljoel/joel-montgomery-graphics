@@ -121,7 +121,7 @@ globalThis.summitLayoutPilot=(d,LA)=>{
     lay.entry.y=lay.flights[0].topAt(O+lay.entry.x,lay.entry.z);
     const base=d.placeTestStart,reset=d.reset,place=p=>Object.assign(p,{x:O+lay.entry.x,y:lay.entry.y,z:lay.entry.z,vx:0,vy:0,vz:0,face:Math.PI});
     d.placeTestStart=p=>{const yaw=base(p);if(d.parkSave.testing!=='orange')return yaw;place(p);return 0};
-    d.reset=function(p,active,clubRetry){reset.call(this,p,active,clubRetry);if(active&&!clubRetry&&d.parkSave.testing==='orange')place(p)};
+    d.reset=function(p,active,clubRetry){reset.call(this,p,active,clubRetry);if(active&&!clubRetry&&d.parkSave.testing==='orange'&&!d.completion.done)place(p)};
     return {f1:lay.flights[0],land:tier.t1,f2:lay.flights[3],deck:top,start,tiers:lay.tiers};
   };
   // rail(x,z,w,depth,floor) is the ridge's own guard rail.
@@ -163,12 +163,12 @@ globalThis.summitLayoutPilot=(d,LA)=>{
     for(const r of rails.slice(first))r.kind='wardenRail';
     lay.vaultRails=rails.splice(firstVault,3);
   };
-  lay.task=p=>{
+  lay.climbAnchor=p=>{
     const S=d.orange.summit,at=b=>d.aboard(p,b);
-    if(at(S.deck))return ['Summit · Walk into the orange slide',null];
+    if(at(S.deck))return null;
     const [f1,f2,f3,f4,,t3,east,west,t1,pier]=lay.tiers;
     const f=at(f4)||at(t3)?f4:at(f3)||at(east)||at(west)||at(pier)?f3:at(f2)||at(t1)?f2:at(f1)||at(d.canopy.hydro.wheel.ridge)?f1:null;
-    return f&&['Summit · Climb the stairs',{x:f.x,y:f.foot,z:f.z0}];
+    return f&&{x:f.x,y:f.foot,z:f.z0};
   };
   return lay;
 };

@@ -1,10 +1,10 @@
-import {compactSettledDivide} from './exact-static-index.js?v=0.1292.0-dev';
-import {staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1199.0-dev';
+import {compactSettledDivide,compactClippedStone} from './exact-static-index.js?v=0.1560.0-dev';
+import {staticSpatialBatchSliced,retireSpatialBatch,measuredCell} from './spatial-batch.js?v=0.1494.0-dev';
 import {formedDivide as proof} from './divide-rain-mask.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 
 // The relocated tutorial arena now occupies the old rear crag. Clip the
 // imported Divide and its foliage at the same north-side gate plane as the
@@ -53,7 +53,7 @@ export function trimDivideAtTutorialGate(mesh){
 
 // Archived v0.376 exact face map. Original dry/mixed face indices are
 // retained in order, and original terrain coordinates do not move a bit.
-export function replaceRainRock(ridge,splash,original,material){
+export function replaceRainRock(ridge,splash,original,material,hold){
   if(!original?.index||original.attributes.position.count!==43036||splash?.length!==43036)return;
   const keep=[],ix=original.index,faceMask=atob(proof.mask);
   if(ix.count!==proof.n*3)return;
@@ -62,6 +62,29 @@ export function replaceRainRock(ridge,splash,original,material){
       keep.push(ix.getX(i*3),ix.getX(i*3+1),ix.getX(i*3+2));
   }
   if(ix.count-keep.length!==proof.remove*3||keep.length!==proof.keep*3)return;
+  // Complete dry components in Divide v0.376. Keep these as a separate
+  // fallback draw, independent of whether the rain-side kit loads first.
+  if(hold){
+    const retired=[],remaining=[],dry=[];
+    for(let i=0;i<proof.n;i++){
+      const old=i<156||i>=9820&&i<10032||i>=10408&&i<10840||i>=13884&&i<14298;
+      const rain=(faceMask.charCodeAt(i>>3)>>(i&7))&1;
+      if(old&&rain)return;
+      for(let j=0;j<3;j++){
+        const id=ix.getX(i*3+j);
+        (old?retired:remaining).push(id);
+        if(!old&&!rain)dry.push(id);
+      }
+    }
+    const g=new T.BufferGeometry();
+    for(const [k,a] of Object.entries(ridge.geometry.attributes))g.setAttribute(k,a);
+    g.setIndex(retired);
+    const backup=new T.Mesh(g,ridge.material);
+    backup.castShadow=false;backup.receiveShadow=true;
+    ridge.parent.add(backup);hold(backup);
+    ridge.geometry.setIndex(remaining);
+    keep.length=0;for(const id of dry)keep.push(id);
+  }
   parkAsset('DivideRainSide',kit=>{
     const art=kit.getObjectByName('RainFace');
     if(!art?.isMesh||art.userData.source_faces!==proof.remove||art.userData.exact_boundary_edges!==proof.edges)return;
@@ -80,7 +103,9 @@ export function replaceRainRock(ridge,splash,original,material){
     ridge.name='Divide · reshaped Splash rock';
     // Assign metadata before creating cells, as in the other exact static batches.
     const shape={unchangedFaces:keep.length/3,retiredFaces:proof.remove,newFaces:sculpt.index.count/3,boundaryEdges:proof.edges};
-    void staticSpatialBatchSliced(ridge,24,'DivideRainSide partition').then(root=>{ridge.userData.divideShape=shape;return compactSettledDivide(ridge,root)});
+    return highDesert(ridge).catch(error=>console.warn('Keep original high mesa',error)).then(()=>{
+      void staticSpatialBatchSliced(ridge,24,'DivideRainSide partition').then(async root=>{ridge.userData.divideShape=shape;await compactSettledDivide(ridge,root);if(root?.spatialSource===ridge)for(const cell of root.children)measuredCell(cell,true)});
+    });
   },'0.491.0-dev');
 }
 function adapt(inGeo,index,matrix){
@@ -93,4 +118,62 @@ function adapt(inGeo,index,matrix){
   g.setIndex(index??Array.from(inGeo.index.array));
   if(matrix)g.applyMatrix4(matrix);
   return g;
+}
+
+// Dry replacement in trimmed v1549 triangle order. The fitted rain faces
+// follow the entire retained Divide prefix. Do not classify by colour.
+async function highDesert(ridge){
+  const owner=ridge.parent,live=owner?.parent,original=ridge.geometry;
+  if(!live||original.index?.count!==73056||original.attributes.position.count!==51798)return;
+  const spurs=live.children.find(m=>m.name==='Sunset spurs');
+  if(spurs?.geometry?.index?.count!==2880||spurs.geometry.attributes.position.count!==1881)return;
+  await parkAsset('HighDesert',kit=>{
+    const mesa=kit.getObjectByName('HighMesa'),saddle=kit.getObjectByName('WestSaddle');
+    if(ridge.geometry!==original||kit.children.length!==2||spurs.parent!==live)return;
+    for(const [mesh,n,t] of [[mesa,10456,13998],[saddle,4005,5308]]){
+      if(!mesh?.isMesh||mesh.parent!==kit||mesh.geometry.index?.count!==3*t)return;
+      const a=mesh.geometry.attributes;
+      if(![a.position,a.color,a.normal,a.uv].every(b=>b?.count===n))return;
+    }
+    const bits=atob(mesa.userData.dryFaces);
+    if(bits.length!==1842)return;
+    let tag=2166136261;
+    for(let i=0;i<bits.length;i++)tag=Math.imul(tag^bits.charCodeAt(i),16777619);
+    if((tag>>>0)!==2500330034)return;
+    const ix=original.index.array,rest=[],old=[];
+    for(let f=0,i=0;i<ix.length;f++,i+=3){
+      const out=f<bits.length*8&&(bits.charCodeAt(f>>3)>>(f&7)&1)?old:rest;
+      out.push(ix[i],ix[i+1],ix[i+2]);
+    }
+    if(old.length!==10176)return;
+    const subset=ids=>{
+      const geo=new T.BufferGeometry();
+      for(const [key,a] of Object.entries(original.attributes))geo.setAttribute(key,a);
+      geo.setIndex(ids);
+      return geo;
+    };
+    // Remove the dead vertices before cell partitioning. The old dry
+    // triangles use the same unmodified attributes until the mine settles.
+    const retained=subset(rest);
+    if(!compactClippedStone({geometry:retained,userData:{}},51798))return;
+    const backup=new T.Mesh(subset(old),ridge.material);
+    backup.receiveShadow=ridge.receiveShadow;
+    function commit(){
+      live.removeEventListener('canyon-junction',commit);
+      const sand=live.getObjectByName('Mine • cross-bedded cut')?.material;
+      if(!sand?.isMeshStandardMaterial||!sand.map||!sand.normalMap||!sand.roughnessMap||
+         spurs.parent!==live||ridge.parent!==owner||owner.parent!==live)return;
+      for(const m of [mesa,saddle]){
+        m.material=sand;m.receiveShadow=true;m.castShadow=false;
+      }
+      live.add(kit);
+      spurs.removeFromParent();spurs.geometry.dispose();
+      backup.removeFromParent();backup.geometry.dispose();
+      void staticSpatialBatchSliced(saddle,32,'High Desert return');
+    }
+    ridge.geometry=retained;original.dispose();
+    owner.add(backup);
+    if(live.userData.canyonJunction)commit();
+    else live.addEventListener('canyon-junction',commit);
+  },'8334b88d9bf4');
 }

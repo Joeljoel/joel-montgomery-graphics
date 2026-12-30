@@ -3,7 +3,7 @@
 // live caged-lamp bulbs that pulse until the existing puzzle has plug AND switch, then stay lit.
 // Nothing here collides or changes puzzle state; it only reads d.service.connected and d.staff.open.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ball,tube} from './models.js?v=0.1314.0-dev';
+import {group,part,box,rod,ball,tube,bake} from './models.js?v=0.1560.0-dev';
 
 export function palmNook(g,live,d){
   const iron=0x1d2a35,slate=0x8493a1,slateLt=0xb3bfc9,rim=0x2c3944,plate=0x39434c,hazard=0xffc21a;
@@ -114,10 +114,34 @@ export function palmNook(g,live,d){
     const w=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,opacity:.3,depthWrite:false,blending:T.AdditiveBlending}));
     w.position.set(x,y,z);w.scale.set(2.6,2.6,1);live.add(w);washes.push(w);
   }
+  // Clamp a drum to each jamb, ahead of the recessed east wall. Keep the
+  // hardware out of the plaza shell bake (its vertex ranges are significant).
+  const mounts=group(live),amber=new T.Color(0xffb621),ready=new T.Color(0x2fd49c);
+  const lens=new T.MeshBasicMaterial({color:amber});
+  const pair=new T.InstancedMesh(new T.CylinderGeometry(.37,.37,.94,20),lens,2);
+  pair.name='Service nook jamb lamps';
+  const y=12.3,z=-5.31;
+  for(const [i,x] of [-99.27,-87.56].entries()){
+    pair.setMatrixAt(i,new T.Matrix4().makeTranslation(x,y,z));
+    // Backplate fits between the two exposed studs on the east post.
+    const back=i?-6.09:-5.99,front=-5.83;
+    box(mounts,iron,x,y,(back+front)/2,.34,1.08,front-back);
+    for(const s of [-1,1]){
+      box(mounts,iron,x,y+s*.51,-5.68,.22,.11,.4);
+      rod(mounts,iron,x,y+s*.53,z,.445,.14);
+      rod(mounts,slate,x,y+s*.62,z,.37,.05);
+    }
+  }
+  bake(mounts).castShadow=false;
+  pair.instanceMatrix.needsUpdate=true;pair.computeBoundingSphere();live.add(pair);
   const col=new T.Color();
   return function update(time,connected,open){
     const steady=!!(connected&&open);
-    const k=steady?1:.35+.65*(.5+.5*Math.sin(time*5.2));
+    // One smooth two-second swell, in phase with the softer interior wash.
+    const pulse=steady?1:.5+.5*Math.sin(time*Math.PI);
+    if(steady)lens.color.copy(ready);
+    else lens.color.copy(dim).lerp(amber,.06+.94*pulse*pulse);
+    const k=.35+.65*pulse;
     col.copy(dim).lerp(bright,k);mat.color.copy(col);
     for(const w of washes)w.material.opacity=.14+.3*k;
     return {steady,k};

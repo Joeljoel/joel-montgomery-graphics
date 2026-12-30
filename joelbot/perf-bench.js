@@ -17,24 +17,6 @@ const liveTrace=new URLSearchParams(location.search).get('trace')==='1';
 const params=new URLSearchParams(location.search);
 const waveWalls=params.get('dev')==='1'&&params.has('perf')&&params.has('bench')&&params.get('sweep')==='1'&&!params.has('shadows');
 const defaultMode=params.get('hubbench')==='1'?'hubcombat':params.get('railbench')==='1'?'rail':params.get('shadows')==='pilot'?'shadows':params.get('sweep')==='1'?'static':'subsystems';
-const modes=[
- ['hubcombat','Hub battle + Bruiser (~50s)'],
- ['static','Full park – stationary (~72s)'],
- ['bottleneck','Wave GPU / CPU split (~40s)'],
- ...(waveWalls?[['wavewalls','Wave Pool walls · Duo A/B (~24s)']]:[]),
- ['gallerybottleneck','Coolant Gallery GPU / CPU split (~40s)'],
- ['galleryorder','Gallery early vs after park sweep (~70s)'],
- ['galleryorderidle','Gallery early vs idle control (~70s)'],
- ['movement','Scripted movement (~60s)'],
- ['collision','Collision CPU A/B (~20–60s)'],
- ['wave','Wave Pool optics CPU/GPU A/B (~18s)'],
- ['wavefull','Wave full GPU: overlook + shoreline A/B (~35s)'],
- ['wavecover','Wave Pool – upper overlook and real shoreline A/B (~35s)'],
- ['rail','Rail geometry test (~25s)'],
- ['subsystems','Subsystem breakdown (~80s)'],
- ['shadows','Fixed-shadow comparison (~17s)'],
- ['outfit','Outfit benchmark (new tab)']
-];
 const sweepStops=[
   {id:'plaza',name:'Basin Plaza (early hub)'},
   {id:'floats',name:'Gap Jump (restored)'},
@@ -98,37 +80,52 @@ function combatState(){const b=greybox.bruiser;return {starters:greybox.starters
 
 export function installBench(perf){
   const R=perf.renderer;
-  if(liveTrace){installPlayTrace(R);return;}
-  let lastMode=defaultMode,autoShadow=params.get('runbench')==='shadows'&&params.get('shadows')==='pilot';
+  if(liveTrace){
+    if(params.get('dev')==='1'&&params.has('perf')&&params.has('bench')&&params.get('programs')==='1'){
+      const programs=import('./program-trace.js?v=0.1494.0-dev');
+      if(params.get('uploads')==='1')
+        return Promise.all([programs,import('./upload-trace.js?v=0.1520.0-dev'),
+          params.get('sweep')==='1'&&import('./pond-trace.js?v=0.1445.0-dev')])
+          .then(([m,u,p])=>installPlayTrace(R,m.startProgramTrace,u.createUploadTrace,p?.observePond,perf));
+      return programs.then(m=>installPlayTrace(R,m.startProgramTrace));
+    }
+    installPlayTrace(R);return;
+  }
+  const ui=globalThis.joelDev,{choice,run:btn}=ui.benchmark;
+  const pilot=params.get('shadows')==='pilot';
+  let autoShadow=params.get('runbench')==='shadows'&&pilot;
   if(params.has('runbench')){const clean=new URL(location.href);clean.searchParams.delete('runbench');history.replaceState(null,'',clean.href)}
+  choice.value=waveShadowTest?'waveshadows':defaultMode;
+  const selected=params.get('bench');
+  if(!autoShadow&&[...choice.options].some(o=>o.value===selected))choice.value=selected;
+  const needsSetup=mode=>mode==='outfit'||mode==='wavewalls'&&!waveWalls||
+    pilot&&['gallerybottleneck','bottleneck'].includes(mode)||
+    ['shadows','waveshadows'].includes(mode)&&(!pilot||waveShadowTest!==(mode==='waveshadows'));
+  choice.oninput=()=>{btn.textContent=needsSetup(choice.value)?'Set up benchmark ↻':'Run benchmark'};
   const selector=()=>{
-    const holder=el('div','position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:100000;display:flex;gap:8px;max-width:95vw;pointer-events:auto');
-    const choice=document.createElement('select'),btn=document.createElement('button');
-    choice.id='benchmark-mode';btn.id='benchmark-run';
-    choice.setAttribute('aria-label','Benchmark type');btn.setAttribute('aria-label','Run selected benchmark');
-    const style='min-height:44px;font:600 14px system-ui;padding:6px 12px;border-radius:10px;border:0;background:#1f5fa8;color:#fff;box-sizing:border-box;cursor:pointer';
-    choice.style.cssText=style+';min-width:0;max-width:74vw';btn.style.cssText=style+';white-space:nowrap';
-    for(const [value,label] of modes){const o=document.createElement('option');o.value=value;o.textContent=label;choice.appendChild(o)}
-    choice.value=lastMode;holder.append(choice,btn);btn.textContent='Loading…';btn.disabled=true;
-    const ready=()=>typeof greybox!=='undefined'&&greybox&&typeof view!=='undefined'&&view?.draw&&!globalThis.__parkBuildGate;
-    const enable=()=>{btn.disabled=false;btn.textContent='▶ Run';if(autoShadow){autoShadow=false;choice.value='shadows';setTimeout(()=>btn.click(),0)}};
-    if(ready())enable();else{const timer=setInterval(()=>{if(ready()){clearInterval(timer);enable()}},300)}
-    btn.onclick=async()=>{
-      lastMode=choice.value;
-      if(lastMode==='shadows'&&params.get('shadows')!=='pilot'){
-        const url=new URL(location.href);url.searchParams.set('shadows','pilot');url.searchParams.set('runbench','shadows');url.searchParams.delete('railbench');location.replace(url.href);return;
+    choice.hidden=btn.hidden=btn.disabled=false;choice.oninput();
+    if(autoShadow){autoShadow=false;choice.value=waveShadowTest?'waveshadows':'shadows';setTimeout(()=>btn.click(),0)}
+    else ui.showBench(choice);
+  };
+  btn.onclick=async()=>{
+      if(btn.disabled||perf.benchActive||isolatedGame||replayPreview||speaker||pauseExitTimer)return;
+      const mode=choice.value;
+      const lastMode=mode==='waveshadows'?'shadows':mode;
+      if(needsSetup(mode)){ui.setup(mode);return}
+      // A setup pause is for choosing the run. Do not commit a checkpoint
+      // before the benchmark captures storage or starts its test shortcut.
+      if(pauseMenu.open){
+        // Let the queued dialog close finish before collision takes ownership of paused.
+        const closed=new Promise(resolve=>pauseMenu.addEventListener('close',resolve,{once:true}));
+        pauseSavePending=false;resumeGame(false);await closed;
       }
-      if(lastMode==='outfit'){
-        const url=new URL(location.pathname,location.origin);url.searchParams.set('map','greybox');url.searchParams.set('outfitBench','1');url.searchParams.set('perf','');
-        for(const k of ['pr','aa','shadow','shadows'])if(params.has(k))url.searchParams.set(k,params.get(k));
-        window.open(url.href,'_blank','noopener');return;
-      }
-      holder.remove();
+      if(paused)return;
+      btn.disabled=choice.hidden=btn.hidden=true;
       // Match historical fixed-camera benchmarks regardless of the gameplay framing preference.
       const priorFraming=globalThis.__benchCameraFraming;globalThis.__benchCameraFraming=0;
       try{
         if(waveWalls&&lastMode==='wavewalls'){
-          const {compare,format}=await import('./perf-wave-walls.js?v=0.1329.0-dev');
+          const {compare,format}=await import('./perf-wave-walls.js?v=0.1484.0-dev');
           const report=await compare(perf,placeAtPool,placeAtLowerPool);
           globalThis.__benchResults=report;
           summary(report,selector,format(report));
@@ -144,18 +141,57 @@ export function installBench(perf){
         else await run(perf,R,lastMode,selector);
       }catch(error){
         console.error('Benchmark failed',error);
-        const msg=el('div','position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:100001;background:#8b2020;color:white;padding:10px;border-radius:8px');msg.textContent='Benchmark failed: '+String(error?.message||error);
-        setTimeout(()=>msg.remove(),3000);selector();
+        const msg=document.createElement('p');msg.setAttribute('role','alert');
+        msg.textContent='Benchmark failed · '+String(error?.message||error);
+        btn.after(msg);btn.addEventListener('click',()=>msg.remove(),{once:true});selector();
       }finally{if(priorFraming===undefined)delete globalThis.__benchCameraFraming;else globalThis.__benchCameraFraming=priorFraming;}
     };
-  };
-  selector();
+  // The modal must open after the first frame and startup input gate.
+  function ready(){
+    if(!document.querySelector('#loading').hidden||globalThis.joelTitle?.active||
+       globalThis.joelTitle?.settling||!view?.draw||globalThis.__parkBuildGate)setTimeout(ready,200);
+    else selector();
+  }
+  ready();
 }
 function el(tag,css){const e=document.createElement(tag);e.style.cssText=css;document.body.appendChild(e);return e}
 
+function recentWork(from,to){
+  return (globalThis.__assetTrace?.events||[]).filter(e=>e.phase!=='fetch+decode'&&e.end>=from-20&&e.start<=to+2)
+    .sort((a,b)=>b.ms-a.ms).slice(0,6).map(e=>({asset:e.name,phase:e.phase,ms:r1(e.ms)}));
+}
+
+// A shortcut can expose new buffers/programs long before the baseline window.
+// Keep the first draw and two peaks, without charging setup or a previous
+// stop's last draw to this stop. Only the next draw can close a pacing gap.
+function settlingTrace(start){
+  let frames=0,first,submit,gap,last;
+  return {
+    draw(t,frame,render,measuring){
+      if(last){
+        last.gap=t-last.t;
+        last.nextSim=frame.sim;
+        if(!gap||last.gap>gap.gap)gap=last;
+        if(last.gap>=100&&(last===first||last===submit||last===gap))last.work=recentWork(last.t,t);
+      }
+      if(measuring){last=null;return}
+      last={n:++frames,t,frame,render};
+      first??=last;
+      if(!submit||render>submit.render)submit=last;
+    },
+    report(compact){
+      const samples=[...new Set([first,submit,gap])].filter(Boolean).sort((a,b)=>a.n-b.n);
+      return {frames,peak_submit_frame:submit?.n??null,peak_gap_frame:gap?.n??null,
+        samples:samples.map(s=>({frame:s.n,at_ms:r1(s.t-start),next_gap_ms:s.gap==null?null:r1(s.gap),
+          next_sim_ms:s.nextSim??null,...(s.work?{asset_work:s.work}:{}),...compact(s.frame)}))};
+    }
+  };
+}
+
 async function run(perf,R,mode,selector){
-  const order=mode==='galleryorder'||mode==='galleryorderidle',combat=mode==='hubcombat',pilotOnly=mode==='shadows',railOnly=mode==='rail',sweepOnly=mode==='static'||railOnly||combat||order,moving=mode==='movement',waveOnly=mode==='wave',coverOnly=mode==='wavecover',fullOnly=mode==='wavefull',diagnosticShadow=pilotOnly||sweepOnly||moving||waveOnly||coverOnly||fullOnly;
+  const hitchDetail=mode==='galleryhitch',order=mode==='galleryorder'||mode==='galleryorderidle'||hitchDetail,combat=mode==='hubcombat',pilotOnly=mode==='shadows',railOnly=mode==='rail',sweepOnly=mode==='static'||railOnly||combat||order,moving=mode==='movement',waveOnly=mode==='wave',coverOnly=mode==='wavecover',fullOnly=mode==='wavefull',diagnosticShadow=pilotOnly||sweepOnly||moving||waveOnly||coverOnly||fullOnly;
   const STOPS=order?(mode==='galleryorderidle'?galleryIdleStops:galleryOrderStops):combat?combatStops:railOnly?railStops:pilotOnly?shadowStops:sweepOnly?sweepStops:moving?movementStops:waveOnly?waveStops:coverOnly?coverStops:fullOnly?fullStops:subsystemStops;
+  const installStallProbe=hitchDetail?(await import('./stall-probe.js?v=0.1438.0-dev')).installStallProbe:null;
   perf.benchActive=true;
   const overlay=document.querySelector('#perf-diag');if(overlay)overlay.style.display='none';
   const panel=el('div','position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:100000;pointer-events:none;font:12px/1.35 ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.72);padding:6px 10px;border-radius:8px;white-space:pre;text-align:center');
@@ -186,16 +222,30 @@ async function run(perf,R,mode,selector){
     }
     const t=now();step0(dt);acc.sim+=now()-t;acc.steps=(acc.steps||0)+1
   };
+  const stallProbe=installStallProbe?.(R);
   // One sample per game frame: the game draws once per requestAnimationFrame, so draw-to-draw is the frame pacing.
-  let lastDraw=0,lastFrame=null;
+  let lastDraw=0,lastFrame=null,settling=null;
   view.draw=s=>{
-    const t=now();draw0(s);const d=now()-t;
+    const t=now();stallProbe?.begin();draw0(s);const d=now()-t,detail=stallProbe?.end();
     if(win&&lastDraw){win.gap.push(t-lastDraw);win.sim.push(acc.sim);win.update.push(Math.max(0,d-acc.render));win.render.push(acc.render);win.calls.push(acc.calls);win.tris.push(acc.tris);if(diagnosticShadow){win.shadowCalls.push(acc.shadowCalls||0);win.shadowTris.push(acc.shadowTris||0);win.active.push(pilot?.active?1:0);win.steps.push(acc.steps||0);if(acc.steps)win.simStep.push(acc.sim/acc.steps)}}
     if(combat&&win){const phase=greybox.bruiser.phase;win.bossPhases[phase]=(win.bossPhases[phase]||0)+1;}
     if(sweepOnly||moving){
-      const info=R.info,frame={sim:r1(acc.sim),update:r1(Math.max(0,d-acc.render)),render:r1(acc.render),programs:info.programs?.length??0,geometries:info.memory.geometries,textures:info.memory.textures};
+      const info=R.info,frame={sim:r1(acc.sim),update:r1(Math.max(0,d-acc.render)),render:r1(acc.render),programs:info.programs?.length??0,geometries:info.memory.geometries,textures:info.memory.textures,...(detail?{
+        detail,calls:acc.calls,triangles:acc.tris,shadow_calls:acc.shadowCalls||0,shadow_triangles:acc.shadowTris||0,
+        pending:globalThis.__assetTrace?.pending??null}: {})};
+      if(settling){
+        settling.draw(t,frame,acc.render,!!win);
+        if(win)settling=null; // Close the last settling gap at the first measured draw.
+      }
+      if(win&&lastDraw&&detail&&lastFrame){
+        // Retain useful evidence even when the original >=100ms hard-hitch
+        // threshold is never crossed, without storing every instrumented frame.
+        const evidence={gap:r1(t-lastDraw),prior:lastFrame,current:frame};
+        if(!win.peakGap||evidence.gap>win.peakGap.gap)win.peakGap=evidence;
+        if(!win.peakSubmit||lastFrame.render>win.peakSubmit.prior.render)win.peakSubmit=evidence;
+      }
       if(win&&lastDraw&&t-lastDraw>=100){
-        const recent=(globalThis.__assetTrace?.events||[]).filter(e=>e.phase!=='fetch+decode'&&e.end>=lastDraw-20&&e.start<=t+2).sort((a,b)=>b.ms-a.ms).slice(0,6).map(e=>({asset:e.name,phase:e.phase,ms:r1(e.ms)}));
+        const recent=recentWork(lastDraw,t);
         win.hitches.push({gap:r1(t-lastDraw),prior:lastFrame,current:frame,asset_work:recent,pending:globalThis.__assetTrace?.pending??null});
         win.hitches.sort((a,b)=>b.gap-a.gap);if(win.hitches.length>4)win.hitches.pop();
       }
@@ -225,6 +275,10 @@ async function run(perf,R,mode,selector){
       if(sweepOnly||moving||waveOnly||coverOnly||fullOnly)protection=60;
       if(stop.pilot){Object.assign(player,{x:greybox.origin+(waveShadowTest?69.2:15.5),y:waveShadowTest?20.1:8,z:waveShadowTest?-3:-17,vx:0,vy:0,vz:0,face:Math.PI/2});cx=player.x;cy=player.y+.85;cz=player.z;angle=targetAngle=waveShadowTest?Math.PI/2:.35;pitch=targetPitch=waveShadowTest?.13:.42;cameraDistance=waveShadowTest?8.9:6;protection=60;airborne=false;flight='ordinary';}
       resumeGame();
+      // A suspended page may have no settling draw at all. Do not pair its
+      // first measured draw with the previous stop's final submission.
+      if(stallProbe){lastDraw=0;lastFrame=null;settling=settlingTrace(now())}
+      const entry=settling;
       for(let k=SETTLE;k>0;k-=.5){show(stop,i,'settling',k.toFixed(1)+' s');await wait(.5)}
       for(const [j,phase] of stop.phases.entries()){
         const [group,mode]=phase.split(':');
@@ -241,11 +295,19 @@ async function run(perf,R,mode,selector){
         for(let k=dur;k>0;k-=.5){show(stop,i,phase,'measuring '+k.toFixed(1)+' s');await wait(.5)}
         const w=win;win=null;if(moving||combatMove){keys.clear();mouseSpin=false;}done++;const wp=globalThis.__waveProf||{};globalThis.__waveProf=null;const wf=Math.max(1,wp.frames||0);
         const g=R.getContext(),m=pick(w.gap,.5);
+        const compactFrame=f=>f?.detail?{...f,detail:stallProbe.summarize(f.detail)}:f;
+        const compactHitch=h=>h?{...h,prior:compactFrame(h.prior),current:compactFrame(h.current)}:null;
+        const detailEvidence=stallProbe?{
+          settling:entry.report(compactFrame),
+          peak_gap:compactHitch(w.peakGap),
+          peak_submit:compactHitch(w.peakSubmit)
+        }:null;
         results.push({stop:stop.name,phase,frames:w.gap.length,frame_med:r1(m),frame_p95:r1(pick(w.gap,.95)),fps:Math.round(1000/(m||1)),throughput_fps:r1(1000*w.gap.length/Math.max(1,w.gap.reduce((a,b)=>a+b,0))),frame_mean:r1(w.gap.reduce((a,b)=>a+b,0)/Math.max(1,w.gap.length)),
           sim_med:r1(pick(w.sim,.5)),update_med:r1(pick(w.update,.5)),render_med:r1(pick(w.render,.5)),
           calls:Math.round(pick(w.calls,.5)),tris_k:Math.round(pick(w.tris,.5)/1000),
           ...(diagnosticShadow?{shadow_calls:Math.round(pick(w.shadowCalls,.5)),shadow_tris_k:Math.round(pick(w.shadowTris,.5)/1000),frame_p99:r1(pick(w.gap,.99)),sim_steps_med:r1(pick(w.steps,.5)),sim_step_ms:r1(pick(w.simStep,.5)),geometries:R.info.memory.geometries,textures:R.info.memory.textures,player_start:startPose,player_end:[player.x-greybox.origin,player.y,player.z].map(r1),camera:lastCam?.position.toArray().map(r1)}:{}),
-          ...(sweepOnly||moving?{hitches:w.hitches,programs:R.info.programs?.length??0,assets_pending:globalThis.__assetTrace?.pending??null}:{}),
+          ...(sweepOnly||moving?{hitches:stallProbe?w.hitches.map(compactHitch):w.hitches,programs:R.info.programs?.length??0,assets_pending:globalThis.__assetTrace?.pending??null}:{}),
+          ...(detailEvidence?{hitch_detail:detailEvidence}:{}),
           ...(order?{window_s:dur,over18:w.gap.filter(x=>x>18).length,over25:w.gap.filter(x=>x>25).length,sim_mean:r1(w.sim.reduce((a,b)=>a+b,0)/Math.max(1,w.sim.length)),update_mean:r1(w.update.reduce((a,b)=>a+b,0)/Math.max(1,w.update.length)),render_mean:r1(w.render.reduce((a,b)=>a+b,0)/Math.max(1,w.render.length)),elapsed_ms:r1(now()-benchStart)}:{}),
           ...(combat?{battle:stop.battle===true,boss_test:stop.boss??null,combat_start:combatBegin,combat_end:combatState(),boss_phase_frames:w.bossPhases,combat_profile:JSON.parse(JSON.stringify(combatTimes))}:{}),
           ...(moving?{script_steps:scriptStep}:{}),
@@ -258,6 +320,7 @@ async function run(perf,R,mode,selector){
       globalThis.__benchOff=null;hide=null;
     }
   }finally{
+    panel.remove();stallProbe?.stop();
     for(const [o,k,f] of combatRestore)o[k]=f;if(combat){keys.clear();mouseSpin=false;}globalThis.__benchOff=null;hide=null;globalThis.__waveProf=null;if(moving)keys.clear();perf.benchActive=false;if(overlay)overlay.style.display='';
     globalThis.step=step0;view.draw=draw0;R.render=render0;if(diagnosticShadow){R.shadowMap.render=shadow0;if(pilot)pilot.enabled=true}
     if(waveOnly||fullOnly){const failed=globalThis.__waveGPUFailed||globalThis.__waveFullGPUFailed;globalThis.__waveGPUFailed=!!(priorWaveGPU.failed||failed);globalThis.__waveFullGPUFailed=!!(priorWaveGPU.fullFailed||failed);greybox.pools.wave.waves.opticsPilot?.cpu();globalThis.__waveGPU=!globalThis.__waveGPUFailed&&priorWaveGPU.gpu;globalThis.__waveFullGPU=!globalThis.__waveFullGPUFailed&&priorWaveGPU.full;if(R.debug)R.debug.onShaderError=oldShaderError;}
@@ -271,11 +334,12 @@ async function run(perf,R,mode,selector){
     const a=globalThis.__assetTrace,brief=phase=>a.events.filter(e=>e.phase===phase).sort((x,y)=>y.ms-x.ms).slice(0,10).map(e=>({asset:e.name,ms:r1(e.ms),ended:r1(e.end)}));
     report.asset_diagnostic={pending:a.pending,install_slowest:brief('install'),parse_sync_slowest:brief('parse-sync'),failures:a.failures.slice(0,12)};
   }
+  if(stallProbe){report.instrumented=true;report.stall_probe=stallProbe.metadata();}
   if(order){const a=results[0],b=results.at(-1);report.matched_view=JSON.stringify(a.camera)===JSON.stringify(b.camera)&&JSON.stringify(a.player_start)===JSON.stringify(b.player_start)&&a.backing===b.backing&&a.pr===b.pr&&a.assets_pending===0&&b.assets_pending===0;report.order_note='Early and late 12s Gallery windows, explicit matched 6-unit camera, .13 pitch and backing; prefix is seven unchanged stationary sweep stops. Idle control holds the same normal game loop for a matched 42s interval; fresh launch recommended for each run. Separate render submit is CPU time. Capped pacing does not identify GPU cost.';}
   if(railOnly){const r=globalThis.__railBoundPilot??[];report.railPilot={active:r.length>0,tubes:r.length,originalTriangles:r.reduce((n,x)=>n+x.triBefore,0),reducedTriangles:r.reduce((n,x)=>n+x.triAfter,0)};}
   if(waveOnly||fullOnly){report.gpuFallback=!!globalThis.__waveGPUFailed||!!globalThis.__waveFullGPUFailed;report.shaderErrors=shaderErrors;}
   globalThis.__benchResults=report;
-  panel.remove();summary(report,selector);
+  summary(report,selector);
 }
 // Wave Pool stop: same restored state, then stand on dry ground just off the pool edge, facing its centre.
 function placeAtPool(){
@@ -341,16 +405,20 @@ function table(report){
   return (collision?'Fixed simulation-step batches; not FPS. Position/state difference should be zero.\n\n':'ms are per-frame medians. render = CPU submit, not GPU.\n\n')+line(head)+'\n'+rows.map(line).join('\n');
 }
 function summary(report,selector,body=table(report)){
-  const box=el('div','position:fixed;inset:8px;z-index:100000;overflow:auto;font:11px/1.35 ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.86);padding:10px;border-radius:10px');
+  const ui=globalThis.joelDev,box=document.createElement('div');
+  box.className='dev-stack';ui.benchmark.tests.append(box);
   const pre=document.createElement('pre');pre.style.margin='0 0 8px';
   pre.textContent=report.mode==='wavewalls'?body:`Joelbot ${report.mode||'benchmark'} · ${report.build} · dpr ${report.dpr} · ${report.viewport} · backing ${report.results[0]?.backing} · save unchanged: ${report.saveUnchanged}\n`+body;
-  box.appendChild(pre);
+
   const copy=document.createElement('button'),again=document.createElement('button'),exit=document.createElement('button');
   copy.textContent='Copy JSON';again.textContent='Choose another';exit.textContent='Exit benchmark';
-  for(const b of [copy,again,exit]){b.style.cssText='font:600 14px system-ui;padding:8px 14px;margin-right:8px;border-radius:8px;border:0;background:#1f5fa8;color:#fff';box.appendChild(b)}
+  const details=document.createElement('details'),title=document.createElement('summary');
+  title.textContent='Results · '+report.mode;details.append(title,pre);
+  box.append(copy,again,exit,details);
   copy.onclick=()=>copyDiagnostic(JSON.stringify(report,null,1),copy,box);
   again.onclick=()=>{box.remove();selector()};
-  exit.onclick=()=>{const u=new URL(location.href);for(const k of ['bench','sweep','analytics','shadows','trace','crash','rails','railbench'])u.searchParams.delete(k);location.replace(u.href)};
+  exit.onclick=ui.exit;
+  ui.showBench(copy);
 }
 
 // Independent bounded high-refresh pacing analysis. Only called by the opt-in trace.
@@ -384,6 +452,11 @@ function createPacingTrace(){
       render:prior?.render??null,shadowCpu:prior?.shadow_cpu??null,update:prior?.update??null,sim:prior?.sim??null,
       after:cc?.after_previous??null,entry:cc?.entry_delay??null,programs:prior?.programs??null,
       deltaPrograms:prior&&current?current.programs-prior.programs:null,gl:pc?.gl??null,player:pose.player,pending:pose.pending};
+    if(current.programFrame){
+      r.priorProgramSeq=prior?.programFrame?.seq??null;
+      r.currentProgramSeq=current.programFrame.seq;
+      if(prior?.programFrame)prior.programFrame.nextGapMs=measured;
+    }
     for(let i=pending.length-1;i>=0;i--){const e=pending[i];e.after.push(r);if(e.after.length>=2)pending.splice(i,1);}
     if(measured>threshold){
       late++;lateMs+=measured;
@@ -417,22 +490,23 @@ function createPacingTrace(){
 // Local only: opt-in real-play slow-frame capture. No network, no save changes,
 // no camera teleport, no frame-rate manipulation. Capture the worst sustained
 // drops, keeping enough context to distinguish CPU submit from simulation/loads.
-function installPlayTrace(R){
+function installPlayTrace(R,startProgramTrace,createUploads,observePond,perf){
   // The pause menu is a modal dialog: descendants alone can receive clicks.
   // Place this optional control inside the existing developer panel.
   const btn=document.createElement('button');btn.type='button';
-  btn.style.cssText='width:100%;margin:6px 0 0;min-height:30px;cursor:pointer;display:none';
-  document.querySelector('#pause-dev .pause-dev-body').appendChild(btn);
+  const host=globalThis.joelDev.active;
+  btn.disabled=true;host.querySelector('p').after(btn);
   btn.textContent='Copy performance trace';
   const worst=[],recent=[],hist=new Uint32Array(5),pacing=createPacingTrace();let frames=0,slow=0,last=0,prior=null,active=null,start=now(),acc={sim:0,steps:0,submit:0,shadowCpu:0,sc:0,st:0},cam=null;
   let initialized=false;
   const ready=setInterval(()=>{
     if(typeof greybox==='undefined'||!greybox||typeof view==='undefined'||!view?.draw)return;
-    clearInterval(ready);initialized=true;
+    clearInterval(ready);
     const step0=globalThis.step,draw0=view.draw,render0=R.render,shadow0=R.shadowMap.render;
     // The old timer began inside view.draw, so a hitch outside simulation or
     // renderer submission appeared unexplained. On this opt-in trace only,
     // time the entire rAF callback and a few cheap non-draw phase boundaries.
+    const pond=observePond?.(perf,()=>cam);
     let callback=null,previousCallback=null,lastFinish=0;
     const callback0=globalThis.frame,score0=globalThis.updateScore,gameRender0=globalThis.render,
       poll0=globalThis.pollGamepads,compass0=globalThis.drawObjectiveCompass;
@@ -446,7 +520,12 @@ function installPlayTrace(R){
     if(typeof compass0==='function')globalThis.drawObjectiveCompass=timePhase(compass0,'compass');
     if(typeof callback0==='function')globalThis.frame=function(raf){
       const t=now(),playing=!paused&&!document.hidden;
-      if(!playing){journal?.reset();pacing.reset();lastFinish=0;previousCallback=null;return callback0(raf)}
+      if(!playing){
+        journal?.reset();pacing.reset();lastFinish=0;previousCallback=null;
+        const result=callback0(raf);
+        if(paused)pond?.pauseFrame();
+        return result;
+      }
       const c=callback={raf:r1(raf-start),entry_delay:r1(Math.max(0,t-raf)),after_previous:r1(lastFinish?Math.max(0,t-lastFinish):0)};
       journal?.begin();let completed=false;
       try{const result=callback0(raf);completed=true;return result}finally{
@@ -468,11 +547,10 @@ function installPlayTrace(R){
       let priorJournal=null;
       try{const q=JSON.parse(localStorage.getItem(key)||'null');if(q?.schema===1&&Array.isArray(q.rows))priorJournal=q}catch{}
       const recover=document.createElement('button');recover.type='button';
-      recover.style.cssText=btn.style.cssText;
       recover.textContent=priorJournal?'Copy previous Bruiser crash journal':'Copy current Bruiser crash journal';
       btn.after(recover);
       const current=()=>({schema:1,build:buildVersion,started:stamp,rows:rows.slice(),note:'Private opt-in checkpoint journal; last render-start without matching end can indicate a stall, not proof of a crash. No automatic reporting.'});
-      recover.onclick=()=>copyDiagnostic(JSON.stringify(priorJournal||current(),null,1),recover,document.querySelector('#pause-dev .pause-dev-body'),'Copied Bruiser crash journal');
+      recover.onclick=()=>copyDiagnostic(JSON.stringify(priorJournal||current(),null,1),recover,host,'Copied Bruiser crash journal');
       let lastKey='',lastSample=-Infinity,pending=false,rendered=false;
       const persist=(stage,extra={})=>{
         const b=greybox?.bruiser,i=R.info;
@@ -492,7 +570,6 @@ function installPlayTrace(R){
         },
         renderStart(){if(pending&&!rendered){rendered=true;persist('render-start')}},
         end(){if(pending){persist('frame-end');pending=false}},
-        show(){recover.style.display=paused?'block':'none'},
         reset(){pending=false},
       };
       gl.canvas.addEventListener('webglcontextlost',e=>persist('context-lost',{status:String(e.statusMessage||'').slice(0,200)}));
@@ -501,7 +578,10 @@ function installPlayTrace(R){
       window.addEventListener('unhandledrejection',e=>{if(inFight())persist('rejection',{message:String(e.reason||'').slice(0,200)})});
       globalThis.__bruiserCrashJournal=()=>({previous:priorJournal,current:current()});
     }
-    for(const name of ['bufferData','bufferSubData','texImage2D','texSubImage2D','generateMipmap','compileShader','linkProgram','getProgramParameter','getShaderParameter']){
+    const programs=startProgramTrace?.(R,(name,ms)=>{
+      if(callback){const rows=callback.gl??=[];if(rows.length<12)rows.push([name,r1(ms)])}
+    },createUploads);
+    if(!programs)for(const name of ['bufferData','bufferSubData','texImage2D','texSubImage2D','generateMipmap','compileShader','linkProgram','getProgramParameter','getShaderParameter']){
       const fn=gl[name];if(typeof fn!=='function')continue;
       try{gl[name]=function(...args){const t=now();try{return fn.apply(this,args)}finally{
         const ms=now()-t;if(callback&&ms>=2){const rows=callback.gl??=[];if(rows.length<12)rows.push([name,r1(ms)])}
@@ -525,18 +605,31 @@ function installPlayTrace(R){
     };
     // Pausing stops normal renders, so keep the copy control and time origin
     // in sync independently; don't turn time spent in menus into a hitch.
-    const idle=()=>{btn.style.display=paused?'block':'none';journal?.show();
+    const idle=()=>{
       if(paused||document.hidden){last=0;prior=null;finish();pacing.reset();acc={sim:0,steps:0,submit:0,shadowCpu:0,sc:0,st:0}}};
     setInterval(idle,125);
     document.addEventListener('visibilitychange',idle);
     view.draw=s=>{
       const t=now(),gap=last?t-last:0,playing=!paused&&!document.hidden&&!!demo?.greybox&&!!health;
+      if(playing)programs?.begin();
       const result=draw0(s),spent=now()-t,info=R.info;
-      btn.style.display=paused?'block':'none';
+      if(pond&&!playing&&!paused)pond.reset();
       if(!playing){last=0;prior=null;finish();pacing.reset();acc={sim:0,steps:0,submit:0,shadowCpu:0,sc:0,st:0};return result}
       const frame={sim:r1(acc.sim),steps:acc.steps,update:r1(Math.max(0,spent-acc.submit)),render:r1(acc.submit),
         shadow_cpu:r1(acc.shadowCpu),calls:info.render.calls,tris_k:Math.round(info.render.triangles/1000),shadow_calls:acc.sc,shadow_tris_k:Math.round(acc.st/1000),
         programs:info.programs?.length??0,geometries:info.memory.geometries,textures:info.memory.textures};
+      if(programs){
+        const pf=frame.programFrame=programs.end(acc.submit,greybox.club);
+        pf.shadowMs=acc.shadowCpu;
+        if(pf.added||createUploads){
+          pf.raf=callback?.raf??null;pf.yaw=r1(angle);pf.health=health;
+          pf.shadowCalls=acc.sc;pf.shadowTriangles=acc.st;
+          pf.xyz=[player.x-greybox.origin,player.y,player.z].map(r1);
+          pf.camera=cam?[cam.position.x-greybox.origin,cam.position.y,cam.position.z].map(r1):null;
+          pf.pending=globalThis.__assetTrace?.pending??null;
+        }
+      }
+      pond?.draw(frame.programFrame,acc.submit);
       if(gap>0){pacing.push(gap,prior,frame,previousCallback,callback,{at:r1(t-start),player:[player.x-greybox.origin,player.y,player.z].map(r1),pending:globalThis.__assetTrace?.pending??null});frames++;if(gap>1000/60)slow++;
         hist[gap<=1000/144?0:gap<=1000/100?1:gap<=1000/60?2:gap<=1000/30?3:4]++;
         if(gap>1000/60){
@@ -555,10 +648,15 @@ function installPlayTrace(R){
       }
       last=t;prior=frame;acc={sim:0,steps:0,submit:0,shadowCpu:0,sc:0,st:0};return result;
     };
+    initialized=true;btn.disabled=false;
+    const status=host.querySelector('p');
+    status.textContent=host.dataset.mode+' · recording';
     globalThis.__copyPlayTrace=()=>{
       const rows=active&&(active.frames>=3||active.peak>=33.3)?[...worst,active].sort((a,b)=>b.peak-a.peak).slice(0,30):worst.slice();
       const g=R.getContext(),a=globalThis.__assetTrace;
       return {build:buildVersion,ua:navigator.userAgent,viewport:innerWidth+'x'+innerHeight,backing:g.drawingBufferWidth+'x'+g.drawingBufferHeight,pr:R.getPixelRatio(),frames,slow_frames:slow,slow_percent:frames?r1(slow*100/frames):0,
+        ...startProgramTrace&&{programTrace:programs?.report()??null},
+        ...pond&&{pond:pond.report()},
         frame_bins:{'144+':hist[0],'100-144':hist[1],'60-100':hist[2],'30-60':hist[3],'under30':hist[4]},worst:rows,recent:active?[...recent,active].slice(-18):recent.slice(),
         asset_diagnostic:a?{pending:a.pending,install_slowest:a.events.filter(e=>e.phase==='install').sort((x,y)=>y.ms-x.ms).slice(0,8).map(e=>({asset:e.name,ms:r1(e.ms)})),failures:a.failures}:null,
         pacing:pacing.report(),long_tasks_supported:!!globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask'),long_tasks:longEntries, note:'render CPU submit only, prior/current frame; shadow submissions separate; gaps across pause/background excluded. Callback cpu includes all game work; after_previous is time between callbacks, including browser scheduling, graphics waits and unrelated work; entry_delay is callback timestamp delay; gl lists individual calls >= 2ms. Long tasks only when supported.'};
@@ -567,6 +665,6 @@ function installPlayTrace(R){
   btn.onclick=async()=>{
     if(!initialized)return;
     const t=JSON.stringify(globalThis.__copyPlayTrace(),null,1);
-    await copyDiagnostic(t,btn,document.querySelector('#pause-dev .pause-dev-body'),'Copied performance trace');
+    await copyDiagnostic(t,btn,host,'Copied performance trace');
   };
 }

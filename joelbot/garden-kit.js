@@ -1,10 +1,10 @@
 import {exactStaticTransform} from './exact-static-transform.js?v=0.1222.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
-import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1199.0-dev';
+import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.1087.0-gardenatlas';
-import {group,bake} from './models.js?v=0.1314.0-dev';
+import {group,bake} from './models.js?v=0.1560.0-dev';
 import {terraceCrown,leafCrown} from './terrace-crown.js?v=0.926.0-dev';
 
 // Coordinates stay in park space. Each small set of repeated Blender modules
@@ -166,6 +166,8 @@ export function plantedBanks(parent){
           retireSpatialBatch(oldCells);backup.removeFromParent();previous.geometry.dispose();previous.material.dispose();
           for(const m of extra){m.removeFromParent();m.geometry.dispose()}
           stationaryRoot(next);next.visible=true;committed=true;
+          // The retained nursery still owns the detached backup after disposal.
+          previous.removeFromParent();
         }finally{
           mark();if(trace)trace.pending--;
           if(!committed){for(const root of spatial)retireSpatialBatch(root);next.removeFromParent();for(const m of next.children)if(m.isMesh)m.geometry.dispose();matte.dispose()}

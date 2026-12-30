@@ -12,7 +12,7 @@ function createClubSceneAudio(){
   function configure(context,dst,musicOK,effectsOK,music){mixer={context,dst,musicOK,effectsOK,music};if(active)warm()}
   function load(key){
     if(!mixer||assets.has(key)||loading.has(key)||!files[key])return;
-    const work=fetch('./soundtrack/'+files[key]+'.m4a?v=0.1357.0-dev').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
+    const work=fetch('./soundtrack/'+files[key]+'.m4a?v=0.1403.0-dev').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
       .then(b=>mixer.context.decodeAudioData(b)).then(b=>assets.set(key,b)).catch(()=>{});
     loading.set(key,work);
   }
@@ -94,9 +94,9 @@ function createClubSceneAudio(){
     'club-dance-2':'dj-club-loop-2.m4a','club-dance-3':'dj-club-loop-3.m4a',
     'advance-1':'dj-advance-1-to-2.m4a','advance-2':'dj-advance-2-to-3.m4a','victory':'dj-victory.m4a'
   })[id];
-  function configure(context,destination,canPlay,effectsOK,lift){
-    mixer={context,destination,canPlay,lift};
-    sceneAudio.configure(context,destination,canPlay,effectsOK||canPlay,lift?.club??destination);
+  function configure(context,effectsOut,musicOut,canPlay,effectsOK,lift){
+    mixer={context,destination:musicOut,canPlay,lift};
+    sceneAudio.configure(context,effectsOut,canPlay,effectsOK||canPlay,lift?.club??musicOut);
     if(active){
       warm();
       if(seat?.id==='club-dance')prewarm(true,seat.deck);

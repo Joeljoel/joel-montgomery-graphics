@@ -1,15 +1,44 @@
 // Summit north climb art for ?summitlayout=wide only: three long sandstone terraces behind the Sun Wheel, open
 // northbound stairs and the roofed arena. Everything sits on the collision in summit-climb-wide.js. Visual only.
+import {registerRaceWall} from './works-occlusion.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {roomImpulse} from './summit-rooftop-view.js?v=0.1317.0-dev';
-import {group,part,box,rod,bake} from './models.js?v=0.1314.0-dev';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
+import {roomImpulse} from './summit-rooftop-view.js?v=0.1513.0-dev';
+import {group,part,box,rod,bake,indexRigidModel} from './models.js?v=0.1560.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {skylineFoliage} from './wheel-skyline.js?v=0.1004.0-dev';
-import {summitArenaDamage} from './summit-finale-arena-damage.js?v=0.1317.0-dev';
+import {summitArenaDamage} from './summit-finale-arena-damage.js?v=0.1513.0-dev';
 
 const steel=0x456f89,gold=0xffb52d,navy=0x163854,plate=0x64788f,teal=0x097888,stone=0xedc395,tread=0xead0a6;
 const mix=(a,b,t)=>a+(b-a)*t,clamp=(t,a=0,b=1)=>Math.max(a,Math.min(b,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
+
+// Split the original beam skin at shared cuts. Square navy ends, no overlays.
+// Both colours enter the caller's existing local bake.
+export function wrappedBeam(parent,width,height,depth,y,z,count){
+  const pitch=width/count,base=[],paint=[];
+  const quad=(out,a,b,c,d)=>out.push(...a,...b,...c,...a,...c,...d);
+  const cut=(x,lean)=>[
+    [x-lean,-height/2,depth/2],[x+lean,height/2,depth/2],
+    [x+lean,height/2,-depth/2],[x-lean,-height/2,-depth/2]
+  ];
+  let left=cut(-width/2,0);
+  quad(base,...left);
+  for(let i=0;i<=2*count;i++){
+    const right=i===2*count?cut(width/2,0):cut(((i+.5)/2-count/2)*pitch,height/3);
+    for(let j=0;j<4;j++){
+      const next=(j+1)%4;
+      quad(i%2?paint:base,left[j],right[j],right[next],left[next]);
+    }
+    left=right;
+  }
+  quad(base,...left.reverse());
+  for(const [points,tint] of [[base,navy],[paint,gold]]){
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geo.computeVertexNormals();
+    part(parent,geo,tint,0,y,z);
+  }
+}
 
 // One loop of weathered beds round a rectangle. reach is how far the lower beds swell past the collision on each
 // side; walls the player can touch stay nearly flush.
@@ -429,12 +458,13 @@ export function summitLayoutView(scene,d){
   const {t1,t2,t3,top}=lay.decks,ch=lay.channel,rock=Object.fromEntries(lay.rocks.map(q=>[q.name,q.r]));
   // Faces above a walkway swell no more than a hand's width past the wall that stops the player.
   const flush=.14;
-  cliffs(root,[
+  const ridge=cliffs(root,[
     // The first terrace shows its whole face to the plaza, down to the far bank; the gear turns close in front of it.
     {r:t1,base:9.3,reach:{s:flush,n:0}},
     {r:t2,base:-8,reach:{s:flush}},{r:t3,base:-8,reach:{s:flush}},
     {r:rock.summit,base:27,reach:{s:flush}},
     ...lay.rocks.filter(q=>q.shelf).map(q=>({r:q.r,base:-8,reach:{e:q.name.startsWith('west')?0:1.5,w:q.name.startsWith('west')?1.5:0,s:.7,n:1.5}}))]);
+  registerRaceWall(scene,ridge,O);
   // Park sandstone on every terrace, with a pale coping along its lips.
   const paving=parkPaving().batch('Summit climb paving');
   paving.rect(...t1.slice(0,4),t1[4]+.012,stone);
@@ -508,8 +538,7 @@ export function summitLayoutView(scene,d){
       box(still,navy,x+sx,f.foot+.11,f.z,.3,.22,f.d);
       for(let i=0;i<12;i++)box(still,gold,x+sx,f.foot+.23,f.z0-(i+.5)*f.d/12,.3,.04,.32);
     }
-    box(flight,navy,0,-h+.02,f.d,f.w,.44,.26);
-    for(let j=-4;j<=4;j++)box(flight,gold,j*.57,-h+.02,f.d+.14,.29,.4,.04).rotation.z=-.45;
+    wrappedBeam(flight,f.w,.44,.26,-h+.02,f.d,5);
     const m=bake(flight);m.castShadow=m.receiveShadow=true;
     return ()=>{
       const t=smooth(f.deploy);
@@ -597,7 +626,7 @@ export function summitLayoutView(scene,d){
   }
   // Shelf tops: turf, one shade per shoulder.
   for(const q of lay.rocks)if(q.shelf){const [x0,x1,z0,z1,h]=q.r;box(still,q.name.endsWith('step')?0x7f9a4e:0x6f8f48,(x0+x1)/2,h-.04,(z0+z1)/2,x1-x0+.1,.16,z1-z0+.1)}
-  const baked=bake(still);if(baked){baked.name='Summit climb · fixed parts';baked.castShadow=baked.receiveShadow=true}
+  const baked=bake(still);if(baked){baked.name='Summit climb · fixed parts';baked.castShadow=baked.receiveShadow=true;if(baked.geometry.attributes.position.count===14400)indexRigidModel(baked.geometry,14400)}
 
   // Planting in the same leaf work as the Sun Wheel's skyline. All of it is off the path: on the shoulders, and low
   // in the corners against each cliff. Nothing reaches a stair, a cannon's line or the slide.

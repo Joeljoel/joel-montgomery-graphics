@@ -9,7 +9,7 @@
   "theme_color": "#071a2b",
   "icons": [
     {
-      "src": "/playground/dev-icon.png",
+      "src": "/playground/dev-icon.png?v=tool-hub-1",
       "sizes": "180x180",
       "type": "image/png",
       "purpose": "any"

@@ -18,17 +18,17 @@ function uploadStaticGuestPrefix(a,count){
 }
 
 import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.1368.0-dev';
-import {bowHats,wearsBowHat} from './bow-hat.js?v=0.1175.0-dev';
-import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.742.0-dev-style1161-hull1162';
-import {guestShadows} from './guest-shadows.js?v=0.788.0-dev';
-import {guestMaterial,guestSlot} from './guest-art.js?v=0.742.0-dev-style1161-hull1162';
+import {bowHats,wearsBowHat} from './bow-hat.js?v=0.1513.0-dev';
+import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.1513.0-dev-style1161-hull1162';
+import {guestShadows} from './guest-shadows.js?v=0.1517.0-dev';
+import {guestMaterial,guestSlot} from './guest-art.js?v=0.1513.0-dev-style1161-hull1162';
 import {advanceWalk,plantSteps,reactRig,resetReactionRig,reactionLean,reactionRootY} from './guest-walk.js?v=0.479.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part} from './models.js?v=0.1314.0-dev';
-import {guest} from './plaza-guests.js?v=0.1368.0-dev';
-import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.1368.0-dev';
+import {group,part} from './models.js?v=0.1560.0-dev';
+import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
+import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.1517.0-dev&npc=1';
 
 // v0.98 crowd view. Agents (greybox.js d.crowd) are pure functions of time; this draws them in two tiers:
 //  - near (< NEAR, hysteresis): each agent's own baked Joelbot-style robot (plaza-guests.js guest), costumed, with
@@ -440,7 +440,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   // Use the real visitors for both returns. Warm their rigs behind the
   // existing gate doubles, including when the fight ends far from the shops.
   const returning=agents.filter(x=>x.a.shelter).sort((a,b)=>a.a.shelter.leave-b.a.shelter.leave);
-  return (time,camera,hideSlides=false,raftGuest)=>{
+  return (time,camera,hideSlides=false,raftGuest,canyonCut)=>{
     // Debug-only cost sampling: globalThis.crowdOff hides the whole crowd (tiers and rigs) for an A/B frame time.
     candidates.length=0;
     if(proxies)proxies.batch.count=0;
@@ -464,7 +464,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       const f=far[i];let x=null,shown,zone,seated;
       if(f.src){x=f.src;shown=x.a.shown();zone=x.a.zone}else{shown=f.extra.shown();zone=f.extra.zone}
       // Sheltered hub poses are inside the glass, never on the walking circuit.
-      if(zone==='hub'&&pending&&!x?.a.courtActivity)shown=true;
+      if(zone==='hub'&&pending&&(x?.a.shelter||f.extra?.shelter))shown=true;
       if(x?.a.shelter?.fromGate&&(pending||age!=null&&age<d.palmEntryGate.revealTo))shown=false;
       const featured=reveal&&x?.a.shelter&&age>=d.palmEntryGate.revealTo&&
         (x.a.shelter.fromGate?age<d.shop.slideAt:age>=d.shop.slideAt);
@@ -473,7 +473,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       const arena=shown&&x?.a.inspecting?.()&&d.works.arena413.camera;
       const inside=arena&&cx+ox>=arena.x0-2&&cx+ox<=arena.x1+2&&cz>=arena.z0-2&&cz<=arena.z1+2;
       if(!featured&&(!shown||!inside&&!zoneOk[zone](cx,cy,cz))){if(x?.rig)x.rig.spot.visible=false;if(x)x.near=false;continue}
-      const q=x?x.a.pose(time):f.extra.pose(time);
+      const q=x?x.a.pose(time):f.extra.framePose??f.extra.pose(time);
+      // Omit only the Canyon walkers, before packing any body, accessory
+      // or shadow. Readmit each side while it is behind the orbit camera.
+      const offstage=canyonCut&&zone==='canyon'&&(q.z<d.orange.pad.z?canyonCut.hideNorth:canyonCut.hideSouth);
       const dx=q.x-cx,dy=q.y+.6-cy,dz=q.z-cz,dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
       // NPC follow-up: contact helpers: the last drawn pose (cheap distance pre-filter) and when a camera last had them in view
       // (an ejected rider only climbs back onto their ring once nobody can see them).
@@ -482,7 +485,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       // Contact, proxy and caster use the same 1.2 sphere at +.6. Both shadow
       // ranges end inside FAR. Keep the separate +.65 and +.7 tests below.
       let inView=false;
-      if(dist<FAR){
+      if(!offstage&&dist<FAR){
         S.center.set(q.x+ox,q.y+.6,q.z);
         inView=fr.intersectsSphere(S);
         if(contact&&inView)contact.seenAt=time;
@@ -530,6 +533,8 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         let dh=((q.h-x.h+Math.PI*3)%(Math.PI*2))-Math.PI;x.h+=dh*(roaming?walkTurn:turn);
         // Follow the actual flume tangent. Keep the normal turn blend on the pad.
         if(q.bank!==undefined||q.splash!==undefined||q.style)x.h=q.h;
+        // Preserve the normal route, gait, prewarm and contact clocks.
+        if(offstage){if(x.rig)x.rig.spot.visible=false;continue}
         if(x.near){
           near++;
           const r=x.rig,b=r.bot,t=time+r.seed;
@@ -649,7 +654,11 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
             if(x.a.shelter)b.body.rotation.x=0;
           }
           if(!personality&&!lounge)b.head.rotation.set(-.05+.05*Math.sin(t*.9),glance,b.head.rotation.z);
-          if(q.react){b.body.position.y=0;x.h=q.h;reactRig(b,q,x.h)}
+          if(q.restSeat&&q.react?.kind==='flinch'){
+            // The folded legs above stay on the cushion during recoil.
+            b.body.rotation.x+=.47*q.react.tilt;
+            b.head.rotation.x-=.55*q.react.tilt;
+          }else if(q.react){b.body.position.y=0;x.h=q.h;reactRig(b,q,x.h)}
           else if(b.arms?.length&&!q.swim&&!lounge)for(const arm of b.arms)arm.rotation.set(0,0,0);
           if(!q.react&&!q.ejected){
             if(lounge){
@@ -771,17 +780,20 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       // A first frame back in view can be many metres from the last draw.
       const resume=panic ? hold.panicFrame!==frame-1 : hold.panicFrame!=null;
       if(panic||resume)hold.panicFrame=panic?frame:null;
-      if(resume||q.seat!==undefined||q.react?.motion||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.fresh!==true){
+      // A cut to Photo Flight can expose a stale matrix from before a hit.
+      // Reuse the village's already sampled poses even past the slow radius.
+      if(resume||q.seat!==undefined||q.react?.motion||f.extra?.framePose||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.fresh!==true){
         const loungeBob=lounge*.034*Math.sin(time*1.6+(x?.a.ringIndex||0)*1.7);
         const bob=x?.planted&&x.cycle!==undefined
           ? .022*x.weight*Math.sin(2*Math.PI*x.cycle)**2
           : q.v ? .03*Math.abs(Math.sin(q.s*Math.PI*1.25)) : 0;
-        const heading=q.react?.motion?q.h:x?x.h:q.h;
+        const rigReaction=q.react?.motion||q.villageWalk&&q.react;
+        const heading=rigReaction?q.h:x?x.h:q.h;
         Q.setFromAxisAngle(Y,heading);if(x?.a.wavePool&&x.a.fate==='swim'){
           const wet=q.paddle??(q.swim?1:0);
           Q.multiply(tilt.setFromAxisAngle(axis,.75*wet+.16*(q.ride||0)+.16*(q.leap||0)));
         }else if(q.swim)Q.multiply(QX);
-        if(q.react?.motion){const [pitch,roll]=reactionLean(q,heading);Q.multiply(tilt.setFromAxisAngle(axis,pitch));Q.multiply(tilt.setFromAxisAngle(forward,roll))}
+        if(rigReaction){const [pitch,roll]=reactionLean(q,heading);Q.multiply(tilt.setFromAxisAngle(axis,pitch));Q.multiply(tilt.setFromAxisAngle(forward,roll))}
         else if(q.fall){const rel=q.fallYaw-heading,k=1.42*q.fall;Q.multiply(tilt.setFromAxisAngle(axis,Math.cos(rel)*k));Q.multiply(tilt.setFromAxisAngle(forward,-Math.sin(rel)*k))}
         if(q.seat!==undefined){
           Q.multiply(tilt.setFromAxisAngle(axis,.38*(q.stroke||0)-.14*q.seat));
@@ -791,13 +803,13 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         if(q.care&&!q.react)Q.multiply(tilt.setFromAxisAngle(axis,.12*q.care));
         if(panic)Q.multiply(tilt.setFromAxisAngle(axis,.28*(q.flee?q.v:0)+(seated?.28:.47)*q.duck-.26*q.flinch));
         else if(q.run||x?.a.personality?.jog&&!q.react&&!q.returning)Q.multiply(tilt.setFromAxisAngle(axis,.11*Math.min(1,q.v)));
-        if(q.react&&!q.react.motion&&q.react.tilt)
-          Q.multiply(tilt.setFromAxisAngle(q.react.kind==='brush'?forward:axis,q.react.tilt));
+        if(q.react&&!rigReaction&&q.react.tilt)
+          Q.multiply(tilt.setFromAxisAngle(q.react.kind==='brush'?forward:axis,q.react.tilt*(q.tiltScale??1)));
         const scale=q.restSeat||q.seat!==undefined||fold||q.sit?size.set(1,1-.28*seat,1):seated?SEAT:ONE;
         // Retain the junior's wider head-to-height ratio in the two shared batches.
         const junior=x?x.kid:f.extra.kid;
         if(junior)size.set(.915,scale.y*.83,.875);
-        M.compose(P.set(q.x,q.y+(q.react?.motion?reactionRootY(q.react):bob+(q.skip||0)+loungeBob+.105*fold)+seatRest*(q.seatH-.34||0),q.z),Q,junior?size:scale);hold.fresh=true;hold.matrixRev=(hold.matrixRev||0)+1;
+        M.compose(P.set(q.x,q.y+(rigReaction?reactionRootY(q.react):bob+(q.skip||0)+loungeBob+.105*fold)+seatRest*(q.seatH-.34||0),q.z),Q,junior?size:scale);hold.fresh=true;hold.matrixRev=(hold.matrixRev||0)+1;
       }
       const stride=x?.planted&&x.cycle!==undefined?x.weight*(q.flee?Math.cos:Math.sin)(2*Math.PI*x.cycle):
         q.v?Math.sin(q.s*Math.PI*1.25)*q.v:

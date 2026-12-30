@@ -1,6 +1,6 @@
 // Private Dev → Performance → Benchmarks → Wave Pool walls. Only loaded on Run.
 import {Vector4,PCFSoftShadowMap} from './vendor/three.module.min.js';
-import {bindOverlook} from './wave-retaining-walls.js?v=0.1329.0-dev';
+import {bindOverlook} from './wave-retaining-walls.js?v=0.1484.0-dev';
 
 const orders=['ABBA','BAAB'],windowMs=2000,warmMs=350;
 const now=()=>performance.now(),round=x=>Math.round(x*1000)/1000;

@@ -1,11 +1,89 @@
 // The service deck is local to the chase station. One fixed-step clock
 // drives the live marker, fracture, spray, ice front and camera cuts.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ring,bake} from './models.js?v=0.1314.0-dev';
+import {group,part,box,rod,ring,bake} from './models.js?v=0.1560.0-dev';
+import {rimeFront,rimeMap,rimeCoat,rimeClumps} from './crawler-rime.js?v=0.1452.0-dev';
+import {coolantJet} from './coolant-jet.js?v=0.1455.0-dev';
 
 const {sin,cos,PI}=Math,tau=2*PI;
 const smooth=t=>T.MathUtils.smoothstep(t,0,1);
 const steel=0x2b4056,edge=0x788ea1,pale=0xcce5e0,blue=0x107ec6,ice=0x58e6ff,gold=0xffbf28;
+// A split crystal and crust, cut inside the original unit octahedron.
+// The existing matrices still control the entire footprint and growth.
+function groundIce(count){
+  const positions=[],faces=[];
+  function shard(base,shoulder,tip,root,white){
+    for(let i=0;i<base.length;i++){
+      const j=(i+1)%base.length,a=base[i],b=base[j],c=shoulder[i],d=shoulder[j];
+      // Unwrap one side at a time. Signed distance across the side puts
+      // frost on real ridges without outlining the triangulation.
+      const tangent=new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a)).normalize();
+      function vertex(p,side){
+        positions.push(...p);
+        faces.push(.155*(p[0]*tangent.x+p[2]*tangent.z)+.31*i,.36*p[1],side,white);
+      }
+      vertex(a,-1);vertex(b,1);vertex(root,0);
+      vertex(a,-1);vertex(c,-1);vertex(b,1);
+      vertex(b,1);vertex(c,-1);vertex(d,1);
+      vertex(c,-1);vertex(tip,0);vertex(d,1);
+    }
+  }
+  shard([[.08,0,.08],[-.09,0,.57],[-.55,0,.32],[-1,0,0],[-.42,0,-.47],[.12,0,-.39]],
+    [[.04,.77,.05],[-.03,.69,.18],[-.23,.58,.11],[-.27,.71,0],[-.22,.56,-.17],[.03,.82,-.11]],
+    [0,1,0],[0,-1,0],0);
+  shard([[1,0,0],[.38,0,.47],[.03,0,.02],[.4,0,-.45]],
+    [[.56,.42,0],[.39,.4,.14],[.25,.36,0],[.39,.47,-.11]],
+    [.39,.59,.02],[.31,-.59,0],.08);
+  shard([[.39,0,.49],[0,0,1],[-.32,0,.58],[0,0,.16]],
+    [[.19,.28,.49],[.04,.31,.63],[-.15,.38,.44],[-.05,.19,.32]],
+    [.01,.48,.49],[0,-.45,.47],.14);
+  shard([[.3,0,-.58],[0,0,-.21],[-.39,0,-.46],[0,0,-1]],
+    [[.14,.25,-.54],[.02,.17,-.36],[-.17,.31,-.48],[0,.21,-.71]],
+    [-.04,.42,-.51],[0,-.36,-.55],.16);
+
+  // Small intergrown grains break up the seams and the heavy lower rim.
+  for(const [x,y,z,r] of [[.28,.12,.38,.19],[.25,.24,.32,.11],[-.43,.12,.29,.15],
+    [-.58,.1,.19,.1],[-.29,.18,-.4,.12],[.27,.13,-.38,.17],[.39,.16,-.32,.1]]){
+    const ring=[[x+r,y,z],[x,y,z+r],[x-r,y,z],[x,y,z-r]];
+    for(let i=0;i<4;i++){
+      const a=ring[i],b=ring[(i+1)%4];
+      for(const p of [a,[x,y+r*.68,z],b,b,[x,y-r,z],a]){
+        positions.push(...p);
+        faces.push(.17*(p[0]+p[2]),.34*p[1],0,.48);
+      }
+    }
+  }
+  const geometry=new T.BufferGeometry(),turns=[];
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('iceFace',new T.Float32BufferAttribute(faces,4));
+  geometry.computeVertexNormals();
+  // Quarter turns preserve the diamond clearance, even on tilted instances.
+  for(let i=0;i<count;i++){
+    const a=(i%4)*PI/2;
+    turns.push(Math.round(cos(a)),Math.round(sin(a)),i*.37%1,i*.61%1);
+  }
+  geometry.setAttribute('iceTurn',new T.InstancedBufferAttribute(new Float32Array(turns),4));
+  // Flat Phong derives the rotated face normal from view-space derivatives.
+  const mat=new T.MeshPhongMaterial({flatShading:true,shininess:72,specular:0x303843});
+  mat.customProgramCacheKey=()=>'bay-ground-ice-1';
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.iceTile={value:rimeMap()};
+    shader.vertexShader='attribute vec4 iceFace,iceTurn; varying vec4 iceAt;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      transformed.xz=position.xz*iceTurn.x+vec2(-position.z,position.x)*iceTurn.y;
+      iceAt=vec4(iceFace.xy+iceTurn.zw,iceFace.zw);`);
+    shader.fragmentShader='uniform sampler2D iceTile; varying vec4 iceAt;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 field=texture2D(iceTile,iceAt.xy).rgb;
+      float grain=texture2D(iceTile,iceAt.xy*2.1+.31).g;
+      float rim=smoothstep(.63,.99,abs(iceAt.z));
+      float crust=smoothstep(.54,1.06,.52*field.b+.47*field.g+.46*grain+.43*rim+iceAt.w);
+      vec3 blueIce=mix(vec3(.055,.17,.34),vec3(.28,.58,.77),field.b);
+      diffuseColor.rgb=mix(blueIce,vec3(.79,.88,.96),crust);
+      float glint=smoothstep(.8,.96,max(grain,field.g))+.32*rim*field.r;
+      totalEmissiveRadiance+=vec3(.009,.022,.036)+vec3(.096,.11,.13)*crust+vec3(.39,.46,.52)*glint;`);
+  };
+  return new T.InstancedMesh(geometry,mat,count);
+}
+
 export function serviceBay(parent,c,sign,custom=null){
   const f=c.end,b=c.boss,h=c.pad.h,line=c.exitZ;
   const deck=group(parent,c.pad.x,h,line),trim=group(deck);
@@ -93,59 +171,26 @@ export function serviceBay(parent,c,sign,custom=null){
     const a=j*PI/2,m=decal(new T.PlaneGeometry(.4,.079),0xffedc9,1,.014);
     m.position.x=cos(a)*1.34;m.position.z=sin(a)*1.34;m.rotation.z=-a;
   }
-  const mist=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),
-    new T.MeshBasicMaterial({color:0xc6ffff,transparent:true,opacity:.22,depthWrite:false}),48);
-  const drops=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshPhongMaterial({color:ice,emissive:0x146ba4}),83);
-  const facets=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshPhongMaterial({color:0xabedff,flatShading:true}),80);
-  for(const m of [mist,drops,facets]){m.frustumCulled=false;parent.add(m)}
+  const jet=coolantJet(parent);
+  // Missed-slam chips and the three flecks of the final tap.
+  const drops=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshPhongMaterial({color:ice,emissive:0x146ba4}),16);
+  const facets=groundIce(80);
+  for(const m of [drops,facets]){m.frustumCulled=false;parent.add(m)}
   const dot=new T.Object3D();
   function put(m,x,y,z,w,l,d,rx,rz){
     dot.position.set(x,y,z);dot.scale.set(w,l,d);dot.rotation.set(rx,0,rz);
     dot.updateMatrix();m.setMatrixAt(m.count++,dot.matrix);
   }
-  function spray(t){
-    for(let i=0;i<82;i++){
-      const delay=i*.02,u=(t-delay)/(.6+.05*(i%7));if(u<0||u>1)continue;
-      const a=i*2.4,s=sin(u*PI),w=.139*s*(1+.43*cos(a)),q=.27+1.49*u;
-      const x=f.pipeX+(b.x-f.pipeX)*u+cos(a)*q,z=f.pipeZ+(b.z+1.45-f.pipeZ)*u+sin(a)*q;
-      const y=h+.23+u*(2.3+1.14*cos(i*7))+s*(1.87+.83*sin(i*3));
-      put(drops,x,y,z,w,w*4.6,w,-1.3+1.25*cos(u*PI),.33*cos(a));
-      if(i%2===0)put(mist,x,y,z,s*.93,s*.84,s*1.03,0,0);
-    }
-  }
-  const frost={value:-1};
-  // Clone only this actor's finishes, including the fallback. Preserve
-  // independent visor shader and avoid recolouring the two drums.
-  const seen=new WeakSet();
+  // Frost on the actor itself lives in crawler-rime.js. Coat the loading
+  // fallback too, but only seat crystal clumps on the finished rig.
+  const frost={value:-1},seen=new WeakSet();
+  let clumps=null;
+  rimeMap();
   function coat(rig){
     if(!rig||seen.has(rig))return;
     seen.add(rig);
-    const copies=new Map();
-    rig.traverse(m=>{
-      if(!m.isMesh||m.name==='Glass'||m.name==='Boss chase visor'||m.material.map||m.material.isMeshBasicMaterial)return;
-      let mat=copies.get(m.material);
-      if(!mat){
-        mat=m.material.clone();copies.set(m.material,mat);
-        mat.customProgramCacheKey=()=>'chase-rime-1';
-        mat.onBeforeCompile=shader=>{
-          shader.uniforms.front=frost;
-          shader.vertexShader='varying vec3 posIce;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-            '#include <begin_vertex>\nposIce=(modelMatrix*vec4(position,1.)).xyz;');
-          shader.fragmentShader='varying vec3 posIce;uniform float front;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-            #include <color_fragment>
-            if(front>=0.){
-              vec3 v=posIce*vec3(4.1,5.4,3.9);
-              float h=sin(v.x+sin(v.z))+sin(v.y+v.z)+.28*sin(5.*v.x+3.*v.y);
-              float edge=posIce.y+.22*h-front;
-              float rim=1.-smoothstep(.0,.12,abs(edge));
-              vec3 iceTint=mix(vec3(.025,.45,.98),vec3(.61,1.,1.),.46+.19*h);
-              diffuseColor.rgb=mix(diffuseColor.rgb,iceTint,.85*(1.-smoothstep(-.32,.14,edge)))+.32*rim;
-            }
-          `);
-        };
-      }
-      m.material=mat;
-    });
+    const parts=rimeCoat(rig,frost);
+    if(rig.name==='Crawler asset')clumps=rimeClumps(parts,parent);
   }
   return (root,backup)=>{
     const t=f.time,final=c.state==='freeze'||c.state==='frozen';
@@ -167,11 +212,12 @@ export function serviceBay(parent,c,sign,custom=null){
       if(t>=f.lock)disc.material.opacity=.64*(1-smooth((t-f.lock)/.29));
     }
     coat(root.getObjectByName('Crawler asset')||backup);
-    // v0.415: the campaign arena floor is at y20; the demo pad (h .24) keeps its exact front.
-    frost.value=final?(h>1?h:0)+9*smooth((t-.45)/5.1):-1;
-    mist.count=drops.count=facets.count=0;
+    // Same clock as before. The front now travels along the body, so floor height no longer matters.
+    frost.value=final?rimeFront(t):-1;
+    clumps?.place(frost.value);
+    drops.count=facets.count=0;
+    jet.update(final?t:-1,f,b,h);
     if(final){
-      if(t<2.7)spray(t);
       // Small glint and three loose ice flecks on the harmless tap.
       if(t>=5.09&&t<5.44){
         const dt=t-5.09;
@@ -185,11 +231,6 @@ export function serviceBay(parent,c,sign,custom=null){
         const z=port?f.pipeZ+.88*sin(a):b.z+2.06*sin(a);
         put(facets,x,h+.13,z,w,w*(port?1.9:3.92),w,.42*sin(a),-.36*cos(a));
       }
-      for(const a of c.arms)for(let i=0;i<10;i++){
-        const u=i*2.4,r=i<5?.49:.55;
-        const elbow=i<5,w=.14*smooth((t-(elbow?2.46:3.6)-.087*i)/.62);
-        if(w>0)put(facets,b.x+(elbow?a.ex:a.x)+cos(u)*r,h+(elbow?a.ey:a.y)-.18,b.z+(elbow?a.ez:a.z)+sin(u)*r,w,w*(2.2+.74*sin(i)),w,.27*sin(u),-.29*cos(u));
-      }
     }else if(c.state==='slam'&&f.struck){
       const u=(t-f.lock)/.45;
       if(u<1)for(let i=0;i<16;i++){
@@ -198,7 +239,7 @@ export function serviceBay(parent,c,sign,custom=null){
       }
     }
     drops.material.color.setHex(final?ice:gold);
-    for(const m of [mist,drops,facets]){
+    for(const m of [drops,facets]){
       m.visible=m.count>0;if(m.visible)m.instanceMatrix.needsUpdate=true;
     }
   };
@@ -227,10 +268,10 @@ export function bayCamera(camera,c,p){
       const u=(t-1.37)/1.15,tall=1+.17*(portrait-1);
       shot(point(-1.42+.07*u,1.90-.09*u,6.30+.08*u),point(-.56,.83,7.74),1,tall);
     }else if(c.pad.works&&t<3.79){
-      // Same side of the line, low and wide: he backs away at right as the claw climbs over him.
-      // A tall screen steps back along the open floor instead of scaling the low ray through the deck.
-      const u=smooth((t-2.52)/1.27),tall=Math.min(1,(portrait-1)/1.2);
-      shot(point(-7.6+.6*u-2.5*tall,1.45-.25*u,8.9-.4*tall),point(-.3,2.95+.25*u,4.9+.4*u+.4*tall),1,1);
+      // Leave room above the raised hook and below Joelbot's boots on the same low push-in.
+      // On narrow screens look farther left to catch the start of the lift.
+      const u=smooth((t-2.52)/1.27),tall=Math.min(1,(portrait-1)/.65);
+      shot(point(-9.85+.45*u-1.6*tall,1.45-.25*u,10.2),point(-.3,3.65+.2*u,4.6+.35*u-1.2*tall),1,1);
     }
     else if(t<2.52)shot(point(.08,1.16,5.14+.51*(t-1.37)),point(-.65,.82,7.65));
     else if(t<3.79)shot(point(-2.78,.71,13.24),point(-.78,4.14,3.28));

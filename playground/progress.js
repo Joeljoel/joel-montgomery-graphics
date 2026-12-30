@@ -5,7 +5,7 @@ function parkProgress(d,stops,seen){
   const key='joelbot.splash.v1';
   const flags=['installed','connected','power','water','fuse','pressure','combined','opened','visitedCanyon','sluice','catwalk','skyValve','staffOpen','canopy','downhill','skyDone','ferryFlow','liftFlow','pierOpen','court'];
   const items=[...d.coins,...d.tokens];
-  let current=stops[0],last='',elapsed=0,available=true;
+  let abilityRun=null,current=stops[0],last='',elapsed=0,available=true;
   function snapshot(){
     return JSON.stringify({
       stop:current.id,flags:flags.filter(k=>d[k]),circuit:d.circuit,
@@ -13,15 +13,14 @@ function parkProgress(d,stops,seen){
     });
   }
   function save(){
-    if(!available)return;
+    if(!available||abilityRun)return;
     const data=snapshot();
     if(data===last)return;
     try{localStorage.setItem(key,data);last=data}
     catch{available=false}
   }
-  function load(){
-    let raw;
-    try{raw=localStorage.getItem(key)}catch{available=false;return}
+  function load(raw){
+    if(raw===undefined)try{raw=localStorage.getItem(key)}catch{available=false;return}
     if(!raw){last=snapshot();return}
     let state;
     try{state=JSON.parse(raw)}catch{return}
@@ -66,6 +65,12 @@ function parkProgress(d,stops,seen){
   }
   return {
     load,save,tick,mark,
+    // The legacy demo has its own autosave, separate from Jump to.
+    testAbility(){abilityRun??=snapshot()},
+    resumeAbility(){
+      if(!abilityRun)return;
+      d.clear();load(abilityRun);abilityRun=null;
+    },
     get label(){return current.name+(available?'':' · Session only')},
     respawn(p){Object.assign(p,current.spawn);d.across=current.id==='canyon'},
     restart(){

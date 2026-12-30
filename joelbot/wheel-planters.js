@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1314.0-dev';
-import {ROCK,rockPart} from './splash-sandstone.js?v=0.1314.0-dev';
+import {part} from './models.js?v=0.1560.0-dev';
+import {ROCK,rockPart} from './splash-sandstone.js?v=0.1513.0-dev';
 
 // The two shaded planting beds on the Sun Wheel plaza. One module, placed
 // twice. Every solid part joins the plaza's existing one-draw bake; planting

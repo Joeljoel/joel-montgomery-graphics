@@ -118,8 +118,15 @@ function platter(parent,s){
   const m=g.mesh(parent,'Cue vinyl');m.position.set(x,0,1.02);return m;
 }
 
-export function discJockey(parent,club){
+export function discJockey(parent,club,contact){
   const base=joint(parent,'DJ',0,club.stage,club.dj);
+  // Only the friendly DJ uses guest contact. Leave the combat chest,
+  // final blow, reboot and deck controls entirely with the club.
+  const [x,z]=club.site.point(0,club.dj);
+  const post={x,z,y:club.floor+club.stage+.74,h:club.site.angle,fixture:'DJ',contactHeight:1.84};
+  const host={zone:'club',role:'host',anchored:true,pose:()=>post,
+    shown:()=>club.clear&&club.buried&&!club.ride&&club.cheer>=club.finale.friendly};
+  contact?.register(host);
   const booth=makeBatch();
   booth.box(ink,0,.357,1.02,3.87,.701,1.23,.124);
   booth.box(steel,0,.632,1.02,3.985,.201,1.291,.089);
@@ -202,7 +209,7 @@ export function discJockey(parent,club){
     for(const k of [0,1])j.box(i%2?ice:gold,0,0,0,.246,.064,.063,.012,[0,0,k*Math.PI/2]);
     j.mesh(sparks,'Star').position.set(.792*Math.sin(a),.112*Math.sin(a*2),.792*Math.cos(a));
   }
-  return (beat,t,press,wind,punch)=>{
+  return (beat,t,press,wind,punch,time)=>{
     const win=club.clear,stun=club.vulnerable?ease((beat-63)*3):0;
     panel();
     const age=club.cheer+1e-9,show=club.mode==='finale',shock=zap(show?age:-1);
@@ -230,6 +237,13 @@ export function discJockey(parent,club){
         .112*sag+.14*jerk+happy*body.rotation.z);
       head.rotation.set(.276*sag+.19*shake+happy*head.rotation.x,.16*jerk+happy*head.rotation.y,
         -.16*sag-.25*shake+happy*head.rotation.z);
+    }
+    const r=host.contact?.react&&host.pose(time).react;
+    if(r){
+      const k=Math.min(1,r.stagger);
+      body.rotation.x+=.47*r.tilt;
+      head.rotation.x+=.24*k;
+      head.rotation.z+=r.side*.14*k;
     }
     body.updateMatrix();
     // No lit pixels during the blackout. The two catches progressively

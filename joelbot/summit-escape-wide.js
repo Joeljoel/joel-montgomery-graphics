@@ -14,10 +14,15 @@ globalThis.createSummitEscape=(w,sound,cue=(id,fallback)=>{if(fallback)sound(fal
   // Keep the apron behind the opening row after the reverse shot. Move the
   // flyover and its approach off the crest so the shadow reads across the bed.
   const entry=4.6,flyoverLead=17;
+  const [boost,runout]=A.spans.find(([,,tag])=>tag==='b');
+  const flyover=runout+13-flyoverLead;
   const moves=[
     [0,entry],[1,entry],[2,entry],[3,entry],
     [20,5], // time to land before the second west tap
     [14,-flyoverLead],[15,-flyoverLead],[16,-flyoverLead],
+    // Carry the left line through the falling pair. Keep the last coin
+    // beyond the crest so the rider still has to cut back for the inlet.
+    [21,flyover-7.5-A.coins[21].s],[22,flyover+2-A.coins[22].s],
     [24,6],[25,6],[26,6] // allow a turn right after the B crest
   ].map(([i,delta])=>[A.coins[i],A.coins[i].s,delta]);
   // Absolute stations prevent retry drift. Ordinary reboarding uses the old line.
@@ -27,7 +32,6 @@ globalThis.createSummitEscape=(w,sound,cue=(id,fallback)=>{if(fallback)sound(fal
   const [,netEnd]=A.spans.find(([,,tag])=>tag==='n');
   // Clear the wall on the first high coin. Leave the landing and second hop open.
   const west=A.coins.find(c=>c.summit===A.leg&&c.high&&c.s>netEnd);
-  const [boost,runout]=A.spans.find(([,,tag])=>tag==='b');
   const crest=B.spans.at(-2)[0];
   const left=-1,middle=0,right=1;
   const station=(id,course,s,lanes,fall=0)=>({id,leg:course.leg,s,lanes,fall});
@@ -37,7 +41,7 @@ globalThis.createSummitEscape=(w,sound,cue=(id,fallback)=>{if(fallback)sound(fal
     station('west',A,west.s,[left,middle,right]),
     station('jets',A,boost+33,[right]),
     // Finish the centre row, dodge left onto the next row, then centre for the bowl.
-    station('flyover',A,runout+13-flyoverLead,[middle,right],39),
+    station('flyover',A,flyover,[middle,right],39),
     station('inlet',A,A.length-16,[left,right]),
     station('summit',B,crest-17,[left,middle,right]),
     station('descent',B,B.length-57,[left]),

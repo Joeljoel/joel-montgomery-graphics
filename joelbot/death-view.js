@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=0.815.0-dev';
+import {clearArm,freePivot,lensRadius} from './camera-boom.js?v=0.1424.0-dev';
 // Renderer half of the death screen: an authored collapse with sprung limbs, and the push-in.
 // Both run on `s.death.t`, the presentation's own clock, while the simulation stands still.
 const mix=(a,b,k)=>a+(b-a)*k;

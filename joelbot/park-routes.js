@@ -13,6 +13,7 @@ export const WATER=['canopy-dry','canopy-mid','canopy-full'];
 // Bosses whose theme changes gear mid-fight, one entry per stage.
 export const STAGES={bruiser:['bruiser','bruiser-2','bruiser-3'],crawler:['crawler','crawler-arena']};
 export const WARDEN=['summit-warden','summit-warden-arm-sweep','summit-warden-grenades','summit-warden-water-supply','summit-warden-overload'];
+export const CANYON='canyon-ride-the-long-canyon';
 export const ESCAPE='summit-escape';
 const ARENA=new Set(['wake','prowl','tobay','bay','slam','freeze','retrieve','frozen']);
 
@@ -128,7 +129,7 @@ export function readScene(d,p,info,current=null){
     const C=d.canopy,n=(C.mask&1)+(C.mask>>1&1)+(C.mask>>2&1);
     s.water=C.fill>=1?2:n?1:0;s.clears=n;
     const rides=rideNear(d,p);
-    s.warm.push(...rides);if(rides.includes('summit-ride'))s.warm.push('summit-launch','canyon-main');
+    s.warm.push(...rides);if(rides.includes('summit-ride'))s.warm.push('summit-launch',CANYON);
     if(next&&(s.region==='canopy'||s.region==='village'))s.warm.push(next,'victory');
   }
   return s;
@@ -184,7 +185,7 @@ export function createRouter(){
     if(s.escape){out.escape=s.escape;out.leg=s.leg}
     if(s.ride&&!scripted){riding=s.ride;fight=null;danger=0;return {...out,kind:'ride',track:s.ride,left:s.left}}
     if(riding){out.rideOut=riding;riding=null}
-    if(s.west){fight=null;danger=0;return {...out,kind:'explore',track:'canyon-main',region:'canyon',warm:[]}}
+    if(s.west){fight=null;danger=0;return {...out,kind:'explore',track:CANYON,region:'canyon',warm:[]}}
     if(boss){fight=null;return {...out,kind:'boss',track:theme(boss),level:s.level,cut:scripted}}
     // The gate ambush brings in Palm River's battle as it is cued and keeps it between attackers. Once it ends,
     // the ordinary fight hold below takes over from zero.

@@ -172,15 +172,15 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
   // Closed equipment bays with load-bearing tops. The two high gaps on
   // the east route are short enough for ordinary running jumps.
   const gantry=[
-    [-32.15,-145.25,9,8.7,1.16],  // low service gallery
+    [-34.05,-145.25,5.2,8.7,1.16],  // low service gallery
     [-5.55,-138.2,4.4,4.6,1.12],
     [1.65,-138.65,5.45,4.8,2.31],
     [8.57,-139.18,5.3,4.65,3.48],
-    [8.63,-148.13,9.32,8.64,3.48]
+    [10.25,-148.13,6.08,8.64,3.48]
   ].map(([x,z,w,d,h])=>solid(x,z,w,d,T3,h));
-  // Leave a running lane between each glass and the cannon-facing edge.
-  // The east jump still lands clear of the south collar on the centre line.
-  const joints=[[-30.85,-145.2,gantry[0]], [6.95,-147.46,gantry[4]]].map(([x,z,deck],id)=>{
+  // Centre the exposed runs on F3 (x -33) and the last hop (x 8.57).
+  // Keep 3.20 / 2.98 m from glass axis to gun-side lip, with cover behind.
+  const joints=[[-34.65,-144.65,gantry[0]], [10.19,-147.26,gantry[4]]].map(([x,z,deck],id)=>{
     const half=1.98,r=.58,y=deck.h+.95,body=solid(x,z,r*2,half*2,deck.h,y+r-deck.h);
     const ends=[-1,1].map(k=>solid(x,z+k*(half+.24),1.42,.48,deck.h,1.66));
     return {id,x,y,z,r,half,body,ends,dead:false,t:0,deck};
@@ -229,7 +229,7 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     {x:F4.x-O,y:TOP,z:F4.z1-1.9,face:Math.PI}];
   // Pump 2 is the park's durable full-river milestone, including legacy saves.
   // Wheel speed eases up from zero on load, even when the river is already full.
-  const testing=()=>d.parkSave.testing==='orange';
+  const testing=()=>d.parkSave.testing==='orange'&&!d.completion.done;
   const enabled=()=>testing()||d.pumps===2&&d.canopy.open&&d.canopy.fill===1;
   let checkpoint=false;
   const w=d.summitAscent={pilot:true,d,cannons,mouth,covers,floats,pool:C.pool,current,gantry,joints,boss,buoys:[],grenades:[],bursts:[],mark:null,strikes:[],target:null,shots:[],reached:0,clock:0,cleared:false,clearT:0,log:[],
@@ -854,7 +854,10 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
   // The breaker. Use reaches for its button through the park's own press; a spin or a pulse on it counts at once.
   function throwBreaker(q=breaker){
     if(q.on||!q.ready)return false;
-    q.on=true;q.t=0;w.buoys=[];w.lanes=null;laneTurn=0;throwIn=.18;
+    q.on=true;q.t=0;w.buoys=[];w.lanes=null;laneTurn=0;
+    // Let the F4 hinge lead the first draw. Release just after docking,
+    // while a runner still has to pick a side. Subsequent throws keep time.
+    throwIn=q===upper?.5:.18;
     sound('plug');sound('boost');
     note(q===upper?'gantry breaker on':'breaker on');return true;
   }
@@ -1025,13 +1028,13 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
   const atUpper=p=>upper.ready&&!upper.on&&Math.abs(p.y-T3)<.25&&Math.hypot(p.x-upper.x,p.z-upper.z)<2.4;
   w.offer=p=>{
     if(!enabled()||d.buttonPress)return null;
-    if(atBreaker(p))return {action:'use',label:'Lower the stairs',ready:true,anchor:{x:breaker.x,y:T1,z:breaker.z,promptLift:1.9},rest:''};
-    if(atValve(p))return {action:'use',label:'',ready:true,anchor:{x:valveBody.x+.87*uValve,y:valve.y,z:valveBody.z+.87*vValve,promptLift:1.18},rest:''};
-    if(atUpper(p))return {action:'use',label:'',ready:true,anchor:{x:upper.x,y:T3,z:upper.z,promptLift:1.9},rest:''};
+    if(atBreaker(p))return {action:'use',label:'Lower the stairs',ready:true,anchor:{x:breaker.x,y:T1,z:breaker.z,promptLift:1.9}};
+    if(atValve(p))return {action:'use',label:'',ready:true,anchor:{x:valveBody.x+.87*uValve,y:valve.y,z:valveBody.z+.87*vValve,promptLift:1.18}};
+    if(atUpper(p))return {action:'use',label:'',ready:true,anchor:{x:upper.x,y:T3,z:upper.z,promptLift:1.9}};
     if((!w.deck&&!flankLive())||kit.cast)return null;
-    if(kit.held)return {action:'use',label:'Throw',ready:true,anchor:{x:p.x,y:p.y,z:p.z,promptLift:1.75},rest:''};
+    if(kit.held)return {action:'use',label:'Throw',ready:true,anchor:{x:p.x,y:p.y,z:p.z,promptLift:1.75}};
     const q=nearRound(p);
-    return q?{action:'use',label:'Take water grenade',ready:true,anchor:{x:O+q.x,y:q.y,z:q.z,promptLift:1.2},rest:''}:null;
+    return q?{action:'use',label:'Take water grenade',ready:true,anchor:{x:O+q.x,y:q.y,z:q.z,promptLift:1.2}}:null;
   };
   w.use=p=>{
     if(w.offer(p)?.action!=='use'){
@@ -1158,8 +1161,9 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     }
     for(const e of crew)if(e.c===c&&e.dead&&!e.beaten&&e.trigger(p))e.arrive();
     if(c.id===1||c.act.done){w.vent=null;return}
+    const pocket=c===swivelDeck?tankCover(c,p,x):undefined,aloft=env.airborne&&pocket===undefined;
     if(!w.vent){
-      if(Math.hypot(x-c.mat.x,p.z-c.mat.z)<1.58||env.airborne)return;
+      if(Math.hypot(x-c.mat.x,p.z-c.mat.z)<1.58||aloft)return;
       // Vents are bolted into the dry floors, never into open water.
       if(c===river&&x>C.x0&&x<C.x1&&!d.aboard(p,pier))return;
       if((c.wait-=dt)>0||env.protection>0)return;
@@ -1169,9 +1173,9 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     const v=w.vent;
     v.t+=dt;
     if(v.t<=v.track){
-      if(env.airborne||c===river&&x>C.x0&&x<C.x1&&!d.aboard(p,pier))return;
+      if(aloft||c===river&&x>C.x0&&x<C.x1&&!d.aboard(p,pier))return;
       v.x=x;v.z=p.z;
-      v.y=p.y;
+      v.y=env.airborne?pocket:p.y;
     }else if(!v.fixed){
       v.fixed=true;
       cue('column','jet');note('vent locked '+c.id);
@@ -1308,7 +1312,7 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     }
     settle();rooftop.restore(false);
   };
-  const baseReset=d.reset,baseStart=d.placeTestStart,baseTask=lay.task;
+  const baseReset=d.reset,baseStart=d.placeTestStart;
   d.reset=function(p,active,clubRetry){
     baseReset.call(this,p,active,clubRetry);
     if(active&&!clubRetry&&w.ownsRetry){
@@ -1319,17 +1323,16 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
   // Keep bearings but drop the objective pin throughout the playable
   // climb. Local controls are supplied independently by w.offer.
   const ascending=p=>!w.cleared&&p.z<=lay.flights[0].z0&&p.y>=RIDGE-.6&&lay.within(p.x-O,p.z)&&!riding(p);
-  lay.task=p=>ascending(p)?['Summit Warden',null]:baseTask(p);
 
   const [,,,,,,east,west,,pier]=lay.tiers;
   const baseGoal=d.majorObjective;let goal=null;
   d.majorObjective=(p,previous)=>{
     const x=p.x-O;
     if(d.sliding||p.y<RIDGE-.6||!lay.within(x,p.z)||riding(p))return baseGoal.call(d,p,previous);
-    const next=w.cleared?['Summit · Ride the slide',{x:O+lay.start[0],y:TOP,z:lay.start[1]}]:lay.task(p);
-    if(!next?.[1])return null;
-    // Keep one object per target so the compass only announces a real change.
-    if(goal?.label!==next[0]||goal.anchor.x!==next[1].x||goal.anchor.z!==next[1].z)goal={label:next[0],anchor:next[1]};
+    if(ascending(p))return null;
+    const anchor=w.cleared?{x:O+lay.start[0],y:TOP,z:lay.start[1]}:lay.climbAnchor(p);
+    if(!anchor)return null;
+    if(!goal||goal.anchor.x!==anchor.x||goal.anchor.z!==anchor.z||goal.anchor.y!==anchor.y)goal={anchor};
     return goal;
   };
 
@@ -1545,6 +1548,18 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     const k=1-upperBody/Math.hypot(dx,dy,dz);
     return k>0&&upperTrace(c,m,k*dx,k*dy,k*dz)!==null;
   }
+  // The swivel holds fire at a runner hidden behind an intact glass. Hops
+  // there must not stall the vent too. Return the floor under that pocket,
+  // judged at standing height. The gun side and open jumps never count.
+  function tankCover(c,p,x){
+    const j=joints.find(q=>!q.dead&&Math.abs(p.z-q.z)<q.half+1&&(x-q.x)*Math.sign(q.x-c.x)>q.r);
+    if(!j||!c.muzzle)return;
+    // Project the boots onto the same footprint that catches a landing.
+    // A hop at the lip must not drop the warning to the terrace below.
+    const foot={x:p.x,y:j.deck.h,z:p.z,vy:0};
+    if(!d.aboard(foot,j.deck))foot.y=T3;
+    if(p.y>foot.y-.2&&swivelObscured(c,foot,x))return foot.y;
+  }
   function train(c,p,x,dt){
     // Slew continuously in angle even if the player crosses behind the
     // post. The pose, sight and all pulses share the resulting exit plane.
@@ -1570,7 +1585,13 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
       const tracking=c.mode==='tell',ready=tracking||c.t>=B.rest+(weak?.42:0);
       const commit=tracking&&c.t>=B.tell&&c.aim;
       if(c===swivelDeck&&ready&&(swivelObscured(c,p,x)||commit&&c.preview?.blocked)){
-        if(tracking){go('rest');c.warn=0;c.aim=c.preview=null}
+        if(tracking){
+          // Cover spoils the aim but the pump hasn't fired. Count time
+          // tracking toward rest, leaving at least one pulse gap to settle.
+          // A clear bore still starts a full tell, even on the last feed.
+          c.mode='rest';c.t=Math.min(c.t,B.rest-B.gap);
+          c.warn=0;c.aim=c.preview=null;
+        }
         train(c,p,x,dt);return;
       }
       if(!tracking&&ready){go('tell');sound('iceTap')}
@@ -1792,6 +1813,9 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
   const SWING=w.swing={reach:11,far:13.55,elbow:5.6,armReach:3.05,armFar:3.5,west:-74*DEG,east:80*DEG,slam:92*DEG,coil:9*DEG,bar:.21,fist:.38,body:.22,
     time:{reach:1.35,turn:.95,haul:1.35,sweep:[0,2.3,2.05,1.7],stuck:.5,dazed:6.5,recover:.9}};
   SWING.inner=S.r+.04;SWING.outer=SWING.reach+.9;
+  // step stays zero from a fresh placement until the first swing. A
+  // missed striker, a return pass and the finale never replay this draw.
+  const opening=()=>!boss.hits&&!arm.step;
   const armModes=new Set(['reach','sweep','turn','haul','stuck','dazed','jam']);
   // Distance covered at time u with a speed ramp of i at the start and o at the end.
   const glide=(u,i,o)=>{u=clamp(u);let s=u<i?u*u/(2*i):u-i/2;if(u>1-o)s-=(u-1+o)**2/(2*o);return s/(1-i/2-o/2)};
@@ -1847,9 +1871,12 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     return Math.hypot(r[0]+u[0]*s-v[0]*t,r[1]+u[1]*s-v[1]*t,r[2]+u[2]*s-v[2]*t);
   }
   // Clear air between the player's body and the drawn arm. Negative is contact.
+  const limbGap=(lo,hi)=>{
+    return Math.min(gap(lo,hi,arm.s,arm.e)-SWING.bar,gap(lo,hi,arm.e,arm.w)-SWING.bar,gap(lo,hi,arm.w,arm.f)-SWING.fist)-SWING.body;
+  };
   const armGap=w.armGap=(p,x)=>{
     const lx=x-boss.x,lz=p.z-boss.z,y=p.y-TOP,lo={x:lx,y:y+.25,z:lz},hi={x:lx,y:y+1.1,z:lz};
-    return Math.min(gap(lo,hi,arm.s,arm.e)-SWING.bar,gap(lo,hi,arm.e,arm.w)-SWING.bar,gap(lo,hi,arm.w,arm.f)-SWING.fist)-SWING.body;
+    return limbGap(lo,hi);
   };
   // Physical water paths: a primary high-pressure jet travels in a
   // shallow gravity arc to one impact at the deck, and a second, smaller
@@ -1888,10 +1915,13 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     return {x:0,z:z0+(back?-1:1)*span*u,y:.09+(near?.42:.36)*4*u*(1-u),
       width:(near?.29:.31)+.32*u,rise:.17+.11*4*u*(1-u)};
   };
-  const waterGap=w.waterGap=(p,x)=>{
+  const waterGap=w.waterGap=(p,x,project=false)=>{
     const lx=x-boss.x,lz=p.z-boss.z,y=p.y-TOP,lo={x:lx,y:y+.25,z:lz},hi={x:lx,y:y+1.1,z:lz};
     const c=Math.cos(arm.a),s=Math.sin(arm.a),at=q=>({...q,x:q.x*c+q.z*s,z:q.z*c-q.x*s});
-    let best=armGap(p,x);
+    // For pass credit only, extend the body vertically through both jets.
+    // Keep the very same segment radii, splash paths and clipped sheet.
+    if(project){lo.y=-1;hi.y=arm.s.y+1}
+    let best=limbGap(lo,hi);
     const test=(profile,n)=>{let prev=at(profile(0));for(let i=1;i<=n;i++){const next=at(profile(i/n)),radius=Math.max(prev.width,prev.rise,next.width,next.rise);best=Math.min(best,gap(lo,hi,prev,next)-radius-SWING.body);prev=next;}};
     test(u=>w.waterProfile(u),6);test(u=>w.waterProfile(u,true),4);
     for(const near of [false,true])for(const back of [false,true])test(u=>w.sprayProfile(u,near,back),3);
@@ -1900,7 +1930,7 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     const along=lx*s+lz*c,side=lx*c-lz*s,impact=arm.r-1.38,end=edgeAlong(arm.a);
     if(end>impact&&along>=impact-SWING.body&&along<=end+SWING.body){
       const f=w.backwashProfile(clamp((along-impact)/(end-impact)));
-      if(side>=f.left-SWING.body&&side<=f.right+SWING.body&&y+.25<f.height+.12&&y+1.1>0)best=Math.min(best,-.1);
+      if(side>=f.left-SWING.body&&side<=f.right+SWING.body&&(project||y+.25<f.height+.12&&y+1.1>0))best=Math.min(best,-.1);
     }
     return best;
   };
@@ -1909,7 +1939,13 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     w.splash={...at,id:(w.splash?.id??0)+1};
     if(crash)cue('arm_crash','slam');else{rooftop.hit('sweep',.38);sound('slam')}
   }
-  function swing(step){
+  let sweepX,sweepZ,repeated=false;
+  function faced(x,z){
+    if(x<wx0||x>wx1||z<Math.max(wz0,boss.z)||z>wz1||Math.hypot(x-boss.x,z-boss.z)<=SWING.inner)return false;
+    return waterGap({z,y:TOP},x,true)<=0;
+  }
+  function swing(step,x,z){
+    sweepX=x;sweepZ=z;
     Object.assign(arm,{step,dir:step===2?-1:1,from:arm.a,swept:false});mode('sweep');note('sweep '+step);
     const time=SWING.time.sweep[step]*(step===2&&last()?(arm.from-LAST.jam)/(arm.from-SWING.west):1);
     cue('sweep_0'+step,'boost',{duration:time});if(step!==3)cue('effort_01');
@@ -1952,26 +1988,47 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     if(w.vent&&(m==='haul'||w.vent.supply))roofVent(p,x,dt,env);
     if(m==='reach'){
       // Up and out to the west, down onto the floor, then a visible pull back against the swing.
-      const drop=clamp((t-.55)/.35)**2;arm.k=smooth(t/.5);arm.palm=0;
-      setArm(SWING.west-C*smooth((t-.95)/.4),6+(SWING.reach-6)*smooth((t-.3)/.55),3.6*(1-drop));
+      const first=opening(),drop=clamp((t-.55)/.35)**2;arm.k=first?1:smooth(t/.5);arm.palm=0;
+      const turn=first?(arm.from-SWING.west)*(1-smooth(t/.79)):0;
+      setArm(SWING.west+turn-C*smooth((t-.95)/.4),first?SWING.reach:6+(SWING.reach-6)*smooth((t-.3)/.55),3.6*(1-drop));
       if(was<.9&&t>=.9)thump();
       // He already committed both passes before the miss. Repeat the wind-up
       // and the full powered swing, including its jump and the actual crash.
-      if(t>=T.reach){arm.passes=0;swing(arm.retry&&!last()?3:1);arm.retry=false}
+      if(t>=T.reach){arm.passes=0;repeated=false;swing(arm.retry&&!last()?3:1,x,p.z);arm.retry=false}
     }else if(m==='sweep'){
       // In the finale the return swing keeps its learned speed but seizes part way, across the open floor.
       const n=arm.step,seize=n===2&&last(),end=n===1?SWING.east:seize?LAST.jam:n===2?SWING.west:SWING.slam,before=arm.a;
-      const u=t/(T.sweep[n]*(seize?(arm.from-end)/(arm.from-SWING.west):1));
-      setArm(arm.from+(end-arm.from)*glide(u,.25,n===3||seize?0:.15),n===3?SWING.reach+(SWING.far-SWING.reach)*smooth((u-.45)/.4):SWING.reach,0,
-        arm.dir*.04*Math.sin(Math.PI*clamp(u)));
+      const duration=T.sweep[n]*(seize?(arm.from-end)/(arm.from-SWING.west):1),u=t/duration;
+      const angle=v=>arm.from+(end-arm.from)*glide(v,.25,n===3||seize?0:.15);
+      const pose=v=>setArm(angle(v),n===3?SWING.reach+(SWING.far-SWING.reach)*smooth((v-.45)/.4):SWING.reach,0,
+        arm.dir*.04*Math.sin(Math.PI*clamp(v)));
+      const qualifying=!boss.hits&&n<3;
+      if(qualifying&&!arm.swept){
+        // Sample both motions together, roughly one body radius apart.
+        // Only the final pose below participates in damage or rendering.
+        const dx=x-sweepX,dz=p.z-sweepZ,r=Math.hypot(x-boss.x,p.z-boss.z);
+        const steps=Math.ceil((Math.hypot(dx,dz)+r*Math.abs(angle(u)-before))/SWING.body);
+        if(was<=1e-9)arm.swept=faced(sweepX,sweepZ);
+        for(let i=1;i<steps&&!arm.swept;i++){
+          const f=i/steps;
+          pose((was+dt*f)/duration);
+          arm.swept=faced(sweepX+dx*f,sweepZ+dz*f);
+        }
+        sweepX=x;sweepZ=p.z;
+        pose(u);
+        arm.swept ||= faced(x,p.z);
+      }else pose(u);
       arm.hot=true;
       for(const e of raiders)if(!e.dead&&!e.entering&&waterGap({y:TOP,z:e.z},e.x-O)<0){note('arm caught raider');env.defeat(e)}
-      // It only counts as faced if the low arm really went past the player. Standing out of reach earns nothing.
-      const lx=x-boss.x,lz=p.z-boss.z,b=Math.atan2(lx,lz),far=Math.hypot(lx,lz);
-      if((b-before)*(b-arm.a)<=0&&far>SWING.inner&&far<edgeAlong(b)+SWING.body)arm.swept=true;
+      // Preserve the original tracking for the finale and powered swing.
+      if(!qualifying){
+        const lx=x-boss.x,lz=p.z-boss.z,b=Math.atan2(lx,lz),far=Math.hypot(lx,lz);
+        if((b-before)*(b-arm.a)<=0&&far>SWING.inner&&far<edgeAlong(b)+SWING.body)arm.swept=true;
+      }
       if(waterGap(p,x)<0){
         // Thrown the way the arm is travelling.
-        arm.swept=true;const tx=Math.cos(arm.a)*arm.dir,tz=-Math.sin(arm.a)*arm.dir;
+        if(!qualifying)arm.swept=true;
+        const tx=Math.cos(arm.a)*arm.dir,tz=-Math.sin(arm.a)*arm.dir;
         hurt(env,x-tx*1.2,p.z-tz*1.2,'sweep '+n);
       }
       if(u<1)return;
@@ -1987,13 +2044,15 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
         note('supply vent locked '+(q.id+1));
       }
       if(n===3){w.crash={id:(w.crash?.id??0)+1};thump(true);rooftop.hit('crash');env.impact();mode('stuck')}
-      else if(n===2&&arm.passes===2){
+      // One missed pair costs another full reversal cycle (~6.25 s).
+      // Then commit to the crash without awarding any missed passes.
+      else if(n===2&&(arm.passes===2||repeated)){
         // The same locked vent as the climb. Mark once while the nozzle
         // is raised, leaving the entire third sweep free for a jump.
         w.vent={x,y:TOP,z:p.z,r:2.1,fixed:true,t:0,track:0,lock:1.05};
         note('haul vent locked');mode('haul');
       }
-      else{arm.next=n===1?2:1;if(n===2){arm.passes=0;note('out of reach')}mode('turn')}
+      else{arm.next=n===1?2:1;if(n===2){repeated=true;arm.passes=0;note('out of reach')}mode('turn')}
     }else if(m==='jam'){
       // The stop holds the jacket still. Two failed pulls, then a
       // sustained wrench as the jaws close and the arm comes free.
@@ -2013,14 +2072,14 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
       const recoil=!last()&&(!arm.swept||arm.step===2)?Math.sin(Math.PI*clamp(t/.88))**2:0;
       setArm(arm.from+arm.dir*C*f,SWING.reach-2.55*recoil,.45*Math.sin(Math.PI*clamp(t/.7))+1.05*recoil);
       arm.palm=Math.PI*(arm.next===2?f:1-f);
-      if(t>=T.turn)swing(arm.next);
+      if(t>=T.turn)swing(arm.next,x,p.z);
     }else if(m==='haul'){
       // The big one: heaves the fist overhead, drops it, and strains before letting go.
       const drop=clamp((t-.65)/.3)**2;arm.palm=Math.PI*(1-smooth(t/.6));
       setArm(arm.from-C*smooth(t/.9),SWING.reach,3.3*smooth(t/.5)*(1-drop));
       if(was<.75&&t>=.75)cue('effort_02');
       if(was<.95&&t>=.95)thump();
-      if(t>=T.haul){w.vent=null;swing(3)}
+      if(t>=T.haul){w.vent=null;swing(3,x,p.z)}
     }else if(m==='stuck'){
       const ring=Math.abs(Math.sin(t*13))*Math.exp(-6*t);setArm(SWING.slam-5*DEG*ring,SWING.far,.35*ring);
       if(t>=T.stuck){setArm(SWING.slam,SWING.far,0);sound('pop');mode('dazed')}
@@ -2089,7 +2148,9 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
       return;
     }
     const reply=q===w.returnTarget()&&boss.mode==='toss';
-    const side=flankLive()&&boss.mode==='flank'&&(q===port.panel||q===swivel.panel);
+    // The east throw can land while the west gauge is still staggering him.
+    const side=flankLive()&&(boss.mode==='flank'&&(q===port.panel||q===swivel.panel)||
+      boss.mode==='jolt'&&swivel.panel.dead&&q===port.panel);
     if(q.dead||!(reply||side))return;
     if(q.shoulder)rooftop.hit('relief',.72);
     else{rooftop.hit('panel'+q.id);burstAt(boss.x+q.x,TOP+q.y,boss.z+q.z,'panel',1.3)}
@@ -2394,7 +2455,7 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
   function stepBoss(p,x,dt,env){
     boss.t+=dt;boss.flash=Math.max(0,boss.flash-dt*1.8);
     const face=Math.atan2(x-boss.x,p.z-boss.z),m=boss.mode;
-    if(!armModes.has(m))stowArm(dt);
+    if(!armModes.has(m)&&!(m==='rest'&&opening()))stowArm(dt);
     if(m!=='exposed'&&m!=='hit'&&m!=='dazed'&&m!=='stuck')boss.yaw+=wrap(face-boss.yaw)*(1-Math.exp(-4*dt));
     boss.lean+=(clamp((TOP-p.y)/16)-boss.lean)*(1-Math.exp(-3*dt));
     const lead=bearing(p,x,env);
@@ -2408,14 +2469,25 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
       const yaw=Math.atan2(x-lookX,p.z-lookZ);
       env.look(port?.roof||down?yaw:bankLook(yaw,x-boss.x,p.z-boss.z),dt);
     }
-    if(m==='windup'){stepWindup();return}
+    // The grounded shutter trigger owns the handoff, even mid-draw.
+    // Released buoys finish rolling down the flight as usual.
+    if(m==='windup'&&!onTop){stepWindup();return}
     if(onTop&&ready){
-      if(m==='idle'||m==='throw'){w.fighting=true;mode('rest');return}
+      if(m==='idle'||m==='throw'||m==='windup'){w.lanes=null;w.fighting=true;mode('rest');return}
       if(waves.on){stepWave(p,x,dt,env);return}
       stepRaid(p,x,dt);
       if(armModes.has(m)){stepArm(p,x,dt,env);return}
       if(m==='flank'){stepFlank(p,x,dt,env);return}
       if(m==='recover'){if(boss.t>SWING.time.recover)mode('rest');return}
+      if(m==='rest'&&opening()){
+        // Raise the nozzle towards the moving player as the shutters
+        // descend, then peel away to the west. A retry is already sealed.
+        const draw=rooftop.start===-Infinity?1.45:2;
+        arm.k=smooth(boss.t/.72);
+        arm.from=clamp(boss.yaw,SWING.west,SWING.east);
+        setArm(arm.from,SWING.reach,1.2+2.4*smooth((boss.t-.6)/(draw-.6)));
+        if(boss.t<draw)return;
+      }
       if(m==='rest'&&boss.t>(boss.hits?.7:1)){
         if(boss.hits>waves.done&&WAVE.list[waves.done]){callWave();return}
         if(last()){
@@ -2502,7 +2574,7 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
     let yaw=null,limit=0;
     if(climbing(F2))yaw=.34;
     else if(climbing(F3))yaw=-.08;
-    else if(climbing(F4))yaw=.26;
+    else if(climbing(F4))yaw=c.open?.24*smooth((F4.z0-z)/F4.d):.26;
     // Face the moving carriage and wall. Keep the bearing stable while
     // aiming a throw, and turn towards the stair only once it is powered.
     else if(at('t1',T1)){
@@ -2531,6 +2603,11 @@ globalThis.createSummitAscent=(d,sound=()=>{},sfx={})=>{
       if(x>C.x1)limit=.32;
     }else if(at('t3',T3)){
       if(w.arrivalBuoy(p))return -.7;
+      // A real press (including a spin) can happen at rest. Look
+      // along the centre of the flight during deployment, through the
+      // same capped, manually interruptible ease as the terrace.
+      if(c.open&&c.openT<1.45&&Math.hypot(p.x-F4.x,z-F4.z0)<8)
+        return easeBearing(env.heading,Math.atan2(p.x-F4.x,z-F4.z1),.55);
       // Let the view come around on the east landing at up to ~50°/s,
       // even if the new heading is nearly opposite the launch direction.
       if(x>-7)limit=.52;

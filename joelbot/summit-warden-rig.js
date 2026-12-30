@@ -14,10 +14,11 @@
 //   side     -1, 0 or 1: which section was just hit, so he recoils away from it.
 //   coreHitAge    seconds into the wide arena's second or third confirmed strike, absent otherwise.
 //   recoil   {x,z,t} horizontal world impulse at contact and age on the hit or film clock.
+//   ramFace   front of the relief piston along the core's local Z axis.
 // Rules never read the rig. The plain stand-in shows until the model has loaded and bound, and stays if it fails.
 import * as T from './vendor/three.module.min.js';
-import {group,ball,box,rod,ring} from './models.js?v=0.1314.0-dev';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {group,ball,box,rod,ring} from './models.js?v=0.1560.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
 import {rig as bindPose} from './summit-warden-pose.js?v=0.1134.0-sweepsA';
 
 function standIn(parent){
@@ -52,9 +53,12 @@ function standIn(parent){
     if(s.ascent)arms[1].visible=!s.finale?.arm;
     arms[1].rotation.x=-2.75*raise-.2;arms[0].rotation.x=-.45+.3*slump;
     doors.forEach((m,i)=>{m.position.x=(i?1:-1)*(.26+.5*open)});
-    disc.scale.setScalar(weak?1.15+.18*Math.sin(s.time*12):1);
+    disc.scale.setScalar(weak&&!s.roof?1.15+.18*Math.sin(s.time*12):1);
     coreMat.color.setHex(off||s.ascent?0x26232a:weak&&Math.sin(s.time*14)>0?0xfff0a0:0xff8a1c);
-    segments.forEach((m,i)=>{m.visible=!!s.ascent;m.material.color.setHex(i<s.hits||off?0x30282b:s.roof&&!s.open&&!s.finale?.on?0x7896a6:weak&&Math.sin(s.time*14)>0?0xfff0a0:0xff8a1c)});
+    segments.forEach((m,i)=>{
+      m.visible=!!s.ascent;m.position.z=Math.max(.425,.015+(s.ramFace??0));
+      m.material.color.setHex(i<s.hits||off?0x30282b:s.roof?0x50dfff:weak&&Math.sin(s.time*14)>0?0xfff0a0:0xff8a1c);
+    });
     eyes.color.setHex(off?0x3a2622:0xff2f1f);
     lamps.forEach((m,i)=>m.material.color.setHex(s.panels?.[i]?.dead?0x14181c:i<s.hits?0x35e07a:0xff4a35));
   }};
@@ -166,7 +170,11 @@ function strikeRecoil(p,turntable,{x,z,t},hits){
   if(arm)t-=.075;
   const step=(a,b)=>T.MathUtils.smoothstep(t,a,b),mix=T.MathUtils.lerp;
   const middle=hits===2||hits===3;
-  const hold=arm?1-step(.23,.49):1-step(.18,.43),kick=step(0,.14)*hold;
+  // Catch a core blow high on the rams. Hold the silhouette through
+  // the fuse flash, then compress into the existing powered/dry catch.
+  // The seized arm and the final film keep their own authored strokes.
+  const hold=middle?1-step(.235,.49):arm?1-step(.23,.49):1-step(.18,.43);
+  const kick=step(0,middle ? .105 : .14)*hold;
   const trail=step(.045,.19)*(1-step(.25,.5));
   // Both core reactions start square. Suppress the canned initial twist
   // even on the first frame, so it can't lead the blow the wrong way.
@@ -175,21 +183,27 @@ function strikeRecoil(p,turntable,{x,z,t},hits){
   // folding the barrel turns the dial edge-on just as the contact trips.
   const catchRam=arm?step(.19,.48)*(1-step(.48,.8)):0;
   if(arm)p.yaw=mix(p.yaw,15+10*x*hold,step(0,.14)*(1-step(.49,.8)));
-  else p.yaw=p.yaw*(1-turn)+18*x*kick;
+  else p.yaw=p.yaw*(1-turn)+(middle?10:18)*x*kick;
   // Project the fixed blow into the turning assembly's axes. Positive
   // pitch carries the visor forward, positive roll carries it to -X.
   const c=Math.cos(p.yaw/DEG),s=Math.sin(p.yaw/DEG);
   const side=c*x-s*z,forward=s*x+c*z;
   // More travel across the deck than towards the rear shutters.
   // The pedestal stays fixed. The pose solver still fits the feed hoses.
-  const rock=(hits===4 ? .105 : middle ? .045 : .07)*kick;
-  turntable.rotation.set(rock*forward,0,-(arm ? .155 : middle ? .115 : .105)*side*kick,'YXZ');
+  const rock=(hits===4 ? .105 : middle ? .11 : .07)*kick;
+  turntable.rotation.set(rock*forward,0,-(arm ? .155 : middle ? .23 : .105)*side*kick,'YXZ');
   p.bank=p.bank*(1-turn)-(arm?16:12)*side*kick;
   // Brake the rearward stroke first, before the tanks meet the shutters.
-  const brake=middle?step(.17,.28)-step(.28,.43):0;
+  const brake=middle?step(.205,.35)-step(.35,.51):0;
   p.lean=mix(p.lean,forward*(forward<0?6:20),kick)+10*brake;
-  if(middle)p.lean+=3*(step(0,.035)-step(.035,.105));
   p.lift=mix(p.lift,.15,kick);
+  if(middle){
+    p.lean+=3*(step(0,.035)-step(.035,.105));
+    p.ramLift=.34*kick;
+    // The drained bottles lag at their lower mounts instead of being
+    // driven through the closed shutters by the extra rearward stroke.
+    p.tankLag=(.37+.085*Math.max(0,-forward))*kick;
+  }
   p.look=mix(p.look,18*side,trail);
   p.nod=mix(p.nod,-14+23*Math.max(0,forward),trail);
   if(arm){
@@ -207,7 +221,12 @@ function strikeRecoil(p,turntable,{x,z,t},hits){
   p.R.fore[1]+=.95*low*kick;
   p.R.fore[0]+=((hits===4?0:.34)*Math.max(0,side)-(dry ? 1 : .5)*low)*trail;
   p.R.fore[2]+=.34*forward*trail;
-  if(middle)p.L.upper[0]+=.12*(1-step(0,.12));
+  if(middle){
+    p.R.upper[1]+=.56*kick;
+    p.R.fore[1]+=.62*trail;
+    p.L.upper[0]+=.12*(1-step(0,.12))+.54*kick;
+    p.L.upper[2]+=.55*kick;
+  }
   p.L.fore[2]+=.46*kick;
 }
 
@@ -326,12 +345,17 @@ export function driver(model){
   const piston=new T.ExtrudeGeometry(profile,{depth:.16,bevelEnabled:false,curveSegments:6}).translate(0,0,-.156);
   const iron=new T.MeshStandardMaterial({color:0x12202b,roughness:.67,metalness:.23});
   const cold=new T.MeshStandardMaterial({color:0x81ddef,roughness:.52});
-  const burnt=new T.MeshStandardMaterial({color:0x10151c,roughness:.91});
+  const burnt=new T.MeshStandardMaterial({color:0x3b5162,roughness:.91});
   const fuse=new T.MeshStandardMaterial({color:0xff9b36,roughness:.52});
-  const hot=heatDisc.clone();
+  // One carrier for all four contacts. Leave a dark cross between them
+  // and enough room outside the faces for the gold/white strike rim.
+  const dial=group(heatMesh.parent);
+  dial.name='Warden pressure dial';dial.visible=false;
+  const seat=new T.Mesh(new T.CylinderGeometry(.395,.385,.09,32),iron);
+  seat.rotation.x=Math.PI/2;seat.position.z=-.046;dial.add(seat);
   const segments=chestQuarters(heatMesh.geometry).map(({g,x,y},i)=>{
-    const face=new T.Mesh(g,hot);
-    face.name='Warden chest segment '+(i+1);face.visible=false;heatMesh.parent.add(face);
+    const face=new T.Mesh(g,cold);face.scale.set(1.4,1.4,1);
+    face.name='Warden chest segment '+(i+1);dial.add(face);
     const back=new T.Mesh(piston,iron);back.rotation.z=-i*quarter;face.add(back);
     return {face,back,x,y};
   });
@@ -342,37 +366,36 @@ export function driver(model){
     // or a timed withdrawal shows the settled count without replaying it.
     const age=s.recoil?.t??Infinity;
     const trip=age<.36,active=!!(s.ascent&&s.roof&&(!down||trip));
+    dial.visible=active;
+    dial.position.z=Math.max(.06,.015+(s.ramFace??0));
     heatMesh.visible=!active;
     seams.visible=!!s.ascent&&!active;
     if(s.ascent){
       heatDisc.color.copy(heatPaint);
       if(down){heatDisc.emissive.setScalar(0);heatDisc.color.setHex(0x342e33)}
     }
-    // Only the actual strike window releases the contacts. Overload runs
-    // red behind the rim. A burnt contact stays down, including on retry.
-    const open=active&&s.open,overload=s.finale?.on&&s.finale.quench<2;
-    if(open)hot.emissive.setRGB(1.3,.61+.15*Math.sin(11*s.time),.085);
-    else hot.emissive.copy(heatDisc.emissive);
+    // Pressure stays blue through overload, both quenches and exposure.
+    // Red belongs to the cooling fins and amber/white to the strike rim.
+    const open=active&&s.open;
     // The outgoing quarter kicks proud, burns white to amber and drops
     // into the bezel. One dip and recovery on the surviving blue lamps.
     const step=(a,b)=>T.MathUtils.smoothstep(age,a,b);
     const surge=step(.08,.18)-step(.21,.36),dip=step(.2,.32)-step(.32,.54);
-    cold.emissive.setRGB(.025+.075*surge,.32+.29*surge,.47+.49*surge).multiplyScalar(1-.94*dip);
+    cold.emissive.setRGB(.035+.12*surge,.59+.31*surge,.92+.35*surge).multiplyScalar(1-.35*dip);
     if(trip)fuse.emissive.setRGB(1.6,1.05-.96*step(.095,.22),.6*(1-step(.065,.15)));
     const speed=open?8:s.recoil?-10:-6;
     stroke=active&&s.hits?T.MathUtils.clamp(stroke+dt*speed,0,1):0;
     // Part slightly as they come forward, so the release also reads
     // straight on. The backs still overlap the seat at full extension.
-    const lift=T.MathUtils.smoothstep(stroke,0,1),spread=.027*lift;
+    const lift=T.MathUtils.smoothstep(stroke,0,1),spread=.016*lift;
     segments.forEach(({face,back,x,y},i)=>{
       const live=i>=s.hits&&!down,tripping=trip&&i===s.hits-1;
-      face.visible=active;
       face.userData.lit=live;
       back.visible=live||tripping;
       if(tripping)face.position.set(x*.045*surge,y*.045*surge,.035+.1*surge);
-      else if(live)face.position.set(x*spread,y*spread,.035+.11*lift);
+      else if(live)face.position.set(x*spread,y*spread,.035+.04*lift);
       else face.position.set(0,0,0);
-      face.material=tripping?fuse:!live?burnt:open||overload?hot:cold;
+      face.material=tripping?fuse:live?cold:burnt;
     });
   }
   const eyes=['Pixels_L_LED','Pixels_R_LED'].map(own),lit=eyes[0].emissiveIntensity;

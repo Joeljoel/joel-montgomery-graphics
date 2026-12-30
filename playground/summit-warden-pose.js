@@ -10,6 +10,7 @@ export function rig(root){
   const local=(o,parent)=>parent.worldToLocal(o.getWorldPosition(v()))
   const torso=get('Torso'),yaw=get('Yaw'),rest=torso.position.clone()
   const bell=get('Bellows'),core=get('Core_Heat')
+  const tankLug=v(0,-.38,.48)
   core.material=core.material.clone()
   const stroke=local(get('SpineTop'),yaw).sub(bell.position).length()
   const links=['R','L'].map((l,i)=>{
@@ -20,21 +21,28 @@ export function rig(root){
     const a=mesh.geometry.attributes.position,orig=a.array.slice(),w=new Float32Array(a.count)
     // Ease motion out of both ferrules, retaining the outlet tangent.
     for(let k=0;k<a.count;k++)w[k]=T.MathUtils.smoothstep(a.getY(k)-s*a.getX(k)*.56,.086,h.y-s*h.x*.56-.124)
-    const arm=g('UpperArm'),elbow=g('Elbow'),hand=g('Wrist'),pad=g('Pauldron')
+    const arm=g('UpperArm'),elbow=g('Elbow'),hand=g('Wrist'),pad=g('Pauldron'),tank=g('Tank')
 
-    return {l,s,g,bore,rod,pin,axis,start,end,h,mesh,w,orig,arm,elbow,hand,pad}
+    return {l,s,g,bore,rod,pin,axis,start,end,h,mesh,w,orig,arm,elbow,hand,pad,tank,seat:tank.position.clone()}
   })
   function pose(o={}){
     const t=clamp(o.throw??0,0,1),b=clamp(o.brow??t,-1,1),heat=clamp(o.exposed??0,0,1)
     yaw.rotation.y=clamp(o.yaw??10*t,-(o.turn??26),o.turn??26)*rad // only the arm sweep asks for a wider turn
-    torso.position.copy(rest);torso.position.y+=clamp(o.lift??.063*t,-.11,.15)
+    // Extra actuator travel belongs only to a confirmed core strike.
+    // Solve the bellows, rods and hoses against the displaced torso.
+    torso.position.copy(rest);torso.position.y+=clamp(o.lift??.063*t,-.11,.15)+(o.ramLift??0)
     torso.rotation.set(rad*clamp(o.lean??17*t,-10,20),0,rad*clamp(o.bank??10*t,-12,12))
     get('Neck').rotation.y=rad*clamp(o.look??-19*t,-38,38)
     get('Head').rotation.set(rad*clamp(o.nod??-11*t,-14,13),0,-.09*t)
     const apex=local(get('SpineTop'),yaw).sub(bell.position)
     bell.quaternion.copy(rot(v(0,1,0),apex));bell.scale.y=apex.length()/stroke
     core.material.emissive.setRGB(.84+heat*.95,.019+heat*.23,.001)
-    for(const {l,s,g,bore,rod,pin,axis,start,end,h,mesh,w,orig,arm,elbow,hand,pad} of links){
+    for(const {l,s,g,bore,rod,pin,axis,start,end,h,mesh,w,orig,arm,elbow,hand,pad,tank,seat} of links){
+      // Keep each lower mounting lug fixed as the bottle tips and settles.
+      if(o.tankLag||tank.rotation.x){
+        tank.rotation.x=o.tankLag??0
+        tank.position.copy(tankLug).negate().applyQuaternion(tank.quaternion).add(tankLug).add(seat)
+      }
       const aim=local(pin,yaw).sub(bore.position)
       bore.quaternion.copy(rot(axis,aim))
       // Floating telescopic end, constant gasket dimensions.

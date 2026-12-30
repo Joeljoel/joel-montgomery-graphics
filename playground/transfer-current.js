@@ -41,6 +41,7 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
   const fall=new T.CylinderGeometry(1.17,1.03,height,32,24,true);
   field(fall.translate(end.x,end.y-height/2,end.z),2,(u,v)=>[length+height*(1-v),u]);
   const geometry=mergeGeometries(surfaces);
+  const beforeFall=geometry.index.count-fall.index.count;
   for(const g of surfaces)g.dispose();
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
@@ -138,6 +139,9 @@ export function transferCurrent(room,curve,works,player,nozzle,rim,shell,elbowBa
     const motion=outletMotion(works);
     material.uniforms.flowFront.value=height*(opening?1:motion.front);
     material.uniforms.flowTail.value=height*(opening?0:motion.tail);
+    // Only the trailing mode-2 column is fully discarded at these exact endpoints.
+    const dry=!opening&&(motion.front===0||motion.tail===1);
+    geometry.setDrawRange(0,dry?beforeFall:Infinity);
     material.uniforms.tubeClipEnd.value=length-(opening?0:.85*(1-motion.open));
     material.uniforms.seconds.value=opening?cut.hall:time;
     const t=works.pipe?.age||0;

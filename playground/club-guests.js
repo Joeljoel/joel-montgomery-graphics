@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {guest} from './plaza-guests.js?v=0.1368.0-dev';
+import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {visitorWardrobe,wardrobeParts} from './npc-wardrobe.js?v=0.1368.0-dev';
-import {visitorLook,visitorShoulders} from './crowd-personality.js?v=0.742.0-dev-style1161-hull1162';
-import {joint,ease,clamp,tau} from './club-kit.js?v=0.1350.0-dev';
+import {visitorLook,visitorShoulders} from './crowd-personality.js?v=0.1513.0-dev-style1161-hull1162';
+import {ease,clamp,tau} from './club-kit.js?v=0.1350.0-dev';
 
 // Walk in from the listening booths and soda fountain. These are lanes
 // across the settled deck in the shutter frame, independent of tile IDs.
@@ -134,7 +134,54 @@ function exchange(rig,p,look,b,note,first,swing){
   }
 }
 
-function dancer(group,s,row,i,path){
+// The song drives choreography. Use the park clock only for contact age.
+// A brace takes over the gesture, then blends back into the current beat.
+function partyGuest(s,registry,rig,kid,seated,sample){
+  if(!registry)return;
+  function anchor(p){
+    const [x,z]=s.site.point(p.x,p.z);
+    const q={x,z,y:s.floor+p.y,h:s.site.angle+(p.h??rig.root.rotation.y)};
+    // Both visible recesses sit past the movement stop (u = ±14.22).
+    // The deeper booth cushions are at -16.04. Allow a close spin at
+    // the open front only, with all other solids still intervening.
+    if(seated){q.fixture='house wall';if(p.x<0)q.spinReach=.78}
+    return q;
+  }
+  const fixed=sample?null:anchor(rig.root.position);
+  const entry={zone:'club',role:'guest',kid,seated,anchored:true,
+    shown:()=>s.clear&&s.buried&&!s.ride,
+    pose(time){
+      if(fixed)return fixed;
+      // Arrest the step at contact, including a mid-entrance hit. Catch
+      // up along the original lane without changing the song or partner.
+      let beat=(s.cheer-s.finale.loop)/s.dance.unit;
+      const r=entry.contact.react;
+      if(r&&time!=null)beat=mix(r.q0.beat,beat,ease((time-r.t0-.15)/(r.end-.15)));
+      const q=anchor(sample(beat));q.beat=beat;
+      return q;
+    }};
+  registry.register(entry);
+  return entry;
+}
+
+function braceRig(rig,r,seated){
+  if(!r)return 0;
+  const {body,head,arms}=rig;
+  const k=Math.min(1,seated?-r.tilt*2.35:r.stagger);
+  if(!seated){
+    body.rotation.set(mix(body.rotation.x,-.29,k),body.rotation.y*(1-k),mix(body.rotation.z,.12*r.side,k),'YXZ');
+    body.position.set(.36*body.rotation.z,mix(body.position.y,-.045,k),-.36*body.rotation.x);
+  }
+  head.rotation.set(mix(head.rotation.x,.24,k),head.rotation.y*(1-k),mix(head.rotation.z,.14*r.side,k),'YXZ');
+  for(const [j,arm] of arms.entries()){
+    const side=j?1:-1;
+    arm.rotation.set(mix(arm.rotation.x,-1.19,k),arm.rotation.y*(1-k),
+      mix(arm.rotation.z,side*(seated?.48:1.05),k),'ZXY');
+  }
+  return k;
+}
+
+function dancer(group,s,row,i,path,registry){
   if(!path)return;
   const [,,,solo,style,slot,kid,accent]=row,{social}=path;
   const outfit=visitorWardrobe({role:'guest',zone:'hub'},kid,slot);
@@ -190,7 +237,12 @@ function dancer(group,s,row,i,path){
   const sideAt=n=>n%2?mirror:-mirror;
   const contacts=Array.from({length:cycle+2-first},(_,j)=>contact(first-1+j,sideAt(first-1+j)));
   const at=n=>contacts[(n>cycle?1+(n-1)%cycle:n)-first+1];
-  return (beat,seconds,shadow)=>{
+  // Sample the same support transfer for attacks between draws. Do not
+  // run any mesh deformation, shadow or joint work in the contact loop.
+  const mark={};
+  function place(beat){
+    if(mark.beat===beat)return mark;
+    mark.beat=beat;
     const b=beat-phase,walk=b<0,note=walk?Math.max(first,b/travel):b*fast;
     const n=Math.floor(note),u=note-n,side=sideAt(n);
     const f=ease((u-.083)/.834),swing=4*f*(1-f);
@@ -199,14 +251,28 @@ function dancer(group,s,row,i,path){
     Object.assign(support,stance,{lift:0});
     moving.x=mix(from.x,to.x,f);moving.z=mix(from.z,to.z,f);
     moving.yaw=mix(from.yaw,to.yaw,f);
-    moving.lift=swing*(walk?.081:lift);
-    const h=(support.yaw+moving.yaw)/2,sn=Math.sin(h),cs=Math.cos(h);
+    // Rock through the trio's pauses without marching in place.
+    // Identical cached marks still allow the weight transfer below.
+    const hold=!walk&&social?.trio&&from.x===to.x&&from.z===to.z&&from.yaw===to.yaw;
+    moving.lift=hold?0:swing*(walk?.081:lift);
+    const h=(support.yaw+moving.yaw)/2;
     const weight=.5+(walk?.086:.178)*Math.sin(Math.PI*u);
     const X=mix(moving.x,support.x,weight),Z=mix(moving.z,support.z,weight);
     // Heights are relative to the hall. A moving tile provider can use
     // yaw and scale to return the highest surface under the sole.
     for(const foot of feet)foot.y=s.danceHeight?.(foot.x,foot.z,foot.yaw,k)??.014;
     const Y=mix(moving.y,support.y,weight);
+    mark.x=X;mark.y=Y;mark.z=Z;mark.h=h;
+    mark.b=b;mark.walk=walk;mark.note=note;mark.swing=swing;
+    return mark;
+  }
+  const entry=partyGuest(s,registry,rig,kid,false,place);
+  return (beat,seconds,shadow,time)=>{
+    // The wrapped pose has already sampled the delayed footfalls.
+    const hit=entry?.contact.react&&entry.pose(time);
+    if(!hit)place(beat);
+    const {x:X,y:Y,z:Z,h,b,walk,note,swing}=mark;
+    const sn=Math.sin(h),cs=Math.cos(h);
     root.position.set(X,Y,Z);root.rotation.y=h;
     const look=visitorLook(seconds,seed,walk&&!social,false);
     if(social){
@@ -233,9 +299,20 @@ function dancer(group,s,row,i,path){
           dir*mix(.09,spread,dance),'ZXY');
       }
     }
+    const brace=hit&&braceRig(rig,hit.react,false);
+    if(brace)mark.beat=null; // feet below are modified only for this draw
     body.updateMatrix();
     for(let j=0;j<2;j++){
-      const dir=j?1:-1,leg=legs[j],foot=feet[j],dx=(foot.x-X)/k,dz=(foot.z-Z)/k;
+      const dir=j?1:-1,leg=legs[j],foot=feet[j];
+      // Lower both boots under the hips during a dance interruption.
+      // Also lower the swinging boot on an interrupted walk-in.
+      if(brace){
+        foot.lift*=1-brace;
+        foot.x=mix(foot.x,X+dir*.14*k*cs,brace);
+        foot.z=mix(foot.z,Z-dir*.14*k*sn,brace);
+        foot.yaw=mix(foot.yaw,h,brace);
+      }
+      const dx=(foot.x-X)/k,dz=(foot.z-Z)/k;
       leg.position.set(dx*cs-dz*sn,.37+foot.lift+(foot.y-Y)/k,dx*sn+dz*cs);
       leg.rotation.y=foot.yaw-h;
       flex(leg,hip.set(dir*.107,.37,0).applyMatrix4(body.matrix));
@@ -268,16 +345,17 @@ function phrase(t,a,b,c,d){
   return ease((t-a)/(b-a))*ease((d-t)/(d-c));
 }
 
-function bystanders(group,s){
+function* bystanders(group,s,registry){
   const mid=(s.front+s.apron)/2,updates=[],contacts=[];
   for(const [place,period,offset,...pair] of conversations){
     const bar=place==='Soda',seated=place!=='Gallery';
     const wall=seated?(bar?1:-1):0,seatTop=bar ? .8575 : .84;
-    pair.forEach(([x,z,yaw,slot,accent,kid=false],i)=>{
+    for(const [i,[x,z,yaw,slot,accent,kid=false]] of pair.entries()){
       const outfit=visitorWardrobe({role:'guest',zone:'hub'},kid,slot);
-      const {root,body,head,arms,legs}=guest(group,accent,seated,null,true,{
+      const rig=guest(group,accent,seated,null,true,{
         kid,freeLegs:bar,wardrobe:outfit?.join('.')??'',clothes:wardrobeParts(outfit,kid)
       });
+      const {root,body,head,arms,legs}=rig;
       root.name=place+' guest '+updates.length;
       const k=root.scale.x,dir=i?-1:1,partner=pair[1-i];
       const facing=yaw-wall*Math.PI/2;
@@ -303,7 +381,8 @@ function bystanders(group,s){
       const pitch=partner?Math.atan2(heightGap,Math.hypot(partner[0]-x,partner[1]-z)):0;
       const hand=seated?-dir:dir,hip=bar ? .12 : .37;
       const away=bar ? .54*dir : seated ? -.79*dir : gaze+.78;
-      updates.push(time=>{
+      const entry=partyGuest(s,registry,rig,kid,seated);
+      updates.push((time,clock)=>{
         // A phrase, a delayed nod and a reply. In the pause both look
         // away briefly. The lone listener follows the action on stage.
         const phase=((time+offset)/period+i*.5)%1;
@@ -314,7 +393,7 @@ function bystanders(group,s){
         let lean=0;
         if(!seated||bar){
           lean=(bar ? .085 : .025)+.062*speak+.044*nod+.012*breath;
-          body.rotation.x=lean;
+          body.rotation.set(lean,0,0);
           body.position.set(0,hip*(1-Math.cos(lean)),-hip*Math.sin(lean));
         }
         // Match the upright neck clearance above the new shoulder line.
@@ -330,19 +409,34 @@ function bystanders(group,s){
           arms[j].rotation.set(-.31-.034*breath-active*(.98+.15*beat),side*.18*active,
             side*(rest+shrug+.26*active),'ZXY');
         }
+        if(entry?.contact.react)braceRig(rig,entry.pose(clock).react,seated);
       });
-    });
+      yield; // One articulated social guest per preparation frame.
+    }
   }
   return {contacts,updates};
 }
 
-export function danceGuests(parent,s){
-  const group=joint(parent,'Afterparty');
+export function* prepareDanceGuests(parent,s,attachEarly=false,registry){
+  // Detached while hidden: the park renderer does not traverse the
+  // afterparty transforms or submit any of their meshes during combat.
+  const group=new T.Group();group.name='Afterparty';group.visible=false;
+  if(attachEarly)parent.add(group);
   const lanes=[],paths=cast.map(([u,entry,depth])=>lane(s,u,entry,depth,lanes));
   partners(paths,[0,1]);      // Booth side, teal and lavender
   partners(paths,[9,10,11]); // Soda side, lilac to jade to blue
-  const actors=cast.map((row,i)=>dancer(group,s,row,i,paths[i])).filter(Boolean);
-  const {contacts,updates}=bystanders(group,s);
+  const actors=[];
+  for(const [i,row] of cast.entries()){
+    const animate=dancer(group,s,row,i,paths[i],registry);
+    if(animate){
+      actors.push(animate);
+      // Prime each private leg buffer in isolation, hidden at the same
+      // opening pose used by the victory choreography.
+      animate(-s.finale.loop/s.dance.unit,0,()=>{});
+    }
+    yield;
+  }
+  const {contacts,updates}=yield* bystanders(group,s,registry);
   const shade=new T.InstancedMesh(new T.CircleGeometry(1,14).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({color:0x110c28,transparent:true,opacity:.49,depthWrite:false,fog:false}),cast.length*2+contacts.length);
   shade.instanceMatrix.setUsage(T.DynamicDrawUsage);shade.frustumCulled=false;group.add(shade);
@@ -356,12 +450,21 @@ export function danceGuests(parent,s){
   // Only the dancers change their contacts.
   shade.count=0;
   for(const contact of contacts)shadow(contact,contact.k);
-  return ()=>{
-    group.visible=s.clear;if(!s.clear)return;
+  return time=>{
+    group.visible=s.clear;
+    if(!s.clear){if(!attachEarly&&group.parent)group.removeFromParent();return}
+    if(group.parent!==parent)parent.add(group);
     shade.count=contacts.length;
     const beat=(s.cheer-s.finale.loop)/s.dance.unit;
-    for(const animate of actors)animate(beat,s.cheer,shadow);
-    for(const update of updates)update(s.cheer);
+    for(const animate of actors)animate(beat,s.cheer,shadow,time);
+    for(const update of updates)update(s.cheer,time);
     shade.instanceMatrix.needsUpdate=true;
   };
+}
+
+// The synchronous adapter is useful for exact offline scene fixtures.
+export function danceGuests(parent,s){
+  const build=prepareDanceGuests(parent,s,true);
+  let step;do{step=build.next()}while(!step.done);
+  return step.value;
 }

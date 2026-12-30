@@ -1,4 +1,4 @@
-import {summitImpact,distanceToFlow,distanceToShore,inWorks} from './park-audio-locations.js?v=0.817.0-dev';
+import {summitImpact,distanceToFlow,distanceToShore,inWorks} from './park-audio-locations.js?v=0.1437.0-dev';
 // Acoustic presentation only. No writes to game state, and never tick a secondary sim.
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>(x=clamp(x),x*x*(3-2*x));
 const around=(x,z,y,p,range,rise=.8)=>1-smooth(Math.hypot(p.x-x,p.z-z,(p.y-y)*rise)/range);

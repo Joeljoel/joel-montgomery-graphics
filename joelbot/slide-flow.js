@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
 
 // Extra metres per second in the downstream texture coordinate only.
 // Keep the original clocks for hull contact, spray, jet pulses and shutdown.
@@ -155,7 +155,7 @@ export function disturbFilm(s,player){
     tail.lerp(bend,k);
     bend.lerp(seat,k);
   }
-  seat.set(x,player.y,z,Math.min(1,ride.v/30));
+  seat.set(x,player.y,z,Math.min(1,ride.v/30+.3*(s.rideBoost||0)));
   lastRun=ride;lastTime=s.time;
 }
 
@@ -324,6 +324,27 @@ export function palmFlow(root,d,height){
   return {lanes,tick,draining};
 }
 
+// The nozzle pairs of one jet run, shared by the shell and the film.
+function portRun(a,b){
+  // Start clear of the bowl seam and leave room for the last plume.
+  const first=a+1,last=b-2.85;
+  return {first,last,count:1+Math.round((last-first)/3.2)};
+}
+
+// Port number along a leg. Whole numbers are nozzle pairs and halves are
+// midway or away from any run. Runs share their half values, so the ordinary
+// linear interpolation between stations never sweeps across a phantom port.
+export function portStations(runs){
+  let base=0;
+  const rows=runs.map(([a,b])=>{const row={...portRun(a,b),base};base+=row.count;return row});
+  return s=>{
+    let i=0;
+    while(i<rows.length-1&&s>(rows[i].last+rows[i+1].first)/2)i++;
+    const {first,last,count,base}=rows[i];
+    return base+T.MathUtils.clamp((s-first)/(last-first)*(count-1),-.5,count-.5);
+  };
+}
+
 export function flowingSurface(map,feather=false,palm=null){
   if(map.userData.flowTime){
     const mat=new T.MeshPhongMaterial({color:0x43ccee,normalMap:map,vertexColors:feather,side:T.DoubleSide,
@@ -335,12 +356,12 @@ export function flowingSurface(map,feather=false,palm=null){
       mat.userData.palmFilm=palm;
     }
     if(!feather)mat.defines={...mat.defines,CHANNEL_WASH:1};
-    if(!palm&&!feather){
-      mat.defines.JET_FILM=1;
-      // The bowl connectors use the same finish without any ports.
-      mat.defaultAttributeValues={jetWash:[0,0]};
+    if(!palm){
+      mat.defines={...mat.defines,JET_FILM:1};
+      // The connectors and central feed share finishes with the wet runs.
+      mat.defaultAttributeValues={jetWash:[0,0],jetPort:[.5]};
     }
-    mat.customProgramCacheKey=()=>palm?'palm-film-4':feather?'bowl-film-3':'summit-film-5';
+    mat.customProgramCacheKey=()=>palm?'palm-film-4':feather?'bowl-film-3':'summit-film-6';
     mat.onBeforeCompile=shader=>{
       shader.uniforms.uFlow=palm?.flowTime??map.userData.flowTime;
       if(palm){
@@ -358,11 +379,26 @@ export function flowingSurface(map,feather=false,palm=null){
         #ifdef JET_FILM
         attribute vec2 jetWash;
         varying vec2 vJetWash;
+        #ifdef CHANNEL_WASH
+        attribute float jetPort;
+        varying float vJetPort;
+        #endif
         #endif
       `+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         #ifdef JET_FILM
         vJetWash=jetWash;
+        #ifdef CHANNEL_WASH
+        vJetPort=jetPort;
+        // Summit's twin launch returns hit the short negative-UV run-in
+        // at -1.33 m. Carry the same wake across the station-zero join.
+        float entry=uv.y*9.;
+        if(entry<4.){
+          float feed=smoothstep(-1.67,-1.27,entry);
+          vJetWash=vec2(feed*(1.-smoothstep(-.38,4.,entry)),
+                        feed*(1.-smoothstep(-1.15,.88,entry)));
+        }
+        #endif
         #endif
         #ifdef PALM_FILM
         // Lose depth against the actual invert. At the front edge of
@@ -377,6 +413,9 @@ export function flowingSurface(map,feather=false,palm=null){
         uniform float uFlow;
         #ifdef JET_FILM
         varying vec2 vJetWash;
+        #ifdef CHANNEL_WASH
+        varying float vJetPort;
+        #endif
         #endif
         #ifdef PALM_FILM
         ${recedingFilm}
@@ -455,29 +494,54 @@ export function flowingSurface(map,feather=false,palm=null){
           float ripple=sin(1.73*run+across*3.8-.77*uFlow);
           float surge=.64*sin(run*3.26+across*4.1+1.7*ripple)+.36*ripple;
           float reach=1.078+.058*surge+.046*wave.y+.033*chop.x;
+          float driven=0.;
+          #ifdef JET_FILM
+          // Pressure pulls deeper scallops into the same travelling edge.
+          // Part it around each recessed port, 0.28 m behind to 0.58 m ahead.
+          driven=vJetWash.x;
+          reach-=.045*driven*(.5+.5*sin(2.1*run+3.*across));
+          float port=(fract(vJetPort+.5)-.5)*3.2-.15;
+          float dry=1.-smoothstep(.40,1.02,abs(port+.14*wave.x+.08*chop.y));
+          reach=mix(reach,min(reach,.99+.03*wave.y),dry);
+          #endif
           float wetSide=smoothstep(.72,1.04,bank);
           float wash=1.-smoothstep(reach-.057,reach+.045,bank);
           float curl=1.-smoothstep(.018,.13,abs(bank-reach+.099+.10*wave.x));
           float flecks=smoothstep(-.08,.38,wave.y+chop.x+.23*surge);
-          froth=max(froth,curl*(.045+.43*flecks));
+          froth=max(froth,curl*(.045+(.43+.22*driven)*flecks));
           slopes+=wetSide*(.63*chop+.34*wave.yx);
           diffuseColor.a*=wash*(1.+.14*wetSide);
-          #ifdef JET_FILM
-          // Carry broken crests across the bed on the same two travelling
-          // waves. Stir the banks most where the fans meet the surface.
-          if(vJetWash.x>.025){
-            // Let the fine glints die away before they alias at a distance.
-            float load=smoothstep(.025,.94,vJetWash.x)*(1.-smoothstep(12.,36.,vViewPosition.z));
-            float fan=1.-smoothstep(.12,.49,abs(bank-.49+.13*wave.x+.085*ripple));
-            float strike=load*fan*vJetWash.y;
-            float lift=surge+.72*wave.y-.46*chop.x;
-            slopes+=load*(.83*chop+.44*wave+vec2(.09*ripple,.16*lift))
-                   +strike*(.76*chop-.54*wave.yx);
-            float crest=smoothstep(.31,1.04,lift+.42*chop.y);
-            float lace=smoothstep(-.09,.35,wave.x+chop.y+.19*ripple);
-            froth=max(froth,load*.34*crest*lace+strike*(.06+.34*flecks));
-          }
           #endif
+          #ifdef JET_FILM
+          // Stretch the existing ripple field into downstream streaks.
+          // Undo the bowl's .095 UV shear and convert five 9 m repeats
+          // to arc length near the jet ring (2 pi * 10 / 45).
+          float crossMetres=(vNormalMapUv.x-.5)*2.84;
+          float metres=vNormalMapUv.y*9.;
+          #ifndef CHANNEL_WASH
+          metres=(metres+9.*.095*crossMetres)*1.39;
+          #endif
+          vec2 stream=vec2(1.06*crossMetres,.109*(metres-7.6*uFlow));
+          vec2 dx=dFdx(stream),dy=dFdy(stream);
+          float load=vJetWash.x*(1.-smoothstep(14.,37.,vViewPosition.z));
+          if(load>.01){
+            vec2 eddy=textureGrad(normalMap,stream+.032*wave,dx,dy).rg-.5;
+            #ifdef CHANNEL_WASH
+            // Paired impacts near ±.7 m. Let ragged fingers of foam cross
+            // the quieter centre rather than drawing two straight stripes.
+            float side=abs(bank-.50+.16*eddy.x+.09*wave.x+.06*surge);
+            float fan=1.-smoothstep(.07,.49,side);
+            load*=.27+.73*fan;
+            #endif
+            float strike=load*vJetWash.y;
+            float swell=eddy.y+.37*wave.y+.23*chop.x;
+            float crest=smoothstep(.014,.21,swell+.07*vJetWash.y);
+            float thread=1.-smoothstep(.015,.098,abs(eddy.x+.16*wave.x-.09));
+            float lace=smoothstep(-.14,.14,chop.y+wave.x+.47*eddy.y);
+            slopes+=load*(.92*chop+.68*wave+.52*eddy)+strike*(chop-.62*wave.yx);
+            float aeration=.115+.70*crest+thread*(.38+.39*lace)+.10*lace;
+            froth=max(froth,min(1.,load*aeration+strike*(.14+.30*lace)));
+          }
           #endif
           normal=normalize(tbn*vec3(slopes*faceDirection,1.));
         `)
@@ -498,6 +562,10 @@ export function flowingSurface(map,feather=false,palm=null){
           outgoingLight+=vec3(.49,.76,.86)*flash*(.53+.47*edge);
           #endif
           outgoingLight+=vec3(.78,.96,1.)*gleam;
+          #ifdef JET_FILM
+          // Keep a translucent blue-green layer between the broken caps.
+          outgoingLight=mix(outgoingLight,vec3(.015,.68,.91),.39*load);
+          #endif
           diffuseColor.a*=min(.88,.27+.12*sky+.43*fresnel+.36*shine);
           outgoingLight=mix(outgoingLight,vec3(.84,.98,1.),froth);
           diffuseColor.a*=1.+1.58*froth;
@@ -524,8 +592,7 @@ export function jetPockets(course,points,indices,jets){
   smooth.computeVertexNormals();
   const original=i=>new T.Vector3().fromBufferAttribute(smooth.attributes.normal,i);
   for(const [a,b] of course.jetRuns){
-    // Start clear of the bowl seam and leave room for the last plume.
-    const first=a+1,last=b-2.85,count=1+Math.round((last-first)/3.2);
+    const {first,last,count}=portRun(a,b);
     for(let pair=0;pair<count;pair++)for(const side of [-1,1]){
       const s=T.MathUtils.lerp(first,last,pair/(count-1));
       const start=Math.floor((s-.44)/step),end=Math.ceil((s+.94)/step);
@@ -673,9 +740,13 @@ export function pressureJets(root,stations){
     const power=pressure?.(course,s)??1,phase=i*.618034%1;
     const span=Math.min(3.55+.83*power+.18*Math.sin(i*4.7),end-s);
     const {step,rows:bed}=washes.get(course);
+    // Even the low-pressure mouths at the start of a boost run are
+    // throwing water. Hold a visible wake between consecutive impacts.
     for(let k=Math.ceil(s/step);k*step<s+span;k++){
       const t=(k*step-s)/span;
       const impact=T.MathUtils.smoothstep(t,.32,.66)*(1-T.MathUtils.smoothstep(t,.66,1));
+      const wet=T.MathUtils.smoothstep(t,0,.28)*(1-T.MathUtils.smoothstep(t,.78,1));
+      bed[2*k]=Math.max(bed[2*k],Math.round(255*wet*(.72+.28*power)));
       bed[2*k+1]=Math.max(bed[2*k+1],Math.round(255*impact));
     }
     for(let j=0;j<=rows;j++){
@@ -836,7 +907,7 @@ export function pressureJets(root,stations){
 
 // Only the slow film spills over this lip. The rider has an independent
 // ballistic launch. In world space the lip is 0.64 m behind the basin centre.
-export function summitRunoff(root,leg,basin,profile){
+export function summitRunoff(root,leg,basin,profile,phase=0){
   const lip=leg.track.at(-1),dx=Math.sin(lip.face),dz=Math.cos(lip.face);
   const y=basin.h+.05,g=9.81;
   const prev=leg.track.at(-2),grade=(lip.y-prev.y)/Math.hypot(lip.x-prev.x,lip.z-prev.z);
@@ -847,51 +918,46 @@ export function summitRunoff(root,leg,basin,profile){
   const water=new T.Group();
   water.name='Summit runoff';
   root.add(water);
-  const edges=[profile[0][0],-1,-.72,-.51,-.13,.14,.53,.78,1,profile[3][0]];
-  const geo=new T.BufferGeometry(),pos=[],uv=[],index=[],lanes=[],steps=32;
-  for(let i=1;i<edges.length;i++){
-    const left=edges[i-1],right=edges[i],mid=(left+right)*.5;
-    for(let j=0;j<=steps;j++){
-      const t=j/steps,split=T.MathUtils.smoothstep(t,.02,.78);
-      for(const x of [left,right]){
-        const start=lip.y+.05+.20*Math.max(0,Math.abs(x)-1)/.42;
-        const time=t*impact(speed,start),k=pos.length/3;
-        const across=(x+(mid-x)*split*(.28+.14*Math.sin(13*i)))*(1-.23*t);
-        const along=speed*time+.09*split*Math.sin(8*i);
-        pos.push(lip.x+dx*along+dz*across,start+grade*speed*time-.5*g*time*time,
-          lip.z+dz*along-dx*across);
-        uv.push(x,t);lanes.push(i);
-        if(j&&x===right)index.push(k-3,k-2,k,k-3,k,k-1);
-      }
+  // Continue the film's last four vertices exactly, including the raised
+  // shoulders. Share every edge and keep the sampled surface stationary.
+  const geo=new T.BufferGeometry(),pos=[],uv=[],index=[],steps=32,stride=profile.length;
+  for(let j=0;j<=steps;j++){
+    const t=j/steps;
+    for(let i=0;i<stride;i++){
+      const [x,h]=profile[i],start=lip.y+h,time=t*impact(speed,start);
+      const across=x*(1-.23*t),along=speed*time,k=j*stride+i;
+      pos.push(lip.x+dx*along+dz*across,start+grade*along-.5*g*time*time,
+        lip.z+dz*along-dx*across);
+      uv.push(x,t);
+      if(i&&j)index.push(k-stride-1,k-stride,k,k-stride-1,k,k-1);
     }
   }
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  geo.setAttribute('lane',new T.Float32BufferAttribute(lanes,1));
   geo.setIndex(index);
+  geo.computeBoundingSphere();
   const field=filmMap('summit');
   const sheet=new T.MeshBasicMaterial({map:field,transparent:true,side:T.DoubleSide,
     forceSinglePass:true,depthWrite:false});
   const shot={value:-1},cinematic={value:0};
-  sheet.customProgramCacheKey=()=>'summit-spill-cinematic';
+  sheet.customProgramCacheKey=()=>'summit-spill-sheet-1';
   sheet.onBeforeCompile=shader=>{
     shader.uniforms.uFlow=field.userData.flowTime;shader.uniforms.uShot=shot;shader.uniforms.uReveal=cinematic;
-    shader.vertexShader='uniform float uFlow; attribute float lane;\n'+shader.vertexShader
-      .replace('#include <begin_vertex>',`
-        #include <begin_vertex>
-        float fall=uv.y;
-        float phase=fall*22.-uFlow*14.+lane*17.;
-        transformed.xz+=vec2(sin(phase),cos(phase*1.4))*.045*fall;
-      `);
-    shader.fragmentShader='uniform float uFlow; uniform float uShot; uniform float uReveal;\n'+shader.fragmentShader
+    shader.uniforms.uLip={value:(phase+leg.length)/9};
+    shader.fragmentShader='uniform float uFlow, uShot, uReveal, uLip;\n'+shader.fragmentShader
       .replace('#include <map_fragment>',`
-        float fall=vMapUv.y;
-        vec2 drift=vec2(vMapUv.x*.46,fall*2.6-uFlow*1.72);
+        float fall=vMapUv.y,x=vMapUv.x;
+        // Follow the channel's main ripple across the seam. Stretch the
+        // second layer into long irregular highlights as the fall accelerates.
+        vec2 drift=vec2((.5+x/2.84)*1.64,(uLip*9.-${surfaceDrift.toFixed(2)}*uFlow)*(5.6/9.))
+          -vec2(.054,1.68)*uFlow+vec2(0.,6.4*fall);
+        if(uReveal>.5)drift=vec2(x*.46,fall*2.6-uFlow*1.72);
         vec2 n=texture2D(map,drift).rg-.5;
-        vec2 ripple=texture2D(map,drift*vec2(2.4,1.55)+.14*n).rg-.5;
-        float white=smoothstep(.02,.5,n.r+.58*ripple.g+.14*fall);
-        float broken=smoothstep(-.37,.02,n.g+ripple.r+.6*(1.-fall));
-        diffuseColor.rgb=mix(vec3(.15,.68,.86),vec3(.91,1.,1.),white);
+        // Vary the width and arrival of the streaks across the trough so
+        // the repeating field doesn't stamp matching white caps side by side.
+        vec2 thread=vec2(x*(.68+.062*x),fall*1.12-uFlow*.78+.13*x)+.032*n;
+        if(uReveal>.5)thread=drift*vec2(2.4,1.55)+.14*n;
+        vec2 ripple=texture2D(map,thread).rg-.5;
         float rem=1.;
         if(uShot>=0.){
           // The last parcels are still travelling down the ballistic
@@ -900,13 +966,31 @@ export function summitRunoff(root,leg,basin,profile){
           rem=1.-smoothstep(27.44,28.31,uShot-delay);
           rem*=smoothstep(.01,.22,rem+.17*n.r);
         }
-        float phase=fall*25.-uFlow*15.+n.r*1.35+vMapUv.x*6.8;
-        float tongues=pow(max(0.,sin(phase)),3.)*smoothstep(-.03,.32,ripple.r+.20);
-        float caps=pow(max(0.,sin(fall*13.-uFlow*9.+vMapUv.x*9.2)),7.)
-          *smoothstep(.02,.42,n.r+.26);
-        float foamPatch=clamp(tongues*.76+caps*.87,0.,1.);
-        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.13,.65,.88),vec3(.98,1.,1.),foamPatch),uReveal*.77);
-        diffuseColor.a*=mix((.38+.52*white)*mix(1.,broken,fall),.35+.59*foamPatch,uReveal*.80)*rem;
+        if(uReveal>.5){
+          float phase=fall*25.-uFlow*15.+n.r*1.35+x*6.8;
+          float tongues=pow(max(0.,sin(phase)),3.)*smoothstep(-.03,.32,ripple.r+.20);
+          float caps=pow(max(0.,sin(fall*13.-uFlow*9.+x*9.2)),7.)
+            *smoothstep(.02,.42,n.r+.26);
+          float foamPatch=clamp(tongues*.76+caps*.87,0.,1.);
+          float white=smoothstep(.02,.5,n.r+.58*ripple.g+.14*fall);
+          diffuseColor.rgb=mix(vec3(.15,.68,.86),vec3(.91,1.,1.),white);
+          diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.13,.65,.88),vec3(.98,1.,1.),foamPatch),.77);
+          diffuseColor.a*=mix(.38+.52*white,.35+.59*foamPatch,.80)*rem;
+        }else{
+          float loose=smoothstep(.0,.46,fall);
+          float air=smoothstep(.62,1.,fall);
+          float side=abs(x)/1.42;
+          float lace=ripple.r+.48*ripple.g;
+          float crest=mix(n.r,lace,loose)+.36*n.g;
+          float froth=smoothstep(.10,.43,crest+.19*air+.08*side);
+          float body=smoothstep(-.32,.32,lace+.29*n.r);
+          vec3 blue=mix(vec3(.055,.50,.79),vec3(.17,.74,.94),body);
+          diffuseColor.rgb=mix(blue,vec3(.91,1.,1.),froth);
+          // Only feather the two outside edges and the foot at the spray.
+          float rim=1.-loose*smoothstep(.92,1.,side+max(0.,.13*lace+.055*n.g));
+          float foot=1.-smoothstep(.969+.03*lace,1.,fall);
+          diffuseColor.a*=(.39+.14*body+.39*froth)*rim*foot*rem;
+        }
       `);
   };
   const stream=new T.Mesh(geo,sheet);
@@ -938,9 +1022,10 @@ export function summitRunoff(root,leg,basin,profile){
       if(!viewFrustum.intersectsObject(spray)&&!viewFrustum.intersectsObject(rings))return;
     }
     for(let i=0;i<48;i++){
-      const ring=i>=42,age=(time*(ring?1.65:3.1)+i*.618)%1;
-      const across=ring?(i%3-1)*.69:Math.sin(i*48)*.96;
-      const along=ring?0:.14*Math.cos(i*8)+.32*Math.sin(i*5)*age;
+      // Each bead leaves from a new place on the impact line every hop.
+      const ring=i>=42,beat=time*(ring?1.65:3.1)+i*.618,hop=Math.floor(beat),age=beat-hop;
+      const across=ring?(i%3-1)*.69:Math.sin(i*48+hop*2.4)*(.96+.115*age);
+      const along=ring?0:.14*Math.cos(i*8+hop)+.32*Math.sin(i*5+hop*1.7)*age;
       const w=ring?.10+.31*age:(.03+.056*(i%5)/4)*(1-age);
       const h=ring?.018:.02+age*(1-age)*(.47+.31*(i%5));
       matrix.makeScale(w,ring?1:w*1.4,w).setPosition(hitX+dz*across+dx*along,y+h,hitZ-dx*across+dz*along);

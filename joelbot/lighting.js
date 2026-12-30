@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {fixedSun} from './fixed-sun.js?v=0.683.0-dev';
+import {fixedSun} from './fixed-sun.js?v=0.1525.0-dev';
 // The two local Filter Works beacons stay in the light list, so moving across
 // their range cannot rebuild every lit material. Skip zero-colour point lights
 // before doing distance/BRDF work. The contribution for a nonzero light is
@@ -199,11 +199,11 @@ export function contact(scene){
     }`
   });
   const patch=new T.Mesh(new T.PlaneGeometry(1.16,1.16),mat);
-  patch.rotation.x=-Math.PI/2;scene.add(patch);
+  patch.rotation.x=-Math.PI/2;patch.updateMatrix();patch.matrixAutoUpdate=false;scene.add(patch);
   return (x,y,z,b)=>{
     patch.visible=!!b&&y-b.h<1.7;
     if(!patch.visible)return;
-    patch.position.set(x,b.h+.026,z);
+    patch.position.set(x,b.h+.026,z);patch.updateMatrix();
     mat.uniforms.halfSize.value.set(b.w/2,b.d/2);
     mat.uniforms.offset.value.set(x-b.x,z-b.z);
     mat.uniforms.alpha.value=.54/(1+4*Math.max(0,y-b.h));

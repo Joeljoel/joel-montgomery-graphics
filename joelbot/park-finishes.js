@@ -134,5 +134,7 @@ export function parkFinishes(renderer){
   };
   // Regular enemy visors: the hero glass settings, one shared reflection probe.
   run.visor=m=>{probe??=reflections(renderer);m.envMap=probe.texture;m.envMapIntensity=.65};
+  // For callers that can use the shared cards but must never build them.
+  run.existingProbe=()=>probe?.texture;
   return run;
 }

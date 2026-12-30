@@ -1,6 +1,6 @@
 // Authored entrance leaves, driven by the same angle used by the plaza collision slats.
-import {group,box,part} from './models.js?v=0.1314.0-dev';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {group,box,part} from './models.js?v=0.1560.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
 const rightAngle=Math.PI/2;
 export function palmGatewayPose(model){
   const left=model.getObjectByName('Hinge_Left'),right=model.getObjectByName('Hinge_Right');
@@ -50,6 +50,6 @@ export function loadPalmGateway(parent,gate,backup,piers,dressPots){
     const visit=fallback.updateMatrixWorld;fallback.updateMatrixWorld=function retiredFallbackVisit(force){if(this.visible)visit.call(this,force)};
     backup.visible=false;piers.visible=false;
     dressPots?.(model);
-  },'0.1250.0-dev');
+  },'0.1444.0-dev');
   return update;
 }

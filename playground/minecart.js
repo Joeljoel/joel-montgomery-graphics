@@ -1,0 +1,397 @@
+// Classic script, like the other park controllers. Distances are metres along
+// the plan centreline. Positive lateral offsets are always rider's right.
+(()=>{
+  'use strict';
+  const {abs,min,max,sin,cos,atan2,hypot}=Math;
+  const clamp=(x,a=0,b=1)=>min(b,max(a,x));
+  const ease=x=>(x=clamp(x),x*x*(3-2*x));
+  const mix=(a,b,t)=>a+(b-a)*t;
+  const end=2400,approach=end-100,paint=50,grace=4,hop=.72,load=.1;
+  // Horizontal bearings and the vertical survey are independent. Long
+  // sightlines over broken rails, reversing curves under the timber.
+  const bends=[
+    [0,0],[70,-.38],[154,.24],[222,.27],[320,-.66],[361,-.66],
+    [462,.72],[538,.36],[580,.36],[666,-.51],[740,-.88],[796,-.88],
+    [874,.27],[942,-.44],[1038,-.12],[1124,.86],[1196,.49],
+    [1348,-.97],[1414,-.83],[1500,-.33],[1610,.58],[1736,.32],
+    [1810,-.18],[1900,-1.22],[1960,-.85],[1990,-.85],[2072,.43],
+    [2164,.84],[2250,0],[end,0]
+  ];
+  // Chainage, rise/run, drive setpoint (m/s along the graded centreline).
+  const survey=[
+    [0,0,29],[52,-.26,30],[124,.16,32],[168,-.14,32],[204,-.14,33],
+    [276,-.32,34],[310,.17,33],[340,.57,30],[359,.44,26],[379,-.18,34],
+    [409,-.89,40],[446,-.76,39],[493,.39,34],[514,.23,32],[540,-.15,34],
+    [580,-.15,36],[642,-.56,37],[696,.08,33],[736,.52,31],[762,.06,32],
+    [800,.06,34],[838,-.57,38],[878,-.44,38],[926,.62,32],[950,.37,27],
+    [1006,-.48,37],[1062,-.26,36],[1110,-.17,35],[1162,-.13,34],[1212,.08,34],
+    [1270,.56,32],[1302,.46,28],[1344,-.06,35],[1377,-.78,39],
+    [1411,-.52,36],[1460,-.22,36],[1506,-.17,37],[1548,.28,34],
+    [1581,.32,34],[1614,.62,31],[1636,.34,28],[1665,-.42,37],
+    [1697,-.56,37],[1742,-.49,37],[1777,.21,34],[1808,.45,30],
+    [1844,-.23,37],[1876,-.84,40],[1910,-.66,39],[1944,-.13,38],
+    [1980,-.13,38],[2012,.48,32],[2040,.27,31],[2076,-.82,41],
+    [2112,-.74,40],[2158,-.36,39],[2202,.33,36],[2232,.14,36],
+    [2252,-.21,39],[2288,-.21,39],[2332,-.15,38],[2357,0,32],[end,0,0]
+  ];
+  function span(table,s){
+    let i=1;
+    while(i<table.length-1&&s>table[i][0])i++;
+    return i;
+  }
+  function gauge(s){
+    const i=span(survey,s),a=survey[i-1],b=survey[i],k=ease((s-a[0])/(b[0]-a[0]));
+    const j=span(bends,s),c=bends[j-1],d=bends[j],ds=d[0]-c[0],t=clamp((s-c[0])/ds);
+    const curvature=(d[1]-c[1])*6*t*(1-t)/ds;
+    return {heading:mix(c[1],d[1],ease(t)),bank:-17*curvature,
+      grade:mix(a[1],b[1],k),drive:mix(a[2],b[2],k)};
+  }
+  // Cyan side track = a real transfer. Rejoin tangent to the through line.
+  const turnouts=[
+    {at:276,side:1,join:332,kind:'gap'},
+    {at:634,side:-1,join:688,kind:'gap'},
+    {at:1036,side:1,join:1092,kind:'gap'},
+    {at:1164,side:-1,join:1350,kind:'fork'},
+    {at:2052,side:-1,join:2108,kind:'gap'},
+    {at:2180,side:1,join:2234,kind:'gap'}
+  ];
+  // Both abutments fall on even metres so no stringer bridges the void.
+  const breaks=[[182,190],[550,560],[774,784],[1970,1980],[2264,2276]]
+    .map(([at,resume])=>({at,resume}));
+  const controlsEnd=breaks[breaks.length-1].at+2;
+  const booms=[
+    [66,-1],[126,1],[414,-1],[472,1],[850,-1],[916,1],
+    [1212,1,'low'],[1280,-1,'low'],[1532,-1],[1642,-1],[1844,1],[1898,-1]
+  ].map(([at,side,path='both'])=>({at,side,path}));
+  const convoy={from:1392,to:1816,side:-1};
+  const boarders=[
+    [346,1,1.68],[698,-1,1.54],[974,-1,1.45],[1230,1,1.5,'high'],
+    [1368,1,1.4],[1500,-1,1.6,'both',0],[1592,-1,1.25,'both',1],
+    [1680,-1,1.16,'both',2],[1766,-1,1.14,'both',3]
+  ].map(([at,side,hold,path='both',seat])=>({at,side,hold,path,seat}));
+  const tunnels=[[0,88],[372,504],[724,948],[1816,1932]];
+  // Checkpoints always stand on continuous main rail with a clear run-up.
+  const refuges=[0,138,210,358,486,566,710,800,928,1100,1380,1600,1796,1912,1982,2114,2236];
+  function refuge(e){
+    for(let i=refuges.length-1;i>0;i--)if(refuges[i]<=e.at-28)return refuges[i];
+    return 0;
+  }
+  function aperture(s){
+    let k=1;
+    for(const [a,b] of tunnels)k=min(k,ease(max(a-s,s-b,0)/20));
+    return k;
+  }
+  function turnout(s){return turnouts.find(e=>s>=e.at-64&&s<e.join)}
+  function offset(e,s){
+    if(!e)return [0,0];
+    const merge=ease((e.join-s)/43);
+    const high=e.kind==='fork'?ease((s-e.at-6)/63)*ease((e.join-s)/78):0;
+    return [e.side*(3.9*merge+8*high),7*high];
+  }
+  function rails(s){
+    if(breaks.some(e=>s>=e.at&&s<e.resume))return [];
+    const e=turnout(s);
+    if(!e)return [0];
+    return e.kind==='gap'&&s>=e.at?[1]:[0,1];
+  }
+  // The raiders climb in from below the trestle, draw level, then peel off.
+  // This separate siding is never a player lane or a steering target.
+  function siding(s){
+    const f=1-ease((s-convoy.from)/72)+ease((s-1778)/38);
+    return [convoy.side*(3.45+13*f),-18*f];
+  }
+  function pursuit(s){
+    if(s<1420||s>=1816)return;
+    return s-21+23*ease((s-1420)/46)+.84*sin((s-1466)*.046)
+      -13*ease((s-1774)/42);
+  }
+  // +X across the wagon points north. Integrate west from the actual
+  // wheel contact, including the grade, with no separate mine origin.
+  function alignment(cart){
+    const points=[{x:cart.x,y:cart.y+.145,z:cart.z}];
+    for(let i=0;i<end;i++){
+      const g=gauge(i+.5),a=points[i];
+      points.push({x:a.x-cos(g.heading),y:a.y+g.grade,z:a.z-sin(g.heading)});
+    }
+    function point(s,u=0,h=0){
+      const i=clamp(Math.floor(s),0,end-1),a=points[i],b=points[i+1],{heading}=gauge(s);
+      return {x:mix(a.x,b.x,s-i)+u*sin(heading),y:mix(a.y,b.y,s-i)+h,z:mix(a.z,b.z,s-i)-u*cos(heading)};
+    }
+    function track(s,lane=0,u=0,h=0){
+      if(lane===2){const [x,y]=siding(s);return point(s,x+u,y+h)}
+      const [x,y]=offset(turnout(s),s);
+      return point(s,x*lane+u,y*lane+h);
+    }
+    function frame(s,lane=0){
+      const e=turnout(s),k=e?lane:0;
+      function sample(t){
+        if(lane===2)return track(t,2);
+        const [x,y]=offset(e,t);
+        return point(t,x*k,y*k);
+      }
+      const a=sample(s-.6),b=sample(s+.6);
+      return {...sample(s),bank:gauge(s).bank,yaw:atan2(a.x-b.x,a.z-b.z),
+        pitch:atan2(b.y-a.y,hypot(b.x-a.x,b.z-a.z))};
+    }
+    // Sweep ties and rail heads in the same YXZ frame as the wheelsets.
+    function bed(s,lane){
+      const f=frame(s,lane),cy=cos(f.yaw),sy=sin(f.yaw),cb=cos(f.bank),sb=sin(f.bank);
+      return (x,y)=>{
+        const u=x*cb-y*sb,v=x*sb+y*cb,w=v*sin(f.pitch);
+        return {x:f.x+cy*u+sy*w,y:f.y+v*cos(f.pitch),z:f.z-sy*u+cy*w};
+      };
+    }
+    return {point,track,frame,bed};
+  }
+  const eligible=(e,r)=>e.path==='both'||(e.path==='high')===!!r.lane;
+  function start(s=0){
+    // Faults carry neither buffered jumps nor accumulated sway forward.
+    return {s,phase:'run',elapsed:0,speed:s?18:0,age:0,lean:0,velocity:0,lane:rails(s)[0]??0,
+      held:0,steer:0,sway:0,brace:0,dodged:0,spans:0,
+      target:0,air:0,lift:0,land:0,buffer:0,bump:0,enemy:null,next:boarders.findIndex(e=>e.at>=s),
+      faults:0,cleared:0,transfers:0,misses:0,high:false};
+  }
+  // Integrate along the slope, then convert back to plan metres. Traction
+  // pulls through the climbs. The governor only clips the deepest plunges.
+  function coast(r,dt){
+    const {grade,drive}=gauge(r.s),length=hypot(1,grade);
+    const accel=clamp(.94*(drive-r.speed)-23*grade/length,-16,
+      r.s<30 ? 20*ease(r.age/.28) : 20);
+    const brake=Math.sqrt(22*(end-r.s));
+    r.speed=min(brake,clamp(r.speed+dt*accel,17*ease(r.s<30?r.age/1.4:r.age),47));
+    r.s=min(end,r.s+dt*r.speed/length);
+    if(r.s===end)r.speed=0;
+  }
+  const flight=.45,ledge=5;
+  function raider(r,dt,spinning){
+    const a=boarders[r.next];
+    if(a&&r.s>=a.at-46&&!r.enemy){
+      r.next++;
+      if(eligible(a,r))r.enemy={event:a,air:0,held:0,out:0};
+    }
+    const m=r.enemy;
+    if(!m)return;
+    if(m.out){
+      m.out+=dt;
+      if(m.out>.48)r.enemy=null;
+      return;
+    }
+    if(!m.air){
+      if(m.event.at-r.s>flight*r.speed/hypot(1,gauge(r.s).grade))return;
+      // Freeze both ends, including the moving wagon at push-off.
+      m.launch=m.event.seat==null?m.event.at-ledge:pursuit(r.s);
+      const ahead={s:r.s,speed:r.speed,age:r.age};
+      for(let i=1;i<Math.ceil(flight/dt-1e-8);i++)coast(ahead,dt);
+      m.landing=ahead.s;
+    }
+    if(m.air<flight){
+      m.air=min(flight,m.air+dt);
+      if(flight-m.air<1e-8)m.air=flight;
+      if(m.air===flight&&r.lift>.42){
+        m.out=dt;m.evaded=true;r.dodged++;
+        return;
+      }
+    }else m.held+=dt;
+    if(spinning&&m.air>=flight-.055){m.out=dt;m.spun=true;r.cleared++}
+    else if(m.held>=m.event.hold){
+      m.out=dt;
+      // A late yank can shake off a striking passenger too. Never queue
+      // deferred damage for the first grounded tick.
+      if(r.air||r.brace){m.evaded=true;r.dodged++;return}
+      return m.event.side;
+    }
+  }
+  function fault(r,reason,retry){
+    r.phase='fault';r.age=0;r.reason=reason;r.faults++;
+    r.retry=retry;
+  }
+  // Count a sustained deliberate stick deflection. Releasing or reversing
+  // clears the clock immediately but lets the chassis spring back.
+  function balance(r,dt,axis){
+    const dir=abs(axis)>=.39?Math.sign(axis):0;
+    r.held=dir?(dir===r.steer?r.held:0)+dt:0;
+    r.steer=dir;
+    const t=max(0,r.held-1.06);
+    const wobble=dir*ease(t/1.55)*(.48*sin(t*(9+2*t))-.16);
+    r.sway+=(wobble-r.sway)*(1-Math.exp(-28*dt));
+    return r.held>=2.86;
+  }
+  // Tension builds on the rails. The shoulders then lead the wheels by
+  // two ticks. Catch the load on bent knees, rebound once and be still.
+  function effort(r){
+    const t=r.brace?load-r.brace:r.air?load+hop-r.air:2;
+    const h=.22-r.land;
+    return {
+      coil:ease(t/.078)*(1-ease((t-.086)/.074)),
+      yank:ease((t-.082)/.085)*(1-ease((t-.19)/.24)),
+      tuck:ease((t-.19)/.18)*(1-ease((t-.52)/.3)),
+      catch:ease(h/.057)*(1-ease((h-.057)/.105)),
+      rebound:ease((h-.09)/.065)*(1-ease((h-.155)/.065))
+    };
+  }
+  function advance(r,dt,axis,jump,spinning){
+    r.elapsed+=dt;r.age+=dt;
+    if(r.phase==='board'){
+      if(r.age>=r.board.duration){r.phase='run';r.age=0}
+      return;
+    }
+    if(r.phase==='fault'){
+      if(r.age>=.96){
+        const {faults,elapsed}=r;
+        Object.assign(r,start(r.retry),{faults,elapsed,reason:null});
+        return 'retry';
+      }
+      return;
+    }
+    if(r.phase==='eject'){
+      if(r.age>=1.12){r.phase='done';return 'arrived'}
+      return;
+    }
+    if(r.phase!=='run')return;
+    const old=r.s;
+    r.bump=max(0,r.bump-dt);r.land=max(0,r.land-dt);
+    // Last lip plus its late-input grace. Even the latest launch lands
+    // before approach. No turn or failure input can leak into the finale.
+    if(old>=controlsEnd)axis=0;
+    r.velocity+=dt*(196*(clamp(axis,-1,1)-r.lean)-26*r.velocity);
+    r.lean=clamp(r.lean+dt*r.velocity,-1,1);
+    const e=turnout(old);
+    r.buffer=old>=controlsEnd?0:jump ? .19 : max(0,r.buffer-dt);
+    // Accept a simultaneous direction + button press and lock the lane
+    // during preload. The cart will still be airborne over the lip.
+    if(!r.air&&!r.brace&&r.buffer){
+      const early=e&&old<e.at-paint&&old>=e.at-paint-5;
+      if(!early){
+        r.buffer=0;r.brace=load;
+      }
+    }
+    if(r.brace){
+      const live=e&&old>=e.at-paint&&old<=e.at+grace&&!r.lane;
+      if(live&&(axis*e.side>=.38||r.lean*e.side>=.38))r.target=1;
+      r.brace=max(0,r.brace-dt);
+      if(r.brace<1e-8){
+        r.brace=0;r.air=hop;
+        if(r.target){r.transfers++;if(e.kind==='fork')r.high=true}
+      }
+    }else if(r.air){
+      r.air=max(0,r.air-dt);
+      const f=1-r.air/hop;
+      r.lift=6.4*f*(1-f);
+      if(!r.air){r.land=.22;if(r.target)r.lane=1;r.target=0;r.lift=0}
+    }
+    coast(r,dt);
+    if(balance(r,dt,axis)&&r.s<approach)
+      return fault(r,'derail',refuge({at:r.s}));
+    if(e?.kind==='gap'&&r.s>e.at+grace&&!r.target&&!r.lane)
+      return fault(r,'gap',refuge(e));
+    if(e&&r.s>=e.join)r.lane=0;
+    for(const cut of breaks){
+      if(old>=cut.resume||r.s<cut.at)continue;
+      // Allow a late button edge up to 1.4 m beyond the lip, then
+      // honour its preload. Landing short is still a hard fall.
+      if(!r.air&&!r.brace&&r.s>cut.at+1.4&&r.s<cut.resume)
+        return fault(r,'break',refuge(cut));
+      if(r.s>=cut.resume)r.spans++;
+    }
+    // An arm is a plane crossing, not a persistent overlap. A failed
+    // grip enters its departure state before reporting contact.
+    const arm=booms.find(b=>old<b.at&&r.s>=b.at&&eligible(b,r)&&r.lean*b.side<.39);
+    const side=raider(r,dt,spinning)||(arm&&-arm.side);
+    if(side&&!r.bump){
+      r.bump=.72;r.hitSide=side;r.misses++;
+      return 'hit';
+    }
+    if(r.s===end){r.phase='eject';r.age=0}
+  }
+  // The owner has already validated the two pumps, the completed land,
+  // its own stop and the earned post-showdown flag (also false in tests).
+  function restoreStation(stop,earned,saved){
+    return stop==='canyon'&&earned===true&&saved===true;
+  }
+  function boardingLane(e){
+    return e.path==='high'?1:rails(e.at-ledge)[0];
+  }
+  function board(p,landed){
+    const r=start();
+    r.phase='board';
+    r.board={x:p.x,y:p.y,z:p.z,face:p.face,landed,duration:landed ? .24 : .82};
+    return r;
+  }
+  // Cart origin, body angles and foot point are computed by the same
+  // fixed-step solver used for rendering. The pose solver adds only gestures.
+  function carriage(line,r){
+    const fail=r?.phase==='fault'?ease(r.age/.72):0;
+    const jump=r?.air?1-r.air/hop:0;
+    const lane=r?.target?ease(jump):r?.lane||0;
+    const q=line.frame(r?.s??end,lane);
+    const settle=r?.land ? 1-r.land/.22 : 1;
+    const bounce=.094*sin(2*Math.PI*settle)*(1-settle)**2;
+    const shock=r?.bump ? r.hitSide*.33*sin(43*(.72-r.bump))*Math.exp(-8*(.72-r.bump)) : 0;
+    const rider=r?.enemy,impulse=t=>sin(32*t)*Math.exp(-13*t);
+    const kick=rider?.spun ? .15*impulse(rider.out) : -.11*impulse(rider?.held||0);
+    const tip=r?.reason==='derail'?r.steer:0;
+    const roll=-.34*(r?.lean||0)+(r?.sway||0)+shock+(rider?.event.side||0)*kick+
+      fail*(tip?-tip*1.9:.67);
+    const pivot=-Math.sign(roll)*.61;
+    const origin=transform(q,pivot*(1-cos(roll))+tip*fail*3.6,abs(pivot*sin(roll)),0);
+    origin.y+=(r?.lift||0)-bounce-fail*5;
+    const body={...origin,yaw:q.yaw,bank:q.bank+roll,pitch:q.pitch+.22*sin(jump*Math.PI*2)-fail*.8};
+    return {q,body,lane,jump};
+  }
+  function transform(f,x,y,z){
+    const u=x*cos(f.bank)-y*sin(f.bank),v=x*sin(f.bank)+y*cos(f.bank);
+    const w=v*sin(f.pitch)+z*cos(f.pitch);
+    return {x:f.x+u*cos(f.yaw)+w*sin(f.yaw),y:f.y+v*cos(f.pitch)-z*sin(f.pitch),
+      z:f.z-u*sin(f.yaw)+w*cos(f.yaw)};
+  }
+  function rider(m,r){
+    const {body}=carriage(m.line,r),p=transform(body,0,.46,.13);
+    p.face=body.yaw-Math.PI;
+    if(r.phase==='board'){
+      const a=r.board,t=clamp(r.age/a.duration),k=ease(t);
+      const travel=a.landed?k:ease((t-.12)/.62);
+      p.x=mix(a.x,p.x,travel);p.z=mix(a.z,p.z,travel);
+      p.y=mix(a.y,p.y,k)+(a.landed?0:7.5*t*(1-t));
+      p.face=a.face+atan2(sin(p.face-a.face),cos(p.face-a.face))*k;
+    }else if(r.phase==='eject'||r.phase==='done'){
+      const k=ease((r.phase==='done'?1:r.age)/(.89*.88));
+      for(const key of ['x','y','z'])p[key]=mix(p[key],m.spawn[key],k);
+      p.y+=6.8*k*(1-k);
+    }
+    return p;
+  }
+  function install(d,bed){
+    const y=d.orange.pad.h,z=52,cart={x:d.origin-91.6,y,z};
+    const line=alignment(cart),stop=line.point(end),room=globalThis.CanyonCrash.room(d,bed,line,end);
+    const {platform,spawn,pad,contain}=room,deck=platform.h;
+    const portal=bed(-95.6,z,3.6,8.4,y+6.4,'canyon',6.6);
+    const bin=bed(-91.6,z,2.06,1.56,y+1.395,'canyon',1.4);
+    portal.camera=bin.camera=true;
+    // The ridge shaders share this uniform. W distinguishes a riding eye
+    // inside the timberwork from an outside view of the back of the hill.
+    const m=d.mine={socket:{value:{x:-1e5,y,z,w:0}},line,cart,stop,room,spawn,platform,portal,bin,run:null,station:false,
+      reset(station=false){
+        this.station=station;this.run=null;this.socket.value.x=-1e5;
+        portal.broken=bin.broken=!d.parkSave.hasPopStar;
+      },
+      contain,
+      accessible(){
+        return !this.run&&d.parkSave.hasPopStar&&d.parkSave.stop==='canyon'&&
+          d.completion.done&&d.pumps===2&&(this.station||d.canyon.inside);
+      },
+      landing(p,oldY){
+        return !this.station&&!bin.broken&&p.vy<0&&oldY>=bin.h&&p.y<=bin.h&&
+          abs(p.x-cart.x)<=.89&&abs(p.z-cart.z)<=.64&&this.accessible();
+      },
+      offer(p){
+        if(!this.accessible())return;
+        const a=this.station?pad:cart;
+        if(abs(p.y-(this.station?deck:y))>.16||hypot(p.x-a.x,p.z-a.z)>(this.station?1.66:3.25))return;
+        return {action:'use',label:this.station?'Return to Canyon':'Board minecart',anchor:{...a,promptLift:this.station?1.28:1.85},ready:true};
+      }
+    };
+    m.reset();
+  }
+  globalThis.CanyonRail={approach,breaks,convoy,pursuit,load,effort,survey,turnouts,booms,boarders,refuge,tunnels,flight,ledge,paint,grace,hop,end,
+    board,rider,carriage,gauge,aperture,offset,rails,turnout,alignment,restoreStation,boardingLane,install,start,advance,ease,mix,clamp};
+})();

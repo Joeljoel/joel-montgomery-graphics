@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import {makeBatch,joint,driver,forward,across,sides,clamp,ease,tau,
   black,ink,iron,steel,navy,pearl,brass,aqua,pink,gold,ice,purple} from './club-kit.js?v=0.1350.0-dev';
-import {discJockey} from './club-dj.js?v=0.1357.0-dev';
-import {danceGuests} from './club-guests.js?v=0.1390.0-dev';
+import {discJockey} from './club-dj.js?v=0.1357.0-dev&npc=1';
+import {prepareDanceGuests} from './club-guests.js?v=0.1517.0-dev&npc=1';
 
 // A through car. The old extractor remains visible from the top landing;
 // the solid lower landing opens onto the stage at the foot of the shaft.
@@ -1029,7 +1029,7 @@ function entranceGrille(parent,s){
 }
 
 // The approach and interlock give several frames to assemble the room.
-export function* installClub(parent,s){
+export function* installClub(parent,s,contact){
   const light=yield* structure(parent,s);
   yield;
   const proscenium=joint(parent,'Stage rig',0,0,s.gate+42.6);
@@ -1039,9 +1039,9 @@ export function* installClub(parent,s){
   yield;
   const bathroom=galleryBathroom(parent,s);
   yield;
-  const dj=discJockey(parent,s),waves=Array.from({length:4},()=>ribbon(parent,s));
-  let guests;
-  return (eye,player)=>{
+  const dj=discJockey(parent,s,contact),waves=Array.from({length:4},()=>ribbon(parent,s));
+  let guests,guestBuild;
+  return (eye,player,time)=>{
     rearGate(eye,player);
     bathroom();
     const show=s.mode==='finale',t=s.age,joy=ease((s.cheer-s.finale.victory)/2.0685);
@@ -1056,9 +1056,21 @@ export function* installClub(parent,s){
     const punch=ease(s.flash/.19);
     gate(beat,wind);equalizer(beat,press,wind,joy);light(beat,joy);rig(beat,t,joy);
     for(let j=0;j<waves.length;j++)waves[j](s.waves[j],t);
-    dj(beat,t,press,wind,punch);
-    if(s.clear&&!guests)guests=danceGuests(parent,s);
-    guests?.();
+    dj(beat,t,press,wind,punch,time);
+    // Assemble the hidden afterparty during the enclosed lift ride and
+    // the fight, one guest per render. Do not make anyone visible until
+    // the actual clear. A direct final-blow Jump To can legitimately
+    // arrive faster than the preparation; finish its remaining work
+    // only if the victory has already begun outside the moving car.
+    if(!guests&&s.inside){
+      guestBuild??=prepareDanceGuests(parent,s,false,contact);
+      let next;
+      do{
+        next=guestBuild.next();
+        if(next.done){guests=next.value;guestBuild=null}
+      }while(s.clear&&!s.ride&&!next.done);
+    }
+    guests?.(time);
   };
 }
 

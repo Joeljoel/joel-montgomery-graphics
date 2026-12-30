@@ -1,6 +1,6 @@
 // Player for the approved Splash Heights soundtrack. Shares the caller's AudioContext and bus.
 // Resolves to null when soundtrack/catalog.txt is absent, and audio.js keeps its earlier score.
-import {readScene,createRouter,WATER,STAGES,WARDEN,ESCAPE} from './park-routes.js?v=summit-escape-1288';
+import {readScene,createRouter,WATER,STAGES,WARDEN,ESCAPE,CANYON} from './park-routes.js?v=summit-escape-1288&ride=1482';
 const SONG=.54,OPENING=.62;          // masters sit near -14.6 LUFS; this matches the earlier in-game music level
 const BUDGET=112e6;                  // decoded bytes kept: about three and a half full themes
 const STEP=63000/44100,LEAD=.060,JOIN=.012; // escape master, 168 BPM
@@ -9,7 +9,7 @@ const BAR={...Object.fromEntries(WARDEN.map((id,i)=>[id,240/(132+8*i)])),
   'opening-battle':60/37,tutorial:20/9,'tutorial-combat':12/7,'hub-main':20/11,'hub-open-lanes':20/11,'hub-combat':60/37,
   bruiser:60/37,'bruiser-2':120/77,'bruiser-3':1.5,palm:2,'palm-combat':30/19,filter:60/29,'filter-combat':40/23,crawler:10/7,'crawler-arena':30/23,pond:30/13,'pond-combat':5/3,
   canopy:1.875,'canopy-water':1.875,'canopy-combat':1.5,timber:40/23,stone:1.875,tidal:1.6,summit:12/7,'summit-combat':8/7,
-  'canyon-main':12/7,'shared-a':16/9,'shared-b':16/11,'food-court':2.5,fernlight:60/42.6667};
+  [CANYON]:240/144,'canyon-main':12/7,'shared-a':16/9,'shared-b':16/11,'food-court':2.5,fernlight:60/42.6667};
 // The cutscene cue the battle continues plays on the slightly hotter opening bus. Bruiser grows out of the battle, so he keeps its level.
 const TRIM={'opening-battle':1.1,bruiser:1.1,'bruiser-2':1.1,'bruiser-3':1.1};
 // block: seconds before calm music may return: the last chord, its ring, then a short breath.
@@ -18,7 +18,7 @@ const CUES={
   'crawler-breach':{gain:.85},'bruiser-lift':{gain:.6},'crawler-oil':{gain:.7},'crawler-grab':{gain:.7},'crawler-wall':{gain:.7},'crawler-water':{gain:.7},
   freeze:{gain:1,duck:.18,hush:3},victory:{gain:1,solo:.15,block:9.2},
   'summit-launch':{gain:1,solo:.25,block:4},'canyon-arrival':{gain:1,solo:.2,block:2.1},
-  completion:{gain:1,solo:.2,block:20.1}
+  completion:{gain:1,solo:.2,block:20.1},'departure-sting':{gain:1,solo:.2,block:4}
 };
 export const COMPLETION={seconds:19,title:.01,stamp:2.51,count:[3.34,10.01],celebrate:11.68,finalChord:15.01};
 const OUTRO={'palm-ride':{id:'palm-ride-out',block:6.3}}; // Splashdown to its full-band stop, ring and a breath
@@ -52,7 +52,7 @@ export function withReprise(ctx,b,lead){
 }
 
 export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.meta.url),fetcher=(...a)=>fetch(...a)}={}){
-  const reply=await fetcher(new URL('catalog.txt?v=summit-escape-1288',base)).catch(()=>null);
+  const reply=await fetcher(new URL('catalog.txt?v=canyon-intro-2&sting=1&ride=1482',base)).catch(()=>null);
   if(!reply?.ok)return null;
   const cat=await reply.json(),RATE=cat.rate,router=createRouter();
   const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE+(id==='opening'?REPRISE.bar+REPRISE.hold:0);
@@ -84,7 +84,16 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
         // circular lead-in keeps the loop itself seamless either way.
         const pad=cat.tracks[id].pad??cat.pad,extra=b.duration*RATE-(cat.tracks[id].frames+2*pad);
         if(extra<-4||extra>4600)throw Error('length '+extra);
-        const e={b,start:pad/RATE+(extra>4?1105/RATE:0)};
+        // Untrimmed LAME: 1105 lead + 947 tail (intro) or 143 tail (hub).
+        // A decoder retaining the Info frame has one further 1152-sample lead.
+        let delay=extra>4?1105:0;
+        if((id==='canyon-intro'||id===CANYON)&&extra>4){
+          const untrimmed=id===CANYON?1248:2052;
+          if(id===CANYON&&Math.abs(extra-143)<=4)delay=0; // streaming decoder trimmed only the lead
+          else if(Math.abs(extra-untrimmed-1152)<=4)delay+=1152;
+          else if(Math.abs(extra-untrimmed)>4)throw Error('unknown padding '+extra);
+        }
+        const e={b,start:pad/RATE+delay/RATE};
         if(id===ESCAPE)blendLoops(e);
         if(id==='opening')e.b=withReprise(ctx,b,e.start);
         cache.set(id,e);evict();return e;
@@ -126,7 +135,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
       const e=take(name),node=ctx.createBufferSource(),g=ctx.createGain();
       node.buffer=e.b;node.connect(g);g.connect(amp);g.gain.value=mix==null||mix===i?1:0;
       if(loop){node.loop=true;node.loopStart=e.start;node.loopEnd=e.start+v.length}
-      if(loop)node.start(at,e.start+offset);else node.start(at,e.start+offset,Math.max(.01,v.length-offset));
+      if(loop)node.start(at,e.start+offset);else node.start(at,e.start+offset,id===intro?v.length-offset:Math.max(.01,v.length-offset));
       v.layers.push({id:name,node,g});
     }
     v.layers[0].node.onended=()=>{
@@ -307,7 +316,8 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     for(const l of v.layers)l.node.playbackRate.setValueAtTime(rate,v.at);
   }
   function follow(want){
-    const t=now(),id=want.track===ESCAPE?ESCAPE:want.track&&spare(want.track,want.kind);
+    const track=want.track===CANYON?canyonBed():want.track;
+    const t=now(),id=track===ESCAPE?ESCAPE:track&&spare(track,want.kind);
     desired=id;
     if(incoming){checkWarden(id,t);if(incoming)return}
     if(current?.at>t&&WARDEN.includes(current.id)&&id!==current.id)end(current);
@@ -382,13 +392,16 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
   }
 
   // ---- one-shots
-  const completing=()=>cue?.id==='completion';
+  // Keep launch and arrival out through black, including the quiet tail after the sting.
+  let leavingUntil=0;
+  const completing=()=>cue?.id==='completion'||now()<leavingUntil;
   function fire(id,{at=0,late=.7}={}){
     const c=CUES[id],asked=now();
     if(current?.id===ESCAPE&&(id==='summit-launch'||id==='completion'))end(current,.08);
     const go=e=>{
       const behind=now()-asked;
       if(!e||behind>late||ctx.state!=='running'||stopped!==run)return;
+      if(now()<leavingUntil&&id!=='departure-sting')return;
       const t=Math.max(now(),at),v=start(id,{at:t,offset:at>now()?0:behind,fade:.001,out:stings,loop:false,gain:c.gain});
       if(!c.solo&&!c.duck){if(accent)end(accent,.1);accent=v;return}
       // Victory's opening chord is built on the freeze's last G and D, so that ring stays. Launch hangs into arrival.
@@ -416,9 +429,51 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     }
     fire('crawler-breach',{at,late:.12});
   }
+  // Use the normal bounded cache, opening gain and exploration voice. No
+  // decode continuation can start either track outside the picture tick.
+  const intro='canyon-intro',alternate=cat.tracks[CANYON]?.alternate??'canyon-main';
+  const canyonBed=()=>cat.tracks[CANYON]&&!failed.has(CANYON)?CANYON:alternate;
+  let passage=null,returning=null;
+  function warmCanyon(){
+    for(const id of [intro,canyonBed()]){
+      pins.add(id);
+      if(!cache.has(id)&&!pending.has(id)&&!failed.has(id)&&cat.tracks[id])load(id);
+    }
+  }
+  function canyonStop(keepBed=false){
+    pins.delete(intro);pins.delete(CANYON);pins.delete(alternate);
+    if(returning?.at>now())keepBed=false;
+    for(const v of [passage,keepBed?null:returning]){
+      if(!v)continue;
+      v.amp.disconnect();
+      for(const l of v.layers)l.node.stop();
+      voices.delete(v);
+      if(v===current)current=null;
+    }
+    passage=null;
+    if(!keepBed)returning=null;
+  }
+  function canyonStep(t,origin){
+    warmCanyon();
+    const at=now(),offset=Math.max(0,at-origin);
+    if(!passage&&cache.has(intro)&&offset<seconds(intro)){
+      passage=start(intro,{at,offset,fade:t?.008:.001,out:opener,loop:false});
+    }
+    // Fade over beat one beneath the guitar and flute. Beat two lands at
+    // full level on the picture exit. follow() keeps this same voice.
+    const west=canyonBed(),beat=BAR[CANYON]/4;
+    const blendAt=west===CANYON?seconds(intro)-beat:27.45;
+    if(!current&&t+.1>=blendAt&&cache.has(west)){
+      const due=origin+blendAt,late=Math.max(0,at-due);
+      current=returning=start(west,{at:Math.max(at,due),offset:late,fade:west===CANYON?Math.max(.015,beat-late):.8});
+      current.kind='explore';desired=west;
+    }
+  }
   let stopped=0;
   function stop(fade=.02){
+    canyonStop();
     queue=queue.filter(id=>!wardenTrack(id));
+    leavingUntil=0;
     stopped++;for(const v of [...voices])end(v,fade);
     current=cue=accent=opening=handoff=null;blockUntil=0;fresh=false;desired=null;burst=-99;ducked=0;duck(1,.01);
   }
@@ -481,6 +536,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     // Every game frame outside the opening. Returns true while the earlier Canyon bed owns the music.
     frame(d,p,info,dt){
       if(ctx.state!=='running')return false;
+      returning=null;
       const want=router.step(readScene(d,p,info,router.boss),dt);
       if(current?.id===ESCAPE&&want?.track!==ESCAPE){end(current,.08);desired=null}
       if(!want){
@@ -521,7 +577,17 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     },
     // The arrival waits for the launch cue's top note if the flight was short, and yields to the completion cue.
     arrival(){if(!completing())fire('canyon-arrival',{at:lastLaunch+2.4>now()?lastLaunch+2.4:0})},
-    completion(){if(completing())return null;fire('completion',{late:1.2});return COMPLETION},
+    completion(){if(completing())return null;fire('completion',{late:1.2});load('departure-sting');return COMPLETION},
+    departure(play=true){
+      if(now()<leavingUntil)return;
+      leavingUntil=now()+2;
+      // A muted close or a cache miss must still retire the results on Continue.
+      if(!play||!ready('departure-sting')){
+        if(cue?.id==='completion')end(cue,.12);
+        if(current)end(current,.2);
+      }
+      if(play)fire('departure-sting',{late:.3});
+    },
     // Short dips so the Bruiser's hits read over its theme.
     duck(level,length){
       if(!STAGES.bruiser.includes(current?.id)||cue)return false;
@@ -539,10 +605,11 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
       if(!current?.id?.startsWith('summit-warden')||cue)return;
       const g=ducker.gain,t=now();hold(g,t);g.setTargetAtTime(1,t,.035);
     },
-    warmOpening,approach,openingCue,openingEnd,battle,stop,
+    warmOpening,approach,openingCue,openingEnd,battle,stop,warmCanyon,canyonStep,canyonStop,
     reset(){stop(.18);router.reset();places.clear();pins.clear();last=null;lastLaunch=-99},
     get state(){return {desired,playing:current&&{id:current.id,at:position(current),level:current.level??1,water:current.water,rate:current.rate??1,landed:current.landed,off:current.off},
       cue:cue?.id??null,accent:accent?.id??null,opening:opening&&{id:opening.id,at:position(opening)},
+      canyon:passage&&{id:intro,at:position(passage),start:cache.get(intro)?.start},
       kind:last?.kind,region:last?.region,boss:router.boss,blocked:Math.max(0,blockUntil-now()),
       sounding:[...voices].filter(v=>v.at<=now()+.001).map(v=>v.id+(v.out?'-':'')),cached:[...cache.keys()],bytes:[...cache.values()].reduce((n,e)=>n+size(e.b),0),failed:[...failed],voices:voices.size}},
     probe:id=>load(id).then(e=>e&&{start:e.start,length:seconds(id),rate:e.b.sampleRate,data:e.b})

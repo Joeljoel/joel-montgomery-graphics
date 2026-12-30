@@ -5,7 +5,7 @@ import * as T from './vendor/three.module.min.js';
 const counts=new Map([
   ['Canopy_feed_rim',75144],['Canopy_west',48564],['Canopy_east',86400],
   ['Canopy_east cells 7,-4',28458],['Canopy_east cells 8,-3',9525],
-  ['Scalloped_banks',45060],['Gate_steel',17544],['Link_body',17400],['Shaft_stanchions',20316]
+  ['Scalloped_banks',45060],['Gate_steel',15432],['Link_body',17400],['Shaft_stanchions',20316]
 ]);
 // 104 triangles keeps the rim's separate runs tight at the ridge without
 // subdividing any draw or walking individual triangles at render time.

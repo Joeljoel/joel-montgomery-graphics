@@ -2,9 +2,9 @@ import {exactStaticTransform} from './exact-static-transform.js?v=0.1222.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {bake} from './models.js?v=0.1314.0-dev';
-import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.1195.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
+import {bake} from './models.js?v=0.1560.0-dev';
+import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.1462.0-dev';
 import {courtBed,courtStyle,entryBed,entryFern,entryTint} from './entry-fern.js?v=0.880.0-dev';
 import {clumpShrub,courtShrub} from './canopy-shrub.js?v=0.882.0-dev';
 import {broadLayout,broadleaf} from './canopy-broadleaf.js?v=0.989.0-dev';
@@ -87,7 +87,7 @@ function farLowBatch(cells,kit,material){
 export function canopyUnderstory(live){
   const items=[],fallback=new T.Group();fallback.name='Understory fallback';live.add(fallback);
   const cells=[],m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),p=new T.Vector3(),s=new T.Vector3();
-  let installed=false,tiers=null,chooseFar=null;const last=new T.Vector3(Infinity,0,0);
+  let installed=false,tiers=null,chooseFar=null,low,foreground;const last=new T.Vector3(Infinity,0,0);
   return {
     items,
     // key: Fern Aroid Bush Tuft Bloom, trees Shade Broad Tier. sy: vertical scale (defaults to s).
@@ -116,7 +116,8 @@ export function canopyUnderstory(live){
         const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'Understory build',phase:'install',start:started,end,ms:end-started});if(trace.events.length>600)trace.events.shift()}};
         const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));started=performance.now()};
         await yieldSlice();
-        const material=src.Fern.material,low=slidingBed(material,BED),groups=new Map(),trees=new Map();
+        const material=src.Fern.material,groups=new Map(),trees=new Map();
+        low=slidingBed(material,BED);foreground=slidingBed(material,BED,true);
         const fernSource=src.Fern.geometry,fernAttrs=fernSource.attributes;
         // This resamples the exact authored 177-vertex frond layout only.
         const nestedLayout=fernAttrs.position?.count===177&&fernAttrs.color?.count===177&&fernAttrs._far?.count===177&&fernSource.index?.count===612;
@@ -183,6 +184,7 @@ export function canopyUnderstory(live){
         stationaryRoot(kit);live.add(kit);installed=true;last.set(Infinity,0,0);
         fallback.removeFromParent();
         fallback.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
+        fallback.clear(); // The live hold closure keeps this detached group reachable.
         mark();
         })().catch(error=>{if(trace)trace.failures.push({name:'Understory build',error:String(error).slice(0,120)});console.warn('Keeping understory placeholders',error)})
           .finally(()=>{if(trace)trace.pending--});
@@ -195,7 +197,10 @@ export function canopyUnderstory(live){
       if(last.distanceToSquared(eye)<.36)return;
       last.copy(eye);
       for(const c of cells){
-        c.mesh.visible=Math.hypot(c.centre.x-eye.x,c.centre.z-eye.z)-c.radius<BED[1]+1;
+        const gap=Math.hypot(c.centre.x-eye.x,c.centre.z-eye.z)-c.radius;
+        c.mesh.visible=gap<BED[1]+1;
+        // Include the edge of the capsule and movement between cell updates.
+        c.mesh.material=gap<18?foreground:low;
         c.wantFar=!c.mesh.visible;c.far.visible=chooseFar&&globalThis.__underFarBatch!==false?false:c.wantFar;
       }
     },

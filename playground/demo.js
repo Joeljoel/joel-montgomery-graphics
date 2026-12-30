@@ -1,9 +1,9 @@
-import {indexStaticStone} from './exact-static-index.js?v=0.1292.0-dev';
-import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.1235.0-dev';
-import {filmMap,flowingSurface,jetPockets} from './slide-flow.js?v=0.1314.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1560.0-dev';
+import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.1513.0-dev';
+import {filmMap,flowingSurface,jetPockets,portStations} from './slide-flow.js?v=0.1560.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.1314.0-dev';
+import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.1560.0-dev';
 
 const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
   coral=0xf93b35,lime=0x57ed84;
@@ -168,10 +168,10 @@ export function* flumeSteps(root,d,waterKey,jets,phase=0,palm=null){
     if(banks){
       for(let i=0;i<section.length;i++){if(i%32===0)yield;
         const p=section[i],s=i*d.length/(section.length-1);
-        // Ease to the fitted bowl lofts, nozzle seats and runoff cross-sections.
+        // Ease to the fitted bowl lofts and runoff cross-sections. The film
+        // shader dries the skirt around each recessed nozzle.
         const fade=T.MathUtils.smoothstep(Math.min(i-first,last-i),0,4);
-        const jetsHere=jets&&d.jetRuns.some(([a,b])=>s>a-1&&s<b+1);
-        const climb=fade*(jetsHere ? .027 : .25);
+        const climb=fade*.25;
         for(const side of [-1,1]){
           const x=side*width*(1.42+.54*climb*.91),h=.25+.88*climb;
           if(p.roll)points.push(...d.section(p,x,h));
@@ -189,6 +189,16 @@ export function* flumeSteps(root,d,waterKey,jets,phase=0,palm=null){
     if(flowUV){
       geo.userData.stationIndices=banks?30:18;
       geo.setAttribute('uv',new T.Float32BufferAttribute(flowUV,2));
+      if(banks&&jets){
+        // One value per station, including the two skirt vertices.
+        const port=portStations(d.jetRuns),n=section.length,row=new Float32Array(points.length/3);
+        for(let i=0;i<n;i++){
+          const p=port(i*d.length/(n-1));
+          row.fill(p,i*stride,(i+1)*stride);
+          row.fill(p,n*stride+2*i,n*stride+2*i+2);
+        }
+        geo.setAttribute('jetPort',new T.BufferAttribute(row,1));
+      }
       const surface=part(parent,geo,flowingSurface(map,false,palm));
       surface.castShadow=false;
     }else part(parent,geo,new T.MeshPhongMaterial({color:tint?0xffffff:color,vertexColors:!!tint,side:T.DoubleSide,shininess:68}));

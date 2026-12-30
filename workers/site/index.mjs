@@ -1,4 +1,5 @@
 import {dashboardPage} from './dashboard.mjs';
+import {serveTrailer,trailerPaths} from './trailer.mjs';
 
 const cookieName='__Host-jm-admin';
 const sessionAge=30*24*60*60;
@@ -101,6 +102,9 @@ function demoUsage(now=Date.now()){
 export default {
   async fetch(request,env){
     const url=new URL(request.url),path=url.pathname;
+    if(trailerPaths.includes(path)&&(request.method==='GET'||request.method==='HEAD')){
+      return serveTrailer(request,env.ASSETS);
+    }
     const api=path.startsWith('/api/admin/');
     const page=path==='/tools/admin'||path==='/tools/admin/';
     if(!api&&!page)return env.ASSETS.fetch(request);

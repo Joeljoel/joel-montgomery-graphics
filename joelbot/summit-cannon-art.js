@@ -551,9 +551,12 @@ export function createCannon(parent,c){
     gun.position.z=pivot+distance*(1-Math.cos(elevation))*(1-drop)+(rotor?.035:.07)*drop;
     outlet.rotation.x=(pitch-tilt)*(1-drop);
     const armed=c.mode==='lock'||c.mode==='fire'||c.mode==='sweep'||snap;
-    const color=dead?0x24333d:flick||armed?0xffffff:c.mode==='tell'?(blink?0xffffff:0xff9017):0xff571a;
+    // Match the gallery sight even while the servo is catching up.
+    const swivel=c.kind==='swivel',tracking=c.mode==='tell'&&(!swivel||c.aim&&!c.preview?.blocked);
+    const tellColor=blink&&!swivel?0xffffff:0xff9017;
+    const color=dead?0x24333d:flick||armed?0xffffff:tracking?tellColor:0xff571a;
     light.color.setHex(color);
-    band.color.setHex(dead||flick?0x1c2638:armed?0xffb222:c.mode==='tell'?color:0xff3315);
+    band.color.setHex(dead||flick?0x1c2638:armed?0xffb222:tracking?color:0xff3315);
     if(c.roof&&!c.off){
       light.color.multiplyScalar(.06+.94*c.pressure);
       band.color.multiplyScalar(.09+.91*c.pressure);

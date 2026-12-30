@@ -29,7 +29,7 @@ export function wreckFx(parent,groundAt,colors){
   const geos=[new T.BoxGeometry(.3,.07,.2),new T.CylinderGeometry(.055,.055,.18,8),new T.TetrahedronGeometry(.15),new T.BoxGeometry(.17,.17,.05),new T.TorusGeometry(.09,.03,6,10)];
   const mats=colors.map(c=>new T.MeshStandardMaterial({color:c,roughness:.55,metalness:.15}));
   const pool=Array.from({length:40},(_,i)=>{
-    const o=new T.Mesh(geos[i%geos.length],mats[i%mats.length]);o.visible=false;o.castShadow=true;group.add(o);
+    const o=new T.Mesh(geos[i%geos.length],mats[i%mats.length]);o.visible=false;o.castShadow=true;group.add(o);o.updateMatrix();o.matrixAutoUpdate=false;
     o.geometry.computeBoundingBox();const b=o.geometry.boundingBox;
     const pts=[];for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])pts.push(new T.Vector3(x,y,z));
     return {o,s:{pts,mid:new T.Vector3()},d:null,used:-1};
@@ -39,7 +39,7 @@ export function wreckFx(parent,groundAt,colors){
     for(let i=0;i<n;i++){
       const f=pool.reduce((a,b)=>b.used<a.used?b:a);
       if(f.d){const k=dyn.indexOf(f.d);if(k>=0)dyn.splice(k,1)}
-      f.used=++stamp;f.o.visible=true;f.o.position.copy(at).add(v3.set((Math.random()-.5)*.6,(Math.random()-.5)*.5,(Math.random()-.5)*.6));
+      f.used=++stamp;f.o.visible=true;f.o.matrixAutoUpdate=true;f.o.position.copy(at).add(v3.set((Math.random()-.5)*.6,(Math.random()-.5)*.5,(Math.random()-.5)*.6));
       f.o.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);f.o.scale.setScalar(.8+Math.random()*.6);
       const a=Math.random()*Math.PI*2,sp=(2+Math.random()*3.2)*power;
       const v=new T.Vector3(Math.cos(a)*sp,(4+Math.random()*4)*Math.min(1.4,power),Math.sin(a)*sp);
@@ -154,7 +154,7 @@ export function wreckFx(parent,groundAt,colors){
   function clear(){
     for(const c of big){group.remove(c);c.traverse(o=>{if(o.isMesh)o.material.dispose()})}
     big.length=0;dyn.length=0;
-    for(const f of pool){f.o.visible=false;f.d=null;f.used=-1}
+    for(const f of pool){f.o.visible=false;f.d=null;f.used=-1;f.o.updateMatrix();f.o.matrixAutoUpdate=false}
     fireT=-1;fire.visible=false;
   }
   return {group,detach,spray,burst,step,clear,clearView,get moving(){return dyn.length},get pieces(){return big.length},get fragments(){return pool.filter(f=>f.o.visible).length}};

@@ -2,8 +2,8 @@
 // edging holds a low loam berm. Visual only, like the lumps it replaces: same
 // outline, nothing taller, and the centre stays open to the meadow at y=12.
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1314.0-dev';
-import {ROCK,rockPart} from './splash-sandstone.js?v=0.1314.0-dev';
+import {part} from './models.js?v=0.1560.0-dev';
+import {ROCK,rockPart} from './splash-sandstone.js?v=0.1513.0-dev';
 
 const RX=3.26,RZ=2.26,FLOOR=12;
 // A point set in from the outline, measured square to the curve.

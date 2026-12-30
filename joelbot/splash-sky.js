@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {sunDirection} from './lighting.js?v=0.699.0-dev';
+import {sunDirection} from './lighting.js?v=0.1517.0-dev';
 
 // Splash Heights backdrop: a baked cloud panorama on the existing dome and one
 // static mesh of far headlands. Nothing here casts, receives or writes depth.
@@ -80,6 +80,46 @@ function headlands(skyBlue,center){
     const y=low(t),f=[0,.42,.72,.92,1][j];
     return at(t,930+[0,22,44,62,84][j]-(26*g2(t)+15*g3(t+j*.7))*(1-j*.2),-6+(y+6)*f);
   },(t,j)=>leaf(.12+.16*j+.42*g3(t+j*1.3)+.16*g2(t)),j=>[.90,.83,.78,.75,.74][j]);
+
+  // North of the Summit, layer a blue saddle, a sandstone spur and a
+  // forested apron. Each section gives x, distance north at sea level, rise.
+  function ridge(profile,air,cliff=false){
+    let prev;
+    const steps=cliff?[0,.29,.54,.82,.88,1]:[0,.32,.76,1];
+    for(const [k,[x,z,h]] of profile.entries()){
+      const [x0,z0]=profile[k-1]||profile[k],[x1,z1]=profile[k+1]||profile[k];
+      const west=(z0-z1)/Math.hypot(x1-x0,z1-z0);
+      // Match the shoal haze at the foot and the distant jungle at the tips.
+      const shore=1-.18*smooth(150,610,Math.hypot(x,z)),crest=air+(.74-air)*smooth(420,780,z);
+      const row=steps.map((f,j)=>{
+        if(!h&&j)return xyz.length/3-1; // collapse each end to one vertex
+        const i=xyz.length/3;
+        const light=j ? .93+.20*west+.16*Math.sin(.32*x+f*2) : 1;
+        const face=cliff&&(j===2||j===3);
+        const color=!j?shoal(.14):face?rock(j===2 ? .08 : .39):leaf(.1+.78*f);
+        const haze=crest+(shore-crest)*(1-f)*(1-f);
+        xyz.push(x,-6+h*f,-z-h*f*1.4);
+        rgba.push(color.r*light,color.g*light,color.b*light,haze);
+        return i;
+      });
+      if(prev)for(let j=1;j<row.length;j++){
+        if(prev[j]!==prev[j-1])index.push(prev[j-1],row[j-1],prev[j]);
+        if(row[j]!==row[j-1])index.push(prev[j],row[j-1],row[j]);
+      }
+      prev=row;
+    }
+  }
+  ridge([[-237,884,0],[-212,810,13],[-185,746,27],[-158,674,35],[-138,612,41],
+    [-115,581,43],[-94,566,38],[-79,574,46],[-66,569,52],[-56,574,51],
+    [-36,556,40],[-24,559,39],[-6,569,44],[6,576,49],[14,592,48],
+    [37,634,36],[56,675,29],[72,734,26],[90,818,12],[112,909,0]],.72);
+  ridge([[-109,401,0],[-101,389,17],[-96,378,29],[-89,379,33],
+    [-81,391,43],[-74,387,44],[-69,389,43],[-65,397,37],
+    [-58,404,35],[-48,418,34],[-40,435,29],[-30,468,23],[-9,494,0]],.60,true);
+  ridge([[-89,357,0],[-80,344,10],[-72,334,16],[-64,326,15],
+    [-55,318,21],[-50,314,23],[-43,311,21],[-39,333,26],[-35,381,27],
+    [-26,427,37],[-16,458,38],[-11,460,35],[-3,445,32],[4,424,34],
+    [16,461,27],[26,514,25],[42,568,17],[59,672,0]],.50);
 
   const geo=new T.BufferGeometry();
   geo.setIndex(index);

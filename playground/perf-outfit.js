@@ -1,5 +1,5 @@
 import {copyDiagnostic} from './perf-copy.js?v=0.855.0-dev';
-import {perf as childPerf} from './perf-diag.js?v=0.1319.0-dev';
+import {perf as childPerf} from './perf-diag.js?v=0.1520.0-dev&pause=1&stall=1';
 
 const sets=[
   ['Default',Object.freeze({head:0,torso:0,feet:0})],
@@ -34,25 +34,27 @@ export function installOutfitRunner(draw){
   const status=note(panel,'p','Default, Arabian and Nightshift · Keep this tab in front while measuring. This test does not read or change your save.');
   status.setAttribute('role','status');
   const reportPanel=note(panel,'div');
+  const pad=globalThis.joelDev.runnerPad(panel);
   let controller;
   const run=action(panel,'Start outfit test',async()=>{
     if(controller)return;
     if(document.visibilityState!=='visible'||!document.hasFocus()){status.textContent='Bring this tab to the front to start.';return}
-    controller=new AbortController();const signal=controller.signal;
+    pad(false);controller=new AbortController();const signal=controller.signal;
     delete globalThis.__outfitBenchResults;reportPanel.replaceChildren();run.disabled=true;stop.hidden=false;
     const leave=()=>{if(document.visibilityState!=='visible'||!document.hasFocus())controller?.abort()};
     addEventListener('blur',leave);document.addEventListener('visibilitychange',leave);
     try{
       const report=await sampleOutfits(draw,signal,progress=>{status.textContent=progress});
-      status.textContent='Complete · close this tab to return to your game.';
+      status.textContent='Complete · copy the report or return to the regular game.';
       renderReport(reportPanel,report);
     }catch(e){status.textContent=signal.aborted?'Stopped. Bring this tab to the front and start again.':e.message}
     finally{
       removeEventListener('blur',leave);document.removeEventListener('visibilitychange',leave);
-      controller=null;run.disabled=false;run.textContent='Run again';stop.hidden=true;
+      controller=null;run.disabled=false;run.textContent='Run again';stop.hidden=true;pad(true);
     }
   });
   const stop=action(panel,'Cancel',()=>controller?.abort());stop.hidden=true;
+  action(panel,'Return to regular game',globalThis.joelDev.exit);pad(true);
 }
 
 function renderReport(panel,data){
@@ -86,7 +88,7 @@ async function sampleOutfits(draw,signal,progress){
   });
   let reset=0,last=0;
   const R=childPerf.renderer,render=R.render,gl=R.getContext();
-  childPerf.benchActive=true;
+  const priorActive=childPerf.benchActive;childPerf.benchActive=true;
   let renderMs=0,drawCount=0,triCount=0;
   R.render=function(...args){const t=performance.now();render.apply(this,args);renderMs+=performance.now()-t;drawCount+=R.info.render.calls;triCount+=R.info.render.triangles};
   async function pose(i,stride,n){
@@ -137,5 +139,5 @@ async function sampleOutfits(draw,signal,progress){
       scene:'Basin Plaza · fixed rooted character and camera, isolated gameplay simulation',
       warmFrames:WARM,elapsedAnimationStepMs:1000/60,windows,
       note:'Frame cadence and renderer CPU wall time (not GPU). Cloth CPU accumulates fitted drape, robe/coat, sleeve and panel routines only. GPU buffers/upload, drawing and normal gameplay simulation are not cloth CPU.'};
-  }finally{delete globalThis.__outfitProbe;R.render=render}
+  }finally{delete globalThis.__outfitProbe;R.render=render;childPerf.benchActive=priorActive}
 }

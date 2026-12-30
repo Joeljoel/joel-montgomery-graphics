@@ -1,13 +1,14 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta charset="utf-8"><meta name="color-scheme" content="light only"><meta name="theme-color" content="#c6e5e6"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Joelbot</title>
 <meta name="apple-mobile-web-app-title" content="Joelbot">
-<link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg?v=0.422">
-<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=0.425">
+<link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg?v=logo-medium-1">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=logo-medium-1">
 
 <style>
+html{color-scheme:light only}
 *{box-sizing:border-box}html,body{touch-action:manipulation}canvas,#stick,.touch.controls button{touch-action:none}body{margin:0;background:#c6e5e6;color:#183b3d;font-family:"Avenir Next",system-ui,sans-serif}canvas{display:block;width:100vw;height:100dvh;touch-action:none}header,footer{position:fixed;left:clamp(16px,4vw,64px);right:clamp(16px,4vw,64px);pointer-events:none}header{
   --gauge:clamp(64px,8.5vmin,88px);
   top:calc(env(safe-area-inset-top,0px) + clamp(14px,2.5vmin,26px));
@@ -19,12 +20,37 @@ footer{bottom:4vh;display:flex;align-items:end;justify-content:space-between;gap
 kbd{font:600 11px ui-monospace,monospace;border:1px solid #a5b9af;border-radius:4px;padding:3px 5px;margin-right:4px}
 button,select{pointer-events:auto;background:#fff9e8;color:#183b3d;border:1px solid #adc1b3;border-radius:24px;padding:11px 17px;font:600 13px inherit;cursor:pointer}
 .touch{display:none}
+#ability-wheel.aw-pair{width:min(420px,81vmin,88vw)}
+@media(max-height:480px){#ability-wheel.aw-pair{width:min(420px,70vmin,88vw)}}
+#ability-wheel{
+  position:fixed;z-index:10;top:50%;left:50%;width:min(420px,75vmin,88vw);
+  transform:translate(-50%,-50%);pointer-events:none;user-select:none;
+  font-family:"Avenir Next",system-ui,sans-serif;line-height:1
+}
+#ability-wheel svg,#ability-select svg{display:block;width:100%;pointer-events:none}
+#ability-wheel svg{border-radius:50%;box-shadow:0 8px 22px #02132970,0 2px 5px #03152860}
+#ability-wheel .aw-hint{
+  position:absolute;top:103%;left:50%;transform:translateX(-50%);white-space:pre;
+  padding:.52em 1.15em;border-radius:2em;background:#071b33f5;color:#f2ffff;
+  box-shadow:0 2px 7px #02132959,inset 0 0 0 1px #74daff65;
+  font-size:clamp(12px,3.6vmin,16px);font-weight:700
+}
+#ability-wheel :is(.aw-badge,.aw-light,.aw-pointer),#ability-wheel.aw-aiming .aw-rest{opacity:0}
+#ability-wheel .aw-equipped .aw-badge,#ability-wheel .aw-on .aw-light,#ability-wheel.aw-aiming .aw-pointer{opacity:1}
+#ability-wheel image{filter:drop-shadow(0 4px 4px #020f2399)}
+#ability-wheel .aw-on image{transform:translateY(-1px) scale(1.07)}
+@media(prefers-reduced-motion:no-preference){
+  #ability-wheel{transition:opacity 110ms ease-out,transform 145ms cubic-bezier(.18,.8,.24,1),visibility 0s}
+  #ability-wheel[hidden]{display:block;opacity:0;visibility:hidden;transform:translate(-50%,-50%) scale(.93);transition-duration:85ms,95ms,0s;transition-delay:0s,0s,95ms}
+  #ability-wheel .aw-light{transition:opacity 85ms ease-out}
+  #ability-wheel image{transition:transform 105ms ease-out}
+}
+#ability-select[hidden]{display:none}
 output{font:12px monospace;position:fixed;right:4vw;top:5vh}
 @media(max-height:520px){footer{bottom:10px}}
 #health{display:block;width:100%;height:100%}
 #health path{fill:#1d3b64}
 #health path.lit{fill:#15eff3}
-#hint:empty{display:none}
 #hud-feedback{
   position:fixed;top:calc(env(safe-area-inset-top,0px) + 58px);left:50%;transform:translateX(-50%);
   width:max-content;max-width:min(60vw,480px);text-align:center;color:white;
@@ -67,6 +93,7 @@ output{top:121px}
 #camera-control b{min-width:3ch;color:#80eee8;font-variant-numeric:tabular-nums}
 #distance{width:clamp(80px,12vw,175px);accent-color:#ffcf48;cursor:pointer;touch-action:none}
 @media(pointer:coarse){#camera-control{bottom:auto;top:calc(max(14px,env(safe-area-inset-top)) + 112px)}}
+  body.canyon-picture :is(header,footer,#pause,#fps,#version,#pad-hint,#camera-control,#land-title,#splash-title,#scout-hint,#objective-compass,.touch,output){display:none!important}
 @media(pointer:coarse),(max-width:720px){
   body{overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   .keys,#camera-control{display:none}
@@ -81,7 +108,8 @@ output{top:121px}
   .controls button::before{content:none}
   #stick[data-held]{border-color:#7affef;box-shadow:inset 0 0 0 8px #60fff044,0 0 12px #06496d}
   #stick span{pointer-events:none;width:46%;aspect-ratio:1;border-radius:50%;background:linear-gradient(#fffef6,#9ee9ff);box-shadow:0 4px 0 #1278a9,0 8px 15px #04245060}
-  .touch.controls{display:grid;grid-template-areas:"use dive dash" "pulse spin jump";grid-template-columns:var(--b) calc(1.12 * var(--b)) calc(1.18 * var(--b));grid-template-rows:var(--b) calc(1.18 * var(--b));align-items:center;justify-items:center;gap:var(--gap);pointer-events:none;flex:none;margin-left:auto}
+  .touch.controls{position:relative;display:grid;grid-template-areas:"use dive dash" "pulse spin jump";grid-template-columns:var(--b) calc(1.12 * var(--b)) calc(1.18 * var(--b));grid-template-rows:var(--b) calc(1.18 * var(--b));align-items:center;justify-items:center;gap:var(--gap);pointer-events:none;flex:none;margin-left:auto}
+  .controls #ability-select{position:absolute;bottom:calc(100% + var(--gap));left:calc(var(--b) / 2);transform:translateX(-50%);width:44px;height:44px;background:#103c67;border:2px solid #ff952e}
   .controls button{position:relative;font-size:clamp(12px,3.5vw,15px);font-weight:850;width:var(--b);height:var(--b);border-radius:50%;border:3px solid white;padding:0;background:#103c67eb;color:white;box-shadow:0 3px 0 #07385999}
   .controls button[data-held]{filter:brightness(1.35);box-shadow:inset 0 0 0 4px #00345666,0 0 10px #afffff}
   .controls [data-key=Space]{grid-area:jump;background:#ffbc21;color:#18365a;width:calc(1.18 * var(--b));height:calc(1.18 * var(--b))}
@@ -110,21 +138,19 @@ output{top:121px}
 #pause{position:fixed;top:calc(max(14px,env(safe-area-inset-top)) + 34px);right:4vw;width:44px;height:44px;padding:0;background:#113c63;color:white;font:1000 22px system-ui;border:3px solid #fff;border-radius:50%}
 #pause:hover{background:#066b92}
 #fps{position:fixed;top:calc(max(14px,env(safe-area-inset-top)) + 45px);right:calc(4vw + 50px);pointer-events:none;min-width:52px;box-sizing:border-box;padding:3px 7px;border:1px solid #ffffff9c;border-radius:14px;color:white;background:#0b3053d9;font:700 11px ui-monospace,monospace;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap}
-#chase-banner{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:5;padding:8px 16px;border-radius:16px;background:#061d40d0;color:#fff6d9;font:800 15px system-ui;max-width:min(92vw,720px);text-align:center;pointer-events:none}
-#chase-banner[hidden]{display:none}
-#secret-banner{position:fixed;top:max(13vh,calc(env(safe-area-inset-top,0px) + 54px));left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;display:flex;align-items:center;gap:clamp(10px,2vw,17px);text-align:left;padding:10px 23px 10px 10px;background:linear-gradient(155deg,#17617c,#0b2e50 58%,#071d39) padding-box,linear-gradient(112deg,#ae7525 0%,#ffcc56 15%,#fff4ba 23%,#fffef0 27%,#ffe58c 31%,#ca8e32 45%,#ffdc73 58%,#fff8cb 69%,#c98a30 88%,#f3c357 100%) border-box;background-size:100% 100%,260% 100%;background-position:center,15% 50%;color:#fffdf0;border:3px solid transparent;border-radius:20px;box-shadow:0 5px #06314b99,0 0 14px #ffd76c88,0 0 32px #ffc94460,inset 0 0 12px #ffc94420;font:900 clamp(15px,3.3vmin,23px)/1.18 'Avenir Next',system-ui;width:max-content;max-width:calc(100vw - 28px);box-sizing:border-box;isolation:isolate}
-#secret-banner[hidden]{display:none}
-#secret-banner .secret-icon{width:clamp(46px,8vmin,70px);height:clamp(46px,8vmin,70px);object-fit:contain;background:linear-gradient(160deg,#21466c,#0f2848);border:1px solid #ffdc8899;border-radius:12px;padding:4px;box-sizing:border-box;flex:none;filter:drop-shadow(0 3px 3px #0008)}
-#secret-banner small{display:block;color:#ffc944;text-transform:uppercase;font:850 .65em/1.55 system-ui;letter-spacing:.15em}
-#secret-banner .secret-burst{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:visible}
-#secret-banner .secret-burst i{position:absolute;left:var(--ox,50%);top:var(--oy,50%);width:var(--size,21px);height:var(--size,21px);background:var(--colour);clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%);filter:drop-shadow(0 0 5px var(--colour)) drop-shadow(0 0 2px #fff9);opacity:0;transform:translate(-50%,-50%) rotate(45deg)}
-#secret-banner .secret-burst i.confetti{width:calc(var(--size,21px)*.52);height:var(--size,21px);border-radius:2px;clip-path:none}
-#secret-banner .secret-burst::before{content:"";position:absolute;inset:-4px;border:3px solid #ffe78b;border-radius:24px;box-shadow:0 0 20px #ffdb5f;opacity:0}
+:is(#secret-banner,#pop-reward){position:fixed;top:max(13vh,calc(env(safe-area-inset-top,0px) + 54px));left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;display:flex;align-items:center;gap:clamp(10px,2vw,17px);text-align:left;padding:10px 23px 10px 10px;background:linear-gradient(155deg,#17617c,#0b2e50 58%,#071d39) padding-box,linear-gradient(112deg,#ae7525 0%,#ffcc56 15%,#fff4ba 23%,#fffef0 27%,#ffe58c 31%,#ca8e32 45%,#ffdc73 58%,#fff8cb 69%,#c98a30 88%,#f3c357 100%) border-box;background-size:100% 100%,260% 100%;background-position:center,15% 50%;color:#fffdf0;border:3px solid transparent;border-radius:20px;box-shadow:0 5px #06314b99,0 0 14px #ffd76c88,0 0 32px #ffc94460,inset 0 0 12px #ffc94420;font:900 clamp(15px,3.3vmin,23px)/1.18 'Avenir Next',system-ui;width:max-content;max-width:calc(100vw - 28px);box-sizing:border-box;isolation:isolate}
+:is(#secret-banner,#pop-reward)[hidden]{display:none}
+:is(#secret-banner,#pop-reward) .secret-icon{width:clamp(46px,8vmin,70px);height:clamp(46px,8vmin,70px);object-fit:contain;background:linear-gradient(160deg,#21466c,#0f2848);border:1px solid #ffdc8899;border-radius:12px;padding:4px;box-sizing:border-box;flex:none;filter:drop-shadow(0 3px 3px #0008)}
+:is(#secret-banner,#pop-reward) small{display:block;color:#ffc944;text-transform:uppercase;font:850 .65em/1.55 system-ui;letter-spacing:.15em}
+:is(#secret-banner,#pop-reward) .secret-burst{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:visible}
+:is(#secret-banner,#pop-reward) .secret-burst i{position:absolute;left:var(--ox,50%);top:var(--oy,50%);width:var(--size,21px);height:var(--size,21px);background:var(--colour);clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%);filter:drop-shadow(0 0 5px var(--colour)) drop-shadow(0 0 2px #fff9);opacity:0;transform:translate(-50%,-50%) rotate(45deg)}
+:is(#secret-banner,#pop-reward) .secret-burst i.confetti{width:calc(var(--size,21px)*.52);height:var(--size,21px);border-radius:2px;clip-path:none}
+:is(#secret-banner,#pop-reward) .secret-burst::before{content:"";position:absolute;inset:-4px;border:3px solid #ffe78b;border-radius:24px;box-shadow:0 0 20px #ffdb5f;opacity:0}
 @keyframes secret-ring{0%{opacity:0;scale:.88}24%{opacity:.96}100%{opacity:0;scale:1.27}}
 @keyframes secret-gold-shine{0%,100%{background-position:center,0% 50%;box-shadow:0 5px #06314b99,0 0 12px #ffd76c70,0 0 28px #ffc94460,inset 0 0 12px #ffc94420}50%{background-position:center,100% 50%;box-shadow:0 5px #06314b99,0 0 21px #ffd76cb0,0 0 42px #ffc94480,inset 0 0 14px #ffc94430}}
 @keyframes secret-pop{0%{opacity:0;scale:.36;translate:0 12px}45%{opacity:1;scale:1.14;translate:0 -3px}68%{scale:.97;translate:0 1px}100%{scale:1;translate:0 0}}
 @keyframes secret-spark{0%{opacity:0;transform:translate(-50%,-50%) scale(.58) rotate(0deg)}11%{opacity:1;transform:translate(calc(-50% + var(--dx)*.29),calc(-50% + var(--dy)*.29)) scale(1.27) rotate(calc(var(--spin)*.15))}45%{opacity:1;transform:translate(calc(-50% + var(--dx)*.78),calc(-50% + var(--dy)*.78)) scale(1.10) rotate(calc(var(--spin)*.65))}68%{opacity:.94}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.68) rotate(var(--spin))}}
-@media(prefers-reduced-motion:no-preference){#secret-banner:not([hidden]){animation:secret-pop .58s cubic-bezier(.13,.75,.3,1),secret-gold-shine 2.1s ease-in-out infinite}#secret-banner:not([hidden]) .secret-burst::before{animation:secret-ring .78s ease-out both}#secret-banner:not([hidden]) .secret-burst i{animation:secret-spark 1.22s cubic-bezier(.14,.72,.25,1) var(--delay,0s) both}}
+@media(prefers-reduced-motion:no-preference){:is(#secret-banner,#pop-reward):not([hidden]){animation:secret-pop .58s cubic-bezier(.13,.75,.3,1),secret-gold-shine 2.1s ease-in-out infinite}:is(#secret-banner,#pop-reward):not([hidden]) .secret-burst::before{animation:secret-ring .78s ease-out both}:is(#secret-banner,#pop-reward):not([hidden]) .secret-burst i{animation:secret-spark 1.22s cubic-bezier(.14,.72,.25,1) var(--delay,0s) both}}
 #scout-hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;padding:6px 14px;border-radius:14px;background:#061d40c0;color:#fff6d9;font:700 12.5px system-ui;white-space:nowrap;pointer-events:none}
 body.scout-clean header,body.scout-clean footer,body.scout-clean #mouse-hint,body.scout-clean #scout-hint,body.scout-clean .touch,body.scouting footer{display:none!important}
 body.pad footer .keys,body.pad .touch{display:none!important}
@@ -161,27 +187,37 @@ body:has(#shop-chat:not([hidden])) .keys{visibility:hidden}
 #upgrades::backdrop{background:linear-gradient(90deg,transparent 28%,#071f3d55)}
 body:has(#upgrades[open]) :is(header,footer,.touch,#pause,#fps,#camera-control,#camera,#version,#mouse-hint,#pad-hint,#splash-title,#land-title){display:none!important}
 #upgrades :is(.up-top,.up-actions,.item){display:flex;align-items:center;gap:9px}
-#upgrades .up-top{justify-content:space-between}
+.shop-heading,#upgrades .up-top{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:1;background:linear-gradient(110deg,#154e6d,#113e60);border-radius:12px}
+.shop-wallet,.shop-price{display:inline-flex;align-items:center;gap:.38em;white-space:nowrap;font-weight:850;font-variant-numeric:tabular-nums}
+.shop-wallet{margin-left:auto;border:2px solid #ffda72;border-radius:24px;padding:4px 13px 4px 7px;color:#fff7ce;background:#092944;font:850 20px/1.1 system-ui}
+.shop-wallet[hidden]{display:none}
+:is(.shop-wallet,.shop-price)::before{content:"";width:1.04em;height:1.04em;border-radius:50%;border:.1em solid #fff2a0;background:linear-gradient(125deg,#fff6ad 8%,#ffc637 50%,#ed911e);box-shadow:inset 0 0 0 .13em #df8c12,0 2px #a75912}
+.shop-price{vertical-align:middle;margin-left:.45em}
+#upgrades .item b.shop-price{font-size:16px}
+#upgrades .item[aria-pressed=true] b.shop-price{color:#082e46}
+#upgrades #up-claim:disabled,#wardrobe .actions button:last-child:disabled{background:#103552;border-color:#497793;color:#c1dce9;cursor:default}
+:is(#wardrobe,#upgrades) button.short:disabled{color:#ffdaa2!important;border-color:#cc9160!important}
 #upgrades h2{font:950 30px/1 system-ui;letter-spacing:-1px;margin:0}
 #upgrades h3{font:850 12px system-ui;letter-spacing:.14em;text-transform:uppercase;color:#96f2df;margin:13px 0 6px}
 #upgrades button{background:#174766;color:white;font:750 15px system-ui;padding:9px 13px;border-radius:14px;min-height:44px;border:2px solid #487697;touch-action:manipulation}
 #upgrades button:focus-visible{outline:3px solid #fff1a4;outline-offset:2px}
 #upgrades #up-exit{border-radius:50%;width:44px;padding:0;font-size:26px;line-height:1}
-#upgrades .item{margin:5px 0;width:100%;text-align:left;min-height:54px;padding:6px 10px}
+#upgrades .item{scroll-margin-top:50px;margin:5px 0;width:100%;text-align:left;min-height:54px;padding:6px 10px}
 #upgrades .item i{display:grid;place-items:center;background:#0b2948;border-radius:50%;width:32px;height:32px;flex:none;color:#ffce55;font:900 24px/1 system-ui}
-#upgrades .item b{margin-left:auto;font:800 12px system-ui;color:#a5f6df}
+#upgrades .item b{margin-left:auto;font:800 14px system-ui;color:#a5f6df}
 #upgrades .item[aria-pressed=true]{color:#082e46;background:#95f1dc;border-color:#e1fff3}
 #upgrades .item[aria-pressed=true] b{color:#075852}
 #upgrades button:hover:not(:disabled){border-color:#ffda60}
 #up-detail{font:600 14px/1.35 system-ui;min-height:3.9em;margin:13px 1px 5px;color:#ecf9ff}
 #up-claim{flex:1}
 #upgrades #up-claim:enabled{background:#ffd255;color:#0a3052;border-color:#fff1ab}
-#upgrades #up-claim:disabled{cursor:default;color:#c1dce9;background:#103552}
+
+#up-guide:empty{display:none}
 #up-guide{font:650 12px system-ui;text-align:center;margin-top:12px;color:#b3d7e3}
 @media(orientation:portrait){#upgrades{width:min(94vw,430px);inset:auto 0 max(12px,env(safe-area-inset-bottom));margin:auto;max-height:58dvh;padding:12px 15px}
 #upgrades::backdrop{background:linear-gradient(transparent 20%,#071f3d55)}}
 @media(max-height:530px),(max-width:740px){#upgrades{padding:9px 12px;border-radius:18px}#upgrades h2{font-size:22px}#upgrades h3{margin:5px 0;font-size:10px}#upgrades .item{min-height:44px;padding:4px 7px;font-size:13px;gap:6px}#upgrades .item i{width:27px;height:27px;font-size:20px}#up-detail{font-size:12px;min-height:3.5em;margin:7px 0}#up-guide{display:none}}
-@media(max-height:415px) and (orientation:landscape){#upgrades{width:51vw}#upgrades .item{margin:3px 0}#upgrades h3{margin:3px 0}}
+@media(max-height:415px) and (orientation:landscape){#upgrades{width:max(51vw,min(94vw,320px))}#upgrades .item{margin:3px 0}#upgrades h3{margin:3px 0}}
 #pad-hint{box-sizing:border-box;width:max-content}
 body:has(#shop-chat:not([hidden])) #pad-hint,body:has(#pause-menu[open]) #pad-hint{display:none}
 @media(pointer:coarse),(max-width:720px){
@@ -192,6 +228,10 @@ body:has(#shop-chat:not([hidden])) #pad-hint,body:has(#pause-menu[open]) #pad-hi
 @media(pointer:coarse),(max-width:720px){#pause-menu #touch-follow{display:block}}
 /* Private finale: no world prompts or gameplay UI over the story; Pause remains accessible. */
 body.warden-cinematic #health,body.warden-cinematic #hud-feedback,body.warden-cinematic footer,body.warden-cinematic #objective-compass,body.warden-cinematic #use-prompt{visibility:hidden!important}
+body.admitting :is(header,footer,#objective-compass,#use-prompt,#mouse-hint,#pad-hint,#version){display:none!important}
+#admission-skip{display:none;position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));align-items:center;gap:8px;min-height:44px;padding:8px 16px;border:1px solid #fff6;border-radius:24px;color:white;background:#092641bc;font:700 14px system-ui;cursor:pointer}
+body.admitting #admission-skip{display:flex}
+#admission-skip svg{width:24px;height:24px}
 </style></head>
 <style>
 #opening-replay-modal{width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;margin:0;border:0;background:#153d57;color:white}
@@ -200,12 +240,12 @@ body.warden-cinematic #health,body.warden-cinematic #hud-feedback,body.warden-ci
 #opening-replay-play,#opening-replay-skip{position:fixed;z-index:5;left:50%;transform:translateX(-50%);color:white;background:#173e5b;padding:.8em 1.25em;border:1px solid #fff9;border-radius:.7em;font-weight:700}
 #opening-replay-play{top:48%;font-size:1.15rem}
 #opening-replay-skip{bottom:max(16px,env(safe-area-inset-bottom))}
-#opening-replay-menu-exit,#opening-replay-label{display:none}
+#opening-replay-menu-exit{display:none}
 body.opening-replay #opening-replay-menu-exit{display:block;margin:12px auto;min-height:44px}
-body.opening-replay #opening-replay-label{display:block;color:#e5fbff;font-size:12px;margin-top:3px}
 body.opening-replay #pause{top:calc(max(12px,env(safe-area-inset-top)) + 49px)}
 body.opening-replay :is(#fps,#version),
-body.opening-replay :is(#camera-control,#location-title,#practice,#skip-note,#photo-controls,#credits,#recover),
+body.opening-replay :is(#location-title,#practice,#skip-note,#credits),
+body.opening-replay:not(.replay-gameplay) :is(#camera-control,#photo-controls,#recover),
 body.opening-replay:has(#opening-replay-play:not([hidden])) :is(header,footer,#pause,#pad-hint),
 body.opening-replay.opening-playtest-intro :is(header,footer,#pause,#pad-hint){display:none!important}
 /* Joelbot Ivory Pixel on startup, Solid in menus. The wordmark is part of the document's first paint. */
@@ -332,8 +372,8 @@ body.opening-replay.opening-playtest-intro :is(header,footer,#pause,#pad-hint){d
 body.pad #pause-menu #pad-insecure{display:none}
 #pause-menu #pad-insecure{margin-top:10px;font-size:12px;line-height:1.35}
 </style>
-<link rel="stylesheet" href="./pause-menu.css?v=0.943.0-dev">
-<link rel="stylesheet" href="./death-screen.css?v=0.834.0-dev">
+<link rel="stylesheet" href="./pause-menu.css?v=0.1534.0-dev&amp;stats=1&amp;tools=1&amp;audioOptions=1">
+<link rel="stylesheet" href="./death-screen.css?v=0.1534.0-dev">
 <link rel="stylesheet" href="./main-menu.css?v=0.908.0-dev">
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute"><symbol id="jb-art" viewBox="-14 -23 2112 396">
@@ -351,7 +391,15 @@ body.pad #pause-menu #pad-insecure{display:none}
 <path id="jb-Glass" d="M0 -97C123 -97 159 -71 159 0S123 97 0 97S-159 71 -159 0S-123 -97 0 -97Z" fill="#081930"/>
 <path id="jb-Eyes" d="M-70 -58q23 0 23 23v70q0 23 -23 23q-23 0 -23 -23v-70q0 -23 23 -23ZM70 -58q23 0 23 23v70q0 23 -23 23q-23 0 -23 -23v-70q0 -23 23 -23Z" fill="#15EEF2"/>
 </g>
-</symbol></svg>
+</symbol>
+<defs><g id="jb-blue-outline" fill="#081930" stroke="#081930" stroke-width="70" stroke-linejoin="round" stroke-linecap="round">
+<use href="#jb-J"/><use href="#jb-E"/><use href="#jb-L"/><use href="#jb-B"/><use href="#jb-O"/><use href="#jb-T"/>
+<g transform="translate(517 175) rotate(-8)"><path d="M0 -175C145 -175 193 -128 193 0S145 175 0 175S-193 128 -193 0S-145 -175 0 -175Z"/></g></g>
+<g id="jb-menu-outline">
+  <use href="#jb-blue-outline" transform="translate(0 40)"/>
+  <use href="#jb-blue-outline"/>
+</g></defs>
+</svg>
 <div id="loading">
   <div class="jb-splash"><svg class="jb-mark" viewBox="-14 -23 2112 396" role="img" aria-label="Joelbot" focusable="false"><use href="#jb-Lettering"/>
     <g transform="translate(517 175) rotate(-8)">
@@ -365,13 +413,13 @@ body.pad #pause-menu #pad-insecure{display:none}
   <button type="button" id="park-retry" hidden>Try again</button>
   </div>
 </div>
-<dialog id="title-menu" aria-label="Joelbot main menu" hidden><div id="title-still" aria-hidden="true"></div><div id="title-veil"><div id="title-loading-group"><div id="title-loading" role="status">LOADING…</div></div></div><div id="title-shell"><svg class="jb-mark title-brand" viewBox="-14 -23 2112 396" role="img" aria-label="Joelbot" focusable="false"><use href="#jb-Lettering"/>
-    <g transform="translate(517 175) rotate(-8)">
+<dialog id="title-menu" aria-label="Joelbot main menu" hidden><div id="title-still" aria-hidden="true"></div><div id="title-veil"><div id="title-loading-group"><div id="title-loading" role="status">LOADING…</div></div></div><div id="title-shell"><svg class="jb-mark title-brand" viewBox="-48 -52 2184 490" role="img" aria-label="Joelbot" focusable="false"><use href="#jb-menu-outline"/><use href="#jb-Lettering"/>
+    <g id="jb-menu-helmet" transform="translate(517 175) rotate(-8)">
       <use href="#jb-Shell"/><use href="#jb-Bezel"/><use href="#jb-Glass"/>
       <path d="M-80 -59h6v6h-6ZM-73 -59h6v6h-6ZM-66 -59h6v6h-6ZM-87 -52h6v6h-6ZM-80 -52h6v6h-6ZM-73 -52h6v6h-6ZM-66 -52h6v6h-6ZM-59 -52h6v6h-6ZM-94 -45h6v6h-6ZM-87 -45h6v6h-6ZM-80 -45h6v6h-6ZM-73 -45h6v6h-6ZM-66 -45h6v6h-6ZM-59 -45h6v6h-6ZM-52 -45h6v6h-6ZM-94 -38h6v6h-6ZM-87 -38h6v6h-6ZM-80 -38h6v6h-6ZM-73 -38h6v6h-6ZM-66 -38h6v6h-6ZM-59 -38h6v6h-6ZM-52 -38h6v6h-6ZM-94 -31h6v6h-6ZM-87 -31h6v6h-6ZM-80 -31h6v6h-6ZM-73 -31h6v6h-6ZM-66 -31h6v6h-6ZM-59 -31h6v6h-6ZM-52 -31h6v6h-6ZM-94 -24h6v6h-6ZM-87 -24h6v6h-6ZM-80 -24h6v6h-6ZM-73 -24h6v6h-6ZM-66 -24h6v6h-6ZM-59 -24h6v6h-6ZM-52 -24h6v6h-6ZM-94 -17h6v6h-6ZM-87 -17h6v6h-6ZM-80 -17h6v6h-6ZM-73 -17h6v6h-6ZM-66 -17h6v6h-6ZM-59 -17h6v6h-6ZM-52 -17h6v6h-6ZM-94 -10h6v6h-6ZM-87 -10h6v6h-6ZM-80 -10h6v6h-6ZM-73 -10h6v6h-6ZM-66 -10h6v6h-6ZM-59 -10h6v6h-6ZM-52 -10h6v6h-6ZM-94 -3h6v6h-6ZM-87 -3h6v6h-6ZM-80 -3h6v6h-6ZM-73 -3h6v6h-6ZM-66 -3h6v6h-6ZM-59 -3h6v6h-6ZM-52 -3h6v6h-6ZM-94 4h6v6h-6ZM-87 4h6v6h-6ZM-80 4h6v6h-6ZM-73 4h6v6h-6ZM-66 4h6v6h-6ZM-59 4h6v6h-6ZM-52 4h6v6h-6ZM-94 11h6v6h-6ZM-87 11h6v6h-6ZM-80 11h6v6h-6ZM-73 11h6v6h-6ZM-66 11h6v6h-6ZM-59 11h6v6h-6ZM-52 11h6v6h-6ZM-94 18h6v6h-6ZM-87 18h6v6h-6ZM-80 18h6v6h-6ZM-73 18h6v6h-6ZM-66 18h6v6h-6ZM-59 18h6v6h-6ZM-52 18h6v6h-6ZM-94 25h6v6h-6ZM-87 25h6v6h-6ZM-80 25h6v6h-6ZM-73 25h6v6h-6ZM-66 25h6v6h-6ZM-59 25h6v6h-6ZM-52 25h6v6h-6ZM-94 32h6v6h-6ZM-87 32h6v6h-6ZM-80 32h6v6h-6ZM-73 32h6v6h-6ZM-66 32h6v6h-6ZM-59 32h6v6h-6ZM-52 32h6v6h-6ZM-94 39h6v6h-6ZM-87 39h6v6h-6ZM-80 39h6v6h-6ZM-73 39h6v6h-6ZM-66 39h6v6h-6ZM-59 39h6v6h-6ZM-52 39h6v6h-6ZM-87 46h6v6h-6ZM-80 46h6v6h-6ZM-73 46h6v6h-6ZM-66 46h6v6h-6ZM-59 46h6v6h-6ZM-80 53h6v6h-6ZM-73 53h6v6h-6ZM-66 53h6v6h-6ZM60 -59h6v6h-6ZM67 -59h6v6h-6ZM74 -59h6v6h-6ZM53 -52h6v6h-6ZM60 -52h6v6h-6ZM67 -52h6v6h-6ZM74 -52h6v6h-6ZM81 -52h6v6h-6ZM46 -45h6v6h-6ZM53 -45h6v6h-6ZM60 -45h6v6h-6ZM67 -45h6v6h-6ZM74 -45h6v6h-6ZM81 -45h6v6h-6ZM88 -45h6v6h-6ZM46 -38h6v6h-6ZM53 -38h6v6h-6ZM60 -38h6v6h-6ZM67 -38h6v6h-6ZM74 -38h6v6h-6ZM81 -38h6v6h-6ZM88 -38h6v6h-6ZM46 -31h6v6h-6ZM53 -31h6v6h-6ZM60 -31h6v6h-6ZM67 -31h6v6h-6ZM74 -31h6v6h-6ZM81 -31h6v6h-6ZM88 -31h6v6h-6ZM46 -24h6v6h-6ZM53 -24h6v6h-6ZM60 -24h6v6h-6ZM67 -24h6v6h-6ZM74 -24h6v6h-6ZM81 -24h6v6h-6ZM88 -24h6v6h-6ZM46 -17h6v6h-6ZM53 -17h6v6h-6ZM60 -17h6v6h-6ZM67 -17h6v6h-6ZM74 -17h6v6h-6ZM81 -17h6v6h-6ZM88 -17h6v6h-6ZM46 -10h6v6h-6ZM53 -10h6v6h-6ZM60 -10h6v6h-6ZM67 -10h6v6h-6ZM74 -10h6v6h-6ZM81 -10h6v6h-6ZM88 -10h6v6h-6ZM46 -3h6v6h-6ZM53 -3h6v6h-6ZM60 -3h6v6h-6ZM67 -3h6v6h-6ZM74 -3h6v6h-6ZM81 -3h6v6h-6ZM88 -3h6v6h-6ZM46 4h6v6h-6ZM53 4h6v6h-6ZM60 4h6v6h-6ZM67 4h6v6h-6ZM74 4h6v6h-6ZM81 4h6v6h-6ZM88 4h6v6h-6ZM46 11h6v6h-6ZM53 11h6v6h-6ZM60 11h6v6h-6ZM67 11h6v6h-6ZM74 11h6v6h-6ZM81 11h6v6h-6ZM88 11h6v6h-6ZM46 18h6v6h-6ZM53 18h6v6h-6ZM60 18h6v6h-6ZM67 18h6v6h-6ZM74 18h6v6h-6ZM81 18h6v6h-6ZM88 18h6v6h-6ZM46 25h6v6h-6ZM53 25h6v6h-6ZM60 25h6v6h-6ZM67 25h6v6h-6ZM74 25h6v6h-6ZM81 25h6v6h-6ZM88 25h6v6h-6ZM46 32h6v6h-6ZM53 32h6v6h-6ZM60 32h6v6h-6ZM67 32h6v6h-6ZM74 32h6v6h-6ZM81 32h6v6h-6ZM88 32h6v6h-6ZM46 39h6v6h-6ZM53 39h6v6h-6ZM60 39h6v6h-6ZM67 39h6v6h-6ZM74 39h6v6h-6ZM81 39h6v6h-6ZM88 39h6v6h-6ZM53 46h6v6h-6ZM60 46h6v6h-6ZM67 46h6v6h-6ZM74 46h6v6h-6ZM81 46h6v6h-6ZM60 53h6v6h-6ZM67 53h6v6h-6ZM74 53h6v6h-6Z" fill="#15EEF2"/>
     </g></svg><section id="title-main"><nav class="pause-stack" aria-label="Main menu"><div class="pause-cap" data-row="0"><button data-cap type="button" id="title-continue"><span class="pause-face-label" data-icon="▶"><span class="pause-label-copy">Continue</span></span></button></div><div class="pause-cap" data-row="1"><button data-cap type="button" id="title-new"><span class="pause-face-label" data-icon="＋"><span class="pause-label-copy">New Game</span></span></button></div><div class="pause-cap" data-row="2"><button data-cap type="button" id="title-options"><span class="pause-face-label" data-icon="☷"><span class="pause-label-copy">Options</span></span></button></div><div class="pause-cap" data-row="3"><button data-cap type="button" id="title-credits"><span class="pause-face-label" data-icon="☆"><span class="pause-label-copy">Credits</span></span></button></div></nav></section><section id="title-confirm" hidden><p class="title-confirm-copy">Start a new game? Your existing Splash Heights progress will be replaced.</p><nav class="pause-stack" aria-label="Confirm new game"><div class="pause-cap" data-row="0"><button data-cap type="button" id="title-confirm-new"><span class="pause-face-label" data-icon="▶"><span class="pause-label-copy">Start New Game</span></span></button></div><div class="pause-cap" data-row="1"><button data-cap type="button" id="title-cancel"><span class="pause-face-label" data-icon="‹"><span class="pause-label-copy">Cancel</span></span></button></div></nav></section></div><p id="title-status" class="title-status" role="status" hidden></p><button id="title-retry" type="button" hidden>Try again</button></dialog>
-<script src="./main-menu.js?v=0.1351.0-dev"></script>
-<canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, and turn the camera with mouse movement, Q and E, or a touch swipe. Press Escape to pause."></canvas>
+<script src="./main-menu.js?v=0.1482.0-dev&amp;pause=1&amp;canyon=1&amp;passage=2&amp;sting=1&amp;audioOptions=1"></script>
+<canvas aria-label="Floating 3D playground. Move with WASD or arrows, jump with Space, double jump with Space, sprint or dash with Shift, slide or dive with Ctrl, spin with F, interact with E and turn the camera with mouse movement or a touch swipe. Hold Q, point with the mouse and release to equip. Press Escape to pause."></canvas>
 <div id="basin-fade" style="position:fixed;inset:0;background:#12395c;opacity:0;pointer-events:none;z-index:1"></div>
 <div id="crawler-escape" hidden style="white-space:nowrap;pointer-events:none;position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:max(14%,calc(env(safe-area-inset-top) + 42px));overflow:hidden;background:#ffbd21;color:#10223d;border:2px solid #10223d;box-shadow:0 2px 0 #fff8;border-radius:12px;padding:6px 22px 11px;font:1000 clamp(17px,3.8vh,34px) system-ui;letter-spacing:.04em"><span class="prompt-glyph" aria-label="Spin"></span><i style="position:absolute;left:0;bottom:0;width:100%;height:6px;background:#10223d;transform-origin:left"></i></div>
 <div id="splash-title" hidden>Splash<b>Heights</b></div><div id="land-title" hidden><img data-src="./assets/CanyonArrival.webp" data-fallback="./assets/CanyonArrival.png" width="1536" height="1024" alt="Canyon Passage" decoding="async"></div><header>
@@ -383,8 +431,6 @@ body.pad #pause-menu #pad-insecure{display:none}
   </svg>
   <div id="hud-feedback">
     <span id="coins" aria-live="polite" hidden></span>
-    <div id="hint"></div>
-    <div id="opening-replay-label">Opening playtest · progress isn’t saved</div>
   </div>
 </header>
 <section id="shop-chat" role="region" aria-labelledby="shop-who" aria-live="polite" hidden>
@@ -392,7 +438,7 @@ body.pad #pause-menu #pad-insecure{display:none}
   <div class="shop-actions"><button id="shop-next" type="button">Got it</button></div>
 </section>
 <dialog id="upgrades" aria-labelledby="upgrade-title">
-  <div class="up-top"><h2 id="upgrade-title">Upgrades</h2><button id="up-exit" aria-label="Back to park">×</button></div>
+  <div class="up-top"><h2 id="upgrade-title">Upgrades</h2><span class="shop-wallet" aria-live="polite"></span><button id="up-exit" aria-label="Back to park">×</button></div>
   <h3>Health</h3>
   <button class="item" id="page-capacity"><i aria-hidden="true">+</i>Extra Health Segment<b></b></button>
   <button class="item" id="page-regen"><i aria-hidden="true">↻</i>Health Regen<b></b></button>
@@ -408,14 +454,16 @@ body.pad #pause-menu #pad-insecure{display:none}
     <nav class="pause-stack" aria-label="Out of health"><div class="pause-cap" data-row="0"><button type="button" id="death-retry" autofocus><span class="pause-face-label" data-icon="↻"><span class="pause-label-copy">Retry</span></span></button></div><div class="pause-cap" data-row="1"><button type="button" id="death-menu" aria-label="Return to main menu"><span class="pause-face-label" data-icon="⌂"><span class="pause-label-copy">Main Menu</span></span></button></div></nav>
     <p id="death-note" role="alert" hidden></p></div>
 </dialog>
+<div id="ability-wheel" role="img" hidden></div>
 <footer><div class="touch" id="stick" role="group" aria-label="Movement joystick"><span></span></div>
 <div class="touch controls">
+<button type="button" id="ability-select" hidden aria-label="Ability wheel. Drag and release to equip."></button>
 <button data-key="Space">Jump</button><button data-key="ShiftLeft" aria-pressed="false">Dash</button>
 <button data-key="ControlLeft">Dive</button><button data-key="KeyF">Spin</button>
 <button data-key="KeyE">Use</button><button id="water-pulse" aria-label="Hold to charge Pressure Pulse, release to fire">Pulse</button></div>
 </footer>
 
-<script src="./input-prompts.js?v=0.1277.0-dev"></script>
+<script src="./input-prompts.js?v=0.1277.0-dev&icons=2"></script>
 <div id="use-prompt" hidden aria-live="polite"></div>
 <div id="carrier-escape" hidden aria-live="polite"><span class="prompt-glyph" aria-label="Spin to break free"></span></div>
 
@@ -432,16 +480,44 @@ body.pad #pause-menu #pad-insecure{display:none}
   <g mask="url(#compass-window)"><g class="compass-strip"></g></g>
   <g class="compass-marker" style="display:none"><path d="M0 15 9 24H-9Z"/><path d="M-9 24H9L0 33Z"/></g>
 </svg>
-<span id="version"></span><button id="pause" aria-label="Pause game" title="Pause (Esc)">Ⅱ</button><span id="fps" aria-hidden="true">-- fps</span>
-<div id="chase-banner" hidden></div>
-<div id="secret-banner" role="status" hidden><span class="secret-burst" aria-hidden="true"><i class="" style="--ox:0%;--oy:8%;--dx:-100px;--dy:-65px;--colour:#ffe28c;--size:15px;--spin:100deg;--delay:0.000s"></i><i class="confetti" style="--ox:0%;--oy:8%;--dx:-65px;--dy:-41px;--colour:#fd94dd;--size:14px;--spin:-114deg;--delay:0.037s"></i><i class="" style="--ox:0%;--oy:22%;--dx:-123px;--dy:-36px;--colour:#fffdf0;--size:17px;--spin:128deg;--delay:0.074s"></i><i class="confetti" style="--ox:0%;--oy:22%;--dx:-78px;--dy:-23px;--colour:#73eced;--size:16px;--spin:-142deg;--delay:0.111s"></i><i class="" style="--ox:0%;--oy:42%;--dx:-146px;--dy:-7px;--colour:#ffd673;--size:19px;--spin:156deg;--delay:0.148s"></i><i class="confetti" style="--ox:0%;--oy:42%;--dx:-91px;--dy:-5px;--colour:#ffe28c;--size:18px;--spin:-170deg;--delay:0.000s"></i><i class="" style="--ox:0%;--oy:58%;--dx:-169px;--dy:22px;--colour:#fd94dd;--size:21px;--spin:184deg;--delay:0.037s"></i><i class="confetti" style="--ox:0%;--oy:58%;--dx:-68px;--dy:13px;--colour:#fffdf0;--size:20px;--spin:-198deg;--delay:0.074s"></i><i class="" style="--ox:0%;--oy:76%;--dx:-119px;--dy:51px;--colour:#73eced;--size:23px;--spin:212deg;--delay:0.111s"></i><i class="confetti" style="--ox:0%;--oy:76%;--dx:-81px;--dy:31px;--colour:#ffd673;--size:22px;--spin:-226deg;--delay:0.148s"></i><i class="" style="--ox:0%;--oy:94%;--dx:-142px;--dy:80px;--colour:#ffe28c;--size:15px;--spin:240deg;--delay:0.000s"></i><i class="confetti" style="--ox:0%;--oy:94%;--dx:-94px;--dy:49px;--colour:#fd94dd;--size:24px;--spin:-254deg;--delay:0.037s"></i><i class="" style="--ox:100%;--oy:8%;--dx:100px;--dy:-65px;--colour:#fffdf0;--size:17px;--spin:268deg;--delay:0.074s"></i><i class="confetti" style="--ox:100%;--oy:8%;--dx:65px;--dy:-41px;--colour:#73eced;--size:14px;--spin:-282deg;--delay:0.111s"></i><i class="" style="--ox:100%;--oy:22%;--dx:123px;--dy:-36px;--colour:#ffd673;--size:19px;--spin:296deg;--delay:0.148s"></i><i class="confetti" style="--ox:100%;--oy:22%;--dx:78px;--dy:-23px;--colour:#ffe28c;--size:16px;--spin:-310deg;--delay:0.000s"></i><i class="" style="--ox:100%;--oy:42%;--dx:146px;--dy:-7px;--colour:#fd94dd;--size:21px;--spin:324deg;--delay:0.037s"></i><i class="confetti" style="--ox:100%;--oy:42%;--dx:91px;--dy:-5px;--colour:#fffdf0;--size:18px;--spin:-338deg;--delay:0.074s"></i><i class="" style="--ox:100%;--oy:58%;--dx:169px;--dy:22px;--colour:#73eced;--size:23px;--spin:352deg;--delay:0.111s"></i><i class="confetti" style="--ox:100%;--oy:58%;--dx:68px;--dy:13px;--colour:#ffd673;--size:20px;--spin:-366deg;--delay:0.148s"></i><i class="" style="--ox:100%;--oy:76%;--dx:119px;--dy:51px;--colour:#ffe28c;--size:15px;--spin:380deg;--delay:0.000s"></i><i class="confetti" style="--ox:100%;--oy:76%;--dx:81px;--dy:31px;--colour:#fd94dd;--size:22px;--spin:-394deg;--delay:0.037s"></i><i class="" style="--ox:100%;--oy:94%;--dx:142px;--dy:80px;--colour:#fffdf0;--size:17px;--spin:408deg;--delay:0.074s"></i><i class="confetti" style="--ox:100%;--oy:94%;--dx:94px;--dy:49px;--colour:#73eced;--size:24px;--spin:-422deg;--delay:0.111s"></i><i class="" style="--ox:8%;--oy:0%;--dx:-38px;--dy:-66px;--colour:#ffd673;--size:19px;--spin:436deg;--delay:0.148s"></i><i class="confetti" style="--ox:23%;--oy:0%;--dx:-24px;--dy:-89px;--colour:#ffe28c;--size:14px;--spin:-450deg;--delay:0.000s"></i><i class="" style="--ox:39%;--oy:0%;--dx:-10px;--dy:-112px;--colour:#fd94dd;--size:21px;--spin:464deg;--delay:0.037s"></i><i class="" style="--ox:57%;--oy:0%;--dx:6px;--dy:-79px;--colour:#fffdf0;--size:22px;--spin:-478deg;--delay:0.074s"></i><i class="confetti" style="--ox:74%;--oy:0%;--dx:22px;--dy:-102px;--colour:#73eced;--size:17px;--spin:492deg;--delay:0.111s"></i><i class="" style="--ox:91%;--oy:0%;--dx:37px;--dy:-69px;--colour:#ffd673;--size:24px;--spin:-506deg;--delay:0.148s"></i><i class="" style="--ox:8%;--oy:100%;--dx:-38px;--dy:66px;--colour:#ffe28c;--size:15px;--spin:520deg;--delay:0.000s"></i><i class="confetti" style="--ox:23%;--oy:100%;--dx:-24px;--dy:89px;--colour:#fd94dd;--size:20px;--spin:-534deg;--delay:0.037s"></i><i class="" style="--ox:39%;--oy:100%;--dx:-10px;--dy:112px;--colour:#fffdf0;--size:17px;--spin:548deg;--delay:0.074s"></i><i class="" style="--ox:57%;--oy:100%;--dx:6px;--dy:79px;--colour:#73eced;--size:18px;--spin:-562deg;--delay:0.111s"></i><i class="confetti" style="--ox:74%;--oy:100%;--dx:22px;--dy:102px;--colour:#ffd673;--size:23px;--spin:576deg;--delay:0.148s"></i><i class="" style="--ox:91%;--oy:100%;--dx:37px;--dy:69px;--colour:#ffe28c;--size:20px;--spin:-590deg;--delay:0.000s"></i></span><img class="secret-icon" src="assets/wardrobe-icons/torso-disco-groove.svg" alt=""><span><small>Secret unlocked</small>Disco Groove unlocked</span></div>
+<span id="version"></span><button id="pause" aria-label="Pause game" title="Pause (Esc)">Ⅱ</button><span id="fps" hidden aria-hidden="true">-- fps</span>
+<div id="secret-banner" role="status" hidden><span class="secret-burst" aria-hidden="true"><i class="" style="--ox:0%;--oy:8%;--dx:-100px;--dy:-65px;--colour:#ffe28c;--size:15px;--spin:100deg;--delay:0.000s"></i><i class="confetti" style="--ox:0%;--oy:8%;--dx:-65px;--dy:-41px;--colour:#fd94dd;--size:14px;--spin:-114deg;--delay:0.037s"></i><i class="" style="--ox:0%;--oy:22%;--dx:-123px;--dy:-36px;--colour:#fffdf0;--size:17px;--spin:128deg;--delay:0.074s"></i><i class="confetti" style="--ox:0%;--oy:22%;--dx:-78px;--dy:-23px;--colour:#73eced;--size:16px;--spin:-142deg;--delay:0.111s"></i><i class="" style="--ox:0%;--oy:42%;--dx:-146px;--dy:-7px;--colour:#ffd673;--size:19px;--spin:156deg;--delay:0.148s"></i><i class="confetti" style="--ox:0%;--oy:42%;--dx:-91px;--dy:-5px;--colour:#ffe28c;--size:18px;--spin:-170deg;--delay:0.000s"></i><i class="" style="--ox:0%;--oy:58%;--dx:-169px;--dy:22px;--colour:#fd94dd;--size:21px;--spin:184deg;--delay:0.037s"></i><i class="confetti" style="--ox:0%;--oy:58%;--dx:-68px;--dy:13px;--colour:#fffdf0;--size:20px;--spin:-198deg;--delay:0.074s"></i><i class="" style="--ox:0%;--oy:76%;--dx:-119px;--dy:51px;--colour:#73eced;--size:23px;--spin:212deg;--delay:0.111s"></i><i class="confetti" style="--ox:0%;--oy:76%;--dx:-81px;--dy:31px;--colour:#ffd673;--size:22px;--spin:-226deg;--delay:0.148s"></i><i class="" style="--ox:0%;--oy:94%;--dx:-142px;--dy:80px;--colour:#ffe28c;--size:15px;--spin:240deg;--delay:0.000s"></i><i class="confetti" style="--ox:0%;--oy:94%;--dx:-94px;--dy:49px;--colour:#fd94dd;--size:24px;--spin:-254deg;--delay:0.037s"></i><i class="" style="--ox:100%;--oy:8%;--dx:100px;--dy:-65px;--colour:#fffdf0;--size:17px;--spin:268deg;--delay:0.074s"></i><i class="confetti" style="--ox:100%;--oy:8%;--dx:65px;--dy:-41px;--colour:#73eced;--size:14px;--spin:-282deg;--delay:0.111s"></i><i class="" style="--ox:100%;--oy:22%;--dx:123px;--dy:-36px;--colour:#ffd673;--size:19px;--spin:296deg;--delay:0.148s"></i><i class="confetti" style="--ox:100%;--oy:22%;--dx:78px;--dy:-23px;--colour:#ffe28c;--size:16px;--spin:-310deg;--delay:0.000s"></i><i class="" style="--ox:100%;--oy:42%;--dx:146px;--dy:-7px;--colour:#fd94dd;--size:21px;--spin:324deg;--delay:0.037s"></i><i class="confetti" style="--ox:100%;--oy:42%;--dx:91px;--dy:-5px;--colour:#fffdf0;--size:18px;--spin:-338deg;--delay:0.074s"></i><i class="" style="--ox:100%;--oy:58%;--dx:169px;--dy:22px;--colour:#73eced;--size:23px;--spin:352deg;--delay:0.111s"></i><i class="confetti" style="--ox:100%;--oy:58%;--dx:68px;--dy:13px;--colour:#ffd673;--size:20px;--spin:-366deg;--delay:0.148s"></i><i class="" style="--ox:100%;--oy:76%;--dx:119px;--dy:51px;--colour:#ffe28c;--size:15px;--spin:380deg;--delay:0.000s"></i><i class="confetti" style="--ox:100%;--oy:76%;--dx:81px;--dy:31px;--colour:#fd94dd;--size:22px;--spin:-394deg;--delay:0.037s"></i><i class="" style="--ox:100%;--oy:94%;--dx:142px;--dy:80px;--colour:#fffdf0;--size:17px;--spin:408deg;--delay:0.074s"></i><i class="confetti" style="--ox:100%;--oy:94%;--dx:94px;--dy:49px;--colour:#73eced;--size:24px;--spin:-422deg;--delay:0.111s"></i><i class="" style="--ox:8%;--oy:0%;--dx:-38px;--dy:-66px;--colour:#ffd673;--size:19px;--spin:436deg;--delay:0.148s"></i><i class="confetti" style="--ox:23%;--oy:0%;--dx:-24px;--dy:-89px;--colour:#ffe28c;--size:14px;--spin:-450deg;--delay:0.000s"></i><i class="" style="--ox:39%;--oy:0%;--dx:-10px;--dy:-112px;--colour:#fd94dd;--size:21px;--spin:464deg;--delay:0.037s"></i><i class="" style="--ox:57%;--oy:0%;--dx:6px;--dy:-79px;--colour:#fffdf0;--size:22px;--spin:-478deg;--delay:0.074s"></i><i class="confetti" style="--ox:74%;--oy:0%;--dx:22px;--dy:-102px;--colour:#73eced;--size:17px;--spin:492deg;--delay:0.111s"></i><i class="" style="--ox:91%;--oy:0%;--dx:37px;--dy:-69px;--colour:#ffd673;--size:24px;--spin:-506deg;--delay:0.148s"></i><i class="" style="--ox:8%;--oy:100%;--dx:-38px;--dy:66px;--colour:#ffe28c;--size:15px;--spin:520deg;--delay:0.000s"></i><i class="confetti" style="--ox:23%;--oy:100%;--dx:-24px;--dy:89px;--colour:#fd94dd;--size:20px;--spin:-534deg;--delay:0.037s"></i><i class="" style="--ox:39%;--oy:100%;--dx:-10px;--dy:112px;--colour:#fffdf0;--size:17px;--spin:548deg;--delay:0.074s"></i><i class="" style="--ox:57%;--oy:100%;--dx:6px;--dy:79px;--colour:#73eced;--size:18px;--spin:-562deg;--delay:0.111s"></i><i class="confetti" style="--ox:74%;--oy:100%;--dx:22px;--dy:102px;--colour:#ffd673;--size:23px;--spin:576deg;--delay:0.148s"></i><i class="" style="--ox:91%;--oy:100%;--dx:37px;--dy:69px;--colour:#ffe28c;--size:20px;--spin:-590deg;--delay:0.000s"></i></span><img class="secret-icon" src="assets/wardrobe-icons/torso-disco-groove.svg" alt=""><span><small>Secret unlocked</small><span class="secret-name">Disco Groove</span> unlocked</span></div>
 <div id="scout-hint" hidden>Photo flight · WASD move (where you look) · Mouse look · Space up · Ctrl/C down · Shift fast · H hide HUD · Esc menu to turn off</div>
 <dialog id="pause-menu" aria-labelledby="menu-title" data-page="main">
   <canvas id="pause-blurred-scene" aria-hidden="true" hidden></canvas><div class="pause-softshade" aria-hidden="true"></div>
   <div id="pause-shell">
-    <svg class="jb-mark pause-brand" viewBox="-14 -23 2112 396" role="img" aria-label="Joelbot" focusable="false"><use href="#jb-art"/></svg>
-    <section id="pause-main"><h2 class="pause-title" id="menu-title">Paused</h2><nav class="pause-stack" aria-label="Pause menu"><div class="pause-cap" data-row="0"><button data-cap type="button" id="resume" data-icon="▶" autofocus><span class="pause-face-label" data-icon="▶"><span class="pause-label-copy">Resume</span></span></button></div><div class="pause-cap" data-row="1"><button data-cap type="button" id="options-open" data-icon="☷" ><span class="pause-face-label" data-icon="☷"><span class="pause-label-copy">Options</span></span></button></div><div class="pause-cap" data-row="2"><button data-cap type="button" id="controls-disabled" data-icon="⊕" aria-label="Controls"><span class="pause-face-label" data-icon="⊕"><span class="pause-label-copy">Controls</span></span></button></div><div class="pause-cap" data-row="3"><button data-cap type="button" id="stats-disabled" data-icon="▥" disabled aria-label="Stats (coming later)"><span class="pause-face-label" data-icon="▥"><span class="pause-label-copy">Stats</span></span></button></div><div class="pause-cap" data-row="4"><button data-cap type="button" id="credits" data-icon="☆" ><span class="pause-face-label" data-icon="☆"><span class="pause-label-copy">Credits</span></span></button></div><div class="pause-cap" data-row="5"><button data-cap type="button" id="return-title" data-icon="⌂" aria-label="Return to main menu"><span class="pause-face-label" data-icon="⌂"><span class="pause-label-copy">Main Menu</span></span></button></div></nav></section>
-    <section id="pause-options" hidden><h2 class="pause-title" id="options-title">Options</h2><nav class="pause-stack" aria-label="Options"><div class="pause-cap" data-row="0"><button data-cap type="button" id="sound" data-icon="♪" aria-pressed="true" title="Toggle sound (M)"><span class="pause-face-label" data-icon="♪"><span class="pause-label-copy">Sound on</span></span></button></div><div class="pause-cap" data-row="1"><button data-cap type="button" id="music" data-icon="♫" aria-pressed="true"><span class="pause-face-label" data-icon="♫"><span class="pause-label-copy">Music on</span></span></button></div><div class="pause-cap" data-row="2"><button data-cap type="button" id="camera-open" data-icon="◉" ><span class="pause-face-label" data-icon="◉"><span class="pause-label-copy">Camera</span></span></button></div><div class="pause-cap" data-row="3"><button data-cap type="button" id="controller-open" data-icon="⊕" ><span class="pause-face-label" data-icon="⊕"><span class="pause-label-copy">Controller</span></span></button></div><div class="pause-cap" data-row="4"><button data-cap type="button" id="controls-open" data-icon="⊕" ><span class="pause-face-label" data-icon="⊕"><span class="pause-label-copy">Controls</span></span></button></div><div class="pause-cap" data-row="5"><button data-cap type="button" id="options-back" data-icon="‹" ><span class="pause-face-label" data-icon="‹"><span class="pause-label-copy">Back</span></span></button></div></nav></section>
+    <svg class="jb-mark pause-brand" viewBox="-48 -52 2184 490" role="img" aria-label="Joelbot" focusable="false"><use href="#jb-menu-outline"/><use href="#jb-Lettering"/><use href="#jb-menu-helmet"/></svg>
+    <section id="pause-main"><h2 class="pause-title" id="menu-title">Paused</h2><nav class="pause-stack" aria-label="Pause menu"><div class="pause-cap" data-row="0"><button data-cap type="button" id="resume" data-icon="▶" autofocus><span class="pause-face-label" data-icon="▶"><span class="pause-label-copy">Resume</span></span></button></div><div class="pause-cap" data-row="1"><button data-cap type="button" id="options-open" data-icon="☷" ><span class="pause-face-label" data-icon="☷"><span class="pause-label-copy">Options</span></span></button></div><div class="pause-cap" data-row="2"><button data-cap type="button" id="controls-disabled" data-icon="⊕" aria-label="Controls"><span class="pause-face-label" data-icon="⊕"><span class="pause-label-copy">Controls</span></span></button></div><div class="pause-cap" data-row="3"><button data-cap type="button" id="stats-disabled" data-icon="▥" aria-label="Stats"><span class="pause-face-label" data-icon="▥"><span class="pause-label-copy">Stats</span></span></button></div><div class="pause-cap" data-row="4"><button data-cap type="button" id="credits" data-icon="☆" ><span class="pause-face-label" data-icon="☆"><span class="pause-label-copy">Credits</span></span></button></div><div class="pause-cap" data-row="5"><button data-cap type="button" id="return-title" data-icon="⌂" aria-label="Return to main menu"><span class="pause-face-label" data-icon="⌂"><span class="pause-label-copy">Main Menu</span></span></button></div></nav></section>
+    <section id="stats-page" class="pause-subpage" hidden>
+      <h2 class="pause-title" id="stats-title">Stats</h2>
+      <div class="pause-card" id="stats-summary">
+        <h3>Splash Heights <span id="stats-status"></span></h3>
+        <p id="stats-checkpoint"></p>
+        <dl id="stats-counts">
+          <dt>Coins collected</dt><dd id="stats-coins"></dd>
+          <dt>Upgrades owned</dt><dd id="stats-upgrades"></dd>
+          <dt>Secrets found</dt><dd id="stats-secrets"></dd>
+          <dt>Bonus outfit</dt><dd id="stats-outfit"></dd>
+        </dl>
+      </div>
+      <button type="button" id="stats-back" aria-describedby="stats-summary">Back</button>
+    </section>
+    <section id="pause-options" hidden><h2 class="pause-title" id="options-title">Options</h2><nav class="pause-stack" aria-label="Options"><div class="pause-cap" data-row="0"><button data-cap type="button" id="audio-open" data-icon="♫"><span class="pause-face-label" data-icon="♫"><span class="pause-label-copy">Audio</span></span></button></div><div class="pause-cap" data-row="1"><button data-cap type="button" id="camera-open" data-icon="◉" ><span class="pause-face-label" data-icon="◉"><span class="pause-label-copy">Camera</span></span></button></div><div class="pause-cap" data-row="2"><button data-cap type="button" id="controller-open" data-icon="⊕" ><span class="pause-face-label" data-icon="⊕"><span class="pause-label-copy">Controller</span></span></button></div><div class="pause-cap" data-row="3"><button data-cap type="button" id="controls-open" data-icon="⊕" ><span class="pause-face-label" data-icon="⊕"><span class="pause-label-copy">Controls</span></span></button></div><div class="pause-cap" data-row="4"><button data-cap type="button" id="options-back" data-icon="‹" ><span class="pause-face-label" data-icon="‹"><span class="pause-label-copy">Back</span></span></button></div></nav></section>
+    <section id="audio-page" class="pause-subpage" hidden>
+      <h2 class="pause-title" id="audio-title">Audio</h2>
+      <div class="pause-card">
+        <div class="audio-level">
+          <label for="music-volume">Music</label><span id="music-percent" aria-hidden="true">100%</span>
+          <input id="music-volume" type="range" min="0" max="100" step="1" value="100" aria-valuetext="100%">
+        </div>
+        <div class="audio-level">
+          <label for="sound-volume">Sound Effects</label><span id="sound-percent" aria-hidden="true">100%</span>
+          <input id="sound-volume" type="range" min="0" max="100" step="1" value="100" aria-valuetext="100%">
+        </div>
+        <button id="audio-unmute" type="button" hidden>Unmute audio (M)</button>
+      </div>
+      <button id="audio-back" type="button">‹ Back</button>
+    </section>
     <section id="pause-camera" class="pause-subpage" hidden><h2 class="pause-title" id="camera-title">Camera</h2><div class="pause-card"><label id="camera-control" title="Camera distance">Camera <input id="distance" type="range" min="3.5" max="13" step="0.1" value="9.0" aria-label="Camera distance"><b id="distance-value">9.0</b></label><label id="framing-control" title="Vertical position of Joelbot in the frame">Framing <input id="framing" type="range" min="-20" max="20" step="1" value="8" aria-label="Vertical camera framing"><b id="framing-value">8% lower</b></label><button type="button" id="touch-follow" aria-pressed="true">Touch camera follow · On</button></div><button id="camera-back" type="button">Back</button></section>
     <section id="controls-page" class="pause-subpage" hidden><h2 class="pause-title" id="controls-title">Controls</h2><div class="pause-card controls-card"><div class="controls-top"><h3 id="controls-device-title">Keyboard &amp; mouse</h3><button id="controls-device" type="button" aria-label="Change control diagram">Automatic <b>›</b></button><button id="controls-edit" type="button">Edit bindings</button><button id="controls-settings" type="button">Controller settings</button></div><p id="controls-device-note"></p><div id="controls-diagram" role="group" aria-label="Current control diagram"></div><dl id="controls-readable" aria-label="Current bindings"></dl></div><button id="controls-back" type="button">Back</button></section>
     <section id="bindings-page" class="pause-subpage" hidden><h2 class="pause-title" id="bindings-title">Edit bindings</h2><div class="pause-card bindings-card">
@@ -467,6 +543,7 @@ body.pad #pause-menu #pad-insecure{display:none}
       <dt id="pad-dive">Circle</dt><dd>Crouch · slide · pound</dd>
       <dt id="pad-use">Triangle</dt><dd>Interact</dd>
       <dt id="pad-pulse">L2</dt><dd>Hold and release Pulse</dd>
+      <dt id="pad-wheel">D-pad ↑</dt><dd>Hold · point right stick · release to equip</dd>
       <dt id="pad-boost">L1 or L3</dt><dd>Tap to sprint / dash</dd>
       <dt id="pad-pause">Options</dt><dd>Pause</dd>
     </dl>
@@ -546,6 +623,7 @@ body.pad #pause-menu #pad-insecure{display:none}
 </dialog>
 <button type="button" id="opening-replay-play" hidden>Play opening</button>
 <button type="button" id="opening-replay-skip" hidden>Skip cutscene</button>
+<button type="button" id="admission-skip">Skip</button>
 <output hidden></output>
 <script>
 const parkStartup=(()=>{
@@ -594,28 +672,47 @@ const parkStartup=(()=>{
   };
 })();
 </script>
-<script>
-if(new URLSearchParams(location.search).get('dev')==='1'){
-  const dev=document.createElement('script');dev.src='/playground/dev-tools.js?v=0.1379.0-dev';document.head.append(dev);
-}
-</script>
 <script type="module">
-const gameScripts=["./club-score.js?v=0.1357.0-dev", "./audio.js?v=0.1357.0-dev", "./progress.js?v=0.25.0-dev", "./slide-park.js?v=0.1260.0-dev", "./arrival.js?v=0.25.0-dev", "./lands.js?v=0.551.0-dev", "./tutorial-terrain.js?v=0.1141.0-dev", "./tutorial-arena.js?v=0.1141.0-dev", "./food-splash-plan.js?v=0.492.0-dev", "./hub-splash-plan.js?v=0.680.0-dev", "./canopy-rock-fit.js?v=0.1144.0-dev", "./secret-club.js?v=0.1390.0-dev", "./greybox.js?v=0.1383.0-dev", "./park-enemies.js?v=0.1353.0-dev", "./wardrobe-ui.js?v=0.1390.0-dev", "./wave-spares.js?v=0.1262.0-dev", "./lazy-spares.js?v=0.403.0-dev", "./spare-fleet.js?v=0.1262.0-dev", "./bowl-lab.js?v=0.234.0-dev", "./thrower.js?v=0.740.0-dev", "./boss.js?v=0.634.0-dev", "./chase.js?v=0.622.0-dev", "./works-chase.js?v=0.835.0-dev", "./objective-compass.js?v=0.524.0-dev", "./completion.js?v=0.654.0-dev", "./control-bindings.js?v=0.943.0-dev", "./controls-diagram.js?v=0.943.0-dev", "./bindings-editor.js?v=0.943.0-dev", "./death-screen.js?v=0.834.0-dev", "./game.js?v=0.1390.0-dev"];
+const gameScripts=["./club-score.js?v=0.1403.0-dev", "./audio.js?v=0.1536.0-dev&departure=7", "./progress.js?v=0.25.0-dev", "./slide-park.js?v=0.1534.0-dev", "./arrival.js?v=0.25.0-dev", "./lands.js?v=0.551.0-dev", "./tutorial-terrain.js?v=0.1443.0-dev", "./tutorial-arena.js?v=0.1459.0-dev", "./food-splash-plan.js?v=0.492.0-dev", "./hub-splash-plan.js?v=0.680.0-dev", "./canopy-rock-fit.js?v=0.1144.0-dev", "./secret-club.js?v=0.1406.0-dev", "./greybox.js?v=0.1560.0-dev", "./park-enemies.js?v=0.1440.0-dev", "./wardrobe-ui.js?v=0.1524.0-dev", "./wave-spares.js?v=0.1262.0-dev", "./lazy-spares.js?v=0.403.0-dev", "./spare-fleet.js?v=0.1453.0-dev", "./bowl-lab.js?v=0.234.0-dev", "./thrower.js?v=0.740.0-dev", "./boss.js?v=0.634.0-dev", "./chase.js?v=0.1534.0-dev", "./works-chase.js?v=0.1534.0-dev", "./objective-compass.js?v=0.524.0-dev", "./completion.js?v=0.1534.0-dev", "./control-bindings.js?v=0.943.0-dev", "./controls-diagram.js?v=0.943.0-dev", "./bindings-editor.js?v=0.943.0-dev", "./death-screen.js?v=0.834.0-dev", "./game.js?v=0.1560.0-dev&stats=1&jumptrace=4&dial=3&ridgePlay=1"];
+if(globalThis.canyonPreviewMode)gameScripts.splice(0,2); // no audio or club score in capture
+gameScripts.forEach((src,i)=>{if(src.startsWith('./completion.js?'))gameScripts[i]+='&departure=8'});
+gameScripts.splice(-1,0,'./dev-tools.js?v=0.1520.0-dev','./pop-star.js?v=3','./ability-wheel.js?v=0.1560.0-dev');
+gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox|control-bindings|controls-diagram|dev-tools)\.js\?/.test(src))gameScripts[i]+='&wheel=1'});
+gameScripts.forEach((src,i)=>{if(/^\.\/(audio|game)\.js\?/.test(src))gameScripts[i]+='&cups=1'});
+gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox|progress|chase)\.js\?/.test(src))gameScripts[i]+='&toy=1'});
+gameScripts.forEach((src,i)=>{if(src.startsWith('./game.js?')||src.startsWith('./greybox.js?'))gameScripts[i]+='&pause=1'});
+gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox|tutorial-arena)\.js\?/.test(src))gameScripts[i]+='&surf=1&yard=5'});
+// Isolated source stage. Keep the release build and load-slot selectors intact.
+gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox|tutorial-terrain)\.js\?/.test(src))gameScripts[i]+='&mill=1'});
+gameScripts.forEach((src,i)=>{if(src.startsWith('./greybox.js?'))gameScripts[i]+='&npc=1';else if(src.startsWith('./game.js?'))gameScripts[i]+='&pond=1'});
+gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox|wardrobe-ui)\.js\?/.test(src))gameScripts[i]+='&cap=1'});
+gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox|wardrobe-ui)\.js\?/.test(src))gameScripts[i]+='&shop=3'});
+gameScripts.forEach((src,i)=>{if(/^\.\/(game|objective-compass)\.js\?/.test(src))gameScripts[i]+='&visor=6'});
+gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox)\.js\?/.test(src))gameScripts[i]+='&canyon=3'});
+gameScripts.forEach((src,i)=>{if(/^\.\/(audio|game)\.js\?/.test(src))gameScripts[i]+='&passage=2'});
+gameScripts.forEach((src,i)=>{if(/^\.\/(audio|completion)\.js\?/.test(src))gameScripts[i]+='&sting=1'});
+gameScripts.forEach((src,i)=>{if(/^\.\/(audio|club-score|game)\.js\?/.test(src))gameScripts[i]+='&audioOptions=1'});
 const q=new URLSearchParams(location.search);
 // Jump to can enter the saved park from other maps in this same instance.
 // Match game.js isolation. A stale or malformed runner URL must not load
 // a writable park with the old unlocked course.
-const replay=window.parent!==window&&/^[a-z0-9-]{6,60}$/.test(q.get('openingReplay')||'');
+// Opening playtests continue into the same wide park after the cut.
 const outfit=window.parent===window&&q.get('outfitBench')==='1';
-if(!replay&&!outfit){
-  gameScripts.splice(gameScripts.findIndex(s=>s.startsWith('./greybox.js?v=0.1383.0-dev')),0,
+if(!outfit){
+  gameScripts.splice(gameScripts.findIndex(s=>s.startsWith('./greybox.js?v=0.1560.0-dev')),0,
     './summit-climb-wide.js?v=0.1353.0-dev','./summit-rooftop.js?v=0.1317.0-dev',
-    './summit-escape-wide.js?v=0.1351.0-dev','./summit-ascent-wide.js?v=0.1390.0-dev');
+    './summit-escape-wide.js?v=0.1406.0-dev','./summit-ascent-wide.js?v=0.1524.0-dev');
 }
+gameScripts.forEach((src,i)=>{if(/^\.\/(chase|works-chase|slide-park|lands|summit-ascent-wide|summit-climb-wide)\.js\?/.test(src))gameScripts[i]+='&arena=2'});
+gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox|summit-ascent-wide|summit-climb-wide)\.js\?/.test(src))gameScripts[i]+='&jumpParity=1'});
 // Don't reuse a pre-playbench game or planner from the ordinary v1377 cache.
 if(q.get('dev')==='1'&&['manual','hub'].includes(q.get('playbench'))){
+  if(q.get('playbench')==='hub')gameScripts.forEach((src,i)=>{if(src.startsWith('./dev-tools.js?'))gameScripts[i]+='&ridgeDev=1'});
   gameScripts.forEach((src,i)=>{if(src.startsWith('./game.js?')||src.startsWith('./greybox.js?'))gameScripts[i]+='&pb=1'});
 }
+gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox)\.js\?/.test(src))gameScripts[i]+='&lockers=1'});
+gameScripts.splice(gameScripts.findIndex(src=>src.startsWith('./greybox.js?')),0,'./canyon-crash.js?v=1','./minecart.js?v=0.1560.0-dev&crash=1');
+gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox)\.js\?/.test(src))gameScripts[i]+='&minecart=grey&crash=1'});
 // Fetch source in parallel, but do not execute the whole classic-script chain
 // as a single main-thread task. The title can accept input between each script.
 for(const src of gameScripts){const link=document.createElement('link');link.rel='preload';link.as='script';link.href=src;document.head.append(link)}
@@ -625,11 +722,13 @@ const title=globalThis.joelTitle;
 // Let the lightweight menu paint and respond immediately. Network prefetching
 // continues, but large map construction is deferred until requested or idle.
 const loadGame=async()=>{
+ const {worksGapOutlet}=await import('./gap-outlet-flight.js');
+ globalThis.worksGapOutlet=worksGapOutlet; // Shared with the classic greybox simulation.
  for(const src of gameScripts){
-  if(src.startsWith('./game.js?v=0.1390.0-dev'))await title?.buildSlot?.(2800,true);
+  if(src.startsWith('./game.js?v=0.1560.0-dev'))await title?.buildSlot?.(2800,true);
   await loadClassic(src);await paintTurn();
  }
- return import('./view.js?v=0.1390.0-dev');
+ return import('./view.js?v=0.1560.0-dev&pause=1&mill=3&stall=1&dial=4&npc=1&pond=1&cap=1&yard=3&toy=1&canyon=3&departure=7&swim=8827724c3359&lockers=1&ridgePlay=1&minecart=grey&crash=1');
 };
 parkStartup(loadGame);
 </script></body></html>

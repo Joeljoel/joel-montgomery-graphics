@@ -4,13 +4,14 @@
 // Controller sources are standard gamepad button numbers.
 (function(){
  'use strict';
- const STORE='joelbot.bindings.v1',VERSION=1,MAX=3;
+ const STORE='joelbot.bindings.v2',LEGACY='joelbot.bindings.v1',VERSION=2,MAX=3;
  // token: what the game's press()/release() have always been given for this action.
  const ACTIONS={
   pause:{label:'Pause',token:'Pause',keys:['Escape'],pad:true},
   jump:{label:'Jump',token:'Space',keys:['Space'],pad:true},
   spin:{label:'Spin / hover',token:'KeyF',keys:['Mouse0','KeyF'],pad:true},
   pulse:{label:'Pulse charge',token:'Pulse',keys:['Mouse2'],pad:true},
+  wheel:{label:'Ability wheel',token:'AbilityWheel',keys:['KeyQ'],pad:true},
   dive:{label:'Crouch / slide / dive',token:'ControlLeft',keys:['ControlLeft','ControlRight'],pad:true},
   dash:{label:'Sprint / dash',token:'ShiftLeft',keys:['ShiftLeft','ShiftRight'],pad:true},
   use:{label:'Interact',token:'KeyE',keys:['KeyE'],pad:true},
@@ -19,7 +20,6 @@
   left:{label:'Move left',token:'KeyA',keys:['KeyA','ArrowLeft']},
   back:{label:'Move back',token:'KeyS',keys:['KeyS','ArrowDown']},
   right:{label:'Move right',token:'KeyD',keys:['KeyD','ArrowRight']},
-  turn:{label:'Turn camera left',token:'KeyQ',keys:['KeyQ']},
   restart:{label:'Restart area',token:'KeyP',keys:['KeyP']}
  };
  const keyActions=Object.keys(ACTIONS).filter(a=>ACTIONS[a].keys),padActions=Object.keys(ACTIONS).filter(a=>ACTIONS[a].pad);
@@ -27,7 +27,7 @@
  const copy=table=>Object.fromEntries(Object.entries(table).map(([k,v])=>[k,v.slice()]));
  const defaultKeys=()=>copy(Object.fromEntries(keyActions.map(a=>[a,ACTIONS[a].keys])));
  // The two built-in controller layouts, including the optional square dash.
- const layout=p=>({pause:[9],jump:p.shoulder?[5,0]:[0],spin:p.shoulder?[7]:[2,7],pulse:[6],dive:[1],
+ const layout=p=>({pause:[9],jump:p.shoulder?[5,0]:[0],spin:p.shoulder?[7]:[2,7],pulse:[6],wheel:[12],dive:[1],
   dash:p.shoulder&&p.square?[4,10,2]:[4,10],use:[3],center:[11]});
 
  const CODE=/^(?:Key[A-Z]|Digit\d|Numpad\w+|Arrow(?:Up|Down|Left|Right)|Space|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|IntlBackslash|Semicolon|Quote|Comma|Period|Slash|ControlLeft|ControlRight|ShiftLeft|ShiftRight|F(?:[1-9]|1\d|20)|Mouse[0-4]|Escape)$/;
@@ -60,12 +60,27 @@
   revision++;lookup=new Map();
   for(const a of keyActions)for(const s of keyboard[a])lookup.set(s,a);
  }
+ // v1 had a keyboard-only turn action. Retire all its sources, then
+ // offer the new defaults only where a surviving action doesn't own them.
+ function migrate(table,source){
+  if(!table||typeof table!=='object'||Array.isArray(table))return null;
+  const next={...table};
+  delete next.turn;
+  next.wheel=Object.values(next).some(list=>Array.isArray(list)&&list.includes(source))?[]:[source];
+  return next;
+ }
+ let pendingMigration=false;
  // Each half is checked alone, so damage to one never discards the other.
  function load(text){
-  keyboard=defaultKeys();customPad=null;padActive=false;
+  keyboard=defaultKeys();customPad=null;padActive=false;pendingMigration=false;
   try{
    const data=JSON.parse(text);
-   if(data?.v===VERSION){
+   if(data?.v===1){
+    data.keyboard=migrate(data.keyboard,'KeyQ');
+    data.pad=migrate(data.pad,12);
+    pendingMigration=true;
+   }
+   if(pendingMigration||data?.v===VERSION){
     if(valid('keyboard',data.keyboard))keyboard=copy(data.keyboard);
     if(valid('pad',data.pad)){customPad=copy(data.pad);padActive=data.padActive===true}
    }
@@ -75,7 +90,7 @@
  function save(){
   rebuild();
   if(!persist)return;
-  try{localStorage.setItem(STORE,JSON.stringify({v:VERSION,keyboard,pad:customPad,padActive}));stored=true}catch{stored=false}
+  try{localStorage.setItem(STORE,JSON.stringify({v:VERSION,keyboard,pad:customPad,padActive}));stored=true;pendingMigration=false}catch{stored=false}
  }
  const pad=prefs=>padActive&&customPad?customPad:layout(prefs);
  const table=(device,prefs)=>device==='pad'?pad(prefs):keyboard;
@@ -135,11 +150,13 @@
 
  globalThis.JoelBindings={ACTIONS,MAX,STORE,actionsFor,layout,refuse,conflict,assign,remove,reset,load,pad,usePad,keyName,keyNames,isDefaultKeys,
   get revision(){return revision},get keyboard(){return keyboard},get padCustom(){return padActive&&!!customPad},get hasCustomPad(){return !!customPad},
-  get stored(){return stored},set persist(v){persist=v},
+  get stored(){return stored},
+  // game.js declares whether this launch may write, after script load.
+  set persist(v){persist=v;if(persist&&pendingMigration)save()},
   list:table,
   actionOf:source=>lookup.get(source)||null,
   token:source=>ACTIONS[lookup.get(source)]?.token||null,
   is:(action,source)=>lookup.get(source)===action};
- let text=null;try{text=localStorage.getItem(STORE)}catch{}
+ let text=null;try{text=localStorage.getItem(STORE)??localStorage.getItem(LEGACY)}catch{}
  load(text);
 })();

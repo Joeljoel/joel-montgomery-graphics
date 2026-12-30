@@ -32,12 +32,57 @@ export function canopyTierState(x,y,z,near,far,limits){
 export function canopyView(position,player){eye.value.copy(position);actor.value.copy(player||position);if(player)actor.value.y+=.85}
 
 const grain='fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))';
+// The broad crown fade closes before the player. Carry just the projected
+// boot-to-helmet capsule (as in sightlineClip) through the last trunk and
+// the low leaves. Use the same grain on every layer, including instanced
+// trees. Interpolate the signed offsets after the LOD and instance transforms.
+function playerWindow(s,wave=false){
+  const varying='varying vec3 vCanopySight;\n';
+  s.vertexShader=varying+s.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+    // The follow target leads a moving player. End the cut at the upright
+    // plane through the player parallel to screen right, even while turning.
+    // Photo Flight sets the actor to the eye. Allow the small follow
+    // kick, but skip a different shot staged after canopyView().
+    vec2 right=vec2(viewMatrix[0].x,viewMatrix[2].x);
+    vec2 forward=vec2(right.y,-right.x);
+    vec3 path=canopyActor-cameraPosition;
+    float span=dot(path.xz,forward);
+    vCanopySight=vec3(0.);
+    if(${wave?'waveFollow && wavePlant>.5 && ':''}span>.1 && span<${LENS} && distance(cameraPosition,canopyEye)<.6){
+      vec3 rel=mvPosition.xyz*mat3(viewMatrix);
+      float t=dot(rel.xz,forward)/span;
+      vec3 delta=rel-path*t;
+      // Convert the crown target (.85) to sightlineClip's centre (.77).
+      vCanopySight=vec3(dot(delta.xz,right),delta.y+.08*t,t);
+    }`);
+  s.fragmentShader=varying+s.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+    if(vCanopySight.z>0. && vCanopySight.z<1.){
+      float t=vCanopySight.z;
+      vec2 d=vec2(vCanopySight.x,max(0.,abs(vCanopySight.y)-.49*t));
+      if(${grain}>=smoothstep(.43*t,.63*t,length(d)))discard;
+    }`);
+}
+// Static Wave foliage has neither a sliding bed nor a crown fade. Apply
+// only the player window, after the cell's original stone finish.
+export function waveBed(base,follow){
+  const m=base.clone(),key=base.customProgramCacheKey();
+  m.customProgramCacheKey=()=>key+' wave sight';
+  m.onBeforeCompile=(s,renderer)=>{
+    base.onBeforeCompile(s,renderer);
+    Object.assign(s.uniforms,{canopyEye:eye,canopyActor:actor,waveFollow:follow});
+    s.vertexShader='attribute float wavePlant;uniform bool waveFollow;uniform vec3 canopyEye,canopyActor;\n'+s.vertexShader;
+    playerWindow(s,true);
+  };
+  const rigid=Symbol.for('joelbot.occlusionRigid');
+  if(base.onBeforeCompile===T.Material.prototype.onBeforeCompile||base.onBeforeCompile[rigid])m.onBeforeCompile[rigid]=true;
+  return m;
+}
 // near: keeps the grain above the blend, and opens a soft window from the lens to the player so a crown beside
 // the path never hides the robot. far: exactly the complement.
 function mixed(base,band,tier,slides=false){
   const m=base.clone(),before=base.onBeforeCompile,key=base.customProgramCacheKey();
   m.name=base.name+' '+tier+(slides?' slide':'')+' blend';
-  m.customProgramCacheKey=()=>key+' canopy-lod-623 '+tier+(slides?' slide':'');
+  m.customProgramCacheKey=()=>key+' canopy-lod-623 '+tier+(slides?' slide':'')+(tier==='near'?' sight':'');
   m.onBeforeCompile=(s,renderer)=>{
     before.call(base,s,renderer);
     Object.assign(s.uniforms,{canopyEye:eye,canopyActor:actor,canopyBand:{value:new T.Vector2(...band)}});
@@ -57,6 +102,7 @@ function mixed(base,band,tier,slides=false){
         ${tier==='far'?'if(canopyGrain>=vTier)discard;':`${slides?'':'if(canopyGrain<vTier)discard;'}
         float reach=clamp(dot(vLens,vActor)/max(dot(vActor,vActor),.01),0.,1.);
         if(canopyGrain>=smoothstep(.95,2.1,distance(vLens,vActor*reach)+2.1*smoothstep(.84,1.,reach)))discard;`}`);
+    if(tier==='near')playerWindow(s);
   };
   return m;
 }
@@ -134,16 +180,21 @@ export function canopyTiers(parent,band){
 }
 
 // v0.623 low planting. The old ramp sank every plant 2.8 m into the turf between 50 and 64 m, which emptied the beds.
-// Now each leaf slides onto a distant blade (`_far`, authored with the kit) on its own distance. Vertex stage only: no
-// discard and no transparency. Past the band the cell is exchanged for the distant mesh, already in that shape.
-export function slidingBed(base,[from,to]){
+// Each leaf slides onto a distant blade (`_far`) on its own distance.
+// Only cells in reach of the follow camera need the fragment cutaway.
+export function slidingBed(base,[from,to],sight=false){
   const m=base.clone();
   m.name=base.name+' bed slide';
-  m.customProgramCacheKey=()=>'canopy-bed-623';
+  m.customProgramCacheKey=()=>sight?'canopy-bed-623 sight':'canopy-bed-623';
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,{canopyEye:eye,canopyBed:{value:new T.Vector2(from,to)}});
     s.vertexShader='attribute vec3 _far;uniform vec3 canopyEye;uniform vec2 canopyBed;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       transformed=mix(transformed,_far,smoothstep(canopyBed.x,canopyBed.y,distance((modelMatrix*vec4(position,1.)).xz,canopyEye.xz)));`);
+    if(sight){
+      s.uniforms.canopyActor=actor;
+      s.vertexShader='uniform vec3 canopyActor;\n'+s.vertexShader;
+      playerWindow(s);
+    }
   };
   return m;
 }

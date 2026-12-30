@@ -1,7 +1,7 @@
 // Visual fittings for the wide rooftop. All motion samples the encounter
 // clocks. No extra game events, attack windows, random draws or save state.
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,part,bake} from './models.js?v=0.1314.0-dev';
+import {group,box,rod,part,bake} from './models.js?v=0.1560.0-dev';
 
 const ink=0x091e32,navy=0x163e5c,steel=0x88afbf,ivory=0xfff4ce,orange=0xff5a0d,gold=0xffb129;
 const step=T.MathUtils.smoothstep,tau=2*Math.PI;
@@ -348,24 +348,24 @@ export function lockingDogs(shoe,time){
   };
 }
 
-// Two banks of hot fins behind the grille. A return douses one bank,
-// but only the released strike piston can come through the front.
+// The fins flank the dial. A return douses one bank, never a quarter.
+// The released piston carries the whole dial forward inside its contact rim.
 export function reliefValve(core,w){
   const housing=group(core,0,0,.13),ram=group(housing);
   housing.name='Warden relief valve';ram.name='Released chest piston';
   const contact=lamp(gold);
-  rod(ram,steel,0,0,-.37,.21,.49).rotation.x=Math.PI/2;
-  for(const [z,r,h,c] of [[-.1,.38,.31,ink],[.065,.43,.1,gold],[.13,.35,.08,orange],[.18,.27,.04,ivory]])
+  rod(ram,steel,0,0,-.3,.24,.66).rotation.x=Math.PI/2;
+  for(const [z,r,h,c] of [[-.06,.43,.28,ink],[.065,.53,.1,orange],[.115,.51,.035,gold]])
     rod(ram,c,0,0,z,r,h).rotation.x=Math.PI/2;
   bake(ram);
-  rod(ram,contact,0,0,.209,.22,.025).rotation.x=Math.PI/2;
+  const lip=.17;
+  rod(ram,contact,0,0,lip-.02,.49,.04).rotation.x=Math.PI/2;
   const gates=[1,-1].map(side=>{
     const g=group(housing),heat=lamp(0xff4014);
-    box(g,ink,0,side*.204,.02,.91,.41,.17,.065);
-    box(g,steel,0,side*.38,.115,.75,.06,.06);
-    for(const k of [-1,1])box(g,navy,k*.44,side*.2,.07,.116,.36,.24,.03);
+    box(g,ink,0,0,-.15,.34,.51,.28,.045);
+    box(g,steel,side*.144,0,0,.048,.44,.035);
     bake(g);
-    for(const h of [.104,.252])box(g,heat,0,side*h,.115,.68,.074,.03);
+    for(const h of [-.091,.091])box(g,heat,-side*.022,h,0,.24,.105,.035);
     return {g,side,heat};
   });
   let stroke=0,epoch=-1,last=0;
@@ -374,19 +374,19 @@ export function reliefValve(core,w){
     if(epoch!==w.rooftop.epoch){epoch=w.rooftop.epoch;stroke=0}
     stroke=b.mode==='exposed'?step(b.t,.08,.42):Math.max(0,stroke-(w.clock-last)*5);
     last=w.clock;
-    // A stowed piston sits behind the health dial. The grille slides
-    // forward on overload, then splits to clear the final contact.
+    // Slide out of the cheeks on overload, then part to clear the ram.
     const grill=F.on?(b.mode==='overload'?step(b.t,0,.65):1):0;
     housing.visible=w.rooftop.arrived&&!w.cleared;
     gates.forEach(({g,side,heat},i)=>{
-      g.visible=grill>0;g.position.z=-.52*(1-grill);
-      g.position.y=side*.51*stroke;g.rotation.x=side*stroke*.42;
+      g.visible=grill>0;g.position.z=-.52*(1-grill)-.09;
+      g.position.x=side*(.556+.14*stroke);
       heat.color.setHex(i<F.quench?0x273644:0xff4014);
     });
     ram.visible=stroke>0;
     ram.position.z=.74*stroke-.34;
     ram.scale.setScalar(.52+.48*stroke);
     contact.color.setHex(!open?ink:near?0xfffbdc:gold);
+    return housing.visible&&ram.visible?housing.position.z+ram.position.z+lip*ram.scale.z:0;
   };
 }
 

@@ -185,9 +185,9 @@ export async function mount({live,g,liftPad,car,shop,fightProps,supply,reel,inta
       fit(o.parent,'Panel',decal,55.338,22.639,-10.22,pi/2);
       fit(o.parent,'Panel',decal,71.34,22.639,-6.838,pi);
     }],
-    [live,'Isolation Coating',o=>{
-      // Navy pad print on the left cheek, clear of the switch face and its travel.
-      fit(o.parent,'Isolator',badge('Zapco',.36,false,[.011,.031,.093]),-.898,.59,-.021,-pi/2);
+    [live,'Coolant counter',o=>{
+      // Keep the local maker's print on the new left cheek, beside the vent.
+      fit(o,'Isolator',badge('Zapco',.54,false,[.011,.031,.093]),-4.002,1.41,-2.96,-pi/2);
     }],
     [live,'Filter Works plant',bank=>{
       const plate=badge('Impella',.91,true);

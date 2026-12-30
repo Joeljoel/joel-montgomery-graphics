@@ -3,7 +3,7 @@
 // Seed coordinates are local (north is -z). The shell sits clear of both existing maps.
 // Two pumps fill the gap in two stages. Stage one is visibly
 // part-full. Skilled early visitors can return, but only the river drives the wheel.
-function createGreybox(){
+function createGreybox(canClaimRemotely=()=>false){
   const key='joelbot.greybox-v2.splash.v1',origin=320;
   const platforms=[];
   const clamp=t=>Math.max(0,Math.min(1,t));
@@ -13,7 +13,7 @@ function createGreybox(){
   }
   // The high shortcut descends from the Canopy sill to the far deck.
   const PLAZA=8,BANK=PLAZA+1.5;
-  const LEVELS=[0,2.9,7.9]; // dry, pump 1, pump 2 water surface over the gap floor (0)
+  const LEVELS=[0,2.9,7.9],worksLevel=3.75; // Gap water surface over the dry floor (0)
   // Round helpers. game.js's inBounds honours b.contains(x,z) for any platform, so the
   // plaza paving and pool edges follow their rendered footprints.
   const hyp=Math.hypot;
@@ -1699,6 +1699,9 @@ null].map((spot,i,spots)=>{
   // The Canopy return sits below the west shortcut. Its projecting lip
   // shares the Palm barrel's 8 degree fall and clears both water levels.
   const returnFace=feed.canopy={x:31.98,y:17.60,z:-50.92};
+  const worksOutlet=feed.worksOutlet=globalThis.worksGapOutlet(returnFace.z);
+  const worksImpactAge=worksOutlet.impactAge(LEVELS[1]);
+  works.gapAge=()=>d.pumps>=1&&works.online?worksOutlet.age(works.shot):-Infinity;
   const nose=returnFace.x-2.15;
   Object.assign(bed((33+nose)/2,returnFace.z,33-nose,3.46,returnFace.y+1.52,'wall',3.40),
     {base:returnFace.y-1.88,outletRock:true,camera:true});
@@ -1876,10 +1879,10 @@ null].map((spot,i,spots)=>{
     const on=slot.installed;
     relay.stage=relay.feed&&second.connected?4:on?1:0;
     if(relay.stage===4)globalThis.sound?.('rail');
-    d.notice=2.6;d.message=relay.stage===4?'Case unlocked · Collect the gondola cell':
-      relay.feed?'Fixed feed live · Dive under the net to the second cable':
+    d.notice=2.6;d.message=relay.stage===4?'Case unlocked':
+      relay.feed?'Fixed feed live':
       !on?'Cable connected · No power yet':
-      second.connected?'Case connected · The first cable is still loose':'Slot live · Dive back for the first cable';
+      second.connected?'Case connected · The first cable is still loose':'Slot live';
     parkSave.save();
   }
   function batteryHome(){
@@ -1916,29 +1919,22 @@ null].map((spot,i,spots)=>{
     if(!relay.stage&&slot.installed)settleRelay();
     return true;
   }
-  function pondHint(p){
-    const here=reeds.side(p.x,p.z);
-    if(slot.carrying)return near(p,slot.bank,2.6)?['E · Set the battery in the slot',slot.bank]:
-      ['Carry it round the shaft to the slot · Keep it dry',slot.bank];
+  // Preserve the pond compass detours independently of nearby interactions.
+  function pondAnchor(p){
+    if(slot.carrying)return slot.bank;
     for(const lead of leads)if(lead.ownsPlug()){
-      const goal=lead===first?'fixed feed':'glass case';
-      if(near(p,lead.outlet,1.85))return ['E · Plug into the '+goal,lead.outlet];
+      if(near(p,lead.outlet,1.85))return lead.outlet;
       const caught=lead.wraps.at(-1);
-      if(caught&&lead.slack<1.4)return ['Cable caught on the tree · Walk back round it',caught.b];
+      if(caught&&lead.slack<1.4)return caught.b;
       if(lead===first&&!lead.taut){
-        if(d.aboard(p,lowLanding)&&hyp(p.x-lowLanding.x,p.z-lowLanding.z)<3.6)return ['Bounce off the spring bot · Steer for the fixed feed',{x:springBot.x,y:22,z:springBot.z}];
+        if(d.aboard(p,lowLanding)&&hyp(p.x-lowLanding.x,p.z-lowLanding.z)<3.6)return {x:springBot.x,y:22,z:springBot.z};
         if(pondRidge.contains(p.x,p.z)||lowLanding.contains(p.x,p.z)||hyp(p.x-linkPost.x,p.z-linkPost.z)<5)
-          return ['Carry the cable up the ridge · Drop onto the spring bot',{x:lowLanding.x,y:22,z:lowLanding.z}];
+          return {x:lowLanding.x,y:22,z:lowLanding.z};
       }
-      return [lead.taut?'Cable taut · Not that way':'Carry the cable to the '+goal+' · Single jumps',lead.outlet];
+      return lead.outlet;
     }
-    // The next link of the chain in power order, or the net on the way to it.
-    const lead=first.connected?second:first,goal=!slot.installed?2:lead===first?1:0;
-    if(here!==goal)return [goal>here?'Case locked · Swim to the net and dive under it':
-      lead===first?'Slot live · Dive back under the net':'Fixed feed live · Dive under the net',pondGate(here,goal)];
-    if(goal===2)return [near(p,slot.battery,1.96)?'E · Take the relay battery':'Relay battery · Across the shaft, either way round',slot.battery];
-    const end=lead.plugAt()||lead.bank;
-    return [lead.canTake(p)?'E · Take the loose cable':lead===first?'Slot live · Take the first cable':'Fixed feed live · Take the second cable',end];
+    const here=reeds.side(p.x,p.z),lead=first.connected?second:first,goal=!slot.installed?2:lead===first?1:0;
+    return here!==goal?pondGate(here,goal):goal===2?slot.battery:lead.plugAt()||lead.bank;
   }
   // The near side of the net that leads from one water towards another.
   function pondGate(here,goal){
@@ -1980,12 +1976,12 @@ null].map((spot,i,spots)=>{
     bank:staff.reel,outlet:staff.socket,battery:{...staff.reel},installed:true,connected:false,rope:[],slack:0,taut:false,queuePlug:false,
     land:true,progress:[1],sharedHands:true,bankYaw:0,outletYaw:0,ownsPlug:()=>d.carrying==='plug'&&d.plugFrom==='staff',
     restAt:{x:staff.reel.x-1.9,z:staff.reel.z+1.2,yaw:Math.PI/2+.25},
-    onSeat(){d.notice=3;d.message='Switch powered · Spin it to open the staff gate';parkSave.save()}});
+    onSeat(){d.notice=3;d.message='Switch powered';parkSave.save()}});
   attachSupply(service);
   d.plugFrom=null;
   function staffOpen(announce){
     staff.open=true;positionGrille(announce?0:1);
-    if(announce){d.notice=3;d.message='Staff gate open · Backstage route to the meadow';globalThis.sound?.('heart');parkSave.save()}
+    if(announce){d.notice=3;d.message='Staff gate open';globalThis.sound?.('heart');parkSave.save()}
   }
   function staffReset(){
     staff.open=false;positionGrille(0);
@@ -1998,7 +1994,7 @@ null].map((spot,i,spots)=>{
     if(Math.hypot(p.x-sw.x,p.z-sw.z)>2.35||Math.abs(p.y-sw.y)>1.2||d.carrying)return false;
     if(staff.open)return true;
     if(!sw.ready){
-      if(!sw.reject){sw.reject=.46;d.notice=2.5;d.message='Switch is dead · Plug the short cable into its socket';globalThis.sound?.('rail')}
+      if(!sw.reject){sw.reject=.46;d.notice=2.5;d.message='Switch offline';globalThis.sound?.('rail')}
       return true;
     }
     staffOpen(true);return true;
@@ -2012,7 +2008,7 @@ null].map((spot,i,spots)=>{
     if(d.carrying)return false;
     if(service.canTake(p)){
       service.interact(p);
-      if(d.carrying==='plug'){d.notice=2.2;d.message='Short cable · Plug it into the switch socket'}
+      if(d.carrying==='plug'){d.notice=2.2;d.message='Short cable'}
       return true;
     }
     return false;
@@ -2021,30 +2017,35 @@ null].map((spot,i,spots)=>{
   const spawns={canopy:{x:origin+54,y:21.5,z:-43},coolant:{x:origin+133+site.dx,y:20,z:-10+site.dz},works:{x:works.hall.x,y:8,z:works.hall.z},entry:{x:origin,y:PLAZA,z:74},hub:{x:origin,y:PLAZA,z:20},palm:{x:origin-70,y:PLAZA,z:-24},meadow:{x:origin-106,y:12,z:-25},outlet:{x:origin-108,y:12,z:-40},overlook:{x:station.endX,y:22,z:dockZ+3},terrace:{x:origin-112,y:22,z:-60},bank:{x:origin,y:BANK,z:bankEdge-6}};
   // Test starts seed the same state as a played checkpoint. Keep the real
   // checkpoint in memory as well, including when browser storage is disabled.
-  let savedRun=null,testing=null;
+  let savedRun=null,testing=null,playableTest=false;
+  // Keep the session's record across Jump To without adding it to disk saves.
+  const sessionSnapshot=()=>({raw:snapshot(),deck:d.club.deck});
   const connected={cable:true},seated={...connected,gondola:true};
   const pumped={...seated,pumps:1},trip={...pumped,repairs:{mask:63}};
-  const restored={...pumped,repairs:{mask:63,cleared:true,online:true}};
+  const clearedWorks={...pumped,repairs:{mask:63,cleared:true,frozen:true}};
+  const restored={...clearedWorks,repairs:{...clearedWorks.repairs,online:true}};
+  const fullGap={...restored,pumps:2,canopy:{intros:3}};
   // [recovery stop, progress, optional local position, camera yaw]
   const starts={
     'opening-replay':['entry',{}],
     club:['hub',{openingComplete:true,plazaDefeats:63},null,shop.row[2].angle],
     dj:['hub',{openingComplete:true,plazaDefeats:63},null,shop.row[2].angle],
     'dj-final':['hub',{openingComplete:true,plazaDefeats:63},null,shop.row[2].angle],
-    orange:['entry',{},[-33,40.56,-102.25],Math.PI/2],entrance:['entry',{}],plaza:['hub',{}],
+    orange:['bank',fullGap,[-33,40.56,-102.25],Math.PI/2],
+    entrance:['entry',{}],plaza:['hub',{plazaDefeats:0,plazaGroups:0,plazaRoster:3}],
     staff:['hub',{},[-87,8,1]],rafts:['meadow',{},[-116.5,12,-21.6]],
     lift:['outlet',connected,null,.52],pond:['terrace',connected],
     gondola:['terrace',seated,[-117.5,22,-52],Math.PI],
     pump:['overlook',seated,[-144,launchY,6.5],0],
-    slide:['overlook',pumped,[-136,launchY,6],Math.PI],
+    slide:['overlook',{...pumped,worksArrival:true},[-136,launchY,6],Math.PI],
     works:['works',pumped,null,-Math.PI/2],
     climb:['works',trip,site.point(134,8,15)],gallery:['coolant',trip,site.point(133,20,-10),Math.PI/2],
     // v0.414: the guard start sits past the crawler breach (milestone 2), beside the burst guard-room door.
     guard:['coolant',{...pumped,repairs:{mask:63,breach:true}},site.point(77,20,-11),Math.PI/2],
-    control:['coolant',{...pumped,repairs:{mask:63,cleared:true}},site.point(62,20,0),-Math.PI/2],
+    control:['coolant',clearedWorks,site.point(62,20,0),-Math.PI/2],
     powered:['hub',restored,[16.5,8,41.8],Math.atan2(-3.05,-6.3)],
     canopy:['canopy',restored,null,Math.PI],
-    floats:['hub',{...restored,pumps:2},[5,8,SEAM+6]],bank:['bank',{...restored,pumps:2}]
+    floats:['hub',fullGap,[5,8,SEAM+6]],bank:['bank',fullGap]
   };
   d.inPlaza=p=>inHub(p.x-origin,p.z)||inRecess(p.x-origin,p.z);
   d.aboard=(p,b)=>(b.contains?b.contains(p.x,p.z):b.radius?Math.hypot(p.x-b.x,p.z-b.z)<b.radius+.16:Math.abs(p.x-b.x)<b.w/2+.16&&Math.abs(p.z-b.z)<b.d/2+.16)&&
@@ -2065,7 +2066,7 @@ null].map((spot,i,spots)=>{
     worksCue.pending=false;worksCue.exit=false;worksCue.kind=kind;
     d.shutterFlash=3.2;
     if(kind==='ride'){
-      d.notice=3.2;d.message='Filter Works opening · Across the plaza';
+      d.notice=3.2;d.message='Filter Works opening';
     }
     if(kind)parkSave.save();
   }
@@ -2076,14 +2077,26 @@ null].map((spot,i,spots)=>{
     palm.gate.broken=d.pumps<1||palm.clear.active?undefined:true;
     if(staff.stairGate)staff.stairGate.broken=palm.gate.broken;
   };
-  function settle(level){
+  function settle(level,rider){
     d.level=level;water.surface=level;
+    for(const {deck,guides,freeboard} of d.gapPontoons){
+      const aboard=rider&&d.aboard(rider,deck);
+      // A live step can catch a descending player between the two deck heights.
+      // Loading or resetting has no swept movement.
+      deck.previousH=rider===undefined?level+freeboard:deck.h;
+      deck.h=level+freeboard;
+      if(aboard)rider.y=deck.h;
+      for(const pile of guides){
+        pile.h=deck.h-.49;
+        pile.thickness=pile.h-pile.base;
+      }
+    }
     palm.lockGates();
     works.shutter.broken=d.turbineOn?true:undefined;
   }
   // Keep the intermediate Works level until Pump 2.
-  d.target=()=>d.pumps===1&&works.online?(works.shot>3.25?LEVELS[1]:3.75):LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,tutorial:stop==='entry'&&yard?.mask!=null?{mask:yard.mask,entered:yard.entered}:undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.retryPending||undefined,scrubSurvivors:bruiser.cleanup&&bruiser.remaining||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?3:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,splashComplete:landComplete||undefined,summit:d.summitAscent?.snapshot(),clubClear:d.club.clear||undefined,coins:coinMask()||undefined,bossRewards:bossRewards||undefined,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps===2&&d.level<LEVELS[2]?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),enemies:d.roster?.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
+  d.target=()=>d.pumps===1&&works.gapAge()>=worksImpactAge?worksLevel:LEVELS[d.pumps];
+  function snapshot(){return JSON.stringify({stop,oreStation:atStation&&stop==='canyon'||undefined,canyonIntro:canyonIntro||undefined,equipped:canyonIntro?equipped:undefined,surfTee,robotopiaCap:robotopiaCap||undefined,tutorial:stop==='entry'?yard?.snapshot():undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.retryPending||undefined,scrubSurvivors:bruiser.cleanup&&bruiser.remaining||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?3:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,splashComplete:landComplete||undefined,summit:d.summitAscent?.snapshot(),clubClear:d.club.clear||undefined,economy:economyState(),coinIds:extraCoins().filter(c=>c.taken).map(coinId),coins:coinMask()||undefined,bossRewards:bossRewards||undefined,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps&&d.level!==d.target()?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),enemies:d.roster?.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -2163,7 +2176,7 @@ null].map((spot,i,spots)=>{
       this[this.field(e)]|=e.bit;
       if(!this.startersPending){
         bruiser.reset(true,true);
-        d.message='Scrub Bruiser · Palm River gate';d.notice=4;
+        d.message='Scrub Bruiser';d.notice=4;
       }
       parkSave.save();
     }
@@ -2207,13 +2220,14 @@ null].map((spot,i,spots)=>{
   };
   // A dev counter changes access for this claim only. Ownership and saves stay shared.
   shop.claim=(p,offer='capacity',remote=false)=>{
-    const dev=remote&&new URLSearchParams(location.search).get('dev')==='1';
-    if(!p||!dev&&shop.at(p)!=='counter')return false;
+    const dev=remote&&canClaimRemotely();
+    if(!p||remote&&!dev||!dev&&shop.at(p)!=='counter')return false;
     if(offer==='regen'){
-      if(healthRegen||(!dev&&!regenAvailable))return false;
-      healthRegen=true;
+      const price=dev?0:d.wallet.regenPrice;
+      if(healthRegen||(!dev&&(!regenAvailable||!healthUpgrade))||balance()<price)return false;
+      healthRegen=true;spent+=price;
       if(testing||parkSave.save())return true;
-      healthRegen=false;return false;
+      healthRegen=false;spent-=price;return false;
     }
     if(offer!=='capacity'||healthUpgrade)return false;
     healthUpgrade=true;
@@ -2225,7 +2239,7 @@ null].map((spot,i,spots)=>{
     if(shop.terrace&&shop.terrace.open(p)){
       if(shop.terrace.inside(p))return 'counter';
       const m=shop.terrace.keeper;
-      if(!m.contact?.react&&shop.terrace.v(p)>=0&&Math.hypot(p.x-origin-m.x,p.z-m.z)<2.25)return m.name;
+      if(shop.terrace.v(p)>=0&&Math.hypot(p.x-origin-m.x,p.z-m.z)<2.25)return m.name;
       return null;
     }
     if(!shop.open||shop.reveal!=null||Math.abs(p.y-PLAZA)>.17||d.carrying||d.transfer)return null;
@@ -2237,7 +2251,7 @@ null].map((spot,i,spots)=>{
       const r=Math.hypot(x-m.x,z-m.z);
       if(r<best){near=m;best=r}
     }
-    return near?.contact?.react?null:near?.name??null;
+    return near?.name??null;
   };
   // Palm River plaza entrance: one pose clock derived from the existing opening & six-bit evacuation.
   // Separate from the promenade shop glass, Pump 1 slide/stair gates and Works shutter.
@@ -2356,33 +2370,172 @@ null].map((spot,i,spots)=>{
   }));
   d.sentries.push(...d.starters,...bruiser.backup);
   d.tutorial=tutorial;
-  const yard=tutorial&&(tutorial.arenaControl=tutorialArena(d,tutorial));
-  if(yard){
-    d.tokens=tutorial.coins.map(c=>({...c,park:true,tutorial:true}));
-    d.total=d.tokens.length;
+  let surfTee=false,robotopiaCap=false;
+  const yard=tutorial&&(tutorial.arenaControl=tutorialArena(d,tutorial,finishTutorial));
+  // The gift counter faces +Z. Keep the reach on the customer floor,
+  // clear of the worktop, the door and both neighbouring stores.
+  const gifts=tutorial?.village.shops.find(s=>s.trade==='gifts');
+  const counter=gifts&&{x:origin+gifts.x,y:gifts.h,z:133.81,promptLift:1.72};
+  d.souvenir={
+    target(p){
+      if(!counter||!p||p.ghost||!d.active||testing||stop!=='entry'||openingComplete||
+         !yard.present||d.carrying||d.transfer||d.opening?.playing)return null;
+      return Math.abs(p.x-counter.x)<=1.5&&p.z>=133.85&&p.z<=135.55&&
+        Math.abs(p.y-counter.y)<.12&&p.vy===0?counter:null;
+    },
+    claim(p){
+      if(robotopiaCap||!this.target(p))return false;
+      robotopiaCap=true;
+      if(parkSave.save())return true;
+      robotopiaCap=false;
+      return false;
+    }
+  };
+  // Keep one ordered physical registry for saves. Only the tallies split.
+  if(yard)d.tokens=tutorial.coins.map(c=>({...c,park:true,tutorial:true}));
+  const tutorialCoins=d.tokens.filter(c=>c.tutorial);
+  const allTutorialCoins=()=>tutorialCoins.length>0&&tutorialCoins.every(c=>c.taken);
+  function finishTutorial(){
+    if(!testing&&stop==='entry'&&!openingComplete&&allTutorialCoins())surfTee=true;
   }
-  // Coins keep their registry order in the save, so a finished land can report every one it holds.
-  const coinMask=()=>d.tokens.reduce((n,c,i)=>c.taken?n+2**i:n,0);
+  function savedSurfTee(s){
+    if(testing||!allTutorialCoins())return false;
+    // An unfinished yard contradicts ownership. After entry the yard drops
+    // out of the save, but an earned shirt stays with the run.
+    if(s.tutorial!==undefined&&(s.stop!=='entry'||s.pumps!==0||
+       !yard?.clear||s.tutorial?.entered!==true))return false;
+    // Store false too, so picking up a missed coin after the gate never
+    // becomes a win on reload. Only older saves need completion evidence.
+    if(s.surfTee!==undefined)return s.surfTee===true;
+    // Interrupted entry snapshots already store the award decision.
+    if(s.tutorial!==undefined)return !openingComplete;
+    return s.stop!=='entry'&&s.openingComplete===true;
+  }
+  // Freeze the original mask. Additional placements have stable string IDs.
+  // Keep locker contents out of the physical pickup loop. Stable keys survive
+  // moves and reordering. Coordinates are local x,z,floor,yaw,payload.
+  const lockers=d.lockers=[
+    ['basin-welcome',-6,16,8,1.57,3],
+    ['basin-shops',-25,4,8,0,3],
+    ['wave-walk',32,19,8,0,3],
+    ['palm-court',-73,-13,8,1.57,4],
+    ['palm-tables',-66,-47,8,0,3],
+    ['pond-terrace',-108,-56,22,1.57,4],
+    ['works-mouth',52,27,8,0,4],
+    ['canopy-apron',51,-37,21.5,1.57,4],
+    ['bank-west',-14,-66.5,BANK,0,4],
+    ['summit-line',-13,-95,31,0,5]
+  ].map(([key,x,z,y,yaw,n])=>({x:x+origin,y,z,yaw,broken:false,
+    coins:Array.from({length:n},(_,i)=>({coinId:'sh.locker.'+key+'.'+i,taken:false}))}));
+  const contents=lockers.flatMap(c=>c.coins);
+  const extraCoins=()=>d.tokens.slice(52).concat(contents);
+  const coinId=c=>c.coinId??c.id;
+  function validateCoinIds(){
+    const ids=extraCoins().map(coinId);
+    if(ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)
+      throw Error('Each additional park coin needs a unique string coinId');
+  }
+  const coinMask=()=>d.tokens.slice(0,52).reduce((n,c,i)=>c.taken?n+2**i:n,0);
   // The five one-time bonuses are independent of the 52 physical pickup bits.
   // Bits 1/2/4 match the Court outlets. The Bruiser can die before its crew.
   const scrubBit=8,djBit=16,perBoss=5,flights=[];
   let bossRewards=0,legacyClears=0,djPending=false;
   function coinTotal(){
-    d.total=d.tokens.length;
+    d.total=d.tokens.length-tutorialCoins.length+contents.length;
     for(let bit=1;bit<=djBit;bit*=2)if(!(legacyClears&bit)||bossRewards&bit)d.total+=perBoss;
   }
   function settleCoins(){
     flights.length=0;djPending=false;
-    d.count=d.tokens.filter(c=>c.taken).length;
+    for(const c of lockers)c.pop=null;
+    d.count=d.tokens.filter(c=>!c.tutorial&&c.taken).length+contents.filter(c=>c.taken).length;
     for(let bit=1;bit<=djBit;bit*=2)if(bossRewards&bit)d.count+=perBoss;
   }
-  function restoreCoins(mask,rewards){
+  function restoreCoins(mask,rewards,ids,state){
+    const collected=new Set(Array.isArray(ids)?ids:[]);
     const n=Number.isSafeInteger(mask)&&mask>0?mask:0;
-    d.tokens.forEach((c,i)=>{c.taken=Math.floor(n/2**i)%2===1;c.pickedAt=undefined});
+    d.tokens.forEach((c,i)=>{c.taken=i<52?Math.floor(n/2**i)%2===1:collected.has(coinId(c));c.pickedAt=undefined});
+    for(const coin of contents)coin.taken=collected.has(coin.coinId);
+    for(const c of lockers)c.broken=c.coins.every(coin=>coin.taken);
     bossRewards=Number.isInteger(rewards)&&rewards>=0&&rewards<=31?rewards:0;
     legacyClears=0;
-    settleCoins();coinTotal();
+    settleCoins();coinTotal();restoreEconomy(state);
   }
+  // One checkpoint write commits purchases and their debit together. Prices
+  // can change independently of past spend. Tutorial bits never fund shops.
+  const regenPrice=10, slots=['head','torso','feet'];
+  const catalogue=[null,['Common',3],['Common',3],['Rare',6],['Rare',6],['Rare',6],['Epic',10]];
+  const owned=new Set(), defeated=new Set();
+  let spent=0,otherLands={};
+  function economyState(){
+    return {v:1,spent,owned:[...owned],defeated:[...defeated],otherLands};
+  }
+  function restoreEconomy(state){
+    owned.clear();defeated.clear();otherLands={};spent=0;
+    if(state?.v!==1)return;
+    if(Number.isSafeInteger(state.spent)&&state.spent>=0)spent=state.spent;
+    if(Array.isArray(state.owned))for(const k of state.owned)if(/^(head|torso|feet):[1-6]$/.test(k))owned.add(k);
+    if(Array.isArray(state.defeated)){
+      const known=new Set([...d.starters,...d.roster.units].map(enemyId).filter(Boolean));
+      for(const id of state.defeated)if(known.has(id))defeated.add(id);
+    }
+    for(const [land,n] of Object.entries(state.otherLands??{}))
+      if(land!=='splash'&&/^[a-z][a-z0-9-]*$/.test(land)&&Number.isSafeInteger(n)&&n>=0)otherLands[land]=n;
+  }
+  function enemyId(e){
+    if(e.starter)return 'plaza:'+e.group+':'+e.bit;
+    if(e.roster&&!e.club)return e.id;
+  }
+  function lifetime(){
+    return d.count+defeated.size+Object.values(otherLands).reduce((a,b)=>a+b,0);
+  }
+  const balance=()=>Math.max(0,lifetime()-spent);
+  function piece(slot,id){
+    return slots.includes(slot)&&Number.isInteger(id)&&id>0&&id<catalogue.length;
+  }
+  d.wallet={
+    get balance(){return balance()},
+    get lifetime(){return lifetime()},
+    get regenPrice(){return testing?0:regenPrice},
+    owns(slot,id){return slots.includes(slot)&&(id===0||piece(slot,id)&&owned.has(slot+':'+id))},
+    quote(slot,id){
+      if(!piece(slot,id)||this.owns(slot,id))return null;
+      const [tier,price]=catalogue[id];
+      return {tier,price:testing?0:price};
+    },
+    buy(slot,id){
+      return this.buyPieces({[slot]:id});
+    },
+    buyPieces(items){
+      // Recheck every missing slot before changing the shared purse.
+      const keys=[];
+      let total=0;
+      for(const [slot,id] of Object.entries(items)){
+        const offer=this.quote(slot,id);
+        if(!offer)return false;
+        keys.push(slot+':'+id);
+        total+=offer.price;
+      }
+      if(!keys.length||balance()<total)return false;
+      const before=spent;
+      for(const key of keys)owned.add(key);
+      spent+=total;
+      let saved=false;
+      try{
+        saved=testing||parkSave.save();
+        return !!saved;
+      }finally{
+        if(!saved){
+          spent=before;
+          for(const key of keys)owned.delete(key);
+        }
+      }
+    },
+    reward(e){
+      const id=enemyId(e);
+      if(!id||defeated.has(id))return false;
+      defeated.add(id);return true;
+    }
+  };
   function bankBonus(bit){
     if((bossRewards|legacyClears)&bit)return false;
     bossRewards|=bit;
@@ -2400,7 +2553,28 @@ null].map((spot,i,spots)=>{
         trail:new Float32Array(18),samples:0,next:0});
     }
   }
-  d.bossCoins={flights,capacity:5*perBoss,
+  d.openLocker=(c,p)=>{
+    if(!d.active||c.broken)return false;
+    const fresh=c.coins.filter(coin=>!coin.taken);
+    for(const coin of fresh)coin.taken=true;
+    // Commit all IDs before animating. Only arrivals increment the live tally.
+    if(!testing&&!parkSave.save()){
+      for(const coin of fresh)coin.taken=false;
+      return false;
+    }
+    c.broken=true;
+    const {x,z}=c,y=c.y+.83,bearing=Math.atan2(p.x-x,p.z-z);
+    for(let i=0;i<fresh.length;i++){
+      const a=bearing+i*2*Math.PI/fresh.length;
+      flights.push({x,y,z,ox:x,oy:y,oz:z,dx:1.38*Math.sin(a),dz:1.38*Math.cos(a),
+        rise:1.46+.28*Math.cos(a-bearing),age:0,arc:.32+.035*i,pull:.36+.055*i,
+        trail:new Float32Array(18),samples:0,next:0});
+      if(!i)c.pop=flights[flights.length-1];
+    }
+    globalThis.sound?.('snap');
+    return true;
+  };
+  d.bossCoins={flights,capacity:5*perBoss+contents.length,
     // The controller saves clubClear and this bit together on contact. Only
     // the live presentation is delayed. Loading never arms a second burst.
     bankDJ(){djPending=bankBonus(djBit)},
@@ -2447,15 +2621,22 @@ null].map((spot,i,spots)=>{
   // tally from it, including pre-outfit clears, without touching coin rewards.
   d.discoGroove={id:'disco-groove',get found(){return !testing&&d.club.clear}};
   d.secrets=[d.discoGroove];
-  let landComplete=false;
-  // Leaving by the Summit launch finishes the land. The screen commits on Continue, so a reset or reload
-  // while it is up leaves the finish still to be earned, and a finished save never shows it twice.
+  let atStation=false,landComplete=false,canyonIntro=false,equipped='pulse';
+  // Leaving by the Summit launch finishes the land. Continue commits a
+  // safe landing checkpoint, not the still-live arc. Before Continue a
+  // reset or reload leaves the finish to be earned as before.
   d.completion={
     get done(){return landComplete},
-    finish(){if(landComplete)return false;landComplete=true;d.summitAscent?.retreat();parkSave.save();return true},
+    finish(){
+      if(landComplete)return false;
+      landComplete=true;d.summitAscent?.retreat();
+      if(parkSave.checkpointRun&&d.pumps===2)stop='canyon';
+      parkSave.save();return true;
+    },
     stats(){
       const count=(list,has)=>({got:list.filter(has).length,total:list.length});
-      return {coins:{got:d.count,total:d.total},upgrades:count(d.shop.upgrades,u=>u.owned),secrets:count(d.secrets,x=>x.found)};
+      return {coins:{got:d.count,total:d.total},tutorialCoins:count(tutorialCoins,c=>c.taken),
+        upgrades:count(d.shop.upgrades,u=>u.owned),secrets:count(d.secrets,x=>x.found)};
     }
   };
   let freshEntry=false,openingComplete=false,healthUpgrade=false,shopGreeted=false,terraceGreeted=false,regenAvailable=false,healthRegen=false;
@@ -2464,49 +2645,98 @@ null].map((spot,i,spots)=>{
     Object.values(works.snapshot()).join(),+(d.roster?!d.roster.besieged:0)].join('/');
   const parkSave=d.parkSave={
     get testing(){return testing},
-    finishOpening(){
-      if((testing&&testing!=='opening-replay')||openingComplete)return;
-      openingComplete=true;evac.restore(0);
+    // Named jumps play through in memory. Ability overrides aren't checkpoints.
+    get checkpointRun(){return !testing||playableTest},
+    // The intro alone grants the toy. Equipment can never establish ownership.
+    get hasPopStar(){return canyonIntro&&this.checkpointRun},
+    get special(){return this.hasPopStar?equipped:'pulse'},
+    equipSpecial(id){
+      if(!this.hasPopStar||!['pulse','toy'].includes(id)||equipped===id)return false;
+      equipped=id;this.save();return true;
+    },
+    finishCanyonIntro(){
+      if(!this.checkpointRun||canyonIntro||!landComplete||d.pumps!==2||stop!=='canyon')return false;
+      canyonIntro=true;equipped='toy';d.mine.reset();this.save();return true;
+    },
+    station(value){
+      if(!this.hasPopStar||stop!=='canyon'||!landComplete||d.pumps!==2)return;
+      atStation=value;
+      d.mine.reset(value);
+      this.save();
+    },
+    testAbility(){
+      if(testing)return;
+      savedRun=sessionSnapshot();testing='ability';
+    },
+    get surfTee(){return !testing&&surfTee},
+    get robotopiaCap(){return !testing&&robotopiaCap},
+    finishOpening(struckBit=0){
+      if((testing&&testing!=='opening-replay'&&testing!=='entrance')||openingComplete)return;
+      // Only an actual ring bit can be included in the opening transaction.
+      openingComplete=true;evac.restore(d.starters.some(e=>e.ring&&e.bit===struckBit)?struckBit:0);
       if(stop==='entry')stop='hub';
       this.save();
     },
-    skip(id){
+    skip(id,playable=true){
       if(!Object.hasOwn(starts,id))return;
-      if(!testing)savedRun=snapshot();
-      const retry=id==='orange'&&testing==='orange';
-      const retryOpen=retry&&d.canyon.open,retrySeen=retry&&d.canyon.visited;
-      testing=id;
+      if(!testing)savedRun=sessionSnapshot();
+      testing=id;playableTest=playable;
       const [stop,state]=starts[id];
-      this.load(JSON.stringify({stop,pumps:0,canyonGate:retryOpen,canyonVisited:retrySeen,...state}));
+      // Capture and benchmark runners use the old empty hub or supply their own data.
+      if(!playable){this.load(JSON.stringify({stop,pumps:0}));return}
+      // Restart from the selected milestone, including the current plaza roster.
+      // Returning to a checkpoint within a run uses reset(), not skip().
+      const cleared=stop==='entry'?{}:{openingComplete:true,plazaDefeats:63};
+      this.load(JSON.stringify({stop,pumps:0,...cleared,...state}));
     },
     resumeSave(){
       if(!testing)return;
-      testing=null;this.load(savedRun);savedRun=null;
+      testing=null;playableTest=false;this.load(savedRun.raw);d.club.deck=savedRun.deck;savedRun=null;
     },
     load(raw){
       if(raw===undefined)try{raw=localStorage.getItem(key)}catch{available=false;return}
-      lastBatteryIsland=null;resetWorksCue();d.salvage.restore();
-      landComplete=false;restoreCoins(0);
-      shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;freshEntry=raw==null&&!testing;yard?.restore(freshEntry?0:null);openingComplete=false;evac.restore(null);
+      atStation=false;lastBatteryIsland=null;resetWorksCue();d.salvage.restore();
+      equipped='pulse';canyonIntro=landComplete=surfTee=robotopiaCap=false;restoreCoins(0);
+      shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;freshEntry=raw==null&&!testing;openingComplete=false;evac.restore(null);
+      if(freshEntry)yard?.start();else yard?.restore(null);
       chuteWave.restore();
       d.canyon.restore(false);works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();canopyReset();
-      let gapLevel,summit,roll=null,clubClear=false;
+      let gapLevel,summit,roll=null,clubClear=false,legacyOutfit=true;
       // Earlier selector checkpoints stored a bare string.
       if(raw==='hub'||raw==='entry')stop=raw;
       else{
         let s;try{s=JSON.parse(raw)}catch{s=null}
-        if(s&&spawns[s.stop]&&[0,1,2].includes(s.pumps)&&!(s.stop==='bank'&&s.pumps<2)){
-          summit=s.summit;landComplete=s.splashComplete===true;clubClear=s.clubClear===true;restoreCoins(s.coins,s.bossRewards);
+        if(s&&spawns[s.stop]&&[0,1,2].includes(s.pumps)&&!(['bank','canyon'].includes(s.stop)&&s.pumps<2)){
+          legacyOutfit=s.economy===undefined;
+          summit=s.summit;landComplete=s.splashComplete===true;clubClear=s.clubClear===true;restoreCoins(s.coins,s.bossRewards,s.coinIds,s.economy);
           healthUpgrade=s.healthUpgrade===true;shopGreeted=s.shopGreeted===true;roll=s.enemies;
           terraceGreeted=s.terraceGreeted===true;healthRegen=s.healthRegen===true;
           regenAvailable=healthRegen||s.regenAvailable===true;
           evac.restore(s.plazaDefeats,s.scrubPending===true&&s.scrubSurvivors!==0&&!s.pumps&&!s.cable&&!s.staffGate&&!s.gondola&&['entry','hub'].includes(s.stop),s.scrubSurvivors,s.plazaGroups,s.plazaRoster);openingComplete=s.openingComplete===true||evac.offline;stop=s.stop;d.pumps=s.pumps;gapLevel=s.gapLevel;palm.clear.cancel();d.canyon.restore(s.canyonGate,s.canyonVisited);
           // A started reveal is already consumed. Older saves have no promise
           // of a reveal and must not replay a gate that was already open.
-          resetWorksCue(!testing&&d.pumps===1&&s.worksArrival===true&&
+          resetWorksCue(this.checkpointRun&&d.pumps===1&&s.worksArrival===true&&
             !['works','coolant','canopy','bank'].includes(stop)&&!s.repairs?.cleared);
-          if(!testing&&!openingComplete&&stop==='entry'&&!d.pumps&&!s.cable&&!s.staffGate&&!s.gondola)
-            yard?.restore(s.tutorial?.mask,s.tutorial?.entered);
+          // During the walk snapshot() writes the empty plaza roster before
+          // finishOpening(). Keep the consumed opening and its spawn. Entry
+          // still needs its cleared yard, including after the next save writes
+          // openingComplete. At the hub the same walk has dropped the yard.
+          const entryRoute=!testing&&!d.pumps&&!s.cable&&!s.staffGate&&!s.gondola;
+          const openingCheckpoint=entryRoute&&s.plazaDefeats===0&&s.plazaGroups===0&&s.plazaRoster===3&&
+            (s.openingComplete===undefined||s.openingComplete===true);
+          if(entryRoute&&stop==='entry'){
+            if(!openingComplete)yard?.restore(s.tutorial);
+            else if(openingCheckpoint&&s.tutorial?.entered===true){
+              yard?.restore(s.tutorial);
+              if(!yard?.clear)yard?.restore(null);
+            }
+          }
+          surfTee=savedSurfTee(s);
+          // Real entry saves retain the yard. After the opening it drops
+          // out. A bare checkpoint, test start or fitted head grants nothing.
+          robotopiaCap=!testing&&s.robotopiaCap===true&&Object.hasOwn(spawns,s.stop)&&
+            (stop==='entry'?yard?.present:s.tutorial===undefined&&
+              (s.openingComplete===true||stop==='hub'&&openingCheckpoint));
           if(evac.mask===63&&!evac.startersPending)d.salvage.restore(s.plazaSalvage);
           if(d.pumps)works.restore(s.repairs);
           else{
@@ -2532,6 +2762,12 @@ null].map((spot,i,spots)=>{
           // v0.58 Canopy Court: only reachable once Filter Works is restored. A Pump 2 save (the old
           // plaza test valve, or the real one) has Canopy done: sluice open, basin full.
           if(stop==='canopy'&&!works.online)stop='hub';
+          // A Canyon checkpoint is valid only after the completion screen.
+          if(stop==='canyon'&&!landComplete)stop='bank';
+          canyonIntro=!testing&&landComplete&&d.pumps===2&&s.canyonIntro===true&&Object.hasOwn(spawns,s.stop);
+          // Pre-wheel saves with an earned intro always had Pop Star equipped.
+          atStation=globalThis.CanyonRail.restoreStation(stop,canyonIntro,s.oreStation);
+          if(canyonIntro)equipped=s.equipped==='pulse'?'pulse':'toy';
           const saved=s.canopy?.mask;
           restoreOutlets(d.pumps>=2||s.canopy?.open===true?7:Number.isInteger(saved)&&saved>=0&&saved<=7?saved:0,s.canopy?.intros,s.canopy?.fill);
           // A pre-reward clear (including survivor cleanup) has no back pay.
@@ -2539,16 +2775,36 @@ null].map((spot,i,spots)=>{
           coinTotal();
         }
       }
+      // v1519 kept only the current outfit, including for bare checkpoints.
+      // Never infer a secret from clothing or grant it to Jump To.
+      if(!testing&&legacyOutfit)try{
+        const outfit=JSON.parse(localStorage.getItem('joelbot.outfit.v1'));
+        for(const slot of slots)if(piece(slot,outfit?.[slot]))owned.add(slot+':'+outfit[slot]);
+      }catch{}
       // Old completed saves retain the former steady-state restore. New
       // saves during a transition restore its physical elevation.
-      settle(d.pumps===2&&Number.isFinite(gapLevel)?Math.max(0,Math.min(gapLevel,d.target())):d.target());
+      settle(d.pumps&&Number.isFinite(gapLevel)?Math.max(0,Math.min(gapLevel,d.pumps===1?worksLevel:LEVELS[2])):d.target());
       canopySettle();
       d.club.restore(clubClear);
-      d.roster.load(roll,{store:terraceGreeted||regenAvailable,court:canopy.mask===7,crawler:works.breach.done,key:milestone()});
+      // Read the milestone after roster.load restores the store siege flag.
+      d.roster.load(roll,{store:terraceGreeted||regenAvailable,court:canopy.mask===7,crawler:works.breach.done,get key(){return milestone()}});
       chuteWave.settle();
       d.summitAscent?.restore(summit);
+      d.mine.reset(atStation);
     },
-    save({existingOnly=false}={}){if(globalThis.joelTitle?.active)return false;d.roster?.progress(milestone());if(testing)return false;try{if(!existingOnly||localStorage.getItem(key)!==null)localStorage.setItem(key,snapshot());return true}catch{available=false;return false}},
+    save({existingOnly=false}={}){
+      if(globalThis.joelTitle?.active)return false;
+      // A jump via the planter can reach the Wheel without touching the bank.
+      // Pair an earned landing with its base stop before banking roster progress.
+      // mark('bank') would retreat from the landing we are saving.
+      if(stop!=='bank'&&d.summitAscent?.snapshot()?.landing)stop='bank';
+      d.roster?.progress(milestone());
+      if(testing)return false;
+      try{
+        if(!existingOnly||localStorage.getItem(key)!==null)localStorage.setItem(key,snapshot());
+        return true;
+      }catch{available=false;return false}
+    },
     mark(id){
       if(stop!==id){d.summitAscent?.retreat();stop=id;this.save()}
       else if(id==='bank'&&d.summitAscent?.retreat())this.save();
@@ -2564,6 +2820,8 @@ null].map((spot,i,spots)=>{
       if(works.tripped&&d.aboard(p,works.deck))this.mark('coolant');
       if(d.turbineOn&&d.aboard(p,works.hall))this.mark('works');
       if(d.pumps===2&&d.aboard(p,bank))this.mark('bank');
+      if(this.checkpointRun&&landComplete&&d.pumps===2&&
+        (d.aboard(p,d.orange.pad)||d.aboard(p,d.canyon.ground)))this.mark('canyon');
       // The remodelled entry is a terrain/boardwalk blend, and the
       // route can enter without touching the old exact-height entry pad.
       // Bank the existing Canopy checkpoint on any grounded court surface,
@@ -2573,7 +2831,7 @@ null].map((spot,i,spots)=>{
         this.mark('canopy');
     },
     get stop(){return stop},
-    get label(){return (d.summitAscent?.checkpointLabel||{canopy:'Canopy Court',coolant:'Coolant gallery',works:'Filter Works',entry:'Greybox entrance',hub:'Greybox plaza',palm:'Greybox Palm River',meadow:'Greybox chute meadow',outlet:'Greybox chute far bank',overlook:'Greybox pump deck',terrace:'Greybox upper terrace',bank:'Greybox far bank'}[stop])+(available?'':' · Session only')}
+    get label(){return (atStation?'Ore Exchange':d.summitAscent?.checkpointLabel||{canopy:'Canopy Court',coolant:'Coolant gallery',works:'Filter Works',entry:'Greybox entrance',hub:'Greybox plaza',palm:'Greybox Palm River',meadow:'Greybox chute meadow',outlet:'Greybox chute far bank',overlook:'Greybox pump deck',terrace:'Greybox upper terrace',bank:'Greybox far bank',canyon:'Canyon Passage'}[stop])+(available?'':' · Session only')}
   };
   // A cable in hand or lying loose is never saved: a reset or reload reels it back to its
   // resting plug, and a half-finished plug-in is cancelled. A seated cable stays plugged.
@@ -2594,7 +2852,7 @@ null].map((spot,i,spots)=>{
     car.z=car.goal=stop==='overlook'?station.end:station.start;
     car.elapsed=car.dwell=car.idle=0;car.armed=true;car.passenger=false;
     lift.h=lift.goal=lift.low;lift.dwell=lift.idle=0;lift.armed=true;serviceDoors(null,d.connected);alignCarrier()}
-  d.clear=()=>{d.club.restore(false);d.summitAscent?.restart();d.buttonPress=null;d.salvage.restore();landComplete=false;shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;yard?.restore(0);restoreCoins(0);evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();d.roster.clear();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
+  d.clear=()=>{atStation=false;d.club.restore(false);d.summitAscent?.restart();d.buttonPress=null;d.salvage.restore();equipped='pulse';canyonIntro=landComplete=surfTee=robotopiaCap=false;shopGreeted=false;healthUpgrade=false;terraceGreeted=regenAvailable=healthRegen=false;yard?.start();restoreCoins(0);evac.restore(null);freshEntry=true;openingComplete=false;palm.raft=null;palm.clear.cancel();palm.queue.reset();resetWorksCue();d.canyon.restore(false);canopyReset();chuteWave.restore();d.roster.clear();works.restore();stop='entry';d.pumps=0;unplug();cell.installed=false;batteryHome();restoreRelay(0);staffReset();d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;settle(0);parkLift();parkSave.save()};
   d.placeTestStart=p=>{
     const [,,position,yaw=0]=starts[testing];
     if(testing==='club')Object.assign(p,d.club.point(0,3.3),{y:PLAZA});
@@ -2608,21 +2866,24 @@ null].map((spot,i,spots)=>{
     shop.arcade.reset(clubRetry);
     d.buttonPress=null;
     d.canyon.resetLocation();d.salvage.reset();
+    d.mine.reset(active&&atStation&&stop==='canyon'&&!clubRetry);
     evac.restore(evac.mask,bruiser.retryPending,bruiser.cleanup?bruiser.remaining:0,evac.groups,3);
     lastBatteryIsland=null;
     palm.raft=null;palm.clear.cancel();palm.queue.reset();palm.dispatch?.reset();works.release();
     if(d.roster.fell)d.roster.recover(stop);
     d.roster.fell=false;chuteWave.settle();
-    this.active=active;d.pumps=Math.min(d.pumps,2);settle(d.pumps===2?d.level:d.target());resetWorksCue(worksCue.pending);d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;reelIn();parkLift();
+    this.active=active;d.pumps=Math.min(d.pumps,2);settle(d.pumps?d.level:0);resetWorksCue(worksCue.pending);d.notice=d.zap=0;d.sliding=d.washing=d.zapping=d.transit=null;reelIn();parkLift();
     d.opening=null;
     if(active){
-      Object.assign(p,spawns[stop]);
+      Object.assign(p,d.mine.station?d.mine.spawn:spawns[stop]);
       if(clubRetry)Object.assign(p,d.club.point(0,d.club.checkpointV),{y:d.club.floor,face:d.club.site.angle+Math.PI});
       // Shut only while the lesson is unfinished. A cleared yard never replays the swing.
-      tutorial?.gate.settle(!!yard?.clear||yard?.mask==null&&openingComplete);
+      tutorial?.gate.settle(!!yard?.clear||!yard?.present&&openingComplete);
       if(yard?.active&&stop==='entry'){
         yard.reset();
         Object.assign(p,yard.entered?{x:origin,y:8,z:130}:tutorial.spawn);
+      }else if(testing==='entrance'&&!openingComplete&&stop==='entry'){
+        d.opening={armed:true,age:0,weight:0};
       }else if((freshEntry||yard?.clear)&&!openingComplete&&!testing&&stop==='entry'){
         p.z=86;
         d.opening={armed:true,age:0,weight:0};
@@ -2634,9 +2895,9 @@ null].map((spot,i,spots)=>{
   d.pump=n=>{
     if(n!==1||d.pumps!==0)return false;
     if(!valves[0].ready){
-      d.notice=2;d.message=d.connected?'Power the gondola with the reed battery':'Connect the lift cable first';return false;
+      d.notice=2;d.message=d.connected?'Gondola offline':'Lift disconnected';return false;
     }
-    d.pumps=1;resetWorksCue(!parkSave.testing);d.notice=3;d.message='Pump 1 on · Slide running · Gap part-filling';
+    d.pumps=1;resetWorksCue(parkSave.checkpointRun);d.notice=3;d.message='Pump 1 on · Slide running · Gap part-filling';
     palm.clear.start();palm.queue?.stage();palm.lockGates();
     globalThis.sound?.('heart');parkSave.save();return true;
   };
@@ -2649,19 +2910,21 @@ null].map((spot,i,spots)=>{
   // locate the button in front of the switch point, range is the original Spin range, and
   // near/far is how close his body may stand to the button (the staff housing is wider).
   const REACH=2.5,RECOVER=.36,HANDLES=[
-    {at:valves[0],yaw:()=>valves[0].yaw,face:.235,height:.864,range:2.4,near:.52,far:.62,
+    {label:'Start Pump 1',at:valves[0],yaw:()=>valves[0].yaw,face:.235,height:.864,range:2.4,near:.52,far:.62,
       ready:()=>valves[0].ready,on:()=>valves[0].on,trigger:()=>d.pump(1)},
-    {at:staff.switch,yaw:()=>0,face:.235,height:.864,range:2.35,near:.96,far:.98,
+    {label:'Press the staff switch',at:staff.switch,yaw:()=>0,face:.235,height:.864,range:2.35,near:.96,far:.98,
       ready:()=>staff.switch.ready,on:()=>staff.open,trigger:at=>spinSwitch(at)},
-    {get at(){return d.canyon.switch},yaw:()=>Math.PI/2,face:1.184,height:1.676,range:2.65,near:.54,far:.62,rocker:1.18,
+    {label:'Open the gate',get at(){return d.canyon.switch},yaw:()=>Math.PI/2,face:1.184,height:1.676,range:2.65,near:.54,far:.62,rocker:1.18,
       ready:()=>true,on:()=>d.canyon.open,trigger:at=>d.canyon.spin(at)},
-    {get at(){return works.switch},y:20,yaw:()=>0,face:1.484,height:2.102,range:3.1,near:.54,far:.62,rocker:1.48,
+    // Face point, already at the rim. No blind instant-use fallback through the cabinet.
+    {label:'Press the coolant switch',at:works.button,yaw:()=>0,face:0,height:works.button.height,range:0,near:.55,far:.61,canUse:works.canPress,
       ready:()=>works.cleared&&d.turbineOn,on:()=>works.online,trigger:at=>works.spin(at,true)}
   ];
   const spot=h=>({x:h.at.x,y:h.y??h.at.y,z:h.at.z,vy:0});
   function useSwitch(p){
     let best=null,gap=Infinity;
     for(const h of HANDLES){
+      if(h.canUse&&!h.canUse(p))continue;
       const at=spot(h),r=Math.hypot(p.x-at.x,p.z-at.z);
       if(r<gap&&!h.on()&&Math.abs(p.y-at.y)<1.2&&r<h.face+REACH+h.range){best=h;gap=r}
     }
@@ -2722,7 +2985,7 @@ null].map((spot,i,spots)=>{
     if(relay.stage===4&&footing&&(d.carrying==='battery'||!cell.installed&&!d.carrying&&Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55)){
       const seated=cell.installed,wasCarryingBattery=d.carrying==='battery';
       if(!wasCarryingBattery&&!cellInReach(p)){
-        if(!d.transfer){d.notice=1.6;d.message=relay.open<1?'Case opening…':'Reach in from the open front of the case'}
+        if(!d.transfer){d.notice=1.6;d.message=relay.open<1?'Case opening…':'Case open'}
         return;
       }
       const fromCase=!wasCarryingBattery&&cellInCase();
@@ -2860,7 +3123,7 @@ null].map((spot,i,spots)=>{
       // Back to the last isle it was carried across, on clear ground.
       const target=batteryRecovery();
       d.toss={x:p.x,y:p.y+.32,z:p.z,age:0,target};
-      d.plugFrom=d.carrying=d.transfer=null;d.notice=2.3;d.message='Zap! Battery returning · Keep it dry';
+      d.plugFrom=d.carrying=d.transfer=null;d.notice=2.3;d.message='Zap! Battery returning';
       globalThis.sound?.('splash');
     }
     const z=d.zapping;
@@ -3194,6 +3457,60 @@ null].map((spot,i,spots)=>{
   line(orange,354+shift,-1);line(orange,393+shift,0);
   line(orange,241+shift,1);line(orange,269+shift,-.36,true);line(orange,429+shift,-1);
   line(orange.next,125,1);line(orange.next,179,0);
+  // Permanent coinIds are save keys. Keep the original 52 mask slots above intact.
+  // Local [key,x,z,support height]. Only the dry shoulders of the changing basins.
+  function parkTrail(zone,points){
+    for(const [key,x,z,h=PLAZA] of points)
+      d.tokens.push({coinId:'sh.'+zone+'.'+key,park:true,x:origin+x,y:h+.86,z,taken:false});
+  }
+  parkTrail('basin',[
+    ['welcome',0,16],['curve',-4,13],['west',-7,9],['turn',-10,5],
+    ['paving',-16,2],['bend',-23,1],['runout',-31,1],['shops',-39,1],
+    ['arcade',-17,-8],['window',-23,-13],['counter',-29,-16],
+    ['spray',9,23],['south',13,31],['lift',17,39]
+  ]);
+  parkTrail('wave',[
+    ['beach',17,0],['shore',21,0,7.74],['wash',25,0,7.14],
+    ['north',21,-7,7.34],['cove',21,-12,7.08],
+    ['south',25,9,7.64],['lip',30,13,7.12],['promenade',35,18]
+  ]);
+  parkTrail('palm',[
+    ['mouth',-44,1],['arc',-54,1],['walk',-61,1],['fork',-68,1],
+    ['court',-70,-6],['lane',-70,-13],['deck',-70,-20],
+    ['east',-61,-25],['stairs',-59,-36.6],['aisle',-60,-47],
+    ['tables',-69,-50],['west',-78,-50],
+    ['staff',-82,1],['trail',-91,1],['meadow',-110,-24,12],['rafts',-116,-24,12]
+  ]);
+  parkTrail('pond',[
+    ['terrace',-111,-55,22],['arch',-110.6,-63,22],['isle',-108.7,-67,22],
+    ['bend',-108.6,-75.6,22.19],['hop',-113.85,-82.85,22],['west',-117,-86.8,22],
+    ['skip',-113.6,-95,22],['north',-106.8,-101.9,22],
+    ['middle',-77.5,-76.2,22.3],['shoal',-52.49,-73.86,22.55],['east',-44.7,-85.34,22]
+  ]);
+  parkTrail('works',[
+    ['approach',26,24],['front',33,25],['entry',40,25],['tunnel',49,25],
+    ['elbow',56,25],['south',59,31],['turn',59,38],['hall',64,43],
+    ['gallery',141,24,20],['deck',135,24,20],['rail',129,24,20]
+  ]);
+  parkTrail('canopy',[
+    ['apron',54,-37,21.5],['west',62.54,-30.42,23.6],['crown',67.29,-29.92,24.4],
+    ['east',72.04,-29.42,23.8],['cross',96.42,-102.01,23],['rise',99.34,-107.34,23.2],
+    ['gate',113,-111.5,22.03],['span',118,-111.5,22.59],['far',123,-111.5,22.03],
+    ['bend',184.15,-81.35,22.2],['rim',187.55,-86.21,22],
+    ['south',187.05,-48.66,22],['loop',188.85,-43.11,22.3],['return',190.19,-38.94,21.8]
+  ]);
+  parkTrail('bank',[
+    ['gap',0,-24],['ladder',0,-31],['edge',0,-37],
+    ['landing',8,-68,BANK],['walk',6,-73,BANK],['wheel',4,-78,BANK],
+    ['lookout',-9,-69,BANK],['west',-15,-69,BANK]
+  ]);
+  parkTrail('summit',[
+    ['first',-23,-98,31],['line',-16,-98,31],['cross',-9,-98,31],
+    ['east',0,-98,31],['turn',9,-98,31],
+    ['race',14,-118,36.5],['far',-32,-120,36.5],
+    ['upper',-28,-144,42.4],['corner',-22,-142.5,42.4],['last',-14,-142.5,42.4]
+  ]);
+  validateCoinIds();
   coinTotal();
 
   // Slide jumps. Anywhere on the ride up to the last ten metres, which
@@ -3309,6 +3626,91 @@ null].map((spot,i,spots)=>{
   }
   orange.pad=bed(-58,63,25,25,9.5,'landing');
   canyonGateway(d,bed,shaped,CZ,polygonBands);
+  // One authored asset, three frames: the original row, the miners' supply
+  // beside the drift, and the barber and stables across the street. Sizes
+  // below stay in the modeller's units. K and V are its enlargement.
+  {
+    const K=1.4,V=1.5,y=d.orange.pad.h,solids=[];
+    const row=[-66.7,41.5,0],supply=[-86.3,42.4,Math.PI/6],street=[-85.75,66.1,136.4*Math.PI/180];
+    // Side offset, distance out from the front wall, width, depth, underside
+    // and top. An optional profile follows the roof in the same units.
+    function solid([x,z,yaw],a,b,w,l,base,h,profile,round){
+      const c=Math.cos(yaw),s=Math.sin(yaw),X=x+K*(a*c+b*s),Z=z+K*(b*c-a*s),W=w*K,L=l*K;
+      // Match the .16 m contact margin of the unrotated boxes.
+      const near=(u,v)=>round?Math.hypot(u-X,v-Z)<W/2:Math.abs((u-X)*c-(v-Z)*s)<W/2+.16&&Math.abs((u-X)*s+(v-Z)*c)<L/2+.16;
+      const e=round?0:.32;
+      const p=yaw||round?boundedTerrainShape(X,Z,(W+e)*Math.abs(c)+(L+e)*Math.abs(s),(W+e)*Math.abs(s)+(L+e)*Math.abs(c),
+        y+V*h,'canyon',near,V*(h-base)):bed(X,Z,W,L,y+V*h,'canyon',V*(h-base));
+      p.camera=true;solids.push(p);
+      if(base>0){p.riverPart=true;p.base=y+V*base}
+      if(profile)p.topAt=(u,v)=>{
+        const dx=(u-d.origin-x)/K,dz=(v-z)/K;
+        return Math.min(p.h,y+V*profile(dx*c-dz*s-a,dx*s+dz*c));
+      };
+      return p;
+    }
+    const deck=(f,a,b,w,l)=>{const p=solid(f,a,b,w,l,-.16,.133);p.timberStair=true;p.topAt=()=>p.h;return p};
+    const post=(f,...at)=>at.map(a=>solid(f,a,2.346,.303,.303,0,3.17));
+    // Symmetric crest given as [half-width, height] from the ridge out.
+    const crest=line=>a=>{
+      const r=Math.abs(a);
+      for(let i=1;i<line.length;i++){
+        const [u,h]=line[i-1],[v,k]=line[i];
+        if(r<=v)return v===u?h:h+(k-h)*(r-u)/(v-u);
+      }
+      return line.at(-1)[1];
+    };
+    const shed=(_,b)=>3.85-.245*b;
+
+    const walk=deck(row,0,1.23,20,2.9);
+    const fronts=[solid(row,-7,-1.63,6,3.54,-.16,4.96),
+      solid(row,0,-1.63,8,3.54,-.16,7.26,(_,b)=>7.24+.168*Math.min(0,b)),
+      solid(row,7,-1.63,6,3.54,-.16,5.93,a=>5.93-.43*Math.abs(a))];
+    const ell=solid(row,0,-4.06,6.1,1.36,-.16,4.72,(_,b)=>4.72+.444*(b+3.2));
+    const flue=solid(row,2.1,-4.05,.36,.36,4.2,8.5,null,true);
+    const tank=solid(row,-7.158,-1.769,3.36,3.36,4.96,10.614,(a,b)=>10.614-.49*Math.hypot(a,b+1.769),true);
+    const crown=solid(row,0,.065,8,.54,7.14,9.1,a=>{
+      const r=Math.abs(a);
+      return r<=2?8.32+.76*Math.sqrt(1-r*r/4):r<2.24?8.27:r<3.3?8.03:r<3.56?7.78:7.49;
+    });
+    const hat=solid(row,-7,.07,6,.49,4.94,5.83,a=>Math.abs(a)<2.19?5.83:Math.abs(a)<2.7?5.46:5.13);
+    const porch=solid(row,0,1.24,8,2.72,3.06,3.48);
+    const wings=[-7,7].map(a=>solid(row,a,1.237,6,2.674,2.97,3.86,shed));
+    const cases=[-6.191,6.191].map(a=>solid(row,a,.232,3.88,.47,0,3.09));
+    const posts=post(row,-9.827,-8.117,-4,-1.42,1.42,4,8.117,9.827);
+    const rail=solid(row,0,2.35,8,.19,3.48,4.46);
+    const miners={walk:deck(supply,0,1.17,5.7,2.94),
+      front:solid(supply,0,-1.635,5.74,3.55,-.16,6.92,(_,b)=>6.92+.123*Math.min(0,b+.1)),
+      crown:solid(supply,0,.09,5.76,.6,6.3,9.05,crest([[0,9.05],[1,8.67],[1.18,8.25],[2.3,7.67],[2.42,7.41],[2.88,7.41]])),
+      oriel:solid(supply,0,.38,2.66,.9,3.9,6.43,(_,b)=>6.42-.43*(b+.03)),
+      wing:solid(supply,0,1.237,5.8,2.674,2.97,3.86,shed),
+      case:solid(supply,.86,.232,3.7,.47,0,3.09),
+      posts:post(supply,-2.68,-.86,2.68),
+      barrels:[solid(supply,-2.38,.42,.6,.6,0,.93,null,true),solid(supply,2.45,.62,.63,.63,0,.98,null,true)]};
+
+    const A=-3.035,B=2.32;
+    const barber={walk:deck(street,A,1.17,4.64,2.94),
+      front:solid(street,A,-1.635,4.68,3.55,-.16,5.12,(_,b)=>5.12+.11*Math.min(0,b+.1)),
+      crown:solid(street,A,.09,4.68,.6,4.55,7.05,a=>{
+        const r=Math.abs(a);return r<1.87?6.07+.98*Math.sqrt(1-r*r/3.4969):r<1.95?6.07:5.77;
+      }),
+      wing:solid(street,A,1.237,4.74,2.674,2.97,3.86,shed),
+      posts:post(street,A-2.17,A-.45,A+2.17),
+      poles:[A-.31,A+2.14].map(a=>solid(street,a,.36,.33,.33,.95,2.65,null,true))};
+    const gambrel=a=>{const r=Math.abs(a);return r<2.22?7.16-.527*r:5.95-1.94*(r-2.22)};
+    const stables={walk:deck(street,B,.62,6.07,1.84),
+      front:solid(street,B,-1.75,6.09,3.3,-.16,7.16,gambrel),
+      roof:solid(street,B,-1.7,6.47,3.85,3.75,7.16,gambrel),
+      cupola:solid(street,B,-1.75,1.2,1.2,6.9,8.72,(a,b)=>8.72-Math.max(Math.abs(a),Math.abs(b+1.75))),
+      hoist:solid(street,B,.6,.24,1.26,6,6.53),
+      rail:solid(street,B-2.135,1.3,1.18,.15,0,1.28),
+      trough:solid(street,B+2.2,1.05,1.36,.62,0,.78)};
+    d.canyon.town={x:row[0],z:row[1],y,K,V,solids,walk,fronts,ell,flue,tank,crown,hat,porch,wings,cases,posts,rail,miners,barber,stables};
+  }
+  globalThis.CanyonRail.install(d,bed);
+  const arrivalPad=orange.pad;
+  spawns.canyon={x:arrivalPad.x,y:arrivalPad.h,z:arrivalPad.z,
+    face:d.canyon.arrivalYaw};
   // Trail-level turf meets the upper meadow toe and stops inside the Canyon ridge.
   const lawnEdge=[[-164,12],[-150,12],[-150,17],[-110,17],[-110,5],[-52,5],[-52,26],[-49,26],
     ...d.canyon.north.slice(0,12).reverse().map(([x,z])=>[x,z])];
@@ -3502,12 +3904,19 @@ null].map((spot,i,spots)=>{
     }
     d.canyon.advance(dt);
     palm.clear.tick(dt);
+    works.switch.reject=Math.max(0,works.switch.reject-dt);
     stepPress(p,dt,grounded);
     d.notice=Math.max(0,d.notice-dt);d.shutterFlash=Math.max(0,(d.shutterFlash||0)-dt);
-    const goal=d.target(),wasOn=d.turbineOn;
-    if(d.level!==goal){
-      const rate=dt*(works.shot ? .38 : 1.6);
-      settle(d.level<goal?Math.min(goal,d.level+rate):Math.max(goal,d.level-rate));
+    // A step that straddles first contact only fills for its post-contact fraction.
+    // Pump 1 can still finish its own fill while the gallery charges.
+    const worksFill=d.pumps===1&&works.online&&works.shot>0&&d.level>=LEVELS[1];
+    const fillTime=worksFill?Math.min(dt,Math.max(0,works.gapAge()+dt-worksImpactAge)):dt;
+    const goal=worksFill?worksLevel:d.target(),wasOn=d.turbineOn;
+    if(fillTime>0&&d.level!==goal){
+      const rate=fillTime*(works.shot ? .38 : 1.6);
+      settle(d.level<goal?Math.min(goal,d.level+rate):Math.max(goal,d.level-rate),grounded?p:null);
+    }else{
+      for(const {deck} of d.gapPontoons)deck.previousH=deck.h;
     }
     if(!wasOn&&d.turbineOn){
       d.notice=3;d.message='Gap filled to mark · Filter Works open (east)';globalThis.sound?.('heart');
@@ -3568,177 +3977,35 @@ null].map((spot,i,spots)=>{
     const next=L.goal>L.h?Math.min(L.goal,L.h+dt*speed):Math.max(L.goal,L.h-dt*speed);
     if(next!==L.h){L.h=next;if(riding)p.y=L.h}
   }
-  d.objective=p=>{
-    if(yard?.active&&p.z>=93){
-      const x=p.x-origin;
-      if(p.z>=151&&x>7){
-        if(p.y<7.95)return ['Space · Jump out to retry',null];
-        if(x>66)return ['WASD · Move and look around · Follow the coins',null];
-        if(x>59.2)return ['Space · Jump across',null];
-        if(x>42.8)return ['Space again in midair · Double jump',null];
-        if(x>22)return ['Double jump + Shift · Or use the stepping stones',null];
-      }
-      if(p.z>141)return [p.z>147?'Ctrl · Dive under the mesh':'Space · Swim up and jump out',null];
-      if(d.notice)return [d.message,yard.target];
-      return [yard.entered?'Clear the yard · '+yard.guards.filter(e=>!e.cleared).length+' left':'F · Spin to attack',yard.target];
+  const use=(label,anchor)=>({action:'use',label,anchor,ready:true});
+  d.interaction=p=>{
+    if(yard?.present&&p.z>91||bruiser.cleanup||bruiser.fighting||evac.startersPending&&d.inPlaza(p))return null;
+    if(shop.near(p))return {...use('Change outfit',shop.target),wardrobe:true};
+    if(d.transfer||d.sliding||d.toss||d.damageDrop||works.shot||d.buttonPress)return null;
+    if(works.chase?.canSpinOil(p))return {action:'spin',label:'Break the oil tank',ready:true};
+    if(d.turbineOn&&!works.tripped&&(!d.carrying||works.held)){
+      const unit=works.selectLead(p);
+      if(unit)return unit.cableAction(p,'Connect pump '+unit.id,'Take cable '+unit.id);
     }
-    if(yard?.clear&&p.z>91)return ['Enter Splash Heights',{x:origin,y:8,z:66}];
-    if(bruiser.cleanup)return [bruiser.task,bruiser.target];
-    if(bruiser.fighting)return [bruiser.phase==='caught'?'Spin the glowing fuses on its back':'Dodge the brushes · Spin the open back',bruiserTarget];
-    if(evac.startersPending&&d.inPlaza(p)){
-      const left=d.starters.filter(e=>evac.remaining(e)).length;
-      return ['Protect the guests · '+left+(left===1?' robot':' robots')+' left',evac.target(p)];
+    if(d.connected&&relay.stage<4&&Math.abs(p.y-pondTop(p.x,p.z))<=.05){
+      if(slot.carrying)return near(p,slot.bank,2.6)?use('Set the battery in the slot',slot.bank):null;
+      if(!d.carrying&&!slot.installed&&near(p,slot.battery,1.96))return use('Take the relay battery',slot.battery);
+      const lead=leads.find(u=>u.ownsPlug())||(!d.carrying&&leads.find(u=>u.canTake(p)));
+      if(lead)return lead.cableAction(p,lead===first?'Plug into the fixed feed':'Plug into the glass case','Take the loose cable');
     }
-    const ladder=works.ladder;
-    if(ladder.enabled&&Math.abs(p.z-ladder.z)<1.5&&p.x>ladder.x-3&&p.x<ladder.x+5&&p.y<=20.1)
-      return [p.y>=20?'West ladder · Walk out to descend':'Ladder · Push toward wall to climb · Jump to release',ladder];
-    if(shop.near(p))return ['E · Change outfit',null];
-    if(shop.inside(p,4.6,0)&&p.y<13)
-      return ['Swim Supplies · Changing room',shop.target];
-    if(d.notice)return [d.message,null];
-    {
-      // v0.58 Canopy Court and its lift and bridge.
-      const C=canopy,lx=p.x-origin;
-      const hub=C.lift;
-      if(Math.abs(hub.U(p.x,p.z))<3.2&&hub.V(p.x,p.z)>1.5&&hub.V(p.x,p.z)<6.5&&
-         (Math.abs(p.y-hub.low)<.2||Math.abs(p.y-hub.high)<.2)){
-        if(!works.online)return ['Hub lift · No power · Restore Filter Works',works.entrance];
-        if(hub.door<1||Math.abs(p.y-hub.h)>.2)return ['Hub lift · Waiting for the doors',hub];
-        return ['Hub lift · Step inside and stand still',hub];
-      }
-      if(d.aboard(p,C.lift)){
-        if(!works.online)return ['Hub lift · No power · Restore Filter Works',works.entrance];
-        if(!C.lift.armed&&C.lift.h===C.lift.goal)return [C.lift.h===C.lift.high?'Step onto the Canopy terrace':'Step off into Basin Plaza',null];
-        return ['Hub lift · Stand still to ride',null];
-      }
-      if(p.y>19.5&&[C.terrace,...C.bridges].some(b=>d.aboard(p,b)))return d.pumps>=2?
-        ['Follow the terrace to the hub lift',C.lift]:['Canopy terrace · Up the broad apron to Canopy Court',C.deck];
-      if(C.geom.onPlateau(lx,p.z)&&p.y>18){
-        const entry=C.deck,junction={x:origin+C.junction[0],z:C.junction[1]};
-        if(d.pumps>=2)return [d.level<d.target()?'Gap filling · West shortcut to the water':'Gap full · West shortcut to the water',C.exit.door];
-        if(C.river.surface>=C.levels.water&&C.open)return ['River full · Water feeds the Gap automatically',C.exit.door];
-        if(C.open)return ['Culvert cleared · The river is filling…',C.culvert];
-        if(C.outlets){
-          const left=C.outlets.filter(o=>!(o.bit&C.mask));
-          const dist=o=>Math.hypot(p.x-o.x,p.z-o.z);
-          const next=left.sort((a,b)=>dist(a)-dist(b))[0];
-          return ['Culverts '+(3-left.length)+'/3 · '+next.name,next.station.boss];
-        }
-        // v0.87: both walking routes (A outer bank, B island) meet at the north junction; the guards hold the culvert.
-        const left=C.guards.filter(e=>!e.cleared);
-        if(!left.length)return ['Culvert clearing…',C.culvert];
-        if(left.length===3&&d.aboard(p,C.deck))return ['Canopy Court · The river is dry · Bank path or island bridges to the north junction',junction];
-        if(Math.hypot(p.x-junction.x,p.z-junction.z)>16&&p.y>C.levels.ground-.5)return ['Canopy Court · Head for the north junction and the choked culvert',junction];
-        return ['PLACEHOLDER · Clear the culvert guards ('+(3-left.length)+'/3) · Shared by both routes',C.culvert];
-      }
+    if(relay.stage===4){
+      if(d.carrying==='battery'&&Math.abs(p.y-22)<.05&&near(p,station.seat,2.6))return use('Seat the battery',station.seat);
+      if(!d.carrying&&!cell.installed&&near(p,cell.battery,1.96)&&Math.abs(p.y-cell.battery.y)<.55&&cellInReach(p))
+        return use('Pick up the battery',cell.battery);
     }
-    if(d.sliding?.orange)return [d.sliding.leg==='bowl'||d.sliding.leg==='throat'?'The Bowl · Steer left for a wider line':'Summit Slide · Steer left or right · Space to jump',null];
-    const gateway=d.canyon.objective(p);if(gateway)return gateway;
-    if(d.sliding)return ['Palm River · Splashdown ahead',null];
-    if(d.pumps&&Math.abs(p.y-launchY)<.6&&p.z>8&&p.z<13){
-      const i=staff.trays.findIndex(t=>Math.abs(p.x-t.x)<1.95);
-      if(i>=0&&palm.clear.active)return ['Palm Slide gates opening · One moment',null];
-      if(i>=0&&!palm.queue.available(i))return ['Slide straight in without a raft',null];
+    if(d.ownsPlug()||!d.carrying&&d.canTake(p))return d.cableAction(p);
+    if(d.carrying)return null;
+    for(const h of HANDLES){
+      if(h.on()||!h.ready()||h.canUse&&!h.canUse(p))continue;
+      const at=spot(h);
+      if(Math.abs(p.y-at.y)<1.2&&Math.hypot(p.x-at.x,p.z-at.z)<2.35)return use(h.label,h.at);
     }
-    const W=canopy.hydro.wheel;
-    const climb=lay?.task(p);if(climb)return climb;
-    if(d.aboard(p,d.orange.summit.deck))return ['Summit · Walk into the orange slide',null];
-    const S=d.orange.summit;
-    if(d.aboard(p,S.f1))return ['Summit · Continue to the landing',S.land];
-    if(d.aboard(p,S.land)||d.aboard(p,S.f2))return ['Summit · Turn back up the second flight',S.deck];
-    if(d.aboard(p,W.ridge))return ['Summit · Take the steel stairs',{x:origin-31,y:W.ridge.h,z:S.f1.z}];
-    if(W.decks.some(b=>!b.broken&&d.aboard(p,b)))return p.y>W.land.y-.7&&p.y<W.land.y+3&&p.x<origin-9?
-      ['Jump left onto the striped terrace',W.land]:['Sun Wheel · Ride up to the striped terrace',W.land];
-    if(d.aboard(p,bank))return canopy.fill>=1?['Far bank · Board the Sun Wheel at the arrow',W.board]:
-      ['Wheel needs Canopy water · Return to the plaza ladder',d.plazaReturn];
-    if(water.contains(p.x,p.z)&&p.y<=BANK+.5){
-      if(d.level>=LEVELS[2]-.01&&p.z<SEAM-2)
-        return ['Swim to the far bank ladder · Push toward the rungs',d.bankClimb];
-      return [d.level>.05?'Return to the plaza ladder · Swim toward the rungs':'Walk to the plaza ladder · Push toward the rungs',d.plazaReturn];
-    }
-    const local=p.x-origin;
-    // The new dry path reaches past the hall's west edge, still on the plaza side.
-    const inApproach=p.x>works.shutter.x&&p.y<19&&(Math.abs(p.z-mouthZ)<5&&local<leg.x1||local>=leg.x0&&local<hallEdge&&p.z>=mouthZ&&p.z<hallZ+5);
-    if(works.perimeter.sample(p)||inApproach||local>=hallEdge&&p.y<19.5&&p.z>-1&&!inRecess(local,p.z))return works.hint(p);
-    if(inside(runout,p)&&p.y<PLAZA-.2)return [p.y>6.5?'Wade up the shallows to the plaza':'Swim to the shallows · Wade out or hop out',null];
-    if(inside(wave,p)&&p.y<wave.surface-.3)return ['Wave pool · Swim to the beach or hop out',null];
-    // Lower Palm River ascent, west of the short path.
-    const H=hillside,onRaft=ch.rafts.some(r=>!r.broken&&d.aboard(p,r));
-    if(d.washing)return ['Zap! Cable dropped back on the bank',null];
-    if(d.aboard(p,car)&&!d.aboard(p,overlook)&&!d.aboard(p,H.terrace)){
-      if(!cell.installed)return ['Gondola needs a battery · Return to the terrace',station.pad];
-      if(car.z!==car.goal)return ['Gondola · Cross above the rafts',null];
-      if(!car.armed)return car.z===station.end?['Step off toward Pump 1',valves[0]]:['Step off onto the terrace',station.pad];
-      return ['Gondola · Stand to ride',null];
-    }
-    if(d.connected&&relay.stage<4&&(d.plugFrom?.startsWith('pond')||p.y>=18.45&&p.y<29&&local< -39&&p.z< -49))return pondHint(p);
-    if(onRaft&&p.x-origin<ch.flat.x0+3.5)return ['Low clearance ahead · Hop off the raft',null];
-    if(d.carrying==='battery'){
-      if(Math.hypot(p.x-station.seat.x,p.z-station.seat.z)<2.6&&p.y>21.5)return ['E · Seat the battery',station.seat];
-      return [(reeds.water.contains(p.x,p.z)||p.z< -65?'Keep it dry · Stones back to the terrace':'Carry the battery to the gondola')+' · Single jump while carrying',station.seat];
-    }
-    if(p.y>17&&p.z< -64.6&&local< -39){
-      if(cell.installed)return ['Gondola powered · Back to the terrace',station.pad];
-      if(Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96&&Math.abs(p.y-cell.battery.y)<.55)
-        return [cellInReach(p)?'E · Pick up the battery':relay.open<1?'Case opening…':'Case open · Go round to the open front',cell.battery];
-      const here=reeds.side(p.x,p.z);
-      if(here)return ['Case open · Dive back under the net',pondGate(here,0)];
-      return [p.y<21.9?'Reed pool · Swim or hop to the glass case':'Reed pool · Hop the stones to the glass case',cell.battery];
-    }
-    if(d.transfer?.kind==='insert'&&d.plugFrom!=='pump')return [d.plugFrom==='staff'?'Plugging in the short cable…':'Plugging in…',null];
-    if(d.transfer?.kind==='reel')return ['Reeling in the cable…',null];
-    // A plug set down away from its reel: point back to where it lies.
-    for(const [s,short] of [[d,false],[service,true]]){
-      const cue=!d.carrying&&s.cableCue(p);
-      if(cue&&Math.hypot(p.x-cue[1].x,p.z-cue[1].z)<(short?9:24)&&Math.abs(p.y-cue[1].y)<4)return short?[cue[0].replace(/cable$/,'short cable'),cue[1]]:cue;
-    }
-    if(d.carrying==='plug'&&d.plugFrom!=='staff'){
-      if(Math.hypot(p.x-d.outlet.x,p.z-d.outlet.z)<1.85)return ['E · Plug in the cable',d.outlet];
-      if(d.taut)return d.wraps.length?['Cable caught round the pillar · Go back round it',pillar]:['Cable taut · Not that way',d.outlet];
-      return [(onRaft?'Raft to raft · Lift outlet on the far bank':'Carry the cable across the flat section')+' · Single jump while carrying',d.outlet];
-    }
-    if(d.aboard(p,lift))return d.connected?['Lift · Hold still to ride',null]:['Lift needs power · Bring the cable across',d.reel];
-    if(d.aboard(p,staff.turn)||d.aboard(p,staff.dockTurn)||d.aboard(p,overlook))return ['Palm River · Up the stairs to the launch deck',staff.stationDeck];
-    if(d.aboard(p,overlook)||local< -108&&p.y>=22&&p.z>dockZ-1){
-      return d.pumps?['Slide running · Ride back to the plaza',palm.pad]:['Palm River · Spin the pump',valves[0]];
-    }
-    if(local< -96&&p.y>21.5){
-      if(cell.installed)return car.z===station.start?['Gondola powered · Step aboard',car]:['Gondola returning · Wait at the edge',station.pad];
-      if(Math.hypot(p.x-cell.battery.x,p.z-cell.battery.z)<1.96)return ['E · Pick up the battery',cell.battery];
-      return [cell.battery.z< -64?'Gondola needs a battery · Reed pool to the south':'Gondola needs a battery · Bring it back',cell.battery];
-    }
-    // Guest meadow (south of the dividing wall): the slide stairs and, before them, the staff route.
-    if(local< -108&&(p.z>-6||guestWing(local,p.z))&&p.y>11.9&&p.y<18){
-      if(d.pumps>=1)return ['Palm Slide stairs open · Up to the slide',staff.stairGate];
-      return staff.open?['Slide stairs closed · Staff route up the steps',H.slope]:['Slide stairs closed · Staff Only route via the service nook',staff.nook];
-    }
-    if(d.aboard(p,H.grove))return ['Back to the rafts · Return to checkpoint to retry',H.meadow];
-    if(local< -98&&p.y>11.9&&p.y<12.5&&p.z< -10){
-      if(d.connected)return [p.z<ch.z0?'Lift powered · Ride up':'Lift powered · Cross the chute to the lift',lift];
-      if(Math.hypot(p.x-d.reel.x,p.z-d.reel.z)<2.75)return ['E · Take the cable',d.reel];
-      return [onRaft||p.z<ch.z1?'Bring the cable from the reel':'Service chute · Take the cable from the reel',d.reel];
-    }
-    if(d.carrying==='plug'&&d.plugFrom==='staff'){
-      if(Math.hypot(p.x-staff.socket.x,p.z-staff.socket.z)<1.85)return ['E · Plug in the short cable',staff.socket];
-      return [(service.taut?'Short cable taut · ':'')+'Plug it into the switch socket',staff.socket];
-    }
-    if(!staff.open&&local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z<ch.z0)){
-      if(Math.hypot(p.x-staff.switch.x,p.z-staff.switch.z)<2.35)return service.connected?['Spin · Switch on the staff gate',staff.switch]:['Switch is dead · Power it from the reel',staff.reel];
-      if(service.connected)return ['Switch powered · Spin it to open the staff gate',staff.switch];
-      if(Math.abs(local-nookX)<5.5&&p.z< -8.5)return Math.hypot(p.x-staff.reel.x,p.z-staff.reel.z)<2.75?['E · Take the short cable',staff.reel]:['Service nook · Take the short cable',staff.reel];
-      return ['Staff Only · Power the gate from the service nook',staff.nook];
-    }
-    if(local< -73&&p.y<12.5&&!d.aboard(p,palm.deck)&&!(p.z<ch.z0))return ['Palm River trail · Follow the hillside',p.z>-3?H.slope:H.meadow];
-    if(d.aboard(p,court.floor)||d.aboard(p,court.apron)||local< -50&&p.y>11.9){
-      return ['Palm River · Follow the trail west',{x:origin-69,z:1}];
-    }
-    if(d.pumps===0)return ['Dry gap · Pump 1 is west at Palm River',local< -50?H.slope:{x:origin-48,z:1}];
-    if(d.pumps===1){
-      if(!d.turbineOn)return ['Gap filling…',null];
-      if(works.online)return ['Hub lift powered · Ride up to Canopy Court',canopy.lift];
-      return ['Part full · Filter Works open (east)',corridor.entrance];
-    }
-    return ['Swim across the gap to the Sun Wheel ladder',d.bankClimb];
+    return null;
   };
   function idle(){}
   Object.assign(d,{press:idle,landedInWater:idle});
@@ -4769,7 +5036,24 @@ null].map((spot,i,spots)=>{
     west.parked.broken=true;
   }
   canopy.rails.forEach(r=>r.noClimb=true);
-  // The shortcut door opens on the durable Canopy clear above the gap water.
+  // Fixed deck offsets preserve the five jumps at the upper Gap waterline.
+  // Captured telescoping guides stop under the decks at every height.
+  d.gapPontoons=[
+    [23.3,-38.4,3.8,3.8,.72,.54,.44],
+    [23.8,-45.8,3.7,3.7,3.90,.78,1],
+    [28.45,-46.65,3.55,3.35,7.12,.78,1],
+    [30.15,-42.65,3.45,3.4,10.36,.92,1]
+  ].map(([x,z,w,depth,freeboard,dryLift,drumScale])=>{
+    const kind='canopyFloat',deck=bed(x,z,w,depth,freeboard,kind,.52);
+    deck.previousH=deck.h;
+    deck.bottomAt=()=>deck.h-deck.thickness;
+    const guides=[-1,1].map(side=>{
+      const u=x+side*(w/2-.72),r=.22,top=freeboard-.49,base=seabed.height(u,z)-.10;
+      return Object.assign(boundedShape(u,z,2*r,2*r,top,kind,
+        (px,pz)=>(px-u)**2+(pz-z)**2<r*r,top-base),{r,base});
+    });
+    return {deck,guides,freeboard,dryLift,drumScale};
+  });
 
   // First-match order: spans, grate, debris and screens are tested before the landform beneath them.
   for(const b of [...rest.solid,...canopy.outcrop,...ridge.shell,...canopy.hedges,canopy.grate,...canopy.debris,...allPieces,pier].reverse()){platforms.splice(platforms.indexOf(b),1);platforms.unshift(b)}
@@ -4794,6 +5078,9 @@ null].map((spot,i,spots)=>{
     markEntrances(bits);
     canopy.mask=mask;canopy.open=mask===7;canopy.fill=stages[clears()];
     if(canopy.open&&d.pumps<2&&Number.isFinite(fill))canopy.fill=clamp(fill);
+    // A completed checkpoint already has its population before the first frame.
+    // Live refills and partial loads start empty. In-place retries keep their groups.
+    canopy.restoreGuests();
     if(canopy.outlets){
       for(const o of canopy.outlets)o.jam=mask&o.bit?1:0;
       resetFights(d.active);
@@ -4967,6 +5254,14 @@ null].map((spot,i,spots)=>{
       [route([[-25,45],[-14,47.5],[0,43],[14,46.3],[20,43.9],[24.65,42.5]],{loop:false,pause:[[0,[3,0]],[5,[3,0]]]}),4,1.1]
     ];
     const agents=[];
+    // Only pending impacts, moving loads and guests awaiting re-entry.
+    const beltGuests=new Set();
+    function resetBeltGuests(){
+      for(const a of beltGuests){
+        a.sweep=null;a.beltHidden=false;a.touching=false;a.lastQ=null;
+      }
+      beltGuests.clear();
+    }
     // Fixed identity, independent of shell/wardrobe and frustum. Authored
     // safe route tracks, with a mix of quick regulars and unhurried visitors.
     const hubKids=new Set([1,4,10,15,19]);
@@ -4984,7 +5279,7 @@ null].map((spot,i,spots)=>{
       [[-77,47],[-81,52],[-76,54]],
       [[-85,51],[-88,54],[-85,58]],
       [[-74,66],[-73,71],[-77,72]],
-      [[-70,76],[-65,79],[-60,76]],
+      [[-69,74],[-67,79],[-65,75]],
       [[-62,49],[-66,47],[-68,51]],
     ];
     canyonWalks.forEach((p,i)=>agents.push(Object.assign(agent({
@@ -5053,15 +5348,35 @@ null].map((spot,i,spots)=>{
       const GU=[[0,0,0],[1,-1.25,.22],[1,1.35,-.2],[2,0,0],[3,-2.6,.2],[3,0,-.25],[3,2.4,.12],[4,0,0],[5,-1.4,-.22],[5,1.3,.25],
         [6,0,0],[7,0,0],[8,-2.5,-.18],[8,.1,.25],[8,2.7,-.12],[9,0,0]];
       canopy.guestCount=GU.length;
-      const along=(u,m)=>{u=((u+m/Ln)%1+1)%1;const k=u*L.length,i0=Math.floor(k)%L.length,i1=(i0+1)%L.length,f=k-Math.floor(k);
-        return [L[i0][0]+(L[i1][0]-L[i0][0])*f,L[i0][1]+(L[i1][1]-L[i0][1])*f]};
+      const along=(u,m,out)=>{u=((u+m/Ln)%1+1)%1;const k=u*L.length,i0=Math.floor(k)%L.length,i1=(i0+1)%L.length,f=k-Math.floor(k);
+        const x=L[i0][0]+(L[i1][0]-L[i0][0])*f,z=L[i0][1]+(L[i1][1]-L[i0][1])*f;
+        if(!out)return [x,z];
+        out[0]=x;out[1]=z;return out};
+      // One sticky bit per drift slot, shared by contact, crowd and tube instances.
+      const allSlots=(1<<N)-1,centre=[0,0];
+      let admitted=0,lastCheck=-Infinity;
+      canopy.restoreGuests=()=>{admitted=canopy.open&&full()?allSlots:0;lastCheck=-Infinity};
+      canopy.guestShown=i=>full()&&(canopy.previewGuests||canopy.open&&!!(admitted&(1<<GU[i][0])));
+      canopy.guestsDue=t=>admitted!==allSlots&&full()&&canopy.open&&!canopy.intro&&
+        (t<lastCheck||t-lastCheck>=.25)&&!canopy.outlets?.some(o=>o.station?.active);
+      canopy.admitGuests=(t,p,outside)=>{
+        lastCheck=t;
+        for(let g=0;g<N;g++){
+          if(admitted&(1<<g))continue;
+          along(g/N+t*.6/Ln,0,centre);
+          // Max stagger + breathing + drift < 4 m. Keep even the nearest
+          // member beyond the 30 m recycle radius, including under bridges.
+          const x=origin+centre[0],z=centre[1];
+          if((x-p.x)**2+(z-p.z)**2>34*34&&outside(x,canopy.river.surface,z))admitted|=1<<g;
+        }
+      };
       canopy.guestAt=(j,t)=>{const [g,off,side]=GU[j],u=g/N+t*.6/Ln,c=along(u,0),a=along(u,-4),b=along(u,4);
         // Formation frame from a smoothed ±4 m chord, so the spacing holds through the bends and nobody jumps.
         const tl=Math.hypot(b[0]-a[0],b[1]-a[1])||1,tx=(b[0]-a[0])/tl,tz=(b[1]-a[1])/tl,w=GU.some((q,m)=>m!==j&&q[0]===g)?.55:.8;
         const m=off+.15*Math.sin(t*.37+j*1.7);
         const x=c[0]+tx*m+tz*side+Math.sin(t*.4+g)*w,z=c[1]+tz*m-tx*side+Math.cos(t*.3+g)*w;
         return {x,z,y:canopy.river.surface,h:Math.atan2(tx,tz),group:g}};
-      for(let i=0;i<GU.length;i++)agents.push(Object.assign(agent({at:[0,0],accent:pick(agents.length+3)}),{zone:'canopy',ringIndex:i,seated:true,shown:full,period:Ln/.6,
+      for(let i=0;i<GU.length;i++)agents.push(Object.assign(agent({at:[0,0],accent:pick(agents.length+3)}),{zone:'canopy',ringIndex:i,seated:true,shown:()=>canopy.guestShown(i),period:Ln/.6,
         pose(t){
           const r=canopy.guestAt(i,t),phase=((t+i*8.23)%41+41)%41;
           const recliner=[0,3,6,10,13].includes(i);
@@ -5129,7 +5444,7 @@ null].map((spot,i,spots)=>{
           const local=x-origin;
           return local<=this.start&&local>this.hood&&Math.abs(z-this.z)<=this.halfWidth;
         }};
-      // Only rafts fit under the hood, even at full shutter travel.
+      // The hood remains solid to Joelbot even at full shutter travel.
       belt.housing=bed((belt.hood+belt.end)/2,belt.z,belt.hood-belt.end,2.62,
         belt.height+1.32,'returnHood',1.46);
       belt.housing.contains=(x,z)=>x-origin>belt.end-.32&&x-origin<belt.hood+.44&&Math.abs(z-belt.z)<1.55;
@@ -5146,7 +5461,7 @@ null].map((spot,i,spots)=>{
       const delivery=sequence([{walk:[[-24.3,14,PLAZA],pickup],speed:walk},
         {wait:.95,at:pickup,face:0},{walk:carryPath,speed:1.75}]);
       const dropAt=delivery.T,rollAt=dropAt+.72,land=belt.start-1.1;
-      const hiddenAt=rollAt+(land-(belt.hood-1.18))/belt.speed,returnEnd=hiddenAt+.48;
+      const hiddenX=belt.hood-1.18,hiddenAt=rollAt+(land-hiddenX)/belt.speed,returnEnd=hiddenAt+.48;
       const route=sequence([{walk:back,speed:walk}]);
       for(const ev of route.ev)ev.t+=dropAt+1;
       route.ev.unshift(...delivery.ev,{t:dropAt,d:1,x:unload[0],z:belt.z,y:PLAZA,h:-Math.PI/2});
@@ -5299,6 +5614,7 @@ null].map((spot,i,spots)=>{
         }
       }
       function resetQueue(){
+        resetBeltGuests();
         for(const a of diverted)a.trip=null;
         diverted.clear();mouth.fill(null);
         now=turn=next=nextExit=serial=0;boarding=null;stageAge=null;
@@ -5423,8 +5739,87 @@ null].map((spot,i,spots)=>{
         r.elapsed=(r.elapsed||0)+dt;
         if(r.elapsed>=r.end)a.react=null;
       }
-      function tick(dt,p){
+      // Clip the grounded part of a skid to the exposed drums. A diagonal
+      // can cross a corner between samples even if both ends are outside.
+      function beltContact(from,q){
+        if(belt.onDrums(q.x+origin,q.z))return q;
+        if(!from)return null;
+        let lo=0,hi=1;
+        for(const [start,delta,min,max] of [[from.x,q.x-from.x,belt.hood,belt.start],
+          [from.z,q.z-from.z,belt.z-belt.halfWidth,belt.z+belt.halfWidth]]){
+          if(!delta){if(start<min||start>max)return null;continue}
+          const u=(min-start)/delta,v=(max-start)/delta;
+          lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+          if(lo>hi)return null;
+        }
+        const k=(lo+hi)/2,x=from.x+(q.x-from.x)*k,z=from.z+(q.z-from.z)*k;
+        return belt.onDrums(x+origin,z)?{x,z}:null;
+      }
+      function watchBelt(a){
+        const {q0,dx,dz}=a.react;
+        beltGuests.delete(a); // a second knock may redirect a pending landing
+        // The plaza is .14 below the roller tops. Match the player step
+        // allowance, but never borrow a landing from another floor.
+        if(slide.ready()&&Math.abs(q0.y-belt.height)<=.15&&
+           beltContact(q0,{x:q0.x+dx,z:q0.z+dz}))beltGuests.add(a);
+      }
+      function advanceBeltGuests(dt,p,time){
+        for(const a of beltGuests){
+          if(a.beltHidden){
+            // Keep the original FIFO slot (and any already rolling raft)
+            // moving. Reveal the same guest on a distant part of its route.
+            const q=a.routePose(time);
+            if(a.phase==='board'||Math.hypot(q.x+origin-p.x,q.z-p.z)>30&&Math.hypot(q.x-belt.start,q.z-belt.z)>30){
+              a.beltHidden=false;beltGuests.delete(a);
+            }
+            continue;
+          }
+          const s=a.sweep;
+          if(s){
+            s.age+=dt;
+            s.x=Math.max(hiddenX,s.x-belt.speed*dt);
+            s.z=belt.z+(s.z-belt.z)*Math.exp(-5*dt);
+            continue;
+          }
+          const r=a.react;
+          if(!r||!['down','spin'].includes(r.kind)||!a.shown()||(a.hull&&a.walk<rollAt)){
+            beltGuests.delete(a);continue;
+          }
+          const age=time-r.t0;
+          if(age<0||r.toss&&age<r.toss.flight)continue;
+          const q=a.pose(time);
+          if(!(q.fall>.52)||Math.abs(q.y-belt.height)>.15)continue;
+          // A throw can touch down and skid in a single station tick.
+          const from=r.lastGround||(r.toss&&a.pose(r.t0+r.toss.flight));
+          const at=beltContact(from,q);
+          if(!at){
+            // Both reaction paths stop translating at their validated end.
+            if(Math.hypot(q.x-r.q0.x-r.dx,q.z-r.q0.z-r.dz)<1e-8)beltGuests.delete(a);
+            else r.lastGround=q;
+            continue;
+          }
+          a.sweep={r,x:at.x,z:at.z,age,entry:age};
+          a.react=null;a.touching=false;
+        }
+      }
+      // Share the physical shutter with both kinds of raft. Wait for the
+      // trailing feet to clear it AND for all loads to let it close.
+      function sweepShutter(opening){
+        if(!beltGuests.size)return opening;
+        for(const a of beltGuests){
+          const s=a.sweep;
+          if(s)opening=Math.max(opening,ease(Math.min((belt.hood+2.65-s.x)/1.5,(s.x-hiddenX)/.52)));
+        }
+        if(!opening)for(const a of beltGuests){
+          if(a.sweep?.x===hiddenX){
+            a.sweep=null;a.beltHidden=true;a.lastQ=null;
+          }
+        }
+        return opening;
+      }
+      function tick(dt,p,time=now+dt){
         const live=open();
+        if(dt>0&&beltGuests.size&&slide.ready())advanceBeltGuests(dt,p,time);
         if(dt<=0||!(live||reopening()))return;
         if(stageAge!==null){
           stageAge+=dt;release();
@@ -5510,7 +5905,14 @@ null].map((spot,i,spots)=>{
         agents.push(a);guests.push(a);
       }
       canopy.slideLoop=palm.queue={guests,line,slots,top,belt,raftAt,dropAt,rollAt,hiddenAt,returnEnd,rides,poolT,minGap,exitGap,riders,tick,reset:resetQueue,stage,guardRoute,
-        displace,bodyPose,ahead,playerLaunch,
+        displace,bodyPose,ahead,playerLaunch,watchBelt,sweepShutter,
+        // Reserve space behind a moving body for loose tubes. Release
+        // that space inside the hood so a following tube can finish too.
+        get sweptX(){
+          let x=Infinity;
+          for(const a of beltGuests)if(a.sweep?.x>hiddenX)x=Math.min(x,a.sweep.x);
+          return x;
+        },
         visitRides(offer){
           // At most two existing riders per lane; audio reads an exact
           // path position regardless of the camera or the crowd LOD.
@@ -6017,13 +6419,19 @@ null].map((spot,i,spots)=>{
         }
         return false;
       }
-      function wall(x,z,y,height=1.5){
+      // An occupied seat can enclose its guest's origin. Ignore only that
+      // support for the attack ray, never for player or landing collision.
+      function ownFixture(b,q){
+        if(q.fixture)return b.club===q.fixture;
+        return q.seated&&q.seatH&&Math.abs(b.h-q.y-q.seatH)<.001&&inBounds(b,q.x+origin,q.z,0);
+      }
+      function wall(x,z,y,height=1.5,target){
         x+=origin;
         for(const b of d.contactFootprints?.(x,z)??d.platforms){
           if(b.broken||b.oneWay||(!b.topAt&&!(b.h>y+.3))||
             (!b.bottomAt&&!(b.flight&&b.topAt)&&!(b.h-(b.thickness||1.6)<y+height))||!inBounds(b,x,z,.28))continue;
           const top=b.topAt?b.topAt(x,z):b.h;
-          if(top>y+.3&&undersideAt(b,x,z)<y+height)return true;
+          if(top>y+.3&&undersideAt(b,x,z)<y+height&&!(target&&ownFixture(b,target)))return true;
         }
         return false;
       }
@@ -6038,16 +6446,25 @@ null].map((spot,i,spots)=>{
         for(let i=1;i<=steps;i++){
           const f=i/steps;
           const x=q.x+ex*f,z=q.z+ez*f;
-          if(!zoneFloor(a,x,z,q.y)||wall(x,z,q.y))return false;
+          if(!zoneFloor(a,x,z,q.y)||wall(x,z,q.y)||q.villageWalk&&nearFurniture(x,z,q.y))return false;
         }
         const x=q.x+ex,z=q.z+ez;
         for(const [ox,oz] of [[.3,0],[-.3,0],[0,.3],[0,-.3]])if(!zoneFloor(a,x+ox,z+oz,q.y))return false;
         return true;
       }
+      // Round village fixtures use contains(), which ignores the box
+      // margin. Reserve helmet width even on a grazing throw.
+      function nearFurniture(x,z,y){
+        return tutorial.village.furniture.some(b=>Math.abs(y-b.h)<.13&&(x-b.x)**2+(z-b.z)**2<(b.r+.44)**2);
+      }
       function landing(a,q,dx,dz){
         for(const [k,turn] of [[1,0],[1,.45],[1,-.45],[.6,0],[.6,.6],[.6,-.6]]){
           const c=Math.cos(turn),s=Math.sin(turn),ex=(dx*c-dz*s)*k,ez=(dx*s+dz*c)*k;
-          if(safe(a,q,ex,ez))return [ex,ez];
+          if(q.villageWalk){
+            // A short stumble also needs space beyond the boots.
+            const reach=1+1.05/(Math.hypot(ex,ez)||1);
+            if(safe(a,q,ex*reach,ez*reach,12))return [ex,ez];
+          }else if(safe(a,q,ex,ez))return [ex,ez];
         }
         return null;
       }
@@ -6149,6 +6566,10 @@ null].map((spot,i,spots)=>{
       }
       function wrap(a,entry=a){
         const physical=entry.pose;
+        if(entry===a&&a.role==='guest'&&(a.zone==='palm'||a.zone==='hub')){
+          const shown=entry.shown;
+          entry.shown=()=>!a.beltHidden&&shown();
+        }
         a.react=null;a.touching=false;a.eject=null;
         if(a.role==='lifeguard')a.post=physical(0);
         // Sample the transport itself, never recursively sample an old
@@ -6156,9 +6577,10 @@ null].map((spot,i,spots)=>{
         const base=a.routePose=(t,lag=0)=>a.trip?palm.queue.bodyPose(a):
           a.eject?ejectPose(a,t):physical(t,lag);
         entry.pose=t=>{
-          const r=a.react;
+          const sweep=a.sweep,r=sweep?.r||a.react;
           if(!r||t==null)return base(t);
-          const u=t-r.t0;
+          // Finish the original impact, then hold its prone pose in both LODs.
+          const u=sweep?Math.min(1,sweep.age):t-r.t0;
           if(u<0||u>=r.end){if(u>=0)a.react=null;return base(t)}
           const o=overlay(r,u),q0=r.q0;
           if(r.source){
@@ -6176,6 +6598,13 @@ null].map((spot,i,spots)=>{
           const fallYaw=r.source?r.source.yaw+Math.atan2(Math.sin(r.yaw-r.source.yaw),Math.cos(r.yaw-r.source.yaw))*ease(u/.24):r.yaw;
           const react={kind:r.kind,crouch:o.crouch,fall:o.fall,tilt:o.tilt,twist:o.twist,stagger:o.stagger,side:r.side||1};
           if(o.motion)react.motion=o.motion;
+          if(sweep){
+            const align=ease((sweep.age-sweep.entry)/.7);
+            // Settle lengthwise, helmet first and visor up under the shutter.
+            const turn=(h,to)=>h+Math.atan2(Math.sin(to-h),Math.cos(to-h))*align;
+            return {x:sweep.x,y:palm.queue.belt.height,z:sweep.z,h:turn(q0.h+o.twist,Math.PI/2),
+              v:0,s:0,fall:o.fall,fallYaw:turn(fallYaw,-Math.PI/2),react};
+          }
           if(FOLLOW.has(r.kind)){
             // Seated, riding and swimming characters keep moving with their seat, ring or stroke; the push eases out.
             const q=base(t),k=1-o.blend;
@@ -6216,7 +6645,7 @@ null].map((spot,i,spots)=>{
           // Once upright, the reaction clock still repays the lost
           // route time. Let the walking rig plant its feet during catch-up.
           // Fixed inspection posts can resume work after the stand-up.
-          if(u>=up+.7&&(a===entry||entry.shelter||q.climb))return q;
+          if(u>=up+.7&&(a===entry||entry.shelter||q.villageWalk||q.climb))return q;
           const h0=q0.h+o.twist,dh=((q.h-h0+Math.PI*3)%(Math.PI*2))-Math.PI;
           return {...q,x:q.x+(r.dx+(r.carryX||0))*k,y:q.y+o.y,z:q.z+(r.dz+(r.carryZ||0))*k,h:h0+dh*turn,fall:o.fall,fallYaw,react:{...react,crouch:o.crouch}};
         };
@@ -6227,8 +6656,11 @@ null].map((spot,i,spots)=>{
       const riders=agents.filter(a=>a.ringIndex!==undefined&&(a.zone==='canopy'||a.fate==='ring'));
       // Exclude only noninteractive shots. In motion, distinguish a
       // constrained seat/flight from a walker who can safely stop.
-      function state(a,q,entry){
+      function state(a,q,entry=a){
+        if(a.sweep||a.beltHidden)return null;
         if(a.zone==='hub'&&(d.palmEntryGate.beat||shop.reveal!=null))return null;
+        // Fixtures and synchronised performers stay on their marks.
+        if(entry.anchored||a.role==='merchant')return a.seated?'seated':'moving';
         if(q.ejected==='swim')return 'water';
         if(q.ejected||q.bank!==undefined||q.leap||q.stage==='jump')return 'moving';
         if(!a.trip&&a.zone==='palm'&&(a.role==='lifeguard'||a.phase==='board'||a.phase==='walk'&&!a.hold)&&
@@ -6276,6 +6708,8 @@ null].map((spot,i,spots)=>{
         const walk=extra?.toss?.flight?Math.max(.45,Math.hypot(dx+carryX,dz+carryZ)/2.35):0;
         a.react={kind,t0:time,pauseRoute,heldTime,carryX,carryZ,q0:{...q},dx,dz,yaw,...extra,walk,
           end:up===undefined?END[kind]:up+walk+(held?.7:Math.max(.7,(up+walk+heldTime)/CATCH))};a.touching=true;
+        if((kind==='down'||kind==='spin')&&a.role==='guest'&&(a.zone==='hub'||a.zone==='palm'&&a.phase==='walk')&&
+           a.pose&&!q.style&&!a.trip)palm.queue.watchBelt(a);
       }
       function eject(a,q,ux,uz,time,water){
         const R=RING[water],ring=a.ringIndex;
@@ -6302,7 +6736,7 @@ null].map((spot,i,spots)=>{
           if(a.zone==='palm'&&Math.abs(y-palm.queue.top)<1.2&&
              Math.abs(z-(palm.gate.z-palm.gate.d/2-.12))<.23&&
              staff.trays.some(t=>Math.abs(Math.abs(x+origin-t.x)-t.w/2)<.22))return false;
-          if(wall(x,z,y)||pound&&!zoneFloor(a,x,z,y)&&!(shallow&&support(x,z,y)))return false;
+          if(wall(x,z,y,1.5,q)||pound&&!zoneFloor(a,x,z,y)&&!(shallow&&support(x,z,y)))return false;
         }
         return true;
       }
@@ -6322,7 +6756,7 @@ null].map((spot,i,spots)=>{
           const x=inside0?x0:x1,z=inside0?s.z:q.z,top=p.topAt?p.topAt(x,z):p.h;
           if(Math.min(a,b)>top||Math.max(a,b)<top)continue;
           const u=(top-a)/(b-a);
-          if(inBounds(p,x0+(x1-x0)*u,s.z+(q.z-s.z)*u,0))return true;
+          if(inBounds(p,x0+(x1-x0)*u,s.z+(q.z-s.z)*u,0)&&!ownFixture(p,q))return true;
         }
         return false;
       }
@@ -6332,7 +6766,10 @@ null].map((spot,i,spots)=>{
         return openPath(a,q,end,false,false)&&palm.queue.displace(a,q,ux*length,uz*length);
       }
       // Use the visible reaction position, including a shortened body when prone.
-      const bodyHeight=q=>1.05-.72*(q.fall||0);
+      const bodyHeight=q=>(q.contactHeight??1.05)-.72*(q.fall||0);
+      function guestVoice(a,key,distance){
+        if(a.role!=='frog')globalThis.joelAudio?.reaction?.(key,distance,a);
+      }
       function nudge(a,q,ux,uz,time,hard){
         start(a,'brace',q,0,0,Math.atan2(ux,uz),time,{hard,side:Math.sign(ux*Math.cos(q.h)-uz*Math.sin(q.h))||1});
       }
@@ -6341,7 +6778,7 @@ null].map((spot,i,spots)=>{
         if(extra?.throwPower&&a.role==='guest'&&a.zone!=='palm'&&!q.returning&&!q.style&&!a.trip){
           const interrupted=r&&time-r.t0<UP[r.kind]+(r.walk||0);
           const y=interrupted?r.q0.y:q.y,seed={...q,y};
-          const anchor=interrupted?{x:r.q0.x-r.carryX,y,z:r.q0.z-r.carryZ}:seed;
+          const anchor=interrupted?{x:r.q0.x-r.carryX,y,z:r.q0.z-r.carryZ,villageWalk:q.villageWalk}:seed;
           const power=extra.throwPower,range=1.1+4.1*power;
           const yaw=Math.atan2(ux,uz),lift=Math.max(0,q.y-y);
           // Sweep the body and leave room beyond the feet for the fallen
@@ -6351,7 +6788,7 @@ null].map((spot,i,spots)=>{
           const reach=range+1.05,n=Math.ceil(reach/.16);
           for(let i=1;i<=n;i++){
             const d=reach*i/n,x=q.x+ux*d,z=q.z+uz*d;
-            if(!floor(x,z)||wall(x,z,y,1.7+lift+1.05*power)||
+            if(!floor(x,z)||wall(x,z,y,1.7+lift+1.05*power)||q.villageWalk&&nearFurniture(x,z,y)||
               !floor(x+.31*uz,z-.31*ux)||!floor(x-.31*uz,z+.31*ux))break;
             length=Math.max(0,d-1.05);
           }
@@ -6390,7 +6827,7 @@ null].map((spot,i,spots)=>{
         // Bound cumulative displacement and keep a clear return segment
         // even when successive blows change direction near a corner.
         if(L&&canUseOldFloor){
-          const anchor={x:r.q0.x-r.carryX,y,z:r.q0.z-r.carryZ};
+          const anchor={x:r.q0.x-r.carryX,y,z:r.q0.z-r.carryZ,villageWalk:q.villageWalk};
           const x=q.x+L[0]-anchor.x,z=q.z+L[1]-anchor.z;
           if(Math.hypot(x,z)>2.1||!safe(a,anchor,x,z))L=null;
         }
@@ -6398,6 +6835,23 @@ null].map((spot,i,spots)=>{
         start(a,kind,seed,L?.[0]||0,L?.[1]||0,yaw,time,{
           ...extra,prone,source:{react:previous,yaw:oldYaw,lift:q.y-y}
         });
+      }
+      // A cup follows the registered robot, never a mesh or a saved route point.
+      // Keep shopkeepers and non-robot fixtures out of the lock roster.
+      const cupRoles=new Set(['guest','staff','engineer','maintenance','helper','lifeguard','host','attendant']);
+      const cupTargets=new WeakMap();
+      function cupTarget(pair,time){
+        const {a,entry}=pair;
+        if(d.opening?.playing||canopy.intro||d.sliding||!cupRoles.has(a.role)||!entry.shown())return null;
+        const q=entry.pose(time);
+        if(!state(a,q,entry))return null;
+        let target=cupTargets.get(a);
+        if(!target){
+          target={guest:pair};
+          cupTargets.set(a,target);
+        }
+        target.x=q.x+origin;target.y=q.y;target.z=q.z;target.height=bodyHeight(q);
+        return target;
       }
       // Only collect candidates at launch. Sample their live pose when
       // the swept jet or expanding crest reaches them, even during get-up.
@@ -6421,7 +6875,7 @@ null].map((spot,i,spots)=>{
           const hit=contact(q.x+origin,q.y,q.z,foot,st,bodyHeight(q));
           if(!hit)continue;
           const {ux,uz,force}=hit,yaw=Math.atan2(ux,uz);
-          s.touched.add(a);globalThis.joelAudio?.reaction?.('hurt',Math.hypot(q.x+origin-s.x,q.z-s.z),a);
+          s.touched.add(a);guestVoice(a,'hurt',Math.hypot(q.x+origin-s.x,q.z-s.z));
           if(st==='moving'){nudge(a,q,ux,uz,time,true);continue}
           if(st==='deck'&&spill(a,q,ux,uz,1.12+force))continue;
           if(st==='ring'){
@@ -6475,7 +6929,7 @@ null].map((spot,i,spots)=>{
           const nx=q.x-hit.x,nz=q.z-hit.z,len=Math.hypot(nx,nz);
           const ux=len>.04?nx/len:Math.sin(p.face),uz=len>.04?nz/len:Math.cos(p.face);
           const yaw=Math.atan2(ux,uz);
-          a.specialId=id;globalThis.joelAudio?.reaction?.('hurt',len,a);
+          a.specialId=id;guestVoice(a,'hurt',len);
           if(st==='moving'){nudge(a,q,ux,uz,time,!pound);continue}
           if(st==='deck'&&spill(a,q,ux,uz,pound?1.2:1.92))continue;
           if(st==='ring'){start(a,'rock',q,0,0,yaw,time);continue}
@@ -6537,7 +6991,7 @@ null].map((spot,i,spots)=>{
           // Same floor and real vertical overlap only: a jump clears a character, stacked floors never touch.
           if(st!=='ring'&&(p.y>q.y+bodyHeight(q)||p.y+1.1<q.y)){a.touching=false;continue}
           if(st==='ring'&&Math.abs(p.y-q.y)>1.6){a.touching=false;continue}
-          const gap=st==='ring'?Math.hypot(q.x-px,q.z-pz)-.8*palm.ringScale(false)+.36:near(q);
+          const gap=st==='ring'?Math.hypot(q.x-px,q.z-pz)-.8*palm.ringScale(false)+.36:near(q)-(spin?q.spinReach||0:0);
           if(gap>reach+(spin?.45:0)+.35){a.touching=false;continue}
           const nx=q.x-px,nz=q.z-pz,nl=Math.hypot(nx,nz)||1,ux=nx/nl,uz=nz/nl,yaw=Math.atan2(ux,uz);
           if(st==='carrier'||st==='deck'){
@@ -6547,7 +7001,7 @@ null].map((spot,i,spots)=>{
           if(canAttack&&gap<=reach+.45){
             const src={x:px,y:p.y,z:pz};
             if(crossedDeck(src,q)||!openPath(a,src,q,false,false))continue;
-            a.spun=spinId;globalThis.joelAudio?.reaction?.('hurt',gap,a);
+            a.spun=spinId;guestVoice(a,'hurt',gap);
             if(st==='moving'){nudge(a,q,ux,uz,time,true);continue}
             if(st==='deck'&&spill(a,q,ux,uz,2.06))continue;
             if(st==='ring'){
@@ -6565,7 +7019,7 @@ null].map((spot,i,spots)=>{
           if(speed<.6)continue;
           const src={x:px,y:p.y,z:pz};
           if(crossedDeck(src,q)||!openPath(a,src,q,false,false))continue;
-          globalThis.joelAudio?.reaction?.('bump',gap,a);
+          guestVoice(a,'bump',gap);
           if(st==='moving'){nudge(a,q,ux,uz,time,false);continue}
           const vx=p.vx/speed,vz=p.vz/speed,ahead=vx*ux+vz*uz,side=Math.sign(vx*uz-vz*ux)||1;
           if(st==='ring'){start(a,'rock',q,0,0,yaw,time);continue}
@@ -6603,12 +7057,13 @@ null].map((spot,i,spots)=>{
         }
       }
       function clear(){
+        resetBeltGuests();
         for(const {a} of all){a.react=null;a.eject=null;a.touching=false;a.lastQ=null;a.spun=a.specialId=undefined}
         canopy.vacancies.clear();W.vacancies.clear();lx=lz=null;acc=0;lean=leanT=0;
       }
-      // View-only cohorts (staff crew, older plaza pair) register their far-tier entry: same policy, same overlay.
+      // View-owned actors register once, independent of mesh or detail changes.
       function register(entry){const a={zone:entry.zone,seated:!!entry.seated,kid:!!entry.kid,role:entry.role||'staff'};wrap(a,entry);entry.contact=a;extras.push(entry);return a}
-      return {tick,pulseNear,pulseGuests,special,clearMouth,reset:()=>{lx=lz=null;acc=0;lean=leanT=0},clear,register,recycle,overlay,state,landing,safe,END,
+      return {tick,cupTarget,pulseNear,pulseGuests,special,clearMouth,reset:()=>{lx=lz=null;acc=0;lean=leanT=0},clear,register,recycle,overlay,state,landing,safe,END,
         get lean(){return lean*Math.min(1,leanT/.12)},walkers,riders,all,extras};
     })();
     for(const keeper of shop.merchants)npcContact.register(keeper);
@@ -6618,8 +7073,8 @@ null].map((spot,i,spots)=>{
   // Campaign HUD only: stable milestones from existing state, no new
   // progression flags, collision, triggers, door logic or save data.
   {
-    const zone=(label,anchor,contains)=>({label,anchor,contains});
-    const point=(label,anchor)=>({label,anchor});
+    const zone=(anchor,contains)=>({anchor,contains});
+    const point=anchor=>({anchor});
     const entryAnchor=(x,z)=>({x,z});
     const boxIn=(p,lx,rx,lz,rz,lo,hi,m=0)=>p.x>=lx-m&&p.x<=rx+m&&p.z>=lz-m&&p.z<=rz+m&&p.y>=lo&&p.y<=hi;
     // Arrival needs an actual deck or room footprint and vertical band.
@@ -6638,18 +7093,18 @@ null].map((spot,i,spots)=>{
       H.terrace,H.lift,...H.serviceApron,staff.steps,...staff.stairs,reeds.floor,car];
     const summitFloors=[W.ridge,...(S.tiers??[S.f1,S.land,S.f2,S.deck])];
     const tutorialGround=tutorial?.arena;
-    const yardGoal=tutorialGround&&zone('Clear the tutorial yard',entryAnchor(tutorialGround.x,tutorialGround.z),
+    const yardGoal=tutorialGround&&zone(entryAnchor(tutorialGround.x,tutorialGround.z),
       (p,held)=>floorIn(tutorialGround,p,held?.48:.02));
-    const entryGoal=point('Enter Splash Heights',{x:origin,y:PLAZA,z:66});
-    const scrubGoal=point('Beat Scrub Bruiser',bruiserTarget);
-    const palmGoal=zone('Restore Palm River',entryAnchor(origin+entryGate.x,entryGate.z),(p,held)=>{
+    const entryGoal=point({x:origin,y:PLAZA,z:66});
+    const scrubGoal=point(bruiserTarget);
+    const palmGoal=zone(entryAnchor(origin+entryGate.x,entryGate.z),(p,held)=>{
       const m=held?.46:.02;
       return (p.x<origin+entryGate.x+(held?.42:-.32)&&onAny(palmFloors,p,m))||
         boxIn(p,origin+west,origin+intake,ch.z0,ch.z1,H.chuteBed.h-.1,13.5,m)||
         boxIn(p,origin-150,origin-111,staff.bankZ,7.1,11.72,15.8,m);
     });
     const worksBounds=works.arena413?.camera,ox=origin+works.site.dx,oz=works.site.dz;
-    const worksGoal=zone('Restore Filter Works',entryAnchor(corridor.entrance.x,corridor.entrance.z),(p,held)=>{
+    const worksGoal=zone(entryAnchor(corridor.entrance.x,corridor.entrance.z),(p,held)=>{
       const m=held?.47:.02;
       return (p.x>works.shutter.x+(held?-.35:.54)&&
           (floorIn(corridor.court,p,m)||floorIn(corridor.leg,p,m)||floorIn(works.hall,p,m)))||
@@ -6690,6 +7145,9 @@ null].map((spot,i,spots)=>{
       let x=p.x,z=p.z;
       const on=canopy.geom.onPlateau;
       if(!on(x-origin,z)){
+        // The west landing extends off the plateau and through the gate.
+        const {floor,door}=canopy.exit;
+        if(x>=door.x+door.w/2&&floorIn(floor,p,0))return true;
         if(!held)return onCanopyRaisedRoute(p,false);
         if(on(x-origin-.46,z))x-=.46;
         else if(on(x-origin+.46,z))x+=.46;
@@ -6699,23 +7157,20 @@ null].map((spot,i,spots)=>{
       }
       return canopyDeckHeight(p,canopy.floor.topAt(x,z),held)||onCanopyRaisedRoute(p,held);
     };
-    const canopyGoal=zone('Clear the blockages in Canopy Court',entryAnchor(canopy.lift.x,canopy.lift.z),canopyArea);
-    const canopyTerraceGoal=zone(canopyGoal.label,entryAnchor(canopy.deck.x,canopy.deck.z),canopyArea);
-    const summitGoal=zone('Take the Summit Slide',entryAnchor(W.board.x,W.board.z),(p,held)=>
+    const canopyGoal=zone(entryAnchor(canopy.lift.x,canopy.lift.z),canopyArea);
+    const canopyTerraceGoal=zone(entryAnchor(canopy.deck.x,canopy.deck.z),canopyArea);
+    const summitGoal=zone(entryAnchor(W.board.x,W.board.z),(p,held)=>
       floorIn(bank,p,held?.45:.02)||onAny(summitFloors,p,held?.45:.02)||onAny(W.decks,p,held?.45:.02));
-    const canyonGoal=point('Open Canyon Passage',d.canyon.switch);
+    const canyonGoal=point(d.canyon.switch);
     d.majorObjective=(p,previous)=>{
-      if(yardGoal&&yard.active)return yardGoal;
+      if(yardGoal&&yard.active)return p.z>131?null:yardGoal;
       if(!openingComplete&&!evac.offline&&stop==='entry'&&d.pumps===0&&(!testing||testing==='entrance'))return entryGoal;
-      if(bruiser.cleanup)return point('Secure Palm River',bruiser.target);
+      if(bruiser.cleanup)return point(bruiser.target);
       if(bruiser.pending)return scrubGoal;
-      if(evac.startersPending)return point('Protect the guests',evac.target(p));
+      if(evac.startersPending)return point(evac.target(p));
       if(!d.pumps&&d.connected&&!cell.installed&&p.y>=18.45&&p.y<29&&p.x<origin-39&&p.z< -49&&!d.sliding){
-        if(relay.stage<4){
-          const [label,anchor]=pondHint(p);
-          return point(label.replace(/^E · /,''),anchor);
-        }
-        return d.carrying==='battery'?point('Power the gondola',station.seat):point('Take the gondola cell',cell.battery);
+        if(relay.stage<4)return point(pondAnchor(p));
+        return d.carrying==='battery'?point(station.seat):point(cell.battery);
       }
       if(!d.pumps)return palmGoal;
       if(!works.online)return d.turbineOn?worksGoal:null;
@@ -6802,6 +7257,22 @@ null].map((spot,i,spots)=>{
   }
   d.roster=createParkEnemies(d,platforms,chuteWave.guards,hillside.sentry);
   d.sentries.push(...d.roster.units.filter(e=>!d.sentries.includes(e)));
+  // Low planted coping only at the unsupported west edges. The far bank
+  // turns inside the netted Summit bend and ends at the apron handrail.
+  // Leave the drop from the grove onto the lower lawn open.
+  hillside.palmCoping=[
+    [12,[[-150.26,-6.1],[-150.26,12]]],
+    [8,[[-150.18,11.74],[-164,11.74]]],
+    [22,[[-124.26,-64.59],[-124.26,-49.22]]],
+    [12,[[-123.91,-44.8],[-127.38,-44.8],[-129.8,-43.25],[-129.8,-37.61]]]
+  ];
+  for(const [y,line] of hillside.palmCoping)for(let i=1;i<line.length;i++){
+    const [x,z]=line[i-1],[X,Z]=line[i],dx=X-x,dz=Z-z,r=.39; // .23 stone + .16 player skin
+    boundedShape((x+X)/2,(z+Z)/2,Math.abs(dx)+2*r,Math.abs(dz)+2*r,y+.64,'fence',(u,v)=>{
+      const t=clamp(((u-x)*dx+(v-z)*dz)/(dx*dx+dz*dz));
+      return (u-x-dx*t)**2+(v-z-dz*t)**2<r*r;
+    },.64);
+  }
   restoreOutlets(0);settle(0);canopySettle();
   return d;
 }
@@ -7018,8 +7489,22 @@ function pumpGallery(d,bed){
   block(74,-18,1,8,31);block(74,-7,1,2,31);
   w.arena=gate(74,-11,1,6);
   w.tank=block(80,-17.5,7,7,28,'tank');
-  w.switch=block(70,-2,2.6,1.65,23.5,'rocker',20);
+  // Separate the wall instruments, sloping counter and forward plinth from the
+  // actual mushroom. Only the last, compact solid can stop a switch shot.
+  const cx=69.29;
+  block(cx,-4.93,7.8,1.14,25.8,'controlDesk',20);
+  const desk=block(cx,-3.1,8,2.8,22.36,'controlDesk',20);
+  desk.topAt=(x,z)=>Math.min(22.36,21.36+(-1.7-(z-dz))*.36);
+  const bridge=block(cx,-2.87,2.08,3.26,22.38,'controlDesk',20);
+  bridge.topAt=(x,z)=>Math.min(22.38,21.86+Math.max(0,-1.74-(z-dz))*.17);
+  w.switch=block(cx,-1.01,1.32,.78,21.81,'controlDesk',20.4);
   w.switch.reject=0;
+  w.button={x:w.switch.x,y:20,z:dz-.78,height:1.145,promptLift:2.02};
+  const inFront=(p,reach)=>p.z>=w.button.z&&Math.abs(p.x-w.button.x)<=1.12&&
+    Math.hypot(p.x-w.button.x,p.z-w.button.z)<reach;
+  // The expanded obstacle ends .32 past the face (.16 overhang + .16 body).
+  // Allow a little rounding at contact so a flush approach always works.
+  w.canPress=p=>inFront(p,2.35)&&p.z-w.button.z>=.319&&Math.abs(p.y-w.button.y)<=.1;
   pressureLine(w,d,block);
   const ladder=w.ladder={x:O+53,z:dz+.5,nx:-1,nz:0,half:.85,y0:8,y1:20,lip:1.35,enabled:false};
   d.ladders.push(ladder);
@@ -7063,7 +7548,7 @@ function pumpGallery(d,bed){
         if(count()===6&&!w.tripped){
           w.tripped=true;w.fault=1.45;
           w.surge={id:unit.id,x:p.x,y:p.y,z:p.z,face:p.face};
-          notice('Overload! Coolant empty · Ride the pistons','overload');
+          notice('Overload! Coolant empty','overload');
         }else notice('Pump '+unit.id+' online · '+count()+' / 6');
         sync();d.parkSave.save();
       }};
@@ -7111,11 +7596,12 @@ function pumpGallery(d,bed){
   // E: the shared supply plugs in (seat and save in unit.onSeat), sets a held lead down
   // (off the hall floor it pulls back to the last floor Joelbot carried it over), or picks
   // up a resting or dropped plug.
+  w.selectLead=p=>w.held||w.units.filter(a=>!a.connected&&a.canTake(p)).sort((a,b)=>a.grabGap(p)-b.grabGap(p))[0];
   w.interact=p=>{
     if(!d.turbineOn||w.tripped||d.carrying&&!w.held)return false;
     if(d.transfer?.kind==='insert'&&w.units.includes(d.transfer.owner))return true;
     // An end or reel beats a point partway along another lead (grabGap), so no stealing.
-    const u=w.held||w.units.filter(a=>!a.connected&&a.canTake(p)).sort((a,b)=>a.grabGap(p)-b.grabGap(p))[0];
+    const u=w.selectLead(p);
     if(!u)return false;
     u.interact(p);
     return true;
@@ -7126,10 +7612,10 @@ function pumpGallery(d,bed){
   };
   w.spin=(p,rockerOnly=false)=>{
     if(!rockerOnly&&w.chase?.spin(p))return true;
-    if(Math.abs(p.y-20)>1.5||Math.hypot(p.x-w.switch.x,p.z-w.switch.z)>3.1)return false;
-    if(!w.cleared||!d.turbineOn){w.switch.reject=.46;return true}
+    if(Math.abs(p.y-w.button.y)>.98||!inFront(p,1.85))return false;
+    if(!w.cleared||!d.turbineOn){if(!w.switch.reject)w.switch.reject=.46;return true}
     if(!w.online){
-      w.online=true;w.shot=5.6;w.fill=0;
+      w.switch.reject=0;w.online=true;w.shot=5.6;w.fill=0;
       d.notice=0;d.parkSave.save();globalThis.sound?.('boost');
     }
     return true;
@@ -7143,65 +7629,11 @@ function pumpGallery(d,bed){
       w.door.broken=w.door.open===1;
     }
     w.fault=Math.max(0,w.fault-dt);if(!w.fault)w.surge=null;
-    w.switch.reject=Math.max(0,w.switch.reject-dt);
     if(w.shot>0){
       w.shot=Math.max(0,w.shot-dt);w.fill=Math.min(1,(5.6-w.shot)/1.65);
       if(w.fill===1&&!w.units[0].running){sync();globalThis.sound?.('boost')}
-      if(!w.shot){sync();notice('West ladder deployed · Green exit to Basin Plaza')}
+      if(!w.shot){sync();notice('West ladder deployed')}
     }
-  };
-  w.hint=p=>{
-    if(!d.turbineOn)return ['Restore Palm River first',w.shutter];
-    if(w.online)return [p.y>17?'Pumps running · Green exit':'Return to Basin Plaza',p.y>17?w.exit:p.x>w.hall.x+7?w.hall:w.entrance];
-    if(d.transfer?.kind==='insert'&&w.units.includes(d.transfer.owner))return ['Plugging in pump '+d.transfer.owner.id+'…',null];
-    if(d.transfer?.kind==='reel'&&w.units.includes(d.transfer.owner))return ['Reeling in cable '+d.transfer.owner.id+'…',null];
-    if(w.held)return ['E · Connect pump '+w.held.id,w.held.outlet];
-    if(!w.tripped){
-      // A lead set down away from its reel: point back to where it lies.
-      for(const u of w.units){
-        const cue=!d.carrying&&u.cableCue(p);
-        if(cue)return [cue[0].replace(/the cable$/,'cable '+u.id).replace(/cable$/,'cable '+u.id),cue[1]];
-      }
-      const nearest=w.units.filter(u=>!u.connected).sort((a,b)=>Math.abs(p.x-a.bank.x)-Math.abs(p.x-b.bank.x))[0];
-      return ['Filter Works · '+count()+' / 6 · E to take cable '+nearest.id,nearest.bank];
-    }
-    if(w.pipe)return ['Transfer pipe · Drain to the coolant gallery',w.drain];
-    if(p.z-dz> -6&&p.x>O+130){
-      if(p.x<O+165&&!d.aboard(p,w.mouth)&&p.y<8.2)return ['Board piston 1 when it lowers',w.pistons[0]];
-      if(p.x<O+165&&p.y<10)return ['Ride the first piston up',w.pistons[0]];
-      if(p.x<O+146)return ['Jump across the piston heads',w.runway];
-      if(p.x>O+165){
-        const t=w.perimeter;
-        if(p.y>40&&Math.abs(p.x-t.hoist.x)>2.2)return d.aboard(p,t.brink)?['Dive into the intake',w.mouth]:['Cross the upper works to the intake',w.mouth];
-        if(p.x>t.line.x-2.6&&p.y<25.8){
-          if(d.aboard(p,t.shuttle))return ['Cross to the water jet',t.returnEnd];
-          if(d.aboard(p,t.well))return ['Stand on the jet · Steer left at the top',t.line];
-          if(p.y<19)return ['Cross between steam bursts',t.lower];
-          return ['Step onto the blue water jet',t.well];
-        }
-        if(p.z<t.turn2.z+3){
-          if(p.x>t.baffle.x&&p.y>25)return ['Drop into the lift shaft',t.pocket];
-          if(p.x>t.baffle.x)return ['Slide under the baffle',t.hoist];
-          if(t.express.phase==='rise'&&Math.abs(p.x-t.hoist.x)<2.2)return ['Hold on',t.crown];
-          if(p.y<25)return [t.express.phase==='return'?'Lift coming down':'Stand on the express lift',t.hoist];
-          return ['Drop into the pipe',w.mouth];
-        }
-        if(p.x>t.line.x-2.6)return ['Pass the crushers between slams',t.turn2];
-        if(p.x>O+t.shaft.x0&&p.x<O+t.shaft.x1&&p.y<t.shaft.pier.h)return ['Climb between the walls',t.shaft.pier];
-        if(p.x<=O+t.shaft.x0)return ['Ride down · Duck under the panel',t.shelf];
-        return ['Descend the wall platforms',t.turn1];
-      }
-      if(p.x>O+159.3&&p.y>24)return ['Jump through the opening',w.perimeter.first];
-      if(p.z-dz<=16.4&&p.y<15)return [w.warning?'Press closing · Stand clear':'Cross on green',w.runway];
-      if(p.y>19.5)return ['Ride piston 4 up · Step onto the wall landing',w.landing];
-      return ['Ride piston 3 up · Hop across to piston 4',w.pistons[2]];
-    }
-    if(p.y<19)return ['Coolant offline · Ride the pistons',w.pistons[0]];
-    const chaseHint=w.chase?.hint?.(p);if(chaseHint)return chaseHint;
-    if(!w.breach.done&&!w.breach.doorOpen)return ['Approach the flashing breaker at the guard room',w.arena];
-    if(w.breach.done&&!w.cleared)return p.x>O+145?['Lure a marked claw slam onto the blue coolant window',null]:['Into the arena · the crawler is waiting',w.arena413?.gateBlock];
-    if(p.x>O+74)return ['Back along the catwalk to the control room',w.control];
-    return w.cleared?['Spin the coolant switch',w.switch]:['Clear the guard to unlock control',w.guard.home];
   };
 }
 
@@ -7685,13 +8117,21 @@ function pressureLine(w,d,block){
   // The lift side of the panel is plain plate, not a way round.
   shaft.back=Object.assign(block(179.65,26.45,.3,4.8,33,'climbPanel',19.85),{gallery:true,noClimb:true});
   const turn1=deck(190.35,26.45,5.3,5.3,14.5);
-  const trench=deck(190.35,14.25,4.6,19.1,14.5);
+  // A parked cradle leaves too little headroom to jump up the old
+  // step. Run up under it and turn on the flat, clear of its lip.
+  const incline=deck(190.35,4.5,4.6,3.2,15.95);
+  const trench=deck(190.35,14.95,4.6,17.7,14.5);
+  const lower=deck(190.35,1.495,4.6,2.81,15.95);
+  incline.flight=true;
+  incline.run=incline.d-.2; // flat overlap for the .16 boot at the dock
+  incline.topAt=(x,z)=>trench.h+(lower.h-trench.h)*Math.max(0,Math.min(1,(incline.z+incline.d/2-z)/incline.run));
   // The deck stays level on a pair of parallel trailing arms. Its low
   // point clears the steam and leaves the trench walkable underneath.
-  const lower=deck(190.35,2.32,4.6,4.46,15.95);
   const shuttle=Object.assign(deck(190.35,6.55,4.6,3.2,17.4),{
     pivotZ:6.55,pivotY:26.05,armLength:8.65,swing:0
   });
+  // Stop rising jumps under the cradle at its current height.
+  shuttle.bottomAt=()=>shuttle.h-shuttle.thickness;
   const returnEnd=deck(190.35,17.8,4.6,2.8,21);
   const well=deck(190.35,21.55,4.6,4.4,21);
   const jet={charge:0,age:2};
@@ -7701,6 +8141,16 @@ function pressureLine(w,d,block){
   block(190.35,24.14,4.6,.65,27.9,'pumpWall',20.45);
   const kickPlate=Object.assign(block(190.35,24.14,4.6,.65,32.8,'pumpWall',27.9),{noClimb:false});
   const vents=[17.7,10.1].map((z,i)=>({z:z+dz,delay:i*1.85,warn:false,jet:0}));
+  // The corner is a relief valve. A dive bleeds both grates and calls
+  // the empty cradle. Walking off the pier leaves both cycles alone.
+  let cycleStart=0;
+  turn1.strikePlate=()=>{
+    turn1.reliefAt=w.clock;shuttle.called=true;
+    globalThis.joelAudio?.parkAt(d,'works_vent_burst',turn1.x,turn1.h-1,turn1.z,14,.43);
+  };
+  // A bulkhead closes the press deck behind the second ram. It stands .8
+  // below that ram's raised tread and past an ordinary jump chain.
+  const bulkhead=Object.assign(block(190.35,4.65,4.6,.5,33.2,'pumpWall',27.04),{gallery:true,noClimb:true});
   const turn2=deck(190.35,-2.5,5.3,5.3,27.5);
   // Intake shaft. Drop off the north bend, slide under the hanging baffle and
   // ride the express lift back up past the bend to the pipe. A standing body
@@ -7757,16 +8207,34 @@ function pressureLine(w,d,block){
   };
   const last=deck(172.6,-2.5,4.8,4.8,30.5);
   // Upper floor. East along the north wall, south on the gantry carriage,
-  // west over the counterweights and north down the opposed hoists, back to
+  // west over the treadwheel and north down the opposed hoists, back to
   // a ledge squarely above the intake. `rig` names each piece's wall gear.
   const crown=deck(183.1,-2.5,6,4.8,45.3),cornerN=deck(190.35,-2.5,5.3,5.3,47.5);
   const carriage=Object.assign(deck(190.35,2.85,4.6,5.2,47.5),{rig:'carriage',from:2.85,to:21.1,v:0,age:0,idle:0,rode:false,goal:2.85});
   const beams=[Object.assign(block(190.5,8.9,5,.6,48.35,'pumpWall',47.62),{noClimb:true})];
   const duct=Object.assign(block(191.28,16.4,3.44,1.14,57,'slideBaffle',48.72),{base:48.72,stand:1.44,noClimb:true,gallery:true});
   const cornerS=deck(190.35,26.45,5.3,5.3,47.5);
-  const poise=[184.2,178.2].map(x=>Object.assign(deck(x,26.45,4,4.7,47.5),{rig:'pair',previousH:47.5}));
-  poise.rest=47.5;poise.lean=0;
-  // Three water jets carry him from the counterweights round the last corner.
+  // A great gear turns against the south wall with four level treads pinned
+  // to its rim. They rise past the corner, cross over the top and sink past
+  // the spout. Ride one over, or hop tread to tread. Never stops, never tips.
+  const wheel={x:181.25,y:47.2,z:29.05,r:3.3,rate:.62,angle:0,pads:[]};
+  for(let k=0;k<4;k++){
+    const a=k*Math.PI/2,h=wheel.y+wheel.r*Math.sin(a);
+    wheel.pads.push(Object.assign(deck(wheel.x+wheel.r*Math.cos(a),26.45,2.6,4.7,h),{rig:'gear',previousH:h,vx:0}));
+  }
+  // The sump under it. The lowest tread clears a standing head and scoops
+  // him back up to the corner; the tray is a jump away on the other side.
+  const sump=deck(182,26.45,11,4.7,41.7);
+  wheel.turn=(t,dt=0)=>{
+    wheel.angle=wheel.rate*t;
+    wheel.pads.forEach((b,k)=>{
+      const a=wheel.angle+k*Math.PI/2,x=O+wheel.x+wheel.r*Math.cos(a);
+      b.vx=dt?(x-b.x)/dt:0;b.x=x;
+      b.previousH=b.h;b.h=wheel.y+wheel.r*Math.sin(a);
+      if(!dt)b.previousH=b.h;
+    });
+  };
+  // Three water jets carry him from the treadwheel round the last corner.
   // The spout throws him up past a sideways nozzle, which knocks him west
   // over the gap. A wall nozzle above the loft turns him north, down on to
   // the first hoist. The loft is out of reach of a double jump from below;
@@ -7873,8 +8341,8 @@ function pressureLine(w,d,block){
   const brink=Object.assign(deck(168,7.4,4.6,5.4,43.5),{rig:'ledge'});
   const upperRest=()=>{
     Object.assign(carriage,{z:dz+carriage.from,v:0,age:0,idle:0,rode:false,goal:carriage.from,audioMoving:false});
-    pressLink.age=-1;linkage(null,0);carriage.ridden=false;
-    poise.lean=0;for(const b of poise){b.h=b.previousH=poise.rest;b.audioMoving=false}
+    pressLink.age=-1;linkage(null,0);carriage.ridden=false;carriage.hopBeam=null;
+    wheel.turn(0);wheel.ridden=null;
   };
   const upperRun=(p,dt,sliding)=>{
     linkage(p,dt);
@@ -7894,7 +8362,19 @@ function pressureLine(w,d,block){
     c.z+=move;
     // Leaving the grating by a jump keeps the carriage's own speed, so a
     // hop on the spot comes down on the spot.
-    if(c.ridden&&!aboard&&p.vy>1)p.vz+=c.v;
+    if(c.ridden&&!aboard&&p.vy>1){
+      p.vz+=c.v;
+      c.hopBeam=beams.find(b=>(b.z-p.z)*c.v>0);
+    }
+    // The beam can stop a rising hop. Restore only the lost deck speed
+    // once the boots clear the face, while still above the grating.
+    const beam=c.hopBeam;
+    if(beam&&(p.vy<=0||p.y>=beam.h)){
+      const ahead=(beam.z-p.z)*Math.sign(c.v);
+      if(p.vy>0&&Math.abs(p.vz)<.001&&ahead>0&&ahead<=beam.d/2+.26&&
+         Math.abs(p.z-c.z)<c.d/2&&Math.abs(p.x-c.x)<c.w/2)p.vz=c.v;
+      c.hopBeam=null;
+    }
     c.ridden=aboard;
     if(aboard&&move){
       let next=p.z+move;
@@ -7907,15 +8387,15 @@ function pressureLine(w,d,block){
       p.z=next;
     }
     motionCue(c,c.v!==0);
-    // One chain over two sheaves: whichever deck is stood on sinks and
-    // hoists the other. Let go and the pair levels out again.
-    const load=d.aboard(p,poise[0])?0:d.aboard(p,poise[1])?1:-1;
-    const lean=load<0?0:load?-1.5:1.5,step=(load<0?.5:1)*dt,old=poise.lean;
-    poise.lean+=Math.max(-step,Math.min(step,lean-poise.lean));
-    for(const b of poise)b.previousH=b.h;
-    poise[0].h=poise.rest-poise.lean;poise[1].h=poise.rest+poise.lean;
-    if(load>=0)p.y=poise[load].h;
-    motionCue(poise[0],Math.abs(poise.lean-old)>.000002);
+    // The gear follows the line clock. A rider is carried round with his
+    // tread, and a jump keeps its sideways speed like the carriage.
+    const tread=wheel.pads.find(b=>d.aboard(p,b)),from=tread?.x,quarter=Math.floor(wheel.angle/(Math.PI/2));
+    if(wheel.ridden&&!tread&&p.vy>1)p.vx+=wheel.ridden.vx;
+    wheel.turn(w.clock,dt);wheel.ridden=tread||null;
+    if(tread){p.x+=tread.x-from;p.y=tread.h}
+    // A clunk as each tread comes level with the corner.
+    if(Math.floor(wheel.angle/(Math.PI/2))!==quarter)
+      globalThis.joelAudio?.parkAt(d,'works_platform_stop',O+wheel.x+wheel.r,wheel.y,dz+26.45,18,.4);
     // The dive finishes inside the intake collar, never behind it.
     if(diving(p))p.z=Math.max(p.z,dz-3.7);
   };
@@ -7955,7 +8435,7 @@ function pressureLine(w,d,block){
       error:x>=r?-z:z>=r?-x:Math.hypot(r-x,r-z)-r,
       blend:1-(1-Math.min(1,Math.max(0,X-165.1)/3))*(1-h)};
   };
-  const track=w.perimeter={cascade,crown,cornerN,carriage,beams,cornerS,poise,loft,drops,brink,pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,baffle,express,duct,pressLink,kickPlate,returnEnd,shuttle,vents,shelf,shaft,
+  const track=w.perimeter={cascade,crown,cornerN,carriage,beams,cornerS,wheel,sump,bulkhead,loft,drops,brink,pit,fall:null,cuts:0,partition,lintel,decks,lifts,first,turn1,turn2,last,line,trench,lower,well,jet,hoist,pocket,baffle,express,duct,pressLink,kickPlate,returnEnd,shuttle,vents,shelf,shaft,
     endFall(p){if(!track.fall)return;fallCue('reset',p);track.fall=null;track.cuts++},
     sample(p){
       const fall=track.fall;
@@ -7977,10 +8457,15 @@ function pressureLine(w,d,block){
       // and stays centred on the shaft, so neither wall hides him.
       const near=(a,b)=>ease(Math.max(0,Math.min(1,(p.x-O-a)/(b-a))));
       const climb=upper?0:low*near(177.6,179.9)*(1-near(184.1,186.3));
+      // See the foot of the 10.7 m drop from the pier. Leave the kick
+      // faces, corner bearing and steering tangent where they were.
+      const dropView=near(shaft.x1,185.75)*unit((p.y-turn1.h)/(shaft.pier.h-turn1.h))*unit((p.z-south+4)/3);
+      const southLook=Math.max(0,Math.min(1,(p.z-south+3)/3))*(Math.max(0,Math.min(1,(east-p.x)/5))*(1-climb)-.35*climb);
       return {yaw:Math.PI+(upper?Math.PI-arc:arc)+climb*(p.x-O-(shaft.x0+shaft.x1)/2)/12,tx:Math.cos(turn),tz:-Math.sin(turn),
         lookDown:low*(upper?
           // Show the shaft floor before the drop, then level out for the slide.
-          1.5*Math.max(0,Math.min(1,(O+190-p.x)/1.8))*Math.max(0,Math.min(1,(p.x-O-183)/1.2))*Math.max(0,Math.min(1,(p.y-20.6)/5)):Math.max(0,Math.min(1,(p.z-south+3)/3))*(Math.max(0,Math.min(1,(east-p.x)/5))*(1-climb)-.35*climb)),
+          1.5*Math.max(0,Math.min(1,(O+190-p.x)/1.8))*Math.max(0,Math.min(1,(p.x-O-183)/1.2))*Math.max(0,Math.min(1,(p.y-20.6)/5)):
+          southLook+(3.1-southLook)*dropView),
         error:depth,blend:upper?1:Math.min(1,(p.x-O-165.1)/3)};
     }
   };
@@ -7999,8 +8484,10 @@ function pressureLine(w,d,block){
   w.crank=block(156.5,19.4,2.4,6.4,14,'crank',8);
   w.landing=block(161.25,26.45,3.5,6.9,24.5,'pumpWall');
   d.ladders=[];
-  w.rams=[14.5,6.5].map((z,i)=>Object.assign(block(190.35,z,4.6,3,34.1,'ram',32.1),
-    {lo:27.5,hi:32.1,offset:i*1.1,warn:false}));
+  // The first ram is one to dodge. The second has a flat tread on a thin
+  // head: it slams, rests on the deck, then lifts a rider over the bulkhead.
+  w.rams=[Object.assign(block(190.35,14.5,4.6,3,34.1,'ram',32.1),{lo:27.5,hi:32.1,offset:0,warn:false,previousH:34.1}),
+    Object.assign(block(190.35,6.5,4.6,3,34,'ram',33),{lo:27.5,hi:33,offset:1.1,warn:false,previousH:34,ride:true,board:false})];
   // The ram housings are solid from above: the upper carriage passes over them.
   for(const b of w.rams){
     const z=b.z-dz;
@@ -8033,14 +8520,17 @@ function pressureLine(w,d,block){
   w.flow=shortFlumePath(w.route.map(([x,z,y])=>[x+O,z+dz,y]));
   const stroke=t=>t<1.1?0:t<3.1?ease((t-1.1)/2):t<4.65?1:t<5?1-((t-4.65)/.35)**2:0;
   w.resetLine=()=>{
-    w.clock=0;w.pipe=null;w.outletCloseAge=Infinity;w.warning=false;track.safe=first;track.footing=first.h;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+shuttle.pivotZ;shuttle.h=shuttle.previousH=17.4;shuttle.swing=0;jet.age=2;jet.charge=0;
+    // A miss through the opening returns to the piston landing until the first deck is reached.
+    track.safe=w.landing;track.footing=w.landing.h;
+    w.clock=0;w.pipe=null;w.outletCloseAge=Infinity;w.warning=false;w.jawOpen=true;track.fall=null;track.cuts++;w.crushAt=w.crushKind=null;shuttle.z=dz+shuttle.pivotZ;shuttle.h=shuttle.previousH=17.4;shuttle.swing=0;jet.age=2;jet.charge=0;
     cascade.jet.age=2;cascade.jet.charge=cascade.rest=0;for(const s of cascade.streams){s.age=2;s.prime=0;for(const q of s.slugs){q.t=9;q.end=0}}
     for(const b of lifts){b.h=b.previousH=b.lo;b.audioMoving=false}
     express.phase='ready';express.age=express.charge=0;shuttle.audioMoving=false;upperRest();
-    for(const v of vents){v.warn=false;v.jet=0}
+    turn1.reliefAt=-Infinity;cycleStart=0;shuttle.called=false;
+    for(const v of vents){v.warn=false;v.jet=0;v.clock=v.delay}
     for(const b of w.pistons){b.h=b.previousH=b.lo;b.thickness=b.h-8;b.warn=false}
     for(const b of w.jaws)b.x=runway.x+b.side*6;
-    for(const b of w.rams){b.h=b.hi+b.thickness;b.warn=false}
+    for(const b of w.rams){b.h=b.previousH=b.hi+b.thickness;b.warn=b.board=b.caution=false}
   };
   // One shot per mechanical start and dock, not per animation frame.
   const motionCue=(b,moving)=>{
@@ -8055,7 +8545,16 @@ function pressureLine(w,d,block){
     if(Number.isFinite(w.outletCloseAge))w.outletCloseAge=Math.min(2,w.outletCloseAge+dt);
     const riding=d.aboard(p,shuttle),oldZ=shuttle.z;
     // Dwell at each hydraulic stop, accelerate through the trough.
-    const cycle=w.clock%6;
+    // Finish a moving stroke. Only take time out of the high dwell,
+    // then hold low until boarded or timed out. Keep the usual .46 s
+    // to settle on board and the full dismount window at the far end.
+    const relief=w.clock-turn1.reliefAt;
+    let cycle=(w.clock-cycleStart)%6;
+    if(riding||relief>=6)shuttle.called=false;
+    if(shuttle.called){
+      if(!shuttle.swing||cycle>=5.54){cycle=0;cycleStart=w.clock}
+      else if(cycle>=2.54&&cycle<3.46){cycle=3.46;cycleStart=w.clock-cycle}
+    }
     shuttle.swing=.957*unit((Math.min(cycle,6-cycle)-.46)/2.08);
     shuttle.previousH=shuttle.h;
     shuttle.z=dz+shuttle.pivotZ+shuttle.armLength*Math.sin(shuttle.swing);
@@ -8080,7 +8579,10 @@ function pressureLine(w,d,block){
     }
     // Pressure builds under each grate before the visible blow-off.
     for(const v of vents){
-      const t=(w.clock+v.delay)%3.7;
+      // Refill in order down the header. A negative clock holds the
+      // second valve shut, then both get their full .70 s warning.
+      v.clock=Number.isFinite(relief)?relief-v.delay:w.clock+v.delay;
+      const t=v.clock%3.7;
       v.warn=t>=1.95&&t<2.65;
       const oldJet=v.jet;
       v.jet=Math.max(0,Math.min(1,(t-2.65)*8,(3.7-t)*6));
@@ -8092,6 +8594,8 @@ function pressureLine(w,d,block){
     }
     if(p.x>O+165&&p.x<east+3&&p.z>=north-3.5&&p.z<south+3.55&&!w.pipe){
       for(const b of [first,shelf,shaft.pier,turn1,lower,returnEnd,turn2,pocket,last,crown,cornerN,cornerS,spout,loft,brink])if(d.aboard(p,b))track.safe=b;
+      // Once on the hoists a miss goes back to the loft, not through the jets.
+      if(drops.some(b=>d.aboard(p,b)))track.safe=loft;
       for(const b of [...decks,shaft.pier])if(d.aboard(p,b))track.footing=b.h;
       // A miss stays an ordinary fall, all the way to the machinery.
       // Once below the shelf tops the drop is committed, even on a late air jump.
@@ -8118,9 +8622,14 @@ function pressureLine(w,d,block){
       if(b.h===b.lo&&b.previousH>b.lo)globalThis.joelAudio?.parkAt(d,'works_piston_drop',b.x,b.lo,b.z,23,.69);
     }
     for(const b of w.rams){
-      const t=(w.clock+b.offset)%3.4,ease2=u=>u*u*(3-2*u);
-      const bottom=t<1.9?b.hi:t<2.4?b.hi+.12*Math.sin((t-1.9)*40):t<2.55?b.hi-(b.hi-b.lo)*((t-2.4)/.15)**2:t<2.9?b.lo:b.lo+(b.hi-b.lo)*ease2((t-2.9)/.5);
-      b.warn=t>=1.9&&t<2.55;
+      // up: raised dwell, shake: lit warning, slam, down: rest on the deck, rise.
+      const [up,shake,slam,down,rise]=b.ride?[1.3,.5,.16,1.3,1.44]:[1.9,.5,.15,.35,.5];
+      const t=(w.clock+b.offset)%(up+shake+slam+down+rise),ease2=u=>u*u*(3-2*u),fall=up+shake,foot=fall+slam,lift=foot+down;
+      const bottom=t<up?b.hi:t<fall?b.hi+.12*Math.sin((t-up)*40):t<foot?b.hi-(b.hi-b.lo)*((t-fall)/slam)**2:t<lift?b.lo:b.lo+(b.hi-b.lo)*ease2((t-lift)/rise);
+      // A standing start on the press deck needs about 1 s to clear the first ram.
+      b.caution=!b.ride&&t>=up-.4&&t<up;
+      b.warn=t>=up&&t<foot;b.board=!!b.ride&&t>=foot&&t<lift;
+      b.previousH=b.h;
       const before=b.h-b.thickness,riding=d.aboard(p,b);b.h=bottom+b.thickness;if(riding)p.y=b.h;
       if(bottom===b.lo&&before>b.lo)globalThis.joelAudio?.parkAt(d,'works_ram_drop',b.x,b.lo,b.z,24,.67);
       if(bottom<before&&Math.abs(p.x-b.x)<b.w/2+.16&&Math.abs(p.z-b.z)<b.d/2+.16&&p.y>=b.lo-.05&&p.y<bottom+.05&&p.y+1.6>bottom){
@@ -8130,6 +8639,10 @@ function pressureLine(w,d,block){
     const t=w.clock%4,old=w.jaws[1].x-runway.x-3;
     w.warning=t>=2.35&&t<3.05;
     const gap=t<3.05?3:t<3.35?3*(1-((t-3.05)/.3)**2):t<3.6?0:3*ease((t-3.6)/.4);
+    // One state drives both the approach lamps and the existing hint. The
+    // warning ends as the jaws begin to slam, not as the lane becomes safe.
+    // Only show green for the open dwell or at the very end of reopening.
+    w.jawOpen=t<2.35||t>=3.6&&gap>=2.9;
     const x=p.x-runway.x,z=p.z-dz-14;
     if(old>0&&!gap)globalThis.joelAudio?.parkAt(d,'works_jaw_contact',runway.x,runway.h,dz+14,25,.78);
     for(const b of w.jaws){
@@ -8192,29 +8705,61 @@ function canyonGateway(d,bed,shaped,hubZ,polygonBands){
   // Retain only the gate jambs and the incline to the 9.5 m contour.
   // The fan starts where that incline levels out, with no inner pad walls.
   for(const side of [-1,1]){
-    const start=46.5,end=61.35,v=side*(half+1.8);
+    const start=46.5,end=49.8,v=side*(half+1.8);
     gate.walls.push({side,start,end,v});
     block((start+end)/2,v,3.6,end-start,roof,(u,w)=>u>=start&&u<=end&&Math.abs(w-v)<1.88);
   }
+  // Widen the floor where the removed decorative wall extensions stood.
+  // The old route still owns its heightAt; shoulders use exactly the same
+  // ramp function and meet the original Canyon fan without a drop or step.
+  const shoulders=gate.shoulders={start:49.75,end:61.15,inner:5.93,negative:9.26,positive:15.2};
+  gate.apronWidth=v=>v<0?shoulders.negative:shoulders.positive;
+  gate.openApron=(u,v)=>u>49.8&&u<=shoulders.end&&Math.abs(v)<=9.26;
+  gate.shoulderSurfaces=[];
+  // The entire new walkable apron uses the identical longitudinal path grade.
+  // No crosswise rise: each horizontal physics tick sees exactly the same
+  // height moving sideways. Only the far dirt-to-cliff fringe gently blends
+  // up to the original 9.5m contour, outside the newly opened walking area.
+  gate.floorAt=(u,v)=>{
+    if(u>=61||u<46.5)return pad.h;
+    const w=gate.apronWidth(v),t=Math.max(0,Math.min(1,(Math.abs(v)-w)/6)),f=t*t*(3-2*t);
+    const blend=Math.max(0,Math.min(1,(u-46.5)/(shoulders.start-46.5)));
+    return pad.h-(pad.h-height(u))*(1-f)*blend;
+  };
+  for(const side of [-1,1]){
+    const outer=gate.apronWidth(side),mid=(shoulders.inner+outer)/2;
+    const shoulder=block((shoulders.start+shoulders.end)/2,side*mid,outer-shoulders.inner,shoulders.end-shoulders.start,pad.h,
+      (u,v)=>u>=shoulders.start&&u<=shoulders.end&&side*v>=shoulders.inner&&side*v<=outer);
+    shoulder.topAt=(X,z)=>gate.floorAt(along(X-O,z),across(X-O,z));
+    gate.shoulderSurfaces.push(shoulder);
+  }
+  // The old hub ring was built before Canyon: keep every point except the
+  // newly exposed apron behind the retained jamb.
+  if(d.berm?.contains){
+    const original=d.berm.contains;
+    d.berm.contains=(X,z)=>!gate.openApron(along(X-O,z),across(X-O,z))&&original(X,z);
+  }
   const north=gate.north=[
-    [-165,38,19],[-155,46,17],[-144,54,18],[-127,57,21],[-116,54,20],
-    [-107,49,23],[-99,46,22],[-88,40,21],[-79,33,24],[-66,30,22],
-    [-57,28,20],[-49,30,21],[-43,34,21],[...point(53,-7.8),20]
+    [-165,38,22],[-155,46,26],[-144,54,29],[-127,57,31],[-116,54,27],
+    [-107,49,33],[-99,46,36],[-88,40,30],[-79,33,38],[-66,30,32],
+    [-57,28,29],[-49,30,21],[-43,34,21],[...point(53,-7.8),20]
   ];
   // The southern return dies into the ticket mountain. Only the collision
   // follows its existing mine face; no second wall in front of the tram.
-  const outer=gate.outer=[[-39,88,22],[-47,93,20],[-59,92,19],[-74,84,21],
-    [-88,71,20],[-99,60,23],[-102,52,22],north[6]];
+  const outer=gate.outer=[[-39,88,25],[-47,93,32],[-59,92,28],[-74,84,24],
+    [-88,71,31],[-99,60,34],[-102,52,28],north[6]];
   const toe=[[...point(61,7.3),20],[-34,60,22],[-37,66,28],[-42,73,30],[-43,81,30],outer[0]];
   const fan=gate.fan=[...north.slice(6),point(61,-7.3),...toe,...outer.slice(1,-1)];
   // The original pad remains the launch and save target. A shaped slab
   // extends its support without changing the pad's centre or dimensions.
   gate.ground=shaped(-68,60,76,72,pad.h,'canyon',polygonBands(fan));
+  gate.ground.topAt=(X,z)=>gate.floorAt(along(X-O,z),across(X-O,z));
   function border(line,r){
     for(let i=1;i<line.length;i++){
       const [x,z,h]=line[i-1],[X,Z,H]=line[i],dx=X-x,dz=Z-z,l=dx*dx+dz*dz;
       const b=boundedTerrainShape((x+X)/2,(z+Z)/2,Math.abs(dx)+2*r,Math.abs(dz)+2*r,Math.max(h,H),'canyon',(a,c)=>{
         if(a<Math.min(x,X)-r||a>Math.max(x,X)+r||c<Math.min(z,Z)-r||c>Math.max(z,Z)+r)return false;
+        if(gate.openApron(along(a,c),across(a,c)))return false;
         const f=Math.max(0,Math.min(1,((a-x)*dx+(c-z)*dz)/l));
         return (a-x-f*dx)**2+(c-z-f*dz)**2<=r*r;
       });
@@ -8233,6 +8778,25 @@ function canyonGateway(d,bed,shaped,hubZ,polygonBands){
   });
   const sw=gate.switch={x:pad.x-6,z:pad.z+1,y:pad.h};
   gate.rocker=bed(sw.x-O,sw.z,1.6,2.4,pad.h+2.8,'rocker',2.8);
+  // Share the same pad bearing with the opening, retry and capture camera.
+  gate.arrivalYaw=-.56;
+  const yaw=.105,sin=Math.sin(yaw),cos=Math.cos(yaw);
+  const shop=gate.souvenirs={yaw,x:pad.x-O+13*sin,z:pad.z+13*cos};
+  // A closed concession. Allow shoulder room around the projecting shelves,
+  // but keep the front boardwalk and both runs around the building walkable.
+  function shopPart(halfWidth,front,rear,bottom,top){
+    const mid=(rear-front)/2,width=2*halfWidth,depth=front+rear;
+    const part=boundedTerrainShape(shop.x+mid*sin,shop.z+mid*cos,width*cos+depth*sin,
+      depth*cos+width*sin,pad.h+top,'canyon',(x,z)=>{
+        const dx=x-shop.x,dz=z-shop.z,back=sin*dx+cos*dz;
+        return Math.abs(cos*dx-sin*dz)<halfWidth&&back>-front&&back<rear;
+      },top-bottom);
+    part.camera=true;
+    return part;
+  }
+  shop.wall=shopPart(5.94,1.12,4.66,0,3.16);
+  // A double jump can reach the roof. Keep the raised sign solid there.
+  shop.fascia=shopPart(5.86,1.04,.96,3.16,4.26);
   // Beyond the southwest runout. The trestle has a walk-through opening.
   const frame=gate.preview={x:-74.8,z:76.3,yaw:Math.atan2(16.8,-13.3),scale:.69};
   const k=frame.scale,c=Math.cos(frame.yaw),s=Math.sin(frame.yaw);
@@ -8257,7 +8821,7 @@ function canyonGateway(d,bed,shaped,hubZ,polygonBands){
     // Latch the last grounded region through jumps. The short dead band
     // straddles the diagonal hinge, not the objective's approach radius.
     const x=p.x-O,u=along(x,p.z),v=across(x,p.z);
-    gate.inside=d.aboard(p,pad)||d.aboard(p,gate.ground)||
+    gate.inside=d.aboard(p,pad)||d.aboard(p,gate.ground)||gate.shoulderSurfaces.some(b=>d.aboard(p,b))||
       (u>hinge+(gate.inside?-.7:.7)&&Math.abs(v)<half&&d.aboard(p,path));
     if(!gate.inside||gate.visited)return;
     gate.visited=true;d.banner='canyon';d.arrival=4;
@@ -8273,20 +8837,12 @@ function canyonGateway(d,bed,shaped,hubZ,polygonBands){
   gate.spin=p=>{
     if(d.carrying||Math.abs(p.y-sw.y)>1.3||Math.hypot(p.x-sw.x,p.z-sw.z)>2.65)return false;
     if(!gate.open){
-      gate.open=true;d.notice=3;d.message='Canyon Passage open · Walk back to Basin Plaza';
+      gate.open=true;d.notice=3;d.message='Canyon Passage open';
       globalThis.sound?.('motor');d.parkSave.save();
     }
     return true;
   };
-  gate.objective=p=>{
-    const u=along(p.x-O,p.z),v=across(p.x-O,p.z);
-    if(d.aboard(p,pad)||d.aboard(p,gate.ground)||u>49&&u<71&&Math.abs(v)<half&&p.y<15)
-      return gate.open?['Canyon Passage · Return to Basin Plaza',{x:O+nx*39,z:hubZ+nz*39}]:
-        ['Canyon Passage · Spin the red switch to open the gate',sw];
-    if(!gate.open&&u>35&&u<49&&Math.abs(v)<8&&p.y<15)
-      return ['Canyon Passage locked · Ride the Summit Slide to the other side',null];
-    return null;
-  };
+
 }
 
 // Rigid mount for the spiral bowl. Its local XZ plane, approach and
@@ -9130,7 +9686,6 @@ function scrubEncounter(d,win,burst){
     // A final hit can land after tick() and before a save or checkpoint retry.
     get retryPending(){return this.pending||(this.cleanup&&this.remaining!==0)},
     get target(){return backup.find(e=>!e.dead)||{x:d.origin,y:homeY,z:8}},
-    get task(){const n=backup.filter(e=>!e.dead).length;return n===1?'Defeat the last bot':('Clear the remaining bots · '+n)},
     x:startX,z:startZ,y:homeY,yaw:Math.PI/2,phase:'off',age:0,hits:0,roll:0,
     axle:0,openFor:4.70,gateDelay:2,chargeIndex:0,jabSide:0,jabSerial:0,chargeSerial:0,lastHitSpin:-1,
     get pending(){return !this.cleanup&&this.phase!=='off'&&this.phase!=='won'},

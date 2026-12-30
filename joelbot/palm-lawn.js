@@ -284,7 +284,7 @@ export function palmLawn(live,beds,O,guestEdge,lower){
   const work=palmLawnSteps(live,beds,O,guestEdge,lower);
   for(;;){const r=work.next();if(r.done)return r.value;}
 }
-export function* palmLawnSteps(live,beds,O,guestEdge,lower){
+export function* palmLawnSteps(live,beds,O,guestEdge,lower,westSlope){
   const blades=yield* bladeTile(),field=yield* lawnField(GROVE,GROVE_BEDS,guestEdge);
   yield;const material=turfMaterial(blades,field,GROVE);
   const mesh=new T.Mesh(caps(beds.map(b=>[b.x-O-b.w/2,b.x-O+b.w/2,b.z-b.d/2,b.z+b.d/2,b.h])),material);
@@ -298,4 +298,14 @@ export function* palmLawnSteps(live,beds,O,guestEdge,lower){
   const lowerMap=yield* lowerField(LOWER,joints);
   yield;const lawn=new T.Mesh(outlineCap(edge,lower.h),turfMaterial(blades,lowerMap,LOWER));
   lawn.name='Palm approach turf';lawn.receiveShadow=true;live.add(lawn);
+  if(westSlope){
+    // The distant hollow needs only a coarse bed mask. Share the grove's
+    // blade tile at full density and keep the closure visible from below.
+    const frame={x:-188,z:-69,w:65,d:88,px:2};
+    const map=yield* lawnField(frame,westSlope.beds);
+    yield;const surface=turfMaterial(blades,map,frame);
+    surface.side=T.DoubleSide;surface.vertexColors=true;
+    const slope=new T.Mesh(westSlope.geometry,surface);
+    slope.name='Palm west bank turf';slope.receiveShadow=true;live.add(slope);
+  }
 }

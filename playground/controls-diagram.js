@@ -34,7 +34,7 @@
  // Movement and camera are teal, actions are orange, everything unbound stays quiet.
  const tones={act:{line:'#c24f0b',cap:'or',skirt:'#a9470d',text:'#2a1405'},move:{line:'#08798b',cap:'te',skirt:'#07505d',text:'#fffaf0'},menu:{line:'#617c89',cap:'cr',skirt:'#a49a87',text:'#274858'}};
  const toneOf=k=>k==='move'||k==='look'?tones.move:k==='menus'?tones.menu:tones.act;
- const labels={move:'Move',look:'Look',dash:'Sprint / dash',pulse:'Pulse charge',jump:'Jump',spin:'Spin / hover',dive:'Crouch / slide / dive',use:'Interact',pause:'Pause',menus:'Menus',center:'Centre camera'};
+ const labels={wheel:'Ability wheel',move:'Move',look:'Look',dash:'Sprint / dash',pulse:'Pulse charge',jump:'Jump',spin:'Spin / hover',dive:'Crouch / slide / dive',use:'Interact',pause:'Pause',menus:'Menus',center:'Centre camera'};
  let uid='c';
  const url=n=>`url(#${uid}-${n})`;
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -184,7 +184,7 @@
    for(const [action,list] of Object.entries(JoelBindings.pad(p)))for(const i of list)b[SLOTS[i]]=action;
    return b;
  };
- const brief={pause:'Pause',jump:'Jump',spin:'Spin',pulse:'Pulse',dive:'Dive',dash:'Dash',use:'Use',center:'Center'};
+ const brief={wheel:'Wheel',pause:'Pause',jump:'Jump',spin:'Spin',pulse:'Pulse',dive:'Dive',dash:'Dash',use:'Use',center:'Center'};
  // Buttons the artwork has no label for are written out instead of drawn in a wrong place.
  function extras(type,prefs){
    const b=bindings(prefs),names=controlNames(type),out=['share','dup','ddown','dleft','dright','touch'].filter(s=>b[s]).map(s=>names[s]+': '+brief[b[s]]);
@@ -206,6 +206,7 @@
  function padWide(type,prefs){
    const D=pads[type],b=bindings(prefs),names=controlNames(type),deck=type==='deck',E=edges[type];
    const s=deck?1.17:1.04,ox=600-300*s,oy=deck?0:18,X=x=>ox+x*s,Y=y=>oy+y*s,P=([x,y])=>[X(x),Y(y)];
+   if(b.dup==='wheel'){b.dpad='wheel';names.dpad='Hold D-pad ↑ + right stick'}
    const press=c=>b[c]?' · press: '+brief[b[c]]:'';
    const sub=c=>c==='l1'&&b.l3==='dash'&&b.l1==='dash'?names.l1+' or press left stick':c==='rs'?'Right stick'+(b.r3==='center'?' · press to center':press('r3')):c==='ls'&&!(b.l3==='dash'&&b.l1==='dash')?names.ls+press('l3'):names[c];
    let out='';
@@ -264,13 +265,19 @@
      out+=leader([[rx,278],[rx,Y(D.rs[1]+sr)]],tones.move,S)+caption(rx-6,265,'end','Look',names.rs,S);
    }
    stairs(right);
+   const wheel=inputNames(type,prefs).wheel;
+   if(wheel!=='Not set'){
+     out+=text(8,407,'Ability wheel',15.5,ink,'start')+
+       text(8,423,'Hold '+wheel,Math.min(12.5,240/wheel.length),'#2b5c70','start')+
+       text(8,438,'Aim with right stick',12.5,'#2b5c70','start');
+   }
    return sheet('diagram-tall',400,446,`${titles[type]} controls diagram`,place(s,ox,oy,D.art(b))+out);
  }
 
  /* ---------- a complete 60% keyboard and a mouse ---------- */
  const board=[
    [['Esc',1,'pause'],...'1234567890-='.split('').map(k=>[k,1]),['Bksp',2]],
-   [['Tab',1.5],['Q',1],['W',1,'move'],['E',1,'use'],...'RTYUIOP[]'.split('').map(k=>[k,1]),['\\',1.5]],
+   [['Tab',1.5],['Q',1,'wheel'],['W',1,'move'],['E',1,'use'],...'RTYUIOP[]'.split('').map(k=>[k,1]),['\\',1.5]],
    [['Caps',1.75],['A',1,'move'],['S',1,'move'],['D',1,'move'],['F',1,'spin'],...'GHJKL;\''.split('').map(k=>[k,1]),['Enter',2.25]],
    [['Shift',2.25,'dash'],...'ZXCVBNM,./'.split('').map(k=>[k,1]),['Shift',2.75,'dash']],
    [['Ctrl',1.25,'dive'],['Meta',1.25],['Alt',1.25],['Space',6.25,'jump'],['Alt',1.25],['Fn',1.25],['Menu',1.25],['Ctrl',1.25,'dive']]
@@ -283,7 +290,7 @@
    ['ControlLeft','','','Space','','','','ControlRight']
  ];
  const moving=new Set(['forward','left','back','right']);
- const keyRole=code=>{const a=JoelBindings.actionOf(code);return moving.has(a)?'move':a==='turn'?'look':a};
+ const keyRole=code=>{const a=JoelBindings.actionOf(code);return moving.has(a)?'move':a};
  function keyboardArt(x0,y0,u,custom=false){
    const g=u*.045,pad=u*.22,big=u>40;
    let art=`<rect x="${n1(x0-pad)}" y="${n1(y0-pad+u*.16)}" width="${n1(15*u+2*pad)}" height="${n1(5*u+2*pad)}" rx="${n1(u*.3)}" fill="#5f523c" opacity=".28"/>`+
@@ -315,7 +322,7 @@
    const n=a=>JoelBindings.keyNames(a).join(' or ')||'Not set';
    return [['Pause',n('pause')],['Jump / double jump',n('jump')],['Spin / hover',n('spin')],['Pulse charge',n('pulse')==='Not set'?'Not set':'Hold '+n('pulse')],
      ['Crouch / slide / dive',n('dive')],['Sprint / dash',n('dash')],['Interact',n('use')],['Move',moveNames().replace(/ \/ /g,' or ')],
-     ['Look','Move mouse'],['Turn camera left',n('turn')],['Restart area',n('restart')]];
+     ['Look','Move mouse'],['Ability wheel',n('wheel')==='Not set'?'Not set':'Hold '+n('wheel')+' + mouse'],['Restart area',n('restart')]];
  }
  function customSheet(tall){
    const cols=tall?2:4,x0=tall?12:32,y0=tall?172:308,cw=tall?192:290,step=tall?31:48,size=tall?12.5:17.5;
@@ -331,9 +338,10 @@
    const u=50,x0=32,y0=106,K=x=>x0+x*u,R=y=>y0+y*u,edge=u*.09,by=R(5)+24,A=tones.act,cy=412;
    // Lines travel through the gaps between keys, never across another legend.
    let out=leader([[K(.5),64],[K(.5),R(0)+edge]],A)+caption(K(0),30,'start','Pause','Esc')+
-     leader([[K(3),64],[K(3),R(1)+edge]],tones.move)+caption(K(2),30,'start','Move','W A S D or arrow keys')+
-     leader([[K(6.7),64],[K(6.7),75],[K(4),75],[K(4),R(1)+edge]],A)+caption(K(6.4),30,'start','Interact','E')+
-     leader([[K(9.2),64],[K(9.2),86],[K(5),86],[K(5),R(1)],[K(5.5),R(1)],[K(5.5),R(2)+edge]],A)+caption(K(8.9),30,'start','Spin / hover','F or left click')+
+     leader([[K(2),64],[K(2),R(1)+edge]],A)+caption(K(1.55),30,'start','Ability wheel','Hold Q + mouse')+
+     leader([[K(5.4),64],[K(5.4),71],[K(3),71],[K(3),R(1)+edge]],tones.move)+caption(K(5.4),30,'middle','Move','WASD / arrows')+
+     leader([[K(7.6),64],[K(7.6),82],[K(4),82],[K(4),R(1)+edge]],A)+caption(K(7.1),30,'start','Interact','E')+
+     leader([[K(10),64],[K(10),94],[K(5),94],[K(5),R(1)],[K(5.5),R(1)],[K(5.5),R(2)+edge]],A)+caption(K(9.6),30,'start','Spin / hover','F or left click')+
      leader([[K(.625),cy-20],[K(.625),R(5)-edge*1.8]],A)+caption(K(0),cy,'start','Crouch / slide / dive','Ctrl')+
      leader([[K(5.4),cy-20],[K(5.4),by-6],[K(1.25),by-6],[K(1.25),R(4)-edge*1.8]],A)+caption(K(5.1),cy,'start','Sprint / dash','Shift')+
      leader([[K(9.2),cy-20],[K(9.2),R(5)-edge*1.8]],A)+caption(K(8.9),cy,'start','Jump / double jump','Space');
@@ -347,8 +355,9 @@
    if(!JoelBindings.isDefaultKeys())return customSheet(true);
    const u=25,x0=12.5,y0=72,K=x=>x0+x*u,R=y=>y0+y*u,e=2.5,A=tones.act,S=true,cy=238;
    let out=leader([[K(.5),38],[K(.5),R(0)+e]],A,S)+caption(8,18,'start','Pause','Esc',S)+
-     leader([[K(3),38],[K(3),R(1)+e]],tones.move,S)+caption(74,18,'start','Move','WASD / arrows',S)+
-     leader([[204,38],[204,47],[K(4),47],[K(4),R(1)+e]],A,S)+caption(190,18,'start','Interact','E',S)+
+     leader([[K(2),38],[K(2),R(1)+e]],A,S)+caption(58,18,'start','Ability wheel','Hold Q + mouse',S)+
+     leader([[172,38],[172,43],[K(3),43],[K(3),R(1)+e]],tones.move,S)+caption(164,18,'start','Move','WASD',S)+
+     leader([[231,38],[231,52],[K(4),52],[K(4),R(1)+e]],A,S)+caption(218,18,'start','Interact','E',S)+
      leader([[306,38],[306,57],[K(5),57],[K(5),R(1)],[K(5.5),R(1)],[K(5.5),R(2)+e]],A,S)+caption(286,18,'start','Spin / hover','F or left click',S)+
      leader([[K(.625),cy-14],[K(.625),R(5)-5]],A,S)+caption(8,cy,'start','Crouch / slide / dive','Ctrl',S)+
      leader([[200,cy-14],[200,R(5)+13],[K(1.25),R(5)+13],[K(1.25),R(4)-5]],A,S)+caption(188,cy,'start','Sprint / dash','Shift',S)+
@@ -369,6 +378,7 @@
      `<svg x="13" y="13" width="614" height="274" viewBox="13 13 614 274"><rect x="13" y="13" width="614" height="274" rx="30" fill="${url('screen')}"/><clipPath id="${uid}-scr"><rect x="13" y="13" width="614" height="274" rx="30"/></clipPath><g clip-path="url(#${uid}-scr)"><circle cx="398" cy="72" r="26" fill="#fff4cf"/><path d="M0 190 L92 120 168 168 262 98 372 178 470 128 640 196 V300 H0Z" fill="#5fb0b4"/><path d="M0 232 Q160 176 330 220 T640 206 V300 H0Z" fill="#2b7f8a"/></g></svg>`+
      rect(20,112,8,76,4,'#0b1922','none',0)+
      circ(...T.stick,49,'#0a3559b0','#fff',3)+circ(...T.stick,40,'none','#ffffff40',6)+circ(T.stick[0],T.stick[1]+3,23,'#1278a9','none',0)+circ(...T.stick,23,url('cr'),'#fff',1.5)+
+     circ(a,131,19,'#103c67','#ff972d',3)+circ(a,131,11,'none','#fff',5,'stroke-dasharray="14 3"')+circ(a,131,4,'#ff972d')+
      knob(a,r1,'Use','#103c67')+knob(b,r1,'Dive','#103c67')+knob(c,r1,'Dash','#103c67')+knob(a,r2,'Pulse','#103c67')+knob(b,r2,'Spin','#007597')+knob(c,r2,'Jump','#ffbc21','#18365a')+
      circ(...T.pause,17,'#113c63','#fff',2.6)+path(`M${T.pause[0]-4} ${T.pause[1]-6} v12 M${T.pause[0]+4} ${T.pause[1]-6} v12`,'none','#fff',3.4)+
      rect(182,122,212,62,31,'#0b3040d9','#fff',2)+path('M203 153 h-9 m4 -5 l-5 5 5 5 M373 153 h9 m-4 -5 l5 5 -5 5','none','#8ee6ee',2.6)+text(288,150,'Swipe to look',17,'#fff','middle',850)+text(288,169,'anywhere on screen',12.5,'#c9e8ec','middle',650);
@@ -376,7 +386,8 @@
  function touchWide(){
    const s=1,ox=272,oy=70,X=x=>ox+x*s,Y=y=>oy+y*s,A=tones.act,[a,b,c]=T.cols,[r1,r2]=T.rows,r=T.r+1;
    const out=leader([[240,Y(217)],[X(T.stick[0]-49),Y(217)]],tones.move)+caption(232,Y(214),'end','Move','Left joystick')+
-     leader([[X(a),20],[X(a),Y(r1-r)]],A)+caption(X(a)-11,31,'end','Interact','Use')+
+     leader([[X(a),20],[X(a),Y(111)]],A)+caption(X(a)-11,31,'end','Ability wheel','Drag, release')+
+     leader([[X(a-149),20],[X(a-149),Y(66)],[X(a-42),Y(66)],[X(a-42),Y(r1)],[X(a-r),Y(r1)]],A)+caption(X(a-160),31,'end','Interact','Use')+
      leader([[X(b),20],[X(b),Y(r1-r)]],A)+caption(X(b)+11,31,'start','Crouch / slide / dive','Dive')+
      leader([[944,Y(46)],[X(T.pause[0]+18),Y(46)]],A)+caption(952,Y(43),'start','Pause','Pause button')+
      leader([[944,Y(r1)],[X(c+r),Y(r1)]],A)+caption(952,Y(r1-3),'start','Sprint / dash','Dash')+
@@ -389,7 +400,8 @@
    const s=.605,ox=6,oy=112,X=x=>ox+x*s,Y=y=>oy+y*s,A=tones.act,[a,b,c]=T.cols,[r1,r2]=T.rows,r=T.r+1,S=true;
    const up=(x,row,y,t,n)=>leader([[X(x),6+row*34],[X(x),Y(y)]],A,S)+caption(X(x)-6,17+row*34,'end',t,n,S);
    const down=(row,pts,t,n)=>leader([[X(pts[0][0]),335+row*32],...pts.map(([x,y])=>[X(x),Y(y)])],A,S)+caption(X(pts[0][0])-6,322+row*32,'end',t,n,S);
-   const out=up(T.pause[0],0,T.pause[1]-18,'Pause','Pause button')+up(b,1,r1-r,'Crouch / slide / dive','Dive')+up(a,2,r1-r,'Interact','Use')+
+   const out=up(T.pause[0],0,T.pause[1]-18,'Pause','Pause button')+up(b,1,r1-r,'Crouch / slide / dive','Dive')+up(a,2,111,'Ability wheel','Drag, release')+
+     leader([[X(214),74],[X(214),Y(70)],[X(a-42),Y(70)],[X(a-42),Y(r1)],[X(a-r),Y(r1)]],A,S)+caption(X(214)-6,85,'end','Interact','Use',S)+
      down(0,[[a,r2+r]],'Pulse charge','Hold, release')+down(1,[[b,r2+r]],'Spin / hover','Spin')+down(2,[[c,r2+r]],'Jump / double jump','Jump')+down(3,[[608,r2+r],[608,r1],[c+r,r1]],'Sprint / dash','Dash')+
      leader([[X(88),335],[X(88),Y(217+50)]],tones.move,S)+caption(X(88)+6,322,'start','Move','Left joystick',S);
    return sheet('diagram-tall',400,446,'Touch controls diagram',place(s,ox,oy,phoneArt())+out);

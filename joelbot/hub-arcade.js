@@ -1,10 +1,10 @@
-import {serviceHoist,installClub} from './club-room.js?v=0.1390.0-dev';
+import {serviceHoist,installClub} from './club-room.js?v=0.1517.0-dev&npc=1';
 import * as T from './vendor/three.module.min.js';
-import {group,box,part,bake} from './models.js?v=0.1314.0-dev';
+import {group,box,part,bake} from './models.js?v=0.1560.0-dev';
 
 // The shop display is the shutter. Its bottom rail lifts with the collider.
 // The closed display occludes all of the interior, including the lit floor.
-export function arcadeView(parent,room,y){
+export function arcadeView(parent,room,y,contact){
   const {site,throat}=room,root=group(parent,site.x,y,site.z);
   root.rotation.y=site.angle;root.name='Souvenirs service bay';
   const leaf=group(root,0,0,-5.95);
@@ -54,13 +54,13 @@ export function arcadeView(parent,room,y){
       // matrix traversals in the ordinary park even after a visit.
       hall.visible=s.buried;
       if(s.inside&&!perform){
-        build??=installClub(hall,s);
+        build??=installClub(hall,s,contact);
         do{
           const next=build.next();
           if(next.done){perform=next.value;build=null}
         }while(s.buried&&!perform);
       }
-      if(hall.visible)perform(eye,player);
+      if(hall.visible)perform(eye,player,time);
       if(!lift&&car.parent){root.remove(car,hall,inside.mesh)}
       else if(lift&&!car.parent)root.add(car,hall,inside.mesh);
     }

@@ -88,8 +88,12 @@ function spareFleet(d,reachCandidates){
       }
       limit=b.x+1.78;
       b.inside=b.x<=belt.hood;
-      opening=Math.max(opening,Math.min(1,(belt.hood+2.65-b.x)/1.5));
-      if(b.x>belt.hood-1.18)continue;
+      // Lower the shutter over the final .52 of travel, clearing the
+      // grips and trailing tube before the hull leaves its pickup slot.
+      const remaining=b.x-(belt.hood-1.18);
+      const u=Math.max(0,Math.min(1,remaining/.52));
+      opening=Math.max(opening,Math.min(u*u*(3-2*u),(belt.hood+2.65-b.x)/1.5));
+      if(remaining>0)continue;
       // Detach the slot, not just its visibility. The same object can then
       // leave a top tray with a rider without waking a second spare.
       boats[firstPalm+b.i]={zone:palm,i:b.i,mounted:false,parked:false};
@@ -101,6 +105,28 @@ function spareFleet(d,reachCandidates){
   }
   let rider=null,exiting=false;
   function reset(){rider=null;exiting=false;for(const b of boats)b.mounted=b.parked=false;C.restoreRing?.()}
+  // The side rail bears weight even when the hood blocks the pickup.
+  // Resolve the pose used for both reaching and drawing, leaving the
+  // conveyor's ground datum and the separate end-on approach intact.
+  function supportRail(b,q){
+    const belt=d.palm.queue.belt;
+    if(q.x>belt.start||q.x<=belt.hood||Math.abs(b.y+.06-belt.height)>.16)return;
+    // runoutReturn: cap and wear plates span 1.02..1.15, up to .0905
+    // above the drums. The dry lower tube rests .06 above the pose.
+    const side=q.z-belt.z,offset=Math.abs(side)-1.085,arm=Math.abs(offset)-.065;
+    const radius=.73*d.palm.ringScale(b.kid);
+    // As the rounded .20 section leaves the rail, let it settle onto
+    // the nearer surface. The tangent parabola bounds the circular arc.
+    const cap=.091-Math.max(0,arm-radius)**2/.4;
+    const rise=cap+(offset>0 ? .14 : 0); // paving is .14 below the drums
+    if(rise<=0)return;
+    // Rock across the cap from paving to drums. Blend through level
+    // while the centre passes over it, independent of handle heading.
+    const lean=Math.max(-1,Math.min(1,offset/.32))*rise/(radius+Math.abs(offset))*
+      Math.max(0,1-b.settle/.23);
+    q.pitch=Math.sign(side)*Math.atan(lean);
+    q.y=Math.max(q.y,belt.height-.06+cap-arm*Math.abs(lean));
+  }
   function position(b,t,p,dist){
     if(!b.parked&&!b.mounted){
       const q=b.zone.at(b.i,t,p,dist);
@@ -117,12 +143,12 @@ function spareFleet(d,reachCandidates){
       const bob=free?.025*Math.sin(t*3+b.i):0;
       const sway=free&&b.x<d.pools.runout.rim-1&&b.x>d.pools.runout.lip+1?.09*Math.sin(t*1.2+b.i):0;
       const q={x:b.x+b.dx*b.drift+sway,y:y+b.settle+bob,z:b.z+b.dz*b.drift,face:b.face};
-      if(b.lip){
+      if(b.lip?.dx){
         const e=b.lip,u=Math.min(1,e.age/.78),rest=1-u*u*(3-2*u);
         const rock=rest*Math.max(0,1-b.settle/.23)*(b.dx||b.dz?1-b.drift:1);
         q.y+=.105*rock;
         q.pitch=e.tilt*e.dz*rock;q.bank=-e.tilt*e.dx*rock;
-      }
+      }else if(b.parked&&!b.afloat)supportRail(b,q);
       return q;
     }
     return {x:b.x,y:y+crest*b.seat,z:b.z,face:b.face};

@@ -1,15 +1,16 @@
-import {tightStaticFrustum} from './works-occlusion.js?v=0.1372.0-dev';
-import {compactSettledTerrain} from './exact-static-index.js?v=0.1292.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1494.0-dev';
+import {compactSettledTerrain} from './exact-static-index.js?v=0.1560.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {cradleBounds,makeBlockedRay} from './cradle-bounds.js?v=0.891.0-dev';
-import {tuckGapEnd} from './wheel-east-rock.js?v=0.1314.0-dev';
+import {tuckGapEnd} from './wheel-east-rock.js?v=0.1513.0-dev';
 import {carveEastPipe} from './east-pipe-rock.js?v=0.919.0-dev';
 import {carveEastWall} from './east-wall-rock.js?v=0.924.0-dev';
-import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.1199.0-dev';
+import {openOutletRock,outletFaces} from './gap-outlet-collar.js?v=0.1517.0-dev';
+import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from './spatial-batch.js?v=0.1494.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
-import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1314.0-dev';
+import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
 
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
@@ -200,6 +201,8 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         if(!seatWest())return;
         if(!baked){tuckGapEnd(g);carveEastPipe(g)}
         if(!final)carveEastWall(g);
+        // Real openings for the Canopy and Filter Works pipes, with the stone dressed flat behind their wall rings.
+        {const {canopy,works}=outletFaces(d.feed);openOutletRock(g,[canopy,works],32.04)}
         live.add(outcrop);
         if(final&&position.count===24078&&g.index?.count===119064&&!position.version)
           void staticSpatialBatchSliced(outcrop,32,"WestOutcrop cells").then(root=>compactSettledTerrain(outcrop,root));

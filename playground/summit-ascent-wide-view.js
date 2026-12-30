@@ -1,19 +1,20 @@
 // Effects and fixtures for the wide-terrace Warden ascent (?summitlayout=wide only). Reads summit-ascent-wide.js, never
 // changes it. summit-ascent-view.js still draws ?summitlayout=ascent.
-import {upperWorks} from './summit-upper-view.js?v=0.1390.0-dev';
-import {railCannon,baffle} from './summit-rail-view.js?v=0.1370.0-dev';
+import {wrappedBeam} from './summit-climb-wide-view.js?v=0.1560.0-dev';
+import {upperWorks} from './summit-upper-view.js?v=0.1513.0-dev';
+import {railCannon,baffle} from './summit-rail-view.js?v=0.1513.0-dev';
 import {createCannon} from './summit-cannon-art.js?v=0.1338.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {roofBottles,contactor,shoulderValves,tieRods,lockingDogs,seizedCoupling,reliefValve,sightBubbles,bubblesPerPane} from './summit-rooftop-fixtures.js?v=0.1376.0-dev';
-import {summitRooftopView,roomImpulse} from './summit-rooftop-view.js?v=0.1317.0-dev';
-import {group,part,ball,box,rod,ring,bake} from './models.js?v=0.1314.0-dev';
-import {summitFinaleView} from './summit-finale-wide-view.js?v=0.1370.0-dev';
+import {roofBottles,contactor,shoulderValves,tieRods,lockingDogs,seizedCoupling,reliefValve,sightBubbles,bubblesPerPane} from './summit-rooftop-fixtures.js?v=0.1513.0-dev';
+import {summitRooftopView,roomImpulse} from './summit-rooftop-view.js?v=0.1513.0-dev';
+import {group,part,ball,box,rod,ring,bake} from './models.js?v=0.1560.0-dev';
+import {summitFinaleView} from './summit-finale-wide-view.js?v=0.1513.0-dev';
 import {summitVault} from './summit-vault-wide.js?v=0.1290.0-dev';
-import {summitEscapeView} from './summit-escape-wide-view.js?v=0.1370.0-dev';
-import {createWardenRig} from './summit-warden-rig.js?v=0.1376.0-dev';
-import {loadBreakerBox} from './shared-breaker.js?v=0.793.0-dev';
-import {breakerDrop,fitBreaker} from './control-kit.js?v=0.1246.0-dev';
-import {summitPortDamage} from './summit-finale-arena-damage.js?v=0.1317.0-dev';
+import {summitEscapeView} from './summit-escape-wide-view.js?v=0.1441.0-dev';
+import {createWardenRig} from './summit-warden-rig.js?v=0.1513.0-dev';
+import {loadBreakerBox} from './shared-breaker.js?v=0.1513.0-dev';
+import {breakerDrop,fitBreaker} from './control-kit.js?v=0.1513.0-dev';
+import {summitPortDamage} from './summit-finale-arena-damage.js?v=0.1513.0-dev';
 
 const navy=0x163854,gold=0xffb52d,steel=0x456f89,orange=0xff7a1f,cream=0xf3ecdc;
 const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -389,9 +390,7 @@ export function summitAscentView(scene,w){
         const bar=group(wall,edge?side*(G.w/2+.08):side*G.w/4,.86,z);
         if(edge)bar.rotation.y=Math.PI/2;
         const len=edge?G.d:G.w/2;
-        box(bar,navy,0,0,0,len,.3,.12);
-        const n=Math.round(len/.65);
-        for(let k=0;k<n;k++)box(bar,gold,(k+.5-n/2)*len/n,0,0,.32,.3,.14).rotation.z=-.3;
+        wrappedBeam(bar,len,.3,.12,0,0,Math.round(len/1.05));
         bake(bar);
       }
     }
@@ -544,32 +543,34 @@ export function summitAscentView(scene,w){
     box(target,spotMat,k*.76,0,0,.58,.12,.02);
     box(target,spotMat,0,k*.76,0,.12,.58,.02);
   }
-  // The uncharged sight ends at cover. Light scattered in a water-filled
-  // tube is visible from the back, without continuing the ray to the player.
-  const muzzle=root.getObjectByName('Summit swivel cannon').getObjectByName('Muzzle');
+  // The uncharged sight dies on the muzzle side of cover. Never paint
+  // the back of a pressure glass as if the shot could reach the runner.
+  const swivel=root.getObjectByName('Summit swivel cannon'),muzzle=swivel.getObjectByName('Muzzle');
+  const fadeSwivel=portCutaway(swivel);
   const bore=new T.CylinderGeometry(1,1,1,12,1,true),origin=new T.Vector3(),axis=new T.Vector3();
-  const sightLine=new T.Mesh(bore,glow(0xff3045,.72)),rim=new T.Mesh(bore,glow(0xff3426));
+  const sightLine=new T.Mesh(bore,glow(0xff9912,.97)),rim=new T.Mesh(bore,glow(0xff3426));
   rim.material.side=T.BackSide;
-  const dot=new T.Mesh(new T.SphereGeometry(.116,12,8),glow(0xff4228));
-  // A soft patch wrapped over the crown, centred on the entry section.
-  const patch=new T.CylinderGeometry(1,1,1,20,8,true,-1.64,3.28),rgba=[];
-  for(let i=0;i<patch.attributes.uv.count;i++){
-    const u=patch.attributes.uv.getX(i)-.5,v=patch.attributes.uv.getY(i)-.5;
-    rgba.push(1,1,1,1-T.MathUtils.smoothstep(Math.hypot(u,v),.13,.5));
+  // Open tube, from the first surface (+Y) back to the muzzle. Let the
+  // last stretch break up and spread out, with no bright cap or decal.
+  const falloff=[[1,4,0],[.979,2.1,.29],[.95,1.3,.05],[.91,1,.67],[.78,1,.93],[0,1,1]];
+  const sides=10,diffuser=new T.CylinderGeometry(1,1,1,sides,falloff.length-1,true),rgba=[];
+  const pos=diffuser.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const [u,r,a]=falloff[Math.floor(i/(sides+1))];
+    pos.setXYZ(i,pos.getX(i)*r,u-.5,pos.getZ(i)*r);
+    rgba.push(1,1,1,a);
   }
-  patch.setAttribute('color',new T.Float32BufferAttribute(rgba,4));
-  const scatter=new T.Mesh(patch,new T.MeshBasicMaterial({color:0xff2535,vertexColors:true,transparent:true,depthWrite:false}));
-  scatter.rotation.x=-Math.PI/2;scatter.renderOrder=1;
-  root.add(sightLine,dot,scatter,rim);
+  diffuser.setAttribute('color',new T.Float32BufferAttribute(rgba,4));
+  const search=new T.Mesh(diffuser,new T.MeshBasicMaterial({color:0xc14146,vertexColors:true,transparent:true,depthWrite:false}));
+  root.add(sightLine,search,rim);
   function swivelSight(){
-    sightLine.visible=dot.visible=scatter.visible=rim.visible=false;
+    sightLine.visible=search.visible=rim.visible=false;
     const {aim,preview,mode}=k3;
     if(aim&&!preview?.blocked){
       // Keep the exact frozen bore, even as the player leaves it.
       const m=k3.muzzle,end=preview?.joint?preview:aim,locked=mode!=='tell';
       span(sightLine,[m.x,m.y,m.z],[end.x,end.y,end.z],locked?.047:.041);
       sightLine.material.color.setHex(locked?0xffffff:0xff9912);
-      sightLine.material.opacity=.97;
       if(locked)span(rim,[m.x,m.y,m.z],[end.x,end.y,end.z],.083);
       return;
     }
@@ -577,16 +578,8 @@ export function summitAscentView(scene,w){
     muzzle.getWorldPosition(origin);origin.x-=O;muzzle.getWorldDirection(axis);
     const h=w.swivelSearch(viewer,origin,axis);
     if(!h)return;
-    span(sightLine,[origin.x,origin.y,origin.z],[h.x,h.y,h.z],.025);
-    sightLine.material.color.setHex(0xff3045);sightLine.material.opacity=.68;
-    dot.visible=true;dot.position.copy(h);
-    const j=h.joint;
-    if(j){
-      scatter.visible=true;
-      scatter.position.set(j.x,j.y,T.MathUtils.clamp(h.z,j.z-j.half+.28,j.z+j.half-.28));
-      scatter.scale.set(j.r+.022,.56,j.r+.022);
-      scatter.material.opacity=.84+.15*Math.sin(time*7);
-    }
+    span(search,[origin.x,origin.y,origin.z],[h.x,h.y,h.z],.029);
+    search.material.opacity=reducedMotion?.matches ? .46 : .46+.13*Math.sin(time*19)+.08*Math.sin(time*31);
   }
   const rooftop=summitRooftopView(root,w);
   const buoySkin=rollingBuoyGeometry();
@@ -1455,12 +1448,33 @@ export function summitAscentView(scene,w){
   });
   const full=orbOf(rig.sockets.hand),falls=Array.from({length:4},()=>({ball:orbOf(root),tail:fallStream()}));
   const downpour=downpourView(root,flow,w.rain);
+  // Keep the impact boundary on the deck except where it crosses a supply.
+  // The arched glass rises to .282 during lock. Drape the rim over its crown
+  // and the narrower pipe, keeping the fill below the glass and the XZ radius fixed.
+  const runs=w.boss.supplies.map(q=>({q,s:Math.sin(q.a),c:Math.cos(q.a)}));
+  function fitRainRim(rim,at){
+    const p=rim.attributes.position;
+    for(let i=0;i<p.count;i++){
+      // RingGeometry is rotated -90 degrees around X.
+      const x=at.x+p.getX(i)-w.boss.x,z=at.z-p.getY(i)-w.boss.z;
+      let lift=0;
+      for(const {q,s,c} of runs){
+        const along=x*s+z*c,across=Math.abs(x*c-z*s);
+        const pipeGap=Math.max(across-.44,foot-along,along-q.in);
+        const paneGap=Math.max(across-q.w/2,Math.abs(along-q.far)-q.l/2);
+        lift=Math.max(lift,.11*(1-ease(pipeGap,0,.72)),.21*(1-ease(paneGap,.08,.86)));
+      }
+      p.setZ(i,lift);
+    }
+    p.needsUpdate=true;
+  }
   const wide=w.rain.blast,landing=Array.from({length:4},()=>{
     const g=group(root),mat=glow(0xffa21c,.95),fillMat=glow(0xff3829,.2),q=(geo,m)=>{const o=new T.Mesh(geo,m);o.rotation.x=-Math.PI/2;g.add(o);return o};
-    q(new T.RingGeometry(wide-.18,wide,48),mat);q(new T.CircleGeometry(wide-.18,40),fillMat);// A single instanced draw per active downpour.
+    const rim=new T.RingGeometry(wide-.18,wide,48);
+    q(rim,mat);q(new T.CircleGeometry(wide-.18,40),fillMat);
     const rain=new T.InstancedMesh(new T.BoxGeometry(.046,1,.046),foam,14);
     rain.frustumCulled=false;g.add(rain);
-    g.visible=false;return {g,mat,fillMat,rain};
+    g.visible=false;return {g,mat,fillMat,rain,rim};
   });
   let pulled=0,draw=.18;
   // Flush vault hatches inside the new safety screen. Same warning lamps.
@@ -1690,9 +1704,10 @@ export function summitAscentView(scene,w){
     });
     downpour(descending,b.y);
     const due=w.strikes.filter(q=>!q.landed);
-    landing.forEach(({g,mat:m,fillMat,rain},i)=>{
+    landing.forEach(({g,mat:m,fillMat,rain,rim},i)=>{
       const q=due[i],k=q??(i===due.length?w.target:null);g.visible=!!k;if(!k)return;
       const at=q?q.land:k,near=q&&q.t>R.rise,set=!!q||k.set;
+      if(g.position.x!==at.x||g.position.z!==at.z)fitRainRim(rim,at);
       g.position.set(at.x,b.y+.1+i*.004,at.z);
       m.color.setHex(near&&blink?0xffcbc0:set?0xff3325:0xff7254);
       fillMat.opacity=near?.49:set?.34:.2;
@@ -2053,6 +2068,8 @@ export function summitAscentView(scene,w){
     // Photo flight skips cinemaCamera. Keep the entry shoes on the same
     // rupture frame as the flying parts whichever lens is in use.
     const cameraSide=rooftop(eye,p,follow&&!w.cinematic.active);
+    const spent=follow&&k3.open&&!w.rooftop.arrived&&p.y>Y3-.5&&p.y<k3.pedestal.h+.6;
+    fadeSwivel(spent?.06+.94*ease(portClearance(eye,p,O,Y3,k3.pedestal,false,true),0,portFeather):1);
     const clearGuns=follow&&w.rooftop.arrived&&!w.cleared&&p.y>topY-1;
     for(const v of portViews)v.cut(eye,p,clearGuns);
     // Only dissolve the splash rail if looking back out over it with
@@ -2087,6 +2104,9 @@ export function summitAscentView(scene,w){
     ...w.joints.flatMap(j=>[j.body,...j.ends])];
   const upperCabinet=[root.getObjectByName('Gantry breaker')],galleries=[root.getObjectByName('Pressure galleries'),
     ...w.joints.map(j=>root.getObjectByName('Pressure glass '+(j.id+1)))];
+  const footParts=[...upperCabinet,galleries[0],...w.joints.map(j=>root.getObjectByName('Pressure bank '+j.id)?.parent)];
+  const swivelPost=[k3.pedestal];
+  let approach=0,autoFlight=0;
   let upperForeground=null,riverBlend=0,riverReset,riverTilt=0;
   // The rotating wheel, projecting handle, cabinet and needle all share
   // this mount. The pipe, stair bars and gun are separate assemblies.
@@ -2095,7 +2115,7 @@ export function summitAscentView(scene,w){
   // clearArm sweeps from the pivot, even for a panel with a visual
   // cutaway. Raise that probe before contact, leaving the actual look
   // target at the player. Keep all solids in the sweep, including stairs.
-  function clearForeground(p,aim,eye,blocks){
+  function clearForeground(p,aim,eye,blocks,weight=1){
     let lift=0;
     for(const b of blocks){
       if(b.broken||aim.y>=b.h+.32)continue;
@@ -2103,6 +2123,7 @@ export function summitAscentView(scene,w){
       const near=1-ease(Math.hypot(dx,dz),2.6,7);
       lift=Math.max(lift,near*(b.h+.32-aim.y));
     }
+    lift*=weight;
     aim.y+=lift;
     eye.y+=Math.min(1.28,lift*.58);
   }
@@ -2225,7 +2246,7 @@ export function summitAscentView(scene,w){
     combat=guard;
     overhead=shoulder=0;
     viewer=p;
-    pocket=ridgeTilt=gallery=riverTilt=climb=sight=0;upperForeground=valveForeground=null;
+    pocket=ridgeTilt=gallery=riverTilt=climb=sight=approach=0;upperForeground=valveForeground=null;
     if(!river)riverBlend=0;
     const x=p.x-O,z=p.z,level=w.boss.y;
     if(!w.d.active||x< -43||x>26||x> -12&&z> -90||z> -70||z< -176)return;
@@ -2258,7 +2279,11 @@ export function summitAscentView(scene,w){
     }
     const first=ease(p.y,Y1-1,Y1)*(1-ease(z,-92,-88))*ease(z,-111,-107);
     const third=ease(p.y,Y3-1,Y3)*(1-ease(z,-134,-130))*ease(z,-155,-150);
-    const roof=ease(p.y,level-1,level)*(1-ease(z,-155,-151));
+    // Use progress along F4 here. A height-only blend on the final
+    // metre used to apply much of the rail lift in a single tread.
+    const crest=k3.open&&!w.rooftop.arrived&&Math.abs(p.x-lastStair.x)<lastStair.w/2+.3;
+    const roof=crest?ease(p.y,level-4,level-2.6)*(1-ease(z,lastStair.z1,lastStair.z1+3.5)):
+      ease(p.y,level-1,level)*(1-ease(z,-155,-151));
     const rail=roof*(1-ease(Math.min(x+41.4,-13.2-x,-154.8-z,z+174.3),1,5));
     // Lift the pivot itself clear of the short cover. Ease off when
     // deliberately looking skyward, or when already looking down.
@@ -2302,6 +2327,27 @@ export function summitAscentView(scene,w){
       const box=k3.breaker.body,middle=w.gantry[2];
       if(Math.hypot(p.x-box.x,z-box.z)<5.5)upperForeground=upperCabinet;
       else if(p.x>middle.x-middle.w/2-5.5||Math.abs(p.x-w.gantry[0].x)<w.gantry[0].w/2+5.5)upperForeground=galleries;
+    }
+    // The spent swivel stands directly behind the walk from the button.
+    // Clear its top with the probe before the normal padded arm test.
+    // Look and steering remain on the player's orbit.
+    if(k3.open&&!w.rooftop.arrived&&follow?.health&&!follow.death&&!follow.finale){
+      const f=lastStair,side=Math.abs(p.x-f.x);
+      const near=ease(p.y,Y3-.5,Y3)*ease(z,f.z1,f.z1+4)*(1-ease(z,f.z0+3,f.z0+7))*(1-ease(side,6,9));
+      if(near){
+        const reveal=ease(k3.openT,0,.8);
+        const auto=follow.wardenManual?0:1;
+        autoFlight+=(auto-autoFlight)*(1-Math.exp(-Math.min(.05,follow.elapsed)*8));
+        approach=near*reveal*autoFlight*free*ease(eye.z-z,1,5);
+        if(p.y<k3.pedestal.h+.6){
+          clearForeground(p,aim,eye,swivelPost,near*ease(k3.openT,0,.35));
+          upperForeground=footParts;
+        }
+        eye.y+=1.42*approach;
+        // The shortest slider setting otherwise aims almost straight down.
+        const widen=approach*Math.max(0,6.35/follow.cameraDistance-1);
+        eye.x+=(eye.x-p.x)*widen;eye.z+=(eye.z-p.z)*widen;
+      }
     }
     const swim=ease(p.y,31,33)*(1-ease(p.y,34,36.5))*ease(z,-135,-132)*(1-ease(z,-112,-111));
     if(river){
@@ -2385,6 +2431,7 @@ export function summitAscentView(scene,w){
     const level=1-ease(Math.abs(pitch-.14),.09,.4);
     if(gallery)camera.rotateX(-.085*gallery*level);
     if(climb)camera.rotateX(-.062*climb);
+    if(approach)camera.rotateX(.095*approach*level);
     if(sight){
       // Give the swivel a little left margin as the existing bearing
       // brings it in. Never turn the orbit or change the movement basis.
@@ -2403,7 +2450,8 @@ export function summitAscentView(scene,w){
       const toe=ease(p.z,-155,-150)*(1-ease(p.z,-142,-137))*ease(p.y,Y3-.35,Y3);
       const above=ease(p.y,Y3+.2,Y3+3.48)*ease(p.x-O,-15,-11);
       const corner=1-ease(Math.hypot(p.x-stairEast,p.z-lastStair.z0),1.5,5);
-      camera.rotateX((.183-.09*corner)*level*toe*(1-above)*ease(w.clock-(k3.releaseAt??w.clock),0,.62));
+      // Crossfade the earlier flood reveal instead of stacking both tilts.
+      camera.rotateX((.183-.09*corner)*level*toe*(1-above)*(1-approach)*ease(w.clock-(k3.releaseAt??w.clock),0,.62));
     }
     if(pocket){
       // Keep the player's bearing and see back to the foot of the flight.
@@ -2540,7 +2588,7 @@ export function summitAscentView(scene,w){
         const q=flung.get(b.id),k=(1-b.t/.4)**2;g.position.x+=q.x*k;g.position.y+=q.y*k;g.position.z+=q.z*k;
       }else flung.delete(b.id);
       g.rotation.set(b.spin*b.dir.z,0,-b.spin*b.dir.x);if(spot.visible)spot.position.set(b.x,b.floor(b.z)+.06,b.z);
-      if(b.f===k2.flight&&b.run>0)for(const lead of [.96,1.81,2.66]){
+      if((b.f===k2.flight||b.f===lastStair)&&b.run>0)for(const lead of [.96,1.81,2.66]){
         if(b.run+lead>=b.length)break;
         const z=b.z+lead;
         mat.makeScale(.68,.8,.22).setPosition(b.x,b.floor(z)+.105,z);
@@ -2560,7 +2608,11 @@ export function summitAscentView(scene,w){
         const light=Math.max(0,1-7*Math.abs(s/l.length-head));
         mat.makeScale(.71,1,step*.48).setPosition(0,l.floor(z)-l.land.y,z-l.land.z);
         lane.setMatrixAt(lane.count,mat);
-        lane.setColorAt(lane.count++,reflection.setRGB(1,.047+.41*light,.012+.076*light));
+        // Deeper red against F4's amber nosings. Keep the moving glint
+        // and hand off to the rolling reflection at actual touchdown.
+        if(l.f===lastStair)reflection.setRGB(.68+.32*light,.009+.24*light,.015);
+        else reflection.setRGB(1,.047+.41*light,.012+.076*light);
+        lane.setColorAt(lane.count++,reflection);
       }
       lane.instanceMatrix.needsUpdate=true;
       if(lane.instanceColor)lane.instanceColor.needsUpdate=true;
@@ -2579,8 +2631,10 @@ export function summitAscentView(scene,w){
       else root.worldToLocal(rig.sockets.core.localToWorld(contactPoint.set(0,0,.74)));
     }
     const roof=w.rooftop.arrived,centre=w.returnTarget()===b.panels[1],contact=w.armContact(viewer);
+    const open=w.open(),near=open&&viewer&&Math.hypot(viewer.x-O-b.x,viewer.z-b.z)<b.reach&&viewer.y>b.y-.3&&viewer.y<b.y+4;
+    const ramFace=showValve(near);
     drawPanel(centre);
-    rig.update(dt,{ascent:true,roof,cinema:cs,coreHitAge,recoil,open:w.open(),yaw:b.yaw,lean:b.lean,mode:visualMode,windup:w.first.aim?.k??b.windup,hits:b.hits,total:b.total,flash:b.flash,time,arm:b.arm,contact,panels:b.panels,supplies:b.supplies,finale:b.finale,side:b.side??0,lit:centre,ready:w.cannons.every(c=>c.off)});
+    rig.update(dt,{ascent:true,roof,cinema:cs,coreHitAge,recoil,open,ramFace,yaw:b.yaw,lean:b.lean,mode:visualMode,windup:w.first.aim?.k??b.windup,hits:b.hits,total:b.total,flash:b.flash,time,arm:b.arm,contact,panels:b.panels,supplies:b.supplies,finale:b.finale,side:b.side??0,lit:centre,ready:w.cannons.every(c=>c.off)});
     for(const relief of reliefs)relief.update(dt);
     updatePorts(dt,blink);updateSupply(dt,b,blink);updateRoofPunch(dt,b);updateFinale(dt,b,blink);finaleScene.update(dt);
     // Grenades. In the hand it swells and blinks; from the hand it blends onto the rules' own path like the buoys do.
@@ -2673,6 +2727,21 @@ export function summitAscentView(scene,w){
     bolts.count=boltN;
     // The arm: spray off the fist as it drags, sparks along it where it broke, and a wrecked elbow ever after.
     const {e:el,h:fist}=b.arm,fx=b.x+fist.x,fy=b.y+fist.y,fz=b.z+fist.z,strong=b.arm.step===3;
+    // A sputter as the shutters seat, then a stronger spit when the
+    // nozzle drops west. Short, separate beads leave the moving muzzle.
+    // Only the live sweep below produces a continuous jet or floor wash.
+    if(!b.hits&&!b.arm.step&&rig.nozzle&&dt>0&&(b.mode==='rest'||b.mode==='reach')){
+      const low=b.mode==='reach',age=b.t-(low?.84:.54);
+      if(age>=0&&age<.42){
+        rig.nozzle.getWorldPosition(va);rig.nozzle.getWorldDirection(vb);
+        const rate=low?86:60;
+        for(let i=Math.max(0,Math.floor((age-dt)*rate)+1);i<=age*rate&&drops.length<120;i++){
+          const speed=(low?7.5:5.4)*(.78+.22*Math.cos(i*4)),a=i*2.4;
+          drops.push({x:va.x-O,y:va.y,z:va.z,vx:vb.x*speed+Math.sin(a)*.85,
+            vy:vb.y*speed+.72*Math.sin(3*a),vz:vb.z*speed+Math.cos(a)*.85,t:.4,s:1+.36*Math.cos(a)});
+        }
+      }
+    }
     updateWaterSweep(b,time);
     track.visible=(!b.hits||b.hits===3&&!b.finale.arm)&&['reach','sweep','turn','haul'].includes(b.mode);
     if(track.visible){
@@ -2700,7 +2769,7 @@ export function summitAscentView(scene,w){
     shudder=Math.max(0,shudder-dt*1.6);const bent=b.hits>0||b.mode==='stuck'||b.mode==='dazed';vulnerablePad.opacity=b.mode==='dazed'?(Math.sin(time*12)>.0?.94:.38):.06;vulnerablePad.color.setHex(b.mode==='dazed'&&Math.sin(time*12)>0?0xfff0a0:0xffb52d);
     collar.rotation.set(bent?-.16:0,0,(bent?.2:0)+Math.sin(time*70)*.14*shudder);collar.scale.set(bent?1.12:1,bent?.8:1,1);
     if(b.hits>0&&!w.cleared&&rig.joint&&station.visible&&Math.random()<dt*(b.flash>.1?60:5)){rig.joint.getWorldPosition(grip);spark(grip.x-O,grip.y,grip.z)}
-    const open=w.open();station.visible=w.sight!==false&&!cin.exploded&&!cin.done;bumper.visible=!cin.exploded&&!cin.done;
+    station.visible=w.sight!==false&&!cin.exploded&&!cin.done;bumper.visible=!cin.exploded&&!cin.done;
     showRam(b,contact);
     // The crushed buffer stays on its post. The light dies as the
     // impact drives the head down into the bent collar.
@@ -2708,8 +2777,6 @@ export function summitAscentView(scene,w){
     buffer.position.y=-.29*sunk;buffer.rotation.x=-.44*sunk;
     cap.position.y=.76-.15*sunk;padLamp.visible=!b.hits;
     railLens.visible=open;
-    const near=open&&viewer&&Math.hypot(viewer.x-O-b.x,viewer.z-b.z)<b.reach&&viewer.y>b.y-.3&&viewer.y<b.y+4;
-    showValve(near);
     if(open){
       railLens.material.opacity=guard.material.opacity*(near?1:.78+.2*Math.sin(time*10));
       railLens.material.color.setHex(near?0xfffbdc:gold);

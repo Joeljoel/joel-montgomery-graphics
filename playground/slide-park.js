@@ -1,5 +1,9 @@
 'use strict';
 // Coordinates are shared by the simulation, objective compass and scenery.
+function spinOffer(p,anchor,label){
+  if(anchor&&(Math.hypot(p.x-anchor.x,p.z-anchor.z)>=2.35||Math.abs(p.y-(anchor.y??p.y))>=2))return null;
+  return {action:'spin',anchor,label,ready:true};
+}
 function createSlidePark(customPath){
   const point=(x,z,y=0)=>({x:70+x,z,y});
   const deck={x:70,z:-34,w:32,d:80,h:0};
@@ -202,32 +206,35 @@ function createSlidePark(customPath){
       park.ride=.001;park.hop=park.lean=0;sound('skim');return true;
     }
   };
+  if(customPath)return park; // The legacy map supplies its own actions and compass.
+  // The practice scene reads slot 1 for its world arrow. It needs no copy.
   park.objective=p=>{
-    if(park.missing)return ['Connect the power cable first',outlet];
-    if(park.ascent)return ['Thrust lift · Going up!',null];
-    if(park.ride)return [park.ride>.56&&park.ride<park.gapEnd?
-      'Jump for the high coin or ride the rail':'Lean left or right for coins',null];
-    if(park.launch)return ['Ride the wave',null];
-    if(park.opened)return ['Slide online · Gate unlocked',null];
-    if(park.across)return ['Spin · Open the return gate',gate];
-    if(!park.pressed[0])return ['Jump + Ctrl · Slam the red switch',buttons[0]];
-    if(park.progress[0]<1)return ['Lowering battery…',battery];
-    if(park.transfer)return [park.transfer.kind==='insert'?'Plugging in…':park.transfer.kind==='place'?'Installing · E to take cable':park.transfer.kind==='grab'?'Picking up…':park.transfer.kind==='reel'?'Reeling in…':'Setting down…',null];
-    if(!park.installed)return park.carrying?[near(p,bank)<2.6?'E · Install battery':'Carry battery to bank · E to drop',bank]:['E · Pick up battery',battery];
-    if(!park.connected)return park.carrying==='plug'?
-      [park.notice?'Too short · Route behind the pumps':park.taut&&near(p,outlet)>=1.85?'Cable taut · E to set it down':(near(p,outlet)<1.85?'E · Plug in':'E · Set it down')+' · '+Math.max(0,park.slack).toFixed(1)+' m spare',outlet]:
-      park.cableCue(p)||[near(p,bank)<2.75?'E · Take cable':'Return to power bank for cable',bank];
-    if(!park.powered)return ['Spin · Switch on the slide',power];
-    if(!park.pressed[1])return ['Jump + Ctrl · Slam the lift switch',buttons[1]];
-    if(p.y>height-1)return ['Jump into the slide',mouth];
-    if(park.lowering||lift.h>=height)return ['Lift returning',stair];
-    if(park.aboard(p))return ['Spin to fire the thrusters',null];
-    return near(p,stair)>2.1?['Follow the right aisle to the lift',stair]:['Jump onto the lift',entrance];
+    if(park.missing)return [null,outlet];
+    if(park.ascent||park.ride||park.launch||park.opened)return [null,null];
+    if(park.across)return [null,gate];
+    if(!park.pressed[0])return [null,buttons[0]];
+    if(park.progress[0]<1)return [null,battery];
+    if(park.transfer)return [null,null];
+    if(!park.installed)return [null,park.carrying?bank:battery];
+    if(!park.connected){
+      const plug=park.plugAt();
+      return [null,park.ownsPlug()?outlet:plug&&!plug.rest?plug:bank];
+    }
+    if(!park.powered)return [null,power];
+    if(!park.pressed[1])return [null,buttons[1]];
+    if(p.y>height-1)return [null,mouth];
+    if(park.lowering||lift.h>=height)return [null,stair];
+    return [null,park.aboard(p)?null:near(p,stair)>2.1?stair:entrance];
   };
-  // Practice uses fixed circuit milestones, never the route-hint target.
-  const major=(label,anchor)=>({label,anchor});
-  const repair=major('Restore power to the slide',power);
-  const rideGoal=major('Ride the slide',mouth),unlock=major('Open the return gate',gate);
+  park.interaction=p=>{
+    if(park.missing||park.ascent||park.ride||park.launch||park.opened||park.transfer)return null;
+    if(park.across)return p.z<fence&&!park.carrying&&p.y<=1.75?spinOffer(p,gate,'Return gate'):null;
+    if(!park.pressed[0]||park.progress[0]<1)return null;
+    if(!park.installed)return park.batteryAction(p);
+    if(!park.connected)return park.cableAction(p,'Plug in','Take cable',true);
+    return !park.powered?spinOffer(p,power,'Slide switch'):null;
+  };
+  const repair={anchor:power},rideGoal={anchor:mouth},unlock={anchor:gate};
   park.majorObjective=()=>park.opened?null:park.across?unlock:park.powered?rideGoal:repair;
   return park;
 }
@@ -454,12 +461,23 @@ function attachSupply(park){
     const h=handoff(p);
     return h?100+h.r:r;
   };
-  // Prompt for a plug lying away from its reel; null at rest keeps each map's own wording.
-  park.cableCue=p=>{
+  // Interaction availability is determined by geometry, never by a caption.
+  const use=(anchor,label)=>({action:'use',anchor,label,ready:true});
+  park.batteryAction=p=>{
+    const low=Math.abs(p.y-floor)<.65;
+    if(park.carrying==='battery')return low&&near(p,bank)<2.6?use(bank,'Install battery'):null;
+    return !park.carrying&&near(p,battery)<1.96&&(park.land?Math.abs(p.y-battery.y)<.55:low)?use(battery,'Pick up battery'):null;
+  };
+  park.cableAction=(p,connect='Plug in the cable',takeLabel='Take the cable',allowDrop=false)=>{
+    if(park.ownsPlug()){
+      if(Math.abs(p.y-floor)<.65&&near(p,outlet)<1.85)return park.reaches?use(outlet,connect):null;
+      return allowDrop&&!park.taut?use(null,'Set it down'):null;
+    }
+    if(!park.canTake(p))return null;
     const end=park.plugAt();
-    if(!end||end.rest)return null;
-    if(near(p,end)<CABLE.pick&&Math.abs(p.y-end.y)<.65)return ['E · Pick up the cable',end];
-    return [handoff(p)?'E · Reel in the cable':'Pick up the dropped cable',end];
+    if(end.rest)return use(bank,takeLabel);
+    if(near(p,end)<CABLE.pick&&Math.abs(p.y-end.y)<.65)return use(end,'Pick up the cable');
+    return handoff(p)?use(end,'Reel in the cable'):null;
   };
   // The solver's fixed node stays at the reel's centre, exactly as before, so how the
   // cable wraps posts, its reach and its range are unchanged. The view draws it leaving
@@ -693,7 +711,7 @@ function attachSupply(park){
     if(park.ownsPlug()){
       if(low&&near(p,outlet)<1.85){
         if(!park.reaches){
-          park.notice=1.6;park.message='Cable snagged · Try a shorter route';return;
+          park.notice=1.6;park.message='Cable snagged';return;
         }
         insert(p);return;
       }

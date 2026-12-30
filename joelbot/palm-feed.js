@@ -1,8 +1,8 @@
 // Palm River roof transfer. Static rollers, transfer table and hangers share
 // one batch. The caller owns all lane timing and all boats on the slides.
 import * as T from './vendor/three.module.min.js';
-import {indexStaticStone} from './exact-static-index.js?v=0.1292.0-dev';
-import {box,part,group,bake} from './models.js?v=0.1314.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1560.0-dev';
+import {box,part,group,bake} from './models.js?v=0.1560.0-dev';
 // The seatless dispatch shell uses bit-identical tuple indexing; keep bounds lazy for translated guest clones.
 function indexOpenRing(g){
   const N=g?.attributes.position?.count,attrs=Object.entries(g?.attributes??{});
@@ -33,6 +33,34 @@ function indexOpenRing(g){
 }
 
 const navy=0x183953, steel=0x93b5c5, amber=0xffb827, cream=0xffefc8;
+
+// Five pitches of enamel on the host face. Across / along swap on the
+// feed's -Z face, reversing winding too. Six quads per pitch retain the
+// exact shell, service bay and rack bake counts used by static indexing.
+export function safetyBand(parent,paint,x,y,face,width,pitch,thickness,angle,feed=false){
+  const rim=[],ink=[],gold=[],glint=[];
+  const outer=width/2,w=outer-.022,rise=w*Math.tan(angle),half=thickness/(2*Math.cos(angle));
+  function quad(out,l,r,a,b,c,d){
+    for(const [u,v] of [[l,a],[r,b],[r,c],[l,a],[r,c],[l,d]])
+      out.push(feed?v:u,feed?u:v,0);
+  }
+  for(let i=-2;i<=2;i++){
+    const lo=(i-.5)*pitch,hi=(i+.5)*pitch;
+    const a=i*pitch-rise-half,b=i*pitch+rise-half,c=b+2*half,d=a+2*half;
+    quad(rim,-outer,-w,lo,lo,hi,hi);
+    quad(rim,w,outer,lo,lo,hi,hi);
+    quad(ink,-w,w,lo,lo,b,a);
+    quad(gold,-w,w,a,b,c-.025,d-.025);
+    quad(glint,-w,w,d-.025,c-.025,c,d);
+    quad(ink,-w,w,d,c,hi,hi);
+  }
+  for(const [points,color] of [[rim,steel],[ink,navy],[gold,paint],[glint,cream]]){
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geo.computeVertexNormals();
+    part(parent,geo,color,x,y,face+(feed?-.004:.004));
+  }
+}
 
 // Shorter than the flat crossing rafts to fit the swept trough. Pivot is
 // the course centreline, so held and riding copies share their handoff.
@@ -185,7 +213,7 @@ export function palmFeed(live,SF,O,adult=.83){
     box(rack,navy,x,hold+.24,z+1.2,2.65,.43,.16);
     box(rack,c,x,hold+.24,z+1.3,1.65,.18,.055);
     box(rack,navy,x,hold+.2,z-1.22,2.65,.26,.16);
-    for(let k=-2;k<=2;k++)box(rack,amber,x+k*.38,hold+.2,z-1.32,.18,.21,.08).rotation.z=-.4;
+    safetyBand(rack,amber,x,hold+.2,z-1.22-.16/2,.26,.38,.18,.4,true);
     const boat=palmRaft(live,adult);
     boats.push(boat);
     boat.position.set(x,hold,z);
@@ -432,14 +460,14 @@ export function palmStationView(live,d,player){
     const dt=clock===null?0:Math.min(.1,Math.max(0,time-clock));clock=time;
     const running=d.slide.ready(),ride=running&&d.sliding?.course?d.sliding:null;
     const lane=ride?(ride.course===d.slide?2:palm.leads.indexOf(ride.course)):-1;
-    queue.tick(dt,player);
+    queue.tick(dt,player,time);
     hero.visible=false;
     // The actor can become tray stock again, including after a map reset.
     if(!palm.raft?.ringFit&&hero.geometry===openRing){
       hero.geometry=template.geometry;
       width(hero,adult);
     }
-    let opening=0,guestX=Infinity;
+    let opening=0,guestX=queue.sweptX;
     for(const [a,m] of returning){
       const at=running&&(a.phase==='pool'||a.phase==='walk')&&queue.raftAt(a,a.pose());
       if(!at){
@@ -456,7 +484,7 @@ export function palmStationView(live,d,player){
     }
     if(running&&d.spares?.rollPalm)
       opening=Math.max(opening,d.spares.rollPalm(dt,queue.belt,flow,guestX));
-    shutter(opening,running?dt:0);
+    shutter(queue.sweepShutter(opening),running?dt:0);
     for(let i=0;i<3;i++){
       const t=staff.trays[i],a=queue.riders[i];
       occupied[i]=queue.atMouth(i)||Math.abs(player.x-t.x)<1.65&&Math.abs(player.z-t.z)<1.44&&Math.abs(player.y-t.h)<4;

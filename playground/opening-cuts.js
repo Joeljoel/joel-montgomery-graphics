@@ -1,12 +1,12 @@
 // View-only doubles. Coordinates below are in the same local frames as
 // Swim Supplies and the pump hall. No door, dispatch or save state here.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box} from './models.js?v=0.1314.0-dev';
-import {patrol} from './models.js?v=0.1314.0-dev';
-import {guest} from './plaza-guests.js?v=0.1368.0-dev';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {dressers} from './staff-crew.js?v=0.1368.0-dev';
-import {palmEvacMark} from './palm-gateway-actors.js?v=0.1368.0-dev';
+import {group,part,box} from './models.js?v=0.1560.0-dev';
+import {patrol} from './models.js?v=0.1560.0-dev';
+import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
+import {dressers} from './staff-crew.js?v=0.1517.0-dev&npc=1';
+import {palmEvacMark} from './palm-gateway-actors.js?v=0.1517.0-dev&npc=1';
 
 const clamp=x=>Math.min(1,Math.max(0,x));
 const smooth=x=>clamp(x)**2*(3-2*clamp(x));
@@ -15,7 +15,7 @@ const moving=(t,span)=>smooth((t+.48)/(span+.84));
 export const plazaLens={x:-3.2,z:19.7,dx:-15/17,dz:-8/17};
 export function cutaway(age,entryGate){
   if(entryGate&&age>=entryGate.closeFrom&&age<entryGate.closeTo)return {palmDoor:age-entryGate.closeFrom};
-  if(age<14.8||age>=35.15)return null;
+  if(age<14.8||age>=36)return null;
   if(age<18.86)return {shop:age-14.8};
   if(age<21.6){
     const hall=age-18.2;
@@ -78,6 +78,27 @@ function run(b,x,y,z,h,t,speed){
     b.arms[i].rotation.x=-b.legs[i].rotation.x;
     b.arms[i].rotation.z=(i?1:-1)*(.36+.67*speed);
   }
+}
+
+// Independent marks for the fountain shot. Each bot has a different
+// destination, launch delay and stride. They scatter around the planting
+// rather than file toward the same point on the rim.
+const fountainRoutes=[
+  [-10.8,.8,-9.6,4.3,-8.2,6.0,.04,4.1],
+  [-7.5,-6.0,-9.4,-3.0,-10.3,-1.9,.39,3.9],
+  [-14.0,5.0,-13.0,3.6,-11.6,2.7,.20,4.5],
+  [7.6,2.0,8.4,4.2,9.0,6.6,.12,4.0],
+  [11.8,.2,11.0,-2.0,9.6,-4.5,.52,4.1],
+  [6.9,-6.4,7.0,-4.4,7.4,-1.9,.26,3.9]
+];
+export function fountainActorMark(i,f){
+  const [x,z,mx,mz,ex,ez,wait,span]=fountainRoutes[i];
+  // Brief gather and independent acceleration, followed by an uninterrupted
+  // run out through the next edit. Face the actual path tangent.
+  const t=Math.max(0,f-wait),r=clamp(t/span),u=r-.10*Math.sin(Math.PI*r),v=1-u;
+  const X=v*v*x+2*v*u*mx+u*u*ex,Z=v*v*z+2*v*u*mz+u*u*ez;
+  const dx=v*(mx-x)+u*(ex-mx),dz=v*(mz-z)+u*(ez-mz);
+  return {x:X,z:Z,yaw:Math.atan2(dx,dz),travel:u*(Math.hypot(mx-x,mz-z)+Math.hypot(ex-mx,ez-mz))+i*.73};
 }
 
 export const chaseKinds=['basic','helmet','spring','armour','flyer','basic','helmet','spring','armour'];

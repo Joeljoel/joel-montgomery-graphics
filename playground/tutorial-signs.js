@@ -1,6 +1,6 @@
 // Tutorial board artwork: one sequential side-view blueprint per lesson.
 // Pure 2D canvas painting. The caller repaints only when the bindings change.
-// Every diagram is H units tall, W units wide, and reads left to right.
+// Every diagram is H units tall, W units wide, with profile lessons facing the same way as play.
 // Button names are never part of the artwork: key() draws the live bindings.
 const H=500,TAU=Math.PI*2;
 const NAVY='#03112e',GRID='#0a2248',ICE='#aef0fc',WHITE='#ffffff',INK='#05163a',BLOCK='#2f6f9f',STEEL='#73bde6',ENEMY='#a5c8dc';
@@ -175,6 +175,38 @@ const DIAGRAMS={
     pose(c,'run',132,402,102);arrow(c,232,306,258,262,290,240,342,232);key(c,262,184,n.jump);
     pose(c,'airspin',488,346,100);arrow(c,634,246,720,226,820,226,W-34,246);key(c,776,208,n.spin,'HOLD');
   },
+  'SPRINT / DASH'(c,n,W){
+    // Take off on the right. The airborne tap is a separate press.
+    ground(c,20,192,394);ground(c,W-330,W-20,394);
+    c.save();c.translate(W,0);c.scale(-1,1);
+    pose(c,'run',180,395,81);pose(c,'reach',W-304,369,71);c.restore();
+    for(let j=0;j<3;j++){
+      const y=280+j*19;c.fillStyle=j===1?WHITE:ICE;c.fillRect(408,y,114-j*12,6);
+    }
+    key(c,W-180,218,n.jump,'1  JUMP',276);
+    key(c,304,218,n.dash,'2  TAP IN AIR',276);
+    // Ground sprint is optional. Keep its hold/tap out of the sequence.
+    c.fillStyle=GRID;c.fillRect(0,424,W,76);
+    words(c,'GROUND SPRINT',W/2-171,462,34);
+    words(c,n.tapSprint?'TAP':'HOLD',W/2+83,462,34);
+    c.translate(W/2+248,462);c.scale(.72,.72);
+    key(c,0,38,n.dash,'',260);
+  },
+  'WALL JUMP'(c,n,W){
+    // Contact flashes interrupt the two arcs exactly where a kick starts.
+    const a=96,b=W-96;
+    c.fillStyle=BLOCK;c.fillRect(22,170,a-22,300);c.fillRect(b,100,72,370);
+    c.fillStyle=ICE;c.fillRect(a-10,170,10,300);c.fillRect(b,100,10,370);
+    for(let j=0;j<5;j++){
+      c.fillStyle=STEEL;c.fillRect(30,190+j*56,48,11);c.fillRect(b+18,130+j*65,46,11);
+    }
+    pose(c,'leap',a+115,451,86);
+    burst(c,a+16,410,-45,.65);key(c,a+138,261,n.jump,'KICK',206);
+    c.save();c.translate(b-109,0);c.scale(-1,1);pose(c,'reach',0,306,84);c.restore();
+    burst(c,b-14,271,-143,.65);key(c,b-132,433,n.jump,'KICK',206);
+    arrow(c,a+215,394,a+309,274,b-334,264,b-232,264);
+    arrow(c,b-209,184,b-298,114,a+362,106,a+259,121);
+  },
   'SLIDE'(c,n,W){
     c.fillStyle=BLOCK;c.fillRect(0,428,W,H-428);c.fillStyle=ICE;c.fillRect(0,428,W,10);
     words(c,'RUN',140,200,38);pose(c,'run',130,430,100);
@@ -187,6 +219,14 @@ const DIAGRAMS={
     mesh(c,612,196,252,116,92);
     arrow(c,226,252,310,262,340,350,424,390);key(c,362,236,n.dive);
     pose(c,'swim',554,446,104);arrow(c,684,424,760,424,830,400,W-46,352);
+  },
+  'SWIM OUT'(c,n,W){
+    pool(c,W,311,1);c.strokeStyle=ICE;c.lineWidth=6;water(c,W,311);c.stroke();
+    ground(c,W-225,W-18,300);
+    pose(c,'swim',165,432,94);
+    arrow(c,308,399,410,391,423,278,533,236);
+    key(c,391,246,n.jump);
+    pose(c,'reach',W-282,265,78);
   },
   'ATTACK'(c,n,W){
     c.fillStyle=BLOCK;c.fillRect(0,428,W,H-428);c.fillStyle=ICE;c.fillRect(0,428,W,10);
@@ -247,6 +287,6 @@ export function paintTutorialSign(ctx,width,height,title,names){
   ctx.stroke();
   ctx.save();DIAGRAMS[title](ctx,names,W);ctx.restore();
   ctx.textAlign='left';ctx.textBaseline='middle';font(ctx,64);ctx.fillStyle=WHITE;
-  ctx.fillText(title,32,54,W*.6);
+  ctx.fillText(title==='SPRINT / DASH'?'AIR DASH':title,32,54,W*.6);
   ctx.setTransform(1,0,0,1,0,0);
 }

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {fountainWater} from './fountain-kit.js?v=0.392.0-dev';
+import {fountainWater} from './fountain-kit.js?v=0.1513.0-dev';
 
 const PRINTS=28, DROPS=16, PRINT_LIFE=7, DROP_LIFE=.48;
 

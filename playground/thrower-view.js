@@ -2,9 +2,9 @@ import {backupFinish,coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
 // COMBAT-TEST 01 view: the neutral little thrower bot (scoop arm, tracked base), its telegraph and its small pod bomb.
 // Reads state from thrower.js only (enemy fields state/stateT/aimX/aimZ and the projectile list); it owns no game logic.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ball,ring} from './models.js?v=0.1314.0-dev';
+import {group,part,box,rod,ball,ring} from './models.js?v=0.1560.0-dev';
 
-import {parkAsset} from './park-assets.js?v=0.261.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
 import {bombBlasts} from './bomb-blast.js?v=0.1050.0-dev';
 import {throwerBomb} from './thrower-bomb.js?v=0.701.0-dev';
 import {glbFace,pixelVisor} from './enemy-face.js?v=0.323.0-dev';
@@ -59,13 +59,6 @@ function rigThrower(model,root,ticks){
 
 const cream=0xf1e3c6,purple=0x5c2a4a,yellow=0xf6c21a,tread=0x3a2d3d,dark=0x1b1626,orange=0xf08a24;
 const smooth=u=>u*u*(3-2*u),clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
-
-function starShape(r=1,ri=.45){
-  const s=new T.Shape();
-  for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,k=i%2?ri:1;const x=Math.cos(a)*r*k,y=Math.sin(a)*r*k;i?s.lineTo(x,y):s.moveTo(x,y)}
-  s.closePath();return s;
-}
-const starGeo=new T.ShapeGeometry(starShape());
 
 // The same unskinned mesh buffers serve every station. Per-instance clones
 // own their transforms, animated visor and coating.
@@ -231,9 +224,8 @@ export function throwerEffects(scene,station){
     const g=group(scene);const b=group(g);throwerBomb(b,.27);
     const shadow=part(g,new T.CircleGeometry(.4,16),new T.MeshBasicMaterial({color:0x2a1a30,transparent:true,opacity:.3,depthWrite:false}),0,0,0);
     shadow.rotation.x=-Math.PI/2;shadow.castShadow=false;
-    const bits=Array.from({length:6},()=>{const m=new T.Mesh(starGeo,new T.MeshBasicMaterial({color:0xffd23a,side:T.DoubleSide,transparent:true}));m.scale.setScalar(.16);m.castShadow=false;g.add(m);return m});
     const puff=fxRing(g,new T.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:.7,depthWrite:false}),0,.05,0,.3,.05);puff.rotation.x=-Math.PI/2;puff.castShadow=false;
-    g.visible=false;return {g,b,shadow,bits,puff};
+    g.visible=false;return {g,b,shadow,puff};
   });
   const blasts=bombBlasts(scene,4,.46);
   return t=>{
@@ -258,17 +250,12 @@ export function throwerEffects(scene,station){
       const fall=clamp(1-(b.y-pad.h)/6);
       p.shadow.position.set(b.x,pad.h+.05,b.z);
       p.shadow.scale.setScalar(splat?0:.7+.6*fall);p.shadow.material.opacity=.14+.22*fall;
-      // The star pop is a Spin's harmless knock-out. Real detonations draw from station.blasts.
+      // A harmless Spin pop shows only the ring. Real detonations draw from station.blasts.
       const pop=splat&&b.popped;
-      p.puff.visible=pop;p.bits.forEach(m=>m.visible=pop);
+      p.puff.visible=pop;
       if(pop){
         const u=clamp(b.splatT/station.t.SPLAT);
         p.puff.position.set(b.x,b.y,b.z);p.puff.scale.setScalar(1+3.2*u);p.puff.material.opacity=.7*(1-u);
-        p.bits.forEach((m,j)=>{
-          const a=j/6*Math.PI*2+.4,r=.25+1.1*u;
-          m.position.set(b.x+Math.cos(a)*r,b.y+1.1*u*(1-u)*2.4,b.z+Math.sin(a)*r);
-          m.rotation.set(0,a,u*6);m.material.opacity=1-u*u;
-        });
       }
     });
   };

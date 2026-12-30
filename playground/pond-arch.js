@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {quarry} from './pond-entrance.js?v=0.1314.0-dev';
+import {quarry} from './pond-entrance.js?v=0.1513.0-dev';
 // Battery Pond cable gate, ridge side. Scalloped_banks builds this wall from three closed rocks (north jamb,
 // arch, south jamb) that only push into one another, so their crossings show as thin dark shards on both
 // sides of the arch. One continuous skin now spans all three and turns into the opening, and fitted
@@ -112,7 +112,7 @@ export async function pondArch(live,slice){
   const {stone,mesh,rand}=quarry();for(let i=0;i<113;i++)rand();
   const cell=.5,n=Math.floor(LENGTH/cell),gate=i=>i>=23&&i<36,over=[];
   const seat=Array.from({length:n},(_,i)=>gate(i)?26.15+.5*(Math.floor((i-23)/5)%2):20.7-.5*(Math.floor(i/5)%2));
-  const crest=s=>32.25+.35*Math.sin(.6*s);
+  const crest=s=>32.25+.35*Math.sin(.6*s);let lintel=0;
   for(let guard=0;guard<240;guard++){
     let i=-1;for(let k=0;k<n;k++)if(seat[k]<crest((k+.5)*cell)-.4&&(i<0||seat[k]<seat[i]))i=k;
     if(i<0)break;
@@ -128,7 +128,10 @@ export async function pondArch(live,slice){
     for(let k=a;k<b;k++)seat[k]=y+rise;
     if(len<.9)continue;
     const out=.3+.85*rand(),back=-.7,l=len*1.13+.1,d=out-back;
-    stone(mid,y-.04,(out+back)/2,0,l,rise*1.08+.06,d,true);
+    // The raised seats over the crown stand clear of the curve. The first stone there reaches down to it, like its
+    // neighbours, or a strip of plain skin shows under it. Its bed above, its sides and the run of sizes stay put.
+    const foot=a>=28&&b<=33&&y<26.7?.4:0;if(foot)lintel++;
+    stone(mid,y-.04-foot,(out+back)/2,0,l,rise*1.08+.06+foot,d,true);
     over.push([8*Math.max(16,Math.min(34,2*Math.round((l+d)/.56)))+2,y>25.9]);
   }
   // Laid with x running out to the lip, so the stones keep their winding when they turn to face north.
@@ -140,6 +143,12 @@ export async function pondArch(live,slice){
   const o=mesh('Battery Pond · cable gate sandstone',live),g=o.geometry,p=g.attributes.position,c=g.attributes.color;
   if(over.reduce((m,[k])=>m+k,0)!==p.count)throw Error('Pond arch block count');
   await slice('pondArch blocks');
+  // The opening cuts the facing off along its curve. Roll that cut edge back towards the skin, so the arch has a
+  // worn, rounded lip and not a sliced shelf. The factor never passes 1, and is exactly 1 beyond .6m.
+  const roll=(z,y)=>{
+    const side=Math.max(zl-z,z-zr,0),up=Math.max(0,y-top(z)),t=clamp(Math.hypot(side,up)/.6);
+    return mix(.3,1,Math.sqrt(t*(2-t)));
+  };
   const flat=new Float32Array(p.count),P=[],C=[],I=[];
   let v=0,most=0;
   for(const [count,arch,inner] of over)for(const end=v+count;v<end;v++){
@@ -152,7 +161,7 @@ export async function pondArch(live,slice){
     // No stone enters the opening: arch blocks stop at its curve, pier blocks at its sides.
     if(z>zl&&z<zr&&y<top(z)){if(arch)y=top(z);else z=z<(zl+zr)/2?zl:zr}
     const s=z-Z0,room=Math.max(.04,mix(.13,.8,smooth((y-23.5)/2.3))*ends(s)*mix(.3,1,smooth((33-y)/1.2)));
-    let d=out>0?room*(1-Math.exp(-1.6*out/room)):out;
+    const d=out>0?room*(1-Math.exp(-1.6*out/room))*roll(z,y):out;
     const base=surface(s,y),r=grid(raw,s,y),cap=Math.max(.05,grid(plants,s,y));
     let rise=base+d-r;if(d>0&&rise>0)rise=(rise**-4+cap**-4)**-.25;
     most=Math.max(most,rise);
@@ -201,6 +210,6 @@ export async function pondArch(live,slice){
   g.deleteAttribute('normal');g.setIndex(I);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
   // The authored wall casts no shadow on the water, so neither does its facing.
   o.castShadow=false;
-  o.userData.pondArch={stones:over.length,triangles:I.length/3,skin:I.length/3-blocks,most,opening:[zl,zr,top((zl+zr)/2)]};
+  o.userData.pondArch={stones:over.length,lintel,triangles:I.length/3,skin:I.length/3-blocks,most,opening:[zl,zr,top((zl+zr)/2)]};
   return o;
 }

@@ -312,8 +312,8 @@ function createLands(){
     return '';
   };
   d.aboard=(p,b=lift)=>Math.abs(p.x-b.x)<b.w/2+.16&&Math.abs(p.z-b.z)<b.d/2+.16&&Math.abs(p.y-b.h)<.01&&p.vy===0;
-  const reject=(b,msg)=>{
-    if(!b.reject){b.reject=.44;d.notice=2;d.message=msg;sound('rail')}
+  const reject=b=>{
+    if(!b.reject){b.reject=.44;d.notice=2;d.message='Locked';sound('rail')}
   };
   d.spin=(p,jet=null)=>{
     if(d.ride||d.launch||wing.spin(p,jet))return;
@@ -321,45 +321,45 @@ function createLands(){
     if(!jet&&d.aboard(p,finale)){
       if(d.transit)return;
       const lock=d.liftLock();
-      if(lock)return reject(finale,'Finale lift locked · '+lock);
+      if(lock)return reject(finale);
       d.parkSave.mark('hill4');
       d.transit={age:0,finale:true,x:p.x,z:p.z};
       d.notice=0;d.away=d.ascent=0;d.returning=false;
       sound('boost');return;
     }
     if(at(d.spillSwitch)&&d.aboard(p,plaza)){
-      if(!d.ready()||!d.pierOpen)return reject(d.spillSwitch,'Spillway locked · Supply both channels');
+      if(!d.ready()||!d.pierOpen)return reject(d.spillSwitch);
       d.transit={age:0,spill:true};sound('splash');return;
     }
     if(!d.staffOpen&&d.water&&at(staff)&&d.aboard(p,relay)){
-      d.staffOpen=true;d.notice=2;d.message='Staff bridge open · Return to Power Plaza';
+      d.staffOpen=true;d.notice=2;d.message='Staff bridge open';
       sound('boost');d.parkSave.save();return;
     }
     if(at(breaker)&&!d.power){
-      if(!d.connected)return reject(breaker,d.installed?'Connect the cable first':'Find the battery first');
+      if(!d.connected)return reject(breaker);
       d.power=true;sound('boost')}
     if(at(fuse)&&!d.fuse){
-      if(!works.hatch.broken||!d.water)return reject(fuse,'Dive through the maintenance hatch');
-      if(!works.guard.dead)return reject(fuse,'Stomp the shield guard');
-      if(d.circuit<3)return reject(fuse,'Step on the yellow contacts in order');
+      if(!works.hatch.broken||!d.water)return reject(fuse);
+      if(!works.guard.dead)return reject(fuse);
+      if(d.circuit<3)return reject(fuse);
       d.fuse=true;works.finish();sound('boost');
     }
     for(const v of sluices){
       if(jet&&jet!==v.deck||d[v.key]||!d.aboard(p,v.deck))continue;
-      if(!d.skyDone)return reject(v,'Finish Skywalk to supply the aqueduct');
-      if(v.key==='liftFlow'&&sluices[0].fill<1)return reject(v,'Open blue sluice 1 first');
+      if(!d.skyDone)return reject(v);
+      if(v.key==='liftFlow'&&sluices[0].fill<1)return reject(v);
       d[v.key]=true;d.notice=1.4;
       d.message=v.key==='ferryFlow'?'Blue channel filling · Ferry rising':'Gold channel filling · Lift float rising';
       sound('boost');d.parkSave.save();return;
     }
     if(!jet&&d.aboard(p)&&!d.ascent&&lift.h===lift.dock){
-      if(!d.combined)return reject(lift,'Restore the wheel and water supply');
-      if(!d.skyDone)return reject(lift,'Complete the Skywalk circuit first');
-      if(!d.ready())return reject(lift,!d.ferryFlow?'Open blue sluice 1':!d.liftFlow?'Open gold sluice 2':'Wait for the channels to fill');
+      if(!d.combined)return reject(lift);
+      if(!d.skyDone)return reject(lift);
+      if(!d.ready())return reject(lift);
       d.ascent=.001;p.vx=p.vz=0;sound('boost');
     }
     if(at(gate)&&!d.opened){
-      if(!d.across)return reject(gate,'Enter Canyon Passage first');
+      if(!d.across)return reject(gate);
       d.opened=true;sound('heart');
     }
   };
@@ -367,9 +367,9 @@ function createLands(){
     for(const [i,key] of ['water','pressure'].entries()){
       const b=buttons[i];
       if(near(p,b)<1.42&&Math.abs(p.y-b.h)<.01&&!d[key]){
-        if(i===0&&wing.pressure()<2)return reject(turbine,'Close both Spray Bay valves');
+        if(i===0&&wing.pressure()<2)return reject(turbine);
         // Standing on the pump pad is the approach; however the player got there, the pound counts.
-        if(i===1&&!d.water)return reject(pressure,'Restore the water supply first');
+        if(i===1&&!d.water)return reject(pressure);
         d[key]=true;b.h-=.26;sound('boost');
         if(i===1)works.finish();
         if(i===0){
@@ -416,7 +416,7 @@ function createLands(){
       p.y=Math.max(.45,b.topAt(p.x,p.z));p.face=0;
       if(u===1){
         d.transit=null;d.parkSave.mark('hill4');d.notice=3;
-        d.message=d.liftLock()||'Finale lift ready · Swim east and spin on the pad';
+        d.message=d.liftLock()?'Finale lift locked':'Finale lift ready';
       }
       return true;
     }
@@ -447,7 +447,7 @@ function createLands(){
     const flowing=d.ready();
     routeWater(p,dt);
     if(!flowing&&d.ready()){
-      d.notice=2.6;d.message='Blue + gold online · Ride the shuttle';sound('heart');
+      d.notice=2.6;d.message='Blue + gold online';sound('heart');
     }
     if(!d.pierOpen&&d.ready()&&(d.aboard(p,lift)||d.aboard(p,plaza))){
       d.parkSave.mark('summit');
@@ -521,94 +521,24 @@ function createLands(){
     }
 
   };
-  d.objective=p=>{
-    if(d.transit?.finale)return ['Finale lift · Going up',null];
-    if(d.aboard(p,finale))return [d.liftLock()||'Spin · Ride the finale lift',finale];
-    if(d.wheelShot)return ['Sun Wheel online · Jump to skip',null];
-    if(d.basinShot)return ['Central Basin filling · Jump to skip',null];
-    if(d.notice)return [d.message,null];
-    if(d.ride)return [d.ride>.6&&d.ride<.82?'Jump for gold or grind the rail':'Lean left or right for coins',null];
-    if(d.launch)return ['Canyon Passage ahead',null];
-    if(d.across)return d.opened?['Gateway open · Explore the landing',null]:['Spin · Unlock the gateway',gate];
-    if((p.z>=37&&p.x>=-122||entry.inTrail(p))&&!wing.ride)return entry.hint(p);
-    if(!wing.ride&&sky.overhead(p))return sky.hint(p);
-    if(!wing.ride&&works.inside(p))return works.hint(p);
-    if(wing.ride||p.x<=-100)return wing.objective(p);
-    if(!d.installed&&!d.carrying&&near(p,d.battery)<1.96&&Math.abs(p.y-d.battery.y)<.55)
-      return ['E · Pick up the battery',d.battery];
-    if(p.x> -61){
-      if(d.carrying==='battery')return p.z> -10?['Drop to the service lane',{x:-37,z:-12}]:['Return to the power bank',d.bank];
-      if(!d.installed){
-        if(d.battery.y<3.6)return ['Find the dropped battery',d.battery];
-        if(p.x< -51&&p.z> -4&&p.z<6)return ['← Crates   •   Cabanas →',null];
-        if(p.x< -51&&p.z<=-4)return ['Jump up the crates',district.crates[0]];
-        if(p.z>=6&&p.x< -43)return ['Follow the ramp',district.roofs[0]];
-        if(p.z>4)return ['Jump across the roofs',district.roofs[2]];
-        return ['Battery · Service shelf',d.battery];
-      }
-      return ['Back to Power Plaza',d.bank];
-    }
-    if(p.z>29&&d.power&&!wing.returned)return ['Return to Basin Plaza',{x:-78,z:56}];
-    if(p.z>29)return ['Power Plaza',{x:-80,z:28}];
-    if(p.z>25)return ['Entrance steps',{x:-80,z:19}];
-    if(p.z>16&&p.y<.85)return ['Entrance steps',{x:-80,z:19}];
-    if(p.z>8&&p.y<1.75)return ['Entrance steps',{x:-80,z:12}];
-    if(!d.installed){
-      if(d.carrying==='battery')return ['E · Insert the battery',d.bank];
-      if(d.battery.x<=-61)return ['Find the dropped battery',d.battery];
-      return ['Towel Court · Find the battery',{x:-58,z:1}];
-    }
-    if(!d.connected)return d.transfer?.kind==='insert'?['Plugging in…',null]:d.carrying==='plug'?[d.taut?'Cable taut · Go around the pump':'E · Plug into the outlet',d.outlet]:d.cableCue(p)||['E · Take the cable',d.bank];
-    if(!d.power)return ['Start the power station',breaker];
-    if(!wing.returned&&p.x> -100&&p.z> -18)return ['Back through the arch · Gate 1',{x:-80,z:47}];
-    if(d.fuse&&d.pressure&&p.x> -100&&p.z> -18&&p.y<6.98)return ['Back through the arch · Basin Plaza',{x:-80,z:47}];
-    if(p.x> -100&&p.z> -18&&p.y<6.98)return ['Board the striped lift',lower];
-    if(!d.water)return wing.objective(p);
-    if(d.staffOpen&&d.aboard(p,bridge))return ['Drop into Power Plaza',point(17.5,-13)];
-    if(p.z> -48){
-      if(p.x> -71&&p.z< -34)return ['Climb the yellow steps',bankSteps.find(b=>b.h>p.y+.1)||point(11,-50)];
-      if(p.y<7&&p.z< -38)return ['Jump onto the low end of the ramp',point(-13,-43)];
-      if(p.y<7&&p.z< -30)return ['Jump onto the first float or dash along the buoys',floats[0]];
-      if(Math.abs(p.z-ramp.z)<=2&&p.x>=-94&&p.x< -88)return ['Follow the ramp to the rest stop',rest];
-      const i=crossing.findIndex(b=>d.aboard(p,b));
-      return ['Cross the pontoons',crossing[i+1]||point(7,-50)];
-    }
-    if(!d.staffOpen&&near(p,staff)<5)return ['Spin · Open the bridge to Power Plaza',staff];
-    if(!d.fuse||!d.pressure)return ['Filter Works · '+(d.fuse?'Pressure missing':d.pressure?'Power missing':'Restore power and pressure'),point(-23,-56,12)];
-    if(p.z> -64){
-      if(!d.court)return ['Staff bridge · Gate 3 via Basin Plaza',bridge];
-      return d.aboard(p,service)?['Step forward at the top',terrace]:['Skywalk · Board the service lift',service];
-    }
-    if(!d.skyDone&&p.z<=-78)return ['Jump back to the boardwalk',steps[0]];
-    if(!d.skyDone)return ['Ride the striped Skywalk lift',sky.lift];
-    if(p.z> -90&&p.y<19.1)return ['Swim to the striped steps',p.x< -79?steps[0]:steps[4]];
-    if(!d.ferryFlow)return ['Spin · Open blue sluice 1',steps[0]];
-    if(sluices[0].fill<1)return ['Wait for the ferry to rise',steps[1]];
-    if(d.ascent)return ['Going up!',null];
-    if(p.y>=height-.1)return ['Jump into the slide',path(0)];
-    if(p.z> -78)return d.pierOpen?['Take the return pier',steps[5]]:['Drop to the blue landing',steps[0]];
-    if(d.aboard(p,steps[0]))return ['Catch the ferry',steps[1]];
-    if(d.aboard(p,steps[1]))return ['Ride right · Jump to the island',steps[2]];
-    if(!d.liftFlow)return ['Spin · Open gold sluice 2',steps[2]];
-    if(!d.ready())return ['Wait for the lift float',steps[3]];
-    if(d.aboard(p,plaza)&&d.ready()){
-      if(near(p,d.spillSwitch)<2.5)return ['Spin · Spillway to Basin Plaza',d.spillSwitch];
-      return ['Launch lift east · Plaza spillway at centre',d.spillSwitch];
-    }
-    if(d.aboard(p))return ['Spin · Launch the lift',null];
-    if(d.aboard(p,retry))return ['Jump at the striped wall · Kick left',kickWall];
-    if(d.aboard(p,steps[2]))return ['Board the gold shuttle',steps[3]];
-    if(d.aboard(p,steps[3]))return [steps[3].z< -86.8?'Jump to the yellow ledge':'Ride toward the ledge',retry];
-    return ['Wall jump to the launch lift',retry];
+  d.interaction=p=>{
+    if(d.transit?.finale||d.transfer||d.wheelShot||d.basinShot||d.ride||d.launch||wing.ride)return null;
+    if(d.aboard(p,finale))return d.liftLock()?null:spinOffer(p,finale,'Finale lift');
+    if(d.across)return d.opened?null:spinOffer(p,gate,'Gateway');
+    if(!d.installed)return d.batteryAction(p);
+    if(!d.connected)return d.cableAction(p,'Plug into the outlet');
+    if(!d.power)return spinOffer(p,breaker,'Power station');
+    if(!d.water)return null;
+    if(!d.staffOpen&&d.aboard(p,relay))return spinOffer(p,staff,'Staff bridge');
+    if(!d.fuse||!d.pressure||!d.skyDone||d.ascent)return null;
+    if(!d.ferryFlow)return d.aboard(p,steps[0])?spinOffer(p,steps[0],'Blue sluice'):null;
+    if(sluices[0].fill<1)return null;
+    if(!d.liftFlow)return d.aboard(p,steps[2])?spinOffer(p,steps[2],'Gold sluice'):null;
+    if(!d.ready())return null;
+    if(d.aboard(p,plaza)&&d.pierOpen)return spinOffer(p,d.spillSwitch,'Spillway');
+    return d.aboard(p)&&d.combined&&lift.h===lift.dock?spinOffer(p,null,'Launch lift'):null;
   };
-  // The archived park has its own milestone sequence. No lifts' feeder
-  // steps, islands, ramps or other route hints become compass targets.
-  const major=(label,anchor)=>({label,anchor});
-  const mainGoals={
-    power:major('Restore park power',breaker),palm:major('Restore Palm River'),
-    works:major('Repair Filter Works'),court:major('Restore Canopy Court'),
-    finale:major('Ride the finale lift',finale),canyon:major('Open Canyon Passage',gate)
-  };
+  const mainGoals={power:{anchor:breaker},palm:{},works:{},court:{},finale:{anchor:finale},canyon:{anchor:gate}};
   d.majorObjective=()=>d.opened?null:d.across?mainGoals.canyon:!d.power?mainGoals.power:
     !wing.returned?mainGoals.palm:!d.fuse||!d.pressure?mainGoals.works:!d.court?mainGoals.court:
     !d.liftLock()?mainGoals.finale:null;
@@ -724,30 +654,6 @@ function westLoop(park){
     }
     return true;
   };
-  wing.objective=p=>{
-    if(wing.ride)return ['Palm Plunge · Lean left or right',null];
-    if(wing.returned&&p.x> -126&&p.z< -16)return ['Back to the rising pontoons',{x:-85,z:-29}];
-    if(p.z>35)return ['Return across the footbridge',{x:-197,z:34}];
-    if(riverZone(p.x,p.z)){
-      if(p.z< -6)return ['Follow the shore to Spray Bay',{x:-208,z:-8}];
-      if(p.x< -197&&p.z<6)return ['Jump out at Spray Bay',{x:-208,z:-8}];
-      const q=nearest(p.x,p.z);
-      return ['Ride the loop to Spray Bay',course(q.s+9)];
-    }
-    if(p.x> -160)return p.x> -112?['Follow the palm walk',{x:-119,z:-24}]:['Jump into Palm River',{x:-122,z:0}];
-    if(p.y<12.9)return ['Stand on the bubbling jet',jets[0]];
-    if(!park.catwalk)return ['Spin the catwalk valve',wing.valves[1]];
-    if(p.y<18.9)return ['Ride the next spray jet',jets[1]];
-    if(p.y<22.4)return ['Wall jump to the high jet',{x:-215,z:-34}];
-    if(!park.skyValve)return ['Spin the striped tower valve',wing.valves[2]];
-    if(p.y>26&&p.y<28.4&&p.x< -205)return ['Jump back to the first nozzle',wing.balcony];
-    if(p.y<28.4)return ['Ride the high jet',jets[2]];
-    if(p.y<32.45)return ['Ride the pulsing jets or jump up the steps',wing.corner];
-    if(p.y<34.45)return ['Climb to the overlook',{x:-224,z:-61}];
-    if(p.z< -52&&p.x< -190)return ['Cross the overlook to Palm Plunge',{x:-186,z:-61}];
-    if(!park.water)return ['Jump + Ctrl · Start Palm Plunge',park.controls[1]];
-    return ['Step into Palm Plunge',track[0]];
-  };
   return wing;
 }
 
@@ -843,7 +749,7 @@ function riverDistrict(d,w){
     const valve=w.valves.find(close);
     if(valve&&!d[valve.key]){
       d[valve.key]=true;d.notice=2;
-      d.message=valve.key==='sluice'?'Inlet open · Follow the drums':'Spray Bay pressure · '+w.pressure()+'/2';
+      d.message=valve.key==='sluice'?'Inlet open':'Spray Bay pressure · '+w.pressure()+'/2';
       sound(w.pressure()===2?'boost':'heart');return true;
     }
     const target=w.targets.find(close);
@@ -873,9 +779,6 @@ function riverDistrict(d,w){
     if(w.show>0&&(w.show-=dt)<=0)for(const t of w.targets)t.lit=false;
     if(p.vy===0&&Math.abs(p.z-ramp.z)<1.35&&p.x>=-138&&p.x< -134&&Math.abs(p.y-ramp.topAt(p.x))<.05){
       p.vx=-9;p.face=-Math.PI/2;
-    }
-    if(!w.jets[2].enabled()&&Math.hypot(p.x+209,p.z+37)<2&&p.y>=22.4&&p.y<23&&!d.notice){
-      d.notice=2;d.message=d.catwalk?'Spin the striped tower valve':'Spin the catwalk valve';
     }
     for(const j of w.pulses)j.pulse=Math.max(0,j.pulse-dt);
     const arm=w.sweep;
@@ -934,12 +837,12 @@ function filterWorks(d){
   };
   f.restore=()=>{door.broken=d.fuse;hatch.broken=f.bounced=d.fuse||d.circuit>0};
   f.crack=()=>{
-    if(!f.bounced){d.message='Bounce on the spring to release the latch';d.notice=2;return false}
+    if(!f.bounced){d.message='Latch locked';d.notice=2;return false}
     hatch.broken=true;return true;
   };
   f.finish=()=>{
     door.broken=d.fuse;
-    d.notice=2;d.message=d.fuse?'Power online · Return hatch open':'Pressure online · Find the relay';
+    d.notice=2;d.message=d.fuse?'Power online · Return hatch open':'Pressure online';
     if(d.fuse&&d.pressure){
       d.message='Both lines live · Sun Wheel and staff bridge open';
       if(!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)d.wheelShot=3.4;
@@ -971,27 +874,6 @@ function filterWorks(d){
     if(!f.cooldown&&p.y>=12&&p.y<12.9&&Math.hypot(dx,dz)<4.8&&Math.abs(dx*Math.sin(f.fan)+dz*Math.cos(f.fan))<.49){
       f.cooldown=.8;p.vz=dx>0?-9:9;p.vx=dz>0?6:-6;sound('rail');
     }
-  };
-  f.hint=p=>{
-    if(p.x< -121&&p.z< -75&&p.y<19){
-      if(d.fuse)return ['Exit through the green hatch',door];
-      if(!guard.dead)return ['Stomp the shield guard',guard.home];
-      return d.circuit<3?['Light contacts · '+d.circuit+' / 3',contacts[d.circuit]]:['Spin the relay',d.controls[3]];
-    }
-    if(p.x> -120&&p.z< -65&&d.pressure)
-      return ['Return down the service aisle',{x:-117,z:-60}];
-    if(!d.pressure&&(p.x> -120&&p.z< -62||d.fuse)){
-      if(f.crossed)return p.y<16.7?['Jump to the side ledge',step]:['Ground pound the pump',d.controls[2]];
-      if(f.carried)return ['Jump to the striped ledge',ledge];
-      if(f.riding)return ['Ride to the far side',ledge];
-      return ['Board at the yellow arrow',{x:-110,z:-67}];
-    }
-    if(!d.fuse){
-      if(p.y>=19.4&&p.x< -120)return [hatch.broken?'Drop into the relay room':'Dive through the cracked hatch',hatch];
-      if(p.y>=15.9&&p.x< -121)return ['Wall kick to the catwalk',tower];
-      return [spring.dead?'Spring recharging · Stand clear':'Bounce on the spring',spring.home];
-    }
-    return ['Return to the staff bridge',{x:-98,z:-56}];
   };
   return f;
 }
@@ -1092,27 +974,9 @@ function skywalk(d,terrace){
       s.cleared++;sound('coin');
     }
     if(d.downhill&&s.cleared===pads.length&&!d.skyDone&&d.aboard(p,turn)){
-      d.skyDone=true;d.notice=2;d.message='East bridge open · Follow the blue channel';sound('boost');
+      d.skyDone=true;d.notice=2;d.message='East bridge open';sound('boost');
     }
     s.restore();
-  };
-  s.hint=p=>{
-    if(d.aboard(p,lift)&&s.ride)return ['Step west at the top',start];
-    if(p.z>7&&p.x> -130)return ['Staff stairs · Drop to Palm River',stairs.at(-1)];
-    if((p.z< -87||p.x> -99&&p.z< -78)&&d.skyDone)return p.x< -94?['Take the east bridge',finish]:['Drop to the lagoon',drop];
-    if(p.x< -156&&p.z< -24){
-      if(!d.canopy)return ['Visit the picnic court first',court];
-      if(!d.downhill)return ['Start on the downhill landing',runout];
-      if(p.y<43.99)return ['Climb the striped steps on the east side',{x:-161,z:Math.max(-75,p.z)}];
-      if(s.cleared===pads.length)return ['Jump to the east bridge',turn];
-      return ['Jump · Dash · Jump again  '+s.cleared+'/3',pads[s.cleared]];
-    }
-    if(p.x< -157)return ['Ground pound and hold Slide downhill',runout];
-    if(p.z>=-1)return ['Cross the picnic court to the lookout',overlook];
-    if(p.y<49.99&&p.z< -50)return ['Climb back at the striped end',{x:-107,z:-78}];
-    if(p.x< -129)return ['Follow the high bridge to Canopy Court',court];
-    if(p.y>51&&p.z> -68)return ['Sky Circuit · Follow the high awnings',awnings.find(b=>b.x<p.x-3)||bend];
-    return ['Cross the sunshades near the blue edge',bend];
   };
   return s;
 }
@@ -1256,7 +1120,7 @@ function hillside(d){
     if(live()&&d.water&&!d.staffOpen){d.staffOpen=true;d.parkSave.save()}
     // Gate 3's loop is done on reaching the decks after riding the wheel.
     if(d.combined&&!d.court&&(courtDecks.some(b=>d.aboard(p,b))||d.aboard(p,ledge))){
-      d.court=true;d.notice=3;d.message='Canopy Court · Gate 4 open · Drop back to Basin Plaza';
+      d.court=true;d.notice=3;d.message='Canopy Court · Gate 4 open';
       sound('heart');d.parkSave.mark('court');
     }
     // Gate 2's mouth is only passable to someone already inside the trail.
@@ -1266,48 +1130,6 @@ function hillside(d){
   };
   e.trails=trail=>{
     trail('hillside',[[-80,1.8,214],[-80,2.8,206],[-65,2.8,195],[-57,4,195],[-51,5.45,195],[-37,5.45,184],[-37,5.45,171],[-37,2.6,157],[-37,2.6,155],[-37,5.45,139],[-62,5.45,136],[-80,5.45,128],[-80,7,122],[-80,7,119],[-80,4,113],[-65,4,112],[-64,2,102]]);
-  };
-  e.hint=p=>{
-    if(p.z>=85&&p.z<=95&&p.x> -57&&p.x< -47&&!d.court)
-      return ['Gate 4 locked · Finish Canopy Court',gates[2]];
-    if(d.court&&((p.x> -47&&p.x< -30&&p.z>=85&&p.z<=113)||(p.z>=103&&p.z<=113&&p.x>=-30))){
-      if(p.z<103)return ['Aqueduct · Turn right at the pipes',{x:-35,z:108}];
-      return ['Follow the blue pipe into the water portal',{x:3,z:108}];
-    }
-    if(live()&&p.z>=36&&p.z<=98&&(p.x> -41||p.x> -47&&p.z>=65&&p.z<=75)){
-      if(d.boarded)return sun.aligned(d.boarded)?['Step right onto the overlook',exit]:['Ride to the right-hand landing',exit];
-      if(p.z<52&&p.x>=-16){
-        if(!d.court)return ['Canopy Court · Hop onto the timber decks',courtDecks[0]];
-        return ['Plaza · Drop from the west ledge',ledge];
-      }
-      if(p.x< -16&&(p.z<65||d.court&&p.x<-27&&p.z<=75))
-        return ['Basin Plaza · Gate 3',p.z<65?{x:-32,z:70}:gates[2]];
-      if(p.y>=exit.h-.1&&p.x>=jamb)return ['Jump into Canopy Court',courtDecks[0]];
-      if(p.x< -16)return ['Sun Wheel · Up the bank',p.z<75?{x:-32,z:80}:forecourt];
-      if(d.aboard(p,sun.apron))return ['Wait here for the next car',null];
-      return ['Walk up the striped ramp to board',sun.boarding];
-    }
-    if(e.inTrail(p)){
-      if(d.court&&p.z<-47)return ['Skywalk · Board the service lift',sun.service];
-      if(p.z<-47)return ['Climb to the relay court',{x:-62,z:-52}];
-      return [d.court?'Follow the trail to the Skywalk lift':'Follow the trail to Filter Works',p.z>29&&p.x<-52?{x:-57,z:24}:p.z>19&&p.x<-25?{x:trunk,z:24}:{x:trunk,z:-52}];
-    }
-    if(p.z>221)return ['Enter Splash Heights',bend];
-    if(p.z>204&&p.x< -69)return ['Jump up both terraces',bend];
-    if(p.z>186&&p.x< -54)return ['Turn right · Jump twice to climb',lookout];
-    if(p.z>168)return ['Head through the covered walk',lip];
-    if(p.z>156)return ['Jump then dive under the mesh',beach];
-    if(p.z>144)return ['Jump out at the yellow edge',beach];
-    if(p.z>128&&p.x> -70)return ['Follow the path west',run];
-    if(p.z>116.4&&p.y<3.3)return ['Left to retry · Right for steps',landing];
-    if(p.z>116.4)return ['Jump twice then dash · Or sprint and spin',landing];
-    if(p.z>98)return ['Through the arch to Basin Plaza',plaza];
-    if(!d.power)return ['Power Plaza · Restore the battery circuit',{x:-80,z:25}];
-    if(!d.wing.returned)return ['Gate 1 · Palm River',gates[0]];
-    if(!live())return ['Gate 2 · Follow the trail to Filter Works',gates[1]];
-    if(!d.court)return ['Gate 3 · Sun Wheel and Canopy Court',gates[2]];
-    if(!d.liftLock())return ['Finale lift · Spin beside the wave pool',d.finale];
-    return ['Gate 4 · Aqueduct via Skywalk',gates[3]];
   };
   return e;
 }

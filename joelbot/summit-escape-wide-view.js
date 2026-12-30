@@ -112,8 +112,11 @@ function fallingShadow(h,at){
   const positions=[],colors=[],index=[],nx=h.slam?14:22,nz=h.slam?10:16;
   const uphill=h.id==='flyover';
   const left=-h.lanes.at(-1)*.98-.54*1.1,right=-h.lanes[0]*.98+.54*1.1;
+  // At the pullback, centre the feather on the actual hit boundary.
+  // One cell straddles each shoulder of the double sheet, with no inner edge.
+  const feather=uphill?(right-left)/(2*(nx-1)):0;
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
-    const u=i/nx,v=j/nz,x=left+(right-left)*u;
+    const u=i/nx,v=j/nz,x=left-feather+(right-left+2*feather)*u;
     // Long soft edges read across the foreshortened water. Keep the
     // dark centre over the swept lanes, including the seam between sheets.
     const s=(v-.5)*(uphill?3.8:h.fall?3.12:1.84);
@@ -121,7 +124,7 @@ function fallingShadow(h,at){
     positions.push(...at(x,s,.043));
     const end=.487-.041*(2*u-1)**2+.005*sin(10*u);
     const alpha=h.fall
-      ?ease(Math.min(u,1-u)/.11)*ease((end-Math.abs(v-.5+.018*sin(8*u)))/(uphill?.27:.35))
+      ?ease(Math.min(u,1-u)/(uphill?1/nx:.11))*ease((end-Math.abs(v-.5+.018*sin(8*u)))/(uphill?.27:.35))
       :ease(Math.min(u,1-u)/.15)*ease((end-Math.abs(v-.5))/.21);
     colors.push(.004,.021,.037,alpha);
     if(i&&j)index.push(a-nx-2,a-1,a,a-nx-2,a,a-nx-1);
@@ -192,7 +195,7 @@ function obstruction(h,course,O,metal){
     // Establish the landing before lowering the sheet into the shot.
     // The same shadow stays under the fold as the wash takes over.
     mark.visible=!hit&&(!h.fall||gap<h.fall+8);
-    mark.material.opacity=h.id==='flyover'?(.83+.06*(1-u))*ease((h.fall+8-gap)/6):
+    mark.material.opacity=h.id==='flyover'?(.92+.02*(1-u))*ease((h.fall+8-gap)/6):
       h.fall?(.62+.17*(1-u))*ease((h.fall+8-gap)/8):.83;
     foam.visible=!hit&&u===0;
     body.visible=!hit;
@@ -206,7 +209,9 @@ function obstruction(h,course,O,metal){
     if(!h.fall)return;
     // Show the painted face while there is still room to steer. Keep
     // the last metre of descent for the sweep across the rider's path.
-    const fall=ease((u-.4)/.6),drift=-turn*.72*u*u;
+    // The uphill view catches the tumbling pair edge-on above the coins.
+    // Finish the turn higher so both gold flanges face the rider on entry.
+    const fall=h.id==='flyover'?ease((gap-29)/23):ease((u-.4)/.6),drift=-turn*.72*u*u;
     const plunge=clamp(gap/1.8),above=Math.max(0,gap-.70*h.fall);
     const y=6.35*u+1.1*plunge*(2-plunge)+.08*above*above;
     body.position.set(drift*cos(base.face),y,-drift*sin(base.face));

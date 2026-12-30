@@ -39,9 +39,9 @@ export function distanceToFlow(map,p,palm,summit){
 export const inWorks=(d,p)=>{
   if(!d?.works?.site||p.y<=6)return false;
   const {dx,dz}=d.works.site,x=p.x-d.origin-dx,z=p.z-dz;
-  // Include the new enclosed east perimeter room and its upper walkway.
+  // pressureLine extends the east gallery walls from 40 to 62 around the upper hoist and jets.
   return p.y<32&&x>47&&x<170&&z>=-27&&z<=41||
-    p.y<40&&x>=163&&x<=195&&z>=-8&&z<=32;
+    p.y<62&&x>=163&&x<=195&&z>=-8&&z<=32;
 };
 export function distanceToShore(w,x,z){
   const [a,b]=[w.edge(w.waterU,1),w.edge(w.waterU,2)];

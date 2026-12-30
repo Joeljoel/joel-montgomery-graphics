@@ -1,6 +1,6 @@
 import {coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {animateRobot} from './animation.js?v=0.1356.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
+import {animateRobot} from './animation.js?v=0.1560.0-dev';
 import {finish} from './lighting.js';
 import {glbFace,proceduralVisor} from './enemy-face.js?v=0.323.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -48,7 +48,7 @@ export function tube(g,c,points,r){
 // Compact only the known rigid, freshly baked prototypes before any clones
 // or GPU upload. Compare all vertex bits, not rounded coordinates, and retain
 // the original ordered index stream and broad-phase bounds.
-function indexRigidModel(g,expected){
+export function indexRigidModel(g,expected){
   const N=g?.attributes.position?.count,attrs=Object.entries(g?.attributes??{});
   if(N!==expected||g.index||N%3||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||
      Object.keys(g.morphAttributes).length||attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.isInstancedBufferAttribute||a.count!==N||a.array.BYTES_PER_ELEMENT!==4))return g;

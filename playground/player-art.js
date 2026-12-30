@@ -1,4 +1,4 @@
-import {snackArt} from './snack-art.js?v=0.1199.0-dev';
+import {snackArt} from './snack-art.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
@@ -34,8 +34,8 @@ function cooler(root){
   return mesh;
 }
 
-import {parkAsset} from './park-assets.js?v=0.263.0-dev';
-import {outfitModel} from './outfits.js?v=0.1390.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1560.0-dev';
+import {outfitModel} from './outfits.js?v=0.1513.0-dev&cap=1';
 import {hoodReach} from './poncho-hood.js?v=0.1035.0-dev';
 import {rareProps} from './rare-idle-props.js?v=0.689.0-dev';
 import {contactIdle} from './rare-idles.js?v=0.689.0-dev';
@@ -184,7 +184,7 @@ export function bindPlayer(asset,rig){
     const speed=Math.hypot(p.vx,p.vz);
     const running=s.flight==='ordinary'&&!s.airborne&&!s.slide&&!s.grinding&&!s.flume;
     // Degrees/second. A little inertia keeps the impeller moving between strides.
-    const target=s.dashTime>0||s.waterJet?215:9+(running?Math.min(148,speed*13):0);
+    const target=s.dashTime>0||s.waterJet||s.rideBoost>.05?215:9+(running?Math.min(148,speed*13):0);
     omega=fresh?target:omega+(target-omega)*(1-Math.exp(-dt*(target>omega?7:3.8)));
     fan.rotation.z=(fan.rotation.z+omega*dt*Math.PI/180)%(2*Math.PI);
     const close=(s.carrying||s.grip||s.attack||s.raft?.mounted||s.rainHood?.hands>.5) ? .22:
@@ -208,14 +208,14 @@ export function bindPlayer(asset,rig){
       arm.rotation.copy(q.arm.rotation);
       // Pull in the resting arms. Fade out the correction as the arm lifts.
       const spread=side*arm.rotation.z;
-      if(spread>0){
+      if(spread>0&&!s.mineMotion){
         const rest=Math.max(0,Math.min(1,(.86-spread)/.4,(1.65-Math.abs(arm.rotation.x))/.65));
         arm.rotation.z*=1-.74*rest*rest*(3-2*rest);
       }
       arm.scale.set(1,q.arm.scale.y/1.2,q.arm.scale.z/.82);
       elbow.quaternion.copy(q.elbow.quaternion);
       const curl=s.snacks?.held&&side>0?.43:grasp;
-      const gesture=q.discoGrip||0;
+      const gesture=(q.discoGrip||0)+.4*(s.mineMotion?.weight||0)*(s.mineGrip||0);
       wrist.rotation.y=side*(.38-.95*curl+gesture);
       front.rotation.z=back.rotation.z=-side*(curl+gesture);thumb.rotation.z=side*(curl+gesture);
       leg.position.copy(q.leg.position);leg.quaternion.copy(q.leg.quaternion);
