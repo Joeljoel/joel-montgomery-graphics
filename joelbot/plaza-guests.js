@@ -2,7 +2,7 @@ import {advanceWalk,plantSteps,reactRig,resetReactionRig} from './guest-walk.js?
 import {visitorArt} from './guest-art.js?v=0.1513.0-dev-style1161-hull1162';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part,bake} from './models.js?v=0.1567.0-dev';
+import {group,part,bake} from './models.js?v=0.1568.0-dev';
 import {detailed} from './crowd.js?v=0.1517.0-dev&npc=1';
 
 // Simplified Joelbot proportions. Bake by joint rather than animating a

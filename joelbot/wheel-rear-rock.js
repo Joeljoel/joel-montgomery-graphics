@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1567.0-dev';
+import {part} from './models.js?v=0.1568.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 import {geometry,planting,relief} from './wheel-west-rock.js?v=0.1513.0-dev';
 

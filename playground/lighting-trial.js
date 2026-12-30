@@ -1,17 +1,44 @@
 import * as T from './vendor/three.module.min.js';
 
+function installAcesShadowLift() {
+  // r160 emits this chunk before the selected toneMapping wrapper.
+  const key = 'tonemapping_pars_fragment';
+  T.ShaderChunk[key] = T.ShaderChunk[key].replace(
+    'vec3 CustomToneMapping( vec3 color ) { return color; }',
+    `vec3 CustomToneMapping( vec3 color ) {
+  vec3 mapped = ACESFilmicToneMapping( color );
+  float luminance = dot( mapped, vec3( 0.2126, 0.7152, 0.0722 ) );
+  float peak = max( mapped.r, max( mapped.g, mapped.b ) );
+  // Shared gain keeps linear RGB ratios and fades out at the highlight anchor.
+  float lift = 0.32 * ( 1.0 - smoothstep( 0.0, 0.24, luminance ) ) * ( 1.0 - peak );
+  vec3 base = mapped * ( 1.0 + lift );
+  // Modest luminance-preserving vibrance: favor muted midtones, protect
+  // saturated colors, deep black and highlights, and keep all channels in gamut.
+  float y = dot( base, vec3( 0.2126, 0.7152, 0.0722 ) );
+  float hi = max( base.r, max( base.g, base.b ) );
+  float lo = min( base.r, min( base.g, base.b ) );
+  float saturation = ( hi - lo ) / max( hi, 0.00001 );
+  float vibrance = 0.16 * ( 1.0 - smoothstep( 0.18, 0.80, saturation ) )
+    * smoothstep( 0.015, 0.10, y ) * ( 1.0 - smoothstep( 0.50, 0.80, y ) );
+  float margin = min( 1.0 - hi, lo );
+  float radius = max( hi - y, y - lo );
+  float gain = min( vibrance, margin / max( radius, 0.00001 ) );
+  return base + ( base - vec3( y, y, y ) ) * gain;
+}`);
+}
+
 export function readLightingTrial(search) {
   const query = new URLSearchParams(search);
   if (query.get('dev') !== '1') return null;
   const mode = query.get('lighting');
   const tone = mode === 'agx' ? T.AgXToneMapping :
-    mode === 'aces' ? T.ACESFilmicToneMapping : T.NoToneMapping;
+    (mode === 'aces' || mode === 'aces-stock') ? T.ACESFilmicToneMapping : T.NoToneMapping;
   const environment = query.get('lightingenv') === '1';
   const porch = query.get('lightingao') === '1';
   if (!tone && !environment && !porch) return null;
   const exposure = tone === T.AgXToneMapping ? .81 :
     tone === T.ACESFilmicToneMapping ? (environment ? .85 : .878) : 1;
-  return {tone, exposure, environment, porch};
+  return {tone, exposure, environment, porch, liftShadows: mode === 'aces'};
 }
 
 export const lightingTrialOptions = readLightingTrial(globalThis.location?.search);
@@ -55,7 +82,8 @@ export function createLightingTrial(renderer, options = lightingTrialOptions) {
   const tone = renderer.toneMapping;
   const exposure = renderer.toneMappingExposure;
   if (options.tone) {
-    renderer.toneMapping = options.tone;
+    if (options.liftShadows) installAcesShadowLift();
+    renderer.toneMapping = options.liftShadows ? T.CustomToneMapping : options.tone;
     renderer.toneMappingExposure = options.exposure;
   }
   const probes = new Map();
