@@ -1,7 +1,7 @@
 // The service deck is local to the chase station. One fixed-step clock
 // drives the live marker, fracture, spray, ice front and camera cuts.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ring,bake} from './models.js?v=0.1579.0-dev';
+import {group,part,box,rod,ring,bake} from './models.js?v=0.1580.0-dev';
 import {rimeFront,rimeMap,rimeCoat,rimeClumps} from './crawler-rime.js?v=0.1452.0-dev';
 import {coolantJet} from './coolant-jet.js?v=0.1455.0-dev';
 
@@ -203,7 +203,8 @@ export function serviceBay(parent,c,sign,custom=null){
     target.visible=c.state==='slam'&&f.mark&&t>=0&&t<f.lock+.29;
     if(target.visible){
       const k=smooth(t/f.lock);
-      target.position.set(f.x,h+(custom?.loaded&&Math.abs(f.z-f.pipeZ)<2.9?.245:.105),f.z);
+      const overCover=custom?.shutter&&Math.abs(f.x-f.pipeX)<3.12&&Math.abs(f.z-f.pipeZ)<3.12;
+      target.position.set(f.x,h+(overCover?.34:custom?.loaded&&Math.abs(f.z-f.pipeZ)<2.9?.245:.105),f.z);
       rim.material.opacity=1-smooth((t-f.lock)/.29);
       disc.material.opacity=.23+.17*sin(20*t)**2;
       count.scale.setScalar(1-.87*k);

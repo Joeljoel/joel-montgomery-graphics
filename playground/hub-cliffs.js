@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1579.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1580.0-dev';
 
 // The beach already has a planted bank. Wrap only its bare return face
 // inside the plaza mouth, clear of the shutter, sign and paving.

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1579.0-dev';
+const buildVersion='0.1580.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -1206,7 +1206,8 @@ function updateAttack(dt){
 }
 const wardenFollowThrough=.12;
 function coolantShot(){
-  return chaseStation?.state==='freeze'||(demo?.active&&demo.greybox&&demo.works.chase?.arena?.state==='freeze');
+  const state=demo?.active&&demo.greybox&&demo.works.chase?.arena?.state;
+  return chaseStation?.state==='freeze'||state==='freeze'||state==='unlock';
 }
 // Only shots that suspend the action clock need a substitute base pose.
 // Keep scripted travel, airborne entrances and the Warden's own follow-through.
@@ -3457,6 +3458,7 @@ function press(key,fromTouch=false,e){
   }
   if(demo?.active&&key==='KeyE'){
     if(useMine())return;
+    if(useCoolantAccess())return;
     if(demo.club?.inside){
       if(!airborne&&!attack&&!slide&&!hero&&!dazed&&!demo.transfer&&flight==='ordinary'){
         if(!demo.carrying&&demo.club.stallTarget(player))openWardrobe('stall');
@@ -4593,6 +4595,11 @@ document.addEventListener('pointercancel',e=>{
 // Pointer events only bracket the first and last button of a mouse chord.
 // Compatibility mouse events supply the two independent intermediate edges.
 let mouseSpinButton=0,mousePulseButton=2;
+function useCoolantAccess(){
+  if(!demo?.active||!demo.greybox||paused||!health||scout||airborne||attack||slide||hero||dazed||
+     fitting||speaker||abilityWheel.open||flight!=='ordinary'||!demo.works.chase?.arena.use(player))return false;
+  mouseSpin=running=saveJump=false;jumpBuffer=0;finishTwist();return true;
+}
 function spinMouseDown(button){
   if(demo?.mine?.run?.crash)return;
   if(coolantShot()||demo?.works?.shot>0)return;
@@ -4602,6 +4609,7 @@ function spinMouseDown(button){
   if(clawOwnsPlayer())escapeClaw();else spinAttack();
 }
 canvas.addEventListener('mousedown',e=>{
+  if(e.button===0&&useCoolantAccess()){e.preventDefault();return}
   const source='Mouse'+e.button,key=JoelBindings.token(source);
   // Middle and side buttons would otherwise scroll the page or leave it.
   if(e.button===1||e.button>2)e.preventDefault();
@@ -4856,7 +4864,7 @@ function inBounds(p,x,z,r=.16){return p.contains?p.contains(x,z):p.radius?Math.h
 // solid sides and crossing test as the adjoining hills, even when a radius
 // is supplied for layout. Other round supports keep their walk-up behavior.
 function radiusWalkUp(b){
-  return b.radius&&!(b.pondPart&&(b.kind==='isle'||b.kind==='stone'));
+  return b.kind==='arenaShutter'||b.radius&&!(b.pondPart&&(b.kind==='isle'||b.kind==='stone'));
 }
 function surfaceSlack(b,air,x,z){
   if(!b.topAt)return .001;
@@ -6010,6 +6018,14 @@ function stepPlayer(dt){
   }
   // v0.415 campaign freeze finale: the protected cinematic owns the clock (no enemies, no damage).
   const works2=demo?.greybox&&demo.active?demo.works.chase?.arena:null;
+  if(works2?.state==='unlock'&&health){
+    waterClock+=dt;demo.works.chaseTick(dt,worksEnv);
+    cx=player.x;cy=player.y+.85;cz=player.z;
+    const k=1-Math.exp(-dt*6);
+    angle+=Math.atan2(Math.sin(1.24-angle),Math.cos(1.24-angle))*k;
+    pitch+=(.39-pitch)*k;targetAngle=angle;targetPitch=pitch;
+    return;
+  }
   if(works2?.state==='freeze'&&health){
     waterClock+=dt;demo.works.chaseTick(dt,worksEnv);
     cx=player.x;cy=player.y+.85;cz=player.z;
@@ -6282,7 +6298,13 @@ function stepPlayer(dt){
   const nook=nookFramesGate();
   const mill=demo?.active&&!scout&&demo.tutorial?.gallery(p);
   const lane=mill||demo?.greybox&&!scout&&demo.active&&demo.works.perimeter.sample(p);
-  const corridor=corridorView(),framingDrop=scrubFramesDrop()||nook||corridor||lane;
+  const upper=works2?.rail,sideView=upper?.on&&!scout;
+  const corridor=corridorView(),framingDrop=scrubFramesDrop()||nook||corridor||lane||sideView;
+  if(sideView){
+    const k=1-Math.exp(-dt*7);
+    angle-=Math.atan2(Math.sin(angle),Math.cos(angle))*k;
+    pitch+=(.19-pitch)*k;apronTurn=null;
+  }
   if(mill)followMill(mill,dt);
   else millTurn=millHold=null;
   if(lane&&!millTurn){
@@ -6335,6 +6357,15 @@ function stepPlayer(dt){
   if(chute&&chuteStep(dt,x*c+z*s))return;
   if(demo?.ladders&&ladderStep(p,x*c+z*s,z*c-x*s,dt))return;
   let inputX=x*c+z*s,inputZ=-x*s+z*c;
+  if(sideView){
+    const route=demo.works.arena413.route,local=p.x-demo.origin-demo.works.site.dx;
+    // Discard the approach stick's orbit compensation. Ease into +X
+    // screen right. Down at the open stair head walks back off the rail.
+    if(z<.2)upper.canExit=true;
+    if(upper.canExit&&upper.blend>.8&&local<route.entry+1.4&&z>.64)upper.exit=1;
+    if(z<.2||local>route.entry+1.55)upper.exit=0;
+    inputX=x*smooth(upper.blend);inputZ=upper.exit?z:0;
+  }
   if(mill){
     // Grip, dash and slide all read the same blended world direction.
     const lock=Math.max(mill.lock,millHold?.lock??0);
@@ -6568,6 +6599,11 @@ function stepPlayer(dt){
     const front=frozen&&frozen.frozenTop(p.x,nz)>Math.max(0,p.y+.08)?frozen.end:barrier(p.x,nz);
     if(!front){if(!demo?.bruiser?.blocks(p,p.x,nz))p.z=nz}
     else if(p.vz){const normal=-Math.sign(p.vz);p.vz=0;handleFace(front,0,normal,-normal*inputZ)}
+  }
+  if(sideView){
+    const r=demo.works.arena413.route,limit=demo.origin+demo.works.site.dx+r.button+.5;
+    if(p.x>limit){p.x=limit;p.vx=Math.min(0,p.vx)}
+    if(!upper.exit){p.z=startZ;p.vz=0}
   }
   if(!airborne&&flight==='ordinary'&&demo?.greybox)demo.fountain.guide(p,dt);
   // A last-socket startle adds a short, non-inertial step without taking input.
@@ -7062,7 +7098,7 @@ function render(elapsed,benchPose){
     worksStartle:demo?.works?.surge&&!airborne&&flight==='ordinary'&&!demo.transfer?1.45-demo.works.fault:0,
     sluiceLadder:!!onLadder&&onLadder===demo?.summitLayout?.channel?.ladder,
     ladderY:onLadder?.lip?onLadder.travel:null,pipeAge:demo?.works?.pipe?.age||0,rideLean:demo?.wing?.lean||demo?.lean||0,rideHop:demo?.hop||0,
-    transfer:demo?.transfer,buttonPress:demo?.buttonPress,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
+    transfer:demo?.transfer,buttonPress:demo?.buttonPress||demo?.works?.chase?.arena?.rail.press,carrying:demo?.carrying,flume:bowlLab?.ride?bowlLab.ride.course.ride:demo?.sliding?.orange?demo.orange.current().ride:demo?.sliding?(demo.sliding.course??demo.slide).ride:demo?.transit?.spill ? .5 : demo?.wing?.ride||(demo?.onRail||demo?.hop?0:demo?.ride),bankAngle:demo?.sliding?.orange?demo.orange.current().path(demo.orange.current().ride).bank:demo?.sliding?(demo.sliding.course??demo.slide).path((demo.sliding.course??demo.slide).ride).bank:demo?.wing?.ride?demo.wing.path(demo.wing.ride).bank:demo?.ride?demo.path(demo.ride).bank:0,soaring:demo?.launch,
     admission,tutorialBindings:demo?.tutorial&&player.z>93?tutorialBindings():null,
     free:scout,hideSlides,approach:approachingWall(),elapsed:finale?.active?Math.max(1e-4,elapsed*finale.scale):elapsed, resetId, time:waterClock, cx,cy,cz,angle:chuteYaw,pitch:chutePitch,cameraDistance:chuteDistance,cameraFraming,
     wardenManual:!!(manualLook||lookPointer!==null||wardenLookHold||wardenLook!==null&&Math.abs(targetAngle-wardenLook)>1e-6),
@@ -7072,13 +7108,14 @@ function render(elapsed,benchPose){
       !attack&&!mouseSpin&&!dazed&&!waterBurst&&!plunge&&!onLadder&&!bodySurf.age&&!demo?.sliding&&!demo?.transfer&&
       !demo?.opening?.playing&&!demo?.canopy?.intro),
     knockRoll:knock?.roll||0,pitFall:!!(demo?.greybox&&demo.works.perimeter.fall),
-    moveAge,grip,vault,airborne:airborne||offDeck,plunge,impact,protection,landingForce,landingAge,
+    moveAge,grip,vault,airborne:airborne||offDeck||!!(demo?.active&&demo.works?.chase?.arena?.rail.air),plunge,impact,protection,landingForce,landingAge,
     crouch:crouching(),combo,mega,chargedLaunch,canDash,canDouble,sprintKick,sprinting,gait,brakeTime,flipTime,dashTime,dashDuration,
     tumbleAge:tumble&&dazed?tumbleDuration-dazed:0,
     tumbleSpeed:tumble&&dazed?tumbleSpeed:0,
     tumble:tumble&&dazed?smooth((tumbleDuration-dazed)/.37)*smooth(dazed/.28):0,
     coinChange,hideCoins:!!(speaker||fitAmount||benchPose||demo?.works?.chase?.holding),
     health,maxHealth,showMeter,regen:!!(demo?.greybox&&demo.shop.regen),rechargeFlash,hitPulse,dazed,hero,corkscrew,extraTurns,attack,spinDuration,overheated:overheated&&!airborne,npcLean:demo?.crowd?.contact?.lean||0,
+    coolantLook:demo?.active&&demo.works?.chase?.arena?.rail.look||0,
     worksSeat:carry?.landed&&carry.state==='breakout'?smooth((carry.t-carry.landed)/.18)*(1-smooth((carry.t-1.64)/.49)):0,
     throwCounter:brace||throwCounter,slamLimp:claw?.stage==='floor'?claw.age:null,
     slide:bowlLab?.ride?1:demo?.sliding?.orange?Math.max(.01,slide):slide,skim,grinding:grinding||demo?.onRail,railHit,diveTime,hangDuration,death:deathRun,...shotPose(),...benchPose

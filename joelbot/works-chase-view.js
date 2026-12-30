@@ -1,3 +1,4 @@
+import {galleryCamera} from './crawler-gallery.js?v=0.1580.0-dev';
 import {loadBreakerBox} from './shared-breaker.js?v=0.1513.0-dev';
 import {outletMotion} from './transfer-current.js?v=0.1514.0-dev';
 // v0.414 Filter Works milestone 2 view: the campaign crawler (the verified chase rig through chaseEffects in
@@ -5,12 +6,12 @@ import {outletMotion} from './transfer-current.js?v=0.1514.0-dev';
 // rail-edge grating, the transfer pipe's OUT end cap, telescoping grab stages, claw scrapes and wet drips.
 // Reads works-chase.js and greybox breach state only; nothing here decides gameplay.
 import {breakerDrop,fitBreaker,breakerGauge,breakerSlice} from './control-kit.js?v=0.1513.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1579.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1580.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1579.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1580.0-dev';
 import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.1513.0-dev';
-import {serviceBay,bayCamera} from './chase-bay.js?v=0.1513.0-dev';
+import {serviceBay,bayCamera} from './chase-bay.js?v=0.1580.0-dev';
 import {clearArm,lensRadius} from './camera-boom.js?v=0.1424.0-dev';
 
 // v0.415 finale camera: the demo's five-shot bay camera, solved in the arena pad frame and mapped back.
@@ -48,6 +49,7 @@ export function worksFinaleCamera(camera,d,player,time){
   if(!finale||!A)return;
   finale.cut=null;
   corridorOrFinale(camera,d,player,time);
+  galleryCamera(camera,d,player,A);
   // Leave out only what is between this lens and the corridor: the slab, or the cladding while passing through it.
   const m=d.works.chase,x=camera.position.x-d.origin-d.works.site.dx;
   const live=(m.state==='chase'||m.state==='grab'&&!m.leash)&&x>142.3&&x<160;
@@ -334,7 +336,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   // ---------- v0.415 arena finale: the demo service bay on the arena pad frame ----------
   const A2=M.arena;
   const frame2=group(live,0,0,A2?w.breach.finale.ZC:0);frame2.rotation.y=Math.PI/2;frame2.name='Arena coolant frame';
-  const kit={loaded:false,burst:false};
+  const kit={loaded:false,burst:false,get shutter(){return A2.rail.grate<1}};
   const bay=A2?serviceBay(frame2,A2.st,null,kit):null;
   finale={frame2,live};
   finale.open=wallCutaway(live);
@@ -782,7 +784,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
         fx.crawler.display.faceColor.value.setHex(age<1.05?0xff4e22:0xffbe24);
        }else if(M.leash){
         head.rotation.set(.1,.71+Math.PI*2*ease(M.t/.59),0,'YXZ');
-      }else if(st.boss.mode!=='blind')head.rotation.set(0,M.state==='enter'?M.aim:0,0,'YXZ');
+      }else if(st.boss.mode!=='blind')head.rotation.set(-.37*A2.rail.look,M.state==='enter'?M.aim:0,0,'YXZ');
     }
     const tear=M.rip||M.tear,elapsed=tear&&age>=0?age-tear.at:99;
     discharge(B.capOff?age-1.13:-1,2.45);

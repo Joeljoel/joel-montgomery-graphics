@@ -2900,6 +2900,11 @@ null].map((spot,i,spots)=>{
     d.opening=null;
     if(active){
       Object.assign(p,d.mine.station?d.mine.spawn:spawns[stop]);
+      if(stop==='coolant'&&works.breach.upper&&!works.cleared){
+        const {route}=works.arena413,open=works.breach.access;
+        Object.assign(p,{x:origin+works.site.dx+(open?route.landX:route.entry),
+          z:works.site.dz+(open?route.landZ:route.z),y:open?20:route.y,face:open?-Math.PI/2:Math.PI/2});
+      }
       if(clubRetry)Object.assign(p,d.club.point(0,d.club.checkpointV),{y:d.club.floor,face:d.club.site.angle+Math.PI});
       // Shut only while the lesson is unfinished. A cleared yard never replays the swing.
       tutorial?.gate.settle(!!yard?.clear||!yard?.present&&openingComplete);
@@ -3002,7 +3007,7 @@ null].map((spot,i,spots)=>{
   // the pump valves.
   d.interact=p=>{
     if(d.toss||d.damageDrop||works.shot||d.buttonPress&&!d.buttonPress.fired)return;
-    if(works.interact(p)||serviceInteract(p))return;
+    if(works.chase?.arena.use(p)||works.interact(p)||serviceInteract(p))return;
     // The gondola battery first: seat or set it down while held, or pick it up.
     if(relayInteract(p)||d.carrying==='battery'&&Math.abs(p.y-22)>.05)return;
     const footing=Math.abs(p.y-22)<.05||!d.carrying&&Math.abs(p.y-casePlinth.h)<.05&&d.aboard(p,casePlinth);
@@ -7610,7 +7615,7 @@ function pumpGallery(d,bed){
     deploy(w.online?3:0);w.door.open=0;w.door.broken=false;w.breach.settle();
     w.resetLine();w.shot=w.fault=0;w.surge=null;w.fill=w.online?1:0;sync();
   };
-  w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online,breach:w.breach.done||undefined,frozen:w.breach.frozen||undefined});
+  w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online,breach:w.breach.done||undefined,frozen:w.breach.frozen||undefined,upper:w.breach.upper||undefined,access:w.breach.access||undefined});
   w.restore=save=>{
     // Only a fresh hall starts with 1, 3 and 6 seated. A saved mask
     // describes every socket, including the ones left unplugged.
@@ -7629,6 +7634,8 @@ function pumpGallery(d,bed){
     // Only a real v0.415 finale is a frozen statue. Legacy cleared/online records stay solved with the
     // crawler dormant in the arena (they never fought it), and never replay the fight.
     w.breach.frozen=w.breach.done&&save?.frozen===true;
+    w.breach.upper=w.breach.done&&!w.cleared&&save?.upper===true;
+    w.breach.access=w.cleared||w.breach.upper&&save?.access===true;
     w.switch.reject=0;w.release();
   };
   w.restore();
@@ -7645,10 +7652,8 @@ function pumpGallery(d,bed){
     u.interact(p);
     return true;
   };
-  w.guard.onDefeat=()=>{
-    if(!w.tripped||!d.turbineOn)return;
-    w.cleared=true;sync();d.parkSave.save();notice('Control room unlocked');
-  };
+  // The former guard's defeat must never bypass the coolant interlock.
+  // B.freeze is the only live fight transition that unlocks control.
   w.spin=(p,rockerOnly=false)=>{
     if(!rockerOnly&&w.chase?.spin(p))return true;
     if(Math.abs(p.y-w.button.y)>.98||!inFront(p,1.85))return false;
@@ -7680,8 +7685,7 @@ function pumpGallery(d,bed){
 // dismount. The striped heads close quickly after a lit warning.
 // v0.414 Filter Works breach and catwalk chase, milestone 2 (sim side). The guard-room door, the hinged
 // rail-edge grating, the transfer pipe's OUT end cap, the arena gate and its torn frame are plain state and
-// colliders here; works-chase.js owns the crawler, timing and scripted control. Only `done` is saved
-// (repairs.breach), when control returns inside the arena: the clean bridge to milestone 3.
+// colliders here. Save only completed handoffs, never half a shutter or an attack timer.
 function worksBreach(w,d,block){
   const B=w.breach={done:false,doorOpen:false,lock:false,capOff:false,gateOpen:false,torn:false,panels:[],deployed:0,frozen:false};
   // v0.415 milestone 3: the arena fight's coolant bay sits on its own pad frame (works-chase.js): across
@@ -7694,8 +7698,8 @@ function worksBreach(w,d,block){
   B.oilRest={front:-12.86,back:-15.15};
   B.hull=[block(F.stopZ+.09,F.ZC,5.15,5.76,23.06,'frozenHull',20),block(F.stopZ+1.255,F.ZC,2.19,2.5,24.37,'frozenHull',23.06)];
   for(const b of B.hull){b.arenaPart=true;b.broken=true;b.noClimb=false}
-  // Four regular patrols wait on the arena's upper deck and jump down through its three openings.
-  B.encounter=worksDeckCrew(w,d,O0,sdz);
+  // Keep all four original combat slots upstairs until defeated.
+  B.encounter=worksDeckCrew(w,O0,sdz);
   B.arrivals=B.encounter.guards;
   B.loader={home:{x:O0+116,z:sdz-9.43,w:32,d:4.4,h:20},tankCrew:true,range:.64,phase:0,dx:0,lane:0,
     dead:true,defeatedAt:-Infinity,hunts:true,entrance:{progress:e=>e.turn},turn:0};
@@ -7722,12 +7726,12 @@ function worksBreach(w,d,block){
     // The crew only exists during a live fight; a finished or legacy room has none. A saved, unfinished
     // fight shows them already on the deck.
     B.encounter.restore(null,true);
-    if(done&&!B.frozen&&!w.cleared)B.encounter.stage();
+    if(done&&!B.access&&!B.frozen&&!w.cleared)B.encounter.stage();
     // The guard sentry came out with the crawler: once the breach has happened there is no duplicate guard.
     w.guard.dead=w.cleared||done;
     for(const b of B.panels)B.setPanel(b,done?1:0);
     const A=w.arena413;
-    if(A){A.gateBlock.broken=done?true:undefined;for(const b of A.tear.pieces)b.broken=done?true:undefined}
+    if(A){A.shutter.broken=B.access;A.gateBlock.broken=done?true:undefined;for(const b of A.tear.pieces)b.broken=done?true:undefined}
     w.arena.broken=w.tripped&&B.doorOpen?true:undefined;
     w.chase?.reset?.();
   };
@@ -7738,277 +7742,60 @@ function worksBreach(w,d,block){
   };
   // v0.415: the real completion. Frozen by its own burst coolant: control unlocks (the old guard step).
   B.freeze=()=>{
-    B.frozen=true;for(const b of B.hull)b.broken=undefined;
+    if(!B.done||!B.access||B.frozen||w.cleared)return;
+    B.upper=false;B.frozen=true;for(const b of B.hull)b.broken=undefined;
     w.cleared=true;w.guard.dead=true;w.control.broken=true;w.guard.cleared=true;
-    // Only the real coolant clear ends the roster: floor, deck, midair and every wave not yet released.
+    // Retire the encounter through the original reward/defeat hook.
     B.encounter.clear(B.defeat);
     if(!B.loader.dead)B.defeat?.(B.loader);
     d.parkSave.save();
   };
-  B.startArrivals=()=>B.encounter.release();
+  B.startArrivals=()=>!B.access&&B.encounter.release();
   // The live chase, when the browser (or a test) has loaded works-chase.js. Never created in other maps.
   w.chaseTick=(dt,env)=>{
     if(!w.tripped&&!B.done)return;
     B.defeat=env.defeat;
     w.chase??=globalThis.createWorksChase?.(d,w);
     w.chase?.tick(dt,env);
-    B.encounter.tick(dt,env);
+    B.encounter.tick(dt);
   };
   return B;
 }
-// v0.612 arena deck crew. Four patrols stand on the elevated gallery, pace at their openings and jump in one at
-// a time: never more than two in the fight. Each one hunts Joelbot across the whole room, round the machinery
-// and the crawler, and stops at the torn doorway. Nothing here is saved. clear() is the only mass defeat.
-function worksDeckCrew(w,d,ox,oz){
-  const DECK=27.6,FLOOR=20,A=w.arena413,T=1,DROP=24,CROUCH=.55,PACE=4.3;
-  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),hyp=Math.hypot;
-  // Openings in the rail, their run-up on the deck and the painted floor in front of them (room space).
-  const gates=[{x:157.2,z:-31.35,land:[157.2,-25.2]},{x:163.2,z:-31.35,land:[163.4,-25.2]},{x:174.25,z:-16.4,land:[168.7,-16.2],east:true}];
-  A.gates=gates;
-  const posts=[[157.2,0],[-16.4,2],[163.2,1],[160.2,0]];
-  let staged=false,released=false,closed=true,next=0,clock=0,since=0,time=0;
-  const entrance={crew:true,progress:e=>e.job?.phase==='jump'?Math.min(1,e.job.age/T):0};
-  const guards=posts.map(([at,gate],i)=>({kind:undefined,tankCrew:true,deckCrew:true,hunts:true,range:1,phase:0,dx:0,lane:0,turn:0,
-    dead:true,cleared:true,defeatedAt:-Infinity,home:{x:ox+160.3,z:oz-20,w:29,d:24,h:FLOOR},entrance,at,gate,slot:i,
-    onDefeat(){this.cleared=true;this.entering=false;this.landing=null;since=0}}));
-  const live=e=>!e.dead&&!e.cleared;
-  const place=(e,x,y,z)=>{e.x=ox+x;e.z=oz+z;e.y=y};
-  // Solid footprints a patrol walks round, grown by its body.
-  const body=.56,rects=[...A.units,...A.planters,...A.tanks,A.post].map(b=>({x0:b.x-ox-b.w/2-body,x1:b.x-ox+b.w/2+body,z0:b.z-oz-b.d/2-body,z1:b.z-oz+b.d/2+body}));
-  const X0=146.05,X1=174.62,Z0=-31.72,Z1=-8.28;
-  const inside=(r,x,z,e=0)=>x>r.x0-e&&x<r.x1+e&&z>r.z0-e&&z<r.z1+e;
-  function enter(r,x,z,u,v){
-    let lo=0,hi=1;
-    for(const [o,q,a,b] of [[x,u-x,r.x0,r.x1],[z,v-z,r.z0,r.z1]]){
-      if(Math.abs(q)<1e-9){if(o<=a||o>=b)return Infinity;continue}
-      const s=(a-o)/q,t=(b-o)/q;lo=Math.max(lo,Math.min(s,t));hi=Math.min(hi,Math.max(s,t));
-    }
-    return hi-lo>1e-6?lo:Infinity;
-  }
-  // Nearest open floor to a point: against a wall or a housing this is still inside contact range.
-  function open(x,z){
-    x=clamp(x,X0,X1);z=clamp(z,Z0,Z1);
-    for(let n=0;n<3;n++)for(const r of rects)if(inside(r,x,z)){
-      const best=[[x-r.x0,r.x0,z],[r.x1-x,r.x1,z],[z-r.z0,x,r.z0],[r.z1-z,x,r.z1]]
-        .filter(o=>o[1]>=X0&&o[1]<=X1&&o[2]>=Z0&&o[2]<=Z1).sort((a,b)=>a[0]-b[0])[0];
-      if(best){x=best[1];z=best[2]}
-    }
-    return [x,z];
-  }
-  const blocked=(x,z,u,v)=>rects.some(r=>enter(r,x,z,u,v)<1);
-  // Walking routes: corners of the blocks (their sight lines never change) plus a ring round the crawler.
-  const corners=[];
-  for(const r of rects)for(const cx of [r.x0-.03,r.x1+.03])for(const cz of [r.z0-.03,r.z1+.03])
-    if(cx>=X0&&cx<=X1&&cz>=Z0&&cz<=Z1&&!rects.some(q=>inside(q,cx,cz)))corners.push([cx,cz]);
-  const sight=corners.map(a=>corners.map(b=>!blocked(...a,...b)));
-  // Passing in front of a hauling crawler means being herded along with it, so that side costs more.
-  const haul={x:0,z:0,px:0,pz:0};
-  const toll=(n,hull)=>{const x=n[0]-(hull?.x||0),z=n[1]-(hull?.z||0),q=hyp(x,z);
-    return hull&&q<hull.r*1.2?1.6*Math.max(0,(x*haul.x+z*haul.z)/Math.max(.1,q)):0};
-  // Does a leg pass within r of the hull? A patrol already closer than that may still walk away from it.
-  function brushes(hull,a,b){
-    if(!hull)return false;
-    const da=hyp(a[0]-hull.x,a[1]-hull.z),r=Math.min(hull.r,da,hyp(b[0]-hull.x,b[1]-hull.z))-.01;
-    const dx=b[0]-a[0],dz=b[1]-a[1],k=clamp(((hull.x-a[0])*dx+(hull.z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);
-    return hyp(a[0]+dx*k-hull.x,a[1]+dz*k-hull.z)<r;
-  }
-  function plan(from,goal,hull){
-    if(!blocked(...from,...goal)&&!brushes(hull,from,goal))return {points:[goal],cost:hyp(goal[0]-from[0],goal[1]-from[1])};
-    const nodes=[from,goal,...corners.filter(c=>!hull||hyp(c[0]-hull.x,c[1]-hull.z)>=hull.r)],known=nodes.slice(2).map(c=>corners.indexOf(c));
-    if(hull)for(let i=0;i<12;i++){
-      const a=i*Math.PI/6,R=hull.r/Math.cos(Math.PI/12)+.04,x=hull.x+R*Math.sin(a),z=hull.z+R*Math.cos(a);
-      if(x>=X0&&x<=X1&&z>=Z0&&z<=Z1&&!rects.some(q=>inside(q,x,z)))nodes.push([x,z]);
-    }
-    // Squeezing past along a wall, when the hull stands close to one.
-    if(hull)for(const s of [-2.4,2.4])for(const [x,z] of [[hull.x+s,Z0],[hull.x+s,Z1],[X0,hull.z+s],[X1,hull.z+s]])
-      if(x>=X0&&x<=X1&&z>=Z0&&z<=Z1&&hyp(x-hull.x,z-hull.z)>=hull.r&&!rects.some(q=>inside(q,x,z)))nodes.push([x,z]);
-    const cost=nodes.map(()=>Infinity),back=[],done=new Set();cost[0]=0;
-    for(;;){
-      let i=-1;
-      for(let j=0;j<nodes.length;j++)if(!done.has(j)&&cost[j]<Infinity&&(i<0||cost[j]<cost[i]))i=j;
-      if(i<0||i===1)break;
-      done.add(i);
-      for(let j=1;j<nodes.length;j++){
-        if(done.has(j))continue;
-        const c=cost[i]+hyp(nodes[j][0]-nodes[i][0],nodes[j][1]-nodes[i][1])+(j>1?toll(nodes[j],hull):0);
-        if(c>=cost[j])continue;
-        const a=known[i-2],b=known[j-2];
-        if((a!==undefined&&b!==undefined?!sight[a][b]:blocked(...nodes[i],...nodes[j]))||brushes(hull,nodes[i],nodes[j]))continue;
-        cost[j]=c;back[j]=i;
-      }
-    }
-    // Sealed off for now: wait at the reachable spot nearest to him.
-    let end=1;
-    if(cost[1]===Infinity){
-      end=0;const gap=n=>hyp(n[0]-goal[0],n[1]-goal[1]);
-      for(const j of done)if(gap(nodes[j])<gap(nodes[end])-.05)end=j;
-    }
-    const points=[];for(let j=end;j;j=back[j])points.unshift(nodes[j]);
-    return {points:points.length?points:[from],cost:cost[end],sealed:end!==1};
-  }
-  // Keep a chosen way round until it closes or another is clearly shorter, so nobody dithers behind the hull.
-  function follow(e,x,z,goal,hull,dt){
-    const at=[x,z];let r=e.route;
-    if(r)while(r.points.length>1&&hyp(r.points[0][0]-x,r.points[0][1]-z)<.03)r.points.shift();
-    let cost=0,good=!!r&&!r.sealed;
-    if(good){
-      r.points[r.points.length-1]=goal;
-      let a=at;for(const b of r.points){if(blocked(...a,...b)||brushes(hull,a,b)){good=false;break}cost+=hyp(b[0]-a[0],b[1]-a[1])+(b===goal?0:toll(b,hull));a=b}
-    }
-    e.routeAge=(e.routeAge||0)+dt;
-    if(!good&&(!r?.sealed||e.routeAge>.1)||e.routeAge>.25){
-      e.routeAge=0;const fresh=plan(at,goal,hull);
-      if(!good||!fresh.sealed&&fresh.cost<cost*.85)e.route=fresh;
-    }
-    return e.route.points[0];
-  }
-  const crawler=()=>{const M=w.chase,b=M?.st?.boss;return b&&M.st.active?{x:b.z,z:M.frame.ZC-b.x,r:3.45}:null};
-  const face=(e,x,z)=>{const a=Math.atan2(x-(e.x-ox),z-(e.z-oz));e.heading=a};
-  // The crawler hauls faster than a patrol walks. It pushes him aside, along a wall or housing if one is behind him.
-  function shoved(x,z,hull,dt){
-    if(!hull||hyp(x-hull.x,z-hull.z)>=hull.r)return [x,z];
-    const a=Math.atan2(x-hull.x,z-hull.z);
-    for(let n=0;n<=12;n++)for(const side of [1,-1]){
-      const u=hull.x+(hull.r+.002)*Math.sin(a+side*n*.08),v=hull.z+(hull.r+.002)*Math.cos(a+side*n*.08);
-      if(u<X0||u>X1||v<Z0||v>Z1||rects.some(r=>inside(r,u,v)))continue;
-      const d=hyp(u-x,v-z),k=Math.min(1,14*dt/Math.max(1e-6,d));
-      return open(x+(u-x)*k,z+(v-z)*k);
-    }
-    // Pinned in a nook: press back into it until the hull moves on.
-    return open(x+7*dt*Math.sin(a),z+7*dt*Math.cos(a));
-  }
-  function hunt(e,p,dt){
-    const x=e.x-ox,z=e.z-oz,px=p.x-ox,pz=p.z-oz;
-    // Joelbot beyond the torn wall: hold the threshold, never follow him out.
-    let [u,v]=px<145.4?open(X0+.35,clamp(pz,-16.2,-9.9)):open(px,pz);
-    const hull=crawler();
-    if(hull){const q=hyp(u-hull.x,v-hull.z);if(q<hull.r){const k=hull.r/Math.max(.01,q);[u,v]=open(hull.x+(u-hull.x)*k,hull.z+(v-hull.z)*k)}}
-    const goal=hyp(u-x,v-z);
-    face(e,px,pz);
-    e.alert=Math.max(0,(e.alert||0)-dt);
-    if(e.alert||goal<.04)return;
-    const [tx,tz]=follow(e,x,z,[u,v],hull,dt);
-    let dx=tx-x,dz=tz-z;const len=hyp(dx,dz);dx/=len||1;dz/=len||1;
-    const step=Math.min(len,PACE*dt);let nx=x+dx*step,nz=z+dz*step;
-    for(const q of guards)if(q!==e&&live(q)&&q.job?.phase==='floor'){
-      const sx=nx-(q.x-ox),sz=nz-(q.z-oz),s=hyp(sx,sz);
-      if(s<1.35){const k=Math.min(.5*(1.35-s),2.2*dt)/Math.max(.05,s);nx+=(s<.05?(e.slot<q.slot?-.05:.05):sx)*k;nz+=sz*k}
-    }
-    [nx,nz]=open(nx,nz);
-    if(hyp(nx-x,nz-z)>.002)e.heading=Math.atan2(nx-x,nz-z);
-    e.travel=(e.travel||0)+hyp(nx-x,nz-z);place(e,nx,FLOOR,nz);
-  }
-  // Deck duty: pace at the opening, close on Joelbot if he climbs up, or walk to the next free opening.
-  function patrol(e,p,dt){
-    const g=gates[e.gate],east=!!gates[posts[e.slot][1]].east,along=east?e.z-oz:e.x-ox;
-    const px=p.x-ox,pz=p.z-oz,near=p.y>DECK-.3&&(east?px>173.2:pz<-30.3);
-    let to=e.at+.34*Math.sin(time*1.25+e.slot*1.9);
-    if(e.job.phase==='walk')to=east?g.z:g.x;
-    else if(near)to=east?clamp(pz,-29.5,-10.3):clamp(px,146.2,172.8);
-    const other=guards.find(q=>q!==e&&live(q)&&q.job.phase!=='floor'&&!q.entering&&q.home.h===DECK&&
-      !!gates[posts[q.slot][1]].east===east&&Math.sign((east?q.z-oz:q.x-ox)-along)===Math.sign(to-along)&&Math.abs((east?q.z-oz:q.x-ox)-along)<1.2);
-    const step=other?0:clamp(to-along,-3.2*dt,3.2*dt);
-    if(east)place(e,g.x,DECK,along+step);else place(e,along+step,DECK,-31.35);
-    e.travel=(e.travel||0)+Math.abs(step);
-    if(e.job.phase==='walk'&&Math.abs(step)>.001)e.heading=east?(step>0?0:Math.PI):(step>0?Math.PI/2:-Math.PI/2);
-    else face(e,px,pz);
-    if(e.job.phase==='walk'&&Math.abs(to-along-step)<.02){e.job.phase='crouch';e.job.age=0}
-  }
-  // A landing must be clear of Joelbot, the crawler, the machinery and the others already down.
-  function spot(e,p){
-    const [lx,lz]=gates[e.gate].land,hull=crawler();
-    for(const [a,b] of [[0,0],[1.9,.4],[-1.9,.4],[0,2.2],[2.8,1.8],[-2.8,1.8],[0,4.4],[3.6,3.8],[-3.6,3.8]]){
-      const x=lx+(gates[e.gate].east?-b:a),z=lz+(gates[e.gate].east?a:b);
-      if(x<X0||x>X1||z<Z0||z>Z1||rects.some(r=>inside(r,x,z))||hull&&hyp(x-hull.x,z-hull.z)<hull.r+.87||
-        hyp(x-p.x+ox,z-p.z+oz)<2.1||guards.some(q=>q!==e&&live(q)&&q.job?.phase==='floor'&&hyp(q.x-ox-x,q.z-oz-z)<1.7))continue;
-      return [x,z];
-    }
-    return null;
-  }
-  for(const e of guards)e.trackDeck=(p,dt)=>{
-    if(!e.job)return true;
-    e.hunting=released;e.returning=false;
-    if(!dt){home(e);return true}
-    if(e.job.phase==='floor')hunt(e,p,dt);
-    else if(e.job.phase!=='crouch')patrol(e,p,dt);
-    else face(e,...(e.job.to||gates[e.gate].land));
-    return true;
-  };
-  function home(e){
-    const g=gates[posts[e.slot][1]];e.home.h=DECK;
-    if(g.east)place(e,g.x,DECK,e.at);else place(e,e.at,DECK,g.z);
-    face(e,160,-18);
-  }
-  const crew={guards,gates,
-    get released(){return released},get staged(){return staged},get age(){return clock},get waiting(){return closed?0:guards.length-next},
+// Same four sentries, home strips instead of jump queues. No trackDeck override:
+// game.js drives the normal patrol, alert/return, pursuit, stomp, spin and pulse.
+function worksDeckCrew(w,ox,oz){
+  const A=w.arena413,R=A.route;
+  A.gates=[{x:157.2},{x:163.2},{z:-16.4}];
+  const entrance={crew:true,progress:()=>1};
+  let staged=false,released=false,clock=0;
+  const guards=R.posts.map((x,i)=>({
+    tankCrew:true,deckCrew:true,hunts:true,entrance,slot:i,range:1.18,phase:i*1.23,dx:0,lane:0,
+    dead:true,cleared:true,defeatedAt:-Infinity,home:{x:ox+x,z:oz+R.z,h:R.y,w:5.4,d:2.36},
+    onDefeat(){this.cleared=true}
+  }));
+  return {guards,gates:A.gates,get staged(){return staged},get released(){return released},get age(){return clock},
+    get waiting(){return guards.reduce((n,e)=>n+Number(!e.dead),0)},
     snapshot(){return {released,cleared:guards.map(e=>!!e.cleared)}},
-    // complete: nobody on the deck and nothing pending.
     restore(state,complete=false){
-      staged=released=false;closed=true;next=0;clock=since=0;
-      for(const e of guards)Object.assign(e,{dead:true,cleared:true,entering:false,landing:null,job:null,defeatedAt:-Infinity,defeatBreak:null});
+      staged=released=false;clock=0;
+      for(const e of guards)Object.assign(e,{dead:true,cleared:true,entering:false,landing:null,defeatedAt:-Infinity,defeatBreak:null});
       if(!complete)this.stage();
     },
     stage(){
       if(staged)return;
-      staged=true;released=false;closed=false;next=0;clock=since=0;
-      for(const e of guards){
-        Object.assign(e,{dead:false,cleared:false,entering:false,landing:null,job:{phase:'post',age:0},route:null,routeAge:0,gate:posts[e.slot][1],
-          stun:0,brace:0,laugh:0,alert:0,turn:0,travel:0,hunting:false,returning:false,safeUntil:0,launchX:0,launchZ:0,
-          defeatedAt:-Infinity,defeatBreak:null,generation:(e.generation||0)+1});
-        home(e);
-      }
+      staged=true;
+      for(const e of guards)Object.assign(e,{dead:false,cleared:false,x:e.home.x,z:e.home.z,y:R.y,
+        path:e.phase,heading:-Math.PI/2,stun:0,brace:0,laugh:0,alert:0,turn:0,travel:0,hunting:false,
+        returning:false,safeUntil:0,launchX:0,launchZ:0,generation:(e.generation||0)+1});
     },
-    release(){if(released)return false;this.stage();released=true;clock=since=0;return true},
-    tick(dt,env){
-      if(!dt||closed)return;
-      time+=dt;
-      const M=w.chase,held=M?.holding,ice=M?.arena?.state==='freeze',p=env.player;
-      const hull=ice?null:crawler();
-      if(hull){
-        const k=1-Math.exp(-dt/.7),far=hyp(hull.x-haul.px,hull.z-haul.pz)>1;
-        haul.x+=((far?0:(hull.x-haul.px)/dt)-haul.x)*k;haul.z+=((far?0:(hull.z-haul.pz)/dt)-haul.z)*k;haul.px=hull.x;haul.pz=hull.z;
-      }
-      for(const e of guards){
-        const j=e.job;if(!live(e)||!j)continue;
-        // On this clock so a stunned or freshly landed patrol is pushed aside as well.
-        if(j.phase==='floor'&&hull){const [x,z]=shoved(e.x-ox,e.z-oz,hull,dt);place(e,x,FLOOR,z)}
-        if(j.phase==='jump'){
-          // A jump already in the air always finishes, also while the coolant shot owns the clock.
-          const t=Math.min(T,j.age+=dt),u=t/T,up=(FLOOR-DECK)/T+DROP*T/2;
-          place(e,j.x+(j.to[0]-j.x)*u,DECK+up*t-DROP*t*t/2,j.z+(j.to[1]-j.z)*u);
-          e.turn=.045*Math.sin(Math.PI*u);
-          if(t>=T){
-            e.y=FLOOR;e.turn=0;e.entering=false;e.landing=null;j.phase='floor';e.generation++;
-            e.safeUntil=env.time+.95;e.stun=.24;e.alert=.12;env.sound('land');
-          }
-        }else if(j.phase==='crouch'&&!held&&!ice){
-          j.age+=dt;
-          if(j.age>=CROUCH&&(j.to=spot(e,p))){
-            Object.assign(j,{phase:'jump',age:0,x:e.x-ox,z:e.z-oz});
-            e.entering=true;e.home.h=FLOOR;e.landing={x:ox+j.to[0],y:FLOOR,z:oz+j.to[1]};
-            face(e,...j.to);env.sound('jet');since=0;
-          }
-        }
-      }
-      if(!released||held||ice)return;
-      clock+=dt;since+=dt;
-      while(next<guards.length&&!live(guards[next]))next++;       // knocked off the deck before their turn
-      if(next>=guards.length)return;
-      const down=guards.filter(e=>live(e)&&e.job.phase!=='post').length;
-      if(down>=2||clock<2.2||since<(next<2?1.9:2.8))return;
-      guards[next++].job.phase='walk';since=0;
-    },
-    // One time only: the standard breakup for everyone still up, and no more waves.
+    release(){if(released)return false;this.stage();released=true;return true},
+    tick(dt){if(released)clock+=dt},
     clear(kill){
-      if(closed)return 0;
-      closed=true;
-      const last=guards.filter(live);
-      for(const e of last){if(kill)kill(e);else e.dead=true}
-      for(const e of guards)Object.assign(e,{cleared:true,entering:false,landing:null,job:null});
-      return last.length;
+      const left=this.waiting;
+      for(const e of guards)if(!e.dead){kill?.(e);e.dead=e.cleared=true}
+      released=false;return left;
     }
   };
-  return crew;
 }
 // v0.413 Filter Works boss arena, milestone 1: layout blockout only (no chase, tear, enemies or finale).
 // Room space (works-local). Joel's marked footprint, registered against the v411 atlas:
@@ -8055,6 +7842,9 @@ function worksArena(w,d,block){
   }
   const [X0,X1,Z0,Z1]=A.outer,[x0,x1,z0]=A.inner;
   // Floor slab level with the gallery deck; it meets the old walls on the west and south.
+  // Same registered centre as the service bay (botZ - EXIT + 1.21,
+  // ZC - pipeX). Let the low closed cover catch the boot before the slab.
+  A.shutter=part(block(168.81,-22.04,3.12,3.14,20.31,'arenaShutter',20));
   A.deck=part(block((145+x1)/2,(z0-8)/2,x1-145,-8-z0,A.floor,'arenaFloor'));
   // New shell: north and east walls, the stub west of the gallery's north wall corner, and the
   // short south return east of the bay. Generic exterior finish (pumpWall), lined inside by the view.
@@ -8064,6 +7854,8 @@ function worksArena(w,d,block){
   block((165+x1)/2,(-8+Z1)/2,x1-165,Z1+8,33);
   // Glazed roof: a ceiling over the whole room so no jump, glide or camera leaves through the top.
   A.ceiling=part(block((X0+X1)/2,(Z0+Z1)/2,X1-X0,Z1-Z0,A.roof+.6,'arenaRoof',A.roof));
+  // Use the existing swept head-stop rule above the elevated route.
+  Object.assign(A.ceiling,{riverPart:true,base:A.roof});
   // The gallery's x=152 roof truss already spans this footprint; its post now stands in the room.
   A.post=part(block(152,-21.8,.62,.62,32,'arenaColumn',A.floor));
   // Serviceable side elements along the back (north) wall and the east wall, out of the fighting floor.
@@ -8074,6 +7866,16 @@ function worksArena(w,d,block){
   // Upper maintenance catwalk on brackets (north and east), well above the floor.
   A.catwalks=[part(block((x0+x1)/2,z0+.9,x1-x0,1.8,27.6,'arenaCatwalk',27.35)),
     part(block(x1-.9,(z0-8)/2-.9,1.8,-8-z0-1.8,27.6,'arenaCatwalk',27.35))];
+  // Extend in front of the kit's existing north handrail. All dimensions in
+  // room space. The west stair avoids the tear, truss, coolers and planters.
+  const R=A.route={entry:147.65,z:-29.05,y:27.6,front:-27.4,back:-30.53,wall:z0+.12,
+    button:172,landX:170.6,landZ:-18.65,posts:[154,159,164,168.7],steps:[]};
+  R.deck=part(block((x0+x1-1.8)/2,(R.front+R.back)/2,x1-x0-1.8,R.front-R.back,R.y,'arenaCatwalk',27.35));
+  const tread=1.22;
+  for(let i=0;i<7;i++){
+    const z=R.front+(6.5-i)*tread,h=A.floor+(R.y-A.floor)*(i+1)/8;
+    R.steps.push(part(block(R.entry,z,3.36,tread,h,'arenaCrate',A.floor)));
+  }
   // Fighting floor: the broad dry box the view paints in yellow.
   // Kept clear of the existing x=152 truss post.
   A.ring=[154.4,171.6,-28.4,-11.6];

@@ -1,6 +1,6 @@
 import {fullIdle,idleEpisode,applyRarePose} from './rare-idles.js?v=0.689.0-dev';
 import {danceFloor,discoPose} from './disco-pose.js?v=0.1356.0-dev';
-import {summitRider} from './summit-ride-pose.js?v=0.1579.0-dev';
+import {summitRider} from './summit-ride-pose.js?v=0.1580.0-dev';
 // Visual pose only. The simulation owns movement, contact times and facing.
 const tau=Math.PI*2;
 const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -851,6 +851,10 @@ export function animateRobot(rig){
         leg.rotation.x+=(-.38+side*.34)*ready;knee.rotation.x+=.68*ready;
         ankle.rotation.x-=(.30+side*.34)*ready;
       }
+    }
+    if(s.coolantLook){
+      body.rotation.x+=.16*s.coolantLook;
+      head.rotation.x+=.43*s.coolantLook;
     }
     // Under the claw: weight thrown back over a staggered, bent-kneed stance, hands up, visor craned to the threat.
     const fear=s.clawFear?.k||0;

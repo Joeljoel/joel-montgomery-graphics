@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ring,bake} from './models.js?v=0.1579.0-dev';
+import {group,part,box,rod,ring,bake} from './models.js?v=0.1580.0-dev';
 import {finish} from './lighting.js';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 import {C,mason,building} from './tutorial-italian.js?v=0.1438.0-dev';

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,ball,box,rod,bake} from './models.js?v=0.1579.0-dev';
+import {group,part,ball,box,rod,bake} from './models.js?v=0.1580.0-dev';
 import {createCanyonCowboyProps} from './canyon-cowboy-props.js';
 
 // Follow the picture's right-hand draw, palm bounce and return to the hip.

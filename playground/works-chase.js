@@ -2,9 +2,8 @@
 // createWorksChase(d,w). Reuses chase.js (the verified demo crawler: planted pulls, swipe, oil drum, blind
 // flails and head spin, hit volumes) in a pad frame laid along the coolant catwalk:
 //   pad x (across) = ZC - room z,   pad z (along) = room x,   pad y = world y.
-// Room = works-local (gallery) space. Greybox owns the colliders and the saved `breach` bit (worksBreach);
-// this module owns the crawler, scripted beats and control lock. Nothing here is saved except via
-// w.breach.finish(), called on control handback before the crawl (the bridge to milestone 3).
+// Room = works-local (gallery) space. Greybox owns colliders and saved milestones.
+// This module owns the crawler, scripted beats and control lock.
 globalThis.createWorksChase=function(d,w){
   if(!globalThis.createChase)return null;
   const B=w.breach,A=w.arena413,H=20,ZC=-10.65;
@@ -921,6 +920,12 @@ globalThis.createWorksChase=function(d,w){
   const arena={st:s2,state:'off',t:0,slamCd:1.5,yaw:Math.PI,spin:0,surge:0,turning:false,settle:1,
     get active(){return B.done&&!w.cleared||B.frozen}};
   M.arena=arena;
+  const R=A.route,rail=arena.rail={};
+  const resetRoute=()=>{
+    Object.assign(rail,{on:false,blend:0,exit:0,canExit:false,cool:0,hit:null,press:null,look:0,grate:B.access?1:0,air:false});
+    arena.sweep=null;arena.pattern=arena.repeat=0;
+    end2.mark=end2.bait=false;end2.lock=.98;end2.cycle=1.68;
+  };
   // What Joelbot stares at while the coolant takes hold: the visor first, then the seizing claw as it climbs.
   // World position, for the reaction pose only.
   arena.looming=()=>{
@@ -947,7 +952,7 @@ globalThis.createWorksChase=function(d,w){
     }
   }
   arena.reset=()=>{
-    s2.reset();s2.state='off';s2.active=false;arena.t=0;arena.slamCd=1.5;arena.spin=arena.surge=0;arena.turning=false;arena.settle=1;arena.ice=null;arena.audioPlantCycle=-1;arena.audioRipCycle=-1;
+    resetRoute();s2.reset();s2.state='off';s2.active=false;arena.t=0;arena.slamCd=1.5;arena.spin=arena.surge=0;arena.turning=false;arena.settle=1;arena.ice=null;arena.audioPlantCycle=-1;arena.audioRipCycle=-1;
     // No demo drums in the arena: the oil tank belongs to the catwalk chase only.
     Object.assign(s2.oil,{phase:'spent',age:10,z:-999});Object.assign(s2.amber,{phase:'spent',age:10,bind:0,z:-999});
     if(B.frozen){s2.freezeNow();arena.yaw=0;arena.state='frozen';mirror();return}
@@ -1008,6 +1013,7 @@ globalThis.createWorksChase=function(d,w){
     M.leash={yaw,from:boss.yaw,dir,pose:{arms:arms.map(a=>({...a})),lean:boss.lean||0,twist:boss.twist||0,
       bank:boss.bank||0,heave:boss.heave||0,surge:arena.surge||0}};
     M.inside=M.crossed=false;
+    resetRoute();
     arena.state='retrieve';arena.spin=arena.surge=0;arena.turning=boss.turning=false;s2.state='off';s2.active=false;
     end2.mark=false;end2.bait=false;end2.struck=false;
     // Control, momentum and gravity stay Joelbot's until the claw closes on him (snatch).
@@ -1077,7 +1083,7 @@ globalThis.createWorksChase=function(d,w){
   // Working floor for the hull. Off the coolant window's lane it may follow Joelbot into the far corners,
   // short of the wall fittings. The window and its pipe always keep their clearance.
   function keepIn(){
-    b2.z=clamp(b2.z,150.2,F.stopZ+5*span(Math.abs(b2.x-1),.5,5));
+    b2.z=clamp(b2.z,150.2+2.9*span(b2.x,-5,3),F.stopZ+5*span(Math.abs(b2.x-1),.5,5));
     const far=2.4*span(b2.z,F.stopZ-2,3);
     b2.x=clamp(b2.x,-8.4,8.4-far);
   }
@@ -1124,7 +1130,10 @@ globalThis.createWorksChase=function(d,w){
     Object.assign(a,{x,y,z,pitch,yaw,open,ex:mix(2.87*s,x,.43)+s*.62,ey:height,ez:.35+z*.44});
   }
   function slamArms(dt){
-    const t=end2.time,T=end2.lock,side=b2.side;
+    const T=.98,side=b2.side;
+    // Compress the lifting phase on the ratchets. Keep a full readable hang
+    // and a short accelerating final stroke, even on the third mark.
+    const t=end2.time<0?end2.time:end2.time<end2.lock?T*end2.time/end2.lock:T+end2.time-end2.lock;
     // Coil (-.42), hoist, hang a beat at the top, then drive down on a steep ramp that is fastest at contact.
     const raise=ease((t+WIND)/.90),hang=ease((t-.30)/.40);
     const fall=clamp((t-T+.21)/.21,0,1)**2.7;
@@ -1139,7 +1148,8 @@ globalThis.createWorksChase=function(d,w){
     for(const a of arms2){
       const s=a.side;
       if(s!==side){
-        reach2(a,s*(3.47+.12*load),1.76-.14*load,1.65+.64*raise*(1-back),0,s*1.23,.12,3.58-.61*load);
+        const ready=arena.repeat?raise:0;
+        reach2(a,s*(3.47+.12*load),1.76-.14*load+2.65*ready,1.65+.64*raise*(1-back),-.47*ready,s*1.23,.12+.18*ready,3.58-.61*load+1.3*ready);
         continue;
       }
       const aim=m?(.84*ease(t/.66)+.16*fall)*(1-back):0,pull=.85*cock*aim/far;
@@ -1151,7 +1161,17 @@ globalThis.createWorksChase=function(d,w){
   }
   const atStop=()=>Math.abs(b2.x)<.4&&Math.abs(b2.z-F.stopZ)<.4;
   const portGap=()=>Math.hypot(P2.x-end2.pipeX,P2.z-end2.pipeZ);
-  function beginSlam(q){
+  function beginAttack(q){
+    // The exposed vent always gets the original baitable attack.
+    const move=B.access?0:arena.pattern++%3;
+    if(move===1){
+      arena.state='sweep';arena.t=0;arena.spin=0;arena.turning=false;
+      arena.sweep={radius:clamp(q.r,3.65,7.3),angle:q.h,arc:.96,hit:false};
+      b2.pulling=false;b2.mode='tele';ease2();
+      return;
+    }
+    arena.repeat=move===2?2:0;
+    end2.lock=arena.repeat?.84:.98;end2.cycle=end2.lock+(arena.repeat?.19:.70);
     const x=Math.cos(arena.yaw)*q.x-Math.sin(arena.yaw)*q.z;
     s2.active=true;s2.state='slam';s2.stateT=0;
     Object.assign(end2,{time:-WIND,mark:false,struck:false,bait:false});
@@ -1162,6 +1182,7 @@ globalThis.createWorksChase=function(d,w){
   }
   function endSlam(cool){
     s2.state='off';s2.active=false;end2.mark=false;arena.surge=0;
+    arena.sweep=null;arena.repeat=0;
     arena.state=atStop()?'bay':'prowl';arena.t=0;arena.slamCd=cool;b2.mode='drag';ease2();
   }
   function slam(dt){
@@ -1172,7 +1193,7 @@ globalThis.createWorksChase=function(d,w){
       if(end2.time+dt>=0&&off>.8&&(arena.hold+=dt)<.7){end2.time=-1e-4;slamArms(dt);return}
       end2.time+=dt;
       if(end2.time>=0){
-        const port=portGap()<=end2.port;
+        const port=B.access&&env.grounded&&Math.abs(real.y-H)<.06&&portGap()<=end2.port;
         // Out of reach, or the coolant window before the hull is set at its stop: haul closer, no false ring.
         if(q.r>REACH+.4||q.r<3.2||port&&!atStop()){endSlam(.2);return}
         if(port&&b2.side<0){b2.side=1;end2.time=-WIND;ease2();slamArms(dt);return}
@@ -1192,7 +1213,7 @@ globalThis.createWorksChase=function(d,w){
       end2.struck=true;b2.mode='impact';env.sound('crawlerSlam');musicHit('slam-hit');
       const gap=Math.hypot(P2.x-end2.x,P2.z-end2.z);
       thud(end2.x+(ZC-ZC2),end2.z,1.5);env.rumble?.(.95/(1+(gap/6)**2));
-      if(end2.bait){
+      if(end2.bait&&B.access&&atStop()){
         rotateArms(-arena.yaw);ease2();
         arena.ice={yaw:arena.yaw,x:b2.x,z:b2.z,surge:arena.surge};
         s2.rupture(P2,penv2);arena.state='freeze';arena.t=0;musicHit('freeze');
@@ -1202,7 +1223,163 @@ globalThis.createWorksChase=function(d,w){
       if(gap<end2.radius&&P2.y<H+1.04&&P2.y>=H-.25)penv2.damage(end2.x,end2.z);
     }
     if(end2.time>end2.lock+.22)b2.mode='recover';
-    if(end2.time>=end2.cycle)endSlam(.62);
+    if(end2.time>=end2.cycle){
+      const q=sight();
+      if(arena.repeat&&inArena(real)&&q.r<=REACH&&q.r>=3.2&&Math.abs(wrap(q.h-arena.yaw))<1.34){
+        arena.repeat--;b2.side*=-1;ease2();arena.free=null;arena.whoosh=false;
+        // One new, immutable mark per stroke. Never pursue into a dodge.
+        Object.assign(end2,{x:P2.x,z:P2.z,time:0,lock:.56,cycle:.56+(arena.repeat?.19:.65),struck:false,bait:false});
+        b2.mode='aim';
+      }else endSlam(.8);
+    }
+  }
+  function sweep(dt){
+    const t=arena.t,j=arena.sweep;
+    const coil=span(t,0,.66),drive=span(t,.92,.53),back=span(t,1.56,.46);
+    // Clockwise in pad space. The wrist, warning band and swept test
+    // all use the same sector, locked at the start of the wind-up.
+    const h=j.angle+j.arc*(1-2*drive),u=h-arena.yaw;
+    const x=j.radius*Math.sin(u),z=j.radius*Math.cos(u);
+    b2.twist=(.43*coil-.84*drive)*(1-back);b2.bank=-.1*b2.twist;
+    b2.lean=-.13*coil+.39*Math.sin(Math.PI*drive);b2.heave=-.34*coil*(1-back);
+    reach2(arms2[0],-3.65,1.65,.7,0,-1,.06,3.1);
+    reach2(arms2[1],mix(x,3.4,back),1.61+1.35*(1-coil+back),mix(z,2,back),
+      -.2-.54*(1-coil),u,.17,2.8+.85*(1-coil+back));
+    settle2(dt,.56);
+    if(t>=.92&&t-dt<=1.45){
+      b2.mode='swing';
+      const q=sight(),before=j.angle+j.arc*(1-2*span(t-dt,.92,.53));
+      const near=h+clamp(wrap(q.h-h),0,before-h);
+      const hx=b2.x+j.radius*Math.sin(near),hz=b2.z+j.radius*Math.cos(near);
+      if(!j.hit&&Math.hypot(P2.x-hx,P2.z-hz)<1.04&&P2.y>=H-.25&&P2.y<H+.92){
+        j.hit=true;penv2.damage(hx,hz);
+      }
+    }
+    if(t>=2.02)endSlam(.86);
+  }
+
+  // The rail camera and controls share this simulation weight. A landing
+  // starts it, never a jump passing the deck's height from below.
+  arena.canUse=p=>rail.on&&arena.state==='rail'&&B.upper&&!B.access&&
+    !B.encounter.waiting&&Math.abs(p.y-R.y)<.045&&Math.abs(p.z-DZ-R.z)<.88&&
+    Math.abs(p.x-OX()-R.button)<1.48;
+  arena.use=p=>{
+    if(!env||!env.health()||!env.grounded||!arena.canUse(p))return false;
+    arena.state='unlock';arena.t=0;B.lock=true;
+    rail.fromX=p.x-OX();rail.fromZ=p.z-DZ;rail.face=p.face;
+    rail.shotX=b2.z;
+    // Give the standard palm solver a world-space contact. This pose never
+    // enters the park breaker queue, which would fire the control-room switch.
+    rail.press={button:{x:OX()+R.button,y:R.y+.91,z:DZ+R.back+1.08,yaw:0},
+      age:0,since:0,contact:.23,fired:false,live:true,lift:0,lunge:.08};
+    rail.hit=null;ease2();env.capture();
+    return true;
+  };
+  function unlock(dt){
+    const t=arena.t,align=span(t,0,.23),turn=span(t,.38,.48);
+    if(rail.press){
+      const h=rail.press;
+      h.age=t;h.fired=t>=h.contact;h.since=Math.max(0,t-h.contact);
+      if(h.since>.36)rail.press=null;
+    }
+    const air=1.17,elapsed=clamp(t-2.21,0,air),u=elapsed/air;
+    const x=mix(rail.fromX,R.button-.28,align)-.41*turn,z=mix(rail.fromZ,R.z,align);
+    // Move in beside the press, look down to the visor, follow the shutter.
+    real.x=OX()+mix(x,R.landX,u);real.z=DZ+mix(z,R.landZ,u);
+    const up=(H-R.y)/air+env.gravity*air/2;
+    real.y=R.y+elapsed*(up-env.gravity*elapsed/2);
+    real.vy=u>0&&u<1?up-env.gravity*elapsed:0;
+    rail.air=u>0&&u<1;
+    const q=sight();
+    const face=rail.face+wrap(2.58-rail.face)*align;
+    real.face=face+wrap(Math.atan2(b2.z-x,ZC2-b2.x-z)-face)*turn;
+    real.face+=wrap(-Math.PI/2-real.face)*span(t,2.79,.68);
+    rail.look=turn*(1-span(t,1.86,.44));
+    rail.grate=span(t,1.29,.69);
+    A.shutter.broken=rail.grate===1;
+    rail.blend=1-span(t,2.84,.79);
+    crawl(dt,0,F.stopZ,6.4,q);
+    if(t>=3.64){
+      rail.on=rail.air=B.lock=false;B.access=true;
+      arena.t=0;arena.state='prowl';arena.slamCd=1.48;
+      env.land(true);d.parkSave.save();
+    }
+  }
+
+  function wallPunch(dt){
+    const j=rail.hit,t=j.t+=dt;
+    const raise=span(t,0,.62),fire=clamp((t-.76)/.18,0,1)**2.6;
+    const yank=span(t,1.50,.29),pull=span(t,1.69,.37);
+    const stick=fire*(1-yank),lift=raise*(1-pull);
+    // The curled hook hangs 1.722 below the wrist. Pitch -pi/2 turns
+    // it due north. Solve it back from the actual lined wall, independent
+    // of hull yaw. Strain through the elbow while the hook stays buried.
+    const dx=ZC2-R.wall-tip+.065-b2.x,dz=j.x-b2.z;
+    const c=Math.cos(arena.yaw),s=Math.sin(arena.yaw),arm=arms2[j.side>0?1:0];
+    const flex=stick*Math.sin(34*t)*span(t,.96,.35);
+    // Load in front of the catwalk lip. Keep both links above the toe
+    // plate during the horizontal drive and clear it before lowering.
+    const advance=4.61*(1-stick);
+    const x=c*(dx-advance)-s*dz,z=s*(dx-advance)+c*dz;
+    b2.mode=fire===1?'impact':'aim';b2.pulling=false;
+    b2.lean=-.29*lift+.37*stick+.04*flex;b2.twist=j.side*(.19*lift-.34*stick);
+    b2.heave=.36*lift-.24*stick;b2.bank=-.11*j.side*lift;
+    reach2(arm,mix(3.45*j.side,x,lift),1.68+7.65*lift-.82*stick,
+      mix(2,z,lift),-Math.PI/2*lift,(Math.PI/2-arena.yaw)*lift,
+      .18*(1-stick),3.1+3.32*lift+.21*flex);
+    const elbowX=ZC2-(R.front+1.34)-b2.x,elbowZ=dz-j.side*1.1;
+    arm.ex=mix(arm.ex,c*elbowX-s*elbowZ,lift);
+    arm.ez=mix(arm.ez,s*elbowX+c*elbowZ,lift);
+    arm.ey+=1.98*lift;
+    settle2(dt,.22);
+    if(!j.struck&&t>=.94){
+      j.struck=true;env.rumble?.(.53);
+      if(Math.abs(P2.z-j.x)<j.radius&&P2.y>=R.y-.12&&P2.y<R.y+1.12)
+        penv2.damage(ZC2-R.z,j.x);
+    }
+    if(t>=2.06){rail.hit=null;rail.cool=.68;ease2()}
+  }
+  function upperRoute(dt){
+    if(arena.state==='unlock'){unlock(dt);return true}
+    const x=P2.z,z=real.z-DZ;
+    const top=x>145.45&&x<173.46&&z>=R.wall-.1&&z<R.front+.16;
+    if(!rail.on&&!B.access&&top&&env.grounded&&Math.abs(real.y-R.y)<.045){
+      rail.on=true;rail.cool=.7;rail.exit=0;rail.canExit=false;
+      endSlam(1);arena.state='rail';arena.spin=0;B.startArrivals();
+    }
+    if(rail.on&&(!top||real.y<R.y-.15)){
+      rail.on=false;rail.hit=null;endSlam(1.55);
+    }
+    rail.blend=clamp(rail.blend+dt*(rail.on?1.45:-1.9),0,1);
+    if(rail.on){
+      if(!B.upper&&x<151.5){B.upper=true;d.parkSave.save()}
+      if(!rail.exit){
+        real.z+=(DZ+R.z-real.z)*(1-Math.exp(-10*dt));real.vz=0;
+      }
+      rail.cool=Math.max(0,rail.cool-dt);
+      if(rail.hit)wallPunch(dt);
+      else{
+        const q=sight();
+        crawl(dt,4.85,clamp(x,155,166.8),6.25,q);
+        if(x>150.6&&x<169.8&&!rail.exit&&!rail.cool&&
+           Math.abs(x-b2.z)<6.6&&b2.x>2.5&&Math.abs(wrap(arena.yaw-Math.PI/2))<1.38){
+          let aim=clamp(x+clamp(real.vx*.36,-2.1,2.1),150,169.3);
+          // Keep the hook off the feed riser on the back wall.
+          if(Math.abs(aim-152.6)<.84)aim=aim<152.6?151.76:153.44;
+          rail.hit={t:0,x:aim,radius:1.16,side:aim>b2.z?-1:1,struck:false};
+          arena.turning=false;arena.spin=0;ease2();
+        }
+      }
+      return true;
+    }
+    // Back off the stair as soon as a boot lands on it. A failed climb
+    // leaves a short recovery window and never consumes the entrance.
+    if(!B.access&&x<149.55&&x>145.6&&z< -18.6&&z>R.front-.2&&real.y>20.86){
+      if(arena.state!=='climb'){endSlam(1.4);arena.state='climb'}
+      crawl(dt,3.1,155,4,sight());return true;
+    }
+    if(arena.state==='climb')endSlam(1.4);
+    return false;
   }
   function solid2(){
     if(arena.state==='frozen')return;
@@ -1214,6 +1391,7 @@ globalThis.createWorksChase=function(d,w){
     arena.t+=dt;arena.slamCd=Math.max(0,arena.slamCd-dt);
     const A2=arena;
     if(A2.state==='frozen'){mirror();return true}
+    if(A2.state!=='freeze'&&upperRoute(dt)){mirror();return true}
     if(A2.state==='wait'){
       if(!inArena(real)){mirror();return true}
       A2.state='wake';A2.t=0;B.startArrivals();env.sound('rail');musicHit('wake');say('It wakes!',3.6);
@@ -1243,9 +1421,10 @@ globalThis.createWorksChase=function(d,w){
       }
       const range=atStop()?REACH:7.4;
       if(A2.slamCd<=0&&here&&q.r<range&&q.r>3.25&&P2.y<H+2.6&&env.health()&&
-         Math.abs(wrap(q.h-A2.yaw))<1.3&&(port>end2.port+.5||atStop()))beginSlam(q);
+         Math.abs(wrap(q.h-A2.yaw))<1.3&&(port>end2.port+.5||atStop()))beginAttack(q);
       mirror();solid2();return true;
     }
+    if(A2.state==='sweep'){sweep(dt);mirror();solid2();return true}
     if(A2.state==='slam'){
       slam(dt);mirror();solid2();return true;
     }
