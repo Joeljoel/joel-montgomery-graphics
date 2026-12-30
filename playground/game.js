@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1580.0-dev';
+const buildVersion='0.1582.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -1249,7 +1249,10 @@ function damage(x,z,cartImpact=false){
   if(health===1&&demo?.greybox&&demo.works.perimeter?.fall&&!demo.works.perimeter.fall.hit)return;
   regenWait=5;rechargeFlash=0;
   dropSnack();demo?.summitAscent?.drop();
-  if(health===1&&pulse.toy)globalThis.joelAudio?.stopPopStar?.();
+  if(health===1&&pulse.toy){
+    globalThis.joelAudio?.stopPopStar?.();
+    popStar.clearLodged();
+  }
   cancelPulse();pulse.kick=0;health--;if(!cartImpact)sound('hurt');globalThis.joelAudio?.pain?.();protection=1.5;
   if(demo?.mine?.run){
     // Retry owns the handoff. Keep the struck carriage and chase camera
@@ -1312,7 +1315,13 @@ const pulse={source:null,held:0,lock:0,shot:null,kick:0,airUsed:false,hover:0,wa
 const popStarCrowd=()=>demo?.greybox&&demo.active?demo.crowd?.contact:null;
 const popStarBooth=()=>demo?.greybox&&demo.active?demo.canyon.gallery:null;
 const popStar=createPopStar({
-  player,enemies,aim:aimPad,wall:pulseWall,
+  player,enemies,aim:aimPad,clock:()=>waterClock,
+  boothPresent:booth=>popStarBooth()===booth&&booth.ready,
+  heading(e){
+    const yaw=e.guest?.entry?.pose(waterClock)?.h??e.heading;
+    return Number.isFinite(yaw)?yaw:0;
+  },
+  wall(a,dx,dy,dz,max,r,surface){return pulseWall(a,dx,dy,dz,max,r,platforms,null,surface)},
   guests(visit,range){
     popStarBooth()?.visit(player,visit);
     const crowd=popStarCrowd();
@@ -1356,7 +1365,10 @@ function canPulse(){
 }
 function cancelPulse(clear=false){
   if(pulse.toy){
-    if(clear)globalThis.joelAudio?.stopPopStar?.();
+    if(clear){
+      globalThis.joelAudio?.stopPopStar?.();
+      popStar.clearLodged();
+    }
     if(pulse.source!==null||popStar.active)popStar.cancel();
   }else if(pulse.source!==null||clear)pulseCue('cancel');
   pulse.source=null;pulse.held=0;
@@ -1374,7 +1386,7 @@ function pulseTarget(e){
 }
 // Clip the whole segment against live solid volumes. For box colliders keep
 // the entry distance even for a thin gate. Refine shaped decks on their span.
-function pulseWall(a,dx,dy,dz,max,r,blocks=platforms,impact=null){
+function pulseWall(a,dx,dy,dz,max,r,blocks=platforms,impact=null,surface=null){
   let limit=max;
   function test(b){
     if(b.broken||b.car!==undefined||b.oneWay&&!b.topAt)return;
@@ -1399,12 +1411,76 @@ function pulseWall(a,dx,dy,dz,max,r,blocks=platforms,impact=null){
     }
   }
   test(wall);
+  let body=surface&&limit<max?wall:null;
   for(const b of blocks===platforms?pulseCandidates(a.x,a.z,max*Math.abs(dx)+r,max*Math.abs(dz)+r):blocks){
     const before=limit;
     test(b);
-    if(impact&&before>limit)impact.first=b;
+    if(before>limit){
+      if(impact)impact.first=b;
+      if(surface)body=b;
+    }
   }
+  if(body)popStarSurface(surface,body,a,dx,dy,dz,limit,r);
   return limit;
+}
+// Place the cosmetic rim against the winning collider. The sweep still
+// returns its original padded distance for flight, occlusion and hit cues.
+function popStarSurface(out,b,a,dx,dy,dz,t,r){
+  const fit=demo?.entryHeadlandFit,custom=fit?.wall===b;
+  const inside=(x,z,pad)=>custom?fit.inside(x,z):inBounds(b,x,z,pad);
+  const floor=(x,z)=>b===wall?-1.55:undersideAt(b,x,z);
+  const top=(x,z)=>b.topAt?b.topAt(x,z):b.h;
+  const shaped=custom||b.contains||b.radius||b.topAt;
+  let side=false;
+  if(shaped){
+    // Refine the last sampled span for the visual only.
+    let lo=Math.max(0,t-.055),hi=t;
+    for(let j=0;j<10;j++){
+      const m=(lo+hi)/2,x=a.x+dx*m,z=a.z+dz*m,y=a.y+dy*m;
+      if(inside(x,z,r)&&y+r>floor(x,z)&&y-r<top(x,z))hi=m;else lo=m;
+    }
+    side=!inside(a.x+dx*lo,a.z+dz*lo,r);
+    t=hi;
+  }
+  let x=a.x+dx*t,y=a.y+dy*t,z=a.z+dz*t,nx=0,ny=0,nz=0;
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
+  if(!custom&&!b.contains&&!b.radius){
+    const X=clamp(x,b.x-b.w/2,b.x+b.w/2),Z=clamp(z,b.z-b.d/2,b.z+b.d/2);
+    const Y=clamp(y,floor(X,Z),top(X,Z));
+    nx=x-X;ny=y-Y;nz=z-Z;x=X;y=Y;z=Z;
+  }else if(side||!inside(x,z,0)){
+    if(b.radius&&!custom&&!b.contains){
+      nx=x-b.x;nz=z-b.z;
+      const k=b.radius/(Math.hypot(nx,nz)||1);
+      x=b.x+nx*k;z=b.z+nz*k;
+    }else{
+      // Estimate the outward normal of authored footprints with no
+      // analytic side normals (including rotated walls and polygon decks).
+      const sample=.024;
+      for(let j=0;j<8;j++){
+        const angle=j*Math.PI/4,u=Math.cos(angle),v=Math.sin(angle);
+        if(!inside(x+u*sample,z+v*sample,0)){nx+=u;nz+=v}
+      }
+      if(Math.hypot(nx,nz)<1e-7){nx=-dx;nz=-dz}
+    }
+    y=clamp(y,floor(x,z),top(x,z));
+  }
+  if(Math.hypot(nx,ny,nz)<1e-7){
+    const upper=top(x,z)-y<=y-floor(x,z),height=upper?top:floor,e=.01;
+    const Y=height(x,z);
+    // An origin already deep inside a solid has no swept entry face.
+    if(!t&&Math.abs(Y-y)>r)return;
+    y=Y;ny=upper?1:-1;
+    nx=-ny*(height(x+e,z)-height(x-e,z))/(2*e);
+    nz=-ny*(height(x,z+e)-height(x,z-e))/(2*e);
+  }else if(ny&&b.topAt&&!nx&&!nz){
+    const height=ny>0?top:floor,e=.01;
+    nx=-ny*(height(x+e,z)-height(x-e,z))/(2*e);
+    nz=-ny*(height(x,z+e)-height(x,z-e))/(2*e);
+  }
+  const n=Math.hypot(nx,ny,nz);
+  if(!Number.isFinite(x+y+z+n)||!n)return;
+  out.body=b;out.x=x;out.y=y;out.z=z;out.dx=-nx/n;out.dy=-ny/n;out.dz=-nz/n;
 }
 function releasePulse(source){
   if(pulse.source!==source)return;
@@ -3808,6 +3884,7 @@ function syncSpecial(switching=false){
   if(toy===!!pulse.toy)return;
   // A normal switch must not refresh an air boost or erase a shot in flight.
   if(!switching)cancelPulse(true);
+  else if(pulse.toy)popStar.clearLodged();
   pulse.toy=toy?popStar:null;
   globalThis.joelAudio?.popStarScope?.(toy&&!isolatedGame);
   if(jetButton){
@@ -5869,6 +5946,7 @@ function step(dt){
   // Retire the attack on that tick, but let the suspended trajectory resume.
   const works=demo?.greybox&&demo.active&&demo.works,showing=works?.shot;
   stepPlayer(dt);
+  if(pulse.toy)popStar.updateLodged(waterClock);
   if(!showing&&works?.shot){
     finishTwist();mouseSpin=false;cancelPulse();
   }

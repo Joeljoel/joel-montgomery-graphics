@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {part,box} from './models.js?v=0.1580.0-dev';
+import {part,box} from './models.js?v=0.1582.0-dev';
 
 // Helmet space, +Z towards the visor. Fit the enamel shell with a slightly
 // squared band, then round off the gores as they meet the covered button.

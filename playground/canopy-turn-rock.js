@@ -1,6 +1,6 @@
 import {ROCK,rockPart} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1580.0-dev';
+import {part} from './models.js?v=0.1582.0-dev';
 
 // The last skyline bluff, behind the boardwalk stairs at the east turn (198,-99).
 // Its upper course was one 5.7 m drum with two flat faces to the court. Set those

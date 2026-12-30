@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,ball,box,rod,bake} from './models.js?v=0.1580.0-dev';
+import {group,part,ball,box,rod,bake} from './models.js?v=0.1579.0-dev';
+import {targetPose} from './canyon-gallery-view.js?v=1';
 import {createCanyonCowboyProps} from './canyon-cowboy-props.js';
 
 // Follow the picture's right-hand draw, palm bounce and return to the hip.
@@ -20,8 +21,8 @@ export function posePopStar(rig,arm,v,smooth){
 }
 
 // The same cherry bell, cyan stem, gold bead and twelve-chip contact pop
-// as the souvenir sequence. All six copies share geometry and materials.
-function effects(scene){
+// as the souvenir sequence. The flight and lodged pools share the cup mesh.
+function effects(scene,lodgeCapacity){
   const cup=new T.Group(),pop=new T.Group(),mark=new T.Group();
   rod(cup,0xff2442,0,0,0,.153,.082,.04).rotation.x=Math.PI/2;
   part(cup,new T.TorusGeometry(.139,.022,8,24),0xff3d54,0,0,.047);
@@ -61,18 +62,52 @@ function effects(scene){
     pool.add(slot.cup,slot.pop,slot.mark,slot.guard);
     return slot;
   });
-  return {pool,slots};
+  const stuck=group(scene);stuck.name='Pop Star lodged cups';
+  const lodged=Array.from({length:lodgeCapacity},()=>{
+    const mesh=cup.clone();stuck.add(mesh);return mesh;
+  });
+  return {pool,slots,stuck,lodged};
 }
 
 export function popStarView(scene){
   const forward=new T.Vector3(0,0,1),direction=new T.Vector3(),tip=new T.Vector3(),rotation=new T.Quaternion();
+  const up=new T.Vector3(0,1,0),hinge=new T.Euler(0,0,0,'YXZ');
   let fx,toy,wrist,hand;
+  function drawLodged(m,mesh){
+    mesh.visible=!!m.until;
+    if(!mesh.visible)return;
+    const e=m.target;
+    if(e?.booth){
+      // Use the plate's authored front and the same hinge pose as the booth.
+      // This contact stays on the prop as it falls, hops or spins.
+      const {site:{yaw},FALL,RAISE}=e.booth;
+      const q=targetPose(e.id,e.dead,e.age,FALL,RAISE);
+      hinge.set(q.x,q.y,q.z);
+      mesh.position.set(m.ox,m.oy,m.oz).applyAxisAngle(up,-yaw);
+      mesh.position.z=e.bulb[2];
+      mesh.position.applyEuler(hinge).applyAxisAngle(up,yaw);
+      mesh.position.x+=e.x;mesh.position.y+=m.pivotY+q.dy;mesh.position.z+=e.z;
+      direction.set(0,0,-1).applyEuler(hinge).applyAxisAngle(up,yaw);
+    }else{
+      mesh.position.set(m.x,m.y,m.z);
+      direction.set(m.dx,m.dy,m.dz);
+    }
+    // Local +Z faces into the surface. Put the outer rim just outside it.
+    mesh.position.addScaledVector(direction,-.075*m.scale);
+    mesh.quaternion.setFromUnitVectors(forward,direction);
+    mesh.scale.setScalar(m.scale);
+  }
   return (rig,p,s,camera)=>{
     const v=s.pulse,t=v?.toy;
-    if(fx)fx.pool.visible=false;
+    if(fx)fx.pool.visible=fx.stuck.visible=false;
     if(toy)toy.visible=false;
-    if(!t||(!v.source&&!t.active)||!s.health||s.attack||s.free||s.fitAmount||s.canyonCut||s.finale)return;
-    fx??=effects(scene);fx.pool.visible=true;
+    if(!t||!s.health||s.free||s.fitAmount||s.canyonCut||s.finale)return;
+    if(t.lodged.some(m=>m.until)){
+      fx??=effects(scene,t.lodged.length);fx.stuck.visible=true;
+      for(let i=0;i<fx.lodged.length;i++)drawLodged(t.lodged[i],fx.lodged[i]);
+    }
+    if((!v.source&&!t.active)||s.attack)return;
+    fx??=effects(scene,t.lodged.length);fx.pool.visible=true;
     if(!toy){
       const asset=rig.root.getObjectByName('Joelbot asset');
       if(asset){
@@ -101,7 +136,7 @@ export function popStarView(scene){
     for(let i=0;i<6;i++){
       const {cup,pop,mark,guard}=fx.slots[i],e=t.marks[i],c=t.cups[i];
       mark.visible=guard.visible=false;
-      cup.visible=!!c&&(!!c.rebound||c.pop<.065);
+      cup.visible=!!c&&(!!c.rebound||!c.lodged&&c.pop<.065);
       pop.visible=!!c?.pop&&c.pop<.16;
       if(e&&!e.dead&&!e.entering&&!e.cleared){
         const badge=t.blocked(e)?guard:mark;

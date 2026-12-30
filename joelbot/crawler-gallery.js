@@ -2,7 +2,7 @@
 // The kit swaps its own stand-ins independently of everything built here.
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part,box,rod,bake} from './models.js?v=0.1580.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1582.0-dev';
 
 const ink=0x142333,blue=0x245069,paint=0x167d87,steel=0x95acb6,edge=0xffbd22,slot=0x091421;
 const pi=Math.PI,clamp=T.MathUtils.clamp;
