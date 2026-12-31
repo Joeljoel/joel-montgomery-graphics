@@ -4828,10 +4828,10 @@ null].map((spot,i,spots)=>{
   // court rim and passes through the brown wall. On the far-bank side it pours down onto a small turbine in a pit inside
   // a closed turbine house, which drives the Sun Wheel by a shaft. Nothing is switched: the flow follows the river surface
   // over the intake lip (dry: none; the cleared fill raises it), the turbine eases up behind it, the wheel behind that.
-  // Not a passage: the house, stub and shaft are solid; the pipe is out of reach inside the bank, slot and wall.
+  // Not a passage: the house, screen and shaft are solid; the pipe is out of reach inside the bank, slot and wall.
   {
     const H=canopy.hydro={r:1,lip:19.9,z:-105,q:0,
-      intake:{x:76.2,y:20.55},bank:70,rim:47,wallE:39,wallW:33,outlet:{x:32.9,y:20.2},
+      intake:{x:74.22,y:20.55,yaw:.77,half:2.04,depth:2.18,chamfer:.62,top:21.43},rim:47,wallE:39,wallW:33,outlet:{x:32.9,y:20.2},
       pit:{x0:27.6,x1:33,z0:-107.8,z1:-102.2,floor:BANK-4.2},
       house:{x0:26.6,x1:33,z0:-108.6,z1:-101.4,top:23.4},
       turbine:{x:30.4,y:BANK-2.4,r:1.5,spin:0,speed:0},
@@ -4887,7 +4887,16 @@ null].map((spot,i,spots)=>{
     });
     W.feet=[toW(-7,-.08),toW(7,-.08)];W.gear=toW(0,-1.3);H.shaft=[[30.4,H.house.z0],W.gear];
     const solid=b=>Object.assign(b,{hydro:true,noClimb:true});
-    H.stub=solid(bed((H.bank+H.intake.x)/2,H.z,H.intake.x-H.bank+.4,2.2,H.intake.y+1,'canopyPipe',2.6));
+    // Sampled full-water shore at z=-105 is x=73.58. Turn the screen
+    // across the contour and bury its rear edge in the 21.4 m lawn.
+    const I=H.intake,{half,depth,chamfer,top}=I,sn=Math.sin(I.yaw),cs=Math.cos(I.yaw);
+    I.plan=[[-half,-depth],[half,-depth],[half,-chamfer],[half-chamfer,0],[-half+chamfer,0],[-half,-chamfer]];
+    I.covers=(x,z,pad=0)=>{
+      const u=Math.abs((x-I.x)*cs-(z-H.z)*sn),v=(x-I.x)*sn+(z-H.z)*cs;
+      return u<=half+pad&&v>=-depth-pad&&v<=pad+1e-9&&u+v<=half-chamfer+pad*Math.SQRT2;
+    };
+    H.stub=solid(boundedShape(I.x-depth*sn/2,H.z-depth*cs/2,2*half*cs+depth*sn,
+      2*half*sn+depth*cs,top,'canopyPipe',(x,z)=>I.covers(x,z),top-19.73));
     H.houseBox=solid(bed((H.house.x0+H.house.x1)/2,(H.house.z0+H.house.z1)/2,H.house.x1-H.house.x0,H.house.z1-H.house.z0,H.house.top,'sunHouse',H.house.top-BANK+.5));
     const [a,b]=H.shaft,sx=b[0]-a[0],sz=b[1]-a[1],L2=sx*sx+sz*sz;
     H.shaftBox=solid(shaped((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(sx)+1,Math.abs(sz)+1,BANK+.75,'sunShaft',(x,z)=>{const t=clamp(((x-a[0])*sx+(z-a[1])*sz)/L2);return Math.hypot(x-a[0]-sx*t,z-a[1]-sz*t)<.4},1.25));

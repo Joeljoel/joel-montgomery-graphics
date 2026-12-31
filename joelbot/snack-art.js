@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {staticInstanceBatch} from './spatial-batch.js?v=0.1627.0-dev';
-import {sceneryShadows} from './scenery-shadows.js?v=0.1627.0-dev';
+import {staticInstanceBatch} from './spatial-batch.js?v=0.1628.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1628.0-dev';
 
 // One vertex-coloured draw per serving. The two partial servings share
 // the same grip point, so a bite never makes the remaining food jump.

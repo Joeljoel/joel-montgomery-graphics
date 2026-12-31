@@ -1,4 +1,5 @@
 // Canyon cart Foley on the game's effects bus. Simulation owns all cue edges.
+import { createWayside, waysideSamples } from './minecart-wayside.js';
 const assetURL = name => new URL('./minecart-sfx/minecart_' + name + '.wav', import.meta.url);
 const preload = [
   'roll_loop', 'tunnel_loop', 'air_loop', 'joint_a', 'jump_yank', 'land_a',
@@ -6,6 +7,7 @@ const preload = [
   'wobble_groan', 'save_slam', 'joint_b', 'joint_c', 'land_b',
   'timber_pass_a', 'timber_pass_b', 'raider_leap', 'raider_land', 'hit_strike',
   'raider_windup', 'raider_knockoff', 'crash_tumble',
+  ...waysideSamples,
   // Finale only. Last in the queue, so every ride sound still loads first.
   'finale_grab', 'finale_shove_a', 'finale_shove_b', 'finale_wrestle',
   'finale_strain_a', 'finale_strain_b', 'finale_strain_c', 'finale_squeal',
@@ -51,6 +53,8 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
   }
   const loops = new Map();
   const shots = new Map();
+  // Its own small voice budget: scenery can never take a gameplay cue's slot.
+  const wayside = createWayside(ctx, rail, voice);
   let loading = false, nextAsset = 0, nextLoadAt = 0;
   let breach = null, run, previous, lastTimber = -Infinity, landVariant = 0, timberVariant = 0;
 
@@ -70,7 +74,7 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     });
   }
 
-  function voice(name, gain, rate, offset, loop, ended, { band, q = .8, pan, span } = {}) {
+  function voice(name, gain, rate, offset, loop, ended, { band, q = .8, pan, span, under } = {}) {
     const buffer = buffers.get(name);
     if (!buffer || offset >= buffer.duration) return;
     const source = ctx.createBufferSource(), amp = ctx.createGain();
@@ -85,7 +89,7 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
       filter.type = 'bandpass'; filter.frequency.value = band; filter.Q.value = q;
       source.connect(filter); filter.connect(amp);
     } else source.connect(amp);
-    const out = film && !loop ? bus : loop ? beds : mix;
+    const out = loop || under ? beds : film ? bus : mix;
     if (side) { side.pan.value = pan; amp.connect(side); side.connect(out); }
     else amp.connect(out);
     function disconnect() {
@@ -118,6 +122,7 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
   function silence() {
     for (const key of loops.keys()) cut(loops, key);
     for (const key of shots.keys()) cut(shots, key);
+    wayside.silence();
   }
   function stop() {
     silence();
@@ -365,6 +370,7 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     if (near || r) { breath(); warm(); }
     if (!r || (r.phase !== 'run' && r.phase !== 'crash')) return;
     if (r.crash && (r.crash.t >= crash.impact || r.crash.skip || r.crash.done)) return;
+    wayside.follow(r);
     const air = r.crash ? r.crash.air > r.crash.t : !!r.air;
     const k = clamp((r.speed - 17) / 30), aperture = rail.aperture(r.s);
     const moving = clamp(r.speed / 12);
@@ -405,6 +411,7 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     const before = previous;
     // Record even silent ticks. A cue skipped during mute or decode never plays late.
     previous = snapshot(r);
+    const reached = wayside.advance(before, r);
     if (!enabled()) { silence(); return false; }
     if (signal === 'retry') {
       silence();
@@ -420,6 +427,7 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     } else if (r.phase === 'crash') {
       cinematic(before, r);
     } else if (r.phase === 'run') {
+      wayside.pass(before, reached, r);
       return running(before, r, signal, canReplaceHurt);
     } else if (r.phase !== before.phase) {
       silence();

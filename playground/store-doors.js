@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1627.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1628.0-dev';
 
 // Reuse this world's actual installer. Only the manual Hub benchmark
 // calls prepare, and it never changes the proximity/visibility test.

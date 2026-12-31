@@ -1,4 +1,4 @@
-import {tightStaticFrustum} from './works-occlusion.js?v=0.1627.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1628.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // The industrial walls round the Palm River raft crossing: intake wall, lift terrace and the near

@@ -9,7 +9,7 @@
 // z=-5.8. The stock stays on the original rack footprint (|x| 3.965..4.515,
 // z -5.2..-1.4). Other pieces are shallow wall finishes.
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1627.0-dev';
+import {part} from './models.js?v=0.1628.0-dev';
 
 const NAVY=0x14314b,DEEP=0x104660,TEAL=0x1b7280,TEAL2=0x23818d,AQUA=0x0fb5b1,SEA=0x4fb0ac,
   HONEY=0xd79046,OAK=0xb8733c,CREAM=0xfff0cf,SAND=0xf2cf95,SAND2=0xe9bd7f,SUN=0xffbf32,

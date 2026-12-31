@@ -1,7 +1,7 @@
 // The Shootin' Gallery booth. One static mesh, six mechanical targets and one
 // batch of bulbs. canyon-gallery.js owns every position, hit and timer.
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1627.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1628.0-dev';
 
 import {dressShop} from './canyon-finishes.js';
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};

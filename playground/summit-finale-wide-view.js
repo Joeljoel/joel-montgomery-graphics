@@ -1,8 +1,8 @@
 // Wide climb only. The original rig still supplies the expressions, sockets,
 // health meter and pose. The simulation owns all movement and cue times.
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,bake} from './models.js?v=0.1627.0-dev';
-import {reverseDive} from './summit-escape-wide-view.js?v=0.1627.0-dev';
+import {group,box,rod,bake} from './models.js?v=0.1628.0-dev';
+import {reverseDive} from './summit-escape-wide-view.js?v=0.1628.0-dev';
 import {eruption} from './summit-eruption-wide.js?v=0.1298.0-dev';
 
 const clamp=v=>Math.max(0,Math.min(1,v)),smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
