@@ -1,10 +1,20 @@
-// Static renders of the lagoon prop and charged pulse. Keep the sector nodes
-// across aim changes so moving the stick never reloads either image.
+// Static renders of the lagoon prop and charged pulse, plus the two painted
+// secondaries. Keep the sector nodes across aim changes so moving the stick
+// never reloads any image.
 function createAbilityWheel(root,button,available,equip){
+  // Holo Shield and Water Jetpack are standard equipment from the start.
+  // Pop Star ownership still comes only from the Canyon intro.
+  const painted=id=>()=>(typeof SecondaryGearIcons!=='undefined'?SecondaryGearIcons:globalThis.SecondaryGearIcons)?.get(id)||'';
   const abilities=[
-    {id:'pulse',name:'Pulse Cannon',owned:()=>true,icon:'wheel-pulse-cannon.png?v=0.1584.0-dev'},
-    {id:'toy',name:'Pop Star',owned:run=>run.hasPopStar,icon:'wheel-pop-star.png'}
+    {id:'pulse',name:'Pulse Cannon',owned:()=>true,icon:'wheel-pulse-cannon.png?v=0.1585.0-dev'},
+    {id:'shield',name:'Holo Shield',owned:()=>true,icon:painted('shield')},
+    {id:'toy',name:'Pop Star',owned:run=>run.hasPopStar,icon:'wheel-pop-star.png'},
+    {id:'jet',name:'Water Jetpack',owned:()=>true,icon:painted('jet')}
   ];
+  const source=icon=>{
+    const src=typeof icon==='function'?icon():icon;
+    return /^(data|blob):/.test(src)?src:src?'./'+src:'';
+  };
   const tau=2*Math.PI;
   let hold=null,layout='',sectors,pointer,hint;
   function mount(items){
@@ -34,7 +44,7 @@ function createAbilityWheel(root,button,available,equip){
       const a=Math.PI+i*step,r=count===1?0:count===2?99:106;
       const scale=count===1?1.28:count===2?1:Math.min(.74,1.02*Math.sin(step/2));
       return `<g class="aw-entry" transform="translate(${xy(r,a)}) scale(${scale})">
-        <image href="./${icon}" x="-56" y="-68" width="112" height="112"/>
+        <image href="${source(icon)}" x="-56" y="-68" width="112" height="112"/>
         <text y="65" font-size="18" font-weight="800">${name}</text>
         <g class="aw-badge" transform="translate(0 ${count<=2?-91:-76})">
           <rect x="-51" y="-12" width="102" height="24" rx="12" fill="url(#aw-gold)"/>
@@ -160,3 +170,4 @@ function createAbilityWheel(root,button,available,equip){
     touch(id,p){if(hold?.owner==='touch:'+id)aim(p.clientX-hold.startX,p.clientY-hold.startY,19)}
   };
 }
+if(typeof module!=='undefined')module.exports={createAbilityWheel};

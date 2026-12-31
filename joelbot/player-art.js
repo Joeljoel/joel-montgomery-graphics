@@ -34,7 +34,7 @@ function cooler(root){
   return mesh;
 }
 
-import {parkAsset} from './park-assets.js?v=0.1584.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1585.0-dev';
 import {outfitModel} from './outfits.js?v=0.1513.0-dev&cap=1';
 import {hoodReach} from './poncho-hood.js?v=0.1035.0-dev';
 import {rareProps} from './rare-idle-props.js?v=0.689.0-dev';

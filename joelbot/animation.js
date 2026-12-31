@@ -1,6 +1,6 @@
 import {fullIdle,idleEpisode,applyRarePose} from './rare-idles.js?v=0.689.0-dev';
 import {danceFloor,discoPose} from './disco-pose.js?v=0.1356.0-dev';
-import {summitRider} from './summit-ride-pose.js?v=0.1584.0-dev';
+import {summitRider} from './summit-ride-pose.js?v=0.1585.0-dev';
 // Visual pose only. The simulation owns movement, contact times and facing.
 const tau=Math.PI*2;
 const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a));

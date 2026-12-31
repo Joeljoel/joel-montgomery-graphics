@@ -2099,7 +2099,7 @@ null].map((spot,i,spots)=>{
   }
   // Keep the intermediate Works level until Pump 2.
   d.target=()=>d.pumps===1&&works.gapAge()>=worksImpactAge?worksLevel:LEVELS[d.pumps];
-  function snapshot(){return JSON.stringify({stop,oreStation:atStation&&stop==='canyon'||undefined,canyonIntro:canyonIntro||undefined,equipped:canyonIntro?equipped:undefined,surfTee,robotopiaCap:robotopiaCap||undefined,tutorial:stop==='entry'?yard?.snapshot():undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.retryPending||undefined,scrubSurvivors:bruiser.cleanup&&bruiser.remaining||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?3:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,splashComplete:landComplete||undefined,summit:d.summitAscent?.snapshot(),clubClear:d.club.clear||undefined,economy:economyState(),coinIds:extraCoins().filter(c=>c.taken).map(coinId),coins:coinMask()||undefined,bossRewards:bossRewards||undefined,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps&&d.level!==d.target()?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),enemies:d.roster?.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
+  function snapshot(){return JSON.stringify({stop,oreStation:atStation&&stop==='canyon'||undefined,canyonIntro:canyonIntro||undefined,equipped:canyonIntro||equipped==='shield'||equipped==='jet'?equipped:undefined,surfTee,robotopiaCap:robotopiaCap||undefined,tutorial:stop==='entry'?yard?.snapshot():undefined,openingComplete:openingComplete||undefined,shopGreeted:shopGreeted||undefined,healthUpgrade:healthUpgrade||undefined,terraceGreeted:terraceGreeted||undefined,regenAvailable:regenAvailable||undefined,healthRegen:healthRegen||undefined,plazaSalvage:d.salvage.snapshot(),scrubPending:bruiser.retryPending||undefined,scrubSurvivors:bruiser.cleanup&&bruiser.remaining||undefined,plazaDefeats:evac.mask??(d.opening?.playing?0:undefined),plazaRoster:evac.mask!=null||d.opening?.playing?3:undefined,plazaGroups:evac.mask!=null?evac.groups:d.opening?.playing?0:undefined,canyonGate:d.canyon.open,canyonVisited:d.canyon.visited,splashComplete:landComplete||undefined,summit:d.summitAscent?.snapshot(),clubClear:d.club.clear||undefined,economy:economyState(),coinIds:extraCoins().filter(c=>c.taken).map(coinId),coins:coinMask()||undefined,bossRewards:bossRewards||undefined,repairs:works.snapshot(),pumps:d.pumps,worksArrival:worksCue.pending&&d.pumps===1?true:undefined,gapLevel:d.pumps&&d.level!==d.target()?d.level:undefined,cable:d.connected,gondola:cell.installed,pondRelay:relay.stage,pondLeads:seatedLeads()||undefined,pond:chuteWave.snapshot(),enemies:d.roster?.snapshot(),staffCable:service.connected,staffGate:staff.open,canopy:{open:canopy.open,mask:canopy.mask,fill:canopy.open&&canopy.fill<1?canopy.fill:undefined,intros:canopy.intros||undefined}})}
   // Allocate once, alongside the map's other real combat actors. The home
   // rectangle bounds pursuit only. It is not another floor or collider.
   // Absence of a mask means legacy progress or a practice start. A zero
@@ -2670,9 +2670,11 @@ null].map((spot,i,spots)=>{
     get checkpointRun(){return !testing||playableTest},
     // The intro alone grants the toy. Equipment can never establish ownership.
     get hasPopStar(){return canyonIntro&&this.checkpointRun},
-    get special(){return this.hasPopStar?equipped:'pulse'},
+    // Holo Shield and Water Jetpack are standard equipment. Only the toy
+    // still needs the Canyon intro, and equipping never grants it.
+    get special(){return equipped==='toy'&&!this.hasPopStar?'pulse':equipped},
     equipSpecial(id){
-      if(!this.hasPopStar||!['pulse','toy'].includes(id)||equipped===id)return false;
+      if(!['pulse','toy','shield','jet'].includes(id)||id==='toy'&&!this.hasPopStar||equipped===id)return false;
       equipped=id;this.save();return true;
     },
     finishCanyonIntro(){
@@ -2791,7 +2793,9 @@ null].map((spot,i,spots)=>{
           canyonIntro=!testing&&landComplete&&d.pumps===2&&s.canyonIntro===true&&Object.hasOwn(spawns,s.stop);
           // Pre-wheel saves with an earned intro always had Pop Star equipped.
           atStation=globalThis.CanyonRail.restoreStation(stop,canyonIntro,s.oreStation);
-          if(canyonIntro)equipped=s.equipped==='pulse'?'pulse':'toy';
+          if(canyonIntro)equipped=['pulse','shield','jet'].includes(s.equipped)?s.equipped:'toy';
+          // The new secondaries need no intro. Never infer the toy from a save.
+          else if(!testing&&(s.equipped==='shield'||s.equipped==='jet'))equipped=s.equipped;
           const saved=s.canopy?.mask;
           restoreOutlets(d.pumps>=2||s.canopy?.open===true?7:Number.isInteger(saved)&&saved>=0&&saved<=7?saved:0,s.canopy?.intros,s.canopy?.fill);
           // A pre-reward clear (including survivor cleanup) has no back pay.

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,box,part,bake,indexRigidModel} from './models.js?v=0.1584.0-dev';
+import {group,box,part,bake,indexRigidModel} from './models.js?v=0.1585.0-dev';
 import {lagoon} from './lighting.js';
 import {ticketVillageView,poolWallsView} from './tutorial-village-view.js?v=0.1512.0-dev';
 import {mason} from './tutorial-italian.js?v=0.1438.0-dev';

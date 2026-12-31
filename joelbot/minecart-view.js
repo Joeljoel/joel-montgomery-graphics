@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {endingView} from './canyon-crash-view.js?v=2';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1584.0-dev&crash=1&art=2';
+import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1585.0-dev&crash=1&art=2';
 
 // Shared surfaces for every mine batch. Rock detail comes from the approved
 // GapSandstone atlas (mirror-tiled, so no seams), timber from the Canyon

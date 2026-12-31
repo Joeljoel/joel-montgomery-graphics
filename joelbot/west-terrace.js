@@ -4,8 +4,8 @@ import {pavingUV} from './sandstone-paving.js?v=0.655.0-dev';
 import {wheelEastRock} from './wheel-east-rock.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {outletFaces,partOutletFronds} from './gap-outlet-collar.js?v=0.1517.0-dev';
-import {indexStaticStone,indexSmallFixed} from './exact-static-index.js?v=0.1584.0-dev';
-import {group,part,box,rod,bake} from './models.js?v=0.1584.0-dev';
+import {indexStaticStone,indexSmallFixed} from './exact-static-index.js?v=0.1585.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1585.0-dev';
 
 function matte(g){
   const m=bake(g);

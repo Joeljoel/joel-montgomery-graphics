@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1584.0-dev';
+const buildVersion='0.1585.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -185,7 +185,7 @@ if(greybox?.sentries)enemies.push(...greybox.sentries);
 const throwPad={x:30,z:-30,w:12,d:16,h:.24,turf:'#f1c074'};
 const throwerStation=globalThis.createThrower?.(throwPad);
 if(throwerStation){platforms.push(throwPad);enemies.push(throwerStation.enemy)}
-const throwerEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:(k,q,token=q)=>q?globalThis.joelAudio?.throwerCue?.(k,q,player,token):sound(k),health:()=>health,
+const throwerEnv={get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z,false,shieldSource('thrower',x,z)),sound:(k,q,token=q)=>q?globalThis.joelAudio?.throwerCue?.(k,q,player,token):sound(k),health:()=>health,
   // A small bomb batted home bursts on whoever stands there, shields included.
   returned:b=>bossEnv.blastEnemies(b.x,b.y,b.z,1.55)};
 // COMBAT-TEST 02 (boss.js): the Canopy boss prototype arena, another opt-in pad east of the thrower pad. Inert unless chosen.
@@ -213,7 +213,7 @@ const bossEnv={
     }
   },
   carrierContact,carrierGrab,consumeCarrierSpin:st=>{st.boss.grabSpin=npcSpinId},
-  get grounded(){return !airborne},get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:(k,q,token=q)=>q?globalThis.joelAudio?.throwerCue?.(k,q,player,token):sound(k),health:()=>health,
+  get grounded(){return !airborne},get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z,false,shieldSource('boss',x,z)),sound:(k,q,token=q)=>q?globalThis.joelAudio?.throwerCue?.(k,q,player,token):sound(k),health:()=>health,
   attacking:()=>attack>=.045,sliding:()=>slide>0,diving:()=>flight==='dive'};
 // COMBAT-TEST 03 (chase.js): a long straight corridor pad for the Filter Works chase prototype, east of the boss pad. Opt-in only.
 const chasePad={x:110,z:-70,w:9,d:130,h:.24,get testing(){return !!abilityTest},turf:'#c9b99a',...(isolatedGame?{saveKey:null}:{})};
@@ -1245,12 +1245,23 @@ let hitPulse=0;
 function strike(force){
   hitPulse=force;contact(force);
 }
-function damage(x,z,cartImpact=false){
+// Holo Shield. Only enemy and boss paths pass a source, so void, hazard,
+// crush and scripted damage can never be absorbed. Env attacks are one-shot
+// per strike; key them by kind and impact point so simultaneous bombs count.
+function shieldSource(kind,x,z){return kind+'@'+Math.round(x*4)+','+Math.round(z*4)}
+function damage(x,z,cartImpact=false,source=null){
   if(demo?.mine?.run?.crash)return;
   if(protection>0||!health||clawOwnsPlayer())return;
   if(demo?.club?.inside&&demo.club.clear)return;
   // A committed Works fall ends on the machinery. Nothing else may take the last heart on the way down.
   if(health===1&&demo?.greybox&&demo.works.perimeter?.fall&&!demo.works.perimeter.fall.hit)return;
+  if(source!=null&&pulse.gear===secondaryGear.shield){
+    const before=secondaryGear.shield.hits;
+    if(secondaryGear.shield.absorb(source,waterClock,x,z,player.x,player.z)){
+      if(secondaryGear.shield.hits!==before)strike(.45);
+      return 'shield';
+    }
+  }
   regenWait=5;rechargeFlash=0;
   dropSnack();demo?.summitAscent?.drop();
   if(health===1&&pulse.toy){
@@ -1315,7 +1326,14 @@ function defeat(e,spun=false,impactYaw=null,cue='pop',openingStrike=false){
 }
 // One input owner. Pressure Pulse is standard equipment until the Canyon
 // picture hands back control. Transient charges and volleys are never saved.
-const pulse={source:null,held:0,lock:0,shot:null,kick:0,airUsed:false,hover:0,wave:null,waves:[],serial:0};
+const pulse={source:null,held:0,lock:0,shot:null,kick:0,airUsed:false,hover:0,wave:null,waves:[],serial:0,gear:null};
+// Holo Shield and Water Jetpack (secondary-gear.js). pulse.gear is the
+// equipped one or null; the Pulse and Pop Star paths run unchanged when null.
+const secondaryGear=createSecondaryGear({cue(kind,event){
+  const sfx={absorb:'rail',break:'snap',start:'spray',kick:'boost'}[event];
+  if(sfx)sound(sfx);
+  globalThis.joelAudio?.secondary?.(kind,event);
+}});
 const popStarCrowd=()=>demo?.greybox&&demo.active?demo.crowd?.contact:null;
 const popStarBooth=()=>demo?.greybox&&demo.active?demo.canyon.gallery:null;
 const popStar=createPopStar({
@@ -1362,7 +1380,7 @@ const pulseShove=new Map();
 const pulseCue=(cue,q=0)=>globalThis.joelAudio?.pulse?.(cue,q);
 function canPulse(){
   if(abilityWheel.open)return false;
-  return !(pulse.toy&&attack)&&!paused&&!fitting&&!speaker&&!outfitBenchRunner&&!gamepad.away&&!document.hidden&&
+  return !((pulse.toy||pulse.gear===secondaryGear.shield)&&attack)&&!paused&&!fitting&&!speaker&&!outfitBenchRunner&&!gamepad.away&&!document.hidden&&
     !replayPreview&&!replayLeaving&&(!openingReplay||replayStarted)&&!labOn&&!scout&&!padInTransit()&&
     !grinding&&!onLadder&&!chute&&!grip&&!vault&&!demo?.ascent&&!demo?.carrying&&!demo?.opening?.assembled&&
     !scrubFramesDrop()&&!slide&&!skim&&flight!=='dive'&&flight!=='hurt';
@@ -1374,7 +1392,8 @@ function cancelPulse(clear=false){
       popStar.clearLodged();
     }
     if(pulse.source!==null||popStar.active)popStar.cancel();
-  }else if(pulse.source!==null||clear)pulseCue('cancel');
+  }else if(pulse.gear)pulse.gear.cancel(clear);
+  else if(pulse.source!==null||clear)pulseCue('cancel');
   pulse.source=null;pulse.held=0;
   if(clear){pulse.shot=null;pulse.kick=pulse.lock=0;pulse.airUsed=false;pulse.hover=0;pulse.wave=null;pulse.waves.length=0;
     for(const e of pulseShove.keys())endShove(e);
@@ -1383,7 +1402,32 @@ function cancelPulse(clear=false){
 function primePulse(source){
   if(pulse.source!==null||pulse.lock>0||popStar.active||!canPulse())return;
   pulse.source=source;pulse.held=0;
-  if(pulse.toy)popStar.prime();else pulseCue('prime');
+  if(pulse.toy)popStar.prime();else if(pulse.gear)pressGear();else pulseCue('prime');
+}
+function pressGear(){
+  const g=pulse.gear;
+  if(g===secondaryGear.shield){g.press();return}
+  // No launches from water: swimming and plunges keep their own lifts.
+  if(flight==='float'||flight==='submerged')return;
+  // One activation per airborne cycle, shared with the Pulse air boost.
+  const r=g.press(!airborne||grace>0,pulse.airUsed);
+  if(!r)return;
+  pulse.airUsed=true;
+  if(r.launch){
+    demo?.spares?.leave(player,false);demo?.palm?.leaveRaft?.(player,false);
+    mega=false;launch(r.launch,'ordinary','boost');hitPulse=Math.max(hitPulse,.36);
+  }else{
+    if(dashTime>0){dashTime=0;flight='ordinary'}
+    player.vy=Math.max(player.vy,r.boost);grace=0;
+  }
+}
+function releaseGear(){
+  const g=pulse.gear;
+  if(g===secondaryGear.shield){g.release();return}
+  const r=g.release();
+  if(!r||!airborne)return;
+  if(dashTime>0){dashTime=0;flight='ordinary'}
+  player.vy=Math.max(player.vy,r.kick);grace=0;hitPulse=Math.max(hitPulse,.3);
 }
 function pulseTarget(e){
   return !e.dead&&!e.entering&&!e.cleared&&Number.isFinite(e.x+e.y+e.z);
@@ -1489,6 +1533,7 @@ function popStarSurface(out,b,a,dx,dy,dz,t,r){
 function releasePulse(source){
   if(pulse.source!==source)return;
   if(!canPulse()){cancelPulse();return}
+  if(pulse.gear){pulse.source=null;pulse.held=0;releaseGear();return}
   if(pulse.toy){
     pulse.lock=popStar.release(source,pulse.held) ? .56 : .09;
     pulse.source=null;pulse.held=0;
@@ -2077,10 +2122,17 @@ function advancePulse(dt){
       const t=pulse.held;
       pulse.held=Math.min(6,pulse.held+dt);
       if(Math.abs(pulse.held-.75)<1e-7)pulse.held=.75;
-      if(!pulse.toy&&t<.75&&pulse.held>=.75)pulseCue('ready');
+      if(!pulse.toy&&!pulse.gear&&t<.75&&pulse.held>=.75)pulseCue('ready');
     }
   }
   if(pulse.toy&&(pulse.source||popStar.active))popStar.tick(dt,!!pulse.source,pulse.held);
+  // Backstop: no gear stays active without its held input.
+  const gearShield=secondaryGear.shield,gearJet=secondaryGear.jet;
+  if(gearShield.up&&(pulse.source===null||pulse.gear!==gearShield))gearShield.cancel();
+  if(gearJet.thrusting&&(pulse.source===null||pulse.gear!==gearJet))gearJet.cancel();
+  secondaryGear.tick(dt);
+  // The spray and wash land on the real floor under the boots.
+  if(pulse.gear===gearJet&&gearJet.visible)gearJet.ground=pulseBed(pulseRegion(player.x,player.z,.5),player.x,player.z,player.y+.1).h;
   advanceWave(dt);
   const s=pulse.shot;
   if(!s)return;
@@ -2389,7 +2441,11 @@ function touchEnemy(oldY){
       if(throwCounter)continue;
       // Spiked heads hurt a stomp. The bulwark's spikes give way only to a corkscrew dive.
       if(e.kind==='helmet'||e.kind==='bulwark'&&!corkscrew){
-        if(protection<=0&&!(e.tutorial&&e.safeUntil>waterClock)){damage(e.x,e.z);e.laugh=1;e.heading=Math.atan2(p.x-e.x,p.z-e.z);return true}
+        if(protection<=0&&!(e.tutorial&&e.safeUntil>waterClock)){
+          // A raised Holo Shield turns the spikes into a short bounce.
+          if(damage(e.x,e.z,false,e)==='shield'){e.stun=.4;p.y=top;p.vy=Math.max(p.vy,6.2);return true}
+          e.laugh=1;e.heading=Math.atan2(p.x-e.x,p.z-e.z);return true;
+        }
         continue;
       }
       mark('stomp');
@@ -2407,7 +2463,9 @@ function touchEnemy(oldY){
       return true;
     }
     if(!(e.safeUntil>waterClock)&&!e.brace&&distance<.65&&oldY<top-.2&&protection<=0){
-      damage(e.x,e.z);e.stun=.4;
+      const shielded=damage(e.x,e.z,false,e)==='shield';e.stun=.4;
+      // Absorbed: the bot staggers and Joelbot is nudged clear. Movement continues.
+      if(shielded){const d=distance||1;p.vx=4.2*dx/d;p.vz=4.2*dz/d;continue}
       return true;
     }
   }
@@ -3690,7 +3748,8 @@ function refreshControlDiagram(){
   note.textContent=pad?layoutName()+' layout'+(diagramDevice==='auto'?(gp&&gp.mapping!=='standard'?' · Browser reports a nonstandard mapping':type==='generic'?' · Controller family not reported':' · Device reported by browser'):' · Manual diagram')+JoelControls.extras(type,padPrefs):'';
   controlsSettings.hidden=!pad;editButton.hidden=type==='touch';
   const diagram=JoelControls.render(type,padPrefs);
-  document.querySelector('#controls-diagram').innerHTML=pulse.toy?diagram.replaceAll('Pulse','Cups'):diagram;
+  const secondaryWord=pulse.toy?'Cups':pulse.gear?secondaryGear.info[pulse.gear.kind].touch:null;
+  document.querySelector('#controls-diagram').innerHTML=secondaryWord?diagram.replaceAll('Pulse',secondaryWord):diagram;
   const map=pad?JoelControls.inputNames(type,padPrefs):type==='keyboard'?{...keyboardNames(),look:'Mouse',pulse:keyboardNames().pulse+' (hold/release)'}:{move:'Left joystick',look:'Swipe / auto follow',dash:'Dash',pulse:'Pulse (hold/release)',jump:'Jump',spin:'Spin',dive:'Dive',use:'Use',pause:'Pause'};
   if(type==='touch')map.wheel='Drag the wheel button and release';
   else if(map.wheel!=='Not set')map.wheel='Hold '+map.wheel+', aim with '+(pad?'right stick':'mouse')+' and release';
@@ -3698,6 +3757,10 @@ function refreshControlDiagram(){
   if(pulse.toy){
     actions.pulse='Pop Star charge';
     if(type==='touch')map.pulse='Cups (hold/release)';
+  }else if(pulse.gear){
+    const info=secondaryGear.info[pulse.gear.kind];
+    actions.pulse=info.action;
+    if(type==='touch')map.pulse=info.touch+' (hold/release)';
   }
   const list=document.querySelector('#controls-readable');list.replaceChildren(...Object.entries(actions).flatMap(([k,label])=>[Object.assign(document.createElement('dt'),{textContent:label}),Object.assign(document.createElement('dd'),{textContent:map[k]})]));
 }
@@ -3889,21 +3952,23 @@ document.querySelector('#pause').onclick=pauseGame;
 // Same dev launch as the hub. Ordinary pause pages never mount a selector.
 let specialPanel=null,testLocation=null;
 function syncSpecial(switching=false){
-  const toy=(abilityTest||demo?.parkSave?.special)==='toy';
-  if(toy===!!pulse.toy)return;
+  const choice=abilityTest||demo?.parkSave?.special;
+  const id=['toy','shield','jet'].includes(choice)?choice:'pulse';
+  const toy=id==='toy',gear=secondaryGear.of(id),info=gear&&secondaryGear.info[id];
+  if(toy===!!pulse.toy&&gear===pulse.gear)return;
   // A normal switch must not refresh an air boost or erase a shot in flight.
   if(!switching)cancelPulse(true);
-  else if(pulse.toy)popStar.clearLodged();
-  pulse.toy=toy?popStar:null;
+  else {if(pulse.toy)popStar.clearLodged();if(pulse.gear&&pulse.gear!==gear)pulse.gear.cancel();}
+  pulse.toy=toy?popStar:null;pulse.gear=gear;
   globalThis.joelAudio?.popStarScope?.(toy&&!isolatedGame);
   if(jetButton){
-    jetButton.textContent=toy?'Cups':'Pulse';
-    jetButton.setAttribute('aria-label',toy?'Hold to mark up to six robots, release Pop Star':'Hold to charge Pressure Pulse, release to fire');
+    jetButton.textContent=toy?'Cups':info?info.touch:'Pulse';
+    jetButton.setAttribute('aria-label',toy?'Hold to mark up to six robots, release Pop Star':info?info.aria:'Hold to charge Pressure Pulse, release to fire');
   }
-  document.querySelector('#pad-pulse + dd').textContent=toy?'Hold and release Pop Star':'Hold and release Pulse';
+  document.querySelector('#pad-pulse + dd').textContent=toy?'Hold and release Pop Star':info?info.pad:'Hold and release Pulse';
   document.querySelector('#pad-map + p').textContent='Tap while moving to sprint until the stick centers. Tap in air or water to dash. '+
-    (toy?'Hold to mark up to six robots. Release to send the cups.':'Hold Pulse for a wave. Fire in air to boost up.');
-  JoelBindings.ACTIONS.pulse.label=toy?'Pop Star charge':'Pulse charge';
+    (toy?'Hold to mark up to six robots. Release to send the cups.':info?info.map:'Hold Pulse for a wave. Fire in air to boost up.');
+  JoelBindings.ACTIONS.pulse.label=toy?'Pop Star charge':info?info.action:'Pulse charge';
   configurePad();updateMouseHint();
 }
 function showSpecialTest(){
@@ -3914,7 +3979,7 @@ function showSpecialTest(){
     else if(button.dataset.choice)button.setAttribute('aria-pressed',String(button.dataset.choice===abilityTest));
   }
   specialPanel.firstElementChild.textContent=abilityTest?'Testing · Progress won’t be saved':
-    'Test special ability · Equipped '+(pulse.toy?'Pop Star':'Pulse Cannon');
+    'Test special ability · Equipped '+(pulse.toy?'Pop Star':pulse.gear?secondaryGear.info[pulse.gear.kind].name:'Pulse Cannon');
   if(abilityTest&&demo===greybox&&demo.parkSave.testing==='ability'){
     selector.insertBefore(testLocation,selector.firstChild);
     selector.value=testLocation.value;
@@ -3926,7 +3991,7 @@ function showSpecialTest(){
 }
 function chooseSpecial(choice){
   if(!specialPanel||specialPanel.hidden||!paused||!pauseMenu.open||pauseExitTimer||speaker||finale?.active)return;
-  if(choice===abilityTest||![null,'pulse','toy'].includes(choice))return;
+  if(choice===abilityTest||![null,'pulse','toy','shield','jet'].includes(choice))return;
   cancelPulse(true);
   if(choice){
     // Stay where the player paused. Park the campaign before any test
@@ -3960,7 +4025,7 @@ function mountSpecialTest(){
   specialPanel.setAttribute('role','group');specialPanel.setAttribute('aria-label','Test special ability');
   const title=document.createElement('p');
   specialPanel.append(title);
-  for(const [choice,label] of [['toy','Pop Star · Suction cups'],['pulse','Pulse Cannon'],[null,'End override']]){
+  for(const [choice,label] of [['toy','Pop Star · Suction cups'],['pulse','Pulse Cannon'],['shield','Holo Shield'],['jet','Water Jetpack'],[null,'End override']]){
     const b=document.createElement('button');
     b.type='button';b.textContent=label;b.dataset.choice=choice||'auto';
     b.onclick=()=>chooseSpecial(choice);specialPanel.append(b);
@@ -4064,6 +4129,8 @@ try{
 }catch{}
 let padBind,padKeys,boostButtons;
 function popStarEquipped(){return !!pulse.toy}
+function specialShort(){return pulse.toy?'Pop Star':pulse.gear?{shield:'Shield',jet:'Jetpack'}[pulse.gear.kind]:'Pulse'}
+function specialHold(){return pulse.toy?'charge Pop Star':pulse.gear?{shield:'raise Shield',jet:'fly Jetpack'}[pulse.gear.kind]:'charge Pulse'}
 function configurePad(save=false){
   const {invert,square,speed}=padPrefs,custom=JoelBindings.padCustom,shoulder=padPrefs.shoulder&&!custom;
   // The built-in layout, or the player's Custom one.
@@ -4072,7 +4139,7 @@ function configurePad(save=false){
   padKeys=new Map([['Space',padBind.jump],['KeyF',padBind.spin],['ControlLeft',padBind.dive]]);
   boostButtons=padBind.dash;
   const {jump,spin,dive,dash:boost,use,pulse,wheel,pause,center}=JoelControls.inputNames('dualsense',padPrefs);
-  if(padHint)padHint.textContent='Left stick move · Right stick look · '+center+' center · '+jump+' jump · '+spin+' spin · '+dive+' slide / dive · '+use+' use · Tap '+boost+' sprint / dash · Hold '+pulse+' to charge '+(popStarEquipped()?'Pop Star':'Pulse')+(wheel==='Not set'?'':' · Hold '+wheel+' + right stick to equip')+' · '+pause+' pause';
+  if(padHint)padHint.textContent='Left stick move · Right stick look · '+center+' center · '+jump+' jump · '+spin+' spin · '+dive+' slide / dive · '+use+' use · Tap '+boost+' sprint / dash · Hold '+pulse+' to '+specialHold()+(wheel==='Not set'?'':' · Hold '+wheel+' + right stick to equip')+' · '+pause+' pause';
   if(padMenu)padMenu.textContent='D-pad or stick to choose · Cross to confirm · Circle to go back · '+pause+' to resume';
   if(padPage){
     layoutButton.querySelector?.('b')?.replaceChildren(layoutName());
@@ -4603,7 +4670,7 @@ canvas.onpointerenter=e=>{if(swipe===null&&!labOn&&e.pointerType==='mouse')begin
 const mouseHint=document.querySelector('#mouse-hint');
 function updateMouseHint(){
   const pulse=JoelBindings.keyNames('pulse')[0]||'Not set',end=(JoelBindings.keyNames('pause')[0])+' to pause';
-  if(mouseHint)mouseHint.textContent=labOn?'Drag to look · '+end:locked?'Hold '+(/mouse$/.test(pulse)?pulse.toLowerCase():pulse)+' · Release '+(popStarEquipped()?'Pop Star':'Pulse')+' · '+end:'Click to capture · '+pulse+(popStarEquipped()?' Pop Star · ':' Pulse · ')+end;
+  if(mouseHint)mouseHint.textContent=labOn?'Drag to look · '+end:locked?'Hold '+(/mouse$/.test(pulse)?pulse.toLowerCase():pulse)+' · Release '+specialShort()+' · '+end:'Click to capture · '+pulse+' '+specialShort()+' · '+end;
 }
 syncControlText();
 function lockFailed(){
@@ -5192,7 +5259,7 @@ function climb(dt){
 }
 function land(){
   touchSpinUntil=0;
-  pulse.airUsed=false;pulse.hover=0;
+  pulse.airUsed=false;pulse.hover=0;secondaryGear.jet.land();
   if(demo?.launch){
     demo.launch=0;demo.across=player.z<demo.fence;
     if(demo.across){
@@ -6895,10 +6962,12 @@ function moveVertically(dt,inputX,inputZ,startX,startZ,collisionCandidates){
   }
   // Shared descending-time budget per landing. Re-presses, double jumps,
   // enemy bounces and dash refreshes do not refill it.
-  if(airborne&&!pulse.toy&&pulse.source&&p.vy<0&&!pulse.airUsed&&pulse.hover<.72&&canPulse()){
+  if(airborne&&!pulse.toy&&!pulse.gear&&pulse.source&&p.vy<0&&!pulse.airUsed&&pulse.hover<.72&&canPulse()){
     pulse.hover+=dt;
     p.vy=Math.max(p.vy,-.18-1.06*smooth((pulse.hover-.46)/.26));
   }
+  // Water Jetpack hover: a bounded thrust budget, only while held.
+  if(airborne&&pulse.gear===secondaryGear.jet&&pulse.source!==null&&canPulse())secondaryGear.jet.fly(p,dt);
   p.y+=p.vy*dt;
   if(p.vy>0){const head=demo?.waveWestFit?.head(p.x,p.z,oldY,p.y);if(head!=null){p.y=head;p.vy=0;return}}
   const wasAirborne=airborne;
