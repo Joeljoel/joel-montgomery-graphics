@@ -6,7 +6,7 @@
   const clamp=(x,a=0,b=1)=>min(b,max(a,x));
   const ease=x=>(x=clamp(x),x*x*(3-2*x));
   const mix=(a,b,t)=>a+(b-a)*t;
-  const end=3168,approach=end-100,paint=50,grace=4,hop=.72,load=.1;
+  const station=3132,end=station+156,approach=3068,paint=50,grace=4,hop=.72,load=.1;
   // Horizontal bearings and the vertical survey are independent. Long
   // sightlines over broken rails, reversing curves under the timber.
   const bends=[
@@ -44,7 +44,10 @@
     [2612,-.23,37],[2644,-.84,40],[2678,-.66,39],[2712,-.13,38],
     [2748,-.13,38],[2780,.48,32],[2808,.27,31],[2844,-.82,41],
     [2880,-.74,40],[2926,-.36,39],[2970,.33,36],[3000,.14,36],
-    [3020,-.21,39],[3056,-.21,39],[3100,-.15,38],[3125,0,32],[end,0,0]
+    [3020,-.21,39],[3056,-.21,39],
+    // Run out the last descent before the bay. Symmetric easing on
+    // each interval preserves the original 44*.18 + 25*.075 m drop.
+    [3076,-(9.795-10*.21)/22,38],[3100,0,38],[3125,0,32],[end,0,0]
   ];
   function span(table,s){
     let i=1;
@@ -452,6 +455,6 @@
     };
     m.reset();
   }
-  globalThis.CanyonRail={approach,breaks,convoy,pursuit,load,effort,survey,turnouts,booms,boarders,refuge,tunnels,flight,ledge,paint,grace,hop,end,
+  globalThis.CanyonRail={station,approach,breaks,convoy,pursuit,load,effort,survey,turnouts,booms,boarders,refuge,tunnels,flight,ledge,paint,grace,hop,end,
     board,rider,carriage,gauge,aperture,offset,rails,turnout,alignment,restoreStation,boardingLane,install,start,advance,ease,mix,clamp};
 })();

@@ -1,7 +1,7 @@
 // All wagon-space blocking uses +X rider right, -Z forward, Y up.
 // The camera follows the survey, never the roll of the tub.
 import * as T from './vendor/three.module.min.js';
-const {sin,cos,PI,exp,max,min,atan,tan}=Math;
+const {sin,cos,PI,exp,max,min}=Math;
 const V=(...v)=>new T.Vector3(...v);
 const point=(f,x,y,z)=>V(x,y,z).applyEuler(new T.Euler(f.pitch,f.yaw,f.bank,'YXZ')).add(f);
 const between=(t,a,b,c,d)=>C().ease(a,b,t)*(1-C().ease(c,d,t));
@@ -13,35 +13,64 @@ function keys(t,rows){
   const a=rows[i-1],b=rows[i],k=C().ease(a[0],b[0],t);
   return a.slice(1).map((x,j)=>C().mix(x,b[j+1],k));
 }
-export function block(R,m,q,t){
-  const {ease,clamp,snap,impact,wake}=C(),e=(a,b)=>ease(a,b,t),pulse=(...times)=>between(t,...times);
-  const motion=q.travel(t),over=max(0,t-impact),after=t>=wake;
+// Keep the shelf fixed while the player still owns the wagon. Resolve
+// the last fraction of a metre of landing prediction only after takeover.
+export function intercept(R,m,time,landing){
+  const {prelude,lead,clamp,ease,mix}=C(),start=R.end-lead;
+  const ledge=m.line.frame(start+18),u=clamp((time+prelude)/(.68+prelude));
+  const mark=mix(start+24,landing??start+24,ease(0,.58,time));
+  const position=point(ledge,2.76,0,0);
+  position.y=ledge.y+.58;
+  position.lerp(point(m.line.frame(mark),.61,1.25,-.64),u);
+  position.y+=4.9*u*(1-u);
+  return {visible:true,ledge,position,yaw:ledge.yaw-1.13,roll:0,size:.92,pitch:.32,
+    flight:u,contact:0,flail:0,punch:0,coil:between(time,-.49,-.36,-.31,-.19)};
+}
+function brakePose(t){
+  const first=between(t,5.85,6.32,6.53,6.72),second=between(t,7.24,7.71,7.87,8.11);
+  const brace=between(t,8.04,8.57,8.89,9.19),pull=C().ease(8.9,9.21,t);
+  const tension=.5*first+.85*second+pull*(1-C().ease(9.21,9.31,t));
+  return {first,second,brace,pull,tension,effort:t>=9.21?0:max(.72*first,.91*second,.65*brace,pull)};
+}
+const brakeAt=time=>brakePose(C().acting(time));
+export function block(R,m,q,time){
+  const {release}=C(),t=C().acting(time),snap=9.21;
+  const {ease,clamp,impact,wake,launchAt}=C(),e=(a,b)=>ease(a,b,t),pulse=(...times)=>between(t,...times);
+  const motion=q.travel(time),over=max(0,time-impact),after=time>=wake;
   const track=m.line.frame(min(motion.s,R.end));
   if(motion.s>R.end)Object.assign(track,m.room.at(0,0,R.end-motion.s));
   const load=pulse(1.36,1.57,1.8,2.05),wind=pulse(1.9,2.14,2.16,2.32);
-  const fight=pulse(.35,.66,2.24,2.69),slam=impulse(t,.68),counter=impulse(t,1.16);
+  const fight=pulse(.35,.66,2.24,2.69),slam=impulse(t,.68);
+  // The return shove lands in real time as the shoulders load for the throw.
+  const counter=impulse(t,1.16)+.65*impulse(time,1.56);
   const shove=impulse(t,1.63),fling=impulse(t,2.26);
-  const first=pulse(5.85,6.32,6.53,6.72),second=pulse(7.24,7.71,7.87,8.11);
-  const brace=pulse(8.04,8.57,8.89,9.19),pull=e(8.9,9.21),recoil=pulse(9.21,9.34,9.41,9.84);
-  const tension=.5*first+.85*second+pull*(1-e(snap,9.31));
+  const {first,second,brace,pull,tension,effort}=brakePose(t),recoil=pulse(9.21,9.34,9.41,9.84);
   const tremor=tension*tension*sin(t*53);
-  const roll=-(q.lean||0)*.34*(1-e(0,.32))+.39*slam-.33*counter+.35*shove-.39*fling+
-    .13*wind-.15*load-.055*tension+.21*impulse(t,snap)-.18*e(impact,13);
-  const jump=clamp(1-((q.air||0)-t)/R.hop),lift=5.8*jump*(1-jump);
-  const body={...point(track,0,.61*Math.abs(sin(roll))+lift,0),yaw:track.yaw-.7*e(impact,13.29),
-    pitch:track.pitch+.15*sin(jump*2*PI)+.09*counter-.21*e(impact,12.82),bank:track.bank+roll};
-  body.x-=cos(track.yaw)*2.45*e(impact,13.33);
-  body.z+=sin(track.yaw)*2.45*e(impact,13.33);
+  // The axles strike the fishplates in order. Keep the lens off
+  // the suspension, including the reaction to the raider's shove.
+  const dz=motion.s-(R.end-C().stationBack);
+  const kick=d=>d<0?0:sin(3.8*d)*exp(-1.3*d);
+  const rattle=kick(dz+.65)-kick(dz-.65);
+  const entry=1-e(0,.16);
+  const roll=(q.entry.bank-track.bank)*entry-.29*slam+.22*counter-.027*shove+.31*fling+
+    .019*rattle+.009*sin(dz*2.72)*pulse(1.27,1.51,1.97,2.12)-
+    .13*wind-.014*load-.055*tension+.21*impulse(t,snap)-.18*e(12.55,13);
+  const jump=clamp(1-((q.air||0)-t)/R.hop),lift=6.4*jump*(1-jump);
+  const body={...point(track,-Math.sign(roll)*.61*(1-cos(roll)),.61*Math.abs(sin(roll))+.014*Math.abs(rattle),0),yaw:track.yaw-.7*e(12.55,13.29),
+    pitch:track.pitch+.22*sin(jump*2*PI)+.014*rattle+.05*counter-.21*e(12.55,12.82),bank:track.bank+roll};
+  body.y+=lift+q.settle*entry;
+  body.x-=cos(track.yaw)*2.45*e(12.55,13.33);
+  body.z+=sin(track.yaw)*2.45*e(12.55,13.33);
   const leverAngle=-.31+.053*first+.116*second+.2*pull+.01*tremor;
   const pivot=V(...C().socket);
   const grip=V(0,.36*cos(leverAngle),.36*sin(leverAngle)).add(pivot);
-  const broken=t>=snap,drop=max(0,t-10.8);
+  const broken=t>=snap,drop=max(0,time-C().dropAt);
   // Match both position and angular velocity at fracture. The snapped
   // lower end goes up with the handle, leaving a bronze stub in the clevis.
   grip.lerp(V(.516,1.535,.078),e(snap,9.36)).lerp(V(.592,1.339,.04),e(9.4,9.77));
   grip.x+=drop*1.22;grip.y+=drop*(2.7-11*drop);grip.z+=drop*.48;
-  const lever={pivot,grip,angle:leverAngle+.48*recoil+.42*e(9.43,9.77)+drop*7.6,
-    tilt:broken?-.96*e(snap,9.54)-drop*6:0,broken,visible:drop<.69};
+  const lever={effort,brakeAt,pivot,grip,angle:leverAngle+.48*recoil+.42*e(9.43,9.77)+drop*7.6,
+    tilt:broken?-.96*e(snap,9.54)-drop*6:0,broken,visible:drop<.56};
   // x, foot y, z, pelvis heading, chest pitch, helmet pitch and yaw
   // relative to the chest. Look leads the turn in both directions.
   let [x,y,z,yaw,chest,nod,look]=keys(t,[
@@ -62,22 +91,31 @@ export function block(R,m,q,t){
     [9.87,.065,.46,.02,PI/2,.03,.44,0],[10.42,.065,.46,.02,PI/2,.03,.44,0],
     [10.8,.13,.46,.02,1.84,.03,-.06,1.24],[11.17,.05,.46,.02,PI,-.18,.17,.03],
     [11.62,0,.46,.08,PI,.18,-.11,-.03],[11.8,.04,.46,.08,2.63,.2,-.16,-1],
-    [12.1,0,.46,.14,0,.15,-.18,0],[12.26,0,.46,.16,0,.59,-.54,0],
+    [12.1,0,.46,.14,0,.15,-.18,0],[12.27,0,.46,.16,0,.59,-.54,0],
     [12.39,0,.46,.17,0,-.16,.14,0],[12.69,0,.46,.17,0,.54,-.5,0]
   ]);
+  // He braces against the rear board as the Basic rides the forward
+  // corner. Keep their silhouettes apart from the platform side.
+  const split=pulse(.22,.61,2.26,2.9);
+  z+=.23*split;
+  yaw+=.17*load-.18*wind;
+  // Keep the raider on the near rim. Finish the turn on center
+  // before the rider reaches across to the right-hand brake.
+  if(t<3.93){x=-x;yaw=2*PI-yaw;look=-look}
   const space=pulse(5.18,5.61,9.18,9.4);
-  chest-=.2*space;nod+=.16*space;
+  chest-=.2*space+.15*shove;nod+=.16*space;
   chest-=.21*tension;chest+=.024*tremor;
   nod+=.1*tension;
-  const leap=min(.84,max(0,t-12.27)),launch=e(12.26,12.46),panic=pulse(10.99,11.25,12,12.23);
-  const crouch=.09*wind+.061*brace+.18*pulse(12.06,12.24,12.26,12.39)+.054*slam;
+  const leap=min(.86,max(0,time-launchAt)),launch=e(12.27,12.46),panic=pulse(10.99,11.25,12,12.23);
+  const crouch=max(0,.09*wind+.061*brace+.18*pulse(12.06,12.24,12.26,12.39)+.054*slam);
   const feet=point(body,x,y,z);
   // After launch momentum is in the track frame, independent of wreck yaw.
   if(leap>0&&!after){
     // Once the bumper hits, carry Joelbot forward independently through
     // the breach. Braking belongs to the wagon alone.
-    const free=over?1.04-q.travel(impact).speed*over-(R.end-motion.s):0;
-    feet.copy(point(track,.34*leap,.46+leap*(9-12*leap),.16+leap*5.45+free));
+    const launchMotion=q.travel(launchAt);
+    const free=motion.s-launchMotion.s-launchMotion.speed*leap;
+    feet.copy(point(track,.34*leap,.46+leap*(9-10.6*leap),.16+leap*4.35+free));
   }
   const shock=pulse(3.71,3.83,5.06,5.25)+pulse(10.02,10.13,12.83,13);
   const eyes=[1+.78*shock,1+.56*shock-.49*fight-.76*tension-.7*brace-.89*pulse(9.31,9.41,9.52,9.66)];
@@ -91,27 +129,25 @@ export function block(R,m,q,t){
       chest:.59*(1-stand)+.08*scan,nod:-.64*pulse(15,15.81,16.02,16.83)+.16*(1-stand),
       look:.81*scan,eyes:[1,.1+.9*awake],crouch:.19*pulse(15.36,16.19,16.27,16.94),launch:0});
   }
-  const raider={visible:t<3.28};
+  const raider={visible:time<release+.49};
   if(raider.visible){
-    const takeoff=q.travel(.2),landing=q.travel(.68),ledge=m.line.frame(takeoff.s+3.1);
-    const u=clamp((t-.2)/.48),h=max(0,t-2.26),fold=pulse(.68,.74,.76,.91);
-    const from=point(ledge,-2.76,.58,0);
-    from.y=ledge.y+.58;
-    const to=point(m.line.frame(landing.s),-.68,1.25,-.31);
-    const rim=point(body,-.68+.22*load+.12*wind,1.25-.24*wind,-.31+.12*load);
-    const pos=from.lerp(to,u).lerp(rim,e(.54,.68));
-    pos.y+=4.9*u*(1-u);
-    // The winner launches him across the near rail, not back to the ledge.
-    if(t>2.2){
-      const mark=m.line.frame(q.travel(2.26).s);
-      pos.lerp(point(mark,-.64-7*h,1.19+h*(6.4-11.8*h),-.31+h*2.3),e(2.2,2.26));
+    Object.assign(raider,intercept(R,m,time,q.travel(.68).s));
+    const pos=raider.position,h=max(0,time-release),fold=pulse(.68,.74,.76,.91);
+    const rim=point(body,.61,1.25,-.64);
+    if(t>=.68)pos.copy(point(body,.61-.22*load-.08*wind,1.25-.19*wind,-.64-.04*load));
+    // Carry the forward component through the throw. He falls away
+    // to starboard, just downstream of the last gate.
+    if(h>0){
+      const at=q.travel(release),mark=m.line.frame(at.s);
+      const thrown=point(mark,.75+7*h,1.22+h*(6.4-11.8*h),-.64-h*(at.speed-3));
+      pos.lerp(thrown,ease(0,.04,h));
     }
-    Object.assign(raider,{ledge,position:pos,yaw:track.yaw+1.13+h*4,roll:-h*8+.18*counter,
-      size:.92-.32*fold-.17*wind,pitch:.32+.57*fold-.46*counter+.35*load+.4*wind,
-      flight:u,contact:e(.6,.68)*(1-e(2.2,2.26)),rim:point(body,-.68,1.25,-.31),
-      flail:min(1,h*9),punch:load-counter,coil:pulse(0,.12,.16,.28)});
+    Object.assign(raider,{yaw:track.yaw-1.13-h*4,roll:h*8-.18*counter,
+      size:.92-.32*fold-.17*wind,pitch:.32+.57*fold-.46*counter-.37*shove+.35*load+.4*wind,
+      contact:e(.675,.68)*(1-e(2.21,2.26)),rim,
+      flail:min(1,h*9),punch:load-counter-.52*shove});
   }
-  return {t,shot:C().shot(t),motion,track,body,actor,lever,raider,over,after,black:t>=C().black&&!after};
+  return {t:time,travel:q.travel,acting:t,shot:C().shot(time),motion,track,body,actor,lever,raider,over,after,black:time>=C().black&&!after};
 }
 
 // Match the final wake frame to the same constrained orbit used in play.
@@ -127,35 +163,55 @@ export function orbit(m,s,fov){
   return {eye,aim,fov};
 }
 export function compose(m,b,distance,fov){
-  const {t,shot:{name,u},track}=b,{mix,ease}=C();
+  const {acting:t,shot:{name,u},track}=b,{mix,ease}=C();
   const p=(...v)=>point(track,...v),room=(...v)=>V().copy(m.room.at(...v));
   const cam=(eye,aim,fov)=>({eye,aim,fov});
   const ride=(eye,aim,fov)=>cam(p(...eye),p(...aim),fov);
-  // Use actual sight-line distance for the long lens, including the grade.
-  const barrier=room(0,2.39,0);
   switch(name){
-    case 'intercept':return ride([-.56,2.68,3.36],[-1,1.57+.26*sin(PI*u),-2+1.92*u],58);
-    case 'contact':return ride([.11,2.17,-2.59],[-.22,1.8,0],47-4*u);
-    case 'wrestle':return ride([1.28,2.27,-1.93],[-.16,1.81,-.11],46);
-    case 'throw':return ride([-.74-1.2*u,2.6,-4.23],[-.21-1.8*u,1.84,0],51);
-    case 'notice':return ride([-.95+.87*u,1.7,-2.38+.49*u],[0,1.51,0],34-4*u);
-    case 'zoom':{
-      const eye=p(0,1.81,-1.08),k=ease(4.24,4.47,t),long=2*atan(3.28/eye.distanceTo(barrier));
-      return cam(eye,barrier,180/PI*2*atan(mix(tan(PI/6),tan(long/2),k)));
+    case 'intercept':{
+      // Stay over the platform-side shoulder through the landing.
+      // Retain the original down-line target and one-second push.
+      const rider=p(.36,1.64,-.4),mark=room(2.35,1.85,C().lead-52);
+      const push=ease(0,1,b.t);
+      return cam(p(1.53+.38*push,3.02-.55*push,4.19-1.24*push),mark.lerp(rider,.89+.11*push),49+6*push);
     }
-    case 'find':return ride([1.73,2.09,-1.51],[.19+.3*u,1.54-.13*u,-.09],37-6*u);
-    case 'jam':return ride([1.73,1.69,-1.38],[.32,1.41,-.07],36-3*u);
-    case 'closer':return cam(p(.55,1.74,-.63),barrier,29);
-    case 'strain':return ride([1.73,1.88,-.69],[.34,1.44,-.1],44-4*u);
-    case 'socket':return ride([1.69,1.23,-.71],[.78,1.22,-.08],36-7*u);
-    case 'heave':return ride([.84,1.74,-1.85],[.28,1.41,0],39+7*ease(9.15,9.32,t));
-    case 'broken':return ride([1.86-.21*u,1.68,-.97],[.33,1.468,.01],41-5*u);
-    case 'reverse':{
-      const k=ease(10.91,12.34,t),fly=ease(12.23,12.8,t);
-      const eye=p(-.96+.98*fly,1.88+.19*k+.64*fly,1.9+2.29*k+.64*fly);
-      return cam(eye,p(-.26+.26*fly,1.58+.93*fly,0),47+7*k+9*fly);
+    case 'platform':{
+      // Look across the track from between the loading-deck roof posts.
+      const z=C().stationBack+1.4,eyeY=1.4;
+      return cam(room(4.4,eyeY,z),room(0,eyeY,z),52);
     }
-    case 'collapse':return cam(room(4.45,2.04,5.21),room(0,1.51,-.64),55);
+    case 'throw':{
+      // Keep the two profiles separated until the raider clears the rim.
+      // Follow his exit briefly, then settle on Joelbot looking ahead.
+      const elapsed=b.t-C().release;
+      const turn=ease(.39,1.39,elapsed),follow=between(elapsed,0,.23,.23,.62);
+      const a=-.31+1.28*turn,r=2.54-.19*turn;
+      return ride([r*cos(a),2.15-.28*turn,-r*sin(a)],
+        [.26*(1-turn)+.57*follow,1.56+.28*follow,-.16*(1-turn)],52-13*turn);
+    }
+    case 'brake':
+      return ride([2.43-.43*u,2.18-.21*u,-1.53],[.28,1.4,-.06],47-5*u);
+    case 'barrier':case 'closing':{
+      // Matched looks down the right rail. The second opens out as
+      // the lintel grows to fill the frame.
+      const near=name==='closing';
+      return cam(p(near?1.18:1.62,1.58,-1.18),room(0,2.16,0),near?21+3*u:14-4*u);
+    }
+    case 'retry':
+      // Open up to show the whole tub pitching under the second yank.
+      return ride([2.78-.17*u,1.68,-.54-.25*u],[.25,1.26,-.04],48);
+    case 'strain':
+      return ride([1.63-.1*u,1.9,-1.31],[.36,1.41,-.06],42);
+    case 'reaction':
+      return ride([1.69-.38*u,1.73+.19*u,-.83-1.03*u],
+        [.32-.28*u,1.49+.12*u,-.03],33-3*u);
+    case 'escape':{
+      // Stay behind the right shoulder. Let the cart run out from under
+      // the lens at impact and follow the independent airborne trajectory.
+      const fly=ease(12.23,12.8,t),hit=ease(0,.32,b.over);
+      const eye=p(1.47+.77*hit,2.31+.62*fly,4.37+.67*fly);
+      return cam(eye,p(0,1.58+.93*fly-.52*hit,-.5-1.65*hit),50+11*fly);
+    }
     case 'black':case 'down':return cam(room(1.8+.54*u,.56+.46*u,-10.07),room(0,.27+.4*u,-8.5),39);
     case 'rise':return cam(room(1.69-.6*u,1.29,-10.61),room(0,.66+.27*u,-8.27),39);
     case 'release':{

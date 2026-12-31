@@ -5,7 +5,7 @@ const V=(...v)=>new T.Vector3(...v);
 // The rig solve runs before bindPlayer copies to the GLB. Only placement
 // and the last two-bone correction need the actual skin after that copy.
 export function direct(rig,b){
-  const {actor:a,t,after}=b,{pivot,body,head,eyes,limbs}=rig;
+  const {actor:a,acting:t,after}=b,{pivot,body,head,eyes,limbs}=rig;
   const {mix,ease}=globalThis.CanyonCrash,k=1-a.release;
   function turn(o,x,y,z){
     const goal=new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'YXZ'));
@@ -86,7 +86,7 @@ export function reach(arm,elbow,wrist,target,v,weight){
   arm.scale.y+=(stretch-arm.scale.y)*weight;
 }
 export function positionActor(model,w,rig,b,enemy){
-  const {actor:a,lever:l,t,after}=b;
+  const {actor:a,lever:l,acting:t,after}=b;
   model.position.copy(a.feet);model.scale.setScalar(1);
   if(after||a.launch){
     model.rotation.set(a.pitch,a.yaw,a.bank,'YXZ');

@@ -1,7 +1,7 @@
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1585.0-dev';
-import {bake,part} from './models.js?v=0.1585.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1586.0-dev';
+import {bake,part} from './models.js?v=0.1586.0-dev';
 
 // Planting on the dry arch. canopy-ridge-rock.js lays the stone beneath it.
 export function canopyPortal(parent,r){

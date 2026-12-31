@@ -1,6 +1,6 @@
 // Two separate consumers of the same authored merchant and hat kit.
 // Keep the original geometry pristine and material identities separate.
-import {parkAsset} from './park-assets.js?v=0.1585.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1586.0-dev';
 let model=null,requested=false;
 const waiters=[];
 function schedule(install){

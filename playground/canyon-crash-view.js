@@ -1,17 +1,60 @@
 import * as T from './vendor/three.module.min.js';
-import {block,compose,orbit} from './canyon-crash-direction.js?v=2';
-import {direct,positionActor,opponent} from './canyon-crash-pose.js?v=2';
-import {brake,build} from './canyon-crash-set.js?v=1';
+import {intercept,block,compose,orbit} from './canyon-crash-direction.js?v=terminal2';
+import {direct,positionActor,opponent} from './canyon-crash-pose.js?v=terminal2';
+import {brake,build} from './canyon-crash-set.js?v=terminal2';
 
 // Scope the cut to one render. Keep the chase camera and its crop intact.
 // Only the playable room uses the shared camera for screenPoint / Use.
 export function endingView(m,wagon,scene){
   const handle=brake(wagon),lens=new T.PerspectiveCamera();
   const fog=new T.Fog(0x151527,8,24),longFog=new T.Fog(0x24374e,69,139);
-  let set;
+  const chase=new T.PerspectiveCamera(),target=new T.Vector3();
+  let set,owner,anchor,first,poseStart,lastS;
+  const joints=r=>[r.pivot,r.body,r.head,...r.eyes,...r.limbs.flatMap(l=>[l.arm,l.elbow,l.leg,l.knee,l.ankle])];
+  function approach(c,camera,aim,r){
+    const t=globalThis.CanyonCrash.approach(c.R,r.s);
+    const b={t:Math.max(-.5,t),over:0,raider:intercept(c.R,m,t)};
+    set.update(b,camera,0);
+    opponent(c.enemy,b,r);
+    owner=r;anchor=null;lastS=r.s;
+    chase.copy(camera,false);target.copy(aim);
+    return rig=>{
+      poseStart??=joints(rig).map(()=>new T.Object3D());
+      joints(rig).forEach((o,i)=>{
+        const a=poseStart[i];
+        a.position.copy(o.position);a.quaternion.copy(o.quaternion);a.scale.copy(o.scale);
+      });
+    };
+  }
+  function push(cam,plan,b,q){
+    if(owner!==m.run||b.t>=.82)return 1;
+    if(anchor!==q){
+      anchor=q;
+      first={time:b.t,track:new T.Vector3().copy(b.track)};
+    }
+    // Match even when several physics ticks ran between draws. Advect
+    // both endpoints by surveyed travel, then close the trailing offset.
+    const k=globalThis.CanyonCrash.ease(first.time,.82,b.t);
+    if(!k){cam.copy(chase,false);return 0}
+    const delta=new T.Vector3().copy(b.track).sub(first.track);
+    const eye=chase.position.clone().add(delta);
+    const aim=target.clone().add(delta);
+    // Blend equal-length sight lines so the long chase target does not
+    // delay the tilt. Retain any residual gameplay roll until it eases out.
+    cam.position.lerp(eye,1-k);
+    const start=aim.sub(eye).normalize(),end=plan.aim.clone().sub(plan.eye).normalize();
+    cam.lookAt(eye.copy(cam.position).add(start));
+    const roll=cam.quaternion.clone().invert().multiply(chase.quaternion);
+    cam.lookAt(eye.copy(cam.position).add(start.lerp(end,k)));
+    cam.quaternion.multiply(roll.slerp(new T.Quaternion(),k));
+    cam.fov=globalThis.CanyonCrash.mix(chase.fov,plan.fov,k);
+    cam.zoom=globalThis.CanyonCrash.mix(chase.zoom,1,k);
+    cam.updateProjectionMatrix();
+    return k;
+  }
   function prepare(s){
-    if(s>globalThis.CanyonRail.end-170)set??=build(scene,m);
-    if(set){set.root.visible=s>globalThis.CanyonRail.end-170;set.ledge.visible=false}
+    if(s>globalThis.CanyonRail.approach-70)set??=build(scene,m);
+    if(set){set.root.visible=s>globalThis.CanyonRail.approach-70;set.ledge.visible=false}
     handle(null);
   }
   function dispose(){
@@ -31,10 +74,19 @@ export function endingView(m,wagon,scene){
     set??=build(scene,m);set.root.visible=true;
     const cam=b?lens:camera;
     const plan=b?compose(m,b,s.cameraDistance,fov):orbit(m,s,fov);
+    // Preserve horizontal room for the recoil and pass on narrow displays.
+    const width=b?.shot.name==='platform' ? 1.2 : b?.shot.name==='intercept' ? .92 : 0;
+    if(camera.aspect<width){
+      const half=Math.tan(plan.fov*Math.PI/360);
+      plan.fov=Math.atan(half*width/camera.aspect)*360/Math.PI;
+    }
     cam.aspect=camera.aspect;cam.position.copy(plan.eye);cam.lookAt(plan.aim);
+    if(b)cam.zoom=1;
     cam.fov=plan.fov;cam.far=150;cam.near=camera.near;
     if(cam.view?.enabled)cam.clearViewOffset();
     cam.updateProjectionMatrix();
+    const blend=b?push(cam,plan,b,q):1;
+    c.grade?.(c,blend<1?lastS:null,1-blend);
     const old={fog:scene.fog,sky:sky.intensity,light:light.intensity,train:train.visible};
     const parent=model.parent,index=parent.children.indexOf(model);
     const undo=[];
@@ -45,10 +97,18 @@ export function endingView(m,wagon,scene){
     let rig;
     try{
       train.visible=!room;
+      if(!room){
+        longFog.color.setHex(0x24374e);
+        longFog.near=69;longFog.far=139;
+        if(blend<1){
+          longFog.color.copy(old.fog.color);
+          longFog.near=old.fog.near+30*blend;longFog.far=old.fog.far+13*blend;
+        }
+      }
       scene.fog=room?fog:longFog;
-      sky.intensity=room?.69:1.66;light.intensity=room?.89:2.1;
-      rim.intensity=room?11:22;
-      rim.position.copy(room?b?.actor.feet??player:b.body).add(new T.Vector3(1.26,2.83,0));
+      sky.intensity=room?.69:blend<1?old.sky:1.66;light.intensity=room?.89:blend<1?old.light:2.1;
+      rim.intensity=room?11:24-2*blend;
+      rim.position.copy(room?b?.actor.feet??player:b.body).add(new T.Vector3(1.32-.06*blend,2.65+.18*blend,0));
       disc.visible=room;
       const feet=b?.actor.feet??player;
       disc.position.set(feet.x,m.spawn.y+.019,feet.z);
@@ -57,7 +117,7 @@ export function endingView(m,wagon,scene){
         const w=b.body;
         wagon.position.copy(w);wagon.rotation.set(w.pitch,w.yaw,w.bank,'YXZ');
         wagon.updateMatrixWorld(true);
-        handle(b);opponent(enemy,b,q);
+        handle(b);opponent(enemy,b,m.run);
       }
       set.update(b,cam,s.time);
       const p=b?{...player,...b.actor.feet,face:b.actor.yaw,vx:0,vy:0,vz:0}:player;
@@ -66,8 +126,17 @@ export function endingView(m,wagon,scene){
         approach:null,npcLean:0,crouch:false,airborne:false,rideLean:0,protection:0,mineGrip:0,
         minePose(r){
           rig=r;
-          for(const o of [r.pivot,r.body,r.head,...r.eyes,...r.limbs.flatMap(l=>[l.arm,l.elbow,l.leg,l.knee,l.ankle])])remember(o);
+          const nodes=joints(r);
+          for(const o of nodes)remember(o);
           direct(r,b);
+          if(blend<1&&poseStart&&b.t<.24){
+            const weight=1-globalThis.CanyonCrash.ease(first.time,.24,b.t);
+            nodes.forEach((o,i)=>{
+              const a=poseStart[i];
+              o.position.lerp(a.position,weight);o.scale.lerp(a.scale,weight);
+              o.quaternion.slerp(a.quaternion,weight);
+            });
+          }
         }});
       if(b){
         remember(model);
@@ -96,5 +165,5 @@ export function endingView(m,wagon,scene){
     }
     return true;
   }
-  return {draw,prepare,dispose};
+  return {approach,draw,prepare,dispose};
 }

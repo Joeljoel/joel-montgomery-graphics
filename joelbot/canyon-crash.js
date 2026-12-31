@@ -7,13 +7,31 @@
   const mix=(a,b,k)=>a+(b-a)*k;
   const ease=(a,b,t)=>{const k=clamp((t-a)/(b-a));return k*k*(3-2*k)};
   const socket=Object.freeze([.78,1.005,-.03]);
-  const lead=96,impact=12.55,black=13.43,wake=14.22,duration=19.25,snap=9.21;
+  // Add two joint intervals ahead of the bay. Keep the last jump,
+  // takeover and full run to the wall independent of the new cut.
+  const stationBack=156,lead=stationBack+76,release=3.11;
+  const snap=10.4,dropAt=12.28,launchAt=13.77,impact=14.05;
+  const black=14.63,wake=15.18,duration=19.29;
   const cuts=[
-    [0,'intercept'],[.65,'contact'],[1.4,'wrestle'],[2.14,'throw'],[3.14,'notice'],
-    [4.16,'zoom'],[4.94,'find'],[5.58,'jam'],[6.8,'closer'],[7.24,'strain'],
-    [8.15,'socket'],[8.66,'heave'],[9.33,'broken'],[10.7,'reverse'],
-    [12.86,'collapse'],[black,'black'],[wake,'down'],[16.25,'rise'],[17.8,'release']
+    [0,'intercept'],[1.76,'platform'],[2.83,'throw'],[4.53,'brake'],
+    [6.75,'barrier'],[7.8,'retry'],[9.23,'strain'],[10.89,'reaction'],
+    [12.35,'closing'],[13.27,'escape'],[black,'black'],[wake,'down'],
+    [16.84,'rise'],[18.01,'release']
   ];
+  // Map performance keys only. Flight, recoil debris, the axles and
+  // the wall all run in physical seconds.
+  const beats=[[0,0],[1.42,1.42],[2.36,1.6],[2.65,1.8],[release,2.26],[3.83,3.14],[4.58,4.16],[4.9,4.94],
+    [5.53,5.67],[6.33,6.48],[6.75,6.79],[7.72,7.24],[8.64,7.93],
+    [9.48,8.57],[9.98,8.9],[snap,9.21],[10.55,9.36],[11.19,9.87],
+    [11.94,10.42],[dropAt,10.8],[12.61,11.17],[13.27,11.62],
+    [launchAt,12.27],[impact,12.55],[black,13.43],
+    [wake,14.22],[16.84,16.25],[18.01,17.8],[duration,19.25]];
+  function acting(time){
+    let i=1;
+    while(i<beats.length-1&&time>beats[i][0])i++;
+    const [a,u]=beats[i-1],[b,v]=beats[i];
+    return mix(u,v,clamp((time-a)/(b-a)));
+  }
   function shot(t){
     let i=0;
     while(i+1<cuts.length&&t>=cuts[i+1][0])i++;
@@ -39,36 +57,65 @@
   // Integrate a continuous speed envelope in *graded* metres. The running
   // governor would stop at end. Here the front bumper crosses at impact.
   function plan(line,end,run){
-    const start=run.s,stop=end-1.04,v0=run.speed,span=stop-start;
-    const arc=[0],n=Math.ceil(span*2);
-    let a=line.frame(start);
-    for(let i=1;i<=n;i++){
-      const b=line.frame(start+span*i/n);
-      arc.push(arc[i-1]+hypot(b.x-a.x,b.y-a.y,b.z-a.z));a=b;
+    const start=run.s,stop=end-1.04,v0=run.speed;
+    // Alignment interpolates between whole-metre survey stations.
+    // Include every kink and the two fractional contact points exactly.
+    const marks=[start],arc=[0];
+    let a=line.point(start);
+    for(let s=Math.floor(start)+1;;s++){
+      const mark=min(s,stop),b=line.point(mark);
+      marks.push(mark);
+      arc.push(arc[arc.length-1]+hypot(b.x-a.x,b.y-a.y,b.z-a.z));a=b;
+      if(mark===stop)break;
     }
-    const brake=min(1.85,arc[n]/max(1,v0)),rush=impact-9.2,gain=1.65;
-    const coast=(arc[n]-v0*brake/2)/(impact-brake/2+gain*rush/2);
-    const final=coast*(1+gain);
+    const n=arc.length-1;
+    // Match the incoming speed, carry the rail joint through the bay
+    // at speed, scrub under load, then run away as the brake parts.
+    // Integrate each linear acceleration, solving the middle speed
+    // from the measured remaining arc, including sub-tick overrun.
+    // A late start (e.g. a delayed clear) can only spend the arc left.
+    // Leave positive travel for the pulls even on a shortened run-in.
+    const blend=min(.84,.4*arc[n]/max(1,v0)),rush=impact-snap;
+    const dive=2.87,equal=3.43,mid=(dive+equal)/2;
+    const scale=min(1,.72*(arc[n]-blend*v0/2)/((mid-blend/2)*28+5*rush));
+    const bay=28*scale,gain=10*scale;
+    const coast=(arc[n]-blend*v0/2-(mid-blend/2)*bay-.5*gain*rush)/(impact-mid);
+    const final=coast+gain;
+    const keys=[[0,v0],[blend,bay],[dive,bay],[equal,coast],[snap,coast],[impact,final]];
     function sample(t){
       t=max(0,t);
       if(t>=impact){
         const dt=min(t-impact,7.4/final);
         return {s:stop+final*dt*(1-dt*final/14.8),speed:max(0,final*(1-dt*final/7.4))};
       }
-      const u=min(t,brake),w=max(0,t-9.2);
-      const distance=coast*t+(v0-coast)*u*(1-u/(2*brake))+coast*gain*w*w/(2*rush);
-      let i=1;
-      while(i<n&&arc[i]<distance)i++;
-      return {s:start+span*(i-1+(distance-arc[i-1])/(arc[i]-arc[i-1]))/n,
-        speed:mix(v0,coast,u/brake)+coast*gain*w/rush};
+      let speed=v0,distance=0;
+      for(let j=1;j<keys.length;j++){
+        const [a,v]=keys[j-1],[b,w]=keys[j],dt=min(t,b)-a;
+        speed=mix(v,w,dt/(b-a));
+        distance+=(v+speed)*dt*.5;
+        if(t<=b)break;
+      }
+      let lo=0,hi=n;
+      while(hi-lo>1){
+        const i=(lo+hi)>>1;
+        if(arc[i]<distance)lo=i;
+        else hi=i;
+      }
+      return {s:mix(marks[lo],marks[hi],(distance-arc[lo])/(arc[hi]-arc[lo])),speed};
     }
     return sample;
   }
+  // The last 11 playable metres lead directly into film time zero.
+  const takeoff=11,prelude=.275;
+  const approach=(R,s)=>Math.min(0,(s-(R.end-lead))*prelude/takeoff);
   function begin(m,R){
     const r=m.run;
-    if(!r||r.phase!=='run'||r.s<R.end-lead||r.s>=R.end-1.04||r.enemy||R.turnout(r.s))return false;
+    const last=R.breaks[R.breaks.length-1];
+    if(!r||r.phase!=='run'||r.s<max(R.end-lead,last.resume)||r.s>=R.end-1.04||r.enemy||R.turnout(r.s))return false;
     // Already airborne? Finish that arc. No more jump, lean or spin commands.
-    r.crash={t:0,travel:plan(m.line,R.end,r),air:r.air,lean:r.lean,skip:false,done:false};
+    const {body:entry,q:track}=R.carriage(m.line,r);
+    const settle=entry.y-track.y-r.lift-.61*abs(sin(entry.bank))*cos(track.pitch);
+    r.crash={t:0,entry,settle,travel:plan(m.line,R.end,r),air:r.air,lean:r.lean,skip:false,done:false};
     r.phase='crash';
     return true;
   }
@@ -87,5 +134,5 @@
     q.done=true;
     return true;
   }
-  globalThis.CanyonCrash=Object.freeze({socket,room,begin,skip,tick,shot,cuts,lead,impact,black,wake,snap,duration,ease,mix,clamp});
+  globalThis.CanyonCrash=Object.freeze({approach,prelude,socket,room,begin,skip,tick,shot,cuts,acting,release,stationBack,lead,dropAt,launchAt,impact,black,wake,snap,duration,ease,mix,clamp});
 })();

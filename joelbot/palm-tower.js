@@ -2,7 +2,7 @@ import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1513.0-dev';
 // Structural finish above the live Palm River queue. Local X/Z, world Y.
 // The feeder will enter below the north eave. The three shallow beds are dry.
 import * as T from './vendor/three.module.min.js';
-import {box,group,bake,part} from './models.js?v=0.1585.0-dev';
+import {box,group,bake,part} from './models.js?v=0.1586.0-dev';
 export function palmTower(root,s,O,label){
   const g=group(root,0,0,0), y=s.stationDeck.h, steel=0x83b9d9, light=0xc4e6ef, blue=0x327296, gold=0xffbc38;
   const beam=(a,b,c,w=.13,h=w)=>{

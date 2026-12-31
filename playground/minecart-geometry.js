@@ -1,6 +1,7 @@
 // CPU-only mesh builder for the West drift ride.
 // Sector-local mesh construction. All route distances and wheel frames
 // come from CanyonRail. Shared PBR, cue/glass and skylight batches.
+import {excavation,throat,terminal} from './canyon-terminal.js';
 const {sin,cos,hypot,PI,abs,floor,sqrt,min,max}=Math;
 const oak=0x835c41,wood=0xa7794f,dark=0x472d32,iron=0x344052,steel=0xb8c8d6,
   flame=0xffbe49,blue=0x40dbc9,red=0xff4935,ink=0x172136;
@@ -267,7 +268,7 @@ function profile(R,line,s){
     return [[x*.7,floor],[x*.9,floor*.7],[x,floor*.18],[x*.9,h*.28],
       [x,h*.61+9*open],[x*.82,h*.85+10*open],[t*.5,h*(1+.08*cos(seed*.13))+3*open]];
   }
-  return {fixed:false,pts:[...side(-1),[0,h*1.12],...side(1).reverse()]};
+  return {fixed:false,pts:excavation(R,s,[...side(-1),[0,h*1.12],...side(1).reverse()])};
 }
 // Cleft sandstone. The excavation polygon is a clearance gauge. Displace
 // along its rays only, including the backs of the joints. Two lateral
@@ -278,7 +279,7 @@ function facePoint(R,line,s,j,t,depth){
   const {pts,fixed}=profile(R,line,s),[u,h]=pts[j],[v,k]=pts[(j+1)%pts.length];
   const bx=lerp(u,v,t),by=lerp(h,k,t),r=hypot(bx,by-AXIS)||1;
   const open=atmosphere(R,s).open;
-  let d=depth*(1+open*3.6)*smooth(4,9,s);
+  let d=depth*(1+open*3.6*(1-throat(R,s)))*smooth(4,9,s);
   for(const site of workings)if(abs(site.s-s)<12)
     d+=6.4*smooth(12,6,abs(site.s-s))*smooth(.28,.69,site.v*bx/r);
   // Carry a throat of rock across the landing at 1310.
@@ -376,7 +377,7 @@ function rock(R,line,b,from,to,inspect){
 // Diverging, broken fans of light beneath fissures. All drawn in the
 // third sector batch, with world space edges and a transparent foot.
 function shaftX(R,s){
-  if(s<0||s>R.end-92||R.aperture(s)<.85)return null;
+  if(s<0||s>R.station-32||R.aperture(s)<.85)return null;
   if(s===1800||s===1848)return -15;
   return (hash(s,1,2)<.5?-1:1)*(12+7*hash(s,3,4));
 }
@@ -826,10 +827,415 @@ function scenery(R,line,b,s){
     }
   }
 }
+// Mine survey. A level station uses one rigid horizontal tangent so that
+// every wheel, landing and bearing has exactly the same datum. Local +x
+// goes into the cliff, +z up the line. Distances are plan metres.
+export const yards=[
+  {s:143,v:-1,x:10.8,y:-3.4,a:-18,b:21,crane:4,kind:'tipple'},
+  {s:211,v:-1,x:10,y:-2.2,a:-10,b:11,kind:'refuge'},
+  {s:586,v:1,x:10.4,y:-3.2,a:-18,b:20,crane:-5,kind:'crusher',watch:true},
+  {s:2546,v:1,x:12.5,y:-4.8,a:-16,b:17,kind:'shed'},
+  {s:2781,v:1,x:12.8,y:-3.6,a:-14,b:20,crane:6,kind:'headframe',watch:true}
+];
+export function yardFrame(R,line,{s,v,x,y}){
+  const q=line.point(s,v*x,y),h=R.gauge(s).heading,c=cos(h),t=sin(h);
+  return (u=0,l=0,d=0)=>add(q,v*t*u-c*d,l,-v*c*u-t*d);
+}
+const square={flat:true};
+function shop(b,p){
+  const bar=(c,x,y,z,X,Y,Z,w,h=w,finish=square)=>b.beam(c,p(x,y,z),p(X,Y,Z),w,h,false,finish);
+  const post=(x,z,a,h,w=.26,c=oak)=>bar(c,x,a,z,x,h,z,w);
+  // Deck datum is the tread surface. A pair of continuous bearers seats
+  // on every pile cap, including the far end of each gallery.
+  function floor(x,X,z,Z,n,y=0){
+    const d=(Z-z)/n;
+    for(let i=0;i<n;i++)bar(i%4?wood:oak,x,y-.106,z+(i+.5)*d,X,y-.106,z+(i+.5)*d,d-.012,.212);
+    for(const u of [x+.24,X-.24])bar(dark,u,y-.384,z,u,y-.384,Z,.34,.38);
+  }
+  function bent(x,X,z,y=0,depth=-58){
+    bar(oak,x,y-.71,z,X,y-.71,z,.42,.38);
+    for(const u of [x+.24,X-.24]){
+      post(u,z,depth,y-.68,.41);
+      bar(wood,u,y-3.7,z,(x+X)/2,y-.72,z,.26);
+      post(u,z,y-1.22,y-.92,.46,iron);
+    }
+    if(depth<y-10)bar(wood,x+.24,y-10,z,X-.24,y-3,z,.28);
+  }
+  function fence(x,z,Z,n,y=0){
+    for(let i=0;i<=n;i++)post(x,lerp(z,Z,i/n),y-.35,y+1.14,.17);
+    for(const h of [.48,1])bar(wood,x,y+h,z,x,y+h,Z,.13);
+  }
+  // Behind the hero lamps use a simple brass lantern with a
+  // baked pool in the same sector. No point lights or transparency.
+  function light(x,y,z,k=1){
+    const q=p(x,y,z);
+    b.lamps.push({...q,k});
+    if(b.dry)return;
+    const at=(i,r,h)=>p(x+r*k*cos(i*PI/3),y+h*k,z+r*k*sin(i*PI/3));
+    for(let i=0;i<6;i++){
+      b.quad(0xffd176,at(i,.174,-.24),at(i+1,.174,-.24),at(i+1,.174,.19),at(i,.174,.19),true);
+      const top=at(0,0,.38);
+      b.quad(iron,at(i,.25,.19),at(i+1,.25,.19),top,top);
+    }
+    post(x,z,y-.35*k,y-.227*k,.39*k,iron);
+  }
+  function crate(x,z,y=0,r=1){
+    bar(oak,x,y+.5*r,z-r/2,x,y+.5*r,z+r/2,r,r);
+    for(const d of [-.39,.39])bar(iron,x,y+.5*r,z+d*r-.048,x,y+.5*r,z+d*r+.048,r+.032,r+.032);
+    bar(wood,x-r*.51,y+.07*r,z-.4*r,x-r*.51,y+.92*r,z+.4*r,.064,.127);
+  }
+  function barrel(x,z,k=1){
+    const at=(i,h,r)=>p(x+k*r*cos(i*PI/5),k*h,z+k*r*sin(i*PI/5));
+    const rings=[[0,.36],[.15,.385],[.23,.4],[.57,.432],[.9,.4],[.98,.385],[1.12,.35]];
+    for(let i=0;i<10;i++){
+      for(let j=1;j<rings.length;j++){
+        const [y,r]=rings[j-1],[Y,R]=rings[j];
+        const hoop=j===2||j===5;
+        b.quad(hoop?iron:i%3?wood:oak,at(i,y,r),at(i+1,y,r),at(i+1,Y,R),at(i,Y,R),false,
+          {uv:[y,0,y,.24,Y,.24,Y,0]});
+      }
+      const c=p(x,1.12*k,z);
+      b.quad(oak,at(i,1.12,.35),at(i+1,1.12,.35),c,c,false,{kind:GRAIN});
+    }
+  }
+  function lever(x,z,y=0){
+    bar(dark,x,y+.33,z-.46,x,y+.33,z+.46,.62,.66);
+    bar(iron,x,y+.67,z-.49,x,y+.67,z+.49,.69,.134);
+    for(const v of [-1,1]){
+      const X=x+.15*v;
+      bar(steel,X,y+.7,z,X,y+1.39,z+v*.32,.065);
+      bar(0xb04725,X,y+1.32,z+v*.32,X,y+1.51,z+v*.32,.165,.165,{kind:IRON});
+    }
+  }
+  // Tall clerestory, corrugated lean-to and a large sliding door with
+  // a pair of diagonal braces. Its open side looks down the platform.
+  function shed(x,z,Z,h,r=3.4){
+    bar(dark,x+r/2,h*.48,z,x+r/2,h*.48,Z,r,h*.96);
+    for(const d of [z,(z+Z)/2,Z])post(x,d,0,h,.29,wood);
+    bar(oak,x,h,z-.41,x,h,Z+.41,.36,.34);
+    bar(iron,x-.88,h-.08,(z+Z)/2,x+r+.4,h+1.21,(z+Z)/2,Z-z+1,.21);
+    for(let d=z-.3;d<Z+.44;d+=1.1)bar(steel,x-.88,h+.03,d,x+r+.4,h+1.32,d,.065);
+    for(const d of [z+.4,(z+Z)/2+.4]){
+      const e=d+(Z-z)/2-.8;
+      bar(oak,x-.05,1.31,d,x-.05,1.31,e,.11,2.62);
+      bar(wood,x-.16,.16,d,x-.16,2.47,e,.1,.23);
+      b.beam(0xffae50,p(x-.08,h-.64,d),p(x-.08,h-.64,e),.13,.49,true);
+      post(x-.18,(d+e)/2,h-.95,h-.33,.09,iron);
+    }
+  }
+  return {bar,post,floor,bent,fence,light,crate,barrel,lever,shed};
+}
+// A walkway can span a change of grade or heading. Two stringers,
+// cross-laid treads, handrails and braced piers down into the rock.
+function gangway(b,A,B,width,piers=1){
+  const dx=B.x-A.x,dy=B.y-A.y,dz=B.z-A.z,d=hypot(dx,dz),n=Math.ceil(max(d/.66,abs(dy)/.204));
+  const p=(t,x,y)=>add(A,dx*t+dz/d*x,dy*t+y,dz*t-dx/d*x);
+  for(let i=0;i<n;i++){
+    const t=(i+.5)/n;
+    b.beam(i%3?wood:oak,p(t,-width/2,-.095),p(t,width/2,-.095),d/n,.19,false,square);
+  }
+  for(const f of [-1,1]){
+    const u=f*(width/2-.12);
+    for(const h of [-.33,.96])b.beam(h<0?dark:wood,p(0,u,h),p(1,u,h),h<0?.28:.13,h<0?.33:.13,false,square);
+    const count=Math.ceil(d/2.9);
+    for(let i=0;i<=count;i++)b.beam(oak,p(i/count,u,-.33),p(i/count,u,1.13),.16);
+    for(let i=1;i<=piers;i++){
+      const t=i/(piers+1);
+      b.beam(oak,p(t,u,-62),p(t,u,-.31),.36,.36,false,square);
+      for(const s of [-1,1])b.beam(wood,p(t,u,-3.1),p(t+s*.84/(piers+1),u,-.33),.23);
+    }
+  }
+}
+function launchGallery(R,line,b,e){
+  const s=e.at-R.ledge,v=e.side,lane=R.boardingLane(e);
+  const [u,h]=R.offset(R.turnout(s),s);
+  const p=yardFrame(R,line,{s,v,x:v*u*lane,y:h*lane+.525});
+  // The live boarder's tread contact is p(3.39,0,0). Leave the ride
+  // edge completely open for the spring and the chase camera.
+  const high=lane===1,lake=s===1145,mill=s===693;
+  const rear=high?6.95:lake?5.25:mill?6.48:6.1;
+  const a=s===341?-1.28:lake?-2.7:-2.36,c=high?5.8:mill?4.5:lake?2.7:6.6;
+  b.lamp(p(4.17,.385,-1),1.17);
+  const {bar,post,floor,bent,fence,light,crate,barrel,lever}=shop(b,p);
+  const z=lake?0:mill?2.85:high?3.7:4.66;
+  light(rear-.17,1.47,z-1.28,.98);
+  if(b.dry)return;
+  floor(2.39,rear,a,c,Math.ceil((c-a)/.37));
+  for(const d of [a+.29,c-.32])bent(2.39,rear,d);
+  for(const x of [2.68,rear-.33]){
+    bar(wood,x,-6,a+.29,x,-.84,c-.32,.23);
+    bar(oak,x,-6,c-.32,x,-.84,a+.29,.23);
+  }
+  fence(rear-.17,a,z-1.28,2);
+  if(!high)fence(rear-.17,z+1.28,c,1);
+  if(!lake)fence(2.64,2.1,c-.16,2);
+  post(4.17,-1,0,.07,.43,iron);
+  if(high){
+    // High fork. The inspection gallery clips to BOTH existing ore
+    // hopper uprights, following their curve instead of crossing lane 0.
+    const at=d=>({...line.point(d,-5.52),y:p().y});
+    gangway(b,p(5.98,0,c-.8),at(2004),1.88,0);
+    gangway(b,at(2004),at(2016),1.88,1);
+    for(const d of [1992,2016]){
+      const a=at(d),q=line.point(d,-4);
+      b.beam(iron,add(a,0,-.4,0),{...q,y:a.y-.4},.67,.39,false,square);
+      b.beam(wood,add(a,0,-.5,0),{...q,y:a.y-2.4},.29);
+    }
+    lever(5.96,-1.48);
+  }else if(mill){
+    // Step directly onto the existing middle mill sill.
+    const far=line.point(696,-19.44,3.8+2.1*cos(696)+.27);
+    gangway(b,p(rear-.12,0,z),far,2.36,2);
+    barrel(5.48,-.35);barrel(5.38,.55,.82);
+    crate(5.41,-1.45);crate(5.52,-1.45,1,.69);
+  }else if(lake){
+    // Across the flooded excavation, into the left wall below the crown.
+    gangway(b,p(rear-.1,0,z),p(34,-2.4,z),2.36,2);
+    lever(4.65,1.86);
+    // Gauge rack and overhead cable along the water-side trestle.
+    for(const x of [6.1,14.8,24.35]){
+      const y=-2.4*(x-5.15)/28.85;
+      post(x,-1.04,y-.41,y+3.56,.23);
+      bar(iron,x,y+3.3,-1.36,x,y+3.3,-.74,.19);
+    }
+    for(const d of [-1.28,-.81])bar(dark,6.1,3.21,d,34,.90,d,.065);
+  }else{
+    const first=s===341,X=first?11:13,Y=first?1.22:-1.46;
+    gangway(b,p(rear-.1,0,z),p(X+.12,Y,z),2.33,1);
+    floor(X,X+6,-3,8,15,Y);
+    for(const d of [-2.68,2.52,7.68])bent(X,X+6,d,Y);
+    fence(X+.15,-3,3.25,3,Y);
+    const q=(x=0,y=0,d=0)=>p(x,Y+y,d),tools=shop(b,q);
+    if(first){
+      tools.shed(X+2.52,-2.74,2.66,4.36,3.1);
+      tools.lever(X+1,1.73);
+      tools.barrel(X+1.7,-1.66);tools.barrel(X+1.17,-.88,.89);
+      // Ladder bay down to the transverse tram at 336.
+      const low=line.point(336,12,-10);
+      const rise=q().y-low.y;
+      for(const x of [11.68,12.34])tools.post(x,-3.14,-rise,1,.15);
+      for(let y=.8;y<rise;y+=.46)tools.bar(wood,11.66,-y,-3.14,12.36,-y,-3.14,.095);
+      // A sill over the outer edge of the tram.
+      tools.floor(11.4,12.7,-4.45,-2.58,4,-rise);
+      tools.bar(oak,12,-rise-.4,-5,12,-rise-.4,-2.62,.31);
+      tools.bar(wood,12,-rise-2,-5,12,-rise-.4,-2.62,.21);
+    }else{
+      tools.barrel(X+4.93,1.48);tools.barrel(X+4.9,2.57,1.16);
+      tools.fence(X+5.82,-3,3.78,3);
+      for(let j=0;j<3;j++)tools.crate(X+1.6+j*1.22,-1.68,0,1.19);
+      tools.crate(X+2.32,-1.68,1.19,.98);
+      tools.bar(wood,X+3,.81,1,X+3,.81,3.42,1.14,.16);
+      for(const d of [1.19,3.23])tools.post(X+3,d,0,.86,.63);
+      for(const d of [1.6,2.24]){
+        tools.bar(oak,X+2.5,.94,d,X+3.4,.94,d+.34,.088);
+        tools.bar(steel,X+3.4,.94,d+.12,X+3.4,.94,d+.55,.19);
+      }
+    }
+    gangway(b,q(X+5.92,0,5),q(45,first?3:-3,5),2.12,2);
+    crate(5.2,1.62,0,.91);
+  }
+}
+// The bins on the receiving quay, the travelling truck and the skip
+// all have the same flared iron strakes and split gold-bearing rock.
+export function oreBox(b,p,w,d,h){
+  const pt=(x,z,t)=>p(x*w*(.38+t*.12),h*t,z*d*(.38+t*.12));
+  for(const x of [-1,1])for(const z of [-1,1]){
+    const a=t=>pt(x,z,t),c=t=>x===z?pt(-x,z,t):pt(x,-z,t);
+    b.beam(iron,a(0),a(1),.085);
+    for(let j=0;j<5;j++){
+      const u=j/5,v=u+.2;
+      b.quad(!j||j===4?iron:j%2?wood:oak,a(u),c(u),c(v),a(v),false,{uv:[0,0,d,0,d,h/5,0,h/5]});
+    }
+  }
+  b.quad(oak,pt(-1,-1,0),pt(-1,1,0),pt(1,1,0),pt(1,-1,0));
+  b.quad(0xd37d27,pt(-1,-1,.96),pt(-1,1,.96),pt(1,1,.96),pt(1,-1,.96),false,{kind:IRON});
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+    const x=i*.295*w,z=j*d*.295,r=.17+.06*hash(i,j,41);
+    const a=p(x+.035,h*(1.44-.12*(i*i+j*j)),z+.042);
+    const at=k=>p(x+w*r*cos(k*PI*.4),h*.946,z+d*r*sin(k*PI*.4));
+    for(let k=0;k<5;k++)b.quad(k%2?0xffb93a:0xffeb87,at(k),at(k+1),a,a,false,{kind:STEEL});
+  }
+}
+function yard(R,line,b,site){
+  const {kind,a,b:end,crane:z}=site,p=yardFrame(R,line,site);
+  const {bar,post,floor,bent,fence,light,crate,barrel,lever,shed}=shop(b,p);
+  if(kind==='refuge'){
+    // The guests are silhouetted against an ochre freight door, away
+    // from the gold cart and all boarding ledges. Keep the apron open.
+    for(const d of [-7.6,4.9,9.74])light(4.9,2.79,d,1.48);
+    if(b.dry)return;
+    floor(0,8.8,a,end,40);
+    for(const d of [-9.65,-3.5,3.5,10.65])bent(0,8.8,d);
+    shed(5.5,-8.35,5.9,4.95,3.23);
+    // Rust canvas with a scalloped brass hem. Set the two outside
+    // brackets beyond the stalkers, so nothing crosses their silhouettes.
+    for(const d of [-8.21,6.95]){
+      post(4.56,d,-.3,4.65,.31);
+      post(4.56,d,3.44,3.87,.38,iron);
+      bar(wood,4.56,2.64,d,2.44,4.05,d,.22);
+      bar(oak,2.16,4.03,d,5.7,4.86,d,.27);
+    }
+    bar(oak,2.41,4.05,-8.49,2.41,4.05,7.24,.29);
+    const flap=(i,u)=>p(1.91+3.83*u,4.28+.78*u-.31*sin(PI*u)-.16*sin(PI*i/5)**2,-8.52+i*.32);
+    for(let j=0;j<49;j++){
+      const c=j%10<5?0xab402b:0x803138;
+      for(let k=0;k<3;k++)b.quad(c,flap(j,k/3),flap(j+1,k/3),flap(j+1,(k+1)/3),flap(j,(k+1)/3),
+        false,{kind:WOOD,uv:[0,0,0,.32,1.28,.32,1.28,0]});
+      const a=flap(j,0),q=flap(j+1,0);
+      b.quad(c,a,q,add(q,0,-.33,0),add(a,0,-.33,0),false,{kind:WOOD});
+      b.quad(0xf3ba64,add(a,0,-.33,0),add(q,0,-.33,0),add(q,0,-.38,0),add(a,0,-.38,0),false,{kind:IRON});
+    }
+    barrel(6.33,6.68,1.1);barrel(7.14,7.19);barrel(6.19,7.67,.84);
+    for(const d of [-7.6,4.9,9.74]){
+      post(5.31,d,0,3.65);
+      bar(iron,5.31,3.51,d,4.9,3.51,d,.093);
+      post(4.9,d,3.3,3.52,.06,iron);
+    }
+    for(const d of [-9.42,9.42]){
+      fence(.15,d-.53,d+.53,1);
+      crate(1.12,d);crate(2.29,d);crate(1.84,d,1,.86);
+    }
+    // The escape walk reaches the first mill floor at 240.
+    gangway(b,p(6.46,0,end-.22),line.point(234,-19.55,3.8+2.1*cos(240+6*.64)+.27),2.45,2);
+    return;
+  }
+  const crusher=kind==='crusher',high=kind==='headframe',shedOnly=kind==='shed';
+  const door=crusher?6:-7,far=high?10:8.8;
+  for(const d of [a+1,end-1,door])light(1.43,d===door?2.56:1.48,d,1.24);
+  if(!shedOnly)light(3.82,4.5,z-.56,1.44);
+  if(b.dry)return;
+  // Continuous parallel goods line with its own stops, sleepers and
+  // loading apron. Rust crown stays distinct from cyan transfer steel.
+  for(const v of [-1,1]){
+    bar(dark,v*.61,-.54,a,v*.61,-.54,end,.37,.48);
+    bar(0xb89178,v*.61,-.07,a,v*.61,-.07,end,.145,.14,{kind:STEEL});
+  }
+  for(let d=a+.5;d<end;d++)bar(oak,-1.15,-.22,d,1.28,-.22,d,.32,.18);
+  floor(1.1,far,-11,11,34);
+  for(const d of [a+.45,-10.6,-4,3,10.6,end-.45]){
+    const outer=abs(d)>11;
+    bent(-1.14,outer?1.13:far,d);
+    if(!outer)post(1.39,d,-55,-.57,.4);
+    else{
+      bar(iron,-.93,.31,d,.93,.31,d,.31,.26);
+      for(const v of [-1,1])post(v*.61,d,-.29,.43,.22);
+    }
+  }
+  for(const d of [a+1,end-1,door])post(1.43,d,-.87,d===door?2.16:1.08,.21);
+  for(const d of [a+1,end-1])bar(oak,.56,-.61,d,1.6,-.61,d,.31);
+  lever(1.85,door+1.32);
+  fence(1.31,-10.64,-8.57,1);
+  fence(1.31,8.57,10.64,1);
+  if(!shedOnly){
+    // Twin cheek brackets, shaft, cap irons and the fixed part of the
+    // reeving. The live sheaves run at x=.72 and 4.9 on this exact axle.
+    for(const d of [z-.43,z+.43]){
+      post(4.9,d,0,6.64,.48);
+      bar(wood,4.9,2.52,d,1.17,6.18,d,.33);
+      bar(oak,.19,6.18,d,5.83,6.18,d,.45,.48,{kind:WOOD});
+      for(const x of [.72,4.9])post(x,d,5.83,6.54,.51,iron);
+      bar(wood,4.9,3.77,d,7.7,0,d,.33);
+    }
+    for(const x of [.72,4.9])bar(steel,x,6.2,z-.87,x,6.2,z+.87,.185);
+    bar(dark,.72,6.92,z,4.9,6.92,z,.071);
+    bar(dark,5.62,6.2,z,5.62,1.39,z,.071);
+    bar(steel,4.9,1.41,z-.86,4.9,1.41,z+1.19,.21);
+    // Grooved winding drum between the cheeks.
+    const drum=(i,t)=>p(4.9+.72*cos(i*PI/6),1.41+.72*sin(i*PI/6),z+t);
+    for(let i=0;i<12;i++)b.quad(iron,drum(i,-.64),drum(i,.64),drum(i+1,.64),drum(i+1,-.64));
+    bar(iron,3.82,5.12,z-.56,4.94,5.12,z-.56,.13);
+    post(3.82,z-.56,4.97,5.18,.072,iron);
+    if(high){
+      for(const d of [z-2,z+2]){
+        bar(oak,7,0,d,4.9,10.44,z,.44);
+        bar(oak,3.56,0,d,4.9,10.44,z,.38);
+      }
+      bar(wood,4.9,10.44,z-.3,4.9,10.44,z+.3,.88,.45);
+      bar(iron,4.9,10.44,z,43,14,z-8,.116);
+    }
+  }
+  if(crusher){
+    for(const d of [4,7.94]){
+      oreBox(b,(x,y,u)=>p(x+4.4,y,d+u),2.48,2.77,1.92);
+      bar(wood,4.92,2.72,d,12,6.42,d,1.72,.19);
+      for(const v of [-1,1]){
+        bar(oak,4.92,2.96,d+v*.86,12,6.66,d+v*.86,.16,.62);
+        post(8.31,d+v*.86,0,4.67,.3);
+      }
+    }
+    // Upper ore house straddles the mouths of both feed chutes.
+    const upper=shop(b,(x,y,d)=>p(x,y+6.52,d));
+    upper.floor(11.4,16,2.2,9.8,10);
+    for(const d of [2.46,9.55])upper.bent(11.4,16,d);
+    upper.shed(12.4,2.58,9.47,4.45);
+    gangway(b,p(8,0,-7.25),p(12.41,6.52,2.45),2,1);
+  }else{
+    shed(4.8,shedOnly?-10.4:-10.6,shedOnly?4.6:-2.35,high?5.8:4.41);
+    for(let i=0;i<3;i++)crate(3.85,-9.83+i*1.16,0,1.04);
+    crate(3.85,-9.17,1.04,.84);
+    barrel(4.04,-5.22);barrel(3.85,-4.27,.84);
+    if(shedOnly){
+      for(const d of [6.5,9.34])oreBox(b,(x,y,u)=>p(x+4,y,d+u),2.6,2.71,1.64);
+      bar(oak,2.9,5.42,6,2.9,5.42,10.7,.38);
+      for(const d of [6,10.7])post(2.9,d,0,5.42,.31);
+      bar(iron,2.9,5.71,8.5,8.31,4.81,8.5,5.55,.21);
+      post(8,8.5,0,4.94,.4);
+    }
+  }
+  const exit=crusher?-9:high?-.32:8;
+  gangway(b,p(far-.1,0,exit),p(32,crusher?4:-3,exit),2.42,2);
+  if(kind==='tipple'){
+    // Upper arrival of the wall-to-wall line at 168. A ladder and
+    // landing alongside its left pier lead down to the lower sidings.
+    const q=line.point(168,-12,10),rise=q.y-p().y;
+    floor(1.1,5.1,10.95,23.88,18);
+    for(const d of [16.5,23.5])bent(1.1,5.1,d);
+    floor(.07,5.1,20.8,24.77,7,rise);
+    for(const x of [.42,4.72]){
+      post(x,21.24,-54,rise-.38,.48);
+      bar(wood,x,rise-3.62,21.24,x,rise-.4,24.42,.3);
+      post(x,24.28,-54,rise-.38,.48);
+    }
+    for(const x of [2.31,3.04])post(x,20.71,0,rise+1,.135,iron);
+    for(let y=.28;y<rise;y+=.43)bar(wood,2.31,y,20.71,3.04,y,20.71,.11);
+    fence(4.88,11,23.54,5);
+    fence(4.88,20.96,24.47,2,rise);
+    // Bearing extending into the surveyed bridge stringer.
+    b.beam(oak,p(.46,rise-.46,24.41),add(q,0,-.53,0),.52);
+    crate(4,15.6);crate(4,16.65);
+  }
+}
+
+// Exchange with the far-bank tram. Both survey chords are the actual
+// eight-metre rails laid by gorge(), including their slope and head.
+export const tram={s:1776,v:-1,x:12,y:-6.18};
+function tramDock(R,line,b){
+  const p=yardFrame(R,line,tram);
+  const {floor,bent,post,bar,fence,crate,lever,light}=shop(b,p);
+  light(2.09,2.31,-2.57,1.31);
+  light(5.8,3.49,2.7,1.44);
+  if(b.dry)return;
+  floor(1.71,7.6,-3,3.18,12);
+  for(const d of [-2.68,2.89])bent(1.71,7.6,d);
+  post(2.09,-2.57,0,1.92);
+  for(const d of [-2.74,2.7]){
+    post(6.82,d,0,4.69,.36);
+    bar(wood,6.82,2.2,d,4.29,4.25,d,.25);
+    bar(oak,3.83,4.21,d,7.92,4.55,d,.42);
+  }
+  bar(iron,3.72,4.49,0,8.35,4.85,0,6.27,.21);
+  post(5.8,2.7,3.97,4.36,.079,iron);
+  fence(7.4,1.36,3,1);
+  lever(2.64,2.31);
+  crate(5.5,-2.22);crate(4.42,-2.22);crate(5,-2.22,1,.94);
+  gangway(b,p(7.5,0,0),p(32,2,0),2.36,2);
+}
+
 // One stretch of the ride. Dry batches only collect lamp points.
 function build(R,line,b,from,to){
   const {beam,quad,lamp}=b;
   if(!b.dry)rock(R,line,b,from,to);
+  terminal(R,line,b,from,to,slab,hash);
   // The first closed ring is embedded in the last portal timber.
   // No back plate, track behind the platform or duplicate rail heads.
   for(let s=max(4,from);s<to;s+=4){
@@ -857,7 +1263,7 @@ function build(R,line,b,from,to){
     const lanes=R.rails(s);
     if(s>=R.convoy.from&&s<R.convoy.to)lanes.push(2);
     for(const lane of lanes){
-      const lamps=s%24===0&&!e&&!cut&&lane!==2&&R.aperture(s)>.6&&s<R.end-28;
+      const lamps=s%24===0&&!e&&!cut&&lane!==2&&R.aperture(s)>.6&&s<R.station-56;
       const lip=cut&&(s===cut.at-1||s===cut.resume);
       if(b.dry&&!lamps&&!lip)continue;
       const p=line.bed(s,lane),next=line.bed(s+1,lane);
@@ -921,7 +1327,7 @@ function build(R,line,b,from,to){
           if(v===1)beam(oak,p(-1.18,-.77),p(1.18,-.77),.36);
           beam(oak,p(v*.82,-.77),line.track(s,lane,v*1.34,-54),.34);
           beam(wood,p(v*.82,-1),line.track(s,lane,-v*.92,-7),.22);
-        }else if(!gallery(s)&&s>0&&s%12===0){
+        }else if(!gallery(s)&&s>0&&s%12===0&&s<R.station-44){
           beam(oak,p(v*.8,-.53),line.track(s,lane,v*1.72,-44),.47);
           beam(wood,p(v*.86,-1),line.track(s,lane,-v*1.13,-9),.23);
           if(v===1)beam(oak,p(-1.16,-.76),p(1.16,-.76),.38);
@@ -964,15 +1370,10 @@ function build(R,line,b,from,to){
     if(e.seat!=null)continue;
     const v=e.side,lane=R.boardingLane(e),s=e.at-R.ledge;
     if(!inside(s))continue;
-    const p=(x,y,z=0)=>({...line.track(s-z,lane,v*x),y:line.track(s,lane).y+y});
-    beam(oak,p(3.5,-48),p(3.5,.44),.41);
-    if(gallery(s)){
-      beam(dark,p(3.5,.25,-1.3),p(3.5,.25,1.3),.26);
-      for(const v of [-1,1])beam(wood,p(3.5,-1.3),p(3.5,.24,v*1.16),.18);
-    }
-    for(let i=-3;i<=3;i++)beam(wood,p(2.39,.43,i*.36),p(4.44,.43,i*.36),.335,.19);
-    lamp(p(4.17,.91,1),1.17);
+    launchGallery(R,line,b,e);
   }
+  if(inside(tram.s))tramDock(R,line,b);
+  for(const site of yards)if(inside(site.s)&&site.s<R.station-180)yard(R,line,b,site);
 }
 export function sector(R,line,from){
   const b=batch(),to=from+sectorSize;
@@ -1056,4 +1457,4 @@ export function terminus(stop){
   return bake(b);
 }
 // Bounded source checks (see tests/minecart-art.test.mjs). Not used at runtime.
-export const probe={profile,ring,RES,AXIS,rock,workings,loading,setFrame,rift,gorge,snowShed};
+export const probe={profile,ring,RES,AXIS,rock,workings,loading,setFrame,rift,gorge,snowShed,launchGallery,yard,tramDock};

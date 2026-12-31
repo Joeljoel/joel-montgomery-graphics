@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1585.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1586.0-dev';
 
 // Only the hem bones move. The shoulder yoke and turbine cutout follow Chassis.
 export function fitPoncho(piece,fallback){

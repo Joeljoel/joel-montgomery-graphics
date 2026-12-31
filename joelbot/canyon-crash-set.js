@@ -1,3 +1,5 @@
+import {unload} from './canyon-unload.js?v=terminal2';
+import {wheelFX} from './canyon-wheel-fx.js';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 const {sin,cos,PI,min,max,abs,hypot}=Math;
@@ -56,40 +58,64 @@ export function brake(w){
   }
   update.nodes=[base,shaft];update();return update;
 }
-// The centre ejects into the chamber. A fracture front travels out and
-// up through the other courses. Return rubble stops outside the play lane.
+// Running bond in a 4.4 m opening. Alternate courses start and end
+// with half stones. The front timbers sit at the impact plane.
+const courses=[];
+for(let j=0;j<9;j++){
+  for(let a=-2.2,i=0;a<2.19;i++){
+    const width=min(2.2-a,j%2&&!i?.55:1.1);
+    courses.push({x:a+width/2,y:-.19+j*.58,w:width});
+    a+=width;
+  }
+}
 export function fracture(i,t){
-  const row=Math.floor(i/13),x=(i%13-6)*1.25,y=.4+row*.86;
-  const core=abs(x)<1.9&&row<4;
-  const start=core?0:.065+.038*hypot(x,y-1.25)+.042*noise(i);
+  const {x,y,w}=courses[i],core=abs(x)<1.35&&y<3.9;
+  const start=core?0:.018+.018*hypot(x,y-1.25)+.023*noise(i);
   const u=max(0,t-start),side=x<0?-1:1,j=noise(i+314);
-  return {core,start,u,x:x+side*u*(core?2.6+2*j:.9*j),
-    y:max(.31,y+(core?2+4*j:1.2*j)*u-13*u*u),
-    z:-.37+u*(core?-8-4*j:3.9*noise(i+31)-1),
-    spin:side*u*(2+3*j)};
+  const d=.54+.25*noise(i+67);
+  return {core,start,u,w,d,x:x+side*u*(core?5+3*j:1.2*j),
+    y:max(min(y,.18),y+(core?2+4*j:1.2*j)*u-13*u*u),
+    z:-.155-d/2+u*(core?-14-5*j:4*noise(i+31)-2),
+    spin:side*u*(3+5*j)};
 }
 function wall(parent){
-  const blocks=instances(parent,new RoundedBoxGeometry(1,1,1,1,.042),13*9);
-  for(let i=0;i<blocks.count;i++)blocks.setColorAt(i,new T.Color(rock[i%5]));
-  const cross=group(parent,0,2.39,.095);
-  const steel=[],light=[];
-  for(const v of [-1,1]){
-    steel.push([0x241f2d,0,0,.07*v,4.92,.56,.12,v*.785]);
-    light.push([0xff3924,0,0,.07*v+.07,4.7,.33,.045,v*.785]);
-    for(const k of [-1,1])light.push([amber,k*1.5,k*v*1.5,.07*v+.102,.25,.34,.05,v*.785]);
-    steel.push([iron,3.32*v,0,0,.71,5.4,.46]);
-    for(let j=0;j<6;j++)light.push([j===5?0xff3b28:amber,3.32*v,j*.82-2,.25,.71,.32,.063,-v*.6]);
+  const blocks=instances(parent,new RoundedBoxGeometry(1,1,1,1,.058),courses.length);
+  blocks.name='Breach';
+  for(let i=0;i<blocks.count;i++){
+    const tint=new T.Color(0xb07958).multiplyScalar(.71+.38*noise(i)+.03*courses[i].y);
+    blocks.setColorAt(i,tint);
   }
-  boxes(cross,steel);boxes(cross,light,true);
+  // Two split oak walers with end shoes. Each half tears away
+  // with a stone on its own side, leaving the fixed portal in place.
+  const parts=[];
+  for(const v of [-1,1])for(const row of [2,6]){
+    const index=courses.findIndex(q=>abs(q.y-(-.19+row*.58))<.01&&abs(q.x-.55*v)<.01);
+    const add=(c,x,y,z,w,h,d)=>parts.push({index,c,x:v*x,y,z,w,h,d});
+    add(0x865031,1.115,.16,.071,2.23,.33,.143);
+    add(0xbb8052,1.115,.312,.138,2.23,.035,.021);
+    for(const x of [.27,1.95]){
+      add(iron,x,.16,.148,.21,.355,.041);
+      for(const y of [.062,.258])add(0xc79467,x,y,.183,.078,.078,.047);
+    }
+  }
+  const ties=instances(parent,new T.BoxGeometry(),parts.length);
+  ties.name='Breach ties';
+  parts.forEach(({c},i)=>ties.setColorAt(i,new T.Color(c)));
+  const offset=new T.Vector3();
   function update(t){
     if(t===0&&update.ready)return;
     update.ready=true;
     for(let i=0;i<blocks.count;i++){
       const f=fracture(i,t);
-      set(blocks,i,f.x,f.y,f.z,1.247,.857,.75,f.spin,-f.spin*.67,f.spin*.38);
+      set(blocks,i,f.x,f.y,f.z,f.w,.58,f.d,f.spin,-f.spin*.67,f.spin*.38);
     }
-    blocks.instanceMatrix.needsUpdate=true;
-    cross.visible=t<.35;cross.position.z=.095-10*t;cross.rotation.x=t*4;cross.rotation.z=2*t;
+    for(let i=0;i<parts.length;i++){
+      const {index,x,y,z,w,h,d}=parts[i],f=fracture(index,t);
+      dummy.rotation.set(f.spin*.38,-f.spin*.67,f.spin);
+      offset.set(x-courses[index].x,y,z+f.d/2).applyQuaternion(dummy.quaternion);
+      set(ties,i,f.x+offset.x,f.y+offset.y,f.z+offset.z,w,h,d,f.spin,-f.spin*.67,f.spin*.38);
+    }
+    ties.instanceMatrix.needsUpdate=blocks.instanceMatrix.needsUpdate=true;
   }
   update(0);return update;
 }
@@ -152,17 +178,18 @@ function grit(parent){
   }
   const map=new T.DataTexture(pix,32,32);map.magFilter=T.LinearFilter;map.needsUpdate=true;
   const haze=instances(parent,new T.PlaneGeometry(),72,true);
+  const spray=wheelFX(parent,haze);
   const chips=instances(parent,new T.IcosahedronGeometry(1),126);
   Object.assign(haze.material,{map,transparent:true,depthWrite:false});
   for(const mesh of [haze,chips])for(let i=0;i<mesh.count;i++){
     mesh.setColorAt(i,new T.Color((mesh===haze?[0xc08055,0xffce99,0x967a6b]:[0x8b554f,0xffc888,0xc79673])[i%3]));
   }
-  return {map,hide(){haze.visible=chips.visible=false},update(b,camera){
+  return {map,hide(){spray(null);haze.visible=chips.visible=false},update(b,camera){
     const {wake}=globalThis.CanyonCrash;
     const settling=b.after,t=settling?b.t-wake:b.over;
     haze.visible=chips.visible=t>0;
-    if(!t)return;
     const rot=parent.quaternion.clone().invert().multiply(camera.quaternion);
+    if(spray(b,rot)||!t)return;
     haze.material.opacity=settling?.105*max(0,1-t/5):.85;
     for(let i=0;i<chips.count;i++){
       const j=noise(i+23),h=noise(i+879),k=noise(i+92),u=max(0,t-.24*k);
@@ -183,7 +210,11 @@ function grit(parent){
 export function build(scene,m){
   const root=group(scene),barrier=group(root),room=group(root),ledge=group(scene);
   root.position.copy(m.room.origin);root.rotation.y=m.room.origin.yaw;
-  boxes(ledge,[[0xa76647,-2.87,.47,0,1.82,.22,2.85],[iron,-3,-4.62,0,.41,10,.48]]);
+  const station=unload(root);
+  // Put the deck and queue gates in the right-hand recess.
+  station.root.scale.x=-1;
+  ledge.scale.x=-1;
+  boxes(ledge,[[0xa76647,-2.87,.47,0,1.82,.22,2.85],[iron,-3,-.21,0,.41,1.16,.48]]);
   const fail=wall(barrier),glow=chamber(room,m.room.local(m.room.pad)),dust=grit(root);
   const veil=part(root,new T.PlaneGeometry(2,2),0,0,0,0,true);
   veil.material.transparent=true;veil.material.depthTest=veil.material.depthWrite=false;
@@ -195,14 +226,14 @@ export function build(scene,m){
     ledge.visible=!!b?.raider.visible;
     if(ledge.visible){ledge.position.copy(b.raider.ledge);ledge.rotation.y=b.raider.ledge.yaw}
     room.visible=!!b?.after||!b;
-    barrier.visible=!room.visible;
+    station.root.visible=barrier.visible=!room.visible;
     if(b&&!b.after)fail(b.over);
     if(room.visible)glow(time);
-    veil.visible=!!b&&(b.black||b.after&&b.t<wake+.44);
+    veil.visible=!!(b&&(b.black||b.after&&b.t<wake+.44));
     if(veil.visible)veil.material.opacity=1-ease(wake,wake+.44,b.t);
     if(b)dust.update(b,camera);
     else dust.hide();
   }
-  update(null,null,0);room.visible=false;barrier.visible=true;
-  return {root,ledge,update,dispose:()=>dust.map.dispose()};
+  update(null,null,0);room.visible=false;station.root.visible=barrier.visible=true;
+  return {root,ledge,update,dispose:()=>{dust.map.dispose();station.map.dispose()}};
 }

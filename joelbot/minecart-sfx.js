@@ -144,6 +144,8 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
 
   function running(before, r, signal, canReplaceHurt) {
     const k = clamp((r.speed - 17) / 30);
+    if (crossed(crash.approach(rail,before.s), crash.approach(rail,r.s), -crash.prelude))
+      shot('raider_leap', 'raider', .25, 3);
     if (r.brace && !before.brace) shot('jump_yank', 'movement', .34, 3);
     if (!r.air && before.air) shot(landVariant++ % 2 ? 'land_b' : 'land_a', 'movement', .4, 3);
     if (r.target && !before.target) shot('switch_clunk', 'switch', .33, 3);
@@ -187,13 +189,15 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
   function cinematic(before, r) {
     const q = r.crash, t = q.t, from = before.t;
     if (q.skip || q.done) { silence(); return; }
-    if (before.phase !== 'crash') for (const key of shots.keys()) cut(shots, key);
+    if (before.phase !== 'crash') for (const key of shots.keys()) if (key !== 'raider') cut(shots, key);
     if (q.air > 0 && crossed(from, t, q.air)) {
       shot(landVariant++ % 2 ? 'land_b' : 'land_a', 'movement', .38, 3);
     }
-    if (crossed(from, t, .2)) shot('raider_leap', 'raider', .25, 3);
+    if (before.phase === 'crash' && t >= q.air && t < crash.impact) {
+      trackDistance(before, r, clamp((r.speed - 17) / 30));
+    }
     if (crossed(from, t, .68)) shot('raider_land', 'raider', .37, 3);
-    if (crossed(from, t, 2.26)) shot('raider_knockoff', 'raider', .33, 4);
+    if (crossed(from, t, crash.release)) shot('raider_knockoff', 'raider', .33, 4);
     if (crossed(from, t, crash.snap)) shot('switch_clunk', 'switch', .26, 3);
     if (crossed(from, t, crash.impact)) {
       silence();

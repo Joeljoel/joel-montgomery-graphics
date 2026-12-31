@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {endingView} from './canyon-crash-view.js?v=2';
+import {endingView} from './canyon-crash-view.js?v=0.1586.0-dev';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1585.0-dev&crash=1&art=2';
+import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1586.0-dev&crash=1&art=2&works=1';
+import {shift} from './minecart-shift.js?works=1';
 
 // Shared surfaces for every mine batch. Rock detail comes from the approved
 // GapSandstone atlas (mirror-tiled, so no seams), timber from the Canyon
@@ -334,9 +335,9 @@ function blend(out,a,b,t){
   for(const k of ['near','far','skyI','sunI'])out[k]=a[k]+(b[k]-a[k])*t;
   return out;
 }
-function grade(c,d){
+function grade(c,d,weight=1){
   const {R,scene,sky,light}=c,f=scene.fog;
-  const w=d==null?0:R.ease((d-22)/20)*(1-R.ease((d-R.end+140)/100));
+  const w=d==null?0:weight*R.ease((d-22)/20)*(1-R.ease((d-R.station+80)/100));
   let g=PARK;
   if(w>0){
     const {open,dark}=atmosphere(R,d);
@@ -363,6 +364,7 @@ function compartment(m,park){
   const train=new T.Group(),throat=finish('throat',lining(m));
   train.name='West drift • rail stream';
   scene.add(train);
+  const works=shift(R,line,train,scenery,mount);
   // The mine controller outlives the stream when the view returns to the park.
   const crew=mineCrews.get(m)??[];
   mineCrews.set(m,crew);
@@ -418,6 +420,7 @@ function compartment(m,park){
     ending.prepare(s);
   }
   function dispose(){
+    works.dispose();
     for(const actor of crew)actor.root.removeFromParent();
     ending.dispose();
     scene.add(train);retire(scene);
@@ -432,7 +435,7 @@ function compartment(m,park){
       part.children.forEach(mesh=>mesh.material=set[mesh.userData.layer]);
     }
   }
-  return {R,line,scene,sight,train,ending,place,sky,light,stream,raiders,wagonRoot,enemy,disc,rim,sweep,dispose};
+  return {grade,R,line,scene,works,sight,train,ending,place,sky,light,stream,raiders,wagonRoot,enemy,disc,rim,sweep,dispose};
 }
 const seatZ=e=>1.74-e.seat*1.16;
 const vec=q=>new T.Vector3(q.x,q.y,q.z);
@@ -514,6 +517,7 @@ function follow(c,r,camera,s,fov,m){
   const d=r?.s??R.end;
   grade(c,r?d:null);
   c.stream(d,d<handoff);
+  c.works.update(r);
   const {body,q,lane,jump,motion,seat,release,travel}=R.carriage(line,r);
   const fall=r?.phase==='fault'?r.age:0;
   c.sight.value.w=0;
@@ -577,7 +581,7 @@ function follow(c,r,camera,s,fov,m){
   camera.far=150;
   if(camera.view?.enabled)camera.clearViewOffset();
   camera.updateProjectionMatrix();
-  return {stride,exit,motion,release,fall};
+  return {stride,exit,motion,release,fall,aim};
 }
 function addHeight(p,h){return p.clone().add(new T.Vector3(0,h,0))}
 
@@ -646,6 +650,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
     if(approach){
       if(active||c.train.parent!==park){
         grade(c,null);
+        c.works.update(null);
         c.stream(0,true);c.place(park);
         const {body}=R.carriage(m.line,R.start());
         w.position.copy(body);w.rotation.set(body.pitch,body.yaw,body.bank,'YXZ');
@@ -667,8 +672,6 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       fov:camera.fov,far:camera.far,crop:camera.view?.enabled?{...camera.view}:null};
     active=r;
     if(r?.crash||m.station){
-      // The ending owns its own fog and intensities over the v1573 rig.
-      grade(c,null);
       fade.style.opacity='0';
       dial?.prepare(s,player,true,false,false,!!r,true,scene);
       try{return c.ending.draw(c,renderer,camera,model,pose,smooth,player,{...s,club:d.club},fov)}
@@ -690,7 +693,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       }};
     }
     if(r?.phase==='fault')s={...s,attack:0};
-    const {stride,exit,motion,release,fall}=follow(c,r,camera,s,fov,m);
+    const {stride,exit,motion,release,fall,aim}=follow(c,r,camera,s,fov,m);
     c.place(scene);
     if(surface&&c.home){
       camera.far=R.mix(c.home.far,150,R.ease((r.s-10)/7));
@@ -708,13 +711,15 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       s.mineGrip=seated*(1-stride)*(s.attack?0:1);
       s.mineMotion=null;
       if(s.mineGrip&&(r.phase==='run'||r.phase==='fault')){
-        const weight=R.ease((r.s-10)/8)*R.ease((R.end-32-r.s)/22);
+        const weight=R.ease((r.s-10)/8)*R.ease((R.station+28-r.s)/22);
         if(weight)s.mineMotion={...R.effort(r),weight,motion,release,fall};
       }
       s.airborne=seated<1||exit>0&&stride<1;
       if(exit)p.vy=6-12*stride;
     }
     s.club=d.club;s.overheadWater='';
+    if(r?.phase==='run'&&!s.death&&!r.enemy&&r.s>R.approach-65)
+      s={...s,minePose:c.ending.approach(c,camera,aim,r)};
     pose(p,s,smooth);
     const parent=model.parent,index=parent.children.indexOf(model),visibleBefore=model.visible;
     // Preserve the solver's Euler representation, including yaw beyond 90 degrees.
