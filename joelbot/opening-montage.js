@@ -4,9 +4,9 @@
 // them is retimed. View only: the park is dressed as open inside present()/restore() around
 // one draw. No door, water level, guest state or save is changed outside that draw.
 import * as T from './vendor/three.module.min.js';
-import {group} from './models.js?v=0.1623.0-dev';
+import {group} from './models.js?v=0.1624.0-dev';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
-import {guestRings} from './palm-feed.js?v=0.1623.0-dev';
+import {guestRings} from './palm-feed.js?v=0.1624.0-dev';
 
 // Picture cuts in seconds. They sit on the score's beats (.422 s).
 export const montageCuts=[0,1.342,2.608,3.874,5.140,6.752,8.440];

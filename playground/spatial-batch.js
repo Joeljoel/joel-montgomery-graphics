@@ -1,6 +1,6 @@
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {tightStaticFrustum} from './works-occlusion.js?v=0.1623.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1624.0-dev';
 
 // Measured sphere false positives on the actual six-stop current park scene.
 // Exact named static cells only; shared index-subset box, no LOD or geometry change.
