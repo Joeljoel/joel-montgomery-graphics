@@ -1,5 +1,5 @@
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1621.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1622.0-dev';
 
 export const palmFoodVendors={
   PalmTerrace:[-88.85,-35.50,Math.PI/2],

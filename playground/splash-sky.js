@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {sunDirection} from './lighting.js?v=0.1621.0-dev';
+import {sunDirection} from './lighting.js?v=0.1622.0-dev';
 
 // Splash Heights backdrop: a baked cloud panorama on the existing dome and one
 // static mesh of far headlands. Nothing here casts, receives or writes depth.

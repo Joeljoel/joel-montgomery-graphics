@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {fixedSun} from './fixed-sun.js?v=0.1525.0-dev';
-import {canBake,installParkFilter,parkSun} from './park-sun.js?v=0.1621.0-dev';
+import {canBake,installParkFilter,parkSun} from './park-sun.js?v=0.1622.0-dev';
 // The two local Filter Works beacons stay in the light list, so moving across
 // their range cannot rebuild every lit material. Skip zero-colour point lights
 // before doing distance/BRDF work. The contribution for a nonzero light is

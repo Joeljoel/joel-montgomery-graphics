@@ -20,13 +20,13 @@ function uploadStaticGuestPrefix(a,count){
 import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.1368.0-dev';
 import {bowHats,wearsBowHat} from './bow-hat.js?v=0.1513.0-dev';
 import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.1513.0-dev-style1161-hull1162';
-import {guestShadows} from './guest-shadows.js?v=0.1621.0-dev';
+import {guestShadows} from './guest-shadows.js?v=0.1622.0-dev';
 import {guestMaterial,guestSlot} from './guest-art.js?v=0.1513.0-dev-style1161-hull1162';
 import {advanceWalk,plantSteps,reactRig,resetReactionRig,reactionLean,reactionRootY} from './guest-walk.js?v=0.479.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part} from './models.js?v=0.1621.0-dev';
+import {group,part} from './models.js?v=0.1622.0-dev';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.1517.0-dev&npc=1';
 

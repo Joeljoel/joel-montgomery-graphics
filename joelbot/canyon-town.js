@@ -1,16 +1,16 @@
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,bake} from './models.js?v=0.1621.0-dev';
+import {group,box,rod,bake} from './models.js?v=0.1622.0-dev';
 
 import {lightingTrialOptions} from './lighting-trial.js';
-import {parkAsset} from './park-assets.js?v=0.1621.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1622.0-dev';
 
 import {dressShop,dressStock,surfaceID} from './canyon-finishes.js';
 // The boardwalk owns the shared cedar finish for the three new frames.
 // Authored pivot at the hotel sill. live already carries the greybox X origin.
-export function canyonTown(live,d){
+export function canyonTown(live,d,preview){
   const {x,y,z,solids}=d.canyon.town;
   const wood=joinery(live,d);
-  const court=southCourt(live,d);
+  const court=southCourt(live,d,preview);
   souvenirFront(live);
   let mounted=false;
   return parkAsset('CanyonBoardwalk',asset=>{
@@ -226,12 +226,12 @@ function joinery(live,d){
 // South court. Distances from the building line are positive into the street.
 // One indexed batch per frontage. The same geometry and PBR finish table
 // also work without the optional Boardwalk texture set.
-function southCourt(live,d){
+function southCourt(live,d,preview){
   const batches=[],grade=d.orange.pad.h;
   const dark=0x47282a,oak=0xb57140,honey=0xe1a25e,cream=0xffe3a6,
     blue=0x28616a,oxblood=0x9d3829,iron=0x433d46,gold=0xe3a340;
   const {sin,cos,PI}=Math;
-  function workshop(name,x,z,yaw){
+  function workshop(name,x,z,yaw,level=grade,parent=live){
     const pos=[],uv=[],rgb=[],index=[],ids=[],color=new T.Color();
     // Each loop follows the visible face. Orient grain along the first edge.
     function face(c,loop,finish='cedar',gain=1,coords){
@@ -290,10 +290,191 @@ function southCourt(live,d){
       const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.86});
       dressStock(T,g,m,ids);
       const mesh=new T.Mesh(g,m);
-      mesh.position.set(x,grade,z);mesh.rotation.y=yaw;mesh.name=name;
-      mesh.castShadow=shadow;mesh.receiveShadow=true;live.add(mesh);batches.push(mesh);
+      mesh.position.set(x,level,z);mesh.rotation.y=yaw;mesh.name=name;
+      mesh.castShadow=shadow;mesh.receiveShadow=true;parent.add(mesh);batches.push(mesh);
     }
     return {face,rail,wheel,finish,pos};
+  }
+
+  // Gatekeeper's throw. Seat the fixed gear in the same cinematic group
+  // as the old rocker. Match its pivot, lever excursion and hand contact.
+  {
+    const sw=d.canyon.switch;
+    const {rail,finish}=workshop('Passage • winch',sw.x-d.origin,sw.z,sw.yaw,sw.y,preview);
+    const bar=(c,x,y,w,h,z,t,f)=>rail(c,x-w/2,y,x+w/2,y,h,z,t,f);
+    bar(iron,0,.114,2.34,.32,.71,1.42,'iron');
+    bar(dark,0,1.421,2.08,2.41,.324,.93);
+    for(let i=-3;i<=3;i++)bar(i%2?oak:0xb26232,i*.287,1.44,.272,2.38,-.614,.086);
+    for(const s of [-1,1]){
+      const x=s*.976;
+      rail(oak,x,.21,x,2.67,.335,.49,1.165);
+      rail(honey,x,.31,x,2.63,.189,.534,.12);
+      for(const v of [.41,1.464,2.465]){
+        bar(iron,x,v,.372,.226,.56,1.274,'iron');
+        bar(gold,x,v,.108,.111,.608,.074,'brass');
+      }
+      bar(gold,s*.727,1.464,.109,2.05,.545,.186,'brass');
+      bar(iron,s*.826,1.464,.19,.234,.91,.421,'iron');
+      bar(gold,s*.82,1.464,.107,.11,.948,.046,'brass');
+    }
+    bar(0x24222b,0,1.44,1.49,2.22,.341,.171,'iron');
+    bar(dark,0,2.657,2.34,.176,.694,1.43);
+    bar(0x536169,0,2.774,2.396,.066,.752,1.532,'iron');
+    for(const h of [.321,2.527])bar(gold,0,h,1.57,.08,.579,.108,'brass');
+    finish();
+    const pivot=group(preview,sw.x-d.origin,sw.y,sw.z);
+    pivot.rotation.y=sw.yaw;
+    const lever=group(pivot,0,1.24*1.18,.74*1.18);
+    const lens=new T.MeshStandardMaterial({roughness:.36,metalness:.14});
+    const paddle=box(lever,lens,0,0,0,1.286,2.046,.46,.101);
+    paddle.name='Gate lever';
+    // Inset ivory power marks keep both states distinct without colour.
+    const ivory=new T.MeshBasicMaterial({color:0xffecc2});
+    box(lever,ivory,0,.544,.241,.102,.483,.042);
+    const ring=new T.Mesh(new T.TorusGeometry(.24,.048,6,24),ivory);
+    ring.position.set(0,-.5,.24);lever.add(ring);
+    let value=0;
+    preview.userData.gateLever=(on,dt)=>{
+      value+=((on?1:0)-value)*(1-Math.exp(-16*dt));
+      lever.rotation.x=.29-.58*value;
+      lens.color.set(on?0x00d682:0xff3a18);
+      lens.emissive.copy(lens.color).multiplyScalar(.38);
+    };
+    preview.userData.gateLever(d.canyon.open,0);
+  }
+
+  // Two counters on unequal grades. A continuous dark carcass closes
+  // the slope under the lapped boards, even on the downhill return.
+  for(const {x,z,y,yaw,r,side,roof} of d.canyon.stalls){
+    const market=side<0,trim=market?oxblood:blue,R=r+.28;
+    const {rail,face,finish}=workshop(market?'Passage • orchard':'Passage • assay',x,z,yaw,y);
+    const plank=(c,x,y,w,h,z,d,f)=>rail(c,x-w/2,y,x+w/2,y,h,z,d,f);
+    const post=(c,x,a,b,w,z,t,f)=>rail(c,x,a,x,b,w,z,t,f);
+    const timber=[0xaa6039,oak,0xc27a45,0xb16942,0x95502f];
+    // Turned wares, small rolled rims and the spun shades of the lamps.
+    function turn(x,y,z,profile,c,f,n=10){
+      function at([r,h],j){return [x+r*cos(j*2*PI/n),y+h,z+r*sin(j*2*PI/n)]}
+      for(let k=1;k<profile.length;k++)for(let j=0;j<n;j++){
+        const a=profile[k-1],b=profile[k];
+        const loop=[at(a,j),at(b,j)];
+        if(b[0])loop.push(at(b,j+1));
+        if(a[0])loop.push(at(a,j+1));
+        face(c,loop,f,.91+.07*cos(j*2*PI/n));
+      }
+    }
+    plank(dark,0,.18,2*r,1.54,.94,1.88);
+    for(let i=0;i<12;i++){
+      const a=(i-5.5)*r/6;
+      post(timber[i%5],a,-.61,.94,r/6-.012,.991,.07);
+      post(timber[(i+1)%5],a,-.61,2.71,r/6-.009,-.91,.1);
+    }
+    for(const s of [-1,1]){
+      for(let i=0;i<7;i++)plank(timber[(i+2)%5],s*r,-.49+i*.225,.081,.216,.97,1.92);
+      for(const v of [-.87,.86]){
+        const a=s*(r-.105);
+        post(dark,a,-.64,roof(a,v)-.09,.206,v+.11,.22);
+        post(honey,a,.06,2.71,.108,v+.124,.045);
+        for(const h of [.22,2.53])plank(iron,a,h,.25,.12,v+.135,.27,'iron');
+        rail(oak,a,2.12,a-s*.55,2.7,.134,v+.117,.184);
+      }
+      plank(oak,s*(r-.092),2.76,.17,.19,1.39,2.78);
+    }
+    plank(trim,0,.18,2*r,.2,1.01,.088,'paint');
+    plank(cream,0,.78,2*r,.056,1.017,.069,'paint');
+    plank(dark,0,.98,2*r+.16,.13,1.1,2.18);
+    plank(honey,0,1.058,2*r+.19,.048,1.115,2.21);
+    plank(trim,0,2.73,2*r+.14,.28,1.03,2.04,'paint');
+    for(const h of [2.61,2.845])plank(cream,0,h,2*r+.19,.047,1.062,.082,'paint');
+    for(const h of [1.56,2.11]){
+      plank(oak,0,h,2*r-.23,.09,-.48,.45);
+      plank(honey,0,h+.055,2*r-.23,.057,-.46,.04);
+      for(const s of [-1,1])plank(dark,s*(r-.52),h-.11,.12,.15,-.54,.38);
+    }
+    // Wrap each strip over the roof and back under its visible eaves.
+    function sheet(a,b,c,f){
+      const at=(x,z,h=0)=>[x,roof(x,z)+h,z];
+      const lid=[at(a,1.43),at(b,1.43),at(b,-1.43),at(a,-1.43)];
+      const low=lid.map(([x,y,z])=>[x,y-.098,z]);
+      face(c,lid,f);
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4;
+        if(i%2&&!(i===1&&b===R||i===3&&a===-R))continue;
+        face(c,[lid[j],lid[i],low[i],low[j]],f,.81);
+      }
+      face(c,low.reverse(),f,.62);
+    }
+    if(market){
+      // Faded ticking with a scalloped, bound drop and deep returns.
+      for(let j=0;j<11;j++){
+        const a=R*(2*j/11-1),b=R*(2*(j+1)/11-1),c=j%2?cream:0xb43b29;
+        sheet(a,b,c,'canvas');
+        const edge=[[a,roof(a,1.43)-.044,1.436]];
+        for(let i=0;i<=8;i++)edge.push([(a+b)/2-(b-a)*.5*cos(i*PI/8),2.949-.155*sin(i*PI/8),1.449]);
+        edge.push([b,roof(b,1.43)-.044,1.436]);
+        face(c,edge,'canvas');face(c,[...edge].reverse(),'canvas',.78);
+      }
+      for(const s of [-1,1]){
+        const a=s*(r-.106);
+        rail(oak,a,roof(a,1.32)-.17,a,roof(a,1.32)-.06,.144,1.33,.12);
+        post(iron,a,2.8,3.66,.103,-.83,.105,'iron');
+        const panel=[[a,2.84,-1.32],[a,2.84,1.32],[a,roof(a,1.32)-.09,1.32],[a,roof(a,-1.32)-.09,-1.32]];
+        face(oak,s<0?panel:panel.reverse());
+      }
+      plank(dark,0,3.58,2*r+.28,.13,-1.19,.16);
+      plank(oak,0,2.984,2*r+.32,.151,1.37,.16);
+      for(let i=-1;i<=1;i++){
+        const x=i*1.18;
+        plank(oak,x,1.189,1.075,.214,.891,.82);
+        plank(honey,x,1.287,1.1,.094,.921,.087);
+        for(const s of [-1,1])plank(dark,x+.51*s,1.318,.078,.196,.91,.843);
+        const fruit=[0xb32d24,0xf39a24,0x91a447][i+1];
+        for(let j=0;j<9;j++){
+          const t=.135+.012*sin(j*7+i);
+          turn(x+(j%3-1)*.308,1.25,.24+.255*Math.floor(j/3),[[0,0],[t,.088],[t*.85,.19],[.055,.239],[0,.225]],fruit,'plant',7);
+        }
+      }
+      for(let j=0;j<11;j++){
+        const h=j%2?1.61:2.16,a=(j%6-2.5)*.49;
+        turn(a,h,-.682,[[.105,0],[.134,.07],[.13,.245],[.084,.29],[.09,.331],[0,.331]],j%3?0xba5432:blue,'glaze');
+        turn(a,h,-.682,[[.094,.33],[.099,.38],[0,.38]],cream,'cork');
+      }
+    }else{
+      // Standing seams run down the pitched cap. Paired trusses and an
+      // inset sunburst hold the small balance under the ridge.
+      for(const s of [-1,1]){
+        sheet(s<0?-R:0,s<0?0:R,0x456566,'iron');
+        for(let j=0;j<6;j++)rail(0x577476,0,3.933,s*R,3.173,.056,1.42-j*.553,.055,'iron');
+        for(const v of [1.384,-1.19]){
+          rail(honey,0,3.732,s*R,2.972,.15,v,.16);
+          rail(oak,0,3.65,s*1.16,2.82,.126,v-.046,.119);
+          post(dark,s*(r-.093),2.76,3.14,.16,v,.16);
+        }
+      }
+      plank(iron,0,3.928,.185,.087,1.46,2.92,'iron');
+      post(oak,0,2.8,3.69,.17,1.342,.134);
+      for(let j=0;j<4;j++){
+        const a=j*PI/4;
+        rail(gold,-.32*cos(a),3.26-.32*sin(a),.32*cos(a),3.26+.32*sin(a),.085,1.436,.079,'brass');
+      }
+      plank(blue,0,3.26,.232,.23,1.463,.049,'enamel');
+      for(const x of [-1.29,1.29]){
+        turn(x,1.09,.43,[[.22,0],[.33,.12],[.31,.398],[.197,.532],[.102,.55],[.157,.69],[0,.656]],0xc69660,'canvas');
+        turn(x,1.09,.43,[[.146,.499],[.134,.565],[.115,.582]],dark,'leather');
+      }
+      turn(0,1.08,.66,[[.257,0],[.243,.077],[.053,.142],[.042,.91],[.093,.956],[0,1.05]],gold,'brass');
+      rail(iron,-.69,1.96,.69,2.03,.068,.701,.082,'iron');
+      for(const s of [-1,1]){
+        const x=s*.58,h=1.47+s*.031;
+        for(const j of [-1,1])rail(gold,x,h+.515,x+.234*j,h+.115,.023,.692,.026,'brass');
+        turn(x,h,.674,[[0,0],[.171,.03],[.277,.135],[.245,.14],[0,.043]],gold,'brass',14);
+      }
+      for(let i=0;i<7;i++){
+        const x=(i%4-1.5)*.84,h=i<4?1.607:2.157;
+        turn(x,h,-.652,[[.133,0],[.145,.1],[.15,.285],[.122,.332],[0,.337]],0xffc767,'glaze',8);
+        for(const j of [0,.274])turn(x,h+j,-.652,[[.163,0],[.167,.062],[0,.064]],iron,'iron',8);
+      }
+    }
+    finish();
   }
 
   for(const {x,z,w,eave,rise} of d.canyon.court){

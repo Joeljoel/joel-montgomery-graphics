@@ -1,9 +1,9 @@
 import {stoneSkin,ROCK} from './splash-sandstone.js?v=0.1513.0-dev';
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1621.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1621.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1622.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1622.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1621.0-dev';
-import {rockShadows} from './terrain-shadow-art.js?v=0.1621.0-dev';
+import {part} from './models.js?v=0.1622.0-dev';
+import {rockShadows} from './terrain-shadow-art.js?v=0.1622.0-dev';
 
 const stone=new T.MeshStandardMaterial({vertexColors:true,flatShading:false,roughness:.94,metalness:0});
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -676,7 +676,7 @@ function dryReturn(vertex,indices,floor,west){
 
 // One opaque batch. The floor stays level even under the scree. Colour the
 // sand itself so the red fines and wind streaks can't flicker against it.
-function landingFan(parent,d){
+function landingFan(parent,d,plaza){
   const {fan,preview,point,along,across}=d.canyon;
   const sx=d.canyon.switch.x-d.origin,sz=d.canyon.switch.z;
   const positions=[],colours=[],indices=[],tint=new T.Color();
@@ -719,11 +719,16 @@ function landingFan(parent,d){
     }
     rust+=.8*wear(sx,sz,2.42,2.83);
     for(const [X,Z] of posts)rust+=.87*wear(X,Z,2.25,1.87);
-    // Let the two worn strips at the gate die away in loose sand.
-    v=Math.abs(v);
-    if(u<69&&v<6.4){
-      rust*=Math.max(0,(u-61)/8);
-      rust+=.65*Math.max(0,1-Math.abs(v-4.55)/.65)*Math.max(0,1-(u-61)/7);
+    // Loose alluvium, continuous across the former box and shoulder
+    // boundaries. Broad wheel wear curls out into the flats.
+    const fade=Math.max(0,Math.min(1,(70-u+.65*wash)/9));
+    const track=Math.abs(v-.26*wash-.15*ripple);
+    const bank=Math.max(0,Math.min(1,(track-4.6+.4*wash)/8.7));
+    const rut=Math.max(0,1-Math.abs(track-4.38)/1.21);
+    rust=mix(rust,.09+.61*bank*bank+.18*rut*rut+.045*ripple,fade);
+    for(const {x:X,z:Z,yaw,r} of d.canyon.stalls){
+      const a=(x-X)*cos(yaw)-(z-Z)*sin(yaw),b=(x-X)*sin(yaw)+(z-Z)*cos(yaw);
+      rust+=.46*max(0,1-(a/(r+1.25))**2-(b/2.31)**2);
     }
     return tint.copy(sand).lerp(clay,Math.min(1,rust))
       .multiplyScalar(1+.078*wash+.04*ripple+.034*Math.sin(x*3.7+z*2.9));
@@ -734,24 +739,28 @@ function landingFan(parent,d){
     indices.push(vertex(...a,tint),vertex(...b,tint),vertex(...c,tint));
   }
 
-  // Keep the original closed 12 m slab. Split just its flat top along
-  // the gate axis so the ruts meet the ramp at full resolution.
-  const floor=(x,z)=>d.canyon.floorAt?.(along(x,z),across(x,z))-d.orange.pad.h||0;
-  const outline=fan.map(([x,z])=>new T.Vector2(x,z));
-  const base=fan.map(([x,z])=>[x,-12,z]);
+  // Splice in the exact vertices of the curved plaza perimeter. The
+  // eastern edge continues *behind* the junction and both tram portals.
+  // This is the buried skirt, separate from the walkable footprint.
+  const arc=plaza.filter(([x,z])=>along(x,z)>44&&Math.abs(across(x,z))<7.65)
+    .sort(([x,z],[X,Z])=>across(x,z)-across(X,Z));
+  const perimeter=[...fan.slice(0,7),point(48.3,-9.7),...arc,
+    point(48.15,10),point(48.2,16.9),point(53.55,17.73),
+    point(53.9,17.92),point(54.25,18.1),point(54.6,18.31),
+    point(60.8,20.11),point(61.15,20.26),point(61.5,20.44),
+    point(61.85,20.61),point(68,21.2),
+    point(73,22.4),point(76,23.88),point(80,26.4),...fan.slice(14)];
+  const floor=(x,z)=>d.canyon.floorAt(along(x,z),across(x,z))-d.orange.pad.h;
+  const outline=perimeter.map(([x,z])=>new T.Vector2(x,z));
+  const base=perimeter.map(([x,z])=>[x,-12,z]);
   for(const [a,b,c] of T.ShapeUtils.triangulateShape(outline,[]))
     face(base[a],base[b],base[c],0x955434);
-  const edges=fan.map(([x,z],i)=>{
-    const j=(i+1)%fan.length,[X,Z]=fan[j];
-    face([x,floor(x,z),z],[X,floor(X,Z),Z],base[j],0xb56a3d);
-    face([x,floor(x,z),z],base[j],base[i],0xb56a3d);
-    return {u:along(x,z),v:across(x,z)};
-  });
-
-  // Each parallel cut through this fan has one continuous span. Sample
-  // every corner, both wheel beds and the shoulders between them.
-  const ruts=[-15.26,-9.26,-6,-5.3,-4.55,-3.9,3.9,4.55,5.3,6,9.26,15.2,21.2];
-  const range=edges.map(p=>p.v),cuts=[...new Set(range.concat(ruts.filter(v=>v>=Math.min(...range)&&v<=Math.max(...range))))].sort((a,b)=>a-b);
+  const edges=perimeter.map(([x,z])=>({u:along(x,z),v:across(x,z)}));
+  const range=edges.map(p=>p.v);
+  const cuts=[...new Set(range.concat([-15.3,-6.5,-5.4,-4.4,-3.5,3.5,4.4,5.4,6.5]))].sort((a,b)=>a-b);
+  // Align the two vertical curves across the width of the slope.
+  const stations=[53.55,53.9,54.25,54.6,55.4,56.2,57,57.8,58.6,59.4,
+    60.1,60.8,61.15,61.5,61.85];
   let prev=[];
   function row(v){
     let lo=Infinity,hi=-Infinity;
@@ -762,13 +771,32 @@ function landingFan(parent,d){
       const u=a.u+(b.u-a.u)*(v-a.v)/(b.v-a.v);
       lo=Math.min(lo,u);hi=Math.max(hi,u);
     });
-    const strip=[],steps=hi-lo<.001?0:Math.ceil((hi-lo)/1.04);
-    for(let j=0;j<=steps;j++){
-      const drift=j===0||j===steps?0:.26*Math.sin(7.3*v+2.4*j);
-      const u=lo+(hi-lo)*j/(steps||1)+drift;
-      const [x,z]=point(u,v);
+    const strip=[];
+    function sample(u){
+      const [x,z]=point(u,v),h=floor(x,z);
       const edge=Math.min(u-lo,hi-u,v-cuts[0],cuts.at(-1)-v);
-      strip.push({u,id:vertex(x,floor(x,z),z,soil(x,z,u,v,edge))});
+      strip.push({u,p:[x,h,z],id:vertex(x,h,z,soil(x,z,u,v,edge))});
+    }
+    function fill(a,b){
+      const steps=Math.ceil((b-a)/1.04);
+      for(let j=1;j<steps;j++)sample(a+(b-a)*j/steps+.23*sin(7.3*v+2.4*j));
+    }
+    sample(lo);
+    if(hi-lo>.001){
+      const grade=stations.filter(u=>u>lo+.01&&u<hi-.01);
+      if(grade.length){
+        fill(lo,grade[0]);
+        grade.forEach(sample);
+        fill(grade.at(-1),hi);
+      }else fill(lo,hi);
+      sample(hi);
+    }
+    // Close both sides to the actual sampled rim rather than spanning
+    // the ramp with one chord between two distant end heights.
+    if(prev.length)for(const side of [0,-1]){
+      const a=prev.at(side).p,b=strip.at(side).p;
+      const [l,r]=side?[b,a]:[a,b],L=[l[0],-12,l[2]],R=[r[0],-12,r[2]];
+      face(l,r,R,0xb56a3d);face(l,R,L,0xb56a3d);
     }
     // Join the two rows in order, using the shorter diagonal.
     if(prev.length){
@@ -784,7 +812,7 @@ function landingFan(parent,d){
   }
   row(cuts[0]);
   for(let i=1;i<cuts.length;i++){
-    const a=cuts[i-1],span=cuts[i]-a,n=Math.ceil(span/1.12);
+    const a=cuts[i-1],span=cuts[i]-a,n=Math.ceil(span/(a>=-15.31&&a< -6.5?.56:1.12));
     for(let j=1;j<n;j++)row(a+span*j/n);
     row(cuts[i]);
   }
@@ -792,13 +820,13 @@ function landingFan(parent,d){
   // Broken rusty beds with sun-bleached crowns. Sink every foot into the
   // floor and keep the substantial pieces against the existing cliff.
   function stone(x,z,w,h,r,turn,seed){
-    const c=Math.cos(turn),s=Math.sin(turn),foot=[],lip=[],crown=[x,h,z];
+    const c=Math.cos(turn),s=Math.sin(turn),foot=[],lip=[],crown=[x,floor(x,z)+h,z];
     for(let i=0;i<6;i++){
       const a=i*Math.PI/3,scale=.96+.15*Math.sin(4*a+seed);
       const u=w*Math.cos(a)*scale,v=r*Math.sin(a)*scale;
       const X=c*u-s*v,Z=s*u+c*v;
-      foot.push([x+X,-.24*h,z+Z]);
-      if(h>=.2)lip.push([x+X*.76,h*(.8+.15*Math.sin(a+seed)),z+Z*.72]);
+      foot.push([x+X,floor(x+X,z+Z)-.24*h,z+Z]);
+      if(h>=.2)lip.push([x+X*.76,floor(x+X*.76,z+Z*.72)+h*(.8+.15*Math.sin(a+seed)),z+Z*.72]);
     }
     const red=seed%2?0xc37744:0xb46137,top=seed%3?0xe19b59:0xd2884d;
     for(let i=0;i<6;i++){
@@ -812,15 +840,15 @@ function landingFan(parent,d){
     }
   }
   function scrub(x,z,size,dry=false){
-    const base=[x,-.08,z];
+    const y=floor(x,z),base=[x,y-.08,z];
     const blades=dry?7:11;
     for(let i=0;i<blades;i++){
       const a=x+i*2.4,c=Math.cos(a)*size,s=Math.sin(a)*size;
       const reach=dry ? .58-.07*i : .85-.063*i,h=size*(.4+.077*i);
       const width=dry ? .085 : .13;
-      const tip=[x+c*reach,h,z+s*reach],fold=[x+c*reach*.25,h*.62,z+s*reach*.25];
-      const left=[x+c*reach*.47-s*width,h*.36,z+s*reach*.47+c*width];
-      const right=[x+c*reach*.47+s*width,h*.36,z+s*reach*.47-c*width];
+      const tip=[x+c*reach,y+h,z+s*reach],fold=[x+c*reach*.25,y+h*.62,z+s*reach*.25];
+      const left=[x+c*reach*.47-s*width,y+h*.36,z+s*reach*.47+c*width];
+      const right=[x+c*reach*.47+s*width,y+h*.36,z+s*reach*.47-c*width];
       if(dry){
         face(base,left,tip,0xd4a347);face(base,tip,right,0xe6bf63);
         face(base,right,left,0x9c6536);face(left,right,tip,0x986132);
@@ -850,6 +878,12 @@ function landingFan(parent,d){
       const r=.12+.09*Math.cos(i+4*j);
       stone(...at(w*Math.sin(i+5*j),2.88+.51*Math.cos(i+j)),r*1.7,r*.64,r,a+j,i+j);
     }
+  }
+  // Pockets of rabbitbrush and straw between the low benches.
+  for(const [u,v,size] of [[58.9,15.1,.48],[62.9,14.8,.71],[69.5,15.63,.59],
+    [73,16.74,.81],[74,16.79,.56],[77.6,19.24,.69],[80.8,21.51,.74],[81,22.16,.4]]){
+    scrub(...point(u,v),size);
+    scrub(...point(u+.29,v-.22),size*.72,true);
   }
   // Silt and chips collect against the outside of each footing.
   for(const [x,z] of posts){
@@ -883,6 +917,7 @@ function landingFan(parent,d){
   geo.setIndex(indices);geo.computeVertexNormals();
   const mat=new T.MeshPhongMaterial({vertexColors:true,shininess:5,specular:0x101010});
   const floorMesh=part(parent,geo,mat,0,d.orange.pad.h,0);
+  floorMesh.name='Canyon • passage soil';
   floorMesh.castShadow=false;socket(floorMesh,d.mine);
   const spurs=quarry(),west=quarry();
   dryReturn((x,y,z,c)=>spurs.rock([x,y,z],c,1),spurs.I,0,west);
@@ -914,11 +949,73 @@ function courtBeds(parent,d){
   shelf(18,.3,9.45,1.59,-1.17,1.18,23);
   shelf(18,18.2,27.9,2.19,1.31,1.18,25);
   shelf(19,.1,4.39,1.38,-.85,1.91,21);
+  // A continuous battered foot, starting below the sand and curving back
+  // into the deposited beds. Survey widths are measured from the collision
+  // line. Use shared sections through corners rather than capped segments.
+  const C=d.canyon;
+  function bank(line){
+    let prev,run=0;
+    for(let i=1;i<line.length;i++){
+      const [x,z,w,h,back]=line[i-1],[X,Z,W,H,B]=line[i];
+      const len=Math.hypot(X-x,Z-z),n=Math.ceil(len/.69);
+      function normal(j){
+        const [x,z]=line[Math.max(0,j-1)],[X,Z]=line[Math.min(line.length-1,j+1)];
+        const l=Math.hypot(X-x,Z-z);
+        return [(z-Z)/l,(X-x)/l];
+      }
+      const [a,b]=normal(i-1),[A,D]=normal(i);
+      for(let j=prev?1:0;j<=n;j++){
+        const t=j/n,q=run+len*t,u=mix(x,X,t),v=mix(z,Z,t);
+        const fold=.48+.26*sin(.82*q)+.17*sin(.47*q+u)+.09*cos(2.54*q);
+        const lip=mix(w,W,t),depth=mix(back,B,t),rise=mix(h,H,t)*(.74+.53*fold);
+        const row=[];
+        // Compress the exposed slope to fines where the sandstone
+        // pinches out, leaving an irregular sun-worn upper lip.
+        for(const [f,k,gain,c] of [[0,-.16,.94,0xcc8854],[.14,.12,.99,0xd89962],
+          [.31,.29,.93,0xc0774d],[.4,.57,.88,0xb96945],[.49,.69,1.07,0xda9159],
+          [.65,.73,.92,0xc27951],[1,1,.8,0xae603b]]){
+          const r=lip-f*(lip+depth)-(.11+.24*f)*fold;
+          const px=u+r*mix(a,A,t),pz=v+r*mix(b,D,t);
+          const y=C.floorAt(C.along(px,pz),C.across(px,pz));
+          row.push(batch.rock([px,y+(k<0?k:rise*k),pz],c,gain+.07*sin(.73*q+f)));
+        }
+        if(prev)for(let a=1;a<row.length;a++){
+          batch.I.push(prev[a-1],row[a-1],prev[a],prev[a],row[a-1],row[a]);
+        }
+        prev=row;
+      }
+      run+=len;
+    }
+  }
+  const pier=(u,v,...profile)=>[...C.point(u,v),...profile];
+  // The adit pulls away by nearly three metres below the trestle.
+  // Carry the upper ledge into that recess, below the sloping braces.
+  bank([pier(49.7,16.5,.55,.15,1),pier(52,16.8,1.02,.65,1.6),
+    pier(56,17.25,1.21,.38,1.55),pier(60,16.28,1.19,.92,1.4),
+    pier(62,15.84,1.23,.55,1.2),[-37,66,1.34,.94,1.5],
+    [-40.4,70.7,1.19,.59,2.3],[-42,73,1.09,1.76,4.9],
+    [-42.55,77.6,1.24,1.23,4.1],[-43,81,1.15,1.71,3.7],
+    [-41.2,84.15,1.16,.63,1.9],[-39,88,1.02,.29,1.1]]);
+  // Follow the changes of bearing on the rim. Open ends disappear inside
+  // rock. Breaks preserve both passes and the working mine socket.
+  const rim=(i,t,w,h)=>{
+    const [x,z]=fan[i],[X,Z]=fan[(i+1)%fan.length];
+    return [mix(x,X,t),mix(z,Z,t),w,h,.42];
+  };
+  bank([rim(0,.25,1.64,.23),rim(0,.8,2.27,.85),rim(1,0,2.16,.42),
+    rim(1,.57,2.06,.94),rim(2,0,2.21,.32),rim(2,.65,2.08,.65),
+    rim(3,0,2.19,.54),rim(4,0,2.23,.79),rim(5,0,2.18,.49),rim(5,.93,1.7,.2)]);
+  bank([rim(14,.02,1.78,.17),rim(14,.73,2.21,.69),rim(15,0,2.18,.45),
+    rim(15,.74,2.06,.61),rim(16,0,1.35,.52),rim(16,.31,1.39,.26)]);
+  bank([rim(16,.64,1.24,.21),rim(16,.89,1.45,.7),rim(17,0,2.11,.54),
+    rim(17,.55,2.18,.91),rim(18,0,1.39,.6),rim(18,.29,1.32,.35)]);
+  bank([rim(18,.68,1.22,.19),rim(18,.94,1.4,.74),
+    rim(19,0,2.12,.51),rim(19,.43,1.98,.22)]);
   batch.finish(parent,'Court • dry shoulders');
 }
 
-export function canyonFloor(parent,d){
-  landingFan(parent,d);
+export function canyonFloor(parent,d,plaza){
+  landingFan(parent,d,plaza);
   courtBeds(parent,d);
   canyonRidge(parent,d);
 }

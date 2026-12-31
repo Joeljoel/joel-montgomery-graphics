@@ -2965,7 +2965,7 @@ null].map((spot,i,spots)=>{
       ready:()=>valves[0].ready,on:()=>valves[0].on,trigger:()=>d.pump(1)},
     {label:'Press the staff switch',at:staff.switch,yaw:()=>0,face:.235,height:.864,range:2.35,near:.96,far:.98,
       ready:()=>staff.switch.ready,on:()=>staff.open,trigger:at=>spinSwitch(at)},
-    {label:'Open the gate',get at(){return d.canyon.switch},yaw:()=>Math.PI/2,face:1.184,height:1.676,range:2.65,near:.54,far:.62,rocker:1.18,
+    {label:'Open the gate',get at(){return d.canyon.switch},yaw:()=>d.canyon.switch.yaw,face:1.184,height:1.676,range:2.65,near:.54,far:.62,rocker:1.18,
       ready:()=>true,on:()=>d.canyon.open,trigger:at=>d.canyon.spin(at)},
     // Face point, already at the rim. No blind instant-use fallback through the cabinet.
     {label:'Press the coolant switch',at:works.button,yaw:()=>0,face:0,height:works.button.height,range:0,near:.55,far:.61,canUse:works.canPress,
@@ -2996,7 +2996,7 @@ null].map((spot,i,spots)=>{
     const a=yaw+Math.max(-.45,Math.min(.5,Math.atan2(side,Math.max(.3,ahead))));
     const r=Math.max(h.near,Math.min(h.far,Math.hypot(side,Math.max(0,ahead))));
     const stand={x:x+r*Math.sin(a)-.06*Math.cos(a),y:p.y,z:z+r*Math.cos(a)+.06*Math.sin(a)};
-    if(!d.cableReach(p,stand))return false;
+    if(!d.cableReach(p,stand,h.at===d.canyon.switch))return false;
     const approach=Math.hypot(stand.x-p.x,stand.z-p.z);
     const contact=Math.max(h.rocker?.18:.13,Math.min(.28,.05+approach/8.5));
     p.face=a+Math.PI;
@@ -3072,12 +3072,16 @@ null].map((spot,i,spots)=>{
   d.waterAt=p=>tutorial?.pools.find(b=>b.contains(p.x,p.z))??(water.surface>.05&&inside(water,p)?water:inside(runout,p)?runout:inside(wave,p)?wave:inside(reeds.water,p)?reeds.water:inside(crossingWater,p)?crossingWater:null);
   // v0.374: reeling a dropped lead from partway along it needs a clear reach at hand height,
   // so nothing solid (a wall, a fence, a terminal) stands between Joelbot and that point.
-  d.cableReach=(p,q)=>{
+  d.cableReach=(p,q,atGate=false)=>{
     const y=p.y+.5,pad=Math.hypot(q.x-p.x,q.z-p.z)+.5;
     const near=platforms.filter(b=>!b.broken&&b.h>y&&b.h-b.thickness<y&&
       Math.abs(b.x-p.x)<(b.w||0)/2+pad&&Math.abs(b.z-p.z)<(b.d||0)/2+pad);
     for(let i=1;i<=8;i++){
       const x=p.x+(q.x-p.x)*i/8,z=p.z+(q.z-p.z)*i/8;
+      // At the new gate control, the enclosing ramp box reaches 9.5
+      // even under the flat 8 m sill. Test the actual hand clearance.
+      if(atGate&&near.some(b=>(!b.topAt||b.topAt(x,z)>y)&&onFootprint({x,z},b)))return false;
+      if(atGate)continue;
       if(near.some(b=>b.contains?b.contains(x,z):b.radius?Math.hypot(x-b.x,z-b.z)<b.radius:Math.abs(x-b.x)<b.w/2&&Math.abs(z-b.z)<b.d/2))return false;
     }
     return true;
@@ -8610,7 +8614,13 @@ function canyonGateway(d,bed,shaped,hubZ,polygonBands){
   const point=(u,v=0)=>[nx*u+nz*v,hubZ+nz*u-nx*v];
   const half=5.5,hinge=48,base=8,roof=20;
   const gate=d.canyon={hubZ,nx,nz,point,along,across,half,hinge,base,roof,open:false,angle:0,walls:[],rails:[]};
-  const height=u=>base+(pad.h-base)*Math.max(0,Math.min(1,(u-53)/8));
+  // Keep the full door sweep level. Ease the grade over the first and last
+  // metre and finish before the nearest corner of the landing collider.
+  const height=u=>{
+    const run=8.3,ease=1.05,t=Math.max(0,Math.min(run,u-53.55));
+    const rise=t<ease?t*t/(2*ease):t>run-ease?run-ease-(run-t)**2/(2*ease):t-ease/2;
+    return base+(pad.h-base)*rise/(run-ease);
+  };
   const cut=(x,z)=>along(x,z)>44&&Math.abs(across(x,z))<half+.8;
   d.openings.canyon=cut;
   const block=(u,v,w,l,top,inside,depth)=>{
@@ -8620,34 +8630,27 @@ function canyonGateway(d,bed,shaped,hubZ,polygonBands){
   };
   const path=gate.path=block(58,0,13,26,pad.h,(u,v)=>u>=45&&u<=71&&Math.abs(v)<6.4);
   path.topAt=(X,z)=>height(along(X-O,z));gate.height=height;
-  // Retain only the gate jambs and the incline to the 9.5 m contour.
-  // The fan starts where that incline levels out, with no inner pad walls.
+  // Retain the two existing jambs.
   for(const side of [-1,1]){
     const start=46.5,end=49.8,v=side*(half+1.8);
     gate.walls.push({side,start,end,v});
     block((start+end)/2,v,3.6,end-start,roof,(u,w)=>u>=start&&u<=end&&Math.abs(w-v)<1.88);
   }
-  // Widen the floor where the removed decorative wall extensions stood.
-  // The old route still owns its heightAt; shoulders use exactly the same
-  // ramp function and meet the original Canyon fan without a drop or step.
-  const shoulders=gate.shoulders={start:49.75,end:61.15,inner:5.93,negative:9.26,positive:15.2};
+  // Same support on both sides of each footprint overlap. The left bank
+  // rolls up to the store sill, the right runs into the actual tram cliff.
+  const shoulders=gate.shoulders={start:49.75,end:67,inner:5.93,negative:9.26,positive:16.65};
   gate.apronWidth=v=>v<0?shoulders.negative:shoulders.positive;
-  gate.openApron=(u,v)=>u>49.8&&u<=shoulders.end&&Math.abs(v)<=9.26;
+  gate.openApron=(u,v)=>u>49.8&&u<=61.15&&Math.abs(v)<=9.26;
   gate.shoulderSurfaces=[];
-  // The entire new walkable apron uses the identical longitudinal path grade.
-  // No crosswise rise: each horizontal physics tick sees exactly the same
-  // height moving sideways. Only the far dirt-to-cliff fringe gently blends
-  // up to the original 9.5m contour, outside the newly opened walking area.
   gate.floorAt=(u,v)=>{
-    if(u>=61||u<46.5)return pad.h;
-    const w=gate.apronWidth(v),t=Math.max(0,Math.min(1,(Math.abs(v)-w)/6)),f=t*t*(3-2*t);
-    const blend=Math.max(0,Math.min(1,(u-46.5)/(shoulders.start-46.5)));
-    return pad.h-(pad.h-height(u))*(1-f)*blend;
+    if(u>=61.85)return pad.h;
+    const t=Math.max(0,Math.min(1,(-v-6.5)/8.8));
+    return pad.h-(pad.h-height(u))*(1-t*t*(3-2*t));
   };
   for(const side of [-1,1]){
-    const outer=gate.apronWidth(side),mid=(shoulders.inner+outer)/2;
-    const shoulder=block((shoulders.start+shoulders.end)/2,side*mid,outer-shoulders.inner,shoulders.end-shoulders.start,pad.h,
-      (u,v)=>u>=shoulders.start&&u<=shoulders.end&&side*v>=shoulders.inner&&side*v<=outer);
+    const outer=gate.apronWidth(side),mid=(shoulders.inner+outer)/2,end=side<0?61.15:shoulders.end;
+    const shoulder=block((shoulders.start+end)/2,side*mid,outer-shoulders.inner,end-shoulders.start,pad.h,
+      (u,v)=>u>=shoulders.start&&u<=end&&side*v>=shoulders.inner&&side*v<=outer);
     shoulder.topAt=(X,z)=>gate.floorAt(along(X-O,z),across(X-O,z));
     gate.shoulderSurfaces.push(shoulder);
   }
@@ -8696,7 +8699,32 @@ function canyonGateway(d,bed,shaped,hubZ,polygonBands){
       b.camera=true;
     }
   }
-  border(north,1.94);border(outer,1.94);border(toe,1);
+  // The first edge of the fan is an internal join. Its old collision rail
+  // cut across the open shoulder. Follow the junction out to the adit.
+  border(north,1.94);border(outer,1.94);
+  border([[...point(49,8.1),20],[...point(49,16.5),20],
+    [...point(55.8,17.25),22],[...point(62,15.84),22],...toe.slice(2)],1);
+  // Small concessions face the diagonal approach. A tight footprint at
+  // street level leaves room under each overhang. Roof contacts use the
+  // same cut as the rafters, including the ridge of the assay stand.
+  gate.stalls=[[-1,55.4,-13.36,2.05,9.5],[1,54.32,13.38,2.23,8.42]].map(([side,u,v,r,y])=>{
+    const [x,z]=point(u,v),yaw=Math.atan2(nx,nz)-side*1.2,c=Math.cos(yaw),s=Math.sin(yaw);
+    const roof=(a,b)=>side<0?3.45-.22*b:3.15+.76*(1-Math.abs(a)/(r+.28));
+    const solids=[];
+    function part(w,l,low,high,cover){
+      const solid=boundedTerrainShape(x,z,2*(w*Math.abs(c)+l*Math.abs(s)),2*(l*Math.abs(c)+w*Math.abs(s)),
+        y+high,'canyon',(a,b)=>Math.abs((a-x)*c-(b-z)*s)<=w&&Math.abs((a-x)*s+(b-z)*c)<=l,high-low);
+      solid.camera=true;
+      if(cover){
+        solid.riverPart=true;solid.base=y+low;
+        solid.topAt=(X,Z)=>y+roof((X-O-x)*c-(Z-z)*s,(X-O-x)*s+(Z-z)*c);
+      }
+      solids.push(solid);
+    }
+    part(r+.12,1.16,-.65,2.74,false);
+    part(r+.28,1.43,2.65,3.92,true);
+    return {x,z,y,yaw,r,side,roof,solids};
+  });
   // Shut timber leaves bedded into the two side cuts. No triggers.
   gate.sideGates=[[2,.47],[4,.48]].map(([i,t])=>{
     const [x,z]=outer[i],[X,Z]=outer[i+1],yaw=Math.atan2(z-Z,X-x);
@@ -8718,8 +8746,13 @@ function canyonGateway(d,bed,shaped,hubZ,polygonBands){
     const t=a*c+b*s;
     return t>=-.35&&t<half+.28&&Math.abs(b*c-a*s)<.52;
   });
-  const sw=gate.switch={x:pad.x-6,z:pad.z+1,y:pad.h};
-  gate.rocker=bed(sw.x-O,sw.z,1.6,2.4,pad.h+2.8,'rocker',2.8);
+  // Flat right reveal. Rotate the original 2.4 by 1.6 housing with
+  // the gate. Keep the same stand-off and the pulse target identity.
+  const [switchX,switchZ]=point(50.75,7.88);
+  const sw=gate.switch={x:O+switchX,z:switchZ,y:base,yaw:Math.atan2(nx,nz)};
+  gate.rocker=boundedTerrainShape(switchX,switchZ,2.72*nz-1.92*nx,1.92*nz-2.72*nx,
+    sw.y+2.8,'rocker',(x,z)=>Math.abs(across(x,z)-7.88)<1.36&&Math.abs(along(x,z)-50.75)<.96,2.8);
+  gate.rocker.camera=true;
   // Share the same pad bearing with the opening, retry and capture camera.
   gate.arrivalYaw=-.56;
   const yaw=.105,sin=Math.sin(yaw),cos=Math.cos(yaw);
