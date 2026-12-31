@@ -1,8 +1,8 @@
 // Scenic shift only. No collision, state registrations or clocks of its
 // own. Local +Z of the meshes points back toward the approaching rider.
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.1624.0-dev';
-import {batch,yards,tram,yardFrame,oreBox} from './minecart-geometry.js?v=0.1624.0-dev&crash=1&art=2&works=1';
+import {patrol} from './models.js?v=0.1625.0-dev';
+import {batch,yards,tram,yardFrame,oreBox} from './minecart-geometry.js?v=0.1625.0-dev&crash=1&art=2&works=1';
 
 const {sin,cos,PI,atan2,hypot}=Math;
 const iron=0x344052,dark=0x472d32,steel=0xb8c8d6;

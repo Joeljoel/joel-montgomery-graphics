@@ -1,4 +1,4 @@
-import {snackArt} from './snack-art.js?v=0.1624.0-dev';
+import {snackArt} from './snack-art.js?v=0.1625.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
@@ -34,7 +34,7 @@ function cooler(root){
   return mesh;
 }
 
-import {parkAsset} from './park-assets.js?v=0.1624.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1625.0-dev';
 import {outfitModel} from './outfits.js?v=0.1513.0-dev&cap=1';
 import {hoodReach} from './poncho-hood.js?v=0.1035.0-dev';
 import {rareProps} from './rare-idle-props.js?v=0.689.0-dev';

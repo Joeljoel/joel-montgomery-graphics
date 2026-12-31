@@ -1,9 +1,9 @@
-import {tightStaticFrustum} from './works-occlusion.js?v=0.1624.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1625.0-dev';
 // Hub splash pad: the Blender kit, three GPU-driven water draws and one thin
 // wet film. Layout, colliders and the power state live in greybox.js; this
 // module only reads them, and submits no water while the pad is off or far away.
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1624.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1625.0-dev';
 
 const G=9.8,LIVE=20;
 const limit=x=>Math.max(0,Math.min(1,x));

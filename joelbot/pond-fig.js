@@ -1,4 +1,4 @@
-import {finishPlanting} from './pond-isles.js?v=0.1624.0-dev';
+import {finishPlanting} from './pond-isles.js?v=0.1625.0-dev';
 // Battery Pond north fig. Its authored crown is about 470 flat kites and hexagons, each a metre long.
 // Each is redrawn where it grew as two smaller fig leaves on one twig line: rounded, folded along
 // the rib and drooping at the tip. Same mesh and material, so no extra draw. The trunk, the vines

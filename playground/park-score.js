@@ -60,6 +60,8 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
   const cat=await reply.json(),RATE=cat.rate,router=createRouter();
   const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE+(id==='opening'?REPRISE.bar+REPRISE.hold:0);
   const master=ctx.createGain(),ducker=ctx.createGain(),stings=ctx.createGain(),opener=ctx.createGain();
+  // Minecart is deliberately hotter against the rushing rail and wind; preserve user volume and all other cues.
+  const mineOut=ctx.createGain();mineOut.gain.value=Math.pow(10,3/20);mineOut.connect(ducker);
   master.gain.value=stings.gain.value=SONG;opener.gain.value=OPENING;
   ducker.connect(master);master.connect(bus);stings.connect(bus);opener.connect(bus);
 
@@ -335,7 +337,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     end(current,.08);end(cue,.08);end(accent,.08);
     stopped++;blockUntil=0;duck(1,.015);
     const at=now(),offset=options.loop===false?target:target%seconds(id);
-    const v=current=start(id,{...options,at,offset});
+    const v=current=start(id,{...options,at,offset,out:mineOut});
     v.kind='mine';desired=id;
     v.clock={at,offset:target,rate:1,next:1};
     watchMineLayer(v,v.layers[0]);
