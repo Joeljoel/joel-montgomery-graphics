@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1593.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1594.0-dev';
 
 // Local socket meshes. Only the free part of a cut moves. Store the rest
 // positions once, so even a long pause or rapid costume changes cannot

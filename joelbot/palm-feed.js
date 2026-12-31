@@ -1,8 +1,8 @@
 // Palm River roof transfer. Static rollers, transfer table and hangers share
 // one batch. The caller owns all lane timing and all boats on the slides.
 import * as T from './vendor/three.module.min.js';
-import {indexStaticStone} from './exact-static-index.js?v=0.1593.0-dev';
-import {box,part,group,bake} from './models.js?v=0.1593.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1594.0-dev';
+import {box,part,group,bake} from './models.js?v=0.1594.0-dev';
 // The seatless dispatch shell uses bit-identical tuple indexing; keep bounds lazy for translated guest clones.
 function indexOpenRing(g){
   const N=g?.attributes.position?.count,attrs=Object.entries(g?.attributes??{});

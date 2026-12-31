@@ -117,7 +117,7 @@
   function openSongs(){
     if(songState||!ctx||hushed&&!canyonActive)return;
     songState='loading';
-    import('./park-score.js?v=canyon-intro-2&sting=1&ride=1482&minecart=1&score3=1&mineClock=1').then(m=>m.parkScore(ctx,liftMix.park,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
+    import('./park-score.js?v=canyon-intro-2&sting=1&ride=1482&minecart=1&score5=1&mineClock=1').then(m=>m.parkScore(ctx,liftMix.park,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
       songs=s;songState=s?'ready':'absent';
       if(s&&openingAudio)s.warmOpening();
       if(s&&canyonWanted&&!muted)s.warmCanyon();

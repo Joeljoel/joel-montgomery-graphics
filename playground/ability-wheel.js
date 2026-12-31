@@ -6,7 +6,7 @@ function createAbilityWheel(root,button,available,equip){
   // Pop Star ownership still comes only from the Canyon intro.
   const painted=id=>()=>(typeof SecondaryGearIcons!=='undefined'?SecondaryGearIcons:globalThis.SecondaryGearIcons)?.get(id)||'';
   const abilities=[
-    {id:'pulse',name:'Pulse Cannon',owned:()=>true,icon:'wheel-pulse-cannon.png?v=0.1593.0-dev'},
+    {id:'pulse',name:'Pulse Cannon',owned:()=>true,icon:'wheel-pulse-cannon.png?v=0.1594.0-dev'},
     {id:'shield',name:'Holo Shield',owned:()=>true,icon:painted('shield')},
     {id:'toy',name:'Pop Star',owned:run=>run.hasPopStar,icon:'wheel-pop-star.png'},
     {id:'jet',name:'Water Jetpack',owned:()=>true,icon:painted('jet')}

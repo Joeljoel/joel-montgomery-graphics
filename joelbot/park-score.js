@@ -55,7 +55,7 @@ export function withReprise(ctx,b,lead){
 }
 
 export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.meta.url),fetcher=(...a)=>fetch(...a)}={}){
-  const reply=await fetcher(new URL('catalog.txt?v=canyon-intro-2&sting=1&ride=1482&minecart=2',base)).catch(()=>null);
+  const reply=await fetcher(new URL('catalog.txt?v=canyon-intro-2&sting=1&ride=1482&minecart=3',base)).catch(()=>null);
   if(!reply?.ok)return null;
   const cat=await reply.json(),RATE=cat.rate,router=createRouter();
   const now=()=>ctx.currentTime,seconds=id=>cat.tracks[id].frames/RATE+(id==='opening'?REPRISE.bar+REPRISE.hold:0);
