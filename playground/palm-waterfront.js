@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {finishShader} from './park-finishes.js?v=0.1604.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1608.0-dev';
 
 // Linear tangent normals + local roughness multiplier in a single filtered read.
 // The canvas in sandstone-paving is flipped on upload. The bottom row starts

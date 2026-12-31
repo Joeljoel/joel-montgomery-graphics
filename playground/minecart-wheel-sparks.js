@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {wagonWheel} from './minecart-geometry.js?v=0.1604.0-dev&crash=1&art=2&works=1&wheelSparks=1';
+import {wagonWheel} from './minecart-geometry.js?v=0.1608.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
 
 const capacity=80,gravity=29;
 const seed=0x5fc178d3,railStart=-4;
@@ -67,7 +67,8 @@ export function rideWheelSparks(root,R){
         if(side&&wheel!==side)continue;
         // Wagon local +Z points toward the tail. The bottom of each tread
         // is at local y=0, with a small lift to clear the rail crown.
-        contact.set(wheel*wagonWheel.side,.012,z).applyMatrix4(wagon);
+        // A tipped wheel bears on the outer shoulder of the rail head.
+        contact.set(wheel*(side?R.contact:wagonWheel.side),.012,z).applyMatrix4(wagon);
         for(let i=0;i<perWheel&&live<capacity;i++){
           const p=pool[live++],small=i%4===3;
           const a=rand(),b=rand(),c=rand();
@@ -139,8 +140,12 @@ export function rideWheelSparks(root,R){
         if(side){
           const power=(wobble||reverse||recovery)?.89:.72;
           spray(r,wagon,rail,side,5,power);
-          scrapeAt=clock+.15;
+          scrapeAt=clock+.09;
         }
+      }else if(clock>=scrapeAt&&tip>.2){
+        // Two loaded wheels carry the whole car. Grind for as long as they do.
+        spray(r,wagon,rail,loaded,2,.5+.5*Math.min(1,tip/.5));
+        scrapeAt=clock+.042;
       }
       leanSide=lean;bankSide=bank;wobbleSide=wobble;
     }

@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1604.0-dev';
+const buildVersion='0.1608.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -3596,6 +3596,8 @@ function press(key,fromTouch=false,e){
   if(demo?.mine?.run){
     if(key==='Space')jumpBuffer=.21;
     else if(key==='KeyF')spinAttack();
+    // Dive ducks in the cart. Latch the edge so a tap inside one tick counts.
+    else if(key==='ControlLeft'||key==='ControlRight')demo.mine.run.dip=!paused;
     else if(!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(key))return;
     keys.add(key);return;
   }
@@ -6102,7 +6104,7 @@ function mineStep(dt,m){
   protection=Math.max(0,protection-dt);
   hitPulse=Math.max(0,hitPulse-4*dt);
   const signal=globalThis.CanyonRail.advance(m.run,dt,horizontal(),jumpBuffer>0,
-    attack>0&&attack<spinDuration-.045);
+    attack>0&&attack<spinDuration-.045,ctrlHeld());
   jumpBuffer=0;
   const at=globalThis.CanyonRail.rider(m,m.run);
   player.vy=m.run.phase==='board'?(at.y-player.y)/dt:0;

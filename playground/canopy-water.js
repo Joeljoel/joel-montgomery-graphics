@@ -1,7 +1,7 @@
 // Canopy shares the flumes' small mipmapped ripple field, never their clock.
 // The vertex data comes from the *existing* river bed and current grid.
 import * as T from './vendor/three.module.min.js';
-import {filmMap} from './slide-flow.js?v=0.1604.0-dev';
+import {filmMap} from './slide-flow.js?v=0.1608.0-dev';
 
 // Local river height while a refill front is running. Ahead of every front the
 // river keeps its previous height; each front lifts it to its own new one. The

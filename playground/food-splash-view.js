@@ -3,7 +3,7 @@ import {tightStaticFrustum} from './works-occlusion.js?v=0.1494.0-dev';
 // lagoon-scale pad, with five near-only water draws. Everything except the
 // tipping sheet runs on the GPU clock; a dry, closed or distant pad is idle.
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1604.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1608.0-dev';
 const G=9.8,STEPS=16,CROWN=12,RINGS=28;
 // Local centres of the five trench grates in FoodCourtSplash.glb.
 const DRAINS=[[-1.25,-9.87],[9.7,-1.35],[7.58,10.19],[-3.18,8.22],[-10.81,3.85]];

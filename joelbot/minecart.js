@@ -82,6 +82,17 @@
     [1442,-1],[1472,1],[1502,-1],[1568,1],[1596,-1],
     [1980,1,'low'],[2048,-1,'low'],[2300,-1],[2410,-1],[2612,1],[2666,-1]
   ].map(([at,side,path='both'])=>({at,side,path}));
+  // Full-width timbers at head height. Each has a clear second of plain
+  // track on both sides: no jump, switch, boarder or lean set shares it.
+  const beams=[510,955,1242,1708,1874,2702,2888].map(at=>({at}));
+  // Condemned roads closed by a rail buffer just short of the torn end.
+  const buffers=[634,2948].map(at=>at-1.2);
+  // Radians of cart roll at full stick, the least roll that clears a lean
+  // set, the crouch that clears a beam, and the outer shoulder of the rail
+  // head where a tipped wheel actually bears.
+  // Past this level the raised rim itself is above the underside of a beam.
+  const tilt=.42,clears=.3,low=.72,level=.15,contact=.68,riderLean=.3;
+  const heel=x=>Math.sign(x)*tilt*(1-(1-min(1,abs(x)))**2.9);
   const convoy={from:2160,to:2584,side:-1,panIn:2192,panOut:2546};
   const boarders=[
     [346,1,1.68],[698,-1,1.54],[1150,-1,1.45],[1998,1,1.5,'high'],
@@ -167,7 +178,7 @@
   function start(s=0){
     // Faults carry neither buffered jumps nor accumulated sway forward.
     return {s,phase:'run',elapsed:0,speed:s?18:0,age:0,lean:0,velocity:0,lane:rails(s)[0]??0,
-      held:0,steer:0,saveRock:null,brace:0,dodged:0,spans:0,
+      held:0,steer:0,saveRock:null,tip:0,tipV:0,duck:0,duckHold:0,dip:false,ducks:0,hitKind:null,brace:0,dodged:0,spans:0,
       target:0,air:0,lift:0,land:0,buffer:0,bump:0,enemy:null,next:boarders.findIndex(e=>e.at>=s),
       faults:0,cleared:0,transfers:0,misses:0,high:false};
   }
@@ -229,21 +240,24 @@
   // of the recovery, including a reversal on the very next tick.
   function balance(r,dt,axis){
     const dir=abs(axis)>=.39?Math.sign(axis):0;
-    if(dir!==r.steer&&r.held>1.06)r.saveRock={...rock(r),time:0};
+    if(dir!==r.steer&&r.held>1.06){const k=rock(r);r.saveRock={...k,roll:k.heave,time:0}}
     if(r.saveRock&&(r.saveRock.time+=dt)>=.35)r.saveRock=null;
     r.held=dir?(dir===r.steer?r.held:0)+dt:0;
     r.steer=dir;
     return r.held>=2.86;
   }
   function rock(r){
-    const normal=-.03*r.lean,a=r.saveRock;
+    // The banked cart is its own sprung state. A save or a wobble only adds
+    // the excess heave past that balance point.
+    const normal=-r.tip,a=r.saveRock;
     if(a){
       const t=a.time,hit=clamp(t/.155)**3;
       const rebound=ease((t-.155)/.055)*(1-ease((t-.21)/.14));
       const follow=1-ease((t-.055)/.18);
-      return {roll:a.roll*(1-hit-.19*rebound)+normal*ease((t-.19)/.16),
+      const heave=a.roll*(1-hit-.19*rebound);
+      return {roll:heave+normal,heave,
         look:a.look*follow,counter:a.counter*follow,slip:a.slip*(1-ease(t/.15)),
-        bank:a.bank*(1-ease(t/.31)),slam:abs(a.roll)*1.75*ease((t-.12)/.065)*(1-ease((t-.185)/.165))};
+        bank:a.bank*(1-ease(t/.31)),slam:abs(a.roll)*2.92*ease((t-.12)/.065)*(1-ease((t-.185)/.165))};
     }
     const t=max(0,r.held-1.06),v=r.steer;
     const start=ease(t/.065),load=ease((t-.46)/.29),hang=ease((t-1.19)/.19);
@@ -252,7 +266,8 @@
     const chatter=.034*sin(43*t)*start*(1-load);
     const lift=.079*start+.289*load-.205*ease((t-.78)/.19)+.16*ease((t-.97)/.12)
       +.158*hang-.058*ease((t-1.4)/.19)+.115*ease((t-1.66)/.18);
-    return {roll:normal-v*(lift+chatter),look:v*ease(t/.085)*(1-ease((t-.31)/.25)),
+    const heave=-.6*v*(lift+chatter);
+    return {roll:normal+heave,heave,look:v*ease(t/.085)*(1-ease((t-.31)/.25)),
       counter:v*(.82*ease((t-.39)/.22)-.54*ease((t-.81)/.24)+.72*hang),
       slip:v*ease((t-1.26)/.105),bank:v*(.019*load+.021*hang),slam:0};
   }
@@ -262,6 +277,7 @@
     const t=r.brace?load-r.brace:r.air?load+hop-r.air:2;
     const h=.22-r.land;
     return {
+      duck:ease(r.duck),
       coil:ease(t/.078)*(1-ease((t-.086)/.074)),
       yank:ease((t-.082)/.085)*(1-ease((t-.19)/.24)),
       tuck:ease((t-.19)/.18)*(1-ease((t-.52)/.3)),
@@ -269,8 +285,25 @@
       rebound:ease((h-.09)/.065)*(1-ease((h-.155)/.065))
     };
   }
-  function advance(r,dt,axis,jump,spinning){
+  // Weight thrown at the high side lifts two wheels in under a tenth of a
+  // second, rocks slightly past the balance point and settles. Crouching
+  // pulls the load back between the rails.
+  function heave(r,dt,axis){
+    const want=heel(axis)*(1-.94*r.duck)*(r.air?.6:1);
+    r.tipV+=dt*(484*(want-r.tip)-26*r.tipV);
+    r.tip+=dt*r.tipV;
+  }
+  // Jump, then spin, then crouch. A tap still completes one readable duck.
+  function crouch(r,dt,held){
+    const busy=r.air||r.brace;
+    if(busy)r.duckHold=0;
+    else if(held)r.duckHold=.3;
+    else r.duckHold=max(0,r.duckHold-dt);
+    r.duck=clamp(r.duck+(r.duckHold?dt/.11:-dt/(busy?.09:.19)));
+  }
+  function advance(r,dt,axis,jump,spinning,duck=false){
     r.elapsed+=dt;r.age+=dt;
+    duck=duck||r.dip;r.dip=false;
     if(r.phase==='board'){
       if(r.age>=r.board.duration){r.phase='run';r.age=0}
       return;
@@ -292,7 +325,7 @@
     r.bump=max(0,r.bump-dt);r.land=max(0,r.land-dt);
     // Last lip plus its late-input grace. Even the latest launch lands
     // before approach. No turn or failure input can leak into the finale.
-    if(old>=controlsEnd)axis=0;
+    if(old>=controlsEnd){axis=0;duck=false}
     r.velocity+=dt*(196*(clamp(axis,-1,1)-r.lean)-26*r.velocity);
     r.lean=clamp(r.lean+dt*r.velocity,-1,1);
     const e=turnout(old);
@@ -319,8 +352,10 @@
       r.lift=6.4*f*(1-f);
       if(!r.air){r.land=.22;if(r.target)r.lane=1;r.target=0;r.lift=0}
     }
+    crouch(r,dt,duck&&!spinning);
+    heave(r,dt,clamp(axis,-1,1));
     coast(r,dt);
-    if(balance(r,dt,axis)&&r.s<approach)
+    if(balance(r,dt,r.duck>.5?0:axis)&&r.s<approach)
       return fault(r,'derail',refuge({at:r.s}));
     if(e?.kind==='gap'&&r.s>e.at+grace&&!r.target&&!r.lane)
       return fault(r,'gap',refuge(e));
@@ -335,9 +370,12 @@
     }
     // An arm is a plane crossing, not a persistent overlap. A failed
     // grip enters its departure state before reporting contact.
-    const arm=booms.find(b=>old<b.at&&r.s>=b.at&&eligible(b,r)&&r.lean*b.side<.39);
-    const side=raider(r,dt,spinning)||(arm&&-arm.side);
+    const arm=booms.find(b=>old<b.at&&r.s>=b.at&&eligible(b,r)&&(r.lean*b.side<.39||r.tip*b.side<clears));
+    const beam=beams.find(b=>old<b.at&&r.s>=b.at),caught=beam&&(r.duck<low||abs(r.tip)>level);
+    if(beam&&!caught)r.ducks++;
+    const struck=raider(r,dt,spinning),side=struck||(arm&&-arm.side)||(caught&&1);
     if(side&&!r.bump){
+      r.hitKind=struck?'raider':arm?'set':'beam';
       r.bump=.72;r.hitSide=side;r.misses++;
       return 'hit';
     }
@@ -366,15 +404,17 @@
     const q=line.frame(r?.s??end,lane);
     const settle=r?.land ? 1-r.land/.22 : 1;
     const bounce=.094*sin(2*Math.PI*settle)*(1-settle)**2;
-    const shock=r?.bump ? r.hitSide*.33*sin(43*(.72-r.bump))*Math.exp(-8*(.72-r.bump)) : 0;
+    const jolt=r?.bump ? sin(43*(.72-r.bump))*Math.exp(-8*(.72-r.bump)) : 0;
+    // Overhead blows rock the car back on its rear axle, not sideways.
+    const over=r?.hitKind==='beam',shock=jolt*(over?.05:.33)*(r?.hitSide||0);
     const rider=r?.enemy,impulse=t=>sin(32*t)*Math.exp(-13*t);
     const kick=rider?.spun ? .15*impulse(rider.out) : -.11*impulse(rider?.held||0);
     const motion=r?rock(r):{roll:0};
     const roll=motion.roll+shock+(rider?.event.side||0)*kick;
-    const pivot=-Math.sign(roll)*.61;
+    const pivot=-Math.sign(roll)*contact;
     const origin=transform(q,pivot*(1-cos(roll)),abs(pivot*sin(roll)),0);
     origin.y+=(r?.lift||0)-bounce-.047*(motion.slam||0);
-    const body={...origin,yaw:q.yaw,bank:q.bank+roll,pitch:q.pitch+.22*sin(jump*Math.PI*2)};
+    const body={...origin,yaw:q.yaw,bank:q.bank+roll,pitch:q.pitch+.22*sin(jump*Math.PI*2)+(over?.13*jolt:0)};
     const seat=transform(body,0,.46,.13);
     let release=0,travel=0;
     if(t){
@@ -455,6 +495,6 @@
     };
     m.reset();
   }
-  globalThis.CanyonRail={station,approach,breaks,convoy,pursuit,load,effort,survey,turnouts,booms,boarders,refuge,tunnels,flight,ledge,paint,grace,hop,end,
+  globalThis.CanyonRail={station,approach,breaks,convoy,pursuit,load,effort,rock,survey,turnouts,booms,beams,buffers,tilt,clears,low,level,contact,riderLean,controlsEnd,boarders,refuge,tunnels,flight,ledge,paint,grace,hop,end,
     board,rider,carriage,gauge,aperture,offset,rails,turnout,alignment,restoreStation,boardingLane,install,start,advance,ease,mix,clamp};
 })();

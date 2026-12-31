@@ -2,6 +2,8 @@
 // Sector-local mesh construction. All route distances and wheel frames
 // come from CanyonRail. Shared PBR, cue/glass and skylight batches.
 import {excavation,throat,terminal} from './canyon-terminal.js';
+import {racked,crossbeam,approachPost,torn,bufferFrame,blindHeading,boardPiece,boards,bufferPost,bufferTop} from './minecart-hazards.js?hazards=1';
+export {boardPiece,boards,bufferPost,bufferTop,hash,stud};
 const {sin,cos,hypot,PI,abs,floor,sqrt,min,max}=Math;
 const oak=0x835c41,wood=0xa7794f,dark=0x472d32,iron=0x344052,steel=0xb8c8d6,
   flame=0xffbe49,blue=0x40dbc9,red=0xff4935,ink=0x172136;
@@ -1738,6 +1740,21 @@ function viaduct(R,line,b){
   for(let x=-39;x<=39;x+=1.62)bar(oak,x,16.02,-1.24,x,16.02,1.24,.32,.26);
 }
 
+const kit={slab,stud,hash};
+// Standing over a shaft, a winze or a flooded cut: footings need long piles.
+const undermined=(R,s)=>R.aperture(s)>.01||R.breaks.some(g=>s>g.at-29&&s<g.resume+29);
+// Past a banked lip a late car is still tilted while a leaping one goes
+// straight up. Torn rails rise midway between, clear of both.
+const skyward=(line,at)=>(x,y,z)=>add(line.bed(at+z,0)(x,y>0?y*.5:y),0,max(0,y*.5),0);
+// The abandoned side of each switch, and what became of it.
+function deadEnd(R,line,b,e){
+  const p=skyward(line,e.at),stop=R.buffers.find(s=>abs(s-e.at)<3);
+  torn(b,p,{hash},{seed:e.at,style:stop?'droop':'away',side:e.side,dir:1});
+  if(stop)bufferFrame(b,(x,y,z=0)=>line.bed(stop+z,0)(x,y),kit);
+  if(e.at===276||e.at===2820)
+    // Past the longest late transfer, and set over from the live road.
+    blindHeading(b,(x,y,z=0)=>line.bed(e.at+22+z,0)(x-.9*e.side,y),kit,{seed:e.at,spire});
+}
 // One stretch of the ride. Dry batches only collect lamp points.
 function build(R,line,b,from,to){
   const {beam,quad,lamp}=b;
@@ -1778,28 +1795,43 @@ function build(R,line,b,from,to){
     for(const lane of lanes){
       const lamps=s%24===0&&!e&&!cut&&lane!==2&&R.aperture(s)>.6&&s<R.station-56;
       const lip=cut&&(s===cut.at-1||s===cut.resume);
-      if(b.dry&&!lamps&&!lip)continue;
+      // Lanterns hang down the outside of the sound road at every switch.
+      const guide=lane===1&&s%8===0&&s>=e.at-16&&s<=e.at+24;
+      const dead=runway&&!lane&&e.kind==='gap'&&s===e.at-1;
+      if(b.dry&&!lamps&&!lip&&!guide&&!dead)continue;
       const p=line.bed(s,lane),next=line.bed(s+1,lane);
       const siding=lane===2;
-      const code=siding?null:lane&&s<e.at+26?blue:runway||cut?flame:null;
       const broken=runway&&!lane&&e.kind==='gap'&&s>=e.at-13;
-      const head=siding?0xc79476:broken?red:lane&&code?blue:
-        cut?flame:steel;
+      const head=siding?0xc79476:steel;
+      const failing=!siding&&(cut&&s<cut.at&&s>=cut.at-8||broken&&s>=e.at-8);
       if(lip){
         const edge=s===cut.resume?p:next;
         beam(iron,edge(-1.18,-.37),edge(1.18,-.37),.3,.62);
         for(const v of [-1,1]){
-          beam(red,edge(v*.94,-.21),edge(v*1.17,-.21),.32,.34,true);
+          beam(wood,edge(v*.9,-.2),edge(v*1.24,-.17),.3,.3);
           const foot=edge(v*.85,-.7);
           beam(wood,foot,add(foot,0,-49,0),.51);
           beam(iron,edge(v*.85,-.41),edge(v*1.38,.016),.126);
           beam(iron,edge(v*1.27,.038),edge(v*1.49,.038),.24,.085);
           lamp(edge(v*1.38,.31),.8);
         }
+        const ahead=s!==cut.resume,at=ahead?cut.at:cut.resume,n=R.breaks.indexOf(cut);
+        torn(b,skyward(line,at),{hash},
+          {seed:at,style:ahead?['curl','twist','curl','droop'][n%4]:'droop',dir:ahead?1:-1});
       }
+      if(guide){
+        const v=e.side;
+        if(!b.dry){beam(wood,p(v*.95,-.5),p(v*1.6,-.5),.2);beam(iron,p(v*1.56,-.5),p(v*1.56,1.02),.12)}
+        lamp(p(v*1.56,1.2),.7);
+      }
+      if(dead)deadEnd(R,line,b,e);
       if(b.dry&&!lamps)continue;
       const tie=s<5?-.135:-.2;
-      beam(s%2?wood:oak,p(-1,tie),p(1,tie),.32,.17);
+      if(failing){
+        // Split, shifted sleepers with bright new breaks before every drop.
+        const a=hash(s,1,21),c=hash(s,2,21);
+        beam(a<.45?0xd3a56c:wood,p(-1-.34*a,tie-.03*c),p(1+.34*c,tie-.03*a),.24+.1*a,.17,false,{kind:WOOD});
+      }else beam(s%2?wood:oak,p(-1,tie),p(1,tie),.32,.17);
       for(const v of [-1,1]){
         const x=.61*v;
         // Rail section follows the exact old four corners of the running
@@ -1817,7 +1849,7 @@ function build(R,line,b,from,to){
         }
         const foot=siding?.07:.088;
         sweep(-foot,-.125,foot,-.125,iron,IRON);
-        sweep(-.07,.004,.07,.004,head,RAIL,head===blue||head===flame||broken);
+        sweep(-.07,.004,.07,.004,head,RAIL);
         if(cut||broken||s<5||siding&&(s===R.convoy.from||s===R.convoy.to-1)||
            lane===1&&s===e.at-64){
           for(const end of [p,next])quad(iron,end(x-.07,-.12),end(x+.07,-.12),end(x+.07,.002),end(x-.07,.002));
@@ -1832,9 +1864,6 @@ function build(R,line,b,from,to){
         quad(iron,C,D,add(D,0,-.039,0),add(C,0,-.039,0));
         if(!siding||s%2===0)stud(b,p(x+.13*v,y+.019),p(x+.13*v,y+.078),.052);
         if(s%2===0)beam(dark,p(x,-.44),line.bed(s+2,lane)(x,-.44),.32,.38,false,{flat:true});
-        if(code)beam(code,p(v*.8,-.075),p(v*1.04,-.075),.213,.063,true);
-        if(broken&&s===e.at-1)
-          beam(red,p(x,-.055),next(x,-.055),.19,.15,true);
         const depth=s%12===0&&lane!==2?section(s)?.[1]:null;
         if(depth&&depth<5.5&&lane===0&&abs(R.gauge(s).bank)<.21){
           if(v===1){
@@ -1878,14 +1907,14 @@ function build(R,line,b,from,to){
   const inside=s=>s>=from&&s<to;
   for(const e of R.booms){
     if(!inside(e.at))continue;
-    const at=line.bed(e.at,0),p=(x,y)=>at(-e.side*x,y);
-    if(R.aperture(e.at)>.1)beam(oak,p(2.34,-2.91),add(p(2.34,-3),0,-44,0),.42);
-    beam(oak,p(2.34,-3),p(2.34,3.1),.4);
-    beam(ink,p(.12,2.06),p(2.46,2.06),.48,.83);
-    beam(red,p(.12,2.06),p(.4,2.06),.52,.92,true);
-    for(let i=0;i<3;i++)beam(red,p(.78+i*.53,2.06),p(.98+i*.53,2.06),.51,.8,true);
-    beam(iron,p(2.34,1.7),p(2.34,2.42),.46,.46);
-    lamp(p(2.34,3.19),.85);
+    racked(b,(x,y,z=0)=>line.bed(e.at+z,0)(e.side*x,y),kit,{seed:e.at,variant:R.booms.indexOf(e)%3,
+      deep:undermined(R,e.at),single:e.at>=R.convoy.from&&e.at<R.convoy.to});
+  }
+  for(const [n,e] of R.beams.entries()){
+    if(inside(e.at))crossbeam(b,(x,y,z=0)=>line.bed(e.at+z,0)(x,y),kit,
+      {seed:e.at,variant:n%3,deep:undermined(R,e.at)});
+    for(const [d,x] of [[-18,1.82],[-9,1.7]])if(inside(e.at+d))
+      for(const v of [-1,1])approachPost(b,(x,y,z=0)=>line.bed(e.at+d+z,0)(x,y),v,x);
   }
   for(const e of R.boarders){
     if(e.seat!=null)continue;

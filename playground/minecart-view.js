@@ -1,8 +1,9 @@
 import * as T from './vendor/three.module.min.js';
-import {endingView} from './canyon-crash-view.js?v=0.1604.0-dev';
+import {endingView} from './canyon-crash-view.js?v=0.1608.0-dev';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1604.0-dev&crash=1&art=2&works=1&wheelSparks=1';
-import {rideWheelSparks} from './minecart-wheel-sparks.js';
+import {sector,sectorSize,entrance,wagon,atmosphere,batch,boardPiece,boards,bufferPost,bufferTop,hash,stud} from './minecart-geometry.js?v=0.1608.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
+import {rideWheelSparks} from './minecart-wheel-sparks.js?hazards=1';
+import {breakaway} from './minecart-breakaway.js?hazards=1';
 import {shift} from './minecart-shift.js?works=1';
 
 // Shared surfaces for every mine batch. Rock detail comes from the approved
@@ -372,6 +373,7 @@ function compartment(m,park){
   const wagonRoot=mount(train,materials,wagon()),enemy=raiderRig(train,crew,0);
   wagonRoot.name='West drift • wagon';
   const sparks=rideWheelSparks(train,R);
+  const buffers=breakaway(R,line,train,scenery,mount,{batch,boardPiece,boards,bufferPost,bufferTop,hash,stud});
   const gate=mount(train,materials,entrance());
   gate.position.set(m.cart.x-2.2,m.cart.y,m.cart.z);
   gate.rotation.y=Math.PI/2;
@@ -426,6 +428,7 @@ function compartment(m,park){
     for(const actor of crew)actor.root.removeFromParent();
     ending.dispose();
     sparks.dispose();
+    buffers.dispose();
     scene.add(train);retire(scene);
     for(const mat of [...materials,...scenery,...throat,disc.material,sweep.material])mat.dispose();
   }
@@ -438,7 +441,7 @@ function compartment(m,park){
       part.children.forEach(mesh=>mesh.material=set[mesh.userData.layer]);
     }
   }
-  return {grade,R,line,scene,works,sight,train,ending,sparks,place,sky,light,stream,raiders,wagonRoot,enemy,disc,rim,sweep,dispose};
+  return {grade,R,line,scene,works,sight,train,ending,sparks,buffers,place,sky,light,stream,raiders,wagonRoot,enemy,disc,rim,sweep,dispose};
 }
 const seatZ=e=>1.74-e.seat*1.16;
 const vec=q=>new T.Vector3(q.x,q.y,q.z);
@@ -523,6 +526,7 @@ function follow(c,r,camera,s,fov,m,dying){
   c.works.update(r);
   const {body,q,lane,jump,motion,seat,release,travel}=R.carriage(line,r);
   const fall=r?.phase==='fault'?r.age:0;
+  c.buffers.update(r);
   c.sight.value.w=0;
   w.position.copy(body);
   w.rotation.set(body.pitch,body.yaw,body.bank,'YXZ');
@@ -544,7 +548,7 @@ function follow(c,r,camera,s,fov,m,dying){
     // Open the shot to include the whole loaded car as it pulls ahead.
     const chase=R.ease((d-R.convoy.panIn)/38)*(1-R.ease((d-R.convoy.panOut)/32));
     const pan=R.convoy.side*1.49*chase;
-    eye.copy(vec(line.track(d-back-1.3*chase,camLane,pan,3.86+.56*space+.21*r.lift-.72*(1-R.ease((d-10)/9)))));
+    eye.copy(vec(line.track(d-back-1.3*chase,camLane,pan,3.86+.56*space+.21*r.lift-.28*R.ease(r.duck)-.72*(1-R.ease((d-10)/9)))));
     aim.copy(vec(line.track(d+8,lane,pan,.83+.25*r.lift)));
     // Buy a little lower-frame margin before tipping on convex grades.
     if(motion.bank)aim.y-=20*Math.abs(motion.bank);
@@ -580,7 +584,9 @@ function follow(c,r,camera,s,fov,m,dying){
     disc.position.set(s.cx,y+.035,s.cz);
   }
   camera.position.copy(eye);camera.lookAt(aim);
-  if(motion.bank)camera.rotateZ(-motion.bank*(1-R.ease(fall/.42)));
+  // The lens takes a sixth of the bank, enough to feel the car go over.
+  const list=(motion.bank||0)+.16*(r?.tip||0)*(1-blend);
+  if(list)camera.rotateZ(-list*(1-R.ease(fall/.42)));
   camera.fov=R.mix(Math.max(62,fov)+7*rush,fov,blend);
   camera.far=150;
   if(camera.view?.enabled)camera.clearViewOffset();
@@ -659,7 +665,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
         const {body}=R.carriage(m.line,R.start());
         w.position.copy(body);w.rotation.set(body.pitch,body.yaw,body.bank,'YXZ');
         c.sweep.visible=c.enemy.root.visible=false;c.raiders(null);
-        c.sparks.reset();
+        c.sparks.reset();c.buffers.update(null);
         active=null;fade.style.opacity='0';
       }
       // Pre-link the two mine-light variants at different approach
@@ -714,7 +720,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
     const p={...player};
     if(r){
       const seated=r.phase==='board'?R.ease(r.age/r.board.duration):1;
-      s.mineControl=true;s.approach=null;s.rareAllowed=null;s.rideLean=.74*r.lean;s.npcLean=0;s.crouch=false;
+      s.mineControl=true;s.approach=null;s.rareAllowed=null;s.rideLean=R.riderLean*r.lean*(1-.8*r.duck);s.npcLean=0;s.crouch=false;
       s.mineGrip=seated*(1-stride)*(s.attack?0:1);
       s.mineMotion=null;
       if(s.mineGrip&&(r.phase==='run'||r.phase==='fault')){
@@ -768,8 +774,8 @@ export function haul(rig,s){
   const {body,head,pivot,limbs}=rig,k=s.mineGrip*s.mineMotion.weight;
   const {coil,yank,tuck,catch:land,rebound}=s.mineMotion;
   const {motion:{look,counter,slip,slam},release,fall}=s.mineMotion;
-  const brace=k*(1-release);
-  const squat=coil+.79*land+.44*tuck+.88*slam+.38*Math.abs(counter);
+  const brace=k*(1-release),duck=(s.mineMotion.duck||0)*(1-release);
+  const squat=coil+.79*land+.44*tuck+.88*slam+.38*Math.abs(counter)+.9*duck;
   // Local +X is rider left. Look down at the light wheels, drive the
   // shoulders uphill and let the helmet trail the change of direction.
   body.rotation.z-=brace*(.62*counter+.11*look);
@@ -778,9 +784,10 @@ export function haul(rig,s){
   head.rotation.x+=brace*(.43*look+.31*slam)-k*.33*release;
   head.rotation.z+=brace*(.19*counter-.22*slip);
   body.position.y-=brace*.04*slam;
-  const pitch=.17+.51*coil-.43*yank+.14*tuck+.34*land-.13*rebound+.53*slam-.42*release;
-  body.position.y+=k*(-.122*squat+.126*yank+.036*rebound);
-  body.position.z+=k*(.046*coil-.043*yank);
+  const pitch=.17+.51*coil-.43*yank+.14*tuck+.34*land-.13*rebound+.53*slam-.42*release+.92*duck;
+  // Folded flat below the rim, chin up, both gloves still on the bars.
+  body.position.y+=k*(-.122*squat+.126*yank+.036*rebound-.16*duck);
+  body.position.z+=k*(.046*coil-.043*yank-.2*duck);
   body.rotation.x+=(pitch-body.rotation.x)*k;
   head.rotation.x+=k*(-.61*pitch+.18*coil-.14*yank);
   head.rotation.z-=body.rotation.z*k*.41;
