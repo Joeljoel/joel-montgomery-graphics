@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1595.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1597.0-dev';
 
 // Keep the spring's west-facing steps and the channel below them open.
 export function canopyGarden(parent,d,O,bluffs,forest,archStones){
