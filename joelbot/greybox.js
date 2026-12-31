@@ -2469,6 +2469,8 @@ null].map((spot,i,spots)=>{
   // can change independently of past spend. Tutorial bits never fund shops.
   const regenPrice=10, slots=['head','torso','feet'];
   const catalogue=[null,['Common',3],['Common',3],['Rare',6],['Rare',6],['Rare',6],['Epic',10]];
+  // Sparse IDs leave the cap, tee and disco rewards outside the shop.
+  const adventure={head:8,torso:9,feet:8};
   const owned=new Set(), defeated=new Set();
   let spent=0,otherLands={};
   function economyState(){
@@ -2478,7 +2480,10 @@ null].map((spot,i,spots)=>{
     owned.clear();defeated.clear();otherLands={};spent=0;
     if(state?.v!==1)return;
     if(Number.isSafeInteger(state.spent)&&state.spent>=0)spent=state.spent;
-    if(Array.isArray(state.owned))for(const k of state.owned)if(/^(head|torso|feet):[1-6]$/.test(k))owned.add(k);
+    if(Array.isArray(state.owned))for(const k of state.owned){
+      const match=typeof k==='string'&&/^(head|torso|feet):([1-9])$/.exec(k);
+      if(match&&piece(match[1],Number(match[2])))owned.add(k);
+    }
     if(Array.isArray(state.defeated)){
       const known=new Set([...d.starters,...d.roster.units].map(enemyId).filter(Boolean));
       for(const id of state.defeated)if(known.has(id))defeated.add(id);
@@ -2495,7 +2500,7 @@ null].map((spot,i,spots)=>{
   }
   const balance=()=>Math.max(0,lifetime()-spent);
   function piece(slot,id){
-    return slots.includes(slot)&&Number.isInteger(id)&&id>0&&id<catalogue.length;
+    return slots.includes(slot)&&Number.isInteger(id)&&id>0&&(id<catalogue.length||id===adventure[slot]);
   }
   d.wallet={
     get balance(){return balance()},
@@ -2504,7 +2509,7 @@ null].map((spot,i,spots)=>{
     owns(slot,id){return slots.includes(slot)&&(id===0||piece(slot,id)&&owned.has(slot+':'+id))},
     quote(slot,id){
       if(!piece(slot,id)||this.owns(slot,id))return null;
-      const [tier,price]=catalogue[id];
+      const [tier,price]=catalogue[id]??catalogue[3];
       return {tier,price:testing?0:price};
     },
     buy(slot,id){
@@ -2807,7 +2812,7 @@ null].map((spot,i,spots)=>{
       // Never infer a secret from clothing or grant it to Jump To.
       if(!testing&&legacyOutfit)try{
         const outfit=JSON.parse(localStorage.getItem('joelbot.outfit.v1'));
-        for(const slot of slots)if(piece(slot,outfit?.[slot]))owned.add(slot+':'+outfit[slot]);
+        for(const slot of slots)if(piece(slot,outfit?.[slot])&&outfit[slot]<catalogue.length)owned.add(slot+':'+outfit[slot]);
       }catch{}
       // Old completed saves retain the former steady-state restore. New
       // saves during a transition restore its physical elevation.

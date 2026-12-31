@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1589.0-dev';
+const buildVersion='0.1590.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -3413,7 +3413,7 @@ function loadOutfit(){
   if(outfitBenchRunner)return value;
   try{
     const raw=JSON.parse(localStorage.getItem(outfitKey));
-    const limits={head:7,torso:8,feet:7};
+    const limits={head:8,torso:9,feet:8};
     for(const k of Object.keys(value))if(Number.isInteger(raw?.[k])&&raw[k]>=1&&raw[k]<=limits[k])value[k]=raw[k];
   }catch{}
   return value;

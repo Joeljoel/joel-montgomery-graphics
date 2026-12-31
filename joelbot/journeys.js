@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1589.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1590.0-dev';
 
 // Local socket meshes. Only the free part of a cut moves. Store the rest
 // positions once, so even a long pause or rapid costume changes cannot
@@ -183,7 +183,9 @@ export function journeys(root){
     const swap=selection.feet===2||selection.feet===7||pieces.some(item=>item.shoe&&item.id===selection.feet);
     for(const item of pieces){
       item.mesh.visible=selection[item.slot]===item.id;
-      if(item.shoe)item.shoe.visible=!swap;
+      // A late kit callback must leave the stock shell under skate control.
+      if(item.shoe&&selection.feet!==6)item.shoe.visible=!swap;
+      if(item.lining)for(const shell of item.lining)shell.visible=!item.mesh.visible;
     }
     // v0.419: only while the opaque Nightshift clip shades are actually on, the visor's pixel eyes under
     // them are masked (player-art visorDisplay). Every other outfit keeps the normal eyes.
@@ -284,9 +286,53 @@ export function journeys(root){
     for(const item of pair){item.parent.add(item.mesh);pieces.push(item)}
     show();
   }
+  let adventureRequested=false;
+  function installAdventure(model){
+    // The jacket carries its own skin in Chassis space. Spread shoulder
+    // rotation over three intermediate bones to preserve volume on high reaches.
+    const coat=model.getObjectByName('GarmentBind');
+    const links=['Left','Right'].map(side=>{
+      const arm=root.getObjectByName(side+'Arm'),elbow=root.getObjectByName(side+'Elbow');
+      const sleeve=coat.getObjectByName('B_'+side+'Arm'),cuff=coat.getObjectByName('B_'+side+'Elbow');
+      const ease=[1,2,3].map(i=>coat.getObjectByName('B_'+side+'Ease'+i));
+      return {arm,elbow,sleeve,cuff,ease};
+    });
+    function fit(){
+      for(const {arm,elbow,sleeve,cuff,ease} of links){
+        sleeve.quaternion.copy(arm.quaternion);sleeve.scale.copy(arm.scale);
+        cuff.quaternion.copy(elbow.quaternion);cuff.scale.copy(elbow.scale);
+        for(let i=0;i<3;i++){
+          const t=(i+1)*.25;
+          ease[i].quaternion.identity().slerp(arm.quaternion,t);
+          ease[i].scale.setScalar(1).lerp(arm.scale,t);
+        }
+      }
+    }
+    // As with boots, omit only the rigid surfaces covered by the skin.
+    // The joints, wrists, fingers and effect sockets stay live.
+    const lining=links.flatMap(({arm,elbow})=>[arm,elbow]).map(joint=>
+      joint.children.find(o=>o.userData.name===joint.name+' shell')).filter(Boolean);
+    fit();
+    const kit=['Helmet','Chassis','LeftBoot','RightBoot'].map(joint=>{
+      const parent=root.getObjectByName(joint);
+      const mesh=joint==='Chassis'?coat:model.getObjectByName('Adventure'+joint);
+      const slot=joint==='Helmet'?'head':joint.endsWith('Boot')?'feet':'torso';
+      const shoe=slot==='feet'&&parent?.children.find(o=>o.isMesh||o.userData.name===joint+' shell');
+      if(!mesh||!parent||slot==='feet'&&!shoe)throw Error('Missing Adventure '+joint);
+      return {slot,id:slot==='torso'?9:8,parent,mesh,shoe,motion:mesh===coat?fit:null,lining:mesh===coat?lining:null};
+    });
+    for(const item of kit){item.parent.add(item.mesh);pieces.push(item)}
+    show();
+  }
   function select(value){
     if(value.head!==4)draped=false;
     selection=value;
+    if(!adventureRequested&&(value.head===8||value.torso===9||value.feet===8)){
+      adventureRequested=true;
+      parkAsset('Adventure',installAdventure,'2').then(()=>{
+        if(!pieces.some(item=>item.slot==='head'&&item.id===8))adventureRequested=false;
+      });
+    }
     if(!sandalsRequested&&value.feet===5){
       sandalsRequested=true;
       parkAsset('Sandals',installSandals,'0.394.0-dev').then(()=>{

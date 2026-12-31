@@ -20,6 +20,10 @@ function wardrobeUI(onPreview, onCommit, onClose, onDismiss, guideText) {
   sets.push([groove[0],{head:0,torso:pieces[1].length,feet:pieces[2].length},groove[1]]);
   pieces[1].push(groove);
   pieces[2].push(['Black dress shoes','feet-dress']);
+  pieces[0].push(['Felt fedora','head-adventure']);
+  pieces[1].push(['Leather jacket','torso-adventure']);
+  pieces[2].push(['Work boots','feet-adventure']);
+  sets.push(['Adventure',{head:8,torso:9,feet:8},'set-adventure']);
   let choices,presets,shop,owned,equipped;
   const preset = () => presets.findIndex(([, set]) =>
     Object.keys(set).every(k => outfit[k] === set[k]));

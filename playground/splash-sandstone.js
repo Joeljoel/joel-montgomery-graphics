@@ -1,7 +1,7 @@
 import {courtLoam,courtGrass} from './court-loam.js?v=0.1347.0-dev';
 import {replaceStoneForm} from './weathered-stone.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {bake as plainBake} from './models.js?v=0.1589.0-dev';
+import {bake as plainBake} from './models.js?v=0.1590.0-dev';
 
 // Coverage is semantic, not a whole-scene material override. Four related
 // treatments: weathered cliffs, laid/cut courses, damp toes, distant strata.

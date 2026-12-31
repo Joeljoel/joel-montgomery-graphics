@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {wagonWheel} from './minecart-geometry.js?v=0.1589.0-dev&crash=1&art=2&works=1&wheelSparks=1';
+import {wagonWheel} from './minecart-geometry.js?v=0.1590.0-dev&crash=1&art=2&works=1&wheelSparks=1';
 
 const capacity=80,gravity=29;
 const seed=0x5fc178d3,railStart=-4;
