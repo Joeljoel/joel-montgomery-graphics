@@ -3,7 +3,7 @@
 import {registerRaceStream} from './works-occlusion.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
-import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1616.0-dev';
+import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1617.0-dev';
 
 const navy=0x19364e,ink=0x10273a,steel=0x466c84,alloy=0xb4ced4,ivory=0xfff0ce,
   gold=0xffb51e,ochre=0xd77912,teal=0x087387,blue=0x199eb0;
@@ -31,7 +31,7 @@ function line(g,c,pts,r){
 // Water-filled sight strip in a recessed service pipe. The water retreats
 // from a broken end towards the cannon, leaving the steel cradle intact.
 function run(parent,fix,points,r,glow){
-  line(fix,teal,points,r);
+  if(fix)line(fix,teal,points,r);
   const skin=glow(0x52efff),spans=[];let length=0;
   for(let i=1;i<points.length;i++){
     const a=points[i-1],b=points[i];
@@ -332,9 +332,9 @@ function post(fix,c){
     rod(fix,teal,x+1.02*Math.sin(a),y+h/2,z+1.02*Math.cos(a),.101,h-.38);
   }
 }
-// West-bank sluice. Three indexed batches share the park's coating shader and
+// West-bank sluice. Four indexed batches share the park's coating shader and
 // existing local reflection cards. All profiles are in metres, facing local +Z.
-function sluiceCasting(fix,rot,needle,yaw){
+function sluiceCasting(fix,rot,needle,yaw,plant,main){
   const PI=Math.PI,tau=2*PI,half=PI/2;
   const finish=(hex,m,r)=>[new T.Color(hex),Math.round(255*m),Math.round(255*r)];
   const seal=finish(0x101e2b,0,.79),iron=finish(0x2c465d,.48,.52),
@@ -558,6 +558,106 @@ function sluiceCasting(fix,rot,needle,yaw){
 
   plate(frame(0,.121,.095),.055,.33,.046,.026,.01,rim);
   mount(needle,'Sluice gauge');
+
+  serviceMain();
+
+  function serviceMain(){
+    // The T2 main is half buried. Sweep just past the paving, with the same
+    // .26 barrel and fixing stations as the old line. The moving sight tubes
+    // retain their square ends inside the broad backs of the two cast bends.
+    const [[start,Y,south],[east],[,,north],[pump]]=main;
+    const R=.38,stepsAround=16,stepsBend=12;
+    const gasket=[[0,.296,0],[.059,.294,.12],[.107,.26,.71]];
+    const barrel=finish(0x107688,.04,.34),socketPaint=finish(0x174f68,.14,.4);
+    // Open sections run from the right spring line over the crown to the
+    // left. Straight sockets are turned. The bend uses a rounded rectangular
+    // section, with normals from the gradient of (x/w)^4 + (y/h)^4.
+    function section(f,width,height,cast,paint,slope=0){
+      const first=P.length/3;
+      for(let i=-1;i<=stepsAround+1;i++){
+        const a=PI*i/stepsAround,u=Math.cos(a),v=Math.sin(a);
+        // Raise a narrow gasket around the original cyan sight tube. When
+        // the circuit drains the empty dark channel remains legible.
+        const offset=stepsAround/2-i;
+        if(width===.26&&Math.abs(offset)<gasket.length){
+          const k=Math.sign(offset),j=Math.abs(offset),[x,y,n]=gasket[j];
+          vertex(f,k*x,y,0,k*n,1,slope,j===2?paint:seal);
+          continue;
+        }
+        const t=cast?(u**4+v**4)**(-.25):1;
+        const nx=(cast?u**3:u)/width,ny=(cast?v**3:v)/height;
+        vertex(f,t*width*u,t*height*v,0,nx,ny,slope*Math.hypot(nx,ny),paint);
+      }
+      return first;
+    }
+    function join(a,b){
+      for(let i=0;i<stepsAround+2;i++){
+        I.push(a+i,a+i+1,b+i,b+i,a+i+1,b+i+1);
+      }
+    }
+    function elbow(x,z,sign){
+      let last;
+      for(let j=0;j<=stepsBend;j++){
+        const a=half*j/stepsBend;
+        // Both bends are tangent to +X and -Z, traversed in opposite order.
+        const yaw=sign>0?half+a:PI-a;
+        const f=frame(x-sign*R*Math.cos(yaw),Y,z+sign*R*Math.sin(yaw),0,yaw);
+        const row=section(f,.266,.338,true,sea);
+        if(j)join(last,row);
+        last=row;
+      }
+    }
+    elbow(east-R,south-R,1);
+    elbow(east+R,north+R,-1);
+
+    function straight(x,z,yaw,length,from,to){
+      const at=(d,side=0,h=0)=>frame(x+d*Math.sin(yaw)+side*Math.cos(yaw),Y+h,
+        z+d*Math.cos(yaw)-side*Math.sin(yaw),0,yaw);
+      function span(a,b){
+        join(section(at(a),.26,.26,false,barrel),section(at(b),.26,.26,false,barrel));
+      }
+      // Taper from the casting into a rolled socket at each tangent.
+      function socketEnd(d,k){
+        const a=section(at(d),.266,.338,true,sea);
+        const b=section(at(d+k*.067),.31,.328,false,socketPaint);
+        const c=section(at(d+k*.10),.31,.328,false,steel);
+        const e=section(at(d+k*.145),.26,.26,false,barrel,k);
+        if(k>0){join(a,b);join(b,c);join(c,e)}
+        else{join(b,a);join(c,b);join(e,c)}
+      }
+      if(from)socketEnd(R,1);
+      if(to)socketEnd(length-R,-1);
+      const stations=Math.ceil(length/2.6);
+      let cursor=from?R+.145:0;
+      for(let j=1;j<stations;j++){
+        const s=j*length/stations;
+        span(cursor,s-.13);
+        // Recessed packing on either side of a chamfered, bronze-keyed
+        // split clamp. The low lugs bed into the paving at the spring line.
+        const profile=[[-.13,.26,seal],[-.12,.32,seal],[-.087,.32,steel],
+          [-.066,.338,iron],[-.025,.338,bronze],[.025,.338,iron],
+          [.066,.338,steel],[.087,.32,seal],[.12,.32,seal],[.13,.26]];
+        for(let i=1;i<profile.length;i++){
+          const [d,r,paint]=profile[i-1],[D,B]=profile[i],slope=(r-B)/(D-d);
+          join(section(at(s+d),r,r,false,paint,slope),section(at(s+D),B,B,false,paint,slope));
+        }
+        for(const k of sides){
+          plate(at(s,k*.29,.064),.10,.19,.173,.028,.013,iron);
+          const lug=at(s).multiply(new T.Matrix4().makeRotationZ(-k*.82))
+            .multiply(new T.Matrix4().makeRotationX(-half));
+          lathe(lug,[[.321,.054,seal],[.346,.054,steel],[.346,.035]],10);
+          lathe(lug,[[.342,.043,bright],[.366,.043,bright],[.375,.034,steel],[.375,0]],6);
+        }
+        cursor=s+.13;
+      }
+      span(cursor,length-(to?R+.145:0));
+    }
+    straight(start,south,half,east-start,false,true);
+    straight(east,south,PI,south-north,true,true);
+    // End inside the solid pedestal. The original final rise is fully enclosed.
+    straight(east,north,half,pump-east,true,false);
+    mount(plant,'Sluice service main');
+  }
 }
 
 function wheel(root,plant,c,fx,O){
@@ -567,11 +667,12 @@ function wheel(root,plant,c,fx,O){
   // The main comes out of the apron, through the spindle chest, then
   // along the *open* side of the stair enclosure to the pump.
   const out=c.flight.x-O+c.flight.w/2+.66;
-  const drain=run(root,plant,[[V.x,c.y+.01,V.z-.48],[out,c.y+.01,V.z-.48],[out,c.y+.01,c.z],[c.x,c.y+.01,c.z],[c.x,c.y+.67,c.z]],.26,glow);
+  const main=[[V.x,c.y+.01,V.z-.48],[out,c.y+.01,V.z-.48],[out,c.y+.01,c.z],[c.x,c.y+.01,c.z],[c.x,c.y+.67,c.z]];
+  const drain=run(root,null,main,.26,glow);
   const rot=group(base,x,y,z+.39);rot.name='Sluice spindle';
   const needle=group(base,x,y+1.46,Z+.27);
   fix.position.y=c.y;
-  sluiceCasting(fix,rot,needle,V.yaw);
+  sluiceCasting(fix,rot,needle,V.yaw,plant,main);
   const bleed=stream();
   return t=>{
     rot.rotation.z=-3*Math.PI*ease(V.turn,0,1);needle.rotation.z=-1.18+2.48*V.turn;
@@ -704,7 +805,9 @@ export function upperWorks(root,w,fx){
   const O=w.d.origin,[,sluice,swivel]=w.cannons;
   const low=group(root),high=group(root);
   post(low,sluice);post(high,swivel);
-  const move=race(root,low,w,fx),turn=wheel(root,low,sluice,fx,O);
+  const move=race(root,low,w,fx);
+  // Keep the service main under the same swimmer sightline cut as the plant.
+  const plant=cast(low,'Sluice plant',95916),turn=wheel(root,plant,sluice,fx,O);
   w.gantry.forEach((b,i)=>gallery(high,b,O,i));
   const bands=w.joints.map((j,i)=>{
     const g=group(root,swivel.x,swivel.y+.68+.59*i,swivel.z);
@@ -713,7 +816,7 @@ export function upperWorks(root,w,fx){
     cast(g,'Pressure bank '+i);return band;
   });
   const feeds=w.joints.map(j=>jointView(root,high,swivel,j,fx,swivel.y,O));
-  cast(low,'Sluice plant',105756);cast(high,'Pressure galleries',98220);
+  cast(high,'Pressure galleries',98220);
   return (dt,t,burst)=>{
     move(dt);turn(t);
     const inFlight=w.shots.some(s=>s.c===swivel);

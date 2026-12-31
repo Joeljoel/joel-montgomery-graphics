@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {part,box} from './models.js?v=0.1616.0-dev';
+import {part,box} from './models.js?v=0.1617.0-dev';
 
 // South header bypass beyond compressor 01, included in the hall bake.
 export function bayDetail(g){

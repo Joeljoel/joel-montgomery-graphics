@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {isFixed} from './fixed-sun.js?v=0.1525.0-dev';
-import {gateSceneryDepth,isSceneryDepth} from './scenery-shadows.js?v=0.1616.0-dev';
+import {gateSceneryDepth,isSceneryDepth} from './scenery-shadows.js?v=0.1617.0-dev';
 
 // Plane intercepts along (-10,17,6). The second coordinate points north.
 // Each column spans the entire height interval. Tiles only control updates.
@@ -123,7 +123,7 @@ const structures=new Set([
   'Canopy Court dry arch sandstone','Battery Pond · north bank sandstone','Pond entrance · sandstone divider',
   'GapWestStrata','RailEnd','Source footbridge','GapLadderAssembly','RunoutCheeks',
   'Summit climb · ridge sandstone','Summit climb · fixed parts','Summit climb planting',
-  'Sluice plant','Pressure galleries','Terrace magazine line','Traverse · anchored girder and power rails',
+  'Sluice plant','Sluice service main','Pressure galleries','Terrace magazine line','Traverse · anchored girder and power rails',
   'Filter Works entry lining','ThresholdSteel','ShaftSkin','Palm meadow turf','Palm nook roof standing seams',
   'Compressor bank','HallPlant upper coolant manifold','Turn_header','Canyon gate · continuous bedrock and plaza wing',
   'Palm Gap outlet casting','Canopy Gap outlet casting','Filter Works Gap outlet casting'

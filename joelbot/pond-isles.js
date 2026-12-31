@@ -606,6 +606,87 @@ function* grassTuftSteps(meshes,line){
   return tufts;
 }
 export function grassTufts(meshes,line){const steps=grassTuftSteps(meshes,line);let q;do{q=steps.next()}while(!q.done);return q.value}
+// Terminal lawn and the facing bank only. Shape copies after placement has
+// been decided, never the landing, occupancy samples or shared marsh material.
+function lawnWriter(s,P,N,C,I){
+  const edge=new T.Vector3(),course=new T.Vector3(),normal=new T.Vector3(),q=new T.Vector3();
+  // Keep normal and linear colour data to six bytes per vertex.
+  const pack=v=>N.push(Math.round(v.x*127),Math.round(v.y*127),Math.round(v.z*127));
+  // Smooth the turn along the fitted strip. A slight roll across the edges
+  // gives the blade a soft channel without another row of vertices.
+  function shade(start,end){
+    for(let i=start;i<end;i+=2){
+      edge.fromArray(P,3*i+3).sub(q.fromArray(P,3*i)).normalize();
+      const low=Math.max(start,i-2),high=Math.min(end,i+2);
+      course.fromArray(P,3*high).add(q.fromArray(P,3*Math.min(high+1,end)))
+        .sub(q.fromArray(P,3*low)).sub(q.fromArray(P,3*low+3));
+      normal.crossVectors(edge,course).normalize();
+      for(let side=-1;side<=1;side+=2){
+        q.copy(normal).addScaledVector(edge,-side*.34).normalize();
+        pack(q);
+      }
+    }
+    pack(normal);
+  }
+  return function write(t,x,z,c,d,tall,tint){
+    // The donor has broad two-face blades and fine single triangles.
+    // A few fine leaves have the single point at the foot instead.
+    const p=t.P,patch=wave(x*1.9,z*1.9),phase=3*x-5*z;
+    for(let j=0;j<t.I.length;){
+      const i=t.I[j]*3,broad=t.I[j+3]===t.I[j],tip=i+(broad?9:6);
+      j+=broad?6:3;
+      const flip=p[i+1]>p[tip+1],sign=flip?-1:1;
+      const mx=(p[i]+p[i+3])*.5,mz=(p[i+2]+p[i+5])*.5;
+      const bx=flip?p[tip]:mx,bz=flip?p[tip+2]:mz;
+      const dx=(p[tip]-mx)*sign,dz=(p[tip+2]-mz)*sign,h=(p[tip+1]-p[i+1])*sign;
+      // Each fan has its own centre, .04 behind its broad roots along
+      // the donor rays. Draw the stems partway in, then bow out to reach.
+      const reach=Math.hypot(dx,dz),rx=dx/reach,rz=dz/reach;
+      const turn=Math.sin(phase+83*bx+57*bz+19*h);
+      const lean=clamp((reach/h-.22)*1.75);
+      const bend=clamp(.14+.75*lean+.28*Math.cos(phase+31*h+17*dx));
+      const gather=broad?Math.min(.026,.13*h):0;
+      const width=Math.hypot(p[i+3]-p[i],p[i+5]-p[i+2]);
+      // Narrow the stocky blades by height. Support the long, originally
+      // single-triangle leaves through the bend so they never end in a thread.
+      const span=broad?Math.min(.52*width,h*(.19+.023*turn)):(flip ? .93 : .78)*width;
+      const warm=.38*patch+.42*(broad?clamp((t.C[tip]-.2)*10):.24)+.10*(1+turn);
+      const compact=h*tall<.16&&bend<(s.rise ? .24 : .44);
+      const steps=broad?(compact?4:5):6;
+      for(let k=0;k<=steps;k++){
+        // Concentrate samples at the turn, especially on upright blades.
+        const f=k/steps,u=f+.48*(1-lean)*f*f*(1-f),v=1-u,at=P.length/3;
+        // Cubic profile with a higher shoulder on the nodding leaves.
+        const rise=h*tall*u*(1.5*v*v+3*(.88+.31*bend)*u*v+(1-.105*bend)*u*u);
+        const out=broad?reach*u*u*(.68+.32*u)-6.75*gather*u*v*v:reach*u*(1-.8*v*v);
+        const sweep=turn*span*u*v*(.62+u);
+        const roll=turn*(.52*u-.14);
+        const taper=broad?1-(.34-.29*lean)*smooth((u-.38)/.55):1+.25*u;
+        const half=.5*span*v*(.74+2.0*u+.22*u*u)*taper;
+        const across=half/Math.sqrt(1+roll*roll);
+        const light=u*(1.34-.34*u);
+        for(let e=k===steps?0:-1;e<=1;e+=2){
+          const a=out-e*across*roll,b=sweep+e*across;
+          const U=bx+rx*a-rz*b,V=bz+rz*a+rx*b;
+          const X=x+U*c-V*d,Z=z+U*d+V*c;
+          P.push(X-s.x,2+s.lift(X,Z)-.035+rise,Z-s.z);
+          // Olive shade, fresh green and warmer sunlit ends. Tint varies
+          // both across the bank and between leaves of a single crown.
+          const gain=255*tint*(1+e*(.055+.03*turn)*v);
+          C.push(Math.round(gain*(.058+.04*warm+light*(.13+.16*warm))),
+            Math.round(gain*(.173+.055*warm+light*(.308+.084*warm))),
+            Math.round(gain*(.043+.054*light-.018*warm)));
+        }
+        if(k){
+          I.push(at-2,at-1,at);
+          if(k<steps)I.push(at,at-1,at+1);
+        }
+      }
+      const end=P.length/3-1;
+      shade(end-2*steps,end);
+    }
+  };
+}
 export async function isleGrass(root,reeds,origin,slice){
   let budget=performance.now();const work=async name=>{await slice(name);budget=performance.now()};const needed=()=>performance.now()-budget>=5;
   const group=new T.Group(),meshes=[],stats={tufts:0,triangles:0,islands:[]};
@@ -629,6 +710,7 @@ export async function isleGrass(root,reeds,origin,slice){
     if(!s)continue;
     let seed=9001+s.seed*733;const random=()=>(seed=(seed*16807)%2147483647)/2147483647;
     const P=[],N=[],C=[],I=[],placed=[],area=Math.PI*s.radius*s.radius,want=Math.round(Math.min(64,2.1*area));
+    const lawn=s.seed===0||s.seed===3?lawnWriter(s,P,N,C,I):null;
     for(let tries=0;tries<want*14&&placed.length<want;tries++){
       if(tries%8===0&&needed())await work("isleGrass planting");
       const a=6.2832*random(),k=.9*Math.sqrt(random()),r=k*s.rim(a),x=s.x+r*Math.cos(a),z=s.z+r*Math.sin(a);
@@ -641,6 +723,11 @@ export async function isleGrass(root,reeds,origin,slice){
       const t=pool[Math.floor(random()*pool.length)],turn=6.2832*random(),c=size*Math.cos(turn),d=size*Math.sin(turn),tall=size*(.85+.35*random()),tint=.88+.24*random(),o=P.length/3;
       // None on the paving.
       if(z>(s.seam??Infinity)-.1)continue;
+      if(lawn){
+        if(needed())await work("isleGrass leaves");
+        lawn(t,x,z,c,d,tall,tint);
+        continue;
+      }
       for(let i=0;i<t.P.length;i+=3){
         const X=x+t.P[i]*c-t.P[i+2]*d,Z=z+t.P[i]*d+t.P[i+2]*c;
         P.push(X-s.x,2+s.lift(X,Z)-.035+t.P[i+1]*tall,Z-s.z);
@@ -651,7 +738,9 @@ export async function isleGrass(root,reeds,origin,slice){
     }
     if(!I.length)continue;
     const g=new T.BufferGeometry();
-    for(const [k,v] of [['position',P],['normal',N],['color',C]])g.setAttribute(k,new T.Float32BufferAttribute(v,3));
+    g.setAttribute('position',new T.Float32BufferAttribute(P,3));
+    g.setAttribute('normal',lawn?new T.Int8BufferAttribute(N,3,true):new T.Float32BufferAttribute(N,3));
+    g.setAttribute('color',lawn?new T.Uint8BufferAttribute(C,3,true):new T.Float32BufferAttribute(C,3));
     g.setIndex(I);
     const m=new T.Mesh(g,meshes[0].material),lod=new T.LOD();
     m.name='Island grass '+s.seed;m.receiveShadow=meshes[0].receiveShadow;m.castShadow=false;
