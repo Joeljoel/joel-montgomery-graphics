@@ -215,9 +215,117 @@ function parkShadows(scene,R){
     ...(park?{reason:park.reason,passes:park.passes,calls:park.calls,triangles:park.triangles,resets:park.resets}:{})};
 }
 
+// One accumulator per measured Hub window. 13 update boundaries plus
+// two pairs inside one render. Reuse draw/render clocks for both totals.
+function hubProbe(){
+  const update=['entry','ascent','camera_pose','park_start','scrub','salvage','visitors_area','gallery','park_rest','lens_player','patrol','effects','spatial','tail'];
+  const submit=['world','other_pre','shadow','post'];
+  const totals=['update','render','sim'];
+  const sum=new Float64Array(21),high=sum.slice(),impacts=[];
+  let current=sum.slice(),previous=sum.slice(),prior=null,mask=greybox.salvage.mask;
+  let frames=0,n=0,changes=0,peak=null,peakRender=null,peakGap=null;
+  let previousPeak=0,previousRender=0;
+  let last,index,invalid,drawing=false,inside=false,renders,worlds,shadows;
+  let scene,original,own,worldStart,worldEnd,shadowStart,shadowEnd;
+  const fields=(values,names,offset,d=1)=>Object.fromEntries(names.map((k,i)=>[k,Math.round(values[offset+i]*1000/d)/1000]));
+  function detail(frame,values){
+    if(!frame.parts&&!frame.incomplete){
+      frame.parts=fields(values,update,0);
+      frame.submit=fields(values,submit,14);
+    }
+    return frame;
+  }
+  function stamp(i){
+    if(!drawing||invalid)return;
+    if(i!==index++||i>=13||renders){invalid=true;return}
+    const t=now();current[i]=t-last;last=t;
+  }
+  function matrix(force){
+    if(!inside||++worlds!==1)return original.apply(this,arguments);
+    worldStart=now();
+    try{return original.apply(this,arguments)}finally{worldEnd=now()}
+  }
+  function restore(){
+    inside=drawing=false;
+    if(scene&&scene.updateMatrixWorld===matrix){
+      if(own)scene.updateMatrixWorld=original;
+      else delete scene.updateMatrixWorld;
+    }
+    scene=null;
+  }
+  return {
+    stamp,restore,
+    begin(t){
+      invalid=drawing;drawing=true;last=t;index=renders=worlds=shadows=0;
+    },
+    enter(s){
+      if(!drawing)return;
+      if(++renders!==1||index!==13){invalid=true;return}
+      if(!scene){
+        scene=s;original=s.updateMatrixWorld;own=Object.hasOwn(s,'updateMatrixWorld');
+        s.updateMatrixWorld=matrix;
+      }
+      inside=true;
+    },
+    depthStart(){if(inside&&++shadows===1)shadowStart=now()},
+    depthEnd(){if(inside&&shadows===1)shadowEnd=now()},
+    leave(t,end){
+      inside=false;
+      if(!drawing)return;
+      if(worlds!==1||shadows!==1||!(last<=t&&t<=worldStart&&worldStart<=worldEnd&&
+          worldEnd<=shadowStart&&shadowStart<=shadowEnd&&shadowEnd<=end)){invalid=true;return}
+      current[14]=worldEnd-worldStart;
+      current[15]=(worldStart-t)+(shadowStart-worldEnd);
+      current[16]=shadowEnd-shadowStart;
+      current[17]=end-shadowEnd;
+    },
+    end(frame,end,d,acc,gap){
+      drawing=false;
+      // Only a measured predecessor in this same window owns this gap.
+      if(prior&&gap>0){
+        prior.next_gap=r1(gap);prior.next_sim=frame.sim;
+        if(gap>=100||!peakGap||prior.next_gap>peakGap.next_gap){
+          detail(prior,previous);
+          if(!peakGap||prior.next_gap>peakGap.next_gap)peakGap=prior;
+        }
+      }
+      const next=greybox.salvage.mask;
+      frame.sample=++frames;frame.mask=next;frame.boss=greybox.bruiser.phase;frame.steps=acc.steps||0;
+      current[13]=end-last-acc.render;
+      current[18]=d-acc.render;current[19]=acc.render;current[20]=acc.sim;
+      if(invalid||!gap||index!==13||renders!==1||!current.every(v=>Number.isFinite(v)&&v>=-1e-7)){
+        frame.incomplete=true;
+      }else{
+        n++;
+        frame.salvage_ms=r1(current[5]);
+        for(let i=0;i<current.length;i++){
+          sum[i]+=current[i];if(current[i]>high[i])high[i]=current[i];
+        }
+        if(!peak||current[18]>previousPeak) {peak=detail(frame,current);previousPeak=current[18]}
+        if(!peakRender||current[19]>previousRender) {peakRender=detail(frame,current);previousRender=current[19]}
+      }
+      if(mask!==next&&++changes<=9)impacts.push(detail(frame,current));
+      mask=next;prior=frame;
+      const tmp=previous;previous=current;current=tmp;
+    },
+    report(expected){
+      const complete=n>0&&n===frames&&n===expected;
+      return {
+        cpu_mean_ms:n?fields(sum,totals,18,n):null,
+        update_profile:{frames,n,partial:frames-n,complete,mean_ms:n?fields(sum,update,0,n):null,
+          max_ms:n?fields(high,update,0):null,peak,impacts,changes,peak_gap_prior:peakGap},
+        submit_split:{n,bad:frames-n,complete,units:'CPU wall ms',mean_ms:n?fields(sum,submit,14,n):null,
+          max_ms:n?fields(high,submit,14):null,peak:peakRender}
+      };
+    }
+  };
+}
+
 async function run(perf,R,mode,selector){
   const hitchDetail=mode==='galleryhitch',order=mode==='galleryorder'||mode==='galleryorderidle'||hitchDetail,combat=mode==='hubcombat',pilotOnly=mode==='shadows',railOnly=mode==='rail',sweepOnly=mode==='static'||railOnly||combat||order,moving=mode==='movement',waveOnly=mode==='wave',coverOnly=mode==='wavecover',fullOnly=mode==='wavefull',diagnosticShadow=pilotOnly||sweepOnly||moving||waveOnly||coverOnly||fullOnly;
   const STOPS=order?(mode==='galleryorderidle'?galleryIdleStops:galleryOrderStops):combat?combatStops:railOnly?railStops:pilotOnly?shadowStops:sweepOnly?sweepStops:moving?movementStops:waveOnly?waveStops:coverOnly?coverStops:fullOnly?fullStops:subsystemStops;
+  const measureHub=combat&&params.get('dev')==='1'&&params.has('perf')&&params.has('bench');
+  let hub=null;
   const reportParkShadows=mode==='static'||combat;
   const installStallProbe=hitchDetail?(await import('./stall-probe.js?v=0.1438.0-dev')).installStallProbe:null;
   perf.benchActive=true;
@@ -242,7 +350,7 @@ async function run(perf,R,mode,selector){
       if(typeof oldShaderError==='function')oldShaderError(...args);
     };
   }
-  if(diagnosticShadow)R.shadowMap.render=function(...a){const i=R.info.render,c=i.calls,t=i.triangles;const r=shadow0.apply(this,a);acc.shadowCalls=(acc.shadowCalls||0)+i.calls-c;acc.shadowTris=(acc.shadowTris||0)+i.triangles-t;return r;};
+  if(diagnosticShadow)R.shadowMap.render=function(...a){const i=R.info.render,c=i.calls,t=i.triangles;hub?.depthStart();const r=shadow0.apply(this,a);hub?.depthEnd();acc.shadowCalls=(acc.shadowCalls||0)+i.calls-c;acc.shadowTris=(acc.shadowTris||0)+i.triangles-t;return r;};
   globalThis.step=dt=>{
     if((moving||combatMove)&&win){
       const i=scriptStep++;keys.clear();keys.add(['KeyW','KeyD','KeyS','KeyA'][Math.floor(i/150)%4]);
@@ -254,13 +362,19 @@ async function run(perf,R,mode,selector){
   // One sample per game frame: the game draws once per requestAnimationFrame, so draw-to-draw is the frame pacing.
   let lastDraw=0,lastFrame=null,settling=null;
   view.draw=s=>{
-    const t=now();stallProbe?.begin();draw0(s);const d=now()-t,detail=stallProbe?.end();
+    const t=now();stallProbe?.begin();
+    if(hub){
+      hub.begin(t);
+      try{draw0(s,hub.stamp)}catch(error){hub.restore();throw error}
+    }else draw0(s);
+    const end=now(),d=end-t,detail=stallProbe?.end();
     if(win&&lastDraw){win.gap.push(t-lastDraw);win.sim.push(acc.sim);win.update.push(Math.max(0,d-acc.render));win.render.push(acc.render);win.calls.push(acc.calls);win.tris.push(acc.tris);if(diagnosticShadow){win.shadowCalls.push(acc.shadowCalls||0);win.shadowTris.push(acc.shadowTris||0);win.active.push(pilot?.active?1:0);win.steps.push(acc.steps||0);if(acc.steps)win.simStep.push(acc.sim/acc.steps)}}
     if(combat&&win){const phase=greybox.bruiser.phase;win.bossPhases[phase]=(win.bossPhases[phase]||0)+1;}
     if(sweepOnly||moving){
       const info=R.info,frame={sim:r1(acc.sim),update:r1(Math.max(0,d-acc.render)),render:r1(acc.render),programs:info.programs?.length??0,geometries:info.memory.geometries,textures:info.memory.textures,...(detail?{
         detail,calls:acc.calls,triangles:acc.tris,shadow_calls:acc.shadowCalls||0,shadow_triangles:acc.shadowTris||0,
         pending:globalThis.__assetTrace?.pending??null}: {})};
+      hub?.end(frame,end,d,acc,lastDraw?t-lastDraw:0);
       if(settling){
         settling.draw(t,frame,acc.render,!!win);
         if(win)settling=null; // Close the last settling gap at the first measured draw.
@@ -284,7 +398,9 @@ async function run(perf,R,mode,selector){
   R.render=(sc,cam)=>{
     scene=sc;lastCam=cam;const hidden=[];
     if(hide)sc.traverse(o=>{if(o.userData.bench===hide&&o.visible){o.visible=false;hidden.push(o)}});
-    const t=now();render0(sc,cam);acc.render+=now()-t;
+    hub?.enter(sc);
+    const t=now();render0(sc,cam);const end=now();acc.render+=end-t;
+    hub?.leave(t,end);
     acc.calls+=R.info.render.calls;acc.tris+=R.info.render.triangles;
     for(const o of hidden)o.visible=true;
   };
@@ -318,10 +434,14 @@ async function run(perf,R,mode,selector){
         show(stop,i,phase,'settle');await wait(GAP);
         if(moving||combatMove){clearTouches();keys.clear();physicalKeys.clear();padStop();scriptStep=0;}
         for(const k of Object.keys(combatTimes))delete combatTimes[k];const combatBegin=combat?combatState():null;const startPose=[player.x-greybox.origin,player.y,player.z].map(r1);
+        if(measureHub)hub=hubProbe();
         win={gap:[],sim:[],update:[],render:[],calls:[],tris:[],shadowCalls:[],shadowTris:[],active:[],steps:[],simStep:[],hitches:[],bossPhases:{}};globalThis.__waveProf={};
         const dur=stop.window??(stop.boss!=null?8:moving||combatMove?6:sweepOnly||waveOnly||coverOnly||fullOnly?3:j===0?BASE:VAR);
         for(let k=dur;k>0;k-=.5){show(stop,i,phase,'measuring '+k.toFixed(1)+' s');await wait(.5)}
-        const w=win;win=null;if(moving||combatMove){keys.clear();mouseSpin=false;}done++;const wp=globalThis.__waveProf||{};globalThis.__waveProf=null;const wf=Math.max(1,wp.frames||0);
+        const w=win;win=null;
+        hub?.restore();
+        const profile=hub?.report(w.gap.length);hub=null;
+        if(moving||combatMove){keys.clear();mouseSpin=false;}done++;const wp=globalThis.__waveProf||{};globalThis.__waveProf=null;const wf=Math.max(1,wp.frames||0);
         const g=R.getContext(),m=pick(w.gap,.5);
         const compactFrame=f=>f?.detail?{...f,detail:stallProbe.summarize(f.detail)}:f;
         const compactHitch=h=>h?{...h,prior:compactFrame(h.prior),current:compactFrame(h.current)}:null;
@@ -338,6 +458,7 @@ async function run(perf,R,mode,selector){
           ...(sweepOnly||moving?{hitches:stallProbe?w.hitches.map(compactHitch):w.hitches,programs:R.info.programs?.length??0,assets_pending:globalThis.__assetTrace?.pending??null}:{}),
           ...(detailEvidence?{hitch_detail:detailEvidence}:{}),
           ...(order?{window_s:dur,over18:w.gap.filter(x=>x>18).length,over25:w.gap.filter(x=>x>25).length,sim_mean:r1(w.sim.reduce((a,b)=>a+b,0)/Math.max(1,w.sim.length)),update_mean:r1(w.update.reduce((a,b)=>a+b,0)/Math.max(1,w.update.length)),render_mean:r1(w.render.reduce((a,b)=>a+b,0)/Math.max(1,w.render.length)),elapsed_ms:r1(now()-benchStart)}:{}),
+          ...profile,
           ...(combat?{battle:stop.battle===true,boss_test:stop.boss??null,combat_start:combatBegin,combat_end:combatState(),boss_phase_frames:w.bossPhases,combat_profile:JSON.parse(JSON.stringify(combatTimes))}:{}),
           ...(moving?{script_steps:scriptStep}:{}),
           ...(fullOnly?{gpu_full_active:!!greybox.pools.wave.waves.opticsPilot?.fullActive(),shader_errors:shaderErrors,assets_pending:globalThis.__assetTrace?.pending??null}:{}),
@@ -349,7 +470,7 @@ async function run(perf,R,mode,selector){
       globalThis.__benchOff=null;hide=null;
     }
   }finally{
-    panel.remove();stallProbe?.stop();
+    hub?.restore();panel.remove();stallProbe?.stop();
     for(const [o,k,f] of combatRestore)o[k]=f;if(combat){keys.clear();mouseSpin=false;}globalThis.__benchOff=null;hide=null;globalThis.__waveProf=null;if(moving)keys.clear();perf.benchActive=false;if(overlay)overlay.style.display='';
     globalThis.step=step0;view.draw=draw0;R.render=render0;if(diagnosticShadow){R.shadowMap.render=shadow0;if(pilot)pilot.enabled=true}
     if(waveOnly||fullOnly){const failed=globalThis.__waveGPUFailed||globalThis.__waveFullGPUFailed;globalThis.__waveGPUFailed=!!(priorWaveGPU.failed||failed);globalThis.__waveFullGPUFailed=!!(priorWaveGPU.fullFailed||failed);greybox.pools.wave.waves.opticsPilot?.cpu();globalThis.__waveGPU=!globalThis.__waveGPUFailed&&priorWaveGPU.gpu;globalThis.__waveFullGPU=!globalThis.__waveFullGPUFailed&&priorWaveGPU.full;if(R.debug)R.debug.onShaderError=oldShaderError;}
@@ -362,6 +483,10 @@ async function run(perf,R,mode,selector){
   if((sweepOnly||moving)&&globalThis.__assetTrace){
     const a=globalThis.__assetTrace,brief=phase=>a.events.filter(e=>e.phase===phase).sort((x,y)=>y.ms-x.ms).slice(0,10).map(e=>({asset:e.name,ms:r1(e.ms),ended:r1(e.end)}));
     report.asset_diagnostic={pending:a.pending,install_slowest:brief('install'),parse_sync_slowest:brief('parse-sync'),failures:a.failures.slice(0,12)};
+  }
+  if(measureHub){
+    report.instrumented=true;
+    report.hub_probe='CPU wall ms. Update excludes submit. Shadow and post can include driver waits. No GPU timing. Means use complete draws. Sample numbers start at 1 per window. next_gap runs to the next draw start and includes next_sim. Maxima are independent.';
   }
   if(stallProbe){report.instrumented=true;report.stall_probe=stallProbe.metadata();}
   if(order){const a=results[0],b=results.at(-1);report.matched_view=JSON.stringify(a.camera)===JSON.stringify(b.camera)&&JSON.stringify(a.player_start)===JSON.stringify(b.player_start)&&a.backing===b.backing&&a.pr===b.pr&&a.assets_pending===0&&b.assets_pending===0;report.order_note='Early and late 12s Gallery windows, explicit matched 6-unit camera, .13 pitch and backing; prefix is seven unchanged stationary sweep stops. Idle control holds the same normal game loop for a matched 42s interval; fresh launch recommended for each run. Separate render submit is CPU time. Capped pacing does not identify GPU cost.';}

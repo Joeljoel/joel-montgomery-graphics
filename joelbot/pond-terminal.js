@@ -1,7 +1,9 @@
 // Battery Pond fixed service equipment. The roof drive and the case vent
 // use the same rolled castings, seals and brushed alloy. No moving parts.
 import * as T from './vendor/three.module.min.js';
-import {finishShader} from './park-finishes.js?v=0.1613.0-dev';
+import {sunDirection} from './lighting.js?v=0.1614.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1614.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1614.0-dev';
 
 const teal=[0x10767e,.06,.34],marine=[0x125360,.08,.41],blue=[0x1b354c,.09,.43],
   saffron=[0xffb617,.04,.33],cream=[0xffe7b5,.03,.35],rubber=[0x182530,0,.76],
@@ -206,6 +208,16 @@ export function pondDrive(frame,finish){
   const motor=hoist(finish);
   coat.geometry=g;
   drive.geometry=motor.geometry;drive.material=motor.material;
+
+  // Tower-local positions. Keep the four posts, feet, ties, headers and
+  // roof. Omit repeated trim collars and lamp surrounds. No cage or gates.
+  const shade=sceneryShadows(frame);
+  solid(shade,coat,5688,[[0,1256],[3416,5472]]);
+  // Bed, barrel, saddles, end bells and recessed end faces, without the
+  // dress rings, spokes, unions or small fittings. Both conduit bends remain.
+  solid(shade,drive,4252,[[0,624],[768,1408],[1552,1600],[1888,2168],
+    [2324,2552],[2696,3336],[3480,3528],[3816,4096]]);
+  shade.build();
 }
 
 // The separate sibling stays inside the terminal's plinth. Local +Z
@@ -243,6 +255,73 @@ export function pondTerminalCasing(finish){
   }
   const {geometry,material}=casting(),mesh=new T.Mesh(geometry,material);
   mesh.name='Pond case terminal · service casing';
-  mesh.castShadow=false;mesh.receiveShadow=true;
+  mesh.castShadow=false;mesh.receiveShadow=true; // Opaque shell submitted with its receiver below.
   return mesh;
+}
+
+// One-time, position-only copies of selected rigid parts. Ranges are
+// [first triangle, past last) in the indexed source, never drawRange edits.
+// These kits have identity child transforms. The socket and dock roots are
+// posed separately so the proxies remain siblings outside the target outline.
+function solid(shade,mesh,count,spans=[[0,count]],pose,open=false){
+  const g=mesh?.geometry,m=mesh?.material;
+  if(mesh?.constructor!==T.Mesh||mesh.castShadow||!mesh.visible||!m||Array.isArray(m)||
+     !m.visible||m.transparent||m.opacity!==1||m.alphaMap||m.alphaTest||m.alphaHash||
+     m.transmission||m.displacementMap||m.wireframe||mesh.customDepthMaterial||
+     !g?.attributes.position||g.morphAttributes.position||g.index?.count!==3*count||
+     g.drawRange.start||g.drawRange.count!==Infinity)return;
+  const matrix=new T.Matrix4();
+  if(pose)matrix.compose(pose.position,pose.quaternion,pose.scale);
+  // All three maps share a fixed sun direction. For these rigid shells
+  // retain just their sunward faces. The open dock needs its reverse faces.
+  mesh.updateWorldMatrix(true,false);
+  const sun=sunDirection.clone().transformDirection(mesh.matrixWorld.clone().invert());
+  const p=g.attributes.position,ix=g.index.array,out=[];
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+  for(const [lo,hi] of spans)for(let i=3*lo;i<3*hi;i+=3){
+    a.fromBufferAttribute(p,ix[i]);
+    b.fromBufferAttribute(p,ix[i+1]).sub(a);
+    c.fromBufferAttribute(p,ix[i+2]).sub(a);
+    if(open||b.cross(c).dot(sun)>0)out.push(ix[i],ix[i+1],ix[i+2]);
+  }
+  if(out.length)shade.mesh(new T.BufferGeometry().setAttribute('position',p).setIndex(out),matrix,'Pond fixed equipment');
+}
+
+export function pondRelayDepth(parent,dock,sockets,casing){
+  const shade=sceneryShadows(parent);
+  for(const s of sockets){
+    const add=(name,n,spans)=>solid(shade,s.getObjectByName(name),n,spans,s);
+    add('Bevelled_receiver_casting',108);
+    add('Aerated_mounting_plate',108);
+    add('Recess_with_true_front_aperture',448);
+    add('SocketPark_•_SocketPark_•_Molded_elastomer',332,[[224,332]]);
+  }
+  // Oval vent and rolled lid, excluding straps, fasteners and louvres.
+  solid(shade,casing,1472,[[0,456],[744,912]],casing);
+  for(const [label,n] of [['kiln_enamel',174],['warm_enamel',540]])
+    solid(shade,dock.getObjectByName('DockParkSolo_•_DockParkSolo_•_Park_•_'+label),n,undefined,dock,true);
+  shade.build().updateWorldMatrix(true,true);
+}
+
+export function pondLinkDepth(root){
+  // First fixed pedestal only. The far tap lies under an existing
+  // Reedwater crown. Keep open legs and omit fasteners and lights.
+  const shade=sceneryShadows(root);
+  solid(shade,root.getObjectByName('Link_body'),5800,
+    [[0,132],[220,264],[352,540],[728,916],[1688,1876]]);
+  shade.build();
+}
+
+export function pondPanelDepth(art){
+  // Station panel, pedestal post and foot only. Feeder already casts.
+  const shade=sceneryShadows(art);
+  solid(shade,art.getObjectByName('Case'),2752,[[0,156],[204,484]]);
+  solid(shade,art.getObjectByName('Hardware'),2576,[[1652,1776],[1868,1960]]);
+  shade.build();
+}
+
+export function pondFeedDepth(shade,cableway){
+  // Lower cabinet and four guide webs, before the sightline fade.
+  // Join the existing Cableway_1 and _7 batch. Omit lamps and clips.
+  solid(shade,cableway.getObjectByName('Cableway_6'),2780,[[0,620]]);
 }

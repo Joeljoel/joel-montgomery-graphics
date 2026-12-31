@@ -1,6 +1,6 @@
-import {indexStaticStone} from './exact-static-index.js?v=0.1613.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1614.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {part,group,box,ring,rod,bake,tube} from './models.js?v=0.1613.0-dev';
+import {part,group,box,ring,rod,bake,tube} from './models.js?v=0.1614.0-dev';
 
 const gold=0xffae12,aqua=0x08ced7,white=0xfff8dc,coral=0xff4d37;
 export function rideCourse(scene,{ramp,rails,jet,lagoon,cracked}){

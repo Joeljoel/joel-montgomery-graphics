@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {isFixed} from './fixed-sun.js?v=0.1525.0-dev';
-import {gateSceneryDepth,isSceneryDepth} from './scenery-shadows.js?v=0.1613.0-dev';
+import {gateSceneryDepth,isSceneryDepth} from './scenery-shadows.js?v=0.1614.0-dev';
 
 // Plane intercepts along (-10,17,6). The second coordinate points north.
 // Each column spans the entire height interval. Tiles only control updates.
@@ -104,7 +104,7 @@ const permanent=new Set([
   'Upper Canopy terrace junction','Canopy boardwalk decks','Canopy timber platforms',
   'Fountain basin','Fountain pedestal','Fountain lower cup','Fountain stem','Fountain upper cup',
   'Hub gap deck','Canopy bridge posts','Canopy bridge rails','Canopy timber bridges',
-  'Canopy pier awnings','Canopy rim trees','Splash Sips','Pond lift feed',
+  'Canopy pier awnings','Canopy rim trees','Splash Sips','Pond lift feed','Pond fixed equipment',
   'Food Court picnic umbrellas','Food Court parasol poles','Food Court picnic seats','Food Court tables',
   'Canopy Lagoon benches','Lagoon lantern posts','Lagoon planter',
   'Splash sandstone','Monument lower cliffs','High Desert lower rock','Divide lower rock',
