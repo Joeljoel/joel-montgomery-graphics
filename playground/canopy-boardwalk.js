@@ -1,7 +1,8 @@
 import {losslessTexture} from './lossless-texture.js?v=0.1229.0-dev';
 import {tightStaticFrustum} from './works-occlusion.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1597.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1598.0-dev';
+import {finishCedar} from './canopy-cedar.js?v=0.1598.0-dev';
 import {restPlanter} from './canopy-rest-planter.js?v=0.1098.0-dev';
 
 // Atlas bands 0–7 run across the walk. Keep the cut ends, risers and iron
@@ -23,7 +24,7 @@ function timber(){
   const finish=new T.MeshStandardMaterial({map,roughness:.91});
   losslessTexture(new URL('./assets/Cedar.webp?v=0.1229.0-dev',import.meta.url).href,new URL('./assets/Cedar.png?v=435b',import.meta.url).href,texture=>{
     texture.flipY=false;texture.colorSpace=T.SRGBColorSpace;
-    finish.map=texture;map.dispose();
+    finish.map=texture;map.dispose();finishCedar(finish,texture);
   });
   return finish;
 }

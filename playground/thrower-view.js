@@ -2,9 +2,9 @@ import {backupFinish,coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
 // COMBAT-TEST 01 view: the neutral little thrower bot (scoop arm, tracked base), its telegraph and its small pod bomb.
 // Reads state from thrower.js only (enemy fields state/stateT/aimX/aimZ and the projectile list); it owns no game logic.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ball,ring} from './models.js?v=0.1597.0-dev';
+import {group,part,box,rod,ball,ring} from './models.js?v=0.1598.0-dev';
 
-import {parkAsset} from './park-assets.js?v=0.1597.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1598.0-dev';
 import {bombBlasts} from './bomb-blast.js?v=0.1050.0-dev';
 import {throwerBomb} from './thrower-bomb.js?v=0.701.0-dev';
 import {glbFace,pixelVisor} from './enemy-face.js?v=0.323.0-dev';

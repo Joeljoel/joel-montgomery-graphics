@@ -1,9 +1,9 @@
 import {stoneSkin,ROCK} from './splash-sandstone.js?v=0.1513.0-dev';
 import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1494.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1597.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1598.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1597.0-dev';
-import {rockShadows} from './terrain-shadow-art.js?v=0.1597.0-dev';
+import {part} from './models.js?v=0.1598.0-dev';
+import {rockShadows} from './terrain-shadow-art.js?v=0.1598.0-dev';
 
 const stone=new T.MeshStandardMaterial({vertexColors:true,flatShading:false,roughness:.94,metalness:0});
 const mix=(a,b,t)=>a+(b-a)*t;

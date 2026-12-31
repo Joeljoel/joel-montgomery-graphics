@@ -4,16 +4,16 @@
 // beyond the gate leaf. Visual language follows the gallery and the approved concept: navy corrugated
 // walls with a cream and teal band, a broad cream fighting floor in a yellow box, grated drains, a
 // barred bay beside the old transfer pipe, cooler units, planters and a high yellow-railed catwalk.
-import {crawlerGallery} from './crawler-gallery.js?v=0.1597.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1597.0-dev';
+import {crawlerGallery} from './crawler-gallery.js?v=0.1598.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1598.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,bake} from './models.js?v=0.1597.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1598.0-dev';
 
 const navy=0x22385a,navyDark=0x172a45,rib=0x2c4569,cream=0xefe3c8,teal=0x1b9fae,yellow=0xffbc20,
   black=0x1d2128,steel=0x8ea6b8,grate=0x3d4b5c,tile=0xe7d9bd,tileLine=0xcdbd9e,leaf=0x4f9a45,leaf2=0x6fbf4f,soil=0x6a4a33,
-  unitBody=0x1f7f95,unitDark=0x16566a,red=0xe5402f;
+  red=0xe5402f;
 
-export function worksArenaView(room,live,d){
+export function worksArenaView(room,live,d,ventilation){
   const A=d.works.arena413;
   if(!A)return ()=>{};
   const [x0,x1,z0]=A.inner,y=A.floor,top=A.roof,zs=-8,xw=145;  // inner faces of the reused walls
@@ -87,16 +87,8 @@ export function worksArenaView(room,live,d){
   glass.position.set(cx,top+.05,cz);glass.renderOrder=2;glass.name='Arena skylight';live.add(glass);
   // Base plate for the existing truss post (the post itself is the gallery's, unchanged).
   box(room,navyDark,152,y+.08,-21.8,.9,.16,.9);
-  // Cooler units on the back wall: housings, louvres, a hazard plinth and a feed pipe up to the roof.
-  for(const u of A.units){
-    const ux=u.x-d.origin-d.works.site.dx,uz=u.z-d.works.site.dz,h=u.h-y;
-    box(room,unitBody,ux,y+.3+h/2,uz,u.w,h-.6,u.d);
-    box(room,unitDark,ux,u.h-.12,uz,u.w+.1,.24,u.d+.1);
-    for(let k=0;k<5;k++)box(room,black,ux,y+1.2+k*.42,uz+u.d/2+.01,u.w*.6,.12,.04);
-    for(let k=0;k<7;k++)box(room,k%2?black:yellow,ux-u.w/2+(k+.5)*u.w/7,y+.15,uz+u.d/2+.02,u.w/7,.3,.04);
-    rod(room,steel,ux+1.6,(u.h+top)/2,uz-.6,.36,top-u.h);
-    rod(room,teal,ux+1.6,u.h+.4,uz-.6,.42,.3);
-  }
+  // Fixed condensers and high vents stay separate from the breakaway gallery.
+  ventilation.arena(live,d);
   // Planters (planted industrial space): steel boxes with low tropical clumps.
   for(const p of A.planters){
     const px=p.x-d.origin-d.works.site.dx,pz=p.z-d.works.site.dz;
@@ -118,8 +110,6 @@ export function worksArenaView(room,live,d){
     parts[2].visible=false;
     live.add(root);plain.visible=false;
   },'kit-addb6afb');
-  // Vent grilles high on the back wall.
-  for(const x of [158.6,161.9])for(let k=0;k<5;k++)box(room,black,x,30.2+k*.4,z0+.16,2.6,.16,.06);
   // The two leaves share the same centre seam as the solid volumes.
   const skins=[group(live),group(live)],chunks=[];
   skins[0].name='Transfer wall';skins[1].name='Remaining transfer wall';

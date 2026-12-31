@@ -1,9 +1,9 @@
-import {indexStaticStone} from './exact-static-index.js?v=0.1597.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1598.0-dev';
 import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.1513.0-dev';
-import {filmMap,flowingSurface,jetPockets,portStations} from './slide-flow.js?v=0.1597.0-dev';
+import {filmMap,flowingSurface,jetPockets,portStations} from './slide-flow.js?v=0.1598.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.1597.0-dev';
+import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.1598.0-dev';
 
 const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
   coral=0xf93b35,lime=0x57ed84;

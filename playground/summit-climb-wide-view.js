@@ -3,8 +3,10 @@
 import {registerRaceWall} from './works-occlusion.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {roomImpulse} from './summit-rooftop-view.js?v=0.1513.0-dev';
-import {group,part,box,rod,bake,indexRigidModel} from './models.js?v=0.1597.0-dev';
+import {group,part,box,rod,bake,indexRigidModel} from './models.js?v=0.1598.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
+import {entryTread,entryGuards} from './summit-entry-stone.js?v=0.1598.0-dev';
+import {finishApproach} from './park-approach-finishes.js?v=0.1598.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {skylineFoliage} from './wheel-skyline.js?v=0.1004.0-dev';
 import {summitArenaDamage} from './summit-finale-arena-damage.js?v=0.1513.0-dev';
@@ -551,17 +553,13 @@ export function summitLayoutView(scene,d){
 
   for(const f of lay.flights){
     if(f.steps)continue;
-    const x=f.x-O,n=24,step=f.d/n;
+    const x=f.x-O,n=24,step=f.d/n,profile=entryTread(f.w-.1,step+.02);
     for(let j=0;j<n;j++){
       const z=f.z0-step*(j+.5),y=f.topAt(f.x,z),low=f.foot-.05;
-      box(still,tread,x,y-.09,z,f.w-.1,.18,step+.02);box(still,gold,x,y+.004,z+step/2-.05,f.w-.7,.02,.07);
+      part(still,profile,tread,x,y,z);box(still,gold,x,y+.004,z+step/2-.05,f.w-.7,.02,.07);
       box(still,j%4<2?0xd59b68:0xcb8c5e,x,(y-.17+low)/2,z,f.w-.12,Math.max(.05,y-.17-low),step+.01);
     }
-    for(const side of [-1,1]){
-      const sx=x+side*(f.w/2-.02),y0=f.topAt(f.x,f.z0),y1=f.topAt(f.x,f.z1);
-      for(const [k,c,w,t] of [[-.2,stone,.3,.5],[.58,0x48779a,.09,.09],[1.08,gold,.13,.13]])beam([sx,y0+k,f.z0],[sx,y1+k,f.z1],c,w,t);
-      for(let j=0;j<=7;j++){const z=f.z0+(f.z1-f.z0)*j/7;box(still,navy,sx,f.topAt(f.x,z)+.46,z,.09,1.2,.09)}
-    }
+    entryGuards(still,x,f,beam);
   }
   // Slide mouth portal: a plain gold frame, tall enough to read from the terraces.
   const [mx,mz]=lay.start,py=lay.H[4];
@@ -626,7 +624,12 @@ export function summitLayoutView(scene,d){
   }
   // Shelf tops: turf, one shade per shoulder.
   for(const q of lay.rocks)if(q.shelf){const [x0,x1,z0,z1,h]=q.r;box(still,q.name.endsWith('step')?0x7f9a4e:0x6f8f48,(x0+x1)/2,h-.04,(z0+z1)/2,x1-x0+.1,.16,z1-z0+.1)}
-  const baked=bake(still);if(baked){baked.name='Summit climb · fixed parts';baked.castShadow=baked.receiveShadow=true;if(baked.geometry.attributes.position.count===14400)indexRigidModel(baked.geometry,14400)}
+  const baked=bake(still);
+  if(baked){
+    baked.name='Summit climb · fixed parts';baked.castShadow=baked.receiveShadow=true;
+    if(baked.geometry.attributes.position.count===17568)indexRigidModel(baked.geometry,17568);
+    finishApproach(baked);
+  }
 
   // Planting in the same leaf work as the Sun Wheel's skyline. All of it is off the path: on the shoulders, and low
   // in the corners against each cliff. Nothing reaches a stair, a cannon's line or the slide.

@@ -1,6 +1,7 @@
 import {tightStaticFrustum} from './works-occlusion.js?v=0.1494.0-dev';
-import {compactSettledTerrain} from './exact-static-index.js?v=0.1597.0-dev';
+import {compactSettledTerrain} from './exact-static-index.js?v=0.1598.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
+import {summitBases} from './park-approach-finishes.js?v=0.1598.0-dev';
 import {cradleBounds,makeBlockedRay} from './cradle-bounds.js?v=0.891.0-dev';
 import {tuckGapEnd} from './wheel-east-rock.js?v=0.1513.0-dev';
 import {carveEastPipe} from './east-pipe-rock.js?v=0.919.0-dev';
@@ -10,7 +11,7 @@ import {staticSpatialBatchSliced,retireSpatialBatch,staticInstanceBatch} from '.
 import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1597.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1598.0-dev';
 
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
@@ -250,6 +251,8 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
     const yieldSlice=async()=>{record();await new Promise(resolve=>setTimeout(resolve,0));sliceStart=performance.now()};
     await yieldSlice();
     frame.updateWorldMatrix(true,true);
+    // Only the first run belongs to Summit. Palm keeps the original kit.
+    const summitKit=summitBases(nodes,stone,steel);
     const blockLookup=await cradleBounds(new Set([...targets,...runs.flatMap(([,cs])=>cs.map(c=>c.hull).filter(Boolean))]),async()=>{if(performance.now()-sliceStart>=4)await yieldSlice()});
     const blockedRay=makeBlockedRay(blockLookup);
     const on=(b,x,z)=>b.contains?b.contains(x,z):Math.abs(b.x-x)<b.w/2&&Math.abs(b.z-z)<b.d/2;
@@ -334,7 +337,8 @@ export function dressSummit(live,frame,runs,d,targets,seatWest,bankPanel){
         if(performance.now()-sliceStart>=6)await yieldSlice();
         const matrices=placements.map(p=>p[n.name]).filter(Boolean);
         if(!matrices.length)continue;
-        const batch=new T.InstancedMesh(n.geometry,n===Plinth?stone:steel,matrices.length);
+        const kit=parent===runs[0][0]?summitKit.get(n):null;
+        const batch=new T.InstancedMesh(kit?.geometry??n.geometry,kit?.material??(n===Plinth?stone:steel),matrices.length);
         batch.name='Summit '+n.name;
         matrices.forEach((m,i)=>batch.setMatrixAt(i,m));
         batch.receiveShadow=true;ready.add(batch);
