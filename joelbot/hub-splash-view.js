@@ -3,7 +3,7 @@ import {tightStaticFrustum} from './works-occlusion.js?v=0.1494.0-dev';
 // wet film. Layout, colliders and the power state live in greybox.js; this
 // module only reads them, and submits no water while the pad is off or far away.
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1611.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1612.0-dev';
 
 const G=9.8,LIVE=20;
 const limit=x=>Math.max(0,Math.min(1,x));

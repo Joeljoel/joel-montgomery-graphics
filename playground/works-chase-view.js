@@ -1,4 +1,4 @@
-import {galleryCamera} from './crawler-gallery.js?v=0.1611.0-dev';
+import {galleryCamera} from './crawler-gallery.js?v=0.1612.0-dev';
 import {loadBreakerBox} from './shared-breaker.js?v=0.1513.0-dev';
 import {outletMotion} from './transfer-current.js?v=0.1514.0-dev';
 // v0.414 Filter Works milestone 2 view: the campaign crawler (the verified chase rig through chaseEffects in
@@ -6,12 +6,12 @@ import {outletMotion} from './transfer-current.js?v=0.1514.0-dev';
 // rail-edge grating, the transfer pipe's OUT end cap, telescoping grab stages, claw scrapes and wet drips.
 // Reads works-chase.js and greybox breach state only; nothing here decides gameplay.
 import {breakerDrop,fitBreaker,breakerGauge,breakerSlice} from './control-kit.js?v=0.1513.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1611.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1612.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1611.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1612.0-dev';
 import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.1611.0-dev';
-import {serviceBay,bayCamera} from './chase-bay.js?v=0.1611.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.1612.0-dev';
+import {serviceBay,bayCamera} from './chase-bay.js?v=0.1612.0-dev';
 import {clearArm,lensRadius} from './camera-boom.js?v=0.1424.0-dev';
 
 // v0.415 finale camera: the demo's five-shot bay camera, solved in the arena pad frame and mapped back.

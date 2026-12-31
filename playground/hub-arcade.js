@@ -1,6 +1,6 @@
 import {serviceHoist,installClub} from './club-room.js?v=0.1517.0-dev&npc=1';
 import * as T from './vendor/three.module.min.js';
-import {group,box,part,bake} from './models.js?v=0.1611.0-dev';
+import {group,box,part,bake} from './models.js?v=0.1612.0-dev';
 
 // The shop display is the shutter. Its bottom rail lifts with the collider.
 // The closed display occludes all of the interior, including the lit floor.

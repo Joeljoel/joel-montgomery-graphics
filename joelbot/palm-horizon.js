@@ -1,6 +1,6 @@
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.1611.0-dev';
+import {group,part} from './models.js?v=0.1612.0-dev';
 
 // Behind the pond's north wall, turn up the west side of the Summit
 // shelf. The low fold passes under the slide and beds its exposed pier.

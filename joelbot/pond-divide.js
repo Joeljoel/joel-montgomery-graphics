@@ -1,4 +1,4 @@
-import {quarry} from './pond-entrance.js?v=0.1513.0-dev';
+import {quarry,pondWork,quarryNormals} from './pond-entrance.js?v=0.1612.0-dev';
 // Battery Pond divide: the long wall behind the raised terrace and its fig, then round the corner to
 // the entrance buttress. The authored sheet had two full-width wavy shelves. Separate fitted sandstone
 // goes in front of it. Scalloped_banks is only read: works-occlusion.js certifies its exact bytes.
@@ -54,14 +54,14 @@ function locate(x,z){
 const near=(x,z,pad)=>x>-112-pad&&x<-90+pad&&z>-86-pad&&z<-65+pad;
 
 // How far out the sheet stands at every sample, and the furthest its shelves reach in each column.
-function survey(sheet){
+async function survey(sheet,work){
   const p=sheet.geometry.attributes.position,I=sheet.geometry.index,face=new Float32Array(W*H).fill(-9),reach=new Float32Array(W).fill(-9),crest=new Float32Array(W);
   // Read the original triangle once, then fit it against each cross
   // section without temporary arrays or repeated BufferAttribute reads.
-  for(let t=0;t<I.count;t+=3){
+  await work.scan(I.count,3,32,'pondDivide survey',t=>{
     const a=I.getX(t),b=I.getX(t+1),c=I.getX(t+2);
     const ax=p.getX(a),az=p.getZ(a),bx=p.getX(b),bz=p.getZ(b),cx=p.getX(c),cz=p.getZ(c);
-    if(!near(ax,az,1)&&!near(bx,bz,1)&&!near(cx,cz,1))continue;
+    if(!near(ax,az,1)&&!near(bx,bz,1)&&!near(cx,cz,1))return;
     const va=(p.getY(a)-Y)/STEP,vb=(p.getY(b)-Y)/STEP,vc=(p.getY(c)-Y)/STEP;
     const j0=Math.max(0,Math.ceil(Math.min(va,vb,vc))),j1=Math.min(H-1,Math.max(va,vb,vc));
     const dy=vb-va,ey=vc-va;
@@ -80,8 +80,9 @@ function survey(sheet){
         if(out<1.6&&out>-3)face[j*W+i]=Math.max(face[j*W+i],out);
       }
     }
-  }
+  });
   for(let i=0;i<W;i++){
+    if(i%16===0&&work.needed())await work('pondDivide survey');
     for(let j=1;j<H;j++)if(face[j*W+i]<-8)face[j*W+i]=face[(j-1)*W+i];
     for(let j=H-2;j>=0;j--)if(face[j*W+i]<-8)face[j*W+i]=face[(j+1)*W+i];
   }
@@ -94,18 +95,18 @@ function survey(sheet){
   return {face,reach,crest};
 }
 // The nearest any reed, vine or cable comes to the sheet; no stone passes it.
-function plantLine(live,face){
+async function plantLine(live,face,work){
   const room=new Float32Array(W*H).fill(9);
   for(const name of ['Canopy_west','Planting_west','Canopy_feed_fig','Canopy_feed_rim','Fixed_line','Feed_line']){
     const p=live.getObjectByName(name)?.geometry?.attributes.position;
-    if(p)for(let v=0;v<p.count;v++){
-      const x=p.getX(v),y=p.getY(v),z=p.getZ(v);if(y<Y||y>33.5||!near(x,z,1))continue;
-      const [s,out]=locate(x,z);if(s<-.6||s>LENGTH+.6)continue;
-      const clear=out-grid(face,s,y);if(clear<.03||clear>2.3)continue;
+    if(p)await work.scan(p.count,1,256,'pondDivide planting',v=>{
+      const x=p.getX(v),y=p.getY(v),z=p.getZ(v);if(y<Y||y>33.5||!near(x,z,1))return;
+      const point=locate(x,z),s=point[0],out=point[1];if(s<-.6||s>LENGTH+.6)return;
+      const clear=out-grid(face,s,y);if(clear<.03||clear>2.3)return;
       const c=s/STEP,r=(y-Y)/STEP;
       for(let j=Math.max(0,Math.ceil(r-2.6));j<=Math.min(H-1,r+2.6);j++)for(let i=Math.max(0,Math.ceil(c-2.6));i<=Math.min(W-1,c+2.6);i++)
         room[j*W+i]=Math.min(room[j*W+i],clear-.05);
-    }
+    });
   }
   return room;
 }
@@ -142,14 +143,18 @@ export function dividePivot(a,pad,origin){
 }
 
 export async function pondDivide(live,slice){
+  const work=pondWork(slice);
   const sheet=live.getObjectByName('Scalloped_banks');if(!sheet)return null;
-  const {stone,mesh,rand}=quarry(),{face,reach,crest}=survey(sheet);await slice("pondDivide survey");const plants=plantLine(live,face);await slice("pondDivide planting");
+  const {stone,meshForFit,rand}=quarry();
+  const {face,reach,crest}=await survey(sheet,work);await work("pondDivide survey");
+  const plants=await plantLine(live,face,work);await work("pondDivide planting");
   for(let i=0;i<37;i++)rand(); // not the south wall's run of sizes
   const top=s=>row(crest,s)-.12+.12*Math.sin(.7*s);
   // Each block beds on the lowest open seat, so joints and beds step and no course runs through.
   const cell=.5,n=Math.floor(LENGTH/cell),seat=Array.from({length:n},(_,i)=>LOW-.5*(Math.floor(i/5)%2));
   let blocks=0;
   for(let guard=0;guard<260;guard++){
+    if(work.needed())await work('pondDivide blocks');
     let i=-1;for(let k=0;k<n;k++)if(seat[k]<top((k+.5)*cell)-.4&&(i<0||seat[k]<seat[i]))i=k;
     if(i<0)break;
     const y=seat[i];let a=i,b=i+1;
@@ -165,13 +170,17 @@ export async function pondDivide(live,slice){
     const out=.35+.85*rand(),back=-.8;
     stone(mid,y-.04,(out+back)/2,0,len*1.13+.1,rise*1.08+.06,out-back,true);blocks++;
   }
-  const o=mesh('Battery Pond · divide sandstone',live),g=o.geometry,p=g.attributes.position,buried=new Uint8Array(p.count),S=new Float32Array(p.count),D=new Float32Array(p.count);
-  await slice("pondDivide blocks");let low=0,most=0;
+  if(work.needed())await work('pondDivide blocks');
+  const o=await meshForFit('Battery Pond · divide sandstone',live,work,'pondDivide mesh'),g=o.geometry,p=g.attributes.position,buried=new Uint8Array(p.count),S=new Float32Array(p.count),D=new Float32Array(p.count);
+  await work("pondDivide blocks");let low=0,most=0;
   // The sheet's shelf edges fall between samples. Seat the stone on the furthest neighbour, so none cuts through.
   const seatFace=new Float32Array(W*H);
-  for(let j=0;j<H;j++)for(let i=0;i<W;i++){let m=-9;for(let v=-1;v<=1;v++)for(let u=-1;u<=1;u++)
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+    if(i===0&&work.needed())await work('pondDivide fitting');
+    let m=-9;for(let v=-1;v<=1;v++)for(let u=-1;u<=1;u++)
     m=Math.max(m,face[Math.max(0,Math.min(H-1,j+v))*W+Math.max(0,Math.min(W-1,i+u))]);seatFace[j*W+i]=Math.min(m,face[j*W+i]+.3)}
   for(let v=0;v<p.count;v++){
+    if(v%256===0&&work.needed())await work('pondDivide fitting');
     const s=p.getX(v),y=p.getY(v),out=p.getZ(v),f=grid(face,s,y),high=smooth((y-23.9)/2.2)*smooth((s+.6)/2.6)*mix(.45,1,smooth((LENGTH-s)/2.2));
     // Almost flush where a swimmer can touch it; full relief only overhead, past the old shelves.
     const room=mix(.13,.95,high),base=Math.max(grid(seatFace,s,y)-f,high*(row(reach,s)-f)),cap=Math.max(.05,grid(plants,s,y));
@@ -184,13 +193,13 @@ export async function pondDivide(live,slice){
     const nx=mix(NX[i],NX[i+1],t),nz=mix(NZ[i],NZ[i+1],t);
     p.setXYZ(v,mix(PX[i],PX[i+1],t)+nx*(f+d)+nz*over,y,mix(PZ[i],PZ[i+1],t)+nz*(f+d)-nx*over);
   }
-  await slice("pondDivide fitting");const keep=[],frontGrid=Float32Array.from(face);
+  await work("pondDivide fitting");const keep=[],frontGrid=Float32Array.from(face);
   // Every triangle of the same sample density uses exactly the same
   // barycentric weights in exactly the same order. Reuse them and load
   // triangle endpoints once, retaining the grid's Float32 max writes.
-  const weights=[];let batchAt=performance.now();
+  const weights=[];
   for(let t=0;t<g.index.count;t+=3){
-    if(t%1536===0&&performance.now()-batchAt>=5){await slice("pondDivide raster");batchAt=performance.now();}
+    if(t%192===0&&work.needed())await work("pondDivide raster");
     const a=g.index.getX(t),b=g.index.getX(t+1),c=g.index.getX(t+2);if(buried[a]&&buried[b]&&buried[c])continue;
     keep.push(a,b,c);
     const sa=S[a],sb=S[b],sc=S[c],ya=p.getY(a),yb=p.getY(b),yc=p.getY(c),da=D[a],db=D[b],dc=D[c];
@@ -208,7 +217,9 @@ export async function pondDivide(live,slice){
       if(i>=0&&i<W&&j>=0&&j<H)frontGrid[j*W+i]=Math.max(frontGrid[j*W+i],d);
     }
   }
-  await slice("pondDivide raster final");g.setIndex(keep);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+  await work("pondDivide raster final");g.setIndex(keep);await quarryNormals(g,work,'pondDivide normals');
+  if(work.needed())await work('pondDivide normals');
+  g.computeBoundingBox();g.computeBoundingSphere();
   o.castShadow=false;
   o.userData.pondDivide={blocks,triangles:keep.length/3,length:LENGTH,low,most,crest:[Math.min(...crest),Math.max(...crest)],reach:[Math.min(...reach),Math.max(...reach)]};
   front=frontGrid;return o;

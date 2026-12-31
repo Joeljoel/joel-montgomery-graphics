@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1611.0-dev';
+import {part} from './models.js?v=0.1612.0-dev';
 
 // Run the same cut across every step. Ease the exposed lip into a short
 // return below the safety strip, with square backs against the risers.

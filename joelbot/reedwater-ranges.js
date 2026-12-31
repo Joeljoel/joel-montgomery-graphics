@@ -16,7 +16,7 @@ const rigid=Symbol.for('joelbot.occlusionRigid');
 const boundedView=(v,i)=>Math.abs(v)<=(i<12?2:1024);
 const boundedProjection=v=>Math.abs(v)<=8;
 
-export function reedwaterRanges(o){
+function* reedwaterRangeSteps(o){
   const count=counts.get(o.name),g=o.geometry,m=o.material;
   if(!count||o.constructor!==T.Mesh||o.onBeforeRender!==T.Object3D.prototype.onBeforeRender||
      o.onAfterRender!==T.Object3D.prototype.onAfterRender||g?.index?.count!==count||
@@ -44,7 +44,11 @@ export function reedwaterRanges(o){
       box.expandByPoint(point.set(x-z,y,x+z));
     }
     boxes.push(box);
+    if((boxes.length&7)===0)yield;
   }
+  // The whole mesh remains visible until the exact range is ready.
+  if(!valid()||o.onBeforeRender!==T.Object3D.prototype.onBeforeRender||
+     o.onAfterRender!==T.Object3D.prototype.onAfterRender)return;
 
   // Three r160 calls the object hook before computing modelViewMatrix.
   // Use this draw's exact matrices, including any menu crop. Test only
@@ -75,4 +79,11 @@ export function reedwaterRanges(o){
     if(trimmed){g.setDrawRange(0,Infinity);trimmed=false}
   }
   o.onAfterRender=restore;
+}
+
+// Identical bound construction and hook order; the sliced installer does
+// not expose any partial bounds to the renderer.
+export function reedwaterRanges(o){for(const _ of reedwaterRangeSteps(o)){} }
+export async function reedwaterRangesSliced(o,slice){
+  for(const _ of reedwaterRangeSteps(o))if(slice.needed())await slice("range bounds");
 }

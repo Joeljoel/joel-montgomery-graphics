@@ -3,7 +3,7 @@ import {groundIndex} from './plant-ground-index.js?v=0.888.0-dev';
 import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {paint} from './models.js?v=0.1611.0-dev';
+import {paint} from './models.js?v=0.1612.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 
 // Battery Pond entrance. The deck edge, divider path and divider crest come from
@@ -71,12 +71,68 @@ export function quarry(){
     g.setAttribute('position',new T.Float32BufferAttribute(P,3));
     g.setAttribute('color',new T.Float32BufferAttribute(C,3));
     g.setIndex(I);g.computeVertexNormals();
+    return finish(g,name,parent);
+  }
+  // Private walls only. Their fitted positions or clipped indices would
+  // invalidate the original normals. Reserve the slot in attribute order;
+  // stoneSkin uses zero softening here, so it does not read those normals.
+  async function meshForFit(name,parent,work,phase){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(P,3));
+    if(work.needed())await work(phase);
+    g.setAttribute('color',new T.Float32BufferAttribute(C,3));
+    if(work.needed())await work(phase);
+    g.setIndex(I);
+    g.setAttribute('normal',new T.BufferAttribute(new Float32Array(P.length),3));
+    if(work.needed())await work(phase);
+    return finish(g,name,parent);
+  }
+  function finish(g,name,parent){
     const o=new T.Mesh(g,new T.MeshPhongMaterial({vertexColors:true,shininess:4,specular:0x111111}));
     stoneSkin(o,ROCK.natural,name,undefined,0,true);
     o.name=name;o.castShadow=o.receiveShadow=true;parent.add(o);
     return o;
   }
-  return {stone,mesh,rand};
+  return {stone,mesh,meshForFit,rand};
+}
+
+// Share one deadline across the phases of each private wall. Only slice()
+// posts a task; checking a batch never queues a microtask on the fast path.
+export function pondWork(slice){
+  let start=performance.now();
+  const work=async name=>{await slice(name);start=performance.now()};
+  work.needed=()=>performance.now()-start>=2;
+  // Keep the hot per-item arithmetic synchronous, including early rejects.
+  work.scan=async(count,stride,batch,name,visit)=>{
+    for(let i=0;i<count;){
+      if(work.needed())await work(name);
+      const end=Math.min(i+stride*batch,count);
+      for(;i<end;i+=stride)visit(i);
+    }
+  };
+  return work;
+}
+
+// Indexed Float32 quarry meshes only. Match r160's (C-B) x (A-B),
+// Float32 stores after each face, then reciprocal-length multiplication.
+// The normal buffer is fresh and zero-filled. Each stone owns its vertices.
+export async function quarryNormals(g,work,name){
+  const p=g.attributes.position.array,I=g.index.array;
+  const normal=g.attributes.normal,n=normal.array;
+  await work.scan(I.length,3,256,name,t=>{
+    const a=3*I[t],b=3*I[t+1],c=3*I[t+2];
+    const x=p[c]-p[b],y=p[c+1]-p[b+1],z=p[c+2]-p[b+2];
+    const u=p[a]-p[b],v=p[a+1]-p[b+1],w=p[a+2]-p[b+2];
+    const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u;
+    n[a]+=nx;n[a+1]+=ny;n[a+2]+=nz;
+    n[b]+=nx;n[b+1]+=ny;n[b+2]+=nz;
+    n[c]+=nx;n[c+1]+=ny;n[c+2]+=nz;
+  });
+  await work.scan(n.length,3,512,name,i=>{
+    const x=n[i],y=n[i+1],z=n[i+2],inv=1/(Math.sqrt(x*x+y*y+z*z)||1);
+    n[i]=x*inv;n[i+1]=y*inv;n[i+2]=z*inv;
+  });
+  normal.needsUpdate=true;
 }
 
 // Walks the shared path by arc length.

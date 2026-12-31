@@ -1,4 +1,4 @@
-import {quarry} from './pond-entrance.js?v=0.1513.0-dev';
+import {quarry,pondWork,quarryNormals} from './pond-entrance.js?v=0.1612.0-dev';
 // Battery Pond north bank. The authored Scalloped_banks face is one smooth sheet with a full-width
 // wavy shelf. Set separate bedded blocks into that sheet: they lap one another, step back towards the
 // crown and break the bed lines. Art only; the pond's collision and the authored GLB are unchanged.
@@ -56,7 +56,7 @@ const TURN=[[-52.30,-112.91],[-50.94,-112.96],[-49.55,-113],[-48.19,-112.98],[-4
   [-39.88,-101.55],[-39.81,-100.26],[-39.88,-98.94]];
 // One quarry block has eight rings and two cap centres.
 const blockSize=(l,d)=>8*Math.max(16,Math.min(34,2*Math.round((l+d)/.56)))+2;
-function turnBlocks(stone){
+async function turnBlocks(stone,work){
   let count=0;
   // Start, end, foot, rise and setback. The low feet step over the reeds.
   // Thicker beds straddle the shelf, thinning into the existing east face.
@@ -70,6 +70,7 @@ function turnBlocks(stone){
     [.9,4.4,27.16,1.78,.21],[3.6,6.5,27.99,1.13,.08],[6,10.1,27.71,1.57,.04],
     [9.6,12.8,27.49,1.17,.18],[12.2,16.6,27.85,.56,.48],[2.8,7.7,28.86,.84,.26]
   ]){
+    if(work.needed())await work("north turn blocks");
     const d=y>26?1.8:1.32;
     stone((a+b)/2,y,-d/2-back,0,b-a,h,d,true);
     count+=blockSize(b-a,d);
@@ -112,7 +113,7 @@ async function spineBlocks(stone,rand,work){
     y+=rise;
   }
   // Append last so the seeded cuts and colours of every earlier stone stay fixed.
-  return {vertices:vertices+turnBlocks(stone),over};
+  return {vertices:vertices+await turnBlocks(stone,work),over};
 }
 // How far the rock may stand out before it would swallow a vine that hangs against the sheet.
 async function vineRoom(live,work){
@@ -120,7 +121,7 @@ async function vineRoom(live,work){
   for(const name of ['Canopy_east','Planting_east']){
     const p=live.getObjectByName?.(name)?.geometry.attributes.position;
     if(p)for(let i=0;i<p.count;i++){
-      if(i%2048===0&&work.needed())await work("north vines");
+      if(i%512===0&&work.needed())await work("north vines");
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
       if(x>-84||x<-88.5||y<Y||y>34||z<Z||z>-89.5)continue;
       const clear=x+80-sheetAt(y,z);
@@ -138,10 +139,10 @@ async function vineRoom(live,work){
   };
 }
 async function fitSpine(g,{vertices,over},vines,work){
-  const p=g.attributes.position,first=p.count-vertices,ids=[],buried=new Uint8Array(p.count);
+  const p=g.attributes.position,first=p.count-vertices,buried=new Uint8Array(p.count);
   let v=first;
   for(const [n,arch] of over)for(const end=v+n;v<end;v++){
-    if(v%1024===0&&work.needed())await work("north fitting");
+    if(v%256===0&&work.needed())await work("north fitting");
     const x=p.getX(v);let y=p.getY(v),z=p.getZ(v);
     buried[v]=x<-.12;
     if(y<ARCH.top&&z>ARCH.z0&&z<ARCH.z1){
@@ -157,7 +158,7 @@ async function fitSpine(g,{vertices,over},vines,work){
   // Bend the remaining stones along the return. Keep the closed sheet and
   // its lip intact, with the rounded fronts set back inside the bank.
   for(;v<p.count;v++){
-    if(v%1024===0&&work.needed())await work("north return");
+    if(v%256===0&&work.needed())await work("north return");
     const s=p.getX(v)/1.3,i=Math.floor(s),t=s-i,a=TURN[i],b=TURN[i+1];
     const prev=TURN[i-1]||a,next=TURN[i+2]||b;
     const dx=mix(b[0]-prev[0],next[0]-a[0],t),dz=mix(b[1]-prev[1],next[1]-a[1],t);
@@ -167,24 +168,17 @@ async function fitSpine(g,{vertices,over},vines,work){
     buried[v]=inset>back;
     p.setXYZ(v,mix(a[0],b[0],t)+dz*r,y,mix(a[1],b[1],t)-dx*r);
   }
-  for(let t=0;t<g.index.count;t++){if(t%3072===0&&work.needed())await work("north indices");if(g.index.getX(t)>=first)ids.push(g.index.getX(t))}
-  // Only the new blocks need new normals; the north bank keeps its own.
-  // Only positions are read by computeVertexNormals; keep the original
-  // immutable position attribute and allocate a scratch normal/index only.
-  // No copying the large colour, position and index buffers just for the fit.
-  const fit=new g.constructor();fit.setAttribute('position',p);fit.setIndex(ids);fit.computeVertexNormals();
-  const a=fit.attributes.normal,n=g.attributes.normal;
-  for(let i=first;i<p.count;i++)n.setXYZ(i,a.getX(i),a.getY(i),a.getZ(i));
-  if(work.needed())await work('north fitted normals');
-  fit.deleteAttribute('position');fit.dispose();g.boundingBox=g.boundingSphere=null;
-  return {first,sunk:q=>q.every(i=>buried[i])};
+  // No triangle joins two quarry blocks. The untouched bank prefix and
+  // fitted suffix can share one pre-clip normal pass on the original index.
+  await quarryNormals(g,work,'north fitted normals');
+  return {first,sunk:(a,b,c)=>buried[a]&&buried[b]&&buried[c]};
 }
 
 export async function pondBank(live,slice){
-  let budget=performance.now();const work=async name=>{await slice(name);budget=performance.now()};work.needed=()=>performance.now()-budget>=5;
+  const work=pondWork(slice);
   const sheet=live.getObjectByName?.('Scalloped_banks');
-  if(sheet)for(let i=0,count=sheet.geometry.attributes.position.count;i<count;i+=2048){recess(sheet,i,i+2048);if(work.needed())await work("north sheet recess")}
-  const {stone,mesh,rand}=quarry();
+  if(sheet)for(let i=0,count=sheet.geometry.attributes.position.count;i<count;i+=1024){recess(sheet,i,i+1024);if(work.needed())await work("north sheet recess")}
+  const {stone,meshForFit,rand}=quarry();
   // Slow swells, so the face has bays and noses instead of one plane.
   const swell=x=>.24*Math.sin(.43*x+.8)+.13*Math.sin(1.07*x-.6);
   const crest=x=>30.95+.5*Math.sin(.37*x+1.2)+.28*Math.sin(.93*x);
@@ -209,17 +203,18 @@ export async function pondBank(live,slice){
     y+=rise;
   }
   const spine=await spineBlocks(stone,rand,work);if(work.needed())await work("north spine blocks");
-  const bank=mesh('Battery Pond · north bank sandstone',live),g=bank.geometry,p=g.attributes.position,keep=[];if(work.needed())await work('north mesh');
+  const bank=await meshForFit('Battery Pond · north bank sandstone',live,work,'north mesh'),g=bank.geometry,p=g.attributes.position,keep=[];if(work.needed())await work('north mesh');
   const vines=await vineRoom(live,work),{first,sunk}=await fitSpine(g,spine,vines,work);
   // Faces in or behind the authored sheet are dropped; that sheet stays closed behind every joint.
   const ix=g.index;
   for(let t=0;t<ix.count;t+=3){
-    if(t%3072===0&&work.needed())await work("north triangles");
+    if(t%1536===0&&work.needed())await work("north triangles");
     const a=ix.getX(t),b=ix.getX(t+1),c=ix.getX(t+2);
     if(a<first){
       if(!(((0+p.getZ(a))+p.getZ(b)+p.getZ(c))/3<-113.55&&p.getY(a)<29.7&&p.getY(b)<29.7&&p.getY(c)<29.7))keep.push(a,b,c);
-    }else if(!sunk([a,b,c]))keep.push(a,b,c);
+    }else if(!sunk(a,b,c))keep.push(a,b,c);
   }
+  if(work.needed())await work("north triangles");
   g.setIndex(keep);
   bank.userData.spineFirst=first;
   // The authored spine casts no shadow on the water, so neither do its new blocks.

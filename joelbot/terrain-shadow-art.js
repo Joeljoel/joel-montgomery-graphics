@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import {sunDirection} from './lighting.js';
-import {sceneryShadows} from './scenery-shadows.js?v=0.1611.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1612.0-dev';
 
-import * as lod from './frontage-lod.js?v=0.1611.0-dev';
+import * as lod from './frontage-lod.js?v=0.1612.0-dev';
 
 // Bake once per settled surface, before spatial partition. Keep shared
 // vertices identical even where a triangle spans multiple terrain cells.
@@ -191,7 +191,7 @@ export function rockShadows(owner,park,meshes,family,socket){
   return root;
 }
 
-export function reedwaterCrownShadows(root){
+function* reedwaterCrownShadowSteps(root){
   const shade=sceneryShadows(root),inverse=new T.Matrix4(),matrix=new T.Matrix4();
   const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),center=new T.Vector3();
   root.updateWorldMatrix(true,true);
@@ -204,6 +204,7 @@ export function reedwaterCrownShadows(root){
     matrix.multiplyMatrices(inverse,mesh.matrixWorld);
     const vertex=(v,i)=>v.fromBufferAttribute(p,index?index.getX(i):i).applyMatrix4(matrix);
     for(let i=0,n=index?.count??p.count;i+2<n;i+=3){
+      if(i&&i%1536===0)yield;
       vertex(a,i);vertex(b,i+1);vertex(c,i+2);
       const area=Math.abs((b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z))*.5;
       if(area<.001)continue;
@@ -224,4 +225,13 @@ export function reedwaterCrownShadows(root){
     }
   }
   if(lobes)return shade.build();
+}
+
+// Keep the synchronous path for deterministic source comparisons. The
+// Reedwater installer yields between complete chunks before atomic commit.
+export function reedwaterCrownShadows(root){
+  const steps=reedwaterCrownShadowSteps(root);let next;do{next=steps.next()}while(!next.done);return next.value;
+}
+export async function reedwaterCrownShadowsSliced(root,slice){
+  const steps=reedwaterCrownShadowSteps(root);let next;do{next=steps.next();if(!next.done&&slice.needed())await slice("crown shadow scan")}while(!next.done);return next.value;
 }

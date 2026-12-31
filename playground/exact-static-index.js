@@ -247,25 +247,52 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
 // original ascending order; keep index order, stored attributes and bounds.
 // Run before either mesh is published/rendered or its planting survey begins.
 export function compactClippedStone(mesh,expected,minRemoved=5000){
+  const steps=compactClippedStoneSteps(mesh,expected,minRemoved);
+  let step;do{step=steps.next()}while(!step.done);
+  return step.value;
+}
+
+// Only privately staged meshes may pause. Publish the new buffers together.
+export function* compactClippedStoneSteps(mesh,expected,minRemoved=5000){
   const g=mesh?.geometry,p=g?.attributes.position,ix=g?.index,attrs=g&&Object.entries(g.attributes);
   if(!g||!p||p.count!==expected||!ix||ix.count%3||ix.isInterleavedBufferAttribute||
      g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity||Object.keys(g.morphAttributes).length||
      attrs.some(([,a])=>a.isInterleavedBufferAttribute||a.count!==p.count||![1,4].includes(a.array.BYTES_PER_ELEMENT)))return false;
   const N=p.count,used=new Uint8Array(N),map=new Int32Array(N);map.fill(-1);
-  for(const v of ix.array){if(v>=N)return false;used[v]=1}
+  for(let start=0;start<ix.count;start+=2048){
+    yield;
+    for(let i=start,end=Math.min(start+2048,ix.count);i<end;i++){
+      const v=ix.array[i];if(v>=N)return false;used[v]=1;
+    }
+  }
   let count=0,spine=0;const first=mesh.userData.spineFirst;
-  for(let i=0;i<N;i++)if(used[i]){map[i]=count++;if(Number.isInteger(first)&&i<first)spine++}
+  for(let start=0;start<N;start+=1024){
+    yield;
+    for(let i=start,end=Math.min(start+1024,N);i<end;i++)if(used[i]){
+      map[i]=count++;if(Number.isInteger(first)&&i<first)spine++;
+    }
+  }
   if(count===N||count===0||count>65536||N-count<minRemoved)return false;
   // Keep the prior broad-phase envelopes even when unused extremes disappear.
-  if(!g.boundingBox)g.computeBoundingBox();if(!g.boundingSphere)g.computeBoundingSphere();
+  if(!g.boundingBox){yield;g.computeBoundingBox()}
+  if(!g.boundingSphere){yield;g.computeBoundingSphere()}
   const next=[];
   for(const [key,a] of attrs){
     const copy=new a.array.constructor(count*a.itemSize),Raw=a.array.BYTES_PER_ELEMENT===4?Uint32Array:Uint8Array;
     const src=new Raw(a.array.buffer,a.array.byteOffset,a.array.length),dst=new Raw(copy.buffer),stride=a.itemSize;
-    for(let i=0;i<N;i++)if(used[i]){const from=i*stride,to=map[i]*stride;for(let j=0;j<stride;j++)dst[to+j]=src[from+j]}
+    for(let start=0;start<N;start+=1024){
+      yield;
+      for(let i=start,end=Math.min(start+1024,N);i<end;i++)if(used[i]){
+        const from=i*stride,to=map[i]*stride;for(let j=0;j<stride;j++)dst[to+j]=src[from+j];
+      }
+    }
     const attr=new T.BufferAttribute(copy,stride,a.normalized);attr.name=a.name;attr.usage=a.usage;attr.gpuType=a.gpuType;next.push([key,attr]);
   }
-  const ids=new Uint16Array(ix.count);for(let i=0;i<ids.length;i++)ids[i]=map[ix.array[i]];
+  const ids=new Uint16Array(ix.count);
+  for(let start=0;start<ids.length;start+=2048){
+    yield;
+    for(let i=start,end=Math.min(start+2048,ids.length);i<end;i++)ids[i]=map[ix.array[i]];
+  }
   for(const [key,a] of next)g.setAttribute(key,a);
   g.setIndex(new T.BufferAttribute(ids,1));if(Number.isInteger(first))mesh.userData.spineFirst=spine;
   return true;

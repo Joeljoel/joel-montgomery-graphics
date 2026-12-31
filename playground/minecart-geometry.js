@@ -1089,7 +1089,7 @@ function scenery(R,line,b,s){
   }
   // Mill villages above the plunge. Windows follow the bend and give
   // the far face a common scale with the lookout platforms.
-  if([240,576,696,1080,1272,1560,2160].includes(mark)){
+  if([240,696,1080,1272,1560,2160].includes(mark)){
     const side=mark===1080?1:-1;
     for(const z of [-6,0,6]){
       const h=3.8+2.1*cos(z*.64+mark),x=side*22;
@@ -1134,7 +1134,8 @@ function scenery(R,line,b,s){
     for(const x of [-24,-12,12,24]){
       beam(oak,p(x,y-.65),p(x,-32),.81);
       for(const side of [-1,1])beam(wood,p(x,y-6),p(x+side*5,y-.72),.42);
-      lamp(p(x,y+.5),1.46);
+      if(s===336&&abs(x)===24)shop(b,p).light(x,y+.5,0,1.46,true);
+      else lamp(p(x,y+.5),1.46);
     }
     // Cross-bracing in the outer bays only. The middle bay is the ride's.
     for(const [a,c] of [[-24,-12],[12,24]]){
@@ -1184,13 +1185,14 @@ function shop(b,p){
   }
   // Behind the hero lamps use a simple brass lantern with a
   // baked pool in the same sector. No point lights or transparency.
-  function light(x,y,z,k=1){
+  function light(x,y,z,k=1,collar=false){
     const q=p(x,y,z);
     b.lamps.push({...q,k});
     if(b.dry)return;
     const at=(i,r,h)=>p(x+r*k*cos(i*PI/3),y+h*k,z+r*k*sin(i*PI/3));
     for(let i=0;i<6;i++){
       b.quad(0xffd176,at(i,.174,-.24),at(i+1,.174,-.24),at(i+1,.174,.19),at(i,.174,.19),true);
+      if(collar)b.quad(0xac7046,at(i,.174,.19),at(i+1,.174,.19),at(i+1,.25,.19),at(i,.25,.19),false,{kind:IRON});
       const top=at(0,0,.38);
       b.quad(iron,at(i,.25,.19),at(i+1,.25,.19),top,top);
     }
@@ -1320,7 +1322,8 @@ function launchGallery(R,line,b,e){
     const first=s===341,X=first?11:13,Y=first?1.22:-1.46;
     gangway(b,p(rear-.1,0,z),p(X+.12,Y,z),2.33,1);
     floor(X,X+6,-3,8,15,Y);
-    for(const d of [-2.68,2.52,7.68])bent(X,X+6,d,Y);
+    // At the winze only the projecting ladder end needs a deep bent.
+    for(const d of first?[-2.68]:[-2.68,2.52,7.68])bent(X,X+6,d,Y);
     fence(X+.15,-3,3.25,3,Y);
     const q=(x=0,y=0,d=0)=>p(x,Y+y,d),tools=shop(b,q);
     if(first){
@@ -1420,6 +1423,7 @@ function yard(R,line,b,site){
   const door=crusher?6:-7,far=high?10:8.8;
   for(const d of [a+1,end-1,door])light(1.43,d===door?2.56:1.48,d,1.24);
   if(!shedOnly)light(3.82,4.5,z-.56,1.44);
+  if(crusher)breaker(b,p);
   if(b.dry)return;
   // Continuous parallel goods line with its own stops, sleepers and
   // loading apron. Rust crown stays distinct from cyan transfer steel.
@@ -1474,22 +1478,13 @@ function yard(R,line,b,site){
   if(crusher){
     for(const d of [4,7.94]){
       oreBox(b,(x,y,u)=>p(x+4.4,y,d+u),2.48,2.77,1.92);
-      bar(wood,4.92,2.72,d,12,6.42,d,1.72,.19);
-      for(const v of [-1,1]){
-        bar(oak,4.92,2.96,d+v*.86,12,6.66,d+v*.86,.16,.62);
-        post(8.31,d+v*.86,0,4.67,.3);
-      }
     }
-    // Upper ore house straddles the mouths of both feed chutes.
-    const upper=shop(b,(x,y,d)=>p(x,y+6.52,d));
-    upper.floor(11.4,16,2.2,9.8,10);
-    for(const d of [2.46,9.55])upper.bent(11.4,16,d);
-    upper.shed(12.4,2.58,9.47,4.45);
-    gangway(b,p(8,0,-7.25),p(12.41,6.52,2.45),2,1);
   }else{
     shed(4.8,shedOnly?-10.4:-10.6,shedOnly?4.6:-2.35,high?5.8:4.41);
-    for(let i=0;i<3;i++)crate(3.85,-9.83+i*1.16,0,1.04);
-    crate(3.85,-9.17,1.04,.84);
+    if(!high){
+      for(let i=0;i<3;i++)crate(3.85,-9.83+i*1.16,0,1.04);
+      crate(3.85,-9.17,1.04,.84);
+    }
     barrel(4.04,-5.22);barrel(3.85,-4.27,.84);
     if(shedOnly){
       for(const d of [6.5,9.34])oreBox(b,(x,y,u)=>p(x+4,y,d+u),2.6,2.71,1.64);
@@ -1499,8 +1494,10 @@ function yard(R,line,b,site){
       post(8,8.5,0,4.94,.4);
     }
   }
-  const exit=crusher?-9:high?-.32:8;
-  gangway(b,p(far-.1,0,exit),p(32,crusher?4:-3,exit),2.42,2);
+  if(!high){
+    const exit=crusher?-10.49:8;
+    gangway(b,p(crusher?10.66:far-.1,0,exit),p(32,crusher?4:-3,exit),2.42,2);
+  }
   if(kind==='tipple'){
     // Upper arrival of the wall-to-wall line at 168. A ladder and
     // landing alongside its left pier lead down to the lower sidings.
@@ -1634,13 +1631,307 @@ function windingHouse(b,p,z,y,r,reach,rise){
   light(1,y+r+.16,z-1.2,1.17);
 }
 
+// Work sites use a level survey chord. +x goes into the right wall, +z
+// away from the arriving train. Cut the bench on that chord too, so the
+// timber caps have a level seat even where the valley floor dives away.
+function bench(b,p,outline,top,seed){
+  if(b.dry)return;
+  const x=outline.reduce((a,q)=>a+q[0],0)/outline.length;
+  const z=outline.reduce((a,q)=>a+q[1],0)/outline.length;
+  let prev;
+  // Weathered beds dip toward the pit. Keep the uppermost cut flat.
+  for(const [h,spread,shade,color] of [
+    [-56,1.5,.36,0x54353d],[-10,1.8,.52,0x694347],[-7.6,.7,.94,0x734943],
+    [-7.28,.28,.57,0x603944],[-6.93,.25,.39,0x553338],[-6.72,1.3,.85,0x844936],
+    [-5.82,1.24,1.08,0x9c6148],[-5.37,.12,.73,0x7c4944],[-2.2,-.12,.86,0x845044],
+    [-1.8,-.46,.58,0x60363d],[-1.52,.44,.44,0x693733],[-.42,.52,1,0x985d48],[0,0,.88,0xad7554]
+  ]){
+    const row=outline.map(([u,d],i)=>{
+      const r=hypot(u-x,d-z),t=min(1,-h*.54);
+      const w=(spread+t*(hash(seed,i,h*10)-.5)*.75)/r;
+      return p(u+(u-x)*w,top+h+t*((u-x)*.066+.32*sin(d*.95+seed)),d+(d-z)*w);
+    });
+    if(prev)for(let i=0;i<row.length;i++){
+      const j=(i+1)%row.length;
+      b.quad(color,prev[i],prev[j],row[j],row[i],false,{kind:ROCK,shade:shade*(.82+.25*hash(seed,i,h))});
+    }
+    prev=row;
+  }
+  const center=p(x,top,z);
+  for(let i=0;i<prev.length;i++)b.quad(0x70443b,prev[i],prev[(i+1)%prev.length],center,center);
+}
+
+// Turn a profile around local Z. Share radial normals around the barrel,
+// splitting at changes of slope for the rolled lips and bearing faces.
+function turned(b,p,profile,n=16){
+  if(b.dry)return;
+  const out=b.layers[0],origin=p(0,0,0);
+  for(let j=1;j<profile.length;j++){
+    const [z,r]=profile[j-1],[Z,R,c]=profile[j];
+    const L=hypot(Z-z,R-r),u=(Z-z)/L,w=(r-R)/L;
+    const start=out.c.length;
+    for(let i=0;i<n;i++){
+      const x=cos(2*PI*i/n),y=sin(2*PI*i/n),a=p(u*x,u*y,w);
+      const normal=[a.x-origin.x,a.y-origin.y,a.z-origin.z];
+      push(out,p(x*r,y*r,z),c,normal,1,0,0,IRON);
+      push(out,p(x*R,y*R,Z),c,normal,1,0,0,IRON);
+      const k=start+i*2,t=start+((i+1)%n)*2;
+      out.i.push(k,k+1,t,k+1,t+1,t);
+    }
+  }
+}
+
+// Cast wheel with flanged rope groove, spoke sockets and a through axle.
+function bullWheel(b,p,x,y,z,r){
+  const q=(u,h,d)=>p(x+u,y+h,z+d),rim=r*.92;
+  turned(b,q,[[-.23,r*.74],[-.23,r,0xb87844],[-.1,r,iron],[-.1,rim,iron],
+    [.1,rim,ink],[.1,r,iron],[.23,r,iron],[.23,r*.74,0x905739],[-.23,r*.74,iron]],20);
+  turned(b,q,[[-.46,.12],[-.46,r*.23,0xad6b36],[.46,r*.23,iron],[.46,.12,iron]],10);
+  const {bar}=shop(b,q);
+  bar(steel,0,0,-.94,0,0,.94,.25);
+  for(let i=0;i<4;i++){
+    const u=r*.79*cos(i*PI/4),h=r*.79*sin(i*PI/4);
+    bar(wood,-u,-h,0,u,h,0,.21,.115*r);
+  }
+}
+
+// Dispatch winze. The old ladder descends alongside a loaded kibble.
+// Its two hoisting lines fit the rim and terminate at the end wall.
+function winze(b,p){
+  const {bar,post,light}=shop(b,p);
+  light(10.9,2.4,-3.6,1.47,true);
+  light(9.76,-5.13,-2.74,1.22,true);
+  if(b.dry)return;
+  bench(b,p,[[6.9,-.52],[10.8,-1.04],[15.5,-.79],[19,-1.2],[23,-3.7],[28,9],[12,9.6],[7.24,6.5]],.28,341);
+  // Low launch apron and stone shoulders beneath the outer bearers.
+  bench(b,p,[[3.67,-.48],[4.41,-.92],[6.24,-.8],[7,4.54],[5.7,6.36],[3.81,5.7]],-1.12,344);
+  for(const z of [-.99,6.28])bar(oak,3.42,-.92,z,6.1,-.92,z,.63,.5);
+  for(const z of [2.52,7.68])bar(dark,10.4,.45,z,17.7,.45,z,.62,.44);
+  const x=8.4,y=2.13,z=-3.48,r=1.39;
+  bullWheel(b,p,x,y,z,r);
+  for(const d of [z-.63,z+.63]){
+    bar(oak,x,y,d,10.92,-2.7,-.12,.46);
+    bar(wood,x,y,d,13.8,y,d,.32);
+    post(x,d,y-.32,y+.31,.57,iron);
+    bar(iron,13.8,y,d,13.8,3.69,-2.6,.28);
+  }
+  bar(iron,10.74,-2.37,-1.76,10.74,-2.37,.68,.73,.57);
+  bar(iron,10.74,-2.37,-1.55,10.74,-.27,-1.55,.32);
+  bar(dark,x,y+r*.92,z,14.8,y+r*.92,z,.091);
+  bar(iron,14.8,y+r*.92,z,14.8,y+r*.92,-2.58,.54);
+  const rope=x-r*.92;
+  post(rope,z,-3.8,y,.09,iron);
+  for(const v of [-1,1])bar(iron,rope,-3.8,z,rope+.97*v,-5.25,z,.077);
+  oreBox(b,(u,h,d)=>p(rope+u,-6.6+h,z+d),2,1.87,1.39);
+  // Lamp brackets, ladder ties and weather hood on the drum room.
+  bar(iron,10.9,2.83,-3.6,10.9,2.83,-1,.16);
+  post(10.9,-1,.18,2.86,.32);
+  bar(iron,9.76,-4.68,-2.74,9.76,-4.68,0,.16);
+  for(const h of [-3,-8,-12])bar(iron,12,h,-3.2,12,h,.12,.19);
+  bar(iron,13.25,5.56,-3.31,17.04,6.44,-3.31,1.44,.18);
+  b.quad(0xffb960,p(13.72,4.26,-2.78),p(16.49,4.26,-2.78),p(16.49,5.22,-2.78),p(13.72,5.22,-2.78),true);
+  for(const u of [13.6,15.07,16.61])post(u,-2.82,1.18,5.5,.18);
+}
+
+// Two discharge gates on one raised screen floor. The long roof slopes
+// down to the track, leaving a high band of north lights at the ridge.
+function breaker(b,p){
+  const {bar,post,floor,light,fence}=shop(b,p);
+  light(7.04,4.42,1.78,1.56,true);
+  light(9.21,8.63,1.12,1.4,true);
+  light(8.26,1.63,-9.94,1.2,true);
+  if(b.dry)return;
+  bench(b,p,[[10.13,.12],[11.81,-2.15],[17,-3.46],[22,1],[20.7,11.17],[15.6,14.8],[9.58,11.4],[9.49,7.31]],5.61,586);
+  floor(8.6,17,.04,2.18,4,6.52);
+  floor(10.4,17,2.18,11.33,12,6.52);
+  for(const z of [.45,5.94,10.94]){
+    bar(oak,8.46,5.78,z,17.2,5.78,z,.5,.43);
+    bar(wood,8.85,5.74,z,10.66,3.21,z,.38);
+  }
+  // Direct flight from the rail deck to the front landing. No posts
+  // across the exit. Half-risers at the top and bottom ease the turn.
+  floor(8.8,10.7,-11,-9.85,3);
+  for(const u of [9.04,10.44])post(u,-10.47,-48,-.39,.36);
+  gangway(b,p(9.57,0,-9.94),p(9.57,6.52,.16),1.97,2);
+  post(8.26,-9.94,-.48,1.3,.22);
+  fence(8.68,.27,1.56,1,6.52);
+  const umber=0x834032,cladding={kind:WOOD},tin={kind:IRON};
+  const skin=(x,y,z,X,Y,Z,h,c=umber)=>bar(c,x,y,z,X,Y,Z,.16,h,cladding);
+  // Cedar end grain belongs on the trim only. Cladding grain follows
+  // the long axis of each girt, in the existing shader's metre UVs.
+  for(const z of [1.94,10.72]){
+    skin(10.76,8.54,z,16.67,8.54,z,4.04);
+    skin(10.76,11.44,z,16.67,11.44,z,1.8,dark);
+    b.quad(0xffba59,p(10.86,10.7,z-.1),p(16.6,10.7,z-.1),p(16.6,12.08,z-.1),p(10.86,12.08,z-.1),true);
+    for(const u of [10.81,12.58,14.57,16.64])post(u,z-.14,6.46,12.38,.24,wood);
+    bar(wood,10.7,10.56,z-.18,16.75,10.56,z-.18,.25);
+  }
+  skin(16.67,9.42,1.89,16.67,9.42,10.83,5.8);
+  skin(10.79,10.86,1.89,10.79,10.86,10.83,2.18);
+  b.beam(0xffa341,p(10.68,11.13,2),p(10.68,11.13,10.5),.08,1.22,true);
+  for(const d of [1.91,4,5.94,7.94,10.72])post(10.59,d,9.83,12.3,.22);
+  for(const d of [1.91,5.94,10.72]){
+    post(10.72,d,6.51,10.33,.4);
+    bar(wood,10.72,8.48,d,8.63,10.25,d,.23);
+    bar(oak,8.31,10.21,d,11,10.21,d,.35);
+  }
+  bar(iron,8.04,10.19,6.3,10.82,10.51,6.3,10,.22);
+  bar(iron,10,12.26,6.31,14.42,14.35,6.31,10.64,.24);
+  bar(iron,14.39,14.35,6.31,17.48,12.24,6.31,10.64,.24);
+  bar(0xbd7241,14.4,14.48,.91,14.4,14.48,11.74,.33,.21,tin);
+  for(const d of [1.8,10.81]){
+    const apex=p(14.4,14.3,d);
+    b.quad(umber,p(10.68,12.2,d),p(16.78,12.2,d),apex,apex,false,{kind:WOOD,uv:[0,0,6,0,3.7,2,3.7,2]});
+    bar(wood,10.06,12.14,d,14.4,14.23,d,.22);
+    bar(wood,14.4,14.23,d,17.39,12.18,d,.22);
+  }
+  for(const d of [4,7.94]){
+    // A tapered steel hopper behind each chute. The throat meets the
+    // chute bed at x=10.4. Shoes straddle the existing receiving bins.
+    const mouth=(i,t)=>p(11.75+(i<2?-1:1)*(1.35+t*.41),6.6+t*3.36,
+      d+(i===0||i===3?-1:1)*(.79+t*.92));
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      b.quad(0x596777,mouth(i,0),mouth(j,0),mouth(j,1),mouth(i,1),false,tin);
+      b.beam(iron,mouth(i,1),mouth(j,1),.2);
+    }
+    bar(iron,10.34,7.07,d-.98,10.34,7.07,d+.98,.24,.93);
+    bar(iron,4.92,2.96,d,10.4,6.55,d,1.74,.21);
+    for(const sign of [-1,1]){
+      const z=d+.86*sign;
+      bar(wood,4.92,3.18,z,10.4,6.77,z,.19,.57);
+      post(7.04,z,0,4.46,.32);
+    }
+    bar(oak,7.04,4.08,d-1.16,7.04,4.08,d+1.16,.33);
+  }
+  post(7.04,2.84,3.96,5,.23);
+  bar(iron,7.04,4.95,2.84,7.04,4.95,1.78,.14);
+  bar(iron,9.21,9.1,1.12,10.75,9.1,1.92,.16);
+
+  // Dust collector on the near end. A rolled cone empties through
+  // the rock-side sill. Offset flue and intake return to the gable.
+  const drum=(x,y,z)=>p(14+x,6.52+z,-.74-y);
+  const copper=0xb47143,blueGrey=0x4e737b;
+  turned(b,drum,[[-1.42,.35],[.34,.35,iron],[3.42,1.44,blueGrey],[3.61,1.5,copper],
+    [6.28,1.5,blueGrey],[6.5,1.56,copper],[6.66,1.33,iron],[6.93,.61,blueGrey],
+    [8.18,.61,iron],[8.18,.69,copper],[8.42,.69,copper],[8.42,.51,iron],[7.91,.51,ink]]);
+  turned(b,(x,y,z)=>p(13+x,11.28+y,z),[[-.66,.41],[1.26,.41,iron],[1.26,.51,copper],[1.61,.51,copper],[1.61,.41,iron],[2.19,.41,iron]],10);
+  for(const u of [12.43,15.57]){
+    post(u,-.74,5.33,10.19,.32);
+    bar(wood,u,6.19,-.74,u,10.04,1.93,.27);
+    bar(iron,u,10,-1.22,u,10,2,.36);
+  }
+  bar(iron,12.24,10,-.74,15.76,10,-.74,.41);
+}
+
+// A cut-back brow exposes the apron knees on the uphill side.
+// Continue the ore shed out over the recessed winchman's doorway.
+function highBank(b,p){
+  const {bar,post,light}=shop(b,p);
+  light(3.36,2.99,-8.21,1.45,true);
+  light(-.55,-2.28,-9.99,1.46,true);
+  if(b.dry)return;
+  bench(b,p,[[.52,-12.8],[3.88,-14.48],[8,-12.52],[12,-7.2],[13,5.37],[7,12],
+    [.1,11.64],[-.31,6.95],[.56,1.5],[.28,-5.23],[-.73,-10.49]],-1.16,2769);
+  bench(b,p,[[-2.34,-11.64],[-1.44,-14.46],[1.4,-15.3],[4.82,-16],[7,-9.49],[3.52,-3.2],[-1.92,-5.7],[-2.81,-8.43]],-5.15,2768);
+  for(const d of [-10.6,-4,3,10.6]){
+    bar(0x99644c,-.7,-1.15,d,4.7,-1.15,d,1.17,.67);
+    bar(oak,-1.04,-.84,d,1.69,-4.11,d,.36);
+    bar(iron,-1.12,-1.48,d,-.42,-1.48,d,.47);
+  }
+  bar(iron,-.55,-1.82,-10.66,-.55,-1.82,-9.93,.13);
+  post(-.55,-10.6,-1.89,-1,.17,iron);
+  for(const d of [-10.36,-6.27]){
+    post(4.43,d,0,4.38,.32);
+    post(4.43,d,3.52,3.94,.39,iron);
+    bar(wood,4.43,2.43,d,3.22,4.01,d,.23);
+    bar(oak,2.9,4,d,4.97,4.44,d,.3);
+  }
+  bar(oak,3.31,3.79,-10.7,3.31,3.79,-6.11,.35);
+  post(3.36,-8.21,3.41,3.76,.13,iron);
+  bar(0x934237,2.82,4.12,-8.31,4.99,4.61,-8.31,5.04,.21,{kind:IRON});
+  bar(iron,2.84,4.08,-10.87,2.84,4.08,-5.74,.18);
+  for(const d of [-10.67,-8.36,-5.95])bar(iron,2.82,4.24,d,4.99,4.73,d,.072);
+}
+
+// Far stop of the high siding. Four splayed legs carry the head wheel
+// above a gravity loading pocket. The near face is open to the rider.
+function incline(b,p){
+  const {bar,post,light,floor,fence}=shop(b,p);
+  light(.97,9.9,13.78,1.66,true);
+  light(1.69,4.79,12.12,1.4,true);
+  light(6.02,3.04,16.6,1.23,true);
+  if(b.dry)return;
+  bench(b,p,[[-1,10.54],[3,8.89],[9.6,9.14],[15.1,12.7],[16.3,19.8],
+    [9.23,22.4],[1.19,21.6],[-1.14,18.86]],-.89,2781);
+  floor(1.18,9,11,19.7,13);
+  for(const d of [11.25,15,19.44])bar(oak,1.12,-.7,d,9.1,-.7,d,.42,.49);
+  fence(1.42,11.16,19.4,4);
+  // Climb past the pocket, then walk out to its inspection door.
+  gangway(b,p(8.13,0,9.57),p(8.13,4.84,17.1),1.66,1);
+  floor(3.27,9.14,17.02,19.51,5,4.84);
+  for(const u of [3.58,8.84]){
+    post(u,18.21,0,4.6,.42);
+    bar(wood,u,2.61,18.21,u,4.52,19.28,.24);
+  }
+  fence(3.39,17.21,19.31,1,4.84);
+  bar(wood,3.39,5.86,19.31,9,5.86,19.31,.15);
+  post(9,19.31,4.72,5.91,.17);
+  gangway(b,p(9.07,4.84,18.28),p(35,7,18.28),2.1,2);
+  const x=3.37,y=15.36,z=14.8,r=2.67;
+  bullWheel(b,p,x,y,z,r);
+  for(const v of [-1,1]){
+    const d=z+v*.66;
+    bar(oak,1.67,0,z+v*2.47,2.36,y,d,.52);
+    bar(oak,6.74,0,z+v*2.47,4.45,y,d,.54);
+    bar(wood,.78,y,d,5.49,y,d,.54,.59);
+    post(x,d,y-.38,y+.47,.74,iron);
+    bar(wood,1.63,9.39,z+v*1.14,5.44,9.39,z+v*1.14,.36);
+    bar(wood,1.91,7.34,z+v*1.49,4.86,9.4,z+v*1.14,.26);
+    bar(iron,2,9.49,z+v*1.16,2,y,d,.23);
+    bar(wood,2.28,12.03,z+v*1.03,5.32,12.03,z+v*1.03,.34);
+    bar(wood,2.28,12.03,z+v*1.03,.88,y,d,.31);
+    bar(oak,2.2,5.07,z+v*1.78,6.35,5.07,z+v*1.78,.38);
+  }
+  // Cable lies on the top tangent and turns down to the lift guide.
+  bar(dark,x,y+r*.92,z,32,y+r*.92,z,.106);
+  post(x-r*.92,z,5.6,y,.106,iron);
+  bar(iron,.96,5.62,z,2.22,5.62,z,.32);
+  bar(iron,.97,10.48,13.78,2.37,10.48,13.78,.19);
+  bar(iron,1.69,5.26,12.12,2.81,5.26,13.1,.21);
+  post(6.02,16.6,3.46,5.19,.18,iron);
+  bar(iron,4.71,5.12,16.6,6.15,5.12,16.6,.22);
+  for(const h of [5.69,7.19]){
+    bar(0x944a31,3.92,h,13,3.92,h,16.6,3.75,1.48,{kind:WOOD});
+    for(const d of [13,16.6])bar(iron,1.89,h-.58,d,5.96,h-.58,d,.23);
+  }
+  for(const d of [13,16.6]){
+    bar(iron,2.05,4.92,d,2.83,3.69,z+(d-z)*.53,.28);
+    bar(wood,2.09,4.97,d,2.09,7.99,d,.27);
+  }
+  bar(iron,3.05,4.94,z,3.05,3.78,z,2.18);
+  bar(iron,.11,2.56,z,2.82,3.9,z,1.62,.21);
+  for(const d of [13.96,15.64])bar(oak,.11,2.74,d,2.82,4.08,d,.18,.56);
+  bar(iron,1.43,8.17,z,6.58,8.78,z,4.44,.26);
+  for(const d of [13.02,16.58]){
+    bar(oak,1.64,7.99,d,6.24,8.54,d,.31);
+    for(const u of [2.35,5.54])post(u,d,7.1,8.39,.26);
+  }
+  // Recessed inspection lights behind the irons on the arriving side.
+  b.quad(0xffaf4a,p(2.4,6.88,12.97),p(5.55,6.88,12.97),p(5.55,7.65,12.97),p(2.4,7.65,12.97),true);
+  for(const u of [3.39,4.51])post(u,12.94,6.61,7.88,.13);
+}
+
 // Massive sill behind the dispatch stages. The return stair sits on the
 // outer apron beside the gangway so the launch plank remains bare.
 function worksFootings(R,line,b,inside){
   for(const site of yards){
     if(!inside(site.s))continue;
     const p=yardFrame(R,line,site),guest=site.kind==='refuge';
-    if(!b.dry)plinth(b,p,guest?.85:.27,guest?9:8.72,site.a+.54,site.b-.54,0,guest?3:site.kind==='crusher'?4:5);
+    if(!b.dry&&site.kind==='crusher')
+      bench(b,p,[[-.84,-16.6],[1.52,-17.8],[5.7,-15.23],[10.7,-10.54],[11.1,11],[5.8,17.7],[1.38,19.55],[-.52,15.65],[-.85,5],[-.65,-8]],-.86,571);
+    else if(site.kind==='headframe')highBank(b,p);
+    else if(!b.dry)plinth(b,p,guest?.85:.27,guest?9:8.72,site.a+.54,site.b-.54,0,guest?3:5);
     if(site.kind==='tipple'||site.kind==='headframe'){
       const high=site.kind==='headframe',z=high?-6:1,r=high?3.28:2.52;
       const q=(u,h,d)=>p(9+u,h,z+d);
@@ -1650,20 +1941,26 @@ function worksFootings(R,line,b,inside){
       if(!b.dry){
         plinth(b,q,.54,7,-4.6,4.7,y,2);
         floor(0,7,-4.6,4.7,14,y);
-        const sign=high?1:-1;
-        const t=high?16:12;
-        for(let i=0;i<t;i++){
-          const z=sign*(4.63+i*.38);
-          bar(wood,.18,y-y*(i+1)/t-.09,z,2.16,y-y*(i+1)/t-.09,z,.392,.18);
+        if(high){
+          gangway(b,q(1.2,y,4.63),q(1.2,0,12.08),1.89,1);
+          floor(1,2.46,12,13.59,4);
+          post(2,12.8,-38,-.32,.36);
+        }else{
+          const sign=-1;
+          const t=12;
+          for(let i=0;i<t;i++){
+            const z=sign*(4.63+i*.38);
+            bar(wood,.18,y-y*(i+1)/t-.09,z,2.16,y-y*(i+1)/t-.09,z,.392,.18);
+          }
+          for(const x of [.35,2]){
+            bar(oak,x,y-.29,sign*4.45,x,-.29,sign*(4.61+t*.38),.28);
+            bar(wood,x,y+1,sign*4.45,x,1,sign*(4.61+t*.38),.15);
+            for(const k of [0,.5,1])post(x,sign*(4.5+t*.38*k),y*(1-k)-.44,y*(1-k)+1,.16);
+          }
+          const landing=sign*(4.61+t*.38);
+          floor(-1.1,2.3,landing-.84,landing+.84,4);
+          for(const x of [0,2])post(x,landing,-38,-.32,.36);
         }
-        for(const x of [.35,2]){
-          bar(oak,x,y-.29,sign*4.45,x,-.29,sign*(4.61+t*.38),.28);
-          bar(wood,x,y+1,sign*4.45,x,1,sign*(4.61+t*.38),.15);
-          for(const k of [0,.5,1])post(x,sign*(4.5+t*.38*k),y*(1-k)-.44,y*(1-k)+1,.16);
-        }
-        const landing=sign*(4.61+t*.38);
-        floor(-1.1,2.3,landing-.84,landing+.84,4);
-        for(const x of [0,2])post(x,landing,-38,-.32,.36);
         fence(.14,-4.5,4.46,4,y);
       }
       windingHouse(b,q,0,y+r+.62,r,high?-23:25,9);
@@ -1674,16 +1971,17 @@ function worksFootings(R,line,b,inside){
     if(!inside(s))continue;
     const p=yardFrame(R,line,{s,x:0,y:.525,v:1});
     const X=first?11:13,h=first?1.22:-1.46;
-    if(!b.dry){
+    if(first)winze(b,p);
+    else if(!b.dry){
       plinth(b,p,X+.21,X+6.42,-2.16,8,h,2);
       // Key the boarding deck into a separate lower rock abutment.
-      plinth(b,p,3.98,6.36,first?-1.23:-2.31,6.46,0,2);
+      plinth(b,p,3.98,6.36,-2.31,6.46,0,2);
     }
     const q=(u,y,d)=>p(X+6.12+u,h+y,d);
     const {floor,post,fence,bar}=shop(b,q);
     if(!b.dry){
       floor(0,6,-6.3,4,15);
-      plinth(b,q,.28,6,-6.3,4,0,3);
+      if(!first)plinth(b,q,.28,6,-6.3,4,0,3);
       fence(.18,-6.2,3.7,4);
       if(!first){
         for(const v of [-1,1]){
@@ -1923,6 +2221,8 @@ function build(R,line,b,from,to){
     launchGallery(R,line,b,e);
   }
   worksFootings(R,line,b,inside);
+  // The high pocket is physically in the next sector, up the siding.
+  if(inside(2794))incline(b,yardFrame(R,line,yards.find(q=>q.kind==='headframe')));
   if(inside(1796))viaduct(R,line,b);
   if(inside(tram.s))tramDock(R,line,b);
   for(const site of yards)if(inside(site.s)&&site.s<R.station-180)yard(R,line,b,site);
