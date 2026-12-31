@@ -1,7 +1,7 @@
 // Palm River launch deck: fitted anti-slip panels, joints and drains.
 // The rim and joists share its mesh. The walking surface stays flat.
 import * as T from './vendor/three.module.min.js';
-import {part,box} from './models.js?v=0.1614.0-dev';
+import {part,box} from './models.js?v=0.1615.0-dev';
 
 // The slab top sits this far below the finish, so the two never share a plane.
 const DECK_FINISH=.012;

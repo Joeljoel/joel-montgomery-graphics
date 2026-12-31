@@ -2,7 +2,7 @@ import {coat,finishBatch,polished} from './enemy-finishes.js?v=0.386.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {carrierLegs} from './carrier-legs.js?v=0.634.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1614.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1615.0-dev';
 
 const ease=x=>T.MathUtils.smoothstep(x,0,1),up=new T.Vector3(0,1,0);
 export function loadCarrier(m,name){

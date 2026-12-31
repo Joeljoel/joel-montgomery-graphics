@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1614.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1615.0-dev';
 
 // Extra metres per second in the downstream texture coordinate only.
 // Keep the original clocks for hull contact, spray, jet pulses and shutdown.
