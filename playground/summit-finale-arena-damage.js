@@ -1,7 +1,7 @@
 // Wide ascent only. All heights below are relative to the top slab.
 // The film drives the poses directly, including on a late first frame.
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,bake} from './models.js?v=0.1587.0-dev';
+import {group,box,rod,bake} from './models.js?v=0.1588.0-dev';
 
 const ink=0x101d2c,navy=0x1d354b,steel=0x526577,edge=0x92a6af,teal=0x166070,
   brass=0xd38c24,cream=0xc2b69c,black=0x091521;
