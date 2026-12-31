@@ -1027,6 +1027,219 @@ function gorge(line,b,s){
   if(s===1856||s===1736)spire(b,(x,y,z)=>p(x,y,z+(s===1856?8:0)),-12,-39,-4,5,s+1);
   for(let i=0;i<8;i++)b.beam(wood,p(-13.7,-6.38,i),p(-10.3,-6.38,i),.38,.23);
 }
+// Compressor galleries along the convoy. Follow the two roadbeds through
+// solid cuts, then let the faces break away above the open winze. Each
+// row is shared across the sector joint, including the split in the lip.
+function galleryCut(line,b,s,v,start,end){
+  const row=d=>{
+    const wave=sin(.32*d+v)+.58*sin(.74*d-v);
+    const wing=1-smooth(0,9,min(d-start,end-d));
+    const plant=v>0&&(d<2298||d>2415);
+    const x=(plant?8.51:v<0?7.22:5.42)+.62*wave+wing*5;
+    const fracture=hash(d,v,73)-.5;
+    const y=2.8+.82*sin(d*.19)+.26*wave+.72*fracture;
+    const z=7.46+.44*wave;
+    const a=(u,h)=>line.point(d,u*v,h);
+    // Up from the buried toe to a sloping parting, hard red brow,
+    // overhanging cap and broken talus resting on top of the roof.
+    return [a(x-.1,-section(d)[1]-4),a(x-.38,-1.9),a(x+.16,-.61),
+      a(x-.19,y-1.73),a(x-.51+fracture,y-.79),a(x+.32,y-.32),a(x+.39,y+.19*fracture),
+      a(x-.24,y+.14),a(x-.76-fracture,y+.71),a(x-.13,5.46+.16*wave),
+      a(x+.24,5.81),a(6.46+wing*3,6.39),a(5.32+.46*wave+wing*3,6.91),
+      a(4.16+1.2*wave+wing*4,z),a(5.06+wave+wing*4,z+1.66),
+      a(8.32+wing*4,12.6+1.6*wave),a(13+wing*4,14.1+wave),a(20,-19)];
+  };
+  const beds=[0x583738,0x854940,0x623136,0x984d3c,0xc3724f,0x673c3b,
+    0x4d2d32,0x894633,0xb96246,0x693838,0x573035,0x733b37,0x975343,
+    0xb96a49,0x784042,0x874b40,0x60373b];
+  // Return the exposed ends into the older terrace.
+  const close=(a,d)=>{
+    const center=line.point(d,v*14,.4);
+    for(let i=1;i<a.length;i++)
+      b.quad(0x70403a,a[i-1],a[i],center,center);
+    b.quad(0x583738,a.at(-1),a[0],center,center);
+  };
+  let A=row(s);
+  if(s===start)close(A,s);
+  for(let d=s+2;d<=s+8;d+=2){
+    const B=row(d);
+    for(let j=0;j<beds.length;j++)
+      b.quad(beds[j],A[j],B[j],B[j+1],A[j+1],false,
+        {kind:ROCK,shade:.76+.33*hash(d,v,j)});
+    A=B;
+  }
+  if(s+8===end)close(A,end);
+  // Isolated projecting blocks split off at the dipping seams.
+  if(v<0){
+    const d=s+3.6+1.5*sin(s),base=7.38+1.15*sin(.25*s);
+    const h=2.66+1.24*cos(.15*s);
+    joint(b,line,d,v,max(7.56,base),h,1.49,1.32,3.46,s,-.16);
+    if(s%16)joint(b,line,d+2,v,7.63,h+1.84,1.86,1.03,2.65,s+1,.13);
+  }
+}
+
+// A stepped service floor on rock, surveyed independently of the grade.
+// Flat landings keep the bearings level. Stairs meet the same edge lines
+// as the planks. Three longitudinal sills are seated on transverse caps.
+const pumpWalk=[[2240,2248],[2252,2248],[2260,2264],[2268,2264],
+  [2280,2288],[2296,2288]];
+const returnWalk=[[2416,2419],[2423,2419],[2434,2438],[2442,2438],[2456,2454]];
+function serviceWalk(line,b,s,levels){
+  const edge=levels===pumpWalk?3.21:3.74;
+  const floorAt=d=>{
+    const i=levels.findIndex(([at])=>at>=d);
+    const [a,t]=levels[max(0,i-1)],[c,u]=levels[i];
+    return lerp(line.point(t).y,line.point(u).y,c===a?0:(d-a)/(c-a))+.18;
+  };
+  const p=(d,x,h=0)=>({...line.point(d,x),y:floorAt(d)+h});
+  const cross=[s,...levels.map(([d])=>d).filter(d=>s<d&&d<s+8),s+8];
+  for(let j=1;j<cross.length;j++){
+    const a=cross[j-1],c=cross[j],rise=floorAt(c)-floorAt(a);
+    const n=Math.ceil(max((c-a)/.55,abs(rise)/.19));
+    // Run the air main down the back of the stairs. At each mitre
+    // the two pipe ends overlap inside a gunmetal compression collar.
+    if(levels===pumpWalk&&a>=2252&&c<=2280){
+      const A=p(a,6.62,1.48),C=p(c,6.62,1.48);
+      const X=C.x-A.x,Y=C.y-A.y,Z=C.z-A.z,D=hypot(X,Z),L=hypot(D,Y);
+      const pipe=(u,v,t)=>add(A,t*X/L-u*Z/D-v*X*Y/(L*D),
+        t*Y/L+v*D/L,t*Z/L+u*X/D-v*Z*Y/(L*D));
+      turned(b,pipe,[[-.13,.24],[-.13,.33,iron],[.14,.33,0xb47b40],
+        [.14,.24,iron],[L+.05,.24,0x50616c]],10);
+      b.beam(iron,p(a,6.62,-.1),p(a,6.62,1.33),.23);
+    }
+    for(let i=0;i<n;i++){
+      const d=lerp(a,c,(i+.5)/n);
+      const half=(c-a)/n/2,A=line.point(d-half,5.4),C=line.point(d+half,5.4);
+      b.beam(i%4?wood:oak,p(d,edge,-.111),p(d,7.72,-.111),
+        hypot(A.x-C.x,A.z-C.z)-.008,.222,false,square);
+    }
+    for(const x of [edge+.23,5.35,7.32])
+      b.beam(dark,p(a,x,-.4),p(c,x,-.4),.38,.44,false,square);
+    for(const h of [.44,1.04])
+      b.beam(h<1?oak:wood,p(a,edge+.16,h),p(c,edge+.16,h),.14,.14,false,square);
+    const m=Math.ceil((c-a)/2.8);
+    for(let i=0;i<m;i++){
+      const d=lerp(a,c,i/m);
+      b.beam(oak,p(d,edge+.16,-.42),p(d,edge+.16,1.17),.18);
+    }
+  }
+  // A battered sandstone sill. Its back penetrates the continuous wall.
+  const courses=[[edge+.4,-.8],[edge+.29,-1.15],[edge+.78,-1.38],
+    [edge+.94,-2.46],[edge+.48,-2.94],[edge+.32,-11]];
+  const face=[0,0xad6a4d,0x60343a,0x8c5244,0x733c37,0x663841];
+  for(let j=1;j<cross.length;j++){
+    const a=cross[j-1],c=cross[j];
+    b.quad(0x694144,p(a,edge+.4,-.8),p(c,edge+.4,-.8),p(c,11,-.8),p(a,11,-.8));
+    for(let i=1;i<courses.length;i++){
+      const [x,y]=courses[i-1],[X,Y]=courses[i];
+      b.quad(face[i],p(a,x,y),p(c,x,y),p(c,X,Y),p(a,X,Y));
+    }
+  }
+  const end=s+8===levels.at(-1)[0];
+  for(const d of [s,s+8]){
+    if(d!==levels[0][0]&&d!==levels.at(-1)[0])continue;
+    for(let i=1;i<courses.length;i++){
+      const [x,y]=courses[i-1],[X,Y]=courses[i];
+      b.quad(0x825044,p(d,x,y),p(d,X,Y),p(d,10,Y),p(d,10,y));
+    }
+    b.beam(wood,p(d,edge+.16,1.04),p(d,7.4,1.04),.15);
+    for(const x of [5.35,7.32])b.beam(oak,p(d,x,-.42),p(d,x,1.17),.18);
+  }
+  for(const d of end?[s,s+4,s+8]:[s,s+4]){
+    b.beam(oak,p(d,edge-.06,-.78),p(d,8.5,-.78),.51,.49);
+    b.beam(wood,p(d,edge+.14,-.87),p(d,edge+1.42,-2.5),.31);
+    b.beam(iron,p(d,edge-.08,-.78),p(d,edge+.21,-.78),.56,.54);
+  }
+  if(end)
+    b.beam(oak,p(s+8,edge+.16,-.42),p(s+8,edge+.16,1.17),.18);
+}
+
+// Cast air vessel with dished ends, rolled bands and a flanged feed.
+function receiver(b,p,x,z,k){
+  const q=(u,v,d)=>p(x+u,d,z-v);
+  const teal=0x50777b,bronze=0xb67843;
+  turned(b,q,[[0,.56],[.21,.56,iron],[.33,.79,iron],[.52,.9,teal],
+    [.64,.93,bronze],[.73,.9,iron],[2.76,.9,teal],[2.85,.94,bronze],
+    [2.94,.9,iron],[3.18,.8,teal],[3.39,.57,teal],[3.47,.27,teal],
+    [3.56,.27,bronze],[3.56,.15,iron]].map(([d,r,c])=>[k*d,k*r,c]),16);
+  turned(b,(u,v,d)=>p(x+d,3.56*k+u,z+v),
+    [[-.19,.17],[.73,.17,iron],[.73,.26,bronze],[.91,.26,iron],[.91,.17,iron],[5,.17,iron]],10);
+  const {bar}=shop(b,p);
+  bar(iron,x,3.43*k,z,x,3.69*k,z,.32);
+  for(const v of [-1,1])bar(iron,x-.48*k,.36*k,z+v*.42*k,x-.72*k,-.09,z+v*.58*k,.18);
+}
+
+function compressor(R,line,b,s){
+  const p=yardFrame(R,line,{s,v:1,x:0,y:.18+line.point(s===2284?2288:s).y-line.point(s).y});
+  const {bar,post,light}=shop(b,p);
+  // Working light under a timber hood on the inspection side.
+  const h=s===2438?5.37:4.95;
+  post(4.15,0,h-1.26,h+.31,.055,iron);
+  light(4.15,h-1.54,0,1.26,true);
+  if(b.dry)return;
+  for(const z of [-3.2,3.2]){
+    bar(oak,7.23,-.12,z,6.98,h,z,.38,.42,{kind:WOOD});
+    bar(wood,3.97,h,z,9.54,h,z,.35,.4,{kind:WOOD});
+    bar(oak,7,h-1.94,z,5.14,h,z,.25);
+    post(7.02,z,h-.47,h+.17,.48,iron);
+  }
+  bar(dark,4.15,h+.25,-3.56,4.15,h+.25,3.56,.28);
+  bar(iron,3.82,h+.46,0,9.1,h+.91,0,7.14,.16);
+  for(let i=-3;i<=3;i++)bar(iron,3.82,h+.56,i*1.1,9.1,h+1.01,i*1.1,.085);
+  if(s===2438){
+    receiver(b,p,5.66,-1.5,1.11);
+    receiver(b,p,5.9,1.28,.86);
+    bar(iron,5.66,.55,-1.5,5.9,.55,1.28,.32);
+    return;
+  }
+  if(s===2248){
+    // Intake manifold with a cast bell, twin saddle shoes and return
+    // pipes sunk into the rock. Leave the inside walk clear.
+    const casing=0x53777a,rim=0xb97948;
+    turned(b,(u,v,d)=>p(5.81+u,1.44+v,d),[[-2.61,.26],[-2.61,.59,iron],
+      [-2.34,1.02,casing],[-2.23,1.08,rim],[-2.07,1.08,iron],[-2.07,.97,iron],
+      [2.12,.97,casing],[2.12,1.08,rim],[2.31,1.08,iron],[2.61,.59,casing],
+      [2.61,.26,iron]],20);
+    for(const d of [-1.62,1.62]){
+      bar(iron,4.89,.33,d,6.73,.33,d,.52,.7);
+      turned(b,(u,v,x)=>p(x,1.44+u,d+v),[[6.56,.42],[7.32,.42,iron],
+        [7.32,.5,rim],[7.56,.5,iron],[7.56,.42,iron],[14,.42,casing]],12);
+    }
+    for(let i=0;i<10;i++){
+      const u=5.81+.87*cos(i*PI/5),v=1.44+.87*sin(i*PI/5);
+      stud(b,p(u,v,-2.39),p(u,v,-2.55),.077);
+    }
+    // Connect the discharge flange to the stair line.
+    turned(b,(u,v,d)=>p(6.61+u,1.48+v,d),[[1.6,.24],[4.21,.24,iron]],12);
+    for(let i=-1;i<=1;i++)
+      bar(iron,5.53,1.44+i*.14,-2.62,6.09,1.44+i*.14,-2.62,.058);
+    return;
+  }
+  turned(b,(u,v,d)=>p(6.62+u,1.48+v,d),[[-4.1,.24],[-3.8,.24,iron],
+    [-3.8,.32,iron],[-3.52,.32,0xb47b40],[-3.52,.24,iron],[-2.95,.24,iron]],10);
+  turned(b,(u,v,d)=>p(6.62+u,d,-3.04-v),[[-.07,.24],[1.66,.24,iron]],10);
+  receiver(b,p,6.32,2.23,.88);
+  // Transverse flywheel facing the oncoming train. The shaft runs
+  // from the crank past both bearing blocks to the compressor.
+  const x=5.54,y=2.02,z=-1.64,r=1.57;
+  bullWheel(b,p,x,y,z,r);
+  for(const d of [z-.68,z+.68]){
+    bar(iron,4.24,.17,d,6.84,.17,d,.41,.36);
+    for(const v of [-1,1])bar(0x50777b,x+v*1.11,.25,d,x,y,d,.32,.28,{kind:IRON});
+    post(x,d,y-.25,y+.22,.44,iron);
+  }
+  turned(b,(u,v,d)=>p(x+u,y+v,d),[[-1.25,.145],[.5,.145,steel]],12);
+  for(const v of [-1,1])
+    bar(iron,x+v*.56,.22,-.56,x+v*.56,.22,1.86,.27,.43);
+  turned(b,(u,v,d)=>p(x+u,.94+v,d),[[-.52,.14],[-.52,.75,0xa86839],
+    [-.32,.75,iron],[-.32,.69,iron],[1.05,.69,0x50777b],[1.05,.75,iron],
+    [1.22,.75,iron],[1.22,.14,0xa86839]],16);
+  bar(iron,x,y,.36,x,1.28,.36,.34);
+  bar(iron,x,.94,1.17,6.31,.94,2.22,.29);
+  bar(steel,x,y,-2.57,x-.62,y+.62,-2.57,.19);
+  bar(iron,x-.62,y+.62,-2.57,x-.62,y+.62,-1.72,.18);
+}
+
 // The convoy runs beneath a timber avalanche gallery. Buttress its
 // outer posts in short lengths, leaving intervals of open canyon.
 function snowShed(line,b,s){
@@ -1034,20 +1247,27 @@ function snowShed(line,b,s){
   for(const v of [-1,1]){
     const x=v*5.96;
     b.beam(oak,p(x,6.32),p(x,6.32,8),.42,.67,false,{flat:true});
-    b.beam(dark,p(x,.46),p(x,.46,8),.31,.29,false,{flat:true});
+    if(v<0||s>=2296&&s<2416||s>=2456)b.beam(dark,p(x,.46),p(x,.46,8),.31,.29,false,{flat:true});
     if(s%16===0){
       b.beam(wood,p(x,3.8),p(x,6.12,3.3),.26);
       b.beam(wood,p(x,3.8,16),p(x,6.12,12.7),.26);
     }
   }
-  const side=s<=2320||s>2416?1:-1;
   if(s>=2328&&s<2360||s>=2456&&s<2496)return;
-  const f=side===1?8.1:9.6;
-  // Avalanche galleries spring from the continuous rock banks.
-  spire(b,p,side*(f+1),-max(10,section(s)[1]+4),6.84+sin(s),3.96,s+7);
-  for(let j=0;j<4;j++){
-    const x=side*(f+1+.59*sin(j*3+s));
-    slab(b,p,x,1.99*j,0,2.46,1.71,5.4,13*j+s);
+  if(s<2456){
+    if(s<2328){
+      galleryCut(line,b,s,1,2240,2328);
+      galleryCut(line,b,s,-1,2240,2328);
+      if(s<2296)serviceWalk(line,b,s,pumpWalk);
+    }else if(s<2416)galleryCut(line,b,s,-1,2360,2416);
+    else{
+      galleryCut(line,b,s,1,2416,2456);
+      serviceWalk(line,b,s,returnWalk);
+    }
+  }else{
+    spire(b,p,9.1,-max(10,section(s)[1]+4),6.84+sin(s),3.96,s+7);
+    for(let j=0;j<4;j++)
+      slab(b,p,9.1+.59*sin(j*3+s),1.99*j,0,2.46,1.71,5.4,13*j+s);
   }
   for(let i=0;i<3;i++){
     b.beam(i===0?wood:oak,p(-6.25,6.71,.68+i*2.67),p(6.25,6.71,.68+i*2.67),1.27,.26);
@@ -2221,6 +2441,7 @@ function build(R,line,b,from,to){
     launchGallery(R,line,b,e);
   }
   worksFootings(R,line,b,inside);
+  for(const s of [2248,2284,2438])if(inside(s))compressor(R,line,b,s);
   // The high pocket is physically in the next sector, up the siding.
   if(inside(2794))incline(b,yardFrame(R,line,yards.find(q=>q.kind==='headframe')));
   if(inside(1796))viaduct(R,line,b);

@@ -1,7 +1,7 @@
 // Service gallery, drawn from the same slabs and quarter circle as collision.
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part,box,rod,bake} from './models.js?v=0.1620.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1621.0-dev';
 
 const ink=0x142333,blue=0x245069,paint=0x167d87,steel=0x95acb6,edge=0xffbd22,slot=0x091421;
 const pi=Math.PI,clamp=T.MathUtils.clamp;

@@ -3759,6 +3759,29 @@ null].map((spot,i,spots)=>{
       trough:solid(street,B+2.2,1.05,1.36,.62,0,.78)};
     d.canyon.town={x:row[0],z:row[1],y,K,V,solids,walk,fronts,ell,flue,tank,crown,hat,porch,wings,cases,posts,rail,miners,barber,stables};
   }
+  // South court backs into the dry return. Leave a continuous ground-level
+  // lane behind Souvenirs. No posts or steps under the two cantilevers.
+  {
+    const Y=d.orange.pad.h;
+    d.canyon.court=[{x:-53,z:87.2,w:9.6,eave:9.1,rise:0},
+      {x:-62,z:88,w:8.4,eave:5.45,rise:2.52}];
+    for(const site of d.canyon.court){
+      const {x,z,w,eave,rise}=site;
+      const part=(a,b,base,h)=>{
+        const p=bed(x,z+(a+b)/2,w,b-a,Y+h,'canyon',h-base);
+        p.camera=true;
+        if(base>0){p.riverPart=true;p.base=Y+base}
+        return p;
+      };
+      const shell=part(-.42,6.6,-.1,eave+rise);
+      if(rise)shell.topAt=X=>Y+eave+rise*Math.max(0,1-Math.abs(X-d.origin-x)/(w/2));
+      else part(-.27,.21,eave-.1,10.52).topAt=X=>{
+        const r=Math.abs(X-d.origin-x);
+        return Y+(r<2.8?10.52:r<3.23?9.94:9.55);
+      };
+      part(-2.06,-.4,3.51,4.34).topAt=(_,Z)=>Y+4.34-.32*(z-Z);
+    }
+  }
   globalThis.CanyonRail.install(d,bed);
   globalThis.CanyonGallery?.install(d,boundedTerrainShape);
   const arrivalPad=orange.pad,gate=d.canyon;

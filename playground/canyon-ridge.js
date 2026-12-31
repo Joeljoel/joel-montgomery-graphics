@@ -1,9 +1,9 @@
 import {stoneSkin,ROCK} from './splash-sandstone.js?v=0.1513.0-dev';
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1620.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1620.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1621.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1621.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1620.0-dev';
-import {rockShadows} from './terrain-shadow-art.js?v=0.1620.0-dev';
+import {part} from './models.js?v=0.1621.0-dev';
+import {rockShadows} from './terrain-shadow-art.js?v=0.1621.0-dev';
 
 const stone=new T.MeshStandardMaterial({vertexColors:true,flatShading:false,roughness:.94,metalness:0});
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -685,6 +685,20 @@ function landingFan(parent,d){
     positions.push(x,y,z);
     return positions.length/3-1;
   }
+  // The pedestrian edges wear down to red fines at the timber. Keep the
+  // middle light, with a broad swept patch in front of each usable entrance.
+  const margins=[];
+  function margin(x,z,yaw,w,l,strength){
+    margins.push({x,z,c:cos(yaw),s:sin(yaw),w,l,strength});
+  }
+  const {souvenirs,gallery,sideGates,court}=d.canyon;
+  margin(-66.7,45.7,0,14.3,3.6,.67);
+  margin(-84.49,45.53,Math.PI/6,4,3,.68);
+  margin(-84.35,64.5,136.4*Math.PI/180,7.6,3.7,.81);
+  margin(-94,52,Math.PI/2,4.9,6.1,.79);
+  for(const {x,z,yaw} of sideGates)margin(x,z,yaw,5.5,5,.91);
+  for(const {x,z,yaw} of [souvenirs,gallery?.site].filter(Boolean))margin(x,z,yaw,5.69,6,.74);
+  for(const {x,z,w} of court)margin(x,z,0,w/2,4.9,.64);
   const sand=new T.Color(0xe1ad6a),clay=new T.Color(0xb56a3d);
   const posts=[-1,1].map(side=>{
     const t=side*6.12*preview.scale;
@@ -695,6 +709,14 @@ function landingFan(parent,d){
     const ripple=Math.sin(1.41*z+.4*x+wash);
     const wear=(X,Z,w,l)=>Math.max(0,1-((x-X)/w)**2-((z-Z)/l)**2);
     let rust=Math.max(0,1-edge/(8.4+2.6*wash+1.7*ripple));
+    for(const m of margins){
+      const a=(x-m.x)*m.c-(z-m.z)*m.s;
+      if(Math.abs(a)>m.w+2)continue;
+      const b=(x-m.x)*m.s+(z-m.z)*m.c;
+      const r=max(0,Math.abs(a)-m.w+.8)/2.4;
+      const dist=r*r+((b+.25*ripple)/m.l)**2;
+      rust=max(rust,m.strength*max(0,1-dist)*(.92+.15*ripple+.12*wash));
+    }
     rust+=.8*wear(sx,sz,2.42,2.83);
     for(const [X,Z] of posts)rust+=.87*wear(X,Z,2.25,1.87);
     // Let the two worn strips at the gate die away in loose sand.
@@ -740,7 +762,7 @@ function landingFan(parent,d){
       const u=a.u+(b.u-a.u)*(v-a.v)/(b.v-a.v);
       lo=Math.min(lo,u);hi=Math.max(hi,u);
     });
-    const strip=[],steps=hi-lo<.001?0:Math.ceil((hi-lo)/1.72);
+    const strip=[],steps=hi-lo<.001?0:Math.ceil((hi-lo)/1.04);
     for(let j=0;j<=steps;j++){
       const drift=j===0||j===steps?0:.26*Math.sin(7.3*v+2.4*j);
       const u=lo+(hi-lo)*j/(steps||1)+drift;
@@ -762,7 +784,7 @@ function landingFan(parent,d){
   }
   row(cuts[0]);
   for(let i=1;i<cuts.length;i++){
-    const a=cuts[i-1],span=cuts[i]-a,n=Math.ceil(span/1.9);
+    const a=cuts[i-1],span=cuts[i]-a,n=Math.ceil(span/1.12);
     for(let j=1;j<n;j++)row(a+span*j/n);
     row(cuts[i]);
   }
@@ -869,7 +891,34 @@ function landingFan(parent,d){
   for(const name of ['Sunset spurs','West rim fallback'])extendReturn(parent.getObjectByName(name),d.canyon);
 }
 
+// Short aprons of cross-bedded sandstone. Reuse the escarpment section
+// and its rock shader. Keep high relief inside the existing border solids.
+// Each interval runs in metres along a single edge of the dry land survey.
+function courtBeds(parent,d){
+  const batch=quarry(),{fan}=d.canyon,Y=d.orange.pad.h;
+  function shelf(i,a,b,h,dip,reach,seed){
+    const [x,z]=fan[i],[X,Z]=fan[(i+1)%fan.length];
+    const len=Math.hypot(X-x,Z-z),c=(X-x)/len,s=(Z-z)/len;
+    const at=(u,y,r)=>[x+c*u-s*r,y,z+s*u+c*r];
+    outcrop(batch,at,1,[a,b,Y+h,h+.87,dip,reach],seed);
+  }
+  // Soda return, rear lane bend and end of the wheel shop.
+  shelf(4,.8,7.8,1.58,-1.4,1.88,12);
+  shelf(5,.5,5.4,.83,.63,1.84,15);
+  shelf(14,1.1,7.7,1.78,1.24,1.92,16);
+  shelf(15,.3,4,.55,-.41,1.91,20);
+  // Open the courses at the stockades. Never bridge a threshold.
+  shelf(16,5.6,12.1,1.81,-1.25,1.18,18);
+  shelf(16,20.7,30.2,1.27,.72,1.18,19);
+  shelf(17,9.3,18.6,1.62,1.26,1.91,22);
+  shelf(18,.3,9.45,1.59,-1.17,1.18,23);
+  shelf(18,18.2,27.9,2.19,1.31,1.18,25);
+  shelf(19,.1,4.39,1.38,-.85,1.91,21);
+  batch.finish(parent,'Court • dry shoulders');
+}
+
 export function canyonFloor(parent,d){
   landingFan(parent,d);
+  courtBeds(parent,d);
   canyonRidge(parent,d);
 }

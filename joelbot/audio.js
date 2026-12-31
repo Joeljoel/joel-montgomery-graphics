@@ -55,7 +55,7 @@
   const minecartEnabled=()=>!!(audible()&&!muted&&volumes.sound&&!openingAudio);
   function minecartScope(near,run){
     if((near||run)&&minecartEnabled()&&!minecartImport){
-      minecartImport=import('./minecart-sfx.js?v=0.1620.0-dev').then(m=>{
+      minecartImport=import('./minecart-sfx.js?v=0.1621.0-dev').then(m=>{
         minecartBank=m.createMinecartSfx(ctx,bus,globalThis.CanyonRail,globalThis.CanyonCrash,minecartEnabled);
       }).catch(()=>{});
     }

@@ -1,7 +1,7 @@
 // Hardware on the south face of the second terrace. The only moving
 // foundation belongs to the traverse, never to the park collision list.
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,ring,bake} from './models.js?v=0.1620.0-dev';
+import {group,box,rod,ring,bake} from './models.js?v=0.1621.0-dev';
 import {createCannon} from './summit-cannon-art.js?v=0.1338.0-dev';
 
 const ink=0x101f33,navy=0x253957,steel=0x48647d,alloy=0xb4cddc,

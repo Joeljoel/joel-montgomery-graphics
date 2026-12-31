@@ -1,15 +1,16 @@
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,bake} from './models.js?v=0.1620.0-dev';
+import {group,box,rod,bake} from './models.js?v=0.1621.0-dev';
 
 import {lightingTrialOptions} from './lighting-trial.js';
-import {parkAsset} from './park-assets.js?v=0.1620.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1621.0-dev';
 
-import {dressShop} from './canyon-finishes.js';
+import {dressShop,dressStock,surfaceID} from './canyon-finishes.js';
 // The boardwalk owns the shared cedar finish for the three new frames.
 // Authored pivot at the hotel sill. live already carries the greybox X origin.
 export function canyonTown(live,d){
   const {x,y,z,solids}=d.canyon.town;
   const wood=joinery(live,d);
+  const court=southCourt(live,d);
   souvenirFront(live);
   let mounted=false;
   return parkAsset('CanyonBoardwalk',asset=>{
@@ -23,6 +24,7 @@ export function canyonTown(live,d){
     });
     // Detached frames retain the stock Cedar graph, including all source aliases.
     const cedar=asset.getObjectByProperty('type','Mesh');
+    court(cedar.material);
     cedar.material=cedar.material.clone();
     const dress=()=>dressShop(T,asset,'Boardwalk');
     live.add(asset);mounted=true;
@@ -219,4 +221,368 @@ function joinery(live,d){
     finish();
   }
   return wood;
+}
+
+// South court. Distances from the building line are positive into the street.
+// One indexed batch per frontage. The same geometry and PBR finish table
+// also work without the optional Boardwalk texture set.
+function southCourt(live,d){
+  const batches=[],grade=d.orange.pad.h;
+  const dark=0x47282a,oak=0xb57140,honey=0xe1a25e,cream=0xffe3a6,
+    blue=0x28616a,oxblood=0x9d3829,iron=0x433d46,gold=0xe3a340;
+  const {sin,cos,PI}=Math;
+  function workshop(name,x,z,yaw){
+    const pos=[],uv=[],rgb=[],index=[],ids=[],color=new T.Color();
+    // Each loop follows the visible face. Orient grain along the first edge.
+    function face(c,loop,finish='cedar',gain=1,coords){
+      const start=ids.length,[a,b]=loop;
+      const axis=b.map((v,i)=>v-a[i]),len=Math.hypot(...axis);
+      const id=surfaceID(finish);
+      color.setHex(c).multiplyScalar(gain);
+      for(const [X,Y,Z] of loop){
+        const u=X-a[0],v=Y-a[1],w=Z-a[2],run=(u*axis[0]+v*axis[1]+w*axis[2])/len;
+        pos.push(X,Y,Z);ids.push(id);
+        rgb.push(color.r,color.g,color.b);
+        if(coords)uv.push(...coords[ids.length-start-1]);
+        else uv.push(Math.sqrt(Math.max(0,u*u+v*v+w*w-run*run))*.58+a[0]*.37,run*.24+a[1]*.41);
+      }
+      for(let i=2;i<loop.length;i++)index.push(start,start+i-1,start+i);
+    }
+    // Mill a rectangular section along a sloping line, including end grain.
+    function rail(c,x,y,X,Y,w,z,t,finish){
+      const k=w/(2*Math.hypot(X-x,Y-y)),u=(y-Y)*k,v=(X-x)*k;
+      const rim=[[x-u,y-v,z],[X-u,Y-v,z],[X+u,Y+v,z],[x+u,y+v,z]];
+      face(c,rim,finish);
+      const back=rim.map(([x,y])=>[x,y,z-t]);
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4;
+        face(c,[rim[j],rim[i],back[i],back[j]],finish,i===2?1.06:.71);
+      }
+      face(c,back.reverse(),finish,.68);
+    }
+    function hoop(x,y,z,r,w,t,c,finish){
+      const n=48,at=(a,r,z)=>[x+r*cos(a),y+r*sin(a),z];
+      for(let j=0;j<n;j++){
+        const a=2*PI*j/n,b=2*PI*(j+1)/n;
+        face(c,[at(a,r,z),at(b,r,z),at(b,r-w,z),at(a,r-w,z)],finish);
+        for(const R of [r,r-w]){
+          const strip=[at(b,R,z),at(a,R,z),at(a,R,z-t),at(b,R,z-t)];
+          face(c,R===r?strip:strip.reverse(),finish,.78);
+        }
+      }
+    }
+    function wheel(x,y,z,r){
+      for(let j=0;j<7;j++){
+        const a=j*PI/7+.11,u=r*cos(a),v=r*sin(a);
+        rail(honey,x-u,y-v,x+u,y+v,r*.079,z,.077);
+      }
+      hoop(x,y,z+.03,r,.108*r,.14,oak,'cedar');
+      hoop(x,y,z+.047,r*1.031,.048*r,.173,iron,'iron');
+      hoop(x,y,z+.105,r*.211,r*.19,.18,gold,'brass');
+      hoop(x,y,z+.11,r*.094,r*.085,.19,iron,'iron');
+    }
+    function finish(shadow=true){
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      g.setIndex(index);g.computeVertexNormals();
+      const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.86});
+      dressStock(T,g,m,ids);
+      const mesh=new T.Mesh(g,m);
+      mesh.position.set(x,grade,z);mesh.rotation.y=yaw;mesh.name=name;
+      mesh.castShadow=shadow;mesh.receiveShadow=true;live.add(mesh);batches.push(mesh);
+    }
+    return {face,rail,wheel,finish,pos};
+  }
+
+  for(const {x,z,w,eave,rise} of d.canyon.court){
+    const shed=rise>0,r=w/2,trim=shed?oxblood:blue;
+    const {rail,face,wheel,finish,pos}=workshop(shed?'South court • wheelwright':'South court • dry goods',x,z,PI);
+    const bar=(c,x,y,w,h,z,t,f)=>rail(c,x-w/2,y,x+w/2,y,h,z,t,f);
+    const stile=(c,x,y,h,w,z,t,f)=>rail(c,x,y-h/2,x,y+h/2,w,z,t,f);
+    const peak=u=>eave+rise*(1-Math.abs(u)/r);
+    // Lapped boards taper individually up the gable. Dress the returns
+    // too, particularly the exposed end facing the red stockade.
+    const courses=Math.ceil((eave+rise)/.294);
+    for(let i=0;i<courses;i++){
+      const y=i*(eave+rise)/courses,Y=(i+1)*(eave+rise)/courses;
+      const width=h=>rise&&h>eave?r*(1-(h-eave)/rise):r;
+      const a=width(y),b=width(Y),c=shed?[0x985131,0xa75b34,0x924933]:[0xbb8856,0xca9260,0xbd8451];
+      const col=c[i%3],light=y<.5?.55:y>3&&y<4.4?.69:.94;
+      const loop=[[-a,y,.065],[a,y,.065],[b,Y,-.015]];
+      if(b>.001)loop.push([-b,Y,-.015]);
+      face(col,loop,'cedar',light);
+      face(dark,[[-a,y,-.03],[a,y,-.03],[a,y,.065],[-a,y,.065]]);
+      if(y>=eave)continue;
+      for(const s of [-1,1]){
+        const X=s*(r-.06),A=X+s*.065,B=X-s*.015;
+        const side=[[A,y,.035],[A,y,-6.6],[B,Math.min(eave,Y),-6.6],[B,Math.min(eave,Y),.035]];
+        face(col,s>0?side:side.reverse(),'cedar',light*.83);
+        const lip=[[B,y,-6.6],[A,y,-6.6],[A,y,.035],[B,y,.035]];
+        face(dark,s>0?lip:lip.reverse());
+      }
+    }
+    for(const s of [-1,1]){
+      const a=s*r;
+      const back=[[0,0,-6.6],[0,peak(0),-6.6],[a,eave,-6.6],[a,0,-6.6]];
+      face(dark,s>0?back:back.reverse());
+      // Fold the sheet itself. Seams drain from the ridge on the shop
+      // and run away from the false front on the flat roof.
+      const span=shed?6.9:r,pans=Math.round(span/.49);
+      const section=(u,h)=>shed?[[0,peak(0)+h,.26-u],[a,eave+h,.26-u]]:
+        [[s*u,eave+h,.26],[s*u,eave+h,-6.64]];
+      let prev=section(0,0);
+      function fold(u,h,c){
+        const next=section(u,h),loop=[prev[0],prev[1],next[1],next[0]];
+        face(c,(s>0)===shed?loop:loop.reverse(),'iron');
+        prev=next;
+      }
+      for(let i=0;i<pans;i++){
+        const u=span*(i+.5)/pans,c=shed?0x867872:0x737579;
+        fold(u-.034,0,c);
+        fold(u-.013,.034,0x625956);
+        fold(u+.013,.034,0xa6998b);
+        fold(u+.034,0,c);
+        fold(span*(i+1)/pans,0,c);
+      }
+      rail(dark,0,peak(0),a,eave,.26,.29,.49);
+      rail(cream,0,peak(0),a,eave,.089,.31,.047,'paint');
+      stile(dark,s*(r-.14),eave/2,eave,.29,.21,.43);
+      stile(trim,s*(r-.14),eave/2,eave-.18,.19,.24,.05,'paint');
+    }
+    bar(dark,0,.29,w,.64,.19,.31);
+    bar(oak,0,.64,w,.11,.255,.31);
+    function sash(x,y,w,h){
+      bar(dark,x,y,w+.23,h+.28,.139,.22);
+      for(const s of [-1,1]){
+        for(const t of [-1,1]){
+          const a=x+s*w*.25,b=y+t*h*.25;
+          bar(t>0?0x436377:0x203749,a,b,w*.49,h*.5,.168,.05,'pane');
+        }
+        stile(trim,x+s*w/2,y,h+.23,.14,.243,.189,'paint');
+        bar(cream,x,y+s*(h/2+.03),w+.37,.121,.28,.31,'paint');
+      }
+      stile(cream,x,y,h,.053,.213,.069,'paint');
+      bar(cream,x,y,w,.051,.214,.071,'paint');
+      bar(dark,x,y-h/2-.12,w+.46,.116,.32,.32);
+    }
+    // A workshop light on the exposed return, framed into the siding.
+    // Rotate the joinery in place, preserving local grain and winding.
+    function returnWindow(s,y){
+      const first=pos.length;
+      sash(0,y,1.97,2.11);
+      for(let i=first;i<pos.length;i+=3){
+        const u=pos[i];
+        pos[i]=s*(r-.047+.61*pos[i+2]);
+        pos[i+2]=-2.13-s*u;
+      }
+    }
+    returnWindow(shed?1:-1,2.47);
+    if(!shed)returnWindow(-1,6.53);
+    if(shed){
+      // Two closed, diagonally braced sliding leaves with wall-hung stock.
+      for(const s of [-1,1]){
+        const a=1.27*s;
+        bar(dark,a,1.8,2.53,3.62,.161,.18);
+        for(let j=-4;j<=4;j++)stile(j%2?0x335659:0x365e62,a+j*.267,1.78,3.44,.254,.192,.08,'paint');
+        rail(oak,a-s*1.15,.23,a+s*1.15,3.28,.174,.259,.085);
+        for(const t of [-1,1]){
+          stile(honey,a+t*1.15,1.78,3.34,.15,.296,.15);
+          bar(honey,a,1.78+t*1.59,2.42,.15,.296,.15);
+        }
+        wheel(a,1.58,.373,.976);
+        sash(s*3.25,2.16,.85,1.63);
+      }
+      bar(iron,0,3.61,5.64,.13,.31,.15,'iron');
+      // Slatted loft ventilator follows the pitch.
+      for(let j=0;j<8;j++)bar(j%2?dark:oak,0,5.05+j*.24,5.1-j*.53,.21,.156,.16);
+      for(const s of [-1,1])rail(cream,s*2.86,4.91,0,6.95,.134,.217,.162,'paint');
+    }else{
+      // Projecting false front with chased cornice, inset fanlight and
+      // shuttered lodging windows above the shop.
+      for(const [W,y,h] of [[9.58,9.26,.48],[6.4,9.68,.36],[5.56,10.15,.55]]){
+        bar(trim,0,y,W,h,.17,.38,'paint');
+        bar(dark,0,y+h*.5,W+.17,.103,.29,.52);
+        bar(cream,0,y+h*.5+.058,W+.21,.051,.31,.54,'paint');
+      }
+      for(let j=-8;j<=8;j++)stile(cream,j*.528,8.86,.34,.161,.24,.25,'paint');
+      for(const y of [4.58,8.57])bar(trim,0,y,w,.24,.25,.32,'paint');
+      for(let j=-1;j<=1;j++){
+        const a=j*3;
+        sash(a,6.53,1.57,2.51);
+        for(const s of [-1,1])for(let k=0;k<10;k++)
+          bar(oxblood,a+s*1.116,5.47+.235*k,.417,.199,.19,.12,'paint');
+      }
+      for(let j=-4;j<=4;j++){
+        const a=j*.28;
+        rail(gold,1.04*sin(a),9.17+.23*cos(a),1.91*sin(a),9.17+1.05*cos(a),.082,.226,.079,'brass');
+      }
+      sash(0,2.02,1.54,2.79);
+      for(const s of [-1,1]){
+        const a=2.79*s;
+        sash(a,2.21,2.87,2.67);
+        // Folded striped serapes drape over a polished timber display rail.
+        for(let j=-1;j<=1;j++){
+          const X=a+j*.873,Y=2.43+j*.127;
+          const bands=[blue,oxblood,0xbd682a],palette=[bands[j+1],cream,0x51323a,cream,bands[j+1]];
+          for(let k=0;k<16;k++){
+            const at=(u,v)=>[X+u,Y-1.35*v+.037*cos(7*u),.294+.104*sin(v*PI)+.026*cos(21*u)];
+            for(let l=0;l<6;l++){
+              const L=(l-3)*.132,R=L+.132;
+              face(palette[k%8<4?k%8:4],[at(L,k/16),at(L,(k+1)/16),at(R,(k+1)/16),at(R,k/16)],'cloth');
+            }
+          }
+          for(let l=-4;l<=4;l++)stile(cream,X+l*.084,Y-1.399,.162,.027,.311,.033,'cloth');
+          bar(oak,X,Y,.854,.072,.31,.133);
+        }
+      }
+    }
+    // Standing seam canopy. Its ties return into the lintel instead of
+    // leaving a line of bollards across the lane.
+    const n=shed?22:26;
+    for(let i=0;i<n;i++){
+      const a=-r+i*w/n,b=a+w/n;
+      const at=(x,z,lift=0)=>[x,4.31-.32*z+lift,z];
+      const c=shed?0x485962:i%2?0x913728:0x9e422c;
+      face(c,[at(a,2.06),at(b,2.06),at(b,-.05),at(a,-.05)],'iron');
+      face(dark,[at(a,-.05,-.04),at(b,-.05,-.04),at(b,2.06,-.04),at(a,2.06,-.04)]);
+      face(c,[at(a,2.06),at(a+.021,2.06,.056),at(a+.021,-.05,.056),at(a,-.05)],'iron');
+      face(c,[at(a+.021,2.06,.056),at(a+.042,2.06),at(a+.042,-.05),at(a+.021,-.05,.056)],'iron');
+      if(!shed){
+        const loop=[[b,3.62,2.03],[a,3.62,2.03]];
+        for(let j=0;j<=8;j++)loop.push([a+(b-a)*j/8,3.49-.165*sin(j*PI/8),2.03]);
+        face(i%2?oxblood:cream,loop,'canvas');
+        face(i%2?oxblood:cream,loop.reverse(),'canvas',.68);
+      }
+    }
+    bar(dark,0,3.628,w,.145,2.076,.214);
+    bar(cream,0,3.668,w,.057,2.091,.035,'paint');
+    for(const X of [-r+.15,-1.17,1.17,r-.15]){
+      const profile=[[0,3.05],[1.91,3.57],[1.91,3.695],[0,4.27]];
+      for(const s of [-1,1]){
+        const side=profile.map(([z,y])=>[X+s*.09,y,z]);
+        face(oak,s<0?side:side.reverse());
+      }
+      for(let i=0;i<4;i++){
+        const [a,h]=profile[i],[b,H]=profile[(i+1)%4];
+        face(dark,[[X-.09,h,a],[X-.09,H,b],[X+.09,H,b],[X+.09,h,a]]);
+      }
+    }
+    finish();
+  }
+  // Pleated parade bunting fixed to the hotel balcony, with a shorter
+  // pair on the barber canopy. The post lanterns remain visible below.
+  {
+    const {face,finish}=workshop('Court • parade cloth',0,0,0);
+    function swag(x,z,yaw,left,right,y,h){
+      const point=(t,k)=>{
+        const fold=sin(PI*t),u=left+(right-left)*t;
+        const v=.025+k*(.041*cos(PI*18*t)+.12*fold+.079);
+        return [x+cos(yaw)*u+sin(yaw)*v,y-h*fold*k-k*.081,z-sin(yaw)*u+cos(yaw)*v];
+      };
+      // Hem fastened to a continuous timber strip under the fascia.
+      const anchor=(u,h,v)=>[x+cos(yaw)*u+sin(yaw)*v,y+h,z-sin(yaw)*u+cos(yaw)*v];
+      const a=anchor(left,.04,.045),b=anchor(right,.04,.045);
+      face(oak,[anchor(left,-.06,.045),anchor(right,-.06,.045),b,a]);
+      face(honey,[a,b,anchor(right,.04,-.36),anchor(left,.04,-.36)]);
+      for(const [l,r,c] of [[0,.51,oxblood],[.51,.66,cream],[.66,.93,blue],[.93,1,0xe8a853]]){
+        for(let j=0;j<36;j++){
+          const a=j/36,b=(j+1)/36;
+          const strip=[point(a,r),point(b,r),point(b,l),point(a,l)];
+          face(c,strip,'cloth');face(c,strip.reverse(),'cloth',.77);
+        }
+      }
+    }
+    const row=[-5.59,-1.99,1.99,5.59];
+    for(let j=0;j<3;j++)swag(-66.7,45.21,0,row[j],row[j+1],5.14,.65);
+    const a=136.4*PI/180;
+    for(const [l,r] of [[-5.205,-3.485],[-3.485,-.865]])
+      swag(-85.75+3.8*sin(a),66.1+3.8*cos(a),a,l*1.4,r*1.4,4.72,.53);
+    finish();
+  }
+  // Wall lanterns in the stockade uprights. Swage a half-round copper
+  // bonnet and ribbed amber lens flush against each post, above head height.
+  {
+    const {face,finish}=workshop('Court • pass lanterns',0,0,0);
+    for(const {x,z,yaw} of d.canyon.sideGates)for(const side of [-1,1]){
+      const c=cos(yaw),s=sin(yaw);
+      const at=(a,y,r,lip=0)=>{
+        const u=side*4.1+(r+lip)*sin(a),v=.59+(.74*r+lip)*cos(a);
+        return [x+c*u+s*v,3.81+y,z-s*u+c*v];
+      };
+      const shape=[[-.94,.018],[-.76,.17],[-.71,.32],[-.62,.33],[-.58,.25],
+        [-.42,.265],[.28,.32],[.42,.31],[.45,.386],[.52,.39],[.57,.32],
+        [.71,.154],[.79,.154],[.85,.067],[.94,.012]];
+      for(let j=0;j<24;j++){
+        const a=(j/24-.5)*PI,b=a+PI/24;
+        for(let i=1;i<shape.length;i++){
+          const [y,r]=shape[i-1],[Y,R]=shape[i],lens=i>=5&&i<=7,ring=i===3||i===9||i===12;
+          face(lens?0xffcb73:ring?gold:iron,[at(a,y,r),at(b,y,r),at(b,Y,R),at(a,Y,R)],
+            lens?'glass':ring?'brass':'iron',lens?1.14+.11*sin(a*15):1);
+          if(lens&&j%6===3)face(iron,[at(a,y,r,.014),at(b,y,r,.014),at(b,Y,R,.014),at(a,Y,R,.014)],'iron');
+        }
+      }
+    }
+    finish();
+  }
+  // Flush boards meet a continuous cedar nosing. The joint is part of
+  // the top surface. Only the vertical returns pass below the sand.
+  const {face,finish}=workshop('Court • boardwalk aprons',0,0,0);
+  function apron(x,z,yaw,width,depth,arch,back=0){
+    const n=Math.round(width/.31),c=cos(yaw),s=sin(yaw);
+    function section(i){
+      const t=i/n,a=width*(t-.5),end=depth+arch*sin(PI*t)**4;
+      const at=(b,h)=>[x+a*c+b*s,h,z+b*c-a*s];
+      return [at(back,-.025),at(back,.023),at(end-.11,.023),
+        at(end,.023),at(end,-.025)];
+    }
+    let L=section(0),run=0;
+    function cap(p,right){
+      for(let j=1;j<3;j++){
+        const low=k=>[p[k][0],-.025,p[k][2]];
+        const loop=[p[j],p[j+1],low(j+1),low(j)];
+        face(0x754126,right?loop:loop.reverse());
+      }
+    }
+    cap(L,false);
+    function strip(R,col){
+      face(col,[L[1],L[2],R[2],R[1]]);
+      // Carry grain around the entire curve, including the narrow joints.
+      const next=run+.24*Math.hypot(R[3][0]-L[3][0],R[3][2]-L[3][2]);
+      face(0x965732,[L[3],R[3],R[2],L[2]],'cedar',1,
+        [[0,run],[0,next],[.064,next],[.064,run]]);
+      face(0x804729,[L[3],L[4],R[4],R[3]],'cedar',1,
+        [[0,run],[-.028,run],[-.028,next],[0,next]]);
+      run=next;
+      face(0x754126,[L[0],L[1],R[1],R[0]]);
+      L=R;
+    }
+    for(let i=0;i<n;i++){
+      const col=[0xa5633d,0xac6e43,0xa1603b,0xb9774b,0xae724a][i%5];
+      if(i)strip(section(i+.009*n/width),0x854d30);
+      strip(section(i+1),col);
+    }
+    cap(L,true);
+  }
+  const C=d.canyon,S=C.souvenirs,B=C.gallery?.site;
+  for(const [x,w,l] of [[-76.5,6.72,.74],[-66.7,10.81,1.36],[-56.9,6.72,.74]])
+    apron(x,45.18,0,w,.63,l);
+  const from=(frame,v,yaw,w,l,h,back)=>apron(frame.x+sin(yaw)*v,frame.z+cos(yaw)*v,yaw,w,l,h,back);
+  // Start under the raised threshold lips, clear of the shop floor.
+  from(S,1.435,S.yaw+PI,10.65,.205,1.14);
+  if(B)from(B,2.65,B.yaw,5.16,.41,.89);
+  for(const g of C.sideGates)from(g,.37,g.yaw,6.83,1.14,.13,-.28);
+  for(const g of C.court)from(g,.12,PI,g.w-.14,1.89,.46);
+  apron(-84.49,45.53,PI/6,6.54,.67,.49);
+  const a=136.4*PI/180;
+  apron(-85.75-4.25*cos(a)+3.64*sin(a),66.1+4.25*sin(a)+3.64*cos(a),a,5.99,.59,.71);
+  finish(false);
+  return cedar=>{
+    // Copy just the maps before the boardwalk receives its own dress pass.
+    for(const {material:m} of batches){
+      for(const key of ['map','normalMap','roughnessMap','metalnessMap'])m[key]=cedar[key];
+      m.normalScale.copy(cedar.normalScale);m.roughness=cedar.roughness;m.needsUpdate=true;
+    }
+  };
 }
