@@ -2,7 +2,7 @@
 // glass are all read from the encounter. No view timers drive gameplay.
 import {registerRaceStream} from './works-occlusion.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1609.0-dev';
+import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1610.0-dev';
 
 const navy=0x19364e,ink=0x10273a,steel=0x466c84,alloy=0xb4ced4,ivory=0xfff0ce,
   gold=0xffb51e,ochre=0xd77912,red=0xe94423,teal=0x087387,blue=0x199eb0;
@@ -11,8 +11,8 @@ function between(g,c,a,b,r){
   const v=new T.Vector3(...b).sub(new T.Vector3(...a)),m=rod(g,c,...a,r,v.length());
   m.position.addScaledVector(v,.5);m.quaternion.setFromUnitVectors(up,v.normalize());return m;
 }
-function cast(g,name){
-  const m=bake(g);m.name=name;m.castShadow=m.receiveShadow=true;return m;
+function cast(g,name,corners){
+  const m=bake(g,corners);m.name=name;m.castShadow=m.receiveShadow=true;return m;
 }
 function line(g,c,pts,r){
   for(let i=1;i<pts.length;i++){
@@ -511,7 +511,7 @@ export function upperWorks(root,w,fx){
     cast(g,'Pressure bank '+i);return band;
   });
   const feeds=w.joints.map(j=>jointView(root,high,swivel,j,fx,swivel.y,O));
-  cast(low,'Sluice plant');cast(high,'Pressure galleries');
+  cast(low,'Sluice plant',105756);cast(high,'Pressure galleries',98220);
   return (dt,t,burst)=>{
     move(dt);turn(t);
     const inFlight=w.shots.some(s=>s.c===swivel);

@@ -1,16 +1,16 @@
 // Effects and fixtures for the wide-terrace Warden ascent (?summitlayout=wide only). Reads summit-ascent-wide.js, never
 // changes it. summit-ascent-view.js still draws ?summitlayout=ascent.
-import {wrappedBeam} from './summit-climb-wide-view.js?v=0.1609.0-dev';
-import {upperWorks} from './summit-upper-view.js?v=0.1609.0-dev';
-import {railCannon,baffle} from './summit-rail-view.js?v=0.1609.0-dev';
+import {wrappedBeam} from './summit-climb-wide-view.js?v=0.1610.0-dev';
+import {upperWorks} from './summit-upper-view.js?v=0.1610.0-dev';
+import {railCannon,baffle} from './summit-rail-view.js?v=0.1610.0-dev';
 import {createCannon} from './summit-cannon-art.js?v=0.1338.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {roofBottles,contactor,shoulderValves,tieRods,lockingDogs,seizedCoupling,reliefValve,sightBubbles,bubblesPerPane} from './summit-rooftop-fixtures.js?v=0.1513.0-dev';
-import {summitRooftopView,roomImpulse} from './summit-rooftop-view.js?v=0.1609.0-dev';
-import {group,part,ball,box,rod,ring,bake} from './models.js?v=0.1609.0-dev';
-import {summitFinaleView} from './summit-finale-wide-view.js?v=0.1609.0-dev';
+import {summitRooftopView,roomImpulse} from './summit-rooftop-view.js?v=0.1610.0-dev';
+import {group,part,ball,box,rod,ring,bake} from './models.js?v=0.1610.0-dev';
+import {summitFinaleView} from './summit-finale-wide-view.js?v=0.1610.0-dev';
 import {summitVault} from './summit-vault-wide.js?v=0.1290.0-dev';
-import {summitEscapeView} from './summit-escape-wide-view.js?v=0.1609.0-dev';
+import {summitEscapeView} from './summit-escape-wide-view.js?v=0.1610.0-dev';
 import {createWardenRig} from './summit-warden-rig.js?v=0.1513.0-dev';
 import {loadBreakerBox} from './shared-breaker.js?v=0.1513.0-dev';
 import {breakerDrop,fitBreaker} from './control-kit.js?v=0.1513.0-dev';
@@ -643,7 +643,7 @@ export function summitAscentView(scene,w){
     const rounds=group(root);
     ball(rounds,0x43dbfd,0,0,0,.245);ring(rounds,cream,0,0,0,.24,.035).rotation.x=Math.PI/2;
     rod(rounds,orange,0,.24,0,.106,.125);
-    const m=bake(rounds);
+    const m=bake(rounds,4560);
     const balls=new T.InstancedMesh(m.geometry,m.material,n);balls.frustumCulled=false;root.add(balls);
     rounds.visible=false;
     feeders.push({path,balls,length,cuts});
@@ -678,7 +678,7 @@ export function summitAscentView(scene,w){
   rod(stock,orange,0,.351,0,.168,.105);
   rod(stock,navy,0,.42,0,.085,.054);
   ball(stock,0x42ffc4,0,.45,0,.068,.054,.068);
-  const round=bake(stock);round.material.shininess=85;
+  const round=bake(stock,7200);round.material.shininess=85;
   function stockBay(g,pane,shine){
     const load=new T.InstancedMesh(round.geometry,round.material,2);
     load.position.y=rise;load.receiveShadow=true;g.add(load);
@@ -874,7 +874,7 @@ export function summitAscentView(scene,w){
     new T.Vector3(0,0,0),new T.Vector3(.53,1.84,.38),new T.Vector3(1.44,-1.12,1.86)
   ),12,.092,7,false),water);
   spout.visible=false;root.add(spout);
-  bake(conduit);
+  bake(conduit,31308);
   function spillPose(g,q,p){
     const {bay}=q,side=Math.sign(q.x-bay.x),air=w.supply.air;
     const u=Math.min(1,q.t/air),land=q.t-air;
@@ -1276,7 +1276,7 @@ export function summitAscentView(scene,w){
       rod(track,gold,x+2.05,topY+.17,end,.198,.035);
       rod(track,navy,x+2.05,topY+.19,end,.146,.022);
     }
-    bake(track);
+    bake(track,22464);
     // The centre flask flies out. Its neighbours are driven back into
     // the elbows, leaving the broken channel empty between refills.
     const stock=group(track,x,topY+.247,b.z);stock.name='East magazine rounds';
@@ -1390,7 +1390,7 @@ export function summitAscentView(scene,w){
       const m=new T.Mesh(new T.BoxGeometry(.056,.01,1.04),glint);m.position.set(k*.37,.207,q.far+k*.68);m.rotation.y=.21;glass.add(m);
     }
     tieRods(still,q);
-    const casing=bake(still);
+    const casing=bake(still,q.id===1?25968:23736);
     // What is left of it: a hole, teeth of glass round the rim and long cracks.
     const wreck=group(g,0,0,q.far),hole=new T.Mesh(new T.CircleGeometry(.6,9),glow(0x06141f));hole.rotation.x=-Math.PI/2;hole.position.y=.068;hole.scale.set(1,1.5,1);wreck.add(hole);
     const ice=glow(0xf2feff,.95);

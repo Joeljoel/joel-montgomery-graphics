@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1609.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1610.0-dev';
 import {drainGrate} from './drain-grate.js?v=0.1101.0-dev';
-import {sceneryShadows} from './scenery-shadows.js?v=0.1609.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1610.0-dev';
 
 const movingDepth={Column:'Alloy',Table:'Coating',Press:'Coating',Ram:'Coating'};
 const staticDepth={Tower:'Alloy',Intake:'Coating'};

@@ -1,6 +1,6 @@
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.1609.0-dev';
+import {group,part} from './models.js?v=0.1610.0-dev';
 
 // Layer the blank retaining face beyond the inlet footbridge. The route
 // turns north at x190, well west of these shelves on the outer rim.

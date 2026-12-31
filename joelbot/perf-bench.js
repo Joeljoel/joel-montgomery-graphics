@@ -91,21 +91,37 @@ export function installBench(perf){
     }
     installPlayTrace(R);return;
   }
-  const ui=globalThis.joelDev,{choice,run:btn}=ui.benchmark;
+  const ui=globalThis.joelDev,{choice,run:btn,alternate}=ui.benchmark;
   const pilot=params.get('shadows')==='pilot';
-  let autoShadow=params.get('runbench')==='shadows'&&pilot;
+  // Old links may request one retired test. Never simulate a Run click.
   if(params.has('runbench')){const clean=new URL(location.href);clean.searchParams.delete('runbench');history.replaceState(null,'',clean.href)}
-  choice.value=waveShadowTest?'waveshadows':defaultMode;
+  const legacy=new Map([
+    ['bottleneck','Wave GPU / CPU'],['wavewalls','Wave Pool walls · Duo A/B'],
+    ['gallerybottleneck','Gallery GPU / CPU'],['galleryorder','Gallery · before / after park'],
+    ['galleryorderidle','Gallery · idle control'],['galleryhitch','Gallery · hitch detail'],
+    ['collision','Collision CPU A/B'],['wave','Wave optics CPU / GPU'],
+    ['wavefull','Wave full GPU A/B'],['wavecover','Wave terrain cover A/B'],
+    ['rail','Rail geometry'],['subsystems','Subsystem breakdown'],
+    ['shadows','Plaza shadows A/B'],['waveshadows','Wave Pool shadows A/B'],['outfit','Outfit benchmark']
+  ]);
   const selected=params.get('bench');
-  if(!autoShadow&&[...choice.options].some(o=>o.value===selected))choice.value=selected;
+  const mode=legacy.has(selected)||[...choice.options].some(o=>o.value===selected)
+    ?selected:waveShadowTest?'waveshadows':defaultMode;
+  if(legacy.has(mode)){
+    const option=document.createElement('option');
+    option.value=mode;option.textContent=legacy.get(mode);choice.append(option);
+  }
+  choice.value=mode;
   const needsSetup=mode=>mode==='outfit'||mode==='wavewalls'&&!waveWalls||
     pilot&&['gallerybottleneck','bottleneck'].includes(mode)||
     ['shadows','waveshadows'].includes(mode)&&(!pilot||waveShadowTest!==(mode==='waveshadows'));
-  choice.oninput=()=>{btn.textContent=needsSetup(choice.value)?'Set up benchmark ↻':'Run benchmark'};
+  choice.oninput=()=>{
+    btn.textContent=needsSetup(choice.value)?'Set up benchmark ↻':'Run benchmark';
+    alternate.hidden=!['static','hubcombat'].includes(choice.value);
+  };
   const selector=()=>{
     choice.hidden=btn.hidden=btn.disabled=false;choice.oninput();
-    if(autoShadow){autoShadow=false;choice.value=waveShadowTest?'waveshadows':'shadows';setTimeout(()=>btn.click(),0)}
-    else ui.showBench(choice);
+    ui.showBench(choice);
   };
   btn.onclick=async()=>{
       if(btn.disabled||perf.benchActive||isolatedGame||replayPreview||speaker||pauseExitTimer)return;
@@ -120,7 +136,7 @@ export function installBench(perf){
         pauseSavePending=false;resumeGame(false);await closed;
       }
       if(paused)return;
-      btn.disabled=choice.hidden=btn.hidden=true;
+      btn.disabled=choice.hidden=btn.hidden=alternate.hidden=true;
       // Match historical fixed-camera benchmarks regardless of the gameplay framing preference.
       const priorFraming=globalThis.__benchCameraFraming;globalThis.__benchCameraFraming=0;
       try{
@@ -188,9 +204,21 @@ function settlingTrace(start){
   };
 }
 
+// Snapshot the park light after each window. A requested bake can be
+// unsupported, still filling tiles, or back on live shadows after a failure.
+function parkShadows(scene,R){
+  const sun=scene?.children.find(o=>o.userData.parkSun||o.userData.fixedSun?.tile);
+  const {parkSun:park,fixedSun:pilot}=sun?.userData??{};
+  const mode=!R.shadowMap.enabled?'off':!scene?'unknown':pilot?.active?'pilot':
+    park?.ready===0xffff?'baked':park?.ready?'partial':'regular';
+  return {requested:params.get('shadows')??'regular',mode,ready:park?.ready??0,casters:park?.casters??pilot?.casters??0,
+    ...(park?{reason:park.reason,passes:park.passes,calls:park.calls,triangles:park.triangles,resets:park.resets}:{})};
+}
+
 async function run(perf,R,mode,selector){
   const hitchDetail=mode==='galleryhitch',order=mode==='galleryorder'||mode==='galleryorderidle'||hitchDetail,combat=mode==='hubcombat',pilotOnly=mode==='shadows',railOnly=mode==='rail',sweepOnly=mode==='static'||railOnly||combat||order,moving=mode==='movement',waveOnly=mode==='wave',coverOnly=mode==='wavecover',fullOnly=mode==='wavefull',diagnosticShadow=pilotOnly||sweepOnly||moving||waveOnly||coverOnly||fullOnly;
   const STOPS=order?(mode==='galleryorderidle'?galleryIdleStops:galleryOrderStops):combat?combatStops:railOnly?railStops:pilotOnly?shadowStops:sweepOnly?sweepStops:moving?movementStops:waveOnly?waveStops:coverOnly?coverStops:fullOnly?fullStops:subsystemStops;
+  const reportParkShadows=mode==='static'||combat;
   const installStallProbe=hitchDetail?(await import('./stall-probe.js?v=0.1438.0-dev')).installStallProbe:null;
   perf.benchActive=true;
   const overlay=document.querySelector('#perf-diag');if(overlay)overlay.style.display='none';
@@ -306,6 +334,7 @@ async function run(perf,R,mode,selector){
           sim_med:r1(pick(w.sim,.5)),update_med:r1(pick(w.update,.5)),render_med:r1(pick(w.render,.5)),
           calls:Math.round(pick(w.calls,.5)),tris_k:Math.round(pick(w.tris,.5)/1000),
           ...(diagnosticShadow?{shadow_calls:Math.round(pick(w.shadowCalls,.5)),shadow_tris_k:Math.round(pick(w.shadowTris,.5)/1000),frame_p99:r1(pick(w.gap,.99)),sim_steps_med:r1(pick(w.steps,.5)),sim_step_ms:r1(pick(w.simStep,.5)),geometries:R.info.memory.geometries,textures:R.info.memory.textures,player_start:startPose,player_end:[player.x-greybox.origin,player.y,player.z].map(r1),camera:lastCam?.position.toArray().map(r1)}:{}),
+          ...(reportParkShadows?{park_shadows:parkShadows(scene,R)}:{}),
           ...(sweepOnly||moving?{hitches:stallProbe?w.hitches.map(compactHitch):w.hitches,programs:R.info.programs?.length??0,assets_pending:globalThis.__assetTrace?.pending??null}:{}),
           ...(detailEvidence?{hitch_detail:detailEvidence}:{}),
           ...(order?{window_s:dur,over18:w.gap.filter(x=>x>18).length,over25:w.gap.filter(x=>x>25).length,sim_mean:r1(w.sim.reduce((a,b)=>a+b,0)/Math.max(1,w.sim.length)),update_mean:r1(w.update.reduce((a,b)=>a+b,0)/Math.max(1,w.update.length)),render_mean:r1(w.render.reduce((a,b)=>a+b,0)/Math.max(1,w.render.length)),elapsed_ms:r1(now()-benchStart)}:{}),
@@ -414,6 +443,15 @@ function summary(report,selector,body=table(report)){
   copy.textContent='Copy JSON';again.textContent='Choose another';exit.textContent='Exit benchmark';
   const details=document.createElement('details'),title=document.createElement('summary');
   title.textContent='Results · '+report.mode;details.append(title,pre);
+  if(report.results?.[0]?.park_shadows){
+    const status=document.createElement('p'),counts=new Map();
+    for(const {park_shadows:{mode}} of report.results)counts.set(mode,(counts.get(mode)||0)+1);
+    status.textContent='Shadow modes at each stop’s end · '+[...counts].map(([mode,n])=>n+' '+mode).join(' · ');
+    const stops=report.results.map(r=>
+      r.stop+' · '+r.park_shadows.mode+'\n'+r.frame_med+' / '+r.frame_p95+' ms · '+r.shadow_calls+' shadow calls');
+    pre.textContent='Median / p95 frame time · median shadow draws\n\n'+stops.join('\n\n')+'\n\n'+pre.textContent;
+    box.append(status);
+  }
   box.append(copy,again,exit,details);
   copy.onclick=()=>copyDiagnostic(JSON.stringify(report,null,1),copy,box);
   again.onclick=()=>{box.remove();selector()};

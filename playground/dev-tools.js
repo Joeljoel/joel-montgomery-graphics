@@ -13,50 +13,55 @@ const routes={
  waveshadows:normal+'&perf&bench&shadows=pilot&shadowzone=wave',
  hud:normal+'&perf',
  aces:normal+'&lighting=aces&lightingenv=1',
- porch:normal+'&lighting=aces&lightingenv=1&lightingao=1',
  lightingbase:normal,
  fresh:cold+'&menu=1',
  cold:cold+'&menu=1&loadbench=1&sweep=1',
  warm:normal+'&menu=1&loadbench=1&sweep=1'
 };
+const paired=[['static','Full park · stationary'],['hubcombat','Hub battle + Bruiser']];
+const movement=['movement','Scripted movement'];
+const modes=[...paired,movement];
+const shadowModes=['baked','live','near','dual'];
+function benchmarkURL(mode,lighting){
+ const url=new URL(routes.bench,location.origin);
+ url.searchParams.set('bench',mode);
+ if(shadowModes.includes(lighting))url.searchParams.set('shadows',lighting);
+ return url.href;
+}
 if(launcher){
 const groups=[
  ['Play',[
   ['Regular game','Current live build and normal save',game,'primary'],
-  ['Legacy camera comparison','Original camera behavior',normal+'&camera=legacy'],
-  ['Summit Warden wide terraces','Unsaved checkpoint on the regular wide layout',normal+'&summitlayout=wide&menu=0'],
-  ['Summit Warden · Final blow','Unsaved final attack checkpoint; land the hit to start the cutscene',normal+'&summitlayout=wide&menu=0&wardenfinal=1'],
-  ['Canyon Passage · Intro cutscene','Unsaved arrival checkpoint',normal+'&canyonintro=1&menu=0'],
-  ['Secret disco · Entrance','Unsaved storefront checkpoint; enter the lift to reach the optional boss',normal+'&club=1&menu=0'],
-  ['Secret disco · Final blow','Unsaved last hit',normal+'&djfinal=1&menu=0'],
-  ['Secret disco · Before DJ fight','Unsaved checkpoint inside the club, before the encounter begins',normal+'&dj=1&menu=0'],
+  ['Baked park shadows','Free play with baked shadows',routes.baked],
+  ['ACES lighting trial','Regional lighting preview',routes.aces],
  ]],
- ['Camera tests',[
-  ['Camera test - Staff Gate','Approved camera, test checkpoint',normal+'&camera=expanded&camtest=staff&menu=0'],
-  ['Camera test - Raft Crossing','Approved camera, test checkpoint',normal+'&camera=expanded&camtest=rafts&menu=0'],
-  ['Camera test - Filter Works','Approved camera, test checkpoint',normal+'&camera=expanded&camtest=works&menu=0'],
-  ['Camera test - Canopy Court','Approved camera, test checkpoint',normal+'&camera=expanded&camtest=canopy&menu=0'],
+ ['Benchmarks',[
+  ...paired.flatMap(([mode,name])=>['regular','baked'].map(light=>
+   [name,light.toUpperCase()+' · Set up',benchmarkURL(mode,light),light])),
+  [movement[1],'Run and jump · Set up',benchmarkURL(movement[0]),'movement'],
+ ],'pairs'],
+ ['Checkpoints · unsaved',[
+  ['Summit Warden · Final blow','Land the last hit to start the cutscene',normal+'&summitlayout=wide&menu=0&wardenfinal=1'],
+  ['Canyon Passage · Intro cutscene','Arrival checkpoint',normal+'&canyonintro=1&menu=0'],
+  ['Secret disco · Entrance','Storefront and lift',normal+'&club=1&menu=0'],
+  ['Secret disco · Before DJ fight','Inside the club',normal+'&dj=1&menu=0'],
+  ['Secret disco · Final blow','Last hit of the DJ fight',normal+'&djfinal=1&menu=0'],
  ]],
  ['Performance',[
-  ['Trace live play','Start / stop / copy · normal saves and controls',routes.manual],
-  ['Hub fight replay','Replay recorded actual gameplay · isolated, unsaved',routes.replay],
-  ['Benchmarks','Choose a test, then Run',routes.bench],
-  ['Trace / hitch capture','Live main-thread and render diagnostics',routes.trace],
-  ['Duo · Upload and shader trace','Pond approach · Pause → Dev Tools → Performance → Copy performance trace',routes.shaders],
-  ['Shadow comparison','Fixed-shadow pilot benchmark',routes.shadows],
-  ['Wave Pool shadow comparison','Optional cached/live A/B; no save changes',routes.waveshadows],
-  ['Baked park shadows','Persistent distant static shadows · optional',routes.baked],
-  ['ACES lighting trial','Adjusted regional lighting · optional',routes.aces],
-  ['ACES + hotel porch bake','Canyon Boardwalk · ambient occlusion and timber bounce',routes.porch],
-  ['FPS / performance HUD','Play with performance diagnostics',routes.hud],
- ]],
- ['Audio',[
-  ['Soundtrack review','Current soundtrack and archived tracks','https://dev.joelmontgomery.graphics/soundtrack-review/'],
+  ['Trace live play','Start, stop and copy · normal saves',routes.manual],
+  ['Hitch capture','Main thread and rendering',routes.trace],
+  ['Upload & shader trace','Asset uploads and shader compilation',routes.shaders],
+  ['Hub fight replay','Recorded gameplay · unsaved',routes.replay],
+  ['Performance HUD','Frame times and draw calls',routes.hud],
  ]],
  ['Loading',[
-  ['Fresh-cache reset','Cold assets, unchanged save',routes.fresh],
-  ['Fresh-cache loading benchmark','Continue, then Pause → Dev Tools → Performance → Copy JSON',routes.cold],
-  ['Warm-cache loading benchmark','Continue, then Pause → Dev Tools → Performance → Copy JSON',routes.warm],
+  ['Cold load benchmark','Continue, then copy JSON in Dev Tools → Performance',routes.cold],
+  ['Warm load benchmark','Continue, then copy JSON in Dev Tools → Performance',routes.warm],
+  ['Fresh cache','Bypass cached assets',routes.fresh],
+ ]],
+ ['Audio',[
+  ['Audio Lab','Music and sound booths',game+'?map=audio-lab&dev=1'],
+  ['Soundtrack review','Current soundtrack and archived tracks','https://dev.joelmontgomery.graphics/soundtrack-review/'],
  ]]
 ];
 // Installed iOS web apps use an explicit same-window navigation. Desktop
@@ -70,14 +75,20 @@ function sameWindow(a){
  return a;
 }
 function fill(root){
- for(const [title,items] of groups){
+ for(const [title,items,layout] of groups){
   const section=document.createElement('section'),h=document.createElement('h2'),links=document.createElement('div');
-  h.textContent=title;links.className='dev-links';
+  h.textContent=title;links.className='dev-links'+(layout?' '+layout:'');
   for(const [name,desc,href,style] of items){
    const a=document.createElement('a'),b=document.createElement('strong'),small=document.createElement('small');
    a.className='dev-link'+(style?' '+style:'');a.href=href;b.textContent=name;small.textContent=desc;a.append(b,small);links.append(sameWindow(a));
   }
-  section.append(h,links);root.append(section);
+  section.append(h);
+  if(layout==='pairs'){
+   const note=document.createElement('p');note.className='note';
+   note.textContent='Select Run benchmark when ready. Copy JSON before switching shadows.';
+   section.append(note);
+  }
+  section.append(links);root.append(section);
  }
 
 }
@@ -103,17 +114,6 @@ function fill(root){
  return;
 }
 
-const modes=[
- ['hubcombat','Hub battle + Bruiser'],['static','Full park · stationary'],
- ['bottleneck','Wave GPU / CPU'],['wavewalls','Wave Pool walls · Duo A/B'],
- ['gallerybottleneck','Gallery GPU / CPU'],['galleryorder','Gallery · before / after park'],
- ['galleryorderidle','Gallery · idle control'],['galleryhitch','Gallery · hitch detail'],['movement','Scripted movement'],
- ['collision','Collision CPU A/B'],['wave','Wave optics CPU / GPU'],
- ['wavefull','Wave full GPU A/B'],['wavecover','Wave terrain cover A/B'],
- ['rail','Rail geometry'],['subsystems','Subsystem breakdown'],
- ['shadows','Plaza shadows A/B'],['waveshadows','Wave Pool shadows A/B'],
- ['outfit','Outfit benchmark']
-];
 // Only game.js mounts controls, after deciding whether this is an isolated runner.
 // Keep all instrumentation imports behind a user action or an existing deep link.
 const q=new URLSearchParams(location.search);
@@ -145,24 +145,27 @@ function setup(mode){
   for(const k of ['pr','aa','shadow','shadows'])if(q.has(k))url.searchParams.set(k,q.get(k));
   location.assign(url.href);return;
  }
- const shadow=['shadows','waveshadows'].includes(mode);
- const url=new URL(shadow?routes[mode]:routes.bench,location.origin);
- if(shadow&&bench&&!live){
+ // Pilot routes own their settings. Wave walls requires stock lighting.
+ if(!['shadows','waveshadows'].includes(mode)){
+  location.assign(benchmarkURL(mode,mode==='wavewalls'?null:q.get('shadows')));return;
+ }
+ const url=new URL(routes[mode],location.origin);
+ if(bench&&!live){
   // Preserve explicit renderer comparisons from independent legacy links.
   for(const key of ['aa','pr','shadow','wavegpu','rails','collision'])if(q.has(key))url.searchParams.set(key,q.get(key));
  }
  url.searchParams.set('bench',mode);
  location.assign(url.href);
 }
-let panel,recorder,tests,choice,run,active;
+let panel,tools,recorder,tests,choice,run,alternate,active;
 async function installRecorder(hub){
  const [{installPlaybench},{perf}]=await Promise.all([
-  import('./playbench.js?v=0.1520.0-dev&pause=1&wheel=1&ridgeDev=1'),import('./perf-diag.js?v=0.1520.0-dev&pause=1&stall=1')
+  import('./playbench.js?v=0.1520.0-dev&pause=1&wheel=1&ridgeDev=1'),import('./perf-diag.js?v=0.1610.0-dev&pause=1&stall=1')
  ]);
  if(!globalThis.__playbench)installPlaybench(hub,perf.renderer,recorder);
 }
 function touchControls(){
- const box=add(panel,'div');box.className='dev-stack';
+ const box=add(tools,'div');box.className='dev-stack';
  let report,copyDiagnostic;
  const start=button(box,'Start Touch input trace',async()=>{
   if(jumpTrace){jumpTrace.stop();return}
@@ -172,7 +175,7 @@ function touchControls(){
     import('./jump-trace.js?v=4'),import('./perf-copy.js?v=0.855.0-dev')
    ]);
    if(!paused||!pauseMenu.open||pauseExitTimer||pauseMenu.dataset.page!=='main'||
-      !devTools.open||!panel.parentElement.open||speaker||replayPreview||globalThis.joelTitle?.active)return;
+      !devTools.open||!panel.parentElement.open||!tools.parentElement.open||speaker||replayPreview||globalThis.joelTitle?.active)return;
    copyDiagnostic=clipboard.copyDiagnostic;
    jumpTrace=trace.recordJumpTrace(data=>{
     report=data;
@@ -200,7 +203,7 @@ function touchControls(){
 }
 function mount(){
  if(panel)return;
- const root=document.createElement('div');devUpgrades.after(root);
+ const root=document.createElement('div');root.className='dev-stack';devUpgrades.after(root);
  panel=group(root,'Performance');panel.id='dev-performance';
  active=add(panel,'div');active.id='dev-active';active.className='dev-stack';active.setAttribute('aria-live','polite');
  if(hud||loading||fresh){
@@ -208,60 +211,72 @@ function mount(){
   let mode=playMode==='manual'?'Live trace tools':'Performance HUD';
   if(fresh)mode='Fresh cache';
   if(loading)mode=fresh?'Cold load':'Warm load';
-  if(bench)mode='Benchmark mode';
+  if(bench)mode='Benchmark · '+(q.get('shadows')||'regular').toUpperCase()+' requested';
   if(live)mode=!programs?'Hitch trace':q.get('uploads')==='1'?'Upload & shader trace':'Shader trace';
   add(active,'p',mode+(live?' · preparing…':loading?' · measuring…':''));
   active.dataset.mode=mode;
   panel.parentElement.open=true;
  }
  if(location.search||fresh)button(active,live?'Stop trace · regular game':'Return to regular game',exit);
+ const picker=bench&&!live;
+ const lighting=shadowModes.includes(q.get('shadows'))?q.get('shadows'):'regular';
+ tests=add(panel,'div');tests.className='dev-stack';
+ if(!picker)add(tests,'p','Benchmarks · Choose a test, then set up shadows.');
+ choice=add(tests,'select');choice.id='benchmark-mode';choice.setAttribute('aria-label','Benchmark type');
+ for(const [value,label] of modes)add(choice,'option',label).value=value;
+ choice.value='static';
+ run=button(tests,picker?'Loading…':'Set up benchmark ↻',()=>setup(choice.value));
+ run.id='benchmark-run';run.disabled=picker;
+ const other=lighting==='baked'?'regular':'baked';
+ alternate=button(tests,'Set up '+other.toUpperCase()+' ↻',()=>location.assign(benchmarkURL(choice.value,other)));
+ alternate.hidden=true;
+ if(!picker){
+  choice.oninput=()=>{
+   const compare=paired.some(([mode])=>mode===choice.value);
+   alternate.hidden=!compare;
+   run.textContent=compare?'Set up '+lighting.toUpperCase()+' ↻':'Set up benchmark ↻';
+  };
+  choice.oninput();
+ }
+ add(panel,'p','↻ Reloads the game. Temporary progress is lost.');
+ tools=group(panel,'Traces & replay');
  if(!bench){
   touchControls();
-  recorder=add(panel,'div');recorder.className='dev-stack';
-  if(playMode!=='manual'){
+  recorder=add(tools,'div');recorder.className='dev-stack';
+  if(playMode==='manual')tools.parentElement.open=true;
+  else{
    const start=button(recorder,'Start live trace',async()=>{
     if(start.disabled)return;
     start.disabled=true;start.textContent='Loading trace…';
     try{
      await installRecorder(false);
-     if(pauseMenu.open&&panel.parentElement.open&&devTools.open&&!pauseExitTimer&&!speaker&&!replayPreview&&pauseMenu.dataset.page==='main'){
+     if(pauseMenu.open&&panel.parentElement.open&&tools.parentElement.open&&devTools.open&&!pauseExitTimer&&!speaker&&!replayPreview&&pauseMenu.dataset.page==='main'){
       globalThis.__playbench.start();
      }
     }catch(e){start.disabled=false;start.textContent='Retry live trace';console.error(e)}
    });
   }
  }
- if(bench&&!live){
-  tests=add(panel,'div');tests.className='dev-stack';
- }else tests=group(panel,'Benchmarks');
- choice=add(tests,'select');choice.id='benchmark-mode';choice.setAttribute('aria-label','Benchmark type');
- for(const [value,label] of modes)add(choice,'option',label).value=value;
- choice.value='static';
- run=button(tests,bench&&!live?'Loading…':'Set up benchmark ↻',()=>setup(choice.value));
- run.id='benchmark-run';run.disabled=bench&&!live;
+ for(const [key,label] of [['manual','Live trace with asset timing'],['trace','Hitch capture'],['shaders','Upload & shader trace'],['replay','Hub fight replay · unsaved']]){
+  button(tools,label+' ↻',()=>location.assign(routes[key]));
+ }
  const fps=button(panel,'',()=>{fpsEl.hidden=!fpsEl.hidden;fpsReset();syncFPS()});
  function syncFPS(){
   fps.textContent='FPS counter · '+(fpsEl.hidden?'Off':'On');
   fps.setAttribute('aria-pressed',String(!fpsEl.hidden));
  }
  fpsEl.hidden=!hud;syncFPS();
- add(panel,'p','↻ Reloads here. Temporary progress is lost.');
- const tools=group(panel,'Traces & replay');
- for(const [key,label] of [['manual','Live trace with asset timing'],['trace','Hitch capture'],['shaders','Upload & shader trace'],['replay','Hub fight replay · unsaved']]){
-  button(tools,label+' ↻',()=>location.assign(routes[key]));
- }
- button(panel,'Baked park shadows ↻',()=>location.assign(routes.baked));
- if(q.get('shadows')==='baked')button(panel,'Return to current shadows ↻',()=>location.assign(routes.lightingbase));
- button(panel,'ACES lighting trial ↻',()=>location.assign(routes.aces));
- button(panel,'ACES + hotel porch bake ↻',()=>location.assign(routes.porch));
- if(q.get('lighting')==='aces')button(panel,'Return to current lighting ↻',()=>location.assign(routes.lightingbase));
  if(!hud)button(panel,'Detailed performance HUD ↻',()=>location.assign(routes.hud));
- const startup=group(panel,'Loading tests');
- add(startup,'p','Choose Continue to keep your save. Pause here after 2 s to copy results.');
+ const lights=group(root,'Lighting');
+ if(lighting!=='baked')button(lights,'Baked park shadows ↻',()=>location.assign(routes.baked));
+ if(q.get('lighting')!=='aces')button(lights,'ACES lighting trial ↻',()=>location.assign(routes.aces));
+ if(q.has('shadows')||q.has('lighting'))button(lights,'Regular lighting ↻',()=>location.assign(routes.lightingbase));
+ const startup=group(root,'Loading tests');
+ add(startup,'p','Choose Continue to keep your save. After 2 s, copy JSON in Performance.');
  for(const [key,label] of [['warm','Warm load benchmark'],['cold','Cold load benchmark'],['fresh','Fresh cache']]){
   button(startup,label+' ↻',()=>location.assign(routes[key]));
  }
- button(panel,'Dev home',()=>location.assign(game+'dev.html'));
+ button(root,'Dev home',()=>location.assign(game+'dev.html'));
 }
 // Hub and outfit launchers own their input while the ordinary loop is stopped.
 // Suspend this menu poll during measurement. Never inject gameplay actions.
@@ -290,7 +305,8 @@ function runnerPad(host){
 }
 function onPause(){
  devTools.querySelector('.pause-dev-body').scrollTop=0;
- if(globalThis.__playbench?.recording)panel.parentElement.open=true;
+ if(recorder&&(globalThis.__playbench?.recording||jumpTrace))
+  panel.parentElement.open=tools.parentElement.open=true;
 }
 function showBench(target){
  if(!paused)pauseGame();
@@ -299,5 +315,5 @@ function showBench(target){
  target.focus();target.scrollIntoView({block:'center'});
 }
 globalThis.joelDev={mount,onPause,installRecorder,exit,setup,showBench,runnerPad,
- get benchmark(){return {tests,choice,run}},get active(){return active}};
+ get benchmark(){return {tests,choice,run,alternate}},get active(){return active}};
 })();

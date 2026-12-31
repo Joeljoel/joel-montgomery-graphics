@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1609.0-dev';
+const buildVersion='0.1610.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -135,9 +135,7 @@ function closeOpeningReplay(){
   // On touch/parent Escape we own the close; silence the child before removal.
   try{frame.contentWindow?.stopOpeningPlaytest?.(token)}catch{}
   frame.remove();replayModal.close();padLostFocus();
-  selector.value=labOn?'audio-lab':bowlLab?.active?checkpoint:demo?.greybox?
-    (demo.parkSave.testing?'skip:'+demo.parkSave.testing:'greybox'):demo?.land?'park':String(checkpoint||'');
-  if(wardenStart&&demo===greybox&&demo.parkSave.testing==='orange')selector.value='warden:final-blow';
+  syncJumpLocation();
   selector.focus({preventScroll:true});
 }
 let replayStarted=false,replayLeaving=false;
@@ -181,7 +179,7 @@ if(lands)enemies.push(...lands.sentries);
 // The greybox meadow patrol idles far from the other maps when they are selected.
 if(greybox?.sentries)enemies.push(...greybox.sentries);
 // COMBAT-TEST 01 (thrower.js): one opt-in test pad and its stationary thrower, east of the Playground course.
-// Inert and invisible unless Jump to > Playground · Thrower test is chosen; it touches no other map or enemy.
+// Inert and invisible outside the legacy Thrower test; it touches no other map or enemy.
 const throwPad={x:30,z:-30,w:12,d:16,h:.24,turf:'#f1c074'};
 const throwerStation=globalThis.createThrower?.(throwPad);
 if(throwerStation){platforms.push(throwPad);enemies.push(throwerStation.enemy)}
@@ -3903,8 +3901,7 @@ function pauseGame(){
   }
   const testing=demo?.greybox&&demo.parkSave.testing;
   if(testing)label.textContent='Testing · Progress won’t be saved';
-  selector.value=labOn?'audio-lab':bowlLab?.active?checkpoint:testing?'skip:'+testing:demo?.greybox?'greybox':demo?.land?'park':'';
-  if(wardenStart&&testing==='orange')selector.value='warden:final-blow';
+  syncJumpLocation();
   document.querySelector('#reset').textContent=testing?'Restart test':'↺ Reset';
   confirmingReset=false;
   clearTimeout(pauseExitTimer);pauseExitTimer=0;pauseMenu.classList.remove('closing');
@@ -3976,6 +3973,7 @@ function syncSpecial(switching=false){
 function showSpecialTest(){
   if(!specialPanel)return;
   specialPanel.hidden=!!(deathRun||finale?.active||speaker||!health||labOn||bowlLab?.active);
+  specialPanel.parentElement.hidden=specialPanel.hidden;
   for(const button of specialPanel.children){
     if(button.dataset.choice==='auto')button.disabled=!abilityTest;
     else if(button.dataset.choice)button.setAttribute('aria-pressed',String(button.dataset.choice===abilityTest));
@@ -4032,7 +4030,9 @@ function mountSpecialTest(){
     b.type='button';b.textContent=label;b.dataset.choice=choice||'auto';
     b.onclick=()=>chooseSpecial(choice);specialPanel.append(b);
   }
-  devUpgrades.before(specialPanel);
+  const section=document.createElement('details'),summary=document.createElement('summary');
+  summary.textContent='Special abilities';
+  section.append(summary,specialPanel);devUpgrades.before(section);
 }
 const devUpgrades=playablePark?document.createElement('button'):null;
 if(devUpgrades){
@@ -4369,8 +4369,9 @@ function menuAdjust(step){
   }
   if(e===layoutButton||e===squareButton||e===invertButton)e.click();
   else if(e?.tagName==='SELECT'){
-    const i=Math.max(0,Math.min(e.options.length-1,e.selectedIndex+step));
-    if(i!==e.selectedIndex){e.selectedIndex=i;if(e.id==='benchmark-mode')e.oninput?.()}
+    let i=e.selectedIndex+step;
+    while(e.options[i]?.disabled)i+=step;
+    if(e.options[i]){e.selectedIndex=i;if(e.id==='benchmark-mode')e.oninput?.()}
   }else if(e?.tagName==='INPUT'&&e.type==='range'){
     e.value=String(Math.max(+e.min,Math.min(+e.max,+e.value+step*(+e.step||1)*(e===sensitivity?1:5))));e.oninput?.({target:e});
   }
@@ -4950,10 +4951,15 @@ function startWardenFinalBlow(){
   angle=targetAngle=0;pitch=targetPitch=.29;cx=player.x;cy=player.y+.85;cz=player.z;
   return true;
 }
+function syncJumpLocation(){
+  const test=demo?.greybox&&demo.parkSave.testing;
+  selector.value=labOn?'audio-lab':wardenStart&&test==='orange'?'warden:final-blow':
+    test?'skip:'+test:demo?.greybox?'greybox':'';
+}
 selector.onchange=e=>{
   if(isolatedGame)return;
   const value=e.target.value;
-  if(value===testLocation?.value)return;
+  if(!value||value===testLocation?.value)return;
   if(value==='warden:final-blow'){if(startWardenFinalBlow()){resumeGame();e.target.blur()}return}
   if(value==='replay:opening'){openOpeningReplay();e.target.blur();return}
   if(value.startsWith('skip:'))startTest(value.slice(5));
@@ -7449,7 +7455,7 @@ if(devAccess&&orangePreview&&summitAscent&&demo===greybox){
 if(devAccess){
   const opt=document.createElement('option');opt.value='warden:final-blow';opt.textContent='Summit Warden · Final blow';
   (selector.querySelector('optgroup[label="Basin Plaza · Return"]')??selector).append(opt);
-  const disco=document.createElement('optgroup');disco.label='Secret disco';selector.insertBefore(disco,selector.querySelector('optgroup[label="Other maps"]'));
+  const disco=document.createElement('optgroup');disco.label='Secret disco';selector.insertBefore(disco,selector.querySelector('optgroup[label="Audio"]'));
   for(const [id,name] of [['club','Secret disco · Entrance'],['dj','DJ fight'],['dj-final','DJ · Final blow']]){
     const item=document.createElement('option');item.value='skip:'+id;item.textContent=name;disco.append(item);
   }

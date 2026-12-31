@@ -1,6 +1,6 @@
 import {coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1609.0-dev';
-import {animateRobot} from './animation.js?v=0.1609.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1610.0-dev';
+import {animateRobot} from './animation.js?v=0.1610.0-dev';
 import {finish} from './lighting.js';
 import {glbFace,proceduralVisor} from './enemy-face.js?v=0.323.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -77,8 +77,47 @@ export function indexRigidModel(g,expected){
   g.setIndex(new T.BufferAttribute(ids,1));return g;
 }
 
+function plainBakeVector(a){
+  const proto=T.BufferAttribute.prototype;
+  return !a.isInterleavedBufferAttribute&&!a.normalized&&a.itemSize===3&&
+    a.array instanceof Float32Array&&a.array.length===a.count*3&&
+    a.getX===proto.getX&&a.getY===proto.getY&&a.getZ===proto.getZ;
+}
+
+// Keep source indices on explicitly selected rigid bakes. Each child has
+// its own transform and tint, so never share vertices across children.
+// Visit referenced vertices in first-use order, including only the used
+// pole vertices of spheres. This keeps the original lazy bounds exact.
+function rigidBakePlan(sources,count){
+  const index=new Uint16Array(count),seen=new Uint16Array(1024);
+  // order maps each output vertex to its child-local input. ends marks
+  // the slice for each child. Only index survives construction.
+  const order=new Uint16Array(Math.min(count,65535)),ends=[];
+  let size=0,at=0;
+  for(const {geometry:g} of sources){
+    const n=g.attributes.position.count,i=g.index;
+    if(n>seen.length||size+n>65535||!plainBakeVector(g.attributes.position)||!plainBakeVector(g.attributes.normal))return null;
+    if(!i){
+      for(let j=0;j<n;j++){order[size]=j;index[at++]=size++}
+      ends.push(size);
+      continue;
+    }
+    if(i.itemSize!==1||i.getX!==T.BufferAttribute.prototype.getX||!(i.array instanceof Uint16Array))return null;
+    seen.fill(0,0,n);
+    for(let j=0;j<i.count;j++){
+      const v=i.array[j];
+      if(v>=n)return null;
+      // One-based so zero means unseen. Never emit restart index 65535.
+      if(!seen[v]){order[size]=v;seen[v]=++size}
+      index[at++]=seen[v]-1;
+    }
+    ends.push(size);
+  }
+  return at===count&&size*36+index.byteLength<count*36?{size,index,order,ends}:null;
+}
+
 // Bake fixed parts in local space, preserving movable joints as separate groups.
-export function bake(g){
+export function bake(g,expectedCorners=0){
   // Common solid geometry has only position/normal/UV (and optional
   // overwritten colour). Write exactly the same expanded/transformed vertices
   // directly into the final three buffers instead of expanding UVs then
@@ -93,8 +132,10 @@ export function bake(g){
       (!geo.index||!geo.index.normalized&&!geo.index.isInterleavedBufferAttribute)&&m.material.color?.isColor;
   })){
     const count=sources.reduce((sum,m)=>sum+(m.geometry.index?.count??m.geometry.attributes.position.count),0);
-    const position=new Float32Array(count*3),normal=new Float32Array(count*3),color=new Float32Array(count*3),v=new T.Vector3(),n=new T.Vector3(),matrix=new T.Matrix3();
-    let off=0;
+    const plan=expectedCorners===count&&count>0?rigidBakePlan(sources,count):null;
+    const size=plan?.size??count;
+    const position=new Float32Array(size*3),normal=new Float32Array(size*3),color=new Float32Array(size*3),v=new T.Vector3(),n=new T.Vector3(),matrix=new T.Matrix3();
+    let off=0,piece=0;
     for(const m of sources){
       m.updateMatrix();
       const geo=m.geometry,p=geo.attributes.position,q=geo.attributes.normal,index=geo.index,limit=index?.count??p.count;
@@ -102,14 +143,14 @@ export function bake(g){
       // including normalization and Float32 rounding at the write.
       matrix.getNormalMatrix(m.matrix);
       const tint=m.material.color;
-      const ordinary=a=>!a.isInterleavedBufferAttribute&&!a.normalized&&a.itemSize===3&&a.array instanceof Float32Array&&a.array.length===a.count*3&&a.getX===T.BufferAttribute.prototype.getX&&a.getY===T.BufferAttribute.prototype.getY&&a.getZ===T.BufferAttribute.prototype.getZ;
-      const rawIndex=index&&!index.normalized&&!index.isInterleavedBufferAttribute&&index.itemSize===1&&index.getX===T.BufferAttribute.prototype.getX&&(index.array instanceof Uint16Array||index.array instanceof Uint32Array)?index.array:null;
-      if(ordinary(p)&&ordinary(q)&&(!index||rawIndex)){
+      const rawIndex=plan?plan.order:
+        index&&!index.normalized&&!index.isInterleavedBufferAttribute&&index.itemSize===1&&index.getX===T.BufferAttribute.prototype.getX&&(index.array instanceof Uint16Array||index.array instanceof Uint32Array)?index.array:null;
+      if(plainBakeVector(p)&&plainBakeVector(q)&&(!index||rawIndex)){
         const E=m.matrix.elements,F=matrix.elements,P=p.array,Q=q.array;
-        const cached=!!index&&p.count>=48&&limit>=p.count*2;
+        const cached=!plan&&!!index&&p.count>=48&&limit>=p.count*2;
         const pv=cached?new Float32Array(p.count*3):position,nv=cached?new Float32Array(p.count*3):normal;
-        const vertices=cached?p.count:limit;
-        for(let j=0;j<vertices;j++){
+        const vertices=plan?plan.ends[piece++]:cached?p.count:limit;
+        for(let j=plan?off/3:0;j<vertices;j++){
           const a=(cached||!rawIndex?j:rawIndex[j])*3,b=cached?j*3:off;
           const x=P[a],y=P[a+1],z=P[a+2],w=1/(E[3]*x+E[7]*y+E[11]*z+E[15]);
           pv[b]=(E[0]*x+E[4]*y+E[8]*z+E[12])*w;
@@ -158,6 +199,7 @@ export function bake(g){
     }
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.BufferAttribute(position,3));geo.setAttribute('normal',new T.BufferAttribute(normal,3));geo.setAttribute('color',new T.BufferAttribute(color,3));
+    if(plan)geo.setIndex(new T.BufferAttribute(plan.index,1));
     return part(g,geo,new T.MeshPhongMaterial({vertexColors:true,shininess:50,specular:0x444444}));
   }
   const pieces=[];
