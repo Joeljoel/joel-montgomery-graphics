@@ -2,7 +2,7 @@ import {loadShopkeepers} from './shared-shopkeepers.js?v=0.1513.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import * as T from './vendor/three.module.min.js';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
-import {parkAsset} from './park-assets.js?v=0.1594.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1595.0-dev';
 import {wardrobeParts} from './npc-wardrobe.js?v=0.1368.0-dev';
 
 function uncovered(g,inside){
@@ -115,8 +115,9 @@ export function shopkeepers(parent,d){
     const styles=i===2?['','sunRash','stripe']:i?['','navyRash','trunks']:null;
     const b=guest(parent,i===2?0x794cc8:i?0x0c9caa:0xf5b82e,false,null,true,
       {wardrobe:'owner-'+m.name,clothes:wardrobeParts(styles,false)});
+    b.root.visible=false;
     b.root.name='Shopkeeper '+m.name;
-    const mark=new T.Sprite(ink);mark.name='Attention '+m.name;mark.scale.setScalar(.61);parent.add(mark);
+    const mark=new T.Sprite(ink);mark.visible=false;mark.name='Attention '+m.name;mark.scale.setScalar(.61);parent.add(mark);
     return {b,m,mark};
   });
   let requested=false,capRequested=false,bella=null,drape=null;
@@ -132,12 +133,22 @@ export function shopkeepers(parent,d){
     // Keep a group between the accessory and the asynchronous guest installer.
     const mount=new T.Group();mount.add(bolt);pair[1].b.head.add(mount);
   }
+  function preparePair(){
+    if(requested)return;
+    requested=true;
+    parkAsset('Bellabot',kit=>{bella=kit},'bellaflare-1010');
+    loadShopkeepers(install);
+  }
+  // A restored plaza can show the pair on its first camera cut.
+  if(shop.open||shop.reveal!=null)preparePair();
+  const frustum=new T.Frustum(),projection=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),1.9);
   return (s,camera,p)=>{
     const range=shop.reveal!=null?10:Math.hypot(camera.position.x-d.origin-room.x,camera.position.z-room.z);
-    if(!requested&&(range<67||d.opening?.playing)){
-      parkAsset('Bellabot',kit=>{bella=kit},'bellaflare-1010');
-      requested=true;loadShopkeepers(install);
-    }
+    // The opening and evacuation give the shop kit time to decode while
+    // the real owners are still backstage. A dev jump can skip those beats.
+    if(!requested&&(d.opening?.playing||d.evac?.pending||shop.open||range<67))preparePair();
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     if(bella&&pair[0].b.root.userData.visitor){
       drape=dressBella(pair[0].b,bella);
       bella=null;
@@ -150,11 +161,17 @@ export function shopkeepers(parent,d){
         capRequested=true;
         parkAsset('RivetCap',asset=>b.head.add(asset),'terrace-1');
       }
-      root.visible=m.shown()&&distance<43;
       mark.visible=false;
-      if(!root.visible)continue;
+      root.visible=false;
+      if(!m.shown()||upper&&distance>=43)continue;
+      const q=m.pose(s.time);
+      bounds.center.set(d.origin+q.x,q.y+.75,q.z);
+      // The pair is visible down the open plaza. Cull its pose work with
+      // the real lens while retaining the original local shadow range.
+      if(!upper&&distance>=17&&!frustum.intersectsSphere(bounds))continue;
+      root.visible=true;
       b.cast(distance<17);
-      const q=m.pose(s.time),dx=p.x-d.origin-q.x,dz=p.z-q.z;
+      const dx=p.x-d.origin-q.x,dz=p.z-q.z;
       const t=s.time+i*.56,side=i?1:-1;
       root.position.set(q.x,q.y,q.z);
       const yaw=Math.atan2(dx,dz)-q.h;

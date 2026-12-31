@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
-import {endingView} from './canyon-crash-view.js?v=0.1594.0-dev';
+import {endingView} from './canyon-crash-view.js?v=0.1595.0-dev';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1594.0-dev&crash=1&art=2&works=1&wheelSparks=1';
+import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1595.0-dev&crash=1&art=2&works=1&wheelSparks=1';
 import {rideWheelSparks} from './minecart-wheel-sparks.js';
 import {shift} from './minecart-shift.js?works=1';
 

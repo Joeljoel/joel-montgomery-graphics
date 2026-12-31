@@ -26,7 +26,7 @@ import {advanceWalk,plantSteps,reactRig,resetReactionRig,reactionLean,reactionRo
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part} from './models.js?v=0.1594.0-dev';
+import {group,part} from './models.js?v=0.1595.0-dev';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.1517.0-dev&npc=1';
 
@@ -35,8 +35,8 @@ import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.1517.0-dev&n
 //    walk cycle and idle head turns. Rigs are built gradually as people approach (prewarm ring), never all at once.
 //  - far (to FAR, where the fog is total): one simplified robot per agent in two instanced meshes (2 draw calls for
 //    the whole crowd), frustum-culled per instance and updated less often at long range.
-// Zone gating: Filter Works staff draw only with the camera in (or above) the works; hub people hide while the camera
-// is inside the works below its walls. Extra far entries let the older plaza guests and staff share the far tier.
+// Zone gating: Filter Works staff draw from inside the works and its west approach, or above the roof.
+// Hub people hide while the camera is inside the works below its walls. Extra far entries let the older plaza guests and staff share the far tier.
 // Full rigs remain animated farther out. Keep the outer population and long-range cadence fixed.
 export const NEAR=42,FAR=100;
 const compact=globalThis.matchMedia?.('(max-width: 720px), (pointer: coarse)');
@@ -48,7 +48,7 @@ export function detailed(dist,wasNear,radius=detailRadius()){
 // so culling would otherwise follow the hidden chase camera; the follow camera's matrices are refreshed for this frame.
 const scratch=new T.PerspectiveCamera();
 export function viewCamera(camera,free){
-  if(!free){camera.updateMatrixWorld();return camera}
+  if(!free||free.pitch==null){camera.updateMatrixWorld();return camera}
   scratch.projectionMatrix.copy(camera.projectionMatrix);scratch.position.set(free.x,free.y,free.z);
   scratch.rotation.set(free.pitch,free.yaw,0,'YXZ');scratch.updateMatrixWorld(true);return scratch;
 }
@@ -364,7 +364,9 @@ function guestLounge(q){
 export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   const C=d.crowd;if(!C)return ()=>{};
   const Z=C.zones.works,inWorks=(x,y,z,m=0)=>x>Z.x0-m&&x<Z.x1+m&&z>Z.z0-m&&z<Z.z1+m&&y<Z.roof;
-  const zoneOk={hub:(cx,cy,cz)=>!inWorks(cx,cy,cz,-1),works:(cx,cy,cz)=>inWorks(cx,cy,cz,2)||cy>=Z.roof,palm:()=>true,canopy:()=>true,canyon:()=>true};
+  const inFootprint=(b,x,z,pad)=>Math.abs(x-b.x)<b.w/2+pad&&Math.abs(z-b.z)<b.d/2+pad;
+  const approach=d.corridor;
+  const zoneOk={hub:(cx,cy,cz)=>!inWorks(cx,cy,cz,-1),palm:()=>true,canopy:()=>true,canyon:()=>true};
   // Fixed cast slots within each zone. Never derive age from seating, a
   // transient swimming pose, accent colour, camera distance or build order.
   const children={hub:[1,4,10,15,19,22,26,29,32],canopy:[1,5,9,12],palm:[2,6,10]};
@@ -449,6 +451,14 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     const dt=last===null?0:Math.min(.1,Math.max(0,time-last));last=time;
     frame++;
     ox=parent.position.x;const cx=camera.position.x-ox,cy=camera.position.y,cz=camera.position.z;
+    // The room's west opening is visible from the dogleg before the old
+    // x=66 camera plane. Admit across the covered approach, leaving the
+    // ordinary walls, frustum and distance tiers to do their jobs.
+    const approachOpen=approach&&d.works.shutter.broken;
+    const inApproach=pad=>approachOpen&&
+      (inFootprint(approach.court,camera.position.x,cz,pad)||inFootprint(approach.leg,camera.position.x,cz,pad));
+    const worksVisible=inWorks(cx,cy,cz,2)||cy>=Z.roof||inApproach(1.5);
+    const worksPrepare=!worksVisible&&inApproach(10);
     PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);fr.setFromProjectionMatrix(PM);
     const radius=detailRadius();
     let builds=0,near=0,k=0,kGear=0,kOutfit=0,animatedArms=0,bodyChanged=false,clothesChanged=false,gearChanged=false;
@@ -472,7 +482,18 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       // The arena extends past both edges of the old Works crowd volume.
       const arena=shown&&x?.a.inspecting?.()&&d.works.arena413.camera;
       const inside=arena&&cx+ox>=arena.x0-2&&cx+ox<=arena.x1+2&&cz>=arena.z0-2&&cz<=arena.z1+2;
-      if(!featured&&(!shown||!inside&&!zoneOk[zone](cx,cy,cz))){if(x?.rig)x.rig.spot.visible=false;if(x)x.near=false;continue}
+      const admitted=zone==='works'?worksVisible:zoneOk[zone](cx,cy,cz);
+      if(!featured&&(!shown||!inside&&!admitted)){
+        // Spend the same two-rig budget ahead of the portal. Keep this
+        // preparation presentation-only, outside the contact/pose updates.
+        if(shown&&zone==='works'&&worksPrepare&&x&&!x.rig&&builds<2){
+          const q=x.a.pose(time);
+          if(Math.hypot(q.x-cx,q.y+.6-cy,q.z-cz)<radius+PRE_MARGIN){rigFor(x);builds++}
+        }
+        if(x?.rig)x.rig.spot.visible=false;
+        if(x)x.near=false;
+        continue;
+      }
       const q=x?x.a.pose(time):f.extra.framePose??f.extra.pose(time);
       // Omit only the Canyon walkers, before packing any body, accessory
       // or shadow. Readmit each side while it is behind the orbit camera.

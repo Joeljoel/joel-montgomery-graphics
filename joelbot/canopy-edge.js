@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {ROCK,rockPart} from './splash-sandstone.js?v=0.1513.0-dev';
-import {part} from './models.js?v=0.1594.0-dev';
+import {part} from './models.js?v=0.1595.0-dev';
 
 // Bedded sandstone edging where the lagoon plaza boards run into the rising
 // lawn. Visual only: every top stays within a few centimetres of the walkable

@@ -1,9 +1,9 @@
 import {shellBakeSteps} from './shell-bake-steps.js?v=0.1513.0-dev';
-import {indexStaticStone} from './exact-static-index.js?v=0.1594.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1595.0-dev';
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {southRock,line,crest} from './canopy-south-rock.js?v=0.1513.0-dev';
-import {group,part} from './models.js?v=0.1594.0-dev';
+import {group,part} from './models.js?v=0.1595.0-dev';
 import {eastRock,eastRockFace} from './canopy-east-rock.js?v=0.1513.0-dev';
 import {westRock,westRockFace,northRock,northRockFace} from './canopy-west-rock.js?v=0.1513.0-dev';
 

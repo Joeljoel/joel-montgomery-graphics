@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {group,box,part,bake,indexRigidModel} from './models.js?v=0.1594.0-dev';
+import {group,box,part,bake,indexRigidModel} from './models.js?v=0.1595.0-dev';
 import {lagoon} from './lighting.js';
 import {ticketVillageView,poolWallsView} from './tutorial-village-view.js?v=0.1512.0-dev';
 import {mason} from './tutorial-italian.js?v=0.1438.0-dev';
@@ -275,7 +275,7 @@ function spillHighlights(g,falls){
   const streaks=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xd9ffff,transparent:true,opacity:.74}));
   geo.boundingSphere=new T.Sphere(new T.Vector3(34,3,160),44);
   g.add(streaks);
-  return time=>{
+  const update=time=>{
     let j=0;
     for(const {x,z,nx,nz,level,rise,u,t} of seeds){
       const k=(t+time*.95)%1;
@@ -286,6 +286,7 @@ function spillHighlights(g,falls){
     }
     a.needsUpdate=true;
   };
+  return {update,bounds:geo.boundingSphere};
 }
 
 // Paired runners, deep buckets, cast spokes and a pinned hub. Clear of
@@ -547,8 +548,15 @@ export function* trainingMill(live,terrain,origin){
   yield;const millIron=bake(iron);
   // The private rigid trim batch is complete; movable groups retain their geometry.
   if(millIron?.geometry.attributes.position.count===32436)indexRigidModel(millIron.geometry,32436);
+  const bounds=new T.Box3(new T.Vector3(origin-20,-10,119),new T.Vector3(origin+112,45,195));
+  const flowBounds=flow.bounds.clone().translate(new T.Vector3(origin,0,0));
+  const frustum=new T.Frustum(),projection=new T.Matrix4();
   const update=(s,camera,p)=>{
-    root.visible=p.z>80||camera.position.z>68||!!s.free;
+    // Keep the near route active for the follow view and admit long sightlines
+    // through the final lens, including an elevated or reversed free camera.
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    root.visible=p.z>80||camera.position.z>68||frustum.intersectsBox(bounds);
     if(!root.visible)return;
     // The south continuation of the vault lip is outside the playing
     // plane. Reveal it again as soon as the visitor turns onto the roof.
@@ -558,7 +566,7 @@ export function* trainingMill(live,terrain,origin){
     facade.visible=!!s.free||camera.position.z<170.8||p.z>170.9||camera.position.x<origin+12||X>=43;
     near.visible=X<7||camera.position.z<171||p.z>170.7||!!s.free;
     tide.value=s.time;
-    if(camera.position.z>125||s.free)flow(s.time);
+    if(frustum.intersectsSphere(flowBounds))flow.update(s.time);
     wheel.rotation.z=-s.time*.52;
     glints.position.x=Math.sin(s.time*1.6)*.025;
     glints.position.y=.011*Math.sin(s.time*2.15);

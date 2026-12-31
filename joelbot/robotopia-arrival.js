@@ -1,10 +1,10 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ring,bake} from './models.js?v=0.1594.0-dev';
+import {group,part,box,rod,ring,bake} from './models.js?v=0.1595.0-dev';
 import {finish} from './lighting.js';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 import {C,mason,building} from './tutorial-italian.js?v=0.1438.0-dev';
 import {flight} from './tutorial-village-view.js?v=0.1512.0-dev';
-import {balustrade} from './tutorial-mill-view.js?mill=2&v=0.1513.0-dev';
+import {balustrade} from './tutorial-mill-view.js?mill=2&v=0.1595.0-dev';
 
 // View only. +Z faces the street, the reader hinges are at z=0. During the
 // ticket walk the set stands beyond the park's far clip and is drawn only in
