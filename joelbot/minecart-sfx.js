@@ -5,7 +5,12 @@ const preload = [
   'hit_bar', 'switch_clunk', 'fall', 'derail_screech', 'wobble_chatter_loop',
   'wobble_groan', 'save_slam', 'joint_b', 'joint_c', 'land_b',
   'timber_pass_a', 'timber_pass_b', 'raider_leap', 'raider_land', 'hit_strike',
-  'raider_windup', 'raider_knockoff', 'crash_tumble'
+  'raider_windup', 'raider_knockoff', 'crash_tumble',
+  // Finale only. Last in the queue, so every ride sound still loads first.
+  'finale_grab', 'finale_shove_a', 'finale_shove_b', 'finale_wrestle',
+  'finale_strain_a', 'finale_strain_b', 'finale_strain_c', 'finale_squeal',
+  'finale_sparks', 'finale_snap', 'finale_impact', 'finale_cascade',
+  'finale_dust', 'finale_lever', 'finale_rise'
 ];
 const clamp = value => Math.max(0, Math.min(1, value));
 const crossed = (before, after, mark) => before < mark && after >= mark;
@@ -264,6 +269,49 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     return false;
   }
 
+  // Finale beats. The performance is keyed in pose time, so invert the film's
+  // own acting() map once instead of copying screen times.
+  let beats = null;
+  function finale() {
+    if (beats) return beats;
+    const pose = key => {
+      let lo = 0, hi = crash.duration;
+      for (let i = 0; i < 40; i++) {
+        const mid = (lo + hi) / 2;
+        if (crash.acting(mid) < key) lo = mid; else hi = mid;
+      }
+      return hi;
+    };
+    // [film second, sample, slot, gain, priority, rate, pan]
+    return beats = [
+      [pose(.72), 'finale_grab', 'grapple', .34, 3],                 // hands close on his plates
+      [pose(1.16), 'finale_shove_a', 'grapple', .4, 3],              // counter-shove
+      [pose(1.36), 'finale_wrestle', 'wrestle', .4, 2],              // locked, loading up
+      [1.56, 'finale_shove_b', 'grapple', .36, 3, .94],              // return shove, physical time
+      [pose(1.63), 'finale_shove_a', 'grapple', .44, 3, 1.09],       // last shove before the throw
+      [pose(2.14), 'finale_grab', 'grapple', .3, 3, .84],            // wound up, grip re-set
+      [pose(5.65), 'finale_grab', 'grapple', .22, 3, 1.24],          // both hands on the brake
+      [pose(5.85), 'finale_strain_a', 'strain', .4, 3],              // first pull
+      [pose(7.24), 'finale_strain_b', 'strain', .48, 3],             // second pull
+      [pose(8.04), 'finale_strain_c', 'link', .54, 3],               // brace, then the last pull
+      [pose(9.4), 'finale_shove_b', 'grapple', .24, 3, 1.16],        // thrown back into the tub
+      [crash.dropAt + .49, 'finale_lever', 'lever', .3, 2, 1, .35],  // handle reaches the track
+      [crash.launchAt, 'finale_shove_b', 'grapple', .3, 3, .86],     // kicks off the floor
+      [crash.impact + .1, 'finale_cascade', 'cascade', .36, 4],
+      [crash.black, 'finale_dust', 'dust', .4, 3],
+      [pose(15.41), 'finale_rise', 'rise', .3, 2]
+    ];
+  }
+  // Same keys as brakePose() in canyon-crash-direction.js.
+  function brakeLoad(t) {
+    if (t >= crash.snap) return 0;
+    const u = crash.acting(t), hold = (a, b, c, d) => crash.ease(a, b, u) * (1 - crash.ease(c, d, u));
+    const tension = .5 * hold(5.85, 6.32, 6.53, 6.72) + .85 * hold(7.24, 7.71, 7.87, 8.11) + crash.ease(8.9, 9.21, u);
+    const grip = Math.max(tension, .34 * hold(8.04, 8.57, 8.89, 9.19));
+    // The shoe judders with the lever's visible tremor.
+    return grip * (.84 + .16 * Math.sin(u * 53));
+  }
+
   function cinematic(before, r) {
     const q = r.crash, t = q.t, from = before.t;
     film = true;
@@ -276,14 +324,25 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
       trackDistance(before, r, clamp((r.speed - 17) / 30));
     }
     if (crossed(from, t, .68)) shot('raider_land', 'raider', .37, 3);
-    if (crossed(from, t, crash.release)) shot('raider_knockoff', 'raider', .33, 4);
-    if (crossed(from, t, crash.snap)) shot('switch_clunk', 'switch', .26, 3);
+    if (crossed(from, t, crash.release)) {
+      shot('raider_knockoff', 'raider', .33, 4);
+      whoosh('sweep', 520, 1300, .46, .2, 2);
+    }
+    if (crossed(from, t, crash.snap)) {
+      cut(shots, 'link');
+      shot('finale_snap', 'switch', .62, 4) || shot('switch_clunk', 'switch', .26, 3);
+    }
     if (crossed(from, t, crash.impact)) {
       silence();
-      // Skip the sample's pre-impact rattle. The bumper impact is the sync point.
-      shot('crash_tumble', 'impact', .55, 5, 1, crashImpactOffset);
+      // The old cue covers for a sample that never arrived. It opens with a
+      // pre-impact rattle: skip that, the bumper impact is the sync point.
+      shot('finale_impact', 'impact', .8, 5) ||
+        shot('crash_tumble', 'impact', .55, 5, 1, crashImpactOffset);
     }
-    if (crossed(from, t, crash.wake)) silence();
+    for (const [at, name, slot, gain, priority, rate, pan] of finale())
+      if (crossed(from, t, at)) shot(name, slot, gain, priority, rate, 0, { pan });
+    // The blow is over by the time he wakes. Debris and dust settle on their own.
+    if (crossed(from, t, crash.wake)) cut(shots, 'impact');
   }
 
   function snapshot(r) {
@@ -329,6 +388,15 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     loop('scrape', bite * (.16 + .2 * k), 1, .02, NOISE, { band: 2300 + 1500 * k, q: 3, pan: edge });
     const sway = r.phase === 'run' ? clamp((r.held - 1.06) / 1.8) : 0;
     loop('wobble_chatter_loop', sway > 0 ? .4 + .6 * Math.sqrt(sway) : 0, .85 + .45 * sway, .018);
+    if (r.crash) {
+      // Film clock and pose drive these two, so they rejoin in place after a pause.
+      const t = r.crash.t, load = brakeLoad(t), bed = 1 / (limiter ? 1.47 * TRIM : 1);
+      const away = clamp((t - crash.snap) / (crash.impact - crash.snap));
+      loop('finale_squeal', grounded ? .5 * load ** 1.2 * bed : 0, .88 + .2 * load, .018);
+      const spit = t < crash.snap ? .34 * load ** 1.5
+        : (.16 + .5 * away ** 1.3) * (.82 + .18 * Math.sin(29 * t + 3 * Math.sin(11 * t)));
+      loop('finale_sparks', grounded ? spit * bed : 0, .86 + .4 * Math.max(away, .4 * load), .02);
+    }
   }
 
   function tick(r, signal, canReplaceHurt = true) {

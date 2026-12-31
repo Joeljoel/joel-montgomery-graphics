@@ -4,7 +4,7 @@
 // whitewater carpet, crown, droplets and mist. All motion runs on the GPU.
 // The caller owns every gate, clock and water level. Nothing here feeds play.
 import * as T from './vendor/three.module.min.js';
-import {sunDirection} from './lighting.js?v=0.1622.0-dev';
+import {sunDirection} from './lighting.js?v=0.1623.0-dev';
 import {waterField} from './wave-fall.js?v=0.1486.0-dev';
 
 import {BORE,GRAVITY,WORKS_FRONT_RATE,outletFlight,worksImpactAge} from './gap-outlet-flight.js';

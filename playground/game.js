@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1622.0-dev';
+const buildVersion='0.1623.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -3594,8 +3594,8 @@ function press(key,fromTouch=false,e){
   if(demo?.mine?.run){
     if(key==='Space')jumpBuffer=.21;
     else if(key==='KeyF')spinAttack();
-    // Dive ducks in the cart. Latch the edge so a tap inside one tick counts.
-    else if(key==='ControlLeft'||key==='ControlRight')demo.mine.run.dip=!paused;
+    // Both actions use the normal binding and release ownership. Catch short taps too.
+    else if(key==='ControlLeft'||key==='ControlRight'||key==='KeyS'||key==='ArrowDown')demo.mine.run.dip=!paused;
     else if(!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(key))return;
     keys.add(key);return;
   }
@@ -5696,6 +5696,7 @@ function beginDeath(){
   clearSnacks();
   const p=player,g=20,pace=Math.hypot(p.vx,p.vz),ux=pace?p.vx/pace:0,uz=pace?p.vz/pace:0;
   const seat=demo?.mine?.run?{lift:0}:demo?.sliding?.escape?demo.sliding:null;
+  if(demo?.mine?.run?.phase==='run'&&demo.mine.run.hitKind)globalThis.CanyonRail.knockout(demo.mine.run);
   let cut=deathCut,rest=seat?{x:p.x,y:p.y-seat.lift,z:p.z,water:false}:null,vy=p.vy>0?Math.min(p.vy,3.6):0;
   for(const r of seat?[]:pace>.5?[1.1,.75,.4,0]:[0]){
     const x=p.x+ux*r,z=p.z+uz*r,spot=deathFloor(x,z,p.y);
@@ -5723,6 +5724,14 @@ function deathTick(dt){
   if(before&&deathScreen.state==='collapse'){pitFade.style.transition='opacity .3s linear';pitFade.style.opacity=0}
   hitPulse=Math.max(0,hitPulse-dt*6.8);
   updateSplashes(dt);ageDust(dt);
+  if(demo?.mine?.run?.phase==='knockout'){
+    const m=demo.mine;
+    if(globalThis.CanyonRail.rollOn(m.run,d.t))
+      Object.assign(p,globalThis.CanyonRail.rider(m,m.run));
+    cx=p.x;cy=p.y+.85;cz=p.z;
+    deathScreen.tick(dt,1.08);
+    return;
+  }
   const u=d.land?Math.min(1,d.t/d.land):1,t=u*d.land;
   p.x=d.x+(d.rest.x-d.x)*u;p.z=d.z+(d.rest.z-d.z)*u;
   p.y=u<1?d.y+d.vy*t-.5*d.g*t*t:d.rest.y;
@@ -6109,12 +6118,16 @@ function mineStep(dt,m){
   updateAttack(dt);
   protection=Math.max(0,protection-dt);
   hitPulse=Math.max(0,hitPulse-4*dt);
+  // Read each projected stick separately so lateral steering and simultaneous
+  // sources still work. Both sticks have already passed their radial deadzone.
+  const duck=ctrlHeld()||keys.has('KeyS')||keys.has('ArrowDown')||padMove.z>=.38||stick.z>=.38;
   const signal=globalThis.CanyonRail.advance(m.run,dt,horizontal(),jumpBuffer>0,
-    attack>0&&attack<spinDuration-.045,ctrlHeld());
+    attack>0&&attack<spinDuration-.045,duck);
   jumpBuffer=0;
   const at=globalThis.CanyonRail.rider(m,m.run);
   player.vy=m.run.phase==='board'?(at.y-player.y)/dt:0;
   Object.assign(player,at);
+  if(m.run.phase==='board'&&m.run.age>=m.run.board.contact&&m.run.age-dt<m.run.board.contact)sound('land');
   const cartImpact=audio?.minecartTick?.(m.run,signal,health>1);
   if(signal==='hit')damage(player.x,player.z,cartImpact);
   if(signal==='retry')finishTwist();

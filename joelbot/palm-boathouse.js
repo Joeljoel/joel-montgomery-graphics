@@ -1,7 +1,7 @@
 // Palm River dry return and west discharge. Static trim only.
 // Colours in sRGB, then metalness and perceptual roughness for parkMR.
 import * as T from './vendor/three.module.min.js';
-import {finishShader} from './park-finishes.js?v=0.1622.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1623.0-dev';
 
 const ink=[0x102639,0,.76],rubber=[0x15232a,0,.86],blue=[0x1e4056,0,.43],
   marine=[0x117576,0,.35],aqua=[0x239997,0,.36],ivory=[0xffedc4,0,.36],

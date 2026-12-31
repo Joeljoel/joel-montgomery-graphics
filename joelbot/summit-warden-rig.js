@@ -17,8 +17,8 @@
 //   ramFace   front of the relief piston along the core's local Z axis.
 // Rules never read the rig. The plain stand-in shows until the model has loaded and bound, and stays if it fails.
 import * as T from './vendor/three.module.min.js';
-import {group,ball,box,rod,ring} from './models.js?v=0.1622.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1622.0-dev';
+import {group,ball,box,rod,ring} from './models.js?v=0.1623.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1623.0-dev';
 import {rig as bindPose} from './summit-warden-pose.js?v=0.1134.0-sweepsA';
 
 function standIn(parent){

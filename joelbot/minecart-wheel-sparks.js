@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {wagonWheel} from './minecart-geometry.js?v=0.1622.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
+import {wagonWheel} from './minecart-geometry.js?v=0.1623.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
 
 const capacity=80,gravity=29;
 const seed=0x5fc178d3,railStart=-4;
@@ -117,7 +117,7 @@ export function rideWheelSparks(root,R){
     if(run!==r||r.elapsed<clock||retry)reset();
     if(r===run&&r.elapsed===clock)return;
     run=r;clock=r.elapsed;faults=r.faults;phase=r.phase;
-    const arriving=r.board&&!r.faults&&!boarded&&(r.board.landed||phase==='run');
+    const arriving=r.board&&!r.faults&&!boarded&&r.elapsed>=r.board.contact;
     const landing=phase==='run'&&r.land>lastLand;
     const grounded=!r.air&&(phase==='run'||phase==='board');
     const loaded=-Math.sign(roll),tip=Math.abs(roll);

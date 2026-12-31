@@ -237,8 +237,10 @@ function windowAt(R,s,a,b){
 // Lift the cap through concave transitions so the chase eye can
 // see the next striped arm across the bottom of the dip.
 function crown(R,s){
-  return 5.2*windowAt(R,s,868,928)+3.6*windowAt(R,s,1140,1220)+
-    1.4*windowAt(R,s,1544,1604)+3*windowAt(R,s,1672,1716);
+  // Open the inside of the bowls above the ray to the low obstacle.
+  return 8.7*windowAt(R,s,418,503)+9*windowAt(R,s,856,933)+
+    7*windowAt(R,s,1136,1220)+6*windowAt(R,s,2646,2712)+
+    1.4*windowAt(R,s,1544,1604)+3*windowAt(R,s,1660,1716);
 }
 // Cool/warm rhythm for the view grade: open caverns and the two side
 // windows read cool, timbered bores warm, the lights-out run dark.
@@ -313,6 +315,14 @@ function adit(s){
     return [k*l,k*r,k*h];
   }
 }
+// Cut back the inside shoulder, including the timber jambs, where the
+// line of sight crosses the chord of a bend. Keep the opposite wall.
+function setback(s,v){
+  const bay=(a,c,w)=>w*smooth(a,a+10,s)*smooth(c,c-10,s);
+  return v<0?bay(869,920,2.1)+bay(1664,1713,3.6)+bay(2582,2616,1.7):
+    bay(377,412,2.7)+bay(1132,1181,3.75);
+}
+const sump=s=>3.3*(smooth(378,389,s)*smooth(414,402,s)+smooth(2584,2595,s)*smooth(2612,2603,s));
 // Lower the crown between tall shaft houses. Do not scale the width or
 // raise the bottom of the existing water pockets.
 function soffit(s){
@@ -336,12 +346,15 @@ function soffit(s){
 // The steep risers have a recessed foot, projecting arris and broken
 // ochre cap. The reverse slopes and both end rows die below the old floor.
 function terraceRow(R,line,s,v){
-  const [,depth,L,H,U,K]=section(s),side=v<0?L:U;
+  const [,depth,L,H,U,K]=section(s);
+  // Room for the outside road, then a deep open cut under the runaway.
+  const shaft=smooth(2500,2522,s)*smooth(2570,2550,s);
+  const side=v<0?max(L,s>=2160&&s<=2520?-line.siding(s)[0]+3.4:0,18*shaft):U;
   const noise=i=>hash(s,i,v)-.5;
   const wave=sin(s*.23+v)+.6*sin(s*.49-v);
   const toe=max(3.69,side+.75*wave+.86*noise(5));
   const peak=(v<0?H:K)+1.18*wave+.89*noise(6);
-  const bed=-depth;
+  const bed=-depth-21*shaft;
   const lip=1.68+.44*sin(.13*s+v)+.17*noise(0);
   const lower=min(max(bed-.94,-7),peak-4)-.46*wave;
   const shoulder=lerp(lower,peak,.38+.11*sin(s*.25+v));
@@ -458,7 +471,7 @@ function ballast(R,line,b,from,to){
     if(z<=a)continue;
     for(const v of [-1,1]){
       const pts=s=>{
-        const y=-.9-1.64*abs(R.gauge(s).bank)-4*max(smooth(lo+7,lo,s),smooth(hi-7,hi,s));
+        const y=-.9-sump(s)-1.64*abs(R.gauge(s).bank)-4*max(smooth(lo+7,lo,s),smooth(hi-7,hi,s));
         const P=(x,h)=>line.point(s,x*v,y+h);
         return [P(0,0),P(1.1,.07*hash(s,v,1)),P(1.52+.51*hash(s,v,2),-.24),
           P(2.41+.31*hash(s,v,5),-.32+.66*hash(s,v,4)),P(4.25,-3.4)];
@@ -470,7 +483,7 @@ function ballast(R,line,b,from,to){
           false,{shade:(j===1?.56:1)*(.74+.38*hash(s,v,j)),kind:ROCK});
         A=B;
         if(!blackout(s)&&s>lo+8&&s<hi-8&&hash(s,v,8)>.6)
-          joint(b,line,s,v,2.22,-1.04-1.64*abs(R.gauge(s).bank),.48,.32+.54*hash(v,s,7),.58,s+v,R.gauge(s).grade);
+          joint(b,line,s,v,2.22,-1.04-sump(s)-1.64*abs(R.gauge(s).bank),.48,.32+.54*hash(v,s,7),.58,s+v,R.gauge(s).grade);
       }
     }
   }
@@ -536,7 +549,7 @@ function profile(R,line,s){
     pit=max(pit,R.ease((s-at+26)/20)*R.ease((resume+26-s)/20));
   const lake=windowAt(R,s,1100,1176),rift=windowAt(R,s,1280,1356);
   const pocket=adit(s);
-  const w=3.8+31*k+19*q-.48*close,h=5.55+32*k-.85*close+crown(R,s)+(pocket?.[2]||0)-soffit(s),l=-1.8-31*k-27*pit;
+  const w=3.8+31*k+19*q-.48*close,h=5.55+32*k-.85*close+crown(R,s)+(pocket?.[2]||0)-soffit(s),l=-1.8-sump(s)-31*k-27*pit;
   const floor=lake?R.mix(l,line.point(1180).y-line.point(s).y-21,lake):l-13*rift;
   if(s===4){
     const side=v=>[[v*2.23,-.15],[v*2.23,0],[v*2.23,.6],[v*2.23,2],
@@ -545,7 +558,7 @@ function profile(R,line,s){
   }
   function side(v){
     const seed=oldMark(s);
-    const open=v<0?lake:rift,t=(w+(pocket?.[v<0?0:1]||0))*v*(1+.055*sin(.17*seed+v));
+    const open=v<0?lake:rift,t=(w+setback(s,v)+(pocket?.[v<0?0:1]||0))*v*(1+.055*sin(.17*seed+v));
     const x=t+v*22*open;
     return [[x*.7,floor],[x*.9,floor*.7],[x,floor*.18],[x*.9,h*.28],
       [x,h*.61+9*open],[x*.82,h*.85+10*open],[t*.5,h*(1+.08*cos(seed*.13))+3*open]];
@@ -800,25 +813,27 @@ function setFrame(R,line,b,s,convoy=false){
   // Spanning sets follow the unequal excavation on each bank. Put
   // their columns beyond the inspection walk and hang the lamps at
   // the original working level on droppers from the raised chords.
-  const jamb=v=>!hall?v*a:v*(a+.78*pocket[v<0?0:1]);
+  // At the 1544 landing only the first post hides the next lean.
+  const reach=v=>a+setback(s,v)+(v<0&&s===1552?1.12:0)+(convoy&&v<0?spread(line,s):0);
+  const jamb=v=>v*(reach(v)+(hall?.78*pocket[v<0?0:1]:0));
   const W=.428+.111*hash(s,3,9)+(hall?.16:0);
   const timber=(A,B,w,h=w)=>beam(woodTone,A,B,w,h,false,{kind:WOOD});
   const win=s>1104&&s<1172||s>=1288&&s<=1348;
   if(win&&s%16===0||abs(s-1145)<6||abs(s-1296)<12||abs(s-1344)<8)return;
   const side=hash(s,5,9)<.48?-1:1;
   if(!darkRun){
-    const v=convoy&&s%48===0?-1:side,x=convoy?a-.36:a-.55;
+    const v=convoy&&s%48===0?-1:side,x=reach(v)-(convoy?.36:.55);
     const y=convoy?3.6:min(cap-1.46,2.84+.43*hash(s,1,8));
     const k=.97+.17*hash(s,4,8);
     if(hall){
       beam(iron,p(v*x,cap,0),p(v*x,y+.84,-.45),.059);
       beam(iron,p(v*x,cap-.38,0),p(v*x,cap+.38,0),W+.09,W+.12,false,square);
-    }else beam(iron,p(v*a,y+.84,-.23),p(v*x,y+.84,-.45),.076);
+    }else beam(iron,p(jamb(v),y+.84,-.23),p(v*x,y+.84,-.45),.076);
     beam(iron,p(v*x,y+.84,-.45),p(v*x,y+.51*k,-.45),.036);
     b.lamp(p(v*x,y,-.45),k);
   }
   if(b.dry)return;
-  const deep=convoy||R.aperture(s)>.01||gallery(s)&&R.breaks.some(g=>s>g.at-29&&s<g.resume+29)||win;
+  const deep=convoy||sump(s)>0||R.aperture(s)>.01||gallery(s)&&R.breaks.some(g=>s>g.at-29&&s<g.resume+29)||win;
   for(const v of [-1,1]){
     const X=jamb(v),x=X+v*.16;
     timber(p(x,-.98),p(X,cap),W,W+.03);
@@ -831,7 +846,7 @@ function setFrame(R,line,b,s,convoy=false){
       // the uneven crown well above the chase camera.
       if(!win||v!==(s<1200?-1:1))timber(p(X,cap+.17),p(X+v*1.89,cap+.36),.58,.44);
       if(!deep){
-        slab(b,p,hall?X+v*.57:v*3.52,-.77,0,1.03,1.23,1.48,s+v);
+        slab(b,p,hall?X+v*.57:v*(3.52+setback(s,v)),-.77,0,1.03,1.23,1.48,s+v);
         beam(oak,p(x,-.56),p(x,-3.7),W);
       }
     }
@@ -1039,7 +1054,7 @@ function galleryCut(line,b,s,v,start,end){
     const fracture=hash(d,v,73)-.5;
     const y=2.8+.82*sin(d*.19)+.26*wave+.72*fracture;
     const z=7.46+.44*wave;
-    const a=(u,h)=>line.point(d,u*v,h);
+    const a=(u,h)=>line.point(d,u*v-(v<0?spread(line,d):0),h);
     // Up from the buried toe to a sloping parting, hard red brow,
     // overhanging cap and broken talus resting on top of the roof.
     return [a(x-.1,-section(d)[1]-4),a(x-.38,-1.9),a(x+.16,-.61),
@@ -1054,7 +1069,7 @@ function galleryCut(line,b,s,v,start,end){
     0xb96a49,0x784042,0x874b40,0x60373b];
   // Return the exposed ends into the older terrace.
   const close=(a,d)=>{
-    const center=line.point(d,v*14,.4);
+    const center=line.point(d,v*14-(v<0?spread(line,d):0),.4);
     for(let i=1;i<a.length;i++)
       b.quad(0x70403a,a[i-1],a[i],center,center);
     b.quad(0x583738,a.at(-1),a[0],center,center);
@@ -1071,10 +1086,10 @@ function galleryCut(line,b,s,v,start,end){
   if(s+8===end)close(A,end);
   // Isolated projecting blocks split off at the dipping seams.
   if(v<0){
-    const d=s+3.6+1.5*sin(s),base=7.38+1.15*sin(.25*s);
+    const d=s+3.6+1.5*sin(s),base=7.38+1.15*sin(.25*s),extra=spread(line,d);
     const h=2.66+1.24*cos(.15*s);
-    joint(b,line,d,v,max(7.56,base),h,1.49,1.32,3.46,s,-.16);
-    if(s%16)joint(b,line,d+2,v,7.63,h+1.84,1.86,1.03,2.65,s+1,.13);
+    joint(b,line,d,v,max(7.56,base)+extra,h,1.49,1.32,3.46,s,-.16);
+    if(s%16)joint(b,line,d+2,v,7.63+spread(line,d+2),h+1.84,1.86,1.03,2.65,s+1,.13);
   }
 }
 
@@ -1240,10 +1255,43 @@ function compressor(R,line,b,s){
   bar(iron,x-.62,y+.62,-2.57,x-.62,y+.62,-1.72,.18);
 }
 
+// The shed and outer rock use the rail survey, not a second spline.
+const spread=(line,s)=>max(0,-line.siding(s)[0]-3.45);
+
+// Hard beds left between the two cuts. Stagger the reddish brows above
+// undercut seams. The visible ends taper into the floor at both portals.
+function divide(line,b,start,end){
+  function sectionAt(d){
+    const h=5.42+.57*sin(d*.57)+.44*cos(d*.3);
+    const edge=smooth(0,5,min(d-start,end-d));
+    const bottom=-section(d)[1]-4;
+    const inbye=3.57+.28*sin(.47*d)+.14*cos(d);
+    const width=min(2.46,-line.siding(d)[0]-inbye-2.42);
+    const a=(x,y)=>line.point(d,-inbye-width*x,lerp(bottom,y,edge));
+    return [a(.09,bottom),a(.03,-.5),a(-.06,1.2),a(.09,1.51),a(.12,2.18),
+      a(-.09,2.31),a(-.12,h-.93),a(.08,h-.61),a(.19,h),a(.81,h-.16),
+      a(1,h-.77),a(.93,1.26),a(1,-.48),a(.91,bottom)];
+  }
+  const beds=[0x643738,0xae6549,0x825044,0x552f31,0x49262d,0x9e4c39,0xcf8156,
+    0x86403b,0xc57a53,0x8a4237,0x713b34,0x9f5541,0x542931];
+  // Blocks sheared off the cap, still keyed into the pillar.
+  for(let d=start+8;d<end-7;d+=6){
+    joint(b,line,d,-1,3.82,3.19+.38*sin(d),.84,.88,2.79,d,.11*sin(d));
+    joint(b,line,d+1,-1,3.89,.7,.86,.74,2.48,d+75,-.13);
+  }
+  let A=sectionAt(start);
+  for(let d=start+2;d<=end;d+=2){
+    const B=sectionAt(d);
+    for(let j=0;j<beds.length;j++)
+      b.quad(beds[j],A[j],B[j],B[j+1],A[j+1],false,{kind:ROCK,shade:.77+.31*hash(j,d,2)});
+    A=B;
+  }
+}
+
 // The convoy runs beneath a timber avalanche gallery. Buttress its
 // outer posts in short lengths, leaving intervals of open canyon.
 function snowShed(line,b,s){
-  const p=(x,y,z=0)=>line.point(s+z,x,y);
+  const p=(x,y,z=0)=>line.point(s+z,x-(x<0?spread(line,s+z):0),y);
   for(const v of [-1,1]){
     const x=v*5.96;
     b.beam(oak,p(x,6.32),p(x,6.32,8),.42,.67,false,{flat:true});
@@ -2281,17 +2329,19 @@ function build(R,line,b,from,to){
     terraces(R,line,b,from,to);
     outcrops(R,line,b,from,to);
     ballast(R,line,b,from,to);
+    for(const [a,c] of [[2282,2318],[2378,2408],[2462,2490]])
+      if(a>=from&&a<to)divide(line,b,a,c);
   }
   terminal(R,line,b,from,to,slab,hash);
   // The first closed ring is embedded in the last portal timber.
   // No back plate, track behind the platform or duplicate rail heads.
   for(let s=max(4,from);s<to;s+=4){
     drift(R,line,b,s);
-    const convoy=s>=2240&&s<=2528;
+    const convoy=s>=2240&&s<=2512;
     if(s%8===0&&!workings.some(site=>abs(s-site.s)<6)&&
       (R.aperture(s)<.13&&s<1716||s>=2592&&s<2704||convoy&&s%16===0))
       setFrame(R,line,b,s,convoy);
-    if(!b.dry&&convoy&&s<2528&&s%8===0)snowShed(line,b,s);
+    if(!b.dry&&convoy&&s<2512&&s%8===0)snowShed(line,b,s);
     if(!gallery(s)&&s%24===0)scenery(R,line,b,s);
     if(!b.dry)vista(R,line,b,s);
     if(s>=1296&&s<=1336)rift(line,b,s);
@@ -2319,6 +2369,17 @@ function build(R,line,b,from,to){
       if(b.dry&&!lamps&&!lip&&!guide&&!dead)continue;
       const p=line.bed(s,lane),next=line.bed(s+1,lane);
       const siding=lane===2;
+      if(siding&&s===R.convoy.to-1){
+        // Broken sill with both rails pulled down into the shaft. Nothing
+        // on the running line, and no lamp suggesting a playable branch.
+        const end=R.convoy.to;
+        torn(b,(x,y,z)=>line.bed(end+z,2)(x,y),{hash},{seed:end,style:'droop',dir:1});
+        beam(oak,p(-1.14,-.78),p(1.14,-.78),.39);
+        for(const v of [-1,1]){
+          beam(wood,p(v*.84,-.84),line.track(end-12,2,v*.98,-8),.33);
+          beam(iron,p(v*.64,-.52),next(v*.73,-.87),.12);
+        }
+      }
       const broken=runway&&!lane&&e.kind==='gap'&&s>=e.at-13;
       const head=siding?0xc79476:steel;
       const failing=!siding&&(cut&&s<cut.at&&s>=cut.at-8||broken&&s>=e.at-8);
@@ -2414,7 +2475,7 @@ function build(R,line,b,from,to){
             beam(wood,line.track(s,lane,-w,y),line.track(s,lane,w,y),.2);
         }
         if(lamps&&
-            (s<R.convoy.from||s>=R.convoy.to||v!==R.convoy.side)){
+            (s<R.convoy.from||s>=R.convoy.clear||v!==R.convoy.side)){
           beam(wood,p(v*.61,-.52),p(v*1.48,-.52),.215);
           beam(iron,p(v*1.44,-.52),p(v*1.44,.94),.136);
           lamp(p(v*1.44,1.13),.74);
@@ -2423,14 +2484,24 @@ function build(R,line,b,from,to){
     }
   }
   const inside=s=>s>=from&&s<to;
+  // Wick up the existing lamps on the racked side and just under the
+  // lintel. The light is baked into the actual obstruction (including
+  // cross-sector spill). No extra point lights, markers or animation.
+  const brighten=i=>{
+    for(;i<b.lamps.length;i++)b.lamps[i].k*=1.55;
+  };
   for(const e of R.booms){
     if(!inside(e.at))continue;
+    const first=b.lamps.length;
     racked(b,(x,y,z=0)=>line.bed(e.at+z,0)(e.side*x,y),kit,{seed:e.at,variant:R.booms.indexOf(e)%3,
       deep:undermined(R,e.at),single:e.at>=R.convoy.from&&e.at<R.convoy.to});
+    brighten(first);
   }
   for(const [n,e] of R.beams.entries()){
+    const first=b.lamps.length;
     if(inside(e.at))crossbeam(b,(x,y,z=0)=>line.bed(e.at+z,0)(x,y),kit,
       {seed:e.at,variant:n%3,deep:undermined(R,e.at)});
+    brighten(first);
     for(const [d,x] of [[-18,1.82],[-9,1.7]])if(inside(e.at+d))
       for(const v of [-1,1])approachPost(b,(x,y,z=0)=>line.bed(e.at+d+z,0)(x,y),v,x);
   }

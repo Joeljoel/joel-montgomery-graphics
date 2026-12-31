@@ -93,7 +93,7 @@
   // Past this level the raised rim itself is above the underside of a beam.
   const tilt=.42,clears=.3,low=.72,level=.15,contact=.68,riderLean=.3;
   const heel=x=>Math.sign(x)*tilt*(1-(1-min(1,abs(x)))**2.9);
-  const convoy={from:2160,to:2584,side:-1,panIn:2192,panOut:2546};
+  const convoy={from:2160,to:2520,side:-1,panIn:2192,panOut:2546,clear:2584};
   const boarders=[
     [346,1,1.68],[698,-1,1.54],[1150,-1,1.45],[1998,1,1.5,'high'],
     [2136,1,1.4],[2268,-1,1.6,'both',0],[2360,-1,1.25,'both',1],
@@ -125,16 +125,23 @@
     if(!e)return [0];
     return e.kind==='gap'&&s>=e.at?[1]:[0,1];
   }
-  // The raiders climb in from below the trestle, draw level, then peel off.
-  // This separate siding is never a player lane or a steering target.
+  // The long truck rounds three remnants of the dividing wall. Leave
+  // straight, parallel windows for each leap, even with the rear axle still
+  // on the curve. The last spur slews outwards over the open winze.
+  const loops=[[2265,2335,6.2],[2361,2424,5.4],[2447,2505,5.1]];
   function siding(s){
-    const f=1-ease((s-convoy.from)/72)+ease((s-2546)/38);
-    return [convoy.side*(3.45+13*f),-18*f];
+    const climb=1-ease((s-convoy.from)/72);
+    let out=13*climb;
+    for(const [a,b,width] of loops)if(s>a&&s<b){
+      out+=width*sin(Math.PI*(s-a)/(b-a))**2;
+      break;
+    }
+    out+=.0065*max(0,s-2510)**2;
+    return [convoy.side*(3.45+out),-18*climb];
   }
   function pursuit(s){
-    if(s<2188||s>=2584)return;
-    return s-21+23*ease((s-2188)/46)+.84*sin((s-2234)*.046)
-      -13*ease((s-2542)/42);
+    if(s<2188||s>=2548)return;
+    return s-21+23*ease((s-2188)/46)+.84*sin((s-2234)*.046);
   }
   // +X across the wagon points north. Integrate west from the actual
   // wheel contact, including the grade, with no separate mine origin.
@@ -172,7 +179,7 @@
         return {x:f.x+cy*u+sy*w,y:f.y+v*cos(f.pitch),z:f.z-sy*u+cy*w};
       };
     }
-    return {point,track,frame,bed};
+    return {point,track,frame,bed,siding};
   }
   const eligible=(e,r)=>e.path==='both'||(e.path==='high')===!!r.lane;
   function start(s=0){
@@ -249,6 +256,11 @@
   function rock(r){
     // The banked cart is its own sprung state. A save or a wobble only adds
     // the excess heave past that balance point.
+    if(r.phase==='knockout'){
+      const pose={...r.launch.motion},weight=1-ease(r.age/.48);
+      for(const key in pose)pose[key]*=weight;
+      return pose;
+    }
     const normal=-r.tip,a=r.saveRock;
     if(a){
       const t=a.time,hit=clamp(t/.155)**3;
@@ -354,7 +366,17 @@
     }
     crouch(r,dt,duck&&!spinning);
     heave(r,dt,clamp(axis,-1,1));
-    coast(r,dt);
+    if(r.board?.drive&&!r.faults){
+      // Let the released springs lead the governor for the first few
+      // metres. The extra travel and its derivative both return to zero
+      // at .8 s, on the unmodified survey clock, before any cues.
+      const drive=r.board.drive,u=clamp(r.age/.8);
+      drive.age=r.age;coast(drive,dt);
+      const push=5.6*r.board.weight;
+      r.s=drive.s+push*u*u*(1-u)**2;
+      r.speed=drive.speed+push*2*u*(1-u)*(1-2*u)/.8;
+      if(u===1)r.board.drive=null;
+    }else coast(r,dt);
     if(balance(r,dt,r.duck>.5?0:axis)&&r.s<approach)
       return fault(r,'derail',refuge({at:r.s}));
     if(e?.kind==='gap'&&r.s>e.at+grace&&!r.target&&!r.lane)
@@ -381,6 +403,38 @@
     }
     if(r.s===end){r.phase='eject';r.age=0}
   }
+  // Last heart only. The hit has already fired its sound and registered
+  // damage. Keep this carriage, but leave scoring and hazard logic behind.
+  function knockout(r){
+    r.launch={tip:r.tip,lean:r.lean,motion:rock(r),lift:r.lift,air:r.air,
+      side:r.hitKind==='beam'?(Math.sign(r.lean)||1):-r.hitSide};
+    r.phase='knockout';r.age=0;
+    // A successful strike normally starts the raider's dismount on this tick.
+    if(r.hitKind==='raider'&&r.enemy)r.enemy.out=0;
+  }
+  function rollOn(r,time){
+    // Carry the entry velocity into a short stretch of slow motion. Ease
+    // into a held shot as Retry arms, even if the menu stays up indefinitely.
+    const t=min(time,1.52);
+    if(t<=r.age)return false;
+    const travel=x=>.24*x+.038*(1-Math.exp(-20*x))-.12*max(0,x-1.04)**2/.48;
+    const step=t-r.age,dt=travel(t)-travel(r.age),a=r.launch,settle=1-ease(t/.48);
+    r.elapsed+=dt;r.age=t;
+    coast(r,dt);
+    r.tip=a.tip*settle;r.lean=a.lean*settle;
+    r.bump=max(0,.72-t);r.land=max(0,r.land-dt);
+    if(r.air){
+      r.air=max(0,a.air-t);
+      r.lift=6.4*(1-r.air/hop)*r.air/hop;
+      if(!r.air&&r.target){r.lane=1;r.target=0}
+    }
+    // Release a bystander, but leave a waiting raider on its ledge.
+    if(r.enemy?.air&&r.hitKind!=='raider'){
+      r.enemy.out+=step;
+      if(r.enemy.out>.48)r.enemy=null;
+    }
+    return true;
+  }
   // The owner has already validated the two pumps, the completed land,
   // its own stop and the earned post-showdown flag (also false in tests).
   function restoreStation(stop,earned,saved){
@@ -392,8 +446,22 @@
   function board(p,landed){
     const r=start();
     r.phase='board';
-    r.board={x:p.x,y:p.y,z:p.z,face:p.face,landed,duration:landed ? .24 : .82};
+    // Physical entry crosses the rim already descending. Use includes
+    // the takeoff. In both cases the soles hit the floor before release.
+    r.board={x:p.x,y:p.y,z:p.z,face:p.face,landed,duration:landed ? .24 : .82,
+      contact:landed ? .16 : .74,weight:landed ? clamp(.76-(p.vy||0)*.05,.76,1.12) : 1,
+      drive:{s:0,speed:0}};
     return r;
+  }
+  function boardingLoad(r){
+    if(!r?.board||r.faults||r.elapsed>r.board.contact+.72)return;
+    const t=r.elapsed-r.board.contact;
+    // Load the rear axle, catch the rebound on the front pair and settle.
+    const press=ease(t/.074)*(1-ease((t-.074)/.105));
+    const spring=ease((t-.085)/.124)*(1-ease((t-.209)/.167));
+    const after=ease((t-.23)/.128)*(1-ease((t-.358)/.18));
+    const pitch=r.board.weight*(.13*press-.077*spring+.028*after);
+    return {t,press,spring,after,pitch};
   }
   // Cart origin, body angles and foot point are computed by the same
   // fixed-step solver used for rendering. The pose solver adds only gestures.
@@ -415,6 +483,13 @@
     const origin=transform(q,pivot*(1-cos(roll)),abs(pivot*sin(roll)),0);
     origin.y+=(r?.lift||0)-bounce-.047*(motion.slam||0);
     const body={...origin,yaw:q.yaw,bank:q.bank+roll,pitch:q.pitch+.22*sin(jump*Math.PI*2)+(over?.13*jolt:0)};
+    const boarding=boardingLoad(r);
+    if(boarding){
+      const {pitch,press}=boarding;
+      // Pivot over the loaded wheelset. Keep tread compression under 12 mm.
+      body.pitch+=pitch;
+      body.y+=.65*abs(sin(pitch))-.012*press;
+    }
     const seat=transform(body,0,.46,.13);
     let release=0,travel=0;
     if(t){
@@ -439,7 +514,7 @@
       seat.z=mix(planted.z,seat.z+dz+side*.58*sin(q.yaw),release);
       seat.y=mix(planted.y,seat.y+dy+1.27-.54*plunge,release);
     }
-    return {q,body,lane,jump,motion,seat,release,travel};
+    return {q,body,lane,jump,motion,seat,release,travel,boarding};
   }
   function transform(f,x,y,z){
     const u=x*cos(f.bank)-y*sin(f.bank),v=x*sin(f.bank)+y*cos(f.bank);
@@ -450,12 +525,28 @@
   function rider(m,r){
     const {body,seat:p}=carriage(m.line,r);
     p.face=body.yaw-Math.PI;
-    if(r.phase==='board'){
-      const a=r.board,t=clamp(r.age/a.duration),k=ease(t);
-      const travel=a.landed?k:ease((t-.12)/.62);
+    if(r.phase==='knockout'){
+      const a=r.launch,beam=r.hitKind==='beam',strike=r.hitKind==='raider';
+      // Compress against the hit before clearing the rim. Beams strip the
+      // rider backwards, a side blow sends him across the opposite rail.
+      const t=max(0,r.age-.055),free=ease(t/.15);
+      const back=(beam?4.4:strike?2.4:3.1)*t;
+      const across=a.side*(beam?1.8:strike?3.3:2.8)*t;
+      const q=m.line.frame(r.s-back,r.lane);
+      // The hang ends as the speed ramp releases. Accelerate down past
+      // the chase lens even on a steep descent.
+      const arc=(beam?6.8:strike?8.1:7.2)*t-10.6*t*t-18*max(0,t-.48)**2;
+      const thrown=transform(q,across,.46,.13);
+      thrown.y+=a.lift+arc;
+      p.x=mix(p.x,thrown.x,free);p.y=mix(p.y,thrown.y,free);p.z=mix(p.z,thrown.z,free);
+    }else if(r.phase==='board'){
+      const a=r.board,wind=a.landed?0:.08,t=clamp((r.age-wind)/(a.contact-wind));
+      // Clear the near rail on the way up. Centre both boots above the
+      // opening before dropping through it, without braking at touchdown.
+      const travel=a.landed?ease(t/.73):ease((t-.22)/.55);
       p.x=mix(a.x,p.x,travel);p.z=mix(a.z,p.z,travel);
-      p.y=mix(a.y,p.y,k)+(a.landed?0:7.5*t*(1-t));
-      p.face=a.face+atan2(sin(p.face-a.face),cos(p.face-a.face))*k;
+      p.y=a.landed?mix(a.y,p.y,t*(.58+.42*t)):mix(a.y,p.y,t)+7.3*t*(1-t);
+      p.face=a.face+atan2(sin(p.face-a.face),cos(p.face-a.face))*ease(t);
     }else if(r.phase==='eject'||r.phase==='done'){
       const k=ease((r.phase==='done'?1:r.age)/(.89*.88));
       for(const key of ['x','y','z'])p[key]=mix(p[key],m.spawn[key],k);
@@ -496,5 +587,5 @@
     m.reset();
   }
   globalThis.CanyonRail={station,approach,breaks,convoy,pursuit,load,effort,rock,survey,turnouts,booms,beams,buffers,tilt,clears,low,level,contact,riderLean,controlsEnd,boarders,refuge,tunnels,flight,ledge,paint,grace,hop,end,
-    board,rider,carriage,gauge,aperture,offset,rails,turnout,alignment,restoreStation,boardingLane,install,start,advance,ease,mix,clamp};
+    board,rider,carriage,gauge,aperture,offset,rails,turnout,alignment,restoreStation,boardingLane,install,start,advance,knockout,rollOn,ease,mix,clamp};
 })();

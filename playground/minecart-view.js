@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {endingView} from './canyon-crash-view.js?v=0.1622.0-dev';
+import {endingView} from './canyon-crash-view.js?v=0.1623.0-dev';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon,atmosphere,batch,boardPiece,boards,bufferPost,bufferTop,hash,stud} from './minecart-geometry.js?v=0.1622.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
-import {rideWheelSparks} from './minecart-wheel-sparks.js?hazards=1';
+import {sector,sectorSize,entrance,wagon,atmosphere,batch,boardPiece,boards,bufferPost,bufferTop,hash,stud} from './minecart-geometry.js?v=0.1623.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
+import {rideWheelSparks} from './minecart-wheel-sparks.js?hazards=1&boarding=1';
 import {breakaway} from './minecart-breakaway.js?hazards=1';
 import {shift} from './minecart-shift.js?works=1';
 
@@ -399,7 +399,21 @@ function compartment(m,park){
       });
       gang={root,riders};
     }
-    const {root,riders}=gang,q=line.frame(at,2);
+    const {root,riders}=gang,end=R.convoy.to;
+    const q=line.frame(Math.min(at,end),2);
+    if(at>end){
+      // Carry the last tangent across the break. The front axle loses
+      // support first, then the empty tub pitches and rolls out of sight.
+      // Use survey travel, so a pause, rewind or a lost frame is harmless.
+      const run=at-end,t=run/43,reach=run*1.01;
+      q.x-=reach*Math.sin(q.yaw);
+      q.z-=reach*Math.cos(q.yaw);
+      q.y+=reach*Math.tan(q.pitch)-15*t*t;
+      const tip=R.ease(t/.19);
+      q.pitch-=.18*tip+1.96*t*tip;
+      q.bank+=(.32+2.9*t)*t;
+      q.yaw+=.43*t*tip;
+    }
     root.visible=true;root.position.copy(q);
     root.rotation.set(q.pitch,q.yaw,q.bank,'YXZ');
     for(const {e,rider} of riders){
@@ -455,7 +469,9 @@ function raiderPose(R,r,m){
   const tuck=R.ease((t-.2)/.32)*(1-R.ease((t-.73)/.27));
   const squash=R.ease(h/.05)*(1-R.ease((h-.05)/.085));
   const rebound=R.ease((h-.08)/.07)*(1-R.ease((h-.15)/.105));
-  const wind=R.ease((h-e.hold+.55)/.33),strike=R.ease((h-e.hold+.1)/.1);
+  // Let the winner carry through the blow, then square up on the rim.
+  const recover=r.phase==='knockout'&&r.hitKind==='raider'?R.ease((r.age-.11)/.28):0;
+  const wind=R.ease((h-e.hold+.55)/.33)*(1-recover),strike=R.ease((h-e.hold+.1)/.1)*(1-recover);
   const kick=R.ease(m.out/.065);
   const compression=brace*.32+squash*.38-rebound*.09-extend*.14;
   const power=m.spun?1:.63;
@@ -524,7 +540,7 @@ function follow(c,r,camera,s,fov,m,dying){
   grade(c,r?d:null);
   c.stream(d,d<handoff);
   c.works.update(r);
-  const {body,q,lane,jump,motion,seat,release,travel}=R.carriage(line,r);
+  const {body,q,lane,jump,motion,seat,release,travel,boarding}=R.carriage(line,r);
   const fall=r?.phase==='fault'?r.age:0;
   c.buffers.update(r);
   c.sight.value.w=0;
@@ -552,6 +568,19 @@ function follow(c,r,camera,s,fov,m,dying){
     aim.copy(vec(line.track(d+8,lane,pan,.83+.25*r.lift)));
     // Buy a little lower-frame margin before tipping on convex grades.
     if(motion.bank)aim.y-=20*Math.abs(motion.bank);
+    if(r.phase==='knockout'){
+      // Stay on the rail tangent. Let the wagon pull away within the shot,
+      // without chasing the player into the floor or rolling with the hit.
+      const space=R.ease(r.age/.85);
+      eye.addScaledVector(new T.Vector3(Math.sin(q.yaw),0,Math.cos(q.yaw)),2.35*space);
+      eye.y-=2.35*space*Math.tan(q.pitch);
+      const center=vec(body).lerp(vec(s.thrownRider),.44*(1-R.ease((r.age-.53)/.51)));
+      center.y=Math.max(body.y+.35,center.y+.92);
+      aim.sub(eye).normalize().lerp(center.sub(eye).normalize(),R.ease(r.age/.32)).add(eye);
+      // Reuse the derail sightline when the struck timber crosses the lens.
+      c.sight.value.set(s.thrownRider.x,s.thrownRider.y+.72,s.thrownRider.z,
+        1.42*R.ease(r.age/.14)*(1-R.ease((r.age-.65)/.26)));
+    }
     if(fall){
       // Ride the initial tangent, coast to rest, then look down between
       // the separating subjects. Blend directions, not unequal aim distances.
@@ -591,7 +620,7 @@ function follow(c,r,camera,s,fov,m,dying){
   camera.far=150;
   if(camera.view?.enabled)camera.clearViewOffset();
   camera.updateProjectionMatrix();
-  return {stride,exit,motion,release,fall,aim};
+  return {stride,exit,motion,release,fall,aim,boarding};
 }
 function addHeight(p,h){return p.clone().add(new T.Vector3(0,h,0))}
 
@@ -689,24 +718,30 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       try{return c.ending.draw(c,renderer,camera,model,pose,smooth,player,{...s,club:d.club},fov)}
       finally{dial?.finish()}
     }
-    // The ordinary floor flop would put him through the wagon. Keep the
-    // seat transform and fold over the bars on the death screen clock.
+    // Keep the normal collapse solver off the moving wagon.
     const dying=!!s.death;
-    if(dying){
-      const t=s.death.t,side=r.hitSide||1;
-      const recoil=Math.sin(Math.PI*R.clamp(t/.15))*Math.exp(-5*t);
-      const slump=R.ease((t-.1)/.48),after=Math.max(0,t-.58);
-      const settle=Math.sin(17*after)*Math.exp(-9*after);
-      s={...s,death:null,attack:0,minePose({body,head,limbs}){
-        body.rotation.x+=-.48*recoil+.74*slump+.16*settle;
-        body.rotation.z+=side*(.29*recoil+.24*slump);
-        body.position.y-=.2*slump;
-        head.rotation.x+=.42*slump+.18*settle;
-        for(const {arm} of limbs)arm.rotation.x+=.65*slump;
+    const thrown=r?.phase==='knockout',t=thrown?r.age:0;
+    const letGo=thrown?R.ease((t-.045)/.14):0;
+    if(dying)s={...s,death:null,attack:0};
+    if(thrown){
+      const side=r.launch.side,beam=r.hitKind==='beam';
+      const brace=R.ease(t/.055)*(1-R.ease((t-.055)/.1));
+      const kick=R.ease((t-.09)/.14)*(1-R.ease((t-.26)/.32));
+      s={...s,thrownRider:player,minePose({body,head,limbs}){
+        body.position.y-=.14*brace;
+        body.rotation.x+=(beam?.62:.28)*brace-.37*kick;
+        body.rotation.z+=side*(.32*brace-.23*kick);
+        head.rotation.x+=.41*brace-.48*kick+.32*R.ease((t-.35)/.24);
+        for(const limb of limbs){
+          const lead=limb.side===side;
+          limb.leg.rotation.x+=(lead?-.82:.56)*kick;
+          limb.knee.rotation.x+=(lead?.56:-.31)*kick;
+          limb.arm.rotation.x-=(lead?.75:.32)*kick;
+        }
       }};
     }
     if(r?.phase==='fault')s={...s,attack:0};
-    const {stride,exit,motion,release,fall,aim}=follow(c,r,camera,s,fov,m,dying);
+    const {stride,exit,motion,release,fall,aim,boarding}=follow(c,r,camera,s,fov,m,dying);
     c.place(scene);
     if(surface&&c.home){
       camera.far=R.mix(c.home.far,150,R.ease((r.s-10)/7));
@@ -719,15 +754,38 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       r?.phase==='run'&&r.faults ? 1-R.ease(r.age/.28) : 0);
     const p={...player};
     if(r){
-      const seated=r.phase==='board'?R.ease(r.age/r.board.duration):1;
+      const seated=boarding?R.ease((boarding.t+.126)/.16):1;
       s.mineControl=true;s.approach=null;s.rareAllowed=null;s.rideLean=R.riderLean*r.lean*(1-.8*r.duck);s.npcLean=0;s.crouch=false;
       s.mineGrip=seated*(1-stride)*(s.attack?0:1);
       s.mineMotion=null;
-      if(s.mineGrip&&(r.phase==='run'||r.phase==='fault')){
-        const weight=R.ease((r.s-10)/8)*R.ease((R.station+28-r.s)/22);
-        if(weight)s.mineMotion={...R.effort(r),weight,motion,release,fall};
+      if(s.mineGrip&&(boarding||r.phase==='run'||r.phase==='fault'||thrown)){
+        const weight=boarding?1-R.ease((boarding.t-.4)/.32):R.ease((r.s-10)/8)*R.ease((R.station+28-r.s)/22);
+        if(weight)s.mineMotion={...R.effort(r),weight,motion,release:thrown?letGo:release,fall:thrown?t:fall};
       }
-      s.airborne=seated<1||exit>0&&stride<1;
+      s.airborne=boarding?boarding.t<0&&(r.board.landed||r.age>.08):exit>0&&stride<1;
+      if(boarding&&!s.attack){
+        const {t,press,spring,after}=boarding;
+        const coil=r.board.landed?0:R.ease(r.age/.065)*(1-R.ease((r.age-.065)/.095));
+        if(s.mineMotion){
+          s.mineMotion.catch+=1.36*press+.42*after;
+          s.mineMotion.rebound+=spring;
+        }
+        // Arms reach for the bars, knees take the floor, then the helmet
+        // lags the axle reversing under the rider's weight.
+        s.minePose=({body,head,limbs})=>{
+          const catchUp=R.ease((t-.024)/.08)*(1-R.ease((t-.104)/.14));
+          const reach=R.ease((t+.35)/.16)*(1-seated);
+          body.position.y-=.119*coil+.063*press;
+          body.rotation.x+=.46*coil+.17*catchUp-.17*spring;
+          head.rotation.x+=.25*catchUp-.19*spring+.1*after;
+          for(const {leg,knee,arm,side} of limbs){
+            leg.rotation.x-=.72*coil+.31*reach;
+            knee.rotation.x+=1.12*coil+.43*reach;
+            arm.rotation.x+=.74*coil-.61*reach;
+            arm.rotation.z+=side*.49*reach;
+          }
+        };
+      }
       if(exit)p.vy=6-12*stride;
     }
     s.club=d.club;s.overheadWater='';
@@ -748,7 +806,18 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
         // only the remaining pitch and roll about the planted feet.
         model.rotateOnWorldAxis(new T.Vector3(0,1,0),-w.rotation.y);
         const seatRotation=w.quaternion;
-        if(release){
+        if(thrown){
+          // Rotate about the hips, with the helmet trailing the loose feet.
+          const beam=r.hitKind==='beam',side=r.launch.side;
+          const turn=1-Math.exp(-2.7*Math.max(0,t-.065));
+          const flight=new T.Quaternion().setFromEuler(new T.Euler(
+            (beam?3.9:1.32)*turn,w.rotation.y+side*.84*turn,
+            -side*(beam?.8:r.hitKind==='raider'?3.72:2.86)*turn,'YXZ'));
+          const rotation=seatRotation.clone().slerp(flight,letGo);
+          model.position.y+=.68*letGo;
+          model.position.sub(new T.Vector3(0,.68*letGo,0).applyQuaternion(rotation));
+          model.quaternion.premultiply(rotation);
+        }else if(release){
           const loose=new T.Quaternion().setFromEuler(new T.Euler(
             -.27+.93*R.ease((fall-.24)/.55),w.rotation.y,
             (r.reason==='derail'?r.steer:-1)*.38,'YXZ'));
