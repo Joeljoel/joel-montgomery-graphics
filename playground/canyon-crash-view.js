@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {intercept,block,compose,orbit} from './canyon-crash-direction.js?v=terminal2';
-import {direct,positionActor,opponent} from './canyon-crash-pose.js?v=terminal2';
+import {intercept,block,compose,orbit} from './canyon-crash-direction.js?v=terminal3';
+import {direct,positionActor,opponent} from './canyon-crash-pose.js?v=terminal3';
 import {brake,build} from './canyon-crash-set.js?v=terminal2';
 
 // Scope the cut to one render. Keep the chase camera and its crop intact.
@@ -75,7 +75,8 @@ export function endingView(m,wagon,scene){
     const cam=b?lens:camera;
     const plan=b?compose(m,b,s.cameraDistance,fov):orbit(m,s,fov);
     // Preserve horizontal room for the recoil and pass on narrow displays.
-    const width=b?.shot.name==='platform' ? 1.2 : b?.shot.name==='intercept' ? .92 : 0;
+    const width=b?({platform:1.2,intercept:.92,tussle:1.42,throw:1.5,
+      brake:1.26,retry:1.25,strain:1.3,reaction:1.25,escape:1.2,closing:1,barrier:1}[b.shot.name]||0):0;
     if(camera.aspect<width){
       const half=Math.tan(plan.fov*Math.PI/360);
       plan.fov=Math.atan(half*width/camera.aspect)*360/Math.PI;
@@ -100,6 +101,8 @@ export function endingView(m,wagon,scene){
       if(!room){
         longFog.color.setHex(0x24374e);
         longFog.near=69;longFog.far=139;
+        // The sightline to the wall opens well before the first pull.
+        if(b.shot.name==='barrier'){longFog.near=112;longFog.far=182}
         if(blend<1){
           longFog.color.copy(old.fog.color);
           longFog.near=old.fog.near+30*blend;longFog.far=old.fog.far+13*blend;
@@ -128,6 +131,9 @@ export function endingView(m,wagon,scene){
           rig=r;
           const nodes=joints(r);
           for(const o of nodes)remember(o);
+          // The fallback bakes the elbow and hand as a single rigid shell.
+          if(r.pivot.visible)for(const {arm} of r.limbs)
+            for(const part of arm.children)if(part.isMesh)remember(part);
           direct(r,b);
           if(blend<1&&poseStart&&b.t<.24){
             const weight=1-globalThis.CanyonCrash.ease(first.time,.24,b.t);
@@ -153,7 +159,7 @@ export function endingView(m,wagon,scene){
       pose(p,state,smooth);
       if(!b)remember(model);
       scene.add(model);model.visible=true;
-      if(b)positionActor(model,wagon,rig,b,enemy);
+      if(b)positionActor(model,wagon,rig,b,enemy,blend<1?first.time:0);
       renderer.render(scene,cam);
     }finally{
       for(const reset of undo.reverse())reset();

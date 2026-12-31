@@ -287,10 +287,11 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
       [pose(.72), 'finale_grab', 'grapple', .34, 3],                 // hands close on his plates
       [pose(1.16), 'finale_shove_a', 'grapple', .4, 3],              // counter-shove
       [pose(1.36), 'finale_wrestle', 'wrestle', .4, 2],              // locked, loading up
-      [1.56, 'finale_shove_b', 'grapple', .36, 3, .94],              // return shove, physical time
+      [pose(1.56), 'finale_shove_b', 'grapple', .36, 3, .94],              // return shove
       [pose(1.63), 'finale_shove_a', 'grapple', .44, 3, 1.09],       // last shove before the throw
-      [pose(2.14), 'finale_grab', 'grapple', .3, 3, .84],            // wound up, grip re-set
-      [pose(5.65), 'finale_grab', 'grapple', .22, 3, 1.24],          // both hands on the brake
+      [pose(1.99), 'finale_grab', 'grapple', .27, 3, .9],             // right hand anchors the hook
+      [crash.release, 'finale_shove_b', 'grapple', .56, 4, 1.18],     // glove on armour
+      [pose(5.72), 'finale_grab', 'grapple', .22, 3, 1.24],          // both hands on the brake
       [pose(5.85), 'finale_strain_a', 'strain', .4, 3],              // first pull
       [pose(7.24), 'finale_strain_b', 'strain', .48, 3],             // second pull
       [pose(8.04), 'finale_strain_c', 'link', .54, 3],               // brace, then the last pull
@@ -373,13 +374,13 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     const ride = r.crash ? 1 - clamp(r.crash.t / .8) : 1;
     const level = (loud, approved) => loud * ride + approved * (1 - ride) / (limiter ? 1.47 * TRIM : 1);
     loop('roll_loop', grounded ? moving * level(.42 + .78 * k ** .8, .14 + .24 * k ** .8) : 0, .82 + .38 * k, grounded ? .017 : .008);
-    loop('tunnel_loop', moving * (1 - aperture) * level(.4 + .62 * k, .13 + .15 * k) * (air ? .7 : 1), .9 + .2 * k, .08);
+    loop('tunnel_loop', moving * (1 - aperture) * level(.24 + .33 * k, .13 + .15 * k) * (air ? .7 : 1), .9 + .2 * k, .18);
     // Wind climbs steeply with speed, opens out in the caverns and rushes
     // in the moment the wheels stop masking it.
-    const rush = k ** 1.5 * (.42 + .58 * aperture) * (air ? 1.55 : 1);
-    loop('air_loop', moving * level((.34 + .3 * aperture) * .5 + 1.25 * rush, aperture * (.075 + .14 * k)), .9 + .3 * k, .08);
+    const rush = k ** 1.5 * (.12 + .88 * aperture) * (air ? 1.3 : 1);
+    loop('air_loop', moving * level(.045 + .12 * aperture + .65 * rush, aperture * (.075 + .14 * k)), .9 + .3 * k, .18);
     const tip = r.crash ? 0 : r.tip || 0, edge = Math.sign(tip) * .45;
-    loop('gust', moving * ride * (.03 + .3 * rush), 1, .1, NOISE, { band: 420 + 1500 * k + (air ? 500 : 0), q: .7, pan: -edge * .7 });
+    loop('gust', moving * ride * (.012 + .105 * rush), 1, .22, NOISE, { band: 420 + 1500 * k + (air ? 500 : 0), q: .7, pan: -edge * .7 });
     // Loose bolts and tie chatter through the floor at speed.
     loop('rattle', grounded ? moving * ride * (.1 + .5 * k * k) : 0, .74 + .5 * k, .02, 'wobble_chatter_loop');
     // Flange grind follows the real roll, on the rail that carries it.

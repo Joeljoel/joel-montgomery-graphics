@@ -9,21 +9,22 @@
   const socket=Object.freeze([.78,1.005,-.03]);
   // Add two joint intervals ahead of the bay. Keep the last jump,
   // takeover and full run to the wall independent of the new cut.
-  const stationBack=156,lead=stationBack+76,release=3.11;
+  const stationBack=156,lead=stationBack+76,release=3.52;
   const snap=10.4,dropAt=12.28,launchAt=13.77,impact=14.05;
   const black=14.63,wake=15.18,duration=19.29;
   const cuts=[
-    [0,'intercept'],[1.76,'platform'],[2.83,'throw'],[4.53,'brake'],
-    [6.75,'barrier'],[7.8,'retry'],[9.23,'strain'],[10.89,'reaction'],
-    [12.35,'closing'],[13.27,'escape'],[black,'black'],[wake,'down'],
+    [0,'intercept'],[1.09,'tussle'],[1.93,'platform'],[2.86,'throw'],
+    [4.49,'barrier'],[5.16,'brake'],[7.32,'retry'],[9.23,'strain'],
+    [10.78,'reaction'],[11.65,'closing'],[12.22,'escape'],[black,'black'],[wake,'down'],
     [16.84,'rise'],[18.01,'release']
   ];
   // Map performance keys only. Flight, recoil debris, the axles and
   // the wall all run in physical seconds.
-  const beats=[[0,0],[1.42,1.42],[2.36,1.6],[2.65,1.8],[release,2.26],[3.83,3.14],[4.58,4.16],[4.9,4.94],
-    [5.53,5.67],[6.33,6.48],[6.75,6.79],[7.72,7.24],[8.64,7.93],
-    [9.48,8.57],[9.98,8.9],[snap,9.21],[10.55,9.36],[11.19,9.87],
-    [11.94,10.42],[dropAt,10.8],[12.61,11.17],[13.27,11.62],
+  const beats=[[0,0],[1.42,1.42],[1.83,1.56],[2.53,1.67],[2.86,1.8],
+    [3.34,2.14],[release,2.26],[3.63,2.43],[4.06,3.26],[4.49,3.93],
+    [5.16,4.94],[5.87,5.72],[6.56,6.48],[7.02,6.79],[7.56,7.24],[8.63,7.93],[8.784,8.04],
+    [9.33,8.57],[9.85,8.9],[snap,9.21],[10.55,9.36],[11.13,9.87],
+    [11.47,10.42],[11.65,10.65],[dropAt,10.8],[12.61,11.17],[13.27,11.62],
     [launchAt,12.27],[impact,12.55],[black,13.43],
     [wake,14.22],[16.84,16.25],[18.01,17.8],[duration,19.25]];
   function acting(time){

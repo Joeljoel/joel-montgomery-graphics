@@ -1,11 +1,11 @@
 import {courtLoam,courtGrass} from './court-loam.js?v=0.1347.0-dev';
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1625.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1626.0-dev';
 import {courtTide,COURT_LEVEL,COURT_REACH} from './canopy-water.js?v=0.1513.0-dev';
 import {bedMarks} from './bed-marks.js?v=0.173.0-dev';
 // Pre-refill finishes only. The river bed and the spillway share the playable
 // contours. Switching the colour buffer does not displace any vertices.
 import * as T from './vendor/three.module.min.js';
-import {box,group,bake,part} from './models.js?v=0.1625.0-dev';
+import {box,group,bake,part} from './models.js?v=0.1626.0-dev';
 
 export function* dryCanopy(live,cn,fall,poolY,rim,pool){
   const {groundAt,channelAt,levels}=cn.geom;

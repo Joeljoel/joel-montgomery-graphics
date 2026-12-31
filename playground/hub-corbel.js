@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1625.0-dev';
+import {part} from './models.js?v=0.1626.0-dev';
 
 // Section through the market overhang in (plaza radius, elevation).
 // The head bears against the underside at 19, behind the amber nosing.

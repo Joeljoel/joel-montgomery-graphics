@@ -160,7 +160,7 @@ function setup(mode){
 let panel,tools,recorder,tests,choice,run,alternate,active;
 async function installRecorder(hub){
  const [{installPlaybench},{perf}]=await Promise.all([
-  import('./playbench.js?v=0.1520.0-dev&pause=1&wheel=1&ridgeDev=1'),import('./perf-diag.js?v=0.1625.0-dev&pause=1&stall=1')
+  import('./playbench.js?v=0.1520.0-dev&pause=1&wheel=1&ridgeDev=1'),import('./perf-diag.js?v=0.1626.0-dev&pause=1&stall=1')
  ]);
  if(!globalThis.__playbench)installPlaybench(hub,perf.renderer,recorder);
 }
