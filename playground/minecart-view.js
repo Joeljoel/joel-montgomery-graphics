@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
-import {endingView} from './canyon-crash-view.js?v=0.1628.0-dev';
+import {endingView} from './canyon-crash-view.js?v=0.1630.0-dev';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon,atmosphere,batch,boardPiece,boards,bufferPost,bufferTop,hash,stud} from './minecart-geometry.js?v=0.1628.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
+import {sector,sectorSize,entrance,wagon,atmosphere,batch,boardPiece,boards,bufferPost,bufferTop,hash,stud} from './minecart-geometry.js?v=0.1630.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
 import {rideWheelSparks} from './minecart-wheel-sparks.js?hazards=1&boarding=1';
 import {breakaway} from './minecart-breakaway.js?hazards=1';
 import {shift} from './minecart-shift.js?works=1';
@@ -620,7 +620,7 @@ function follow(c,r,camera,s,fov,m,dying){
   camera.far=150;
   if(camera.view?.enabled)camera.clearViewOffset();
   camera.updateProjectionMatrix();
-  return {stride,exit,motion,release,fall,aim,boarding};
+  return {stride,exit,motion,release,fall,aim,boarding,q};
 }
 function addHeight(p,h){return p.clone().add(new T.Vector3(0,h,0))}
 
@@ -672,10 +672,14 @@ function daylight(park,c,k){
 const handoff=18;
 export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
   let c,active;
+  let windRun,windTime,windLift;
+  const up=new T.Vector3(0,1,0),wagonInverse=new T.Quaternion();
+  const drapeWind={travel:new T.Vector3(),toPose:new T.Quaternion(),run:null,faults:0,reset:false};
   const fade=document.querySelector('#basin-fade');
   return (d,player,s,fov,dial)=>{
     waterClock.value=s.time||0;
     const m=d?.active&&d.mine,r=m?.run;
+    if(!r)windRun=drapeWind.run=null;
     const distance=m&&!m.station&&!r?Math.hypot(player.x-m.cart.x,player.z-m.cart.z):Infinity;
     const approach=distance<76&&!m.bin.broken&&!s.canyonCut&&!s.finale;
     const surface=approach||r&&r.s<handoff;
@@ -741,7 +745,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       }};
     }
     if(r?.phase==='fault')s={...s,attack:0};
-    const {stride,exit,motion,release,fall,aim,boarding}=follow(c,r,camera,s,fov,m,dying);
+    const {stride,exit,motion,release,fall,aim,boarding,q}=follow(c,r,camera,s,fov,m,dying);
     c.place(scene);
     if(surface&&c.home){
       camera.far=R.mix(c.home.far,150,R.ease((r.s-10)/7));
@@ -791,7 +795,24 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
     s.club=d.club;s.overheadWater='';
     if(r?.phase==='run'&&!s.death&&!r.enemy&&r.s>R.approach-65)
       s={...s,minePose:c.ending.approach(c,camera,aim,r)};
-    pose(p,s,smooth);
+    if(r&&s.outfit?.head===4){
+      drapeWind.run=r;
+      drapeWind.faults=r.faults;
+      drapeWind.reset=dying||thrown||r.phase==='fault';
+      const speed=r.phase==='run'&&!drapeWind.reset?r.speed:0;
+      const horizontal=speed*Math.cos(q.pitch);
+      const step=r.elapsed-windTime;
+      const hopSpeed=speed&&windRun===r&&step>0&&step<.1
+        ?R.clamp((r.lift-windLift)/step,-10,10):0;
+      windRun=r;windTime=r.elapsed;windLift=r.lift;
+      drapeWind.travel.set(-horizontal*Math.sin(q.yaw),speed*Math.sin(q.pitch)+hopSpeed,-horizontal*Math.cos(q.yaw));
+      // The displayed root is premultiplied by wagon rotation * inverse yaw
+      // after pose. Undo that same change on the world-space wind before fit.
+      drapeWind.toPose.setFromAxisAngle(up,w.rotation.y).multiply(wagonInverse.copy(w.quaternion).invert());
+      s.mineDrapeWind=drapeWind;
+    }
+    try{pose(p,s,smooth)}
+    finally{if(s.mineDrapeWind===drapeWind)delete s.mineDrapeWind}
     const parent=model.parent,index=parent.children.indexOf(model),visibleBefore=model.visible;
     // Preserve the solver's Euler representation, including yaw beyond 90 degrees.
     // Restoring through a quaternion re-decomposes XYZ at the yaw singularity and
@@ -804,7 +825,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       if(r){
         // The solver already owns world translation and yaw. Apply
         // only the remaining pitch and roll about the planted feet.
-        model.rotateOnWorldAxis(new T.Vector3(0,1,0),-w.rotation.y);
+        model.rotateOnWorldAxis(up,-w.rotation.y);
         const seatRotation=w.quaternion;
         if(thrown){
           // Rotate about the hips, with the helmet trailing the loose feet.

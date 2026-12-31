@@ -2,9 +2,9 @@
 import { createWayside, waysideSamples } from './minecart-wayside.js';
 const assetURL = name => new URL('./minecart-sfx/minecart_' + name + '.wav', import.meta.url);
 const preload = [
-  'roll_loop', 'tunnel_loop', 'air_loop', 'joint_a', 'jump_yank', 'land_a',
-  'hit_bar', 'switch_clunk', 'fall', 'derail_screech', 'wobble_chatter_loop',
-  'wobble_groan', 'save_slam', 'joint_b', 'joint_c', 'land_b',
+  'roll_loop', 'tunnel_loop', 'air_loop', 'joint_a', 'jump_yank', 'ride_land_a',
+  'ride_hit_wood', 'ride_hit_iron', 'switch_clunk', 'fall', 'derail_screech', 'wobble_chatter_loop',
+  'wobble_groan', 'save_slam', 'joint_b', 'joint_c', 'ride_land_b', 'land_a', 'land_b', 'hit_bar',
   'timber_pass_a', 'timber_pass_b', 'raider_leap', 'raider_land', 'hit_strike',
   'raider_windup', 'raider_knockoff', 'crash_tumble',
   ...waysideSamples,
@@ -15,6 +15,15 @@ const preload = [
   'finale_dust', 'finale_lever', 'finale_rise'
 ];
 const clamp = value => Math.max(0, Math.min(1, value));
+const ease = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
+// Web Audio time constants. A step covers about 90% of its travel in 2.3 tau.
+const contactFades = {
+  roll: { attack: .024, release: .029 },
+  rattle: { attack: .038, release: .052 },
+  flange: { attack: .035, release: .068 },
+  scrape: { attack: .031, release: .057 },
+  wobble: { attack: .048, release: .083 }
+};
 const crossed = (before, after, mark) => before < mark && after >= mark;
 const maxShots = 6;
 const NOISE = '*noise', TRIM = .6;
@@ -39,7 +48,7 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     limiter.connect(trim);
     trim.connect(bus);
   } else mix.connect(bus);
-  let film = false;
+  let film = false, ducked = false;
   // Two seconds of fixed-seed noise, shaped live into wind, whoosh and hiss.
   function breath() {
     if (buffers.has(NOISE) || !ctx.createBuffer) return;
@@ -123,10 +132,17 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     for (const key of loops.keys()) cut(loops, key);
     for (const key of shots.keys()) cut(shots, key);
     wayside.silence();
+    breach = null;
+    if (ducked) {
+      const now = ctx.currentTime;
+      beds.gain.cancelScheduledValues(now);
+      beds.gain.setValueAtTime(1, now);
+      ducked = false;
+    }
   }
   function stop() {
     silence();
-    run = previous = breach = null;
+    run = previous = null;
     film = false;
     lastTimber = -Infinity;
     landVariant = timberVariant = 0;
@@ -148,6 +164,7 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
       beds.gain.cancelScheduledValues?.(now);
       beds.gain.setTargetAtTime(.58, now, .008);
       beds.gain.setTargetAtTime(1, now + .13, .11);
+      ducked = true;
     }
     v.priority = priority;
     shots.set(slot, v);
@@ -175,13 +192,23 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     if (v.side && shape?.pan !== undefined && Math.abs((v.pan ?? 9) - shape.pan) > .03)
       v.side.pan.setTargetAtTime(v.pan = shape.pan, now, .04);
     if (v.gain === undefined || Math.abs(gain - v.gain) >= .004 || (gain === 0 && v.gain !== 0)) {
+      const tau = typeof fade === 'number' ? fade : gain > (v.gain ?? 0) ? fade.attack : fade.release;
       v.gain = gain;
-      v.amp.gain.setTargetAtTime(gain, now, fade);
+      v.amp.gain.setTargetAtTime(gain, now, tau);
     }
     if (v.rate === undefined || Math.abs(rate - v.rate) >= .004) {
       v.rate = rate;
       v.source.playbackRate.setTargetAtTime(rate, now, .06);
     }
+  }
+
+  function releaseGroan() {
+    const v = shots.get('groan');
+    if (!v) return;
+    const now = ctx.currentTime;
+    v.amp.gain.setTargetAtTime(0, now, .045);
+    // Keep its slot occupied until the tail ends, including on a rapid re-lean.
+    v.source.stop(now + .2);
   }
 
   function trackDistance(before, r, k) {
@@ -216,8 +243,11 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     if (r.brace && !before.brace) shot('jump_yank', 'movement', 1, 3);
     if (r.air && !before.air) whoosh('sweep', 420, 1500, .62, .62, 2);
     if (!r.air && before.air) {
-      shot(landVariant++ % 2 ? 'land_b' : 'land_a', 'movement', 1.25, 3, .94);
-      shot('joint_a', 'slam', .7, 3, .72);
+      const name = landVariant++ % 2 ? 'land_b' : 'land_a';
+      if (!shot('ride_' + name, 'movement', 1.25, 3, .94)) {
+        shot(name, 'movement', 1.25, 3, .94);
+        shot('joint_a', 'slam', .7, 3, .72);
+      }
     }
     if (r.target && !before.target) shot('switch_clunk', 'switch', .8, 3);
     // Two wheels leave the rail, then drop back on it.
@@ -234,11 +264,10 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
         whoosh('pass', 1500, 240, .34, level * (.55 + .45 * k), 2, e.side ? -e.side * .6 : 0);
     }
     for (const s of rail.buffers) if (crossed(before.s, r.s, s - 1) && !r.lane && r.lift < .83) {
-      shot('hit_bar', 'slam', 1.1, 4, .8);
-      breach = r.elapsed;
+      if (shot('hit_bar', 'slam', 1.1, 4, .8)) breach = r.elapsed;
     }
 
-    if (r.held < before.held) cut(shots, 'groan');
+    if (r.held < before.held) releaseGroan();
     for (const beat of [1.6, 2.3]) {
       if (crossed(before.held, r.held, beat)) shot('wobble_groan', 'groan', .8, 2, beat === 1.6 ? 1 : .88);
     }
@@ -261,11 +290,12 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
         shot('raider_knockoff', 'raider', enemy.spun ? .8 : .5, 4, enemy.evaded ? .92 : 1);
       }
     }
-    // advance() gives first refusal to the raider. His failed grip sets out
-    // but reports no strike, so a coincident boom still owns the hit.
+    // advance() records the contact that won this tick, including when a
+    // boarder slips and the cart hits a set at the same metre.
     if (signal === 'hit' && canReplaceHurt) {
-      const strike = departed && !enemy.spun && !enemy.evaded;
-      return shot(strike ? 'hit_strike' : 'hit_bar', 'impact', 1.2, 5);
+      if (r.hitKind === 'raider') return shot('hit_strike', 'impact', 1.2, 5);
+      const name = r.hitKind === 'beam' ? 'ride_hit_wood' : 'ride_hit_iron';
+      return shot(name, 'impact', 1.2, 5) || shot('hit_bar', 'impact', 1.2, 5);
     }
     if (before.phase === 'run' && !before.air && !r.air && rail.rails(r.s).includes(r.lane)) {
       trackDistance(before, r, k);
@@ -379,7 +409,8 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     // Divide out what the limiter chain adds below its threshold.
     const ride = r.crash ? 1 - clamp(r.crash.t / .8) : 1;
     const level = (loud, approved) => loud * ride + approved * (1 - ride) / (limiter ? 1.47 * TRIM : 1);
-    loop('roll_loop', grounded ? moving * level(.42 + .78 * k ** .8, .14 + .24 * k ** .8) : 0, .82 + .38 * k, grounded ? .017 : .008);
+    const rollFade = r.crash ? (grounded ? .017 : .008) : contactFades.roll;
+    loop('roll_loop', grounded ? moving * level(.42 + .78 * k ** .8, .14 + .24 * k ** .8) : 0, .82 + .38 * k, rollFade);
     loop('tunnel_loop', moving * (1 - aperture) * level(.24 + .33 * k, .13 + .15 * k) * (air ? .7 : 1), .9 + .2 * k, .18);
     // Wind climbs steeply with speed, opens out in the caverns and rushes
     // in the moment the wheels stop masking it.
@@ -387,14 +418,17 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     loop('air_loop', moving * level(.045 + .12 * aperture + .65 * rush, aperture * (.075 + .14 * k)), .9 + .3 * k, .18);
     const tip = r.crash ? 0 : r.tip || 0, edge = Math.sign(tip) * .45;
     loop('gust', moving * ride * (.012 + .105 * rush), 1, .22, NOISE, { band: 420 + 1500 * k + (air ? 500 : 0), q: .7, pan: -edge * .7 });
-    // Loose bolts and tie chatter through the floor at speed.
-    loop('rattle', grounded ? moving * ride * (.1 + .5 * k * k) : 0, .74 + .5 * k, .02, 'wobble_chatter_loop');
-    // Flange grind follows the real roll, on the rail that carries it.
-    const bite = grounded ? ride * moving * clamp((Math.abs(tip) - .12) / .3) : 0;
-    loop('flange', bite * (.34 + .3 * k), .62 + .34 * k + .3 * Math.abs(tip), .025, 'derail_screech', { span: [.22, .82], pan: edge });
-    loop('scrape', bite * (.16 + .2 * k), 1, .02, NOISE, { band: 2300 + 1500 * k, q: 3, pan: edge });
+    // Light contact starts in the flange. The brighter scrape comes in as
+    // the outside wheel bears more weight, and falls away as the cart centres.
+    const load = grounded ? ease((Math.abs(tip) - .12) / .3) : 0;
+    const bite = ride * moving * load;
+    const rattle = grounded ? moving * ride * (.1 + .5 * k * k) * (1 - .16 * load) : 0;
+    loop('rattle', rattle, .74 + .5 * k, r.crash ? .02 : contactFades.rattle, 'wobble_chatter_loop');
+    loop('flange', bite * (.34 + .3 * k), .62 + .34 * k + .3 * Math.abs(tip), r.crash ? .025 : contactFades.flange, 'derail_screech', { span: [.22, .82], pan: edge });
+    loop('scrape', bite * (.16 + .2 * k) * (.38 + .62 * load), 1, r.crash ? .02 : contactFades.scrape, NOISE, { band: 2300 + 1500 * k, q: 3, pan: edge });
     const sway = r.phase === 'run' ? clamp((r.held - 1.06) / 1.8) : 0;
-    loop('wobble_chatter_loop', sway > 0 ? .4 + .6 * Math.sqrt(sway) : 0, .85 + .45 * sway, .018);
+    const chatter = grounded ? moving * (.4 + .6 * Math.sqrt(sway)) * ease(sway / .14) : 0;
+    loop('wobble_chatter_loop', chatter, .85 + .45 * sway, r.crash ? .018 : contactFades.wobble);
     if (r.crash) {
       // Film clock and pose drive these two, so they rejoin in place after a pause.
       const t = r.crash.t, load = brakeLoad(t), bed = 1 / (limiter ? 1.47 * TRIM : 1);
@@ -415,15 +449,14 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     if (!enabled()) { silence(); return false; }
     if (signal === 'retry') {
       silence();
-      breach = null;
       lastTimber = -Infinity;
     } else if (r.phase === 'fault' && before.phase !== 'fault') {
+      const bufferAge = breach === null ? Infinity : r.elapsed - breach;
       silence();
       shot(r.reason === 'derail' ? 'derail_screech' : 'fall', 'impact', 1.2, 5);
       // Straight through a rail buffer: its boards go with the fall.
-      if (r.reason === 'gap' && breach !== null && r.elapsed - breach < .4)
-        shot('hit_bar', 'slam', 1.1, 4, .8, .8 * (r.elapsed - breach));
-      breach = null;
+      if (r.reason === 'gap' && bufferAge < .4)
+        shot('hit_bar', 'slam', 1.1, 4, .8, .8 * bufferAge);
     } else if (r.phase === 'crash') {
       cinematic(before, r);
     } else if (r.phase === 'run') {

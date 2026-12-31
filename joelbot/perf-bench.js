@@ -1,4 +1,4 @@
-import {prepareStoreDoors} from './store-doors.js?v=0.1628.0-dev';
+import {prepareStoreDoors} from './store-doors.js?v=0.1630.0-dev';
 import {copyDiagnostic} from './perf-copy.js?v=0.855.0-dev';
 // v0.426 recordable phone benchmark. Opt-in only: ?perf&bench (loaded by perf-diag.js). One Start button, a fixed
 // ~80 s route of section shortcuts, fixed-pose holds under the normal fixed-step game loop and water clock (no Photo

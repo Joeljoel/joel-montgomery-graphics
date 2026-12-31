@@ -1,7 +1,7 @@
 // The service deck is local to the chase station. One fixed-step clock
 // drives the live marker, fracture, spray, ice front and camera cuts.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ring,bake} from './models.js?v=0.1628.0-dev';
+import {group,part,box,rod,ring,bake} from './models.js?v=0.1630.0-dev';
 import {rimeFront,rimeMap,rimeCoat,rimeClumps} from './crawler-rime.js?v=0.1452.0-dev';
 import {coolantJet} from './coolant-jet.js?v=0.1455.0-dev';
 

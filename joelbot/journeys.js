@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1628.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1630.0-dev';
 
 // Local socket meshes. Only the free part of a cut moves. Store the rest
 // positions once, so even a long pause or rapid costume changes cannot
@@ -105,30 +105,37 @@ function headDrape(mesh,helmet){
     const rx=x-side*.074*u;
     const rz=z+(.25-.14*back)*u*u;
     const r=Math.max(.27,Math.hypot(rx,rz)),phase=u*8+z*5+x*4;
-    free.push({i,u,x:rx,y,z:rz,r,side,sn:Math.sin(phase),cs:Math.cos(phase)});
+    const hem=T.MathUtils.smoothstep(-y,.19,.48);
+    free.push({i,u,x:rx,y,z:rz,r,side,hem,sn:Math.sin(phase),cs:Math.cos(phase)});
   }
   const inv=new T.Quaternion(),v=new T.Vector3(),flow=new T.Vector3(),tip=new T.Vector3();
-  let reset,flare=0,tail=0,clock=0;
+  let reset,railRun,railFaults,rail=0,flare=0,tail=0,clock=0;
   return (p,s,pose,fresh,dt)=>{
-    if(fresh||reset!==s.resetId){
-      flow.setScalar(0);tip.setScalar(0);flare=tail=clock=0;reset=s.resetId;
+    const cart=s.mineDrapeWind;
+    if(fresh||reset!==s.resetId||cart&&(cart.reset||railRun!==cart.run||railFaults!==cart.faults)){
+      flow.setScalar(0);tip.setScalar(0);rail=flare=tail=clock=0;reset=s.resetId;
     }
+    railRun=cart?.run;railFaults=cart?.faults;
     // Filter travel in world space so the hem streams along the last
     // stride during a turn. Convert only after applying the displayed pose.
     helmet.getWorldQuaternion(inv).invert();
-    v.set(-p.vx,0,-p.vz).multiplyScalar(.118).clampLength(0,1);
+    if(cart)v.copy(cart.travel).multiplyScalar(-.028).clampLength(0,1);
+    else v.set(-p.vx,0,-p.vz).multiplyScalar(.118).clampLength(0,1);
+    rail+=((cart?v.length():0)-rail)*(1-Math.exp(-dt*10));
+    if(!cart&&rail<.001)rail=0;
+    if(cart)inv.multiply(cart.toPose);
     flow.lerp(v,1-Math.exp(-dt*13));
     tip.lerp(flow,1-Math.exp(-dt*10));
     const spin=Math.max(pose.flare*(.82+.18*pose.sweepOut),pose.rare?.outfit==='arabian'?pose.rare.coat*.93:0);
     flare+=(spin-flare)*(1-Math.exp(-dt*(spin>flare?39:14)));
     tail+=(flare-tail)*(1-Math.exp(-dt*21));
     v.copy(flow).applyQuaternion(inv);
-    const ax=v.x,az=v.z;
+    const ax=v.x,ay=v.y,az=v.z;
     v.copy(tip).applyQuaternion(inv);
     clock+=dt*(3+10*flow.length()+15*flare);
     const sn=Math.sin(clock),cs=Math.cos(clock);
     for(const f of free){
-      const {i,u,x,y,z,r,side}=f;
+      const {i,u,x,y,z,r,side,hem}=f;
       const dx=ax+(v.x-ax)*u,dz=az+(v.z-az)*u;
       const a=flare+(tail-flare)*u,w=u*u*(2-u);
       const run=Math.hypot(dx,dz)*(1-a);
@@ -138,8 +145,12 @@ function headDrape(mesh,helmet){
       const lag=(.74+.12*side)*w*a,co=Math.cos(lag),si=Math.sin(lag);
       const reach=1+((.54+.06*side)*w*a+u*ripple+.046*w*run)/r;
       const trail=w*(1-a)*(.57+ripple);
-      pos.setXYZ(i,(x*co+z*si)*reach+dx*trail+side*.03*w*run,
-        y+w*((.635-.072*side)*a+.31*run+ripple),
+      // Lift the loose folds over the rider's shoulders and let the hem
+      // lag the wagon's pitch on the way up and down.
+      const billow=w*(1-a)*rail;
+      const lift=billow?billow*hem*(.46+.24*T.MathUtils.clamp(ay+(v.y-ay)*u,-.35,.35)):0;
+      pos.setXYZ(i,(x*co+z*si)*reach+dx*trail+side*(.03*w*run+.4*billow),
+        y+w*((.635-.072*side)*a+.31*run+ripple)+lift,
         (z*co-x*si)*reach+dz*trail);
     }
     pos.needsUpdate=true;
