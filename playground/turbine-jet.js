@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1591.0-dev';
-import {rideExhaust} from './summit-ride-pose.js?v=0.1591.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1592.0-dev';
+import {rideExhaust} from './summit-ride-pose.js?v=0.1592.0-dev';
 
 // The authored stream points down local -Z. Keep it rigid and anchor
 // the ignition point on the moving lens even during the dash tuck.

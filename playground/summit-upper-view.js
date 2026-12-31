@@ -2,7 +2,7 @@
 // glass are all read from the encounter. No view timers drive gameplay.
 import {registerRaceStream} from './works-occlusion.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1591.0-dev';
+import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1592.0-dev';
 
 const navy=0x19364e,ink=0x10273a,steel=0x466c84,alloy=0xb4ced4,ivory=0xfff0ce,
   gold=0xffb51e,ochre=0xd77912,red=0xe94423,teal=0x087387,blue=0x199eb0;
