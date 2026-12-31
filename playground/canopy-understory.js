@@ -2,12 +2,13 @@ import {exactStaticTransform} from './exact-static-transform.js?v=0.1222.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1610.0-dev';
-import {bake} from './models.js?v=0.1610.0-dev';
-import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.1610.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1611.0-dev';
+import {bake} from './models.js?v=0.1611.0-dev';
+import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.1611.0-dev';
 import {courtBed,courtStyle,entryBed,entryFern,entryTint} from './entry-fern.js?v=0.880.0-dev';
 import {clumpShrub,courtShrub} from './canopy-shrub.js?v=0.882.0-dev';
 import {broadLayout,broadleaf} from './canopy-broadleaf.js?v=0.989.0-dev';
+import {shadeCrown} from './shade-crown.js?v=0.1611.0-dev';
 import {restLayout,restTree} from './canopy-rest-tree.js?v=0.1048.0-dev';
 
 // v0.429 Canopy Court understory: ferns, broadleaf aroids, shrubs, sedge and ginger tufts, plus a buttressed shade
@@ -151,10 +152,18 @@ export function canopyUnderstory(live){
         const kit=new T.Group();kit.name='Canopy understory';
         tiers=canopyTiers(kit,BAND);
         const blend=blendPair(material,BAND),slide=slidingTree(material,BAND);
+        let shade;
         for(const [kind,items] of trees){
           if(performance.now()-started>=5)await yieldSlice();
           const rest=kind==='Rest',key=rest?'Shade':kind;
-          tiers.add({name:'Understory '+(rest?'Rest Shade':key),near:rest?restTree(src.Shade.geometry):key==='Broad'&&broadLayout(src.Broad.geometry)?broadleaf(src.Broad.geometry):src[key].geometry,far:src[key+'Far'].geometry,material,
+          let near=src[key].geometry;
+          if(key==='Shade'){
+            // Same crown for both rows. The pavilion still replaces only its trunk.
+            shade??=shadeCrown(near);
+            if(performance.now()-started>=5)await yieldSlice();
+            near=rest?restTree(shade):shade;
+          }else if(key==='Broad'&&broadLayout(near))near=broadleaf(near);
+          tiers.add({name:'Understory '+(rest?'Rest Shade':key),near,far:src[key+'Far'].geometry,material,
             blend:SLIDES.includes(key)?slide:blend,items,casts:true});
         }
         const batch=(parts,mat,name)=>{

@@ -1,7 +1,7 @@
 // The three workshop pieces share one lazy, authored glTF. All motion
 // lives on the display rig; ground contact and gameplay input are untouched.
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1610.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1611.0-dev';
 import {splitFold,ponchoHood} from './poncho-hood.js?v=0.1035.0-dev';
 const REV='0.481.0-dev';
 const ID=6;

@@ -1,8 +1,9 @@
 // Palm River roof transfer. Static rollers, transfer table and hangers share
 // one batch. The caller owns all lane timing and all boats on the slides.
 import * as T from './vendor/three.module.min.js';
-import {indexStaticStone} from './exact-static-index.js?v=0.1610.0-dev';
-import {box,part,group,bake} from './models.js?v=0.1610.0-dev';
+import {returnCase} from './palm-boathouse.js?v=0.1611.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1611.0-dev';
+import {box,part,group,bake} from './models.js?v=0.1611.0-dev';
 // The seatless dispatch shell uses bit-identical tuple indexing; keep bounds lazy for translated guest clones.
 function indexOpenRing(g){
   const N=g?.attributes.position?.count,attrs=Object.entries(g?.attributes??{});
@@ -359,9 +360,9 @@ export function palmDispatch(){
 
 // Flush return rollers, with the final raft length completely inside a
 // hood. The covered handoff feeds the existing uphill return.
-function runoutReturn(parent,b){
-  const g=group(parent,0,b.height,b.z),length=b.start-b.end,mid=(b.start+b.end)/2;
-  box(g,navy,mid,-.12,0,length,.08,2.27);
+function runoutReturn(parent,b,finishAsset){
+  const g=group(parent,0,b.height,b.z),length=b.start-b.end;
+  returnCase(g,b,finishAsset);
   // One draw for the rotating rack. The drum axis is local Z, so a
   // positive rotation sends the upper surface towards the western hood.
   const count=Math.ceil(length/.24),pitch=length/count,radius=.107;
@@ -406,19 +407,6 @@ function runoutReturn(parent,b){
     rack.instanceMatrix.needsUpdate=true;
   }
   rotate();
-  for(const side of [-1,1]){
-    box(g,navy,mid,-.035,side*1.085,length,.19,.12);
-    box(g,amber,mid,.068,side*1.085,length,.022,.125);
-    for(let j=0;j<5;j++)
-      box(g,cream,b.start-.5-j*2,.083,side*1.085,.34,.015,.13);
-    box(g,navy,(b.hood+b.end)/2,.55,side*1.16,b.hood-b.end,1.35,.24);
-    box(g,steel,b.hood,.51,side*1.17,.18,1.27,.23);
-    box(g,amber,b.hood+.1,.54,side*1.17,.04,.8,.09);
-  }
-  box(g,0x081b2d,b.end,.51,0,.12,1.32,2.5);
-  box(g,navy,(b.hood+b.end)/2,1.12,0,b.hood-b.end,.33,2.62);
-  box(g,amber,b.hood,1.28,0,.26,.085,2.68);
-  bake(g).castShadow=false;
   g.add(rack);
   // One sliding shutter. It rises before the bow reaches the opening,
   // closes behind the stern and only then releases the pooled mesh.
@@ -433,7 +421,7 @@ function runoutReturn(parent,b){
   };
 }
 
-export function palmStationView(live,d,player){
+export function palmStationView(live,d,player,finish){
   const {staff,palm,origin:O}=d,adult=palm.ringScale(false),showFork=palmFeed(live,staff,O,adult);
   const flow=palmDispatch(),stock=staff.trays.map(()=>palmRaft(live,adult));
   // Transient presentation state, never part of the saved pump flags.
@@ -445,7 +433,7 @@ export function palmStationView(live,d,player){
   const guests=staff.trays.map(()=>palmRaft(live,adult));
   const occupied=[false,false,false],depart=[false,false,false];
   const queue=palm.queue,lastGuest=[null,null,null];
-  const shutter=runoutReturn(live,queue.belt);
+  const shutter=runoutReturn(live,queue.belt,finish);
   // Each boat stays with its rider even when another dispatch uses the
   // same lane. Recycle only after the boat has rolled under the hood.
   const returning=new Map(),spares=[];

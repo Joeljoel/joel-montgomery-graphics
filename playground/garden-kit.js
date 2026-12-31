@@ -4,8 +4,9 @@ import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.1087.0-gardenatlas';
-import {group,bake} from './models.js?v=0.1610.0-dev';
+import {group,bake} from './models.js?v=0.1611.0-dev';
 import {terraceCrown,leafCrown} from './terrace-crown.js?v=0.926.0-dev';
+import {orchardCrown} from './orchard-crown.js?v=0.1611.0-dev';
 
 // Coordinates stay in park space. Each small set of repeated Blender modules
 // is flattened once for culling. Only the old planting goes into backup.
@@ -133,6 +134,7 @@ export function plantedBanks(parent){
       void (async()=>{
         let started=performance.now(),committed=false;
         const spatial=[];
+        let orchard;
         const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:'Gardens build',phase:'install',start:started,end,ms:end-started});if(trace.events.length>600)trace.events.shift()}};
         const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));started=performance.now()};
         try{
@@ -141,7 +143,8 @@ export function plantedBanks(parent){
             const parts=[];
             for(const [key,pose] of sites){
               if(performance.now()-started>=5)await yieldSlice();
-              const unit=units.get(key).geometry;
+              const source=units.get(key).geometry;
+              const unit=key==='Orchard'?(orchard??=orchardCrown(source)):source;
               parts.push(exactStaticTransform(key==='Crown1'&&terraceCrown(pose)?leafCrown(unit):unit.clone(),pose));
             }
             if(performance.now()-started>=5)await yieldSlice();

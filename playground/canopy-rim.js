@@ -1,9 +1,11 @@
+import {ledgeLeaves} from './rim-leaves.js?v=0.1611.0-dev';
+import {finishShrubs} from './wave-shrub.js?v=0.1611.0-dev';
 import {shellBakeSteps} from './shell-bake-steps.js?v=0.1513.0-dev';
-import {indexStaticStone} from './exact-static-index.js?v=0.1610.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1611.0-dev';
 import {ROCK,rockPart,bakeStone} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {southRock,line,crest} from './canopy-south-rock.js?v=0.1513.0-dev';
-import {group,part} from './models.js?v=0.1610.0-dev';
+import {group,part} from './models.js?v=0.1611.0-dev';
 import {eastRock,eastRockFace} from './canopy-east-rock.js?v=0.1513.0-dev';
 import {westRock,westRockFace,northRock,northRockFace} from './canopy-west-rock.js?v=0.1513.0-dev';
 
@@ -22,7 +24,10 @@ export function canopyRim(parent,d,forest,oldTurn){
   const work=canopyRimSteps(parent,d,forest,oldTurn);
   for(;;){const r=work.next();if(r.done)return r.value;}
 }
-export function* canopyRimSteps(parent,d,forest,oldTurn){
+export function* canopyRimSteps(parent,d,forest,oldTurn,detail){
+  // In the park the leaves go into the existing shadow-casting detail
+  // cells. Standalone rim builds have no detail pass to collect them.
+  const plants=detail||group(parent);
   const c=d.canopy,stone=new T.CylinderGeometry(.88,1,2,8),
     mass=new T.DodecahedronGeometry(1),leaf=new T.IcosahedronGeometry(1);
   const shale=[0x856850,0x967658,0x92715a],sand=[0xbb936c,0xc69f78,0xb08c67],
@@ -32,7 +37,7 @@ export function* canopyRimSteps(parent,d,forest,oldTurn){
     const east=sector!=='south',nw=sector==='northwest';
     const bed=group(parent),inlet=sector==='east'?c.geom.sideInlets?.[0]:null;
     const crowns=[],ledge=[],tufts=[],south=[],bank=[],bend=[],shelves=[],corner=[];
-    let run=0;
+    let run=0,pocket=0;
     let i=0;
     for(const {a,b,ridgeBack} of east?c.rim:c.edgeRails){
       if(ridgeBack)continue;
@@ -47,14 +52,14 @@ export function* canopyRimSteps(parent,d,forest,oldTurn){
         const t=(j+(nw&&!shortcut ? .5 : 0))/count,x=a[0]+dx*t,z=a[1]+dz*t,
           wobble=Math.sin(i*2.73),back=shortcut?1.94:nw?1.8:east?2:3.3,
           top=shortcut?29.7+.65*Math.sin(i*.79)+.4*wobble:30.7+1.55*Math.sin(i*.79)+wobble,step=24.7+.9*Math.cos(i*1.47);
-        function layer(geo,col,u,v,y,w,h,r){
+        function layer(geo,col,u,v,y,w,h,r,host=bed){
           const X=x+(dx*u-dz*v)/len,Z=z+(dz*u+dx*v)/len;
           const reach=geo===stone?.92*Math.max(w,r):geo===mass?1.9:.75;
           const push=inlet?outletPocket(inlet,X+inlet.dx*reach,y,Z+inlet.dz*reach):0;
           // Last planted column beside the stair. Its two rock drums
           // are part of the old return. Preserve the grass cap and fig.
           const drum=oldTurn&&geo===stone&&sector==='east'&&a[0]===198&&b[0]===188&&j===2;
-          const m=part(drum?oldTurn:bed,geo,col,X-push*(inlet?.dx||0),y,Z-push*(inlet?.dz||0));
+          const m=part(drum?oldTurn:host,geo,col,X-push*(inlet?.dx||0),y,Z-push*(inlet?.dz||0));
           if(geo===stone||sand.includes(col))rockPart(m,ROCK.high);
           m.scale.set(w,h,r);
           m.rotation.set(.038*wobble,yaw,.065*Math.cos(i*2),'YXZ');
@@ -106,7 +111,10 @@ export function* canopyRimSteps(parent,d,forest,oldTurn){
           if(nw&&northRock(a,b,j))tufts.push([x-.94,step+.13]);
           else if(sector==='east'&&eastRock(a,b,j))shelves.push([x+.94*dx/len,z+.94*dz/len,step+.13]);
           else if(!west&&east&&!(railEnd&&j===0))layer(mass,sand[i%3],1.15,back-1.82,step-.65,2.38,1.24,1.53);
-          layer(leaf,green[i%3],.94,back-(west?1.7:2),step+.13,2.07,.85,1.28);
+          const rail=east?null:c.geom.groundAt(x+.94*dx/len,z+.94*dz/len)+1.3-(step+.13);
+          const fan=ledgeLeaves(sector,pocket++,x*.73+z*1.81,rail);
+          const m=layer(fan,green[i%3],.94,back-(west?1.7:2),step+.13,1,1,1,plants);
+          m.rotation.set(0,yaw,0);
         }
       }
       run+=len;
@@ -121,8 +129,12 @@ export function* canopyRimSteps(parent,d,forest,oldTurn){
     if(mesh){mesh.castShadow=false;
       // Permanent, independently baked bluffs. Exact indexed payload only.
       const count=mesh.geometry.attributes.position.count;
-      if((sector==='south'&&count===26268)||count===({south:33396,east:39804,northwest:56208})[sector])indexStaticStone(mesh);
+      if(count===({south:24948,east:38784,northwest:55248})[sector])indexStaticStone(mesh);
     }
+  }
+  if(!detail&&plants.children.length){
+    const sources=plants.children.slice(),m=yield* shellBakeSteps(plants);
+    finishShrubs(m,sources);
   }
 }
 

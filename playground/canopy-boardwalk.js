@@ -1,8 +1,9 @@
+import {crossingFinish} from './planter-finish.js?v=0.1611.0-dev';
 import {losslessTexture} from './lossless-texture.js?v=0.1229.0-dev';
 import {tightStaticFrustum} from './works-occlusion.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1610.0-dev';
-import {finishCedar} from './canopy-cedar.js?v=0.1610.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1611.0-dev';
+import {finishCedar} from './canopy-cedar.js?v=0.1611.0-dev';
 import {restPlanter} from './canopy-rest-planter.js?v=0.1098.0-dev';
 
 // Atlas bands 0–7 run across the walk. Keep the cut ends, risers and iron
@@ -39,9 +40,13 @@ export function canopyBoardwalks(parent,canopy){
         if(parts.some(([,m])=>!m?.geometry?.attributes.uv))return;
         const ink=['ad5532','d68b54','176569','f1b157','453424','205933','468633','698f33','27764b',
           '77a235','36844a','91ab46','da4325','ff7434','ffc640','f4513b'];
-        const palette=new T.DataTexture(new Uint8Array(ink.flatMap(c=>[parseInt(c.slice(0,2),16),parseInt(c.slice(2,4),16),parseInt(c.slice(4),16),255])),16,1);
-        palette.colorSpace=T.SRGBColorSpace;palette.needsUpdate=true;
-        const planting=new T.MeshStandardMaterial({map:palette,roughness:.94,side:T.DoubleSide});
+        const pots=root.getObjectByName('Timber_planters');
+        let planting=pots?.isMesh&&crossingFinish(pots.geometry,ink);
+        if(!planting){
+          const palette=new T.DataTexture(new Uint8Array(ink.flatMap(c=>[parseInt(c.slice(0,2),16),parseInt(c.slice(2,4),16),parseInt(c.slice(4),16),255])),16,1);
+          palette.colorSpace=T.SRGBColorSpace;palette.needsUpdate=true;
+          planting=new T.MeshStandardMaterial({map:palette,roughness:.94,side:T.DoubleSide});
+        }
         for(const [old,m] of parts){
           if(m.name==='Timber_pavilion'){const kit=m.geometry;m.geometry=restPlanter(kit);if(m.geometry!==kit)kit.dispose()}
           m.material=m.name==='Timber_planters'?planting:material;m.receiveShadow=true;m.castShadow=false;old.parent.add(m);old.removeFromParent();

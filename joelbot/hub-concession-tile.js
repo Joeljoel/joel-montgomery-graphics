@@ -1,3 +1,4 @@
+import {bladeUV,clayUV,glazeUV,soilUV} from './planter-finish.js?v=0.1611.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // Front of the stalls is +Z. Cut the whole picture into a single surface
@@ -73,7 +74,7 @@ export function concessionPaving(pad,pavers,radius){
 // the actual Glaze fragments. Orient the oval to the neighbouring counter:
 // the west plinth leaves just .240 m at the foot, .315 m at the shoulder.
 export function concessionPot(side){
-  const p=[],c=[],index=[],color=new T.Color(),n=16;
+  const p=[],c=[],uv=[],index=[],color=new T.Color(),n=16;
   function point(x,y,z,tint,light=1){
     const j=p.length/3;
     p.push(x,y,z);
@@ -87,23 +88,27 @@ export function concessionPot(side){
     [.359,.514,0x4dcbba],[.318,.514,0xffcd92],[.307,.475]
   ];
   const scale=side<0?.81:.9;
-  function ring(r,h,tint,light){
+  function ring(r,h,tint,light,course){
     const start=p.length/3;
     for(let k=0;k<n;k++){
       const a=k*2*Math.PI/n;
+      const u=.5+.5*Math.cos(a);
+      if(!course)uv.push(...soilUV(Math.cos(a),Math.sin(a)));
+      else uv.push(...(course===3||course===11?clayUV:glazeUV)(u,h/.514));
       point(scale*r*Math.cos(a),h,r*Math.sin(a),tint,light);
     }
     return start;
   }
   for(let j=1;j<profile.length;j++){
     const [r,y,col]=profile[j-1],[R,Y]=profile[j];
-    const a=ring(r,y,col,j===1?.56:.91),b=ring(R,Y,col,1);
+    const a=ring(r,y,col,j===1?.56:.91,j),b=ring(R,Y,col,1,j);
     for(let i=0;i<n;i++){
       const k=(i+1)%n;
       index.push(a+i,b+i,b+k,a+i,b+k,a+k);
     }
   }
   const soil=ring(.307,.475,0x48271c),heart=point(0,.49,0,0x925125);
+  uv.push(...soilUV(0,0));
   for(let i=0;i<n;i++)index.push(heart,soil+(i+1)%n,soil+i);
 
   // Arch the broad lower blades out over the lip. The inner leaves have a
@@ -118,6 +123,7 @@ export function concessionPot(side){
     function blade(t,h,s,l){
       const r=reach*t,across=w*s+.04*t*t*(j%2?1:-1);
       const x=Math.max(side<0?-.266:-.294,r*u-across*v);
+      uv.push(...bladeUV(s,t));
       return point(side*x,.463+h*height,r*v+across*u,tint,l);
     }
     const k=blade(.06,0,0,.27);
@@ -133,6 +139,7 @@ export function concessionPot(side){
   g.setIndex(index);
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));
   g.setAttribute('color',new T.Float32BufferAttribute(c,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   g.computeVertexNormals();
   return g.rotateY(-side*.28);
 }

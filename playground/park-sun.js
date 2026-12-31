@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {isFixed} from './fixed-sun.js?v=0.1525.0-dev';
-import {gateSceneryDepth,isSceneryDepth} from './scenery-shadows.js?v=0.1610.0-dev';
+import {gateSceneryDepth,isSceneryDepth} from './scenery-shadows.js?v=0.1611.0-dev';
 
 // Plane intercepts along (-10,17,6). The second coordinate points north.
 // Each column spans the entire height interval. Tiles only control updates.
@@ -148,6 +148,8 @@ function owner(o){
 const packed=new Map([
   [15140,40812], // terrace market
   [51717,85020],[11295,29976],[11477,34956],[6318,30756],[6571,33288], // Canopy rock cells
+  // Same five fixed Canopy cells after the approved v1611 foliage rebuild.
+  [48975,89208],[23728,94008],[10217,30384],[11534,37524],[12355,41316],
   [27573,59343], // swim store
   [13423,65604], // Works entry
   [11684,32436] // mill trim

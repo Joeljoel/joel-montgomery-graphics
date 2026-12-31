@@ -2,10 +2,11 @@
 // glass are all read from the encounter. No view timers drive gameplay.
 import {registerRaceStream} from './works-occlusion.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1610.0-dev';
+import {finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
+import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1611.0-dev';
 
 const navy=0x19364e,ink=0x10273a,steel=0x466c84,alloy=0xb4ced4,ivory=0xfff0ce,
-  gold=0xffb51e,ochre=0xd77912,red=0xe94423,teal=0x087387,blue=0x199eb0;
+  gold=0xffb51e,ochre=0xd77912,teal=0x087387,blue=0x199eb0;
 const sides=[-1,1],up=new T.Vector3(0,1,0),ease=T.MathUtils.smoothstep;
 function between(g,c,a,b,r){
   const v=new T.Vector3(...b).sub(new T.Vector3(...a)),m=rod(g,c,...a,r,v.length());
@@ -331,6 +332,234 @@ function post(fix,c){
     rod(fix,teal,x+1.02*Math.sin(a),y+h/2,z+1.02*Math.cos(a),.101,h-.38);
   }
 }
+// West-bank sluice. Three indexed batches share the park's coating shader and
+// existing local reflection cards. All profiles are in metres, facing local +Z.
+function sluiceCasting(fix,rot,needle,yaw){
+  const PI=Math.PI,tau=2*PI,half=PI/2;
+  const finish=(hex,m,r)=>[new T.Color(hex),Math.round(255*m),Math.round(255*r)];
+  const seal=finish(0x101e2b,0,.79),iron=finish(0x2c465d,.48,.52),
+    body=finish(0x134863,.04,.44),sea=finish(0x107f91,.02,.36),lip=finish(0x2399a6,.03,.33),
+    rim=finish(0xf33c20,.02,.29),oxide=finish(0xa5231c,.02,.41),
+    cap=finish(0xffb124,.02,.33),bronze=finish(0xf5b450,.76,.31),
+    steel=finish(0x93adbc,.78,.38),bright=finish(0xd6e3ea,.83,.25),
+    face=finish(0xfff3d6,0,.54),mark=finish(0x10263a,0,.58);
+  const material=finishBatch();
+  material.name='Summit sluice · enamel and turned metal';
+  const frame=(x=0,y=0,z=0,rx=0,ry=0,rz=0)=>new T.Matrix4()
+    .makeRotationFromEuler(new T.Euler(rx,ry,rz,'YXZ')).setPosition(x,y,z);
+  const p=new T.Vector3(),normal=new T.Vector3();
+  const P=[],N=[],C=[],MR=[],I=[];
+  function vertex(f,x,y,z,a,b,c,[color,m,r]){
+    p.set(x,y,z).applyMatrix4(f);normal.set(a,b,c).transformDirection(f);
+    P.push(p.x,p.y,p.z);N.push(normal.x,normal.y,normal.z);
+    C.push(color.r,color.g,color.b);MR.push(m,r);
+  }
+  function stitch(a,b,n){
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n;
+      I.push(a+i,a+j,b+i,b+i,a+j,b+j);
+    }
+  }
+  function mount(parent,name){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(P,3));
+    g.setAttribute('normal',new T.Float32BufferAttribute(N,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(C,3));
+    g.setAttribute('parkMR',new T.Uint8BufferAttribute(MR,2,true));
+    g.setIndex(I);g.computeBoundingSphere();
+    const mesh=part(parent,g,material);mesh.name=name;
+    P.length=N.length=C.length=MR.length=I.length=0;
+  }
+  // [depth, radius, finish of next band]. Return down the inner wall
+  // for a hollow turned part. Flat-sided nuts need distinct facet normals.
+  function lathe(f,profile,n=24){
+    const ring=[];
+    for(let i=0;i<n;i++)ring.push([Math.cos(i*tau/n),Math.sin(i*tau/n)]);
+    for(let i=1;i<profile.length;i++){
+      const [z,r,color]=profile[i-1],[Z,R]=profile[i],a=P.length/3;
+      const dz=Z-z,dr=r-R;
+      if(n===6&&dz){
+        for(let j=0;j<n;j++){
+          const u=ring[j],v=ring[(j+1)%n],k=P.length/3;
+          for(const [d,s] of [[z,r],[Z,R]])for(const [x,y] of [u,v])
+            vertex(f,x*s,y*s,d,(u[0]+v[0])*dz,(u[1]+v[1])*dz,2*dr,color);
+          I.push(k,k+1,k+2,k+2,k+1,k+3);
+        }
+      }else if(!r||!R){
+        vertex(f,0,0,r?Z:z,0,0,dr,color);
+        for(const [x,y] of ring)vertex(f,x*(r||R),y*(r||R),r?z:Z,0,0,dr,color);
+        for(let j=0;j<n;j++){
+          const b=a+1+j,c=a+1+(j+1)%n;
+          I.push(a,r?b:c,r?c:b);
+        }
+      }else{
+        for(const [d,s] of [[z,r],[Z,R]])for(const [x,y] of ring)
+          vertex(f,x*s,y*s,d,x*dz,y*dz,dr,color);
+        stitch(a,a+n,n);
+      }
+    }
+  }
+  // Rolled corners around the perimeter and a second radius across the
+  // plate thickness. A narrow waist can flare out to a wider foot.
+  function plate(f,w,h,d,r,b,color,flare=0){
+    const count=r<.12?1:3,n=4*(count+1);
+    let previous;
+    for(const [z,inset,angle] of [[-d/2,b,-half],[-d/2+b,0,0],[d/2-b,0,0],[d/2,b,half]]){
+      const start=P.length/3;
+      for(let k=0;k<4;k++)for(let i=0;i<=count;i++){
+        const a=(k+i/count)*half,x=Math.cos(a),y=Math.sin(a);
+        const Y=(k<2?1:-1)*(h/2-r)+y*(r-inset),s=1+flare*(.5-Y/h);
+        const X=((k===0||k===3?1:-1)*(w/2-r)+x*(r-inset));
+        vertex(f,X*s,Y,z,x*Math.cos(angle)/s,(y+flare*X*x/(h*s))*Math.cos(angle),Math.sin(angle),color);
+      }
+      if(previous!==undefined)stitch(previous,start,n);
+      previous=start;
+      if(inset){
+        vertex(f,0,0,z,0,0,z,color);
+        for(let i=0;i<n;i++){
+          const a=start+i,c=start+(i+1)%n;
+          I.push(start+n,z>0?a:c,z>0?c:a);
+        }
+      }
+    }
+  }
+  function stud(f,r){
+    lathe(f,[[-.25*r,r,steel],[.18*r,r,steel],[.18*r,.8*r]],10);
+    lathe(f,[[0,.82*r,bright],[.54*r,.82*r,bright],[.68*r,.66*r,steel],[.68*r,0]],6);
+  }
+  // The broad bell carries the spindle load into two flared cast shoes.
+  // The centre of the old feed is .01 above the paving in park space.
+  plate(frame(0,.135,0),2.13,.27,1.12,.106,.042,iron);
+  plate(frame(0,.294,0),2.04,.092,1.03,.043,.019,seal);
+  plate(frame(0,1.117,-.064),1.79,1.684,.862,.26,.094,body,.105);
+  plate(frame(0,1.206,.316),1.67,1.572,.226,.268,.06,sea,.108);
+  for(const k of sides){
+    const side=k*half;
+    plate(frame(k*.863,1.088,-.04),.292,1.646,.975,.14,.054,sea,.42);
+    plate(frame(k*.88,.339,-.005),.39,.24,1.074,.09,.042,lip);
+    plate(frame(k*.895,1.17,.431),.142,1.36,.096,.067,.021,lip);
+    for(const y of [.61,1.74])stud(frame(k*.895,y,.477),.063);
+    // Inspection plugs seated between raised stiffening ribs.
+    const plug=frame(k*1.01,1.25,-.04,0,side);
+    lathe(plug,[[-.045,.31,body],[.053,.267,sea],[.074,.248,lip],[.074,.204,seal],[.058,.18,iron],[.058,0]],20);
+    lathe(plug,[[.05,.147,bronze],[.108,.147,bright],[.124,.126,bronze],[.124,0]],6);
+    for(const y of [.73,1.718])plate(frame(k*1.002,y,-.04,0,side),.72,.09,.12,.043,.019,lip);
+  }
+  const union=frame(0,.01,0,0,half-yaw);
+  lathe(union,[[.18,.374,body],[.59,.374,iron],[.635,.353,steel],[.69,.353,seal],
+    [.69,.311,seal],[.73,.311,bronze],[.73,.35,bronze],[.79,.35,bright],[.81,.333,steel],[.81,.255]]);
+  // Stepped bonnet, dark packing line, gunmetal boss and rotating shaft.
+  const shaft=frame(0,1.3);
+  lathe(shaft,[[.38,.738,body],[.453,.738,seal],[.453,.704,seal],[.477,.704,sea],
+    [.477,.72,sea],[.515,.72,lip],[.541,.694,sea],[.541,.542,body],
+    [.558,.52,sea],[.616,.429,lip],[.626,.399,sea],[.626,.336,seal],
+    [.645,.336,bright],[.661,.317,steel],[.661,.249,iron],[.682,.242,iron],
+    [.682,.204,bronze],[.785,.204,bronze],[.785,0]],36);
+  for(let j=0;j<8;j++){
+    const a=(j+.5)*tau/8;
+    stud(frame(.616*Math.cos(a),1.3+.616*Math.sin(a),.54),.063);
+  }
+  // Bolted rear access casting and the weather cap's dark drip reveal.
+  plate(frame(0,1.155,-.497),1.45,1.426,.086,.185,.028,seal);
+  plate(frame(0,1.155,-.539),1.366,1.35,.102,.163,.035,sea);
+  for(const k of sides)for(const j of sides)stud(frame(k*.53,1.155+j*.51,-.59,0,PI),.068);
+  // Crown the hood over the pressure tap. Sweep a rounded section along
+  // X and tilt its normals to match the slope of each shoulder.
+  function hood(height,w,h,d,r,paint){
+    const f=frame(0,height,-.018,0,half),n=12;
+    let last;
+    for(let i=-7;i<=7;i++){
+      const bevel=Math.abs(i)===7?.028:0;
+      const x=bevel?Math.sign(i)*w/2:(w/2-.036)*i/6;
+      const t=Math.max(0,Math.abs(x)-.25),drop=.292*t*t,start=P.length/3;
+      const section=[];
+      for(let k=0;k<4;k++)for(let j=0;j<3;j++){
+        const a=(k+j/2)*half,u=Math.cos(a),v=Math.sin(a);
+        const point=[(k===0||k===3?1:-1)*(d/2-r)+u*(r-bevel),
+          (k<2?1:-1)*(h/2-r)+v*(r-bevel)-drop,x];
+        vertex(f,...point,u,v,Math.sign(x)*(.584*t*v+(bevel?1:0)),paint);
+        if(bevel)section.push(point);
+      }
+      if(last!==undefined)stitch(last,start,n);
+      last=start;
+      if(bevel){
+        const end=P.length/3;
+        for(const point of section)vertex(f,...point,0,0,x,paint);
+        for(let j=1;j<n-1;j++)I.push(end,end+j+(i<0?1:0),end+j+(i>0?1:0));
+      }
+    }
+  }
+  hood(1.934,2.072,.272,1.052,.064,body);
+  hood(2.046,2.118,.105,1.076,.052,seal);
+  hood(2.158,2.17,.168,1.1,.077,cap);
+  // Compression fitting under the instrument bezel.
+  const socket=frame(0,2.229,.062,-half);
+  lathe(socket,[[0,.243,iron],[.041,.243,bright],[.056,.222,steel],[.056,.124,bronze],[.172,.124]],20);
+  lathe(socket,[[.054,.165,bronze],[.125,.165,bright],[.14,.14,bronze],[.14,0]],6);
+  const dial=frame(0,2.76);
+  lathe(dial,[[-.178,0,iron],[-.178,.378,body],[-.126,.45,body],[.103,.49,seal],
+    [.133,.49,bronze],[.154,.49,cap],[.308,.49,bronze],[.346,.476,bright],
+    [.354,.45,iron],[.354,.424,seal],[.316,.409,face],[.316,0]],40);
+  // The needle sweeps from the red high end to the blue low end.
+  // Flush printed sectors and ticks below the pointer's back plane.
+  for(const [lo,hi,c] of [[-.215,.72,rim],[.72,2.418,body],[2.418,PI+.215,sea]]){
+    const first=P.length/3,n=Math.ceil((hi-lo)*12);
+    for(let i=0;i<=n;i++){
+      const a=lo+i*(hi-lo)/n;
+      for(const r of [.346,.385])vertex(dial,r*Math.cos(a),r*Math.sin(a),.319,0,0,1,c);
+      const j=first+i*2;
+      if(i)I.push(j-2,j-1,j,j,j-1,j+1);
+    }
+  }
+  for(let i=-9;i<=9;i++){
+    const a=i*.165,l=i%3===0?.078:.038,w=i%3===0?.031:.014,j=P.length/3;
+    const f=frame(0,2.76,.322,0,0,-a);
+    for(const [x,y] of [[-w/2,.34-l],[w/2,.34-l],[w/2,.34],[-w/2,.34]])
+      vertex(f,x,y,0,0,0,1,i>=6?oxide:mark);
+    I.push(j,j+1,j+2,j,j+2,j+3);
+  }
+  lathe(dial,[[.315,.064,iron],[.394,.064,bright],[.407,.05,iron],[.407,0]],16);
+  mount(fix,'Valve body and pressure gauge');
+
+  // Dished handwheel. Tapered oval spokes grow out into the rolled rim.
+  const hub=frame();
+  const rimStart=P.length/3,steps=48,section=10;
+  for(let j=0;j<section;j++){
+    const b=tau*j/section,r=.88+.119*Math.cos(b);
+    for(let i=0;i<steps;i++){
+      const a=tau*i/steps,x=Math.cos(a),y=Math.sin(a);
+      vertex(hub,x*r,y*r,.119*Math.sin(b),x*Math.cos(b),y*Math.cos(b),Math.sin(b),rim);
+    }
+    stitch(rimStart+j*steps,rimStart+(j+1)%section*steps,steps);
+  }
+  for(let i=0;i<6;i++){
+    const a=i*tau/6,f=frame(0,0,0,0,0,a);
+    let last;
+    for(const [x,w,d,z] of [[.202,.128,.087,-.045],[.35,.089,.066,-.033],[.65,.062,.054,-.014],[.781,.096,.069,0],[.875,.128,.09,0]]){
+      const start=P.length/3;
+      for(let j=0;j<10;j++){
+        const t=tau*j/10,u=Math.cos(t),v=Math.sin(t);
+        vertex(f,x,w*u,z+d*v,-.058*v/d,u/w,v/d,rim);
+      }
+      if(last!==undefined)stitch(last,start,10);
+      last=start;
+    }
+    const lug=frame(.87*Math.cos(a),.87*Math.sin(a));
+    lathe(lug,[[.055,.122,oxide],[.098,.122,rim],[.121,.101,bronze],[.121,0]],16);
+    if(i)lathe(lug,[[.115,.077,bright],[.136,.077,bright],[.146,.061,steel],[.146,0]],6);
+  }
+  lathe(hub,[[-.16,0,iron],[-.16,.241,oxide],[-.117,.283,rim],[.049,.283,rim],
+    [.092,.25,bronze],[.092,.218,bright],[.105,.204,steel],[.105,.166,iron],[.105,0]],24);
+  lathe(hub,[[.094,.159,bronze],[.17,.159,bright],[.194,.131,bronze],[.194,0]],6);
+  lathe(frame(.87,0),[[.118,.098,bright],[.18,.098,iron],[.18,.082,seal],[.326,.082,steel],
+    [.35,.098,bronze],[.362,.098,cap],[.402,.122,cap],[.45,.13,cap],
+    [.501,.12,cap],[.548,.087,cap],[.573,.043,cap],[.58,0]],18);
+  mount(rot,'Six spoke shutoff');
+
+  plate(frame(0,.121,.095),.055,.33,.046,.026,.01,rim);
+  mount(needle,'Sluice gauge');
+}
+
 function wheel(root,plant,c,fx,O){
   const {glow,stream,span}=fx,V=c.valve,{y}=V,x=0,Z=0,z=.48;
   const base=group(root,V.x,0,V.z-.48),fix=group(base);
@@ -339,37 +568,10 @@ function wheel(root,plant,c,fx,O){
   // along the *open* side of the stair enclosure to the pump.
   const out=c.flight.x-O+c.flight.w/2+.66;
   const drain=run(root,plant,[[V.x,c.y+.01,V.z-.48],[out,c.y+.01,V.z-.48],[out,c.y+.01,c.z],[c.x,c.y+.01,c.z],[c.x,c.y+.67,c.z]],.26,glow);
-  box(fix,navy,x,c.y+1.09,Z,2.12,2.2,1.03,.12);
-  box(fix,teal,x,c.y+1.22,Z+.052,1.93,1.76,1.08,.15);
-  box(fix,gold,x,c.y+2.15,Z,2.17,.18,1.14,.065);
-  for(const k of sides){
-    rod(fix,alloy,x+k*.92,y-.19,Z+.52,.079,1.72);
-    box(fix,steel,x+k*.83,c.y+.16,Z,.45,.29,1.14);
-  }
   const rot=group(base,x,y,z+.39);rot.name='Sluice spindle';
-  rod(fix,ink,x,y,z+.12,.56,.37).rotation.x=Math.PI/2;
-  ring(fix,alloy,x,y,z+.302,.5,.066);
-  ring(rot,red,0,0,0,.88,.119);
-  for(let k=0;k<6;k++){
-    const a=k*Math.PI/3;
-    between(rot,red,[0,0,0],[.88*Math.cos(a),.88*Math.sin(a),0],.076);
-    rod(rot,ivory,.87*Math.cos(a),.87*Math.sin(a),.082,.081,.09).rotation.x=Math.PI/2;
-  }
-  rod(rot,ochre,0,0,0,.275,.28).rotation.x=Math.PI/2;
-  rod(rot,ivory,0,0,.16,.15,.07).rotation.x=Math.PI/2;
-  rod(rot,navy,.87,0,.24,.105,.42).rotation.x=Math.PI/2;
-  ball(rot,gold,.87,0,.45,.13);
-  cast(rot,'Six spoke shutoff');
   const needle=group(base,x,y+1.46,Z+.27);
-  for(const [C,r,q] of [[navy,.49,0],[gold,.433,.135],[ivory,.393,.162]])
-    rod(fix,C,x,y+1.46,Z+q,r,.32).rotation.x=Math.PI/2;
-  for(let i=-3;i<=3;i++){
-    const a=i*.44;
-    box(fix,i>1?red:navy,x+.32*Math.sin(a),y+1.46+.32*Math.cos(a),Z+.33,.036,.088,.02).rotation.z=-a;
-  }
-  const gauge=box(needle,red,0,.121,.095,.055,.33,.046);
-  gauge.name='Sluice gauge';ball(fix,ink,x,y+1.46,Z+.39,.069);
-  cast(fix,'Valve body and pressure gauge');
+  fix.position.y=c.y;
+  sluiceCasting(fix,rot,needle,V.yaw);
   const bleed=stream();
   return t=>{
     rot.rotation.z=-3*Math.PI*ease(V.turn,0,1);needle.rotation.z=-1.18+2.48*V.turn;
