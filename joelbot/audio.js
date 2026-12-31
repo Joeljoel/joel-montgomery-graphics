@@ -67,6 +67,9 @@
     // Mute and Music volume are shared mixer gains. The film keeps its clock.
     songs?.minecart(near,run,!!(audible()&&!scoreHeld()));
   }
+  function minecartSync(run){
+    songs?.minecartSync(run,!!(audible()&&!scoreHeld()));
+  }
   function minecartTick(run,signal,canReplaceHurt){
     minecartScore(false,run);
     return minecartBank?.tick(run,signal,canReplaceHurt);
@@ -114,7 +117,7 @@
   function openSongs(){
     if(songState||!ctx||hushed&&!canyonActive)return;
     songState='loading';
-    import('./park-score.js?v=canyon-intro-2&sting=1&ride=1482&minecart=1&score3=1').then(m=>m.parkScore(ctx,liftMix.park,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
+    import('./park-score.js?v=canyon-intro-2&sting=1&ride=1482&minecart=1&score3=1&mineClock=1').then(m=>m.parkScore(ctx,liftMix.park,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
       songs=s;songState=s?'ready':'absent';
       if(s&&openingAudio)s.warmOpening();
       if(s&&canyonWanted&&!muted)s.warmCanyon();
@@ -331,7 +334,7 @@
     return bank?.rotor(action);
   }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){minecartBank?.silence();if(canyonActive)quietCanyon();wardenStop();stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
+    if(document.hidden){minecartSync(minecartRun);minecartBank?.silence();if(canyonActive)quietCanyon();wardenStop();stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
     // Freeze the clock with the picture, so music and any running cue continue from the same place.
     if(!songs||!ctx)return;
     if(document.hidden)ctx.suspend?.().catch(()=>{});
@@ -457,7 +460,7 @@
   }
   function hush(value){hushed=!!value;if(hushed){minecartBank?.silence();wardenStop();stopPressure();stopVoices();bank?.reset();openingStop();songs?.stop()}else{openSongs();openBank()}if(ctx)scoreBus.gain.setTargetAtTime(hushed||scoreHeld()?0:1,ctx.currentTime,.03)}
   function pause(value){
-    paused=value;if(value){minecartBank?.silence();if(canyonActive)quietCanyon();wardenStop();stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
+    paused=value;if(value){minecartSync(minecartRun);minecartBank?.silence();if(canyonActive)quietCanyon();wardenStop();stopPressure();stopVoices();bank?.silence();stopOpeningVoices()}
     if(!ctx)return;
     if(value)ctx.suspend?.().catch(()=>{});
     else if(!document.hidden&&(!muted||minecartRun))ctx.resume?.().catch(()=>{});
@@ -660,7 +663,7 @@
       // Keep scene envelopes and ducking upstream of the two user gains.
       bus=ctx.createGain();bus.gain.value=volumes.sound/100;bus.connect(master);
       musicBus=ctx.createGain();musicBus.gain.value=volumes.music/100;musicBus.connect(master);
-      ctx.addEventListener?.('statechange',()=>{if(ctx.state!=='running'){minecartBank?.silence();stopPopStar();if(canyonActive)quietCanyon()}});
+      ctx.addEventListener?.('statechange',()=>{if(ctx.state!=='running'){minecartSync(minecartRun);minecartBank?.silence();stopPopStar();if(canyonActive)quietCanyon()}});
       liftMix=createLiftMix();
       scoreBus=ctx.createGain();scoreBus.gain.value=scoreHeld()?0:1;scoreBus.connect(musicBus);
       globalThis.joelClubScore?.configure(ctx,bus,musicBus,()=>clubAudioActive&&!muted&&!paused&&!hushed&&!document.hidden,()=>clubAudioActive&&!muted&&!paused&&!hushed&&!document.hidden,liftMix);
@@ -1356,5 +1359,5 @@
   function departure(){songs?.departure(!muted&&audible())}
   addEventListener('joelbot:splash-heights-complete',completion);
   const musicState=()=>({soundtrack:songState,on:volumes.music>0,muted,held:scoreHeld(),signError,context:ctx?.state,...songs?.state});
-  window.joelAudio={get volumes(){return volumes},get muted(){return muted},setVolume,migrateVolumes,toggleMute,minecartScope,minecartTick,minecartScore,minecartStop,warmCanyon,canyonShow,canyonWind,canyonStep,menuUnlock,clubScope,soundtrack,completion,departure,finale,warmFinale,musicState,get songs(){return songs},reaction,pain,pulse:pressureAudio,popStar,popStarScope,stopPopStar,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue,wardenScope,wardenCue,wardenCut,wardenStop,wardenState};
+  window.joelAudio={get volumes(){return volumes},get muted(){return muted},setVolume,migrateVolumes,toggleMute,minecartScope,minecartTick,minecartScore,minecartSync,minecartStop,warmCanyon,canyonShow,canyonWind,canyonStep,menuUnlock,clubScope,soundtrack,completion,departure,finale,warmFinale,musicState,get songs(){return songs},reaction,pain,pulse:pressureAudio,popStar,popStarScope,stopPopStar,openingStep,openingWarm,openingStop,openingPrefetch,openingApproach,openingSign,play,matchIdle,step,swim,grind,sprintExhaust,score,pause,launch,resetScore,hush,rotor,location,crawlerCue,warmCrawler,warmChargedJump,waterDash,parkAt,parkStep,throwers,throwerCue,wardenScope,wardenCue,wardenCut,wardenStop,wardenState};
 })();

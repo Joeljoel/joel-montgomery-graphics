@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1590.0-dev';
+const buildVersion='0.1591.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -7398,6 +7398,8 @@ function frame(now){
   }
   jumpTrace?.endFrame();
   if(paused){frameRequest=requestAnimationFrame(frame);return}
+  const mineRun=demo?.mine?.run;
+  if(mineRun)globalThis.joelAudio?.minecartSync?.(mineRun);
   abilityWheel.update();
   if(popReward)tickPopReward(pictureWasActive?0:elapsed);
   if(!health){if(!deathRun&&!knock&&!scout&&!fitting)beginDeath()}

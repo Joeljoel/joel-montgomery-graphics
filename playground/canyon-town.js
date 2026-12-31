@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,bake} from './models.js?v=0.1590.0-dev';
+import {group,box,rod,bake} from './models.js?v=0.1591.0-dev';
 
 import {lightingTrialOptions} from './lighting-trial.js';
-import {parkAsset} from './park-assets.js?v=0.1590.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1591.0-dev';
 
 // The boardwalk owns the shared cedar finish for the three new frames.
 // Authored pivot at the hotel sill. live already carries the greybox X origin.

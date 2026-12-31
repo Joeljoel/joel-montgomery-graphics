@@ -2,6 +2,8 @@
 // Resolves to null when soundtrack/catalog.txt is absent, and audio.js keeps its earlier score.
 import {readScene,createRouter,WATER,STAGES,WARDEN,ESCAPE,CANYON} from './park-routes.js?v=summit-escape-1288&ride=1482';
 const MINE_RIDE='minecart-ride',MINE_FINALE='minecart-finale',MINE_TRACKS=[MINE_RIDE,MINE_FINALE];
+const MINE_RATE=.0225,MINE_RAMP=.20,MINE_ENTER=.042,MINE_EXIT=.018;
+const MINE_SEEK=.090,MINE_CONFIRM=.075,MINE_COOLDOWN=.45,MINE_JOIN=.032,MINE_TAIL=.65;
 const SONG=.54,OPENING=.62;          // masters sit near -14.6 LUFS; this matches the earlier in-game music level
 const BUDGET=112e6;                  // decoded bytes kept: about three and a half full themes
 const STEP=63000/44100,LEAD=.060,JOIN=.012; // escape master, 168 BPM
@@ -144,25 +146,32 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     amp.gain.setValueAtTime(fade?0:gain,at);
     if(fade)amp.gain.linearRampToValueAtTime(gain,at+Math.max(.001,fade));
     head.connect(out);
-    for(const [i,name] of ids(id).entries()){
-      const e=take(name),node=ctx.createBufferSource(),g=ctx.createGain();
-      node.buffer=e.b;node.connect(g);g.connect(amp);g.gain.value=mix==null||mix===i?1:0;
-      if(loop){node.loop=true;node.loopStart=e.start;node.loopEnd=e.start+v.length}
-      if(loop)node.start(at,e.start+offset);
-      else node.start(at,e.start+offset,id===intro||id===MINE_FINALE?v.length-offset:Math.max(.01,v.length-offset));
-      v.layers.push({id:name,node,g});
-    }
-    v.layers[0].node.onended=()=>{
-      voices.delete(v);amp.disconnect();v.lo?.disconnect();v.hi?.disconnect();for(const l of v.layers){l.node.disconnect();l.g.disconnect()}
-      if(cue===v){cue=null;duck(1,.6)}
-      if(accent===v)accent=null;
-      if(opening===v)opening=null;
-      if(current===v)current=null;
-    };
+    for(const [i,name] of ids(id).entries())addLayer(v,name,at,offset,mix==null||mix===i?1:0);
+    v.layers[0].node.onended=()=>finishVoice(v);
     voices.add(v);return v;
+  }
+  function addLayer(v,id,at,offset,gain){
+    const e=take(id),node=ctx.createBufferSource(),g=ctx.createGain();
+    node.buffer=e.b;node.connect(g);g.connect(v.amp);g.gain.value=gain;
+    if(v.loop){
+      node.loop=true;node.loopStart=e.start;node.loopEnd=e.start+v.length;
+      node.start(at,e.start+offset);
+    }else{
+      node.start(at,e.start+offset,id===intro||id===MINE_FINALE?v.length-offset:Math.max(.01,v.length-offset));
+    }
+    const layer={id,node,g};v.layers.push(layer);return layer;
+  }
+  function finishVoice(v){
+    voices.delete(v);v.amp.disconnect();v.lo?.disconnect();v.hi?.disconnect();
+    for(const l of v.layers){l.node.disconnect();l.g.disconnect()}
+    if(cue===v){cue=null;duck(1,.6)}
+    if(accent===v)accent=null;
+    if(opening===v)opening=null;
+    if(current===v)current=null;
   }
   function position(v){
     const time=now();
+    if(v.clock){const pos=minePosition(v.clock,time);return v.loop?pos%v.length:Math.min(pos,v.length)}
     if(v.runs)return escapeOffset(v.runs.findLast(r=>r.at<=time),time);
     const t=Math.max(0,time-v.at)*(v.rate??1)+v.offset;return v.loop?t%v.length:t;
   }
@@ -278,18 +287,89 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     hold(g,t);
     if(until>t)g.linearRampToValueAtTime(0,until);
     else g.setValueAtTime(0,t);
-    for(const l of v.layers)l.node.stop(until);
+    for(const l of v.layers)l.node.stop(Math.min(until,l.stopAt??Infinity));
   }
   function minecartStop(fade=.15){
     mineFade(fade);mine=null;mineWarm=false;
     for(const id of MINE_TRACKS)pins.delete(id);
     queue=queue.filter(id=>!MINE_TRACKS.includes(id));
   }
-  function claimMine(id,options){
+  // Unwrapped source seconds, including the integral of the current rate ramp.
+  function minePosition(clock,t){
+    const dt=Math.max(0,t-clock.at),ramp=Math.min(MINE_RAMP,dt);
+    return clock.offset+ramp*(clock.rate+(clock.next-clock.rate)*ramp/(2*MINE_RAMP))+
+      (dt-ramp)*clock.next;
+  }
+  function mineRate(v,rate,t){
+    const clock=v.clock;
+    if(rate===clock.next)return;
+    const from=clock.rate+(clock.next-clock.rate)*Math.min(1,(t-clock.at)/MINE_RAMP);
+    v.clock={at:t,offset:minePosition(clock,t),rate:from,next:rate};
+    const param=v.layers.at(-1).node.playbackRate;
+    param.cancelScheduledValues(t);
+    param.setValueAtTime(from,t);
+    param.linearRampToValueAtTime(rate,t+MINE_RAMP);
+  }
+  function watchMineLayer(v,layer){
+    layer.node.onended=()=>{
+      layer.node.disconnect();layer.g.disconnect();
+      v.layers.splice(v.layers.indexOf(layer),1);
+      if(!v.layers.length)finishVoice(v);
+    };
+  }
+  function mineJoin(v,target,t){
+    const old=v.layers.at(-1),until=t+MINE_JOIN;
+    const offset=v.loop?target%v.length:target;
+    const layer=addLayer(v,v.id,t,offset,0);
+    watchMineLayer(v,layer);
+    // Complementary source gains keep the existing ride/fault envelope on the shared amp.
+    layer.g.gain.setValueAtTime(0,t);
+    layer.g.gain.linearRampToValueAtTime(1,until);
+    old.g.gain.setValueAtTime(1,t);
+    old.g.gain.linearRampToValueAtTime(0,until);
+    old.stopAt=until;old.node.stop(until);
+    v.clock={at:t,offset:target,rate:1,next:1};
+    v.joined=t;
+  }
+  function claimMine(id,target,options){
     end(current,.08);end(cue,.08);end(accent,.08);
     stopped++;blockUntil=0;duck(1,.015);
-    current=start(id,options);current.kind='mine';desired=id;
+    const at=now(),offset=options.loop===false?target:target%seconds(id);
+    const v=current=start(id,{...options,at,offset});
+    v.kind='mine';desired=id;
+    v.clock={at,offset:target,rate:1,next:1};
+    watchMineLayer(v,v.layers[0]);
     mine.owns=true;
+  }
+  // The frame calls this once after all fixed steps. Scope and SFX ticks still
+  // handle ownership, loading and transitions at their original call sites.
+  function minecartSync(run,enabled){
+    if(!run||mine?.run!==run||current?.kind!=='mine')return;
+    const v=current,film=run.crash;
+    if(!enabled||ctx.state!=='running'){v.large=null;return}
+    if(film ? v.id!==MINE_FINALE||film.done||film.skip :
+      v.id!==MINE_RIDE||(run.phase!=='run'&&run.phase!=='fault'))return;
+    const target=film?film.t:Math.max(0,run.elapsed-mine.rideAt);
+    if(target===v.sample)return; // no simulation step, or the same picture sampled twice
+    v.sample=target;
+    const t=now(),pos=minePosition(v.clock,t),error=pos-target,abs=Math.abs(error);
+    // Leave the final ring intact. A finished one-shot is never re-claimed.
+    if(abs>=MINE_SEEK&&(!film||v.length-Math.max(pos,target)>MINE_TAIL)){
+      const sign=Math.sign(error);
+      if(v.large?.sign!==sign)v.large={sign,from:target};
+      if(target-v.large.from>=MINE_CONFIRM&&t-(v.joined??-Infinity)>=MINE_COOLDOWN){
+        // onended delivery can lag during a main-thread freeze.
+        if(v.layers.length===1){mineJoin(v,target,t);v.large=null}
+      }
+      return;
+    }
+    v.large=null;
+    const lean=v.clock.next-1;
+    if(lean){
+      if(error*Math.sign(lean)>=-MINE_EXIT)mineRate(v,1,t);
+    }else if(abs>=MINE_ENTER){
+      mineRate(v,1-Math.sign(error)*MINE_RATE,t);
+    }
   }
   function minecart(near,run,enabled){
     if(run?.crash?.skip){minecartStop(.15);return}
@@ -307,12 +387,16 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     mine??={run,board:run.phase==='board',rideAt:null,owns:false,film:null};
     const film=run.crash;
     if(film){
-      if(mine.film===film||film.done)return;
+      if(film.done){mineFade(0);return}
+      if(mine.film===film){
+        if(current?.id===MINE_FINALE&&film.t>=current.length)mineFade(0);
+        return;
+      }
       if(current?.id===MINE_RIDE)mineFade(.25);
       if(!mineAvailable(MINE_FINALE)){mine.owns=false;return}
       if(!ready(MINE_FINALE)){load(MINE_FINALE);return}
       if(film.t>=seconds(MINE_FINALE))return;
-      claimMine(MINE_FINALE,{offset:film.t,fade:0,loop:false});
+      claimMine(MINE_FINALE,film.t,{fade:0,loop:false});
       mine.film=film;
       return;
     }
@@ -326,7 +410,7 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
     if(!ready(MINE_RIDE)){load(MINE_RIDE);return}
     const level=run.phase==='fault'?.4:1;
     if(current?.id!==MINE_RIDE){
-      claimMine(MINE_RIDE,{offset:Math.max(0,run.elapsed-mine.rideAt)%seconds(MINE_RIDE),gain:level,fade:.01});
+      claimMine(MINE_RIDE,Math.max(0,run.elapsed-mine.rideAt),{gain:level,fade:.01});
       current.level=level;
     }else if(current.level!==level){
       current.level=level;
@@ -707,9 +791,9 @@ export async function parkScore(ctx,bus,{base=new URL('./soundtrack/',import.met
       if(!current?.id?.startsWith('summit-warden')||cue)return;
       const g=ducker.gain,t=now();hold(g,t);g.setTargetAtTime(1,t,.035);
     },
-    warmOpening,approach,openingCue,openingEnd,battle,stop,warmCanyon,canyonStep,canyonStop,minecart,minecartStop,
+    warmOpening,approach,openingCue,openingEnd,battle,stop,warmCanyon,canyonStep,canyonStop,minecart,minecartSync,minecartStop,
     reset(){stop(.18);router.reset();places.clear();pins.clear();last=null;lastLaunch=-99},
-    get state(){return {desired,playing:current&&{id:current.id,at:position(current),level:current.level??1,water:current.water,rate:current.rate??1,landed:current.landed,off:current.off},
+    get state(){return {desired,playing:current&&{id:current.id,at:position(current),level:current.level??1,water:current.water,rate:current.clock?.next??current.rate??1,landed:current.landed,off:current.off},
       cue:cue?.id??null,accent:accent?.id??null,opening:opening&&{id:opening.id,at:position(opening)},
       canyon:passage&&{id:intro,at:position(passage),start:cache.get(intro)?.start},
       kind:mine?.owns?'mine':last?.kind,region:last?.region,boss:router.boss,blocked:Math.max(0,blockUntil-now()),
