@@ -1,6 +1,6 @@
 import {uploadGuestPrefix} from './guest-upload.js?v=0.788.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {sunDirection} from './lighting.js?v=0.1517.0-dev';
+import {sunDirection} from './lighting.js?v=0.1609.0-dev';
 
 // A single receiver batch. Project a coarse guest (helmet, torso, boots)
 // down the sun ray. Only admit footprints supported by one dry walk surface.
@@ -49,7 +49,7 @@ export function guestShadows(parent,d,capacity){
           DirectionalLightShadow a=directionalLightShadows[0];
           nearby=getShadow(directionalShadowMap[0],a.shadowMapSize,a.shadowBias,a.shadowRadius,vDirectionalShadowCoord[0]);
         }
-        #if NUM_DIR_LIGHT_SHADOWS > 1
+        #if NUM_DIR_LIGHT_SHADOWS > 1 && (!defined(PARK_FIXED) || NUM_DIR_LIGHT_SHADOWS == 3)
           if(blend>0.){
             DirectionalLightShadow b=directionalLightShadows[1];
             scenery=getShadow(directionalShadowMap[1],b.shadowMapSize,b.shadowBias,b.shadowRadius,vDirectionalShadowCoord[1]);
@@ -59,6 +59,10 @@ export function guestShadows(parent,d,capacity){
         // As the real caster fades at the edge of the dynamic frustum,
         // fill only its missing fraction. Never stack two full shadows.
         if(guestShape.w<0.)light=blend*scenery;
+        #ifdef PARK_FIXED
+          // A projected guest fills only the unblocked fraction of sunlight.
+          light=min(light,parkVisibility());
+        #endif
       #endif
       gl_FragColor=vec4(color,coverage*light*abs(guestShape.w));
     `);

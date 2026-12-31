@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import {sunDirection} from './lighting.js';
-import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1609.0-dev';
 
-import * as lod from './frontage-lod.js?v=0.1608.0-dev';
+import * as lod from './frontage-lod.js?v=0.1609.0-dev';
 
 // Bake once per settled surface, before spatial partition. Keep shared
 // vertices identical even where a triangle spans multiple terrain cells.
@@ -50,6 +50,21 @@ function trimHeight(polygon,height,upper){
 
 export function rockShadows(owner,park,meshes,family,socket){
   const shade=sceneryShadows(owner),cells=new Map();
+  // Catch the back of the Canyon sand fan and the west meadow. Expand the
+  // existing continuous cells once, keeping the socket and cell budget.
+  const baked=park.parent?.children.some(o=>o.isDirectionalLight&&o.userData.parkSun);
+  const rock=(m,n)=>m?.constructor===T.Mesh&&m.parent===owner&&m.visible&&
+    m.geometry.index?.count===n&&m.material.name==='Navajo Sand'&&m.material.visible&&
+    !m.material.transparent&&m.material.opacity===1&&!m.material.alphaTest&&!m.material.alphaMap;
+  const canyon=baked&&family==='Monument lower cliffs'&&rock(meshes[0],83196)&&rock(meshes[1],40584);
+  const saddle=baked&&family==='High Desert lower rock'&&rock(meshes[1],15924);
+  if(canyon){
+    const west=owner.getObjectByName('West skyline');
+    if(rock(west,6084))
+      meshes=[...meshes,west];
+  }
+  const extra=new Map();
+  let westBank=false,backWall=false,skyline=false;
   park.updateWorldMatrix(true,false);
   owner.updateWorldMatrix(true,false);
   const parkFromWorld=park.matrixWorld.clone().invert();
@@ -64,16 +79,23 @@ export function rockShadows(owner,park,meshes,family,socket){
       x1=Math.max(a.x+groundX*(a.y-8),b.x+groundX*(b.y-8),c.x+groundX*(c.y-8)),
       z0=Math.min(a.z+groundZ*(a.y-8),b.z+groundZ*(b.y-8),c.z+groundZ*(c.y-8)),
       z1=Math.max(a.z+groundZ*(a.y-8),b.z+groundZ*(b.y-8),c.z+groundZ*(c.y-8));
-    if(!rockFootprints.some(([l,r,n,s])=>x1>=l-2&&x0<=r+2&&z1>=n-2&&z0<=s+2))return;
+    const original=!skyline&&rockFootprints.some(([l,r,n,s])=>x1>=l-2&&x0<=r+2&&z1>=n-2&&z0<=s+2);
+    if(!original&&!(westBank&&x1>=-166&&x0<=-110&&z1>=18&&z0<=55)&&
+       !(backWall&&x1>=-112&&x0<=-32&&z1>=72&&z0<=103))return;
     const by=b.y-a.y,cy=c.y-a.y;
     const area=Math.abs((b.x-a.x+groundX*by)*(c.z-a.z+groundZ*cy)-
       (c.x-a.x+groundX*cy)*(b.z-a.z+groundZ*by));
     if(area<1e-8)return;
     const i=Math.floor(x/rockCell),j=Math.floor(z/rockCell),key=i+','+j;
-    if(!cells.has(key))cells.set(key,{x:(i+.5)*rockCell,z:(j+.5)*rockCell,faces:[]});
-    cells.get(key).faces.push({area,xyz:[a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z]});
+    const target=original?cells:extra;
+    if(!target.has(key))target.set(key,{x:(i+.5)*rockCell,z:(j+.5)*rockCell,faces:[]});
+    target.get(key).faces.push({area,xyz:[a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z]});
   }
   for(const mesh of meshes){
+    skyline=canyon&&mesh.name==='West skyline';
+    westBank=canyon&&mesh.name==='Splash watershed';
+    backWall=canyon&&(mesh.name==='Canyon return'||mesh.name==='West skyline')||
+      saddle&&mesh.name==='WestSaddle';
     const g=mesh.geometry,p=g.attributes.position,index=g.index;
     mesh.updateWorldMatrix(true,false);
     const matrix=parkFromWorld.clone().multiply(mesh.matrixWorld);
@@ -94,9 +116,9 @@ export function rockShadows(owner,park,meshes,family,socket){
   // simplifies a continuous surface rather than removing individual faces,
   // so shared edges remain connected and don't cast detached triangle specks.
   // Coarsen the grid as one unit if any cell needs a tighter triangle budget.
-  function cluster(step){
+  function cluster(step,source=cells){
     const result=new Map();
-    for(const [key,{x,z,faces}] of cells){
+    for(const [key,{x,z,faces}] of source){
       const seen=new Set(),triangles=[];
       for(const {xyz:v} of faces){
         const corners=[];
@@ -124,6 +146,16 @@ export function rockShadows(owner,park,meshes,family,socket){
     frontage(owner,meshes[3],lod.Junction);
   }else if(family==='High Desert lower rock')frontage(owner,meshes[0],lod.HighMesa);
   else if(family==='Divide lower rock')frontage(owner,meshes[0],lod.Layered_rock);
+  // Keep every previous triangle. Simplify only the extension and fit
+  // it into the remaining capacity of each existing depth draw.
+  if(extra.size){
+    const extension=cluster(canyon?2:1.5,extra);
+    const fits=[...extension].every(([k,row])=>row.triangles.length+(packed.get(k)?.triangles.length??0)<=rockBudget);
+    if(fits)for(const [k,row] of extension){
+      if(packed.has(k))packed.get(k).triangles.push(...row.triangles);
+      else packed.set(k,row);
+    }
+  }
   const anchor=new T.Vector3(),point=new T.Vector3(),matrix=new T.Matrix4();
   for(const {x,z,triangles} of packed.values()){
     anchor.set(x,0,z).applyMatrix4(ownerFromPark);

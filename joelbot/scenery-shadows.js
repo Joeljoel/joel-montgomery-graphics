@@ -14,9 +14,10 @@ const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.Doub
 // including both live and optional fixed-sun maps. Keep all existing
 // drawRange hooks and actual shadow geometry untouched.
 const depthRenderers=new WeakSet();
+export const isSceneryDepth=o=>o.material===lite;
 export function gateSceneryDepth(renderer){
-  if(depthRenderers.has(renderer))return;
-  depthRenderers.add(renderer);
+  if(depthRenderers.has(renderer.shadowMap))return;
+  depthRenderers.add(renderer.shadowMap);
   const render=renderer.shadowMap.render;
   lite.visible=false;
   renderer.shadowMap.render=function(...args){

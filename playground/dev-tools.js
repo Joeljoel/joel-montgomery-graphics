@@ -9,6 +9,7 @@ const routes={
  trace:normal+'&perf&bench&trace=1&sweep=1',
  shaders:normal+'&perf&bench&trace=1&sweep=1&programs=1&uploads=1',
  shadows:normal+'&perf&bench&shadows=pilot',
+ baked:normal+'&shadows=baked',
  waveshadows:normal+'&perf&bench&shadows=pilot&shadowzone=wave',
  hud:normal+'&perf',
  aces:normal+'&lighting=aces&lightingenv=1',
@@ -44,6 +45,7 @@ const groups=[
   ['Duo · Upload and shader trace','Pond approach · Pause → Dev Tools → Performance → Copy performance trace',routes.shaders],
   ['Shadow comparison','Fixed-shadow pilot benchmark',routes.shadows],
   ['Wave Pool shadow comparison','Optional cached/live A/B; no save changes',routes.waveshadows],
+  ['Baked park shadows','Persistent distant static shadows · optional',routes.baked],
   ['ACES lighting trial','Adjusted regional lighting · optional',routes.aces],
   ['ACES + hotel porch bake','Canyon Boardwalk · ambient occlusion and timber bounce',routes.porch],
   ['FPS / performance HUD','Play with performance diagnostics',routes.hud],
@@ -248,6 +250,8 @@ function mount(){
  for(const [key,label] of [['manual','Live trace with asset timing'],['trace','Hitch capture'],['shaders','Upload & shader trace'],['replay','Hub fight replay · unsaved']]){
   button(tools,label+' ↻',()=>location.assign(routes[key]));
  }
+ button(panel,'Baked park shadows ↻',()=>location.assign(routes.baked));
+ if(q.get('shadows')==='baked')button(panel,'Return to current shadows ↻',()=>location.assign(routes.lightingbase));
  button(panel,'ACES lighting trial ↻',()=>location.assign(routes.aces));
  button(panel,'ACES + hotel porch bake ↻',()=>location.assign(routes.porch));
  if(q.get('lighting')==='aces')button(panel,'Return to current lighting ↻',()=>location.assign(routes.lightingbase));

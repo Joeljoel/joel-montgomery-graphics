@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
-import {group,box,part,bake,indexRigidModel} from './models.js?v=0.1608.0-dev';
+import {group,box,part,bake,indexRigidModel} from './models.js?v=0.1609.0-dev';
 import {lagoon} from './lighting.js';
-import {ticketVillageView,poolWallsView} from './tutorial-village-view.js?v=0.1512.0-dev';
+import {ticketVillageView,poolWallsView} from './tutorial-village-view.js?v=0.1609.0-dev';
 import {mason} from './tutorial-italian.js?v=0.1438.0-dev';
 
 // The two authored batches meet halfway through the south seating. Keep
@@ -488,7 +488,7 @@ function gardens(out,iron,route,origin){
   }
 }
 
-export function* trainingMill(live,terrain,origin){
+export function* trainingMill(live,terrain,origin,baked=false){
   const root=group(live),iron=group(root),screens=[];
   root.name='Tide Mill';
   const balcony=surfaces(root,'Mill · balcony return'),front=mason(root,'Mill · near gallery wall');
@@ -557,6 +557,9 @@ export function* trainingMill(live,terrain,origin){
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     root.visible=p.z>80||camera.position.z>68||frustum.intersectsBox(bounds);
+    // This gate culls the view only. The terraces and village still exist.
+    // Never exempt a child cutaway, a detached mill or a hidden live park.
+    if(baked)root.parkSunCullParent=root.visible?null:live;
     if(!root.visible)return;
     // The south continuation of the vault lip is outside the playing
     // plane. Reveal it again as soon as the visitor turns onto the roof.

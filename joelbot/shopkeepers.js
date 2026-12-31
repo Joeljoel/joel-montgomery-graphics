@@ -1,8 +1,8 @@
-import {loadShopkeepers} from './shared-shopkeepers.js?v=0.1513.0-dev';
+import {loadShopkeepers} from './shared-shopkeepers.js?v=0.1609.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import * as T from './vendor/three.module.min.js';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
-import {parkAsset} from './park-assets.js?v=0.1608.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1609.0-dev';
 import {wardrobeParts} from './npc-wardrobe.js?v=0.1368.0-dev';
 
 function uncovered(g,inside){
@@ -109,7 +109,7 @@ function attention(){
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
   return new T.SpriteMaterial({map,depthWrite:false});
 }
-export function shopkeepers(parent,d){
+export function shopkeepers(parent,d,warm=false){
   const shop=d.shop,room=shop.row[1],ink=attention();
   const pair=shop.merchants.map((m,i)=>{
     const styles=i===2?['','sunRash','stripe']:i?['','navyRash','trunks']:null;
@@ -146,6 +146,7 @@ export function shopkeepers(parent,d){
   }
   // A restored plaza can show the pair on its first camera cut.
   if(shop.open||shop.reveal!=null)preparePair();
+  if(warm)prepareCap(pair.find(({m})=>m===shop.terrace.keeper).b);
   const frustum=new T.Frustum(),projection=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),1.9);
   return (s,camera,p)=>{
     const range=shop.reveal!=null?10:Math.hypot(camera.position.x-d.origin-room.x,camera.position.z-room.z);

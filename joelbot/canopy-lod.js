@@ -143,6 +143,15 @@ export function canopyTiers(parent,band){
         [make(far,material,'far',casts),t=>t.state===3&&!(split&&t.x>=SPLIT)],
         split&&[make(far,material,'east far',casts),t=>t.state===3&&t.x>=SPLIT]
       ].filter(Boolean);
+      // The five display batches trade instances with the camera. Keep the
+      // authored placements for the fixed pass, independent of that partition.
+      if(casts&&new URLSearchParams(globalThis.location?.search).get('shadows')==='baked'){
+        const trees=new T.InstancedMesh(far,material,items.length);
+        trees.name=name+' permanent crowns';
+        items.forEach(({matrix},i)=>trees.setMatrixAt(i,matrix));
+        trees.castShadow=true;
+        (parent.parkSunTrees??=[]).push({trees,tiers:meshes.map(([mesh])=>mesh)});
+      }
       rows.push({items:list,meshes});
       last.set(Infinity,0,0);
     },

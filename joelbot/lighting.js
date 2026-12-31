@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {fixedSun} from './fixed-sun.js?v=0.1525.0-dev';
+import {canBake,installParkFilter,parkSun} from './park-sun.js?v=0.1609.0-dev';
 // The two local Filter Works beacons stay in the light list, so moving across
 // their range cannot rebuild every lit material. Skip zero-colour point lights
 // before doing distance/BRDF work. The contribution for a nonzero light is
@@ -66,7 +67,7 @@ export function finish(material,kind){
 // r160 unrolls directional lights in shadow-first order. The second
 // shadow camera supplies depth only. Sample either range alone outside
 // the overlap, blending visibility (never multiplying two shadows).
-function featherSun(half){
+function featherSun(half,baked){
   const chunks=T.ShaderChunk;
   const lookup='getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )';
   const line='directLight.color *= ( directLight.visible && receiveShadow ) ? '+lookup+' : 1.0;';
@@ -79,7 +80,7 @@ function featherSun(half){
         float weight=smoothstep(0.44,0.50,max(parkNearEdge.x,parkNearEdge.y));
         float closeSun=1.0, wideSun=1.0;
         if(weight<1.0) closeSun=${lookup};
-        #if NUM_DIR_LIGHT_SHADOWS == 2
+        #if ${baked?'NUM_DIR_LIGHT_SHADOWS == 3':'NUM_DIR_LIGHT_SHADOWS == 2'}
           if(weight>0.0){
             // Fade relative to the moving near map, independent of cache snaps.
             vec2 edgeFar=parkNearEdge*${(2*half/108).toFixed(8)};
@@ -91,7 +92,11 @@ function featherSun(half){
             }
           }
         #endif
-        directLight.color*=mix(closeSun,wideSun,weight);
+        ${baked?`float liveSun=mix(closeSun,wideSun,weight);
+        #ifdef PARK_FIXED
+          liveSun=min(liveSun,parkVisibility());
+        #endif
+        directLight.color*=liveSun;`:'directLight.color*=mix(closeSun,wideSun,weight);'}
       }
     #endif`);
   return true;
@@ -109,7 +114,9 @@ export function lightPark(scene,renderer,pilot,lightingTrial){
   sun.castShadow=true;
   const compact=globalThis.matchMedia?.('(pointer:coarse),(max-width:720px)').matches;
   const half=compact?16.5:18;
-  const supported=featherSun(half);
+  const mode=new URLSearchParams(globalThis.location?.search).get('shadows');
+  const baked=mode==='baked'&&!!pilot&&canBake(renderer);
+  const supported=featherSun(half,baked);
   // A 27-unit-high flume sits ~33 units up the sun ray from its
   // shadow. Include the whole overhead park even at the edge of the
   // map. Only extend towards the sun, keeping 34 units below the target.
@@ -125,7 +132,6 @@ export function lightPark(scene,renderer,pilot,lightingTrial){
   const right=new T.Vector3().crossVectors(sun.up,direction).normalize();
   const up=new T.Vector3().crossVectors(direction,right).normalize();
   const unit=2*half/sun.shadow.mapSize.x;
-  const mode=new URLSearchParams(globalThis.location?.search).get('shadows');
   // ?shadows=live keeps the full uncached pass for matched comparisons.
   if(renderer&&pilot&&mode==='pilot')
     fixedSun(renderer,scene,sun,pilot,{axes:{right,up,direction},unit,near,far,upstream});
@@ -150,6 +156,10 @@ export function lightPark(scene,renderer,pilot,lightingTrial){
       return bounds && (m.userData.shadowSourceRadius??bounds.radius)*m.matrixWorld.getMaxScaleOnAxis()>=2.5;
     };
     scene.add(wide,wide.target);
+  }
+  if(supported&&baked){
+    installParkFilter(compact);
+    parkSun(renderer,scene,sun,wide,320,direction);
   }
   // Keep the outer map fixed between updates. The overlap is entirely
   // inside its full-strength region even at the maximum tracking offset.

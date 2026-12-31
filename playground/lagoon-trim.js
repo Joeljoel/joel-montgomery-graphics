@@ -1,10 +1,10 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1608.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1608.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1609.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1609.0-dev';
 
 // Visual only. The seat plane is 0.50 above the original pad. Keep the
 // existing guest anchors, shed the temporary furniture only as a complete set.
-export function lagoonTrim(parent,d,plaza,under,shade){
+export function lagoonTrim(parent,d,plaza,under,shade,warm=false){
   const ground=d.canopy.geom.groundAt;
   const seats=plaza.chairs.map(([x,z])=>[x,plaza.h,z]);
   const beds=[[199,-28.7],[212,-28]].map(([x,z])=>[x,ground(x,z),z]);
@@ -64,10 +64,12 @@ export function lagoonTrim(parent,d,plaza,under,shade){
     fallback.removeFromParent();
     fallback.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
   }
-  let requested=false;
+  function prepare(){parkAsset('Lagoon',install,'0.580.0-dev')}
+  let requested=warm;
+  if(warm)prepare();
   return eye=>{
     if(requested||Math.abs(eye.x-d.origin-205)>86||Math.abs(eye.z+33)>86)return;
     requested=true;
-    parkAsset('Lagoon',install,'0.580.0-dev');
+    prepare();
   };
 }
