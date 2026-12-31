@@ -1,5 +1,5 @@
 import {uploadGuestPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {loadShopkeepers} from './shared-shopkeepers.js?v=0.1612.0-dev';
+import {loadShopkeepers} from './shared-shopkeepers.js?v=0.1613.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // The straw bow hat is a rare find: five named regulars, one identity each

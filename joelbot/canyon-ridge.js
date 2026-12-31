@@ -1,9 +1,9 @@
 import {stoneSkin,ROCK} from './splash-sandstone.js?v=0.1513.0-dev';
 import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1494.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1612.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1613.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1612.0-dev';
-import {rockShadows} from './terrain-shadow-art.js?v=0.1612.0-dev';
+import {part} from './models.js?v=0.1613.0-dev';
+import {rockShadows} from './terrain-shadow-art.js?v=0.1613.0-dev';
 
 const stone=new T.MeshStandardMaterial({vertexColors:true,flatShading:false,roughness:.94,metalness:0});
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -509,7 +509,8 @@ export function canyonRidge(parent,d){
   mineCliff(provisional);
   // The fronds stay on their original ledges. Wait for the timberwork
   // before retiring either layer of fallback rock, in either load order.
-  parkAsset('Monument',asset=>{
+  let adit;
+  const monument=parkAsset('Monument',asset=>{
     const cliffs=['Watershed','Return','Adit','Junction','WestRim','Garden'].map(n=>asset.getObjectByName(n));
     if(!cliffs.every(m=>m?.isMesh&&m.geometry.index&&m.geometry.attributes.uv&&
       m.material.isMeshStandardMaterial&&m.material.normalMap&&m.material.map&&m.material.roughnessMap))return;
@@ -519,6 +520,7 @@ export function canyonRidge(parent,d){
     if(!fronts.every(({geometry:g})=>g.attributes._plaza?.count===g.attributes.position.count))return;
     for(const face of fronts)
       stoneSkin(face,ROCK.natural,'Plaza gate sandstone',(g,i)=>g.attributes._plaza.getX(i)===1,0,true);
+    adit=cliffs[2];
     function settle(){
       const works=parent.getObjectByName('MineWorks');
       if(!works)return;
@@ -553,6 +555,40 @@ export function canyonRidge(parent,d){
     parent.addEventListener('ore-ready',settle);
     settle();
   },'a51f82302e70');
+  // Both GLBs load in parallel. Keep the procedural tram and cliffs until
+  // the fixed pair can enter the scene together, including on a cold cache.
+  parent.userData.prepareAdit=async(works,fixed,install)=>{
+    delete parent.userData.prepareAdit;
+    const loads=globalThis.joelParkAssets,trace=globalThis.__assetTrace;
+    loads.pending++;
+    if(trace)trace.pending++;
+    try{
+      await monument;
+      const wood=works.children.find(m=>m.isMesh&&m.material.name==='Cedar');
+      if(adit?.name==='Adit'&&adit.material.name==='Navajo Sand'&&adit.geometry.index.count===29358&&
+         wood?.name==='Bridge'&&wood.geometry.index.count===13560){
+        // The detached Monument is park-local. Use the real tram transform
+        // in that same space so the bake's alignment check remains effective.
+        fixed.updateWorldMatrix(true,false);
+        const frame=new T.Group();
+        frame.matrixAutoUpdate=false;
+        frame.matrix.copy(parent.matrixWorld).invert().multiply(fixed.matrixWorld);
+        frame.add(works);
+        const {applyAdit}=await import('./adit-light.js?v=9c5eaa10c931');
+        await applyAdit(works,adit,'bake');
+      }
+    }catch(error){
+      console.warn('Keeping original MineWorks lighting',error);
+    }
+    // parkAsset's synchronous installer has returned by now.
+    try{install()}catch(error){
+      if(trace)trace.failures.push({name:'OreTram',error:String(error).slice(0,120)});
+      console.warn('OreTram install failed',error);
+    }finally{
+      loads.pending--;loads.done++;
+      if(trace)trace.pending--;
+    }
+  };
   // v1544 Wings consists of disconnected west and east islands. Keep
   // the original eastern pieces and spatial partition, even during reload.
   parkAsset('Wings',asset=>{

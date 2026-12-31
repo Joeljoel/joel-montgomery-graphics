@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1612.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1613.0-dev';
 import {tightStaticFrustum} from './works-occlusion.js?v=0.1494.0-dev';
-import {retainYard} from './tutorial-mill-view.js?mill=2&v=0.1612.0-dev';
+import {retainYard} from './tutorial-mill-view.js?mill=2&v=0.1613.0-dev';
 
 // Covers the retained bowl, trimmed apron and their procedural equivalents.
 export function tutorialYardArt(origin,install){

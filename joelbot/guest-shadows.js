@@ -1,6 +1,6 @@
 import {uploadGuestPrefix} from './guest-upload.js?v=0.788.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {sunDirection} from './lighting.js?v=0.1612.0-dev';
+import {sunDirection} from './lighting.js?v=0.1613.0-dev';
 
 // A single receiver batch. Project a coarse guest (helmet, torso, boots)
 // down the sun ray. Only admit footprints supported by one dry walk surface.

@@ -1,11 +1,11 @@
-import {compactSettledDivide,compactClippedStone} from './exact-static-index.js?v=0.1612.0-dev';
+import {compactSettledDivide,compactClippedStone} from './exact-static-index.js?v=0.1613.0-dev';
 import {staticSpatialBatchSliced,retireSpatialBatch,measuredCell} from './spatial-batch.js?v=0.1494.0-dev';
 import {formedDivide as proof} from './divide-rain-mask.js?v=0.491.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1612.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1613.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
-import {rockShadows} from './terrain-shadow-art.js?v=0.1612.0-dev';
+import {rockShadows} from './terrain-shadow-art.js?v=0.1613.0-dev';
 
 // The relocated tutorial arena now occupies the old rear crag. Clip the
 // imported Divide and its foliage at the same north-side gate plane as the
@@ -162,7 +162,9 @@ async function highDesert(ridge){
     backup.receiveShadow=ridge.receiveShadow;
     function commit(){
       live.removeEventListener('canyon-junction',commit);
-      const sand=live.getObjectByName('Mine • cross-bedded cut')?.material;
+      // The procedural cut still precedes Monument during canyon-junction.
+      // WestRim retains the original Navajo Sand even when Adit has contact AO.
+      const sand=live.getObjectByName('Monument asset')?.getObjectByName('West skyline')?.material;
       if(!sand?.isMeshStandardMaterial||!sand.map||!sand.normalMap||!sand.roughnessMap||
          spurs.parent!==live||ridge.parent!==owner||owner.parent!==live)return;
       for(const m of [mesa,saddle]){

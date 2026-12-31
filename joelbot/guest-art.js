@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1612.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1613.0-dev';
 
 // The first UV coordinate encodes the Blender material slot, not a colour match.
 // Linear base, metallic, roughness, emission and amount of guest enamel.
