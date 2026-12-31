@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {part,box} from './models.js?v=0.1588.0-dev';
+import {part,box} from './models.js?v=0.1589.0-dev';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {detailRadius,detailed,FAR} from './crowd.js?v=0.1517.0-dev&npc=1';
 import {advanceWalk,plantSteps,reactRig,resetReactionRig} from './guest-walk.js?v=0.479.0-dev';

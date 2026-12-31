@@ -4,7 +4,7 @@ import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.1087.0-gardenatlas';
-import {group,bake} from './models.js?v=0.1588.0-dev';
+import {group,bake} from './models.js?v=0.1589.0-dev';
 import {terraceCrown,leafCrown} from './terrace-crown.js?v=0.926.0-dev';
 
 // Coordinates stay in park space. Each small set of repeated Blender modules

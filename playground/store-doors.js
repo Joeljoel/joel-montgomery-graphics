@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1588.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1589.0-dev';
 
 // Sliding glass front of Rivet's upper-terrace store (source/store-doors.py). Pose only:
 // park-enemies.js owns the siege, greybox.js owns the colliders and the slide amount.

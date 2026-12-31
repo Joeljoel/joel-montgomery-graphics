@@ -409,6 +409,7 @@ function skylights(R,line,from,to){
   }
   return out;
 }
+export const wagonWheel={side:.61,radius:.26,axle:.65};
 export function wagon(long=false){
   const b=batch(),{box,beam,wheel,rivet,lamp}=b,P=(x,y,z)=>({x,y,z});
   const l=long?2.48:1;
@@ -417,7 +418,7 @@ export function wagon(long=false){
     // Sills under the floor, inboard of the wheels.
     box(iron,P(s*.4,.2,0),.11,.1,1.86*l);
     for(const v of [-1,1]){
-      wheel(P(s*.61,.26,v*.65*l),.26,.097);
+      wheel(P(s*wagonWheel.side,wagonWheel.radius,v*wagonWheel.axle*l),wagonWheel.radius,.097);
       beam(iron,P(s*.56,.4,v*.81*l),P(s*.71,1.19,v*.95*l),.095);
       for(const t of [.25,.5,.75])rivet(P(s*(.56+.15*t+.05),.4+.79*t,v*(.81+.14*t)*l));
     }

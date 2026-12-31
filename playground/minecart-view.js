@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {endingView} from './canyon-crash-view.js?v=0.1588.0-dev';
+import {endingView} from './canyon-crash-view.js?v=0.1589.0-dev';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1588.0-dev&crash=1&art=2&works=1';
+import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1589.0-dev&crash=1&art=2&works=1&wheelSparks=1';
+import {rideWheelSparks} from './minecart-wheel-sparks.js';
 import {shift} from './minecart-shift.js?works=1';
 
 // Shared surfaces for every mine batch. Rock detail comes from the approved
@@ -370,6 +371,7 @@ function compartment(m,park){
   mineCrews.set(m,crew);
   const wagonRoot=mount(train,materials,wagon()),enemy=raiderRig(train,crew,0);
   wagonRoot.name='West drift • wagon';
+  const sparks=rideWheelSparks(train,R);
   const gate=mount(train,materials,entrance());
   gate.position.set(m.cart.x-2.2,m.cart.y,m.cart.z);
   gate.rotation.y=Math.PI/2;
@@ -423,6 +425,7 @@ function compartment(m,park){
     works.dispose();
     for(const actor of crew)actor.root.removeFromParent();
     ending.dispose();
+    sparks.dispose();
     scene.add(train);retire(scene);
     for(const mat of [...materials,...scenery,...throat,disc.material,sweep.material])mat.dispose();
   }
@@ -435,7 +438,7 @@ function compartment(m,park){
       part.children.forEach(mesh=>mesh.material=set[mesh.userData.layer]);
     }
   }
-  return {grade,R,line,scene,works,sight,train,ending,place,sky,light,stream,raiders,wagonRoot,enemy,disc,rim,sweep,dispose};
+  return {grade,R,line,scene,works,sight,train,ending,sparks,place,sky,light,stream,raiders,wagonRoot,enemy,disc,rim,sweep,dispose};
 }
 const seatZ=e=>1.74-e.seat*1.16;
 const vec=q=>new T.Vector3(q.x,q.y,q.z);
@@ -512,7 +515,7 @@ function boarder(c,r,axle){
     tread.rotation.x=lead*(.66*extend+.81*tuck+.74*kick);
   }
 }
-function follow(c,r,camera,s,fov,m){
+function follow(c,r,camera,s,fov,m,dying){
   const {R,line,wagonRoot:w,disc,enemy,sweep,rim}=c;
   const d=r?.s??R.end;
   grade(c,r?d:null);
@@ -524,6 +527,7 @@ function follow(c,r,camera,s,fov,m){
   w.position.copy(body);
   w.rotation.set(body.pitch,body.yaw,body.bank,'YXZ');
   w.updateMatrixWorld(true);
+  c.sparks.update(dying?null:r,w.matrix,q,body.bank-q.bank,motion.slam);
   sweep.visible=!!(r&&s.attack);
   sweep.rotation.set(Math.PI/2,0,Math.PI*2*(s.attack/s.spinDuration-s.extraTurns));
   enemy.root.visible=false;disc.visible=!r;
@@ -655,6 +659,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
         const {body}=R.carriage(m.line,R.start());
         w.position.copy(body);w.rotation.set(body.pitch,body.yaw,body.bank,'YXZ');
         c.sweep.visible=c.enemy.root.visible=false;c.raiders(null);
+        c.sparks.reset();
         active=null;fade.style.opacity='0';
       }
       // Pre-link the two mine-light variants at different approach
@@ -672,6 +677,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       fov:camera.fov,far:camera.far,crop:camera.view?.enabled?{...camera.view}:null};
     active=r;
     if(r?.crash||m.station){
+      c.sparks.reset();
       fade.style.opacity='0';
       dial?.prepare(s,player,true,false,false,!!r,true,scene);
       try{return c.ending.draw(c,renderer,camera,model,pose,smooth,player,{...s,club:d.club},fov)}
@@ -679,7 +685,8 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
     }
     // The ordinary floor flop would put him through the wagon. Keep the
     // seat transform and fold over the bars on the death screen clock.
-    if(s.death){
+    const dying=!!s.death;
+    if(dying){
       const t=s.death.t,side=r.hitSide||1;
       const recoil=Math.sin(Math.PI*R.clamp(t/.15))*Math.exp(-5*t);
       const slump=R.ease((t-.1)/.48),after=Math.max(0,t-.58);
@@ -693,7 +700,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       }};
     }
     if(r?.phase==='fault')s={...s,attack:0};
-    const {stride,exit,motion,release,fall,aim}=follow(c,r,camera,s,fov,m);
+    const {stride,exit,motion,release,fall,aim}=follow(c,r,camera,s,fov,m,dying);
     c.place(scene);
     if(surface&&c.home){
       camera.far=R.mix(c.home.far,150,R.ease((r.s-10)/7));
