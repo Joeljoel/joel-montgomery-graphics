@@ -97,9 +97,12 @@ function within(w,eye,b){
 // include pond-bank.js recess(), which moves nothing west of x=-84.3
 // (qa/certify.mjs recomputes the hash and checks this section).
 function byteHash(a){
+  // Keep the same low 32 bits throughout. Only the final comparison
+  // needs unsigned conversion, and the byte view may have a nonzero offset.
+  const bytes=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);
   let h=2166136261;
-  for(const b of new Uint8Array(a.buffer,a.byteOffset,a.byteLength))h=Math.imul(h^b,16777619)>>>0;
-  return h;
+  for(let i=0;i<bytes.length;i++)h=Math.imul(h^bytes[i],16777619);
+  return h>>>0;
 }
 export function pondSpineOccluders(rock,origin){
   const g=rock?.geometry,p=g?.attributes.position,i=g?.index;

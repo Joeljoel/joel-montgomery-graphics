@@ -37,12 +37,61 @@ function slide(candidates,p,i){
   p.setX(i,s.x+(x-s.x)*f);p.setZ(i,s.z+(z-s.z)*f);
   return s;
 }
+// Static pond meshes only. r160 scans positions twice for the sphere and
+// again for the box. Share the box pass, then use the same centre and
+// maximum squared distance, including unused vertices and Float32 rounding.
+async function pondBounds(g,p,needed,work){
+  const a=p.array,box=new T.Box3(),sphere=new T.Sphere();
+  let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+  for(let i=0;i<a.length;){
+    if(needed())await work("box");
+    const end=Math.min(a.length,i+3072);
+    for(;i<end;i+=3){
+      const x=a[i],y=a[i+1],z=a[i+2];
+      x0=Math.min(x0,x);y0=Math.min(y0,y);z0=Math.min(z0,z);
+      x1=Math.max(x1,x);y1=Math.max(y1,y);z1=Math.max(z1,z);
+    }
+  }
+  box.min.set(x0,y0,z0);box.max.set(x1,y1,z1);
+  const center=box.getCenter(sphere.center);
+  let max=0;
+  for(let i=0;i<a.length;){
+    if(needed())await work("sphere");
+    const end=Math.min(a.length,i+3072);
+    for(;i<end;i+=3){
+      const x=center.x-a[i],y=center.y-a[i+1],z=center.z-a[i+2];
+      max=Math.max(max,x*x+y*y+z*z);
+    }
+  }
+  sphere.radius=Math.sqrt(max);
+  (g.boundingBox??=new T.Box3()).copy(box);
+  (g.boundingSphere??=new T.Sphere()).copy(sphere);
+}
+
+// Generated, tightly packed XYZ with no morph targets. Keep the old streams
+// together until all conversions finish. 65535 is reserved by r160.
+export async function finishPlanting(g,P,N,C,deep,I,needed,work){
+  const p=new T.Float32BufferAttribute(P,3);
+  if(needed())await work("positions");
+  const n=new T.Float32BufferAttribute(N,3);
+  if(needed())await work("normals");
+  const c=new T.Float32BufferAttribute(C,deep);
+  if(needed())await work("colours");
+  const index=p.count<=65535?new T.Uint16BufferAttribute(I,1):I;
+  await pondBounds(g,p,needed,work);
+  g.setAttribute('position',p);g.setAttribute('normal',n);g.setAttribute('color',c);g.setIndex(index);
+}
 // Reeds and ferns keep their feet in the mud and rise with the ground above it.
 export async function bendPlanting(mesh,isles,bed,slice){
   let budget=performance.now();
-  const p=mesh.geometry.attributes.position,candidates=nearestCells(isles);
+  const needed=()=>performance.now()-budget>=5;
+  const work=async name=>{await slice(mesh.name+" bend "+name);budget=performance.now()};
+  const g=mesh.geometry,p=g.attributes.position,candidates=nearestCells(isles);
+  if(!bed.grid&&bed.buildSteps)for(const _ of bed.buildSteps()){
+    if(needed())await work("bed rows");
+  }
   for(let i=0;i<p.count;i++){
-    if(i%1024===0&&performance.now()-budget>=5){await slice(mesh.name+" bend chunk");budget=performance.now()}
+    if(i%128===0&&needed())await work("chunk");
     const s=slide(candidates,p,i),foot=p.getY(i);
     // Every stem starts in the bank or the floor below it, not in open water.
     if(foot<21.6&&foot>21.3){p.setY(i,Math.min(foot,bed.at(p.getX(i),p.getZ(i))-.06));continue}
@@ -50,7 +99,10 @@ export async function bendPlanting(mesh,isles,bed,slice){
     const x=p.getX(i),z=p.getZ(i),k=Math.hypot(x-s.x,z-s.z)/s.rim(Math.atan2(z-s.z,x-s.x));
     p.setY(i,p.getY(i)+s.lift(x,z)*(1-smooth((k-1)/.35))*clamp((p.getY(i)-21.55)/.45));
   }
-  p.needsUpdate=true;mesh.geometry.computeBoundingSphere();mesh.geometry.computeBoundingBox();
+  p.needsUpdate=true;
+  if(p.itemSize===3&&!p.normalized&&!p.isInterleavedBufferAttribute&&!g.morphAttributes.position)
+    await pondBounds(g,p,needed,work);
+  else{g.computeBoundingSphere();g.computeBoundingBox()}
 }
 // Connected pieces of the authored mesh, joined across split normals.
 async function pieces(p,index,checkpoint){
@@ -182,9 +234,20 @@ export async function bendIsles(mesh,isles,bed,ridge,slice){
     sheet([marks(ring(()=>[-.15,21.75]),true),...bank(ring,2).slice(1)]);
   }
   if(checkpoint.needed())await checkpoint('mesh finish');
-  const flat=list=>new T.BufferAttribute(new Float32Array(list.flat()),3);
-  g.setAttribute('position',flat(P));g.setAttribute('normal',flat(N));g.setAttribute('color',flat(C));g.setIndex(out);
-  g.computeBoundingSphere();g.computeBoundingBox();
+  // Write the three triples directly instead of flattening into three
+  // temporary JS arrays before conversion.
+  const pos=new Float32Array(3*P.length),norm=new Float32Array(pos.length),col=new Float32Array(pos.length);
+  for(let i=0;i<P.length;i++){
+    if(i%1024===0&&checkpoint.needed())await checkpoint('mesh finish');
+    const j=i*3,q=P[i],m=N[i],h=C[i];
+    pos[j]=q[0];pos[j+1]=q[1];pos[j+2]=q[2];
+    norm[j]=m[0];norm[j+1]=m[1];norm[j+2]=m[2];
+    col[j]=h[0];col[j+1]=h[1];col[j+2]=h[2];
+  }
+  const position=new T.BufferAttribute(pos,3);
+  await pondBounds(g,position,checkpoint.needed,checkpoint);
+  g.setAttribute('position',position);g.setAttribute('normal',new T.BufferAttribute(norm,3));
+  g.setAttribute('color',new T.BufferAttribute(col,3));g.setIndex(out);
   mesh.userData.pondIsles={before:index.count/3,after:out.length/3,replaced:old.size,firstIsland};mesh.userData.rock=rock;
 }
 // The drawn floor and its growth. Each quarter of the pond is dropped entirely once the camera is
@@ -328,7 +391,9 @@ export async function roundReeds(mesh,isles,slice){
   for(let i=0;i<p.count;i++){
     if(i%1024===0&&needed())await work("copy vertices");
     if(gone.has(root(i)))continue;
-    at[i]=P.length/3;P.push(...(moved.get(i)||V(i)));N.push(...soft(i));C.push(...hue(i));if(deep===4)C.push(c.getW(i));
+    at[i]=P.length/3;
+    const q=moved.get(i);if(q)P.push(...q);else P.push(p.getX(i),p.getY(i),p.getZ(i));
+    N.push(n.getX(i),n.getY(i),n.getZ(i));C.push(c.getX(i),c.getY(i),c.getZ(i));if(deep===4)C.push(c.getW(i));
   }
   for(let t=0;t<index.count;t++){if(t%4096===0&&needed())await work("copy indices");const i=at[index.getX(t)];if(i>=0)I.push(i)}
   stats.kept=I.length/3;
@@ -375,8 +440,7 @@ export async function roundReeds(mesh,isles,slice){
     stats.heads++;
   }
   if(needed())await work("assemble");
-  for(const [k,data,size] of [['position',P,3],['normal',N,3],['color',C,deep]])g.setAttribute(k,new T.Float32BufferAttribute(data,size));
-  g.setIndex(I);g.computeBoundingSphere();g.computeBoundingBox();
+  await finishPlanting(g,P,N,C,deep,I,needed,work);
   stats.after=I.length/3;mesh.userData.pondReeds=stats;return stats;
 }
 // The clumps along the ridge's cable gate are seen from right above. There each plant is one unbroken
@@ -450,19 +514,25 @@ function* gateReeds(blades,{put,add,mid,unit,cross,hue,soft,chance,I}){
 }
 // Broad vine leaves lay heaped on the water in the middle of the nearest clump. Only their triangles go.
 const HEAP={x:-91,z:-107.6,reach:1.75,low:21.3,high:23.4};
-function clearHeap(mesh){
+async function clearHeap(mesh,needed,work){
   const p=mesh.geometry.attributes.position,index=mesh.geometry.index,up=new Map(),near=[];
-  const within=(i,extra)=>Math.hypot(p.getX(i)-HEAP.x,p.getZ(i)-HEAP.z)<HEAP.reach+extra&&p.getY(i)>HEAP.low-extra&&p.getY(i)<HEAP.high+extra;
+  const within=(i,extra)=>p.getY(i)>HEAP.low-extra&&p.getY(i)<HEAP.high+extra&&Math.hypot(p.getX(i)-HEAP.x,p.getZ(i)-HEAP.z)<HEAP.reach+extra;
   const root=i=>{while(up.get(i)!==i)i=up.get(i);return i};
   for(let t=0;t<index.count;t+=3){
-    const v=[0,1,2].map(k=>index.getX(t+k));if(!v.some(i=>within(i,1)))continue;
+    if(t%3072===0&&needed())await work("heap survey");
+    const i=index.getX(t),j=index.getX(t+1),k=index.getX(t+2);
+    if(!within(i,1)&&!within(j,1)&&!within(k,1))continue;
+    const v=[i,j,k];
     near.push(t);for(const i of v)if(!up.has(i))up.set(i,i);
     const a=root(v[0]);up.set(root(v[1]),a);up.set(root(v[2]),a);
   }
   const parts=new Map();for(const i of up.keys()){const r=root(i);if(!parts.has(r))parts.set(r,[]);parts.get(r).push(i)}
   const leaves=new Map([...parts].filter(([,v])=>v.length<=12&&v.every(i=>within(i,0))));
   const drop=new Set(near.filter(t=>leaves.has(root(index.getX(t))))),I=[];
-  for(let t=0;t<index.count;t+=3)if(!drop.has(t))I.push(index.getX(t),index.getX(t+1),index.getX(t+2));
+  for(let t=0;t<index.count;t+=3){
+    if(t%3072===0&&needed())await work("heap triangles");
+    if(!drop.has(t))I.push(index.getX(t),index.getX(t+1),index.getX(t+2));
+  }
   if(drop.size)mesh.geometry.setIndex(I);
   const middles=[...leaves.values()].map(v=>v.reduce((m,i)=>[m[0]+p.getX(i)/v.length,m[1]+p.getY(i)/v.length,m[2]+p.getZ(i)/v.length],[0,0,0]));
   return {middles,triangles:drop.size,left:[...parts].filter(([r,v])=>!leaves.has(r)&&v.some(i=>within(i,0))).length};
@@ -492,7 +562,7 @@ export async function roundGateReeds(mesh,slice,vines){
   }
   if(!blades.length)return null;
   // Every other leaf of the heap becomes a blade of the clump it lay in, leaning the way the leaf lay.
-  const heap=vines?clearHeap(vines):null,sown=blades.filter(b=>b.wide>=.075);
+  const heap=vines?await clearHeap(vines,needed,work):null,sown=blades.filter(b=>b.wide>=.075);
   if(heap)await work("heap");
   if(heap&&sown.length)heap.middles.forEach((m,i)=>{
     if(i%2)return;
@@ -515,14 +585,14 @@ export async function roundGateReeds(mesh,slice,vines){
   for(let i=0;i<p.count;i++){
     if(i%1024===0&&needed())await work("copy vertices");
     if(gone.has(root(i)))continue;
-    at[i]=P.length/3;P.push(...V(i));N.push(...soft(i));C.push(...hue(i));if(deep===4)C.push(c.getW(i));
+    at[i]=P.length/3;P.push(p.getX(i),p.getY(i),p.getZ(i));
+    N.push(n.getX(i),n.getY(i),n.getZ(i));C.push(c.getX(i),c.getY(i),c.getZ(i));if(deep===4)C.push(c.getW(i));
   }
   for(let t=0;t<index.count;t++){if(t%4096===0&&needed())await work("copy indices");const i=at[index.getX(t)];if(i>=0)I.push(i)}
   const stats={heap:heap&&{leaves:heap.middles.length,triangles:heap.triangles,left:heap.left},blades:blades.length,heads:blades.filter(b=>b.head).length,before:index.count/3,kept:I.length/3,after:0};
   for(const job of gateReeds(blades,{put,add,unit,cross,hue,soft,chance,I})){if(needed())await work("grow");job()}
   if(needed())await work("assemble");
-  for(const [k,data,size] of [['position',P,3],['normal',N,3],['color',C,deep]])g.setAttribute(k,new T.Float32BufferAttribute(data,size));
-  g.setIndex(I);g.computeBoundingSphere();g.computeBoundingBox();
+  await finishPlanting(g,P,N,C,deep,I,needed,work);
   stats.after=I.length/3;mesh.userData.gateReeds=stats;return stats;
 }
 // Grass on the island crowns. The tufts are copies of the authored ones on the bounce landing, in

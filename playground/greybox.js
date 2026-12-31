@@ -1599,16 +1599,29 @@ null].map((spot,i,spots)=>{
       let far=Infinity;for(const n of reeds.nets){const a=x-n.x,b=z-n.z;far=Math.min(far,hyp(a*n.nx+b*n.nz,Math.max(0,Math.abs(b*n.nx-a*n.nz)-n.half)))}
       const t=clamp((far-3.5)/3.5);return t*t*(3-2*t);
     },
-    build(){
+    // The installer can pause between rows. Physics still builds synchronously
+    // on first use and wins if it publishes a complete grid during a pause.
+    *buildSteps(){
       const solid=(x,z)=>x< -124||x> -39||z< -114||z> -66||inBank(x,z)||inDivide(x,z)||inSpine(x,z)&&!inGate(z);
-      const grid=this.grid=new Float32Array(this.nx*this.nz);
-      for(let j=0;j<this.nz;j++)for(let i=0;i<this.nx;i++){
-        const x=this.x0+i*this.step,z=this.z0+j*this.step;let near=0;
-        for(let k=0;k<8;k++)for(const r of [1.4,2.9])if(solid(x+r*Math.cos(k*Math.PI/4),z+r*Math.sin(k*Math.PI/4)))near+=1/16;
-        const roll=.5+.25*Math.sin(.31*x+.17*z+1)+.15*Math.sin(.47*z-.29*x+2.2)+.1*Math.sin(.9*x+.7*z);
-        grid[j*this.nx+i]=18.56+this.clear(x,z)*(.85*roll+1.05*Math.min(1,1.5*near));
+      const previous=this.grid,grid=new Float32Array(this.nx*this.nz),dx=[],dz=[];
+      for(let k=0;k<8;k++)for(const r of [1.4,2.9]){
+        dx.push(r*Math.cos(k*Math.PI/4));dz.push(r*Math.sin(k*Math.PI/4));
       }
-      return grid;
+      for(let j=0;j<this.nz;j++){
+        if(j){yield;if(this.grid!==previous)return}
+        const z=this.z0+j*this.step;
+        for(let i=0;i<this.nx;i++){
+          const x=this.x0+i*this.step;let near=0;
+          for(let k=0;k<dx.length;k++)if(solid(x+dx[k],z+dz[k]))near+=1/16;
+          const roll=.5+.25*Math.sin(.31*x+.17*z+1)+.15*Math.sin(.47*z-.29*x+2.2)+.1*Math.sin(.9*x+.7*z);
+          grid[j*this.nx+i]=18.56+this.clear(x,z)*(.85*roll+1.05*Math.min(1,1.5*near));
+        }
+      }
+      this.grid=grid;
+    },
+    build(){
+      for(const _ of this.buildSteps()){}
+      return this.grid;
     },
     floor(x,z){
       const g=this.grid||this.build(),u=Math.max(0,Math.min(this.nx-1.001,(x-this.x0)/this.step)),v=Math.max(0,Math.min(this.nz-1.001,(z-this.z0)/this.step));

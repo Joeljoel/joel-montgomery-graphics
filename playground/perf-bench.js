@@ -1,4 +1,4 @@
-import {prepareStoreDoors} from './store-doors.js?v=0.1619.0-dev';
+import {prepareStoreDoors} from './store-doors.js?v=0.1620.0-dev';
 import {copyDiagnostic} from './perf-copy.js?v=0.855.0-dev';
 // v0.426 recordable phone benchmark. Opt-in only: ?perf&bench (loaded by perf-diag.js). One Start button, a fixed
 // ~80 s route of section shortcuts, fixed-pose holds under the normal fixed-step game loop and water clock (no Photo
@@ -323,9 +323,79 @@ function hubReadiness(stop,R,scene,map,limit,startup){
   };
 }
 
+// Measured regular Hub windows only. r160 has already projected and sorted at
+// shadow return. Three one-shot hooks, no per-draw wrappers.
+// Bail on custom object hooks or different pass topology. Never alter lists.
+function colourProbe(R){
+  let scene,after,own,first,alpha,a,b,c,calls,tris,n=0,setup=0,opaque=0,transparent=0,tail=0;
+  let opCalls=0,alphaCalls=0,opTris=0,alphaTris=0;
+  function start(){
+    a=now();
+    delete this.onBeforeRender;
+    return this.onBeforeRender.apply(this,arguments);
+  }
+  function blend(){
+    b=now();calls=R.info.render.calls;tris=R.info.render.triangles;
+    delete this.onBeforeRender;
+    return this.onBeforeRender.apply(this,arguments);
+  }
+  function finish(){
+    c=now();
+    unhook();
+    return after.apply(this,arguments);
+  }
+  function unhook(){
+    if(scene?.onAfterRender!==finish)return;
+    if(own)scene.onAfterRender=after;else delete scene.onAfterRender;
+  }
+  function clear(){
+    if(first?.onBeforeRender===start)delete first.onBeforeRender;
+    if(alpha?.onBeforeRender===blend)delete alpha.onBeforeRender;
+    unhook();
+    scene=first=alpha=null;
+  }
+  function plain(o,key){
+    return o&&Object.isExtensible(o)&&!Object.hasOwn(o,key)&&typeof o[key]==='function';
+  }
+  return {
+    arm(s,cam){
+      a=b=c=NaN;
+      if(!s.isScene||!s.background?.isColor||s.overrideMaterial||!cam.isPerspectiveCamera||
+         cam.isArrayCamera||R.xr.isPresenting||R.getRenderTarget()||!R.info.autoReset)return;
+      const list=R.renderLists.get(s,0);
+      if(list.transmissive.length)return;
+      first=list.opaque[0]?.object;alpha=list.transparent[0]?.object;
+      if(first===alpha||!plain(first,'onBeforeRender')||!plain(alpha,'onBeforeRender')||
+         Array.isArray(alpha.material)||Array.isArray(first.material))return;
+      own=Object.hasOwn(s,'onAfterRender');after=s.onAfterRender;
+      if(typeof after!=='function'||(own?!Object.getOwnPropertyDescriptor(s,'onAfterRender').writable:!Object.isExtensible(s)))return;
+      scene=s;
+      try{first.onBeforeRender=start;alpha.onBeforeRender=blend;scene.onAfterRender=finish}
+      catch{clear()}
+    },
+    clear,
+    add(t,end){
+      if(!(t<=a&&a<=b&&b<=c&&c<=end))return;
+      const r=R.info.render;
+      if(!(calls>0&&r.calls>calls&&tris>=0&&r.triangles>=tris))return;
+      n++;setup+=a-t;opaque+=b-a;transparent+=c-b;tail+=end-c;
+      opCalls+=calls;alphaCalls+=r.calls-calls;opTris+=tris;alphaTris+=r.triangles-tris;
+    },
+    report(expected,complete){
+      const mean=x=>Math.round(1000*x/n)/1000;
+      return {n,bad:expected-n,complete:complete&&n===expected,
+        mean_cpu_wall_ms:n?{setup:mean(setup),opaque:mean(opaque),transparent_and_state:mean(transparent),tail:mean(tail)}:null,
+        mean_calls:n?{opaque:mean(opCalls),transparent:mean(alphaCalls)}:null,
+        mean_triangles:n?{opaque:mean(opTris),transparent:mean(alphaTris)}:null};
+    }
+  };
+}
+
 // One accumulator per measured Hub window. 13 update boundaries plus
 // two pairs inside one render. Reuse draw/render clocks for both totals.
-function hubProbe(){
+function hubProbe(renderer){
+  const colour=renderer?colourProbe(renderer):null;
+  let camera,renderEnd;
   const update=['entry','ascent','camera_pose','park_start','scrub','salvage','visitors_area','gallery','park_rest','lens_player','patrol','effects','spatial','tail'];
   const submit=['world','other_pre','shadow','post'];
   const totals=['update','render','sim'];
@@ -354,7 +424,7 @@ function hubProbe(){
     try{return original.apply(this,arguments)}finally{worldEnd=now()}
   }
   function restore(){
-    inside=drawing=false;
+    inside=drawing=false;colour?.clear();
     if(scene&&scene.updateMatrixWorld===matrix){
       if(own)scene.updateMatrixWorld=original;
       else delete scene.updateMatrixWorld;
@@ -366,8 +436,9 @@ function hubProbe(){
     begin(t){
       invalid=drawing;drawing=true;last=t;index=renders=worlds=shadows=0;
     },
-    enter(s){
+    enter(s,cam){
       if(!drawing)return;
+      camera=cam;
       if(++renders!==1||index!==13){invalid=true;return}
       if(!scene){
         scene=s;original=s.updateMatrixWorld;own=Object.hasOwn(s,'updateMatrixWorld');
@@ -376,9 +447,9 @@ function hubProbe(){
       inside=true;
     },
     depthStart(){if(inside&&++shadows===1)shadowStart=now()},
-    depthEnd(){if(inside&&shadows===1)shadowEnd=now()},
+    depthEnd(){if(inside&&shadows===1){shadowEnd=now();colour?.arm(scene,camera)}},
     leave(t,end){
-      inside=false;
+      inside=false;renderEnd=end;colour?.clear();
       if(!drawing)return;
       if(worlds!==1||shadows!==1||!(last<=t&&t<=worldStart&&worldStart<=worldEnd&&
           worldEnd<=shadowStart&&shadowStart<=shadowEnd&&shadowEnd<=end)){invalid=true;return}
@@ -405,6 +476,7 @@ function hubProbe(){
         frame.incomplete=true;
       }else{
         n++;
+        colour?.add(shadowEnd,renderEnd);
         frame.salvage_ms=r1(current[5]);
         for(let i=0;i<current.length;i++){
           sum[i]+=current[i];if(current[i]>high[i])high[i]=current[i];
@@ -422,6 +494,7 @@ function hubProbe(){
         cpu_mean_ms:n?fields(sum,totals,18,n):null,
         update_profile:{frames,n,partial:frames-n,complete,mean_ms:n?fields(sum,update,0,n):null,
           max_ms:n?fields(high,update,0):null,peak,impacts,changes,peak_gap_prior:peakGap},
+        ...(colour?{colour_split:colour.report(frames,complete)}:{}),
         submit_split:{n,bad:frames-n,complete,units:'CPU wall ms',mean_ms:n?fields(sum,submit,14,n):null,
           max_ms:n?fields(high,submit,14):null,peak:peakRender}
       };
@@ -510,7 +583,7 @@ async function run(perf,R,mode,selector){
   R.render=(sc,cam)=>{
     scene=sc;lastCam=cam;const hidden=[];
     if(hide)sc.traverse(o=>{if(o.userData.bench===hide&&o.visible){o.visible=false;hidden.push(o)}});
-    hub?.enter(sc);
+    hub?.enter(sc,cam);
     const t=now();render0(sc,cam);const end=now();acc.render+=end-t;
     hub?.leave(t,end);
     acc.calls+=R.info.render.calls;acc.tris+=R.info.render.triangles;
@@ -554,7 +627,7 @@ async function run(perf,R,mode,selector){
         }else{show(stop,i,phase,'settle');await wait(GAP)}
         if(moving||combatMove){clearTouches();keys.clear();physicalKeys.clear();padStop();scriptStep=0;}
         for(const k of Object.keys(combatTimes))delete combatTimes[k];const combatBegin=combat?combatState():null;const startPose=[player.x-greybox.origin,player.y,player.z].map(r1);
-        if(measureHub)hub=hubProbe();
+        if(measureHub)hub=hubProbe(!params.has('shadows')&&!params.has('shadow')?R:null);
         win={gap:[],sim:[],update:[],render:[],calls:[],tris:[],shadowCalls:[],shadowTris:[],active:[],steps:[],simStep:[],hitches:[],bossPhases:{}};globalThis.__waveProf={};
         const dur=stop.window??(stop.boss!=null?8:moving||combatMove?6:sweepOnly||waveOnly||coverOnly||fullOnly?3:j===0?BASE:VAR);
         for(let k=dur;k>0;k-=.5){

@@ -1,12 +1,12 @@
 import {exactStaticTransform} from './exact-static-transform.js?v=0.1222.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
-import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1494.0-dev';
+import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1620.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.1087.0-gardenatlas';
-import {group,bake} from './models.js?v=0.1619.0-dev';
+import {group,bake} from './models.js?v=0.1620.0-dev';
 import {terraceCrown,leafCrown} from './terrace-crown.js?v=0.926.0-dev';
-import {orchardCrown} from './orchard-crown.js?v=0.1619.0-dev';
+import {orchardCrown} from './orchard-crown.js?v=0.1620.0-dev';
 
 // Coordinates stay in park space. Each small set of repeated Blender modules
 // is flattened once for culling. Only the old planting goes into backup.

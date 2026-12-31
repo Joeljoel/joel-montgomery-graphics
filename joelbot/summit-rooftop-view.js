@@ -1,6 +1,6 @@
 // Private Warden stage. No clocks, hit tests, audio or gameplay writes here.
 import * as T from './vendor/three.module.min.js';
-import {box,bake} from './models.js?v=0.1619.0-dev';
+import {box,bake} from './models.js?v=0.1620.0-dev';
 
 // Palm dispatch uses a 4 m bay: eight linked .331 m vanes, amber latch,
 // ivory hood face and recessed red stop lamp. Keep those datums and the

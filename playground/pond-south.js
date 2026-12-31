@@ -1,4 +1,4 @@
-import {quarry} from './pond-entrance.js?v=0.1619.0-dev';
+import {quarry,pondWork,quarryNormals} from './pond-entrance.js?v=0.1620.0-dev';
 // Battery Pond south wall, behind the south fig. One stretch of the smooth authored sheet gets separate
 // fitted sandstone in front of it. Scalloped_banks is only read here: works-occlusion.js certifies its
 // exact bytes. Art only, so the pond's collision, water and plants stay as they were.
@@ -110,9 +110,9 @@ export function southPivot(a,pad,origin){
 }
 
 export async function pondSouth(live,slice){
-  let budget=performance.now();const work=async name=>{await slice(name);budget=performance.now()};work.needed=()=>performance.now()-budget>=5;
+  const work=pondWork(slice);
   const sheet=live.getObjectByName('Scalloped_banks');if(!sheet)return null;
-  const {stone,mesh,rand}=quarry(),{face,reach}=await survey(sheet,work),plants=await plantLine(live,face,SOUTH.to+1,work),joinPlants=await plantLine(live,face,X+(W-1)*STEP,work);
+  const {stone,meshForFit,rand}=quarry(),{face,reach}=await survey(sheet,work),plants=await plantLine(live,face,SOUTH.to+1,work),joinPlants=await plantLine(live,face,X+(W-1)*STEP,work);
   // Each block beds on the lowest open seat, so joints and beds step and no course runs through.
   const cell=.5,n=Math.round((SOUTH.to-SOUTH.from)/cell),top=Array.from({length:n},(_,i)=>SOUTH.low-.5*(Math.floor(i/6)%2));
   const crest=x=>SOUTH.high-.25+.25*Math.sin(.6*x);
@@ -141,7 +141,7 @@ export async function pondSouth(live,slice){
     for(let k=8*Math.max(16,Math.min(34,2*Math.round((l+d)/.56)))+2;k--;)tail.push(relief); // quarry's vertex count
   }
   if(work.needed())await work("south blocks");
-  const o=mesh('Battery Pond · south wall sandstone',live),g=o.geometry,p=g.attributes.position,buried=new Uint8Array(p.count),fitted=p.count-tail.length;
+  const o=await meshForFit('Battery Pond · south wall sandstone',live,work,'south mesh'),g=o.geometry,p=g.attributes.position,buried=new Uint8Array(p.count),fitted=p.count-tail.length;
   for(let v=0;v<p.count;v++){
     if(v%1024===0&&work.needed())await work("south fitting");
     const x=p.getX(v),y=p.getY(v),out=-p.getZ(v),f=face(x,y),high=smooth((y-23.8)/2.2),relief=v<fitted?1:tail[v-fitted];
@@ -153,8 +153,16 @@ export async function pondSouth(live,slice){
   }
   if(work.needed())await work("south fitting");
   const keep=[];
-  for(let t=0;t<g.index.count;t+=3){const a=g.index.getX(t),b=g.index.getX(t+1),c=g.index.getX(t+2);if(!(buried[a]&&buried[b]&&buried[c]))keep.push(a,b,c)}
-  g.setIndex(keep);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();if(work.needed())await work("south normals");await keepFront(g,work);
+  await work.scan(g.index.count,3,512,"south clipping",t=>{
+    const a=g.index.getX(t),b=g.index.getX(t+1),c=g.index.getX(t+2);
+    if(!(buried[a]&&buried[b]&&buried[c]))keep.push(a,b,c);
+  });
+  g.setIndex(keep);
+  await quarryNormals(g,work,"south normals");
+  if(work.needed())await work("south normals");
+  g.computeBoundingBox();g.computeBoundingSphere();
+  if(work.needed())await work("south bounds");
+  await keepFront(g,work);
   o.castShadow=false;o.userData.pondSouth={blocks,join:JOIN.length,triangles:keep.length/3};
   return o;
 }

@@ -2,7 +2,7 @@
 // Both installers modify their fitted geometry. Clone independent buffers
 // and materials before either installs; never share fitted geometry or retain
 // a source that a later request could accidentally refit.
-import {parkAsset} from './park-assets.js?v=0.1619.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1620.0-dev';
 let waiting=null;
 function independent(model){
   const copy=model.clone(true),geometries=new Map(),materials=new Map();

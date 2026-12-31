@@ -1,4 +1,4 @@
-import * as T from './vendor/three.module.min.js';
+import {finishPlanting} from './pond-isles.js?v=0.1620.0-dev';
 // Battery Pond south wall: one strip of the ivy that hangs over the sandstone. Its authored leaves are
 // flat four-cornered kites. Each is redrawn as one rounded leaf, folded along the rib and arched from
 // the same root to the same tip, no wider than its kite. Same mesh and material, so no extra draw.
@@ -38,7 +38,8 @@ export async function leafIvy(mesh,strip=IVY,slice){
   for(let i=0;i<p.count;i++){
     if(i%1024===0&&needed())await work("copy vertices");
     if(gone.has(root(i)))continue;
-    at[i]=P.length/3;P.push(...V(i));N.push(n.getX(i),n.getY(i),n.getZ(i));C.push(...hue(i));if(deep===4)C.push(c.getW(i));
+    at[i]=P.length/3;P.push(p.getX(i),p.getY(i),p.getZ(i));
+    N.push(n.getX(i),n.getY(i),n.getZ(i));C.push(c.getX(i),c.getY(i),c.getZ(i));if(deep===4)C.push(c.getW(i));
   }
   for(let t=0;t<index.count;t++){if(t%4096===0&&needed())await work("copy triangles");const i=at[index.getX(t)];if(i>=0)I.push(i)}
   const kept=I.length/3;
@@ -61,7 +62,7 @@ export async function leafIvy(mesh,strip=IVY,slice){
     for(const i of TRIS)I.push(first+i);
   }
   if(needed())await work("assemble");
-  for(const [k,data,w] of [['position',P,3],['normal',N,3],['color',C,deep]])g.setAttribute(k,new T.Float32BufferAttribute(data,w));
-  const before=index.count/3;g.setIndex(I);g.computeBoundingBox();g.computeBoundingSphere();
+  const before=index.count/3;
+  await finishPlanting(g,P,N,C,deep,I,needed,work);
   return mesh.userData.pondIvy={leaves:old.length,kept,before,after:I.length/3};
 }

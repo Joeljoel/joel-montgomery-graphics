@@ -1,11 +1,11 @@
-import {tightStaticFrustum} from './works-occlusion.js?v=0.1494.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1620.0-dev';
 import {ROCK,stoneSkin,bakeStone,rockPart} from './splash-sandstone.js?v=0.1513.0-dev';
 import {pavingUV} from './sandstone-paving.js?v=0.655.0-dev';
 import {wheelEastRock} from './wheel-east-rock.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {outletFaces,partOutletFronds} from './gap-outlet-collar.js?v=0.1517.0-dev';
-import {indexStaticStone,indexSmallFixed} from './exact-static-index.js?v=0.1619.0-dev';
-import {group,part,box,rod,bake} from './models.js?v=0.1619.0-dev';
+import {indexStaticStone,indexSmallFixed} from './exact-static-index.js?v=0.1620.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1620.0-dev';
 
 function matte(g){
   const m=bake(g);
