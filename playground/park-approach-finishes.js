@@ -139,7 +139,7 @@ function cutFlats(source){
 // Plinth, flange and bolts are already fitted. Vary their finish in
 // prototype space only. The shared stone and steel also serve unrelated
 // meshes, so never change either original material.
-export function summitBases({Column,Socket,Plinth},stoneMat,steel){
+export async function summitBases({Column,Socket,Plinth},stoneMat,steel,work){
   const bases=new Map();
   const plinth=Plinth.geometry.clone(),socket=Socket.geometry,column=Column.geometry;
   if(plinth.index?.count===324&&plinth.attributes.color&&!plinth.attributes.uv){
@@ -151,13 +151,16 @@ export function summitBases({Column,Socket,Plinth},stoneMat,steel){
     bases.set(Plinth,{geometry:plinth,material:surface(plinth,stoneMat.clone(),true,stone)});
   }
   if(socket.index?.count===2184&&socket.attributes.color&&!socket.attributes.uv){
+    if(work.needed())await work();
     const g=cutFlats(socket);
+    if(work.needed())await work();
     bases.set(Socket,{geometry:g,material:surface(g,steel.clone(),false,c=>
       c.r<.015?seal:c.r>.5?bronze:c.r>.22?alloy:paint)});
   }
   // The GLB shares the barrel rings with both end caps. Separate the
   // cap normals without moving a single triangle or changing the bounds.
   if(column.index?.count===180&&column.attributes.position.count===32&&!column.attributes.uv){
+    if(work.needed())await work();
     const g=column.toNonIndexed(),{position:p,normal:n}=g.attributes;
     const v=new T.Vector3();
     for(let i=0;i<p.count;i+=3){

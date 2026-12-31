@@ -1,20 +1,24 @@
 // Bounds for consecutive source triangle blocks. The support solver still
 // samples the original triangle order and transforms the exact original vertices.
 const BLOCK=288;
-export async function cradleBounds(hulls,yieldIf){
+// Keep the inner scan synchronous. Only enter the async path at a deadline.
+function measureBlock(p,ix,first,end){
+  let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+  for(let i=first;i<end;i++){
+    const k=ix?ix.getX(i):i,x=p.getX(k),y=p.getY(k),z=p.getZ(k);
+    x0=Math.min(x0,x);y0=Math.min(y0,y);z0=Math.min(z0,z);x1=Math.max(x1,x);y1=Math.max(y1,y);z1=Math.max(z1,z);
+  }
+  return {first,end,x0,y0,z0,x1,y1,z1};
+}
+export async function cradleBounds(hulls,work){
   const byGeometry=new WeakMap();
   for(const o of hulls){
     const g=o?.geometry,p=g?.attributes.position,ix=g?.index,count=ix?.count??p?.count??0;
     if(!p||count<576||count%3||byGeometry.has(g))continue;
     const pv=p.version,iv=ix?.version,blocks=[];
     for(let first=0;first<count;first+=BLOCK){
-      const end=Math.min(first+BLOCK,count);let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
-      for(let i=first;i<end;i++){
-        const k=ix?ix.getX(i):i,x=p.getX(k),y=p.getY(k),z=p.getZ(k);
-        x0=Math.min(x0,x);y0=Math.min(y0,y);z0=Math.min(z0,z);x1=Math.max(x1,x);y1=Math.max(y1,y);z1=Math.max(z1,z);
-      }
-      blocks.push({first,end,x0,y0,z0,x1,y1,z1});
-      if(first%BLOCK===0&&yieldIf)await yieldIf();
+      blocks.push(measureBlock(p,ix,first,Math.min(first+BLOCK,count)));
+      if(work?.needed())await work();
     }
     if(g.attributes.position===p&&g.index===ix&&p.version===pv&&ix?.version===iv)byGeometry.set(g,{p,ix,pv,iv,count,blocks});
   }

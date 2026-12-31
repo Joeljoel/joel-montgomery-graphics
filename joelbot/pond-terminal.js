@@ -1,9 +1,9 @@
 // Battery Pond fixed service equipment. The roof drive and the case vent
 // use the same rolled castings, seals and brushed alloy. No moving parts.
 import * as T from './vendor/three.module.min.js';
-import {sunDirection} from './lighting.js?v=0.1618.0-dev';
-import {sceneryShadows} from './scenery-shadows.js?v=0.1618.0-dev';
-import {finishShader} from './park-finishes.js?v=0.1618.0-dev';
+import {sunDirection} from './lighting.js?v=0.1619.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1619.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1619.0-dev';
 
 const teal=[0x10767e,.06,.34],marine=[0x125360,.08,.41],blue=[0x1b354c,.09,.43],
   saffron=[0xffb617,.04,.33],cream=[0xffe7b5,.03,.35],rubber=[0x182530,0,.76],

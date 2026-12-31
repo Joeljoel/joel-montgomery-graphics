@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {finishShader} from './park-finishes.js?v=0.1618.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1619.0-dev';
 
 // The same local reflection cards used by the visor. Some fallback rigs are
 // made before the renderer is ready. Never assign a scene environment.

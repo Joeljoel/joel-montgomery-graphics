@@ -20,7 +20,7 @@ export function perfRenderer(renderer){
   if(!perf.on)return;
   // Both entry points expose the same manual Start button; neither starts the benchmark on load.
   if(globalThis.joelDev?.active&&(q.has('bench')||analytics)){
-    import('./perf-bench.js?v=0.1618.0-dev&pause=1&stall=1').then(m=>m.installBench(perf)).catch(e=>{
+    import('./perf-bench.js?v=0.1619.0-dev&pause=1&stall=1').then(m=>m.installBench(perf)).catch(e=>{
       console.warn('perf bench',e);
       globalThis.joelDev.active.append('Could not load diagnostics.');
     });
