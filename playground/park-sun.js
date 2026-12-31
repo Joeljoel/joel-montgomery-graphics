@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {isFixed} from './fixed-sun.js?v=0.1525.0-dev';
-import {gateSceneryDepth,isSceneryDepth} from './scenery-shadows.js?v=0.1615.0-dev';
+import {gateSceneryDepth,isSceneryDepth} from './scenery-shadows.js?v=0.1616.0-dev';
 
 // Plane intercepts along (-10,17,6). The second coordinate points north.
 // Each column spans the entire height interval. Tiles only control updates.

@@ -2,11 +2,11 @@
 // northbound stairs and the roofed arena. Everything sits on the collision in summit-climb-wide.js. Visual only.
 import {registerRaceWall} from './works-occlusion.js?v=0.1494.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {roomImpulse} from './summit-rooftop-view.js?v=0.1615.0-dev';
-import {group,part,box,rod,bake,indexRigidModel} from './models.js?v=0.1615.0-dev';
+import {roomImpulse} from './summit-rooftop-view.js?v=0.1616.0-dev';
+import {group,part,box,rod,bake,indexRigidModel} from './models.js?v=0.1616.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
-import {entryTread,entryGuards} from './summit-entry-stone.js?v=0.1615.0-dev';
-import {finishApproach} from './park-approach-finishes.js?v=0.1615.0-dev';
+import {entryTread,entryGuards} from './summit-entry-stone.js?v=0.1616.0-dev';
+import {finishApproach} from './park-approach-finishes.js?v=0.1616.0-dev';
 import {parkPaving} from './sandstone-paving.js?v=0.655.0-dev';
 import {skylineFoliage} from './wheel-skyline.js?v=0.1004.0-dev';
 import {summitArenaDamage} from './summit-finale-arena-damage.js?v=0.1513.0-dev';

@@ -1,15 +1,15 @@
-import {mineView,haul} from './minecart-view.js?v=0.1615.0-dev&crash=1&rideHealth=1&wheelSparks=1';
+import {mineView,haul} from './minecart-view.js?v=0.1616.0-dev&crash=1&rideHealth=1&wheelSparks=1';
 import {poolLockers} from './coin-lockers.js?v=1';
 import {canyonController,canyonSet,splashPaint} from './canyon-opening.js?v=0.1537.0-dev&canyon=3&departure=1&grip=1&flourish=2';
-import {entryBeats} from './animation.js?v=0.1615.0-dev';
+import {entryBeats} from './animation.js?v=0.1616.0-dev';
 import {wheelObstructs} from './wheel-camera-cutaway.js?v=0.1278.0-dev';
-import {gateSceneryDepth} from './scenery-shadows.js?v=0.1615.0-dev';
+import {gateSceneryDepth} from './scenery-shadows.js?v=0.1616.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
 import {parkCoinPass} from './park-coin-pass.js?v=1';
 import {worksOccludedRender} from './works-occlusion.js?v=0.1494.0-dev';
 import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.1424.0-dev&mill=1';
 import {southArm,southPivot as southWall} from './pond-south.js?v=0.1513.0-dev';
-import {divideArm,dividePivot} from './pond-divide.js?v=0.1615.0-dev';
+import {divideArm,dividePivot} from './pond-divide.js?v=0.1616.0-dev';
 // The pond's south and divide stone is art without a collider, so the boom checks it as well.
 const southPivot=(a,pad,origin)=>{southWall(a,pad,origin);dividePivot(a,pad,origin)};
 const clearArm=(d,a,e,pad,candidates)=>{const t=solidArm(d,a,e,pad,candidates);return t&&Math.min(t,southArm(a,e,pad,d.origin),divideArm(a,e,pad,d.origin))};
@@ -19,37 +19,37 @@ const cameraExpandedRequested=cameraChoice!=="legacy"&&cameraChoice!=="smooth";
 const cameraSmoothRequested=cameraChoice!=="legacy";
 const cameraSmoothMode=()=>globalThis.__cameraSmoothPilot??cameraSmoothRequested;
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
-import {wonderAt} from './opening-montage.js?v=0.1615.0-dev&npc=1';
-import {bayCamera} from './chase-bay.js?v=0.1615.0-dev';
+import {wonderAt} from './opening-montage.js?v=0.1616.0-dev&npc=1';
+import {bayCamera} from './chase-bay.js?v=0.1616.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.1513.0-dev-style1161-hull1162';
-import {disturbFilm} from './slide-flow.js?v=0.1615.0-dev';
-import {rideCue,rideGrip} from './summit-ride-pose.js?v=0.1615.0-dev';
+import {disturbFilm} from './slide-flow.js?v=0.1616.0-dev';
+import {rideCue,rideGrip} from './summit-ride-pose.js?v=0.1616.0-dev';
 import {moveTrails} from './motion.js?v=0.1513.0-dev';
-import {bowlLabView} from './bowl-lab-view.js?v=0.1615.0-dev';
+import {bowlLabView} from './bowl-lab-view.js?v=0.1616.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1537.0-dev&npc=1';
-import {arrivalSet,streetInView} from './robotopia-arrival.js?v=0.1615.0-dev';
-import {finalePose,finaleStage} from './completion-view.js?v=0.1615.0-dev&departure=6';
+import {arrivalSet,streetInView} from './robotopia-arrival.js?v=0.1616.0-dev';
+import {finalePose,finaleStage} from './completion-view.js?v=0.1616.0-dev&departure=6';
 import {propulsion} from './thrust.js?v=0.1513.0-dev&departure=7';
-import {rideCourse,spinTrail} from './ride.js?v=0.1615.0-dev';
-import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.1615.0-dev';
+import {rideCourse,spinTrail} from './ride.js?v=0.1616.0-dev';
+import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.1616.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {splashSky} from './splash-sky.js?v=0.1615.0-dev';
+import {splashSky} from './splash-sky.js?v=0.1616.0-dev';
 import {createLightingTrial,lightingTrialOptions,preserveTrialColor,trialRegion} from './lighting-trial.js';
-import {parkFinishes} from './park-finishes.js?v=0.1615.0-dev';
+import {parkFinishes} from './park-finishes.js?v=0.1616.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {popStarView,posePopStar} from './pop-star-view.js?v=0.1615.0-dev';
-import {secondaryGearView,poseSecondaryGear} from './secondary-gear-view.js?v=0.1615.0-dev';
-import {playerArt} from './player-art.js?v=0.1615.0-dev&cap=1';
-import {deathView} from './death-view.js?v=0.1615.0-dev';
-import {robot,part,box,ring,rod,bake} from './models.js?v=0.1615.0-dev';
+import {popStarView,posePopStar} from './pop-star-view.js?v=0.1616.0-dev';
+import {secondaryGearView,poseSecondaryGear} from './secondary-gear-view.js?v=0.1616.0-dev';
+import {playerArt} from './player-art.js?v=0.1616.0-dev&cap=1';
+import {deathView} from './death-view.js?v=0.1616.0-dev';
+import {robot,part,box,ring,rod,bake} from './models.js?v=0.1616.0-dev';
 // Share the same immutable patrol kit loader used by the park and opening cuts.
 // Per-actor shell materials, transforms, and animation state remain private.
-import {patrol} from './models.js?v=0.1615.0-dev';
-import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1615.0-dev';
-import {bossEffects} from './boss-view.js?v=0.1615.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.1615.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.1615.0-dev';
+import {patrol} from './models.js?v=0.1616.0-dev';
+import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1616.0-dev';
+import {bossEffects} from './boss-view.js?v=0.1616.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.1616.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.1616.0-dev';
 import {clubCloseup} from './club-closeup.js?v=0.1353.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.1513.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.1513.0-dev';
@@ -469,11 +469,11 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1615.0-dev&mill=3&npc=1&canyon=3&departure=2&swim=af6c38491d90&pondDrive=2';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1616.0-dev&mill=3&npc=1&canyon=3&departure=2&swim=af6c38491d90&pondDrive=2';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
-import {landView} from './world.js?v=0.1615.0-dev';
-import {slideParkView} from './demo.js?v=0.1615.0-dev';
-import {perf,perfRenderer} from './perf-diag.js?v=0.1615.0-dev&pause=1&stall=1';
+import {landView} from './world.js?v=0.1616.0-dev';
+import {slideParkView} from './demo.js?v=0.1616.0-dev';
+import {perf,perfRenderer} from './perf-diag.js?v=0.1616.0-dev&pause=1&stall=1';
 let layoutStage=null; // ?summitlayout=wide only
 import {installWaveGPU} from './wave-gpu-safety.js?v=0.1039.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
@@ -1593,8 +1593,8 @@ export function createView(game){
     if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water,finishAsset,warmGhost);
     if(game.demo?.summitLayout?.wide&&!layoutStage){
       layoutStage={};
-      import('./summit-climb-wide-view.js?v=0.1615.0-dev').then(m=>Object.assign(layoutStage,m.summitLayoutView(scene,game.demo))).catch(e=>console.error('Summit layout view',e));
-      if(game.demo.summitAscent)import('./summit-ascent-wide-view.js?v=0.1615.0-dev').then(m=>{layoutStage.ascent=m.summitAscentView(scene,game.demo.summitAscent)}).catch(e=>console.error('Summit ascent view',e));
+      import('./summit-climb-wide-view.js?v=0.1616.0-dev').then(m=>Object.assign(layoutStage,m.summitLayoutView(scene,game.demo))).catch(e=>console.error('Summit layout view',e));
+      if(game.demo.summitAscent)import('./summit-ascent-wide-view.js?v=0.1616.0-dev').then(m=>{layoutStage.ascent=m.summitAscentView(scene,game.demo.summitAscent)}).catch(e=>console.error('Summit ascent view',e));
     }
     hubStamp?.(0);
     if(game.demo?.greybox)layoutStage?.ascent?.update(s.elapsed);
