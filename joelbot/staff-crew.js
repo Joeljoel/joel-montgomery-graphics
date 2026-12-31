@@ -1,6 +1,6 @@
 import {advanceWalk,plantSteps,reactRig,resetReactionRig} from './guest-walk.js?v=0.479.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part} from './models.js?v=0.1582.0-dev';
+import {group,part} from './models.js?v=0.1584.0-dev';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {detailed} from './crowd.js?v=0.1517.0-dev&npc=1';
 

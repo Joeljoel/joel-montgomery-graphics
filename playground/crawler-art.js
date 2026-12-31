@@ -1,7 +1,7 @@
 // Optional Filter Works chase skin. All distances are in chase-pad coordinates.
 // The station owns locomotion, warning geometry, impact and every timer.
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1582.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1584.0-dev';
 import {bossFace} from './boss-face.js?v=0.337.0-dev';
 
 const up=new T.Vector3(0,1,0);

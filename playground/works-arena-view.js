@@ -4,10 +4,10 @@
 // beyond the gate leaf. Visual language follows the gallery and the approved concept: navy corrugated
 // walls with a cream and teal band, a broad cream fighting floor in a yellow box, grated drains, a
 // barred bay beside the old transfer pipe, cooler units, planters and a high yellow-railed catwalk.
-import {crawlerGallery} from './crawler-gallery.js?v=0.1582.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1582.0-dev';
+import {crawlerGallery} from './crawler-gallery.js?v=0.1584.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1584.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,bake} from './models.js?v=0.1582.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1584.0-dev';
 
 const navy=0x22385a,navyDark=0x172a45,rib=0x2c4569,cream=0xefe3c8,teal=0x1b9fae,yellow=0xffbc20,
   black=0x1d2128,steel=0x8ea6b8,grate=0x3d4b5c,tile=0xe7d9bd,tileLine=0xcdbd9e,leaf=0x4f9a45,leaf2=0x6fbf4f,soil=0x6a4a33,
@@ -73,30 +73,7 @@ export function worksArenaView(room,live,d){
   // v0.612: planters, wall vessels and the elevated deck are one Blender kit (ArenaKit.glb, authored in room
   // space about (160,20,-20)). These plain shapes stand in until it has loaded.
   const plain=group(live);plain.name='Arena stand-ins';
-  // Catwalk on brackets along north and east, yellow rail, kick plate.
-  for(const c of A.catwalks){
-    const cxw=c.x-d.origin-d.works.site.dx,czw=c.z-d.works.site.dz,thick=c.h-(c.h-c.thickness);
-    box(plain,grate,cxw,c.h-.12,czw,c.w,.24,c.d);
-    box(plain,yellow,cxw,c.h+.06,czw,c.w+.02,.04,c.d+.02);
-  }
-  const rail=(ax,az,bx,bz)=>{
-    const l=Math.hypot(bx-ax,bz-az),alongX=Math.abs(bx-ax)>Math.abs(bz-az);
-    for(const yy of [28.15,28.75])box(plain,yellow,(ax+bx)/2,yy,(az+bz)/2,alongX?l:.08,.08,alongX?.08:l);
-    for(let u=0;u<=l;u+=1.6){
-      const px=ax+(bx-ax)*u/l,pz=az+(bz-az)*u/l;
-      box(plain,yellow,px,28.15,pz,.1,1.2,.1);
-    }
-    // Brackets back to the wall under the deck.
-    for(let u=.8;u<l;u+=3.2){
-      const px=ax+(bx-ax)*u/l,pz=az+(bz-az)*u/l;
-      if(alongX)box(plain,navyDark,px,26.95,(pz+z0)/2,.12,.12,pz-z0);
-      else box(plain,navyDark,(px+x1)/2,26.95,pz,x1-px,.12,.12);
-    }
-  };
-  // The rail stops at each launch opening.
-  const [ga,gb,gc]=A.gates||[{x:157.2},{x:163.2},{z:-16.4}],half=1.15;
-  rail(xw+.2,z0+1.8,ga.x-half,z0+1.8);rail(ga.x+half,z0+1.8,gb.x-half,z0+1.8);rail(gb.x+half,z0+1.8,x1-1.8,z0+1.8);
-  rail(x1-1.8,z0+1.8,x1-1.8,gc.z-half);rail(x1-1.8,gc.z+half,x1-1.8,zs-2.2);
+  // crawlerGallery draws the split steel in both fallback and loaded scenes.
   for(const t of A.tanks||[]){
     const tx=t.x-d.origin-d.works.site.dx,tz=t.z-d.works.site.dz,long=t.w>t.d;
     box(plain,navyDark,tx,y+.09,tz,t.w,.18,t.d);
@@ -137,6 +114,8 @@ export function worksArenaView(room,live,d){
     if(parts.some(o=>!o))return;
     root.position.set(160,y,-20);
     root.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true});
+    // The baked rails and deck are a single unbroken L in the supplied kit.
+    parts[2].visible=false;
     live.add(root);plain.visible=false;
   },'kit-addb6afb');
   // Vent grilles high on the back wall.

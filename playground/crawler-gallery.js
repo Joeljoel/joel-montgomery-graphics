@@ -1,8 +1,7 @@
-// Works-local scenery. The old deck rail becomes the back rail of the wider run.
-// The kit swaps its own stand-ins independently of everything built here.
+// Service gallery, drawn from the same slabs and quarter circle as collision.
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part,box,rod,bake} from './models.js?v=0.1582.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1584.0-dev';
 
 const ink=0x142333,blue=0x245069,paint=0x167d87,steel=0x95acb6,edge=0xffbd22,slot=0x091421;
 const pi=Math.PI,clamp=T.MathUtils.clamp;
@@ -108,25 +107,126 @@ function access(live,d,R){
     box(g,edge,x,b.h-.07,z+.61,w,.112,.036);
     for(let k=-2;k<=2;k++)box(g,ink,x,b.h+.002,z+k*.183,w-.48,.01,.044);
   }
-  const c=R.deck,mid=c.x-d.origin-d.works.site.dx;
-  box(g,blue,mid,R.y-.144,c.z-dz,c.w,.208,c.d);
-  for(let i=0;i<14;i++){
-    const x=mid-c.w/2+(i+.5)*c.w/14;
-    box(g,steel,x,R.y-.044,c.z-dz,c.w/14-.035,.088,c.d);
-    for(let j=-3;j<=3;j++)box(g,ink,x+j*.25,R.y+.002,c.z-dz,.094,.009,c.d-.56);
-    if(i%2){
-      box(g,ink,x,R.y-.23,c.z-dz,.16,.26,c.d);
-      box(g,blue,x,R.y-1.1,R.z-.72,.18,.17,4.66).rotation.x=-.34;
-    }
-  }
-  // Leave the entry and launch clear. Keep the near curb below Joelbot's feet.
-  box(g,edge,160,R.y-.07,R.front,20,.16,.07);
-  for(let i=0;i<40;i++)box(g,ink,150.3+i*.5,R.y-.07,R.front+.04,.18,.16,.02).rotation.z=.36;
   finish(g);
 }
 
+// Local +X along each run, +Z into the room. The removable cassette is
+// split into three hinged-looking strips. Even its rear guard falls away.
+function decking(room,d,R){
+  const fixed=group(room),pieces=[],width=R.far-R.lip;
+  function strip(parent,x,z,w,depth,east,loose=-1){
+    const g=group(parent,x,R.y,z);
+    if(east)g.rotation.y=-pi/2;
+    const front=depth/2,back=-front+.28,n=Math.ceil(w/1.62);
+    box(g,blue,0,-.156,0,w,.18,depth);
+    for(let i=0;i<n;i++){
+      const l=w/n,u=-w/2+l*(i+.5);
+      box(g,steel,u,-.048,0,l-.023,.092,depth-.04);
+      for(let k=0;k<7;k++)box(g,ink,u+(k-3)*l/8,-.001,0,.074,.002,depth-.62);
+      for(const v of [-1,1])box(g,blue,u+v*(l/2-.11),-.014,front-.14,.077,.028,.09);
+      if(loose<0&&i%2===0){
+        box(g,ink,u,-.27,0,.17,.26,depth);
+        box(g,blue,u,-1.04,-.19,.16,.17,depth-.3).rotation.x=-.31;
+      }
+    }
+    box(g,edge,0,-.094,front-.026,w,.176,.052);
+    const marks=Math.floor(w/.46);
+    for(let i=0;i<marks;i++)
+      box(g,ink,w*((i+.5)/marks-.5),-.099,front+.004,.19,.142,.012).rotation.z=.39;
+    // Folded toe board, bolted stanchions and a double return rail.
+    box(g,ink,0,.079,back,w,.16,.12);
+    for(const h of [.56,1.09])box(g,edge,0,h,back,w,.073,.073);
+    for(let i=0;i<=n;i++){
+      const u=(w-.18)*(i/n-.5);
+      box(g,edge,u,.54,back,.066,1.1,.066);
+      box(g,blue,u,.11,back,.145,.22,.17);
+    }
+    if(loose>=0){
+      for(const v of [-1,1])box(g,edge,v*(w/2-.061),-.012,0,.088,.024,depth-.02);
+      pieces.push({g,x,z});
+    }
+    finish(g,.55,.47);
+    return g;
+  }
+  const ox=d.origin+d.works.site.dx,oz=d.works.site.dz;
+  for(const c of d.works.arena413.catwalks){
+    const x=c.x-ox,z=c.z-oz;
+    if(c===R.span){
+      for(let i=0;i<3;i++)strip(room,x+(i-1)*width/3,z,width/3,c.d,false,i).name='Breakaway grating '+i;
+    }else{
+      const east=z>R.front;
+      strip(fixed,x,z,east?c.d:c.w,east?c.w:c.d,east);
+    }
+  }
+  // Painted edge of each surviving sill and inset road studs through the turn.
+  const trim=group(fixed);
+  for(const [x,v] of [[R.lip,-1],[R.far,1]]){
+    box(trim,edge,x+.084*v,R.y-.11,(R.front+R.back)/2,.168,.23,R.front-R.back);
+    for(let i=0;i<6;i++)box(trim,ink,x+.08*v,R.y-.085,R.front-.35-i*.83,.17,.19,.36);
+    box(trim,blue,x+.19*v,R.y-.39,R.front-.15,.38,.36,.19);
+  }
+  for(let i=0;i<=16;i++){
+    const q=R.at(R.turn-1.5+i*.6);
+    for(const side of [-1,1])
+      box(trim,side<0?paint:edge,q.x-q.tz*1.26*side,R.y+.004,q.z+q.tx*1.26*side,
+        .27,.01,.085).rotation.y=-q.h;
+  }
+  // Close the outer corner and the end of the return by the switch.
+  const back=R.back+.28,right=R.outer-.28;
+  for(const h of [.56,1.09]){
+    box(trim,edge,right,R.y+h,(back+R.front)/2,.073,.073,R.front-back);
+    box(trim,edge,(R.inner+right)/2,R.y+h,R.end-.06,right-R.inner,.073,.073);
+  }
+  for(let i=0;i<4;i++){
+    box(trim,edge,right,R.y+.54,back+(R.front-back)*i/4,.075,1.1,.075);
+    box(trim,edge,R.inner+.09+(right-R.inner-.09)*i/3,R.y+.54,R.end-.06,.075,1.1,.075);
+  }
+  finish(trim);
+  // Bent offcuts settle flat on the floor, well clear of the rear tank.
+  const scrap=group(room,(R.lip+R.far)/2,20.04,R.z+.57);
+  scrap.name='Fallen deck steel';
+  for(let i=0;i<13;i++){
+    const u=Math.sin(i*41),v=Math.cos(i*29);
+    const bar=box(scrap,[edge,steel,ink,paint][i%4],u*1.66,.026+.006*i,v*1.27,
+      .34+(i%4)*.21,.045,.08+(i%3)*.12);
+    bar.rotation.set(.09,u*2.3,.044);
+  }
+  finish(scrap);
+  const sparks=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({color:0xffc056}),22);
+  sparks.frustumCulled=false;room.add(sparks);
+  const stamp=new T.Object3D();
+  return r=>{
+    const gone=R.span.broken,t=r.debris;
+    scrap.visible=gone&&t>.78;
+    pieces.forEach(({g,x,z},i)=>{
+      g.visible=!gone||t<1.41;
+      if(!g.visible)return;
+      // The centre tears out first. Let the two tails roll and
+      // settle the grating parallel to the floor before the small bounce.
+      const age=gone?t:0,down=i===1?2:.4;
+      const fall=(Math.sqrt(down*down+42*(R.y-20.31))-down)/21;
+      const u=Math.min(age,fall),bounce=age-u,arc=Math.sin(pi*u/fall);
+      g.position.set(x+(i-1)*.83*u,R.y-down*u-10.5*u*u+Math.max(0,bounce*(3.1-10.5*bounce)),
+        z+u*(2.1+.38*i));
+      g.rotation.set((i%2?1:-1)*arc*.49,u*(1-i)*.52,(i-1)*arc*1.09);
+      g.scale.setScalar(1-ease(gone?t:0,.91,.5));
+    });
+    sparks.visible=gone&&t<.46;
+    if(sparks.visible){
+      for(let i=0;i<sparks.count;i++){
+        const a=i*2.4,l=t*(2+i%6);
+        stamp.position.set(scrap.position.x+Math.sin(a)*l,R.y+.08+(2+i%5)*t-10.5*t*t,R.z+Math.cos(a)*l);
+        stamp.rotation.set(a,t*8,a+2*t);stamp.scale.set(.05,.23*(1-t/.46),.05);
+        stamp.updateMatrix();sparks.setMatrixAt(i,stamp.matrix);
+      }
+      sparks.instanceMatrix.needsUpdate=true;
+    }
+  };
+}
+
 function button(live,R){
-  const boxGroup=group(live,R.button,R.y,R.back+.26);
+  const boxGroup=group(live,R.outer-.26,R.y,R.button);
+  boxGroup.rotation.y=-pi/2;
   boxGroup.name='Coolant access switch';
   const housing=group(boxGroup);
   shell(housing,blue,0,1.43,0,1.63,2.86,.33,.1);
@@ -209,7 +309,9 @@ function warnings(live,R,ZC){
     }
     strike.visible=!!j&&!j.struck;scar.visible=!!j?.struck&&j.t<1.62;
     if(j){
-      strike.position.set(j.x,R.y,R.z);scar.position.set(j.x,R.y+.91,R.wall+.05);
+      strike.rotation.y=scar.rotation.y=j.east?-pi/2:0;
+      strike.position.set(j.x,R.y,j.z);
+      scar.position.set(j.east?R.outer-.17:j.x,R.y+.91,j.east?j.z:R.wall+.05);
       count.scale.x=2*j.radius*(1-.95*T.MathUtils.smoothstep(j.t,0,.94));
     }
   };
@@ -219,67 +321,80 @@ export function crawlerGallery(live,d){
   const w=d.works,b=w.breach,a=w.chase.arena,R=w.arena413.route;
   const room=group(live);room.name='Crawler service gallery';
   access(room,d,R);
+  const steelwork=decking(room,d,R);
   const pressure=consoles(room,w),press=button(room,R),slide=shutter(room,a.st.end,b.finale.ZC);
   const cues=warnings(room,R,b.finale.ZC);
   return time=>{
-    pressure(time);press(a,b,time);slide(a.rail.grate);cues(a);
+    steelwork(a.rail);pressure(time);press(a,b,time);slide(a.rail.grate);cues(a);
   };
 }
 
-// Positive X is always screen right on the north run. Keep the boom
-// north of the x152 post. Orbit into this bearing before extending the
-// arm, so a rear-facing approach cannot interpolate through Joelbot.
+// Sweep the lens over a slightly longer interval than the boots. Taking
+// the same path backwards reproduces the same composition without a latch.
 const eye=new T.Vector3(),aim=new T.Vector3(),prior=new T.Quaternion();
+const up=new T.Vector3(0,1,0),turn=new T.Quaternion();
 const ease=(t,start,duration)=>T.MathUtils.smoothstep(t,start,start+duration);
 export function galleryCamera(camera,d,p,a){
   const r=a.rail;
   if(!r.blend)return;
   const w=d.works,R=w.arena413.route,ox=d.origin+w.site.dx,oz=w.site.dz;
   const t=a.state==='unlock'?a.t:0,k=ease(r.blend,0,1),c=camera.position;
-  const tall=clamp(1.12-camera.aspect,0,.7);
-  const x=p.x-ox,lead=clamp((R.button-2-x)*.32,-.55,1.42)*(1-tall);
-  const y=R.y+1.05+clamp(p.y-R.y,0,3)*.52;
-  eye.set(ox+x+lead,y+1.35,oz-22.92);
-  aim.set(ox+x+lead,y,oz+R.z);
+  const tall=clamp(1.12-camera.aspect,0,.7),s=r.path.s;
+  const approach=ease(s,R.far,5.5),station=ease(s,R.distance(R.east,R.button)-5.4,5.4);
+  const h=pi/2*ease(s,R.turn-2.65,R.south-R.turn+5.3),tx=Math.cos(h),tz=Math.sin(h);
+  // Clear the x152 post before extending into the room. Widen the
+  // short lens too. Fade the look-ahead as we reach the south return.
+  const room=ease(s,150.8,3.6),distance=6.32+6.48*room-1.35*approach-1.82*station;
+  const lead=(2.12+.66*room)*(1-.66*tall)*(1-ease(s,R.distance(R.east,R.button)-6,6));
+  const rise=clamp(p.y-R.y,-3,3);
+  aim.set(p.x+lead*tx,R.y+.38-.86*room+.38*approach+.72*station+rise*.58,p.z+lead*tz);
+  eye.set(aim.x-distance*tz,30.62+room+Math.min(.44,rise*.24),aim.z+distance*tx);
+  // Sight down the open bay during a miss. A forward lead here can put
+  // the far sill between the lens and a falling visor for several frames.
+  if(!r.on&&s>R.lip&&s<R.far){
+    const fall=ease(-rise,.15,.94);
+    eye.x+=(R.span.x-eye.x)*fall;
+    eye.y+=rise*fall;
+    aim.x+=(p.x-aim.x)*fall;
+    aim.y+=(p.y+.72-aim.y)*fall;
+  }
+  let fov=68-8*room-3.5*approach;
   if(t>0){
-    // Look exchange across the arena, cut in on the two leaves, then
-    // follow the jump and hand the original boom its exact pose back.
+    // Three authored beats between the side view and the follow boom.
     if(t>=.34&&t<1.24){
-      // In portrait, look further along their eyeline. Bisect the two
-      // bearings instead of centering the nearer, larger silhouette.
       const push=ease(t,.34,.9),boss=a.st.boss;
-      const ex=clamp(r.shotX+6.7-13*tall,154.8,169);
-      const ez=-10.05-.53*push;
-      eye.set(ox+ex,27.86-.26*push,oz+ez);
-      const left=Math.atan2(boss.z-ex,ez-w.breach.finale.ZC+boss.x);
-      const right=Math.atan2(x-ex,ez-R.z);
-      const h=(left+right)/2;
-      aim.set(eye.x+13*Math.sin(h),26,eye.z-13*Math.cos(h));
+      eye.set(ox+159.6+1.2*push,30.58,oz-29.3);
+      const left=Math.atan2(ox+boss.z-eye.x,oz+w.breach.finale.ZC-boss.x-eye.z);
+      const right=Math.atan2(p.x-eye.x,p.z-eye.z);
+      const bearing=(left+right)/2;
+      aim.set(eye.x+14*Math.sin(bearing),26,eye.z+14*Math.cos(bearing));
+      fov=47;
     }else if(t>=1.24&&t<2.13){
       const f=a.st.end;
       aim.set(ox+f.pipeZ,20.18,oz+w.breach.finale.ZC-f.pipeX);
       eye.copy(aim);eye.y+=5.82;eye.z+=3.92-.45*ease(t,1.24,.89);
+      fov=49;
     }else if(t>=2.13){
       const u=ease(t,2.21,1.17);
-      eye.set(ox+164.1+8.8*u,30.14-6.85*u,oz-16.15);
+      eye.set(ox+161.54+1.2*u,30.62-6.36*u,oz-10.86-2.1*u);
       aim.set(p.x,p.y+.76,p.z);
     }
   }
-  prior.copy(camera.quaternion);
   if(k<1){
+    // Orbit the actual incoming boom. Carry its aim offset in the same
+    // rotated frame so an opposite approach never looks through the hero.
     const dx=c.x-p.x,dz=c.z-p.z,from=Math.atan2(dx,dz),to=Math.atan2(eye.x-p.x,eye.z-p.z);
-    const h=from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
+    const delta=Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
     const length=T.MathUtils.lerp(Math.hypot(dx,dz),Math.hypot(eye.x-p.x,eye.z-p.z),k);
     const bounds=w.arena413.camera;
-    c.set(clamp(p.x+length*Math.sin(h),bounds.x0+.45,bounds.x1-.45),
-      T.MathUtils.lerp(c.y,eye.y,k),clamp(p.z+length*Math.cos(h),bounds.z0+.44,bounds.z1-.44));
+    c.set(clamp(p.x+length*Math.sin(from+delta),bounds.x0+.45,bounds.x1-.45),
+      T.MathUtils.lerp(c.y,eye.y,k),clamp(p.z+length*Math.cos(from+delta),bounds.z0+.44,bounds.z1-.44));
+    prior.copy(camera.quaternion).premultiply(turn.setFromAxisAngle(up,delta));
   }else c.copy(eye);
   camera.lookAt(aim);
-  // Only blend the small normal-camera aim offset, not a second yaw orbit.
-  if(k<1&&!t)camera.quaternion.slerp(prior,1-ease(k,0,.45));
-  if(t&&k<1)camera.quaternion.slerp(prior,1-k);
-  const fov=49+32*tall;
-  camera.fov+=(fov-camera.fov)*k;
+  if(k<1)camera.quaternion.slerp(prior,1-k);
+  const lens=Math.max(fov,2*Math.atan(.54/camera.aspect)*180/pi);
+  camera.fov+=(lens-camera.fov)*k;
   if(camera.view?.enabled)camera.view.offsetY*=1-k;
   camera.updateProjectionMatrix();
 }

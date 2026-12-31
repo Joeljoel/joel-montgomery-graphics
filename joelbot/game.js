@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1582.0-dev';
+const buildVersion='0.1584.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -1135,8 +1135,12 @@ function updateEnemies(dt){
     const angle=Math.max(0,u-straight)/radius;
     e.x=e.home.x+(e.dx||0)+sign*(Math.min(u,straight)-straight/2+radius*Math.sin(angle));
     e.z=e.home.z+(e.lane||0)-sign*radius*Math.cos(angle);
+    if(e.eastPatrol){
+      const across=e.x-e.home.x;
+      e.x=e.home.x-(e.z-e.home.z);e.z=e.home.z+across;
+    }
     e.y=e.floorAt?e.floorAt(e.x,e.z):e.home.h+(e.kind==='flyer'?1.04+.32*Math.sin(waterClock*3.6):0);
-    e.heading=Math.atan2(sign*Math.cos(angle),sign*Math.sin(angle));
+    e.heading=Math.atan2(sign*Math.cos(angle),sign*Math.sin(angle))-(e.eastPatrol?Math.PI/2:0);
     if(e.entering){
       if(e.entrance.launch(e,dt,throwerEnv))e.safeUntil=waterClock+.85;
     }else if(dt)e.travel+=Math.hypot(e.x-oldX,e.z-oldZ);
@@ -2104,7 +2108,12 @@ function spinHits(){
     launch(5.6,'rebound');finishTwist();
     return;
   }
-  if(demo?.active&&attack<spinDuration-.045){demo.spin(player);strikeLockers(1.93)}
+  if(demo?.active&&attack<spinDuration-.045){
+    // The same live contact frames as a sentry hit. Never dispatch a
+    // remote pulse, dive or armoured drill as a hand on the red switch.
+    if(!corkscrew&&demo.works?.chase?.arena?.rail.on&&useCoolantAccess(true))return;
+    demo.spin(player);strikeLockers(1.93);
+  }
   for(const e of enemies){
     if(e.escortGun?.active)e.escortGun.spin(player);
     if(!e.dead&&!e.entering&&Math.abs(player.y+.63-e.y-.46)<1.08&&Math.abs(player.x-e.x)<=1.93&&Math.abs(player.z-e.z)<=1.93&&Math.hypot(player.x-e.x,player.z-e.z)<1.93){
@@ -4206,6 +4215,8 @@ function aimPad(){
   const x=horizontal(),z=vertical();
   if(!x&&!z)return player.face;
   if(demo?.active&&demo.tutorial?.gallery(player)?.lock===1)return Math.sign(millAxis(x,z))*Math.PI/2;
+  const rail=demo?.active&&demo.works?.chase?.arena?.rail;
+  if(rail?.on)return x?Math.sign(x)*Math.PI/2-rail.path.h:player.face;
   return steeringBearing()+Math.atan2(x,z);
 }
 function boostPad(overlap){
@@ -4672,8 +4683,8 @@ document.addEventListener('pointercancel',e=>{
 // Pointer events only bracket the first and last button of a mouse chord.
 // Compatibility mouse events supply the two independent intermediate edges.
 let mouseSpinButton=0,mousePulseButton=2;
-function useCoolantAccess(){
-  if(!demo?.active||!demo.greybox||paused||!health||scout||airborne||attack||slide||hero||dazed||
+function useCoolantAccess(spinContact=false){
+  if(!demo?.active||!demo.greybox||paused||!health||scout||airborne||(attack&&!spinContact)||slide||hero||dazed||
      fitting||speaker||abilityWheel.open||flight!=='ordinary'||!demo.works.chase?.arena.use(player))return false;
   mouseSpin=running=saveJump=false;jumpBuffer=0;finishTwist();return true;
 }
@@ -6342,6 +6353,7 @@ function stepPlayer(dt){
     return;
   }
   spinHits();
+  if(works2?.state==='unlock')return; // Spin just handed control to the press.
   const entering=walkIn(dt);
   // Joelbot holds the last frame of his walk while the camera is away.
   if(demo?.opening?.montage||demo?.opening?.notice)return;
@@ -6380,8 +6392,9 @@ function stepPlayer(dt){
   const corridor=corridorView(),framingDrop=scrubFramesDrop()||nook||corridor||lane||sideView;
   if(sideView){
     const k=1-Math.exp(-dt*7);
-    angle-=Math.atan2(Math.sin(angle),Math.cos(angle))*k;
-    pitch+=(.19-pitch)*k;apronTurn=null;
+    const turn=-upper.path.h-angle;
+    angle+=Math.atan2(Math.sin(turn),Math.cos(turn))*k;
+    pitch+=(.32-pitch)*k;apronTurn=null;
   }
   if(mill)followMill(mill,dt);
   else millTurn=millHold=null;
@@ -6437,12 +6450,13 @@ function stepPlayer(dt){
   let inputX=x*c+z*s,inputZ=-x*s+z*c;
   if(sideView){
     const route=demo.works.arena413.route,local=p.x-demo.origin-demo.works.site.dx;
-    // Discard the approach stick's orbit compensation. Ease into +X
+    // Discard the approach stick's orbit compensation. Positive tangent is
     // screen right. Down at the open stair head walks back off the rail.
     if(z<.2)upper.canExit=true;
     if(upper.canExit&&upper.blend>.8&&local<route.entry+1.4&&z>.64)upper.exit=1;
     if(z<.2||local>route.entry+1.55)upper.exit=0;
-    inputX=x*smooth(upper.blend);inputZ=upper.exit?z:0;
+    const along=x*smooth(upper.blend);
+    inputX=along*upper.path.tx;inputZ=upper.exit?z:along*upper.path.tz;
   }
   if(mill){
     // Grip, dash and slide all read the same blended world direction.
@@ -6678,11 +6692,7 @@ function stepPlayer(dt){
     if(!front){if(!demo?.bruiser?.blocks(p,p.x,nz))p.z=nz}
     else if(p.vz){const normal=-Math.sign(p.vz);p.vz=0;handleFace(front,0,normal,-normal*inputZ)}
   }
-  if(sideView){
-    const r=demo.works.arena413.route,limit=demo.origin+demo.works.site.dx+r.button+.5;
-    if(p.x>limit){p.x=limit;p.vx=Math.min(0,p.vx)}
-    if(!upper.exit){p.z=startZ;p.vz=0}
-  }
+  if(sideView&&!upper.exit)demo.works.arena413.route.advance(p,startX,startZ,barrier);
   if(!airborne&&flight==='ordinary'&&demo?.greybox)demo.fountain.guide(p,dt);
   // A last-socket startle adds a short, non-inertial step without taking input.
   // Keep feet on the same floor and sweep the normal collision shell, or brace in place.

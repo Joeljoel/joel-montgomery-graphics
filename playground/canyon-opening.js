@@ -1,7 +1,7 @@
 // Canyon Passage, picture cut. All marks are seconds after the completion
 // board clears. The stage lives at the original Summit pad, +Z to the shop.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,ball,rod,bake,patrol} from './models.js?v=0.1582.0-dev';
+import {group,part,box,ball,rod,bake,patrol} from './models.js?v=0.1584.0-dev';
 import {createCanyonCowboyProps} from './canyon-cowboy-props.js';
 
 const PI=Math.PI, V=T.Vector3, lerp=T.MathUtils.lerp;

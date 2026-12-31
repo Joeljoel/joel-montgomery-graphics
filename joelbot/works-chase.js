@@ -922,7 +922,7 @@ globalThis.createWorksChase=function(d,w){
   M.arena=arena;
   const R=A.route,rail=arena.rail={};
   const resetRoute=()=>{
-    Object.assign(rail,{on:false,blend:0,exit:0,canExit:false,cool:0,hit:null,press:null,look:0,grate:B.access?1:0,air:false});
+    Object.assign(rail,{on:false,blend:0,path:R.at(R.entry),smash:null,debris:Infinity,exit:0,canExit:false,cool:0,hit:null,press:null,look:0,grate:B.access?1:0,air:false});
     arena.sweep=null;arena.pattern=arena.repeat=0;
     end2.mark=end2.bait=false;end2.lock=.98;end2.cycle=1.68;
   };
@@ -1261,16 +1261,15 @@ globalThis.createWorksChase=function(d,w){
   // The rail camera and controls share this simulation weight. A landing
   // starts it, never a jump passing the deck's height from below.
   arena.canUse=p=>rail.on&&arena.state==='rail'&&B.upper&&!B.access&&
-    !B.encounter.waiting&&Math.abs(p.y-R.y)<.045&&Math.abs(p.z-DZ-R.z)<.88&&
-    Math.abs(p.x-OX()-R.button)<1.48;
+    R.span.broken&&!B.encounter.waiting&&Math.abs(p.y-R.y)<.045&&Math.abs(p.x-OX()-R.east)<.88&&
+    Math.abs(p.z-DZ-R.button)<1.48;
   arena.use=p=>{
     if(!env||!env.health()||!env.grounded||!arena.canUse(p))return false;
     arena.state='unlock';arena.t=0;B.lock=true;
     rail.fromX=p.x-OX();rail.fromZ=p.z-DZ;rail.face=p.face;
-    rail.shotX=b2.z;
     // Give the standard palm solver a world-space contact. This pose never
     // enters the park breaker queue, which would fire the control-room switch.
-    rail.press={button:{x:OX()+R.button,y:R.y+.91,z:DZ+R.back+1.08,yaw:0},
+    rail.press={button:{x:OX()+R.outer-1.08,y:R.y+.91,z:DZ+R.button,yaw:-Math.PI/2},
       age:0,since:0,contact:.23,fired:false,live:true,lift:0,lunge:.08};
     rail.hit=null;ease2();env.capture();
     return true;
@@ -1283,7 +1282,7 @@ globalThis.createWorksChase=function(d,w){
       if(h.since>.36)rail.press=null;
     }
     const air=1.17,elapsed=clamp(t-2.21,0,air),u=elapsed/air;
-    const x=mix(rail.fromX,R.button-.28,align)-.41*turn,z=mix(rail.fromZ,R.z,align);
+    const x=mix(rail.fromX,R.east,align)-.65*turn,z=mix(rail.fromZ,R.button-.28,align)-.41*turn;
     // Move in beside the press, look down to the visor, follow the shutter.
     real.x=OX()+mix(x,R.landX,u);real.z=DZ+mix(z,R.landZ,u);
     const up=(H-R.y)/air+env.gravity*air/2;
@@ -1291,7 +1290,7 @@ globalThis.createWorksChase=function(d,w){
     real.vy=u>0&&u<1?up-env.gravity*elapsed:0;
     rail.air=u>0&&u<1;
     const q=sight();
-    const face=rail.face+wrap(2.58-rail.face)*align;
+    const face=rail.face+wrap(2.58-Math.PI/2-rail.face)*align;
     real.face=face+wrap(Math.atan2(b2.z-x,ZC2-b2.x-z)-face)*turn;
     real.face+=wrap(-Math.PI/2-real.face)*span(t,2.79,.68);
     rail.look=turn*(1-span(t,1.86,.44));
@@ -1312,61 +1311,115 @@ globalThis.createWorksChase=function(d,w){
     const yank=span(t,1.50,.29),pull=span(t,1.69,.37);
     const stick=fire*(1-yank),lift=raise*(1-pull);
     // The curled hook hangs 1.722 below the wrist. Pitch -pi/2 turns
-    // it due north. Solve it back from the actual lined wall, independent
+    // it horizontally. Solve back from the actual lined wall, independent
     // of hull yaw. Strain through the elbow while the hook stays buried.
-    const dx=ZC2-R.wall-tip+.065-b2.x,dz=j.x-b2.z;
+    const dx=ZC2-(j.east?j.z:R.wall+tip-.065)-b2.x;
+    const dz=(j.east?R.outer-.12-tip+.065:j.x)-b2.z;
     const c=Math.cos(arena.yaw),s=Math.sin(arena.yaw),arm=arms2[j.side>0?1:0];
     const flex=stick*Math.sin(34*t)*span(t,.96,.35);
     // Load in front of the catwalk lip. Keep both links above the toe
     // plate during the horizontal drive and clear it before lowering.
     const advance=4.61*(1-stick);
-    const x=c*(dx-advance)-s*dz,z=s*(dx-advance)+c*dz;
+    // Wind up to the west of the bend. Leave the moving player in
+    // silhouette until the hook crosses the marked strip.
+    const ax=dx-(j.east?0:advance),az=dz-advance*(j.east?1:j.x>R.far?.44:0);
+    const x=c*ax-s*az,z=s*ax+c*az;
     b2.mode=fire===1?'impact':'aim';b2.pulling=false;
     b2.lean=-.29*lift+.37*stick+.04*flex;b2.twist=j.side*(.19*lift-.34*stick);
     b2.heave=.36*lift-.24*stick;b2.bank=-.11*j.side*lift;
     reach2(arm,mix(3.45*j.side,x,lift),1.68+7.65*lift-.82*stick,
-      mix(2,z,lift),-Math.PI/2*lift,(Math.PI/2-arena.yaw)*lift,
+      mix(2,z,lift),-Math.PI/2*lift,wrap((j.east?0:Math.PI/2)-arena.yaw)*lift,
       .18*(1-stick),3.1+3.32*lift+.21*flex);
-    const elbowX=ZC2-(R.front+1.34)-b2.x,elbowZ=dz-j.side*1.1;
+    const elbowX=j.east?dx+j.side*1.1:ZC2-(R.front+1.34)-b2.x;
+    const elbowZ=j.east?R.inner-1.34-b2.z:dz-1.1;
     arm.ex=mix(arm.ex,c*elbowX-s*elbowZ,lift);
     arm.ez=mix(arm.ez,s*elbowX+c*elbowZ,lift);
     arm.ey+=1.98*lift;
     settle2(dt,.22);
     if(!j.struck&&t>=.94){
       j.struck=true;env.rumble?.(.53);
-      if(Math.abs(P2.z-j.x)<j.radius&&P2.y>=R.y-.12&&P2.y<R.y+1.12)
-        penv2.damage(ZC2-R.z,j.x);
+      if(Math.hypot(P2.z-j.x,real.z-DZ-j.z)<j.radius&&P2.y>=R.y-.12&&P2.y<R.y+1.12)
+        penv2.damage(ZC2-j.z,j.x);
     }
     if(t>=2.06){rail.hit=null;rail.cool=.68;ease2()}
+  }
+  // The closed jaws on both arms of Crawler.glb reach this far below
+  // the hinge. Hoist inside the room, traverse above the lip, then drive
+  // straight down. The pose and support transition share one simulation tick.
+  function breakDeck(dt){
+    const j=rail.smash;
+    // Keep the windup at real time on foot or when backing off. Sprint
+    // and dash can accelerate the stroke, never cross intact on a late kick.
+    const rate=clamp(real.vx/6.2,1,3);
+    j.t=R.span.broken?j.t+dt:Math.min(R.impact,j.t+dt*rate);
+    const t=j.t,after=Math.max(0,t-R.impact);
+    const load=span(t,0,.38),extend=span(t,.27,.29);
+    const drive=clamp((t-(R.impact-.16))/.16,0,1)**2.8;
+    const recoil=span(after,.045,.16),withdraw=span(after,.13,.25);
+    const raise=load*(1-span(after,.34,.29)),over=extend*(1-withdraw);
+    const force=drive*(1-recoil),ring=Math.sin(51*after)*Math.exp(-13*after);
+    const c=Math.cos(arena.yaw),s=Math.sin(arena.yaw);
+    // Peel out toward the far support, leaving the takeoff silhouette clear.
+    const dx=ZC2-mix(R.front+2.05,R.z,over)-b2.x;
+    const dz=(R.lip+R.far)/2+3.15*span(after,.062,.28)-b2.z;
+    const arm=arms2[j.side>0?1:0],up=R.y-H+1.72231853;
+    b2.mode=drive===1?'impact':'aim';b2.pulling=false;
+    b2.lean=-.27*raise+.61*force+.05*ring;b2.heave=.34*raise-.68*force;
+    b2.twist=j.side*(.26*raise-.52*force);b2.bank=-.15*j.side*(raise-2*force);
+    const h=mix(1.72,up+2.02*(1-force),raise);
+    reach2(arm,mix(3.45*j.side,c*dx-s*dz,raise),h,mix(2,s*dx+c*dz,raise),
+      -.54*raise*(1-over),wrap(Math.PI/2-arena.yaw)*raise,.28*(1-over),3.1+6.52*raise-1.08*force+.13*ring);
+    const ex=ZC2-R.front-1.42-b2.x,ez=dz+1.65;
+    arm.ex=mix(arm.ex,c*ex-s*ez,raise);arm.ez=mix(arm.ez,s*ex+c*ez,raise);
+    settle2(dt,.19);
+    if(!R.span.broken&&t>=R.impact){
+      R.span.broken=true;rail.debris=0;
+      env.rumble?.(.77);d.parkSave.save();
+    }
+    if(after>=.63){rail.smash=null;rail.cool=.96;ease2()}
   }
   function upperRoute(dt){
     if(arena.state==='unlock'){unlock(dt);return true}
     const x=P2.z,z=real.z-DZ;
-    const top=x>145.45&&x<173.46&&z>=R.wall-.1&&z<R.front+.16;
+    const top=x>145.45&&x<R.outer&&z>=R.wall-.1&&
+      (z<R.front+.16||x>=R.inner-.16&&z<R.end+.16);
     if(!rail.on&&!B.access&&top&&env.grounded&&Math.abs(real.y-R.y)<.045){
       rail.on=true;rail.cool=.7;rail.exit=0;rail.canExit=false;
       endSlam(1);arena.state='rail';arena.spin=0;B.startArrivals();
     }
     if(rail.on&&(!top||real.y<R.y-.15)){
-      rail.on=false;rail.hit=null;endSlam(1.55);
+      rail.on=false;rail.hit=rail.smash=null;endSlam(1.55);
     }
     rail.blend=clamp(rail.blend+dt*(rail.on?1.45:-1.9),0,1);
+    rail.debris+=dt;
     if(rail.on){
-      if(!B.upper&&x<151.5){B.upper=true;d.parkSave.save()}
+      if(!B.upper){B.upper=true;d.parkSave.save()}
+      const q=rail.path=R.at(R.distance(x,z));
       if(!rail.exit){
-        real.z+=(DZ+R.z-real.z)*(1-Math.exp(-10*dt));real.vz=0;
+        const k=1-Math.exp(-10*dt),v=real.vx*q.tx+real.vz*q.tz;
+        real.x+=(q.x-x)*k;real.z+=(q.z-z)*k;
+        real.vx=v*q.tx;real.vz=v*q.tz;
       }
       rail.cool=Math.max(0,rail.cool-dt);
-      if(rail.hit)wallPunch(dt);
+      // Reserve both lips for the jump. Commit once at the same deck seam.
+      if(!R.span.broken&&!rail.smash&&x>=R.trigger){
+        rail.smash={t:0,side:b2.z<(R.lip+R.far)/2?-1:1};
+        arena.spin=0;arena.turning=false;ease2();
+      }
+      if(rail.smash)breakDeck(dt);
+      else if(rail.hit)wallPunch(dt);
       else{
-        const q=sight();
-        crawl(dt,4.85,clamp(x,155,166.8),6.25,q);
-        if(x>150.6&&x<169.8&&!rail.exit&&!rail.cool&&
-           Math.abs(x-b2.z)<6.6&&b2.x>2.5&&Math.abs(wrap(arena.yaw-Math.PI/2))<1.38){
-          let aim=clamp(x+clamp(real.vx*.36,-2.1,2.1),150,169.3);
-          // Keep the hook off the feed riser on the back wall.
-          if(Math.abs(aim-152.6)<.84)aim=aim<152.6?151.76:153.44;
-          rail.hit={t:0,x:aim,radius:1.16,side:aim>b2.z?-1:1,struck:false};
+        const east=q.s>=R.south,look=sight();
+        const targetX=east?clamp(ZC2-z,-5.7,4.85):4.85;
+        crawl(dt,targetX,clamp(x,157.5,166.8),6.25,look);
+        const lane=east?z> -23.65&&z< -13.1:x>150.6&&x<155.3||x>165.6&&x<R.turn;
+        if(R.span.broken&&lane&&!rail.exit&&!rail.cool&&look.r<10.5&&
+           Math.abs(wrap(arena.yaw-(east?0:Math.PI/2)))<1.38){
+          let aim=east?clamp(z+real.vz*.36,-23.75,-13.3):
+            x<R.lip?clamp(x+real.vx*.36,150,155.4):clamp(x+real.vx*.36,165.6,169.15);
+          if(!east&&Math.abs(aim-152.6)<.84)aim=aim<152.6?151.76:153.44;
+          rail.hit={t:0,east,x:east?R.east:aim,z:east?aim:R.z,radius:1.16,
+            side:east?(ZC2-aim>b2.x?1:-1):aim>b2.z?-1:1,struck:false};
           arena.turning=false;arena.spin=0;ease2();
         }
       }

@@ -1,4 +1,4 @@
-import {galleryCamera} from './crawler-gallery.js?v=0.1582.0-dev';
+import {galleryCamera} from './crawler-gallery.js?v=0.1584.0-dev';
 import {loadBreakerBox} from './shared-breaker.js?v=0.1513.0-dev';
 import {outletMotion} from './transfer-current.js?v=0.1514.0-dev';
 // v0.414 Filter Works milestone 2 view: the campaign crawler (the verified chase rig through chaseEffects in
@@ -6,12 +6,12 @@ import {outletMotion} from './transfer-current.js?v=0.1514.0-dev';
 // rail-edge grating, the transfer pipe's OUT end cap, telescoping grab stages, claw scrapes and wet drips.
 // Reads works-chase.js and greybox breach state only; nothing here decides gameplay.
 import {breakerDrop,fitBreaker,breakerGauge,breakerSlice} from './control-kit.js?v=0.1513.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1582.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1584.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1582.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1584.0-dev';
 import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
 import {chaseEffects} from './chase-view.js?v=0.1513.0-dev';
-import {serviceBay,bayCamera} from './chase-bay.js?v=0.1582.0-dev';
+import {serviceBay,bayCamera} from './chase-bay.js?v=0.1584.0-dev';
 import {clearArm,lensRadius} from './camera-boom.js?v=0.1424.0-dev';
 
 // v0.415 finale camera: the demo's five-shot bay camera, solved in the arena pad frame and mapped back.
@@ -346,7 +346,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     const E=A2.st.end,px=E.pipeZ,pz=w.breach.finale.ZC-E.pipeX,cold=0xbfefff,frost=new T.MeshPhongMaterial({color:0x7fd8ff,transparent:true,opacity:.55,shininess:100,depthWrite:false});
     const main=kit.fallback=group(live);
     const r=.62;
-    const run=[[px+1.9,19.78,pz],[174.2,19.78,pz],[174.2,29,pz],[174.2,29,-12]];
+    const run=[[px+1.9,19.78,pz],[174.2,19.78,pz],[174.2,25.92,pz],[174.2,25.92,-12]];
     for(let i=0;i<run.length-1;i++){
       const [a,b]=[run[i],run[i+1]],va=new T.Vector3(...a),vb=new T.Vector3(...b),len=va.distanceTo(vb);
       const m=part(main,new T.CylinderGeometry(r,r,len,20,1,true),frost,0,0,0);

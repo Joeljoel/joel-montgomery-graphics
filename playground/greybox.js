@@ -7615,7 +7615,7 @@ function pumpGallery(d,bed){
     deploy(w.online?3:0);w.door.open=0;w.door.broken=false;w.breach.settle();
     w.resetLine();w.shot=w.fault=0;w.surge=null;w.fill=w.online?1:0;sync();
   };
-  w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online,breach:w.breach.done||undefined,frozen:w.breach.frozen||undefined,upper:w.breach.upper||undefined,access:w.breach.access||undefined});
+  w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online,breach:w.breach.done||undefined,frozen:w.breach.frozen||undefined,upper:w.breach.upper||undefined,deckBreak:w.arena413.route.span.broken||undefined,access:w.breach.access||undefined});
   w.restore=save=>{
     // Only a fresh hall starts with 1, 3 and 6 seated. A saved mask
     // describes every socket, including the ones left unplugged.
@@ -7636,6 +7636,8 @@ function pumpGallery(d,bed){
     w.breach.frozen=w.breach.done&&save?.frozen===true;
     w.breach.upper=w.breach.done&&!w.cleared&&save?.upper===true;
     w.breach.access=w.cleared||w.breach.upper&&save?.access===true;
+    // Old upper saves start on intact steel. Keep the debris after a real clear.
+    w.arena413.route.span.broken=w.breach.done&&(w.breach.upper||w.cleared)&&save?.deckBreak===true;
     w.switch.reject=0;w.release();
   };
   w.restore();
@@ -7765,15 +7767,14 @@ function worksBreach(w,d,block){
 // game.js drives the normal patrol, alert/return, pursuit, stomp, spin and pulse.
 function worksDeckCrew(w,ox,oz){
   const A=w.arena413,R=A.route;
-  A.gates=[{x:157.2},{x:163.2},{z:-16.4}];
   const entrance={crew:true,progress:()=>1};
   let staged=false,released=false,clock=0;
-  const guards=R.posts.map((x,i)=>({
-    tankCrew:true,deckCrew:true,hunts:true,entrance,slot:i,range:1.18,phase:i*1.23,dx:0,lane:0,
-    dead:true,cleared:true,defeatedAt:-Infinity,home:{x:ox+x,z:oz+R.z,h:R.y,w:5.4,d:2.36},
+  const guards=R.posts.map(({x,z,east},i)=>({
+    tankCrew:true,deckCrew:true,hunts:true,entrance,slot:i,eastPatrol:east,range:1.18,phase:i*1.23,dx:0,lane:0,
+    dead:true,cleared:true,defeatedAt:-Infinity,home:{x:ox+x,z:oz+z,h:R.y,w:east?2.36:5.2,d:east?5.2:2.36},
     onDefeat(){this.cleared=true}
   }));
-  return {guards,gates:A.gates,get staged(){return staged},get released(){return released},get age(){return clock},
+  return {guards,get staged(){return staged},get released(){return released},get age(){return clock},
     get waiting(){return guards.reduce((n,e)=>n+Number(!e.dead),0)},
     snapshot(){return {released,cleared:guards.map(e=>!!e.cleared)}},
     restore(state,complete=false){
@@ -7863,14 +7864,45 @@ function worksArena(w,d,block){
   A.planters=[[147.6,-30.9,3.2,2],[173.4,-30.4,2.4,3],[173.4,-12.2,2.4,3.4]].map(([x,z,wd,dp])=>part(block(x,z,wd,dp,21.05,'arenaPlanter',A.floor)));
   // Paired coolant vessels against the north and east walls. The middle of the room stays open.
   A.tanks=[[160,-31.7,9.4,1.06],[174.6,-26.2,1.06,4.2]].map(([x,z,wd,dp])=>part(block(x,z,wd,dp,22.1,'arenaTank',A.floor)));
-  // Upper maintenance catwalk on brackets (north and east), well above the floor.
-  A.catwalks=[part(block((x0+x1)/2,z0+.9,x1-x0,1.8,27.6,'arenaCatwalk',27.35)),
-    part(block(x1-.9,(z0-8)/2-.9,1.8,-8-z0-1.8,27.6,'arenaCatwalk',27.35))];
-  // Extend in front of the kit's existing north handrail. All dimensions in
-  // room space. The west stair avoids the tear, truss, coolers and planters.
-  const R=A.route={entry:147.65,z:-29.05,y:27.6,front:-27.4,back:-30.53,wall:z0+.12,
-    button:172,landX:170.6,landZ:-18.65,posts:[154,159,164,168.7],steps:[]};
-  R.deck=part(block((x0+x1-1.8)/2,(R.front+R.back)/2,x1-x0-1.8,R.front-R.back,R.y,'arenaCatwalk',27.35));
+  // Split the entire north assembly, including the former narrow back strip.
+  // The east strip keeps its outer edge. Its former handrail is now the path.
+  const R=A.route={entry:147.65,z:-29.05,y:27.6,front:-26.95,back:z0,wall:z0+.12,
+    east:x1-1.8,inner:171,outer:x1,end:-9.56,button:-10.65,landX:167.55,landZ:-17.45,
+    lip:160.6,far:163.15,trigger:154,impact:.74,steps:[]};
+  R.posts=[{x:151.9,z:R.z},{x:167.65,z:R.z},
+    {x:R.east,z:-21.25,east:true},{x:R.east,z:-15.7,east:true}];
+  A.catwalks=[];
+  function steel(left,right,near,far){
+    const c=part(block((left+right)/2,(near+far)/2,right-left,far-near,R.y,'arenaCatwalk',R.y-.25));
+    c.noClimb=true; // No automatic pull-up on the far lip of a missed jump.
+    A.catwalks.push(c);return c;
+  }
+  R.deck=steel(x0,R.lip,z0,R.front);
+  R.span=steel(R.lip,R.far,z0,R.front);
+  steel(R.far,x1,z0,R.front);
+  steel(R.inner,x1,R.front,R.end);
+  // Arc length in metres, equal to local X until the curve. One tangent
+  // for controls, momentum, camera and return trips in either direction.
+  const radius=4.2,cx=R.east-radius,cz=R.z+radius;
+  R.turn=cx;R.south=cx+radius*Math.PI/2;
+  R.distance=(x,z)=>x<=cx?x:z>=cz?R.south+z-cz:cx+radius*Math.atan2(x-cx,cz-z);
+  R.at=s=>{
+    const h=Math.max(0,Math.min(Math.PI/2,(s-cx)/radius)),tx=Math.cos(h),tz=Math.sin(h);
+    return {s,h,tx,tz,x:s<=cx?s:cx+radius*tz,z:s>=R.south?cz+s-R.south:cz-radius*tx};
+  };
+  const stop=R.distance(R.east,R.end-.51);
+  R.advance=(p,sx,sz,barrier)=>{
+    const q=R.at(R.distance(sx-ox,sz-oz));
+    const step=(p.x-sx)*q.tx+(p.z-sz)*q.tz;
+    const next=R.at(Math.min(stop,q.s+step));
+    // Transport the displacement admitted by both axis sweeps. Keep any
+    // remaining stair-entry offset until the simulation eases it out.
+    const x=sx+next.x-q.x,z=sz+next.z-q.z;
+    if(barrier(x,z)){p.x=sx;p.z=sz;p.vx=p.vz=0;return}
+    p.x=x;p.z=z;
+    const v=q.s+step>stop?0:p.vx*q.tx+p.vz*q.tz;
+    p.vx=next.tx*v;p.vz=next.tz*v;
+  };
   const tread=1.22;
   for(let i=0;i<7;i++){
     const z=R.front+(6.5-i)*tread,h=A.floor+(R.y-A.floor)*(i+1)/8;
