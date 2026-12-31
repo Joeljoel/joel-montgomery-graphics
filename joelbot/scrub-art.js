@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1586.0-dev';
-import {group,box} from './models.js?v=0.1586.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1587.0-dev';
+import {group,box} from './models.js?v=0.1587.0-dev';
 import {soapTrail} from './soap-trail.js?v=bruiser-soap-1';
 
 const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);

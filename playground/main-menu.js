@@ -149,7 +149,7 @@
   function preloadScores(){
     const run=async()=>{
       if(!idle())return;
-      const cat=await fetchWarm(new URL('catalog.txt?v=canyon-intro-2&sting=1&ride=1482',warmBase));
+      const cat=await fetchWarm(new URL('catalog.txt?v=canyon-intro-2&sting=1&ride=1482&minecart=1',warmBase));
       if(!cat||!active)return;
       let tracks;try{tracks=JSON.parse(new TextDecoder().decode(cat.bytes)).tracks}catch{return}
       const region={entry:['tutorial','tutorial-combat'],hub:['hub-main','hub-combat'],palm:['palm','palm-combat'],meadow:['palm','palm-combat'],outlet:['pond','pond-combat'],terrace:['pond','pond-combat'],overlook:['palm','palm-combat'],works:['filter','filter-combat'],coolant:['filter','crawler'],canopy:['canopy','canopy-combat'],bank:['summit','summit-combat'],canyon:['canyon-ride-the-long-canyon']};

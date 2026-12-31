@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
-import {endingView} from './canyon-crash-view.js?v=0.1586.0-dev';
+import {endingView} from './canyon-crash-view.js?v=0.1587.0-dev';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1586.0-dev&crash=1&art=2&works=1';
+import {sector,sectorSize,entrance,wagon,atmosphere} from './minecart-geometry.js?v=0.1587.0-dev&crash=1&art=2&works=1';
 import {shift} from './minecart-shift.js?works=1';
 
 // Shared surfaces for every mine batch. Rock detail comes from the approved

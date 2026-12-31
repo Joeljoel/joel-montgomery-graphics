@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1586.0-dev';
+const buildVersion='0.1587.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -3516,7 +3516,7 @@ function press(key,fromTouch=false,e){
   if(globalThis.joelTitle?.active||globalThis.joelTitle?.settling)return trace?.gate('title');
   if(demo?.mine?.run?.crash){
     if(key==='Space'&&!paused&&!document.hidden&&health&&globalThis.CanyonCrash.skip(demo.mine.run)){
-      globalThis.joelAudio?.minecartStop?.();
+      globalThis.joelAudio?.minecartStop?.(.15);
     }
     return trace?.gate('mine crash');
   }
@@ -6089,7 +6089,7 @@ function mineStep(dt,m){
     const arrived=globalThis.CanyonCrash.tick(m,dt);
     audio?.minecartTick?.(m.run);
     if(arrived){
-      audio?.minecartStop?.();
+      audio?.minecartStop?.(0);
       clearTouches();padStop();mineHandoff(m.spawn);
       demo.canyon.resetLocation();
       demo.parkSave.station(true);
@@ -6113,10 +6113,11 @@ function mineStep(dt,m){
   // A mismatched route that never grants the clear approach must not
   // strand controls in "done" or grant a station without its wake.
   if(signal==='arrived'){
-    audio?.minecartStop?.();
+    audio?.minecartStop?.(.8);
     mineHandoff({x:demo.origin-84,y:m.cart.y,z:56,face:Math.PI/2});
     m.reset();demo.canyon.locate(player);
   }else if(!signal&&health&&globalThis.CanyonCrash.begin(m,globalThis.CanyonRail)){
+    audio?.minecartScore?.(false,m.run);
     clearTouches();padStop();mineHandoff({});protection=0;
   }
 }
