@@ -1,7 +1,7 @@
 import {turbineJet} from './turbine-jet.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {rideExhaust} from './summit-ride-pose.js?v=0.1626.0-dev';
-import {group,part} from './models.js?v=0.1626.0-dev';
+import {rideExhaust} from './summit-ride-pose.js?v=0.1627.0-dev';
+import {group,part} from './models.js?v=0.1627.0-dev';
 
 function flame(){
   // Rounded ignition cap, narrow neck, then a tapered stream with a blue tip.

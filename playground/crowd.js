@@ -20,13 +20,13 @@ function uploadStaticGuestPrefix(a,count){
 import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.1368.0-dev';
 import {bowHats,wearsBowHat} from './bow-hat.js?v=0.1513.0-dev';
 import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.1513.0-dev-style1161-hull1162';
-import {guestShadows} from './guest-shadows.js?v=0.1626.0-dev';
+import {guestShadows} from './guest-shadows.js?v=0.1627.0-dev';
 import {guestMaterial,guestSlot} from './guest-art.js?v=0.1513.0-dev-style1161-hull1162';
 import {advanceWalk,plantSteps,reactRig,resetReactionRig,reactionLean,reactionRootY} from './guest-walk.js?v=0.479.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part} from './models.js?v=0.1626.0-dev';
+import {group,part} from './models.js?v=0.1627.0-dev';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.1517.0-dev&npc=1';
 
@@ -37,6 +37,10 @@ import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.1517.0-dev&n
 //    the whole crowd), frustum-culled per instance and updated less often at long range.
 // Zone gating: Filter Works staff draw from inside the works and its west approach, or above the roof.
 // Hub people hide while the camera is inside the works below its walls. Extra far entries let the older plaza guests and staff share the far tier.
+// Cafe diners use an already folded rig. The adult GLB hull bottom is .052
+// above its root and the distant posed hull bottom is .050.
+const CAFE_SEAT_CONTACT=.05;
+
 // Full rigs remain animated farther out. Keep the outer population and long-range cadence fixed.
 export const NEAR=42,FAR=100;
 const compact=globalThis.matchMedia?.('(max-width: 720px), (pointer: coarse)');
@@ -148,6 +152,8 @@ function posedMaterial(gear=false,clothes=false){
       .replace('#include <beginnormal_vertex>',`
         #include <beginnormal_vertex>
         float kid=step(.5,guestPose.x), seat=abs(guestPose.y);
+        // Negative adult marker keeps the pre-folded cafe legs at their authored hip height.
+        float cafe=1.-step(-.5,guestPose.x);
         // The ordinary stride is always in [-1,1]; reserve >=3 for a
         // reaction brace, so both slim tiers still share just two draws.
         // Below -2 is the sprint gait. From 6 up, fold arms over the
@@ -155,7 +161,7 @@ function posedMaterial(gear=false,clothes=false){
         bool fleeing=guestPose.z < -2., shielding=guestPose.z >= 6.;
         float hit=step(2.,guestPose.z), brace=max(0.,guestPose.z-(shielding ? 6. : 3.));
         float gait=fleeing ? guestPose.z+4. : guestPose.z;
-        float angle=abs(region)==2. ? -1.42*seat+mix(sign(region)*(fleeing ? .69 : .46)*gait*(1.-seat),-.60*guestPose.w,hit) : (1.-hit)*guestPose.w;
+        float angle=abs(region)==2. ? -mix(1.42,1.5707963,cafe)*seat+mix(sign(region)*(fleeing ? .69 : .46)*gait*(1.-seat),-.60*guestPose.w,hit) : (1.-hit)*guestPose.w;
         if(fleeing&&abs(region)==3.)angle=-sign(region)*gait*1.16-.32;
         if(shielding&&abs(region)==3.)angle=-2.25*brace;
         float c=cos(angle),a=sin(angle);
@@ -177,7 +183,7 @@ function posedMaterial(gear=false,clothes=false){
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         if(abs(region)==2.){
-          transformed.yz=mat2(c,a,-a,c)*vec2(position.y-.37,position.z)+vec2(.37-.27*seat,.07*seat);
+          transformed.yz=mat2(c,a,-a,c)*vec2(position.y-.37,position.z)+vec2(.37-mix(.27,.25,cafe)*seat,.07*seat);
         }else if(region==1.||region==4.||region==5.||region==6.){
           transformed.xz=mat2(c,-a,a,c)*position.xz;
           transformed.y=.96-.066*kid-.307*seat+(position.y-.96)*(1.+.075*kid);
@@ -522,6 +528,8 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       }
       if(x?.bowHat&&dist<FAR+PRE_MARGIN)hats.request();
       if(x&&dist<46)raftGuest?.(x.a,q,x.kid);
+      const cafeSeat=q.restSeat&&x?.a.courtActivity==='dine';
+      const seatContact=cafeSeat?CAFE_SEAT_CONTACT:.34;
       const gait=x?.a.gait;
       // Snapshot the pre-build seed. Only visible rigs need the original
       // glance/bob calculation; rig creation must not change its first pose.
@@ -664,7 +672,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
           }
           if(q.restSeat){
             const seatRest=q.rest;
-            b.root.position.y=seatRest*(q.seatH-.34);
+            b.root.position.y=seatRest*(q.seatH-seatContact);
             b.body.rotation.x=.10*Math.sin(Math.PI*seatRest);b.body.rotation.z=0;
             for(const leg of b.legs){leg.rotation.x=-1.14*seatRest;leg.position.z=.031*seatRest;leg.position.y=.37-.036*seatRest}
           }
@@ -830,7 +838,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         // Retain the junior's wider head-to-height ratio in the two shared batches.
         const junior=x?x.kid:f.extra.kid;
         if(junior)size.set(.915,scale.y*.83,.875);
-        M.compose(P.set(q.x,q.y+(rigReaction?reactionRootY(q.react):bob+(q.skip||0)+loungeBob+.105*fold)+seatRest*(q.seatH-.34||0),q.z),Q,junior?size:scale);hold.fresh=true;hold.matrixRev=(hold.matrixRev||0)+1;
+        M.compose(P.set(q.x,q.y+(rigReaction?reactionRootY(q.react):bob+(q.skip||0)+loungeBob+.105*fold)+seatRest*(q.seatH-seatContact||0),q.z),Q,junior?size:scale);hold.fresh=true;hold.matrixRev=(hold.matrixRev||0)+1;
       }
       const stride=x?.planted&&x.cycle!==undefined?x.weight*(q.flee?Math.cos:Math.sin)(2*Math.PI*x.cycle):
         q.v?Math.sin(q.s*Math.PI*1.25)*q.v:
@@ -839,7 +847,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       const glance=!reaction&&x&&zone!=='palm'?(q.look||0)+(q.v?.12:.42)*Math.sin((time+gazeSeed)*.45*(gait?.look??1)+(gait?.phase??0)):0;
       const beat=reaction?3+reaction.brace:guard?6+guard:panic&&q.flee?stride-4:stride;
       const turnOrTuck=reaction?q.react.crouch:panic?2.67*fold:x&&zone!=='palm'?glance:f.extra?.role?(q.look||0):0;
-      pose.setXYZW(k,(x?x.kid:f.extra.kid)?(x?.wardrobe?.[0]?1:2):0,lounge>.58?-seat:seat,beat,turnOrTuck);
+      pose.setXYZW(k,(x?x.kid:f.extra.kid)?(x?.wardrobe?.[0]?1:2):cafeSeat?-1:0,lounge>.58?-seat:seat,beat,turnOrTuck);
       if(changedSlot(bodySlots,bodyRevs,k,M,hold.matrixRev)){accentMesh.setMatrixAt(k,M);darkMesh.setMatrixAt(k,M);bodyChanged=true}accentMesh.setColorAt(k,slotColor[i]);
       if(gear&&(f.dress||f.clip)){
         // The same accepted far slot: no detailed duplicates or offscreen uploads.

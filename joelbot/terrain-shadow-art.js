@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import {sunDirection} from './lighting.js';
-import {sceneryShadows} from './scenery-shadows.js?v=0.1626.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1627.0-dev';
 
-import * as lod from './frontage-lod.js?v=0.1626.0-dev';
+import * as lod from './frontage-lod.js?v=0.1627.0-dev';
 
 // Bake once per settled surface, before spatial partition. Keep shared
 // vertices identical even where a triangle spans multiple terrain cells.

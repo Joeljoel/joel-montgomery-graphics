@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {uploadGuestPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {worksOccludedRender} from './works-occlusion.js?v=0.1626.0-dev';
+import {worksOccludedRender} from './works-occlusion.js?v=0.1627.0-dev';
 
 // Supersets of the eye regions in worksOccludedRender (v0.1494). Keep
 // individual meshes throughout, even if an angle, height or lens test

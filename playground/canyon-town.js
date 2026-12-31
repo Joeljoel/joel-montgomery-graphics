@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,bake} from './models.js?v=0.1626.0-dev';
+import {group,box,rod,bake} from './models.js?v=0.1627.0-dev';
 
 import {lightingTrialOptions} from './lighting-trial.js';
-import {parkAsset} from './park-assets.js?v=0.1626.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1627.0-dev';
 
 import {dressShop,dressStock,surfaceID} from './canyon-finishes.js';
 // The boardwalk owns the shared cedar finish for the three new frames.

@@ -1,5 +1,5 @@
 import {copyDiagnostic} from './perf-copy.js?v=0.855.0-dev';
-import {perf as childPerf} from './perf-diag.js?v=0.1626.0-dev&pause=1&stall=1';
+import {perf as childPerf} from './perf-diag.js?v=0.1627.0-dev&pause=1&stall=1';
 
 const sets=[
   ['Default',Object.freeze({head:0,torso:0,feet:0})],
