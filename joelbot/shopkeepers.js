@@ -2,7 +2,7 @@ import {loadShopkeepers} from './shared-shopkeepers.js?v=0.1513.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import * as T from './vendor/three.module.min.js';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
-import {parkAsset} from './park-assets.js?v=0.1598.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1604.0-dev';
 import {wardrobeParts} from './npc-wardrobe.js?v=0.1368.0-dev';
 
 function uncovered(g,inside){
@@ -139,6 +139,11 @@ export function shopkeepers(parent,d){
     parkAsset('Bellabot',kit=>{bella=kit},'bellaflare-1010');
     loadShopkeepers(install);
   }
+  function prepareCap(b){
+    if(capRequested)return;
+    capRequested=true;
+    parkAsset('RivetCap',asset=>b.head.add(asset),'terrace-1');
+  }
   // A restored plaza can show the pair on its first camera cut.
   if(shop.open||shop.reveal!=null)preparePair();
   const frustum=new T.Frustum(),projection=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),1.9);
@@ -157,18 +162,20 @@ export function shopkeepers(parent,d){
       const root=b.root;
       const upper=m===shop.terrace.keeper;
       const distance=upper?Math.hypot(camera.position.x-d.origin-m.x,camera.position.z-m.z,camera.position.y-20):range;
-      if(upper&&!capRequested&&distance<43){
-        capRequested=true;
-        parkAsset('RivetCap',asset=>b.head.add(asset),'terrace-1');
-      }
       mark.visible=false;
       root.visible=false;
-      if(!m.shown()||upper&&distance>=43)continue;
+      if(!m.shown()){
+        // The Works clear precedes power-on and Rivet's first reveal.
+        if(upper&&d.works?.cleared)prepareCap(b);
+        continue;
+      }
       const q=m.pose(s.time);
       bounds.center.set(d.origin+q.x,q.y+.75,q.z);
-      // The pair is visible down the open plaza. Cull its pose work with
-      // the real lens while retaining the original local shadow range.
-      if(!upper&&distance>=17&&!frustum.intersectsSphere(bounds))continue;
+      // Both the plaza and the upper promenade have long sightlines.
+      const visible=distance<17||frustum.intersectsSphere(bounds);
+      // Restores may skip the clear. Prepare on approach or a direct cut.
+      if(upper&&(distance<67||visible))prepareCap(b);
+      if(!visible)continue;
       root.visible=true;
       b.cast(distance<17);
       const dx=p.x-d.origin-q.x,dz=p.z-q.z;

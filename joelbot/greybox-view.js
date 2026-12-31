@@ -1,4 +1,4 @@
-import {finishShader} from './park-finishes.js?v=0.1598.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1604.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import {waveTerrainCover} from './wave-terrain-cover.js?v=0.1196.0-dev';
 import {loadBreakerBox} from './shared-breaker.js?v=0.1513.0-dev';
@@ -15,25 +15,25 @@ import {concessionPaving,concessionPot} from './hub-concession-tile.js?v=0.1325.
 import {hubSalvage,picnicPair} from './hub-salvage.js?v=0.1517.0-dev&npc=1';
 import {arcadeView} from './hub-arcade.js?v=0.1517.0-dev&npc=1';
 import {plantedBanks} from './garden-kit.js?v=0.1513.0-dev';
-import {shopkeepers} from './shopkeepers.js?v=0.1598.0-dev&npc=1';
+import {shopkeepers} from './shopkeepers.js?v=0.1604.0-dev&npc=1';
 import {storeDoors} from './store-doors.js?v=0.1513.0-dev';
 import {dressSwimShop} from './swim-shop-art.js?v=0.1522.0-dev';
-import {terraceSockets} from './hub-sockets.js?v=0.1598.0-dev';
-import {marketCorbel,terraceFinish} from './hub-corbel.js?v=0.1598.0-dev';
-import {courtTimber,timberFinish} from './hub-timber.js?v=0.1598.0-dev';
-import {ladderFinish} from './hub-waterline.js?v=0.1598.0-dev';
+import {terraceSockets} from './hub-sockets.js?v=0.1604.0-dev';
+import {marketCorbel,terraceFinish} from './hub-corbel.js?v=0.1604.0-dev';
+import {courtTimber,timberFinish} from './hub-timber.js?v=0.1604.0-dev';
+import {ladderFinish} from './hub-waterline.js?v=0.1604.0-dev';
 import {hubSplashView} from './hub-splash-view.js?v=0.1513.0-dev';
 import {foodSplashView} from './food-splash-view.js?v=0.1513.0-dev';
 import {palmTerraceVendors} from './palm-terrace-vendors.js?v=0.1513.0-dev';
 import {restParasol} from './canopy-rest-parasol.js?v=0.1315.0-dev';
 import {sceneryShadows} from './scenery-shadows.js?v=0.1191.0-dev';
-import {reedwaterCrownShadows,plazaStoneShadows} from './terrain-shadow-art.js?v=0.1598.0-dev';
-import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1598.0-dev';
+import {reedwaterCrownShadows,plazaStoneShadows} from './terrain-shadow-art.js?v=0.1604.0-dev';
+import {replaceRainRock,trimDivideAtTutorialGate} from './divide-rain-art.js?v=0.1604.0-dev';
 import {authoredSandstone} from './splash-stone-masks.js?v=0.482.0-dev';
 import {shellBakeSteps} from './shell-bake-steps.js?v=0.1513.0-dev';
 import {ROCK,rockPart,stoneSkin,bakeStone as bake,divideRainFace} from './splash-sandstone.js?v=0.1513.0-dev';
-import {waveGuards} from './park-approach-finishes.js?v=0.1598.0-dev';
-import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.1598.0-dev';
+import {waveGuards} from './park-approach-finishes.js?v=0.1604.0-dev';
+import {canopyBoardwalks} from './canopy-boardwalk.js?v=0.1604.0-dev';
 import {waveFall} from './wave-fall.js?v=0.1486.0-dev';
 import {canopyWaterSteps} from './canopy-water.js?v=0.1513.0-dev';
 import {launchShoe,palmShutters,launchBays} from './palm-launch.js?v=0.1513.0-dev';
@@ -46,24 +46,24 @@ import {raftWakes} from './raft-wakes.js?v=0.436.0-dev';
 import {wheelPlanters} from './wheel-planters.js?v=0.1513.0-dev';
 import {wheelWestRock} from './wheel-west-rock.js?v=0.1513.0-dev';
 import {wheelRearRock} from './wheel-rear-rock.js?v=0.1513.0-dev';
-import {westTerrace} from './west-terrace.js?v=0.1598.0-dev';
+import {westTerrace} from './west-terrace.js?v=0.1604.0-dev';
 import {openingCast} from './guest-art.js?v=0.1513.0-dev-style1161-hull1162';
-import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1598.0-dev';
+import {palmFlow,pressureJets,summitRunoff} from './slide-flow.js?v=0.1604.0-dev';
 import {cabinetArt,breakerDrop,fitBreaker,breakerGauge,breakerSlice} from './control-kit.js?v=0.1513.0-dev';
 import {pressureKit} from './pressure-kit.js?v=0.1513.0-dev';
 import {waterOutlet} from './water-burst.js?v=0.1171.0-dev';
 import {gapOutletPipes,openOutletRock,outletCrown,outletFaces,recessOutletCore} from './gap-outlet-collar.js?v=0.1517.0-dev';
 import {gapOutletWater} from './gap-outlet-water.js?v=0.1532.0-dev';
-import {worksPitView} from './works-pit-view.js?v=0.1598.0-dev';
+import {worksPitView} from './works-pit-view.js?v=0.1604.0-dev';
 import {worksUpperWallSteps} from './works-upper-wall.js?v=0.1508.0-dev';
 import {transferCurrent} from './transfer-current.js?v=0.1514.0-dev';
-import {worksVentilation} from './works-ventilation.js?v=0.1598.0-dev';
-import {worksArenaView} from './works-arena-view.js?v=0.1598.0-dev&vent=1';
-import {worksChaseView} from './works-chase-view.js?v=0.1598.0-dev';
-import {dressSummit} from './summit-footings.js?v=0.1598.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1598.0-dev';
+import {worksVentilation} from './works-ventilation.js?v=0.1604.0-dev';
+import {worksArenaView} from './works-arena-view.js?v=0.1604.0-dev&vent=1';
+import {worksChaseView} from './works-chase-view.js?v=0.1604.0-dev';
+import {dressSummit} from './summit-footings.js?v=0.1604.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1604.0-dev';
 import {palmNook} from './palm-nook.js?v=0.1513.0-dev';
-import {palmGardenBuild} from './palm-garden.js?v=0.1598.0-dev';
+import {palmGardenBuild} from './palm-garden.js?v=0.1604.0-dev';
 import {palmPlanter} from './palm-planter.js?v=0.1513.0-dev';
 import {palmLawnSteps,raftKerb} from './palm-lawn.js?v=0.1489.0-dev';
 import {loadPalmGateway} from './palm-gateway.js?v=0.1513.0-dev';
@@ -73,12 +73,12 @@ import {summitModelSteps,bowlJets,laceInlet} from './orange-bowl.js?v=0.1513.0-d
 import {ridgeRock} from './canopy-ridge-rock.js?v=0.1513.0-dev';
 import {archRock} from './canopy-arch-rock.js?v=0.1513.0-dev';
 import {canopyPortal} from './canopy-portal.js?v=0.1513.0-dev';
-import {canopyRimSteps,rimSection} from './canopy-rim.js?v=0.1598.0-dev';
+import {canopyRimSteps,rimSection} from './canopy-rim.js?v=0.1604.0-dev';
 import {turnRock} from './canopy-turn-rock.js?v=0.1513.0-dev';
 import {terraceRock} from './canopy-south-rock.js?v=0.1513.0-dev';
-import {canyonFloor,socket as mineSocket} from './canyon-ridge.js?v=0.1598.0-dev';
+import {canyonFloor,socket as mineSocket} from './canyon-ridge.js?v=0.1604.0-dev';
 import {canyonScenery} from './canyon-opening.js?v=0.1537.0-dev&canyon=4&departure=1';
-import {canyonTown} from './canyon-town.js?v=0.1598.0-dev';
+import {canyonTown} from './canyon-town.js?v=0.1604.0-dev';
 import {canyonGallery} from './canyon-gallery-view.js?v=1';
 import {preserveTrialColor} from './lighting-trial.js';
 import {pondVault} from './pond-vault.js?v=0.670.0-dev';
@@ -88,7 +88,7 @@ import {bendIsles,bendPlanting,pondGrowth,isleGrass,roundReeds,roundGateReeds} f
 import {wheelSkyline} from './wheel-skyline.js?v=0.1004.0-dev';
 import {ridgeFlowers} from './ridge-flowers.js?v=0.1038.0-dev';
 import {rimPlant} from './rim-plant.js?v=0.1513.0-dev';
-import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.1598.0-dev';
+import {gapBanks,BANK_CUT} from './gap-banks.js?v=0.1604.0-dev';
 import {sipsRock} from './sips-rock.js?v=0.1513.0-dev';
 import {fitSipsCounter} from './sips-counter.js?v=0.1442.0-dev';
 import {sipsFoliage,flumeFoliage} from './sips-foliage.js?v=0.1513.0-dev';
@@ -100,13 +100,13 @@ import {palmHorizon} from './palm-horizon.js?v=0.1513.0-dev';
 import {beachStone} from './beach-stone.js?v=0.1513.0-dev';
 import {trailStone} from './trail-stone.js?v=0.1513.0-dev';
 import {canopyDepth} from './canopy-depth.js?v=0.1513.0-dev';
-import {openingMontage} from './opening-montage.js?v=0.1598.0-dev&npc=1';
+import {openingMontage} from './opening-montage.js?v=0.1604.0-dev&npc=1';
 import {refuge,shutdown,masks,doorMark,chaseMark,chaseKinds,fountainActorMark,openingCableIds,openingDisconnectAt} from './opening-cuts.js?v=0.1537.0-dev&npc=1';
-import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt,safetyBand} from './palm-feed.js?v=0.1598.0-dev';
+import {guestRings,fitSwimRing,palmRaft,palmStationView,returnBelt,safetyBand} from './palm-feed.js?v=0.1604.0-dev';
 import {canopyBrick} from './canopy-brick.js?v=0.152.0-dev';
 import {dryCanopy} from './dry-canopy.js?v=0.1513.0-dev';
 import {gapPontoonView} from './summit-upper-view.js?v=0.1513.0-dev';
-import {crossingFinish,pondCoping,runoutFinish} from './palm-waterfront.js?v=0.1598.0-dev';
+import {crossingFinish,pondCoping,runoutFinish} from './palm-waterfront.js?v=0.1604.0-dev';
 import {raftPanels,INSET} from './raft-panels.js?v=0.1494.0-dev';
 import {RAFT_TREE,pavedBox,bankCore,raftTreeBed} from './raft-tree-bed.js?v=0.1513.0-dev';
 import {staffGateRock} from './staff-gate-rock.js?v=0.1513.0-dev';
@@ -117,7 +117,7 @@ import {palmDeck,palmDeckBed} from './palm-deck.js?v=0.1513.0-dev';
 import {canopyGarden} from './canopy-garden.js?v=0.1513.0-dev';
 import {plazaEdging} from './canopy-edge.js?v=0.1513.0-dev';
 import {hubFlumeRock} from './hub-flume-rock.js?v=0.1513.0-dev';
-import {canyonGateRock,canyonGateShoulders,fitCanyonBerm} from './canyon-gate-rock.js?v=0.1598.0-dev';
+import {canyonGateRock,canyonGateShoulders,fitCanyonBerm} from './canyon-gate-rock.js?v=0.1604.0-dev';
 import {splashFollow} from './splash-follow.js?v=0.1465.0-dev';
 import {gateBlades} from './splash-planting.js?v=0.1461.0-dev';
 import {canopyUnderstory} from './canopy-understory.js?v=0.1513.0-dev';
@@ -136,28 +136,28 @@ import {pondNose} from './pond-nose.js?v=0.1513.0-dev';
 import {leafIvy} from './pond-ivy.js?v=0.1029.0-dev';
 import {waveIvy} from './wave-ivy.js?v=0.1045.0-dev';
 import {foodCourtReturn} from './food-court-return.js?v=0.1377.0-dev';
-import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1598.0-dev';
+import {indexStaticStone,indexStaticStoneBatch,compactClippedStone,indexSettledShell,trimSettledTerrace,compactSettledDivide,indexSmallFixed,compactSettledTerrain} from './exact-static-index.js?v=0.1604.0-dev';
 import {indexRaftHull} from './exact-raft-hull.js?v=0.925.0-dev';
-import {tutorialGateView} from './tutorial-gate-view.js?v=0.1598.0-dev';
+import {tutorialGateView} from './tutorial-gate-view.js?v=0.1604.0-dev';
 import {ticketForecourt,forecourtPaving} from './ticket-forecourt.js?v=0.1513.0-dev';
 import {bowlShell} from './tutorial-bowl-view.js?v=0.1441.0-dev';
-import {trainingMill} from './tutorial-mill-view.js?mill=2&v=0.1598.0-dev';
-import {tutorialYardArt} from './tutorial-yard-art.js?v=0.1598.0-dev';
+import {trainingMill} from './tutorial-mill-view.js?mill=2&v=0.1604.0-dev';
+import {tutorialYardArt} from './tutorial-yard-art.js?v=0.1604.0-dev';
 import {villageGuests} from './tutorial-village-guests.js?v=0.1517.0-dev&npc=1';
 import {pressCasing,crusherDressing,crusherBushings} from './works-press-casing.js?v=0.1513.0-dev';
-import {intakeHousing} from './works-intake-housing.js?v=0.1598.0-dev';
+import {intakeHousing} from './works-intake-housing.js?v=0.1604.0-dev';
 import {paintTutorialSign} from './tutorial-signs.js?v=0.1438.0-dev&mill=1';
-import {palmRidgeSteps} from './palm-ridge.js?v=0.1598.0-dev';
+import {palmRidgeSteps} from './palm-ridge.js?v=0.1604.0-dev';
 import {palmWestBank} from './palm-west-bank.js?v=0.1513.0-dev';
 import {guest,plazaGuests} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {staffCrew} from './staff-crew.js?v=0.1517.0-dev&npc=1';
-import {crowdView,viewCamera} from './crowd.js?v=0.1598.0-dev&npc=1';
+import {crowdView,viewCamera} from './crowd.js?v=0.1604.0-dev&npc=1';
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.1598.0-dev';
-import {group,part,box,rod,ring,ball,tube,paint,indexRigidModel} from './models.js?v=0.1598.0-dev';
-import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1598.0-dev';
-import {palm,sunWheelFrame} from './world.js?v=0.1598.0-dev';
-import {sunWheelCars} from './wheel-cars.js?v=0.1598.0-dev';
+import {patrol} from './models.js?v=0.1604.0-dev';
+import {group,part,box,rod,ring,ball,tube,paint,indexRigidModel} from './models.js?v=0.1604.0-dev';
+import {flumeSteps,flumeFilmProfile,supplyView,rocker} from './demo.js?v=0.1604.0-dev';
+import {palm,sunWheelFrame} from './world.js?v=0.1604.0-dev';
+import {sunWheelCars} from './wheel-cars.js?v=0.1604.0-dev';
 
 
 
@@ -8581,7 +8581,24 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     waveShown.fall=B.fall.some(([o,sp])=>mayShow(camera,o,sp));
     return waveShown;
   }
-  yield;let pendingWave=null,pendingApproach=null;
+  yield;let pendingWave=null,pendingApproach=null,pendingVisitors=false;
+  function onTutorialRoute(p){
+    // The canyon also reaches this latitude, west of the bowl.
+    return d.tutorial&&p.z>=d.tutorial.gate.back&&p.x>=d.origin-d.tutorial.bowl.back;
+  }
+  function presentVisitors(s,eye){
+    const enabled=!globalThis.__benchOff?.crowd;
+    if(enabled){
+      guests(s.time,eye);crew(s.time,eye);
+      // The lower bays are backed. From a jump on the upper seats the
+      // lens can look through the open arcade over the village roofs.
+      const over=onTutorialRoute(player)&&eye.position.y>=d.tutorial.bowl.upper.sill;
+      villageCast(s.time,eye,!s.admission&&!d.opening?.playing&&(s.free||player.z>125||over));
+    }
+    wakes.begin(s,eye);
+    if(enabled)crowd(s.time,eye,s.hideSlides,wakes.guest,s.canyonCut);
+    montage.wakes(wakes.guest);
+  }
   function presentApproach(s,camera){
     if(!live.visible)return;
     millView?.(s,camera,player);
@@ -8590,6 +8607,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   }
   yield;const draw=(s,camera,defer=false)=>{
     pendingWave=pendingApproach=null;
+    pendingVisitors=false;
     const off=globalThis.__benchOff;
     cast.sync(!!(d.active&&d.opening?.playing));
     arcadeRoot.visible=alarmSpill.visible=g.visible=live.visible=supply.visible=!!d.active;
@@ -8629,11 +8647,10 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     const wetDeck=staged||(cut?.deck!=null?cut.deck<1.32:d.slide.ready());
     gates(wetDeck,cut,staged);
     {const eye=viewCamera(camera,s.free);canopyView(eye.position,s.free?null:player);westGrove.forest.update(eye.position);under.update(eye.position);lagoonFurniture(eye.position);
-      if(!off?.crowd){
-        guests(s.time,eye);crew(s.time,eye);
-        villageCast(s.time,eye,!s.admission&&!d.opening?.playing&&(s.free||player.z>125));
-      }
-      wakes.begin(s,eye);if(!off?.crowd)crowd(s.time,eye,s.hideSlides,wakes.guest,s.canyonCut);montage.wakes(wakes.guest)}
+      // Both tiers share one packing pass. Delay it only on the tutorial
+      // route, where the final framing can put the arcade in shot.
+      pendingVisitors=defer&&!s.admission&&!d.opening?.playing&&onTutorialRoute(s.free||player);
+      if(!pendingVisitors)presentVisitors(s,eye)}
     splashPadView(s,camera,player);
     gateView?.(s.elapsed);tram(s.time);spillTick(s.time);galleryView?.(s.time,player);
     const level=d.water.surface;
@@ -8673,7 +8690,7 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
     }else{
       if(!off?.wave)waveView?.(waveTime,waveCut,
         age||cut||s.free||globalThis.__waveGate===false?null:waveShow(camera));
-      wakes.draw();
+      if(!pendingVisitors)wakes.draw();
     }
     {
       const t=s?.time||0,F=fountainView;
@@ -8812,6 +8829,11 @@ function* buildGreyboxView(scene,d,player,waterSurface,finishAsset,warmGhost){
   shell.palmTowerParts=()=>palmTowerParts.every(o=>o?.parent?.parent===scene)?palmTowerParts:null;
   yield;shell.finishApproach=camera=>{
     const s=pendingApproach;pendingApproach=null;if(s)presentApproach(s,camera);
+    if(s&&pendingVisitors){
+      pendingVisitors=false;
+      presentVisitors(s,camera);
+      if(!pendingWave)wakes.draw();
+    }
   };
   yield;shell.finishWave=camera=>{
     const p=pendingWave;pendingWave=null;if(!p)return;

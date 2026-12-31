@@ -1,5 +1,5 @@
-import {cliffGarden} from './cliff-garden.js?v=0.1598.0-dev';
-import {indexStaticStone} from './exact-static-index.js?v=0.1598.0-dev';
+import {cliffGarden} from './cliff-garden.js?v=0.1604.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1604.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 // Local Palm River scenery. Sweep each rock face as one sectioned surface.
 // Coordinates are local to the park; the ledges have no collision of their own.
@@ -8,7 +8,7 @@ import {palmShoulder,shoulderRecess} from './palm-shoulder.js?v=0.951.0-palmterr
 import {staffRock} from './staff-rock.js?v=0.909.0-staffrock1';
 import * as T from './vendor/three.module.min.js';
 
-import {parkAsset} from './park-assets.js?v=0.1598.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1604.0-dev';
 
 // Synchronous callers retain the same ordered result. The async park builder
 // can resume each bounded section without publishing an incomplete park.
