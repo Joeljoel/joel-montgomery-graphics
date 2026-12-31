@@ -1,8 +1,9 @@
 // The Shootin' Gallery booth. One static mesh, six mechanical targets and one
 // batch of bulbs. canyon-gallery.js owns every position, hit and timer.
 import * as T from './vendor/three.module.min.js';
-import {parkAsset} from './park-assets.js?v=0.1558.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1593.0-dev';
 
+import {dressShop} from './canyon-finishes.js';
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
 // Hinged plates drop, bounce once and stay down. The disc turns its star to
 // the front, the wheel spins out and the hat hops. raise runs them back up.
@@ -67,8 +68,9 @@ export function canyonGallery(live,d){
       o.rotation.order='YXZ';parts.set(t.id,o);
     }
     asset.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true});
+    dressShop(T,asset,'Gallery');
     root.add(asset);live.add(root);mounted=true;
-  },'137fa2c6eacd').then(()=>{
+  },'92af429fb1c9').then(()=>{
     // As for the town: no art, no invisible walls and nothing to shoot at.
     for(const b of G.solids)b.broken=!mounted;
     G.ready=mounted;

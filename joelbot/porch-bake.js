@@ -12,8 +12,8 @@ export async function applyPorch(asset){
   const mesh=asset.getObjectByProperty('type','Mesh');
   if(mesh?.material.name!=='Cedar')return;
   const {geometry,material}=mesh;
-  if(geometry.hasAttribute('porchPixel')||geometry.index?.count!==115647||
-     checksum(geometry.attributes.position.array)!==-1148263234||
+  if(geometry.hasAttribute('porchPixel')||geometry.index?.count!==131151||
+     checksum(geometry.attributes.position.array)!==-519214056||
      material.onBeforeCompile!==T.Material.prototype.onBeforeCompile)return;
   const {data}=await import('./porch-data.js?v=2ac6284bc4b1');
   const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));

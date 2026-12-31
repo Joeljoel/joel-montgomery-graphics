@@ -1,9 +1,10 @@
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,bake} from './models.js?v=0.1592.0-dev';
+import {group,box,rod,bake} from './models.js?v=0.1593.0-dev';
 
 import {lightingTrialOptions} from './lighting-trial.js';
-import {parkAsset} from './park-assets.js?v=0.1592.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1593.0-dev';
 
+import {dressShop} from './canyon-finishes.js';
 // The boardwalk owns the shared cedar finish for the three new frames.
 // Authored pivot at the hotel sill. live already carries the greybox X origin.
 export function canyonTown(live,d){
@@ -20,12 +21,17 @@ export function canyonTown(live,d){
       }
       o.receiveShadow=o.castShadow=true;
     });
+    // Detached frames retain the stock Cedar graph, including all source aliases.
+    const cedar=asset.getObjectByProperty('type','Mesh');
+    cedar.material=cedar.material.clone();
+    const dress=()=>dressShop(T,asset,'Boardwalk');
     live.add(asset);mounted=true;
     // Bind after the detached joinery has inherited the original material.
     if(lightingTrialOptions?.porch)import('./porch-bake.js')
       .then(({applyPorch})=>applyPorch(asset))
-      .catch(error=>console.warn('Keeping unbaked boardwalk',error));
-  },'8f4c1549b3b4').then(()=>{
+      .catch(error=>console.warn('Keeping unbaked boardwalk',error)).finally(dress);
+    else dress();
+  },'b040eaad0062').then(()=>{
     // parkAsset resolves even on fetch/decode failure. Keep the v1545
     // dirt fan playable in that case, with no invisible shop walls.
     for(const b of solids)b.broken=!mounted;
@@ -35,7 +41,7 @@ export function canyonTown(live,d){
 // Authored storefront and upper storey in the stand's own frame. Bandanas,
 // toys, hats and both hinge groups stay live. Check everything first: a missing
 // or misfitting file leaves the complete procedural shop and loft in place.
-const SOUVENIRS_REVISION='278d684111df';
+const SOUVENIRS_REVISION='818fc9f2978c';
 function souvenirFront(live){
   const stand=live.getObjectByName('Canyon souvenirs'),loft=live.getObjectByName('Souvenirs loft');
   const fixed=stand?.getObjectByName('Souvenirs fixed shell');
@@ -63,6 +69,7 @@ function souvenirFront(live){
          Math.max(s*box.min.x,s*box.max.x)>2.05)throw Error('Souvenirs leaf pivot or sweep fit');
     }
     asset.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true});
+    dressShop(T,asset,'Souvenirs');
     // Commit in one step. Shared materials may already belong to the town.
     const retire=o=>{o.removeFromParent();o.traverse(m=>{if(m.isMesh)m.geometry.dispose()})};
     for(const [i,hinge] of hinges.entries()){

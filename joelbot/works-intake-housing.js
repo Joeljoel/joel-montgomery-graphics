@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {part,box} from './models.js?v=0.1592.0-dev';
+import {part,box} from './models.js?v=0.1593.0-dev';
 
 // Sheet-metal casing for the six pressure modules on the Filter Works deck.
 // It fills the same 5 x 6 footprint and 20..24 height as each module's collider

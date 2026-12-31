@@ -1,6 +1,7 @@
 // Canyon Passage | souvenir counter. Y up, faces +Z. One library per sequence.
 // Instances own transforms only. Remove them before calling library.dispose().
-export function createCanyonCowboyProps(THREE) {
+import {dressStock,surfaceID} from './canyon-finishes.js';
+export function createCanyonCowboyProps(THREE,shop=false) {
   const T=THREE, cache=new Map(), materials=new Map(), pi=Math.PI;
   const gold=0xffb321, cream=0xffedbc, tan=0xe9a65a, leather=0x793723;
   const cyan=0x00cde6, navy=0x123765, orange=0xff6412, cherry=0xf52649;
@@ -42,18 +43,23 @@ export function createCanyonCowboyProps(THREE) {
     if(!cache.has(key)){
       const root=new T.Group(),batches=new Map();
       root.name=key;
-      function add(g,color,x=0,y=0,z=0,rx=0,ry=0,rz=0,finish='vinyl'){
-        if(!batches.has(finish))batches.set(finish,{p:[],n:[],c:[],idx:[]});
-        const {p,n,c,idx}=batches.get(finish),offset=p.length/3;
+      function add(g,color,x=0,y=0,z=0,rx=0,ry=0,rz=0,finish='vinyl',surface=finish){
+        if(!batches.has(finish))batches.set(finish,{p:[],n:[],c:[],idx:[],ids:[]});
+        const {p,n,c,idx,ids}=batches.get(finish),offset=p.length/3;
         g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x,y,z);
         const col=new T.Color(color);
+        if(shop){
+          const id=surfaceID(surface);
+          for(let i=0;i<g.attributes.position.count;i++)ids.push(id);
+        }
         p.push(...g.attributes.position.array);n.push(...g.attributes.normal.array);
         for(let i=0;i<g.attributes.position.count;i++)c.push(col.r,col.g,col.b);
         for(let i=0;i<(g.index?.count??g.attributes.position.count);i++)idx.push(offset+(g.index?g.index.getX(i):i));
         g.dispose();
       }
       function bead(color,x,y,z,w,h=w,d=w,rz=0){
-        add(new T.SphereGeometry(1,12,8).scale(w,h,d),color,x,y,z,0,0,rz);
+        add(new T.SphereGeometry(1,12,8).scale(w,h,d),color,x,y,z,0,0,rz,'vinyl',
+          name==='Trail scarf'?'cloth':name==='Mesa hat'?(color===gold?'brass':color===leather?'leather':'enamel'):'vinyl');
       }
       function star(x,y,z,r,ry=0){
         const path=new T.Shape();
@@ -65,7 +71,7 @@ export function createCanyonCowboyProps(THREE) {
         add(new T.ExtrudeGeometry(path,{depth:r*.08,bevelThickness:r*.06,bevelSize:r*.065,bevelSegments:3}),gold,x,y,z,0,ry,0,'brass');
       }
       build(add,bead,star,colors[style]);
-      for(const [finish,{p,n,c,idx}] of batches){
+      for(const [finish,{p,n,c,idx,ids}] of batches){
         const g=new T.BufferGeometry();
         for(const [k,a] of [['position',p],['normal',n],['color',c]])g.setAttribute(k,new T.Float32BufferAttribute(a,3));
         g.setIndex(idx);
@@ -74,6 +80,12 @@ export function createCanyonCowboyProps(THREE) {
           metalness:finish==='brass'?.52:0,side:finish==='cloth'?T.DoubleSide:T.FrontSide
         }));
         const m=new T.Mesh(g,materials.get(finish));
+        if(shop){
+          // Cache per finish, so all styles share one shader hook.
+          if(!m.material.userData.stock){
+            dressStock(T,g,m.material,ids);m.material.userData.stock=true;
+          }else g.setAttribute('canyonID',new T.BufferAttribute(new Uint8Array(ids),1));
+        }
         m.name=name+' '+finish;m.castShadow=m.receiveShadow=true;root.add(m);
       }
       cache.set(key,root);
@@ -88,7 +100,7 @@ export function createCanyonCowboyProps(THREE) {
         const t=Math.max(0,(r-.36)/.39);
         return [r*s,y+t*t*(.196*s**6-.046*c**4),r*c*.807];
       }
-      const shell=(profile,col,warp)=>add(turned(profile,warp,64),col,0,0,0,0,0,0,'felt');
+      const shell=(profile,col,warp)=>add(turned(profile,warp,64),col,0,0,0,0,0,0,'felt',col===accent?'cloth':col===tan?'felt':'leather');
       shell([[0,0],[.37,0],[.48,0],[.58,0],[.67,0],[.73,0],[.75,.012],[.75,.032],[.73,.046],[.67,.046],[.58,.046],[.48,.046],[0,.046]],tan,brim);
       shell([[.741,.002],[.754,.008],[.758,.021],[.754,.035],[.741,.044]],0xb46332,brim);
       // Twin ridges pinch toward the nose of the crown.
@@ -192,10 +204,10 @@ export function createCanyonCowboyProps(THREE) {
   function display(style='lagoon'){
     const g=new T.Group(),t=toy(style);
     const stand=make('Counter plinth','sunset',add=>{
-      const oval=(rows,col)=>add(turned(rows).scale(.62,1,1),col,0,0,.095);
+      const oval=(rows,col)=>add(turned(rows).scale(.62,1,1),col,0,0,.095,0,0,0,'vinyl',col===gold?'brass':'enamel');
       oval([[0,0],[.234,0],[.245,.008],[.245,.023],[.23,.033],[0,.033]],navy);
       oval([[.245,.011],[.247,.013],[.247,.019],[.245,.021]],gold);
-      add(turned([[.045,.032],[.045,.043],[.031,.055],[.027,.183],[.044,.194],[.044,.21],[0,.21]],null,24),gold,0,0,.15);
+      add(turned([[.045,.032],[.045,.043],[.031,.055],[.027,.183],[.044,.194],[.044,.21],[0,.21]],null,24),gold,0,0,.15,0,0,0,'vinyl','brass');
     });
     g.name='Counter sample';t.position.y=.169;g.add(t,stand);return g;
   }

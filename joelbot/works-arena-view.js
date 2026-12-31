@@ -4,10 +4,10 @@
 // beyond the gate leaf. Visual language follows the gallery and the approved concept: navy corrugated
 // walls with a cream and teal band, a broad cream fighting floor in a yellow box, grated drains, a
 // barred bay beside the old transfer pipe, cooler units, planters and a high yellow-railed catwalk.
-import {crawlerGallery} from './crawler-gallery.js?v=0.1592.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1592.0-dev';
+import {crawlerGallery} from './crawler-gallery.js?v=0.1593.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1593.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,bake} from './models.js?v=0.1592.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1593.0-dev';
 
 const navy=0x22385a,navyDark=0x172a45,rib=0x2c4569,cream=0xefe3c8,teal=0x1b9fae,yellow=0xffbc20,
   black=0x1d2128,steel=0x8ea6b8,grate=0x3d4b5c,tile=0xe7d9bd,tileLine=0xcdbd9e,leaf=0x4f9a45,leaf2=0x6fbf4f,soil=0x6a4a33,

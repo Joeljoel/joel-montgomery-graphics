@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {patrol} from './models.js?v=0.1592.0-dev';
+import {patrol} from './models.js?v=0.1593.0-dev';
 
 // The Canyon Basic has one armoured hull and two articulated tread pods.
 // Keep their shared art out of the streamed vegetation and wagon disposal.

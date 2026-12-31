@@ -1,7 +1,7 @@
 // Canyon Passage, picture cut. All marks are seconds after the completion
 // board clears. The stage lives at the original Summit pad, +Z to the shop.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,ball,rod,bake,patrol} from './models.js?v=0.1592.0-dev';
+import {group,part,box,ball,rod,bake,patrol} from './models.js?v=0.1593.0-dev';
 import {createCanyonCowboyProps} from './canyon-cowboy-props.js';
 
 const PI=Math.PI, V=T.Vector3, lerp=T.MathUtils.lerp;
@@ -48,7 +48,7 @@ function souvenirStand(live,d){
   stand.name='Canyon souvenirs';stand.rotation.y=PI+yaw;
   // The park owns these samples for its lifetime. No patrol or wrist rig
   // shares geometry or materials with the shop when the cut is torn down.
-  const kit=createCanyonCowboyProps(T);
+  const kit=createCanyonCowboyProps(T,true);
   const walnut=0x602c28,oak=0xb05d35,honey=0xe1944b,cream=0xffe5a4,blue=0x147c81,
     gold=0xffb428,red=0xcb4132,ink=0x2d1a29;
   const board=(...a)=>box(trim,...a);

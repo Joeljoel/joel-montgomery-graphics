@@ -2,7 +2,7 @@
 // Scenery only. It hangs below the rollers, between the existing rails, and joins the caller's rack
 // batch, so it adds no draw call and no shadow caster.
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1592.0-dev';
+import {part} from './models.js?v=0.1593.0-dev';
 
 const cube=new T.BoxGeometry(),bolt=new T.CylinderGeometry(.036,.036,.045,6);
 // A cropped corner plate: square to the rail (x=0), clipped where the braces leave it.
