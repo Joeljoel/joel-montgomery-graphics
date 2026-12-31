@@ -1,3 +1,4 @@
+import {prepareStoreDoors} from './store-doors.js?v=0.1618.0-dev';
 import {copyDiagnostic} from './perf-copy.js?v=0.855.0-dev';
 // v0.426 recordable phone benchmark. Opt-in only: ?perf&bench (loaded by perf-diag.js). One Start button, a fixed
 // ~80 s route of section shortcuts, fixed-pose holds under the normal fixed-step game loop and water clock (no Photo
@@ -215,6 +216,113 @@ function parkShadows(scene,R){
     ...(park?{reason:park.reason,passes:park.passes,calls:park.calls,triangles:park.triangles,resets:park.resets}:{})};
 }
 
+// Only observe normal draws of this shortcut. The existing settle counts
+// towards the deadline. A timer can expire the wait, never certify a draw.
+function hubReadiness(stop,R,scene,map,limit,startup){
+  const start=now(),trace=settlingTrace(start),slow=[],quietMs=1000,minDraws=4;
+  const requested=params.get('shadows')??'regular';
+  const expected=requested==='baked'||requested==='pilot'?requested:
+    params.get('shadow')==='off'?'off':'regular';
+  let anchor,last,event=globalThis.__assetTrace?.events.at(-1),since,stable=0,resets=0;
+  let first,measuring=false,failure;
+  const status=()=>{
+    const a=globalThis.__assetTrace,p=globalThis.joelParkAssets;
+    return {park_shadows:parkShadows(scene(),R),assets_pending:a?.pending??null,
+      park_pending:p?.pending??null,done:p?.done??null,failures:a?.failures.length??null,
+      building:!!globalThis.__parkBuildGate,hidden:document.hidden,paused,map_changed:R.shadowMap!==map};
+  };
+  const initial=status();
+  // A movement jump can expose these doors mid-window. Start the single
+  // real request inside the calm stop's budget, without moving the camera.
+  const doors=startup?prepareStoreDoors(greybox):null;
+  const prerequisite=startup?{asset:'StoreDoors',before:doors?.before??'unavailable',
+    installed:false,observed_ms:null,work:[]}:null;
+  let armed;
+
+  function observe(draw){
+    const t=now(),s=status(),p=s.park_shadows,events=globalThis.__assetTrace?.events;
+    const tail=events?.at(-1);
+    // The source trace rolls over at 600 entries. Retain a few expensive
+    // installs during this settle even when the final diagnostic loses them.
+    if(!measuring&&tail!==event&&events){
+      for(let i=events.length-1;i>=0&&events[i]!==event;i--){
+        const e=events[i];
+        if(e.end<start)break;
+        if(prerequisite&&e.name==='StoreDoors'&&prerequisite.work.length<3)
+          prerequisite.work.push({phase:e.phase,ms:r1(e.ms),ended_ms:r1(e.end-start)});
+        if(e.phase==='install'&&(slow.length<10||e.ms>slow.at(-1).ms)){
+          slow.push(e);slow.sort((a,b)=>b.ms-a.ms);slow.length=Math.min(10,slow.length);
+        }
+      }
+    }
+    if(prerequisite&&!prerequisite.installed&&doors?.installed){
+      prerequisite.installed=true;prerequisite.observed_ms=r1(t-start);
+    }
+    const ok=(!startup||doors?.installed)&&scene()&&!s.hidden&&!s.paused&&!s.building&&!s.map_changed&&s.assets_pending===0&&
+      s.park_pending===0&&s.failures===0&&Number.isInteger(s.done)&&p.mode===expected&&
+      (expected!=='baked'||p.ready===0xffff&&p.reason==='ready'&&p.casters===489&&p.passes>0&&p.calls>0&&p.triangles>0)&&
+      (expected!=='regular'||p.reason===undefined);
+    // Catch an entire install between draws even if both counters returned
+    // to zero. A long suspension cannot count towards the quiet interval.
+    const changed=anchor&&(event!==tail||s.done!==anchor.done||p.passes!==anchor.park_shadows.passes||
+      p.resets!==anchor.park_shadows.resets||p.casters!==anchor.park_shadows.casters||!measuring&&t-last>1500);
+    if(!ok||changed){
+      if(anchor)resets++;
+      anchor=null;stable=0;
+      if(measuring)failure??={reason:'readiness lost during measurement',stop,at_ms:r1(t-start),...s};
+    }
+    event=tail;
+    if(draw&&!measuring){
+      first??=s;
+      if(ok){
+        if(!anchor){anchor=s;since=t}
+        last=t;stable++;
+      }
+    }
+    return s;
+  }
+  return {
+    draw(t,frame,render){
+      if(!measuring)trace.draw(t,frame,render,false);
+      observe(true);
+    },
+    async settle(show){
+      for(;;){
+        const final=observe(false),elapsed=now()-start;
+        const stable_ms=stable?last-since:0;
+        const reason=final.map_changed?'shadow renderer replaced':final.failures>0?'asset load failed':
+          startup&&!doors?'StoreDoors unavailable':elapsed>=limit?'readiness timeout':null;
+        if(reason||elapsed>=(SETTLE+GAP)*1000&&stable>=minDraws&&stable_ms>=quietMs){
+          if(reason)failure={reason,stop,at_ms:r1(elapsed),...final};
+          measuring=!reason;armed=now();
+          if(prerequisite){
+            const order=['parse-sync','fetch+decode','install'];
+            prerequisite.work.sort((a,b)=>a.ended_ms-b.ended_ms||order.indexOf(a.phase)-order.indexOf(b.phase));
+          }
+          return {stop,elapsed_ms:r1(elapsed),limit_ms:limit,ready:measuring,quiet_ms:quietMs,min_draws:minDraws,
+            stable_ms:r1(stable_ms),stable_draws:stable,resets,initial,...(startup?{prerequisite}:{}),first_draw:first??null,final,
+            install_slowest:slow.map(e=>({asset:e.name,ms:r1(e.ms),ended_ms:r1(e.end-start)})),
+            ...trace.report(f=>f)};
+        }
+        show(final,Math.ceil((limit-elapsed)/1000));
+        await wait(Math.min(.25,(limit-elapsed)/1000));
+      }
+    },
+    check(window){
+      observe(false);
+      if(failure&&window){
+        // Retain the rejected interval separately. Never fold it into a
+        // successful comparison or retry with advanced clocks and RNG.
+        const events=(globalThis.__assetTrace?.events??[]).filter(e=>e.end>=armed).slice(-12);
+        failure.rejected_window={elapsed_ms:r1(now()-armed),frames:window.gap.length,
+          peak_gap_ms:r1(window.gap.reduce((m,v)=>Math.max(m,v),0)),hitches:window.hitches.slice(),
+          asset_work:events.map(e=>({asset:e.name,phase:e.phase,ms:r1(e.ms),ended_ms:r1(e.end-armed)}))};
+      }
+      return failure;
+    }
+  };
+}
+
 // One accumulator per measured Hub window. 13 update boundaries plus
 // two pairs inside one render. Reuse draw/render clocks for both totals.
 function hubProbe(){
@@ -325,7 +433,9 @@ async function run(perf,R,mode,selector){
   const hitchDetail=mode==='galleryhitch',order=mode==='galleryorder'||mode==='galleryorderidle'||hitchDetail,combat=mode==='hubcombat',pilotOnly=mode==='shadows',railOnly=mode==='rail',sweepOnly=mode==='static'||railOnly||combat||order,moving=mode==='movement',waveOnly=mode==='wave',coverOnly=mode==='wavecover',fullOnly=mode==='wavefull',diagnosticShadow=pilotOnly||sweepOnly||moving||waveOnly||coverOnly||fullOnly;
   const STOPS=order?(mode==='galleryorderidle'?galleryIdleStops:galleryOrderStops):combat?combatStops:railOnly?railStops:pilotOnly?shadowStops:sweepOnly?sweepStops:moving?movementStops:waveOnly?waveStops:coverOnly?coverStops:fullOnly?fullStops:subsystemStops;
   const measureHub=combat&&params.get('dev')==='1'&&params.has('perf')&&params.has('bench');
-  let hub=null;
+  let hub=null,gate=null,failure;
+  const settles=[];
+  if(combat)delete globalThis.__benchResults;
   const reportParkShadows=mode==='static'||combat;
   const installStallProbe=hitchDetail?(await import('./stall-probe.js?v=0.1438.0-dev')).installStallProbe:null;
   perf.benchActive=true;
@@ -334,7 +444,7 @@ async function run(perf,R,mode,selector){
   const saveBefore=JSON.stringify(Object.entries(localStorage).sort());
   // Frame accumulators (one game frame between our rAF callbacks).
   let acc={sim:0,render:0,calls:0,tris:0},win=null,hide=null,scene=null,lastCam=null;
-  const step0=globalThis.step,draw0=view.draw,render0=R.render,shadow0=R.shadowMap.render;
+  const step0=globalThis.step,draw0=view.draw,render0=R.render,shadowMap=R.shadowMap,shadow0=shadowMap.render;
   let pilot=null,scriptStep=0,combatMove=false;
   const combatTimes={},combatRestore=[];
   const wrapCombat=(o,k,label)=>{if(typeof o?.[k]!=='function')return;const f=o[k];o[k]=function(...args){const t=now();try{return f.apply(this,args)}finally{if(win){const row=combatTimes[label]??={n:0,total:0,max:0};const elapsed=now()-t;row.n++;row.total+=elapsed;row.max=Math.max(row.max,elapsed)}}};combatRestore.push([o,k,f])};
@@ -362,6 +472,7 @@ async function run(perf,R,mode,selector){
   // One sample per game frame: the game draws once per requestAnimationFrame, so draw-to-draw is the frame pacing.
   let lastDraw=0,lastFrame=null,settling=null;
   view.draw=s=>{
+    if(gate)scene=null; // Require this draw to submit a scene.
     const t=now();stallProbe?.begin();
     if(hub){
       hub.begin(t);
@@ -391,6 +502,7 @@ async function run(perf,R,mode,selector){
         win.hitches.push({gap:r1(t-lastDraw),prior:lastFrame,current:frame,asset_work:recent,pending:globalThis.__assetTrace?.pending??null});
         win.hitches.sort((a,b)=>b.gap-a.gap);if(win.hitches.length>4)win.hitches.pop();
       }
+      gate?.draw(t,frame,acc.render);
       lastFrame=frame;
     }
     lastDraw=t;acc={sim:0,render:0,calls:0,tris:0};
@@ -407,7 +519,7 @@ async function run(perf,R,mode,selector){
   const benchStart=now(),results=[];const total=STOPS.reduce((n,s)=>n+s.phases.length,0);let done=0;
   const show=(stop,i,phase,left)=>panel.textContent=`Joelbot benchmark · stop ${i+1}/${STOPS.length}: ${stop.name}\n${phase}  ·  ${left}  ·  ${done}/${total} windows  ·  no screenshots`;
   try{
-    for(const [i,stop] of STOPS.entries()){
+    route: for(const [i,stop] of STOPS.entries()){
       show(stop,i,'loading shortcut','');
       if(!stop.idleHold)startTest(stop.id);
       combatMove=!!stop.move;if(combat){keys.clear();mouseSpin=false;scriptStep=0;
@@ -423,7 +535,10 @@ async function run(perf,R,mode,selector){
       // first measured draw with the previous stop's final submission.
       if(stallProbe){lastDraw=0;lastFrame=null;settling=settlingTrace(now())}
       const entry=settling;
-      for(let k=SETTLE;k>0;k-=.5){show(stop,i,'settling',k.toFixed(1)+' s');await wait(.5)}
+      if(combat){
+        lastDraw=0;lastFrame=scene=null;
+        gate=hubReadiness(stop.name,R,()=>scene,shadowMap,i===0?60000:15000,i===0);
+      }else for(let k=SETTLE;k>0;k-=.5){show(stop,i,'settling',k.toFixed(1)+' s');await wait(.5)}
       for(const [j,phase] of stop.phases.entries()){
         const [group,mode]=phase.split(':');
         if(stop.pilot){pilot=null;scene?.traverse(o=>{if(o.userData.fixedSun?.tile)pilot=o.userData.fixedSun});if(!pilot)throw Error('Fixed-shadow pilot did not initialise; no valid A/B result');pilot.enabled=mode==='on';}
@@ -431,13 +546,25 @@ async function run(perf,R,mode,selector){
         if(coverOnly)globalThis.__waveTerrainPilot=mode==='on';
         globalThis.__benchOff=mode==='update'?{[group]:true}:null;
         hide=mode==='draw'?group:null;
-        show(stop,i,phase,'settle');await wait(GAP);
+        if(gate){
+          settles.push(await gate.settle((s,left)=>show(stop,i,'settling',
+            s.park_shadows.mode+' · pending '+s.assets_pending+'/'+s.park_pending+' · '+left+' s limit')));
+          failure=gate.check();
+          if(failure)break route;
+        }else{show(stop,i,phase,'settle');await wait(GAP)}
         if(moving||combatMove){clearTouches();keys.clear();physicalKeys.clear();padStop();scriptStep=0;}
         for(const k of Object.keys(combatTimes))delete combatTimes[k];const combatBegin=combat?combatState():null;const startPose=[player.x-greybox.origin,player.y,player.z].map(r1);
         if(measureHub)hub=hubProbe();
         win={gap:[],sim:[],update:[],render:[],calls:[],tris:[],shadowCalls:[],shadowTris:[],active:[],steps:[],simStep:[],hitches:[],bossPhases:{}};globalThis.__waveProf={};
         const dur=stop.window??(stop.boss!=null?8:moving||combatMove?6:sweepOnly||waveOnly||coverOnly||fullOnly?3:j===0?BASE:VAR);
-        for(let k=dur;k>0;k-=.5){show(stop,i,phase,'measuring '+k.toFixed(1)+' s');await wait(.5)}
+        for(let k=dur;k>0;k-=.5){
+          show(stop,i,phase,'measuring '+k.toFixed(1)+' s');await wait(.5);
+          if(gate&&(failure=gate.check(win)))break route;
+        }
+        if(gate&&win.gap.length<2){
+          failure={stop:stop.name,reason:'too few measured draws',...settles.at(-1).final};break route;
+        }
+        gate=null;
         const w=win;win=null;
         hub?.restore();
         const profile=hub?.report(w.gap.length);hub=null;
@@ -471,8 +598,8 @@ async function run(perf,R,mode,selector){
     }
   }finally{
     hub?.restore();panel.remove();stallProbe?.stop();
-    for(const [o,k,f] of combatRestore)o[k]=f;if(combat){keys.clear();mouseSpin=false;}globalThis.__benchOff=null;hide=null;globalThis.__waveProf=null;if(moving)keys.clear();perf.benchActive=false;if(overlay)overlay.style.display='';
-    globalThis.step=step0;view.draw=draw0;R.render=render0;if(diagnosticShadow){R.shadowMap.render=shadow0;if(pilot)pilot.enabled=true}
+    for(const [o,k,f] of combatRestore)o[k]=f;if(combat){keys.clear();mouseSpin=false;jumpBuffer=0;}globalThis.__benchOff=null;hide=null;globalThis.__waveProf=null;if(moving)keys.clear();perf.benchActive=false;if(overlay)overlay.style.display='';
+    globalThis.step=step0;view.draw=draw0;R.render=render0;if(diagnosticShadow){shadowMap.render=shadow0;if(pilot)pilot.enabled=true}
     if(waveOnly||fullOnly){const failed=globalThis.__waveGPUFailed||globalThis.__waveFullGPUFailed;globalThis.__waveGPUFailed=!!(priorWaveGPU.failed||failed);globalThis.__waveFullGPUFailed=!!(priorWaveGPU.fullFailed||failed);greybox.pools.wave.waves.opticsPilot?.cpu();globalThis.__waveGPU=!globalThis.__waveGPUFailed&&priorWaveGPU.gpu;globalThis.__waveFullGPU=!globalThis.__waveFullGPUFailed&&priorWaveGPU.full;if(R.debug)R.debug.onShaderError=oldShaderError;}
     if(coverOnly)globalThis.__waveTerrainPilot=priorTerrain;
 
@@ -483,6 +610,12 @@ async function run(perf,R,mode,selector){
   if((sweepOnly||moving)&&globalThis.__assetTrace){
     const a=globalThis.__assetTrace,brief=phase=>a.events.filter(e=>e.phase===phase).sort((x,y)=>y.ms-x.ms).slice(0,10).map(e=>({asset:e.name,ms:r1(e.ms),ended:r1(e.end)}));
     report.asset_diagnostic={pending:a.pending,install_slowest:brief('install'),parse_sync_slowest:brief('parse-sync'),failures:a.failures.slice(0,12)};
+  }
+  if(combat){
+    report.load_policy='StoreDoors is a startup prerequisite. Settled windows only. No cold performance claim.';
+    report.startup_settling=settles[0];
+    report.stop_settling=settles.slice(1);
+    if(failure){report.failure=failure;report.results=[]}
   }
   if(measureHub){
     report.instrumented=true;
@@ -568,10 +701,18 @@ function summary(report,selector,body=table(report)){
   copy.textContent='Copy JSON';again.textContent='Choose another';exit.textContent='Exit benchmark';
   const details=document.createElement('details'),title=document.createElement('summary');
   title.textContent='Results · '+report.mode;details.append(title,pre);
+  if(report.failure){
+    const f=report.failure,p=f.park_shadows,msg=document.createElement('p');
+    msg.setAttribute('role','alert');
+    msg.textContent='Benchmark failed · '+f.stop+' · '+f.reason+' · requested '+p.requested+
+      ', actual '+p.mode+' (atlas '+p.ready+', '+p.casters+' casters, '+(p.reason??'no atlas')+') · pending assets/park '+
+      f.assets_pending+'/'+f.park_pending+' · asset failures '+f.failures+'. No valid measurements.';
+    pre.textContent=msg.textContent;box.append(msg);
+  }
   if(report.results?.[0]?.park_shadows){
     const status=document.createElement('p'),counts=new Map();
     for(const {park_shadows:{mode}} of report.results)counts.set(mode,(counts.get(mode)||0)+1);
-    status.textContent='Shadow modes at each stop’s end · '+[...counts].map(([mode,n])=>n+' '+mode).join(' · ');
+    status.textContent=(report.load_policy?'Settled run · StoreDoors prepared · ':'')+'Shadow modes at each stop’s end · '+[...counts].map(([mode,n])=>n+' '+mode).join(' · ');
     const stops=report.results.map(r=>
       r.stop+' · '+r.park_shadows.mode+'\n'+r.frame_med+' / '+r.frame_p95+' ms · '+r.shadow_calls+' shadow calls');
     pre.textContent='Median / p95 frame time · median shadow draws\n\n'+stops.join('\n\n')+'\n\n'+pre.textContent;

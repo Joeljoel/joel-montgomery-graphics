@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {waveBed} from './canopy-lod.js?v=0.1617.0-dev';
+import {waveBed} from './canopy-lod.js?v=0.1618.0-dev';
 
 // Only the fitted splashdown mesh. Its stone and planting have disjoint
 // vertices, with ssKind zero exclusively on the appended planting.

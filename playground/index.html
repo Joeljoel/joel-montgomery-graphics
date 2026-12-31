@@ -663,10 +663,10 @@ const parkStartup=(()=>{
 })();
 </script>
 <script type="module">
-const gameScripts=["./club-score.js?v=0.1403.0-dev", "./audio.js?v=0.1617.0-dev&departure=7&minecartSfx=1&minecartScore=3&mineClock=1", "./progress.js?v=0.25.0-dev", "./slide-park.js?v=0.1534.0-dev", "./arrival.js?v=0.25.0-dev", "./lands.js?v=0.551.0-dev", "./tutorial-terrain.js?v=0.1443.0-dev", "./tutorial-arena.js?v=0.1459.0-dev", "./food-splash-plan.js?v=0.492.0-dev", "./hub-splash-plan.js?v=0.680.0-dev", "./canopy-rock-fit.js?v=0.1144.0-dev", "./secret-club.js?v=0.1406.0-dev", "./greybox.js?v=0.1617.0-dev", "./park-enemies.js?v=0.1440.0-dev", "./wardrobe-ui.js?v=0.1617.0-dev", "./wave-spares.js?v=0.1262.0-dev", "./lazy-spares.js?v=0.403.0-dev", "./spare-fleet.js?v=0.1453.0-dev", "./bowl-lab.js?v=0.234.0-dev", "./thrower.js?v=0.740.0-dev", "./boss.js?v=0.634.0-dev", "./chase.js?v=0.1534.0-dev", "./works-chase.js?v=0.1617.0-dev", "./objective-compass.js?v=0.524.0-dev", "./completion.js?v=0.1534.0-dev", "./control-bindings.js?v=0.943.0-dev", "./controls-diagram.js?v=0.943.0-dev", "./bindings-editor.js?v=0.943.0-dev", "./death-screen.js?v=0.834.0-dev", "./game.js?v=0.1617.0-dev&popLodge=1&stats=1&jumptrace=4&dial=3&ridgePlay=1&minecartSfx=1&minecartScore=1&mineClock=1"];
+const gameScripts=["./club-score.js?v=0.1403.0-dev", "./audio.js?v=0.1618.0-dev&departure=7&minecartSfx=1&minecartScore=3&mineClock=1", "./progress.js?v=0.25.0-dev", "./slide-park.js?v=0.1534.0-dev", "./arrival.js?v=0.25.0-dev", "./lands.js?v=0.551.0-dev", "./tutorial-terrain.js?v=0.1443.0-dev", "./tutorial-arena.js?v=0.1459.0-dev", "./food-splash-plan.js?v=0.492.0-dev", "./hub-splash-plan.js?v=0.680.0-dev", "./canopy-rock-fit.js?v=0.1144.0-dev", "./secret-club.js?v=0.1406.0-dev", "./greybox.js?v=0.1618.0-dev", "./park-enemies.js?v=0.1440.0-dev", "./wardrobe-ui.js?v=0.1618.0-dev", "./wave-spares.js?v=0.1262.0-dev", "./lazy-spares.js?v=0.403.0-dev", "./spare-fleet.js?v=0.1453.0-dev", "./bowl-lab.js?v=0.234.0-dev", "./thrower.js?v=0.740.0-dev", "./boss.js?v=0.634.0-dev", "./chase.js?v=0.1534.0-dev", "./works-chase.js?v=0.1618.0-dev", "./objective-compass.js?v=0.524.0-dev", "./completion.js?v=0.1534.0-dev", "./control-bindings.js?v=0.943.0-dev", "./controls-diagram.js?v=0.943.0-dev", "./bindings-editor.js?v=0.943.0-dev", "./death-screen.js?v=0.834.0-dev", "./game.js?v=0.1618.0-dev&popLodge=1&stats=1&jumptrace=4&dial=3&ridgePlay=1&minecartSfx=1&minecartScore=1&mineClock=1"];
 if(globalThis.canyonPreviewMode)gameScripts.splice(0,2); // no audio or club score in capture
 gameScripts.forEach((src,i)=>{if(src.startsWith('./completion.js?'))gameScripts[i]+='&departure=8'});
-gameScripts.splice(-1,0,'./dev-tools.js?v=0.1617.0-dev','./pop-star.js?v=4','./secondary-gear.js?v=1','./secondary-gear-icons.js?v=1','./ability-wheel.js?v=0.1617.0-dev&gear=1');
+gameScripts.splice(-1,0,'./dev-tools.js?v=0.1618.0-dev','./pop-star.js?v=4','./secondary-gear.js?v=1','./secondary-gear-icons.js?v=1','./ability-wheel.js?v=0.1618.0-dev&gear=1');
 gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox|control-bindings|controls-diagram|dev-tools)\.js\?/.test(src))gameScripts[i]+='&wheel=1'});
 gameScripts.forEach((src,i)=>{if(/^\.\/(audio|game)\.js\?/.test(src))gameScripts[i]+='&cups=1'});
 gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox|progress|chase)\.js\?/.test(src))gameScripts[i]+='&toy=1'});
@@ -690,7 +690,7 @@ gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox|completion|dev-tools)\.js\?
 // Opening playtests continue into the same wide park after the cut.
 const outfit=window.parent===window&&q.get('outfitBench')==='1';
 if(!outfit){
-  gameScripts.splice(gameScripts.findIndex(s=>s.startsWith('./greybox.js?v=0.1617.0-dev')),0,
+  gameScripts.splice(gameScripts.findIndex(s=>s.startsWith('./greybox.js?v=0.1618.0-dev')),0,
     './summit-climb-wide.js?v=0.1353.0-dev','./summit-rooftop.js?v=0.1317.0-dev',
     './summit-escape-wide.js?v=0.1406.0-dev','./summit-ascent-wide.js?v=0.1524.0-dev');
 }
@@ -702,7 +702,7 @@ if(q.get('dev')==='1'&&['manual','hub'].includes(q.get('playbench'))){
   gameScripts.forEach((src,i)=>{if(src.startsWith('./game.js?')||src.startsWith('./greybox.js?'))gameScripts[i]+='&pb=1'});
 }
 gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox)\.js\?/.test(src))gameScripts[i]+='&lockers=1'});
-gameScripts.splice(gameScripts.findIndex(src=>src.startsWith('./greybox.js?')),0,'./canyon-crash.js?v=1','./minecart.js?v=0.1617.0-dev&crash=1');
+gameScripts.splice(gameScripts.findIndex(src=>src.startsWith('./greybox.js?')),0,'./canyon-crash.js?v=1','./minecart.js?v=0.1618.0-dev&crash=1');
 gameScripts.splice(gameScripts.findIndex(src=>src.startsWith('./greybox.js?')),0,'./canyon-gallery.js?v=2');
 gameScripts.forEach((src,i)=>{if(src.startsWith('./game.js?'))gameScripts[i]+='&rideHealth=1'});
 gameScripts.forEach((src,i)=>{if(/^\.\/(game|greybox)\.js\?/.test(src))gameScripts[i]+='&booth=1'});
@@ -719,10 +719,10 @@ const loadGame=async()=>{
  const {worksGapOutlet}=await import('./gap-outlet-flight.js');
  globalThis.worksGapOutlet=worksGapOutlet; // Shared with the classic greybox simulation.
  for(const src of gameScripts){
-  if(src.startsWith('./game.js?v=0.1617.0-dev'))await title?.buildSlot?.(2800,true);
+  if(src.startsWith('./game.js?v=0.1618.0-dev'))await title?.buildSlot?.(2800,true);
   await loadClassic(src);await paintTurn();
  }
- return import('./view.js?v=0.1617.0-dev&popLodge=1&pause=1&mill=3&stall=1&dial=4&npc=1&pond=1&cap=1&yard=3&toy=1&canyon=3&departure=7&swim=8827724c3359&lockers=1&ridgePlay=1&minecart=grey&crash=1&rideHealth=1&wheelSparks=1&pondDrive=2');
+ return import('./view.js?v=0.1618.0-dev&popLodge=1&pause=1&mill=3&stall=1&dial=4&npc=1&pond=1&cap=1&yard=3&toy=1&canyon=3&departure=7&swim=8827724c3359&lockers=1&ridgePlay=1&minecart=grey&crash=1&rideHealth=1&wheelSparks=1&pondDrive=2');
 };
 parkStartup(loadGame);
 </script></body></html>
